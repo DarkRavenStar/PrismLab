@@ -3,11 +3,13 @@
 #include "Editor/MaterialDocument.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstring>
 
 #include "Core/Hash.h"
+#include "Editor/DocumentFile.h"
 #include "Jobs/JobSystem.h"
 #include "Material/HlslBackend.h"
 #include "Material/MaterialX.h"
@@ -80,6 +82,17 @@ namespace
 		return ui::NodeCategory::UTILITY;  // Math
 	}
 
+	// The numbers a socket of this type holds one by one: the components of a vector, 1 for every other type.
+	u32 ComponentCountOfType(material::SocketType type)
+	{
+		if (type == material::SocketType::VEC2)
+		{
+			return 2;
+		}
+
+		return type == material::SocketType::VEC3 ? 3u : 1u;
+	}
+
 	SocketDeclaration MakeSocketDeclaration(const material::NodeCatalog& catalog, u32 socket, bool input)
 	{
 		const material::SocketTable& sockets = catalog.m_Sockets;
@@ -96,23 +109,10 @@ namespace
 								sockets.m_Default[socket].y,
 								sockets.m_Default[socket].z,
 								1.0f };
+		declaration.m_Vector =
+		{ sockets.m_Default[socket].x, sockets.m_Default[socket].y, sockets.m_Default[socket].z };
+		declaration.m_ComponentCount = static_cast<u8>(ComponentCountOfType(sockets.m_Type[socket]));
 		return declaration;
-	}
-
-	// Whether the components a vector input reads differ. Only a loaded or imported value can do that: the card edits one
-	// number, which stands for every component of a vector that has equal ones.
-	bool HasDifferingComponents(material::SocketType type, const ui::ColorRgba& components)
-	{
-		if (type == material::SocketType::VEC2)
-		{
-			return components.r != components.g;
-		}
-
-		if (type == material::SocketType::VEC3)
-		{
-			return components.r != components.g || components.r != components.b;
-		}
-		return false;
 	}
 
 	MaterialNodeLibrary BuildMaterialNodeLibrary()
@@ -204,6 +204,11 @@ namespace editor
 	)
 		: GraphDocument(name, kinds, rules)
 	{}
+
+	const char* MaterialDocument::TypeName() const
+	{
+		return DOCUMENT_TYPE_MATERIAL;
+	}
 
 	u32 MaterialDocument::AddSceneNode(const char* kindName, ui::Vec2 pos)
 	{
@@ -455,11 +460,9 @@ namespace editor
 				{
 					defaultValue = { row.m_Color.r, row.m_Color.g, row.m_Color.b, 1.0f };
 				}
-				else if (HasDifferingComponents(type, row.m_Color))
+				else if (ComponentCountOfType(type) > 1)
 				{
-					// The number is x; the other components stay as the document got them.
-					defaultValue.y = row.m_Color.g;
-					defaultValue.z = row.m_Color.b;
+					defaultValue = { row.m_Vector[0], row.m_Vector[1], row.m_Vector[2], 0.0f };
 				}
 				material::SetDefault(defaults, socket, defaultValue);
 			}
@@ -675,22 +678,17 @@ namespace editor
 			const u32 socket = row.m_FirstSocket + row.m_OutputCount + value.m_Input;
 			const u32 kind = description.m_Nodes[value.m_Node].m_Type;
 			const material::SocketType type = catalog.m_Sockets.m_Type[catalog.m_InputBegin[kind] + value.m_Input];
-			const ui::ColorRgba components = { value.m_Value.x, value.m_Value.y, value.m_Value.z, 1.0f };
-
 			if (type == material::SocketType::COLOR)
 			{
-				document->SetSocketColor(socket, components);
-			}
-			else
-			{
-				document->SetSocketValue(socket, value.m_Value.x);
+				document->SetSocketColor(socket, { value.m_Value.x, value.m_Value.y, value.m_Value.z, 1.0f });
+				continue;
 			}
 
-			if (type == material::SocketType::VEC2 || type == material::SocketType::VEC3)
+			const std::array<f32, ui::MAX_VECTOR_COMPONENTS> components =
+			{ value.m_Value.x, value.m_Value.y, value.m_Value.z };
+			for (u32 component = 0; component < ComponentCountOfType(type); ++component)
 			{
-				// Equal components need no copy. The declared colour then replaces one an earlier value of this input left.
-				const ui::ColorRgba& declared = kit.m_NodeTypes[kind].m_Inputs[value.m_Input].m_Color;
-				document->SetSocketColor(socket, HasDifferingComponents(type, components) ? components : declared);
+				document->SetSocketComponent(socket, component, components[component]);
 			}
 		}
 		document->ResetHistory();

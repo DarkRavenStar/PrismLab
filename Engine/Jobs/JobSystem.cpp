@@ -2097,13 +2097,27 @@ namespace jobs
 		{
 			return false;
 		}
+		SuspendedFiber* readyStack = nullptr;
+		// Peek first: an exchange writes the cache line even when the stack is empty, which it usually is.
+		// Only this thread empties the stack, so a stack seen holding a fiber still holds one at the exchange.
+		// The exchange acquires what the pushing thread wrote, and the peek itself reads nothing through the pointer.
+		// A stale empty reading only leaves the fiber for a later yield.
+		if (fiberThread->m_ReadyStack.load(std::memory_order_relaxed) != nullptr)
+		{
+			readyStack = fiberThread->m_ReadyStack.exchange(nullptr, std::memory_order_acquire);
+		}
+		if (readyStack != nullptr)
+		{
+			SuspendedFiber** readyTail = &fiberThread->m_ReadyList;
+			while (*readyTail != nullptr)
+			{
+				readyTail = &(*readyTail)->m_NextReady;
+			}
+			*readyTail = readyStack;
+		}
 		if (fiberThread->m_ReadyList == nullptr)
 		{
-			if (fiberThread->m_ReadyStack.load(std::memory_order_relaxed) == nullptr)
-			{
-				return false;
-			}
-			fiberThread->m_ReadyList = fiberThread->m_ReadyStack.exchange(nullptr, std::memory_order_acquire);
+			return false;
 		}
 		SuspendedFiber* const next = fiberThread->m_ReadyList;
 		fiberThread->m_ReadyList = next->m_NextReady;

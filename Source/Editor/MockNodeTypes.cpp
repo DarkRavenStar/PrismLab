@@ -42,12 +42,11 @@ namespace
 	{
 		return
 		{
-			name,
-			SocketType::VECTOR,
-			value,
-			DEFAULT_SOCKET_COLOR,
-			varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
-			hasValue,
+			.m_Name = name,
+			.m_Type = SocketType::VECTOR,
+			.m_Shape = varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
+			.m_HasValue = hasValue,
+			.m_Vector = { value, value, value },
 		};
 	}
 
@@ -367,6 +366,21 @@ namespace editor
 	{
 		static const std::vector<NodeType> kinds = BuildMockNodeTypes();
 		return kinds;
+	}
+
+	ui::SocketRow MakeSocketRow(const SocketDeclaration& declaration)
+	{
+		return
+		{
+			.m_Name = declaration.m_Name,
+			.m_Type = declaration.m_Type,
+			.m_Shape = declaration.m_Shape,
+			.m_HasValue = declaration.m_HasValue,
+			.m_Value = declaration.m_Value,
+			.m_Color = declaration.m_Color,
+			.m_Vector = declaration.m_Vector,
+			.m_ComponentCount = declaration.m_ComponentCount,
+		};
 	}
 
 	u32 FindNodeType(const char* name)

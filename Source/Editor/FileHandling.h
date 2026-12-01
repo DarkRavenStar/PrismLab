@@ -61,6 +61,7 @@ namespace editor
 	constexpr u32 DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 2 * 60; // Blender's default
 	constexpr u32 MINIMUM_AUTOSAVE_INTERVAL_SECONDS = 10;
 	constexpr const char* AUTOSAVE_NAME_SUFFIX = "_autosave"; // ends the file name, before the extension
+	constexpr u32 AUTOSAVE_NAME_ATTEMPTS = 1000; // names FreeAutosaveFilePath tries before it gives up
 
 	struct AutosaveState
 	{
@@ -93,8 +94,18 @@ namespace editor
 	);
 	// What a successful autosave leaves behind.
 	void RecordAutosave(AutosaveState& state, const AutosaveDocument& document, std::string_view path);
-	// "<folder>/<document name or untitled>_<session>-<serial>_autosave.prismdoc"
+	// "<folder>/<document name or untitled>_<session>-<serial>_autosave.prismdoc", and with a `repeat` above 0
+	// "..._<session>-<serial>-<repeat>_autosave.prismdoc".
 	std::string AutosaveFilePath(
+		std::string_view folder,
+		std::string_view documentPath,
+		u64 sessionId,
+		u32 documentSerial,
+		u32 repeat = 0
+	);
+	// The first of those paths, `repeat` counting up, where there is no file: an autosave never takes the place of a file
+	// that is there already, such as one of an earlier run. Empty when all AUTOSAVE_NAME_ATTEMPTS are taken.
+	std::string FreeAutosaveFilePath(
 		std::string_view folder,
 		std::string_view documentPath,
 		u64 sessionId,

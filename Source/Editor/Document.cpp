@@ -3,6 +3,7 @@
 #include "Editor/Document.h"
 
 #include "Editor/MockNodeTypes.h"
+#include "Editor/NodeSettingsInspector.h"
 #include "Ui/Canvas.h"
 
 namespace
@@ -41,15 +42,112 @@ namespace
 			return row.m_Color != declaration.m_Color;
 		}
 
-		// A vector may hold other components beside its number (ui::SocketRow::m_Color).
-		const bool hasOtherComponents =
-			row.m_Type == ui::SocketType::VECTOR && row.m_Color != declaration.m_Color;
-		return row.m_Value != declaration.m_Value || hasOtherComponents;
+		if (row.m_Type == ui::SocketType::VECTOR)
+		{
+			for (u32 component = 0; component < ui::ComponentCountOf(row); ++component)
+			{
+				if (row.m_Vector[component] != declaration.m_Vector[component])
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		return row.m_Value != declaration.m_Value;
+	}
+
+	std::vector<ui::SocketRow> BuildSocketRows(const std::vector<editor::SocketDeclaration>& declarations)
+	{
+		std::vector<ui::SocketRow> rows;
+		for (const editor::SocketDeclaration& declaration : declarations)
+		{
+			rows.push_back(editor::MakeSocketRow(declaration));
+		}
+		return rows;
 	}
 } // namespace
 
 namespace editor
 {
+	NodeRows BuildNodeRows(const NodeType& nodeType, ui::Vec2 position)
+	{
+		NodeRows rows;
+		rows.m_Node.m_Title = nodeType.m_Name;
+		rows.m_Node.m_Category = nodeType.m_Category;
+		rows.m_Node.m_Flags = nodeType.m_Flags;
+		rows.m_Node.m_Position = position;
+		rows.m_Node.m_PreviewColor = nodeType.m_PreviewColor;
+		rows.m_Node.m_Badge = nodeType.m_Badge;
+		rows.m_Node.m_OutputCount = static_cast<u16>(nodeType.m_Outputs.size());
+		rows.m_Node.m_InputCount = static_cast<u16>(nodeType.m_Inputs.size());
+		rows.m_Outputs = BuildSocketRows(nodeType.m_Outputs);
+		rows.m_Inputs = BuildSocketRows(nodeType.m_Inputs);
+		return rows;
+	}
+
+	NodeRows BuildRerouteRows(ui::Vec2 position, ui::SocketType type)
+	{
+		const ui::SocketRow socket{
+		    "",
+		    type,
+		    ui::SocketShape::CIRCLE,
+		    false,
+		    0.0f,
+		    {},
+		};
+		NodeRows rows;
+		rows.m_Node.m_Title = "Reroute";
+		rows.m_Node.m_Category = ui::NodeCategory::LAYOUT;
+		rows.m_Node.m_Flags = ui::NODE_REROUTE;
+		rows.m_Node.m_Position = position;
+		rows.m_Node.m_OutputCount = 1;
+		rows.m_Node.m_InputCount = 1;
+		rows.m_Outputs = { socket };
+		rows.m_Inputs = { socket };
+		return rows;
+	}
+
+	std::vector<NodeRows> BuildInsertedRows(const std::vector<NodeType>& nodeTypes, const NodeInsertion& insertion)
+	{
+		std::vector<NodeRows> rows;
+		for (const InsertedNode& inserted : insertion.m_Nodes)
+		{
+			rows.push_back
+			(
+				inserted.m_IsReroute ? BuildRerouteRows(inserted.m_Position, inserted.m_RerouteType)
+									 : BuildNodeRows(nodeTypes[inserted.m_NodeTypeIndex], inserted.m_Position)
+			);
+			WriteNodeSettings(rows.back().m_Node, inserted.m_Settings);
+		}
+
+		for (const InsertedValue& value : insertion.m_Values)
+		{
+			if (value.m_Node < rows.size() && value.m_Input < rows[value.m_Node].m_Inputs.size())
+			{
+				ui::SocketRow& input = rows[value.m_Node].m_Inputs[value.m_Input];
+				input.m_Value = value.m_Value;
+				input.m_Color = value.m_Color;
+				input.m_Vector = value.m_Vector;
+			}
+		}
+		return rows;
+	}
+
+	bool CanInsertNodes(const IDocument& document, const NodeInsertion& insertion)
+	{
+		for (const InsertedNode& node : insertion.m_Nodes)
+		{
+			const bool isKnown = node.m_IsReroute ? document.CanAddReroute()
+												  : node.m_NodeTypeIndex < document.NodeTypes().size();
+			if (!isKnown)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	const SocketDeclaration* FindInputDefault(const IDocument& document, const ui::GraphView& view, u32 socket)
 	{
 		for (u32 node = 0; node < view.m_Nodes.size(); ++node)
@@ -79,6 +177,51 @@ namespace editor
 			}
 		}
 		return DiffersFromDefault(view.m_Sockets[socket], *declaration);
+	}
+
+	bool CanResetSocketComponent(const IDocument& document, const ui::GraphView& view, u32 socket, u32 component)
+	{
+		if (!CanResetSocket(document, view, socket))
+		{
+			return false;
+		}
+
+		const ui::SocketRow& row = view.m_Sockets[socket];
+		if (row.m_Type != ui::SocketType::VECTOR)
+		{
+			return component == 0;
+		}
+
+		const SocketDeclaration& declaration = *FindInputDefault(document, view, socket);
+		return component < ui::ComponentCountOf(row) && row.m_Vector[component] != declaration.m_Vector[component];
+	}
+
+	void ApplyDefaultValue(const SocketDeclaration& declaration, ui::SocketRow& row)
+	{
+		if (row.m_Type == ui::SocketType::COLOR)
+		{
+			row.m_Color = declaration.m_Color;
+		}
+		else if (row.m_Type == ui::SocketType::VECTOR)
+		{
+			row.m_Vector = declaration.m_Vector;
+		}
+		else
+		{
+			row.m_Value = declaration.m_Value;
+		}
+	}
+
+	void ApplyDefaultComponent(const SocketDeclaration& declaration, u32 component, ui::SocketRow& row)
+	{
+		if (row.m_Type != ui::SocketType::VECTOR)
+		{
+			ApplyDefaultValue(declaration, row);
+		}
+		else if (component < ui::ComponentCountOf(row))
+		{
+			row.m_Vector[component] = declaration.m_Vector[component];
+		}
 	}
 
 	std::vector<u8> FindLinkedInputs(const ui::GraphView& view, u32 node)

@@ -190,9 +190,10 @@ Undo restores the exact rows **with the same handles**.
 A graph without history has nothing to revert from: `CancelCommandGroup` closes the group, keeps its edits and returns `NO_HISTORY`.
 Setting a node's type or parameter to the value it already has is no edit and records no step.
 A removed row is *retired*: its handle reads as stale, but the slot is kept off the free list.
-A retired row stays retired until the history *releases* it (`ClearHistory`, a cancelled group, or pruning past the step limit): the slot is reusable again.
+A retired row stays retired until the history *releases* it (`ClearHistory`, a cancelled group, or pruning past a limit): the slot is reusable again.
 The history keeps `undo::DEFAULT_STEP_LIMIT` steps; older states can no longer be undone to.
 The graph's own edits prune only when the history is an eighth of the limit past it, and then down to the limit, because pruning rebuilds the whole history.
+They also prune when the history is past its byte limit (`undo::DEFAULT_BYTE_LIMIT`), down to a lower mark ([Engine/Undo](../Undo/README.md)).
 So a handle stored on any branch of the history, in the UI or in a later change still names the same object after undo/redo.
 An old handle does not alias a new object until the 32-bit generation of its slot wraps, after 2^32 - 1 releases of that one slot.
 The order of links inside a socket's adjacency list is not part of the state and may differ after undo.

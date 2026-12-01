@@ -646,7 +646,8 @@ So glTF materials, which use `Pbr.hlsl`, get the same result as compiled materia
 The material preview and the model viewer keep a camera of a few plain values, changed by free functions from drag pixels and wheel notches.
 In the editor a left drag on the preview turns the shape and tilts the view, the wheel zooms and a middle-button drag pans.
 A left drag on the Model Viewer picture orbits the camera and the wheel zooms.
-Both cameras stop short of a vertical view and keep the distance inside named limits; without input both pictures are the resting views.
+A double click on either picture goes back to its first view.
+Both cameras stop short of a vertical view and keep the distance inside named limits, and the preview pan has a limit too; without input both pictures are the resting views.
 
 ## Model showcase ([ModelShowcase.h](ModelShowcase.h))
 
@@ -853,7 +854,7 @@ The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled 
 |---|---|---|
 | `prismlab_render_tests` | meshes well formed and wound outwards, frustum, cull equals brute force, radix sort stable, stream grouping and delta encoding, dirty ranges, handle checks | host-free, every compiler |
 | `prismlab_render_tests` (lights) | attenuation and range window, spot cone ramp, light table handles, shader packing (disabled lights skipped, one shadow caster), shadow fit contains the bounding sphere and snaps to whole texels, orthographic projection, glTF `KHR_lights_punctual` import | host-free, every compiler |
-| `prismlab_render_tests` (camera controls) | [Tests/CameraControlsTests.cpp](Tests/CameraControlsTests.cpp): the mouse cameras of the material preview and the model viewer ([CameraControls.h](CameraControls.h)): no input keeps the resting view bit for bit, a pan moves eye and target together, the elevation and the distance stay in their ranges | host-free, every compiler |
+| `prismlab_render_tests` (camera controls) | [Tests/CameraControlsTests.cpp](Tests/CameraControlsTests.cpp): the mouse cameras of the material preview and the model viewer ([CameraControls.h](CameraControls.h)): no input keeps the resting view bit for bit, a pan moves eye and target together, the pan, the elevation and the distance stay in their ranges, and the placement matches values worked out by hand | host-free, every compiler |
 | `prismlab_render_tests` (tangents) | [Tests/TangentTests.cpp](Tests/TangentTests.cpp): the tangent follows the UV direction and the bitangent points up the image, a mirrored island flips the sign not the bitangent, unit tangents orthogonal to the normals with split seams on a sphere, UV set 1, only normal-mapped primitives without tangents are processed (serial equals parallel), the importer generates tangents or keeps the file's | host-free, every compiler |
 | `prismlab_render_draw_list_allocation_tests` | [Tests/ViewerDrawListAllocationTests.cpp](Tests/ViewerDrawListAllocationTests.cpp): the model viewer's draw lists ([ViewerDrawLists.h](ViewerDrawLists.h)) sort opaque draws front to back (single-sided before double-sided) and blended draws back to front, with ties in model order; a repeated frame takes nothing from the global heap | host-free, every compiler |
 | `prismlab_render_tests` (pending slots) | [Tests/PendingSlotsTests.cpp](Tests/PendingSlotsTests.cpp): the list of textures that await their first layout ([PendingSlots.h](PendingSlots.h)) stays ascending with each slot once, removed slots leave no rows, and it keeps its reserved storage | host-free, every compiler |

@@ -1111,7 +1111,7 @@ namespace render
 			LinkFeatureChain(enabled, enableLocalRead);
 			enabled.m_Features2.features.multiDrawIndirect = VK_TRUE;
 			enabled.m_Features2.features.drawIndirectFirstInstance = VK_TRUE;
-			enabled.m_Features2.features.shaderInt64 = (tiers & DEVICE_TIER_BUFFER_ADDRESS) ? VK_TRUE : VK_FALSE;
+			enabled.m_Features2.features.shaderInt64 = supported.m_Features2.features.shaderInt64;
 			enabled.m_Features2.features.fragmentStoresAndAtomics =
 				supported.m_Features2.features.fragmentStoresAndAtomics;
 			enabled.m_Features2.features.vertexPipelineStoresAndAtomics =

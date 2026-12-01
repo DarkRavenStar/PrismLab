@@ -11,26 +11,17 @@ namespace
 
 	constexpr u32 INSERT_CURVE_SEGMENTS = 32; // pieces a link is cut into to meet it with a dropped node
 
-	NodeLayout ComputeNodeLayout(const NodeRow& node)
+	// The card's rectangle at its stored position. `height` is NodeCardHeight of the node.
+	NodeLayout ComputeNodeLayout(const NodeRow& node, f32 height)
 	{
 		NodeLayout layout;
 		if (node.m_Flags & NODE_REROUTE)
 		{
-			layout.m_Rect = MakeRect(node.m_Position, { REROUTE_SIZE, REROUTE_SIZE });
+			layout.m_Rect = MakeRect(node.m_Position, { REROUTE_SIZE, height });
 			return layout;
 		}
 		const f32 width = node.m_Width > 0.0f ? node.m_Width : NODE_WIDTH;
 		layout.m_HeaderHeight = NODE_HEADER_HEIGHT;
-		f32 height = NODE_HEADER_HEIGHT;
-		if (!(node.m_Flags & NODE_COLLAPSED))
-		{
-			const f32 rowCount = static_cast<f32>(node.m_OutputCount + node.m_InputCount);
-			height += NODE_PADDING + rowCount * NODE_ROW_HEIGHT + NODE_PADDING * 0.5f;
-			if (node.m_Flags & NODE_SHOW_PREVIEW)
-			{
-				height += NODE_PREVIEW_HEIGHT + NODE_PADDING * 0.5f;
-			}
-		}
 		layout.m_Rect = MakeRect(node.m_Position, { width, height });
 		return layout;
 	}
@@ -53,7 +44,9 @@ namespace ui
 		events.m_IsContextMenuRequested = false;
 		events.m_ContextMenuNode = INVALID_INDEX;
 		events.m_ContextMenuSocket = INVALID_INDEX;
+		events.m_ContextMenuComponent = 0;
 		events.m_EditedValueSocket = INVALID_INDEX;
+		events.m_EditedValueComponent = 0;
 		events.m_EditedColorSocket = INVALID_INDEX;
 		events.m_IsDeleteRequested = false;
 		events.m_HasSelectionChanged = false;
@@ -61,6 +54,11 @@ namespace ui
 		events.m_IsAddNodeRequested = false;
 		events.m_IsBypassRequested = false;
 		events.m_IsFrameSelectionRequested = false;
+		events.m_IsCopyRequested = false;
+		events.m_IsCutRequested = false;
+		events.m_IsPasteRequested = false;
+		events.m_IsDuplicateRequested = false;
+		events.m_IsPointerOnCanvas = false;
 	}
 
 	u32 SocketTypeIdOf(const SocketRow& socket)
@@ -92,6 +90,97 @@ namespace ui
 		);
 	}
 
+	u32 ComponentCountOf(const SocketRow& socket)
+	{
+		if (socket.m_Type != SocketType::VECTOR)
+		{
+			return 1;
+		}
+		return std::clamp<u32>(socket.m_ComponentCount, 1, MAX_VECTOR_COMPONENTS);
+	}
+
+	f32 SocketComponent(const SocketRow& socket, u32 component)
+	{
+		if (socket.m_Type != SocketType::VECTOR)
+		{
+			return socket.m_Value;
+		}
+		return component < ComponentCountOf(socket) ? socket.m_Vector[component] : 0.0f;
+	}
+
+	void SetRowComponent(SocketRow& socket, u32 component, f32 value)
+	{
+		if (component >= ComponentCountOf(socket))
+		{
+			return;
+		}
+
+		if (socket.m_Type == SocketType::VECTOR)
+		{
+			socket.m_Vector[component] = value;
+		}
+		else
+		{
+			socket.m_Value = value;
+		}
+	}
+
+	u32 SocketRowCount(const SocketRow& socket, bool isOutput, bool isLinked)
+	{
+		return isOutput || isLinked || !socket.m_HasValue ? 1u : ComponentCountOf(socket);
+	}
+
+	std::vector<u8> FindLinkedSockets(const GraphView& graph)
+	{
+		std::vector<u8> isSocketLinked(graph.m_Sockets.size(), 0);
+		for (const LinkRow& link : graph.m_Links)
+		{
+			if (link.m_FromSocket < isSocketLinked.size() && link.m_ToSocket < isSocketLinked.size())
+			{
+				isSocketLinked[link.m_FromSocket] = 1;
+				isSocketLinked[link.m_ToSocket] = 1;
+			}
+		}
+		return isSocketLinked;
+	}
+
+	f32 NodeCardHeight(const GraphView& graph, const NodeRow& node, std::span<const u8> isSocketLinked)
+	{
+		if (node.m_Flags & NODE_REROUTE)
+		{
+			return REROUTE_SIZE;
+		}
+
+		if (node.m_Flags & NODE_COLLAPSED)
+		{
+			return NODE_HEADER_HEIGHT;
+		}
+
+		u32 rowCount = 0;
+		const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+		for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
+		{
+			const u32 socket = node.m_FirstSocket + socketOffset;
+			if (socket >= graph.m_Sockets.size())
+			{
+				++rowCount;
+				continue;
+			}
+
+			const bool isOutput = socketOffset < node.m_OutputCount;
+			const bool isLinked = socket < isSocketLinked.size() && isSocketLinked[socket] != 0;
+			rowCount += SocketRowCount(graph.m_Sockets[socket], isOutput, isLinked);
+		}
+
+		f32 height =
+			NODE_HEADER_HEIGHT + NODE_PADDING + static_cast<f32>(rowCount) * NODE_ROW_HEIGHT + NODE_PADDING * 0.5f;
+		if (node.m_Flags & NODE_SHOW_PREVIEW)
+		{
+			height += NODE_PREVIEW_HEIGHT + NODE_PADDING * 0.5f;
+		}
+		return height;
+	}
+
 	void ComputeLayout(CanvasState& state, const GraphView& graph)
 	{
 		const u32 nodeCount = static_cast<u32>(graph.m_Nodes.size());
@@ -104,13 +193,42 @@ namespace ui
 		state.m_IsNodeSelected.resize(nodeCount, 0);
 		state.m_IsFrameSelected.resize(graph.m_Frames.size(), 0);
 
+		// Owners and links first: a link counts only between sockets of cards, and a link changes the height of the card
+		// whose input it feeds.
+		for (u32 i = 0; i < nodeCount; ++i)
+		{
+			const NodeRow& node = graph.m_Nodes[i];
+			const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+			for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
+			{
+				const u32 socket = node.m_FirstSocket + socketOffset;
+				if (socket >= socketCount)
+				{
+					break;
+				}
+				state.m_SocketOwnerNodes[socket] = i;
+			}
+		}
+
+		const u32 linkCount = static_cast<u32>(graph.m_Links.size());
+		for (u32 linkIndex = 0; linkIndex < linkCount; ++linkIndex)
+		{
+			const LinkRow& link = graph.m_Links[linkIndex];
+			if (HasOwnedEnds(state, link))
+			{
+				state.m_IsSocketLinked[link.m_FromSocket] = 1;
+				state.m_IsSocketLinked[link.m_ToSocket] = 1;
+				state.m_SocketInputLinks[link.m_ToSocket] = linkIndex;
+			}
+		}
+
 		const bool isMoving = state.m_DragType == DragType::MOVE;
 		bool hasBounds = false;
 		Rect bounds{};
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			const NodeRow& node = graph.m_Nodes[i];
-			NodeLayout layout = ComputeNodeLayout(node);
+			NodeLayout layout = ComputeNodeLayout(node, NodeCardHeight(graph, node, state.m_IsSocketLinked));
 			if (isMoving && state.m_IsNodeSelected[i])
 			{
 				layout.m_Rect.min = layout.m_Rect.min + state.m_DragDelta;
@@ -122,6 +240,7 @@ namespace ui
 
 			const Rect& nodeRect = layout.m_Rect;
 			const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+			u32 rowOffset = 0; // card rows above the socket
 			for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
 			{
 				const u32 socket = node.m_FirstSocket + socketOffset;
@@ -129,7 +248,6 @@ namespace ui
 				{
 					break;
 				}
-				state.m_SocketOwnerNodes[socket] = i;
 				Vec2 position;
 				if (node.m_Flags & NODE_REROUTE)
 				{
@@ -146,8 +264,9 @@ namespace ui
 				{
 					const bool isOutput = socketOffset < node.m_OutputCount;
 					const f32 y = nodeRect.min.y + NODE_HEADER_HEIGHT + NODE_PADDING +
-						(static_cast<f32>(socketOffset) + 0.5f) * NODE_ROW_HEIGHT;
+						(static_cast<f32>(rowOffset) + 0.5f) * NODE_ROW_HEIGHT;
 					position = { isOutput ? nodeRect.max.x : nodeRect.min.x, y };
+					rowOffset += SocketRowCount(graph.m_Sockets[socket], isOutput, state.m_IsSocketLinked[socket] != 0);
 				}
 				state.m_SocketPositions[socket] = position;
 			}
@@ -164,18 +283,6 @@ namespace ui
 			hasBounds = true;
 		}
 		state.m_Bounds = bounds;
-
-		const u32 linkCount = static_cast<u32>(graph.m_Links.size());
-		for (u32 linkIndex = 0; linkIndex < linkCount; ++linkIndex)
-		{
-			const LinkRow& link = graph.m_Links[linkIndex];
-			if (HasOwnedEnds(state, link))
-			{
-				state.m_IsSocketLinked[link.m_FromSocket] = 1;
-				state.m_IsSocketLinked[link.m_ToSocket] = 1;
-				state.m_SocketInputLinks[link.m_ToSocket] = linkIndex;
-			}
-		}
 	}
 
 	bool HasOwnedEnds(const CanvasState& state, const LinkRow& link)
@@ -500,19 +607,20 @@ namespace ui
 		state.m_BreakSocket = INVALID_INDEX;
 	}
 
-	void BeginValueEdit(CanvasState& state, const GraphView& graph, u32 socket, ValueEditType type)
+	void BeginValueEdit(CanvasState& state, const GraphView& graph, u32 socket, ValueEditType type, u32 component)
 	{
 		ValueFieldEdit& edit = state.m_ValueEdit;
 		edit = {};
 		edit.m_Type = type;
 		edit.m_Socket = socket;
+		edit.m_Component = component;
 		edit.m_Revision = graph.m_Revision;
 		edit.m_SocketCount = static_cast<u32>(graph.m_Sockets.size());
 		edit.m_LinkCount = static_cast<u32>(graph.m_Links.size());
 		edit.m_IsPopupOpenRequested = type == ValueEditType::TEXT_INPUT || type == ValueEditType::COLOR_PICKER;
 		if (socket < graph.m_Sockets.size())
 		{
-			edit.m_StartValue = graph.m_Sockets[socket].m_Value;
+			edit.m_StartValue = SocketComponent(graph.m_Sockets[socket], component);
 			edit.m_DragValue = edit.m_StartValue;
 		}
 	}
@@ -548,11 +656,11 @@ namespace ui
 			row.m_Type != SocketType::STRING && row.m_Type != SocketType::UNKNOWN;
 	}
 
-	Rect ValueFieldRect(const CanvasState& state, u32 socket)
+	Rect ValueFieldRect(const CanvasState& state, u32 socket, u32 component)
 	{
 		const Rect& card = state.m_NodeLayouts[state.m_SocketOwnerNodes[socket]].m_Rect;
 		const f32 width = card.max.x - card.min.x;
-		const f32 centerY = state.m_SocketPositions[socket].y;
+		const f32 centerY = state.m_SocketPositions[socket].y + static_cast<f32>(component) * NODE_ROW_HEIGHT;
 		const f32 halfHeight = NODE_ROW_HEIGHT * VALUE_FIELD_HALF_HEIGHT_FRACTION;
 		return
 		{
@@ -564,10 +672,10 @@ namespace ui
 	bool IsValueFieldEditable(SocketType type)
 	{
 		return type == SocketType::FLOAT || type == SocketType::INT || type == SocketType::BOOL ||
-			type == SocketType::COLOR;
+			type == SocketType::COLOR || type == SocketType::VECTOR;
 	}
 
-	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, Vec2 world)
+	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, Vec2 world, u32* component)
 	{
 		if (state.m_View.m_Zoom < TEXT_MIN_ZOOM)
 		{
@@ -582,8 +690,22 @@ namespace ui
 		for (u32 inputOffset = 0; inputOffset < node.m_InputCount; ++inputOffset)
 		{
 			const u32 socket = node.m_FirstSocket + node.m_OutputCount + inputOffset;
-			if (HasValueField(state, graph, socket) && ContainsPoint(ValueFieldRect(state, socket), world))
+			if (!HasValueField(state, graph, socket))
 			{
+				continue;
+			}
+
+			for (u32 field = 0; field < ComponentCountOf(graph.m_Sockets[socket]); ++field)
+			{
+				if (!ContainsPoint(ValueFieldRect(state, socket, field), world))
+				{
+					continue;
+				}
+
+				if (component != nullptr)
+				{
+					*component = field;
+				}
 				return socket;
 			}
 		}

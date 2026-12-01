@@ -256,11 +256,52 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 			case Op::SATURATE:
 				expression = "saturate(" + argument(0) + ")";
 				break;
+			case Op::ABSOLUTE:
+				expression = "abs(" + argument(0) + ")";
+				break;
+			case Op::SQUARE_ROOT:
+				expression = "sqrt(max(" + argument(0) + ", 0.0))";
+				break;
+			case Op::MINIMUM:
+				expression = "min(" + argument(0) + ", " + argument(1) + ")";
+				break;
+			case Op::MAXIMUM:
+				expression = "max(" + argument(0) + ", " + argument(1) + ")";
+				break;
+			case Op::SINE:
+				expression = "sin(" + argument(0) + ")";
+				break;
+			case Op::COSINE:
+				expression = "cos(" + argument(0) + ")";
+				break;
+			case Op::FLOOR:
+				expression = "floor(" + argument(0) + ")";
+				break;
+			case Op::FRACTION:
+				expression = "frac(" + argument(0) + ")";
+				break;
+			case Op::SMOOTH_STEP:
+			{
+				// The CPU's order: the upper edge, then the lower edge, then the ramp between them.
+				const std::string position = ValueName(i) + "_position";
+				out += "    " + std::string(HlslType(type)) + " " + position + " = prism_div(" + argument(0) + " - " +
+					argument(1) + ", " + argument(2) + " - " + argument(1) + ");\n";
+				expression = "select(" + argument(0) + " >= " + argument(2) + ", 1.0, select(" + argument(0) + " <= " +
+					argument(1) + ", 0.0, " + position + " * " + position + " * (3.0 - 2.0 * " + position + ")))";
+				break;
+			}
+			case Op::REMAP:
+				expression = argument(3) + " + prism_div(" + argument(0) + " - " + argument(1) + ", " + argument(2) +
+					" - " + argument(1) + ") * (" + argument(4) + " - " + argument(3) + ")";
+				break;
 			case Op::MIX:
 				expression = "lerp(" + argument(1) + ", " + argument(2) + ", " + argument(0) + ")";
 				break;
 			case Op::DOT:
 				expression = "dot(" + argument(0) + ", " + argument(1) + ")";
+				break;
+			case Op::LENGTH:
+				expression = "length(" + argument(0) + ")";
 				break;
 			case Op::NORMALIZE:
 				expression = "prism_normalize(" + argument(0) + ")";

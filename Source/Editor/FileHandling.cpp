@@ -174,7 +174,8 @@ namespace editor
 		std::string_view folder,
 		std::string_view documentPath,
 		u64 sessionId,
-		u32 documentSerial
+		u32 documentSerial,
+		u32 repeat
 	)
 	{
 		const std::string_view stem = FileStem(documentPath);
@@ -186,10 +187,34 @@ namespace editor
 
 		path += stem.empty() ? UNNAMED_DOCUMENT : stem;
 		path += '_' + std::to_string(sessionId) + '-' + std::to_string(documentSerial);
+		if (repeat > 0)
+		{
+			path += '-' + std::to_string(repeat);
+		}
+
 		path += AUTOSAVE_NAME_SUFFIX;
 		path += '.';
 		path += DOCUMENT_FILE_EXTENSION;
 		return path;
+	}
+
+	std::string FreeAutosaveFilePath(
+		std::string_view folder,
+		std::string_view documentPath,
+		u64 sessionId,
+		u32 documentSerial
+	)
+	{
+		for (u32 repeat = 0; repeat < AUTOSAVE_NAME_ATTEMPTS; ++repeat)
+		{
+			std::string path = AutosaveFilePath(folder, documentPath, sessionId, documentSerial, repeat);
+			if (IsFileMissing(path.c_str()))
+			{
+				return path;
+			}
+		}
+
+		return "";
 	}
 
 	std::string TakeAutosaveToRemove(AutosaveState& state, u32 documentSerial, std::string_view savedPath)

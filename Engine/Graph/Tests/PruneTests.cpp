@@ -1,6 +1,6 @@
 // Engine/Graph/Tests/PruneTests.cpp
-// The graph's undo history has a step limit: pruning releases the rows only a forgotten change kept, and keeps every row
-// a surviving change can still bring back.
+// The graph's undo history has a step limit and a byte limit: pruning releases the rows only a forgotten change kept,
+// and keeps every row a surviving change can still bring back.
 #include "doctest/doctest.h"
 
 #include "Graph/Graph.h"
@@ -53,6 +53,27 @@ TEST_CASE("PruningWaitsForSomeStepsPastTheLimit")
 			CHECK(undo::StepCount(g.m_History) - 1 == LIMIT); // pruned down to the limit
 		}
 	}
+	graph::DestroyGraph(g);
+}
+
+TEST_CASE("GraphHistoryIsPrunedPastItsByteLimit")
+{
+	constexpr u32 EDITS_BELOW_THE_LIMIT = 8;
+	constexpr u32 EDIT_COUNT = 40;
+	graph::Graph g = MakeLimitedGraph(undo::DEFAULT_STEP_LIMIT); // far more steps than this test makes
+	const NodeHandle node = Add(g); // edit 1
+	for (u32 edit = 2; edit <= EDITS_BELOW_THE_LIMIT; ++edit)
+	{
+		REQUIRE(graph::SetNodeParameter(g, node, static_cast<f32>(edit)) == Error::NONE);
+	}
+	undo::SetByteLimit(g.m_History, undo::HistoryBytes(g.m_History));
+	for (u32 edit = EDITS_BELOW_THE_LIMIT + 1; edit <= EDIT_COUNT; ++edit)
+	{
+		REQUIRE(graph::SetNodeParameter(g, node, static_cast<f32>(edit)) == Error::NONE);
+		CHECK(undo::HistoryBytes(g.m_History) <= g.m_History.m_ByteLimit);
+	}
+	CHECK(undo::StepCount(g.m_History) - 1 < EDIT_COUNT);
+	CHECK(graph::Undo(g) == Error::NONE);
 	graph::DestroyGraph(g);
 }
 

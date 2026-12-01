@@ -77,6 +77,7 @@ namespace
 			editor::NavigationSocketSnapshot savedSocket;
 			savedSocket.m_Value = socket.m_Value;
 			savedSocket.m_Color = socket.m_Color;
+			savedSocket.m_Vector = socket.m_Vector;
 			const u32 sourceSocket =
 				position >= node.m_OutputCount ? connections.m_SourceSockets[socketIndex] : ui::INVALID_INDEX;
 			if (sourceSocket != ui::INVALID_INDEX)
@@ -142,7 +143,7 @@ namespace
 			const editor::NavigationSocketSnapshot& oldSocket = before.m_Sockets[socketPosition];
 			const editor::NavigationSocketSnapshot& newSocket = current.m_Sockets[socketPosition];
 			if (oldSocket.m_Value != newSocket.m_Value || oldSocket.m_Color != newSocket.m_Color ||
-				oldSocket.m_IsLinked != newSocket.m_IsLinked ||
+				oldSocket.m_Vector != newSocket.m_Vector || oldSocket.m_IsLinked != newSocket.m_IsLinked ||
 				oldSocket.m_SourceNodeKey != newSocket.m_SourceNodeKey ||
 				oldSocket.m_SourceOutputPosition != newSocket.m_SourceOutputPosition)
 			{

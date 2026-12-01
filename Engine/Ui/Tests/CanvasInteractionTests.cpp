@@ -29,6 +29,11 @@ namespace
 	constexpr f32 MINIMAP_MARGIN = 12.0f;
 	constexpr f32 MINIMAP_CORNER_INSET = 10.0f;
 	constexpr u32 HELD_FRAMES = 60;
+	constexpr f32 TEST_FRAME_SECONDS = 1.0f / 60.0f; // Dear ImGui's frame time while a test sets none
+	// Frames that end well before, and well after, the stay in an edge zone after which the view pans.
+	constexpr u32 FRAMES_BEFORE_EDGE_PAN = static_cast<u32>(ui::EDGE_PAN_DELAY_SECONDS * 0.5f / TEST_FRAME_SECONDS);
+	constexpr u32 FRAMES_PAST_EDGE_PAN_DELAY = static_cast<u32>(ui::EDGE_PAN_DELAY_SECONDS * 2.0f / TEST_FRAME_SECONDS);
+	constexpr f32 BEYOND_EDGE = -DRAG_PIXELS; // an inset from a canvas edge that lies outside the canvas
 	constexpr u32 POPUP_FRAMES = 3; // the popup opens, appears and gives its text input the keyboard
 	constexpr f32 TYPED_VALUE = 9.0f;
 	constexpr f32 NEAR_GRAPH_PAN = 5000.0f; // a few times the size of the graph and the view
@@ -137,16 +142,37 @@ namespace
 			}
 
 			m_ContextMenuCount += m_Events.m_IsContextMenuRequested ? 1 : 0;
+			if (m_Events.m_IsContextMenuRequested)
+			{
+				m_ContextMenuSocket = m_Events.m_ContextMenuSocket;
+				m_ContextMenuComponent = m_Events.m_ContextMenuComponent;
+			}
+
 			m_ChangedLinkCount += static_cast<u32>
 			(
 				m_Events.m_AddedLinks.size() + m_Events.m_RemovedLinks.size() + m_Events.m_MovedLinks.size()
 			);
 			m_EmptyDropCount += m_Events.m_WasLinkDroppedOnEmpty ? 1 : 0;
 			m_DeleteRequestCount += m_Events.m_IsDeleteRequested ? 1 : 0;
+			m_CopyRequestCount += m_Events.m_IsCopyRequested ? 1 : 0;
+			m_CutRequestCount += m_Events.m_IsCutRequested ? 1 : 0;
+			m_DuplicateRequestCount += m_Events.m_IsDuplicateRequested ? 1 : 0;
+			if (m_Events.m_IsPasteRequested)
+			{
+				++m_PasteRequestCount;
+				m_WasPasteOnCanvas = m_Events.m_IsPointerOnCanvas;
+				m_PastePosition = m_Events.m_ClickWorldPosition;
+			}
+
 			m_RemovedLinks.insert(m_RemovedLinks.end(), m_Events.m_RemovedLinks.begin(), m_Events.m_RemovedLinks.end());
 			if (m_Events.m_EditedValueSocket != ui::INVALID_INDEX)
 			{
-				m_Sockets[m_Events.m_EditedValueSocket].m_Value = m_Events.m_EditedValue;
+				ui::SetRowComponent
+				(
+					m_Sockets[m_Events.m_EditedValueSocket],
+					m_Events.m_EditedValueComponent,
+					m_Events.m_EditedValue
+				);
 				++m_Revision;
 			}
 		}
@@ -175,6 +201,14 @@ namespace
 			SetKey(key, false);
 		}
 
+		// `key` tapped while the modifier `modifier` (ImGuiMod_*) is held.
+		void TapChord(ImGuiKey modifier, ImGuiKey key)
+		{
+			SetKey(modifier, true);
+			TapKey(key);
+			SetKey(modifier, false);
+		}
+
 		ui::Vec2 ScreenPoint(ui::Vec2 world) const
 		{
 			return ui::WorldToScreen(m_State.m_View, m_State.m_ScreenOrigin, world);
@@ -197,9 +231,17 @@ namespace
 		u32 m_MovedNodeCount = 0; // over all frames
 		ui::Vec2 m_MoveDelta; // of the last reported move
 		u32 m_ContextMenuCount = 0;
+		u32 m_ContextMenuSocket = ui::INVALID_INDEX; // of the last request
+		u32 m_ContextMenuComponent = 0;
 		u32 m_ChangedLinkCount = 0; // links added, removed and moved
 		u32 m_EmptyDropCount = 0;
 		u32 m_DeleteRequestCount = 0; // Delete or X without a selected link
+		u32 m_CopyRequestCount = 0;
+		u32 m_CutRequestCount = 0;
+		u32 m_PasteRequestCount = 0;
+		u32 m_DuplicateRequestCount = 0;
+		bool m_WasPasteOnCanvas = false; // of the last paste request
+		ui::Vec2 m_PastePosition; // of the last paste request
 		std::vector<u32> m_RemovedLinks; // over all frames
 	};
 
@@ -287,12 +329,11 @@ namespace
 		return { origin.x + size.x - inset, origin.y + size.y * 0.5f };
 	}
 
-	// How far the view moves to the right while the cursor of a running drag rests at `screen`.
-	f32 HeldPanDistance(HeadlessCanvas& canvas, ui::Vec2 screen)
+	// How far the view moves to the right during `frames` frames.
+	f32 PanDuringFrames(HeadlessCanvas& canvas, u32 frames)
 	{
-		canvas.MoveMouse(screen);
 		const f32 start = canvas.m_State.m_View.m_Pan.x;
-		for (u32 frame = 0; frame < HELD_FRAMES; ++frame)
+		for (u32 frame = 0; frame < frames; ++frame)
 		{
 			canvas.DrawFrame();
 		}
@@ -300,10 +341,27 @@ namespace
 		return canvas.m_State.m_View.m_Pan.x - start;
 	}
 
+	// How far the view moves to the right while the cursor of a running drag rests at `screen`.
+	f32 HeldPanDistance(HeadlessCanvas& canvas, ui::Vec2 screen)
+	{
+		canvas.MoveMouse(screen);
+		return PanDuringFrames(canvas, HELD_FRAMES);
+	}
+
 	bool IsPanWithin(const HeadlessCanvas& canvas, f32 limit)
 	{
 		const ui::Vec2 pan = canvas.m_State.m_View.m_Pan;
 		return std::isfinite(pan.x) && std::isfinite(pan.y) && std::fabs(pan.x) <= limit && std::fabs(pan.y) <= limit;
+	}
+
+	// Turns the free input of TARGET_NODE into a vector whose components all start at FREE_FLOAT_START.
+	void MakeFreeSocketVector(HeadlessCanvas& canvas)
+	{
+		ui::SocketRow& socket = canvas.m_Sockets[FREE_FLOAT_SOCKET];
+		socket.m_Type = ui::SocketType::VECTOR;
+		socket.m_Vector = { FREE_FLOAT_START, FREE_FLOAT_START, FREE_FLOAT_START };
+		++canvas.m_Revision;
+		canvas.DrawFrame(); // the card grows by the rows of the new components
 	}
 } // namespace
 
@@ -498,6 +556,70 @@ TEST_CASE("UiEscapeDuringAValueDragReportsTheStartValue")
 	CHECK(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value == FREE_FLOAT_START);
 }
 
+TEST_CASE("UiAVectorComponentDragsOnItsOwnAndEscapeRestoresIt")
+{
+	HeadlessCanvas canvas;
+	MakeFreeSocketVector(canvas);
+	const ui::SocketRow& socket = canvas.m_Sockets[FREE_FLOAT_SOCKET];
+	const ui::Vec2 start =
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 2)));
+	canvas.MoveMouse(start);
+	canvas.SetButton(LEFT_BUTTON, true);
+	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, 0.0f });
+	REQUIRE(socket.m_Vector[2] > FREE_FLOAT_START);
+	CHECK(socket.m_Vector[0] == FREE_FLOAT_START);
+	CHECK(socket.m_Vector[1] == FREE_FLOAT_START);
+
+	canvas.TapKey(ImGuiKey_Escape);
+	canvas.SetButton(LEFT_BUTTON, false);
+	CHECK(socket.m_Vector[2] == FREE_FLOAT_START);
+}
+
+TEST_CASE("UiATypedValueGoesIntoTheVectorComponentThatWasDoubleClicked")
+{
+	HeadlessCanvas canvas;
+	MakeFreeSocketVector(canvas);
+	canvas.MoveMouse
+	(
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1)))
+	);
+	for (u32 click = 0; click < 2; ++click) // a double click opens the typed input
+	{
+		canvas.SetButton(LEFT_BUTTON, true);
+		canvas.SetButton(LEFT_BUTTON, false);
+	}
+	for (u32 frame = 0; frame < POPUP_FRAMES; ++frame)
+	{
+		canvas.DrawFrame();
+	}
+	REQUIRE(canvas.m_State.m_ValueEdit.m_Type == ui::ValueEditType::TEXT_INPUT);
+	ImGui::GetIO().AddInputCharactersUTF8("9");
+	canvas.DrawFrame();
+	canvas.TapKey(ImGuiKey_Enter);
+	canvas.DrawFrame();
+
+	const ui::SocketRow& socket = canvas.m_Sockets[FREE_FLOAT_SOCKET];
+	CHECK(socket.m_Vector[0] == FREE_FLOAT_START);
+	CHECK(socket.m_Vector[1] == TYPED_VALUE);
+	CHECK(socket.m_Vector[2] == FREE_FLOAT_START);
+}
+
+TEST_CASE("UiARightClickOnAVectorFieldNamesItsComponent")
+{
+	HeadlessCanvas canvas;
+	MakeFreeSocketVector(canvas);
+	canvas.MoveMouse
+	(
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1)))
+	);
+	canvas.SetButton(RIGHT_BUTTON, true);
+	canvas.SetButton(RIGHT_BUTTON, false);
+
+	REQUIRE(canvas.m_ContextMenuCount == 1);
+	CHECK(canvas.m_ContextMenuSocket == FREE_FLOAT_SOCKET);
+	CHECK(canvas.m_ContextMenuComponent == 1);
+}
+
 TEST_CASE("UiAPickedUpLinkDroppedOnEmptyCanvasIsRemoved")
 {
 	HeadlessCanvas canvas;
@@ -572,6 +694,107 @@ TEST_CASE("UiDeleteRemovesTheSelectedLinkOnly")
 	REQUIRE(canvas.m_RemovedLinks.size() == 1);
 	CHECK(canvas.m_RemovedLinks[0] == 0u);
 	CHECK(canvas.m_DeleteRequestCount == 0);
+}
+
+TEST_CASE("UiCtrlXAsksForACutAndDeletesNothing")
+{
+	HeadlessCanvas canvas;
+	ClickAt(canvas, LinkMiddle(canvas));
+
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_X);
+	CHECK(canvas.m_CutRequestCount == 1);
+	CHECK(canvas.m_RemovedLinks.empty());
+	CHECK(canvas.m_DeleteRequestCount == 0);
+}
+
+TEST_CASE("UiXAloneDeletesAndAsksForNoCut")
+{
+	HeadlessCanvas canvas;
+	ClickAt(canvas, canvas.HeaderPoint(SOURCE_NODE));
+
+	canvas.TapKey(ImGuiKey_X);
+	CHECK(canvas.m_DeleteRequestCount == 1);
+	CHECK(canvas.m_CutRequestCount == 0);
+}
+
+TEST_CASE("UiCtrlCAsksForACopy")
+{
+	HeadlessCanvas canvas;
+	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f })); // empty canvas
+
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_C);
+	CHECK(canvas.m_CopyRequestCount == 1);
+	CHECK(canvas.m_PasteRequestCount == 0);
+}
+
+TEST_CASE("UiCtrlVAsksForAPasteAtThePointer")
+{
+	HeadlessCanvas canvas;
+	const ui::Vec2 world = { -50.0f, -40.0f }; // empty canvas
+	canvas.MoveMouse(canvas.ScreenPoint(world));
+
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_V);
+	REQUIRE(canvas.m_PasteRequestCount == 1);
+	CHECK(canvas.m_WasPasteOnCanvas);
+	CHECK(std::fabs(canvas.m_PastePosition.x - world.x) < WORLD_TOLERANCE);
+	CHECK(std::fabs(canvas.m_PastePosition.y - world.y) < WORLD_TOLERANCE);
+}
+
+TEST_CASE("UiShiftDAndCtrlDAskForADuplicate")
+{
+	HeadlessCanvas canvas;
+	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f })); // empty canvas
+
+	canvas.TapChord(ImGuiMod_Shift, ImGuiKey_D);
+	CHECK(canvas.m_DuplicateRequestCount == 1);
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_D);
+	CHECK(canvas.m_DuplicateRequestCount == 2);
+}
+
+TEST_CASE("UiNoClipboardKeyActsDuringANodeDrag")
+{
+	HeadlessCanvas canvas;
+	StartNodeDrag(canvas);
+	REQUIRE(canvas.m_State.m_DragType == ui::DragType::MOVE);
+
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_C);
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_X);
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_V);
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_D);
+	canvas.TapChord(ImGuiMod_Shift, ImGuiKey_D);
+	CHECK(canvas.m_CopyRequestCount == 0);
+	CHECK(canvas.m_CutRequestCount == 0);
+	CHECK(canvas.m_PasteRequestCount == 0);
+	CHECK(canvas.m_DuplicateRequestCount == 0);
+
+	canvas.SetButton(LEFT_BUTTON, false);
+	CHECK(canvas.m_MovedNodeCount == 1);
+}
+
+TEST_CASE("UiNoClipboardKeyActsWhileAValueIsTyped")
+{
+	HeadlessCanvas canvas;
+	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET))));
+	for (u32 click = 0; click < 2; ++click) // a double click opens the typed input
+	{
+		canvas.SetButton(LEFT_BUTTON, true);
+		canvas.SetButton(LEFT_BUTTON, false);
+	}
+	for (u32 frame = 0; frame < POPUP_FRAMES; ++frame)
+	{
+		canvas.DrawFrame();
+	}
+	REQUIRE(canvas.m_State.m_ValueEdit.m_Type == ui::ValueEditType::TEXT_INPUT);
+
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_C);
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_X);
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_V);
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_D);
+	canvas.TapChord(ImGuiMod_Shift, ImGuiKey_D);
+	CHECK(canvas.m_CopyRequestCount == 0);
+	CHECK(canvas.m_CutRequestCount == 0);
+	CHECK(canvas.m_PasteRequestCount == 0);
+	CHECK(canvas.m_DuplicateRequestCount == 0);
 }
 
 TEST_CASE("UiABoxDragThatStartsOnALinkSelectsNoLink")
@@ -732,6 +955,36 @@ TEST_CASE("UiANodeWithALinkDroppedOnALinkIsOnlyMoved")
 	CHECK(canvas.m_MovedNodeCount == 1);
 }
 
+TEST_CASE("UiAltHeldDuringANodeDragOnlyMovesTheNode")
+{
+	HeadlessCanvas canvas;
+	AddFreeNode(canvas);
+	DragFreeNodeOntoTheLink(canvas);
+	REQUIRE(canvas.m_State.m_InsertTarget.m_Link == 0u);
+	const std::vector<u8> selection = canvas.m_State.m_IsNodeSelected;
+
+	canvas.SetKey(ImGuiMod_Alt, true);
+	CHECK(canvas.m_State.m_InsertTarget.m_Link == ui::INVALID_INDEX); // the highlight goes away
+
+	canvas.SetButton(LEFT_BUTTON, false);
+	CHECK(canvas.m_Events.m_NodeInsert.m_Link == ui::INVALID_INDEX);
+	CHECK(canvas.m_MovedNodeCount == 1);
+	CHECK(canvas.m_ChangedLinkCount == 0);
+	CHECK(canvas.m_State.m_IsNodeSelected == selection);
+}
+
+TEST_CASE("UiAltLetGoDuringANodeDragBringsTheInsertBack")
+{
+	HeadlessCanvas canvas;
+	AddFreeNode(canvas);
+	DragFreeNodeOntoTheLink(canvas);
+	canvas.SetKey(ImGuiMod_Alt, true);
+
+	canvas.SetKey(ImGuiMod_Alt, false);
+	canvas.SetButton(LEFT_BUTTON, false);
+	CHECK(canvas.m_Events.m_NodeInsert.m_Link == 0u);
+}
+
 TEST_CASE("UiANodeDragHeldAtTheEdgePansAndTheNodeFollows")
 {
 	HeadlessCanvas canvas;
@@ -761,10 +1014,47 @@ TEST_CASE("UiALinkDragPansFasterNearerTheEdge")
 	canvas.MoveMouse(canvas.ScreenPoint(canvas.m_State.m_SocketPositions[0]));
 	canvas.SetButton(LEFT_BUTTON, true);
 
-	const f32 shallow = HeldPanDistance(canvas, RightEdgePoint(canvas, SHALLOW_EDGE_INSET));
+	// Both distances are measured after the delay, over the same number of frames.
+	canvas.MoveMouse(RightEdgePoint(canvas, SHALLOW_EDGE_INSET));
+	PanDuringFrames(canvas, FRAMES_PAST_EDGE_PAN_DELAY);
+	const f32 shallow = PanDuringFrames(canvas, HELD_FRAMES);
 	const f32 deep = HeldPanDistance(canvas, RightEdgePoint(canvas, DEEP_EDGE_INSET));
 	CHECK(shallow > 0.0f);
 	CHECK(deep > shallow);
+}
+
+TEST_CASE("UiADragInAnEdgeZonePansOnlyAfterADelay")
+{
+	HeadlessCanvas canvas;
+	StartNodeDrag(canvas);
+
+	canvas.MoveMouse(RightEdgePoint(canvas, DEEP_EDGE_INSET));
+	CHECK(PanDuringFrames(canvas, FRAMES_BEFORE_EDGE_PAN) == 0.0f);
+	CHECK(PanDuringFrames(canvas, FRAMES_PAST_EDGE_PAN_DELAY) > 0.0f);
+}
+
+TEST_CASE("UiADragBeyondTheEdgePansAtOnce")
+{
+	HeadlessCanvas canvas;
+	StartNodeDrag(canvas);
+	const f32 start = canvas.m_State.m_View.m_Pan.x;
+
+	canvas.MoveMouse(RightEdgePoint(canvas, BEYOND_EDGE));
+	CHECK(canvas.m_State.m_View.m_Pan.x > start);
+}
+
+TEST_CASE("UiLeavingAnEdgeZoneStartsItsDelayAgain")
+{
+	HeadlessCanvas canvas;
+	StartNodeDrag(canvas);
+	const ui::Vec2 edge = RightEdgePoint(canvas, DEEP_EDGE_INSET);
+	const ui::Vec2 inside = RightEdgePoint(canvas, ui::EDGE_PAN_ZONE + SHALLOW_EDGE_INSET);
+	canvas.MoveMouse(edge);
+	REQUIRE(PanDuringFrames(canvas, FRAMES_PAST_EDGE_PAN_DELAY) > 0.0f);
+
+	canvas.MoveMouse(inside);
+	canvas.MoveMouse(edge);
+	CHECK(PanDuringFrames(canvas, FRAMES_BEFORE_EDGE_PAN) == 0.0f);
 }
 
 TEST_CASE("UiADragInsideTheEdgeZonesHoldsTheViewStill")

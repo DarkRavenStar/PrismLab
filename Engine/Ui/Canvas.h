@@ -28,9 +28,12 @@ namespace ui
 	constexpr f32 FRAME_HEADER_HEIGHT = 28.0f;
 	constexpr f32 GRID_SPACING = 24.0f;
 	constexpr f32 FIT_MARGIN = 48.0f; // pixels kept free around the graph by FitView
-	// A move, box select or link drag pans the view while the cursor is this near an edge of the canvas, or beyond it:
-	// the speed grows from nothing at the inner side of the zone to its full value at the edge.
+	// A move, box select or link drag pans the view while the cursor is near an edge of the canvas, or beyond it. Beyond
+	// the edge it pans at once. Inside the zone it pans once the cursor has stayed there for EDGE_PAN_DELAY_SECONDS, so
+	// that a drop near an edge finds the view still, and the speed grows from nothing at the inner side of the zone to its
+	// full value at the edge.
 	constexpr f32 EDGE_PAN_ZONE = 32.0f; // pixels
+	constexpr f32 EDGE_PAN_DELAY_SECONDS = 0.4f;
 	constexpr f32 EDGE_PAN_SPEED = 900.0f; // pixels per second at and beyond the edge
 	constexpr f32 EDGE_PAN_MAX_FRAME_SECONDS = 0.1f; // a longer frame pans no further than this
 	constexpr i32 NO_DRAG_CANCEL = -1; // CanvasState::m_DragCancelFrame without a request
@@ -39,7 +42,8 @@ namespace ui
 	constexpr i32 DRAG_CANCEL_SETTLE_FRAMES = 3;
 
 	// The value field on the row of an unlinked input: it starts at this fraction of the card width, ends this far from
-	// the right edge and reaches this fraction of a row above and below the socket.
+	// the right edge and reaches this fraction of a row above and below the middle of its row. A vector input has one
+	// field per component, on its socket's row and the rows below it.
 	constexpr f32 VALUE_FIELD_LEFT_FRACTION = 0.47f;
 	constexpr f32 VALUE_FIELD_RIGHT_MARGIN = 12.0f;
 	constexpr f32 VALUE_FIELD_HALF_HEIGHT_FRACTION = 0.36f;
@@ -127,6 +131,7 @@ namespace ui
 	{
 		ValueEditType m_Type = ValueEditType::NONE;
 		u32 m_Socket = INVALID_INDEX;
+		u32 m_Component = 0; // of a vector input: which of its fields; 0 for every other type
 		// Revision, sockets and links of the view the socket index belongs to (CancelStaleDrag).
 		u32 m_Revision = 0;
 		u32 m_SocketCount = 0;
@@ -186,6 +191,8 @@ namespace ui
 		// The same point in the world: a move and a box select hold on to it while the wheel zooms the view under them.
 		Vec2 m_DragStartWorld;
 		Vec2 m_DragDelta; // world offset applied to the selection while moving
+		// Seconds the cursor of the running drag has stayed in a left or right (x), top or bottom (y) edge pan zone.
+		Vec2 m_EdgeZoneSeconds;
 		LinkInsert m_InsertTarget; // the link a release of the running move puts the node into, drawn highlighted
 		u32 m_LinkSourceSocket = INVALID_INDEX; // socket the live link comes from
 		u32 m_DetachedLink = INVALID_INDEX; // link picked up from an input, removed when the drag ends
@@ -209,6 +216,7 @@ namespace ui
 		u32 m_HoveredLink = INVALID_INDEX;
 		u32 m_HoveredFrame = INVALID_INDEX;
 		u32 m_HoveredValueSocket = INVALID_INDEX; // input whose value field is under the cursor
+		u32 m_HoveredValueComponent = 0; // and which of its fields
 
 		// Per-frame caches (rebuilt by ComputeLayout).
 		std::vector<NodeLayout> m_NodeLayouts;
@@ -254,8 +262,11 @@ namespace ui
 		bool m_IsContextMenuRequested = false;
 		u32 m_ContextMenuNode = INVALID_INDEX;
 		u32 m_ContextMenuSocket = INVALID_INDEX; // input whose value field was right-clicked
-		// A value changed on a card: the input socket and its new value (numbers and booleans) or colour.
+		u32 m_ContextMenuComponent = 0; // and which of its fields
+		// A value changed on a card: the input socket and its new value (numbers, booleans and one component of a vector)
+		// or colour.
 		u32 m_EditedValueSocket = INVALID_INDEX;
+		u32 m_EditedValueComponent = 0;
 		f32 m_EditedValue = 0.0f;
 		u32 m_EditedColorSocket = INVALID_INDEX;
 		ColorRgba m_EditedColor;
@@ -265,6 +276,12 @@ namespace ui
 		bool m_IsAddNodeRequested = false; // Shift+A / Space
 		bool m_IsBypassRequested = false;
 		bool m_IsFrameSelectionRequested = false;
+		bool m_IsCopyRequested = false; // Ctrl+C
+		bool m_IsCutRequested = false; // Ctrl+X
+		bool m_IsPasteRequested = false; // Ctrl+V
+		bool m_IsDuplicateRequested = false; // Shift+D / Ctrl+D
+		// With a paste: the pointer is over the canvas and over no overlay on it; m_ClickWorldPosition is its position.
+		bool m_IsPointerOnCanvas = false;
 	};
 
 	void ClearCanvasEvents(CanvasEvents& events);
@@ -286,8 +303,27 @@ namespace ui
 	// Ends the running drag: nothing is reported and the selection stays as it is.
 	void EndDrag(CanvasState& state);
 
-	// Starts editing the value field of `socket`; the change the edit itself makes to the view does not cancel it.
-	void BeginValueEdit(CanvasState& state, const GraphView& graph, u32 socket, ValueEditType type);
+	// Components a socket's value has: 1 to MAX_VECTOR_COMPONENTS for a vector, 1 for every other type.
+	u32 ComponentCountOf(const SocketRow& socket);
+
+	// One number of a socket's value: component `component` of a vector, m_Value for every other type.
+	f32 SocketComponent(const SocketRow& socket, u32 component);
+
+	// Writes that number; a component the socket does not have is ignored.
+	void SetRowComponent(SocketRow& socket, u32 component, f32 value);
+
+	// Card rows a socket takes: an unlinked vector input with a value takes one per component, every other socket one.
+	u32 SocketRowCount(const SocketRow& socket, bool isOutput, bool isLinked);
+
+	// One entry per socket of the view: 1 when any link touches it.
+	std::vector<u8> FindLinkedSockets(const GraphView& graph);
+
+	// World height of a node's card. `isSocketLinked` has one entry per socket of the view.
+	f32 NodeCardHeight(const GraphView& graph, const NodeRow& node, std::span<const u8> isSocketLinked);
+
+	// Starts editing a value field of `socket` (`component` picks the field of a vector); the change the edit itself makes
+	// to the view does not cancel it.
+	void BeginValueEdit(CanvasState& state, const GraphView& graph, u32 socket, ValueEditType type, u32 component = 0);
 
 	// Ends a value edit and a value drag, keeping the values already reported.
 	void EndValueEdit(CanvasState& state);
@@ -328,11 +364,13 @@ namespace ui
 
 	// Value fields: an unlinked input with a value, on a card that shows its rows.
 	bool HasValueField(const CanvasState& state, const GraphView& graph, u32 socket);
-	Rect ValueFieldRect(const CanvasState& state, u32 socket); // world rectangle; valid when HasValueField
-	// Types a card edits in place: float and int (drag, typed input), bool (click), colour (picker).
+	// World rectangle of one field; valid when HasValueField and `component` is below ComponentCountOf the socket.
+	Rect ValueFieldRect(const CanvasState& state, u32 socket, u32 component = 0);
+	// Types a card edits in place: float, int and each vector component (drag, typed input), bool (click), colour (picker).
 	bool IsValueFieldEditable(SocketType type);
-	// The input whose field is under `world` on the topmost card there; NONE too when the zoom hides the fields.
-	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, Vec2 world);
+	// The input with a field under `world` on the topmost card there; NONE too when the zoom hides the fields.
+	// `component` (optional) receives which of its fields that is.
+	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, Vec2 world, u32* component = nullptr);
 
 	// Clears the node, frame and link selection.
 	void ClearSelection(CanvasState& state);

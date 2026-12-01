@@ -3,6 +3,7 @@
 #include "Editor/MockDocument.h"
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <string>
 
@@ -42,6 +43,57 @@ namespace
 				begin = i + 1;
 			}
 		}
+	}
+
+	// Whether a link from `outputSocket` to `inputSocket` closes a cycle among the links of `view`: the node of the input
+	// is the node of the output, or leads to it already. Both sockets belong to nodes of the view.
+	bool ClosesCycle(const ui::GraphView& view, u32 outputSocket, u32 inputSocket)
+	{
+		std::vector<u32> socketNodes(view.m_Sockets.size(), ui::INVALID_INDEX);
+		for (u32 node = 0; node < view.m_Nodes.size(); ++node)
+		{
+			const ui::NodeRow& row = view.m_Nodes[node];
+			const u32 socketCount = static_cast<u32>(row.m_OutputCount) + row.m_InputCount;
+			for (u32 socket = row.m_FirstSocket; socket < row.m_FirstSocket + socketCount; ++socket)
+			{
+				socketNodes[socket] = node;
+			}
+		}
+
+		std::vector<std::vector<u32>> downstreamNodes(view.m_Nodes.size());
+		for (const ui::LinkRow& link : view.m_Links)
+		{
+			downstreamNodes[socketNodes[link.m_FromSocket]].push_back(socketNodes[link.m_ToSocket]);
+		}
+
+		std::vector<u8> isReached(view.m_Nodes.size(), 0);
+		std::vector<u32> pendingNodes = { socketNodes[inputSocket] };
+		isReached[pendingNodes.back()] = 1;
+		while (!pendingNodes.empty())
+		{
+			const u32 node = pendingNodes.back();
+			pendingNodes.pop_back();
+			if (node == socketNodes[outputSocket])
+			{
+				return true;
+			}
+
+			for (const u32 next : downstreamNodes[node])
+			{
+				if (!isReached[next])
+				{
+					isReached[next] = 1;
+					pendingNodes.push_back(next);
+				}
+			}
+		}
+		return false;
+	}
+
+	// The link rule of the document, as engine::graph applies it: the types fit and the link closes no cycle.
+	bool CanAddLink(const ui::GraphView& view, u32 outputSocket, u32 inputSocket)
+	{
+		return ui::CanConnectSockets(view, outputSocket, inputSocket) && !ClosesCycle(view, outputSocket, inputSocket);
 	}
 
 	template <typename T>
@@ -249,52 +301,69 @@ namespace editor
 
 	u32 MockDocument::AppendNode(u32 kindIndex, ui::Vec2 pos)
 	{
-		const NodeType& kind = MockNodeTypes()[kindIndex];
-		ui::NodeRow node;
-		node.m_Title = kind.m_Name;
-		node.m_Category = kind.m_Category;
-		node.m_Flags = kind.m_Flags;
-		node.m_Position = pos;
+		return AppendRows(BuildNodeRows(MockNodeTypes()[kindIndex], pos), kindIndex);
+	}
+
+	u32 MockDocument::AppendRows(const NodeRows& rows, u32 typeIndex)
+	{
+		ui::NodeRow node = rows.m_Node;
 		node.m_FirstSocket = static_cast<u32>(m_Rows.m_Sockets.size());
-		node.m_OutputCount = static_cast<u16>(kind.m_Outputs.size());
-		node.m_InputCount = static_cast<u16>(kind.m_Inputs.size());
-		node.m_PreviewColor = kind.m_PreviewColor;
-		node.m_Badge = kind.m_Badge;
 		node.m_Key = ++m_LastNodeKey;
-		for (const std::vector<SocketDeclaration>* side : { &kind.m_Outputs, &kind.m_Inputs })
-		{
-			for (const SocketDeclaration& declaration : *side)
-			{
-				m_Rows.m_Sockets.push_back({ declaration.m_Name,
-											 declaration.m_Type,
-											 declaration.m_Shape,
-											 declaration.m_HasValue,
-											 declaration.m_Value,
-											 declaration.m_Color });
-			}
-		}
+		m_Rows.m_Sockets.insert(m_Rows.m_Sockets.end(), rows.m_Outputs.begin(), rows.m_Outputs.end());
+		m_Rows.m_Sockets.insert(m_Rows.m_Sockets.end(), rows.m_Inputs.begin(), rows.m_Inputs.end());
 		m_Rows.m_Nodes.push_back(node);
-		m_Rows.m_NodeTypes.push_back(kindIndex);
+		m_Rows.m_NodeTypes.push_back(typeIndex);
 		return static_cast<u32>(m_Rows.m_Nodes.size() - 1);
 	}
 
 	u32 MockDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)
 	{
 		const EditScope edit(*this, "Add reroute");
-		ui::NodeRow node;
-		node.m_Title = "Reroute";
-		node.m_Category = ui::NodeCategory::LAYOUT;
-		node.m_Flags = ui::NODE_REROUTE;
-		node.m_Key = ++m_LastNodeKey;
-		node.m_Position = pos;
-		node.m_FirstSocket = static_cast<u32>(m_Rows.m_Sockets.size());
-		node.m_OutputCount = 1;
-		node.m_InputCount = 1;
-		m_Rows.m_Sockets.push_back({ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} });
-		m_Rows.m_Sockets.push_back({ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} });
-		m_Rows.m_Nodes.push_back(node);
-		m_Rows.m_NodeTypes.push_back(ui::INVALID_INDEX);
-		return static_cast<u32>(m_Rows.m_Nodes.size() - 1);
+		return AppendRows(BuildRerouteRows(pos, type), ui::INVALID_INDEX);
+	}
+
+	InsertionResult MockDocument::InsertNodes(const NodeInsertion& insertion, const char* undoLabel)
+	{
+		InsertionResult result;
+		if (insertion.m_Nodes.empty() || !CanInsertNodes(*this, insertion))
+		{
+			return result;
+		}
+
+		const std::vector<NodeRows> rows = BuildInsertedRows(MockNodeTypes(), insertion);
+		const EditScope edit(*this, undoLabel);
+		for (u32 node = 0; node < insertion.m_Nodes.size(); ++node)
+		{
+			const InsertedNode& inserted = insertion.m_Nodes[node];
+			result.m_Nodes.push_back
+			(
+				AppendRows(rows[node], inserted.m_IsReroute ? ui::INVALID_INDEX : inserted.m_NodeTypeIndex)
+			);
+		}
+
+		for (const InsertedLink& link : insertion.m_Links)
+		{
+			bool isAdded = false;
+			if (link.m_FromNode < result.m_Nodes.size() && link.m_ToNode < result.m_Nodes.size())
+			{
+				const ui::NodeRow& from = m_Rows.m_Nodes[result.m_Nodes[link.m_FromNode]];
+				const ui::NodeRow& to = m_Rows.m_Nodes[result.m_Nodes[link.m_ToNode]];
+				const u32 output = from.m_FirstSocket + link.m_FromOutput;
+				const u32 input = to.m_FirstSocket + to.m_OutputCount + link.m_ToInput;
+				if (link.m_FromOutput < from.m_OutputCount && link.m_ToInput < to.m_InputCount &&
+					CanAddLink(View(), output, input))
+				{
+					ReplaceInputLink(output, input);
+					isAdded = true;
+				}
+			}
+
+			if (!isAdded)
+			{
+				++result.m_RefusedLinkCount;
+			}
+		}
+		return result;
 	}
 
 	u32 MockDocument::AddFrame(const char* title, ui::Vec2 pos, ui::Vec2 size, u8 level)
@@ -334,11 +403,29 @@ namespace editor
 		}
 
 		const ui::LinkRow replaced = m_Rows.m_Links[insert.m_Link];
-		const ui::GraphView view = View();
-		if (!ui::CanConnectSockets(view, replaced.m_FromSocket, insert.m_InputSocket) ||
-			!ui::CanConnectSockets(view, insert.m_OutputSocket, replaced.m_ToSocket))
+		// Both new links are judged on the links as they will be, before anything changes.
+		std::vector<ui::LinkRow> links = m_Rows.m_Links;
+		links.erase(links.begin() + insert.m_Link);
+		ui::GraphView view = View();
+		view.m_Links = links;
+		if (!CanAddLink(view, replaced.m_FromSocket, insert.m_InputSocket))
 		{
 			return false; // nothing changed: the node stays and no undo step is pushed
+		}
+
+		std::erase_if
+		(
+			links,
+			[&](const ui::LinkRow& link)
+			{
+				return link.m_ToSocket == insert.m_InputSocket;
+			}
+		);
+		links.push_back({ replaced.m_FromSocket, insert.m_InputSocket });
+		view.m_Links = links;
+		if (!CanAddLink(view, insert.m_OutputSocket, replaced.m_ToSocket))
+		{
+			return false;
 		}
 
 		const EditScope edit(*this, "Insert node");
@@ -355,7 +442,7 @@ namespace editor
 		{
 			return false;
 		}
-		if (!ui::CanConnectSockets(View(), outputSocket, inputSocket))
+		if (!CanAddLink(View(), outputSocket, inputSocket))
 		{
 			return false;
 		}
@@ -380,10 +467,21 @@ namespace editor
 	bool MockDocument::MoveLink(u32 link, u32 outputSocket, u32 inputSocket)
 	{
 		if (link >= m_Rows.m_Links.size() || outputSocket >= m_Rows.m_Sockets.size() ||
-			inputSocket >= m_Rows.m_Sockets.size() || !ui::CanConnectSockets(View(), outputSocket, inputSocket))
+			inputSocket >= m_Rows.m_Sockets.size())
 		{
 			return false; // nothing changed: the old link stays and no undo step is pushed
 		}
+
+		// The moved link no longer counts for the cycle rule.
+		std::vector<ui::LinkRow> otherLinks = m_Rows.m_Links;
+		otherLinks.erase(otherLinks.begin() + link);
+		ui::GraphView view = View();
+		view.m_Links = otherLinks;
+		if (!CanAddLink(view, outputSocket, inputSocket))
+		{
+			return false;
+		}
+
 		const EditScope edit(*this, "Move link");
 		m_Rows.m_Links.erase(m_Rows.m_Links.begin() + link);
 		std::erase_if
@@ -429,7 +527,7 @@ namespace editor
 		m_Rows.m_Links = std::move(keptLinks);
 	}
 
-	void MockDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames)
+	void MockDocument::RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel)
 	{
 		const bool hasSelectedNode = std::any_of
 		(
@@ -453,7 +551,7 @@ namespace editor
 		{
 			return;
 		}
-		const EditScope edit(*this, "Delete");
+		const EditScope edit(*this, undoLabel);
 		MockGraphRows remaining;
 		std::vector<u32> socketMap(m_Rows.m_Sockets.size(), ui::INVALID_INDEX);
 		for (u32 i = 0; i < m_Rows.m_Nodes.size(); ++i)
@@ -555,17 +653,23 @@ namespace editor
 		}
 	}
 
-	void MockDocument::SetSocketValue(u32 socket, f32 value)
+	void MockDocument::SetSocketComponent(u32 socket, u32 component, f32 value)
 	{
-		if (socket < m_Rows.m_Sockets.size() && m_Rows.m_Sockets[socket].m_Value != value)
+		if (socket >= m_Rows.m_Sockets.size() || component >= ui::ComponentCountOf(m_Rows.m_Sockets[socket]) ||
+			!std::isfinite(value))
+		{
+			return;
+		}
+
+		if (ui::SocketComponent(m_Rows.m_Sockets[socket], component) != value)
 		{
 			const EditScope edit
 			(
 				*this,
 				"Edit value",
-				COALESCE_SOCKET_VALUE | socket
-			); // one undo step per drag of a value
-			m_Rows.m_Sockets[socket].m_Value = value;
+				COALESCE_SOCKET_VALUE | (socket * ui::MAX_VECTOR_COMPONENTS + component)
+			); // one undo step per drag of a field
+			ui::SetRowComponent(m_Rows.m_Sockets[socket], component, value);
 		}
 	}
 
@@ -602,25 +706,27 @@ namespace editor
 		const EditScope edit(*this, "Reset to default");
 		for (std::size_t i = 0; i < changedSockets.size(); ++i)
 		{
-			ui::SocketRow& row = m_Rows.m_Sockets[changedSockets[i]];
-			if (row.m_Type == ui::SocketType::COLOR)
-			{
-				row.m_Color = declarations[i]->m_Color;
-			}
-			else
-			{
-				row.m_Value = declarations[i]->m_Value;
-			}
-
-			if (row.m_Type == ui::SocketType::VECTOR)
-			{
-				row.m_Color = declarations[i]->m_Color;
-			}
+			ApplyDefaultValue(*declarations[i], m_Rows.m_Sockets[changedSockets[i]]);
 		}
+	}
+
+	void MockDocument::ResetSocketComponent(u32 socket, u32 component)
+	{
+		const ui::GraphView view = View();
+		if (!CanResetSocketComponent(*this, view, socket, component))
+		{
+			return;
+		}
+		// The default is read before the edit begins: it changes the rows the view shows.
+		const SocketDeclaration& declaration = *FindInputDefault(*this, view, socket);
+		const EditScope edit(*this, "Reset to default");
+		ApplyDefaultComponent(declaration, component, m_Rows.m_Sockets[socket]);
 	}
 
 	void MockDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
 	{
+		const ui::GraphView view = View();
+		const std::vector<u8> isSocketLinked = ui::FindLinkedSockets(view);
 		bool hasBounds = false;
 		ui::Rect bounds{};
 		for (u32 i = 0; i < m_Rows.m_Nodes.size() && i < nodes.size(); ++i)
@@ -631,9 +737,7 @@ namespace editor
 			}
 			const ui::NodeRow& node = m_Rows.m_Nodes[i];
 			const f32 w = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
-			const f32 rowCount = static_cast<f32>(node.m_OutputCount + node.m_InputCount);
-			const f32 h = ui::NODE_HEADER_HEIGHT + ui::NODE_PADDING * 1.5f + rowCount * ui::NODE_ROW_HEIGHT +
-				((node.m_Flags & ui::NODE_SHOW_PREVIEW) ? ui::NODE_PREVIEW_HEIGHT + ui::NODE_PADDING * 0.5f : 0.0f);
+			const f32 h = ui::NodeCardHeight(view, node, isSocketLinked);
 			const ui::Rect nodeRect = ui::MakeRect(node.m_Position, { w, h });
 			bounds = hasBounds ? ui::RectUnion(bounds, nodeRect) : nodeRect;
 			hasBounds = true;

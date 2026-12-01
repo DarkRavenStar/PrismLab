@@ -42,6 +42,7 @@ namespace editor
 
 		MaterialDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules);
 
+		const char* TypeName() const override;
 		void Update() override;
 		void SetJobSystem(jobs::JobSystem* jobSystem) override
 		{
@@ -59,6 +60,10 @@ namespace editor
 		u32 AddReroute(ui::Vec2, ui::SocketType) override
 		{
 			return ui::INVALID_INDEX; // material graphs have no reroute kind yet
+		}
+		bool CanAddReroute() const override
+		{
+			return false;
 		}
 
 		// Scene building helpers (no undo entries when followed by ResetHistory).

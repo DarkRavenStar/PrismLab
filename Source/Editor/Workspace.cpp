@@ -3,6 +3,7 @@
 #include "Editor/Workspace.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -19,6 +20,7 @@
 #include "Editor/MaterialXFile.h"
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NavigationSelection.h"
+#include "Editor/NodeClipboard.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Profile/Profile.h"
 #include "Render/ModelAsset.h"
@@ -56,6 +58,27 @@ namespace editor
 		constexpr f32 ROW_HEIGHT = 26.0f;
 		constexpr const char* RESET_BUTTON_LABEL = "Reset";
 		constexpr f32 INITIAL_MIN_ZOOM = 0.62f; // small scenes open readable (cropped) instead of fitted at 35 percent
+		// Per component of a vector input: what its Inspector field shows and the menu item that resets it.
+		constexpr std::array<const char*, ui::MAX_VECTOR_COMPONENTS> COMPONENT_FIELD_FORMATS =
+		{
+			"x %.3f",
+			"y %.3f",
+			"z %.3f",
+		};
+		constexpr std::array<const char*, ui::MAX_VECTOR_COMPONENTS> COMPONENT_RESET_LABELS =
+		{
+			"Reset x to default",
+			"Reset y to default",
+			"Reset z to default",
+		};
+
+		// What the context menu of an Inspector field asked to reset; no socket: nothing.
+		struct InspectorReset
+		{
+			u32 m_Socket = ui::INVALID_INDEX;
+			u32 m_Component = 0;
+			bool m_IsWholeSocket = false; // every component, not only m_Component
+		};
 
 		ImVec4 ToImVec4(u32 packed)
 		{
@@ -102,6 +125,13 @@ namespace editor
 			}
 		}
 
+		// Where a node of the document stands; the origin for a node it does not have.
+		ui::Vec2 NodePosition(const IDocument& document, u32 node)
+		{
+			const ui::GraphView view = document.View();
+			return node < view.m_Nodes.size() ? view.m_Nodes[node].m_Position : ui::Vec2{};
+		}
+
 		// ---------------------------------------------------------------------------------------------------------------------
 		// Commands (menu items and the command palette share this table).
 
@@ -117,6 +147,10 @@ namespace editor
 			FIT_SELECTION,
 			SELECT_ALL,
 			DELETE_SELECTION,
+			CUT,
+			COPY,
+			PASTE,
+			DUPLICATE,
 			BYPASS,
 			FRAME_SELECTION,
 			ADD_NODE,
@@ -195,6 +229,34 @@ namespace editor
 				.m_Name = "Node: Delete selection",
 				.m_Shortcut = "X",
 				.m_Tooltip = "Remove the selected link, or the selected frames and nodes with their links (X or Delete).",
+			},
+			{
+				.m_Command = Command::CUT,
+				.m_Name = "Edit: Cut nodes",
+				.m_Shortcut = "Ctrl+X",
+				.m_Tooltip = "Move the selected nodes, with the links among them, to the clipboard (Ctrl+X).",
+			},
+			{
+				.m_Command = Command::COPY,
+				.m_Name = "Edit: Copy nodes",
+				.m_Shortcut = "Ctrl+C",
+				.m_Tooltip = "Copy the selected nodes, with the links among them, to the clipboard (Ctrl+C).",
+			},
+			{
+				.m_Command = Command::PASTE,
+				.m_Name = "Edit: Paste nodes",
+				.m_Shortcut = "Ctrl+V",
+				.m_Tooltip =
+					"Add the copied nodes: at the pointer when it is over the graph, beside the originals otherwise "
+					"(Ctrl+V).",
+			},
+			{
+				.m_Command = Command::DUPLICATE,
+				.m_Name = "Node: Duplicate selection",
+				.m_Shortcut = "Shift+D",
+				.m_Tooltip =
+					"Copy the selected nodes, with the links among them, beside themselves; the clipboard stays as it is "
+					"(Shift+D or Ctrl+D).",
 			},
 			{
 				.m_Command = Command::BYPASS,
@@ -447,6 +509,18 @@ namespace editor
 				ui::ClearSelection(canvas);
 				break;
 			}
+			case Command::CUT:
+				CutSelectedNodes(workspace);
+				break;
+			case Command::COPY:
+				CopySelectedNodes(workspace);
+				break;
+			case Command::PASTE:
+				PasteClipboardNodes(workspace, nullptr);
+				break;
+			case Command::DUPLICATE:
+				DuplicateSelectedNodes(workspace);
+				break;
 			case Command::BYPASS:
 				document.ToggleFlag(canvas.m_IsNodeSelected, ui::NODE_BYPASSED);
 				break;
@@ -510,6 +584,9 @@ namespace editor
 				return workspace.m_Document->CanRedo();
 			case Command::DELETE_SELECTION:
 				return CanDeleteSelection(workspace);
+			case Command::CUT:
+			case Command::COPY:
+			case Command::DUPLICATE:
 			case Command::BYPASS:
 			case Command::FRAME_SELECTION:
 			case Command::FIT_SELECTION:
@@ -634,7 +711,7 @@ namespace editor
 			for (std::size_t i = 0; i < workspace.m_RecentFiles.size(); ++i)
 			{
 				ImGui::PushID(static_cast<int>(i));
-				if (ImGui::MenuItem(workspace.m_RecentFiles[i].c_str()))
+				if (DrawPathMenuItem(workspace.m_RecentFiles[i].c_str()))
 				{
 					chosenPath = workspace.m_RecentFiles[i];
 				}
@@ -729,13 +806,18 @@ namespace editor
 				menuItem("Earlier state", Command::EARLIER, "Ctrl+Alt+Z");
 				menuItem("Later state", Command::LATER, "Ctrl+Alt+Shift+Z");
 				ImGui::Separator();
+				menuItem("Cut", Command::CUT, "Ctrl+X");
+				menuItem("Copy", Command::COPY, "Ctrl+C");
+				menuItem("Paste", Command::PASTE, "Ctrl+V");
+				menuItem("Duplicate", Command::DUPLICATE, "Shift+D");
+				ImGui::Separator();
 				menuItem("Select all", Command::SELECT_ALL, "A");
 				menuItem("Delete", Command::DELETE_SELECTION, "X");
 				ImGui::EndMenu();
 			}
 			else
 			{
-				ui::ItemTooltip("Undo, redo, move through the undo tree, select and delete.");
+				ui::ItemTooltip("Undo, redo, move through the undo tree, copy and paste nodes, select and delete.");
 			}
 			if (ImGui::BeginMenu("View"))
 			{
@@ -1035,12 +1117,59 @@ namespace editor
 			}
 		}
 
+		// The fields of an unlinked vector input, one per component under each other. Each has the context menu of a value
+		// field on a card; what it chooses goes into `reset`, for after all rows are drawn. The fields are one group, so
+		// that what the caller puts beside them stands beside all of them.
+		void DrawInspectorVector(
+			Workspace& workspace,
+			const ui::GraphView& view,
+			u32 socketIndex,
+			InspectorReset& reset
+		)
+		{
+			const ui::SocketRow socket = view.m_Sockets[socketIndex];
+			const f32 fieldWidth = ImGui::CalcItemWidth();
+			ImGui::BeginGroup();
+			for (u32 component = 0; component < ui::ComponentCountOf(socket); ++component)
+			{
+				ImGui::SetNextItemWidth(fieldWidth);
+				ImGui::PushID(static_cast<int>(component));
+				f32 value = socket.m_Vector[component];
+				if (ImGui::DragFloat("##v", &value, 0.005f, 0.0f, 0.0f, COMPONENT_FIELD_FORMATS[component]))
+				{
+					workspace.m_Document->SetSocketComponent(socketIndex, component, value);
+				}
+				ui::ItemTooltip
+				(
+					"Component of this unlinked input; drag to change it in steps of 0.005, double-click to type, "
+					"right-click to reset. No range limit."
+				);
+				if (ImGui::BeginPopupContextItem())
+				{
+					const IDocument& document = *workspace.m_Document;
+					const bool canResetComponent = CanResetSocketComponent(document, view, socketIndex, component);
+					if (ImGui::MenuItem(COMPONENT_RESET_LABELS[component], nullptr, false, canResetComponent))
+					{
+						reset = { .m_Socket = socketIndex, .m_Component = component };
+					}
+					if (ImGui::MenuItem("Reset to default", nullptr, false, CanResetSocket(document, view, socketIndex)))
+					{
+						reset = { .m_Socket = socketIndex, .m_IsWholeSocket = true };
+					}
+					ImGui::EndPopup();
+				}
+				ImGui::PopID();
+			}
+			ImGui::EndGroup();
+		}
+
 		void DrawInspectorSocket(
 			Workspace& workspace,
 			const ui::GraphView& view,
 			u32 socketIndex,
 			bool isInput,
-			bool isLinked
+			bool isLinked,
+			InspectorReset& reset
 		)
 		{
 			const ui::SocketRow& socket = view.m_Sockets[socketIndex];
@@ -1103,6 +1232,10 @@ namespace editor
 					"Whole number of this unlinked input; drag to change it, double-click to type. No range limit."
 				);
 			}
+			else if (socket.m_Type == ui::SocketType::VECTOR)
+			{
+				DrawInspectorVector(workspace, view, socketIndex, reset);
+			}
 			else
 			{
 				f32 value = socket.m_Value;
@@ -1155,6 +1288,7 @@ namespace editor
 			const std::vector<u32> changedInputs =
 				FindResettableInputs(*workspace.m_Document, view, node, linkedInputs);
 			std::vector<u32> socketsToReset;
+			InspectorReset fieldReset;
 			const ui::Fonts& fonts = ui::GetFonts();
 			// Title band in the category colour.
 			{
@@ -1245,14 +1379,16 @@ namespace editor
 				for (u32 s = 0; isOpen && s < row.m_InputCount; ++s)
 				{
 					const u32 socket = row.m_FirstSocket + row.m_OutputCount + s;
-					DrawInspectorSocket(workspace, view, socket, true, linkedInputs[s] != 0);
+					DrawInspectorSocket(workspace, view, socket, true, linkedInputs[s] != 0, fieldReset);
 					if (std::find(changedInputs.begin(), changedInputs.end(), socket) == changedInputs.end())
 					{
 						continue;
 					}
+					// As tall as the widget it resets: one row, or every row of a vector.
+					const f32 widgetHeight = ImGui::GetItemRectSize().y;
 					ImGui::SameLine();
 					ImGui::PushID(static_cast<int>(socket));
-					if (ImGui::Button(RESET_BUTTON_LABEL))
+					if (ImGui::Button(RESET_BUTTON_LABEL, ImVec2(0.0f, widgetHeight)))
 					{
 						socketsToReset.push_back(socket);
 					}
@@ -1278,12 +1414,23 @@ namespace editor
 				ui::ItemTooltip("Show or hide the output sockets and their types.");
 				for (u32 s = 0; isOpen && s < row.m_OutputCount; ++s)
 				{
-					DrawInspectorSocket(workspace, view, row.m_FirstSocket + s, false, false);
+					DrawInspectorSocket(workspace, view, row.m_FirstSocket + s, false, false, fieldReset);
 				}
 			}
 			if (!socketsToReset.empty())
 			{
 				workspace.m_Document->ResetSocketsToDefault(socketsToReset);
+			}
+			if (fieldReset.m_Socket != ui::INVALID_INDEX)
+			{
+				if (fieldReset.m_IsWholeSocket)
+				{
+					workspace.m_Document->ResetSocketsToDefault({ &fieldReset.m_Socket, 1 });
+				}
+				else
+				{
+					workspace.m_Document->ResetSocketComponent(fieldReset.m_Socket, fieldReset.m_Component);
+				}
 			}
 			ImGui::End();
 		}
@@ -1426,6 +1573,7 @@ namespace editor
 			inputs.m_MousePosition = ui::Vec2{ io.MousePos.x - origin.x, io.MousePos.y - origin.y };
 			inputs.m_MouseDelta = ui::Vec2{ io.MouseDelta.x, io.MouseDelta.y };
 			inputs.m_WheelNotches = isHovered ? io.MouseWheel : 0.0f;
+			inputs.m_WasDoubleClicked = isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 			constexpr int BUTTONS[3] = { ImGuiMouseButton_Left, ImGuiMouseButton_Right, ImGuiMouseButton_Middle };
 			for (int b = 0; b < 3; ++b)
 			{
@@ -1487,22 +1635,18 @@ namespace editor
 			// Values edited on a card first: their socket indices belong to the view that was drawn.
 			if (events.m_EditedValueSocket != ui::INVALID_INDEX)
 			{
-				document.SetSocketValue(events.m_EditedValueSocket, events.m_EditedValue);
+				document.SetSocketComponent
+				(
+					events.m_EditedValueSocket,
+					events.m_EditedValueComponent,
+					events.m_EditedValue
+				);
 			}
 			if (events.m_EditedColorSocket != ui::INVALID_INDEX)
 			{
 				document.SetSocketColor(events.m_EditedColorSocket, events.m_EditedColor);
 			}
-			if (!events.m_MovedNodes.empty() || !events.m_MovedFrames.empty())
-			{
-				// A node dropped on a link moves and goes into it in one step; a refused insert is an ordinary move.
-				const bool isInserted = events.m_NodeInsert.m_Link != ui::INVALID_INDEX &&
-					document.InsertNodeInLink(events.m_NodeInsert, events.m_MoveDelta);
-				if (!isInserted)
-				{
-					document.MoveSelection(events.m_MovedNodes, events.m_MovedFrames, events.m_MoveDelta);
-				}
-			}
+			ApplyNodeMove(workspace, events);
 			// One call, so that the links one gesture removes are one undo step.
 			document.DisconnectLinks(events.m_RemovedLinks);
 			for (const ui::LinkMove& move : events.m_MovedLinks)
@@ -1579,11 +1723,28 @@ namespace editor
 			{
 				RunCommand(workspace, Command::FRAME_SELECTION);
 			}
+			if (events.m_IsCopyRequested)
+			{
+				RunCommand(workspace, Command::COPY);
+			}
+			if (events.m_IsCutRequested)
+			{
+				RunCommand(workspace, Command::CUT);
+			}
+			if (events.m_IsPasteRequested)
+			{
+				PasteClipboardNodes(workspace, events.m_IsPointerOnCanvas ? &events.m_ClickWorldPosition : nullptr);
+			}
+			if (events.m_IsDuplicateRequested)
+			{
+				RunCommand(workspace, Command::DUPLICATE);
+			}
 			if (events.m_IsContextMenuRequested)
 			{
 				workspace.m_IsContextMenuOpen = true;
 				workspace.m_ContextMenuNode = events.m_ContextMenuNode;
 				workspace.m_ContextMenuSocket = events.m_ContextMenuSocket;
+				workspace.m_ContextMenuComponent = events.m_ContextMenuComponent;
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ContextResetRect = {};
@@ -1594,16 +1755,27 @@ namespace editor
 			}
 		}
 
-		// The context menu of a value field on a card: the Inspector's two reset actions.
+		// The context menu of a value field on a card: the Inspector's reset actions. A field of a vector input also
+		// offers to reset its own component.
 		void DrawResetMenuItems(Workspace& workspace, const ui::GraphView& view)
 		{
 			IDocument& document = *workspace.m_Document;
 			const u32 socket = workspace.m_ContextMenuSocket;
+			const u32 component = workspace.m_ContextMenuComponent;
 			const u32 node = workspace.m_ContextMenuNode;
 			const std::vector<u32> changedInputs =
 				FindResettableInputs(document, view, node, FindLinkedInputs(view, node));
 			const bool canReset =
 				std::find(changedInputs.begin(), changedInputs.end(), socket) != changedInputs.end();
+			bool isComponentResetChosen = false;
+			if (socket < view.m_Sockets.size() && view.m_Sockets[socket].m_Type == ui::SocketType::VECTOR &&
+				component < ui::MAX_VECTOR_COMPONENTS)
+			{
+				const bool canResetComponent = CanResetSocketComponent(document, view, socket, component);
+				isComponentResetChosen =
+					ImGui::MenuItem(COMPONENT_RESET_LABELS[component], nullptr, false, canResetComponent);
+				ui::ItemTooltip("Put this component back to the default of its node type.");
+			}
 			const bool isResetChosen = ImGui::MenuItem("Reset to default", nullptr, false, canReset);
 			if (workspace.m_Probe != nullptr)
 			{
@@ -1617,6 +1789,10 @@ namespace editor
 			const bool isResetAllChosen = ImGui::MenuItem("Reset all inputs", nullptr, false, !changedInputs.empty());
 			ui::ItemTooltip("Put every unlinked input of this node back to its default, as one undo step.");
 			ImGui::Separator();
+			if (isComponentResetChosen)
+			{
+				document.ResetSocketComponent(socket, component);
+			}
 			if (isResetChosen)
 			{
 				document.ResetSocketsToDefault({ &socket, 1 });
@@ -1711,6 +1887,27 @@ namespace editor
 					workspace.m_Document->SetActiveNode(workspace.m_ContextMenuNode);
 				}
 				ui::ItemTooltip(PREVIEW_NODE_TOOLTIP);
+				ImGui::Separator();
+				if (ImGui::MenuItem("Cut", "Ctrl+X", false, isOnNode))
+				{
+					RunCommand(workspace, Command::CUT);
+				}
+				ui::ItemTooltip(CommandTooltip(Command::CUT));
+				if (ImGui::MenuItem("Copy", "Ctrl+C", false, isOnNode))
+				{
+					RunCommand(workspace, Command::COPY);
+				}
+				ui::ItemTooltip(CommandTooltip(Command::COPY));
+				if (ImGui::MenuItem("Paste", "Ctrl+V"))
+				{
+					PasteClipboardNodes(workspace, &workspace.m_ContextMenuWorldPosition);
+				}
+				ui::ItemTooltip(CommandTooltip(Command::PASTE));
+				if (ImGui::MenuItem("Duplicate", "Shift+D", false, isOnNode))
+				{
+					RunCommand(workspace, Command::DUPLICATE);
+				}
+				ui::ItemTooltip(CommandTooltip(Command::DUPLICATE));
 				if (ImGui::MenuItem("Delete", "X", false, isOnNode))
 				{
 					RunCommand(workspace, Command::DELETE_SELECTION);
@@ -2888,6 +3085,45 @@ namespace editor
 		workspace.m_ShouldScrollLogToEnd = true;
 	}
 
+	bool DrawPathMenuItem(const char* path)
+	{
+		// ImGui::MenuItem takes "##" in its label as the start of a hidden id and cuts the path there. So the item is a
+		// selectable with a fixed id and the flags of a menu item, and the path is drawn over it as plain text.
+		const ImVec2 textPosition = ImGui::GetCursorScreenPos();
+		const ImVec2 textSize = ImGui::CalcTextSize(path);
+		const ImGuiSelectableFlags flags = ImGuiSelectableFlags_SelectOnRelease | ImGuiSelectableFlags_SetNavIdOnHover |
+			ImGuiSelectableFlags_SpanAvailWidth;
+		const bool isChosen = ImGui::Selectable("##path", false, flags, textSize);
+		ImGui::GetWindowDrawList()->AddText(textPosition, ImGui::GetColorU32(ImGuiCol_Text), path);
+		return isChosen;
+	}
+
+	void ApplyNodeMove(Workspace& workspace, const ui::CanvasEvents& events)
+	{
+		if (events.m_MovedNodes.empty() && events.m_MovedFrames.empty())
+		{
+			return;
+		}
+
+		IDocument& document = *workspace.m_Document;
+		if (events.m_NodeInsert.m_Link != ui::INVALID_INDEX)
+		{
+			const ui::Vec2 positionBefore = NodePosition(document, events.m_NodeInsert.m_Node);
+			if (document.InsertNodeInLink(events.m_NodeInsert, events.m_MoveDelta))
+			{
+				return;
+			}
+
+			LogToWorkspace(workspace, LogLevel::WARN, "The node was not put into the link: the document refused it");
+			if (NodePosition(document, events.m_NodeInsert.m_Node) != positionBefore)
+			{
+				return;
+			}
+		}
+
+		document.MoveSelection(events.m_MovedNodes, events.m_MovedFrames, events.m_MoveDelta);
+	}
+
 	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* target)
 	{
 		if (workspace.m_Options.m_IsScripted || !HasUnsavedWork(workspace, action))
@@ -3032,6 +3268,7 @@ namespace editor
 		workspace.m_SearchFromSocket = ui::INVALID_INDEX;
 		workspace.m_ContextMenuNode = ui::INVALID_INDEX;
 		workspace.m_ContextMenuSocket = ui::INVALID_INDEX;
+		workspace.m_ContextMenuComponent = 0;
 		// A tour keeps node indices and history states of the document it runs on. A READY tour has not begun yet: this
 		// replacement is the fresh document it asked for.
 		if (workspace.m_Tour.m_Status != TourStatus::READY)

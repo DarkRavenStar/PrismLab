@@ -294,15 +294,12 @@ namespace render
 			frameSlots != nullptr ? static_cast<u32>(SDL_strtoul(frameSlots, nullptr, 10)) : desc.m_FrameSlotCount;
 		device.m_FrameSlotCount = ClampFrameSlotCount(requestedSlots);
 		// Vulkan needs the video subsystem for its loader even when no window is ever created.
-		if (!SDL_WasInit(SDL_INIT_VIDEO))
+		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 		{
-			if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
-			{
-				CORE_LOG_ERROR("render: SDL video init failed: %s", SDL_GetError());
-				return false;
-			}
-			device.m_OwnsVideoSubsystem = true;
+			CORE_LOG_ERROR("render: SDL video init failed: %s", SDL_GetError());
+			return false;
 		}
+		device.m_OwnsVideoSubsystem = true;
 		// Backend: "vulkan" = native Vulkan only; no name = native Vulkan when the probe passes, else SDL GPU.
 		const char* backend = desc.m_Backend;
 		const bool isNamed = backend != nullptr && backend[0] != 0;

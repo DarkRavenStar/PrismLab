@@ -2,6 +2,7 @@
 // Copies the visible graph state and selection so history navigation can select the rows it changed.
 #pragma once
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,7 @@ namespace editor
 	{
 		f32 m_Value = 0.0f;
 		ui::ColorRgba m_Color;
+		std::array<f32, ui::MAX_VECTOR_COMPONENTS> m_Vector{};
 		u32 m_SourceNodeKey = 0;
 		u32 m_SourceOutputPosition = 0;
 		bool m_IsLinked = false;

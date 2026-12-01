@@ -1,7 +1,7 @@
 # Source/Editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (name avoids setup/install/update/patch/upgrade).
-add_library(prismlab_editor_lib STATIC Theme.cpp Document.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp)
+add_library(prismlab_editor_lib STATIC Theme.cpp Document.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp)
 if(PRISMLAB_WITH_ENTITIES)
     target_sources(prismlab_editor_lib PRIVATE SchedulePanel.cpp)  # entity store Schedule panel (Engine/Entities is linked through prismlab::scene)
 endif()
@@ -102,7 +102,8 @@ endif()
 # Headless tests of the document file, of field-level undo (they need the generated node catalogue) and of the Outliner tree.
 if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp
-        Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp LIBS prismlab::editor)
+        Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp
+        LIBS prismlab::editor)
     # The tour tests read the bundled tours from the source tree (a build-time path, not a committed one).
     target_compile_definitions(prismlab_editor_document_tests PRIVATE PRISMLAB_TOUR_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/Tours/")
     if(PRISMLAB_WITH_ENTITIES)

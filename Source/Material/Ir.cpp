@@ -165,10 +165,39 @@ namespace material
 	const char* OpKeyword(Op op)
 	{
 		static const char* const NAMES[] =
-		{ "const", "param",   "attr",      "splat",    "add",
-											 "sub",   "mul",     "div",       "pow",      "saturate",
-											 "mix",   "dot",     "normalize", "combine3", "extract",
-											 "call",  "surface", "output",    "texture",  "pass" };
+		{
+			"const",
+			"param",
+			"attr",
+			"splat",
+			"add",
+			"sub",
+			"mul",
+			"div",
+			"pow",
+			"saturate",
+			"abs",
+			"sqrt",
+			"min",
+			"max",
+			"sin",
+			"cos",
+			"floor",
+			"fract",
+			"smoothstep",
+			"remap",
+			"mix",
+			"dot",
+			"length",
+			"normalize",
+			"combine3",
+			"extract",
+			"call",
+			"surface",
+			"output",
+			"texture",
+			"pass",
+		};
 		static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(Op::COUNT));
 		return op < Op::COUNT ? NAMES[static_cast<u32>(op)] : "?";
 	}

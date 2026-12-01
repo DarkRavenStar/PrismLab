@@ -77,8 +77,14 @@ Things to try on any scene:
 | right click without moving | context menu |
 | drag a number on a card (an unlinked input) left or right | the value changes by 0.005 per pixel (whole numbers by 1), ten times finer with Shift; the node stays; one `Ctrl+Z` takes the whole drag back |
 | double-click a number on a card, type, press `Enter` | the typed value; `Escape` keeps the old one |
-| click an on/off box or a colour on a card | the box toggles; the colour opens a picker (vector values are edited in the Inspector only) |
-| the Reset button beside a changed input in the Inspector, "Reset all inputs", or right click on a value on a card | back to the default of the node type, as one undo step |
+| add a Mapping node (`empty` or `material` scene) | each unlinked vector input with a value shows one field per component, `x`, `y`, `z`, on its own row; linking the input collapses it to one row |
+| drag the `y` field of a vector on a card, then press `Ctrl+Z` once | only `y` changes (0.005 per pixel, ten times finer with Shift); the whole drag is taken back; `Escape` or a right click during the drag restores the start value |
+| double-click a vector field, type, press `Enter` | that component takes the typed value; the others stay |
+| drag or double-click an `x`, `y` or `z` field of a vector input in the Inspector, undo, redo | the card and the Inspector show the same values; one drag is one undo step |
+| click an on/off box or a colour on a card | the box toggles; the colour opens a picker |
+| the Reset button beside a changed input in the Inspector, "Reset all inputs", or right click on a value on a card | back to the default of the node type, as one undo step; for a vector, "Reset to default" restores every component |
+| right click a changed vector field, on a card or in the Inspector, then "Reset y to default" (or `x`, `z`) | only that component goes back to its default, as one undo step |
+| change the components of a vector input, save, reopen the file (a material graph: also export and import MaterialX) | all components are as they were |
 | left-drag on empty canvas, also inside a frame | box select, replacing the selection; a click there clears it |
 | Shift, Ctrl or Alt held at the start of a box | the box adds to the selection, inverts what it covers, or removes it |
 | click a link, then `X` or `Delete` | the clicked link is outlined and the node selection is cleared; the key removes that link as one undo step; a drag that starts on a link is a box select |
@@ -86,12 +92,19 @@ Things to try on any scene:
 | click a node; Shift+click; Ctrl+click | selects only it; adds it; toggles it |
 | left-drag a node | a selected node moves the whole selection, as one undo step; an unselected one is selected alone first, or added with Shift or Ctrl; Ctrl held while moving snaps to the grid |
 | drag one node without links onto a link | the link is outlined; the release puts the node into it (its first fitting input and output) and moves it, as one undo step; a node that has a link, several nodes, and a node no end of which fits are only moved |
+| the same drag with `Alt` held at the release | no link is outlined while `Alt` is down; the node only moves, and links and the selection stay as they were |
 | Ctrl+Shift+click a node | it becomes the previewed node; the selection stays |
 | `A` or `Ctrl+A`; `Alt+A` | select all; select none |
+| select linked nodes, `Ctrl+C`, move the pointer to another place on the graph, `Ctrl+V` | copies with the same settings, input values and links among them, the top left corner at the pointer, selected; links to other nodes are not copied; one `Ctrl+Z` removes the copies |
+| `Ctrl+X`, then Edit > Paste | the selected nodes and their links go, as one undo step (frames stay); the menu paste puts them back 48 units down and right of where they were |
+| `Shift+D` or `Ctrl+D` | a selected copy 48 units down and right, as one undo step; the clipboard stays as it is |
+| right click on empty canvas > Paste | the copied nodes at the point that was clicked |
+| copy any other text, `Ctrl+V` on the graph | nothing changes and the Log says why; copied nodes paste into another document of the same type, and the Log names each node type it does not have |
+| type in a text field, then `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | the field handles the keys; the graph does not change |
 | drag from an output or an unlinked input and drop on empty canvas | the add-node search opens and the chosen node is connected; the half-way drag is [demo_link.png](screenshots/demo_link.png) |
 | drag a linked input and drop on empty canvas | its link is removed, as one undo step, and nothing else opens |
 | drag a link and drop on a node's body | the live link snaps to the first free input that fits (dragging from an input: the first output that fits) and connects there, as one undo step; with nothing that fits, and on the node a link was picked up from, nothing changes |
-| drag a node, a box or a link to an edge of the canvas, or beyond it, and hold still | within 32 pixels of the edge the view pans toward it, slowly at first and at full speed from the edge on; the dragged nodes and the box stay with the cursor; the pan stays after the release or `Escape` |
+| drag a node, a box or a link to an edge of the canvas, or beyond it, and hold still | within 32 pixels of the edge the view pans toward it once the cursor has stayed there for 0.4 seconds, and beyond the edge at once; it is slow at the inner side and at full speed from the edge on; the dragged nodes and the box stay with the cursor; the pan stays after the release or `Escape` |
 | `Shift+A`, `Ctrl+P`, `X`, `M`, `Ctrl+J`, `Home`, `.`, `Ctrl+Z` / `Ctrl+Shift+Z` | add node (typing in its popup filters the node types: [search.png](screenshots/search.png)), command palette ([palette.png](screenshots/palette.png)), delete, bypass, frame selection, fit all, fit selection, undo / redo |
 | type in the Library search box | the list filters |
 | click a node | the Inspector (right) shows its inputs, edit a value there and watch the node card |
@@ -186,9 +199,11 @@ By hand, with a window and a GPU (check by eye): start `prismlab_editor --scene 
 |---|---|
 | left-drag on the material preview in the Viewport panel | sideways turns the shape; up and down tilts the view, which stops short of straight above and below |
 | mouse wheel over the preview | zoom, from half to twice the first distance |
-| middle-button drag on the preview | the shape follows the pointer |
+| middle-button drag on the preview | the shape follows the pointer, and stops while part of it is still in the picture |
+| double-click the preview after turning, zooming and panning | the first view is back |
 | left-drag on the Model Viewer picture, also leaving it with the button held | the camera orbits, the window stays where it is; with Orbit ticked the automatic turn waits and goes on after the release |
 | mouse wheel over the Model Viewer picture | zoom, without scrolling the panel |
+| double-click the Model Viewer picture after orbiting and zooming | the first view is back |
 | Environment rotation slider after a drag | turns the view further from where the drag left it |
 | left-drag or wheel on another panel | neither picture moves |
 
@@ -323,6 +338,7 @@ By hand, with a window (check by eye).
 4. Quit and start again: the list is still there.
 5. Delete `second.prismdoc` outside the editor and choose it in the list.
    The Log says that it is gone, the list drops it, and the open document stays.
+6. Save a document as `##third.prismdoc`: the list shows the whole name, and choosing it opens the file.
 
 ## Autosave
 
@@ -337,7 +353,7 @@ By hand, with a window (check by eye).
 5. Save in the first editor: the autosave file is gone, and the file you saved holds the change.
 6. Choose Off, move a node and wait: nothing is written.
    Quit and start again: Off is still chosen.
-7. An autosave file stays after a crash or after discarded changes.
+7. An autosave file stays after a crash or after discarded changes, and a later run does not overwrite it.
    The editor does not offer to recover it; open it with File > Open document... and delete it when done.
 
 ## Unsaved changes

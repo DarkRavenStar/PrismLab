@@ -19,6 +19,7 @@ namespace editor
 		constexpr u64 MILLISECONDS_PER_SECOND = 1000;
 		constexpr u64 SECONDS_PER_MINUTE = 60;
 		constexpr u64 SECONDS_PER_HOUR = 3600;
+		constexpr f64 BYTES_PER_MIB = 1024.0 * 1024.0;
 
 // "12 s", "4 min", "2 h": how long ago a step was made.
 		void FormatAge(char* text, std::size_t size, u64 ageMs)
@@ -76,13 +77,14 @@ namespace editor
 			"The state made after this one, on any branch (Ctrl+Alt+Shift+Z, Vim g+)"
 		);
 		ImGui::NewLine();
-		const u32 stateCount = undo::StepCount(history);
+		const u32 stepCount = undo::StepCount(history) - 1; // the root is the state before the first step
 		ImGui::TextDisabled
 		(
-			"%u %s, %llu KB%s",
-			stateCount,
-			stateCount == 1 ? "state" : "states",
-			static_cast<unsigned long long>(undo::HistoryBytes(history) / 1024),
+			"%u %s kept, %.1f / %.0f MiB%s",
+			stepCount,
+			stepCount == 1 ? "step" : "steps",
+			static_cast<f64>(undo::HistoryBytes(history)) / BYTES_PER_MIB,
+			static_cast<f64>(history.m_ByteLimit) / BYTES_PER_MIB,
 			undo::IsModified(history) ? ", modified" : ""
 		);
 		ImGui::Separator();

@@ -26,7 +26,7 @@ A step's index is the order it was made in (Vim's sequence number).
 | `undo::Redo` | `CTRL-R` | from 2, goes back to 4: the branch undone last |
 | `undo::JumpToStep(3)` | `:undo 3` | undoes 4, then redoes 3 |
 | `undo::Earlier(1)` / `undo::Later(1)` | `g-` / `g+` | 3 / nothing newer |
-| `undo::JumpToTime(t)` | `:earlier 10s` | the newest step made at or before `t` |
+| `undo::JumpToTime(t)` | `:earlier 10s` | the newest step made at or before `t`, in milliseconds since `CreateHistory`; `undo::TimeAgoMs(history, 10000)` is `t` for ten seconds ago |
 
 ## The data ([UndoHistory.h](UndoHistory.h))
 
@@ -108,8 +108,15 @@ A change refused while it is applied (a domain bug or a damaged history) is asse
 undo::BeginStep(history, "Move", coalesceKey);   // nests: the outermost Begin / End pair is the step
 undo::RecordChange(history, desc, oldBytes, newBytes);
 undo::EndStep(history);                          // an empty step is dropped
-undo::CancelStep(history, bindings);             // a failed multi-part edit: revert and drop
+undo::CancelStep(history, bindings);             // instead of EndStep, after a failed multi-part edit: revert and drop
 ```
+
+`CancelStep` reverts the open step's changes, drops the step and closes every nesting level.
+A reopened (coalescing) step is not dropped: it stays as it was before the cancelled edit.
+It can refuse, so check the `UndoError` it returns.
+What it is about to write is checked first, as for a walk: on `UNBOUND_DOMAIN` or `APPLY_FAILED` from that check nothing is written and the step stays open.
+A change the check cannot see into may still be refused while it is written (a bug, asserted), and the data may then be left part way:
+the step stays open when a revert is refused, and is closed, holding its changes from before this edit, when a kept change of a reopened step is refused as it is applied again.
 
 Helpers do the comparing for you:
 
@@ -163,12 +170,18 @@ The panel only draws the rows in view.
 
 - Branches are dropped only by pruning.
   `m_StepLimit` (`SetStepLimit`, `CreateHistory(limit)`; 0 = unlimited, `DEFAULT_STEP_LIMIT` = 1000 like Vim's `undolevels`) caps the steps besides the root.
-  `PruneHistory(history, bindings)` runs after `EndStep`: it drops the oldest state (the root with every branch made from it, releasing each change through `m_Release`), makes the next state on the way to the current one the root, and rebuilds the rows and the byte arena, so memory comes back and step numbers change.
-  It never drops below the current state, so a tree whose current state is near the root can stay above the limit.
+  `m_ByteLimit` (`SetByteLimit`; `DEFAULT_BYTE_LIMIT` = 256 MiB) caps `HistoryBytes`: the step rows, the change rows and the payload arena.
+  `PruneHistory(history, bindings)` runs after `EndStep`: while the history is above either limit, it drops the oldest state (the root with every branch made from it, releasing each change through `m_Release`), makes the next state on the way to the current one the root, and rebuilds the rows and the byte arena, so memory comes back and step numbers change.
+  A history above the byte limit is pruned to three quarters of it (`BYTE_PRUNE_SLACK_DIVISOR`), so one rebuild pays for many edits; what must survive is judged against the limit itself.
+  The state before the current one stays while the current state and its redo side fit under the limits below it, so the newest edit can still be undone: the oldest branches beside the current one are dropped instead.
+  When the current state is the newest step, it keeps its undo even if it alone is above the byte limit.
+  It never drops below the current state, so a tree whose current state is near the root can stay above a limit.
+  Above the byte limit, the holes a coalesced drag leaves in the arena are packed away, with or without dropped steps.
   Code that remembers a state across edits keeps its `UndoStep::m_Id`, which pruning keeps, and asks `FindStepById` for the row.
-  The scene, the plain-array document and the graph use the default limit.
+  The scene, the plain-array document and the graph use the default limits.
+  A `graph::Graph` on its own prunes once its steps are past the step limit by a slack or its bytes past the byte limit; the editor's graph document calls `PruneHistory` after each of its edit steps.
 While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving change can still bring back, and asks `IsChangeApplied` which side of the current state a change is on.
-  Payload offsets are 32-bit, so the arena must stay below 4 GB (pruning keeps it small).
+  Payload offsets are 32-bit, so the arena must stay below 4 GB (pruning to the byte limit keeps it there).
 - The saved form ([UndoFile.h](UndoFile.h), Vim's undofile) fits only the document state it was saved with.
   A live history holds pointers to static domain and type tables; the file stores domain names, type ids and field indexes with a name hash, and the reader looks them up again (`UndoFileContext`).
   A change names a row, slot or handle of the data, so the file also carries a hash of the saved document (`m_DocumentHash`) and is refused with `DOCUMENT_CHANGED` when the document is not the same.
@@ -190,6 +203,7 @@ While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving ch
 - cancel, unbound domains, and the saved state;
 - release on clear;
 - pruning: the oldest states and their branches go, the redo side stays, releases are counted;
+- the byte limit: the oldest steps and branches go, a newest step larger than the limit stays, few rebuilds under small edits, the byte count after undo, redo, branches, cancelled and coalesced steps, and a packed arena;
 - the saved form: round trip with branches, a changed document, an old build, every truncation, a reflected type and field, a payload that does not suit its field;
 - refused patches: past or across the end of the object, a field that is not at the offset, a whole table of part rows;
 - a reflected round trip of every field kind;

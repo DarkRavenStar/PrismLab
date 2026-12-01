@@ -1301,6 +1301,125 @@ TEST_CASE("JobsFiberRunOneQueuedJobResumesReadyFibers")
 	jobs::Wait(system, observations.m_FirstGate);
 	jobs::Wait(system, observations.m_SecondGate);
 }
+
+// Two fibers of one worker yield to each other, so its ready list never empties, and a third fiber that becomes ready
+// meanwhile must still be resumed by one of those yields. The creating thread runs no job until the end, and the one
+// worker takes the three jobs in the order they were submitted: "partner" and "late" park on their gates, then "driver"
+// opens one gate at a time and sees each fiber on the ready stack before it yields.
+TEST_CASE("JobsFiberYieldResumesFiberThatBecomesReadyLate")
+{
+	jobs::JobSystem system(jobs::JobSystemDesc{
+		.m_WorkerThreadCount = 1,
+		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
+		.m_BlockingThreadCount = 2,
+	});
+	// One record, so that a job's capture is two pointers.
+	struct Schedule
+	{
+		jobs::Counter m_PartnerGate;
+		jobs::Counter m_LateGate;
+		std::atomic<bool> m_IsPartnerGateOpen{ false };
+		std::atomic<bool> m_IsLateGateOpen{ false };
+		std::atomic<bool> m_HasPartnerResumed{ false };
+		std::atomic<bool> m_HasLateResumed{ false };
+		std::atomic<bool> m_ShouldStop{ false };
+		std::atomic<bool> m_IsDriverDone{ false };
+		bool m_WereBothParked = false;
+		bool m_DidPartnerResume = false;
+		bool m_WasLateReady = false;
+		bool m_DidLateResumeWhileYielding = false;
+	};
+	Schedule schedule;
+	jobs::SubmitBlocking
+	(
+		system,
+		"partner gate",
+		&schedule.m_PartnerGate,
+		[&schedule]()
+		{
+			YieldUntil([&schedule]() { return schedule.m_IsPartnerGateOpen.load(); }, 4 * FIBER_TEST_TIMEOUT);
+		}
+	);
+	jobs::SubmitBlocking
+	(
+		system,
+		"late gate",
+		&schedule.m_LateGate,
+		[&schedule]()
+		{
+			YieldUntil([&schedule]() { return schedule.m_IsLateGateOpen.load(); }, 4 * FIBER_TEST_TIMEOUT);
+		}
+	);
+	jobs::Counter fibers;
+	jobs::Submit
+	(
+		system,
+		"partner",
+		&fibers,
+		[&system, &schedule]()
+		{
+			constexpr u32 PARTNER_YIELD_LIMIT = 1000; // more than the driver makes, so the partner outlasts it
+			jobs::Wait(system, schedule.m_PartnerGate);
+			schedule.m_HasPartnerResumed = true;
+			for (u32 i = 0; i < PARTNER_YIELD_LIMIT && !schedule.m_ShouldStop.load(); ++i)
+			{
+				jobs::RunOneQueuedJob(system); // nothing is queued: this only yields
+			}
+		}
+	);
+	jobs::Submit
+	(
+		system,
+		"late",
+		&fibers,
+		[&system, &schedule]()
+		{
+			jobs::Wait(system, schedule.m_LateGate);
+			schedule.m_HasLateResumed = true;
+		}
+	);
+	jobs::Submit
+	(
+		system,
+		"driver",
+		&fibers,
+		[&system, &schedule]()
+		{
+			constexpr u32 DRIVER_YIELD_LIMIT = 100; // two yields are enough; the rest is margin
+			const jobs::FiberThread& worker = system.m_FiberThreads[1];
+			const auto isFiberOnReadyStack = [&worker]() { return worker.m_ReadyStack.load() != nullptr; };
+			schedule.m_WereBothParked = worker.m_ParkedFiberCount == 2;
+			schedule.m_IsPartnerGateOpen = true;
+			if (YieldUntil(isFiberOnReadyStack))
+			{
+				jobs::RunOneQueuedJob(system); // resumes the partner, which yields back and stays on the ready list
+			}
+			schedule.m_DidPartnerResume = schedule.m_HasPartnerResumed.load();
+			schedule.m_IsLateGateOpen = true;
+			schedule.m_WasLateReady = YieldUntil(isFiberOnReadyStack);
+			for (u32 i = 0; i < DRIVER_YIELD_LIMIT && !schedule.m_HasLateResumed.load(); ++i)
+			{
+				jobs::RunOneQueuedJob(system);
+			}
+			schedule.m_DidLateResumeWhileYielding = schedule.m_HasLateResumed.load();
+			schedule.m_ShouldStop = true;
+			schedule.m_IsDriverDone = true;
+		}
+	);
+	// No Wait before the driver is done: it would let this thread take one of the jobs.
+	CHECK(YieldUntil([&schedule]() { return schedule.m_IsDriverDone.load(); }, 3 * FIBER_TEST_TIMEOUT));
+	// With both yielders gone a worker resumes whatever is still parked, so a failure ends here too.
+	schedule.m_ShouldStop = true;
+	schedule.m_IsPartnerGateOpen = true;
+	schedule.m_IsLateGateOpen = true;
+	jobs::Wait(system, fibers);
+	jobs::Wait(system, schedule.m_PartnerGate);
+	jobs::Wait(system, schedule.m_LateGate);
+	CHECK(schedule.m_WereBothParked);
+	CHECK(schedule.m_DidPartnerResume);
+	CHECK(schedule.m_WasLateReady);
+	CHECK(schedule.m_DidLateResumeWhileYielding);
+}
 #endif
 
 #endif // JOBS_ENABLE_VARIANTS

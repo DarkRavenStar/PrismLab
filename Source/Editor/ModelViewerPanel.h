@@ -3,7 +3,8 @@
 // graph assigned to the model). The panel only holds the user's choices (ModelViewerRequest, the camera) and the picture the
 // host got back; the host (main.cpp) hands them to the renderer (ModelViewerGpu.h) and stores the texture here, the same
 // split as the Renderer Stress panel and StressGpu.h. Without a picture the panel says what it needs.
-// Mouse on the picture: a left drag that starts on it orbits the camera (the Orbit turn waits meanwhile), the wheel zooms.
+// Mouse on the picture: a left drag that starts on it orbits the camera (the Orbit turn waits meanwhile), the wheel zooms,
+// a double click goes back to the first view.
 //
 // Asset folders are never committed: they come from the environment variables PRISMLAB_MODELS and PRISMLAB_ENVIRONMENTS
 // (a folder each; models .gltf/.glb, environments Radiance .hdr), or from the folder fields in the panel.

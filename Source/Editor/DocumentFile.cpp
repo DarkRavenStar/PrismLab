@@ -122,6 +122,16 @@ namespace editor
 		}
 	} // namespace
 
+	f32 ClampStoredNodeWidth(f32 width)
+	{
+		if (width == 0.0f) // 0 stands for the default card width
+		{
+			return width;
+		}
+		return std::isfinite(width) ? std::clamp(width, MINIMUM_NODE_WIDTH, MAXIMUM_NODE_WIDTH)
+									: NodeSettings{}.m_Width;
+	}
+
 	DocumentFile DescribeDocumentFile(const MaterialDocument& document)
 	{
 		const material::NodeCatalog& catalogue = MaterialCatalogue();
@@ -331,12 +341,7 @@ namespace editor
 		for (u32 i = 0; i < file.m_Nodes.size(); ++i)
 		{
 			NodeSettings settings = file.m_Nodes[i].m_Settings;
-			if (settings.m_Width != 0.0f) // 0 stands for the default card width
-			{
-				settings.m_Width = std::isfinite(settings.m_Width)
-					? std::clamp(settings.m_Width, MINIMUM_NODE_WIDTH, MAXIMUM_NODE_WIDTH)
-					: NodeSettings{}.m_Width;
-			}
+			settings.m_Width = ClampStoredNodeWidth(settings.m_Width);
 			document->SetStoredNodeSettings(i, settings);
 		}
 		for (const DocumentFrame& saved : file.m_Frames)
@@ -629,8 +634,16 @@ namespace editor
 			return;
 		}
 
-		const std::string path =
-			AutosaveFilePath(state.m_Folder, workspace.m_DocumentPath, state.m_SessionId, openDocument.m_Serial);
+		// A document keeps the file it wrote last; its first autosave takes a name that no file has.
+		const std::string path = !state.m_WrittenPath.empty()
+			? state.m_WrittenPath
+			: FreeAutosaveFilePath(state.m_Folder, workspace.m_DocumentPath, state.m_SessionId, openDocument.m_Serial);
+		if (path.empty())
+		{
+			LogToWorkspace(workspace, LogLevel::WARN, "Autosave: no free file name in %s", state.m_Folder.c_str());
+			return;
+		}
+
 		const MaterialDocument& document = static_cast<const MaterialDocument&>(*workspace.m_Document);
 		std::string error;
 		// A failed write is tried again after the next interval; its temporary file is not kept.

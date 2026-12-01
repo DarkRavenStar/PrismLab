@@ -64,6 +64,12 @@ namespace material
 		}
 
 		template <typename F>
+		Vec4 PerComponent(const Vec4& a, F f)
+		{
+			return { f(a.x), f(a.y), f(a.z), f(a.w) };
+		}
+
+		template <typename F>
 		Vec4 PerComponent(const Vec4& a, const Vec4& b, F f)
 		{
 			return { f(a.x, b.x), f(a.y, b.y), f(a.z, b.z), f(a.w, b.w) };
@@ -77,6 +83,40 @@ namespace material
 		f32 Saturate(f32 x)
 		{
 			return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x);
+		}
+
+		f32 SquareRootOrZero(f32 x)
+		{
+			return x > 0.0f ? std::sqrt(x) : 0.0f;
+		}
+
+		f32 Fraction(f32 x)
+		{
+			return x - std::floor(x);
+		}
+
+		// The edges are compared first, so equal or reversed edges never divide.
+		f32 SmoothStep(f32 value, f32 low, f32 high)
+		{
+			if (value >= high)
+			{
+				return 1.0f;
+			}
+
+			if (value <= low)
+			{
+				return 0.0f;
+			}
+			const f32 position = (value - low) / (high - low);
+			return position * position * (3.0f - 2.0f * position);
+		}
+
+		// Linear, not clamped; an empty source range gives toLow.
+		f32 Remap(f32 value, f32 fromLow, f32 fromHigh, f32 toLow, f32 toHigh)
+		{
+			const f32 range = fromHigh - fromLow;
+			const f32 position = range != 0.0f ? (value - fromLow) / range : 0.0f;
+			return toLow + position * (toHigh - toLow);
 		}
 
 		struct LinkIndex
@@ -510,6 +550,13 @@ namespace material
 				return 0;
 			case Op::SPLAT:
 			case Op::SATURATE:
+			case Op::ABSOLUTE:
+			case Op::SQUARE_ROOT:
+			case Op::SINE:
+			case Op::COSINE:
+			case Op::FLOOR:
+			case Op::FRACTION:
+			case Op::LENGTH:
 			case Op::NORMALIZE:
 			case Op::EXTRACT:
 			case Op::OUTPUT:
@@ -520,11 +567,16 @@ namespace material
 			case Op::MULTIPLY:
 			case Op::DIVIDE:
 			case Op::POWER:
+			case Op::MINIMUM:
+			case Op::MAXIMUM:
 			case Op::DOT:
 				return 2;
+			case Op::SMOOTH_STEP:
 			case Op::MIX:
 			case Op::COMBINE_XYZ:
 				return 3;
+			case Op::REMAP:
+				return REMAP_ARGUMENT_COUNT;
 			case Op::SURFACE:
 				return SURFACE_FIELD_COUNT;
 			case Op::CALL:
@@ -606,9 +658,38 @@ namespace material
 			case Op::MULTIPLY:
 			case Op::DIVIDE:
 			case Op::POWER:
+			case Op::MINIMUM:
+			case Op::MAXIMUM:
 				if (!hasArgumentCount(2) || argType(0) != type || argType(1) != type)
 				{
 					return fail(i, "needs two arguments of the result type");
+				}
+				break;
+			case Op::ABSOLUTE:
+			case Op::SQUARE_ROOT:
+			case Op::SINE:
+			case Op::COSINE:
+			case Op::FLOOR:
+			case Op::FRACTION:
+				if (!hasArgumentCount(1) || argType(0) != type)
+				{
+					return fail(i, "needs one argument of the result type");
+				}
+				break;
+			case Op::SMOOTH_STEP:
+			case Op::REMAP:
+				for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+				{
+					if (argType(a) != type)
+					{
+						return fail(i, "needs arguments of the result type");
+					}
+				}
+				break;
+			case Op::LENGTH:
+				if (!hasArgumentCount(1) || type != ValueType::F1)
+				{
+					return fail(i, "needs one vector argument and an f1 result");
 				}
 				break;
 			case Op::MIX:
@@ -906,6 +987,94 @@ namespace material
 					   Saturate(arguments[0].z),
 					   Saturate(arguments[0].w) };
 			break;
+		case Op::ABSOLUTE:
+			result = PerComponent
+			(
+				arguments[0],
+				[](f32 x)
+				{
+					return std::fabs(x);
+				}
+			);
+			break;
+		case Op::SQUARE_ROOT:
+			result = PerComponent(arguments[0], SquareRootOrZero);
+			break;
+		case Op::SINE:
+			result = PerComponent
+			(
+				arguments[0],
+				[](f32 x)
+				{
+					return std::sin(x);
+				}
+			);
+			break;
+		case Op::COSINE:
+			result = PerComponent
+			(
+				arguments[0],
+				[](f32 x)
+				{
+					return std::cos(x);
+				}
+			);
+			break;
+		case Op::FLOOR:
+			result = PerComponent
+			(
+				arguments[0],
+				[](f32 x)
+				{
+					return std::floor(x);
+				}
+			);
+			break;
+		case Op::FRACTION:
+			result = PerComponent(arguments[0], Fraction);
+			break;
+		case Op::MINIMUM:
+			result = PerComponent
+			(
+				arguments[0],
+				arguments[1],
+				[](f32 x, f32 y)
+				{
+					return std::fmin(x, y);
+				}
+			);
+			break;
+		case Op::MAXIMUM:
+			result = PerComponent
+			(
+				arguments[0],
+				arguments[1],
+				[](f32 x, f32 y)
+				{
+					return std::fmax(x, y);
+				}
+			);
+			break;
+		case Op::SMOOTH_STEP:
+			for (u32 i = 0; i < 4; ++i)
+			{
+				const f32 value = Component(arguments[0], i);
+				const f32 low = Component(arguments[1], i);
+				const f32 high = Component(arguments[2], i);
+				SetComponent(result, i, SmoothStep(value, low, high));
+			}
+			break;
+		case Op::REMAP:
+			for (u32 i = 0; i < 4; ++i)
+			{
+				const f32 value = Component(arguments[0], i);
+				const f32 fromLow = Component(arguments[1], i);
+				const f32 fromHigh = Component(arguments[2], i);
+				const f32 toLow = Component(arguments[3], i);
+				const f32 toHigh = Component(arguments[4], i);
+				SetComponent(result, i, Remap(value, fromLow, fromHigh, toLow, toHigh));
+			}
+			break;
 		case Op::MIX:
 		{
 			const f32 t = arguments[0].x;
@@ -922,6 +1091,9 @@ namespace material
 		}
 		case Op::DOT:
 			result = { Dot4(arguments[0], arguments[1]), 0.0f, 0.0f, 0.0f };
+			break;
+		case Op::LENGTH:
+			result = { std::sqrt(Dot4(arguments[0], arguments[0])), 0.0f, 0.0f, 0.0f };
 			break;
 		case Op::NORMALIZE:
 		{

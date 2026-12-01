@@ -3,6 +3,7 @@
 // (Engine/Graph + reflection) exists; the library panel, the search popup and the demo scenes read it.
 #pragma once
 
+#include <array>
 #include <span>
 #include <vector>
 
@@ -20,6 +21,9 @@ namespace editor
 		ui::SocketShape m_Shape = ui::SocketShape::CIRCLE;
 		bool m_HasValue = true;
 		u8 m_TypeId = 0xff;  // document type id (graph::SocketTypeId); 0xff = the numeric value of m_Type
+		// VECTOR default: x, y and z, of which the first m_ComponentCount exist (ui::SocketRow).
+		std::array<f32, ui::MAX_VECTOR_COMPONENTS> m_Vector{};
+		u8 m_ComponentCount = ui::MAX_VECTOR_COMPONENTS;
 	};
 
 	struct NodeType
@@ -33,6 +37,9 @@ namespace editor
 		ui::ColorRgba m_PreviewColor = { 0.376f, 0.376f, 0.376f, 1.0f };
 		const char* m_Badge = nullptr;
 	};
+
+	// The socket row of a node that was just added: the declaration's name, type and default value.
+	ui::SocketRow MakeSocketRow(const SocketDeclaration& declaration);
 
 	const std::vector<NodeType>& MockNodeTypes();
 

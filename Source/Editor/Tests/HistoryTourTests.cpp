@@ -5,6 +5,8 @@
 // document step by step (each Next one undoable step, Back to the state before, Next again replays instead of growing new
 // branches), its undo / branch / jump steps leave the tree it describes, the unsaved-work guard asks before a tour, and an
 // edit between steps is detected and can be left as a branch.
+// Also here, for the headless editor frames: a node move a canvas reports with a refused insert, the viewport's double
+// click, the menu items of recent files and the Inspector's reset button of a vector input.
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -19,6 +21,7 @@
 
 #include "Editor/Document.h"
 #include "Editor/DocumentFile.h"
+#include "Editor/GraphDocument.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Tour.h"
 #include "Editor/Workspace.h"
@@ -48,6 +51,7 @@ namespace
 	constexpr f32 DISPLAY_HEIGHT = 900.0f;
 	constexpr f32 FRAMES_PER_SECOND = 60.0f;
 	constexpr u32 SETTLE_FRAMES = 6; // the dock layout and the tour window take some frames to appear
+	constexpr u32 MISSING_LINK = 1000; // a link index far past the links of the documents of these tests
 
 	const reflect::Registry& Registry()
 	{
@@ -182,7 +186,137 @@ namespace
 		}
 		return true;
 	}
+
+	// What one frame with a window that holds a single path menu item showed.
+	struct PathItemFrame
+	{
+		bool m_IsChosen = false;
+		int m_AddedVertexCount = 0; // drawn by the item: four per visible character while nothing highlights it
+		ImVec2 m_ItemCorner;
+	};
+
+	PathItemFrame DrawPathItemFrame(const char* path)
+	{
+		PathItemFrame frame;
+		ImGui::NewFrame();
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
+		ImGui::Begin("Paths", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
+		const int vertexCountBefore = ImGui::GetWindowDrawList()->VtxBuffer.Size;
+		frame.m_IsChosen = DrawPathMenuItem(path);
+		frame.m_AddedVertexCount = ImGui::GetWindowDrawList()->VtxBuffer.Size - vertexCountBefore;
+		frame.m_ItemCorner = ImGui::GetItemRectMin();
+		ImGui::End();
+		ImGui::Render();
+		return frame;
+	}
+
+	// A document whose node insert fails after it has moved the node, as when a half-done step cannot be taken back.
+	class HalfInsertingDocument final : public GraphDocument
+	{
+	public:
+		HalfInsertingDocument()
+			: GraphDocument("half insert") {}
+
+		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override
+		{
+			MoveSelection(std::span<const u32>(&insert.m_Node, 1), {}, delta);
+			return false;
+		}
+	};
+
+	// What the canvas reports when `node` is dragged by `delta` and dropped on a link, here one the document does not
+	// have, so that it refuses the insert.
+	ui::CanvasEvents RefusedInsertEvents(u32 node, ui::Vec2 delta)
+	{
+		ui::CanvasEvents events;
+		events.m_MovedNodes = { node };
+		events.m_MoveDelta = delta;
+		events.m_NodeInsert =
+		{
+		    .m_Link = MISSING_LINK,
+		    .m_Node = node,
+		    .m_InputSocket = 0,
+		    .m_OutputSocket = 0,
+		};
+		return events;
+	}
 } // namespace
+
+TEST_CASE("ARefusedNodeInsertIsLoggedAndTheNodeMovesOnce")
+{
+	for (bool useGraph : BACKENDS)
+	{
+		std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+		workspace->m_Document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(workspace->m_Document != nullptr);
+		const u32 value = TypeIndex(*workspace->m_Document, "Value");
+		REQUIRE(value != ui::INVALID_INDEX);
+		const u32 node = workspace->m_Document->AddNode(value, { 0.0f, 0.0f });
+
+		ApplyNodeMove(*workspace, RefusedInsertEvents(node, { 40.0f, 20.0f }));
+		const ui::Vec2 expectedPosition = { 40.0f, 20.0f };
+		CHECK(workspace->m_Document->View().m_Nodes[node].m_Position == expectedPosition);
+		REQUIRE(workspace->m_Log.size() == 1);
+		CHECK(workspace->m_Log[0].m_Level == LogLevel::WARN);
+	}
+}
+
+TEST_CASE("ANodeMovedByARefusedInsertIsNotMovedAgain")
+{
+	std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	workspace->m_Document = std::make_unique<HalfInsertingDocument>();
+	const u32 node = workspace->m_Document->AddNode(0, { 0.0f, 0.0f });
+
+	ApplyNodeMove(*workspace, RefusedInsertEvents(node, { 40.0f, 20.0f }));
+	const ui::Vec2 expectedPosition = { 40.0f, 20.0f };
+	CHECK(workspace->m_Document->View().m_Nodes[node].m_Position == expectedPosition);
+}
+
+TEST_CASE("ADoubleClickOnTheViewportReachesThePreviewInput")
+{
+	const HeadlessUi headless;
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ViewportSlot& slot = workspace->m_Viewport;
+	const ui::Vec2 point = slot.m_PanelOrigin + ui::Vec2{ 120.0f, 80.0f };
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddMousePosEvent(point.x, point.y);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	REQUIRE(slot.m_Input.m_IsHovered);
+
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	DrawEditorFrame(*workspace);
+	CHECK(!slot.m_Input.m_WasDoubleClicked);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	DrawEditorFrame(*workspace);
+	CHECK(slot.m_Input.m_WasDoubleClicked);
+}
+
+TEST_CASE("ARecentPathWithTwoHashSignsIsShownWholeAndCanBeChosen")
+{
+	const HeadlessUi headless;
+	const char* const path = "folder/##draft.prismdoc"; // no spaces: every character is drawn
+	DrawPathItemFrame(path);
+	const PathItemFrame shown = DrawPathItemFrame(path);
+	CHECK(shown.m_AddedVertexCount == static_cast<int>(std::strlen(path)) * 4);
+
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddMousePosEvent(shown.m_ItemCorner.x + 4.0f, shown.m_ItemCorner.y + 4.0f);
+	DrawPathItemFrame(path);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	DrawPathItemFrame(path);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+	CHECK(DrawPathItemFrame(path).m_IsChosen);
+}
 
 TEST_CASE("DocumentsKeepTheUndoneBranchAndJumpAcrossIt")
 {
@@ -659,6 +793,50 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 	document.SetSocketColor(0, { 0.6f, 0.2f, 0.3f, 1.0f });
 	DrawEditorFrame(*workspace);
 	CHECK(undo::StepCount(history) == before + 3);
+}
+
+TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
+{
+	const HeadlessUi headless;
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	IDocument& document = *workspace->m_Document;
+	const u32 node = document.AddNode(TypeIndex(document, "Mapping"), { 0.0f, 0.0f });
+	REQUIRE(node != ui::INVALID_INDEX);
+	const ui::NodeRow row = document.View().m_Nodes[node];
+	const u32 vectorInput = row.m_FirstSocket + row.m_OutputCount + row.m_InputCount - 1;
+	REQUIRE(document.View().m_Sockets[vectorInput].m_Type == ui::SocketType::VECTOR);
+	document.SetSocketComponent(vectorInput, 0, 2.0f);
+	workspace->m_Canvas.m_IsNodeSelected = { 1 };
+	WidgetProbe probe;
+	workspace->m_Probe = &probe;
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	// "Reset all inputs" is one row high.
+	f32 rowHeight = 0.0f;
+	f32 vectorButtonHeight = 0.0f;
+	for (const ResetButtonRect& button : probe.m_ResetButtonRects)
+	{
+		const f32 height = button.m_Rect.max.y - button.m_Rect.min.y;
+		if (button.m_Socket == ui::INVALID_INDEX)
+		{
+			rowHeight = height;
+		}
+		else if (button.m_Socket == vectorInput)
+		{
+			vectorButtonHeight = height;
+		}
+	}
+	REQUIRE(rowHeight > 0.0f);
+	CHECK(vectorButtonHeight >= static_cast<f32>(ui::MAX_VECTOR_COMPONENTS) * rowHeight);
 }
 
 TEST_CASE("ModifiedDocumentAsksBeforeItIsDiscarded")

@@ -239,6 +239,237 @@ namespace
 		fixture.AddLink(surface, 0, output, 0);
 	}
 
+	// The math nodes with their own ops, in the order BuildMathGraph creates them.
+	enum class MathNode : u8
+	{
+		ABSOLUTE,
+		MAXIMUM,
+		SQUARE_ROOT,
+		MINIMUM,
+		SINE,
+		COSINE,
+		FLOOR,
+		FRACTION,
+		SMOOTH_STEP,
+		REMAP,
+		LENGTH,
+		COUNT,
+	};
+	constexpr u32 MATH_NODE_COUNT = static_cast<u32>(MathNode::COUNT);
+
+	struct MathNodeInputs
+	{
+		const char* m_Node;
+		u32 m_InputCount;
+		material::Vec4 m_Inputs[material::REMAP_ARGUMENT_COUNT];
+	};
+
+	// One row per MathNode; every node's result reaches a surface field. Absolute is first, so the test's parameter edit
+	// (slot 0) changes its input.
+	void BuildMathGraph(Fixture& fixture, const MathNodeInputs (&rows)[MATH_NODE_COUNT])
+	{
+		graph::NodeHandle nodes[MATH_NODE_COUNT];
+		for (u32 i = 0; i < MATH_NODE_COUNT; ++i)
+		{
+			nodes[i] = fixture.AddNode(rows[i].m_Node);
+			for (u32 input = 0; input < rows[i].m_InputCount; ++input)
+			{
+				const material::Vec4& value = rows[i].m_Inputs[input];
+				fixture.SetInputDefault(nodes[i], input, value.x, value.y, value.z);
+			}
+		}
+		auto node = [&](MathNode which)
+		{
+			return nodes[static_cast<u32>(which)];
+		};
+		auto combine = [&](MathNode x, MathNode y, MathNode z)
+		{
+			const graph::NodeHandle combined = fixture.AddNode("CombineXyz");
+			fixture.AddLink(node(x), 0, combined, 0);
+			fixture.AddLink(node(y), 0, combined, 1);
+			fixture.AddLink(node(z), 0, combined, 2);
+			return combined;
+		};
+		const graph::NodeHandle base = combine(MathNode::ABSOLUTE, MathNode::MAXIMUM, MathNode::SQUARE_ROOT);
+		const graph::NodeHandle emission = combine(MathNode::FRACTION, MathNode::SMOOTH_STEP, MathNode::REMAP);
+		const graph::NodeHandle normal = fixture.AddNode("CombineXyz");
+		fixture.AddLink(node(MathNode::LENGTH), 0, normal, 0);
+		const graph::NodeHandle surface =
+			fixture.AddSurfaceAndOutput(base, node(MathNode::MINIMUM), node(MathNode::SINE), emission);
+		fixture.AddLink(node(MathNode::COSINE), 0, surface, 3);
+		fixture.AddLink(normal, 0, surface, 5);
+		fixture.AddLink(node(MathNode::FLOOR), 0, surface, 6);
+	}
+
+	void BuildMathNegative(Fixture& fixture)
+	{
+		fixture.m_Name = "math_negative";
+		const MathNodeInputs rows[MATH_NODE_COUNT] =
+		{
+			{
+			    "Absolute",
+			    1,
+			    {
+			        { -0.75f },
+			    },
+			},
+			{
+			    "Maximum",
+			    2,
+			    {
+			        { -0.5f },
+			        { 0.25f },
+			    },
+			},
+			{
+			    "SquareRoot",
+			    1,
+			    {
+			        { -4.0f },
+			    },
+			},
+			{
+			    "Minimum",
+			    2,
+			    {
+			        { -0.5f },
+			        { 0.25f },
+			    },
+			},
+			{
+			    "Sine",
+			    1,
+			    {
+			        { -1.0f },
+			    },
+			},
+			{
+			    "Cosine",
+			    1,
+			    {
+			        { -1.0f },
+			    },
+			},
+			{
+			    "Floor",
+			    1,
+			    {
+			        { -1.5f },
+			    },
+			},
+			{
+			    "Fraction",
+			    1,
+			    {
+			        { -1.25f },
+			    },
+			},
+			{
+			    "SmoothStep",
+			    3,
+			    {
+			        { -0.5f },
+			        { -1.0f },
+			        { 1.0f },
+			    },
+			},
+			{
+			    "Remap",
+			    5,
+			    {
+			        { -0.5f },
+			        { -1.0f },
+			        { 1.0f },
+			        { 0.0f },
+			        { 1.0f },
+			    },
+			},
+			{
+			    "Length",
+			    1,
+			    {
+			        { -3.0f, 0.0f, -4.0f },
+			    },
+			},
+		};
+		BuildMathGraph(fixture, rows);
+	}
+
+	// All inputs zero, so SmoothStep has equal edges and Remap an empty source range (its target range stays visible).
+	void BuildMathZero(Fixture& fixture)
+	{
+		fixture.m_Name = "math_zero";
+		const MathNodeInputs rows[MATH_NODE_COUNT] =
+		{
+			{
+			    "Absolute",
+			    1,
+			    {},
+			},
+			{
+			    "Maximum",
+			    2,
+			    {},
+			},
+			{
+			    "SquareRoot",
+			    1,
+			    {},
+			},
+			{
+			    "Minimum",
+			    2,
+			    {},
+			},
+			{
+			    "Sine",
+			    1,
+			    {},
+			},
+			{
+			    "Cosine",
+			    1,
+			    {},
+			},
+			{
+			    "Floor",
+			    1,
+			    {},
+			},
+			{
+			    "Fraction",
+			    1,
+			    {},
+			},
+			{
+			    "SmoothStep",
+			    3,
+			    {
+			        { 0.0f },
+			        { 0.0f },
+			        { 0.0f },
+			    },
+			},
+			{
+			    "Remap",
+			    5,
+			    {
+			        { 0.0f },
+			        { 0.0f },
+			        { 0.0f },
+			        { 0.25f },
+			        { 0.75f },
+			    },
+			},
+			{
+			    "Length",
+			    1,
+			    {},
+			},
+		};
+		BuildMathGraph(fixture, rows);
+	}
+
 	// Fixtures that sample a texture get a looser bound: the GPU filters with fixed-point weights (about 1/256 of a texel step),
 	// the interpreter with floats.
 	f32 g_AbsoluteTolerance = TOLERANCE_ABSOLUTE;
@@ -1511,7 +1742,15 @@ int main(int argc, char** argv)
 		.m_Width = 4,
 		.m_Height = 4,
 	};
-	void (*const fixtures[])(Fixture&) = { BuildOrangeMetal, BuildCheckerFresnel, BuildFullGraph, BuildImageTexture };
+	void (*const fixtures[])(Fixture&) =
+	{
+		BuildOrangeMetal,
+		BuildCheckerFresnel,
+		BuildFullGraph,
+		BuildImageTexture,
+		BuildMathNegative,
+		BuildMathZero,
+	};
 	for (void (*build)(Fixture&) : fixtures)
 	{
 		RunFixture(context, build, false);

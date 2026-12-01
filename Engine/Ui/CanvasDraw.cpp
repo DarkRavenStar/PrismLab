@@ -351,12 +351,14 @@ namespace
 		}
 	}
 
-	// The inline value field of an unlinked input; highlighted while hovered or edited.
+	// One inline value field of an unlinked input (`component` picks the field of a vector); highlighted while hovered or
+	// edited.
 	void DrawValueField(
 		const Painter& painter,
 		ImVec2 topLeft,
 		ImVec2 bottomRight,
 		const SocketRow& socket,
+		u32 component,
 		bool isHighlighted
 	)
 	{
@@ -444,45 +446,32 @@ namespace
 		}
 		case SocketType::VECTOR:
 		{
-			const f32 componentWidth = (bottomRight.x - topLeft.x) / 3.0f;
-			for (u32 k = 0; k < 3; ++k)
+			if (!painter.m_ShowText || component >= ComponentCountOf(socket))
 			{
-				const f32 x0 = topLeft.x + componentWidth * static_cast<f32>(k);
-				if (k > 0)
-				{
-					painter.m_DrawList->AddLine
-					(
-						ImVec2(x0, topLeft.y + painter.ToScreenLength(3.0f)),
-						ImVec2(x0, bottomRight.y - painter.ToScreenLength(3.0f)),
-						ThemeColor(ColorRole::NODE_BODY),
-						1.0f
-					);
-				}
-				if (painter.m_ShowText)
-				{
-					std::snprintf
-					(
-						text,
-						sizeof(text),
-						"%.1f",
-						static_cast<double>(socket.m_Value) * (k == 2 ? 0.5 : 1.0)
-					);
-					const f32 textWidth = painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE - 1.0f, text);
-					painter.DrawText
-					(
-						painter.m_Fonts->m_Monospace,
-						VALUE_FONT_SIZE - 1.0f,
-						ImVec2
-						(
-							x0 + (componentWidth - textWidth) * 0.5f,
-							(topLeft.y + bottomRight.y) * 0.5f -
-								FontPixelSize(VALUE_FONT_SIZE - 1.0f, painter.m_Zoom) * 0.5f
-						),
-						ThemeColor(ColorRole::TEXT_DIMMED),
-						text
-					);
-				}
+				break;
 			}
+
+			// The component's name at the left, its value at the right.
+			const f32 textTop =
+				(topLeft.y + bottomRight.y) * 0.5f - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f;
+			painter.DrawText
+			(
+				painter.m_Fonts->m_Regular,
+				VALUE_FONT_SIZE,
+				ImVec2(topLeft.x + painter.ToScreenLength(8.0f), textTop),
+				ThemeColor(ColorRole::TEXT_DIMMED),
+				VECTOR_COMPONENT_NAMES[component]
+			);
+			std::snprintf(text, sizeof(text), "%.3f", static_cast<double>(SocketComponent(socket, component)));
+			const f32 textWidth = painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
+			painter.DrawText
+			(
+				painter.m_Fonts->m_Monospace,
+				VALUE_FONT_SIZE,
+				ImVec2(bottomRight.x - painter.ToScreenLength(8.0f) - textWidth, textTop),
+				ThemeColor(ColorRole::TEXT),
+				text
+			);
 			break;
 		}
 		case SocketType::STRING:
@@ -992,20 +981,32 @@ namespace
 					socket.m_Name,
 					&clip
 				);
-				if (hasValueField)
+				const u32 fieldCount = hasValueField ? ComponentCountOf(socket) : 0u;
+				for (u32 component = 0; component < fieldCount; ++component)
 				{
-					const bool isHighlighted = IsValueFieldEditable(socket.m_Type) &&
-						(canvasState.m_HoveredValueSocket == socketIndex ||
-						 canvasState.m_ValueEdit.m_Socket == socketIndex);
-					DrawValueField(painter, fieldTopLeft, painter.ToScreen(field.max), socket, isHighlighted);
+					const bool isFieldHovered = canvasState.m_HoveredValueSocket == socketIndex &&
+						canvasState.m_HoveredValueComponent == component;
+					const bool isEdited = canvasState.m_ValueEdit.m_Socket == socketIndex &&
+						canvasState.m_ValueEdit.m_Component == component;
+					const bool isHighlighted = IsValueFieldEditable(socket.m_Type) && (isFieldHovered || isEdited);
+					const Rect componentField = ValueFieldRect(canvasState, socketIndex, component);
+					DrawValueField
+					(
+						painter,
+						painter.ToScreen(componentField.min),
+						painter.ToScreen(componentField.max),
+						socket,
+						component,
+						isHighlighted
+					);
 				}
 			}
 		}
 
 		if (node.m_Flags & NODE_SHOW_PREVIEW)
 		{
-			const f32 previewTop = a.y + headerH + painter.ToScreenLength(NODE_PADDING) +
-				rowHeight * static_cast<f32>(socketCount) + painter.ToScreenLength(NODE_PADDING * 0.5f);
+			// At the bottom of the card, under however many rows the sockets take (NodeCardHeight).
+			const f32 previewTop = b.y - painter.ToScreenLength(NODE_PREVIEW_HEIGHT + NODE_PADDING * 0.5f);
 			DrawPreview
 			(
 				painter,
@@ -1549,6 +1550,22 @@ namespace
 		return depthAtHigh - depthAtLow;
 	}
 
+	// The depth one axis pans with: beyond an edge it counts at once, inside an edge zone only after the cursor has stayed
+	// there for EDGE_PAN_DELAY_SECONDS. `zoneSeconds` is that stay, which this frame adds to or ends.
+	f32 EdgePanDepth(f32 position, f32 low, f32 high, f32 frameSeconds, f32& zoneSeconds)
+	{
+		const f32 depth = EdgeZoneDepth(position, low, high);
+		const bool isBeyond = position < low || position >= high;
+		if (depth == 0.0f || isBeyond)
+		{
+			zoneSeconds = 0.0f;
+			return depth;
+		}
+
+		zoneSeconds += frameSeconds;
+		return zoneSeconds >= EDGE_PAN_DELAY_SECONDS ? depth : 0.0f;
+	}
+
 	// A move, box select or link drag held at an edge of the canvas brings what lies beyond that edge into view.
 	void PanAtCanvasEdge(CanvasState& canvasState, const ImGuiIO& io, Vec2 mouseScreen)
 	{
@@ -1557,17 +1574,19 @@ namespace
 		if (!isGraphDrag || !canvasState.m_WasDragged || !ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
 			!ImGui::IsMousePosValid())
 		{
+			canvasState.m_EdgeZoneSeconds = {};
 			return;
 		}
 
 		const Vec2 low = canvasState.m_ScreenOrigin;
 		const Vec2 high = low + canvasState.m_ScreenSize;
+		const f32 seconds = std::min(io.DeltaTime, EDGE_PAN_MAX_FRAME_SECONDS);
+		Vec2& zoneSeconds = canvasState.m_EdgeZoneSeconds;
 		const Vec2 depth =
 		{
-			EdgeZoneDepth(mouseScreen.x, low.x, high.x),
-			EdgeZoneDepth(mouseScreen.y, low.y, high.y),
+			EdgePanDepth(mouseScreen.x, low.x, high.x, seconds, zoneSeconds.x),
+			EdgePanDepth(mouseScreen.y, low.y, high.y, seconds, zoneSeconds.y),
 		};
-		const f32 seconds = std::min(io.DeltaTime, EDGE_PAN_MAX_FRAME_SECONDS);
 		// The graph moves away from the edge, so that the view moves toward it.
 		PanByScreenDelta(canvasState, depth * (-EDGE_PAN_SPEED * seconds));
 	}
@@ -1579,6 +1598,7 @@ namespace
 		events.m_ClickWorldPosition = mouseWorld;
 		events.m_ContextMenuNode = canvasState.m_HoveredNode;
 		events.m_ContextMenuSocket = canvasState.m_HoveredValueSocket;
+		events.m_ContextMenuComponent = canvasState.m_HoveredValueComponent;
 		if (canvasState.m_HoveredNode != INVALID_INDEX && !canvasState.m_IsNodeSelected[canvasState.m_HoveredNode])
 		{
 			SelectSingleNode(canvasState, canvasState.m_HoveredNode);
@@ -1723,14 +1743,17 @@ namespace
 		BeginGraphDrag(canvasState, graphView, DragType::BOX_SELECT);
 	}
 
+	// Types whose fields hold a number that is dragged and typed (a vector has one field per component).
 	bool IsNumberType(SocketType type)
 	{
-		return type == SocketType::FLOAT || type == SocketType::INT;
+		return type == SocketType::FLOAT || type == SocketType::INT || type == SocketType::VECTOR;
 	}
 
+	// The value of the field being edited, `socket` its socket.
 	void ReportValue(CanvasState& canvasState, u32 socket, f32 value, CanvasEvents& events)
 	{
 		events.m_EditedValueSocket = socket;
+		events.m_EditedValueComponent = canvasState.m_ValueEdit.m_Component;
 		events.m_EditedValue = value;
 		canvasState.m_ValueEdit.m_IsOwnChangePending = true;
 	}
@@ -1743,7 +1766,7 @@ namespace
 		{
 			const ValueFieldEdit& edit = canvasState.m_ValueEdit;
 			if (edit.m_Type == ValueEditType::DRAG && edit.m_Socket < graphView.m_Sockets.size() &&
-				graphView.m_Sockets[edit.m_Socket].m_Value != edit.m_StartValue)
+				SocketComponent(graphView.m_Sockets[edit.m_Socket], edit.m_Component) != edit.m_StartValue)
 			{
 				ReportValue(canvasState, edit.m_Socket, edit.m_StartValue, events);
 			}
@@ -1786,7 +1809,7 @@ namespace
 			edit.m_DragValue += (mouseScreen.x - edit.m_DragMouseX) * valuePerPixel;
 			edit.m_DragMouseX = mouseScreen.x;
 			const f32 value = isWholeNumber ? std::round(edit.m_DragValue) : edit.m_DragValue;
-			if (value != socket.m_Value)
+			if (value != SocketComponent(socket, edit.m_Component))
 			{
 				ReportValue(canvasState, socketIndex, value, events);
 			}
@@ -1808,7 +1831,7 @@ namespace
 		}
 	}
 
-	void FormatValueText(char* text, std::size_t capacity, const SocketRow& socket)
+	void FormatValueText(char* text, std::size_t capacity, const SocketRow& socket, u32 component)
 	{
 		if (socket.m_Type == SocketType::INT)
 		{
@@ -1816,7 +1839,7 @@ namespace
 		}
 		else
 		{
-			std::snprintf(text, capacity, "%.7g", static_cast<double>(socket.m_Value));
+			std::snprintf(text, capacity, "%.7g", static_cast<double>(SocketComponent(socket, component)));
 		}
 	}
 
@@ -1825,7 +1848,7 @@ namespace
 	{
 		const ValueFieldEdit& edit = canvasState.m_ValueEdit;
 		char unchangedText[sizeof(edit.m_Text)];
-		FormatValueText(unchangedText, sizeof(unchangedText), socket);
+		FormatValueText(unchangedText, sizeof(unchangedText), socket, edit.m_Component);
 		char* textEnd = nullptr;
 		const f32 parsed = std::strtof(edit.m_Text, &textEnd);
 		const bool isNewNumber =
@@ -1842,7 +1865,7 @@ namespace
 		ValueFieldEdit& edit = canvasState.m_ValueEdit;
 		if (ImGui::IsWindowAppearing())
 		{
-			FormatValueText(edit.m_Text, sizeof(edit.m_Text), socket);
+			FormatValueText(edit.m_Text, sizeof(edit.m_Text), socket, edit.m_Component);
 			ImGui::SetKeyboardFocusHere();
 		}
 		const bool isWholeNumber = socket.m_Type == SocketType::INT;
@@ -1888,7 +1911,7 @@ namespace
 		}
 		if (isPopupEdit && edit.m_IsPopupOpenRequested)
 		{
-			const Rect field = ValueFieldRect(canvasState, edit.m_Socket);
+			const Rect field = ValueFieldRect(canvasState, edit.m_Socket, edit.m_Component);
 			ImGui::SetNextWindowPos(
 				ToImVec2(WorldToScreen(canvasState.m_View, canvasState.m_ScreenOrigin, { field.min.x, field.max.y }))
 			);
@@ -1935,6 +1958,7 @@ namespace
 		{
 		case SocketType::FLOAT:
 		case SocketType::INT:
+		case SocketType::VECTOR:
 			return "Drag left or right to change (Shift: ten times finer), double-click to type, right-click to reset.";
 		case SocketType::BOOL:
 			return "Click to switch on or off; right-click to reset.";
@@ -2051,6 +2075,7 @@ namespace ui
 		canvasState.m_HoveredLink = INVALID_INDEX;
 		canvasState.m_HoveredFrame = INVALID_INDEX;
 		canvasState.m_HoveredValueSocket = INVALID_INDEX;
+		canvasState.m_HoveredValueComponent = 0;
 		if (hovered && isIdle && !isOverOverlay)
 		{
 			const f32 socketRadius = std::max(SOCKET_HIT_RADIUS * 0.8f, 9.0f / painter.m_Zoom);
@@ -2073,7 +2098,8 @@ namespace ui
 			}
 			else if (canvasState.m_DragType != DragType::LINK)
 			{
-				canvasState.m_HoveredValueSocket = HitTestValueField(canvasState, graphView, mouseWorld);
+				canvasState.m_HoveredValueSocket =
+					HitTestValueField(canvasState, graphView, mouseWorld, &canvasState.m_HoveredValueComponent);
 			}
 			else if (canvasState.m_WasDragged || IsPastClickThreshold(mouseScreen - canvasState.m_DragStart))
 			{
@@ -2179,7 +2205,14 @@ namespace ui
 					);
 					if (IsValueFieldEditable(graphView.m_Sockets[socket].m_Type))
 					{
-						BeginValueEdit(canvasState, graphView, socket, ValueEditType::DRAG);
+						BeginValueEdit
+						(
+							canvasState,
+							graphView,
+							socket,
+							ValueEditType::DRAG,
+							canvasState.m_HoveredValueComponent
+						);
 						canvasState.m_ValueEdit.m_DragMouseX = mouseScreen.x;
 						canvasState.m_DragType = DragType::VALUE;
 					}
@@ -2214,7 +2247,14 @@ namespace ui
 				IsNumberType(graphView.m_Sockets[canvasState.m_HoveredValueSocket].m_Type))
 			{
 				EndValueEdit(canvasState);
-				BeginValueEdit(canvasState, graphView, canvasState.m_HoveredValueSocket, ValueEditType::TEXT_INPUT);
+				BeginValueEdit
+				(
+					canvasState,
+					graphView,
+					canvasState.m_HoveredValueSocket,
+					ValueEditType::TEXT_INPUT,
+					canvasState.m_HoveredValueComponent
+				);
 			}
 		}
 		// A left press that closes a popup (a menu, the add-node search) does not count as hovering the canvas. On empty
@@ -2303,8 +2343,9 @@ namespace ui
 				}
 				const Vec2 layoutShift = delta - canvasState.m_DragDelta;
 				canvasState.m_DragDelta = delta;
-				// Nothing is put into a link by a release outside the canvas or on an overlay.
-				canvasState.m_InsertTarget = hovered && !isOverOverlay
+				// Nothing is put into a link by a release outside the canvas, on an overlay, or with Alt held. Alt pressed
+				// during the move does nothing else: the keys of the press decide about links and the selection.
+				canvasState.m_InsertTarget = hovered && !isOverOverlay && !io.KeyAlt
 					? FindMoveInsert(canvasState, graphView, layoutShift, mouseWorld)
 					: LinkInsert{};
 			}
@@ -2463,7 +2504,9 @@ namespace ui
 				ClearSelection(canvasState);
 				events.m_HasSelectionChanged = true;
 			}
-			if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_X, false))
+			const bool isDeleteKey = ImGui::IsKeyPressed(ImGuiKey_Delete, false) ||
+				(!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_X, false)); // Ctrl+X cuts
+			if (isDeleteKey)
 			{
 				const u32 selectedLink = SelectedLink(canvasState, graphView);
 				if (selectedLink != INVALID_INDEX)
@@ -2488,6 +2531,33 @@ namespace ui
 			if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_J, false))
 			{
 				events.m_IsFrameSelectionRequested = true;
+			}
+
+			// The clipboard keys wait for a drag to end: the nodes they add or remove would end it and lose what it did.
+			const bool isDragIdle = canvasState.m_DragType == DragType::NONE;
+			// Ctrl+Alt is AltGr on some keyboards, which types a character.
+			const bool isClipboardChord = isDragIdle && io.KeyCtrl && !io.KeyAlt && !io.KeyShift;
+			if (isClipboardChord && ImGui::IsKeyPressed(ImGuiKey_C, false))
+			{
+				events.m_IsCopyRequested = true;
+			}
+
+			if (isClipboardChord && ImGui::IsKeyPressed(ImGuiKey_X, false))
+			{
+				events.m_IsCutRequested = true;
+			}
+
+			if (isClipboardChord && ImGui::IsKeyPressed(ImGuiKey_V, false))
+			{
+				events.m_IsPasteRequested = true;
+				events.m_IsPointerOnCanvas = hovered && !isOverOverlay;
+				events.m_ClickWorldPosition = mouseWorld;
+			}
+
+			const bool isDuplicateChord = isDragIdle && !io.KeyAlt && io.KeyCtrl != io.KeyShift; // Shift+D or Ctrl+D
+			if (isDuplicateChord && ImGui::IsKeyPressed(ImGuiKey_D, false))
+			{
+				events.m_IsDuplicateRequested = true;
 			}
 		}
 

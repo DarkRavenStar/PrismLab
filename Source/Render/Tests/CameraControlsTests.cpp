@@ -64,6 +64,34 @@ TEST_CASE("PreviewRestingViewsStay")
 	CHECK(planeEye.z == 2.3f);
 }
 
+// The resting case of PlacePreviewCamera is a shortcut, so the general arithmetic is held to values worked out by hand:
+// a distance scale multiplies the resting eye, and a pitch p turns the sphere's eye (0, 0.55, 2.7) in its vertical plane
+// into (0, 0.55 cos p + 2.7 sin p, 2.7 cos p - 0.55 sin p).
+TEST_CASE("PreviewPlacementMatchesHandWorkedViews")
+{
+	PreviewCamera farther;
+	farther.m_DistanceScale = 2.0f;
+	const CameraPlacement sphere = PlacePreviewCamera(PreviewRestingEye(MeshShape::SPHERE), farther);
+	CHECK(IsNear(sphere.m_Eye.x, 0.0f));
+	CHECK(IsNear(sphere.m_Eye.y, 1.1f));
+	CHECK(IsNear(sphere.m_Eye.z, 5.4f));
+	CHECK(IsNear(sphere.m_Target.x, 0.0f));
+	CHECK(IsNear(sphere.m_Target.y, 0.0f));
+	CHECK(IsNear(sphere.m_Target.z, 0.0f));
+
+	const CameraPlacement plane = PlacePreviewCamera(PreviewRestingEye(MeshShape::PLANE), farther);
+	CHECK(IsNear(plane.m_Eye.x, 0.0f));
+	CHECK(IsNear(plane.m_Eye.y, 3.0f));
+	CHECK(IsNear(plane.m_Eye.z, 4.6f));
+
+	PreviewCamera tilted;
+	tilted.m_Pitch = 0.5f;
+	const CameraPlacement raised = PlacePreviewCamera(PreviewRestingEye(MeshShape::SPHERE), tilted);
+	CHECK(IsNear(raised.m_Eye.x, 0.0f));
+	CHECK(IsNear(raised.m_Eye.y, 1.7771194f));
+	CHECK(IsNear(raised.m_Eye.z, 2.1057889f));
+}
+
 TEST_CASE("PreviewPanMovesEyeAndTargetAlongTheCameraAxes")
 {
 	const core::Vec3 restingEye = PreviewRestingEye(MeshShape::PLANE);
@@ -83,6 +111,23 @@ TEST_CASE("PreviewPanMovesEyeAndTargetAlongTheCameraAxes")
 	CHECK(placement.m_Target.z < 0.0f);
 	CHECK(IsNear(core::Dot(placement.m_Target, offset), 0.0f));
 	CHECK(IsNear(core::Length(placement.m_Target), std::hypot(DRAG_X, DRAG_Y) * PREVIEW_PAN_PER_PIXEL));
+}
+
+TEST_CASE("PreviewPanStopsAtItsLimit")
+{
+	PreviewCamera camera;
+	PanPreviewCamera(camera, FAR_DRAG, FAR_DRAG);
+	CHECK(camera.m_PanRight == -PREVIEW_PAN_LIMIT);
+	CHECK(camera.m_PanUp == PREVIEW_PAN_LIMIT);
+
+	// One pixel back acts at once: nothing was stored past the limit.
+	PanPreviewCamera(camera, -1.0f, -1.0f);
+	CHECK(IsNear(camera.m_PanRight, -PREVIEW_PAN_LIMIT + PREVIEW_PAN_PER_PIXEL));
+	CHECK(IsNear(camera.m_PanUp, PREVIEW_PAN_LIMIT - PREVIEW_PAN_PER_PIXEL));
+
+	PanPreviewCamera(camera, -FAR_DRAG, -FAR_DRAG);
+	CHECK(camera.m_PanRight == PREVIEW_PAN_LIMIT);
+	CHECK(camera.m_PanUp == -PREVIEW_PAN_LIMIT);
 }
 
 TEST_CASE("PreviewTiltStopsShortOfVertical")

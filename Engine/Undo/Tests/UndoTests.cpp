@@ -30,18 +30,28 @@ namespace
 		i32 m_Value = 0;
 	};
 
-	// Sets the counter as one undo step, recording the old and new bytes as a byte patch of the OBJECT_FIELDS domain.
+	u32 g_ReleasedCount = 0;
+
+	void CountRelease(void*, const undo::UndoHistory&, const undo::UndoChange&)
+	{
+		++g_ReleasedCount;
+	}
+
+	const undo::ChangeDomain COUNTED_FIELDS = { .m_Name = "counted fields", .m_Release = &CountRelease };
+
+	// Sets the counter as one undo step, recording the old and new bytes as a byte patch of `domain`.
 	void SetValue(
 		undo::UndoHistory& history,
 		Counter& counter,
 		i32 value,
 		const char* label,
-		u64 coalesceKey = undo::NO_COALESCE_KEY
+		u64 coalesceKey = undo::NO_COALESCE_KEY,
+		const undo::ChangeDomain* domain = &undo::OBJECT_FIELDS
 	)
 	{
 		undo::BeginStep(history, label, coalesceKey);
 		undo::ChangeDesc desc;
-		desc.m_Domain = &undo::OBJECT_FIELDS;
+		desc.m_Domain = domain;
 		desc.m_Offset = offsetof(Counter, m_Value);
 		desc.m_Path = "m_Value";
 		const i32 oldValue = counter.m_Value;
@@ -96,14 +106,14 @@ namespace
 		SetValue(history, counter, 40, "Connect");
 	}
 
-	u32 g_ReleasedCount = 0;
+	// What one SetValue step adds to HistoryBytes: its row, its change and the old and new value.
+	constexpr u64 VALUE_STEP_BYTES = sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + 2 * sizeof(i32);
 
-	void CountRelease(void*, const undo::UndoHistory&, const undo::UndoChange&)
+	// HistoryBytes of a root and `stepCount` SetValue steps.
+	constexpr u64 ValueHistoryBytes(u32 stepCount)
 	{
-		++g_ReleasedCount;
+		return sizeof(undo::UndoStep) + stepCount * VALUE_STEP_BYTES;
 	}
-
-	const undo::ChangeDomain COUNTED_FIELDS = { .m_Name = "counted fields", .m_Release = &CountRelease };
 
 	// A row recorded as bytes (undo::RecordRowsDiff): a drag over it changes other bytes of it in each frame.
 	struct DragRow
@@ -1031,6 +1041,200 @@ TEST_CASE("AStepIdNamesTheSameStateAfterPruningAndClearing")
 	CHECK(history.m_Steps[1].m_Id > history.m_Steps[0].m_Id);
 }
 
+TEST_CASE("ByteLimitDropsTheOldestStepsUntilTheHistoryFits")
+{
+	constexpr u32 EDIT_COUNT = 10;
+	constexpr u32 LIMIT_STEPS = 3;
+	constexpr u32 PRUNED_STEPS = 2; // what fits the lower mark a prune goes down to
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&COUNTED_FIELDS, counter) };
+	undo::SetByteLimit(history, ValueHistoryBytes(LIMIT_STEPS));
+	g_ReleasedCount = 0;
+	for (u32 edit = 1; edit <= EDIT_COUNT; ++edit)
+	{
+		SetValue(history, counter, static_cast<i32>(edit), "step", undo::NO_COALESCE_KEY, &COUNTED_FIELDS);
+		if (edit == 1)
+		{
+			undo::MarkSaved(history);
+		}
+
+		undo::PruneHistory(history, bindings);
+		CHECK(undo::HistoryBytes(history) <= history.m_ByteLimit);
+	}
+	CHECK(undo::StepCount(history) == PRUNED_STEPS + 1);
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(PRUNED_STEPS));
+	CHECK(g_ReleasedCount == EDIT_COUNT - PRUNED_STEPS);
+	CHECK(history.m_Saved == undo::NO_STEP); // the saved state was pruned
+	CHECK(undo::IsModified(history));
+	for (i32 expected = 9; expected >= 8; --expected)
+	{
+		REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+		CHECK(counter.m_Value == expected);
+	}
+	CHECK(!undo::CanUndo(history));
+}
+
+TEST_CASE("SmallEditsAtTheByteLimitRebuildTheHistoryRarely")
+{
+	constexpr u32 LIMIT_STEPS = 64;
+	constexpr u32 EDIT_COUNT = 1000;
+	// Each rebuild frees at least this many steps' worth, which the following edits fill again.
+	constexpr u32 EDITS_PER_REBUILD = LIMIT_STEPS / static_cast<u32>(undo::BYTE_PRUNE_SLACK_DIVISOR);
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	undo::SetByteLimit(history, ValueHistoryBytes(LIMIT_STEPS));
+	const u64 lowerMark = history.m_ByteLimit - history.m_ByteLimit / undo::BYTE_PRUNE_SLACK_DIVISOR;
+	u32 rebuildCount = 0;
+	for (u32 edit = 1; edit <= EDIT_COUNT; ++edit)
+	{
+		SetValue(history, counter, static_cast<i32>(edit), "step");
+		// Every edit is a step of its own, so a rebuild is a prune that drops steps.
+		if (undo::PruneHistory(history, bindings) > 0)
+		{
+			++rebuildCount;
+			CHECK(undo::HistoryBytes(history) <= lowerMark);
+		}
+
+		CHECK(undo::HistoryBytes(history) <= history.m_ByteLimit);
+	}
+	CHECK(rebuildCount > 0);
+	CHECK(rebuildCount <= EDIT_COUNT / EDITS_PER_REBUILD);
+	CHECK(undo::CanUndo(history));
+}
+
+TEST_CASE("ByteLimitKeepsTheNewestStepThatAloneIsAboveIt")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	for (i32 value = 1; value <= 3; ++value)
+	{
+		SetValue(history, counter, value, "step");
+	}
+	undo::SetByteLimit(history, 1);
+	CHECK(undo::PruneHistory(history, bindings) == 2);
+	CHECK(undo::StepCount(history) == 2);
+	CHECK(history.m_Current == 1);
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(1));
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 2);
+	// The current state is the root now: the step on its redo side stays.
+	CHECK(undo::PruneHistory(history, bindings) == 0);
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 3);
+}
+
+TEST_CASE("ByteLimitDropsTheOldestBranchBesideTheNewestEditFirst")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&COUNTED_FIELDS, counter) };
+	// Three branches from the root: steps 1-2 (oldest), step 3, and step 4.
+	SetValue(history, counter, 1, "oldest", undo::NO_COALESCE_KEY, &COUNTED_FIELDS);
+	SetValue(history, counter, 2, "oldest", undo::NO_COALESCE_KEY, &COUNTED_FIELDS);
+	REQUIRE(undo::JumpToStep(history, bindings, 0) == undo::UndoError::NONE);
+	SetValue(history, counter, 11, "newer", undo::NO_COALESCE_KEY, &COUNTED_FIELDS);
+	REQUIRE(undo::JumpToStep(history, bindings, 0) == undo::UndoError::NONE);
+	SetValue(history, counter, 99, "newest", undo::NO_COALESCE_KEY, &COUNTED_FIELDS);
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(4));
+
+	undo::SetByteLimit(history, ValueHistoryBytes(3)); // the lower mark holds two steps
+	g_ReleasedCount = 0;
+	CHECK(undo::PruneHistory(history, bindings) == 2);
+	CHECK(g_ReleasedCount == 2);
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(2));
+	REQUIRE(undo::StepCount(history) == 3);
+	CHECK(history.m_Current == 2);
+	CHECK(undo::ChildCount(history, 0) == 2);
+	REQUIRE(undo::JumpToStep(history, bindings, 1) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 11);
+	REQUIRE(undo::JumpToStep(history, bindings, 0) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 0);
+}
+
+TEST_CASE("HistoryBytesFollowUndoRedoBranchesAndDroppedSteps")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(0));
+	SetValue(history, counter, 1, "one");
+	SetValue(history, counter, 2, "two");
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(2));
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(2));
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(2));
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	SetValue(history, counter, 3, "branch");
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(3));
+
+	undo::BeginStep(history, "Cancelled");
+	SetValue(history, counter, 4, "Cancelled");
+	REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(3));
+	undo::BeginStep(history, "Nothing");
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(3));
+
+	undo::SetByteLimit(history, ValueHistoryBytes(3));
+	CHECK(undo::PruneHistory(history, bindings) == 0); // exactly at the limit
+	undo::ClearHistory(history, bindings);
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(0));
+	CHECK(history.m_ByteLimit == ValueHistoryBytes(3));
+}
+
+TEST_CASE("ByteLimitPacksTheArenaOfACoalescedStep")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	undo_test::Material material;
+	material.m_Name = "copper";
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, material, &MaterialType()) };
+	const reflect::FieldInfo* name = reflect::FindField(MaterialType(), "m_Name");
+	REQUIRE(name != nullptr);
+	constexpr u64 TYPING_KEY = 3;
+	const auto rename = [&](const char* text)
+	{
+		const std::string before = material.m_Name;
+		material.m_Name = text;
+		undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, {}, *name, name->m_Offset, &before, &material.m_Name);
+	};
+	for (const char* text : { "c", "co", "cop", "copp" })
+	{
+		undo::BeginStep(history, "Rename", TYPING_KEY);
+		rename(text);
+		undo::EndStep(history);
+	}
+	// "copper" before the drag and "copp" now; the arena also holds the shorter texts typed on the way.
+	constexpr u64 PAYLOAD_BYTES = 6 + 4;
+	const u64 packedBytes = 2 * sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + PAYLOAD_BYTES;
+	CHECK(undo::HistoryBytes(history) > packedBytes);
+
+	// Cancelling an edit of the drag gives back what it added.
+	const u64 bytesBefore = undo::HistoryBytes(history);
+	undo::BeginStep(history, "Rename", TYPING_KEY);
+	rename("copper pipe");
+	REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+	CHECK(undo::HistoryBytes(history) == bytesBefore);
+
+	undo::SetByteLimit(history, packedBytes);
+	CHECK(undo::PruneHistory(history, bindings) == 0); // the arena is packed; the only step is the newest and stays
+	CHECK(undo::HistoryBytes(history) == packedBytes);
+	// The drag goes on in the same step.
+	undo::BeginStep(history, "Rename", TYPING_KEY);
+	rename("coppe");
+	undo::EndStep(history);
+	undo::PruneHistory(history, bindings);
+	CHECK(undo::StepCount(history) == 2);
+	CHECK(undo::HistoryBytes(history) == packedBytes + 1);
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(material.m_Name == "copper");
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(material.m_Name == "coppe");
+}
+
 TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 {
 	undo::UndoHistory history = undo::CreateHistory();
@@ -1050,7 +1254,10 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
 
 	undo::UndoHistory loaded;
+	constexpr u64 READER_BYTE_LIMIT = 4096;
+	undo::SetByteLimit(loaded, READER_BYTE_LIMIT);
 	REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
+	CHECK(loaded.m_ByteLimit == READER_BYTE_LIMIT); // not part of the file
 	CHECK((loaded.m_Steps.size() == history.m_Steps.size() && loaded.m_Changes.size() == history.m_Changes.size()));
 	CHECK
 	(

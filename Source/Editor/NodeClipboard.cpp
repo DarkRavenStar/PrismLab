@@ -1,0 +1,720 @@
+// Source/Editor/NodeClipboard.cpp
+#include "Editor/NodeClipboard.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <utility>
+
+#include "imgui.h"
+
+#include "Editor/MockNodeTypes.h"
+#include "Editor/NodeSettingsInspector.h"
+#include "Editor/Workspace.h"
+#include "Reflect/Json.h"
+#include "Ui/Canvas.h"
+
+namespace
+{
+	// What follows the document type in DocumentFile::m_Type of a clipboard text.
+	constexpr const char* CLIPBOARD_TYPE_SUFFIX = " nodes";
+
+	// Where a socket of a document's view is in a copy of its nodes.
+	struct CopiedSocket
+	{
+		u32 m_Node = ui::INVALID_INDEX; // index into the copied nodes; ui::INVALID_INDEX: not copied
+		u32 m_Position = 0; // among the outputs or the inputs of that node
+		bool m_IsOutput = false;
+	};
+
+	void SetError(std::string* error, const std::string& text)
+	{
+		if (error != nullptr)
+		{
+			*error = text;
+		}
+	}
+
+	// The numbers of an input's row as a clipboard text holds them (NodeClipboard.h).
+	editor::DocumentValue EncodeValue(u32 node, u32 input, const ui::SocketRow& row)
+	{
+		editor::DocumentValue value;
+		value.m_Node = node;
+		value.m_Input = input;
+		if (row.m_Type == ui::SocketType::COLOR)
+		{
+			value.m_Value[0] = row.m_Color.r;
+			value.m_Value[1] = row.m_Color.g;
+			value.m_Value[2] = row.m_Color.b;
+			value.m_Value[3] = row.m_Color.a;
+			return value;
+		}
+
+		for (u32 component = 0; component < ui::ComponentCountOf(row); ++component)
+		{
+			value.m_Value[component] = ui::SocketComponent(row, component);
+		}
+		return value;
+	}
+
+	// The reverse of EncodeValue, over the declared defaults of the input.
+	editor::InsertedValue DecodeValue(const editor::DocumentValue& value, const editor::SocketDeclaration& declaration)
+	{
+		editor::InsertedValue inserted;
+		inserted.m_Input = value.m_Input;
+		inserted.m_Value = declaration.m_Value;
+		inserted.m_Color = declaration.m_Color;
+		inserted.m_Vector = declaration.m_Vector;
+		if (declaration.m_Type == ui::SocketType::COLOR)
+		{
+			inserted.m_Color = { value.m_Value[0], value.m_Value[1], value.m_Value[2], value.m_Value[3] };
+			return inserted;
+		}
+
+		if (declaration.m_Type == ui::SocketType::VECTOR)
+		{
+			const u32 componentCount = ui::ComponentCountOf(editor::MakeSocketRow(declaration));
+			for (u32 component = 0; component < componentCount; ++component)
+			{
+				inserted.m_Vector[component] = value.m_Value[component];
+			}
+			return inserted;
+		}
+
+		inserted.m_Value = value.m_Value[0];
+		return inserted;
+	}
+
+	// Reads past one array and gives the number of its elements; false when there is no whole array.
+	bool CountJsonElements(reflect::JsonReader& reader, std::size_t& elementCount)
+	{
+		elementCount = 0;
+		if (!reflect::ExpectJsonCharacter(reader, '['))
+		{
+			return false;
+		}
+
+		while (!reflect::PeekJsonCharacter(reader, ']'))
+		{
+			const bool isSeparated = elementCount == 0 || reflect::ExpectJsonCharacter(reader, ',');
+			if (!isSeparated || !reflect::SkipJsonValue(reader))
+			{
+				return false;
+			}
+			++elementCount;
+		}
+		return reflect::ExpectJsonCharacter(reader, ']');
+	}
+
+	// True when the DocumentValue object the reader is at holds m_Value with exactly one number per element of the field.
+	bool HasWholeValue(reflect::JsonReader& reader)
+	{
+		if (!reflect::ExpectJsonCharacter(reader, '{'))
+		{
+			return false;
+		}
+
+		bool hasValue = false;
+		std::string key;
+		for (bool isFirst = true; reflect::AdvanceToNextJsonMember(reader, isFirst); isFirst = false)
+		{
+			if (!reflect::ReadJsonKey(reader, key))
+			{
+				return false;
+			}
+
+			if (key != "m_Value")
+			{
+				if (!reflect::SkipJsonValue(reader))
+				{
+					return false;
+				}
+				continue;
+			}
+
+			std::size_t elementCount = 0;
+			if (!CountJsonElements(reader, elementCount) ||
+				elementCount != std::size(editor::DocumentValue{}.m_Value))
+			{
+				return false;
+			}
+			hasValue = true;
+		}
+		return hasValue && reader.m_Error == nullptr;
+	}
+
+	// True when every value of `text`, a text that ReadDocumentText accepts, lists all its numbers. The reflection reader
+	// takes a list of any length (it drops extra numbers and leaves missing ones at 0), so a paste of such a text would
+	// set numbers that nothing copied, such as the y and z of a vector.
+	bool HasWholeValues(std::string_view text)
+	{
+		reflect::JsonReader reader;
+		reader.m_Text = text;
+		if (!reflect::ExpectJsonCharacter(reader, '{'))
+		{
+			return false;
+		}
+
+		std::string key;
+		for (bool isFirst = true; reflect::AdvanceToNextJsonMember(reader, isFirst); isFirst = false)
+		{
+			if (!reflect::ReadJsonKey(reader, key))
+			{
+				return false;
+			}
+
+			if (key != "m_Values")
+			{
+				if (!reflect::SkipJsonValue(reader))
+				{
+					return false;
+				}
+				continue;
+			}
+
+			if (!reflect::ExpectJsonCharacter(reader, '['))
+			{
+				return false;
+			}
+
+			for (bool isFirstValue = true; !reflect::PeekJsonCharacter(reader, ']'); isFirstValue = false)
+			{
+				const bool isSeparated = isFirstValue || reflect::ExpectJsonCharacter(reader, ',');
+				if (!isSeparated || !HasWholeValue(reader))
+				{
+					return false;
+				}
+			}
+
+			if (!reflect::ExpectJsonCharacter(reader, ']'))
+			{
+				return false;
+			}
+		}
+		return reader.m_Error == nullptr;
+	}
+
+	// The first problem of a clipboard text that is a document of the expected type, or "".
+	std::string FindClipboardProblem(const editor::DocumentFile& file)
+	{
+		const std::size_t nodeCount = file.m_Nodes.size();
+		if (nodeCount == 0 || nodeCount > editor::MAXIMUM_CLIPBOARD_NODE_COUNT)
+		{
+			return "the text holds " + std::to_string(nodeCount) + " nodes, a paste takes 1 to " +
+				std::to_string(editor::MAXIMUM_CLIPBOARD_NODE_COUNT);
+		}
+
+		for (const editor::DocumentNode& node : file.m_Nodes)
+		{
+			// Written so that a NaN fails the test too.
+			const bool isNear = std::fabs(node.m_Position[0]) <= editor::MAXIMUM_CLIPBOARD_COORDINATE &&
+				std::fabs(node.m_Position[1]) <= editor::MAXIMUM_CLIPBOARD_COORDINATE;
+			if (!isNear || !std::isfinite(node.m_Settings.m_Width))
+			{
+				return "a node has a position or width that is out of range";
+			}
+		}
+
+		std::vector<std::pair<u32, u32>> linkedInputs;
+		for (const editor::DocumentLink& link : file.m_Links)
+		{
+			if (link.m_FromNode >= nodeCount || link.m_ToNode >= nodeCount)
+			{
+				return "a link names a node that does not exist";
+			}
+			linkedInputs.emplace_back(link.m_ToNode, link.m_ToInput);
+		}
+		std::ranges::sort(linkedInputs);
+		if (std::ranges::adjacent_find(linkedInputs) != linkedInputs.end())
+		{
+			return "two links feed one input";
+		}
+
+		for (const editor::DocumentValue& value : file.m_Values)
+		{
+			if (value.m_Node >= nodeCount)
+			{
+				return "a value names a node that does not exist";
+			}
+
+			for (f32 number : value.m_Value)
+			{
+				if (!std::isfinite(number))
+				{
+					return "a value is not a finite number";
+				}
+			}
+		}
+		return "";
+	}
+
+	u32 FindNodeTypeIndex(const std::vector<editor::NodeType>& nodeTypes, const std::string& name)
+	{
+		for (u32 i = 0; i < nodeTypes.size(); ++i)
+		{
+			if (name == nodeTypes[i].m_Name)
+			{
+				return i;
+			}
+		}
+		return ui::INVALID_INDEX;
+	}
+
+	// Puts the selected nodes on the clipboard. False, with a log line naming `operation` and the clipboard unchanged,
+	// when that is not possible; false without one when no node is selected.
+	bool WriteSelectionToClipboard(editor::Workspace& workspace, const char* operation, u32& nodeCount)
+	{
+		nodeCount = ui::SelectedNodeCount(workspace.m_Canvas);
+		if (nodeCount == 0)
+		{
+			return false;
+		}
+
+		const reflect::Registry* registry = workspace.m_Engine.m_Registry;
+		if (registry == nullptr)
+		{
+			LogToWorkspace
+			(
+				workspace,
+				editor::LogLevel::ERR,
+				"%s: the workspace has no reflection registry",
+				operation
+			);
+			return false;
+		}
+
+		const editor::IDocument& document = *workspace.m_Document;
+		const editor::DocumentFile copy = editor::CopyNodes(document, workspace.m_Canvas.m_IsNodeSelected);
+		if (copy.m_Nodes.size() != nodeCount)
+		{
+			LogToWorkspace(workspace, editor::LogLevel::ERR, "%s: a selected node cannot be copied", operation);
+			return false;
+		}
+
+		// Read back what is about to be written: a cut must not remove nodes that no paste can bring back.
+		const std::string text = editor::WriteDocumentText(*registry, copy);
+		editor::DocumentFile readBack;
+		std::string error;
+		if (!editor::ReadClipboardText(*registry, text, copy.m_Type, readBack, &error))
+		{
+			LogToWorkspace(workspace, editor::LogLevel::ERR, "%s: %s", operation, error.c_str());
+			return false;
+		}
+
+		ImGui::SetClipboardText(text.c_str());
+		return true;
+	}
+
+	void SelectNodes(editor::Workspace& workspace, std::span<const u32> nodes)
+	{
+		ui::ClearSelection(workspace.m_Canvas);
+		workspace.m_Canvas.m_IsNodeSelected.resize(workspace.m_Document->View().m_Nodes.size(), 0);
+		for (u32 node : nodes)
+		{
+			if (node < workspace.m_Canvas.m_IsNodeSelected.size())
+			{
+				workspace.m_Canvas.m_IsNodeSelected[node] = 1;
+			}
+		}
+	}
+
+	// Adds the nodes of `copy` to the open document as one undo step `operation` (a string literal) and selects them.
+	void InsertCopy(
+		editor::Workspace& workspace,
+		const editor::DocumentFile& copy,
+		const ui::Vec2* cursorWorld,
+		const char* operation
+	)
+	{
+		editor::IDocument& document = *workspace.m_Document;
+		std::vector<std::string> skippedTypes;
+		editor::NodeInsertion insertion =
+			editor::PlanNodeInsertion(copy, document.NodeTypes(), document.CanAddReroute(), skippedTypes);
+		for (const std::string& type : skippedTypes)
+		{
+			LogToWorkspace
+			(
+				workspace,
+				editor::LogLevel::WARN,
+				"%s: skipped the node type \"%s\", which this document does not have",
+				operation,
+				type.c_str()
+			);
+		}
+
+		if (insertion.m_Nodes.empty())
+		{
+			LogToWorkspace(workspace, editor::LogLevel::WARN, "%s: no node to add", operation);
+			return;
+		}
+
+		editor::MoveInsertion
+		(
+			insertion,
+			editor::ChoosePasteDelta(insertion, cursorWorld, document.View().m_Nodes)
+		);
+		const editor::InsertionResult result = document.InsertNodes(insertion, operation);
+		if (result.m_Nodes.empty())
+		{
+			LogToWorkspace(workspace, editor::LogLevel::ERR, "%s: the document did not take the nodes", operation);
+			return;
+		}
+
+		SelectNodes(workspace, result.m_Nodes);
+		if (result.m_RefusedLinkCount > 0)
+		{
+			LogToWorkspace
+			(
+				workspace,
+				editor::LogLevel::WARN,
+				"%s: %u link(s) the document refuses were left out",
+				operation,
+				static_cast<unsigned>(result.m_RefusedLinkCount)
+			);
+		}
+		LogToWorkspace
+		(
+			workspace,
+			editor::LogLevel::INFO,
+			"%s: added %u node(s)",
+			operation,
+			static_cast<unsigned>(result.m_Nodes.size())
+		);
+	}
+} // namespace
+
+namespace editor
+{
+	std::string ClipboardType(const IDocument& document)
+	{
+		return std::string(document.TypeName()) + CLIPBOARD_TYPE_SUFFIX;
+	}
+
+	DocumentFile CopyNodes(const IDocument& document, std::span<const u8> selection)
+	{
+		const ui::GraphView view = document.View();
+		const std::vector<NodeType>& nodeTypes = document.NodeTypes();
+		DocumentFile file;
+		file.m_Type = ClipboardType(document);
+		std::vector<CopiedSocket> copiedSockets(view.m_Sockets.size());
+		for (u32 node = 0; node < view.m_Nodes.size() && node < selection.size(); ++node)
+		{
+			if (selection[node] == 0)
+			{
+				continue;
+			}
+
+			const ui::NodeRow& row = view.m_Nodes[node];
+			const bool isReroute = (row.m_Flags & ui::NODE_REROUTE) != 0;
+			const u32 typeIndex = document.NodeTypeIndex(node);
+			const u32 socketCount = static_cast<u32>(row.m_OutputCount) + row.m_InputCount;
+			const bool hasType = isReroute ? socketCount > 0 : typeIndex < nodeTypes.size();
+			if (!hasType || row.m_FirstSocket + socketCount > view.m_Sockets.size())
+			{
+				continue;
+			}
+
+			const u32 copy = static_cast<u32>(file.m_Nodes.size());
+			DocumentNode& saved = file.m_Nodes.emplace_back();
+			saved.m_Type = isReroute ? REROUTE_CLIPBOARD_NAME : nodeTypes[typeIndex].m_Name;
+			saved.m_Position[0] = row.m_Position.x;
+			saved.m_Position[1] = row.m_Position.y;
+			saved.m_Settings = ReadStoredNodeSettings(row);
+			for (u32 output = 0; output < row.m_OutputCount; ++output)
+			{
+				copiedSockets[row.m_FirstSocket + output] = { copy, output, true };
+			}
+
+			const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
+			for (u32 input = 0; input < row.m_InputCount; ++input)
+			{
+				copiedSockets[firstInput + input] = { copy, input, false };
+				if (!isReroute)
+				{
+					file.m_Values.push_back(EncodeValue(copy, input, view.m_Sockets[firstInput + input]));
+				}
+			}
+
+			if (isReroute)
+			{
+				const f32 socketType = static_cast<f32>(view.m_Sockets[row.m_FirstSocket].m_Type);
+				file.m_Values.push_back({
+				    copy,
+				    0,
+				    { socketType, 0.0f, 0.0f, 0.0f },
+				});
+			}
+		}
+
+		for (const ui::LinkRow& link : view.m_Links)
+		{
+			if (link.m_FromSocket >= copiedSockets.size() || link.m_ToSocket >= copiedSockets.size())
+			{
+				continue;
+			}
+
+			const CopiedSocket& from = copiedSockets[link.m_FromSocket];
+			const CopiedSocket& to = copiedSockets[link.m_ToSocket];
+			const bool isCopied = from.m_Node != ui::INVALID_INDEX && to.m_Node != ui::INVALID_INDEX;
+			if (isCopied && from.m_IsOutput && !to.m_IsOutput)
+			{
+				file.m_Links.push_back({ from.m_Node, from.m_Position, to.m_Node, to.m_Position });
+			}
+		}
+		return file;
+	}
+
+	bool ReadClipboardText(
+		const reflect::Registry& registry,
+		std::string_view text,
+		std::string_view type,
+		DocumentFile& file,
+		std::string* error
+	)
+	{
+		if (text.size() > MAXIMUM_CLIPBOARD_BYTE_COUNT)
+		{
+			SetError(error, "the text is too long to be copied nodes");
+			return false;
+		}
+
+		DocumentFile parsed;
+		if (!ReadDocumentText(registry, text, parsed, error))
+		{
+			return false;
+		}
+
+		if (parsed.m_Version > DOCUMENT_FILE_VERSION)
+		{
+			SetError
+			(
+				error,
+				"the text is version " + std::to_string(parsed.m_Version) + ", this build reads up to " +
+					std::to_string(DOCUMENT_FILE_VERSION)
+			);
+			return false;
+		}
+
+		if (parsed.m_Type != type)
+		{
+			SetError(error, "the text holds \"" + parsed.m_Type + "\", not \"" + std::string(type) + "\"");
+			return false;
+		}
+
+		const std::string problem = FindClipboardProblem(parsed);
+		if (!problem.empty())
+		{
+			SetError(error, problem);
+			return false;
+		}
+
+		if (!HasWholeValues(text))
+		{
+			SetError(error, "a value does not hold " + std::to_string(std::size(DocumentValue{}.m_Value)) + " numbers");
+			return false;
+		}
+
+		file = std::move(parsed);
+		return true;
+	}
+
+	NodeInsertion PlanNodeInsertion(
+		const DocumentFile& file,
+		const std::vector<NodeType>& nodeTypes,
+		bool canAddReroute,
+		std::vector<std::string>& skippedTypes
+	)
+	{
+		NodeInsertion insertion;
+		// Per node of the file: its index among the nodes to insert, or ui::INVALID_INDEX.
+		std::vector<u32> insertedNodes(file.m_Nodes.size(), ui::INVALID_INDEX);
+		for (u32 i = 0; i < file.m_Nodes.size(); ++i)
+		{
+			const DocumentNode& saved = file.m_Nodes[i];
+			InsertedNode node;
+			node.m_IsReroute = saved.m_Type == REROUTE_CLIPBOARD_NAME;
+			node.m_NodeTypeIndex = FindNodeTypeIndex(nodeTypes, saved.m_Type);
+			const bool isKnown = node.m_IsReroute ? canAddReroute : node.m_NodeTypeIndex != ui::INVALID_INDEX;
+			if (!isKnown)
+			{
+				if (std::ranges::find(skippedTypes, saved.m_Type) == skippedTypes.end())
+				{
+					skippedTypes.push_back(saved.m_Type);
+				}
+				continue;
+			}
+
+			node.m_Position = { saved.m_Position[0], saved.m_Position[1] };
+			node.m_Settings = saved.m_Settings;
+			node.m_Settings.m_Width = ClampStoredNodeWidth(saved.m_Settings.m_Width);
+			node.m_Settings.m_IsActive = false; // the preview stays on the node it shows
+			insertedNodes[i] = static_cast<u32>(insertion.m_Nodes.size());
+			insertion.m_Nodes.push_back(node);
+		}
+
+		for (const DocumentValue& value : file.m_Values)
+		{
+			if (value.m_Node >= insertedNodes.size() || insertedNodes[value.m_Node] == ui::INVALID_INDEX)
+			{
+				continue;
+			}
+
+			InsertedNode& node = insertion.m_Nodes[insertedNodes[value.m_Node]];
+			if (node.m_IsReroute)
+			{
+				const f32 socketType = value.m_Value[0];
+				if (socketType >= 0.0f && socketType < static_cast<f32>(ui::SocketType::COUNT))
+				{
+					node.m_RerouteType = static_cast<ui::SocketType>(static_cast<u8>(socketType));
+				}
+				continue;
+			}
+
+			const NodeType& nodeType = nodeTypes[node.m_NodeTypeIndex];
+			if (value.m_Input < nodeType.m_Inputs.size())
+			{
+				InsertedValue inserted = DecodeValue(value, nodeType.m_Inputs[value.m_Input]);
+				inserted.m_Node = insertedNodes[value.m_Node];
+				insertion.m_Values.push_back(inserted);
+			}
+		}
+
+		for (const DocumentLink& link : file.m_Links)
+		{
+			if (link.m_FromNode >= insertedNodes.size() || link.m_ToNode >= insertedNodes.size())
+			{
+				continue;
+			}
+
+			const u32 from = insertedNodes[link.m_FromNode];
+			const u32 to = insertedNodes[link.m_ToNode];
+			if (from != ui::INVALID_INDEX && to != ui::INVALID_INDEX)
+			{
+				insertion.m_Links.push_back({ from, link.m_FromOutput, to, link.m_ToInput });
+			}
+		}
+		return insertion;
+	}
+
+	ui::Vec2 ChoosePasteDelta(
+		const NodeInsertion& insertion,
+		const ui::Vec2* cursorWorld,
+		std::span<const ui::NodeRow> existingNodes
+	)
+	{
+		if (insertion.m_Nodes.empty())
+		{
+			return {};
+		}
+
+		if (cursorWorld != nullptr)
+		{
+			ui::Vec2 corner = insertion.m_Nodes.front().m_Position;
+			for (const InsertedNode& node : insertion.m_Nodes)
+			{
+				corner.x = std::min(corner.x, node.m_Position.x);
+				corner.y = std::min(corner.y, node.m_Position.y);
+			}
+			return *cursorWorld - corner;
+		}
+
+		std::vector<std::pair<f32, f32>> takenPositions;
+		for (const ui::NodeRow& row : existingNodes)
+		{
+			takenPositions.emplace_back(row.m_Position.x, row.m_Position.y);
+		}
+		std::ranges::sort(takenPositions);
+
+		ui::Vec2 delta;
+		for (u32 step = 1; step <= MAXIMUM_PASTE_STEP_COUNT; ++step)
+		{
+			const f32 distance = PASTE_OFFSET * static_cast<f32>(step);
+			delta = { distance, distance };
+			const bool isOnNode = std::ranges::any_of
+			(
+				insertion.m_Nodes,
+				[&](const InsertedNode& node)
+				{
+					const ui::Vec2 moved = node.m_Position + delta;
+					return std::ranges::binary_search(takenPositions, std::pair<f32, f32>(moved.x, moved.y));
+				}
+			);
+			if (!isOnNode)
+			{
+				break;
+			}
+		}
+		return delta;
+	}
+
+	void MoveInsertion(NodeInsertion& insertion, ui::Vec2 delta)
+	{
+		for (InsertedNode& node : insertion.m_Nodes)
+		{
+			node.m_Position = node.m_Position + delta;
+		}
+	}
+
+	bool CopySelectedNodes(Workspace& workspace)
+	{
+		u32 nodeCount = 0;
+		if (!WriteSelectionToClipboard(workspace, "Copy", nodeCount))
+		{
+			return false;
+		}
+
+		LogToWorkspace(workspace, LogLevel::INFO, "Copied %u node(s)", static_cast<unsigned>(nodeCount));
+		return true;
+	}
+
+	void CutSelectedNodes(Workspace& workspace)
+	{
+		u32 nodeCount = 0;
+		if (!WriteSelectionToClipboard(workspace, CUT_STEP_LABEL, nodeCount))
+		{
+			return;
+		}
+
+		workspace.m_Document->RemoveSelection(workspace.m_Canvas.m_IsNodeSelected, {}, CUT_STEP_LABEL);
+		ui::ClearSelection(workspace.m_Canvas);
+		LogToWorkspace(workspace, LogLevel::INFO, "Cut %u node(s)", static_cast<unsigned>(nodeCount));
+	}
+
+	void PasteClipboardNodes(Workspace& workspace, const ui::Vec2* cursorWorld)
+	{
+		const reflect::Registry* registry = workspace.m_Engine.m_Registry;
+		if (registry == nullptr)
+		{
+			LogToWorkspace(workspace, LogLevel::ERR, "Paste: the workspace has no reflection registry");
+			return;
+		}
+
+		const char* text = ImGui::GetClipboardText();
+		if (text == nullptr || text[0] == '\0')
+		{
+			LogToWorkspace(workspace, LogLevel::INFO, "Paste: the clipboard holds no text");
+			return;
+		}
+
+		DocumentFile copy;
+		std::string error;
+		if (!ReadClipboardText(*registry, text, ClipboardType(*workspace.m_Document), copy, &error))
+		{
+			LogToWorkspace(workspace, LogLevel::WARN, "Paste: %s", error.c_str());
+			return;
+		}
+
+		InsertCopy(workspace, copy, cursorWorld, PASTE_STEP_LABEL);
+	}
+
+	void DuplicateSelectedNodes(Workspace& workspace)
+	{
+		if (ui::SelectedNodeCount(workspace.m_Canvas) == 0)
+		{
+			return;
+		}
+
+		const DocumentFile copy = CopyNodes(*workspace.m_Document, workspace.m_Canvas.m_IsNodeSelected);
+		InsertCopy(workspace, copy, nullptr, DUPLICATE_STEP_LABEL);
+	}
+} // namespace editor

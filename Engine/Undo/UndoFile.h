@@ -92,7 +92,7 @@ namespace undo
 	);
 	// `history` is replaced only when OK is returned. The loaded history is at its saved current state and has no open step; its
 	// clock continues after the last saved step, so new edits sort after the old ones in JumpToTime. No loaded step
-	// coalesces with a later edit.
+	// coalesces with a later edit. The file holds no byte limit: `history` keeps the one it had.
 	[[nodiscard]] UndoFileStatus ReadHistory(
 		std::span<const u8> bytes,
 		const UndoFileContext& context,

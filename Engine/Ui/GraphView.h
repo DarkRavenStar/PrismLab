@@ -3,6 +3,7 @@
 // a document fills the rows each frame and applies the CanvasEvents the canvas returns.
 #pragma once
 
+#include <array>
 #include <span>
 
 #include "Core/BasicTypes.h"
@@ -63,6 +64,11 @@ namespace ui
 	// Value of SocketRow::m_TypeId that means "use the numeric value of m_Type".
 	constexpr u32 NO_TYPE_ID = 0xffffffffu;
 
+	// Most components a VECTOR socket can have (x, y and z).
+	constexpr u32 MAX_VECTOR_COMPONENTS = 3;
+	// What the fields of a vector socket are called, in component order.
+	constexpr std::array<const char*, MAX_VECTOR_COMPONENTS> VECTOR_COMPONENT_NAMES = { "x", "y", "z" };
+
 	// One socket. Outputs of a node come first in the socket array, then its inputs.
 	struct SocketRow
 	{
@@ -71,11 +77,13 @@ namespace ui
 		SocketShape m_Shape = SocketShape::CIRCLE;
 		bool m_HasValue = true; // unlinked inputs show an inline value field
 		f32 m_Value = 0.0f; // FLOAT/INT/BOOL display value; 0..1 also drives the fill bar
-		// COLOR display value. The material document also keeps the components of a VECTOR input here.
-		ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f };
+		ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f }; // COLOR display value
 		// The document's own socket type id, the index into GraphView::m_TypeCompatibility. NO_TYPE_ID = the numeric value of
 		// m_Type (documents that use the widget's own socket types need not fill it).
 		u32 m_TypeId = NO_TYPE_ID;
+		// VECTOR display value: x, y and z, of which the first m_ComponentCount exist.
+		std::array<f32, MAX_VECTOR_COMPONENTS> m_Vector{};
+		u8 m_ComponentCount = MAX_VECTOR_COMPONENTS; // components of a VECTOR socket
 	};
 
 	struct NodeRow

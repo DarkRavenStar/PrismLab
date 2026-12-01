@@ -226,13 +226,14 @@ namespace graph
 		// it: one rebuild then pays for many edits.
 		constexpr u32 PRUNE_SLACK_DIVISOR = 8;
 
-		// Drops the oldest states, down to the history's step limit, once the history is past the limit by more than
-		// the slack; does nothing while a step is open. Changes of a document's own domains need no binding here: only
+		// Drops the oldest states once the history is past its step limit by more than the slack, or past its byte
+		// limit; does nothing while a step is open. Changes of a document's own domains need no binding here: only
 		// the graph's changes keep something to release.
 		void PruneGraphHistory(Graph& graph)
 		{
 			const u64 limit = graph.m_History.m_StepLimit;
-			if (undo::StepCount(graph.m_History) - 1 <= limit + limit / PRUNE_SLACK_DIVISOR)
+			const bool isWithinStepSlack = undo::StepCount(graph.m_History) - 1 <= limit + limit / PRUNE_SLACK_DIVISOR;
+			if (isWithinStepSlack && undo::HistoryBytes(graph.m_History) <= graph.m_History.m_ByteLimit)
 			{
 				return;
 			}

@@ -23,7 +23,7 @@ namespace editor
 {
 	// The document's undo operations (UndoChange::m_Op of GRAPH_DOCUMENT_CHANGES):
 	//   NODE_ROW       byte range of m_Sidecar.m_Nodes[slot] (position, flags, width)
-	//   SOCKET_ROW     byte range of m_Sidecar.m_Sockets[slot] (value, colour)
+	//   SOCKET_ROW     byte range of m_Sidecar.m_Sockets[slot] (value, vector, colour)
 	//   NODE_SETTINGS  one field of the reflected NodeSettings of node `slot`, offset from the start of NodeSettings
 	//   FRAMES         the whole frame table, titles as text (frames hold a title pointer, so they cannot be byte patches)
 	enum class GraphDocumentOp : u16
@@ -67,19 +67,21 @@ namespace editor
 		u32 AddNode(u32 kind, ui::Vec2 pos) override;
 		u32 AddLinkedNode(u32 kind, ui::Vec2 pos, u32 fromSocket) override;
 		u32 AddReroute(ui::Vec2 pos, ui::SocketType type) override;
+		InsertionResult InsertNodes(const NodeInsertion& insertion, const char* undoLabel) override;
 		void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) override;
 		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override;
 		bool Connect(u32 outputSocket, u32 inputSocket) override;
 		void DisconnectLinks(std::span<const u32> links) override;
 		bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
-		void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames) override;
+		void RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel) override;
 		void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
 		void SetActiveNode(u32 node) override;
 		void SetNodeWidth(u32 node, f32 width) override;
 		void EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits) override;
-		void SetSocketValue(u32 socket, f32 value) override;
+		void SetSocketComponent(u32 socket, u32 component, f32 value) override;
 		void SetSocketColor(u32 socket, const ui::ColorRgba& color) override;
 		void ResetSocketsToDefault(std::span<const u32> sockets) override;
+		void ResetSocketComponent(u32 socket, u32 component) override;
 		void WrapInFrame(std::span<const u8> nodes, const char* title) override;
 
 		bool CanUndo() const override
@@ -210,6 +212,10 @@ namespace editor
 			const std::vector<graph::SocketTypeId>* outputTypes = nullptr,
 			const std::vector<graph::SocketTypeId>* inputTypes = nullptr
 		);
+		// CreateNode for rows built from node type `typeIndex`, with its socket type ids; any other index is a reroute.
+		u32 CreateNodeFromRows(const NodeRows& rows, u32 typeIndex);
+		// The view index of the node in graph slot `slot`; ui::INVALID_INDEX when there is none.
+		u32 FindViewNode(u32 slot) const;
 		// Subclass hook: adjust the row the canvas sees (thumbnail, error flag) without touching the stored sidecar.
 		virtual void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const;
 		graph::NodeHandle NodeAt(u32 viewIndex) const;

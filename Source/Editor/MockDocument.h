@@ -64,19 +64,21 @@ namespace editor
 		u32 AddNode(u32 kind, ui::Vec2 position) override;
 		u32 AddLinkedNode(u32 kind, ui::Vec2 position, u32 fromSocket) override;
 		u32 AddReroute(ui::Vec2 position, ui::SocketType type) override;
+		InsertionResult InsertNodes(const NodeInsertion& insertion, const char* undoLabel) override;
 		void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) override;
 		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override;
 		bool Connect(u32 outputSocket, u32 inputSocket) override;
 		void DisconnectLinks(std::span<const u32> links) override;
 		bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
-		void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames) override;
+		void RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel) override;
 		void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
 		void SetActiveNode(u32 node) override;
 		void SetNodeWidth(u32 node, f32 width) override;
 		void EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits) override;
-		void SetSocketValue(u32 socket, f32 value) override;
+		void SetSocketComponent(u32 socket, u32 component, f32 value) override;
 		void SetSocketColor(u32 socket, const ui::ColorRgba& color) override;
 		void ResetSocketsToDefault(std::span<const u32> sockets) override;
+		void ResetSocketComponent(u32 socket, u32 component) override;
 		void WrapInFrame(std::span<const u8> nodes, const char* title) override;
 
 		bool CanUndo() const override
@@ -149,6 +151,8 @@ namespace editor
 
 		// The row changes of an edit, called inside its EditScope. `kindIndex` is a valid index of MockNodeTypes().
 		u32 AppendNode(u32 kindIndex, ui::Vec2 position);
+		// Appends the sockets and the node of `rows`; `typeIndex` is ui::INVALID_INDEX for a reroute. Returns the node.
+		u32 AppendRows(const NodeRows& rows, u32 typeIndex);
 		void ReplaceInputLink(u32 outputSocket, u32 inputSocket);
 		void RebindFrameTitles(); // FrameRow titles point into m_FrameTitles; fix them after copies
 		bool FinishNavigation(undo::UndoError error);

@@ -3,12 +3,14 @@
 // (MockDocument.cpp) with plain arrays for comparison and tests. Both keep an undo tree (Engine/Undo).
 #pragma once
 
+#include <array>
 #include <memory>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "Core/BasicTypes.h"
+#include "Editor/NodeSettings.h"
 #include "Material/Ir.h"
 #include "Ui/GraphView.h"
 #include "Ui/Inspector.h"
@@ -76,10 +78,68 @@ namespace editor
 		return HasGoodCompile(result) ? "material (last good compile)" : "material (does not compile)";
 	}
 
+	// IDocument::TypeName of a node graph that is not a material.
+	constexpr const char* NODE_GRAPH_DOCUMENT_TYPE = "graph";
+	// Names of the undo steps that remove and add nodes.
+	constexpr const char* DELETE_STEP_LABEL = "Delete";
+	constexpr const char* CUT_STEP_LABEL = "Cut";
+	constexpr const char* PASTE_STEP_LABEL = "Paste";
+	constexpr const char* DUPLICATE_STEP_LABEL = "Duplicate";
+
+	// One new node of a NodeInsertion: a node of the document's NodeTypes() or a reroute.
+	struct InsertedNode
+	{
+		bool m_IsReroute = false;
+		u32 m_NodeTypeIndex = 0; // into NodeTypes(); not read for a reroute
+		ui::SocketType m_RerouteType = ui::SocketType::FLOAT; // read for a reroute only
+		ui::Vec2 m_Position; // world position of the top-left corner
+		NodeSettings m_Settings; // m_Width 0: the default width
+	};
+
+	// What one input of a new node holds in place of its declared default (ui::SocketRow::m_Value, m_Color and m_Vector).
+	// How many components a vector has comes from the node type (ui::SocketRow::m_ComponentCount).
+	struct InsertedValue
+	{
+		u32 m_Node = 0; // index into NodeInsertion::m_Nodes
+		u32 m_Input = 0; // input position within the node
+		f32 m_Value = 0.0f;
+		ui::ColorRgba m_Color;
+		std::array<f32, ui::MAX_VECTOR_COMPONENTS> m_Vector{};
+	};
+
+	// A link between two new nodes.
+	struct InsertedLink
+	{
+		u32 m_FromNode = 0; // index into NodeInsertion::m_Nodes
+		u32 m_FromOutput = 0; // output position within the node
+		u32 m_ToNode = 0;
+		u32 m_ToInput = 0; // input position within the node
+	};
+
+	// New nodes with their values and the links among them, as plain rows (paste and duplicate, NodeClipboard.h).
+	struct NodeInsertion
+	{
+		std::vector<InsertedNode> m_Nodes;
+		std::vector<InsertedValue> m_Values;
+		std::vector<InsertedLink> m_Links;
+	};
+
+	struct InsertionResult
+	{
+		std::vector<u32> m_Nodes; // view indices of the new nodes, in the order of NodeInsertion::m_Nodes
+		u32 m_RefusedLinkCount = 0; // links the document did not take (a missing socket, a type rule, a cycle)
+	};
+
 	class IDocument
 	{
 	public:
 		virtual ~IDocument() = default;
+
+		// What the nodes of the document are, so that nodes go only into a document of the same type.
+		virtual const char* TypeName() const
+		{
+			return NODE_GRAPH_DOCUMENT_TYPE;
+		}
 
 		// The application's job system, handed to the document before each Update (documents that do parallel work keep it).
 		virtual void SetJobSystem(jobs::JobSystem*) {}
@@ -108,13 +168,22 @@ namespace editor
 		// one undo step. When no socket fits, or `fromSocket` is no socket (ui::INVALID_INDEX), the node is added alone.
 		virtual u32 AddLinkedNode(u32 kind, ui::Vec2 pos, u32 fromSocket) = 0;
 		virtual u32 AddReroute(ui::Vec2 pos, ui::SocketType type) = 0;
+		// False for a document whose graph has no reroute node.
+		virtual bool CanAddReroute() const
+		{
+			return true;
+		}
+		// Adds the nodes, values and links of `insertion` as one undo step named `undoLabel` (a string literal). Existing
+		// nodes and links stay as they are. With no node, or with one CanInsertNodes refuses, nothing changes.
+		virtual InsertionResult InsertNodes(const NodeInsertion& insertion, const char* undoLabel) = 0;
 		virtual void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) = 0;
 		// Moves a node by `delta` and puts it into a link (a node dropped on a link): the link gives way to one from its
 		// output into the node and one from the node to its input, all as one undo step ("Insert node"). A refused insert
 		// (a row that does not exist, type rules, cycle) changes nothing, the node's position included. Returns whether it
 		// happened.
 		virtual bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) = 0;
-		virtual bool Connect(u32 outputSocket, u32 inputSocket) = 0; // replaces a link already feeding the input
+		// Replaces a link already feeding the input. A refused link (type rules, cycle) changes nothing.
+		virtual bool Connect(u32 outputSocket, u32 inputSocket) = 0;
 		// Removes the links `links`, indices into the current view: one undo step, however many they are. An index past the
 		// end or named twice is skipped; with nothing to remove there is no step.
 		virtual void DisconnectLinks(std::span<const u32> links) = 0;
@@ -127,7 +196,13 @@ namespace editor
 		// undo step ("Move link"). A refused target (type rules, cycle) changes nothing: the old link stays and the history
 		// keeps its length. Returns whether the move happened.
 		virtual bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) = 0;
-		virtual void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames) = 0;
+		// Removes the marked nodes with their links, and the marked frames, as one undo step named `undoLabel` (a string
+		// literal). With nothing marked there is no step.
+		virtual void RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel) = 0;
+		void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames)
+		{
+			RemoveSelection(nodes, frames, DELETE_STEP_LABEL);
+		}
 		virtual void ToggleFlag(std::span<const u8> nodes, u32 flag) = 0;
 		virtual void SetActiveNode(u32 node) = 0;
 		virtual void SetNodeWidth(u32 node, f32 width) = 0; // one undo step per drag
@@ -135,11 +210,21 @@ namespace editor
 		// one undo step per call, merged with the previous step while the same field is dragged. Flags (bool fields) also reach
 		// the nodes marked in `selection`. See NodeFieldEdit.h.
 		virtual void EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits) = 0;
-		virtual void SetSocketValue(u32 socket, f32 value) = 0;
+		// Writes one number of an input's value: component `component` of a vector input, the number or on/off state of any
+		// other input (component 0). A component the socket does not have, a number that is not finite, or the number it
+		// already holds, changes nothing. The writes of one drag of one field are one undo step.
+		virtual void SetSocketComponent(u32 socket, u32 component, f32 value) = 0;
+		void SetSocketValue(u32 socket, f32 value)
+		{
+			SetSocketComponent(socket, 0, value);
+		}
 		virtual void SetSocketColor(u32 socket, const ui::ColorRgba& color) = 0;
 		// Puts the inputs in `sockets` back to the defaults of their node types: one undo step. Sockets CanResetSocket
 		// refuses are skipped; with nothing to change there is no step.
 		virtual void ResetSocketsToDefault(std::span<const u32> sockets) = 0;
+		// The same for one component of a vector input (for any other input, component 0 is its whole value): one undo
+		// step, and none when CanResetSocketComponent refuses it.
+		virtual void ResetSocketComponent(u32 socket, u32 component) = 0;
 		virtual void WrapInFrame(std::span<const u8> nodes, const char* title) = 0;
 
 		virtual bool CanUndo() const = 0;
@@ -166,6 +251,17 @@ namespace editor
 	// True when the input is unlinked and holds something else than that default.
 	bool CanResetSocket(const IDocument& document, const ui::GraphView& view, u32 socket);
 
+	// True when CanResetSocket accepts the input and this component of a vector differs from its default (for any other
+	// input: component 0).
+	bool CanResetSocketComponent(const IDocument& document, const ui::GraphView& view, u32 socket, u32 component);
+
+	// Writes the declared default into the row's value: the colour of a colour input, the components of a vector, the
+	// number of every other input.
+	void ApplyDefaultValue(const SocketDeclaration& declaration, ui::SocketRow& row);
+
+	// The same for one component of a vector; any other input gets its whole value.
+	void ApplyDefaultComponent(const SocketDeclaration& declaration, u32 component, ui::SocketRow& row);
+
 	// Per input of view node `node`: 1 when a link ends on it. One pass over the links.
 	std::vector<u8> FindLinkedInputs(const ui::GraphView& view, u32 node);
 
@@ -181,6 +277,23 @@ namespace editor
 	// The link from `fromSocket` to view node `node`: to its first socket on the other side that fits. False when none
 	// does, or when `fromSocket` is not a socket of another node.
 	bool FindLinkToNode(const ui::GraphView& view, u32 node, u32 fromSocket, ui::LinkRow& link);
+
+	// The rows of one node that is not in a document yet: its row, without a socket offset and a key, and its sockets.
+	struct NodeRows
+	{
+		ui::NodeRow m_Node;
+		std::vector<ui::SocketRow> m_Outputs;
+		std::vector<ui::SocketRow> m_Inputs;
+	};
+
+	// A new node of `nodeType` with the declared defaults.
+	NodeRows BuildNodeRows(const NodeType& nodeType, ui::Vec2 position);
+	NodeRows BuildRerouteRows(ui::Vec2 position, ui::SocketType type);
+	// The nodes of `insertion` with their settings and values, in order; `insertion` passed CanInsertNodes. A value for a
+	// node or input that does not exist is left out.
+	std::vector<NodeRows> BuildInsertedRows(const std::vector<NodeType>& nodeTypes, const NodeInsertion& insertion);
+	// False when a node of `insertion` is of a type the document cannot add.
+	bool CanInsertNodes(const IDocument& document, const NodeInsertion& insertion);
 
 	// The scene of File > New document: a surface linked to the material output (MakeNewMaterialDocument), which can be
 	// saved. The plain-array backend and a build without the material catalogue give the "empty" scene.

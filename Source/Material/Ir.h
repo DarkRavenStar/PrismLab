@@ -48,8 +48,19 @@ namespace material
 		DIVIDE, // division by zero gives 0
 		POWER, // base clamped to >= 0
 		SATURATE,
+		ABSOLUTE,
+		SQUARE_ROOT, // a negative input gives 0
+		MINIMUM,
+		MAXIMUM,
+		SINE, // radians
+		COSINE, // radians
+		FLOOR,
+		FRACTION, // value - floor(value), so never negative
+		SMOOTH_STEP, // args: value, low, high; 1 from high up, else 0 up to low, else a Hermite ramp
+		REMAP, // args: value, from low, from high, to low, to high; not clamped; an empty source range gives to low
 		MIX, // args: factor (F1), a, b
 		DOT,
+		LENGTH, // vector -> F1
 		NORMALIZE, // zero vector stays zero
 		COMBINE_XYZ, // args: x, y, z
 		EXTRACT, // m_Immediate: component 0..3
@@ -64,6 +75,9 @@ namespace material
 	// Texture slots per material: Texture2D + SamplerState pairs in fragment set 2 (t0..t3, s0..s3, space2), the renderer's
 	// layout (Source/Render/MaterialProgram.h, MATERIAL_TEXTURE_SLOT_COUNT). An empty slot reads white.
 	constexpr u32 TEXTURE_SLOT_COUNT = 4;
+
+	// The operation with the most arguments besides SURFACE.
+	constexpr u32 REMAP_ARGUMENT_COUNT = 5;
 
 	enum class Attribute : u8
 	{

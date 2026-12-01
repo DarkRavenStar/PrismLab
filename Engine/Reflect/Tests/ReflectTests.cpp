@@ -4,6 +4,7 @@
 // JSON round trips of nested structs, enums, arrays and vectors, malformed JSON.
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -565,11 +566,16 @@ TEST_CASE("PlotStatsSendsTaggedNumericFields")
 	CHECK(!hasName("reflect_test::scene::PlotProbe.m_Label")); // tagged, but not a number
 	REQUIRE(names.m_Series.size() == 3);
 	CHECK(names.m_Series[0].m_ValueType == reflect::TypeCode::U32);
-	CHECK(names.m_Series[0].m_Offset == offsetof(reflect_test::scene::PlotProbe, m_Count));
+	// The probe holds a std::string, so it need not be standard-layout and offsetof is not portable for it.
+	const auto offsetInProbe = [&probe](const void* member)
+	{
+		return static_cast<std::size_t>(static_cast<const char*>(member) - reinterpret_cast<const char*>(&probe));
+	};
+	CHECK(names.m_Series[0].m_Offset == offsetInProbe(&probe.m_Count));
 	CHECK(names.m_Series[1].m_ValueType == reflect::TypeCode::F32);
-	CHECK(names.m_Series[1].m_Offset == offsetof(reflect_test::scene::PlotProbe, m_Milliseconds));
+	CHECK(names.m_Series[1].m_Offset == offsetInProbe(&probe.m_Milliseconds));
 	CHECK(names.m_Series[2].m_ValueType == reflect::TypeCode::BOOL);
-	CHECK(names.m_Series[2].m_Offset == offsetof(reflect_test::scene::PlotProbe, m_IsBusy));
+	CHECK(names.m_Series[2].m_Offset == offsetInProbe(&probe.m_IsBusy));
 	// The same names are reused on the next call.
 	CHECK(reflect::PlotStats(names, *type, &probe) == 3);
 	CHECK(names.m_Names.size() == 3);

@@ -290,6 +290,87 @@ TEST_CASE("UiValueFieldsBelongToUnlinkedInputsWithAValue")
 	CHECK(!ui::HasValueField(state, graph.View(), 2));
 }
 
+TEST_CASE("UiASocketsComponentsAreReadAndWrittenOneByOne")
+{
+	ui::SocketRow vector =
+	{
+	    .m_Type = ui::SocketType::VECTOR,
+	    .m_Value = 9.0f,
+	    .m_Vector = { 1.0f, 2.0f, 3.0f },
+	};
+	CHECK(ui::ComponentCountOf(vector) == 3u);
+	CHECK(ui::SocketComponent(vector, 2) == 3.0f);
+	ui::SetRowComponent(vector, 1, 5.0f);
+	CHECK(vector.m_Vector[1] == 5.0f);
+	CHECK(vector.m_Value == 9.0f);
+	vector.m_ComponentCount = 2;
+	ui::SetRowComponent(vector, 2, 7.0f); // a component the socket does not have
+	CHECK(vector.m_Vector[2] == 3.0f);
+	CHECK(ui::SocketComponent(vector, 2) == 0.0f);
+
+	ui::SocketRow number = { .m_Type = ui::SocketType::FLOAT, .m_Value = 4.0f };
+	CHECK(ui::ComponentCountOf(number) == 1u);
+	CHECK(ui::SocketComponent(number, 0) == 4.0f);
+	ui::SetRowComponent(number, 1, 8.0f);
+	CHECK(number.m_Value == 4.0f);
+	ui::SetRowComponent(number, 0, 6.0f);
+	CHECK(number.m_Value == 6.0f);
+}
+
+TEST_CASE("UiAnUnlinkedVectorInputTakesOneCardRowPerComponent")
+{
+	TinyGraph graph = MakeTinyGraph(); // node 1: socket 1 is linked, socket 2 is free
+	ui::CanvasState state;
+	ui::ComputeLayout(state, graph.View());
+	const auto mixHeight = [&state]
+	{
+		const ui::Rect& card = state.m_NodeLayouts[1].m_Rect;
+		return card.max.y - card.min.y;
+	};
+	const f32 numberHeight = mixHeight();
+
+	graph.m_Sockets[2].m_Type = ui::SocketType::VECTOR;
+	ui::ComputeLayout(state, graph.View());
+	CHECK(mixHeight() == numberHeight + 2.0f * ui::NODE_ROW_HEIGHT);
+	CHECK(ui::NodeCardHeight(graph.View(), graph.m_Nodes[1], state.m_IsSocketLinked) == mixHeight());
+	graph.m_Sockets[2].m_ComponentCount = 2;
+	ui::ComputeLayout(state, graph.View());
+	CHECK(mixHeight() == numberHeight + ui::NODE_ROW_HEIGHT);
+	graph.m_Sockets[2].m_HasValue = false; // nothing to edit: one row
+	ui::ComputeLayout(state, graph.View());
+	CHECK(mixHeight() == numberHeight);
+
+	// A vector above another input pushes it down only while it shows its components.
+	graph.m_Sockets[1].m_Type = ui::SocketType::VECTOR;
+	ui::ComputeLayout(state, graph.View());
+	CHECK(state.m_SocketPositions[2].y - state.m_SocketPositions[1].y == ui::NODE_ROW_HEIGHT);
+	ui::GraphView unlinked = graph.View();
+	unlinked.m_Links = {};
+	ui::ComputeLayout(state, unlinked);
+	CHECK(state.m_SocketPositions[2].y - state.m_SocketPositions[1].y == 3.0f * ui::NODE_ROW_HEIGHT);
+}
+
+TEST_CASE("UiEveryVectorComponentHasItsOwnValueField")
+{
+	TinyGraph graph = MakeTinyGraph();
+	graph.m_Sockets[2].m_Type = ui::SocketType::VECTOR;
+	graph.m_Sockets[2].m_Vector = { 1.0f, 2.0f, 3.0f };
+	ui::CanvasState state;
+	ui::ComputeLayout(state, graph.View());
+	for (u32 component = 0; component < ui::MAX_VECTOR_COMPONENTS; ++component)
+	{
+		CAPTURE(component);
+		const ui::Rect field = ui::ValueFieldRect(state, 2, component);
+		u32 hitComponent = ui::MAX_VECTOR_COMPONENTS;
+		CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field), &hitComponent) == 2u);
+		CHECK(hitComponent == component);
+		CHECK(field.max.y < state.m_NodeLayouts[1].m_Rect.max.y);
+		ui::BeginValueEdit(state, graph.View(), 2, ui::ValueEditType::DRAG, component);
+		CHECK(state.m_ValueEdit.m_Component == component);
+		CHECK(state.m_ValueEdit.m_StartValue == graph.m_Sockets[2].m_Vector[component]);
+	}
+}
+
 TEST_CASE("UiValueEditSurvivesItsOwnChangeOnly")
 {
 	const TinyGraph graph = MakeTinyGraph();

@@ -3,6 +3,7 @@
 #include "Editor/GraphDocument.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -519,28 +520,21 @@ namespace editor
 			return ui::
 				INVALID_INDEX; // an unknown kind name gives an invalid kind index: refuse it, do not read past the table
 		}
-		const NodeType& kind = (*m_Types)[kindIndex];
-		ui::NodeRow row;
-		row.m_Title = kind.m_Name;
-		row.m_Category = kind.m_Category;
-		row.m_Flags = kind.m_Flags;
-		row.m_Position = pos;
-		row.m_PreviewColor = kind.m_PreviewColor;
-		row.m_Badge = kind.m_Badge;
-		auto toRows = [](const std::vector<SocketDeclaration>& declarations)
+		const NodeRows rows = BuildNodeRows((*m_Types)[kindIndex], pos);
+		undo::BeginStep(m_Graph.m_History, "Add node");
+		const u32 slot = CreateNodeFromRows(rows, kindIndex);
+		EndEditStep();
+		BumpRevision();
+		return FindViewNode(slot);
+	}
+
+	u32 GraphDocument::CreateNodeFromRows(const NodeRows& rows, u32 typeIndex)
+	{
+		if (typeIndex >= m_Types->size())
 		{
-			std::vector<ui::SocketRow> rows;
-			for (const SocketDeclaration& declaration : declarations)
-			{
-				rows.push_back({ declaration.m_Name,
-								 declaration.m_Type,
-								 declaration.m_Shape,
-								 declaration.m_HasValue,
-								 declaration.m_Value,
-								 declaration.m_Color });
-			}
-			return rows;
-		};
+			return CreateNode(rows.m_Node, ui::INVALID_INDEX, rows.m_Outputs, rows.m_Inputs);
+		}
+
 		auto toTypes = [](const std::vector<SocketDeclaration>& declarations)
 		{
 			std::vector<graph::SocketTypeId> ids;
@@ -554,13 +548,14 @@ namespace editor
 			}
 			return ids;
 		};
-		const std::vector<graph::SocketTypeId> outputTypes = toTypes(kind.m_Outputs);
-		const std::vector<graph::SocketTypeId> inputTypes = toTypes(kind.m_Inputs);
-		undo::BeginStep(m_Graph.m_History, "Add node");
-		const u32 slot =
-			CreateNode(row, kindIndex, toRows(kind.m_Outputs), toRows(kind.m_Inputs), &outputTypes, &inputTypes);
-		EndEditStep();
-		BumpRevision();
+		const NodeType& nodeType = (*m_Types)[typeIndex];
+		const std::vector<graph::SocketTypeId> outputTypes = toTypes(nodeType.m_Outputs);
+		const std::vector<graph::SocketTypeId> inputTypes = toTypes(nodeType.m_Inputs);
+		return CreateNode(rows.m_Node, typeIndex, rows.m_Outputs, rows.m_Inputs, &outputTypes, &inputTypes);
+	}
+
+	u32 GraphDocument::FindViewNode(u32 slot) const
+	{
 		EnsureView();
 		for (u32 i = 0; i < m_NodeHandles.size(); ++i)
 		{
@@ -570,6 +565,67 @@ namespace editor
 			}
 		}
 		return ui::INVALID_INDEX;
+	}
+
+	InsertionResult GraphDocument::InsertNodes(const NodeInsertion& insertion, const char* undoLabel)
+	{
+		InsertionResult result;
+		if (insertion.m_Nodes.empty() || !CanInsertNodes(*this, insertion))
+		{
+			return result;
+		}
+
+		const std::vector<NodeRows> rows = BuildInsertedRows(*m_Types, insertion);
+		undo::BeginStep(m_Graph.m_History, undoLabel);
+		std::vector<u32> slots;
+		for (u32 node = 0; node < insertion.m_Nodes.size(); ++node)
+		{
+			const InsertedNode& inserted = insertion.m_Nodes[node];
+			const u32 slot = CreateNodeFromRows
+			(
+				rows[node],
+				inserted.m_IsReroute ? ui::INVALID_INDEX : inserted.m_NodeTypeIndex
+			);
+			if (slot == ui::INVALID_INDEX)
+			{
+				CancelEditStep(); // the graph is full: no part of the insertion stays
+				BumpRevision();
+				return result;
+			}
+			slots.push_back(slot);
+		}
+
+		BumpRevision(); // the links below name the sockets of the new nodes through the view
+		for (u32 slot : slots)
+		{
+			result.m_Nodes.push_back(FindViewNode(slot));
+		}
+
+		for (const InsertedLink& link : insertion.m_Links)
+		{
+			bool isAdded = false;
+			if (link.m_FromNode < result.m_Nodes.size() && link.m_ToNode < result.m_Nodes.size())
+			{
+				const ui::NodeRow& from = m_ViewNodes[result.m_Nodes[link.m_FromNode]];
+				const ui::NodeRow& to = m_ViewNodes[result.m_Nodes[link.m_ToNode]];
+				if (link.m_FromOutput < from.m_OutputCount && link.m_ToInput < to.m_InputCount)
+				{
+					const graph::SocketHandle output = m_SocketHandles[from.m_FirstSocket + link.m_FromOutput];
+					const graph::SocketHandle input =
+						m_SocketHandles[to.m_FirstSocket + to.m_OutputCount + link.m_ToInput];
+					isAdded = graph::AddLink(m_Graph, output, input, nullptr) == graph::Error::NONE;
+				}
+			}
+
+			if (!isAdded)
+			{
+				++result.m_RefusedLinkCount;
+			}
+		}
+
+		EndEditStep();
+		BumpRevision();
+		return result;
 	}
 
 	u32 GraphDocument::AddLinkedNode(u32 kindIndex, ui::Vec2 pos, u32 fromSocket)
@@ -611,25 +667,11 @@ namespace editor
 
 	u32 GraphDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)
 	{
-		ui::NodeRow row;
-		row.m_Title = "Reroute";
-		row.m_Category = ui::NodeCategory::LAYOUT;
-		row.m_Flags = ui::NODE_REROUTE;
-		row.m_Position = pos;
-		const ui::SocketRow socket{ "", type, ui::SocketShape::CIRCLE, false, 0.0f, {} };
 		undo::BeginStep(m_Graph.m_History, "Add reroute");
-		const u32 slot = CreateNode(row, ui::INVALID_INDEX, { socket }, { socket });
+		const u32 slot = CreateNodeFromRows(BuildRerouteRows(pos, type), ui::INVALID_INDEX);
 		EndEditStep();
 		BumpRevision();
-		EnsureView();
-		for (u32 i = 0; i < m_NodeHandles.size(); ++i)
-		{
-			if (m_NodeHandles[i].m_Index == slot)
-			{
-				return i;
-			}
-		}
-		return ui::INVALID_INDEX;
+		return FindViewNode(slot);
 	}
 
 	void GraphDocument::MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta)
@@ -782,7 +824,7 @@ namespace editor
 		BumpRevision();
 	}
 
-	void GraphDocument::DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames)
+	void GraphDocument::RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel)
 	{
 		EnsureView();
 		std::vector<graph::NodeHandle> removedNodes;
@@ -806,7 +848,7 @@ namespace editor
 		{
 			return;
 		}
-		undo::BeginStep(m_Graph.m_History, "Delete");
+		undo::BeginStep(m_Graph.m_History, undoLabel);
 		for (graph::NodeHandle handle : removedNodes)
 		{
 			graph::RemoveNode(m_Graph, handle);
@@ -941,7 +983,7 @@ namespace editor
 		BumpRevision();
 	}
 
-	void GraphDocument::SetSocketValue(u32 socket, f32 value)
+	void GraphDocument::SetSocketComponent(u32 socket, u32 component, f32 value)
 	{
 		EnsureView();
 		if (socket >= m_SocketHandles.size())
@@ -949,7 +991,9 @@ namespace editor
 			return;
 		}
 		const u32 slot = m_SocketHandles[socket].m_Index;
-		if (m_Sidecar.m_Sockets[slot].m_Value == value)
+		const ui::SocketRow before = m_Sidecar.m_Sockets[slot];
+		if (component >= ui::ComponentCountOf(before) || !std::isfinite(value) ||
+			ui::SocketComponent(before, component) == value)
 		{
 			return;
 		}
@@ -957,10 +1001,9 @@ namespace editor
 		(
 			m_Graph.m_History,
 			"Edit value",
-			COALESCE_SOCKET_VALUE | slot
-		); // one undo step per drag of a value
-		const ui::SocketRow before = m_Sidecar.m_Sockets[slot];
-		m_Sidecar.m_Sockets[slot].m_Value = value;
+			COALESCE_SOCKET_VALUE | (slot * ui::MAX_VECTOR_COMPONENTS + component)
+		); // one undo step per drag of a field
+		ui::SetRowComponent(m_Sidecar.m_Sockets[slot], component, value);
 		RecordSocketRow(slot, before);
 		EndEditStep();
 		BumpRevision();
@@ -985,7 +1028,8 @@ namespace editor
 
 	void GraphDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
 	{
-		EnsureView();
+		const ui::GraphView view = View();
+		const std::vector<u8> isSocketLinked = ui::FindLinkedSockets(view);
 		bool have = false;
 		ui::Rect box{};
 		for (u32 i = 0; i < m_ViewNodes.size() && i < nodes.size(); ++i)
@@ -996,9 +1040,7 @@ namespace editor
 			}
 			const ui::NodeRow& node = m_ViewNodes[i];
 			const f32 w = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
-			const f32 rows = static_cast<f32>(node.m_OutputCount + node.m_InputCount);
-			const f32 h = ui::NODE_HEADER_HEIGHT + ui::NODE_PADDING * 1.5f + rows * ui::NODE_ROW_HEIGHT +
-				((node.m_Flags & ui::NODE_SHOW_PREVIEW) ? ui::NODE_PREVIEW_HEIGHT + ui::NODE_PADDING * 0.5f : 0.0f);
+			const f32 h = ui::NodeCardHeight(view, node, isSocketLinked);
 			const ui::Rect r = ui::MakeRect(node.m_Position, { w, h });
 			box = have ? ui::RectUnion(box, r) : r;
 			have = true;
@@ -1045,21 +1087,26 @@ namespace editor
 			const SocketDeclaration& declaration = *FindInputDefault(*this, view, socket);
 			const u32 slot = m_SocketHandles[socket].m_Index;
 			const ui::SocketRow before = m_Sidecar.m_Sockets[slot];
-			if (before.m_Type == ui::SocketType::COLOR)
-			{
-				m_Sidecar.m_Sockets[slot].m_Color = declaration.m_Color;
-			}
-			else
-			{
-				m_Sidecar.m_Sockets[slot].m_Value = declaration.m_Value;
-			}
-
-			if (before.m_Type == ui::SocketType::VECTOR)
-			{
-				m_Sidecar.m_Sockets[slot].m_Color = declaration.m_Color;
-			}
+			ApplyDefaultValue(declaration, m_Sidecar.m_Sockets[slot]);
 			RecordSocketRow(slot, before);
 		}
+		EndEditStep();
+		BumpRevision();
+	}
+
+	void GraphDocument::ResetSocketComponent(u32 socket, u32 component)
+	{
+		const ui::GraphView view = View();
+		if (!CanResetSocketComponent(*this, view, socket, component))
+		{
+			return;
+		}
+		const SocketDeclaration& declaration = *FindInputDefault(*this, view, socket);
+		const u32 slot = m_SocketHandles[socket].m_Index;
+		const ui::SocketRow before = m_Sidecar.m_Sockets[slot];
+		undo::BeginStep(m_Graph.m_History, "Reset to default");
+		ApplyDefaultComponent(declaration, component, m_Sidecar.m_Sockets[slot]);
+		RecordSocketRow(slot, before);
 		EndEditStep();
 		BumpRevision();
 	}

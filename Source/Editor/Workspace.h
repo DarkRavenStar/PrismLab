@@ -151,6 +151,7 @@ namespace editor
 		bool m_IsContextMenuOpen = false;
 		u32 m_ContextMenuNode = ui::INVALID_INDEX;
 		u32 m_ContextMenuSocket = ui::INVALID_INDEX; // input whose value field the menu was opened on
+		u32 m_ContextMenuComponent = 0; // and which field of a vector input
 		u32 m_ContextMenuRevision = 0; // document revision m_ContextMenuNode and m_ContextMenuSocket belong to
 		ui::Vec2 m_ContextMenuWorldPosition;
 		WidgetProbe* m_Probe = nullptr; // not owned; null: widget rectangles are not recorded
@@ -197,6 +198,12 @@ namespace editor
 		return workspace.m_Viewport;
 	}
 	void LogToWorkspace(Workspace& workspace, LogLevel level, const char* format, ...);
+	// Applies the move a canvas gesture reports (m_MovedNodes, m_MovedFrames, m_NodeInsert). A node dropped on a link
+	// moves and goes into it in one undo step. A refused insert writes a warning to the log and is an ordinary move,
+	// unless the document has moved the node already: it is never moved twice.
+	void ApplyNodeMove(Workspace& workspace, const ui::CanvasEvents& events);
+	// A menu item that shows `path` as it is written, "##" included. Returns whether it was chosen in this frame.
+	bool DrawPathMenuItem(const char* path);
 	// True when "Delete selection" has something to remove: a selected node or a selected frame.
 	bool CanDeleteSelection(const Workspace& workspace);
 	// False once the document changed under the open canvas context menu; the menu then closes.

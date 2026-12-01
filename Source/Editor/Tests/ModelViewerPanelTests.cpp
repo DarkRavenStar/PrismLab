@@ -1,12 +1,13 @@
 // Source/Editor/Tests/ModelViewerPanelTests.cpp
 // The Model Viewer picture, drawn headless (no renderer backend): which mouse input reaches its camera, and that this input
-// neither moves nor scrolls the window.
+// neither moves nor scrolls the window. And the way back to the resting view of the material preview (ViewportSlot.h).
 #include <cmath>
 
 #include "doctest/doctest.h"
 #include "imgui.h"
 
 #include "Editor/ModelViewerPanel.h"
+#include "Editor/ViewportSlot.h"
 
 namespace
 {
@@ -16,6 +17,7 @@ namespace
 	constexpr f32 WINDOW_HEIGHT = 600.0f;
 	constexpr f32 CONTENT_BELOW_HEIGHT = 2000.0f; // added under the picture so that the window can scroll
 	constexpr f32 SECONDS_PER_FRAME = 1.0f; // longer than the double-click time
+	constexpr f32 DOUBLE_CLICK_SECONDS_PER_FRAME = 1.0f / 60.0f; // two clicks on following frames are a double click
 	constexpr u32 PICTURE_SIZE = 512;
 	constexpr f32 PICTURE_X = 500.0f; // a point on the picture, which is right of the controls
 	constexpr f32 PICTURE_Y = 200.0f;
@@ -143,6 +145,55 @@ TEST_CASE("ModelViewerPictureWheelZoomsWithoutScrolling")
 	CHECK(underPicture.m_ScrollY > 0.0f);
 
 	ImGui::DestroyContext(context);
+}
+
+TEST_CASE("ModelViewerPictureDoubleClickGoesBackToTheFirstView")
+{
+	editor::ModelViewerPanel panel;
+	ImGuiContext* context = CreatePanelContext(panel);
+	panel.m_Orbit =
+	{
+	    .m_Yaw = 2.0f,
+	    .m_Pitch = 1.0f,
+	    .m_DistanceScale = 2.0f,
+	};
+	MoveTo(panel, PICTURE_X, PICTURE_Y);
+	DrawFrame(panel);
+
+	// One click leaves the camera.
+	ImGui::GetIO().DeltaTime = DOUBLE_CLICK_SECONDS_PER_FRAME;
+	SetLeftButton(panel, true);
+	SetLeftButton(panel, false);
+	CHECK(panel.m_Orbit.m_Yaw == 2.0f);
+
+	SetLeftButton(panel, true);
+	SetLeftButton(panel, false);
+	CHECK(panel.m_Orbit.m_Yaw == render::VIEWER_START_YAW);
+	CHECK(panel.m_Orbit.m_Pitch == render::VIEWER_START_PITCH);
+	CHECK(panel.m_Orbit.m_DistanceScale == 1.0f);
+
+	ImGui::DestroyContext(context);
+}
+
+TEST_CASE("APreviewDoubleClickGoesBackToTheRestingView")
+{
+	editor::PreviewView view;
+	view.m_Yaw = 1.0f;
+	view.m_Camera =
+	{
+	    .m_Pitch = 0.2f,
+	    .m_DistanceScale = 1.5f,
+	    .m_PanRight = 0.1f,
+	    .m_PanUp = 0.1f,
+	};
+	editor::ViewportInput input;
+	input.m_IsHovered = true;
+	input.m_WasDoubleClicked = true;
+
+	editor::ControlPreviewView(view, render::MeshShape::SPHERE, input);
+	CHECK(view.m_Yaw == 0.0f);
+	CHECK(view.m_Camera == render::PreviewCamera{});
+	CHECK(!input.m_WasDoubleClicked); // used up
 }
 
 TEST_CASE("ModelViewerPictureIgnoresADragThatStartedElsewhere")

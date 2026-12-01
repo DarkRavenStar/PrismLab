@@ -528,6 +528,7 @@ namespace undo
 			step.m_CoalesceKey = NO_COALESCE_KEY; // the drag that could merge into it ended before the file was read
 		}
 		loaded.m_StartTicks = fresh.m_StartTicks - lastTimeMs;
+		loaded.m_ByteLimit = history.m_ByteLimit; // a setting of the running program, not saved in the file
 		history = std::move(loaded);
 		return UndoFileStatus::OK;
 	}

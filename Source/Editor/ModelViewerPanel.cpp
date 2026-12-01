@@ -103,6 +103,11 @@ namespace
 		ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
 		const ImGuiIO& io = ImGui::GetIO();
 		panel.m_IsPictureHeld = ImGui::IsItemActive();
+		if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+		{
+			panel.m_Orbit = {}; // a double click goes back to the first view
+		}
+
 		// The frame of the press is left out: its pointer movement happened before the button went down.
 		if (panel.m_IsPictureHeld && !ImGui::IsItemActivated())
 		{

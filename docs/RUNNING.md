@@ -38,32 +38,36 @@ Things to try:
 | mouse wheel over the canvas | zoom at the cursor, 10 percent per notch |
 | right-button drag, middle-button drag, Space+left drag, or two fingers on a touch screen | pan |
 | right click without moving | context menu |
-| drag a number on a card, double-click it to type | change the value of an unlinked input (Shift: ten times finer) |
+| drag a number on a card, double-click it to type | change the value of an unlinked input (Shift: ten times finer); a vector has one field per component |
 | click an on/off box or a colour on a card | toggle it, pick a colour |
-| Reset in the Inspector, or right click on a value on a card | back to the default of the node type |
+| Reset in the Inspector, or right click on a value on a card | back to the default of the node type (a vector: all of it, or the clicked component) |
 | left-drag on empty canvas, also inside a frame | box select; Shift adds, Ctrl inverts, Alt removes |
 | click a link, then `X` or `Delete` | remove that link |
 | `Alt`+click a link or a socket | remove that link, or every link of the socket |
 | click a node, Shift+click, Ctrl+click | select only it, add it, toggle it |
 | left-drag a node | move the selection (Ctrl: snap to the grid) |
 | drop a dragged node on a link | insert it into the link: one node, without links of its own, with an input and an output that fit |
+| hold `Alt` while releasing a dragged node | only move it: no link is highlighted and nothing is inserted |
 | Ctrl+Shift+click a node | preview that node |
 | `A` or `Ctrl+A`, `Alt+A` | select all, select none |
 | drag from an output or an unlinked input and drop on empty canvas | create a connected node |
 | drag a linked input and drop on empty canvas | remove its link |
 | drag a link and drop on a node's body | connect its first free input that fits (dragging from an input: its first output that fits) |
-| hold a node, box or link drag at an edge of the canvas | pan toward that edge, faster the closer the cursor is to it |
+| hold a node, box or link drag at an edge of the canvas | pan toward that edge after 0.4 seconds there (beyond the edge at once), faster the closer the cursor is to it |
 | `Shift+A`, `Ctrl+P` | add a node, command palette |
 | `X`, `M` | delete, bypass |
+| `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | copy, cut and paste the selected nodes with the links among them; a paste lands at the pointer when it is over the graph, beside the originals otherwise; also in the Edit menu and the context menu |
+| `Shift+D` or `Ctrl+D` | duplicate the selected nodes; the clipboard stays as it is |
 | `Ctrl+J`, `Home`, `.` | frame the selection, fit all, fit the selection |
 | `Ctrl+Z`, `Ctrl+Shift+Z` | undo and redo; the History panel shows the undo tree and its branches |
 | click a node | the Inspector shows its inputs; edit a value and watch the node and the preview |
 | `Ctrl+N`, `Ctrl+O`, `Ctrl+S` | new material document, open a document, save it (the first save asks for a name, later ones write the same file; File > Save document as... picks another); not while a text field has the keyboard |
 | File > Open recent | the last 10 documents opened or saved, newest first; kept in the user settings file |
-| File > Autosave | every 2 minutes by default, Off or another interval; unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings, which the Log names and the next save removes. The settings file field `m_AutosaveIntervalSeconds` takes any value (0 is off, at least 10 otherwise) |
+| File > Autosave | every 2 minutes by default, Off or another interval; unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings (with one more number when a file of that name is there already, so that no autosave of an earlier run is overwritten), which the Log names and the next save removes. The settings file field `m_AutosaveIntervalSeconds` takes any value (0 is off, at least 10 otherwise) |
 | left-drag on the material preview (Viewport panel) | sideways turns the shape, up and down tilts the view |
-| mouse wheel over the material preview, middle-button drag on it | zoom, pan |
+| mouse wheel over the material preview, middle-button drag on it | zoom, pan (the pan stops while part of the shape is still in the picture) |
 | left-drag on the Model Viewer picture, mouse wheel over it | orbit the camera (the Orbit turn waits while the button is held), zoom |
+| double-click the material preview or the Model Viewer picture | that camera goes back to its first view |
 | File > Import MaterialX..., Export MaterialX... | MaterialX interchange |
 | Help > Tours | guided tours that build a graph step by step ([WRITING_TOURS.md](WRITING_TOURS.md)) |
 | View menu | mini map, grid, zoom, "Reset panel layout" |

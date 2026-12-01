@@ -64,7 +64,6 @@ namespace
 	constexpr int SCREENSHOT_WIDTH = 1920;
 	constexpr int SCREENSHOT_HEIGHT = 1080;
 	constexpr int SCREENSHOT_DEFAULT_AFTER_FRAMES = 8;
-	constexpr f32 PREVIEW_YAW_PER_PIXEL = 0.01f; // radians of turn per pixel of drag in the Viewport panel
 	constexpr int FRAME_GRAPH_REFRESH_FRAMES = 30; // how often the live frame graph is compared with the shown one
 	constexpr u64 SCRATCH_RESERVE_PER_ARENA = 64ull
 		<< 20; // address space per scratch arena; pages are committed as jobs use them
@@ -587,7 +586,7 @@ int main(int argc, char** argv)
 			// Autosave files go beside the settings, a folder the user can write to. A demo drives itself: no files.
 			if (!options.m_Workspace.m_IsScripted)
 			{
-				SDL_Time startTime = 0; // stays 0 without a clock: the autosave names then repeat between runs
+				SDL_Time startTime = 0; // stays 0 without a clock: the autosaves then skip the names earlier runs took
 				SDL_GetCurrentTime(&startTime);
 				editor::EnableAutosave(workspace, preferencesFolder, static_cast<u64>(SDL_NS_TO_MS(startTime)));
 			}
@@ -660,8 +659,7 @@ int main(int argc, char** argv)
 	render::EditorPreview& editorPreview = application->m_EditorPreview;
 	editor::StressGpu& stressGpu = application->m_StressGpu;
 	editor::ModelViewerGpu& modelViewerGpu = application->m_ModelViewerGpu;
-	f32 previewYaw = 0.0f;
-	render::PreviewCamera previewCamera;
+	editor::PreviewView previewView;
 	ui::View loggedView = workspace.m_Canvas.m_View;
 	while (isRunning)
 	{
@@ -863,33 +861,13 @@ int main(int argc, char** argv)
 			{
 				slot.m_OverlayText[0] = '\0';
 				render::EditorPreviewInput input;
-				// Left drag turns the shape and tilts the view, the wheel zooms, middle drag pans. The frame of a press is
-				// left out: its pointer movement happened before the button went down (a touch jumps to the finger).
-				const editor::ViewportInput& mouse = slot.m_Input;
-				if (mouse.m_IsButtonDown[0] && !mouse.m_WasButtonPressed[0])
-				{
-					previewYaw += mouse.m_MouseDelta.x * PREVIEW_YAW_PER_PIXEL; // drag the preview to turn the shape
-					render::TiltPreviewCamera
-					(
-						previewCamera,
-						render::PreviewRestingEye(input.m_Shape),
-						mouse.m_MouseDelta.y
-					);
-				}
-				render::ZoomPreviewCamera(previewCamera, mouse.m_WheelNotches); // zero while not hovered
-				if (mouse.m_IsButtonDown[2] && !mouse.m_WasButtonPressed[2])
-				{
-					render::PanPreviewCamera(previewCamera, mouse.m_MouseDelta.x, mouse.m_MouseDelta.y);
-				}
-				// Used up: a hidden panel keeps the input of its last frame, which must not act again.
-				slot.m_Input.m_MouseDelta = {};
-				slot.m_Input.m_WheelNotches = 0.0f;
+				editor::ControlPreviewView(previewView, input.m_Shape, slot.m_Input);
 				input.m_Version = material->m_Version;
 				input.m_Hlsl = &material->m_Hlsl;
 				input.m_Parameters = &material->m_Parameters;
 				input.m_ParameterPlaces = &material->m_ParameterPlaces;
-				input.m_Yaw = previewYaw;
-				input.m_Camera = previewCamera;
+				input.m_Yaw = previewView.m_Yaw;
+				input.m_Camera = previewView.m_Camera;
 				SDL_Texture* texture = editor::UpdateEditorPreviewGpu(editorGpu, editorPreview, renderer, input);
 				slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
 				slot.m_Width = texture ? render::EDITOR_PREVIEW_SIZE : 0;

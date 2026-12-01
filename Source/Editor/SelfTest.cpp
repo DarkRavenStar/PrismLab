@@ -3,6 +3,7 @@
 #include "Editor/SelfTest.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -24,7 +25,6 @@ namespace
 	constexpr i32 DRAG_STEPS = 6;
 	constexpr i32 DRAG_FRAMES = DRAG_STEPS + 4;
 	constexpr f32 TOLERANCE_PIXELS = 1.5f;
-	constexpr f32 REJECT_VIEW_SHIFT = 80.0f; // world units; takes the target of a refused link out of the edge pan zone
 	constexpr u32 SCENE_VALUE_NODE = 7; // material scene: Value
 	constexpr u32 SCENE_PRINCIPLED_NODE = 8;
 	constexpr u32 SCENE_MIX_NODE = 6;
@@ -304,12 +304,6 @@ namespace
 	void PreRejectIncompatible(TestContext& context, i32 caseFrame)
 	{
 		ZoomViewOnFirstFrame(context, caseFrame);
-		if (caseFrame == 0)
-		{
-			// Material Output lies near the right edge of that view, where a held drag pans: look further right.
-			context.m_Workspace.m_Canvas.m_View.m_Pan.x += REJECT_VIEW_SHIFT;
-		}
-
 		if (caseFrame == 1)
 		{
 			context.m_Case.m_LinkCount = LinkCount(context);
@@ -358,8 +352,8 @@ namespace
 			context.m_Case.m_LinkCount = LinkCount(context);
 			const ui::GraphView view = context.m_Workspace.m_Document->View();
 			const ui::NodeRow& p = view.m_Nodes[SCENE_PRINCIPLED_NODE];
-			const u32 baseColor =
-				p.m_FirstSocket + p.m_OutputCount; // linked from Mix Color: dragging picks the link up
+			// linked from Mix Color: dragging picks the link up
+			const u32 baseColor = p.m_FirstSocket + p.m_OutputCount;
 			context.m_Case.m_From = SocketPoint(context, baseColor);
 			context.m_Case.m_To = FindEmptyPoint(context);
 		}
@@ -1529,6 +1523,31 @@ namespace
 			IsSelectionExactly(context, { SCENE_MIX_NODE });
 	}
 
+	// What a failed history case saw: whether the key reached the document, and which nodes ended up selected.
+	void ReportHistoryState(const TestContext& context)
+	{
+		const IDocument& document = *context.m_Workspace.m_Document;
+		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+		std::printf
+		(
+			"    nodes %u (expected %u), selected %u, can undo %d (%s), text input %d, history keys taken %d\n",
+			static_cast<u32>(NodeCount(context)),
+			static_cast<u32>(context.m_Case.m_NodeCount),
+			static_cast<u32>(ui::SelectedNodeCount(canvas)),
+			document.CanUndo() ? 1 : 0,
+			document.CanUndo() ? document.UndoLabel() : "",
+			context.m_Io.WantTextInput ? 1 : 0,
+			context.m_Workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed ? 1 : 0
+		);
+		for (u32 node = 0; node < canvas.m_IsNodeSelected.size(); ++node)
+		{
+			if (canvas.m_IsNodeSelected[node] != 0)
+			{
+				std::printf("    selected node %u\n", node);
+			}
+		}
+	}
+
 	void PreUndoAddedNodeSelection(TestContext& context, i32 caseFrame)
 	{
 		if (caseFrame == 0)
@@ -1568,7 +1587,13 @@ namespace
 
 	bool PostUndoAddedNodeSelection(TestContext& context)
 	{
-		return NodeCount(context) == context.m_Case.m_NodeCount && IsSelectionExactly(context, { SCENE_MIX_NODE });
+		const bool isPassed =
+			NodeCount(context) == context.m_Case.m_NodeCount && IsSelectionExactly(context, { SCENE_MIX_NODE });
+		if (!isPassed)
+		{
+			ReportHistoryState(context);
+		}
+		return isPassed;
 	}
 
 	// ------------------------------------------------------------------------------------------------ outliner
@@ -2089,6 +2114,15 @@ namespace editor
 		if (test.m_WarmupFrames < WARMUP_FRAMES)
 		{
 			return;
+		}
+		if (test.m_FrameInTest == 0)
+		{
+			// Cases run back to back: without this, a click where the previous case last clicked counts as a double click
+			// whenever the frames between them are quick enough.
+			for (double& clickedTime : io.MouseClickedTime)
+			{
+				clickedTime = -DBL_MAX;
+			}
 		}
 		TestContext context = MakeTestContext(test, workspace, io);
 		CASES[test.m_CaseIndex].m_Pre(context, test.m_FrameInTest);

@@ -47,6 +47,9 @@ namespace undo
 	constexpr u64 NO_COALESCE_KEY = 0; // every BeginStep with this key makes a new step
 	constexpr u32 NO_STEP_LIMIT = 0; // UndoHistory::m_StepLimit: keep every step
 	constexpr u32 DEFAULT_STEP_LIMIT = 1000; // what the editor documents use (Vim default undolevels)
+	constexpr u64 DEFAULT_BYTE_LIMIT = 256ull * 1024ull * 1024ull; // UndoHistory::m_ByteLimit: 256 MiB
+	// A history above its byte limit is pruned to the limit less this fraction of it, so one rebuild pays for many edits.
+	constexpr u64 BYTE_PRUNE_SLACK_DIVISOR = 4;
 	constexpr u32 LABEL_CAPACITY = 48; // bytes of UndoStep::m_Label, terminator included (longer labels are cut)
 	constexpr u32 PATH_CAPACITY = 40; // bytes of UndoChange::m_Path, terminator included
 
@@ -197,6 +200,7 @@ namespace undo
 		u32 m_RedoChildBeforeOpenStep = NO_STEP; // the parent's redo child before BeginStep (restored when dropped)
 		u64 m_StartTicks = 0; // steady clock at CreateHistory (milliseconds)
 		u32 m_StepLimit = NO_STEP_LIMIT; // most steps kept besides the root; PruneHistory enforces it (Vim undolevels)
+		u64 m_ByteLimit = DEFAULT_BYTE_LIMIT; // most HistoryBytes kept; PruneHistory enforces it
 		bool m_IsPruning = false; // true during PruneHistory's m_Release calls (later changes survive)
 		u32 m_NextStepId = 1; // UndoStep::m_Id of the next new step (the first root has 0)
 	};
@@ -218,23 +222,29 @@ namespace undo
 	// ---- Life time -----------------------------------------------------------------------------------------------------
 	UndoHistory CreateHistory(u32 stepLimit = NO_STEP_LIMIT);
 	// Forgets every step but a new root (the current data). Each change is first passed to its domain's m_Release.
-	// The step limit stays. When steps were forgotten, the new root has an id none of them had. Modified data stays
+	// Both limits stay. When steps were forgotten, the new root has an id none of them had. Modified data stays
 	// modified (IsModified) until the next MarkSaved.
 	void ClearHistory(UndoHistory& history, std::span<const DomainBinding> bindings);
 
 	// ---- Pruning -------------------------------------------------------------------------------------------------------
-	// Drops the oldest states while the tree holds more than m_StepLimit steps besides the root. The oldest state goes first:
-	// the root is removed, the child on the way to the current state becomes the new root (its changes are now part of the data
-	// and are forgotten), and every other branch of the old root is dropped with all its steps. Each forgotten change is passed to
-	// its domain's m_Release first (the graph frees the rows only that change kept alive), then the rows and the byte arena are
-	// rebuilt without the dropped parts, so the memory comes back and the 32-bit payload offsets restart. Step numbers
-	// change; step ids (UndoStep::m_Id) stay, so a caller that remembers a state keeps its id.
-	// The state before the current one stays while the current state and its redo side fit under the limit below it, so the
-	// newest edit can still be undone: then the oldest branches beside the current state's are dropped instead.
-	// Stops at the current state: the steps below it (the redo side) are never dropped, so the tree can stay above the limit
-	// when the current state is near the root. Does nothing while a step is open or the limit is NO_STEP_LIMIT.
-	// Call it after EndStep (the recording functions have no bindings, so they cannot release). Returns the steps dropped.
-	void SetStepLimit(UndoHistory& history, u32 limit);
+	void SetStepLimit(UndoHistory& history, u32 limit); // NO_STEP_LIMIT: any number of steps
+	void SetByteLimit(UndoHistory& history, u64 limit); // in bytes, as HistoryBytes counts them
+	// Drops the oldest states while the tree holds more than m_StepLimit steps besides the root, or HistoryBytes is above
+	// m_ByteLimit. The oldest state goes first: the root is removed, the child on the way to the current state becomes the
+	// new root (its changes are now part of the data and are forgotten), and every other branch of the old root is dropped
+	// with all its steps. Each forgotten change is passed to its domain's m_Release first (the graph frees the rows only
+	// that change kept alive), then the rows and the byte arena are rebuilt without the dropped parts, so the memory comes
+	// back and the 32-bit payload offsets restart. Step numbers change; step ids (UndoStep::m_Id) stay, so a caller that remembers a state keeps its id.
+	// Above the byte limit it drops down to that limit less 1 / BYTE_PRUNE_SLACK_DIVISOR of it, so the next edits fit
+	// without another rebuild. What must survive is judged against the limits themselves:
+	// The state before the current one stays while the current state and its redo side fit under the limits below it, so the
+	// newest edit can still be undone: then the oldest branches beside the current state's are dropped instead. When the
+	// current state is the newest step, the state before it stays even if that step alone is above the byte limit.
+	// Stops at the current state: the steps below it (the redo side) are never dropped, so the tree can stay above a limit
+	// when the current state is near the root or the newest step is large. Above the byte limit the arena is also packed
+	// (a drag over a value that changes its size leaves holes), with or without dropped steps. Does nothing while a step
+	// is open. Call it after EndStep (the recording functions have no bindings, so they cannot release). Returns the
+	// steps dropped.
 	u32 PruneHistory(UndoHistory& history, std::span<const DomainBinding> bindings);
 	// True when `change`, a row of history.m_Changes, belongs to a step between the root and the current state. For a
 	// m_Release called while m_IsPruning is set (ClearHistory and CancelStep forget every change they pass).

@@ -38,6 +38,7 @@
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/Json.h"
+#include "Ui/Canvas.h"
 #include "Undo/UndoHistory.h"
 
 using namespace editor;
@@ -47,6 +48,8 @@ namespace
 	constexpr f32 WIDTH_A = 300.0f;
 	constexpr f32 WIDTH_B = 320.0f;
 	constexpr f32 DEFAULT_WIDTH = 240.0f;
+	// The Scale input of the mock catalogue's Mapping node: a vector that starts at (1, 1, 1).
+	constexpr u32 MAPPING_SCALE_INPUT = 3;
 
 	// A folder name no other run uses: two runs at once must not delete each other's files.
 	std::string UniqueTestFolder(const char* prefix)
@@ -103,6 +106,51 @@ namespace
 	ui::FieldEdit FlagEdit(const char* path, size_t offset, bool from, bool to)
 	{
 		return MakeFieldEdit(path, offset, &from, &to, sizeof(bool));
+	}
+
+	// Three "Math" nodes of an empty document, for the cases about links that close a cycle.
+	struct MathNodes
+	{
+		std::unique_ptr<IDocument> m_Document;
+		u32 m_First = ui::INVALID_INDEX;
+		u32 m_Second = ui::INVALID_INDEX;
+		u32 m_Third = ui::INVALID_INDEX;
+	};
+
+	MathNodes MakeMathNodes(bool useGraph)
+	{
+		MathNodes nodes;
+		nodes.m_Document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(nodes.m_Document != nullptr);
+		nodes.m_First = nodes.m_Document->AddNode(FindNodeType("Math"), { 0.0f, 0.0f });
+		nodes.m_Second = nodes.m_Document->AddNode(FindNodeType("Math"), { 300.0f, 0.0f });
+		nodes.m_Third = nodes.m_Document->AddNode(FindNodeType("Math"), { 600.0f, 0.0f });
+		return nodes;
+	}
+
+	u32 FirstOutput(const IDocument& document, u32 node)
+	{
+		return document.View().m_Nodes[node].m_FirstSocket;
+	}
+
+	u32 InputAt(const IDocument& document, u32 node, u32 input)
+	{
+		const ui::NodeRow row = document.View().m_Nodes[node];
+		return row.m_FirstSocket + row.m_OutputCount + input;
+	}
+
+	// The index of the link from `outputSocket` to `inputSocket`, or ui::INVALID_INDEX.
+	u32 FindLinkIndex(const IDocument& document, u32 outputSocket, u32 inputSocket)
+	{
+		const ui::GraphView view = document.View();
+		for (u32 link = 0; link < view.m_Links.size(); ++link)
+		{
+			if (view.m_Links[link].m_FromSocket == outputSocket && view.m_Links[link].m_ToSocket == inputSocket)
+			{
+				return link;
+			}
+		}
+		return ui::INVALID_INDEX;
 	}
 
 	std::unique_ptr<MaterialDocument> MakePbr()
@@ -640,11 +688,11 @@ TEST_CASE("TheResettableInputsOfANodeAreThoseThatCanResetAcceptsOneByOne")
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("material", useGraph);
 		REQUIRE(document != nullptr);
-		// Give every input another value than before, linked ones too.
+		// Change the number (or the x of a vector) of every input, linked ones too.
 		const u32 socketCount = static_cast<u32>(document->View().m_Sockets.size());
 		for (u32 socket = 0; socket < socketCount; ++socket)
 		{
-			document->SetSocketValue(socket, document->View().m_Sockets[socket].m_Value + 1.0f);
+			document->SetSocketValue(socket, ui::SocketComponent(document->View().m_Sockets[socket], 0) + 1.0f);
 		}
 		const ui::GraphView view = document->View();
 		u32 linkedCount = 0;
@@ -919,7 +967,7 @@ TEST_CASE("ADefaultNodeWidthStaysTheDefaultThroughSaveAndLoad")
 	CHECK(loaded->View().m_Nodes[0].m_Width == 0.0f);
 }
 
-TEST_CASE("AVectorInputKeepsTheComponentsItsNumberFieldDoesNotShow")
+TEST_CASE("AVectorInputKeepsEveryComponent")
 {
 	REQUIRE(IsMaterialSceneAvailable());
 	const material::NodeCatalog& catalogue = MaterialCatalogue();
@@ -963,18 +1011,331 @@ TEST_CASE("AVectorInputKeepsTheComponentsItsNumberFieldDoesNotShow")
 	const ui::NodeRow row = loaded->View().m_Nodes[0];
 	const u32 first = row.m_FirstSocket + row.m_OutputCount;
 	const u32 second = first + 1;
-	loaded->SetSocketValue(first, 7.0f);
+	CHECK(loaded->View().m_Sockets[first].m_Vector[2] == 3.0f);
+	loaded->SetSocketComponent(first, 1, 7.0f);
 	loaded->EndCoalescing();
 	const material::Vec4 edited = material::EffectiveValue(loaded->Describe(), catalogue, 0, 0);
-	CHECK(edited.x == 7.0f);
-	CHECK(edited.y == 2.0f);
+	CHECK(edited.x == 1.0f);
+	CHECK(edited.y == 7.0f);
 	CHECK(edited.z == 3.0f);
 
-	REQUIRE(CanResetSocket(*loaded, loaded->View(), second));
-	loaded->ResetSocketsToDefault({ &second, 1 });
+	REQUIRE(CanResetSocketComponent(*loaded, loaded->View(), second, 1));
+	loaded->ResetSocketComponent(second, 1);
 	CHECK(material::EffectiveValue(loaded->Describe(), catalogue, 0, 1).y == defaultX);
+	CHECK(material::EffectiveValue(loaded->Describe(), catalogue, 0, 1).z == defaultX + 5.0f);
 	REQUIRE(loaded->Undo());
 	CHECK(material::EffectiveValue(loaded->Describe(), catalogue, 0, 1).y == defaultX + 4.0f);
+
+	loaded->ResetSocketsToDefault({ &second, 1 });
+	CHECK(material::EffectiveValue(loaded->Describe(), catalogue, 0, 1).y == defaultX);
+	CHECK(material::EffectiveValue(loaded->Describe(), catalogue, 0, 1).z == defaultX);
+	REQUIRE(loaded->Undo());
+	CHECK(material::EffectiveValue(loaded->Describe(), catalogue, 0, 1).z == defaultX + 5.0f);
+}
+
+TEST_CASE("VectorComponentsSurviveAMaterialXRoundTrip")
+{
+	REQUIRE(IsMaterialSceneAvailable());
+	const material::NodeCatalog& catalogue = MaterialCatalogue();
+	const u32 surface = material::FindNodeType(catalogue, "OpenPbrSurface");
+	const u32 output = material::FindNodeType(catalogue, "MaterialOutput");
+	const u32 normalize = material::FindNodeType(catalogue, "Normalize");
+	REQUIRE(surface != material::INVALID_TYPE);
+	REQUIRE(output != material::INVALID_TYPE);
+	REQUIRE(normalize != material::INVALID_TYPE);
+	material::MaterialDescription description;
+	description.m_Nodes.push_back({
+	    surface,
+	    { 0.0f, 0.0f },
+	});
+	description.m_Nodes.push_back({
+	    output,
+	    { 300.0f, 0.0f },
+	});
+	description.m_Nodes.push_back({
+	    normalize,
+	    { -300.0f, 0.0f },
+	});
+	description.m_Links.push_back({ 0, 0, 1, 0 });
+	description.m_Links.push_back({ 2, 0, 0, 5 }); // into the surface's normal
+	const std::unique_ptr<MaterialDocument> document = MakeMaterialDocument(description, "exported");
+	REQUIRE(document != nullptr);
+	const ui::NodeRow row = document->View().m_Nodes[2];
+	const u32 vectorInput = row.m_FirstSocket + row.m_OutputCount;
+	document->SetSocketComponent(vectorInput, 0, 1.0f);
+	document->SetSocketComponent(vectorInput, 1, 2.0f);
+	document->SetSocketComponent(vectorInput, 2, 3.0f);
+
+	std::string text;
+	material::Report report;
+	REQUIRE(material::ExportMaterialX(document->Describe(), catalogue, text, report));
+	material::MaterialDescription imported;
+	REQUIRE(material::ImportMaterialX(text, catalogue, {}, imported, report));
+	const std::unique_ptr<MaterialDocument> back = MakeMaterialDocument(imported, "imported");
+	REQUIRE(back != nullptr);
+	const material::MaterialDescription saved = back->Describe();
+	u32 normalizeNode = 0;
+	while (normalizeNode < saved.m_Nodes.size() && saved.m_Nodes[normalizeNode].m_Type != normalize)
+	{
+		++normalizeNode;
+	}
+	REQUIRE(normalizeNode < saved.m_Nodes.size());
+	const material::Vec4 value = material::EffectiveValue(saved, catalogue, normalizeNode, 0);
+	CHECK(value.x == 1.0f);
+	CHECK(value.y == 2.0f);
+	CHECK(value.z == 3.0f);
+}
+
+TEST_CASE("AVectorComponentDragIsOneUndoStepInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 node = document->AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
+		const ui::NodeRow row = document->View().m_Nodes[node];
+		const u32 scale = row.m_FirstSocket + row.m_OutputCount + MAPPING_SCALE_INPUT;
+		const auto component = [&](u32 index) { return document->View().m_Sockets[scale].m_Vector[index]; };
+		REQUIRE(component(1) == 1.0f);
+
+		for (const f32 value : { 2.0f, 3.0f, 4.0f })
+		{
+			document->SetSocketComponent(scale, 1, value);
+		}
+		CHECK(component(0) == 1.0f);
+		CHECK(component(1) == 4.0f);
+		CHECK(component(2) == 1.0f);
+
+		// Another field is a step of its own, even right after the first one.
+		document->SetSocketComponent(scale, 2, 5.0f);
+		REQUIRE(document->Undo());
+		CHECK(component(2) == 1.0f);
+		CHECK(component(1) == 4.0f);
+		REQUIRE(document->Undo()); // the whole drag
+		CHECK(component(1) == 1.0f);
+		REQUIRE(document->Redo());
+		CHECK(component(1) == 4.0f);
+
+		const u32 revision = document->Revision();
+		document->SetSocketComponent(scale, 1, 4.0f); // the value it holds
+		document->SetSocketComponent(scale, ui::MAX_VECTOR_COMPONENTS, 9.0f); // no such component
+		CHECK(document->Revision() == revision);
+	}
+}
+
+TEST_CASE("ANumberThatIsNotFiniteIsNotStoredInEitherDocument")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 mapping = document->AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
+		const u32 math = document->AddNode(FindNodeType("Math"), { 400.0f, 0.0f });
+		const ui::NodeRow mappingRow = document->View().m_Nodes[mapping];
+		const ui::NodeRow mathRow = document->View().m_Nodes[math];
+		const u32 scale = mappingRow.m_FirstSocket + mappingRow.m_OutputCount + MAPPING_SCALE_INPUT;
+		const u32 number = mathRow.m_FirstSocket + mathRow.m_OutputCount;
+		const f32 declaredNumber = document->View().m_Sockets[number].m_Value;
+		const u32 revision = document->Revision();
+
+		const std::array<f32, 3> notFinite =
+		{
+			std::numeric_limits<f32>::infinity(),
+			-std::numeric_limits<f32>::infinity(),
+			std::numeric_limits<f32>::quiet_NaN(),
+		};
+		for (const f32 value : notFinite)
+		{
+			CAPTURE(value);
+			document->SetSocketComponent(scale, 0, value);
+			document->SetSocketValue(number, value);
+			CHECK(document->View().m_Sockets[scale].m_Vector[0] == 1.0f);
+			CHECK(document->View().m_Sockets[number].m_Value == declaredNumber);
+		}
+		CHECK(document->Revision() == revision);
+	}
+}
+
+TEST_CASE("ALinkThatClosesACycleIsRefusedInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		const MathNodes nodes = MakeMathNodes(useGraph);
+		IDocument& document = *nodes.m_Document;
+		REQUIRE(document.Connect(FirstOutput(document, nodes.m_First), InputAt(document, nodes.m_Second, 0)));
+		REQUIRE(document.Connect(FirstOutput(document, nodes.m_Second), InputAt(document, nodes.m_Third, 0)));
+		const u32 step = document.History()->m_Current;
+
+		// Back to the start of the chain, and a node into itself.
+		CHECK(!document.Connect(FirstOutput(document, nodes.m_Third), InputAt(document, nodes.m_First, 0)));
+		CHECK(!document.Connect(FirstOutput(document, nodes.m_First), InputAt(document, nodes.m_First, 1)));
+		CHECK(document.View().m_Links.size() == 2);
+		CHECK(document.History()->m_Current == step);
+	}
+}
+
+TEST_CASE("AMovedLinkIsJudgedWithoutItsOldPlaceInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		const MathNodes nodes = MakeMathNodes(useGraph);
+		IDocument& document = *nodes.m_Document;
+		const u32 firstOutput = FirstOutput(document, nodes.m_First);
+		const u32 secondOutput = FirstOutput(document, nodes.m_Second);
+		const u32 thirdOutput = FirstOutput(document, nodes.m_Third);
+		const u32 firstInput = InputAt(document, nodes.m_First, 0);
+		const u32 secondInput = InputAt(document, nodes.m_Second, 0);
+		const u32 thirdInput = InputAt(document, nodes.m_Third, 0);
+		const u32 spareInput = InputAt(document, nodes.m_Third, 1);
+		REQUIRE(document.Connect(firstOutput, secondInput));
+		REQUIRE(document.Connect(secondOutput, thirdInput));
+		REQUIRE(document.Connect(firstOutput, spareInput));
+
+		const u32 spare = FindLinkIndex(document, firstOutput, spareInput);
+		REQUIRE(spare != ui::INVALID_INDEX);
+		CHECK(!document.MoveLink(spare, thirdOutput, firstInput));
+		CHECK(FindLinkIndex(document, firstOutput, spareInput) != ui::INVALID_INDEX);
+
+		// With the first link gone, the reverse of it closes nothing.
+		document.Disconnect(FindLinkIndex(document, secondOutput, thirdInput));
+		document.Disconnect(FindLinkIndex(document, firstOutput, spareInput));
+		const u32 first = FindLinkIndex(document, firstOutput, secondInput);
+		REQUIRE(first != ui::INVALID_INDEX);
+		CHECK(document.MoveLink(first, secondOutput, firstInput));
+		CHECK(FindLinkIndex(document, secondOutput, firstInput) != ui::INVALID_INDEX);
+	}
+}
+
+TEST_CASE("ANodeDroppedOnALinkClosesNoCycleInEitherDocument")
+{
+	for (const bool useGraph : { false, true })
+	{
+		// The dropped node already feeds the start of the link, or is already fed by its end.
+		for (const bool isFeedingTheStart : { true, false })
+		{
+			CAPTURE(useGraph);
+			CAPTURE(isFeedingTheStart);
+			const MathNodes nodes = MakeMathNodes(useGraph);
+			IDocument& document = *nodes.m_Document;
+			const u32 firstOutput = FirstOutput(document, nodes.m_First);
+			const u32 secondInput = InputAt(document, nodes.m_Second, 0);
+			REQUIRE(document.Connect(firstOutput, secondInput));
+			if (isFeedingTheStart)
+			{
+				REQUIRE(document.Connect
+				(
+					FirstOutput(document, nodes.m_Third),
+					InputAt(document, nodes.m_First, 0)
+				));
+			}
+			else
+			{
+				REQUIRE(document.Connect
+				(
+					FirstOutput(document, nodes.m_Second),
+					InputAt(document, nodes.m_Third, 1)
+				));
+			}
+			const u32 step = document.History()->m_Current;
+			const ui::LinkInsert insert =
+			{
+				.m_Link = FindLinkIndex(document, firstOutput, secondInput),
+				.m_Node = nodes.m_Third,
+				.m_InputSocket = InputAt(document, nodes.m_Third, 0),
+				.m_OutputSocket = FirstOutput(document, nodes.m_Third),
+			};
+			REQUIRE(insert.m_Link != ui::INVALID_INDEX);
+
+			CHECK(!document.InsertNodeInLink(insert, {}));
+			CHECK(document.View().m_Links.size() == 2);
+			CHECK(FindLinkIndex(document, firstOutput, secondInput) != ui::INVALID_INDEX);
+			CHECK(document.History()->m_Current == step);
+		}
+	}
+}
+
+TEST_CASE("AnInsertedCycleLosesItsClosingLinkInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		NodeInsertion insertion;
+		insertion.m_Nodes.resize(2);
+		insertion.m_Nodes[0].m_NodeTypeIndex = FindNodeType("Math");
+		insertion.m_Nodes[1].m_NodeTypeIndex = FindNodeType("Math");
+		insertion.m_Links.push_back({ 0, 0, 1, 0 });
+		insertion.m_Links.push_back({ 1, 0, 0, 0 }); // closes the loop
+
+		const InsertionResult result = document->InsertNodes(insertion, PASTE_STEP_LABEL);
+
+		REQUIRE(result.m_Nodes.size() == 2);
+		CHECK(result.m_RefusedLinkCount == 1);
+		REQUIRE(document->View().m_Links.size() == 1);
+		CHECK(document->View().m_Links[0].m_FromSocket == FirstOutput(*document, result.m_Nodes[0]));
+	}
+}
+
+TEST_CASE("AVectorInputResetsOneComponentOrAllInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 node = document->AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
+		const ui::NodeRow row = document->View().m_Nodes[node];
+		const u32 scale = row.m_FirstSocket + row.m_OutputCount + MAPPING_SCALE_INPUT;
+		const auto component = [&](u32 index) { return document->View().m_Sockets[scale].m_Vector[index]; };
+		CHECK(!CanResetSocket(*document, document->View(), scale));
+		document->SetSocketComponent(scale, 0, 2.0f);
+		document->SetSocketComponent(scale, 1, 3.0f);
+		document->EndCoalescing();
+		CHECK(CanResetSocket(*document, document->View(), scale));
+		CHECK(CanResetSocketComponent(*document, document->View(), scale, 0));
+		CHECK(!CanResetSocketComponent(*document, document->View(), scale, 2));
+
+		document->ResetSocketComponent(scale, 0);
+		CHECK(component(0) == 1.0f);
+		CHECK(component(1) == 3.0f);
+		const u32 revision = document->Revision();
+		document->ResetSocketComponent(scale, 0); // already the default: no change, no step
+		CHECK(document->Revision() == revision);
+		REQUIRE(document->Undo());
+		CHECK(component(0) == 2.0f);
+
+		document->ResetSocketsToDefault({ &scale, 1 });
+		CHECK(component(0) == 1.0f);
+		CHECK(component(1) == 1.0f);
+		REQUIRE(document->Undo()); // one step brings both back
+		CHECK(component(0) == 2.0f);
+		CHECK(component(1) == 3.0f);
+	}
+}
+
+TEST_CASE("HistoryNavigationSelectsTheNodeWhoseVectorComponentChanged")
+{
+	MockDocument document("navigation vector");
+	const u32 node = document.AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
+	REQUIRE(node != ui::INVALID_INDEX);
+	REQUIRE(document.AddNode(FindNodeType("Value"), { 400.0f, 0.0f }) != ui::INVALID_INDEX);
+	document.ResetHistory();
+	const ui::NodeRow row = document.View().m_Nodes[node];
+	document.SetSocketComponent(row.m_FirstSocket + row.m_OutputCount + MAPPING_SCALE_INPUT, 2, 5.0f);
+	ui::CanvasState canvas;
+	canvas.m_IsNodeSelected = { 0, 1 };
+	NavigationSnapshot before;
+	CaptureNavigationSnapshot(before, document.View(), canvas);
+	REQUIRE(document.Undo());
+	SelectNavigationChanges(before, document.View(), canvas);
+	REQUIRE(canvas.m_IsNodeSelected.size() == 2);
+	CHECK(canvas.m_IsNodeSelected[0] == 1);
+	CHECK(canvas.m_IsNodeSelected[1] == 0);
 }
 
 TEST_CASE("EachSurfaceNodeShowsItsOwnBaseColor")

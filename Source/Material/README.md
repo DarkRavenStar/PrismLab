@@ -13,7 +13,7 @@ engine::graph Graph + SocketDefaults --Lower--> Ir (SSA, SOA) --Optimize (fold, 
 
 ## Node catalogue (data)
 
-[Nodes/material_nodes.meta](Nodes/material_nodes.meta): 23 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
+[Nodes/material_nodes.meta](Nodes/material_nodes.meta): 34 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
 - `material::RegisterNodeRecords(registry)` adds the records.
 - `material::BuildNodeCatalog(registry, catalogue, &errors)` turns them into SOA rows. Each bad record gives one error line.
 - `material::FindNodeType(catalogue, "MixColor")` gives the row, which is the graph node's `m_Type`.
@@ -21,14 +21,15 @@ Types:
 
 - Value, Rgb, TextureCoordinate, GeometryNormal, ViewDirection.
 - Add, Subtract, Multiply, Divide, Power, Clamp, Mix, MixColor, MultiplyColor.
-- DotProduct, Normalize, CombineXyz, SeparateXyz.
+- Absolute, Minimum, Maximum, SquareRoot, Sine, Cosine, Floor, Fraction, SmoothStep, Remap.
+- DotProduct, Length, Normalize, CombineXyz, SeparateXyz.
 - ImageTexture, which reads texture slot 0..3.
 - CheckerTexture, which is procedural.
 - Fresnel, which uses the Schlick term.
 - OpenPbrSurface, with the inputs base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal and geometry_opacity.
 - MaterialOutput.
 
-A new node that lowers to existing ops is one record. A new op touches [Ir.h](Ir.h), `Lower`, `EvaluateOp` ([Compiler.cpp](Compiler.cpp)), and [HlslBackend.cpp](HlslBackend.cpp).
+A new node that lowers to existing ops is one record. A new op touches [Ir.h](Ir.h), [Ir.cpp](Ir.cpp) (its name), the shape check in [NodeCatalog.cpp](NodeCatalog.cpp), `ValidateIr` and `EvaluateOp` ([Compiler.cpp](Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HlslBackend.cpp](HlslBackend.cpp).
 
 ## Building a material graph
 
@@ -78,6 +79,9 @@ Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material
 - Division by zero gives 0.
 - `pow` clamps the base to >= 0, and an exponent of 0 gives 1.
 - Normalising a zero vector gives zero.
+- The square root of a negative number is 0.
+- `SmoothStep` is 1 from `high` up, otherwise 0 up to `low`, so equal edges make a step.
+- `Remap` is not clamped, and an empty source range gives `to_low`.
 
 GPU results can therefore be compared with the interpreter. The renderer tests do this with golden images.
 
@@ -219,9 +223,15 @@ A new form needs a case in the writer and the reader.
 | `ViewDirection` | `viewdirection` (vector3, space world) times -1 | MaterialX points from the eye to the surface, PrismLab to the camera: written as a `viewdirection` named `<node>__raw` and a `multiply` (vector3 by float -1) with the node's name; a `viewdirection` read without that multiply gets a `MultiplyColor` by -1 |
 | `Add`, `Subtract`, `Multiply`, `Divide`, `Power` | `add`, `subtract`, `multiply`, `divide`, `power` (float) | `in1`, `in2` |
 | `Mix`, `MixColor` | `mix` (float, color3) | `a` = `bg`, `b` = `fg`, `factor` = `mix` |
+| `Absolute`, `Minimum`, `Maximum` | `absval`, `min`, `max` (float) | |
+| `SquareRoot` | `sqrt` (float) | a negative input gives 0 here; MaterialX does not define it |
+| `Sine`, `Cosine`, `Floor`, `Fraction` | `sin`, `cos`, `floor`, `fract` (float) | |
+| `SmoothStep` | `smoothstep` (float) | `value` = `in` |
+| `Remap` | `remap` (float) | `value` = `in`, `from_low` = `inlow`, `from_high` = `inhigh`, `to_low` = `outlow`, `to_high` = `outhigh` |
 | `MultiplyColor` | `multiply` (color3) | a float second operand is read too |
 | `Clamp` | `clamp` (float) with `low` 0, `high` 1 | other ranges warn and import as [0, 1] |
 | `DotProduct`, `Normalize`, `CombineXyz` | `dotproduct`, `normalize`, `combine3` | |
+| `Length` | `magnitude` (float) of a vector3 | |
 | `SeparateXyz` | `separate3` (multioutput `outx`, `outy`, `outz`) | |
 | `ImageTexture` | `image` (color3) | file `prismlab-slot-<n>.png` = texture slot n; `texcoord` = `multiply` (vector2 by float) of uv and scale, a helper named `<node>__uvscale`, folded back on import; other file names get the slots no `prismlab-slot-<n>` file names, in order of appearance (INFO line; one that finds none shares slot 3 with a warning; an image without a file name reads slot 0 with a warning); non-periodic address modes and `closest` filtering warn |
 | `CheckerTexture` | `checkerboard` (color3) | `color1` 0.8, `color2` 0.2 (`color2` is the tile at the origin), `uvtiling` = (scale, scale); other or absent colours (MaterialX: white and black) and offsets warn and are ignored; without a `texcoord` a `TextureCoordinate` node is added |
@@ -288,6 +298,7 @@ The service starts no thread of its own.
   - Every dropped input, output name, texture slot and duplicate name is reported, and what is kept round-trips without warnings.
   - The catalogue built from the records, and bad records.
   - The interpreter against hand-computed values: a graph of most node kinds in baked and parameter mode, before and after optimisation, and a second graph for the other math nodes.
+  - The math nodes on zero and negative inputs, their HLSL spelling and their MaterialX round trip.
   - Folding, CSE and DCE counts.
   - Parameter edit without recompile, and source mapping.
   - Malformed graphs: no output, two outputs, unlinked surface input, unknown kind, wrong sockets, type mismatch and cycle.

@@ -55,8 +55,14 @@ namespace render
 	{
 		// The camera moves against a sideways drag and with a downward one (screen y points down): the shape follows.
 		const f32 unitsPerPixel = PREVIEW_PAN_PER_PIXEL * camera.m_DistanceScale;
-		camera.m_PanRight -= dragX * unitsPerPixel;
-		camera.m_PanUp += dragY * unitsPerPixel;
+		// The stored pan stops at the limit too, so that dragging back acts at once.
+		camera.m_PanRight = std::clamp
+		(
+			camera.m_PanRight - dragX * unitsPerPixel,
+			-PREVIEW_PAN_LIMIT,
+			PREVIEW_PAN_LIMIT
+		);
+		camera.m_PanUp = std::clamp(camera.m_PanUp + dragY * unitsPerPixel, -PREVIEW_PAN_LIMIT, PREVIEW_PAN_LIMIT);
 	}
 
 	CameraPlacement PlacePreviewCamera(core::Vec3 restingEye, const PreviewCamera& camera)

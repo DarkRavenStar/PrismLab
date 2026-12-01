@@ -237,10 +237,21 @@ namespace material
 			case Op::MIX:
 				isShapeValid = inputCount == 3 && outputCount == 1 && types[inputBegin] == SocketType::FLOAT;
 				break;
+			case Op::SMOOTH_STEP:
 			case Op::COMBINE_XYZ:
 				isShapeValid = inputCount == 3 && outputCount == 1;
 				break;
+			case Op::REMAP:
+				isShapeValid = inputCount == REMAP_ARGUMENT_COUNT && outputCount == 1;
+				break;
 			case Op::SATURATE:
+			case Op::ABSOLUTE:
+			case Op::SQUARE_ROOT:
+			case Op::SINE:
+			case Op::COSINE:
+			case Op::FLOOR:
+			case Op::FRACTION:
+			case Op::LENGTH:
 			case Op::NORMALIZE:
 				isShapeValid = inputCount == 1 && outputCount == 1;
 				break;

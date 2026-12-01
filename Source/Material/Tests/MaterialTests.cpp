@@ -329,6 +329,387 @@ TEST_CASE("InterpreterMatchesHandComputedValues")
 	}
 }
 
+// One math node at a time: its result goes to base_metalness, which nothing clamps.
+TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
+{
+	struct Case
+	{
+		const char* m_Node;
+		u32 m_InputCount;
+		Vec4 m_Inputs[REMAP_ARGUMENT_COUNT];
+		f32 m_Expected;
+	};
+	const Case cases[] =
+	{
+		{
+		    "Absolute",
+		    1,
+		    {
+		        { -0.75f },
+		    },
+		    0.75f,
+		},
+		{
+		    "Absolute",
+		    1,
+		    {
+		        { 0.0f },
+		    },
+		    0.0f,
+		},
+		{
+		    "Absolute",
+		    1,
+		    {
+		        { 2.0f },
+		    },
+		    2.0f,
+		},
+		{
+		    "Minimum",
+		    2,
+		    {
+		        { -0.5f },
+		        { 0.25f },
+		    },
+		    -0.5f,
+		},
+		{
+		    "Minimum",
+		    2,
+		    {
+		        { 0.0f },
+		        { -2.0f },
+		    },
+		    -2.0f,
+		},
+		{
+		    "Minimum",
+		    2,
+		    {
+		        { 0.0f },
+		        { 0.0f },
+		    },
+		    0.0f,
+		},
+		{
+		    "Maximum",
+		    2,
+		    {
+		        { -0.5f },
+		        { 0.25f },
+		    },
+		    0.25f,
+		},
+		{
+		    "Maximum",
+		    2,
+		    {
+		        { -3.0f },
+		        { -2.0f },
+		    },
+		    -2.0f,
+		},
+		{
+		    "Maximum",
+		    2,
+		    {
+		        { 0.0f },
+		        { 0.0f },
+		    },
+		    0.0f,
+		},
+		{
+		    "SquareRoot",
+		    1,
+		    {
+		        { 4.0f },
+		    },
+		    2.0f,
+		},
+		{
+		    "SquareRoot",
+		    1,
+		    {
+		        { 0.0f },
+		    },
+		    0.0f,
+		},
+		{
+		    "SquareRoot",
+		    1,
+		    {
+		        { -4.0f },
+		    },
+		    0.0f,
+		},
+		{
+		    "Sine",
+		    1,
+		    {
+		        { 0.0f },
+		    },
+		    0.0f,
+		},
+		{
+		    "Sine",
+		    1,
+		    {
+		        { -1.0f },
+		    },
+		    -0.84147098f,
+		},
+		{
+		    "Sine",
+		    1,
+		    {
+		        { 1.5707964f },
+		    },
+		    1.0f,
+		},
+		{
+		    "Cosine",
+		    1,
+		    {
+		        { 0.0f },
+		    },
+		    1.0f,
+		},
+		{
+		    "Cosine",
+		    1,
+		    {
+		        { -1.0f },
+		    },
+		    0.54030231f,
+		},
+		{
+		    "Cosine",
+		    1,
+		    {
+		        { 3.1415927f },
+		    },
+		    -1.0f,
+		},
+		{
+		    "Floor",
+		    1,
+		    {
+		        { 1.5f },
+		    },
+		    1.0f,
+		},
+		{
+		    "Floor",
+		    1,
+		    {
+		        { 0.0f },
+		    },
+		    0.0f,
+		},
+		{
+		    "Floor",
+		    1,
+		    {
+		        { -1.5f },
+		    },
+		    -2.0f,
+		},
+		{
+		    "Fraction",
+		    1,
+		    {
+		        { 1.25f },
+		    },
+		    0.25f,
+		},
+		{
+		    "Fraction",
+		    1,
+		    {
+		        { 0.0f },
+		    },
+		    0.0f,
+		},
+		{
+		    "Fraction",
+		    1,
+		    {
+		        { -1.25f },
+		    },
+		    0.75f,
+		},
+		{
+		    "SmoothStep",
+		    3,
+		    {
+		        { 0.5f },
+		        { 0.0f },
+		        { 1.0f },
+		    },
+		    0.5f,
+		},
+		{
+		    "SmoothStep",
+		    3,
+		    {
+		        { -0.5f },
+		        { -1.0f },
+		        { 1.0f },
+		    },
+		    0.15625f,
+		},
+		{
+		    "SmoothStep",
+		    3,
+		    {
+		        { -2.0f },
+		        { -1.0f },
+		        { 1.0f },
+		    },
+		    0.0f,
+		},
+		{
+		    "SmoothStep",
+		    3,
+		    {
+		        { 0.0f },
+		        { 0.0f },
+		        { 0.0f },
+		    },
+		    1.0f,
+		}, // equal edges: a step
+		{
+		    "SmoothStep",
+		    3,
+		    {
+		        { 0.0f },
+		        { 1.0f },
+		        { -1.0f },
+		    },
+		    1.0f,
+		}, // reversed edges: the upper edge wins
+		{
+		    "SmoothStep",
+		    3,
+		    {
+		        { -2.0f },
+		        { 1.0f },
+		        { -1.0f },
+		    },
+		    0.0f,
+		},
+		{
+		    "Remap",
+		    5,
+		    {
+		        { 0.5f },
+		        { 0.0f },
+		        { 1.0f },
+		        { 2.0f },
+		        { 4.0f },
+		    },
+		    3.0f,
+		},
+		{
+		    "Remap",
+		    5,
+		    {
+		        { -0.5f },
+		        { -1.0f },
+		        { 1.0f },
+		        { 0.0f },
+		        { 1.0f },
+		    },
+		    0.25f,
+		},
+		{
+		    "Remap",
+		    5,
+		    {
+		        { 0.0f },
+		        { 0.0f },
+		        { 0.0f },
+		        { 0.25f },
+		        { 0.75f },
+		    },
+		    0.25f,
+		}, // empty source range
+		{
+		    "Remap",
+		    5,
+		    {
+		        { -1.0f },
+		        { 0.0f },
+		        { 1.0f },
+		        { 0.0f },
+		        { 2.0f },
+		    },
+		    -2.0f,
+		}, // not clamped
+		{
+		    "Length",
+		    1,
+		    {
+		        { -3.0f, 0.0f, -4.0f },
+		    },
+		    5.0f,
+		},
+		{
+		    "Length",
+		    1,
+		    {
+		        { 0.0f, 0.0f, 0.0f },
+		    },
+		    0.0f,
+		},
+	};
+	for (const Case& testCase : cases)
+	{
+		Fixture f;
+		const graph::NodeHandle node = f.AddNode(testCase.m_Node);
+		for (u32 i = 0; i < testCase.m_InputCount; ++i)
+		{
+			const Vec4& value = testCase.m_Inputs[i];
+			f.SetInputDefault(node, i, value.x, value.y, value.z);
+		}
+		const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+		f.Link(node, 0, surface, 1);
+		const graph::NodeHandle output = f.AddNode("MaterialOutput");
+		f.Link(surface, 0, output, 0);
+		REQUIRE(f.m_AllSucceeded);
+		for (bool bake : { false, true })
+		{
+			for (bool optimize : { false, true })
+			{
+				Ir ir;
+				std::vector<Diagnostic> diagnostics;
+				REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
+				if (optimize)
+				{
+					Optimize(ir);
+				}
+				std::string error;
+				CHECK_MESSAGE(ValidateIr(ir, &error), error.c_str());
+				std::vector<Vec4> values;
+				MaterialSurface result;
+				Interpret(ir, FullInputs(), {}, values, &result);
+				if (!IsNearlyEqual(result.m_BaseMetalness, testCase.m_Expected))
+				{
+					std::printf
+					(
+						"%s: got %g, expected %g\n",
+						testCase.m_Node,
+						result.m_BaseMetalness,
+						testCase.m_Expected
+					);
+					CHECK(false);
+				}
+			}
+		}
+	}
+}
+
 TEST_CASE("OptimizerFoldsMergesAndRemoves")
 {
 	Fixture f;
@@ -617,6 +998,9 @@ TEST_CASE("ValidateIrRejectsBadImmediatesAndArity")
 		{ "saturate with two arguments", Op::SATURATE, ValueType::F1, 0, 2 },
 		{ "normalize with no argument", Op::NORMALIZE, ValueType::F2, 0, 0 },
 		{ "combine with one argument", Op::COMBINE_XYZ, ValueType::F3, 0, 1 },
+		{ "smooth step with two arguments", Op::SMOOTH_STEP, ValueType::F1, 0, 2 },
+		{ "length with a vector result", Op::LENGTH, ValueType::F2, 0, 1 },
+		{ "absolute value with a result of another type", Op::ABSOLUTE, ValueType::F1, 0, 1 },
 	};
 	for (const Case& testCase : cases)
 	{
@@ -1242,6 +1626,112 @@ TEST_CASE("MaterialXRoundTripRemainingMathNodes")
 	CHECK(IsNearlyEqual(result.m_BaseMetalness, 0.5f));
 	CHECK(IsNearlyEqual(result.m_SpecularRoughness, 0.3f));
 	CHECK(IsNearlyEqual(result.m_SpecularIor, 1.5f));
+
+	CheckMaterialXRoundTrip(f);
+}
+
+namespace
+{
+	// Every math node with its own op, on zero and negative inputs; the expected surface is in the comments.
+	void BuildMathGraph(Fixture& f)
+	{
+		const graph::NodeHandle absolute = f.AddNode("Absolute"); // 0.75
+		f.SetInputDefault(absolute, 0, -0.75f);
+		const graph::NodeHandle minimum = f.AddNode("Minimum"); // min(0.75, 0.5) = 0.5
+		f.Link(absolute, 0, minimum, 0);
+		f.SetInputDefault(minimum, 1, 0.5f);
+		const graph::NodeHandle maximum = f.AddNode("Maximum"); // 0.25
+		f.SetInputDefault(maximum, 0, -0.5f);
+		f.SetInputDefault(maximum, 1, 0.25f);
+		const graph::NodeHandle squareRoot = f.AddNode("SquareRoot"); // 0.5
+		f.Link(maximum, 0, squareRoot, 0);
+		const graph::NodeHandle sine = f.AddNode("Sine"); // 0
+		const graph::NodeHandle cosine = f.AddNode("Cosine"); // 1
+		f.Link(sine, 0, cosine, 0);
+		const graph::NodeHandle fraction = f.AddNode("Fraction"); // 0.75
+		f.SetInputDefault(fraction, 0, -1.25f);
+		const graph::NodeHandle floor = f.AddNode("Floor"); // -2
+		f.SetInputDefault(floor, 0, -1.5f);
+		const graph::NodeHandle smoothStep = f.AddNode("SmoothStep"); // 0.5
+		f.SetInputDefault(smoothStep, 0, 0.5f);
+		const graph::NodeHandle remap = f.AddNode("Remap"); // 0.25
+		f.SetInputDefault(remap, 0, -0.5f);
+		f.SetInputDefault(remap, 1, -1.0f);
+		const graph::NodeHandle emission = f.AddNode("CombineXyz"); // (-2, 0.5, 0.25)
+		f.Link(floor, 0, emission, 0);
+		f.Link(smoothStep, 0, emission, 1);
+		f.Link(remap, 0, emission, 2);
+		const graph::NodeHandle vector = f.AddNode("CombineXyz"); // (-3, 0, -4)
+		f.SetInputDefault(vector, 0, -3.0f);
+		f.SetInputDefault(vector, 2, -4.0f);
+		const graph::NodeHandle length = f.AddNode("Length"); // 5
+		f.Link(vector, 0, length, 0);
+		const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+		f.Link(length, 0, surface, 0);
+		f.Link(minimum, 0, surface, 1);
+		f.Link(squareRoot, 0, surface, 2);
+		f.Link(cosine, 0, surface, 3);
+		f.Link(emission, 0, surface, 4);
+		f.Link(fraction, 0, surface, 6);
+		const graph::NodeHandle output = f.AddNode("MaterialOutput");
+		f.Link(surface, 0, output, 0);
+	}
+} // namespace
+
+TEST_CASE("MathNodesAreSpelledInHlsl")
+{
+	Fixture f;
+	BuildMathGraph(f);
+	REQUIRE(f.m_AllSucceeded);
+	Ir ir;
+	std::vector<Diagnostic> diagnostics;
+	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	Optimize(ir);
+	const std::string hlsl = EmitHlsl(ir);
+	const char* const spellings[] =
+	{
+		" = abs(",
+		" = min(",
+		" = max(",
+		" = sqrt(max(",
+		" = sin(",
+		" = cos(",
+		" = floor(",
+		" = frac(",
+		" = length(",
+		" = select(",
+		"_position = prism_div(",
+		" + prism_div(",
+	};
+	for (const char* spelling : spellings)
+	{
+		CHECK_MESSAGE(hlsl.find(spelling) != std::string::npos, spelling);
+	}
+}
+
+TEST_CASE("MaterialXRoundTripNewMathNodes")
+{
+	Fixture f;
+	BuildMathGraph(f);
+	REQUIRE(f.m_AllSucceeded);
+
+	Ir ir;
+	std::vector<Diagnostic> diagnostics;
+	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	Optimize(ir);
+	std::vector<Vec4> values;
+	MaterialSurface result;
+	Interpret(ir, FullInputs(), {}, values, &result);
+	CHECK(IsNearlyEqual(result.m_BaseColor.x, 5.0f));
+	CHECK(IsNearlyEqual(result.m_BaseColor.y, 5.0f));
+	CHECK(IsNearlyEqual(result.m_BaseColor.z, 5.0f));
+	CHECK(IsNearlyEqual(result.m_BaseMetalness, 0.5f));
+	CHECK(IsNearlyEqual(result.m_SpecularRoughness, 0.5f));
+	CHECK(IsNearlyEqual(result.m_SpecularIor, 1.0f));
+	CHECK(IsNearlyEqual(result.m_EmissionColor.x, -2.0f));
+	CHECK(IsNearlyEqual(result.m_EmissionColor.y, 0.5f));
+	CHECK(IsNearlyEqual(result.m_EmissionColor.z, 0.25f));
+	CHECK(IsNearlyEqual(result.m_GeometryOpacity, 0.75f));
 
 	CheckMaterialXRoundTrip(f);
 }

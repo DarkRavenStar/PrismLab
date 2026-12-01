@@ -288,6 +288,7 @@ TEST_CASE("TheAutosaveFileIsNamedAfterTheDocumentTheRunAndItsNumber")
 {
 	CHECK(AutosaveFilePath("folder/", "work/wall.prismdoc", 7, 3) == "folder/wall_7-3_autosave.prismdoc");
 	CHECK(AutosaveFilePath("folder", "", 7, 3) == "folder/untitled_7-3_autosave.prismdoc");
+	CHECK(AutosaveFilePath("folder", "", 7, 3, 2) == "folder/untitled_7-3-2_autosave.prismdoc");
 }
 
 TEST_CASE("OnlyASaveOfItsDocumentGivesUpAnAutosaveFile")
@@ -336,6 +337,38 @@ TEST_CASE("AnAutosaveLeavesTheDocumentAndItsFileAloneAndGoesWithTheNextSave")
 	SaveOpenDocument(*workspace);
 	CHECK(!workspace->m_Document->IsModified());
 	CHECK(IsFileMissing(autosavePath.c_str()));
+}
+
+TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")
+{
+	const TestFolder folder;
+	// Two runs with the same session id, as when there is no clock to tell them apart.
+	const std::unique_ptr<Workspace> earlier = MakeFileWorkspace();
+	EnableAutosave(*earlier, folder.m_Path.c_str(), 0);
+	earlier->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
+	MoveFirstNode(*earlier);
+	UpdateAutosave(*earlier, 30.0f);
+	const std::string earlierPath = earlier->m_Autosave.m_WrittenPath;
+	std::string earlierText;
+	REQUIRE(platform::ReadWholeFile(earlierPath.c_str(), earlierText) == platform::PlatformStatus::OK);
+
+	const std::unique_ptr<Workspace> later = MakeFileWorkspace();
+	EnableAutosave(*later, folder.m_Path.c_str(), 0);
+	later->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
+	MoveFirstNode(*later);
+	MoveFirstNode(*later);
+	UpdateAutosave(*later, 30.0f);
+	const std::string laterPath = later->m_Autosave.m_WrittenPath;
+	REQUIRE(!laterPath.empty());
+	CHECK(laterPath != earlierPath);
+	std::string textAfter;
+	REQUIRE(platform::ReadWholeFile(earlierPath.c_str(), textAfter) == platform::PlatformStatus::OK);
+	CHECK(textAfter == earlierText);
+
+	// The next autosave of the later run goes to its own file again.
+	MoveFirstNode(*later);
+	UpdateAutosave(*later, 30.0f);
+	CHECK(later->m_Autosave.m_WrittenPath == laterPath);
 }
 
 TEST_CASE("ScriptedRunsAndRunsWithoutAFolderWriteNoAutosave")

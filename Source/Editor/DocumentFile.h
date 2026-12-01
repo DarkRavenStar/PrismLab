@@ -82,6 +82,10 @@ namespace editor
 		std::vector<DocumentFrame> m_Frames; // missing in older files: no frames
 	};
 
+	// A node width read from text, as the editor can show it: 0 (the default width) stays, any other number goes into the
+	// range the inspector offers, and one that is not finite becomes the default.
+	f32 ClampStoredNodeWidth(f32 width);
+
 	// The content of an open material document (nodes in view order, so m_Nodes[i] is canvas node i).
 	DocumentFile DescribeDocumentFile(const MaterialDocument& document);
 	// Checks `file` against the catalogue (kinds exist, indices and socket positions are in range, no two links feed one input, the

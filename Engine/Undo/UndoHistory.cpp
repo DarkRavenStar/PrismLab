@@ -329,7 +329,7 @@ namespace undo
 
 		u32 AppendBytes(UndoHistory& history, std::span<const u8> bytes)
 		{
-			// Offsets are u32: a history past 4 GB of payload needs a step limit (PruneHistory).
+			// Offsets are u32: a history must be pruned (PruneHistory) before its payload reaches 4 GB.
 			CORE_ASSERT(history.m_Bytes.size() + bytes.size() < 0xffffffffull);
 			const u32 begin = static_cast<u32>(history.m_Bytes.size());
 			history.m_Bytes.insert(history.m_Bytes.end(), bytes.begin(), bytes.end());
@@ -564,13 +564,71 @@ namespace undo
 			return true;
 		}
 
-		// Unlinks from `parent`, the state before the current one, the branches that do not fit under the step limit beside
+		// What a part of the tree holds once PruneHistory has rebuilt it (with a packed arena).
+		struct TreeCost
+		{
+			u32 m_StepCount = 0; // its root included
+			u64 m_ByteCount = 0; // step rows, change rows and payload, as HistoryBytes counts them
+		};
+
+		// The size a tree may have: UndoHistory's limits, or the lower byte mark a prune goes down to.
+		struct PruneLimits
+		{
+			u32 m_StepLimit = NO_STEP_LIMIT;
+			u64 m_ByteLimit = DEFAULT_BYTE_LIMIT;
+		};
+
+		TreeCost AddCost(const TreeCost& first, const TreeCost& second)
+		{
+			return
+			{
+				.m_StepCount = first.m_StepCount + second.m_StepCount,
+				.m_ByteCount = first.m_ByteCount + second.m_ByteCount,
+			};
+		}
+
+		// True when a tree of this cost is within the step limit (which does not count the root) and the byte limit.
+		bool IsWithinLimits(const PruneLimits& limits, const TreeCost& tree)
+		{
+			const bool isWithinStepLimit =
+				limits.m_StepLimit == NO_STEP_LIMIT || tree.m_StepCount - 1 <= limits.m_StepLimit;
+			return isWithinStepLimit && tree.m_ByteCount <= limits.m_ByteLimit;
+		}
+
+		// The bytes of one step's change rows and of their old and new values.
+		u64 StepChangeBytes(const UndoHistory& history, u32 step)
+		{
+			u64 byteCount = 0;
+			for (const UndoChange& change : StepChanges(history, step))
+			{
+				byteCount += sizeof(UndoChange) + change.m_OldSize + change.m_NewSize;
+			}
+			return byteCount;
+		}
+
+		// The tree that stays when `root` becomes the root: its subtree without its own changes, which are forgotten.
+		TreeCost CostAsRoot(const UndoHistory& history, std::span<const TreeCost> subtrees, u32 root)
+		{
+			return
+			{
+				.m_StepCount = subtrees[root].m_StepCount,
+				.m_ByteCount = subtrees[root].m_ByteCount - StepChangeBytes(history, root),
+			};
+		}
+
+		// Unlinks from `parent`, the state before the current one, the branches that do not fit under the limits beside
 		// the current state's: newer branches are kept first, and from the first that does not fit all older ones go.
+		// `kept` is the cost of `parent` as the root with only the current state's branch.
 		// Returns one flag per step, set on the first step of each unlinked branch.
-		std::vector<u8> UnlinkOldestBranches(UndoHistory& history, u32 parent, std::span<const u32> subtreeSize)
+		std::vector<u8> UnlinkOldestBranches(
+			UndoHistory& history,
+			u32 parent,
+			std::span<const TreeCost> subtrees,
+			const PruneLimits& limits,
+			TreeCost kept
+		)
 		{
 			std::vector<u8> isUnlinked(history.m_Steps.size(), 0);
-			u32 room = history.m_StepLimit - subtreeSize[history.m_Current];
 			bool isFull = false;
 			u32 lastKept = NO_STEP;
 			u32 child = history.m_Steps[parent].m_FirstChild; // newest first
@@ -579,10 +637,11 @@ namespace undo
 			{
 				const u32 next = history.m_Steps[child].m_NextSibling;
 				const bool isCurrent = child == history.m_Current;
-				isFull = isFull || (!isCurrent && subtreeSize[child] > room);
+				const TreeCost withChild = AddCost(kept, subtrees[child]);
+				isFull = isFull || (!isCurrent && !IsWithinLimits(limits, withChild));
 				if (isCurrent || !isFull)
 				{
-					room -= isCurrent ? 0 : subtreeSize[child];
+					kept = isCurrent ? kept : withChild;
 					u32& link = lastKept == NO_STEP ? history.m_Steps[parent].m_FirstChild
 						: history.m_Steps[lastKept].m_NextSibling;
 					link = child;
@@ -624,6 +683,7 @@ namespace undo
 		const bool wasModified = IsModified(history);
 		const u64 startTicks = history.m_StartTicks;
 		const u32 stepLimit = history.m_StepLimit;
+		const u64 byteLimit = history.m_ByteLimit;
 		u32 nextStepId = history.m_NextStepId;
 		UndoStep root = MakeRoot();
 		if (nextStepId > 1)
@@ -635,6 +695,7 @@ namespace undo
 		history.m_NextStepId = nextStepId;
 		history.m_StartTicks = startTicks;
 		history.m_StepLimit = stepLimit;
+		history.m_ByteLimit = byteLimit;
 		history.m_Steps[ROOT_STEP].m_TimeMs = NowMs(history);
 		if (wasModified)
 		{
@@ -647,18 +708,41 @@ namespace undo
 		history.m_StepLimit = limit;
 	}
 
+	void SetByteLimit(UndoHistory& history, u64 limit)
+	{
+		history.m_ByteLimit = limit;
+	}
+
 	u32 PruneHistory(UndoHistory& history, std::span<const DomainBinding> bindings)
 	{
 		const u32 stepCount = static_cast<u32>(history.m_Steps.size());
-		if (history.m_StepLimit == NO_STEP_LIMIT || history.m_OpenDepth > 0 || stepCount - 1 <= history.m_StepLimit)
+		const TreeCost held = { .m_StepCount = stepCount, .m_ByteCount = HistoryBytes(history) };
+		const PruneLimits limits = { .m_StepLimit = history.m_StepLimit, .m_ByteLimit = history.m_ByteLimit };
+		if (history.m_OpenDepth > 0 || IsWithinLimits(limits, held))
 		{
 			return 0;
 		}
-		// Steps are appended after their parent, so one backward pass gives every subtree size.
-		std::vector<u32> subtreeSize(stepCount, 1);
+		// What the tree is cut down to: below the byte limit once that is passed, so rebuilds stay rare.
+		PruneLimits target = limits;
+		if (held.m_ByteCount > limits.m_ByteLimit)
+		{
+			target.m_ByteLimit -= limits.m_ByteLimit / BYTE_PRUNE_SLACK_DIVISOR;
+		}
+		std::vector<TreeCost> subtrees(stepCount);
+		for (u32 step = 0; step < stepCount; ++step)
+		{
+			subtrees[step] =
+			{
+				.m_StepCount = 1,
+				.m_ByteCount = sizeof(UndoStep) + StepChangeBytes(history, step),
+			};
+		}
+
+		// Steps are appended after their parent, so one backward pass adds up every subtree.
 		for (u32 step = stepCount - 1; step > ROOT_STEP; --step)
 		{
-			subtreeSize[history.m_Steps[step].m_Parent] += subtreeSize[step];
+			TreeCost& parent = subtrees[history.m_Steps[step].m_Parent];
+			parent = AddCost(parent, subtrees[step]);
 		}
 		// The way from the root to the current state, root first.
 		std::vector<u32> path;
@@ -668,13 +752,18 @@ namespace undo
 		}
 		std::reverse(path.begin(), path.end());
 		// The new root: the first state on the path whose subtree fits; when none does, the current state itself. It stops
-		// one state short when the current state and its redo side fit under the limit below that state: the current state
-		// then keeps its undo, and branches beside its own go instead.
+		// one state short when the current state and its redo side fit under the limits below that state, and always when
+		// the current state is the newest step: the current state then keeps its undo, and branches beside its own go
+		// instead.
+		const bool isCurrentNewest = history.m_Current == stepCount - 1;
+		const std::size_t deepestIndex = isCurrentNewest && path.size() > 1 ? path.size() - 2 : path.size() - 1;
+		const TreeCost parentRow = { .m_StepCount = 1, .m_ByteCount = sizeof(UndoStep) };
+		const TreeCost currentBelowParent = AddCost(parentRow, subtrees[history.m_Current]);
 		std::size_t pathIndex = 0;
-		while (pathIndex + 1 < path.size() && subtreeSize[path[pathIndex]] - 1 > history.m_StepLimit)
+		while (pathIndex < deepestIndex && !IsWithinLimits(target, CostAsRoot(history, subtrees, path[pathIndex])))
 		{
 			const bool isNextCurrent = pathIndex + 2 == path.size();
-			if (isNextCurrent && subtreeSize[history.m_Current] <= history.m_StepLimit)
+			if (isNextCurrent && IsWithinLimits(limits, currentBelowParent))
 			{
 				break;
 			}
@@ -683,9 +772,10 @@ namespace undo
 		}
 		const u32 newRoot = path[pathIndex];
 		std::vector<u8> isDroppedBranch(stepCount, 0);
-		if (newRoot == history.m_Steps[history.m_Current].m_Parent && subtreeSize[newRoot] - 1 > history.m_StepLimit)
+		if (newRoot == history.m_Steps[history.m_Current].m_Parent &&
+			!IsWithinLimits(target, CostAsRoot(history, subtrees, newRoot)))
 		{
-			isDroppedBranch = UnlinkOldestBranches(history, newRoot, subtreeSize);
+			isDroppedBranch = UnlinkOldestBranches(history, newRoot, subtrees, target, currentBelowParent);
 		}
 		std::vector<u32> newIndex(stepCount, NO_STEP); // old step -> new step, NO_STEP when dropped
 		u32 keptCount = 0;
@@ -696,7 +786,11 @@ namespace undo
 				newIndex[step] = keptCount++;
 			}
 		}
-		if (keptCount == stepCount)
+		// A drag over a value that changes its size leaves holes in the arena: above the byte limit the tables are
+		// rebuilt to pack them, even when no step goes.
+		const bool hasHolesToPack =
+			held.m_ByteCount > history.m_ByteLimit && held.m_ByteCount > subtrees[ROOT_STEP].m_ByteCount;
+		if (keptCount == stepCount && !hasHolesToPack)
 		{
 			return 0;
 		}
@@ -754,6 +848,7 @@ namespace undo
 		pruned.m_Saved = history.m_Saved == NO_STEP ? NO_STEP : newIndex[history.m_Saved];
 		pruned.m_StartTicks = history.m_StartTicks;
 		pruned.m_StepLimit = history.m_StepLimit;
+		pruned.m_ByteLimit = history.m_ByteLimit;
 		pruned.m_NextStepId = history.m_NextStepId;
 		history = std::move(pruned);
 		return stepCount - keptCount;
