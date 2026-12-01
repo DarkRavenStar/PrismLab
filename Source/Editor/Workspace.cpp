@@ -16,6 +16,10 @@
 #include <utility>
 #include <vector>
 
+#include "imgui.h"
+
+#include "imgui_internal.h"
+
 #include "Core/Log.h"
 #include "Editor/DocumentFile.h"
 #include "Editor/FileHandling.h"
@@ -27,14 +31,6 @@
 #include "Editor/NodeSettingsInspector.h"
 #include "Profile/Profile.h"
 #include "Render/ModelAsset.h"
-#ifdef PRISMLAB_WITH_ENTITIES
-#include "Entities/World.h"
-#include "Scene/Entity/EntityMirror.h"
-#endif
-#include "imgui.h"
-
-#include "imgui_internal.h"
-
 #include "Ui/Theme.h"
 #include "Ui/Tooltip.h"
 #include "Ui/ValueDrag.h"
@@ -679,7 +675,6 @@ namespace editor
 			); // a tab beside the Log (not the Outliner: it stays visible)
 			ImGui::DockBuilderDockWindow("Renderer Stress", bottom);
 			ImGui::DockBuilderDockWindow("Model Viewer", bottom);
-			ImGui::DockBuilderDockWindow("entity store Schedule", bottom);
 			ImGui::DockBuilderDockWindow("Frame Graph", bottom); // a tab beside the log
 			ImGui::DockBuilderDockWindow("Graph", center);
 			if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(center))
@@ -2442,11 +2437,6 @@ namespace editor
 				"model-viewer",
 				"model-viewer-graph",
 				"palette",
-#ifdef PRISMLAB_WITH_ENTITIES
-				"schedule",
-				"schedule-history",
-				"schedule-timeline",
-#endif
 				"search",
 				"stress",
 				"stress-3d",
@@ -2507,17 +2497,6 @@ namespace editor
 			{
 				ImGui::SetWindowFocus("Frame Graph");
 			}
-#ifdef PRISMLAB_WITH_ENTITIES
-			else if (std::strncmp(workspace.m_Options.m_OpenPanel, "schedule", 8) == 0)
-			{
-				// "schedule", "schedule-timeline" or "schedule-history": the tab to show first.
-				workspace.m_SchedulePanel.m_StartupTab =
-					std::strcmp(workspace.m_Options.m_OpenPanel, "schedule-timeline") == 0  ? 2
-					: std::strcmp(workspace.m_Options.m_OpenPanel, "schedule-history") == 0 ? 3
-																							: -1;
-				ImGui::SetWindowFocus("entity store Schedule");
-			}
-#endif
 			else if (std::strcmp(workspace.m_Options.m_OpenPanel, "history") == 0)
 			{
 				ImGui::SetWindowFocus("History");
@@ -2550,21 +2529,6 @@ namespace editor
 
 		// ---------------------------------------------------------------------------------------------------------------------
 		// History panel and guided tour
-
-		// The "entity store Schedule" window: the schedule of the world the entity store scene backend runs (none on the DOD backend).
-		void DrawEntitySchedule(Workspace& workspace)
-		{
-#ifdef PRISMLAB_WITH_ENTITIES
-			scene::EntityMirror* mirror = workspace.m_OutlinerPanel.m_Scene.m_Runtime.m_EntityMirror.m_Mirror;
-			DrawSchedulePanel
-			(
-				workspace.m_SchedulePanel,
-				mirror != nullptr ? &entities::GetSchedule(mirror->m_Scene.m_World) : nullptr
-			);
-#else
-			MARK_UNUSED(workspace);
-#endif
-		}
 
 		void DrawHistoryWindow(Workspace& workspace)
 		{
@@ -3504,35 +3468,6 @@ namespace editor
 		);
 		SetFrameGraph(workspace.m_FrameGraphPanel, MakeDemoFrameGraph(), false);
 		BindOutliner(workspace.m_OutlinerPanel, engine);
-		if (workspace.m_Options.m_SceneBackend[0] != '\0')
-		{
-			scene::SceneBackend backend = scene::DEFAULT_SCENE_BACKEND;
-			if (!scene::ParseSceneBackend(workspace.m_Options.m_SceneBackend, backend))
-			{
-				LogToWorkspace
-				(
-					workspace,
-					LogLevel::ERR,
-					"Unknown scene backend '%s', expected dod or entities",
-					workspace.m_Options.m_SceneBackend
-				);
-				workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
-			}
-			else if (backend == scene::SceneBackend::ENTITIES && !scene::IsEntityBackendAvailable())
-			{
-				LogToWorkspace(workspace, LogLevel::ERR, "This build has no entity store scene backend");
-				workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
-			}
-			scene::SetSceneBackend(workspace.m_OutlinerPanel.m_Scene, backend);
-		}
-		LogToWorkspace
-		(
-			workspace,
-			LogLevel::INFO,
-			"Scene: transform propagation on the %s backend%s",
-			scene::SceneBackendName(workspace.m_OutlinerPanel.m_Scene.m_Runtime.m_Backend),
-			scene::IsEntityBackendAvailable() ? "" : " (this build has no entity store backend)"
-		);
 		// The outliner starts with the viewer's built-in model; the viewer re-fills it when it loads a glTF file.
 		SetOutlinerModel
 		(
@@ -3648,7 +3583,6 @@ namespace editor
 				dockspace,
 				viewport,
 				std::strcmp(workspace.m_Options.m_OpenPanel, "framegraph") == 0 ||
-						std::strncmp(workspace.m_Options.m_OpenPanel, "schedule", 8) == 0 ||
 						std::strncmp(workspace.m_Options.m_OpenPanel, "stress", 6) == 0
 					? DOCK_BOTTOM_FRACTION_WIDE
 					: DOCK_BOTTOM_FRACTION
@@ -3669,7 +3603,6 @@ namespace editor
 		DrawLog(workspace);
 		DrawFrameGraphPanel(workspace.m_FrameGraphPanel);
 		DrawStressPanel(workspace.m_StressPanel);
-		DrawEntitySchedule(workspace);
 		workspace.m_ModelViewerPanel.m_HasGraphMaterial = workspace.m_Document->Material() != nullptr;
 		DrawModelViewerPanel(workspace.m_ModelViewerPanel);
 		UpdateOutliner(workspace.m_OutlinerPanel);

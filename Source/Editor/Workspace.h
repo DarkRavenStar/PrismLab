@@ -15,9 +15,6 @@
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/OutlinerPanel.h"
-#ifdef PRISMLAB_WITH_ENTITIES
-#include "Editor/SchedulePanel.h"
-#endif
 #include "Editor/Shortcuts.h"
 #include "Editor/StressPanel.h"
 #include "Editor/Tour.h"
@@ -51,7 +48,6 @@ namespace editor
 		f32 m_Zoom = 1.0f;
 		i32 m_FocusNode = -1;
 		bool m_ShouldResetLayout = false;     // rebuild the default dock layout even if imgui.ini has one
-		const char* m_SceneBackend = "";      // "dod" or "entities" (scene::SceneBackend); empty = the build's default
 		const char* m_TourFolder = "";        // folder of the bundled tours (<exe folder>/tours/), for Help > Tours
 		const char* m_TourPath = "";          // start this tour on the first frames (screenshots, demos)
 		i32 m_TourStepCount = 0;              // with m_TourPath: press Next this many times at start
@@ -165,10 +161,6 @@ namespace editor
 		// glTF + PBR + IBL viewer controls; the picture comes from the renderer (ModelViewerGpu.h)
 		ModelViewerPanel m_ModelViewerPanel;
 		OutlinerPanel m_OutlinerPanel; // the editor scene as a tree: select, rename, reparent, undo, save / load
-#ifdef PRISMLAB_WITH_ENTITIES
-		SchedulePanel
-			m_SchedulePanel; // the entity store schedule of the scene backend: systems, access, timeline, frame history
-#endif
 		FrameGraphPanel m_FrameGraphPanel; // the renderer's frame graph plan (demo until a live renderer feeds it)
 		undo::HistoryLayout m_HistoryLayout; // the History panel's rows, built again when the shown history changes
 		TourRun m_Tour; // the guided tour being played (Tour.h); m_Status IDLE when none

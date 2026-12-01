@@ -109,8 +109,8 @@ namespace
 		i32 m_WorkerThreadCount = -1; // --jobs N; -1 = hardware threads minus the main thread
 		bool m_HasScene = false;
 		const char* m_DemoName = "";
-		const char* m_RendererName =
-			nullptr; // --renderer: an SDL renderer driver name; "gpu" turns on the crisp MSDF canvas text
+		// --renderer: an SDL renderer driver name; "gpu" turns on the crisp MSDF canvas text
+		const char* m_RendererName = nullptr;
 		editor::WorkspaceOptions m_Workspace;
 	};
 
@@ -126,7 +126,10 @@ namespace
 		int* exitCode
 	)
 	{
-		const reflect::CommandLineTarget targets[] = { { "app", "editor::AppOptions", &storage } };
+		const reflect::CommandLineTarget targets[] =
+		{
+		    { "app", "editor::AppOptions", &storage },
+		};
 		const reflect::CommandLineAlias aliases[] =
 		{
 			{ "smoke", "app.is-smoke-run" },
@@ -146,7 +149,6 @@ namespace
 			{ "focus", "app.focus-node" },
 			{ "reset-layout", "app.should-reset-layout" },
 			{ "jobs", "app.worker-thread-count" },
-			{ "scene-backend", "app.scene-backend" },
 			{ "tour", "app.tour-path" },
 			{ "tour-steps", "app.tour-step-count" },
 		};
@@ -199,7 +201,6 @@ namespace
 		}
 		options.m_Workspace.m_FocusNode = storage.m_FocusNode;
 		options.m_Workspace.m_ShouldResetLayout = storage.m_ShouldResetLayout;
-		options.m_Workspace.m_SceneBackend = storage.m_SceneBackend.c_str();
 		options.m_Workspace.m_TourPath = storage.m_TourPath.c_str();
 		options.m_Workspace.m_TourStepCount = storage.m_TourStepCount;
 		options.m_WorkerThreadCount = storage.m_WorkerThreadCount;
@@ -361,8 +362,8 @@ int main(int argc, char** argv)
 	const bool usesMaterialNodes = options.m_IsSelfTest || isDemo;
 	if (usesMaterialNodes && !options.m_HasScene)
 	{
-		options.m_Workspace.m_Scene =
-			"material"; // the scripted checks address the nodes of the material scene by index
+		// the scripted checks address the nodes of the material scene by index
+		options.m_Workspace.m_Scene = "material";
 	}
 	const bool isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest || options.m_ScreenshotPath != nullptr;
 	// No question may stop a run that the command line drives (a --demo plays in a window).
@@ -744,7 +745,10 @@ int main(int argc, char** argv)
 			// Shown without the lock: SDL calls the callback from inside the call when it cannot show a dialog.
 			if (request != editor::FileRequest::NONE)
 			{
-				static const SDL_DialogFileFilter MATERIALX_FILTERS[] = { { "MaterialX (*.mtlx)", "mtlx" } };
+				static const SDL_DialogFileFilter MATERIALX_FILTERS[] =
+				{
+				    { "MaterialX (*.mtlx)", "mtlx" },
+				};
 				static const SDL_DialogFileFilter DOCUMENT_FILTERS[] =
 				{ { "PrismLab document (*.prismdoc)",
 																		   editor::DOCUMENT_FILE_EXTENSION } };

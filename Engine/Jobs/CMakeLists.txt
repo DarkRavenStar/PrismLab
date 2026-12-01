@@ -47,15 +47,6 @@ if(ENGINE_BUILD_TESTS)
     # under another combination with no rebuild (see JobPolicy in JobSystem.h and the "Job policy" section of README.md).
     engine_add_tests(engine_jobs_stress_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsStressTests.cpp)
 
-    # The debugger view (jobs.natvis): well-formed, in the schema subset the project's views use. JobsQueueRows in
-    # JobsTests.cpp reads a queue the way the view does.
-    find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    add_test(
-        NAME engine_jobs_natvis
-        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/../Entities/Tests/Generated/check_natvis.py"
-                "${CMAKE_CURRENT_SOURCE_DIR}/jobs.natvis"
-    )
-
     # The three benchmarks below compare the methods against each other, so they exist only with the variants.
     if(ENGINE_JOBS_ENABLE_VARIANTS)
         # Not a CTest test: prints numbers. Run build/<preset>/bin/<config>/jobs_bench [workers].

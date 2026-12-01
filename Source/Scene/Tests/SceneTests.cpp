@@ -30,21 +30,6 @@ using namespace scene;
 
 namespace
 {
-// prismlab_scene_tests runs every test on the DOD backend, prismlab_scene_on_entities_tests (CMake) on the entity store mirror: every scene of
-// this file comes from here, so both executables run the same checks against the same reference.
-#if defined(SCENE_TESTS_BACKEND_ENTITIES)
-	constexpr SceneBackend TEST_BACKEND = SceneBackend::ENTITIES;
-#else
-	constexpr SceneBackend TEST_BACKEND = SceneBackend::DOD;
-#endif
-
-	SceneTables NewTestScene()
-	{
-		SceneTables scene;
-		SetSceneBackend(scene, TEST_BACKEND);
-		return scene;
-	}
-
 	constexpr u32 RANDOM_SEED = 12345;
 	constexpr f32 MATRIX_TOLERANCE = 1e-4f;
 	constexpr u32 WORKER_THREADS = 4;
@@ -747,15 +732,8 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 	CHECK(!error.empty());
 
 	// The save goes through a temporary file: when it cannot finish, the old scene file stays as it was.
-	// Each backend's test executable gets its own folder: ctest runs prismlab_scene_tests and
-	// prismlab_scene_on_entities_tests in parallel in the same working directory.
-#if defined(SCENE_TESTS_BACKEND_ENTITIES)
-	const char* const folder = "scene_tests_atomic_entities";
-	const char* const path = "scene_tests_atomic_entities/scene.json";
-#else
 	const char* const folder = "scene_tests_atomic";
 	const char* const path = "scene_tests_atomic/scene.json";
-#endif
 	SetSaveBlocked(path, false); // a run that stopped half way may have left it blocked
 	std::filesystem::remove_all(folder);
 	std::filesystem::create_directories(folder);
@@ -1130,48 +1108,3 @@ TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
 	render::DestroyMeshTable(meshes);
 }
 
-// ------------------------------------------------------------------------------------------------ backend switch
-TEST_CASE("BackendSwitchGivesTheSameWorldsAtAnyDepth")
-{
-	Random random;
-	SceneTables dod;
-	SetSceneBackend(dod, SceneBackend::DOD);
-	SceneTables entities;
-	SetSceneBackend(entities, SceneBackend::ENTITIES);
-	BuildRandomScene(dod, random, 500);
-	random = Random{};
-	BuildRandomScene(entities, random, 500);
-	jobs::JobSystem jobs(WORKER_THREADS);
-	UpdateTransforms(dod, jobs);
-	UpdateTransforms(entities, jobs);
-	CHECK(SceneChecksum(dod) == SceneChecksum(entities));
-	CHECK(AllWorldsMatchReference(entities));
-	CHECK(entities.m_Runtime.m_EntityFallbackCount == (IsEntityBackendAvailable() ? 0u : 1u));
-
-	// Switching at run time recomputes every row on the new backend; the result is the same.
-	SetSceneBackend(dod, SceneBackend::ENTITIES);
-	UpdateTransforms(dod, jobs);
-	CHECK(SceneChecksum(dod) == SceneChecksum(entities));
-
-	// A 1000-level chain: the entity store hierarchy pass has no depth limit, so nothing falls back to the DOD kernel.
-	constexpr u32 DEEP_LEVELS = 1000;
-	SceneTables deep;
-	SetSceneBackend(deep, SceneBackend::ENTITIES);
-	NodeHandle tip = CreateNode(deep, { .m_Name = "0" });
-	for (u32 depth = 1; depth < DEEP_LEVELS; ++depth)
-	{
-		tip = CreateNode(deep, {
-		    .m_Parent = tip,
-		    .m_Local =
-		    {
-		        .m_Position = { 1.0f, 0.0f, 0.0f },
-		    },
-		});
-	}
-	UpdateTransforms(deep, jobs);
-	CHECK(deep.m_Runtime.m_EntityFallbackCount == (IsEntityBackendAvailable() ? 0u : 1u));
-	CHECK(WorldOf(deep, tip).m_Values[3] == static_cast<f32>(DEEP_LEVELS - 1));
-	SceneBackend parsed = SceneBackend::DOD;
-	CHECK((ParseSceneBackend("entities", parsed) && parsed == SceneBackend::ENTITIES));
-	CHECK(!ParseSceneBackend("archetype", parsed));
-}

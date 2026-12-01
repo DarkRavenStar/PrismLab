@@ -109,4 +109,3 @@ Everything works without it.
 
 ## Where next
 
-[The entity store](02-entities.md) keeps the same ideas (columns, stable handles) but lets entities carry different sets of components.

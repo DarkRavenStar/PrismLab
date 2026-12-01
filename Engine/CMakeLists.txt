@@ -1,5 +1,5 @@
 # Engine/CMakeLists.txt
-# Root of the engine libraries: engine::core, engine::doctest (tests), engine::platform, engine::profile, engine::jobs, engine::compress, engine::reflect, engine::undo, engine::graph, engine::ui, engine::entities. Use alone or as a submodule (add_subdirectory).
+# Root of the engine libraries. Use alone or as a submodule (add_subdirectory).
 cmake_minimum_required(VERSION 3.22)
 project(engine VERSION 0.1.0 LANGUAGES CXX)
 
@@ -50,11 +50,7 @@ if(ENGINE_CHECK_NO_EXCEPTIONS)
 endif()
 add_subdirectory(Compress)
 add_subdirectory(Graph)
-add_subdirectory(Entities)
 add_subdirectory(Reflect)
-if(ENGINE_BUILD_TESTS AND ENGINE_ENTITIES_SYSTEMS)
-    add_subdirectory(Entities/Tests/Generated)  # needs metagen_target() from Engine/Reflect, so it comes after it
-endif()
 add_subdirectory(Undo)
 if(ENGINE_BUILD_UI)
     if(NOT TARGET imgui AND ENGINE_IMGUI_DIR)

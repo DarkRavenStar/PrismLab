@@ -297,14 +297,11 @@ ctest --preset msvc
 |---|---|---|
 | `PRISMLAB_BUILD_APPS` | `ON` (`OFF` in `ohos-arm64`) | build the editor, the CLI and the renderer tool |
 | `PRISMLAB_BUILD_TESTS` | `ON` (`OFF` in the Android and OpenHarmony presets) | build the tests (engine tests included) |
-| `PRISMLAB_WITH_ENTITIES` | `ON` | build the entity store backend of the editor scene |
-| `PRISMLAB_SCENE_BACKEND` | `dod` | the scene backend the editor starts with: `dod` or `entities` (the editor's `--scene-backend` overrides it) |
 | `PRISMLAB_REQUIRE_DXC` | `OFF` | a missing DXC fails the shader step instead of skipping it |
 | `PRISMLAB_SANITIZE` | empty | `address`, `undefined`, `thread`, or a list; set by the sanitizer presets |
 | `ENGINE_PROFILER` | `tracy` | `tracy`, `native` (system trace markers and zone statistics only) or `off` |
 | `ENGINE_WARNINGS_AS_ERRORS` | `ON` | warnings fail the engine targets |
 
-Pass an option at configure time: `cmake --preset msvc -DPRISMLAB_SCENE_BACKEND=entities`.
 
 ## Environment variables
 

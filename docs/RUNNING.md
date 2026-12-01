@@ -92,7 +92,6 @@ python -I tools/scene_screenshots.py --compilers msvc                           
 
 `--after N` renders N frames before the picture is taken (default 8).
 `--open` takes `palette`, `search`, `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `schedule`, `schedule-timeline`, `schedule-history` (builds with the entity store scene backend), `stress`, `stress-3d` or `stress-viewport`.
-A headless run exits with 1 when the `--open` name is not one of these, the `--scene-backend` name is unknown or not in the build, or the `--tour` file cannot be played.
 The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
 
 ## Editor flags
@@ -114,7 +113,6 @@ Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones,
 | `--zoom Z`, `--focus N` | `--app.zoom`, `--app.focus-node` | first-frame view |
 | `--reset-layout` | `--app.should-reset-layout` | rebuild the default dock layout even when `imgui.ini` has one |
 | `--renderer NAME` | `--app.renderer-name` | SDL renderer: `gpu`, `software`, ...; headless runs default to `software` |
-| `--scene-backend dod\|entities` | `--app.scene-backend` | scene transform propagation on DOD tables or on the entity store |
 | `--jobs N` | `--app.worker-thread-count` | job system workers: `-1` = hardware threads minus one, `0` = everything on the main thread (easy to step through) |
 | `--tour FILE`, `--tour-steps N` | `--app.tour-path`, `--app.tour-step-count` | start a guided tour and press Next N times |
 | `--report-timing` | `--app.should-report-timing` | print frame timings at exit |

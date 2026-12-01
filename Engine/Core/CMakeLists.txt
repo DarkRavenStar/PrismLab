@@ -75,13 +75,6 @@ if(ENGINE_BUILD_TESTS)
         Tests/SimdMathTests.cpp Tests/MathIdentityTests.cpp Tests/MathKnownValueTests.cpp)
     target_compile_definitions(engine_core_simd_scalar_tests PRIVATE PRISMLAB_SIMD_FORCE_SCALAR=1)
 
-    # The debugger view (core.natvis): well-formed, in the schema subset the project's views use.
-    find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    add_test(
-        NAME engine_core_natvis
-        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/../Entities/Tests/Generated/check_natvis.py"
-                "${CMAKE_CURRENT_SOURCE_DIR}/core.natvis"
-    )
 endif()
 
 # Benchmark, not registered with CTest: the scalar reference against the SIMD paths of Core/Math.h.

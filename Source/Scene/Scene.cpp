@@ -10,9 +10,6 @@
 #include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 
-#if defined(PRISMLAB_WITH_ENTITIES)
-#include "Entity/EntityMirror.h"
-#endif
 
 namespace scene
 {
@@ -727,17 +724,6 @@ namespace scene
 		{
 			return;
 		}
-#if defined(PRISMLAB_WITH_ENTITIES)
-		if (scene.m_Runtime.m_Backend == SceneBackend::ENTITIES && PropagateWithEntity(scene, &jobs))
-		{
-			EndPropagation(scene);
-			return;
-		}
-#endif
-		if (scene.m_Runtime.m_Backend == SceneBackend::ENTITIES)
-		{
-			++scene.m_Runtime.m_EntityFallbackCount;
-		}
 		const PropagateColumns columns = MakePropagateColumns(scene);
 		const std::vector<u32>& starts = scene.m_Runtime.m_LevelStarts;
 		for (size_t level = 0; level + 1 < starts.size(); ++level)
@@ -770,111 +756,10 @@ namespace scene
 		{
 			return;
 		}
-#if defined(PRISMLAB_WITH_ENTITIES)
-		if (scene.m_Runtime.m_Backend == SceneBackend::ENTITIES && PropagateWithEntity(scene, nullptr))
-		{
-			EndPropagation(scene);
-			return;
-		}
-#endif
-		if (scene.m_Runtime.m_Backend == SceneBackend::ENTITIES)
-		{
-			++scene.m_Runtime.m_EntityFallbackCount;
-		}
 		const PropagateColumns columns = MakePropagateColumns(scene);
-		PropagateRows
-		(
-			columns,
-			0,
-			static_cast<u32>(scene.m_Parents.size())
-		); // level order: one pass over all rows is in order
+		// level order: one pass over all rows is in order
+		PropagateRows(columns, 0, static_cast<u32>(scene.m_Parents.size()));
 		EndPropagation(scene);
-	}
-
-	void SetSceneBackend(SceneTables& scene, SceneBackend backend)
-	{
-		SceneRuntime& runtime = scene.m_Runtime;
-		if (runtime.m_Backend == backend)
-		{
-			return;
-		}
-		runtime.m_Backend = backend;
-		runtime.m_EntityMirror = EntityMirrorSlot{}; // the next entity store update rebuilds it from the tables
-		MarkAllDirty(scene); // the new backend recomputes every row, so both start from the same state
-	}
-
-	bool ParseSceneBackend(const char* text, SceneBackend& out)
-	{
-		if (text == nullptr)
-		{
-			return false;
-		}
-		if (std::strcmp(text, "dod") == 0)
-		{
-			out = SceneBackend::DOD;
-			return true;
-		}
-		if (std::strcmp(text, "entities") == 0)
-		{
-			out = SceneBackend::ENTITIES;
-			return true;
-		}
-		return false;
-	}
-
-	const char* SceneBackendName(SceneBackend backend)
-	{
-		return backend == SceneBackend::ENTITIES ? "entities" : "dod";
-	}
-
-	bool IsEntityBackendAvailable()
-	{
-#if defined(PRISMLAB_WITH_ENTITIES)
-		return true;
-#else
-		return false;
-#endif
-	}
-
-	// ------------------------------------------------------------------------------------------------ entity store mirror slot
-	EntityMirrorSlot::EntityMirrorSlot(const EntityMirrorSlot& other)
-	{
-		MARK_UNUSED(other); // a cache: the copy builds its own
-	}
-
-	EntityMirrorSlot::EntityMirrorSlot(EntityMirrorSlot&& other) noexcept
-		: m_Mirror(other.m_Mirror)
-	{
-		other.m_Mirror = nullptr;
-	}
-
-	EntityMirrorSlot& EntityMirrorSlot::operator=(const EntityMirrorSlot& other)
-	{
-		if (this != &other)
-		{
-			*this = EntityMirrorSlot{};
-		}
-		return *this;
-	}
-
-	EntityMirrorSlot& EntityMirrorSlot::operator=(EntityMirrorSlot&& other) noexcept
-	{
-		if (this != &other)
-		{
-#if defined(PRISMLAB_WITH_ENTITIES)
-			DestroyEntityMirror(m_Mirror);
-#endif
-			m_Mirror = other.m_Mirror;
-			other.m_Mirror = nullptr;
-		}
-		return *this;
-	}
-
-	EntityMirrorSlot::~EntityMirrorSlot()
-	{
-#if defined(PRISMLAB_WITH_ENTITIES)
-		DestroyEntityMirror(m_Mirror);
-#endif
 	}
 
 	void MarkAllDirty(SceneTables& scene)

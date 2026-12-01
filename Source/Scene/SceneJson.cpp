@@ -9,9 +9,6 @@
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/Json.h"
-#if defined(PRISMLAB_WITH_ENTITIES)
-#include "Entities/ReflectedFieldTypes.h"
-#endif
 
 REFLECT_DECLARE_MODULE(prismlab_scene);
 
@@ -48,10 +45,6 @@ namespace scene
 	void RegisterSceneReflection(reflect::Registry& registry)
 	{
 		REFLECT_MODULE_FUNCTION(prismlab_scene)(registry);
-#if defined(PRISMLAB_WITH_ENTITIES)
-		// The field types of the reflected entity store rows (core::Affine, entities::EntityHandle); without them Finalize fails.
-		entities::AddReflectedFieldTypes(registry);
-#endif
 	}
 
 	const reflect::TypeInfo* SceneTablesType(const reflect::Registry& registry)

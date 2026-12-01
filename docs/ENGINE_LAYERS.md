@@ -265,7 +265,6 @@ Read: [Source/Material/README.md](../Source/Material/README.md).
 
 ## scene
 
-The editor scene (a node hierarchy with local and world transforms, visibility, selection, links to glTF nodes and to the renderer's instances) as DOD tables or as an entity store world behind one API; `--scene-backend dod|entities` switches at start.
 Read: [Source/Scene/README.md](../Source/Scene/README.md), [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md).
 
 ## The applications

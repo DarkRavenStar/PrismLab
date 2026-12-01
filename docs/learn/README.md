@@ -9,14 +9,13 @@ Each guide links to the code it explains, and the code points back at its guide.
 | Guide | Question it answers | Main header |
 |---|---|---|
 | [1. Data-oriented tables and handles](01-dod-tables-and-handles.md) | How are rows stored, and how does a name for a row survive reuse? | [HandlePool.h](../../Engine/Core/HandlePool.h) |
-| [2. The entity store](02-entities.md) | How do entities with different components, queries, and deferred changes work? | [Entity.h](../../Engine/Entities/Entity.h) |
 | [3. Metagen and reflection](03-metagen-and-reflection.md) | How does the engine know the fields of a struct without a runtime parser? | [Registry.h](../../Engine/Reflect/Registry.h) |
 | [4. The job system](04-job-system.md) | How does work move between threads, and why can a job wait without deadlock? | [JobSystem.h](../../Engine/Jobs/JobSystem.h) |
 | [5. The frame graph and the render backends](05-frame-graph-and-backends.md) | How is a frame planned, and how does one plan run on two GPU APIs? | [FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h) |
 | [6. The undo tree](06-undo-tree.md) | How can undo keep every branch, for every kind of data? | [UndoHistory.h](../../Engine/Undo/UndoHistory.h) |
 | [7. Importing assets](07-asset-import.md) | How do glTF and MaterialX files become plain tables safely? | [GltfImport.h](../../Source/Render/GltfImport.h) |
 
-Guides 1 to 4 are the foundation; 5 to 7 use them.
+Guide 1 is the data foundation; guides 3 and 4 explain the reflection and job systems used by later guides.
 Read them in order the first time, then jump to the one you need.
 
 ## The pattern of every guide
@@ -30,12 +29,12 @@ Read them in order the first time, then jump to the one you need.
 
 ## How the guides and the code point at each other
 
-- A guide links to code with an ordinary Markdown link and a line fragment, for example [`CommandOp`](../../Engine/Entities/CommandBuffer.h#L61).
+- A guide links to code with an ordinary Markdown link and a line fragment.
 - The main header of a subsystem points at its guide in the second line of the file:
 
   ```cpp
-  // Engine/Entities/Entity.h
-  // Guide: docs/learn/02-entities.md
+  // Engine/Core/HandlePool.h
+  // Guide: docs/learn/01-dod-tables-and-handles.md
   ```
 
   Paths are relative to the repository root (or to the file).
@@ -51,8 +50,7 @@ Without the extension:
   A path in a code comment is plain text there; copy it into the address bar after the branch name, or use the file finder (press `t` on a repository page).
 - In VS Code, press Ctrl+P, paste the path, and press Enter; then Ctrl+G and the line number jumps to the line.
   Any editor with a "go to file" command works the same way.
-- From a terminal, `code -g Engine/Entities/CommandBuffer.h:61` opens the file at the line (run it from the repository root).
-- The widely used alternative for code comments is a full link to the file on GitHub, for example `// https://github.com/<owner>/<repo>/blob/<commit>/docs/learn/02-entities.md`.
+- From a terminal, `code -g Engine/Core/HandlePool.h:36` opens the file at the line (run it from the repository root).
   It works in every editor and in a browser, but it breaks when the file moves and it is long, which is why the short relative form is the default here.
 
 ## Keeping the links true

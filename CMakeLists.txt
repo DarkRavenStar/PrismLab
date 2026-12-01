@@ -10,15 +10,6 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
 
 option(PRISMLAB_BUILD_APPS "Build Source/Editor and Source/Cli" ON)
 option(PRISMLAB_BUILD_TESTS "Build tests" ON)
-# The editor scene has two backends for its per-frame work (Source/Scene/README.md): DOD tables and an Engine/Entities mirror.
-# PRISMLAB_WITH_ENTITIES OFF leaves engine::entities out of the app (every scene runs DOD); PRISMLAB_SCENE_BACKEND is the default of a
-# new scene, and the editor's --scene-backend=dod|entities overrides it at run time.
-option(PRISMLAB_WITH_ENTITIES "Build the entity store scene backend (links engine::entities)" ON)
-set(PRISMLAB_SCENE_BACKEND "dod" CACHE STRING "Default scene backend: dod or entities")
-set_property(CACHE PRISMLAB_SCENE_BACKEND PROPERTY STRINGS dod entities)
-if(NOT PRISMLAB_SCENE_BACKEND MATCHES "^(dod|entities)$")
-    message(FATAL_ERROR "PRISMLAB_SCENE_BACKEND must be dod or entities, not '${PRISMLAB_SCENE_BACKEND}'")
-endif()
 
 enable_testing()
 include(cmake/Sanitizers.cmake)  # before any target: the flags apply to every target created after it
@@ -60,16 +51,6 @@ endif()
 
 add_subdirectory(Source)
 
-# The entity store creation lint (Engine/Entities/README.md, "Creating components"): the types marked in the scene's component headers
-# are created only as designated values handed to a creation call; a finding fails the build with file:line. The scene's
-# facade functions that take a new component value count as creation calls.
-file(GLOB_RECURSE prismlabComponentLintFiles CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Source/*.h" "${CMAKE_SOURCE_DIR}/Source/*.cpp")
-metagen_component_lint(
-    prismlab_component_lint
-    MARKED Source/Scene/Entity/EntityComponents.h Source/Scene/Transform.h
-    CREATION_CALLS CreateLight CreateCamera CreateProbe
-    FILES ${prismlabComponentLintFiles}
-)
 if(PRISMLAB_BUILD_TESTS)
     add_subdirectory(tests)
     add_subdirectory(docs/style)  # compiles and runs the coding standard examples

@@ -1145,9 +1145,6 @@ TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 	CHECK(!startupFailure({ .m_OpenPanel = "stressx" }).empty()); // only whole names count
 	CHECK(!startupFailure({ .m_OpenPanel = "model-viewer-" }).empty());
 	CHECK(!startupFailure({ .m_OpenPanel = "schedule-nothing" }).empty());
-	CHECK(!startupFailure({ .m_SceneBackend = "archetype" }).empty());
-	CHECK(startupFailure({ .m_OpenPanel = "stress-3d", .m_SceneBackend = "dod" }).empty());
-	CHECK(startupFailure({ .m_SceneBackend = "entities" }).empty() == scene::IsEntityBackendAvailable());
 
 	// A run of three frames, the shortest headless one, applies what was asked for.
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();

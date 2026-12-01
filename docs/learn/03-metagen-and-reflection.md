@@ -90,7 +90,7 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The build
 
-[`metagen_target`](../../Engine/Reflect/Cmake/Metagen.cmake#L44) is the CMake function: one custom command per target, outputs rewritten only when their bytes change, a depfile and a cache so a warm build costs one `stat` per input.
+[`metagen_target`](../../Engine/Reflect/Cmake/Metagen.cmake#L32) is the CMake function: one custom command per target, outputs rewritten only when their bytes change, a depfile and a cache so a warm build costs one `stat` per input.
 The render core uses it in [Source/Render/CMakeLists.txt](../../Source/Render/CMakeLists.txt#L38).
 Registration is an explicit function, `MetaRegister_<target>(registry)`, never a static constructor that the linker could drop; hot reload just calls it again.
 
