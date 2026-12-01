@@ -84,9 +84,9 @@ glTF and the renderer.
 There are two ways from the scene to the renderer, and the editor uses the second:
 
 - `ExtractToInstances` adds, moves and removes rows of a `render::InstanceTable`.
-  Only tests call it, and only tests and the entity store benchmark attach render tables to an `EntityScene` (`AttachRenderTables`), its own extraction.
+  Only tests call it.
 - `ExportInstanceWorlds` writes one world matrix and one visibility flag per model instance, and `render::ViewerSetInstanceTransforms` hands them to the model viewer.
-  The editor does this when the scene's transform version changes ([../Editor/ModelViewerGpu.cpp](../Editor/ModelViewerGpu.cpp)), with either backend.
+  The editor does this when the scene's transform version changes ([../Editor/ModelViewerGpu.cpp](../Editor/ModelViewerGpu.cpp)).
 
 ```cpp
 #include <Scene/ModelScene.h>

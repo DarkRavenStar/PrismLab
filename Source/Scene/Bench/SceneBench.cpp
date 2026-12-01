@@ -11,9 +11,8 @@
 // found four ways: (A) parent row index, the shipped layout; (B) parent slot of a handle, one extra indirection through the slot
 // table; (C) parent handle (slot + generation), checked against the slot's generation; (D) no level order, each node walks to its
 // root (the cost of not keeping rows sorted). All four produce the same matrices (checked by checksum).
-// node created and destroyed, each followed by UpdateTransforms (the DOD flush re-sorts rows, the entity store mirror is rebuilt).
-// mirror between them: the same tree and columns, timing Update alone (the edits before it are not timed). "same" compares
-// its world matrices with the DOD kernel's.
+// Part 3 measures a structural edit: one node created and destroyed, each followed by UpdateTransforms (the flush
+// re-sorts rows).
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -24,7 +23,6 @@
 
 #include "Jobs/JobSystem.h"
 #include "Scene/Scene.h"
-
 
 using namespace scene;
 
@@ -164,8 +162,7 @@ namespace
 		const u64 checksum = SceneChecksum(scene);
 		std::printf
 		(
-			"%s %-12s %8u nodes %4u levels | serial full %8.3f ms |",
-			"dod",
+			"%-12s %8u nodes %4u levels | serial full %8.3f ms |",
 			ShapeName(shape),
 			count,
 			LevelCount(scene),
@@ -216,15 +213,8 @@ namespace
 		}
 		MarkAllDirty(scene);
 		UpdateTransformsSerial(scene);
-		std::printf
-		(
-			" %s%s\n",
-			SceneChecksum(scene) == checksum ? "same" : "DIFFERENT",
-			""
-		);
+		std::printf(" %s\n", SceneChecksum(scene) == checksum ? "same" : "DIFFERENT");
 	}
-
-
 
 	// ------------------------------------------------------------------------------------------------ part 3
 	// One structural edit pair per sample: create a node under a root, propagate, destroy it, propagate.
@@ -247,13 +237,11 @@ namespace
 		);
 		std::printf
 		(
-			"%s %-12s %8u nodes | %uw create+propagate+destroy+propagate %9.3f ms%s\n",
-			"dod",
+			"%-12s %8u nodes | %uw create+propagate+destroy+propagate %9.3f ms\n",
 			ShapeName(shape),
 			count,
 			workers,
-			edit,
-			""
+			edit
 		);
 	}
 
@@ -517,8 +505,6 @@ int main(int argc, char** argv)
 	u32 repeat = DEFAULT_REPEAT;
 	std::vector<u32> sizes = { 10000, 100000, 1000000 };
 	std::vector<u32> workers = { 0, 4, 8 };
-	
-
 	for (int i = 1; i + 1 < argc; i += 2)
 	{
 		if (std::strcmp(argv[i], "--repeat") == 0)
@@ -535,8 +521,6 @@ int main(int argc, char** argv)
 			workers = ParseList(argv[i + 1]);
 			if (workers.empty()) { std::printf("invalid --workers list\n"); return 1; }
 		}
-
-		}
 	}
 	const Shape shapes[] = { Shape::FLAT, Shape::WIDE, Shape::NARROW, Shape::CHAINS };
 	std::printf
@@ -550,7 +534,6 @@ int main(int argc, char** argv)
 		for (Shape shape : shapes)
 		{
 			RunShipped(shape, size, repeat, workers);
-
 		}
 	}
 	std::printf("\nPart 2: how the parent matrix is found, full recompute, ms\n");

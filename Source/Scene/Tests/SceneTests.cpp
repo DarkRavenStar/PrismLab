@@ -178,7 +178,7 @@ namespace
 TEST_CASE("RandomScenesKeepTheHierarchyInvariants")
 {
 	Random random;
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 500);
 	FlushStructure(scene);
 	SceneCheck check = CheckInvariants(scene);
@@ -221,7 +221,7 @@ TEST_CASE("RandomScenesKeepTheHierarchyInvariants")
 
 TEST_CASE("SetParentRefusesSelfCycleStaleAndTooDeep")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
 	const NodeHandle b = CreateNode(scene, { .m_Parent = a, .m_Name = "b" });
 	const NodeHandle c = CreateNode(scene, { .m_Parent = b, .m_Name = "c" });
@@ -236,7 +236,7 @@ TEST_CASE("SetParentRefusesSelfCycleStaleAndTooDeep")
 	CHECK(!CreateNode(scene, { .m_Parent = b }).m_Generation); // stale parent -> null handle
 
 	// A chain as deep as allowed; one more level is refused, by Create and by SetParent.
-	SceneTables chain = NewTestScene();
+	SceneTables chain;
 	NodeHandle tip = CreateNode(chain, { .m_Name = "0" });
 	for (u32 depth = 1; depth < MAX_HIERARCHY_DEPTH; ++depth)
 	{
@@ -250,7 +250,7 @@ TEST_CASE("SetParentRefusesSelfCycleStaleAndTooDeep")
 
 TEST_CASE("HandlesGoStaleOnDestroyAndSlotsAreReused")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	const NodeHandle first = CreateNode(scene, { .m_Name = "first" });
 	const NodeHandle child = CreateNode(scene, { .m_Parent = first, .m_Name = "child" });
 	DestroyNode(scene, first);
@@ -267,7 +267,7 @@ TEST_CASE("HandlesGoStaleOnDestroyAndSlotsAreReused")
 TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 {
 	Random random;
-	SceneTables batch = NewTestScene();
+	SceneTables batch;
 	const std::vector<NodeHandle> nodes = BuildRandomScene(batch, random, 300);
 	FlushStructure(batch);
 	for (u32 row = 0; row < batch.m_Parents.size(); ++row)
@@ -315,7 +315,7 @@ TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 TEST_CASE("PropagationMatchesTheSerialReferenceInlineAndWithWorkers")
 {
 	Random random;
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	// Wide enough that levels pass PARALLEL_LEVEL_MIN_ROWS: 30000 nodes, most with a parent among the first 3000.
 	std::vector<NodeHandle> nodes;
 	for (u32 i = 0; i < 30000; ++i)
@@ -348,7 +348,7 @@ TEST_CASE("PropagationMatchesTheSerialReferenceInlineAndWithWorkers")
 TEST_CASE("OnlyTheSubtreeOfAnEditedNodeIsRecomputed")
 {
 	Random random;
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	const std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 2000);
 	jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
 	UpdateTransforms(scene, jobs);
@@ -385,7 +385,7 @@ TEST_CASE("OnlyTheSubtreeOfAnEditedNodeIsRecomputed")
 
 TEST_CASE("VisibilityIncludesAncestors")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	const NodeHandle parent = CreateNode(scene, { .m_Name = "parent" });
 	const NodeHandle child = CreateNode(scene, { .m_Parent = parent, .m_Name = "child" });
 	jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
@@ -403,7 +403,7 @@ TEST_CASE("VisibilityIncludesAncestors")
 TEST_CASE("SelectionFollowsRowsThroughReorders")
 {
 	Random random;
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	const std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 200);
 	SetSelected(scene, nodes[3], true);
 	SetSelected(scene, nodes[150], true);
@@ -422,7 +422,7 @@ TEST_CASE("SelectionFollowsRowsThroughReorders")
 
 TEST_CASE("TransformVersionIgnoresSelectionAndNames")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	const NodeHandle parent = CreateNode(scene, { .m_Name = "parent" });
 	const NodeHandle child = CreateNode(scene, { .m_Parent = parent, .m_Name = "child" });
 	UpdateTransformsSerial(scene);
@@ -502,7 +502,7 @@ TEST_CASE("SceneRoundTripsThroughReflectedJson")
 	SceneRegistry registry;
 	REQUIRE(registry.m_IsReady);
 	Random random;
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	std::vector<NodeHandle> nodes = BuildRandomScene(scene, random, 1000);
 	SetVisible(scene, nodes[7], false);
 	SetName(scene, nodes[8], "quote \" and \\ and \n newline");
@@ -512,7 +512,7 @@ TEST_CASE("SceneRoundTripsThroughReflectedJson")
 
 	const std::string text = SceneToJson(scene, registry.m_Registry);
 	REQUIRE(!text.empty());
-	SceneTables loaded = NewTestScene();
+	SceneTables loaded;
 	const SceneCheck result = SceneFromJson(loaded, text, registry.m_Registry);
 	CHECK_MESSAGE(result.m_IsValid, result.m_Message.c_str());
 	UpdateTransforms(loaded, jobs);
@@ -540,7 +540,7 @@ TEST_CASE("SceneFileRecordsItsTransformLayout")
 {
 	SceneRegistry registry;
 	REQUIRE(registry.m_IsReady);
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	CreateNode(scene, { .m_Name = "a" });
 	const std::string text = SceneToJson(scene, registry.m_Registry);
 	const u64 layout = reflect::LayoutHashOf(*reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent"));
@@ -548,13 +548,13 @@ TEST_CASE("SceneFileRecordsItsTransformLayout")
 	const std::string written = "\"m_LocalsLayoutHash\":" + std::to_string(layout);
 	REQUIRE(text.find(written) != std::string::npos);
 
-	SceneTables same = NewTestScene();
+	SceneTables same;
 	const SceneCheck sameResult = SceneFromJson(same, text, registry.m_Registry);
 	CHECK((sameResult.m_IsValid && sameResult.m_Message.empty()));
 
 	std::string changed = text;
 	changed.replace(changed.find(written), written.size(), "\"m_LocalsLayoutHash\":12345");
-	SceneTables migrated = NewTestScene();
+	SceneTables migrated;
 	const SceneCheck changedResult = SceneFromJson(migrated, changed, registry.m_Registry);
 	CHECK(changedResult.m_IsValid);
 	CHECK(changedResult.m_Message.find("migrated") != std::string::npos);
@@ -563,7 +563,7 @@ TEST_CASE("SceneFileRecordsItsTransformLayout")
 
 	std::string old = text;
 	old.replace(old.find(written), written.size(), "\"m_LocalsLayoutHash\":0");
-	SceneTables oldFile = NewTestScene();
+	SceneTables oldFile;
 	const SceneCheck oldResult = SceneFromJson(oldFile, old, registry.m_Registry);
 	CHECK((oldResult.m_IsValid && oldResult.m_Message.empty()));
 }
@@ -572,7 +572,7 @@ TEST_CASE("BadSceneFilesAreRefusedAndLeaveTheSceneAlone")
 {
 	SceneRegistry registry;
 	REQUIRE(registry.m_IsReady);
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	const NodeHandle keep = CreateNode(scene, { .m_Name = "keep" });
 	const char* const badFiles[] =
 	{
@@ -620,13 +620,13 @@ TEST_CASE("ASceneSavedWithAZeroRotationLoadsWithTheIdentity")
 {
 	SceneRegistry registry;
 	REQUIRE(registry.m_IsReady);
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	LocalTransformComponent zero;
 	zero.m_Rotation[3] = 0.0f;
 	CreateNode(scene, { .m_Name = "zero", .m_Local = zero });
 	const std::string text = SceneToJson(scene, registry.m_Registry);
 
-	SceneTables loaded = NewTestScene();
+	SceneTables loaded;
 	const SceneCheck result = SceneFromJson(loaded, text, registry.m_Registry);
 	REQUIRE(result.m_IsValid);
 	REQUIRE(loaded.m_Locals.size() == 1);
@@ -722,7 +722,7 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 {
 	SceneRegistry registry;
 	REQUIRE(registry.m_IsReady);
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	CreateNode(scene, { .m_Name = "keep" });
 	// A null error pointer is allowed: a failure path that writes through it crashes here.
 	CHECK(!LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", nullptr));
@@ -784,7 +784,7 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 // ------------------------------------------------------------------------------------------------ history
 TEST_CASE("RenameReparentAndTransformEditsUndoAndRedo")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	SceneHistory history;
 	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
 	const NodeHandle b = CreateNode(scene, { .m_Name = "b" });
@@ -826,7 +826,7 @@ TEST_CASE("RenameReparentAndTransformEditsUndoAndRedo")
 
 TEST_CASE("GroupedEditsUndoAsOneStep")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	SceneHistory history;
 	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
 	const NodeHandle b = CreateNode(scene, { .m_Name = "b" });
@@ -849,7 +849,7 @@ TEST_CASE("GroupedEditsUndoAsOneStep")
 
 TEST_CASE("SceneEditsKeepTheOldBranchAndJumpBetweenBranches")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	SceneHistory history;
 	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
 	CHECK(EditRename(scene, history, a, "first")); // step 1
@@ -869,7 +869,7 @@ TEST_CASE("SceneEditsKeepTheOldBranchAndJumpBetweenBranches")
 
 TEST_CASE("ContinuedSceneEditsMakeOneStepAndAFreshEditStartsAnother")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	SceneHistory history;
 	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
 	LocalTransformComponent local;
@@ -899,7 +899,7 @@ TEST_CASE("ContinuedSceneEditsMakeOneStepAndAFreshEditStartsAnother")
 
 TEST_CASE("ClearHistoryMakesTheCurrentSceneTheRoot")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	SceneHistory history;
 	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
 	CHECK(EditSetVisible(scene, history, a, false));
@@ -912,7 +912,7 @@ TEST_CASE("ClearHistoryMakesTheCurrentSceneTheRoot")
 
 TEST_CASE("SceneHistoryPrunesTheOldestStepsPastTheLimit")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	SceneHistory history;
 	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
 	undo::SetStepLimit(history.m_Undo, 5);
@@ -934,7 +934,7 @@ TEST_CASE("SceneHistoryPrunesTheOldestStepsPastTheLimit")
 
 TEST_CASE("RefusedReparentRecordsNothing")
 {
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	SceneHistory history;
 	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
 	const NodeHandle b = CreateNode(scene, { .m_Parent = a, .m_Name = "b" });
@@ -964,7 +964,7 @@ TEST_CASE("GltfNodesFillTheSceneAndMatchTheImportedWorlds")
 	CHECK((model.m_Nodes[1].m_Parent == 0 && model.m_Nodes[0].m_Parent == render::NO_INDEX));
 	CHECK(model.m_Nodes[1].m_Name == "child");
 
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	std::vector<NodeHandle> handles;
 	CHECK(FillSceneFromModel(scene, model, &handles) == 3);
 	jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
@@ -1000,7 +1000,7 @@ TEST_CASE("ModelNodesPastTheDepthLimitAreLeftOutWithTheirDescendantsOnly")
 	model.m_Instances[0].m_Node = MAX_HIERARCHY_DEPTH;
 	model.m_Instances[1].m_Node = MAX_HIERARCHY_DEPTH;
 
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	std::vector<NodeHandle> handles;
 	CHECK(FillSceneFromModel(scene, model, &handles) == MAX_HIERARCHY_DEPTH + 2);
 	CHECK(handles[MAX_HIERARCHY_DEPTH - 1].m_Generation != 0);
@@ -1019,7 +1019,7 @@ TEST_CASE("ModelNodesPastTheDepthLimitAreLeftOutWithTheirDescendantsOnly")
 TEST_CASE("BuiltInModelsBecomeARootWithOneNodePerInstance")
 {
 	const render::ModelAsset model = render::MakeMaterialGridModel(3, 2);
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	CHECK(FillSceneFromModel(scene, model) == 1 + model.m_Instances.size());
 	jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
 	UpdateTransforms(scene, jobs);
@@ -1051,7 +1051,7 @@ TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
 								   .m_DefaultMaterial = material };
 	render::InstanceTable instances;
 
-	SceneTables scene = NewTestScene();
+	SceneTables scene;
 	std::vector<NodeHandle> handles;
 	FillSceneFromModel(scene, model, &handles);
 	jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
@@ -1107,4 +1107,3 @@ TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
 	render::DestroyMaterialTable(materials);
 	render::DestroyMeshTable(meshes);
 }
-
