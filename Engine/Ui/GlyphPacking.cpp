@@ -41,13 +41,14 @@ namespace ui
 				rect.m_IsPacked = true;
 				continue;
 			}
-			if (cursorX + rect.m_Width > atlasWidth)
+			// The spacing counts at the right and bottom edges too: a sample just outside a cell stays in the atlas.
+			if (cursorX + rect.m_Width + spacing > atlasWidth)
 			{
 				cursorX = 0;
 				cursorY += shelfHeight + spacing;
 				shelfHeight = 0;
 			}
-			if (cursorX + rect.m_Width > atlasWidth || cursorY + rect.m_Height > atlasHeight)
+			if (cursorX + rect.m_Width + spacing > atlasWidth || cursorY + rect.m_Height + spacing > atlasHeight)
 			{
 				allFit = false;
 				continue;

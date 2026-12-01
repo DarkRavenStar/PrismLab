@@ -5,11 +5,14 @@
 // handles, same values), groups, redo clearing, Validate for each error kind, slot reuse without history, and table growth.
 #include <algorithm>
 #include <cstring>
+#include <iterator>
+#include <limits>
 #include <vector>
 
 #include "doctest/doctest.h"
 
 #include "Graph/Graph.h"
+#include "Graph/HandlePoolLifecycle.h"
 
 namespace
 {
@@ -153,6 +156,14 @@ namespace
 			return false;
 		}
 		std::vector<NodeHandle> nodes(order.begin(), order.end());
+		// With the right length, live handles that never repeat are every live node once.
+		for (auto at = nodes.begin(); at != nodes.end(); ++at)
+		{
+			if (!graph::IsValid(g, *at) || std::find(at + 1, nodes.end(), *at) != nodes.end())
+			{
+				return false;
+			}
+		}
 		std::vector<LinkHandle> links;
 		graph::ListLinks(g, links);
 		for (LinkHandle link : links)
@@ -353,6 +364,20 @@ TEST_CASE("StaleHandlesAreDetected")
 	{
 		CHECK((node != a && graph::IsValid(g, node)));
 	}
+	graph::DestroyGraph(g);
+}
+
+TEST_CASE("TopologicalOrderCheckRejectsRepeatedAndStaleNodes")
+{
+	graph::Graph g = MakeGraph();
+	const NodeHandle a = AddMath(g);
+	const NodeHandle b = AddMath(g);
+	const NodeHandle both[] = { b, a };
+	const NodeHandle repeated[] = { a, a };
+	const NodeHandle withStale[] = { a, NodeHandle{} };
+	CHECK(IsTopologicalOrder(g, both));
+	CHECK(!IsTopologicalOrder(g, repeated));
+	CHECK(!IsTopologicalOrder(g, withStale));
 	graph::DestroyGraph(g);
 }
 
@@ -625,16 +650,78 @@ TEST_CASE("CancelCommandGroupRevertsAddsAndRemovesAndFreesTheRows")
 	const Snapshot before = Take(g);
 	graph::BeginCommandGroup(g);
 	const NodeHandle c = AddMath(g);
-	REQUIRE(Link(g, a, c) == Error::NONE);
+	const SocketHandle cSockets[] = { In(g, c, 0), In(g, c, 1), Out(g, c) };
+	LinkHandle added;
+	REQUIRE(Link(g, a, c, 0, &added) == Error::NONE);
 	REQUIRE(graph::RemoveNode(g, b) == Error::NONE);
 	CHECK(graph::CancelCommandGroup(g) == Error::NONE);
 	CHECK(Same(Take(g), before));
 	CHECK(!graph::IsValid(g, c));
-	// The freed row is reusable and the history still works.
+	// Released, not only hidden: a retired slot reads as invalid too, but nothing could ever use it again.
+	CHECK(!graph::IsHandleRetired(g.m_Nodes.m_Pool, c));
+	CHECK(!graph::IsHandleRetired(g.m_Links.m_Pool, added));
+	for (const SocketHandle socket : cSockets)
+	{
+		CHECK(!graph::IsHandleRetired(g.m_Sockets.m_Pool, socket));
+	}
+
+	// The next adds take exactly the freed slots, each in a new generation, and the history still works.
 	const NodeHandle d = AddMath(g);
-	CHECK(graph::IsValid(g, d));
+	CHECK((d.m_Index == c.m_Index && d.m_Generation == c.m_Generation + 1));
+	for (const SocketHandle socket : { In(g, d, 0), In(g, d, 1), Out(g, d) })
+	{
+		const auto freedAt = std::find_if
+		(
+			std::begin(cSockets),
+			std::end(cSockets),
+			[socket](SocketHandle freed)
+			{
+				return freed.m_Index == socket.m_Index && freed.m_Generation + 1 == socket.m_Generation;
+			}
+		);
+		CHECK(freedAt != std::end(cSockets));
+	}
+	LinkHandle again;
+	REQUIRE(Link(g, a, d, 0, &again) == Error::NONE);
+	CHECK((again.m_Index == added.m_Index && again.m_Generation == added.m_Generation + 1));
+	REQUIRE(graph::Undo(g) == Error::NONE);
 	REQUIRE(graph::Undo(g) == Error::NONE);
 	CHECK(Same(Take(g), before));
+	graph::DestroyGraph(g);
+}
+
+TEST_CASE("CancelCommandGroupOnAGraphWithoutHistoryReportsThatTheEditsStay")
+{
+	graph::Graph g = MakeGraph(true, false);
+	const NodeHandle a = AddMath(g);
+	graph::BeginCommandGroup(g);
+	const NodeHandle b = AddMath(g);
+	CHECK(graph::CancelCommandGroup(g) == Error::NO_HISTORY);
+	CHECK((graph::IsValid(g, a) && graph::IsValid(g, b) && graph::NodeCount(g) == 2));
+	CHECK(graph::EndCommandGroup(g) == Error::INVALID_ARGUMENT); // the group is closed all the same
+	CHECK(graph::CancelCommandGroup(g) == Error::INVALID_ARGUMENT); // nothing open
+	graph::DestroyGraph(g);
+}
+
+TEST_CASE("SettingAnUnchangedNodeValueRecordsNoStep")
+{
+	graph::Graph g = MakeGraph();
+	const NodeHandle a = AddMath(g, 1, 0.0f);
+	AddMath(g);
+	REQUIRE(graph::Undo(g) == Error::NONE);
+	const u32 step = g.m_History.m_Current;
+	const u64 data = graph::DataVersion(g);
+	CHECK(graph::SetNodeType(g, a, 1) == Error::NONE);
+	CHECK(graph::SetNodeParameter(g, a, 0.0f) == Error::NONE);
+	CHECK((g.m_History.m_Current == step && graph::DataVersion(g) == data));
+	CHECK(graph::CanRedo(g));
+	// Compared bit by bit: minus zero over zero is a change, the same NaN written twice is one change.
+	CHECK(graph::SetNodeParameter(g, a, -0.0f) == Error::NONE);
+	CHECK(graph::DataVersion(g) == data + 1);
+	const f32 notANumber = std::numeric_limits<f32>::quiet_NaN();
+	CHECK(graph::SetNodeParameter(g, a, notANumber) == Error::NONE);
+	CHECK(graph::SetNodeParameter(g, a, notANumber) == Error::NONE);
+	CHECK(graph::DataVersion(g) == data + 2);
 	graph::DestroyGraph(g);
 }
 

@@ -27,7 +27,7 @@ namespace ui
 	{
 		CHECKBOX,
 		DRAG_FLOAT,
-		DRAG_FLOAT_ARRAY, // f32 name[N]: one row of N drag fields (a position, a scale)
+		DRAG_FLOAT_ARRAY, // f32 name[N]: N drag fields, up to four to a line (a position, a scale)
 		DRAG_INT,
 		COMBO,
 		GROUP_BEGIN, // a nested struct: the rows up to the matching GROUP_END belong to it
@@ -41,11 +41,15 @@ namespace ui
 		std::string m_Label; // "m_SpecularSize" -> "Specular Size"
 		std::string m_FieldPath; // "m_Position.x": names from the root struct, joined by '.'
 		std::string m_Tooltip;
-		const reflect::TypeInfo* m_FieldType = nullptr; // null for GROUP_END
+		const reflect::TypeInfo* m_FieldType = nullptr; // of one element for a container; null for GROUP_END
 		u32 m_Offset = 0; // bytes from the root object
-		u32 m_ElementCount = 1; // DRAG_FLOAT_ARRAY: N
+		reflect::ContainerType m_Container = reflect::ContainerType::NONE;
+		u32 m_ElementCount = 1; // ARRAY: N
+		const reflect::VectorOperations* m_VectorOperations = nullptr; // VECTOR: its length and its elements
 		f64 m_Minimum = 0.0;
-		f64 m_Maximum = 0.0; // minimum == maximum == 0: no range
+		// minimum == maximum == 0: no range. A field that declares one of "min" and "max" gets the limit of its type
+		// for the other.
+		f64 m_Maximum = 0.0;
 		f64 m_Step = 0.05;
 		bool m_IsReadOnly = false;
 	};
@@ -66,6 +70,11 @@ namespace ui
 
 	// "m_SpecularSize" -> "Specular Size".
 	std::string InspectorLabel(const char* fieldName);
+
+	// The text a read-only row shows for `object`: the value, a container as the list "[a, b]" (ending in "..." when it
+	// does not fit `buffer`), "(TypeName)" for a type without a text form. The result points into `buffer`, into a string
+	// of the object or to constant text. Takes nothing from the heap.
+	const char* InspectorValueText(const InspectorRow& row, const void* object, std::span<char> buffer);
 
 	// Writes the new (isForward) or old bytes of `edit` into `object`.
 	void ApplyFieldEdit(void* object, const FieldEdit& edit, bool isForward);

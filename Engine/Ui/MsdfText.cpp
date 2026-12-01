@@ -12,6 +12,11 @@ namespace ui
 	namespace
 	{
 		constexpr u32 REPLACEMENT_CHARACTER = 0xfffdu;
+		// The smallest code point a UTF-8 sequence of this many bytes may encode (index 2 to 4).
+		constexpr u32 SMALLEST_CODEPOINT_OF_LENGTH[] = { 0u, 0u, 0x80u, 0x800u, 0x10000u };
+		constexpr u32 FIRST_SURROGATE = 0xd800u;
+		constexpr u32 LAST_SURROGATE = 0xdfffu;
+		constexpr u32 LAST_CODEPOINT = 0x10ffffu;
 		constexpr u32 FALLBACK_CODEPOINT = '?';
 		constexpr f32 HALF = 0.5f;
 		constexpr f32 BYTE_MAX = 255.0f;
@@ -111,7 +116,11 @@ namespace ui
 			codepoint = (codepoint << 6) | (bytes[i] & 0x3f);
 		}
 		text += length;
-		return codepoint;
+		// Well-formed in shape but no character: an overlong form (the zero among them), half of a surrogate pair, or
+		// past the end of Unicode.
+		const bool isOverlong = codepoint < SMALLEST_CODEPOINT_OF_LENGTH[length];
+		const bool isSurrogate = codepoint >= FIRST_SURROGATE && codepoint <= LAST_SURROGATE;
+		return isOverlong || isSurrogate || codepoint > LAST_CODEPOINT ? REPLACEMENT_CHARACTER : codepoint;
 	}
 
 	const GlyphRecord* FindGlyph(const MsdfAtlas& atlas, u32 codepoint)

@@ -14,6 +14,7 @@
 #include "Editor/OutlinerPanel.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/Registry.h"
+#include "Render/ModelAsset.h"
 #include "Scene/SceneJson.h"
 #include "Ui/Inspector.h"
 
@@ -302,6 +303,135 @@ TEST_CASE("OutlinerRemembersUnsavedEdits")
 	CHECK(scene::NodeCount(panel.m_Scene) == 1);
 	CHECK(editor::OutlinerRequestLoad(panel)); // nothing unsaved: loads at once
 	std::remove("outliner_tests_scene.json");
+}
+
+// The host fills the Outliner with the built-in model (its path is "") when the editor starts.
+TEST_CASE("OutlinerNewPanelShowsTheBuiltInModel")
+{
+	const render::ModelAsset model = render::MakeMaterialGridModel(3, 2);
+	editor::OutlinerPanel panel;
+	CHECK(editor::SetOutlinerModel(panel, model, ""));
+	CHECK(scene::NodeCount(panel.m_Scene) == 1 + model.m_Instances.size()); // a root and one node per instance
+	CHECK(!panel.m_HasUnsavedEdits);
+	CHECK(!editor::SetOutlinerModel(panel, model, "")); // the same model again keeps the scene
+}
+
+TEST_CASE("OutlinerUndoBackToTheSavedSceneIsNotUnsaved")
+{
+	constexpr const char* SCENE_PATH = "outliner_saved_step_tests_scene.json";
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	std::filesystem::remove(SCENE_PATH);
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", SCENE_PATH);
+	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, "first");
+	// Adding a node is no undo step, so no undo takes it back.
+	CHECK(!editor::OutlinerUndo(panel));
+	CHECK(panel.m_HasUnsavedEdits);
+	REQUIRE(editor::OutlinerSave(panel));
+	// A root made a root again changes nothing.
+	editor::OutlinerReparent(panel, node, {});
+	CHECK(!panel.m_HasUnsavedEdits);
+
+	editor::OutlinerBeginRename(panel, node);
+	std::snprintf(panel.m_RenameBuffer, sizeof(panel.m_RenameBuffer), "%s", "second");
+	REQUIRE(editor::OutlinerCommitRename(panel));
+	CHECK(panel.m_HasUnsavedEdits);
+	REQUIRE(editor::OutlinerUndo(panel));
+	CHECK(!panel.m_HasUnsavedEdits);
+	REQUIRE(editor::OutlinerRedo(panel));
+	CHECK(panel.m_HasUnsavedEdits);
+
+	// The saved state moves with a save: undoing from it leaves an unsaved scene.
+	REQUIRE(editor::OutlinerSave(panel));
+	CHECK(!panel.m_HasUnsavedEdits);
+	REQUIRE(editor::OutlinerUndo(panel));
+	CHECK(panel.m_HasUnsavedEdits);
+	REQUIRE(editor::OutlinerRedo(panel));
+	CHECK(!panel.m_HasUnsavedEdits);
+
+	// Adding a node drops the history; what was unsaved before stays unsaved.
+	editor::OutlinerAddNode(panel, {}, "third");
+	CHECK(panel.m_HasUnsavedEdits);
+	std::filesystem::remove(SCENE_PATH);
+}
+
+// The panel writes back the local transform and the visibility only, so the links to the model have no editor.
+TEST_CASE("OutlinerShowsImportLinksReadOnly")
+{
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	u32 linkRowCount = 0;
+	for (const ui::InspectorRow& row : panel.m_NodeRecordRows)
+	{
+		const bool isLink = row.m_FieldPath == "m_ModelInstance" || row.m_FieldPath == "m_SourceNode";
+		linkRowCount += isLink ? 1 : 0;
+		if (row.m_Widget != ui::InspectorWidget::GROUP_END)
+		{
+			INFO(row.m_FieldPath);
+			CHECK(row.m_IsReadOnly == isLink);
+		}
+	}
+	CHECK(linkRowCount == 2);
+}
+
+// Ctrl+Alt+Z is the workspace's "earlier": the focused Outliner leaves it alone and keeps Ctrl+Z.
+TEST_CASE("OutlinerLeavesAltHistoryKeysToTheWorkspace")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+	io.DeltaTime = SECONDS_PER_FRAME;
+	unsigned char* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves, no renderer backend
+
+	editor::OutlinerPanel panel;
+	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, "first");
+	editor::OutlinerBeginRename(panel, node);
+	std::snprintf(panel.m_RenameBuffer, sizeof(panel.m_RenameBuffer), "%s", "second");
+	REQUIRE(editor::OutlinerCommitRename(panel));
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawFrame(panel);
+	}
+	const auto pressZ = [&](bool isAltDown)
+	{
+		io.AddKeyEvent(ImGuiMod_Ctrl, true);
+		io.AddKeyEvent(ImGuiMod_Alt, isAltDown);
+		io.AddKeyEvent(ImGuiKey_Z, true);
+		DrawFrame(panel);
+		DrawFrame(panel); // an event ImGui holds back for a frame arrives here
+		io.AddKeyEvent(ImGuiKey_Z, false);
+		io.AddKeyEvent(ImGuiMod_Alt, false);
+		io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		DrawFrame(panel);
+		DrawFrame(panel);
+	};
+	scene::NodeRecord record;
+
+	pressZ(true);
+	CHECK(!panel.m_IsHistoryKeyConsumed);
+	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
+	CHECK(record.m_Name == "second");
+
+	pressZ(false);
+	CHECK(panel.m_IsHistoryKeyConsumed);
+	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
+	CHECK(record.m_Name == "first");
+
+	ImGui::DestroyContext(context);
 }
 
 TEST_CASE("OutlinerRefusesModelOverUnsavedEdits")

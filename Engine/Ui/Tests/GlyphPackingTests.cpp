@@ -35,8 +35,8 @@ namespace
 	{
 		for (size_t i = 0; i < rects.size(); ++i)
 		{
-			if (!rects[i].m_IsPacked || static_cast<u32>(rects[i].x + rects[i].m_Width) > width ||
-				static_cast<u32>(rects[i].y + rects[i].m_Height) > height)
+			if (!rects[i].m_IsPacked || rects[i].x + rects[i].m_Width + spacing > width ||
+				rects[i].y + rects[i].m_Height + spacing > height)
 			{
 				return false;
 			}
@@ -100,6 +100,19 @@ TEST_CASE("PackRectsTakesNoRoomForEmptyRectangles")
 	rects[1].m_Height = 10;
 	CHECK(ui::PackRects(rects.data(), 3, 16, 16, 0));
 	CHECK((rects[0].m_IsPacked && rects[2].m_IsPacked && rects[1].m_IsPacked));
+}
+
+TEST_CASE("PackRectsLeavesTheSpacingAtTheRightAndBottomEdges")
+{
+	std::vector<ui::PackRect> rects(1);
+	rects[0].m_Width = 16;
+	rects[0].m_Height = 14;
+	CHECK(!ui::PackRects(rects.data(), 1, 16, 16, SPACING)); // no room to its right
+	rects[0].m_Width = 14;
+	rects[0].m_Height = 16;
+	CHECK(!ui::PackRects(rects.data(), 1, 16, 16, SPACING)); // no room below it
+	rects[0].m_Height = 14;
+	CHECK(ui::PackRects(rects.data(), 1, 16, 16, SPACING));
 }
 
 TEST_CASE("PackRectsGrowingPicksTheSmallestAtlas")

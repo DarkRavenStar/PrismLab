@@ -1,9 +1,13 @@
 // Engine/Graph/Tests/SupportTests.cpp
-// Building blocks: HandlePool growth and the retire/revive/release life cycle, TypeRules.
+// Building blocks: HandlePool growth and the retire/revive/release life cycle, TypeRules, the benchmarks' helpers.
 // Paradigm: DOD. Plain test cases over plain data (a HandlePool of a small struct, a TypeRules table); no classes.
-// Covers what the API tests (api_tests.cpp) cannot see directly: HandlePoolLifecycle.h and the type-rule bit masks (GraphTypes.cpp).
+// Covers what the API tests (api_tests.cpp) cannot see directly: HandlePoolLifecycle.h, the type-rule bit masks
+// (GraphTypes.cpp) and Bench/BenchSupport.h.
+#include <vector>
+
 #include "doctest/doctest.h"
 
+#include "Graph/Bench/BenchSupport.h"
 #include "Graph/GraphTypes.h"
 #include "Graph/HandlePoolLifecycle.h"
 
@@ -58,4 +62,50 @@ TEST_CASE("GraphTypeRulesAcceptSelfAndConversions")
 	CHECK(graph::AllowTypeConversion(rules, 0, 3) == graph::Error::INVALID_ARGUMENT);
 	CHECK(!graph::CanConnectTypes(rules, 0, 5));
 	CHECK(graph::ErrorName(graph::Error::CYCLE)[0] == 'C');
+}
+
+// The benchmarks refuse a list they cannot read in full: reading on would never reach the end of it, and a width of 0
+// would be divided by.
+TEST_CASE("GraphBenchCountListRefusesBadTextAndZero")
+{
+	std::vector<u32> counts;
+	CHECK(graph::bench::ParseCountList("1000,10000", counts));
+	CHECK((counts == std::vector<u32>{ 1000, 10000 }));
+	CHECK(graph::bench::ParseCountList("7", counts));
+	CHECK((counts == std::vector<u32>{ 7 }));
+	const char* const refused[] =
+	{
+		"",
+		"x",
+		"1000,x",
+		"1000;2000",
+		"1000,",
+		",1000",
+		"1000,,2000",
+		"0",
+		"100,0",
+		"-1",
+		"4294967296",
+		"12 ",
+	};
+	for (const char* text : refused)
+	{
+		INFO(text);
+		CHECK(!graph::bench::ParseCountList(text, counts));
+		CHECK(counts.empty());
+	}
+}
+
+// What a benchmark does between two cold measurements: the order is built again, the graph does not grow.
+TEST_CASE("GraphBenchColdOrderKeepsTheGraphTheSameSize")
+{
+	graph::Graph g = graph::CreateGraph({});
+	REQUIRE(graph::AddNode(g, {}, nullptr) == graph::Error::NONE);
+	std::span<const graph::NodeHandle> order;
+	REQUIRE(graph::TopologicalOrder(g, &order) == graph::Error::NONE);
+	graph::bench::InvalidateTopologicalOrder(g);
+	REQUIRE(graph::TopologicalOrder(g, &order) == graph::Error::NONE);
+	CHECK(graph::TopologicalOrderRebuildCount(g) == 2);
+	CHECK((graph::NodeCount(g) == 1 && order.size() == 1));
+	graph::DestroyGraph(g);
 }

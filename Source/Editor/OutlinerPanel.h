@@ -57,6 +57,8 @@ namespace editor
 	};
 
 	constexpr u64 OUTLINER_VERSION_NONE = ~0ull; // matches no version of the scene: not computed yet
+	// OutlinerPanel::m_ModelKey of a scene filled from no model yet; no path and not the built-in model's "".
+	constexpr const char* OUTLINER_MODEL_KEY_NONE = "\x01";
 
 	// The tree as plain lists, kept between frames: the child links of the scene rows and the lines that are open to
 	// view. DrawOutlinerPanel rebuilds what is out of date and draws only the lines in view.
@@ -93,12 +95,15 @@ namespace editor
 		std::string m_Status;
 		std::vector<std::string> m_OwnScenePaths; // the scene files this panel loaded or saved for the model it shows
 		bool m_IsSaveConfirmPending = false; // Save would replace another file: the toolbar asks
-		bool m_HasUnsavedEdits = false; // the scene changed since it was filled, saved or loaded
+		// The scene differs from the one last filled, saved or loaded: kept up to date by the editing functions, from
+		// the saved step of m_History and from m_HasEditsOutsideHistory. Undo back to the saved step clears it.
+		bool m_HasUnsavedEdits = false;
+		bool m_HasEditsOutsideHistory = false; // unsaved edits no history step holds: nodes added or deleted
 		bool m_IsLoadConfirmPending = false; // Load was pressed over unsaved edits: the toolbar asks
 		bool m_IsModelChangeWaiting = false; // another model would drop unsaved edits: the toolbar offers it
 		bool m_IsModelChangeAllowed = false; // that offer was taken: the next load may replace the scene
-		std::string
-			m_ModelKey; // what the scene was filled from ("" = the built-in grid, otherwise the glTF path); "\x01" = nothing yet
+		// What the scene was filled from: "" is the built-in model, otherwise the glTF path.
+		std::string m_ModelKey = OUTLINER_MODEL_KEY_NONE;
 		// an inspector edit with the button still down: the next change continues the same undo step
 		bool m_IsInspectorDragging = false;
 		u64 m_TransformVersionSent = 0; // m_Scene.m_Runtime.m_TransformVersion when the viewer last got the matrices

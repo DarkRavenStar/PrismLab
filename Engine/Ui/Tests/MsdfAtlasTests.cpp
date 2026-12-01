@@ -1,11 +1,13 @@
 // Engine/Ui/Tests/MsdfAtlasTests.cpp
 // The MSDF glyph atlas and the text shader's C++ twin: atlas content (inside / outside of a stem, glyph cells), identical result
 // with and without a job system, layout, style limits, and sharpness of the rendered edges from 0.25x to 8x.
-// The tests load the font named by ENGINE_UI_TEST_FONT; without one they print a message and pass.
+// The tests load the font named by ENGINE_UI_TEST_FONT; without one they print a message and pass, and they fail when
+// the named file cannot be read.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -20,6 +22,36 @@ namespace
 	constexpr u32 IMAGE_SIZE = 256;
 	constexpr u32 WORKER_COUNT = 3;
 
+	enum class FontRead : u8
+	{
+		NOT_CONFIGURED,
+		UNREADABLE,
+		LOADED,
+	};
+
+	// The whole file at `path`; "" means that no font is configured.
+	FontRead ReadFontFile(const char* path, std::vector<u8>& bytes)
+	{
+		if (path[0] == '\0')
+		{
+			return FontRead::NOT_CONFIGURED;
+		}
+		std::FILE* file = std::fopen(path, "rb");
+		if (file == nullptr)
+		{
+			return FontRead::UNREADABLE;
+		}
+		std::fseek(file, 0, SEEK_END);
+		const long size = std::ftell(file);
+		std::fseek(file, 0, SEEK_SET);
+		bytes.resize(size > 0 ? static_cast<size_t>(size) : 0);
+		const size_t read = std::fread(bytes.data(), 1, bytes.size(), file);
+		std::fclose(file);
+		return !bytes.empty() && read == bytes.size() ? FontRead::LOADED : FontRead::UNREADABLE;
+	}
+
+	// False when no font is configured: the test then has nothing to do. A configured font that cannot be read fails
+	// the test.
 	bool LoadFont(std::vector<u8>& bytes)
 	{
 #ifdef ENGINE_UI_TEST_FONT
@@ -27,24 +59,14 @@ namespace
 #else
 		const char* path = "";
 #endif
-		if (path[0] == '\0')
+		const FontRead result = ReadFontFile(path, bytes);
+		if (result == FontRead::NOT_CONFIGURED)
 		{
 			std::printf("skipped: ENGINE_UI_TEST_FONT is not set\n");
 			return false;
 		}
-		std::FILE* file = std::fopen(path, "rb");
-		if (file == nullptr)
-		{
-			std::printf("font not found: %s\n", path);
-			return false;
-		}
-		std::fseek(file, 0, SEEK_END);
-		const long size = std::ftell(file);
-		std::fseek(file, 0, SEEK_SET);
-		bytes.resize(static_cast<size_t>(size));
-		const size_t read = std::fread(bytes.data(), 1, bytes.size(), file);
-		std::fclose(file);
-		return read == bytes.size();
+		REQUIRE_MESSAGE(result == FontRead::LOADED, "the configured font cannot be read: ", path);
+		return true;
 	}
 
 	f32 MedianOfTexel(const ui::MsdfAtlas& atlas, u32 x, u32 y)
@@ -88,6 +110,13 @@ namespace
 		return image[(static_cast<size_t>(y) * IMAGE_SIZE + x) * 4 + 3];
 	}
 } // namespace
+
+TEST_CASE("MsdfTestFontThatCannotBeReadIsNotASkip")
+{
+	std::vector<u8> bytes;
+	CHECK(ReadFontFile("", bytes) == FontRead::NOT_CONFIGURED);
+	CHECK(ReadFontFile("there-is-no-such-font.ttf", bytes) == FontRead::UNREADABLE);
+}
 
 TEST_CASE("MsdfAtlasHoldsInsideAndOutsideOfAStem")
 {
@@ -192,6 +221,57 @@ TEST_CASE("MsdfAtlasRejectsBadInput")
 	CHECK(!ui::BuildMsdfAtlas(font.data(), font.size(), emptyRange, nullptr, atlas, core::HeapAllocator()));
 }
 
+// Sizes that are no numbers, or that the 16-bit glyph rectangles cannot hold, are refused before any cell is sized.
+TEST_CASE("MsdfAtlasRejectsSizesItCannotHold")
+{
+	std::vector<u8> font;
+	if (!LoadFont(font))
+	{
+		return;
+	}
+	const f32 notANumber = std::numeric_limits<f32>::quiet_NaN();
+	const f32 infinity = std::numeric_limits<f32>::infinity();
+	const auto isBuilt = [&](const ui::FontSettings& settings)
+	{
+		ui::MsdfAtlas atlas;
+		return ui::BuildMsdfAtlas(font.data(), font.size(), settings, nullptr, atlas, core::HeapAllocator());
+	};
+	CHECK(!isBuilt({ .m_PixelsPerEm = notANumber }));
+	CHECK(!isBuilt({ .m_PixelsPerEm = infinity }));
+	CHECK(!isBuilt({ .m_PixelsPerEm = 1.0e9f }));
+	CHECK(!isBuilt({ .m_FieldRangePixels = notANumber }));
+	CHECK(!isBuilt({ .m_FieldRangePixels = infinity }));
+	CHECK(!isBuilt({ .m_FieldRangePixels = 1.0e9f }));
+	CHECK(!isBuilt({ .m_MaxAtlasSize = 1u << 20 }));
+}
+
+// The extra range may lie below the first one.
+TEST_CASE("MsdfAtlasHoldsBothRangesInAnyOrder")
+{
+	std::vector<u8> font;
+	if (!LoadFont(font))
+	{
+		return;
+	}
+	for (const ui::GlyphOutlineBackend backend :
+		 { ui::GlyphOutlineBackend::FREETYPE, ui::GlyphOutlineBackend::STB_TRUETYPE })
+	{
+		const ui::FontSettings settings
+		{
+			.m_OutlineBackend = backend,
+			.m_FirstCodepoint = 'A',
+			.m_LastCodepoint = 'B',
+			.m_ExtraFirstCodepoint = '0',
+			.m_ExtraLastCodepoint = '1',
+		};
+		ui::MsdfAtlas atlas;
+		REQUIRE(ui::BuildMsdfAtlas(font.data(), font.size(), settings, nullptr, atlas, core::HeapAllocator()));
+		CHECK(atlas.m_Glyphs.size() == 4);
+		CHECK(ui::FindGlyph(atlas, '0') != nullptr);
+		CHECK(ui::FindGlyph(atlas, 'B') != nullptr);
+	}
+}
+
 TEST_CASE("MsdfTextLayoutMeasuresAndAppendsQuads")
 {
 	std::vector<u8> font;
@@ -217,6 +297,35 @@ TEST_CASE("MsdfTextLayoutMeasuresAndAppendsQuads")
 	CHECK((ui::DecodeUtf8(text) == 0xe9u && *text == 'z'));
 	const char* broken = "\xff";
 	CHECK((ui::DecodeUtf8(broken) == 0xfffdu && *broken == '\0'));
+}
+
+TEST_CASE("DecodeUtf8RefusesSequencesThatNameNoCharacter")
+{
+	const char* const refused[] =
+	{
+		"\xc0\x80", // an overlong zero
+		"\xc1\xbf", // overlong, two bytes
+		"\xe0\x9f\xbf", // overlong, three bytes
+		"\xf0\x8f\xbf\xbf", // overlong, four bytes
+		"\xed\xa0\x80", // the first surrogate
+		"\xed\xbf\xbf", // the last surrogate
+		"\xf4\x90\x80\x80", // one past the last code point
+	};
+	for (const char* sequence : refused)
+	{
+		const char* text = sequence;
+		CHECK(ui::DecodeUtf8(text) == 0xfffdu);
+		CHECK(*text == '\0'); // the whole sequence is one replacement character
+	}
+	// The neighbours of the refused ranges are characters.
+	const char* smallest = "\xc2\x80\xe0\xa0\x80\xf0\x90\x80\x80\xed\x9f\xbf\xee\x80\x80\xf4\x8f\xbf\xbf";
+	CHECK(ui::DecodeUtf8(smallest) == 0x80u);
+	CHECK(ui::DecodeUtf8(smallest) == 0x800u);
+	CHECK(ui::DecodeUtf8(smallest) == 0x10000u);
+	CHECK(ui::DecodeUtf8(smallest) == 0xd7ffu);
+	CHECK(ui::DecodeUtf8(smallest) == 0xe000u);
+	CHECK(ui::DecodeUtf8(smallest) == 0x10ffffu);
+	CHECK(*smallest == '\0');
 }
 
 TEST_CASE("MsdfTextStaysSharpFromQuarterToEightTimesZoom")

@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "Core/HandlePool.h"
+#include "Graph/Bench/BenchSupport.h"
 #include "Graph/Graph.h"
 #include "Jobs/JobSystem.h"
 
@@ -441,7 +442,7 @@ namespace
 	// Driver.
 	// ---------------------------------------------------------------------------------------------------------------------
 
-	// Best of `repeat` runs. `prepare` runs before each timed call and is not timed (it bumps the structure version).
+	// Best of `repeat` runs. `prepare` runs before each timed call and is not timed (it invalidates the cached order).
 	template <typename Prepare, typename Body>
 	f64 BestOf(u32 repeat, Prepare&& prepare, Body&& body)
 	{
@@ -466,12 +467,10 @@ namespace
 	{
 		BuiltGraph built = BuildLayeredGraph(nodeCount, width);
 		graph::Graph& g = built.m_Graph;
-		u32 isolatedType = nodeCount;
-		// One isolated node bumps the structure version, so the next TopologicalOrder is a cold Kahn rebuild.
-		const auto bump = [&]()
+		// Run before each timed call that needs a cold Kahn rebuild.
+		const auto invalidate = [&]()
 		{
-			graph::NodeHandle isolated;
-			graph::AddNode(g, { .m_Type = isolatedType++, .m_OutputTypes = OUTPUTS }, &isolated);
+			graph::bench::InvalidateTopologicalOrder(g);
 		};
 		const auto doNothing = []()
 		{
@@ -491,7 +490,7 @@ namespace
 		const f64 libraryTopo = BestOf
 		(
 			repeat,
-			bump,
+			invalidate,
 			[&]()
 			{
 				std::span<const graph::NodeHandle> order;
@@ -504,7 +503,7 @@ namespace
 		const f64 libraryValidate = BestOf
 		(
 			repeat,
-			bump,
+			invalidate,
 			[&]()
 			{
 				if (graph::Validate(g, nullptr, 0) != 0)
@@ -577,7 +576,7 @@ namespace
 			const f64 validateMs = BestOf
 			(
 				repeat,
-				bump,
+				invalidate,
 				[&]()
 				{
 					if (CountIssuesParallel(system, g) != 0)
@@ -656,14 +655,16 @@ int main(int argc, char** argv)
 		}
 		else if (std::strcmp(argv[i], "--width") == 0 && i + 1 < argc)
 		{
-			widths.clear();
-			for (const char* cursor = argv[++i]; *cursor;)
+			// A width of 0 would be divided by: the list holds counts above 0 only.
+			if (!graph::bench::ParseCountList(argv[++i], widths))
 			{
-				widths.push_back(static_cast<u32>(std::strtoul(cursor, const_cast<char**>(&cursor), 10)));
-				if (*cursor == ',')
-				{
-					++cursor;
-				}
+				std::fprintf
+				(
+					stderr,
+					"engine_graph_dod_parallel_bench: --width takes counts above 0 like 100,10000: %s\n",
+					argv[i]
+				);
+				return 1;
 			}
 		}
 	}

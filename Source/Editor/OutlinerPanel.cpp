@@ -15,6 +15,7 @@
 #include "Scene/ModelScene.h"
 #include "Scene/SceneJson.h"
 #include "Ui/Tooltip.h"
+#include "Undo/UndoHistory.h"
 
 namespace
 {
@@ -135,6 +136,43 @@ namespace
 		if (!IsOwnScenePath(panel))
 		{
 			panel.m_OwnScenePaths.emplace_back(panel.m_ScenePath);
+		}
+	}
+
+	// m_HasUnsavedEdits after an edit, an undo or a redo.
+	void RefreshUnsavedState(editor::OutlinerPanel& panel)
+	{
+		panel.m_HasUnsavedEdits = panel.m_HasEditsOutsideHistory || undo::IsModified(panel.m_History.m_Undo);
+	}
+
+	// The scene as it is now is what the model or the file holds.
+	void MarkSceneSaved(editor::OutlinerPanel& panel)
+	{
+		undo::MarkSaved(panel.m_History.m_Undo);
+		panel.m_HasEditsOutsideHistory = false;
+		RefreshUnsavedState(panel);
+	}
+
+	// Forgets the history after nodes were added or deleted (`isSceneChanged`). Unsaved edits its steps held stay
+	// unsaved.
+	void DropHistory(editor::OutlinerPanel& panel, bool isSceneChanged)
+	{
+		panel.m_HasEditsOutsideHistory =
+			panel.m_HasEditsOutsideHistory || isSceneChanged || undo::IsModified(panel.m_History.m_Undo);
+		scene::ClearHistory(panel.m_Scene, panel.m_History);
+		RefreshUnsavedState(panel);
+	}
+
+	// The links to the imported model are shown, not edited: the panel writes back the local transform and the
+	// visibility only.
+	void ShowImportLinksReadOnly(std::vector<ui::InspectorRow>& rows)
+	{
+		for (ui::InspectorRow& row : rows)
+		{
+			if (row.m_FieldPath == "m_ModelInstance" || row.m_FieldPath == "m_SourceNode")
+			{
+				row.m_IsReadOnly = true;
+			}
 		}
 	}
 
@@ -300,7 +338,7 @@ namespace
 			if (ImGui::Checkbox("##visible", &isVisible))
 			{
 				scene::EditSetVisible(sceneTables, panel.m_History, node, isVisible);
-				panel.m_HasUnsavedEdits = true;
+				RefreshUnsavedState(panel);
 			}
 			ui::ItemTooltip("Show or hide this node and everything under it; Outliner Undo takes it back.");
 		}
@@ -489,7 +527,9 @@ namespace
 			return;
 		}
 		const ImGuiIO& io = ImGui::GetIO();
-		if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false))
+		// With Alt it is another shortcut (the workspace's earlier / later), and AltGr arrives as Ctrl and Alt.
+		const bool isHistoryChord = io.KeyCtrl && !io.KeyAlt;
+		if (isHistoryChord && ImGui::IsKeyPressed(ImGuiKey_Z, false))
 		{
 			panel.m_IsHistoryKeyConsumed = true;
 			if (io.KeyShift)
@@ -501,7 +541,7 @@ namespace
 				editor::OutlinerUndo(panel);
 			}
 		}
-		else if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y, false))
+		else if (isHistoryChord && ImGui::IsKeyPressed(ImGuiKey_Y, false))
 		{
 			panel.m_IsHistoryKeyConsumed = true;
 			editor::OutlinerRedo(panel);
@@ -545,7 +585,7 @@ namespace
 			{
 				scene::EditSetVisible(panel.m_Scene, panel.m_History, panel.m_Active, record.m_IsVisible);
 			}
-			panel.m_HasUnsavedEdits = true;
+			RefreshUnsavedState(panel);
 		}
 		// A frame without a change does not end a drag: the mouse may rest while the button stays down.
 		panel.m_IsInspectorDragging = isButtonDown && (isChanged || panel.m_IsInspectorDragging);
@@ -566,6 +606,7 @@ namespace editor
 			if (panel.m_NodeRecordType != nullptr)
 			{
 				ui::BuildInspectorRows(*panel.m_NodeRecordType, panel.m_NodeRecordRows);
+				ShowImportLinksReadOnly(panel.m_NodeRecordRows);
 			}
 		}
 	}
@@ -585,7 +626,7 @@ namespace editor
 		panel.m_OwnScenePaths.clear(); // those files hold another model's scene: Save asks before replacing one
 		panel.m_ModelInstanceCount = static_cast<u32>(model.m_Instances.size());
 		panel.m_TransformVersionSent = 0;
-		panel.m_HasUnsavedEdits = false;
+		MarkSceneSaved(panel);
 		panel.m_IsLoadConfirmPending = false;
 		panel.m_IsSaveConfirmPending = false;
 		panel.m_IsModelChangeWaiting = false;
@@ -651,7 +692,7 @@ namespace editor
 		const NodeHandle node = panel.m_Renaming;
 		panel.m_Renaming = {};
 		const bool isRenamed = scene::EditRename(panel.m_Scene, panel.m_History, node, panel.m_RenameBuffer);
-		panel.m_HasUnsavedEdits = panel.m_HasUnsavedEdits || isRenamed;
+		RefreshUnsavedState(panel);
 		return isRenamed;
 	}
 
@@ -659,22 +700,18 @@ namespace editor
 	{
 		const scene::SceneResult result = scene::EditReparent(panel.m_Scene, panel.m_History, node, newParent);
 		SetStatus(panel, ResultText(result));
-		panel.m_HasUnsavedEdits = panel.m_HasUnsavedEdits || result == scene::SceneResult::OK;
+		RefreshUnsavedState(panel);
 		return result;
 	}
 
 	NodeHandle OutlinerAddNode(OutlinerPanel& panel, NodeHandle parent, const std::string& name)
 	{
 		const NodeHandle node = scene::CreateNode(panel.m_Scene, { .m_Parent = parent, .m_Name = name });
-		scene::ClearHistory
-		(
-			panel.m_Scene,
-			panel.m_History
-		); // older edits may name nodes that a later undo would resurrect out of order
+		// Older edits may name nodes that a later undo would resurrect out of order.
+		DropHistory(panel, node.m_Generation != 0);
 		if (node.m_Generation != 0)
 		{
 			OutlinerSelect(panel, node, false);
-			panel.m_HasUnsavedEdits = true;
 		}
 		return node;
 	}
@@ -687,24 +724,23 @@ namespace editor
 		scene::DestroyNodes(panel.m_Scene, selection);
 		if (!selection.empty())
 		{
-			scene::ClearHistory(panel.m_Scene, panel.m_History);
+			DropHistory(panel, true);
 			panel.m_Active = {};
 			panel.m_Renaming = {};
-			panel.m_HasUnsavedEdits = true;
 		}
 	}
 
 	bool OutlinerUndo(OutlinerPanel& panel)
 	{
 		const bool isUndone = scene::UndoEdit(panel.m_Scene, panel.m_History);
-		panel.m_HasUnsavedEdits = panel.m_HasUnsavedEdits || isUndone;
+		RefreshUnsavedState(panel);
 		return isUndone;
 	}
 
 	bool OutlinerRedo(OutlinerPanel& panel)
 	{
 		const bool isRedone = scene::RedoEdit(panel.m_Scene, panel.m_History);
-		panel.m_HasUnsavedEdits = panel.m_HasUnsavedEdits || isRedone;
+		RefreshUnsavedState(panel);
 		return isRedone;
 	}
 
@@ -718,7 +754,7 @@ namespace editor
 			return false;
 		}
 		RememberOwnScenePath(panel);
-		panel.m_HasUnsavedEdits = false;
+		MarkSceneSaved(panel);
 		panel.m_IsLoadConfirmPending = false;
 		panel.m_IsSaveConfirmPending = false;
 		panel.m_IsModelChangeWaiting = false;
@@ -761,7 +797,7 @@ namespace editor
 		panel.m_Active = {};
 		panel.m_Renaming = {};
 		RememberOwnScenePath(panel);
-		panel.m_HasUnsavedEdits = false;
+		MarkSceneSaved(panel);
 		panel.m_IsLoadConfirmPending = false;
 		panel.m_IsSaveConfirmPending = false;
 		panel.m_IsModelChangeWaiting = false;

@@ -33,6 +33,8 @@ namespace graph
 			return "NOTHING_TO_UNDO";
 		case Error::NOTHING_TO_REDO:
 			return "NOTHING_TO_REDO";
+		case Error::NO_HISTORY:
+			return "NO_HISTORY";
 		}
 		return "UNKNOWN";
 	}

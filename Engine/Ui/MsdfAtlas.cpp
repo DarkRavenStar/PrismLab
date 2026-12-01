@@ -40,6 +40,22 @@ namespace ui
 		constexpr f32 BYTE_MAX = 255.0f;
 		constexpr f32 MIN_PIXELS_PER_EM = 4.0f;
 		constexpr f32 MIN_FIELD_RANGE = 2.0f; // msdfgen README: the range must be at least 2 pixels for anti-aliasing
+		constexpr u32 MAXIMUM_ATLAS_SIDE = 0xffffu; // glyph rectangles are 16-bit (PackRect, GlyphRecord)
+
+		// Settings the builder can work with: sizes that are numbers and fit the atlas, ranges of code points that
+		// exist, and an atlas whose texels the 16-bit glyph rectangles can name.
+		bool AreSettingsUsable(const FontSettings& settings)
+		{
+			if (settings.m_MaxAtlasSize > MAXIMUM_ATLAS_SIDE || !std::isfinite(settings.m_PixelsPerEm) ||
+				!std::isfinite(settings.m_FieldRangePixels))
+			{
+				return false;
+			}
+			return settings.m_PixelsPerEm >= MIN_PIXELS_PER_EM && settings.m_FieldRangePixels >= MIN_FIELD_RANGE &&
+				settings.m_FieldRangePixels <= static_cast<f32>(settings.m_MaxAtlasSize) &&
+				settings.m_LastCodepoint >= settings.m_FirstCodepoint && settings.m_LastCodepoint <= MAX_CODEPOINT &&
+				settings.m_ExtraLastCodepoint <= MAX_CODEPOINT;
+		}
 
 		msdfgen::Point2 ToPoint(f32 x, f32 y, f32 emScale)
 		{
@@ -209,8 +225,11 @@ namespace ui
 		loaded.m_LineGapEm = static_cast<f32>(lineGap) * emScale;
 
 		// Outlines and metrics (serial: stb_truetype allocates), in code point order.
+		const u32 rangeBegin = settings.m_ExtraFirstCodepoint != 0
+			? std::min(settings.m_FirstCodepoint, settings.m_ExtraFirstCodepoint)
+			: settings.m_FirstCodepoint; // the extra range may lie below the first one
 		const u32 rangeEnd = std::max(settings.m_LastCodepoint, settings.m_ExtraLastCodepoint);
-		for (u32 codepoint = settings.m_FirstCodepoint; codepoint <= rangeEnd; ++codepoint)
+		for (u32 codepoint = rangeBegin; codepoint <= rangeEnd; ++codepoint)
 		{
 			if (!CodepointInRanges(codepoint, settings))
 			{
@@ -264,9 +283,7 @@ namespace ui
 	)
 	{
 		atlas = MsdfAtlas{};
-		if (fontData == nullptr || fontSize == 0 || settings.m_PixelsPerEm < MIN_PIXELS_PER_EM ||
-			settings.m_FieldRangePixels < MIN_FIELD_RANGE || settings.m_LastCodepoint < settings.m_FirstCodepoint ||
-			settings.m_LastCodepoint > MAX_CODEPOINT || settings.m_ExtraLastCodepoint > MAX_CODEPOINT)
+		if (fontData == nullptr || fontSize == 0 || !AreSettingsUsable(settings))
 		{
 			return false;
 		}
@@ -292,10 +309,15 @@ namespace ui
 		{
 			if (work.m_HasOutline)
 			{
-				work.m_Record.m_AtlasWidth =
-					static_cast<u16>(std::ceil(work.m_BoxWidthEm * settings.m_PixelsPerEm) + 2.0f * marginTexels);
-				work.m_Record.m_AtlasHeight =
-					static_cast<u16>(std::ceil(work.m_BoxHeightEm * settings.m_PixelsPerEm) + 2.0f * marginTexels);
+				const f32 cellWidth = std::ceil(work.m_BoxWidthEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
+				const f32 cellHeight = std::ceil(work.m_BoxHeightEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
+				const f32 largestCell = static_cast<f32>(settings.m_MaxAtlasSize);
+				if (!(cellWidth <= largestCell && cellHeight <= largestCell))
+				{
+					return false; // checked before the casts: a larger cell would be cut to 16 bits
+				}
+				work.m_Record.m_AtlasWidth = static_cast<u16>(cellWidth);
+				work.m_Record.m_AtlasHeight = static_cast<u16>(cellHeight);
 			}
 		}
 

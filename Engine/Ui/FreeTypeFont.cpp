@@ -153,8 +153,11 @@ namespace ui
 			face->height - (face->ascender - face->descender); // the line height is ascender - descender + gap
 		font.m_LineGapEm = static_cast<f32>(lineGap > 0 ? lineGap : 0) * emScale;
 
+		const u32 rangeBegin = settings.m_ExtraFirstCodepoint != 0
+			? std::min(settings.m_FirstCodepoint, settings.m_ExtraFirstCodepoint)
+			: settings.m_FirstCodepoint; // the extra range may lie below the first one
 		const u32 rangeEnd = std::max(settings.m_LastCodepoint, settings.m_ExtraLastCodepoint);
-		for (u32 codepoint = settings.m_FirstCodepoint; codepoint <= rangeEnd; ++codepoint)
+		for (u32 codepoint = rangeBegin; codepoint <= rangeEnd; ++codepoint)
 		{
 			if (!CodepointInRanges(codepoint, settings))
 			{

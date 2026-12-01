@@ -187,6 +187,8 @@ A document that records its own changes into the same tree navigates it with the
 History memory grows with the size of the edits, not of the graph.
 Undo restores the exact rows **with the same handles**.
 `CancelCommandGroup` does the same for an edit that failed half way: it reverts the open group's changes and drops them, so there is nothing to undo or redo for it.
+A graph without history has nothing to revert from: `CancelCommandGroup` closes the group, keeps its edits and returns `NO_HISTORY`.
+Setting a node's type or parameter to the value it already has is no edit and records no step.
 A removed row is *retired*: its handle reads as stale, but the slot is kept off the free list.
 A retired row stays retired until the history *releases* it (`ClearHistory`, a cancelled group, or pruning past the step limit): the slot is reusable again.
 The history keeps `undo::DEFAULT_STEP_LIMIT` steps; older states can no longer be undone to.
@@ -257,3 +259,4 @@ cmake --preset msvc && cmake --build --preset msvc --target engine_graph_tests &
 `engine_graph_bench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes).
 `engine_graph_dod_parallel_bench` measures what `jobs::ParallelFor` gives the read-only passes.
 Run the Release build from the `Engine` folder: `build/<preset>/Graph/Release/engine_graph_bench` (options `--repeat N`, `--sizes 1000,10000`).
+A list option (`--sizes`, `--width`) that is not whole numbers above 0 separated by commas is refused.

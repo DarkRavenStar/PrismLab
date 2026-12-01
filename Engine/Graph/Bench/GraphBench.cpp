@@ -17,6 +17,7 @@
 #include <span>
 #include <vector>
 
+#include "Graph/Bench/BenchSupport.h"
 #include "Graph/Graph.h"
 
 namespace
@@ -196,14 +197,10 @@ int main(int argc, char** argv)
 		{
 			repeat = static_cast<u32>(std::strtoul(argv[i + 1], nullptr, 10));
 		}
-		else if (std::strcmp(argv[i], "--sizes") == 0)
+		else if (std::strcmp(argv[i], "--sizes") == 0 && !graph::bench::ParseCountList(argv[i + 1], sizes))
 		{
-			sizes.clear();
-			for (char* cursor = argv[i + 1]; *cursor;)
-			{
-				sizes.push_back(static_cast<u32>(std::strtoul(cursor, &cursor, 10)));
-				cursor += *cursor == ',' ? 1 : 0;
-			}
+			std::fprintf(stderr, "engine_graph_bench: --sizes takes counts above 0 like 1000,10000: %s\n", argv[i + 1]);
+			return 1;
 		}
 	}
 	repeat = repeat ? repeat : 1;

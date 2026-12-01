@@ -50,6 +50,7 @@ namespace graph
 		OUT_OF_MEMORY,
 		NOTHING_TO_UNDO,
 		NOTHING_TO_REDO,
+		NO_HISTORY, // CancelCommandGroup on a graph without history: nothing was recorded that could be reverted
 	};
 
 	// Name of an error as text for logs and test messages (implemented in GraphTypes.cpp).

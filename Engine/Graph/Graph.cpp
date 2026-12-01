@@ -16,6 +16,7 @@
 #include "Graph/Graph.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -807,6 +808,14 @@ namespace graph
 			{
 				return Error::STALE_HANDLE;
 			}
+			// An unchanged write is no edit: no undo step, the redo stack stays. The parameter is compared bit by bit,
+			// so the same NaN again changes nothing and minus zero over zero does.
+			const bool isUnchanged = graph.m_Nodes.m_Type[node.m_Index] == kind &&
+				std::bit_cast<u32>(graph.m_Nodes.m_Parameter[node.m_Index]) == std::bit_cast<u32>(param);
+			if (isUnchanged)
+			{
+				return Error::NONE;
+			}
 			const EditStep step(graph, "Set node data");
 			if (graph.m_ShouldRecordHistory)
 			{
@@ -1203,8 +1212,12 @@ namespace graph
 	Error CancelCommandGroup(Graph& graph)
 	{
 		const undo::DomainBinding bindings[] = { { &GRAPH_CHANGES, &graph } };
-		return undo::CancelStep(graph.m_History, bindings) == undo::UndoError::NONE ? Error::NONE
-																					: Error::INVALID_ARGUMENT;
+		if (undo::CancelStep(graph.m_History, bindings) != undo::UndoError::NONE)
+		{
+			return Error::INVALID_ARGUMENT;
+		}
+		// A graph without history recorded nothing, so the group's edits are still in the tables.
+		return graph.m_ShouldRecordHistory ? Error::NONE : Error::NO_HISTORY;
 	}
 
 	// ---- Queries -------------------------------------------------------------------------------------------------------
