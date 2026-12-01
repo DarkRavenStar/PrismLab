@@ -1,6 +1,5 @@
 // Engine/Reflect/Json.cpp
-// JSON writer and reader over reflected types: the generic table walk (variant a) and the primitives the template
-// variant's generated fast paths call. No DOM, no exceptions: errors are reader.m_Error.
+// JSON writer and reader over reflected type tables. No DOM, no exceptions: errors are reader.m_Error.
 #include "Reflect/Json.h"
 
 #include <charconv>
@@ -399,11 +398,6 @@ namespace reflect
 			break;
 		}
 		case TypeCode::STRUCT:
-			if (type.m_WriteJson && w.m_Options.m_UseFastPaths)
-			{
-				type.m_WriteJson(w, value, type);
-				break;
-			}
 			BeginJsonObject(w);
 			for (u32 i = 0; i < type.m_FieldCount; ++i)
 			{
@@ -845,29 +839,21 @@ namespace reflect
 			{
 				return Fail(r, "nesting too deep");
 			}
-			bool isOk = true;
-			if (type.m_ReadJson && r.m_Options.m_UseFastPaths)
+			bool isOk = ExpectJsonCharacter(r, '{');
+			bool first = true;
+			while (isOk && AdvanceToNextJsonMember(r, first))
 			{
-				isOk = type.m_ReadJson(r, value, type);
-			}
-			else
-			{
-				isOk = ExpectJsonCharacter(r, '{');
-				bool first = true;
-				while (isOk && AdvanceToNextJsonMember(r, first))
+				first = false;
+				if (!ReadJsonKey(r, r.m_KeyBuffer))
 				{
-					first = false;
-					if (!ReadJsonKey(r, r.m_KeyBuffer))
-					{
-						isOk = false;
-						break;
-					}
-					const FieldInfo* field = FindField(type, r.m_KeyBuffer);
-					isOk = (!field || (field->m_Flags & field_flags::TRANSIENT)) ? SkipJsonValue(r)
-																				 : ReadJsonField(r, value, *field);
+					isOk = false;
+					break;
 				}
-				isOk = isOk && !r.m_Error;
+				const FieldInfo* field = FindField(type, r.m_KeyBuffer);
+				isOk = (!field || (field->m_Flags & field_flags::TRANSIENT)) ? SkipJsonValue(r)
+																	 : ReadJsonField(r, value, *field);
 			}
+			isOk = isOk && !r.m_Error;
 			--r.m_Depth;
 			return isOk;
 		}

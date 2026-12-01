@@ -56,8 +56,8 @@ namespace metagen
 		{
 			std::string m_QualifiedName;
 			uint32_t m_Line = 0;
-			std::string
-				m_HlslSource; // the generated HLSL text of an .Hlsl struct (the HlslSource attribute); empty for other types
+			// the generated HLSL text of an .Hlsl struct (the HlslSource attribute); empty for other types
+			std::string m_HlslSource;
 		};
 
 		// The HLSL text of a type goes on the line after it, `\t\t<text>`, with its newlines written as this character (the text
@@ -108,7 +108,6 @@ namespace metagen
 		uint64_t OptionsSeed(const RunOptions& options)
 		{
 			std::string key(TOOL_VERSION);
-			key += options.m_Variant == RuntimeVariant::TABLE ? "|table|" : "|template|";
 			key += options.m_Target;
 			key += '|';
 			key += options.m_IncludeRoot;
@@ -165,7 +164,6 @@ namespace metagen
 				job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line, HlslSourceOf(type) });
 			}
 			EmitOptions emit;
-			emit.m_Variant = options.m_Variant;
 			emit.m_Target = options.m_Target;
 			emit.m_IncludePath = job.m_IncludePath;
 			emit.m_Stem = job.m_Stem;

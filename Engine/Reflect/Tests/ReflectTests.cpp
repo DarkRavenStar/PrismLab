@@ -1,6 +1,5 @@
 // Engine/Reflect/Tests/ReflectTests.cpp
-// Reflection tests, compiled twice: once against the table variant, once against the template variant of the same
-// generated input (REFLECT_TEST_VARIANT says which). Registry, field iteration, lookups, attributes, .meta records,
+// Reflection tests for the generated table input. Registry, field iteration, lookups, attributes, .meta records,
 // JSON round trips of nested structs, enums, arrays and vectors, malformed JSON.
 #include <algorithm>
 #include <cmath>
@@ -44,7 +43,7 @@ namespace
 		const bool isFinalized = reflect::FinalizeRegistry(TestRegistry(), &errors);
 		if (!isFinalized)
 		{
-			std::fprintf(stderr, "Finalize errors (%s):\n%s", REFLECT_TEST_VARIANT, errors.c_str());
+			std::fprintf(stderr, "Finalize errors:\n%s", errors.c_str());
 		}
 		return isFinalized;
 	}
@@ -194,55 +193,28 @@ TEST_CASE("JsonRoundTripNested")
 	{
 		scene.m_Nodes.push_back(MakeNode(i));
 	}
-	for (bool useFastPaths : { true, false })
+	for (bool usePrettyPrint : { false, true })
 	{
-		for (bool usePrettyPrint : { false, true })
+		reflect::JsonOptions options;
+		options.m_UsePrettyPrint = usePrettyPrint;
+		std::string text;
+		reflect::WriteJson(text, &scene, *sceneType, options);
+		CHECK(text.find("m_CacheKey") == std::string::npos); // transient
+		CHECK(text.find("\"BLUE\"") != std::string::npos);
+		reflect_test::scene::Scene readBack;
+		const reflect::JsonResult result = reflect::ReadJson(text, &readBack, *sceneType, options);
+		CHECK_MESSAGE(result.m_IsOk, result.m_Message.c_str());
+		REQUIRE(readBack.m_Nodes.size() == 3);
+		CHECK(readBack.m_Version == 42);
+		for (int i = 0; i < 3; ++i)
 		{
-			reflect::JsonOptions options;
-			options.m_UseFastPaths = useFastPaths;
-			options.m_UsePrettyPrint = usePrettyPrint;
-			std::string text;
-			reflect::WriteJson(text, &scene, *sceneType, options);
-			CHECK(text.find("m_CacheKey") == std::string::npos); // transient
-			CHECK(text.find("\"BLUE\"") != std::string::npos);
-			reflect_test::scene::Scene readBack;
-			const reflect::JsonResult result = reflect::ReadJson(text, &readBack, *sceneType, options);
-			CHECK_MESSAGE(result.m_IsOk, result.m_Message.c_str());
-			REQUIRE(readBack.m_Nodes.size() == 3);
-			CHECK(readBack.m_Version == 42);
-			for (int i = 0; i < 3; ++i)
-			{
-				CHECK(AreNodesEqual(readBack.m_Nodes[static_cast<size_t>(i)], scene.m_Nodes[static_cast<size_t>(i)]));
-			}
-			CHECK(readBack.m_Nodes[0].m_Transform.m_CacheKey == 0); // not written, not read
-			// Writing again gives the same bytes.
-			std::string again;
-			reflect::WriteJson(again, &readBack, *sceneType, options);
-			CHECK(again == text);
+			CHECK(AreNodesEqual(readBack.m_Nodes[static_cast<size_t>(i)], scene.m_Nodes[static_cast<size_t>(i)]));
 		}
-	}
-}
-
-TEST_CASE("JsonFastAndGenericAgree")
-{
-	REQUIRE(FinalizeTestRegistry());
-	const reflect::TypeInfo* nodeType = reflect::TypeOf<reflect_test::scene::Node>(TestRegistry());
-	const reflect_test::scene::Node node = MakeNode(7);
-	std::string fastJson;
-	std::string genericJson;
-	reflect::WriteJson(fastJson, &node, *nodeType, { false, true });
-	reflect::WriteJson(genericJson, &node, *nodeType, { false, false });
-	CHECK(fastJson == genericJson);
-
-	// Only the template variant has fast paths: without this the comparison could be the table walk against itself.
-	const bool isTemplateVariant = std::strcmp(REFLECT_TEST_VARIANT, "template") == 0;
-	CHECK((nodeType->m_WriteJson != nullptr) == isTemplateVariant);
-	CHECK((nodeType->m_ReadJson != nullptr) == isTemplateVariant);
-	for (bool useFastPaths : { true, false })
-	{
-		reflect_test::scene::Node readBack;
-		CHECK(reflect::ReadJson(fastJson, &readBack, *nodeType, { false, useFastPaths }).m_IsOk);
-		CHECK(AreNodesEqual(readBack, node));
+		CHECK(readBack.m_Nodes[0].m_Transform.m_CacheKey == 0); // not written, not read
+		// Writing again gives the same bytes.
+		std::string again;
+		reflect::WriteJson(again, &readBack, *sceneType, options);
+		CHECK(again == text);
 	}
 }
 

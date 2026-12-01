@@ -1,5 +1,5 @@
 # Engine/Reflect/Bench/measure.py
-# Table-versus-template comparison numbers for tools/metagen/RUNTIME_VARIANTS.md: per compiler, a Release build of the
+# Reflection benchmark measurements: per compiler, a Release build of the
 # engine with ENGINE_REFLECT_BENCH=ON, then for each variant the clean compile time of the generated fixture
 # (Fixture200.meta.cpp, best of 3), its object size, the executable size, and the runtime lines of the bench.
 #
@@ -37,7 +37,7 @@ def measure(preset):
             print(result.stdout[-3000:], result.stderr[-3000:])
             raise SystemExit(f"{preset}: {' '.join(step[:2])} failed")
     rows = {}
-    for variant in ("table", "template"):
+    for variant in ("table",):
         target = f"engine_reflect_bench_{variant}"
         objects = list(build.rglob(f"{target}.dir/**/Fixture200.meta.cpp.obj")) + list(build.rglob(f"{target}.dir/**/Fixture200.meta.cpp.o"))
         if not objects:

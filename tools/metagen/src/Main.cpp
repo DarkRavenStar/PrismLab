@@ -16,7 +16,6 @@ namespace
 		"  inputs                 C++ headers with META_* tags and .meta table files\n"
 		"  --out-dir <dir>        where <stem>.meta.cpp, <target>.registry.meta.cpp and the cache go\n"
 		"  --target <name>        CMake target name; generated function MetaRegister_<name> (default: metagen)\n"
-		"  --variant table|template  runtime variant (default: table; see RUNTIME_VARIANTS.md)\n"
 		"  --include-root <dir>   include inputs under <dir> by their relative path (default: absolute paths)\n"
 		"  --depfile <file>       write a Makefile-style depfile for <stamp>\n"
 		"  --stamp <file>         touch <file> after every successful run\n"
@@ -113,7 +112,7 @@ int main(int argc, char** argv)
 			return &args[++i];
 		};
 		if (a == "--out-dir" || a == "--target" || a == "--include-root" || a == "--depfile" || a == "--stamp" ||
-			a == "--variant" || a == "--jobs" || a == "--hlsl-header")
+			a == "--jobs" || a == "--hlsl-header")
 		{
 			const std::string* v = value(a.c_str());
 			if (!v)
@@ -147,19 +146,6 @@ int main(int argc, char** argv)
 			else if (a == "--hlsl-header")
 			{
 				options.m_HlslHeader = *v;
-			}
-			else if (*v == "table")
-			{
-				options.m_Variant = metagen::RuntimeVariant::TABLE;
-			}
-			else if (*v == "template")
-			{
-				options.m_Variant = metagen::RuntimeVariant::TEMPLATE;
-			}
-			else
-			{
-				std::fprintf(stderr, "metagen: error: --variant must be table or template, not '%s'\n", v->c_str());
-				return EXIT_USAGE;
 			}
 		}
 		else if (a == "--expect-output")

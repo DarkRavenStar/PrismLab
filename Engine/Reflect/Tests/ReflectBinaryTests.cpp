@@ -1,5 +1,5 @@
 // Engine/Reflect/Tests/ReflectBinaryTests.cpp
-// Binary format tests, compiled twice like ReflectTests.cpp (table and template variants of the same types): round
+// Binary format tests: round
 // trips, agreement with JSON, the version field, schema changes between writing and reading, and corrupt input.
 #include <cmath>
 #include <cstring>

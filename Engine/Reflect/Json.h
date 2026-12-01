@@ -9,7 +9,6 @@
 // Format: structs are objects keyed by field name, enums are value-name strings (numbers when no name matches),
 // arrays and vectors are arrays, floats use the shortest round-trip form. Reading ignores unknown keys and keeps
 // the current value of missing ones. TRANSIENT fields are neither written nor read.
-// The primitive Writer/Reader functions below are what the template variant's generated fast paths call.
 #pragma once
 
 #include <string>
@@ -22,7 +21,6 @@ namespace reflect
 	struct JsonOptions
 	{
 		bool m_UsePrettyPrint = false;
-		bool m_UseFastPaths = true; // false forces the generic table walk even when a type has generated fast paths
 	};
 
 	struct JsonWriter
@@ -30,7 +28,7 @@ namespace reflect
 		std::string* m_Output;
 		JsonOptions m_Options;
 		u32 m_Depth = 0;
-		bool m_IsFirstItem = true;     // no comma before the next item
+		bool m_IsFirstItem = true; // no comma before the next item
 		bool m_IsAfterKey = false; // the next value follows a key directly
 	};
 
@@ -40,7 +38,7 @@ namespace reflect
 		size_t m_Position = 0;
 		const char* m_Error = nullptr;
 		JsonOptions m_Options;
-		u32 m_Depth = 0;       // nesting guard: input can nest std::vector<Self> without bound
+		u32 m_Depth = 0; // nesting guard: input can nest std::vector<Self> without bound
 		std::string m_KeyBuffer; // key buffer reused across calls
 	};
 

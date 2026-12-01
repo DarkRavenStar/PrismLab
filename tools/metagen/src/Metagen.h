@@ -6,8 +6,7 @@
 //        options) against the cache manifest, quick memmem for "META_" / "@", tokenize, parse only the tagged
 //        declarations, emit <stem>.meta.cpp, write only when the bytes changed. One serial step writes the registry.
 // CALLED BY: Main.cpp (command line), tests/TestMain.cpp (golden, malformed, fuzz), bench/Bench.cpp.
-// EXTENDING: a new tag is a new branch in ParseHeader (ParseHeader.cpp) and a new emitter case (Emit.cpp); a new
-//            runtime variant is a new RuntimeVariant value and an Emit* function.
+// EXTENDING: a new tag is a new branch in ParseHeader (ParseHeader.cpp) and a new emitter case (Emit.cpp).
 #pragma once
 
 #include <cstdint>
@@ -20,16 +19,10 @@
 namespace metagen
 {
 	// Bump when the generated output changes for the same input: it is part of every cache key.
-	constexpr std::string_view TOOL_VERSION = "metagen 1.7.0"; // 1.7.0: typed record tables (@schema, TypedRecords.cpp)
+	constexpr std::string_view TOOL_VERSION = "metagen 1.8.0"; // 1.8.0: table-only generated reflection
+	// 1.7.0: typed record tables (@schema, TypedRecords.cpp)
 	// 1.6.0: --hlsl-header (every .Hlsl struct as one shader include), .HlslStructured, the cache keeps HlslSource
 	// 1.3.0: reflect::TypeKind -> TypeCode, ContainerKind -> ContainerType, ValueKind -> MetaValueType
-
-	// Which runtime the generated code targets (tools/metagen/RUNTIME_VARIANTS.md compares both).
-	enum class RuntimeVariant : uint8_t
-	{
-		TABLE, // (a) plain arrays of field descriptors; types resolved by spelled name when the registry finalizes
-		TEMPLATE, // (b) constexpr type lists over member pointers; per-type JSON code expanded by templates
-	};
 
 	struct Attribute
 	{
@@ -170,7 +163,6 @@ namespace metagen
 
 	struct EmitOptions
 	{
-		RuntimeVariant m_Variant = RuntimeVariant::TABLE;
 		std::string m_Target; // CMake target name: part of every generated function name
 		std::string m_IncludePath; // what the generated file writes in #include "..."
 		std::string m_Stem; // file stem made into an identifier
@@ -217,7 +209,6 @@ namespace metagen
 		std::string m_IncludeRoot; // inputs under this folder are included relative to it; others by absolute path
 		std::string m_Depfile; // written when set: "<stamp>: inputs..."
 		std::string m_Stamp; // touched on every successful run (CMake OUTPUT; the .meta.cpp files are BYPRODUCTS)
-		RuntimeVariant m_Variant = RuntimeVariant::TABLE;
 		unsigned m_JobCount = 0; // 0 = hardware threads
 		bool m_UseCache = true;
 		bool m_IsCheckOnly = false; // write nothing; exit code 1 when an output would change

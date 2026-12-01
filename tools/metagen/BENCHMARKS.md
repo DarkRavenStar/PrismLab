@@ -217,7 +217,7 @@ Edit = one header gains a field, rebuild.
 - 16 is the default (`REFLECT_METAGEN_BATCH_SIZE`, engine `Reflect/Cmake/Metagen.cmake`).
   It gives ten times faster clean builds and no slower edits.
   64 builds faster from clean but makes every edit recompile 64 files' worth of tables.
-- Engine/Reflect's tests (both runtime variants) pass with the default.
+- Engine/Reflect's tests pass with the default.
   Each test target compiles one batch object.
   The record arrays of `.meta` tables carry the file stem (`RECORDS_nodes`), so files of one target can share a translation unit.
 

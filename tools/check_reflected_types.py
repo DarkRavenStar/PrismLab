@@ -34,7 +34,7 @@ STRUCT_TAGS = ("META_STRUCT", "//[[meta::struct")
 SKIPPED_PARTS = ("/Tests/", "/Bench/", "/Tools/")
 TAG = re.compile(r"^\s*(?:META_(?:STRUCT|ENUM)\(|//\[\[meta::(?:struct|enum)\b)")
 METAGEN_CALL = re.compile(r"\bmetagen_target\s*\((.*?)\)", re.DOTALL)
-METAGEN_KEYWORDS = ("HEADERS", "TABLES", "VARIANT", "INCLUDE_ROOT", "BATCH_SIZE")
+METAGEN_KEYWORDS = ("HEADERS", "TABLES", "INCLUDE_ROOT", "BATCH_SIZE")
 
 
 def list_headers(root):

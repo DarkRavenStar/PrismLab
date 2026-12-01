@@ -1,6 +1,6 @@
 // Engine/Reflect/VectorOperations.h
 // VectorOperationsFor<std::vector<T>>(): the type-erased size/data/resize table a FieldInfo uses for std::vector members.
-// Included by generated .meta.cpp files only (both variants).
+// Included by generated .meta.cpp files only when they contain vector fields.
 #pragma once
 
 #include <type_traits>

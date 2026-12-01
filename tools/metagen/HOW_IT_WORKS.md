@@ -5,7 +5,6 @@ Tag form: the tag on its own line above the declaration.
 Numbers:
 
 - [BENCHMARKS.md](BENCHMARKS.md): tool speed
-- [RUNTIME_VARIANTS.md](RUNTIME_VARIANTS.md): table versus template runtime
 
 ## Design
 
@@ -96,7 +95,7 @@ The tags are therefore macros that expand to nothing.
   An explicit call also has a defined order.
 - Generated text holds no line numbers of types, so an edit above a type does not rewrite the file.
 - It holds no absolute paths when an include root is given, so golden files are stable.
-- CMake: `metagen_target(<target> HEADERS ... [TABLES ...] [VARIANT ...])` ([Engine/Reflect/Cmake/Metagen.cmake](../../Engine/Reflect/Cmake/Metagen.cmake)) creates one custom command per target.
+- CMake: `metagen_target(<target> HEADERS ... [TABLES ...])` ([Engine/Reflect/Cmake/Metagen.cmake](../../Engine/Reflect/Cmake/Metagen.cmake)) creates one custom command per target.
   - OUTPUT is a stamp touched on every run.
   - BYPRODUCTS are the generated files.
     metagen rewrites them only when their bytes change.
@@ -123,21 +122,12 @@ The tags are therefore macros that expand to nothing.
   Below 4 files everything runs inline, because thread start-up costs more than parsing.
 - The serial steps are the stat pass, the registry, the cache file, the depfile and the stamp.
 
-### Runtime variants (both generated from the same parse)
+### Runtime tables
 
-- (a) **table**: plain arrays `reflect::FieldInfo { name, name hash, spelled element type, offset, element size, count, container, flags, vector ops, attributes }` and one `reflect::TypeInfo` per type.
+- **Table**: plain arrays `reflect::FieldInfo { name, name hash, spelled element type, offset, element size, count, container, flags, vector ops, attributes }` and one `reflect::TypeInfo` per type.
   Field types are resolved by spelled name in `reflect::FinalizeRegistry`.
   The search runs from the owner's namespace outwards like C++ lookup, with builtin aliases (`float`, `uint32_t`, `int`).
   Every element size is checked against the resolved type.
-- (b) **template**: one type list per struct, `reflect::tmpl::Struct<T, "name", "ns", Attrs, Field<&T::x, "x", offsetof(T, x), flags, Attrs>...>`.
-  Templates deduce element type, container kind and sizes from the member pointer.
-  Type ids come from the compiler's type name, `TypeNameOf<T>`, with a `static_assert` that it equals the name metagen read.
-  Fold expressions unroll the per-type JSON writer and reader functions.
-- Both fill the same `TypeInfo` / `FieldInfo` tables, so all consumers work with either.
-  The consumers are the inspector, the registry and generic JSON.
-  The template variant adds per-type fast paths in `TypeInfo::m_WriteJson` / `m_ReadJson`.
-- The variant is selected per target with `VARIANT`, or by default with `REFLECT_METAGEN_VARIANT`.
-- Measurements and when to choose which: [RUNTIME_VARIANTS.md](RUNTIME_VARIANTS.md).
 
 ## Known limits
 
@@ -151,13 +141,10 @@ The tags are therefore macros that expand to nothing.
   GCC gets the same with `#pragma GCC`.
   User code keeps the warning.
   clang targeting MSVC does not define `__GNUC__`, so the clang branch is tested first.
-  Non-standard-layout types are accepted (rejecting them would forbid `std::string` members), and offsets are compile-time constants because the template variant needs them as template arguments.
+  Non-standard-layout types are accepted (rejecting them would forbid `std::string` members), and offsets are compile-time constants in the generated tables.
 - Enum values are names only.
   The values come from the compiler through `static_cast`.
   Per-value attributes are not read yet.
 - Field type resolution in the table variant needs the field's type to be reflected or builtin.
   Aliases need `META_PROPERTY(type = Real)`.
-- `TypeNameOf<T>` parses `__FUNCSIG__` / `__PRETTY_FUNCTION__`.
-  The reflect tests exercise it on MSVC, clang-cl, clang, zig and GCC (MinGW and Linux).
-  They rely on the `static_assert` in every template-variant table.
 - There is no `--verify` mode: the generated code computes offsets with `offsetof` itself.

@@ -63,8 +63,6 @@ namespace reflect
 	};
 
 	struct TypeInfo;
-	struct JsonWriter;
-	struct JsonReader;
 
 	// Type-erased std::vector<T> access; one constant instance per element type (VectorOperationsFor<T> in VectorOperations.h).
 	struct VectorOperations
@@ -79,8 +77,8 @@ namespace reflect
 	{
 		const char* m_Name;
 		u64 m_NameHash; // core::Fnv1a64(m_Name)
-		const char* m_TypeName; // element type as spelled in the header (table variant resolves it)
-		u64 m_TypeId; // 0 = resolve by name (table variant); else the element type's id (template variant)
+		const char* m_TypeName; // element type as spelled in the header
+		u64 m_TypeId; // 0 = resolve by name; otherwise the element type's id
 		u32 m_Offset;
 		u32 m_ElementSize; // sizeof one element (the member itself when not a container)
 		u32 m_Count; // elements in place for ARRAY, else 1
@@ -98,13 +96,10 @@ namespace reflect
 		i64 m_Value;
 	};
 
-	using WriteJsonFunction = void (*)(JsonWriter& writer, const void* object, const TypeInfo& type);
-	using ReadJsonFunction = bool (*)(JsonReader& reader, void* object, const TypeInfo& type);
-
 	struct TypeInfo
 	{
 		const char* m_Name; // qualified: "ns::Transform"
-		const char* m_Namespace; // "ns" or "": where the table variant looks up spelled field type names
+		const char* m_Namespace; // "ns" or "": where spelled field type names are looked up
 		u64 m_Id; // core::Fnv1a64(m_Name)
 		TypeCode m_Type;
 		u32 m_Size;
@@ -116,8 +111,6 @@ namespace reflect
 		bool m_IsEnumSigned; // ENUM: underlying type is signed
 		const Attribute* m_Attributes;
 		u32 m_AttributeCount;
-		WriteJsonFunction m_WriteJson; // optional fast paths (template variant); nullptr = generic table walk
-		ReadJsonFunction m_ReadJson;
 		const char* m_SourceFile;
 	};
 

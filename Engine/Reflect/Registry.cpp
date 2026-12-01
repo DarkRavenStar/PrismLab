@@ -26,7 +26,7 @@ namespace reflect
 			return type;
 		}
 
-		// Builtin element types, constant data (no mutable global; the registry points at these rows). The names are the ones TypeNameOf<T>() gives (Registry.h), so both variants agree on ids.
+		// Builtin element types, constant data (no mutable global; the registry points at these rows). The names are the ones TypeNameOf<T>() gives (Registry.h).
 		constexpr TypeInfo BUILTIN_TYPES[] =
 		{
 			MakeBuiltinType("bool", TypeCode::BOOL, sizeof(bool), alignof(bool)),
@@ -64,7 +64,7 @@ namespace reflect
 			{
 				registry.m_TypesById[builtin.m_Id] = &builtin;
 			}
-			// Spellings a header may use for the builtins (the table variant resolves fields by spelled name).
+			// Spellings a header may use for the builtins (generated fields resolve these names).
 			struct Alias
 			{
 				const char* m_Name;

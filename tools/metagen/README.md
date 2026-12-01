@@ -4,14 +4,14 @@ Reflection and table codegen for `Engine/Reflect`.
 It reads `//[[meta::struct|enum|property[...]]]` comment tags and `META_STRUCT` / `META_ENUM` / `META_PROPERTY` macro tags in C++ headers.
 It also reads `@kind Name { ... }` records in `.meta` files.
 It writes one `<stem>.meta.cpp` per input plus `<target>.registry.meta.cpp`.
-Why it looks like this: [HOW_IT_WORKS.md](HOW_IT_WORKS.md). Speed: [BENCHMARKS.md](BENCHMARKS.md). Runtime variants: [RUNTIME_VARIANTS.md](RUNTIME_VARIANTS.md).
+Why it looks like this: [HOW_IT_WORKS.md](HOW_IT_WORKS.md). Speed: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Usage in a CMake project (the normal way)
 
 ```cmake
 # Engine/Reflect provides metagen_target() and builds metagen for the host in the same tree.
 add_executable(my_app main.cpp)
-metagen_target(my_app HEADERS src/components.h src/SceneTables.h TABLES data/nodes.meta)   # VARIANT table|template optional
+metagen_target(my_app HEADERS src/components.h src/SceneTables.h TABLES data/nodes.meta)
 ```
 
 ```cpp
@@ -62,7 +62,6 @@ struct Light
 ```text
 metagen --out-dir <dir> [options] <inputs...> [@response-file]
   --target <name>        generated function MetaRegister_<name> (default: metagen)
-  --variant table|template
   --include-root <dir>   include inputs under <dir> by their relative path (default: absolute paths)
   --depfile <file>       Makefile-style depfile for <stamp>
   --stamp <file>         touched after every successful run (the CMake OUTPUT)
@@ -94,9 +93,8 @@ $env:METAGEN_UPDATE_GOLDEN = "1"; build\msvc\Release\metagen_tests.exe   # rewri
 build\msvc\Release\metagen_bench.exe --synthetic build\bench 100 # 100 synthetic headers: cold/warm/touched/per file
 ```
 
-To compare the runtime of the two variants, configure with `-DENGINE_REFLECT_BENCH=ON` and run `engine_reflect_bench_table` and `engine_reflect_bench_template`.
-It is a timing run, so keep the machine otherwise idle.
-Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_tests_*` run with `ctest` on every matrix compiler.
+The template runtime was measured against the table runtime and gave at most a 13% run-time gain for JSON, often less than run-to-run noise. It was removed.
+Inside the engine and prismlab builds, `metagen_tests` and `engine_reflect_tests_table` run with `ctest` on every matrix compiler.
 
 ## Make your own
 
@@ -123,7 +121,7 @@ Inside the engine and prismlab builds, `metagen_tests` and both `engine_reflect_
 | [src/ParseHeader.cpp](src/ParseHeader.cpp) | tags, namespaces, struct bodies, enums, errors |
 | [src/ParseTable.cpp](src/ParseTable.cpp) | `.meta` records |
 | [src/TypedRecords.cpp](src/TypedRecords.cpp) | `@schema` validation and typed row tables |
-| [src/Emit.cpp](src/Emit.cpp) | table and template variants, records, registry |
+| [src/Emit.cpp](src/Emit.cpp) | table descriptors, records, registry |
 | [src/Driver.cpp](src/Driver.cpp) | cache, thread pool, write-if-changed, depfile, stamp |
 | [tests/TestMain.cpp](tests/TestMain.cpp) | golden, malformed, fuzz and driver tests |
 | [bench/Bench.cpp](bench/Bench.cpp) | tool timings against the time budgets |

@@ -4,7 +4,7 @@
 // USAGE: metagen_tests [doctest options]   (doctest: -ltc lists the cases, -tc=<name> runs one)
 // The tests folder is compiled in (METAGEN_TESTS_DIR). METAGEN_UPDATE_GOLDEN=1 in the environment rewrites the golden .expected
 // files instead of comparing; review the git diff afterwards.
-// Golden files: golden/<input>.<variant>.expected next to every golden/<input>. Malformed files: malformed/*, each
+// Golden files: golden/<input>.table.expected next to every golden/<input>. Malformed files: malformed/*, each
 // with `// expect: <text>` lines that must all appear in the reported errors.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <chrono>
@@ -92,32 +92,26 @@ namespace
 				model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str(),
 				model.m_Diagnostics.empty() ? 0u : model.m_Diagnostics[0].m_Line
 			);
-			for (metagen::RuntimeVariant variant :
-				 { metagen::RuntimeVariant::TABLE, metagen::RuntimeVariant::TEMPLATE })
+			metagen::EmitOptions options;
+			options.m_Target = "golden";
+			options.m_IncludePath = input.filename().string();
+			options.m_SourcePath = options.m_IncludePath;
+			options.m_Stem = metagen::MakeIdentifier(input.stem().string());
+			const std::string out = metagen::EmitFile(model, options);
+			const fs::path expected = input.string() + ".table.expected";
+			if (update)
 			{
-				metagen::EmitOptions options;
-				options.m_Variant = variant;
-				options.m_Target = "golden";
-				options.m_IncludePath = input.filename().string();
-				options.m_SourcePath = options.m_IncludePath;
-				options.m_Stem = metagen::MakeIdentifier(input.stem().string());
-				const std::string out = metagen::EmitFile(model, options);
-				const fs::path expected = input.string() +
-					(variant == metagen::RuntimeVariant::TABLE ? ".table.expected" : ".template.expected");
-				if (update)
-				{
-					WriteFileContents(expected, out);
-					continue;
-				}
-				const std::string want = ReadFileContents(expected);
-				CHECK_FMT
-				(
-					out == want,
-					"%s differs from %s (run with --update and review the diff)",
-					input.filename().string().c_str(),
-					expected.filename().string().c_str()
-				);
+				WriteFileContents(expected, out);
+				continue;
 			}
+			const std::string want = ReadFileContents(expected);
+			CHECK_FMT
+			(
+				out == want,
+				"%s differs from %s (run with --update and review the diff)",
+				input.filename().string().c_str(),
+				expected.filename().string().c_str()
+			);
 		}
 	}
 

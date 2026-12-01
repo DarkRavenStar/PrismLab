@@ -1,12 +1,10 @@
 // Engine/Reflect/Bench/ReflectBench.cpp
-// Runtime side of the table-versus-template comparison (tools/metagen/RUNTIME_VARIANTS.md). Built once per variant from
-// the same fixture (Fixture200.h); prints one line per measurement, `name value unit`.
+// Runtime measurements over the table reflection fixture (Fixture200.h); prints one line per measurement, `name value unit`.
 //   register   MetaRegister + Finalize of the 200-struct fixture
 //   iterate    sum of every numeric field of 10k objects through FieldInfo tables
 //   lookup     FindField by name, 1M lookups over the 10 field names
-//   write      WriteJson of 10k objects (one vector), fast paths on (template variant has them)
+//   write      WriteJson of 10k objects (one vector)
 //   read       ReadJson of the same text
-//   write/read generic: the same with JsonOptions::m_UseFastPaths = false (the table walk in both variants)
 //   binary_write/read: WriteBinary and ReadBinary of the same 10k objects (with strings and small vectors)
 //   bulk_*: JSON and binary of 1M tightly packed points, where binary copies whole runs
 #include <algorithm>
@@ -145,14 +143,12 @@ int main()
 	);
 
 	std::string text;
-	reflect::JsonOptions fastOptions;
-	reflect::JsonOptions genericOptions;
-	genericOptions.m_UseFastPaths = false;
+	reflect::JsonOptions jsonOptions;
 	const double writeSeconds = MeasureBestSeconds
 	(
 		[&]
 		{
-			reflect::WriteJson(text, &world, *worldType, fastOptions);
+			reflect::WriteJson(text, &world, *worldType, jsonOptions);
 		}
 	);
 	const size_t jsonSize = text.size();
@@ -163,26 +159,10 @@ int main()
 		[&]
 		{
 			readBack.m_Items.clear();
-			isReadOk &= reflect::ReadJson(text, &readBack, *worldType, fastOptions).m_IsOk;
+			isReadOk &= reflect::ReadJson(text, &readBack, *worldType, jsonOptions).m_IsOk;
 		}
 	);
-	std::string genericText;
-	const double writeGenericSeconds = MeasureBestSeconds
-	(
-		[&]
-		{
-			reflect::WriteJson(genericText, &world, *worldType, genericOptions);
-		}
-	);
-	const double readGenericSeconds = MeasureBestSeconds
-	(
-		[&]
-		{
-			readBack.m_Items.clear();
-			isReadOk &= reflect::ReadJson(genericText, &readBack, *worldType, genericOptions).m_IsOk;
-		}
-	);
-	const bool isRoundTripEqual = text == genericText && readBack.m_Items.size() == world.m_Items.size() &&
+	const bool isRoundTripEqual = readBack.m_Items.size() == world.m_Items.size() &&
 		readBack.m_Items[9999].m_F == "item 9999";
 
 	core::Allocator allocator = core::HeapAllocator();
@@ -230,7 +210,7 @@ int main()
 	(
 		[&]
 		{
-			reflect::WriteJson(bulkText, &bulk, *bulkType, fastOptions);
+			reflect::WriteJson(bulkText, &bulk, *bulkType, jsonOptions);
 		}
 	);
 	bench::BulkWorld bulkJsonReadBack;
@@ -239,7 +219,7 @@ int main()
 		[&]
 		{
 			bulkJsonReadBack.m_Points.clear();
-			isBinaryOk &= reflect::ReadJson(bulkText, &bulkJsonReadBack, *bulkType, fastOptions).m_IsOk;
+			isBinaryOk &= reflect::ReadJson(bulkText, &bulkJsonReadBack, *bulkType, jsonOptions).m_IsOk;
 		}
 	);
 	core::Array<u8> bulkBytes(allocator);
@@ -269,15 +249,12 @@ int main()
 			bulk.m_Points.size() * sizeof(bench::BulkPoint)
 		) == 0;
 
-	std::printf("variant %s\n", REFLECT_BENCH_VARIANT);
 	std::printf("types %zu\n", registry.m_Types.size());
 	std::printf("register %.3f ms\n", registerSeconds * 1000.0);
 	std::printf("iterate %.3f ms\n", iterateSeconds * 1000.0);
 	std::printf("lookup %.2f ns\n", lookupSeconds * 1e9 / LOOKUP_COUNT);
 	std::printf("write %.3f ms\n", writeSeconds * 1000.0);
 	std::printf("read %.3f ms\n", readSeconds * 1000.0);
-	std::printf("write_generic %.3f ms\n", writeGenericSeconds * 1000.0);
-	std::printf("read_generic %.3f ms\n", readGenericSeconds * 1000.0);
 	std::printf("json_bytes %zu\n", jsonSize);
 	std::printf("binary_write %.3f ms\n", binaryWriteSeconds * 1000.0);
 	std::printf("binary_read %.3f ms\n", binaryReadSeconds * 1000.0);

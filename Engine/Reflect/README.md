@@ -18,7 +18,7 @@ The tags are in [MetaTags.h](MetaTags.h).
 | What | How |
 |---|---|
 | Tag a type | `META_STRUCT(...)` / `META_ENUM(...)` on the line above, `META_PROPERTY(...)` above a member ([MetaTags.h](MetaTags.h)) |
-| Generate | `metagen_target(<target> HEADERS ... [TABLES ...] [VARIANT table\|template])` ([Cmake/Metagen.cmake](Cmake/Metagen.cmake)) |
+| Generate | `metagen_target(<target> HEADERS ... [TABLES ...])` ([Cmake/Metagen.cmake](Cmake/Metagen.cmake)) |
 | Register | `REFLECT_DECLARE_MODULE(<target>);` then `MetaRegister_<target>(registry)` and `reflect::FinalizeRegistry(registry, &errors)` |
 | Find a type | `reflect::TypeOf<T>(registry)`, `reflect::FindType(registry, "ns::T")`, builtin aliases (`"float"`) too |
 | Iterate fields | `for (const reflect::FieldInfo& f : reflect::Fields(*type))`: `m_Name`, `m_Offset`, `m_Type`, `m_Container`, `m_Count`, `m_Attributes` |
@@ -43,7 +43,6 @@ The JSON format:
 
 For large scenes and caches, where JSON is too big and too slow.
 It uses the same tables as JSON, so a type tagged for one works with the other.
-Both variants behave the same.
 There is no generated per-type code.
 Memory for the output comes from the `core::Array<u8>` you pass, and temporary tables from the `scratch` allocator.
 
@@ -92,19 +91,6 @@ That is still much memory for a corrupt count to ask for, so check the size of u
 
 You cannot map the file and use it in place: strings and vectors are packed inline, and `ReadBinary` builds normal objects.
 
-### Size and speed against JSON
-
-These numbers come from `engine_reflect_bench_template`, built with `ENGINE_REFLECT_BENCH=ON` in Release.
-They are the best of 5 runs, with JSON using its generated fast paths, which is its fastest case.
-The table variant's binary times are within 15 percent of these.
-Times are in milliseconds.
-
-| Data | Measure | JSON (msvc / clang) | Binary (msvc / clang) | Binary against JSON |
-|---|---|---|---|---|
-| 10,000 mixed objects (strings, small vectors) | Size | 1,593,539 bytes | 649,129 bytes | 41 percent of the size |
-| | Write | 4.33 / 3.07 | 0.66 / 0.45 | 6.5 / 6.9 times faster |
-| | Read | 6.01 / 5.59 | 1.27 / 1.10 | 4.7 / 5.1 times faster |
-| 1,000,000 packed points (`std::vector` of 16-byte structs) | Size | 60,851,898 bytes | 16,000,093 bytes | 26 percent of the size |
 | | Write | 118.46 / 89.15 | 0.40 / 0.39 | 300 / 227 times faster |
 | | Read | 183.23 / 175.83 | 1.39 / 1.28 | 132 / 137 times faster |
 
@@ -157,15 +143,13 @@ The CMake reference ([llvm.org/docs/CMake.html](https://llvm.org/docs/CMake.html
 The cross-compiling guide ([HowToCrossCompileLLVM](https://llvm.org/docs/HowToCrossCompileLLVM.html)) describes the whole cross build with a host clang; it does not name the TableGen variables, which is why the CMake reference is the source for them.
 Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABLEGEN`, and `tools/toolchains.py` is the nested native build, kept outside CMake so that every cross preset and the Gradle build share one host binary.
 
-## Variants
+## Runtime
 
-Both runtime variants fill the same `TypeInfo` / `FieldInfo` tables.
-The template variant ([TemplateReflection.h](TemplateReflection.h)) adds per-type JSON fast paths.
-Which to use and why: [tools/metagen/RUNTIME_VARIANTS.md](../../tools/metagen/RUNTIME_VARIANTS.md).
+Metagen emits table-based `TypeInfo` and `FieldInfo` descriptors. JSON, binary serialization, and registry lookups use these tables.
 
 ## Tests and benchmark
 
-- `engine_reflect_tests_table` and `engine_reflect_tests_template` run the same [Tests/ReflectTests.cpp](Tests/ReflectTests.cpp) against both variants of [Tests/ReflectTestTypes.h](Tests/ReflectTestTypes.h) and [Tests/ReflectTestNodes.meta](Tests/ReflectTestNodes.meta).
+- `engine_reflect_tests_table` runs [Tests/ReflectTests.cpp](Tests/ReflectTests.cpp) against [Tests/ReflectTestTypes.h](Tests/ReflectTestTypes.h) and [Tests/ReflectTestNodes.meta](Tests/ReflectTestNodes.meta).
   It covers the registry, fields, attributes, records, JSON round trips, malformed JSON and hot reload.
   [Tests/ReflectBinaryTests.cpp](Tests/ReflectBinaryTests.cpp) covers the binary format: round trips, the version field, every truncation and single-bit change of a file.
   Schema changes go through the `Before` / `After` types of [Tests/ReflectBinaryTestTypes.h](Tests/ReflectBinaryTestTypes.h).
@@ -173,14 +157,14 @@ Which to use and why: [tools/metagen/RUNTIME_VARIANTS.md](../../tools/metagen/RU
 - `engine_reflect_requires_metagen` ([Tests/Cmake/RequireMetagenTest.cmake](Tests/Cmake/RequireMetagenTest.cmake)) configures a small project around [Cmake/MetagenTool.cmake](Cmake/MetagenTool.cmake) three times: as a cross build without `METAGEN_EXECUTABLE`, with a `METAGEN_EXECUTABLE` that does not exist, and without `tools/metagen`.
   Each configure must fail with the message that says how to get a metagen.
 - `ENGINE_REFLECT_BENCH=ON` builds [Bench/](Bench/), with the 200-struct fixture `Fixture200.h`.
-  `engine_reflect_bench_table` and `engine_reflect_bench_template` print the runtime numbers.
+  `engine_reflect_bench_table` prints the runtime numbers.
   Their `binary_*` and `bulk_*` lines compare the binary format with JSON.
 
 ## Manual test
 
-1. Build the engine (`cmake --preset msvc`, `cmake --build --preset msvc` in a VS developer shell) and run `ctest --preset msvc`: `engine_reflect_tests_table`, `engine_reflect_tests_template` and `metagen_tests` pass.
+1. Build the engine (`cmake --preset msvc`, `cmake --build --preset msvc` in a VS developer shell) and run `ctest --preset msvc`: `engine_reflect_tests_table` and `metagen_tests` pass.
 2. Add `f32 m_Extra = 0.0f;` to `Transform` in `Tests/ReflectTestTypes.h` and build.
-   The build log shows `metagen engine_reflect_tests_table (table)` rewrites `ReflectTestTypes.meta.cpp` and recompiles the batch file that includes it (`engine_reflect_tests_table.batch0.meta.cpp`).
+   The build log shows metagen rewriting `ReflectTestTypes.meta.cpp` and recompiling the batch file that includes it (`engine_reflect_tests_table.batch0.meta.cpp`).
    `FieldsInDeclarationOrder` now fails on the field count.
    Revert the change.
 3. Touch `Tests/ReflectTestNodes.meta` without changing it and build.

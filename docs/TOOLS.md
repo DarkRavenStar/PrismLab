@@ -41,7 +41,7 @@ python -I ../toolchains.py run msvc -- cmake --build --preset msvc
 python -I ../toolchains.py run msvc -- ctest --preset msvc
 ```
 
-Read: [tools/metagen/README.md](../tools/metagen/README.md) (tags, every option, how to add a generator), [HOW_IT_WORKS.md](../tools/metagen/HOW_IT_WORKS.md), [RUNTIME_VARIANTS.md](../tools/metagen/RUNTIME_VARIANTS.md).
+Read: [tools/metagen/README.md](../tools/metagen/README.md) (tags, every option, how to add a generator), [HOW_IT_WORKS.md](../tools/metagen/HOW_IT_WORKS.md).
 
 ## codeformat: the formatter
 

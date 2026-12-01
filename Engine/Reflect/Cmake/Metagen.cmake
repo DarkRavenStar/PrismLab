@@ -2,7 +2,7 @@
 # metagen_target(): runs tools/metagen over a target's tagged headers and .meta tables and compiles the generated
 # registration code into the target.
 #
-#   metagen_target(<target> HEADERS a.h b.h [TABLES nodes.meta] [VARIANT table|template]
+#   metagen_target(<target> HEADERS a.h b.h [TABLES nodes.meta]
 #                  [INCLUDE_ROOT <dir>] [BATCH_SIZE <n>] [HLSL_HEADER <file name>])
 #
 # - One custom command per target: OUTPUT is a stamp touched on every run, the generated .meta.cpp files are
@@ -12,7 +12,6 @@
 #   folder (the generated files include the headers relative to it), and engine::reflect.
 # - Generated function: MetaRegister_<target as C identifier>(reflect::Registry&); declare it with
 #   REFLECT_DECLARE_MODULE(<target>) and call it at start-up (or after a hot reload).
-# - VARIANT defaults to REFLECT_METAGEN_VARIANT (tools/metagen/RUNTIME_VARIANTS.md explains the choice).
 # - BATCH_SIZE (default REFLECT_METAGEN_BATCH_SIZE): with n > 1 the generated files are not compiled one by one; each
 #   <target>.batch<k>.meta.cpp includes up to n of them and is compiled instead. Every translation unit pays for
 #   parsing Registry.h and the standard headers (about 300 ms with MSVC) and each generated file adds about 3 ms, so a
@@ -23,19 +22,14 @@
 #   folder (for the shader build's include path); the file is a byproduct of the target's metagen command.
 
 
-set(REFLECT_METAGEN_VARIANT "table" CACHE STRING "Default metagen runtime variant: table or template")
-set_property(CACHE REFLECT_METAGEN_VARIANT PROPERTY STRINGS table template)
 # 16: a clean build of 1000 tagged headers takes 3.3 s instead of 33 s, an edit of one header 0.74 s instead of 0.87 s
 # (tools/metagen/BENCHMARKS.md, "Compile cost").
 set(REFLECT_METAGEN_BATCH_SIZE "16" CACHE STRING "Generated files per compiled batch file (1 = each file on its own)")
 
 function(metagen_target target)
-    cmake_parse_arguments(ARG "" "VARIANT;INCLUDE_ROOT;BATCH_SIZE;HLSL_HEADER" "HEADERS;TABLES" ${ARGN})
+    cmake_parse_arguments(ARG "" "INCLUDE_ROOT;BATCH_SIZE;HLSL_HEADER" "HEADERS;TABLES" ${ARGN})
     if(NOT TARGET metagen)
         message(FATAL_ERROR "metagen_target(${target}): the metagen tool is not part of this build (set ENGINE_METAGEN_DIR)")
-    endif()
-    if(NOT ARG_VARIANT)
-        set(ARG_VARIANT "${REFLECT_METAGEN_VARIANT}")
     endif()
     if(NOT ARG_BATCH_SIZE)
         set(ARG_BATCH_SIZE "${REFLECT_METAGEN_BATCH_SIZE}")
@@ -116,11 +110,11 @@ function(metagen_target target)
     add_custom_command(
         OUTPUT "${stamp}"
         BYPRODUCTS ${outputs} ${hlslHeader}
-        COMMAND metagen --out-dir "${outDir}" --target "${targetId}" --variant "${ARG_VARIANT}"
+        COMMAND metagen --out-dir "${outDir}" --target "${targetId}"
                 --include-root "${ARG_INCLUDE_ROOT}" --stamp "${stamp}" ${hlslOption} ${depfileOption} "@${rsp}"
         DEPENDS ${inputs} metagen "${rsp}"
         ${depfileArgs}
-        COMMENT "metagen ${target} (${ARG_VARIANT})"
+        COMMENT "metagen ${target}"
         VERBATIM)
     target_sources(${target} PRIVATE ${outputs} "${stamp}")
     list(LENGTH outputs outputCount)

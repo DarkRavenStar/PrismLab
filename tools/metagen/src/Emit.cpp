@@ -1,9 +1,7 @@
 // tools/metagen/src/Emit.cpp
-// Writes the generated C++ for one parsed file, in either runtime variant, and the per-target registry file.
+// Writes the generated C++ for one parsed file and the per-target registry file.
 // Generated code never spells a field's C++ type: sizes, counts and vector ops come from decltype/sizeof on the
 // member, so a type name written relative to a namespace inside the header still compiles here at global scope.
-// The table variant keeps the spelled type name as data for the registry to resolve; the template variant derives
-// type ids from the member pointer.
 // Every `writer << ...;` statement below writes at most one generated line and ends it with "\n", so the shape of the
 // output can be read straight from the source.
 #include <cstdio>
@@ -189,21 +187,6 @@ namespace metagen
 			return name + ", " + std::to_string(attributes.size());
 		}
 
-		// Template variant: a struct type carrying the attribute array; returns its name or "reflect::tmpl::NoAttributes".
-		std::string EmitAttributeType(Writer& writer, const std::string& name, const std::vector<Attribute>& attributes)
-		{
-			if (attributes.empty())
-			{
-				return "reflect::tmpl::NoAttributes";
-			}
-			writer << "struct " << name << "\n";
-			writer << "{\n";
-			writer << "    static constexpr reflect::Attribute ITEMS[] = { " << AttributeItems(attributes) << "};\n";
-			writer << "    static constexpr u32 STRING_COUNT = " << static_cast<uint64_t>(attributes.size()) << ";\n";
-			writer << "};\n";
-			return name;
-		}
-
 		// One row of FIELDS_<id>:
 		// `{ "name", hash, "type", 0, offsetof(T, name), element size, count, container, flags, vector ops, attributes, nullptr },`
 		void EmitTableField(
@@ -269,7 +252,7 @@ namespace metagen
 				   << Hex64(Fnv1a64(type.QualifiedName())) << ", reflect::TypeCode::STRUCT,\n";
 			writer << "    sizeof(" << qualified << "), alignof(" << qualified << "), " << fields
 				   << ", nullptr, 0, false, " << typeAttributes << ",\n";
-			writer << "    nullptr, nullptr, " << Quote(source) << ",\n";
+			writer << "    " << Quote(source) << ",\n";
 			writer << "};\n";
 			writer << "\n";
 		}
@@ -302,52 +285,8 @@ namespace metagen
 				   << Hex64(Fnv1a64(type.QualifiedName())) << ", reflect::TypeCode::ENUM,\n";
 			writer << "    sizeof(" << qualified << "), alignof(" << qualified << "), nullptr, 0, " << values << ", "
 				   << isSigned << ", " << typeAttributes << ",\n";
-			writer << "    nullptr, nullptr, " << Quote(source) << ",\n";
+			writer << "    " << Quote(source) << ",\n";
 			writer << "};\n";
-			writer << "\n";
-		}
-
-		void EmitTemplateStruct(Writer& writer, const TypeDeclaration& type, const std::string& id)
-		{
-			const std::string qualified = "::" + type.QualifiedName();
-			const std::string typeAttributes = EmitAttributeType(writer, "Attributes_" + id, type.m_Attributes);
-			std::vector<std::string> fieldAttributes;
-			for (const FieldDeclaration& field : type.m_Fields)
-			{
-				const std::string name = "Attributes_" + id + "_" + field.m_Name;
-				fieldAttributes.push_back(EmitAttributeType(writer, name, field.m_Attributes));
-			}
-			// The closing ">;" ends the last line: the head line when there are no fields, else the last field's line.
-			const char* headEnd = type.m_Fields.empty() ? ">;\n" : ",\n";
-			writer << "using Descriptor_" << id << " = reflect::tmpl::Struct<" << qualified << ", "
-				   << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace) << ", " << typeAttributes
-				   << headEnd;
-			for (size_t i = 0; i < type.m_Fields.size(); ++i)
-			{
-				const FieldDeclaration& field = type.m_Fields[i];
-				const char* lineEnd = i + 1 == type.m_Fields.size() ? ">>;\n" : ">,\n";
-				writer << "    reflect::tmpl::Field<&" << qualified << "::" << field.m_Name << ", "
-					   << Quote(field.m_Name) << ", offsetof(" << qualified << ", " << field.m_Name << "), "
-					   << static_cast<uint64_t>(FieldFlagsOf(field)) << ", " << fieldAttributes[i] << lineEnd;
-			}
-			writer << "\n";
-		}
-
-		void EmitTemplateEnum(Writer& writer, const TypeDeclaration& type, const std::string& id)
-		{
-			const std::string qualified = "::" + type.QualifiedName();
-			const std::string typeAttributes = EmitAttributeType(writer, "Attributes_" + id, type.m_Attributes);
-			const char* headEnd = type.m_Enumerators.empty() ? ">;\n" : ",\n";
-			writer << "using Descriptor_" << id << " = reflect::tmpl::Enum<" << qualified << ", "
-				   << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace) << ", " << typeAttributes
-				   << headEnd;
-			for (size_t i = 0; i < type.m_Enumerators.size(); ++i)
-			{
-				const EnumeratorDeclaration& value = type.m_Enumerators[i];
-				const char* lineEnd = i + 1 == type.m_Enumerators.size() ? ">>;\n" : ">,\n";
-				writer << "    reflect::tmpl::Enumerator<" << qualified << "::" << value.m_Name << ", "
-					   << Quote(value.m_Name) << lineEnd;
-			}
 			writer << "\n";
 		}
 
@@ -416,7 +355,6 @@ namespace metagen
 	std::string EmitFile(const FileModel& model, const EmitOptions& options)
 	{
 		Writer writer;
-		const bool table = options.m_Variant == RuntimeVariant::TABLE;
 		// Records with a @schema become typed rows (TypedRecords.cpp); the others stay generic string trees.
 		const TypedRecordEmit typed = EmitTypedRecords(model, options.m_Stem, options.m_SourcePath);
 		std::vector<const RecordDeclaration*> untypedRecords;
@@ -439,8 +377,7 @@ namespace metagen
 			}
 		}
 		writer << "// " << options.m_Stem << ".meta.cpp - generated by " << TOOL_VERSION
-			   << " (variant: " << (table ? "table" : "template") << ") from " << options.m_SourcePath
-			   << ". Do not edit.\n";
+			   << " (variant: table) from " << options.m_SourcePath << ". Do not edit.\n";
 		if (!model.m_Types.empty())
 		{
 			writer << "#include " << Quote(options.m_IncludePath) << "\n";
@@ -450,13 +387,9 @@ namespace metagen
 		writer << typed.m_Includes;
 		if (!model.m_Types.empty())
 		{
-			if (table && anyVector)
+			if (anyVector)
 			{
 				writer << "#include <Reflect/VectorOperations.h>\n";
-			}
-			if (!table)
-			{
-				writer << "#include <Reflect/TemplateReflection.h>\n";
 			}
 			if (anyTagCheck)
 			{
@@ -500,12 +433,11 @@ namespace metagen
 				ids.push_back(id);
 				if (type.m_RecordType == DeclarationType::STRUCT)
 				{
-					table ? EmitTableStruct(writer, type, id, options.m_SourcePath)
-						  : EmitTemplateStruct(writer, type, id);
+					EmitTableStruct(writer, type, id, options.m_SourcePath);
 				}
 				else
 				{
-					table ? EmitTableEnum(writer, type, id, options.m_SourcePath) : EmitTemplateEnum(writer, type, id);
+					EmitTableEnum(writer, type, id, options.m_SourcePath);
 				}
 			}
 			writer << typed.m_Tables;
@@ -553,15 +485,7 @@ namespace metagen
 		writer << "{\n";
 		for (const std::string& id : ids)
 		{
-			if (table)
-			{
-				writer << "    reflect::AddType(registry, &TYPE_" << id << ");\n";
-			}
-			else
-			{
-				writer << "    reflect::AddType(registry, &reflect::tmpl::TypeStorage<Descriptor_" << id
-					   << ">::INFO);\n";
-			}
+			writer << "    reflect::AddType(registry, &TYPE_" << id << ");\n";
 		}
 		if (!untypedRecords.empty())
 		{
