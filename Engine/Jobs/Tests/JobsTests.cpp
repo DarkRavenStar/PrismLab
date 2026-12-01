@@ -961,6 +961,347 @@ TEST_CASE("JobsFiberWaitSharedCounter")
 	CHECK(shared.m_PendingCount.load() == 0);
 }
 
+namespace
+{
+	// A fiber test whose bug would hang waits at most this long, then fails.
+	constexpr std::chrono::seconds FIBER_TEST_TIMEOUT{ 5 };
+
+	// Yields until `isReached` returns true; false when the timeout ran out first.
+	template <typename Condition>
+	bool YieldUntil(Condition isReached, std::chrono::seconds timeout = FIBER_TEST_TIMEOUT)
+	{
+		const auto deadline = std::chrono::steady_clock::now() + timeout;
+		while (!isReached())
+		{
+			if (std::chrono::steady_clock::now() > deadline)
+			{
+				return false;
+			}
+
+			std::this_thread::yield();
+		}
+
+		return true;
+	}
+
+	// A job of `system` parks on a counter over and over while threads that the counter does not wait for add jobs of
+	// `producerSystem` (one blocking thread, a blocking queue of 1) to it and finish them, as a streaming producer does.
+	// Exactly one of the jobs that count it down may resume the waiter.
+	void CheckParkedWaiterResumesOnce(jobs::JobSystem& system, jobs::JobSystem& producerSystem)
+	{
+		constexpr u32 ROUND_COUNT = 4000;
+		constexpr u32 PRODUCER_COUNT = 3;
+		// With the one blocking thread held and its queue full, every further SubmitBlocking runs on the caller: the job
+		// is added to the counter and finished at once.
+		std::atomic<bool> isBlockerStarted{ false };
+		std::atomic<bool> shouldReleaseBlocker{ false };
+		jobs::Counter blockers;
+		jobs::SubmitBlocking
+		(
+			producerSystem,
+			"blocker",
+			&blockers,
+			[&isBlockerStarted, &shouldReleaseBlocker]()
+			{
+				isBlockerStarted = true;
+				while (!shouldReleaseBlocker.load())
+				{
+					std::this_thread::yield();
+				}
+			}
+		);
+		REQUIRE(YieldUntil([&isBlockerStarted]() { return isBlockerStarted.load(); }));
+		jobs::SubmitBlocking(producerSystem, "queue filler", &blockers, []() {});
+
+		jobs::Counter shared;
+		std::atomic<bool> shouldStopProducers{ false };
+		std::vector<std::thread> producers;
+		for (u32 i = 0; i < PRODUCER_COUNT; ++i)
+		{
+			producers.emplace_back
+			(
+				[&producerSystem, &shared, &shouldStopProducers]()
+				{
+					while (!shouldStopProducers.load(std::memory_order_relaxed))
+					{
+						jobs::SubmitBlocking(producerSystem, "produced", &shared, []() {});
+						std::this_thread::yield();
+					}
+				}
+			);
+		}
+
+		jobs::Counter waiters;
+		std::atomic<u32> finishedRoundCount{ 0 };
+		jobs::Submit
+		(
+			system,
+			"waiter",
+			&waiters,
+			[&system, &shared, &finishedRoundCount]()
+			{
+				for (u32 round = 0; round < ROUND_COUNT; ++round)
+				{
+					std::atomic<bool> isChildStarted{ false };
+					jobs::Submit
+					(
+						system,
+						"child",
+						&shared,
+						[&isChildStarted]()
+						{
+							isChildStarted = true;
+							std::this_thread::yield(); // long enough that the waiter usually parks first
+						}
+					);
+					// Once another thread runs the child, the wait has nothing of its own to run and parks.
+					YieldUntil([&isChildStarted]() { return isChildStarted.load(); });
+					jobs::Wait(system, shared);
+					finishedRoundCount.fetch_add(1, std::memory_order_relaxed);
+				}
+			}
+		);
+		jobs::Wait(system, waiters);
+		shouldStopProducers = true;
+		for (std::thread& producer : producers)
+		{
+			producer.join();
+		}
+
+		shouldReleaseBlocker = true;
+		jobs::Wait(producerSystem, blockers);
+		CHECK(finishedRoundCount.load() == ROUND_COUNT);
+		CHECK(shared.m_PendingCount.load() == 0);
+		CHECK(shared.m_SuspendedWaiter.load() == nullptr);
+	}
+}
+
+TEST_CASE("JobsFiberWaitResumesOnceWhileJobsAreAdded")
+{
+	jobs::JobSystem system(jobs::JobSystemDesc{
+		.m_WorkerThreadCount = 2,
+		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
+		.m_BlockingThreadCount = 1,
+		.m_BlockingQueueCapacity = 1,
+	});
+	CheckParkedWaiterResumesOnce(system, system);
+}
+
+// The added jobs belong to a system that never parks a fiber: its jobs resume the other system's waiter too.
+TEST_CASE("JobsFiberWaitResumesOnceWhileAnotherSystemAddsJobs")
+{
+	jobs::JobSystem system(jobs::JobSystemDesc{
+		.m_WorkerThreadCount = 2,
+		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
+	});
+	jobs::JobSystem producerSystem(jobs::JobSystemDesc{
+		.m_WorkerThreadCount = 1,
+		.m_WaitType = jobs::JobWaitType::HELP,
+		.m_BlockingThreadCount = 1,
+		.m_BlockingQueueCapacity = 1,
+	});
+	CheckParkedWaiterResumesOnce(system, producerSystem);
+}
+
+#if JOBS_HAS_FIBERS
+// A background job parks, holding the only place under the background worker limit, and the counter it waits on then
+// gets a background job. A worker must still be able to take that job.
+TEST_CASE("JobsFiberWaitInBackgroundJobGivesItsPlaceBack")
+{
+	jobs::JobSystem system(jobs::JobSystemDesc{
+		.m_WorkerThreadCount = 2,
+		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
+		.m_BackgroundWorkerLimit = 1,
+	});
+	struct Observations
+	{
+		std::atomic<bool> m_IsChildStarted{ false };
+		std::atomic<bool> m_WasWaiterParked{ false };
+		std::atomic<bool> m_HasLateJobRun{ false };
+		std::atomic<bool> m_DidLateJobRunInTime{ false };
+		std::atomic<bool> m_IsLateJobWaitOver{ false };
+	};
+	Observations observations;
+	jobs::Counter shared;
+	jobs::Counter outer;
+	jobs::SubmitBackground
+	(
+		system,
+		"waiting background job",
+		&outer,
+		[&system, &shared, &observations]()
+		{
+			jobs::Submit
+			(
+				system,
+				"child",
+				&shared,
+				[&system, &shared, &observations]()
+				{
+					observations.m_IsChildStarted = true;
+					observations.m_WasWaiterParked = YieldUntil([&shared]()
+					{
+						return shared.m_PendingCount.load() >= jobs::COUNTER_WAITER_BIT;
+					});
+					jobs::SubmitBackground
+					(
+						system,
+						"late background job",
+						&shared,
+						[&observations]()
+						{
+							observations.m_HasLateJobRun = true;
+						}
+					);
+					// This thread stays busy here, so only the parked job's thread can take the late job.
+					observations.m_DidLateJobRunInTime = YieldUntil([&observations]()
+					{
+						return observations.m_HasLateJobRun.load();
+					});
+					observations.m_IsLateJobWaitOver = true;
+				}
+			);
+			YieldUntil([&observations]() { return observations.m_IsChildStarted.load(); });
+			jobs::Wait(system, shared);
+		}
+	);
+	// No Wait yet: a wait on a counter with background jobs would run them on this thread, so it starts only after the
+	// child gave up or saw the late job run. The child's own timeout starts later than this one, hence the longer wait.
+	YieldUntil([&observations]() { return observations.m_IsLateJobWaitOver.load(); }, 3 * FIBER_TEST_TIMEOUT);
+	// Without the fix the late job is still queued here, and this wait runs it, so the test fails instead of hanging.
+	jobs::Wait(system, outer);
+	CHECK(observations.m_WasWaiterParked.load());
+	CHECK(observations.m_DidLateJobRunInTime.load());
+	CHECK(YieldUntil([&system]() { return system.m_BackgroundLane->m_RunningCount.load() == 0; }));
+}
+
+// A thread that loops on RunOneQueuedJob (the entity store graph executor does) must resume its own ready fibers, because a
+// parked job continues only on the thread it parked on. Flags set up the case without timing: the one worker stays in a
+// job, and two blocking jobs hold the counters that "first" and "second" wait on. "first" parks the creating thread's
+// fiber, "second" parks the next one, "first" resumes and ends. "second" then becomes ready while the creating thread
+// is in nothing but the RunOneQueuedJob loop.
+TEST_CASE("JobsFiberRunOneQueuedJobResumesReadyFibers")
+{
+	jobs::JobSystem system({
+		.m_WorkerThreadCount = 1,
+		.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE, // a foreign thread's job stays out of the creator's deque
+		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
+		.m_BlockingThreadCount = 2,
+	});
+	// One record, so that a job's capture is one pointer.
+	struct Observations
+	{
+		jobs::JobSystem* m_System = nullptr;
+		std::atomic<bool> m_IsWorkerHeld{ false };
+		std::atomic<bool> m_ShouldReleaseWorker{ false };
+		std::atomic<bool> m_IsFirstGateOpen{ false };
+		std::atomic<bool> m_IsSecondGateOpen{ false };
+		std::atomic<bool> m_IsFirstDone{ false };
+		std::atomic<bool> m_IsSecondDone{ false };
+		jobs::Counter m_Worker;
+		jobs::Counter m_FirstGate;
+		jobs::Counter m_SecondGate;
+		jobs::Counter m_First;
+		jobs::Counter m_Second;
+	};
+	Observations observations;
+	observations.m_System = &system;
+	Observations* const shared = &observations;
+	jobs::Submit
+	(
+		system,
+		"hold worker",
+		&observations.m_Worker,
+		[shared]()
+		{
+			shared->m_IsWorkerHeld = true;
+			YieldUntil([shared]() { return shared->m_ShouldReleaseWorker.load(); });
+		}
+	);
+	// The creating thread runs no job here, so the worker takes it.
+	REQUIRE(YieldUntil([shared]() { return shared->m_IsWorkerHeld.load(); }));
+	jobs::SubmitBlocking
+	(
+		system,
+		"first gate",
+		&observations.m_FirstGate,
+		[shared]()
+		{
+			YieldUntil([shared]() { return shared->m_IsFirstGateOpen.load(); });
+		}
+	);
+	jobs::SubmitBlocking
+	(
+		system,
+		"second gate",
+		&observations.m_SecondGate,
+		[shared]()
+		{
+			YieldUntil([shared]() { return shared->m_IsSecondGateOpen.load(); });
+		}
+	);
+	jobs::Submit
+	(
+		system,
+		"first",
+		&observations.m_First,
+		[shared]()
+		{
+			// Submitted from a foreign thread, so the wait below does not run it as a job of its own deque; the fiber
+			// that takes over steals it.
+			std::thread submitter
+			(
+				[shared]()
+				{
+					jobs::Submit
+					(
+						*shared->m_System,
+						"second",
+						&shared->m_Second,
+						[shared]()
+						{
+							shared->m_IsFirstGateOpen = true;
+							jobs::Wait(*shared->m_System, shared->m_SecondGate);
+							shared->m_IsSecondDone = true;
+						}
+					);
+				}
+			);
+			submitter.join();
+			jobs::Wait(*shared->m_System, shared->m_FirstGate);
+			shared->m_IsFirstDone = true;
+		}
+	);
+	const auto runJobsUntil = [&system](const std::atomic<bool>& isDone)
+	{
+		return YieldUntil
+		(
+			[&system, &isDone]()
+			{
+				if (!isDone.load())
+				{
+					jobs::RunOneQueuedJob(system);
+				}
+
+				return isDone.load();
+			}
+		);
+	};
+	CHECK(runJobsUntil(observations.m_IsFirstDone));
+	CHECK_FALSE(observations.m_IsSecondDone.load()); // "second" is parked on its gate
+	observations.m_IsSecondGateOpen = true;
+	CHECK(runJobsUntil(observations.m_IsSecondDone));
+	// These waits park the creating thread, whose other fiber resumes whatever is still parked, so a failure above ends
+	// here too.
+	jobs::Wait(system, observations.m_Second);
+	jobs::Wait(system, observations.m_First);
+	observations.m_ShouldReleaseWorker = true;
+	jobs::Wait(system, observations.m_Worker);
+	jobs::Wait(system, observations.m_FirstGate);
+	jobs::Wait(system, observations.m_SecondGate);
+}
+#endif
+
 #endif // JOBS_ENABLE_VARIANTS
 
 #if JOBS_FIBER_HAS_STACK_GUARD && defined(__linux__)
@@ -2285,7 +2626,7 @@ namespace
 	constexpr u64 TEST_SCRATCH_RESERVE = 1ull << 20;
 	constexpr u32 SCRATCH_TEST_WORKER_COUNT = 2;
 	constexpr u32 SCRATCH_TEST_BLOCKING_COUNT = 2;
-#if JOBS_ENABLE_VARIANTS && JOBS_HAS_FIBERS && CORE_ASSERTS_ENABLED
+#if JOBS_ENABLE_VARIANTS && JOBS_HAS_FIBERS
 	// How long the fiber test's blocking job keeps its counter pending, so the waiting job really parks.
 	constexpr std::chrono::milliseconds PARKED_WAIT_DELAY{ 20 };
 #endif
@@ -2466,10 +2807,11 @@ TEST_CASE("JobsScratchSlotSharedByTwoThreadsAsserts")
 }
 #endif
 
-#if JOBS_ENABLE_VARIANTS && JOBS_HAS_FIBERS && CORE_ASSERTS_ENABLED
-// A scratch scope rewinds like a stack, but parked fibers resume in any order, so a job must not park with a scope
-// open. The job here waits on a blocking job, which is never on its own deque, so the wait really parks.
-TEST_CASE("JobsFiberParkWithAnOpenScratchScopeAsserts")
+#if JOBS_ENABLE_VARIANTS && JOBS_HAS_FIBERS
+// A scratch scope rewinds like a stack, but parked fibers resume in any order, so a job with a scope open must not
+// park: its wait helps on its own stack in every build, and asserts where asserts are on. The job here waits on a
+// blocking job, which is never on its own deque, so the wait really parks when no scope is open.
+TEST_CASE("JobsFiberWaitWithAnOpenScratchScopeDoesNotPark")
 {
 	jobs::JobSystem system({
 		.m_WorkerThreadCount = 1,
@@ -2488,12 +2830,13 @@ TEST_CASE("JobsFiberParkWithAnOpenScratchScopeAsserts")
 	for (bool isScopeOpen : { false, true })
 	{
 		jobs::Counter outer;
+		std::atomic<bool> hasParked{ false };
 		jobs::Submit
 		(
 			system,
 			"parks",
 			&outer,
-			[systemPointer, &memory, isScopeOpen]()
+			[systemPointer, &memory, &hasParked, isScopeOpen]()
 			{
 				std::optional<core::ScratchScope> scope;
 				if (isScopeOpen)
@@ -2506,16 +2849,18 @@ TEST_CASE("JobsFiberParkWithAnOpenScratchScopeAsserts")
 					*systemPointer,
 					"slow",
 					&slow,
-					[]()
+					[&slow, &hasParked]()
 					{
 						std::this_thread::sleep_for(PARKED_WAIT_DELAY);
+						hasParked.store(slow.m_SuspendedWaiter.load() != nullptr);
 					}
 				);
 				jobs::Wait(*systemPointer, slow);
 			}
 		);
 		jobs::Wait(system, outer);
-		CHECK(g_ReportedAssertCount.load() == (isScopeOpen ? 1u : 0u));
+		CHECK(hasParked.load() == !isScopeOpen);
+		CHECK(g_ReportedAssertCount.load() == (isScopeOpen && CORE_ASSERTS_ENABLED ? 1u : 0u));
 	}
 	core::SetAssertHandler(previousHandler);
 	core::DestroyScratchArenas(scratch);
@@ -2739,6 +3084,70 @@ TEST_CASE("JobSystemDestroyedOffItsCreatorThreadGivesEveryByteBack")
 	CHECK(counts.m_OutstandingBytes.load() > 0);
 	system.reset();
 	CHECK(counts.m_OutstandingBytes.load() == 0);
+}
+
+// The same with the creating thread still running: it keeps its record of the destroyed system (the thread-local slot,
+// and on Windows its fiber), and the next system it makes must work as on a new thread.
+TEST_CASE("JobSystemDestroyedWhileItsCreatorThreadRuns")
+{
+	constexpr u32 JOB_COUNT = 64;
+	AllocationCounts counts;
+	for (jobs::JobSystemDesc desc : MakeAllVariantDescs(2, 8))
+	{
+		desc.m_Allocator = core::Allocator{ .m_Context = &counts, .m_Functions = &COUNTING_ALLOCATOR_FUNCTIONS };
+		std::unique_ptr<jobs::JobSystem> system;
+		std::atomic<bool> isFirstSystemUsed{ false };
+		std::atomic<bool> isFirstSystemDestroyed{ false };
+		std::atomic<u32> ran{ 0 };
+		bool isCreatorOfNextSystem = false;
+		// Jobs, and jobs that wait inside jobs (they create fibers under SUSPEND_FIBER; the shared ring cannot run them).
+		const auto useSystem = [&desc, &ran](jobs::JobSystem& used)
+		{
+			jobs::Counter counter;
+			for (u32 i = 0; i < JOB_COUNT; ++i)
+			{
+				jobs::Submit
+				(
+					used,
+					"counted",
+					&counter,
+					[&ran]()
+					{
+						ran.fetch_add(1);
+					}
+				);
+			}
+			jobs::Wait(used, counter);
+			if (!IsSharedRingQueue(desc.m_QueueType) && Fibonacci(used, 10) == 55)
+			{
+				ran.fetch_add(1);
+			}
+		};
+		std::thread creator
+		(
+			[&system, &desc, &useSystem, &isFirstSystemUsed, &isFirstSystemDestroyed, &isCreatorOfNextSystem]()
+			{
+				system = std::make_unique<jobs::JobSystem>(desc);
+				useSystem(*system);
+				isFirstSystemUsed = true;
+				isFirstSystemUsed.notify_one();
+				isFirstSystemDestroyed.wait(false);
+				jobs::JobSystem next(desc);
+				isCreatorOfNextSystem = jobs::CurrentThreadIndex(next) == 0 && jobs::CurrentScratchSlot(next) == 0;
+				useSystem(next);
+			}
+		);
+		isFirstSystemUsed.wait(false);
+		system.reset();
+		CHECK(counts.m_OutstandingBytes.load() == 0); // the creator thread is alive and idle
+		isFirstSystemDestroyed = true;
+		isFirstSystemDestroyed.notify_one();
+		creator.join();
+		const u32 ranPerSystem = JOB_COUNT + (IsSharedRingQueue(desc.m_QueueType) ? 0 : 1);
+		CHECK(ran.load() == 2 * ranPerSystem);
+		CHECK(isCreatorOfNextSystem);
+		CHECK(counts.m_OutstandingBytes.load() == 0);
+	}
 }
 
 TEST_CASE("JobsPolicyTextRoundTripsAndRejectsUnknownNames")

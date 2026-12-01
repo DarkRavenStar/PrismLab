@@ -184,6 +184,7 @@ If the write or flush fails, the temporary file is removed.
 If only the replace fails (the target is read-only, or another program holds it open without share-delete), the temporary file stays so the new content is not lost, and the call returns `PERMISSION_DENIED`.
 Each such attempt leaves one file of its own.
 Outside Windows the new file keeps the permissions of the file it replaces, where the file system allows it.
+There the folder is also flushed after the rename, so a power cut does not bring the old file back; a file system that refuses this is not reported.
 The paths are UTF-8.
 The editor uses it for documents, settings, MaterialX export and scenes.
 

@@ -57,6 +57,7 @@ The scripts download nothing. If Gradle needs a plugin that is not in the cache,
 |---|---|---|
 | x86_64 APK builds | builds | `tools/android.py build` exit 0 |
 | Starts on the Android 16 (API 36) x86_64 emulator, renders 3 frames | emulator | `build/android-logs/logcat-x86_64.txt`: SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer opengles2`, process alive |
+| `prismlab_render` render-only APK on the x86_64 emulator, Vulkan | emulator: images compared with the goldens | `tools/android.py render`; results and limits are in [PLATFORM_STATUS.md](../../docs/PLATFORM_STATUS.md) |
 | arm64-v8a | builds at most | built, never run (the emulator image is x86_64) |
 | Real device | device | not tested yet |
 

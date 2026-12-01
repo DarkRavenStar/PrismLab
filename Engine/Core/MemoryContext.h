@@ -79,12 +79,12 @@ namespace core
 	// is in the table and that no other thread has a ScratchScope open on it.
 	Arena& GetScratchArena(ScratchArenas& scratch, u32 threadIndex, const Arena* conflict = nullptr);
 
-	// ScratchScope's bookkeeping (no-ops when asserts are off). The first scope a thread opens on a slot claims the
-	// slot for that thread until its last scope there ends; GetScratchArena then catches a second thread on the slot.
+	// Scope counts are tracked in every build; the slot ownership check is a no-op when asserts are off. The first
+	// scope on a slot claims it for the thread until its last scope ends; GetScratchArena catches other threads.
 	void BeginScratchSlotUse(ScratchArenas& scratch, u32 threadIndex);
 	void EndScratchSlotUse(ScratchArenas& scratch, u32 threadIndex);
-	// ScratchScopes open on the calling thread (0 when asserts are off). JobWaitType::SUSPEND_FIBER asserts it is 0
-	// when a job parks: parked jobs resume in any order, which breaks the stack order a scope relies on.
+	// ScratchScopes open on the calling thread, in every build. JobWaitType::SUSPEND_FIBER never parks a job
+	// while it is not 0 (and asserts): parked jobs resume in any order, which breaks the stack order a scope relies on.
 	u32 OpenScratchScopeCount();
 
 	struct MemoryContext

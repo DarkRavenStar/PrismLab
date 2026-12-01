@@ -377,7 +377,9 @@ TEST_CASE("crash handler: a clean exit leaves no file")
 
 TEST_CASE("crash handler: a crash writes a complete file, headless")
 {
-#if CRASH_TESTS_RUN && PLATFORM_IS_WINDOWS
+// Not in a Windows sanitizer build: AddressSanitizer takes the child's crash and ends it with exit code 1 before our
+// handler runs.
+#if CRASH_TESTS_RUN && PLATFORM_IS_WINDOWS && !defined(PRISMLAB_SANITIZE_BUILD)
 	SUBCASE("bad pointer")
 	{
 		CheckCrash("prismlab_crash_access", "access", EXIT_CODE_ACCESS_VIOLATION);
@@ -402,7 +404,7 @@ TEST_CASE("crash handler: a crash writes a complete file, headless")
 	{
 		CheckCrash("prismlab_crash_thread", "thread", EXIT_CODE_ACCESS_VIOLATION);
 	}
-#elif CRASH_TESTS_RUN
+#elif CRASH_TESTS_RUN && !PLATFORM_IS_WINDOWS
 	SUBCASE("bad pointer")
 	{
 		CheckCrash("prismlab_crash_access", "access", SIGSEGV, "SIGSEGV");

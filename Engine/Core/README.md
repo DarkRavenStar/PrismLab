@@ -58,7 +58,7 @@ Lines are cut at 1023 characters.
 
 ## Allocator.h: allocators are passed down
 
-Every function that allocates takes the allocators it needs as parameters, the way Zig's `std.mem.Allocator` and Unity DOTS' `Allocator.Temp`, `TempJob` and `Persistent` work.
+Every function of this library that allocates takes the allocators it needs as parameters, the way Zig's `std.mem.Allocator` and Unity DOTS' `Allocator.Temp`, `TempJob` and `Persistent` work.
 `core::Allocator` is a 16-byte value: a context pointer and a pointer to a table of functions (allocate, resize in place, free, and an optional zeroed allocate).
 Free is sized: the caller passes the size and alignment back, so arenas, pools and the heap need no per-block header.
 

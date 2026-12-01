@@ -14,13 +14,14 @@ metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.
 
 if(ANDROID)
     # The SDL Java host loads libmain.so and calls SDL_main (main() with SDL_main.h).
-    add_library(prismlab_editor SHARED main.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp StressGpu.cpp ModelViewerGpu.cpp)
+    add_library(prismlab_editor SHARED main.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
     set_target_properties(prismlab_editor PROPERTIES OUTPUT_NAME main)
 else()
-    add_executable(prismlab_editor main.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp StressGpu.cpp ModelViewerGpu.cpp)
+    add_executable(prismlab_editor main.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
 endif()
-# StressGpu.cpp and ModelViewerGpu.cpp create GPU devices (render::CreateDevice of prismlab::render_gpu, layer 6), so they belong
-# to the host that links render_gpu, not to prismlab_editor_lib (layer 7, linked by the window-free tests with render_core only).
+# EditorGpu.cpp creates the editor's GPU device (render::CreateDevice of prismlab::render_gpu, layer 6), and StressGpu.cpp and
+# ModelViewerGpu.cpp draw on it, so they belong to the host that links render_gpu, not to prismlab_editor_lib (layer 7, linked
+# by the window-free tests with render_core only).
 target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::profile engine::jobs engine::platform imgui ${PRISMLAB_SDL_TARGET})
 engine_target_warnings(prismlab_editor)
 if(NOT ANDROID)
@@ -102,4 +103,16 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     if(PRISMLAB_WITH_ENTITIES)
         target_sources(prismlab_editor_document_tests PRIVATE Tests/SchedulePanelTests.cpp)
     endif()
+    # The three GPU panels on one EditorGpu: one device is created, and each panel draws the picture it draws with a device to
+    # itself. Off screen (a software SDL_Renderer on a surface); exit code 77 = skipped (no GPU, no shaders or no DXC).
+    add_executable(prismlab_editor_gpu_tests Tests/SharedGpuTest.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
+    target_link_libraries(prismlab_editor_gpu_tests
+        PRIVATE engine::quiet_crash_dialogs prismlab::editor prismlab::render_gpu engine::jobs engine::platform ${PRISMLAB_SDL_TARGET})
+    engine_target_warnings(prismlab_editor_gpu_tests)
+    engine_embed_manifest(prismlab_editor_gpu_tests)
+    if(TARGET prismlab_render_shaders)  # without Python no shader target exists and configure must not fail
+        add_dependencies(prismlab_editor_gpu_tests prismlab_render_shaders)
+    endif()
+    add_test(NAME prismlab_editor_gpu_tests COMMAND prismlab_editor_gpu_tests)
+    set_tests_properties(prismlab_editor_gpu_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 RESOURCE_LOCK gpu)
 endif()

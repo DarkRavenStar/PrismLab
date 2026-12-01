@@ -120,11 +120,17 @@ namespace render
 	void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRecord& record);
 
 	// ------------------------------------------------------------------------------------------------ dirty rows
+	// A number no table had before, from one counter shared by all tables.
+	u64 NextDirtyRowsTableId();
+
 	// Why versions and not dirty bits: several readers (GPU mirrors of one table, each in its own renderer) must each see every
 	// change. A reader that cleared shared bits would hide the changes from the others, so each reader keeps the version it has
 	// seen and the table is never cleared by a reader. One reader costs one counter step per read.
 	struct DirtyRows
 	{
+		// Names this table's lifetime: a table rebuilt at the same address (`rows = DirtyRows{}`) takes a new one, so no
+		// reader of the earlier table counts as a reader of this one, even after another reader moved the version on.
+		u64 m_TableId = NextDirtyRowsTableId();
 		// Per block of DIRTY_BLOCK_ROWS rows: the m_Version at which a row of the block last changed (0 = no change pending).
 		std::vector<u64> m_BlockVersions;
 		u64 m_Version = 1; // stamped by MarkDirty; MarkDirtyRowsSeen moves it on, so later changes carry a higher version
@@ -138,6 +144,7 @@ namespace render
 		// The table read last. A reader handed another table (a rebuilt scene, a moved table) gets every row once: its version
 		// says nothing about that table. Only compared, never dereferenced.
 		const DirtyRows* m_Table = nullptr;
+		u64 m_TableId = 0; // that table's m_TableId at the last read
 	};
 
 	void MarkDirty(DirtyRows& dirty, u32 row);

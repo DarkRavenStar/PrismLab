@@ -52,6 +52,8 @@ Reading the table:
   Every level is a small job, so workers do not help. It takes 8.9 ms in every column.
 - An idle scene costs nothing.
 
+The table entered this page with commit `807d3742`; the page does not record which build was measured.
+
 ## How the parent matrix is found (full recompute)
 
 The same level-by-level kernel finds the parent four ways:
@@ -85,6 +87,29 @@ Reading the table:
   - On the narrow shape at 1 000 000 nodes it takes 188 ms against 10 ms.
   - On the 1000 chains at 100 000 nodes it takes 57 ms against 0.9 ms.
   - It is not used.
+
+The table entered this page with commit `807d3742`; the page does not record which build was measured.
+
+## Memory per scene row
+
+Computed from the element sizes of `SceneTables` and `SceneRuntime` in [Scene.h](Scene.h), not measured at run time.
+`std::string` is 32 bytes in 64-bit MSVC Release and libstdc++ builds; text too long for its inline buffer is on the heap and not counted.
+Vectors can hold more capacity than the rows in use.
+
+| columns | bytes per row |
+|---|---:|
+| saved: `m_Names` (`std::string`) | 32 |
+| saved: `m_Locals` (`LocalTransformComponent`, 10 `f32`) | 40 |
+| saved: `m_Parents`, `m_ModelInstances`, `m_SourceNodes` (`u32` each) | 12 |
+| saved: `m_IsVisible` | 1 |
+| runtime: `m_Worlds` (`core::Affine`, 12 `f32`) | 48 |
+| runtime: `m_Slots`, `m_Depths`, `m_RenderRows` (`u32` each) | 12 |
+| runtime: `m_LocalDirty`, `m_WorldChanged`, `m_IsShown`, `m_IsSelected`, `m_IsDead` (`u8` each) | 5 |
+| per handle slot: `m_SlotRows`, `m_SlotGenerations` (`u32` each) | 8 |
+| total | 158 |
+
+At 100,000 rows that is 15.8 MB (1 MB = 1,000,000 bytes).
+Not included: `m_LevelStarts` (4 bytes per level), the lists of free slots and removed render rows, the scratch of `ExtractToInstances`, the undo history, and the `entities::World` of the entity store backend.
 
 ## DOD tables against the entity store backend (`--backend both`)
 

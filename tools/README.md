@@ -59,7 +59,7 @@ Run from the repository root, for example `python -I tools/check.py --compilers 
     Without MSVC to build codeformat its tests are skipped and named, and the other parts still run.
   - `--sanitizers` also runs `sanitize.py`.
 - `test_memory_cap.py`: runs one command inside a Windows Job Object that caps its commit; `python -I tools/test_memory_cap.py --limit-mb 1024 -- <command>`.
-- `sanitize.py` (`sanitize.bat`): builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` (flags in `cmake/Sanitizers.cmake`) and runs `ctest -L "stress|fuzz"`.
+- `sanitize.py` (`sanitize.bat`): builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` (flags in `cmake/Sanitizers.cmake`) and runs `ctest -L stress` and `ctest -L fuzz`.
   Tests are labelled with `engine_add_tests(... LABELS stress|fuzz)`.
   No test is excluded; until the fiber stack-switch annotations exist, a sanitizer build runs `SUSPEND_FIBER` waits as `HELP`.
   It is slow and not part of `--compilers all`.

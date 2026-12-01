@@ -73,15 +73,15 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 
 ### glTF
 
-- [`GltfImportOptions`](../../Source/Render/GltfImport.h#L57) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation and mesh optimisation.
+- [`GltfImportOptions`](../../Source/Render/GltfImport.h#L63) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation, mesh optimisation and meshopt decoding.
   The importer never creates a thread and never reads a global.
-- [`ImportGltfMemory`](../../Source/Render/GltfImport.cpp#L1079) is the entry; [`ImportGltfFile`](../../Source/Render/GltfImport.cpp#L1155) reads the file and calls it.
-  Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`NormalizeUriInsideModelFolder`](../../Source/Render/GltfImport.cpp#L317)), `cgltf_validate`, then import.
-- [`ImportParsed`](../../Source/Render/GltfImport.cpp#L1005) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L489) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
-- [`ImportPrimitive`](../../Source/Render/GltfImport.cpp#L657) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
+- [`ImportGltfMemory`](../../Source/Render/GltfImport.cpp#L1097) is the entry; [`ImportGltfFile`](../../Source/Render/GltfImport.cpp#L1185) reads the file and calls it.
+  Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`NormalizeUriInsideModelFolder`](../../Source/Render/GltfImport.cpp#L327)), `cgltf_validate`, decode compressed buffer views ([`DecodeMeshoptViews`](../../Source/Render/GltfMeshopt.h#L39)), then import.
+- [`ImportParsed`](../../Source/Render/GltfImport.cpp#L1015) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L494) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
+- [`ImportPrimitive`](../../Source/Render/GltfImport.cpp#L667) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
   An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
 - The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L76), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
-  The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L540) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
+  The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L552) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
   [`CreateModelShowcase`](../../Source/Render/ModelShowcase.cpp#L36) is the path into the [mesh, material and instance tables](01-dod-tables-and-handles.md): a mesh per primitive and materials with colour, metallic and roughness only, no textures.
 - The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../Source/Render/Tests/GltfImportTests.cpp#L244), [`BrokenInputIsAnErrorNotACrash`](../../Source/Render/Tests/GltfImportTests.cpp#L178), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../Source/Render/Tests/GltfImportTests.cpp#L271).
 

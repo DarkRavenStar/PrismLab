@@ -63,7 +63,7 @@ endif()
 metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES Nodes/material_nodes.meta)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp LIBS prismlab::material)
+    engine_add_tests(prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp LIBS prismlab::material engine::core_study)
     target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/Tests")
     engine_add_benchmark(prismlab_material_bench SOURCES Bench/MaterialBench.cpp LIBS prismlab::material)
     # Where a shader compile spends its time: dxc child process against in-process dxcompiler (Source/Material/BENCHMARKS.md).

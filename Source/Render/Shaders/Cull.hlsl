@@ -16,7 +16,7 @@
 // The order of rows inside a bucket is not deterministic (atomics); the SET of rows per mesh is.
 // CullParameters is mirrored by GpuCullParameters in GpuCuller.h (the one definition, with size and offset checks).
 // Resource slots follow SDL GPU's compute convention: sampled textures t0.. space0 then read-only storage buffers (the numbering
-// continues: the pyramid atlas is t0, the buffers t1, t2), read-write storage u0.. space1, uniform buffers b0.. space2.
+// continues: the 12 pyramid levels are t0..t11, the buffers t12, t13), read-write storage u0.. space1, uniform buffers b0.. space2.
 //
 // shader: CSReset cs
 // shader: CSCount cs
@@ -57,12 +57,14 @@ static const uint STATE_NOT_OCCLUDED_COUNT = 2;
 static const uint STATE_DRAW_COUNT = 3;
 static const uint NOT_IN_BUCKET = 0xffffffffu;  // g_BucketPositions of a row the phase does not draw
 
-// Every pyramid level in one texture (Occlusion.h HizAtlasLayout), read with a nearest, clamping sampler.
-[[vk::combinedImageSampler]] Texture2D<float> g_HizAtlas : register(t0, space0);
-[[vk::combinedImageSampler]] SamplerState g_HizSampler : register(s0, space0);
+#define HIZ_LEVEL(n) \
+    [[vk::combinedImageSampler]] Texture2D<float> g_HizLevel##n : register(t##n, space0); \
+    [[vk::combinedImageSampler]] SamplerState g_HizSampler##n : register(s##n, space0);
+HIZ_LEVEL(0) HIZ_LEVEL(1) HIZ_LEVEL(2) HIZ_LEVEL(3) HIZ_LEVEL(4) HIZ_LEVEL(5)
+HIZ_LEVEL(6) HIZ_LEVEL(7) HIZ_LEVEL(8) HIZ_LEVEL(9) HIZ_LEVEL(10) HIZ_LEVEL(11)
 
-[[vk::binding(1, 0)]] StructuredBuffer<CullRecord> g_CullRecords : register(t1, space0);
-[[vk::binding(2, 0)]] StructuredBuffer<MeshRecord> g_MeshRecords : register(t2, space0);
+[[vk::binding(12, 0)]] StructuredBuffer<CullRecord> g_CullRecords : register(t12, space0);
+[[vk::binding(13, 0)]] StructuredBuffer<MeshRecord> g_MeshRecords : register(t13, space0);
 // State layout: counts[meshSlotCount], offsets[meshSlotCount], total, frustum count, not-occluded count, draw count (the count
 // buffer of the indirect-count draw).
 [[vk::binding(0, 1)]] RWStructuredBuffer<uint> g_State : register(u0, space1);
@@ -94,49 +96,30 @@ bool IsInFrustum(CullRecord record)
     return inside;
 }
 
-// Texels per side of `level` for a depth buffer `fullSize` pixels wide or high (Occlusion.cpp HizLevelExtent).
-uint HizLevelExtent(uint fullSize, uint level)
+// Farthest depth stored in texel (x, y) of pyramid level `level` (x, y clamped to the level).
+float HizTexel(uint level, uint x, uint y)
 {
     const uint shift = level + HIZ_BASE_SHIFT;
-    return max(1u, (fullSize + (1u << shift) - 1) >> shift);
-}
-
-// Where one level of the pyramid sits in the atlas, and the atlas size (Occlusion.cpp MakeHizAtlasLayout).
-struct HizAtlasPlace
-{
-    uint2 origin;
-    uint2 extent;
-    float2 inverseAtlasSize;
-};
-
-HizAtlasPlace HizAtlasLevel(uint level)
-{
-    const uint depthWidth = g_CullParameters.depthWidth;
-    const uint depthHeight = g_CullParameters.depthHeight;
-    const uint columnX = HizLevelExtent(depthWidth, 0);
-    uint columnHeight = 0;
-    uint columnWidth = 0;
-    HizAtlasPlace place;
-    place.origin = uint2(0, 0);
-    for (uint k = 1; k < g_CullParameters.levelCount; ++k)
+    const uint block = 1u << shift;
+    const uint2 extent = uint2(max(1u, (g_CullParameters.depthWidth + block - 1) >> shift),
+                               max(1u, (g_CullParameters.depthHeight + block - 1) >> shift));
+    const uint2 texel = min(uint2(x, y), extent - 1);
+    const float2 uv = (float2(texel) + 0.5) / float2(extent);
+    switch (level)
     {
-        if (k == level)
-        {
-            place.origin = uint2(columnX, columnHeight);
-        }
-        columnHeight += HizLevelExtent(depthHeight, k);
-        columnWidth = max(columnWidth, HizLevelExtent(depthWidth, k));
+        case 0: return g_HizLevel0.SampleLevel(g_HizSampler0, uv, 0);
+        case 1: return g_HizLevel1.SampleLevel(g_HizSampler1, uv, 0);
+        case 2: return g_HizLevel2.SampleLevel(g_HizSampler2, uv, 0);
+        case 3: return g_HizLevel3.SampleLevel(g_HizSampler3, uv, 0);
+        case 4: return g_HizLevel4.SampleLevel(g_HizSampler4, uv, 0);
+        case 5: return g_HizLevel5.SampleLevel(g_HizSampler5, uv, 0);
+        case 6: return g_HizLevel6.SampleLevel(g_HizSampler6, uv, 0);
+        case 7: return g_HizLevel7.SampleLevel(g_HizSampler7, uv, 0);
+        case 8: return g_HizLevel8.SampleLevel(g_HizSampler8, uv, 0);
+        case 9: return g_HizLevel9.SampleLevel(g_HizSampler9, uv, 0);
+        case 10: return g_HizLevel10.SampleLevel(g_HizSampler10, uv, 0);
+        default: return g_HizLevel11.SampleLevel(g_HizSampler11, uv, 0);
     }
-    place.extent = uint2(HizLevelExtent(depthWidth, level), HizLevelExtent(depthHeight, level));
-    place.inverseAtlasSize = 1.0 / float2(columnX + columnWidth, max(HizLevelExtent(depthHeight, 0), columnHeight));
-    return place;
-}
-
-// Farthest depth stored in texel (x, y) of the level at `place` (x, y clamped to the level).
-float HizTexel(HizAtlasPlace place, uint x, uint y)
-{
-    const uint2 texel = place.origin + min(uint2(x, y), place.extent - 1);
-    return g_HizAtlas.SampleLevel(g_HizSampler, (float2(texel) + 0.5) * place.inverseAtlasSize, 0);
 }
 
 // The Hi-Z test of Occlusion.cpp (ProjectSphere, SelectHizLevel, HizFarthestDepth, IsSphereOccluded).
@@ -191,13 +174,12 @@ bool IsOccluded(float4 sphere)
     {
         return false;  // the pyramid was cut short (fewer levels): bounded work, counted as visible
     }
-    const HizAtlasPlace place = HizAtlasLevel(level);
     float farthest = 0.0;
     for (int y = minTexel.y >> shift; y <= (maxTexel.y >> shift); ++y)
     {
         for (int x = minTexel.x >> shift; x <= (maxTexel.x >> shift); ++x)
         {
-            farthest = max(farthest, HizTexel(place, uint(x), uint(y)));
+            farthest = max(farthest, HizTexel(level, uint(x), uint(y)));
         }
     }
     return nearest > farthest + g_CullParameters.depthBias;

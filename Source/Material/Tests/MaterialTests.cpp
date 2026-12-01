@@ -16,6 +16,8 @@
 #include "doctest/doctest.h"
 
 #include "Compress/Compress.h"
+#include "Core/Arena.h"
+#include "Core/Study/TrackingAllocator.h"
 #include "Material/CompileSystem.h"
 #include "Material/Compiler.h"
 #include "Material/HlslBackend.h"
@@ -422,6 +424,52 @@ TEST_CASE("ParametersPackByConstantBufferRows")
 
 	CHECK(ParameterRowCount(PlaceParameters(Ir{})) == 1u);
 	CHECK(PackParameterBlock({}, {}).size() == PARAMETER_ROW_FLOATS);
+}
+
+TEST_CASE("ParameterPackingUsesThePassedAllocator")
+{
+	Ir ir;
+	const ValueType types[] = { ValueType::F1, ValueType::F3, ValueType::F2 };
+	for (const ValueType type : types)
+	{
+		const u32 slot = static_cast<u32>(ir.m_Parameters.size());
+		ir.m_Parameters.push_back({ 1.0f, 2.0f, 3.0f, 4.0f });
+		AppendInstruction(ir, Op::PARAMETER, type, {}, slot, {});
+	}
+	const std::vector<ParameterPlace> expectedPlaces = PlaceParameters(ir);
+	const std::vector<f32> expectedBlock = PackParameterBlock(expectedPlaces, ir.m_Parameters);
+
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "parameters" };
+	{
+		core::Array<ParameterPlace> places(core::TrackingAllocator(tracker));
+		core::Array<f32> block(core::TrackingAllocator(tracker));
+		REQUIRE(PlaceParameters(ir, places));
+		REQUIRE(PackParameterBlock(core::AsSpan(places), ir.m_Parameters, block));
+		CHECK(core::GetAllocationStats(tracker).m_AllocationCount == 2); // the two arrays, no temporaries
+		REQUIRE(places.m_Count == expectedPlaces.size());
+		for (size_t slot = 0; slot < expectedPlaces.size(); ++slot)
+		{
+			CHECK(places[slot].m_FirstFloat == expectedPlaces[slot].m_FirstFloat);
+			CHECK(places[slot].m_ComponentCount == expectedPlaces[slot].m_ComponentCount);
+		}
+		CHECK(std::vector<f32>(block.begin(), block.end()) == expectedBlock);
+
+		// Packing again into the same array leaves no old value behind and asks for no more memory.
+		REQUIRE(PackParameterBlock(core::AsSpan(places), {}, block));
+		CHECK(std::vector<f32>(block.begin(), block.end()) == std::vector<f32>(expectedBlock.size(), 0.0f));
+		CHECK(core::GetAllocationStats(tracker).m_AllocationCount == 2);
+	}
+	CHECK(core::ReportLeaks(tracker, false) == 0);
+
+	// Out of memory is reported: an arena that is too small gives the arrays nothing.
+	alignas(16) u8 memory[4] = {};
+	core::Arena arena = core::CreateArenaFromBuffer(memory, sizeof memory);
+	core::Array<ParameterPlace> places(core::ArenaAllocator(arena));
+	core::Array<f32> block(core::ArenaAllocator(arena));
+	CHECK(!PlaceParameters(ir, places));
+	CHECK(places.m_Count == 0);
+	CHECK(!PackParameterBlock(expectedPlaces, ir.m_Parameters, block));
+	CHECK(block.m_Count == 0);
 }
 
 TEST_CASE("SourceMappingPointsAtNodes")

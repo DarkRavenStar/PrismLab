@@ -243,19 +243,19 @@ namespace
 
 TEST_CASE("RequiredExtensionWeDoNotImplementIsAnError")
 {
-	// gltfpack's default output: the geometry is in EXT_meshopt_compression streams. The specification says a loader that
-	// does not implement a required extension must refuse the file, and the message names the extension.
+	// With KHR_draco_mesh_compression the geometry is in a Draco stream. The specification says a loader that does not
+	// implement a required extension must refuse the file, and the message names the extension.
 	std::string text = TRIANGLE_GLTF;
 	ReplaceOnce
 	(
 		text,
 		"\"scene\": 0,",
-		"\"scene\": 0, \"extensionsUsed\": [ \"EXT_meshopt_compression\" ], \"extensionsRequired\": [ \"EXT_meshopt_compression\" ],"
+		"\"scene\": 0, \"extensionsUsed\": [ \"KHR_draco_mesh_compression\" ], \"extensionsRequired\": [ \"KHR_draco_mesh_compression\" ],"
 	);
 	ModelAsset model;
 	GltfReport report;
 	CHECK(!ImportGltfText(text.c_str(), model, report));
-	CHECK(report.m_Error.find("EXT_meshopt_compression") != std::string::npos);
+	CHECK(report.m_Error.find("KHR_draco_mesh_compression") != std::string::npos);
 
 	// A required extension we do implement is fine.
 	text = TRIANGLE_GLTF;
@@ -340,23 +340,55 @@ TEST_CASE("LongNodeChainImportsInOrder")
 	CHECK(model.m_Instances[0].m_Node == CHAIN_LENGTH - 1);
 }
 
-TEST_CASE("ImageUsedAsColourAndDataIsReported")
+TEST_CASE("ImageUsedAsColourAndDataGetsALinearCopyForTheDataSlots")
 {
-	// One image as the emissive colour (sRGB) and as the occlusion map (linear): it is decoded once, so one of the two
-	// slots reads it in the wrong colour space. Not fixed yet (the texture cache is keyed by image); the import says so.
+	// One image as the emissive colour (sRGB) and as the occlusion and normal maps (linear): the data slots must not read
+	// it as sRGB, so they point at one linear copy of it.
 	std::string text =
 		TriangleWithImage((std::string("{ \"uri\": \"data:image/png;base64,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str());
 	ReplaceOnce
 	(
 		text,
 		"\"emissiveTexture\": { \"index\": 0 }",
-		"\"emissiveTexture\": { \"index\": 0 }, \"occlusionTexture\": { \"index\": 0 }"
+		"\"emissiveTexture\": { \"index\": 0 }, \"occlusionTexture\": { \"index\": 0 }, \"normalTexture\": { \"index\": 0 }"
 	);
 	ModelAsset model;
 	GltfReport report;
 	REQUIRE(ImportGltfText(text.c_str(), model, report));
-	CHECK((model.m_Images.size() == 1 && model.m_Images[0].m_Width == 1));
-	CHECK(HasWarningContaining(report, "colour and as data"));
+	REQUIRE(model.m_Materials.size() == 1);
+	const ModelMaterial& material = model.m_Materials[0];
+	const u32 colorImage = material.m_EmissiveTexture.m_Image;
+	const u32 dataImage = material.m_OcclusionTexture.m_Image;
+	REQUIRE((colorImage < model.m_Images.size() && dataImage < model.m_Images.size()));
+	CHECK(model.m_Images[colorImage].m_IsSrgb);
+	CHECK(!model.m_Images[dataImage].m_IsSrgb);
+	CHECK(material.m_NormalTexture.m_Image == dataImage); // one copy, however many data slots read it
+	CHECK(model.m_Images.size() == 2);
+	CHECK((model.m_Images[dataImage].m_Width == 1 && model.m_Images[dataImage].m_Height == 1));
+	CHECK(model.m_Images[dataImage].m_Rgba == model.m_Images[colorImage].m_Rgba);
+	CHECK(report.m_Warnings.empty());
+}
+
+TEST_CASE("SpecularStrengthSharesTheSpecularColourImage")
+{
+	// KHR_materials_specular often keeps the strength in the alpha of the colour image. sRGB leaves alpha as stored, so no
+	// copy is needed.
+	std::string text =
+		TriangleWithImage((std::string("{ \"uri\": \"data:image/png;base64,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str());
+	ReplaceOnce(
+		text,
+		"\"emissiveTexture\": { \"index\": 0 }",
+		"\"extensions\": { \"KHR_materials_specular\": { \"specularTexture\": { \"index\": 0 },"
+		" \"specularColorTexture\": { \"index\": 0 } } }"
+	);
+	ReplaceOnce(text, "\"scene\": 0,", "\"scene\": 0, \"extensionsUsed\": [ \"KHR_materials_specular\" ],");
+	ModelAsset model;
+	GltfReport report;
+	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	REQUIRE((model.m_Materials.size() == 1 && model.m_Images.size() == 1));
+	CHECK(model.m_Images[0].m_IsSrgb);
+	CHECK(model.m_Materials[0].m_SpecularTexture.m_Image == 0);
+	CHECK(model.m_Materials[0].m_SpecularColorTexture.m_Image == 0);
 }
 
 TEST_CASE("DataUriImageMustBeBase64")

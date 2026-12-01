@@ -4,9 +4,11 @@
 // USAGE: produced by Lower (Compiler.h), rewritten by Optimize, read by Interpret, EmitHlsl and DumpIr.
 #pragma once
 
+#include <span>
 #include <string>
 #include <vector>
 
+#include "Core/Array.h"
 #include "Core/BasicTypes.h"
 #include "Graph/GraphTypes.h"
 
@@ -142,15 +144,24 @@ namespace material
 		u32 m_ComponentCount = PARAMETER_ROW_FLOATS;
 	};
 
+	// MEMORY: PlaceParameters and PackParameterBlock fill a core::Array of the caller, so every byte comes from the
+	// allocator that array was made with (for example a core::ScratchScope's, or core::GetPersistentAllocator); false =
+	// out of memory, the array keeps its contents. The forms that return a std::vector use the global heap.
 	// One place per slot of ir.m_Parameters, in slot order. A value never crosses a row (the constant-buffer rule), so it
 	// starts a new row when the rest of the current one is too small. A slot no instruction reads keeps a whole row.
+	[[nodiscard]] bool PlaceParameters(const Ir& ir, core::Array<ParameterPlace>& places);
 	std::vector<ParameterPlace> PlaceParameters(const Ir& ir);
-	u32 ParameterRowCount(const std::vector<ParameterPlace>& places); // at least 1: HLSL has no zero-size arrays
+	u32 ParameterRowCount(std::span<const ParameterPlace> places); // at least 1: HLSL has no zero-size arrays
 	// Copies the components the slot has into the block; the neighbours in the row stay. A block too small for the place is
 	// left alone.
-	void WriteParameter(std::vector<f32>& block, ParameterPlace place, const Vec4& value);
-	Vec4 ReadParameter(const std::vector<f32>& block, ParameterPlace place); // components the slot does not have read 0
+	void WriteParameter(std::span<f32> block, ParameterPlace place, const Vec4& value);
+	Vec4 ReadParameter(std::span<const f32> block, ParameterPlace place); // components the slot does not have read 0
 	// The whole block, ParameterRowCount rows; `values` holds one entry per place.
+	[[nodiscard]] bool PackParameterBlock(
+		std::span<const ParameterPlace> places,
+		std::span<const Vec4> values,
+		core::Array<f32>& block
+	);
 	std::vector<f32> PackParameterBlock(
 		const std::vector<ParameterPlace>& places,
 		const std::vector<Vec4>& values

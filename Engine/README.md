@@ -36,6 +36,13 @@ Options:
 - `ENGINE_WARNINGS_AS_ERRORS`: default ON.
 - `ENGINE_PROFILER`: `tracy` (default, the Tracy client vendored in `thirdparty/tracy`), `native` (system tracer and zone statistics only; what HarmonyOS builds) or `off` (profiler macros compile to nothing); see [Profile/README.md](Profile/README.md).
 - `ENGINE_TRACY_DIR`: the Tracy folder, default `../thirdparty/tracy`.
+- `ENGINE_CHECK_NO_EXCEPTIONS`: default ON when tests are built.
+
+`engine::core` and `engine::jobs` use no exceptions.
+The target `engine_no_exceptions_check` ([NoExceptionsCheck](NoExceptionsCheck/CMakeLists.txt)) compiles their sources and headers once more with exceptions off, so a `throw`, `try` or `catch` added to them fails the build.
+`Core/VulkanAllocationCallbacks.h` is not among the headers: it compiles only after the Vulkan headers, which the library does not depend on.
+To run it by hand: `cmake --build --preset <preset> --target engine_no_exceptions_check`.
+GCC accepts a `throw` in a template that nothing instantiates; the clang presets (`clang`, `clang-cl`, `zig`) reject it.
 
 `Cmake/EngineUtil.cmake` gives consumers `engine_target_warnings`, `engine_embed_manifest` (Windows `asInvoker` manifest) and `engine_add_tests`.
 Style: [docs/style/README.md](../docs/style/README.md).

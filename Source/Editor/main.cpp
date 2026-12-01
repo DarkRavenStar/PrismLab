@@ -28,6 +28,7 @@
 #include "Core/MemoryContext.h"
 #include "Editor/AppOptions.h"
 #include "Editor/DocumentFile.h"
+#include "Editor/EditorGpu.h"
 #include "Editor/MaterialXFile.h"
 #include "Editor/ModelViewerGpu.h"
 #include "Editor/MsdfTextHost.h"
@@ -468,8 +469,9 @@ int main(int argc, char** argv)
 		ui::Context m_Ui; // fonts and canvas text backends
 		editor::MsdfTextHost m_MsdfText;
 		editor::Workspace m_Workspace;
-		render::EditorPreview m_EditorPreview; // creates its GPU device on first use
-		editor::StressGpu m_StressGpu; // the stress scene's 3D picture, same idea
+		editor::EditorGpu m_EditorGpu; // the one GPU device and shader service of the three below, created on first use
+		render::EditorPreview m_EditorPreview; // the material preview of the Viewport
+		editor::StressGpu m_StressGpu; // the stress scene's 3D picture
 		editor::ModelViewerGpu m_ModelViewerGpu; // the Model Viewer panel's picture
 	};
 	const std::unique_ptr<EditorApplication> application = std::make_unique<EditorApplication>();
@@ -634,12 +636,11 @@ int main(int argc, char** argv)
 			result.m_IsReady = true;
 		}
 	};
+	editor::EditorGpu& editorGpu = application->m_EditorGpu;
+	editorGpu.m_Context = { .m_Jobs = &jobSystem };
 	render::EditorPreview& editorPreview = application->m_EditorPreview;
 	editor::StressGpu& stressGpu = application->m_StressGpu;
-	editorPreview.m_Context = { .m_Jobs = &jobSystem };
-	stressGpu.m_Context = { .m_Jobs = &jobSystem };
 	editor::ModelViewerGpu& modelViewerGpu = application->m_ModelViewerGpu;
-	modelViewerGpu.m_Context = { .m_Jobs = &jobSystem };
 	f32 previewYaw = 0.0f;
 	ui::View loggedView = workspace.m_Canvas.m_View;
 	while (isRunning)
@@ -788,6 +789,7 @@ int main(int argc, char** argv)
 				SDL_Texture* modelPicture = editor::UpdateModelViewerGpu
 				(
 					modelViewerGpu,
+					editorGpu,
 					renderer,
 					modelViewer,
 					workspace.m_Document->Material(),
@@ -802,7 +804,7 @@ int main(int argc, char** argv)
 			if (stress.m_WantsPicture)
 			{
 				// The renderer's 3D picture of the stress scene (StressGpu.h), shown in the panel and/or the Viewport.
-				SDL_Texture* picture = editor::UpdateStressGpu(stressGpu, renderer, stress);
+				SDL_Texture* picture = editor::UpdateStressGpu(stressGpu, editorGpu, renderer, stress);
 				stress.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(picture));
 				stress.m_TextureWidth = picture ? editor::STRESS_PICTURE_WIDTH : 0;
 				stress.m_TextureHeight = picture ? editor::STRESS_PICTURE_HEIGHT : 0;
@@ -830,7 +832,7 @@ int main(int argc, char** argv)
 				input.m_Parameters = &material->m_Parameters;
 				input.m_ParameterPlaces = &material->m_ParameterPlaces;
 				input.m_Yaw = previewYaw;
-				SDL_Texture* texture = render::UpdateEditorPreview(editorPreview, renderer, input);
+				SDL_Texture* texture = editor::UpdateEditorPreviewGpu(editorGpu, editorPreview, renderer, input);
 				slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
 				slot.m_Width = texture ? render::EDITOR_PREVIEW_SIZE : 0;
 				slot.m_Height = slot.m_Width;
@@ -944,10 +946,11 @@ int main(int argc, char** argv)
 			static_cast<double>(Percentile(frameMillis, 0.95f))
 		);
 	}
-	editor::DestroyModelViewerGpu(modelViewerGpu);
-	editor::DestroyStressGpu(stressGpu);
+	editor::DestroyModelViewerGpu(modelViewerGpu, editorGpu);
+	editor::DestroyStressGpu(stressGpu, editorGpu);
 	editor::DestroyStressPanel(workspace.m_StressPanel);
 	render::DestroyEditorPreview(editorPreview);
+	editor::DestroyEditorGpu(editorGpu); // after every panel's GPU state: the shader service, then the device
 	ui::SetMsdfText(application->m_Ui, nullptr, nullptr, nullptr);
 	editor::ShutdownMsdfTextHost(msdfText);
 	ImGui_ImplSDLRenderer3_Shutdown();

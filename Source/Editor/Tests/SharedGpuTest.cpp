@@ -1,0 +1,346 @@
+// Source/Editor/Tests/SharedGpuTest.cpp
+// The editor's three GPU panels (model viewer, stress picture, material preview) on one EditorGpu, off screen:
+//   1. updating all three frame by frame creates one GPU device, counted from the renderer's own device log lines;
+//   2. each picture is byte-equal to the one the panel draws when it has an EditorGpu, so a device, to itself;
+//   3. after a failed device creation every panel keeps its fallback and none tries again.
+// No window: the SDL_Renderer that takes the textures is a software renderer on a surface.
+// USAGE: prismlab_editor_gpu_tests [folder]   with a folder, the three pictures of the shared run are saved there as .bmp.
+// Exit code 0 passed, 1 failed, 77 skipped (no video or GPU device, no compiled shaders or no DXC).
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "SDL3/SDL.h"
+
+#include "Core/BasicTypes.h"
+#include "Core/Log.h"
+#include "Editor/Document.h"
+#include "Editor/EditorGpu.h"
+#include "Editor/ModelViewerGpu.h"
+#include "Editor/StressGpu.h"
+#include "Jobs/JobSystem.h"
+
+namespace
+{
+	constexpr int EXIT_SKIPPED = 77; // CTest SKIP_RETURN_CODE
+	constexpr u32 TEST_WORKER_COUNT = 3;
+	constexpr int MAXIMUM_FRAME_COUNT = 4000; // the material compiles run in the background
+	constexpr u32 FRAME_PAUSE_MILLISECONDS = 5;
+	constexpr int FAILED_DEVICE_FRAME_COUNT = 3;
+	constexpr f32 STRESS_ORBIT_ANGLE = 0.5f; // radians; fixed, so every run draws the same view
+
+	constexpr u32 MODEL_VIEWER_BIT = 1u << 0;
+	constexpr u32 STRESS_BIT = 1u << 1;
+	constexpr u32 PREVIEW_BIT = 1u << 2;
+	constexpr u32 ALL_PANEL_BITS = MODEL_VIEWER_BIT | STRESS_BIT | PREVIEW_BIT;
+
+	std::atomic<u32> g_LoggedDeviceCount{ 0 }; // devices the renderer reported creating, either backend
+	u32 g_FailureCount = 0;
+
+	void CountDevicesLogSink(void*, core::LogLevel, const char* message)
+	{
+		if (std::strstr(message, "render: native Vulkan on ") != nullptr ||
+			std::strstr(message, "render: GPU device on ") != nullptr)
+		{
+			g_LoggedDeviceCount.fetch_add(1);
+		}
+		std::printf("%s\n", message);
+	}
+
+	void Check(bool isTrue, const char* what)
+	{
+		std::printf("  %s: %s\n", isTrue ? "ok" : "FAILED", what);
+		g_FailureCount += isTrue ? 0u : 1u;
+	}
+
+	// What every run draws from.
+	struct SharedInputs
+	{
+		jobs::JobSystem* m_Jobs = nullptr;
+		SDL_Renderer* m_Renderer = nullptr;
+		const editor::MaterialResult* m_Material = nullptr;
+	};
+
+	// The state main.cpp keeps for the three panels.
+	struct Panels
+	{
+		editor::ModelViewerGpu m_ModelViewerGpu;
+		editor::ModelViewerPanel m_ModelViewer;
+		editor::StressGpu m_StressGpu;
+		editor::StressPanel m_Stress;
+		render::EditorPreview m_Preview;
+	};
+
+	struct PanelPictures
+	{
+		std::vector<u8> m_ModelViewer;
+		std::vector<u8> m_Stress;
+		std::vector<u8> m_Preview;
+	};
+
+	void PreparePanels(Panels& panels)
+	{
+		panels.m_ModelViewer.m_Request.m_UsesGraphMaterial = true; // the viewer compiles through the shader service too
+		panels.m_ModelViewer.m_Request.m_IsOrbiting = false;
+		panels.m_Stress.m_InstanceCountIndex = 0;
+		panels.m_Stress.m_OrbitAngle = STRESS_ORBIT_ANGLE;
+		editor::RebuildStressScene(panels.m_Stress);
+	}
+
+	// One application frame of the panels named in `panelBits`, in the order main.cpp updates them.
+	void UpdatePanels(Panels& panels, editor::EditorGpu& editorGpu, const SharedInputs& inputs, u32 panelBits)
+	{
+		if ((panelBits & MODEL_VIEWER_BIT) != 0)
+		{
+			editor::UpdateModelViewerGpu
+			(
+				panels.m_ModelViewerGpu,
+				editorGpu,
+				inputs.m_Renderer,
+				panels.m_ModelViewer,
+				inputs.m_Material
+			);
+		}
+
+		if ((panelBits & STRESS_BIT) != 0)
+		{
+			editor::UpdateStressGpu(panels.m_StressGpu, editorGpu, inputs.m_Renderer, panels.m_Stress);
+		}
+
+		if ((panelBits & PREVIEW_BIT) != 0)
+		{
+			render::EditorPreviewInput previewInput;
+			previewInput.m_Version = inputs.m_Material->m_Version;
+			previewInput.m_Hlsl = &inputs.m_Material->m_Hlsl;
+			previewInput.m_Parameters = &inputs.m_Material->m_Parameters;
+			previewInput.m_ParameterPlaces = &inputs.m_Material->m_ParameterPlaces;
+			editor::UpdateEditorPreviewGpu(editorGpu, panels.m_Preview, inputs.m_Renderer, previewInput);
+		}
+	}
+
+	// True when every panel of `panelBits` shows its final picture (the viewer's with the compiled material graph).
+	bool AreDrawn(const Panels& panels, u32 panelBits)
+	{
+		const bool isViewerDrawn = panels.m_ModelViewerGpu.m_HasPicture &&
+			panels.m_ModelViewerGpu.m_Viewer.m_GraphCompile.m_State == render::MaterialProgramState::READY;
+		return ((panelBits & MODEL_VIEWER_BIT) == 0 || isViewerDrawn) &&
+			((panelBits & STRESS_BIT) == 0 || panels.m_StressGpu.m_PictureCount > 0) &&
+			((panelBits & PREVIEW_BIT) == 0 || panels.m_Preview.m_RenderCount > 0);
+	}
+
+	// The order of the editor's shutdown: the panels, then the shader service and the device.
+	void DestroyPanels(Panels& panels, editor::EditorGpu& editorGpu)
+	{
+		editor::DestroyModelViewerGpu(panels.m_ModelViewerGpu, editorGpu);
+		editor::DestroyStressGpu(panels.m_StressGpu, editorGpu);
+		editor::DestroyStressPanel(panels.m_Stress);
+		render::DestroyEditorPreview(panels.m_Preview);
+		editor::DestroyEditorGpu(editorGpu);
+	}
+
+	// Draws the panels of `panelBits` on one EditorGpu until each has its picture, copies the pictures and shuts down.
+	void DrawPanels(const SharedInputs& inputs, u32 panelBits, PanelPictures& pictures)
+	{
+		editor::EditorGpu editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
+		PreparePanels(*panels);
+		g_LoggedDeviceCount = 0;
+		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, panelBits); ++frame)
+		{
+			UpdatePanels(*panels, editorGpu, inputs, panelBits);
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		}
+		Check(AreDrawn(*panels, panelBits), "every panel drew its picture");
+		Check(g_LoggedDeviceCount == 1u, "the renderer created one device");
+		Check(editorGpu.m_DeviceCreateCount == 1, "EditorGpu counts one device creation");
+		if ((panelBits & MODEL_VIEWER_BIT) != 0)
+		{
+			pictures.m_ModelViewer = panels->m_ModelViewerGpu.m_Pixels;
+		}
+
+		if ((panelBits & STRESS_BIT) != 0)
+		{
+			pictures.m_Stress = panels->m_StressGpu.m_Pixels;
+		}
+
+		if ((panelBits & PREVIEW_BIT) != 0)
+		{
+			pictures.m_Preview = panels->m_Preview.m_Pixels;
+		}
+		DestroyPanels(*panels, editorGpu);
+	}
+
+	// A picture was drawn (not empty, not one flat colour) and both runs drew the same bytes.
+	void CheckSamePicture(const std::vector<u8>& shared, const std::vector<u8>& alone, const char* what)
+	{
+		bool isFlat = true;
+		for (size_t byte = 4; byte < shared.size() && isFlat; ++byte)
+		{
+			isFlat = shared[byte] == shared[byte % 4];
+		}
+		std::printf("%s: %zu and %zu bytes\n", what, shared.size(), alone.size());
+		Check(!shared.empty() && !isFlat, "the picture is not empty and not one colour");
+		Check(shared == alone, "the shared device draws the same bytes as a device of the panel's own");
+	}
+
+	// RGBA8 rows, top row first, as the panels read their pictures back.
+	void SavePicture(const char* folder, const char* name, std::vector<u8>& rgba, u32 width, u32 height)
+	{
+		const std::string path = std::string(folder) + "/" + name;
+		SDL_Surface* surface = nullptr;
+		if (rgba.size() == static_cast<size_t>(width) * height * 4)
+		{
+			const int pitch = static_cast<int>(width * 4);
+			surface = SDL_CreateSurfaceFrom
+			(
+				static_cast<int>(width),
+				static_cast<int>(height),
+				SDL_PIXELFORMAT_RGBA32,
+				rgba.data(),
+				pitch
+			);
+		}
+		Check(surface != nullptr && SDL_SaveBMP(surface, path.c_str()), "the picture is saved");
+		SDL_DestroySurface(surface);
+	}
+
+	void RunFailedDevice(const SharedInputs& inputs)
+	{
+		std::printf("after a failed device creation\n");
+		editor::EditorGpu editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		editorGpu.m_HasTriedCreate = true; // the state EnsureEditorGpu leaves when render::CreateDevice returns false
+		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
+		PreparePanels(*panels);
+		g_LoggedDeviceCount = 0;
+		for (int frame = 0; frame < FAILED_DEVICE_FRAME_COUNT; ++frame)
+		{
+			UpdatePanels(*panels, editorGpu, inputs, ALL_PANEL_BITS);
+		}
+		Check(g_LoggedDeviceCount == 0u && editorGpu.m_DeviceCreateCount == 0, "no panel creates a device");
+		Check(
+			panels->m_ModelViewerGpu.m_Texture == nullptr && panels->m_StressGpu.m_Texture == nullptr &&
+				panels->m_Preview.m_Texture == nullptr,
+			"no panel has a texture"
+		);
+		Check(
+			panels->m_ModelViewerGpu.m_HasTriedCreate && panels->m_StressGpu.m_HasTriedCreate &&
+				panels->m_Preview.m_HasTriedCreate,
+			"every panel remembers that it tried"
+		);
+		Check(
+			!panels->m_ModelViewerGpu.m_IsReady && !panels->m_StressGpu.m_IsReady && !panels->m_Preview.m_IsReady,
+			"no panel is ready"
+		);
+		Check(editorGpu.m_ShaderService == nullptr, "no shader service without a device");
+		DestroyPanels(*panels, editorGpu);
+	}
+
+	// A device can be created and its shaders and DXC are there.
+	bool CanDraw()
+	{
+		if (material::FindDxc().empty())
+		{
+			std::printf("SKIP: no DXC\n");
+			return false;
+		}
+		render::Device device;
+		if (!render::CreateDevice(device, {}))
+		{
+			std::printf("SKIP: no GPU device\n");
+			return false;
+		}
+		char shaderDirectory[512];
+		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		render::ShaderBlobs blobs;
+		const bool hasShaders = render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs);
+		render::DestroyDevice(device);
+		if (!hasShaders)
+		{
+			std::printf("SKIP: no compiled shaders in %s\n", shaderDirectory);
+		}
+		return hasShaders;
+	}
+} // namespace
+
+int main(int argumentCount, char** arguments)
+{
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // a crash must not swallow the progress lines
+	core::SetLogSink(CountDevicesLogSink, nullptr);
+	// The test holds the video subsystem, as the editor does: a device that had to initialise it quits it when it is
+	// destroyed, and the SDL_Renderer goes with it.
+	if (!SDL_Init(SDL_INIT_VIDEO))
+	{
+		std::printf("SKIP: no video: %s\n", SDL_GetError());
+		return EXIT_SKIPPED;
+	}
+	if (!CanDraw())
+	{
+		return EXIT_SKIPPED;
+	}
+	const std::unique_ptr<editor::IDocument> document = editor::MakeScene("pbr");
+	if (document != nullptr)
+	{
+		document->Update();
+	}
+	SDL_Surface* surface = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
+	SDL_Renderer* renderer = surface != nullptr ? SDL_CreateSoftwareRenderer(surface) : nullptr;
+	jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+	const SharedInputs inputs{
+		.m_Jobs = &jobSystem,
+		.m_Renderer = renderer,
+		.m_Material = document != nullptr ? document->Material() : nullptr,
+	};
+	Check(renderer != nullptr, "software renderer on a surface (no window)");
+	Check(inputs.m_Material != nullptr && inputs.m_Material->m_Version != 0, "the pbr scene compiles its material");
+	if (g_FailureCount != 0)
+	{
+		return 1;
+	}
+
+	std::printf("three panels on one EditorGpu\n");
+	PanelPictures shared;
+	DrawPanels(inputs, ALL_PANEL_BITS, shared);
+	PanelPictures alone;
+	std::printf("model viewer alone\n");
+	DrawPanels(inputs, MODEL_VIEWER_BIT, alone);
+	std::printf("stress picture alone\n");
+	DrawPanels(inputs, STRESS_BIT, alone);
+	std::printf("material preview alone\n");
+	DrawPanels(inputs, PREVIEW_BIT, alone);
+	CheckSamePicture(shared.m_ModelViewer, alone.m_ModelViewer, "model viewer picture");
+	CheckSamePicture(shared.m_Stress, alone.m_Stress, "stress picture");
+	CheckSamePicture(shared.m_Preview, alone.m_Preview, "material preview picture");
+	if (argumentCount > 1)
+	{
+		const char* folder = arguments[1];
+		SavePicture
+		(
+			folder,
+			"model_viewer.bmp",
+			shared.m_ModelViewer,
+			editor::MODEL_VIEWER_PICTURE_SIZE,
+			editor::MODEL_VIEWER_PICTURE_SIZE
+		);
+		SavePicture(folder, "stress.bmp", shared.m_Stress, editor::STRESS_PICTURE_WIDTH, editor::STRESS_PICTURE_HEIGHT);
+		SavePicture
+		(
+			folder,
+			"material_preview.bmp",
+			shared.m_Preview,
+			render::EDITOR_PREVIEW_SIZE,
+			render::EDITOR_PREVIEW_SIZE
+		);
+	}
+	RunFailedDevice(inputs);
+
+	SDL_DestroyRenderer(renderer);
+	SDL_DestroySurface(surface);
+	SDL_Quit();
+	std::printf("%u check(s) failed\n", g_FailureCount);
+	return g_FailureCount == 0 ? 0 : 1;
+}

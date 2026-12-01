@@ -9,7 +9,10 @@ enable_language(C)
 add_library(engine_zstd STATIC ${ENGINE_ZSTD_SOURCES})
 # Third-party C: compiled without our warning flags.
 target_include_directories(engine_zstd SYSTEM PUBLIC "${ENGINE_ZSTD_DIR}")
-target_compile_definitions(engine_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0)
+# ZSTD_ASAN_DONT_POISON_WORKSPACE: under AddressSanitizer zstd poisons parts of its workspace and hands the block to a
+# custom free still poisoned, so our allocator's debug fill is reported as use-after-poison (zstd's own MinGW switch).
+target_compile_definitions(engine_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0
+    ZSTD_ASAN_DONT_POISON_WORKSPACE=1)
 set_target_properties(engine_zstd PROPERTIES POSITION_INDEPENDENT_CODE ON)  # linked into the Android .so
 
 add_library(engine_compress STATIC Compress.cpp)

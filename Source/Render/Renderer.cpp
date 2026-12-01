@@ -677,7 +677,7 @@ namespace render
 		//       GPU culling, one of
 		//         Cull (compute)                   frustum only: reset, count, offsets, scatter
 		//         CullPhase1 -> Forward ->         what was drawn last frame, drawn first (depth and colour cleared)
-		//         HizLevel0..n (compute) ->        the depth pyramid, one level per pass, each also into the atlas
+		//         HizLevel0..n (compute) ->        the depth pyramid, one level per pass
 		//         CullPhase2 -> UpdateHistory ->   the rest tested against the pyramid; the history for the next frame
 		//         ForwardPhase2                    loads colour and depth, draws what phase 2 found
 		//     (CPU culling has just the Forward pass)
@@ -1007,9 +1007,6 @@ namespace render
 		};
 
 		FrameGraphTexture hizLevels[HIZ_MAX_LEVELS];
-		FrameGraphTexture hizAtlas; // every level in one texture: what the culling kernels read
-		const u32 hizLevelCount = HizLevelCount(renderer.m_Width, renderer.m_Height, renderer.m_Occlusion.m_MaxPyramidLevels);
-		const HizAtlasLayout hizAtlasLayout = MakeHizAtlasLayout(renderer.m_Width, renderer.m_Height, hizLevelCount);
 		const auto recordCull = [&](GpuCullPhase phase, const GpuCullPyramid* levels)
 		{
 			const f64 cullStart = GetTimeInSeconds();
@@ -1022,11 +1019,15 @@ namespace render
 		const auto resolvePyramid = [&](const FrameGraphPassContext& context)
 		{
 			GpuCullPyramid resolved;
-			resolved.m_Atlas = ResolveGraphTexture(context, hizAtlas);
-			resolved.m_LevelCount = hizLevelCount;
+			resolved.m_LevelCount =
+				HizLevelCount(renderer.m_Width, renderer.m_Height, renderer.m_Occlusion.m_MaxPyramidLevels);
 			resolved.m_DepthWidth = renderer.m_Width;
 			resolved.m_DepthHeight = renderer.m_Height;
 			resolved.m_DepthBias = renderer.m_Occlusion.m_DepthBias;
+			for (u32 level = 0; level < resolved.m_LevelCount; ++level)
+			{
+				resolved.m_Levels[level] = ResolveGraphTexture(context, hizLevels[level]);
+			}
 			return resolved;
 		};
 
@@ -1080,7 +1081,8 @@ namespace render
 				}
 			);
 			addForwardPass("Forward", true, 0, false);
-			const u32 levelCount = hizLevelCount;
+			const u32 levelCount =
+				HizLevelCount(renderer.m_Width, renderer.m_Height, renderer.m_Occlusion.m_MaxPyramidLevels);
 			for (u32 level = 0; level < levelCount; ++level)
 			{
 				char name[32];
@@ -1102,18 +1104,6 @@ namespace render
 							  .m_Format = TextureFormat::R32F }
 						);
 						WriteStorageTexture(builder, hizLevels[level]);
-						if (level == 0)
-						{
-							hizAtlas = CreateTransientTexture
-							(
-								builder,
-								{ .m_DebugName = "HizAtlas",
-								  .m_Width = hizAtlasLayout.m_Width,
-								  .m_Height = hizAtlasLayout.m_Height,
-								  .m_Format = TextureFormat::R32F }
-							);
-						}
-						WriteStorageTexture(builder, hizAtlas); // each level fills its own rectangle
 					},
 					[&, level](const FrameGraphPassContext& context)
 					{
@@ -1126,10 +1116,7 @@ namespace render
 							level == 0 ? renderer.m_Height : HizLevelExtent(renderer.m_Height, level - 1),
 							ResolveGraphTexture(context, hizLevels[level]),
 							HizLevelExtent(renderer.m_Width, level),
-							HizLevelExtent(renderer.m_Height, level),
-							ResolveGraphTexture(context, hizAtlas),
-							hizAtlasLayout.m_OriginX[level],
-							hizAtlasLayout.m_OriginY[level]
+							HizLevelExtent(renderer.m_Height, level)
 						);
 						stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - start) * 1000.0);
 						stats.m_CpuMs = stats.m_CullMs;
@@ -1146,7 +1133,10 @@ namespace render
 					ReadBuffer(builder, cullRecordsBuffer);
 					ReadBuffer(builder, meshRecordsBuffer);
 					ReadBuffer(builder, historyBuffer);
-					SampleTexture(builder, hizAtlas);
+					for (u32 level = 0; level < levelCount; ++level)
+					{
+						SampleTexture(builder, hizLevels[level]);
+					}
 					WriteBuffer(builder, bucketPositionsBuffer);
 					WriteBuffer(builder, outputBuffers[1].m_State);
 					WriteBuffer(builder, outputBuffers[1].m_VisibleRows);
@@ -1166,7 +1156,10 @@ namespace render
 				{
 					SetPassType(builder, FrameGraphPassType::COMPUTE);
 					ReadBuffer(builder, cullRecordsBuffer);
-					SampleTexture(builder, hizAtlas);
+					for (u32 level = 0; level < levelCount; ++level)
+					{
+						SampleTexture(builder, hizLevels[level]);
+					}
 					WriteBuffer(builder, historyBuffer);
 					WriteBuffer(builder, outputBuffers[1].m_State); // the frustum / not-occluded counters
 				},

@@ -15,6 +15,7 @@
 #else
 #include <cstdlib>
 
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -137,10 +138,27 @@ namespace
 		std::remove(path.c_str());
 	}
 
+	// A rename changes the folder, which has to reach the disk too: otherwise a power cut can bring the old file back
+	// after OK was returned. The new content is in place by now, so a folder that cannot be opened or flushed (some file
+	// systems refuse) does not turn the save into an error.
+	void FlushParentFolder(const std::string& path)
+	{
+		const std::size_t lastSlash = path.find_last_of('/');
+		const std::string folder = lastSlash == std::string::npos ? std::string(".") : path.substr(0, lastSlash + 1);
+		const int folderDescriptor = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+
+		if (folderDescriptor >= 0)
+		{
+			fsync(folderDescriptor);
+			close(folderDescriptor);
+		}
+	}
+
 	PlatformStatus ReplaceTarget(const std::string& temporaryPath, const std::string& path)
 	{
 		if (std::rename(temporaryPath.c_str(), path.c_str()) == 0)
 		{
+			FlushParentFolder(path);
 			return PlatformStatus::OK;
 		}
 		return StatusFromOpenError(errno);

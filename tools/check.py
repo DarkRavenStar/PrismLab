@@ -398,33 +398,62 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
 
 
 CODEFORMAT_FOLDER = ROOT / "tools" / "CodeFormat" / "formatter"  # the formatter inside the CodeFormat submodule (the submodule root also holds the VS Code extension)
-CODEFORMAT = CODEFORMAT_FOLDER / "build" / "msvc" / "Release" / "codeformat.exe"
 CODEFORMAT_EXTENSION = ROOT / "tools" / "CodeFormat" / "vscode"  # the formatter's VS Code extension, in the same submodule
+CODEFORMAT_GCC_TOOLCHAIN = "window" if os.name == "nt" else "linux-gcc"  # the preset of tools/toolchains.py that has GCC here
+# The compilers that can build the formatter, by preset of tools/toolchains.py; the first one found on this PC is used.
+# "folder" and "program" are below CODEFORMAT_FOLDER/build; "configure" and "build" are cmake arguments. The GCC build uses
+# the formatter's own "window" preset (GCC and Ninja) in a folder of its own, so the IDE database in build/window stays.
+CODEFORMAT_BUILDS = {
+    "msvc": {
+        "folder": "msvc",
+        "program": "msvc/Release/codeformat.exe",
+        "configure": ["--preset", "msvc"],
+        "build": ["--build", "--preset", "msvc", "--config", "Release"],
+    },
+    CODEFORMAT_GCC_TOOLCHAIN: {
+        "folder": "gate-gcc",
+        "program": "gate-gcc/codeformat" + (".exe" if os.name == "nt" else ""),
+        # -static on Windows: the program must start without MinGW's DLLs on PATH.
+        "configure": ["--preset", "window", "-B", "build/gate-gcc", "-DCMAKE_BUILD_TYPE=Release",
+                      *(["-DCMAKE_EXE_LINKER_FLAGS=-static"] if os.name == "nt" else [])],
+        "build": ["--build", "build/gate-gcc"],
+    },
+}
+
+
+def codeformat_program(preset):
+    return CODEFORMAT_FOLDER / "build" / CODEFORMAT_BUILDS[preset]["program"]
 
 
 def ensure_codeformat():
-    """Builds the formatter of the tools/CodeFormat submodule (MSVC, Release) once into tools/CodeFormat/formatter/build/msvc, which
-    --clean-after leaves alone; later runs find the executable and build nothing.
-    Returns (state, detail): state ok, skip (no MSVC to build it with) or fail (the build failed)."""
+    """Builds the formatter of the tools/CodeFormat submodule (Release; MSVC, or GCC where there is no MSVC) once below
+    tools/CodeFormat/formatter/build, which --clean-after leaves alone; later runs find the executable and build nothing.
+    Returns (state, detail, preset): state ok (preset names the entry of CODEFORMAT_BUILDS that was used), skip (no compiler
+    to build it with) or fail (the build failed)."""
     sources = [*CODEFORMAT_FOLDER.glob("src/*"), *CODEFORMAT_FOLDER.glob("tests/*.cpp"), CODEFORMAT_FOLDER / "CMakeLists.txt"]
-    # A binary older than its sources is rebuilt (an old exe once hid a new pass: "unknown pass").
-    if CODEFORMAT.exists() and all(path.stat().st_mtime <= CODEFORMAT.stat().st_mtime for path in sources if path.exists()):
-        return "ok", ""
-    info = TOOLCHAINS.resolve("msvc")
-    if not info["found"]:
-        return "skip", f"codeformat not built ({CODEFORMAT}) and MSVC is not available to build it: {info['detail']}"
-    folder = CODEFORMAT_FOLDER
-    output = ""
-    # The formatter looks for doctest two folders up from its own (its default fits a repository that holds it directly under tools/), so the folder is passed explicitly.
-    doctest = f"-DTOOLS_DOCTEST_DIR={(ROOT / 'thirdparty' / 'doctest').as_posix()}"
-    for command in (["cmake", "--preset", "msvc", doctest], ["cmake", "--build", "--preset", "msvc", "--config", "Release"]):
-        code, out = TOOLCHAINS.invoke("msvc", command, folder, info, STEP_TIMEOUT_SECONDS["build"])
-        output += out
-        if code != 0:
-            write_log("codeformat", "build", output)
-            return "fail", "building tools/CodeFormat/formatter failed (build/check-logs/codeformat-build.log):\n" + "\n".join(output.strip().splitlines()[-15:])
-    write_log("codeformat", "build", output)
-    return ("ok", "") if CODEFORMAT.exists() else ("fail", f"codeformat build finished but {CODEFORMAT} is missing")
+    missing = []
+    for preset, build in CODEFORMAT_BUILDS.items():
+        program = codeformat_program(preset)
+        # A binary older than its sources is rebuilt (an old exe once hid a new pass: "unknown pass").
+        is_current = program.exists() and all(path.stat().st_mtime <= program.stat().st_mtime for path in sources if path.exists())
+        if is_current:
+            return "ok", "", preset
+        info = TOOLCHAINS.resolve(preset)
+        if not info["found"]:
+            missing.append(f"{preset}: {info['detail']}")
+            continue
+        output = ""
+        # The formatter looks for doctest two folders up from its own (its default fits a repository that holds it directly under tools/), so the folder is passed explicitly.
+        doctest = f"-DTOOLS_DOCTEST_DIR={(ROOT / 'thirdparty' / 'doctest').as_posix()}"
+        for command in (["cmake", *build["configure"], doctest], ["cmake", *build["build"]]):
+            code, out = TOOLCHAINS.invoke(preset, command, CODEFORMAT_FOLDER, info, STEP_TIMEOUT_SECONDS["build"])
+            output += out
+            if code != 0:
+                write_log("codeformat", "build", output)
+                return "fail", f"building tools/CodeFormat/formatter with {preset} failed (build/check-logs/codeformat-build.log):\n" + "\n".join(output.strip().splitlines()[-15:]), preset
+        write_log("codeformat", "build", output)
+        return ("ok", "", preset) if program.exists() else ("fail", f"codeformat build finished but {program} is missing", preset)
+    return "skip", "codeformat is not built and no compiler is available to build it (" + ", ".join(missing) + ")", None
 
 
 COMMAND_LINE_LIMIT = 24000  # characters of file names per formatter run: Windows refuses a command line over 32767
@@ -455,10 +484,13 @@ def format_step(use_codeformat=True):
              if p.suffix in (".h", ".cpp") and not any(part in FORMAT_SKIPPED_FOLDERS or part.startswith("build") for part in p.relative_to(ROOT).parts)]
     if use_codeformat:
         # clang-format, then codeformat (long call layout: '(' on its own line). clang-format alone would flag files in that form.
-        state, detail = ensure_codeformat()
+        state, detail, preset = ensure_codeformat()
         if state != "ok":
             return (None if state == "skip" else FORMAT_TOOL_FAILED), detail
-        code, out, err = run_in_batches([str(CODEFORMAT), "--check", "--clang-format"], files)
+        # codeformat starts clang-format from PATH. A PC with Visual Studio is expected to have it; one without may not.
+        if preset != "msvc" and not shutil.which("clang-format"):
+            return None, "clang-format not on PATH (codeformat runs it)"
+        code, out, err = run_in_batches([str(codeformat_program(preset)), "--check", "--clang-format"], files)
         listed = out.strip()
         return code, (f"{len(listed.splitlines())} of {len(files)} files need formatting (run codeformat -i --clang-format <file>):\n" + listed
                       if code == 1 else listed + err)
@@ -494,20 +526,21 @@ def tools_step():
     selftest, this script's own selftest, and the VS Code extension's unit tests when Node and its installed dependencies are
     present. (metagen_tests run in the test step.) A host that cannot build codeformat still runs the parts that do not need it. Returns (code, output): the
     first line says which parts ran and which were skipped, with the reason (tools_status reads that line)."""
-    state, detail = ensure_codeformat()
+    state, detail, preset = ensure_codeformat()
     if state == "fail":
         return 1, detail
     output, code, ran, skipped = "", 0, [], []
     if state == "ok":
         formatter = CODEFORMAT_FOLDER
-        result = run_limited(["ctest", "--test-dir", str(formatter / "build" / "msvc"), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"])
+        build_folder = formatter / "build" / CODEFORMAT_BUILDS[preset]["folder"]
+        result = run_limited(["ctest", "--test-dir", str(build_folder), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"])
         output += result.stdout + result.stderr
         code += result.returncode != 0
         ran.append("codeformat tests")
         # An empty folder outside the repository as the working directory: codeformat reads the nearest .codeformat at or above
         # it, and these tests expect the default passes, not this repository's settings.
         with tempfile.TemporaryDirectory() as empty_folder:
-            result = run_limited([sys.executable, "-I", str(formatter / "tests" / "test_cli.py"), str(CODEFORMAT)], cwd=empty_folder)
+            result = run_limited([sys.executable, "-I", str(formatter / "tests" / "test_cli.py"), str(codeformat_program(preset))], cwd=empty_folder)
         output += result.stdout + result.stderr
         code += result.returncode != 0
         ran.append("codeformat test_cli.py")
@@ -579,12 +612,12 @@ ANONYMOUS_NAMESPACE_PASS = "move-anonymous-namespace"
 def anonymous_namespace_report():
     """Report only (it never fails the run): the .cpp files that have an anonymous namespace
     inside a named one, found by the codeformat pass of that name in check mode. Returns (count or None, listing text)."""
-    state, detail = ensure_codeformat()
+    state, detail, preset = ensure_codeformat()
     if state != "ok":
         return None, detail
     files = [str(p) for d in ANONYMOUS_NAMESPACE_DIRS if (ROOT / d).is_dir() for p in (ROOT / d).rglob("*.cpp")
              if not {"ThirdParty", "thirdparty"} & set(p.relative_to(ROOT).parts)]
-    result = run_limited([str(CODEFORMAT), "--check", f"--passes={ANONYMOUS_NAMESPACE_PASS}", *files], cwd=ROOT)
+    result = run_limited([str(codeformat_program(preset)), "--check", f"--passes={ANONYMOUS_NAMESPACE_PASS}", *files], cwd=ROOT)
     if result.returncode not in (0, 1):
         return None, f"codeformat --passes={ANONYMOUS_NAMESPACE_PASS} failed (exit {result.returncode}): {result.stderr.strip()[:300]}"
     listed = result.stdout.strip()

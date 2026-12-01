@@ -18,6 +18,7 @@
 #define CGLTF_IMPLEMENTATION
 #include "cgltf/cgltf.h"
 
+#include "GltfMeshopt.h"
 #include "ImageDecode.h"
 
 namespace render
@@ -26,8 +27,9 @@ namespace render
 	{
 		// The extensions this importer implements. glTF 2.0 (section 3.12) says a loader must refuse a file that lists an extension
 		// in extensionsRequired which it does not implement: without it the file's data cannot be read correctly (for example
-		// EXT_meshopt_compression or KHR_draco_mesh_compression keep the vertices in a compressed stream).
+		// KHR_draco_mesh_compression keeps the vertices in a compressed stream).
 		// KHR_mesh_quantization is implemented because cgltf_accessor_unpack_floats reads normalized and integer components.
+		// EXT_meshopt_compression is not in the list: GltfImportOptions::m_AreMeshoptViewsDecoded decides (GltfMeshopt.h).
 		const char* const IMPLEMENTED_EXTENSIONS[] =
 		{
 			"KHR_texture_transform",  "KHR_materials_emissive_strength", "KHR_materials_ior",
@@ -38,13 +40,6 @@ namespace render
 		// A generated vertex normal shorter than this (squared) is treated as zero: the faces around the vertex have no area, or
 		// cancel out.
 		constexpr f32 MIN_NORMAL_LENGTH_SQUARED = 1e-24f;
-
-		// How a material uses an image: as colour (decoded as sRGB) or as data (linear). One image used both ways is reported.
-		enum ImageUse : u8
-		{
-			IMAGE_USED_AS_COLOR = 1 << 0,
-			IMAGE_USED_AS_DATA = 1 << 1,
-		};
 
 		struct ImportContext
 		{
@@ -59,7 +54,8 @@ namespace render
 				m_PrimitiveIndex; // (mesh, primitive number) -> slot in m_PendingPrimitives
 			std::vector<const cgltf_primitive*>
 				m_PendingPrimitives; // unique primitives in first-use order, converted after the walk
-			std::vector<u8> m_ImageUses; // ImageUse bits per image
+			// For each linear copy appended to ModelAsset::m_Images after the file's own images: the image it copies.
+			std::vector<u32> m_LinearCopySources;
 		};
 
 		void Warn(ImportContext& context, const std::string& text)
@@ -83,20 +79,6 @@ namespace render
 			return (texture == nullptr || texture->sampler == nullptr)
 				? NO_INDEX
 				: static_cast<u32>(texture->sampler - context.m_Gltf->samplers);
-		}
-
-		// Records how a material uses an image; colour use (base colour, emissive, specular colour) marks it sRGB.
-		void MarkImageUse(ImportContext& context, u32 imageIndex, bool isColor)
-		{
-			if (imageIndex == NO_INDEX)
-			{
-				return;
-			}
-			context.m_ImageUses[imageIndex] |= isColor ? IMAGE_USED_AS_COLOR : IMAGE_USED_AS_DATA;
-			if (isColor)
-			{
-				context.m_Model->m_Images[imageIndex].m_IsSrgb = true;
-			}
 		}
 
 		// One texture reference of a material: image, sampler, UV set and the KHR_texture_transform (whose texCoord, when present,
@@ -133,7 +115,11 @@ namespace render
 				);
 				slot.m_TexCoord = 0;
 			}
-			MarkImageUse(context, slot.m_Image, isColor);
+			// Colour use (base colour, emissive, specular colour) marks the image sRGB.
+			if (isColor && slot.m_Image != NO_INDEX)
+			{
+				context.m_Model->m_Images[slot.m_Image].m_IsSrgb = true;
+			}
 			return slot;
 		}
 
@@ -290,19 +276,43 @@ namespace render
 				warnNotImported(source.unlit != 0, "KHR_materials_unlit");
 				context.m_Model->m_Materials.push_back(material);
 			}
-			// An image is decoded once, with one colour space (ModelImage::m_IsSrgb), so the slots that use it the other way read
-			// wrong values. Keying the GPU texture by (image, colour space) would fix it; until then the import says so.
-			for (size_t i = 0; i < context.m_ImageUses.size(); ++i)
+		}
+
+		// A ModelImage has one colour space (m_IsSrgb), and its mip chain and GPU format follow it. So an image that one slot
+		// reads as sRGB colour and another reads as linear data (for example emissive and occlusion) gets a second ModelImage:
+		// the data slots point at a linear copy appended to ModelAsset::m_Images. m_SpecularTexture is not in the list: the
+		// shader reads only its alpha, which sRGB does not convert, so it can share the colour image. Runs after
+		// ImportMaterials (every colour use is marked by then); the pixels are copied once the images are decoded.
+		void GiveDataSlotsLinearImages(ImportContext& context)
+		{
+			ModelAsset& model = *context.m_Model;
+			std::vector<u32> linearCopyOfImage(model.m_Images.size(), NO_INDEX);
+			for (ModelMaterial& material : model.m_Materials)
 			{
-				if (context.m_ImageUses[i] == (IMAGE_USED_AS_COLOR | IMAGE_USED_AS_DATA))
+				ModelTextureSlot* const linearSlots[] =
 				{
-					Warn
-					(
-						context,
-						"image " + std::to_string(i) +
-							" is used both as colour and as data (for example emissive and occlusion); it is decoded as sRGB, so the data "
-							"slots read it with the wrong colour space"
-					);
+					&material.m_MetallicRoughnessTexture,
+					&material.m_NormalTexture,
+					&material.m_OcclusionTexture,
+					&material.m_ClearcoatTexture,
+					&material.m_ClearcoatRoughnessTexture,
+					&material.m_ClearcoatNormalTexture,
+				};
+				for (ModelTextureSlot* const slot : linearSlots)
+				{
+					const u32 source = slot->m_Image;
+					if (source == NO_INDEX || !model.m_Images[source].m_IsSrgb)
+					{
+						continue;
+					}
+
+					if (linearCopyOfImage[source] == NO_INDEX)
+					{
+						linearCopyOfImage[source] = static_cast<u32>(model.m_Images.size());
+						model.m_Images.emplace_back();
+						context.m_LinearCopySources.push_back(source);
+					}
+					slot->m_Image = linearCopyOfImage[source];
 				}
 			}
 		}
@@ -641,7 +651,7 @@ namespace render
 		}
 
 		// Reads `components` floats per element of `accessor` into `values`; false when cgltf could not read all of them (the buffer
-		// has no data, as with an EXT_meshopt_compression fallback buffer, or a component type it cannot convert). cgltf returns 0
+		// has no data, for example a compressed view nothing decoded, or a component type it cannot convert). cgltf returns 0
 		// then without writing, so an unchecked call would leave the previous attribute's numbers in a reused buffer.
 		bool UnpackFloats(const cgltf_accessor& accessor, cgltf_size components, std::vector<f32>& values)
 		{
@@ -1011,9 +1021,9 @@ namespace render
 				model.m_Copyright = data.asset.copyright;
 			}
 			model.m_Images.resize(data.images_count);
-			context.m_ImageUses.assign(data.images_count, 0);
 			ImportSamplers(context);
 			ImportMaterials(context);
+			GiveDataSlotsLinearImages(context);
 			// Image decoding is the expensive part of an import: one task per image on the caller's job system (inline without one).
 			// Each task writes only its own ModelImage and its own warning slot; the warnings are appended afterwards in image order.
 			std::vector<std::string> imageWarnings(data.images_count);
@@ -1025,6 +1035,14 @@ namespace render
 				}
 			};
 			jobs::ParallelFor(context.m_Jobs, "gltf image decode", static_cast<u32>(data.images_count), 1, decodeRange);
+			for (size_t copy = 0; copy < context.m_LinearCopySources.size(); ++copy)
+			{
+				const ModelImage& source = model.m_Images[context.m_LinearCopySources[copy]];
+				ModelImage& linear = model.m_Images[data.images_count + copy];
+				linear.m_Width = source.m_Width;
+				linear.m_Height = source.m_Height;
+				linear.m_Rgba = source.m_Rgba;
+			}
 			for (const std::string& warning : imageWarnings)
 			{
 				if (!warning.empty())
@@ -1108,7 +1126,7 @@ namespace render
 				{
 					return std::strcmp(required, implemented) == 0;
 				}
-			);
+			) || (options.m_AreMeshoptViewsDecoded && std::strcmp(required, MESHOPT_EXTENSION_NAME) == 0);
 			if (!isImplemented)
 			{
 				report.m_Error = std::string("the file requires the extension ") + required +
@@ -1146,7 +1164,19 @@ namespace render
 		}
 		else
 		{
-			ok = ImportParsed(context, *parsed);
+			// After the validation, which checks each compressed view's mode, filter and stride.
+			const MeshoptDecodeStatus decoded = options.m_AreMeshoptViewsDecoded
+				? DecodeMeshoptViews(*parsed, options.m_Allocator, options.m_Jobs)
+				: MeshoptDecodeStatus::OK;
+			if (decoded != MeshoptDecodeStatus::OK)
+			{
+				report.m_Error = std::string("the file's meshopt-compressed data could not be decoded: ") +
+					MeshoptDecodeStatusText(decoded);
+			}
+			else
+			{
+				ok = ImportParsed(context, *parsed);
+			}
 		}
 		cgltf_free(parsed);
 		return ok;

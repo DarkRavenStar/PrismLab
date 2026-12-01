@@ -85,7 +85,7 @@ The comment form uses designators in any order, and the generated check assigns 
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
 - [`EmitTagChecks`](../../tools/metagen/src/Emit.cpp#L135) writes the compile-time check of comment tags.
 - [`EmitHlslLayoutChecks`](../../tools/metagen/src/Emit.cpp#L157) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
-  [`InstanceGpu`](../../Source/Render/SceneTables.h#L191) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
+  [`InstanceGpu`](../../Source/Render/SceneTables.h#L220) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 - A second runtime variant (`template`) emits `reflect::tmpl::Struct<...>` with fast JSON paths from the same parse; both fill the same tables ([tools/metagen/RUNTIME_VARIANTS.md](../../tools/metagen/RUNTIME_VARIANTS.md)).
 
 ### The build
@@ -100,7 +100,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 - [`Registry`](../../Engine/Reflect/Registry.h#L163) is owned by the application and passed down; there is no global registry.
 - [`FinalizeRegistry`](../../Engine/Reflect/Registry.h#L186) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
 - [`FindType`](../../Engine/Reflect/Registry.h#L188) looks up by qualified name; [`TypeOf`](../../Engine/Reflect/Registry.h#L310) by C++ type.
-- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Engine/Ui/Inspector.cpp#L304), a function with no ImGui call, so it is tested without a window.
+- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Engine/Ui/Inspector.cpp#L312), a function with no ImGui call, so it is tested without a window.
 - JSON writing and reading walk the same fields ([Json.h](../../Engine/Reflect/Json.h#L54)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it

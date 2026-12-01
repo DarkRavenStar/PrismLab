@@ -481,23 +481,6 @@ namespace render
 			{
 				queue.m_Family = family;
 				vkGetDeviceQueue(vk.m_Device, family, 0, &queue.m_Queue);
-				const VkCommandPoolCreateInfo poolInfo =
-				{ .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-														   .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
-														   .queueFamilyIndex = family };
-				if (vkCreateCommandPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &queue.m_Pool) != VK_SUCCESS)
-				{
-					return false;
-				}
-				const VkCommandBufferAllocateInfo allocate =
-				{ .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-															   .commandPool = queue.m_Pool,
-															   .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-															   .commandBufferCount = MAX_COMMAND_BUFFERS_PER_FRAME };
-				if (vkAllocateCommandBuffers(vk.m_Device, &allocate, queue.m_CommandBuffers) != VK_SUCCESS)
-				{
-					return false;
-				}
 				const VkSemaphoreTypeCreateInfo timelineInfo =
 				{ .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
 																 .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
@@ -520,11 +503,52 @@ namespace render
 				{
 					vkDestroySemaphore(vk.m_Device, queue.m_Timeline, vk.m_AllocationCallbacks);
 				}
-				if (queue.m_Pool != VK_NULL_HANDLE)
-				{
-					vkDestroyCommandPool(vk.m_Device, queue.m_Pool, vk.m_AllocationCallbacks);
-				}
 				queue = CommandQueue{};
+			}
+
+			bool CreateFrameCommands(VulkanDevice& vk, u32 family, FrameCommands& commands)
+			{
+				const VkCommandPoolCreateInfo poolInfo =
+				{
+					.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+					.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
+					.queueFamilyIndex = family,
+				};
+				if (vkCreateCommandPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &commands.m_Pool) !=
+					VK_SUCCESS)
+				{
+					return false;
+				}
+
+				const VkCommandBufferAllocateInfo allocate =
+				{
+					.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+					.commandPool = commands.m_Pool,
+					.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+					.commandBufferCount = MAX_COMMAND_BUFFERS_PER_FRAME,
+				};
+				return vkAllocateCommandBuffers(vk.m_Device, &allocate, commands.m_CommandBuffers) == VK_SUCCESS;
+			}
+
+			// The command pools (their buffers go with them) and the frame descriptor pools of a slot.
+			void DestroyFrameSlotObjects(VulkanDevice& vk, VulkanFrameSlot& slot)
+			{
+				if (slot.m_GraphicsCommands.m_Pool != VK_NULL_HANDLE)
+				{
+					vkDestroyCommandPool(vk.m_Device, slot.m_GraphicsCommands.m_Pool, vk.m_AllocationCallbacks);
+				}
+
+				if (slot.m_ComputeCommands.m_Pool != VK_NULL_HANDLE)
+				{
+					vkDestroyCommandPool(vk.m_Device, slot.m_ComputeCommands.m_Pool, vk.m_AllocationCallbacks);
+				}
+
+				for (VkDescriptorPool pool : slot.m_FramePools)
+				{
+					vkDestroyDescriptorPool(vk.m_Device, pool, vk.m_AllocationCallbacks);
+				}
+
+				slot = VulkanFrameSlot{};
 			}
 
 			VkSampler CreateSampler(
@@ -1152,16 +1176,31 @@ namespace render
 				return fail("VulkanMemoryAllocator setup failed");
 			}
 
-			// Descriptor pools: cached sets (freed one by one) and per-frame sets (reset every frame).
+			// Descriptor pools: cached sets (freed one by one) here, per-frame sets (reset every frame) with the frame slots.
 			if (!CreateDescriptorPool(
 					*vk,
 					CACHED_DESCRIPTOR_SETS,
 					VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
 					&vk->m_CachePool
-				) ||
-				!AddFrameDescriptorPool(*vk))
+				))
 			{
 				return fail("descriptor pool creation failed");
+			}
+
+			for (u32 slotIndex = 0; slotIndex < device.m_FrameSlotCount; ++slotIndex)
+			{
+				VulkanFrameSlot& slot = vk->m_FrameSlots[slotIndex];
+				slot.m_TimestampFirstQuery = slotIndex * TIMESTAMP_QUERY_COUNT;
+				if (!CreateFrameCommands(*vk, queues.m_Graphics, slot.m_GraphicsCommands) ||
+					(useAsyncCompute && !CreateFrameCommands(*vk, queues.m_AsyncCompute, slot.m_ComputeCommands)))
+				{
+					return fail("command pool setup failed");
+				}
+
+				if (!AddFrameDescriptorPool(*vk, slot))
+				{
+					return fail("descriptor pool creation failed");
+				}
 			}
 
 			CreateDescriptorSetCache(vk->m_DescriptorSetCache, CACHED_DESCRIPTOR_SETS);
@@ -1194,7 +1233,7 @@ namespace render
 				const VkQueryPoolCreateInfo queryInfo =
 				{ .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
 														  .queryType = VK_QUERY_TYPE_TIMESTAMP,
-														  .queryCount = TIMESTAMP_QUERY_COUNT };
+														  .queryCount = FRAME_SLOT_COUNT * TIMESTAMP_QUERY_COUNT };
 				vkCreateQueryPool(vk->m_Device, &queryInfo, vk->m_AllocationCallbacks, &vk->m_TimestampPool);
 			}
 			vk->m_Samplers[static_cast<u32>(SamplerType::NEAREST_CLAMP)] = CreateSampler
@@ -1369,9 +1408,9 @@ namespace render
 				{
 					vkDestroyDescriptorPool(vk->m_Device, vk->m_CachePool, vk->m_AllocationCallbacks);
 				}
-				for (VkDescriptorPool pool : vk->m_FramePools)
+				for (VulkanFrameSlot& slot : vk->m_FrameSlots)
 				{
-					vkDestroyDescriptorPool(vk->m_Device, pool, vk->m_AllocationCallbacks);
+					DestroyFrameSlotObjects(*vk, slot);
 				}
 				DestroyFrameDataRing(*vk, vk->m_FrameData);
 				DestroyMappedBuffer(*vk, vk->m_UploadRing, vk->m_UploadRingAllocation);
@@ -1492,7 +1531,7 @@ namespace render
 			}
 		} // namespace
 
-		bool AddFrameDescriptorPool(VulkanDevice& vk)
+		bool AddFrameDescriptorPool(VulkanDevice& vk, VulkanFrameSlot& slot)
 		{
 			VkDescriptorPool pool = VK_NULL_HANDLE;
 			if (!CreateDescriptorPool(vk, FRAME_DESCRIPTOR_SETS, 0, &pool))
@@ -1500,7 +1539,7 @@ namespace render
 				return false;
 			}
 
-			vk.m_FramePools.push_back(pool);
+			slot.m_FramePools.push_back(pool);
 			return true;
 		}
 

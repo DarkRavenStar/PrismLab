@@ -1,7 +1,8 @@
 # cmake/Sanitizers.cmake
 # PRISMLAB_SANITIZE: "address", "undefined", "thread" or a list ("address;undefined"). Empty = off (the default).
 # Set by the presets msvc-asan, linux-clang-asan-ubsan and linux-clang-tsan; tools/sanitize.py builds them and runs
-# `ctest -L "stress|fuzz"` (the labels engine_add_tests(... LABELS) puts on the lock-free, threaded and damaged-input tests).
+# `ctest -L stress` and `ctest -L fuzz` (the labels engine_add_tests(... LABELS) puts on the lock-free, threaded and
+# damaged-input tests).
 # Sources: https://clang.llvm.org/docs/ThreadSanitizer.html, https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html,
 #          https://learn.microsoft.com/en-us/cpp/sanitizers/asan-building
 # Fibers: ASan and TSan need __sanitizer_start_switch_fiber / __tsan_switch_to_fiber annotations around a stack switch; until

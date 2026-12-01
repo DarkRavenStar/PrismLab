@@ -189,7 +189,7 @@ They are standalone programs with no engine dependency and keep their own small 
 | Hi-Z reduction for occlusion culling | render core | `ParallelFor` over the rows of each level | implemented: [Occlusion.cpp](../Source/Render/Occlusion.cpp) |
 | IBL bake steps that run on the CPU (SH projection, sky tables) | render | `ParallelFor` over faces or samples | planned: [Ibl.cpp](../Source/Render/Ibl.cpp) runs on the calling thread |
 | Graph evaluation and topological work in large graphs | graph | level-by-level: nodes of one level run in parallel, levels in order | implemented as a library (`Engine/Graph/GraphJobs.h`, tested in `LevelTests.cpp`); no application calls it yet |
-| Material lowering and optimisation of several materials | material | one job per material | implemented: `CompileMaterials` in [CompileSystem.h](../Source/Material/CompileSystem.h) |
+| Material lowering and optimisation of several materials | material | one job per material | implemented as a library (`CompileMaterials` in [CompileSystem.h](../Source/Material/CompileSystem.h), covered by tests); no application calls it yet, and the editor lowers its one material on the calling thread |
 | CPU interpreter reference images | material | `ParallelFor` over pixel rows | implemented: "material.interpret" in [CompileSystem.cpp](../Source/Material/CompileSystem.cpp) |
 | MaterialX import and export of several documents | material | `ParallelFor` over documents | implemented: [MaterialXBatch.cpp](../Source/Material/MaterialXBatch.cpp) |
 | MSDF glyph atlas generation | ui | `ParallelFor` over glyph cells | implemented: [MsdfAtlas.cpp](../Engine/Ui/MsdfAtlas.cpp) |
@@ -226,20 +226,20 @@ There are two levels of parallelism, and both use the same job system:
 
 - **Inside a system**, `ParallelFor` splits one loop over rows (culling, packing, decoding).
 - **Across systems**, the frame is planned as a small task graph. It is not built yet (see the status table).
-  Each stage is submitted as a job with a counter.
+  In that plan each stage is submitted as a job with a counter.
   A stage waits only on the counters of the stages whose tables it reads.
-  Independent stages, such as culling the camera view and each shadow view, or packing instances while the material system compiles, run at the same time.
+  Independent stages, such as culling the camera view and each shadow view, or packing instances while the material system compiles, would run at the same time.
 
 A typical editor frame:
 
 1. Input and tools produce commands.
    Commands apply to the documents on the main thread.
 2. Dirty caches rebuild: graph topology, material IR and shader requests.
-   These run as jobs, and compiles go to the blocking lane.
-3. Scene systems update transforms, lights and instance rows (jobs).
+   The editor lowers its material on the calling thread; node thumbnails run as jobs, and shader compiles go to the blocking lane.
+3. The scene updates world transforms (jobs for large hierarchy levels); the instance matrices and the panel's lights then go to the renderer.
 4. The frame graph is declared and compiled.
-   The CPU preparation of every pass that survived culling runs as jobs: culling and draw streams.
-5. GPU passes are recorded in plan order on the thread that owns the SDL GPU device, from the data step 4 produced, and submitted.
+   A pass that has a CPU preparation callback and survives culling runs it as a job, such as the renderer's culling and draw streams (the model viewer has no prepare step yet).
+5. GPU passes are recorded in plan order on the thread that owns the render device, from the data step 4 produced, and submitted.
 6. Panels draw.
    The frame mark closes the profile frame.
 
@@ -402,7 +402,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 | Layers 0 to 6 as libraries with tests, plus `Engine/Entities`, `Engine/Compress` and `Source/Scene` | implemented |
 | Dependency check | `tools/check_layers.py` (table in `tools/layers.toml`) runs in `tools/check.py` and CTest; fails on a link to a higher layer |
 | Context structs instead of the global registry | in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; `GlobalRegistry` is gone and a lint keeps it out. The material node library of the editor still builds its own registry |
-| Job system with work stealing, `ParallelFor`, counters, inline mode | implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems and the material compile system |
+| Job system with work stealing, `ParallelFor`, counters, inline mode | implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems, the scene, glTF import, the node thumbnails and, on the blocking lane, the shader service |
 | Platform layer (`Engine/Platform`): thread roles, trace markers, thermal state, bundled assets, virtual memory | written for Windows, Linux, Android and HarmonyOS; desktop paths covered by tests; mobile paths compiled only by the mobile builds and not yet run on a device |
 | Fork-join tuning, fiber-based waits | implemented: three `ParallelForType` strategies and `JobWaitType::SUSPEND_FIBER` (benchmark set only, `ENGINE_JOBS_ENABLE_VARIANTS`); costs in `Engine/Jobs/BENCHMARKS.md` |
 | Blocking-work lane; shader service on it | implemented: `SubmitBlocking` (two threads by default); the shader service submits its compiles to it. File reads do not use it yet |

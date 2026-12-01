@@ -397,6 +397,25 @@ TEST_CASE("TrackingOverArenaKeepsInPlaceResize")
 	DestroyArena(arena);
 }
 
+TEST_CASE("OpenScratchScopesAreCountedInEveryBuild")
+{
+	ScratchArenas scratch;
+	REQUIRE(CreateScratchArenas(scratch, HeapAllocator(), 3, 64ull << 20));
+	const MemoryContext memory = {
+		.m_Mode = AllocatorMode::PASSED,
+		.m_Persistent = HeapAllocator(),
+		.m_Scratch = &scratch,
+	};
+	CHECK(OpenScratchScopeCount() == 0);
+	{
+		ScratchScope outer(memory, 2);
+		ScratchScope inner(memory, 2, outer.m_Arena);
+		CHECK(OpenScratchScopeCount() == 2);
+	}
+	CHECK(OpenScratchScopeCount() == 0);
+	DestroyScratchArenas(scratch);
+}
+
 TEST_CASE("FrameArenasAlternateSlots")
 {
 	FrameArenas frames = CreateFrameArenas(16ull << 20);

@@ -6,9 +6,9 @@
 // Binding: compat layouts mirror SDL GPU's sets (see Device.h) so every SPIR-V blob runs on both backends; descriptor sets for
 // a tuple of resources are written once and cached (DescriptorSetCache.h: a fixed capacity, the set unused longest goes
 // first). Bindless pipelines use one global heap set plus push constants.
-// Synchronisation: one frame in flight; pass-boundary memory barriers; one tracked layout per image (attachments move to the
-// attachment layout for a pass and back to their resting layout after it; compute storage textures rest in GENERAL, where
-// they are both written and sampled).
+// Synchronisation: one frame in flight; a full memory barrier at the start of every frame; pass-boundary memory barriers;
+// one tracked layout per image (attachments move to the attachment layout for a pass and back to their resting layout after
+// it; compute storage textures rest in GENERAL, where they are both written and sampled).
 #pragma once
 
 #include <atomic>
@@ -49,7 +49,8 @@ namespace render
 		// frame-data ring.
 		constexpr u32 UNIFORM_ONLY_SET_CAPACITY = SHADER_STAGE_COUNT * MAX_UNIFORM_SLOTS;
 		constexpr u32 MAX_COMMAND_BUFFERS_PER_FRAME = 16;
-		constexpr u32 TIMESTAMP_QUERY_COUNT = 2 + 2 * MAX_GPU_TIMERS; // frame begin/end, then begin/end per scope
+		// Timestamp queries of one frame slot: frame begin/end, then begin/end per scope.
+		constexpr u32 TIMESTAMP_QUERY_COUNT = 2 + 2 * MAX_GPU_TIMERS;
 
 		enum class SamplerType : u8
 		{
@@ -210,11 +211,28 @@ namespace render
 		{
 			VkQueue m_Queue = VK_NULL_HANDLE;
 			u32 m_Family = 0;
+			VkSemaphore m_Timeline = VK_NULL_HANDLE;
+			u64 m_TimelineValue = 0; // last value signalled by a submission
+		};
+
+		// The command buffers one frame records for one queue, from a pool that is reset as a whole.
+		struct FrameCommands
+		{
 			VkCommandPool m_Pool = VK_NULL_HANDLE;
 			VkCommandBuffer m_CommandBuffers[MAX_COMMAND_BUFFERS_PER_FRAME] = {};
 			u32 m_UsedCommandBuffers = 0;
-			VkSemaphore m_Timeline = VK_NULL_HANDLE;
-			u64 m_TimelineValue = 0; // last value signalled by a submission
+		};
+
+		// What one frame slot (FrameSlots.h) records with. BeginVulkanFrame starts the current slot's objects over; the other
+		// slot's stay as its frame left them. The upload ring and the frame-data ring are shared by the slots.
+		struct VulkanFrameSlot
+		{
+			FrameCommands m_GraphicsCommands;
+			FrameCommands m_ComputeCommands; // async-compute tier; otherwise empty
+			// Pools of the sets the cache cannot take (the open frame has used every row): they live until the slot's next
+			// BeginFrame resets them. A pool is added when the earlier ones are full, and kept for later frames.
+			std::vector<VkDescriptorPool> m_FramePools;
+			u32 m_TimestampFirstQuery = 0; // the slot's TIMESTAMP_QUERY_COUNT queries of VulkanDevice::m_TimestampPool
 		};
 
 		struct VulkanDevice
@@ -234,6 +252,9 @@ namespace render
 			VkPhysicalDeviceMemoryProperties m_MemoryProperties = {};
 			CommandQueue m_Graphics;
 			CommandQueue m_Compute; // async-compute tier: a compute-only family; otherwise unused
+			// One row per slot; only the first Device::m_FrameSlotCount have Vulkan objects.
+			VulkanFrameSlot m_FrameSlots[FRAME_SLOT_COUNT];
+			u32 m_CurrentFrameSlot = 0; // Device::m_CurrentFrameSlot of the open (or last) frame
 			u32 m_QueueFamilies[2] = {}; // graphics, compute: concurrent sharing for buffers when they differ
 			u32 m_QueueFamilyCount = 1;
 			// Errors and warnings reported by the validation layer since creation. Atomic: the layer calls back on the thread that
@@ -265,10 +286,7 @@ namespace render
 			// frame; it is freed, never rewritten. The table says which row holds which tuple, m_CachedSets has the row's set.
 			DescriptorSetCache m_DescriptorSetCache;
 			std::vector<VkDescriptorSet> m_CachedSets; // CACHED_DESCRIPTOR_SETS rows, VK_NULL_HANDLE where empty
-			// Sets the cache cannot take (the open frame has used every row): they live until the next BeginFrame resets the
-			// pools. A pool is added when the earlier ones are full, and kept for later frames.
-			std::vector<VkDescriptorPool> m_FramePools;
-			u32 m_FramePoolIndex = 0; // the pool sets are taken from now
+			u32 m_FramePoolIndex = 0; // the pool of the current slot's m_FramePools that sets are taken from now
 
 			// Bindless heap.
 			VkDescriptorSetLayout m_HeapLayout = VK_NULL_HANDLE;
@@ -292,7 +310,7 @@ namespace render
 			VmaAllocation m_UploadRingAllocation = nullptr;
 
 			// Timestamps.
-			VkQueryPool m_TimestampPool = VK_NULL_HANDLE;
+			VkQueryPool m_TimestampPool = VK_NULL_HANDLE; // FRAME_SLOT_COUNT ranges of TIMESTAMP_QUERY_COUNT queries
 			u32 m_TimestampCount = 0; // written this frame
 			const char* m_TimerNames[MAX_GPU_TIMERS] = {};
 			u32 m_TimerStack[MAX_GPU_TIMERS] = {};
@@ -386,8 +404,8 @@ namespace render
 		}
 		void DestroyVulkanComputePipeline(Device& device, ComputePipelineHandle handle);
 		void SetObjectName(const VulkanDevice& vk, VkObjectType type, u64 object, const char* name);
-		// Appends a pool to m_FramePools; false when it cannot be created.
-		bool AddFrameDescriptorPool(VulkanDevice& vk);
+		// Appends a pool to the slot's m_FramePools; false when it cannot be created.
+		bool AddFrameDescriptorPool(VulkanDevice& vk, VulkanFrameSlot& slot);
 		// Replaces the frame-data ring by one that holds `requiredBytes`, with the uniform sets over it, and marks the stages'
 		// uniforms to be bound again. The slots keep their offsets and data. The old ring and its sets go after the frame's wait.
 		// False, with the old ring still in place, when that is more than MAX_FRAME_DATA_RING_BYTES or a Vulkan object cannot
@@ -409,8 +427,9 @@ namespace render
 		bool BeginVulkanFrame(Device& device);
 		bool EndVulkanFrame(Device& device); // copies Device::m_TextureReadbacks and m_BufferReadbacks, submits, waits
 		void FlushVulkanUploads(Device& device);
-		// The upload ring is full: record the pending copies, submit, wait, reset the command pool, start a new command buffer and
-		// the ring over. False when the submit, the wait or the new command buffer failed (the upload is then refused).
+		// The upload ring is full: record the pending copies, submit, wait, reset the slot's command pool, start a new command
+		// buffer and the ring over. False when the submit, the wait or the new command buffer failed (the upload is then
+		// refused).
 		bool RecycleVulkanUploadRing(Device& device);
 		bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc);
 		void EndVulkanRenderPass(Device& device);

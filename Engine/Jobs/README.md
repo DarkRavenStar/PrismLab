@@ -256,7 +256,7 @@ Windows 11, 28 logical cores, MSVC 19.44 Release (`/O2`), best of 5, 2026-11-01,
 | recursive fork-join `fib(27)` (ms) | 3.0 | 4.1 | 1.3 to 1.5 | 1.9 to 2.0 |
 
 Inline mode (0 workers): 11.5 ns per job.
-Reading: a single producer feeding tiny jobs is the worst case for any deque, because all thieves contend for one lock.
+Reading: a single producer feeding tiny jobs is the worst case for these locked queues, because all thieves contend for one lock.
 Job bodies of a few microseconds hide it.
 27 workers on 28 cores leaves no core for the producer, hence the worse single-producer numbers.
 Stealing half of the victim's deque per visit (at most 8 jobs) made no measurable difference, so a thief takes a single job.
@@ -327,17 +327,23 @@ With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues 
   Each keeps a pool of up to `m_FibersPerThread` fibers, created on demand.
   Each fiber has `m_FiberStackSize` bytes of stack, reserved as address space and committed as used.
   On Linux, Android and HarmonyOS the stack is mapped with `MAP_NORESERVE`, so strict overcommit does not charge it up front.
-- A job must close its `core::ScratchScope`s before it waits: a scope rewinds like a stack, but parked fibers resume in any order.
-  A debug build asserts when a job parks with a scope open.
+- A job should close its `core::ScratchScope`s before waiting: their arenas rewind like stacks, while parked fibers resume in any order.
+  A wait with a scope open stays on its current stack and helps; builds with assertions also report the misuse.
 - `Wait` inside a job: run the jobs on top of its own deque first; then take a free fiber, park the running one on the counter, switch. The new fiber runs the worker loop (resume a ready fiber, else run a job, else idle).
 - The job that finishes the counter pushes the parked fiber on its owner thread's ready stack.
-  The owner resumes it when it is between jobs.
+  The owner resumes it between jobs, or when a helping `Wait` or `RunOneQueuedJob` finds no queued work.
   Fibers never change threads, so thread-local storage stays right.
 - It falls back to helping in these cases:
   - on threads that are neither the creator nor a worker
   - when a thread's pool is used up
   - when a second fiber waits on a counter another fiber already waits on
+  - when the counter has background jobs pending
   - on platforms without a backend
+- A counter may get new jobs while a fiber is parked on it.
+  The job that resumes the fiber claims it in the same step as its decrement (`COUNTER_RESUMING_BIT`), so it is resumed once.
+  Count the jobs of such a counter in the same job system as the wait.
+- A background job that parks gives its place under `m_BackgroundWorkerLimit` back until it resumes.
+  Without that, parked jobs could hold every place while the counter they wait on gets a background job.
 - Backends ([Fiber.h](Fiber.h)):
   - Windows fibers.
   - A hand-written switch for x86-64 and AArch64 on Linux, Android and HarmonyOS. It saves only the registers a function call must preserve.
@@ -384,6 +390,8 @@ It must stay valid until `DestroyJobSystem` returns, and everything taken from i
 A failed allocation logs and aborts, except a fiber record or stack: then the thread helps while it waits, as with `JobWaitType::HELP`.
 Thread stacks, fiber stacks and what `std::thread` allocates do not go through it.
 That holds when another thread than the creator destroys the system; on Windows the creator then stays a fiber (`SUSPEND_FIBER` only).
+The creator may still be running at that time and may make further systems.
+Its thread-local slot then keeps the destroyed system's id, so it finds its index in a later system by thread id.
 
 ## Extending
 

@@ -57,6 +57,7 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
   `ir.m_Parameters` holds the initial values (one `Vec4` per slot), and `ir.m_ParameterSource[slot]` holds the node and input the slot edits.
   `material::PlaceParameters(ir)` gives each slot its row and first component: a slot takes the components of its type and never crosses a 16-byte row.
   `PackParameterBlock` builds the buffer from the values, and `WriteParameter` writes one slot into it. No recompile is needed.
+  `PlaceParameters` and `PackParameterBlock` can fill a `core::Array` you pass in, so the memory comes from your allocator; the forms that return a `std::vector` use the heap.
 - `m_BakeDefaults = true` (final build): defaults are constants and fold away.
 - Diagnostics: `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `REQUIRED_INPUT_UNLINKED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `NON_FINITE_CONSTANT`, `OUT_OF_MEMORY`.
 - `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHlsl`.

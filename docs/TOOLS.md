@@ -59,6 +59,7 @@ Run it from inside the repository: the command line reads the `.codeformat` at o
 
 `tools/CodeFormat` is a git submodule: run `git submodule update --init tools/CodeFormat` after a clone or checkout.
 `check.py` builds it once into `tools/CodeFormat/formatter/build/msvc` and runs it as the `format` step.
+Where no MSVC is found it builds it with GCC (MinGW on Windows) into `tools/CodeFormat/formatter/build/gate-gcc`; that program needs `clang-format` on `PATH`, as the MSVC one does.
 Differences are a warning until `--enforce-format` is given.
 To build it yourself: `cd tools/CodeFormat/formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
 The program is `tools/CodeFormat/formatter/build/msvc/Release/codeformat.exe`; it is not on `PATH`, so call it by that path or add its folder to `PATH`.

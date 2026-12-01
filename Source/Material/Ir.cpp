@@ -5,39 +5,82 @@
 #include <algorithm>
 #include <cstdio>
 
-namespace material
+namespace
 {
-	std::vector<ParameterPlace> PlaceParameters(const Ir& ir)
+	// Fills one place per slot (places.size() == ir.m_Parameters.size()) in the places' own memory: m_ComponentCount first
+	// collects the widest read of the slot, then the slots are laid out in order.
+	void FillParameterPlaces(const material::Ir& ir, std::span<material::ParameterPlace> places)
 	{
-		std::vector<u32> componentCounts(ir.m_Parameters.size(), 0);
+		for (material::ParameterPlace& place : places)
+		{
+			place.m_ComponentCount = 0;
+		}
+
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			if (ir.m_Op[i] == Op::PARAMETER && ir.m_Immediate[i] < componentCounts.size())
+			if (ir.m_Op[i] == material::Op::PARAMETER && ir.m_Immediate[i] < places.size())
 			{
-				u32& componentCount = componentCounts[ir.m_Immediate[i]];
-				componentCount = std::max(componentCount, ComponentCount(ir.m_Type[i]));
+				u32& componentCount = places[ir.m_Immediate[i]].m_ComponentCount;
+				componentCount = std::max(componentCount, material::ComponentCount(ir.m_Type[i]));
 			}
 		}
-		std::vector<ParameterPlace> places(componentCounts.size());
+		constexpr u32 ROW_FLOATS = material::PARAMETER_ROW_FLOATS;
 		u32 nextFloat = 0;
-		for (size_t slot = 0; slot < places.size(); ++slot)
+		for (material::ParameterPlace& place : places)
 		{
-			const u32 componentCount = componentCounts[slot] != 0 ? componentCounts[slot] : PARAMETER_ROW_FLOATS;
-			if (nextFloat % PARAMETER_ROW_FLOATS + componentCount > PARAMETER_ROW_FLOATS)
+			const u32 componentCount = place.m_ComponentCount != 0 ? place.m_ComponentCount : ROW_FLOATS;
+			if (nextFloat % ROW_FLOATS + componentCount > ROW_FLOATS)
 			{
-				nextFloat += PARAMETER_ROW_FLOATS - nextFloat % PARAMETER_ROW_FLOATS;
+				nextFloat += ROW_FLOATS - nextFloat % ROW_FLOATS;
 			}
-			places[slot] =
+			place =
 			{
 				.m_FirstFloat = nextFloat,
 				.m_ComponentCount = componentCount,
 			};
 			nextFloat += componentCount;
 		}
+	}
+
+	// `block` holds ParameterRowCount(places) rows of zeros; every value goes to its place.
+	void FillParameterBlock(
+		std::span<const material::ParameterPlace> places,
+		std::span<const material::Vec4> values,
+		std::span<f32> block
+	)
+	{
+		for (size_t slot = 0; slot < places.size() && slot < values.size(); ++slot)
+		{
+			material::WriteParameter(block, places[slot], values[slot]);
+		}
+	}
+
+	size_t ParameterBlockFloats(std::span<const material::ParameterPlace> places)
+	{
+		return static_cast<size_t>(material::ParameterRowCount(places)) * material::PARAMETER_ROW_FLOATS;
+	}
+} // namespace
+
+namespace material
+{
+	bool PlaceParameters(const Ir& ir, core::Array<ParameterPlace>& places)
+	{
+		if (!core::SetCount(places, ir.m_Parameters.size()))
+		{
+			return false;
+		}
+		FillParameterPlaces(ir, core::AsSpan(places));
+		return true;
+	}
+
+	std::vector<ParameterPlace> PlaceParameters(const Ir& ir)
+	{
+		std::vector<ParameterPlace> places(ir.m_Parameters.size());
+		FillParameterPlaces(ir, places);
 		return places;
 	}
 
-	u32 ParameterRowCount(const std::vector<ParameterPlace>& places)
+	u32 ParameterRowCount(std::span<const ParameterPlace> places)
 	{
 		if (places.empty())
 		{
@@ -47,7 +90,7 @@ namespace material
 		return (last.m_FirstFloat + last.m_ComponentCount + PARAMETER_ROW_FLOATS - 1) / PARAMETER_ROW_FLOATS;
 	}
 
-	void WriteParameter(std::vector<f32>& block, ParameterPlace place, const Vec4& value)
+	void WriteParameter(std::span<f32> block, ParameterPlace place, const Vec4& value)
 	{
 		if (place.m_FirstFloat + place.m_ComponentCount > block.size())
 		{
@@ -57,7 +100,7 @@ namespace material
 		std::copy(components, components + place.m_ComponentCount, block.begin() + place.m_FirstFloat);
 	}
 
-	Vec4 ReadParameter(const std::vector<f32>& block, ParameterPlace place)
+	Vec4 ReadParameter(std::span<const f32> block, ParameterPlace place)
 	{
 		f32 components[PARAMETER_ROW_FLOATS] = {};
 		if (place.m_FirstFloat + place.m_ComponentCount <= block.size())
@@ -67,16 +110,33 @@ namespace material
 		return { components[0], components[1], components[2], components[3] };
 	}
 
+	bool PackParameterBlock(
+		std::span<const ParameterPlace> places,
+		std::span<const Vec4> values,
+		core::Array<f32>& block
+	)
+	{
+		const size_t floatCount = ParameterBlockFloats(places);
+		if (!core::Reserve(block, floatCount))
+		{
+			return false;
+		}
+		core::Clear(block); // a reused block keeps its memory, not its values
+		if (!core::SetCount(block, floatCount, 0.0f))
+		{
+			return false;
+		}
+		FillParameterBlock(places, values, core::AsSpan(block));
+		return true;
+	}
+
 	std::vector<f32> PackParameterBlock(
 		const std::vector<ParameterPlace>& places,
 		const std::vector<Vec4>& values
 	)
 	{
-		std::vector<f32> block(static_cast<size_t>(ParameterRowCount(places)) * PARAMETER_ROW_FLOATS, 0.0f);
-		for (size_t slot = 0; slot < places.size() && slot < values.size(); ++slot)
-		{
-			WriteParameter(block, places[slot], values[slot]);
-		}
+		std::vector<f32> block(ParameterBlockFloats(places), 0.0f);
+		FillParameterBlock(places, values, block);
 		return block;
 	}
 

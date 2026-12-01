@@ -3,9 +3,16 @@
 #include "SceneTables.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 
 #include "HalfFloat.h"
+
+namespace
+{
+	// Source of DirtyRows::m_TableId; 0 is never handed out, so a reader that read nothing matches no table.
+	std::atomic<u64> g_NextDirtyRowsTableId{ 1 };
+}
 
 namespace render
 {
@@ -168,6 +175,11 @@ namespace render
 	}
 
 	// ------------------------------------------------------------------------------------------------ dirty rows
+	u64 NextDirtyRowsTableId()
+	{
+		return g_NextDirtyRowsTableId.fetch_add(1, std::memory_order_relaxed);
+	}
+
 	void MarkDirty(DirtyRows& dirty, u32 row)
 	{
 		const u32 block = row / DIRTY_BLOCK_ROWS;
@@ -180,9 +192,11 @@ namespace render
 
 	bool IsNewDirtyRowsReader(const DirtyRows& dirty, const DirtyRowsReader& reader)
 	{
-		// A reader of this table has always seen less than the version the table stamps now; one that claims more was reading
-		// a table that lived at the same address before (rebuilt in place).
-		return reader.m_Table != &dirty || reader.m_SeenVersion >= dirty.m_Version;
+		// The id tells a table rebuilt at the same address; the address tells a copy, which carries the id. A reader of this
+		// table has always seen less than the version it stamps now, so one that claims more saw a later state of a table
+		// that an older copy was since assigned over.
+		return reader.m_Table != &dirty || reader.m_TableId != dirty.m_TableId ||
+			reader.m_SeenVersion >= dirty.m_Version;
 	}
 
 	void CollectDirtyRanges(const DirtyRows& dirty, const DirtyRowsReader& reader, u32 rowCount, std::vector<RowRange>& ranges)
@@ -224,6 +238,7 @@ namespace render
 		// not seen. A 64-bit version does not wrap in practice (one step per read).
 		reader.m_SeenVersion = dirty.m_Version;
 		reader.m_Table = &dirty;
+		reader.m_TableId = dirty.m_TableId;
 		++dirty.m_Version;
 	}
 

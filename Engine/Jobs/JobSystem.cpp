@@ -213,6 +213,8 @@ namespace jobs
 		{
 			u64 m_SystemId = 0;
 			u32 m_Index = 0;
+			// Places under the background worker limit held by the jobs on this stack; a parked fiber gives them back.
+			u32 m_BackgroundPlaceCount = 0;
 			IsolationRegion
 				m_Isolation; // set by IsolationScope and by a thread that runs a job of a region (RunIsolatedJob)
 		};
@@ -614,10 +616,15 @@ namespace jobs
 	void FinishFiberSwitch(JobSystem& system, FiberThread& fiberThread);
 	// Resumes the oldest ready parked fiber of this thread, releasing the running one to the pool; false if none.
 	bool ResumeReadyFiber(JobSystem& system, FiberThread& fiberThread);
+	// For a loop that helps instead of parking (RunOneQueuedJob, Wait's help loop): puts the running fiber behind this
+	// thread's ready fibers, switches to the first of them and returns once the running fiber was resumed. False when
+	// nothing is ready or switching is not allowed here (no fiber, an IsolationScope region, a ScratchScope open).
+	bool YieldToReadyFiber(JobSystem& system);
 	// A fiber from the pool, created on demand up to m_FibersPerThread; null when all exist and none is free.
 	SuspendedFiber* AcquireFiber(JobSystem& system, FiberThread& fiberThread);
 	void FiberMain(void* fiberThread);
-	// Called by RunJob when its decrement left only COUNTER_WAITER_BIT: pushes the waiter on its owner's ready stack.
+	// Called by CompleteJobCounter when its decrement left only the parked-waiter flag and it added the resuming flag:
+	// takes the waiter, removes both flags and pushes the waiter on its owner's ready stack.
 	void ResumeParkedWaiter(Counter& counter);
 	// ParallelForType::LAZY_BINARY_SPLITTING: runs chunks [first, last) of `task`, giving away upper halves while idle
 	// threads could take them.
@@ -1187,15 +1194,29 @@ namespace jobs
 
 	void CompleteJobCounter(Counter* counter)
 	{
+		if (counter == nullptr)
+		{
+			return;
+		}
+
 		// release: everything the job wrote happens-before a waiter that sees the counter at zero (IsCounterDone acquires).
 		// acquire as well, for the fiber wait: the job that finds only the parked-waiter flag left must see the waiter.
-		if (counter != nullptr)
+		// The decrement and the claim of the waiter are one step. With two, a job added to the counter and finished in
+		// between would find the flag alone a second time and resume a waiter that is already taken. Every system counts
+		// down this way, whatever its own wait type: a fiber of another system may be parked on the counter.
+		i32 previousCount = counter->m_PendingCount.load(std::memory_order_relaxed);
+		bool isLastBeforeWaiter = false;
+		i32 nextCount = 0;
+		do
 		{
-			const i32 previousCount = counter->m_PendingCount.fetch_sub(1, std::memory_order_acq_rel);
-			if (previousCount == COUNTER_WAITER_BIT + 1)
-			{
-				ResumeParkedWaiter(*counter);
-			}
+			isLastBeforeWaiter = previousCount == COUNTER_WAITER_BIT + 1;
+			nextCount = previousCount - 1 + (isLastBeforeWaiter ? COUNTER_RESUMING_BIT : 0);
+		} while (!counter->m_PendingCount
+					  .compare_exchange_weak(previousCount, nextCount, std::memory_order_acq_rel, std::memory_order_relaxed));
+
+		if (isLastBeforeWaiter)
+		{
+			ResumeParkedWaiter(*counter);
 		}
 	}
 
@@ -1339,7 +1360,9 @@ namespace jobs
 		const bool wasPopped = TryPopBackgroundJob(system, job);
 		if (wasPopped)
 		{
+			++t_ThreadSlot.m_BackgroundPlaceCount;
 			RunBackgroundJob(system, job);
+			--t_ThreadSlot.m_BackgroundPlaceCount;
 		}
 		lane.m_RunningCount.fetch_sub(1, std::memory_order_relaxed);
 		return wasPopped;
@@ -1507,14 +1530,19 @@ namespace jobs
 		if (t_ThreadSlot.m_Isolation.m_SystemId == system.m_SystemId)
 		{
 			Job job;
-			if (!TryPopIsolatedJob(system, self, job))
+			if (TryPopIsolatedJob(system, self, job))
 			{
-				return false;
+				RunJob(system, self, job);
+				return true;
 			}
-			RunJob(system, self, job);
+		}
+		else if (TryRunOneJob(system, self))
+		{
 			return true;
 		}
-		return TryRunOneJob(system, self);
+		// No job was taken; a ready fiber may be holding the work this caller is waiting for.
+		YieldToReadyFiber(system);
+		return false;
 	}
 
 	// Help-while-wait. Why it never sleeps: the awaited jobs run on other threads and may finish any microsecond, and
@@ -1527,8 +1555,7 @@ namespace jobs
 		const bool isIsolated = slot.m_Isolation.m_SystemId == system.m_SystemId;
 		// A region does not park: the thread would go on to run unrelated jobs on another fiber, and a parked lock holder
 		// resumes only on this thread (IsolationScope), so one of those jobs waiting for that lock would deadlock it.
-		// A wait on background jobs does not park either: if it runs inside a background job it holds a slot of the worker
-		// limit, and with all slots parked like that nobody could take the jobs it waits for.
+		// A wait on pending background jobs does not park either: only a helping wait runs them itself.
 		if (system.m_FiberThreads != nullptr && !isIsolated && !IsCounterDone(counter) &&
 			counter.m_BackgroundPendingCount.load(std::memory_order_relaxed) == 0)
 		{
@@ -1554,12 +1581,18 @@ namespace jobs
 				continue;
 			}
 			// Only a wait that asked for background work runs it. No limit here: this thread is waiting for that work.
-			if (!isIsolated && system.m_BackgroundLane != nullptr &&
-				counter.m_BackgroundPendingCount.load(std::memory_order_relaxed) != 0 &&
+			const bool hasBackgroundJobs = counter.m_BackgroundPendingCount.load(std::memory_order_relaxed) != 0;
+			if (!isIsolated && system.m_BackgroundLane != nullptr && hasBackgroundJobs &&
 				TryPopBackgroundJob(system, job))
 			{
 				idleStartMicroseconds = RecordIdleSpan(idleStartMicroseconds);
 				RunBackgroundJob(system, job);
+				spinCount = 0;
+				continue;
+			}
+			if (!hasBackgroundJobs && YieldToReadyFiber(system))
+			{
+				idleStartMicroseconds = RecordIdleSpan(idleStartMicroseconds);
 				spinCount = 0;
 				continue;
 			}
@@ -1805,11 +1838,12 @@ namespace jobs
 // Wait inside a job: take a free fiber, leave the running one to be parked, switch. The fiber that now runs registers
 // the parked one on the counter (FinishFiberSwitch), and the job that finishes the counter pushes it on its owner's
 // ready stack (ResumeParkedWaiter). The owner's loop resumes it and releases the fiber it ran on to the pool.
-// The handshake on the counter, so that exactly one side resumes the waiter and nobody touches the counter after:
+// The handshake on the counter, so that exactly one side resumes the waiter:
 //   waiter (after the switch): claim m_SuspendedWaiter (CAS null -> fiber), then add COUNTER_WAITER_BIT to the count
 //     with a CAS that refuses a count of 0 (all done: resume the fiber at once) or one that has the flag already.
-//   last job (RunJob): its decrement leaves exactly the flag (previous == flag + 1): take m_SuspendedWaiter, remove the
-//     flag (the count reads 0 now), then push the fiber. Only the resumed waiter touches the counter after that push.
+//   last job (CompleteJobCounter): its decrement leaves exactly the flag (previous == flag + 1) and adds
+//     COUNTER_RESUMING_BIT in the same CAS: take m_SuspendedWaiter, remove both flags (the count reads 0 now unless new
+//     jobs were added), then push the fiber. A job added and finished meanwhile finds both flags and only counts down.
 // Fibers never move between threads: a parked fiber is resumed only from its owner's ready stack. That keeps thread-
 // local storage right (the compilers may cache a TLS address across the switch) at the price of a ready fiber waiting
 // for its own thread to finish the job it is running.
@@ -1902,24 +1936,50 @@ namespace jobs
 		return true;
 	}
 
+	u32 GiveBackBackgroundPlaces(JobSystem& system)
+	{
+		const u32 placeCount = t_ThreadSlot.m_BackgroundPlaceCount;
+		if (placeCount != 0)
+		{
+			system.m_BackgroundLane->m_RunningCount.fetch_sub(placeCount, std::memory_order_relaxed);
+			t_ThreadSlot.m_BackgroundPlaceCount = 0;
+		}
+		return placeCount;
+	}
+
+	void TakeBackBackgroundPlaces(JobSystem& system, u32 placeCount)
+	{
+		if (placeCount != 0)
+		{
+			system.m_BackgroundLane->m_RunningCount.fetch_add(placeCount, std::memory_order_relaxed);
+			t_ThreadSlot.m_BackgroundPlaceCount = placeCount;
+		}
+	}
+
 	bool WaitOnFiber(JobSystem& system, FiberThread& fiberThread, Counter& counter)
 	{
+		// A scratch scope rewinds its arena like a stack, but parked jobs resume in any order: a job run meanwhile on this
+		// thread takes the same arena, and whichever scope ends first frees what the other still uses. A job that waits
+		// with a scope open therefore never parks; it helps on its own stack, where the other jobs' scopes nest in its own.
+		if (core::OpenScratchScopeCount() != 0)
+		{
+			CORE_ASSERT_MESSAGE(false, "a job waits with a core::ScratchScope open (SUSPEND_FIBER)");
+			return false;
+		}
 		SuspendedFiber* next = AcquireFiber(system, fiberThread);
 		if (next == nullptr)
 		{
 			return false; // every fiber of this thread is parked: help on this stack instead
 		}
-		// A scratch scope rewinds its arena like a stack, but parked jobs resume in any order: a job run meanwhile on this
-		// thread takes the same arena, and whichever scope ends first frees what the other still uses. Until scratch is
-		// taken per fiber, a job closes its scratch scopes before it waits.
-		CORE_ASSERT_MESSAGE
-		(
-			core::OpenScratchScopeCount() == 0,
-			"a job parks with a core::ScratchScope open (SUSPEND_FIBER)"
-		);
 		fiberThread.m_FiberToPark = fiberThread.m_RunningFiber;
 		fiberThread.m_CounterToPark = &counter;
+		// A parked background job gives its places under the worker limit back: with every place held by parked fibers,
+		// nobody could take a background job that the counter gets meanwhile. It takes them again when it resumes, so
+		// the lane can pass its limit for the rest of that job. Fibers stay on their thread, so the count is its own.
+		const u32 heldPlaceCount = GiveBackBackgroundPlaces(system);
 		SwitchThreadToFiber(system, fiberThread, next);
+		TakeBackBackgroundPlaces(system, heldPlaceCount);
+
 		// Resumed on the same thread. Normally the counter is done; it is not when another fiber had already parked on it
 		// (one parked waiter per counter), and then the caller helps like JobWaitType::HELP.
 		return IsCounterDone(counter);
@@ -1981,13 +2041,14 @@ namespace jobs
 		}
 	}
 
-	// Called by RunJob when its decrement left only the parked-waiter flag: this job finished the waiter's counter.
+	// Called by CompleteJobCounter when its decrement left only the parked-waiter flag: this job finished the waiter's
+	// counter.
 	void ResumeParkedWaiter(Counter& counter)
 	{
 		void* const waiterPointer = counter.m_SuspendedWaiter.exchange(nullptr, std::memory_order_relaxed);
 		SuspendedFiber* waiter = static_cast<SuspendedFiber*>(waiterPointer);
 		// release: the waiter that reads 0 after its resume sees every job's writes (they were acquired by our RMW).
-		counter.m_PendingCount.fetch_sub(COUNTER_WAITER_BIT, std::memory_order_release);
+		counter.m_PendingCount.fetch_sub(COUNTER_WAITER_BIT + COUNTER_RESUMING_BIT, std::memory_order_release);
 		FiberThread& owner = *waiter->m_Owner;
 		SuspendedFiber* head = owner.m_ReadyStack.load(std::memory_order_relaxed);
 		do
@@ -2012,6 +2073,44 @@ namespace jobs
 		--fiberThread.m_ParkedFiberCount;
 		fiberThread.m_FiberToRelease = fiberThread.m_RunningFiber;
 		SwitchThreadToFiber(system, fiberThread, next);
+		return true;
+	}
+
+	bool YieldToReadyFiber(JobSystem& system)
+	{
+		if (system.m_FiberThreads == nullptr || t_ThreadSlot.m_Isolation.m_SystemId == system.m_SystemId ||
+			core::OpenScratchScopeCount() != 0)
+		{
+			return false;
+		}
+		FiberThread* const fiberThread = CurrentFiberThread(system);
+		if (fiberThread == nullptr)
+		{
+			return false;
+		}
+		if (fiberThread->m_ReadyList == nullptr)
+		{
+			if (fiberThread->m_ReadyStack.load(std::memory_order_relaxed) == nullptr)
+			{
+				return false;
+			}
+			fiberThread->m_ReadyList = fiberThread->m_ReadyStack.exchange(nullptr, std::memory_order_acquire);
+		}
+		SuspendedFiber* const next = fiberThread->m_ReadyList;
+		fiberThread->m_ReadyList = next->m_NextReady;
+		// The running fiber is not released to the pool: it continues in this function. m_ParkedFiberCount stays, as one
+		// fiber leaves the ready list and one joins it.
+		SuspendedFiber* const running = fiberThread->m_RunningFiber;
+		running->m_NextReady = nullptr;
+		SuspendedFiber** tail = &fiberThread->m_ReadyList;
+		while (*tail != nullptr)
+		{
+			tail = &(*tail)->m_NextReady;
+		}
+		*tail = running;
+		const u32 heldPlaceCount = GiveBackBackgroundPlaces(system);
+		SwitchThreadToFiber(system, *fiberThread, next);
+		TakeBackBackgroundPlaces(system, heldPlaceCount);
 		return true;
 	}
 
@@ -2128,6 +2227,11 @@ namespace jobs
 	}
 
 	bool WaitOnFiber(JobSystem&, FiberThread&, Counter&)
+	{
+		return false;
+	}
+
+	bool YieldToReadyFiber(JobSystem&)
 	{
 		return false;
 	}

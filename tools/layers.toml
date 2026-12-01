@@ -16,6 +16,7 @@ unlayered = [
     "engine_freetype",
     "engine_mimalloc",
     "engine_msdfgen",
+    "engine_no_exceptions_check",  # core and jobs compiled again with exceptions off; nothing links it
     "engine_quiet_crash_dialogs",
     "engine_test",
     "engine_zstd",

@@ -197,6 +197,17 @@ TEST_CASE("TwoReadersOfOneTableEachSeeEveryChange")
 	CollectDirtyRanges(dirty, first, ROW_COUNT, ranges);
 	REQUIRE(ranges.size() == 1);
 	CHECK((ranges[0].m_First == 0 && ranges[0].m_Count == ROW_COUNT));
+
+	// Rebuilt again, and the other reader reads it first, which moves the new table's version past what the first reader
+	// saw of the old one: the first reader still gets every row.
+	MarkDirtyRowsSeen(dirty, first);
+	dirty = DirtyRows{};
+	MarkDirty(dirty, 0);
+	MarkDirtyRowsSeen(dirty, second);
+	CHECK(IsNewDirtyRowsReader(dirty, first));
+	CollectDirtyRanges(dirty, first, ROW_COUNT, ranges);
+	REQUIRE(ranges.size() == 1);
+	CHECK((ranges[0].m_First == 0 && ranges[0].m_Count == ROW_COUNT));
 }
 
 TEST_CASE("StaleMeshHandleIsRejected")

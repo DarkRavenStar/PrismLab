@@ -11,8 +11,14 @@
 // unpacks, KHR_materials_transmission / volume / sheen / iridescence / anisotropy / unlit, specular-glossiness materials,
 // non-triangle primitives, images in formats stb_image cannot decode (KTX2, WebP).
 //
+// Colour space: an image that colour slots read is sRGB (ModelImage::m_IsSrgb). When data slots read the same image too,
+// they get a linear copy of it, appended to ModelAsset::m_Images after the file's own images.
+//
+// Compressed geometry: EXT_meshopt_compression buffer views are decoded (GltfMeshopt.h) unless
+// GltfImportOptions::m_AreMeshoptViewsDecoded is false.
+//
 // What is refused: a file whose extensionsRequired lists an extension this importer does not implement (for example
-// EXT_meshopt_compression, KHR_draco_mesh_compression), as the glTF specification asks; the error names the extension. A
+// KHR_draco_mesh_compression), as the glTF specification asks; the error names the extension. A
 // primitive whose accessors cannot be read in full (a buffer without data) is skipped with a warning. External files (buffers
 // and images) are read only from the model's folder and below: a URI that climbs out with "..", or is absolute, a UNC path
 // or another scheme, is not read (a buffer: the import fails; an image: a warning). Images larger than
@@ -67,6 +73,8 @@ namespace render
 			true; // reorder triangles and vertices with meshoptimizer after the import (MeshOptimize.h)
 		MeshOptimizeOptions
 			m_MeshOptions = {}; // what the optimisation does; set m_LodCount to also build simplified levels
+		// EXT_meshopt_compression (GltfMeshopt.h); false refuses a file that requires it
+		bool m_AreMeshoptViewsDecoded = true;
 	};
 
 	// Reads `path` (a .gltf or .glb); external files are looked up next to it.

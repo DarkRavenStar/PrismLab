@@ -54,6 +54,7 @@ It leads to:
 | [Tools](docs/TOOLS.md) | `metagen`, `codeformat`, the VS Code extension and the check scripts |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | the errors people hit and what to do |
 | [Architecture](docs/ARCHITECTURE.md) | layers, ownership, jobs, reflection, profiling and the frame graph across the code |
+| [Contributing](CONTRIBUTING.md) | how to build, test, check the format and write a commit |
 
 ## What is in it
 

@@ -34,25 +34,6 @@ namespace render
 		return levels;
 	}
 
-	HizAtlasLayout MakeHizAtlasLayout(u32 width, u32 height, u32 levelCount)
-	{
-		HizAtlasLayout layout;
-		const u32 levels = std::clamp(levelCount, 1u, HIZ_MAX_LEVELS);
-		const u32 columnX = HizLevelExtent(width, 0);
-		u32 columnHeight = 0;
-		u32 columnWidth = 0;
-		for (u32 level = 1; level < levels; ++level)
-		{
-			layout.m_OriginX[level] = columnX;
-			layout.m_OriginY[level] = columnHeight;
-			columnHeight += HizLevelExtent(height, level);
-			columnWidth = std::max(columnWidth, HizLevelExtent(width, level));
-		}
-		layout.m_Width = columnX + columnWidth;
-		layout.m_Height = std::max(HizLevelExtent(height, 0), columnHeight);
-		return layout;
-	}
-
 	SphereScreenBounds ProjectSphere(
 		const core::Mat4& viewProjection,
 		const core::Sphere& sphere,

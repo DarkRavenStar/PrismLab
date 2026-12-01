@@ -20,11 +20,12 @@ namespace core
 
 namespace
 {
+	// Count scopes in every build so fiber waits can avoid switching while a scope is open.
+	thread_local u32 t_OpenScratchScopeCount = 0;
+
 #if CORE_ASSERTS_ENABLED
 	// Its address names the calling thread: unique among the threads alive at the same time, and never 0.
 	thread_local char t_ScratchThreadToken = 0;
-	// ScratchScopes open on this thread, over every table (OpenScratchScopeCount).
-	thread_local u32 t_OpenScratchScopeCount = 0;
 
 	std::uintptr_t CurrentScratchThreadToken()
 	{
@@ -174,8 +175,8 @@ namespace core
 
 	void BeginScratchSlotUse(ScratchArenas& scratch, u32 threadIndex)
 	{
-#if CORE_ASSERTS_ENABLED
 		++t_OpenScratchScopeCount;
+#if CORE_ASSERTS_ENABLED
 		if (scratch.m_SlotOwners == nullptr || threadIndex >= scratch.m_SlotCount)
 		{
 			return; // GetScratchArena reports the bad index
@@ -200,8 +201,8 @@ namespace core
 
 	void EndScratchSlotUse(ScratchArenas& scratch, u32 threadIndex)
 	{
-#if CORE_ASSERTS_ENABLED
 		--t_OpenScratchScopeCount;
+#if CORE_ASSERTS_ENABLED
 		if (scratch.m_SlotOwners == nullptr || threadIndex >= scratch.m_SlotCount)
 		{
 			return;
@@ -220,10 +221,6 @@ namespace core
 
 	u32 OpenScratchScopeCount()
 	{
-#if CORE_ASSERTS_ENABLED
 		return t_OpenScratchScopeCount;
-#else
-		return 0;
-#endif
 	}
 } // namespace core

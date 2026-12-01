@@ -31,6 +31,7 @@ It is the draw stream words plus the visible-instance row list, at 4 bytes per v
 The dirty-row upload of the instance table comes on top (below).
 This table is the second of two runs on 2026-11-01.
 The first differed by under 10 % in every row.
+These numbers entered this page with commit `fe405fa9`; the page does not record which build was measured.
 
 ### What the numbers say
 
@@ -38,6 +39,37 @@ The first differed by under 10 % in every row.
 - Adding 100k instances costs 8 ms, because the table is filled row by row.
 - Everything is far below a frame: 0.63 ms is 4 % of a 16.7 ms frame at 100k instances.
   The CPU-driven path is not the limit here. The GPU wall time below is.
+
+## Memory per instance row
+
+Computed from the element sizes of the columns in [SceneTables.h](SceneTables.h) and of the buffers in [GpuCuller.cpp](GpuCuller.cpp), not measured at run time.
+The sizes of the two GPU records are fixed by `static_assert`.
+Vectors and buffers can hold more capacity than the rows in use.
+
+CPU, `InstanceTable`:
+
+| columns | bytes per row |
+|---|---:|
+| `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` (`f32` each) | 16 |
+| `m_PassMask` (`u32`) | 4 |
+| `m_WorldFromLocal` (`core::Affine`, 12 `f32`) | 48 |
+| `m_Mesh`, `m_MeshGeneration`, `m_Material` (`u32` each) | 12 |
+| total | 80 |
+
+A free row adds a 4-byte entry in `m_FreeRows`, and `m_DirtyRows` holds one bit per 256 rows.
+
+GPU:
+
+| buffer | used by | bytes per row |
+|---|---|---:|
+| instance records (`InstanceGpu`) | both paths | 64 |
+| cull records (`CullRecordGpu`) | GPU culling | 32 |
+| bucket positions | GPU culling | 4 |
+| visible row list | GPU culling | 4 |
+| second visible row list and visibility history | GPU culling with occlusion | 8 |
+
+At 100,000 rows that is 8.0 MB on the CPU, and on the GPU 6.4 MB with CPU culling, 10.4 MB with GPU culling and 11.2 MB with occlusion (1 MB = 1,000,000 bytes).
+The CPU path also uploads 4 bytes per visible instance each frame.
 
 ## GPU frames (offscreen, 960 x 540, 1 % of the instances move every frame)
 
@@ -51,6 +83,8 @@ Wall time of the whole frame: dirty-row upload, cull, sort, stream, forward pass
 | 10000 | Vulkan | 2541 | 5 | 730,150 | 256 | 0.064 | 0.210 |
 | 100000 | Direct3D 12 | 23659 | 5 | 6,800,206 | 1280 | 0.631 | 1.447 |
 | 100000 | Vulkan | 23659 | 5 | 6,800,206 | 1280 | 0.632 | 1.355 |
+
+These numbers entered this page with commit `560f6330`; the page does not record which build was measured.
 
 Notes:
 - Five draw calls for any scene size, one per mesh.
@@ -107,6 +141,7 @@ With 1 % of the instances moving every frame, so dirty rows are uploaded:
 The 1M frame uploads 1.5 MiB on the CPU path, which is transforms plus the visible row list.
 The GPU path uploads 960 KiB, which is transforms plus cull records.
 Both are for 10240 dirty rows.
+The table and the figures for moving instances entered this page with commit `4a41e4bc`; the page does not record which build was measured.
 
 ### Equality of the two paths
 
@@ -180,6 +215,7 @@ The camera and its orbit are the ones of the tables above.
 | 1M | GPU frustum + Hi-Z | 66969 | 16.3 M | 2 + 14 | 18.4 MB | 0.064 | 2.274 |
 
 Direct3D 12 at 100k: GPU frustum 0.995 ms, with Hi-Z 0.972 ms (same drawn counts as Vulkan).
+These numbers entered this page with commit `17635b4e`; the page does not record which build was measured.
 
 ### What the numbers say
 
@@ -212,6 +248,8 @@ The CPU does none of the per-particle work.
 | 0 | 0.244 | 0.308 | 0.014 |
 | 100,000 | 0.396 | 0.512 | 0.016 |
 | 1,000,000 | 1.321 | 1.251 | 0.019 |
+
+These numbers entered this page with commit `70a71998`; the page does not record which build was measured.
 
 - Cost per particle is about 1.1 ns of frame time at one million, taken as the difference to zero particles.
   It covers simulation and drawing together.
@@ -295,6 +333,8 @@ Reproduce: `prismlab_render --scene stress --instances N --frames 200 --size 960
 | 2000, GPU culling | 0.024 / 0.021 | 0.055 / 0.046 | 0.174 / 0.157 | 0.208 / 0.189 | 0.120 / 0.107 | 0.130 / 0.113 |
 | 20000, GPU culling | 0.024 / 0.025 | 0.055 / 0.058 | 0.310 / 0.304 | 0.340 / 0.345 | 0.254 / 0.243 | 0.264 / 0.257 |
 | 20000, GPU culling, occlusion | 0.044 / 0.048 | 0.092 / 0.085 | 0.389 / 0.331 | 0.464 / 0.400 | 0.315 / 0.246 | 0.341 / 0.287 |
+
+These numbers entered this page with commit `73e98f0c`; the page does not record which build was measured.
 
 ### What the numbers say
 

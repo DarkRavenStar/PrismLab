@@ -164,6 +164,26 @@ namespace render
 				return buffer.m_Buffer != VK_NULL_HANDLE ? &buffer : nullptr;
 			}
 
+			// What the current frame slot records for `queue`.
+			FrameCommands& GetFrameCommands(VulkanDevice& vk, const CommandQueue& queue)
+			{
+				VulkanFrameSlot& slot = vk.m_FrameSlots[vk.m_CurrentFrameSlot];
+				return &queue == &vk.m_Compute ? slot.m_ComputeCommands : slot.m_GraphicsCommands;
+			}
+
+			// All the command buffers of `commands` can be recorded again. The GPU must have finished the ones submitted.
+			void ResetFrameCommands(VulkanDevice& vk, FrameCommands& commands)
+			{
+				vkResetCommandPool(vk.m_Device, commands.m_Pool, 0);
+				commands.m_UsedCommandBuffers = 0;
+			}
+
+			// Query `query` of the current slot's range of the timestamp pool.
+			u32 GetSlotQuery(const VulkanDevice& vk, u32 query)
+			{
+				return vk.m_FrameSlots[vk.m_CurrentFrameSlot].m_TimestampFirstQuery + query;
+			}
+
 			// Takes the queue's next command buffer of the frame and begins it. False (and logged) when the frame used all of them or
 			// the begin failed; vk.m_CommandBuffer is then VK_NULL_HANDLE, so callers must check before recording into it.
 			bool BeginCommandBuffer(VulkanDevice& vk, CommandQueue& queue)
@@ -173,7 +193,8 @@ namespace render
 				// forgotten only here, not in ResetBindings.
 				vk.m_BrokenVertexSlots = 0;
 				vk.m_IsIndexBindingBroken = false;
-				if (queue.m_UsedCommandBuffers >= MAX_COMMAND_BUFFERS_PER_FRAME)
+				FrameCommands& commands = GetFrameCommands(vk, queue);
+				if (commands.m_UsedCommandBuffers >= MAX_COMMAND_BUFFERS_PER_FRAME)
 				{
 					CORE_LOG_ERROR
 					(
@@ -183,7 +204,7 @@ namespace render
 					vk.m_CommandBuffer = VK_NULL_HANDLE;
 					return false;
 				}
-				vk.m_CommandBuffer = queue.m_CommandBuffers[queue.m_UsedCommandBuffers++];
+				vk.m_CommandBuffer = commands.m_CommandBuffers[commands.m_UsedCommandBuffers++];
 				const VkCommandBufferBeginInfo info =
 				{ .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
 														.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
@@ -333,8 +354,7 @@ namespace render
 					CORE_LOG_ERROR("render: the frame-data rings could not be recycled (submit or wait failed)");
 					return false;
 				}
-				vkResetCommandPool(vk.m_Device, queue.m_Pool, 0);
-				queue.m_UsedCommandBuffers = 0;
+				ResetFrameCommands(vk, GetFrameCommands(vk, queue));
 				if (!BeginCommandBuffer(vk, queue))
 				{
 					return false;
@@ -421,20 +441,22 @@ namespace render
 				return set;
 			}
 
-			// A set that lives until the next BeginFrame. When the pool in use is full the next one is taken, and added on
-			// first need: a frame that binds more sets than the cache holds still draws, and when it repeats no pool is created.
+			// A set that lives until the slot's next BeginFrame, from the current slot's pools. When the pool in use is full the
+			// next one is taken, and added on first need: a frame that binds more sets than the cache holds still draws, and when
+			// it repeats in the same slot no pool is created.
 			VkDescriptorSet AllocateFrameSet(VulkanDevice& vk, VkDescriptorSetLayout layout)
 			{
-				VkDescriptorSet set = TryAllocateSet(vk, vk.m_FramePools[vk.m_FramePoolIndex], layout);
+				VulkanFrameSlot& slot = vk.m_FrameSlots[vk.m_CurrentFrameSlot];
+				VkDescriptorSet set = TryAllocateSet(vk, slot.m_FramePools[vk.m_FramePoolIndex], layout);
 				while (set == VK_NULL_HANDLE)
 				{
-					const bool isNewPool = vk.m_FramePoolIndex + 1 == vk.m_FramePools.size();
-					if (isNewPool && !AddFrameDescriptorPool(vk))
+					const bool isNewPool = vk.m_FramePoolIndex + 1 == slot.m_FramePools.size();
+					if (isNewPool && !AddFrameDescriptorPool(vk, slot))
 					{
 						break;
 					}
 
-					set = TryAllocateSet(vk, vk.m_FramePools[++vk.m_FramePoolIndex], layout);
+					set = TryAllocateSet(vk, slot.m_FramePools[++vk.m_FramePoolIndex], layout);
 					if (isNewPool)
 					{
 						break; // when an empty pool refuses, another one would not do better
@@ -845,7 +867,7 @@ namespace render
 							vk.m_CommandBuffer,
 							VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
 							vk.m_TimestampPool,
-							3 + 2 * timer
+							GetSlotQuery(vk, 3 + 2 * timer)
 						);
 						vk.m_TimerStack[level] = INVALID_BINDLESS_INDEX;
 					}
@@ -921,17 +943,20 @@ namespace render
 			SweepCachedSets(vk); // before the destroys run, so the swept sets are freed with them
 			RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);
 			++vk.m_FrameIndex;
-			vkResetCommandPool(vk.m_Device, vk.m_Graphics.m_Pool, 0);
-			vk.m_Graphics.m_UsedCommandBuffers = 0;
-			if (vk.m_Compute.m_Pool != VK_NULL_HANDLE)
+			// Only this frame's slot starts over; EndFrame has waited for the frame that used it last.
+			vk.m_CurrentFrameSlot = device.m_CurrentFrameSlot;
+			VulkanFrameSlot& slot = vk.m_FrameSlots[vk.m_CurrentFrameSlot];
+			ResetFrameCommands(vk, slot.m_GraphicsCommands);
+			if (slot.m_ComputeCommands.m_Pool != VK_NULL_HANDLE)
 			{
-				vkResetCommandPool(vk.m_Device, vk.m_Compute.m_Pool, 0);
-				vk.m_Compute.m_UsedCommandBuffers = 0;
+				ResetFrameCommands(vk, slot.m_ComputeCommands);
 			}
-			for (VkDescriptorPool pool : vk.m_FramePools)
+
+			for (VkDescriptorPool pool : slot.m_FramePools)
 			{
 				vkResetDescriptorPool(vk.m_Device, pool, 0);
 			}
+
 			vk.m_FramePoolIndex = 0;
 			vk.m_FrameDataOffset = 0;
 			vk.m_FrameDataRolloverCount = 0;
@@ -952,10 +977,25 @@ namespace render
 				return false;
 			}
 			vk.m_IsFrameOpen = true;
+			// The earlier frames' accesses finish before this frame's begin: every frame reuses the same cull outputs, indirect
+			// arguments and aliased transient textures, which no pass orders against another frame.
+			FullBarrier(vk.m_CommandBuffer);
 			if (vk.m_TimestampPool != VK_NULL_HANDLE)
 			{
-				vkCmdResetQueryPool(vk.m_CommandBuffer, vk.m_TimestampPool, 0, TIMESTAMP_QUERY_COUNT);
-				vkCmdWriteTimestamp2(vk.m_CommandBuffer, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, vk.m_TimestampPool, 0);
+				vkCmdResetQueryPool
+				(
+					vk.m_CommandBuffer,
+					vk.m_TimestampPool,
+					slot.m_TimestampFirstQuery,
+					TIMESTAMP_QUERY_COUNT
+				);
+				vkCmdWriteTimestamp2
+				(
+					vk.m_CommandBuffer,
+					VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
+					vk.m_TimestampPool,
+					GetSlotQuery(vk, 0)
+				);
 				vk.m_TimestampCount = 1;
 			}
 			return true;
@@ -1054,8 +1094,7 @@ namespace render
 			// Everything this queue was given this frame is finished, so its command buffers can be reused: a frame may recycle the
 			// ring any number of times (each recycle took one of the MAX_COMMAND_BUFFERS_PER_FRAME before). The timestamp reset and
 			// the frame-start timestamp were in the first buffer and have executed; later timestamps go into the new buffers.
-			vkResetCommandPool(vk.m_Device, queue.m_Pool, 0);
-			queue.m_UsedCommandBuffers = 0;
+			ResetFrameCommands(vk, GetFrameCommands(vk, queue));
 			if (!BeginCommandBuffer(vk, queue))
 			{
 				return false;
@@ -1170,7 +1209,13 @@ namespace render
 			}
 			if (vk.m_TimestampPool != VK_NULL_HANDLE)
 			{
-				vkCmdWriteTimestamp2(vk.m_CommandBuffer, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, vk.m_TimestampPool, 1);
+				vkCmdWriteTimestamp2
+				(
+					vk.m_CommandBuffer,
+					VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
+					vk.m_TimestampPool,
+					GetSlotQuery(vk, 1)
+				);
 				vk.m_TimestampCount = std::max(vk.m_TimestampCount, 2u);
 			}
 			const bool isSubmitted = SubmitRecording(vk);
@@ -1227,7 +1272,7 @@ namespace render
 				(
 					vk.m_Device,
 					vk.m_TimestampPool,
-					0,
+					GetSlotQuery(vk, 0),
 					queryCount,
 					sizeof results,
 					results,
@@ -1898,7 +1943,7 @@ namespace render
 				vk.m_CommandBuffer,
 				VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
 				vk.m_TimestampPool,
-				2 + 2 * timer
+				GetSlotQuery(vk, 2 + 2 * timer)
 			);
 		}
 
@@ -1922,7 +1967,7 @@ namespace render
 				vk.m_CommandBuffer,
 				VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
 				vk.m_TimestampPool,
-				3 + 2 * timer
+				GetSlotQuery(vk, 3 + 2 * timer)
 			);
 		}
 

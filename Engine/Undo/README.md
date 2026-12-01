@@ -72,7 +72,7 @@ A domain without `m_Apply` gets the generic patch (`undo::ApplyFieldChange`).
 That copies the bytes, a string or a vector into the target at `m_Offset`.
 The target is an `undo::PatchTarget`: the object, its size and, when it is reflected, its type.
 `m_Resolve` turns the change's target into one; without it, the bound context is the object, and the binding gives its size and type (`undo::BindObject`).
-A step is checked before it is written: where a generic patch does not suit its object, the call returns `APPLY_FAILED` and nothing of the step changes.
+A step is checked before it is written: where a generic patch does not suit its object, the call returns `APPLY_FAILED` and nothing of the step changes (the exceptions are listed below).
 
 The patch is checked against the target before anything is written, and refused with `APPLY_FAILED` unless:
 
@@ -95,9 +95,12 @@ const undo::DomainBinding objectBindings[] = { undo::BindObject(&undo::OBJECT_FI
 ```
 
 A graph is a value that can move, so a stored pointer to it would dangle; a binding is made fresh for each call.
-Before a step writes any byte, the walk checks that every domain the step touches is bound (`UNBOUND_DOMAIN` otherwise), so a missing binding never leaves a step half applied; a jump stops at that step.
-Only the bindings are checked ahead.
-A change refused while it is applied (`APPLY_FAILED`: a domain bug or a damaged history) is asserted, and the walk stops there without rolling back the changes already written.
+Before a step writes any byte, the walk checks the whole step:
+every domain the step touches is bound (`UNBOUND_DOMAIN` otherwise), and every generic patch suits its target (`APPLY_FAILED` otherwise).
+A step refused by this check changes nothing.
+A jump stops at that step, and the steps it has already walked stay walked.
+Two kinds of change are not checked ahead: those of a domain with its own `m_Apply`, and, in a step that holds such a change, those of a domain with `m_Resolve`, because `m_Apply` may create what `m_Resolve` looks up.
+A change refused while it is applied (a domain bug or a damaged history) is asserted, and the walk stops there without rolling back the changes already written.
 
 ## Recording
 

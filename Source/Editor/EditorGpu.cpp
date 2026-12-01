@@ -1,0 +1,80 @@
+// Source/Editor/EditorGpu.cpp
+// The shared device, fixed shaders and shader service, each created the first time a panel asks.
+#include "Editor/EditorGpu.h"
+
+namespace editor
+{
+	bool EnsureEditorGpu(EditorGpu& gpu)
+	{
+		if (!gpu.m_HasTriedCreate)
+		{
+			gpu.m_HasTriedCreate = true;
+			++gpu.m_DeviceCreateCount;
+			gpu.m_IsReady = render::CreateDevice(gpu.m_Device, {});
+		}
+		return gpu.m_IsReady;
+	}
+
+	bool EnsureEditorShaderBlobs(EditorGpu& gpu)
+	{
+		if (!EnsureEditorGpu(gpu))
+		{
+			return false;
+		}
+
+		if (!gpu.m_HasTriedShaderBlobs)
+		{
+			gpu.m_HasTriedShaderBlobs = true;
+			char shaderDirectory[512];
+			render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+			gpu.m_HasShaderBlobs =
+				render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(gpu.m_Device), gpu.m_ShaderBlobs);
+		}
+		return gpu.m_HasShaderBlobs;
+	}
+
+	material::ShaderService& EnsureEditorShaderService(EditorGpu& gpu)
+	{
+		if (gpu.m_ShaderService == nullptr)
+		{
+			gpu.m_ShaderService =
+				material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, gpu.m_Context.m_Jobs);
+		}
+		return *gpu.m_ShaderService;
+	}
+
+	SDL_Texture* UpdateEditorPreviewGpu(
+		EditorGpu& gpu,
+		render::EditorPreview& preview,
+		SDL_Renderer* renderer,
+		const render::EditorPreviewInput& input
+	)
+	{
+		if (!preview.m_HasTriedCreate && render::BeginEditorPreviewCreate(preview) && EnsureEditorShaderBlobs(gpu))
+		{
+			render::CreateEditorPreview
+			(
+				preview,
+				gpu.m_Device,
+				gpu.m_ShaderBlobs,
+				EnsureEditorShaderService(gpu),
+				gpu.m_Context
+			);
+		}
+		return render::UpdateEditorPreview(preview, renderer, input);
+	}
+
+	void DestroyEditorGpu(EditorGpu& gpu)
+	{
+		if (gpu.m_ShaderService != nullptr)
+		{
+			material::ShaderServiceDestroy(gpu.m_ShaderService);
+		}
+
+		if (gpu.m_IsReady)
+		{
+			render::DestroyDevice(gpu.m_Device);
+		}
+		gpu = EditorGpu{};
+	}
+} // namespace editor

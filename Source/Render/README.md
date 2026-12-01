@@ -287,11 +287,13 @@ The tolerance for texture fixtures is 6e-3 absolute, because the GPU filters wit
 ### Editor feed ([EditorPreview.h](EditorPreview.h))
 
 `render::EditorPreview` is everything the editor's Viewport panel needs.
-It holds its own device, the shader service, the preview scene, the compiled program and the `SDL_Texture` the ImGui SDL_Renderer backend draws.
-Once per frame the editor passes what `editor::MaterialResult` publishes (version, HLSL, parameter block):
+It holds the preview scene, the compiled program and the `SDL_Texture` the ImGui SDL_Renderer backend draws.
+It draws on a device and compiles through a shader service that the caller gives it (`CreateEditorPreview`); a preview that was given none creates its own on the first update.
+The editor has one device and one shader service for the material preview, the model viewer and the stress picture ([EditorGpu.h](../Editor/EditorGpu.h)): they are created when the first of those panels asks, each panel records its own frames on the device, and at exit the panels are destroyed first, then the shader service, then the device.
+Once per frame the host passes what `editor::MaterialResult` publishes (version, HLSL, parameter block):
 
 ```cpp
-static render::EditorPreview preview;   // creates itself on first use; no GPU or no DXC means nullptr and the placeholder stays
+static render::EditorPreview preview;   // with a device of its own; no GPU or no DXC means nullptr and the placeholder stays
 preview.m_Context = { .m_Jobs = &jobSystem };
 const editor::MaterialResult* m = workspace.m_Document->Material();
 if (m && m->m_Version != 0)
@@ -310,7 +312,7 @@ It behaves as follows:
 - A broken text fails and the last good picture stays.
 - Nothing is rendered when nothing changed.
 `SyncMaterial` ([MaterialProgram.h](MaterialProgram.h)) is the same logic without the texture, for other hosts.
-The editor reaches it through `UpdateEditorPreview`.
+The editor reaches it through `editor::UpdateEditorPreviewGpu`, which calls `UpdateEditorPreview`.
 
 ## Shaders
 
@@ -374,8 +376,12 @@ Without a job system the images decode one after the other, with the same result
 
 A model file can come from anywhere, so the importer treats it as untrusted input:
 
-- A file that requires an extension the importer does not implement (`extensionsRequired`, for example `EXT_meshopt_compression`) is refused, and the error names the extension.
+- A file that requires an extension the importer does not implement (`extensionsRequired`, for example `KHR_draco_mesh_compression`) is refused, and the error names the extension.
   Importing it anyway would give invisible or garbled geometry, because its vertices sit in a compressed stream.
+- `EXT_meshopt_compression` (what `gltfpack -c` writes) is decoded with the meshoptimizer decoders ([GltfMeshopt.h](GltfMeshopt.h)), one job per compressed view.
+  A view whose buffer holds the uncompressed fallback bytes is read from those.
+  The compressed views of one file may decode to at most `MAX_MESHOPT_DECODED_BYTES` (1 GiB), and damaged streams, ranges that do not fit and out-of-range sparse indices are errors.
+  `GltfImportOptions::m_AreMeshoptViewsDecoded = false` switches the decoding off, and a file that requires the extension is then refused.
 - A primitive whose vertex or index data cannot be read in full is skipped with a warning.
 - External buffers and images are read only from the model's folder and below.
   `textures/wood.png` and `sub/../wood.png` are read; `../secret.png`, `C:/x.png` and `//host/share/x.png` are not.
@@ -719,6 +725,9 @@ Frames: a device counts its frames and keeps one or two frame slots ([FrameSlots
 `PRISMLAB_FRAME_SLOTS` overrides the count for every device.
 SDL GPU keeps one slot.
 `EndFrame` waits for the GPU with any slot count, so one frame is in flight.
+On native Vulkan each slot has its own command pools, per-frame descriptor pools and range of timestamp queries, and `BeginFrame` starts over only those of its slot.
+The upload ring and the frame-data ring are shared by the slots.
+The first command buffer of every frame begins with a full memory barrier, so the GPU finishes the earlier frames' accesses first.
 
 Binding: both backends use SDL GPU's slot convention, so one SPIR-V blob runs on both.
 
@@ -728,7 +737,7 @@ Binding: both backends use SDL GPU's slot convention, so one SPIR-V blob runs on
 The native backend writes a descriptor set once per tuple of resources, such as textures with their samplers, and reuses it every frame.
 The sets are kept in a table of fixed capacity ([DescriptorSetCache.h](DescriptorSetCache.h), `CACHED_DESCRIPTOR_SETS`); when it or its pool is full, the set unused longest is freed.
 A destroyed buffer, texture or sampler is only listed; one sweep over the table, before the next lookup or at `BeginFrame`, removes the sets of all of them.
-A set the recording frame has bound is never freed or rewritten before the GPU has finished that frame: when one frame binds more distinct sets than the cache holds, the rest come from per-frame pools that `BeginFrame` resets.
+A set the recording frame has bound is never freed or rewritten before the GPU has finished that frame: when one frame binds more distinct sets than the cache holds, the rest come from the per-frame pools of its frame slot, which the slot's next `BeginFrame` resets.
 `Device::m_DescriptorSetCacheHitsThisFrame` and `m_DescriptorSetCacheMissesThisFrame` count the lookups.
 It binds a stage's resource set again only when a bound handle or the pipeline changes, a bound resource is destroyed, or a new pass or command buffer begins.
 A uniform push is a copy into a per-frame ring plus a dynamic offset.
@@ -858,6 +867,7 @@ The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled 
 | `prismlab_render_caps_vulkan` | the capability report of the native backend prints | needs a Vulkan 1.3 GPU, else SKIP (77) |
 | `prismlab_render_executor_tests` | [Tests/FrameGraphExecutorTests.cpp](Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both textures are reported; [Tests/ViewerPictureHashTests.cpp](Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs; [Tests/ShaderBlobTests.cpp](Tests/ShaderBlobTests.cpp): the shader blob reader opens only the file of the backend's format | host-free, apps build |
 | `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation` | [Tests/DeviceLimitsGpuTest.cpp](Tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it, then rolls over at the same size when needed, keeps every stage slot and makes an earlier dispatch read its constants; a push that cannot fit after rollover is logged, its draws and dispatches are skipped, and `EndFrame` returns false; a particle capacity past one dispatch is refused; on native Vulkan a failed particle step is not drawn and a bind of a dead buffer stops the draws that would read the one before; the validation layer (loaded in the `_vulkan_validation` run when installed) reports nothing | needs a GPU and compiled shaders, else SKIP (77) |
+| `prismlab_render_frame_slots_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | [Tests/FrameSlotsGpuTest.cpp](Tests/FrameSlotsGpuTest.cpp): slot selection and the completed frame number (SDL GPU keeps one slot); on native Vulkan a destroy inside a frame waits for that frame, and with two slots each has its own command pools, descriptor pools and timestamp queries, which the other slot's frame leaves as they are; skips when `PRISMLAB_FRAME_SLOTS` is set | needs a GPU, else SKIP (77) |
 | `prismlab_render_stress_bench` | the stress path runs end to end | any machine |
 | `prismlab_render_viewer_bench` | the viewer benchmark runs end to end (the material grid, 100 instances) | needs a GPU and compiled shaders, else SKIP (77) |
 
@@ -874,7 +884,7 @@ The renderer has these limits:
 - GPU-driven culling is opt-in (`Renderer::m_CullMode`), not the default. A scene with more than `MAX_CULL_ROWS` instance rows (4194240) is culled on the CPU.
 - Placed-resource aliasing exists only on native Vulkan. SDL GPU has pool reuse.
 - The native backend renders offscreen only, with no swapchain yet. By default its barriers are full memory barriers at pass boundaries; the planned transitions above are behind a switch.
-- The editor creates a separate GPU device for the model viewer, the stress view and the material preview, and shows their pictures by reading them back to the CPU.
+- The editor draws the model viewer, the stress view and the material preview one after another on its one GPU device, each in frames of its own, and shows their pictures by reading them back to the CPU.
 - Native Vulkan and SDL GPU share one device file that branches on the backend call by call.
 - Textures are compressed on the CPU.
 - A rollover of the frame-data ring does not submit the recorded work at once: the next pass that begins submits it, waits and frees the replaced rings. One pass that needs more than two rollovers (`MAX_FRAME_DATA_ROLLOVERS`) loses its later uniform pushes, and `EndFrame` returns false.
@@ -889,7 +899,6 @@ Android: `render_core` and `render_gpu` compile.
 These are not built yet:
 
 - Two frames in flight, so the CPU no longer waits for the GPU every frame.
-- One GPU device and one shader service for the whole editor.
 - Planned barriers on by default on native Vulkan, once the CPU time is shown to stay within 5 % ([BENCHMARKS.md](BENCHMARKS.md), "Planned barriers").
 - One draw path: the model viewer as passes of the shared renderer.
 - One backend function table in place of the per-call Vulkan and SDL GPU branches.

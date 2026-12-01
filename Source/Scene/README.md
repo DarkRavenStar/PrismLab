@@ -11,7 +11,8 @@ It holds:
 
 Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs`, `engine::reflect` and `engine::platform`.
 It also links `engine::entities` when `PRISMLAB_WITH_ENTITIES` is on.
-It is host-free, so it builds and tests with every preset.
+It is host-free, so it builds with every preset.
+The Android and OpenHarmony presets set `PRISMLAB_BUILD_TESTS=OFF`, so they build no tests.
 The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../Editor/OutlinerPanel.h)) is the user interface on top of it.
 
 | File | What |
@@ -162,15 +163,24 @@ scene::UndoEdit(scene, history);  scene::RedoEdit(scene, history);
 scene::JumpToHistoryStep(scene, history, 3);                   // any step of the tree
 ```
 
-glTF and the renderer:
+glTF and the renderer.
+There are two ways from the scene to the renderer, and the editor uses the second:
+
+- `ExtractToInstances` adds, moves and removes rows of a `render::InstanceTable`.
+  Only tests call it, and only tests and the entity store benchmark attach render tables to an `EntityScene` (`AttachRenderTables`), its own extraction.
+- `ExportInstanceWorlds` writes one world matrix and one visibility flag per model instance, and `render::ViewerSetInstanceTransforms` hands them to the model viewer.
+  The editor does this when the scene's transform version changes ([../Editor/ModelViewerGpu.cpp](../Editor/ModelViewerGpu.cpp)), with either backend.
 
 ```cpp
 #include <Scene/ModelScene.h>
 render::ModelAsset model;  render::ImportGltfFile(path, model, report);
 scene::FillSceneFromModel(scene, model);                       // glTF nodes -> scene nodes; mesh instances -> links
 scene::UpdateTransforms(scene, jobs);
+// An application that owns an InstanceTable:
 scene::ModelBinding binding = { .m_Model = &model, .m_PrimitiveMeshes = meshHandles, .m_Materials = materialHandles };
 scene::ExtractStats stats = scene::ExtractToInstances(scene, binding, instanceTable, meshTable);   // add / move / remove rows
+
+// The editor's model viewer:
 scene::ExportInstanceWorlds(scene, model.m_Instances.size(), worlds, shown);
 render::ViewerSetInstanceTransforms(viewer, worlds, shown);    // the model viewer draws from the scene
 ```

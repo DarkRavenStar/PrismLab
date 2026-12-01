@@ -65,46 +65,6 @@ TEST_CASE("PyramidLevelSizesFollowTheDepthBuffer")
 	CHECK(HizLevelCount(100000, 100000) == HIZ_MAX_LEVELS);
 }
 
-TEST_CASE("PyramidAtlasHoldsEveryLevelWithoutOverlap")
-{
-	struct AtlasCase
-	{
-		u32 m_Width;
-		u32 m_Height;
-	};
-	const AtlasCase cases[] = { { 1280, 720 }, { 1920, 1080 }, { 5, 3 }, { 1, 1 }, { 64, 2000 }, { 8192, 8192 } };
-	for (const AtlasCase& size : cases)
-	{
-		const u32 levels = HizLevelCount(size.m_Width, size.m_Height);
-		const HizAtlasLayout layout = MakeHizAtlasLayout(size.m_Width, size.m_Height, levels);
-		std::vector<u8> covered(static_cast<size_t>(layout.m_Width) * layout.m_Height, 0);
-		bool isInside = true;
-		bool isDisjoint = true;
-		for (u32 level = 0; level < levels; ++level)
-		{
-			const u32 width = HizLevelExtent(size.m_Width, level);
-			const u32 height = HizLevelExtent(size.m_Height, level);
-			isInside &= layout.m_OriginX[level] + width <= layout.m_Width &&
-				layout.m_OriginY[level] + height <= layout.m_Height;
-			for (u32 y = 0; y < height && isInside; ++y)
-			{
-				for (u32 x = 0; x < width; ++x)
-				{
-					u8& texel = covered[static_cast<size_t>(layout.m_OriginY[level] + y) * layout.m_Width +
-										layout.m_OriginX[level] + x];
-					isDisjoint &= texel == 0;
-					texel = 1;
-				}
-			}
-		}
-		CHECK(isInside);
-		CHECK(isDisjoint);
-		// Level 0 at the corner, the rest in a column beside it: about one and a half times level 0.
-		CHECK((layout.m_OriginX[0] == 0 && layout.m_OriginY[0] == 0));
-		CHECK(layout.m_Width <= HizLevelExtent(size.m_Width, 0) + HizLevelExtent(size.m_Width, 1));
-	}
-}
-
 TEST_CASE("PyramidTexelsAreTheFarthestDepthOfTheirBlock")
 {
 	constexpr u32 WIDTH = 37;

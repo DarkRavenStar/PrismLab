@@ -1,5 +1,6 @@
 // Source/Editor/ModelViewerGpu.cpp
-// Device + viewer created on first use; the model and environment are re-uploaded only when the request's choice changes.
+// Viewer created on first use on the shared device; the model and environment are re-uploaded only when the request's choice
+// changes.
 #include "Editor/ModelViewerGpu.h"
 
 #include <algorithm>
@@ -7,6 +8,7 @@
 
 #include "SDL3/SDL.h"
 
+#include "Core/Assert.h"
 #include "Core/Log.h"
 #include "Render/GltfImport.h"
 #include "Render/Ibl.h"
@@ -22,10 +24,10 @@ namespace
 	constexpr const char* NO_MODEL_PATH = "\x01"; // as m_LoadedModelPath: matches no requested path
 	constexpr const char* MODEL_WAITING_STATUS = "model: the Outliner has unsaved edits, save or discard them there";
 
-	bool CreateModelViewerGpu(ModelViewerGpu& gpu)
+	bool CreateModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu)
 	{
 		gpu.m_HasTriedCreate = true;
-		if (!render::CreateDevice(gpu.m_Device, {}))
+		if (!EnsureEditorGpu(editorGpu))
 		{
 			CORE_LOG_INFO("model viewer: no GPU device");
 			return false;
@@ -35,18 +37,15 @@ namespace
 		if (!render::CreateModelViewer
 			(
 				gpu.m_Viewer,
-				gpu.m_Device,
+				editorGpu.m_Device,
 				MODEL_VIEWER_PICTURE_SIZE,
 				MODEL_VIEWER_PICTURE_SIZE,
 				shaderDirectory
 			))
 		{
 			CORE_LOG_INFO("model viewer: shaders not found in %s", shaderDirectory);
-			render::DestroyDevice(gpu.m_Device);
 			return false;
 		}
-		gpu.m_ShaderService =
-			material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, gpu.m_Context.m_Jobs);
 		gpu.m_IsReady = true;
 		return true;
 	}
@@ -189,7 +188,12 @@ namespace
 	}
 
 	// Hands the open document's compiled material to the viewer: a recompile for new HLSL, a plain value update for edits.
-	void UpdateGraphMaterial(ModelViewerGpu& gpu, ModelViewerPanel& panel, const MaterialResult* material)
+	void UpdateGraphMaterial(
+		ModelViewerGpu& gpu,
+		EditorGpu& editorGpu,
+		ModelViewerPanel& panel,
+		const MaterialResult* material
+	)
 	{
 		const bool usesGraphMaterial =
 			panel.m_Request.m_UsesGraphMaterial && material != nullptr && material->m_Version != 0;
@@ -204,7 +208,7 @@ namespace
 			render::ViewerSetGraphMaterial
 			(
 				gpu.m_Viewer,
-				*gpu.m_ShaderService,
+				EnsureEditorShaderService(editorGpu),
 				material->m_Version,
 				material->m_Hlsl,
 				parameters,
@@ -234,6 +238,7 @@ namespace editor
 {
 	SDL_Texture* UpdateModelViewerGpu(
 		ModelViewerGpu& gpu,
+		EditorGpu& editorGpu,
 		SDL_Renderer* renderer,
 		ModelViewerPanel& panel,
 		const MaterialResult* material,
@@ -242,7 +247,7 @@ namespace editor
 	{
 		if (!gpu.m_HasTriedCreate)
 		{
-			CreateModelViewerGpu(gpu);
+			CreateModelViewerGpu(gpu, editorGpu);
 		}
 		if (!gpu.m_IsReady)
 		{
@@ -289,7 +294,7 @@ namespace editor
 			outliner->m_TransformVersionSent = outliner->m_Scene.m_Runtime.m_TransformVersion;
 		}
 		UpdateLights(gpu, request);
-		UpdateGraphMaterial(gpu, panel, material);
+		UpdateGraphMaterial(gpu, editorGpu, panel, material);
 		const u64 now = SDL_GetTicks();
 		const f32 seconds = gpu.m_LastTicks == 0 ? 0.0f : static_cast<f32>(now - gpu.m_LastTicks) * 0.001f;
 		gpu.m_LastTicks = now;
@@ -330,17 +335,17 @@ namespace editor
 		gpu.m_HasPicture = false;
 	}
 
-	void DestroyModelViewerGpu(ModelViewerGpu& gpu)
+	void DestroyModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu)
 	{
+		MARK_UNUSED(editorGpu); // only asserted: unused without asserts
 		if (gpu.m_Texture != nullptr)
 		{
 			SDL_DestroyTexture(gpu.m_Texture);
 		}
 		if (gpu.m_IsReady)
 		{
+			CORE_ASSERT(editorGpu.m_IsReady); // the viewer's objects live on the shared device
 			render::DestroyModelViewer(gpu.m_Viewer);
-			material::ShaderServiceDestroy(gpu.m_ShaderService);
-			render::DestroyDevice(gpu.m_Device);
 		}
 		gpu = ModelViewerGpu{};
 	}

@@ -1,5 +1,6 @@
 // Source/Render/EditorPreview.cpp
-// The editor's material preview: device + compiled program + SDL_Texture, updated from the document's published result.
+// The editor's material preview: compiled program + SDL_Texture, updated from the document's published result, on the caller's
+// device and shader service or on its own.
 #include "EditorPreview.h"
 
 #include "SDL3/SDL.h"
@@ -15,46 +16,69 @@ namespace render
 		constexpr u64 PREVIEW_MATERIAL_KEY =
 			1; // the editor has one preview material; new versions supersede each other
 
-		bool CreateEditorPreview(EditorPreview& preview)
+		// A device, the fixed shaders and a shader service of the preview's own, then the preview on them.
+		void CreateStandaloneEditorPreview(EditorPreview& preview)
 		{
-			preview.m_HasTriedCreate = true;
-			if (material::FindDxc().empty())
+			if (!BeginEditorPreviewCreate(preview) || !CreateDevice(preview.m_OwnDevice, {}))
 			{
-				CORE_LOG_INFO("render: no DXC found, the material preview keeps the placeholder");
-				return false;
-			}
-			if (!CreateDevice(preview.m_Device, {}))
-			{
-				return false;
+				return;
 			}
 			char shaderDirectory[512];
 			DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-			if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(preview.m_Device), preview.m_Blobs) ||
-				!CreateMaterialPreview
-				(
-					preview.m_Preview,
-					preview.m_Device,
-					preview.m_Blobs,
-					EDITOR_PREVIEW_SIZE,
-					preview.m_Context
-				))
+			if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(preview.m_OwnDevice), preview.m_OwnBlobs))
 			{
-				DestroyDevice(preview.m_Device);
-				return false;
+				DestroyDevice(preview.m_OwnDevice);
+				return;
 			}
-			preview.m_Service =
+			material::ShaderService* service =
 				material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, preview.m_Context.m_Jobs);
-			SetPreviewProgram(preview.m_Preview, &preview.m_Program);
-			preview.m_IsReady = true;
-			return true;
+			if (!CreateEditorPreview(preview, preview.m_OwnDevice, preview.m_OwnBlobs, *service, preview.m_Context))
+			{
+				material::ShaderServiceDestroy(service);
+				DestroyDevice(preview.m_OwnDevice);
+				return;
+			}
+			preview.m_OwnsGpu = true;
 		}
 	} // namespace
+
+	bool BeginEditorPreviewCreate(EditorPreview& preview)
+	{
+		preview.m_HasTriedCreate = true;
+		if (material::FindDxc().empty())
+		{
+			CORE_LOG_INFO("render: no DXC found, the material preview keeps the placeholder");
+			return false;
+		}
+		return true;
+	}
+
+	bool CreateEditorPreview(
+		EditorPreview& preview,
+		Device& device,
+		const ShaderBlobs& blobs,
+		material::ShaderService& service,
+		const RenderContext& context
+	)
+	{
+		preview.m_HasTriedCreate = true;
+		preview.m_Context = context;
+		if (!CreateMaterialPreview(preview.m_Preview, device, blobs, EDITOR_PREVIEW_SIZE, preview.m_Context))
+		{
+			return false;
+		}
+		preview.m_Device = &device;
+		preview.m_Service = &service;
+		SetPreviewProgram(preview.m_Preview, &preview.m_Program);
+		preview.m_IsReady = true;
+		return true;
+	}
 
 	SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer, const EditorPreviewInput& input)
 	{
 		if (!preview.m_HasTriedCreate)
 		{
-			CreateEditorPreview(preview);
+			CreateStandaloneEditorPreview(preview);
 		}
 		if (!preview.m_IsReady || input.m_Hlsl == nullptr || input.m_Parameters == nullptr ||
 			input.m_ParameterPlaces == nullptr || input.m_Hlsl->empty())
@@ -65,7 +89,7 @@ namespace render
 		(
 			preview.m_Program,
 			preview.m_Feed,
-			preview.m_Device,
+			*preview.m_Device,
 			*preview.m_Service,
 			PREVIEW_MATERIAL_KEY,
 			input.m_Version,
@@ -123,11 +147,11 @@ namespace render
 		{
 			DestroyMaterial(preview.m_Program);
 			DestroyMaterialPreview(preview.m_Preview);
-			if (preview.m_Service != nullptr)
+			if (preview.m_OwnsGpu)
 			{
 				material::ShaderServiceDestroy(preview.m_Service);
+				DestroyDevice(preview.m_OwnDevice);
 			}
-			DestroyDevice(preview.m_Device);
 		}
 		preview = EditorPreview{};
 	}

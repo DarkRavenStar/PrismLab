@@ -1,9 +1,11 @@
 // Source/Editor/StressGpu.cpp
-// GPU picture of the stress scene: device + renderer created on first use, one RenderScene per call, readback into an SDL texture.
+// GPU picture of the stress scene: renderer created on first use on the shared device, one RenderScene per call, readback into
+// an SDL texture.
 #include "Editor/StressGpu.h"
 
 #include "SDL3/SDL.h"
 
+#include "Core/Assert.h"
 #include "Core/Log.h"
 #include "Render/Cull.h"
 #include "Render/Ui/SdlTextureUpload.h"
@@ -14,20 +16,20 @@ namespace
 
 	constexpr f32 STRESS_LATTICE_SPACING = 2.0f; // lattice spacing the panel builds its scene with
 
-	bool CreateStressGpu(StressGpu& gpu)
+	bool CreateStressGpu(StressGpu& gpu, EditorGpu& editorGpu)
 	{
 		gpu.m_HasTriedCreate = true;
-		if (!render::CreateDevice(gpu.m_Device, {}))
+		if (!EnsureEditorGpu(editorGpu))
 		{
 			CORE_LOG_INFO("stress picture: no GPU device, the panel keeps the top-down map");
 			return false;
 		}
-		char shaderDirectory[512];
-		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(gpu.m_Device), gpu.m_ShaderBlobs))
+
+		if (!EnsureEditorShaderBlobs(editorGpu))
 		{
+			char shaderDirectory[512];
+			render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 			CORE_LOG_INFO("stress picture: shaders not found in %s", shaderDirectory);
-			render::DestroyDevice(gpu.m_Device);
 			return false;
 		}
 		gpu.m_IsReady = true;
@@ -35,7 +37,7 @@ namespace
 	}
 
 	// The renderer keeps GPU copies of the mesh, material and instance tables; a new scene needs a new renderer.
-	bool RecreateRenderer(StressGpu& gpu, u32 instanceCount)
+	bool RecreateRenderer(StressGpu& gpu, EditorGpu& editorGpu, u32 instanceCount)
 	{
 		if (gpu.m_RendererInstanceCount != 0)
 		{
@@ -46,11 +48,11 @@ namespace
 		if (!render::CreateRenderer
 			(
 				gpu.m_Renderer,
-				gpu.m_Device,
+				editorGpu.m_Device,
 				STRESS_PICTURE_WIDTH,
 				STRESS_PICTURE_HEIGHT,
-				gpu.m_ShaderBlobs,
-				gpu.m_Context
+				editorGpu.m_ShaderBlobs,
+				editorGpu.m_Context
 			))
 		{
 			return false;
@@ -62,18 +64,18 @@ namespace
 
 namespace editor
 {
-	SDL_Texture* UpdateStressGpu(StressGpu& gpu, SDL_Renderer* renderer, StressPanel& panel)
+	SDL_Texture* UpdateStressGpu(StressGpu& gpu, EditorGpu& editorGpu, SDL_Renderer* renderer, StressPanel& panel)
 	{
 		if (!gpu.m_HasTriedCreate)
 		{
-			CreateStressGpu(gpu);
+			CreateStressGpu(gpu, editorGpu);
 		}
 		if (!gpu.m_IsReady || panel.m_BuiltInstanceCount == 0)
 		{
 			return gpu.m_Texture;
 		}
 		if (gpu.m_RendererInstanceCount != panel.m_BuiltInstanceCount &&
-			!RecreateRenderer(gpu, panel.m_BuiltInstanceCount))
+			!RecreateRenderer(gpu, editorGpu, panel.m_BuiltInstanceCount))
 		{
 			gpu.m_IsReady = false; // creation failed once, do not retry every frame
 			return gpu.m_Texture;
@@ -117,19 +119,17 @@ namespace editor
 		return gpu.m_Texture;
 	}
 
-	void DestroyStressGpu(StressGpu& gpu)
+	void DestroyStressGpu(StressGpu& gpu, EditorGpu& editorGpu)
 	{
+		MARK_UNUSED(editorGpu); // only asserted: unused without asserts
 		if (gpu.m_Texture != nullptr)
 		{
 			SDL_DestroyTexture(gpu.m_Texture);
 		}
-		if (gpu.m_IsReady)
+		if (gpu.m_RendererInstanceCount != 0)
 		{
-			if (gpu.m_RendererInstanceCount != 0)
-			{
-				render::DestroyRenderer(gpu.m_Renderer);
-			}
-			render::DestroyDevice(gpu.m_Device);
+			CORE_ASSERT(editorGpu.m_IsReady); // the renderer's objects live on the shared device
+			render::DestroyRenderer(gpu.m_Renderer);
 		}
 		gpu = StressGpu{};
 	}

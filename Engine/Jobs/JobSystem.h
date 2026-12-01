@@ -72,6 +72,9 @@ namespace jobs
 	static_assert(sizeof(void*) != 8 || sizeof(Counter) == 16, "a counter stays two words: many are made per frame");
 	// Far above any real job count, so the flag never mixes with the count of jobs.
 	constexpr i32 COUNTER_WAITER_BIT = 1 << 30;
+	// JobWaitType::SUSPEND_FIBER only: set beside COUNTER_WAITER_BIT while one job resumes the parked waiter. Jobs added
+	// to the counter and finished in that moment then count down to the two flags and leave the waiter alone.
+	constexpr i32 COUNTER_RESUMING_BIT = 1 << 29;
 
 	inline bool IsCounterDone(const Counter& counter)
 	{
@@ -462,6 +465,8 @@ namespace jobs
 	// Runs one queued job on the calling thread, if there is one, and returns true when it ran one. Typical caller: a loop
 	// that waits for something else and wants to stay useful (a scheduling loop).
 	// Inside an IsolationScope only a job of that region counts.
+	// With SUSPEND_FIBER, finding no job may resume a ready fiber of this thread when switching is safe, and still returns
+	// false. Do not hold a lock across this call if a ready job may need it.
 	bool RunOneQueuedJob(JobSystem& system);
 
 	// The chunk body ParallelForErased calls: `context` is the caller's lambda.

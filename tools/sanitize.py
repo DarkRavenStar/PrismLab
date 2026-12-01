@@ -4,7 +4,8 @@
 
 Presets (CMakePresets.json, flags in cmake/Sanitizers.cmake): msvc-asan (Windows MSVC, AddressSanitizer),
 linux-clang-asan-ubsan and linux-clang-tsan (clang inside the WSL distribution the Linux presets use).
-Per preset: configure, build, then `ctest -L "stress|fuzz" --no-tests=error` (labels set by engine_add_tests(... LABELS)).
+Per preset: configure, build, then `ctest -L <label> --no-tests=error` once for stress and once for fuzz (labels set by
+engine_add_tests(... LABELS)). One run per label: the MSVC preset runs through cmd, which reads a `|` in a pattern as a pipe.
 Fibers: ASan and TSan need __sanitizer_start_switch_fiber / __tsan_switch_to_fiber annotations around stack switches, which
 Engine/Jobs does not have yet, so a sanitizer build defines PRISMLAB_SANITIZE_BUILD and JobWaitType::SUSPEND_FIBER runs as HELP
 (Engine/Jobs/Fiber.h). Nothing is excluded by name. If EXCLUDED_TESTS is ever set again, the run first checks that the pattern
@@ -31,7 +32,7 @@ if tool_common is None:
     _spec.loader.exec_module(tool_common)
 toolchains = tool_common.load_tool("toolchains")
 DEFAULT_PRESETS = toolchains.SANITIZER_PRESETS
-SANITIZER_LABELS = "stress|fuzz"
+SANITIZER_LABELS = ("stress", "fuzz")
 EXCLUDED_TESTS = ""  # a ctest -E pattern; empty = nothing excluded. A non-empty pattern must match a test (see exclusion_matches)
 TEST_TIMEOUT_SECONDS = 900  # per ctest test: sanitized code runs 2x to 15x slower
 STEP_TIMEOUT_SECONDS = toolchains.STEP_TIMEOUT_SECONDS
@@ -64,20 +65,21 @@ def selftest():
 def run_preset(toolchains, preset, log_dir):
     """Returns (ok, summary line)."""
     info = toolchains.resolve(preset)
-    test_command = ["ctest", "--preset", preset, "-L", SANITIZER_LABELS, "--no-tests=error",
-                    "--timeout", str(TEST_TIMEOUT_SECONDS), "-j", "4"]
-    if EXCLUDED_TESTS:
-        test_command += ["-E", EXCLUDED_TESTS]
-    steps = (
-        ("configure", ["cmake", "--preset", preset]),
-        ("build", ["cmake", "--build", "--preset", preset]),
-        ("test", test_command),
-    )
-    for name, command in steps:
-        if name == "test" and info["wsl"]:
+    steps = [
+        ("configure", "configure", ["cmake", "--preset", preset]),
+        ("build", "build", ["cmake", "--build", "--preset", preset]),
+    ]
+    for label in SANITIZER_LABELS:
+        test_command = ["ctest", "--preset", preset, "-L", label, "--no-tests=error",
+                        "--timeout", str(TEST_TIMEOUT_SECONDS), "-j", "4"]
+        if EXCLUDED_TESTS:
+            test_command += ["-E", EXCLUDED_TESTS]
+        steps.append((f"test-{label}", "test", test_command))
+    for name, kind, command in steps:
+        if kind == "test" and info["wsl"]:
             command = ["env", ASAN_ENV if "tsan" not in preset else TSAN_ENV, *command]
         start = time.time()
-        code, out = toolchains.invoke(preset, command, ROOT, info, STEP_TIMEOUT_SECONDS[name])
+        code, out = toolchains.invoke(preset, command, ROOT, info, STEP_TIMEOUT_SECONDS[kind])
         (log_dir / f"{preset}-{name}.log").write_text(out, encoding="utf-8")
         if code != 0:
             tail = "\n".join(out.strip().splitlines()[-15:])
@@ -88,7 +90,7 @@ def run_preset(toolchains, preset, log_dir):
             if code != 0 or not exclusion_matches(listing, EXCLUDED_TESTS):
                 return False, f"{preset:<24}FAIL: the exclusion '{EXCLUDED_TESTS}' matches no test, so it would exclude nothing"
     excluded = f", excluded: {EXCLUDED_TESTS}" if EXCLUDED_TESTS else ", nothing excluded (SUSPEND_FIBER runs as HELP)"
-    return True, f"{preset:<24}PASS (ctest -L \"{SANITIZER_LABELS}\"{excluded})"
+    return True, f"{preset:<24}PASS (ctest labels {', '.join(SANITIZER_LABELS)}{excluded})"
 
 
 def main():

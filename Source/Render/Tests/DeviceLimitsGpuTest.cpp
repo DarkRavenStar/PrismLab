@@ -772,7 +772,19 @@ namespace
 		return EndFrame(device, {}, nullptr) && areRecorded;
 	}
 
-	// Native Vulkan only: more distinct resource sets than the cache holds, in one frame and again in the next.
+	// The per-frame descriptor pools of every frame slot together.
+	std::size_t CountFramePools(const vulkan::VulkanDevice& vk)
+	{
+		std::size_t count = 0;
+		for (const vulkan::VulkanFrameSlot& slot : vk.m_FrameSlots)
+		{
+			count += slot.m_FramePools.size();
+		}
+
+		return count;
+	}
+
+	// Native Vulkan only: more distinct resource sets than the cache holds, in one frame and again in later ones.
 	void CheckDescriptorSetCacheStaysBounded(Device& device)
 	{
 		if (device.m_Backend != DeviceBackend::VULKAN)
@@ -809,13 +821,19 @@ namespace
 
 		Check(RecordDistinctSets(device, pipeline, buffers), "a frame with more sets than the cache holds");
 		const u32 cachedCount = GetCachedSetCount(vk.m_DescriptorSetCache);
-		const std::size_t poolCount = vk.m_FramePools.size();
 		Check(cachedCount <= vulkan::CACHED_DESCRIPTOR_SETS, "the cache stays within its capacity");
 		Check(device.m_DescriptorSetCacheMissesThisFrame == DISTINCT_SET_COUNT, "every distinct set is a miss");
+		// Every frame slot has pools of its own: each of the others records the frame once before the pools are counted.
+		for (u32 slot = 1; slot < GetFrameSlotCount(device); ++slot)
+		{
+			Check(RecordDistinctSets(device, pipeline, buffers), "the same frame in another slot");
+		}
+
+		const std::size_t poolCount = CountFramePools(vk);
 		Check(RecordDistinctSets(device, pipeline, buffers), "the same frame again");
 		Check(device.m_DescriptorSetCacheHitsThisFrame == cachedCount, "every cached set is hit");
 		Check(GetCachedSetCount(vk.m_DescriptorSetCache) == cachedCount, "the cache did not grow");
-		Check(vk.m_FramePools.size() == poolCount, "the repeated frame creates no descriptor pool");
+		Check(CountFramePools(vk) == poolCount, "the repeated frame creates no descriptor pool");
 		for (const BufferHandle buffer : buffers)
 		{
 			DestroyBuffer(device, buffer);

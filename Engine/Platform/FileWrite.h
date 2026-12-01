@@ -37,7 +37,9 @@ namespace platform
 	// On any failure before the replace the temporary file is removed and the target is untouched. When only the replace
 	// fails the old target is untouched and `failedReplace` decides: by default the temporary file stays, so the new content
 	// is not lost (each such failed attempt leaves one file of its own).
-	// Elsewhere than Windows the new file keeps the permissions of the file it replaces, where the file system allows it.
+	// Elsewhere than Windows the new file keeps the permissions of the file it replaces, where the file system allows it,
+	// and the folder is flushed after the rename so the replacement itself survives a power cut (also as far as the file
+	// system allows: a refused folder flush is not reported).
 	[[nodiscard]] PlatformStatus WriteFileAtomically(
 		const char* path,
 		std::span<const u8> bytes,

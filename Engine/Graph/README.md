@@ -192,7 +192,7 @@ A retired row stays retired until the history *releases* it (`ClearHistory`, a c
 The history keeps `undo::DEFAULT_STEP_LIMIT` steps; older states can no longer be undone to.
 The graph's own edits prune only when the history is an eighth of the limit past it, and then down to the limit, because pruning rebuilds the whole history.
 So a handle stored on any branch of the history, in the UI or in a later change still names the same object after undo/redo.
-An old handle can never alias a new object.
+An old handle does not alias a new object until the 32-bit generation of its slot wraps, after 2^32 - 1 releases of that one slot.
 The order of links inside a socket's adjacency list is not part of the state and may differ after undo.
 
 ### Add a socket type or a conversion

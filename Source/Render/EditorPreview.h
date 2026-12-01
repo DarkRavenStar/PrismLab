@@ -1,12 +1,15 @@
 // Source/Render/EditorPreview.h
-// Everything the editor's Viewport panel needs from the renderer, in one object: a GPU device of its own, the fixed shaders,
-// a shader service, the material preview and its compiled program, and the SDL_Texture the ImGui SDL_Renderer backend draws.
+// Everything the editor's Viewport panel needs from the renderer, in one object: the material preview and its compiled
+// program, and the SDL_Texture the ImGui SDL_Renderer backend draws. It draws on a GPU device and compiles through a shader
+// service that the caller shares with it (CreateEditorPreview: the editor, Source/Editor/EditorGpu.h) or, when nobody gave it
+// any, on ones of its own that the first update creates.
 // The editor publishes its material document (version, HLSL, parameter block) once per frame; the preview recompiles when the
 // version changes, rewrites only the parameter block when only values changed, renders when something changed, and returns
 // the texture. Without a GPU (headless runs, no driver, no DXC) it returns nullptr and the panel keeps its placeholder.
 //
-// EDITOR USE (a few lines in main.cpp, after DrawWorkspace of the previous frame):
+// USE with a device and service of its own (after DrawWorkspace of the previous frame):
 //   static render::EditorPreview preview;                               // Create on first use, Destroy at exit
+//   preview.m_Context = { .m_Jobs = &jobSystem };
 //   const editor::MaterialResult* m = workspace.m_Document->Material();
 //   if (m != nullptr && m->m_Version != 0)
 //   {
@@ -48,10 +51,16 @@ namespace render
 	{
 		bool m_HasTriedCreate = false; // creation was attempted (a failure is not retried every frame)
 		bool m_IsReady = false;
-		RenderContext m_Context; // set by the application before the first UpdateEditorPreview
-		Device m_Device;
-		ShaderBlobs m_Blobs;
+		// Given to CreateEditorPreview, or set by the application before the first UpdateEditorPreview of a preview that
+		// creates its own device.
+		RenderContext m_Context;
+		// What the preview draws and compiles with: the caller's (CreateEditorPreview), or its own (m_OwnsGpu).
+		Device* m_Device = nullptr;
 		material::ShaderService* m_Service = nullptr;
+		// m_Device is m_OwnDevice and m_Service is the preview's too: DestroyEditorPreview ends both
+		bool m_OwnsGpu = false;
+		Device m_OwnDevice;
+		ShaderBlobs m_OwnBlobs;
 		MaterialPreview m_Preview;
 		MaterialProgram m_Program;
 		MaterialFeed m_Feed;
@@ -66,7 +75,21 @@ namespace render
 		u32 m_RenderCount = 0; // pictures rendered so far (tests, statistics)
 	};
 
+	// The first step of creating a preview, before it needs a GPU: marks the one attempt (m_HasTriedCreate) and looks for DXC.
+	// False (logged) without DXC: the preview keeps its placeholder, so create no device for it.
+	bool BeginEditorPreviewCreate(EditorPreview& preview);
+	// Creates the preview on the caller's device, with the fixed shaders loaded for it and the caller's shader service. All
+	// three, and the job system of `context`, must outlive the preview. False when the preview cannot be made.
+	bool CreateEditorPreview
+	(
+		EditorPreview& preview,
+		Device& device,
+		const ShaderBlobs& blobs,
+		material::ShaderService& service,
+		const RenderContext& context
+	);
 	// Returns the texture to show (nullptr when there is no GPU, no result yet, or nothing compiled yet). Safe to call every frame.
+	// A preview whose creation nobody has begun is created here, on a device and shader service of its own.
 	SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer, const EditorPreviewInput& input);
 	void DestroyEditorPreview(EditorPreview& preview);
 } // namespace render
