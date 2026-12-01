@@ -8,8 +8,8 @@
 
 #include "CameraControls.h"
 #include "MaterialProgram.h"
+#include "RenderTables.h"
 #include "Renderer.h"
-#include "SceneTables.h"
 
 #include "Core/BasicTypes.h"
 

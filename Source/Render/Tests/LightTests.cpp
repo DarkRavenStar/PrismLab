@@ -9,7 +9,7 @@
 #include "Core/Study/TrackingAllocator.h"
 #include "Graph/Graph.h"
 #include "Render/Lights.h"
-#include "Render/SceneTables.h"
+#include "Render/RenderTables.h"
 
 using namespace render;
 

@@ -8,7 +8,7 @@
 # The sources of each library are listed in its add_library call.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp HalfFloat.cpp SceneTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp FrameGraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GraphMaterialPipelines.cpp Lights.cpp ModelShowcase.cpp TextureFormatInfo.cpp ViewerDrawLists.cpp DescriptorSetCache.cpp SrgbConversion.cpp CameraControls.cpp
+    Mesh.cpp HalfFloat.cpp RenderTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp FrameGraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GraphMaterialPipelines.cpp Lights.cpp ModelShowcase.cpp TextureFormatInfo.cpp ViewerDrawLists.cpp DescriptorSetCache.cpp SrgbConversion.cpp CameraControls.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
@@ -30,12 +30,12 @@ target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engi
 if(MSVC)
     target_sources(
         prismlab_render_core INTERFACE
-        "${CMAKE_CURRENT_SOURCE_DIR}/FrameGraph/framegraph.natvis" "${CMAKE_CURRENT_SOURCE_DIR}/scenetables.natvis"
+        "${CMAKE_CURRENT_SOURCE_DIR}/FrameGraph/framegraph.natvis" "${CMAKE_CURRENT_SOURCE_DIR}/rendertables.natvis"
     )
 endif()
 # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables).
-# HLSL_HEADER: every struct tagged .Hlsl = true (SceneTables.h, Device.h) is also written as GpuStructs.hlsli, which the shaders include.
-metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h SceneTables.h Device.h Cull.h FrameGraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." HLSL_HEADER GpuStructs.hlsli)
+# HLSL_HEADER: every struct tagged .Hlsl = true (RenderTables.h, Device.h) is also written as GpuStructs.generated.hlsli, which the shaders include.
+metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h RenderTables.h Device.h Cull.h FrameGraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." HLSL_HEADER GpuStructs.generated.hlsli)
 engine_target_warnings(prismlab_render_core)
 engine_target_warnings(prismlab_render_import)
 
@@ -111,7 +111,7 @@ if(PRISMLAB_BUILD_APPS)
             # needs no list edit, and a changed flag in the script reruns it (the script's stamp then rebuilds every blob).
             file(GLOB PRISMLAB_SHADER_SOURCES CONFIGURE_DEPENDS
                 "${CMAKE_CURRENT_SOURCE_DIR}/Shaders/*.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/Shaders/*.hlsli")
-            # GpuStructs.hlsli: the HLSL of the C++ structs tagged .Hlsl = true, written by metagen (the folder is a property of
+            # GpuStructs.generated.hlsli: the HLSL of the C++ structs tagged .Hlsl = true, written by metagen (the folder is a property of
             # prismlab_render_core); the shaders include it, so the shader build waits for that target and searches the folder.
             get_target_property(PRISMLAB_GPU_STRUCTS_DIRECTORY prismlab_render_core METAGEN_OUTPUT_DIRECTORY)
             add_custom_target(
@@ -119,7 +119,7 @@ if(PRISMLAB_BUILD_APPS)
                 COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/Shaders" "${PRISMLAB_SHADER_OUTPUT}" ${PRISMLAB_DXC_MISSING_ARGUMENT}
                         --include-dir "${PRISMLAB_GPU_STRUCTS_DIRECTORY}"
-                DEPENDS ${PRISMLAB_SHADER_SOURCES} "${PRISMLAB_GPU_STRUCTS_DIRECTORY}/GpuStructs.hlsli" "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
+                DEPENDS ${PRISMLAB_SHADER_SOURCES} "${PRISMLAB_GPU_STRUCTS_DIRECTORY}/GpuStructs.generated.hlsli" "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )

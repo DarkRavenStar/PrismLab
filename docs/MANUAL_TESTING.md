@@ -227,7 +227,7 @@ python -I tools/android.py run --abi x86_64 --args "--scene showcase" --touch
 The command does the following:
 
 - Builds the APK.
-- Starts the first emulator image found, headless (`--avd NAME` picks one).
+- Starts a headless emulator with an image that runs the chosen ABI (`--avd NAME` picks one).
 - Installs and launches the editor.
 - Takes a screenshot.
 - Injects a two-finger pinch and drag.
@@ -242,7 +242,7 @@ Pictures:
 Both Android pictures come from an earlier build, so their compile chip and panels differ from what the program shows now.
 
 The log is `build/android-logs/logcat-x86_64.txt`.
-arm64: `python -I tools/android.py build --abi arm64-v8a` builds the APK. The script runs only x86_64 on the emulator, so the arm64 APK has not been run.
+arm64: `python -I tools/android.py run --abi arm64-v8a --touch` runs the arm64 APK on an emulator image that translates arm64, such as the API 36 x86_64 image with Google APIs.
 Details and what is not covered: [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
 
 ## 9. Linux (WSL)

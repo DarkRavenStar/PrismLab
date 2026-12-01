@@ -15,7 +15,7 @@ The shapes are cube, sphere, torus, cylinder and plane.
 The camera sits just outside the volume and orbits 0.01 rad per frame.
 Roughly a quarter of the instances is visible, and the visible set changes every frame.
 Median of 200 frames after 3 warm-up frames, milliseconds.
-The data is [SceneTables.h](SceneTables.h) + [Cull.h](Cull.h): one struct of arrays, one `core::CullSpheres` call over four bounds arrays and the pass mask (the numbers below were measured with the earlier scalar loop).
+The data is [RenderTables.h](RenderTables.h) + [Cull.h](Cull.h): one struct of arrays, one `core::CullSpheres` call over four bounds arrays and the pass mask (the numbers below were measured with the earlier scalar loop).
 "build" is the time to add every instance (`AddInstance` x N).
 
 ## CPU
@@ -42,7 +42,7 @@ These numbers entered this page with commit `fe405fa9`; the page does not record
 
 ## Memory per instance row
 
-Computed from the element sizes of the columns in [SceneTables.h](SceneTables.h) and of the buffers in [GpuCuller.cpp](GpuCuller.cpp), not measured at run time.
+Computed from the element sizes of the columns in [RenderTables.h](RenderTables.h) and of the buffers in [GpuCuller.cpp](GpuCuller.cpp), not measured at run time.
 The sizes of the two GPU records are fixed by `static_assert`.
 Vectors and buffers can hold more capacity than the rows in use.
 

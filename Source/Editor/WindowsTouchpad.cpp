@@ -9,6 +9,9 @@
 
 namespace
 {
+	// IMDT_TOUCHPAD of INPUT_MESSAGE_DEVICE_TYPE. The value is written here because some toolchains' headers lack the name.
+	constexpr int TOUCHPAD_MESSAGE_DEVICE = 0x10;
+
 	editor::WheelDevice CurrentMessageDevice()
 	{
 		INPUT_MESSAGE_SOURCE source = {};
@@ -16,7 +19,7 @@ namespace
 		{
 			return editor::WheelDevice::UNKNOWN;
 		}
-		if (source.deviceType == IMDT_TOUCHPAD)
+		if (static_cast<int>(source.deviceType) == TOUCHPAD_MESSAGE_DEVICE)
 		{
 			return editor::WheelDevice::TOUCHPAD;
 		}

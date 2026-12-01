@@ -1,6 +1,6 @@
-// Source/Render/SceneTables.cpp
+// Source/Render/RenderTables.cpp
 // Mesh registry, material table, instance table and dirty-row tracking.
-#include "SceneTables.h"
+#include "RenderTables.h"
 
 #include <algorithm>
 #include <atomic>
@@ -435,7 +435,8 @@ namespace render
 		for (u32 i = 0; i < range.m_Count; ++i)
 		{
 			const u32 row = range.m_First + i;
-			const f32* m = table.m_WorldFromLocal[row].m_Values; // three rows of four: linear part, then translation in .w
+			// three rows of four: linear part, then translation in .w
+			const f32* m = table.m_WorldFromLocal[row].m_Values;
 			InstancePackedGpu& gpu = out[i];
 			gpu.m_Translation[0] = m[3];
 			gpu.m_Translation[1] = m[7];

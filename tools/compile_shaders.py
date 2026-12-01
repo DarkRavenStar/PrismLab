@@ -2,7 +2,7 @@
 # Compiles HLSL shaders with DXC into DXIL (Direct3D 12) and SPIR-V (Vulkan 1.1) blobs next to each other.
 """Usage: python -I tools/compile_shaders.py <shader dir> <output dir> [--dxc PATH] [--force] [--allow-missing] [--include-dir DIR]...
 
---include-dir adds a folder DXC searches for #include (repeatable): the shaders include GpuStructs.hlsli, which metagen writes from the
+--include-dir adds a folder DXC searches for #include (repeatable): the shaders include GpuStructs.generated.hlsli, which metagen writes from the
 C++ structs tagged .Hlsl = true; a change to a .hlsli there also rebuilds the blobs.
 Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps     // shader: CSMain cs
 An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless,
@@ -108,7 +108,7 @@ def compile_one(dxc, env, include_dirs, source, entry, stage, spirv, out, target
     profile = STAGE_PROFILES[stage] if target_env == "vulkan1.1" else STAGE_PROFILES[stage].replace("6_0", "6_6")
     args = [str(dxc), "-T", profile, "-E", entry, "-Fo", str(out), "-O3", "-Zpr", str(source)]
     for include_dir in include_dirs:
-        args += ["-I", str(include_dir)]  # where #include "GpuStructs.hlsli" (written by metagen) is found
+        args += ["-I", str(include_dir)]  # where #include "GpuStructs.generated.hlsli" (written by metagen) is found
     if spirv:
         args[1:1] = ["-spirv", f"-fspv-target-env={target_env}", "-fvk-use-dx-layout"]
     result = subprocess.run(args, capture_output=True, text=True, env=env)
@@ -125,7 +125,7 @@ def main():
     parser.add_argument("--dxc")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--allow-missing", action="store_true", help="a missing DXC prints SKIP and exits 0 instead of failing")
-    parser.add_argument("--include-dir", action="append", default=[], help="an extra folder of .hlsli files for #include (repeatable): the generated GpuStructs.hlsli")
+    parser.add_argument("--include-dir", action="append", default=[], help="an extra folder of .hlsli files for #include (repeatable): the generated GpuStructs.generated.hlsli")
     args = parser.parse_args()
     dxc = find_dxc(args.dxc)
     if dxc is None:

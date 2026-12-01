@@ -13,7 +13,7 @@
 #include "Render/IndexData.h"
 #include "Render/Mesh.h"
 #include "Render/ModelAsset.h"
-#include "Render/SceneTables.h"
+#include "Render/RenderTables.h"
 #include "Render/StressScene.h"
 #include "Render/TextureFormatInfo.h"
 
@@ -940,7 +940,7 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 	const u32 rowCount = InstanceRowCount(scene.m_Instances);
 	std::vector<InstancePackedGpu> packed(rowCount);
 	PackInstancesPackedGpu(scene.m_Instances, { 0, rowCount }, packed.data());
-	// Where each linear element sits: word, and 0 for the low half or 16 for the high half (SceneTables.h InstancePackedGpu).
+	// Where each linear element sits: word, and 0 for the low half or 16 for the high half (RenderTables.h InstancePackedGpu).
 	constexpr u32 LINEAR_INDEX[9] = { 0, 1, 2, 4, 5, 6, 8, 9, 10 };
 	bool isTranslationExact = true;
 	bool isMaterialKept = true;

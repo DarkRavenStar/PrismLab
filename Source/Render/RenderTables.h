@@ -1,4 +1,4 @@
-// Source/Render/SceneTables.h
+// Source/Render/RenderTables.h
 // The renderer's data tables (DOD version): a mesh registry, a material table and the instance table. The instance
 // table is a struct of arrays whose row index is a stable id that is also the row in the GPU instance buffer;
 // dirty blocks say which rows must be uploaded again.
@@ -16,8 +16,8 @@ namespace render
 {
 // ------------------------------------------------------------------------------------------------ named values
 	constexpr u32 INVALID_ROW = 0xffffffffu;
-	constexpr u32 DIRTY_BLOCK_ROWS =
-		256;  // upload granularity: the instance table is mirrored in blocks of this many rows
+	// upload granularity: the instance table is mirrored in blocks of this many rows
+	constexpr u32 DIRTY_BLOCK_ROWS = 256;
 	constexpr u32 INSTANCE_PAGE_ROWS = 16384;  // GPU page size of the later GPU-driven tier
 	constexpr u32 MAX_MESHES = 4096;  // 12 bits of the sort key
 	constexpr u32 MAX_MATERIALS = 65536;  // 16 bits of the sort key
@@ -82,15 +82,15 @@ namespace render
 		std::vector<u32> m_Indices;
 		std::vector<RowRange> m_FreeVertices; // holes in m_Vertices, sorted by first row, neighbours merged
 		std::vector<RowRange> m_FreeIndices; // holes in m_Indices, same rules
-		u32 m_GeometryVersion =
-			0; // bumped when geometry was added or removed: the GPU copy (and the cull records) must follow
+		// bumped when geometry was added or removed: the GPU copy (and the cull records) must follow
+		u32 m_GeometryVersion = 0;
 		// Why a log and not a "dirty" flag: the renderer reads the table as const and several renderers may mirror one table, so
 		// each remembers the version it holds and uploads the changes after it.
 		std::vector<GeometryChange> m_GeometryChanges; // oldest first, at most MAX_GEOMETRY_CHANGES
-		u32 m_ChangeLogBaseVersion =
-			0; // a mirror at this version or later can catch up from the log; an older one uploads everything
-		u64 m_RemovalCount =
-			0; // meshes removed so far: an instance table that saw fewer may still draw rows of a removed mesh
+		// a mirror at this version or later can catch up from the log; an older one uploads everything
+		u32 m_ChangeLogBaseVersion = 0;
+		// meshes removed so far: an instance table that saw fewer may still draw rows of a removed mesh
+		u64 m_RemovalCount = 0;
 	};
 
 	MeshTable CreateMeshTable(u32 capacity = MAX_MESHES, core::Allocator allocator = core::HeapAllocator());
@@ -137,7 +137,8 @@ namespace render
 		u64 m_TableId = NextTableId();
 		// Per block of DIRTY_BLOCK_ROWS rows: the m_Version at which a row of the block last changed (0 = no change pending).
 		std::vector<u64> m_BlockVersions;
-		u64 m_Version = 1; // stamped by MarkDirty; MarkDirtyRowsSeen moves it on, so later changes carry a higher version
+		// stamped by MarkDirty; MarkDirtyRowsSeen moves it on, so later changes carry a higher version
+		u64 m_Version = 1;
 	};
 
 	// What one reader of a table has seen: blocks stamped after m_SeenVersion changed since its last read. A new reader sees
@@ -205,7 +206,8 @@ namespace render
 	void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal);
 	// The same for `count` rows at once: rows[i] gets worldFromLocal[i]. Same result as `count` SetTransform calls (the same
 	// rows are skipped); the bounds of up to 64 rows are computed together with core::TransformSpheres.
-	void SetTransforms(
+	void SetTransforms
+	(
 		InstanceTable& table,
 		const MeshTable& meshes,
 		const u32* rows,

@@ -4,14 +4,14 @@
 // drawing wrong data. Preprocessor definitions only: both languages read it.
 #pragma once
 
-// InstanceGpu (SceneTables.h)
+// InstanceGpu (RenderTables.h)
 #define BINDLESS_INSTANCE_BYTES 64
 #define BINDLESS_INSTANCE_ROW0_OFFSET 0
 #define BINDLESS_INSTANCE_ROW1_OFFSET 16
 #define BINDLESS_INSTANCE_ROW2_OFFSET 32
 #define BINDLESS_INSTANCE_MATERIAL_OFFSET 48
 
-// MaterialGpu (SceneTables.h)
+// MaterialGpu (RenderTables.h)
 #define BINDLESS_MATERIAL_BYTES 32
 #define BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET 0
 #define BINDLESS_MATERIAL_ROUGHNESS_OFFSET 16

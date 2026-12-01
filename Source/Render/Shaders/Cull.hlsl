@@ -26,8 +26,8 @@
 
 // CullRecord (m_Sphere: world-space centre and radius; m_Mesh: mesh pool slot; m_PassMask: pass mask, 0 = free row), MeshRecord
 // and DrawIndexedArguments (VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand) come from the C++ structs
-// (SceneTables.h, Device.h): metagen writes them to GpuStructs.hlsli.
-#include "GpuStructs.hlsli"
+// (RenderTables.h, Device.h): metagen writes them to GpuStructs.generated.hlsli.
+#include "GpuStructs.generated.hlsli"
 
 struct CullParameters
 {

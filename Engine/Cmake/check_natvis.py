@@ -1,7 +1,7 @@
-# tools/check_natvis.py
+# Engine/Cmake/check_natvis.py
 # Checks a .natvis file without a debugger: well-formed XML, the natvis namespace, and only the elements and attributes
 # that the natvis schema allows where this project's views use them.
-"""Usage: python -I tools/check_natvis.py <file.natvis> [...]
+"""Usage: python -I Engine/Cmake/check_natvis.py <file.natvis> [...]
 
 Exit code 0 when every file passes, 1 otherwise (each problem is printed as `<file>: <problem>`).
 The element and attribute lists are the subset of the schema that ships with Visual Studio

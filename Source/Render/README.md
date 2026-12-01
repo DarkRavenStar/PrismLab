@@ -8,7 +8,7 @@ Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 
 | Target | Files | Needs |
 |---|---|---|
-| `prismlab::render_core` | [Mesh.h](Mesh.h), [SceneTables.h](SceneTables.h), [Cull.h](Cull.h), [StressScene.h](StressScene.h), [CameraControls.h](CameraControls.h), [FrameGraph/FrameGraph.h](FrameGraph/FrameGraph.h), [RenderFormat.h](RenderFormat.h) | no SDL, no GPU, no third-party library: builds and tests with every compiler |
+| `prismlab::render_core` | [Mesh.h](Mesh.h), [RenderTables.h](RenderTables.h), [Cull.h](Cull.h), [StressScene.h](StressScene.h), [CameraControls.h](CameraControls.h), [FrameGraph/FrameGraph.h](FrameGraph/FrameGraph.h), [RenderFormat.h](RenderFormat.h) | no SDL, no GPU, no third-party library: builds and tests with every compiler |
 | `prismlab::render_import` | [GltfImport.h](GltfImport.h), [ImageDecode.h](ImageDecode.h), [Tangents.h](Tangents.h), [MeshOptimize.h](MeshOptimize.h), [TextureCompression.h](TextureCompression.h), [TextureCache.h](TextureCache.h), [Ibl.h](Ibl.h) | `render_core` and the vendored cgltf, stb, miniz, bc7enc, astcenc, libktx, meshoptimizer, MikkTSpace: editor-time asset work |
 | `prismlab::render_gpu` | [Device.h](Device.h), [Vulkan/VulkanDevice.h](Vulkan/VulkanDevice.h), [Renderer.h](Renderer.h), [MaterialPreview.h](MaterialPreview.h), [MaterialProgram.h](MaterialProgram.h), [MaterialCompile.h](MaterialCompile.h), [Shaders/Forward.hlsl](Shaders/Forward.hlsl) | SDL3, `prismlab::material`, vendored Vulkan headers and VulkanMemoryAllocator (apps build) |
 | `prismlab::render_ui` | [Ui/StatsPanel.h](Ui/StatsPanel.h) | ImGui |
@@ -38,7 +38,7 @@ Only dirty rows of the instance table go to the GPU, and `SetTransform` marks th
 Several renderers can mirror one instance table: `SetTransform` stamps the changed 256-row block with the table's version, and each renderer keeps its own `DirtyRowsReader`, so one renderer's upload does not hide the change from the others.
 An experiment, off by default: `renderer.m_UsesPackedInstances = true` (`prismlab_render --packed-instances on`) uploads the 32-byte `InstancePackedGpu` (translation in floats, the 3x3 linear part in halves, a 16-bit material id) instead of the 64-byte `InstanceGpu`; only the fixed-shader pipeline reads it, so the bindless pipeline and compiled materials keep the 64-byte record.
 After `RemoveMesh`, `RenderScene` hides the rows that still use that mesh; code that culls without it calls `HideInstancesOfRemovedMeshes` first.
-In Visual Studio and VS Code (`cppvsdbg`), [scenetables.natvis](scenetables.natvis) shows an `InstanceTable` as one line per instance.
+In Visual Studio and VS Code (`cppvsdbg`), [rendertables.natvis](rendertables.natvis) shows an `InstanceTable` as one line per instance.
 Tests and tools can run without a host: `PrepareDrawStream` gives the `DrawList`, and `RunDrawList(stream, sink)` decodes it into `SetPipeline / SetMesh / Draw` calls.
 
 Command line, with no window and no input. Windows needs the Vulkan SDK for DXC when the shaders are built:
@@ -321,7 +321,7 @@ Unless `--dxc` or `PRISMLAB_DXC` names one, it looks for DXC in the Vulkan SDK f
 It signs DXIL with `dxil.dll` from the Windows SDK.
 When DXC is missing the build passes `--allow-missing`, so it prints SKIP and exits 0 (unless `PRISMLAB_REQUIRE_DXC` is ON); a machine without the SDK still builds and the GPU tests report SKIP. With `PRISMLAB_REQUIRE_DXC` the device limit and frame prepare programs also fail a section that finds no shader blob; without it they exit with the skip code.
 Entry points are declared in the HLSL header as `// shader: VSMain vs`.
-GPU record structs are never copied into a shader: the C++ structs tagged `.Hlsl = true` (`InstanceGpu`, `MaterialGpu`, `CullRecordGpu`, `MeshRecordGpu` in [SceneTables.h](SceneTables.h), `DrawIndexedArguments` in [Device.h](Device.h)) are written by metagen to `GpuStructs.hlsli` in the build folder, and `Forward.hlsl`, `Cull.hlsl` and `Particles.hlsl` `#include` it (the build passes that folder with `compile_shaders.py --include-dir`).
+GPU record structs are never copied into a shader: the C++ structs tagged `.Hlsl = true` (`InstanceGpu`, `MaterialGpu`, `CullRecordGpu`, `MeshRecordGpu` in [RenderTables.h](RenderTables.h), `DrawIndexedArguments` in [Device.h](Device.h)) are written by metagen to `GpuStructs.generated.hlsli` in the build folder, and `Forward.hlsl`, `Cull.hlsl` and `Particles.hlsl` `#include` it (the build passes that folder with `compile_shaders.py --include-dir`).
 Shader members keep the C++ names (`instance.m_Row0`).
 One reader, [ShaderBlobs.h](ShaderBlobs.h) (`ReadShaderBlob`, `ReadShaderBlobForBackend`), loads every compiled blob for the renderer, culler, particles, model viewer and text.
 Each of them reads only the format the device's backend takes (`UsesSpirvShaders`); the forward renderer passes that to `LoadShaderBlobs`.
@@ -700,7 +700,7 @@ Their result is identical to the serial functions in [Cull.h](Cull.h) for any wo
 glTF import converts its primitives one job each and decodes images one job each, on the job system passed in `GltfImportOptions`.
 The model is the same for every worker count.
 The statistics structs (`FrameStats`, `FrameGraphStats`, `StressDesc`) are reflected: [Ui/StatsPanel.h](Ui/StatsPanel.h) lists `FrameStats` from the registry, and the editor plots the tagged fields in its trace.
-The GPU record structs in [SceneTables.h](SceneTables.h) carry the HLSL layout tag.
+The GPU record structs in [RenderTables.h](RenderTables.h) carry the HLSL layout tag.
 metagen checks their offsets and sizes at compile time.
 `Tests/GpuLayoutTests.cpp` checks that the tags exist and that each shader includes the generated structs instead of declaring its own copy.
 

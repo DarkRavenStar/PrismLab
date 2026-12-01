@@ -16,7 +16,7 @@
 #include "Scene.h"
 
 #include "Render/ModelAsset.h"
-#include "Render/SceneTables.h"
+#include "Render/RenderTables.h"
 
 namespace scene
 {

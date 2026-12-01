@@ -3,10 +3,10 @@
 //
 // Usage: prismlab_render_dod_parallel_bench [--repeat N] [--instances N]
 // Best of N runs (default 5), 100k instances by default, the stress scene of BENCHMARKS.md (StressScene.h, camera at frame 0, forward pass).
-// Paradigm: DOD. Free functions over the public tables of SceneTables.h and Cull.h; the only class used is jobs::JobSystem.
+// Paradigm: DOD. Free functions over the public tables of RenderTables.h and Cull.h; the only class used is jobs::JobSystem.
 //
 // Why this file exists: the library steps (CullInstances, BuildDrawItems, SortDrawItems, BuildDrawStream, AddInstance) are single-threaded
-// (no thread or jobs symbol in Cull.cpp or SceneTables.cpp). This bench does not change them: it re-implements each step in this file with a
+// (no thread or jobs symbol in Cull.cpp or RenderTables.cpp). This bench does not change them: it re-implements each step in this file with a
 // ParallelFor, checks that the result is identical to the library's (same rows, same keys, same sorted order, same table columns), and
 // times both. What each variant costs to parallelize:
 //   cull        two phases: every chunk compacts its own visible rows (branch-free, into its own slice), then the chunk counts
@@ -29,7 +29,7 @@
 #include "Jobs/JobSystem.h"
 #include "Render/Cull.h"
 #include "Render/RenderSystems.h"
-#include "Render/SceneTables.h"
+#include "Render/RenderTables.h"
 #include "Render/StressScene.h"
 
 using namespace render;

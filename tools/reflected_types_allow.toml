@@ -26,7 +26,7 @@ allow = [
     "Source/Render/Device.h:ComputePipelineDesc",
     "Source/Render/Device.h:GraphicsPipelineDesc",
     "Source/Render/Device.h:DeviceDesc",
-    "Source/Render/SceneTables.h:InstanceDesc",
+    "Source/Render/RenderTables.h:InstanceDesc",
     "Source/Render/FrameGraph/FrameGraph.h:FrameGraphTextureDesc",
     "Source/Render/FrameGraph/FrameGraph.h:FrameGraphAttachmentDesc",
     "Source/Scene/Scene.h:NodeDesc",

@@ -519,10 +519,10 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
     # Gradle builds only the native libraries, so the shaders (HLSL -> SPIR-V with DXC) are compiled here, as for the desktop build.
     shaders = RENDER_LOG_DIR / "shaders"
     shaders.mkdir(parents=True, exist_ok=True)
-    # The shaders include GpuStructs.hlsli, which metagen writes during the native build (the HLSL of the structs tagged .Hlsl = true).
-    generated = sorted(host_dir(abi, "-render").rglob("GpuStructs.hlsli"), key=lambda path: path.stat().st_mtime, reverse=True)
+    # The shaders include GpuStructs.generated.hlsli, which metagen writes during the native build (the HLSL of the structs tagged .Hlsl = true).
+    generated = sorted(host_dir(abi, "-render").rglob("GpuStructs.generated.hlsli"), key=lambda path: path.stat().st_mtime, reverse=True)
     if not generated:
-        raise SystemExit("android.py: GpuStructs.hlsli not found in the render build (metagen writes it during the native build)")
+        raise SystemExit("android.py: GpuStructs.generated.hlsli not found in the render build (metagen writes it during the native build)")
     code, out = run_logged([sys.executable, "-I", str(ROOT / "tools" / "compile_shaders.py"),
                             str(ROOT / "Source" / "Render" / "Shaders"), str(shaders), "--include-dir", str(generated[0].parent),
                             "--allow-missing"],

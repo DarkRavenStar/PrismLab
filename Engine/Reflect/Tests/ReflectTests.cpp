@@ -261,12 +261,9 @@ TEST_CASE("JsonErrors")
 	};
 	for (const char* text : malformedTexts)
 	{
-		for (bool fast : { true, false })
-		{
-			reflect_test::scene::Node n;
-			const reflect::JsonResult r = reflect::ReadJson(text, &n, *nodeType, { false, fast });
-			CHECK_MESSAGE(!r.m_IsOk, text);
-		}
+		reflect_test::scene::Node n;
+		const reflect::JsonResult r = reflect::ReadJson(text, &n, *nodeType);
+		CHECK_MESSAGE(!r.m_IsOk, text);
 	}
 	// Deep nesting in unknown values is bounded, not a stack overflow.
 	std::string deeplyNestedText = "{\"m_Unknown\": " + std::string(10000, '[') + std::string(10000, ']') + "}";
@@ -293,25 +290,19 @@ TEST_CASE("JsonRefusesNumbersOutOfRange")
 	};
 	for (const char* text : refusedTexts)
 	{
-		for (bool useFastPaths : { true, false })
-		{
-			reflect_test::scene::Node node;
-			CHECK_MESSAGE(!reflect::ReadJson(text, &node, *nodeType, { false, useFastPaths }).m_IsOk, text);
-		}
+		reflect_test::scene::Node node;
+		CHECK_MESSAGE(!reflect::ReadJson(text, &node, *nodeType).m_IsOk, text);
 	}
 
 	// The limits themselves read, and so does a number nothing stores.
 	const char* limits = "{\"m_Transform\": {\"m_Channel\": 255, \"m_Offset\": -32768, \"m_Scale\": 3.4028235e+38}, "
 						 "\"m_Unknown\": 1e400}";
-	for (bool useFastPaths : { true, false })
-	{
-		reflect_test::scene::Node node;
-		const reflect::JsonResult result = reflect::ReadJson(limits, &node, *nodeType, { false, useFastPaths });
-		CHECK_MESSAGE(result.m_IsOk, result.m_Message.c_str());
-		CHECK(static_cast<u8>(node.m_Transform.m_Channel) == 255);
-		CHECK(static_cast<i16>(node.m_Transform.m_Offset) == -32768);
-		CHECK(node.m_Transform.m_Scale == std::numeric_limits<f32>::max());
-	}
+	reflect_test::scene::Node node;
+	const reflect::JsonResult result = reflect::ReadJson(limits, &node, *nodeType);
+	CHECK_MESSAGE(result.m_IsOk, result.m_Message.c_str());
+	CHECK(static_cast<u8>(node.m_Transform.m_Channel) == 255);
+	CHECK(static_cast<i16>(node.m_Transform.m_Offset) == -32768);
+	CHECK(node.m_Transform.m_Scale == std::numeric_limits<f32>::max());
 }
 
 TEST_CASE("JsonReadsLongNumbers")

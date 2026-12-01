@@ -28,8 +28,8 @@
 #include "Render/Mesh.h"
 #include "Render/Occlusion.h"
 #include "Render/RenderSystems.h"
+#include "Render/RenderTables.h"
 #include "Render/Renderer.h"
-#include "Render/SceneTables.h"
 
 using namespace render;
 

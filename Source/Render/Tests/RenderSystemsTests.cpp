@@ -10,7 +10,7 @@
 #include "Jobs/JobSystem.h"
 #include "Render/Cull.h"
 #include "Render/RenderSystems.h"
-#include "Render/SceneTables.h"
+#include "Render/RenderTables.h"
 #include "Render/StressScene.h"
 
 using namespace render;

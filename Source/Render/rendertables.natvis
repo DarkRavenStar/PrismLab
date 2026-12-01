@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Source/Render/scenetables.natvis: the instance table (SceneTables.h) as one line per instance in the Visual Studio and
+  Source/Render/rendertables.natvis: the instance table (RenderTables.h) as one line per instance in the Visual Studio and
   VS Code (cppvsdbg) debuggers. Linked into every PDB that uses prismlab::render_core (Source/Render/CMakeLists.txt).
   The table is a struct of arrays; [instances] reads the same index of every column: mesh slot and generation, material
   slot, pass mask and world-space bounding sphere. Expanding a line shows that row's world transform.

@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "Cull.h"
-#include "SceneTables.h"
+#include "RenderTables.h"
 
 #include "Core/BasicTypes.h"
 #include "Core/Math.h"

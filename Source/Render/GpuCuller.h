@@ -25,7 +25,7 @@
 #include "Cull.h"
 #include "Device.h"
 #include "Occlusion.h"
-#include "SceneTables.h"
+#include "RenderTables.h"
 
 #include "Core/BasicTypes.h"
 

@@ -303,7 +303,7 @@ Tagging a lower type is planned to put its generated table in a separate library
   The help text comes from the `Tooltip` attributes, and the parser checks types and ranges from the same table.
 - **MaterialX mapping.** Each node record in the catalogue carries the MaterialX node name and the mapping of its inputs and outputs.
   Import and export read one table that cannot drift from the node definitions.
-- **HLSL structs for GPU data.** A struct tagged `.Hlsl = true` gets a generated HLSL declaration in `GpuStructs.hlsli`, which shaders include instead of a hand-copied struct.
+- **HLSL structs for GPU data.** A struct tagged `.Hlsl = true` gets a generated HLSL declaration in `GpuStructs.generated.hlsli`, which shaders include instead of a hand-copied struct.
   The generator maps `f32` to `float`, `core::Vec4` to `float4` and `Mat4` to `float4x4`.
   It lays members out in constant-buffer rows, or tightly with `.HlslStructured = true`.
   The same pass emits `static_assert` lines for size and offsets, so a reordered or resized member fails the build.
@@ -413,7 +413,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 | Field-level undo through reflection | implemented in `Engine/Undo`, not called by the editor yet (node settings use `NodeFieldEdit.cpp`, scene edits `SceneHistory.cpp`): `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Engine/Undo](../Engine/Undo/README.md)) |
 | Command-line flags from reflected options | in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, old flags as aliases); `prismlab_cli` uses `reflect::ParseCommandLine` too (`--cli.import-mtlx` has a CTest) |
 | MaterialX import and export | partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code |
-| HLSL struct generation with layout checks | implemented: `GpuStructs.hlsli` with `static_assert` layout checks |
+| HLSL struct generation with layout checks | implemented: `GpuStructs.generated.hlsli` with `static_assert` layout checks |
 | Frame graph render passes, transient pool, pass merging | implemented |
 | Compute and transfer passes, buffer resources | partial |
 | CPU preparation callbacks in the frame graph | implemented (the renderer's CPU path; the model viewer has no prepare step and no job system yet) |

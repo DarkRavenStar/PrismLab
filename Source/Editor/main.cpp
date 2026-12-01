@@ -75,9 +75,22 @@ namespace
 	constexpr u32 RESERVED_THREAD_COUNT = 1; // the main thread is job thread 0; workers fill the other hardware threads
 #ifndef NDEBUG
 	constexpr u32 LEAK_GUARD_BYTES = 16; // checked bytes before and after each tracked block
+
+	// Logs what its tracker still holds when it is destroyed.
+	struct LeakReportAtExit
+	{
+		~LeakReportAtExit()
+		{
+			core::ReportLeaks(m_Tracker);
+		}
+
+		core::AllocationTracker& m_Tracker;
+	};
 #endif
 	constexpr int EXIT_SKIPPED = 77; // CTest SKIP_RETURN_CODE
 	constexpr int TIMING_WARMUP_FRAMES = 4; // font bakes and the dock layout make the first frames slow
+	// The self-test's frame time. ImGui tells a double click from two clicks by time, and the test's clicks count frames.
+	constexpr float SELF_TEST_SECONDS_PER_FRAME = 1.0f / 60.0f;
 	constexpr const char* CRASH_FILE_PREFIX = "prismlab-editor-crash"; // crash files land in the preferences folder
 
 	// What every job worker does once, on itself, before its first job (JobSystemDesc::m_WorkerStartCallback): take the
@@ -351,6 +364,7 @@ int main(int argc, char** argv)
 		.m_IsThreadSafe = true,
 	};
 	const core::Allocator editorAllocator = core::TrackingAllocator(allocationTracker);
+	const LeakReportAtExit leakReport{ .m_Tracker = allocationTracker };
 #else
 	const core::Allocator editorAllocator = core::HeapAllocator();
 #endif
@@ -486,7 +500,7 @@ int main(int argc, char** argv)
 	sources.m_MonospaceData = fonts.m_MonoData;
 	sources.m_MonospaceSize = static_cast<i32>(fonts.m_MonoSize);
 	// Everything the editor owns for its lifetime, in one struct (these were function-local statics). Large (text buffers), so it
-	// lives on the heap; its members are destroyed in reverse order when `application` is reset at the end of main, after the explicit
+	// lives on the heap; its members are destroyed in reverse order when `application` goes out of scope, after the explicit
 	// shutdown calls below.
 	struct EditorApplication
 	{
@@ -498,7 +512,7 @@ int main(int argc, char** argv)
 		editor::StressGpu m_StressGpu; // the stress scene's 3D picture
 		editor::ModelViewerGpu m_ModelViewerGpu; // the Model Viewer panel's picture
 	};
-	std::unique_ptr<EditorApplication> application = std::make_unique<EditorApplication>();
+	const std::unique_ptr<EditorApplication> application = std::make_unique<EditorApplication>();
 	ui::SetCurrentContext(&application->m_Ui);
 	ui::LoadFonts(application->m_Ui, sources);
 	// Crash files (Platform/CrashHandler.h) go to the preferences folder, which SDL creates. Installed before the job
@@ -745,6 +759,10 @@ int main(int argc, char** argv)
 		}
 		ImGui_ImplSDLRenderer3_NewFrame();
 		ImGui_ImplSDL3_NewFrame();
+		if (options.m_IsSelfTest)
+		{
+			ImGui::GetIO().DeltaTime = SELF_TEST_SECONDS_PER_FRAME; // after the backend has written the measured time
+		}
 		ImGui::NewFrame();
 		editor::DrawWorkspace(workspace, smoothedFramesPerSecond);
 		// Statistics tagged `plot` become profile plot series (Reflect/ProfileStats.h): one call per statistics struct.
@@ -1101,10 +1119,6 @@ int main(int argc, char** argv)
 		}
 	}
 	SDL_Quit();
-	application.reset();
-#ifndef NDEBUG
-	core::ReportLeaks(allocationTracker);
-#endif
 	if (options.m_ZoneSummaryPath)
 	{
 		if (!profile::WriteZoneSummary(options.m_ZoneSummaryPath))

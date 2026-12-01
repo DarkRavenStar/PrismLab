@@ -1,7 +1,7 @@
 // Source/Render/Cull.cpp
 // Frustum cull, sort keys, radix sort and draw-stream encoding.
 //
-// This is the data-oriented CPU path of the renderer: one struct of arrays (InstanceTable, SceneTables.h) walked by plain
+// This is the data-oriented CPU path of the renderer: one struct of arrays (InstanceTable, RenderTables.h) walked by plain
 // functions, no objects per instance. The table is cheap to build and simple to hand to the GPU (BENCHMARKS.md).
 // A frame runs these steps, in order, each in its own function so it can be timed (PROFILE_ZONE) and tested alone:
 //   CullInstances -> BuildDrawItems -> SortDrawItems -> BuildDrawStream   (PrepareDrawStream chains them and fills FrameStats)

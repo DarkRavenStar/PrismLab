@@ -25,7 +25,7 @@ Run-time parsing of the C++ is not an option, and C++26 reflection is not in the
 
 ```mermaid
 flowchart LR
-    hdr["header with a tagged struct<br/>SceneTables.h"] -->|"build step:<br/>tools/metagen parses tags only"| gen["generated SceneTables.meta.cpp<br/>TypeInfo and FieldInfo arrays,<br/>static_asserts"]
+    hdr["header with a tagged struct<br/>RenderTables.h"] -->|"build step:<br/>tools/metagen parses tags only"| gen["generated RenderTables.meta.cpp<br/>TypeInfo and FieldInfo arrays,<br/>static_asserts"]
     gen -->|"MetaRegister_target(registry)<br/>one explicit call"| reg["reflect::Registry<br/>types by name and by id"]
     reg --> fin["FinalizeRegistry<br/>field types resolved by name"]
     fin --> insp["inspector rows<br/>Engine/Ui/Inspector"]
@@ -85,7 +85,7 @@ The comment form uses designators in any order, and the generated check assigns 
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
 - [`EmitTagChecks`](../../tools/metagen/src/Emit.cpp#L126) writes the compile-time check of comment tags.
 - [`EmitHlslLayoutChecks`](../../tools/metagen/src/Emit.cpp#L148) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
-  [`InstanceGpu`](../../Source/Render/SceneTables.h#L225) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
+  [`InstanceGpu`](../../Source/Render/RenderTables.h#L225) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 
 ### The build
 

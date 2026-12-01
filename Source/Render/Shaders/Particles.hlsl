@@ -25,8 +25,8 @@ struct Particle
     float lifetime;  // 0 = dead; otherwise the lifetime in seconds
 };
 
-// DrawIndexedArguments (SDL_GPUIndexedIndirectDrawCommand) comes from the C++ struct in Device.h: metagen writes it to GpuStructs.hlsli.
-#include "GpuStructs.hlsli"
+// DrawIndexedArguments (SDL_GPUIndexedIndirectDrawCommand) comes from the C++ struct in Device.h: metagen writes it to GpuStructs.generated.hlsli.
+#include "GpuStructs.generated.hlsli"
 
 struct SimulationParameters
 {

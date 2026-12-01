@@ -566,7 +566,7 @@ namespace render
 
 	// ------------------------------------------------------------------------------------------------ commands
 	// One indexed indirect draw as the GPU reads it (VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand). The compute
-	// shaders that write it (Cull.hlsl, Particles.hlsl) include this struct from the generated GpuStructs.hlsli.
+	// shaders that write it (Cull.hlsl, Particles.hlsl) include this struct from the generated GpuStructs.generated.hlsli.
 	//[[meta::struct[.Hlsl = true, .HlslStructured = true]]]
 	struct DrawIndexedArguments
 	{

@@ -701,7 +701,7 @@ def lint_step():
 # Folders whose .cpp files must keep the anonymous namespace outside the named one ([namespace.anonymous] in docs/style).
 ANONYMOUS_NAMESPACE_DIRS = ("Source", "Engine", "tests")
 ANONYMOUS_NAMESPACE_PASS = "move-anonymous-namespace"
-ANONYMOUS_NAMESPACE_ALLOWED = 86  # .cpp files that still have one inside a named namespace; lower it as they are fixed, never raise it
+ANONYMOUS_NAMESPACE_ALLOWED = 73  # .cpp files that still have one inside a named namespace; lower it as they are fixed, never raise it
 ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: "  # starts the line of lint_step that report_lint prints
 
 

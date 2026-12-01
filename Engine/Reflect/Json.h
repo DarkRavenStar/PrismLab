@@ -69,7 +69,7 @@ namespace reflect
 	void WriteJsonF32(JsonWriter& writer, f32 value);
 	void WriteJsonF64(JsonWriter& writer, f64 value);
 	void WriteJsonString(JsonWriter& writer, std::string_view value);
-// One element of `type` at `value` (any kind; structs use their fast path when present and allowed).
+// One element of `type` at `value` (any kind).
 	void WriteJsonValue(JsonWriter& writer, const void* value, const TypeInfo& type);
 // One field of a struct (containers included); `object` is the struct's address.
 	void WriteJsonField(JsonWriter& writer, const void* object, const FieldInfo& field);

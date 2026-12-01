@@ -7,9 +7,9 @@
 
 #include "ForwardInterface.hlsli"
 
-// InstancePackedGpu (SceneTables.h): m_LinearHalves[4] (m00 m01 | m02 m10 | m11 m12 | m20 m21, low half first), m_Translation,
-// m_LastLinearAndMaterial (m22 low, material id high). metagen writes it to GpuStructs.hlsli.
-#include "GpuStructs.hlsli"
+// InstancePackedGpu (RenderTables.h): m_LinearHalves[4] (m00 m01 | m02 m10 | m11 m12 | m20 m21, low half first), m_Translation,
+// m_LastLinearAndMaterial (m22 low, material id high). metagen writes it to GpuStructs.generated.hlsli.
+#include "GpuStructs.generated.hlsli"
 
 [[vk::binding(0, 0)]] StructuredBuffer<InstancePackedGpu> g_PackedInstances : register(t0, space0);
 [[vk::binding(0, 1)]] ConstantBuffer<FrameConstants> g_Frame : register(b0, space1);

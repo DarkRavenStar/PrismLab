@@ -377,7 +377,7 @@ namespace render
 
 	// What: renders one frame of the scene tables into the renderer's colour target (and optionally reads it back).
 	// Where: the stress tool, the preview and the editor feed call it; it is the only place that both reads the tables and talks
-	// to the device, so the table code (SceneTables.cpp, Cull.cpp) stays host-free and testable without a GPU.
+	// to the device, so the table code (RenderTables.cpp, Cull.cpp) stays host-free and testable without a GPU.
 	// The steps, in order:
 	//   1. choose the culling path (DOD CPU path: CullInstances + sort + draw stream; or the GPU-driven tier, GpuCuller.cpp);
 	//   2. sync the GPU mirror of the tables, uploading only what changed (geometry/material version numbers, dirty row blocks);
@@ -426,7 +426,7 @@ namespace render
 
 		// --- sync the GPU mirror of the tables: only what changed
 		// Why: the tables live in CPU memory (the source of truth, edited by the app); the GPU holds a copy. A version number per
-		// table says "geometry/materials changed", and the versions of 256-row blocks (SceneTables.h DirtyRows, read through this
+		// table says "geometry/materials changed", and the versions of 256-row blocks (RenderTables.h DirtyRows, read through this
 		// renderer's own DirtyRowsReader) say which instance rows changed since this renderer last copied them, so
 		// a static scene uploads nothing and a moving one uploads only the moved blocks, packed straight into the upload ring.
 		const f64 syncStart = GetTimeInSeconds();

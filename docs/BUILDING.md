@@ -243,7 +243,7 @@ python -I tools/android.py render --abi x86_64         # prismlab_render as a re
 | Option | Meaning |
 |---|---|
 | `--abi x86_64\|arm64-v8a` | the ABI (default `x86_64`) |
-| `--avd NAME` | the emulator image (default: the first in `ANDROID_AVD_HOME`; create one with the SDK's `avdmanager` or Android Studio) |
+| `--avd NAME` | the emulator image (default: among those in `ANDROID_AVD_HOME` that run the ABI, the one with the fewest other ABIs; create one with the SDK's `avdmanager` or Android Studio) |
 | `--args "..."` | `run`: the editor's command line |
 | `--touch` | `run`: inject a pinch and a two-finger drag and check the app log |
 | `--gpu swiftshader_indirect\|host` | `render`: the emulator's GPU mode |
@@ -252,6 +252,7 @@ python -I tools/android.py render --abi x86_64         # prismlab_render as a re
 
 `host` only generates the Gradle project in `build/android-host/<abi>`.
 The baseline is minSdk 29 (Android 10) and Vulkan 1.1.
+`--abi arm64-v8a` runs on the emulator when an image translates arm64, such as the API 36 x86_64 image with Google APIs.
 The Gradle build runs offline from the cache in `GRADLE_USER_HOME`.
 The presets `android-arm64` and `android-x86_64` build only the native libraries; `python -I tools/check.py --compilers android-arm64` runs them.
 [platform/android/README.md](../platform/android/README.md) describes the project template, and [PLATFORM_STATUS.md](PLATFORM_STATUS.md) what has run where.

@@ -12,7 +12,7 @@
 #include "FrameGraph/FrameGraphExecutor.h"
 #include "GpuCuller.h"
 #include "RenderSystems.h"
-#include "SceneTables.h"
+#include "RenderTables.h"
 
 #include "Core/BasicTypes.h"
 #include "Core/Math.h"
