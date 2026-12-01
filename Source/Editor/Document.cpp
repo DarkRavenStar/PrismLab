@@ -66,6 +66,100 @@ namespace
 		}
 		return rows;
 	}
+
+	// How the sockets of one view are joined. Both lists are indexed by socket.
+	struct UpstreamLinks
+	{
+		std::vector<u32> m_SocketNodes; // the node of the socket, or ui::INVALID_INDEX
+		std::vector<u32> m_SourceSockets; // the output of the first link into the socket, or ui::INVALID_INDEX
+	};
+
+	UpstreamLinks FindUpstreamLinks(const ui::GraphView& view)
+	{
+		const std::size_t socketCount = view.m_Sockets.size();
+		UpstreamLinks upstream;
+		upstream.m_SocketNodes.assign(socketCount, ui::INVALID_INDEX);
+		upstream.m_SourceSockets.assign(socketCount, ui::INVALID_INDEX);
+
+		for (u32 node = 0; node < view.m_Nodes.size(); ++node)
+		{
+			const ui::NodeRow& row = view.m_Nodes[node];
+			const u32 end = row.m_FirstSocket + row.m_OutputCount + row.m_InputCount;
+			for (u32 socket = row.m_FirstSocket; socket < end && socket < socketCount; ++socket)
+			{
+				upstream.m_SocketNodes[socket] = node;
+			}
+		}
+
+		for (const ui::LinkRow& link : view.m_Links)
+		{
+			if (link.m_FromSocket < socketCount && link.m_ToSocket < socketCount &&
+				upstream.m_SourceSockets[link.m_ToSocket] == ui::INVALID_INDEX)
+			{
+				upstream.m_SourceSockets[link.m_ToSocket] = link.m_FromSocket;
+			}
+		}
+		return upstream;
+	}
+
+	bool IsMarked(std::span<const u8> nodes, u32 node)
+	{
+		return node < nodes.size() && nodes[node] != 0;
+	}
+
+	// Puts the inputs of `node` on the stack of inputs to look at, the first one on top.
+	void PushInputs(const ui::NodeRow& node, std::vector<u32>& pendingInputs)
+	{
+		for (u32 input = node.m_InputCount; input > 0; --input)
+		{
+			pendingInputs.push_back(node.m_FirstSocket + node.m_OutputCount + input - 1);
+		}
+	}
+
+	// The output of an unmarked node that may feed `destinationInput` in place of marked node `removedNode`: the search
+	// goes depth first upstream, inputs in socket order. ui::INVALID_INDEX when no output fits.
+	u32 FindReconnectionSource(
+		const ui::GraphView& view,
+		const UpstreamLinks& upstream,
+		std::span<const u8> removedNodes,
+		u32 removedNode,
+		u32 destinationInput
+	)
+	{
+		// A node is searched once: found again over another path, it has nothing new to offer.
+		std::vector<u8> isSearched(view.m_Nodes.size(), 0);
+		std::vector<u32> pendingInputs;
+		isSearched[removedNode] = 1;
+		PushInputs(view.m_Nodes[removedNode], pendingInputs);
+
+		while (!pendingInputs.empty())
+		{
+			const u32 input = pendingInputs.back();
+			pendingInputs.pop_back();
+			const u32 source =
+				input < upstream.m_SourceSockets.size() ? upstream.m_SourceSockets[input] : ui::INVALID_INDEX;
+			const u32 sourceNode =
+				source != ui::INVALID_INDEX ? upstream.m_SocketNodes[source] : ui::INVALID_INDEX;
+			if (sourceNode == ui::INVALID_INDEX)
+			{
+				continue;
+			}
+
+			if (!IsMarked(removedNodes, sourceNode))
+			{
+				if (ui::CanConnectSockets(view, source, destinationInput))
+				{
+					return source;
+				}
+			}
+			else if (!isSearched[sourceNode])
+			{
+				isSearched[sourceNode] = 1;
+				PushInputs(view.m_Nodes[sourceNode], pendingInputs);
+			}
+		}
+		return ui::INVALID_INDEX;
+	}
 } // namespace
 
 namespace editor
@@ -310,5 +404,33 @@ namespace editor
 			}
 		}
 		return false;
+	}
+
+	std::vector<ui::LinkRow> PlanReconnections(const ui::GraphView& view, std::span<const u8> removedNodes)
+	{
+		const UpstreamLinks upstream = FindUpstreamLinks(view);
+		std::vector<ui::LinkRow> reconnections;
+
+		for (const ui::LinkRow& link : view.m_Links)
+		{
+			if (link.m_FromSocket >= view.m_Sockets.size() || link.m_ToSocket >= view.m_Sockets.size())
+			{
+				continue;
+			}
+
+			const u32 fromNode = upstream.m_SocketNodes[link.m_FromSocket];
+			const u32 toNode = upstream.m_SocketNodes[link.m_ToSocket];
+			if (toNode == ui::INVALID_INDEX || !IsMarked(removedNodes, fromNode) || IsMarked(removedNodes, toNode))
+			{
+				continue;
+			}
+
+			const u32 source = FindReconnectionSource(view, upstream, removedNodes, fromNode, link.m_ToSocket);
+			if (source != ui::INVALID_INDEX)
+			{
+				reconnections.push_back({ source, link.m_ToSocket });
+			}
+		}
+		return reconnections;
 	}
 } // namespace editor

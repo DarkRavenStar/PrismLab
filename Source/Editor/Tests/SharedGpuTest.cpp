@@ -72,6 +72,9 @@ namespace
 		editor::StressGpu m_StressGpu;
 		editor::StressPanel m_Stress;
 		render::EditorPreview m_Preview;
+		// What the preview's last update said about its shader.
+		render::MaterialProgramState m_PreviewState = render::MaterialProgramState::EMPTY;
+		std::string m_PreviewError;
 	};
 
 	struct PanelPictures
@@ -117,7 +120,15 @@ namespace
 			previewInput.m_Hlsl = &inputs.m_Material->m_Hlsl;
 			previewInput.m_Parameters = &inputs.m_Material->m_Parameters;
 			previewInput.m_ParameterPlaces = &inputs.m_Material->m_ParameterPlaces;
-			editor::UpdateEditorPreviewGpu(editorGpu, panels.m_Preview, inputs.m_Renderer, previewInput);
+			editor::UpdateEditorPreviewGpu
+			(
+				editorGpu,
+				panels.m_Preview,
+				inputs.m_Renderer,
+				previewInput,
+				panels.m_PreviewState,
+				panels.m_PreviewError
+			);
 		}
 	}
 
@@ -170,6 +181,8 @@ namespace
 		if ((panelBits & PREVIEW_BIT) != 0)
 		{
 			pictures.m_Preview = panels->m_Preview.m_Pixels;
+			Check(panels->m_PreviewState == render::MaterialProgramState::READY && panels->m_PreviewError.empty(),
+				"the preview reports its shader as ready");
 		}
 		DestroyPanels(*panels, editorGpu);
 	}

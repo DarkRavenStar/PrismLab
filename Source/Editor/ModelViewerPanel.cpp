@@ -10,6 +10,7 @@
 #include "imgui.h"
 
 #include "Ui/Tooltip.h"
+#include "Ui/ValueDrag.h"
 
 namespace
 {
@@ -148,10 +149,14 @@ namespace
 				ImGui::Combo("Type", &type, "Directional (lux)\0Point (candela)\0Spot (candela)\0");
 				ui::ItemTooltip("Directional light is measured in lux; point and spot lights in candela.");
 				light.m_Type = static_cast<editor::PanelLightType>(type);
+				const ui::ValueDragInput colorDragInput = ui::BeginValueDragWidget();
 				ImGui::ColorEdit4("Colour", light.m_Color, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_Float);
-				ui::ItemTooltip("Colour of the light as linear RGB.");
+				ui::EndValueDragWidget(colorDragInput);
+				ui::ValueDragTooltip("Colour of the light as linear RGB.");
+				const ui::ValueDragInput intensityDragInput = ui::BeginValueDragWidget();
 				ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f");
-				ui::ItemTooltip
+				ui::EndValueDragWidget(intensityDragInput);
+				ui::ValueDragTooltip
 				(
 					"0 to 1000: lux for a directional light, otherwise candela per squared radius of the model."
 				);

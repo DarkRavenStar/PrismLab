@@ -97,6 +97,7 @@ Things to try on any scene:
 | `A` or `Ctrl+A`; `Alt+A` | select all; select none |
 | select linked nodes, `Ctrl+C`, move the pointer to another place on the graph, `Ctrl+V` | copies with the same settings, input values and links among them, the top left corner at the pointer, selected; links to other nodes are not copied; one `Ctrl+Z` removes the copies |
 | `Ctrl+X`, then Edit > Paste | the selected nodes and their links go, as one undo step (frames stay); the menu paste puts them back 48 units down and right of where they were |
+| on the `empty` scene, link three Math nodes in a chain, click the middle one, `Ctrl+Delete`, then undo | the middle node goes and the first one feeds the input that the middle one fed (where the types do not fit, that link only goes); one undo brings the node and both links back |
 | `Shift+D` or `Ctrl+D` | a selected copy 48 units down and right, as one undo step; the clipboard stays as it is |
 | right click on empty canvas > Paste | the copied nodes at the point that was clicked |
 | copy any other text, `Ctrl+V` on the graph | nothing changes and the Log says why; copied nodes paste into another document of the same type, and the Log names each node type it does not have |
@@ -146,6 +147,7 @@ The compile chip reads `Compile: OK 0.22 ms, 16 instr`, and the log line is `Com
 Screenshots are in `docs/screenshots/pbr*.png`.
 Command: `build\window\bin\Debug\prismlab_editor.exe --scene pbr --screenshot build\screenshots\m_pbr.png --after 8`.
 In the headless screenshots of the older scenes the preview is a CPU placeholder.
+In a live material preview, the Viewport title reports shader compilation and failure; a failed update keeps the last good shader visible when one exists, and the shader error appears once in the Log panel. While no GPU picture is available, the CPU placeholder footer reports whether shader compilation is in progress or has failed.
 The renderer tool and its tests exercise the compiled-material GPU path. Run them to see the results:
 
 ```
@@ -353,8 +355,16 @@ By hand, with a window (check by eye).
 5. Save in the first editor: the autosave file is gone, and the file you saved holds the change.
 6. Choose Off, move a node and wait: nothing is written.
    Quit and start again: Off is still chosen.
-7. An autosave file stays after a crash or after discarded changes, and a later run does not overwrite it.
-   The editor does not offer to recover it; open it with File > Open document... and delete it when done.
+7. An autosave file stays after a crash or after discarded changes, and a later run does not overwrite it unless
+   it recovers it.
+   The next start does not ask about changes that were discarded, or undone back to the saved state.
+8. Choose Every minute, save the document, move a node, wait for `Autosaved to` and end the editor process from
+   the system's task manager.
+   Start the editor again: the popup "Recover last session" names the document.
+9. Press Recover: the moved node is back, the status bar shows `*`, and the file changes only when you save.
+   The autosave file has a new name, with `-0` before `_autosave`.
+10. Repeat step 8 and press Discard: the next start asks nothing about it, and the autosave file is still there.
+    Quit through the editor: the next start asks nothing; delete the autosave files when done.
 
 ## Unsaved changes
 

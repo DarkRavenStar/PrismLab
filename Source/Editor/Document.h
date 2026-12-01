@@ -12,6 +12,7 @@
 #include "Core/BasicTypes.h"
 #include "Editor/NodeSettings.h"
 #include "Material/Ir.h"
+#include "Render/MaterialCompile.h"
 #include "Ui/GraphView.h"
 #include "Ui/Inspector.h"
 
@@ -78,6 +79,32 @@ namespace editor
 		return HasGoodCompile(result) ? "material (last good compile)" : "material (does not compile)";
 	}
 
+	inline const char* MaterialGpuPreviewTitle(const MaterialResult& result, render::MaterialProgramState state, bool hasPipeline)
+	{
+		if (state == render::MaterialProgramState::COMPILING)
+		{
+			return "shader compiling";
+		}
+		if (state == render::MaterialProgramState::FAILED)
+		{
+			return hasPipeline ? "shader failed (showing the last good one)" : "shader failed";
+		}
+		return MaterialPreviewTitle(result);
+	}
+
+	inline const char* MaterialPlaceholderFooter(render::MaterialProgramState state)
+	{
+		if (state == render::MaterialProgramState::COMPILING)
+		{
+			return "CPU placeholder (shader compiling)";
+		}
+		if (state == render::MaterialProgramState::FAILED)
+		{
+			return "CPU placeholder (shader failed)";
+		}
+		return "CPU placeholder (no GPU preview available)";
+	}
+
 	// IDocument::TypeName of a node graph that is not a material.
 	constexpr const char* NODE_GRAPH_DOCUMENT_TYPE = "graph";
 	// Names of the undo steps that remove and add nodes.
@@ -85,6 +112,7 @@ namespace editor
 	constexpr const char* CUT_STEP_LABEL = "Cut";
 	constexpr const char* PASTE_STEP_LABEL = "Paste";
 	constexpr const char* DUPLICATE_STEP_LABEL = "Duplicate";
+	constexpr const char* DELETE_AND_RECONNECT_STEP_LABEL = "Delete and reconnect";
 
 	// One new node of a NodeInsertion: a node of the document's NodeTypes() or a reroute.
 	struct InsertedNode
@@ -203,6 +231,9 @@ namespace editor
 		{
 			RemoveSelection(nodes, frames, DELETE_STEP_LABEL);
 		}
+		// Removes the marked nodes with their links and adds the links of PlanReconnections, all as one undo step
+		// (DELETE_AND_RECONNECT_STEP_LABEL). Frames stay. With nothing marked there is no step.
+		virtual void DeleteAndReconnect(std::span<const u8> nodes) = 0;
 		virtual void ToggleFlag(std::span<const u8> nodes, u32 flag) = 0;
 		virtual void SetActiveNode(u32 node) = 0;
 		virtual void SetNodeWidth(u32 node, f32 width) = 0; // one undo step per drag
@@ -238,7 +269,9 @@ namespace editor
 		// The undo tree (Engine/Undo), read only: the History panel draws it. Every state in it can be reached with JumpToStep.
 		virtual const undo::UndoHistory* History() const = 0;
 		virtual bool JumpToStep(u32 step) = 0; // false when the step does not exist or a domain refused
-		virtual void EndCoalescing() = 0; // a drag ended: the next edit of the same field is a new step
+		// A drag ended: the next edit of the same field is a new step, and a drag that ended on its starting value leaves
+		// none (undo::DropUnchangedStep).
+		virtual void EndCoalescing() = 0;
 		// Saved state: MarkSaved after a successful save; IsModified tells whether the current state differs from it.
 		virtual bool IsModified() const = 0;
 		virtual void MarkSaved() = 0;
@@ -277,6 +310,12 @@ namespace editor
 	// The link from `fromSocket` to view node `node`: to its first socket on the other side that fits. False when none
 	// does, or when `fromSocket` is not a socket of another node.
 	bool FindLinkToNode(const ui::GraphView& view, u32 node, u32 fromSocket, ui::LinkRow& link);
+
+	// The links that keep the chains through the marked nodes when those go: one at most for each link from a marked node
+	// to an unmarked one, into the same input. Its output belongs to an unmarked node found upstream of the marked node,
+	// through further marked nodes: the inputs are tried in socket order, and the first output whose type may feed that
+	// input wins. A link for which none does gets no entry. Indices of `view`; the added links close no cycle.
+	std::vector<ui::LinkRow> PlanReconnections(const ui::GraphView& view, std::span<const u8> removedNodes);
 
 	// The rows of one node that is not in a document yet: its row, without a socket offset and a key, and its sockets.
 	struct NodeRows

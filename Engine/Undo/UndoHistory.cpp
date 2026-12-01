@@ -564,6 +564,93 @@ namespace undo
 			return true;
 		}
 
+		// The current step may take another edit of its key: it has one, it is the newest step, no branch was made from it
+		// and it is not the saved state (changing that one under the same step would leave IsModified false).
+		bool CanStillMerge(const UndoHistory& history)
+		{
+			const u32 current = history.m_Current;
+			const UndoStep& row = history.m_Steps[current];
+			return current != ROOT_STEP && row.m_CoalesceKey != NO_COALESCE_KEY && current + 1 == history.m_Steps.size() &&
+				row.m_FirstChild == NO_STEP && history.m_Saved != current;
+		}
+
+		// A byte patch of one row or object. A change of a whole table replaces it, like text of another length.
+		bool IsPatchOfOneTarget(const UndoChange& change)
+		{
+			return IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize) &&
+				change.m_TargetIndex != WHOLE_TABLE;
+		}
+
+		bool WritesSameTarget(const UndoChange& first, const UndoChange& second)
+		{
+			return first.m_Domain == second.m_Domain && first.m_Op == second.m_Op &&
+				first.m_TargetIndex == second.m_TargetIndex && first.m_TargetGeneration == second.m_TargetGeneration;
+		}
+
+		bool CoversByte(const UndoChange& patch, u32 offset)
+		{
+			return offset >= patch.m_Offset && offset - patch.m_Offset < patch.m_NewSize;
+		}
+
+		// True when the changes of one step, by their bytes, leave the data as it was before the first of them: every byte
+		// a patch wrote holds, after the last patch that covers it, what it held before the first one. Another change has
+		// to end on its own old bytes.
+		bool IsUnchanged(const UndoHistory& history, std::span<const UndoChange> changes)
+		{
+			for (std::size_t index = 0; index < changes.size(); ++index)
+			{
+				const UndoChange& change = changes[index];
+				// Without a single byte, nothing says what a domain's own apply did.
+				if (change.m_Domain->m_Apply != nullptr && change.m_OldSize == 0 && change.m_NewSize == 0)
+				{
+					return false;
+				}
+
+				const std::span<const u8> before = OldBytes(history, change);
+				if (!IsPatchOfOneTarget(change))
+				{
+					const std::span<const u8> after = NewBytes(history, change);
+					if (!std::equal(before.begin(), before.end(), after.begin(), after.end()))
+					{
+						return false;
+					}
+
+					continue;
+				}
+
+				for (u32 position = 0; position < change.m_OldSize; ++position)
+				{
+					const u32 offset = change.m_Offset + position;
+					const auto isWriteOfByte = [&change, offset](const UndoChange& other)
+					{
+						return IsPatchOfOneTarget(other) && WritesSameTarget(change, other) && CoversByte(other, offset);
+					};
+
+					const std::span<const UndoChange> earlier = changes.first(index);
+					if (std::any_of(earlier.begin(), earlier.end(), isWriteOfByte))
+					{
+						continue; // compared at the first patch that covers the byte
+					}
+
+					u8 last = 0;
+					for (const UndoChange& other : changes.subspan(index))
+					{
+						if (isWriteOfByte(other))
+						{
+							last = NewBytes(history, other)[offset - other.m_Offset];
+						}
+					}
+
+					if (last != before[position])
+					{
+						return false;
+					}
+				}
+			}
+
+			return true;
+		}
+
 		// What a part of the tree holds once PruneHistory has rebuilt it (with a packed arena).
 		struct TreeCost
 		{
@@ -786,10 +873,12 @@ namespace undo
 				newIndex[step] = keptCount++;
 			}
 		}
-		// A drag over a value that changes its size leaves holes in the arena: above the byte limit the tables are
-		// rebuilt to pack them, even when no step goes.
-		const bool hasHolesToPack =
-			held.m_ByteCount > history.m_ByteLimit && held.m_ByteCount > subtrees[ROOT_STEP].m_ByteCount;
+		// A drag over a value that changes its size leaves holes in the arena: pack only when their cost is larger than
+		// one quarter of the packed history, so small edits do not rebuild the arena on every keystroke.
+		const u64 packedBytes = subtrees[ROOT_STEP].m_ByteCount;
+		const u64 holeBytes = held.m_ByteCount - packedBytes;
+		const bool hasHolesToPack = held.m_ByteCount > history.m_ByteLimit &&
+			holeBytes > packedBytes / BYTE_PRUNE_SLACK_DIVISOR;
 		if (keptCount == stepCount && !hasHolesToPack)
 		{
 			return 0;
@@ -850,6 +939,10 @@ namespace undo
 		pruned.m_StepLimit = history.m_StepLimit;
 		pruned.m_ByteLimit = history.m_ByteLimit;
 		pruned.m_NextStepId = history.m_NextStepId;
+		const u32 redoChildBeforeOpen = history.m_RedoChildBeforeOpenStep;
+		pruned.m_RedoChildBeforeOpenStep = redoChildBeforeOpen == NO_STEP || redoChildBeforeOpen >= stepCount
+			? NO_STEP
+			: newIndex[redoChildBeforeOpen];
 		history = std::move(pruned);
 		return stepCount - keptCount;
 	}
@@ -876,10 +969,7 @@ namespace undo
 		}
 		const u32 current = history.m_Current;
 		const UndoStep& currentRow = history.m_Steps[current];
-		// The saved state is never reopened: changing it under the same step would leave IsModified false.
-		const bool canReopen = coalesceKey != NO_COALESCE_KEY && current != ROOT_STEP &&
-			currentRow.m_CoalesceKey == coalesceKey && current + 1 == history.m_Steps.size() &&
-			currentRow.m_FirstChild == NO_STEP && history.m_Saved != current;
+		const bool canReopen = currentRow.m_CoalesceKey == coalesceKey && CanStillMerge(history);
 		if (canReopen)
 		{
 			history.m_OpenStep = current;
@@ -1003,6 +1093,39 @@ namespace undo
 		{
 			history.m_Steps[history.m_Current].m_CoalesceKey = NO_COALESCE_KEY;
 		}
+	}
+
+	bool DropUnchangedStep(UndoHistory& history, std::span<const DomainBinding> bindings)
+	{
+		if (IsStepOpen(history) || !CanStillMerge(history))
+		{
+			return false;
+		}
+
+		const u32 step = history.m_Current;
+		const std::span<const UndoChange> changes = StepChanges(history, step);
+		const auto isBound = [bindings](const UndoChange& change)
+		{
+			return FindBinding(bindings, change.m_Domain) != nullptr;
+		};
+		if (!std::all_of(changes.begin(), changes.end(), isBound) || !IsUnchanged(history, changes))
+		{
+			return false;
+		}
+
+		// The branch Redo goes back to was noted when the step was made; a later step that was dropped may have replaced
+		// the note, and then the newest older branch is taken.
+		const UndoStep& row = history.m_Steps[step];
+		const u32 noted = history.m_RedoChildBeforeOpenStep;
+		if (noted >= step || history.m_Steps[noted].m_Parent != row.m_Parent)
+		{
+			history.m_RedoChildBeforeOpenStep = row.m_NextSibling;
+		}
+
+		// Nothing is reverted: the data holds the old side already.
+		ReleaseChanges(history, bindings, changes);
+		DropNewestStep(history);
+		return true;
 	}
 
 	void RecordChange(

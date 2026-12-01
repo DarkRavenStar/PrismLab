@@ -243,6 +243,16 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 	setButton(false);
 	CHECK(stepCount() == before + 1);
 
+	// A drag that comes back to where it started records nothing.
+	const u32 unchanged = stepCount();
+	moveTo(DRAG_START_X, fieldY);
+	setButton(true);
+	moveTo(DRAG_START_X + DRAG_DISTANCE, fieldY);
+	CHECK(stepCount() == unchanged + 1);
+	moveTo(DRAG_START_X, fieldY);
+	setButton(false);
+	CHECK(stepCount() == unchanged);
+
 	ImGui::DestroyContext(context);
 }
 
@@ -430,6 +440,52 @@ TEST_CASE("OutlinerLeavesAltHistoryKeysToTheWorkspace")
 	CHECK(panel.m_IsHistoryKeyConsumed);
 	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
 	CHECK(record.m_Name == "first");
+
+	ImGui::DestroyContext(context);
+}
+
+TEST_CASE("OutlinerDeleteWithCtrlOrAltDeletesNothing")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+	io.DeltaTime = SECONDS_PER_FRAME;
+	unsigned char* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves, no renderer backend
+
+	editor::OutlinerPanel panel;
+	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, "first");
+	editor::OutlinerSelect(panel, node, false);
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawFrame(panel);
+	}
+	const auto setKey = [&](ImGuiKey key, bool isDown)
+	{
+		io.AddKeyEvent(key, isDown);
+		DrawFrame(panel);
+		DrawFrame(panel); // an event ImGui holds back for a frame arrives here
+	};
+	const auto pressDeleteWith = [&](ImGuiKey modifier)
+	{
+		setKey(modifier, true);
+		setKey(ImGuiKey_Delete, true);
+		setKey(ImGuiKey_Delete, false);
+		setKey(modifier, false);
+	};
+	scene::NodeRecord record;
+
+	pressDeleteWith(ImGuiMod_Ctrl);
+	CHECK(scene::GetNodeRecord(panel.m_Scene, node, record));
+	pressDeleteWith(ImGuiMod_Alt);
+	CHECK(scene::GetNodeRecord(panel.m_Scene, node, record));
+
+	setKey(ImGuiKey_Delete, true);
+	setKey(ImGuiKey_Delete, false);
+	CHECK(!scene::GetNodeRecord(panel.m_Scene, node, record));
 
 	ImGui::DestroyContext(context);
 }

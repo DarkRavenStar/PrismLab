@@ -56,14 +56,16 @@ Things to try:
 | hold a node, box or link drag at an edge of the canvas | pan toward that edge after 0.4 seconds there (beyond the edge at once), faster the closer the cursor is to it |
 | `Shift+A`, `Ctrl+P` | add a node, command palette |
 | `X`, `M` | delete, bypass |
+| `Ctrl+Delete`, `Ctrl+Backspace` | delete the selected nodes and keep the chains through them: what fed a removed node is linked to what that node fed, where the types fit; also in the Edit menu and the context menu |
 | `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | copy, cut and paste the selected nodes with the links among them; a paste lands at the pointer when it is over the graph, beside the originals otherwise; also in the Edit menu and the context menu |
 | `Shift+D` or `Ctrl+D` | duplicate the selected nodes; the clipboard stays as it is |
 | `Ctrl+J`, `Home`, `.` | frame the selection, fit all, fit the selection |
 | `Ctrl+Z`, `Ctrl+Shift+Z` | undo and redo; the History panel shows the undo tree and its branches |
 | click a node | the Inspector shows its inputs; edit a value and watch the node and the preview |
-| `Ctrl+N`, `Ctrl+O`, `Ctrl+S` | new material document, open a document, save it (the first save asks for a name, later ones write the same file; File > Save document as... picks another); not while a text field has the keyboard |
+| `F1` | list every key and mouse gesture of the editor; not while a text field has the keyboard or a question is open |
+| `Ctrl+N`, `Ctrl+O`, `Ctrl+S` | new material document, open a document, save it (the first save asks for a name, later ones write the same file; `Ctrl+Shift+S` or File > Save document as... picks another; a save over a file keeps what it held beside it, with `.bak` added to the name, replaced at every save); not while a text field has the keyboard |
 | File > Open recent | the last 10 documents opened or saved, newest first; kept in the user settings file |
-| File > Autosave | every 2 minutes by default, Off or another interval; unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings (with one more number when a file of that name is there already, so that no autosave of an earlier run is overwritten), which the Log names and the next save removes. The settings file field `m_AutosaveIntervalSeconds` takes any value (0 is off, at least 10 otherwise) |
+| File > Autosave | every 2 minutes by default, Off or another interval; unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings (with one more number when a file of that name is there already, so that no autosave of an earlier run is overwritten), which the Log names and the next save removes. When the editor did not close cleanly, the next start asks about an autosave that is newer than its document or belongs to a document that was never saved: Recover opens it as unsaved changes of that file and renames the autosave file for the new run (later autosaves write it again; when the document's file was written after the autosave, it is left alone and Save asks for a name), Discard ends the question and keeps the autosave file. The settings file field `m_AutosaveIntervalSeconds` takes any value (0 is off, at least 10 otherwise) |
 | left-drag on the material preview (Viewport panel) | sideways turns the shape, up and down tilts the view |
 | mouse wheel over the material preview, middle-button drag on it | zoom, pan (the pan stops while part of the shape is still in the picture) |
 | left-drag on the Model Viewer picture, mouse wheel over it | orbit the camera (the Orbit turn waits while the button is held), zoom |

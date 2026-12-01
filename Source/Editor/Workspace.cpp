@@ -11,7 +11,10 @@
 #include <cstring>
 #include <functional>
 #include <iterator>
+#include <span>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "Core/Log.h"
 #include "Editor/DocumentFile.h"
@@ -34,6 +37,7 @@
 
 #include "Ui/Theme.h"
 #include "Ui/Tooltip.h"
+#include "Ui/ValueDrag.h"
 #include "Undo/UndoHistory.h"
 
 namespace editor
@@ -143,10 +147,12 @@ namespace editor
 			LATER,
 			SHOW_HISTORY,
 			START_TOUR,
+			SHOW_SHORTCUTS,
 			FIT_ALL,
 			FIT_SELECTION,
 			SELECT_ALL,
 			DELETE_SELECTION,
+			DELETE_AND_RECONNECT,
 			CUT,
 			COPY,
 			PASTE,
@@ -219,6 +225,12 @@ namespace editor
 					"has unsaved changes.",
 			},
 			{
+				.m_Command = Command::SHOW_SHORTCUTS,
+				.m_Name = "Help: Keyboard shortcuts",
+				.m_Shortcut = "F1",
+				.m_Tooltip = "List every key and mouse gesture of the editor (F1).",
+			},
+			{
 				.m_Command = Command::ADD_NODE,
 				.m_Name = "Node: Add node...",
 				.m_Shortcut = "Shift+A",
@@ -229,6 +241,14 @@ namespace editor
 				.m_Name = "Node: Delete selection",
 				.m_Shortcut = "X",
 				.m_Tooltip = "Remove the selected link, or the selected frames and nodes with their links (X or Delete).",
+			},
+			{
+				.m_Command = Command::DELETE_AND_RECONNECT,
+				.m_Name = "Node: Delete and reconnect",
+				.m_Shortcut = "Ctrl+Delete",
+				.m_Tooltip =
+					"Remove the selected nodes and link what fed them to what they fed, where the types fit (Ctrl+Delete "
+					"or Ctrl+Backspace).",
 			},
 			{
 				.m_Command = Command::CUT,
@@ -381,8 +401,9 @@ namespace editor
 			{
 				.m_Command = Command::SAVE_DOCUMENT_AS,
 				.m_Name = "File: Save document as...",
-				.m_Shortcut = "",
-				.m_Tooltip = "Save the open material graph to another .prismdoc file, which Save then writes to.",
+				.m_Shortcut = "Ctrl+Shift+S",
+				.m_Tooltip =
+					"Save the open material graph to another .prismdoc file, which Save then writes to (Ctrl+Shift+S).",
 			},
 		};
 		static_assert(std::size(COMMANDS) == static_cast<std::size_t>(Command::COUNT));
@@ -480,6 +501,9 @@ namespace editor
 			case Command::START_TOUR:
 				StartDefaultTour(workspace);
 				break;
+			case Command::SHOW_SHORTCUTS:
+				workspace.m_IsShortcutsWindowOpen = true;
+				break;
 			case Command::FIT_ALL:
 				ui::FitView(canvas, document.View(), false);
 				break;
@@ -509,6 +533,20 @@ namespace editor
 				ui::ClearSelection(canvas);
 				break;
 			}
+			case Command::DELETE_AND_RECONNECT:
+				// With no node selected there is nothing to do, and a selected link or frame stays selected.
+				if (ui::SelectedNodeCount(canvas) > 0)
+				{
+					LogToWorkspace(
+						workspace,
+						LogLevel::INFO,
+						"Deleted %u node(s) and reconnected around them",
+						ui::SelectedNodeCount(canvas)
+					);
+					document.DeleteAndReconnect(canvas.m_IsNodeSelected);
+					ui::ClearSelection(canvas);
+				}
+				break;
 			case Command::CUT:
 				CutSelectedNodes(workspace);
 				break;
@@ -584,6 +622,7 @@ namespace editor
 				return workspace.m_Document->CanRedo();
 			case Command::DELETE_SELECTION:
 				return CanDeleteSelection(workspace);
+			case Command::DELETE_AND_RECONNECT:
 			case Command::CUT:
 			case Command::COPY:
 			case Command::DUPLICATE:
@@ -756,7 +795,7 @@ namespace editor
 				menuItem("Open document...", Command::OPEN_DOCUMENT, "Ctrl+O");
 				DrawRecentFilesMenu(workspace);
 				menuItem("Save document", Command::SAVE_DOCUMENT, "Ctrl+S");
-				menuItem("Save document as...", Command::SAVE_DOCUMENT_AS, "");
+				menuItem("Save document as...", Command::SAVE_DOCUMENT_AS, "Ctrl+Shift+S");
 				DrawAutosaveMenu(workspace);
 				ImGui::Separator();
 				menuItem("Import MaterialX...", Command::IMPORT_MATERIALX, "");
@@ -813,6 +852,7 @@ namespace editor
 				ImGui::Separator();
 				menuItem("Select all", Command::SELECT_ALL, "A");
 				menuItem("Delete", Command::DELETE_SELECTION, "X");
+				menuItem("Delete and reconnect", Command::DELETE_AND_RECONNECT, "Ctrl+Delete");
 				ImGui::EndMenu();
 			}
 			else
@@ -859,6 +899,7 @@ namespace editor
 					workspace.m_PaletteQuery[0] = '\0';
 				}
 				ui::ItemTooltip("Search the commands by name and run one (Ctrl+P).");
+				menuItem("Keyboard shortcuts", Command::SHOW_SHORTCUTS, "F1");
 				if (ImGui::BeginMenu("Tours"))
 				{
 					menuItem("Node editor basics", Command::START_TOUR, "");
@@ -868,7 +909,7 @@ namespace editor
 			}
 			else
 			{
-				ui::ItemTooltip("The command palette and the guided tours.");
+				ui::ItemTooltip("The command palette, the keyboard shortcuts and the guided tours.");
 			}
 			// right side: compile status chip
 			char chipText[96] = "Compile: not a material graph";
@@ -1135,11 +1176,15 @@ namespace editor
 				ImGui::SetNextItemWidth(fieldWidth);
 				ImGui::PushID(static_cast<int>(component));
 				f32 value = socket.m_Vector[component];
-				if (ImGui::DragFloat("##v", &value, 0.005f, 0.0f, 0.0f, COMPONENT_FIELD_FORMATS[component]))
+				const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
+				const bool isDragged =
+					ImGui::DragFloat("##v", &value, 0.005f, 0.0f, 0.0f, COMPONENT_FIELD_FORMATS[component]);
+				ui::EndValueDragWidget(dragInput);
+				if (isDragged)
 				{
 					workspace.m_Document->SetSocketComponent(socketIndex, component, value);
 				}
-				ui::ItemTooltip
+				ui::ValueDragTooltip
 				(
 					"Component of this unlinked input; drag to change it in steps of 0.005, double-click to type, "
 					"right-click to reset. No range limit."
@@ -1205,7 +1250,11 @@ namespace editor
 			else if (socket.m_Type == ui::SocketType::COLOR)
 			{
 				f32 channels[3] = { socket.m_Color.r, socket.m_Color.g, socket.m_Color.b };
-				if (ImGui::ColorEdit3("##c", channels, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel))
+				const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
+				const bool isPicked =
+					ImGui::ColorEdit3("##c", channels, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
+				ui::EndValueDragWidget(dragInput);
+				if (isPicked)
 				{
 					workspace.m_Document->SetSocketColor(socketIndex, { channels[0], channels[1], channels[2], 1.0f });
 				}
@@ -1223,11 +1272,14 @@ namespace editor
 			else if (socket.m_Type == ui::SocketType::INT)
 			{
 				int value = static_cast<int>(socket.m_Value);
-				if (ImGui::DragInt("##i", &value))
+				const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
+				const bool isDragged = ImGui::DragInt("##i", &value);
+				ui::EndValueDragWidget(dragInput);
+				if (isDragged)
 				{
 					workspace.m_Document->SetSocketValue(socketIndex, static_cast<f32>(value));
 				}
-				ui::ItemTooltip
+				ui::ValueDragTooltip
 				(
 					"Whole number of this unlinked input; drag to change it, double-click to type. No range limit."
 				);
@@ -1239,11 +1291,14 @@ namespace editor
 			else
 			{
 				f32 value = socket.m_Value;
-				if (ImGui::DragFloat("##f", &value, 0.005f, 0.0f, 0.0f, "%.3f"))
+				const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
+				const bool isDragged = ImGui::DragFloat("##f", &value, 0.005f, 0.0f, 0.0f, "%.3f");
+				ui::EndValueDragWidget(dragInput);
+				if (isDragged)
 				{
 					workspace.m_Document->SetSocketValue(socketIndex, value);
 				}
-				ui::ItemTooltip
+				ui::ValueDragTooltip
 				(
 					"Value of this unlinked input; drag to change it in steps of 0.005, double-click to type. No range "
 					"limit."
@@ -1479,6 +1534,13 @@ namespace editor
 					ImVec2(imageOrigin.x + size.x, imageOrigin.y + size.y)
 				);
 				title = "renderer";
+				const bool isShaderNotReady = slot.m_MaterialProgramState == render::MaterialProgramState::COMPILING ||
+					slot.m_MaterialProgramState == render::MaterialProgramState::FAILED;
+				const MaterialResult* material = workspace.m_Document->Material();
+				if (isShaderNotReady && material != nullptr)
+				{
+					title = MaterialGpuPreviewTitle(*material, slot.m_MaterialProgramState, slot.m_HasMaterialPipeline);
+				}
 			}
 			else
 			{
@@ -1505,7 +1567,7 @@ namespace editor
 								  encode(material->m_BaseColor[1]),
 								  encode(material->m_BaseColor[2]),
 								  1.0f };
-					title = MaterialPreviewTitle(*material);
+					title = MaterialGpuPreviewTitle(*material, slot.m_MaterialProgramState, slot.m_HasMaterialPipeline);
 				}
 				const ImVec2 center(origin.x + available.x * 0.5f, origin.y + available.y * 0.5f);
 				const f32 radius = std::max(std::min(available.x, available.y) * 0.36f, 10.0f);
@@ -1530,7 +1592,7 @@ namespace editor
 				(
 					ImVec2(origin.x + 12.0f, origin.y + available.y - 24.0f),
 					ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 150),
-					"CPU placeholder (no GPU preview available)"
+					MaterialPlaceholderFooter(slot.m_MaterialProgramState)
 				);
 			}
 			drawList->AddText
@@ -1714,6 +1776,10 @@ namespace editor
 			if (events.m_IsDeleteRequested)
 			{
 				RunCommand(workspace, Command::DELETE_SELECTION);
+			}
+			if (events.m_IsDeleteAndReconnectRequested)
+			{
+				RunCommand(workspace, Command::DELETE_AND_RECONNECT);
 			}
 			if (events.m_IsBypassRequested)
 			{
@@ -1913,6 +1979,11 @@ namespace editor
 					RunCommand(workspace, Command::DELETE_SELECTION);
 				}
 				ui::ItemTooltip(CommandTooltip(Command::DELETE_SELECTION));
+				if (ImGui::MenuItem("Delete and reconnect", "Ctrl+Delete", false, isOnNode))
+				{
+					RunCommand(workspace, Command::DELETE_AND_RECONNECT);
+				}
+				ui::ItemTooltip(CommandTooltip(Command::DELETE_AND_RECONNECT));
 				ImGui::EndPopup();
 			}
 			ApplyCanvasEvents(workspace, view);
@@ -2259,7 +2330,21 @@ namespace editor
 			workspace.m_IsPaletteOpen = keepOpen;
 		}
 
-		// Ctrl+S, Ctrl+O and Ctrl+N (ChooseFileShortcut). Open and new ask about unsaved changes like the menu items.
+		// `command` is one of the two save commands.
+		void RunSaveShortcut(Workspace& workspace, Command command)
+		{
+			if (IsCommandEnabled(workspace, command))
+			{
+				RunCommand(workspace, command);
+			}
+			else
+			{
+				LogToWorkspace(workspace, LogLevel::WARN, "Save: only a material graph can be saved");
+			}
+		}
+
+		// Ctrl+S, Ctrl+O and Ctrl+N (ChooseFileShortcut) and Ctrl+Shift+S. Open and new ask about unsaved changes like the
+		// menu items.
 		void HandleFileShortcuts(Workspace& workspace, bool isQuestionOpen)
 		{
 			const ImGuiIO& io = ImGui::GetIO();
@@ -2274,6 +2359,15 @@ namespace editor
 				.m_IsTextInputActive = io.WantTextInput,
 				.m_IsQuestionOpen = isQuestionOpen,
 			};
+			// ChooseFileShortcut takes chords of Ctrl alone.
+			const bool isSaveAsChord =
+				keys.m_IsControlDown && keys.m_IsShiftDown && !keys.m_IsAltDown && keys.m_WasSavePressed;
+			if (isSaveAsChord && !keys.m_IsTextInputActive && !keys.m_IsQuestionOpen)
+			{
+				RunSaveShortcut(workspace, Command::SAVE_DOCUMENT_AS);
+				return;
+			}
+
 			switch (ChooseFileShortcut(keys))
 			{
 			case FileShortcut::NEW_DOCUMENT:
@@ -2286,14 +2380,7 @@ namespace editor
 				}
 				break;
 			case FileShortcut::SAVE_DOCUMENT:
-				if (IsCommandEnabled(workspace, Command::SAVE_DOCUMENT))
-				{
-					RunCommand(workspace, Command::SAVE_DOCUMENT);
-				}
-				else
-				{
-					LogToWorkspace(workspace, LogLevel::WARN, "Save: only a material graph can be saved");
-				}
+				RunSaveShortcut(workspace, Command::SAVE_DOCUMENT);
 				break;
 			case FileShortcut::NONE:
 				break;
@@ -2305,12 +2392,18 @@ namespace editor
 			ImGuiIO& io = ImGui::GetIO();
 			const bool isTourQuestionOpen =
 				workspace.m_Tour.m_Status == TourStatus::NEEDS_SAVE_DECISION && !workspace.m_IsTourWaitingForSave;
-			HandleFileShortcuts(workspace, workspace.m_PendingDiscard != DiscardAction::NONE || isTourQuestionOpen);
+			const bool isQuestionOpen = workspace.m_PendingDiscard != DiscardAction::NONE || isTourQuestionOpen ||
+				!workspace.m_Autosave.m_RecoveryOffers.empty();
+			HandleFileShortcuts(workspace, isQuestionOpen);
 			// Undo behind a popup that asks about unsaved changes would change the document the popup asks about.
-			if (io.WantTextInput || workspace.m_PendingDiscard != DiscardAction::NONE || isTourQuestionOpen)
+			if (io.WantTextInput || isQuestionOpen)
 			{
 				workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed = false;
 				return;
+			}
+			if (ImGui::IsKeyPressed(ImGuiKey_F1, false))
+			{
+				RunCommand(workspace, Command::SHOW_SHORTCUTS);
 			}
 			// The Outliner runs before this and takes the history keys while it has focus: without this, one press would undo a
 			// scene edit and, unseen, a material-graph edit too.
@@ -2813,6 +2906,7 @@ namespace editor
 		}
 
 		constexpr const char* DISCARD_POPUP_TITLE = "Unsaved changes";
+		constexpr const char* RECOVERY_POPUP_TITLE = "Recover last session";
 
 		void ClearDiscardQuestion(Workspace& workspace)
 		{
@@ -2943,6 +3037,54 @@ namespace editor
 			{
 				ImGui::CloseCurrentPopup();
 			}
+			ImGui::EndPopup();
+		}
+
+		// The modal that offers the unsaved changes an earlier run left, one autosave file at a time. The questions about
+		// the open document come first.
+		void DrawRecoveryQuestion(Workspace& workspace)
+		{
+			const bool isTourQuestionOpen = workspace.m_Tour.m_Status == TourStatus::NEEDS_SAVE_DECISION;
+			if (workspace.m_Autosave.m_RecoveryOffers.empty() || workspace.m_PendingDiscard != DiscardAction::NONE ||
+				isTourQuestionOpen)
+			{
+				return;
+			}
+
+			if (!ImGui::IsPopupOpen(RECOVERY_POPUP_TITLE))
+			{
+				ImGui::OpenPopup(RECOVERY_POPUP_TITLE);
+			}
+
+			if (!ImGui::BeginPopupModal(RECOVERY_POPUP_TITLE, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+			{
+				return;
+			}
+
+			const RecoveryOffer& offer = workspace.m_Autosave.m_RecoveryOffers.front();
+			ImGui::TextUnformatted("The editor did not close cleanly. There are unsaved changes of:");
+			ImGui::TextUnformatted
+			(
+				offer.m_DocumentPath.empty() ? "a document that was never saved" : offer.m_DocumentPath.c_str()
+			);
+			ImGui::Spacing();
+			const bool isRecoverPressed = ImGui::Button("Recover");
+			ui::ItemTooltip("Open the autosaved content as unsaved changes. The file changes only when you save.");
+			ImGui::SameLine();
+			const bool isDiscardPressed = ImGui::Button("Discard");
+			ui::ItemTooltip("Do not ask about these changes again. The autosave file stays.");
+			// Both answers change the list `offer` is in: nothing reads it from here on.
+			if (isRecoverPressed)
+			{
+				RecoverAutosave(workspace);
+				ImGui::CloseCurrentPopup();
+			}
+			else if (isDiscardPressed)
+			{
+				DiscardRecoveryOffer(workspace);
+				ImGui::CloseCurrentPopup();
+			}
+
 			ImGui::EndPopup();
 		}
 
@@ -3083,6 +3225,38 @@ namespace editor
 		}
 		workspace.m_Log.push_back({ level, text });
 		workspace.m_ShouldScrollLogToEnd = true;
+	}
+
+	std::vector<ShortcutRow> CommandShortcutRows()
+	{
+		constexpr std::string_view AREA_SEPARATOR = ": "; // between the halves of a command's name
+		std::vector<ShortcutRow> rows;
+		rows.reserve(std::size(COMMANDS));
+		for (const CommandEntry& entry : COMMANDS)
+		{
+			const std::string_view name = entry.m_Name;
+			const std::size_t separator = name.find(AREA_SEPARATOR);
+			const bool hasArea = separator != std::string_view::npos;
+			rows.push_back
+			(
+				{
+					.m_Area = hasArea ? name.substr(0, separator) : std::string_view(),
+					.m_Keys = entry.m_Shortcut,
+					.m_Action = hasArea ? name.substr(separator + AREA_SEPARATOR.size()) : name,
+				}
+			);
+		}
+		return rows;
+	}
+
+	std::vector<ShortcutRow> KeyboardShortcutRows()
+	{
+		std::vector<ShortcutRow> rows = CommandShortcutRows();
+		std::erase_if(rows, [](const ShortcutRow& row) { return row.m_Keys.empty(); });
+		const std::span<const ShortcutRow> gestures = GestureShortcutRows();
+		rows.insert(rows.end(), gestures.begin(), gestures.end());
+		std::ranges::stable_sort(rows, {}, &ShortcutRow::m_Area);
+		return rows;
 	}
 
 	bool DrawPathMenuItem(const char* path)
@@ -3246,6 +3420,8 @@ namespace editor
 
 	void ReplaceDocument(Workspace& workspace, std::unique_ptr<IDocument> document)
 	{
+		// The changes of the document that goes are given up: no later start may offer them.
+		RemoveOwnRecoveryRecord(workspace, FindWrittenAutosave(workspace.m_Autosave, workspace.m_DocumentSerial));
 		workspace.m_Document = std::move(document);
 		++workspace.m_DocumentSerial;
 		workspace.m_DocumentPath.clear(); // Save must not write the new document over the old one's file
@@ -3514,8 +3690,15 @@ namespace editor
 		}
 		DrawSearchPopup(workspace);
 		DrawCommandPalette(workspace);
+		if (workspace.m_IsShortcutsWindowOpen)
+		{
+			const std::vector<ShortcutRow> shortcutRows = KeyboardShortcutRows();
+			DrawShortcutsWindow(workspace.m_IsShortcutsWindowOpen, shortcutRows);
+		}
+
 		DrawTourOverlay(workspace);
 		DrawDiscardQuestion(workspace);
+		DrawRecoveryQuestion(workspace);
 		++workspace.m_FrameIndex;
 	}
 } // namespace editor

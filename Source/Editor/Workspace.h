@@ -18,6 +18,7 @@
 #ifdef PRISMLAB_WITH_ENTITIES
 #include "Editor/SchedulePanel.h"
 #endif
+#include "Editor/Shortcuts.h"
 #include "Editor/StressPanel.h"
 #include "Editor/Tour.h"
 #include "Editor/ViewportSlot.h"
@@ -148,6 +149,8 @@ namespace editor
 		char m_PaletteQuery[64] = "";
 		i32 m_PaletteIndex = 0;
 
+		bool m_IsShortcutsWindowOpen = false; // Shortcuts.h
+
 		bool m_IsContextMenuOpen = false;
 		u32 m_ContextMenuNode = ui::INVALID_INDEX;
 		u32 m_ContextMenuSocket = ui::INVALID_INDEX; // input whose value field the menu was opened on
@@ -202,6 +205,12 @@ namespace editor
 	// moves and goes into it in one undo step. A refused insert writes a warning to the log and is an ordinary move,
 	// unless the document has moved the node already: it is never moved twice.
 	void ApplyNodeMove(Workspace& workspace, const ui::CanvasEvents& events);
+	// The commands of the command palette as shortcut rows: area and action are the two halves of the name "Area: Action",
+	// the keys are "" for a command without a shortcut.
+	std::vector<ShortcutRow> CommandShortcutRows();
+	// Every binding the "Keyboard shortcuts" window lists: the commands that have a shortcut and GestureShortcutRows,
+	// the rows of one area together.
+	std::vector<ShortcutRow> KeyboardShortcutRows();
 	// A menu item that shows `path` as it is written, "##" included. Returns whether it was chosen in this frame.
 	bool DrawPathMenuItem(const char* path);
 	// True when "Delete selection" has something to remove: a selected node or a selected frame.

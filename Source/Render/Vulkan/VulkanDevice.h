@@ -34,7 +34,7 @@ namespace render
 {
 	namespace vulkan
 	{
-		// Uniform pushes of one frame: the frame-data ring at creation, and the size it never grows beyond.
+		// Uniform pushes of one frame: a slot's frame-data ring at creation, and the size it never grows beyond.
 		constexpr u32 FRAME_DATA_RING_BYTES = 8u * 1024u * 1024u;
 		constexpr u32 MAX_FRAME_DATA_RING_BYTES = 256u * 1024u * 1024u;
 		// Rollovers between two waits. Each replaced ring is held until the GPU has finished with it, so this bounds what a frame
@@ -45,8 +45,8 @@ namespace render
 		constexpr u32 CACHED_DESCRIPTOR_SETS = 4096; // rows of the resource-set cache
 		constexpr u32 FRAME_DESCRIPTOR_SETS = 4096; // sets of each pool for sets that live one frame
 		constexpr u32 SHADER_STAGE_COUNT = 3; // vertex, fragment, compute (StageIndex)
-		// Uniform-only set layouts that can exist (a stage and a count of uniform slots), each with one set in the pool of the
-		// frame-data ring.
+		// Uniform-only set layouts that can exist (a stage and a count of uniform slots), each with one set in the pool of
+		// every frame-data ring.
 		constexpr u32 UNIFORM_ONLY_SET_CAPACITY = SHADER_STAGE_COUNT * MAX_UNIFORM_SLOTS;
 		constexpr u32 MAX_COMMAND_BUFFERS_PER_FRAME = 16;
 		// Timestamp queries of one frame slot: frame begin/end, then begin/end per scope.
@@ -135,8 +135,9 @@ namespace render
 		{
 			SetLayoutKey m_Key;
 			VkDescriptorSetLayout m_Layout = VK_NULL_HANDLE;
-			// Uniform-only layouts: one set over the frame-data ring, written anew when the ring grows.
-			VkDescriptorSet m_UniformSet = VK_NULL_HANDLE;
+			// Uniform-only layouts: one set per frame slot with objects, indexed by the slot, over that slot's frame-data ring.
+			// A slot's set is written anew when its ring is replaced.
+			VkDescriptorSet m_UniformSet[FRAME_SLOT_COUNT] = {};
 		};
 
 		struct VulkanGraphicsPipeline
@@ -196,8 +197,8 @@ namespace render
 		};
 
 		// The buffer uniform pushes are bumped into (persistently mapped, written by the CPU) and the pool of the uniform-only
-		// sets that point at it. Another ring replaces all of it: a larger one (GrowFrameDataRing) or, when it cannot grow, a
-		// fresh one of the same size (RollOverFrameDataRing).
+		// sets that point at it. Each frame slot has its own. Another ring replaces all of it: a larger one
+		// (GrowFrameDataRing) or, when it cannot grow, a fresh one of the same size (RollOverFrameDataRing).
 		struct FrameDataRing
 		{
 			VkBuffer m_Buffer = VK_NULL_HANDLE;
@@ -241,8 +242,8 @@ namespace render
 			u32 m_UsedCommandBuffers = 0;
 		};
 
-		// What one frame slot (FrameSlots.h) records with. BeginVulkanFrame starts the current slot's objects over; the other
-		// slot's stay as its frame left them. The upload ring and the frame-data ring are shared by the slots.
+		// What one frame slot (FrameSlots.h) records with and writes into. BeginVulkanFrame starts the current slot's objects
+		// and rings over; the other slot's stay as its frame left them.
 		struct VulkanFrameSlot
 		{
 			FrameCommands m_GraphicsCommands;
@@ -250,6 +251,13 @@ namespace render
 			// Pools of the sets the cache cannot take (the open frame has used every row): they live until the slot's next
 			// BeginFrame resets them. A pool is added when the earlier ones are full, and kept for later frames.
 			std::vector<VkDescriptorPool> m_FramePools;
+			// Frame data: uniform pushes, bump-allocated, host-visible, read through dynamic uniform descriptors.
+			FrameDataRing m_FrameData;
+			// Upload ring: UPLOAD_RING_BYTES, persistently mapped. While the slot is the current one,
+			// Device::m_UploadRingMemory is m_UploadRingMemory.
+			VkBuffer m_UploadRing = VK_NULL_HANDLE;
+			VmaAllocation m_UploadRingAllocation = nullptr;
+			u8* m_UploadRingMemory = nullptr;
 			u32 m_TimestampFirstQuery = 0; // the slot's TIMESTAMP_QUERY_COUNT queries of VulkanDevice::m_TimestampPool
 		};
 
@@ -316,9 +324,7 @@ namespace render
 			OffsetAllocator::Allocator* m_TextureIndices = nullptr;
 			OffsetAllocator::Allocator* m_BufferIndices = nullptr;
 
-			// Frame data: uniform pushes, bump-allocated, host-visible, read through dynamic uniform descriptors.
-			FrameDataRing m_FrameData;
-			u32 m_FrameDataOffset = 0; // bytes the open frame has used
+			u32 m_FrameDataOffset = 0; // bytes the open frame has used of its slot's frame-data ring
 			u32 m_FrameDataRolloverCount = 0; // since the frame began or the last recycle, at most MAX_FRAME_DATA_ROLLOVERS
 			// Work of the open frame is missing (a uniform push found no room after growth and rollover, or a submission was
 			// refused): EndFrame returns false and copies out no readback.
@@ -327,10 +333,6 @@ namespace render
 			VulkanFaults m_Faults;
 			// The layout changes of the command buffer being recorded, emptied when it is submitted.
 			std::vector<RecordedLayoutChange> m_RecordedLayoutChanges;
-
-			// Upload ring (Device::m_UploadRingMemory points into it).
-			VkBuffer m_UploadRing = VK_NULL_HANDLE;
-			VmaAllocation m_UploadRingAllocation = nullptr;
 
 			// Timestamps.
 			VkQueryPool m_TimestampPool = VK_NULL_HANDLE; // FRAME_SLOT_COUNT ranges of TIMESTAMP_QUERY_COUNT queries
@@ -381,6 +383,13 @@ namespace render
 			std::vector<VkBufferMemoryBarrier2> m_PlannedBufferBarriers;
 		};
 
+		// The frame-data ring of the open (or last) frame's slot: pushes write it, and the uniform sets bound for that slot
+		// read it.
+		inline FrameDataRing& GetCurrentFrameDataRing(VulkanDevice& vk)
+		{
+			return vk.m_FrameSlots[vk.m_CurrentFrameSlot].m_FrameData;
+		}
+
 		enum StageIndex : u32
 		{
 			STAGE_VERTEX = 0,
@@ -429,13 +438,13 @@ namespace render
 		void SetObjectName(const VulkanDevice& vk, VkObjectType type, u64 object, const char* name);
 		// Appends a pool to the slot's m_FramePools; false when it cannot be created.
 		bool AddFrameDescriptorPool(VulkanDevice& vk, VulkanFrameSlot& slot);
-		// Replaces the frame-data ring by one that holds `requiredBytes`, with the uniform sets over it, and marks the stages'
-		// uniforms to be bound again. The slots keep their offsets and data. The old ring and its sets go after the frame's wait.
-		// False, with the old ring still in place, when that is more than MAX_FRAME_DATA_RING_BYTES or a Vulkan object cannot
-		// be created.
+		// Replaces the current slot's frame-data ring by one that holds `requiredBytes`, with that slot's uniform sets over it,
+		// and marks the stages' uniforms to be bound again. The uniform slots keep their offsets and data. The old ring and its
+		// sets go after the frame's wait; the other frame slots keep theirs. False, with the old ring still in place, when that
+		// is more than MAX_FRAME_DATA_RING_BYTES or a Vulkan object cannot be created.
 		bool GrowFrameDataRing(VulkanDevice& vk, u64 requiredBytes);
-		// The same replacement at the current capacity, with every stage's slots packed at the new ring's start: the way on
-		// when the ring cannot grow. False, with the old ring still in place, when the frame has had
+		// The same replacement at the current capacity, with every stage's uniform slots packed at the new ring's start: the
+		// way on when the ring cannot grow. False, with the old ring still in place, when the frame has had
 		// MAX_FRAME_DATA_ROLLOVERS, a Vulkan object cannot be created or the slots do not fit.
 		bool RollOverFrameDataRing(VulkanDevice& vk);
 		VkFormat ToVulkanFormat(TextureFormat format);
@@ -450,8 +459,8 @@ namespace render
 		bool BeginVulkanFrame(Device& device);
 		bool EndVulkanFrame(Device& device); // copies Device::m_TextureReadbacks and m_BufferReadbacks, submits, waits
 		void FlushVulkanUploads(Device& device);
-		// The upload ring is full: record the pending copies, submit, wait, reset the slot's command pool, start a new command
-		// buffer and the ring over. False when the submit, the wait or the new command buffer failed (the upload is then
+		// The current slot's upload ring is full: record the pending copies, submit, wait, reset the slot's command pool, start a
+		// new command buffer and the ring over. False when the submit, the wait or the new command buffer failed (the upload is then
 		// refused).
 		bool RecycleVulkanUploadRing(Device& device);
 		bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc);

@@ -100,8 +100,9 @@ namespace undo
 	// The object a byte patch targets (generic apply), from the change's target index and generation. Null function: the
 	// bound context itself is the object, described by DomainBinding::m_ObjectSize and m_ObjectType.
 	using ResolveTargetFunction = PatchTarget (*)(void* context, const UndoChange& change);
-	// Called for every change the history forgets (ClearHistory, CancelStep), after it was reverted when it was applied:
-	// the place to release what only the history kept alive (the graph frees retired rows here). Optional.
+	// Called for every change the history forgets (ClearHistory, CancelStep), after it was reverted when it was applied,
+	// and for the changes of a step DropUnchangedStep takes out, whose two sides are equal: the place to release what
+	// only the history kept alive (the graph frees retired rows here). Optional.
 	using ReleaseChangeFunction = void (*)(void* context, const UndoHistory& history, const UndoChange& change);
 
 	// A kind of data that can be undone, as a static constant (`constexpr undo::ChangeDomain GRAPH_CHANGES = {...}`).
@@ -247,7 +248,7 @@ namespace undo
 	// steps dropped.
 	u32 PruneHistory(UndoHistory& history, std::span<const DomainBinding> bindings);
 	// True when `change`, a row of history.m_Changes, belongs to a step between the root and the current state. For a
-	// m_Release called while m_IsPruning is set (ClearHistory and CancelStep forget every change they pass).
+	// m_Release called while m_IsPruning is set (the other callers of m_Release forget every change they pass).
 	bool IsChangeApplied(const UndoHistory& history, const UndoChange& change);
 
 	// ---- Recording -----------------------------------------------------------------------------------------------------
@@ -270,6 +271,14 @@ namespace undo
 	bool IsStepOpen(const UndoHistory& history);
 	// Ends a drag: the current step no longer merges with the next edit of the same key (mouse release, a tour step).
 	void EndCoalescing(UndoHistory& history);
+	// Takes the current step out of the tree when every byte it wrote ends on the value it had before the step, as after a
+	// cancelled drag: call it before EndCoalescing. Only a step that can still merge with another edit is looked at: one
+	// with a coalescing key, the newest one, without branches and not saved. Nothing is written, as the data is as before
+	// already. For a domain with its own m_Apply that takes old bytes that say what REVERT leaves and new bytes that say
+	// what APPLY leaves; a change of such a domain without any byte keeps the step. Every domain of the step must be
+	// bound: each change is passed to its m_Release. Redo then follows the branch it followed before the step was made.
+	// True when the step was dropped; otherwise, also while a step is open, nothing changes.
+	bool DropUnchangedStep(UndoHistory& history, std::span<const DomainBinding> bindings);
 	// Appends one change to the open step; with no step open, it is its own step labelled `desc.m_Path`. In a reopened
 	// (coalescing) step a change with the same domain, op, target, offset and encoding gets the new bytes instead (its old
 	// bytes stay). Byte patches (as many old bytes as new ones) may cover another range in each edit: one inside an earlier

@@ -23,6 +23,7 @@
 #include "doctest/doctest.h"
 
 #include "Editor/DocumentFile.h"
+#include "Editor/FileHandling.h"
 #include "Editor/GraphDocument.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/MaterialXFile.h"
@@ -151,6 +152,22 @@ namespace
 			}
 		}
 		return ui::INVALID_INDEX;
+	}
+
+	bool HasLink(const IDocument& document, u32 outputSocket, u32 inputSocket)
+	{
+		return FindLinkIndex(document, outputSocket, inputSocket) != ui::INVALID_INDEX;
+	}
+
+	// One mark per node of the view, set for the nodes in `nodes`.
+	std::vector<u8> MarkNodes(const IDocument& document, const std::vector<u32>& nodes)
+	{
+		std::vector<u8> marks(document.View().m_Nodes.size(), 0);
+		for (const u32 node : nodes)
+		{
+			marks[node] = 1;
+		}
+		return marks;
 	}
 
 	std::unique_ptr<MaterialDocument> MakePbr()
@@ -589,6 +606,21 @@ TEST_CASE("PreviewTitleNamesALastGoodCompileOnlyWhenThereIsOne")
 	CHECK(std::string(MaterialPreviewTitle(*document->Material())) == "material (last good compile)");
 }
 
+TEST_CASE("MaterialGpuPreviewWordsCoverEveryProgramState")
+{
+	MaterialResult result;
+	result.m_IsOk = true;
+	CHECK(std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::EMPTY, false)) == "material result");
+	CHECK(std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::COMPILING, false)) == "shader compiling");
+	CHECK(std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::READY, true)) == "material result");
+	CHECK(std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::FAILED, false)) == "shader failed");
+	CHECK(std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::FAILED, true)) == "shader failed (showing the last good one)");
+	CHECK(std::string(MaterialPlaceholderFooter(render::MaterialProgramState::EMPTY)) == "CPU placeholder (no GPU preview available)");
+	CHECK(std::string(MaterialPlaceholderFooter(render::MaterialProgramState::COMPILING)) == "CPU placeholder (shader compiling)");
+	CHECK(std::string(MaterialPlaceholderFooter(render::MaterialProgramState::READY)) == "CPU placeholder (no GPU preview available)");
+	CHECK(std::string(MaterialPlaceholderFooter(render::MaterialProgramState::FAILED)) == "CPU placeholder (shader failed)");
+}
+
 TEST_CASE("MockDocumentAppliesFieldEdits")
 {
 	std::unique_ptr<IDocument> mock = MakeSceneWithBackend("showcase", false);
@@ -619,6 +651,47 @@ TEST_CASE("MockDocumentDragIsOneUndoStep")
 	REQUIRE(mock->Undo()); // all frames of the drag are one step
 	CHECK(mock->View().m_Sockets[0].m_Value == start);
 	CHECK(!mock->CanUndo());
+}
+
+// A cancelled drag reports its starting value again, and a drag may also simply end there: neither is an edit.
+TEST_CASE("AValueDragThatEndsOnItsStartLeavesNoUndoStepInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 node = document->AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
+		const ui::NodeRow row = document->View().m_Nodes[node];
+		const u32 scale = row.m_FirstSocket + row.m_OutputCount + MAPPING_SCALE_INPUT;
+		const auto component = [&](u32 index) { return document->View().m_Sockets[scale].m_Vector[index]; };
+		const auto stepCount = [&]() { return undo::StepCount(*document->History()); };
+		document->SetSocketComponent(scale, 0, 4.0f);
+		document->EndCoalescing();
+		REQUIRE(document->Undo()); // leaves a branch for Redo
+		document->MarkSaved();
+		const u32 steps = stepCount();
+
+		// Frames that differ in different bytes of the float, so the step holds more than one patch.
+		for (const f32 value : { 2.0f, 2.0000002f, 3.5f, 1.0f })
+		{
+			document->SetSocketComponent(scale, 1, value);
+		}
+		CHECK(stepCount() == steps + 1);
+		document->EndCoalescing();
+		CHECK(stepCount() == steps);
+		CHECK(component(1) == 1.0f);
+		CHECK(!document->IsModified());
+		REQUIRE(document->Redo()); // the branch from before the drag
+		CHECK(component(0) == 4.0f);
+
+		document->SetSocketComponent(scale, 1, 2.0f);
+		document->SetSocketComponent(scale, 1, 3.0f);
+		document->EndCoalescing();
+		CHECK(stepCount() == steps + 1); // a drag that ends elsewhere stays
+		REQUIRE(document->Undo());
+		CHECK(component(1) == 1.0f);
+	}
 }
 
 TEST_CASE("ResetToDefaultIsOneUndoStepInBothDocuments")
@@ -852,19 +925,109 @@ TEST_CASE("DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten")
 		CHECK(!SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH.c_str(), &error));
 		CHECK(error.find("cannot write") != std::string::npos);
 		CHECK(ReadTextFile(ATOMIC_SAVE_PATH.c_str()) == saved);
+		CHECK(!std::filesystem::exists(ATOMIC_SAVE_PATH + BACKUP_FILE_SUFFIX));
 		SetSaveBlocked(std::filesystem::path(ATOMIC_SAVE_PATH), false);
 		RemoveTemporaryFiles(ATOMIC_SAVE_FOLDER);
 	}
 
-	// With the way clear the save goes through and nothing is left beside it; the file loads and saves to the same bytes.
+	// With the way clear the save goes through and leaves only the backup beside it; the file loads and saves to the same
+	// bytes.
 	REQUIRE(SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH.c_str(), &error));
-	CHECK(CountEntries(ATOMIC_SAVE_FOLDER) == 1);
+	CHECK(CountEntries(ATOMIC_SAVE_FOLDER) == 2);
 	std::unique_ptr<MaterialDocument> loaded = LoadDocumentFile(registry, ATOMIC_SAVE_PATH.c_str(), &error);
 	REQUIRE(loaded != nullptr);
 	const std::string written = ReadTextFile(ATOMIC_SAVE_PATH.c_str());
 	REQUIRE(SaveDocumentFile(registry, *loaded, ATOMIC_SAVE_PATH.c_str(), &error));
 	CHECK(ReadTextFile(ATOMIC_SAVE_PATH.c_str()) == written); // load, save, byte-compare round trip
 	std::filesystem::remove_all(ATOMIC_SAVE_FOLDER);
+}
+
+TEST_CASE("AFailedSaveRestoresTheBackupOnlyAsFarAsItChangedIt")
+{
+	CHECK(ChooseBackupRestore(false, false) == BackupRestoreOp::NONE);
+	CHECK(ChooseBackupRestore(false, true) == BackupRestoreOp::REMOVE_NEW_BACKUP);
+	CHECK(ChooseBackupRestore(true, false) == BackupRestoreOp::RESTORE_SET_ASIDE_BACKUP);
+	CHECK(ChooseBackupRestore(true, true) == BackupRestoreOp::RESTORE_SET_ASIDE_BACKUP);
+}
+
+TEST_CASE("EverySaveKeepsThePreviousFileAsTheBackup")
+{
+	std::unique_ptr<MaterialDocument> document = MakePbr();
+	REQUIRE(document != nullptr);
+	const reflect::Registry& registry = TestRegistry();
+	std::string error;
+	const std::string folder = UniqueTestFolder("document_tests_backup");
+	const std::string path = folder + "/backup.prismdoc";
+	const std::string backupPath = path + BACKUP_FILE_SUFFIX;
+	const bool wasCreated = std::filesystem::create_directory(folder);
+	REQUIRE(wasCreated);
+	REQUIRE(SaveDocumentFile(registry, *document, path.c_str(), &error));
+	CHECK(!std::filesystem::exists(backupPath)); // a new file has nothing to keep
+	const std::string first = ReadTextFile(path.c_str());
+
+	const std::vector<u8> none;
+	const ui::FieldEdit firstWidth = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
+	document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&firstWidth, 1));
+	REQUIRE(SaveDocumentFile(registry, *document, path.c_str(), &error));
+	const std::string second = ReadTextFile(path.c_str());
+	REQUIRE(second != first);
+	CHECK(ReadTextFile(backupPath.c_str()) == first);
+
+	// Saved without an edit: the backup is replaced all the same.
+	REQUIRE(SaveDocumentFile(registry, *document, path.c_str(), &error));
+	CHECK(ReadTextFile(backupPath.c_str()) == second);
+	CHECK(CountEntries(folder) == 2);
+	std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("AFailedSaveLeavesTheFileAndItsBackupAsTheyWere")
+{
+	std::unique_ptr<MaterialDocument> document = MakePbr();
+	REQUIRE(document != nullptr);
+	const reflect::Registry& registry = TestRegistry();
+	std::string error;
+	const std::string folder = UniqueTestFolder("document_tests_backup_failure");
+	const std::string path = folder + "/backup.prismdoc";
+	const std::string backupPath = path + BACKUP_FILE_SUFFIX;
+	const std::string setAsidePath = path + SET_ASIDE_BACKUP_SUFFIX + "." + std::to_string(CurrentProcessNumber());
+	const bool wasCreated = std::filesystem::create_directory(folder);
+	REQUIRE(wasCreated);
+	REQUIRE(SaveDocumentFile(registry, *document, path.c_str(), &error));
+	const std::vector<u8> none;
+	const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
+	document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&width, 1));
+	REQUIRE(SaveDocumentFile(registry, *document, path.c_str(), &error));
+	const std::string saved = ReadTextFile(path.c_str());
+	const std::string backup = ReadTextFile(backupPath.c_str());
+	REQUIRE(saved != backup);
+
+	// The old backup cannot step aside: a folder that is not empty has the name it would take.
+	const bool wasBlocked = std::filesystem::create_directories(setAsidePath + "/taken");
+	REQUIRE(wasBlocked);
+	CHECK(!SaveDocumentFile(registry, *document, path.c_str(), &error));
+	CHECK(ReadTextFile(path.c_str()) == saved);
+	CHECK(ReadTextFile(backupPath.c_str()) == backup);
+	std::filesystem::remove_all(setAsidePath);
+
+	// The new content cannot be written: on Windows after the new backup was, elsewhere before.
+	if (CanBlockSaves())
+	{
+		SetSaveBlocked(std::filesystem::path(path), true);
+		CHECK(!SaveDocumentFile(registry, *document, path.c_str(), &error));
+		CHECK(ReadTextFile(path.c_str()) == saved);
+		CHECK(ReadTextFile(backupPath.c_str()) == backup);
+		CHECK(!std::filesystem::exists(setAsidePath));
+		SetSaveBlocked(std::filesystem::path(path), false);
+	}
+
+	// The name without this process's number belongs to no save of it: what is there neither stops one nor goes.
+	const std::string sharedPath = path + SET_ASIDE_BACKUP_SUFFIX;
+	REQUIRE(std::filesystem::create_directories(sharedPath + "/taken"));
+	REQUIRE(SaveDocumentFile(registry, *document, path.c_str(), &error));
+	CHECK(std::filesystem::exists(sharedPath + "/taken"));
+	CHECK(!std::filesystem::exists(setAsidePath));
+
+	std::filesystem::remove_all(folder);
 }
 
 TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
@@ -1796,4 +1959,163 @@ TEST_CASE("ANodeInAReusedSlotGetsAKeyOfItsOwn")
 
 	REQUIRE(isSlotReused);
 	CHECK(document.View().m_Nodes[added].m_Key != deletedKey);
+}
+
+// In the "delete and reconnect" cases the removed nodes are added last, so the kept ones keep their view indices.
+TEST_CASE("DeleteAndReconnectKeepsAChainAcrossTheRemovedMiddleNodeInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 first = document->AddNode(FindNodeType("Math"), { 0.0f, 0.0f });
+		const u32 last = document->AddNode(FindNodeType("Math"), { 600.0f, 0.0f });
+		const u32 middle = document->AddNode(FindNodeType("Math"), { 300.0f, 0.0f });
+		REQUIRE(document->Connect(FirstOutput(*document, first), InputAt(*document, middle, 0)));
+		REQUIRE(document->Connect(FirstOutput(*document, middle), InputAt(*document, last, 1)));
+
+		document->DeleteAndReconnect(MarkNodes(*document, { middle }));
+
+		REQUIRE(document->View().m_Nodes.size() == 2);
+		REQUIRE(document->View().m_Links.size() == 1);
+		CHECK(HasLink(*document, FirstOutput(*document, first), InputAt(*document, last, 1)));
+	}
+}
+
+TEST_CASE("DeleteAndReconnectWalksThroughTwoRemovedNodesInARowInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 first = document->AddNode(FindNodeType("Math"), { 0.0f, 0.0f });
+		const u32 last = document->AddNode(FindNodeType("Math"), { 900.0f, 0.0f });
+		const u32 second = document->AddNode(FindNodeType("Math"), { 300.0f, 0.0f });
+		const u32 third = document->AddNode(FindNodeType("Math"), { 600.0f, 0.0f });
+		// The chain goes through the second input of the first removed node: its first input has no link.
+		REQUIRE(document->Connect(FirstOutput(*document, first), InputAt(*document, second, 1)));
+		REQUIRE(document->Connect(FirstOutput(*document, second), InputAt(*document, third, 0)));
+		REQUIRE(document->Connect(FirstOutput(*document, third), InputAt(*document, last, 0)));
+
+		document->DeleteAndReconnect(MarkNodes(*document, { second, third }));
+
+		REQUIRE(document->View().m_Nodes.size() == 2);
+		REQUIRE(document->View().m_Links.size() == 1);
+		CHECK(HasLink(*document, FirstOutput(*document, first), InputAt(*document, last, 0)));
+	}
+}
+
+TEST_CASE("DeleteAndReconnectDropsALinkWhoseDestinationRefusesEverySourceInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 value = document->AddNode(FindNodeType("Value"), { 0.0f, 0.0f });
+		const u32 output = document->AddNode(FindNodeType("Material Output"), { 600.0f, 0.0f });
+		const u32 emission = document->AddNode(FindNodeType("Emission"), { 300.0f, 0.0f });
+		// A number may feed the strength of the emission, but not the surface that the emission feeds.
+		REQUIRE(document->Connect(FirstOutput(*document, value), InputAt(*document, emission, 1)));
+		REQUIRE(document->Connect(FirstOutput(*document, emission), InputAt(*document, output, 0)));
+
+		document->DeleteAndReconnect(MarkNodes(*document, { emission }));
+
+		CHECK(document->View().m_Nodes.size() == 2);
+		CHECK(document->View().m_Links.empty());
+	}
+}
+
+TEST_CASE("DeleteAndReconnectTakesTheFirstInputInSocketOrderThatTheDestinationAcceptsInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 value = document->AddNode(FindNodeType("Value"), { 0.0f, 0.0f });
+		const u32 emission = document->AddNode(FindNodeType("Emission"), { 0.0f, 200.0f });
+		const u32 diffuse = document->AddNode(FindNodeType("Diffuse BSDF"), { 0.0f, 400.0f });
+		const u32 output = document->AddNode(FindNodeType("Material Output"), { 600.0f, 0.0f });
+		const u32 mix = document->AddNode(FindNodeType("Mix Shader"), { 300.0f, 0.0f });
+		// The links are made last input first: the order of the sockets decides, not the order of the links.
+		REQUIRE(document->Connect(FirstOutput(*document, diffuse), InputAt(*document, mix, 2)));
+		REQUIRE(document->Connect(FirstOutput(*document, emission), InputAt(*document, mix, 1)));
+		REQUIRE(document->Connect(FirstOutput(*document, value), InputAt(*document, mix, 0)));
+		REQUIRE(document->Connect(FirstOutput(*document, mix), InputAt(*document, output, 0)));
+
+		document->DeleteAndReconnect(MarkNodes(*document, { mix }));
+
+		REQUIRE(document->View().m_Links.size() == 1);
+		CHECK(HasLink(*document, FirstOutput(*document, emission), InputAt(*document, output, 0)));
+	}
+}
+
+TEST_CASE("DeleteAndReconnectFeedsEveryDestinationOfARemovedNodeInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 source = document->AddNode(FindNodeType("Math"), { 0.0f, 0.0f });
+		const u32 math = document->AddNode(FindNodeType("Math"), { 600.0f, 0.0f });
+		const u32 mixColor = document->AddNode(FindNodeType("Mix Color"), { 600.0f, 200.0f });
+		const u32 middle = document->AddNode(FindNodeType("Math"), { 300.0f, 0.0f });
+		REQUIRE(document->Connect(FirstOutput(*document, source), InputAt(*document, middle, 0)));
+		REQUIRE(document->Connect(FirstOutput(*document, middle), InputAt(*document, math, 0)));
+		// A number into a colour input: the new link needs the same conversion.
+		REQUIRE(document->Connect(FirstOutput(*document, middle), InputAt(*document, mixColor, 1)));
+
+		document->DeleteAndReconnect(MarkNodes(*document, { middle }));
+
+		REQUIRE(document->View().m_Links.size() == 2);
+		CHECK(HasLink(*document, FirstOutput(*document, source), InputAt(*document, math, 0)));
+		CHECK(HasLink(*document, FirstOutput(*document, source), InputAt(*document, mixColor, 1)));
+	}
+}
+
+TEST_CASE("DeleteAndReconnectIsOneUndoStepThatRedoRepeatsInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 first = document->AddNode(FindNodeType("Math"), { 0.0f, 0.0f });
+		const u32 last = document->AddNode(FindNodeType("Math"), { 600.0f, 0.0f });
+		const u32 middle = document->AddNode(FindNodeType("Math"), { 300.0f, 0.0f });
+		REQUIRE(document->Connect(FirstOutput(*document, first), InputAt(*document, middle, 0)));
+		REQUIRE(document->Connect(FirstOutput(*document, middle), InputAt(*document, last, 0)));
+		const u32 steps = undo::StepCount(*document->History());
+
+		document->DeleteAndReconnect(MarkNodes(*document, {})); // nothing marked: no step
+		CHECK(undo::StepCount(*document->History()) == steps);
+
+		document->DeleteAndReconnect(MarkNodes(*document, { middle }));
+		CHECK(undo::StepCount(*document->History()) == steps + 1);
+		CHECK(std::string(document->UndoLabel()) == DELETE_AND_RECONNECT_STEP_LABEL);
+
+		ui::CanvasState canvas;
+		NavigationSnapshot beforeUndo;
+		CaptureNavigationSnapshot(beforeUndo, document->View(), canvas);
+		REQUIRE(document->Undo());
+		SelectNavigationChanges(beforeUndo, document->View(), canvas);
+		REQUIRE(document->View().m_Nodes.size() == 3);
+		REQUIRE(document->View().m_Links.size() == 2);
+		CHECK(HasLink(*document, FirstOutput(*document, first), InputAt(*document, middle, 0)));
+		CHECK(HasLink(*document, FirstOutput(*document, middle), InputAt(*document, last, 0)));
+		// As after undoing Delete, the selection is what came back or got its link back.
+		REQUIRE(canvas.m_IsNodeSelected.size() == 3);
+		CHECK(canvas.m_IsNodeSelected[first] == 0);
+		CHECK(canvas.m_IsNodeSelected[last] == 1);
+		CHECK(canvas.m_IsNodeSelected[middle] == 1);
+
+		REQUIRE(document->Redo());
+		REQUIRE(document->View().m_Nodes.size() == 2);
+		REQUIRE(document->View().m_Links.size() == 1);
+		CHECK(HasLink(*document, FirstOutput(*document, first), InputAt(*document, last, 0)));
+	}
 }

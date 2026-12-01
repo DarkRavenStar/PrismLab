@@ -420,6 +420,7 @@ namespace render
 		bool m_OwnsVideoSubsystem = false;
 
 		// Temporary upload ring: persistent CPU-visible memory, mapped for the frame, written by bump allocation.
+		// The native Vulkan backend has one ring per frame slot: m_UploadRingMemory is the current slot's.
 		SDL_GPUTransferBuffer* m_UploadRing = nullptr; // SDL GPU backend
 		u8* m_UploadRingMemory = nullptr;
 		u32 m_UploadRingOffset = 0;

@@ -299,7 +299,7 @@ namespace render
 					DropRecording(vk);
 					return false;
 				}
-				FlushMapped(vk, vk.m_FrameData.m_Allocation, 0, vk.m_FrameDataOffset);
+				FlushMapped(vk, GetCurrentFrameDataRing(vk).m_Allocation, 0, vk.m_FrameDataOffset);
 				VkSemaphoreSubmitInfo wait =
 				{ .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
 											   .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT };
@@ -770,7 +770,7 @@ namespace render
 							pipeline.m_Layout,
 							stageSets.m_UniformSet,
 							1,
-							&uniformLayout.m_UniformSet,
+							&uniformLayout.m_UniformSet[vk.m_CurrentFrameSlot],
 							uniformLayout.m_Key.m_UniformCount,
 							bindings.m_UniformOffsets
 						);
@@ -891,7 +891,7 @@ namespace render
 						pipeline.m_Layout,
 						COMPUTE_SET_UNIFORMS,
 						1,
-						&uniformLayout.m_UniformSet,
+						&uniformLayout.m_UniformSet[vk.m_CurrentFrameSlot],
 						uniformLayout.m_Key.m_UniformCount,
 						bindings.m_UniformOffsets
 					);
@@ -1053,6 +1053,7 @@ namespace render
 			// Only this frame's slot starts over; EndFrame has waited for the frame that used it last.
 			vk.m_CurrentFrameSlot = device.m_CurrentFrameSlot;
 			VulkanFrameSlot& slot = vk.m_FrameSlots[vk.m_CurrentFrameSlot];
+			device.m_UploadRingMemory = slot.m_UploadRingMemory;
 			ResetFrameCommands(vk, slot.m_GraphicsCommands);
 			if (slot.m_ComputeCommands.m_Pool != VK_NULL_HANDLE)
 			{
@@ -1119,7 +1120,8 @@ namespace render
 			// Copies are recorded on the graphics queue between passes: its family owns the images, and copies are not allowed inside
 			// dynamic rendering. An async-compute section flushes the uploads before it starts (BeginVulkanAsyncCompute).
 			CORE_ASSERT(vk.m_RecordingQueue == &vk.m_Graphics && !vk.m_IsRenderPassOpen && !vk.m_IsComputePassOpen);
-			FlushMapped(vk, vk.m_UploadRingAllocation, 0, device.m_UploadRingOffset);
+			const VulkanFrameSlot& frameSlot = vk.m_FrameSlots[vk.m_CurrentFrameSlot];
+			FlushMapped(vk, frameSlot.m_UploadRingAllocation, 0, device.m_UploadRingOffset);
 			FullBarrier(vk.m_CommandBuffer
 			); // earlier reads of the destinations finish before the copies overwrite them
 			for (const UploadCopy& copy : device.m_PendingCopies)
@@ -1135,7 +1137,7 @@ namespace render
 					{ .srcOffset = copy.m_SourceOffset,
 												  .dstOffset = copy.m_DestinationOffset,
 												  .size = copy.m_Size };
-					vkCmdCopyBuffer(vk.m_CommandBuffer, vk.m_UploadRing, destination->m_Buffer, 1, &region);
+					vkCmdCopyBuffer(vk.m_CommandBuffer, frameSlot.m_UploadRing, destination->m_Buffer, 1, &region);
 					continue;
 				}
 				VulkanTexture* texture = FindTexture(device, copy.m_DestinationTexture);
@@ -1161,7 +1163,7 @@ namespace render
 				vkCmdCopyBufferToImage
 				(
 					vk.m_CommandBuffer,
-					vk.m_UploadRing,
+					frameSlot.m_UploadRing,
 					texture->m_Image,
 					VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 					1,
@@ -1747,7 +1749,9 @@ namespace render
 			u64 alignedOffset = AlignFrameDataOffset(vk.m_FrameDataOffset, vk.m_UniformAlignment);
 			// The descriptor's whole range lies in the ring, however little is pushed.
 			u64 requiredBytes = alignedOffset + UNIFORM_SECTION_BYTES;
-			if (requiredBytes > vk.m_FrameData.m_Capacity && !GrowFrameDataRing(vk, requiredBytes))
+			// The current slot's ring; a growth or rollover below replaces what it refers to.
+			const FrameDataRing& ring = GetCurrentFrameDataRing(vk);
+			if (requiredBytes > ring.m_Capacity && !GrowFrameDataRing(vk, requiredBytes))
 			{
 				// A fresh ring of the same size takes the bound slots, and the push follows them.
 				if (RollOverFrameDataRing(vk))
@@ -1755,11 +1759,11 @@ namespace render
 					alignedOffset = AlignFrameDataOffset(vk.m_FrameDataOffset, vk.m_UniformAlignment);
 					requiredBytes = alignedOffset + UNIFORM_SECTION_BYTES;
 				}
-				if (requiredBytes > vk.m_FrameData.m_Capacity)
+				if (requiredBytes > ring.m_Capacity)
 				{
 					CORE_LOG_ERROR(
 						"render: the frame-data ring (%u bytes) is full and cannot grow or roll over",
-						vk.m_FrameData.m_Capacity
+						ring.m_Capacity
 					);
 					bindings.m_LostUniformSlots |= 1u << slot;
 					vk.m_HasLostWork = true;
@@ -1768,7 +1772,7 @@ namespace render
 			}
 
 			const u32 offset = static_cast<u32>(alignedOffset);
-			std::memcpy(vk.m_FrameData.m_Memory + offset, data, size);
+			std::memcpy(ring.m_Memory + offset, data, size);
 			vk.m_FrameDataOffset = offset + size;
 			bindings.m_UniformOffsets[slot] = offset;
 			bindings.m_LostUniformSlots &= ~(1u << slot);

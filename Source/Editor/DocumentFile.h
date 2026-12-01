@@ -82,6 +82,19 @@ namespace editor
 		std::vector<DocumentFrame> m_Frames; // missing in older files: no frames
 	};
 
+	constexpr u32 RECOVERY_RECORD_VERSION = 1;
+
+	// The file beside an autosave file (RecoveryRecordPath): what a later start needs to offer it.
+	META_STRUCT(document)
+	struct RecoveryRecord
+	{
+		u32 m_Version = RECOVERY_RECORD_VERSION;
+		std::string m_DocumentPath; // absolute; empty: a document that was never saved
+		u64 m_SessionId = 0; // AutosaveState::m_SessionId of the run that wrote it
+		u32 m_ProcessNumber = 0; // of that run: while it is open, its autosave files are not offered
+		u64 m_ProcessStartTime = 0; // ProcessStartTime of it: a later process with its number is another; 0: unknown
+	};
+
 	// A node width read from text, as the editor can show it: 0 (the default width) stays, any other number goes into the
 	// range the inspector offers, and one that is not finite becomes the default.
 	f32 ClampStoredNodeWidth(f32 width);
@@ -110,6 +123,9 @@ namespace editor
 		std::string* error
 	);
 
+	// Writes a temporary file and renames it over `path`. A file that is there already is first kept as the backup
+	// `path` + BACKUP_FILE_SUFFIX (FileHandling.h), in place of the backup before. A failed save leaves the old file and the
+	// old backup as they were; should the old backup not take its name again, `error` says where it is.
 	bool SaveDocumentFile(
 		const reflect::Registry& registry,
 		const MaterialDocument& document,
@@ -117,7 +133,6 @@ namespace editor
 		std::string* error
 	);
 	// Null with `error` set when the file cannot be read (a read error counts), parsed or built. `skippedLinkCount` as above.
-	// The save writes a temporary file and renames it over `path`, so a failed save leaves the old file as it was.
 	std::unique_ptr<MaterialDocument> LoadDocumentFile(
 		const reflect::Registry& registry,
 		const char* path,
@@ -174,4 +189,19 @@ namespace editor
 	// stays modified. A successful save removes the autosave file. Scripted runs write nothing.
 	void EnableAutosave(Workspace& workspace, const char* folder, u64 sessionId);
 	void UpdateAutosave(Workspace& workspace, f32 elapsedSeconds);
+	// Recovery of the work of a run that did not close cleanly (FileHandling.h). FindRecoveryOffers, called once after
+	// EnableAutosave, fills AutosaveState::m_RecoveryOffers from the records in the autosave folder; scripted runs find
+	// none. RecoverAutosave and DiscardRecoveryOffer answer the first offer. RecoverAutosave opens the autosave file as an
+	// unsaved change of its document's file, renames the file to a name of this run and leaves the other offers for the
+	// next start; when the graph refuses links, the file and its record stay as they are. A document file written after
+	// the autosave is not made the file of Save. False when the autosave file does not open or cannot be renamed (another
+	// editor took it): the open document stays. DiscardRecoveryOffer removes the record and keeps the autosave file.
+	// RemoveRecoveryRecords is for a clean exit: it removes the records this run wrote.
+	void FindRecoveryOffers(Workspace& workspace);
+	bool RecoverAutosave(Workspace& workspace);
+	void DiscardRecoveryOffer(Workspace& workspace);
+	void RemoveRecoveryRecords(Workspace& workspace);
+	// For changes that are not to be offered any more, because they were saved, discarded or undone: removes the record of
+	// the autosave file at `autosavePath` when this run wrote it, and does nothing otherwise. The autosave file stays.
+	void RemoveOwnRecoveryRecord(Workspace& workspace, const std::string& autosavePath);
 } // namespace editor

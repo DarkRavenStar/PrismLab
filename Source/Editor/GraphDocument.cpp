@@ -877,6 +877,41 @@ namespace editor
 		BumpRevision();
 	}
 
+	void GraphDocument::DeleteAndReconnect(std::span<const u8> nodes)
+	{
+		EnsureView();
+		const std::vector<ui::LinkRow> reconnections = PlanReconnections(View(), nodes);
+		std::vector<graph::NodeHandle> removedNodes;
+		for (u32 node = 0; node < m_NodeHandles.size() && node < nodes.size(); ++node)
+		{
+			if (nodes[node])
+			{
+				removedNodes.push_back(m_NodeHandles[node]);
+			}
+		}
+
+		if (removedNodes.empty())
+		{
+			return;
+		}
+
+		undo::BeginStep(m_Graph.m_History, DELETE_AND_RECONNECT_STEP_LABEL);
+		// Removing the nodes takes their links along, which frees the inputs that the new links go into.
+		for (graph::NodeHandle handle : removedNodes)
+		{
+			graph::RemoveNode(m_Graph, handle);
+		}
+
+		// The view is rebuilt only after BumpRevision, so its socket indices still name the sockets of the plan.
+		for (const ui::LinkRow& link : reconnections)
+		{
+			graph::AddLink(m_Graph, m_SocketHandles[link.m_FromSocket], m_SocketHandles[link.m_ToSocket], nullptr);
+		}
+
+		EndEditStep();
+		BumpRevision();
+	}
+
 	void GraphDocument::ToggleFlag(std::span<const u8> nodes, u32 flag)
 	{
 		EnsureView();
@@ -1134,6 +1169,13 @@ namespace editor
 	bool GraphDocument::JumpToStep(u32 step)
 	{
 		return FinishNavigation(undo::JumpToStep(m_Graph.m_History, MakeBindings(), step));
+	}
+
+	void GraphDocument::EndCoalescing()
+	{
+		// No revision bump: dropping the step leaves the data as it is.
+		undo::DropUnchangedStep(m_Graph.m_History, MakeBindings());
+		undo::EndCoalescing(m_Graph.m_History);
 	}
 
 	NodeSettings GraphDocument::StoredNodeSettings(u32 node) const

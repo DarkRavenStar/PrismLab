@@ -472,7 +472,7 @@ GPU details: `TextureType::TEXTURE_CUBE`, mip levels and sampled-only textures a
 
 ### Uploads and buffer growth ([TextureFormatInfo.h](TextureFormatInfo.h), [BufferGrowth.h](BufferGrowth.h))
 
-Every upload goes through one CPU-visible ring of `UPLOAD_RING_BYTES` (32 MiB) per device.
+Every upload goes through a CPU-visible ring of `UPLOAD_RING_BYTES` (32 MiB): one per device on SDL GPU, one per frame slot on native Vulkan.
 A texture level larger than the ring is split into bands of whole block rows (`PlanTextureUploadRegions`), and the ring is recycled between bands.
 For example, a 4096x4096 RGBA8 level is 64 MiB and goes in two bands of 2048 rows.
 On native Vulkan a recycle submits the frame so far, waits for it, and resets the command pool, so a frame may recycle any number of times.
@@ -734,7 +734,8 @@ Frames: a device counts its frames and keeps one or two frame slots ([FrameSlots
 SDL GPU keeps one slot.
 `EndFrame` waits for the GPU with any slot count, so one frame is in flight.
 On native Vulkan each slot has its own command pools, per-frame descriptor pools and range of timestamp queries, and `BeginFrame` starts over only those of its slot.
-The upload ring and the frame-data ring are shared by the slots.
+Each slot also has its own upload ring and frame-data ring, with its own uniform sets over the latter, so a frame does not write into the rings that another slot's frame reads.
+Each further slot adds an upload ring (`UPLOAD_RING_BYTES`) and a frame-data ring (`FRAME_DATA_RING_BYTES`, 8 MiB until it grows).
 The first command buffer of every frame begins with a full memory barrier, so the GPU finishes the earlier frames' accesses first.
 
 Binding: both backends use SDL GPU's slot convention, so one SPIR-V blob runs on both.
@@ -748,9 +749,10 @@ A destroyed buffer, texture or sampler is only listed; one sweep over the table,
 A set the recording frame has bound is never freed or rewritten before the GPU has finished that frame: when one frame binds more distinct sets than the cache holds, the rest come from the per-frame pools of its frame slot, which the slot's next `BeginFrame` resets.
 `Device::m_DescriptorSetCacheHitsThisFrame` and `m_DescriptorSetCacheMissesThisFrame` count the lookups.
 It binds a stage's resource set again only when a bound handle or the pipeline changes, a bound resource is destroyed, or a new pass or command buffer begins.
-A uniform push is a copy into a per-frame ring plus a dynamic offset.
-When a frame's pushes do not fit, the ring grows ([FrameDataRing.h](FrameDataRing.h): doubled up to `MAX_FRAME_DATA_RING_BYTES`) and stays that large: the slots keep their offsets and data, the sets over the ring are written anew, and the old ring goes after the frame's wait.
-If it cannot grow, it is replaced by a fresh ring of the same size with every stage's slot data packed at its start.
+A uniform push is a copy into the frame-data ring of the frame's slot plus a dynamic offset.
+When a frame's pushes do not fit, the ring grows ([FrameDataRing.h](FrameDataRing.h): doubled up to `MAX_FRAME_DATA_RING_BYTES`) and stays that large: the uniform slots keep their offsets and data, the sets over the ring are written anew, and the old ring goes after the frame's wait.
+Only the ring of the frame's slot is replaced.
+If it cannot grow, it is replaced by a fresh ring of the same size with every stage's uniform slot data packed at its start.
 A frame does that at most `MAX_FRAME_DATA_ROLLOVERS` times, because each replaced ring is held until the frame's wait.
 Only when that fails too is the push logged, the draws and dispatches that would read the slot skipped, and `EndFrame` false.
 Compute storage textures rest in the `GENERAL` layout on native Vulkan.
@@ -876,7 +878,7 @@ The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled 
 | `prismlab_render_golden_vulkan_without_<tier>`, `prismlab_render_gpu_cull_vulkan_without_<tier>`, `prismlab_render_occlusion_vulkan_without_<tier>`, `prismlab_render_viewer_{lights,alpha,coat}_golden_vulkan_without_all` | native Vulkan with one tier (or all) forced off gives the same image, the same culling result and the same occlusion result | needs a Vulkan 1.3 GPU, else SKIP (77) |
 | `prismlab_render_caps_vulkan` | the capability report of the native backend prints | needs a Vulkan 1.3 GPU, else SKIP (77) |
 | `prismlab_render_executor_tests` | [Tests/FrameGraphExecutorTests.cpp](Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both textures are reported; [Tests/ViewerPictureHashTests.cpp](Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs; [Tests/ShaderBlobTests.cpp](Tests/ShaderBlobTests.cpp): the shader blob reader opens only the file of the backend's format | host-free, apps build |
-| `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation` | [Tests/DeviceLimitsGpuTest.cpp](Tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it, then rolls over at the same size when needed, keeps every stage slot and makes an earlier dispatch read its constants; a push that cannot fit after rollover is logged, its draws and dispatches are skipped, and `EndFrame` returns false; a particle capacity past one dispatch is refused; on native Vulkan a failed particle step is not drawn and a bind of a dead buffer stops the draws that would read the one before; the validation layer (loaded in the `_vulkan_validation` run when installed) reports nothing | needs a GPU and compiled shaders, else SKIP (77) |
+| `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation`, `_vulkan_two_slots` | [Tests/DeviceLimitsGpuTest.cpp](Tests/DeviceLimitsGpuTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it, then rolls over at the same size when needed, keeps every stage slot and makes an earlier dispatch read its constants; a push that cannot fit after rollover is logged, its draws and dispatches are skipped, and `EndFrame` returns false; with two frame slots (`_vulkan_two_slots`) a frame in each slot grows its own ring and leaves the other's; on a device with two slots, a frame submitted only after the next one was recorded still reads its own pushed constants and uploaded bytes; a particle capacity past one dispatch is refused; on native Vulkan a failed particle step is not drawn and a bind of a dead buffer stops the draws that would read the one before; the validation layer (loaded in the `_vulkan_validation` and `_vulkan_two_slots` runs when installed) reports nothing | needs a GPU and compiled shaders, else SKIP (77) |
 | `prismlab_render_frame_slots_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | [Tests/FrameSlotsGpuTest.cpp](Tests/FrameSlotsGpuTest.cpp): slot selection and the completed frame number (SDL GPU keeps one slot); on native Vulkan a destroy inside a frame waits for that frame, and with two slots each has its own command pools, descriptor pools and timestamp queries, which the other slot's frame leaves as they are; skips when `PRISMLAB_FRAME_SLOTS` is set | needs a GPU, else SKIP (77) |
 | `prismlab_render_stress_bench` | the stress path runs end to end | any machine |
 | `prismlab_render_viewer_bench` | the viewer benchmark runs end to end (the material grid, 100 instances) | needs a GPU and compiled shaders, else SKIP (77) |

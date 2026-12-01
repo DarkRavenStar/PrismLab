@@ -49,6 +49,7 @@ namespace ui
 		events.m_EditedValueComponent = 0;
 		events.m_EditedColorSocket = INVALID_INDEX;
 		events.m_IsDeleteRequested = false;
+		events.m_IsDeleteAndReconnectRequested = false;
 		events.m_HasSelectionChanged = false;
 		events.m_NewActiveNode = INVALID_INDEX;
 		events.m_IsAddNodeRequested = false;
@@ -621,7 +622,6 @@ namespace ui
 		if (socket < graph.m_Sockets.size())
 		{
 			edit.m_StartValue = SocketComponent(graph.m_Sockets[socket], component);
-			edit.m_DragValue = edit.m_StartValue;
 		}
 	}
 

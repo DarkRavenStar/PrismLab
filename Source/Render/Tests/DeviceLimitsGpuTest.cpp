@@ -16,8 +16,12 @@
 //     skipped when the shader blobs are not built);
 //   - frame-data ring: growth keeps earlier slot data, same-size rollover packs all stages and preserves a pending dispatch,
 //     and a push that still cannot fit is marked lost and makes EndFrame return false; a frame with one rollover in each of
-//     more passes than the rollover limit loses nothing, because a pass after a rollover submits and frees the replaced rings
-//     (native Vulkan; skipped without shaders);
+//     more passes than the rollover limit loses nothing, because a pass after a rollover submits and frees the replaced rings.
+//     Each frame slot has a ring: a frame in every slot grows its own and leaves the others (native Vulkan; skipped without
+//     shaders);
+//   - frame slot data: on a device of its own with two slots, a frame that is submitted only after the next frame was
+//     recorded still reads its own pushed constants and uploaded bytes (native Vulkan; skipped without shaders; not run
+//     when PRISMLAB_FRAME_SLOTS holds the device at one slot);
 //   - broken binds: after a bind of a dead vertex or index buffer the draws that would read the buffer bound before it
 //     are not recorded, in the next pass of the frame too (native Vulkan; skipped when the shader blobs are not built);
 //   - failed particle step: a step recorded outside a frame leaves the system not drawable and at tick 0, and the next
@@ -31,7 +35,8 @@
 //     cached; the async compute queue binds compute-writable textures only; a material program whose white texture was not
 //     filled drops it and makes it again;
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
-//   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+//   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--frame-slots 1|2]
+//   exit 0 = pass, 1 = fail, 77 = skipped
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -49,6 +54,7 @@
 #include "Render/Renderer.h" // DefaultShaderDirectory
 #include "Render/ShaderBlobs.h"
 #include "Render/Vulkan/VulkanDevice.h"
+#include "Render/Vulkan/VulkanMemory.h"
 
 using namespace render;
 
@@ -89,6 +95,13 @@ namespace
 	// First constant of the frame that rolls the ring over in each of its passes; each pass adds its index times this step.
 	constexpr u32 ACROSS_PASSES_CONSTANT = 0xc0de0300u;
 	constexpr u32 ACROSS_PASSES_STEP = 0x10u;
+	// Each frame slot's growing frame adds its index times this step to GROWING_FRAME_CONSTANT.
+	constexpr u32 GROWING_FRAME_STEP = 0x10u;
+	// Frames of the frame slot data section, each in a slot of its own.
+	constexpr u32 SLOT_DATA_FRAME_COUNT = 2;
+	// First constant of that section's first frame; the second frame adds the step.
+	constexpr u32 SLOT_DATA_CONSTANT = 0xc0de0400u;
+	constexpr u32 SLOT_DATA_STEP = 0x100u;
 	u32 g_FailureCount = 0;
 	bool g_HasSkippedSection = false;
 
@@ -922,6 +935,8 @@ namespace
 		}
 
 		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		// The ring of this frame's slot; a growth or rollover changes what it refers to.
+		const vulkan::FrameDataRing& ring = vulkan::GetCurrentFrameDataRing(vk);
 		const vulkan::StageBindings& vertexBindings = vk.m_Stages[vulkan::STAGE_VERTEX];
 		const vulkan::StageBindings& computeBindings = vk.m_Stages[vulkan::STAGE_COMPUTE];
 		const std::vector<u8> section(vulkan::UNIFORM_SECTION_BYTES, FILLING_UNIFORM_BYTE);
@@ -932,7 +947,7 @@ namespace
 			earlyConstants[i] = firstConstant + i;
 		}
 
-		const VkBuffer startRing = vk.m_FrameData.m_Buffer;
+		const VkBuffer startRing = ring.m_Buffer;
 		PushVertexUniforms(device, 0, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE);
 		PushComputeUniforms(device, 0, earlyConstants, sizeof earlyConstants);
 		BindComputePipeline(device, copyPipeline);
@@ -944,8 +959,8 @@ namespace
 		}
 
 		Dispatch(device, 0, 0, 0);
-		const u8* kept = vk.m_FrameData.m_Memory + vertexBindings.m_UniformOffsets[0];
-		const u8* last = vk.m_FrameData.m_Memory + computeBindings.m_UniformOffsets[0];
+		const u8* kept = ring.m_Memory + vertexBindings.m_UniformOffsets[0];
+		const u8* last = ring.m_Memory + computeBindings.m_UniformOffsets[0];
 		Check(
 			std::memcmp(kept, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE) == 0,
 			"a slot pushed before the growth keeps its data"
@@ -953,24 +968,24 @@ namespace
 		Check(std::memcmp(last, section.data(), section.size()) == 0, "the last push is in the ring");
 		Check(computeBindings.m_LostUniformSlots == 0, "no push is lost");
 		// The copy read back below cannot show an early destroy by itself, because freed memory can keep its bytes.
-		if (vk.m_FrameData.m_Buffer != startRing)
+		if (ring.m_Buffer != startRing)
 		{
 			Check(IsWaitingForDestroy(vk, startRing), "a replaced ring waits for the end of the frame");
 		}
 
-		const VkBuffer oldBuffer = vk.m_FrameData.m_Buffer;
-		const u32 oldCapacity = vk.m_FrameData.m_Capacity;
+		const VkBuffer oldBuffer = ring.m_Buffer;
+		const u32 oldCapacity = ring.m_Capacity;
 		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 		PushComputeUniforms(device, 0, section.data(), sectionSize);
-		Check(vk.m_FrameData.m_Buffer != oldBuffer, "rollover replaces the ring buffer");
-		Check(vk.m_FrameData.m_Capacity == oldCapacity, "rollover keeps the ring capacity");
+		Check(ring.m_Buffer != oldBuffer, "rollover replaces the ring buffer");
+		Check(ring.m_Capacity == oldCapacity, "rollover keeps the ring capacity");
 		Check(computeBindings.m_LostUniformSlots == 0, "rollover loses no slot");
 		Check(IsWaitingForDestroy(vk, oldBuffer), "the old ring waits for the frame");
-		kept = vk.m_FrameData.m_Memory + vertexBindings.m_UniformOffsets[0];
-		last = vk.m_FrameData.m_Memory + computeBindings.m_UniformOffsets[0];
+		kept = ring.m_Memory + vertexBindings.m_UniformOffsets[0];
+		last = ring.m_Memory + computeBindings.m_UniformOffsets[0];
 		Check(std::memcmp(kept, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE) == 0, "rollover keeps vertex data");
 		Check(std::memcmp(last, section.data(), section.size()) == 0, "rollover keeps the compute section");
-		Check(vk.m_FrameDataOffset <= vk.m_FrameData.m_Capacity, "rollover offset stays in the ring");
+		Check(vk.m_FrameDataOffset <= ring.m_Capacity, "rollover offset stays in the ring");
 		Dispatch(device, 0, 0, 0);
 		EndComputePass(device);
 
@@ -1025,35 +1040,36 @@ namespace
 			Check(false, "lost frame-data compute pass begins");
 			return;
 		}
-		const VkBuffer oldBuffer = vk.m_FrameData.m_Buffer;
-		const u32 savedCapacity = vk.m_FrameData.m_Capacity;
-		vk.m_FrameData.m_Capacity = vulkan::UNIFORM_SECTION_BYTES;
+		vulkan::FrameDataRing& ring = vulkan::GetCurrentFrameDataRing(vk);
+		const VkBuffer oldBuffer = ring.m_Buffer;
+		const u32 savedCapacity = ring.m_Capacity;
+		ring.m_Capacity = vulkan::UNIFORM_SECTION_BYTES;
 		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 		const u32 uniform = 1;
 		PushComputeUniforms(device, 0, &uniform, sizeof uniform);
 		Check(vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 1u, "an impossible rollover marks its slot lost");
-		Check(vk.m_FrameData.m_Buffer == oldBuffer, "a failed replacement keeps the ring buffer");
-		vk.m_FrameData.m_Capacity = savedCapacity;
+		Check(ring.m_Buffer == oldBuffer, "a failed replacement keeps the ring buffer");
+		ring.m_Capacity = savedCapacity;
 		// Real rollovers use the frame's limit; a push after the limit is lost although the ring could be replaced.
 		for (u32 rollover = 0; rollover < vulkan::MAX_FRAME_DATA_ROLLOVERS; ++rollover)
 		{
-			const VkBuffer previousBuffer = vk.m_FrameData.m_Buffer;
+			const VkBuffer previousBuffer = ring.m_Buffer;
 			const u32 previousRolloverCount = vk.m_FrameDataRolloverCount;
 			vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 			PushVertexUniforms(device, 0, &uniform, sizeof uniform);
 			Check(vk.m_Stages[vulkan::STAGE_VERTEX].m_LostUniformSlots == 0u, "a permitted rollover loses no push");
-			Check(vk.m_FrameData.m_Buffer != previousBuffer, "a permitted rollover replaces the ring buffer");
+			Check(ring.m_Buffer != previousBuffer, "a permitted rollover replaces the ring buffer");
 			Check(
 				vk.m_FrameDataRolloverCount == previousRolloverCount + 1,
 				"a permitted rollover increments the frame counter"
 			);
 		}
-		const VkBuffer lastBuffer = vk.m_FrameData.m_Buffer;
+		const VkBuffer lastBuffer = ring.m_Buffer;
 		const u32 offsetAfterRollovers = vk.m_FrameDataOffset;
 		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 		PushVertexUniforms(device, 0, &uniform, sizeof uniform);
 		Check(vk.m_Stages[vulkan::STAGE_VERTEX].m_LostUniformSlots == 1u, "a push past the last rollover is lost");
-		Check(vk.m_FrameData.m_Buffer == lastBuffer, "no ring is replaced past the last rollover");
+		Check(ring.m_Buffer == lastBuffer, "no ring is replaced past the last rollover");
 		// The offset of the last ring, which a rollover changed from the one the frame started with.
 		vk.m_FrameDataOffset = offsetAfterRollovers;
 		BindComputePipeline(device, pipeline);
@@ -1066,11 +1082,12 @@ namespace
 		Check(vk.m_FrameDataRolloverCount == 0u, "the next frame resets the rollover counter");
 		if (BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
 		{
-			const VkBuffer previousBuffer = vk.m_FrameData.m_Buffer;
+			const vulkan::FrameDataRing& nextRing = vulkan::GetCurrentFrameDataRing(vk);
+			const VkBuffer previousBuffer = nextRing.m_Buffer;
 			vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 			PushComputeUniforms(device, 0, &uniform, sizeof uniform);
 			Check(vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0u, "the next frame permits a rollover");
-			Check(vk.m_FrameData.m_Buffer != previousBuffer, "the next frame rollover replaces the ring buffer");
+			Check(nextRing.m_Buffer != previousBuffer, "the next frame rollover replaces the ring buffer");
 			Check(vk.m_FrameDataRolloverCount == 1u, "the next frame counts its rollover");
 			EndComputePass(device);
 		}
@@ -1110,11 +1127,12 @@ namespace
 			{
 				constants[i] = ACROSS_PASSES_CONSTANT + pass * ACROSS_PASSES_STEP + i;
 			}
-			const VkBuffer ringBefore = vk.m_FrameData.m_Buffer;
+			const VkBuffer ringBefore = vulkan::GetCurrentFrameDataRing(vk).m_Buffer;
 			vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES; // the ring is full: this push rolls it over
 			PushComputeUniforms(device, 0, constants, sizeof constants);
 			isEveryPushKept = isEveryPushKept && vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0;
-			isEveryRingReplaced = isEveryRingReplaced && vk.m_FrameData.m_Buffer != ringBefore;
+			isEveryRingReplaced =
+				isEveryRingReplaced && vulkan::GetCurrentFrameDataRing(vk).m_Buffer != ringBefore;
 			highestRolloverCount = std::max(highestRolloverCount, vk.m_FrameDataRolloverCount);
 			BindComputePipeline(device, copyPipeline);
 			Dispatch(device, 1, 1, 1);
@@ -1164,7 +1182,7 @@ namespace
 			return;
 		}
 
-		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		vulkan::VulkanDevice& vk = *device.m_Vulkan;
 		const ComputePipelineHandle pipeline = CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
 		const ComputePipelineHandle copyPipeline =
 			CreateComputePipeline(device, MakeCopyPipelineDesc(copySpirv, copyDxil));
@@ -1184,25 +1202,245 @@ namespace
 				.m_Usage = BUFFER_USAGE_COMPUTE_WRITE,
 			}
 		);
-		Check
-		(
-			RecordRingOverflow(device, copyPipeline, pipeline, buffer, lateBuffer, GROWING_FRAME_CONSTANT),
-			"a frame with more uniform data than the ring holds"
-		);
-		const u32 grownCapacity = vk.m_FrameData.m_Capacity;
-		Check(grownCapacity > vulkan::FRAME_DATA_RING_BYTES, "the ring grew");
+		// Each frame slot has a ring of its own: one overflowing frame per slot grows it and leaves the others.
+		const u32 slotCount = GetFrameSlotCount(device);
+		u32 grownCapacity = 0;
+		for (u32 frame = 0; frame < slotCount; ++frame)
+		{
+			VkBuffer ringsBefore[FRAME_SLOT_COUNT] = {};
+			for (u32 slot = 0; slot < slotCount; ++slot)
+			{
+				ringsBefore[slot] = vk.m_FrameSlots[slot].m_FrameData.m_Buffer;
+			}
+
+			const u32 firstConstant = GROWING_FRAME_CONSTANT + frame * GROWING_FRAME_STEP;
+			Check
+			(
+				RecordRingOverflow(device, copyPipeline, pipeline, buffer, lateBuffer, firstConstant),
+				"a frame with more uniform data than the ring holds"
+			);
+			const u32 recordedSlot = GetCurrentFrameSlot(device);
+			grownCapacity = vulkan::GetCurrentFrameDataRing(vk).m_Capacity;
+			Check(grownCapacity > vulkan::FRAME_DATA_RING_BYTES, "the ring grew");
+			bool areOtherRingsKept = true;
+			for (u32 slot = 0; slot < slotCount; ++slot)
+			{
+				const bool isKept = vk.m_FrameSlots[slot].m_FrameData.m_Buffer == ringsBefore[slot];
+				areOtherRingsKept = areOtherRingsKept && (slot == recordedSlot || isKept);
+			}
+
+			Check(areOtherRingsKept, "growth and rollover leave the other slots' rings");
+		}
+
 		Check
 		(
 			RecordRingOverflow(device, copyPipeline, pipeline, buffer, lateBuffer, REPEATED_FRAME_CONSTANT),
 			"the same frame again"
 		);
-		Check(vk.m_FrameData.m_Capacity == grownCapacity, "the repeated frame keeps the ring capacity");
+		Check
+		(
+			vulkan::GetCurrentFrameDataRing(vk).m_Capacity == grownCapacity,
+			"the repeated frame keeps the ring capacity"
+		);
 		CheckLostFrameDataPush(device, pipeline, buffer);
 		CheckRolloversAcrossPasses(device, copyPipeline, buffer);
 		DestroyBuffer(device, lateBuffer);
 		DestroyBuffer(device, buffer);
 		DestroyComputePipeline(device, pipeline);
 		DestroyComputePipeline(device, copyPipeline);
+	}
+
+	// What one frame of the frame slot data section writes: an upload copies m_Constants into m_Uploaded, and a dispatch
+	// copies the same values, pushed as uniforms, into m_Dispatched.
+	struct SlotDataFrame
+	{
+		BufferHandle m_Uploaded;
+		BufferHandle m_Dispatched;
+		u32 m_Constants[COPIED_CONSTANT_COUNT] = {};
+		std::vector<u8> m_UploadedCopy;
+		std::vector<u8> m_DispatchedCopy;
+	};
+
+	// Records the frame's upload and dispatch into the open frame; false when one is refused.
+	bool RecordSlotData(Device& device, ComputePipelineHandle copyPipeline, const SlotDataFrame& frame)
+	{
+		const u32 size = static_cast<u32>(sizeof frame.m_Constants);
+		const bool isUploaded = UploadToBuffer(device, frame.m_Uploaded, 0, frame.m_Constants, size);
+		FlushUploads(device);
+		if (!BeginComputePass(device, &frame.m_Dispatched, 1))
+		{
+			return false;
+		}
+
+		PushComputeUniforms(device, 0, frame.m_Constants, size);
+		BindComputePipeline(device, copyPipeline);
+		Dispatch(device, 1, 1, 1);
+		EndComputePass(device);
+		return isUploaded;
+	}
+
+	// Ends and submits a command buffer that was left recording, and waits until the GPU has run it. EndFrame waits for
+	// the frame it submits, so this is how a frame runs after the next one was recorded.
+	bool SubmitAndWait(const vulkan::VulkanDevice& vk, VkCommandBuffer commandBuffer)
+	{
+		if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS)
+		{
+			return false;
+		}
+
+		// Filled member by member: this file keeps the warning about initializers that leave members out.
+		VkCommandBufferSubmitInfo commandInfo = {};
+		commandInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
+		commandInfo.commandBuffer = commandBuffer;
+		VkSubmitInfo2 submit = {};
+		submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
+		submit.commandBufferInfoCount = 1;
+		submit.pCommandBufferInfos = &commandInfo;
+		return vkQueueSubmit2(vk.m_Graphics.m_Queue, 1, &submit, VK_NULL_HANDLE) == VK_SUCCESS &&
+			vkQueueWaitIdle(vk.m_Graphics.m_Queue) == VK_SUCCESS;
+	}
+
+	bool HoldsConstants(const std::vector<u8>& copied, const u32 (&constants)[COPIED_CONSTANT_COUNT])
+	{
+		return copied.size() == sizeof constants && std::memcmp(copied.data(), constants, sizeof constants) == 0;
+	}
+
+	// Records the first frame, then the second one, and only then runs the first. With rings the two shared, the second
+	// frame's writes would be what the first frame reads.
+	void RunSlotDataFrames(
+		Device& device,
+		ComputePipelineHandle copyPipeline,
+		SlotDataFrame (&frames)[SLOT_DATA_FRAME_COUNT]
+	)
+	{
+		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const bool isFirstRecorded = BeginFrame(device) && RecordSlotData(device, copyPipeline, frames[0]);
+		Check(isFirstRecorded, "the first frame is recorded");
+		if (!isFirstRecorded)
+		{
+			return;
+		}
+
+		const u32 firstSlot = GetCurrentFrameSlot(device);
+		const VkCommandBuffer firstCommandBuffer = vk.m_CommandBuffer;
+		// EndFrame does not submit this frame, so its pushes are flushed here (FlushUploads has flushed its uploads).
+		vulkan::FlushMapped(vk, vulkan::GetCurrentFrameDataRing(vk).m_Allocation, 0, vk.m_FrameDataOffset);
+		const bool isSecondRecorded = BeginFrame(device) && RecordSlotData(device, copyPipeline, frames[1]);
+		Check(isSecondRecorded, "the second frame is recorded before the first one ran");
+		if (!isSecondRecorded)
+		{
+			return;
+		}
+
+		Check(GetCurrentFrameSlot(device) != firstSlot, "the second frame uses the other slot");
+		Check(SubmitAndWait(vk, firstCommandBuffer), "the first frame is submitted and waited for");
+		for (SlotDataFrame& frame : frames)
+		{
+			const u32 size = static_cast<u32>(sizeof frame.m_Constants);
+			QueueBufferReadback(device, frame.m_Uploaded, size, &frame.m_UploadedCopy);
+			QueueBufferReadback(device, frame.m_Dispatched, size, &frame.m_DispatchedCopy);
+		}
+
+		Check(EndFrame(device, {}, nullptr), "the second frame is submitted");
+		Check
+		(
+			HoldsConstants(frames[0].m_DispatchedCopy, frames[0].m_Constants),
+			"the first frame's dispatch read its own pushed constants"
+		);
+		Check
+		(
+			HoldsConstants(frames[0].m_UploadedCopy, frames[0].m_Constants),
+			"the first frame's upload copied its own bytes"
+		);
+		Check
+		(
+			HoldsConstants(frames[1].m_DispatchedCopy, frames[1].m_Constants),
+			"the second frame's dispatch read its own pushed constants"
+		);
+		Check
+		(
+			HoldsConstants(frames[1].m_UploadedCopy, frames[1].m_Constants),
+			"the second frame's upload copied its own bytes"
+		);
+	}
+
+	// Native Vulkan only: each frame slot has rings and uniform sets of its own. A second device is used, with two slots
+	// whatever count the run asked for.
+	void CheckFrameSlotsKeepTheirData(const render::gputest::CommonOptions& options)
+	{
+		render::gputest::CommonOptions slotOptions = options;
+		slotOptions.m_FrameSlotCount = SLOT_DATA_FRAME_COUNT;
+		Device device;
+		if (!render::gputest::CreateTestDevice(device, slotOptions))
+		{
+			Check(false, "device with two frame slots");
+			return;
+		}
+
+		if (device.m_Backend != DeviceBackend::VULKAN)
+		{
+			DestroyDevice(device);
+			return;
+		}
+
+		std::printf("Frame slot data\n");
+		if (GetFrameSlotCount(device) < SLOT_DATA_FRAME_COUNT)
+		{
+			std::printf("  not run: %s holds the device at one slot\n", FRAME_SLOTS_ENVIRONMENT);
+			DestroyDevice(device);
+			return;
+		}
+
+		char shaderDirectory[SHADER_DIRECTORY_CAPACITY];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+		if (!ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"DeviceLimitsTest",
+				"CSCopyConstants",
+				UsesSpirvShaders(device),
+				spirv,
+				dxil
+			))
+		{
+			ReportMissingShaderBlobs();
+			DestroyDevice(device);
+			return;
+		}
+
+		const ComputePipelineHandle copyPipeline = CreateComputePipeline(device, MakeCopyPipelineDesc(spirv, dxil));
+		Check(!core::IsNullHandle(copyPipeline), "compute pipeline created");
+		SlotDataFrame frames[SLOT_DATA_FRAME_COUNT];
+		for (u32 frame = 0; frame < SLOT_DATA_FRAME_COUNT; ++frame)
+		{
+			frames[frame].m_Uploaded = CreateSmallBuffer(device);
+			frames[frame].m_Dispatched = CreateBuffer
+			(
+				device,
+				{
+					.m_DebugName = "LimitsSlotDataBuffer",
+					.m_Size = BUFFER_BYTES,
+					.m_Usage = BUFFER_USAGE_COMPUTE_WRITE,
+				}
+			);
+			for (u32 i = 0; i < COPIED_CONSTANT_COUNT; ++i)
+			{
+				frames[frame].m_Constants[i] = SLOT_DATA_CONSTANT + frame * SLOT_DATA_STEP + i;
+			}
+		}
+
+		RunSlotDataFrames(device, copyPipeline, frames);
+		for (const SlotDataFrame& frame : frames)
+		{
+			DestroyBuffer(device, frame.m_Dispatched);
+			DestroyBuffer(device, frame.m_Uploaded);
+		}
+
+		DestroyComputePipeline(device, copyPipeline);
+		Check(GetValidationMessageCount(device) == 0, "no validation messages on the two-slot device");
+		DestroyDevice(device);
 	}
 
 	// A pipeline made with a destroyed fragment shader's handle is refused, also when another shader holds the slot by now.
@@ -1603,6 +1841,7 @@ int main(int argc, char** argv)
 	CheckBrokenBindsSkipDraws(device);
 	CheckDescriptorSetCacheStaysBounded(device);
 	CheckFrameDataRingGrows(device);
+	CheckFrameSlotsKeepTheirData(options);
 	CheckStaleFragmentShaderIsRefused(device);
 	CheckTooManyColourAttachmentsAreRefused(device);
 	CheckRefusedPassMovesNoAttachment(device);

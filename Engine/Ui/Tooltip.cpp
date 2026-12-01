@@ -4,17 +4,18 @@
 #include "imgui.h"
 
 #include "Core/BasicTypes.h"
+#include "Ui/ValueDrag.h"
 
 namespace
 {
 	constexpr f32 WRAP_WIDTH_IN_FONT_HEIGHTS = 28.0f; // line width of a tooltip, in heights of the current font
-}  // namespace
 
-namespace ui
-{
-	void ItemTooltip(const char* text)
+	// Each of `text` and `lastLine` may be null or empty; with neither there is no tooltip.
+	void ShowItemTooltip(const char* text, const char* lastLine)
 	{
-		if (text == nullptr || text[0] == '\0' || ImGui::GetDragDropPayload() != nullptr)
+		const bool hasText = text != nullptr && text[0] != '\0';
+		const bool hasLastLine = lastLine != nullptr && lastLine[0] != '\0';
+		if ((!hasText && !hasLastLine) || ImGui::GetDragDropPayload() != nullptr)
 		{
 			return;
 		}
@@ -26,8 +27,29 @@ namespace ui
 			return;
 		}
 		ImGui::PushTextWrapPos(ImGui::GetFontSize() * WRAP_WIDTH_IN_FONT_HEIGHTS);
-		ImGui::TextUnformatted(text);
+		if (hasText)
+		{
+			ImGui::TextUnformatted(text);
+		}
+
+		if (hasLastLine)
+		{
+			ImGui::TextUnformatted(lastLine);
+		}
 		ImGui::PopTextWrapPos();
 		ImGui::EndTooltip();
+	}
+}  // namespace
+
+namespace ui
+{
+	void ItemTooltip(const char* text)
+	{
+		ShowItemTooltip(text, nullptr);
+	}
+
+	void ValueDragTooltip(const char* text)
+	{
+		ShowItemTooltip(text, VALUE_DRAG_HINT);
 	}
 } // namespace ui

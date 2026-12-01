@@ -74,6 +74,7 @@ namespace editor
 		void DisconnectLinks(std::span<const u32> links) override;
 		bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
 		void RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel) override;
+		void DeleteAndReconnect(std::span<const u8> nodes) override;
 		void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
 		void SetActiveNode(u32 node) override;
 		void SetNodeWidth(u32 node, f32 width) override;
@@ -107,10 +108,8 @@ namespace editor
 			return &m_Graph.m_History;
 		}
 		bool JumpToStep(u32 step) override;
-		void EndCoalescing() override
-		{
-			undo::EndCoalescing(m_Graph.m_History);
-		}
+		void EndCoalescing() override; // a drag that ended where it began leaves no step
+
 		bool IsModified() const override
 		{
 			return undo::IsModified(m_Graph.m_History);
@@ -118,6 +117,12 @@ namespace editor
 		void MarkSaved() override
 		{
 			undo::MarkSaved(m_Graph.m_History);
+		}
+		// For a document built from something else than its file, such as an autosave: no state of the undo tree is the
+		// saved one, so IsModified() is true until the next MarkSaved.
+		void MarkUnsaved()
+		{
+			m_Graph.m_History.m_Saved = undo::NO_STEP;
 		}
 		u32 Revision() const override
 		{

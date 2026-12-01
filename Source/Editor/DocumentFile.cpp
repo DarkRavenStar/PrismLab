@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <system_error>
+#include <utility>
 
 #include "Core/Hash.h"
 #include "Core/Log.h"
@@ -20,6 +22,8 @@ namespace editor
 	namespace
 	{
 		const char* const LOADED_DOCUMENT_NAME = "Material: opened document";  // documents keep the pointer
+		// No document has this serial: the name a recovered autosave file moves to is not the one of a document's autosave.
+		constexpr u32 RECOVERED_AUTOSAVE_SERIAL = 0;
 		// The range the inspector offers (the META_PROPERTY of NodeSettings::m_Width).
 		constexpr f32 MINIMUM_NODE_WIDTH = 160.0f;
 		constexpr f32 MAXIMUM_NODE_WIDTH = 480.0f;
@@ -62,15 +66,163 @@ namespace editor
 			return true;
 		}
 
-		// Removes the autosave file that a save made useless. `path` is UTF-8.
+		// The path that the UTF-8 text names.
+		std::filesystem::path MakeFilePath(const std::string& text)
+		{
+			return std::filesystem::path(reinterpret_cast<const char8_t*>(text.c_str()));
+		}
+
+		// A path as UTF-8 text.
+		std::string MakePathText(const std::filesystem::path& path)
+		{
+			const std::u8string text = path.u8string();
+			return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+		}
+
+		// `path` from the root of the file system, so that a later run finds it from any working folder. Empty stays empty.
+		std::string MakeAbsolutePathText(const std::string& path)
+		{
+			if (path.empty())
+			{
+				return path;
+			}
+
+			std::error_code error;
+			const std::filesystem::path absolutePath = std::filesystem::absolute(MakeFilePath(path), error);
+			return error ? path : MakePathText(absolutePath);
+		}
+
+		// Gives the file at `from` the name `to`, in place of a file that has it.
+		bool RenameFile(const std::string& from, const std::string& to)
+		{
+			std::error_code error;
+			std::filesystem::rename(MakeFilePath(from), MakeFilePath(to), error);
+			return !error;
+		}
+
+		// After a save that failed: puts the backup back as it was. `error` gains where the old backup is when it cannot
+		// take its name again.
+		void RestoreBackup(
+			BackupRestoreOp restore,
+			const std::string& backupPath,
+			const std::string& setAsidePath,
+			std::string* error
+		)
+		{
+			if (restore == BackupRestoreOp::REMOVE_NEW_BACKUP)
+			{
+				std::error_code ignored; // the save has failed already, and its error says why
+				std::filesystem::remove(MakeFilePath(backupPath), ignored);
+				return;
+			}
+
+			if (restore == BackupRestoreOp::RESTORE_SET_ASIDE_BACKUP && !RenameFile(setAsidePath, backupPath))
+			{
+				if (error != nullptr)
+				{
+					*error += "; the previous backup is at " + setAsidePath;
+				}
+			}
+		}
+
+		// Removes the autosave file that a save made useless.
 		void RemoveAutosaveFile(Workspace& workspace, const std::string& path)
 		{
 			std::error_code error;
-			std::filesystem::remove(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())), error);
+			std::filesystem::remove(MakeFilePath(path), error);
 			if (error)
 			{
 				LogToWorkspace(workspace, LogLevel::WARN, "Autosave file not removed: %s", path.c_str());
 			}
+		}
+
+		// Removes the recovery record of the autosave file at `autosavePath`, if there is one.
+		void RemoveRecoveryRecord(Workspace& workspace, const std::string& autosavePath)
+		{
+			const std::string recordPath = RecoveryRecordPath(autosavePath);
+			std::error_code error;
+			std::filesystem::remove(MakeFilePath(recordPath), error);
+			if (error)
+			{
+				LogToWorkspace(workspace, LogLevel::WARN, "Recovery record not removed: %s", recordPath.c_str());
+			}
+		}
+
+		// Writes this run's record beside the autosave file at `autosavePath`; false, with the reason in the log, when it
+		// cannot. Without the record a later start offers nothing.
+		bool WriteRecoveryRecord(Workspace& workspace, const std::string& autosavePath, const std::string& documentPath)
+		{
+			const reflect::TypeInfo* recordType =
+				reflect::FindType(*workspace.m_Engine.m_Registry, "editor::RecoveryRecord");
+			if (recordType == nullptr)
+			{
+				LogToWorkspace(workspace, LogLevel::WARN, "Autosave: editor::RecoveryRecord is not registered");
+				return false;
+			}
+
+			const RecoveryRecord record
+			{
+				.m_Version = RECOVERY_RECORD_VERSION,
+				.m_DocumentPath = MakeAbsolutePathText(documentPath),
+				.m_SessionId = workspace.m_Autosave.m_SessionId,
+				.m_ProcessNumber = CurrentProcessNumber(),
+				.m_ProcessStartTime = ProcessStartTime(CurrentProcessNumber()),
+			};
+			std::string text;
+			reflect::WriteJson(text, &record, *recordType, { .m_UsePrettyPrint = true });
+			const std::vector<u8> bytes(text.begin(), text.end());
+			const std::string recordPath = RecoveryRecordPath(autosavePath);
+			const platform::PlatformStatus status = platform::WriteFileAtomically
+			(
+				recordPath.c_str(),
+				bytes,
+				platform::FailedReplaceOp::REMOVE_TEMPORARY
+			);
+			if (status != platform::PlatformStatus::OK)
+			{
+				LogToWorkspace
+				(
+					workspace,
+					LogLevel::WARN,
+					"Autosave: cannot write %s (%s)",
+					recordPath.c_str(),
+					platform::GetPlatformStatusName(status)
+				);
+				return false;
+			}
+
+			RememberRecoveryRecord(workspace.m_Autosave, autosavePath);
+			return true;
+		}
+
+		// False when the file cannot be read, is not a record or is of another version.
+		bool ReadRecoveryRecord(const reflect::Registry& registry, const char* path, RecoveryRecord& record)
+		{
+			const reflect::TypeInfo* recordType = reflect::FindType(registry, "editor::RecoveryRecord");
+			std::string text;
+			if (recordType == nullptr || !ReadWholeFile(path, text))
+			{
+				return false;
+			}
+
+			record = RecoveryRecord();
+			record.m_Version = 0; // the file has to name its version
+			const reflect::JsonResult result = reflect::ReadJson(text, &record, *recordType);
+			return result.m_IsOk && record.m_Version == RECOVERY_RECORD_VERSION;
+		}
+
+		// The time of the last write, in the file system's clock; false when there is no file to ask.
+		bool ReadFileWriteTime(const std::string& path, i64& writeTime)
+		{
+			std::error_code error;
+			const std::filesystem::file_time_type written = std::filesystem::last_write_time(MakeFilePath(path), error);
+			if (error)
+			{
+				return false;
+			}
+
+			writeTime = static_cast<i64>(written.time_since_epoch().count());
+			return true;
 		}
 
 		// False when the recent file at `path` is gone: it leaves the list, and the log says so. `path` must not be an
@@ -469,7 +621,87 @@ namespace editor
 		std::string* error
 	)
 	{
-		return WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error);
+		std::vector<u8> previous;
+		const platform::PlatformStatus readStatus = platform::ReadWholeFile(path, previous);
+		if (readStatus == platform::PlatformStatus::NOT_FOUND) // a new file: there is nothing to keep
+		{
+			return WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error);
+		}
+
+		if (readStatus != platform::PlatformStatus::OK)
+		{
+			SetError
+			(
+				error,
+				std::string("cannot read ") + path + " to back it up (" + platform::GetPlatformStatusName(readStatus) +
+					")"
+			);
+			return false;
+		}
+
+		const std::string backupPath = std::string(path) + BACKUP_FILE_SUFFIX;
+		// Each process sets the backup aside under a name of its own: two editors saving one file cannot take each other's.
+		const std::string setAsidePath =
+			std::string(path) + SET_ASIDE_BACKUP_SUFFIX + "." + std::to_string(CurrentProcessNumber());
+		std::error_code statusError; // the type below says all that is needed
+		const std::filesystem::file_type backupType =
+			std::filesystem::status(MakeFilePath(backupPath), statusError).type();
+		const bool hasOldBackup = backupType == std::filesystem::file_type::regular;
+		if (!hasOldBackup && backupType != std::filesystem::file_type::not_found)
+		{
+			SetError(error, "cannot write " + backupPath + ": what is there is not a file that can be replaced");
+			return false;
+		}
+
+		// Step 1: the old backup steps aside, whole. Nothing has changed if it cannot.
+		if (hasOldBackup && !RenameFile(backupPath, setAsidePath))
+		{
+			SetError(error, "cannot write " + backupPath + ": the old backup cannot be moved to " + setAsidePath);
+			return false;
+		}
+
+		// Step 2: the content of the file becomes the new backup.
+		const platform::PlatformStatus backupStatus = platform::WriteFileAtomically
+		(
+			backupPath.c_str(),
+			previous,
+			platform::FailedReplaceOp::REMOVE_TEMPORARY
+		);
+		const bool isNewBackupWritten = backupStatus == platform::PlatformStatus::OK;
+		if (!isNewBackupWritten)
+		{
+			SetError(error, "cannot write " + backupPath + " (" + platform::GetPlatformStatusName(backupStatus) + ")");
+		}
+#if !defined(_WIN32)
+		else
+		{
+			// The backup is no more open to others than the document. (On Windows the one permission is "read only", which
+			// would keep a later save from replacing the backup.)
+			std::error_code permissionError; // some file systems have no permissions: the save matters more
+			const std::filesystem::perms permissions =
+				std::filesystem::status(MakeFilePath(path), permissionError).permissions();
+			if (!permissionError)
+			{
+				std::filesystem::permissions(MakeFilePath(backupPath), permissions, permissionError);
+			}
+		}
+#endif
+
+		// Step 3: the new content takes the place of the file. This is the last step that can fail the save.
+		if (isNewBackupWritten &&
+			WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error))
+		{
+			if (hasOldBackup)
+			{
+				std::error_code ignored; // the save has succeeded: a file that cannot be removed only stays behind
+				std::filesystem::remove(MakeFilePath(setAsidePath), ignored);
+			}
+
+			return true;
+		}
+
+		RestoreBackup(ChooseBackupRestore(hasOldBackup, isNewBackupWritten), backupPath, setAsidePath, error);
+		return false;
 	}
 
 	std::unique_ptr<MaterialDocument> LoadDocumentFile(
@@ -528,6 +760,8 @@ namespace editor
 		// Last: `path` may be the text of m_DocumentPath itself.
 		workspace.m_DocumentPath = std::string(path);
 		AddRecentFile(workspace.m_RecentFiles, workspace.m_DocumentPath);
+		// The changes are in a file of the user's now: nothing is left to recover, whether the autosave file goes or not.
+		RemoveOwnRecoveryRecord(workspace, FindWrittenAutosave(workspace.m_Autosave, workspace.m_DocumentSerial));
 		const std::string autosavePath =
 			TakeAutosaveToRemove(workspace.m_Autosave, workspace.m_DocumentSerial, workspace.m_DocumentPath);
 		if (!autosavePath.empty())
@@ -629,6 +863,17 @@ namespace editor
 			.m_Revision = workspace.m_Document->Revision(),
 			.m_IsModified = workspace.m_Document->IsModified(),
 		};
+		// Back at its saved state, by undo: there is nothing to recover. A later change writes the file and record again.
+		if (!openDocument.m_IsModified)
+		{
+			const std::string writtenAutosave = FindWrittenAutosave(state, openDocument.m_Serial);
+			if (!writtenAutosave.empty())
+			{
+				RemoveOwnRecoveryRecord(workspace, writtenAutosave);
+				state.m_HasWritten = false;
+			}
+		}
+
 		if (!AdvanceAutosaveTimer(state, openDocument, workspace.m_AutosaveIntervalSeconds, elapsedSeconds))
 		{
 			return;
@@ -661,7 +906,211 @@ namespace editor
 		}
 
 		RecordAutosave(state, openDocument, path);
+		if (!WriteRecoveryRecord(workspace, path, workspace.m_DocumentPath))
+		{
+			state.m_HasWritten = false; // the next interval writes the same file and its record again
+		}
+
 		LogToWorkspace(workspace, LogLevel::INFO, "Autosaved to %s", path.c_str());
 		CORE_LOG_INFO("autosaved to %s", path.c_str());
+	}
+
+	void FindRecoveryOffers(Workspace& workspace)
+	{
+		AutosaveState& state = workspace.m_Autosave;
+		state.m_RecoveryOffers.clear();
+		if (workspace.m_Options.m_IsScripted || state.m_Folder.empty() || workspace.m_Engine.m_Registry == nullptr)
+		{
+			return;
+		}
+
+		std::error_code error; // a folder that cannot be listed offers nothing
+		std::filesystem::directory_iterator entry(MakeFilePath(state.m_Folder), error);
+		for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error))
+		{
+			const std::string recordPath = MakePathText(entry->path());
+			const std::string autosavePath(AutosavePathOfRecord(recordPath));
+			RecoveryRecord record;
+			if (autosavePath.empty() ||
+				!ReadRecoveryRecord(*workspace.m_Engine.m_Registry, recordPath.c_str(), record))
+			{
+				continue;
+			}
+
+			RecoveryFacts facts
+			{
+				.m_IsOfThisRun =
+					record.m_SessionId == state.m_SessionId && record.m_ProcessNumber == CurrentProcessNumber(),
+				.m_IsWriterRunning = IsOtherProcessRunning(record.m_ProcessNumber, record.m_ProcessStartTime),
+			};
+			facts.m_HasAutosaveFile = ReadFileWriteTime(autosavePath, facts.m_AutosaveTime);
+			facts.m_HasDocumentFile =
+				!record.m_DocumentPath.empty() && ReadFileWriteTime(record.m_DocumentPath, facts.m_DocumentTime);
+			if (ShouldOfferRecovery(facts))
+			{
+				state.m_RecoveryOffers.push_back
+				({
+					.m_AutosavePath = autosavePath,
+					.m_DocumentPath = record.m_DocumentPath,
+					.m_AutosaveTime = facts.m_AutosaveTime,
+				});
+			}
+		}
+
+		std::ranges::sort(state.m_RecoveryOffers, std::ranges::greater{}, &RecoveryOffer::m_AutosaveTime);
+		for (const RecoveryOffer& offer : state.m_RecoveryOffers)
+		{
+			LogToWorkspace(workspace, LogLevel::WARN, "Unsaved changes of an earlier run: %s", offer.m_AutosavePath.c_str());
+		}
+	}
+
+	bool RecoverAutosave(Workspace& workspace)
+	{
+		AutosaveState& state = workspace.m_Autosave;
+		if (state.m_RecoveryOffers.empty() || workspace.m_Engine.m_Registry == nullptr)
+		{
+			return false;
+		}
+
+		const RecoveryOffer offer = state.m_RecoveryOffers.front();
+		std::string error;
+		u32 skippedLinkCount = 0;
+		std::unique_ptr<MaterialDocument> document = LoadDocumentFile
+		(
+			*workspace.m_Engine.m_Registry,
+			offer.m_AutosavePath.c_str(),
+			&error,
+			&skippedLinkCount
+		);
+		if (!document)
+		{
+			// The record stays: the next start offers it again.
+			state.m_RecoveryOffers.erase(state.m_RecoveryOffers.begin());
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::ERR,
+				"Recover %s: %s",
+				offer.m_AutosavePath.c_str(),
+				error.c_str()
+			);
+			return false;
+		}
+
+		// The file moves to a name of this run before anything is replaced: another editor that was offered the same file
+		// cannot recover it too. With links left out it stays where it is.
+		std::string takenPath;
+		if (skippedLinkCount == 0)
+		{
+			takenPath = FreeAutosaveFilePath
+			(
+				state.m_Folder,
+				offer.m_DocumentPath,
+				state.m_SessionId,
+				RECOVERED_AUTOSAVE_SERIAL
+			);
+			if (takenPath.empty() || !RenameFile(offer.m_AutosavePath, takenPath))
+			{
+				state.m_RecoveryOffers.erase(state.m_RecoveryOffers.begin());
+				LogToWorkspace
+				(
+					workspace,
+					LogLevel::ERR,
+					"Recover %s: another editor took the file, or it cannot be moved",
+					offer.m_AutosavePath.c_str()
+				);
+				return false;
+			}
+		}
+
+		state.m_RecoveryOffers.clear(); // one document can be open: the records of the others stay for the next start
+		document->MarkUnsaved();
+		ReplaceDocument(workspace, std::move(document));
+		LogToWorkspace(workspace, LogLevel::OK, "Recovered %s", offer.m_AutosavePath.c_str());
+		if (skippedLinkCount > 0)
+		{
+			// The autosave file and its record are left alone: they hold what the graph refused.
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::WARN,
+				"Recover: %u link(s) were left out (type rule); Save asks for a file name",
+				static_cast<unsigned>(skippedLinkCount)
+			);
+			return true;
+		}
+
+		// A file saved since the offer holds work that a Save of the recovered content would write over.
+		i64 documentTime = 0;
+		const bool isDocumentNewer = !offer.m_DocumentPath.empty() &&
+			ReadFileWriteTime(offer.m_DocumentPath, documentTime) && documentTime > offer.m_AutosaveTime;
+		if (isDocumentNewer)
+		{
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::WARN,
+				"Recover: %s changed after this autosave; Save asks for a file name",
+				offer.m_DocumentPath.c_str()
+			);
+		}
+		else
+		{
+			workspace.m_DocumentPath = offer.m_DocumentPath;
+		}
+
+		// The autosave file is this run's now: the next autosave writes it again, and a save removes it.
+		const AutosaveDocument recovered
+		{
+			.m_Serial = workspace.m_DocumentSerial,
+			.m_Revision = workspace.m_Document->Revision(),
+			.m_IsModified = true,
+		};
+		RecordAutosave(state, recovered, takenPath);
+		// The record names the file Save writes: none when that file has changed.
+		if (!WriteRecoveryRecord(workspace, takenPath, workspace.m_DocumentPath))
+		{
+			state.m_HasWritten = false; // the next interval writes the file and its record again
+		}
+
+		RemoveRecoveryRecord(workspace, offer.m_AutosavePath); // it names a file that has moved
+		return true;
+	}
+
+	void DiscardRecoveryOffer(Workspace& workspace)
+	{
+		AutosaveState& state = workspace.m_Autosave;
+		if (state.m_RecoveryOffers.empty())
+		{
+			return;
+		}
+
+		const RecoveryOffer offer = state.m_RecoveryOffers.front();
+		state.m_RecoveryOffers.erase(state.m_RecoveryOffers.begin());
+		RemoveRecoveryRecord(workspace, offer.m_AutosavePath);
+		LogToWorkspace
+		(
+			workspace,
+			LogLevel::INFO,
+			"Recovery discarded; the autosave file stays: %s",
+			offer.m_AutosavePath.c_str()
+		);
+	}
+
+	void RemoveRecoveryRecords(Workspace& workspace)
+	{
+		const std::vector<std::string> recorded = std::exchange(workspace.m_Autosave.m_RecordedAutosaves, {});
+		for (const std::string& autosavePath : recorded)
+		{
+			RemoveRecoveryRecord(workspace, autosavePath);
+		}
+	}
+
+	void RemoveOwnRecoveryRecord(Workspace& workspace, const std::string& autosavePath)
+	{
+		if (ForgetRecoveryRecord(workspace.m_Autosave, autosavePath))
+		{
+			RemoveRecoveryRecord(workspace, autosavePath);
+		}
 	}
 } // namespace editor

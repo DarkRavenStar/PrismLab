@@ -15,6 +15,7 @@
 #include "Ui/Canvas.h"
 #include "Ui/MsdfCanvasText.h"
 #include "Ui/Theme.h"
+#include "Ui/ValueDrag.h"
 
 namespace
 {
@@ -1804,11 +1805,11 @@ namespace
 		if (isNumber && canvasState.m_WasDragged)
 		{
 			const bool isWholeNumber = socket.m_Type == SocketType::INT;
-			const f32 fineScale = ImGui::GetIO().KeyShift ? FINE_VALUE_DRAG_SCALE : 1.0f;
-			const f32 valuePerPixel = (isWholeNumber ? INT_VALUE_PER_PIXEL : FLOAT_VALUE_PER_PIXEL) * fineScale;
-			edit.m_DragValue += (mouseScreen.x - edit.m_DragMouseX) * valuePerPixel;
+			const f32 valuePerPixel = isWholeNumber ? INT_VALUE_PER_PIXEL : FLOAT_VALUE_PER_PIXEL;
+			edit.m_DragPixels += (mouseScreen.x - edit.m_DragMouseX) * ValueDragSpeedFactor(ImGui::GetIO().KeyShift);
 			edit.m_DragMouseX = mouseScreen.x;
-			const f32 value = isWholeNumber ? std::round(edit.m_DragValue) : edit.m_DragValue;
+			const f32 unrounded = edit.m_StartValue + edit.m_DragPixels * valuePerPixel;
+			const f32 value = isWholeNumber ? std::round(unrounded) : unrounded;
 			if (value != SocketComponent(socket, edit.m_Component))
 			{
 				ReportValue(canvasState, socketIndex, value, events);
@@ -1884,7 +1885,10 @@ namespace
 	{
 		f32 channels[3] = { socket.m_Color.r, socket.m_Color.g, socket.m_Color.b };
 		ImGui::SetNextItemWidth(VALUE_PICKER_WIDTH);
-		if (ImGui::ColorPicker3("##color", channels))
+		const ValueDragInput dragInput = BeginValueDragWidget();
+		const bool isPicked = ImGui::ColorPicker3("##color", channels);
+		EndValueDragWidget(dragInput);
+		if (isPicked)
 		{
 			events.m_EditedColorSocket = canvasState.m_ValueEdit.m_Socket;
 			events.m_EditedColor = { channels[0], channels[1], channels[2], socket.m_Color.a };
@@ -1959,7 +1963,7 @@ namespace
 		case SocketType::FLOAT:
 		case SocketType::INT:
 		case SocketType::VECTOR:
-			return "Drag left or right to change (Shift: ten times finer), double-click to type, right-click to reset.";
+			return "Drag left or right to change (Shift: finer), double-click to type, right-click to reset.";
 		case SocketType::BOOL:
 			return "Click to switch on or off; right-click to reset.";
 		case SocketType::COLOR:
@@ -2499,13 +2503,14 @@ namespace ui
 				SelectAll(canvasState, graphView);
 				events.m_HasSelectionChanged = true;
 			}
-			if (io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_A, false))
+			if (io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_A, false))
 			{
 				ClearSelection(canvasState);
 				events.m_HasSelectionChanged = true;
 			}
-			const bool isDeleteKey = ImGui::IsKeyPressed(ImGuiKey_Delete, false) ||
-				(!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_X, false)); // Ctrl+X cuts
+			// With Ctrl or Alt held the keys are other chords (Ctrl+X cuts, Ctrl+Delete reconnects) and delete nothing.
+			const bool isDeleteKey = !io.KeyCtrl && !io.KeyAlt &&
+				(ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_X, false));
 			if (isDeleteKey)
 			{
 				const u32 selectedLink = SelectedLink(canvasState, graphView);
@@ -2519,7 +2524,7 @@ namespace ui
 					events.m_IsDeleteRequested = true;
 				}
 			}
-			if (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_A, false))
+			if (io.KeyShift && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_A, false))
 			{
 				events.m_IsAddNodeRequested = true;
 				events.m_ClickWorldPosition = mouseWorld;
@@ -2533,25 +2538,33 @@ namespace ui
 				events.m_IsFrameSelectionRequested = true;
 			}
 
-			// The clipboard keys wait for a drag to end: the nodes they add or remove would end it and lose what it did.
+			// The clipboard keys and "delete and reconnect" wait for a drag to end: the nodes they add or remove would end it
+			// and lose what it did.
 			const bool isDragIdle = canvasState.m_DragType == DragType::NONE;
 			// Ctrl+Alt is AltGr on some keyboards, which types a character.
-			const bool isClipboardChord = isDragIdle && io.KeyCtrl && !io.KeyAlt && !io.KeyShift;
-			if (isClipboardChord && ImGui::IsKeyPressed(ImGuiKey_C, false))
+			const bool isControlChord = isDragIdle && io.KeyCtrl && !io.KeyAlt && !io.KeyShift;
+			if (isControlChord && ImGui::IsKeyPressed(ImGuiKey_C, false))
 			{
 				events.m_IsCopyRequested = true;
 			}
 
-			if (isClipboardChord && ImGui::IsKeyPressed(ImGuiKey_X, false))
+			if (isControlChord && ImGui::IsKeyPressed(ImGuiKey_X, false))
 			{
 				events.m_IsCutRequested = true;
 			}
 
-			if (isClipboardChord && ImGui::IsKeyPressed(ImGuiKey_V, false))
+			if (isControlChord && ImGui::IsKeyPressed(ImGuiKey_V, false))
 			{
 				events.m_IsPasteRequested = true;
 				events.m_IsPointerOnCanvas = hovered && !isOverOverlay;
 				events.m_ClickWorldPosition = mouseWorld;
+			}
+
+			const bool isReconnectKeyPressed =
+				ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false);
+			if (isControlChord && isReconnectKeyPressed)
+			{
+				events.m_IsDeleteAndReconnectRequested = true;
 			}
 
 			const bool isDuplicateChord = isDragIdle && !io.KeyAlt && io.KeyCtrl != io.KeyShift; // Shift+D or Ctrl+D

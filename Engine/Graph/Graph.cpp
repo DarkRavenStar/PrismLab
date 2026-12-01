@@ -581,7 +581,8 @@ namespace graph
 			return undo::UndoError::NONE;
 		}
 
-		// The GRAPH_CHANGES domain's m_Release: the history forgets `change` (ClearHistory, a cancelled group, pruning).
+		// The GRAPH_CHANGES domain's m_Release: the history forgets `change` (ClearHistory, a cancelled group, a drag
+		// dropped as unchanged, pruning).
 		// FreeRetiredHandle refuses a live row and a handle of an older generation, so calling it twice is harmless.
 		// ClearHistory and CancelStep leave nothing that could bring a named row back. Pruning keeps later changes, so it
 		// frees only what no kept change can revive: the rows of an undone add (a dropped branch) and of an applied removal

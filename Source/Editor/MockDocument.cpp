@@ -251,6 +251,13 @@ namespace editor
 		return FinishNavigation(undo::JumpToStep(m_History, bindings, step));
 	}
 
+	void MockDocument::EndCoalescing()
+	{
+		const undo::DomainBinding bindings[] = { Binding() };
+		undo::DropUnchangedStep(m_History, bindings); // no revision bump: the data stays as it is
+		undo::EndCoalescing(m_History);
+	}
+
 	bool MockDocument::Undo()
 	{
 		if (!undo::CanUndo(m_History))
@@ -552,6 +559,38 @@ namespace editor
 			return;
 		}
 		const EditScope edit(*this, undoLabel);
+		RemoveRows(nodes, frames);
+	}
+
+	void MockDocument::DeleteAndReconnect(std::span<const u8> nodes)
+	{
+		const bool hasSelectedNode = std::any_of
+		(
+			nodes.begin(),
+			nodes.end(),
+			[](u8 v)
+			{
+				return v != 0;
+			}
+		);
+		if (!hasSelectedNode)
+		{
+			return;
+		}
+
+		const std::vector<ui::LinkRow> reconnections = PlanReconnections(View(), nodes);
+		const EditScope edit(*this, DELETE_AND_RECONNECT_STEP_LABEL);
+		// A new link takes the place of the one from a removed node while the plan's indices still hold.
+		for (const ui::LinkRow& link : reconnections)
+		{
+			ReplaceInputLink(link.m_FromSocket, link.m_ToSocket);
+		}
+
+		RemoveRows(nodes, {});
+	}
+
+	void MockDocument::RemoveRows(std::span<const u8> nodes, std::span<const u8> frames)
+	{
 		MockGraphRows remaining;
 		std::vector<u32> socketMap(m_Rows.m_Sockets.size(), ui::INVALID_INDEX);
 		for (u32 i = 0; i < m_Rows.m_Nodes.size(); ++i)

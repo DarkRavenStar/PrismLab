@@ -7,6 +7,7 @@
 // edit between steps is detected and can be left as a branch.
 // Also here, for the headless editor frames: a node move a canvas reports with a refused insert, the viewport's double
 // click, the menu items of recent files and the Inspector's reset button of a vector input.
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -908,6 +909,72 @@ TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 	io.AddKeyEvent(ImGuiKey_N, false);
 	io.AddKeyEvent(ImGuiMod_Ctrl, false);
 	DrawEditorFrame(*workspace);
+}
+
+TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
+{
+	const HeadlessUi headless;
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	InitializeWorkspace(*workspace, { .m_Scene = NEW_DOCUMENT_SCENE }, { .m_Registry = &Registry() });
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+	REQUIRE(CanSaveDocument(*workspace));
+	workspace->m_DocumentPath = "save_as_tests.prismdoc"; // Save would write here without asking
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddKeyEvent(ImGuiMod_Ctrl, true);
+	io.AddKeyEvent(ImGuiMod_Shift, true);
+	DrawEditorFrame(*workspace);
+	io.AddKeyEvent(ImGuiKey_S, true);
+	DrawEditorFrame(*workspace);
+	CHECK(workspace->m_FileRequest == FileRequest::SAVE_DOCUMENT);
+	io.AddKeyEvent(ImGuiKey_S, false);
+	io.AddKeyEvent(ImGuiMod_Shift, false);
+	io.AddKeyEvent(ImGuiMod_Ctrl, false);
+	DrawEditorFrame(*workspace);
+}
+
+TEST_CASE("F1OpensTheKeyboardShortcutsWindow")
+{
+	const HeadlessUi headless;
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+	REQUIRE(!workspace->m_IsShortcutsWindowOpen);
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddKeyEvent(ImGuiKey_F1, true);
+	DrawEditorFrame(*workspace);
+	io.AddKeyEvent(ImGuiKey_F1, false);
+	DrawEditorFrame(*workspace);
+	CHECK(workspace->m_IsShortcutsWindowOpen);
+	CHECK(ImGui::FindWindowByName("Keyboard shortcuts") != nullptr);
+}
+
+TEST_CASE("EveryCommandWithAShortcutIsInTheKeyboardShortcutRows")
+{
+	const std::vector<ShortcutRow> listed = KeyboardShortcutRows();
+	u32 shortcutCount = 0;
+	for (const ShortcutRow& command : CommandShortcutRows())
+	{
+		if (command.m_Keys.empty())
+		{
+			continue;
+		}
+
+		++shortcutCount;
+		const auto isSameRow = [&command](const ShortcutRow& row)
+		{
+			return row.m_Area == command.m_Area && row.m_Keys == command.m_Keys && row.m_Action == command.m_Action;
+		};
+		INFO(std::string(command.m_Action));
+		CHECK(std::ranges::any_of(listed, isSameRow));
+	}
+	CHECK(shortcutCount > 0);
+	CHECK(std::ranges::is_sorted(listed, {}, &ShortcutRow::m_Area)); // the rows of one area stand together
 }
 
 TEST_CASE("QuitAsksAboutUnsavedOutlinerEdits")

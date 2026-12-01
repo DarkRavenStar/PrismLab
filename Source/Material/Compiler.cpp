@@ -622,6 +622,14 @@ namespace material
 			{
 				return fail(i, "builtin index out of range");
 			}
+			const bool isArithmetic = op == Op::ADD || op == Op::SUBTRACT || op == Op::MULTIPLY ||
+				op == Op::DIVIDE || op == Op::POWER || op == Op::MINIMUM || op == Op::MAXIMUM ||
+				op == Op::ABSOLUTE || op == Op::SQUARE_ROOT || op == Op::SINE || op == Op::COSINE ||
+				op == Op::FLOOR || op == Op::FRACTION || op == Op::SMOOTH_STEP || op == Op::REMAP;
+			if (isArithmetic && type == ValueType::SURFACE)
+			{
+				return fail(i, "arithmetic operations cannot produce a surface");
+			}
 			const u32 expectedArgumentCount = ExpectedArgumentCount(op, ir.m_Immediate[i]);
 			if (expectedArgumentCount != NO_ARGUMENT_COUNT && !hasArgumentCount(expectedArgumentCount))
 			{
@@ -687,7 +695,7 @@ namespace material
 				}
 				break;
 			case Op::LENGTH:
-				if (!hasArgumentCount(1) || type != ValueType::F1)
+				if (!hasArgumentCount(1) || type != ValueType::F1 || argType(0) == ValueType::SURFACE)
 				{
 					return fail(i, "needs one vector argument and an f1 result");
 				}
@@ -699,7 +707,8 @@ namespace material
 				}
 				break;
 			case Op::DOT:
-				if (!hasArgumentCount(2) || type != ValueType::F1 || argType(0) != argType(1))
+				if (!hasArgumentCount(2) || type != ValueType::F1 || argType(0) == ValueType::SURFACE ||
+					argType(0) != argType(1))
 				{
 					return fail(i, "needs two equal vector arguments and an f1 result");
 				}

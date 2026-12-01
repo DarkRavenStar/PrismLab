@@ -47,7 +47,9 @@ namespace editor
 		EditorGpu& gpu,
 		render::EditorPreview& preview,
 		SDL_Renderer* renderer,
-		const render::EditorPreviewInput& input
+		const render::EditorPreviewInput& input,
+		render::MaterialProgramState& state,
+		std::string& error
 	)
 	{
 		if (!preview.m_HasTriedCreate && render::BeginEditorPreviewCreate(preview) && EnsureEditorShaderBlobs(gpu))
@@ -61,7 +63,10 @@ namespace editor
 				gpu.m_Context
 			);
 		}
-		return render::UpdateEditorPreview(preview, renderer, input);
+		SDL_Texture* texture = render::UpdateEditorPreview(preview, renderer, input);
+		state = preview.m_Program.m_Compile.m_State;
+		error = preview.m_Program.m_Compile.m_Error;
+		return texture;
 	}
 
 	void DestroyEditorGpu(EditorGpu& gpu)

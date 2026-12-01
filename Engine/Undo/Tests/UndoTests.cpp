@@ -1,7 +1,8 @@
 // Engine/Undo/Tests/UndoTests.cpp
 // The undo tree without a window: branches are kept, Redo follows the branch you came from, jumps across branches,
-// Earlier / Later by creation order, time jumps, coalescing, cancel, the saved state, reflected round trips (every field
-// kind), rows diffs, the history panel rows, the release hook, pruning, and the saved form (UndoFile.h).
+// Earlier / Later by creation order, time jumps, coalescing, cancel, dropped drags, the saved state, reflected round
+// trips (every field kind), rows diffs, the history panel rows, the release hook, pruning, and the saved form
+// (UndoFile.h).
 #include <cstddef>
 #include <cstring>
 #include <span>
@@ -561,6 +562,143 @@ TEST_CASE("CancellingADragKeepsTheLaterChangesOfItsStep")
 	CHECK(rows[0].m_Bytes[0] == 2);
 }
 
+TEST_CASE("ADragThatEndsWhereItBeganIsDropped")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&COUNTED_FIELDS, counter) };
+	SetValue(history, counter, 10, "Set", undo::NO_COALESCE_KEY, &COUNTED_FIELDS);
+	undo::MarkSaved(history);
+	const std::size_t byteCount = history.m_Bytes.size();
+	constexpr u64 DRAG_KEY = 7;
+	SetValue(history, counter, 20, "Drag", DRAG_KEY, &COUNTED_FIELDS);
+	CHECK(!undo::DropUnchangedStep(history, bindings)); // not back yet
+	SetValue(history, counter, 10, "Drag", DRAG_KEY, &COUNTED_FIELDS);
+
+	g_ReleasedCount = 0;
+	REQUIRE(undo::DropUnchangedStep(history, bindings));
+	CHECK(g_ReleasedCount == 1);
+	CHECK(counter.m_Value == 10);
+	CHECK((undo::StepCount(history) == 2 && history.m_Current == 1 && !undo::CanRedo(history)));
+	CHECK((history.m_Changes.size() == 1 && history.m_Bytes.size() == byteCount));
+	CHECK(!undo::IsModified(history)); // back on the saved state
+}
+
+TEST_CASE("OnlyAStepThatCanStillMergeIsDropped")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	constexpr u64 DRAG_KEY = 7;
+	CHECK(!undo::DropUnchangedStep(history, bindings)); // the root
+
+	// Without a key, a step stays although it wrote the value it found.
+	SetValue(history, counter, 0, "Set");
+	CHECK(!undo::DropUnchangedStep(history, bindings));
+
+	// A drag there and back, refused while it is open, without a binding, once saved and once ended.
+	SetValue(history, counter, 1, "Drag", DRAG_KEY);
+	SetValue(history, counter, 0, "Drag", DRAG_KEY);
+	undo::BeginStep(history, "Drag", DRAG_KEY);
+	CHECK(!undo::DropUnchangedStep(history, bindings));
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	CHECK(!undo::DropUnchangedStep(history, {}));
+	undo::MarkSaved(history);
+	CHECK(!undo::DropUnchangedStep(history, bindings));
+	history.m_Saved = undo::NO_STEP;
+	undo::EndCoalescing(history);
+	CHECK(!undo::DropUnchangedStep(history, bindings));
+
+	CHECK((undo::StepCount(history) == 3 && history.m_Current == 2 && history.m_Changes.size() == 2));
+	CHECK(!undo::IsStepOpen(history));
+}
+
+TEST_CASE("ADroppedDragLeavesTheRedoBranchAsItWas")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	BuildBranchedHistory(history, counter, bindings);
+	// Leave Redo at state 2 pointing at the older branch (step 3), not the newest one.
+	REQUIRE(undo::JumpToStep(history, bindings, 3) == undo::UndoError::NONE);
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	constexpr u64 DRAG_KEY = 7;
+	const auto drag = [&]()
+	{
+		SetValue(history, counter, 25, "Drag", DRAG_KEY);
+		SetValue(history, counter, 20, "Drag", DRAG_KEY);
+	};
+
+	drag();
+	REQUIRE(undo::DropUnchangedStep(history, bindings));
+	CHECK((history.m_Current == 2 && history.m_Steps[2].m_RedoChild == 3));
+	CHECK((history.m_Steps[2].m_FirstChild == 4 && undo::ChildCount(history, 2) == 2));
+
+	// Pruning renumbers the rows during the drag; the branch is still the same one.
+	drag();
+	undo::SetStepLimit(history, 4);
+	REQUIRE(undo::PruneHistory(history, bindings) == 1);
+	REQUIRE(undo::DropUnchangedStep(history, bindings));
+	CHECK((history.m_Current == 1 && history.m_Steps[1].m_RedoChild == 2));
+
+	// A later step made and dropped during the drag replaces the note of the branch: the newest older one is taken.
+	drag();
+	undo::BeginStep(history, "Nothing");
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	REQUIRE(undo::DropUnchangedStep(history, bindings));
+	CHECK(history.m_Steps[1].m_RedoChild == 3);
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 40);
+}
+
+TEST_CASE("ADragOverRowBytesIsDroppedOnlyWhenEveryByteIsBack")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	std::vector<DragRow> rows(1);
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &DRAG_ROWS, .m_Context = &rows },
+	};
+	std::vector<DragRow> next = rows;
+	const auto setByte = [&](u32 index, u8 value)
+	{
+		next[0].m_Bytes[index] = value;
+		DragTable(history, rows, next);
+	};
+
+	setByte(0, 1);
+	setByte(9, 2);
+	setByte(0, 0);
+	CHECK(!undo::DropUnchangedStep(history, bindings)); // byte 9 is not back
+	setByte(9, 0);
+	REQUIRE(undo::DropUnchangedStep(history, bindings));
+	CHECK((undo::StepCount(history) == 1 && history.m_Changes.empty() && history.m_Bytes.empty()));
+
+	// A row added and taken away again: changes of the whole table.
+	DragTable(history, rows, std::vector<DragRow>(2));
+	CHECK(!undo::DropUnchangedStep(history, bindings));
+	DragTable(history, rows, std::vector<DragRow>(1));
+	REQUIRE(undo::DropUnchangedStep(history, bindings));
+	CHECK(undo::StepCount(history) == 1);
+}
+
+TEST_CASE("AChangeWithoutBytesForADomainsOwnApplyKeepsItsStep")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	std::vector<DragRow> rows(1);
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &DRAG_ROWS, .m_Context = &rows },
+	};
+	undo::ChangeDesc desc;
+	desc.m_Domain = &DRAG_ROWS;
+	undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+	undo::RecordChange(history, desc, {}, {});
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	CHECK(!undo::DropUnchangedStep(history, bindings));
+	CHECK(undo::StepCount(history) == 2);
+}
+
 TEST_CASE("CancelWithAnUnboundDomainChangesNothing")
 {
 	undo::UndoHistory history = undo::CreateHistory();
@@ -930,6 +1068,25 @@ TEST_CASE("PruneReleasesTheForgottenChangesAndKeepsTheRedoSide")
 	CHECK(undo::ChildCount(history, 1) == 1);
 }
 
+TEST_CASE("PruningRemapsTheRedoBranchSavedBeforeOpeningANewStep")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	BuildBranchedHistory(history, counter, bindings);
+	REQUIRE(undo::JumpToStep(history, bindings, 3) == undo::UndoError::NONE);
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(history.m_Steps[2].m_RedoChild == 3); // choose the older branch before opening a sibling
+	const u32 redoBranchId = history.m_Steps[3].m_Id;
+	SetValue(history, counter, 50, "new branch");
+	REQUIRE(history.m_RedoChildBeforeOpenStep == 3);
+
+	undo::SetStepLimit(history, 3);
+	CHECK(undo::PruneHistory(history, bindings) == 2);
+	CHECK(history.m_RedoChildBeforeOpenStep != undo::NO_STEP);
+	CHECK(history.m_Steps[history.m_RedoChildBeforeOpenStep].m_Id == redoBranchId);
+}
+
 TEST_CASE("PruneNeverDropsBelowTheCurrentState")
 {
 	undo::UndoHistory history = undo::CreateHistory();
@@ -1208,31 +1365,49 @@ TEST_CASE("ByteLimitPacksTheArenaOfACoalescedStep")
 		undo::EndStep(history);
 	}
 	// "copper" before the drag and "copp" now; the arena also holds the shorter texts typed on the way.
-	constexpr u64 PAYLOAD_BYTES = 6 + 4;
-	const u64 packedBytes = 2 * sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + PAYLOAD_BYTES;
-	CHECK(undo::HistoryBytes(history) > packedBytes);
+	constexpr u64 ORIGINAL_BYTES = 6;
+	const auto packedBytesFor = [](const char* text)
+	{
+		return 2 * sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + ORIGINAL_BYTES + std::strlen(text);
+	};
+	CHECK(undo::HistoryBytes(history) > packedBytesFor("copp"));
 
 	// Cancelling an edit of the drag gives back what it added.
-	const u64 bytesBefore = undo::HistoryBytes(history);
+	const u64 bytesBeforeCancel = undo::HistoryBytes(history);
 	undo::BeginStep(history, "Rename", TYPING_KEY);
 	rename("copper pipe");
 	REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
-	CHECK(undo::HistoryBytes(history) == bytesBefore);
+	CHECK(undo::HistoryBytes(history) == bytesBeforeCancel);
 
-	undo::SetByteLimit(history, packedBytes);
-	CHECK(undo::PruneHistory(history, bindings) == 0); // the arena is packed; the only step is the newest and stays
-	CHECK(undo::HistoryBytes(history) == packedBytes);
-	// The drag goes on in the same step.
-	undo::BeginStep(history, "Rename", TYPING_KEY);
-	rename("coppe");
-	undo::EndStep(history);
-	undo::PruneHistory(history, bindings);
+	// The newest step alone is over this limit, so no step can go. Small holes stay; once they pass a quarter of the
+	// packed size, the arena is packed.
+	undo::SetByteLimit(history, packedBytesFor("copp"));
+	constexpr u32 EDIT_COUNT = 64;
+	u32 keptCount = 0;
+	u32 packedCount = 0;
+	const char* lastText = "";
+	for (u32 edit = 0; edit < EDIT_COUNT; ++edit)
+	{
+		lastText = edit % 2 == 0 ? "copper pipe" : "copper pan";
+		undo::BeginStep(history, "Rename", TYPING_KEY);
+		rename(lastText);
+		undo::EndStep(history);
+
+		const u64 held = undo::HistoryBytes(history);
+		const u64 packedBytes = packedBytesFor(lastText);
+		const bool expectsPack = held - packedBytes > packedBytes / undo::BYTE_PRUNE_SLACK_DIVISOR;
+		CHECK(undo::PruneHistory(history, bindings) == 0);
+		CHECK(undo::HistoryBytes(history) == (expectsPack ? packedBytes : held));
+		keptCount += expectsPack ? 0 : 1;
+		packedCount += expectsPack ? 1 : 0;
+	}
+	CHECK(packedCount > 0);
+	CHECK(keptCount > packedCount); // one rebuild pays for several edits
 	CHECK(undo::StepCount(history) == 2);
-	CHECK(undo::HistoryBytes(history) == packedBytes + 1);
 	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
 	CHECK(material.m_Name == "copper");
 	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
-	CHECK(material.m_Name == "coppe");
+	CHECK(material.m_Name == lastText);
 }
 
 TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")

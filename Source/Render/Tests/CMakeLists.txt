@@ -181,6 +181,12 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_device_limits_vulkan_validation
                 COMMAND prismlab_render_device_limits_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_VULKAN_VALIDATION=1"
             )
+            # And with two frame slots: the frame-data ring checks run on the rings of both.
+            prismlab_add_gpu_case(
+                prismlab_render_device_limits_vulkan_two_slots
+                COMMAND prismlab_render_device_limits_gpu_tests --backend vulkan --frame-slots 2
+                ENVIRONMENT "PRISMLAB_VULKAN_VALIDATION=1"
+            )
             # CPU culling with particles (the barriers between their compute passes and the draw) and the tables of two scenes,
             # per backend; on native Vulkan again with the planned barriers under synchronisation validation.
             prismlab_add_gpu_test(

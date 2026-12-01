@@ -5,7 +5,7 @@ Theme, semantic colours, fonts and the zoomable node canvas on Dear ImGui, plus 
 | Target | What | Needs |
 |---|---|---|
 | `engine::ui_text` | MSDF glyph atlas, text layout, text style, CPU reference of the text shader | `engine::core`, `engine::reflect`, `engine::jobs` (private) |
-| `engine::ui` | `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, the Dear ImGui text adapter | `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`) |
+| `engine::ui` | `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, `ValueDrag`, the Dear ImGui text adapter | `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`) |
 
 ## Crisp text at any zoom (MSDF)
 
@@ -90,6 +90,12 @@ They can reach as far as half the field range (`ui::MaxStyleReachEm`).
 Rest the pointer on a control of the editor to read what it does, with its range and its keyboard shortcut.
 In code, call `ui::ItemTooltip("...")` ([Tooltip.h](Tooltip.h)) right after the widget; it also covers disabled items.
 A reflected field shown by the inspector gets its text from `META_PROPERTY(tooltip = "...")`.
+
+### Dragging numbers
+
+Holding Shift makes every number drag ten times finer: on the node cards, in the inspector and in colour pickers.
+Wrap a Dear ImGui drag or colour widget in `ui::BeginValueDragWidget` / `ui::EndValueDragWidget` ([ValueDrag.h](ValueDrag.h)) and give it `ui::ValueDragTooltip`, which names the key.
+Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are unchanged.
 
 ### Tests
 

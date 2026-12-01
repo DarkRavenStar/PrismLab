@@ -11,6 +11,7 @@
 #include "imgui.h"
 
 #include "Ui/Tooltip.h"
+#include "Ui/ValueDrag.h"
 
 namespace ui
 {
@@ -402,6 +403,12 @@ namespace ui
 			}
 		}
 
+		bool IsDragWidget(InspectorWidget widget)
+		{
+			return widget == InspectorWidget::DRAG_FLOAT || widget == InspectorWidget::DRAG_FLOAT_ARRAY ||
+				widget == InspectorWidget::DRAG_INT;
+		}
+
 		// The widgets of one editable row. An array of more than MAXIMUM_ARRAY_DRAG_COUNT elements takes several lines,
 		// each editing its own elements; an edit carries the whole field. The widgets work on a copy on the stack: an
 		// edit is rare, so the field goes to the heap only when it changed.
@@ -425,7 +432,10 @@ namespace ui
 				std::memcpy(editedBytes, address + lineBegin, lineByteCount);
 				ImGui::PushID(static_cast<int>(lineBegin));
 				ImGui::SetNextItemWidth(-1.0f);
-				if (DrawEditor(row, editedBytes, lineByteCount))
+				const ValueDragInput dragInput = BeginValueDragWidget();
+				const bool isEdited = DrawEditor(row, editedBytes, lineByteCount);
+				EndValueDragWidget(dragInput);
+				if (isEdited)
 				{
 					std::vector<u8> oldBytes(address, address + fieldByteCount);
 					std::vector<u8> newBytes = oldBytes;
@@ -545,7 +555,8 @@ namespace ui
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(row.m_Label.c_str());
 			ImGui::SameLine(ImGui::GetContentRegionAvail().x * LABEL_COLUMN_FRACTION + LABEL_COLUMN_PADDING);
-			if (row.m_IsReadOnly || row.m_Widget == InspectorWidget::READ_ONLY_TEXT)
+			const bool isShownAsText = row.m_IsReadOnly || row.m_Widget == InspectorWidget::READ_ONLY_TEXT;
+			if (isShownAsText)
 			{
 				char text[VALUE_TEXT_CAPACITY];
 				ImGui::TextDisabled("%s", InspectorValueText(row, object, text));
@@ -554,7 +565,15 @@ namespace ui
 			{
 				DrawEditableRow(row, address, rootTypeId, edits);
 			}
-			ItemTooltip(row.m_Tooltip.c_str());
+
+			if (!isShownAsText && IsDragWidget(row.m_Widget))
+			{
+				ValueDragTooltip(row.m_Tooltip.c_str());
+			}
+			else
+			{
+				ItemTooltip(row.m_Tooltip.c_str());
+			}
 			ImGui::PopID();
 		}
     // A group left open by a malformed row list must not leak ImGui state.

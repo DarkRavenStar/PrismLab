@@ -1021,6 +1021,32 @@ TEST_CASE("ValidateIrRejectsBadImmediatesAndArity")
 	}
 }
 
+TEST_CASE("ValidateIrRejectsSurfaceArithmetic")
+{
+	for (Op op : { Op::LENGTH, Op::ADD })
+	{
+		Ir ir;
+		ir.m_Constants.push_back({});
+		AppendInstruction(ir, Op::CONSTANT, ValueType::SURFACE, {}, 0, {});
+		if (op == Op::ADD)
+		{
+			const u32 arguments[] = { 0, 0 };
+			EmitArgs(ir, op, ValueType::SURFACE, arguments, 2, 0, {});
+		}
+		else
+		{
+			const u32 arguments[] = { 0 };
+			EmitArgs(ir, op, ValueType::F1, arguments, 1, 0, {});
+		}
+		AppendInstruction(ir, Op::CONSTANT, ValueType::SURFACE, {}, 0, {});
+		const u32 outputArgument[] = { static_cast<u32>(ir.Count() - 1) };
+		EmitArgs(ir, Op::OUTPUT, ValueType::NONE, outputArgument, 1, 0, {});
+		std::string error;
+		CHECK(!ValidateIr(ir, &error));
+		CHECK(error.find("instruction %1") != std::string::npos);
+	}
+}
+
 // A folded constant that is not finite (0 ^ -1) is a diagnostic on its source node; no HLSL is produced for it.
 TEST_CASE("NonFiniteConstantIsADiagnosticOnItsNode")
 {

@@ -9,6 +9,8 @@
 // DestroyEditorGpu, which destroys the shader service and then the device.
 #pragma once
 
+#include <string>
+
 #include "Core/BasicTypes.h"
 #include "Material/ShaderService.h"
 #include "Render/Device.h"
@@ -46,7 +48,9 @@ namespace editor
 		EditorGpu& gpu,
 		render::EditorPreview& preview,
 		SDL_Renderer* renderer,
-		const render::EditorPreviewInput& input
+		const render::EditorPreviewInput& input,
+		render::MaterialProgramState& state,
+		std::string& error
 	);
 	// The shader service, then the device. Destroy every panel's GPU state before this.
 	void DestroyEditorGpu(EditorGpu& gpu);

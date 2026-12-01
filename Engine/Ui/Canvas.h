@@ -48,10 +48,10 @@ namespace ui
 	constexpr f32 VALUE_FIELD_RIGHT_MARGIN = 12.0f;
 	constexpr f32 VALUE_FIELD_HALF_HEIGHT_FRACTION = 0.36f;
 
-	// Change of a value per pixel of a horizontal drag on its field (the Inspector's steps); Shift makes it finer.
+	// Change of a value per pixel of a horizontal drag on its field (the Inspector's steps); the modifier keys scale it
+	// (ValueDrag.h).
 	constexpr f32 FLOAT_VALUE_PER_PIXEL = 0.005f;
 	constexpr f32 INT_VALUE_PER_PIXEL = 1.0f;
-	constexpr f32 FINE_VALUE_DRAG_SCALE = 0.1f;
 
 	// Level-of-detail thresholds on the zoom: below TEXT_MIN_ZOOM no text, below CURVE_MIN_ZOOM straight links and flat cards.
 	constexpr f32 TEXT_MIN_ZOOM = 0.55f;
@@ -139,8 +139,10 @@ namespace ui
 		bool m_IsOwnChangePending = false; // the canvas reported a value: the next revision change is expected
 		bool m_IsPopupOpenRequested = false; // typed input and colour picker are popups
 		f32 m_StartValue = 0.0f; // value when the edit began: a cancelled drag reports it back
-		f32 m_DragValue = 0.0f; // unrounded value of a number drag
-		f32 m_DragMouseX = 0.0f; // mouse position already applied to m_DragValue
+		// Pixels a number drag has moved, each scaled by the modifiers held then. The value is taken from the total, so a
+		// drag back to where it began ends on exactly m_StartValue.
+		f32 m_DragPixels = 0.0f;
+		f32 m_DragMouseX = 0.0f; // mouse position already applied to m_DragPixels
 		char m_Text[32] = {}; // buffer of the typed input
 	};
 
@@ -271,6 +273,7 @@ namespace ui
 		u32 m_EditedColorSocket = INVALID_INDEX;
 		ColorRgba m_EditedColor;
 		bool m_IsDeleteRequested = false;
+		bool m_IsDeleteAndReconnectRequested = false; // Ctrl+Delete / Ctrl+Backspace
 		bool m_HasSelectionChanged = false;
 		u32 m_NewActiveNode = INVALID_INDEX; // Ctrl+Shift+click
 		bool m_IsAddNodeRequested = false; // Shift+A / Space

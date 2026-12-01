@@ -7,6 +7,18 @@
 #include "Editor/DocumentFile.h"
 #include "Platform/FileRead.h"
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <cerrno>
+#include <charconv>
+#include <cstdio>
+#include <limits>
+
+#include <signal.h>
+#include <unistd.h>
+#endif
+
 namespace
 {
 #if defined(_WIN32)
@@ -41,6 +53,46 @@ namespace
 #endif
 		return character;
 	}
+
+#if !defined(_WIN32)
+	// /proc/<number>/stat holds the process number, the program's name in brackets and then one field after another.
+	constexpr u32 FIRST_FIELD_AFTER_NAME = 3; // as the fields are numbered, from 1
+	constexpr u32 START_TIME_FIELD = 22;
+	constexpr std::size_t PROCESS_STAT_CAPACITY = 1024; // bytes: more than the fields up to the start time take
+
+	// The start time field of that file; 0 when there is none to read.
+	u64 ReadProcessStatStartTime(u32 processNumber)
+	{
+		const std::string path = "/proc/" + std::to_string(processNumber) + "/stat";
+		// Read here: the file gives its size as 0, which platform::ReadWholeFile takes for an empty file.
+		std::FILE* file = std::fopen(path.c_str(), "rb");
+		if (file == nullptr)
+		{
+			return 0;
+		}
+
+		char text[PROCESS_STAT_CAPACITY];
+		const std::string_view line(text, std::fread(text, 1, sizeof text, file));
+		std::fclose(file);
+
+		// The name may hold spaces and brackets itself: the fields are counted from the last ')'.
+		std::size_t space = line.rfind(')');
+		for (u32 field = FIRST_FIELD_AFTER_NAME; field <= START_TIME_FIELD && space != std::string_view::npos; ++field)
+		{
+			space = line.find(' ', space + 1);
+		}
+
+		if (space == std::string_view::npos)
+		{
+			return 0;
+		}
+
+		u64 startTime = 0;
+		const std::from_chars_result result =
+			std::from_chars(line.data() + space + 1, line.data() + line.size(), startTime);
+		return result.ec == std::errc() ? startTime : 0;
+	}
+#endif
 } // namespace
 
 namespace editor
@@ -121,6 +173,16 @@ namespace editor
 	{
 		std::vector<u8> bytes;
 		return platform::ReadWholeFile(path, bytes) == platform::PlatformStatus::NOT_FOUND;
+	}
+
+	BackupRestoreOp ChooseBackupRestore(bool isOldBackupSetAside, bool isNewBackupWritten)
+	{
+		if (isOldBackupSetAside)
+		{
+			return BackupRestoreOp::RESTORE_SET_ASIDE_BACKUP;
+		}
+
+		return isNewBackupWritten ? BackupRestoreOp::REMOVE_NEW_BACKUP : BackupRestoreOp::NONE;
 	}
 
 	u32 ValidAutosaveInterval(u32 seconds)
@@ -232,5 +294,124 @@ namespace editor
 		}
 
 		return path;
+	}
+
+	bool ShouldOfferRecovery(const RecoveryFacts& facts)
+	{
+		if (facts.m_IsOfThisRun || facts.m_IsWriterRunning || !facts.m_HasAutosaveFile)
+		{
+			return false;
+		}
+
+		return !facts.m_HasDocumentFile || facts.m_AutosaveTime > facts.m_DocumentTime;
+	}
+
+	std::string RecoveryRecordPath(std::string_view autosavePath)
+	{
+		return std::string(autosavePath) + RECOVERY_RECORD_SUFFIX;
+	}
+
+	std::string_view AutosavePathOfRecord(std::string_view recordPath)
+	{
+		const std::string_view suffix = RECOVERY_RECORD_SUFFIX;
+		if (recordPath.size() <= suffix.size() || !recordPath.ends_with(suffix))
+		{
+			return {};
+		}
+
+		return recordPath.substr(0, recordPath.size() - suffix.size());
+	}
+
+	std::string FindWrittenAutosave(const AutosaveState& state, u32 documentSerial)
+	{
+		return documentSerial == state.m_DocumentSerial ? state.m_WrittenPath : std::string();
+	}
+
+	void RememberRecoveryRecord(AutosaveState& state, std::string_view autosavePath)
+	{
+		const std::string added(autosavePath); // `autosavePath` may be an entry of the list
+		ForgetRecoveryRecord(state, added);
+		state.m_RecordedAutosaves.push_back(added);
+	}
+
+	bool ForgetRecoveryRecord(AutosaveState& state, std::string_view autosavePath)
+	{
+		const std::string forgotten(autosavePath); // `autosavePath` may be an entry of the list
+		const std::size_t erasedCount = std::erase_if
+		(
+			state.m_RecordedAutosaves,
+			[&forgotten](const std::string& recorded) { return IsSameFilePath(recorded, forgotten); }
+		);
+		return erasedCount > 0;
+	}
+
+	u32 CurrentProcessNumber()
+	{
+#if defined(_WIN32)
+		return static_cast<u32>(GetCurrentProcessId());
+#else
+		return static_cast<u32>(getpid());
+#endif
+	}
+
+	u64 ProcessStartTime(u32 processNumber)
+	{
+#if defined(_WIN32)
+		const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processNumber);
+		if (process == nullptr)
+		{
+			return 0;
+		}
+
+		FILETIME creationTime = {};
+		FILETIME exitTime = {};
+		FILETIME kernelTime = {};
+		FILETIME userTime = {};
+		const BOOL isRead = GetProcessTimes(process, &creationTime, &exitTime, &kernelTime, &userTime);
+		CloseHandle(process);
+		if (isRead == FALSE)
+		{
+			return 0;
+		}
+
+		return (static_cast<u64>(creationTime.dwHighDateTime) << 32) | creationTime.dwLowDateTime;
+#else
+		return ReadProcessStatStartTime(processNumber);
+#endif
+	}
+
+	bool IsOtherProcessRunning(u32 processNumber, u64 recordedStartTime)
+	{
+		if (processNumber == 0 || processNumber == CurrentProcessNumber())
+		{
+			return false;
+		}
+
+		const u64 startTime = ProcessStartTime(processNumber);
+		if (recordedStartTime != 0 && startTime != 0 && startTime != recordedStartTime)
+		{
+			return false; // a later process took the number
+		}
+
+#if defined(_WIN32)
+		const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, processNumber);
+		if (process == nullptr)
+		{
+			return GetLastError() == ERROR_ACCESS_DENIED; // it is there, but belongs to someone else
+		}
+
+		const bool isRunning = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+		CloseHandle(process);
+		return isRunning;
+#else
+		// A larger number would turn negative, which names a group of processes.
+		if (processNumber > static_cast<u32>(std::numeric_limits<pid_t>::max()))
+		{
+			return false;
+		}
+
+		// Signal 0 sends nothing: it only asks whether the process is there. EPERM: it is, and belongs to someone else.
+		return kill(static_cast<pid_t>(processNumber), 0) == 0 || errno == EPERM;
+#endif
 	}
 } // namespace editor

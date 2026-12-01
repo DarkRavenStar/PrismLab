@@ -248,6 +248,7 @@ namespace render
 				const VkDescriptorPoolCreateInfo info =
 				{
 					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+					.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, // a layout that fails gives its sets back
 					.maxSets = UNIFORM_ONLY_SET_CAPACITY,
 					.poolSizeCount = 1,
 					.pPoolSizes = &poolSize,
@@ -358,15 +359,40 @@ namespace render
 					return NO_SET_LAYOUT;
 				}
 
-				// A uniform-only layout gets its one set now.
+				// A uniform-only layout gets its sets now, one over the ring of each frame slot that has one.
 				if (IsUniformOnly(key))
 				{
-					entry.m_UniformSet = AllocateUniformSet(vk, vk.m_FrameData, entry.m_Layout, key.m_UniformCount);
-					if (entry.m_UniformSet == VK_NULL_HANDLE)
+					for (u32 slotIndex = 0; slotIndex < FRAME_SLOT_COUNT; ++slotIndex)
 					{
-						CORE_LOG_ERROR("render: no Vulkan descriptor set for %u uniform slots", key.m_UniformCount);
-						vkDestroyDescriptorSetLayout(vk.m_Device, entry.m_Layout, vk.m_AllocationCallbacks);
-						return NO_SET_LAYOUT;
+						const FrameDataRing& ring = vk.m_FrameSlots[slotIndex].m_FrameData;
+						if (ring.m_Buffer == VK_NULL_HANDLE)
+						{
+							continue;
+						}
+
+						entry.m_UniformSet[slotIndex] =
+							AllocateUniformSet(vk, ring, entry.m_Layout, key.m_UniformCount);
+						if (entry.m_UniformSet[slotIndex] == VK_NULL_HANDLE)
+						{
+							CORE_LOG_ERROR("render: no Vulkan descriptor set for %u uniform slots", key.m_UniformCount);
+							// The sets of the earlier slots go back to their pools: a later try finds the same room.
+							for (u32 earlier = 0; earlier < slotIndex; ++earlier)
+							{
+								if (entry.m_UniformSet[earlier] != VK_NULL_HANDLE)
+								{
+									vkFreeDescriptorSets
+									(
+										vk.m_Device,
+										vk.m_FrameSlots[earlier].m_FrameData.m_SetPool,
+										1,
+										&entry.m_UniformSet[earlier]
+									);
+								}
+							}
+
+							vkDestroyDescriptorSetLayout(vk.m_Device, entry.m_Layout, vk.m_AllocationCallbacks);
+							return NO_SET_LAYOUT;
+						}
 					}
 				}
 
@@ -541,7 +567,28 @@ namespace render
 				return vkAllocateCommandBuffers(vk.m_Device, &allocate, commands.m_CommandBuffers) == VK_SUCCESS;
 			}
 
-			// The command pools (their buffers go with them) and the frame descriptor pools of a slot.
+			// The upload ring and the frame-data ring of a slot, persistently mapped and written by the CPU; false when one cannot
+			// be created (DestroyFrameSlotObjects takes back the other).
+			bool CreateFrameSlotRings(VulkanDevice& vk, VulkanFrameSlot& slot)
+			{
+				if (!CreateFrameDataRing(vk, FRAME_DATA_RING_BYTES, slot.m_FrameData))
+				{
+					return false;
+				}
+
+				slot.m_UploadRing = CreateMappedBuffer
+				(
+					vk,
+					UPLOAD_RING_BYTES,
+					VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+					&slot.m_UploadRingAllocation,
+					reinterpret_cast<void**>(&slot.m_UploadRingMemory),
+					"UploadRing"
+				);
+				return slot.m_UploadRing != VK_NULL_HANDLE;
+			}
+
+			// The command pools (their buffers go with them), the frame descriptor pools and the rings of a slot.
 			void DestroyFrameSlotObjects(VulkanDevice& vk, VulkanFrameSlot& slot)
 			{
 				if (slot.m_GraphicsCommands.m_Pool != VK_NULL_HANDLE)
@@ -559,6 +606,8 @@ namespace render
 					vkDestroyDescriptorPool(vk.m_Device, pool, vk.m_AllocationCallbacks);
 				}
 
+				DestroyFrameDataRing(vk, slot.m_FrameData);
+				DestroyMappedBuffer(vk, slot.m_UploadRing, slot.m_UploadRingAllocation);
 				slot = VulkanFrameSlot{};
 			}
 
@@ -1212,28 +1261,21 @@ namespace render
 				{
 					return fail("descriptor pool creation failed");
 				}
+
+				if (!CreateFrameSlotRings(*vk, slot))
+				{
+					return fail("frame data or upload ring allocation failed");
+				}
 			}
+
+			// Until the first BeginFrame, uploads are written into the first slot's ring (and dropped there).
+			device.m_UploadRingMemory = vk->m_FrameSlots[vk->m_CurrentFrameSlot].m_UploadRingMemory;
 
 			CreateDescriptorSetCache(vk->m_DescriptorSetCache, CACHED_DESCRIPTOR_SETS);
 			vk->m_CachedSets.assign(CACHED_DESCRIPTOR_SETS, VK_NULL_HANDLE);
 
-			// Frame data (uniform pushes) and the upload ring: persistently mapped, CPU-written.
 			vk->m_UniformAlignment =
 				std::max<u32>(16u, static_cast<u32>(vk->m_Properties.limits.minUniformBufferOffsetAlignment));
-			const bool hasFrameData = CreateFrameDataRing(*vk, FRAME_DATA_RING_BYTES, vk->m_FrameData);
-			vk->m_UploadRing = CreateMappedBuffer
-			(
-				*vk,
-				UPLOAD_RING_BYTES,
-				VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-				&vk->m_UploadRingAllocation,
-				reinterpret_cast<void**>(&device.m_UploadRingMemory),
-				"UploadRing"
-			);
-			if (!hasFrameData || vk->m_UploadRing == VK_NULL_HANDLE)
-			{
-				return fail("frame data or upload ring allocation failed");
-			}
 			vk->m_EmptySetLayout = FindOrCreateSetLayout(*vk, {});
 			if (vk->m_EmptySetLayout == NO_SET_LAYOUT)
 			{
@@ -1429,8 +1471,6 @@ namespace render
 				{
 					DestroyFrameSlotObjects(*vk, slot);
 				}
-				DestroyFrameDataRing(*vk, vk->m_FrameData);
-				DestroyMappedBuffer(*vk, vk->m_UploadRing, vk->m_UploadRingAllocation);
 				DestroyAllocator(*vk);
 				DestroyQueue(*vk, vk->m_Graphics);
 				DestroyQueue(*vk, vk->m_Compute);
@@ -1570,6 +1610,9 @@ namespace render
 					return false;
 				}
 
+				// Only the current slot's ring and sets are replaced: the other slots' frames go on reading theirs.
+				FrameDataRing& ring = GetCurrentFrameDataRing(vk);
+
 				// Every new set before anything is replaced, in the order of the layouts.
 				VkDescriptorSet sets[UNIFORM_ONLY_SET_CAPACITY] = {};
 				u32 setCount = 0;
@@ -1593,8 +1636,8 @@ namespace render
 				}
 
 				// Recorded commands go on reading the old ring through the old sets.
-				const u32 flushSize = std::min(vk.m_FrameDataOffset, vk.m_FrameData.m_Capacity);
-				FlushMapped(vk, vk.m_FrameData.m_Allocation, 0, flushSize);
+				const u32 flushSize = std::min(vk.m_FrameDataOffset, ring.m_Capacity);
+				FlushMapped(vk, ring.m_Allocation, 0, flushSize);
 				// Draws to come read the new ring, so what each slot points at moves over: to the same offsets, or packed at its
 				// start. Reading mapped memory is slow, and this happens only when the ring is replaced.
 				u32 packedOffsets[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS] = {};
@@ -1614,7 +1657,7 @@ namespace render
 							packedOffsets[stageIndex][slot] = static_cast<u32>(cursor);
 							std::memcpy(
 								grown.m_Memory + cursor,
-								vk.m_FrameData.m_Memory + vk.m_Stages[stageIndex].m_UniformOffsets[slot],
+								ring.m_Memory + vk.m_Stages[stageIndex].m_UniformOffsets[slot],
 								UNIFORM_SECTION_BYTES
 							);
 							cursor += UNIFORM_SECTION_BYTES;
@@ -1627,17 +1670,17 @@ namespace render
 					{
 						for (const u32 offset : stage.m_UniformOffsets)
 						{
-							const u8* old = vk.m_FrameData.m_Memory + offset;
+							const u8* old = ring.m_Memory + offset;
 							std::memcpy(grown.m_Memory + offset, old, UNIFORM_SECTION_BYTES);
 						}
 					}
 				}
 
 				DeferredDestroy old;
-				old.m_Buffer = vk.m_FrameData.m_Buffer;
-				old.m_Allocation = vk.m_FrameData.m_Allocation;
-				old.m_DescriptorPool = vk.m_FrameData.m_SetPool;
-				vk.m_FrameData = grown;
+				old.m_Buffer = ring.m_Buffer;
+				old.m_Allocation = ring.m_Allocation;
+				old.m_DescriptorPool = ring.m_SetPool;
+				ring = grown;
 				if (arePackedSlots)
 				{
 					for (u32 stageIndex = 0; stageIndex < SHADER_STAGE_COUNT; ++stageIndex)
@@ -1654,7 +1697,7 @@ namespace render
 				{
 					if (IsUniformOnly(entry.m_Key))
 					{
-						entry.m_UniformSet = sets[nextSet++];
+						entry.m_UniformSet[vk.m_CurrentFrameSlot] = sets[nextSet++];
 					}
 				}
 				for (StageBindings& stage : vk.m_Stages)
@@ -1668,8 +1711,12 @@ namespace render
 
 		bool GrowFrameDataRing(VulkanDevice& vk, u64 requiredBytes)
 		{
-			const u32 capacity =
-				ComputeFrameDataCapacity(vk.m_FrameData.m_Capacity, requiredBytes, MAX_FRAME_DATA_RING_BYTES);
+			const u32 capacity = ComputeFrameDataCapacity
+			(
+				GetCurrentFrameDataRing(vk).m_Capacity,
+				requiredBytes,
+				MAX_FRAME_DATA_RING_BYTES
+			);
 			if (capacity == 0 || !ReplaceFrameDataRing(vk, capacity, false))
 			{
 				return false;
@@ -1686,7 +1733,7 @@ namespace render
 				return false;
 			}
 
-			const u32 capacity = vk.m_FrameData.m_Capacity;
+			const u32 capacity = GetCurrentFrameDataRing(vk).m_Capacity;
 			if (!ReplaceFrameDataRing(vk, capacity, true))
 			{
 				return false;

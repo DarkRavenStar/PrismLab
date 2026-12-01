@@ -550,7 +550,7 @@ namespace
 		{
 			editor::OutlinerBeginRename(panel, panel.m_Active);
 		}
-		else if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+		else if (!io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
 		{
 			editor::OutlinerDeleteSelection(panel);
 		}
@@ -585,6 +585,16 @@ namespace
 			{
 				scene::EditSetVisible(panel.m_Scene, panel.m_History, panel.m_Active, record.m_IsVisible);
 			}
+			RefreshUnsavedState(panel);
+		}
+		if (panel.m_IsInspectorDragging && !isButtonDown)
+		{
+			const undo::DomainBinding bindings[] =
+			{
+				{ .m_Domain = &scene::SCENE_CHANGES, .m_Context = &panel.m_Scene },
+			};
+			undo::DropUnchangedStep(panel.m_History.m_Undo, bindings);
+			undo::EndCoalescing(panel.m_History.m_Undo);
 			RefreshUnsavedState(panel);
 		}
 		// A frame without a change does not end a drag: the mouse may rest while the button stays down.

@@ -1,7 +1,7 @@
 // Source/Editor/Tests/FileHandlingTests.cpp
 // Headless tests of the editor's file handling: which command the keys ask for, the new document, Save with and
-// without a file, the recent files and the autosave. The file tests write into a folder of their own in the working
-// directory and remove it.
+// without a file, the recent files, the autosave and the recovery of an earlier run's changes. The file tests write into
+// a folder of their own in the working directory and remove it.
 #include <chrono>
 #include <filesystem>
 #include <memory>
@@ -20,7 +20,17 @@
 #include "Editor/Workspace.h"
 #include "Material/NodeCatalog.h"
 #include "Platform/FileRead.h"
+#include "Platform/FileWrite.h"
+#include "Reflect/Json.h"
 #include "Reflect/Registry.h"
+
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 using namespace editor;
 
@@ -84,6 +94,122 @@ namespace
 		const u32 node = 0;
 		workspace.m_Document->EndCoalescing();
 		workspace.m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	}
+
+	// Changes the document and lets the run `sessionId` autosave them into `folder`; the path of the autosave file.
+	std::string AutosaveChanges(Workspace& workspace, const std::string& folder, u64 sessionId)
+	{
+		EnableAutosave(workspace, folder.c_str(), sessionId);
+		workspace.m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
+		MoveFirstNode(workspace);
+		UpdateAutosave(workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
+		return workspace.m_Autosave.m_WrittenPath;
+	}
+
+	// A run that starts after those: it has looked for what they left in `folder`.
+	std::unique_ptr<Workspace> MakeLaterRun(const std::string& folder, u64 sessionId)
+	{
+		std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+		EnableAutosave(*workspace, folder.c_str(), sessionId);
+		FindRecoveryOffers(*workspace);
+		return workspace;
+	}
+
+	// Gives `path` a last write that is `offset` away from that of `reference`, whatever the file system's resolution.
+	void SetWriteTimeFrom(const std::string& path, const std::string& reference, std::chrono::hours offset)
+	{
+		std::filesystem::last_write_time(path, std::filesystem::last_write_time(reference) + offset);
+	}
+
+	// A second process that stays until the end of the scope and does nothing.
+	struct OtherProcess
+	{
+		OtherProcess()
+		{
+#if defined(_WIN32)
+			// This program once more, suspended: it never runs a line.
+			wchar_t programPath[MAX_PATH] = {};
+			GetModuleFileNameW(nullptr, programPath, MAX_PATH);
+			STARTUPINFOW startup = {};
+			startup.cb = sizeof startup;
+			PROCESS_INFORMATION process = {};
+			if (CreateProcessW
+			(
+				programPath,
+				nullptr,
+				nullptr,
+				nullptr,
+				FALSE,
+				CREATE_SUSPENDED | CREATE_NO_WINDOW,
+				nullptr,
+				nullptr,
+				&startup,
+				&process
+			) != FALSE)
+			{
+				CloseHandle(process.hThread);
+				m_Handle = process.hProcess;
+				m_Number = static_cast<u32>(process.dwProcessId);
+			}
+#else
+			const pid_t child = fork();
+			if (child == 0)
+			{
+				pause();
+				_exit(0);
+			}
+
+			m_Number = child > 0 ? static_cast<u32>(child) : 0;
+#endif
+		}
+
+		~OtherProcess()
+		{
+			if (m_Number == 0)
+			{
+				return;
+			}
+
+#if defined(_WIN32)
+			TerminateProcess(m_Handle, 0);
+			WaitForSingleObject(m_Handle, INFINITE);
+			CloseHandle(m_Handle);
+#else
+			kill(static_cast<pid_t>(m_Number), SIGKILL);
+			waitpid(static_cast<pid_t>(m_Number), nullptr, 0);
+#endif
+		}
+
+		OtherProcess(const OtherProcess&) = delete;
+		OtherProcess& operator=(const OtherProcess&) = delete;
+
+		u32 m_Number = 0; // 0: it did not start
+#if defined(_WIN32)
+		HANDLE m_Handle = nullptr;
+#endif
+	};
+
+	// The recovery record beside the autosave file at `autosavePath`.
+	RecoveryRecord ReadTestRecord(const std::string& autosavePath)
+	{
+		RecoveryRecord record;
+		const reflect::TypeInfo* recordType = reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
+		REQUIRE(recordType != nullptr);
+		std::string text;
+		const std::string recordPath = RecoveryRecordPath(autosavePath);
+		REQUIRE(platform::ReadWholeFile(recordPath.c_str(), text) == platform::PlatformStatus::OK);
+		REQUIRE(reflect::ReadJson(text, &record, *recordType).m_IsOk);
+		return record;
+	}
+
+	void WriteTestRecord(const std::string& autosavePath, const RecoveryRecord& record)
+	{
+		const reflect::TypeInfo* recordType = reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
+		REQUIRE(recordType != nullptr);
+		std::string text;
+		reflect::WriteJson(text, &record, *recordType, { .m_UsePrettyPrint = true });
+		const std::string recordPath = RecoveryRecordPath(autosavePath);
+		REQUIRE(platform::WriteFileAtomically(recordPath.c_str(), text) == platform::PlatformStatus::OK);
 	}
 } // namespace
 
@@ -384,6 +510,327 @@ TEST_CASE("ScriptedRunsAndRunsWithoutAFolderWriteNoAutosave")
 	UpdateAutosave(*workspace, 30.0f);
 	CHECK(workspace->m_Autosave.m_WrittenPath.empty());
 	CHECK(std::filesystem::is_empty(folder.m_Path));
+}
+
+TEST_CASE("RecoveryIsOfferedForANewerAutosaveOfARunThatIsGone")
+{
+	RecoveryFacts facts{
+	    .m_HasAutosaveFile = true,
+	    .m_HasDocumentFile = true,
+	    .m_AutosaveTime = 2,
+	    .m_DocumentTime = 1,
+	};
+	CHECK(ShouldOfferRecovery(facts));
+	facts.m_DocumentTime = 2; // not newer than the document
+	CHECK(!ShouldOfferRecovery(facts));
+	facts.m_HasDocumentFile = false;
+	CHECK(ShouldOfferRecovery(facts));
+	facts.m_IsWriterRunning = true;
+	CHECK(!ShouldOfferRecovery(facts));
+	facts.m_IsWriterRunning = false;
+	facts.m_IsOfThisRun = true;
+	CHECK(!ShouldOfferRecovery(facts));
+	facts.m_IsOfThisRun = false;
+	facts.m_HasAutosaveFile = false;
+	CHECK(!ShouldOfferRecovery(facts));
+}
+
+TEST_CASE("ARecordPathNamesItsAutosaveFile")
+{
+	const std::string recordPath = RecoveryRecordPath("folder/copy.prismdoc");
+	CHECK(AutosavePathOfRecord(recordPath) == "folder/copy.prismdoc");
+	CHECK(AutosavePathOfRecord("folder/copy.prismdoc").empty());
+	CHECK(AutosavePathOfRecord(RECOVERY_RECORD_SUFFIX).empty());
+}
+
+TEST_CASE("ARunForgetsOnlyTheRecoveryRecordsItWrote")
+{
+	AutosaveState state;
+	RememberRecoveryRecord(state, "folder/copy");
+	RememberRecoveryRecord(state, "folder/copy");
+	CHECK(state.m_RecordedAutosaves.size() == 1);
+	CHECK(!ForgetRecoveryRecord(state, "folder/other"));
+	CHECK(ForgetRecoveryRecord(state, "folder/copy"));
+	CHECK(!ForgetRecoveryRecord(state, "folder/copy"));
+}
+
+TEST_CASE("NoProcessNumberAndTheOwnOneAreNotAnotherRunningProcess")
+{
+	CHECK(!IsOtherProcessRunning(0, 0));
+	CHECK(!IsOtherProcessRunning(CurrentProcessNumber(), 0));
+}
+
+TEST_CASE("AProcessIsToldFromALaterOneWithItsNumberByItsStartTime")
+{
+	CHECK(ProcessStartTime(0) == 0);
+	const OtherProcess other;
+	REQUIRE(other.m_Number != 0);
+	const u64 startTime = ProcessStartTime(other.m_Number);
+	CHECK(IsOtherProcessRunning(other.m_Number, 0)); // a record that does not say
+	CHECK(IsOtherProcessRunning(other.m_Number, startTime));
+#if defined(_WIN32) || defined(__linux__)
+	REQUIRE(startTime != 0);
+	CHECK(ProcessStartTime(other.m_Number) == startTime);
+	CHECK(!IsOtherProcessRunning(other.m_Number, startTime + 1));
+#endif
+}
+
+TEST_CASE("AReusedProcessNumberDoesNotHideAnOffer")
+{
+	const TestFolder folder;
+	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	RecoveryRecord record = ReadTestRecord(autosavePath);
+	CHECK(record.m_ProcessStartTime == ProcessStartTime(CurrentProcessNumber()));
+
+	// The record of a process that is still there: its autosave is its own.
+	const OtherProcess other;
+	REQUIRE(other.m_Number != 0);
+	record.m_ProcessNumber = other.m_Number;
+	record.m_ProcessStartTime = ProcessStartTime(other.m_Number);
+	WriteTestRecord(autosavePath, record);
+	CHECK(MakeLaterRun(folder.m_Path, 2)->m_Autosave.m_RecoveryOffers.empty());
+
+#if defined(_WIN32) || defined(__linux__)
+	// The same number, but the process that wrote the record started at another time.
+	record.m_ProcessStartTime += 1;
+	WriteTestRecord(autosavePath, record);
+	CHECK(MakeLaterRun(folder.m_Path, 3)->m_Autosave.m_RecoveryOffers.size() == 1);
+#endif
+}
+
+TEST_CASE("AnAutosaveLeftBehindIsRecoveredAsAnUnsavedChangeOfItsFile")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(SaveDocumentToPath(*crashed, path.c_str()));
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	REQUIRE(!autosavePath.empty());
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
+	std::string autosaveText;
+	REQUIRE(platform::ReadWholeFile(autosavePath.c_str(), autosaveText) == platform::PlatformStatus::OK);
+
+	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	REQUIRE(RecoverAutosave(*next));
+	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
+	CHECK(next->m_Document->IsModified());
+	CHECK(std::filesystem::equivalent(next->m_DocumentPath, path));
+	const MaterialDocument* recovered = dynamic_cast<const MaterialDocument*>(next->m_Document.get());
+	REQUIRE(recovered != nullptr);
+	CHECK(WriteDocumentText(FileTestRegistry(), DescribeDocumentFile(*recovered)) == autosaveText);
+
+	// The file has a name of the recovering run now.
+	const std::string takenPath = next->m_Autosave.m_WrittenPath;
+	CHECK(takenPath != autosavePath);
+	CHECK(IsFileMissing(autosavePath.c_str()));
+	CHECK(IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!IsFileMissing(takenPath.c_str()));
+	CHECK(!IsFileMissing(RecoveryRecordPath(takenPath).c_str()));
+
+	// The save takes the autosave file and its record with it.
+	SaveOpenDocument(*next);
+	CHECK(!next->m_Document->IsModified());
+	CHECK(IsFileMissing(takenPath.c_str()));
+	CHECK(IsFileMissing(RecoveryRecordPath(takenPath).c_str()));
+}
+
+TEST_CASE("AFileSavedAfterTheOfferIsNotWrittenOverByTheRecoveredDocument")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(SaveDocumentToPath(*crashed, path.c_str()));
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
+	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	// Saved elsewhere while the question was open.
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
+	std::string savedText;
+	REQUIRE(platform::ReadWholeFile(path.c_str(), savedText) == platform::PlatformStatus::OK);
+
+	REQUIRE(RecoverAutosave(*next));
+	CHECK(next->m_Document->IsModified());
+	CHECK(next->m_DocumentPath.empty());
+	SaveOpenDocument(*next);
+	CHECK(next->m_FileRequest == FileRequest::SAVE_DOCUMENT);
+	std::string textAfter;
+	REQUIRE(platform::ReadWholeFile(path.c_str(), textAfter) == platform::PlatformStatus::OK);
+	CHECK(textAfter == savedText);
+
+	// The record names no file either: a later run offers the content as a document that was never saved.
+	const std::unique_ptr<Workspace> third = MakeLaterRun(folder.m_Path, 3);
+	REQUIRE(third->m_Autosave.m_RecoveryOffers.size() == 1);
+	CHECK(third->m_Autosave.m_RecoveryOffers[0].m_DocumentPath.empty());
+}
+
+TEST_CASE("OnlyOneRunRecoversAnAutosaveThatTwoWereOffered")
+{
+	const TestFolder folder;
+	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(!AutosaveChanges(*crashed, folder.m_Path, 1).empty());
+	const std::unique_ptr<Workspace> first = MakeLaterRun(folder.m_Path, 2);
+	const std::unique_ptr<Workspace> second = MakeLaterRun(folder.m_Path, 3);
+	REQUIRE(first->m_Autosave.m_RecoveryOffers.size() == 1);
+	REQUIRE(second->m_Autosave.m_RecoveryOffers.size() == 1);
+	REQUIRE(RecoverAutosave(*first));
+	const IDocument* const before = second->m_Document.get();
+	CHECK(!RecoverAutosave(*second));
+	CHECK(second->m_Document.get() == before);
+	CHECK(second->m_Autosave.m_RecoveryOffers.empty());
+}
+
+TEST_CASE("AnAutosaveThatCannotBeTakenLeavesTheOpenDocument")
+{
+	const TestFolder folder;
+	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	// The file loads, but the name it would move to is in a folder that is not there.
+	next->m_Autosave.m_Folder = folder.File("no-such-folder");
+	const IDocument* const before = next->m_Document.get();
+	CHECK(!RecoverAutosave(*next));
+	CHECK(next->m_Document.get() == before);
+	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
+	CHECK(!IsFileMissing(autosavePath.c_str()));
+	CHECK(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+}
+
+TEST_CASE("AManualSaveRemovesTheRecoveryOffer")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::string autosavePath = AutosaveChanges(*workspace, folder.m_Path, 1);
+	REQUIRE(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
+	CHECK(IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
+}
+
+TEST_CASE("ADiscardedOfferDoesNotComeBackAndKeepsTheAutosaveFile")
+{
+	const TestFolder folder;
+	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	CHECK(next->m_Autosave.m_RecoveryOffers[0].m_DocumentPath.empty());
+	DiscardRecoveryOffer(*next);
+	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
+	CHECK(!next->m_Document->IsModified());
+	CHECK(!IsFileMissing(autosavePath.c_str()));
+	CHECK(IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	const std::unique_ptr<Workspace> third = MakeLaterRun(folder.m_Path, 3);
+	CHECK(third->m_Autosave.m_RecoveryOffers.empty());
+}
+
+TEST_CASE("ANeverSavedDocumentIsRecoveredWithoutAFile")
+{
+	const TestFolder folder;
+	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(!AutosaveChanges(*crashed, folder.m_Path, 1).empty());
+	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(RecoverAutosave(*next));
+	CHECK(next->m_Document->IsModified());
+	CHECK(next->m_DocumentPath.empty());
+
+	// The recovering run did not close cleanly either: the offer comes again.
+	const std::unique_ptr<Workspace> third = MakeLaterRun(folder.m_Path, 3);
+	CHECK(third->m_Autosave.m_RecoveryOffers.size() == 1);
+}
+
+TEST_CASE("ACleanExitRemovesTheRecoveryRecordsOfItsRunOnly")
+{
+	const TestFolder folder;
+	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	const std::string crashedPath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	const std::unique_ptr<Workspace> closed = MakeFileWorkspace();
+	const std::string closedPath = AutosaveChanges(*closed, folder.m_Path, 2);
+	RemoveRecoveryRecords(*closed);
+	CHECK(IsFileMissing(RecoveryRecordPath(closedPath).c_str()));
+	CHECK(!IsFileMissing(closedPath.c_str()));
+	CHECK(!IsFileMissing(RecoveryRecordPath(crashedPath).c_str()));
+	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 3);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	CHECK(IsSameFilePath(next->m_Autosave.m_RecoveryOffers[0].m_AutosavePath, crashedPath));
+}
+
+TEST_CASE("AnOlderAutosaveAndAScriptedRunGetNoRecoveryOffer")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(SaveDocumentToPath(*crashed, path.c_str()));
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
+	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
+
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
+	const std::unique_ptr<Workspace> scripted = MakeFileWorkspace();
+	scripted->m_Options.m_IsScripted = true;
+	EnableAutosave(*scripted, folder.m_Path.c_str(), 3);
+	FindRecoveryOffers(*scripted);
+	CHECK(scripted->m_Autosave.m_RecoveryOffers.empty());
+	CHECK(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+}
+
+TEST_CASE("DiscardedChangesAreNotOfferedAgain")
+{
+	const TestFolder folder;
+	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::string autosavePath = AutosaveChanges(*workspace, folder.m_Path, 1);
+	REQUIRE(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!RequestDiscard(*workspace, DiscardAction::NEW_SCENE, NEW_DOCUMENT_SCENE));
+	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
+	REQUIRE(LoadScene(*workspace, NEW_DOCUMENT_SCENE)); // what the next frame does with that answer
+	CHECK(IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!IsFileMissing(autosavePath.c_str()));
+	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
+}
+
+TEST_CASE("ADocumentUndoneToItsSavedStateIsNotOfferedUntilItChangesAgain")
+{
+	const TestFolder folder;
+	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::string autosavePath = AutosaveChanges(*workspace, folder.m_Path, 1);
+	REQUIRE(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	REQUIRE(workspace->m_Document->Undo());
+	REQUIRE(!workspace->m_Document->IsModified());
+	UpdateAutosave(*workspace, 0.0f);
+	CHECK(IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!IsFileMissing(autosavePath.c_str()));
+	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
+
+	REQUIRE(workspace->m_Document->Redo());
+	UpdateAutosave(*workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
+	CHECK(workspace->m_Autosave.m_WrittenPath == autosavePath);
+	CHECK(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+}
+
+TEST_CASE("ARecoveryRecordThatCannotBeWrittenIsTriedAgain")
+{
+	const TestFolder folder;
+	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::string autosavePath = AutosaveFilePath(folder.m_Path, "", 1, workspace->m_DocumentSerial);
+	const std::string recordPath = RecoveryRecordPath(autosavePath);
+	// A folder with something in it has the record's name.
+	REQUIRE(std::filesystem::create_directories(recordPath + "/taken"));
+	REQUIRE(AutosaveChanges(*workspace, folder.m_Path, 1) == autosavePath);
+	CHECK(!workspace->m_Autosave.m_HasWritten);
+	std::filesystem::remove_all(recordPath);
+
+	UpdateAutosave(*workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
+	CHECK(workspace->m_Autosave.m_HasWritten);
+	CHECK(workspace->m_Autosave.m_WrittenPath == autosavePath);
+	CHECK(std::filesystem::is_regular_file(recordPath));
 }
 
 TEST_CASE("TheAutosaveIntervalGoesThroughTheSettingsFile")

@@ -71,6 +71,7 @@ namespace editor
 		void DisconnectLinks(std::span<const u32> links) override;
 		bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
 		void RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel) override;
+		void DeleteAndReconnect(std::span<const u8> nodes) override;
 		void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
 		void SetActiveNode(u32 node) override;
 		void SetNodeWidth(u32 node, f32 width) override;
@@ -104,10 +105,8 @@ namespace editor
 			return &m_History;
 		}
 		bool JumpToStep(u32 step) override;
-		void EndCoalescing() override
-		{
-			undo::EndCoalescing(m_History);
-		}
+		void EndCoalescing() override; // a drag that ended where it began leaves no step
+
 		bool IsModified() const override
 		{
 			return undo::IsModified(m_History);
@@ -154,6 +153,8 @@ namespace editor
 		// Appends the sockets and the node of `rows`; `typeIndex` is ui::INVALID_INDEX for a reroute. Returns the node.
 		u32 AppendRows(const NodeRows& rows, u32 typeIndex);
 		void ReplaceInputLink(u32 outputSocket, u32 inputSocket);
+		// Drops the marked nodes with their sockets and links, and the marked frames.
+		void RemoveRows(std::span<const u8> nodes, std::span<const u8> frames);
 		void RebindFrameTitles(); // FrameRow titles point into m_FrameTitles; fix them after copies
 		bool FinishNavigation(undo::UndoError error);
 		undo::DomainBinding Binding()

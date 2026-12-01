@@ -589,6 +589,7 @@ int main(int argc, char** argv)
 				SDL_Time startTime = 0; // stays 0 without a clock: the autosaves then skip the names earlier runs took
 				SDL_GetCurrentTime(&startTime);
 				editor::EnableAutosave(workspace, preferencesFolder, static_cast<u64>(SDL_NS_TO_MS(startTime)));
+				editor::FindRecoveryOffers(workspace); // what a run that did not close cleanly left there
 			}
 			SDL_free(preferencesFolder);
 			editor::UserSettings userSettings = editor::ReadUserSettings(workspace);
@@ -660,6 +661,11 @@ int main(int argc, char** argv)
 	editor::StressGpu& stressGpu = application->m_StressGpu;
 	editor::ModelViewerGpu& modelViewerGpu = application->m_ModelViewerGpu;
 	editor::PreviewView previewView;
+	// Workspace::m_DocumentSerial of the document whose shader the preview holds; none yet.
+	u32 previewDocumentSerial = ~0u;
+	// The shader failure the Log panel shows already: each one is written once.
+	u64 loggedShaderFailureVersion = 0;
+	std::string loggedShaderError;
 	ui::View loggedView = workspace.m_Canvas.m_View;
 	while (isRunning)
 	{
@@ -849,6 +855,9 @@ int main(int argc, char** argv)
 				stress.m_TextureHeight = picture ? editor::STRESS_PICTURE_HEIGHT : 0;
 			}
 			const bool stressInViewport = stress.m_ShowsInViewport && stress.m_TextureId != 0;
+			// Only a material preview below says anything about a shader.
+			slot.m_MaterialProgramState = render::MaterialProgramState::EMPTY;
+			slot.m_HasMaterialPipeline = false;
 			if (stressInViewport)
 			{
 				slot.m_TextureId = stress.m_TextureId;
@@ -868,10 +877,42 @@ int main(int argc, char** argv)
 				input.m_ParameterPlaces = &material->m_ParameterPlaces;
 				input.m_Yaw = previewView.m_Yaw;
 				input.m_Camera = previewView.m_Camera;
-				SDL_Texture* texture = editor::UpdateEditorPreviewGpu(editorGpu, editorPreview, renderer, input);
+				render::MaterialProgramState programState = render::MaterialProgramState::EMPTY;
+				std::string programError;
+				SDL_Texture* texture = editor::UpdateEditorPreviewGpu(editorGpu, editorPreview, renderer, input, programState, programError);
+				// The preview keeps its last good shader and picture across documents: another document's are not shown,
+				// so a new one starts from the placeholder until a shader of its own is ready.
+				if (programState == render::MaterialProgramState::READY)
+				{
+					previewDocumentSerial = workspace.m_DocumentSerial;
+				}
+
+				const bool isPictureOfThisDocument = previewDocumentSerial == workspace.m_DocumentSerial;
+				if (!isPictureOfThisDocument)
+				{
+					texture = nullptr;
+				}
+
 				slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
 				slot.m_Width = texture ? render::EDITOR_PREVIEW_SIZE : 0;
 				slot.m_Height = slot.m_Width;
+				slot.m_MaterialProgramState = programState;
+				slot.m_HasMaterialPipeline = isPictureOfThisDocument &&
+					!core::IsNullHandle(editorPreview.m_Program.m_Pipelines.m_LitPipeline);
+				const bool isNewShaderFailure =
+					loggedShaderFailureVersion != material->m_Version || loggedShaderError != programError;
+				if (programState == render::MaterialProgramState::FAILED && isNewShaderFailure)
+				{
+					editor::LogToWorkspace
+					(
+						workspace,
+						editor::LogLevel::ERR,
+						"Material shader failed: %s",
+						programError.c_str()
+					);
+					loggedShaderFailureVersion = material->m_Version;
+					loggedShaderError = programError;
+				}
 				if (editorPreview.m_IsReady && frameCount % FRAME_GRAPH_REFRESH_FRAMES == 0)
 				{
 					// the renderer's own plan of its last frame replaces the demo graph in the Frame Graph panel
@@ -962,6 +1003,12 @@ int main(int argc, char** argv)
 		{
 			isRunning = false;
 		}
+	}
+
+	// A clean exit: the user was asked about unsaved changes. A loop that ended otherwise leaves them to be recovered.
+	if (workspace.m_IsQuitRequested)
+	{
+		editor::RemoveRecoveryRecords(workspace);
 	}
 
 	{

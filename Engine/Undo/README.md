@@ -109,6 +109,7 @@ undo::BeginStep(history, "Move", coalesceKey);   // nests: the outermost Begin /
 undo::RecordChange(history, desc, oldBytes, newBytes);
 undo::EndStep(history);                          // an empty step is dropped
 undo::CancelStep(history, bindings);             // instead of EndStep, after a failed multi-part edit: revert and drop
+undo::DropUnchangedStep(history, bindings);      // a drag is over: drop its step if it ended where it began
 ```
 
 `CancelStep` reverts the open step's changes, drops the step and closes every nesting level.
@@ -132,6 +133,12 @@ Helpers do the comparing for you:
 That only happens while the step is the newest, has no branches and is not the saved state.
 One slider drag is then one step.
 Navigation and `EndCoalescing` (mouse release) end the merge.
+
+**A drag that ends where it began** leaves no step when `DropUnchangedStep` runs before `EndCoalescing`.
+It looks only at a step that could still merge, and compares the recorded bytes: every byte the step wrote must end on the value it had before the step.
+Nothing is written, because the data holds that value already.
+The step's changes are released (`m_Release`, so every domain of the step must be bound), and Redo follows the branch it followed before the step was made.
+For a domain with its own `m_Apply` this relies on old and new bytes that say what undo and redo leave behind; a change of such a domain without any byte keeps its step.
 
 ## The debugger view
 
@@ -201,6 +208,7 @@ While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving ch
 - Earlier and Later, and jumps by time;
 - coalescing, including text of another length;
 - cancel, unbound domains, and the saved state;
+- dropped drags: which steps are dropped, the redo branch (also after pruning), the bytes of row and table changes;
 - release on clear;
 - pruning: the oldest states and their branches go, the redo side stays, releases are counted;
 - the byte limit: the oldest steps and branches go, a newest step larger than the limit stays, few rebuilds under small edits, the byte count after undo, redo, branches, cancelled and coalesced steps, and a packed arena;
