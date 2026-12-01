@@ -88,9 +88,10 @@ namespace render
 		core::Sphere m_BoundingSphere; // all instances together, in model space
 	};
 
-	// The mip chain of one image: level 0 is the image itself, each next level halves the size (box filter, rounded; odd edges
-	// clamp), down to 1 x 1. The colour of an sRGB image (ModelImage::m_IsSrgb) is averaged in linear light, as BuildMipChain
-	// (TextureCompression.h) does; alpha and the channels of other images are averaged as stored.
+	// The mip chain of one image: level 0 is the image itself, each next level halves the size, rounding down, to 1 x 1
+	// (box filter, rounded; an odd size reads three weighted texels, MipFootprint.h). The colour of an sRGB image
+	// (ModelImage::m_IsSrgb) is averaged in linear light, as BuildMipChain (TextureCompression.h) does; alpha and the
+	// channels of other images are averaged as stored.
 	struct ImageMipChain
 	{
 		std::vector<std::vector<u8>> m_Levels; // RGBA8 per level, level 0 first

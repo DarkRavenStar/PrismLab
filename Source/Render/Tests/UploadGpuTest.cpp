@@ -9,7 +9,8 @@
 //   - uploads to destroyed (stale) buffers and textures: skipped, the frame still completes (SDL GPU passed NULL to the
 //     driver);
 //   - a range past the end of a buffer, for an upload and for a readback: refused, no out-of-range copy is recorded;
-//   - an upload to a size, mip or layer the texture does not have: refused, no copy is queued.
+//   - an upload to a size, mip or layer the texture does not have: refused, no copy is queued;
+//   - a readback whose source was destroyed: EndFrame returns false and its destination is empty.
 //   prismlab_render_upload_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <algorithm>
 #include <cstdio>
@@ -443,6 +444,55 @@ namespace
 		Check(whole.size() == BUFFER_BYTES, "a readback of the whole buffer still runs");
 		DestroyBuffer(device, buffer);
 	}
+
+	// A readback the frame cannot deliver makes EndFrame return false and leaves its destination empty.
+	void TestReadbacksThatCannotBeDelivered(Device& device)
+	{
+		std::printf("readbacks that cannot be delivered\n");
+		constexpr u32 BUFFER_BYTES = 256;
+		const BufferHandle buffer = CreateBuffer
+		(
+			device,
+			{
+				.m_DebugName = "UploadTestGoneBuffer",
+				.m_Size = BUFFER_BYTES,
+				.m_Usage = BUFFER_USAGE_STORAGE_READ,
+			}
+		);
+		std::vector<u8> bytes(BUFFER_BYTES, 0x77);
+		if (!BeginFrame(device))
+		{
+			Check(false, "frame begun");
+			return;
+		}
+
+		QueueBufferReadback(device, buffer, BUFFER_BYTES, &bytes);
+		DestroyBuffer(device, buffer);
+		Check(!EndFrame(device, {}, nullptr), "a frame whose readback source was destroyed returns false");
+		Check(bytes.empty(), "that readback's destination is empty");
+
+		const TextureHandle texture = CreateTexture
+		(
+			device,
+			{
+				.m_DebugName = "UploadTestGoneTexture",
+				.m_Width = 4,
+				.m_Height = 4,
+				.m_Format = TextureFormat::RGBA8,
+			}
+		);
+		DestroyTexture(device, texture);
+		std::vector<u8> pixels(4, 0x77);
+		if (!BeginFrame(device))
+		{
+			Check(false, "second frame begun");
+			return;
+		}
+
+		Check(!EndFrame(device, texture, &pixels), "a refused colour readback makes EndFrame return false");
+		Check(pixels.empty(), "the colour destination is empty");
+		Check(BeginFrame(device) && EndFrame(device, {}, nullptr), "the next frame completes");
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -461,6 +511,7 @@ int main(int argc, char** argv)
 	std::printf("uploads on %s\n", GetBackendName(device));
 	TestStaleDestinations(device);
 	TestRangesPastTheBufferEnd(device);
+	TestReadbacksThatCannotBeDelivered(device);
 	TestLevelsTheTextureDoesNotHave(device);
 	TestHalfFloatTarget(device);
 	TestBlockCompressedMips(device);

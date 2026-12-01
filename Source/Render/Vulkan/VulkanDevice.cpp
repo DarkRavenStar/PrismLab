@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 #include "SDL3/SDL.h"
 
@@ -39,6 +40,7 @@ namespace render
 			constexpr u32 BINDLESS_BINDING_SAMPLERS = 1;
 			constexpr u32 BINDLESS_BINDING_BUFFERS = 2;
 			constexpr float NO_MIP_CLAMP = 1000.0f; // max LOD of the linear samplers (SDL GPU's value)
+			constexpr u32 NO_SET_LAYOUT = ~0u; // FindOrCreateSetLayout failed
 			// What the wave-ops tier needs in compute shaders: electing one lane is a basic subgroup operation, counting and
 			// ranking lanes and reading the first lane's value are ballot operations.
 			constexpr VkSubgroupFeatureFlags WAVE_OPS_SUBGROUP_OPERATIONS =
@@ -348,7 +350,14 @@ namespace render
 															   .pBindings = bindings };
 				SetLayoutEntry entry;
 				entry.m_Key = key;
-				vkCreateDescriptorSetLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &entry.m_Layout);
+				// Only a complete entry is kept: a later request for the same key tries again.
+				if (std::exchange(vk.m_Faults.m_ShouldFailSetLayout, false) ||
+					vkCreateDescriptorSetLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &entry.m_Layout) != VK_SUCCESS)
+				{
+					CORE_LOG_ERROR("render: a Vulkan descriptor set layout of %u bindings failed", bindingCount);
+					return NO_SET_LAYOUT;
+				}
+
 				// A uniform-only layout gets its one set now.
 				if (IsUniformOnly(key))
 				{
@@ -356,6 +365,8 @@ namespace render
 					if (entry.m_UniformSet == VK_NULL_HANDLE)
 					{
 						CORE_LOG_ERROR("render: no Vulkan descriptor set for %u uniform slots", key.m_UniformCount);
+						vkDestroyDescriptorSetLayout(vk.m_Device, entry.m_Layout, vk.m_AllocationCallbacks);
+						return NO_SET_LAYOUT;
 					}
 				}
 
@@ -1224,6 +1235,11 @@ namespace render
 				return fail("frame data or upload ring allocation failed");
 			}
 			vk->m_EmptySetLayout = FindOrCreateSetLayout(*vk, {});
+			if (vk->m_EmptySetLayout == NO_SET_LAYOUT)
+			{
+				return fail("empty descriptor set layout creation failed");
+			}
+
 			if ((tiers & DEVICE_TIER_BINDLESS) != 0 && !CreateBindlessHeap(*vk))
 			{
 				return fail("bindless heap creation failed");
@@ -1280,6 +1296,7 @@ namespace render
 			vk->m_Buffers.resize(MAX_BUFFERS);
 			vk->m_Textures.resize(MAX_TEXTURES);
 			vk->m_PendingLayoutTextureSlots.reserve(MAX_TEXTURES);
+			vk->m_RecordedLayoutChanges.reserve(MAX_TEXTURES);
 			vk->m_Shaders.resize(MAX_SHADERS);
 			vk->m_GraphicsPipelines.resize(MAX_GRAPHICS_PIPELINES);
 			vk->m_ComputePipelines.resize(MAX_COMPUTE_PIPELINES);
@@ -1957,8 +1974,32 @@ namespace render
 														  .setLayoutCount = setCount,
 														  .pSetLayouts = layouts };
 				VkPipelineLayout layout = VK_NULL_HANDLE;
-				vkCreatePipelineLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &layout);
+				if (vkCreatePipelineLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &layout) != VK_SUCCESS)
+				{
+					return VK_NULL_HANDLE;
+				}
+
 				return layout;
+			}
+
+			// The set layouts of a pipeline's keys and the pipeline layout over them; VK_NULL_HANDLE when one cannot be made.
+			VkPipelineLayout CreatePipelineSetLayouts(
+				VulkanDevice& vk,
+				const SetLayoutKey* keys,
+				u32* setLayouts,
+				u32 setCount
+			)
+			{
+				for (u32 set = 0; set < setCount; ++set)
+				{
+					setLayouts[set] = FindOrCreateSetLayout(vk, keys[set]);
+					if (setLayouts[set] == NO_SET_LAYOUT)
+					{
+						return VK_NULL_HANDLE;
+					}
+				}
+
+				return CreateCompatLayout(vk, setLayouts, setCount);
 			}
 		} // namespace
 
@@ -1978,7 +2019,8 @@ namespace render
 			const bool isDepthOnly = desc.m_ColorFormat == TextureFormat::NONE;
 			const bool hasFragment = !core::IsNullHandle(desc.m_FragmentShader);
 			const VulkanShader& fragment = vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
-			if (vertex.m_Module == VK_NULL_HANDLE || (!hasFragment && !isDepthOnly))
+			if (vertex.m_Module == VK_NULL_HANDLE || (hasFragment && fragment.m_Module == VK_NULL_HANDLE) ||
+				(!hasFragment && !isDepthOnly))
 			{
 				CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
 				return false;
@@ -2011,11 +2053,15 @@ namespace render
 																			 fragment.m_UniformBufferCount,
 																		 .m_Stages = VK_SHADER_STAGE_FRAGMENT_BIT };
 				}
-				for (u32 set = 0; set < COMPAT_SET_COUNT; ++set)
+				pipeline.m_Layout =
+					CreatePipelineSetLayouts(vk, pipeline.m_SetKeys, pipeline.m_SetLayouts, COMPAT_SET_COUNT);
+
+				if (pipeline.m_Layout == VK_NULL_HANDLE)
 				{
-					pipeline.m_SetLayouts[set] = FindOrCreateSetLayout(vk, pipeline.m_SetKeys[set]);
+					CORE_LOG_ERROR("render: pipeline '%s' failed to make its layouts", desc.m_DebugName);
+					pipeline = VulkanGraphicsPipeline{};
+					return false;
 				}
-				pipeline.m_Layout = CreateCompatLayout(vk, pipeline.m_SetLayouts, COMPAT_SET_COUNT);
 			}
 			VkPipelineShaderStageCreateInfo stages[2] =
 			{
@@ -2195,11 +2241,16 @@ namespace render
 			pipeline.m_SetKeys[COMPUTE_SET_UNIFORMS] =
 			{ .m_UniformCount = desc.m_UniformBufferCount,
 														 .m_Stages = VK_SHADER_STAGE_COMPUTE_BIT };
-			for (u32 set = 0; set < COMPUTE_SET_COUNT; ++set)
+			pipeline.m_Layout =
+				CreatePipelineSetLayouts(vk, pipeline.m_SetKeys, pipeline.m_SetLayouts, COMPUTE_SET_COUNT);
+
+			if (pipeline.m_Layout == VK_NULL_HANDLE)
 			{
-				pipeline.m_SetLayouts[set] = FindOrCreateSetLayout(vk, pipeline.m_SetKeys[set]);
+				CORE_LOG_ERROR("render: compute pipeline '%s' failed to make its layouts", desc.m_DebugName);
+				pipeline = VulkanComputePipeline{};
+				return false;
 			}
-			pipeline.m_Layout = CreateCompatLayout(vk, pipeline.m_SetLayouts, COMPUTE_SET_COUNT);
+
 			VkShaderModule module = VK_NULL_HANDLE;
 			const VkShaderModuleCreateInfo moduleInfo =
 			{ .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,

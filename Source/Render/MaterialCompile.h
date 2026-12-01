@@ -49,7 +49,8 @@ namespace render
 
 	struct MaterialCompile
 	{
-		material::ShaderService* m_Service = nullptr; // of the newest submit; null = never submitted
+		// Of the submit being followed; null = none (before the first submit, and after SetMaterialCompileFailure).
+		material::ShaderService* m_Service = nullptr;
 		material::ShaderRequester m_Requester = material::ShaderRequester::DIRECT;
 		material::ShaderTarget m_Target = material::ShaderTarget::SPIRV;
 		u64 m_Material = 0; // the requester's material number (material::ShaderKey)
@@ -86,7 +87,8 @@ namespace render
 		const std::vector<material::Vec4>& parameters,
 		const std::vector<material::ParameterPlace>& parameterPlaces
 	);
-	// The caller could not put together the text to submit: FAILED with this message, what is in use stays.
+	// The caller could not put together the text to submit: FAILED with this message, what is in use stays. Results of an
+	// earlier submit are no longer taken; the next submit is followed again.
 	void SetMaterialCompileFailure(MaterialCompile& compile, const char* error);
 	// Updates the state from the service without blocking. True when every part has compiled to something that is neither in
 	// use nor known to fail: the caller then copies the results, builds from them and calls FinishMaterialCompile.

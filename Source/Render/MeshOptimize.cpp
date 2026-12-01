@@ -43,8 +43,6 @@ namespace render
 
 		void BuildLods(ModelPrimitive& primitive, const MeshOptimizeOptions& options)
 		{
-			primitive.m_Lods.clear();
-			primitive.m_LodIndices.clear();
 			const MeshGeometry& mesh = primitive.m_Mesh;
 			const size_t vertexCount = mesh.m_Vertices.size();
 			const f32* positions = mesh.m_Vertices[0].m_Position;
@@ -129,6 +127,11 @@ namespace render
 		{
 			return;
 		}
+
+		// Old levels index the old vertex order: they go whether or not new ones are asked for.
+		primitive.m_Lods.clear();
+		primitive.m_LodIndices.clear();
+
 		if (options.m_IsCacheOptimized)
 		{
 			meshopt_optimizeVertexCache

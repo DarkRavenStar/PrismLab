@@ -392,6 +392,20 @@ TEST_CASE("TextureMips_BoxFilter")
 	CHECK(std::abs(static_cast<int>(normals[1].m_Rgba[2]) - 255) <= 1);
 }
 
+TEST_CASE("TextureMips_OddSizesKeepTheLastRowAndColumn")
+{
+	// 5 x 3, black but for the far corner: halved to 2 x 1, whose second texel covers that corner (weight 2 of 5 along x,
+	// 1 of 3 along y), and the 1 x 1 level is the mean of the whole image.
+	std::vector<u8> pixels(5 * 3 * 4, 0);
+	pixels[(2 * 5 + 4) * 4] = 255;
+	const std::vector<MipImage> chain = BuildMipChain(pixels.data(), 5, 3, TextureRole::DATA, false);
+	REQUIRE(chain.size() == 3);
+	REQUIRE((chain[1].m_Width == 2 && chain[1].m_Height == 1));
+	CHECK(chain[1].m_Rgba[0] == 0);
+	CHECK(chain[1].m_Rgba[4] == 34);
+	CHECK(chain[2].m_Rgba[0] == 17);
+}
+
 TEST_CASE("TextureRoundTrip_Bc7Color")
 {
 	const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);

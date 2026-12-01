@@ -821,11 +821,18 @@ namespace render
 	{
 		if (IsVulkan(device))
 		{
-			if (core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader) == nullptr)
+			// A destroyed handle's slot may hold another shader by now, so both handles are checked against their pool; only a
+			// depth-only pipeline may leave the fragment shader out.
+			const bool isFragmentLeftOut =
+				core::IsNullHandle(desc.m_FragmentShader) && desc.m_ColorFormat == TextureFormat::NONE;
+
+			if (core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader) == nullptr ||
+				(!isFragmentLeftOut && core::FindHandlePoolItem(device.m_Shaders, desc.m_FragmentShader) == nullptr))
 			{
 				CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
 				return {};
 			}
+
 			const GraphicsPipelineHandle handle =
 				core::AllocateHandle(device.m_GraphicsPipelines, GraphicsPipelineResource{});
 			if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanGraphicsPipeline(device, handle, desc))
@@ -1504,15 +1511,42 @@ namespace render
 		PROFILE_ZONE("render::EndFrame");
 		FlushUploads(device);
 		// The caller's own readback joins the queue; an absent texture is no request (callers pass a null handle for "none").
+		bool isOwnReadbackRefused = false;
+
 		if (colorReadback != nullptr && !core::IsNullHandle(readTexture))
 		{
+			const size_t queuedCount = device.m_TextureReadbacks.size();
 			QueueTextureReadback(device, readTexture, colorReadback);
+			isOwnReadbackRefused = device.m_TextureReadbacks.size() == queuedCount;
+
+			if (isOwnReadbackRefused)
+			{
+				colorReadback->clear();
+			}
 		}
+
+		// A request that cannot be delivered leaves its destination empty, not holding the bytes of an earlier frame.
+		for (const BufferReadback& readback : device.m_BufferReadbacks)
+		{
+			if (readback.m_Destination != nullptr)
+			{
+				readback.m_Destination->clear();
+			}
+		}
+
+		for (const TextureReadback& readback : device.m_TextureReadbacks)
+		{
+			readback.m_Destination->clear();
+		}
+
 		if (IsVulkan(device))
 		{
-			return vulkan::EndVulkanFrame(device);
+			const bool isFrameComplete = vulkan::EndVulkanFrame(device);
+			return isFrameComplete && !isOwnReadbackRefused;
 		}
+
 		UnmapRing(device);
+		bool areReadbacksComplete = true; // every queued readback was recorded, mapped and copied out
 		// Queued texture readbacks: one download transfer buffer each, copied in one copy pass after every pass of the frame. A
 		// slot stays (nullptr) for a skipped request so index i still matches m_TextureReadbacks[i].
 		std::vector<SDL_GPUTransferBuffer*> textureDownloads;
@@ -1547,8 +1581,10 @@ namespace render
 				textureDownloadBytes.push_back(bytes);
 				if (transfer == nullptr)
 				{
+					areReadbacksComplete = false; // the source is gone, or no transfer buffer
 					continue;
 				}
+
 				SDL_GPUTextureRegion region = {};
 				region.texture = texture->m_Native;
 				region.w = texture->m_Width;
@@ -1586,6 +1622,7 @@ namespace render
 				if (transfer == nullptr)
 				{
 					CORE_LOG_ERROR("render: a buffer readback of %u bytes was skipped", readback.m_Size);
+					areReadbacksComplete = areReadbacksComplete && readback.m_Size == 0; // nothing was asked for
 					continue;
 				}
 				const SDL_GPUBufferRegion source =
@@ -1630,11 +1667,15 @@ namespace render
 					);
 					SDL_UnmapGPUTransferBuffer(device.m_Native, bufferDownloads[i]);
 				}
+				else
+				{
+					CORE_LOG_ERROR("render: a buffer readback could not be mapped: %s", SDL_GetError());
+					areReadbacksComplete = false;
+				}
 			}
 			SDL_ReleaseGPUTransferBuffer(device.m_Native, bufferDownloads[i]);
 		}
 		device.m_BufferReadbacks.clear();
-		bool areTexturesRead = true; // every recorded texture download was mapped and copied out
 		for (size_t i = 0; i < textureDownloads.size(); ++i)
 		{
 			if (textureDownloads[i] == nullptr)
@@ -1656,7 +1697,7 @@ namespace render
 				else
 				{
 					CORE_LOG_ERROR("render: a texture readback could not be mapped: %s", SDL_GetError());
-					areTexturesRead = false;
+					areReadbacksComplete = false;
 				}
 			}
 			SDL_ReleaseGPUTransferBuffer(device.m_Native, textureDownloads[i]);
@@ -1666,7 +1707,7 @@ namespace render
 		{
 			CORE_LOG_ERROR("render: frame submit failed: %s", SDL_GetError());
 		}
-		return isSubmitted && areTexturesRead;
+		return isSubmitted && areReadbacksComplete && !isOwnReadbackRefused;
 	}
 
 	// ------------------------------------------------------------------------------------------------ commands
@@ -1718,6 +1759,17 @@ namespace render
 
 	bool BeginRenderPass(Device& device, const RenderPassDesc& desc)
 	{
+		if (desc.m_ColorCount > MAX_COLOR_ATTACHMENTS)
+		{
+			CORE_LOG_ERROR
+			(
+				"render: a render pass with %u colour attachments is refused; the limit is %u",
+				desc.m_ColorCount,
+				MAX_COLOR_ATTACHMENTS
+			);
+			return false;
+		}
+
 		device.m_IsRenderPassLabelled = desc.m_DebugName != nullptr && desc.m_DebugName[0] != 0;
 		if (IsVulkan(device))
 		{

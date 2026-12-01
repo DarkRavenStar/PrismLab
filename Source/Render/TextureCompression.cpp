@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "MipFootprint.h"
 #include "PbrConstants.h"
 #include "SrgbConversion.h"
 #include "TextureEncoders.h"
@@ -30,7 +31,8 @@ namespace
 		return static_cast<u8>(std::lround(std::clamp(unit, 0.0f, 1.0f) * CHANNEL_MAX));
 	}
 
-	// One level down: a 2 x 2 box filter with edge clamping, in linear light for sRGB colour, renormalised for normals.
+	// One level down: a box filter over each texel's footprint (MipFootprint.h), in linear light for sRGB colour,
+	// renormalised for normals.
 	render::MipImage Downsample(const render::MipImage& source, render::TextureRole role, bool isSrgb)
 	{
 		render::MipImage next;
@@ -41,35 +43,43 @@ namespace
 		const std::array<f32, render::SRGB_DECODE_TABLE_SIZE>& decode = render::SrgbDecodeTable();
 		for (u32 y = 0; y < next.m_Height; ++y)
 		{
+			const render::MipFootprint rows = render::GetMipFootprint(source.m_Height, y);
 			for (u32 x = 0; x < next.m_Width; ++x)
 			{
+				const render::MipFootprint columns = render::GetMipFootprint(source.m_Width, x);
 				f32 sum[CHANNEL_COUNT] = {};
-				for (u32 dy = 0; dy < 2; ++dy)
+				for (u32 dy = 0; dy < rows.m_Count; ++dy)
 				{
-					for (u32 dx = 0; dx < 2; ++dx)
+					for (u32 dx = 0; dx < columns.m_Count; ++dx)
 					{
-						const u32 sourceX = std::min(x * 2 + dx, source.m_Width - 1);
-						const u32 sourceY = std::min(y * 2 + dy, source.m_Height - 1);
+						const u32 sourceX = columns.m_First + dx;
+						const u32 sourceY = rows.m_First + dy;
+						const f32 weight = static_cast<f32>(rows.m_Weights[dy] * columns.m_Weights[dx]);
 						const u8* texel = &source.m_Rgba[(static_cast<size_t>(sourceY) * source.m_Width + sourceX) * 4];
 						for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 						{
 							const bool decodeChannel = linearLight && c < 3;
-							sum[c] += decodeChannel ? decode[texel[c]] : static_cast<f32>(texel[c]) / CHANNEL_MAX;
+							sum[c] += weight *
+								(decodeChannel ? decode[texel[c]] : static_cast<f32>(texel[c]) / CHANNEL_MAX);
 						}
 					}
 				}
+
+				const f32 totalWeight = static_cast<f32>(rows.m_TotalWeight * columns.m_TotalWeight);
 				u8* destination = &next.m_Rgba[(static_cast<size_t>(y) * next.m_Width + x) * 4];
+				f32 average[CHANNEL_COUNT];
 				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 				{
-					const f32 average = sum[c] * 0.25f;
-					destination[c] = (linearLight && c < 3) ? render::LinearToSrgb8(average) : ToByte(average);
+					average[c] = sum[c] / totalWeight;
+					destination[c] = (linearLight && c < 3) ? render::LinearToSrgb8(average[c]) : ToByte(average[c]);
 				}
+
 				if (role == render::TextureRole::NORMAL)
 				{
 					f32 vector[3];
 					for (u32 c = 0; c < 3; ++c)
 					{
-						vector[c] = sum[c] * 0.5f - 1.0f; // average of four unit values -> [-1, 1]: (sum / 4) * 2 - 1
+						vector[c] = average[c] * 2.0f - 1.0f; // the mean of the stored values -> [-1, 1]
 					}
 					const f32 length = std::sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
 					if (length > 1e-6f)

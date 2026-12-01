@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "SDL3/SDL.h"
@@ -32,6 +33,7 @@
 #include "Render/ModelAsset.h"
 #include "Render/ModelViewer.h"
 #include "Render/Renderer.h"
+#include "Render/Tangents.h"
 #include "Render/Ui/SdlTextureUpload.h"
 
 using namespace render;
@@ -804,6 +806,34 @@ namespace
 		SDL_DestroyRenderer(renderer);
 		SDL_DestroySurface(surface);
 	}
+	// The lighting of the viewer tests: a small bake of the procedural sky.
+	BakedIbl BuildViewerEnvironment()
+	{
+		EnvironmentCube cube;
+		RenderSkyToCube({}, 64, cube);
+		BakedIbl ibl;
+		BuildIbl
+		(
+			cube,
+			{ .m_SpecularSize = 32,
+			  .m_SpecularMipCount = 4,
+			  .m_SpecularSampleCount = 32,
+			  .m_LutSize = 32,
+			  .m_BrdfLutSampleCount = 32 },
+			ibl
+		);
+		return ibl;
+	}
+
+	// Negates the x column of a transform: the instance is mirrored in its own space.
+	core::Affine MirrorInLocalX(core::Affine world)
+	{
+		world.m_Values[0] = -world.m_Values[0];
+		world.m_Values[4] = -world.m_Values[4];
+		world.m_Values[8] = -world.m_Values[8];
+		return world;
+	}
+
 	// A compiled material graph in the PBR model viewer: the same grid is drawn with its own glTF-style materials and with the
 	// graph material (orange metal), both lit by the procedural sky. The graph picture must differ from the own-materials one, be
 	// lit (not black), and a parameter edit must change it without a recompile. Saves the graph picture for the docs.
@@ -838,19 +868,7 @@ namespace
 			Check(context, false, "viewer created (pbr shaders compiled?)");
 			return;
 		}
-		EnvironmentCube cube;
-		RenderSkyToCube({}, 64, cube);
-		BakedIbl ibl;
-		BuildIbl
-		(
-			cube,
-			{ .m_SpecularSize = 32,
-			  .m_SpecularMipCount = 4,
-			  .m_SpecularSampleCount = 32,
-			  .m_LutSize = 32,
-			  .m_BrdfLutSampleCount = 32 },
-			ibl
-		);
+		const BakedIbl ibl = BuildViewerEnvironment();
 		const ModelAsset grid = MakeMaterialGridModel(3, 3);
 		Check
 		(
@@ -923,6 +941,275 @@ namespace
 		Check(context, ViewerRender(viewer, view, &edited), "renders after a parameter edit");
 		Check(context, viewer.m_GraphPipelines.m_BlobHash == hashBefore, "the edit did not recompile");
 		Check(context, edited != graphMaterialImage, "the edit changed the picture");
+
+		// Every sphere mirrored in place: the graph material still shows their front faces.
+		std::vector<core::Affine> mirroredWorlds;
+		for (const ModelInstance& instance : grid.m_Instances)
+		{
+			mirroredWorlds.push_back(MirrorInLocalX(instance.m_WorldFromLocal));
+		}
+
+		ViewerSetInstanceTransforms(viewer, mirroredWorlds, {});
+		std::vector<u8> mirroredImage;
+		Check(context, ViewerRender(viewer, view, &mirroredImage), "renders the mirrored spheres");
+		const render::gputest::PictureDifference mirroredDifference =
+			render::gputest::ComparePictures(edited, mirroredImage, 8);
+		std::printf("    mirrored graph spheres differ by %.3f on average\n", mirroredDifference.m_Mean);
+		Check
+		(
+			context,
+			mirroredImage.size() == edited.size() && mirroredDifference.m_Mean < 1.0,
+			"mirrored spheres look like the spheres"
+		);
+		DestroyModelViewer(viewer);
+	}
+
+	// A mirrored instance (negative determinant) draws like the same shape mirrored in its vertices: the front faces stay,
+	// and the normal map keeps its relief. Checked for an opaque and for a blended material.
+	void RunViewerMirrored(TestContext& context)
+	{
+		std::printf("mirrored instance in the PBR viewer\n");
+		char shaderDirectory[512];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		constexpr u32 SIZE = 128;
+		ModelViewer viewer;
+		if (!CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDirectory))
+		{
+			Check(context, false, "viewer created (pbr shaders compiled?)");
+			return;
+		}
+
+		Check(context, ViewerSetEnvironment(viewer, BuildViewerEnvironment()), "environment uploaded");
+		const ViewerCamera view;
+		struct MirrorCase
+		{
+			AlphaMode m_AlphaMode;
+			bool m_HasVertexTangents;
+			const char* m_Description;
+		};
+		const MirrorCase cases[] =
+		{
+			{
+				.m_AlphaMode = AlphaMode::OPAQUE_SURFACE,
+				.m_HasVertexTangents = false,
+				.m_Description = "a mirrored opaque instance matches the mirrored vertices",
+			},
+			{
+				.m_AlphaMode = AlphaMode::BLEND,
+				.m_HasVertexTangents = false,
+				.m_Description = "a mirrored blended instance matches the mirrored vertices",
+			},
+			{
+				.m_AlphaMode = AlphaMode::OPAQUE_SURFACE,
+				.m_HasVertexTangents = true,
+				.m_Description = "a mirrored instance with vertex tangents matches the mirrored vertices",
+			},
+		};
+		for (const MirrorCase& mirrorCase : cases)
+		{
+			ModelAsset original = MakeNormalMapModel();
+			original.m_Materials[0].m_AlphaMode = mirrorCase.m_AlphaMode;
+			if (mirrorCase.m_HasVertexTangents)
+			{
+				Check(context, GenerateModelTangents(original, nullptr).m_GeneratedCount == 1, "tangents generated");
+			}
+
+			// The reference has the mirroring in its vertices, so its transform stays the identity.
+			ModelAsset reference = original;
+			MeshGeometry& mesh = reference.m_Primitives[0].m_Mesh;
+			for (Vertex& vertex : mesh.m_Vertices)
+			{
+				vertex.m_Position[0] = -vertex.m_Position[0];
+				vertex.m_Normal[0] = -vertex.m_Normal[0];
+			}
+
+			for (size_t i = 0; i + 2 < mesh.m_Indices.size(); i += 3)
+			{
+				std::swap(mesh.m_Indices[i + 1], mesh.m_Indices[i + 2]);
+			}
+
+			// A mirrored tangent frame: the tangent mirrors like the positions, and the bitangent sign turns around.
+			std::vector<f32>& tangents = reference.m_Primitives[0].m_Tangents;
+			for (size_t i = 0; i + MODEL_TANGENT_FLOATS <= tangents.size(); i += MODEL_TANGENT_FLOATS)
+			{
+				tangents[i] = -tangents[i];
+				tangents[i + 3] = -tangents[i + 3];
+			}
+
+			mesh.m_BoundingSphere.m_Center.x = -mesh.m_BoundingSphere.m_Center.x;
+			std::vector<u8> referenceImage;
+			Check
+			(
+				context,
+				ViewerSetModel(viewer, reference) && ViewerRender(viewer, view, &referenceImage),
+				"renders the mirrored vertices"
+			);
+
+			const core::Affine mirroredWorld = MirrorInLocalX(original.m_Instances[0].m_WorldFromLocal);
+			std::vector<u8> transformImage;
+			Check(context, ViewerSetModel(viewer, original), "model uploaded");
+			ViewerSetInstanceTransforms(viewer, { &mirroredWorld, 1 }, {});
+			Check(context, ViewerRender(viewer, view, &transformImage), "renders the mirrored transform");
+			const render::gputest::PictureDifference difference =
+				render::gputest::ComparePictures(referenceImage, transformImage, 8);
+			std::printf
+			(
+				"    mean difference %.3f, bad pixels %.5f\n",
+				difference.m_Mean,
+				difference.m_BadFraction
+			);
+			Check
+			(
+				context,
+				transformImage.size() == referenceImage.size() && difference.m_Mean < 0.5 &&
+					difference.m_BadFraction < 0.001,
+				mirrorCase.m_Description
+			);
+		}
+
+		DestroyModelViewer(viewer);
+	}
+
+	// Creates 1 x 1 textures until the device refuses one. Depth textures that are not sampled come without a sampler of
+	// their own, so the pool of textures runs out and no limit on samplers is near.
+	std::vector<TextureHandle> FillTexturePool(Device& device)
+	{
+		std::vector<TextureHandle> textures;
+		for (u32 i = 0; i < MAX_TEXTURES; ++i)
+		{
+			const TextureHandle texture = CreateTexture
+			(
+				device,
+				{
+					.m_DebugName = "Filler",
+					.m_Width = 1,
+					.m_Height = 1,
+					.m_Format = TextureFormat::D32F,
+				}
+			);
+			if (core::IsNullHandle(texture))
+			{
+				break;
+			}
+
+			textures.push_back(texture);
+		}
+
+		return textures;
+	}
+
+	// A frame without work: what was destroyed before it has given its places back when it returns.
+	void RunEmptyFrame(TestContext& context)
+	{
+		Check(context, BeginFrame(*context.m_Device) && EndFrame(*context.m_Device, {}, nullptr), "empty frame");
+	}
+
+	// What the viewer cannot create or upload is reported, and nothing half made is kept. The failures come from full
+	// resource pools and from an environment with too few table values.
+	void RunViewerFailures(TestContext& context)
+	{
+		std::printf("failed uploads in the PBR viewer\n");
+		Device& device = *context.m_Device;
+		char shaderDirectory[512];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		constexpr u32 SIZE = 64;
+		ModelViewer viewer;
+
+		// Room for the colour target and the shadow map, none for the two default textures.
+		std::vector<TextureHandle> textures = FillTexturePool(device);
+		if (textures.size() < 2)
+		{
+			Check(context, false, "texture pool filled");
+			return;
+		}
+
+		for (u32 i = 0; i < 2; ++i)
+		{
+			DestroyTexture(device, textures.back());
+			textures.pop_back();
+		}
+
+		RunEmptyFrame(context);
+		Check
+		(
+			context,
+			!CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory),
+			"a viewer without its default textures is not created"
+		);
+		for (const TextureHandle texture : textures)
+		{
+			DestroyTexture(device, texture);
+		}
+
+		RunEmptyFrame(context);
+		if (!CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory))
+		{
+			Check(context, false, "viewer created (pbr shaders compiled?)");
+			return;
+		}
+
+		// Room for the vertex buffer, none for the index buffer.
+		std::vector<BufferHandle> buffers;
+		for (u32 i = 0; i < MAX_BUFFERS; ++i)
+		{
+			const BufferHandle buffer = CreateBuffer
+			(
+				device,
+				{
+					.m_DebugName = "Filler",
+					.m_Size = 16,
+					.m_Usage = BUFFER_USAGE_VERTEX,
+				}
+			);
+			if (core::IsNullHandle(buffer))
+			{
+				break;
+			}
+
+			buffers.push_back(buffer);
+		}
+
+		if (!buffers.empty())
+		{
+			DestroyBuffer(device, buffers.back());
+			buffers.pop_back();
+		}
+
+		RunEmptyFrame(context);
+		const ModelAsset grid = MakeMaterialGridModel(2, 2);
+		Check(context, !ViewerSetModel(viewer, grid), "a model without its index buffer is refused");
+		Check(context, viewer.m_Draws.empty(), "no draws of the refused model are left");
+		RunEmptyFrame(context);
+		const BufferHandle released = CreateBuffer
+		(
+			device,
+			{
+				.m_DebugName = "Filler",
+				.m_Size = 16,
+				.m_Usage = BUFFER_USAGE_VERTEX,
+			}
+		);
+		Check(context, !core::IsNullHandle(released), "the refused model's vertex buffer is released");
+		DestroyBuffer(device, released);
+		for (const BufferHandle buffer : buffers)
+		{
+			DestroyBuffer(device, buffer);
+		}
+
+		RunEmptyFrame(context);
+		Check(context, ViewerSetModel(viewer, grid), "the model is set once there is room");
+
+		const BakedIbl ibl = BuildViewerEnvironment();
+		BakedIbl shortTable = ibl;
+		shortTable.m_BrdfLut.resize(shortTable.m_BrdfLut.size() / 2);
+		Check(context, !ViewerSetEnvironment(viewer, shortTable), "an environment that cannot be uploaded is refused");
+		Check
+		(
+			context,
+			core::IsNullHandle(viewer.m_SpecularCube) && core::IsNullHandle(viewer.m_BrdfLut),
+			"no texture of the refused environment is left"
+		);
+		Check(context, ViewerSetEnvironment(viewer, ibl), "the whole environment is accepted");
 		DestroyModelViewer(viewer);
 	}
 	// The frame graph on the GPU: a chain of four passes through three transient textures of equal format and size. The
@@ -1211,6 +1498,8 @@ int main(int argc, char** argv)
 	RunEditorFeed(context);
 	RunEditorPreview(context);
 	RunViewerGraph(context);
+	RunViewerMirrored(context);
+	RunViewerFailures(context);
 	RunFrameGraph(context);
 	DestroyTexture(device, context.m_Texture);
 	material::ShaderServiceDestroy(context.m_ShaderService);

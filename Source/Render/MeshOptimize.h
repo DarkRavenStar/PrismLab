@@ -84,7 +84,8 @@ namespace render
 	};
 
 	// Reorders the primitive's indices and vertices (the second UV stream and every other per-vertex array of the primitive
-	// follows) and builds its LOD levels. Appearance does not change: the triangles are the same.
+	// follows) and builds its LOD levels, replacing any it had (none with m_LodCount 0). Appearance does not change: the
+	// triangles are the same.
 	void OptimizePrimitive(ModelPrimitive& primitive, const MeshOptimizeOptions& options);
 
 	// OptimizePrimitive for every primitive of the model, in parallel when `jobSystem` is set.

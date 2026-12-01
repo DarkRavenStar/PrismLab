@@ -62,6 +62,7 @@ unlayered = [
 "engine_ui_text" = 4
 "engine::ui_text" = 4
 "engine::ui" = 4
+"prismlab_ktx2_writer" = 5
 "prismlab_material" = 5
 "prismlab::material" = 5
 "prismlab_render_core" = 5

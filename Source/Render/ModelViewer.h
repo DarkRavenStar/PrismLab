@@ -89,6 +89,10 @@ namespace render
 		GraphicsPipelineHandle m_ModelPipelineDoubleSided;
 		GraphicsPipelineHandle m_BlendPipeline; // alpha blending, depth test without depth write (the transparent pass)
 		GraphicsPipelineHandle m_BlendPipelineDoubleSided;
+		// A transform that mirrors (negative determinant) turns the winding of the triangles around: single-sided draws of such
+		// an instance cull with the opposite front face.
+		GraphicsPipelineHandle m_ModelPipelineMirrored;
+		GraphicsPipelineHandle m_BlendPipelineMirrored;
 		GraphicsPipelineHandle m_BackgroundPipeline;
 		// Direct lights: the table, the model's own lights (glTF) among them, and the shadow pass.
 		LightTable m_Lights;
@@ -140,6 +144,8 @@ namespace render
 		MaterialCompile m_GraphCompile;
 		bool m_UsesGraphMaterial = false;
 		GraphMaterialPipelines m_GraphPipelines; // the last good set; a failed rebuild leaves it in place
+		// For mirrored instances: built from that set's shader and replaced together with the set.
+		GraphicsPipelineHandle m_GraphPipelineMirrored;
 		TextureHandle m_GraphTextures[MATERIAL_TEXTURE_SLOT_COUNT]; // the viewer owns them; empty slots read white
 		// Moved by every Viewer* call that replaces or edits data of the picture that HashViewerPicture does not read itself:
 		// the model, the environment, the instance transforms and visibility, a graph texture. Code that writes that data
@@ -155,6 +161,8 @@ namespace render
 	// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. The images
 	// are prepared and uploaded one after the other (PrepareModelImage). With `jobs` that work runs on the caller's job system:
 	// the blocks of a compressed image in parallel, or the rows of each level of an RGBA8 mip chain; the GPU uploads stay serial.
+	// False when the vertex or index data could not be created, uploaded or submitted: the viewer then holds no model. An image
+	// that fails on its own leaves its materials with the default textures.
 	bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem* jobs = nullptr);
 	// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
 	// draws whose `shown` byte is 0. Shorter spans leave the remaining draws as they are. Cheap: no GPU work, the next ViewerRender uses them.
@@ -164,7 +172,8 @@ namespace render
 		std::span<const core::Affine> worlds,
 		std::span<const u8> shown
 	);
-	// Uploads the lighting built by BuildIbl and the source for the background. Replaces the previous environment.
+	// Uploads the lighting built by BuildIbl and the source for the background. Replaces the previous environment. False
+	// when a texture could not be created or filled: the viewer then holds no environment and ViewerRender draws nothing.
 	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl);
 
 	// ---- material graph: replaces the model's own materials with a compiled graph (Source/Material), lit by the environment.

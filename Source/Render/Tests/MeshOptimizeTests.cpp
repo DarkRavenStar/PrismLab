@@ -166,6 +166,20 @@ TEST_CASE("LodLevelsShrinkAndStayValid")
 	std::printf("\n");
 }
 
+TEST_CASE("OptimizingAgainWithoutLevelsDropsTheOldOnes")
+{
+	ModelPrimitive primitive = MakeShuffledSphere(4);
+	MeshOptimizeOptions options;
+	options.m_LodCount = 3;
+	options.m_LodTargetError = 0.2f;
+	OptimizePrimitive(primitive, options);
+	REQUIRE(!primitive.m_Lods.empty());
+	options.m_LodCount = 0;
+	OptimizePrimitive(primitive, options);
+	CHECK(primitive.m_Lods.empty());
+	CHECK(primitive.m_LodIndices.empty());
+}
+
 TEST_CASE("SelectLodUsesTheCoarsestLevelUnderThePixelError")
 {
 	ModelPrimitive primitive;

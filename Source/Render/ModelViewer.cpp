@@ -240,8 +240,9 @@ namespace render
 			return out;
 		}
 
-		// Rows of the cofactor matrix of the linear part of `world`: the inverse transpose up to the determinant, which the shader
-		// removes by normalising. The fourth column is 0.
+		// Rows of the inverse transpose of the linear part of `world`, up to a positive factor which the shader removes by
+		// normalising: the cofactor matrix, negated for a mirroring transform (the cofactors carry the determinant's sign,
+		// and normals would point into the surface). The fourth column is 0.
 		void ComputeNormalRows(const core::Affine& world, f32 (&rows)[12])
 		{
 			const core::Vec3 r0 = { world.m_Values[0], world.m_Values[1], world.m_Values[2] };
@@ -251,11 +252,12 @@ namespace render
 			const core::Vec3 c1 = Cross(r2, r0);
 			const core::Vec3 c2 = Cross(r0, r1);
 			const core::Vec3 cofactors[3] = { c0, c1, c2 };
+			const f32 sign = core::LinearDeterminant(world) < 0.0f ? -1.0f : 1.0f;
 			for (u32 row = 0; row < 3; ++row)
 			{
-				rows[row * 4 + 0] = cofactors[row].x;
-				rows[row * 4 + 1] = cofactors[row].y;
-				rows[row * 4 + 2] = cofactors[row].z;
+				rows[row * 4 + 0] = cofactors[row].x * sign;
+				rows[row * 4 + 1] = cofactors[row].y * sign;
+				rows[row * 4 + 2] = cofactors[row].z * sign;
 				rows[row * 4 + 3] = 0.0f;
 			}
 		}
@@ -371,6 +373,16 @@ namespace render
 			}
 			viewer.m_ModelLights.clear();
 		}
+
+		// Without its environment the viewer draws nothing (ViewerRender), rather than light the model from textures that
+		// hold no data.
+		void ReleaseEnvironment(ModelViewer& viewer)
+		{
+			DestroyTexture(*viewer.m_Device, viewer.m_SpecularCube);
+			DestroyTexture(*viewer.m_Device, viewer.m_BrdfLut);
+			viewer.m_SpecularCube = {};
+			viewer.m_BrdfLut = {};
+		}
 	} // namespace
 
 	bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 height, const char* shaderDirectory)
@@ -452,6 +464,10 @@ namespace render
 			  .m_IsComparison = true }
 		);
 		viewer.m_ModelPipeline = CreateGraphicsPipeline(device, modelPipeline);
+		modelPipeline.m_DebugName = "pbr model mirrored";
+		modelPipeline.m_IsFrontFaceClockwise = true;
+		viewer.m_ModelPipelineMirrored = CreateGraphicsPipeline(device, modelPipeline);
+		modelPipeline.m_IsFrontFaceClockwise = false;
 		modelPipeline.m_DebugName = "pbr model double sided";
 		modelPipeline.m_IsBackFaceCullingEnabled = false;
 		viewer.m_ModelPipelineDoubleSided = CreateGraphicsPipeline(device, modelPipeline);
@@ -463,6 +479,9 @@ namespace render
 		modelPipeline.m_DebugName = "pbr model blend";
 		modelPipeline.m_IsBackFaceCullingEnabled = true;
 		viewer.m_BlendPipeline = CreateGraphicsPipeline(device, modelPipeline);
+		modelPipeline.m_DebugName = "pbr model blend mirrored";
+		modelPipeline.m_IsFrontFaceClockwise = true;
+		viewer.m_BlendPipelineMirrored = CreateGraphicsPipeline(device, modelPipeline);
 		GraphicsPipelineDesc background;
 		background.m_DebugName = "pbr background";
 		background.m_VertexShader = viewer.m_BackgroundVertex;
@@ -473,7 +492,7 @@ namespace render
 		viewer.m_BackgroundPipeline = CreateGraphicsPipeline(device, background);
 		viewer.m_DefaultWhite = CreateSolidTexture(viewer, "ViewerWhite");
 		viewer.m_DefaultNormal = CreateSolidTexture(viewer, "ViewerFlatNormal");
-		// The default textures are uploaded in a short frame of their own.
+		// The pixels of the default textures are uploaded by ViewerSetModel.
 		const bool ok = !core::IsNullHandle(viewer.m_ModelVertexShader) &&
 			!core::IsNullHandle(viewer.m_ModelFragment) && !core::IsNullHandle(viewer.m_BackgroundVertex) &&
 			!core::IsNullHandle(viewer.m_BackgroundFragment) && !core::IsNullHandle(viewer.m_ModelPipeline) &&
@@ -482,7 +501,10 @@ namespace render
 			!core::IsNullHandle(viewer.m_ShadowPipeline) && !core::IsNullHandle(viewer.m_ShadowMap) &&
 			!core::IsNullHandle(viewer.m_ShadowSampler) &&
 			!core::IsNullHandle(viewer.m_ShadowMaskPipeline) && !core::IsNullHandle(viewer.m_BlendPipeline) &&
-			!core::IsNullHandle(viewer.m_BlendPipelineDoubleSided);
+			!core::IsNullHandle(viewer.m_BlendPipelineDoubleSided) &&
+			!core::IsNullHandle(viewer.m_ModelPipelineMirrored) &&
+			!core::IsNullHandle(viewer.m_BlendPipelineMirrored) && !core::IsNullHandle(viewer.m_DefaultWhite) &&
+			!core::IsNullHandle(viewer.m_DefaultNormal);
 		if (!ok)
 		{
 			DestroyModelViewer(viewer);
@@ -511,9 +533,12 @@ namespace render
 			DestroyShader(device, viewer.m_ShadowMaskFragmentShader);
 			DestroyGraphicsPipeline(device, viewer.m_BlendPipeline);
 			DestroyGraphicsPipeline(device, viewer.m_BlendPipelineDoubleSided);
+			DestroyGraphicsPipeline(device, viewer.m_BlendPipelineMirrored);
 			DestroyLightTable(viewer.m_Lights);
 			DestroyGraphicsPipeline(device, viewer.m_ModelPipeline);
 			DestroyGraphicsPipeline(device, viewer.m_ModelPipelineDoubleSided);
+			DestroyGraphicsPipeline(device, viewer.m_ModelPipelineMirrored);
+			DestroyGraphicsPipeline(device, viewer.m_GraphPipelineMirrored); // before the set's fragment shader
 			DestroyGraphMaterialPipelines(device, viewer.m_GraphPipelines);
 			for (const TextureHandle texture : viewer.m_GraphTextures)
 			{
@@ -615,19 +640,30 @@ namespace render
 			  .m_Size = static_cast<u32>(indices.size() * IndexBytes(viewer.m_IndexType)),
 			  .m_Usage = BUFFER_USAGE_INDEX }
 		);
+		if (core::IsNullHandle(viewer.m_Vertices) || core::IsNullHandle(viewer.m_Indices))
+		{
+			ReleaseModel(viewer);
+			return false;
+		}
+
 		const std::vector<TextureRole> imageRoles = ClassifyModelImages(model);
 		if (!BeginFrame(device))
 		{
+			ReleaseModel(viewer);
 			return false;
 		}
-		UploadToBuffer(device, viewer.m_Vertices, 0, packed.m_Vertices.data(), static_cast<u32>(vertexBytes));
+
+		bool isUploaded =
+			UploadToBuffer(device, viewer.m_Vertices, 0, packed.m_Vertices.data(), static_cast<u32>(vertexBytes));
 		const std::vector<u8> indexBytes = PackIndices(indices, viewer.m_IndexType);
-		UploadToBuffer(device, viewer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size()));
+		isUploaded =
+			UploadToBuffer(device, viewer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size())) &&
+			isUploaded;
 		// The default textures are uploaded again here (cheap) so they are on the GPU before the first draw.
 		const u8 white[4] = { 255, 255, 255, 255 };
 		const u8 flat[4] = { 128, 128, 255, 255 };
-		UploadToTexture(device, viewer.m_DefaultWhite, white, 1, 1);
-		UploadToTexture(device, viewer.m_DefaultNormal, flat, 1, 1);
+		isUploaded = UploadToTexture(device, viewer.m_DefaultWhite, white, 1, 1) && isUploaded;
+		isUploaded = UploadToTexture(device, viewer.m_DefaultNormal, flat, 1, 1) && isUploaded;
 		std::vector<TextureHandle> imageTextures(model.m_Images.size());
 		for (size_t i = 0; i < model.m_Images.size(); ++i)
 		{
@@ -708,7 +744,16 @@ namespace render
 				viewer.m_ModelLights.push_back(handle);
 			}
 		}
-		return EndFrame(device, {}, nullptr);
+
+		const bool isSubmitted = EndFrame(device, {}, nullptr);
+		if (!isUploaded || !isSubmitted)
+		{
+			CORE_LOG_ERROR("render: the model's data did not reach the GPU");
+			ReleaseModel(viewer);
+			return false;
+		}
+
+		return true;
 	}
 
 	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl)
@@ -740,8 +785,11 @@ namespace render
 		);
 		if (core::IsNullHandle(viewer.m_SpecularCube) || core::IsNullHandle(viewer.m_BrdfLut) || !BeginFrame(device))
 		{
+			ReleaseEnvironment(viewer);
 			return false;
 		}
+
+		bool isUploaded = true;
 		std::vector<u32> packed; // one RG11B10F word per texel of a face; the source's fourth float is not stored
 		for (u32 mip = 0; mip < ibl.m_SpecularMipCount; ++mip)
 		{
@@ -756,7 +804,7 @@ namespace render
 				{
 					packed[i] = PackRg11B10(source[i * 4 + 0], source[i * 4 + 1], source[i * 4 + 2]);
 				}
-				UploadToTextureLevel
+				isUploaded = UploadToTextureLevel
 				(
 					device,
 					viewer.m_SpecularCube,
@@ -766,7 +814,7 @@ namespace render
 					size,
 					mip,
 					face
-				);
+				) && isUploaded;
 			}
 		}
 		std::vector<u16> half(ibl.m_BrdfLut.size()); // scale and bias of each texel, the table's own layout
@@ -774,7 +822,7 @@ namespace render
 		{
 			half[i] = FloatToHalf(ibl.m_BrdfLut[i]);
 		}
-		UploadToTextureLevel
+		isUploaded = UploadToTextureLevel
 		(
 			device,
 			viewer.m_BrdfLut,
@@ -784,10 +832,18 @@ namespace render
 			ibl.m_LutSize,
 			0,
 			0
-		);
+		) && isUploaded;
+		const bool isSubmitted = EndFrame(device, {}, nullptr);
+		if (!isUploaded || !isSubmitted)
+		{
+			CORE_LOG_ERROR("render: the environment's textures did not reach the GPU");
+			ReleaseEnvironment(viewer);
+			return false;
+		}
+
 		std::memcpy(viewer.m_ShIrradiance, ibl.m_ShIrradiance, sizeof viewer.m_ShIrradiance);
 		viewer.m_SpecularMipCount = ibl.m_SpecularMipCount;
-		return EndFrame(device, {}, nullptr);
+		return true;
 	}
 
 	namespace
@@ -963,14 +1019,32 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		model.m_VertexShader = viewer.m_ModelVertexShader;
 		model.m_FragmentShader = candidate.m_FragmentShader;
 		FillModelVertexLayout(model);
+		GraphicsPipelineHandle mirrored;
 		if (!core::IsNullHandle(candidate.m_FragmentShader))
 		{
 			candidate.m_Pipeline = CreateGraphicsPipeline(device, model);
+			model.m_IsFrontFaceClockwise = true;
+			mirrored = CreateGraphicsPipeline(device, model);
+			model.m_IsFrontFaceClockwise = false;
 			model.m_IsBackFaceCullingEnabled = false;
 			candidate.m_PipelineBothSides = CreateGraphicsPipeline(device, model);
 		}
+
+		// The mirrored pipeline belongs to the set: without it the candidate counts as incomplete and the previous set stays.
+		if (core::IsNullHandle(mirrored))
+		{
+			DestroyGraphicsPipeline(device, candidate.m_Pipeline);
+			candidate.m_Pipeline = {};
+		}
+
 		GraphMaterialPipelines retired;
 		const bool isSwapped = SwapGraphMaterialPipelines(viewer.m_GraphPipelines, candidate, retired);
+		if (isSwapped)
+		{
+			std::swap(viewer.m_GraphPipelineMirrored, mirrored);
+		}
+
+		DestroyGraphicsPipeline(device, mirrored); // the replaced one, or the candidate's
 		DestroyGraphMaterialPipelines(device, retired); // the replaced set, or the candidate's partial objects
 		FinishMaterialCompile
 		(
@@ -1066,6 +1140,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			viewer.m_GraphPipelines.m_BlobHash,
 			handleNumber(viewer.m_GraphPipelines.m_Pipeline),
 			handleNumber(viewer.m_GraphPipelines.m_PipelineBothSides),
+			handleNumber(viewer.m_GraphPipelineMirrored),
 			viewer.m_Shadow.m_IsEnabled,
 			viewer.m_Shadow.m_Resolution,
 			viewer.m_Shadow.m_PcfRadius,
@@ -1342,11 +1417,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			const GraphicsPipelineHandle singleSided = graphDraw
 				? viewer.m_GraphPipelines.m_Pipeline
 				: (isBlendPass ? viewer.m_BlendPipeline : viewer.m_ModelPipeline);
-			const GraphicsPipelineHandle doubleSided = graphDraw
-				? viewer.m_GraphPipelines.m_PipelineBothSides
-				: (isBlendPass ? viewer.m_BlendPipelineDoubleSided : viewer.m_ModelPipelineDoubleSided);
+			const GraphicsPipelineHandle mirrored = graphDraw
+				? viewer.m_GraphPipelineMirrored
+				: (isBlendPass ? viewer.m_BlendPipelineMirrored : viewer.m_ModelPipelineMirrored);
+			const GraphicsPipelineHandle doubleSided =
+				isBlendPass ? viewer.m_BlendPipelineDoubleSided : viewer.m_ModelPipelineDoubleSided;
 			const u32 frameSlot = graphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
-			bool bothSides = false;
+			GraphicsPipelineHandle boundPipeline = singleSided;
 			bool pipelineChanged = true;
 			u32 boundMaterial = NO_BOUND_MATERIAL;
 			// Every draw of a graph material samples the same textures: its slots that hold one, white in the others.
@@ -1393,12 +1470,19 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 						drawIndexCount = range.m_IndexCount;
 					}
 				}
-				if (!graphDraw && material.m_IsDoubleSided != bothSides)
+				// A graph material is single sided. A double-sided draw culls nothing, so its winding does not matter.
+				const bool isBothSides = !graphDraw && material.m_IsDoubleSided;
+				const bool isMirrored = core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f;
+				const GraphicsPipelineHandle wantedPipeline =
+					isBothSides ? doubleSided : (isMirrored ? mirrored : singleSided);
+
+				if (wantedPipeline != boundPipeline)
 				{
-					bothSides = material.m_IsDoubleSided;
-					BindGraphicsPipeline(device, bothSides ? doubleSided : singleSided);
+					boundPipeline = wantedPipeline;
+					BindGraphicsPipeline(device, boundPipeline);
 					pipelineChanged = true;
 				}
+
 				if (pipelineChanged)
 				{
 					PushFragmentConstants(device, cost, frameSlot, &frameConstants, sizeof frameConstants);

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <utility>
 
+#include "MipFootprint.h"
 #include "SrgbConversion.h"
 
 namespace
@@ -98,28 +99,34 @@ namespace render
 			{
 				for (u32 y = begin; y < end; ++y)  // each task writes its own rows of `next`
 				{
+					const MipFootprint rows = GetMipFootprint(height, y);
 					for (u32 x = 0; x < nextWidth; ++x)
 					{
+						const MipFootprint columns = GetMipFootprint(width, x);
+						const u64 totalWeight = static_cast<u64>(rows.m_TotalWeight) * columns.m_TotalWeight;
 						for (u32 channel = 0; channel < 4; ++channel)
 						{
 							// sRGB-encoded colour is averaged in linear light; alpha and data are averaged as stored.
 							const bool isLinearLight = image.m_IsSrgb && channel < 3;
-							u32 sum = 0;
+							u64 sum = 0;
 							f32 linearSum = 0.0f;
-							for (u32 dy = 0; dy < 2; ++dy)
+							for (u32 dy = 0; dy < rows.m_Count; ++dy)
 							{
-								for (u32 dx = 0; dx < 2; ++dx)
+								for (u32 dx = 0; dx < columns.m_Count; ++dx)
 								{
-									const u32 sourceX = std::min(x * 2 + dx, width - 1);
-									const u32 sourceY = std::min(y * 2 + dy, height - 1);
+									const u32 sourceX = columns.m_First + dx;
+									const u32 sourceY = rows.m_First + dy;
+									const u32 weight = rows.m_Weights[dy] * columns.m_Weights[dx];
 									const u8 value =
 										current[(static_cast<size_t>(sourceY) * width + sourceX) * 4 + channel];
-									sum += value;
-									linearSum += decode[value];
+									sum += static_cast<u64>(value) * weight;
+									linearSum += static_cast<f32>(weight) * decode[value];
 								}
 							}
-							next[(static_cast<size_t>(y) * nextWidth + x) * 4 + channel] =
-								isLinearLight ? LinearToSrgb8(linearSum * 0.25f) : static_cast<u8>((sum + 2) / 4);
+
+							next[(static_cast<size_t>(y) * nextWidth + x) * 4 + channel] = isLinearLight
+								? LinearToSrgb8(linearSum / static_cast<f32>(totalWeight))
+								: static_cast<u8>((sum + totalWeight / 2) / totalWeight);
 						}
 					}
 				}

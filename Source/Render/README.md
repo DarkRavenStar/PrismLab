@@ -801,6 +801,7 @@ The format depends on what the image is used for and what the device samples:
 Images whose width or height is not a multiple of 4 stay RGBA8, because block codecs need whole blocks.
 So does everything when the device probe reports no compressed format.
 Every texture has a full mip chain built on the CPU with a box filter.
+A level made from an odd width or height reads three texels along that side, weighted by area, so the last row and column count too.
 sRGB colour is averaged in linear light, and normals are renormalised.
 Each level is compressed on its own.
 

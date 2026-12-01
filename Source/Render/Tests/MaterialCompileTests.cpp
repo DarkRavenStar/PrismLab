@@ -177,6 +177,30 @@ TEST_CASE("AFailedMaterialCompileKeepsWhatIsInUse")
 	CHECK(compile.m_State == MaterialProgramState::READY);
 }
 
+TEST_CASE("AFailureBeforeTheSubmitEndsTheOlderOne")
+{
+	CachedShaders shaders;
+	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
+	REQUIRE((shaders.Add("second", 0) && shaders.Add("second", 1)));
+	MaterialCompile compile;
+	Submit(compile, shaders, "first", FIRST_VALUE);
+	REQUIRE(PollAndBuild(compile, true));
+
+	// "second" is ready and not polled yet when the caller's newer request fails.
+	Submit(compile, shaders, "second", SECOND_VALUE);
+	SetMaterialCompileFailure(compile, "the text could not be put together");
+	CHECK(!PollAndBuild(compile, true));
+	CHECK(compile.m_State == MaterialProgramState::FAILED);
+	CHECK(compile.m_Error == "the text could not be put together");
+	CHECK(compile.m_Parameters[0] == FIRST_VALUE); // of the shaders in use
+
+	// The next submit is followed again.
+	Submit(compile, shaders, "second", SECOND_VALUE);
+	CHECK(PollAndBuild(compile, true));
+	CHECK(compile.m_State == MaterialProgramState::READY);
+	CHECK(compile.m_Parameters[0] == SECOND_VALUE);
+}
+
 TEST_CASE("AFailedBuildIsNotOfferedAgain")
 {
 	CachedShaders shaders;

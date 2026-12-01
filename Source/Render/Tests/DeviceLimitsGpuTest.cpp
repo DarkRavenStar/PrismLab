@@ -24,16 +24,27 @@
 //     frame drops the upload it left pending (native Vulkan; skipped when the shader blobs are not built);
 //   - particle capacity: more particles than one dispatch can simulate are refused (skipped when the shader blobs are
 //     not built: without them every creation fails);
+//   - refused work: a pipeline with a destroyed fragment shader, a pass with too many colour attachments, and (native
+//     Vulkan) a pass with a destroyed attachment, which moves no image;
+//   - ordered failures (native Vulkan, VulkanDevice::m_Faults): a readback allocation, a graphics submit and an
+//     async-compute submit that fail make EndFrame return false and the next frame works; a failed set layout is not
+//     cached; the async compute queue binds compute-writable textures only; a material program whose white texture was not
+//     filled drops it and makes it again;
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
 //   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <string>
 #include <vector>
 
 #include "GpuTestSupport.h"
 
+#include "Material/ShaderService.h"
 #include "Render/Device.h"
+#include "Render/MaterialProgram.h"
 #include "Render/ParticleSystem.h"
 #include "Render/Renderer.h" // DefaultShaderDirectory
 #include "Render/ShaderBlobs.h"
@@ -1183,6 +1194,379 @@ namespace
 		DestroyComputePipeline(device, pipeline);
 		DestroyComputePipeline(device, copyPipeline);
 	}
+
+	// A pipeline made with a destroyed fragment shader's handle is refused, also when another shader holds the slot by now.
+	void CheckStaleFragmentShaderIsRefused(Device& device)
+	{
+		std::printf("Stale fragment shader\n");
+		char shaderDirectory[SHADER_DIRECTORY_CAPACITY];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		std::vector<u8> vertexSpirv;
+		std::vector<u8> vertexDxil;
+		std::vector<u8> fragmentSpirv;
+		std::vector<u8> fragmentDxil;
+		const bool usesSpirv = UsesSpirvShaders(device);
+		if (!ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"Particles",
+				"VSParticle",
+				usesSpirv,
+				vertexSpirv,
+				vertexDxil
+			) ||
+			!ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"Particles",
+				"PSParticle",
+				usesSpirv,
+				fragmentSpirv,
+				fragmentDxil
+			))
+		{
+			ReportMissingShaderBlobs();
+			return;
+		}
+
+		const ShaderHandle vertexShader = CreateShader
+		(
+			device,
+			{
+				.m_DebugName = "LimitsStaleVertexShader",
+				.m_Stage = ShaderStage::VERTEX,
+				.m_EntryPoint = "VSParticle",
+				.m_Spirv = vertexSpirv.data(),
+				.m_SpirvSize = static_cast<u32>(vertexSpirv.size()),
+				.m_Dxil = vertexDxil.data(),
+				.m_DxilSize = static_cast<u32>(vertexDxil.size()),
+				.m_StorageBufferCount = PARTICLE_VERTEX_BUFFER_COUNT,
+				.m_UniformBufferCount = 1,
+			}
+		);
+		const ShaderDesc fragmentDesc =
+		{
+			.m_DebugName = "LimitsStaleFragmentShader",
+			.m_Stage = ShaderStage::FRAGMENT,
+			.m_EntryPoint = "PSParticle",
+			.m_Spirv = fragmentSpirv.data(),
+			.m_SpirvSize = static_cast<u32>(fragmentSpirv.size()),
+			.m_Dxil = fragmentDxil.data(),
+			.m_DxilSize = static_cast<u32>(fragmentDxil.size()),
+		};
+		const ShaderHandle destroyed = CreateShader(device, fragmentDesc);
+		DestroyShader(device, destroyed);
+		const ShaderHandle successor = CreateShader(device, fragmentDesc);
+		Check(successor.m_Index == destroyed.m_Index, "the new fragment shader takes the destroyed one's slot");
+		GraphicsPipelineDesc desc;
+		desc.m_DebugName = "LimitsStalePipeline";
+		desc.m_VertexShader = vertexShader;
+		desc.m_FragmentShader = destroyed;
+		desc.m_DepthFormat = TextureFormat::NONE;
+		desc.m_IsDepthTestEnabled = false;
+		desc.m_IsDepthWriteEnabled = false;
+		const GraphicsPipelineHandle pipeline = CreateGraphicsPipeline(device, desc);
+		Check(core::IsNullHandle(pipeline), "a pipeline with a destroyed fragment shader is refused");
+		DestroyGraphicsPipeline(device, pipeline);
+		DestroyShader(device, successor);
+		DestroyShader(device, vertexShader);
+	}
+
+	// A pass with more colour attachments than the limit is refused before any backend reads the array.
+	void CheckTooManyColourAttachmentsAreRefused(Device& device)
+	{
+		std::printf("Colour attachment count\n");
+		TextureHandle targets[MAX_COLOR_ATTACHMENTS] = {};
+		RenderPassDesc passDesc;
+		passDesc.m_DebugName = "LimitsTooManyTargets";
+		for (u32 i = 0; i < MAX_COLOR_ATTACHMENTS; ++i)
+		{
+			targets[i] = CreateSmallTexture(device);
+			passDesc.m_Colors[i] = { .m_Texture = targets[i] };
+		}
+
+		passDesc.m_ColorCount = MAX_COLOR_ATTACHMENTS + 1;
+		if (BeginFrame(device))
+		{
+			const bool isBegun = BeginRenderPass(device, passDesc);
+			Check(!isBegun, "one colour attachment past the limit is refused");
+			if (isBegun)
+			{
+				EndRenderPass(device);
+			}
+
+			Check(EndFrame(device, {}, nullptr), "frame submitted");
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+
+		for (const TextureHandle target : targets)
+		{
+			DestroyTexture(device, target);
+		}
+	}
+
+	// Native Vulkan only: a pass refused for a later attachment leaves the layouts of the earlier ones alone.
+	void CheckRefusedPassMovesNoAttachment(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN)
+		{
+			return;
+		}
+
+		std::printf("Refused render pass\n");
+		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const TextureHandle valid = CreateSmallTexture(device);
+		const TextureHandle destroyed = CreateSmallTexture(device);
+		DestroyTexture(device, destroyed);
+		RenderPassDesc passDesc;
+		passDesc.m_DebugName = "LimitsRefusedPass";
+		passDesc.m_ColorCount = 2;
+		passDesc.m_Colors[0] = { .m_Texture = valid };
+		passDesc.m_Colors[1] = { .m_Texture = destroyed };
+		if (BeginFrame(device))
+		{
+			const VkImageLayout layoutBefore = vk.m_Textures[valid.m_Index].m_Layout;
+			Check(!BeginRenderPass(device, passDesc), "a pass with a destroyed attachment is refused");
+			Check(vk.m_Textures[valid.m_Index].m_Layout == layoutBefore, "the valid attachment keeps its layout");
+			Check(EndFrame(device, {}, nullptr), "frame submitted");
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+
+		DestroyTexture(device, valid);
+	}
+
+	// Native Vulkan only: a readback whose staging memory cannot be allocated fails the frame and leaves no old bytes.
+	void CheckFailedReadbackAllocationFailsTheFrame(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN)
+		{
+			return;
+		}
+
+		std::printf("Failed readback allocation\n");
+		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const BufferHandle buffer = CreateSmallBuffer(device);
+		std::vector<u8> copied(BUFFER_BYTES, FILLING_UNIFORM_BYTE);
+		if (BeginFrame(device))
+		{
+			QueueBufferReadback(device, buffer, BUFFER_BYTES, &copied);
+			vk.m_Faults.m_ShouldFailReadbackAllocation = true;
+			Check(!EndFrame(device, {}, nullptr), "a frame that drops a readback returns false");
+			Check(copied.empty(), "the dropped readback's destination is empty");
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+
+		if (BeginFrame(device))
+		{
+			QueueBufferReadback(device, buffer, BUFFER_BYTES, &copied);
+			Check(EndFrame(device, {}, nullptr), "the next frame returns true");
+			Check(copied.size() == BUFFER_BYTES, "the next readback is delivered");
+		}
+		else
+		{
+			Check(false, "the next BeginFrame");
+		}
+
+		DestroyBuffer(device, buffer);
+	}
+
+	// Native Vulkan only: layouts recorded into a command buffer that is never submitted are taken back.
+	void CheckFailedGraphicsSubmitRestoresLayouts(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN)
+		{
+			return;
+		}
+
+		std::printf("Failed graphics submit\n");
+		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const TextureHandle texture = CreateSmallTexture(device);
+		const std::vector<u8> pixels(TEXTURE_SIZE * TEXTURE_SIZE * 4, FILLING_UNIFORM_BYTE);
+		if (BeginFrame(device))
+		{
+			Check(UploadToTexture(device, texture, pixels.data(), TEXTURE_SIZE, TEXTURE_SIZE), "upload queued");
+			vk.m_Faults.m_ShouldFailGraphicsSubmit = true;
+			Check(!EndFrame(device, {}, nullptr), "a frame that is not submitted returns false");
+			Check
+			(
+				vk.m_Textures[texture.m_Index].m_Layout == VK_IMAGE_LAYOUT_UNDEFINED,
+				"the texture is back in the layout the GPU left it in"
+			);
+			Check
+			(
+				std::count
+				(
+					vk.m_PendingLayoutTextureSlots.begin(),
+					vk.m_PendingLayoutTextureSlots.end(),
+					texture.m_Index
+				) == 1,
+				"its first layout is owed again"
+			);
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+
+		Check(BeginFrame(device) && EndFrame(device, {}, nullptr), "the next frame returns true");
+		DestroyTexture(device, texture);
+	}
+
+	// Native Vulkan only: a material program keeps its white texture only when the pixel reached the GPU, and the next
+	// submit makes it again. The compiles themselves fail (there is no compiler behind the service), which is not looked at.
+	void CheckFailedWhiteTextureIsDropped(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN)
+		{
+			return;
+		}
+
+		std::printf("Failed white texture upload\n");
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() /
+			("prismlab_device_limits_shaders_" +
+			 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+		material::ShaderService* service = material::ShaderServiceCreate
+		(
+			{ .m_CacheDirectory = folder.string(),
+			  .m_DxcPath = "prismlab_no_such_dxc",
+			  .m_UseInProcessCompiler = false },
+			nullptr
+		);
+		MaterialProgram program;
+		device.m_Vulkan->m_Faults.m_ShouldFailGraphicsSubmit = true;
+		SubmitMaterialHlsl(program, device, *service, 1, "", {}, {}, false);
+		Check(core::IsNullHandle(program.m_WhiteTexture), "a white texture without its pixel is dropped");
+		SubmitMaterialHlsl(program, device, *service, 1, "", {}, {}, false);
+		Check(!core::IsNullHandle(program.m_WhiteTexture), "the next submit makes it again");
+		DestroyMaterial(program);
+		material::ShaderServiceDestroy(service);
+		std::error_code ignored;
+		std::filesystem::remove_all(folder, ignored);
+	}
+
+	// Native Vulkan with an async-compute queue: a section that is not submitted drops the rest of the frame.
+	void CheckFailedAsyncComputeSubmitFailsTheFrame(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN || !HasTier(device.m_Capabilities, DEVICE_TIER_ASYNC_COMPUTE))
+		{
+			return;
+		}
+
+		std::printf("Failed async-compute submit\n");
+		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const BufferHandle buffer = CreateSmallBuffer(device);
+		std::vector<u8> copied(BUFFER_BYTES, FILLING_UNIFORM_BYTE);
+		if (BeginFrame(device))
+		{
+			BeginAsyncCompute(device);
+			vk.m_Faults.m_ShouldFailComputeSubmit = true;
+			EndAsyncCompute(device);
+			Check(vk.m_CommandBuffer == VK_NULL_HANDLE, "the frame's later work is not recorded");
+			QueueBufferReadback(device, buffer, BUFFER_BYTES, &copied);
+			Check(!EndFrame(device, {}, nullptr), "a frame without its compute work returns false");
+			Check(copied.empty(), "it delivers no readback");
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+
+		Check(BeginFrame(device) && EndFrame(device, {}, nullptr), "the next frame returns true");
+		DestroyBuffer(device, buffer);
+	}
+
+	// Native Vulkan with an async-compute queue: only compute-writable textures are shared with that queue.
+	void CheckSampledTextureStaysOffTheComputeQueue(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN || !HasTier(device.m_Capabilities, DEVICE_TIER_ASYNC_COMPUTE))
+		{
+			return;
+		}
+
+		std::printf("Async-compute textures\n");
+		const vulkan::StageBindings& bindings = device.m_Vulkan->m_Stages[vulkan::STAGE_COMPUTE];
+		const TextureHandle sampled = CreateSmallTexture(device);
+		const TextureHandle storage = CreateTexture
+		(
+			device,
+			{
+				.m_DebugName = "LimitsAsyncStorageTexture",
+				.m_Width = TEXTURE_SIZE,
+				.m_Height = TEXTURE_SIZE,
+				.m_Format = TextureFormat::R32F,
+				.m_IsComputeWritable = true,
+			}
+		);
+		if (BeginFrame(device))
+		{
+			BeginAsyncCompute(device);
+			BindComputeTextures(device, 0, &storage, 1);
+			Check(bindings.m_Textures[0] == storage, "a compute-writable texture is bound");
+			BindComputeTextures(device, 0, &sampled, 1);
+			Check(core::IsNullHandle(bindings.m_Textures[0]), "a sampled-only texture leaves the slot empty");
+			EndAsyncCompute(device);
+			BindComputeTextures(device, 0, &sampled, 1);
+			Check(bindings.m_Textures[0] == sampled, "the graphics queue binds it");
+			Check(EndFrame(device, {}, nullptr), "frame submitted");
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+
+		DestroyTexture(device, sampled);
+		DestroyTexture(device, storage);
+	}
+
+	// Native Vulkan only: a descriptor-set layout that cannot be made fails its pipeline and is not remembered. A second
+	// device is used, so that the layout is not in the cache already.
+	void CheckFailedSetLayoutIsNotCached(const render::gputest::CommonOptions& options)
+	{
+		Device device;
+		if (!render::gputest::CreateTestDevice(device, options))
+		{
+			Check(false, "second device");
+			return;
+		}
+
+		if (device.m_Backend != DeviceBackend::VULKAN)
+		{
+			DestroyDevice(device);
+			return;
+		}
+
+		std::printf("Failed descriptor-set layout\n");
+		char shaderDirectory[SHADER_DIRECTORY_CAPACITY];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", true, spirv, dxil))
+		{
+			ReportMissingShaderBlobs();
+			DestroyDevice(device);
+			return;
+		}
+
+		const ComputePipelineDesc desc = MakeResetPipelineDesc(spirv, dxil);
+		device.m_Vulkan->m_Faults.m_ShouldFailSetLayout = true;
+		const ComputePipelineHandle failed = CreateComputePipeline(device, desc);
+		Check(core::IsNullHandle(failed), "a pipeline without its set layout is refused");
+		const ComputePipelineHandle retried = CreateComputePipeline(device, desc);
+		Check(!core::IsNullHandle(retried), "the next pipeline with the same layout is made");
+		DestroyComputePipeline(device, failed);
+		DestroyComputePipeline(device, retried);
+		Check(GetValidationMessageCount(device) == 0, "no validation messages on the second device");
+		DestroyDevice(device);
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -1209,6 +1593,15 @@ int main(int argc, char** argv)
 	CheckBrokenBindsSkipDraws(device);
 	CheckDescriptorSetCacheStaysBounded(device);
 	CheckFrameDataRingGrows(device);
+	CheckStaleFragmentShaderIsRefused(device);
+	CheckTooManyColourAttachmentsAreRefused(device);
+	CheckRefusedPassMovesNoAttachment(device);
+	CheckFailedReadbackAllocationFailsTheFrame(device);
+	CheckFailedGraphicsSubmitRestoresLayouts(device);
+	CheckFailedWhiteTextureIsDropped(device);
+	CheckFailedAsyncComputeSubmitFailsTheFrame(device);
+	CheckSampledTextureStaysOffTheComputeQueue(device);
+	CheckFailedSetLayoutIsNotCached(options);
 	const u32 validationMessages = GetValidationMessageCount(device);
 	std::printf("  validation messages: %u\n", validationMessages);
 	Check(validationMessages == 0, "no validation messages");

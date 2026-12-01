@@ -363,7 +363,7 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	const std::vector<u8>& level0 = serial.m_Levels[0];
 	const u32 expected = (level0[0] + level0[4] + level0[16] + level0[20] + 2) / 4;
 	CHECK(serial.m_Levels[1][0] == expected);
-	// Level 0 is the image itself, and level 2 is made from level 1 (2 x 1: the edge row is read twice).
+	// Level 0 is the image itself, and level 2 is made from level 1 (2 x 1: two texels along x, the one row along y).
 	CHECK(level0 == image.m_Rgba);
 	const std::vector<u8>& level1 = serial.m_Levels[1];
 	const u32 expectedLast = (2u * level1[0] + 2u * level1[4] + 2) / 4;
@@ -385,16 +385,46 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	CHECK(tallSerial.m_Levels == tallParallel.m_Levels);
 	CHECK(tallSerial.m_Widths == tallParallel.m_Widths);
 	CHECK(tallSerial.m_Heights == tallParallel.m_Heights);
-	// The last pixel of level 1 (a row of the last job), from its four source pixels.
+	// The last pixel of level 1 (a row of the last job). Both sides are odd, so it reads the last three columns and rows;
+	// the weights along a side of 2n + 1 texels, for the last of the n texels, are 1, n and n.
 	REQUIRE(tallParallel.m_Levels.size() > 1);
-	const u32 lastX = tall.m_Width / 2 - 1;
-	const u32 lastY = tall.m_Height / 2 - 1;
-	const size_t upperLeft = (static_cast<size_t>(lastY * 2) * tall.m_Width + lastX * 2) * 4;
-	const size_t lowerLeft = upperLeft + static_cast<size_t>(tall.m_Width) * 4;
-	const u32 expectedTall = (tall.m_Rgba[upperLeft] + tall.m_Rgba[upperLeft + 4] + tall.m_Rgba[lowerLeft] +
-		tall.m_Rgba[lowerLeft + 4] + 2u) / 4;
-	const size_t lastPixel = (static_cast<size_t>(lastY) * (tall.m_Width / 2) + lastX) * 4;
-	CHECK(tallParallel.m_Levels[1][lastPixel] == expectedTall);
+	const u32 halfWidth = tall.m_Width / 2;
+	const u32 halfHeight = tall.m_Height / 2;
+	const u32 columnWeights[3] = { 1, halfWidth, halfWidth };
+	const u32 rowWeights[3] = { 1, halfHeight, halfHeight };
+	u64 weightedSum = 0;
+	for (u32 dy = 0; dy < 3; ++dy)
+	{
+		for (u32 dx = 0; dx < 3; ++dx)
+		{
+			const u32 sourceX = tall.m_Width - 3 + dx;
+			const u32 sourceY = tall.m_Height - 3 + dy;
+			const size_t source = (static_cast<size_t>(sourceY) * tall.m_Width + sourceX) * 4;
+			weightedSum += static_cast<u64>(tall.m_Rgba[source]) * columnWeights[dx] * rowWeights[dy];
+		}
+	}
+
+	const u64 totalWeight = static_cast<u64>(tall.m_Width) * tall.m_Height;
+	const size_t lastPixel = (static_cast<size_t>(halfHeight - 1) * halfWidth + halfWidth - 1) * 4;
+	CHECK(tallParallel.m_Levels[1][lastPixel] == (weightedSum + totalWeight / 2) / totalWeight);
+}
+
+TEST_CASE("MipChainsOfOddSizesKeepTheLastRowAndColumn")
+{
+	// 5 x 3, black but for the far corner: halved to 2 x 1, whose second texel covers that corner.
+	ModelImage image;
+	image.m_Width = 5;
+	image.m_Height = 3;
+	image.m_Rgba.assign(5 * 3 * 4, 0);
+	image.m_Rgba[(2 * 5 + 4) * 4] = 255;
+	const ImageMipChain chain = BuildImageMipChain(image);
+	REQUIRE(chain.m_Levels.size() == 3);
+	REQUIRE((chain.m_Widths[1] == 2 && chain.m_Heights[1] == 1));
+	// Weight 2 of 5 along x and 1 of 3 along y: 255 * 2 / 15 = 34.
+	CHECK(chain.m_Levels[1][0] == 0);
+	CHECK(chain.m_Levels[1][4] == 34);
+	// Every texel counts the same: the last level is the mean of the whole image, 255 / 15 = 17.
+	CHECK(chain.m_Levels[2][0] == 17);
 }
 
 TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")

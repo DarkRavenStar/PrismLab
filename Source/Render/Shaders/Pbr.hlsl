@@ -149,7 +149,9 @@ VertexOutput VSModel(VertexInput input)
     output.uv = input.uv;
     output.uv1 = input.uv1;
     const float3 worldTangent = float3(dot(g_Draw.worldRow0.xyz, localTangent.xyz), dot(g_Draw.worldRow1.xyz, localTangent.xyz), dot(g_Draw.worldRow2.xyz, localTangent.xyz));
-    output.worldTangent = float4(worldTangent, localTangent.w);
+    // A mirroring transform (negative determinant) turns the handedness of the tangent frame, and the bitangent sign with it.
+    const float worldDeterminant = dot(g_Draw.worldRow0.xyz, cross(g_Draw.worldRow1.xyz, g_Draw.worldRow2.xyz));
+    output.worldTangent = float4(worldTangent, worldDeterminant < 0.0 ? -localTangent.w : localTangent.w);
     return output;
 }
 

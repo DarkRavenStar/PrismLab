@@ -215,6 +215,24 @@ namespace render
 			u64 m_TimelineValue = 0; // last value signalled by a submission
 		};
 
+		// An image layout the recording command buffer changes. The tracked layout moves at record time, so a submission
+		// that is refused puts the previous one back (the GPU never made the change).
+		struct RecordedLayoutChange
+		{
+			u32 m_TextureSlot = 0;
+			VkImage m_Image = VK_NULL_HANDLE; // the slot may hold another texture by the time the layout is put back
+			VkImageLayout m_PreviousLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		};
+
+		// Failures a test orders, each one consumed by the next operation it names. All clear outside tests.
+		struct VulkanFaults
+		{
+			bool m_ShouldFailGraphicsSubmit = false;
+			bool m_ShouldFailComputeSubmit = false;
+			bool m_ShouldFailReadbackAllocation = false;
+			bool m_ShouldFailSetLayout = false;
+		};
+
 		// The command buffers one frame records for one queue, from a pool that is reset as a whole.
 		struct FrameCommands
 		{
@@ -302,8 +320,13 @@ namespace render
 			FrameDataRing m_FrameData;
 			u32 m_FrameDataOffset = 0; // bytes the open frame has used
 			u32 m_FrameDataRolloverCount = 0; // since the frame began or the last recycle, at most MAX_FRAME_DATA_ROLLOVERS
-			bool m_HasLostFrameData = false; // a push found no room after growth and rollover, so EndFrame returns false
+			// Work of the open frame is missing (a uniform push found no room after growth and rollover, or a submission was
+			// refused): EndFrame returns false and copies out no readback.
+			bool m_HasLostWork = false;
 			u32 m_UniformAlignment = 256;
+			VulkanFaults m_Faults;
+			// The layout changes of the command buffer being recorded, emptied when it is submitted.
+			std::vector<RecordedLayoutChange> m_RecordedLayoutChanges;
 
 			// Upload ring (Device::m_UploadRingMemory points into it).
 			VkBuffer m_UploadRing = VK_NULL_HANDLE;

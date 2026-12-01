@@ -379,6 +379,8 @@ namespace render
 		{
 			BeginPlannedBarriers(device);
 		}
+		bool isEveryPassRecorded = true;
+
 		for (const FrameGraphCompiledPass& group : graph.m_CompiledPasses)
 		{
 			if (isPlanned)
@@ -437,9 +439,10 @@ namespace render
 			}
 			if (!BeginRenderPass(device, passDesc))
 			{
+				// The later passes are dropped, but the exit transitions below still run: the next frame starts from them.
 				CORE_LOG_ERROR("render: frame graph render pass failed");
-				EndPlannedBarriers(device);
-				return result;
+				isEveryPassRecorded = false;
+				break;
 			}
 			for (const u32 passIndex : declaredPasses)
 			{
@@ -453,7 +456,7 @@ namespace render
 			RecordPlannedTransitions(graph, gpuPool, device, graph.m_FirstExitTransition, exitCount, transitionScratch);
 			EndPlannedBarriers(device);
 		}
-		result.m_Ok = true;
+		result.m_Ok = isEveryPassRecorded;
 		return result;
 	}
 

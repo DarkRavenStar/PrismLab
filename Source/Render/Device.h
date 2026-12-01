@@ -557,6 +557,9 @@ namespace render
 	// Submits the frame's command buffer and waits for the GPU. `colorReadback` (optional) is filled with the tightly packed
 	// pixels of mip 0 of `readTexture` after the frame's passes (TextureLevelBytes of its format: RGBA8 4, RGBA16F 8, RGBA32F 16
 	// bytes per pixel; whole blocks for a block-compressed format). It is queued after the textures of QueueTextureReadback.
+	// False when the frame's work was not all submitted and finished, or when a readback could not be delivered (a source
+	// destroyed since the request, a refused `readbackTexture`, a copy that could not be made or mapped). Every queued
+	// destination is emptied first, so one that was not delivered is empty.
 	bool EndFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
 
 	// ------------------------------------------------------------------------------------------------ commands

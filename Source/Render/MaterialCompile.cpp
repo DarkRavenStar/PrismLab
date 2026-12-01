@@ -74,7 +74,10 @@ namespace render
 
 	void SetMaterialCompileFailure(MaterialCompile& compile, const char* error)
 	{
-		compile.m_ErrorRevision = 0; // the next failed poll copies the compiler's text again
+		// This is the newest request: an older submit that is still compiling is not followed any more, or its result would
+		// replace the failure (and be built) as if it were the answer.
+		compile.m_Service = nullptr;
+		compile.m_HasPendingParameters = false;
 		compile.m_State = MaterialProgramState::FAILED;
 		compile.m_Error = error;
 	}

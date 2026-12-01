@@ -333,10 +333,19 @@ float4 prism_texture(uint slot, float2 uv)
 				}
 			);
 			const u8 white[4] = { 255, 255, 255, 255 };
-			if (BeginFrame(device))
+			bool isFilled = false;
+			if (!core::IsNullHandle(program.m_WhiteTexture) && BeginFrame(device))
 			{
-				UploadToTexture(device, program.m_WhiteTexture, white, 1, 1);
-				EndFrame(device, {}, nullptr);
+				const bool isUploaded = UploadToTexture(device, program.m_WhiteTexture, white, 1, 1);
+				isFilled = EndFrame(device, {}, nullptr) && isUploaded;
+			}
+
+			// A texture without its pixel would be sampled as it is: dropped, so that the next submit makes it again.
+			if (!isFilled)
+			{
+				CORE_LOG_ERROR("render: the white texture of the material program could not be made");
+				DestroyTexture(device, program.m_WhiteTexture);
+				program.m_WhiteTexture = {};
 			}
 		}
 		const std::string hlsl = std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
@@ -550,6 +559,12 @@ float4 prism_texture(uint slot, float2 uv)
 		{
 			result.m_Textures[slot] =
 				core::IsNullHandle(program.m_Textures[slot]) ? program.m_WhiteTexture : program.m_Textures[slot];
+
+			// No white texture (it could not be made): nothing to bind in an empty slot, so no material pipeline either.
+			if (core::IsNullHandle(result.m_Textures[slot]))
+			{
+				result.m_Pipeline = {};
+			}
 		}
 		return result;
 	}
@@ -578,7 +593,7 @@ float4 prism_texture(uint slot, float2 uv)
 	{
 		PROFILE_ZONE("render::DumpSurface");
 		if (program.m_Device == nullptr || core::IsNullHandle(program.m_Pipelines.m_DumpPipeline) ||
-			!program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
+			core::IsNullHandle(program.m_WhiteTexture) || !program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
 		{
 			return false;
 		}
