@@ -812,6 +812,10 @@ namespace
 			input.m_Yaw = 0.5f;
 			UpdateEditorPreview(preview, renderer, input);
 			Check(context, preview.m_RenderCount == renders + 2, "a rotated view renders once");
+			input.m_Camera.m_PanUp = 0.1f;
+			UpdateEditorPreview(preview, renderer, input);
+			UpdateEditorPreview(preview, renderer, input);
+			Check(context, preview.m_RenderCount == renders + 3, "a moved camera renders once");
 		}
 		DestroyEditorPreview(preview);
 		SDL_DestroyRenderer(renderer);

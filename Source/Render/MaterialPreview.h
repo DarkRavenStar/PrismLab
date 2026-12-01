@@ -6,6 +6,7 @@
 
 #include <vector>
 
+#include "CameraControls.h"
 #include "MaterialProgram.h"
 #include "Renderer.h"
 #include "SceneTables.h"
@@ -25,6 +26,7 @@ namespace render
 		MeshShape m_Shape = MeshShape::SPHERE;
 		u32 m_InstanceRow = INVALID_ROW;
 		f32 m_Yaw = 0.0f;
+		PreviewCamera m_Camera;
 		ViewParameters m_View;
 		CullView m_CullView;
 		FrameStats m_Stats;
@@ -43,6 +45,8 @@ namespace render
 	void SetPreviewShape(MaterialPreview& preview, MeshShape shape);
 	void SetPreviewMaterial(MaterialPreview& preview, const MaterialRecord& material);
 	void SetPreviewYaw(MaterialPreview& preview, f32 yaw);
+	// Tilt, zoom and pan from the shape's resting view (CameraControls.h).
+	void SetPreviewCamera(MaterialPreview& preview, const PreviewCamera& camera);
 
 	// Draws the shape with a compiled material graph (MaterialProgram.h) instead of the fixed shader; nullptr switches back. The
 	// program is not owned. While it compiles, the last good pipeline keeps drawing (or the fixed shader if there is none yet).

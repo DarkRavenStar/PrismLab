@@ -572,11 +572,13 @@ TEST_CASE("EditorSettingsRoundTripAndTolerateChangedFiles")
 	CHECK(!editor::ReadSettingsText(registry, "{\"m_Settings\": ", untouched, &readError));
 	CHECK((!readError.empty() && untouched.m_ShowGrid));
 
-	// The canvas options map to settings and back.
-	ui::CanvasOptions options;
-	editor::ApplyUserSettings(settings, options);
-	CHECK((!options.m_ShowGrid && options.m_ShowMinimap && !options.m_ShowOverlays));
-	CHECK(editor::ReadUserSettings(options).m_ShowGrid == settings.m_ShowGrid);
+	// The settings go into the workspace and come back from it.
+	editor::Workspace workspace;
+	editor::ApplyUserSettings(settings, workspace);
+	CHECK(!workspace.m_CanvasOptions.m_ShowGrid);
+	CHECK(workspace.m_CanvasOptions.m_ShowMinimap);
+	CHECK(!workspace.m_CanvasOptions.m_ShowOverlays);
+	CHECK(editor::ReadUserSettings(workspace).m_ShowGrid == settings.m_ShowGrid);
 }
 
 #include "Editor/MaterialDocument.h"

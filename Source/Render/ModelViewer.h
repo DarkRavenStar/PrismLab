@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "CameraControls.h"
 #include "Device.h"
 #include "FrameGraph/FrameGraph.h"
 #include "FrameGraph/FrameGraphExecutor.h"
@@ -44,8 +45,8 @@ namespace render
 
 	struct ViewerCamera
 	{
-		f32 m_Yaw = 0.6f; // radians around +Y
-		f32 m_Pitch = 0.25f; // radians above the horizon
+		f32 m_Yaw = VIEWER_START_YAW; // radians around +Y
+		f32 m_Pitch = VIEWER_START_PITCH; // radians above the horizon
 		f32 m_DistanceScale = 1.0f; // multiple of the distance that fits the model
 		f32 m_FieldOfView = 0.7f; // vertical, radians
 		f32 m_Exposure = 1.0f;

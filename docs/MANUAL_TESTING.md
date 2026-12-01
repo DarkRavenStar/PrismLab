@@ -178,6 +178,20 @@ Expect `exported`, then `imported ...: 8 nodes, 7 links, 0 warnings` and `compil
 The third command prints two warnings: coloured opacity and the ignored `coat` input.
 The golden export is [Source/Material/Tests/Golden/copper.mtlx](../Source/Material/Tests/Golden/copper.mtlx).
 
+### Camera control of the pictures
+
+By hand, with a window and a GPU (check by eye): start `prismlab_editor --scene pbr`.
+
+| Do | Expect |
+|---|---|
+| left-drag on the material preview in the Viewport panel | sideways turns the shape; up and down tilts the view, which stops short of straight above and below |
+| mouse wheel over the preview | zoom, from half to twice the first distance |
+| middle-button drag on the preview | the shape follows the pointer |
+| left-drag on the Model Viewer picture, also leaving it with the button held | the camera orbits, the window stays where it is; with Orbit ticked the automatic turn waits and goes on after the release |
+| mouse wheel over the Model Viewer picture | zoom, without scrolling the panel |
+| Environment rotation slider after a drag | turns the view further from where the drag left it |
+| left-drag or wheel on another panel | neither picture moves |
+
 ## 7. Stress scene numbers
 
 ```

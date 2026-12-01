@@ -661,6 +661,7 @@ int main(int argc, char** argv)
 	editor::StressGpu& stressGpu = application->m_StressGpu;
 	editor::ModelViewerGpu& modelViewerGpu = application->m_ModelViewerGpu;
 	f32 previewYaw = 0.0f;
+	render::PreviewCamera previewCamera;
 	ui::View loggedView = workspace.m_Canvas.m_View;
 	while (isRunning)
 	{
@@ -861,17 +862,34 @@ int main(int argc, char** argv)
 					 material != nullptr && material->m_Version != 0)
 			{
 				slot.m_OverlayText[0] = '\0';
-				if (slot.m_Input.m_IsButtonDown[0])
-				{
-					previewYaw +=
-						slot.m_Input.m_MouseDelta.x * PREVIEW_YAW_PER_PIXEL; // drag the preview to turn the shape
-				}
 				render::EditorPreviewInput input;
+				// Left drag turns the shape and tilts the view, the wheel zooms, middle drag pans. The frame of a press is
+				// left out: its pointer movement happened before the button went down (a touch jumps to the finger).
+				const editor::ViewportInput& mouse = slot.m_Input;
+				if (mouse.m_IsButtonDown[0] && !mouse.m_WasButtonPressed[0])
+				{
+					previewYaw += mouse.m_MouseDelta.x * PREVIEW_YAW_PER_PIXEL; // drag the preview to turn the shape
+					render::TiltPreviewCamera
+					(
+						previewCamera,
+						render::PreviewRestingEye(input.m_Shape),
+						mouse.m_MouseDelta.y
+					);
+				}
+				render::ZoomPreviewCamera(previewCamera, mouse.m_WheelNotches); // zero while not hovered
+				if (mouse.m_IsButtonDown[2] && !mouse.m_WasButtonPressed[2])
+				{
+					render::PanPreviewCamera(previewCamera, mouse.m_MouseDelta.x, mouse.m_MouseDelta.y);
+				}
+				// Used up: a hidden panel keeps the input of its last frame, which must not act again.
+				slot.m_Input.m_MouseDelta = {};
+				slot.m_Input.m_WheelNotches = 0.0f;
 				input.m_Version = material->m_Version;
 				input.m_Hlsl = &material->m_Hlsl;
 				input.m_Parameters = &material->m_Parameters;
 				input.m_ParameterPlaces = &material->m_ParameterPlaces;
 				input.m_Yaw = previewYaw;
+				input.m_Camera = previewCamera;
 				SDL_Texture* texture = editor::UpdateEditorPreviewGpu(editorGpu, editorPreview, renderer, input);
 				slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
 				slot.m_Width = texture ? render::EDITOR_PREVIEW_SIZE : 0;

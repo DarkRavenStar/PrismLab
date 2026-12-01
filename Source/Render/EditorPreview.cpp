@@ -110,13 +110,14 @@ namespace render
 			preview.m_Program.m_Pipelines.m_LitPipeline.m_Generation;
 		const bool changed = preview.m_RenderedVersion != input.m_Version || stamp != preview.m_RenderedPipelineStamp ||
 			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters ||
-			preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedShape != input.m_Shape ||
-			preview.m_Texture == nullptr;
+			preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedCamera != input.m_Camera ||
+			preview.m_RenderedShape != input.m_Shape || preview.m_Texture == nullptr;
 		if (!changed)
 		{
 			return preview.m_Texture;
 		}
 		SetPreviewYaw(preview.m_Preview, input.m_Yaw);
+		SetPreviewCamera(preview.m_Preview, input.m_Camera);
 		if (RenderPreview(preview.m_Preview, preview.m_Pixels) &&
 			UploadRgbaToSdlTexture
 			(
@@ -130,6 +131,7 @@ namespace render
 			preview.m_RenderedParameters = preview.m_Program.m_Compile.m_Parameters;
 			preview.m_RenderedVersion = input.m_Version;
 			preview.m_RenderedYaw = input.m_Yaw;
+			preview.m_RenderedCamera = input.m_Camera;
 			preview.m_RenderedShape = input.m_Shape;
 			preview.m_RenderedPipelineStamp = stamp;
 			++preview.m_RenderCount;

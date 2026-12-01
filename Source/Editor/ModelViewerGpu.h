@@ -43,7 +43,6 @@ namespace editor
 		std::string m_LoadedEnvironmentPath;
 		std::vector<core::Affine> m_SceneWorlds; // scratch: the scene's world matrix per model instance
 		std::vector<u8> m_SceneShown;
-		f32 m_Yaw = 0.6f;
 		u64 m_LastTicks = 0;
 		// The picture m_Texture holds: render::HashViewerPicture of the render that made it. While m_HasPicture and the
 		// number is the same, nothing is rendered, read back or uploaded.

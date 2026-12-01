@@ -1,0 +1,163 @@
+// Source/Editor/Tests/ModelViewerPanelTests.cpp
+// The Model Viewer picture, drawn headless (no renderer backend): which mouse input reaches its camera, and that this input
+// neither moves nor scrolls the window.
+#include <cmath>
+
+#include "doctest/doctest.h"
+#include "imgui.h"
+
+#include "Editor/ModelViewerPanel.h"
+
+namespace
+{
+	constexpr u32 FIRST_FRAMES = 3; // a new window sizes itself before it draws
+	constexpr f32 DISPLAY_SIZE = 800.0f;
+	constexpr f32 WINDOW_WIDTH = 800.0f;
+	constexpr f32 WINDOW_HEIGHT = 600.0f;
+	constexpr f32 CONTENT_BELOW_HEIGHT = 2000.0f; // added under the picture so that the window can scroll
+	constexpr f32 SECONDS_PER_FRAME = 1.0f; // longer than the double-click time
+	constexpr u32 PICTURE_SIZE = 512;
+	constexpr f32 PICTURE_X = 500.0f; // a point on the picture, which is right of the controls
+	constexpr f32 PICTURE_Y = 200.0f;
+	constexpr f32 BELOW_PICTURE_Y = 550.0f; // inside the window, under the square picture
+	constexpr f32 OUTSIDE_WINDOW_Y = 700.0f;
+	constexpr f32 DRAG_X = 40.0f; // pixels to the right
+	constexpr f32 DRAG_Y = 30.0f; // pixels down
+	constexpr f32 TOLERANCE = 1e-5f; // radians
+
+	struct WindowState
+	{
+		ImVec2 m_Position;
+		f32 m_ScrollY = 0.0f;
+	};
+
+	// One frame of the panel; the window's position and scroll afterwards.
+	WindowState DrawFrame(editor::ModelViewerPanel& panel)
+	{
+		ImGui::NewFrame();
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Once);
+		ImGui::SetNextWindowSize(ImVec2(WINDOW_WIDTH, WINDOW_HEIGHT), ImGuiCond_Once);
+		editor::DrawModelViewerPanel(panel);
+		ImGui::Begin("Model Viewer");
+		ImGui::Dummy(ImVec2(1.0f, CONTENT_BELOW_HEIGHT));
+		const WindowState state = { .m_Position = ImGui::GetWindowPos(), .m_ScrollY = ImGui::GetScrollY() };
+		ImGui::End();
+		ImGui::Render();
+		return state;
+	}
+
+	WindowState MoveTo(editor::ModelViewerPanel& panel, f32 x, f32 y)
+	{
+		ImGui::GetIO().AddMousePosEvent(x, y);
+		return DrawFrame(panel);
+	}
+
+	WindowState SetLeftButton(editor::ModelViewerPanel& panel, bool isDown)
+	{
+		ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, isDown);
+		return DrawFrame(panel);
+	}
+
+	// One wheel event and the frames in which a scroll would arrive.
+	WindowState TurnWheel(editor::ModelViewerPanel& panel, f32 notches)
+	{
+		ImGui::GetIO().AddMouseWheelEvent(0.0f, notches);
+		DrawFrame(panel);
+		return DrawFrame(panel);
+	}
+
+	// A headless ImGui context and a panel that holds a picture (any texture number: nothing is rendered).
+	ImGuiContext* CreatePanelContext(editor::ModelViewerPanel& panel)
+	{
+		ImGuiContext* context = ImGui::CreateContext();
+		ImGuiIO& io = ImGui::GetIO();
+		io.IniFilename = nullptr;
+		io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+		io.DeltaTime = SECONDS_PER_FRAME;
+		unsigned char* pixels = nullptr;
+		int width = 0;
+		int height = 0;
+		// headless: build the atlas ourselves, no renderer backend
+		io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+
+		panel.m_Texture = 1;
+		panel.m_TextureWidth = PICTURE_SIZE;
+		panel.m_TextureHeight = PICTURE_SIZE;
+		for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+		{
+			DrawFrame(panel);
+		}
+		return context;
+	}
+} // namespace
+
+TEST_CASE("ModelViewerPictureDragOrbitsAndKeepsTheWindow")
+{
+	editor::ModelViewerPanel panel;
+	ImGuiContext* context = CreatePanelContext(panel);
+
+	MoveTo(panel, PICTURE_X, PICTURE_Y);
+	CHECK(panel.m_Orbit.m_Yaw == render::VIEWER_START_YAW); // pointing alone turns nothing
+	SetLeftButton(panel, true);
+	CHECK(panel.m_IsPictureHeld);
+	const WindowState dragged = MoveTo(panel, PICTURE_X + DRAG_X, PICTURE_Y + DRAG_Y);
+	const f32 yaw = render::VIEWER_START_YAW - DRAG_X * render::CAMERA_RADIANS_PER_PIXEL;
+	const f32 pitch = render::VIEWER_START_PITCH + DRAG_Y * render::CAMERA_RADIANS_PER_PIXEL;
+	CHECK(std::fabs(panel.m_Orbit.m_Yaw - yaw) <= TOLERANCE);
+	CHECK(std::fabs(panel.m_Orbit.m_Pitch - pitch) <= TOLERANCE);
+	CHECK(dragged.m_Position.x == 0.0f);
+	CHECK(dragged.m_Position.y == 0.0f);
+
+	// The drag started on the picture: it goes on over the controls.
+	const f32 yawOnPicture = panel.m_Orbit.m_Yaw;
+	MoveTo(panel, PICTURE_X - 400.0f, PICTURE_Y);
+	CHECK(panel.m_IsPictureHeld);
+	CHECK(panel.m_Orbit.m_Yaw > yawOnPicture);
+
+	SetLeftButton(panel, false);
+	CHECK(!panel.m_IsPictureHeld);
+	const f32 releasedYaw = panel.m_Orbit.m_Yaw;
+	MoveTo(panel, PICTURE_X, PICTURE_Y);
+	CHECK(panel.m_Orbit.m_Yaw == releasedYaw);
+
+	ImGui::DestroyContext(context);
+}
+
+TEST_CASE("ModelViewerPictureWheelZoomsWithoutScrolling")
+{
+	editor::ModelViewerPanel panel;
+	ImGuiContext* context = CreatePanelContext(panel);
+
+	MoveTo(panel, PICTURE_X, PICTURE_Y);
+	DrawFrame(panel);
+	const WindowState overPicture = TurnWheel(panel, -1.0f);
+	CHECK(panel.m_Orbit.m_DistanceScale > 1.0f);
+	CHECK(overPicture.m_ScrollY == 0.0f);
+
+	// The same wheel under the picture scrolls the window and leaves the camera.
+	const f32 distanceScale = panel.m_Orbit.m_DistanceScale;
+	MoveTo(panel, PICTURE_X, BELOW_PICTURE_Y);
+	DrawFrame(panel);
+	const WindowState underPicture = TurnWheel(panel, -1.0f);
+	CHECK(panel.m_Orbit.m_DistanceScale == distanceScale);
+	CHECK(underPicture.m_ScrollY > 0.0f);
+
+	ImGui::DestroyContext(context);
+}
+
+TEST_CASE("ModelViewerPictureIgnoresADragThatStartedElsewhere")
+{
+	editor::ModelViewerPanel panel;
+	ImGuiContext* context = CreatePanelContext(panel);
+
+	MoveTo(panel, PICTURE_X, OUTSIDE_WINDOW_Y);
+	SetLeftButton(panel, true);
+	MoveTo(panel, PICTURE_X, PICTURE_Y);
+	CHECK(!panel.m_IsPictureHeld);
+	MoveTo(panel, PICTURE_X + DRAG_X, PICTURE_Y + DRAG_Y);
+	SetLeftButton(panel, false);
+	CHECK(panel.m_Orbit.m_Yaw == render::VIEWER_START_YAW);
+	CHECK(panel.m_Orbit.m_Pitch == render::VIEWER_START_PITCH);
+
+	ImGui::DestroyContext(context);
+}

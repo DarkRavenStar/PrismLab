@@ -25,18 +25,18 @@ namespace render
 
 		void UpdateCamera(MaterialPreview& preview)
 		{
-			const bool isFlat = preview.m_Shape == MeshShape::PLANE;
-			const core::Vec3 eye = isFlat ? core::Vec3{ 0.0f, 1.5f, 2.3f } : core::Vec3{ 0.0f, 0.55f, 2.7f };
+			const CameraPlacement camera =
+				PlacePreviewCamera(PreviewRestingEye(preview.m_Shape), preview.m_Camera);
 			const f32 aspect =
 				static_cast<f32>(preview.m_Renderer.m_Width) / static_cast<f32>(preview.m_Renderer.m_Height);
 			const core::Mat4 viewProjection = Multiply
 			(
 				core::Perspective(PREVIEW_FIELD_OF_VIEW_Y, aspect, PREVIEW_NEAR, PREVIEW_FAR),
-				LookAt(eye, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
+				LookAt(camera.m_Eye, camera.m_Target, { 0.0f, 1.0f, 0.0f })
 			);
 			preview.m_View.m_ViewProjection = viewProjection;
-			preview.m_View.m_CameraPosition = eye;
-			preview.m_CullView = MakeCullView(viewProjection, eye, PREVIEW_FAR, PassType::FORWARD);
+			preview.m_View.m_CameraPosition = camera.m_Eye;
+			preview.m_CullView = MakeCullView(viewProjection, camera.m_Eye, PREVIEW_FAR, PassType::FORWARD);
 		}
 
 		void PlaceShape(MaterialPreview& preview)
@@ -115,6 +115,12 @@ namespace render
 			preview.m_InstanceRow,
 			ShapeTransform(preview.m_Shape, yaw)
 		);
+	}
+
+	void SetPreviewCamera(MaterialPreview& preview, const PreviewCamera& camera)
+	{
+		preview.m_Camera = camera;
+		UpdateCamera(preview);
 	}
 
 	bool RenderPreview(MaterialPreview& preview, std::vector<u8>& rgba)

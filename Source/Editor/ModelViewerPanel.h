@@ -1,8 +1,9 @@
 // Source/Editor/ModelViewerPanel.h
 // "Model Viewer" dock panel: the editor side of the renderer's PBR model viewer (glTF model, image based lighting, a material
-// graph assigned to the model). The panel only holds the user's choices (ModelViewerRequest) and the picture the host got back;
-// the host (main.cpp) hands the request to the renderer (ModelViewerGpu.h) and stores the texture here, the same split
-// as the Renderer Stress panel and StressGpu.h. Without a picture the panel says what it needs.
+// graph assigned to the model). The panel only holds the user's choices (ModelViewerRequest, the camera) and the picture the
+// host got back; the host (main.cpp) hands them to the renderer (ModelViewerGpu.h) and stores the texture here, the same
+// split as the Renderer Stress panel and StressGpu.h. Without a picture the panel says what it needs.
+// Mouse on the picture: a left drag that starts on it orbits the camera (the Orbit turn waits meanwhile), the wheel zooms.
 //
 // Asset folders are never committed: they come from the environment variables PRISMLAB_MODELS and PRISMLAB_ENVIRONMENTS
 // (a folder each; models .gltf/.glb, environments Radiance .hdr), or from the folder fields in the panel.
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "Core/BasicTypes.h"
+#include "Render/CameraControls.h"
 
 namespace editor
 {
@@ -67,6 +69,9 @@ namespace editor
 	struct ModelViewerPanel
 	{
 		ModelViewerRequest m_Request;
+		// The camera: the mouse on the picture changes it, and the host turns its yaw while Orbit is on.
+		render::ViewerOrbit m_Orbit;
+		bool m_IsPictureHeld = false; // the left button holds the picture: the Orbit turn waits
 		char m_ModelFolder[ASSET_PATH_CAPACITY] = {};
 		char m_EnvironmentFolder[ASSET_PATH_CAPACITY] = {};
 		std::vector<std::string> m_ModelFileNames; // file names found in m_ModelFolder

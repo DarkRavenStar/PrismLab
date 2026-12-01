@@ -94,6 +94,27 @@ namespace
 		ImGui::EndCombo();
 	}
 
+// Mouse control of the camera over the picture just drawn at `origin`. An invisible button on top of it keeps a drag from
+// moving the window, and owning the wheel keeps the window from scrolling.
+	void ControlViewerCamera(editor::ModelViewerPanel& panel, ImVec2 origin, ImVec2 size)
+	{
+		ImGui::SetCursorScreenPos(origin);
+		ImGui::InvisibleButton("##picture_camera", size);
+		ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
+		const ImGuiIO& io = ImGui::GetIO();
+		panel.m_IsPictureHeld = ImGui::IsItemActive();
+		// The frame of the press is left out: its pointer movement happened before the button went down.
+		if (panel.m_IsPictureHeld && !ImGui::IsItemActivated())
+		{
+			render::DragViewerOrbit(panel.m_Orbit, io.MouseDelta.x, io.MouseDelta.y);
+		}
+
+		if (panel.m_IsPictureHeld || ImGui::IsItemHovered())
+		{
+			render::ZoomViewerOrbit(panel.m_Orbit, io.MouseWheel);
+		}
+	}
+
 // The light list: the model's own lights on/off, and a few editable lights with a shadow section.
 	void DrawLightControls(editor::ModelViewerRequest& request)
 	{
@@ -210,6 +231,7 @@ namespace editor
 
 	void DrawModelViewerPanel(ModelViewerPanel& panel)
 	{
+		panel.m_IsPictureHeld = false; // set again below while the picture is drawn and held
 		if (!ImGui::Begin("Model Viewer"))
 		{
 			panel.m_WantsPicture = false;
@@ -284,7 +306,11 @@ namespace editor
 			"Turn the camera around the model, 0 to 360 degrees; the environment and the lights stay where they are."
 		);
 		ImGui::Checkbox("Orbit", &request.m_IsOrbiting);
-		ui::ItemTooltip("Turn the camera around the model by itself, about 29 degrees per second.");
+		ui::ItemTooltip
+		(
+			"Turn the camera around the model by itself, about 29 degrees per second; it waits while the picture is "
+			"dragged."
+		);
 		DrawLightControls(request);
 		if (panel.m_ModelFileNames.empty() && panel.m_EnvironmentFileNames.empty())
 		{
@@ -302,7 +328,10 @@ namespace editor
 			const ImVec2 available = ImGui::GetContentRegionAvail();
 			const f32 aspect = static_cast<f32>(panel.m_TextureWidth) / static_cast<f32>(panel.m_TextureHeight);
 			const f32 width = std::max(std::min(available.x, available.y * aspect), 64.0f);
-			ImGui::Image(ImTextureRef(static_cast<ImTextureID>(panel.m_Texture)), ImVec2(width, width / aspect));
+			const ImVec2 size(width, width / aspect);
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			ImGui::Image(ImTextureRef(static_cast<ImTextureID>(panel.m_Texture)), size);
+			ControlViewerCamera(panel, origin, size);
 		}
 		else
 		{

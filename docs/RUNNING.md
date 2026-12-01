@@ -61,6 +61,9 @@ Things to try:
 | `Ctrl+N`, `Ctrl+O`, `Ctrl+S` | new material document, open a document, save it (the first save asks for a name, later ones write the same file; File > Save document as... picks another); not while a text field has the keyboard |
 | File > Open recent | the last 10 documents opened or saved, newest first; kept in the user settings file |
 | File > Autosave | every 2 minutes by default, Off or another interval; unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings, which the Log names and the next save removes. The settings file field `m_AutosaveIntervalSeconds` takes any value (0 is off, at least 10 otherwise) |
+| left-drag on the material preview (Viewport panel) | sideways turns the shape, up and down tilts the view |
+| mouse wheel over the material preview, middle-button drag on it | zoom, pan |
+| left-drag on the Model Viewer picture, mouse wheel over it | orbit the camera (the Orbit turn waits while the button is held), zoom |
 | File > Import MaterialX..., Export MaterialX... | MaterialX interchange |
 | Help > Tours | guided tours that build a graph step by step ([WRITING_TOURS.md](WRITING_TOURS.md)) |
 | View menu | mini map, grid, zoom, "Reset panel layout" |

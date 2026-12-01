@@ -45,6 +45,7 @@ namespace render
 		const std::vector<material::ParameterPlace>* m_ParameterPlaces = nullptr; // MaterialResult::m_ParameterPlaces
 		MeshShape m_Shape = MeshShape::SPHERE;
 		f32 m_Yaw = 0.0f; // radians, e.g. driven by the panel's mouse drag
+		PreviewCamera m_Camera = {}; // tilt, zoom and pan from the shape's resting view (CameraControls.h)
 	};
 
 	struct EditorPreview
@@ -70,6 +71,7 @@ namespace render
 		std::vector<f32> m_RenderedParameters;
 		u64 m_RenderedVersion = 0;
 		f32 m_RenderedYaw = -1.0f;
+		PreviewCamera m_RenderedCamera;
 		MeshShape m_RenderedShape = MeshShape::SPHERE;
 		u32 m_RenderedPipelineStamp = 0;
 		u32 m_RenderCount = 0; // pictures rendered so far (tests, statistics)

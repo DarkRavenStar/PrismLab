@@ -300,12 +300,14 @@ namespace editor
 		const u64 now = SDL_GetTicks();
 		const f32 seconds = gpu.m_LastTicks == 0 ? 0.0f : static_cast<f32>(now - gpu.m_LastTicks) * 0.001f;
 		gpu.m_LastTicks = now;
-		if (request.m_IsOrbiting)
+		if (request.m_IsOrbiting && !panel.m_IsPictureHeld)
 		{
-			gpu.m_Yaw += seconds * ORBIT_RADIANS_PER_SECOND;
+			panel.m_Orbit.m_Yaw += seconds * ORBIT_RADIANS_PER_SECOND;
 		}
 		render::ViewerCamera view;
-		view.m_Yaw = gpu.m_Yaw + request.m_EnvironmentRotation * DEGREES_TO_RADIANS;
+		view.m_Yaw = panel.m_Orbit.m_Yaw + request.m_EnvironmentRotation * DEGREES_TO_RADIANS;
+		view.m_Pitch = panel.m_Orbit.m_Pitch;
+		view.m_DistanceScale = panel.m_Orbit.m_DistanceScale;
 		view.m_Exposure = request.m_Exposure;
 		// A compile that finished since the last frame swaps the pipelines here, so that the hash sees it.
 		render::ViewerPollGraphMaterial(gpu.m_Viewer);

@@ -8,7 +8,7 @@ Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 
 | Target | Files | Needs |
 |---|---|---|
-| `prismlab::render_core` | [Mesh.h](Mesh.h), [SceneTables.h](SceneTables.h), [Cull.h](Cull.h), [StressScene.h](StressScene.h), [FrameGraph/FrameGraph.h](FrameGraph/FrameGraph.h), [RenderFormat.h](RenderFormat.h) | no SDL, no GPU, no third-party library: builds and tests with every compiler |
+| `prismlab::render_core` | [Mesh.h](Mesh.h), [SceneTables.h](SceneTables.h), [Cull.h](Cull.h), [StressScene.h](StressScene.h), [CameraControls.h](CameraControls.h), [FrameGraph/FrameGraph.h](FrameGraph/FrameGraph.h), [RenderFormat.h](RenderFormat.h) | no SDL, no GPU, no third-party library: builds and tests with every compiler |
 | `prismlab::render_import` | [GltfImport.h](GltfImport.h), [ImageDecode.h](ImageDecode.h), [Tangents.h](Tangents.h), [MeshOptimize.h](MeshOptimize.h), [TextureCompression.h](TextureCompression.h), [TextureCache.h](TextureCache.h), [Ibl.h](Ibl.h) | `render_core` and the vendored cgltf, stb, miniz, bc7enc, astcenc, libktx, meshoptimizer, MikkTSpace: editor-time asset work |
 | `prismlab::render_gpu` | [Device.h](Device.h), [Vulkan/VulkanDevice.h](Vulkan/VulkanDevice.h), [Renderer.h](Renderer.h), [MaterialPreview.h](MaterialPreview.h), [MaterialProgram.h](MaterialProgram.h), [MaterialCompile.h](MaterialCompile.h), [Shaders/Forward.hlsl](Shaders/Forward.hlsl) | SDL3, `prismlab::material`, vendored Vulkan headers and VulkanMemoryAllocator (apps build) |
 | `prismlab::render_ui` | [Ui/StatsPanel.h](Ui/StatsPanel.h) | ImGui |
@@ -641,6 +641,13 @@ So glTF materials, which use `Pbr.hlsl`, get the same result as compiled materia
   [docs/screenshots/render_viewer_lit_grid.png](../../docs/screenshots/render_viewer_lit_grid.png) is the same scene larger, with five times the matching sun (`--sun-scale 5`).
   [render_viewer_point_spot.png](../../docs/screenshots/render_viewer_point_spot.png) shows a point and a spot light without the sun (`--light none,point,spot`).
 
+## Mouse camera control ([CameraControls.h](CameraControls.h))
+
+The material preview and the model viewer keep a camera of a few plain values, changed by free functions from drag pixels and wheel notches.
+In the editor a left drag on the preview turns the shape and tilts the view, the wheel zooms and a middle-button drag pans.
+A left drag on the Model Viewer picture orbits the camera and the wheel zooms.
+Both cameras stop short of a vertical view and keep the distance inside named limits; without input both pictures are the resting views.
+
 ## Model showcase ([ModelShowcase.h](ModelShowcase.h))
 
 `prismlab_render --scene stress --models a.glb,b.glb,grid --instances 20000 --cull gpu --screenshot out.png` fills the stress lattice with copies of real models.
@@ -846,6 +853,7 @@ The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled 
 |---|---|---|
 | `prismlab_render_tests` | meshes well formed and wound outwards, frustum, cull equals brute force, radix sort stable, stream grouping and delta encoding, dirty ranges, handle checks | host-free, every compiler |
 | `prismlab_render_tests` (lights) | attenuation and range window, spot cone ramp, light table handles, shader packing (disabled lights skipped, one shadow caster), shadow fit contains the bounding sphere and snaps to whole texels, orthographic projection, glTF `KHR_lights_punctual` import | host-free, every compiler |
+| `prismlab_render_tests` (camera controls) | [Tests/CameraControlsTests.cpp](Tests/CameraControlsTests.cpp): the mouse cameras of the material preview and the model viewer ([CameraControls.h](CameraControls.h)): no input keeps the resting view bit for bit, a pan moves eye and target together, the elevation and the distance stay in their ranges | host-free, every compiler |
 | `prismlab_render_tests` (tangents) | [Tests/TangentTests.cpp](Tests/TangentTests.cpp): the tangent follows the UV direction and the bitangent points up the image, a mirrored island flips the sign not the bitangent, unit tangents orthogonal to the normals with split seams on a sphere, UV set 1, only normal-mapped primitives without tangents are processed (serial equals parallel), the importer generates tangents or keeps the file's | host-free, every compiler |
 | `prismlab_render_draw_list_allocation_tests` | [Tests/ViewerDrawListAllocationTests.cpp](Tests/ViewerDrawListAllocationTests.cpp): the model viewer's draw lists ([ViewerDrawLists.h](ViewerDrawLists.h)) sort opaque draws front to back (single-sided before double-sided) and blended draws back to front, with ties in model order; a repeated frame takes nothing from the global heap | host-free, every compiler |
 | `prismlab_render_tests` (pending slots) | [Tests/PendingSlotsTests.cpp](Tests/PendingSlotsTests.cpp): the list of textures that await their first layout ([PendingSlots.h](PendingSlots.h)) stays ascending with each slot once, removed slots leave no rows, and it keeps its reserved storage | host-free, every compiler |
