@@ -8,6 +8,7 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <exception>
 #include <string>
 #include <string_view>
 
@@ -1101,6 +1102,11 @@ namespace
 			}
 			else
 			{
+				if (!reflect::DoesNumberFitF32(value))
+				{
+					return Fail(reader, BinaryStatus::VALUE_OUT_OF_RANGE);
+				}
+
 				const f32 narrowed = static_cast<f32>(value);
 				std::memcpy(target, &narrowed, sizeof(narrowed));
 			}
@@ -1206,6 +1212,22 @@ namespace
 		return true;
 	}
 
+	// The integer type an enum is stored as, for the range check of a number that goes into it.
+	TypeCode GetEnumStorageType(const TypeInfo& type)
+	{
+		switch (type.m_Size)
+		{
+		case 1:
+			return type.m_IsEnumSigned ? TypeCode::I8 : TypeCode::U8;
+		case 2:
+			return type.m_IsEnumSigned ? TypeCode::I16 : TypeCode::U16;
+		case 4:
+			return type.m_IsEnumSigned ? TypeCode::I32 : TypeCode::U32;
+		default:
+			return type.m_IsEnumSigned ? TypeCode::I64 : TypeCode::U64;
+		}
+	}
+
 	bool ReadEnumValue(ReadState& reader, TypeCode wireType, u32 wireTypeIndex, void* target, const TypeInfo& local)
 	{
 		if (IsIntegerType(wireType))
@@ -1217,14 +1239,7 @@ namespace
 				return false;
 			}
 
-			const NumberValue number = DecodeNumber(wireType, data);
-			reflect::WriteEnum
-			(
-				target,
-				local,
-				number.m_IsSigned ? number.m_Signed : static_cast<i64>(number.m_Unsigned)
-			);
-			return true;
+			return StoreNumber(reader, DecodeNumber(wireType, data), GetEnumStorageType(local), target);
 		}
 
 		if (wireType != TypeCode::ENUM)
@@ -1251,6 +1266,8 @@ namespace
 			value = static_cast<i64>(raw << unusedBits) >> unusedBits;
 		}
 
+		bool isRenumbered = false;
+
 		if (!type.m_IsEnumIdentity)
 		{
 			for (u32 i = 0; i < type.m_ItemCount; ++i)
@@ -1265,13 +1282,26 @@ namespace
 					}
 
 					value = reader.m_LocalEnumValues.m_Items[row];
+					isRenumbered = true;
 					break;
 				}
 			}
 		}
 
-		reflect::WriteEnum(target, local, value);
-		return true;
+		if (isRenumbered)
+		{
+			reflect::WriteEnum(target, local, value); // one of the current type's own values
+			return true;
+		}
+
+		// The stored number is kept (with or without a name), so it has to fit the current type.
+		const NumberValue number
+		{
+			.m_Signed = value,
+			.m_Unsigned = raw,
+			.m_IsSigned = type.m_IsEnumSigned,
+		};
+		return StoreNumber(reader, number, GetEnumStorageType(local), target);
 	}
 
 	bool ReadStruct(ReadState& reader, u32 wireTypeIndex, char* object, const TypeInfo& local)
@@ -1332,11 +1362,20 @@ namespace
 				return false;
 			}
 
-			reinterpret_cast<std::string*>(target)->assign
-			(
-				reinterpret_cast<const char*>(data),
-				static_cast<size_t>(length)
-			);
+			// The standard containers report a failed allocation by throwing; the reader reports it as a status.
+			try
+			{
+				reinterpret_cast<std::string*>(target)->assign
+				(
+					reinterpret_cast<const char*>(data),
+					static_cast<size_t>(length)
+				);
+			}
+			catch (const std::exception&) // bad_alloc, length_error
+			{
+				return Fail(reader, BinaryStatus::OUT_OF_MEMORY);
+			}
+
 			return true;
 		}
 
@@ -1454,13 +1493,34 @@ namespace
 			reader.m_VectorLocalBytes += count * local.m_ElementSize;
 
 			// Two steps so that elements read from the file start from defaults, as in the JSON reader.
-			local.m_VectorOperations->m_Resize(address, 0);
-			local.m_VectorOperations->m_Resize(address, count);
+			try
+			{
+				local.m_VectorOperations->m_Resize(address, 0);
+				local.m_VectorOperations->m_Resize(address, count);
+			}
+			catch (const std::exception&) // bad_alloc, length_error from std::vector
+			{
+				return Fail(reader, BinaryStatus::OUT_OF_MEMORY);
+			}
+
 			elements = static_cast<char*>(local.m_VectorOperations->m_Data(address));
 			readCount = count;
 		}
 
-		if (readCount > 0 && elementBytes > 0)
+		if (elementBytes == 0)
+		{
+			// Elements without bytes (empty structs) are not visited, so the type check ReadValue makes happens here:
+			// only a struct can come from them.
+			const TypeCode localType = local.m_Type->m_Type;
+			const bool isConvertible = localType == TypeCode::NONE ||
+				(localType == TypeCode::STRUCT && wire.m_Type == TypeCode::STRUCT);
+
+			if (readCount > 0 && !isConvertible)
+			{
+				return Fail(reader, BinaryStatus::TYPE_MISMATCH);
+			}
+		}
+		else if (readCount > 0)
 		{
 			if (CanCopyWireElements(reader, wire, local))
 			{

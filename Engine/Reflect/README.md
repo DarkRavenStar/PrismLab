@@ -77,7 +77,7 @@ The reader binds each stored field to the current field by name hash once per st
 | Float to integer | converted when whole and in range, else `VALUE_OUT_OF_RANGE` |
 | Fixed array length changed | extra elements dropped, missing ones keep their value |
 | Fixed array and vector swapped | converted |
-| Enum renumbered | matched by value name; an unnamed number is kept as it is |
+| Enum renumbered | matched by value name; an unnamed number is kept when it fits the enum, else `VALUE_OUT_OF_RANGE` |
 | Enum value's name removed | `UNKNOWN_ENUM_VALUE` |
 | Any other change of kind (string to number, value to list) | `TYPE_MISMATCH` |
 

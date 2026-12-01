@@ -45,11 +45,12 @@ namespace core
 		AllocationStats m_Stats{};
 		TrackingHeader* m_LiveList = nullptr; // most recent first
 		u64 m_NextSerial = 1; // allocation number, in the leak report: break on it in a debugger
-		std::atomic<bool> m_IsLocked{ false };
+		mutable std::atomic<bool> m_IsLocked{ false }; // mutable: reading the stats takes it too
 	};
 
 	Allocator TrackingAllocator(AllocationTracker& tracker);
 
+	// A copy of the counters; a thread-safe tracker takes it under the lock, so the counters belong to one moment.
 	AllocationStats GetAllocationStats(const AllocationTracker& tracker);
 
 	// Logs a warning per live block (serial, size, alignment) when `shouldLog`; returns the number of live blocks.

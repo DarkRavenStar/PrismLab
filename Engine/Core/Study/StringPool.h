@@ -34,7 +34,8 @@ namespace core
 	void DestroyStringPool(StringPool& pool);
 
 	// Interns `text` (copying it on first sight) and returns its id. Text may contain NUL characters; GetStringView keeps
-	// them. Returns the null id (0) for empty text, for text of 4 GiB or more, and when memory runs out (nothing changes).
+	// them, and `text` may be a view of a string already in the pool. Returns the null id (0) for empty text, for text of
+	// 4 GiB or more, and when memory runs out (nothing changes).
 	[[nodiscard]] StringId InternString(StringPool& pool, std::string_view text);
 
 	// The interned text. The pointer is invalidated by the next InternString call (the buffer may grow); keep the id.

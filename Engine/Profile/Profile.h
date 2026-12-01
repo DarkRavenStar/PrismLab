@@ -123,9 +123,10 @@ namespace profile
 
 	// Fills up to `capacity` lines, most total time first, one per zone name (names are compared as text, so the same
 	// literal in two translation units is one line). Returns how many names exist, which may be more than `capacity`:
-	// call with 0 first to size the array. Call it while worker threads are idle (a zone being written at that moment is
-	// left out) and before EndZoneStatistics, which frees the zones. Every job run while collecting is a zone named after
-	// its job (Engine/Jobs), so this is the job-duration table per system. The cost is the sort, paid here, never per zone.
+	// call with 0 first to size the array. Other threads may keep recording: a zone being written at that moment is left
+	// out, and the counts of two calls may differ. Call it before EndZoneStatistics, which frees the zones. Every job run
+	// while collecting is a zone named after its job (Engine/Jobs), so this is the job-duration table per system. The cost
+	// is the sort, paid here, never per zone.
 	u32 SummarizeZones(ZoneSummary* summaries, u32 capacity);
 
 	// The same summary as a tab-separated text table. Returns false when not collecting or the file could not be written.

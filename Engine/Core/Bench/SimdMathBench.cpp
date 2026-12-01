@@ -64,8 +64,15 @@ namespace
 
 int main(int argc, char** argv)
 {
-	const u32 elements = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : (1u << 20);
-	const u32 repeats = argc > 2 ? static_cast<u32>(std::atoi(argv[2])) : 15;
+	const int requestedElements = argc > 1 ? std::atoi(argv[1]) : (1 << 20);
+	const int requestedRepeats = argc > 2 ? std::atoi(argv[2]) : 15;
+	if (requestedElements <= 0 || requestedRepeats <= 0)
+	{
+		std::printf("usage: engine_core_simd_math_bench [elements above 0] [repeats above 0]\n");
+		return 1;
+	}
+	const u32 elements = static_cast<u32>(requestedElements);
+	const u32 repeats = static_cast<u32>(requestedRepeats);
 	std::printf("backend %s, %u elements, best of %u\n", simd::LevelName(simd::ACTIVE_LEVEL), elements, repeats);
 
 	std::vector<f32> x(elements), y(elements), z(elements), radius(elements);
@@ -92,11 +99,8 @@ int main(int argc, char** argv)
 
 	{ // 4x4 product chain: each result feeds the next, so the multiply latency counts
 		Mat4 start;
-		Mat4 b;
-		for (u32 i = 0; i < 16; ++i)
-		{
-			b.m_Values[i] = 0.25f * static_cast<f32>(i % 5) - 0.4f;
-		}
+		// A rotation: the chain stays of unit size for any length, where other factors decay to zeros and denormals.
+		const Mat4 b = QuatToMat4(QuatFromAxisAngle(Normalize(Vec3{ 1.0f, 2.0f, 3.0f }), 0.3f));
 		const f64 scalarNs = Measure
 		(
 			repeats,
@@ -107,7 +111,6 @@ int main(int argc, char** argv)
 				for (u32 i = 0; i < elements; ++i)
 				{
 					m = scalar::Multiply(m, b);
-					m.m_Values[0] = std::fmod(m.m_Values[0], 2.0f);
 				}
 				g_Sink += m.m_Values[5];
 			}
@@ -122,7 +125,6 @@ int main(int argc, char** argv)
 				for (u32 i = 0; i < elements; ++i)
 				{
 					m = Multiply(m, b);
-					m.m_Values[0] = std::fmod(m.m_Values[0], 2.0f);
 				}
 				g_Sink += m.m_Values[5];
 			}

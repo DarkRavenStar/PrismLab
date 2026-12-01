@@ -7,6 +7,7 @@
 // pointer again from the sized-free arguments alone.
 #include "Core/Study/TrackingAllocator.h"
 
+#include <cstdint>
 #include <cstring>
 
 #include "Core/Assert.h"
@@ -32,7 +33,7 @@ namespace
 
 	struct LockGuard
 	{
-		explicit LockGuard(core::AllocationTracker& tracker)
+		explicit LockGuard(const core::AllocationTracker& tracker)
 			: m_Tracker(tracker)
 		{
 			if (m_Tracker.m_IsThreadSafe)
@@ -52,7 +53,7 @@ namespace
 		LockGuard(const LockGuard&) = delete;
 		LockGuard& operator=(const LockGuard&) = delete;
 
-		core::AllocationTracker& m_Tracker;
+		const core::AllocationTracker& m_Tracker;
 	};
 
 	u64 BlockAlignment(u64 alignment)
@@ -68,6 +69,12 @@ namespace
 	u64 RawSize(const core::AllocationTracker& tracker, u64 size, u64 alignment)
 	{
 		return PrefixSize(tracker, alignment) + size + tracker.m_GuardSize;
+	}
+
+	// Whether the header and the guards around `size` bytes still fit a 64-bit size; RawSize needs it.
+	bool DoesRawSizeFit(const core::AllocationTracker& tracker, u64 size, u64 alignment)
+	{
+		return size <= UINT64_MAX - PrefixSize(tracker, alignment) - tracker.m_GuardSize;
 	}
 
 	core::TrackingHeader* HeaderOf(void* memory)
@@ -122,10 +129,14 @@ namespace
 	void* TrackingAllocate(void* context, u64 size, u64 alignment)
 	{
 		core::AllocationTracker& tracker = *static_cast<core::AllocationTracker*>(context);
-		u8* raw = static_cast<u8*>
-		(
-			core::Allocate(tracker.m_Parent, RawSize(tracker, size, alignment), BlockAlignment(alignment))
-		);
+		u8* raw = nullptr;
+		if (DoesRawSizeFit(tracker, size, alignment))
+		{
+			raw = static_cast<u8*>
+			(
+				core::Allocate(tracker.m_Parent, RawSize(tracker, size, alignment), BlockAlignment(alignment))
+			);
+		}
 		LockGuard lock(tracker);
 		if (!raw)
 		{
@@ -165,7 +176,7 @@ namespace
 		core::AllocationTracker& tracker = *static_cast<core::AllocationTracker*>(context);
 		u8* user = static_cast<u8*>(memory);
 		u8* raw = user - PrefixSize(tracker, alignment);
-		if (!core::Resize
+		if (!DoesRawSizeFit(tracker, newSize, alignment) || !core::Resize
 			(
 				tracker.m_Parent,
 				raw,
@@ -254,6 +265,7 @@ namespace core
 
 	AllocationStats GetAllocationStats(const AllocationTracker& tracker)
 	{
+		const LockGuard lock(tracker);
 		return tracker.m_Stats;
 	}
 

@@ -85,7 +85,8 @@ namespace reflect
 	bool ReadJsonBool(JsonReader& reader, bool& value);
 	bool ReadJsonI64(JsonReader& reader, i64& value);
 	bool ReadJsonU64(JsonReader& reader, u64& value);
-	bool ReadJsonF64(JsonReader& reader, f64& value);
+	bool ReadJsonF32(JsonReader& reader, f32& value); // fails for a finite number outside the f32 range
+	bool ReadJsonF64(JsonReader& reader, f64& value); // fails for a number outside the f64 range
 	bool SkipJsonValue(JsonReader& reader);
 	// After '{' or a member: true and consumes ',' when another member follows; false and consumes '}' at the end.
 	bool AdvanceToNextJsonMember(JsonReader& reader, bool isFirstMember);

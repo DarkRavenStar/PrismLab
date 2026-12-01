@@ -60,7 +60,13 @@ namespace
 int main(int argc, char** argv)
 {
 	const u32 workerCount = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : DEFAULT_WORKER_COUNT;
-	const u32 roundCount = argc > 2 ? static_cast<u32>(std::atoi(argv[2])) : DEFAULT_ROUND_COUNT;
+	const int requestedRoundCount = argc > 2 ? std::atoi(argv[2]) : static_cast<int>(DEFAULT_ROUND_COUNT);
+	if (requestedRoundCount <= 0)
+	{
+		std::printf("usage: engine_jobs_burst_bench [workers] [rounds above 0]\n");
+		return 1;
+	}
+	const u32 roundCount = static_cast<u32>(requestedRoundCount);
 	std::printf
 	(
 		"engine_jobs_burst_bench workers=%u rounds=%u (round = submit N tiny jobs + Wait, us)\n",

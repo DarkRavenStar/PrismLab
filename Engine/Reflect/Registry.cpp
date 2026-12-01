@@ -3,6 +3,7 @@
 // lookups.
 #include "Reflect/Registry.h"
 
+#include <cmath>
 #include <cstring>
 #include <string>
 
@@ -10,6 +11,9 @@ namespace reflect
 {
 	namespace
 	{
+		// The smallest magnitude that rounds to infinity as an f32: the largest finite f32 plus half of its last step.
+		constexpr f64 F32_OVERFLOW_MAGNITUDE = 0x1.ffffffp+127;
+
 		constexpr TypeInfo MakeBuiltinType(const char* name, TypeCode kind, u32 size, u32 align)
 		{
 			TypeInfo type{};
@@ -442,5 +446,23 @@ namespace reflect
 	{
 		// Little-endian on every target we build for: the low bytes are the value.
 		std::memcpy(value, &number, type.m_Size <= 8 ? type.m_Size : 8);
+	}
+
+	bool DoesNumberFitEnum(const TypeInfo& type, i64 number)
+	{
+		if (type.m_Size >= sizeof(i64))
+		{
+			return true;
+		}
+
+		const u32 bits = type.m_Size * 8;
+		const i64 minimum = type.m_IsEnumSigned ? -(i64{ 1 } << (bits - 1)) : 0;
+		const i64 maximum = type.m_IsEnumSigned ? (i64{ 1 } << (bits - 1)) - 1 : (i64{ 1 } << bits) - 1;
+		return number >= minimum && number <= maximum;
+	}
+
+	bool DoesNumberFitF32(f64 number)
+	{
+		return !std::isfinite(number) || std::fabs(number) < F32_OVERFLOW_MAGNITUDE;
 	}
 } // namespace reflect

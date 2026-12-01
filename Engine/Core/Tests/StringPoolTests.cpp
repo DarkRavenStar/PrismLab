@@ -1,5 +1,6 @@
 // Engine/Core/Tests/StringPoolTests.cpp
 // StringPool: dedupe, stable ids across growth, find without insert, empty string.
+#include <cstring>
 #include <ostream>  // doctest prints a string_view operand through std::ostream; MSVC needs the full type
 #include <string>
 #include <vector>
@@ -10,6 +11,36 @@
 #include "Core/Study/TrackingAllocator.h"
 
 using namespace core;
+
+namespace
+{
+	// An allocator that never resizes in place and overwrites memory before freeing it, so a read of a buffer that has
+	// moved gives visibly wrong bytes.
+	constexpr int FREED_MEMORY_BYTE = 0xAA;
+
+	void* AllocateFromHeap(void*, u64 size, u64 alignment)
+	{
+		return Allocate(HeapAllocator(), size, alignment);
+	}
+
+	bool RefuseResize(void*, void*, u64, u64, u64)
+	{
+		return false;
+	}
+
+	void OverwriteAndFree(void*, void* memory, u64 size, u64 alignment)
+	{
+		std::memset(memory, FREED_MEMORY_BYTE, static_cast<size_t>(size));
+		Free(HeapAllocator(), memory, size, alignment);
+	}
+
+	constexpr AllocatorFunctions MOVING_FUNCTIONS =
+	{
+		.m_Allocate = AllocateFromHeap,
+		.m_Resize = RefuseResize,
+		.m_Free = OverwriteAndFree,
+	};
+}  // namespace
 
 TEST_CASE("StringPoolInternsEqualTextOnce")
 {
@@ -68,6 +99,18 @@ TEST_CASE("StringPoolInternsTextWithEmbeddedNulOnce")
 	const StringId prefix = InternString(pool, "a");
 	CHECK(prefix != first);
 	CHECK(GetStringView(pool, prefix) == "a");
+	DestroyStringPool(pool);
+}
+
+TEST_CASE("StringPoolInternsAViewOfItsOwnTextWhileGrowing")
+{
+	StringPool pool = CreateStringPool(16, Allocator{ .m_Context = nullptr, .m_Functions = &MOVING_FUNCTIONS });
+	const StringId whole = InternString(pool, "abcdefghij"); // fills the 16 bytes exactly
+	REQUIRE(pool.m_UsedCharacterCount == pool.m_CharacterCapacity);
+	const StringId tail = InternString(pool, GetStringView(pool, whole).substr(1));
+	CHECK(GetStringView(pool, tail) == "bcdefghij");
+	CHECK(GetStringView(pool, whole) == "abcdefghij");
+	CHECK(FindString(pool, "bcdefghij") == tail);
 	DestroyStringPool(pool);
 }
 

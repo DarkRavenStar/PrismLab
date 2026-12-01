@@ -218,7 +218,8 @@ namespace reflect
 			const bool hasMaximum = AttributeNumber(field, "max", &maximum);
 			auto checkRange = [&](double value) -> bool
 			{
-				if ((hasMinimum && value < minimum) || (hasMaximum && value > maximum))
+				// Written as "not inside" so that NaN, which compares false with everything, is outside every range.
+				if ((hasMinimum && !(value >= minimum)) || (hasMaximum && !(value <= maximum)))
 				{
 					*problem = label + "'" + valueText + "' is outside [" +
 						(hasMinimum ? std::to_string(minimum) : std::string("-inf")) + ", " +
@@ -258,6 +259,11 @@ namespace reflect
 				}
 				if (type.m_Type == TypeCode::F32)
 				{
+					if (!DoesNumberFitF32(value))
+					{
+						*problem = label + "'" + valueText + "' does not fit " + type.m_Name;
+						return false;
+					}
 					const f32 stored = static_cast<f32>(value);
 					std::memcpy(found.m_Address, &stored, sizeof stored);
 				}
@@ -300,11 +306,14 @@ namespace reflect
 			if (IsIntegerType(type.m_Type))
 			{
 				const bool isNegative = !valueText.empty() && valueText[0] == '-';
+				const bool hasSign = isNegative || (!valueText.empty() && valueText[0] == '+');
+				const char* digits = valueText.c_str() + (hasSign ? 1 : 0);
+				// strtoull skips spaces and takes a second sign, which turns " -1" into the largest u64: digits only.
+				const bool startsWithDigit = *digits >= '0' && *digits <= '9';
 				char* end = nullptr;
 				errno = 0;
-				const unsigned long long magnitude = std::strtoull(valueText.c_str() + (isNegative ? 1 : 0), &end, 10);
-				if (valueText.size() <= (isNegative ? 1u : 0u) || end != valueText.c_str() + valueText.size() ||
-					errno == ERANGE)
+				const unsigned long long magnitude = std::strtoull(digits, &end, 10);
+				if (!startsWithDigit || end != valueText.c_str() + valueText.size() || errno == ERANGE)
 				{
 					*problem = label + "'" + valueText + "' is not an integer";
 					return false;
@@ -319,9 +328,9 @@ namespace reflect
 				{
 					return false;
 				}
-				// Unsigned 64-bit values above the signed range keep their bit pattern.
-				const long long stored =
-					isNegative ? -static_cast<long long>(magnitude) : static_cast<long long>(magnitude);
+				// Unsigned 64-bit values above the signed range keep their bit pattern. Negated while unsigned: the
+				// smallest i64 has no positive counterpart.
+				const long long stored = static_cast<long long>(isNegative ? 0ull - magnitude : magnitude);
 				return StoreInteger(found.m_Address, type.m_Size, stored);
 			}
 			*problem = label + "unsupported type " + type.m_Name;

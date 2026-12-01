@@ -2,7 +2,9 @@
 // Allocator interface and implementations: alignment, in-place resize, rewind, double-ended collisions, pool
 // exhaustion, tracking (counts, peak, leaks, guards), frame and scratch arenas, Array and StdAllocator in both modes,
 // and the same heap tests on every general-purpose heap (CRT, mimalloc, BinnedHeap, HeapAllocator).
+#include <atomic>
 #include <cstring>
+#include <thread>
 
 #include "doctest/doctest.h"
 
@@ -380,6 +382,70 @@ TEST_CASE("TrackingAllocatorCountsPeakLeaksAndGuards")
 	CHECK(stats.m_AllocationCount == stats.m_FreeCount);
 	CHECK(stats.m_AllocationCount == 13 + 2);
 	CHECK(ReportLeaks(tracker, false) == 0);
+}
+
+TEST_CASE("BlockPoolRefusesSizesBeyond64Bits")
+{
+	// Rounding the block size up to the alignment would wrap to zero.
+	const BlockPool rounded = CreateBlockPool(~0ull, 16, 1, HeapAllocator());
+	CHECK(rounded.m_Blocks == nullptr);
+	// Four blocks of 2^62 bytes would wrap to zero.
+	const BlockPool total = CreateBlockPool(1ull << 62, 16, 4, HeapAllocator());
+	CHECK(total.m_Blocks == nullptr);
+}
+
+TEST_CASE("TrackingAllocatorRefusesSizesItsHeaderWouldWrap")
+{
+	Arena arena = CreateArena(HeapAllocator(), 4096);
+	AllocationTracker tracker{ .m_Parent = ArenaAllocator(arena) };
+	Allocator allocator = TrackingAllocator(tracker);
+	constexpr u64 WRAPPING_SIZE = ~0ull - 8; // with the header added it would be a few dozen bytes
+	CHECK(Allocate(allocator, WRAPPING_SIZE, 16) == nullptr);
+	CHECK(GetAllocationStats(tracker).m_FailedCount == 1);
+	void* block = Allocate(allocator, 64, 16);
+	REQUIRE(block);
+	CHECK(!Resize(allocator, block, 64, WRAPPING_SIZE, 16));
+	CHECK(GetAllocationStats(tracker).m_LiveBytes == 64);
+	Free(allocator, block, 64, 16);
+	DestroyArena(arena);
+}
+
+// Without the lock a reader sees counters of two different moments only now and then, so this test finds a missing lock
+// by chance; a thread sanitizer run finds it every time.
+TEST_CASE("TrackingAllocatorStatsBelongToOneMoment")
+{
+	constexpr u32 ROUND_COUNT = 20000;
+	constexpr u64 BLOCK_BYTES = 64;
+	AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_IsThreadSafe = true };
+	const Allocator allocator = TrackingAllocator(tracker);
+	std::atomic<bool> isDone{ false };
+	std::thread writer
+	(
+		[&]
+		{
+			for (u32 round = 0; round < ROUND_COUNT; ++round)
+			{
+				void* block = Allocate(allocator, BLOCK_BYTES, 16);
+				if (block)
+				{
+					Free(allocator, block, BLOCK_BYTES, 16);
+				}
+			}
+			isDone.store(true);
+		}
+	);
+	u64 mismatchCount = 0;
+	while (!isDone.load())
+	{
+		const AllocationStats stats = GetAllocationStats(tracker);
+		if (stats.m_AllocationCount - stats.m_FreeCount != stats.m_LiveCount ||
+			stats.m_LiveBytes != stats.m_LiveCount * BLOCK_BYTES)
+		{
+			++mismatchCount;
+		}
+	}
+	writer.join();
+	CHECK(mismatchCount == 0);
 }
 
 TEST_CASE("TrackingOverArenaKeepsInPlaceResize")

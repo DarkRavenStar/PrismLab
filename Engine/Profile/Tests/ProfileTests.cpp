@@ -133,6 +133,50 @@ TEST_CASE("ProfileSummarizesZonesPerName")
 	CHECK(!profile::WriteZoneSummary(summaryPath));
 }
 
+// A summary taken while other threads record holds only whole zones: never a name without its duration. Without that
+// order the test fails only when a read falls between two writes; a thread sanitizer run finds it every time.
+TEST_CASE("ProfileSummarizesOnlyWholeZonesWhileThreadsRecord")
+{
+	constexpr u32 CAPACITY = 1u << 14;
+	constexpr u64 DURATION = 7;
+	REQUIRE(profile::BeginZoneStatistics(CAPACITY));
+	std::atomic<u32> finishedCount{ 0 };
+	std::vector<std::thread> recorders;
+	for (u32 i = 0; i < RECORDING_THREAD_COUNT; ++i)
+	{
+		recorders.emplace_back
+		(
+			[&finishedCount]
+			{
+				for (u32 zone = 0; zone < CAPACITY / RECORDING_THREAD_COUNT; ++zone)
+				{
+					profile::RecordZone("Whole", 1, DURATION);
+				}
+				finishedCount.fetch_add(1);
+			}
+		);
+	}
+	u32 partialSummaryCount = 0;
+	while (finishedCount.load() < RECORDING_THREAD_COUNT)
+	{
+		profile::ZoneSummary line;
+		if (profile::SummarizeZones(&line, 1) == 1 &&
+			(line.m_MinMicroseconds != DURATION || line.m_MaxMicroseconds != DURATION))
+		{
+			++partialSummaryCount;
+		}
+	}
+	for (std::thread& recorder : recorders)
+	{
+		recorder.join();
+	}
+	CHECK(partialSummaryCount == 0);
+	profile::ZoneSummary line;
+	CHECK(profile::SummarizeZones(&line, 1) == 1);
+	CHECK(line.m_Count == CAPACITY);
+	CHECK(profile::EndZoneStatistics());
+}
+
 // Ending a collection while other threads record must not free the array under a write in progress: EndZoneStatistics
 // waits for recorders that already saw the switch on. Before that wait existed, a recorder could write into freed
 // memory (heap corruption, found by the debug heap or a sanitizer, not always by a crash).

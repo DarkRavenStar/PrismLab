@@ -2,6 +2,7 @@
 // Fixed-size block pool: the free list threads through the free blocks themselves.
 #include "Core/Study/BlockPool.h"
 
+#include <cstdint>
 #include <cstring>
 
 #include "Core/Assert.h"
@@ -48,8 +49,19 @@ namespace core
 		CORE_ASSERT(IsPowerOfTwo(alignment));
 		BlockPool pool;
 		pool.m_Alignment = alignment < alignof(void*) ? alignof(void*) : alignment;
-		pool.m_BlockSize = AlignUp(blockSize < sizeof(void*) ? sizeof(void*) : blockSize, pool.m_Alignment);
-		const u64 bytes = pool.m_BlockSize * (blockCount ? blockCount : 1);
+		const u64 requestedSize = blockSize < sizeof(void*) ? sizeof(void*) : blockSize;
+		const u64 allocatedCount = blockCount ? blockCount : 1;
+		// A rounded size or a total that does not fit 64 bits is out of memory, never a small allocation.
+		if (requestedSize > UINT64_MAX - (pool.m_Alignment - 1))
+		{
+			return BlockPool{};
+		}
+		pool.m_BlockSize = AlignUp(requestedSize, pool.m_Alignment);
+		if (pool.m_BlockSize > UINT64_MAX / allocatedCount)
+		{
+			return BlockPool{};
+		}
+		const u64 bytes = pool.m_BlockSize * allocatedCount;
 		pool.m_Blocks = static_cast<u8*>(Allocate(backing, bytes, pool.m_Alignment));
 		if (!pool.m_Blocks)
 		{

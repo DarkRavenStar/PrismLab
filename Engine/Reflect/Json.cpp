@@ -14,6 +14,10 @@ namespace reflect
 	{
 		constexpr u32 MAX_NESTING_DEPTH = 256;
 		constexpr u32 PRETTY_INDENT_SPACES = 2;
+		// Characters below this one (the ASCII control characters) appear in a JSON string only as escapes.
+		constexpr unsigned char FIRST_UNESCAPED_CHARACTER = 0x20;
+		// A number up to this length is parsed from the stack; longer ones are copied to the heap.
+		constexpr size_t SHORT_NUMBER_BYTES = 64;
 
 		void WriteNewline(JsonWriter& writer)
 		{
@@ -155,6 +159,40 @@ namespace reflect
 			return r.m_Text.substr(begin, end - begin);
 		}
 
+		// Reads the number at the current position. A magnitude beyond the f64 range comes back as infinity: a skipped
+		// value is still valid JSON, so only ReadJsonF64 refuses it.
+		bool ParseNumber(JsonReader& r, f64& value)
+		{
+			const std::string_view span = FindNumberSpan(r);
+			if (span.empty())
+			{
+				return Fail(r, "expected a number");
+			}
+			// strtod, not from_chars: libc++ before 20 (zig 0.13 ships 18) has no floating-point from_chars. strtod uses the
+			// C locale unless the program calls setlocale, which the engine never does. It needs a terminated copy.
+			char shortText[SHORT_NUMBER_BYTES];
+			std::string longText;
+			const char* text = shortText;
+			if (span.size() < sizeof(shortText))
+			{
+				std::memcpy(shortText, span.data(), span.size());
+				shortText[span.size()] = '\0';
+			}
+			else
+			{
+				longText.assign(span);
+				text = longText.c_str();
+			}
+			char* end = nullptr;
+			value = std::strtod(text, &end);
+			if (end != text + span.size())
+			{
+				return Fail(r, "expected a number");
+			}
+			r.m_Position += span.size();
+			return true;
+		}
+
 		bool ReadLiteral(JsonReader& r, std::string_view word)
 		{
 			if (r.m_Text.substr(r.m_Position, word.size()) == word)
@@ -272,7 +310,7 @@ namespace reflect
 		for (size_t i = 0; i < value.size(); ++i)
 		{
 			const unsigned char c = static_cast<unsigned char>(value[i]);
-			if (c >= 0x20 && c != '"' && c != '\\')
+			if (c >= FIRST_UNESCAPED_CHARACTER && c != '"' && c != '\\')
 			{
 				continue;
 			}
@@ -473,9 +511,10 @@ namespace reflect
 		value.clear();
 		while (true)
 		{
-        // Copy the run up to the next quote or backslash in one append.
+        // Copy the run up to the next quote, backslash or control character in one append.
 			size_t runEnd = r.m_Position;
-			while (runEnd < r.m_Text.size() && r.m_Text[runEnd] != '"' && r.m_Text[runEnd] != '\\')
+			while (runEnd < r.m_Text.size() && r.m_Text[runEnd] != '"' && r.m_Text[runEnd] != '\\' &&
+				static_cast<unsigned char>(r.m_Text[runEnd]) >= FIRST_UNESCAPED_CHARACTER)
 			{
 				++runEnd;
 			}
@@ -489,6 +528,10 @@ namespace reflect
 			{
 				++r.m_Position;
 				return true;
+			}
+			if (r.m_Text[r.m_Position] != '\\')
+			{
+				return Fail(r, "unescaped control character in string");
 			}
 			++r.m_Position; // backslash
 			if (r.m_Position >= r.m_Text.size())
@@ -524,6 +567,10 @@ namespace reflect
 				if (!ReadFourHexDigits(r, codePoint))
 				{
 					return false;
+				}
+				if (codePoint >= 0xDC00 && codePoint < 0xE000) // a low surrogate with no high one before it
+				{
+					return Fail(r, "lone surrogate in \\u escape");
 				}
 				if (codePoint >= 0xD800 && codePoint < 0xDC00)
 				{
@@ -603,6 +650,21 @@ namespace reflect
 		return true;
 	}
 
+	bool ReadJsonF32(JsonReader& r, f32& value)
+	{
+		f64 number = 0;
+		if (!ReadJsonF64(r, number))
+		{
+			return false;
+		}
+		if (!DoesNumberFitF32(number))
+		{
+			return Fail(r, "number out of range for f32");
+		}
+		value = static_cast<f32>(number);
+		return true;
+	}
+
 	bool ReadJsonF64(JsonReader& r, f64& value)
 	{
 		SkipJsonWhitespace(r);
@@ -611,23 +673,16 @@ namespace reflect
 			value = std::nan("");
 			return true;
 		}
-		const std::string_view span = FindNumberSpan(r);
-		// strtod, not from_chars: libc++ before 20 (zig 0.13 ships 18) has no floating-point from_chars. strtod uses the
-		// C locale unless the program calls setlocale, which the engine never does.
-		char buffer[64];
-		if (span.empty() || span.size() >= sizeof(buffer))
+		f64 number = 0;
+		if (!ParseNumber(r, number))
 		{
-			return Fail(r, "expected a number");
+			return false;
 		}
-		std::memcpy(buffer, span.data(), span.size());
-		buffer[span.size()] = '\0';
-		char* end = nullptr;
-		value = std::strtod(buffer, &end);
-		if (end != buffer + span.size())
+		if (std::isinf(number))
 		{
-			return Fail(r, "expected a number");
+			return Fail(r, "number out of range for f64");
 		}
-		r.m_Position += span.size();
+		value = number;
 		return true;
 	}
 
@@ -679,7 +734,7 @@ namespace reflect
 			return true;
 		}
 		f64 ignored = 0;
-		return ReadJsonF64(r, ignored);
+		return ParseNumber(r, ignored);
 	}
 
 	bool AdvanceToNextJsonMember(JsonReader& r, bool first)
@@ -751,15 +806,7 @@ namespace reflect
 			}
 		}
 		case TypeCode::F32:
-		{
-			f64 number = 0;
-			if (!ReadJsonF64(r, number))
-			{
-				return false;
-			}
-			*static_cast<f32*>(value) = static_cast<f32>(number);
-			return true;
-		}
+			return ReadJsonF32(r, *static_cast<f32*>(value));
 		case TypeCode::F64:
 			return ReadJsonF64(r, *static_cast<f64*>(value));
 		case TypeCode::STRING:
@@ -784,6 +831,10 @@ namespace reflect
 			if (!ReadJsonI64(r, number))
 			{
 				return false;
+			}
+			if (!DoesNumberFitEnum(type, number))
+			{
+				return Fail(r, "integer out of range");
 			}
 			WriteEnum(value, type, number);
 			return true;

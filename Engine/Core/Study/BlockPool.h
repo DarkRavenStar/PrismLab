@@ -26,7 +26,7 @@ namespace core
 		Allocator m_Backing{};
 	};
 
-	// Empty pool (m_Blocks == nullptr) when `backing` is out of memory.
+	// Empty pool (m_Blocks == nullptr) when `backing` is out of memory or the blocks together do not fit 64 bits.
 	[[nodiscard]] BlockPool CreateBlockPool(u64 blockSize, u64 alignment, u32 blockCount, Allocator backing);
 	void DestroyBlockPool(BlockPool& pool);
 

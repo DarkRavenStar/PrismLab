@@ -136,6 +136,33 @@ namespace reflect_test::binary
 	};
 
 	META_STRUCT()
+	struct ModeAfterValue
+	{
+		ModeAfter m_Value = ModeAfter::OFF;
+	};
+
+	// The names and numbers of ModeBefore in a wider type.
+	META_ENUM()
+	enum class ModeWide : u16
+	{
+		OFF,
+		ON,
+		AUTO,
+	};
+
+	META_STRUCT()
+	struct ModeWideValue
+	{
+		ModeWide m_Value = ModeWide::OFF;
+	};
+
+	META_STRUCT()
+	struct DoubleValue
+	{
+		f64 m_Value = 0.0;
+	};
+
+	META_STRUCT()
 	struct FloatSet
 	{
 		f32 m_Infinity = 0.0f;
@@ -196,6 +223,14 @@ namespace reflect_test::binary
 	struct HoldsEmpty
 	{
 		std::vector<EmptyThing> m_Items;
+		u32 m_Tail = 0;
+	};
+
+	// The field names of HoldsEmpty over text: empty structs cannot become strings.
+	META_STRUCT()
+	struct HoldsStringItems
+	{
+		std::vector<std::string> m_Items;
 		u32 m_Tail = 0;
 	};
 

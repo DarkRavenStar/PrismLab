@@ -4,6 +4,7 @@
 // a rotation is its inverse, a projection maps the near plane to depth 0 and the far plane to depth 1, and the frustum planes
 // contain the frustum's corner points. Tolerances are absolute and chosen for 32-bit floats with values of order 1 to 100.
 #include <cmath>
+#include <limits>
 
 #include "doctest/doctest.h"
 
@@ -136,6 +137,15 @@ TEST_CASE("InverseReportsSingularMatrices")
 	Mat4 notANumber;
 	notANumber.m_Values[10] = std::nanf("");
 	CHECK_FALSE(Inverse(notANumber, out));
+	// An infinite element, on the diagonal or beside it, with a matrix that is otherwise the identity.
+	const u32 elements[] = { 0, 3, 12 };
+	for (u32 element : elements)
+	{
+		Mat4 infinite;
+		infinite.m_Values[element] = std::numeric_limits<f32>::infinity();
+		CHECK_FALSE(Inverse(infinite, out));
+	}
+	CHECK(out.m_Values[0] == 7.0f);
 }
 
 TEST_CASE("RotationsKeepLengthsAndAngles")

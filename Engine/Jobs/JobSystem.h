@@ -62,8 +62,8 @@ namespace jobs
 	struct Counter
 	{
 		std::atomic<i32> m_PendingCount{ 0 };
-		// How many of the pending jobs are background jobs (SubmitBackground): Wait on this counter may run those.
-		// Beside m_PendingCount on purpose: it fills the padding before the pointer, so the record stays 16 bytes.
+		// How many of the pending jobs are background jobs (SubmitBackground): while it is not 0, a Wait on this counter
+		// may run jobs of the background lane. Beside m_PendingCount on purpose: it fills the padding before the pointer, so the record stays 16 bytes.
 		std::atomic<i32> m_BackgroundPendingCount{ 0 };
 		std::atomic<void*> m_SuspendedWaiter{
 			nullptr,
@@ -436,8 +436,9 @@ namespace jobs
 
 	// For long work that computes (a shader compile, a mesh build, an upload preparation): a job that takes a long time on
 	// a worker and that a frame must not wait behind. It goes in a FIFO lane apart from the deques:
-	//   - Wait does not run it, except a Wait on a counter that has background jobs pending. So a waiter returns as soon as
-	//     its own jobs are done instead of being held by a long job it picked up.
+	//   - Wait does not run it, except a Wait on a counter that has background jobs pending. So a waiter of frame jobs
+	//     returns as soon as they are done instead of being held by a long job it picked up. A Wait on a background counter
+	//     takes the oldest job of the lane, which may be another caller's, and runs it outside the worker limit below.
 	//   - Workers take it only when no ordinary job is left, and at most m_BackgroundWorkerLimit of them at once, so
 	//     ordinary jobs always find a worker.
 	// `counter` works as for Submit. Work that sleeps instead of computing (a file, a child process) goes through

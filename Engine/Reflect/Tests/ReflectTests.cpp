@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <ostream> // doctest prints std::string_view operands through std::ostream; MSVC needs the complete type
 
 #include "doctest/doctest.h"
@@ -77,14 +78,21 @@ namespace
 
 	bool AreNodesEqual(const reflect_test::scene::Node& a, const reflect_test::scene::Node& b)
 	{
+		const bool areBoundsEqual = std::equal
+		(
+			a.m_Transform.m_Bounds.begin(),
+			a.m_Transform.m_Bounds.end(),
+			b.m_Transform.m_Bounds.begin(),
+			b.m_Transform.m_Bounds.end(),
+			AreVec3Equal
+		);
+		const bool arePointsEqual =
+			std::equal(a.m_Points.begin(), a.m_Points.end(), b.m_Points.begin(), b.m_Points.end(), AreVec3Equal);
 		return a.m_Name == b.m_Name && a.m_Transform.m_Scale == b.m_Transform.m_Scale &&
-			AreVec3Equal(a.m_Transform.m_Position, b.m_Transform.m_Position) &&
-			AreVec3Equal(a.m_Transform.m_Bounds[1], b.m_Transform.m_Bounds[1]) &&
+			AreVec3Equal(a.m_Transform.m_Position, b.m_Transform.m_Position) && areBoundsEqual &&
 			a.m_Transform.m_Channel == b.m_Transform.m_Channel && a.m_Transform.m_Offset == b.m_Transform.m_Offset &&
-			std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 && a.m_Ids == b.m_Ids &&
-			a.m_Points.size() == b.m_Points.size() &&
-			(a.m_Points.empty() || AreVec3Equal(a.m_Points[1], b.m_Points[1])) && a.m_Channels == b.m_Channels &&
-			a.m_IsVisible == b.m_IsVisible && a.m_LargeSigned == b.m_LargeSigned &&
+			std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 && a.m_Ids == b.m_Ids && arePointsEqual &&
+			a.m_Channels == b.m_Channels && a.m_IsVisible == b.m_IsVisible && a.m_LargeSigned == b.m_LargeSigned &&
 			a.m_LargeUnsigned == b.m_LargeUnsigned && a.m_Precise == b.m_Precise &&
 			a.m_SmallSigned == b.m_SmallSigned && a.m_SmallUnsigned == b.m_SmallUnsigned;
 	}
@@ -94,7 +102,9 @@ TEST_CASE("RegistryFinalizes")
 {
 	REQUIRE(FinalizeTestRegistry());
 	CHECK(reflect::FindType(TestRegistry(), "reflect_test::scene::Transform") != nullptr);
+	REQUIRE(reflect::FindType(TestRegistry(), "f32") != nullptr);
 	CHECK(reflect::FindType(TestRegistry(), "float") == reflect::FindType(TestRegistry(), "f32"));
+	REQUIRE(reflect::TypeOf<reflect_test::scene::Node>(TestRegistry()) != nullptr);
 	CHECK
 	(
 		reflect::TypeOf<reflect_test::scene::Node>(TestRegistry()) ==
@@ -222,6 +232,17 @@ TEST_CASE("JsonFastAndGenericAgree")
 	reflect::WriteJson(fastJson, &node, *nodeType, { false, true });
 	reflect::WriteJson(genericJson, &node, *nodeType, { false, false });
 	CHECK(fastJson == genericJson);
+
+	// Only the template variant has fast paths: without this the comparison could be the table walk against itself.
+	const bool isTemplateVariant = std::strcmp(REFLECT_TEST_VARIANT, "template") == 0;
+	CHECK((nodeType->m_WriteJson != nullptr) == isTemplateVariant);
+	CHECK((nodeType->m_ReadJson != nullptr) == isTemplateVariant);
+	for (bool useFastPaths : { true, false })
+	{
+		reflect_test::scene::Node readBack;
+		CHECK(reflect::ReadJson(fastJson, &readBack, *nodeType, { false, useFastPaths }).m_IsOk);
+		CHECK(AreNodesEqual(readBack, node));
+	}
 }
 
 TEST_CASE("JsonReadIsLenient")
@@ -230,6 +251,7 @@ TEST_CASE("JsonReadIsLenient")
 	const reflect::TypeInfo* t = reflect::TypeOf<reflect_test::scene::Transform>(TestRegistry());
 	reflect_test::scene::Transform transform;
 	transform.m_Scale = 5.0f;
+	transform.m_Bounds[1].y = 7.0f;
 	const char* text =
 		R"( { "m_Unknown": { "a": [1, 2, {"b": null}] }, "m_Channel": 1, "m_Bounds": [ {"x": 1}, {}, {"y": 9} ],
                             "m_Offset": "FORWARD", "m_CacheKey": 77 } )";
@@ -238,7 +260,8 @@ TEST_CASE("JsonReadIsLenient")
 	CHECK(transform.m_Scale == 5.0f);                     // missing: kept
 	CHECK(transform.m_Channel == reflect_test::Channel::GREEN);     // number accepted for enums
 	CHECK(transform.m_Offset == reflect_test::Offset::FORWARD);
-	CHECK(transform.m_Bounds[0].x == 1.0f);             // third element of a 2-array ignored
+	CHECK(transform.m_Bounds[0].x == 1.0f);
+	CHECK(transform.m_Bounds[1].y == 7.0f);             // third element of a 2-array ignored, {} keeps the second
 	CHECK(transform.m_CacheKey == 0);                     // transient: skipped
 }
 
@@ -255,7 +278,8 @@ TEST_CASE("JsonErrors")
 		"{\"m_SmallSigned\": 128}",
 		"{\"m_SmallUnsigned\": -1}",
 		"{\"m_Ids\": [1, 2,]}",
-		"{\"m_Visible\": maybe}",
+		"{\"m_IsVisible\": 1}",
+		"{\"m_Unknown\": maybe}",
 		"{\"m_Transform\": {\"m_Channel\": \"PURPLE\"}}",
 		"{\"m_Name\": \"x\"} trailing",
 		"[1, 2]",
@@ -275,6 +299,81 @@ TEST_CASE("JsonErrors")
 	std::string deeplyNestedText = "{\"m_Unknown\": " + std::string(10000, '[') + std::string(10000, ']') + "}";
 	reflect_test::scene::Node n;
 	CHECK(!reflect::ReadJson(deeplyNestedText, &n, *nodeType).m_IsOk);
+}
+
+// A number that does not fit its field is an error, not another number.
+TEST_CASE("JsonRefusesNumbersOutOfRange")
+{
+	REQUIRE(FinalizeTestRegistry());
+	const reflect::TypeInfo* nodeType = reflect::TypeOf<reflect_test::scene::Node>(TestRegistry());
+	const char* const refusedTexts[] =
+	{
+		"{\"m_Transform\": {\"m_Channel\": 256}}", // u8 enum
+		"{\"m_Transform\": {\"m_Channel\": -1}}",
+		"{\"m_Transform\": {\"m_Offset\": 32768}}", // i16 enum
+		"{\"m_Transform\": {\"m_Offset\": -32769}}",
+		"{\"m_Channels\": [256]}",
+		"{\"m_Transform\": {\"m_Scale\": 1e39}}", // f32
+		"{\"m_Transform\": {\"m_Scale\": -1e39}}",
+		"{\"m_Precise\": 1e400}", // f64
+		"{\"m_Transform\": {\"m_Scale\": 1e400}}",
+	};
+	for (const char* text : refusedTexts)
+	{
+		for (bool useFastPaths : { true, false })
+		{
+			reflect_test::scene::Node node;
+			CHECK_MESSAGE(!reflect::ReadJson(text, &node, *nodeType, { false, useFastPaths }).m_IsOk, text);
+		}
+	}
+
+	// The limits themselves read, and so does a number nothing stores.
+	const char* limits = "{\"m_Transform\": {\"m_Channel\": 255, \"m_Offset\": -32768, \"m_Scale\": 3.4028235e+38}, "
+						 "\"m_Unknown\": 1e400}";
+	for (bool useFastPaths : { true, false })
+	{
+		reflect_test::scene::Node node;
+		const reflect::JsonResult result = reflect::ReadJson(limits, &node, *nodeType, { false, useFastPaths });
+		CHECK_MESSAGE(result.m_IsOk, result.m_Message.c_str());
+		CHECK(static_cast<u8>(node.m_Transform.m_Channel) == 255);
+		CHECK(static_cast<i16>(node.m_Transform.m_Offset) == -32768);
+		CHECK(node.m_Transform.m_Scale == std::numeric_limits<f32>::max());
+	}
+}
+
+TEST_CASE("JsonReadsLongNumbers")
+{
+	REQUIRE(FinalizeTestRegistry());
+	const reflect::TypeInfo* nodeType = reflect::TypeOf<reflect_test::scene::Node>(TestRegistry());
+	// Valid JSON longer than any number our writer produces.
+	const std::string longNumber = "2.5" + std::string(100, '0');
+	const std::string text = "{\"m_Precise\": " + longNumber + ", \"m_Unknown\": " + longNumber + "}";
+	reflect_test::scene::Node node;
+	CHECK(reflect::ReadJson(text, &node, *nodeType).m_IsOk);
+	CHECK(node.m_Precise == 2.5);
+}
+
+TEST_CASE("JsonStringsRefuseControlCharactersAndLoneSurrogates")
+{
+	REQUIRE(FinalizeTestRegistry());
+	const reflect::TypeInfo* nodeType = reflect::TypeOf<reflect_test::scene::Node>(TestRegistry());
+	const char* const refusedTexts[] =
+	{
+		"{\"m_Name\": \"a\nb\"}", // a line break as it is, not as \n
+		"{\"m_Name\": \"\x01\"}",
+		"{\"m_Name\": \"a\tb\"}",
+		"{\"m_Name\": \"\\udc00\"}", // a low surrogate alone
+		"{\"m_Name\": \"a\\udfffb\"}",
+		"{\"m_Name\": \"\\ud800\"}", // a high surrogate alone
+	};
+	for (const char* text : refusedTexts)
+	{
+		reflect_test::scene::Node node;
+		CHECK_MESSAGE(!reflect::ReadJson(text, &node, *nodeType).m_IsOk, text);
+	}
+	reflect_test::scene::Node node;
+	CHECK(reflect::ReadJson("{\"m_Name\": \"\\ud83d\\ude00\\u0001\"}", &node, *nodeType).m_IsOk);
+	CHECK(node.m_Name == "\xf0\x9f\x98\x80\x01"); // U+1F600 in UTF-8, then the escaped control character
 }
 
 TEST_CASE("HotReloadReplacesTypes")
@@ -328,10 +427,16 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 	REQUIRE(FinalizeTestRegistry());
 	reflect_test::scene::Transform transform;
 	reflect_test::scene::Node node;
+	reflect_test::scene::Scene scene;
+	reflect_test::scene::PlotProbe probe;
+	reflect_test::scene::NarrowNumbers narrow;
 	const reflect::CommandLineTarget targets[] =
 	{
 		{ "t", "reflect_test::scene::Transform", &transform },
 		{ "n", "reflect_test::scene::Node", &node },
+		{ "s", "reflect_test::scene::Scene", &scene },
+		{ "p", "reflect_test::scene::PlotProbe", &probe },
+		{ "w", "reflect_test::scene::NarrowNumbers", &narrow },
 	};
 	const reflect::CommandLineAlias aliases[] = { { "scale", "t.scale" } };
 	const char* argv[] =
@@ -346,7 +451,13 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 						   "--n.name=hello",
 						   "--n.large-signed=-9000000000",
 						   "--n.precise=0.5",
-						   "--n.small-unsigned=65535" };
+						   "--n.small-unsigned=65535",
+						   "--n.large-unsigned=18446744073709551615",
+						   "--n.small-signed=-100",
+						   "--s.version=-7",
+						   "--p.count=4000000000",
+						   "--w.medium=-32768",
+						   "--w.tiny=+255" };
 	reflect::CommandLineResult result =
 		reflect::ParseCommandLine(TestRegistry(), static_cast<int>(std::size(argv)), argv, targets, aliases);
 	CHECK_MESSAGE(result.m_IsOk, result.m_Error);
@@ -360,6 +471,18 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 	CHECK(node.m_LargeSigned == -9000000000LL);
 	CHECK(node.m_Precise == 0.5);
 	CHECK(node.m_SmallUnsigned == 65535);
+	CHECK(node.m_LargeUnsigned == 18446744073709551615ULL);
+	CHECK(node.m_SmallSigned == -100);
+	CHECK(scene.m_Version == -7);
+	CHECK(probe.m_Count == 4000000000u);
+	CHECK(narrow.m_Medium == -32768);
+	CHECK(narrow.m_Tiny == 255);
+
+	// The smallest i64 has no positive counterpart.
+	const char* smallest[] = { "program", "--n.large-signed=-9223372036854775808" };
+	result = reflect::ParseCommandLine(TestRegistry(), 2, smallest, targets, aliases);
+	CHECK_MESSAGE(result.m_IsOk, result.m_Error);
+	CHECK(node.m_LargeSigned == std::numeric_limits<i64>::min());
 
 	// A bool flag without a value means true; an alias spells an old flag.
 	const char* second[] = { "program", "--n.is-visible", "--scale", "4" };
@@ -388,6 +511,13 @@ TEST_CASE("CommandLineReportsBadInput")
 	CHECK(!parse("--zzz.scale=1").m_IsOk); // unknown prefix
 	CHECK(!parse("--t.scale=0.001").m_IsOk); // below min = 0.01
 	CHECK(!parse("--t.scale=abc").m_IsOk); // not a number
+	CHECK(!parse("--t.scale=nan").m_IsOk); // NaN is outside every min / max
+	CHECK(!parse("--t.scale=1e39").m_IsOk); // does not fit f32
+	CHECK(!parse("--t.position.x=-1e39").m_IsOk); // the same without a min
+	CHECK(!parse("--n.large-unsigned= -1").m_IsOk); // a space before the sign
+	CHECK(!parse("--n.large-unsigned=+-1").m_IsOk); // two signs
+	CHECK(!parse("--n.large-signed=-9223372036854775809").m_IsOk); // below i64
+	CHECK(!parse("--n.small-signed=-").m_IsOk); // a sign alone
 	CHECK(!parse("--t.channel=purple").m_IsOk); // not an enum value
 	CHECK(!parse("--n.small-signed=200").m_IsOk); // does not fit i8
 	CHECK(!parse("--n.small-unsigned=-1").m_IsOk); // negative into unsigned
@@ -432,6 +562,14 @@ TEST_CASE("PlotStatsSendsTaggedNumericFields")
 	CHECK(hasName("reflect_test::scene::PlotProbe.m_Count"));
 	CHECK(hasName("reflect_test::scene::PlotProbe.m_Milliseconds"));
 	CHECK(!hasName("reflect_test::scene::PlotProbe.m_NotPlotted"));
+	CHECK(!hasName("reflect_test::scene::PlotProbe.m_Label")); // tagged, but not a number
+	REQUIRE(names.m_Series.size() == 3);
+	CHECK(names.m_Series[0].m_ValueType == reflect::TypeCode::U32);
+	CHECK(names.m_Series[0].m_Offset == offsetof(reflect_test::scene::PlotProbe, m_Count));
+	CHECK(names.m_Series[1].m_ValueType == reflect::TypeCode::F32);
+	CHECK(names.m_Series[1].m_Offset == offsetof(reflect_test::scene::PlotProbe, m_Milliseconds));
+	CHECK(names.m_Series[2].m_ValueType == reflect::TypeCode::BOOL);
+	CHECK(names.m_Series[2].m_Offset == offsetof(reflect_test::scene::PlotProbe, m_IsBusy));
 	// The same names are reused on the next call.
 	CHECK(reflect::PlotStats(names, *type, &probe) == 3);
 	CHECK(names.m_Names.size() == 3);

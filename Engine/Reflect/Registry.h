@@ -236,6 +236,13 @@ namespace reflect
 	i64 ReadEnum(const void* value, const TypeInfo& type);
 	void WriteEnum(void* value, const TypeInfo& type, i64 number);
 
+	// Range checks the loaders run before they store a number, so that loading never changes a value silently.
+	// An enum number is given as ReadEnum returns it; an 8-byte enum holds every bit pattern (unsigned values above the
+	// i64 range are negative there). WriteEnum itself keeps the low bytes and checks nothing.
+	bool DoesNumberFitEnum(const TypeInfo& type, i64 number);
+	// False for a finite number that an f32 would turn into infinity; infinity and NaN pass as they are.
+	bool DoesNumberFitF32(f64 number);
+
 	constexpr u64 TypeIdFromName(std::string_view qualifiedName)
 	{
 		return core::Fnv1a64(qualifiedName);

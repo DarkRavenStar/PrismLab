@@ -207,15 +207,13 @@ namespace reflect::tmpl
 		{
 			return ReadJsonBool(reader, value);
 		}
-		else if constexpr (std::is_floating_point_v<E>)
+		else if constexpr (std::is_same_v<E, f32>)
 		{
-			f64 number = 0;
-			if (!ReadJsonF64(reader, number))
-			{
-				return false;
-			}
-			value = static_cast<E>(number);
-			return true;
+			return ReadJsonF32(reader, value);
+		}
+		else if constexpr (std::is_same_v<E, f64>)
+		{
+			return ReadJsonF64(reader, value);
 		}
 		else if constexpr (std::is_integral_v<E> && std::is_signed_v<E>)
 		{

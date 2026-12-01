@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <new>
 #include <ostream>  // doctest prints std::string_view operands through std::ostream
 #include <string>
 #include <vector>
@@ -185,6 +186,83 @@ namespace
 
 		return schema;
 	}
+
+	// The root has one vector of a struct with no fields, so its elements cost no wire bytes.
+	std::vector<u8> MakeEmptyElementsSchema(u64 nameHash)
+	{
+		std::vector<u8> schema;
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 0); // root is type 0
+		AppendVarint(schema, 2); // two types
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 1); // one field
+		AppendU64(schema, nameHash);
+		schema.push_back(CONTAINER_VECTOR);
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 1); // of type 1
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 0); // no fields
+		return schema;
+	}
+
+	// Types: 0 (the root) a vector of type 1, type 1 a vector of type 2, type 2 a struct with no fields.
+	std::vector<u8> MakeNestedVectorsSchema(u64 outerNameHash, u64 innerNameHash)
+	{
+		std::vector<u8> schema;
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 0); // root is type 0
+		AppendVarint(schema, 3); // three types
+		const u64 nameHashes[] = { outerNameHash, innerNameHash };
+
+		for (u32 type = 0; type < 2; ++type)
+		{
+			schema.push_back(TYPE_STRUCT);
+			AppendVarint(schema, 1); // one field
+			AppendU64(schema, nameHashes[type]);
+			schema.push_back(CONTAINER_VECTOR);
+			schema.push_back(TYPE_STRUCT);
+			AppendVarint(schema, type + 1); // of the next type
+		}
+
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 0); // no fields
+		return schema;
+	}
+
+	// The root has one struct member of type `memberType`; type 1 has no fields. Type 0 as the member type is a struct
+	// that contains itself by value.
+	std::vector<u8> MakeStructMemberSchema(u32 memberType)
+	{
+		std::vector<u8> schema;
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 0); // root is type 0
+		AppendVarint(schema, 2); // two types
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 1); // one field
+		AppendU64(schema, 1); // a name no current field has
+		schema.push_back(CONTAINER_NONE);
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, memberType);
+		schema.push_back(TYPE_STRUCT);
+		AppendVarint(schema, 0); // no fields
+		return schema;
+	}
+
+	// Whether the JSON of `source` reads into `target`: what the binary reader refuses, JSON has to refuse too.
+	template <typename Source, typename Target>
+	bool CanReadAsJson(const Source& source, Target& target)
+	{
+		return reflect::ReadJson(ToJson(source), &target, TypeInfoOf<Target>()).m_IsOk;
+	}
+
+	// Stands for std::vector::resize when no memory is left.
+	void RefuseToGrow(void*, u64 count)
+	{
+		if (count > 0)
+		{
+			throw std::bad_alloc();
+		}
+	}
 }  // namespace
 
 TEST_CASE("binary: nested structs, arrays, vectors and strings round trip")
@@ -264,6 +342,39 @@ TEST_CASE("binary: the header carries the document version and the root type")
 	CHECK(result.m_Offset == bytes.size());
 }
 
+TEST_CASE("binary: the root type id in the header is informational")
+{
+	binary::IntegerValue source;
+	source.m_Value = 200;
+	std::vector<u8> bytes = ToBytes(source);
+
+	SUBCASE("a file of one type reads into another")
+	{
+		binary::ByteValue target;
+		CHECK(FromBytes(bytes, target) == reflect::BinaryStatus::OK);
+		CHECK(target.m_Value == 200);
+	}
+
+	SUBCASE("an id no type has")
+	{
+		// The id is the eight bytes before the payload size, at offset 16 of the header.
+		constexpr size_t ROOT_TYPE_ID_OFFSET = 16;
+
+		for (size_t i = 0; i < sizeof(u64); ++i)
+		{
+			bytes[ROOT_TYPE_ID_OFFSET + i] = 0xA5;
+		}
+
+		reflect::BinaryHeader header;
+		REQUIRE(reflect::ReadBinaryHeader(bytes, header) == reflect::BinaryStatus::OK);
+		CHECK(header.m_RootTypeId == 0xA5A5A5A5A5A5A5A5ull);
+
+		binary::IntegerValue target;
+		CHECK(FromBytes(bytes, target) == reflect::BinaryStatus::OK);
+		CHECK(target.m_Value == 200);
+	}
+}
+
 TEST_CASE("binary: transient fields are neither written nor read")
 {
 	binary::DocumentBefore source = MakeDocumentBefore();
@@ -334,6 +445,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = "12";
 		binary::IntegerValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::TYPE_MISMATCH);
+		CHECK(!CanReadAsJson(source, target));
 	}
 
 	SUBCASE("a value became a list")
@@ -341,6 +453,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		binary::IntegerValue source;
 		binary::ListValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::TYPE_MISMATCH);
+		CHECK(!CanReadAsJson(source, target));
 	}
 
 	SUBCASE("a number too large for the new type")
@@ -349,6 +462,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = 300;
 		binary::ByteValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
+		CHECK(!CanReadAsJson(source, target));
 	}
 
 	SUBCASE("a negative number into an unsigned type")
@@ -357,6 +471,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = -1;
 		binary::ByteValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
+		CHECK(!CanReadAsJson(source, target));
 	}
 
 	SUBCASE("a fraction into an integer")
@@ -365,6 +480,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = 1.5f;
 		binary::IntegerValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
+		CHECK(!CanReadAsJson(source, target));
 	}
 
 	SUBCASE("an enum value whose name was removed")
@@ -373,6 +489,51 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = binary::ModeBefore::ON;
 		binary::ModeRemovedValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::UNKNOWN_ENUM_VALUE);
+		CHECK(!CanReadAsJson(source, target));
+	}
+
+	SUBCASE("a number beyond the range of a narrower float")
+	{
+		binary::DoubleValue source;
+		source.m_Value = 1e39;
+		binary::FloatValue target;
+		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
+		CHECK(!CanReadAsJson(source, target));
+	}
+
+	SUBCASE("a stored integer that does not fit an enum")
+	{
+		binary::IntegerValue source;
+		binary::ModeBeforeValue target;
+
+		for (i32 refused : { 300, -1 })
+		{
+			source.m_Value = refused;
+			CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
+			CHECK(!CanReadAsJson(source, target));
+		}
+
+		source.m_Value = 2;
+		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::OK);
+		CHECK(target.m_Value == binary::ModeBefore::AUTO);
+	}
+
+	SUBCASE("an enum number that does not fit a narrower enum with the same numbers")
+	{
+		binary::ModeWideValue source;
+		source.m_Value = static_cast<binary::ModeWide>(300);
+		binary::ModeBeforeValue target;
+		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
+		CHECK(!CanReadAsJson(source, target));
+	}
+
+	SUBCASE("an enum number that does not fit a renumbered narrower enum")
+	{
+		binary::ModeAfterValue source;
+		source.m_Value = static_cast<binary::ModeAfter>(300);
+		binary::ModeBeforeValue target;
+		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
+		CHECK(!CanReadAsJson(source, target));
 	}
 }
 
@@ -383,6 +544,10 @@ TEST_CASE("binary: an enum number without a name is kept, as in JSON")
 	binary::ModeRemovedValue target;
 	CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::OK);
 	CHECK(static_cast<u8>(target.m_Value) == 200);
+
+	binary::ModeRemovedValue fromJson;
+	CHECK(CanReadAsJson(source, fromJson));
+	CHECK(static_cast<u8>(fromJson.m_Value) == 200);
 }
 
 TEST_CASE("binary: runs of packed structs round trip and fall back when a field changes")
@@ -459,6 +624,17 @@ TEST_CASE("binary: recursive types and structs with no fields")
 		REQUIRE(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::OK);
 		CHECK(readBack.m_Items.size() == 7);
 		CHECK(readBack.m_Tail == 99);
+	}
+
+	SUBCASE("empty structs do not become strings")
+	{
+		binary::HoldsEmpty source;
+		binary::HoldsStringItems readBack;
+		CHECK(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::OK); // nothing to convert
+
+		source.m_Items.resize(7);
+		CHECK(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::TYPE_MISMATCH);
+		CHECK(!CanReadAsJson(source, readBack));
 	}
 
 	SUBCASE("a short vector of large elements still reads")
@@ -545,58 +721,50 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 		binary::ListValue readBack;
 		CHECK(FromBytes(bytes, readBack) == reflect::BinaryStatus::TRUNCATED);
 		CHECK(readBack.m_Value.empty());
+
+		// The same hand-built file with a true count reads, so the format built here is the reader's.
+		std::vector<u8> goodPayload;
+		AppendVarint(goodPayload, 1);
+		goodPayload.insert(goodPayload.end(), { 5, 0, 0, 0 });
+		const std::vector<u8> goodBytes =
+			MakeFile(MakeOneFieldSchema(nameHash, CONTAINER_VECTOR, TYPE_U32, false), goodPayload);
+		REQUIRE(FromBytes(goodBytes, readBack) == reflect::BinaryStatus::OK);
+		CHECK(readBack.m_Value == std::vector<i32>{ 5 });
 	}
 
 	SUBCASE("a vector of empty wire elements that are large locally")
 	{
-		// Type 0 (the root): one vector field of type 1. Type 1: a struct with no fields, so its elements cost no wire
-		// bytes. Locally the element is 1 KiB, so 2^24 of them would be 16 GiB from a file of a few dozen bytes.
+		// Locally the element is 1 KiB, so 2^24 of them would be 16 GiB from a file of a few dozen bytes.
 		constexpr u64 ZERO_WIRE_ELEMENT_LIMIT = 1ull << 24;
 		const u64 nameHash = TypeInfoOf<binary::HoldsKilobytes>().m_Fields[0].m_NameHash;
-		std::vector<u8> schema;
-		schema.push_back(TYPE_STRUCT);
-		AppendVarint(schema, 0); // root is type 0
-		AppendVarint(schema, 2); // two types
-		schema.push_back(TYPE_STRUCT);
-		AppendVarint(schema, 1); // one field
-		AppendU64(schema, nameHash);
-		schema.push_back(CONTAINER_VECTOR);
-		schema.push_back(TYPE_STRUCT);
-		AppendVarint(schema, 1); // of type 1
-		schema.push_back(TYPE_STRUCT);
-		AppendVarint(schema, 0); // no fields
 		std::vector<u8> payload;
 		AppendVarint(payload, ZERO_WIRE_ELEMENT_LIMIT);
 
 		binary::HoldsKilobytes readBack;
-		CHECK(FromBytes(MakeFile(schema, payload), readBack) == reflect::BinaryStatus::MALFORMED);
+		CHECK
+		(
+			FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), payload), readBack) ==
+			reflect::BinaryStatus::MALFORMED
+		);
 		CHECK(readBack.m_Items.empty());
+
+		std::vector<u8> goodPayload;
+		AppendVarint(goodPayload, 3);
+		REQUIRE
+		(
+			FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), goodPayload), readBack) == reflect::BinaryStatus::OK
+		);
+		CHECK(readBack.m_Items.size() == 3);
 	}
 
 	SUBCASE("nested vectors that are each below the local limit and together above it")
 	{
-		// Types: 0 (the root) a vector of type 1, type 1 a vector of type 2, type 2 a struct with no fields. The second
-		// inner vector alone is exactly the limit; the first one and the outer one are already counted against it, so
-		// the read stops after allocating one small element.
+		// The second inner vector alone is exactly the limit; the first one and the outer one are already counted
+		// against it, so the read stops after allocating one small element.
 		constexpr u64 LOCAL_BYTE_LIMIT = 1ull << 30;
 		const u64 setsHash = TypeInfoOf<binary::HoldsKilobyteSets>().m_Fields[0].m_NameHash;
 		const u64 itemsHash = TypeInfoOf<binary::HoldsKilobytes>().m_Fields[0].m_NameHash;
-		std::vector<u8> schema;
-		schema.push_back(TYPE_STRUCT);
-		AppendVarint(schema, 0); // root is type 0
-		AppendVarint(schema, 3); // three types
-		const u64 nameHashes[] = { setsHash, itemsHash };
-		for (u32 type = 0; type < 2; ++type)
-		{
-			schema.push_back(TYPE_STRUCT);
-			AppendVarint(schema, 1); // one field
-			AppendU64(schema, nameHashes[type]);
-			schema.push_back(CONTAINER_VECTOR);
-			schema.push_back(TYPE_STRUCT);
-			AppendVarint(schema, type + 1); // of the next type
-		}
-		schema.push_back(TYPE_STRUCT);
-		AppendVarint(schema, 0); // no fields
+		const std::vector<u8> schema = MakeNestedVectorsSchema(setsHash, itemsHash);
 		std::vector<u8> payload;
 		AppendVarint(payload, 2); // two sets
 		AppendVarint(payload, 1);
@@ -606,12 +774,39 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 		CHECK(FromBytes(MakeFile(schema, payload), readBack) == reflect::BinaryStatus::MALFORMED);
 		REQUIRE(readBack.m_Sets.size() == 2);
 		CHECK(readBack.m_Sets[1].m_Items.empty());
+
+		std::vector<u8> goodPayload;
+		AppendVarint(goodPayload, 2); // two sets of one element each
+		AppendVarint(goodPayload, 1);
+		AppendVarint(goodPayload, 1);
+		REQUIRE(FromBytes(MakeFile(schema, goodPayload), readBack) == reflect::BinaryStatus::OK);
+		REQUIRE(readBack.m_Sets.size() == 2);
+		CHECK(readBack.m_Sets[1].m_Items.size() == 1);
 	}
 
 	SUBCASE("a struct containing itself by value")
 	{
-		const std::vector<u8> bytes = MakeFile(MakeOneFieldSchema(1, CONTAINER_NONE, TYPE_STRUCT, true), {});
 		binary::ListValue readBack;
-		CHECK(FromBytes(bytes, readBack) == reflect::BinaryStatus::MALFORMED);
+		CHECK(FromBytes(MakeFile(MakeStructMemberSchema(0), {}), readBack) == reflect::BinaryStatus::MALFORMED);
+		CHECK(FromBytes(MakeFile(MakeStructMemberSchema(1), {}), readBack) == reflect::BinaryStatus::OK);
+	}
+
+	SUBCASE("a vector that cannot be allocated")
+	{
+		// A copy of the type whose vector throws when it grows, as std::vector does when memory runs out.
+		const reflect::TypeInfo& listType = TypeInfoOf<binary::ListValue>();
+		reflect::FieldInfo field = listType.m_Fields[0];
+		reflect::VectorOperations operations = *field.m_VectorOperations;
+		operations.m_Resize = &RefuseToGrow;
+		field.m_VectorOperations = &operations;
+		reflect::TypeInfo refusingType = listType;
+		refusingType.m_Fields = &field;
+
+		binary::ListValue source;
+		source.m_Value = { 1, 2, 3 };
+		binary::ListValue readBack;
+		const reflect::BinaryReadResult result =
+			reflect::ReadBinary(ToBytes(source), &readBack, refusingType, core::HeapAllocator());
+		CHECK(result.m_Status == reflect::BinaryStatus::OUT_OF_MEMORY);
 	}
 }

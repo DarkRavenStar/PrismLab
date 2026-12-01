@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstring>
 #include <iterator>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -2619,6 +2620,41 @@ TEST_CASE("JobsDestroyWhileAJobSubmitsBlockingWork")
 #endif
 }
 
+// The narrow window of the case above, held open: the blocking lane has been told to stop while a submit still saw the
+// system as running. The job must run on the caller; pushed into the lane it would never run, and a Wait on it from a
+// blocking job would keep DestroyJobSystem from joining that thread.
+TEST_CASE("JobsSubmitBlockingIntoAStoppingLaneRunsOnTheCaller")
+{
+	const core::AssertHandler previousHandler = core::SetAssertHandler(CountAssert);
+	g_ReportedAssertCount.store(0);
+	{
+		jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 1 });
+		{
+			const std::lock_guard<std::mutex> lock(system.m_BlockingLane->m_Mutex);
+			system.m_BlockingLane->m_ShouldQuit = true;
+		}
+		std::thread::id ranOn;
+		jobs::Counter counter;
+		jobs::SubmitBlocking
+		(
+			system,
+			"late",
+			&counter,
+			[&ranOn]()
+			{
+				ranOn = std::this_thread::get_id();
+			}
+		);
+		CHECK(jobs::IsCounterDone(counter));
+		CHECK(ranOn == std::this_thread::get_id());
+		CHECK(system.m_BlockingLane->m_QueuedCount == 0);
+	}
+	core::SetAssertHandler(previousHandler);
+#if CORE_ASSERTS_ENABLED
+	CHECK(g_ReportedAssertCount.load() == 1u);
+#endif
+}
+
 // ---- Scratch slots (core::ScratchArenas indexed by CurrentScratchSlot) ----------------------------------------------
 namespace
 {
@@ -2873,8 +2909,12 @@ TEST_CASE("JobsFiberWaitWithAnOpenScratchScopeDoesNotPark")
 TEST_CASE("JobsQueueRowsShowQueuedJobs")
 {
 	constexpr u32 QUEUED_JOB_COUNT = 5;
-	jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 0 });
-	REQUIRE(system.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE);
+	// The queue type is named: the process default may be another one (PRISMLAB_JOB_POLICY=queue=spin).
+	jobs::JobSystem system({
+		.m_WorkerThreadCount = 1,
+		.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE,
+		.m_BlockingThreadCount = 0,
+	});
 	REQUIRE(system.m_Queues != nullptr);
 	std::atomic<bool> isHolderRunning{ false };
 	std::atomic<bool> shouldRelease{ false };

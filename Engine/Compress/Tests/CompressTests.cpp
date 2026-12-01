@@ -61,6 +61,55 @@ namespace
 	{ .m_Allocate = RefuseAllocate,
 														  .m_Resize = RefuseResize,
 														  .m_Free = IgnoreFree };
+
+	// An allocator that serves a number of allocations from the heap and then none: memory running out part way.
+	struct AllocationBudget
+	{
+		u32 m_AllocationsLeft = 0;
+	};
+
+	void* AllocateWithinBudget(void* context, u64 size, u64 alignment)
+	{
+		AllocationBudget& budget = *static_cast<AllocationBudget*>(context);
+		if (budget.m_AllocationsLeft == 0)
+		{
+			return nullptr;
+		}
+		--budget.m_AllocationsLeft;
+		return core::Allocate(core::HeapAllocator(), size, alignment);
+	}
+
+	void FreeToHeap(void*, void* memory, u64 size, u64 alignment)
+	{
+		core::Free(core::HeapAllocator(), memory, size, alignment);
+	}
+
+	const core::AllocatorFunctions BUDGET_FUNCTIONS =
+	{
+		.m_Allocate = AllocateWithinBudget,
+		.m_Resize = RefuseResize,
+		.m_Free = FreeToHeap,
+	};
+
+	core::Allocator BudgetAllocator(AllocationBudget& budget)
+	{
+		return core::Allocator{ .m_Context = &budget, .m_Functions = &BUDGET_FUNCTIONS };
+	}
+
+	// A frame of one block as large as the whole plain size, built by hand: the 20-byte header, the one table entry and no
+	// block bytes.
+	std::vector<u8> MakeFrameWithoutBlockBytes(u64 size, u32 blockSize, u32 recordedBlockBytes)
+	{
+		constexpr u32 ONE_BLOCK = 1;
+		std::vector<u8> frame(24, 0);
+		const u32 magic = FRAME_MAGIC;
+		std::memcpy(frame.data(), &magic, sizeof magic);
+		std::memcpy(frame.data() + 4, &size, sizeof size);
+		std::memcpy(frame.data() + 12, &blockSize, sizeof blockSize);
+		std::memcpy(frame.data() + 16, &ONE_BLOCK, sizeof ONE_BLOCK);
+		std::memcpy(frame.data() + 20, &recordedBlockBytes, sizeof recordedBlockBytes);
+		return frame;
+	}
 } // namespace
 
 TEST_CASE("RoundTripWithoutJobs")
@@ -213,6 +262,69 @@ TEST_CASE("DecompressIntoAnArrayReportsOutOfMemory")
 	core::Array<u8> restored(core::HeapAllocator());
 	REQUIRE(Decompress(packed.data(), packed.size(), {}, restored) == Status::OK);
 	CHECK((restored.m_Count == input.size() && std::memcmp(restored.m_Items, input.data(), input.size()) == 0));
+}
+
+// A frame whose table or blocks do not match its length is refused before the output is allocated: the refusing array
+// allocator would turn an attempt into OUT_OF_MEMORY.
+TEST_CASE("AFrameWithMissingBlocksIsCorruptBeforeAnyAllocation")
+{
+	constexpr u32 LARGE = MAX_BLOCK_SIZE;
+	const std::vector<u8> frames[] =
+	{
+		MakeFrameWithoutBlockBytes(LARGE, LARGE, 100), // the table promises bytes the frame does not hold
+		MakeFrameWithoutBlockBytes(LARGE, LARGE, 0), // an empty block is no zstd frame
+		MakeFrameWithoutBlockBytes(LARGE, LARGE * 2u, 0), // a block size Compress never writes
+	};
+	for (const std::vector<u8>& frame : frames)
+	{
+		core::Array<u8> refused(core::Allocator{ .m_Context = nullptr, .m_Functions = &REFUSING_FUNCTIONS });
+		CHECK(Decompress(frame.data(), frame.size(), {}, refused) == Status::CORRUPT);
+		CHECK(refused.m_Capacity == 0);
+	}
+}
+
+// The block buffers come from the passed allocator on the calling thread, so refusing any of them is a status.
+TEST_CASE("CompressReportsOutOfMemory")
+{
+	const std::vector<u8> noise = MakeNoise(4u << 20);
+	const CompressOptions options = { .m_Level = 1, .m_BlockSize = 65536 };
+	// The block buffer, the size table and the zstd context, in this order.
+	for (u32 allocationCount = 0; allocationCount < 3; ++allocationCount)
+	{
+		AllocationBudget budget{ .m_AllocationsLeft = allocationCount };
+		CompressOptions limited = options;
+		limited.m_Allocator = BudgetAllocator(budget);
+		std::vector<u8> packed;
+		CHECK(Compress(noise.data(), noise.size(), limited, packed) == Status::OUT_OF_MEMORY);
+	}
+
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+	CompressOptions tracked = options;
+	tracked.m_Allocator = core::TrackingAllocator(tracker);
+	std::vector<u8> packed;
+	REQUIRE(Compress(noise.data(), noise.size(), tracked, packed) == Status::OK);
+	// Noise does not shrink, so the block buffer alone is at least as large as the input.
+	CHECK(core::GetAllocationStats(tracker).m_PeakBytes >= noise.size());
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+}
+
+TEST_CASE("DecompressReportsOutOfMemoryNotCorrupt")
+{
+	const std::vector<u8> input = MakeShaderLikeBytes(100000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
+	// The table of block offsets, then the zstd context.
+	for (u32 allocationCount = 0; allocationCount < 2; ++allocationCount)
+	{
+		AllocationBudget budget{ .m_AllocationsLeft = allocationCount };
+		core::Array<u8> restored(core::HeapAllocator());
+		CHECK
+		(
+			Decompress(packed.data(), packed.size(), { .m_Allocator = BudgetAllocator(budget) }, restored) ==
+			Status::OUT_OF_MEMORY
+		);
+		CHECK(restored.m_Count == 0);
+	}
 }
 
 TEST_CASE("ZstdAllocatesThroughThePassedAllocator")

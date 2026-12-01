@@ -109,9 +109,10 @@ TEST_CASE("StressParallelForVisitsEveryItemOnceWithTheSerialChunkBounds")
 	for (u32 workers : STRESS_WORKER_COUNTS)
 	{
 		jobs::JobSystem system(workers);
-		std::vector<u64> out(ITEM_COUNT, 0);
+		// Atomic: if one chunk ran twice at the same time, plain counters could lose an update and hide it.
+		std::vector<std::atomic<u64>> out(ITEM_COUNT);
 		const u32 chunkCount = (ITEM_COUNT + ITEMS_PER_CHUNK - 1) / ITEMS_PER_CHUNK;
-		std::vector<u32> chunkRuns(chunkCount, 0);
+		std::vector<std::atomic<u32>> chunkRuns(chunkCount);
 		std::atomic<u32> badBounds{ 0 };
 		jobs::ParallelFor
 		(
@@ -126,10 +127,10 @@ TEST_CASE("StressParallelForVisitsEveryItemOnceWithTheSerialChunkBounds")
 				{
 					badBounds.fetch_add(1);
 				}
-				++chunkRuns[chunk]; // one writer per chunk index: a doubled chunk shows as 2
+				chunkRuns[chunk].fetch_add(1, std::memory_order_relaxed); // a doubled chunk shows as 2
 				for (u32 i = begin; i < end; ++i)
 				{
-					out[i] += ItemValue(i);
+					out[i].fetch_add(ItemValue(i), std::memory_order_relaxed);
 				}
 			}
 		);
@@ -137,12 +138,12 @@ TEST_CASE("StressParallelForVisitsEveryItemOnceWithTheSerialChunkBounds")
 		u32 wrong = 0;
 		for (u32 i = 0; i < ITEM_COUNT; ++i)
 		{
-			wrong += out[i] != ItemValue(i);
+			wrong += out[i].load() != ItemValue(i);
 		}
 		CHECK(wrong == 0);
-		for (u32 runs : chunkRuns)
+		for (const std::atomic<u32>& runs : chunkRuns)
 		{
-			CHECK(runs == 1);
+			CHECK(runs.load() == 1);
 		}
 	}
 }

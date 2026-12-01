@@ -156,8 +156,10 @@ So a thread waiting for a short frame job can pick up a long one and return late
 A job submitted here cannot be picked up that way.
 
 - `Wait` runs a background job only when the counter it waits on has one pending. A plain `Wait` never does, so the frame-critical path stays free of it.
+  Such a `Wait` takes the oldest job of the lane, which may be another caller's.
 - Workers take background jobs only when their ordinary pop failed.
-  At most `m_BackgroundWorkerLimit` run at once.
+  Idle workers run at most `m_BackgroundWorkerLimit` of them at once.
+  A `Wait` on a background counter runs its jobs outside that limit.
   The default is 75 percent of the workers, at least one and at most all but one.
   So ordinary jobs always find a worker.
 - A background job may `Submit`, `SubmitBackground` and `Wait`.

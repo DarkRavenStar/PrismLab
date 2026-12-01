@@ -2,6 +2,7 @@
 // Open-addressing intern table over a growing character buffer.
 #include "Core/Study/StringPool.h"
 
+#include <cstdint>
 #include <cstring>
 
 #include "Core/Hash.h"
@@ -148,6 +149,11 @@ namespace core
 			{
 				capacity = MAX_CHARACTER_BUFFER_SIZE;
 			}
+			// `text` may be a view into this buffer, which growing can move: keep its place and point at it again.
+			const uintptr_t bufferStart = reinterpret_cast<uintptr_t>(pool.m_Characters);
+			const uintptr_t textStart = reinterpret_cast<uintptr_t>(text.data());
+			const bool isTextInBuffer =
+				textStart >= bufferStart && textStart - bufferStart < pool.m_CharacterCapacity;
 			char* grown = static_cast<char*>
 			(
 				Reallocate(pool.m_Allocator, pool.m_Characters, pool.m_CharacterCapacity, capacity, 1)
@@ -155,6 +161,10 @@ namespace core
 			if (!grown)
 			{
 				return StringId{}; // the old buffer is still valid and still owned by the pool
+			}
+			if (isTextInBuffer)
+			{
+				text = std::string_view(grown + (textStart - bufferStart), text.size());
 			}
 			pool.m_Characters = grown;
 			pool.m_CharacterCapacity = static_cast<u32>(capacity);

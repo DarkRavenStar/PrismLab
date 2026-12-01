@@ -350,7 +350,7 @@ core::ComposeAffines(parent, children, childCount, worldOfChildren);          //
 
 core::TransformPoints(a, xs, ys, zs, count, outXs, outYs, outZs);            // struct-of-arrays points, may run in place
 core::TransformPoints(a, points, count, out);                                // Vec3 array
-core::Sphere bounds = core::TransformSphere(local, a);                       // centre moved, radius scaled by the largest axis scale
+core::Sphere bounds = core::TransformSphere(local, a);                       // centre moved, radius grown to cover the sphere
 core::TransformSpheres(locals, transforms, count, boundsOut);                // many spheres, one transform each
 core::Aabb box = core::TransformAabb(a, localBox);                           // enclosing box of the transformed box
 

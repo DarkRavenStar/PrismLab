@@ -136,13 +136,21 @@ namespace core
 				 a.m_Values[8] * p.x + a.m_Values[9] * p.y + a.m_Values[10] * p.z + a.m_Values[11] };
 	}
 
-	// Largest axis scale of the linear part: the factor a bounding sphere radius grows by.
+	// The factor a bounding sphere radius grows by: never less than the most the linear part lengthens any direction.
+	// With perpendicular axes (rotation and scale) it is the largest axis scale; under shear the longest axis is too small,
+	// so it takes the largest row sum of |column i . column j|, which bounds the square of that stretch (Gershgorin).
 	inline f32 MaxAxisScale(const Affine& a)
 	{
-		const f32 sx = Length({ a.m_Values[0], a.m_Values[4], a.m_Values[8] });
-		const f32 sy = Length({ a.m_Values[1], a.m_Values[5], a.m_Values[9] });
-		const f32 sz = Length({ a.m_Values[2], a.m_Values[6], a.m_Values[10] });
-		return std::fmax(sx, std::fmax(sy, sz));
+		const Vec3 x = { a.m_Values[0], a.m_Values[4], a.m_Values[8] };
+		const Vec3 y = { a.m_Values[1], a.m_Values[5], a.m_Values[9] };
+		const Vec3 z = { a.m_Values[2], a.m_Values[6], a.m_Values[10] };
+		const f32 xy = std::fabs(Dot(x, y));
+		const f32 xz = std::fabs(Dot(x, z));
+		const f32 yz = std::fabs(Dot(y, z));
+		const f32 boundX = Dot(x, x) + xy + xz;
+		const f32 boundY = xy + Dot(y, y) + yz;
+		const f32 boundZ = xz + yz + Dot(z, z);
+		return std::sqrt(std::fmax(boundX, std::fmax(boundY, boundZ)));
 	}
 
 	// Determinant of the linear (3x3) part. Negative when the transform mirrors space, which turns the winding of every triangle
@@ -672,18 +680,23 @@ namespace core
 			Transpose4x4(p0, p1, p2, p3);
 			f32 center[4];
 			Store(center, Add(Add(Add(p0, p1), p2), p3));
-			// Scale: lane c of (r0 * r0 + r1 * r1) + r2 * r2 is the squared length of column c of the linear part.
-			f32 lengths[4];
-			Store
-			(
-				lengths,
-				Sqrt
+			// Scale, as in MaxAxisScale: lane j of dots(i) is column j . column i of the linear part, and the row sums of
+			// their absolute values bound the squared stretch.
+			const auto dots = [&](u32 column)
+			{
+				return Add
 				(
-					Add(Add(Mul(rows.m_Row0, rows.m_Row0), Mul(rows.m_Row1, rows.m_Row1)),
-						Mul(rows.m_Row2, rows.m_Row2))
-				)
-			);
-			const f32 scale = std::fmax(lengths[0], std::fmax(lengths[1], lengths[2]));
+					Add
+					(
+						Mul(rows.m_Row0, Splat(a.m_Values[column])),
+						Mul(rows.m_Row1, Splat(a.m_Values[4 + column]))
+					),
+					Mul(rows.m_Row2, Splat(a.m_Values[8 + column]))
+				);
+			};
+			f32 bounds[4];
+			Store(bounds, Add(Add(Abs(dots(0)), Abs(dots(1))), Abs(dots(2))));
+			const f32 scale = std::sqrt(std::fmax(bounds[0], std::fmax(bounds[1], bounds[2])));
 			return { { center[0], center[1], center[2] }, s.m_Radius * scale };
 		}
 	}
@@ -863,6 +876,14 @@ namespace core
 	// per edited object, not per instance.
 	inline bool Inverse(const Mat4& m, Mat4& out)
 	{
+		// An infinite element passes the pivot test and can leave a finite, wrong result: refuse it first.
+		for (f32 value : m.m_Values)
+		{
+			if (!std::isfinite(value))
+			{
+				return false;
+			}
+		}
 		f64 work[4][8];
 		for (u32 row = 0; row < 4; ++row)
 		{

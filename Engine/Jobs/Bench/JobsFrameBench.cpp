@@ -427,16 +427,20 @@ namespace
 		return result;
 	}
 
+	// Empty for a list that holds anything but numbers and the commas between them.
 	std::vector<u32> ParseThreadCounts(const char* text)
 	{
 		std::vector<u32> counts;
 		while (*text != '\0')
 		{
-			counts.push_back(static_cast<u32>(std::strtoul(text, const_cast<char**>(&text), 10)));
-			if (*text == ',')
+			char* end = nullptr;
+			const u32 count = static_cast<u32>(std::strtoul(text, &end, 10));
+			if (end == text || (*end != ',' && *end != '\0'))
 			{
-				++text;
+				return {};
 			}
+			counts.push_back(count);
+			text = *end == ',' ? end + 1 : end;
 		}
 		return counts;
 	}
@@ -452,6 +456,11 @@ int main(int argc, char** argv)
 		if (!std::strcmp(argv[i], "--threads"))
 		{
 			threadCounts = ParseThreadCounts(argv[i + 1]);
+			if (threadCounts.empty())
+			{
+				std::printf("--threads takes numbers separated by commas, not '%s'\n", argv[i + 1]);
+				return 1;
+			}
 		}
 		else if (!std::strcmp(argv[i], "--frames"))
 		{

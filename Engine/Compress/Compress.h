@@ -5,8 +5,9 @@
 //   - Parallel work: the input is cut into independent blocks (CompressOptions::m_BlockSize); with a job system the blocks
 //     compress and decompress as parallel tasks of the caller's job system. The library's own thread pool is not compiled in
 //     (ZSTD_MULTITHREAD is off), so zstd starts no threads.
-//   - Memory: every zstd context allocates through CompressOptions::m_Allocator (ZSTD_customMem -> core::LibraryAllocator).
-//     With a job system the allocator must be thread-safe (the default, core::HeapAllocator(), is).
+//   - Memory: every zstd context allocates through CompressOptions::m_Allocator (ZSTD_customMem -> core::LibraryAllocator),
+//     and so do the temporary block buffer and tables, allocated by the calling thread. With a job system the allocator
+//     must be thread-safe (the default, core::HeapAllocator(), is).
 //   - Format: a small header and the blocks, see below. Blocks are independent, so the result is the same with or without a
 //     job system.
 // USAGE:
@@ -43,7 +44,8 @@ namespace compress
 		i32 m_Level = DEFAULT_LEVEL; // zstd level, 1 (fastest) to 19; clamped to what the library supports
 		u32 m_BlockSize = DEFAULT_BLOCK_SIZE; // clamped to MIN_BLOCK_SIZE .. MAX_BLOCK_SIZE; only used by Compress
 		jobs::JobSystem* m_Jobs = nullptr; // blocks run as parallel tasks on it; null = one after the other
-		core::Allocator m_Allocator = core::HeapAllocator(); // for zstd contexts; thread-safe when m_Jobs is set
+		// zstd contexts, temporaries; thread-safe when m_Jobs is set
+		core::Allocator m_Allocator = core::HeapAllocator();
 		u64 m_MaximumOutputBytes =
 			DEFAULT_MAXIMUM_OUTPUT_BYTES; // Decompress only: a larger recorded size is OUTPUT_TOO_LARGE
 	};
@@ -69,7 +71,7 @@ namespace compress
 	// checked against the frame and against m_MaximumOutputBytes before anything is allocated. On any status but OK, `out`
 	// is empty.
 	// The std::vector form keeps std::vector's allocation (out of memory throws inside the vector); use the core::Array form
-	// to get OUT_OF_MEMORY instead: it allocates through the array's own allocator.
+	// to get OUT_OF_MEMORY for the output too: it allocates through the array's own allocator.
 	[[nodiscard]] Status Decompress(
 		const void* frame,
 		u64 frameSize,

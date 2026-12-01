@@ -1249,9 +1249,13 @@ namespace jobs
 			job.m_Counter->m_PendingCount.fetch_add(1, std::memory_order_relaxed); // before the job is visible
 		}
 		BlockingJobQueue& lane = *system.m_BlockingLane;
+		bool isLaneStopping = false;
 		{
 			std::lock_guard<std::mutex> lock(lane.m_Mutex);
-			if (lane.m_QueuedCount != lane.m_Capacity)
+			// Destruction may have started since the check above. Under the lock the lane's own flag is exact: a job pushed
+			// after StopBlockingLane emptied the ring would never run, and a Wait on it would never end.
+			isLaneStopping = lane.m_ShouldQuit;
+			if (!isLaneStopping && lane.m_QueuedCount != lane.m_Capacity)
 			{
 				lane.m_Ring[(lane.m_Head + lane.m_QueuedCount) % lane.m_Capacity] = job;
 				++lane.m_QueuedCount;
@@ -1259,7 +1263,12 @@ namespace jobs
 				return;
 			}
 		}
-		// Full: plenty of blocking work is queued already; running this one here is correct and bounds memory.
+		CORE_ASSERT_MESSAGE
+		(
+			!isLaneStopping,
+			"SubmitBlocking while the JobSystem is being destroyed: Wait on your counters first"
+		);
+		// Full (plenty of blocking work is queued already; running this one here is correct and bounds memory) or stopping.
 		Job copy = job;
 		CallJobFunction(system, copy);
 		lane.m_ExecutedCount.fetch_add(1, std::memory_order_relaxed);

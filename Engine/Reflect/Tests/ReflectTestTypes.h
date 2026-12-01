@@ -81,7 +81,16 @@ namespace reflect_test
 			META_PROPERTY(plot)
 			bool m_IsBusy = false;
 			u32 m_NotPlotted = 5;
+			META_PROPERTY(plot) // tagged, but text is no series
 			std::string m_Label;
+		};
+
+		// The integer widths no other type here has as a plain member (command-line flags set plain members only).
+		META_STRUCT()
+		struct NarrowNumbers
+		{
+			i16 m_Medium = 0;
+			u8 m_Tiny = 0;
 		};
 
 		META_STRUCT()

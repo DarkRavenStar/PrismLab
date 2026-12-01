@@ -272,6 +272,37 @@ TEST_CASE("SimdTransformPointsMatchScalar")
 	}
 }
 
+TEST_CASE("TransformSphereCoversAShearedSphere")
+{
+	// A rotation of 45 degrees about Y under a parent that scales X by 2: the columns are no longer perpendicular and
+	// the longest one is 1.58, while the unit sphere reaches 2 along X.
+	Affine sheared = MakeAffine({ 0, 0, 0 }, PI * 0.25f, 1.0f);
+	for (u32 column = 0; column < 3; ++column)
+	{
+		sheared.m_Values[column] *= 2.0f;
+	}
+	const Sphere unit{ .m_Radius = 1.0f }; // at the origin
+	CHECK(TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
+	CHECK(scalar::TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
+	// Perpendicular axes keep the exact scale.
+	CHECK(TransformSphere(unit, MakeAffine({ 1, 2, 3 }, 0.7f, 3.0f)).m_Radius == doctest::Approx(3.0f));
+
+	// Any transform: no point of the sphere's surface ends up outside the result.
+	constexpr f32 ROUNDING_SLACK = 1.0001f;
+	RandomSource random;
+	for (u32 round = 0; round < ROUNDS; ++round)
+	{
+		const Affine a = RandomAffine(random);
+		const Sphere bounds = TransformSphere(unit, a);
+		for (u32 sample = 0; sample < 32; ++sample)
+		{
+			const Vec3 surface = Normalize(RandomVec3(random, 1.0f));
+			const Vec3 moved = TransformPoint(a, surface);
+			CHECK(Length(moved - bounds.m_Center) <= bounds.m_Radius * ROUNDING_SLACK);
+		}
+	}
+}
+
 TEST_CASE("SimdTransformSphereAndBatchMatchScalar")
 {
 	RandomSource random;

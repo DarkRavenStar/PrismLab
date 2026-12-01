@@ -10,8 +10,8 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
+#include <new>
 #include <thread>
 #include <vector>
 
@@ -23,9 +23,10 @@ namespace profile
 		// g_ZoneRecorder.m_Zones,[g_ZoneRecorder.m_ZoneCapacity] shows it.
 		struct RecordedZone
 		{
-			const char* m_Name;
-			u64 m_StartMicroseconds;
-			u64 m_DurationMicroseconds;
+			// Stored last, with release: a reader that sees a name sees the times too. Null in a slot not written yet.
+			std::atomic<const char*> m_Name{ nullptr };
+			u64 m_StartMicroseconds = 0;
+			u64 m_DurationMicroseconds = 0;
 		};
 
 		struct ZoneRecorder
@@ -141,8 +142,7 @@ namespace profile
 			return false;
 		}
 		ZoneRecorder& recorder = g_ZoneRecorder;
-		recorder.m_Zones =
-			static_cast<RecordedZone*>(std::calloc(zoneCapacity ? zoneCapacity : 1, sizeof(RecordedZone)));
+		recorder.m_Zones = new (std::nothrow) RecordedZone[zoneCapacity ? zoneCapacity : 1];
 		if (recorder.m_Zones == nullptr)
 		{
 			return false;
@@ -167,7 +167,7 @@ namespace profile
 		{
 			std::this_thread::yield();
 		}
-		std::free(recorder.m_Zones);
+		delete[] recorder.m_Zones;
 		recorder.m_Zones = nullptr;
 		recorder.m_ZoneCapacity = 0;
 		return true;
@@ -186,9 +186,10 @@ namespace profile
 		for (u32 i = 0; i < eventCount; ++i)
 		{
 			const RecordedZone& zone = recorder.m_Zones[i];
-			if (zone.m_Name != nullptr) // a slot taken but not written yet holds no name
+			const char* name = zone.m_Name.load(std::memory_order_acquire);
+			if (name != nullptr) // a slot taken but not written yet holds no name
 			{
-				durations.push_back(ZoneDuration{ .m_Name = zone.m_Name,
+				durations.push_back(ZoneDuration{ .m_Name = name,
 												  .m_DurationMicroseconds = zone.m_DurationMicroseconds });
 			}
 		}
@@ -289,9 +290,10 @@ namespace profile
 			const u64 slot = recorder.m_ZoneCount.fetch_add(1, std::memory_order_relaxed);
 			if (slot < recorder.m_ZoneCapacity)
 			{
-				recorder.m_Zones[slot] = RecordedZone{ .m_Name = name,
-													   .m_StartMicroseconds = startMicroseconds,
-													   .m_DurationMicroseconds = durationMicroseconds };
+				RecordedZone& zone = recorder.m_Zones[slot];
+				zone.m_StartMicroseconds = startMicroseconds;
+				zone.m_DurationMicroseconds = durationMicroseconds;
+				zone.m_Name.store(name, std::memory_order_release);
 			}
 			else
 			{
