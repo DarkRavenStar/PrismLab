@@ -18,19 +18,14 @@ THE SIX GROUPS (a blank line between groups, each sorted case-sensitively by pat
     reaches the same result. `--selftest` compares the two (it reads the IncludeCategories from .clang-format).
 
 WHAT IT CHANGES
-    1. `<Core/X.h>`, `<imgui.h>`, `<doctest/doctest.h>`, `<FileIo.h>` (tools/common) and `<X.category.inl>` become quoted.
+    1. `<Core/X.h>`, `<imgui.h>`, `<doctest/doctest.h>`, `<FileIo.h>` (tools/common) become quoted.
        Standard, C library, operating-system and SDK headers stay angled.
     2. A quoted-to-be include is NOT quoted when a file of that name exists next to the including file and is a different
        file than the include-root one (quoted includes look in the including file's folder first: `"Ui/X.h"` in
        Source/Render would find Source/Render/Ui/X.h instead of Engine/Ui/X.h). It stays angled and is counted as "shadowed".
-    3. Every run of include lines (blank lines inside a run allowed; a comment line, `#if`, `#define`, code, or a generated
-       include ends it) is regrouped, one blank line between groups. Trailing `// comments` travel with their line.
+    3. Every run of include lines (blank lines inside a run allowed; a comment line, `#if`, `#define` or code ends it) is regrouped, one blank line between groups. Trailing `// comments` travel with their line.
        A line inside a block comment, a raw string or a continued `//` comment is not an include: it is never quoted or moved,
        and it ends the run. An include line that opens such a comment keeps its position and is a run of its own.
-    4. Generated includes keep their position: a line that includes `*.systems.inl` or `*.access.inl` is a fixed point, it is
-       never moved and it ends the run like a comment does (they are placed after or before the tagged systems on purpose).
-       `*.category.inl` is quoted like the others, but, because it sits alone at the end of the header after a comment, stays
-       where it is for the same reason (a comment line before it ends the run; it is also a fixed point).
     Line endings and indentation are kept; files are read and written as UTF-8 without newline translation. A file that has
     includes and mixes CRLF and LF cannot be checked: it is not touched, it is reported, and --check and --apply fail.
     Not touched: ThirdParty/ and thirdparty/ folders, build folders, .git, .tooling, tools/metagen/tests and
@@ -68,7 +63,7 @@ ROOT = Path(__file__).resolve().parent.parent
 INCLUDE_ROOTS = ("Engine", "Source", "tools/common", ".")
 # Modules: the first path component of a project header (the folders directly under Engine/ and Source/).
 PROJECT_PREFIXES = (
-    "Core/", "Entities/", "Jobs/", "Reflect/", "Platform/", "Profile/", "Ui/", "Undo/", "Graph/", "Compress/", "Test/",
+    "Core/", "Jobs/", "Reflect/", "Platform/", "Profile/", "Ui/", "Undo/", "Graph/", "Compress/", "Test/",
     "App/", "Cli/", "Editor/", "Material/", "Render/", "Scene/",
 )
 # Vendored libraries included by a library path; quoted, group 4.
@@ -87,9 +82,6 @@ TOOLS_COMMON_HEADERS = ("CppScan.h", "FileIo.h", "ParallelFor.h")
 # Sorts first in its group: the Windows SDK headers (dbghelp.h, objbase.h ...) do not compile without it before them. The
 # .clang-format category for it has SortPriority 1 for the same reason.
 FIRST_ANGLED_HEADER = "windows.h"
-# Generated includes that are never moved (the tagged systems come after or before them on purpose).
-GENERATED_FIXED_SUFFIXES = (".systems.inl", ".access.inl", ".category.inl")
-GENERATED_QUOTE_SUFFIX = ".category.inl"
 # Folder names (any depth) that are never rewritten.
 SKIP_COMPONENTS = ("ThirdParty", "thirdparty", ".git", ".tooling", "node_modules")
 # Repository-relative prefixes (forward slashes) that are never rewritten: golden files and tool fixtures.
@@ -123,11 +115,7 @@ def is_project(path):
 
 def wants_quotes(path):
     """True for an angled include that names a project, vendored or tools/common header."""
-    return is_project(path) or is_third_party(path) or path in TOOLS_COMMON_HEADERS or path.endswith(GENERATED_QUOTE_SUFFIX)
-
-
-def is_fixed(path):
-    return path.endswith(GENERATED_FIXED_SUFFIXES)
+    return is_project(path) or is_third_party(path) or path in TOOLS_COMMON_HEADERS
 
 
 def group_of(angle, path):
@@ -160,12 +148,10 @@ class Stats:
         self.quoted = 0
         self.shadowed = []  # (file, include path, the file that would be found instead)
         self.mixed_eol = []
-        self.fixed_kept = 0
 
     def merge_counts(self, other):
         self.quoted += other.quoted
         self.shadowed += other.shadowed
-        self.fixed_kept += other.fixed_kept
 
 
 def shadow_of(root, rel_path, path):
@@ -226,7 +212,7 @@ def scan_includes(lines):
 
 
 def process(text, rel_path, root, stats):
-    """Returns the text with quoting and grouping applied. `stats` collects counts (quoted, shadowed, fixed)."""
+    """Returns the text with quoting and grouping applied. `stats` collects counts (quoted, shadowed)."""
     if "\r\n" in text and re.search(r"(?<!\r)\n", text):
         if any(INCLUDE_RE.match(line) for line in text.splitlines()):
             stats.mixed_eol.append(rel_path)
@@ -244,16 +230,15 @@ def process(text, rel_path, root, stats):
             out.append(lines[index])
             index += 1
             continue
-        fixed_start = is_fixed(match.group(3))
-        # collect a run: include lines and blank lines, ending at the last include of the run; a fixed include and an include
-        # that opens a comment are runs of their own
+        # collect a run: include lines and blank lines, ending at the last include of the run; an include that opens a
+        # comment is a run of its own
         run_end = index
-        if not fixed_start and not opens_comment:
+        if not opens_comment:
             probe = index
             while probe < len(lines):
                 probe_match, probe_in_comment = rows[probe]
                 if probe_match:
-                    if probe_in_comment or is_fixed(probe_match.group(3)):
+                    if probe_in_comment:
                         break
                     run_end = probe
                 elif probe_in_comment or lines[probe].strip() != "":
@@ -275,10 +260,7 @@ def process(text, rel_path, root, stats):
                 else:
                     stats.shadowed.append((rel_path, path, shadow.relative_to(root).as_posix()))
             includes.append(Include(m.group(1), angle, path, m.group(4)))
-        if fixed_start:
-            stats.fixed_kept += 1
-            out.extend(inc.text() for inc in includes)
-        elif len(includes) < 2:
+        if len(includes) < 2:
             out.extend(inc.text() for inc in includes)
         else:
             own_found = False  # clang-format takes the first include with the file's stem as the main one, later ones are ordinary
@@ -347,8 +329,7 @@ def run_tree(root, only, apply, verbose=True):
 
 def print_summary(stats, apply):
     print(f"{stats.files_changed} files {'changed' if apply else 'would change'}, {stats.quoted} includes quoted, "
-          f"{len(stats.shadowed)} left angled because a same-named file sits next to the includer, "
-          f"{stats.fixed_kept} generated includes kept in place")
+          f"{len(stats.shadowed)} left angled because a same-named file sits next to the includer")
     for rel, path, found in stats.shadowed:
         print(f"  shadowed: {rel}: <{path}> would find {found}")
     for rel in stats.mixed_eol:
@@ -437,12 +418,6 @@ def selftest():
         process('#include <Ui/Panel.h>\n#include <Core/Hash.h>\n', "Source/Render/Renderer.cpp", root, shadow_stats)
         if len(shadow_stats.shadowed) != 1 or shadow_stats.quoted != 1:
             failures.append(f"shadow: {shadow_stats.shadowed} quoted {shadow_stats.quoted}")
-        # generated includes: .systems.inl and .access.inl stay in place and end a run; .category.inl is quoted, not moved
-        generated = ('#include <Entities/Entity.h>\n#include <b>\n#include "X.access.inl"\n#include <a>\n#include <c>\n'
-                     '#include <Scene/Y.category.inl>\n#include <Core/Z.h>\n')
-        expect("generated", run(generated, "Source/Render/Renderer.cpp"),
-               '#include <b>\n\n#include "Entities/Entity.h"\n#include "X.access.inl"\n#include <a>\n#include <c>\n'
-               '#include "Scene/Y.category.inl"\n#include "Core/Z.h"\n')
         # line endings: CRLF kept, a mixed file is left alone
         expect("crlf", run("#include <b>\r\n#include <a>\r\n", "a.h"), "#include <a>\r\n#include <b>\r\n")
         mixed_stats = Stats()

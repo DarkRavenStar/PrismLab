@@ -16,7 +16,6 @@
 #include <set>
 #include <thread>
 
-#include "AccessCheck.h"
 #include "FileIo.h"
 #include "Metagen.h"
 #include "ParallelFor.h"
@@ -28,8 +27,7 @@ namespace metagen
 
 	namespace
 	{
-		constexpr std::string_view CACHE_MAGIC =
-			"metagen-cache 4";  // 4: entries carry the access facts of their systems (access checks)
+		constexpr std::string_view CACHE_MAGIC = "metagen-cache 5";
 		constexpr size_t PARALLEL_MIN_FILES = 4; // below this, thread start-up costs more than it saves
 
 		uint64_t Mix(uint64_t hash)
@@ -58,59 +56,14 @@ namespace metagen
 		{
 			std::string m_QualifiedName;
 			uint32_t m_Line = 0;
-			bool m_IsComponent = false; // an entity store component (IsComponent): listed in <target>.components.natvis
 			std::string
 				m_HlslSource; // the generated HLSL text of an .Hlsl struct (the HlslSource attribute); empty for other types
 		};
-
-		// In the cache manifest a component's qualified name is written after this mark (no C++ name starts with it).
-		constexpr char CACHE_COMPONENT_MARK = '@';
 
 		// The HLSL text of a type goes on the line after it, `\t\t<text>`, with its newlines written as this character (the text
 		// has none of it).
 		constexpr char CACHE_NEWLINE_MARK = '\x1f';
 		constexpr std::string_view CACHE_HLSL_PREFIX = "\t\t";
-
-		// The access facts of a SYSTEMS input (AccessCheck.h) follow its entry line, one line each, fields separated by tabs:
-		//   \t@system <line> <namespace> <name>        \t@designator <key> <value>        \t@entry <list> <type> <member>
-		// A field never holds a tab or a newline in practice (they are identifiers and designator values as written); one that does is
-		// written with these two stand-ins so the line stays one line.
-		constexpr std::string_view CACHE_SYSTEM_PREFIX = "\t@system\t";
-		constexpr std::string_view CACHE_DESIGNATOR_PREFIX = "\t@designator\t";
-		constexpr std::string_view CACHE_ENTRY_PREFIX = "\t@entry\t";
-		constexpr char CACHE_TAB_MARK = '\x1e';
-
-		std::string EscapeCacheField(std::string text)
-		{
-			std::replace(text.begin(), text.end(), '\t', CACHE_TAB_MARK);
-			std::replace(text.begin(), text.end(), '\n', CACHE_NEWLINE_MARK);
-			return text;
-		}
-
-		std::string UnescapeCacheField(std::string text)
-		{
-			std::replace(text.begin(), text.end(), CACHE_TAB_MARK, '\t');
-			std::replace(text.begin(), text.end(), CACHE_NEWLINE_MARK, '\n');
-			return text;
-		}
-
-		// Splits the text after a prefix into exactly `count` tab-separated fields; false when there are fewer.
-		bool SplitCacheFields(std::string_view text, size_t count, std::vector<std::string>& fields)
-		{
-			fields.clear();
-			for (size_t i = 0; i + 1 < count; ++i)
-			{
-				const size_t tab = text.find('\t');
-				if (tab == std::string_view::npos)
-				{
-					return false;
-				}
-				fields.push_back(UnescapeCacheField(std::string(text.substr(0, tab))));
-				text.remove_prefix(tab + 1);
-			}
-			fields.push_back(UnescapeCacheField(std::string(text)));
-			return true;
-		}
 
 		std::string HlslSourceOf(const TypeDeclaration& type)
 		{
@@ -130,8 +83,6 @@ namespace metagen
 			uint64_t m_Size = 0;
 			int64_t m_LastWriteTime = 0;
 			std::vector<CachedType> m_Types;
-			std::vector<SystemFacts>
-				m_SystemFacts; // SYSTEMS inputs: what the access checks need, so an unchanged file is not parsed again
 		};
 
 		struct Job
@@ -139,16 +90,9 @@ namespace metagen
 			std::string m_Input;
 			std::string m_Stem;
 			std::string m_Output;
-			// HEADERS input of a COMPONENTS run: <out-dir>/category/<include path without extension>.category.inl, and the path
-			// the header writes to include it (relative to that category folder, a public include folder of the target).
-			std::string m_CategoryOutput;
-			std::string m_CategoryInclude;
-			// SYSTEMS input: <out-dir>/<stem>.access.inl, the access structs the file includes before its systems.
-			std::string m_AccessOutput;
 			std::string m_IncludePath;
 			std::string m_Source; // shown in generated comments: include path
 			bool m_IsTable = false;
-			bool m_IsSystems = false; // a --systems input: //[[meta::system]] tags, output <stem>.systems.inl
 			uint64_t m_Size = 0;
 			int64_t m_Time = 0;
 			bool m_IsCacheHit = false;
@@ -159,7 +103,6 @@ namespace metagen
 			bool m_WasParsed = false;
 			int m_WriteResult = 0; // 1 written (or stale in --check), 0 unchanged
 			std::string m_Messages;
-			std::string m_Warnings; // printed whether or not the job succeeded (component suffixes)
 		};
 
 		uint64_t OptionsSeed(const RunOptions& options)
@@ -169,7 +112,6 @@ namespace metagen
 			key += options.m_Target;
 			key += '|';
 			key += options.m_IncludeRoot;
-			key += options.m_EmitComponents ? "|components" : "";
 			return Fnv1a64(key);
 		}
 
@@ -204,7 +146,6 @@ namespace metagen
 			{
 				job.m_IsCacheHit = true; // touched, not changed
 				job.m_NewEntry.m_Types = found->second.m_Types;
-				job.m_NewEntry.m_SystemFacts = found->second.m_SystemFacts;
 				return;
 			}
 			job.m_WasParsed = true;
@@ -219,80 +160,9 @@ namespace metagen
 				}
 				return;
 			}
-			if (job.m_IsSystems)
-			{
-				// The checks across files need every table, so the facts they read are cached with the entry (a hit does not parse).
-				for (const SystemDeclaration& system : model.m_Systems)
-				{
-					job.m_NewEntry.m_SystemFacts.push_back(FactsOf(system));
-				}
-			}
-			// A file is either a header of reflected types (HEADERS) or a file of systems (SYSTEMS): the outputs differ (a compiled
-			// .meta.cpp against an .inl the file itself includes), and CMake must know each output's name before metagen runs.
-			if (job.m_IsSystems && !model.m_Types.empty())
-			{
-				job.m_Succeeded = false;
-				job.m_Messages = job.m_Input + ":" + std::to_string(model.m_Types.front().m_Line) +
-					":1: error: tagged types belong in a HEADERS input; this SYSTEMS input may only hold meta::system tags\n";
-				return;
-			}
-			if (!job.m_IsSystems && !model.m_Systems.empty())
-			{
-				job.m_Succeeded = false;
-				job.m_Messages = job.m_Input + ":" + std::to_string(model.m_Systems.front().m_Line) +
-					":1: error: meta::system tags are read from SYSTEMS inputs only (metagen_target(... SYSTEMS <file>))\n";
-				return;
-			}
-			// entity store markers: in a COMPONENTS run the category constants go to <include path>.category.inl, which the header itself
-			// includes as its last line, so every file that sees the types sees the constants (Engine/Entities/ComponentCategory.h).
 			for (const TypeDeclaration& type : model.m_Types)
 			{
-				if (type.m_EntityCategory.empty())
-				{
-					continue;
-				}
-				if (job.m_CategoryOutput.empty())
-				{
-					// Not a COMPONENTS run (a build without the entity store): the marker tags the struct for reflection only, and the
-					// header guards its #include of the category file the same way (Source/Scene/Transform.h).
-					break;
-				}
-				if (text.find(job.m_CategoryInclude) == std::string::npos)
-				{
-					job.m_Succeeded = false;
-					job.m_Messages = job.m_Input + ":" + std::to_string(type.m_Line) +
-						":1: error: a header with entity store markers includes its generated category constants as its last line: "
-						"#include \"" +
-						job.m_CategoryInclude + "\"\n";
-					return;
-				}
-				break;
-			}
-			// Access-struct systems: their structs go to <stem>.access.inl, which the file includes before its systems.
-			for (const SystemDeclaration& system : model.m_Systems)
-			{
-				const std::string include = job.m_Stem + ".access.inl";
-				if (system.IsAccessStruct() && text.find(include) == std::string::npos)
-				{
-					job.m_Succeeded = false;
-					job.m_Messages = job.m_Input + ":" + std::to_string(system.m_Line) +
-						":1: error: a file with .AccessStruct = true systems includes their structs before them: #include \"" +
-						include + "\"\n";
-					return;
-				}
-			}
-			for (const TypeDeclaration& type : model.m_Types)
-			{
-				job.m_NewEntry.m_Types.push_back({ type.QualifiedName(),
-												   type.m_Line,
-												   options.m_EmitComponents && IsComponent(type),
-												   HlslSourceOf(type) });
-				const std::string warning = ComponentSuffixWarning(type);
-				if (!warning.empty())
-				{
-					job.m_Warnings +=
-						job.m_Input + ":" + std::to_string(type.m_Line) + ":1: warning: " + warning + "\n";
-				}
+				job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line, HlslSourceOf(type) });
 			}
 			EmitOptions emit;
 			emit.m_Variant = options.m_Variant;
@@ -300,33 +170,15 @@ namespace metagen
 			emit.m_IncludePath = job.m_IncludePath;
 			emit.m_Stem = job.m_Stem;
 			emit.m_SourcePath = job.m_Source;
-			emit.m_EmitComponents = options.m_EmitComponents;
 			std::string out;
 			{
 				METAGEN_ZONE("emit");
-				out = job.m_IsSystems ? EmitSystemsFile(model, emit) : EmitFile(model, emit);
+				out = EmitFile(model, emit);
 			}
 			{
 				// Own block: Tracy allows one zone per scope (its ZoneScopedN declares a fixed variable name).
 				METAGEN_ZONE("write if changed");
 				job.m_WriteResult = WriteIfChanged(job.m_Output, out, options.m_IsCheckOnly);
-				if (job.m_WriteResult >= 0 && !job.m_CategoryOutput.empty())
-				{
-					std::error_code ec;
-					if (!options.m_IsCheckOnly)
-					{
-						fs::create_directories(fs::path(job.m_CategoryOutput).parent_path(), ec);
-					}
-					const int categoryWrite =
-						WriteIfChanged(job.m_CategoryOutput, EmitCategoryFile(model, emit), options.m_IsCheckOnly);
-					job.m_WriteResult = categoryWrite < 0 ? categoryWrite : std::max(job.m_WriteResult, categoryWrite);
-				}
-				if (job.m_WriteResult >= 0 && !job.m_AccessOutput.empty())
-				{
-					const int accessWrite =
-						WriteIfChanged(job.m_AccessOutput, EmitAccessFile(model, emit), options.m_IsCheckOnly);
-					job.m_WriteResult = accessWrite < 0 ? accessWrite : std::max(job.m_WriteResult, accessWrite);
-				}
 			}
 			if (job.m_WriteResult < 0)
 			{
@@ -385,43 +237,6 @@ namespace metagen
 					lastEntry->m_Types.back().m_HlslSource = std::move(source);
 					continue;
 				}
-				if (lastEntry != nullptr && line.substr(0, CACHE_SYSTEM_PREFIX.size()) == CACHE_SYSTEM_PREFIX)
-				{
-					std::vector<std::string> fields;
-					if (SplitCacheFields(line.substr(CACHE_SYSTEM_PREFIX.size()), 3, fields))
-					{
-						SystemFacts facts;
-						facts.m_Line = static_cast<uint32_t>(std::strtoul(fields[0].c_str(), nullptr, 10));
-						facts.m_Namespace = std::move(fields[1]);
-						facts.m_Name = std::move(fields[2]);
-						lastEntry->m_SystemFacts.push_back(std::move(facts));
-					}
-					continue;
-				}
-				if (lastEntry != nullptr && !lastEntry->m_SystemFacts.empty() &&
-					line.substr(0, CACHE_DESIGNATOR_PREFIX.size()) == CACHE_DESIGNATOR_PREFIX)
-				{
-					std::vector<std::string> fields;
-					if (SplitCacheFields(line.substr(CACHE_DESIGNATOR_PREFIX.size()), 2, fields))
-					{
-						lastEntry->m_SystemFacts.back().m_Designators.push_back({ std::move(fields[0]),
-																				  std::move(fields[1]) });
-					}
-					continue;
-				}
-				if (lastEntry != nullptr && !lastEntry->m_SystemFacts.empty() &&
-					line.substr(0, CACHE_ENTRY_PREFIX.size()) == CACHE_ENTRY_PREFIX)
-				{
-					std::vector<std::string> fields;
-					if (SplitCacheFields(line.substr(CACHE_ENTRY_PREFIX.size()), 3, fields))
-					{
-						lastEntry->m_SystemFacts.back().m_Entries.push_back
-						(
-							{ std::move(fields[0]), std::move(fields[1]), std::move(fields[2]) }
-						);
-					}
-					continue;
-				}
 				if (!line.empty() && line[0] == '\t' && lastEntry != nullptr)
 				{
 					// \t<line> <qualified name>: a tagged type of the entry above
@@ -431,11 +246,7 @@ namespace metagen
 					if (std::sscanf(typeText.c_str(), "%u %n", &declaredLine, &typeConsumed) == 1 && typeConsumed > 0)
 					{
 						std::string name = typeText.substr(static_cast<size_t>(typeConsumed));
-						const bool isComponent = !name.empty() && name[0] == CACHE_COMPONENT_MARK;
-						lastEntry->m_Types.push_back
-						(
-							{ isComponent ? name.substr(1) : name, declaredLine, isComponent, {} }
-						);
+						lastEntry->m_Types.push_back({ std::move(name), declaredLine, {} });
 					}
 					continue;
 				}
@@ -535,64 +346,6 @@ namespace metagen
 					continue;
 				}
 				job.m_Output = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".meta.cpp"));
-				if (options.m_EmitComponents && !job.m_IsTable)
-				{
-					// The include path without its extension (Scene/Entity/EntityComponents), or the plain file stem for a header
-					// outside the include root; Cmake/Metagen.cmake applies the same rule.
-					std::string base =
-						job.m_IncludePath == job.m_Input ? fs::path(job.m_Input).stem().string() : job.m_IncludePath;
-					const size_t dot = base.find_last_of('.');
-					const size_t slash = base.find_last_of('/');
-					if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
-					{
-						base.resize(dot);
-					}
-					job.m_CategoryInclude = base + ".category.inl";
-					job.m_CategoryOutput =
-						NormalizePath(fs::path(options.m_OutputDirectory) / "category" / job.m_CategoryInclude);
-				}
-			}
-			// SYSTEMS inputs: <stem>.systems.inl, named by the plain stem (Cmake/Metagen.cmake uses the same rule); two of them with
-			// one stem, or one file listed both as a header and as a systems file, is an error.
-			std::set<std::string> systemStemsSeen;
-			for (const std::string& input : options.m_SystemInputs)
-			{
-				Job job;
-				const fs::path absolutePath = fs::absolute(input, ec).lexically_normal();
-				job.m_Input = NormalizePath(absolutePath);
-				job.m_IsSystems = true;
-				job.m_Stem = MakeIdentifier(absolutePath.stem().string());
-				std::string include = job.m_Input;
-				if (!includeRoot.empty())
-				{
-					const fs::path relativePath = absolutePath.lexically_relative(includeRoot);
-					if (!relativePath.empty() && relativePath.native()[0] != '.')
-					{
-						include = relativePath.generic_string();
-					}
-				}
-				job.m_IncludePath = include;
-				job.m_Source = include;
-				bool isListedTwice = !systemStemsSeen.insert(job.m_Stem).second;
-				for (const Job& other : jobs)
-				{
-					isListedTwice |= other.m_Input == job.m_Input;
-				}
-				if (isListedTwice)
-				{
-					std::fprintf
-					(
-						stderr,
-						"%s: error: output name '%s.systems.inl' is already used, or the file is also a HEADERS input\n",
-						job.m_Input.c_str(),
-						job.m_Stem.c_str()
-					);
-					exitCode = 2;
-					continue;
-				}
-				job.m_Output = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".systems.inl"));
-				job.m_AccessOutput = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".access.inl"));
-				jobs.push_back(std::move(job));
 			}
 			return jobs;
 		}
@@ -614,8 +367,7 @@ namespace metagen
 						owner = &job;
 					}
 				}
-				const bool isNamed = owner != nullptr &&
-					(owner->m_Output == output || owner->m_CategoryOutput == output || owner->m_AccessOutput == output);
+				const bool isNamed = owner != nullptr && owner->m_Output == output;
 				if (!isNamed)
 				{
 					std::fprintf
@@ -667,13 +419,7 @@ namespace metagen
 			{
 				continue;
 			}
-			for (const std::string* output : { &job.m_Output, &job.m_CategoryOutput, &job.m_AccessOutput })
-			{
-				if (!output->empty())
-				{
-					std::fprintf(to, "%s\t%s\n", job.m_Input.c_str(), output->c_str());
-				}
-			}
+			std::fprintf(to, "%s\t%s\n", job.m_Input.c_str(), job.m_Output.c_str());
 		}
 		return exitCode;
 	}
@@ -744,9 +490,7 @@ namespace metagen
 			}
 			job.m_Size = static_cast<uint64_t>(entry.file_size(ec));
 			job.m_Time = static_cast<int64_t>(entry.last_write_time(ec).time_since_epoch().count());
-			job.m_OutputExists = existingOutputs.count(job.m_Output) != 0 &&
-				(job.m_CategoryOutput.empty() || fs::exists(fs::path(job.m_CategoryOutput), ec)) &&
-				(job.m_AccessOutput.empty() || existingOutputs.count(job.m_AccessOutput) != 0);
+			job.m_OutputExists = existingOutputs.count(job.m_Output) != 0;
 			ec.clear();
 			auto found = cache.find(job.m_Input);
 			if (found != cache.end() && found->second.m_Size == job.m_Size &&
@@ -837,13 +581,11 @@ namespace metagen
 		// Serial: report, registry, cache, depfile, stamp.
 		bool cacheChanged = false;
 		std::vector<std::string> stems;
-		std::vector<std::string> systemStems; // in SYSTEMS order (registration order), not sorted
 		for (const Job& job : jobs)
 		{
-			(job.m_IsSystems ? systemStems : stems).push_back(job.m_Stem);
+			stems.push_back(job.m_Stem);
 			stats.m_CacheHits += job.m_IsCacheHit ? 1 : 0;
 			stats.m_ParsedCount += job.m_WasParsed ? 1 : 0;
-			std::fputs(job.m_Warnings.c_str(), stderr);
 			if (!job.m_Succeeded)
 			{
 				std::fputs(job.m_Messages.c_str(), stderr);
@@ -866,46 +608,6 @@ namespace metagen
 		}
 		cacheChanged |= cache.size() != jobs.size();
 		std::sort(stems.begin(), stems.end());
-		// Serial: the checks across systems (AccessCheck.h). The components of the target come from the cached facts of its
-		// headers; without --components no set is known and the unknown-component check (PL0003) is skipped.
-		{
-			std::set<std::string> knownComponents;
-			for (const Job& job : jobs)
-			{
-				for (const CachedType& type : job.m_NewEntry.m_Types)
-				{
-					if (type.m_IsComponent)
-					{
-						knownComponents.insert(type.m_QualifiedName);
-					}
-				}
-			}
-			const std::set<std::string>* known =
-				options.m_EmitComponents && !knownComponents.empty() ? &knownComponents : nullptr;
-			std::vector<SystemAccess> tables;
-			for (const Job& job : jobs)
-			{
-				if (!job.m_Succeeded)
-				{
-					continue;
-				}
-				for (const SystemFacts& system : job.m_NewEntry.m_SystemFacts)
-				{
-					tables.push_back(BuildSystemAccess(system, job.m_Input, known));
-				}
-			}
-			const std::vector<Diag> diags = CheckAccess(tables);
-			for (const Diag& diag : diags)
-			{
-				std::fprintf(stderr, "%s\n", FormatDiag(diag).c_str());
-				stats.m_AccessDiagnostics.push_back(FormatDiag(diag));
-			}
-			if (HasError(diags))
-			{
-				++stats.m_Errors;
-				exitCode = 2;
-			}
-		}
 		const std::string registryPath =
 			NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".registry.meta.cpp"));
 		const int registryWrite = [&]
@@ -914,47 +616,10 @@ namespace metagen
 			return WriteIfChanged
 			(
 				registryPath,
-				EmitRegistry(options.m_Target, stems, options.m_EmitComponents, systemStems),
+				EmitRegistry(options.m_Target, stems),
 				options.m_IsCheckOnly
 			);
 		}();
-		if (options.m_EmitComponents && registryWrite >= 0)
-		{
-			// The debugger view of the archetypes of this target's components (every file's, parsed this run or cached).
-			std::vector<ComponentName> components;
-			for (const Job& job : jobs)
-			{
-				for (const CachedType& type : job.m_NewEntry.m_Types)
-				{
-					if (type.m_IsComponent)
-					{
-						components.push_back({ type.m_QualifiedName, Fnv1a32(type.m_QualifiedName) });
-					}
-				}
-			}
-			std::sort
-			(
-				components.begin(),
-				components.end(),
-				[](const ComponentName& a, const ComponentName& b)
-				{
-					return a.m_QualifiedName < b.m_QualifiedName;
-				}
-			);
-			const std::string natvisPath =
-				NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".components.natvis"));
-			const int natvisWrite =
-				WriteIfChanged(natvisPath, EmitComponentNatvis(options.m_Target, components), options.m_IsCheckOnly);
-			if (natvisWrite < 0)
-			{
-				std::fprintf(stderr, "%s: error: cannot write file\n", natvisPath.c_str());
-				exitCode = 2;
-			}
-			else if (natvisWrite == 1)
-			{
-				++stats.m_WrittenCount;
-			}
-		}
 		if (!options.m_HlslHeader.empty() && registryWrite >= 0)
 		{
 			// Every .Hlsl struct of this target (parsed this run or cached), one shader include. Written only when the bytes change.
@@ -1040,26 +705,9 @@ namespace metagen
 				text += line;
 				text += job.m_Input;
 				text += '\n';
-				for (const SystemFacts& system : job.m_NewEntry.m_SystemFacts)
-				{
-					text += std::string(CACHE_SYSTEM_PREFIX) + std::to_string(system.m_Line) + '\t' +
-						EscapeCacheField(system.m_Namespace) + '\t' + EscapeCacheField(system.m_Name) + '\n';
-					for (const Attribute& designator : system.m_Designators)
-					{
-						text += std::string(CACHE_DESIGNATOR_PREFIX) + EscapeCacheField(designator.m_Key) + '\t' +
-							EscapeCacheField(designator.m_Value) + '\n';
-					}
-					for (const SystemAccessEntry& entry : system.m_Entries)
-					{
-						text += std::string(CACHE_ENTRY_PREFIX) + EscapeCacheField(entry.m_List) + '\t' +
-							EscapeCacheField(entry.m_Type) + '\t' + EscapeCacheField(entry.m_Member) + '\n';
-					}
-				}
 				for (const CachedType& type : job.m_NewEntry.m_Types)
 				{
-					text += '\t' + std::to_string(type.m_Line) + ' ' +
-						(type.m_IsComponent ? std::string(1, CACHE_COMPONENT_MARK) : std::string()) +
-						type.m_QualifiedName + '\n';
+					text += '\t' + std::to_string(type.m_Line) + ' ' + type.m_QualifiedName + '\n';
 					if (!type.m_HlslSource.empty())
 					{
 						std::string source = type.m_HlslSource;

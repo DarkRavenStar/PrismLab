@@ -120,7 +120,7 @@ IncludeCategories:
     SortPriority: 2
   - Regex: '^"((SDL3|MaterialXCore|MaterialXFormat|MaterialXGenShader|MaterialXGenHlsl|MaterialXGenMsl|MaterialXGenGlsl|doctest|tracy|tinyexr|stb|cgltf|dfdutils|offset_allocator)/|(imgui|mimalloc|meshoptimizer|ktx|volk|vk_mem_alloc|stb_truetype|miniz|mikktspace|bc7enc|bc7decomp|rgbcx|astcenc|zstd|xxhash|msdfgen|ft2build|cgltf|tinyexr|offset_allocator)\.(h|hpp)")'
     Priority: 3
-  - Regex: '^"(Core|Entities|Jobs|Reflect|Platform|Profile|Ui|Undo|Graph|Compress|Test|App|Cli|Editor|Material|Render|Scene)/'
+  - Regex: '^"(Core|Jobs|Reflect|Platform|Profile|Ui|Undo|Graph|Compress|Test|App|Cli|Editor|Material|Render|Scene)/'
     Priority: 5
   - Regex: '^".*"$'
     Priority: 4

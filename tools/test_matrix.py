@@ -3,8 +3,8 @@
 """Build and test one row (or every row) of the option matrix, tools/matrix.tsv.
 
 WHAT IT IS FOR
-    The CMake options and compile-time switches (allocator mode, heap, profiler, SIMD fallback, entity store layers, precompiled
-    header, component-type cap, job queue locks and method variants, metagen variants, scene backend, build type) each change real code paths.
+    The CMake options and compile-time switches (allocator mode, heap, profiler, SIMD fallback, job queue locks and
+    method variants, metagen variants, build type) each change real code paths.
     One ctest of the default build covers only the defaults, so each row of tools/matrix.tsv sets several of them and
     configures, builds and tests the whole tree again in build/matrix/<name>.
 

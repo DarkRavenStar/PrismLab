@@ -3,7 +3,7 @@
 # Both the real name and the ALIAS name are listed. Every add_library target must be listed here or in `unlayered` below:
 # tools/check_layers.py fails on a target in neither, so a new library cannot skip the dependency rule by being forgotten.
 # Executables and tests are not libraries and are not checked.
-# Layer meaning: 0 core, 1 profile, 2 jobs, 3 reflect / undo / compress / entities, 4 graph / ui, 5 material / render_core / render_import, 6 render_gpu / render_ui / scene,
+# Layer meaning: 0 core, 1 profile, 2 jobs, 3 reflect / undo / compress, 4 graph / ui, 5 material / render_core / render_import, 6 render_gpu / render_ui / scene,
 # 7 editor / cli. docs/ARCHITECTURE.md shows the same table as a diagram.
 
 # Libraries that carry no layer: vendored third-party code, test and benchmark support. They are named so that a forgotten
@@ -54,8 +54,6 @@ unlayered = [
 "engine::undo" = 3
 "engine_compress" = 3
 "engine::compress" = 3
-"engine_entities" = 3
-"engine::entities" = 3
 "engine_graph" = 4
 "engine::graph" = 4
 "engine_ui" = 4

@@ -188,7 +188,7 @@ namespace reflect
 	const TypeInfo* FindType(const Registry& registry, std::string_view qualifiedName);
 
 	// The layout hash of a reflected struct (core::LayoutHashBegin / LayoutHashField over size, alignment and each field's name,
-	// spelled type and offset): the same number metagen writes into the struct's entity store component row, when it has one.
+	// spelled type and offset).
 	u64 LayoutHashOf(const TypeInfo& type);
 	const TypeInfo* FindTypeById(const Registry& registry, u64 id);
 	const FieldInfo* FindField(const TypeInfo& type, std::string_view name);

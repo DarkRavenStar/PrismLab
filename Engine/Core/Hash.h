@@ -54,8 +54,7 @@ namespace core
 	// Layout hash of a struct: its size and alignment, then for each field in declaration order its name, its type as
 	// spelled in the header (the element type for containers) and its byte offset. Two builds give the same number exactly
 	// when those agree, so a saved file can tell whether the struct it was written with is the one reading it.
-	// Built in two places that must agree: metagen's generated component rows (entities::ComponentRow::m_LayoutHash, computed by
-	// the compiler from sizeof / alignof / offsetof) and reflect::LayoutHashOf (from a reflected TypeInfo at run time).
+	// reflect::LayoutHashOf computes it from a reflected TypeInfo at run time.
 	constexpr u64 LayoutHashBegin(u64 size, u64 alignment)
 	{
 		return Fnv1a64Number(alignment, Fnv1a64Number(size, FNV1A_64_OFFSET_BASIS));

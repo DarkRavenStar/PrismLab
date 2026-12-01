@@ -30,8 +30,6 @@
 // a value of the wrong type fails to compile in the generated file. Tags reach the type tables as the same string
 // attributes as the macro form (`Serialize = true` stores key `Serialize`, value `true`); Skip, Transient and
 // Type = "Alias" map onto the macro flags `skip`, `transient` and `type = Alias`. Grammar and rules: tools/metagen/README.md.
-// entity store components are not tagged here: they carry the markers ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON()
-// (Engine/Entities/ComponentCategory.h), whose arguments are the designators of meta::Struct below.
 #pragma once
 
 #define META_STRUCT(...)
@@ -50,10 +48,6 @@ namespace meta
 		bool HlslStructured =
 			false; // an element of a StructuredBuffer, not a constant buffer: 4-byte packing, no 16-byte rows (Hlsl = true too)
 		const char* DebugName = "";
-		// entity store markers only: the type is also a plain value of non-entity store code, so metagen --lint-components does not report it
-		// held in a variable or created outside a creation call (positional initialisers are still reported). The value
-		// says why, e.g. "the DOD scene's transform rows".
-		const char* CreationLintExempt = "";
 	};
 
 	struct Enum

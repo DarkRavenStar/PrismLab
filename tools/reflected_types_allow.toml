@@ -13,16 +13,6 @@ allow = [
     "Engine/Jobs/JobSystem.h:JobSystemDesc",
     # The undo tree's recording argument: pointers to static domain and type tables, built in code per change.
     "Engine/Undo/UndoHistory.h:ChangeDesc",
-    # Engine/Entities set-up records: names as std::string vectors, function pointers, world pointers; built in code, never edited.
-    "Engine/Entities/Schedule.h:StageDesc",
-    "Engine/Entities/StructuralChange.h:FlushStats",
-    "Engine/Entities/SystemInfo.h:SystemDesc",
-    "Engine/Entities/SystemInfo.h:DebugOptions",
-    "Engine/Entities/SystemRaw.h:RawSystemDesc",
-    "Engine/Entities/World.h:WorldDesc",
-    # The entity store scene backend's creation record and extraction counters (entity handles, renderer handles).
-    "Source/Scene/Entity/EntityScene.h:ObjectDesc",
-    "Source/Scene/Entity/EntityScene.h:ExtractStats",
     "Engine/Jobs/JobSystem.h:JobStats",
     "Engine/Reflect/Json.h:JsonOptions",
     "Engine/Ui/Canvas.h:CanvasOptions",

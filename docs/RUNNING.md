@@ -91,7 +91,7 @@ python -I tools/scene_screenshots.py --compilers msvc                           
 ```
 
 `--after N` renders N frames before the picture is taken (default 8).
-`--open` takes `palette`, `search`, `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `schedule`, `schedule-timeline`, `schedule-history` (builds with the entity store scene backend), `stress`, `stress-3d` or `stress-viewport`.
+`--open` takes `palette`, `search`, `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d` or `stress-viewport`.
 The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
 
 ## Editor flags

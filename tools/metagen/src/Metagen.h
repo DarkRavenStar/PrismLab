@@ -22,8 +22,6 @@ namespace metagen
 	// Bump when the generated output changes for the same input: it is part of every cache key.
 	constexpr std::string_view TOOL_VERSION = "metagen 1.7.0"; // 1.7.0: typed record tables (@schema, TypedRecords.cpp)
 	// 1.6.0: --hlsl-header (every .Hlsl struct as one shader include), .HlslStructured, the cache keeps HlslSource
-	// 1.5.0: ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON() markers, <stem>.category.inl
-	// 1.4.0: entities::ComponentRow::m_LayoutHash (LAYOUT_HASH_<id>)
 	// 1.3.0: reflect::TypeKind -> TypeCode, ContainerKind -> ContainerType, ValueKind -> MetaValueType
 
 	// Which runtime the generated code targets (tools/metagen/RUNTIME_VARIANTS.md compares both).
@@ -89,9 +87,6 @@ namespace metagen
 		std::string m_UnderlyingType; // enums: the explicit underlying type, "" if none
 		std::vector<Attribute> m_Attributes;
 		std::vector<TagCheck> m_TagChecks; // from comment tags
-		// The entity store marker above the struct (Engine/Entities/ComponentCategory.h): "" when there is none, else "DATA"
-		// (ENTITIES_COMPONENT), "TAG" (ENTITIES_TAG) or "SINGLETON" (ENTITIES_SINGLETON), the name of the entities::ComponentCategory value.
-		std::string m_EntityCategory;
 		uint32_t m_HlslSize =
 			0; // size of the HLSL constant buffer struct in bytes (a multiple of 16); 0: not an Hlsl struct
 		std::vector<FieldDeclaration> m_Fields;
@@ -130,60 +125,6 @@ namespace metagen
 		uint32_t m_Line = 0;
 	};
 
-	// entity store systems: a free function tagged //[[meta::system[.Stage = ..., ...]]] (SYSTEMS inputs only, see EmitSystemsFile).
-	// The parser records each parameter's kind from its spelling and keeps the type text; it does not look inside an
-	// Access<...>: the compiler turns the declared types into rows (entities::Definition::ComponentRows(), Engine/Entities/Access.h).
-	enum class SystemParamType : uint8_t
-	{
-		ENTITY, // entities::Entity<D>: the iterated row, one call per entity
-		QUERY, // entities::Query<D>
-		ARCHETYPE_VIEW, // entities::ArchetypeView<D>: one call per chunk
-		CHUNK_COLUMNS, // entities::ChunkColumns<D>: one call per chunk, span form
-		WORLD_VIEW, // entities::WorldView<D>
-		COMMANDS, // entities::Commands
-		SINGLETON, // R& (write) or const R& (read): a world singleton
-		ACCESS_STRUCT, // const <System>Row&: the struct metagen generates from .AccessStruct = true (one call per row)
-	};
-
-	struct SystemParam
-	{
-		SystemParamType m_Type = SystemParamType::SINGLETON;
-		std::string
-			m_TypeText; // the type as written, without const and &: "entities::Entity<entities::Access<entities::Write<Position>>>"
-		bool m_IsWrite = false; // SINGLETON: R& rather than const R&
-	};
-
-	// One entry of an access-struct system (.AccessStruct = true): `.Write = { PositionComponent }` gives { "Write",
-	// "PositionComponent", "Position" }, the member `row.Write.Position`. m_List is the designator: Read, Write, Has, Without,
-	// OptRead, OptWrite, OptHas, Add, Remove, ReadSingleton or WriteSingleton; `.Destroy = true` gives { "Destroy", "", "" }.
-	struct SystemAccessEntry
-	{
-		std::string m_List;
-		std::string m_Type; // as written, resolved in the system's namespace
-		std::string
-			m_Member; // the member of its group in <System>Row: the type's last name without its suffix; "" for Has / Without / Destroy
-	};
-
-	struct SystemDeclaration
-	{
-		std::string m_Name; // unqualified function name
-		std::string m_Namespace; // named namespaces only ("scene"); an anonymous namespace adds nothing
-		std::vector<Attribute> m_Designators; // .Stage = "Update" -> { "Stage", "\"Update\"" }, values as written
-		std::vector<SystemParam> m_Params;
-		std::vector<SystemAccessEntry> m_AccessEntries; // .AccessStruct = true: the lists, in designator order
-		uint32_t m_Line = 0;
-
-		bool IsAccessStruct() const
-		{
-			return !m_Params.empty() && m_Params[0].m_Type == SystemParamType::ACCESS_STRUCT;
-		}
-
-		std::string QualifiedName() const
-		{
-			return m_Namespace.empty() ? m_Name : m_Namespace + "::" + m_Name;
-		}
-	};
-
 	struct Diagnostic
 	{
 		uint32_t m_Line = 0;
@@ -195,7 +136,6 @@ namespace metagen
 	{
 		std::vector<TypeDeclaration> m_Types;
 		std::vector<RecordDeclaration> m_Records;
-		std::vector<SystemDeclaration> m_Systems;
 		std::vector<Diagnostic> m_Diagnostics;
 	};
 
@@ -235,48 +175,13 @@ namespace metagen
 		std::string m_IncludePath; // what the generated file writes in #include "..."
 		std::string m_Stem; // file stem made into an identifier
 		std::string m_SourcePath; // for comments and record source info
-		bool m_EmitComponents =
-			false; // --components: entity store component rows (Engine/Entities/ComponentRow.h) for marked components
 	};
 
 	// Generated <stem>.meta.cpp text for one parsed file.
 	std::string EmitFile(const FileModel& model, const EmitOptions& options);
 
-	// Generated <stem>.access.inl text for one SYSTEMS file: the <System>Row struct of every system tagged
-	// .AccessStruct = true, with a static_assert on the category of each listed type. The file includes it before its systems.
-	// Written for every SYSTEMS file, also without such systems, so CMake knows the name.
-	std::string EmitAccessFile(const FileModel& model, const EmitOptions& options);
-
-	// Generated <include path>.category.inl text for one header of a COMPONENTS run: the entities::COMPONENT_CATEGORY constant
-	// of every marked type and a static_assert that it is an aggregate (created as T{ .member = value }). The header
-	// includes it as its last line. Written for every header of the run, also without markers, so CMake knows the name.
-	std::string EmitCategoryFile(const FileModel& model, const EmitOptions& options);
-
-	// Generated <stem>.systems.inl for a SYSTEMS input: per tagged system a chunk function, a RawParam table and an
-	// AddSystemRaw call, and MetaRegisterSystemsFile_<target>_<stem>(entities::Schedule&) registering them in file order.
-	// The input .cpp includes it at its end, so the chunk functions call the systems directly (inlined, file-local systems work).
-	std::string EmitSystemsFile(const FileModel& model, const EmitOptions& options);
-
-	// Generated <target>.registry.meta.cpp: one function calling every file's registration function, and with
-	// `emitComponents` also MetaRegisterComponents_<target>(entities::World&) calling every file's component rows, and with
-	// `systemStems` also MetaRegisterSystems_<target>(entities::Schedule&) calling every systems file's function in order.
-	std::string EmitRegistry(
-		std::string_view target,
-		const std::vector<std::string>& stems,
-		bool emitComponents = false,
-		const std::vector<std::string>& systemStems = {}
-	);
-
-	// One component of a target, for the debugger view of a COMPONENTS run.
-	struct ComponentName
-	{
-		std::string m_QualifiedName;
-		uint32_t m_Id = 0;
-	};
-
-	// Generated <target>.components.natvis: the Visual Studio view of entities::Archetype with one typed array per component
-	// column of this target's components (the column's id picks the type).
-	std::string EmitComponentNatvis(std::string_view target, const std::vector<ComponentName>& components);
+	// Generated <target>.registry.meta.cpp: one function calling every file's registration function.
+	std::string EmitRegistry(std::string_view target, const std::vector<std::string>& stems);
 
 	// One .Hlsl struct for the shader include: its qualified C++ name and the generated HLSL text (the HlslSource attribute).
 	struct HlslStruct
@@ -300,31 +205,6 @@ namespace metagen
 		return hash;
 	}
 
-	// 32-bit FNV-1a (same as core::Fnv1a32): the entity store component id of a qualified name (Engine/Entities/ComponentRow.h).
-	constexpr uint32_t Fnv1a32(std::string_view text, uint32_t hash = 0x811c9dc5u)
-	{
-		for (char c : text)
-		{
-			hash = (hash ^ static_cast<uint8_t>(c)) * 0x01000193u;
-		}
-		return hash;
-	}
-
-	// True for a struct marked ENTITIES_COMPONENT() or ENTITIES_TAG(): in a COMPONENTS run it gets an entity store component row.
-	// ENTITIES_SINGLETON() types get only their category constant (a singleton has no row).
-	bool IsComponent(const TypeDeclaration& type);
-
-	// The naming rule of entity store types (Engine/Entities/README.md, "Components"): the marker is the truth and the name carries the
-	// category as a suffix, ...Component for ENTITIES_COMPONENT(), ...Tag for ENTITIES_TAG(), ...Singleton for ENTITIES_SINGLETON().
-	// Returns "" when `type` follows it, else the warning text; the driver prints it as `path:line:1: warning:` and the run
-	// still succeeds.
-	std::string ComponentSuffixWarning(const TypeDeclaration& type);
-
-	// True for a type whose only tag is an entity store marker without designators (ENTITIES_COMPONENT(), not ENTITIES_COMPONENT(.Inspect =
-	// true)): it gets its category constant and, as a component, a row, but no reflection table (its field types need not
-	// be reflected).
-	bool IsMarkerOnly(const TypeDeclaration& type);
-
 	// Fast 64-bit content hash for the cache (8 bytes per step; not FNV, which is one byte per step).
 	uint64_t HashBytes(const void* data, size_t size, uint64_t seed);
 
@@ -332,8 +212,6 @@ namespace metagen
 	struct RunOptions
 	{
 		std::vector<std::string> m_Inputs; // headers (.h/.hpp/...) and .meta files
-		std::vector<std::string>
-			m_SystemInputs; // --systems: files with //[[meta::system]] tags (usually the .cpp defining them)
 		std::string m_OutputDirectory;
 		std::string m_Target = "metagen";
 		std::string m_IncludeRoot; // inputs under this folder are included relative to it; others by absolute path
@@ -343,7 +221,6 @@ namespace metagen
 		unsigned m_JobCount = 0; // 0 = hardware threads
 		bool m_UseCache = true;
 		bool m_IsCheckOnly = false; // write nothing; exit code 1 when an output would change
-		bool m_EmitComponents = false; // --components: entity store component rows and <target>.components.natvis
 		std::string
 			m_HlslHeader; // --hlsl-header: when set, every .Hlsl struct of the inputs is written there as HLSL (a shader include)
 		bool m_IsVerbose = false;
@@ -352,41 +229,6 @@ namespace metagen
 		std::vector<std::pair<std::string, std::string>> m_ExpectedOutputs;
 	};
 
-	// --lint-components (LintComponents.cpp): entity store components are created only as designated values handed to a creation call.
-	struct MarkedType
-	{
-		std::string m_Namespace; // "scene" or ""
-		std::string m_Name; // "LightComponent"
-		bool m_IsCreationLintExempt = false; // .CreationLintExempt = "<why>": also a plain value of non-entity store code
-
-		std::string Qualified() const
-		{
-			return m_Namespace.empty() ? m_Name : m_Namespace + "::" + m_Name;
-		}
-	};
-
-	struct ComponentLintOptions
-	{
-		std::vector<std::string> m_MarkedHeaders; // --marked: headers with entity store markers (the types the rules apply to)
-		std::vector<std::string>
-			m_CreationCalls; // --creation-call: more function names that take a new component value
-		std::vector<std::string> m_Files; // the files to check
-		std::string m_Stamp; // touched when nothing was found (CMake OUTPUT)
-	};
-
-	// The marked types of one parsed header.
-	std::vector<MarkedType> CollectMarkedTypes(const FileModel& model);
-
-	// The findings in one file's text (line, column, message ending in [rule]).
-	std::vector<Diagnostic> LintComponentCreation(
-		std::string_view text,
-		const std::vector<MarkedType>& marked,
-		const std::vector<std::string>& creationCalls
-	);
-
-	// The whole pass: prints `file:line:column: error: ...` per finding; 0 clean, 1 findings, 2 unreadable input.
-	int RunComponentLint(const ComponentLintOptions& options);
-
 	struct RunStats
 	{
 		uint32_t m_FileCount = 0;
@@ -394,15 +236,12 @@ namespace metagen
 		uint32_t m_ParsedCount = 0;
 		uint32_t m_WrittenCount = 0;
 		uint32_t m_Errors = 0;
-		std::vector<std::string>
-			m_AccessDiagnostics; // the formatted lines of the checks across systems (AccessCheck.h), errors and warnings
 		double m_Seconds = 0.0;
 	};
 
 	// Returns 0 on success, 1 when --check found a stale output, 2 on errors (printed to stderr).
 	int Run(const RunOptions& options, RunStats& stats);
 
-	// --list-outputs: prints "<input>\t<output file>" for every file a run with these options would write per input (the .meta.cpp or
-	// .systems.inl, plus the category and access files), without reading or writing anything. Returns 0, or 2 on a naming error.
+	// --list-outputs: prints "<input>\t<output file>" for every file a run with these options would write per input.
 	int ListOutputs(const RunOptions& options, std::FILE* to);
 } // namespace metagen

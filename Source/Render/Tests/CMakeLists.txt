@@ -14,7 +14,7 @@ if(PRISMLAB_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(
         NAME prismlab_render_natvis
-        COMMAND "${Python3_EXECUTABLE}" -I "${ENGINE_DIR}/Entities/Tests/Generated/check_natvis.py"
+        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_natvis.py"
                 "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/FrameGraph/framegraph.natvis"
                 "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/scenetables.natvis"
     )

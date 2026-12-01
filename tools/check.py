@@ -101,9 +101,9 @@ GLTF_SAMPLES_TEST = "^prismlab_render_tests$"  # the ctest entry that holds the 
 GLTF_SAMPLES_NOT_EXERCISED = "sample-model import not exercised"  # the line that test prints without the variable
 GLTF_SAMPLES_PROOF = "Box/glTF-Binary/Box.glb: ok"  # the line it prints for the first model that imported
 # Tests registered with a program that is no target and without ${CMAKE_TEST_LAUNCHER}, so they run without the memory cap: the
-# natvis checks, the configure test of Engine/Reflect and the entity store compile-fail builds.
-UNCAPPED_TESTS = re.compile(r"^(engine_core_natvis|engine_entities_natvis|engine_entities_generated_natvis|engine_jobs_natvis|prismlab_render_natvis"
-                            r"|engine_reflect_requires_metagen|entities_compile_fail_\w+)$")
+# natvis checks and the configure test of Engine/Reflect.
+UNCAPPED_TESTS = re.compile(r"^(engine_core_natvis|engine_jobs_natvis|prismlab_render_natvis"
+                            r"|engine_reflect_requires_metagen)$")
 MIMALLOC_FOLDER = ROOT / "thirdparty" / "mimalloc"
 
 
