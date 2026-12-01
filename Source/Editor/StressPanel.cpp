@@ -304,7 +304,12 @@ namespace editor
 		panel.m_Scene = render::StressScene{};
 		const u32 count = STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex];
 		const f64 startMs = NowMs();
-		render::CreateStressScene(panel.m_Scene, { .m_InstanceCount = count }, DEFAULT_ASPECT);
+		render::CreateStressScene(
+			panel.m_Scene,
+			{ .m_InstanceCount = count },
+			DEFAULT_ASPECT,
+			panel.m_Context.m_Allocator
+		);
 		panel.m_BuildMs = static_cast<f32>(NowMs() - startMs);
 		panel.m_MapBounds = MeasureMapBounds(panel.m_Scene.m_SourceInstances);
 		panel.m_BuiltInstanceCount = count;

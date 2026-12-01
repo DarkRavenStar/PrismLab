@@ -15,7 +15,7 @@ The Python scripts run with `python -I` (isolated mode), so nothing from the cur
 ## metagen: the code generator
 
 `metagen` reads tags in C++ headers (`META_STRUCT`, `META_ENUM`, `META_PROPERTY`, or `//[[meta::struct[...]]]` comments) and records in `.meta` files, and writes the reflection tables that [Engine/Reflect](../Engine/Reflect/README.md) loads at run time.
-The same description then drives the inspector, JSON and binary documents, undo, command-line flags, entity store component rows and the material node catalogue.
+The same description then drives the inspector, JSON and binary documents, undo, command-line flags and the material node catalogue.
 
 You normally never run it by hand: the build does, through one CMake call per target.
 

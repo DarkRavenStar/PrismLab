@@ -115,7 +115,7 @@ struct Token
 //   Group 6: project headers, quoted, relative to the include root of Engine/ or Source/: "Core/Assert.h".
 //   Only standard, C library, operating system and SDK headers are angled; project and third-party headers are always quoted.
 //   A #if block, a #define, a comment line or code ends a run of includes; every run is sorted on its own.
-//   Includes of metagen output (*.systems.inl, *.access.inl, *.category.inl) keep their place: the tagged code comes before or after them on purpose.
+//   Includes of generated metagen output keep their place: the tagged code comes before or after them on purpose.
 //   The block at the top of this file (std, then same-folder) is an example.
 //   The block in CodingStandard.cpp (own header, std, same-folder) is another.
 // Checked by: tools/include_order.py --check (angle to quote and the groups) and clang-format (grouping, sort, own header first).
@@ -220,63 +220,6 @@ enum class UiColor : u8
     BORDER,
 };
 // BAD ->  enum class Role : u8 { BG, TXT, BRD };
-
-// [naming.entities.verb] One verb per structural meaning; Add is not assign.
-//   Entity creation is CreateEntity, entity destruction is DestroyEntity: never Delete, Despawn or Erase for an entity.
-//   Adding a component is Add, removing it is Remove; Add asserts the component is absent, Set asserts it is present.
-//   A call that does both has a long name (AddOrSet...) or does not exist.
-//   Singletons: PutSingleton creates the singleton or replaces the one that is there, so no call has to know which.
-//   Create and Destroy are never overloaded on lifetime or structure: the bare entity and a recipe are two names.
-//   One entity and many entities are two names (SpawnBulletRecipe, SpawnBulletRecipeMany); Row and Batch are not used for spawning.
-//   Spawn is for recipes only, Instantiate for prefabs only, Create for the bare entity only.
-//   A recipe is a plain struct with defaults, never a fluent builder chain; a word that names a data aggregate (bundle,
-//   archetype) never names a structural change.
-//   Status: CreateEntity, DestroyEntity, PutSingleton and the row groups are in the code; the generated per-component
-//   AddJump / RemoveShield and the typed Spawn recipes need metagen recipe generation and are still the templates Add<T>,
-//   Remove<T>, SpawnRow<Ts...> and SpawnBatch<Ts...> of CommandBuffer.
-// Checked by: review.
-namespace entities_naming
-{
-    struct EntityHandleExample
-    {
-        u32 m_Index = 0;
-    };
-
-    struct CommandsExample
-    {
-        EntityHandleExample CreateEntity();                         // GOOD: one verb, the bare entity
-        void DestroyEntity(EntityHandleExample entity);             // GOOD: never Delete, Despawn, Erase
-    };
-}  // namespace entities_naming
-// BAD ->  Create();  Create(values...);  Delete(entity);  Despawn(entity);  AddSingleton(world, v);  SetSingleton(world, v);
-
-// [naming.entities.deferred] Deferred is in the receiver, not the verb; immediate engine-internal twins end in Now.
-//   Only a command writer (Commands, CommandBuffer, the Add and Remove groups of a row) has the deferred Add / Remove / Destroy.
-//   The world has no immediate twin under the same name: an immediate engine-internal call ends in Now (InstantiatePrefabNow).
-//   The internal untyped layer ends in Raw (AddSystemRaw, GetChunkRaw, ResolveColumnsRaw); generated code calls it,
-//   gameplay code never sees it.
-//   Component names are generated into the verb where metagen can (AddJump, RemoveShield), so one grep finds one operation on one component.
-//   The slot allocator of the entity table is not entity creation: AllocateEntitySlot, AllocateEntitySlots.
-//   The immediate bulk create of the store is AllocateImmediateBatch.
-// Checked by: review.
-struct EntityTableExample
-{
-    entities_naming::EntityHandleExample AllocateEntitySlot();           // GOOD: the allocator verb is not CreateEntity
-};
-// BAD ->  EntityHandle Create();  void CreateMany(span<EntityHandle>);  (an allocator named like entity creation)
-
-// [naming.entities.query] Query words: a pass over rows is a Pass, a contiguous stretch is a RowSpan, one row is RowAt.
-//   Run is only the whole frame (RunFrame).
-//   Row always means a query row: it is never a spawned entity (that has no row until the apply step) and never a job batch.
-//   A component by handle is GetComponent(entity).
-// Checked by: review.
-// BAD ->  Run(query);  BeginRun();  ForEachRun(...);  Get(entity)  (for a component)
-
-// [naming.entities.exists] A name says what happens when the thing exists or is missing.
-//   AddJump asserts it is absent, SetJump asserts it is present, PutSingleton creates or replaces.
-//   Generated row groups (row.Read.X, row.Write.X, row.OptRead.X, row.OptWrite.X, row.OptHas.X, row.Add.X(), row.Remove.X(),
-//   row.Destroy.Self(), row.Entity()) follow the same words: Opt means the component may be absent, and OptWrite never adds it.
-// Checked by: review.
 
 // --------------------------------------------------------------------------------------------------------------------
 // NAMESPACES
@@ -653,10 +596,7 @@ inline u32 SquareExample(u32 value)
 //   value of the wrong type is a compile error in the generated file, whatever order the designators are written in. The tag
 //   is a //-comment, so every tool may ignore it; the Code Formatter extension colours the tag name, designators and values.
 //   Details and errors: tools/metagen/README.md; design: tools/metagen/HOW_IT_WORKS.md. The macro form (META_STRUCT / META_PROPERTY) keeps working.
-//   entity store types are not tagged here: they carry the markers ENTITIES_COMPONENT() / ENTITIES_TAG() / ENTITIES_SINGLETON() above the
-//   struct (Engine/Entities/ComponentCategory.h) and are created only as designated values handed to a creation call,
-//   commands.Add(entity, LightComponent{ .m_Intensity = 2.0f }) (Engine/Entities/README.md, "Creating components").
-// Checked by: metagen (designators and value types, at compile time; metagen --lint-components for entity store creation), review.
+// Checked by: metagen (designators and value types, at compile time), review.
 //[[meta::struct[.Inspect = true]]]
 struct Light
 {

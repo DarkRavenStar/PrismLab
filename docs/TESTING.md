@@ -109,7 +109,7 @@ Inside a configured build folder the usual CTest commands work:
 
 ```powershell
 ctest --preset msvc                           # everything
-ctest --preset msvc -R entities                    # tests whose name matches a regular expression
+ctest --preset msvc -R jobs                   # tests whose name matches a regular expression
 ctest --preset msvc -L stress                 # by label: stress (lock-free and threaded code) or fuzz (damaged input)
 ctest --preset msvc -N                        # list the tests without running them
 ctest --preset msvc -R prismlab_render_ --output-on-failure -V
@@ -121,8 +121,6 @@ Three lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check
 A test program can run on its own, which is the fastest way to step through one test.
 Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Engine/Test](../Engine/Test/README.md)): `-tc=<name>` runs one test case and `-ltc` lists them; the GPU test programs have their own `main` and take `--backend <name>`.
 `metagen_tests` and `codeformat_tests` (tools) are doctest programs too; `METAGEN_UPDATE_GOLDEN=1` makes the metagen golden tests rewrite their files, `CODEFORMAT_CORPUS` adds files to the codeformat incremental-lex check.
-
-`entities` also has compile-fail tests: small programs that must not compile, each checked against the expected compiler message.
 
 ## GPU tests
 
@@ -184,8 +182,7 @@ build/msvc/bin/Release/jobs_bench.exe
 |---|---|---|
 | Memory | `prismlab_material_allocator_bench` | [Engine/Core/BENCHMARKS.md](../Engine/Core/BENCHMARKS.md) |
 | Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Engine/Jobs/BENCHMARKS.md](../Engine/Jobs/BENCHMARKS.md) |
-| entity store | `engine_entities_bench`, `engine_entities_create_bench`, `engine_entities_iter_bench`, `engine_entities_schedule_bench`, `prismlab_scene_entities_bench` (the `engine_entities_*` ones need `-DENGINE_ENTITIES_BENCH=ON`) | [Engine/Entities/BENCHMARKS.md](../Engine/Entities/BENCHMARKS.md) |
-| Scene | `prismlab_scene_propagation_bench` (`--backend both` for DOD against entity store) | [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md) |
+| Scene | `prismlab_scene_propagation_bench` (`--repeat`, `--sizes` and `--workers` options) | [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md) |
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Source/Material/BENCHMARKS.md](../Source/Material/BENCHMARKS.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md) |
 | Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [Source/Render/README.md](../Source/Render/README.md) |

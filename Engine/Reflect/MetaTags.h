@@ -42,11 +42,11 @@ namespace meta
 	struct Struct
 	{
 		bool Inspect = false;
-		bool Hlsl =
-			false; // a GPU constant-buffer struct: a generator emits the matching HLSL struct (see tools/metagen/README.md)
+		// a GPU constant-buffer struct: a generator emits the matching HLSL struct (see tools/metagen/README.md)
+		bool Hlsl = false;
 		const char* HlslName = ""; // name of that HLSL struct; empty: the C++ name
-		bool HlslStructured =
-			false; // an element of a StructuredBuffer, not a constant buffer: 4-byte packing, no 16-byte rows (Hlsl = true too)
+		// an element of a StructuredBuffer, not a constant buffer: 4-byte packing, no 16-byte rows (Hlsl = true too)
+		bool HlslStructured = false;
 		const char* DebugName = "";
 	};
 

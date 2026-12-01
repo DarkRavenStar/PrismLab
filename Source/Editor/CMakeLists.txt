@@ -1,7 +1,7 @@
 # Source/Editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (name avoids setup/install/update/patch/upgrade).
-add_library(prismlab_editor_lib STATIC Theme.cpp Document.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp Workspace.cpp TouchGestures.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp Shortcuts.cpp)
+add_library(prismlab_editor_lib STATIC Theme.cpp Document.cpp MockNodeTypes.cpp MockDocument.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp Workspace.cpp TouchGestures.cpp TouchpadWheel.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp Shortcuts.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
 target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::undo engine::reflect engine::platform prismlab::material prismlab::render_core prismlab::render_import prismlab::scene imgui)
@@ -16,10 +16,13 @@ if(ANDROID)
 else()
     add_executable(prismlab_editor main.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
 endif()
+if(WIN32)
+    target_sources(prismlab_editor PRIVATE WindowsTouchpad.cpp)
+endif()
 # EditorGpu.cpp creates the editor's GPU device (render::CreateDevice of prismlab::render_gpu, layer 6), and StressGpu.cpp and
 # ModelViewerGpu.cpp draw on it, so they belong to the host that links render_gpu, not to prismlab_editor_lib (layer 7, linked
 # by the window-free tests with render_core only).
-target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::profile engine::jobs engine::platform imgui ${PRISMLAB_SDL_TARGET})
+target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::core_study engine::profile engine::jobs engine::platform imgui ${PRISMLAB_SDL_TARGET})
 engine_target_warnings(prismlab_editor)
 if(NOT ANDROID)
     # Bundled fonts (thirdparty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.
@@ -94,7 +97,7 @@ endif()
 
 # Headless tests of the document file, of field-level undo (they need the generated node catalogue) and of the Outliner tree.
 if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
-    engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp
+    engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp Tests/TouchpadWheelTests.cpp
         Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp
         LIBS prismlab::editor)
     # The tour tests read the bundled tours from the source tree (a build-time path, not a committed one).

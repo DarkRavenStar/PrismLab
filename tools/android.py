@@ -119,6 +119,32 @@ def discover():
     return found
 
 
+def image_abis(found, avd):
+    """The ABIs the system image of `avd` runs (its build.prop abilist; a translated ABI is listed too). Empty: unknown."""
+    config = Path(found["avd_home"]) / f"{avd}.avd" / "config.ini"
+    if not config.is_file():
+        return []
+    sysdir = re.search(r"^image\.sysdir\.1\s*=\s*(.+?)\s*$", config.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
+    if not sysdir:
+        return []
+    properties = Path(found["sdk"]) / sysdir.group(1).replace("\\", "/") / "build.prop"
+    if not properties.is_file():
+        return []
+    listed = re.search(r"^ro\.system\.product\.cpu\.abilist=(.*)$", properties.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
+    return [name.strip() for name in listed.group(1).split(",") if name.strip()] if listed else []
+
+
+def choose_avd(found, avd, abi):
+    """The named AVD, or the one that runs `abi` with the fewest other ABIs (an image without translation first). Exits when
+    no image runs `abi`."""
+    candidates = [avd] if avd else found["avds"]
+    able = sorted((len(image_abis(found, name)), name) for name in candidates if abi in image_abis(found, name))
+    if not able:
+        shown = ", ".join(f"{name} ({', '.join(image_abis(found, name)) or 'unknown'})" for name in candidates)
+        raise SystemExit(f"android.py: no emulator image here runs {abi}: {shown}")
+    return able[0][1]
+
+
 def environment(found):
     """Process environment for Gradle, CMake presets and the emulator."""
     env = dict(os.environ)
@@ -334,12 +360,10 @@ def touch_test(found, serial, shot_path, wait_seconds=60):
 
 
 def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240, start_timeout=90):
-    if abi != "x86_64":
-        raise SystemExit("android.py: the emulator image is x86_64; arm64-v8a is build-only")
     need = missing(found, ("adb", "emulator", "avd_home"))
     if need or not found["avds"]:
         raise SystemExit("android.py: missing " + ", ".join(need or ["avd"]))
-    avd = avd or found["avds"][0]
+    avd = choose_avd(found, avd, abi)
     apk = build_apk(abi, found)
     if emulator_serial(found):
         raise SystemExit("android.py: an emulator is already running; stop it first (this run starts and stops its own)")
@@ -482,12 +506,10 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
     """Runs the SDL GPU renderer (prismlab_render, built as the main library of a render-only APK) on the Android emulator with
     the Vulkan backend, offscreen: installs the APK, pushes the shaders and the golden images, runs --caps and the golden
     checks, pulls the rendered PNGs to build/android-render, records the device's Vulkan properties (`cmd gpu vkjson`)."""
-    if abi != "x86_64":
-        raise SystemExit("android.py: the emulator image is x86_64; arm64-v8a is build-only")
     need = missing(found, ("adb", "emulator", "avd_home"))
     if need or not found["avds"]:
         raise SystemExit("android.py: missing " + ", ".join(need or ["avd"]))
-    avd = avd or found["avds"][0]
+    avd = choose_avd(found, avd, abi)
     if skip_build:
         apk = host_dir(abi, "-render") / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
         if not apk.exists():

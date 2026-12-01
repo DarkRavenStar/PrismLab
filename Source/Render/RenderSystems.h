@@ -2,7 +2,7 @@
 // The renderer's CPU frame preparation as systems on the shared job system: cull, sort keys, radix sort, and the chain
 // that builds a draw stream.
 // Paradigm: DOD. Free functions over the public tables (SceneTables.h, Cull.h); the only context they take is the
-// RenderContext below (a pointer to the application's one jobs::JobSystem). Every system runs one profile zone and splits
+// RenderContext below (the application's one jobs::JobSystem and an allocator). Every system runs one profile zone and splits
 // its range with jobs::ParallelFor, so a system that stopped using the job system would fail the item-count tests
 // (Source/Render/Tests/RenderSystemsTests.cpp).
 // Result contract: for any worker count (0 = inline) and any steal seed the output is byte-equal to the serial reference
@@ -15,15 +15,18 @@
 
 #include "Cull.h"
 
+#include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
 #include "Jobs/JobSystem.h"
 
 namespace render
 {
-	// What the render systems need from the application. Non-owning; the application keeps the job system alive.
+	// What the renderer needs from the application. Non-owning; the application keeps the job system alive, and whatever
+	// stands behind the allocator.
 	struct RenderContext
 	{
 		jobs::JobSystem* m_Jobs = nullptr;
+		core::Allocator m_Allocator = core::HeapAllocator(); // for the scene tables
 	};
 
 	// Minimum items per job: rows (or items) per job. Below the minimum a job costs more than the rows it carries (measured in

@@ -53,8 +53,18 @@ namespace render
 	};
 
 // Meshes + materials only (shared by both fills).
-	void CreateStressAssets(StressScene& scene, u32 materialVariants, u32 meshCount = 0);
-	void CreateStressScene(StressScene& scene, const StressDesc& desc, f32 aspect);
+	void CreateStressAssets(
+		StressScene& scene,
+		u32 materialVariants,
+		u32 meshCount = 0,
+		core::Allocator allocator = core::HeapAllocator()
+	);
+	void CreateStressScene(
+		StressScene& scene,
+		const StressDesc& desc,
+		f32 aspect,
+		core::Allocator allocator = core::HeapAllocator()
+	);
 	void DestroyStressScene(StressScene& scene);
 
 	// Moves `percent` of the instances a little (deterministic from `frame`), marking their rows dirty. Returns rows moved.

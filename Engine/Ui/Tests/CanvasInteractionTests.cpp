@@ -535,6 +535,22 @@ TEST_CASE("UiZoomingDuringANodeDragKeepsTheNodeUnderTheCursor")
 	CHECK(std::fabs(canvas.m_MoveDelta.y - (endWorld.y - startWorld.y)) < WORLD_TOLERANCE);
 }
 
+TEST_CASE("UiATouchpadScrollPansBothAxesAndKeepsTheZoom")
+{
+	HeadlessCanvas canvas;
+	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	const ui::View before = canvas.m_State.m_View;
+
+	canvas.m_State.m_DoesWheelPan = true;
+	ImGui::GetIO().AddMouseWheelEvent(1.0f, 2.0f);
+	canvas.DrawFrame();
+	canvas.DrawFrame();
+
+	CHECK(canvas.m_State.m_View.m_Zoom == before.m_Zoom);
+	CHECK(canvas.m_State.m_View.m_Pan.x < before.m_Pan.x);
+	CHECK(canvas.m_State.m_View.m_Pan.y < before.m_Pan.y);
+}
+
 TEST_CASE("UiZoomingDuringABoxSelectKeepsItsAnchor")
 {
 	HeadlessCanvas canvas;

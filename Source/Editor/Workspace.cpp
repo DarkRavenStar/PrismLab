@@ -21,6 +21,7 @@
 #include "imgui_internal.h"
 
 #include "Core/Log.h"
+#include "Core/MemoryContext.h"
 #include "Editor/DocumentFile.h"
 #include "Editor/FileHandling.h"
 #include "Editor/HistoryPanel.h"
@@ -3452,6 +3453,10 @@ namespace editor
 		workspace.m_Options = options;
 		workspace.m_Engine = engine;
 		workspace.m_StressPanel.m_Context = { .m_Jobs = engine.m_Jobs };
+		if (engine.m_Memory != nullptr)
+		{
+			workspace.m_StressPanel.m_Context.m_Allocator = engine.m_Memory->m_Persistent;
+		}
 		workspace.m_ShouldResetLayout = options.m_ShouldResetLayout;
 		LogToWorkspace(workspace, LogLevel::INFO, "PrismLab editor started");
 		LogToWorkspace

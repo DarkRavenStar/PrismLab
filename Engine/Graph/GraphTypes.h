@@ -6,6 +6,7 @@
 
 #include <span>
 
+#include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
 #include "Core/HandlePool.h"
 
@@ -92,6 +93,7 @@ namespace graph
 		u32 m_NodeCapacity = 64; // initial sizes; the tables grow by doubling
 		u32 m_SocketCapacity = 256;
 		u32 m_LinkCapacity = 256;
+		core::Allocator m_Allocator = core::HeapAllocator();
 		TypeRules m_TypeRules = MakeTypeRules(1);
 		bool m_ShouldRecordHistory = true; // false: no undo, removed rows are freed at once
 	};
@@ -128,3 +130,6 @@ namespace graph
 		NodeHandle m_Node = {};
 	};
 } // namespace graph
+
+
+

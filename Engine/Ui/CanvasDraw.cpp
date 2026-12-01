@@ -21,6 +21,7 @@ namespace
 {
 	using namespace ui;
 
+	constexpr f32 TOUCHPAD_PAN_PIXELS_PER_NOTCH = 40.0f; // screen pixels of one wheel notch of a two-finger scroll
 	constexpr f32 PI = 3.14159265f;
 	constexpr f32 GRID_MIN_SCREEN_SPACING = 14.0f;
 	constexpr u32 GRID_MAJOR_INTERVAL = 4;
@@ -2042,8 +2043,17 @@ namespace ui
 		const bool isOverFitButton = options.m_ShowOverlays && ContainsPoint(overlays.m_FitButton, mouseScreen);
 		const bool isOverOverlay = isOverMinimap || isOverZoomIn || isOverZoomOut || isOverFitButton;
 
+		// --- touchpad pan -----------------------------------------------------------------------------------------
+		const bool hasWheelPan = canvasState.m_DoesWheelPan && (io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f);
+		if (hovered && hasWheelPan && !isOverMinimap)
+		{
+			// Dear ImGui counts both axes so that the content follows the sign of the wheel.
+			PanByScreenDelta(canvasState, Vec2{ io.MouseWheelH, io.MouseWheel } * TOUCHPAD_PAN_PIXELS_PER_NOTCH);
+			ComputeLayout(canvasState, graphView);
+		}
+
 		// --- zoom -------------------------------------------------------------------------------------------------
-		if (hovered && io.MouseWheel != 0.0f && !isOverMinimap)
+		if (hovered && !canvasState.m_DoesWheelPan && io.MouseWheel != 0.0f && !isOverMinimap)
 		{
 			canvasState.m_View =
 				ZoomAtCursor(canvasState.m_View, canvasState.m_ScreenOrigin, mouseScreen, io.MouseWheel);

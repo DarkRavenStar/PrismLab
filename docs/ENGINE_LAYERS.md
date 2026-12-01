@@ -11,7 +11,7 @@ Every engine module is a CMake target `engine::<module>`, a folder `Engine/<Modu
 | 0 | [core](#core), [platform](#platform) | [Engine/Core](../Engine/Core/README.md), [Engine/Platform](../Engine/Platform/README.md) |
 | 1 | [profile](#profile) | [Engine/Profile](../Engine/Profile/README.md) |
 | 2 | [jobs](#jobs) | [Engine/Jobs](../Engine/Jobs/README.md) |
-| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [entities](#entities), [compress](#compress) | [Engine/Reflect](../Engine/Reflect/README.md), [tools/metagen](../tools/metagen/README.md), [Engine/Undo](../Engine/Undo/README.md), [Engine/Entities](../Engine/Entities/README.md), [Engine/Compress](../Engine/Compress/README.md) |
+| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Engine/Reflect](../Engine/Reflect/README.md), [tools/metagen](../tools/metagen/README.md), [Engine/Undo](../Engine/Undo/README.md), [Engine/Compress](../Engine/Compress/README.md) |
 | 4 | [graph](#graph), [ui](#ui) | [Engine/Graph](../Engine/Graph/README.md), [Engine/Ui](../Engine/Ui/README.md) |
 | 5 and 6 | [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene) | [Source/Render](../Source/Render/README.md), [Source/Material](../Source/Material/README.md), [Source/Scene](../Source/Scene/README.md) |
 | 7 | [the applications](#the-applications) | [Source/Editor](../Source/Editor), [Source/Cli](../Source/Cli) |
@@ -142,34 +142,6 @@ undo::EndStep(history);                          // an empty step is dropped
 `undo::RecordReflectedDiff` compares two reflected values and records one change per changed field, so a new field in a reflected struct is undoable with no new code.
 The editor's History panel draws the tree.
 Read: [Engine/Undo/README.md](../Engine/Undo/README.md).
-
-## entities
-
-An archetype entity store.
-Systems declare their access in their parameter types; the schedule, its parallelism and its conflict checks are derived from those declarations, and the result does not depend on the thread count.
-
-```cpp
-void Integrate(entities::Entity<entities::Access<entities::Write<PositionComponent>, entities::Read<VelocityComponent>, entities::Without<FrozenTag>>> e,
-               const FixedTimeSingleton& time)
-{
-    e.Get<PositionComponent>().x += e.Get<VelocityComponent>().x * time.m_Delta;
-}
-
-jobs::JobSystem jobs(8);
-entities::World world(jobs);
-entities::PutSingleton(world, FixedTimeSingleton{ .m_Delta = 1.0f / 60.0f });
-entities::Schedule& schedule = entities::GetSchedule(world);
-schedule.SetStages({ { "Simulate", true } });   // a stage that ends in a sync point
-entities::AddSystem<&Integrate>(schedule, { .m_Stage = "Simulate" });   // the template path, as in the tests
-entities::RunFrame(world);
-```
-
-Application systems are usually tagged instead (`//[[meta::system[.Stage = "Simulate"]]]` above `Integrate`): metagen generates the registration, which compiles in about 1.6 ms per system against about 45 ms for `AddSystem<&fn>` ([Engine/Entities/README.md](../Engine/Entities/README.md), "Registering and scheduling").
-`RunFrame` returns false and runs nothing while the schedule has build errors (a missing resource, an unknown stage, a cycle).
-
-`schedule.DescribeSchedule()` prints which systems may overlap and why each edge exists.
-PrismLab keeps both a DOD-table and an entity store version of the editor scene ([Source/Scene](../Source/Scene/README.md)) to compare the two.
-Read: [Engine/Entities/README.md](../Engine/Entities/README.md), [Engine/Entities/BENCHMARKS.md](../Engine/Entities/BENCHMARKS.md).
 
 ## compress
 

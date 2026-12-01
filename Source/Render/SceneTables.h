@@ -93,7 +93,7 @@ namespace render
 			0; // meshes removed so far: an instance table that saw fewer may still draw rows of a removed mesh
 	};
 
-	MeshTable CreateMeshTable(u32 capacity = MAX_MESHES);
+	MeshTable CreateMeshTable(u32 capacity = MAX_MESHES, core::Allocator allocator = core::HeapAllocator());
 	void DestroyMeshTable(MeshTable& table);
 	// Reuses a hole left by RemoveMesh when one is big enough (first fit), else appends.
 	MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data);
@@ -121,7 +121,7 @@ namespace render
 		u32 m_Version = 0; // bumped on every add / change: the GPU copy is re-uploaded whole (materials are few)
 	};
 
-	MaterialTable CreateMaterialTable(u32 capacity = MAX_MATERIALS);
+	MaterialTable CreateMaterialTable(u32 capacity = MAX_MATERIALS, core::Allocator allocator = core::HeapAllocator());
 	void DestroyMaterialTable(MaterialTable& table);
 	MaterialHandle AddMaterial(MaterialTable& table, const MaterialRecord& rec);
 	void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRecord& record);
@@ -287,3 +287,4 @@ namespace render
 	// pool index.
 	void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out);
 } // namespace render
+

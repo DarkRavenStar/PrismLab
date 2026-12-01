@@ -73,18 +73,18 @@ You can read it in the debugger without any visualiser.
 ### The tags
 
 [MetaTags.h](../../Engine/Reflect/MetaTags.h#L1) defines the macro form (`META_STRUCT`, `META_PROPERTY`, empty macros) and the `meta::` structs the comment tags are checked against.
-A new designator is a new field in [`meta::Property`](../../Engine/Reflect/MetaTags.h#L65); metagen needs no change.
+A new designator is a new field in [`meta::Property`](../../Engine/Reflect/MetaTags.h#L59); metagen needs no change.
 The comment form uses designators in any order, and the generated check assigns each designator to a default object inside a `static_assert` lambda, because C++20 designated initializers must follow declaration order.
 
 ### The generator
 
-- [`ParseHeader`](../../tools/metagen/src/ParseHeader.cpp#L2063) runs per file and has no preprocessor and no AST.
-  A [`memchr` for the tag letter](../../tools/metagen/src/ParseHeader.cpp#L2043) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
+- [`ParseHeader`](../../tools/metagen/src/ParseHeader.cpp#L1488) runs per file and has no preprocessor and no AST.
+  A [`memchr` for the tag letter](../../tools/metagen/src/ParseHeader.cpp#L1473) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
   Only tagged declarations are parsed; templates, base classes and nested tagged types are rejected with a file each in `tools/metagen/tests/malformed`.
-- [`EmitTableField`](../../tools/metagen/src/Emit.cpp#L216) and [`EmitTableStruct`](../../tools/metagen/src/Emit.cpp#L244) write one `FieldInfo` row per field and one `TypeInfo` per struct.
+- [`EmitTableField`](../../tools/metagen/src/Emit.cpp#L209) and [`EmitTableStruct`](../../tools/metagen/src/Emit.cpp#L237) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
-- [`EmitTagChecks`](../../tools/metagen/src/Emit.cpp#L135) writes the compile-time check of comment tags.
-- [`EmitHlslLayoutChecks`](../../tools/metagen/src/Emit.cpp#L157) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
+- [`EmitTagChecks`](../../tools/metagen/src/Emit.cpp#L128) writes the compile-time check of comment tags.
+- [`EmitHlslLayoutChecks`](../../tools/metagen/src/Emit.cpp#L150) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
   [`InstanceGpu`](../../Source/Render/SceneTables.h#L225) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 - A second runtime variant (`template`) emits `reflect::tmpl::Struct<...>` with fast JSON paths from the same parse; both fill the same tables ([tools/metagen/RUNTIME_VARIANTS.md](../../tools/metagen/RUNTIME_VARIANTS.md)).
 

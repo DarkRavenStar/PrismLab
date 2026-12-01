@@ -23,10 +23,10 @@ namespace render
 	}
 
 // ------------------------------------------------------------------------------------------------ meshes
-	MeshTable CreateMeshTable(u32 capacity)
+	MeshTable CreateMeshTable(u32 capacity, core::Allocator allocator)
 	{
 		MeshTable table;
-		table.m_Pool = core::CreateHandlePool<MeshRecord>(capacity, core::HeapAllocator());
+		table.m_Pool = core::CreateHandlePool<MeshRecord>(capacity, allocator);
 		return table;
 	}
 
@@ -152,10 +152,10 @@ namespace render
 	}
 
 	// ------------------------------------------------------------------------------------------------ materials
-	MaterialTable CreateMaterialTable(u32 capacity)
+	MaterialTable CreateMaterialTable(u32 capacity, core::Allocator allocator)
 	{
 		MaterialTable table;
-		table.m_Pool = core::CreateHandlePool<MaterialRecord>(capacity, core::HeapAllocator());
+		table.m_Pool = core::CreateHandlePool<MaterialRecord>(capacity, allocator);
 		return table;
 	}
 
@@ -505,3 +505,4 @@ namespace render
 		}
 	}
 } // namespace render
+

@@ -14,7 +14,7 @@ WHAT IT CHECKS
 
 USAGE (exit code 0 = all good, 1 = at least one problem, 2 = bad arguments)
     python -I tools/check_doc_links.py                  # docs/learn/*.md, docs/WALKTHROUGH.md when present, and the code comments
-    python -I tools/check_doc_links.py docs/learn/entities.md  # only these Markdown files (the code-comment checks still run)
+    python -I tools/check_doc_links.py docs/learn/03-metagen-and-reflection.md  # only these Markdown files (the code-comment checks still run)
     python -I tools/check_doc_links.py --no-comments    # skip checks 5 and 6
 
 HOW TO MAKE YOUR OWN

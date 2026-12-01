@@ -6,7 +6,10 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/Study/TrackingAllocator.h"
+#include "Graph/Graph.h"
 #include "Render/Lights.h"
+#include "Render/SceneTables.h"
 
 using namespace render;
 
@@ -267,4 +270,20 @@ TEST_CASE("LightAndShadowSettingsAreReflectedAndSerialise")
 	CHECK((back.m_Type == LightType::SPOT && back.m_Intensity == 40.0f && back.m_Range == 12.0f));
 	CHECK(back.m_OuterConeAngle == 0.5f);
 	CHECK(reflect::FindField(*lightType, "m_Position") == nullptr); // Vec3 members are skipped, see Lights.h
+}
+
+TEST_CASE("GraphAndRenderTablesReportTrackedPoolAllocations")
+{
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "graph and render tables" };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	graph::Graph graph = graph::CreateGraph({ .m_Allocator = allocator });
+	MeshTable meshes = CreateMeshTable(MAX_MESHES, allocator);
+	MaterialTable materials = CreateMaterialTable(MAX_MATERIALS, allocator);
+	LightTable lights = CreateLightTable(MAX_LIGHTS, allocator);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount > 0);
+	graph::DestroyGraph(graph);
+	DestroyMeshTable(meshes);
+	DestroyMaterialTable(materials);
+	DestroyLightTable(lights);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
 }

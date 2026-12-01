@@ -841,9 +841,9 @@ namespace graph
 	Graph CreateGraph(const GraphDesc& desc)
 	{
 		Graph graph;
-		graph.m_Nodes.m_Pool = core::CreateHandlePool<NodeTag>(desc.m_NodeCapacity, core::HeapAllocator());
-		graph.m_Sockets.m_Pool = core::CreateHandlePool<SocketTag>(desc.m_SocketCapacity, core::HeapAllocator());
-		graph.m_Links.m_Pool = core::CreateHandlePool<LinkTag>(desc.m_LinkCapacity, core::HeapAllocator());
+		graph.m_Nodes.m_Pool = core::CreateHandlePool<NodeTag>(desc.m_NodeCapacity, desc.m_Allocator);
+		graph.m_Sockets.m_Pool = core::CreateHandlePool<SocketTag>(desc.m_SocketCapacity, desc.m_Allocator);
+		graph.m_Links.m_Pool = core::CreateHandlePool<LinkTag>(desc.m_LinkCapacity, desc.m_Allocator);
 		ResizeNodeColumns(graph.m_Nodes);
 		ResizeSocketColumns(graph.m_Sockets);
 		ResizeLinkColumns(graph.m_Links);
@@ -1535,3 +1535,4 @@ namespace graph
 		return issueCount;
 	}
 } // namespace graph
+

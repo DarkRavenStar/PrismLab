@@ -23,9 +23,9 @@ namespace render
 		}
 	}  // namespace
 
-	LightTable CreateLightTable(u32 capacity)
+	LightTable CreateLightTable(u32 capacity, core::Allocator allocator)
 	{
-		return { .m_Pool = core::CreateHandlePool<LightRecord>(capacity, core::HeapAllocator()) };
+		return { .m_Pool = core::CreateHandlePool<LightRecord>(capacity, allocator) };
 	}
 
 	void DestroyLightTable(LightTable& table)
@@ -261,3 +261,4 @@ namespace render
 		return fit;
 	}
 } // namespace render
+

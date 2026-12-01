@@ -86,6 +86,16 @@ namespace
 		},
 		{
 			.m_Area = "Graph",
+			.m_Keys = "Two-finger scroll",
+			.m_Action = "Pan the view",
+		},
+		{
+			.m_Area = "Graph",
+			.m_Keys = "Touchpad pinch",
+			.m_Action = "Zoom around the pointer",
+		},
+		{
+			.m_Area = "Graph",
 			.m_Keys = "Click or drag the minimap",
 			.m_Action = "Move the view",
 		},

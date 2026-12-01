@@ -108,7 +108,7 @@ namespace graph
 	// Applies and releases graph changes; bind it to the graph: `{ &graph::GRAPH_CHANGES, &graph }`.
 	extern const undo::ChangeDomain GRAPH_CHANGES;
 
-	// The whole document: three tables, rules, history, the version counters and the caches / scratch. A plain value:
+	// The whole document: three tables, rules, history, the version counters and the caches / scratch. Standard containers are outside the allocator leak report. A plain value:
 	// create it with CreateGraph, free it with DestroyGraph (the pools own raw memory), pass it by reference.
 	struct Graph
 	{
@@ -206,3 +206,5 @@ namespace graph
 	// Reports DANGLING_LINK, DIRECTION_MISMATCH, TYPE_MISMATCH, INPUT_OCCUPIED and CYCLE (one issue, `node` set).
 	u32 Validate(Graph& graph, ValidationIssue* out, u32 capacity);
 } // namespace graph
+
+

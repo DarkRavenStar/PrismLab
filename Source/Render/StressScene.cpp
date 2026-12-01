@@ -77,10 +77,10 @@ namespace render
 		return camera;
 	}
 
-	void CreateStressAssets(StressScene& scene, u32 materialVariants, u32 meshCount)
+	void CreateStressAssets(StressScene& scene, u32 materialVariants, u32 meshCount, core::Allocator allocator)
 	{
-		scene.m_Meshes = CreateMeshTable();
-		scene.m_Materials = CreateMaterialTable();
+		scene.m_Meshes = CreateMeshTable(MAX_MESHES, allocator);
+		scene.m_Materials = CreateMaterialTable(MAX_MATERIALS, allocator);
 		const u32 slotCount = meshCount > COUNT ? meshCount : COUNT;
 		scene.m_MeshSlots.clear();
 		scene.m_MeshSlots.reserve(slotCount);
@@ -108,9 +108,9 @@ namespace render
 		}
 	}
 
-	void CreateStressScene(StressScene& scene, const StressDesc& desc, f32 aspect)
+	void CreateStressScene(StressScene& scene, const StressDesc& desc, f32 aspect, core::Allocator allocator)
 	{
-		CreateStressAssets(scene, desc.m_MaterialVariantCount, desc.m_MeshCount);
+		CreateStressAssets(scene, desc.m_MaterialVariantCount, desc.m_MeshCount, allocator);
 		scene.m_SourceInstances = GenerateStressInstances(desc);
 		scene.m_Instances = {};
 		scene.m_Instances.m_BoundsX.reserve(desc.m_InstanceCount);

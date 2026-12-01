@@ -26,6 +26,7 @@
 #include "App/Version.h"
 #include "Core/Log.h"
 #include "Core/MemoryContext.h"
+#include "Core/Study/TrackingAllocator.h"
 #include "Editor/AppOptions.h"
 #include "Editor/DocumentFile.h"
 #include "Editor/EditorGpu.h"
@@ -38,6 +39,10 @@
 #include "Editor/StressGpu.h"
 #include "Editor/Theme.h"
 #include "Editor/TouchGestures.h"
+#include "Editor/TouchpadWheel.h"
+#ifdef _WIN32
+#include "Editor/WindowsTouchpad.h"
+#endif
 #include "Editor/Workspace.h"
 #include "Jobs/JobSystem.h"
 #include "Material/NodeCatalog.h"
@@ -68,6 +73,9 @@ namespace
 	constexpr u64 SCRATCH_RESERVE_PER_ARENA = 64ull
 		<< 20; // address space per scratch arena; pages are committed as jobs use them
 	constexpr u32 RESERVED_THREAD_COUNT = 1; // the main thread is job thread 0; workers fill the other hardware threads
+#ifndef NDEBUG
+	constexpr u32 LEAK_GUARD_BYTES = 16; // checked bytes before and after each tracked block
+#endif
 	constexpr int EXIT_SKIPPED = 77; // CTest SKIP_RETURN_CODE
 	constexpr int TIMING_WARMUP_FRAMES = 4; // font bakes and the dock layout make the first frames slow
 	constexpr const char* CRASH_FILE_PREFIX = "prismlab-editor-crash"; // crash files land in the preferences folder
@@ -333,6 +341,19 @@ namespace
 
 int main(int argc, char** argv)
 {
+	// Debug builds count what the owners that take this allocator ask for, and report what they did not free. Declared
+	// first, so that the tracker outlives every one of them.
+#ifndef NDEBUG
+	core::AllocationTracker allocationTracker{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "editor",
+		.m_GuardSize = LEAK_GUARD_BYTES,
+		.m_IsThreadSafe = true,
+	};
+	const core::Allocator editorAllocator = core::TrackingAllocator(allocationTracker);
+#else
+	const core::Allocator editorAllocator = core::HeapAllocator();
+#endif
 	// The application owns the one reflection registry (and below the one job system) and passes them down
 	// (App/EngineContext.h). The registry comes first because the command-line flags are generated from it.
 	FormatOptions options;
@@ -465,7 +486,7 @@ int main(int argc, char** argv)
 	sources.m_MonospaceData = fonts.m_MonoData;
 	sources.m_MonospaceSize = static_cast<i32>(fonts.m_MonoSize);
 	// Everything the editor owns for its lifetime, in one struct (these were function-local statics). Large (text buffers), so it
-	// lives on the heap; its members are destroyed in reverse order when `application` goes out of scope, after the explicit
+	// lives on the heap; its members are destroyed in reverse order when `application` is reset at the end of main, after the explicit
 	// shutdown calls below.
 	struct EditorApplication
 	{
@@ -477,7 +498,7 @@ int main(int argc, char** argv)
 		editor::StressGpu m_StressGpu; // the stress scene's 3D picture
 		editor::ModelViewerGpu m_ModelViewerGpu; // the Model Viewer panel's picture
 	};
-	const std::unique_ptr<EditorApplication> application = std::make_unique<EditorApplication>();
+	std::unique_ptr<EditorApplication> application = std::make_unique<EditorApplication>();
 	ui::SetCurrentContext(&application->m_Ui);
 	ui::LoadFonts(application->m_Ui, sources);
 	// Crash files (Platform/CrashHandler.h) go to the preferences folder, which SDL creates. Installed before the job
@@ -539,7 +560,7 @@ int main(int argc, char** argv)
 	}
 	const core::MemoryContext memoryContext{
 		.m_Mode = core::DEFAULT_ALLOCATOR_MODE,
-		.m_Persistent = core::HeapAllocator(),
+		.m_Persistent = editorAllocator,
 		.m_Frames = nullptr,
 		.m_Scratch = &scratchOwner.m_Arenas,
 	};
@@ -657,7 +678,7 @@ int main(int argc, char** argv)
 		}
 	};
 	editor::EditorGpu& editorGpu = application->m_EditorGpu;
-	editorGpu.m_Context = { .m_Jobs = &jobSystem };
+	editorGpu.m_Context = { .m_Jobs = &jobSystem, .m_Allocator = editorAllocator };
 	render::EditorPreview& editorPreview = application->m_EditorPreview;
 	editor::StressGpu& stressGpu = application->m_StressGpu;
 	editor::ModelViewerGpu& modelViewerGpu = application->m_ModelViewerGpu;
@@ -668,6 +689,10 @@ int main(int argc, char** argv)
 	u64 loggedShaderFailureVersion = 0;
 	std::string loggedShaderError;
 	ui::View loggedView = workspace.m_Canvas.m_View;
+	editor::WheelGestureHold wheelHold;
+#ifdef _WIN32
+	editor::InstallWindowsTouchpadHook(wheelHold);
+#endif
 	while (isRunning)
 	{
 		PROFILE_ZONE("Frame");
@@ -700,6 +725,9 @@ int main(int argc, char** argv)
 				editor::InvalidateModelViewerPicture(modelViewerGpu);
 			}
 		}
+		const bool doesWheelPan = editor::DoesWheelPan(wheelHold, SDL_GetTicks());
+		workspace.m_Canvas.m_DoesWheelPan = doesWheelPan;
+		workspace.m_FrameGraphPanel.m_Canvas.m_DoesWheelPan = doesWheelPan;
 		const u64 startMicros = profile::CurrentTimeMicroseconds();
 		const f32 deltaSeconds = static_cast<f32>(startMicros - previousMicros) * 1.0e-6f;
 		previousMicros = startMicros;
@@ -1073,6 +1101,10 @@ int main(int argc, char** argv)
 		}
 	}
 	SDL_Quit();
+	application.reset();
+#ifndef NDEBUG
+	core::ReportLeaks(allocationTracker);
+#endif
 	if (options.m_ZoneSummaryPath)
 	{
 		if (!profile::WriteZoneSummary(options.m_ZoneSummaryPath))

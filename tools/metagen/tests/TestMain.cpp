@@ -942,7 +942,9 @@ namespace
 		// The names the build system declared agree: the run goes on. A wrong one (the plain stem for a colliding stem) is an error
 		// that names the input, and nothing is written.
 		options.m_ExpectedOutputs =
-		{ { (src / "core" / "Types.h").string(), (out / "core_Types.meta.cpp").string() } };
+		{
+		    { (src / "core" / "Types.h").string(), (out / "core_Types.meta.cpp").string() },
+		};
 		metagen::RunStats agreed;
 		CHECK_FMT(metagen::Run(options, agreed) == 0 && fs::exists(out / "core_Types.meta.cpp"), "agreeing names");
 		options.m_ExpectedOutputs = { { (src / "graph" / "Types.h").string(), (out / "Types.meta.cpp").string() } };

@@ -15,7 +15,7 @@ In-process times of `metagen::Run` (the whole pipeline: cache, stat, read, parse
 
 | Input set | Files | Size | Cold | Warm (median of 20) | Touched (stat miss, hash hit) | Parse + emit per file |
 |---|---|---|---|---|---|---|
-| Repository: every `.h`/`.hpp`/`.meta` in `engine`, `source`, metagen's golden inputs (6 of them tagged) | 64 | 277 KB | 18.8 ms | **2.6 ms** | 3.9 ms | untagged: memchr only (0.000 ms); tagged golden header 0.06 ms; the 200-struct fixture (57 KB) 1.9 ms |
+| Repository: every `.h`/`.hpp`/`.meta` in `engine`, `source`, metagen's golden inputs | 64 | 277 KB | 18.8 ms | **2.6 ms** | 3.9 ms | untagged: memchr only (0.000 ms); tagged golden header 0.06 ms; the 200-struct fixture (57 KB) 1.9 ms |
 | Synthetic, 10 tagged structs x 9 fields per header | 100 | 344 KB | 36.0 ms | 4.2 ms | 6.0 ms | 0.062 ms median, 0.064 ms worst |
 | Synthetic, same headers | 1000 | 3.45 MB | 348 ms | 38.3 ms | 46.8 ms | 0.062 ms median, 0.102 ms worst |
 
@@ -46,7 +46,7 @@ About 8 ms of every invocation is therefore Windows process creation (and the an
   Writing 1001 new files dominates the 1000-header cold run.
 - Parse + emit is about 60 us for a 3.4 KB header with 10 tagged structs.
   The tokenizer skips comments with `memchr`.
-  Untagged headers stop after the pre-scans for `//[[`, `META_` and the entity store markers.
+  Untagged headers stop after the pre-scans for `//[[` and `META_`.
 - Repeated warm runs vary (max 8.4 ms against a 2.6 ms median for the repository): Windows file-system caching and background processes, not the tool.
 
 ## Profiles and scaling (2026-11-01)

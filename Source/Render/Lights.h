@@ -69,7 +69,7 @@ namespace render
 		core::HandlePool<LightRecord> m_Pool;
 	};
 
-	LightTable CreateLightTable(u32 capacity = MAX_LIGHTS);
+	LightTable CreateLightTable(u32 capacity = MAX_LIGHTS, core::Allocator allocator = core::HeapAllocator());
 	void DestroyLightTable(LightTable& table);
 	LightHandle AddLight(LightTable& table, const LightRecord& light); // null handle when full
 	bool RemoveLight(LightTable& table, LightHandle handle); // false for a stale handle
@@ -173,3 +173,4 @@ namespace render
 	// resolution below MIN_SHADOW_RESOLUTION.
 	ShadowFit FitDirectionalShadow(core::Vec3 direction, const core::Sphere& bounds, u32 resolution);
 } // namespace render
+

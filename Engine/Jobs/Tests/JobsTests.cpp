@@ -1176,7 +1176,7 @@ TEST_CASE("JobsFiberWaitInBackgroundJobGivesItsPlaceBack")
 	CHECK(YieldUntil([&system]() { return system.m_BackgroundLane->m_RunningCount.load() == 0; }));
 }
 
-// A thread that loops on RunOneQueuedJob (the entity store graph executor does) must resume its own ready fibers, because a
+// A thread that loops on RunOneQueuedJob (a dependency-graph executor does) must resume its own ready fibers, because a
 // parked job continues only on the thread it parked on. Flags set up the case without timing: the one worker stays in a
 // job, and two blocking jobs hold the counters that "first" and "second" wait on. "first" parks the creating thread's
 // fiber, "second" parks the next one, "first" resumes and ends. "second" then becomes ready while the creating thread

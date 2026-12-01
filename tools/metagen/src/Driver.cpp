@@ -246,7 +246,11 @@ namespace metagen
 					if (std::sscanf(typeText.c_str(), "%u %n", &declaredLine, &typeConsumed) == 1 && typeConsumed > 0)
 					{
 						std::string name = typeText.substr(static_cast<size_t>(typeConsumed));
-						lastEntry->m_Types.push_back({ std::move(name), declaredLine, {} });
+						lastEntry->m_Types.push_back({
+						    std::move(name),
+						    declaredLine,
+						    {},
+						});
 					}
 					continue;
 				}

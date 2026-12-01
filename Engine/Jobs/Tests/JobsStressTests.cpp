@@ -149,7 +149,7 @@ TEST_CASE("StressParallelForVisitsEveryItemOnceWithTheSerialChunkBounds")
 }
 
 // A chain of levels, each a ParallelFor that reads the previous level's output: the result is the serial fold only if every
-// level finished before the next began (a graph of dependent jobs, like an entity store schedule with edges).
+// level finished before the next began (a graph of dependent jobs with dependency edges).
 TEST_CASE("StressDependentLevelsEqualTheSerialFold")
 {
 	for (u32 workers : STRESS_WORKER_COUNTS)

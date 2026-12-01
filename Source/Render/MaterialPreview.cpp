@@ -70,8 +70,8 @@ namespace render
 		{
 			return false;
 		}
-		preview.m_Meshes = CreateMeshTable();
-		preview.m_Materials = CreateMaterialTable();
+		preview.m_Meshes = CreateMeshTable(MAX_MESHES, context.m_Allocator);
+		preview.m_Materials = CreateMaterialTable(MAX_MATERIALS, context.m_Allocator);
 		for (u32 shape = 0; shape < COUNT; ++shape)
 		{
 			preview.m_Shapes[shape] = AddMesh(preview.m_Meshes, MakeMesh(static_cast<MeshShape>(shape), 2));
