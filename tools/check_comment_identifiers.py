@@ -4,7 +4,7 @@
 Usage: python -I tools/check_comment_identifiers.py [--selftest]
 Takes every `m_Name` word from the `//` comment lines of the headers under Engine/ and Source/ and reports the ones that
 appear nowhere outside comments in any source, header, shader, .meta or .py file of the repository (renamed or removed
-fields that the usage blocks at the top of headers still name). Exit code = number of reported words.
+fields that the usage blocks at the top of headers still name). Exit code: 0 clean, 1 a reported word or a failed self-test.
 --selftest first runs the checker on a fixture that holds one stale name and requires it to be reported, then checks the tree.
 """
 import re
@@ -75,7 +75,7 @@ def main():
         print("stale comment name:", problem)
     if not problems and not failures:
         print("comment identifiers ok")
-    return failures + len(problems)
+    return 1 if failures or problems else 0
 
 
 if __name__ == "__main__":

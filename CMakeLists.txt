@@ -49,10 +49,12 @@ if(PRISMLAB_BUILD_APPS)
 endif()
 
 # Repository lints as tests: target layers and bypass rules (tools/check_layers.py, tools/check_integration.py).
+# CMake runs CMAKE_TEST_LAUNCHER (the memory cap of tools/check.py) only for tests of a target, so tests of another program name it.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND AND NOT ANDROID)
     foreach(lint check_layers check_integration check_reflected_types)
-        add_test(NAME prismlab_${lint} COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/${lint}.py" --selftest)
+        add_test(NAME prismlab_${lint}
+                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/${lint}.py" --selftest)
     endforeach()
 endif()
 

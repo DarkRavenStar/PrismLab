@@ -4,12 +4,18 @@
   python -I tools/toolchains.py list                      table of presets: found or missing, and where
   python -I tools/toolchains.py run <preset> -- <command>  run a command in the preset's environment (PATH, MSVC, WSL)
   python -I tools/toolchains.py host-metagen               build tools/metagen for this machine; prints its path
-  python -I tools/toolchains.py selftest                   checks the stale-cache test (foreign_cache_tools) on synthetic cache text
+  python -I tools/toolchains.py selftest                   checks the stale-cache test (foreign_cache_tools) on synthetic cache text,
+                                                           the quoting for cmd and the host tool copy
 
 Cross builds (android-*, ohos-arm64) generate their reflection code with a metagen built for the build host, the way LLVM
 cross builds take a host llvm-tblgen (LLVM_TABLEGEN, https://llvm.org/docs/CMake.html). `run` with a cross preset and
 tools/check.py build it first (build/host-tools/metagen) and pass it to CMake as METAGEN_EXECUTABLE through the environment
 variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the configure stops (Engine/Reflect/Cmake/MetagenTool.cmake).
+The copy at that stable path keeps the permission bits of the built program, so a Linux host can run it.
+
+A command that runs through tools/vsdev.cmd is read by cmd, so an argument holding ^ & | < > ( or ) is put in double quotes (a
+test regex keeps its ^). A command over its time limit, or interrupted, is killed with everything it started: `taskkill /T` on
+Windows; elsewhere it runs in a session of its own, and its process group and every descendant `ps` lists are killed.
 
 Committed presets name compilers only (gcc, clang++, zig); nothing machine specific is written into the repository.
 Where a compiler lives is resolved here, in this order: an environment variable, then the per-user file
@@ -19,6 +25,8 @@ full list: CMakeUserPresets.example.json, docs/BUILDING.md), then PATH, then the
   MINGW_ROOT   folder with bin/gcc.exe (MinGW-w64)         ZIG_ROOT   folder with zig.exe
   LLVM_ROOT    folder with bin/clang++.exe                  CCACHE     path of ccache.exe
   PRISMLAB_WSL_DISTRO   WSL distribution for linux-gcc and linux-clang
+clang-format (find_clang_format, used by tools/check.py and tools/style/test_golden.py) comes from LLVM_ROOT/bin, then PATH, then
+the folder of the clang++ found as above, so every formatting step runs the same one.
 
 Presets: window (MinGW GCC + Ninja + ccache), msvc, clang-cl, clang (clang++ with the MSVC libraries), zig,
 android-arm64 and android-x86_64 (NDK, native build only; the APK is tools/android.py), ohos-arm64 (OpenHarmony NDK, native build
@@ -30,9 +38,11 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -168,6 +178,19 @@ def find_llvm():
         if shutil.which("clang++", path=str(folder)):
             return folder
     return None
+
+
+def find_clang_format():
+    """The clang-format every formatting step runs: $LLVM_ROOT/bin, then PATH, then beside find_llvm()'s clang++; or None."""
+    if os.environ.get("LLVM_ROOT"):
+        found = which_in("clang-format", [Path(os.environ["LLVM_ROOT"]) / "bin"])
+        if found:
+            return found
+    on_path = shutil.which("clang-format")
+    if on_path:
+        return Path(on_path)
+    llvm = find_llvm()
+    return which_in("clang-format", [llvm]) if llvm else None
 
 
 def find_zig():
@@ -385,7 +408,8 @@ def remove_build_folder(preset):
 
 
 def selftest():
-    """Checks foreign_cache_tools, read_cache_tools and msvc_version_used on synthetic CMakeCache.txt text. Returns the exit code."""
+    """Checks foreign_cache_tools, read_cache_tools and msvc_version_used on synthetic CMakeCache.txt text, cmd_quoted, and
+    publish_host_tool on files in a temporary folder. Returns the exit code."""
     base = "C:/Program Files/Microsoft Visual Studio"
     pinned = f"{base}/2022/Community"
     other = f"{base}/18/BuildTools"
@@ -423,6 +447,19 @@ def selftest():
     expect("bare compiler name", foreign_cache_tools("msvc", pinned, good.replace(f"{pinned}/VC/Tools/MSVC/14.40.33807/bin/Hostx64/x64/cl.exe", "cl")), {})
     expect("empty cache", foreign_cache_tools("msvc", pinned, ""), {})
     expect("NOTFOUND ignored", read_cache_tools("CMAKE_LINKER:FILEPATH=CMAKE_LINKER-NOTFOUND"), {})
+    expect("plain argument", cmd_quoted("--preset"), "--preset")
+    expect("anchored regex", cmd_quoted("^engine_|natvis$"), '"^engine_|natvis$"')
+    expect("already quoted", cmd_quoted("a ^b"), '"a ^b"')
+    expect("trailing backslash", cmd_quoted("(x)\\"), '"(x)\\\\"')
+    with tempfile.TemporaryDirectory() as folder:
+        built, target = Path(folder) / "built", Path(folder) / "target"
+        built.write_bytes(b"tool")
+        built.chmod(built.stat().st_mode | stat.S_IXUSR)
+        target.write_bytes(b"tool")  # the same bytes without the execute bit, as a copy of the contents alone leaves them
+        publish_host_tool(built, target)
+        expect("host tool bytes", target.read_bytes(), b"tool")
+        if os.name != "nt":
+            expect("host tool execute bit", bool(target.stat().st_mode & stat.S_IXUSR), True)
     for failure in failures:
         print("FAIL", failure)
     print("toolchains selftest:", "FAIL" if failures else "ok")
@@ -455,6 +492,13 @@ def host_metagen_path():
     return HOST_TOOLS_DIR / "metagen" / ("metagen.exe" if os.name == "nt" else "metagen")
 
 
+def publish_host_tool(built, target):
+    """Copies a built program to its stable path when the bytes differ, and always its permission bits."""
+    if not target.exists() or target.read_bytes() != built.read_bytes():
+        shutil.copyfile(built, target)
+    shutil.copymode(built, target)
+
+
 def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
     """Configures and builds tools/metagen with a compiler of the build host into build/host-tools/metagen (Release, Ninja,
     no tests). Incremental: a second call only checks that nothing changed. Returns (path or None, log text)."""
@@ -479,8 +523,7 @@ def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
         if code == 0 and built.exists():
             # A stable path for the presets, whichever compiler built it.
             target = host_metagen_path()
-            if not target.exists() or target.read_bytes() != built.read_bytes():
-                shutil.copyfile(built, target)
+            publish_host_tool(built, target)
             return target, "\n".join(log)
     return None, "\n".join(log)
 
@@ -496,12 +539,58 @@ def cross_environment(preset, info, timeout=HOST_TOOL_TIMEOUT_SECONDS):
     return True, log
 
 
+def descendant_process_ids(parent_id):
+    """The ids of every process below parent_id on a POSIX host, from one `ps` listing; empty when ps cannot run."""
+    listing = run_quiet(["ps", "-A", "-o", "pid=", "-o", "ppid="])
+    children = {}
+    for line in listing.stdout.splitlines() if listing else []:
+        fields = line.split()
+        if len(fields) == 2:
+            children.setdefault(int(fields[1]), []).append(int(fields[0]))
+    found, waiting = [], [parent_id]
+    while waiting:
+        for child in children.get(waiting.pop(), []):
+            found.append(child)
+            waiting.append(child)
+    return found
+
+
 def kill_tree(process):
-    """Kills a process and everything it started (cmd -> cmake -> ninja -> compiler would survive a plain kill)."""
+    """Kills a process and everything it started (cmd -> cmake -> ninja -> compiler would survive a plain kill). On POSIX the
+    caller starts it with start_new_session, so its process group also holds descendants whose parent already exited."""
     if os.name == "nt":
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
-    else:
-        process.kill()
+        return
+    descendants = descendant_process_ids(process.pid)  # listed first: a killed parent no longer links its children
+    try:
+        os.killpg(process.pid, signal.SIGKILL)  # only ever the group this process leads
+    except (ProcessLookupError, PermissionError):
+        pass
+    for process_id in [process.pid, *descendants]:
+        try:
+            os.kill(process_id, signal.SIGKILL)  # one that moved to another group
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+CMD_SPECIAL_CHARACTERS = "^&|<>()"  # outside double quotes cmd reads these as escapes, operators or block brackets
+
+
+def cmd_quoted(argument):
+    """One argument as text of a cmd command line: quoted for the called program (subprocess.list2cmdline), and put in double
+    quotes when that left a character cmd would act on bare."""
+    text = subprocess.list2cmdline([argument])
+    if text.startswith('"') or not any(character in text for character in CMD_SPECIAL_CHARACTERS):
+        return text
+    trailing_backslashes = len(text) - len(text.rstrip("\\"))
+    return f'"{text}{chr(92) * trailing_backslashes}"'  # doubled, so the last one does not escape the closing quote
+
+
+def vsdev_command_line(args):
+    """The command line that runs `args` through tools/vsdev.cmd. cmd reads it twice (cmd /c, then %* in the script). /s makes
+    cmd remove exactly the outer pair of quotes; /d skips the AutoRun commands of this PC."""
+    line = " ".join(cmd_quoted(argument) for argument in [str(VSDEV), *args])
+    return f'cmd /d /s /c "{line}"'
 
 
 def invoke(preset, args, cwd, info=None, timeout=None):
@@ -513,11 +602,11 @@ def invoke(preset, args, cwd, info=None, timeout=None):
         script = f"unset DISPLAY WAYLAND_DISPLAY; cd {shlex.quote(wsl_path(cwd))} && " + " ".join(shlex.quote(a) for a in args)
         command = ["wsl", "-d", info["wsl"], "--", "bash", "-c", script]
     elif info["vsdev"]:
-        command = ["cmd", "/c", str(VSDEV), *args]
+        command = vsdev_command_line(args)
     else:
         command = list(args)
     process = subprocess.Popen(command, cwd=cwd, env=environment(info), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               text=True, encoding="utf-8", errors="replace")
+                               text=True, encoding="utf-8", errors="replace", start_new_session=os.name != "nt")
     try:
         out, _ = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -527,6 +616,9 @@ def invoke(preset, args, cwd, info=None, timeout=None):
         except subprocess.TimeoutExpired:
             out = ""
         return EXIT_TIMEOUT, (out or "") + f"\nTIMEOUT: killed after {timeout} s ({' '.join(args[:3])} ...)\n"
+    except BaseException:  # Ctrl-C does not reach a session of its own: end the tree before passing the exception on
+        kill_tree(process)
+        raise
     return process.returncode, out
 
 

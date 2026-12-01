@@ -2,14 +2,19 @@
 # Test launcher: runs one test command inside a Windows Job Object that caps the commit of every process it starts.
 """Usage: python -I tools/test_memory_cap.py [--limit-mb N] [--report FILE] -- <test command...>
 
-check.py hands this script to CMake as CMAKE_TEST_LAUNCHER, so every ctest test target runs through it.
+check.py hands this script to CMake as CMAKE_TEST_LAUNCHER, so every ctest test target runs through it. CMake adds that launcher
+only to tests that run a target, so a CMakeLists.txt that registers a test of another program (`cmake -P`, a Python lint) puts
+${CMAKE_TEST_LAUNCHER} in front of its command; check.py names the tests that run without it.
 Why: a runaway test can commit tens of gigabytes and grow the pagefile until the machine stalls. No test may commit more than
 1 GB (DEFAULT_LIMIT_MB). The cap is JOB_OBJECT_LIMIT_PROCESS_MEMORY, so an allocation past it fails inside the test (the
 test then fails by itself) and, in any case, the peak commit of the heaviest process is read back after the run:
 a peak above the cap, or a nonzero exit while the peak is within 5 percent of the cap, makes this launcher print
 "memory cap exceeded" with the command and exit EXIT_MEMORY_CAP. With --report the same line is appended to FILE, which
-check.py reads to name the offending test. Standard library (ctypes) only; on other systems the command just runs.
-Exit code = the test's exit code, or EXIT_MEMORY_CAP (98).
+check.py reads to name the offending test. The launcher enters the job before it starts the test, so the test and everything it
+starts are inside from their first instruction. When Windows refuses the job, the test does not run: the launcher prints "memory
+cap not applied", appends that line to FILE and exits EXIT_CAP_NOT_APPLIED. Standard library (ctypes) only; on other systems the
+command just runs.
+Exit code = the test's exit code, EXIT_MEMORY_CAP (98) or EXIT_CAP_NOT_APPLIED (99).
 """
 import argparse
 import os
@@ -18,13 +23,19 @@ import sys
 
 DEFAULT_LIMIT_MB = 1024
 EXIT_MEMORY_CAP = 98
+EXIT_CAP_NOT_APPLIED = 99
 NEAR_CAP_FRACTION = 0.95  # a failing test whose peak reached this share of the cap is blamed on the cap
 JOB_OBJECT_LIMIT_PROCESS_MEMORY = 0x00000100
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS = 9
 
 
+class CapNotApplied(Exception):
+    """Windows did not create, limit or enter the job, so a command would run without the cap."""
+
+
 def run_capped(command, limit_bytes):
-    """Runs `command` under the cap. Returns (exit code, peak commit bytes of the heaviest process, or None when unmeasured)."""
+    """Runs `command` under the cap. Returns (exit code, peak commit bytes of the heaviest process, or None when unmeasured).
+    Raises CapNotApplied, without running the command, when the cap cannot be put in force."""
     if os.name != "nt":
         return subprocess.run(command).returncode, None
     import ctypes
@@ -51,27 +62,38 @@ def run_capped(command, limit_bytes):
     kernel32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]
     kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     job = kernel32.CreateJobObjectW(None, None)
     limits = ExtendedLimits()
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY
     limits.ProcessMemoryLimit = limit_bytes
-    capped = bool(job) and kernel32.SetInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
-                                                            ctypes.byref(limits), ctypes.sizeof(limits))
-    process = subprocess.Popen(command)
-    if capped:
-        # The test may touch memory before it is in the job; the first allocations are far below the cap, and children
-        # it starts later inherit the job.
-        capped = bool(kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(int(process._handle))))
-    code = process.wait()
+    # The launcher itself enters the job: every process it starts is inside from the start (a process assigned after it started
+    # could already have started children of its own, which would stay outside).
+    is_capped = (job
+                 and kernel32.SetInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS, ctypes.byref(limits),
+                                                      ctypes.sizeof(limits))
+                 and kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess()))
+    if not is_capped:
+        error = ctypes.get_last_error()
+        if job:
+            kernel32.CloseHandle(job)
+        raise CapNotApplied(f"Windows error {error}")
+    code = subprocess.run(command).returncode
     peak = None
-    if capped:
-        info = ExtendedLimits()
-        if kernel32.QueryInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS, ctypes.byref(info),
-                                              ctypes.sizeof(info), None):
-            peak = info.PeakProcessMemoryUsed
-    if job:
-        kernel32.CloseHandle(job)
+    info = ExtendedLimits()
+    if kernel32.QueryInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS, ctypes.byref(info),
+                                          ctypes.sizeof(info), None):
+        peak = info.PeakProcessMemoryUsed
+    kernel32.CloseHandle(job)
     return code, peak
+
+
+def report_line(line, report):
+    """Prints a failure of the cap and appends it to the report file check.py reads."""
+    print(line, file=sys.stderr)
+    if report:
+        with open(report, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
 
 
 def main():
@@ -85,13 +107,14 @@ def main():
     options = parser.parse_args(arguments[:split])
     command = arguments[split + 1:]
     limit = options.limit_mb * 1024 * 1024
-    code, peak = run_capped(command, limit)
+    try:
+        code, peak = run_capped(command, limit)
+    except CapNotApplied as error:
+        report_line(f"memory cap not applied ({error}), test not run: {' '.join(command)}", options.report)
+        return EXIT_CAP_NOT_APPLIED
     if peak is not None and (peak > limit or (code != 0 and peak >= limit * NEAR_CAP_FRACTION)):
         line = f"memory cap exceeded: peak commit {peak / 2**20:.0f} MB > {options.limit_mb} MB: {' '.join(command)}"
-        print(line, file=sys.stderr)
-        if options.report:
-            with open(options.report, "a", encoding="utf-8") as handle:
-                handle.write(line + "\n")
+        report_line(line, options.report)
         return EXIT_MEMORY_CAP
     if code != 0 and peak is not None:
         # A single request larger than the cap fails without the peak getting near it; say that the cap was in force.

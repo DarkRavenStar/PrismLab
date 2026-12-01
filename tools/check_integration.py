@@ -9,10 +9,13 @@ Every file tools/integration_rules/<topic>.toml holds [[rule]] tables, one file 
     exclude     glob list of files to skip (the allowlist); optional
     extensions  optional list, default .cpp .h .hpp .hlsl .hlsli .cmake
     message     why the pattern is a bypass and what to use instead
-Lines whose first non-blank characters are // are ignored (comments may name what is forbidden). Exit code = violations.
+Lines whose first non-blank characters are // are ignored (comments may name what is forbidden).
+The files are git's tracked ones plus the untracked ones it does not ignore, so a new file is checked before its first commit.
 A rule whose paths and extensions match no file at all is a violation too: after a folder rename it would guard nothing.
 That is judged only on git's list of files: a tree without one (a source archive) may lack whole folders.
---selftest first proves the checker reports a fixture violation and such a rule, and honours an allowlist and comments.
+Exit code: 0 clean, 1 a violation or a failed self-test.
+--selftest first proves the checker reports a fixture violation and such a rule, sees an untracked file, and honours an
+allowlist and comments.
 """
 import fnmatch
 import re
@@ -29,10 +32,12 @@ FORBIDDEN = "Global" + "Registry"  # spelled in two parts so this file does not 
 
 
 def list_files(root):
-    """(names, is_tracked_list): the files git tracks under root, or without such a list every file found on disk."""
+    """(names, is_git_list): the files git tracks under root plus the untracked ones it does not ignore, or without such a
+    list every file found on disk."""
+    command = ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
     try:
-        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True).stdout
-        names = [n for n in out.decode("utf-8").split("\0") if n]
+        out = subprocess.run(command, capture_output=True, check=True).stdout
+        names = list(dict.fromkeys(n for n in out.decode("utf-8").split("\0") if n))  # a merge conflict lists a file per stage
         if names:
             return names, True
     except (OSError, subprocess.CalledProcessError):
@@ -124,6 +129,11 @@ def selftest():
             if unmatched != wanted:
                 print(f"selftest failed (rule that matches no file, git list {is_tracked}):", found)
                 return 1
+            if is_tracked:  # a file git has never seen is checked too
+                (fixture / "Source" / "new.cpp").write_text(f"void I() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
+                if not any(problem.startswith("Source/new.cpp:1:") for problem in check(fixture)):
+                    print("selftest failed: an untracked file was not checked")
+                    return 1
     return 0
 
 
@@ -134,7 +144,7 @@ def main():
         print("integration violation:", problem)
     if not problems and not failures:
         print(f"integration ok: {len(load_rules(ROOT))} rules")
-    return failures + len(problems)
+    return 1 if failures or problems else 0
 
 
 if __name__ == "__main__":

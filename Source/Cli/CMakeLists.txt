@@ -12,10 +12,11 @@ target_link_libraries(prismlab_cli PRIVATE prismlab::app prismlab::material pris
 engine_target_warnings(prismlab_cli)
 engine_embed_manifest(prismlab_cli)
 # Every CLI test goes through ExpectExitCode.cmake: the exit code AND the text are checked (PASS_REGULAR_EXPRESSION alone ignores
-# the exit code, WILL_FAIL passes on a crash).
+# the exit code, WILL_FAIL passes on a crash). CMake adds CMAKE_TEST_LAUNCHER (the memory cap of tools/check.py) only to tests of a
+# target, so these `cmake -P` tests name it; it covers the program the script starts.
 function(prismlab_add_cli_test name expectedExitCode expectedOutput)
     add_test(NAME ${name}
-             COMMAND ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=${expectedExitCode} "-DEXPECTED_OUTPUT=${expectedOutput}"
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=${expectedExitCode} "-DEXPECTED_OUTPUT=${expectedOutput}"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;${ARGN}"
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectExitCode.cmake)
 endfunction()
@@ -34,7 +35,7 @@ prismlab_add_cli_test(prismlab_cli_import_unsupported 0 "imported .*3 nodes"
                       --import-mtlx ${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/unsupported_nodes.mtlx)
 # A material that imports but does not compile (0 ^ -1 folds to infinity) must exit with code 1, not 0.
 add_test(NAME prismlab_cli_compile_failure_exits_1
-         COMMAND ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1
+         COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1
                  "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;--import-mtlx;${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/non_finite_power.mtlx"
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectExitCode.cmake)
 # The flags come from the reflected struct: --help lists them, an unknown flag is a usage error.

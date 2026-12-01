@@ -1,11 +1,29 @@
 """Golden test for .clang-format: examples/*.cpp formatted must equal expected/*.cpp, and expected/ must be dry-run clean.
-Usage: python -I test_golden.py [--update]   (--update rewrites expected/ from the current config; review the diff)."""
+Usage: python -I test_golden.py [--update]   (--update rewrites expected/ from the current config; review the diff).
+Runs the clang-format of tools/toolchains.py find_clang_format, the one tools/check.py formats with; where this folder has no
+tools beside it, the one on PATH."""
+import importlib.util
 import pathlib
+import shutil
 import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-CLANG_FORMAT = "clang-format"
+
+
+def FindClangFormat():
+    shared = HERE.parent / "tool_common.py"
+    if not shared.is_file():
+        return shutil.which("clang-format") or "clang-format"
+    tool_common = sys.modules.get("tool_common")
+    if tool_common is None:
+        spec = importlib.util.spec_from_file_location("tool_common", shared)
+        tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool_common)
+    return str(tool_common.load_tool("toolchains").find_clang_format() or "clang-format")
+
+
+CLANG_FORMAT = FindClangFormat()
 
 
 def Format(path):

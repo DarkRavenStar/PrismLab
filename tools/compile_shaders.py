@@ -9,17 +9,24 @@ An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only,
 buffer-address and wave-operation shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
 A line that starts with "// shader:" and is not in one of these forms is an error: its blob would silently be missing.
 For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
+Blobs that no entry point writes any more (a deleted or renamed entry or shader) are removed before compiling: the ones the last
+run listed in <output>/compile_shaders.outputs, and every <name>.<entry>.dxil/.spv of a shader that is still there. So one output
+folder belongs to one shader folder.
 DXC is found through --dxc, the PRISMLAB_DXC environment variable (the one the C++ side reads too), $VULKAN_SDK/Bin, then PATH
 (tools/tool_common.py find_vulkan_tool; both variables can also come from CMakeUserPresets.json).
 DXIL needs dxil.dll for signing: it is looked up next to dxc, then in the Windows SDK (Redist/D3D/x64 or bin/*/x64) and its
 folder is added to PATH for the DXC process only. A missing DXC is an error (exit 2) unless --allow-missing is given: then the
 script prints SKIP and exits 0, so a machine without the Vulkan SDK still builds (the GPU tests then SKIP, and check.py counts
-them; with --require dxc a skip fails the run). Up-to-date outputs are not rebuilt (--force).
-Up to date means: newer than the shader and every .hlsli beside it, and built by the same DXC (its --version text and path)
-with the same flags (a hash of this script, where the flags are written). That pair is kept in <output>/compile_shaders.stamp; when
-it differs, every blob is rebuilt, so a DXC upgrade or a flag change never leaves stale blobs behind.
+them; with --require dxc a skip fails the run). On Windows a missing dxil.dll is the same kind of error, since Direct3D 12 loads
+signed DXIL only: exit 2, or with --allow-missing a SKIP line, SPIR-V only, and the .dxil blobs of an earlier run are removed.
+Other hosts have no Direct3D 12 and keep the DXIL as DXC writes it. Up-to-date outputs are not rebuilt (--force).
+Up to date means: newer than the shader and every .hlsli beside it or in an --include-dir folder, and built by the same DXC (its
+--version text and path) with the same flags (a hash of this script, where the flags are written) and the same --include-dir
+folders. These are kept in <output>/compile_shaders.stamp; when they differ, every blob is rebuilt, so a DXC upgrade, a flag change
+or another include folder never leaves stale blobs behind.
 The DXC processes are independent and run in parallel (one per CPU core).
-Exit code 0 = ok or skipped on request, 1 = a compile error or a bad entry line, 2 = DXC missing without --allow-missing.
+Exit code 0 = ok or skipped on request, 1 = a compile error or a bad entry line, 2 = DXC or (on Windows) dxil.dll missing
+without --allow-missing.
 """
 import argparse
 import concurrent.futures
@@ -42,21 +49,24 @@ if tool_common is None:
 
 ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps|cs)(\s+vulkan1\.3)?\s*$", re.MULTILINE)
 ENTRY_LINE_RE = re.compile(r"^\s*//\s*shader:.*$", re.MULTILINE)  # every line meant as an entry line, right or wrong
-EXIT_DXC_MISSING = 2
+EXIT_TOOL_MISSING = 2  # dxc, or dxil.dll on Windows
 STAGE_PROFILES = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
-STAMP_FILE_NAME = "compile_shaders.stamp"  # in the output folder: which DXC and flags built the blobs there
+BLOB_SUFFIXES = ("dxil", "spv")
+STAMP_FILE_NAME = "compile_shaders.stamp"  # in the output folder: which DXC, flags and include folders built the blobs there
+OUTPUT_LIST_FILE_NAME = "compile_shaders.outputs"  # in the output folder: the blob names the last run was meant to write
 PARALLEL_COMPILES = os.cpu_count() or 1  # DXC processes at once; each is single-threaded
 
 
-def build_stamp(dxc):
-    """Text naming the DXC and the flags that build the blobs: DXC's path and --version output, and a hash of this script
-    (the flags are written in it). Blobs built under another stamp are stale."""
+def build_stamp(dxc, include_dirs):
+    """Text naming what builds the blobs: DXC's path and --version output, a hash of this script (the flags are written in
+    it) and the include folders in search order. Blobs built under another stamp are stale."""
     try:
         version = subprocess.run([str(dxc), "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         version = "unknown"
     script_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-    return f"dxc {dxc}\nversion {version}\nscript {script_hash}\n"
+    folders = "".join(f"include {Path(folder).resolve()}\n" for folder in include_dirs)
+    return f"dxc {dxc}\nversion {version}\nscript {script_hash}\n{folders}"
 
 
 def find_dxc(explicit):
@@ -80,6 +90,18 @@ def find_dxil_dir(dxc):
             if (Path(folder) / "dxil.dll").is_file():
                 return Path(folder)
     return None
+
+
+def stale_blobs(out_dir, shader_names, expected_names):
+    """The blobs in out_dir that this run does not write: names the last run listed, and every <shader>.<entry> blob of the
+    shaders in `shader_names`, less `expected_names`."""
+    list_path = out_dir / OUTPUT_LIST_FILE_NAME
+    listed = list_path.read_text(encoding="utf-8").splitlines() if list_path.is_file() else []
+    names = {name for name in listed if Path(name).name == name}  # a plain file name: never a path outside out_dir
+    for shader_name in shader_names:
+        for suffix in BLOB_SUFFIXES:
+            names.update(path.name for path in out_dir.glob(f"{glob.escape(shader_name)}.*.{suffix}"))
+    return sorted(out_dir / name for name in names - expected_names if (out_dir / name).is_file())
 
 
 def compile_one(dxc, env, include_dirs, source, entry, stage, spirv, out, target_env="vulkan1.1"):
@@ -111,24 +133,32 @@ def main():
             print("SKIP compile_shaders: dxc not found (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc; see docs/BUILDING.md)")
             return 0
         print("FAIL compile_shaders: dxc not found (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc, see docs/BUILDING.md; --allow-missing skips instead)")
-        return EXIT_DXC_MISSING
+        return EXIT_TOOL_MISSING
     env = dict(os.environ)
     dxil_dir = find_dxil_dir(dxc)
+    builds_dxil = dxil_dir is not None or os.name != "nt"  # Direct3D 12 refuses the unsigned DXIL of a DXC without dxil.dll
+    if not builds_dxil:
+        missing = "dxil.dll not found beside dxc or in the Windows SDK, so DXIL cannot be signed"
+        if not args.allow_missing:
+            print(f"FAIL compile_shaders: {missing} (--allow-missing builds SPIR-V only)")
+            return EXIT_TOOL_MISSING
+        print(f"SKIP compile_shaders DXIL: {missing}")
     if dxil_dir is not None:
         env["PATH"] = str(dxil_dir) + os.pathsep + env.get("PATH", "")
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    # Another DXC or other flags than the blobs there were built with: rebuild them all.
+    # Another DXC, other flags or other include folders than the blobs there were built with: rebuild them all.
     stamp_path = out_dir / STAMP_FILE_NAME
-    stamp = build_stamp(dxc)
+    stamp = build_stamp(dxc, args.include_dir)
     is_stamp_current = stamp_path.is_file() and stamp_path.read_text(encoding="utf-8") == stamp
     force = args.force or not is_stamp_current
     # Include files stay readable at run time: the model viewer prepends PbrLighting.hlsli to generated material shaders.
     for include in sorted(Path(args.source_dir).glob("*.hlsli")):
         (out_dir / include.name).write_bytes(include.read_bytes())
-    jobs = []  # (source, entry, stage, spirv, out, target_env) of every blob to build
+    sources = sorted(Path(args.source_dir).glob("*.hlsl"))
+    wanted = []  # (newest input time, job) of every blob this run is meant to leave in the output folder
     bad_lines = 0  # entry lines ENTRY_RE rejects
-    for source in sorted(Path(args.source_dir).glob("*.hlsl")):
+    for source in sources:
         text = source.read_text(encoding="utf-8")
         for line in (found.strip() for found in ENTRY_LINE_RE.findall(text)):
             if not ENTRY_RE.match(line):
@@ -140,11 +170,19 @@ def main():
         for entry, stage, vulkan13 in ENTRY_RE.findall(text):
             outputs = ((True, "spv"),) if vulkan13 else ((False, "dxil"), (True, "spv"))
             for spirv, suffix in outputs:
-                out = out_dir / f"{source.stem}.{entry}.{suffix}"
-                if not force and out.exists() and out.stat().st_mtime >= newest:
+                if not spirv and not builds_dxil:
                     continue
+                out = out_dir / f"{source.stem}.{entry}.{suffix}"
                 target_env = "vulkan1.3" if vulkan13 else "vulkan1.1"
-                jobs.append((source, entry, stage, spirv, out, target_env))
+                wanted.append((newest, (source, entry, stage, spirv, out, target_env)))
+    expected_names = {job[4].name for _, job in wanted}
+    removed = stale_blobs(out_dir, [source.stem for source in sources], expected_names)
+    for path in removed:
+        path.unlink()
+        print(f"removed {path.name}: no entry point writes it")
+    (out_dir / OUTPUT_LIST_FILE_NAME).write_text("".join(f"{name}\n" for name in sorted(expected_names)), encoding="utf-8")
+    # (source, entry, stage, spirv, out, target_env) of every blob to build
+    jobs = [job for newest, job in wanted if force or not job[4].exists() or job[4].stat().st_mtime < newest]
     with concurrent.futures.ThreadPoolExecutor(max_workers=PARALLEL_COMPILES) as pool:
         results = list(pool.map(lambda job: compile_one(dxc, env, args.include_dir, *job), jobs))
     built = sum(1 for ok in results if ok)
@@ -155,7 +193,7 @@ def main():
         stamp_path.unlink()  # a failed blob is missing or stale: the next run rebuilds everything
     print(
         f"compile_shaders: dxc {dxc}, dxil.dll {'in ' + str(dxil_dir) if dxil_dir else 'not found'}, "
-        f"built {built}, failed {failed}, bad entry lines {bad_lines}, {PARALLEL_COMPILES} at once"
+        f"built {built}, failed {failed}, bad entry lines {bad_lines}, removed {len(removed)}, {PARALLEL_COMPILES} at once"
         f"{'' if is_stamp_current else ', new stamp: all rebuilt'}"
     )
     return 1 if failed or bad_lines else 0

@@ -25,12 +25,14 @@ WHAT IT CHANGES
        Source/Render would find Source/Render/Ui/X.h instead of Engine/Ui/X.h). It stays angled and is counted as "shadowed".
     3. Every run of include lines (blank lines inside a run allowed; a comment line, `#if`, `#define`, code, or a generated
        include ends it) is regrouped, one blank line between groups. Trailing `// comments` travel with their line.
+       A line inside a block comment, a raw string or a continued `//` comment is not an include: it is never quoted or moved,
+       and it ends the run. An include line that opens such a comment keeps its position and is a run of its own.
     4. Generated includes keep their position: a line that includes `*.systems.inl` or `*.access.inl` is a fixed point, it is
        never moved and it ends the run like a comment does (they are placed after or before the tagged systems on purpose).
        `*.category.inl` is quoted like the others, but, because it sits alone at the end of the header after a comment, stays
        where it is for the same reason (a comment line before it ends the run; it is also a fixed point).
-    Line endings and indentation are kept; files are read and written as UTF-8 without newline translation. A file that mixes
-    CRLF and LF is not touched and is reported.
+    Line endings and indentation are kept; files are read and written as UTF-8 without newline translation. A file that has
+    includes and mixes CRLF and LF cannot be checked: it is not touched, it is reported, and --check and --apply fail.
     Not touched: ThirdParty/ and thirdparty/ folders, build folders, .git, .tooling, tools/metagen/tests and
     tools/CodeFormat (the submodule), tools/style/examples and expected (formatter goldens).
 
@@ -51,8 +53,8 @@ HOW TO MAKE YOUR OWN
     THIRD_PARTY_FILES and into the third-party category there. `--selftest` fails while the two lists differ.
 
 EXIT CODES
-    0 nothing to do (or --dry-run / --apply finished), 1 --check found a file that would change or --selftest failed, 2 bad usage.
-    A file with mixed line endings is only reported (it is not a --check failure).
+    0 nothing to do (or --dry-run / --apply finished), 1 --check found a file that would change, --check or --apply met a file
+    with mixed line endings, or --selftest failed, 2 bad usage.
 """
 import os
 import re
@@ -106,6 +108,9 @@ GROUP_PROJECT = 5
 
 INCLUDE_RE = re.compile(r'^(\s*)#\s*include\s*([<"])([^>"]+)[>"](.*)$')
 STD_RE = re.compile(r"^[a-z0-9_]+$")
+RAW_STRING_OPEN = re.compile(r'(?<!\w)(?:u8|[uUL])?R"([^ ()\\\t]{0,16})\(')
+DIGIT_SEPARATOR_PREFIX = re.compile(r"(?<![\w'])\d[\w']*$")  # a ' after this is part of a number such as 1'000
+CONTINUED_LINE_COMMENT = "\\"  # the state after a // comment that ends in a backslash
 
 
 def is_third_party(path):
@@ -175,35 +180,83 @@ def shadow_of(root, rel_path, path):
     return local
 
 
+def open_after(line, closer):
+    """What `line` leaves open for the next one: None, "*/" (a block comment), the end of a raw string, or
+    CONTINUED_LINE_COMMENT. `closer` is what the line starts in."""
+    if closer == CONTINUED_LINE_COMMENT:
+        return closer if line.endswith("\\") else None
+    i = 0
+    while i < len(line):
+        if closer:
+            end = line.find(closer, i)
+            if end < 0:
+                return closer
+            i, closer = end + len(closer), None
+            continue
+        raw = RAW_STRING_OPEN.match(line, i)
+        if raw:
+            closer = ")" + raw.group(1) + '"'
+            i = raw.end()
+        elif line.startswith("//", i):
+            return CONTINUED_LINE_COMMENT if line.endswith("\\") else None
+        elif line.startswith("/*", i):
+            closer = "*/"
+            i += 2
+        elif line[i] == '"' or (line[i] == "'" and not DIGIT_SEPARATOR_PREFIX.search(line[:i])):
+            end = i + 1
+            while end < len(line) and line[end] != line[i]:
+                end += 2 if line[end] == "\\" else 1
+            i = end + 1
+        else:
+            i += 1
+    return closer
+
+
+def scan_includes(lines):
+    """Per line: (the include it holds, or None; whether it starts or ends inside a comment or raw string)."""
+    rows = []
+    closer = None
+    for line in lines:
+        match = INCLUDE_RE.match(line) if closer is None else None
+        # Of an include line only what follows the header name is code: a name may hold // or a quote.
+        after = open_after(match.group(4) if match else line, closer)
+        rows.append((match, closer is not None or after is not None))
+        closer = after
+    return rows
+
+
 def process(text, rel_path, root, stats):
     """Returns the text with quoting and grouping applied. `stats` collects counts (quoted, shadowed, fixed)."""
     if "\r\n" in text and re.search(r"(?<!\r)\n", text):
-        stats.mixed_eol.append(rel_path)
+        if any(INCLUDE_RE.match(line) for line in text.splitlines()):
+            stats.mixed_eol.append(rel_path)
         return text
     eol = "\r\n" if "\r\n" in text else "\n"
     lines = text.split(eol)
     own_stem = Path(rel_path).stem if rel_path.endswith((".cpp", ".cc", ".c", ".mm")) else ""
+    rows = scan_includes(lines)
     out = []
     index = 0
     first_run = True
     while index < len(lines):
-        match = INCLUDE_RE.match(lines[index])
+        match, opens_comment = rows[index]
         if not match:
             out.append(lines[index])
             index += 1
             continue
         fixed_start = is_fixed(match.group(3))
-        # collect a run: include lines and blank lines, ending at the last include of the run; a fixed include is a run of its own
+        # collect a run: include lines and blank lines, ending at the last include of the run; a fixed include and an include
+        # that opens a comment are runs of their own
         run_end = index
-        if not fixed_start:
+        if not fixed_start and not opens_comment:
             probe = index
             while probe < len(lines):
-                probe_match = INCLUDE_RE.match(lines[probe])
+                probe_match, probe_in_comment = rows[probe]
                 if probe_match:
-                    if is_fixed(probe_match.group(3)):
+                    if probe_in_comment or is_fixed(probe_match.group(3)):
                         break
                     run_end = probe
-                elif lines[probe].strip() != "":
+                elif probe_in_comment or lines[probe].strip() != "":
                     break
                 probe += 1
         run = lines[index : run_end + 1]
@@ -302,6 +355,13 @@ def print_summary(stats, apply):
         print(f"  mixed line endings, not touched: {rel}")
 
 
+def exit_code(stats, flags):
+    is_check = "--check" in flags
+    if is_check and stats.files_changed:
+        return 1
+    return 1 if stats.mixed_eol and (is_check or "--apply" in flags) else 0
+
+
 def clang_format_categories(root):
     """(regex, priority) of every IncludeCategories entry in .clang-format, in file order."""
     entries = []
@@ -390,6 +450,25 @@ def selftest():
         expect("mixed", process(mixed, "a.h", root, mixed_stats), mixed)
         if mixed_stats.mixed_eol != ["a.h"]:
             failures.append("mixed line endings were not reported")
+        for flags, wanted_code in ((["--check"], 1), (["--apply"], 1), (["--dry-run"], 0), ([], 0)):
+            if exit_code(mixed_stats, flags) != wanted_code:
+                failures.append(f"mixed line endings: exit code of {flags} is not {wanted_code}")
+        no_include_stats = Stats()
+        process("int a;\r\nint b;\n", "a.h", root, no_include_stats)
+        if no_include_stats.mixed_eol:
+            failures.append("a mixed file without includes was reported")
+        # commented-out includes: never moved, never quoted, never made active
+        for name, commented in (
+            ("opened on an include line", "#include <z> /*\n#include <a>\n*/\n"),
+            ("block comment", "/*\n#include <Core/Z.h>\n#include <Core/A.h>\n*/\n"),
+            ("raw string", 'auto text = R"(\n#include <b>\n#include <a>\n)";\n'),
+            ("continued line comment", "// off: \\\n#include <b>\n#include <a0>\n"),
+        ):
+            expect(name, run(commented, "a.h"), commented)
+        expect("run before a comment", run('#include <c>\n#include <b>\n#include <z> /*\n#include <a>\n*/\n#include <e>\n#include <d>\n', "a.h"),
+               '#include <b>\n#include <c>\n#include <z> /*\n#include <a>\n*/\n#include <d>\n#include <e>\n')
+        expect("comments closed on their line", run('#include <b> /* two */\nconst char* glob = "/*";\n#include <d>\n#include <c> // /*\n', "a.h"),
+               '#include <b> /* two */\nconst char* glob = "/*";\n#include <c> // /*\n#include <d>\n')
         # skipped places
         for rel, skipped in (("Engine/Ui/ThirdParty/freetype/a.h", True), ("thirdparty/sdl/a.h", True), ("build/x.cpp", True),
                              ("tools/CodeFormat/formatter/build/msvc/x.cpp", True), ("tools/metagen/tests/golden/x.h", True),
@@ -437,9 +516,7 @@ def main(argv):
     apply = "--apply" in flags
     stats = run_tree(ROOT, paths, apply)
     print_summary(stats, apply)
-    if "--check" in flags and stats.files_changed:
-        return 1
-    return 0
+    return exit_code(stats, flags)
 
 
 if __name__ == "__main__":

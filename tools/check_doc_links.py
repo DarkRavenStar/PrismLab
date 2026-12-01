@@ -120,7 +120,8 @@ def check_link(source, line_number, text, target, problems):
         symbol_match = IDENTIFIER_PATTERN.match(text.strip())
         if symbol_match:
             symbol = symbol_match.group(1).split("::")[-1]
-            window = "\n".join(target_lines[first - 1 : min(last + SYMBOL_WINDOW_LINES, len(target_lines))])
+            # Counted from the first linked line: a wide #L1-L500 range must not accept the symbol anywhere inside it.
+            window = "\n".join(target_lines[first - 1 : first + SYMBOL_WINDOW_LINES])
             if not re.search(r"\b" + re.escape(symbol) + r"\b", window):
                 problems.append(f"{where}: `{symbol}` is not at {path_part}#L{first} (the code moved?)")
         return

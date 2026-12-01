@@ -20,8 +20,8 @@ THE MAP (tab separated, `#` starts a comment line)
     reviewed list of what is renamed, and the tool checks that each row's struct really declares the field.
 
 HOW IT DECIDES (no compiler, so no type information at use sites)
-    1. Declarers: every struct/class/union body in the C/C++ files is scanned for data members. For an old name the
-       DECLARERS are all structs that declare it, mapped or not.
+    1. Declarers: every struct/class/union body in the C/C++ files is scanned for data members, whether its brace stands on
+       the head's line or below it. For an old name the DECLARERS are all structs that declare it, mapped or not.
     2. Unambiguous name: all declarers of the old name are mapped rows -> every whole-word occurrence of the old name is
        renamed in every text file (code, natvis, metagen goldens, settings, scenes, docs). This is the case for x y z w.
     3. Conflicted name: some declarer is NOT in the map (for example `f32 m_A` in a benchmark fixture that is not a colour).
@@ -32,12 +32,18 @@ HOW IT DECIDES (no compiler, so no type information at use sites)
        in Engine/Core/Hash.h). On every changed line the hash of the old name is replaced by the hash of the new name.
        Layout hashes (`LayoutHashField`) also depend on the names and cannot be computed here: regenerate them with
        `metagen_tests tests --update` (needs a build) and review the git diff.
-    5. Shadowing: a use that is not a member access (`.m_X`, `->m_X`, `::m_X`), for example in a constructor list, is
-       renamed too, but when the new name is already a parameter or local of that file the line is reported as SHADOW and
-       left alone (`x = x` would compile silently).
-    Skipped: thirdparty/, build folders, .git, binary files, this tool and its map. Line endings and encoding are kept.
+    5. Shadowing: in a C/C++ or shader file whose code uses the new name by itself anywhere (a parameter, a local, a loop
+       variable, a capture - the tool does not know scopes), a use of the old name in code is renamed only when it is a member
+       access (`.m_X`, `->m_X`, `::m_X`) or the member's declaration in a struct body. Every other use, for example in
+       `m_X = x;`, `return m_X + x;` or a constructor list, is reported as SHADOW and left alone: `x = x` would compile
+       silently. Comments and string literals are renamed as usual.
+    6. A text file that is not UTF-8 (or cannot be opened) is never rewritten. When it holds an old name it is listed as
+       UNREADABLE and the exit code is 3; its struct bodies still count as declarers.
+    Skipped: thirdparty/, build folders, .git, files without a known text extension, this tool and its map. Line endings and
+    encoding are kept.
 
-EXIT CODES: 0 done (or dry run clean), 1 usage/map error, 2 selftest failed, 3 ambiguous or shadow lines left.
+EXIT CODES: 0 done (or dry run clean), 1 usage/map error, 2 selftest failed, 3 ambiguous or shadow lines left, or an
+unreadable file holds an old name.
 """
 
 import argparse
@@ -53,7 +59,7 @@ FNV_OFFSET_BASIS = 0xCBF29CE484222325    # same constants as Engine/Core/Hash.h 
 FNV_PRIME = 0x00000100000001B3
 U64_MASK = 0xFFFFFFFFFFFFFFFF
 
-CODE_EXTENSIONS = {".h", ".hpp", ".cpp", ".inl", ".c", ".hlsl", ".glsl"}
+CODE_EXTENSIONS = {".h", ".hh", ".hpp", ".hxx", ".cpp", ".cc", ".cxx", ".ixx", ".inl", ".c", ".hlsl", ".glsl"}
 TEXT_EXTENSIONS = CODE_EXTENSIONS | {
     ".natvis", ".expected", ".json", ".toml", ".md", ".py", ".txt", ".meta", ".tsv", ".scene", ".settings", ".ini",
     ".yaml", ".yml", ".cmake", ".tour", ".ron", ".xml", ".bat", ".ps1", ".sh",
@@ -63,8 +69,17 @@ SKIP_DIRECTIVE = "!skip"     # map line `!skip<TAB>path/prefix/`: files under it
 THIS_TOOL_PREFIX = "tools/rename_members"      # the tool, its map and its wrapper keep the old names in their text
 
 MEMBER_ACCESS_PREFIX = re.compile(r"(?:\.|->|::)\s*$")
-STRUCT_HEAD = re.compile(r"(?<!enum\s)\b(struct|class|union)\s+(?:alignas\([^)]*\)\s*)?(\w+)\s*(?:final\s*)?(?::[^{;]*)?$")
-ONE_LINE_STRUCT = re.compile(r"\b(?:struct|class|union)\s+(\w+)[^{;]*\{(.*)\}")
+# The text before a body's `{` (or a whole line, when the brace follows below). Before the name may stand alignas(...),
+# [[attributes]] and upper-case macros; after it template arguments, final and a base list.
+STRUCT_HEAD = re.compile(
+    r"(?<!enum\s)\b(?:struct|class|union)\s+"
+    r"(?:(?:alignas\s*\((?:[^()]|\([^()]*\))*\)|\[\[[^\]]*\]\]|[A-Z][A-Z0-9_]*(?:\([^()]*\))?)\s+)*"
+    r"(\w+)\s*(?:<[^{;]*>\s*)?(?:final\s*)?(?::(?!:)[^{;]*)?$"
+)
+ANONYMOUS_HEAD = re.compile(r"\b(?:struct|union)\s*$")       # its members belong to the struct around it
+STATEMENT_END = re.compile(r"[;{}]")
+RAW_STRING_OPEN = re.compile(r'(?<!\w)(?:u8|[uUL])?R"([^ ()\\\t]{0,16})\(')
+DIGIT_SEPARATOR_PREFIX = re.compile(r"(?<![\w'])\d[\w']*$")    # a ' after this is part of a number such as 1'000
 
 
 def fnv1a64(text):
@@ -91,78 +106,108 @@ def read_map(path):
     return rows
 
 
-def strip_code(line, in_block):
-    """Return (line without comments, string and char literals, still inside a block comment)."""
-    out = []
+def mask_line(line, closer):
+    """(`line` with comments and the contents of string and character literals blanked, closer for the next line).
+    The result is as long as `line`, so a column means the same in both. `closer` is None in code, or the text that ends the
+    block comment or raw string the line starts in."""
+    out = list(line)
+
+    def blank(start, end):
+        out[start:end] = " " * (end - start)
+
     i = 0
     while i < len(line):
-        if in_block:
-            end = line.find("*/", i)
+        raw = None if closer else RAW_STRING_OPEN.match(line, i)
+        if closer:
+            end = line.find(closer, i)
+            stop = len(line) if end < 0 else end + len(closer)
+            blank(i, stop)
             if end < 0:
-                return "".join(out), True
-            i, in_block = end + 2, False
+                break
+            i, closer = stop, None
+        elif raw:
+            closer = ")" + raw.group(1) + '"'
+            blank(i, raw.end())
+            i = raw.end()
         elif line.startswith("//", i):
+            blank(i, len(line))
             break
         elif line.startswith("/*", i):
-            in_block = True
+            closer = "*/"
+            blank(i, i + 2)
             i += 2
-        elif line[i] in "\"'":
-            quote = line[i]
-            i += 1
-            while i < len(line) and line[i] != quote:
-                i += 2 if line[i] == "\\" else 1
-            i += 1
-            out.append(quote + quote)
+        elif line[i] == '"' or (line[i] == "'" and not DIGIT_SEPARATOR_PREFIX.search(line[:i])):
+            end = i + 1
+            while end < len(line) and line[end] != line[i]:
+                end += 2 if line[end] == "\\" else 1
+            blank(i + 1, min(end, len(line)))
+            i = end + 1
         else:
-            out.append(line[i])
             i += 1
-    return "".join(out), in_block
+    return "".join(out), closer
+
+
+def mask_code(lines):
+    masked = []
+    closer = None
+    for line in lines:
+        code, closer = mask_line(line, closer)
+        masked.append(code)
+    return masked
+
+
+def find_declarations(masked, names):
+    """(line index, column, old name, struct name) of every data member declaration of `names` in the masked lines."""
+    name_group = "|".join(re.escape(n) for n in names)
+    field_re = re.compile(r"^\s*(?:alignas\([^)]*\)\s*)?[\w:<>,\s\*&]*?[\s\*&](" + name_group + r")\b(?!\s*\()\s*(?:[=;,{\[]|:\s*\d)")
+    next_declarator_re = re.compile(r",\s*(" + name_group + r")\b")    # `f32 m_X, m_Y;`
+    stack = []              # per open brace: the struct whose body it is, or None for other bodies
+    pending = None          # a struct head whose brace stands on a later line
+    for number, line in enumerate(masked):
+        start = 0
+        for statement_end in [*STATEMENT_END.finditer(line), None]:
+            end = statement_end.end() if statement_end else len(line)
+            segment = line[start:end]
+            top = stack[-1] if stack else None
+            if top:
+                match = field_re.match(segment)
+                if match and "(" not in segment[:match.start(1)]:
+                    yield number, start + match.start(1), match.group(1), top
+                    for other in next_declarator_re.finditer(segment, match.end(1)):
+                        yield number, start + other.start(1), other.group(1), top
+            if not statement_end:
+                head = STRUCT_HEAD.search(segment.strip())
+                if head:
+                    pending = head.group(1)
+                elif top and ANONYMOUS_HEAD.search(segment):
+                    pending = top
+                break
+            if statement_end.group() == "{":
+                head = STRUCT_HEAD.search(segment[:-1].strip())
+                if head:
+                    stack.append(head.group(1))
+                elif top and ANONYMOUS_HEAD.search(segment[:-1]):
+                    stack.append(top)
+                else:
+                    stack.append(pending)
+            elif statement_end.group() == "}" and stack:
+                stack.pop()
+            pending = None
+            start = end
 
 
 def find_declarers(text, names):
     """{old name: {struct name, ...}} for data members declared in the struct bodies of one C/C++ text."""
     found = collections.defaultdict(set)
-    name_group = "|".join(re.escape(n) for n in names)
-    field_re = re.compile(r"^\s*(?:alignas\([^)]*\)\s*)?[\w:<>,\s\*&]*?[\s\*&](" + name_group + r")\b(?!\s*\()\s*(?:[=;,{\[]|:\s*\d)")
-    in_block = False
-    stack = []              # (struct name or None for other bodies)
-    pending = None
-    for raw in text.split("\n"):
-        line, in_block = strip_code(raw, in_block)
-        for match in ONE_LINE_STRUCT.finditer(line):
-            for name in names:
-                if re.search(r"[\s\*&]" + re.escape(name) + r"\b(?!\s*\()\s*[=;,{\[]", match.group(2)):
-                    found[name].add(match.group(1))
-        top = stack[-1] if stack else None
-        if top:
-            match = field_re.match(line)
-            if match and "(" not in line[:match.start(1)]:
-                found[match.group(1)].add(top)
-                # more declarators on the same line: `f32 m_X, m_Y;`
-                for other in re.findall(r"[,]\s*(" + name_group + r")\b", line):
-                    found[other].add(top)
-        head = STRUCT_HEAD.search(line.strip())
-        if head and "{" not in line:
-            pending = head.group(2)
-        for char in line:
-            if char == "{":
-                if pending:
-                    stack.append(pending)
-                elif re.search(r"\b(?:struct|union)\s*$", line[:line.index("{")]) and top:
-                    stack.append(top)           # anonymous struct/union inside a struct: members belong to the parent
-                else:
-                    stack.append(None)
-                pending = None
-            elif char == "}":
-                if stack:
-                    stack.pop()
-        if head and "{" in line:
-            # `struct Foo {` on one line: the brace loop above pushed None; replace by the name
-            if stack and stack[-1] is None:
-                stack[-1] = head.group(2)
-        elif not head and line.strip().endswith(";"):
-            pending = None
+    for _number, _column, name, struct_name in find_declarations(mask_code(text.split("\n")), names):
+        found[name].add(struct_name)
     return found
+
+
+def uses_by_itself(masked, name):
+    """True when the code names `name` other than as a member of something: it may be a local or a parameter."""
+    word = re.compile(r"(?<!\w)" + re.escape(name) + r"(?!\w)")
+    return any(not MEMBER_ACCESS_PREFIX.search(line[:match.start()]) for line in masked for match in word.finditer(line))
 
 
 def list_files(root, skip_dirs):
@@ -186,6 +231,10 @@ class Plan:
         self.hash_lines = 0
         self.missing_rows = []                             # rows whose struct does not declare the field
         self.conflicts = {}                                # old name -> unmapped declarers
+        self.unreadable = []                               # (path, why) of files that hold an old name and were not decoded
+
+    def has_leftovers(self):
+        return bool(self.ambiguous or self.shadow or self.unreadable)
 
 
 def category(rel):
@@ -215,21 +264,34 @@ def build_plan(root, rows, skip_dirs):
     for type_name, old, _new in rows:
         mapped_types[old].add(type_name)
 
+    plan_unreadable = []
+    unread_code = []        # (relative path, text) of code that was not UTF-8: scanned for declarers only
     files = []
     for path in list_files(root, skip_dirs):
         rel = os.path.relpath(path, root).replace("\\", "/")
         if rel.startswith(THIS_TOOL_PREFIX) or any(rel.startswith(prefix) for prefix in skip_prefixes) or os.path.splitext(path)[1] not in TEXT_EXTENSIONS:
             continue
         try:
-            with open(path, encoding="utf-8", newline="") as handle:
-                files.append((path, rel, handle.read()))
-        except (UnicodeDecodeError, OSError):
+            with open(path, "rb") as handle:
+                data = handle.read()
+        except OSError as error:
+            plan_unreadable.append((rel, f"cannot be opened: {error.strerror}"))
             continue
+        try:
+            files.append((path, rel, data.decode("utf-8")))
+        except UnicodeDecodeError:
+            if any(old.encode(encoding) in data for old in rename for encoding in ("utf-8", "utf-16-le", "utf-16-be")):
+                plan_unreadable.append((rel, "is not UTF-8"))
+            if os.path.splitext(path)[1] in CODE_EXTENSIONS:
+                encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "latin-1"
+                unread_code.append((rel, data.decode(encoding, errors="replace")))
+    plan.unreadable = plan_unreadable
 
     declarers = collections.defaultdict(set)
     declared_in = collections.defaultdict(lambda: collections.defaultdict(set))   # old -> type -> files
-    for path, rel, text in files:
-        if os.path.splitext(path)[1] in CODE_EXTENSIONS and any(old in text for old in rename):
+    code_texts = [(rel, text) for path, rel, text in files if os.path.splitext(path)[1] in CODE_EXTENSIONS] + unread_code
+    for rel, text in code_texts:
+        if any(old in text for old in rename):
             for old, types in find_declarers(text, list(rename)).items():
                 declarers[old] |= types
                 for type_name in types:
@@ -251,10 +313,10 @@ def build_plan(root, rows, skip_dirs):
         if not present:
             continue
         lines = text.split("\n")
-        # shadow candidates: the new name is a parameter or local somewhere in this file
-        shadow_names = {old for old in present
-                        if re.search(r"\b(?:f32|float|double|int|u8|u16|u32|u64|i32|auto)\s+&?" + re.escape(rename[old])
-                                     + r"\s*[,)=;{]", text)}
+        # shadow candidates: the code of this file also uses the new name by itself
+        masked = mask_code(lines) if os.path.splitext(path)[1] in CODE_EXTENSIONS else None
+        shadow_names = {old for old in present if masked and uses_by_itself(masked, rename[old])}
+        declarations = {(number, column) for number, column, _name, _struct in find_declarations(masked, list(rename))} if masked else set()
         usable = set()
         for old in present:
             if old not in plan.conflicts:
@@ -270,29 +332,33 @@ def build_plan(root, rows, skip_dirs):
                         plan.ambiguous[rel].append((number, old, line.strip()))
         if not usable:
             continue
+        word_of_usable = re.compile(r"(?<!\w)(" + "|".join(re.escape(old) for old in sorted(usable)) + r")(?!\w)")
         changed = False
         for number, line in enumerate(lines):
-            new_line = line
-            for old in usable:
-                if old not in new_line:
-                    continue
-                def substitute(match, old=old, number=number, line=line, text_now=new_line):
-                    before = text_now[:match.start()]      # positions refer to the line as changed so far
-                    if old in shadow_names and not MEMBER_ACCESS_PREFIX.search(before):
-                        if not re.match(r"\s*(?:alignas\([^)]*\)\s*)?[\w:<>,\s\*&]+$", before):    # not a declaration
-                            plan.shadow[rel].append((number + 1, old, line.strip()))
-                            return match.group(0)
-                    return rename[old]
-                replaced = word[old].sub(substitute, new_line)
-                if replaced != new_line:
-                    plan.uses[old] += 1
-                    plan.files_by_name[old].add(rel)
-                    old_hash, new_hash = hashes[old]
-                    swapped = re.sub(r"0x0*" + format(old_hash, "x") + r"(?=u?ll\b|\b)", "0x%016x" % new_hash, replaced,
-                                     flags=re.IGNORECASE)
-                    if swapped != replaced:
-                        plan.hash_lines += 1
-                    new_line = swapped
+            replaced = set()
+
+            def substitute(match, number=number, line=line):
+                old = match.group(1)
+                if old in shadow_names:
+                    code = masked[number]       # columns of the unchanged line
+                    is_code = code[match.start():match.end()] == old
+                    is_member = MEMBER_ACCESS_PREFIX.search(code[:match.start()]) or (number, match.start()) in declarations
+                    if is_code and not is_member:
+                        plan.shadow[rel].append((number + 1, old, line.strip()))
+                        return old
+                replaced.add(old)
+                return rename[old]
+
+            new_line = word_of_usable.sub(substitute, line)
+            for old in sorted(replaced):
+                plan.uses[old] += 1
+                plan.files_by_name[old].add(rel)
+                old_hash, new_hash = hashes[old]
+                swapped = re.sub(r"0x0*" + format(old_hash, "x") + r"(?=u?ll\b|\b)", "0x%016x" % new_hash, new_line,
+                                 flags=re.IGNORECASE)
+                if swapped != new_line:
+                    plan.hash_lines += 1
+                new_line = swapped
             if new_line != line:
                 lines[number] = new_line
                 changed = True
@@ -322,6 +388,10 @@ def report(plan, rows, rename, root, sample):
             print(f"{title}: {count} lines in {len(table)} files left unchanged:")
             for rel, items in sorted(table.items())[:8]:
                 print(f"  {rel}: {len(items)} lines, first {items[0][0]}: {items[0][2][:90]}")
+    if plan.unreadable:
+        print(f"UNREADABLE: {len(plan.unreadable)} files left unchanged:")
+        for rel, why in plan.unreadable:
+            print(f"  {rel}: {why}")
     shown = 0
     print("Sample diff:")
     for path, new_text in sorted(plan.changes.items()):
@@ -401,6 +471,49 @@ def selftest():
         expect("thirdparty skipped", "m_X" in read("thirdparty/skip.h"))
         again, _, _ = build_plan(root, rows, DEFAULT_SKIP_DIRS)
         expect("second run finds nothing to change", not again.changes)
+
+    # Every way a local can carry the new name: the bare use stays, the declaration and the member access are renamed.
+    shadows = {
+        "assignment": "void F(f32 x)\n{\n    m_X = x;\n}\n",
+        "return": "f32 F(f32 x)\n{\n    return m_X + x;\n}\n",
+        "auto_reference": "void F()\n{\n    const auto& x = Get();\n    Use(m_X, x);\n}\n",
+        "size_t": "void F()\n{\n    size_t x = 0;\n    m_X = f32(x);\n}\n",
+        "range_for": "void F()\n{\n    for (auto x : values)\n        m_X += x;\n}\n",
+        "capture": "void F()\n{\n    auto g = [x] { return m_X + x; };\n}\n",
+        "after_number": "void F(f32 x)\n{\n    int n = 1'000; m_X = x;\n}\n",
+        "after_raw_string": "void F(f32 x)\n{\n    auto s = R\"(/* \" )\"; m_X = x;\n}\n",
+    }
+    with tempfile.TemporaryDirectory() as root:
+        for name, body in shadows.items():
+            with open(os.path.join(root, name + ".cpp"), "w", encoding="utf-8", newline="") as handle:
+                handle.write("struct Vec3\n{\n    f32 m_X; // m_X is first\n};\n" + body + "f32 G(Vec3 v) { return v.m_X; }\n")
+        plan, _, _ = build_plan(root, [("Vec3", "m_X", "x")], DEFAULT_SKIP_DIRS)
+        apply_plan(plan)
+        for name, body in shadows.items():
+            with open(os.path.join(root, name + ".cpp"), encoding="utf-8", newline="") as handle:
+                text = handle.read()
+            expect(f"shadow ({name}) left and reported, declaration, comment and access renamed",
+                   body in text and name + ".cpp" in plan.shadow and "f32 x; // x is first" in text and "v.x;" in text)
+
+    # An unmapped declarer in every brace layout is a conflict; other extensions are read; an unreadable file is reported.
+    layouts = ["struct Other {\n    f32 m_X;\n};\n", "struct Other { f32 m_X;\n};\n", "struct Other\n    : Base {\n    f32 m_X;\n};\n",
+               "class alignas(16) Other final : public Base<int> {\npublic:\n    f32 m_X = 0.0f;\n};\n",
+               "struct Other\n{\n    union\n    {\n        f32 m_X;\n    };\n};\n"]
+    for layout in layouts:
+        expect(f"declarer found in {layout.splitlines()[0]!r}", find_declarers(layout, ["m_X"])["m_X"] == {"Other"})
+    with tempfile.TemporaryDirectory() as root:
+        for name, data in (("a.hh", b"struct Vec3 { f32 m_X; };\n"), ("b.cc", b"f32 F(Vec3 v) { return v.m_X; }\n"),
+                           ("c.cxx", b"// m_X\n"), ("d.ixx", b"// m_X\n"), ("latin.h", b"// caf\xe9\nstruct Odd {\n    f32 m_X;\n};\n"),
+                           ("wide.txt", "m_X".encode("utf-16")), ("other.txt", b"caf\xe9\n")):
+            with open(os.path.join(root, name), "wb") as handle:
+                handle.write(data)
+        plan, _, _ = build_plan(root, [("Vec3", "m_X", "x")], DEFAULT_SKIP_DIRS)
+        expect("unreadable files that hold the old name are listed", sorted(rel for rel, _ in plan.unreadable) == ["latin.h", "wide.txt"]
+               and plan.has_leftovers())
+        expect("a declarer in a file that is not UTF-8 still conflicts", plan.conflicts.get("m_X") == {"Odd"})
+        plan, _, _ = build_plan(root, [("Vec3", "m_X", "x"), ("Odd", "m_X", "x")], DEFAULT_SKIP_DIRS)
+        expect(".hh .cc .cxx .ixx are renamed",
+               sorted(os.path.basename(path) for path in plan.changes) == ["a.hh", "b.cc", "c.cxx", "d.ixx"])
     return 0 if not failures else 2
 
 
@@ -432,7 +545,7 @@ def main():
         apply_plan(plan)
         print(f"applied: {len(plan.changes)} files rewritten")
         print("next: metagen_tests tests --update (layout hashes), then tools/check.py --compilers all")
-    return 3 if (plan.ambiguous or plan.shadow) else 0
+    return 3 if plan.has_leftovers() else 0
 
 
 if __name__ == "__main__":
