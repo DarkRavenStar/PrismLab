@@ -26,6 +26,10 @@ namespace
 	constexpr f32 ARROW_OFFSET = 6.0f; // pixels from the left edge of a row to its open / close arrow
 	constexpr f32 VISIBILITY_COLUMN = 28.0f; // VISIBILITY_COLUMN_WIDTH of OutlinerPanel.cpp
 	constexpr f32 SECONDS_PER_FRAME = 1.0f; // longer than the double-click time: two clicks stay two clicks
+	constexpr f32 DRAG_START_X = 400.0f; // in the value column of the inspector, right of the labels
+	constexpr f32 DRAG_DISTANCE = 20.0f; // pixels, past the drag threshold
+	constexpr f32 DRAG_SCAN_TOP = 100.0f; // below the toolbar and the first rows of the tree
+	constexpr f32 DRAG_SCAN_STEP = 6.0f; // smaller than a widget's height
 
 	void DrawFrame(editor::OutlinerPanel& panel)
 	{
@@ -166,6 +170,77 @@ TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
 	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
 	CHECK(!record.m_IsVisible);
 	CHECK(!scene::IsSelected(panel.m_Scene, node)); // the row under the checkbox did not take the click
+
+	ImGui::DestroyContext(context);
+}
+
+// A drag that rests for some frames with the button down is still one drag, so one undo step.
+TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+	io.DeltaTime = SECONDS_PER_FRAME;
+	unsigned char* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves, no renderer backend
+
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	const scene::NodeHandle node = scene::CreateNode(panel.m_Scene, { .m_Name = "box" });
+	editor::OutlinerSelect(panel, node, false);
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawFrame(panel);
+	}
+	const auto stepCount = [&]()
+	{
+		return undo::StepCount(panel.m_History.m_Undo);
+	};
+	const auto moveTo = [&](f32 x, f32 y)
+	{
+		io.AddMousePosEvent(x, y);
+		DrawFrame(panel);
+	};
+	const auto setButton = [&](bool isDown)
+	{
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, isDown);
+		DrawFrame(panel);
+	};
+
+	// The first height under the tree where a sideways drag records an edit is a drag field of the inspector.
+	f32 fieldY = -1.0f;
+	for (f32 y = DRAG_SCAN_TOP; y < WINDOW_SIZE && fieldY < 0.0f; y += DRAG_SCAN_STEP)
+	{
+		const u32 before = stepCount();
+		moveTo(DRAG_START_X, y);
+		setButton(true);
+		moveTo(DRAG_START_X + DRAG_DISTANCE, y);
+		moveTo(DRAG_START_X + 2.0f * DRAG_DISTANCE, y);
+		setButton(false);
+		if (stepCount() != before)
+		{
+			fieldY = y;
+		}
+	}
+	REQUIRE(fieldY >= 0.0f);
+
+	const u32 before = stepCount();
+	moveTo(DRAG_START_X, fieldY);
+	setButton(true);
+	moveTo(DRAG_START_X + DRAG_DISTANCE, fieldY);
+	DrawFrame(panel); // the mouse rests, the button stays down
+	DrawFrame(panel);
+	moveTo(DRAG_START_X + 2.0f * DRAG_DISTANCE, fieldY);
+	setButton(false);
+	CHECK(stepCount() == before + 1);
 
 	ImGui::DestroyContext(context);
 }

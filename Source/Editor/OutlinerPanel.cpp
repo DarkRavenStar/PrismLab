@@ -525,7 +525,7 @@ namespace
 		if (type == nullptr || !scene::GetNodeRecord(panel.m_Scene, panel.m_Active, record))
 		{
 			ImGui::TextDisabled("Select a node to inspect it.");
-			panel.m_WasInspectorEdited = false;
+			panel.m_IsInspectorDragging = false;
 			return;
 		}
 		const scene::NodeRecord before = record;
@@ -536,9 +536,10 @@ namespace
 			ui::ApplyFieldEdit(&record, edit, true);
 		}
 		const bool isChanged = !edits.empty();
+		const bool isButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
 		if (isChanged)
 		{
-			const bool isContinuation = panel.m_WasInspectorEdited && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+			const bool isContinuation = panel.m_IsInspectorDragging && isButtonDown;
 			scene::EditSetLocal(panel.m_Scene, panel.m_History, panel.m_Active, record.m_Local, isContinuation);
 			if (record.m_IsVisible != before.m_IsVisible)
 			{
@@ -546,7 +547,8 @@ namespace
 			}
 			panel.m_HasUnsavedEdits = true;
 		}
-		panel.m_WasInspectorEdited = isChanged;
+		// A frame without a change does not end a drag: the mouse may rest while the button stays down.
+		panel.m_IsInspectorDragging = isButtonDown && (isChanged || panel.m_IsInspectorDragging);
 	}
 } // namespace
 

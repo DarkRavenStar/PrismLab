@@ -73,8 +73,18 @@ Things to try on any scene:
 | Do | Expect |
 |---|---|
 | mouse wheel over the canvas | zoom at the cursor (10 percent per notch, 10 to 250 percent) |
-| middle-button drag (or two fingers on a touch screen) | pan |
-| left-drag on empty canvas | box select; left-drag a node moves it |
+| right-button drag, middle-button drag or Space+left drag (two fingers on a touch screen) | pan; no menu opens |
+| right click without moving | context menu |
+| drag a number on a card (an unlinked input) left or right | the value changes by 0.005 per pixel (whole numbers by 1), ten times finer with Shift; the node stays; one `Ctrl+Z` takes the whole drag back |
+| double-click a number on a card, type, press `Enter` | the typed value; `Escape` keeps the old one |
+| click an on/off box or a colour on a card | the box toggles; the colour opens a picker (vector values are edited in the Inspector only) |
+| the Reset button beside a changed input in the Inspector, "Reset all inputs", or right click on a value on a card | back to the default of the node type, as one undo step |
+| left-drag on empty canvas, also inside a frame | box select, replacing the selection; a click there clears it |
+| Shift, Ctrl or Alt held at the start of a box | the box adds to the selection, inverts what it covers, or removes it |
+| click a node; Shift+click; Ctrl+click | selects only it; adds it; toggles it |
+| left-drag a node | a selected node moves the whole selection, as one undo step; an unselected one is selected alone first, or added with Shift or Ctrl; Ctrl held while moving snaps to the grid |
+| Ctrl+Shift+click a node | it becomes the previewed node; the selection stays |
+| `A` or `Ctrl+A`; `Alt+A` | select all; select none |
 | drag from a socket and drop on empty canvas | the Inspector text says this creates a connected node; the half-way drag is [demo_link.png](screenshots/demo_link.png) |
 | `Shift+A`, `Ctrl+P`, `X`, `M`, `Ctrl+J`, `Home`, `.`, `Ctrl+Z` / `Ctrl+Shift+Z` | add node (typing in its popup filters the node types: [search.png](screenshots/search.png)), command palette ([palette.png](screenshots/palette.png)), delete, bypass, frame selection, fit all, fit selection, undo / redo |
 | type in the Library search box | the list filters |

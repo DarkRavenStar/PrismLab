@@ -206,6 +206,61 @@ TEST_CASE("UiLinkDragEndsWhenTheGraphChangesUnderIt")
 	CHECK(state.m_PressedNode == ui::INVALID_INDEX);
 }
 
+TEST_CASE("UiValueFieldsBelongToUnlinkedInputsWithAValue")
+{
+	TinyGraph graph = MakeTinyGraph(); // socket 1 is linked, socket 2 is a free float input
+	ui::CanvasState state;
+	ui::ComputeLayout(state, graph.View());
+	CHECK(!ui::HasValueField(state, graph.View(), 0)); // an output
+	CHECK(!ui::HasValueField(state, graph.View(), 1)); // linked
+	CHECK(ui::HasValueField(state, graph.View(), 2));
+	CHECK(!ui::HasValueField(state, graph.View(), 4)); // a reroute shows no rows
+	CHECK(!ui::HasValueField(state, graph.View(), 99));
+
+	const ui::Rect field = ui::ValueFieldRect(state, 2);
+	const ui::Rect& card = state.m_NodeLayouts[1].m_Rect;
+	CHECK(field.min.x > ui::RectCenter(card).x - ui::NODE_WIDTH * 0.1f);
+	CHECK(field.max.x == card.max.x - ui::VALUE_FIELD_RIGHT_MARGIN);
+	CHECK((field.min.y < state.m_SocketPositions[2].y && field.max.y > state.m_SocketPositions[2].y));
+	CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field)) == 2u);
+	CHECK(ui::HitTestValueField(state, graph.View(), { card.min.x + 20.0f, field.min.y }) == ui::INVALID_INDEX);
+	state.m_View.m_Zoom = ui::TEXT_MIN_ZOOM * 0.9f; // fields are not drawn here, so they are not editable
+	CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field)) == ui::INVALID_INDEX);
+
+	graph.m_Sockets[2].m_HasValue = false;
+	CHECK(!ui::HasValueField(state, graph.View(), 2));
+	graph.m_Sockets[2].m_HasValue = true;
+	graph.m_Nodes[1].m_Flags = ui::NODE_COLLAPSED;
+	ui::ComputeLayout(state, graph.View());
+	CHECK(!ui::HasValueField(state, graph.View(), 2));
+}
+
+TEST_CASE("UiValueEditSurvivesItsOwnChangeOnly")
+{
+	const TinyGraph graph = MakeTinyGraph();
+	ui::GraphView view = graph.View();
+	ui::CanvasState state;
+	state.m_DragType = ui::DragType::VALUE;
+	ui::BeginValueEdit(state, view, 2, ui::ValueEditType::DRAG);
+
+	state.m_ValueEdit.m_IsOwnChangePending = true; // the canvas reported a value and the document applied it
+	view.m_Revision += 1;
+	ui::CancelStaleDrag(state, view);
+	CHECK(state.m_DragType == ui::DragType::VALUE);
+	CHECK(state.m_ValueEdit.m_Socket == 2u);
+
+	view.m_Revision += 1; // a change from elsewhere, such as undo by key
+	ui::CancelStaleDrag(state, view);
+	CHECK(state.m_DragType == ui::DragType::NONE);
+	CHECK(state.m_ValueEdit.m_Type == ui::ValueEditType::NONE);
+
+	ui::BeginValueEdit(state, view, 2, ui::ValueEditType::COLOR_PICKER);
+	state.m_ValueEdit.m_IsOwnChangePending = true;
+	view.m_Links = {}; // other counts: the socket index may name something else
+	ui::CancelStaleDrag(state, view);
+	CHECK(state.m_ValueEdit.m_Type == ui::ValueEditType::NONE);
+}
+
 TEST_CASE("UiPaletteSemantics")
 {
 	// Colours are packed ImU32 (R in the low byte): the accent is blue, the error is red.

@@ -48,6 +48,9 @@ namespace ui
 		events.m_WasEmptyDoubleClicked = false;
 		events.m_IsContextMenuRequested = false;
 		events.m_ContextMenuNode = INVALID_INDEX;
+		events.m_ContextMenuSocket = INVALID_INDEX;
+		events.m_EditedValueSocket = INVALID_INDEX;
+		events.m_EditedColorSocket = INVALID_INDEX;
 		events.m_IsDeleteRequested = false;
 		events.m_HasSelectionChanged = false;
 		events.m_NewActiveNode = INVALID_INDEX;
@@ -260,6 +263,112 @@ namespace ui
 			state.m_LinkSourceSocket = INVALID_INDEX;
 			state.m_DetachedLink = INVALID_INDEX;
 		}
+
+		ValueFieldEdit& edit = state.m_ValueEdit;
+		if (edit.m_Type != ValueEditType::NONE)
+		{
+			const bool isSameShape =
+				edit.m_SocketCount == graph.m_Sockets.size() && edit.m_LinkCount == graph.m_Links.size();
+			const bool isExpectedRevision = edit.m_Revision == graph.m_Revision || edit.m_IsOwnChangePending;
+			if (!isSameShape || !isExpectedRevision || edit.m_Socket >= graph.m_Sockets.size())
+			{
+				EndValueEdit(state);
+			}
+			else
+			{
+				edit.m_Revision = graph.m_Revision;
+				edit.m_IsOwnChangePending = false;
+			}
+		}
+	}
+
+	void BeginValueEdit(CanvasState& state, const GraphView& graph, u32 socket, ValueEditType type)
+	{
+		ValueFieldEdit& edit = state.m_ValueEdit;
+		edit = {};
+		edit.m_Type = type;
+		edit.m_Socket = socket;
+		edit.m_Revision = graph.m_Revision;
+		edit.m_SocketCount = static_cast<u32>(graph.m_Sockets.size());
+		edit.m_LinkCount = static_cast<u32>(graph.m_Links.size());
+		edit.m_IsPopupOpenRequested = type == ValueEditType::TEXT_INPUT || type == ValueEditType::COLOR_PICKER;
+		if (socket < graph.m_Sockets.size())
+		{
+			edit.m_DragValue = graph.m_Sockets[socket].m_Value;
+		}
+	}
+
+	void EndValueEdit(CanvasState& state)
+	{
+		state.m_ValueEdit = {};
+		if (state.m_DragType == DragType::VALUE)
+		{
+			state.m_DragType = DragType::NONE;
+		}
+	}
+
+	bool HasValueField(const CanvasState& state, const GraphView& graph, u32 socket)
+	{
+		if (socket >= graph.m_Sockets.size() || socket >= state.m_SocketOwnerNodes.size())
+		{
+			return false;
+		}
+		const u32 nodeIndex = state.m_SocketOwnerNodes[socket];
+		if (nodeIndex >= graph.m_Nodes.size())
+		{
+			return false;
+		}
+		const NodeRow& node = graph.m_Nodes[nodeIndex];
+		const bool isOutput = socket - node.m_FirstSocket < node.m_OutputCount;
+		if (isOutput || (node.m_Flags & (NODE_REROUTE | NODE_COLLAPSED)) != 0 || state.m_IsSocketLinked[socket] != 0)
+		{
+			return false;
+		}
+		const SocketRow& row = graph.m_Sockets[socket];
+		return row.m_HasValue && row.m_Type != SocketType::SHADER && row.m_Type != SocketType::TEXTURE &&
+			row.m_Type != SocketType::STRING && row.m_Type != SocketType::UNKNOWN;
+	}
+
+	Rect ValueFieldRect(const CanvasState& state, u32 socket)
+	{
+		const Rect& card = state.m_NodeLayouts[state.m_SocketOwnerNodes[socket]].m_Rect;
+		const f32 width = card.max.x - card.min.x;
+		const f32 centerY = state.m_SocketPositions[socket].y;
+		const f32 halfHeight = NODE_ROW_HEIGHT * VALUE_FIELD_HALF_HEIGHT_FRACTION;
+		return
+		{
+			.min = { card.min.x + width * VALUE_FIELD_LEFT_FRACTION, centerY - halfHeight },
+			.max = { card.max.x - VALUE_FIELD_RIGHT_MARGIN, centerY + halfHeight },
+		};
+	}
+
+	bool IsValueFieldEditable(SocketType type)
+	{
+		return type == SocketType::FLOAT || type == SocketType::INT || type == SocketType::BOOL ||
+			type == SocketType::COLOR;
+	}
+
+	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, Vec2 world)
+	{
+		if (state.m_View.m_Zoom < TEXT_MIN_ZOOM)
+		{
+			return INVALID_INDEX;
+		}
+		const u32 nodeIndex = HitTestNode(state, graph, world);
+		if (nodeIndex == INVALID_INDEX)
+		{
+			return INVALID_INDEX;
+		}
+		const NodeRow& node = graph.m_Nodes[nodeIndex];
+		for (u32 inputOffset = 0; inputOffset < node.m_InputCount; ++inputOffset)
+		{
+			const u32 socket = node.m_FirstSocket + node.m_OutputCount + inputOffset;
+			if (HasValueField(state, graph, socket) && ContainsPoint(ValueFieldRect(state, socket), world))
+			{
+				return socket;
+			}
+		}
+		return INVALID_INDEX;
 	}
 
 	void FitView(CanvasState& state, const GraphView& graph, bool selectionOnly)

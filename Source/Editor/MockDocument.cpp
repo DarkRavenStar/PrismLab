@@ -67,6 +67,7 @@ namespace
 // Coalesce keys of drags (equal keys on consecutive edits merge into one undo step); the low bits are the row.
 	constexpr u64 COALESCE_NODE_WIDTH = 1ull << 40;
 	constexpr u64 COALESCE_SOCKET_VALUE = 2ull << 40;
+	constexpr u64 COALESCE_SOCKET_COLOR = 3ull << 40;
 }  // namespace
 
 namespace editor
@@ -488,8 +489,44 @@ namespace editor
 	{
 		if (socket < m_Rows.m_Sockets.size() && m_Rows.m_Sockets[socket].m_Color != color)
 		{
-			const EditScope edit(*this, "Edit colour");
+			const EditScope edit(*this, "Edit colour", COALESCE_SOCKET_COLOR | socket); // one undo step per drag
 			m_Rows.m_Sockets[socket].m_Color = color;
+		}
+	}
+
+	void MockDocument::ResetSocketsToDefault(std::span<const u32> sockets)
+	{
+		const ui::GraphView view = View();
+		std::vector<u32> changedSockets;
+		for (u32 socket : sockets)
+		{
+			if (CanResetSocket(*this, view, socket))
+			{
+				changedSockets.push_back(socket);
+			}
+		}
+		if (changedSockets.empty())
+		{
+			return;
+		}
+		// The defaults are read before the edit begins: it changes the rows the view shows.
+		std::vector<const SocketDeclaration*> declarations;
+		for (u32 socket : changedSockets)
+		{
+			declarations.push_back(FindInputDefault(*this, view, socket));
+		}
+		const EditScope edit(*this, "Reset to default");
+		for (std::size_t i = 0; i < changedSockets.size(); ++i)
+		{
+			ui::SocketRow& row = m_Rows.m_Sockets[changedSockets[i]];
+			if (row.m_Type == ui::SocketType::COLOR)
+			{
+				row.m_Color = declarations[i]->m_Color;
+			}
+			else
+			{
+				row.m_Value = declarations[i]->m_Value;
+			}
 		}
 	}
 

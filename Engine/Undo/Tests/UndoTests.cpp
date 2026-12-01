@@ -105,6 +105,71 @@ namespace
 
 	const undo::ChangeDomain COUNTED_FIELDS = { .m_Name = "counted fields", .m_Release = &CountRelease };
 
+	// A row recorded as bytes (undo::RecordRowsDiff): a drag over it changes other bytes of it in each frame.
+	struct DragRow
+	{
+		u8 m_Bytes[16] = {};
+	};
+
+	constexpr u64 ROW_DRAG_KEY = 5;
+
+	undo::UndoError ApplyDragRowChange(
+		void* context,
+		const undo::UndoHistory& history,
+		const undo::UndoChange& change,
+		undo::ApplyDirection direction
+	)
+	{
+		return undo::ApplyRowsChange(*static_cast<std::vector<DragRow>*>(context), history, change, direction);
+	}
+
+	const undo::ChangeDomain DRAG_ROWS = { .m_Name = "dragged rows", .m_Apply = &ApplyDragRowChange };
+
+	// A small fixed random sequence, the same on every platform.
+	u32 NextRandom(u32& state)
+	{
+		state = state * 1664525u + 1013904223u;
+		return state >> 16;
+	}
+
+	// One frame of a drag: overwrites a random byte range of the row and records the difference.
+	void DragRandomBytes(undo::UndoHistory& history, std::vector<DragRow>& rows, u32& random)
+	{
+		const u32 first = NextRandom(random) % sizeof(DragRow);
+		const u32 size = 1 + NextRandom(random) % (static_cast<u32>(sizeof(DragRow)) - first);
+		const u32 value = NextRandom(random);
+		const std::vector<DragRow> before = rows;
+		for (u32 i = first; i < first + size; ++i)
+		{
+			rows[0].m_Bytes[i] = static_cast<u8>(value + i);
+		}
+		undo::RecordRowsDiff
+		(
+			history,
+			&DRAG_ROWS,
+			0,
+			"rows",
+			std::span<const DragRow>(before),
+			std::span<const DragRow>(rows)
+		);
+	}
+
+	// `frameCount` frames of one coalesced drag, each its own edit as a widget makes them.
+	void DragRandomly(undo::UndoHistory& history, std::vector<DragRow>& rows, u32& random, u32 frameCount)
+	{
+		for (u32 frame = 0; frame < frameCount; ++frame)
+		{
+			undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+			DragRandomBytes(history, rows, random);
+			undo::EndStep(history);
+		}
+	}
+
+	bool SameRow(const DragRow& a, const DragRow& b)
+	{
+		return std::memcmp(a.m_Bytes, b.m_Bytes, sizeof(a.m_Bytes)) == 0;
+	}
+
 	// Writes the checksum of a deliberately damaged file again, so the reader reaches the check meant for the damage.
 	void SealUndoFile(std::vector<u8>& file)
 	{
@@ -277,6 +342,96 @@ TEST_CASE("CoalescingTakesNewBytesOfAnotherSize")
 	CHECK(material.m_Name == "copper");
 	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
 	CHECK(material.m_Name == "copp");
+}
+
+TEST_CASE("CoalescedRowDragUndoesToTheRowBeforeIt")
+{
+	u32 random = 1;
+	for (u32 drag = 0; drag < 200; ++drag)
+	{
+		CAPTURE(drag);
+		undo::UndoHistory history = undo::CreateHistory();
+		std::vector<DragRow> rows(1);
+		const undo::DomainBinding bindings[] =
+		{
+			{ .m_Domain = &DRAG_ROWS, .m_Context = &rows },
+		};
+		const DragRow start = rows[0];
+		DragRandomly(history, rows, random, 2 + drag % 12);
+		const DragRow end = rows[0];
+		REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+		CHECK(SameRow(rows[0], start));
+		CHECK(!undo::CanUndo(history));
+		REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+		CHECK(SameRow(rows[0], end));
+	}
+}
+
+TEST_CASE("CancellingAfterOverlappingPatchesOfOneEditKeepsThem")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	std::vector<DragRow> rows(1);
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &DRAG_ROWS, .m_Context = &rows },
+	};
+	const auto fill = [&](u32 first, u32 end, u8 value)
+	{
+		const std::vector<DragRow> before = rows;
+		std::memset(rows[0].m_Bytes + first, value, end - first);
+		undo::RecordRowsDiff
+		(
+			history,
+			&DRAG_ROWS,
+			0,
+			"rows",
+			std::span<const DragRow>(before),
+			std::span<const DragRow>(rows)
+		);
+	};
+	// The first edit leaves two patches that overlap in bytes 4 to 7; the second writes only into the older one.
+	undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+	fill(0, 8, 1);
+	fill(4, 12, 2);
+	undo::EndStep(history);
+	const DragRow kept = rows[0];
+	undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+	fill(0, 4, 3);
+	REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+	CHECK(SameRow(rows[0], kept));
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(SameRow(rows[0], DragRow{}));
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(SameRow(rows[0], kept));
+}
+
+TEST_CASE("CancellingAReopenedRowDragKeepsTheEarlierFrames")
+{
+	u32 random = 2;
+	for (u32 drag = 0; drag < 200; ++drag)
+	{
+		CAPTURE(drag);
+		undo::UndoHistory history = undo::CreateHistory();
+		std::vector<DragRow> rows(1);
+		const undo::DomainBinding bindings[] =
+		{
+			{ .m_Domain = &DRAG_ROWS, .m_Context = &rows },
+		};
+		const DragRow start = rows[0];
+		DragRandomly(history, rows, random, 1 + drag % 7);
+		const DragRow kept = rows[0];
+		undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+		for (u32 frame = 0; frame < 1 + drag % 5; ++frame)
+		{
+			DragRandomBytes(history, rows, random);
+		}
+		REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+		CHECK(SameRow(rows[0], kept));
+		REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+		CHECK(SameRow(rows[0], start));
+		REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+		CHECK(SameRow(rows[0], kept));
+	}
 }
 
 TEST_CASE("CancellingAReopenedStepPutsItsMergedChangesBack")

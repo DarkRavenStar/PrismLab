@@ -22,6 +22,7 @@
 #include "Editor/GraphDocument.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/MaterialXFile.h"
+#include "Editor/MockNodeTypes.h"
 #include "Editor/NodeFieldEdit.h"
 #include "Editor/NodeSettings.h"
 #include "Editor/NodeSettingsInspector.h"
@@ -300,6 +301,48 @@ TEST_CASE("FieldEditsAreOneUndoStepPerDrag")
 	CHECK(std::strcmp(document->RedoLabel(), "") == 0);
 }
 
+TEST_CASE("SocketValueDragUndoesToTheValueBeforeIt")
+{
+	std::unique_ptr<MaterialDocument> document = MakePbr();
+	REQUIRE(document != nullptr);
+	REQUIRE(!document->View().m_Sockets.empty());
+	const f32 start = document->View().m_Sockets[0].m_Value;
+	// Frames of one drag whose values differ from the frame before in other bytes of the float.
+	for (const f32 value : { start + 1.0f, start + 1.0000001f, start + 1.0000002f, start + 2.5f, start + 0.1f })
+	{
+		document->SetSocketValue(0, value);
+	}
+	const f32 end = document->View().m_Sockets[0].m_Value;
+	REQUIRE(document->Undo());
+	CHECK(document->View().m_Sockets[0].m_Value == start);
+	CHECK(!document->CanUndo());
+	REQUIRE(document->Redo());
+	CHECK(document->View().m_Sockets[0].m_Value == end);
+}
+
+TEST_CASE("SocketColorDragIsOneUndoStep")
+{
+	std::unique_ptr<MaterialDocument> document = MakePbr();
+	REQUIRE(document != nullptr);
+	REQUIRE(!document->View().m_Sockets.empty());
+	const ui::ColorRgba start = document->View().m_Sockets[0].m_Color;
+	for (const f32 red : { 0.1f, 0.25f, 0.2500001f, 0.75f })
+	{
+		document->SetSocketColor(0, { red, 0.5f, red * 0.5f, 1.0f });
+	}
+	const ui::ColorRgba end = document->View().m_Sockets[0].m_Color;
+	REQUIRE(document->Undo());
+	CHECK(document->View().m_Sockets[0].m_Color == start);
+	CHECK(!document->CanUndo());
+	REQUIRE(document->Redo());
+	CHECK(document->View().m_Sockets[0].m_Color == end);
+
+	document->EndCoalescing(); // the mouse button went up: the next pick is a step of its own
+	document->SetSocketColor(0, start);
+	REQUIRE(document->Undo());
+	CHECK(document->View().m_Sockets[0].m_Color == end);
+}
+
 TEST_CASE("FieldEditsOfDifferentFieldsAreSeparateSteps")
 {
 	std::unique_ptr<MaterialDocument> document = MakePbr();
@@ -438,6 +481,41 @@ TEST_CASE("MockDocumentAppliesFieldEdits")
 	CHECK(mock->View().m_Nodes[0].m_Width == WIDTH_A);
 	REQUIRE(mock->Undo());
 	CHECK(mock->View().m_Nodes[0].m_Width != WIDTH_A);
+}
+
+TEST_CASE("ResetToDefaultIsOneUndoStepInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 node = document->AddNode(FindNodeType("Principled BSDF"), { 0.0f, 0.0f });
+		const ui::NodeRow row = document->View().m_Nodes[node];
+		const u32 baseColor = row.m_FirstSocket + row.m_OutputCount;
+		const u32 metallic = baseColor + 1;
+		const u32 sockets[] = { baseColor, metallic };
+		const ui::ColorRgba declaredColor = document->View().m_Sockets[baseColor].m_Color;
+		const ui::ColorRgba red = { 1.0f, 0.0f, 0.0f, 1.0f };
+		CHECK(!CanResetSocket(*document, document->View(), metallic));
+		CHECK(!CanResetSocket(*document, document->View(), row.m_FirstSocket)); // an output
+		document->SetSocketValue(metallic, 0.7f);
+		document->SetSocketColor(baseColor, red);
+		document->EndCoalescing();
+		CHECK(CanResetSocket(*document, document->View(), metallic));
+		CHECK(CanResetSocket(*document, document->View(), baseColor));
+
+		document->ResetSocketsToDefault(sockets);
+		CHECK(document->View().m_Sockets[metallic].m_Value == 0.0f);
+		CHECK(document->View().m_Sockets[baseColor].m_Color == declaredColor);
+		const u32 revision = document->Revision();
+		document->ResetSocketsToDefault(sockets); // nothing left to reset: no change, no step
+		CHECK(document->Revision() == revision);
+
+		REQUIRE(document->Undo()); // one step brings both back
+		CHECK(document->View().m_Sockets[metallic].m_Value == 0.7f);
+		CHECK(document->View().m_Sockets[baseColor].m_Color == red);
+	}
 }
 
 TEST_CASE("MockDocumentRefusesAnUnknownNodeKind")

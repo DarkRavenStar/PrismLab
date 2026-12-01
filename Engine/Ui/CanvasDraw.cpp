@@ -6,6 +6,8 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 #include "imgui.h"
 
@@ -37,6 +39,9 @@ namespace
 	constexpr f32 VALUE_FONT_SIZE = 12.5f;
 	constexpr f32 BADGE_FONT_SIZE = 10.0f;
 	constexpr f32 SNAP_STEP = GRID_SPACING * 0.5f;
+	constexpr const char* VALUE_POPUP_NAME = "##canvas_value";
+	constexpr f32 VALUE_INPUT_WIDTH = 110.0f; // pixels
+	constexpr f32 VALUE_PICKER_WIDTH = 220.0f; // pixels
 
 	ImVec2 ToImVec2(Vec2 vector)
 	{
@@ -323,8 +328,14 @@ namespace
 		}
 	}
 
-	// The inline value field of an unlinked input.
-	void DrawValueField(const Painter& painter, ImVec2 topLeft, ImVec2 bottomRight, const SocketRow& socket)
+	// The inline value field of an unlinked input; highlighted while hovered or edited.
+	void DrawValueField(
+		const Painter& painter,
+		ImVec2 topLeft,
+		ImVec2 bottomRight,
+		const SocketRow& socket,
+		bool isHighlighted
+	)
 	{
 		const f32 rounding = painter.ToScreenLength(5.0f);
 		painter.m_DrawList->AddRectFilled(topLeft, bottomRight, ThemeColor(ColorRole::NODE_FIELD), rounding);
@@ -495,6 +506,10 @@ namespace
 			}
 			break;
 		}
+		}
+		if (isHighlighted)
+		{
+			painter.m_DrawList->AddRect(topLeft, bottomRight, ThemeColor(ColorRole::ACCENT_HOVERED), rounding, 0, 1.5f);
 		}
 	}
 
@@ -865,14 +880,12 @@ namespace
 		// Rows: outputs first, then inputs.
 		const u32 socketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
 		const f32 rowHeight = painter.ToScreenLength(NODE_ROW_HEIGHT);
-		const f32 width = b.x - a.x;
 		for (u32 socketOffset = 0; socketOffset < socketCount; ++socketOffset)
 		{
 			const u32 socketIndex = node.m_FirstSocket + socketOffset;
 			const SocketRow& socket = painter.m_Graph->m_Sockets[socketIndex];
 			const bool isOutput = socketOffset < node.m_OutputCount;
 			const ImVec2 socketScreenPosition = painter.ToScreen(canvasState.m_SocketPositions[socketIndex]);
-			const bool isLinked = canvasState.m_IsSocketLinked[socketIndex] != 0;
 			const bool isSocketHovered = canvasState.m_HoveredSocket == socketIndex;
 			bool isDimmed = false;
 			bool glowColor = false;
@@ -932,15 +945,14 @@ namespace
 			}
 			else
 			{
-				const bool hasValueField = !isLinked && socket.m_HasValue && socket.m_Type != SocketType::SHADER &&
-					socket.m_Type != SocketType::TEXTURE && socket.m_Type != SocketType::STRING &&
-					socket.m_Type != SocketType::UNKNOWN;
-				const f32 fieldLeft = a.x + width * 0.47f;
+				const bool hasValueField = HasValueField(canvasState, *painter.m_Graph, socketIndex);
+				const Rect field = hasValueField ? ValueFieldRect(canvasState, socketIndex) : Rect{};
+				const ImVec2 fieldTopLeft = painter.ToScreen(field.min);
 				const ImVec4 clip
 				(
 					a.x,
 					socketScreenPosition.y - rowHeight,
-					hasValueField ? fieldLeft - painter.ToScreenLength(4.0f) : b.x,
+					hasValueField ? fieldTopLeft.x - painter.ToScreenLength(4.0f) : b.x,
 					socketScreenPosition.y + rowHeight
 				);
 				painter.DrawText
@@ -954,13 +966,10 @@ namespace
 				);
 				if (hasValueField)
 				{
-					DrawValueField
-					(
-						painter,
-						ImVec2(fieldLeft, socketScreenPosition.y - rowHeight * 0.36f),
-						ImVec2(b.x - painter.ToScreenLength(12.0f), socketScreenPosition.y + rowHeight * 0.36f),
-						socket
-					);
+					const bool isHighlighted = IsValueFieldEditable(socket.m_Type) &&
+						(canvasState.m_HoveredValueSocket == socketIndex ||
+						 canvasState.m_ValueEdit.m_Socket == socketIndex);
+					DrawValueField(painter, fieldTopLeft, painter.ToScreen(field.max), socket, isHighlighted);
 				}
 			}
 		}
@@ -1295,12 +1304,12 @@ namespace
 
 	void DrawStatusPill(const Painter& painter, const CanvasState& canvasState)
 	{
-		char text[96];
+		char text[128];
 		std::snprintf
 		(
 			text,
 			sizeof(text),
-			"%d%%   %u nodes   %u links",
+			"%d%%   %u nodes   %u links   |   right-drag pans",
 			static_cast<int>(std::lround(canvasState.m_View.m_Zoom * 100.0f)),
 			canvasState.m_Stats.m_NodeCount,
 			canvasState.m_Stats.m_LinkCount
@@ -1396,6 +1405,306 @@ namespace
 			}
 		}
 	}
+
+	bool IsPastClickThreshold(Vec2 screenDelta)
+	{
+		return std::fabs(screenDelta.x) > CLICK_THRESHOLD_PIXELS || std::fabs(screenDelta.y) > CLICK_THRESHOLD_PIXELS;
+	}
+
+	void PanByScreenDelta(CanvasState& canvasState, Vec2 screenDelta)
+	{
+		canvasState.m_View.m_Pan = canvasState.m_View.m_Pan - screenDelta * (1.0f / canvasState.m_View.m_Zoom);
+	}
+
+	// Reports a right click (a right release without a drag) on what is hovered; an unselected node becomes selected.
+	void RequestContextMenu(CanvasState& canvasState, Vec2 mouseWorld, CanvasEvents& events)
+	{
+		events.m_IsContextMenuRequested = true;
+		events.m_ClickWorldPosition = mouseWorld;
+		events.m_ContextMenuNode = canvasState.m_HoveredNode;
+		events.m_ContextMenuSocket = canvasState.m_HoveredValueSocket;
+		if (canvasState.m_HoveredNode != INVALID_INDEX && !canvasState.m_IsNodeSelected[canvasState.m_HoveredNode])
+		{
+			SelectSingleNode(canvasState, canvasState.m_HoveredNode);
+			events.m_HasSelectionChanged = true;
+		}
+	}
+
+	// The selection keys are those of reference engine's graph editor.
+	NodeClickOp NodeClickOpFromKeys(const ImGuiIO& io)
+	{
+		if (io.KeyCtrl && io.KeyShift)
+		{
+			return NodeClickOp::SET_ACTIVE;
+		}
+		if (io.KeyShift)
+		{
+			return NodeClickOp::ADD;
+		}
+		return io.KeyCtrl ? NodeClickOp::TOGGLE : NodeClickOp::SELECT_ONLY;
+	}
+
+	BoxSelectOp BoxSelectOpFromKeys(const ImGuiIO& io)
+	{
+		if (io.KeyCtrl)
+		{
+			return BoxSelectOp::INVERT;
+		}
+		if (io.KeyShift)
+		{
+			return BoxSelectOp::ADD;
+		}
+		return io.KeyAlt ? BoxSelectOp::REMOVE : BoxSelectOp::REPLACE;
+	}
+
+	// Whether an item is selected while a box select runs, from what was selected at the press and what the box covers.
+	bool IsSelectedByBox(BoxSelectOp op, bool wasSelected, bool isCovered)
+	{
+		switch (op)
+		{
+		case BoxSelectOp::ADD:
+			return wasSelected || isCovered;
+		case BoxSelectOp::INVERT:
+			return wasSelected != isCovered;
+		case BoxSelectOp::REMOVE:
+			return wasSelected && !isCovered;
+		default:
+			return isCovered;
+		}
+	}
+
+	// The left button went down on the hovered node. A plain or Shift press selects at once; Ctrl waits for the release
+	// (toggle) or for a drag (add).
+	void PressNode(CanvasState& canvasState, NodeClickOp op, CanvasEvents& events)
+	{
+		const u32 node = canvasState.m_HoveredNode;
+		if (op == NodeClickOp::SET_ACTIVE)
+		{
+			events.m_NewActiveNode = node;
+			canvasState.m_ActiveNode = node;
+		}
+		else if (op == NodeClickOp::ADD)
+		{
+			canvasState.m_IsNodeSelected[node] = 1;
+			events.m_HasSelectionChanged = true;
+		}
+		else if (op == NodeClickOp::SELECT_ONLY && !canvasState.m_IsNodeSelected[node])
+		{
+			SelectSingleNode(canvasState, node);
+			events.m_HasSelectionChanged = true;
+		}
+		canvasState.m_NodeClickOp = op;
+		canvasState.m_PressedNode = node;
+		canvasState.m_DragType = DragType::MOVE;
+	}
+
+	// The press on a node ended without a drag.
+	void ClickNode(CanvasState& canvasState, CanvasEvents& events)
+	{
+		const u32 node = canvasState.m_PressedNode;
+		if (canvasState.m_NodeClickOp == NodeClickOp::SELECT_ONLY)
+		{
+			SelectSingleNode(canvasState, node); // a click on one of several selected nodes keeps just that node
+			events.m_HasSelectionChanged = true;
+		}
+		else if (canvasState.m_NodeClickOp == NodeClickOp::TOGGLE)
+		{
+			canvasState.m_IsNodeSelected[node] ^= 1;
+			events.m_HasSelectionChanged = true;
+		}
+	}
+
+	// A left press on empty canvas; the caller has set where the drag began.
+	void BeginBoxSelect(CanvasState& canvasState, BoxSelectOp op, CanvasEvents& events)
+	{
+		canvasState.m_BoxSelectOp = op;
+		canvasState.m_BoxBaseNodes = canvasState.m_IsNodeSelected;
+		canvasState.m_BoxBaseFrames = canvasState.m_IsFrameSelected;
+		if (op == BoxSelectOp::REPLACE)
+		{
+			ClearSelection(canvasState);
+			events.m_HasSelectionChanged = true;
+		}
+		canvasState.m_DragType = DragType::BOX_SELECT;
+	}
+
+	bool IsNumberType(SocketType type)
+	{
+		return type == SocketType::FLOAT || type == SocketType::INT;
+	}
+
+	void ReportValue(CanvasState& canvasState, u32 socket, f32 value, CanvasEvents& events)
+	{
+		events.m_EditedValueSocket = socket;
+		events.m_EditedValue = value;
+		canvasState.m_ValueEdit.m_IsOwnChangePending = true;
+	}
+
+	// The left button is held on a value field: numbers follow the horizontal drag; a release without a drag toggles a
+	// bool or opens the colour picker.
+	void UpdateValueDrag(CanvasState& canvasState, const GraphView& graphView, Vec2 mouseScreen, CanvasEvents& events)
+	{
+		ValueFieldEdit& edit = canvasState.m_ValueEdit;
+		if (edit.m_Type != ValueEditType::DRAG)
+		{
+			canvasState.m_DragType = DragType::NONE;
+			return;
+		}
+		const u32 socketIndex = edit.m_Socket;
+		const SocketRow& socket = graphView.m_Sockets[socketIndex];
+		const bool isNumber = IsNumberType(socket.m_Type);
+		const Vec2 fromStart = mouseScreen - canvasState.m_DragStart;
+		if (isNumber ? std::fabs(fromStart.x) > CLICK_THRESHOLD_PIXELS : IsPastClickThreshold(fromStart))
+		{
+			canvasState.m_WasDragged = true;
+		}
+		if (isNumber && canvasState.m_WasDragged)
+		{
+			const bool isWholeNumber = socket.m_Type == SocketType::INT;
+			const f32 fineScale = ImGui::GetIO().KeyShift ? FINE_VALUE_DRAG_SCALE : 1.0f;
+			const f32 valuePerPixel = (isWholeNumber ? INT_VALUE_PER_PIXEL : FLOAT_VALUE_PER_PIXEL) * fineScale;
+			edit.m_DragValue += (mouseScreen.x - edit.m_DragMouseX) * valuePerPixel;
+			edit.m_DragMouseX = mouseScreen.x;
+			const f32 value = isWholeNumber ? std::round(edit.m_DragValue) : edit.m_DragValue;
+			if (value != socket.m_Value)
+			{
+				ReportValue(canvasState, socketIndex, value, events);
+			}
+		}
+		ImGui::SetMouseCursor(isNumber ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_Hand);
+		if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
+		{
+			return;
+		}
+		const bool isClick = !canvasState.m_WasDragged;
+		if (isClick && socket.m_Type == SocketType::BOOL)
+		{
+			ReportValue(canvasState, socketIndex, socket.m_Value > 0.5f ? 0.0f : 1.0f, events);
+		}
+		EndValueEdit(canvasState);
+		if (isClick && socket.m_Type == SocketType::COLOR)
+		{
+			BeginValueEdit(canvasState, graphView, socketIndex, ValueEditType::COLOR_PICKER);
+		}
+	}
+
+	void FormatValueText(char* text, std::size_t capacity, const SocketRow& socket)
+	{
+		if (socket.m_Type == SocketType::INT)
+		{
+			std::snprintf(text, capacity, "%d", static_cast<int>(socket.m_Value));
+		}
+		else
+		{
+			std::snprintf(text, capacity, "%.7g", static_cast<double>(socket.m_Value));
+		}
+	}
+
+	// Returns false when the typed input is finished: Enter commits the text, Escape drops it.
+	bool DrawValueTextInput(CanvasState& canvasState, const SocketRow& socket, CanvasEvents& events)
+	{
+		ValueFieldEdit& edit = canvasState.m_ValueEdit;
+		if (ImGui::IsWindowAppearing())
+		{
+			FormatValueText(edit.m_Text, sizeof(edit.m_Text), socket);
+			ImGui::SetKeyboardFocusHere();
+		}
+		const bool isWholeNumber = socket.m_Type == SocketType::INT;
+		const ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll |
+			(isWholeNumber ? ImGuiInputTextFlags_CharsDecimal : ImGuiInputTextFlags_CharsScientific);
+		ImGui::SetNextItemWidth(VALUE_INPUT_WIDTH);
+		if (!ImGui::InputText("##value", edit.m_Text, sizeof(edit.m_Text), flags))
+		{
+			return !ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+		}
+		char unchangedText[sizeof(edit.m_Text)];
+		FormatValueText(unchangedText, sizeof(unchangedText), socket);
+		char* textEnd = nullptr;
+		const f32 parsed = std::strtof(edit.m_Text, &textEnd);
+		const bool isNewNumber =
+			textEnd != edit.m_Text && std::isfinite(parsed) && std::strcmp(edit.m_Text, unchangedText) != 0;
+		if (isNewNumber)
+		{
+			ReportValue(canvasState, edit.m_Socket, isWholeNumber ? std::round(parsed) : parsed, events);
+		}
+		return false;
+	}
+
+	void DrawValueColorPicker(CanvasState& canvasState, const SocketRow& socket, CanvasEvents& events)
+	{
+		f32 channels[3] = { socket.m_Color.r, socket.m_Color.g, socket.m_Color.b };
+		ImGui::SetNextItemWidth(VALUE_PICKER_WIDTH);
+		if (ImGui::ColorPicker3("##color", channels))
+		{
+			events.m_EditedColorSocket = canvasState.m_ValueEdit.m_Socket;
+			events.m_EditedColor = { channels[0], channels[1], channels[2], socket.m_Color.a };
+			canvasState.m_ValueEdit.m_IsOwnChangePending = true;
+		}
+	}
+
+	// The popup of a typed input or a colour picker, under its field. It closes when the edit ends, and a click outside
+	// it ends the edit.
+	void DrawValuePopup(CanvasState& canvasState, const GraphView& graphView, CanvasEvents& events)
+	{
+		ValueFieldEdit& edit = canvasState.m_ValueEdit;
+		bool isPopupEdit = edit.m_Type == ValueEditType::TEXT_INPUT || edit.m_Type == ValueEditType::COLOR_PICKER;
+		if (isPopupEdit && !HasValueField(canvasState, graphView, edit.m_Socket))
+		{
+			EndValueEdit(canvasState);
+			isPopupEdit = false;
+		}
+		if (isPopupEdit && edit.m_IsPopupOpenRequested)
+		{
+			const Rect field = ValueFieldRect(canvasState, edit.m_Socket);
+			ImGui::SetNextWindowPos(
+				ToImVec2(WorldToScreen(canvasState.m_View, canvasState.m_ScreenOrigin, { field.min.x, field.max.y }))
+			);
+			ImGui::OpenPopup(VALUE_POPUP_NAME);
+			edit.m_IsPopupOpenRequested = false;
+		}
+		if (!ImGui::BeginPopup(VALUE_POPUP_NAME))
+		{
+			if (isPopupEdit)
+			{
+				EndValueEdit(canvasState);
+			}
+			return;
+		}
+		bool isOpen = isPopupEdit;
+		if (edit.m_Type == ValueEditType::TEXT_INPUT)
+		{
+			isOpen = DrawValueTextInput(canvasState, graphView.m_Sockets[edit.m_Socket], events);
+		}
+		else if (edit.m_Type == ValueEditType::COLOR_PICKER)
+		{
+			DrawValueColorPicker(canvasState, graphView.m_Sockets[edit.m_Socket], events);
+		}
+		if (!isOpen)
+		{
+			ImGui::CloseCurrentPopup();
+			if (isPopupEdit)
+			{
+				EndValueEdit(canvasState);
+			}
+		}
+		ImGui::EndPopup();
+	}
+
+	const char* ValueFieldTooltip(SocketType type)
+	{
+		switch (type)
+		{
+		case SocketType::FLOAT:
+		case SocketType::INT:
+			return "Drag left or right to change (Shift: ten times finer), double-click to type, right-click to reset.";
+		case SocketType::BOOL:
+			return "Click to switch on or off; right-click to reset.";
+		case SocketType::COLOR:
+			return "Click to pick a colour; right-click to reset.";
+		default:
+			return "Change this value in the Inspector; right-click to reset.";
+		}
+	}
 } // namespace
 
 namespace ui
@@ -1427,6 +1736,8 @@ namespace ui
 			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle
 		);
 		const bool hovered = ImGui::IsItemHovered();
+		// A right press closes an open popup; it must still reach the canvas.
+		const bool isHoveredBelowPopup = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup);
 		const bool isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) || hovered;
 
 		CancelStaleDrag(canvasState, graphView);
@@ -1462,7 +1773,8 @@ namespace ui
 		}
 
 		const Vec2 mouseWorld = ScreenToWorld(canvasState.m_View, canvasState.m_ScreenOrigin, mouseScreen);
-		const bool isIdle = canvasState.m_DragType == DragType::NONE || canvasState.m_DragType == DragType::LINK;
+		const bool isIdle = canvasState.m_DragType == DragType::NONE || canvasState.m_DragType == DragType::LINK ||
+			(canvasState.m_DragType == DragType::RIGHT_BUTTON && !canvasState.m_WasDragged);
 
 		Painter painter;
 		painter.m_DrawList = drawList;
@@ -1482,6 +1794,7 @@ namespace ui
 		canvasState.m_HoveredSocket = INVALID_INDEX;
 		canvasState.m_HoveredLink = INVALID_INDEX;
 		canvasState.m_HoveredFrame = INVALID_INDEX;
+		canvasState.m_HoveredValueSocket = INVALID_INDEX;
 		if (hovered && isIdle && !isOverOverlay)
 		{
 			const f32 socketRadius = std::max(SOCKET_HIT_RADIUS * 0.8f, 9.0f / painter.m_Zoom);
@@ -1491,6 +1804,10 @@ namespace ui
 			if (canvasState.m_HoveredSocket != INVALID_INDEX)
 			{
 				canvasState.m_HoveredNode = canvasState.m_SocketOwnerNodes[canvasState.m_HoveredSocket];
+			}
+			else if (canvasState.m_DragType != DragType::LINK)
+			{
+				canvasState.m_HoveredValueSocket = HitTestValueField(canvasState, graphView, mouseWorld);
 			}
 			if (canvasState.m_HoveredNode == INVALID_INDEX)
 			{
@@ -1550,32 +1867,24 @@ namespace ui
 						canvasState.m_LinkSourceSocket = graphView.m_Links[feedingLink].m_FromSocket;
 					}
 				}
+				else if (canvasState.m_HoveredValueSocket != INVALID_INDEX)
+				{
+					// A press on a value field never moves the node and never starts a box select.
+					const u32 socket = canvasState.m_HoveredValueSocket;
+					if (IsValueFieldEditable(graphView.m_Sockets[socket].m_Type))
+					{
+						BeginValueEdit(canvasState, graphView, socket, ValueEditType::DRAG);
+						canvasState.m_ValueEdit.m_DragMouseX = mouseScreen.x;
+						canvasState.m_DragType = DragType::VALUE;
+					}
+				}
 				else if (canvasState.m_HoveredNode != INVALID_INDEX)
 				{
-					if (io.KeyCtrl && io.KeyShift)
-					{
-						events.m_NewActiveNode = canvasState.m_HoveredNode;
-						canvasState.m_ActiveNode = canvasState.m_HoveredNode;
-					}
-					else if (io.KeyShift)
-					{
-						canvasState.m_IsNodeSelected[canvasState.m_HoveredNode] ^= 1;
-						events.m_HasSelectionChanged = true;
-					}
-					else if (!canvasState.m_IsNodeSelected[canvasState.m_HoveredNode])
-					{
-						SelectSingleNode(canvasState, canvasState.m_HoveredNode);
-						events.m_HasSelectionChanged = true;
-					}
-					canvasState.m_PressedNode = canvasState.m_HoveredNode;
-					if (canvasState.m_IsNodeSelected[canvasState.m_HoveredNode])
-					{
-						canvasState.m_DragType = DragType::MOVE;
-					}
+					PressNode(canvasState, NodeClickOpFromKeys(io), events);
 				}
 				else if (canvasState.m_HoveredFrame != INVALID_INDEX)
 				{
-					if (!io.KeyShift)
+					if (!io.KeyShift && !io.KeyCtrl)
 					{
 						ClearSelection(canvasState);
 					}
@@ -1586,16 +1895,7 @@ namespace ui
 				}
 				else
 				{
-					canvasState.m_BoxBaseNodes = canvasState.m_IsNodeSelected;
-					canvasState.m_BoxBaseFrames = canvasState.m_IsFrameSelected;
-					if (!io.KeyShift)
-					{
-						ClearSelection(canvasState);
-						std::fill(canvasState.m_BoxBaseNodes.begin(), canvasState.m_BoxBaseNodes.end(), u8(0));
-						std::fill(canvasState.m_BoxBaseFrames.begin(), canvasState.m_BoxBaseFrames.end(), u8(0));
-						events.m_HasSelectionChanged = true;
-					}
-					canvasState.m_DragType = DragType::BOX_SELECT;
+					BeginBoxSelect(canvasState, BoxSelectOpFromKeys(io), events);
 				}
 			}
 			if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && canvasState.m_HoveredNode == INVALID_INDEX &&
@@ -1604,18 +1904,31 @@ namespace ui
 				events.m_WasEmptyDoubleClicked = true;
 				events.m_ClickWorldPosition = mouseWorld;
 			}
-			if (ImGui::IsMouseReleased(ImGuiMouseButton_Right) && !isOverOverlay)
+			if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !isSpaceHeld &&
+				canvasState.m_HoveredValueSocket != INVALID_INDEX &&
+				IsNumberType(graphView.m_Sockets[canvasState.m_HoveredValueSocket].m_Type))
 			{
-				events.m_IsContextMenuRequested = true;
-				events.m_ClickWorldPosition = mouseWorld;
-				events.m_ContextMenuNode = canvasState.m_HoveredNode;
-				if (canvasState.m_HoveredNode != INVALID_INDEX &&
-					!canvasState.m_IsNodeSelected[canvasState.m_HoveredNode])
-				{
-					SelectSingleNode(canvasState, canvasState.m_HoveredNode);
-					events.m_HasSelectionChanged = true;
-				}
+				EndValueEdit(canvasState);
+				BeginValueEdit(canvasState, graphView, canvasState.m_HoveredValueSocket, ValueEditType::TEXT_INPUT);
 			}
+		}
+		// A left press that closes a popup (a menu, the add-node search) does not count as hovering the canvas. On empty
+		// canvas it still starts a box select; nothing is hit-tested for hover under a popup, so it is tested here.
+		if (!hovered && isHoveredBelowPopup && canvasState.m_DragType == DragType::NONE && !isOverOverlay &&
+			!isSpaceHeld && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+			HitTestNode(canvasState, graphView, mouseWorld) == INVALID_INDEX &&
+			HitTestFrameHeader(graphView, mouseWorld) == INVALID_INDEX)
+		{
+			canvasState.m_DragStart = mouseScreen;
+			canvasState.m_WasDragged = false;
+			BeginBoxSelect(canvasState, BoxSelectOpFromKeys(io), events);
+		}
+		if (canvasState.m_DragType == DragType::NONE && isHoveredBelowPopup && !isOverOverlay &&
+			ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+		{
+			canvasState.m_DragType = DragType::RIGHT_BUTTON;
+			canvasState.m_DragStart = mouseScreen;
+			canvasState.m_WasDragged = false;
 		}
 
 		// --- drag update and release ------------------------------------------------------------------------------
@@ -1623,13 +1936,39 @@ namespace ui
 		switch (canvasState.m_DragType)
 		{
 		case DragType::PAN:
-			canvasState.m_View.m_Pan =
-				canvasState.m_View.m_Pan - FromImVec2(io.MouseDelta) * (1.0f / canvasState.m_View.m_Zoom);
+			PanByScreenDelta(canvasState, FromImVec2(io.MouseDelta));
 			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 			if (!ImGui::IsMouseDown(ImGuiMouseButton_Middle) && !isLeftButtonDown)
 			{
 				canvasState.m_DragType = DragType::NONE;
 			}
+			break;
+		case DragType::RIGHT_BUTTON:
+		{
+			const Vec2 fromStart = mouseScreen - canvasState.m_DragStart;
+			Vec2 panDelta = FromImVec2(io.MouseDelta);
+			if (!canvasState.m_WasDragged && IsPastClickThreshold(fromStart))
+			{
+				canvasState.m_WasDragged = true;
+				panDelta = fromStart; // nothing moved below the threshold: catch up with the cursor
+			}
+			if (canvasState.m_WasDragged)
+			{
+				PanByScreenDelta(canvasState, panDelta);
+				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+			}
+			if (!ImGui::IsMouseDown(ImGuiMouseButton_Right))
+			{
+				if (!canvasState.m_WasDragged && hovered && !isOverOverlay)
+				{
+					RequestContextMenu(canvasState, mouseWorld, events);
+				}
+				canvasState.m_DragType = DragType::NONE;
+			}
+			break;
+		}
+		case DragType::VALUE:
+			UpdateValueDrag(canvasState, graphView, mouseScreen, events);
 			break;
 		case DragType::MOVE:
 		{
@@ -1641,6 +1980,13 @@ namespace ui
 			}
 			if (canvasState.m_WasDragged)
 			{
+				// A press that did not select its node (Ctrl) adds it once it becomes a drag.
+				const u32 pressedNode = canvasState.m_PressedNode;
+				if (pressedNode < canvasState.m_IsNodeSelected.size() && !canvasState.m_IsNodeSelected[pressedNode])
+				{
+					canvasState.m_IsNodeSelected[pressedNode] = 1;
+					events.m_HasSelectionChanged = true;
+				}
 				if (io.KeyCtrl)
 				{
 					delta =
@@ -1669,14 +2015,9 @@ namespace ui
 					}
 					events.m_MoveDelta = canvasState.m_DragDelta;
 				}
-				else if (canvasState.m_PressedNode != INVALID_INDEX && !io.KeyShift && !io.KeyCtrl)
+				else if (canvasState.m_PressedNode < canvasState.m_IsNodeSelected.size())
 				{
-					SelectSingleNode
-					(
-						canvasState,
-						canvasState.m_PressedNode
-					); // a click on one of several selected nodes keeps just that node
-					events.m_HasSelectionChanged = true;
+					ClickNode(canvasState, events);
 				}
 				canvasState.m_DragType = DragType::NONE;
 				canvasState.m_DragDelta = {};
@@ -1694,14 +2035,17 @@ namespace ui
 			for (u32 i = 0; i < canvasState.m_IsNodeSelected.size(); ++i)
 			{
 				const u8 wasSelected = i < canvasState.m_BoxBaseNodes.size() ? canvasState.m_BoxBaseNodes[i] : u8(0);
+				const bool isCovered = DoRectsOverlap(box, canvasState.m_NodeLayouts[i].m_Rect);
 				canvasState.m_IsNodeSelected[i] =
-					(wasSelected || DoRectsOverlap(box, canvasState.m_NodeLayouts[i].m_Rect)) ? 1 : 0;
+					IsSelectedByBox(canvasState.m_BoxSelectOp, wasSelected != 0, isCovered) ? 1 : 0;
 			}
 			for (u32 f = 0; f < canvasState.m_IsFrameSelected.size(); ++f)
 			{
 				const u8 wasSelected = f < canvasState.m_BoxBaseFrames.size() ? canvasState.m_BoxBaseFrames[f] : u8(0);
 				const Rect frameRect = MakeRect(graphView.m_Frames[f].m_Position, graphView.m_Frames[f].m_Size);
-				canvasState.m_IsFrameSelected[f] = (wasSelected || ContainsRect(box, frameRect)) ? 1 : 0;
+				const bool isCovered = ContainsRect(box, frameRect);
+				canvasState.m_IsFrameSelected[f] =
+					IsSelectedByBox(canvasState.m_BoxSelectOp, wasSelected != 0, isCovered) ? 1 : 0;
 			}
 			if (!isLeftButtonDown)
 			{
@@ -1750,7 +2094,9 @@ namespace ui
 		}
 
 		// --- keys ---------------------------------------------------------------------------------------------------
-		if (isFocused && !io.WantTextInput)
+		const bool isValuePopupOpen = canvasState.m_ValueEdit.m_Type == ValueEditType::TEXT_INPUT ||
+			canvasState.m_ValueEdit.m_Type == ValueEditType::COLOR_PICKER;
+		if (isFocused && !io.WantTextInput && !isValuePopupOpen)
 		{
 			if (ImGui::IsKeyPressed(ImGuiKey_Home, false))
 			{
@@ -1760,7 +2106,7 @@ namespace ui
 			{
 				FitView(canvasState, graphView, true);
 			}
-			if (!io.KeyCtrl && !io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_A, false))
+			if (!io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_A, false)) // A or Ctrl+A
 			{
 				SelectAll(canvasState, graphView);
 				events.m_HasSelectionChanged = true;
@@ -1937,6 +2283,15 @@ namespace ui
 				);
 				ImGui::EndTooltip();
 			}
+			else if (canvasState.m_HoveredValueSocket != INVALID_INDEX)
+			{
+				const SocketType type = graphView.m_Sockets[canvasState.m_HoveredValueSocket].m_Type;
+				if (IsValueFieldEditable(type))
+				{
+					ImGui::SetMouseCursor(IsNumberType(type) ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_Hand);
+				}
+				ImGui::SetTooltip("%s", ValueFieldTooltip(type));
+			}
 			else if (canvasState.m_HoveredLink != INVALID_INDEX)
 			{
 				const LinkRow& link = graphView.m_Links[canvasState.m_HoveredLink];
@@ -1975,6 +2330,7 @@ namespace ui
 				);
 			}
 		}
+		DrawValuePopup(canvasState, graphView, events);
 		canvasState.m_Stats.m_CpuMilliseconds =
 			static_cast<f32>(profile::CurrentTimeMicroseconds() - startMicroseconds) * 0.001f;
 	}

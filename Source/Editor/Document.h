@@ -31,6 +31,7 @@ namespace core
 namespace editor
 {
 	struct NodeType;
+	struct SocketDeclaration;
 
 	// Result of compiling the document as a material (material documents only). The renderer consumes it: m_Hlsl is the
 	// self-contained text of Source/Material (EvaluateMaterial), m_Parameters one float4 per slot, m_ParameterPlaces where
@@ -116,6 +117,9 @@ namespace editor
 		virtual void EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits) = 0;
 		virtual void SetSocketValue(u32 socket, f32 value) = 0;
 		virtual void SetSocketColor(u32 socket, const ui::ColorRgba& color) = 0;
+		// Puts the inputs in `sockets` back to the defaults of their node types: one undo step. Sockets CanResetSocket
+		// refuses are skipped; with nothing to change there is no step.
+		virtual void ResetSocketsToDefault(std::span<const u32> sockets) = 0;
 		virtual void WrapInFrame(std::span<const u8> nodes, const char* title) = 0;
 
 		virtual bool CanUndo() const = 0;
@@ -134,6 +138,13 @@ namespace editor
 		virtual bool IsModified() const = 0;
 		virtual void MarkSaved() = 0;
 	};
+
+	// What the node type of an input declares for it (its default value or colour), or nullptr: an output, a socket
+	// without a value, or a node without a known type. `view` is document.View().
+	const SocketDeclaration* FindInputDefault(const IDocument& document, const ui::GraphView& view, u32 socket);
+
+	// True when the input is unlinked and holds something else than that default.
+	bool CanResetSocket(const IDocument& document, const ui::GraphView& view, u32 socket);
 
 	// Demo scenes by name: "material", "stress", "showcase", "empty". Returns nullptr for an unknown name.
 	std::unique_ptr<IDocument> MakeScene(const char* name); // backed by engine::graph

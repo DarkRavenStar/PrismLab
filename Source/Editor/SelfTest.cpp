@@ -2,13 +2,16 @@
 // Scripted interaction test: injects mouse and key events into ImGui's input queue and checks the editor state afterwards.
 #include "Editor/SelfTest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 
 #include "imgui.h"
 
+#include "Editor/MockNodeTypes.h"
 #include "Reflect/Registry.h"
 #include "Scene/SceneJson.h"
 #include "Ui/Canvas.h"
@@ -472,6 +475,967 @@ namespace
 			IsNear(slot.m_Input.m_MousePosition.x, 120.0f, 1.0f) && IsNear(slot.m_Input.m_MousePosition.y, 80.0f, 1.0f);
 	}
 
+	// ------------------------------------------------------------------------------- right button and values on cards
+	// A click over three frames: move there, press, release.
+	void Click(TestContext& context, i32 caseFrame, int button, ui::Vec2 point)
+	{
+		if (caseFrame == 0)
+		{
+			MoveMouse(context, point);
+		}
+		if (caseFrame == 1)
+		{
+			context.m_Io.AddMouseButtonEvent(button, true);
+		}
+		if (caseFrame == 2)
+		{
+			context.m_Io.AddMouseButtonEvent(button, false);
+		}
+	}
+
+	void TapKey(TestContext& context, i32 caseFrame, ImGuiKey key)
+	{
+		if (caseFrame == 0)
+		{
+			context.m_Io.AddKeyEvent(key, true);
+		}
+		if (caseFrame == 1)
+		{
+			context.m_Io.AddKeyEvent(key, false);
+		}
+	}
+
+	u32 InputSocket(const TestContext& context, u32 node, u32 inputOffset)
+	{
+		const ui::NodeRow row = context.m_Workspace.m_Document->View().m_Nodes[node];
+		return row.m_FirstSocket + row.m_OutputCount + inputOffset;
+	}
+
+	f32 SocketValue(const TestContext& context, u32 socket)
+	{
+		return context.m_Workspace.m_Document->View().m_Sockets[socket].m_Value;
+	}
+
+	// A screen point on the value field of an input; `widthFraction` is measured across the card.
+	ui::Vec2 ValueFieldPoint(const TestContext& context, u32 node, u32 inputOffset, f32 widthFraction)
+	{
+		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+		const ui::Rect& card = canvas.m_NodeLayouts[node].m_Rect;
+		const ui::Vec2 socket = canvas.m_SocketPositions[InputSocket(context, node, inputOffset)];
+		return ToScreen(context, { card.min.x + (card.max.x - card.min.x) * widthFraction, socket.y });
+	}
+
+	bool IsAnyPopupOpen()
+	{
+		return ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+	}
+
+	// Selects exactly these nodes (the Inspector shows the first of them).
+	void SelectNodes(TestContext& context, std::initializer_list<u32> nodes)
+	{
+		ui::ClearSelection(context.m_Workspace.m_Canvas);
+		for (u32 node : nodes)
+		{
+			context.m_Workspace.m_Canvas.m_IsNodeSelected[node] = 1;
+		}
+	}
+
+	bool IsSelectionExactly(const TestContext& context, std::initializer_list<u32> nodes)
+	{
+		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+		bool areAllSelected = true;
+		for (u32 node : nodes)
+		{
+			areAllSelected = areAllSelected && canvas.m_IsNodeSelected[node] != 0;
+		}
+		return areAllSelected && ui::SelectedNodeCount(canvas) == nodes.size();
+	}
+
+	void PreRightPan(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			context.m_Workspace.m_IsContextMenuOpen = false;
+			context.m_Case.m_Pan = context.m_Workspace.m_Canvas.m_View.m_Pan;
+			context.m_Case.m_NodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+			// Starting over a node: the right button pans there too and moves nothing.
+			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 90.0f, 45.0f };
+		}
+		if (caseFrame >= 1)
+		{
+			Drag(context, caseFrame - 1, ImGuiMouseButton_Right, context.m_Case.m_From, context.m_Case.m_To);
+		}
+	}
+
+	bool PostRightPan(TestContext& context)
+	{
+		const bool isPanned = PostPan(context);
+		const ui::Vec2 nodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+		return isPanned && nodePosition == context.m_Case.m_NodePosition && !context.m_Workspace.m_IsContextMenuOpen &&
+			!IsAnyPopupOpen();
+	}
+
+	void PreRightClick(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			context.m_Workspace.m_IsContextMenuOpen = false;
+			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
+		}
+		if (caseFrame >= 1)
+		{
+			Click(context, caseFrame - 1, ImGuiMouseButton_Right, context.m_Case.m_From);
+		}
+	}
+
+	bool PostRightClick(TestContext& context)
+	{
+		return context.m_Workspace.m_IsContextMenuOpen && context.m_Workspace.m_ContextMenuNode == SCENE_MIX_NODE &&
+			IsAnyPopupOpen();
+	}
+
+	bool PostNoPopup(TestContext&)
+	{
+		return !IsAnyPopupOpen();
+	}
+
+	// Remembers the Mix Color factor (an unlinked float input) and where its field is.
+	void RememberMixFactor(TestContext& context, f32 widthFraction)
+	{
+		context.m_Case.m_Socket = InputSocket(context, SCENE_MIX_NODE, 0);
+		context.m_Case.m_Value = SocketValue(context, context.m_Case.m_Socket);
+		context.m_Case.m_NodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+		context.m_Case.m_From = ValueFieldPoint(context, SCENE_MIX_NODE, 0, widthFraction);
+	}
+
+	void PreFieldDrag(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			RememberMixFactor(context, 0.75f);
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 100.0f, 0.0f };
+		}
+		if (caseFrame >= 1)
+		{
+			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+		}
+	}
+
+	// The value moved by `change`, the node stayed, and one undo brings the old value back.
+	bool IsOneFieldDrag(TestContext& context, f32 change)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		const SelfTestCaseMemory& before = context.m_Case;
+		const bool isChanged = IsNear(SocketValue(context, before.m_Socket), before.m_Value + change, 0.011f * change);
+		const bool isNodeStill = document.View().m_Nodes[SCENE_MIX_NODE].m_Position == before.m_NodePosition;
+		const bool isLabelled = std::string(document.UndoLabel()) == "Edit value";
+		if (!isLabelled)
+		{
+			return false;
+		}
+		document.Undo();
+		return isChanged && isNodeStill && SocketValue(context, before.m_Socket) == before.m_Value;
+	}
+
+	bool PostFieldDrag(TestContext& context)
+	{
+		return IsOneFieldDrag(context, 100.0f * 0.005f);
+	}
+
+	// Shift held, and a drag that also moves down: finer steps, no box select.
+	void PreFineFieldDrag(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			RememberMixFactor(context, 0.85f);
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 100.0f, 60.0f };
+			context.m_Workspace.m_Canvas.m_IsNodeSelected[SCENE_PRINCIPLED_NODE] = 1;
+			context.m_Io.AddKeyEvent(ImGuiMod_Shift, true);
+		}
+		if (caseFrame >= 1)
+		{
+			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+		}
+		if (caseFrame == 2 + DRAG_FRAMES)
+		{
+			context.m_Io.AddKeyEvent(ImGuiMod_Shift, false);
+		}
+	}
+
+	bool PostFineFieldDrag(TestContext& context)
+	{
+		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+		const bool isSelectionKept =
+			ui::SelectedNodeCount(canvas) == 1 && canvas.m_IsNodeSelected[SCENE_PRINCIPLED_NODE] != 0;
+		return IsOneFieldDrag(context, 100.0f * 0.0005f) && isSelectionKept;
+	}
+
+	constexpr i32 DOUBLE_CLICK_FRAME = 2;
+	constexpr i32 TYPING_FRAME = DOUBLE_CLICK_FRAME + 8;
+	constexpr i32 TYPED_CASE_FRAMES = TYPING_FRAME + 8;
+
+	// Double-click the factor field, type `text`, then press `lastKey`.
+	void TypeIntoMixFactor(TestContext& context, i32 caseFrame, f32 widthFraction, const char* text, ImGuiKey lastKey)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			RememberMixFactor(context, widthFraction);
+			MoveMouse(context, context.m_Case.m_From);
+		}
+		const i32 clickFrame = caseFrame - DOUBLE_CLICK_FRAME;
+		if (clickFrame >= 0 && clickFrame < 4)
+		{
+			context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, clickFrame % 2 == 0);
+		}
+		if (caseFrame == TYPING_FRAME)
+		{
+			context.m_Io.AddInputCharactersUTF8(text);
+		}
+		if (caseFrame >= TYPING_FRAME + 2)
+		{
+			TapKey(context, caseFrame - (TYPING_FRAME + 2), lastKey);
+		}
+	}
+
+	void PreTypedValue(TestContext& context, i32 caseFrame)
+	{
+		TypeIntoMixFactor(context, caseFrame, 0.6f, "0.25", ImGuiKey_Enter);
+	}
+
+	bool PostTypedValue(TestContext& context)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		if (!IsNear(SocketValue(context, context.m_Case.m_Socket), 0.25f, 0.0001f))
+		{
+			return false;
+		}
+		document.Undo();
+		return SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value && !IsAnyPopupOpen();
+	}
+
+	void PreBoolClick(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+			const ui::Vec2 center = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, CanvasCenter(context));
+			context.m_Case.m_Node = context.m_Workspace.m_Document->AddNode(
+				FindNodeType("Boolean Math"),
+				center - ui::Vec2{ 120.0f, 40.0f }
+			);
+		}
+		if (caseFrame == 3)
+		{
+			context.m_Case.m_Socket = InputSocket(context, context.m_Case.m_Node, 0);
+			context.m_Case.m_Value = SocketValue(context, context.m_Case.m_Socket);
+			context.m_Case.m_From = ValueFieldPoint(context, context.m_Case.m_Node, 0, 0.7f);
+		}
+		if (caseFrame >= 3)
+		{
+			Click(context, caseFrame - 3, ImGuiMouseButton_Left, context.m_Case.m_From);
+		}
+	}
+
+	bool PostBoolClick(TestContext& context)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		const f32 toggled = context.m_Case.m_Value > 0.5f ? 0.0f : 1.0f;
+		const bool isToggled = SocketValue(context, context.m_Case.m_Socket) == toggled;
+		if (isToggled)
+		{
+			document.Undo();
+		}
+		const bool isRestored = SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value;
+		document.Undo(); // the added node
+		return isToggled && isRestored;
+	}
+
+	void PreTypedEscape(TestContext& context, i32 caseFrame)
+	{
+		TypeIntoMixFactor(context, caseFrame, 0.9f, "9", ImGuiKey_Escape);
+		if (caseFrame == TYPING_FRAME)
+		{
+			context.m_Case.m_HasSeenPopup =
+				context.m_Workspace.m_Canvas.m_ValueEdit.m_Type == ui::ValueEditType::TEXT_INPUT && IsAnyPopupOpen();
+		}
+	}
+
+	bool PostTypedEscape(TestContext& context)
+	{
+		return context.m_Case.m_HasSeenPopup && !IsAnyPopupOpen() &&
+			SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value &&
+			context.m_Workspace.m_Canvas.m_ValueEdit.m_Type == ui::ValueEditType::NONE;
+	}
+
+	constexpr u32 PRINCIPLED_IOR_INPUT = 3;
+	constexpr u32 PRINCIPLED_EMISSION_INPUT = 5;
+	constexpr ui::ColorRgba CHANGED_EMISSION = { 1.0f, 0.0f, 0.0f, 1.0f };
+
+	// Click the Emission colour of the Principled node, click inside the picker that opens, close it with Escape.
+	void PreColorPick(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			context.m_Case.m_Socket = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT);
+			context.m_Case.m_Color = context.m_Workspace.m_Document->View().m_Sockets[context.m_Case.m_Socket].m_Color;
+			context.m_Case.m_From = ValueFieldPoint(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT, 0.55f);
+		}
+		if (caseFrame >= 1)
+		{
+			Click(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From);
+		}
+		if (caseFrame == 7)
+		{
+			const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+			context.m_Case.m_HasSeenPopup =
+				canvas.m_ValueEdit.m_Type == ui::ValueEditType::COLOR_PICKER && IsAnyPopupOpen();
+			const ui::Rect field = ui::ValueFieldRect(canvas, context.m_Case.m_Socket);
+			// Inside the saturation and value square of the picker, which opens under the field.
+			context.m_Case.m_To = ToScreen(context, { field.min.x, field.max.y }) + ui::Vec2{ 90.0f, 60.0f };
+		}
+		if (caseFrame >= 7)
+		{
+			Click(context, caseFrame - 7, ImGuiMouseButton_Left, context.m_Case.m_To);
+		}
+		if (caseFrame >= 12)
+		{
+			TapKey(context, caseFrame - 12, ImGuiKey_Escape);
+		}
+	}
+
+	bool PostColorPick(TestContext& context)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		const u32 socket = context.m_Case.m_Socket;
+		const bool isPicked = document.View().m_Sockets[socket].m_Color != context.m_Case.m_Color;
+		if (isPicked)
+		{
+			document.Undo();
+		}
+		return context.m_Case.m_HasSeenPopup && isPicked && !IsAnyPopupOpen() &&
+			document.View().m_Sockets[socket].m_Color == context.m_Case.m_Color;
+	}
+
+	const ResetButtonRect* FindResetButton(const TestContext& context, u32 socket)
+	{
+		for (const ResetButtonRect& button : context.m_Workspace.m_ResetButtonRects)
+		{
+			if (button.m_Socket == socket)
+			{
+				return &button;
+			}
+		}
+		return nullptr;
+	}
+
+	constexpr f32 CHANGED_FACTOR = 0.9f;
+
+	void ChangeMixFactor(TestContext& context)
+	{
+		context.m_Case.m_Socket = InputSocket(context, SCENE_MIX_NODE, 0);
+		context.m_Case.m_Value = SocketValue(context, context.m_Case.m_Socket);
+		context.m_Workspace.m_Document->SetSocketValue(context.m_Case.m_Socket, CHANGED_FACTOR);
+		context.m_Workspace.m_Document->EndCoalescing();
+	}
+
+	// The changed factor went back to the default (0.5, also the scene's value) as one step; leaves the scene as it was.
+	bool IsFactorReset(TestContext& context)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		const u32 socket = context.m_Case.m_Socket;
+		const bool isDefault =
+			SocketValue(context, socket) == 0.5f &&
+			std::string(document.UndoLabel()) == "Reset to default";
+		if (!isDefault)
+		{
+			return false;
+		}
+		document.Undo();
+		const bool isUndone = SocketValue(context, socket) == CHANGED_FACTOR;
+		document.Undo(); // the change the case made
+		return isUndone && SocketValue(context, socket) == context.m_Case.m_Value;
+	}
+
+	void PreInspectorReset(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			ChangeMixFactor(context);
+			SelectNodes(context, { SCENE_MIX_NODE });
+		}
+		if (caseFrame == 5)
+		{
+			const ResetButtonRect* button = FindResetButton(context, context.m_Case.m_Socket);
+			context.m_Case.m_From = button ? ui::RectCenter(button->m_Rect) : ui::Vec2{};
+		}
+		if (caseFrame >= 5)
+		{
+			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_From);
+		}
+	}
+
+	bool PostInspectorReset(TestContext& context)
+	{
+		return IsFactorReset(context);
+	}
+
+	// Changes IOR and Emission, two inputs that no earlier case links (a linked input is not reset).
+	void PreResetAll(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			IDocument& document = *context.m_Workspace.m_Document;
+			const u32 ior = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_IOR_INPUT);
+			const u32 emission = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT);
+			context.m_Case.m_Value = SocketValue(context, ior);
+			context.m_Case.m_Color = document.View().m_Sockets[emission].m_Color;
+			document.SetSocketValue(ior, 2.0f);
+			document.EndCoalescing();
+			document.SetSocketColor(emission, CHANGED_EMISSION);
+			document.EndCoalescing();
+			SelectNodes(context, { SCENE_PRINCIPLED_NODE });
+		}
+		if (caseFrame == 5)
+		{
+			const ResetButtonRect* button = FindResetButton(context, ui::INVALID_INDEX);
+			context.m_Case.m_From = button ? ui::RectCenter(button->m_Rect) : ui::Vec2{};
+		}
+		if (caseFrame >= 5)
+		{
+			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_From);
+		}
+	}
+
+	bool PostResetAll(TestContext& context)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		const u32 ior = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_IOR_INPUT);
+		const u32 emission = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT);
+		const bool isDefault = SocketValue(context, ior) == 1.45f &&
+			document.View().m_Sockets[emission].m_Color == ui::ColorRgba{ 0.0f, 0.0f, 0.0f, 1.0f } &&
+			std::string(document.UndoLabel()) == "Reset to default";
+		if (!isDefault)
+		{
+			return false;
+		}
+		document.Undo(); // one step brings both back
+		const bool isUndone =
+			SocketValue(context, ior) == 2.0f && document.View().m_Sockets[emission].m_Color == CHANGED_EMISSION;
+		document.Undo();
+		document.Undo();
+		return isUndone && SocketValue(context, ior) == context.m_Case.m_Value &&
+			document.View().m_Sockets[emission].m_Color == context.m_Case.m_Color;
+	}
+
+	// Right-click the changed factor field, then click "Reset to default" in the menu.
+	void PreMenuReset(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			ChangeMixFactor(context);
+		}
+		if (caseFrame == 3)
+		{
+			context.m_Case.m_From = ValueFieldPoint(context, SCENE_MIX_NODE, 0, 0.75f);
+		}
+		if (caseFrame >= 3 && caseFrame < 6)
+		{
+			Click(context, caseFrame - 3, ImGuiMouseButton_Right, context.m_Case.m_From);
+		}
+		if (caseFrame == 10)
+		{
+			context.m_Case.m_To = ui::RectCenter(context.m_Workspace.m_ContextResetRect);
+		}
+		if (caseFrame >= 10)
+		{
+			Click(context, caseFrame - 10, ImGuiMouseButton_Left, context.m_Case.m_To);
+		}
+	}
+
+	bool PostMenuReset(TestContext& context)
+	{
+		return !IsAnyPopupOpen() && IsFactorReset(context);
+	}
+
+	// ------------------------------------------------------------------- selection (the bindings of reference engine's graph editor)
+	constexpr u32 SCENE_IMAGE_NODE = 3;
+	constexpr u32 SCENE_NORMAL_MAP_NODE = 5;
+	constexpr u32 SCENE_DETAIL_FRAME = 1; // "Surface detail", around the image and the normal map
+
+	// A left drag with a modifier key held (ImGuiMod_None: no key).
+	void ModifiedDrag(TestContext& context, i32 caseFrame, ImGuiKey modifier, ui::Vec2 from, ui::Vec2 to)
+	{
+		if (modifier != ImGuiMod_None && (caseFrame == 0 || caseFrame == DRAG_FRAMES - 1))
+		{
+			context.m_Io.AddKeyEvent(modifier, caseFrame == 0);
+		}
+		Drag(context, caseFrame, ImGuiMouseButton_Left, from, to);
+	}
+
+	constexpr i32 CLICK_FRAMES = 5;
+
+	// A left click with a modifier key held, over CLICK_FRAMES frames.
+	void ModifiedClick(TestContext& context, i32 caseFrame, ImGuiKey modifier, ui::Vec2 point)
+	{
+		if (modifier != ImGuiMod_None && (caseFrame == 0 || caseFrame == CLICK_FRAMES - 2))
+		{
+			context.m_Io.AddKeyEvent(modifier, caseFrame == 0);
+		}
+		Click(context, caseFrame, ImGuiMouseButton_Left, point);
+	}
+
+	// No node and no frame header under the point.
+	bool IsEmptyCanvas(const TestContext& context, ui::Vec2 screen)
+	{
+		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+		const ui::GraphView view = context.m_Workspace.m_Document->View();
+		const ui::Vec2 world = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, screen);
+		return ui::HitTestNode(canvas, view, world) == ui::INVALID_INDEX &&
+			ui::HitTestFrameHeader(view, world) == ui::INVALID_INDEX;
+	}
+
+	// The drag from empty canvas above Mix Color to past the lower right of the Value node.
+	void AimBoxOverMixAndValue(TestContext& context)
+	{
+		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+		const ui::Rect both =
+			ui::RectUnion(canvas.m_NodeLayouts[SCENE_MIX_NODE].m_Rect, canvas.m_NodeLayouts[SCENE_VALUE_NODE].m_Rect);
+		context.m_Case.m_From = ToScreen(context, { both.min.x - 20.0f, both.min.y - 30.0f });
+		context.m_Case.m_To = ToScreen(context, { both.max.x + 5.0f, both.max.y + 5.0f });
+		context.m_Case.m_IsStartRight = IsEmptyCanvas(context, context.m_Case.m_From);
+	}
+
+	void BoxOverMixAndValue(TestContext& context, i32 caseFrame, ImGuiKey modifier, std::initializer_list<u32> before)
+	{
+		FitViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			SelectNodes(context, before);
+			AimBoxOverMixAndValue(context);
+		}
+		if (caseFrame >= 2)
+		{
+			ModifiedDrag(context, caseFrame - 2, modifier, context.m_Case.m_From, context.m_Case.m_To);
+		}
+	}
+
+	bool IsBoxSelected(const TestContext& context, u32 node)
+	{
+		return context.m_Workspace.m_Canvas.m_IsNodeSelected[node] != 0;
+	}
+
+	void PreBoxReplace(TestContext& context, i32 caseFrame)
+	{
+		BoxOverMixAndValue(context, caseFrame, ImGuiMod_None, { SCENE_PRINCIPLED_NODE });
+	}
+
+	bool PostBoxReplace(TestContext& context)
+	{
+		return context.m_Case.m_IsStartRight && IsBoxSelected(context, SCENE_MIX_NODE) &&
+			IsBoxSelected(context, SCENE_VALUE_NODE) && !IsBoxSelected(context, SCENE_PRINCIPLED_NODE) &&
+			!IsBoxSelected(context, SCENE_IMAGE_NODE);
+	}
+
+	void PreBoxInFrame(TestContext& context, i32 caseFrame)
+	{
+		FitViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+			const ui::GraphView view = context.m_Workspace.m_Document->View();
+			const ui::Rect& image = canvas.m_NodeLayouts[SCENE_IMAGE_NODE].m_Rect;
+			const ui::Rect both = ui::RectUnion(image, canvas.m_NodeLayouts[SCENE_NORMAL_MAP_NODE].m_Rect);
+			const ui::Vec2 start = { image.min.x - 15.0f, image.min.y - 20.0f };
+			const ui::FrameRow& frame = view.m_Frames[SCENE_DETAIL_FRAME];
+			SelectNodes(context, { SCENE_PRINCIPLED_NODE });
+			context.m_Case.m_From = ToScreen(context, start);
+			context.m_Case.m_To = ToScreen(context, { both.max.x + 5.0f, both.max.y + 5.0f });
+			context.m_Case.m_NodePosition = frame.m_Position;
+			context.m_Case.m_IsStartRight = IsEmptyCanvas(context, context.m_Case.m_From) &&
+				ui::ContainsPoint(ui::MakeRect(frame.m_Position, frame.m_Size), start);
+		}
+		if (caseFrame >= 2)
+		{
+			ModifiedDrag(context, caseFrame - 2, ImGuiMod_None, context.m_Case.m_From, context.m_Case.m_To);
+		}
+	}
+
+	bool PostBoxInFrame(TestContext& context)
+	{
+		const ui::GraphView view = context.m_Workspace.m_Document->View();
+		return context.m_Case.m_IsStartRight && IsBoxSelected(context, SCENE_IMAGE_NODE) &&
+			IsBoxSelected(context, SCENE_NORMAL_MAP_NODE) && !IsBoxSelected(context, SCENE_PRINCIPLED_NODE) &&
+			!IsBoxSelected(context, SCENE_MIX_NODE) &&
+			view.m_Frames[SCENE_DETAIL_FRAME].m_Position == context.m_Case.m_NodePosition;
+	}
+
+	void PreShiftBox(TestContext& context, i32 caseFrame)
+	{
+		BoxOverMixAndValue(context, caseFrame, ImGuiMod_Shift, { SCENE_PRINCIPLED_NODE });
+	}
+
+	bool PostShiftBox(TestContext& context)
+	{
+		return IsBoxSelected(context, SCENE_MIX_NODE) && IsBoxSelected(context, SCENE_VALUE_NODE) &&
+			IsBoxSelected(context, SCENE_PRINCIPLED_NODE);
+	}
+
+	// Ctrl inverts what the box covers against the selection at the press: Mix Color leaves, Value joins.
+	void PreCtrlBox(TestContext& context, i32 caseFrame)
+	{
+		BoxOverMixAndValue(context, caseFrame, ImGuiMod_Ctrl, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+	}
+
+	bool PostCtrlBox(TestContext& context)
+	{
+		return context.m_Case.m_IsStartRight && !IsBoxSelected(context, SCENE_MIX_NODE) &&
+			IsBoxSelected(context, SCENE_VALUE_NODE) && IsBoxSelected(context, SCENE_PRINCIPLED_NODE);
+	}
+
+	void PreAltBox(TestContext& context, i32 caseFrame)
+	{
+		BoxOverMixAndValue(
+			context,
+			caseFrame,
+			ImGuiMod_Alt,
+			{ SCENE_MIX_NODE, SCENE_VALUE_NODE, SCENE_PRINCIPLED_NODE }
+		);
+	}
+
+	bool PostAltBox(TestContext& context)
+	{
+		return context.m_Case.m_IsStartRight && IsSelectionExactly(context, { SCENE_PRINCIPLED_NODE });
+	}
+
+	void PreEmptyClick(TestContext& context, i32 caseFrame)
+	{
+		FitViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			SelectNodes(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+			AimBoxOverMixAndValue(context);
+		}
+		if (caseFrame >= 2)
+		{
+			ModifiedClick(context, caseFrame - 2, ImGuiMod_None, context.m_Case.m_From);
+		}
+	}
+
+	bool PostEmptyClick(TestContext& context)
+	{
+		return context.m_Case.m_IsStartRight && ui::SelectedNodeCount(context.m_Workspace.m_Canvas) == 0;
+	}
+
+	void PreShiftClick(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			SelectNodes(context, { SCENE_MIX_NODE });
+			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_PRINCIPLED_NODE);
+		}
+		// Twice: the second click must not take the node out again.
+		if (caseFrame >= 2 && caseFrame < 2 + CLICK_FRAMES)
+		{
+			ModifiedClick(context, caseFrame - 2, ImGuiMod_Shift, context.m_Case.m_From);
+		}
+		if (caseFrame >= 30)
+		{
+			ModifiedClick(context, caseFrame - 30, ImGuiMod_Shift, context.m_Case.m_From);
+		}
+	}
+
+	bool PostShiftClick(TestContext& context)
+	{
+		return IsSelectionExactly(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+	}
+
+	void PreCtrlClick(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			SelectNodes(context, { SCENE_MIX_NODE });
+			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_PRINCIPLED_NODE);
+			context.m_Case.m_To = NodeHeaderPoint(context, SCENE_MIX_NODE);
+		}
+		if (caseFrame >= 2 && caseFrame < 2 + CLICK_FRAMES)
+		{
+			ModifiedClick(context, caseFrame - 2, ImGuiMod_Ctrl, context.m_Case.m_From);
+		}
+		if (caseFrame == 2 + CLICK_FRAMES)
+		{
+			context.m_Case.m_IsStartRight = IsSelectionExactly(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+		}
+		if (caseFrame >= 30)
+		{
+			ModifiedClick(context, caseFrame - 30, ImGuiMod_Ctrl, context.m_Case.m_To);
+		}
+	}
+
+	bool PostCtrlClick(TestContext& context)
+	{
+		return context.m_Case.m_IsStartRight && IsSelectionExactly(context, { SCENE_PRINCIPLED_NODE });
+	}
+
+	// Mix Color and Principled BSDF are dragged by the header of `dragged`, with `before` selected at the press.
+	void DragTwoNodes(
+		TestContext& context,
+		i32 caseFrame,
+		ImGuiKey modifier,
+		u32 dragged,
+		std::initializer_list<u32> before
+	)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			const ui::GraphView view = context.m_Workspace.m_Document->View();
+			SelectNodes(context, before);
+			context.m_Case.m_NodePosition = view.m_Nodes[SCENE_MIX_NODE].m_Position;
+			context.m_Case.m_OtherPosition = view.m_Nodes[SCENE_PRINCIPLED_NODE].m_Position;
+			context.m_Case.m_Zoom = context.m_Workspace.m_Canvas.m_View.m_Zoom;
+			context.m_Case.m_From = NodeHeaderPoint(context, dragged);
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 64.0f, 32.0f };
+		}
+		if (caseFrame >= 2)
+		{
+			ModifiedDrag(context, caseFrame - 2, modifier, context.m_Case.m_From, context.m_Case.m_To);
+		}
+	}
+
+	// Both nodes stayed selected and moved by the same distance, and one undo puts both back.
+	bool IsOneMoveOfTwoNodes(TestContext& context)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		const SelfTestCaseMemory& before = context.m_Case;
+		const ui::Vec2 mix = document.View().m_Nodes[SCENE_MIX_NODE].m_Position - before.m_NodePosition;
+		const ui::Vec2 principled = document.View().m_Nodes[SCENE_PRINCIPLED_NODE].m_Position - before.m_OtherPosition;
+		// With Ctrl held the distance snaps to the grid: the expectation is only roughly the mouse distance.
+		const bool isMoved = IsNear(mix.x, 64.0f / before.m_Zoom, ui::GRID_SPACING) &&
+			IsNear(mix.y, 32.0f / before.m_Zoom, ui::GRID_SPACING) && IsNear(mix.x, principled.x, 0.01f) &&
+			IsNear(mix.y, principled.y, 0.01f);
+		const bool isBothSelected = IsSelectionExactly(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+		if (std::string(document.UndoLabel()) != "Move")
+		{
+			return false;
+		}
+		document.Undo();
+		return isMoved && isBothSelected &&
+			document.View().m_Nodes[SCENE_MIX_NODE].m_Position == before.m_NodePosition &&
+			document.View().m_Nodes[SCENE_PRINCIPLED_NODE].m_Position == before.m_OtherPosition;
+	}
+
+	void PreMoveSelection(TestContext& context, i32 caseFrame)
+	{
+		DragTwoNodes(context, caseFrame, ImGuiMod_None, SCENE_MIX_NODE, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+	}
+
+	void PreCtrlMoveSelected(TestContext& context, i32 caseFrame)
+	{
+		DragTwoNodes
+		(
+			context,
+			caseFrame,
+			ImGuiMod_Ctrl,
+			SCENE_PRINCIPLED_NODE,
+			{ SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE }
+		);
+	}
+
+	void PreCtrlMoveUnselected(TestContext& context, i32 caseFrame)
+	{
+		DragTwoNodes(context, caseFrame, ImGuiMod_Ctrl, SCENE_PRINCIPLED_NODE, { SCENE_MIX_NODE });
+	}
+
+	void PreShiftMoveUnselected(TestContext& context, i32 caseFrame)
+	{
+		DragTwoNodes(context, caseFrame, ImGuiMod_Shift, SCENE_PRINCIPLED_NODE, { SCENE_MIX_NODE });
+	}
+
+	void PrePlainMoveUnselected(TestContext& context, i32 caseFrame)
+	{
+		DragTwoNodes(context, caseFrame, ImGuiMod_None, SCENE_MIX_NODE, { SCENE_PRINCIPLED_NODE });
+	}
+
+	// Only the dragged node is selected and moved.
+	bool PostPlainMoveUnselected(TestContext& context)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		const SelfTestCaseMemory& before = context.m_Case;
+		const bool isOnlyDragged = IsSelectionExactly(context, { SCENE_MIX_NODE }) &&
+			document.View().m_Nodes[SCENE_MIX_NODE].m_Position != before.m_NodePosition &&
+			document.View().m_Nodes[SCENE_PRINCIPLED_NODE].m_Position == before.m_OtherPosition;
+		if (std::string(document.UndoLabel()) != "Move")
+		{
+			return false;
+		}
+		document.Undo();
+		return isOnlyDragged && document.View().m_Nodes[SCENE_MIX_NODE].m_Position == before.m_NodePosition;
+	}
+
+	void PreClickOneOfSelected(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			SelectNodes(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
+		}
+		if (caseFrame >= 2)
+		{
+			ModifiedClick(context, caseFrame - 2, ImGuiMod_None, context.m_Case.m_From);
+		}
+	}
+
+	bool PostClickOneOfSelected(TestContext& context)
+	{
+		return IsSelectionExactly(context, { SCENE_MIX_NODE });
+	}
+
+	void PreMakeActive(TestContext& context, i32 caseFrame)
+	{
+		ZoomViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			SelectNodes(context, { SCENE_PRINCIPLED_NODE });
+			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
+			context.m_Io.AddKeyEvent(ImGuiMod_Shift, true);
+		}
+		if (caseFrame >= 2)
+		{
+			ModifiedClick(context, caseFrame - 2, ImGuiMod_Ctrl, context.m_Case.m_From);
+		}
+		if (caseFrame == 2 + CLICK_FRAMES)
+		{
+			context.m_Io.AddKeyEvent(ImGuiMod_Shift, false);
+		}
+	}
+
+	bool PostMakeActive(TestContext& context)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		const bool isActive = (document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_ACTIVE) != 0;
+		const bool isSelectionKept = IsSelectionExactly(context, { SCENE_PRINCIPLED_NODE });
+		document.SetActiveNode(SCENE_PRINCIPLED_NODE);
+		return isActive && isSelectionKept;
+	}
+
+	void PreSelectAllKeys(TestContext& context, i32 caseFrame)
+	{
+		FitViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			MoveMouse(context, FindEmptyPoint(context));
+		}
+		if (caseFrame >= 3)
+		{
+			TapKey(context, caseFrame - 3, ImGuiKey_A);
+		}
+		if (caseFrame == 8)
+		{
+			context.m_Case.m_IsStartRight = ui::SelectedNodeCount(context.m_Workspace.m_Canvas) == NodeCount(context);
+			ui::ClearSelection(context.m_Workspace.m_Canvas);
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+		}
+		if (caseFrame >= 10)
+		{
+			TapKey(context, caseFrame - 10, ImGuiKey_A);
+		}
+		if (caseFrame == 13)
+		{
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		}
+	}
+
+	bool PostSelectAllKeys(TestContext& context)
+	{
+		return context.m_Case.m_IsStartRight &&
+			ui::SelectedNodeCount(context.m_Workspace.m_Canvas) == NodeCount(context);
+	}
+
+	// The context menu is opened at the far end of the box, so it does not cover the point the drag starts from.
+	void PreBoxUnderMenu(TestContext& context, i32 caseFrame)
+	{
+		FitViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			AimBoxOverMixAndValue(context);
+		}
+		if (caseFrame >= 2 && caseFrame < 2 + CLICK_FRAMES)
+		{
+			Click(context, caseFrame - 2, ImGuiMouseButton_Right, context.m_Case.m_To);
+		}
+		if (caseFrame == 12)
+		{
+			context.m_Case.m_HasSeenPopup = IsAnyPopupOpen();
+		}
+		if (caseFrame >= 12)
+		{
+			ModifiedDrag(context, caseFrame - 12, ImGuiMod_None, context.m_Case.m_From, context.m_Case.m_To);
+		}
+	}
+
+	bool PostBoxUnderMenu(TestContext& context)
+	{
+		return context.m_Case.m_IsStartRight && context.m_Case.m_HasSeenPopup && !IsAnyPopupOpen() &&
+			IsBoxSelected(context, SCENE_MIX_NODE) && IsBoxSelected(context, SCENE_VALUE_NODE);
+	}
+
+	// A number in the Inspector is being typed into (it holds ImGui's active item) when the drag starts.
+	void PreBoxWhileTyping(TestContext& context, i32 caseFrame)
+	{
+		FitViewOnFirstFrame(context, caseFrame);
+		if (caseFrame == 1)
+		{
+			ChangeMixFactor(context); // shows the reset button, which marks where the number widget is
+			SelectNodes(context, { SCENE_MIX_NODE });
+			AimBoxOverMixAndValue(context);
+		}
+		if (caseFrame == 5)
+		{
+			const ResetButtonRect* button = FindResetButton(context, context.m_Case.m_Socket);
+			context.m_Case.m_WorldPoint =
+				button ? ui::Vec2{ button->m_Rect.min.x - 30.0f, ui::RectCenter(button->m_Rect).y } : ui::Vec2{};
+		}
+		if (caseFrame >= 5 && caseFrame < 8)
+		{
+			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_WorldPoint);
+		}
+		if (caseFrame >= 8 && caseFrame < 11)
+		{
+			Click(context, caseFrame - 8, ImGuiMouseButton_Left, context.m_Case.m_WorldPoint);
+		}
+		if (caseFrame == 14)
+		{
+			context.m_Case.m_HasSeenPopup = context.m_Io.WantTextInput;
+		}
+		if (caseFrame >= 14)
+		{
+			ModifiedDrag(context, caseFrame - 14, ImGuiMod_None, context.m_Case.m_From, context.m_Case.m_To);
+		}
+	}
+
+	bool PostBoxWhileTyping(TestContext& context)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		const bool isSelected = IsBoxSelected(context, SCENE_VALUE_NODE);
+		document.Undo(); // the change the case made
+		return context.m_Case.m_IsStartRight && context.m_Case.m_HasSeenPopup && isSelected &&
+			SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value;
+	}
+
 	// ------------------------------------------------------------------------------------------------ outliner
 	const OutlinerRowRect* FindOutlinerRow(const TestContext& context, scene::NodeHandle node)
 	{
@@ -761,6 +1725,78 @@ namespace
 		{ "Ctrl+Z restores the deleted nodes", 6, PreUndoKey, PostUndoKey },
 		{ "Shift+A opens the add-node search", 6, PreShiftA, PostShiftA },
 		{ "escape closes it again", 6, PreEscape, PostEscape },
+		{ "right-drag pans by the mouse delta, moves no node and opens no menu",
+		  4 + DRAG_FRAMES,
+		  PreRightPan,
+		  PostRightPan },
+		{ "right click without movement opens the context menu on the node", 8, PreRightClick, PostRightClick },
+		{ "escape closes the context menu", 6, PreEscape, PostNoPopup },
+		{ "dragging a float field changes the value, not the node, as one undo step",
+		  4 + DRAG_FRAMES,
+		  PreFieldDrag,
+		  PostFieldDrag },
+		{ "Shift drags a field ten times finer and a field drag starts no box select",
+		  4 + DRAG_FRAMES,
+		  PreFineFieldDrag,
+		  PostFineFieldDrag },
+		{ "double-click on a number types a value, Enter commits it",
+		  TYPED_CASE_FRAMES,
+		  PreTypedValue,
+		  PostTypedValue },
+		{ "clicking a bool field toggles it, undo restores", 10, PreBoolClick, PostBoolClick },
+		{ "Escape drops a typed value", TYPED_CASE_FRAMES, PreTypedEscape, PostTypedEscape },
+		{ "clicking a colour field opens the picker that changes the colour", 18, PreColorPick, PostColorPick },
+		{ "the Inspector's reset button restores the default, undo brings the value back",
+		  12,
+		  PreInspectorReset,
+		  PostInspectorReset },
+		{ "Reset all inputs restores every changed input as one undo step", 12, PreResetAll, PostResetAll },
+		{ "right-click on a field resets it from the menu", 17, PreMenuReset, PostMenuReset },
+		{ "a left drag on empty canvas box-selects the nodes it covers, replacing the selection",
+		  14,
+		  PreBoxReplace,
+		  PostBoxReplace },
+		{ "a left drag from inside a frame body box-selects the nodes", 14, PreBoxInFrame, PostBoxInFrame },
+		{ "Shift+drag adds the box to the selection", 14, PreShiftBox, PostShiftBox },
+		{ "Ctrl+drag inverts the selection of what the box covers", 14, PreCtrlBox, PostCtrlBox },
+		{ "Alt+drag removes the box from the selection", 14, PreAltBox, PostAltBox },
+		{ "a click on empty canvas clears the selection", 9, PreEmptyClick, PostEmptyClick },
+		{ "Shift+click adds a node to the selection and never removes it", 37, PreShiftClick, PostShiftClick },
+		{ "Ctrl+click adds a node and takes a selected one out", 37, PreCtrlClick, PostCtrlClick },
+		{ "dragging one of the selected nodes moves them all as one undo step",
+		  14,
+		  PreMoveSelection,
+		  IsOneMoveOfTwoNodes },
+		{ "a Ctrl press that becomes a drag keeps the node selected and moves the selection",
+		  14,
+		  PreCtrlMoveSelected,
+		  IsOneMoveOfTwoNodes },
+		{ "a Ctrl drag of an unselected node adds it and moves the selection",
+		  14,
+		  PreCtrlMoveUnselected,
+		  IsOneMoveOfTwoNodes },
+		{ "a Shift drag of an unselected node adds it and moves the selection",
+		  14,
+		  PreShiftMoveUnselected,
+		  IsOneMoveOfTwoNodes },
+		{ "a drag of an unselected node selects and moves only that node",
+		  14,
+		  PrePlainMoveUnselected,
+		  PostPlainMoveUnselected },
+		{ "a click on one of the selected nodes keeps only that one",
+		  9,
+		  PreClickOneOfSelected,
+		  PostClickOneOfSelected },
+		{ "Ctrl+Shift+click makes a node the previewed one and keeps the selection",
+		  10,
+		  PreMakeActive,
+		  PostMakeActive },
+		{ "A and Ctrl+A select every node", 16, PreSelectAllKeys, PostSelectAllKeys },
+		{ "a left drag that starts with the context menu open box-selects", 24, PreBoxUnderMenu, PostBoxUnderMenu },
+		{ "a left drag that starts while an Inspector number is typed into box-selects",
+		  26,
+		  PreBoxWhileTyping,
+		  PostBoxWhileTyping },
 		{ "the viewport panel reports its size and the cursor position for the renderer",
 		  6,
 		  PreViewportHover,

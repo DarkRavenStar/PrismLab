@@ -356,14 +356,132 @@ namespace undo
 			history.m_Bytes.resize(history.m_ReopenedByteCount);
 		}
 
-		// The same place as an earlier change of the step: its old bytes (the value before the drag) stay, the new ones are replaced.
-		// The old sizes are not compared: during a drag the caller's "old" value is the previous frame's, which for text has
-		// another length than the value before the drag.
-		bool IsSameSlot(const UndoChange& change, const ChangeDesc& desc)
+		constexpr u32 NO_CHANGE = 0xffffffffu;
+
+		// A change that overwrites a byte range of its target, with as many old bytes as new ones. The range can differ from
+		// frame to frame of one drag (undo::RecordRowDiff records only the bytes that changed).
+		bool IsBytePatch(PayloadEncoding encoding, u32 oldSize, u32 newSize)
+		{
+			return encoding == PayloadEncoding::BYTES && oldSize == newSize && newSize > 0;
+		}
+
+		bool IsSameTarget(const UndoChange& change, const ChangeDesc& desc)
 		{
 			return change.m_Domain == desc.m_Domain && change.m_Op == desc.m_Op &&
 				change.m_TargetIndex == desc.m_TargetIndex && change.m_TargetGeneration == desc.m_TargetGeneration &&
-				change.m_Offset == desc.m_Offset && change.m_Encoding == desc.m_Encoding;
+				change.m_Encoding == desc.m_Encoding;
+		}
+
+		bool OverlapsRange(const UndoChange& change, u32 begin, u32 end)
+		{
+			return change.m_Offset < end && begin < change.m_Offset + change.m_NewSize;
+		}
+
+		// The change of the reopened step that an edit meets, or NO_CHANGE. For a byte patch: the newest patch whose range it
+		// touches. Otherwise: the change at the same place. The old sizes are not compared there: during a drag the caller's
+		// "old" value is the previous frame's, which for text has another length than the value before the drag.
+		u32 FindMergeTarget(
+			const UndoHistory& history,
+			const UndoStep& row,
+			const ChangeDesc& desc,
+			u32 oldSize,
+			u32 newSize
+		)
+		{
+			const bool isPatch = IsBytePatch(desc.m_Encoding, oldSize, newSize);
+			for (u32 i = row.m_FirstChange + row.m_ChangeCount; i > row.m_FirstChange; --i)
+			{
+				const UndoChange& change = history.m_Changes[i - 1];
+				if (!IsSameTarget(change, desc))
+				{
+					continue;
+				}
+				const bool arePatches = isPatch && IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+				if (arePatches ? OverlapsRange(change, desc.m_Offset, desc.m_Offset + newSize)
+							   : change.m_Offset == desc.m_Offset)
+				{
+					return i - 1;
+				}
+			}
+			return NO_CHANGE;
+		}
+
+		// True when a change recorded after `target` in the step overlaps it (two overlapping patches of one edit). Writing
+		// into `target` would then be undone wrongly by CancelStep, which writes its whole kept range back.
+		bool IsCoveredLater(const UndoHistory& history, const UndoStep& row, u32 target, const ChangeDesc& desc)
+		{
+			const UndoChange& covered = history.m_Changes[target];
+			for (u32 i = target + 1; i < row.m_FirstChange + row.m_ChangeCount; ++i)
+			{
+				const UndoChange& change = history.m_Changes[i];
+				if (IsSameTarget(change, desc) &&
+					OverlapsRange(change, covered.m_Offset, covered.m_Offset + covered.m_NewSize))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		struct WidenedPatch
+		{
+			u32 m_Offset = 0;
+			std::vector<u8> m_Old;
+			std::vector<u8> m_New;
+		};
+
+		// For a patch that reaches outside the change it meets: one patch over its range and every patch of the step it
+		// touches, with the data as it is now on the old side. Appended as one more change, so a revert in reverse order and
+		// an apply in order both stay exact, no earlier change is written over, and CancelStep only has to drop it.
+		WidenedPatch WidenPatch(
+			const UndoHistory& history,
+			const UndoStep& row,
+			const ChangeDesc& desc,
+			std::span<const u8> oldBytes,
+			std::span<const u8> newBytes
+		)
+		{
+			const auto changes = std::span(history.m_Changes).subspan(row.m_FirstChange, row.m_ChangeCount);
+			u32 begin = desc.m_Offset;
+			u32 end = begin + static_cast<u32>(newBytes.size());
+			const auto isTouched = [&](const UndoChange& change)
+			{
+				return IsSameTarget(change, desc) &&
+					IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize) &&
+					OverlapsRange(change, begin, end);
+			};
+			bool hasGrown = true;
+			while (hasGrown)
+			{
+				hasGrown = false;
+				for (const UndoChange& change : changes)
+				{
+					const u32 changeEnd = change.m_Offset + change.m_NewSize;
+					if (isTouched(change) && (change.m_Offset < begin || changeEnd > end))
+					{
+						begin = std::min(begin, change.m_Offset);
+						end = std::max(end, changeEnd);
+						hasGrown = true;
+					}
+				}
+			}
+
+			WidenedPatch patch;
+			patch.m_Offset = begin;
+			patch.m_Old.resize(end - begin);
+			// In order, so the newest change of a byte wins: its new side is what the data holds now.
+			for (const UndoChange& change : changes)
+			{
+				if (isTouched(change))
+				{
+					const std::span<const u8> bytes = NewBytes(history, change);
+					std::memcpy(patch.m_Old.data() + (change.m_Offset - begin), bytes.data(), bytes.size());
+				}
+			}
+			std::memcpy(patch.m_Old.data() + (desc.m_Offset - begin), oldBytes.data(), oldBytes.size());
+			patch.m_New = patch.m_Old;
+			std::memcpy(patch.m_New.data() + (desc.m_Offset - begin), newBytes.data(), newBytes.size());
+			return patch;
 		}
 	} // namespace
 
@@ -634,25 +752,36 @@ namespace undo
 			BeginStep(history, desc.m_Path, NO_COALESCE_KEY);
 		}
 		const u32 step = history.m_OpenStep;
-		const u32 oldSize = static_cast<u32>(oldBytes.size());
-		const u32 newSize = static_cast<u32>(newBytes.size());
+		u32 oldSize = static_cast<u32>(oldBytes.size());
+		u32 newSize = static_cast<u32>(newBytes.size());
+		u32 offset = desc.m_Offset;
+		WidenedPatch widened; // owns the bytes of a widened patch until they are in the arena
+		bool isWidened = false;
 		if (history.m_IsReopened)
 		{
 			const UndoStep& row = history.m_Steps[step];
-			for (u32 i = row.m_FirstChange; i < row.m_FirstChange + row.m_ChangeCount; ++i)
+			const u32 target = FindMergeTarget(history, row, desc, oldSize, newSize);
+			if (target != NO_CHANGE)
 			{
-				UndoChange& change = history.m_Changes[i];
-				if (IsSameSlot(change, desc))
+				// Merged into it: its old bytes (the value before the drag) stay, the new ones are replaced.
+				UndoChange& change = history.m_Changes[target];
+				const bool arePatches = IsBytePatch(desc.m_Encoding, oldSize, newSize) &&
+					IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+				const bool isInside = offset >= change.m_Offset &&
+					offset + newSize <= change.m_Offset + change.m_NewSize &&
+					!IsCoveredLater(history, row, target, desc);
+				if (!arePatches || isInside)
 				{
-					if (i < row.m_FirstChange + history.m_ReopenedChangeCount)
+					if (target < row.m_FirstChange + history.m_ReopenedChangeCount)
 					{
-						KeepReopenedChange(history, i);
+						KeepReopenedChange(history, target);
 					}
-					if (newSize == change.m_NewSize)
+					if (arePatches || newSize == change.m_NewSize)
 					{
 						if (newSize > 0)
 						{
-							std::memcpy(history.m_Bytes.data() + change.m_NewBegin, newBytes.data(), newSize);
+							const u32 skipped = arePatches ? offset - change.m_Offset : 0;
+							std::memcpy(history.m_Bytes.data() + change.m_NewBegin + skipped, newBytes.data(), newSize);
 						}
 					}
 					else
@@ -665,6 +794,13 @@ namespace undo
 					}
 					return;
 				}
+				widened = WidenPatch(history, row, desc, oldBytes, newBytes);
+				isWidened = true;
+				offset = widened.m_Offset;
+				oldBytes = widened.m_Old;
+				newBytes = widened.m_New;
+				oldSize = static_cast<u32>(oldBytes.size());
+				newSize = static_cast<u32>(newBytes.size());
 			}
 			// A change the drag had not touched yet: append it. The step is the newest, so its rows are the last ones.
 		}
@@ -674,10 +810,10 @@ namespace undo
 		change.m_Encoding = desc.m_Encoding;
 		change.m_TargetIndex = desc.m_TargetIndex;
 		change.m_TargetGeneration = desc.m_TargetGeneration;
-		change.m_ValueType = desc.m_ValueType;
-		change.m_Field = desc.m_Field;
+		change.m_ValueType = isWidened ? nullptr : desc.m_ValueType; // a widened patch is not one value of one field
+		change.m_Field = isWidened ? nullptr : desc.m_Field;
 		CopyText(change.m_Path, PATH_CAPACITY, desc.m_Path);
-		change.m_Offset = desc.m_Offset;
+		change.m_Offset = offset;
 		change.m_OldSize = oldSize;
 		change.m_NewSize = newSize;
 		change.m_OldBegin = AppendBytes(history, oldBytes);

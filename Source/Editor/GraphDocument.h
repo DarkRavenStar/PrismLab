@@ -77,6 +77,7 @@ namespace editor
 		void EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits) override;
 		void SetSocketValue(u32 socket, f32 value) override;
 		void SetSocketColor(u32 socket, const ui::ColorRgba& color) override;
+		void ResetSocketsToDefault(std::span<const u32> sockets) override;
 		void WrapInFrame(std::span<const u8> nodes, const char* title) override;
 
 		bool CanUndo() const override

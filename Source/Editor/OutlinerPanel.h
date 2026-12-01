@@ -99,8 +99,8 @@ namespace editor
 		bool m_IsModelChangeAllowed = false; // that offer was taken: the next load may replace the scene
 		std::string
 			m_ModelKey; // what the scene was filled from ("" = the built-in grid, otherwise the glTF path); "\x01" = nothing yet
-		bool m_WasInspectorEdited =
-			false; // the inspector changed a value last frame: the next change continues the same undo step
+		// an inspector edit with the button still down: the next change continues the same undo step
+		bool m_IsInspectorDragging = false;
 		u64 m_TransformVersionSent = 0; // m_Scene.m_Runtime.m_TransformVersion when the viewer last got the matrices
 		u32 m_ModelInstanceCount = 0; // ModelAsset::m_Instances.size() of the model the scene links to
 		OutlinerTree m_Tree;

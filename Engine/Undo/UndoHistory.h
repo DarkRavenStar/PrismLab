@@ -252,7 +252,9 @@ namespace undo
 	// Ends a drag: the current step no longer merges with the next edit of the same key (mouse release, a tour step).
 	void EndCoalescing(UndoHistory& history);
 	// Appends one change to the open step; with no step open, it is its own step labelled `desc.m_Path`. In a reopened
-	// (coalescing) step a change with the same domain, op, target, offset and encoding gets the new bytes instead (its old bytes stay).
+	// (coalescing) step a change with the same domain, op, target, offset and encoding gets the new bytes instead (its old
+	// bytes stay). Byte patches (as many old bytes as new ones) may cover another range in each edit: one inside an earlier
+	// patch of the target is written into it, one that reaches outside is appended as a patch covering both.
 	void RecordChange(
 		UndoHistory& history,
 		const ChangeDesc& desc,

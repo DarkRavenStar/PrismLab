@@ -36,8 +36,16 @@ Things to try:
 | Do | Result |
 |---|---|
 | mouse wheel over the canvas | zoom at the cursor, 10 percent per notch |
-| middle-button drag, or two fingers on a touch screen | pan |
-| left-drag on empty canvas | box select; left-drag a node moves it |
+| right-button drag, middle-button drag, Space+left drag, or two fingers on a touch screen | pan |
+| right click without moving | context menu |
+| drag a number on a card, double-click it to type | change the value of an unlinked input (Shift: ten times finer) |
+| click an on/off box or a colour on a card | toggle it, pick a colour |
+| Reset in the Inspector, or right click on a value on a card | back to the default of the node type |
+| left-drag on empty canvas, also inside a frame | box select; Shift adds, Ctrl inverts, Alt removes |
+| click a node, Shift+click, Ctrl+click | select only it, add it, toggle it |
+| left-drag a node | move the selection (Ctrl: snap to the grid) |
+| Ctrl+Shift+click a node | preview that node |
+| `A` or `Ctrl+A`, `Alt+A` | select all, select none |
 | drag from a socket and drop on empty canvas | create a connected node |
 | `Shift+A`, `Ctrl+P` | add a node, command palette |
 | `X`, `M` | delete, bypass |

@@ -23,6 +23,16 @@ namespace editor
 		size_t m_NodeCount = 0;
 		u32 m_SelectedCount = 0;
 		bool m_HasLinkDragStarted = false;
+		// The value edit and reset cases: the node and input under test and what they held before.
+		u32 m_Node = 0;
+		u32 m_Socket = 0;
+		f32 m_Value = 0.0f;
+		f32 m_OtherValue = 0.0f;
+		ui::ColorRgba m_Color;
+		bool m_HasSeenPopup = false;
+		// The selection cases: whether the start (or the step in between) was as intended, and a second node's position.
+		bool m_IsStartRight = false;
+		ui::Vec2 m_OtherPosition;
 	};
 
 	// The scene the outliner tests share: Rig(Arm(Hand), Leg) and Prop. The handles are kept so the checks name nodes, not rows.

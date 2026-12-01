@@ -10,6 +10,7 @@
 #include <cstring>
 #include <functional>
 #include <iterator>
+#include <numeric>
 #include <utility>
 
 #include "Core/Log.h"
@@ -52,6 +53,7 @@ namespace editor
 			"The viewport of a material graph keeps showing the material.";
 		constexpr f32 HEADING_FONT_SIZE = 15.0f;
 		constexpr f32 ROW_HEIGHT = 26.0f;
+		constexpr const char* RESET_BUTTON_LABEL = "Reset";
 		constexpr f32 INITIAL_MIN_ZOOM = 0.62f; // small scenes open readable (cropped) instead of fitted at 35 percent
 
 		ImVec4 ToImVec4(u32 packed)
@@ -209,7 +211,7 @@ namespace editor
 				.m_Command = Command::SELECT_ALL,
 				.m_Name = "Select: All",
 				.m_Shortcut = "A",
-				.m_Tooltip = "Select every node and frame of the graph (A).",
+				.m_Tooltip = "Select every node and frame of the graph (A or Ctrl+A).",
 			},
 			{
 				.m_Command = Command::FIT_ALL,
@@ -902,6 +904,22 @@ namespace editor
 			ImGui::End();
 		}
 
+		// The input sockets of a node of the view.
+		std::vector<u32> InputSocketsOf(const ui::NodeRow& node)
+		{
+			std::vector<u32> sockets(node.m_InputCount);
+			std::iota(sockets.begin(), sockets.end(), static_cast<u32>(node.m_FirstSocket + node.m_OutputCount));
+			return sockets;
+		}
+
+		void RecordResetButton(Workspace& workspace, u32 socket)
+		{
+			workspace.m_ResetButtonRects.push_back({
+				.m_Socket = socket,
+				.m_Rect = { FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) },
+			});
+		}
+
 		void DrawInspectorSocket(Workspace& workspace, const ui::GraphView& view, u32 socketIndex, bool isInput)
 		{
 			const ui::SocketRow& socket = view.m_Sockets[socketIndex];
@@ -919,7 +937,9 @@ namespace editor
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(socket.m_Name);
 			ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.42f + 20.0f);
-			ImGui::SetNextItemWidth(-1.0f);
+			// Inputs keep room for the reset button, so a widget does not change width when the button appears.
+			const f32 resetWidth = ImGui::CalcTextSize(RESET_BUTTON_LABEL).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+			ImGui::SetNextItemWidth(isInput ? -(resetWidth + ImGui::GetStyle().ItemSpacing.x) : -1.0f);
 			bool isLinked = false;
 			for (const ui::LinkRow& link : view.m_Links)
 			{
@@ -985,6 +1005,7 @@ namespace editor
 
 		void DrawInspector(Workspace& workspace)
 		{
+			workspace.m_ResetButtonRects.clear();
 			if (!ImGui::Begin("Inspector"))
 			{
 				ImGui::End();
@@ -1009,6 +1030,16 @@ namespace editor
 			}
 			const u32 node = selectedNodes.front();
 			const ui::NodeRow& row = view.m_Nodes[node];
+			// Asked before any widget below can edit the document.
+			std::vector<u32> changedInputs;
+			for (u32 socket : InputSocketsOf(row))
+			{
+				if (CanResetSocket(*workspace.m_Document, view, socket))
+				{
+					changedInputs.push_back(socket);
+				}
+			}
+			std::vector<u32> socketsToReset;
 			const ui::Fonts& fonts = ui::GetFonts();
 			// Title band in the category colour.
 			{
@@ -1098,7 +1129,32 @@ namespace editor
 				ui::ItemTooltip("Show or hide the inputs; a linked input takes its value from the link.");
 				for (u32 s = 0; isOpen && s < row.m_InputCount; ++s)
 				{
-					DrawInspectorSocket(workspace, view, row.m_FirstSocket + row.m_OutputCount + s, true);
+					const u32 socket = row.m_FirstSocket + row.m_OutputCount + s;
+					DrawInspectorSocket(workspace, view, socket, true);
+					if (std::find(changedInputs.begin(), changedInputs.end(), socket) == changedInputs.end())
+					{
+						continue;
+					}
+					ImGui::SameLine();
+					ImGui::PushID(static_cast<int>(socket));
+					if (ImGui::Button(RESET_BUTTON_LABEL))
+					{
+						socketsToReset.push_back(socket);
+					}
+					RecordResetButton(workspace, socket);
+					ui::ItemTooltip("Reset to default");
+					ImGui::PopID();
+				}
+				if (isOpen)
+				{
+					ImGui::BeginDisabled(changedInputs.empty());
+					if (ImGui::Button("Reset all inputs"))
+					{
+						socketsToReset = changedInputs;
+					}
+					RecordResetButton(workspace, ui::INVALID_INDEX);
+					ImGui::EndDisabled();
+					ui::ItemTooltip("Put every unlinked input of this node back to its default, as one undo step.");
 				}
 			}
 			if (row.m_OutputCount > 0)
@@ -1109,6 +1165,10 @@ namespace editor
 				{
 					DrawInspectorSocket(workspace, view, row.m_FirstSocket + s, false);
 				}
+			}
+			if (!socketsToReset.empty())
+			{
+				workspace.m_Document->ResetSocketsToDefault(socketsToReset);
 			}
 			ImGui::End();
 		}
@@ -1309,6 +1369,15 @@ namespace editor
 			ui::CanvasEvents& events = workspace.m_Events;
 			IDocument& document = *workspace.m_Document;
 			ui::CanvasState& canvas = workspace.m_Canvas;
+			// Values edited on a card first: their socket indices belong to the view that was drawn.
+			if (events.m_EditedValueSocket != ui::INVALID_INDEX)
+			{
+				document.SetSocketValue(events.m_EditedValueSocket, events.m_EditedValue);
+			}
+			if (events.m_EditedColorSocket != ui::INVALID_INDEX)
+			{
+				document.SetSocketColor(events.m_EditedColorSocket, events.m_EditedColor);
+			}
 			if (!events.m_MovedNodes.empty() || !events.m_MovedFrames.empty())
 			{
 				document.MoveSelection(events.m_MovedNodes, events.m_MovedFrames, events.m_MoveDelta);
@@ -1396,9 +1465,46 @@ namespace editor
 			{
 				workspace.m_IsContextMenuOpen = true;
 				workspace.m_ContextMenuNode = events.m_ContextMenuNode;
+				workspace.m_ContextMenuSocket = events.m_ContextMenuSocket;
+				workspace.m_ContextResetRect = {};
 				workspace.m_ContextMenuWorldPosition = events.m_ClickWorldPosition;
 				workspace.m_ContextMenuRevision = document.Revision();
 				ImGui::OpenPopup("##graph_context");
+			}
+		}
+
+		// The context menu of a value field on a card: the Inspector's two reset actions.
+		void DrawResetMenuItems(Workspace& workspace, const ui::GraphView& view)
+		{
+			IDocument& document = *workspace.m_Document;
+			const u32 socket = workspace.m_ContextMenuSocket;
+			const std::vector<u32> inputs = InputSocketsOf(view.m_Nodes[workspace.m_ContextMenuNode]);
+			const bool canReset = CanResetSocket(document, view, socket);
+			const bool canResetAny = std::any_of(
+				inputs.begin(),
+				inputs.end(),
+				[&](u32 input)
+				{
+					return CanResetSocket(document, view, input);
+				}
+			);
+			const bool isResetChosen = ImGui::MenuItem("Reset to default", nullptr, false, canReset);
+			workspace.m_ContextResetRect =
+			{
+				.min = FromImVec2(ImGui::GetItemRectMin()),
+				.max = FromImVec2(ImGui::GetItemRectMax()),
+			};
+			ui::ItemTooltip("Put this value back to the default of its node type.");
+			const bool isResetAllChosen = ImGui::MenuItem("Reset all inputs", nullptr, false, canResetAny);
+			ui::ItemTooltip("Put every unlinked input of this node back to its default, as one undo step.");
+			ImGui::Separator();
+			if (isResetChosen)
+			{
+				document.ResetSocketsToDefault({ &socket, 1 });
+			}
+			if (isResetAllChosen)
+			{
+				document.ResetSocketsToDefault(inputs);
 			}
 		}
 
@@ -1461,6 +1567,10 @@ namespace editor
 					ImGui::CloseCurrentPopup();
 				}
 				const bool isOnNode = isCurrent && workspace.m_ContextMenuNode != ui::INVALID_INDEX;
+				if (isOnNode && workspace.m_ContextMenuSocket != ui::INVALID_INDEX)
+				{
+					DrawResetMenuItems(workspace, view);
+				}
 				if (ImGui::MenuItem("Add node...", "Shift+A"))
 				{
 					OpenSearch(workspace, workspace.m_ContextMenuWorldPosition, ui::INVALID_INDEX);
@@ -2705,10 +2815,12 @@ namespace editor
 		workspace.m_Canvas.m_IsFitPending = true;
 		workspace.m_Canvas.m_InitialMinZoom = INITIAL_MIN_ZOOM;
 		workspace.m_Canvas.m_DragType = ui::DragType::NONE;
+		ui::EndValueEdit(workspace.m_Canvas);
 		// The popups name sockets and nodes of the old document by index.
 		workspace.m_IsSearchOpen = false;
 		workspace.m_SearchFromSocket = ui::INVALID_INDEX;
 		workspace.m_ContextMenuNode = ui::INVALID_INDEX;
+		workspace.m_ContextMenuSocket = ui::INVALID_INDEX;
 		// A tour keeps node indices and history states of the document it runs on. A READY tour has not begun yet: this
 		// replacement is the fresh document it asked for.
 		if (workspace.m_Tour.m_Status != TourStatus::READY)

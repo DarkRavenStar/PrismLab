@@ -18,6 +18,7 @@ namespace
 // Coalesce keys of drags (equal keys on consecutive edits merge into one undo step); the low bits are the slot.
 	constexpr u64 COALESCE_NODE_WIDTH = 1ull << 40;
 	constexpr u64 COALESCE_SOCKET_VALUE = 2ull << 40;
+	constexpr u64 COALESCE_SOCKET_COLOR = 3ull << 40;
 	constexpr f32 FRAME_PADDING = 28.0f;
 
 	graph::TypeRules MakeTypeRules()
@@ -882,7 +883,8 @@ namespace editor
 			return;
 		}
 		const u32 slot = m_SocketHandles[socket].m_Index;
-		undo::BeginStep(m_Graph.m_History, "Edit colour");
+		// One undo step per drag in the colour picker.
+		undo::BeginStep(m_Graph.m_History, "Edit colour", COALESCE_SOCKET_COLOR | slot);
 		const ui::SocketRow before = m_Sidecar.m_Sockets[slot];
 		m_Sidecar.m_Sockets[slot].m_Color = color;
 		RecordSocketRow(slot, before);
@@ -927,6 +929,41 @@ namespace editor
 		RebindFrameTitles();
 		undo::BeginStep(m_Graph.m_History, "Frame");
 		RecordFrames(beforeFrames, beforeTitles);
+		EndEditStep();
+		BumpRevision();
+	}
+
+	void GraphDocument::ResetSocketsToDefault(std::span<const u32> sockets)
+	{
+		const ui::GraphView view = View(); // stays valid below: the view is rebuilt only after BumpRevision
+		std::vector<u32> changedSockets;
+		for (u32 socket : sockets)
+		{
+			if (CanResetSocket(*this, view, socket))
+			{
+				changedSockets.push_back(socket);
+			}
+		}
+		if (changedSockets.empty())
+		{
+			return;
+		}
+		undo::BeginStep(m_Graph.m_History, "Reset to default");
+		for (u32 socket : changedSockets)
+		{
+			const SocketDeclaration& declaration = *FindInputDefault(*this, view, socket);
+			const u32 slot = m_SocketHandles[socket].m_Index;
+			const ui::SocketRow before = m_Sidecar.m_Sockets[slot];
+			if (before.m_Type == ui::SocketType::COLOR)
+			{
+				m_Sidecar.m_Sockets[slot].m_Color = declaration.m_Color;
+			}
+			else
+			{
+				m_Sidecar.m_Sockets[slot].m_Value = declaration.m_Value;
+			}
+			RecordSocketRow(slot, before);
+		}
 		EndEditStep();
 		BumpRevision();
 	}

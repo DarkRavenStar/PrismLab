@@ -85,6 +85,14 @@ namespace editor
 		CANCEL,
 	};
 
+	// A reset button the Inspector drew in the last frame, for the selftest. The "Reset all inputs" button has no
+	// socket.
+	struct ResetButtonRect
+	{
+		u32 m_Socket = ui::INVALID_INDEX;
+		ui::Rect m_Rect;
+	};
+
 	struct Workspace
 	{
 		std::unique_ptr<IDocument> m_Document;
@@ -128,8 +136,11 @@ namespace editor
 
 		bool m_IsContextMenuOpen = false;
 		u32 m_ContextMenuNode = ui::INVALID_INDEX;
-		u32 m_ContextMenuRevision = 0; // document revision m_ContextMenuNode belongs to
+		u32 m_ContextMenuSocket = ui::INVALID_INDEX; // input whose value field the menu was opened on
+		u32 m_ContextMenuRevision = 0; // document revision m_ContextMenuNode and m_ContextMenuSocket belong to
 		ui::Vec2 m_ContextMenuWorldPosition;
+		ui::Rect m_ContextResetRect; // "Reset to default" item of the open context menu (selftest)
+		std::vector<ResetButtonRect> m_ResetButtonRects;
 
 		ui::Vec2 m_GraphCenterWorld;  // world point at the middle of the canvas, where library clicks add nodes
 		ViewportSlot m_Viewport;  // see ViewportSlot.h
