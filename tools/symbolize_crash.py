@@ -58,20 +58,27 @@ def read_build_id(path):
         data = Path(path).read_bytes()
     except OSError:
         return None
-    if data[:4] != ELF_MAGIC or data[4] != ELF64_CLASS:
+    if len(data) < 64 or data[:4] != ELF_MAGIC or data[4] != ELF64_CLASS:
         return None
-    program_offset = struct.unpack_from("<Q", data, 32)[0]
-    program_count = struct.unpack_from("<H", data, 56)[0]
+    try:
+        program_offset = struct.unpack_from("<Q", data, 32)[0]
+        program_count = struct.unpack_from("<H", data, 56)[0]
+    except struct.error:
+        return None
     for i in range(program_count):
         offset = program_offset + i * ELF64_PROGRAM_HEADER_BYTES
+        if offset + ELF64_PROGRAM_HEADER_BYTES > len(data):
+            return None
         if struct.unpack_from("<I", data, offset)[0] != PT_NOTE:
             continue
         note = struct.unpack_from("<Q", data, offset + 8)[0]
-        end = note + struct.unpack_from("<Q", data, offset + 32)[0]
+        end = min(len(data), note + struct.unpack_from("<Q", data, offset + 32)[0])
         while note + 12 <= end:
             name_size, description_size, note_type = struct.unpack_from("<III", data, note)
             name_start = note + 12
             description_start = name_start + ((name_size + 3) & ~3)
+            if description_start + description_size > end:
+                break
             if note_type == NT_GNU_BUILD_ID and data[name_start:name_start + name_size] == GNU_NOTE_NAME:
                 return data[description_start:description_start + description_size].hex()
             note = description_start + ((description_size + 3) & ~3)
@@ -171,6 +178,9 @@ def selftest():
     with tempfile.TemporaryDirectory() as folder:
         good = Path(folder) / "my prog"
         good.write_bytes(make_selftest_elf(bytes.fromhex("abcd")))
+        truncated = Path(folder) / "truncated"
+        truncated.write_bytes(ELF_MAGIC + bytes([ELF64_CLASS]))
+        assert read_build_id(truncated) is None
         wrong = Path(folder) / "sub" / "my prog"
         wrong.parent.mkdir()
         wrong.write_bytes(make_selftest_elf(bytes.fromhex("ffff")))

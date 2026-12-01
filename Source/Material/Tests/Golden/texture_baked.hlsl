@@ -21,11 +21,14 @@ struct MaterialSurface
 float prism_div(float a, float b) { return b != 0.0 ? a / b : 0.0; }
 float2 prism_div(float2 a, float2 b) { return select(b != 0.0, a / b, 0.0); }
 float3 prism_div(float3 a, float3 b) { return select(b != 0.0, a / b, 0.0); }
-float prism_pow(float a, float b) { return pow(max(a, 0.0), b); }
-float2 prism_pow(float2 a, float2 b) { return pow(max(a, 0.0), b); }
-float3 prism_pow(float3 a, float3 b) { return pow(max(a, 0.0), b); }
+float4 prism_div(float4 a, float4 b) { return select(b != 0.0, a / b, 0.0); }
+float prism_pow(float a, float b) { return b != 0.0 ? pow(max(a, 0.0), b) : 1.0; }
+float2 prism_pow(float2 a, float2 b) { return select(b != 0.0, pow(max(a, 0.0), b), 1.0); }
+float3 prism_pow(float3 a, float3 b) { return select(b != 0.0, pow(max(a, 0.0), b), 1.0); }
+float4 prism_pow(float4 a, float4 b) { return select(b != 0.0, pow(max(a, 0.0), b), 1.0); }
 float2 prism_normalize(float2 v) { float l = length(v); return l > 0.0 ? v / l : 0.0; }
 float3 prism_normalize(float3 v) { float l = length(v); return l > 0.0 ? v / l : 0.0; }
+float4 prism_normalize(float4 v) { float l = length(v); return l > 0.0 ? v / l : 0.0; }
 
 float3 prism_checker(float2 uv, float scale)
 {

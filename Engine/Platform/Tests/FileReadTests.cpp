@@ -9,6 +9,8 @@
 
 #include "doctest/doctest.h"
 
+#include "TestFolders.h"
+
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
@@ -30,10 +32,7 @@ namespace
 
 		explicit ReadTestFolder(const char* utf8Name)
 		{
-			m_Path = std::filesystem::temp_directory_path() /
-				std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(utf8Name)));
-			std::error_code ignored;
-			std::filesystem::remove_all(m_Path, ignored);
+			m_Path = platform_test::MakeUniqueTemporaryFolder(utf8Name);
 			std::filesystem::create_directories(m_Path);
 		}
 

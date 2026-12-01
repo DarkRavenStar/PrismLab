@@ -255,10 +255,33 @@ def adb(found, serial, *args, timeout=60):
 def emulator_serial(found):
     _, out = adb(found, None, "devices")
     for line in out.splitlines():
-        match = re.match(r"^(emulator-\d+)\s+device$", line)
+        match = re.match(r"^(emulator-\d+)\s+\S+$", line)
         if match:
             return match.group(1)
     return None
+
+
+def is_listed(found, serial, state=r"\S+"):
+    """True when adb lists this serial in the given state (any state by default)."""
+    _, out = adb(found, None, "devices")
+    return any(re.match(rf"^{serial}\s+{state}$", line) for line in out.splitlines())
+
+
+def wait_for_emulator(found, serial, process, deadline):
+    """Waits until this run's own emulator is connected; another emulator on the host does not count."""
+    while not is_listed(found, serial, "device") and process.poll() is None and time.time() < deadline:
+        time.sleep(2)
+    if process.poll() is not None:
+        raise SystemExit("android.py: the emulator ended before it connected to adb")
+    if not is_listed(found, serial, "device"):
+        raise SystemExit("android.py: the emulator did not connect to adb")
+
+
+def next_emulator_port(found):
+    _, out = adb(found, None, "devices")
+    occupied = {int(match.group(1)) for line in out.splitlines()
+                if (match := re.match(r"^emulator-(\d+)\s+\S+$", line))}
+    return next(port for port in range(5554, 5684, 2) if port not in occupied)
 
 
 def screencap(found, serial, path):
@@ -290,9 +313,11 @@ def touch_test(found, serial, shot_path, wait_seconds=60):
     evidence = []
     if "touch test done" not in log:
         return False, ["touch FAILED: the touch self test did not finish"]
-    start = log.index("touch test start")
-    pinch_end = log.index("pinch end", start)
-    drag_end = log.index("drag end", pinch_end)
+    start = log.find("touch test start")
+    pinch_end = log.find("pinch end", start) if start >= 0 else -1
+    drag_end = log.find("drag end", pinch_end) if pinch_end >= 0 else -1
+    if min(start, pinch_end, drag_end) < 0:
+        return False, ["touch FAILED: the log is missing a start, pinch end, or drag end marker"]
     before = canvas_view_changes(log[:start])
     during_pinch = canvas_view_changes(log[start:pinch_end])
     during_drag = canvas_view_changes(log[pinch_end:drag_end])
@@ -320,18 +345,15 @@ def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240,
         raise SystemExit("android.py: an emulator is already running; stop it first (this run starts and stops its own)")
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
+    port = next_emulator_port(found)
     emulator_log = open(LOG_DIR / "emulator.log", "w", encoding="utf-8")
-    process = subprocess.Popen([str(found["emulator"]), "-avd", avd, "-no-window", "-no-audio", "-no-boot-anim",
+    process = subprocess.Popen([str(found["emulator"]), "-avd", avd, "-port", str(port), "-no-window", "-no-audio", "-no-boot-anim",
                                 "-gpu", "swiftshader_indirect", "-no-snapshot-save"], env=environment(found),
                                stdout=emulator_log, stderr=subprocess.STDOUT)
-    serial, evidence, ok = None, [], False
+    serial, evidence, ok = f"emulator-{port}", [], False
     try:
         deadline = time.time() + boot_timeout
-        while not serial and time.time() < deadline:
-            time.sleep(2)
-            serial = emulator_serial(found)
-        if not serial:
-            raise SystemExit("android.py: the emulator did not connect to adb")
+        wait_for_emulator(found, serial, process, deadline)
         while time.time() < deadline:
             _, out = adb(found, serial, "shell", "getprop", "sys.boot_completed")
             if out.strip() == "1":
@@ -383,14 +405,14 @@ def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240,
         if not ok:
             evidence.append("FAILED: need a live process, SDL log lines and the line '" + FRAMES_LOG + "'")
     finally:
-        if serial:
+        if process.poll() is None:  # an emulator that ended by itself leaves its port to whoever has it now
             adb(found, serial, "emu", "kill")
         try:
             process.wait(timeout=60)
         except subprocess.TimeoutExpired:
             process.kill()
         emulator_log.close()
-        evidence.append("emulator stopped" + ("" if not emulator_serial(found) else " (STILL LISTED)"))
+        evidence.append("emulator stopped" + ("" if not is_listed(found, serial) else " (STILL LISTED)"))
     print("\n".join(evidence))
     return 0 if ok else 1
 
@@ -419,7 +441,7 @@ def push_to_app(found, serial, local_dir, remote_name):
         if code != 0:
             raise SystemExit(f"android.py: adb push of {path.name} failed: {out.strip()}")
     target = f"{INTERNAL_DIR}/{remote_name}"
-    code, out = adb(found, serial, "shell", "run-as", PACKAGE, "sh", "-c", f"'mkdir -p {target} && cp {transfer}/* {target}/'", timeout=120)
+    code, out = adb(found, serial, "shell", "run-as", PACKAGE, "sh", "-c", f"'rm -rf {target} && mkdir -p {target} && cp {transfer}/* {target}/'", timeout=120)
     if code != 0:
         raise SystemExit(f"android.py: copy into the app failed: {out.strip()}")
     adb(found, serial, "shell", "rm", "-rf", transfer)
@@ -480,25 +502,23 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
     if not generated:
         raise SystemExit("android.py: GpuStructs.hlsli not found in the render build (metagen writes it during the native build)")
     code, out = run_logged([sys.executable, "-I", str(ROOT / "tools" / "compile_shaders.py"),
-                            str(ROOT / "Source" / "Render" / "Shaders"), str(shaders), "--include-dir", str(generated[0].parent)],
+                            str(ROOT / "Source" / "Render" / "Shaders"), str(shaders), "--include-dir", str(generated[0].parent),
+                            "--allow-missing"],
                            ROOT, environment(found), "render-shaders.log")
     if code != 0 or not any(shaders.glob("*.spv")):
         raise SystemExit("android.py: shader compilation failed or DXC is missing: " + out[-800:])
     if emulator_serial(found):
         raise SystemExit("android.py: an emulator is already running; stop it first (this run starts and stops its own)")
     RENDER_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    port = next_emulator_port(found)
     emulator_log = open(RENDER_LOG_DIR / "emulator.log", "w", encoding="utf-8")
-    process = subprocess.Popen([str(found["emulator"]), "-avd", avd, "-no-window", "-no-audio", "-no-boot-anim",
+    process = subprocess.Popen([str(found["emulator"]), "-avd", avd, "-port", str(port), "-no-window", "-no-audio", "-no-boot-anim",
                                 "-gpu", gpu, "-no-snapshot-save"], env=environment(found),
                                stdout=emulator_log, stderr=subprocess.STDOUT)
-    serial, report, ok = None, [], False
+    serial, report, ok = f"emulator-{port}", [], False
     try:
         deadline = time.time() + 300
-        while not serial and time.time() < deadline:
-            time.sleep(2)
-            serial = emulator_serial(found)
-        if not serial:
-            raise SystemExit("android.py: the emulator did not connect to adb")
+        wait_for_emulator(found, serial, process, deadline)
         while time.time() < deadline:
             _, out = adb(found, serial, "shell", "getprop", "sys.boot_completed")
             if out.strip() == "1":
@@ -518,7 +538,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         code, out = adb(found, serial, "install", "-r", str(apk), timeout=180)
         if code != 0 or "Success" not in out:
             raise SystemExit("android.py: install failed: " + out.strip())
-        adb(found, serial, "shell", "run-as", PACKAGE, "mkdir", "-p", f"{INTERNAL_DIR}/out")
+        adb(found, serial, "shell", "run-as", PACKAGE, "sh", "-c", f"'rm -rf {INTERNAL_DIR}/out && mkdir -p {INTERNAL_DIR}/out'")
         push_to_app(found, serial, shaders, "shaders")
         push_to_app(found, serial, ROOT / "Source" / "Render" / "Tests" / "Golden", "golden")
         base = f"--backend {backend} --shaders {INTERNAL_DIR}/shaders"
@@ -549,7 +569,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         if not ok:
             report.append("FAILED: see build/android-render/run-*.txt and logcat.txt")
     finally:
-        if serial:
+        if process.poll() is None:  # an emulator that ended by itself leaves its port to whoever has it now
             try:
                 adb(found, serial, "emu", "kill")
             except subprocess.TimeoutExpired:
@@ -559,7 +579,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         except subprocess.TimeoutExpired:
             report.append(f"the emulator (pid {process.pid}) did not exit within 60 s; it was left running, stop it by hand")
         emulator_log.close()
-        report.append("emulator stopped" + ("" if not emulator_serial(found) else " (STILL LISTED)"))
+        report.append("emulator stopped" + ("" if not is_listed(found, serial) else " (STILL LISTED)"))
         (RENDER_LOG_DIR / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
         print("\n".join(report))
     return 0 if ok else 1

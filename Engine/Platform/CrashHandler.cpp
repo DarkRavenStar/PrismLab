@@ -140,6 +140,12 @@ namespace platform
 		EXCEPTION_POINTERS* m_Exception = nullptr;
 		DWORD m_CrashingThreadId = 0;
 		LONG m_IsHandling = 0;
+		void (*m_PreviousAbortSignal)(int) = SIG_DFL;
+#if defined(_MSC_VER)
+		_invalid_parameter_handler m_PreviousInvalidParameter = nullptr;
+		_purecall_handler m_PreviousPureCall = nullptr;
+		unsigned int m_PreviousAbortBehavior = 0;
+#endif
 #elif PLATFORM_HAS_LINUX_KERNEL
 		char m_PathPrefix[PATH_PREFIX_CAPACITY] = {};
 		u32 m_PathPrefixLength = 0;
@@ -148,6 +154,7 @@ namespace platform
 			0; // m_PreviousActions[0 .. count) are saved; the rest are zero, which would mean SIG_DFL
 		u8* m_AlternateStacks = nullptr;
 		std::atomic<u32>* m_SlotInUse = nullptr;
+		stack_t* m_PreviousAlternateStacks = nullptr;
 		u32 m_MaxThreads = 0;
 		std::atomic<u32> m_IsHandling{ 0 };
 
@@ -358,13 +365,13 @@ namespace
 			SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 #if defined(_MSC_VER)
 		_set_error_mode(_OUT_TO_STDERR);
-		_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+		state.m_PreviousAbortBehavior = _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 		_CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_DEBUG);
 		_CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_DEBUG);
-		_set_invalid_parameter_handler(&OnInvalidParameter);
-		_set_purecall_handler(&OnPureCall);
+		state.m_PreviousInvalidParameter = _set_invalid_parameter_handler(&OnInvalidParameter);
+		state.m_PreviousPureCall = _set_purecall_handler(&OnPureCall);
 #endif
-		signal(SIGABRT, &OnAbortSignal);
+		state.m_PreviousAbortSignal = signal(SIGABRT, &OnAbortSignal);
 		state.m_PreviousFilter = SetUnhandledExceptionFilter(&OnUnhandledException);
 		return PlatformStatus::OK;
 	}
@@ -374,8 +381,13 @@ namespace
 		if (state.m_WriteDump != nullptr)
 		{
 			SetUnhandledExceptionFilter(state.m_PreviousFilter);
-			signal(SIGABRT, SIG_DFL);
+			signal(SIGABRT, state.m_PreviousAbortSignal);
 			SetErrorMode(state.m_PreviousErrorMode);
+#if defined(_MSC_VER)
+			_set_invalid_parameter_handler(state.m_PreviousInvalidParameter);
+			_set_purecall_handler(state.m_PreviousPureCall);
+			_set_abort_behavior(state.m_PreviousAbortBehavior, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
 		}
 
 		if (state.m_DbgHelp != nullptr)
@@ -998,6 +1010,12 @@ namespace
 				continue;
 			}
 
+			stack_t previous = {};
+			if (sigaltstack(nullptr, &previous) != 0)
+			{
+				state.m_SlotInUse[i].store(0, std::memory_order_release);
+				return PlatformStatus::IO_ERROR;
+			}
 			stack_t alternate = {};
 			alternate.ss_sp = state.m_AlternateStacks + static_cast<u64>(i) * ALTERNATE_STACK_BYTES;
 			alternate.ss_size = ALTERNATE_STACK_BYTES;
@@ -1007,6 +1025,7 @@ namespace
 				state.m_SlotInUse[i].store(0, std::memory_order_release);
 				return PlatformStatus::IO_ERROR;
 			}
+			state.m_PreviousAlternateStacks[i] = previous;
 
 			return PlatformStatus::OK;
 		}
@@ -1031,10 +1050,8 @@ namespace
 			return;
 		}
 
-		stack_t disabled = {};
-		disabled.ss_flags = SS_DISABLE;
-		sigaltstack(&disabled, nullptr);
 		const u64 slot = static_cast<u64>(address - state.m_AlternateStacks) / ALTERNATE_STACK_BYTES;
+		sigaltstack(&state.m_PreviousAlternateStacks[slot], nullptr);
 		state.m_SlotInUse[slot].store(0, std::memory_order_release);
 	}
 
@@ -1066,8 +1083,9 @@ namespace
 			core::Allocate(desc.m_Allocator, static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
 		);
 		state.m_SlotInUse = core::AllocateArray<std::atomic<u32>>(desc.m_Allocator, state.m_MaxThreads);
+		state.m_PreviousAlternateStacks = core::AllocateArray<stack_t>(desc.m_Allocator, state.m_MaxThreads);
 
-		if (state.m_AlternateStacks == nullptr || state.m_SlotInUse == nullptr)
+		if (state.m_AlternateStacks == nullptr || state.m_SlotInUse == nullptr || state.m_PreviousAlternateStacks == nullptr)
 		{
 			return PlatformStatus::OUT_OF_MEMORY;
 		}
@@ -1122,6 +1140,7 @@ namespace
 		}
 
 		core::FreeArray(state.m_Allocator, state.m_SlotInUse, state.m_MaxThreads);
+		core::FreeArray(state.m_Allocator, state.m_PreviousAlternateStacks, state.m_MaxThreads);
 	}
 #else
 	PlatformStatus InstallNative(const platform::CrashHandlerDesc&, CrashHandlerState&)

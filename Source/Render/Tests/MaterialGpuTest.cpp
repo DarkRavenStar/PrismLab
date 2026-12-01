@@ -260,6 +260,11 @@ namespace
 	void CompareField(Comparison& comparison, const char* field, f32 gpu, f32 cpu, u32 pixel, bool report)
 	{
 		const f32 error = std::fabs(gpu - cpu);
+		if (!std::isfinite(gpu) || !std::isfinite(cpu))
+		{
+			++comparison.m_MismatchCount;
+			return;
+		}
 		comparison.m_MaxError = std::fmax(comparison.m_MaxError, error);
 		if (!IsClose(gpu, cpu))
 		{
@@ -414,20 +419,26 @@ namespace
 			SetMaterialParameter(program, 0, edited);
 			std::vector<SurfaceSample> after;
 			const bool again = DumpSurface(program, GRID_SIZE, after);
-			const Comparison c =
-				CompareWithInterpreter(ir, program.m_Compile.m_Parameters, after, context.m_CpuTextures);
-			Check(context, again && c.m_MismatchCount == 0, "parameter edit without recompile matches the interpreter");
-			// Negative control: against the unedited parameters the same GPU samples must differ, or the comparison proves nothing.
-			std::vector<f32> originalParameters(program.m_Compile.m_Parameters);
-			originalParameters[0] = ir.m_Parameters[0].x;
-			const Comparison control =
-				CompareWithInterpreter(ir, originalParameters, after, context.m_CpuTextures, false);
-			Check
-			(
-				context,
-				control.m_MismatchCount > 0,
-				"negative control: the edit is visible against the old parameters"
-			);
+			const bool isDumpedAgain = again && after.size() == GRID_SIZE * GRID_SIZE;
+			Check(context, isDumpedAgain, "parameter edit surface dump");
+
+			if (isDumpedAgain)
+			{
+				const Comparison c =
+					CompareWithInterpreter(ir, program.m_Compile.m_Parameters, after, context.m_CpuTextures);
+				Check(context, c.m_MismatchCount == 0, "parameter edit without recompile matches the interpreter");
+				// Negative control: against the unedited parameters the same GPU samples must differ, or the comparison proves nothing.
+				std::vector<f32> originalParameters(program.m_Compile.m_Parameters);
+				originalParameters[0] = ir.m_Parameters[0].x;
+				const Comparison control =
+					CompareWithInterpreter(ir, originalParameters, after, context.m_CpuTextures, false);
+				Check
+				(
+					context,
+					control.m_MismatchCount > 0,
+					"negative control: the edit is visible against the old parameters"
+				);
+			}
 		}
 
 		// The lit preview draws something other than the background.
@@ -1363,8 +1374,16 @@ namespace
 			);
 			const bool compiled = CompileFrameGraph(graph, pool);
 			Check(context, compiled, "graph compiles");
-			if (!compiled || !BeginFrame(device))
+			const bool frameBegan = BeginFrame(device);
+			Check(context, frameBegan, "BeginFrame");
+			if (!compiled || !frameBegan)
 			{
+				if (frameBegan)
+				{
+					EndFrame(device, {}, nullptr);
+				}
+				DestroyGpuPool(gpuPool, device);
+				DestroyTexture(device, target);
 				return;
 			}
 			const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device, RenderContext{});

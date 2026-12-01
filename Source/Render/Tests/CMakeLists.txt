@@ -156,6 +156,10 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_frame_slots_gpu_tests SOURCES FrameSlotsGpuTest.cpp NAME_PREFIX prismlab_render_frame_slots
                 LIBS prismlab_vulkan_thirdparty
             )
+            prismlab_add_gpu_case(
+                prismlab_render_frame_slots_vulkan_validation
+                COMMAND prismlab_render_frame_slots_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_VULKAN_VALIDATION=1"
+            )
             # The same with PRISMLAB_FRAME_SLOTS set around it: the program checks the requested counts all the same. No skip
             # exit code here, so a program that gives up because of the variable fails.
             add_test(

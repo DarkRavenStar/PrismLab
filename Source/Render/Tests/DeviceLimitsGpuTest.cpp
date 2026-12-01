@@ -422,7 +422,12 @@ namespace
 		const ComputePipelineHandle first = CreateComputePipeline(device, desc);
 		ComputePipelineHandle second;
 		Check(!core::IsNullHandle(first), "compute pipeline created");
-		if (!core::IsNullHandle(first) && BeginFrame(device))
+		const bool frameBegan = !core::IsNullHandle(first) && BeginFrame(device);
+		if (!core::IsNullHandle(first))
+		{
+			Check(frameBegan, "BeginFrame");
+		}
+		if (frameBegan)
 		{
 			if (BeginComputePass(device, nullptr, 0, nullptr, 0))
 			{
@@ -538,7 +543,12 @@ namespace
 		const GraphicsPipelineHandle first = CreateGraphicsPipeline(device, desc);
 		GraphicsPipelineHandle second;
 		Check(!core::IsNullHandle(first), "graphics pipeline created");
-		if (!core::IsNullHandle(first) && BeginFrame(device))
+		const bool frameBegan = !core::IsNullHandle(first) && BeginFrame(device);
+		if (!core::IsNullHandle(first))
+		{
+			Check(frameBegan, "BeginFrame");
+		}
+		if (frameBegan)
 		{
 			if (BeginRenderPass(device, passDesc))
 			{

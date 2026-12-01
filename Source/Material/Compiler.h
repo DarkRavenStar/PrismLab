@@ -35,7 +35,7 @@ namespace material
 		INVALID_IR, // ValidateIr found a broken instruction (a compiler bug)
 		NOT_CONSTANT, // an input read at compile time (ImageTexture slot) has a link
 		OUT_OF_MEMORY, // the scratch allocator ran out
-		NON_FINITE_CONSTANT, // a constant or parameter is infinite or NaN (0 ^ -1 folds to infinity): no valid shader text
+		NON_FINITE_CONSTANT, // a constant, parameter or texture slot is infinite or NaN (0 ^ -1 folds to infinity)
 	};
 
 	struct Diagnostic

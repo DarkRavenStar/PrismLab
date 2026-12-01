@@ -13,6 +13,8 @@
 
 #include "doctest/doctest.h"
 
+#include "TestFolders.h"
+
 #include "Platform/PlatformContext.h"
 #include "Platform/Trace.h"
 #include "Platform/VirtualMemory.h"
@@ -36,7 +38,7 @@ namespace
 
 		explicit TempFolder(const char* name)
 		{
-			m_Path = std::filesystem::temp_directory_path() / name;
+			m_Path = platform_test::MakeUniqueTemporaryFolder(name);
 			std::filesystem::remove_all(m_Path);
 			std::filesystem::create_directories(m_Path);
 		}

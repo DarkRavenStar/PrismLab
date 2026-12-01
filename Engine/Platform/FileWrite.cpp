@@ -11,7 +11,9 @@
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>
+#include <fcntl.h>
 #include <io.h>
+#include <sys/stat.h>
 #else
 #include <cstdlib>
 
@@ -37,12 +39,13 @@ namespace
 	}
 
 	// `<target>.<process id>-<sequence><suffix>`: no other save, in this or another process, writes to the same name.
-	std::string MakeTemporaryPath(const std::string& target)
+	std::string MakeTemporaryPath(const std::string& target, u32 sequence)
 	{
-		const u32 sequence = s_TemporarySequence.fetch_add(1, std::memory_order_relaxed);
 		return target + '.' + std::to_string(GetProcessNumber()) + '-' + std::to_string(sequence) +
 			platform::ATOMIC_WRITE_TEMPORARY_SUFFIX;
 	}
+
+	constexpr u32 TEMPORARY_NAME_ATTEMPTS = 64;
 
 	// Maps the errno of a failed open to the module's status values.
 	PlatformStatus StatusFromOpenError(int error)
@@ -65,15 +68,27 @@ namespace
 	}
 
 #if PLATFORM_IS_WINDOWS
-	std::FILE* OpenForWrite(const std::string& path)
+	std::FILE* OpenForWrite(const std::string& path, bool& alreadyExists)
 	{
+		alreadyExists = false;
 		std::wstring widePath;
 		if (!platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
 		{
 			errno = EINVAL;
 			return nullptr;
 		}
-		return _wfopen(widePath.c_str(), L"wb");
+		const int descriptor = _wopen(widePath.c_str(), _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
+		if (descriptor < 0)
+		{
+			alreadyExists = errno == EEXIST;
+			return nullptr;
+		}
+		std::FILE* file = _wfdopen(descriptor, L"wb");
+		if (file == nullptr)
+		{
+			_close(descriptor);
+		}
+		return file;
 	}
 
 	bool FlushToDisk(std::FILE* file)
@@ -111,9 +126,20 @@ namespace
 #else
 	constexpr mode_t PERMISSION_BITS = 07777; // read, write, execute, set-id and sticky bits
 
-	std::FILE* OpenForWrite(const std::string& path)
+	std::FILE* OpenForWrite(const std::string& path, bool& alreadyExists)
 	{
-		return std::fopen(path.c_str(), "wb");
+		const int descriptor = open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0666);
+		alreadyExists = descriptor < 0 && errno == EEXIST;
+		if (descriptor < 0)
+		{
+			return nullptr;
+		}
+		std::FILE* file = fdopen(descriptor, "wb");
+		if (file == nullptr)
+		{
+			close(descriptor);
+		}
+		return file;
 	}
 
 	// The new file replaces the target, so it takes the target's permissions before any content is written to it. A
@@ -175,8 +201,19 @@ namespace platform
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 		const std::string target = path;
-		const std::string temporary = MakeTemporaryPath(target);
-		std::FILE* file = OpenForWrite(temporary);
+		std::string temporary;
+		std::FILE* file = nullptr;
+		for (u32 attempt = 0; attempt < TEMPORARY_NAME_ATTEMPTS; ++attempt)
+		{
+			const u32 sequence = s_TemporarySequence.fetch_add(1, std::memory_order_relaxed);
+			temporary = MakeTemporaryPath(target, sequence);
+			bool alreadyExists = false;
+			file = OpenForWrite(temporary, alreadyExists);
+			if (file != nullptr || !alreadyExists)
+			{
+				break;
+			}
+		}
 		if (file == nullptr)
 		{
 			return StatusFromOpenError(errno);

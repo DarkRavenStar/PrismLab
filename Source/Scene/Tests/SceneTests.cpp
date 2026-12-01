@@ -142,7 +142,7 @@ namespace
 	{
 		for (u32 i = 0; i < 12; ++i)
 		{
-			if (std::fabs(a.m_Values[i] - b.m_Values[i]) > MATRIX_TOLERANCE)
+			if (!std::isfinite(a.m_Values[i]) || !std::isfinite(b.m_Values[i]) || std::fabs(a.m_Values[i] - b.m_Values[i]) > MATRIX_TOLERANCE)
 			{
 				return false;
 			}

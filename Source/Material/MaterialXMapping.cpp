@@ -462,7 +462,9 @@ namespace material
 		}
 		for (const DescriptionValue& value : description.m_Values)
 		{
-			if (value.m_Node >= handles.size())
+			// The input index is checked as well: FindSocket asks for a socket of the node, not for a catalogue row.
+			if (value.m_Node >= handles.size() ||
+				value.m_Input >= catalogue.m_InputCount[description.m_Nodes[value.m_Node].m_Type])
 			{
 				return graph::Error::INVALID_ARGUMENT;
 			}

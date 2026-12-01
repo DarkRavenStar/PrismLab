@@ -3,10 +3,16 @@
 // round-trip quality per codec (PSNR thresholds on synthetic fixtures), parallel = serial output, and the cache file.
 // Thresholds are deliberately loose (about 6 dB under what the encoders reach on these smooth fixtures); the verification
 // build prints the measured values (PRISMLAB_TEXTURE_TEST_VERBOSE=1) so they can be tightened.
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 #include <string>
 #include <vector>
 
@@ -600,10 +606,17 @@ TEST_CASE("TextureCache_RejectsDamagedFiles")
 
 TEST_CASE("TextureCache_LoadOrCompressUsesTheFile")
 {
-	const std::filesystem::path directory = std::filesystem::temp_directory_path() / "prismlab_texture_cache_test";
+#ifdef _WIN32
+	const int processId = _getpid();
+#else
+	const int processId = getpid();
+#endif
+	const std::filesystem::path directory = std::filesystem::temp_directory_path() /
+		("prismlab_texture_cache_test_" + std::to_string(processId) + "_" +
+		 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 	std::error_code ignored;
-	std::filesystem::remove_all(directory, ignored);
-	std::filesystem::create_directories(directory, ignored);
+	const bool directoryCreated = std::filesystem::create_directories(directory, ignored);
+	CHECK(directoryCreated);
 	const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
 	const TextureFormat format = TextureFormat::BC7_SRGB;
 	CompressOptions options;

@@ -16,10 +16,14 @@
 
 #include "doctest/doctest.h"
 
+#include "TestFolders.h"
+
 #include "Platform/CrashHandler.h"
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>
+#include <crtdbg.h>
+#include <signal.h>
 #elif PLATFORM_HAS_LINUX_KERNEL
 #include <signal.h>
 #include <sys/wait.h>
@@ -34,6 +38,11 @@
 
 namespace
 {
+#if PLATFORM_IS_WINDOWS && defined(_MSC_VER)
+	void TestInvalidParameterHandler(const wchar_t*, const wchar_t*, const wchar_t*, unsigned int, uintptr_t) {}
+	void TestPureCallHandler() {}
+	void TestAbortSignalHandler(int) {}
+#endif
 #if CRASH_TESTS_RUN
 	struct CrashFolder
 	{
@@ -41,9 +50,7 @@ namespace
 
 		explicit CrashFolder(const char* name)
 		{
-			m_Path = std::filesystem::temp_directory_path() / name;
-			std::error_code ignored;
-			std::filesystem::remove_all(m_Path, ignored);
+			m_Path = platform_test::MakeUniqueTemporaryFolder(name);
 			std::filesystem::create_directories(m_Path);
 		}
 
@@ -116,6 +123,12 @@ namespace
 		REQUIRE(isStarted);
 		CloseHandle(process.hThread);
 		const DWORD waitResult = WaitForSingleObject(process.hProcess, CHILD_TIMEOUT_MILLISECONDS);
+		if (waitResult == WAIT_TIMEOUT)
+		{
+			TerminateProcess(process.hProcess, 1);
+			WaitForSingleObject(process.hProcess, INFINITE);
+			CloseHandle(process.hProcess);
+		}
 		REQUIRE_MESSAGE(waitResult == WAIT_OBJECT_0, "the child did not end: a dialog is waiting, or the handler hung");
 		DWORD exitCode = 0;
 		GetExitCodeProcess(process.hProcess, &exitCode);
@@ -281,6 +294,60 @@ TEST_CASE("crash handler: installing twice is refused and uninstalling frees the
 	platform::UninstallCrashHandler(first);
 #endif
 }
+
+#if PLATFORM_IS_WINDOWS && defined(_MSC_VER)
+TEST_CASE("crash handler: uninstalling restores the Windows CRT handlers")
+{
+	const _invalid_parameter_handler originalInvalid =
+		_set_invalid_parameter_handler(&TestInvalidParameterHandler);
+	const _purecall_handler originalPure = _set_purecall_handler(&TestPureCallHandler);
+	const auto originalSignal = signal(SIGABRT, &TestAbortSignalHandler);
+	// A mask of zero changes nothing and returns the current flags.
+	const unsigned int originalAbortBehavior = _set_abort_behavior(0, 0);
+	_set_abort_behavior(_WRITE_ABORT_MSG, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+	const std::string folder = std::filesystem::temp_directory_path().generic_string();
+	platform::CrashHandlerDesc desc;
+	desc.m_OutputDirectory = folder.c_str();
+	platform::CrashHandler handler;
+	REQUIRE(platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::OK);
+	platform::UninstallCrashHandler(handler);
+	CHECK(_set_invalid_parameter_handler(&TestInvalidParameterHandler) == &TestInvalidParameterHandler);
+	CHECK(_set_purecall_handler(&TestPureCallHandler) == &TestPureCallHandler);
+	CHECK(signal(SIGABRT, &TestAbortSignalHandler) == &TestAbortSignalHandler);
+	const unsigned int restoredAbortBehavior = _set_abort_behavior(0, 0);
+	CHECK((restoredAbortBehavior & (_WRITE_ABORT_MSG | _CALL_REPORTFAULT)) == _WRITE_ABORT_MSG);
+	_set_invalid_parameter_handler(originalInvalid);
+	_set_purecall_handler(originalPure);
+	signal(SIGABRT, originalSignal);
+	_set_abort_behavior(originalAbortBehavior, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+}
+#endif
+
+#if PLATFORM_HAS_LINUX_KERNEL
+TEST_CASE("crash handler: a thread gets its own alternate stack back")
+{
+	stack_t previousBeforeTest = {};
+	REQUIRE(sigaltstack(nullptr, &previousBeforeTest) == 0);
+	std::vector<unsigned char> storage(64 * 1024);
+	stack_t original = {};
+	original.ss_sp = storage.data();
+	original.ss_size = storage.size();
+	REQUIRE(sigaltstack(&original, nullptr) == 0);
+	const std::string folderText = std::filesystem::temp_directory_path().generic_string();
+	platform::CrashHandlerDesc desc;
+	desc.m_OutputDirectory = folderText.c_str();
+	platform::CrashHandler handler;
+	REQUIRE(platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::OK);
+	platform::UnregisterThreadFromCrashHandling(handler);
+	stack_t restored = {};
+	REQUIRE(sigaltstack(nullptr, &restored) == 0);
+	CHECK(restored.ss_sp == original.ss_sp);
+	CHECK(restored.ss_size == original.ss_size);
+	CHECK((restored.ss_flags & SS_DISABLE) == 0);
+	platform::UninstallCrashHandler(handler);
+	REQUIRE(sigaltstack(&previousBeforeTest, nullptr) == 0);
+}
+#endif
 
 #if PLATFORM_HAS_LINUX_KERNEL
 namespace

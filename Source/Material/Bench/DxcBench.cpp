@@ -86,6 +86,7 @@ namespace
 
 int main(int argc, char** argv)
 {
+	bool anyFailed = false;
 	u32 repeat = 5;
 	u32 batch = 16;
 	for (int i = 1; i + 1 < argc; ++i)
@@ -194,9 +195,11 @@ int main(int argc, char** argv)
 				const BatchTiming first = CompileBatch(*service, hlsl, target, batch, seed);
 				seed += batch;
 				BatchTiming best = first;
+				anyFailed = anyFailed || !cold.m_IsOk || !first.m_IsOk;
 				for (u32 r = 0; r < repeat; ++r)
 				{
 					const BatchTiming timing = CompileBatch(*service, hlsl, target, batch, seed);
+					anyFailed = anyFailed || !timing.m_IsOk;
 					seed += batch;
 					if (timing.m_WallMilliseconds < best.m_WallMilliseconds)
 					{
@@ -232,5 +235,5 @@ int main(int argc, char** argv)
 		repeat,
 		batch
 	);
-	return 0;
+	return anyFailed ? 1 : 0;
 }

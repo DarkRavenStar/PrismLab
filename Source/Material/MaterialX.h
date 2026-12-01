@@ -83,7 +83,8 @@ namespace material
 
 	struct ImportOptions
 	{
-		// The surfacematerial to read; empty = the first one. With several materials only the nodes it uses are imported.
+		// The surfacematerial to read (in a file without one: the surface shader); empty = the first one, a name the file
+		// does not have is an error. With several to choose from only the nodes the chosen one uses are imported.
 		std::string m_MaterialName;
 	};
 
@@ -95,8 +96,9 @@ namespace material
 		Report& report
 	);
 
-	// Reads a MaterialX document. False with an ERROR message when the text is not XML, is not a MaterialX document, or no
-	// surface shader could be mapped. On success `description` is the graph and `report` lists what was approximated or skipped.
+	// Reads a MaterialX document. False with an ERROR message when the text is not XML, is not a MaterialX document, has no
+	// material of the requested name, or no surface shader could be mapped into the material's output. On success
+	// `description` is the graph and `report` lists what was approximated or skipped.
 	bool ImportMaterialX(
 		std::string_view text,
 		const NodeCatalog& catalogue,

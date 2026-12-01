@@ -180,6 +180,19 @@ namespace material
 			}
 		}
 
+		// PrismLab's view direction (surface to camera) as the node `name`: MaterialX's viewdirection (eye to surface),
+		// written as `sourceName`, multiplied by -1. Returns the element of `name`.
+		u32 EmitViewDirection(Writer& writer, std::string_view name, std::string_view sourceName)
+		{
+			const u32 root = writer.m_Document.m_Root;
+			const u32 source = AddTypedElement(writer, root, VIEW_DIRECTION_CATEGORY, sourceName, "vector3");
+			AddTextInput(writer, source, "space", "string", "world");
+			const u32 flip = AddTypedElement(writer, root, "multiply", name, "vector3");
+			AddLinkedInput(writer, flip, "in1", "vector3", sourceName);
+			AddFloatInput(writer, flip, "in2", VIEW_FLIP);
+			return flip;
+		}
+
 		void EmitAttributeHelper(Writer& writer, std::string_view name, Attribute attribute)
 		{
 			switch (attribute)
@@ -187,15 +200,15 @@ namespace material
 			case Attribute::UV:
 				AddTypedElement(writer, writer.m_Document.m_Root, "texcoord", name, "vector2");
 				break;
+			case Attribute::VIEW_DIRECTION:
+				EmitViewDirection(writer, name, std::string(name) + "_raw");
+				break;
 			case Attribute::NORMAL:
 			case Attribute::POSITION:
-			case Attribute::VIEW_DIRECTION:
 			case Attribute::COUNT:
 			default:
 			{
-				const char* category = attribute == Attribute::NORMAL ? "normal"
-					: attribute == Attribute::POSITION                ? "position"
-																	  : "viewdirection";
+				const char* category = attribute == Attribute::NORMAL ? "normal" : "position";
 				const u32 helper = AddTypedElement(writer, writer.m_Document.m_Root, category, name, "vector3");
 				AddTextInput(writer, helper, "space", "string", "world");
 				break;
@@ -251,13 +264,19 @@ namespace material
 			AddValueInput(writer, parent, name, declared, value);
 		}
 
-		// The node element of `node` with its canvas position (xpos / ypos in MaterialX node graph editor units).
-		u32 OpenNode(Writer& writer, u32 node, const char* category, const char* type)
+		// The canvas position of `node` on its element (xpos / ypos in MaterialX node graph editor units).
+		void SetPosition(Writer& writer, u32 element, u32 node)
 		{
-			const u32 element = AddTypedElement(writer, writer.m_Document.m_Root, category, writer.m_Names[node], type);
 			const Vec2 position = writer.m_Description.m_Nodes[node].m_Position;
 			SetAttribute(writer.m_Document, element, "xpos", FormatFloat(position.x / POSITION_UNIT));
 			SetAttribute(writer.m_Document, element, "ypos", FormatFloat(position.y / POSITION_UNIT));
+		}
+
+		// The node element of `node` with its canvas position.
+		u32 OpenNode(Writer& writer, u32 node, const char* category, const char* type)
+		{
+			const u32 element = AddTypedElement(writer, writer.m_Document.m_Root, category, writer.m_Names[node], type);
+			SetPosition(writer, element, node);
 			return element;
 		}
 
@@ -339,6 +358,13 @@ namespace material
 			}
 			case Form::GEOMETRY:
 			{
+				if (std::string_view(mapping.m_Category) == VIEW_DIRECTION_CATEGORY)
+				{
+					const std::string sourceName = writer.m_Names[node] + HELPER_MARK + "raw";
+					const u32 flip = EmitViewDirection(writer, writer.m_Names[node], sourceName);
+					SetPosition(writer, flip, node);
+					break;
+				}
 				const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
 				AddTextInput(writer, element, "space", "string", "world");
 				break;
@@ -368,7 +394,7 @@ namespace material
 				break;
 			case Form::CHECKER:
 			{
-				// color1 is the tile at the origin (even floor(u) + floor(v)): the dark one, as in Compiler.cpp.
+				// MaterialX paints the tile at the origin (even floor(u) + floor(v)) with color2: the dark one, as in Compiler.cpp.
 				EmitConversions(writer, node);
 				const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
 				AddValueInput
@@ -377,7 +403,7 @@ namespace material
 					element,
 					"color1",
 					SocketType::COLOR,
-					{ CHECKER_DARK, CHECKER_DARK, CHECKER_DARK, 0.0f }
+					{ CHECKER_LIGHT, CHECKER_LIGHT, CHECKER_LIGHT, 0.0f }
 				);
 				AddValueInput
 				(
@@ -385,7 +411,7 @@ namespace material
 					element,
 					"color2",
 					SocketType::COLOR,
-					{ CHECKER_LIGHT, CHECKER_LIGHT, CHECKER_LIGHT, 0.0f }
+					{ CHECKER_DARK, CHECKER_DARK, CHECKER_DARK, 0.0f }
 				);
 				WriteInput(writer, element, node, CHECKER_UV_INPUT, mapping.InputName(CHECKER_UV_INPUT));
 				WriteInput(writer, element, node, CHECKER_SCALE_INPUT, mapping.InputName(CHECKER_SCALE_INPUT));

@@ -249,7 +249,7 @@ int main(int argc, char** argv)
 	Device slotDevice;
 	if (!gputest::CreateTestDevice(slotDevice, options))
 	{
-		return gputest::EXIT_SKIPPED;
+		return g_FailureCount == 0 ? gputest::EXIT_SKIPPED : gputest::FinishTest(g_FailureCount);
 	}
 	CheckSlotsKeepTheirFrame(slotDevice);
 	DestroyDevice(slotDevice);
@@ -258,7 +258,7 @@ int main(int argc, char** argv)
 	Device defaultDevice;
 	if (!gputest::CreateTestDevice(defaultDevice, options))
 	{
-		return gputest::EXIT_SKIPPED;
+		return g_FailureCount == 0 ? gputest::EXIT_SKIPPED : gputest::FinishTest(g_FailureCount);
 	}
 	CheckFrames(defaultDevice, 1, "default frame slot count");
 	DestroyDevice(defaultDevice);

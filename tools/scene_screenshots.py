@@ -34,7 +34,7 @@ WINDOWS_PRESETS = toolchains.WINDOWS_PRESETS
 
 
 def png_info(path):
-    """(width, height, distinct pixel values in the first rows) of an 8-bit RGB/RGBA PNG, or None."""
+    """(width, height, distinct pixel colours in sampled rows) of an 8-bit RGB/RGBA PNG, or None."""
     data = path.read_bytes()
     header = tool_common.read_png_header(data)
     if header is None:
@@ -48,14 +48,37 @@ def png_info(path):
         pos += 12 + length
     channels = {2: 3, 6: 4}.get(color_type)
     if depth != 8 or not channels:
-        return width, height, -1  # other format: size only
+        return None
     raw = zlib.decompress(idat)
     stride = 1 + width * channels
+    previous = bytearray(width * channels)
     values = set()
-    for row in range(0, height, max(1, height // 40)):  # sample rows; filter byte ignored, enough to see more than one colour
-        values.update(raw[row * stride + 1:row * stride + 1 + min(stride - 1, 3000)])
-        if len(values) > 8:
-            break
+    for row in range(height):
+        start = row * stride
+        filter_type = raw[start]
+        scanline = bytearray(raw[start + 1:start + stride])
+        for index in range(len(scanline)):
+            left = scanline[index - channels] if index >= channels else 0
+            above = previous[index]
+            upper_left = previous[index - channels] if index >= channels else 0
+            if filter_type == 1:
+                scanline[index] = (scanline[index] + left) & 255
+            elif filter_type == 2:
+                scanline[index] = (scanline[index] + above) & 255
+            elif filter_type == 3:
+                scanline[index] = (scanline[index] + ((left + above) // 2)) & 255
+            elif filter_type == 4:
+                predictor = left + above - upper_left
+                distances = (abs(predictor - left), abs(predictor - above), abs(predictor - upper_left))
+                nearest = (left, above, upper_left)[distances.index(min(distances))]
+                scanline[index] = (scanline[index] + nearest) & 255
+            elif filter_type != 0:
+                return None
+        if row % max(1, height // 40) == 0:
+            values.update(tuple(scanline[index:index + channels]) for index in range(0, len(scanline), channels))
+            if len(values) > 1:
+                break
+        previous = scanline
     return width, height, len(values)
 
 
@@ -84,7 +107,7 @@ def main():
             shot = ("build/screenshots/" + png.name) if info["wsl"] or os.name != "nt" else str(png)
             start = time.time()
             code, out = toolchains.invoke(preset, [target, "--scene", scene, "--screenshot", shot, "--after", str(options.after)],
-                                  ROOT, info)
+                                  ROOT, info, 300)
             seconds = time.time() - start
             result, size = "FAIL", ""
             if code == 0 and png.exists():

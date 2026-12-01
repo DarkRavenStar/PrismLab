@@ -131,7 +131,8 @@ namespace material
 	// True when this service compiles in this process (m_UseInProcessCompiler was set and the library loaded); an explanation
 	// in `reason` (optional) when it was asked for and could not be loaded.
 	bool IsInProcess(const ShaderService& service, std::string* reason = nullptr);
-	// Compiler instances the in-process path created (at most the number of compiles that ran at the same time).
+	// Compiler instances the in-process path created: one per thread that has compiled, kept until the service is destroyed
+	// (with a job system at most its blocking threads; without one, one per calling thread).
 	u32 InProcessInstanceCount(const ShaderService& service);
 	// True when this build can compile in process (DXC API header found at configure time).
 	bool IsInProcessBuilt();
@@ -139,7 +140,8 @@ namespace material
 	// Splits a child-process compile into start-up cost and compile time (benchmark).
 	double MeasureDxcStartup(const std::string& dxcPath);
 
-	// Content hash of everything that determines the output: DXC version, target, profile, entry, HLSL.
+	// Content hash of everything that determines the output: the DXC binary (size and time), in process or child process,
+	// target, for DXIL the signing dxil.dll (size and time; the one in m_DxilFolder, else beside dxc), profile, entry, HLSL.
 	u64 ShaderHash(const ShaderService& service, const ShaderRequest& request);
 
 	// Queues a compile (returns at once). A cache hit completes immediately.

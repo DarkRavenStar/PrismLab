@@ -3,6 +3,7 @@
 // then one DXC compile (DXIL and SPIR-V) of the 200-node material when DXC is found. Results: Source/Material/README.md.
 // USAGE: prismlab_material_bench [--repeat N]
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -23,12 +24,23 @@ using namespace material::bench;
 int main(int argc, char** argv)
 {
 	int repeat = 20;
-	for (int i = 1; i + 1 < argc; ++i)
+	for (int i = 1; i < argc; ++i)
 	{
-		if (std::strcmp(argv[i], "--repeat") == 0)
+		if (std::strcmp(argv[i], "--repeat") != 0 || i + 1 >= argc)
 		{
-			repeat = std::atoi(argv[i + 1]);
+			std::printf("Usage: prismlab_material_bench [--repeat N]\n");
+			return 1;
 		}
+		const char* const value = argv[++i];
+		const char* const valueEnd = value + std::strlen(value);
+		int parsedRepeat = 0;
+		const auto [end, error] = std::from_chars(value, valueEnd, parsedRepeat);
+		if (error != std::errc{} || end != valueEnd || parsedRepeat <= 0)
+		{
+			std::printf("Usage: prismlab_material_bench [--repeat N]\n");
+			return 1;
+		}
+		repeat = parsedRepeat;
 	}
 	reflect::Registry registry = reflect::MakeRegistry();
 	RegisterNodeRecords(registry);
@@ -105,6 +117,8 @@ int main(int argc, char** argv)
 	}
 	jobs::JobSystem compileJobs({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 1 });
 	ShaderService* service = ShaderServiceCreate({}, &compileJobs);
+	// The default options compile in this process where dxcompiler loads: the label says which path was timed.
+	const char* compilePath = IsInProcess(*service) ? "in-process dxcompiler" : "process start included";
 	for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 	{
 		double best = 1e9;
@@ -138,9 +152,10 @@ int main(int argc, char** argv)
 		}
 		std::printf
 		(
-			"dxc %s, 200-node material: %.1f ms (best of 3, process start included)\n",
+			"dxc %s, 200-node material: %.1f ms (best of 3, %s)\n",
 			target == ShaderTarget::DXIL ? "DXIL " : "SPIR-V",
-			best * 1e3
+			best * 1e3,
+			compilePath
 		);
 	}
 	ShaderServiceDestroy(service);

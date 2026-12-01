@@ -322,7 +322,7 @@ int main(int argc, char** argv)
 	Device device;
 	if (!render::gputest::CreateTestDevice(device, options.m_Common))
 	{
-		return EXIT_SKIPPED;
+		return ok ? EXIT_SKIPPED : 1;
 	}
 	char shaderDirectory[512];
 	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
@@ -331,7 +331,7 @@ int main(int argc, char** argv)
 	{
 		std::printf("SKIP: MSDF text shaders missing (no DXC) or pipeline not available\n");
 		DestroyDevice(device);
-		return EXIT_SKIPPED;
+		return ok ? EXIT_SKIPPED : 1;
 	}
 	std::printf("MSDF text on %s\n", GetBackendName(device));
 	for (size_t s = 0; s < std::size(SCENES); ++s)

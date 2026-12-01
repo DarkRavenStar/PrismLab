@@ -11,6 +11,7 @@
 
 #define ZSTD_STATIC_LINKING_ONLY  // ZSTD_createCCtx_advanced and ZSTD_customMem
 #include "zstd.h"
+
 #include "zstd_errors.h"
 
 namespace compress

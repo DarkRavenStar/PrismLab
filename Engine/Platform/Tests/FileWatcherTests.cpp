@@ -11,6 +11,8 @@
 
 #include "doctest/doctest.h"
 
+#include "TestFolders.h"
+
 #include "Jobs/JobSystem.h"
 #include "Platform/FileWatcher.h"
 
@@ -41,7 +43,7 @@ namespace
 
 		WatchedFolder(const char* name, bool isRecursive)
 		{
-			m_Path = std::filesystem::temp_directory_path() / name;
+			m_Path = platform_test::MakeUniqueTemporaryFolder(name);
 			std::error_code ignored;
 			std::filesystem::remove_all(m_Path, ignored);
 			std::filesystem::create_directories(m_Path);
@@ -288,7 +290,7 @@ TEST_CASE("file watcher: folders created during a queue overflow are watched")
 TEST_CASE("file watcher: a folder moved out of the root during a queue overflow is no longer watched")
 {
 	const std::filesystem::path outside =
-		std::filesystem::temp_directory_path() / "prismlab_watcher_overflow_moved_out";
+		platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_overflow_moved_out");
 	std::error_code ignored;
 	std::filesystem::remove_all(outside, ignored); // left by an interrupted run
 	WatchedFolder folder("prismlab_watcher_overflow_moved", true);
@@ -323,13 +325,6 @@ TEST_CASE("file watcher: a queue overflow survives a root that may no longer be 
 	}
 
 	const char* name = "prismlab_watcher_overflow_unreadable";
-	std::error_code ignored;
-	std::filesystem::permissions
-	(
-		std::filesystem::temp_directory_path() / name,
-		std::filesystem::perms::owner_all,
-		ignored
-	); // left by an interrupted run
 	WatchedFolder folder(name, true);
 
 	if (!FillEventQueue(folder))
@@ -340,6 +335,7 @@ TEST_CASE("file watcher: a queue overflow survives a root that may no longer be 
 	std::filesystem::permissions(folder.m_Path, std::filesystem::perms::none);
 	// Every poll requires OK, the one that rescans the root after the overflow included.
 	CHECK(folder.WaitFor(platform::FileChangeType::OVERFLOWED, ""));
+	std::error_code ignored;
 	std::filesystem::permissions(folder.m_Path, std::filesystem::perms::owner_all, ignored);
 }
 
@@ -352,13 +348,6 @@ TEST_CASE("file watcher: a folder that becomes readable is watched")
 	}
 
 	const char* name = "prismlab_watcher_readable_later";
-	std::error_code ignored;
-	std::filesystem::permissions
-	(
-		std::filesystem::temp_directory_path() / name / "closed",
-		std::filesystem::perms::owner_all,
-		ignored
-	); // left by an interrupted run
 	WatchedFolder folder(name, true);
 	const std::filesystem::path closed = folder.m_Path / "closed";
 	std::filesystem::create_directories(closed);
@@ -383,7 +372,7 @@ TEST_CASE("file watcher: an unreadable folder is skipped")
 		return;
 	}
 
-	const std::filesystem::path root = std::filesystem::temp_directory_path() / "prismlab_watcher_unreadable";
+	const std::filesystem::path root = platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_unreadable");
 	const std::filesystem::path locked = root / "locked";
 	std::error_code ignored;
 	std::filesystem::permissions(locked, std::filesystem::perms::owner_all, ignored); // left by an interrupted run
@@ -407,6 +396,52 @@ TEST_CASE("file watcher: an unreadable folder is skipped")
 	platform::DestroyFileWatcher(watcher);
 	std::filesystem::permissions(locked, std::filesystem::perms::owner_all, ignored);
 	std::filesystem::permissions(root / "locked_later", std::filesystem::perms::owner_all, ignored);
+	std::filesystem::remove_all(root, ignored);
+}
+#endif
+
+#if PLATFORM_HAS_LINUX_KERNEL
+TEST_CASE("file watcher: recursive setup handles a deep directory tree")
+{
+	const std::filesystem::path root = platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_deep");
+	std::filesystem::create_directories(root);
+	std::filesystem::path nested = root;
+	std::string relative;
+	for (u32 depth = 0; depth < 120; ++depth)
+	{
+		nested /= "d";
+		relative += relative.empty() ? "d" : "/d";
+	}
+	std::error_code error;
+	std::filesystem::create_directories(nested, error);
+	if (error)
+	{
+		MESSAGE("skipped: this filesystem does not allow the nested path");
+		return;
+	}
+	platform::FileWatcher watcher;
+	platform::FileWatcherDesc desc;
+	const std::string rootText = root.generic_string();
+	desc.m_RootDirectory = rootText.c_str();
+	REQUIRE(platform::CreateFileWatcher(desc, watcher) == platform::PlatformStatus::OK);
+	std::FILE* stream = std::fopen((nested / "deep.txt").string().c_str(), "wb");
+	REQUIRE(stream != nullptr);
+	std::fclose(stream);
+	const auto deadline = std::chrono::steady_clock::now() + EVENT_TIMEOUT;
+	bool found = false;
+	while (!found && std::chrono::steady_clock::now() < deadline)
+	{
+		platform::FileChangeBatch batch;
+		REQUIRE(platform::PollFileWatcher(watcher, batch) == platform::PlatformStatus::OK);
+		for (u32 index = 0; index < batch.m_Count; ++index)
+		{
+			found = found || std::string(batch.m_Changes[index].m_RelativePath) == relative + "/deep.txt";
+		}
+		std::this_thread::sleep_for(POLL_INTERVAL);
+	}
+	CHECK(found);
+	platform::DestroyFileWatcher(watcher);
+	std::error_code ignored;
 	std::filesystem::remove_all(root, ignored);
 }
 #endif

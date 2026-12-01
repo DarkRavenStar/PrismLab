@@ -271,10 +271,24 @@ namespace material
 					}
 					const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() &&
 						defaults.m_IsSet[inputSockets[slot].m_Index];
-					const f32 value = std::round
-					(
-						isSet ? defaults.m_Value[inputSockets[slot].m_Index].x : catalog.m_Sockets.m_Default[row].x
-					);
+					const f32 typed =
+						isSet ? defaults.m_Value[inputSockets[slot].m_Index].x : catalog.m_Sockets.m_Default[row].x;
+					if (!std::isfinite(typed))
+					{
+						// NaN passes both range tests below, and converting it to an integer is undefined.
+						AddDiagnostic
+						(
+							diagnostics,
+							DiagnosticCode::NON_FINITE_CONSTANT,
+							node,
+							slot,
+							std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " + name +
+								" is infinite or NaN; type a slot number"
+						);
+						areInputsValid = false;
+						continue;
+					}
+					const f32 value = std::round(typed);
 					textureSlot = value <= 0.0f           ? 0u
 						: value >= TEXTURE_SLOT_COUNT - 1 ? TEXTURE_SLOT_COUNT - 1
 														  : static_cast<u32>(value);

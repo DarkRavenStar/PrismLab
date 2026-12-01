@@ -362,6 +362,7 @@ namespace material
 		DxcLibrary* m_Library = nullptr; // in-process DXC, null = child processes
 		std::string m_LibraryError; // why m_Library is null when it was requested
 		std::string m_DxcIdentity; // size and time of the DXC binary: part of every cache key
+		std::string m_SignerIdentity; // size and time of the dxil.dll that signs, empty = none: part of every DXIL key
 		fs::path m_WorkDirectory;
 		bool m_OwnsWorkDirectory = false; // made by this service with mkdtemp: removed again in ShaderServiceDestroy
 		mutable std::mutex m_Mutex;
@@ -558,6 +559,19 @@ namespace material
 			std::error_code ec;
 			return fs::is_regular_file(p, ec);
 		}
+
+		// Size and write time of a file: what tells one build of a binary from another in a cache key. Empty when there is
+		// no such file.
+		std::string FileIdentity(const fs::path& path)
+		{
+			if (!IsFile(path))
+			{
+				return {};
+			}
+			std::error_code ec;
+			return std::to_string(fs::file_size(path, ec)) + ":" +
+				std::to_string(static_cast<long long>(fs::last_write_time(path, ec).time_since_epoch().count()));
+		}
 	} // namespace
 
 	std::string FindDxilFolder()
@@ -674,12 +688,14 @@ namespace material
 		std::error_code ec;
 		if (!service->m_DxcPath.empty())
 		{
-			service->m_DxcIdentity =
-				std::to_string(fs::file_size(service->m_DxcPath, ec)) + ":" +
-				std::to_string
-				(
-					static_cast<long long>(fs::last_write_time(service->m_DxcPath, ec).time_since_epoch().count())
-				);
+			service->m_DxcIdentity = FileIdentity(service->m_DxcPath);
+		}
+		// The signer: dxil.dll of the folder handed to the compiler, else the one beside dxc.
+		const fs::path signerFolder = desc.m_DxilFolder.empty() ? fs::path(service->m_DxcPath).parent_path()
+																: fs::path(desc.m_DxilFolder);
+		if (!signerFolder.empty())
+		{
+			service->m_SignerIdentity = FileIdentity(signerFolder / "dxil.dll");
 		}
 		if (!desc.m_CacheDirectory.empty())
 		{
@@ -784,10 +800,17 @@ namespace material
 
 	u64 ShaderHash(const ShaderService& service, const ShaderRequest& r)
 	{
-		// The key is the chain of every input: DXC identity, target, profile, entry point and the HLSL text (XXH3, seeded with the previous hash).
+		// The key is the chain of every input: DXC identity, how it is called (in process or as a child), target, the DXIL
+		// signer, profile, entry point and the HLSL text (XXH3, seeded with the previous hash).
 		u64 hash = core::HashBytes64(service.m_DxcIdentity.data(), service.m_DxcIdentity.size());
+		const u8 isInProcess = service.m_Library != nullptr ? 1 : 0;
+		hash = core::HashBytes64(&isInProcess, 1, hash);
 		const u8 target = static_cast<u8>(r.m_Target);
 		hash = core::HashBytes64(&target, 1, hash);
+		if (r.m_Target == ShaderTarget::DXIL)
+		{
+			hash = core::HashBytes64(service.m_SignerIdentity.data(), service.m_SignerIdentity.size(), hash);
+		}
 		hash = core::HashBytes64(r.m_Profile.data(), r.m_Profile.size(), hash);
 		hash = core::HashBytes64(r.m_EntryPoint.data(), r.m_EntryPoint.size(), hash);
 		return core::HashBytes64(r.m_Hlsl.data(), r.m_Hlsl.size(), hash);

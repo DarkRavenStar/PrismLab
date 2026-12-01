@@ -530,6 +530,7 @@ namespace render
 
 	// ------------------------------------------------------------------------------------------------ frame
 	bool BeginFrame(Device& device);
+	// On native Vulkan, a frame that loses recorded work delivers no readbacks.
 	// Copies `size` bytes into `destination` at `offset`, through the upload ring. When the ring is full the pending copies are
 	// executed first (one extra copy pass) and the ring starts over.
 	bool UploadToBuffer(Device& device, BufferHandle destination, u32 offset, const void* data, u32 size);

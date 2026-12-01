@@ -85,14 +85,15 @@ def parse_windows_buffer(buffer):
 
 
 def read_windows():
-    function = ctypes.windll.kernel32.GetLogicalProcessorInformationEx
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    function = kernel32.GetLogicalProcessorInformationEx
     length = ctypes.c_uint32(0)
     function(RELATION_ALL, None, ctypes.byref(length))
-    if ctypes.GetLastError() != ERROR_INSUFFICIENT_BUFFER:
+    if ctypes.get_last_error() != ERROR_INSUFFICIENT_BUFFER:
         raise OSError("GetLogicalProcessorInformationEx did not report a buffer size")
     buffer = ctypes.create_string_buffer(length.value)
     if not function(RELATION_ALL, buffer, ctypes.byref(length)):
-        raise OSError("GetLogicalProcessorInformationEx failed: error %d" % ctypes.GetLastError())
+        raise OSError("GetLogicalProcessorInformationEx failed: error %d" % ctypes.get_last_error())
     return parse_windows_buffer(buffer.raw[:length.value])
 
 
@@ -122,8 +123,12 @@ def read_linux(root="/sys"):
         def field(name):
             path = cache_dir / name
             return path.read_text().strip() if path.exists() else ""
+        level = field("level")
+        cache_type = field("type")
         processors = tuple(_cpu_list(field("shared_cpu_list")))
-        key = (field("level"), field("type"), processors)
+        if not level or not cache_type:
+            continue
+        key = (level, cache_type, processors)
         if key in caches or not field("size"):
             continue
         ways = field("ways_of_associativity")
@@ -242,6 +247,9 @@ def selftest():
             write("devices/system/cpu/cpu%d/cache/index2/shared_cpu_list" % cpu, "0-1")
         write("devices/cpu_core/cpus", "0")
         write("devices/cpu_atom/cpus", "1")
+        write("devices/system/cpu/cpu0/cache/index3/type", "Unified")
+        write("devices/system/cpu/cpu0/cache/index3/size", "1M")
+        write("devices/system/cpu/cpu0/cache/index3/shared_cpu_list", "0")
         caches, core_class = read_linux(root)
         check(len(caches) == 3, "linux: 2 private L1 and 1 shared L2, got %d" % len(caches))
         check(core_class == {0: 1, 1: 0}, "linux: core classes %s" % core_class)

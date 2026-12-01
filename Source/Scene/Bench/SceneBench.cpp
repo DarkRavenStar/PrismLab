@@ -661,10 +661,21 @@ namespace
 		std::vector<u32> values;
 		for (const char* p = text; *p;)
 		{
-			values.push_back(static_cast<u32>(std::strtoul(p, const_cast<char**>(&p), 10)));
+			char* end = nullptr;
+			const unsigned long value = std::strtoul(p, &end, 10);
+			if (end == p || value == 0 || value > UINT32_MAX || (*end != '\0' && *end != ','))
+			{
+				return {};
+			}
+			values.push_back(static_cast<u32>(value));
+			p = end;
 			if (*p == ',')
 			{
 				++p;
+				if (*p == '\0')
+				{
+					return {};
+				}
 			}
 		}
 		return values;
@@ -689,10 +700,12 @@ int main(int argc, char** argv)
 		else if (std::strcmp(argv[i], "--sizes") == 0)
 		{
 			sizes = ParseList(argv[i + 1]);
+			if (sizes.empty()) { std::printf("invalid --sizes list\n"); return 1; }
 		}
 		else if (std::strcmp(argv[i], "--workers") == 0)
 		{
 			workers = ParseList(argv[i + 1]);
+			if (workers.empty()) { std::printf("invalid --workers list\n"); return 1; }
 		}
 		else if (std::strcmp(argv[i], "--backend") == 0)
 		{

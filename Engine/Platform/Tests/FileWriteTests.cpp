@@ -11,7 +11,15 @@
 
 #include "doctest/doctest.h"
 
+#include "TestFolders.h"
+
 #include "Platform/FileWrite.h"
+
+#if PLATFORM_IS_WINDOWS
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -22,7 +30,7 @@ namespace
 
 		explicit WriteTestFolder(const char* name)
 		{
-			m_Path = std::filesystem::temp_directory_path() / name;
+			m_Path = platform_test::MakeUniqueTemporaryFolder(name);
 			std::error_code ignored;
 			std::filesystem::permissions(m_Path / "readonly.txt", std::filesystem::perms::all, ignored);
 			std::filesystem::remove_all(m_Path, ignored);
@@ -76,7 +84,45 @@ namespace
 	constexpr u32 SAVES_PER_THREAD = 100;
 	constexpr size_t LONG_CONTENT_BYTES = 256 * 1024;
 	constexpr size_t SHORT_CONTENT_BYTES = 64 * 1024;
+	constexpr u32 OCCUPIED_SEQUENCE_LIMIT = 4096; // above the number of saves this test program makes
+
+	u32 CurrentProcessNumber()
+	{
+#if PLATFORM_IS_WINDOWS
+		return static_cast<u32>(_getpid());
+#else
+		return static_cast<u32>(getpid());
+#endif
+	}
 } // namespace
+
+TEST_CASE("WriteFileAtomically skips an existing next temporary name")
+{
+	WriteTestFolder folder("prismlab_filewrite_collision");
+	const std::filesystem::path target = folder.m_Path / "collision.txt";
+
+	// The next sequence number of the process is not visible from here, so every even one is taken: of two saves in a
+	// row, at least one starts on a taken name.
+	std::vector<std::filesystem::path> occupied;
+
+	for (u32 sequence = 0; sequence < OCCUPIED_SEQUENCE_LIMIT; sequence += 2)
+	{
+		std::filesystem::path name = target;
+		name += "." + std::to_string(CurrentProcessNumber()) + "-" + std::to_string(sequence) +
+			platform::ATOMIC_WRITE_TEMPORARY_SUFFIX;
+		WriteText(name, "keep this file");
+		occupied.push_back(name);
+	}
+
+	CHECK(Save(target, "first") == platform::PlatformStatus::OK);
+	CHECK(Save(target, "second") == platform::PlatformStatus::OK);
+	CHECK(ReadText(target) == "second");
+
+	for (const std::filesystem::path& name : occupied)
+	{
+		CHECK(ReadText(name) == "keep this file");
+	}
+}
 
 TEST_CASE("WriteFileAtomically creates a new file and leaves no temporary file")
 {

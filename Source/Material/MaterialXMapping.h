@@ -39,8 +39,14 @@ namespace material::mtlx
 	constexpr const char* FRESNEL_NODEGRAPH = "NG_prism_fresnel_float";
 	constexpr const char* TEXTURE_FILE_PREFIX = "prismlab-slot-"; // image file "prismlab-slot-<n>.png" = texture slot n
 	constexpr const char* TEXTURE_FILE_SUFFIX = ".png";
+	// MaterialX category of the view direction. It points from the eye to the surface (libraries/nprlib: the shading
+	// languages' view vector), so PrismLab's ViewDirection (surface to camera) is that node multiplied by -1.
+	constexpr const char* VIEW_DIRECTION_CATEGORY = "viewdirection";
+	constexpr f32 VIEW_FLIP = -1.0f;
 	constexpr f32 POSITION_UNIT = 200.0f; // canvas pixels per MaterialX xpos / ypos unit
-	constexpr f32 CHECKER_DARK = 0.2f; // the fixed colours of CheckerTexture (Compiler.cpp)
+	// The fixed colours of CheckerTexture (Compiler.cpp). The tile at the origin is dark; in MaterialX's checkerboard
+	// (stdlib_ng.mtlx) that tile takes `color2`, so the file has color1 = light and color2 = dark.
+	constexpr f32 CHECKER_DARK = 0.2f;
 	constexpr f32 CHECKER_LIGHT = 0.8f;
 
 	// MaterialX type name of a socket type ("float", "vector2", "vector3", "color3", "surfaceshader").

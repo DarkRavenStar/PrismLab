@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <random>
 #include <string>
@@ -94,7 +95,7 @@ namespace
 		return std::fabs(a - b) <= EPSILON;
 	}
 
-// The full fixture: every node kind; expected values computed by hand in the comments.
+// The full fixture: most node kinds; expected values computed by hand in the comments.
 //   uv (0.3, 0.6), normal (0, 0, 1), view (0, 0.6, 0.8)
 	void BuildFullGraph(Fixture& f)
 	{
@@ -211,10 +212,17 @@ namespace
 		{
 			fs::create_directories(path.parent_path());
 			std::FILE* f = std::fopen(path.string().c_str(), "wb");
-			if (f)
+			if (!f)
 			{
-				std::fwrite(text.data(), 1, text.size(), f);
-				std::fclose(f);
+				std::printf("golden open failed: %s\n", path.string().c_str());
+				return false;
+			}
+			const size_t written = std::fwrite(text.data(), 1, text.size(), f);
+			const int closeResult = std::fclose(f);
+			if (written != text.size() || closeResult != 0)
+			{
+				std::printf("golden %s failed: %s\n", written != text.size() ? "write" : "close", path.string().c_str());
+				return false;
 			}
 			std::printf("golden written: %s\n", path.string().c_str());
 			return true;
@@ -510,6 +518,19 @@ TEST_CASE("MalformedGraphs")
 		CHECK(HasCode(diagnostics, DiagnosticCode::REQUIRED_INPUT_UNLINKED));
 	}
 	{
+		Fixture f; // two outputs, both complete
+		const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+		const graph::NodeHandle first = f.AddNode("MaterialOutput");
+		const graph::NodeHandle second = f.AddNode("MaterialOutput");
+		f.Link(surface, 0, first, 0);
+		f.Link(surface, 0, second, 0);
+		REQUIRE(f.m_AllSucceeded);
+		Ir ir;
+		std::vector<Diagnostic> diagnostics;
+		CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+		CHECK(HasCode(diagnostics, DiagnosticCode::MULTIPLE_OUTPUTS));
+	}
+	{
 		Fixture f; // unknown kind and wrong sockets
 		graph::NodeHandle n;
 		graph::AddNode(f.m_Graph, { .m_Type = 9999 }, &n);
@@ -771,13 +792,33 @@ TEST_CASE("TextureSlotMustBeTyped")
 	Ir ir2;
 	std::vector<Diagnostic> diags2;
 	REQUIRE(Lower(clampFixture.m_Graph, TestCatalog(), clampFixture.m_Defaults, {}, ir2, diags2));
+	u32 textureCount = 0;
 	for (u32 i = 0; i < ir2.Count(); ++i)
 	{
-		CHECK((ir2.m_Op[i] != Op::TEXTURE || ir2.m_Immediate[i] == TEXTURE_SLOT_COUNT - 1));
+		if (ir2.m_Op[i] == Op::TEXTURE)
+		{
+			++textureCount;
+			CHECK(ir2.m_Immediate[i] == TEXTURE_SLOT_COUNT - 1);
+		}
 	}
+	REQUIRE(textureCount > 0); // without a sample the check above would pass on nothing
 	for (const SourceRef& p : ir2.m_ParameterSource)
 	{
 		CHECK(!(p.m_Node == t2 && p.m_Slot == 2));
+	}
+
+	// A slot that is not a finite number: no integer to convert it to, so a diagnostic on that node and slot.
+	const f32 badSlots[] = { std::numeric_limits<f32>::quiet_NaN(), std::numeric_limits<f32>::infinity() };
+	for (const f32 badSlot : badSlots)
+	{
+		Fixture badFixture;
+		const graph::NodeHandle t3 = BuildTextured(badFixture);
+		badFixture.SetInputDefault(t3, 2, badSlot);
+		Ir ir3;
+		std::vector<Diagnostic> diags3;
+		CHECK(!Lower(badFixture.m_Graph, TestCatalog(), badFixture.m_Defaults, {}, ir3, diags3));
+		REQUIRE(HasCode(diags3, DiagnosticCode::NON_FINITE_CONSTANT));
+		CHECK((diags3[0].m_Node == t3 && diags3[0].m_Slot == 2));
 	}
 }
 
@@ -1156,7 +1197,52 @@ namespace
 TEST_CASE("MaterialXRoundTripFullGraph")
 {
 	Fixture f;
-	BuildFullGraph(f); // every node kind but the textures, including an unconnected node
+	BuildFullGraph(f); // most node kinds, including an unconnected node
+	CheckMaterialXRoundTrip(f);
+}
+
+// The math kinds BuildFullGraph does not have; every result reaches a surface input of its own.
+TEST_CASE("MaterialXRoundTripRemainingMathNodes")
+{
+	Fixture f;
+	const graph::NodeHandle value = f.AddNode("Value");
+	f.SetInputDefault(value, 0, 0.75f);
+	const graph::NodeHandle subtract = f.AddNode("Subtract"); // 0.75 - 0.25 = 0.5
+	f.Link(value, 0, subtract, 0);
+	f.SetInputDefault(subtract, 1, 0.25f);
+	const graph::NodeHandle mix = f.AddNode("Mix"); // lerp(0.2, 0.6, 0.25) = 0.3
+	f.SetInputDefault(mix, 0, 0.25f);
+	f.SetInputDefault(mix, 1, 0.2f);
+	f.SetInputDefault(mix, 2, 0.6f);
+	const graph::NodeHandle multiply = f.AddNode("Multiply"); // 0.5 * 3 = 1.5
+	f.SetInputDefault(multiply, 0, 0.5f);
+	f.SetInputDefault(multiply, 1, 3.0f);
+	const graph::NodeHandle multiplyColor = f.AddNode("MultiplyColor"); // (0.25, 0.8, 0.6)
+	f.SetInputDefault(multiplyColor, 0, 0.5f, 0.4f, 0.2f);
+	f.SetInputDefault(multiplyColor, 1, 0.5f, 2.0f, 3.0f);
+	const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+	f.Link(multiplyColor, 0, surface, 0);
+	f.Link(subtract, 0, surface, 1);
+	f.Link(mix, 0, surface, 2);
+	f.Link(multiply, 0, surface, 3);
+	const graph::NodeHandle output = f.AddNode("MaterialOutput");
+	f.Link(surface, 0, output, 0);
+	REQUIRE(f.m_AllSucceeded);
+
+	Ir ir;
+	std::vector<Diagnostic> diagnostics;
+	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	Optimize(ir);
+	std::vector<Vec4> values;
+	MaterialSurface result;
+	Interpret(ir, FullInputs(), {}, values, &result);
+	CHECK(IsNearlyEqual(result.m_BaseColor.x, 0.25f));
+	CHECK(IsNearlyEqual(result.m_BaseColor.y, 0.8f));
+	CHECK(IsNearlyEqual(result.m_BaseColor.z, 0.6f));
+	CHECK(IsNearlyEqual(result.m_BaseMetalness, 0.5f));
+	CHECK(IsNearlyEqual(result.m_SpecularRoughness, 0.3f));
+	CHECK(IsNearlyEqual(result.m_SpecularIor, 1.5f));
+
 	CheckMaterialXRoundTrip(f);
 }
 
@@ -1354,6 +1440,8 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 	CHECK_MESSAGE(IsInProcess(*inProcess, &reason), reason.c_str());
 	REQUIRE(IsInProcess(*inProcess));
 	CHECK(!IsInProcess(*process));
+	// The two compile paths must not share cache entries.
+	CHECK(ShaderHash(*process, { .m_Hlsl = hlsl }) != ShaderHash(*inProcess, { .m_Hlsl = hlsl }));
 	for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 	{
 		SubmitShader
@@ -1454,10 +1542,81 @@ TEST_CASE("DxilFolderIsFoundAndHandedOnWithoutEditingPath")
 	}
 	jobs::JobSystem jobSystem(1);
 	ShaderService* service = ShaderServiceCreate({ .m_DxilFolder = dxilFolder }, &jobSystem);
+	if (!DxcPath(*service).empty())
+	{
+		SubmitShader
+		(
+			*service,
+			{
+				.m_Key = { .m_Material = 1 },
+				.m_Hlsl = "float4 PrismSwatchPS() : SV_Target { return 0; }",
+			}
+		);
+		WaitIdle(*service);
+	}
 	ShaderServiceDestroy(service);
+	// The child process path with a folder to hand on: the environment of the child is built before the start is tried, so
+	// this runs without DXC.
+	ShaderService* child = ShaderServiceCreate
+	(
+		{
+			.m_DxcPath = "prismlab_no_such_dxc",
+			.m_UseInProcessCompiler = false,
+			.m_DxilFolder = "prismlab_no_such_dxil_folder",
+		},
+		nullptr
+	);
+	SubmitShader
+	(
+		*child,
+		{
+			.m_Key = { .m_Material = 2 },
+			.m_Hlsl = "text",
+		}
+	);
+	ShaderResult result;
+	REQUIRE(QueryShader(*child, { .m_Material = 2 }, ShaderTarget::SPIRV, &result));
+	CHECK(result.m_State == ShaderState::FAILED); // the start was tried and failed
+	ShaderServiceDestroy(child);
 	const char* pathAfter = std::getenv("PATH");
 	CHECK
 	(
 		pathCopy == (pathAfter ? pathAfter : "")
 	); // the folder reaches the compiler through its environment block, never the process PATH
+}
+
+TEST_CASE("DxilCacheKeyNamesTheSigner")
+{
+	std::random_device entropy;
+	const fs::path folder = fs::temp_directory_path() / ("prismlab_material_tests_signer_" + std::to_string(entropy()));
+	std::error_code ec;
+	fs::create_directories(folder / "unsigned", ec);
+	fs::create_directories(folder / "signed", ec);
+	{
+		// Never loaded: only its size and time count.
+		std::ofstream file(folder / "signed" / "dxil.dll", std::ios::binary);
+		file << "not a library";
+		REQUIRE(file.good());
+	}
+	u64 dxil[2] = {};
+	u64 spirv[2] = {};
+	const char* const names[2] = { "unsigned", "signed" };
+	for (u32 i = 0; i < 2; ++i)
+	{
+		ShaderService* service = ShaderServiceCreate
+		(
+			{
+				.m_DxcPath = "prismlab_no_such_dxc",
+				.m_UseInProcessCompiler = false,
+				.m_DxilFolder = (folder / names[i]).string(),
+			},
+			nullptr
+		);
+		dxil[i] = ShaderHash(*service, { .m_Hlsl = "text", .m_Target = ShaderTarget::DXIL });
+		spirv[i] = ShaderHash(*service, { .m_Hlsl = "text", .m_Target = ShaderTarget::SPIRV });
+		ShaderServiceDestroy(service);
+	}
+	CHECK(dxil[0] != dxil[1]);
+	CHECK(spirv[0] == spirv[1]); // SPIR-V is not signed
+	fs::remove_all(folder, ec);
 }

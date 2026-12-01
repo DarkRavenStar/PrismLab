@@ -72,9 +72,18 @@ namespace render
 			// The tracked layout of `texture` (a row of vk.m_Textures) after a barrier recorded into the open command buffer.
 			void SetTrackedLayout(VulkanDevice& vk, VulkanTexture& texture, VkImageLayout layout)
 			{
+				const u32 textureSlot = static_cast<u32>(&texture - vk.m_Textures.data());
+				for (const RecordedLayoutChange& change : vk.m_RecordedLayoutChanges)
+				{
+					if (change.m_TextureSlot == textureSlot && change.m_Image == texture.m_Image)
+					{
+						texture.m_Layout = layout;
+						return;
+					}
+				}
 				vk.m_RecordedLayoutChanges.push_back
 				({
-					.m_TextureSlot = static_cast<u32>(&texture - vk.m_Textures.data()),
+					.m_TextureSlot = textureSlot,
 					.m_Image = texture.m_Image,
 					.m_PreviousLayout = texture.m_Layout,
 				});
@@ -1706,7 +1715,7 @@ namespace render
 				TextureHandle texture = textures[i];
 				// Only compute-writable textures (resting in GENERAL) are shared with the compute queue family (MakeImageInfo).
 				// Any other stays unbound, so a dispatch that reads the slot is skipped.
-				const VulkanTexture* native = isOnComputeQueue ? FindTexture(device, texture) : nullptr;
+				const VulkanTexture* native = isOnComputeQueue && vk.m_QueueFamilyCount > 1 ? FindTexture(device, texture) : nullptr;
 				if (native != nullptr && native->m_RestingLayout != VK_IMAGE_LAYOUT_GENERAL)
 				{
 					CORE_LOG_ERROR

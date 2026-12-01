@@ -79,10 +79,17 @@ namespace
 		if (std::getenv("MATERIAL_UPDATE_GOLDEN"))
 		{
 			std::FILE* f = std::fopen(path.string().c_str(), "wb");
-			if (f)
+			if (!f)
 			{
-				std::fwrite(text.data(), 1, text.size(), f);
-				std::fclose(f);
+				std::printf("golden open failed: %s\n", path.string().c_str());
+				return false;
+			}
+			const size_t written = std::fwrite(text.data(), 1, text.size(), f);
+			const int closeResult = std::fclose(f);
+			if (written != text.size() || closeResult != 0)
+			{
+				std::printf("golden %s failed: %s\n", written != text.size() ? "write" : "close", path.string().c_str());
+				return false;
 			}
 			std::printf("golden written: %s\n", path.string().c_str());
 			return true;
@@ -522,7 +529,8 @@ TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 
 	// Every prefix of a real file either imports or fails with an ERROR; never a crash.
 	const std::string text = Fixture("open_pbr_basic.mtlx");
-	for (size_t length = 0; length < text.size(); length += 23)
+	REQUIRE(!text.empty());
+	for (size_t length = 0; length < text.size(); ++length)
 	{
 		Report truncatedReport;
 		MaterialDescription truncated;
@@ -606,6 +614,9 @@ TEST_CASE("BuildGraphRejectsBadIndicesAndNamesTheFailingLink")
 	badValue.m_Values[0].m_Node = 9999;
 	failedLink = NO_FAILED_LINK;
 	CHECK((build(badValue, &failedLink) == graph::Error::INVALID_ARGUMENT && failedLink == NO_FAILED_LINK));
+	MaterialDescription badValueSocket = d;
+	badValueSocket.m_Values[0].m_Input = 200;
+	CHECK((build(badValueSocket, &failedLink) == graph::Error::INVALID_ARGUMENT && failedLink == NO_FAILED_LINK));
 }
 
 TEST_CASE("ExportedTextureSlotsAndScaleRoundTrip")
@@ -726,6 +737,230 @@ TEST_CASE("ImportReportsWhatItDropsAndTheRestRoundTrips")
 	std::string difference;
 	CHECK_MESSAGE(AreEquivalent(d, back, Catalog(), 1e-6f, &difference), difference.c_str());
 	CHECK((backReport.Count(Severity::WARNING) == 0 && backReport.Count(Severity::ERROR) == 0));
+}
+
+// The named material is the one imported, also when there is no choice and in a file with surface shaders only.
+TEST_CASE("ImportSelectsTheRequestedMaterialOrFails")
+{
+	const char* shaders =
+		"<materialx version=\"1.39\">"
+		"<open_pbr_surface name=\"red\" type=\"surfaceshader\"><input name=\"base_color\" type=\"color3\" value=\"1, 0, 0\" />"
+		"</open_pbr_surface>"
+		"<open_pbr_surface name=\"green\" type=\"surfaceshader\"><input name=\"base_color\" type=\"color3\" value=\"0, 1, 0\" />"
+		"</open_pbr_surface></materialx>";
+	MaterialDescription d;
+	Report report;
+	REQUIRE(ImportMaterialX(shaders, Catalog(), { .m_MaterialName = "green" }, d, report));
+	const u32 surface = FindNode(d, "OpenPbrSurface");
+	REQUIRE((surface != 0xffffffffu && d.m_Nodes.size() == 2));
+	CHECK(ValueIs(d, surface, 0, 0.0f, 1.0f, 0.0f));
+	CHECK(LinkedFrom(d, FindNode(d, "MaterialOutput"), 0) == surface);
+	Report firstReport;
+	REQUIRE(ImportMaterialX(shaders, Catalog(), {}, d, firstReport));
+	CHECK(ValueIs(d, FindNode(d, "OpenPbrSurface"), 0, 1.0f, 0.0f, 0.0f));
+
+	Report unknownReport;
+	CHECK((
+		!ImportMaterialX(Fixture("gltf_pbr.mtlx"), Catalog(), { .m_MaterialName = "nope" }, d, unknownReport) &&
+		HasMessage(unknownReport, Severity::ERROR, "no material named 'nope'")
+	));
+}
+
+// A material no surface shader can be mapped into is refused: its graph could not be compiled.
+TEST_CASE("ImportFailsWithoutAMappableSurfaceShader")
+{
+	const char* files[] =
+	{
+		"<materialx version=\"1.39\"><surfacematerial name=\"m\" type=\"material\" /></materialx>",
+		"<materialx version=\"1.39\"><UsdPreviewSurface name=\"u\" type=\"surfaceshader\" />"
+		"<surfacematerial name=\"m\" type=\"material\">"
+		"<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"u\" /></surfacematerial></materialx>",
+	};
+	for (const char* text : files)
+	{
+		MaterialDescription d;
+		Report report;
+		CHECK_MESSAGE(!ImportMaterialX(text, Catalog(), {}, d, report), text);
+		CHECK(HasMessage(report, Severity::ERROR, "no surface shader"));
+		CHECK(d.m_Nodes.empty());
+	}
+}
+
+// A surfacematerial has no output: a connection to one is reported, and only the imported material gets an output node.
+TEST_CASE("ImportIgnoresAConnectionFromAMaterial")
+{
+	const char* text =
+		"<materialx version=\"1.39\">"
+		"<surfacematerial name=\"other\" type=\"material\" />"
+		"<open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+		"<input name=\"base_metalness\" type=\"float\" nodename=\"other\" /></open_pbr_surface>"
+		"<surfacematerial name=\"m\" type=\"material\">"
+		"<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" /></surfacematerial></materialx>";
+	MaterialDescription d;
+	Report report;
+	REQUIRE(ImportMaterialX(text, Catalog(), { .m_MaterialName = "m" }, d, report));
+	CHECK(HasMessage(report, Severity::WARNING, "which has no output"));
+	CHECK((d.m_Nodes.size() == 2 && LinkedFrom(d, FindNode(d, "OpenPbrSurface"), 1) == 0xffffffffu));
+}
+
+// gltf_pbr's opacity depends on alpha_mode: OPAQUE (the default) ignores alpha, MASK compares it with alpha_cutoff,
+// BLEND takes it.
+TEST_CASE("ImportAppliesGltfAlphaModes")
+{
+	struct Case
+	{
+		const char* m_Inputs;
+		f32 m_Opacity;
+	};
+	const Case cases[] =
+	{
+		{ "", 1.0f },
+		{ "<input name=\"alpha_mode\" type=\"integer\" value=\"1\" />", 0.0f },
+		{
+			"<input name=\"alpha_mode\" type=\"integer\" value=\"1\" />"
+			"<input name=\"alpha_cutoff\" type=\"float\" value=\"0.2\" />",
+			1.0f,
+		},
+		{ "<input name=\"alpha_mode\" type=\"integer\" value=\"2\" />", 0.3f },
+	};
+	for (const Case& testCase : cases)
+	{
+		const std::string text =
+			std::string("<materialx version=\"1.39\"><gltf_pbr name=\"s\" type=\"surfaceshader\">") +
+			"<input name=\"alpha\" type=\"float\" value=\"0.3\" />" + testCase.m_Inputs + "</gltf_pbr></materialx>";
+		MaterialDescription d;
+		Report report;
+		REQUIRE(ImportMaterialX(text, Catalog(), {}, d, report));
+		CHECK_MESSAGE(ValueIs(d, FindNode(d, "OpenPbrSurface"), 6, testCase.m_Opacity), testCase.m_Inputs);
+		CHECK(report.Count(Severity::WARNING) == 0);
+	}
+}
+
+// A weighted colour that is not a colour is reported like any other value that does not fit.
+TEST_CASE("ImportReportsAWeightedValueOfTheWrongType")
+{
+	const char* text =
+		"<materialx version=\"1.39\"><standard_surface name=\"s\" type=\"surfaceshader\">"
+		"<input name=\"base\" type=\"float\" value=\"0.5\" />"
+		"<input name=\"base_color\" type=\"vector2\" value=\"0.5, 0.5\" /></standard_surface></materialx>";
+	MaterialDescription d;
+	Report report;
+	REQUIRE(ImportMaterialX(text, Catalog(), {}, d, report));
+	CHECK(HasMessage(report, Severity::WARNING, "does not fit input 'base_color'"));
+}
+
+// A "prismlab-slot-<n>" file keeps its slot whatever else the file names, in either order; a nameless image takes none.
+TEST_CASE("ImportKeepsNamedTextureSlotsFree")
+{
+	const std::string named = "<image name=\"named\" type=\"color3\">"
+							  "<input name=\"file\" type=\"filename\" value=\"prismlab-slot-0.png\" /></image>";
+	const std::string foreign = "<image name=\"foreign\" type=\"color3\">"
+								"<input name=\"file\" type=\"filename\" value=\"wood.png\" /></image>";
+	const std::string surfaceText =
+		"<open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+		"<input name=\"base_color\" type=\"color3\" nodename=\"named\" />"
+		"<input name=\"emission_color\" type=\"color3\" nodename=\"foreign\" />"
+		"<input name=\"emission_luminance\" type=\"float\" value=\"1\" /></open_pbr_surface></materialx>";
+	for (const std::string& images : { named + foreign, foreign + named })
+	{
+		MaterialDescription d;
+		Report report;
+		REQUIRE(ImportMaterialX("<materialx version=\"1.39\">" + images + surfaceText, Catalog(), {}, d, report));
+		const u32 surface = FindNode(d, "OpenPbrSurface");
+		REQUIRE(surface != 0xffffffffu);
+		CHECK(ValueIs(d, LinkedFrom(d, surface, 0), 2, 0.0f));
+		CHECK(ValueIs(d, LinkedFrom(d, surface, 4), 2, 1.0f));
+	}
+	const std::string nameless = "<materialx version=\"1.39\"><image name=\"named\" type=\"color3\" />";
+	MaterialDescription d;
+	Report report;
+	REQUIRE(ImportMaterialX(nameless + foreign + surfaceText, Catalog(), {}, d, report));
+	CHECK(HasMessage(report, Severity::WARNING, "no file name"));
+	CHECK(ValueIs(d, LinkedFrom(d, FindNode(d, "OpenPbrSurface"), 4), 2, 0.0f));
+}
+
+// MaterialX's checkerboard defaults: UV set 0 for the texcoord, color2 in the tile at the origin.
+TEST_CASE("ImportReadsTheCheckerboardAsMaterialXDefinesIt")
+{
+	const auto importChecker = [](const char* inputs, MaterialDescription& d, Report& report)
+	{
+		const std::string text =
+			std::string("<materialx version=\"1.39\"><checkerboard name=\"c\" type=\"color3\">") + inputs +
+			"</checkerboard><open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+			"<input name=\"base_color\" type=\"color3\" nodename=\"c\" /></open_pbr_surface></materialx>";
+		return ImportMaterialX(text, Catalog(), {}, d, report);
+	};
+	MaterialDescription d;
+	Report bareReport;
+	REQUIRE(importChecker("", d, bareReport));
+	const u32 checker = FindNode(d, "CheckerTexture");
+	const u32 texcoord = FindNode(d, "TextureCoordinate");
+	REQUIRE((checker != 0xffffffffu && texcoord != 0xffffffffu));
+	CHECK(LinkedFrom(d, checker, 0) == texcoord);
+	CHECK(HasMessage(bareReport, Severity::WARNING, "checker colours are ignored")); // white and black
+
+	Report fixedReport;
+	REQUIRE(importChecker
+	(
+		"<input name=\"color1\" type=\"color3\" value=\"0.8, 0.8, 0.8\" />"
+		"<input name=\"color2\" type=\"color3\" value=\"0.2, 0.2, 0.2\" />",
+		d,
+		fixedReport
+	));
+	CHECK(fixedReport.Count(Severity::WARNING) == 0);
+
+	Report swappedReport;
+	REQUIRE(importChecker
+	(
+		"<input name=\"color1\" type=\"color3\" value=\"0.2, 0.2, 0.2\" />"
+		"<input name=\"color2\" type=\"color3\" value=\"0.8, 0.8, 0.8\" />",
+		d,
+		swappedReport
+	));
+	CHECK(HasMessage(swappedReport, Severity::WARNING, "checker colours are ignored"));
+}
+
+// MaterialX's viewdirection points from the eye to the surface, PrismLab's ViewDirection the other way; a `normal`
+// without a space is in object space. The sample view direction is (0, 0.6, 0.8) in PrismLab's sense.
+TEST_CASE("ImportTurnsTheViewDirectionAndNamesUnsupportedSpaces")
+{
+	const std::string dot =
+		"<dotproduct name=\"d\" type=\"float\"><input name=\"in1\" type=\"vector3\" nodename=\"toDot\" />"
+		"<input name=\"in2\" type=\"vector3\" value=\"0, 0, 1\" /></dotproduct>"
+		"<open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+		"<input name=\"base_metalness\" type=\"float\" nodename=\"d\" /></open_pbr_surface></materialx>";
+	{
+		const std::string text = "<materialx version=\"1.39\"><viewdirection name=\"toDot\" type=\"vector3\" />" + dot;
+		MaterialDescription d;
+		Report report;
+		REQUIRE(ImportMaterialX(text, Catalog(), {}, d, report));
+		CHECK(report.Count(Severity::WARNING) == 0); // its default space is world
+		CHECK(FindNode(d, "MultiplyColor") != 0xffffffffu);
+		MaterialSurface surface;
+		REQUIRE(Evaluate(d, surface));
+		CHECK(IsNear(surface.m_BaseMetalness, -0.8f));
+	}
+	{
+		const std::string text =
+			"<materialx version=\"1.39\"><viewdirection name=\"raw\" type=\"vector3\" />"
+			"<multiply name=\"toDot\" type=\"vector3\"><input name=\"in1\" type=\"vector3\" nodename=\"raw\" />"
+			"<input name=\"in2\" type=\"float\" value=\"-1\" /></multiply>" + dot;
+		MaterialDescription d;
+		Report report;
+		REQUIRE(ImportMaterialX(text, Catalog(), {}, d, report));
+		CHECK(report.Count(Severity::WARNING) == 0);
+		CHECK((FindNode(d, "ViewDirection") != 0xffffffffu && FindNode(d, "MultiplyColor") == 0xffffffffu));
+		MaterialSurface surface;
+		REQUIRE(Evaluate(d, surface));
+		CHECK(IsNear(surface.m_BaseMetalness, 0.8f));
+	}
+	{
+		const std::string text = "<materialx version=\"1.39\"><normal name=\"toDot\" type=\"vector3\" />" + dot;
+		MaterialDescription d;
+		Report report;
+		REQUIRE(ImportMaterialX(text, Catalog(), {}, d, report));
+		CHECK(HasMessage(report, Severity::WARNING, "normal 'toDot': no space input"));
+	}
 }
 
 TEST_CASE("CatalogueCarriesTheMaterialXMapping")

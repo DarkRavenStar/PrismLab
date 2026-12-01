@@ -17,6 +17,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 DUMP_FOLDER_NAME = "wsl-crashes"
@@ -70,6 +71,10 @@ def judge_step(folder, before, prefixes, code, label, reported=None, noted=None)
     prefixes = (prefixes,) if isinstance(prefixes, str) else tuple(prefixes)
     own, kept = [], []
     names, unreadable = scan_dumps(folder)
+    time.sleep(1)  # WSL may publish the dump just after the process exits.
+    later_names, later_unreadable = scan_dumps(folder)
+    names.update(later_names)
+    unreadable = unreadable or later_unreadable
     new = names - before
     before.update(new)
     for name in sorted(new):

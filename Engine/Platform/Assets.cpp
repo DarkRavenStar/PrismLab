@@ -120,7 +120,7 @@ namespace platform
 			--rootLength; // one separator is added below
 		}
 		const std::size_t pathLength = std::strlen(path);
-		const bool hasRoot = rootLength > 0;
+		const bool hasRoot = rootLength > 0 || root[0] == '/' || root[0] == '\\';
 		const std::size_t needed = rootLength + (hasRoot ? 1 : 0) + pathLength + 1;
 		if (needed > outputCapacity)
 		{
@@ -129,7 +129,7 @@ namespace platform
 		std::size_t position = 0;
 		if (hasRoot)
 		{
-			std::memcpy(output, root, rootLength);
+			std::memcpy(output, root, rootLength); // nothing to copy when the root is the separator itself
 			position = rootLength;
 			output[position++] = '/';
 		}
@@ -365,7 +365,15 @@ namespace platform
 			CloseAsset(asset);
 			return PlatformStatus::OUT_OF_MEMORY;
 		}
-		bytes.resize(static_cast<std::size_t>(asset.m_SizeBytes));
+		try
+		{
+			bytes.resize(static_cast<std::size_t>(asset.m_SizeBytes));
+		}
+		catch (...)
+		{
+			CloseAsset(asset);
+			return PlatformStatus::OUT_OF_MEMORY;
+		}
 		u64 bytesRead = 0;
 		const PlatformStatus read = ReadAsset(asset, 0, std::span<u8>(bytes.data(), bytes.size()), bytesRead);
 		CloseAsset(asset);

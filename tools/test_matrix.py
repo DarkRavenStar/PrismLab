@@ -38,6 +38,7 @@ import argparse
 import importlib.util
 import os
 import shlex
+import shutil
 import sys
 import tempfile
 import time
@@ -111,6 +112,11 @@ def run_row(name, rows, preset, jobs, dry_run, toolchains, info):
         cache_file = memory_cap_cache_path() if dry_run else write_memory_cap_cache(tool_common.load_tool("test_memory_cap").DEFAULT_LIMIT_MB)
     print("== row " + name + ": " + what, flush=True)
     log_path = MATRIX_BUILD_ROOT / (name + ".log")
+    build_dir = MATRIX_BUILD_ROOT / name
+    if not dry_run and build_dir.exists():
+        if build_dir.resolve().parent != MATRIX_BUILD_ROOT.resolve():
+            raise SystemExit(f"test_matrix.py: refusing to clear {build_dir}")
+        shutil.rmtree(build_dir)
     for step, command in row_steps(name, extra_args, preset, jobs, cache_file):
         print("== " + name + " " + step + ": " + " ".join(command), flush=True)
         if dry_run:

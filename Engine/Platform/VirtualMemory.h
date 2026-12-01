@@ -52,7 +52,8 @@ namespace platform
 	// Releases the whole reservation (committed pages included).
 	[[nodiscard]] PlatformStatus ReleaseAddressSpace(VirtualRegion& region);
 
-	// Maps a whole file read-only. NOT_FOUND when it does not exist; a zero-length file maps to an empty view.
+	// Maps a whole file read-only. NOT_FOUND when it does not exist; a zero-length file maps to an empty view. The mapping
+	// does not prevent another process from truncating or replacing it; callers must keep the file stable while reading.
 	[[nodiscard]] PlatformStatus MapFileReadOnly(const char* path, MappedFile& file);
 
 	void UnmapFile(MappedFile& file);

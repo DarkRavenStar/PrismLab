@@ -65,6 +65,10 @@ def selftest():
 def run_preset(toolchains, preset, log_dir):
     """Returns (ok, summary line)."""
     info = toolchains.resolve(preset)
+    if "tsan" not in preset:
+        info.setdefault("env", {})["ASAN_OPTIONS"] = ASAN_ENV.split("=", 1)[1]
+    else:
+        info.setdefault("env", {})["TSAN_OPTIONS"] = TSAN_ENV.split("=", 1)[1]
     steps = [
         ("configure", "configure", ["cmake", "--preset", preset]),
         ("build", "build", ["cmake", "--build", "--preset", preset]),

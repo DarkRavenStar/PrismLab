@@ -29,6 +29,7 @@ import time
 
 IS_WINDOWS = os.name == "nt"
 POLL_SECONDS = 0.05
+LOOKUP_JOIN_SECONDS = 30  # longest wait for one command-line lookup when the watch ends
 WSLG_PROCESS_NAMES = ("msrdc.exe", "wslg.exe")  # WSLg shows Linux windows through these on the Windows desktop
 EXIT_CULPRIT = 99
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -249,6 +250,7 @@ class WindowWatcher:
         self.culprits = []
         self._stop = threading.Event()
         self._thread = None
+        self._lookups = []  # threads that fill in the command line of a culprit
         self._known = set()
         self._has_wsl_child = False  # a wsl.exe below root_pid was seen: only then does a WSLg window count
         # pid -> parent pid of every process seen below root_pid; survives the child exiting (its own children may live on),
@@ -269,6 +271,9 @@ class WindowWatcher:
             self._stop.set()
             self._thread.join()
             self._poll()  # one last look
+        for lookup in self._lookups:
+            lookup.join(LOOKUP_JOIN_SECONDS)
+        self._lookups = []
         return self.culprits
 
     def _run(self):
@@ -277,6 +282,7 @@ class WindowWatcher:
             self._stop.wait(self.interval)
 
     def _poll(self):
+        windows = visible_windows()
         table = process_table()
         for pid in [p for p, parent in self._children.items()
                     if p != self.root_pid and p in table and table[p][0] != parent]:
@@ -285,7 +291,7 @@ class WindowWatcher:
         self._children = descendants_of(table, self.root_pid, self._children, self._started, creation_time)
         if any(name.lower() in WSL_LAUNCHER_NAMES for pid, (_, name) in table.items() if pid in self._children):
             self._has_wsl_child = True
-        for hwnd, (pid, title, klass, width, height) in visible_windows().items():
+        for hwnd, (pid, title, klass, width, height) in windows.items():
             if hwnd in self._known:
                 continue
             self._known.add(hwnd)
@@ -293,11 +299,14 @@ class WindowWatcher:
             kind = classify_window(pid, name, table, self._children, self._has_wsl_child, title)
             event = {"time": time.strftime("%H:%M:%S"), "pid": pid, "process": name, "title": title, "class": klass,
                      "size": f"{width}x{height}", "foreground": foreground_pid() == pid,
-                     "descendant": kind == "descendant", "wslg": kind == "wslg",
-                     "command": command_line(pid) if kind != "other" else ""}
+                     "descendant": kind == "descendant", "wslg": kind == "wslg", "command": ""}
             self.events.append(event)
             if kind != "other":
                 self.culprits.append(event)
+                lookup = threading.Thread(target=lambda row=event, process_id=pid: row.update(command=command_line(process_id)),
+                                          daemon=True)
+                self._lookups.append(lookup)
+                lookup.start()
 
 
 def format_event(event):

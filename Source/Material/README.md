@@ -76,7 +76,7 @@ Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material
 `HlslBackend.cpp` writes the same arithmetic:
 
 - Division by zero gives 0.
-- `pow` clamps the base to >= 0.
+- `pow` clamps the base to >= 0, and an exponent of 0 gives 1.
 - Normalising a zero vector gives zero.
 
 GPU results can therefore be compared with the interpreter. The renderer tests do this with golden images.
@@ -103,7 +103,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 - Textures: each material has four Texture2D + sampler pairs in fragment set 2.
   The renderer's layout is in [../Render/MaterialProgram.h](../Render/MaterialProgram.h).
   `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE`, with `m_Immediate` = slot and one f2 argument. It is emitted as `prism_texture(slot, uv).xyz`.
-  Its `slot` input (0..3, clamped) is read at compile time: never a parameter, a link is `NOT_CONSTANT`, changing it changes the text and recompiles.
+  Its `slot` input (0..3, clamped) is read at compile time: never a parameter, a link is `NOT_CONSTANT`, infinity or NaN is `NON_FINITE_CONSTANT`, changing it changes the text and recompiles.
   The slots are `Texture2D g_Texture0..3 : register(t0..t3, space2)` with `SamplerState g_Sampler0..3 : register(s0..s3, space2)` (combined image samplers in SPIR-V).
   `EmitHlsl` leaves them out by default, because the renderer puts its own declarations ahead of the text.
   `HlslOptions::m_DeclareTextures = true` adds the same block, guarded by `PRISMLAB_TEXTURE_SLOTS_DECLARED`.
@@ -130,7 +130,7 @@ material::ShaderServiceDestroy(service);
   Two users of one service therefore never share a result slot, whatever numbers they use.
 - A new `SubmitShader` for the same key and target supersedes the older one.
   Queued requests are dropped. A running DXC child process is terminated (polled every 2 ms); a running in-process compile finishes and its result is discarded.
-- Cache key: DXC binary (size and time), target, profile, entry, HLSL text.
+- Cache key: DXC binary (size and time), in process or child process, target, for DXIL the signing `dxil.dll` (size and time), profile, entry, HLSL text.
   Without a cache folder, Linux and Android make a new private folder (`mkdtemp`, mode 0700) under the user's cache folder for DXC's temporary files and remove it at destroy.
   The cache is in memory plus `<m_CacheDirectory>/<hash>.dxil|.spv`. A hit completes inside `SubmitShader`.
 - DXC compiles in this process by default.
@@ -215,15 +215,16 @@ A new form needs a case in the writer and the reader.
 |---|---|---|
 | `Value`, `Rgb` | `constant` (float, color3) | |
 | `TextureCoordinate` | `texcoord` (vector2, index 0) | other indices read set 0 with a warning |
-| `GeometryNormal`, `ViewDirection` | `normal`, `viewdirection` (vector3, space world) | model and object space read as world with a warning |
+| `GeometryNormal` | `normal` (vector3, space world) | model and object space read as world with a warning, and so does a `normal` without `space` (MaterialX's default is object) |
+| `ViewDirection` | `viewdirection` (vector3, space world) times -1 | MaterialX points from the eye to the surface, PrismLab to the camera: written as a `viewdirection` named `<node>__raw` and a `multiply` (vector3 by float -1) with the node's name; a `viewdirection` read without that multiply gets a `MultiplyColor` by -1 |
 | `Add`, `Subtract`, `Multiply`, `Divide`, `Power` | `add`, `subtract`, `multiply`, `divide`, `power` (float) | `in1`, `in2` |
 | `Mix`, `MixColor` | `mix` (float, color3) | `a` = `bg`, `b` = `fg`, `factor` = `mix` |
 | `MultiplyColor` | `multiply` (color3) | a float second operand is read too |
 | `Clamp` | `clamp` (float) with `low` 0, `high` 1 | other ranges warn and import as [0, 1] |
 | `DotProduct`, `Normalize`, `CombineXyz` | `dotproduct`, `normalize`, `combine3` | |
 | `SeparateXyz` | `separate3` (multioutput `outx`, `outy`, `outz`) | |
-| `ImageTexture` | `image` (color3) | file `prismlab-slot-<n>.png` = texture slot n; `texcoord` = `multiply` (vector2 by float) of uv and scale, a helper named `<node>__uvscale`, folded back on import; foreign file names get slots 0..3 in order of appearance (INFO line, a 5th distinct file warns); non-periodic address modes and `closest` filtering warn |
-| `CheckerTexture` | `checkerboard` (color3) | `color1` 0.2, `color2` 0.8, `uvtiling` = (scale, scale); other colours or offsets warn and are ignored |
+| `ImageTexture` | `image` (color3) | file `prismlab-slot-<n>.png` = texture slot n; `texcoord` = `multiply` (vector2 by float) of uv and scale, a helper named `<node>__uvscale`, folded back on import; other file names get the slots no `prismlab-slot-<n>` file names, in order of appearance (INFO line; one that finds none shares slot 3 with a warning; an image without a file name reads slot 0 with a warning); non-periodic address modes and `closest` filtering warn |
+| `CheckerTexture` | `checkerboard` (color3) | `color1` 0.8, `color2` 0.2 (`color2` is the tile at the origin), `uvtiling` = (scale, scale); other or absent colours (MaterialX: white and black) and offsets warn and are ignored; without a `texcoord` a `TextureCoordinate` node is added |
 | `Fresnel` | `prism_fresnel`: a `nodedef` plus a `nodegraph` of standard nodes written into the file | Schlick term: `f0 + (1 - f0) * (1 - clamp(dot(n, v), 0, 1))^5`, `f0 = ((ior - 1) / (ior + 1))^2` |
 | `OpenPbrSurface` | `open_pbr_surface` | `base_color`, `base_metalness`, `specular_roughness`, `specular_ior`, `emission_color` (with `emission_luminance` 1: the nodedef default is 0), `geometry_opacity`, `geometry_normal` (omitted when unlinked) |
 | `MaterialOutput` | `surfacematerial` | its `surfaceshader` input |
@@ -234,26 +235,29 @@ A new form needs a case in the writer and the reader.
   A colour or vector feeding a float input gets a `SeparateXyz` and a warning. PrismLab's graph does not allow this link.
 - Attribute defaults of unlinked `uv`, `normal` and `view` become helper nodes named `<node>__attr_<name>` where MaterialX needs a connection.
   The importer treats those as unlinked.
+  The helper of `view` is the `multiply` by -1 over a `viewdirection` named `<node>__attr_view_raw`.
 - Node names are `<Type>_<index>`.
   The order of the nodes in the file is the order in the graph, so a PrismLab file imports back to the same indices.
   `xpos` / `ypos` carry the canvas position divided by 200.
 - Import maps two shaders onto `OpenPbrSurface`:
   - `standard_surface`: `base` x `base_color`, `metalness`, `specular_roughness`, `specular_IOR`, `emission` x `emission_color`, `normal`, and `opacity` as colour.
-  - `gltf_pbr`: `base_color`, `metallic`, `roughness`, `ior`, `emissive` x `emissive_strength`, `normal`, `alpha`.
+  - `gltf_pbr`: `base_color`, `metallic`, `roughness`, `ior`, `emissive` x `emissive_strength`, `normal`, and the opacity its `alpha_mode` makes of `alpha`.
+    OPAQUE (the default) gives 1, MASK compares a constant `alpha` with `alpha_cutoff`, BLEND takes `alpha`.
+    A linked `alpha` under MASK, or a linked `alpha_mode`, warns and takes `alpha`.
   - A weight of 1 or 0, or a constant weight on a constant colour, is folded. Otherwise it becomes a `MultiplyColor` node.
   - Absent inputs take the default of that shader's nodedef, not PrismLab's.
   Inputs of any of the three shaders that PrismLab has no socket for (coat, fuzz, transmission, ...) warn unless they are a `*_weight` of 0.
 - A file with several materials imports the first one, or the one named in `ImportOptions::m_MaterialName`.
+  A name the file does not have is an error, also when there is only one material.
   It imports the nodes that material uses and says which were left.
-  A file without a `surfacematerial` gets a `MaterialOutput`.
+  A file without a `surfacematerial` offers its surface shaders the same way, and the chosen one gets a `MaterialOutput`.
+  The import fails with an ERROR when no mapped surface shader feeds the material's `surfaceshader` input.
   Nodes inside plain `nodegraph` elements are read, through `nodegraph` + `output` connections.
   Nodegraphs that implement a `nodedef`, `interfacename` inputs and `xi:include` are not followed. A warning appears where something refers to them.
 - The writer and reader agree on every fixture, and the interpreter results match after a round trip.
   The output has not been loaded into another MaterialX tool.
-  Three points are assumed and not checked against MaterialX's own sources:
-  - Which of `checkerboard`'s two colours is the tile at the origin. The code assumes `color1`.
-  - The direction of `viewdirection`. The code assumes surface to eye.
-  - `convert` from float to vector2.
+  The colour order of `checkerboard` and the direction of `viewdirection` follow MaterialX's own node definitions (`stdlib_ng.mtlx`, `nprlib`).
+  One point is assumed and not checked against them: `convert` from float to vector2.
 
 Command line ([../Cli/main.cpp](../Cli/main.cpp)):
 
@@ -283,13 +287,13 @@ The service starts no thread of its own.
   - The library boundary: escaping, malformed text, a foreign root, a tree deeper than the library allows, `xi:include` and duplicate names, a 1.38 file upgraded.
   - Every dropped input, output name, texture slot and duplicate name is reported, and what is kept round-trips without warnings.
   - The catalogue built from the records, and bad records.
-  - The interpreter against hand-computed values: every node kind, baked and parameter mode, before and after optimisation.
+  - The interpreter against hand-computed values: a graph of most node kinds in baked and parameter mode, before and after optimisation, and a second graph for the other math nodes.
   - Folding, CSE and DCE counts.
   - Parameter edit without recompile, and source mapping.
   - Malformed graphs: no output, two outputs, unlinked surface input, unknown kind, wrong sockets, type mismatch and cycle.
-  - Textures: the sampler by hand, slot 2 bound alone, empty slots white, the slot clamped and never a parameter, and a linked slot rejected.
+  - Textures: the sampler by hand, slot 2 bound alone, empty slots white, the slot clamped and never a parameter, and a linked or non-finite slot rejected.
   - Golden IR and HLSL in [Tests/Golden](Tests/Golden). `MATERIAL_UPDATE_GOLDEN=1` rewrites them. Review the diff.
-  - DXC compiles of DXIL and SPIR-V, memory and disk cache, and last known good after a broken compile.
+  - DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, and a cache key that names the compile path and the DXIL signer.
   - A burst of six superseding edits, and a textured material with its own declarations.
   - The DXC tests are skipped with a message when DXC is not found, for example in WSL.
 - `prismlab_material_bench` ([Bench/MaterialBench.cpp](Bench/MaterialBench.cpp)), Release, MSVC 19.40, 2026-11-01:
@@ -302,6 +306,7 @@ The service starts no thread of its own.
 
 DXC (Vulkan SDK 1.4.321.1) for the 200-node material: 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3.
 These 2026-11-01 times include the child process start.
+The benchmark's output line names the path it timed.
 The in-process path and its split of start-up from compile time are in [BENCHMARKS.md](BENCHMARKS.md).
 The compiler front end is negligible next to DXC.
 The cache and the parameter slots are what keep editing interactive.

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- gltf_pbr: metallic-roughness with emissive strength and alpha; occlusion has no equivalent. -->
+<!-- gltf_pbr: metallic-roughness with emissive strength and blended alpha (alpha_mode 2); occlusion has no equivalent. -->
 <materialx version="1.39">
   <gltf_pbr name="SR_gltf" type="surfaceshader">
     <input name="base_color" type="color3" value="0.9, 0.1, 0.1" />
@@ -8,6 +8,7 @@
     <input name="emissive" type="color3" value="0.1, 0.2, 0.3" />
     <input name="emissive_strength" type="float" value="2" />
     <input name="alpha" type="float" value="0.8" />
+    <input name="alpha_mode" type="integer" value="2" />
     <input name="occlusion" type="float" value="0.5" />
   </gltf_pbr>
   <surfacematerial name="M_gltf" type="material">

@@ -3,10 +3,16 @@
 // walks real models from a local clone of Khronos' glTF-Sample-Assets when the environment variable PRISMLAB_GLTF_SAMPLES names
 // its "Models" folder; without it that test prints a note and passes (the assets are never committed).
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 #include <string>
 
 #include "doctest/doctest.h"
@@ -431,10 +437,17 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 {
 	// model/scene.gltf names "../secret.png": a downloaded file must not make the importer read files outside its own folder
 	// (on Windows a "//host/share" path would even open a network connection with the user's credentials).
-	const std::filesystem::path root = std::filesystem::temp_directory_path() / "prismlab_gltf_uri_test";
+#ifdef _WIN32
+	const int processId = _getpid();
+#else
+	const int processId = getpid();
+#endif
+	const std::filesystem::path root = std::filesystem::temp_directory_path() /
+		("prismlab_gltf_uri_test_" + std::to_string(processId) + "_" +
+		 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 	std::error_code error;
-	std::filesystem::remove_all(root, error);
-	std::filesystem::create_directories(root / "model", error);
+	const bool directoriesCreated = std::filesystem::create_directories(root / "model", error);
+	CHECK(directoriesCreated);
 	const auto writeFile = [](const std::filesystem::path& path, const void* bytes, size_t size)
 	{
 		std::FILE* file = std::fopen(path.string().c_str(), "wb");
