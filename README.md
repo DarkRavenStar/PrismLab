@@ -21,11 +21,13 @@ python -I tools/check.py --fast
 ```
 
 `check.py --fast` configures, builds and tests the `msvc` preset, starts the editor headless once, and prints a table of the results.
+A test result marked `PASS+nSKIP` means GPU tests were skipped; require them with `python -I tools/check.py --fast --require gpu,dxc` on Windows with DXC (from the Vulkan SDK or `PRISMLAB_DXC`) and a suitable Vulkan 1.3 or Direct3D 12 GPU ([troubleshooting](docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
 Then start the editor:
 
 ```powershell
 build/msvc/bin/Debug/prismlab_editor.exe --scene pbr
 ```
+The live GPU preview needs a working GPU and DXC; otherwise the editor shows a CPU placeholder ([troubleshooting](docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
 
 Or build by hand: `tools\vsdev.cmd` loads the Visual Studio environment and runs the command given after it, from any shell:
 
@@ -62,7 +64,7 @@ It leads to:
 - **Material compiler** (`Source/Material`): turns the node graph into HLSL.
   It folds constants and removes common subexpressions and dead code.
   A CPU interpreter checks the generated shader.
-- **MaterialX interchange** (`Source/Material`): import and export of MaterialX 1.39 `.mtlx` files, with `open_pbr_surface` as the surface node.
+- **MaterialX subset interchange** (`Source/Material`): import and export of a supported subset of MaterialX 1.39 `.mtlx` files, with `open_pbr_surface` as the surface node ([mapping and limits](Source/Material/README.md#node-mapping)).
   `standard_surface` and `gltf_pbr` files are read too.
   The official MaterialX library reads, validates and writes the files; nodes, inputs and outputs that have no mapping are listed in the import report as warnings.
   Use the File menu in the editor, or `prismlab_cli --import-mtlx` / `--export-mtlx` on the command line.

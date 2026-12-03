@@ -5,17 +5,27 @@
 #
 # The build folder is one made with the ohos-x86_64 preset and -DPRISMLAB_BUILD_APPS=ON;
 # this tool does not build. A cross build compiles no shaders: --shaders names the shaders folder of a desktop build.
+#   python -I tools/ohos.py app --build <build folder> --shaders <folder> [--panel NAME] [--instance N] [--out <folder>] [--keep-running]
+#
+# `app` packs the editor built with -DPRISMLAB_OHOS_APP=ON into an app (SDL's OpenHarmony project template), signs it,
+# installs and starts it, and saves the guest's screen. With --instance N it uses its own emulator (port 55555+N) and leaves
+# any other one alone. It also needs:
+#   PRISMLAB_DEVECO            DevEco Studio's folder (hvigor, node, Java); its first run fetches pnpm from the npm registry
+#   PRISMLAB_OHOS_SIGNER       a Python script run as: <script> sign --hap <unsigned> --bundle <name> --out <signed>
+#   PRISMLAB_OHOS_SWIFTSHADER  optional OpenHarmony SwiftShader library packaged as libvk_swiftshader.so
+#
 # A running emulator on the connect address is used and left running. Otherwise one is started without a window and shut
 # down at the end. Nothing is typed or clicked in the guest. Every command has a time limit.
 #
 # Settings (environment variables, or the "prismlab-local" preset of CMakeUserPresets.json):
 #   PRISMLAB_OHOS_EMULATOR     the emulator's launcher script (Oniro's run.sh); edit a copy so it listens on loopback only
-#   PRISMLAB_OHOS_SWIFTSHADER  libvk_swiftshader.so built with the OpenHarmony NDK
+#   PRISMLAB_OHOS_SWIFTSHADER  optional libvk_swiftshader.so built with the OpenHarmony NDK; app --panel NAME opens a panel
 #   PRISMLAB_QEMU_DIR          folder of qemu-system-x86_64, when it is not on PATH
 #   PRISMLAB_BASH              the bash that runs the launcher, when it is not the one found
 #   OHOS_SDK_NATIVE            the OpenHarmony SDK's native folder, when toolchains.py does not find it
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -29,6 +39,14 @@ import toolchains  # noqa: E402
 
 CONNECT_ADDRESS = "127.0.0.1:55555"
 GUEST_ROOT = "/data/local/tmp/prismlab"
+FIRST_PORT = 55555
+BUNDLE = "com.example.prismlab"
+APP_MEMORY = "4096M"
+APP_RESOLUTION = "1280x720"
+PACK_LIMIT_SECONDS = 900
+START_ATTEMPTS = 6
+START_WAIT_SECONDS = 45  # right after boot the lock screen refuses to start apps
+DRAW_WAIT_SECONDS = 90   # software emulation: the first frames take a while
 EMULATOR_ARGUMENTS = ["-a", "tcg", "-m", "6144M", "--headless"]
 EMULATOR_LIMIT_SECONDS = 3000  # the emulator ends by itself after this, even if this tool is killed
 BOOT_LIMIT_SECONDS = 900
@@ -58,8 +76,9 @@ def required_path(variable):
 
 
 class Device:
-    def __init__(self, hdc):
+    def __init__(self, hdc, address=CONNECT_ADDRESS):
         self.hdc = str(hdc)
+        self.address = address
 
     def call(self, *arguments, limit=COMMAND_LIMIT_SECONDS, folder=None):
         """Output of one hdc command, or "" when it did not answer in time."""
@@ -71,19 +90,19 @@ class Device:
         return result.stdout + result.stderr
 
     def shell(self, command, limit=COMMAND_LIMIT_SECONDS):
-        return self.call("-t", CONNECT_ADDRESS, "shell", command, limit=limit)
+        return self.call("-t", self.address, "shell", command, limit=limit)
 
     def booted(self):
-        self.call("tconn", CONNECT_ADDRESS, limit=30)
+        self.call("tconn", self.address, limit=30)
         return self.shell("param get bootevent.boot.completed", limit=30).strip() == "true"
 
     def send(self, local, guest):
-        output = self.call("-t", CONNECT_ADDRESS, "file", "send", str(local), guest)
+        output = self.call("-t", self.address, "file", "send", str(local), guest)
         if "FileTransfer finish" not in output:
             fail(f"could not send {local}: {output.strip()}")
 
 
-def start_emulator(device, log_path):
+def start_emulator(device, log_path, arguments=EMULATOR_ARGUMENTS):
     launcher = required_path("PRISMLAB_OHOS_EMULATOR")
     bash = os.environ.get("PRISMLAB_BASH")
     if not bash and os.name == "nt" and shutil.which("git"):
@@ -94,7 +113,7 @@ def start_emulator(device, log_path):
     environment = dict(os.environ)
     if environment.get("PRISMLAB_QEMU_DIR"):
         environment["PATH"] = environment["PRISMLAB_QEMU_DIR"] + os.pathsep + environment["PATH"]
-    command = [bash, "-c", f'timeout {EMULATOR_LIMIT_SECONDS} bash "$0" "$@"', launcher.as_posix(), *EMULATOR_ARGUMENTS]
+    command = [bash, "-c", f'timeout {EMULATOR_LIMIT_SECONDS} bash "$0" "$@"', launcher.as_posix(), *arguments]
     with open(log_path, "wb") as log:
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=environment)
     print(f"starting the emulator (log: {log_path}); software emulation boots in several minutes", flush=True)
@@ -180,7 +199,7 @@ def run(options):
             image.unlink(missing_ok=True)  # never report an image left by an earlier run
             with tempfile.TemporaryDirectory(dir=out) as received:
                 # hdc takes a plain file name relative to its working folder.
-                device.call("-t", CONNECT_ADDRESS, "file", "recv", f"{GUEST_ROOT}/out/{image.name}", image.name,
+                device.call("-t", device.address, "file", "recv", f"{GUEST_ROOT}/out/{image.name}", image.name,
                             folder=received)
                 if (Path(received) / image.name).is_file():
                     (Path(received) / image.name).replace(image)
@@ -193,6 +212,156 @@ def run(options):
     return 1 if failures else 0
 
 
+def find_one(folder, name):
+    path = next((p for p in folder.rglob(name) if p.is_file()), None)
+    if not path:
+        fail(f"no {name} under {folder}")
+    return path
+
+
+def pack(build, shaders, sdk, work, panel=None):
+    """Makes the unsigned app package from SDL's project template and the built editor; returns its path."""
+    deveco = required_path("PRISMLAB_DEVECO")
+    # The SDL sources the build used, from its CMake cache.
+    cache = build / "CMakeCache.txt"
+    found = re.search(r"^SDL3_SOURCE_DIR:\w+=(.+)$", cache.read_text(errors="replace"), re.M) if cache.is_file() else None
+    template = Path(found[1].strip() if found else tool_common.ROOT / "thirdparty" / "sdl") / "openharmony-project"
+    if not template.is_dir():
+        fail(f"{template} is missing (is {build} a build folder? python -I tools/deps.py init)")
+    project = work / "project"
+    shutil.rmtree(project, ignore_errors=True)
+    shutil.copytree(template, project, ignore=shutil.ignore_patterns("CMakeLists.txt", "ohosTest", "test", "mock",
+                                                                     "oh-package-lock.json5", "entrybackupability"))
+
+    def write(name, text):
+        (project / name).write_text(text, encoding="utf-8")
+
+    def rewrite(name, pattern, replacement):
+        path = project / name
+        path.write_text(re.sub(pattern, replacement, path.read_text(encoding="utf-8")), encoding="utf-8")
+
+    api = re.search(r'"apiVersion"\s*:\s*"(\d+)"', (sdk.parent / "toolchains" / "oh-uni-package.json").read_text())[1]
+    write("oh-package.json5", '{ "modelVersion": "5.0.0", "dependencies": {} }\n')
+    write("hvigor/hvigor-config.json5", '{ "modelVersion": "5.0.0", "dependencies": {} }\n')
+    write("build-profile.json5", f"""{{ "app": {{ "products": [ {{ "name": "default", "compileSdkVersion": {api},
+  "compatibleSdkVersion": {api}, "targetSdkVersion": {api}, "runtimeOS": "OpenHarmony" }} ], "buildModeSet": [ {{ "name": "debug" }} ] }},
+  "modules": [ {{ "name": "entry", "srcPath": "./entry", "targets": [ {{ "name": "default", "applyToProducts": ["default"] }} ] }} ] }}
+""")
+    write("entry/build-profile.json5", '{ "apiType": "stageMode", "buildOption": {}, "targets": [ { "name": "default" } ] }\n')
+    write("AppScope/app.json5", f"""{{ "app": {{ "bundleName": "{BUNDLE}", "vendor": "example", "versionCode": 1000000,
+  "versionName": "1.0.0", "icon": "$media:layered_image", "label": "$string:app_name" }} }}
+""")
+    module = "entry/src/main/module.json5"
+    text = (project / module).read_text(encoding="utf-8")
+    write(module, text[:text.index('"extensionAbilities"')].rstrip().rstrip(",") + "\n  }\n}\n")
+    rewrite(module, r'"deviceTypes": \[[^\]]*\]', '"deviceTypes": ["default"]')
+    rewrite(module, r'"orientation": "[a-z_]*"', '"orientation": "landscape"')
+    for strings in project.rglob("string.json"):
+        strings.write_text(strings.read_text(encoding="utf-8").replace("SDL App", "PrismLab"), encoding="utf-8")
+    types = project / "entry/src/main/cpp/types/libSDL3"
+    # The template's type declaration lags its own ArkTS (3 arguments declared, 5 passed).
+    rewrite("entry/src/main/cpp/types/libSDL3/Index.d.ts", r"provideArkTSObjects[^;]*;",
+            "provideArkTSObjects: (...values: Object[]) => void;")
+    shutil.copytree(types, project / "entry/oh_modules/libSDL3.so")
+    write("entry/oh-package.json5", '{ "name": "entry", "version": "1.0.0", '
+                                    '"dependencies": { "libSDL3.so": "file:./src/main/cpp/types/libSDL3" } }\n')
+    libraries = project / "entry/libs/x86_64"
+    libraries.mkdir(parents=True)
+    main_library = find_one(build, "libmain.so")
+    strip = sdk / "llvm" / "bin" / ("llvm-strip.exe" if os.name == "nt" else "llvm-strip")
+    for source in (main_library, find_one(build, "libSDL3.so"), sdk / "llvm/lib/x86_64-linux-ohos/libc++_shared.so"):
+        subprocess.run([str(strip), "-o", str(libraries / source.name), str(source)], check=True,
+                       timeout=COMMAND_LIMIT_SECONDS)
+    swiftshader = os.environ.get("PRISMLAB_OHOS_SWIFTSHADER")
+    if swiftshader and Path(swiftshader).is_file():
+        subprocess.run([str(strip), "-o", str(libraries / "libvk_swiftshader.so"), swiftshader], check=True,
+                       timeout=COMMAND_LIMIT_SECONDS)
+    for folder in ("fonts", "tours"):
+        shutil.copytree(main_library.parent / folder, project / "entry/src/main/resources/rawfile" / folder)
+    shutil.copytree(shaders, project / "entry/src/main/resources/rawfile/shaders")
+    if panel:
+        write("entry/src/main/resources/rawfile/arguments.txt", f"--app.open-panel\n{panel}\n")
+
+    # hvigor wants the SDK as <base>/<api level>/; a link gives that layout and is removed again right after.
+    base = work / "sdk"
+    base.mkdir(exist_ok=True)
+    link = base / api
+    if not link.exists():
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(sdk.parent), str(link))
+        else:
+            link.symlink_to(sdk.parent, target_is_directory=True)
+    environment = dict(os.environ, OHOS_BASE_SDK_HOME=str(base), NODE_HOME=str(deveco / "tools/node"),
+                       JAVA_HOME=str(deveco / "jbr"))
+    environment.pop("DEVECO_SDK_HOME", None)
+    environment["PATH"] = os.pathsep.join([str(deveco / "tools/node"), str(deveco / "jbr/bin"), environment["PATH"]])
+    command = [str(deveco / "tools/node" / ("node.exe" if os.name == "nt" else "node")),
+               str(deveco / "tools/hvigor/bin/hvigorw.js"), "assembleHap", "--mode", "module", "-p", "product=default",
+               "--no-daemon"]
+    try:
+        result = subprocess.run(command, cwd=project, env=environment, capture_output=True, text=True, errors="replace",
+                                stdin=subprocess.DEVNULL, timeout=PACK_LIMIT_SECONDS)
+    finally:
+        os.rmdir(link) if os.name == "nt" else link.unlink()
+    hap = next(project.rglob("*-unsigned.hap"), None)
+    if result.returncode or not hap:
+        print("\n".join((result.stdout + result.stderr).splitlines()[-40:]))
+        fail("packing the app failed")
+    return hap
+
+
+def app(options):
+    sdk = toolchains.find_ohos()
+    if not sdk:
+        fail("OpenHarmony SDK not found (set OHOS_SDK_NATIVE)")
+    signer = required_path("PRISMLAB_OHOS_SIGNER")
+    build = Path(options.build).resolve()
+    out = Path(options.out).resolve() if options.out else build / "ohos-app"
+    out.mkdir(parents=True, exist_ok=True)
+    shaders = Path(options.shaders).resolve()
+    if not any(shaders.glob("*.spv")):
+        fail(f"no compiled shaders in {shaders}")
+    unsigned = pack(build, shaders, sdk, out, options.panel)
+    signed = out / "prismlab-signed.hap"
+    signed.unlink(missing_ok=True)
+    subprocess.run([sys.executable, "-I", str(signer), "sign", "--hap", str(unsigned), "--bundle", BUNDLE, "--out",
+                    str(signed)], check=True, stdin=subprocess.DEVNULL, timeout=PACK_LIMIT_SECONDS)
+
+    port = FIRST_PORT + options.instance
+    device = Device(sdk.parent / "toolchains" / ("hdc.exe" if os.name == "nt" else "hdc"), f"127.0.0.1:{port}")
+    process = None
+    if not device.booted():
+        arguments = ["-a", "tcg", "-m", APP_MEMORY, "--headless", "-r", APP_RESOLUTION]
+        if options.instance:
+            arguments += ["--instance", str(options.instance)]
+        process = start_emulator(device, out / "emulator.log", arguments)
+    try:
+        output = device.call("-t", device.address, "install", "-r", signed.name, folder=signed.parent)
+        print(output.strip())
+        if "successfully" not in output:
+            return 1
+        device.shell("power-shell wakeup; power-shell setmode 602")
+        device.shell(f"aa force-stop {BUNDLE}")
+        for _ in range(START_ATTEMPTS):
+            output = device.shell(f"aa start -a EntryAbility -b {BUNDLE}")
+            print(output.strip())
+            if "successfully" in output:
+                break
+            time.sleep(START_WAIT_SECONDS)
+        time.sleep(DRAW_WAIT_SECONDS)
+        running = device.shell(f"pidof {BUNDLE}").strip()
+        screen = out / "screen.jpeg"
+        screen.unlink(missing_ok=True)
+        device.shell("rm -f /data/local/tmp/screen.jpeg; snapshot_display -f /data/local/tmp/screen.jpeg")
+        device.call("-t", device.address, "file", "recv", "/data/local/tmp/screen.jpeg", screen.name, folder=out)
+        print(f"app process: {running or 'NOT RUNNING'}; screen: {screen if screen.is_file() else 'NOT RECEIVED'}")
+        return 0 if running and screen.is_file() else 1
+    finally:
+        if process and not options.keep_running:
+            stop_emulator(device, process)
+
+
 def main():
     parser = argparse.ArgumentParser(description="prismlab_render on an x86_64 OpenHarmony emulator")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -201,7 +370,15 @@ def main():
     run_parser.add_argument("--shaders", required=True, help="shaders folder of a desktop build of the same commit")
     run_parser.add_argument("--out", help="where the rendered images go (default: <build>/ohos-images)")
     run_parser.add_argument("--keep-running", action="store_true", help="leave an emulator this run started running")
-    sys.exit(run(parser.parse_args()))
+    app_parser = commands.add_parser("app", help="pack, sign, install and start the editor app")
+    app_parser.add_argument("--build", required=True, help="ohos-x86_64 build folder made with PRISMLAB_OHOS_APP")
+    app_parser.add_argument("--shaders", required=True, help="shaders folder of a desktop build of the same commit")
+    app_parser.add_argument("--out", help="package and screen folder (default: <build>/ohos-app)")
+    app_parser.add_argument("--panel", metavar="NAME", help="open a panel at start, for example model-viewer")
+    app_parser.add_argument("--instance", type=int, default=0, help="own emulator instance, port 55555+N")
+    app_parser.add_argument("--keep-running", action="store_true", help="leave an emulator this run started running")
+    options = parser.parse_args()
+    sys.exit(app(options) if options.command == "app" else run(options))
 
 
 if __name__ == "__main__":

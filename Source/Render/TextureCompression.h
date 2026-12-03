@@ -15,6 +15,7 @@
 // Compressed results are stored in a small cache file (TextureCache.h). See README.md in this folder.
 #pragma once
 
+#include <atomic>
 #include <vector>
 
 #include "ModelAsset.h"
@@ -113,6 +114,8 @@ namespace render
 		CompressionQuality m_Quality = CompressionQuality::BALANCED;
 		// Runs the blocks of every level in parallel (chunks of BLOCK_ROWS_PER_JOB rows); nullptr = on the calling thread.
 		jobs::JobSystem* m_Jobs = nullptr;
+		// Set from any thread to give the call up: checked per mip level and per block row; the call then returns nothing.
+		const std::atomic<bool>* m_Cancel = nullptr;
 	};
 
 	constexpr u32 BLOCK_ROWS_PER_JOB = 32; // block rows per job: 128 texel rows of one level

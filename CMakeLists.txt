@@ -7,6 +7,13 @@ project(prismlab VERSION 0.1.0 LANGUAGES C CXX)
 if(OHOS)
     add_compile_definitions(_LIBCPP_ENABLE_EXPERIMENTAL)
 endif()
+# The editor as the native library of an OpenHarmony app package (tools/ohos.py app) instead of a plain executable.
+option(PRISMLAB_OHOS_APP "Build the editor as libmain.so for an OpenHarmony app package" OFF)
+if(PRISMLAB_OHOS_APP)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    # An app package carries libSDL3.so only: no versioned names, or the loader asks for libSDL3.so.0.
+    set(CMAKE_PLATFORM_NO_VERSIONED_SONAME ON)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

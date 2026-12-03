@@ -20,8 +20,8 @@
 #endif
 
 #include "SDL3/SDL.h"
-#ifdef __OHOS__
-// A plain executable on OpenHarmony (no app package yet): main stays main.
+#if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
+// A plain executable on OpenHarmony: main stays main.
 #define SDL_MAIN_HANDLED
 #endif
 #include "SDL3/SDL_main.h"
@@ -29,6 +29,9 @@
 
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
+#ifdef __ANDROID__
+#include "imgui_internal.h"
+#endif
 
 #include "App/EngineContext.h"
 #include "App/Version.h"
@@ -83,7 +86,7 @@ namespace
 	constexpr u64 SCRATCH_RESERVE_PER_ARENA = 64ull
 		<< 20; // address space per scratch arena; pages are committed as jobs use them
 	constexpr u32 RESERVED_THREAD_COUNT = 1; // the main thread is job thread 0; workers fill the other hardware threads
-#ifdef __OHOS__
+#if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
 	constexpr std::size_t PROGRAM_PATH_BYTES = 512;
 #endif
 #ifndef NDEBUG
@@ -106,6 +109,33 @@ namespace
 	constexpr float SELF_TEST_SECONDS_PER_FRAME = 1.0f / 60.0f;
 	constexpr const char* CRASH_FILE_PREFIX = "prismlab-editor-crash"; // crash files land in the preferences folder
 
+#ifdef __ANDROID__
+	// Keeps the menu bar and the dock space out from under the status and navigation bars. Call after ImGui::NewFrame
+	// and before the first window of the frame. SDL reports the safe area in window coordinates and keeps it current
+	// through rotation.
+	void ReserveSystemBars(SDL_Window* window)
+	{
+		SDL_Rect safeArea;
+		if (!SDL_GetWindowSafeArea(window, &safeArea))
+		{
+			return;
+		}
+
+		ImGuiViewportP* viewport = static_cast<ImGuiViewportP*>(ImGui::GetMainViewport());
+		const ImVec2 insetMin(
+			std::max(static_cast<float>(safeArea.x), 0.0f),
+			std::max(static_cast<float>(safeArea.y), 0.0f)
+		);
+		const ImVec2 insetMax(
+			std::max(viewport->Size.x - static_cast<float>(safeArea.x + safeArea.w), 0.0f),
+			std::max(viewport->Size.y - static_cast<float>(safeArea.y + safeArea.h), 0.0f)
+		);
+		viewport->WorkInsetMin = viewport->BuildWorkInsetMin = insetMin;
+		viewport->WorkInsetMax = viewport->BuildWorkInsetMax = insetMax;
+		viewport->UpdateWorkRect();
+	}
+
+#endif
 	// What every job worker does once, on itself, before its first job (JobSystemDesc::m_WorkerStartCallback): take the
 	// JOB_WORKER thread role (priority, core placement, the Android hint session) and register for crash reports, so a
 	// stack overflow on a worker is still written down. Counts the workers that went through here, for --smoke.
@@ -264,7 +294,7 @@ namespace
 	// The folder of the bundled files, with a trailing slash.
 	const char* ProgramFolder()
 	{
-#ifdef __OHOS__
+#if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
 		// SDL answers "assets://" here, which only an app package has; a plain executable reads beside itself.
 		static char folder[PROGRAM_PATH_BYTES];
 		const ssize_t length = readlink("/proc/self/exe", folder, sizeof(folder) - 1);
@@ -389,8 +419,53 @@ namespace
 
 int main(int argc, char** argv)
 {
-#ifdef __OHOS__
+#if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
 	SDL_SetMainReady();
+#endif
+#ifdef PRISMLAB_OHOS_APP
+	std::vector<std::string> packagedArguments;
+	std::vector<char*> packagedArgv;
+	std::size_t argumentsSize = 0;
+	if (void* arguments = SDL_LoadFile("arguments.txt", &argumentsSize))
+	{
+		const char* line = static_cast<const char*>(arguments);
+		const char* end = line + argumentsSize;
+		while (line < end)
+		{
+			const char* next = static_cast<const char*>(std::memchr(line, '\n', static_cast<std::size_t>(end - line)));
+			const char* lineEnd = next ? next : end;
+			if (lineEnd > line && lineEnd[-1] == '\r')
+			{
+				--lineEnd;
+			}
+			if (lineEnd > line)
+			{
+				packagedArguments.emplace_back(line, lineEnd);
+			}
+			line = next ? next + 1 : end;
+		}
+		SDL_free(arguments);
+		packagedArgv.reserve(static_cast<std::size_t>(argc) + packagedArguments.size());
+		for (int i = 0; i < argc; ++i)
+		{
+			packagedArgv.push_back(argv[i]);
+		}
+		for (std::string& argument : packagedArguments)
+		{
+			packagedArgv.push_back(argument.data());
+		}
+		argc = static_cast<int>(packagedArgv.size());
+		argv = packagedArgv.data();
+	}
+	// An app starts in "/", which it cannot write: documents and settings go beside its preferences.
+	if (char* folder = SDL_GetPrefPath("PrismLab", "PrismLab"))
+	{
+		if (chdir(folder) != 0)
+		{
+			CORE_LOG_WARNING("cannot work in %s: saving will fail", folder);
+		}
+		SDL_free(folder);
+	}
 #endif
 	// Debug builds count what the owners that take this allocator ask for, and report what they did not free. Declared
 	// first, so that the tracker outlives every one of them.
@@ -514,8 +589,8 @@ int main(int argc, char** argv)
 	{
 		io.IniFilename = nullptr; // headless runs must not write imgui.ini
 	}
-#ifdef __ANDROID__
-	io.IniFilename = nullptr; // the working directory of an Android app is read-only
+#if defined(__ANDROID__) || defined(PRISMLAB_OHOS_APP)
+	io.IniFilename = nullptr; // the working directory of an app package is not kept for ImGui's layout file
 #endif
 	editor::ApplyTheme(ImGui::GetStyle());
 	ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
@@ -705,6 +780,21 @@ int main(int argc, char** argv)
 	u64 previousMicros = profile::CurrentTimeMicroseconds();
 	f32 smoothedFramesPerSecond = 60.0f;
 	editor::TouchState touch;
+	// Model files load on background jobs only in an interactive run with workers: captures, demos and tours keep the
+	// load inside the frame, so a given frame always shows the same thing.
+	const bool hasJobWorkers = options.m_WorkerThreadCount != 0 && (options.m_WorkerThreadCount > 0 || defaultWorkerCount > 0);
+	// The job policy can switch the background queue off; a load submitted to it would then never start.
+	const bool hasBackgroundQueue = hasJobWorkers && jobSystem.m_BackgroundLane != nullptr;
+	const bool isLoadingInBackground = !isHeadless && hasBackgroundQueue && options.m_DemoName[0] == '\0' &&
+		options.m_Workspace.m_TourPath[0] == '\0';
+	jobs::JobSystem* const loadJobs = isLoadingInBackground ? &jobSystem : nullptr;
+	if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
+	{
+		application->m_ModelViewerGpu.m_TextureCacheDirectory = std::string(preferencesFolder) + "texture-cache";
+		SDL_free(preferencesFolder);
+		// Without the folder every cache write fails and the next load compresses again: not an error.
+		MARK_UNUSED(SDL_CreateDirectory(application->m_ModelViewerGpu.m_TextureCacheDirectory.c_str()));
+	}
 	// Frame limiter (Platform/FrameLimiter.h): rests after each frame to the target rate to save battery and heat.
 	// Off for headless runs (they must finish fast), scripted demos and --no-frame-limit (benchmarks).
 	platform::FrameLimiterConfig frameLimiterConfig;
@@ -819,6 +909,9 @@ int main(int argc, char** argv)
 			ImGui::GetIO().DeltaTime = SELF_TEST_SECONDS_PER_FRAME; // after the backend has written the measured time
 		}
 		ImGui::NewFrame();
+#ifdef __ANDROID__
+		ReserveSystemBars(window);
+#endif
 		editor::DrawWorkspace(workspace, smoothedFramesPerSecond);
 		// Statistics tagged `plot` become profile plot series (Reflect/ProfileStats.h): one call per statistics struct.
 		if (frameStatsType != nullptr)
@@ -943,7 +1036,8 @@ int main(int argc, char** argv)
 					renderer,
 					modelViewer,
 					workspace.m_Document->Material(),
-					&workspace.m_OutlinerPanel
+					&workspace.m_OutlinerPanel,
+					loadJobs
 				);
 				modelViewer.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
 				modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
@@ -1163,7 +1257,7 @@ int main(int argc, char** argv)
 			static_cast<double>(Percentile(frameMillis, 0.95f))
 		);
 	}
-	editor::DestroyModelViewerGpu(modelViewerGpu, editorGpu);
+	editor::DestroyModelViewerGpu(modelViewerGpu, editorGpu, loadJobs);
 	editor::DestroyStressGpu(stressGpu, editorGpu);
 	editor::DestroyStressPanel(workspace.m_StressPanel);
 	render::DestroyEditorPreview(editorPreview);

@@ -3427,3 +3427,29 @@ TEST_CASE("JobsDescsTakeTheProcessDefaultPolicyForFieldsTheyLeaveOut")
 	jobs::SetDefaultJobPolicy(saved);
 	CHECK(PolicyText(jobs::DefaultJobPolicy()) == PolicyText(saved));
 }
+
+TEST_CASE("TrySubmitBackground refuses instead of running on the caller, and queues otherwise")
+{
+	const auto check = [](jobs::JobSystem& system, bool isQueueExpected)
+	{
+		std::atomic<int> runCount{ 0 };
+		jobs::Counter counter;
+		std::atomic<int>* const runs = &runCount;
+		const bool isQueued = jobs::TrySubmitBackground(system, "try", &counter, [runs] { runs->fetch_add(1); });
+		CHECK(isQueued == isQueueExpected);
+		if (!isQueued)
+		{
+			CHECK(runCount.load() == 0);
+			CHECK(jobs::IsCounterDone(counter));
+			return;
+		}
+		jobs::Wait(system, counter);
+		CHECK(runCount.load() == 1);
+	};
+	jobs::JobSystem inlineSystem(0);
+	check(inlineSystem, false);
+	jobs::JobSystem noLane({ .m_WorkerThreadCount = 2, .m_BackgroundQueueCapacity = 0 });
+	check(noLane, false);
+	jobs::JobSystem normal(2);
+	check(normal, true);
+}

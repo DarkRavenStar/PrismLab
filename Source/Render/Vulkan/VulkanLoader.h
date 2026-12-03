@@ -18,6 +18,7 @@ namespace render
 		// Opens the Vulkan library through SDL (first user) and loads the global entry points. False when there is no Vulkan loader.
 		// Every true return is matched by one UnloadFunctions.
 		bool LoadGlobalFunctions();
+		void SetDirectDriver(const char* libraryName);
 		// Loads the instance- and device-level entry points from `instance` and remembers it as live.
 		void LoadInstanceFunctions(VkInstance instance);
 		// Before vkDestroyInstance: the pointers are reloaded from another live instance, if there is one.

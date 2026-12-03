@@ -312,7 +312,31 @@ namespace render
 		char fallbackReason[sizeof device.m_Capabilities.m_FallbackReason] = {};
 		if (!isNamed || std::strcmp(backend, "vulkan") == 0)
 		{
-			if (vulkan::CreateVulkanDevice(device, desc, fallbackReason, sizeof fallbackReason))
+			bool created = vulkan::CreateVulkanDevice(device, desc, fallbackReason, sizeof fallbackReason);
+#ifdef __OHOS__
+			if (!created)
+			{
+				const bool ownsVideo = device.m_OwnsVideoSubsystem;
+				device = Device{};
+				device.m_OwnsVideoSubsystem = ownsVideo;
+				device.m_FrameSlotCount = ClampFrameSlotCount(requestedSlots);
+				char systemReason[sizeof fallbackReason];
+				SDL_strlcpy(systemReason, fallbackReason, sizeof systemReason);
+				vulkan::SetDirectDriver("libvk_swiftshader.so");
+				created = vulkan::CreateVulkanDevice(device, desc, fallbackReason, sizeof fallbackReason);
+				if (created)
+				{
+					CORE_LOG_INFO("render: using packaged SwiftShader Vulkan driver");
+				}
+				else
+				{
+					CORE_LOG_INFO("render: packaged SwiftShader driver unavailable (%s); system Vulkan failed (%s)",
+						fallbackReason, systemReason);
+					vulkan::SetDirectDriver(nullptr);
+				}
+			}
+#endif
+			if (created)
 			{
 				device.m_Backend = DeviceBackend::VULKAN;
 				CreatePools(device, desc.m_Allocator);

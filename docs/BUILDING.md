@@ -359,3 +359,24 @@ python -I tools/ohos.py run --build <build folder> --shaders <shaders folder of 
 ```
 
 The settings it needs (emulator launcher, SwiftShader library) are listed at the top of `tools/ohos.py`.
+
+### The editor as an app
+
+Build the editor as the app's native library (the preset also needs `-DPRISMLAB_BUILD_APPS=ON`), then pack, sign, install and
+start it with one command:
+
+```
+cmake --preset ohos-x86_64 -B build/ohos-x86_64-app -DPRISMLAB_BUILD_APPS=ON -DPRISMLAB_OHOS_APP=ON
+cmake --build build/ohos-x86_64-app --target prismlab_editor
+python -I tools/ohos.py app --build build/ohos-x86_64-app --shaders <shaders folder of a desktop build> --instance 1 --keep-running
+```
+
+It uses SDL's OpenHarmony project template with DevEco Studio's `hvigor`, and saves the guest's screen beside the package.
+The packages have to be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of `tools/ohos.py`).
+Touch reaches the editor as SDL delivers it.
+When the system offers no Vulkan device, the app uses the SwiftShader driver named by `PRISMLAB_OHOS_SWIFTSHADER`, which `app`
+packages beside the editor; the model viewer renders with it (`--panel model-viewer` opens that panel at start).
+
+Known limits: the interface draws through `SDL_Renderer`, the material preview is the CPU placeholder (it compiles with DXC,
+which the package does not have),
+the bundled tours are not listed from inside a package, and software emulation draws about 2 frames per second.

@@ -17,6 +17,8 @@ allow = [
     "Engine/Reflect/Json.h:JsonOptions",
     "Engine/Ui/Canvas.h:CanvasOptions",
     "Source/Editor/Workspace.h:WorkspaceOptions",
+    # Inputs copied from the viewer and device for one background load; nothing to inspect or save.
+    "Source/Editor/ModelLoad.h:ModelLoadSettings",
     "Source/Material/Compiler.h:LowerOptions",
     "Source/Material/HlslBackend.h:HlslOptions",
     "Source/Material/MaterialX.h:ImportOptions",

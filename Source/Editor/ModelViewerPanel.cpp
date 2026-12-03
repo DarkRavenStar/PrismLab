@@ -314,7 +314,7 @@ namespace editor
 		ImGui::SliderFloat("Environment rotation", &request.m_EnvironmentRotation, 0.0f, 360.0f, "%.0f deg");
 		ui::ItemTooltip
 		(
-			"Turn the camera around the model, 0 to 360 degrees; the environment and the lights stay where they are."
+			"Rotate the background and image-based lighting around the model, 0 to 360 degrees."
 		);
 		ImGui::Checkbox("Orbit", &request.m_IsOrbiting);
 		ui::ItemTooltip

@@ -1,0 +1,117 @@
+// Source/Editor/Tests/ModelLoadTests.cpp
+#include <atomic>
+#include <chrono>
+#include <thread>
+
+#include "doctest/doctest.h"
+
+#include "Editor/ModelLoad.h"
+
+namespace
+{
+	struct ImportGate
+	{
+		std::atomic<bool> m_IsStarted{ false };
+		std::atomic<bool> m_IsOpen{ false };
+		std::atomic<bool> m_ShouldSucceed{ true };
+	};
+
+	bool GatedImport(const char*, render::ModelAsset&, render::GltfReport&, void* userData)
+	{
+		ImportGate& gate = *static_cast<ImportGate*>(userData);
+		gate.m_IsStarted.store(true, std::memory_order_release);
+		while (!gate.m_IsOpen.load(std::memory_order_acquire))
+		{
+			std::this_thread::yield();
+		}
+		return gate.m_ShouldSucceed.load(std::memory_order_acquire);
+	}
+
+	void WaitForImportStart(const ImportGate& gate)
+	{
+		while (!gate.m_IsStarted.load(std::memory_order_acquire))
+		{
+			std::this_thread::yield();
+		}
+	}
+
+	void UpdateUntilTerminal(editor::ModelLoad& load, jobs::JobSystem& system)
+	{
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		while (load.m_Stage != editor::ModelLoadStage::READY && load.m_Stage != editor::ModelLoadStage::FAILED &&
+			std::chrono::steady_clock::now() < deadline)
+		{
+			editor::UpdateModelLoad(load, system);
+			std::this_thread::yield();
+		}
+	}
+}
+
+TEST_CASE("model load update does not wait for a held import")
+{
+	jobs::JobSystem system(2);
+	ImportGate gate;
+	editor::ModelLoad load;
+	load.m_Import = GatedImport;
+	load.m_ImportUserData = &gate;
+	editor::RequestModelLoad(load, "held.gltf", {});
+	editor::UpdateModelLoad(load, system);
+	WaitForImportStart(gate);
+	editor::UpdateModelLoad(load, system);
+	CHECK(load.m_Stage == editor::ModelLoadStage::IMPORTING);
+	gate.m_IsOpen.store(true, std::memory_order_release);
+	editor::ShutdownModelLoad(load, system);
+}
+
+TEST_CASE("a newer model load request replaces a held import")
+{
+	jobs::JobSystem system(2);
+	ImportGate gate;
+	editor::ModelLoad load;
+	load.m_Import = GatedImport;
+	load.m_ImportUserData = &gate;
+	editor::RequestModelLoad(load, "first.gltf", {});
+	editor::UpdateModelLoad(load, system);
+	WaitForImportStart(gate);
+	editor::RequestModelLoad(load, "second.gltf", {});
+	CHECK(load.m_Stage == editor::ModelLoadStage::IMPORTING);
+	gate.m_IsOpen.store(true, std::memory_order_release);
+	UpdateUntilTerminal(load, system);
+	CHECK(load.m_Stage == editor::ModelLoadStage::READY);
+	CHECK(load.m_Path == "second.gltf");
+	editor::ShutdownModelLoad(load, system);
+}
+
+TEST_CASE("model load shutdown waits for its held import")
+{
+	jobs::JobSystem system(2);
+	ImportGate gate;
+	editor::ModelLoad load;
+	load.m_Import = GatedImport;
+	load.m_ImportUserData = &gate;
+	editor::RequestModelLoad(load, "held.gltf", {});
+	editor::UpdateModelLoad(load, system);
+	WaitForImportStart(gate);
+	// The other worker opens the gate while shutdown waits for the held import.
+	jobs::Counter opened;
+	ImportGate* const held = &gate;
+	jobs::Submit(system, "open the gate", &opened, [held] { held->m_IsOpen.store(true, std::memory_order_release); });
+	editor::ShutdownModelLoad(load, system);
+	jobs::Wait(system, opened);
+	CHECK(load.m_Stage == editor::ModelLoadStage::IDLE);
+}
+
+TEST_CASE("a failed model import gives a failed load")
+{
+	jobs::JobSystem system(2);
+	ImportGate gate;
+	gate.m_ShouldSucceed.store(false, std::memory_order_release);
+	gate.m_IsOpen.store(true, std::memory_order_release);
+	editor::ModelLoad load;
+	load.m_Import = GatedImport;
+	load.m_ImportUserData = &gate;
+	editor::RequestModelLoad(load, "broken.gltf", {});
+	UpdateUntilTerminal(load, system);
+	CHECK(load.m_Stage == editor::ModelLoadStage::FAILED);
+	editor::ShutdownModelLoad(load, system);
+}

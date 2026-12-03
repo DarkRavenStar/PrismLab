@@ -1282,14 +1282,27 @@ namespace jobs
 	// worker is about to idle, and by HasQueuedJobs on that same idle path.
 	void SubmitBackgroundJob(JobSystem& system, const Job& job)
 	{
+		if (TrySubmitBackgroundJob(system, job))
+		{
+			return;
+		}
+		// Refused: run it here, like an inline-mode Submit (the counter is never touched). Inline mode, no lane or inside a
+		// region (which must not depend on another thread) count as this thread's work; a full lane counts as the lane's,
+		// where plenty of background work is queued already and running here bounds memory.
+		const bool isLaneUnusable =
+			system.m_BackgroundLane == nullptr || t_ThreadSlot.m_Isolation.m_SystemId == system.m_SystemId;
+		Job copy = job;
+		CallJobFunction(system, copy);
+		std::atomic<u64>& executedCount = isLaneUnusable ? system.m_ThreadStats[0].m_ExecutedCount
+														 : system.m_BackgroundLane->m_ExecutedCount;
+		executedCount.fetch_add(1, std::memory_order_relaxed);
+	}
+
+	bool TrySubmitBackgroundJob(JobSystem& system, const Job& job)
+	{
 		if (system.m_BackgroundLane == nullptr || t_ThreadSlot.m_Isolation.m_SystemId == system.m_SystemId)
 		{
-			// Inline mode, no lane, or inside a region (which must not depend on another thread): run here, like an
-			// inline-mode Submit (the counter is never touched).
-			Job copy = job;
-			CallJobFunction(system, copy);
-			system.m_ThreadStats[0].m_ExecutedCount.fetch_add(1, std::memory_order_relaxed);
-			return;
+			return false;
 		}
 		BackgroundJobQueue& lane = *system.m_BackgroundLane;
 		bool wasQueued = false;
@@ -1311,12 +1324,9 @@ namespace jobs
 		if (wasQueued)
 		{
 			WakeAfterPush(system);
-			return;
+			return true;
 		}
-		// Full: plenty of background work is queued already; running this one here is correct and bounds memory.
-		Job copy = job;
-		CallJobFunction(system, copy);
-		lane.m_ExecutedCount.fetch_add(1, std::memory_order_relaxed);
+		return false;
 	}
 
 	bool TryPopBackgroundJob(JobSystem& system, Job& job)

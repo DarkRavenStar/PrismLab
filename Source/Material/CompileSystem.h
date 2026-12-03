@@ -46,7 +46,7 @@ namespace material
 	};
 
 	// The calling thread's scratch scope and the compile of one request with it (what each CompileMaterials job runs, also used by
-	// the editor for its one live material). `threadIndex` is jobs::CurrentScratchSlot() of the calling thread.
+	// the editor for its one live material). `threadIndex` is jobs::CurrentScratchSlot() for the thread running the request.
 	void CompileMaterial(
 		const MaterialContext& context,
 		u32 threadIndex,

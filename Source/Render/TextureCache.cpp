@@ -318,6 +318,11 @@ namespace render
 		{
 			return false;
 		}
+		if (options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed))
+		{
+			texture = {};
+			return false;
+		}
 		if (usesCache)
 		{
 			WriteTextureCacheFile(path, texture, key); // a failed write only costs the next start another compression
@@ -353,6 +358,10 @@ namespace render
 				prepared.m_Compressed,
 				nullptr
 			))
+		{
+			return prepared;
+		}
+		if (options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed))
 		{
 			return prepared;
 		}

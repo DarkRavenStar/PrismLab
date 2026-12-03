@@ -30,6 +30,9 @@ endif()
 if(ANDROID)
     target_link_libraries(engine_core PUBLIC log)  # __android_log_write for the default log sink
 endif()
+if(OHOS)
+    target_link_libraries(engine_core PUBLIC hilog_ndk.z) # OH_LOG_Print for the default log sink
+endif()
 
 # mimalloc as the general-purpose heap (core::HeapAllocator); core::CrtHeapAllocator stays on malloc / free.
 # One translation unit (src/static.c includes the rest), no malloc override, compiled with mimalloc's own settings.

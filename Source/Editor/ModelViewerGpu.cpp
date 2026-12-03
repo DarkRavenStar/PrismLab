@@ -13,6 +13,7 @@
 #include "Render/GltfImport.h"
 #include "Render/Ibl.h"
 #include "Render/ImageDecode.h"
+#include "Render/TextureUpload.h"
 #include "Render/Ui/SdlTextureUpload.h"
 
 namespace
@@ -23,6 +24,7 @@ namespace
 	constexpr f32 DEGREES_TO_RADIANS = 3.14159265f / 180.0f;
 	constexpr const char* NO_MODEL_PATH = "\x01"; // as m_LoadedModelPath: matches no requested path
 	constexpr const char* MODEL_WAITING_STATUS = "model: the Outliner has unsaved edits, save or discard them there";
+	constexpr const char* MODEL_LOADING_STATUS = "Loading model...";
 
 	bool CreateModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu)
 	{
@@ -82,6 +84,71 @@ namespace
 			outliner->m_TransformVersionSent = 0;
 		}
 		return true;
+	}
+
+	// Starts (or replaces) the background load of the request's model file.
+	void StartModelLoad(ModelViewerGpu& gpu, ModelViewerPanel& panel)
+	{
+		if (gpu.m_ModelLoad == nullptr)
+		{
+			gpu.m_ModelLoad = std::make_unique<ModelLoad>();
+		}
+		ModelLoadSettings settings;
+		settings.m_CacheDirectory = gpu.m_Viewer.m_TextureCacheDirectory;
+		settings.m_Quality = gpu.m_Viewer.m_TextureQuality;
+		if (gpu.m_Viewer.m_IsTextureCompressionEnabled)
+		{
+			settings.m_Support = render::QueryTextureCodecSupport(gpu.m_Viewer.m_Device->m_Capabilities);
+		}
+		RequestModelLoad(*gpu.m_ModelLoad, panel.m_Request.m_ModelPath, settings);
+		panel.m_Status = MODEL_LOADING_STATUS;
+	}
+
+	// Once per frame: advances the load and, when it is ready and still wanted, uploads it on this thread. Never waits.
+	void UpdateBackgroundLoad(
+		ModelViewerGpu& gpu,
+		ModelViewerPanel& panel,
+		OutlinerPanel* outliner,
+		jobs::JobSystem& jobSystem
+	)
+	{
+		if (gpu.m_ModelLoad == nullptr)
+		{
+			return;
+		}
+		ModelLoad& load = *gpu.m_ModelLoad;
+		UpdateModelLoad(load, jobSystem);
+		if (load.m_Stage != ModelLoadStage::READY && load.m_Stage != ModelLoadStage::FAILED)
+		{
+			return;
+		}
+		if (load.m_Path != panel.m_Request.m_ModelPath)
+		{
+			TakeModelLoadResult(load); // another model was chosen meanwhile
+			return;
+		}
+		if (load.m_Stage == ModelLoadStage::FAILED)
+		{
+			panel.m_Status = "model: " + load.m_Report.m_Error;
+			TakeModelLoadResult(load);
+			return;
+		}
+		// The Outliner gate is asked now, not when the load started: edits made while loading must not be lost.
+		if (outliner != nullptr && !OutlinerMayTakeModel(*outliner, panel.m_Request.m_ModelPath, true))
+		{
+			return;
+		}
+		panel.m_Status = load.m_Report.m_Warnings.empty() ? std::string() : load.m_Report.m_Warnings.front();
+		if (!render::ViewerSetModel(gpu.m_Viewer, load.m_Model, nullptr, &load.m_Prepared))
+		{
+			panel.m_Status = "model: viewer rejected the model";
+		}
+		else if (outliner != nullptr)
+		{
+			SetOutlinerModel(*outliner, load.m_Model, load.m_Path.c_str());
+			outliner->m_TransformVersionSent = 0;
+		}
+		TakeModelLoadResult(load);
 	}
 
 	// The environment the request names: a Radiance .hdr file, or the procedural sky when the path is empty. false (with
@@ -244,12 +311,17 @@ namespace editor
 		SDL_Renderer* renderer,
 		ModelViewerPanel& panel,
 		const MaterialResult* material,
-		OutlinerPanel* outliner
+		OutlinerPanel* outliner,
+		jobs::JobSystem* loadJobs
 	)
 	{
 		if (!gpu.m_HasTriedCreate)
 		{
 			CreateModelViewerGpu(gpu, editorGpu);
+			if (gpu.m_IsReady && loadJobs != nullptr)
+			{
+				gpu.m_Viewer.m_TextureCacheDirectory = gpu.m_TextureCacheDirectory;
+			}
 		}
 		if (!gpu.m_IsReady)
 		{
@@ -257,8 +329,18 @@ namespace editor
 		}
 		const ModelViewerRequest& request = panel.m_Request;
 		const bool isLoadDue = !gpu.m_IsLoaded || gpu.m_LoadedModelPath != request.m_ModelPath;
+		// A model file loads in the background; the built-in grid is cheap and is made here.
+		const bool isBackgroundLoad = loadJobs != nullptr && request.m_ModelPath[0] != '\0';
+		if (isBackgroundLoad)
+		{
+			if (isLoadDue)
+			{
+				gpu.m_LoadedModelPath = request.m_ModelPath;
+				StartModelLoad(gpu, panel);
+			}
+		}
 		// A new model replaces the Outliner scene: over unsaved edits it waits until the user saves or discards them.
-		if (outliner == nullptr ? isLoadDue : OutlinerMayTakeModel(*outliner, request.m_ModelPath, isLoadDue))
+		else if (outliner == nullptr ? isLoadDue : OutlinerMayTakeModel(*outliner, request.m_ModelPath, isLoadDue))
 		{
 			gpu.m_LoadedModelPath = request.m_ModelPath; // set before loading: a bad file is not retried every frame
 			LoadModel(gpu, panel, outliner);
@@ -266,6 +348,10 @@ namespace editor
 		else if (!gpu.m_IsLoaded)
 		{
 			gpu.m_LoadedModelPath = NO_MODEL_PATH; // every choice stays due, the built-in model too
+		}
+		if (loadJobs != nullptr)
+		{
+			UpdateBackgroundLoad(gpu, panel, outliner, *loadJobs);
 		}
 		if (outliner != nullptr && outliner->m_IsModelChangeWaiting)
 		{
@@ -305,10 +391,11 @@ namespace editor
 			panel.m_Orbit.m_Yaw += seconds * ORBIT_RADIANS_PER_SECOND;
 		}
 		render::ViewerCamera view;
-		view.m_Yaw = panel.m_Orbit.m_Yaw + request.m_EnvironmentRotation * DEGREES_TO_RADIANS;
+		view.m_Yaw = panel.m_Orbit.m_Yaw;
 		view.m_Pitch = panel.m_Orbit.m_Pitch;
 		view.m_DistanceScale = panel.m_Orbit.m_DistanceScale;
 		view.m_Exposure = request.m_Exposure;
+		view.m_EnvironmentRotation = request.m_EnvironmentRotation * DEGREES_TO_RADIANS;
 		// A compile that finished since the last frame swaps the pipelines here, so that the hash sees it.
 		render::ViewerPollGraphMaterial(gpu.m_Viewer);
 		const u64 pictureHash = render::HashViewerPicture(gpu.m_Viewer, view);
@@ -339,9 +426,13 @@ namespace editor
 		gpu.m_HasPicture = false;
 	}
 
-	void DestroyModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu)
+	void DestroyModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu, jobs::JobSystem* loadJobs)
 	{
 		MARK_UNUSED(editorGpu); // only asserted: unused without asserts
+		if (gpu.m_ModelLoad != nullptr && loadJobs != nullptr)
+		{
+			ShutdownModelLoad(*gpu.m_ModelLoad, *loadJobs);
+		}
 		if (gpu.m_Texture != nullptr)
 		{
 			SDL_DestroyTexture(gpu.m_Texture);

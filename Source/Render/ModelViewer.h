@@ -29,6 +29,7 @@
 #include "ModelAsset.h"
 #include "PbrConstants.h"
 #include "Renderer.h" // DefaultShaderDirectory: the folder of the compiled shaders next to the executable
+#include "TextureCache.h"
 #include "TextureCompression.h"
 #include "ViewerDrawLists.h" // ViewerDraw, ViewerMaterial
 
@@ -50,6 +51,7 @@ namespace render
 		f32 m_DistanceScale = 1.0f; // multiple of the distance that fits the model
 		f32 m_FieldOfView = 0.7f; // vertical, radians
 		f32 m_Exposure = 1.0f;
+		f32 m_EnvironmentRotation = 0.0f; // radians around +Y; model view and direct lights stay fixed
 	};
 
 	// One simplified level of a primitive in the viewer's index buffer (MeshOptimize.h builds them at import).
@@ -162,9 +164,16 @@ namespace render
 	// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. The images
 	// are prepared and uploaded one after the other (PrepareModelImage). With `jobs` that work runs on the caller's job system:
 	// the blocks of a compressed image in parallel, or the rows of each level of an RGBA8 mip chain; the GPU uploads stay serial.
-	// False when the vertex or index data could not be created, uploaded or submitted: the viewer then holds no model. An image
+	// False when the vertex or index data could not be created, uploaded or submitted: the previous model stays. An image
 	// that fails on its own leaves its materials with the default textures.
-	bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem* jobs = nullptr);
+	// `prepared` (optional, one per model image) holds pixels already made by PrepareModelImage off this thread; those images
+	// are only uploaded. An empty entry is prepared here.
+	bool ViewerSetModel(
+		ModelViewer& viewer,
+		const ModelAsset& model,
+		jobs::JobSystem* jobs = nullptr,
+		const std::vector<PreparedModelImage>* prepared = nullptr
+	);
 	// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
 	// draws whose `shown` byte is 0. Shorter spans leave the remaining draws as they are. Cheap: no GPU work, the next ViewerRender uses them.
 	// The editor scene (Source/Scene, ExportInstanceWorlds) feeds this.
@@ -217,7 +226,7 @@ namespace render
 	// gives the same picture, so a caller that kept the last one need not render. It reads the viewer, allocates nothing
 	// and makes no device call. The inputs, and where each one is in the number:
 	//   * picture size                                   m_Width, m_Height
-	//   * camera (an orbit and an environment rotation are its yaw), field of view, exposure      every ViewerCamera field
+	//   * camera orbit, environment rotation, field of view, exposure                          every ViewerCamera field
 	//   * model: geometry, images, materials, samplers, levels of detail                          m_ContentRevision
 	//   * instance transforms and visibility (the editor's scene)                                 m_ContentRevision
 	//   * environment: specular cube, BRDF table, irradiance, mip count                           m_ContentRevision, handles

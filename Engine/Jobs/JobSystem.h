@@ -377,6 +377,8 @@ namespace jobs
 	void SubmitBlockingJob(JobSystem& system, const Job& job);
 	// SubmitBackground: count, queue in the lane (see SubmitBackground for when it runs here instead), wake one.
 	void SubmitBackgroundJob(JobSystem& system, const Job& job);
+	// SubmitBackgroundJob that never runs the job on the caller: false (not run, counter untouched) where that would.
+	bool TrySubmitBackgroundJob(JobSystem& system, const Job& job);
 
 	// Writes the record for `function` into `job` (Submit and MakeJob). Template machinery: the lambda type is erased into
 	// one function pointer, and the static_asserts reject state that would not survive a memcpy between queues.
@@ -449,6 +451,14 @@ namespace jobs
 		Job job;
 		FillJob(job, name, counter, function);
 		SubmitBackgroundJob(system, job);
+	}
+
+	template <typename Function>
+	bool TrySubmitBackground(JobSystem& system, const char* name, Counter* counter, Function function)
+	{
+		Job job;
+		FillJob(job, name, counter, function);
+		return TrySubmitBackgroundJob(system, job);
 	}
 
 	// Queues `count` jobs at once: one counter update per run of equal counters, one publish of the queue (one lock or one

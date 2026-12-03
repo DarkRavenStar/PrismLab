@@ -104,13 +104,14 @@ TEST_CASE("LightsAddedAgainNewestRemovedFirstKeepThePictureHash")
 	}
 }
 
-TEST_CASE("EveryCameraFieldChangesThePictureHash")
+TEST_CASE("EveryViewerViewFieldChangesThePictureHash")
 {
 	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_Yaw += 0.01f; }));
 	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_Pitch += 0.01f; }));
 	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_DistanceScale += 0.01f; }));
 	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_FieldOfView += 0.01f; }));
 	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_Exposure += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_EnvironmentRotation += 0.01f; }));
 }
 
 TEST_CASE("SceneAndEnvironmentChangesChangeThePictureHash")

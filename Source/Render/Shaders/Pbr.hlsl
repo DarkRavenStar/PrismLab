@@ -356,5 +356,5 @@ BackgroundOutput VSBackground(uint vertexIndex : SV_VertexID)
 
 float4 PSBackground(BackgroundOutput input) : SV_Target0
 {
-    return float4(ToDisplay(g_Specular.SampleLevel(g_SpecularSampler, normalize(input.direction), 0).rgb), 1.0);
+    return float4(ToDisplay(g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(normalize(input.direction)), 0).rgb), 1.0);
 }

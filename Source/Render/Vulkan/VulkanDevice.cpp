@@ -999,8 +999,10 @@ namespace render
 				DestroyVulkanDevice(device);
 				return false;
 			};
-			if (vkCreateInstance(&instanceInfo, vk->m_AllocationCallbacks, &vk->m_Instance) != VK_SUCCESS)
+			const VkResult instanceResult = vkCreateInstance(&instanceInfo, vk->m_AllocationCallbacks, &vk->m_Instance);
+			if (instanceResult != VK_SUCCESS)
 			{
+				CORE_LOG_INFO("render: vkCreateInstance returned %d", static_cast<int>(instanceResult));
 				return fail("vkCreateInstance failed for Vulkan 1.3");
 			}
 			LoadInstanceFunctions(vk->m_Instance);

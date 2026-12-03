@@ -678,3 +678,23 @@ TEST_CASE("TextureCache_LoadOrCompressUsesTheFile")
 	CHECK(files == 1);
 	std::filesystem::remove_all(directory, ignored);
 }
+
+TEST_CASE("a canceled compression gives nothing, not even the uncompressed chain")
+{
+	render::ModelImage image;
+	image.m_Width = 8;
+	image.m_Height = 8;
+	image.m_Rgba.assign(8 * 8 * 4, 127);
+	const std::atomic<bool> isCanceled{ true };
+	const render::TextureCodecSupport support = { .m_Bc7 = true, .m_Bc5 = true, .m_Bc4 = true };
+	const render::PreparedModelImage prepared = render::PrepareModelImage
+	(
+		"",
+		image,
+		render::TextureRole{},
+		support,
+		{ .m_Cancel = &isCanceled }
+	);
+	CHECK(prepared.m_Compressed.m_Levels.empty());
+	CHECK(prepared.m_MipChain.m_Levels.empty());
+}

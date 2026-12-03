@@ -90,7 +90,7 @@ namespace material
 
 	enum class Builtin : u8
 	{
-		CHECKER, // (uv F2, scale F1) -> F3   texture sample stub
+		CHECKER, // (uv F2, scale F1) -> F3   procedural checker, 0.2 / 0.8
 		FRESNEL_SCHLICK, // (ior F1, normal F3, view F3) -> F1
 		COUNT,
 	};

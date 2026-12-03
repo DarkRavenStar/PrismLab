@@ -58,6 +58,7 @@ namespace render
 			f32 m_CameraPosition[4];
 			f32 m_Sh[SH_COEFFICIENT_COUNT][4];
 			f32 m_ExposureAndSpecularMip[4];
+			// z = environment rotation in radians; w remains unused
 			core::Mat4 m_ShadowViewProjection;
 			f32 m_ShadowParameters
 				[4];  // depth bias (clip depth), normal offset (world units), 1 / resolution, 1 = shadow map valid
@@ -290,17 +291,25 @@ namespace render
 			ModelViewer& viewer,
 			const ModelImage& image,
 			TextureRole role,
-			jobs::JobSystem* jobs
+			jobs::JobSystem* jobs,
+			const PreparedModelImage* ready = nullptr
 		)
 		{
-			const PreparedModelImage prepared = PrepareModelImage
-			(
-				viewer.m_TextureCacheDirectory,
-				image,
-				role,
-				ViewerCodecSupport(viewer),
-				{ .m_Quality = viewer.m_TextureQuality, .m_Jobs = jobs }
-			);
+			const bool isReady =
+				ready != nullptr && (!ready->m_Compressed.m_Levels.empty() || !ready->m_MipChain.m_Levels.empty());
+			PreparedModelImage made;
+			if (!isReady)
+			{
+				made = PrepareModelImage
+				(
+					viewer.m_TextureCacheDirectory,
+					image,
+					role,
+					ViewerCodecSupport(viewer),
+					{ .m_Quality = viewer.m_TextureQuality, .m_Jobs = jobs }
+				);
+			}
+			const PreparedModelImage& prepared = isReady ? *ready : made;
 			if (!prepared.m_Compressed.m_Levels.empty())
 			{
 				return CreateTextureFromCompressed(*viewer.m_Device, prepared.m_Compressed, "ModelImage");
@@ -344,6 +353,67 @@ namespace render
 				}
 			}
 			return texture;
+		}
+
+		// Everything that belongs to the loaded model, set aside while its replacement is built (ViewerSetModel).
+		struct LoadedModel
+		{
+			std::vector<TextureHandle> m_ModelTextures;
+			BufferHandle m_Vertices;
+			BufferHandle m_Indices;
+			IndexType m_IndexType = IndexType::UINT32;
+			std::vector<SamplerHandle> m_Samplers;
+			std::vector<ViewerDraw> m_Draws;
+			std::vector<ViewerLodRange> m_LodRanges;
+			std::vector<f32> m_LodErrors;
+			std::vector<ViewerMaterial> m_Materials;
+			std::vector<LightHandle> m_ModelLights;
+		};
+
+		LoadedModel MoveModel(ModelViewer& viewer)
+		{
+			return
+			{
+				.m_ModelTextures = std::move(viewer.m_ModelTextures),
+				.m_Vertices = std::exchange(viewer.m_Vertices, {}),
+				.m_Indices = std::exchange(viewer.m_Indices, {}),
+				.m_IndexType = viewer.m_IndexType,
+				.m_Samplers = std::move(viewer.m_Samplers),
+				.m_Draws = std::move(viewer.m_Draws),
+				.m_LodRanges = std::move(viewer.m_LodRanges),
+				.m_LodErrors = std::move(viewer.m_LodErrors),
+				.m_Materials = std::move(viewer.m_Materials),
+				.m_ModelLights = std::move(viewer.m_ModelLights),
+			};
+		}
+
+		void RestoreModel(ModelViewer& viewer, LoadedModel&& model)
+		{
+			viewer.m_ModelTextures = std::move(model.m_ModelTextures);
+			viewer.m_Vertices = std::exchange(model.m_Vertices, {});
+			viewer.m_Indices = std::exchange(model.m_Indices, {});
+			viewer.m_IndexType = model.m_IndexType;
+			viewer.m_Samplers = std::move(model.m_Samplers);
+			viewer.m_Draws = std::move(model.m_Draws);
+			viewer.m_LodRanges = std::move(model.m_LodRanges);
+			viewer.m_LodErrors = std::move(model.m_LodErrors);
+			viewer.m_Materials = std::move(model.m_Materials);
+			viewer.m_ModelLights = std::move(model.m_ModelLights);
+		}
+
+		void DestroyModel(ModelViewer& viewer, LoadedModel& model)
+		{
+			Device& device = *viewer.m_Device;
+			for (const TextureHandle texture : model.m_ModelTextures)
+			{
+				DestroyTexture(device, texture);
+			}
+			DestroyBuffer(device, model.m_Vertices);
+			DestroyBuffer(device, model.m_Indices);
+			for (const SamplerHandle sampler : model.m_Samplers)
+			{
+				DestroySampler(device, sampler);
+			}
 		}
 
 		void ReleaseModel(ModelViewer& viewer)
@@ -574,16 +644,26 @@ namespace render
 		viewer.m_GrownBoundingSphere = GrowViewerBoundingSphere(viewer.m_BoundingSphere, viewer.m_Draws);
 	}
 
-	bool ViewerSetModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem* jobs)
+	bool ViewerSetModel(
+		ModelViewer& viewer,
+		const ModelAsset& model,
+		jobs::JobSystem* jobs,
+		const std::vector<PreparedModelImage>* prepared
+	)
 	{
 		PROFILE_ZONE("render::ViewerSetModel");
 		Device& device = *viewer.m_Device;
-		ReleaseModel(viewer);
-		++viewer.m_ContentRevision;
 		if (model.m_Instances.empty())
 		{
 			return false;
 		}
+		LoadedModel oldModel = MoveModel(viewer);
+		const auto fail = [&]()
+		{
+			ReleaseModel(viewer);
+			RestoreModel(viewer, std::move(oldModel));
+			return false;
+		};
 		// One index buffer and one vertex buffer for all primitives; each primitive remembers its first index and vertex.
 		const PackedModelVertices packed = PackModelVertices(model);
 		std::vector<u32> indices;
@@ -624,7 +704,7 @@ namespace render
 				"render: the model needs a %llu-byte buffer, more than a buffer can hold",
 				static_cast<unsigned long long>(largestBufferBytes)
 			);
-			return false;
+			return fail();
 		}
 		viewer.m_Vertices = CreateBuffer
 		(
@@ -642,15 +722,13 @@ namespace render
 		);
 		if (core::IsNullHandle(viewer.m_Vertices) || core::IsNullHandle(viewer.m_Indices))
 		{
-			ReleaseModel(viewer);
-			return false;
+			return fail();
 		}
 
 		const std::vector<TextureRole> imageRoles = ClassifyModelImages(model);
 		if (!BeginFrame(device))
 		{
-			ReleaseModel(viewer);
-			return false;
+			return fail();
 		}
 
 		bool isUploaded =
@@ -670,7 +748,9 @@ namespace render
 			const ModelImage& image = model.m_Images[i];
 			if (!image.m_Rgba.empty())
 			{
-				imageTextures[i] = CreateImageTexture(viewer, image, imageRoles[i], jobs);
+				const PreparedModelImage* const ready =
+					prepared != nullptr && i < prepared->size() ? &(*prepared)[i] : nullptr;
+				imageTextures[i] = CreateImageTexture(viewer, image, imageRoles[i], jobs, ready);
 				viewer.m_ModelTextures.push_back(imageTextures[i]);
 			}
 		}
@@ -734,8 +814,16 @@ namespace render
 			ComputeNormalRows(instance.m_WorldFromLocal, draw.m_NormalRows);
 			viewer.m_Draws.push_back(draw);
 		}
-		viewer.m_BoundingSphere = model.m_BoundingSphere;
-		viewer.m_GrownBoundingSphere = viewer.m_BoundingSphere;
+		const bool isSubmitted = EndFrame(device, {}, nullptr);
+		if (!isUploaded || !isSubmitted)
+		{
+			CORE_LOG_ERROR("render: the model's data did not reach the GPU");
+			return fail();
+		}
+		for (const LightHandle light : oldModel.m_ModelLights)
+		{
+			RemoveLight(viewer.m_Lights, light);
+		}
 		for (const LightRecord& light : model.m_Lights)
 		{
 			const LightHandle handle = AddLight(viewer.m_Lights, light);
@@ -744,14 +832,10 @@ namespace render
 				viewer.m_ModelLights.push_back(handle);
 			}
 		}
-
-		const bool isSubmitted = EndFrame(device, {}, nullptr);
-		if (!isUploaded || !isSubmitted)
-		{
-			CORE_LOG_ERROR("render: the model's data did not reach the GPU");
-			ReleaseModel(viewer);
-			return false;
-		}
+		viewer.m_BoundingSphere = model.m_BoundingSphere;
+		viewer.m_GrownBoundingSphere = viewer.m_BoundingSphere;
+		++viewer.m_ContentRevision;
+		DestroyModel(viewer, oldModel);
 
 		return true;
 	}
@@ -1166,6 +1250,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			view.m_DistanceScale,
 			view.m_FieldOfView,
 			view.m_Exposure,
+			view.m_EnvironmentRotation,
 			viewer.m_Shadow.m_DepthBiasTexels,
 			viewer.m_Shadow.m_NormalBiasTexels,
 			viewer.m_BoundingSphere.m_Center.x,
@@ -1229,6 +1314,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		std::memcpy(frameConstants.m_Sh, viewer.m_ShIrradiance, sizeof frameConstants.m_Sh);
 		frameConstants.m_ExposureAndSpecularMip[0] = view.m_Exposure;
 		frameConstants.m_ExposureAndSpecularMip[1] = static_cast<f32>(viewer.m_SpecularMipCount - 1);
+		frameConstants.m_ExposureAndSpecularMip[2] = view.m_EnvironmentRotation;
 		// Direct lights and the shadow map of the first shadow-casting directional light.
 		ShaderLights lights;
 		PackLights(viewer.m_Lights, lights);

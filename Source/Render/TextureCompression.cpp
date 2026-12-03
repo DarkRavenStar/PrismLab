@@ -257,6 +257,14 @@ namespace render
 	)
 	{
 		result = {};
+		const auto isCanceled = [&]()
+		{
+			return options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed);
+		};
+		if (isCanceled())
+		{
+			return false;
+		}
 		if (rgba == nullptr || width == 0 || height == 0)
 		{
 			return false;
@@ -289,6 +297,11 @@ namespace render
 		result.m_Data.resize(static_cast<size_t>(totalBytes));
 		for (size_t index = 0; index < chain.size(); ++index)
 		{
+			if (isCanceled())
+			{
+				result = {};
+				return false;
+			}
 			const MipImage& mip = chain[index];
 			u8* destination = result.m_Data.data() + result.m_Levels[index].m_Offset;
 			if (!IsBlockCompressed(format))
@@ -303,24 +316,32 @@ namespace render
 			const auto encodeRows = [&](u32 begin, u32 end, u32 chunk)
 			{
 				MARK_UNUSED(chunk);
-				const bool ok = EncodeBlockRows
-				(
-					encoderContexts,
-					CurrentEncoderSlot(options.m_Jobs, encoderSlotCount),
-					mip.m_Rgba.data(),
-					mip.m_Width,
-					mip.m_Height,
-					begin,
-					end - begin,
-					destination + begin * rowBytes
-				);
-				if (!ok)
+				for (u32 row = begin; row < end && !isCanceled(); ++row)
 				{
-					allSucceeded.store(false);
+					const bool ok = EncodeBlockRows
+					(
+						encoderContexts,
+						CurrentEncoderSlot(options.m_Jobs, encoderSlotCount),
+						mip.m_Rgba.data(),
+						mip.m_Width,
+						mip.m_Height,
+						row,
+						1,
+						destination + row * rowBytes
+					);
+					if (!ok)
+					{
+						allSucceeded.store(false);
+					}
 				}
 			};
 			jobs::ParallelFor(options.m_Jobs, "CompressTextureLevel", blockRows, BLOCK_ROWS_PER_JOB, encodeRows);
 			if (!allSucceeded.load())
+			{
+				result = {};
+				return false;
+			}
+			if (isCanceled())
 			{
 				result = {};
 				return false;

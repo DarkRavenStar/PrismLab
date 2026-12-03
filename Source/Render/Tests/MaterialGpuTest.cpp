@@ -718,7 +718,7 @@ namespace
 	// Texture slots: the generated text of the orange fixture, with EvaluateMaterial renamed and wrapped so that the base
 	// colour comes from prism_texture(0, uv). A 2 x 2 texture (red, green, blue, yellow) with the material's linear / repeat
 	// sampler is bound to slot 0; the dump pass must return the bilinear sample the CPU computes. This is the binding contract
-	// check for set 2 on both backends (the IR has no texture op yet).
+	// check for set 2 on both backends; the fixture HLSL wrapper exercises the texture op's binding contract.
 	void RunTextureSlot(TestContext& context)
 	{
 		std::printf("texture slot 0 (hand-written wrapper around the orange fixture)\n");
@@ -1396,24 +1396,28 @@ namespace
 
 		// Room for the vertex buffer, none for the index buffer.
 		std::vector<BufferHandle> buffers;
-		for (u32 i = 0; i < MAX_BUFFERS; ++i)
+		const auto fillBufferTable = [&](size_t count)
 		{
-			const BufferHandle buffer = CreateBuffer
-			(
-				device,
-				{
-					.m_DebugName = "Filler",
-					.m_Size = 16,
-					.m_Usage = BUFFER_USAGE_VERTEX,
-				}
-			);
-			if (core::IsNullHandle(buffer))
+			while (buffers.size() < count)
 			{
-				break;
-			}
+				const BufferHandle buffer = CreateBuffer
+				(
+					device,
+					{
+						.m_DebugName = "Filler",
+						.m_Size = 16,
+						.m_Usage = BUFFER_USAGE_VERTEX,
+					}
+				);
+				if (core::IsNullHandle(buffer))
+				{
+					break;
+				}
 
-			buffers.push_back(buffer);
-		}
+				buffers.push_back(buffer);
+			}
+		};
+		fillBufferTable(MAX_BUFFERS);
 
 		if (!buffers.empty())
 		{
@@ -1441,9 +1445,45 @@ namespace
 		{
 			DestroyBuffer(device, buffer);
 		}
+		buffers.clear();
 
 		RunEmptyFrame(context);
 		Check(context, ViewerSetModel(viewer, grid), "the model is set once there is room");
+		// ViewerRender draws nothing without an environment.
+		Check(context, ViewerSetEnvironment(viewer, BuildViewerEnvironment()), "environment for the kept model");
+		const size_t previousDrawCount = viewer.m_Draws.size();
+		const BufferHandle previousVertices = viewer.m_Vertices;
+		const BufferHandle previousIndices = viewer.m_Indices;
+		const u64 previousRevision = viewer.m_ContentRevision;
+		fillBufferTable(MAX_BUFFERS);
+		if (!buffers.empty())
+		{
+			DestroyBuffer(device, buffers.back());
+			buffers.pop_back();
+		}
+
+		RunEmptyFrame(context);
+		const ModelAsset largerGrid = MakeMaterialGridModel(3, 3);
+		Check(context, !ViewerSetModel(viewer, largerGrid), "a failed replacement is refused");
+		Check
+		(
+			context,
+			viewer.m_Draws.size() == previousDrawCount && viewer.m_Vertices == previousVertices &&
+				viewer.m_Indices == previousIndices && viewer.m_ContentRevision == previousRevision,
+			"a failed replacement keeps the previous model"
+		);
+		ViewerCamera defaultView;
+		std::vector<u8> pixels;
+		Check(context, ViewerRender(viewer, defaultView, &pixels), "the previous model still renders");
+		for (const BufferHandle buffer : buffers)
+		{
+			DestroyBuffer(device, buffer);
+		}
+
+		buffers.clear();
+		RunEmptyFrame(context);
+		Check(context, ViewerSetModel(viewer, largerGrid), "the 3 x 3 model is set once there is room");
+		Check(context, viewer.m_Draws.size() != previousDrawCount, "the replacement model has a different draw count");
 
 		const BakedIbl ibl = BuildViewerEnvironment();
 		BakedIbl shortTable = ibl;

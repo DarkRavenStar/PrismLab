@@ -45,6 +45,9 @@ struct FrameConstantsFragment
 
 float3 IrradianceFromSh(float3 n)
 {
+	const float sine = sin(g_Frame.exposureAndSpecularMip.z);
+	const float cosine = cos(g_Frame.exposureAndSpecularMip.z);
+	n = float3(cosine * n.x - sine * n.z, n.y, sine * n.x + cosine * n.z);
     float3 result = g_Frame.sh[0].xyz * 0.282095;
     result += g_Frame.sh[1].xyz * (0.488603 * n.y);
     result += g_Frame.sh[2].xyz * (0.488603 * n.z);
@@ -55,6 +58,13 @@ float3 IrradianceFromSh(float3 n)
     result += g_Frame.sh[7].xyz * (1.092548 * n.x * n.z);
     result += g_Frame.sh[8].xyz * (0.546274 * (n.x * n.x - n.y * n.y));
     return max(result, 0.0);
+}
+
+float3 EnvironmentDirection(float3 direction)
+{
+	const float sine = sin(g_Frame.exposureAndSpecularMip.z);
+	const float cosine = cos(g_Frame.exposureAndSpecularMip.z);
+	return float3(cosine * direction.x - sine * direction.z, direction.y, sine * direction.x + cosine * direction.z);
 }
 
 // Narkowicz's fit of the ACES filmic curve.
@@ -229,7 +239,7 @@ float3 ShadePbrSurface(PbrSurface surface, float3 worldPosition, float3 normal, 
     const float3 diffuseColor = surface.baseColor * (1.0 - surface.metallic);
     const float3 irradiance = IrradianceFromSh(normal);
     const float3 reflection = reflect(-view, normal);
-    const float3 prefiltered = g_Specular.SampleLevel(g_SpecularSampler, reflection, surface.roughness * g_Frame.exposureAndSpecularMip.y).rgb;
+    const float3 prefiltered = g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(reflection), surface.roughness * g_Frame.exposureAndSpecularMip.y).rgb;
     const float2 brdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.roughness, normalDotView), 0).rg;
     const float3 specular = prefiltered * (f0 * brdf.x + f90 * brdf.y);
     const DirectLighting direct = ShadeDirectLights(surface, diffuseColor, f0, f90, worldPosition, normal, view);
@@ -240,7 +250,7 @@ float3 ShadePbrSurface(PbrSurface surface, float3 worldPosition, float3 normal, 
     }
     const float coatNormalDotView = max(dot(surface.clearcoatNormal, view), 1e-4);
     const float3 coatReflection = reflect(-view, surface.clearcoatNormal);
-    const float3 coatPrefiltered = g_Specular.SampleLevel(g_SpecularSampler, coatReflection, surface.clearcoatRoughness * g_Frame.exposureAndSpecularMip.y).rgb;
+    const float3 coatPrefiltered = g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(coatReflection), surface.clearcoatRoughness * g_Frame.exposureAndSpecularMip.y).rgb;
     const float2 coatBrdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.clearcoatRoughness, coatNormalDotView), 0).rg;
     const float3 coatSpecular = coatPrefiltered * (CLEARCOAT_F0 * coatBrdf.x + coatBrdf.y) * (surface.clearcoat * surface.occlusion);
     const float coatFresnel = CLEARCOAT_F0 + (1.0 - CLEARCOAT_F0) * pow(1.0 - saturate(coatNormalDotView), 5.0);

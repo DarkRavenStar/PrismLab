@@ -17,11 +17,11 @@ function(prismlab_dep_dir name outVar)
     set(${outVar} "${dir}" PARENT_SCOPE)
 endfunction()
 
-# SDL3, no tests, no install rules. Static, except on Android where the SDL Java classes load libSDL3.so.
+# SDL3, no tests, no install rules. Static, except in app packages (Android, OpenHarmony) whose host loads libSDL3.so.
 # PRISMLAB_SDL_TARGET names the target to link.
 macro(prismlab_add_sdl)
     prismlab_dep_dir(sdl SDL_DIR)
-    if(ANDROID)
+    if(ANDROID OR PRISMLAB_OHOS_APP)
         set(SDL_SHARED ON CACHE BOOL "" FORCE)
         set(SDL_STATIC OFF CACHE BOOL "" FORCE)
         set(PRISMLAB_SDL_TARGET SDL3::SDL3)

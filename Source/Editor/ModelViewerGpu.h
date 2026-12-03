@@ -10,12 +10,14 @@
 // DestroyModelViewerGpu at exit, before DestroyEditorGpu.
 #pragma once
 
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "Core/BasicTypes.h"
 #include "Editor/Document.h"
 #include "Editor/EditorGpu.h"
+#include "Editor/ModelLoad.h"
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/OutlinerPanel.h"
 #include "Render/ModelViewer.h"
@@ -49,6 +51,9 @@ namespace editor
 		u64 m_PictureHash = 0;
 		bool m_HasPicture = false;
 		u64 m_RenderCount = 0; // pictures rendered and uploaded so far
+		// The background load in flight (ModelLoad.h): jobs write into it, so it stays at one address.
+		std::unique_ptr<ModelLoad> m_ModelLoad;
+		std::string m_TextureCacheDirectory; // compressed textures of background loads are kept here; empty = no cache
 	};
 
 	// Renders a picture for `panel`'s request when it would differ from the one the texture holds, and returns the texture
@@ -62,11 +67,14 @@ namespace editor
 		SDL_Renderer* renderer,
 		ModelViewerPanel& panel,
 		const MaterialResult* material,
-		OutlinerPanel* outliner = nullptr
+		OutlinerPanel* outliner = nullptr,
+		// With jobs, a model file loads in the background and the old picture stays meanwhile; nullptr loads inside this call.
+		jobs::JobSystem* loadJobs = nullptr
 	);
 	// The window renderer lost what its textures held (SDL_EVENT_RENDER_TARGETS_RESET or _DEVICE_RESET): the next update
 	// renders and uploads again.
 	void InvalidateModelViewerPicture(ModelViewerGpu& gpu);
 	// `editorGpu` must still hold the device the viewer was made on.
-	void DestroyModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu);
+	// `loadJobs` is the one given to UpdateModelViewerGpu: a load still in flight is canceled and waited for.
+	void DestroyModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu, jobs::JobSystem* loadJobs = nullptr);
 } // namespace editor

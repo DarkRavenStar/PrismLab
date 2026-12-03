@@ -1,0 +1,167 @@
+// Source/Editor/ModelLoad.cpp
+#include "Editor/ModelLoad.h"
+
+namespace
+{
+	bool ImportWithDefaultOptions(const char* path, render::ModelAsset& model, render::GltfReport& report, void*)
+	{
+		return render::ImportGltfFile(path, model, report);
+	}
+
+	void ResetForRequest(editor::ModelLoad& load, const std::string& path, const editor::ModelLoadSettings& settings)
+	{
+		load.m_Model = {};
+		load.m_Report = {};
+		load.m_Roles.clear();
+		load.m_Prepared.clear();
+		load.m_NextImage = 0;
+		load.m_IsImported = false;
+		load.m_IsImportQueued = false;
+		load.m_Path = path;
+		load.m_Settings = settings;
+		load.m_IsCanceled.store(false, std::memory_order_release);
+		load.m_Stage = editor::ModelLoadStage::IMPORTING;
+	}
+}
+
+namespace editor
+{
+	void RequestModelLoad(ModelLoad& load, const char* path, const ModelLoadSettings& settings)
+	{
+		const std::string requestedPath = path != nullptr ? path : "";
+		if (load.m_Stage == ModelLoadStage::IDLE || load.m_Stage == ModelLoadStage::READY || load.m_Stage == ModelLoadStage::FAILED)
+		{
+			ResetForRequest(load, requestedPath, settings);
+			return;
+		}
+		load.m_IsCanceled.store(true, std::memory_order_release);
+		load.m_PendingPath = requestedPath;
+		load.m_PendingSettings = settings;
+		load.m_HasPending = true;
+	}
+
+	void UpdateModelLoad(ModelLoad& load, jobs::JobSystem& system)
+	{
+		const bool isDone = jobs::IsCounterDone(load.m_Counter);
+		const i32 pendingCount = load.m_Counter.m_PendingCount.load(std::memory_order_acquire);
+		if (!isDone && (load.m_Stage != ModelLoadStage::PREPARING || pendingCount >= 2))
+		{
+			return;
+		}
+		if (isDone && load.m_HasPending)
+		{
+			const std::string pendingPath = load.m_PendingPath;
+			const ModelLoadSettings settings = load.m_PendingSettings;
+			load.m_HasPending = false;
+			load.m_PendingPath.clear();
+			ResetForRequest(load, pendingPath, settings);
+		}
+
+		if (load.m_Stage == ModelLoadStage::IMPORTING)
+		{
+			if (!load.m_IsImportQueued)
+			{
+				const bool wasSubmitted = jobs::TrySubmitBackground
+				(
+				system,
+				"model import",
+				&load.m_Counter,
+				[loadPointer = &load]()
+				{
+					ModelLoad& jobLoad = *loadPointer;
+					const ModelImportFunction importFunction = jobLoad.m_Import != nullptr ? jobLoad.m_Import : ImportWithDefaultOptions;
+					jobLoad.m_IsImported = importFunction(jobLoad.m_Path.c_str(), jobLoad.m_Model, jobLoad.m_Report, jobLoad.m_ImportUserData);
+					if (jobLoad.m_IsImported)
+					{
+						jobLoad.m_Roles = render::ClassifyModelImages(jobLoad.m_Model);
+					}
+				}
+				);
+				load.m_IsImportQueued = wasSubmitted;
+				if (!wasSubmitted)
+				{
+					return;
+				}
+			}
+			if (!jobs::IsCounterDone(load.m_Counter))
+			{
+				return;
+			}
+			if (!load.m_IsImported)
+			{
+				load.m_Stage = ModelLoadStage::FAILED;
+				return;
+			}
+			load.m_Prepared.resize(load.m_Model.m_Images.size());
+			load.m_NextImage = 0;
+			load.m_Stage = ModelLoadStage::PREPARING;
+		}
+
+		if (load.m_Stage == ModelLoadStage::PREPARING)
+		{
+			if (load.m_HasPending)
+			{
+				return; // superseded: submit nothing more, and never report it ready; the next load starts when idle
+			}
+			while (load.m_NextImage < load.m_Model.m_Images.size() &&
+				load.m_Counter.m_PendingCount.load(std::memory_order_acquire) < 2)
+			{
+				const u32 imageIndex = load.m_NextImage;
+				const bool wasSubmitted = jobs::TrySubmitBackground
+				(
+					system,
+					"model image preparation",
+					&load.m_Counter,
+					[loadPointer = &load, imageIndex]()
+					{
+						ModelLoad& jobLoad = *loadPointer;
+						jobLoad.m_Prepared[imageIndex] = render::PrepareModelImage
+						(
+							jobLoad.m_Settings.m_CacheDirectory,
+							jobLoad.m_Model.m_Images[imageIndex],
+							jobLoad.m_Roles[imageIndex],
+							jobLoad.m_Settings.m_Support,
+							{ .m_Quality = jobLoad.m_Settings.m_Quality, .m_Cancel = &jobLoad.m_IsCanceled }
+						);
+					}
+				);
+				if (!wasSubmitted)
+				{
+					return;
+				}
+				++load.m_NextImage;
+			}
+			if (load.m_NextImage == load.m_Model.m_Images.size() && jobs::IsCounterDone(load.m_Counter))
+			{
+				load.m_Stage = ModelLoadStage::READY;
+			}
+		}
+	}
+
+	void TakeModelLoadResult(ModelLoad& load)
+	{
+		if (load.m_Stage != ModelLoadStage::READY && load.m_Stage != ModelLoadStage::FAILED)
+		{
+			return;
+		}
+		load.m_Model = {};
+		load.m_Report = {};
+		load.m_Roles.clear();
+		load.m_Prepared.clear();
+		load.m_Path.clear();
+		load.m_NextImage = 0;
+		load.m_IsImported = false;
+		load.m_IsImportQueued = false;
+		load.m_Stage = ModelLoadStage::IDLE;
+	}
+
+	void ShutdownModelLoad(ModelLoad& load, jobs::JobSystem& system)
+	{
+		load.m_IsCanceled.store(true, std::memory_order_release);
+		jobs::Wait(system, load.m_Counter);
+		load.m_HasPending = false;
+		load.m_PendingPath.clear();
+		load.m_Stage = ModelLoadStage::FAILED; // a stage TakeModelLoadResult releases
+		TakeModelLoadResult(load);
+	}
+} // namespace editor
