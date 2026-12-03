@@ -109,6 +109,22 @@
             }
         },
         {
+            "name": "ohos-x86_64",
+            "displayName": "OpenHarmony x86_64 native build (OpenHarmony NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by tools/toolchains.py; SDL has the OpenHarmony port since the pin of 2026-11)",
+            "inherits": "single-config",
+            "toolchainFile": "$env{OHOS_SDK_NATIVE}/build/cmake/ohos.toolchain.cmake",
+            "cacheVariables": {
+                "OHOS_ARCH": "x86_64",
+                "OHOS_STL": "c++_shared",
+                "CMAKE_C_FLAGS": "-Wno-unused-command-line-argument",
+                "CMAKE_CXX_FLAGS": "-Wno-unused-command-line-argument",
+                "SDL_CAMERA": "OFF",
+                "PRISMLAB_BUILD_APPS": "OFF",
+                "PRISMLAB_BUILD_TESTS": "OFF",
+                "METAGEN_EXECUTABLE": "$env{PRISMLAB_HOST_METAGEN}"
+            }
+        },
+        {
             "name": "linux-gcc",
             "displayName": "Linux GCC (WSL)",
             "inherits": "single-config",
@@ -131,6 +147,7 @@
         { "name": "android-arm64", "configurePreset": "android-arm64" },
         { "name": "android-x86_64", "configurePreset": "android-x86_64" },
         { "name": "ohos-arm64", "configurePreset": "ohos-arm64" },
+        { "name": "ohos-x86_64", "configurePreset": "ohos-x86_64" },
         { "name": "linux-gcc", "configurePreset": "linux-gcc" },
         { "name": "linux-clang", "configurePreset": "linux-clang" },
         { "name": "msvc-asan", "configurePreset": "msvc-asan", "configuration": "Debug" },

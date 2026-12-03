@@ -44,6 +44,10 @@
 // On Android this file is the SDL main library of a render-only APK: SDL_main.h turns main() into SDL_main(), which SDL's
 // Java host calls (tools/android.py render). SDL needs that Java VM; a plain executable cannot use SDL on Android.
 #include "SDL3/SDL_main.h"
+#elif defined(__OHOS__)
+// A plain OpenHarmony executable (run through hdc shell) has no app entry point; SDL is told that main() is ready.
+#define SDL_MAIN_HANDLED
+#include "SDL3/SDL_main.h"
 #endif
 #include "Core/Log.h"
 #include "Jobs/JobSystem.h"
@@ -1693,6 +1697,10 @@ int RunTool(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
+#ifdef __OHOS__
+	SDL_SetMainReady();
+#endif
+
 	// --stdout-file PATH: the tool's output goes to a file (an Android app has no console), ending with an EXIT= line.
 	for (int i = 1; i + 1 < argc; ++i)
 	{

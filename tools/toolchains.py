@@ -7,7 +7,7 @@
   python -I tools/toolchains.py selftest                   checks the stale-cache test (foreign_cache_tools) on synthetic cache text,
                                                            the quoting for cmd and the host tool copy
 
-Cross builds (android-*, ohos-arm64) generate their reflection code with a metagen built for the build host, the way LLVM
+Cross builds (android-*, ohos-*) generate their reflection code with a metagen built for the build host, the way LLVM
 cross builds take a host llvm-tblgen (LLVM_TABLEGEN, https://llvm.org/docs/CMake.html). `run` with a cross preset and
 tools/check.py build it first (build/host-tools/metagen) and pass it to CMake as METAGEN_EXECUTABLE through the environment
 variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the configure stops (Engine/Reflect/Cmake/MetagenTool.cmake).
@@ -29,7 +29,7 @@ clang-format (find_clang_format, used by tools/check.py and tools/style/test_gol
 the folder of the clang++ found as above, so every formatting step runs the same one.
 
 Presets: window (MinGW GCC + Ninja + ccache), msvc, clang-cl, clang (clang++ with the MSVC libraries), zig,
-android-arm64 and android-x86_64 (NDK, native build only; the APK is tools/android.py), ohos-arm64 (OpenHarmony NDK, native build
+android-arm64 and android-x86_64 (NDK, native build only; the APK is tools/android.py), ohos-arm64 and ohos-x86_64 (OpenHarmony NDK, native build
 only), linux-gcc, linux-clang (WSL).
   OHOS_SDK_NATIVE   the `native` folder of the OpenHarmony SDK (holds build/cmake/ohos.toolchain.cmake)
 """
@@ -59,11 +59,11 @@ VS_PIN = ROOT / "build" / "vs-install.txt"  # the Visual Studio this build folde
 # Sanitizer presets (CMakePresets.json, tools/sanitize.py): resolved like their plain compilers, never part of "all" (they are slow).
 SANITIZER_PRESETS = ("msvc-asan", "linux-clang-asan-ubsan", "linux-clang-tsan")
 WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")  # presets that build Windows executables (.exe, native here)
-CROSS_PRESETS = ("android-arm64", "android-x86_64", "ohos-arm64")  # cross builds: they cannot run what they build
+CROSS_PRESETS = ("android-arm64", "android-x86_64", "ohos-arm64", "ohos-x86_64")  # cross builds: they cannot run what they build
 # Time limit of each build step in seconds, for tools/check.py and tools/sanitize.py: a hung step (a deadlock, a dialog, a stuck
 # compiler) would block the whole run for hours.
 STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600, "smoke": 300}
-PRESETS = ("window", "msvc", "clang-cl", "clang", "zig", "android-arm64", "android-x86_64", "ohos-arm64", "linux-gcc", "linux-clang")
+PRESETS = ("window", "msvc", "clang-cl", "clang", "zig", "android-arm64", "android-x86_64", "ohos-arm64", "ohos-x86_64", "linux-gcc", "linux-clang")
 
 
 def installer_folders(variable, *subfolders):
@@ -291,7 +291,7 @@ def resolve(preset):
             env = android.environment(found)
             info.update(found=True, detail=f"NDK {found['ndk'].name}", env={"ANDROID_NDK_HOME": env["ANDROID_NDK_HOME"]},
                         path=([ninja] if ninja else []) + [found["sdk_cmake"] / "bin"] * bool(found["sdk_cmake"]))
-    elif preset == "ohos-arm64":
+    elif preset in ("ohos-arm64", "ohos-x86_64"):
         sdk = find_ohos()
         ninja = find_ninja()
         if not sdk:

@@ -333,3 +333,25 @@ All programs go to `build/<preset>/bin/<config>/` (`Debug` for single-config pre
 | `shaders/` | DXIL and SPIR-V blobs written by `tools/compile_shaders.py` next to the programs |
 
 Windows programs carry an embedded `asInvoker` manifest, so they never ask for administrator rights; the check script verifies it.
+
+## OpenHarmony x86_64 on an emulator
+
+The `ohos-x86_64` preset builds `prismlab_render` for an x86_64 OpenHarmony system
+(configure with `-DPRISMLAB_BUILD_APPS=ON`).
+It has run on the Oniro 7.0 QEMU emulator, which ships no Vulkan driver, so SwiftShader was built with the OpenHarmony NDK
+and loaded directly:
+
+- copy the program, `libc++_shared.so` from the NDK, the compiled shaders and the golden images to the guest, folders as whole folders;
+- set `SDL_VULKAN_LIBRARY` to `libvk_swiftshader.so`, `SDL_VIDEO_DRIVER=offscreen`,
+  and add the program's folder, `/system/lib64/ndk` and `/system/lib64/platformsdk` to `LD_LIBRARY_PATH`;
+- pass absolute paths: SDL opens a relative path as an application resource, which a plain program does not have,
+  and stops at an assertion prompt (`SDL_ASSERT=abort` and a closed standard input keep it from waiting).
+
+One command does this: it starts the emulator without a window (or uses a running one), copies the files, runs the capability
+report and three golden checks, and pulls the rendered images into `<build folder>/ohos-images`:
+
+```
+python -I tools/ohos.py run --build <build folder> --shaders <shaders folder of a desktop build>
+```
+
+The settings it needs (emulator launcher, SwiftShader library) are listed at the top of `tools/ohos.py`.

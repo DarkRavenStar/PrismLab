@@ -3,6 +3,11 @@
 cmake_minimum_required(VERSION 3.22)  # 3.22 so the Android SDK CMake (3.22.1) can build it
 project(prismlab VERSION 0.1.0 LANGUAGES C CXX)
 
+# The OpenHarmony SDK's libc++ (15) hides std::ranges algorithms unless experimental parts are enabled.
+if(OHOS)
+    add_compile_definitions(_LIBCPP_ENABLE_EXPERIMENTAL)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

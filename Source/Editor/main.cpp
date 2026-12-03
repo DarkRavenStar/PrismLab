@@ -15,7 +15,15 @@
 #include <thread>
 #include <vector>
 
+#ifdef __OHOS__
+#include <unistd.h>
+#endif
+
 #include "SDL3/SDL.h"
+#ifdef __OHOS__
+// A plain executable on OpenHarmony (no app package yet): main stays main.
+#define SDL_MAIN_HANDLED
+#endif
 #include "SDL3/SDL_main.h"
 #include "imgui.h"
 
@@ -73,6 +81,9 @@ namespace
 	constexpr u64 SCRATCH_RESERVE_PER_ARENA = 64ull
 		<< 20; // address space per scratch arena; pages are committed as jobs use them
 	constexpr u32 RESERVED_THREAD_COUNT = 1; // the main thread is job thread 0; workers fill the other hardware threads
+#ifdef __OHOS__
+	constexpr std::size_t PROGRAM_PATH_BYTES = 512;
+#endif
 #ifndef NDEBUG
 	constexpr u32 LEAK_GUARD_BYTES = 16; // checked bytes before and after each tracked block
 
@@ -245,6 +256,25 @@ namespace
 		size_t m_MonoSize = 0;
 	};
 
+	// The folder of the bundled files, with a trailing slash.
+	const char* ProgramFolder()
+	{
+#ifdef __OHOS__
+		// SDL answers "assets://" here, which only an app package has; a plain executable reads beside itself.
+		static char folder[PROGRAM_PATH_BYTES];
+		const ssize_t length = readlink("/proc/self/exe", folder, sizeof(folder) - 1);
+		char* slash = length > 0 ? std::strrchr(folder, '/') : nullptr;
+		if (!slash)
+		{
+			return "";
+		}
+		slash[1] = '\0';
+		return folder;
+#else
+		return SDL_GetBasePath();
+#endif
+	}
+
 	// Fills `bytes` and returns its data pointer (null when the font is missing); `size` receives the byte count.
 	void* LoadFontFile(
 		const platform::PlatformContext& platformContext,
@@ -259,7 +289,7 @@ namespace
 		if (status != platform::PlatformStatus::OK)
 		{
 			char path[512];
-			const char* base = SDL_GetBasePath();
+			const char* base = ProgramFolder();
 			std::snprintf(path, sizeof(path), "%s%s", base ? base : "", assetPath);
 			void* loaded = SDL_LoadFile(path, &size);
 			if (!loaded)
@@ -354,6 +384,9 @@ namespace
 
 int main(int argc, char** argv)
 {
+#ifdef __OHOS__
+	SDL_SetMainReady();
+#endif
 	// Debug builds count what the owners that take this allocator ask for, and report what they did not free. Declared
 	// first, so that the tracker outlives every one of them.
 #ifndef NDEBUG
@@ -438,12 +471,18 @@ int main(int argc, char** argv)
 		options.m_Width > 0 ? options.m_Width : (options.m_ScreenshotPath ? SCREENSHOT_WIDTH : WINDOW_WIDTH);
 	const int height =
 		options.m_Height > 0 ? options.m_Height : (options.m_ScreenshotPath ? SCREENSHOT_HEIGHT : WINDOW_HEIGHT);
+#ifdef __OHOS__
+	// SDL draws nothing into a hidden window on this platform; screenshot runs use the offscreen video driver anyway.
+	constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = 0;
+#else
+	constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = SDL_WINDOW_HIDDEN;
+#endif
 	SDL_Window* window = SDL_CreateWindow
 	(
 		"PrismLab",
 		width,
 		height,
-		isHeadless ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE
+		isHeadless ? HEADLESS_WINDOW_FLAGS : SDL_WINDOW_RESIZABLE
 	); // headless runs never show a window (an explicit --renderer needs a real video driver, hence hidden)
 	SDL_Renderer* renderer = window
 		? SDL_CreateRenderer(
@@ -481,7 +520,7 @@ int main(int argc, char** argv)
 	// PlatformDesc::m_NativeAssetManager (until then those builds use the SDL_LoadFile fallback in LoadFontFile).
 	platform::PlatformContext platformContext;
 	platform::PlatformDesc platformDesc;
-	const char* basePath = SDL_GetBasePath();
+	const char* basePath = ProgramFolder();
 	platformDesc.m_AssetRootDirectory = basePath ? basePath : "";
 	if (platform::CreatePlatformContext(platformDesc, platformContext) != platform::PlatformStatus::OK)
 	{
