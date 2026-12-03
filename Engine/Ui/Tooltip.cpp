@@ -10,12 +10,14 @@ namespace
 {
 	constexpr f32 WRAP_WIDTH_IN_FONT_HEIGHTS = 28.0f; // line width of a tooltip, in heights of the current font
 
+	bool g_AreTooltipsShown = true; // ui::SetTooltipsShown
+
 	// Each of `text` and `lastLine` may be null or empty; with neither there is no tooltip.
 	void ShowItemTooltip(const char* text, const char* lastLine)
 	{
 		const bool hasText = text != nullptr && text[0] != '\0';
 		const bool hasLastLine = lastLine != nullptr && lastLine[0] != '\0';
-		if ((!hasText && !hasLastLine) || ImGui::GetDragDropPayload() != nullptr)
+		if (!g_AreTooltipsShown || (!hasText && !hasLastLine) || ImGui::GetDragDropPayload() != nullptr)
 		{
 			return;
 		}
@@ -43,6 +45,16 @@ namespace
 
 namespace ui
 {
+	void SetTooltipsShown(bool areShown)
+	{
+		g_AreTooltipsShown = areShown;
+	}
+
+	bool AreTooltipsShown()
+	{
+		return g_AreTooltipsShown;
+	}
+
 	void ItemTooltip(const char* text)
 	{
 		ShowItemTooltip(text, nullptr);

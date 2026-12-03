@@ -8,7 +8,6 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
-#include <exception>
 #include <string>
 #include <string_view>
 
@@ -1362,20 +1361,11 @@ namespace
 				return false;
 			}
 
-			// The standard containers report a failed allocation by throwing; the reader reports it as a status.
-			try
-			{
-				reinterpret_cast<std::string*>(target)->assign
-				(
-					reinterpret_cast<const char*>(data),
-					static_cast<size_t>(length)
-				);
-			}
-			catch (const std::exception&) // bad_alloc, length_error
-			{
-				return Fail(reader, BinaryStatus::OUT_OF_MEMORY);
-			}
-
+			reinterpret_cast<std::string*>(target)->assign
+			(
+				reinterpret_cast<const char*>(data),
+				static_cast<size_t>(length)
+			);
 			return true;
 		}
 
@@ -1493,15 +1483,8 @@ namespace
 			reader.m_VectorLocalBytes += count * local.m_ElementSize;
 
 			// Two steps so that elements read from the file start from defaults, as in the JSON reader.
-			try
-			{
-				local.m_VectorOperations->m_Resize(address, 0);
-				local.m_VectorOperations->m_Resize(address, count);
-			}
-			catch (const std::exception&) // bad_alloc, length_error from std::vector
-			{
-				return Fail(reader, BinaryStatus::OUT_OF_MEMORY);
-			}
+			local.m_VectorOperations->m_Resize(address, 0);
+			local.m_VectorOperations->m_Resize(address, count);
 
 			elements = static_cast<char*>(local.m_VectorOperations->m_Data(address));
 			readCount = count;

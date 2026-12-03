@@ -69,5 +69,7 @@ if(PRISMLAB_BUILD_TESTS)
     # Where a shader compile spends its time: dxc child process against in-process dxcompiler (Source/Material/BENCHMARKS.md).
     engine_add_benchmark(prismlab_material_dxc_bench SOURCES Bench/DxcBench.cpp LIBS prismlab::material)
     # Allocator modes (passed / global) on the material and frame graph compilers: Engine/Core/BENCHMARKS.md.
-    engine_add_benchmark(prismlab_material_allocator_bench SOURCES Bench/AllocatorModesBench.cpp LIBS prismlab::material prismlab::render_core engine::core_study)
+    if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # it replaces operator new, which ThreadSanitizer's runtime defines
+        engine_add_benchmark(prismlab_material_allocator_bench SOURCES Bench/AllocatorModesBench.cpp LIBS prismlab::material prismlab::render_core engine::core_study)
+    endif()
 endif()

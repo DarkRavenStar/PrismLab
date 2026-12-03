@@ -14,6 +14,17 @@ macro(engine_enable_resources)
     endif()
 endmacro()
 
+# Debugger views (.natvis) for every executable that links `target`. `target_sources(... INTERFACE x.natvis)` does not reach the
+# linker with Ninja (CMake 4.1.1: no /NATVIS appears in the link line), so the views never got into the PDB; the linker option
+# is given explicitly instead. link.exe and lld-link (clang-cl) both take /NATVIS:<file>; other toolchains ignore the views.
+function(engine_target_natvis target)
+    if(MSVC)
+        foreach(natvisFile IN LISTS ARGN)
+            target_link_options(${target} INTERFACE "/NATVIS:${natvisFile}")
+        endforeach()
+    endif()
+endfunction()
+
 # Warning level and optional warnings-as-errors on one target.
 # MSVC-style front ends (cl, clang-cl) take /W4; GCC, clang, zig and clang++ take -Wall -Wextra -Wpedantic.
 function(engine_target_warnings target)

@@ -56,6 +56,7 @@
 #include "Material/NodeCatalog.h"
 #include "Platform/Assets.h"
 #include "Platform/CrashHandler.h"
+#include "Platform/FrameLimiter.h"
 #include "Platform/PlatformContext.h"
 #include "Platform/ThreadQos.h"
 #include "Profile/Profile.h"
@@ -71,6 +72,7 @@
 namespace
 {
 	constexpr int SMOKE_FRAME_COUNT = 3;
+	constexpr u64 THERMAL_POLL_INTERVAL_MICROS = 1000000; // Thermal.h: poll about once per second
 	constexpr int STARTUP_TOUR_FRAME_COUNT = 2; // a --tour is applied in the second frame
 	constexpr int WINDOW_WIDTH = 1280;
 	constexpr int WINDOW_HEIGHT = 720;
@@ -137,6 +139,7 @@ namespace
 		int m_Width = 0;
 		int m_Height = 0;
 		bool m_ShouldReportTiming = false;
+		bool m_ShouldDisableFrameLimit = false;
 		bool m_IsSelfTest = false;
 		i32 m_WorkerThreadCount = -1; // --jobs N; -1 = hardware threads minus the main thread
 		bool m_HasScene = false;
@@ -172,6 +175,7 @@ namespace
 			{ "after", "app.screenshot-after-frames" },
 			{ "size", "app.size" },
 			{ "report-timing", "app.should-report-timing" },
+			{ "no-frame-limit", "app.should-disable-frame-limit" },
 			{ "scene", "app.scene" },
 			{ "renderer", "app.renderer-name" },
 			{ "demo", "app.demo-name" },
@@ -200,6 +204,7 @@ namespace
 		options.m_IsSmokeRun = storage.m_IsSmokeRun;
 		options.m_IsSelfTest = storage.m_IsSelfTest;
 		options.m_ShouldReportTiming = storage.m_ShouldReportTiming;
+		options.m_ShouldDisableFrameLimit = storage.m_ShouldDisableFrameLimit;
 		options.m_ShouldStartProfiler = storage.m_ShouldStartProfiler;
 		options.m_ZoneSummaryPath = storage.m_ZoneSummaryPath.empty() ? nullptr : storage.m_ZoneSummaryPath.c_str();
 		options.m_ScreenshotPath = storage.m_ScreenshotPath.empty() ? nullptr : storage.m_ScreenshotPath.c_str();
@@ -700,6 +705,15 @@ int main(int argc, char** argv)
 	u64 previousMicros = profile::CurrentTimeMicroseconds();
 	f32 smoothedFramesPerSecond = 60.0f;
 	editor::TouchState touch;
+	// Frame limiter (Platform/FrameLimiter.h): rests after each frame to the target rate to save battery and heat.
+	// Off for headless runs (they must finish fast), scripted demos and --no-frame-limit (benchmarks).
+	platform::FrameLimiterConfig frameLimiterConfig;
+	frameLimiterConfig.m_IsEnabled = !isHeadless && !options.m_ShouldDisableFrameLimit && options.m_DemoName[0] == '\0';
+	platform::FrameLimiterState frameLimiterState;
+	platform::CreateFrameLimiter(frameLimiterState);
+	const platform::FrameClock frameClock = platform::GetSystemFrameClock(frameLimiterState);
+	platform::ThermalState thermalState;
+	u64 lastThermalPollMicros = 0;
 	// MaterialX file dialogs (File menu): SDL calls the callback when the user chooses or cancels, possibly on another thread.
 	struct FileDialogResult
 	{
@@ -750,8 +764,10 @@ int main(int argc, char** argv)
 	{
 		PROFILE_ZONE("Frame");
 		SDL_Event event;
+		bool hasInputEvent = false; // anything the user did: the frame limiter leaves its idle rate at once
 		while (SDL_PollEvent(&event))
 		{
+			hasInputEvent = true;
 			if (HandleTouch(touch, event, io, workspace.m_Canvas))
 			{
 				continue; // consumed by a two-finger gesture
@@ -1077,6 +1093,17 @@ int main(int argc, char** argv)
 		}
 		SDL_RenderPresent(renderer);
 		PROFILE_FRAME();
+		if (frameLimiterConfig.m_IsEnabled)
+		{
+			const u64 nowMicros = profile::CurrentTimeMicroseconds();
+			if (nowMicros - lastThermalPollMicros >= THERMAL_POLL_INTERVAL_MICROS)
+			{
+				lastThermalPollMicros = nowMicros;
+				MARK_UNUSED(platform::PollThermalState(platformContext, thermalState)); // keeps the last state when unsupported
+			}
+			// An event ends the idle rest; the 30 frames before it returns also cover animations that follow an event.
+			MARK_UNUSED(platform::EndFrame(frameLimiterConfig, frameLimiterState, frameClock, thermalState, hasInputEvent));
+		}
 		if (frameCount == SMOKE_FRAME_COUNT)
 		{
 			CORE_LOG_INFO
@@ -1146,6 +1173,7 @@ int main(int argc, char** argv)
 	ImGui_ImplSDLRenderer3_Shutdown();
 	ImGui_ImplSDL3_Shutdown();
 	ImGui::DestroyContext();
+	platform::DestroyFrameLimiter(frameLimiterState);
 	platform::DestroyPlatformContext(platformContext);
 	SDL_DestroyRenderer(renderer);
 	SDL_DestroyWindow(window);

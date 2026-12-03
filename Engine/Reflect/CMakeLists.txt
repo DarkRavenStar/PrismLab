@@ -1,7 +1,7 @@
 # Engine/Reflect/CMakeLists.txt
 # Target engine::reflect (runtime type registry + JSON), the metagen tool built for the host in the same tree, and
 # metagen_target() (Cmake/Metagen.cmake). Tests exercise reflected types through the generated table runtime.
-add_library(engine_reflect STATIC Registry.cpp Json.cpp Binary.cpp CommandLine.cpp ProfileStats.cpp)
+add_library(engine_reflect STATIC Registry.cpp Json.cpp Binary.cpp CommandLine.cpp ProfileStats.cpp CacheLines.cpp)
 add_library(engine::reflect ALIAS engine_reflect)
 target_include_directories(engine_reflect PUBLIC ..)
 target_compile_features(engine_reflect PUBLIC cxx_std_20)
@@ -15,7 +15,7 @@ option(ENGINE_REFLECT_BENCH "Build the reflection benchmark (200-struct fixture)
 
 if(ENGINE_BUILD_TESTS)
     set(name engine_reflect_tests_table)
-    engine_add_tests(${name} LABELS fuzz LIBS engine::reflect SOURCES Tests/ReflectTests.cpp Tests/ReflectBinaryTests.cpp)
+    engine_add_tests(${name} LABELS fuzz LIBS engine::reflect SOURCES Tests/ReflectTests.cpp Tests/ReflectBinaryTests.cpp Tests/CacheLinesTests.cpp)
     metagen_target(${name} HEADERS Tests/ReflectTestTypes.h Tests/ReflectBinaryTestTypes.h Tests/ReflectCommentTagTypes.h Tests/Extra/ReflectTestTypes.h TABLES Tests/ReflectTestNodes.meta
                    INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Tests")
     target_compile_definitions(${name} PRIVATE REFLECT_TEST_MODULE=${name})

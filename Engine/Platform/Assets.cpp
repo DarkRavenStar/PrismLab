@@ -365,15 +365,7 @@ namespace platform
 			CloseAsset(asset);
 			return PlatformStatus::OUT_OF_MEMORY;
 		}
-		try
-		{
-			bytes.resize(static_cast<std::size_t>(asset.m_SizeBytes));
-		}
-		catch (...)
-		{
-			CloseAsset(asset);
-			return PlatformStatus::OUT_OF_MEMORY;
-		}
+		bytes.resize(static_cast<std::size_t>(asset.m_SizeBytes));
 		u64 bytesRead = 0;
 		const PlatformStatus read = ReadAsset(asset, 0, std::span<u8>(bytes.data(), bytes.size()), bytesRead);
 		CloseAsset(asset);

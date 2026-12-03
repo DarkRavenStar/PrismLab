@@ -66,6 +66,8 @@ if(ENGINE_BUILD_UI)
             Tests/CanvasInteractionTests.cpp)
         target_sources(engine_ui_tests PRIVATE Tests/UiReflectionTests.cpp)
         # Its own executable because it replaces the global operator new: an inspector frame without an edit allocates nothing.
-        engine_add_tests(engine_ui_inspector_allocation_tests LIBS engine::ui SOURCES Tests/InspectorAllocationTests.cpp)
+        if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # ThreadSanitizer's runtime defines operator new itself
+            engine_add_tests(engine_ui_inspector_allocation_tests LIBS engine::ui SOURCES Tests/InspectorAllocationTests.cpp)
+        endif()
     endif()
 endif()

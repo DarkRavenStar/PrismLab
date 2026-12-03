@@ -110,6 +110,14 @@ A run of structs whose memory equals their stored form is written and read as on
   There is no global registry.
 
 
+## Cache-line report
+
+`reflect::CacheLineReport` ([CacheLines.h](CacheLines.h)) says from the type tables how the rows of each reflected struct use cache lines, with the rows back to back in an array that starts on a line boundary.
+`prismlab_cli --cache-lines all` prints one line per struct: the row size, the lines per row, the rows per line, the share of rows that touch one line more than they need, and the bytes outside reflected members (padding and members that are not reflected).
+`prismlab_cli --cache-lines render::` limits it to the names that hold the text and lists each field, with the elements per line of arrays and vectors.
+`--cache-line-bytes 128` changes the line size from 64 B.
+The program covers the modules it links (command line, material, renderer core, scene), and only structs tagged for reflection.
+
 ## Every build generates its code, cross builds too
 
 The generated tables are not optional: the inspector, the JSON and binary files, the command line, the settings file and

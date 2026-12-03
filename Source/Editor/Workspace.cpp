@@ -866,6 +866,8 @@ namespace editor
 				ui::ItemTooltip(CommandTooltip(Command::TOGGLE_GRID));
 				ImGui::MenuItem("Zoom controls and status", nullptr, &workspace.m_CanvasOptions.m_ShowOverlays);
 				ui::ItemTooltip("Show or hide the zoom buttons and the status text on the canvas.");
+				ImGui::MenuItem("Tooltips", nullptr, &workspace.m_ShowTooltips);
+				ui::ItemTooltip("Show or hide these explanations everywhere in the editor. Turn them on again here.");
 				menuItem("History (undo tree)", Command::SHOW_HISTORY, "");
 				ImGui::Separator();
 				menuItem("Reset panel layout", Command::RESET_LAYOUT, "");
@@ -1193,10 +1195,12 @@ namespace editor
 					{
 						reset = { .m_Socket = socketIndex, .m_Component = component };
 					}
+					ui::ItemTooltip("Put this one component back to the node type's default.");
 					if (ImGui::MenuItem("Reset to default", nullptr, false, CanResetSocket(document, view, socketIndex)))
 					{
 						reset = { .m_Socket = socketIndex, .m_IsWholeSocket = true };
 					}
+					ui::ItemTooltip("Put every component of this input back to the node type's default.");
 					ImGui::EndPopup();
 				}
 				ImGui::PopID();
@@ -3513,6 +3517,7 @@ namespace editor
 	{
 		PROFILE_ZONE("DrawWorkspace");
 		workspace.m_FramesPerSecond = framesPerSecond;
+		ui::SetTooltipsShown(workspace.m_ShowTooltips);
 		// A quit may be asked about between the answer that allowed a new document and this frame: the document waits, as
 		// replacing it would drop the question.
 		const bool isQuitAsked = workspace.m_PendingDiscard == DiscardAction::QUIT;

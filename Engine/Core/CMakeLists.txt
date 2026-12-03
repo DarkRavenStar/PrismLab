@@ -16,11 +16,9 @@ engine_target_warnings(engine_core_study)
 target_include_directories(engine_core SYSTEM PRIVATE ThirdParty/xxhash)
 engine_target_warnings(engine_core)
 
-# The debugger view of handles, slot tables and handle pools (core.natvis). An INTERFACE source reaches every executable
-# that links engine::core, and CMake passes a .natvis source to the MSVC-style linker as /NATVIS (like Engine/Jobs).
-if(MSVC)
-    target_sources(engine_core INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/core.natvis")
-endif()
+# The debugger view of handles, slot tables and handle pools (core.natvis): an INTERFACE link option (/NATVIS) reaches every
+# executable that links engine::core, so the view is inside each PDB (engine_target_natvis in Cmake/EngineUtil.cmake).
+engine_target_natvis(engine_core "${CMAKE_CURRENT_SOURCE_DIR}/core.natvis")
 # Default core::AllocatorMode (Core/Allocator.h); MemoryContext::m_Mode can still be changed at run time.
 set(PRISMLAB_ALLOCATORS "passed" CACHE STRING "Default allocator mode: passed (arenas handed down) or global (heap)")
 set_property(CACHE PRISMLAB_ALLOCATORS PROPERTY STRINGS passed global)

@@ -238,17 +238,21 @@ python -I tools/android.py doctor                      # what was found and what
 python -I tools/android.py build --abi arm64-v8a       # the APK
 python -I tools/android.py run --abi x86_64            # build, start the emulator headless, install, launch, read logcat
 python -I tools/android.py render --abi x86_64         # prismlab_render as a render-only APK: caps and the golden checks on the device
+python -I tools/android.py show                        # build once, start the emulator with a window and leave the editor running
+python -I tools/android.py stop                        # end that emulator
 ```
 
 | Option | Meaning |
 |---|---|
 | `--abi x86_64\|arm64-v8a` | the ABI (default `x86_64`) |
 | `--avd NAME` | the emulator image (default: among those in `ANDROID_AVD_HOME` that run the ABI, the one with the fewest other ABIs; create one with the SDK's `avdmanager` or Android Studio) |
-| `--args "..."` | `run`: the editor's command line |
+| `--args "..."` | `run`, `show`: the editor's command line |
 | `--touch` | `run`: inject a pinch and a two-finger drag and check the app log |
 | `--gpu swiftshader_indirect\|host` | `render`: the emulator's GPU mode |
 | `--backend vulkan\|sdlgpu-vulkan` | `render`: native Vulkan or SDL GPU on Vulkan |
 | `--skip-build` | `render`: reuse the previous APK |
+| `--size WIDTHxHEIGHT` | `show`: window and screen size (default `1600x900`) |
+| `--rebuild` | `show`: build the APK again instead of reusing the built one |
 
 `host` only generates the Gradle project in `build/android-host/<abi>`.
 The baseline is minSdk 29 (Android 10) and Vulkan 1.1.

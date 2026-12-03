@@ -6,6 +6,8 @@
 
 #include <string>
 
+#include "Core/BasicTypes.h"
+#include "Reflect/CacheLines.h"
 #include "Reflect/MetaTags.h"
 
 namespace cli
@@ -30,6 +32,12 @@ namespace cli
 
 		META_PROPERTY(tooltip = "Built-in sample material to export when no file is imported")
 		std::string m_Sample = "copper";
+
+		META_PROPERTY(tooltip = "Report the cache-line use of reflected structs whose name holds this text, or of all")
+		std::string m_CacheLines;
+
+		META_PROPERTY(tooltip = "Cache line size of the report, in bytes")
+		u32 m_CacheLineBytes = reflect::DEFAULT_CACHE_LINE_BYTES;
 	};
 } // namespace cli
 

@@ -90,6 +90,7 @@ They can reach as far as half the field range (`ui::MaxStyleReachEm`).
 Rest the pointer on a control of the editor to read what it does, with its range and its keyboard shortcut.
 In code, call `ui::ItemTooltip("...")` ([Tooltip.h](Tooltip.h)) right after the widget; it also covers disabled items.
 A reflected field shown by the inspector gets its text from `META_PROPERTY(tooltip = "...")`.
+`View > Tooltips` in the editor turns them all off (`ui::SetTooltipsShown`); the choice is saved with the user settings.
 
 ### Dragging numbers
 

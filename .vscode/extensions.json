@@ -1,5 +1,6 @@
 {
     "recommendations": [
-        "codeformat.codeformat-cpp"
+        "codeformat.codeformat-cpp",
+        "ms-vscode.cpptools"
     ]
 }

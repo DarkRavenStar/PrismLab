@@ -25,14 +25,12 @@ include(thirdparty.cmake)  # miniz, bc7enc, astcenc, libktx, our KTX2 writer, Mi
 target_link_libraries(prismlab_render_import PRIVATE prismlab_bc7enc prismlab_astcenc prismlab_ktx2_writer prismlab_libktx)
 target_link_libraries(prismlab_render_import PRIVATE prismlab_meshoptimizer prismlab_mikktspace)
 target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile engine::reflect engine::platform)
-# The debugger views of the frame graph's transition rows and of the instance table's rows: an INTERFACE source reaches every
-# executable that links render_core, and CMake passes a .natvis source to the MSVC-style linker as /NATVIS.
-if(MSVC)
-    target_sources(
-        prismlab_render_core INTERFACE
-        "${CMAKE_CURRENT_SOURCE_DIR}/FrameGraph/framegraph.natvis" "${CMAKE_CURRENT_SOURCE_DIR}/rendertables.natvis"
-    )
-endif()
+# The debugger views of the frame graph's transition rows and of the instance table's rows: an INTERFACE link option (/NATVIS)
+# reaches every executable that links render_core.
+engine_target_natvis(
+    prismlab_render_core
+    "${CMAKE_CURRENT_SOURCE_DIR}/FrameGraph/framegraph.natvis" "${CMAKE_CURRENT_SOURCE_DIR}/rendertables.natvis"
+)
 # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables).
 # HLSL_HEADER: every struct tagged .Hlsl = true (RenderTables.h, Device.h) is also written as GpuStructs.generated.hlsli, which the shaders include.
 metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h RenderTables.h Device.h Cull.h FrameGraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." HLSL_HEADER GpuStructs.generated.hlsli)

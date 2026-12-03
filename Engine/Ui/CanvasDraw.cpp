@@ -15,6 +15,7 @@
 #include "Ui/Canvas.h"
 #include "Ui/MsdfCanvasText.h"
 #include "Ui/Theme.h"
+#include "Ui/Tooltip.h"
 #include "Ui/ValueDrag.h"
 
 namespace
@@ -2716,7 +2717,19 @@ namespace ui
 		drawList->PopClipRect();
 
 		// Tooltips (drawn through ImGui windows, so after the clip rectangle is popped).
-		if (hovered && canvasState.m_DragType == DragType::NONE)
+		const bool isIdleOverCanvas = hovered && canvasState.m_DragType == DragType::NONE;
+		// The cursor over a value field says it can be edited, with or without tooltips.
+		if (isIdleOverCanvas && canvasState.m_HoveredSocket == INVALID_INDEX
+			&& canvasState.m_HoveredValueSocket != INVALID_INDEX)
+		{
+			const SocketType type = graphView.m_Sockets[canvasState.m_HoveredValueSocket].m_Type;
+			if (IsValueFieldEditable(type))
+			{
+				ImGui::SetMouseCursor(IsNumberType(type) ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_Hand);
+			}
+		}
+
+		if (isIdleOverCanvas && AreTooltipsShown())
 		{
 			if (canvasState.m_HoveredSocket != INVALID_INDEX)
 			{
@@ -2744,10 +2757,6 @@ namespace ui
 			else if (canvasState.m_HoveredValueSocket != INVALID_INDEX)
 			{
 				const SocketType type = graphView.m_Sockets[canvasState.m_HoveredValueSocket].m_Type;
-				if (IsValueFieldEditable(type))
-				{
-					ImGui::SetMouseCursor(IsNumberType(type) ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_Hand);
-				}
 				ImGui::SetTooltip("%s", ValueFieldTooltip(type));
 			}
 			else if (canvasState.m_HoveredLink != INVALID_INDEX)

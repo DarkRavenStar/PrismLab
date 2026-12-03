@@ -968,15 +968,7 @@ namespace
 			{
 				// The kernel aligns each record to inotify_event and the buffer is aligned for it; the name follows.
 				const inotify_event* event = reinterpret_cast<const inotify_event*>(native.m_EventBuffer + position);
-				PlatformStatus status = PlatformStatus::OK;
-				try
-				{
-					status = HandleInotifyEvent(native, *event);
-				}
-				catch (const std::bad_alloc&)
-				{
-					status = PlatformStatus::OUT_OF_MEMORY;
-				}
+				const PlatformStatus status = HandleInotifyEvent(native, *event);
 
 				if (status != PlatformStatus::OK)
 				{
@@ -1037,14 +1029,7 @@ namespace platform
 
 		if (status == PlatformStatus::OK)
 		{
-			try
-			{
-				status = CreateNative(desc, *native);
-			}
-			catch (const std::bad_alloc&)
-			{
-				status = PlatformStatus::OUT_OF_MEMORY;
-			}
+			status = CreateNative(desc, *native);
 		}
 
 		watcher.m_Native = native;

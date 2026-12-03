@@ -287,6 +287,9 @@ namespace render
 			// made the Vulkan call. Pipelines are created on the recording thread today; creating them on other threads would
 			// also need a lock around the device's pipeline pools and set layouts, which have none.
 			std::atomic<u32> m_ValidationMessages{ 0 };
+			// The validation layer is loaded and its message callback is installed, so m_ValidationMessages can count (a count of 0
+			// means "nothing reported" only when this is true).
+			bool m_IsValidationActive = false;
 			bool m_HasDebugUtils = false; // VK_EXT_debug_utils enabled on this instance (names and labels)
 
 			// Resources, indexed by HandlePool slot.

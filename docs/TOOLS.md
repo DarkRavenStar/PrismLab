@@ -97,7 +97,7 @@ Use only a `codeformat` built from the pinned submodule.
 `npm run test:host:prismlab` runs the extension on a PrismLab checkout named by `CODEFORMAT_HOST_REPO`; it opens a VS Code window, so it only runs with `CODEFORMAT_ALLOW_WINDOW=1`.
 Read: [tools/CodeFormat/vscode/README.md](../tools/CodeFormat/vscode/README.md).
 
-The repository also has VS Code tasks and launch configurations in `.vscode/` (configure, build, test, run, debug with gdb or the Visual Studio debugger); [MANUAL_TESTING.md](MANUAL_TESTING.md#2-vs-code-tasks-terminal--run-task) lists them.
+The repository also has VS Code tasks and launch configurations in `.vscode/` (configure, build, test, run, debug with gdb or the Visual Studio debugger); [MANUAL_TESTING.md](MANUAL_TESTING.md#2-vs-code-extensions-tasks-and-debugging) lists them.
 Every preset writes `build/<preset>/compile_commands.json`; clangd reads the one named in `.clangd`, `build/window`.
 With another preset, change `CompilationDatabase` in your local `.clangd` to `build/<preset>` (do not commit it) and restart clangd.
 
@@ -109,7 +109,7 @@ With another preset, change `CompilationDatabase` in your local `.clangd` to `bu
 | [toolchains.py](../tools/toolchains.py) | `list` the presets and their compilers; `run <preset> -- <command>` in a preset's environment; `host-metagen` for cross builds ([BUILDING.md](BUILDING.md#presets)) |
 | [deps.py](../tools/deps.py) | `status`, `init`, `pin`, `bump` and `link` for the pinned submodules in `deps.tsv` |
 | [compile_shaders.py](../tools/compile_shaders.py) | HLSL to DXIL and SPIR-V with DXC; run by the build |
-| [android.py](../tools/android.py) | `doctor`, `host`, `build`, `run` and `render` for Android ([BUILDING.md](BUILDING.md#android)) |
+| [android.py](../tools/android.py) | `doctor`, `host`, `build`, `run`, `render`, `show` and `stop` for Android ([BUILDING.md](BUILDING.md#android)) |
 | [scene_screenshots.py](../tools/scene_screenshots.py) | every editor scene rendered headless for the given presets, into `build/screenshots` |
 | [sanitize.py](../tools/sanitize.py) | the AddressSanitizer, UBSan and ThreadSanitizer builds on the stress and fuzz tests |
 | [check_layers.py](../tools/check_layers.py) | no target links a target of a higher layer ([layers.toml](../tools/layers.toml)) |

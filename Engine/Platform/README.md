@@ -6,6 +6,7 @@ It covers:
 - thread priority and core placement
 - system trace markers
 - thermal state
+- frame limiter with idle rest
 - access to bundled data
 - virtual memory
 - file change notification
@@ -26,7 +27,8 @@ It covers:
 | `VirtualMemory` | study | tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping |
 | `CrashHandler` | used | the editor (`Source/Editor/main.cpp`; crash files in its preferences folder) |
 | `FileWatcher` | study | tests only, in `engine::platform_study`; the editor does not watch files yet |
-| `Thermal` | study | tests and the platform context only; no scheduler reads it yet |
+| `Thermal` | used | the editor polls it once per second for the frame limiter; no scheduler reads it yet |
+| `FrameLimiter` | used | the editor (`Source/Editor/main.cpp`); `--no-frame-limit` turns it off |
 
 SDL stays responsible for the window, input, audio and the app lifecycle.
 This module only adds the calls SDL has no equivalent for.
@@ -140,6 +142,29 @@ When level, battery mode or power saver changed, the context's `ThermalChangedCa
 A renderer can turn the state into a resolution factor (only tests call it so far) with the pure function `platform::GetRenderScale(state, ThermalPolicy)`.
 The factor is the smallest of a per-level table, a ramp over the headroom forecast and a power-saver cap.
 It never goes below `m_MinimumScale`.
+
+### Frame limiter (`FrameLimiter.h`)
+
+Finishes each frame fast, then rests until the next frame is due.
+This saves battery and keeps a phone cool; Windows uses the same code.
+The editor calls `platform::EndFrame(config, state, clock, thermal, hasChanged)` once after the present.
+It measures the time the frame took, rests the remainder, and returns the rest it asked for.
+
+- `FrameLimiterConfig` holds the named rates: 60 fps normal, 30 fps throttled, 15 fps idle, plus `m_IdleAfterFrames` (30) and `m_SpinNanoseconds` (1.5 ms).
+- Throttled means the thermal headroom forecast reaches `ThermalPolicy::m_HeadroomSoftLimit`, the level is `MODERATE` or worse, or the power saver is on.
+- Idle means `m_IdleAfterFrames` frames in a row reported no change; the editor reports a change when SDL delivered an event. The next event returns to the full rate at once.
+- When several rates apply the slowest wins.
+- The rest is a sleep followed by a spin of the last 1.5 ms, because a sleep can wake late. The next frame is measured from the due time, so a late wake-up does not slow the following frames. A frame that overran does not rest and carries no debt.
+- No threads: the calling thread rests. All time goes through `FrameClock` (now, sleep), so tests drive `EndFrame` with a fake clock.
+
+| Platform | Clock | Sleep |
+|---|---|---|
+| Windows | `QueryPerformanceCounter` | high-resolution waitable timer (Windows 10 1803 and later), `Sleep` before that |
+| Android, HarmonyOS, Linux | `clock_gettime(CLOCK_MONOTONIC)` | `clock_nanosleep` |
+
+`m_IsEnabled = false` makes `EndFrame` never rest.
+The editor turns the limiter off for headless runs (`--smoke`, `--screenshot`, `--selftest`), for `--demo`, and with `--no-frame-limit`, which benchmarks need.
+The Android and HarmonyOS back ends compile but have not run on a device yet.
 
 ### Bundled assets (`Assets.h`)
 

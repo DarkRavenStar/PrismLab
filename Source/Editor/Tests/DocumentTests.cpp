@@ -10,8 +10,10 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <memory>
 #include <span>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #if !defined(_WIN32)
@@ -198,9 +200,9 @@ namespace
 		desc.m_Op = static_cast<u16>(op);
 		desc.m_Offset = static_cast<u32>(offset);
 		undo::RecordChange(history, desc, payload, payload);
-		return GraphDocument::ApplyDocumentChange
+		return ApplyDocumentChange
 		(
-			&document,
+			const_cast<DocumentTables*>(&document.Tables()), // the context the history binds
 			history,
 			history.m_Changes[0],
 			undo::ApplyDirection::APPLY
@@ -2118,4 +2120,71 @@ TEST_CASE("DeleteAndReconnectIsOneUndoStepThatRedoRepeatsInBothDocuments")
 		REQUIRE(document->View().m_Links.size() == 1);
 		CHECK(HasLink(*document, FirstOutput(*document, first), InputAt(*document, last, 0)));
 	}
+}
+
+// The undo history is bound to the addresses of the tables on every navigation call, so they must not move or be copied.
+static_assert(!std::is_copy_constructible_v<DocumentTables> && !std::is_move_constructible_v<DocumentTables>);
+static_assert(!std::is_copy_assignable_v<DocumentTables> && !std::is_move_assignable_v<DocumentTables>);
+static_assert(!std::is_copy_constructible_v<GraphDocument> && !std::is_move_constructible_v<GraphDocument>);
+
+TEST_CASE("TheTablesStayWhereTheUndoBindingsPointWhileTheDocumentGrows")
+{
+	constexpr u32 NODE_COUNT = 300; // enough for every table vector to reallocate several times
+	GraphDocument document("tables stay");
+	DocumentTables* const tables = const_cast<DocumentTables*>(&document.Tables());
+	const DocumentBindings before = MakeBindings(*tables);
+	CHECK(before.m_Items[0].m_Context == &tables->m_Graph);
+	CHECK(before.m_Items[1].m_Context == tables);
+	CHECK(&document.Graph() == &tables->m_Graph);
+
+	for (u32 node = 0; node < NODE_COUNT; ++node)
+	{
+		REQUIRE(document.AddNode(0, { static_cast<f32>(node), 0.0f }) != ui::INVALID_INDEX);
+	}
+	const std::vector<u32> moved = { 0 };
+	const ui::Vec2 start = document.View().m_Nodes[0].m_Position;
+	document.MoveSelection(moved, {}, { 5.0f, 0.0f });
+
+	// Nothing moved: the same addresses, so bindings made before the growth are still the ones made now.
+	const DocumentBindings after = MakeBindings(*tables);
+	CHECK(&document.Tables() == tables);
+	CHECK(after.m_Items[0].m_Context == before.m_Items[0].m_Context);
+	CHECK(after.m_Items[1].m_Context == before.m_Items[1].m_Context);
+
+	// An undo reaches the live sidecar (a row change of the document's own domain) and the live graph.
+	REQUIRE(document.Undo());
+	CHECK(document.View().m_Nodes[0].m_Position == start);
+	while (document.CanUndo())
+	{
+		REQUIRE(document.Undo());
+	}
+	CHECK(document.View().m_Nodes.empty());
+	while (document.CanRedo())
+	{
+		REQUIRE(document.Redo());
+	}
+	CHECK(document.View().m_Nodes.size() == NODE_COUNT);
+	CHECK(&document.Tables() == tables);
+}
+
+TEST_CASE("ADocumentOwnedByAPointerKeepsItsTablesAndTheViewStaysValidUntilTheNextEdit")
+{
+	std::unique_ptr<GraphDocument> document = std::make_unique<GraphDocument>("view lifetime");
+	const DocumentTables* const tables = &document->Tables();
+	REQUIRE(document->AddNode(0, { 0.0f, 0.0f }) != ui::INVALID_INDEX);
+	const ui::GraphView view = document->View();
+	const ui::NodeRow* const rows = view.m_Nodes.data();
+
+	// Reading again (const calls) does not rebuild the rows the first view points into.
+	CHECK(document->View().m_Nodes.data() == rows);
+	CHECK(document->NodeTypeIndex(0) == 0);
+	CHECK(document->View().m_Revision == view.m_Revision);
+
+	// Moving the owner (not the document) keeps the tables where they are.
+	std::unique_ptr<GraphDocument> moved = std::move(document);
+	CHECK(&moved->Tables() == tables);
+	moved->MoveSelection(std::vector<u32>{ 0 }, {}, { 1.0f, 0.0f });
+	CHECK(moved->View().m_Revision != view.m_Revision);
+	CHECK(moved->Undo());
+	CHECK(&moved->Tables() == tables);
 }

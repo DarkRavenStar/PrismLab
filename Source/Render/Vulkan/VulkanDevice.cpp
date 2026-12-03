@@ -944,6 +944,7 @@ namespace render
 			const bool wantsValidation = desc.m_IsDebugMode ||
 				(validationEnvironment != nullptr && std::strcmp(validationEnvironment, "1") == 0);
 			bool hasValidation = false;
+			VkLayerProperties validationProperties = {};
 			if (wantsValidation)
 			{
 				u32 layerCount = 0;
@@ -952,7 +953,11 @@ namespace render
 				vkEnumerateInstanceLayerProperties(&layerCount, layers.data());
 				for (const VkLayerProperties& layer : layers)
 				{
-					hasValidation = hasValidation || std::strcmp(layer.layerName, VALIDATION_LAYER) == 0;
+					if (!hasValidation && std::strcmp(layer.layerName, VALIDATION_LAYER) == 0)
+					{
+						hasValidation = true;
+						validationProperties = layer;
+					}
 				}
 				if (!hasValidation)
 				{
@@ -1013,12 +1018,33 @@ namespace render
 					.pfnUserCallback = OnValidationMessage,
 					.pUserData = vk,
 				};
-				vkCreateDebugUtilsMessengerEXT
+				const VkResult messengerResult = vkCreateDebugUtilsMessengerEXT
 				(
 					vk->m_Instance,
 					&messengerInfo,
 					vk->m_AllocationCallbacks,
 					&vk->m_Messenger
+				);
+				vk->m_IsValidationActive = messengerResult == VK_SUCCESS;
+				if (vk->m_IsValidationActive)
+				{
+					CORE_LOG_INFO
+					(
+						"render: validation layer %s active (layer version %u, built for Vulkan %u.%u.%u)",
+						validationProperties.layerName,
+						validationProperties.implementationVersion,
+						VK_API_VERSION_MAJOR(validationProperties.specVersion),
+						VK_API_VERSION_MINOR(validationProperties.specVersion),
+						VK_API_VERSION_PATCH(validationProperties.specVersion)
+					);
+				}
+			}
+			if (wantsValidation && !vk->m_IsValidationActive)
+			{
+				CORE_LOG_WARNING
+				(
+					"render: Vulkan validation requested but not active (%s)",
+					hasValidation ? "no message callback: VK_EXT_debug_utils is missing" : "the layer is not installed"
 				);
 			}
 

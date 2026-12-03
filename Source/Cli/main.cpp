@@ -19,8 +19,11 @@
 #include "Material/NodeCatalog.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
+#include "Reflect/CacheLines.h"
 #include "Reflect/CommandLine.h"
 #include "Reflect/Registry.h"
+#include "Render/RenderReflection.h"
+#include "Scene/SceneJson.h"
 
 namespace
 {
@@ -30,7 +33,8 @@ namespace
 	constexpr const char* USAGE =
 		"usage: prismlab_cli --version\n"
 		"       prismlab_cli --import-mtlx <in.mtlx> [--material <name>] [--export-mtlx <out.mtlx>] [--hlsl <out.hlsl>]\n"
-		"       prismlab_cli --export-mtlx <out.mtlx> [--sample copper]\n";
+		"       prismlab_cli --export-mtlx <out.mtlx> [--sample copper]\n"
+		"       prismlab_cli --cache-lines <type name part | all> [--cache-line-bytes <bytes>]\n";
 
 	struct Arguments
 	{
@@ -202,6 +206,29 @@ namespace
 		}
 		return EXIT_OK;
 	}
+	// The report over every module this program links; the editor's own types are not among them.
+	int RunCacheLineReport(const std::string& filter, u32 lineBytes)
+	{
+		reflect::Registry registry = reflect::MakeRegistry();
+		std::string errors;
+		scene::RegisterSceneReflection(registry);
+		if (!cli::RegisterCliReflection(registry) || !material::RegisterNodeRecords(registry)
+			|| !render::RegisterRenderReflection(registry) || !reflect::FinalizeRegistry(registry, &errors))
+		{
+			std::fprintf(stderr, "error: reflection registry: %s\n", errors.c_str());
+			return EXIT_FAILED;
+		}
+
+		const std::string report = reflect::CacheLineReport(registry, filter, lineBytes);
+		if (report.empty())
+		{
+			std::fprintf(stderr, "error: no reflected struct matches %s, or the line size is 0\n", filter.c_str());
+			return EXIT_FAILED;
+		}
+
+		std::fputs(report.c_str(), stdout);
+		return EXIT_OK;
+	}
 	// Flags generated from cli::CliOptions (Engine/Reflect/CommandLine.h); the spellings of the usage text stay as aliases.
 	int ParseReflected(int argc, char** argv, cli::CliOptions& storage, Arguments& arguments)
 	{
@@ -218,6 +245,7 @@ namespace
 			{ "version", "cli.shows-version" },   { "import-mtlx", "cli.import-mtlx" },
 			{ "export-mtlx", "cli.export-mtlx" }, { "hlsl", "cli.hlsl" },
 			{ "material", "cli.material" },       { "sample", "cli.sample" },
+			{ "cache-lines", "cli.cache-lines" }, { "cache-line-bytes", "cli.cache-line-bytes" },
 		};
 		const reflect::CommandLineResult result = reflect::ParseCommandLine(registry, argc, argv, targets, aliases);
 		if (result.m_WantsHelp)
@@ -253,6 +281,11 @@ int main(int argc, char** argv)
 	{
 		return parseResult;
 	}
+	if (!storage.m_CacheLines.empty())
+	{
+		return RunCacheLineReport(storage.m_CacheLines, storage.m_CacheLineBytes);
+	}
+
 	if (arguments.m_HlslPath && !arguments.m_ImportPath)
 	{
 		std::fprintf(stderr, "error: --hlsl needs --import-mtlx\n%s", USAGE);

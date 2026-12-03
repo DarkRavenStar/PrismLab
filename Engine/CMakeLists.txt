@@ -43,11 +43,6 @@ add_subdirectory(Test)
 add_subdirectory(Platform)
 add_subdirectory(Profile)
 add_subdirectory(Jobs)
-# engine::core and engine::jobs compiled again with exceptions off, so exception code in them fails the build.
-option(ENGINE_CHECK_NO_EXCEPTIONS "Compile core and jobs once more with exceptions disabled" ${ENGINE_BUILD_TESTS})
-if(ENGINE_CHECK_NO_EXCEPTIONS)
-    add_subdirectory(NoExceptionsCheck)
-endif()
 add_subdirectory(Compress)
 add_subdirectory(Graph)
 add_subdirectory(Reflect)
@@ -61,3 +56,9 @@ if(ENGINE_BUILD_UI)
     endif()
 endif()
 add_subdirectory(Ui)  # engine::ui_text always; engine::ui only with ENGINE_BUILD_UI
+# The modules that use no exceptions, compiled again with exceptions off, so exception code in them fails the build.
+# After their targets, which it reads.
+option(ENGINE_CHECK_NO_EXCEPTIONS "Compile the exception-free modules once more with exceptions disabled" ${ENGINE_BUILD_TESTS})
+if(ENGINE_CHECK_NO_EXCEPTIONS)
+    add_subdirectory(NoExceptionsCheck)
+endif()

@@ -460,10 +460,9 @@ namespace render
 		bool m_IsDebugMode = false; // SDL GPU debug mode; Vulkan validation layer when installed
 		// Native Vulkan: the frame graph executor records the transitions its plan computed (RecordTransitions, one
 		// vkCmdPipelineBarrier2 per pass with the exact stages, accesses and layouts) instead of a full barrier at every pass
-		// boundary and a layout round trip per attachment. Off by default while both paths are compared; the environment
-		// variable PRISMLAB_PLANNED_BARRIERS=1 turns it on for any device (the golden tests run both ways). SDL GPU inserts its
-		// own barriers and ignores the switch.
-		bool m_ShouldUsePlannedBarriers = false;
+		// boundary and a layout round trip per attachment. On by default; the environment variable PRISMLAB_PLANNED_BARRIERS=0
+		// turns it off for any device (the golden tests run both ways). SDL GPU inserts its own barriers and ignores the switch.
+		bool m_ShouldUsePlannedBarriers = true;
 		// Frames in flight: 0 = DEFAULT_FRAME_SLOT_COUNT, clamped to FRAME_SLOT_COUNT; PRISMLAB_FRAME_SLOTS overrides it.
 		u32 m_FrameSlotCount = 0;
 	};
@@ -689,6 +688,10 @@ namespace render
 	// Errors and warnings the native Vulkan validation layer reported since the device was created (0 on SDL GPU, which has no
 	// counter, and without the layer: DeviceDesc::m_IsDebugMode or PRISMLAB_VULKAN_VALIDATION=1). Tests fail when it is above 0.
 	u32 GetValidationMessageCount(const Device& device);
+	// True when the validation layer is loaded and its message callback is installed on this native Vulkan device. A count of 0
+	// from GetValidationMessageCount proves "nothing reported" only when this is true (ValidationProbeGpuTest.cpp shows that the
+	// layer reports a deliberate fault).
+	bool IsValidationActive(const Device& device);
 
 	// ------------------------------------------------------------------------------------------------ planned barriers
 	// One planned transition resolved to a device resource: a texture (m_Buffer null) or a buffer (m_Texture null).
@@ -700,7 +703,7 @@ namespace render
 		ResourceState m_After;
 	};
 
-	// True on native Vulkan with DeviceDesc::m_ShouldUsePlannedBarriers (or PRISMLAB_PLANNED_BARRIERS=1).
+	// True on native Vulkan with DeviceDesc::m_ShouldUsePlannedBarriers (the default; PRISMLAB_PLANNED_BARRIERS=0 turns it off).
 	bool IsUsingPlannedBarriers(const Device& device);
 	// Between these two calls (the frame graph executor brackets its passes), render and compute passes leave the synchronization
 	// at pass boundaries to RecordTransitions: BeginRenderPass and the first BeginComputePass after a RecordTransitions record no

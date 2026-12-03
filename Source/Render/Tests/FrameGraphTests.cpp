@@ -16,6 +16,7 @@ using namespace render;
 
 namespace
 {
+#if !defined(PRISMLAB_THREAD_SANITIZER_BUILD)
 	// Counts the global heap allocations of this test executable while m_IsCounting is set. The replaced operator new
 	// below forwards to malloc, so every other test behaves as before; only the frame-graph allocation test turns counting on.
 	// The test binary runs its cases on one thread, so a plain counter would do, atomics only keep a stray thread from tearing it.
@@ -54,6 +55,7 @@ namespace
 		std::free(memory);
 #endif
 	}
+#endif
 
 	constexpr u32 TEXTURE_WIDTH = 256;
 	constexpr u32 TEXTURE_HEIGHT = 128;
@@ -130,6 +132,8 @@ namespace
 	}
 } // namespace
 
+// Not under ThreadSanitizer, whose runtime defines these (cmake/Sanitizers.cmake); the test that counts is left out too.
+#if !defined(PRISMLAB_THREAD_SANITIZER_BUILD)
 // Replacement global allocation functions (the whole test executable): count, then allocate. The default alignment goes through
 // the same path so one release function matches every form.
 void* operator new(std::size_t size)
@@ -191,6 +195,7 @@ void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept
 {
 	CountedFree(memory);
 }
+#endif
 
 TEST_CASE("PreviewIsOneRenderPassAndStoresOnlyTheColour")
 {
@@ -1728,6 +1733,7 @@ TEST_CASE("CompileWorkGrowsWithTheDeclarationsNotTheirSquare")
 	}
 }
 
+#if !defined(PRISMLAB_THREAD_SANITIZER_BUILD)
 TEST_CASE("ASteadyFrameDeclaresAndCompilesWithoutHeapAllocations")
 {
 	// The per-frame arena the real renderer passes down (core::GetFrameAllocator), here over a static buffer so it cannot touch
@@ -1753,3 +1759,4 @@ TEST_CASE("ASteadyFrameDeclaresAndCompilesWithoutHeapAllocations")
 	CHECK(g_HeapCounter.m_Count.load() == 0);
 	core::DestroyArena(frameArena);
 }
+#endif

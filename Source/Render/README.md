@@ -161,9 +161,9 @@ transition group 1 texture Depth: depth attachment (stages 0x30, access 0x600) -
 The rows are plain structs, so the debugger shows them as a table; [FrameGraph/framegraph.natvis](FrameGraph/framegraph.natvis) adds a one-line summary per row in Visual Studio and VS Code.
 `DescribeFrameGraph` prints them as above.
 
-On native Vulkan the executor records them when `DeviceDesc::m_ShouldUsePlannedBarriers` is set (or `PRISMLAB_PLANNED_BARRIERS=1`): one `vkCmdPipelineBarrier2` per pass with exact stages, accesses and layouts.
+On native Vulkan the executor records them when `DeviceDesc::m_ShouldUsePlannedBarriers` is set (the default; `PRISMLAB_PLANNED_BARRIERS=0` turns it off): one `vkCmdPipelineBarrier2` per pass with exact stages, accesses and layouts.
 Inside that bracket the device no longer places its own full barrier at a pass boundary, and attachments stay in their attachment layout until the plan moves them.
-The switch is off by default while both paths are compared; the `*_vulkan_planned` tests run the goldens, the GPU culling test and the occlusion test with it on.
+The switch is on by default; the `*_vulkan_planned` tests run the goldens, the GPU culling test and the occlusion test with it set explicitly, and the `*_vulkan_full_barrier` tests run the goldens with `PRISMLAB_PLANNED_BARRIERS=0` so the older path keeps matching the stored pictures.
 If a planned layout ever disagrees with the layout the backend tracked, the backend keeps its own, counts it (`Device::m_PlannedLayoutMismatchCount`) and those tests fail.
 SDL GPU places its own barriers and ignores the switch.
 
@@ -794,7 +794,7 @@ Each has a fallback.
 | `wave-ops` | basic and ballot subgroup operations in compute shaders | the particle simulation adds to its live counter once per wave | one atomic add per live particle (as on SDL GPU) |
 
 Set `PRISMLAB_VULKAN_VALIDATION=1` to load the Khronos validation layer when it is installed.
-Messages go to the log and are counted; `GetValidationMessageCount(device)` reads the count, so a test can fail on it.
+Messages go to the log and are counted; `GetValidationMessageCount(device)` reads the count, so a test can fail on it. At device creation the log names the layer and its version; `IsValidationActive(device)` says the layer is loaded with its message callback. `prismlab_render_validation_probe_vulkan` records a buffer of size 0 and an unsynchronized write-after-write and expects the layer to report both, and to report nothing for the same writes with a barrier, so a count of 0 elsewhere means nothing was reported by a layer that was running.
 
 ## Texture compression ([TextureCompression.h](TextureCompression.h), [TextureCache.h](TextureCache.h), [TextureUpload.h](TextureUpload.h))
 

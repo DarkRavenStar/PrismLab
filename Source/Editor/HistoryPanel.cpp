@@ -6,6 +6,7 @@
 #include "imgui.h"
 
 #include "Ui/Theme.h"
+#include "Ui/Tooltip.h"
 #include "Undo/HistoryRows.h"
 #include "Undo/UndoHistory.h"
 
@@ -54,10 +55,7 @@ namespace editor
 				result.m_Action = action;
 			}
 			ImGui::EndDisabled();
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-			{
-				ImGui::SetTooltip("%s", tooltip);
-			}
+			ui::ItemTooltip(tooltip);
 			ImGui::SameLine();
 		};
 		button("Undo", canUndo, HistoryAction::UNDO, "Back to the parent state (Ctrl+Z)");

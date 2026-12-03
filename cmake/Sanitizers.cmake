@@ -13,6 +13,11 @@ set(PRISMLAB_SANITIZE "" CACHE STRING "Sanitizers to build with: address, undefi
 
 if(PRISMLAB_SANITIZE)
     add_compile_definitions(PRISMLAB_SANITIZE_BUILD=1)
+    # ThreadSanitizer's runtime defines the global operator new and delete itself, so a program that replaces them does not
+    # link. Test programs and benchmarks that count allocations leave the replacement (or themselves) out under it.
+    if("thread" IN_LIST PRISMLAB_SANITIZE)
+        add_compile_definitions(PRISMLAB_THREAD_SANITIZER_BUILD=1)
+    endif()
     if("thread" IN_LIST PRISMLAB_SANITIZE AND "address" IN_LIST PRISMLAB_SANITIZE)
         message(FATAL_ERROR "PRISMLAB_SANITIZE: thread and address cannot be combined")
     endif()

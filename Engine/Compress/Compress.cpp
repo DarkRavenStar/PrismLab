@@ -5,7 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
-#include <exception>
+#include <limits>
 
 #include "Core/LibraryAllocators.h"
 
@@ -234,7 +234,15 @@ namespace compress
 	{
 		blockSize = std::clamp(blockSize, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE);
 		const u64 blockCount = BlockCountFor(size, blockSize);
-		return HEADER_FIXED_SIZE + blockCount * 4 + blockCount * ZSTD_compressBound(blockSize);
+		// Per block: its table entry plus the worst case of its compressed bytes. A size near 2^64 would wrap the sum, so the
+		// bound saturates (no frame can be that large, and callers comparing against the bound stay safe).
+		const u64 perBlockBytes = 4 + static_cast<u64>(ZSTD_compressBound(blockSize));
+		const u64 maximumBlockCount = (std::numeric_limits<u64>::max() - HEADER_FIXED_SIZE) / perBlockBytes;
+		if (blockCount > maximumBlockCount)
+		{
+			return std::numeric_limits<u64>::max();
+		}
+		return HEADER_FIXED_SIZE + blockCount * perBlockBytes;
 	}
 
 	Status Compress(const void* data, u64 size, const CompressOptions& options, std::vector<u8>& out)
@@ -314,14 +322,11 @@ namespace compress
 		{
 			total += compressedSize;
 		}
-		try
+		if (total > out.max_size())
 		{
-			out.assign(static_cast<size_t>(total), 0);
+			return Status::OUT_OF_MEMORY; // a 32-bit host
 		}
-		catch (const std::exception&) // bad_alloc, length_error
-		{
-			return Status::OUT_OF_MEMORY;
-		}
+		out.assign(static_cast<size_t>(total), 0);
 		WriteU32(out, 0, FRAME_MAGIC);
 		std::memcpy(out.data() + 4, &size, sizeof size);
 		WriteU32(out, 12, blockSize);

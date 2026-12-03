@@ -7,11 +7,9 @@ target_compile_features(engine_undo PUBLIC cxx_std_20)
 target_link_libraries(engine_undo PUBLIC engine::core engine::reflect)
 engine_target_warnings(engine_undo)
 
-# The debugger view of the tables. An INTERFACE source reaches every executable that links engine::undo, and CMake passes a
-# .natvis source to the MSVC-style linker as /NATVIS, so the view is inside each PDB with no setting to change.
-if(MSVC)
-    target_sources(engine_undo INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/undo.natvis")
-endif()
+# The debugger view of the tables: an INTERFACE link option (/NATVIS) reaches every executable that links engine::undo, so the
+# view is inside each PDB with no setting to change.
+engine_target_natvis(engine_undo "${CMAKE_CURRENT_SOURCE_DIR}/undo.natvis")
 
 if(ENGINE_BUILD_TESTS)
     engine_add_tests(engine_undo_tests LIBS engine::undo SOURCES Tests/UndoTests.cpp)

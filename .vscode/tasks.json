@@ -3,40 +3,129 @@
     // vswhere, ZIG_ROOT, WSL) and runs the command in its environment. Nothing machine specific lives in this file.
     "version": "2.0.0",
     "tasks": [
-        { "label": "prismlab: deps init", "type": "shell", "command": "python -I tools/deps.py init", "problemMatcher": [] },
-        { "label": "prismlab: toolchains", "type": "shell", "command": "python -I tools/toolchains.py list", "problemMatcher": [] },
-        { "label": "window: configure", "type": "shell", "command": "python -I tools/toolchains.py run window -- cmake --preset window", "problemMatcher": [] },
+        {
+            "label": "prismlab: deps init",
+            "type": "shell",
+            "command": "python -I tools/deps.py init",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: toolchains",
+            "type": "shell",
+            "command": "python -I tools/toolchains.py list",
+            "problemMatcher": []
+        },
+        {
+            "label": "window: configure",
+            "type": "shell",
+            "command": "python -I tools/toolchains.py run window -- cmake --preset window",
+            "problemMatcher": []
+        },
         {
             "label": "window: build",
             "type": "shell",
             "command": "python -I tools/toolchains.py run window -- cmake --build --preset window",
-            "group": { "kind": "build", "isDefault": true },
-            "problemMatcher": ["$gcc"]
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": [
+                "$gcc"
+            ]
         },
         {
             "label": "window: test",
             "type": "shell",
             "command": "python -I tools/toolchains.py run window -- ctest --preset window",
-            "group": { "kind": "test", "isDefault": true },
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
             "dependsOn": "window: build",
             "problemMatcher": []
         },
         {
             "label": "window: run editor",
-            "type": "shell",
+            "type": "process",
             "command": "${workspaceFolder}/build/window/bin/Debug/prismlab_editor.exe",
             "dependsOn": "window: build",
             "problemMatcher": []
         },
-        { "label": "msvc: configure", "type": "shell", "command": "python -I tools/toolchains.py run msvc -- cmake --preset msvc", "problemMatcher": [] },
+        {
+            "label": "msvc: configure",
+            "type": "shell",
+            "command": "python -I tools/toolchains.py run msvc -- cmake --preset msvc",
+            "problemMatcher": []
+        },
         {
             "label": "msvc: build",
             "type": "shell",
             "command": "python -I tools/toolchains.py run msvc -- cmake --build --preset msvc",
-            "problemMatcher": ["$msCompile"]
+            "problemMatcher": [
+                "$msCompile"
+            ]
         },
-        { "label": "msvc: test", "type": "shell", "command": "python -I tools/toolchains.py run msvc -- ctest --preset msvc", "dependsOn": "msvc: build", "problemMatcher": [] },
-        { "label": "prismlab: check (window)", "type": "shell", "command": "python -I tools/check.py", "problemMatcher": [] },
-        { "label": "prismlab: check (all compilers)", "type": "shell", "command": "python -I tools/check.py --compilers all", "problemMatcher": [] }
+        {
+            "label": "msvc: test",
+            "type": "shell",
+            "command": "python -I tools/toolchains.py run msvc -- ctest --preset msvc",
+            "dependsOn": "msvc: build",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: check (window)",
+            "type": "shell",
+            "command": "python -I tools/check.py",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: check (all compilers)",
+            "type": "shell",
+            "command": "python -I tools/check.py --compilers all",
+            "problemMatcher": []
+        },
+        // Android: tools/android.py finds the SDK, NDK, JDK and emulator images. `show` leaves the emulator open until `stop`.
+        {
+            "label": "android: doctor",
+            "type": "shell",
+            "command": "python -I tools/android.py doctor",
+            "problemMatcher": []
+        },
+        {
+            "label": "android: build (x86_64)",
+            "type": "shell",
+            "command": "python -I tools/android.py build --abi x86_64",
+            "problemMatcher": []
+        },
+        {
+            "label": "android: build (arm64-v8a)",
+            "type": "shell",
+            "command": "python -I tools/android.py build --abi arm64-v8a",
+            "problemMatcher": []
+        },
+        {
+            "label": "android: run headless",
+            "type": "shell",
+            "command": "python -I tools/android.py run",
+            "problemMatcher": []
+        },
+        {
+            "label": "android: render checks",
+            "type": "shell",
+            "command": "python -I tools/android.py render --gpu host",
+            "problemMatcher": []
+        },
+        {
+            "label": "android: show emulator",
+            "type": "shell",
+            "command": "python -I tools/android.py show",
+            "problemMatcher": []
+        },
+        {
+            "label": "android: stop emulator",
+            "type": "shell",
+            "command": "python -I tools/android.py stop",
+            "problemMatcher": []
+        }
     ]
 }

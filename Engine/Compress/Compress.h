@@ -70,8 +70,8 @@ namespace compress
 	// `out` is resized to the recorded size and filled. m_BlockSize and m_Level of the options are ignored. The header is
 	// checked against the frame and against m_MaximumOutputBytes before anything is allocated. On any status but OK, `out`
 	// is empty.
-	// The std::vector form keeps std::vector's allocation (out of memory throws inside the vector); use the core::Array form
-	// to get OUT_OF_MEMORY for the output too: it allocates through the array's own allocator.
+	// The std::vector form keeps std::vector's allocation (out of memory ends the program); use the core::Array form to get
+	// OUT_OF_MEMORY for the output too: it allocates through the array's own allocator.
 	[[nodiscard]] Status Decompress(
 		const void* frame,
 		u64 frameSize,

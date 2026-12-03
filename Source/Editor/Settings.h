@@ -32,6 +32,9 @@ namespace editor
 		META_PROPERTY(tooltip = "Draw the zoom buttons and the status line over the canvas")
 		bool m_ShowOverlays = true;
 
+		META_PROPERTY(tooltip = "Show a short explanation when the pointer rests on a control")
+		bool m_ShowTooltips = true;
+
 		META_PROPERTY(tooltip = "Documents opened or saved, newest first (File > Open recent)")
 		std::vector<std::string> m_RecentFiles;
 

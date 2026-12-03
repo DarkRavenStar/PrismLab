@@ -1,13 +1,27 @@
 # Engine/NoExceptionsCheck/CMakeLists.txt
-# engine::core and engine::jobs use no exceptions. This target compiles their sources and headers once more with
+# The engine modules listed below use no exceptions. This target compiles their sources and headers once more with
 # exceptions switched off, so a throw, try or catch added to them fails the build. Nothing links it, and the real
 # libraries keep the flags of the build.
 # GCC reports nothing for a throw in a template that is never instantiated; clang (presets clang, clang-cl, zig) does.
+set(checkedLibraries engine_core engine_jobs engine_profile engine_graph engine_undo engine_ui_text engine_compress
+    engine_platform engine_platform_study engine_reflect)
+set(checkedFolders Core Jobs Profile Graph Undo Ui Compress Platform Reflect)
+if(TARGET engine_ui)
+    list(APPEND checkedLibraries engine_ui)
+endif()
+
 set(headerCheckSource "${CMAKE_CURRENT_BINARY_DIR}/CheckedHeaders.cpp")
-file(GLOB checkedHeaders CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/.."
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Core/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/../Jobs/*.h")
+set(headerPatterns "")
+foreach(folder IN LISTS checkedFolders)
+    list(APPEND headerPatterns "${CMAKE_CURRENT_SOURCE_DIR}/../${folder}/*.h")
+endforeach()
+file(GLOB checkedHeaders CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/.." ${headerPatterns})
 # This one compiles only after the Vulkan headers, which Core does not depend on.
 list(REMOVE_ITEM checkedHeaders "Core/VulkanAllocationCallbacks.h")
+# These need imgui, which only engine::ui brings.
+if(NOT TARGET engine_ui)
+    list(FILTER checkedHeaders EXCLUDE REGEX "^Ui/")
+endif()
 set(headerCheckText "")
 foreach(header IN LISTS checkedHeaders)
     string(APPEND headerCheckText "#include \"${header}\"\n")
@@ -15,11 +29,12 @@ endforeach()
 file(CONFIGURE OUTPUT "${headerCheckSource}" CONTENT "${headerCheckText}" @ONLY)
 
 set(checkedSources "${headerCheckSource}")
-foreach(library IN ITEMS engine_core engine_jobs)
+foreach(library IN LISTS checkedLibraries)
     get_target_property(librarySources ${library} SOURCES)
     get_target_property(libraryFolder ${library} SOURCE_DIR)
     foreach(source IN LISTS librarySources)
-        list(APPEND checkedSources "${libraryFolder}/${source}")
+        get_filename_component(sourcePath "${source}" ABSOLUTE BASE_DIR "${libraryFolder}")
+        list(APPEND checkedSources "${sourcePath}")
     endforeach()
 endforeach()
 
@@ -29,10 +44,16 @@ if(MSVC)
 endif()
 
 add_library(engine_no_exceptions_check OBJECT ${checkedSources})
-target_link_libraries(engine_no_exceptions_check PRIVATE engine::jobs engine::profile)
-# What the two libraries get privately.
-target_compile_definitions(engine_no_exceptions_check PRIVATE $<TARGET_PROPERTY:engine_core,COMPILE_DEFINITIONS>)
-target_include_directories(engine_no_exceptions_check SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Core/ThirdParty/xxhash")
+# Third-party headers first, so they stay system headers when a library's own include list repeats them.
+target_include_directories(engine_no_exceptions_check SYSTEM PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Core/ThirdParty/xxhash" "${CMAKE_CURRENT_SOURCE_DIR}/../Ui/ThirdParty/stb_truetype")
+foreach(library IN LISTS checkedLibraries)
+    # What the library itself is built with, public and private. add_dependencies: its generated sources exist first.
+    target_link_libraries(engine_no_exceptions_check PRIVATE ${library} $<TARGET_PROPERTY:${library},LINK_LIBRARIES>)
+    target_compile_definitions(engine_no_exceptions_check PRIVATE $<TARGET_PROPERTY:${library},COMPILE_DEFINITIONS>)
+    target_include_directories(engine_no_exceptions_check PRIVATE $<TARGET_PROPERTY:${library},INCLUDE_DIRECTORIES>)
+    add_dependencies(engine_no_exceptions_check ${library})
+endforeach()
 if(TARGET engine::mimalloc)
     target_link_libraries(engine_no_exceptions_check PRIVATE engine::mimalloc)
 endif()

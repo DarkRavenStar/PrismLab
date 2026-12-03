@@ -8,7 +8,8 @@ engine_target_warnings(prismlab_cli_options)
 metagen_target(prismlab_cli_options HEADERS CliOptions.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 add_executable(prismlab_cli main.cpp)
-target_link_libraries(prismlab_cli PRIVATE prismlab::app prismlab::material prismlab_cli_options engine::platform)
+target_link_libraries(prismlab_cli PRIVATE prismlab::app prismlab::material prismlab::render_core prismlab::scene prismlab_cli_options
+                      engine::platform)
 engine_target_warnings(prismlab_cli)
 engine_embed_manifest(prismlab_cli)
 # Every CLI test goes through ExpectExitCode.cmake: the exit code AND the text are checked (PASS_REGULAR_EXPRESSION alone ignores
@@ -21,6 +22,10 @@ function(prismlab_add_cli_test name expectedExitCode expectedOutput)
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectExitCode.cmake)
 endfunction()
 prismlab_add_cli_test(prismlab_cli_version 0 "^prismlab [0-9]+\\.[0-9]+\\.[0-9]+" --version)
+
+# The cache-line report reads the generated tables of the linked modules; a name that matches nothing is a failure.
+prismlab_add_cli_test(prismlab_cli_cache_lines 0 "cli::CliOptions +[0-9]+" --cache-lines cli::)
+prismlab_add_cli_test(prismlab_cli_cache_lines_no_match 1 "no reflected struct" --cache-lines NoSuchType)
 
 # MaterialX through the command line: export the sample, import it again (exit code, "compile: ok"), convert it back,
 # and read a hand-written file with unsupported nodes (the report is printed, the rest still imports).

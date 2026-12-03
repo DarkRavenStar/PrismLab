@@ -98,6 +98,7 @@ namespace editor
 			.m_ShowGrid = workspace.m_CanvasOptions.m_ShowGrid,
 			.m_ShowMinimap = workspace.m_CanvasOptions.m_ShowMinimap,
 			.m_ShowOverlays = workspace.m_CanvasOptions.m_ShowOverlays,
+			.m_ShowTooltips = workspace.m_ShowTooltips,
 			.m_RecentFiles = workspace.m_RecentFiles,
 			.m_AutosaveIntervalSeconds = workspace.m_AutosaveIntervalSeconds,
 		};
@@ -108,6 +109,7 @@ namespace editor
 		workspace.m_CanvasOptions.m_ShowGrid = settings.m_ShowGrid;
 		workspace.m_CanvasOptions.m_ShowMinimap = settings.m_ShowMinimap;
 		workspace.m_CanvasOptions.m_ShowOverlays = settings.m_ShowOverlays;
+		workspace.m_ShowTooltips = settings.m_ShowTooltips;
 		workspace.m_RecentFiles = settings.m_RecentFiles;
 		CleanRecentFiles(workspace.m_RecentFiles);
 		workspace.m_AutosaveIntervalSeconds = ValidAutosaveInterval(settings.m_AutosaveIntervalSeconds);

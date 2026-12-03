@@ -266,13 +266,13 @@ namespace editor
 
 	void MaterialDocument::ResetHistory()
 	{
-		ResetGraphHistory();
-		BumpRevision();
+		ResetDocumentHistory(m_Tables);
+		BumpRevision(m_Tables);
 	}
 
 	const char* MaterialDocument::NodeDiagnostic(u32 node) const
 	{
-		const graph::NodeHandle handle = NodeAt(node);
+		const graph::NodeHandle handle = NodeAt(m_Tables, node);
 		if (handle.m_Generation == 0 || handle.m_Index >= m_NodeDiagnostics.size() ||
 			m_NodeDiagnostics[handle.m_Index].empty())
 		{
@@ -330,7 +330,7 @@ namespace editor
 			hashes[i] = h;
 		}
 		// The instruction that holds each node's result: its first output (slot 0), else its last instruction.
-		const u32 slotCount = m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
+		const u32 slotCount = m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
 		std::vector<u32> resultInstruction(slotCount, material::INVALID_VALUE);
 		std::vector<u8> preferred(slotCount, 0);
 		for (u32 i = 0; i < ir.Count(); ++i)
@@ -437,11 +437,11 @@ namespace editor
 		const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
 		material::SocketDefaults defaults;
 		std::vector<graph::NodeHandle> nodes;
-		graph::ListNodes(m_Graph, nodes);
+		graph::ListNodes(m_Tables.m_Graph, nodes);
 		for (graph::NodeHandle handle : nodes)
 		{
 			graph::NodeRecord record;
-			if (graph::GetNode(m_Graph, handle, &record) != graph::Error::NONE || record.m_Type >= catalog.Count())
+			if (graph::GetNode(m_Tables.m_Graph, handle, &record) != graph::Error::NONE || record.m_Type >= catalog.Count())
 			{
 				continue;
 			}
@@ -452,8 +452,8 @@ namespace editor
 				{
 					continue;
 				}
-				const graph::SocketHandle socket = graph::FindSocket(m_Graph, handle, graph::Direction::INPUT, i);
-				const ui::SocketRow& row = m_Sidecar.m_Sockets[socket.m_Index];
+				const graph::SocketHandle socket = graph::FindSocket(m_Tables.m_Graph, handle, graph::Direction::INPUT, i);
+				const ui::SocketRow& row = m_Tables.m_Sidecar.m_Sockets[socket.m_Index];
 				material::Vec4 defaultValue{ row.m_Value, row.m_Value, row.m_Value, row.m_Value };
 				const material::SocketType type = catalog.m_Sockets.m_Type[catalogSocket];
 				if (type == material::SocketType::COLOR)
@@ -493,7 +493,7 @@ namespace editor
 		std::vector<material::Diagnostic> diagnostics;
 		const bool isLowered = material::Lower
 		(
-			m_Graph,
+			m_Tables.m_Graph,
 			catalog,
 			defaults,
 			{ .m_BakeDefaults = false },
@@ -501,7 +501,7 @@ namespace editor
 			diagnostics,
 			scratch.m_Allocator
 		);
-		m_NodeDiagnostics.assign(m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity, std::string());
+		m_NodeDiagnostics.assign(m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity, std::string());
 		for (const material::Diagnostic& declaration : diagnostics)
 		{
 			if (declaration.m_Node.m_Generation != 0 && declaration.m_Node.m_Index < m_NodeDiagnostics.size())
@@ -550,7 +550,7 @@ namespace editor
 			}
 		}
 		m_Result.m_CompileMs = static_cast<f32>(profile::CurrentTimeMicroseconds() - start) * 0.001f;
-		m_BuiltRevision = 0; // the canvas rows carry thumbnails and error flags: rebuild them
+		m_Tables.m_View.m_BuiltRevision = 0; // the canvas rows carry thumbnails and error flags: rebuild them
 	}
 
 	std::unique_ptr<IDocument> MakeMaterialScene(const char* name)
@@ -620,12 +620,12 @@ namespace editor
 
 	material::MaterialDescription MaterialDocument::Describe() const
 	{
-		std::vector<material::Vec2> positions(m_Sidecar.m_Nodes.size());
+		std::vector<material::Vec2> positions(m_Tables.m_Sidecar.m_Nodes.size());
 		for (size_t i = 0; i < positions.size(); ++i)
 		{
-			positions[i] = m_Sidecar.m_Nodes[i].m_Position;
+			positions[i] = m_Tables.m_Sidecar.m_Nodes[i].m_Position;
 		}
-		return material::DescribeGraph(m_Graph, MaterialCatalogue(), BuildDefaults(), positions);
+		return material::DescribeGraph(m_Tables.m_Graph, MaterialCatalogue(), BuildDefaults(), positions);
 	}
 
 	std::unique_ptr<MaterialDocument> MakeMaterialDocument(

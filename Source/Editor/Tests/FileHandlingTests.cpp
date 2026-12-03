@@ -851,6 +851,24 @@ TEST_CASE("TheAutosaveIntervalGoesThroughTheSettingsFile")
 	CHECK(older.m_AutosaveIntervalSeconds == DEFAULT_AUTOSAVE_INTERVAL_SECONDS);
 }
 
+TEST_CASE("TheTooltipSwitchGoesThroughTheSettingsFile")
+{
+	const std::unique_ptr<Workspace> written = std::make_unique<Workspace>();
+	written->m_ShowTooltips = false;
+	const std::string text = WriteSettingsText(FileTestRegistry(), ReadUserSettings(*written));
+	UserSettings loaded;
+	std::string error;
+	REQUIRE(ReadSettingsText(FileTestRegistry(), text, loaded, &error));
+	const std::unique_ptr<Workspace> read = std::make_unique<Workspace>();
+	ApplyUserSettings(loaded, *read);
+	CHECK_FALSE(read->m_ShowTooltips);
+
+	// A settings file without the field leaves tooltips on.
+	UserSettings older;
+	REQUIRE(ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
+	CHECK(older.m_ShowTooltips);
+}
+
 TEST_CASE("ControlWithNOrOOrSNamesAFileCommand")
 {
 	CHECK(ChooseFileShortcut({ .m_IsControlDown = true, .m_WasNewPressed = true }) == FileShortcut::NEW_DOCUMENT);

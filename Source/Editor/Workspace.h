@@ -106,6 +106,7 @@ namespace editor
 		std::string m_DocumentPath; // the file Save writes without asking; empty until a save or an open names one
 		std::vector<std::string> m_RecentFiles; // opened or saved, newest first (FileHandling.h); a user setting
 		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS; // AUTOSAVE_OFF: none; a user setting
+		bool m_ShowTooltips = true; // every tooltip of the editor (View > Tooltips); a user setting
 		AutosaveState m_Autosave; // writes nothing until EnableAutosave names a folder
 		ui::CanvasState m_Canvas;
 		ui::CanvasEvents m_Events;

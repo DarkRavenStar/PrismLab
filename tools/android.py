@@ -6,6 +6,8 @@
   host      generate the disposable Gradle project from the pinned SDL source into build/android-host/<abi>
   build     host (if missing) + gradlew assembleDebug --offline -> build/android-host/<abi>/<package>/app/build/outputs/apk
   run       build, start the AVD headless, install the APK, launch it, read logcat, stop the emulator
+  show      build, start the AVD WITH a window (-gpu host), install and launch the editor, leave it running for hand testing (--args "...")
+  stop      end the emulator that show left open
   render    build prismlab_render as the main library of a render-only APK and run it on the emulator with SDL GPU on Vulkan, offscreen: --caps,
             the three golden image checks, PNGs pulled to build/android-render, the device's Vulkan JSON (--gpu MODE)
             
@@ -47,6 +49,7 @@ MAIN_SOURCE = ROOT / "Source" / "Editor" / "main.cpp"
 HOST_PARENT = ROOT / "build" / "android-host"
 LOG_DIR = ROOT / "build" / "android-logs"
 MIN_SDK = 29
+SHOW_SIZE = "1600x900"  # window and screen size of `show` (wide enough for the whole editor; --size changes it)
 DISPLAY_SIZE = "1280x720"  # emulator display during `run` (logical size, set with wm size)
 TARGET_SDK = 36
 COMPILE_SDK = 36
@@ -181,6 +184,8 @@ def doctor():
 
 
 def sdl_pin_commit():
+    if not (SDL_DIR / ".git").exists():  # without this check git would answer with this repository's own commit
+        return "not checked out (run python -I tools/deps.py init)"
     result = subprocess.run(["git", "rev-parse", "--short=8", "HEAD"], cwd=SDL_DIR, capture_output=True, text=True)
     return result.stdout.strip() or "?"
 
@@ -211,10 +216,10 @@ def generate_host(abi, found, render_app=False):
     need = missing(found, ("sdk", "ndk", "jdk"))
     if need:
         raise SystemExit("android.py: missing " + ", ".join(need) + " (run `doctor`)")
-    metagen = host_metagen()
     generator = SDL_DIR / "build-scripts" / "create-android-project.py"
     if not generator.exists():
         raise SystemExit("android.py: SDL source missing; run python -I tools/deps.py init")
+    metagen = host_metagen()
     host = host_dir(abi, RENDER_VARIANT if render_app else "")
     if host.exists():
         # delete only the generated folder, after checking it sits where this script puts it
@@ -607,15 +612,78 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
     return 0 if ok else 1
 
 
+def show_on_emulator(abi, avd, found, app_args="", gpu="host", boot_timeout=300, size=SHOW_SIZE, rebuild=False):
+    """Starts the emulator WITH a window, installs and starts the editor, and leaves both running for hand testing.
+
+    `android.py stop` ends the emulator again.
+    The emulator process is detached, so it keeps running after this tool exits.
+    """
+    need = missing(found, ("adb", "emulator", "avd_home"))
+    if need or not found["avds"]:
+        raise SystemExit("android.py: missing " + ", ".join(need or ["avd"]))
+    avd = choose_avd(found, avd, abi)
+    built = sorted(ROOT.glob(f"build/android-host/{abi}/*/app/build/outputs/apk/debug/app-debug.apk"))
+    # A built APK is reused: regenerating the host folder fails while a Gradle daemon still holds its lock files (WinError 32).
+    apk = built[0] if built and not rebuild else build_apk(abi, found)
+    if emulator_serial(found):
+        raise SystemExit("android.py: an emulator is already running; use `android.py stop` first")
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    port = next_emulator_port(found)
+    emulator_log = open(LOG_DIR / "emulator-window.log", "w", encoding="utf-8")
+    # the emulator must survive this tool and the terminal
+    detached = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS
+                else {"start_new_session": True})
+    process = subprocess.Popen([str(found["emulator"]), "-avd", avd, "-port", str(port), "-no-audio", "-gpu", gpu, "-no-snapshot-save",
+                                "-skin", size],  # the window and the device screen take this size; the emulator scales it to fit the desktop
+                               env=environment(found), stdout=emulator_log, stderr=subprocess.STDOUT, **detached)
+    serial = f"emulator-{port}"
+    wait_for_emulator(found, serial, process, time.time() + boot_timeout)
+    deadline = time.time() + boot_timeout
+    while time.time() < deadline:
+        _, out = adb(found, serial, "shell", "getprop", "sys.boot_completed")
+        if out.strip() == "1":
+            break
+        time.sleep(2)
+    else:
+        raise SystemExit("android.py: the emulator did not finish booting; it is left open, close its window by hand")
+    code, out = adb(found, serial, "install", "-r", str(apk), timeout=180)
+    if code != 0 or "Success" not in out:
+        raise SystemExit("android.py: install failed: " + out.strip())
+    adb(found, serial, "shell", "wm", "size", size)
+    launch = ["shell", "am", "start", "-n", f"{PACKAGE}/{ACTIVITY}"]
+    if app_args:
+        launch += ["--es", "args", f"'{app_args}'"]
+    code, out = adb(found, serial, *launch)
+    if code != 0 or "Error" in out:
+        raise SystemExit("android.py: launch failed: " + out.strip())
+    print(f"emulator {avd} is open as {serial} (-gpu {gpu}) with the editor started; end it with: python tools/android.py stop")
+    return 0
+
+
+def stop_emulators(found):
+    """Ends the first running emulator adb lists (the one `show` left open)."""
+    if missing(found, ("adb",)) or not found["adb"].exists():
+        raise SystemExit("android.py: missing adb (run `doctor`)")
+    serial = emulator_serial(found)
+    if not serial:
+        print("no emulator is running")
+        return 0
+    adb(found, serial, "emu", "kill")
+    print(f"stopped {serial}")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="PrismLab Android tool")
-    parser.add_argument("command", choices=["doctor", "host", "build", "run", "render"])
+    parser.add_argument("command", choices=["doctor", "host", "build", "run", "render", "show", "stop"])
     parser.add_argument("--abi", default="x86_64", choices=ABIS)
     parser.add_argument("--avd", default=None)
-    parser.add_argument("--args", default="", help="command line for the editor, e.g. \"--scene showcase\" (run only)")
+    parser.add_argument("--args", default="", help="command line for the editor, e.g. \"--scene showcase\" (run and show)")
     parser.add_argument("--gpu", default="swiftshader_indirect", help="render: emulator -gpu mode (swiftshader_indirect, host)")
     parser.add_argument("--backend", default="vulkan", choices=["vulkan", "sdlgpu-vulkan"], help="render: native Vulkan or SDL GPU on Vulkan")
     parser.add_argument("--skip-build", action="store_true", help="render: reuse the APK of the previous render build")
+    parser.add_argument("--size", default=SHOW_SIZE, help="show: emulator window and screen size WIDTHxHEIGHT")
+    parser.add_argument("--rebuild", action="store_true", help="show: rebuild the APK instead of reusing the built one")
     parser.add_argument("--touch", action="store_true", help="run: pinch and two-finger drag on the canvas, checked from the app log")
     options = parser.parse_args()
     if options.command == "doctor":
@@ -627,6 +695,11 @@ def main():
     if options.command == "build":
         build_apk(options.abi, found)
         return 0
+    if options.command == "show":
+        return show_on_emulator(options.abi, options.avd, found, options.args, options.gpu if options.gpu != "swiftshader_indirect" else "host",
+                                size=options.size, rebuild=options.rebuild)
+    if options.command == "stop":
+        return stop_emulators(found)
     if options.command == "render":
         return render_on_emulator(options.abi, options.avd, found, options.gpu, options.backend, options.skip_build)
     return run_on_emulator(options.abi, options.avd, found, options.args, options.touch)

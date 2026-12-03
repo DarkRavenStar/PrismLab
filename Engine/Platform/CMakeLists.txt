@@ -1,5 +1,5 @@
 # Engine/Platform/CMakeLists.txt
-# Target engine::platform: thread QoS and core placement, native trace markers, thermal state, bundled assets, file reading
+# Target engine::platform: thread QoS and core placement, native trace markers, thermal state, frame limiter, bundled assets, file reading
 # and writing and crash files. Target engine::platform_study: file change notification, address space and mapped files.
 # The back end is chosen by the compiler's predefined macros (_WIN32, __ANDROID__, __OHOS__, __linux__), not by CMake options.
 set(ENGINE_PLATFORM_PIX_INCLUDE_DIR "" CACHE PATH "Folder holding pix3.h (WinPixEventRuntime); empty = no PIX markers on Windows")
@@ -9,6 +9,7 @@ add_library(engine_platform STATIC
     CrashHandler.cpp
     FileRead.cpp
     FileWrite.cpp
+    FrameLimiter.cpp
     PlatformContext.cpp
     Thermal.cpp
     ThreadQos.cpp
@@ -55,7 +56,7 @@ if(ENGINE_BUILD_TESTS)
     engine_embed_manifest(engine_platform_crash_child)
 
     engine_add_tests(engine_platform_tests LIBS engine::platform engine::platform_study engine::jobs
-                     SOURCES Tests/PlatformTests.cpp Tests/FileWatcherTests.cpp Tests/FileWriteTests.cpp Tests/FileReadTests.cpp Tests/CrashHandlerTests.cpp)
+                     SOURCES Tests/PlatformTests.cpp Tests/FileWatcherTests.cpp Tests/FileWriteTests.cpp Tests/FileReadTests.cpp Tests/CrashHandlerTests.cpp Tests/FrameLimiterTests.cpp)
     add_dependencies(engine_platform_tests engine_platform_crash_child)
     target_compile_definitions(engine_platform_tests PRIVATE ENGINE_CRASH_CHILD_PATH="$<TARGET_FILE:engine_platform_crash_child>")
 endif()

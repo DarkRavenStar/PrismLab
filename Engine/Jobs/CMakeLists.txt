@@ -23,12 +23,9 @@ if(ENGINE_JOBS_MUTEX_QUEUES)
 endif()
 engine_target_warnings(engine_jobs)
 
-# The debugger view of the queues and lanes (jobs.natvis; GDB: Gdb/jobs_printers.py). An INTERFACE source reaches every
-# executable that links engine::jobs, and CMake passes a .natvis source to the MSVC-style linker as /NATVIS (like
-# Engine/Undo), so the view is inside each PDB with no setting to change.
-if(MSVC)
-    target_sources(engine_jobs INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/jobs.natvis")
-endif()
+# The debugger view of the queues and lanes (jobs.natvis; GDB: Gdb/jobs_printers.py): an INTERFACE link option (/NATVIS)
+# reaches every executable that links engine::jobs, so the view is inside each PDB with no setting to change.
+engine_target_natvis(engine_jobs "${CMAKE_CURRENT_SOURCE_DIR}/jobs.natvis")
 
 if(ENGINE_BUILD_TESTS)
     engine_add_tests(engine_jobs_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsTests.cpp)

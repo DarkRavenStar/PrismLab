@@ -8,8 +8,11 @@
 #include "doctest/doctest.h"
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
 #include "Ui/Canvas.h"
 #include "Ui/Theme.h"
+#include "Ui/Tooltip.h"
 #include "Ui/ValueDrag.h"
 
 namespace
@@ -1334,4 +1337,41 @@ TEST_CASE("UiAPressOnACardValueSelectsItsNode")
 	CHECK(canvas.m_State.m_IsNodeSelected[SOURCE_NODE] == 0);
 	CHECK(canvas.m_State.m_IsNodeSelected[TARGET_NODE] == 1);
 	CHECK(canvas.m_MovedNodeCount == 0);
+}
+
+TEST_CASE("TooltipSwitchHidesTheTooltipOfAHoveredItem")
+{
+	constexpr u32 HOVER_FRAMES = 120; // two seconds at the default frame time, past Dear ImGui's hover delay
+	HeadlessCanvas canvas; // only for its Dear ImGui context
+	auto isTooltipDrawn = [](bool areShown)
+	{
+		ui::SetTooltipsShown(areShown);
+		ImVec2 centre = {};
+		bool isDrawn = false;
+		for (u32 frame = 0; frame < HOVER_FRAMES; ++frame)
+		{
+			ImGui::GetIO().AddMousePosEvent(centre.x, centre.y);
+			ImGui::NewFrame();
+			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+			ImGui::Begin("Tooltip test");
+			ImGui::Button("Fit");
+			centre = ImVec2
+			(
+				(ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
+				(ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f
+			);
+			ui::ItemTooltip("Show the whole graph.");
+			// Dear ImGui names its first tooltip window so.
+			const ImGuiWindow* tooltip = ImGui::FindWindowByName("##Tooltip_00");
+			isDrawn = tooltip != nullptr && tooltip->Active;
+			ImGui::End();
+			ImGui::Render();
+		}
+
+		ui::SetTooltipsShown(true);
+		return isDrawn;
+	};
+
+	CHECK_FALSE(isTooltipDrawn(false));
+	CHECK(isTooltipDrawn(true));
 }

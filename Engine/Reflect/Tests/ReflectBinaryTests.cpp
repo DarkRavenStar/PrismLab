@@ -254,15 +254,6 @@ namespace
 	{
 		return reflect::ReadJson(ToJson(source), &target, TypeInfoOf<Target>()).m_IsOk;
 	}
-
-	// Stands for std::vector::resize when no memory is left.
-	void RefuseToGrow(void*, u64 count)
-	{
-		if (count > 0)
-		{
-			throw std::bad_alloc();
-		}
-	}
 }  // namespace
 
 TEST_CASE("binary: nested structs, arrays, vectors and strings round trip")
@@ -789,24 +780,5 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 		binary::ListValue readBack;
 		CHECK(FromBytes(MakeFile(MakeStructMemberSchema(0), {}), readBack) == reflect::BinaryStatus::MALFORMED);
 		CHECK(FromBytes(MakeFile(MakeStructMemberSchema(1), {}), readBack) == reflect::BinaryStatus::OK);
-	}
-
-	SUBCASE("a vector that cannot be allocated")
-	{
-		// A copy of the type whose vector throws when it grows, as std::vector does when memory runs out.
-		const reflect::TypeInfo& listType = TypeInfoOf<binary::ListValue>();
-		reflect::FieldInfo field = listType.m_Fields[0];
-		reflect::VectorOperations operations = *field.m_VectorOperations;
-		operations.m_Resize = &RefuseToGrow;
-		field.m_VectorOperations = &operations;
-		reflect::TypeInfo refusingType = listType;
-		refusingType.m_Fields = &field;
-
-		binary::ListValue source;
-		source.m_Value = { 1, 2, 3 };
-		binary::ListValue readBack;
-		const reflect::BinaryReadResult result =
-			reflect::ReadBinary(ToBytes(source), &readBack, refusingType, core::HeapAllocator());
-		CHECK(result.m_Status == reflect::BinaryStatus::OUT_OF_MEMORY);
 	}
 }

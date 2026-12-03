@@ -38,6 +38,9 @@ namespace editor
 		META_PROPERTY(tooltip = "Print frame timings at exit")
 		bool m_ShouldReportTiming = false;
 
+		META_PROPERTY(tooltip = "Never rest between frames (benchmarks); by default frames are limited to save power")
+		bool m_ShouldDisableFrameLimit = false;
+
 		META_PROPERTY(tooltip = "Demo scene to open (pbr, material, stress, showcase, empty)")
 		std::string m_Scene;
 

@@ -7,7 +7,9 @@ if(PRISMLAB_BUILD_TESTS)
     engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GltfMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IblTests.cpp LightTests.cpp MaterialTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Shaders")
     # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
-    engine_add_tests(prismlab_render_draw_list_allocation_tests SOURCES ViewerDrawListAllocationTests.cpp LIBS prismlab::render_core)
+    if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # cmake/Sanitizers.cmake
+        engine_add_tests(prismlab_render_draw_list_allocation_tests SOURCES ViewerDrawListAllocationTests.cpp LIBS prismlab::render_core)
+    endif()
 
     # The debugger views (framegraph.natvis, rendertables.natvis): well-formed, in the schema subset the project's views use.
     # Whether they read right is checked by hand in a debugger.
@@ -122,6 +124,13 @@ if(PRISMLAB_BUILD_APPS)
                 COMMAND prismlab_render ${pictureOption} "${CMAKE_CURRENT_SOURCE_DIR}/Golden/${pictureFile}" --backend vulkan
                 ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
             )
+            # The full barrier at every pass boundary (PRISMLAB_PLANNED_BARRIERS=0): planned barriers are the default, so the
+            # older path needs its own run to keep matching the same stored images.
+            prismlab_add_gpu_case(
+                prismlab_render_${pictureName}_vulkan_full_barrier TIMEOUT ${pictureTimeout}
+                COMMAND prismlab_render ${pictureOption} "${CMAKE_CURRENT_SOURCE_DIR}/Golden/${pictureFile}" --backend vulkan
+                ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=0"
+            )
         endforeach()
         if(PRISMLAB_BUILD_TESTS)
             # Native Vulkan with each capability tier forced off (and all of them at once): the fallback paths must give the same
@@ -170,6 +179,33 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_frame_slots_vulkan_environment
                 PROPERTIES ENVIRONMENT PRISMLAB_FRAME_SLOTS=1 SKIP_REGULAR_EXPRESSION "SKIP: no GPU device"
                            TIMEOUT ${PRISMLAB_GPU_TEST_TIMEOUT_SECONDS} RESOURCE_LOCK gpu
+            )
+            # The validation layer reports a deliberate fault (a buffer of size 0, a write-after-write hazard) and stays silent on the
+            # corrected one: a clean run of the other tests means the layer was active. Skips when the layer is not installed.
+            # Native Vulkan only (no case for the other backends: a skipped GPU test fails a run that requires a GPU).
+            add_executable(prismlab_render_validation_probe_gpu_tests ValidationProbeGpuTest.cpp)
+            target_link_libraries(
+                prismlab_render_validation_probe_gpu_tests
+                PRIVATE engine::quiet_crash_dialogs prismlab::render_gpu prismlab_render_gpu_test_support prismlab_vulkan_thirdparty
+            )
+            # Vulkan create-info structs are filled with designated initializers that leave pNext and other fields zero on purpose.
+            set_source_files_properties(
+                ValidationProbeGpuTest.cpp PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-missing-field-initializers>"
+            )
+            engine_target_warnings(prismlab_render_validation_probe_gpu_tests)
+            engine_embed_manifest(prismlab_render_validation_probe_gpu_tests)
+            if(TARGET prismlab_render_shaders)
+                add_dependencies(prismlab_render_validation_probe_gpu_tests prismlab_render_shaders)
+            endif()
+            prismlab_add_gpu_case(
+                prismlab_render_validation_probe_vulkan COMMAND prismlab_render_validation_probe_gpu_tests --backend vulkan
+            )
+            # The probe under the exact environment of the *_sync_validation tests: it fails when that environment does not make the
+            # layer report an unsynchronized write, so those tests really check synchronization.
+            prismlab_add_gpu_case(
+                prismlab_render_validation_probe_vulkan_sync_environment
+                COMMAND prismlab_render_validation_probe_gpu_tests --backend vulkan --use-environment
+                ENVIRONMENT PRISMLAB_VULKAN_VALIDATION=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
             )
             # Resource caps, bindless slot lifetime inside a frame and the validation message count, per backend.
             prismlab_add_gpu_test(

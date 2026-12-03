@@ -24,6 +24,8 @@ namespace platform
 	//   OUT_OF_MEMORY     the buffer could not grow to the file size;
 	//   IO_ERROR          the read failed part-way (a short read is not a whole file).
 	// On any failure `bytes` is left empty.
+	// The std::vector and std::string forms below report OUT_OF_MEMORY only for a size the container cannot hold; when the
+	// heap itself is exhausted they end the program. Use the core::Array form to get a status then too.
 	[[nodiscard]] PlatformStatus ReadWholeFile(const char* path, core::Array<u8>& bytes);
 
 	// The same for callers that hold the content as std::vector or std::string (text files).

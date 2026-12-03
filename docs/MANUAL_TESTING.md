@@ -9,6 +9,7 @@ Pictures that show what to expect are committed in [docs/screenshots](screenshot
 ## 1. Open the workspace
 
 1. VS Code: File > Open Folder, the repository root.
+   In a fresh clone run `python -I tools/deps.py init` first (task `prismlab: deps init`); it downloads the pinned dependencies.
 2. Check the dependencies and compilers are found:
    ```
    python -I tools/deps.py status
@@ -24,19 +25,72 @@ Pictures that show what to expect are committed in [docs/screenshots](screenshot
    Closing and reopening the file or touching `.clangd` does not help. Only a new clangd process does.
    Switch Source/Header (Alt+O) works from headers after clangd's background index has finished the first time.
 
-## 2. VS Code tasks (Terminal > Run Task)
+## 2. VS Code: extensions, tasks and debugging
+
+The three files in `.vscode` are `extensions.json`, `tasks.json` and `launch.json`.
+
+### Extensions (`extensions.json`)
+
+VS Code offers to install these when you open the folder (or run **Extensions: Show Recommended Extensions**).
+
+- `codeformat.codeformat-cpp`: the project's formatter extension ([TOOLS.md](TOOLS.md)).
+- `ms-vscode.cpptools`: Microsoft C/C++, which provides the `cppdbg` and `cppvsdbg` debuggers used by `launch.json`.
+  IntelliSense comes from clangd (step 1), so set `C_Cpp.intelliSenseEngine` to `disabled` in your user settings if the two overlap.
+
+### Tasks (`tasks.json`, Terminal > Run Task)
 
 The tasks only call the commands below. Click each one in VS Code and check that it does the same as the command.
 
 | Task | Same as |
 |---|---|
+| `prismlab: deps init` | `python -I tools/deps.py init` |
+| `prismlab: toolchains` | `python -I tools/toolchains.py list` |
 | `window: configure` | `python -I tools/toolchains.py run window -- cmake --preset window` |
 | `window: build` (Ctrl+Shift+B) | `python -I tools/toolchains.py run window -- cmake --build --preset window` |
-| `window: test` | `python -I tools/toolchains.py run window -- ctest --preset window` |
-| `window: run editor` | starts `build\window\bin\Debug\prismlab_editor.exe` |
-| `prismlab: check (window)` / `(all compilers)` | `python -I tools/check.py` / `python -I tools/check.py --compilers all` |
+| `window: test` (builds first) | `python -I tools/toolchains.py run window -- ctest --preset window` |
+| `window: run editor` (builds first) | starts `build\window\bin\Debug\prismlab_editor.exe` |
+| `msvc: configure` | `python -I tools/toolchains.py run msvc -- cmake --preset msvc` |
+| `msvc: build` | `python -I tools/toolchains.py run msvc -- cmake --build --preset msvc` |
+| `msvc: test` (builds first) | `python -I tools/toolchains.py run msvc -- ctest --preset msvc` |
+| `prismlab: check (window)` | `python -I tools/check.py` |
+| `prismlab: check (all compilers)` | `python -I tools/check.py --compilers all` |
+| `android: doctor` | `python -I tools/android.py doctor` |
+| `android: build (x86_64)` | `python -I tools/android.py build --abi x86_64` |
+| `android: build (arm64-v8a)` | `python -I tools/android.py build --abi arm64-v8a` |
+| `android: run headless` | `python -I tools/android.py run` |
+| `android: render checks` | `python -I tools/android.py render --gpu host` |
+| `android: show emulator` | `python -I tools/android.py show` |
+| `android: stop emulator` | `python -I tools/android.py stop` |
 
-Debugging: Run and Debug > `window: editor (gdb)` (needs `gdb` on PATH, it comes with MinGW-w64) or `msvc: editor (cppvsdbg)`.
+### Android steps
+
+The tasks use the x86_64 ABI unless the label says otherwise.
+The SDK, NDK, JDK and emulator image requirements are in [BUILDING.md](BUILDING.md#android).
+Run `prismlab: deps init` once first.
+
+1. `android: doctor`: lists what was found; fix anything `MISSING`.
+2. `android: build (x86_64)`: builds the APK. It builds offline, so the Gradle cache must already hold what it needs.
+3. `android: run headless`: builds, starts an emulator without a window, installs and launches the editor, saves the log and a screenshot in `build\android-logs`, then stops the emulator.
+4. `android: render checks`: runs the renderer's capability and golden image checks on a headless emulator using this machine's GPU; the default software GPU gives native Vulkan no device (needs DXC, [BUILDING.md](BUILDING.md#tools-you-install-yourself)); results are in `build\android-render`.
+5. `android: show emulator` (opens a window, check by eye): starts an emulator with a window, installs and launches the editor and leaves both running.
+   It reuses an APK that is already built; after a code change run `python -I tools/android.py show --rebuild`.
+6. `android: stop emulator`: ends it (the first emulator `adb` lists, if several run). Do this before `run headless`, `render checks` or another `show`, which refuse to start while an emulator is running.
+
+Other flags (`--avd`, `--args`, `--size`, `--touch`, `--gpu`) have no task; add them on the command line.
+
+### Debugging (`launch.json`, Run and Debug)
+
+Each entry builds first. Run the matching `configure` task once before.
+The `gdb` entries need `gdb` on PATH (it comes with MinGW-w64).
+
+| Entry | Program started | Builds with |
+|---|---|---|
+| `window: editor (gdb)` | `prismlab_editor.exe` | `window: build` |
+| `window: editor --smoke (gdb)` | `prismlab_editor.exe --smoke` | `window: build` |
+| `window: tests (gdb)` | `prismlab_tests.exe` | `window: build` |
+| `msvc: editor (cppvsdbg)` | `prismlab_editor.exe` | `msvc: build` |
+| `msvc: cli --version (cppvsdbg)` | `prismlab_cli.exe --version` | `msvc: build` |
+| `msvc: tests (cppvsdbg)` | `prismlab_tests.exe` | `msvc: build` |
 
 ## 3. One command for everything
 

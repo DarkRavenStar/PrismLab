@@ -3,6 +3,7 @@
 // shader-like text (printed, not asserted).
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -127,6 +128,14 @@ TEST_CASE("RoundTripWithoutJobs")
 		REQUIRE(Decompress(packed.data(), packed.size(), {}, restored) == Status::OK);
 		CHECK(restored == input);
 	}
+}
+
+TEST_CASE("SizeBoundSaturatesInsteadOfWrapping")
+{
+	const u64 hugeSize = std::numeric_limits<u64>::max();
+	CHECK(CompressedSizeBound(hugeSize, 4096) == std::numeric_limits<u64>::max());
+	CHECK(CompressedSizeBound(hugeSize, MAX_BLOCK_SIZE) > hugeSize / 2);
+	CHECK(CompressedSizeBound(0, 4096) < 64);
 }
 
 TEST_CASE("JobsGiveTheSameFrameAndTheSameBytes")

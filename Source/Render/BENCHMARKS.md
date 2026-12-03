@@ -342,5 +342,23 @@ These numbers entered this page with commit `73e98f0c`; the page does not record
 - With Hi-Z occlusion the median GPU time is 22 % lower and the median frame wall time 15 % lower.
 - Three CPU values rose by more than 5 %, by 3 to 6 microseconds: 20000 instances with CPU culling (95th percentile, 5.2 %), with GPU culling (95th percentile, 5.5 %), and with occlusion (median, 9.1 %).
   The runs with the barriers off differ among themselves by 48 % to 56 % in those three values, so this measurement cannot tell such a difference from noise.
-- The limit for turning the barriers on by default was that no value may be more than 5 % slower, so they stay off.
+- The limit for turning the barriers on by default was that no value may be more than 5 % slower; the noise of that measurement was larger than the differences, so it was repeated (below).
 - The native Vulkan render tests passed with synchronization validation, barriers off and on, with no hazard reported.
+
+### Second measurement and the default (2026-12-02)
+
+Same scenes, command and statistics as above (9 runs per side, alternated; median over the runs, then the lowest and highest run in brackets), commit `a1a75511`, MSVC Release, in milliseconds, `off / on`.
+
+| scene | CPU median | frame wall median | frame wall p95 | GPU median |
+|---|---:|---:|---:|---:|
+| 2000, CPU culling | 0.016 / 0.017 | 0.112 / 0.110 | 0.144 / 0.139 | 0.046 / 0.041 |
+| 20000, CPU culling | 0.098 / 0.099 | 0.333 / 0.332 | 0.388 / 0.383 | 0.179 / 0.174 |
+| 2000, GPU culling | 0.019 / 0.018 | 0.166 / 0.155 | 0.195 / 0.186 | 0.119 / 0.107 |
+| 20000, GPU culling | 0.020 / 0.018 | 0.301 / 0.289 | 0.333 / 0.324 | 0.252 / 0.239 |
+| 20000, GPU culling, occlusion | 0.036 / 0.027 | 0.370 / 0.300 | 0.414 / 0.348 | 0.311 / 0.241 |
+
+- Frame wall time and GPU time fell in every scene (frame wall median by 0.3 % to 18.9 %, GPU median by 2.8 % to 22.5 %).
+- The only values that rose are the CPU median (0.016 to 0.017) and the CPU 95th percentile (0.018 to 0.019) of the 2000-instance CPU-culling scene: one thousandth of a millisecond, the resolution of the printed value, with the runs of both sides overlapping.
+- The native Vulkan render tests (65 of them, with synchronization validation on) passed with the barriers off and on, with no validation message.
+- The planned barriers are therefore the default; `PRISMLAB_PLANNED_BARRIERS=0` selects the full barrier at each pass boundary.
+

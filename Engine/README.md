@@ -37,9 +37,10 @@ Options:
 - `ENGINE_TRACY_DIR`: the Tracy folder, default `../thirdparty/tracy`.
 - `ENGINE_CHECK_NO_EXCEPTIONS`: default ON when tests are built.
 
-`engine::core` and `engine::jobs` use no exceptions.
+The engine libraries use no exceptions.
 The target `engine_no_exceptions_check` ([NoExceptionsCheck](NoExceptionsCheck/CMakeLists.txt)) compiles their sources and headers once more with exceptions off, so a `throw`, `try` or `catch` added to them fails the build.
 `Core/VulkanAllocationCallbacks.h` is not among the headers: it compiles only after the Vulkan headers, which the library does not depend on.
+A `std` container that cannot allocate therefore ends the program; code that needs a status uses `core::Array` and its allocator.
 To run it by hand: `cmake --build --preset <preset> --target engine_no_exceptions_check`.
 GCC accepts a `throw` in a template that nothing instantiates; the clang presets (`clang`, `clang-cl`, `zig`) reject it.
 

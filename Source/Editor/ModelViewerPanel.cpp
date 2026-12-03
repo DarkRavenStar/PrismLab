@@ -101,6 +101,7 @@ namespace
 	{
 		ImGui::SetCursorScreenPos(origin);
 		ImGui::InvisibleButton("##picture_camera", size);
+		ui::ItemTooltip("Drag to orbit the camera, wheel to zoom, double-click for the first view.");
 		ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
 		const ImGuiIO& io = ImGui::GetIO();
 		panel.m_IsPictureHeld = ImGui::IsItemActive();

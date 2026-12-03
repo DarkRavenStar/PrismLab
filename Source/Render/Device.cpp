@@ -24,7 +24,8 @@ namespace render
 {
 	namespace
 	{
-		// "1": every native Vulkan device records the frame graph's planned transitions (DeviceDesc::m_ShouldUsePlannedBarriers).
+		// "0": every native Vulkan device takes the full barrier at each pass boundary instead of the frame graph's planned
+		// transitions (DeviceDesc::m_ShouldUsePlannedBarriers is on by default).
 		constexpr const char* PLANNED_BARRIERS_ENVIRONMENT = "PRISMLAB_PLANNED_BARRIERS";
 
 		SDL_GPUTextureFormat ToSdl(TextureFormat format)
@@ -278,6 +279,11 @@ namespace render
 		return IsVulkan(device) || IsDriver(device, "vulkan");
 	}
 
+	bool IsValidationActive(const Device& device)
+	{
+		return device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr && device.m_Vulkan->m_IsValidationActive;
+	}
+
 	u32 GetValidationMessageCount(const Device& device)
 	{
 		return device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr
@@ -311,8 +317,8 @@ namespace render
 				device.m_Backend = DeviceBackend::VULKAN;
 				CreatePools(device, desc.m_Allocator);
 				const char* plannedBarriers = SDL_getenv(PLANNED_BARRIERS_ENVIRONMENT);
-				device.m_ShouldUsePlannedBarriers = desc.m_ShouldUsePlannedBarriers ||
-					(plannedBarriers != nullptr && std::strcmp(plannedBarriers, "1") == 0);
+				device.m_ShouldUsePlannedBarriers = desc.m_ShouldUsePlannedBarriers &&
+					!(plannedBarriers != nullptr && std::strcmp(plannedBarriers, "0") == 0);
 				CORE_LOG_INFO
 				(
 					"render: native Vulkan on %s (api %u.%u, tiers 0x%x of 0x%x)",
