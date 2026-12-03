@@ -152,7 +152,10 @@ if(PRISMLAB_BUILD_APPS)
             prismlab_add_gpu_case(prismlab_render_caps_vulkan COMMAND prismlab_render --caps --backend vulkan)
 
             # Compiled materials: the CPU interpreter against the generated HLSL on the GPU, per fixture (needs metagen, DXC, a GPU).
-            prismlab_add_gpu_test(prismlab_render_material_gpu_tests SOURCES MaterialGpuTest.cpp NAME_PREFIX prismlab_render_material_golden)
+            prismlab_add_gpu_test(
+                prismlab_render_material_gpu_tests SOURCES MaterialGpuTest.cpp NAME_PREFIX prismlab_render_material_golden
+                LIBS engine::core_study
+            )
             # GPU-driven culling against the CPU path, per backend.
             prismlab_add_gpu_test(prismlab_render_gpu_cull_gpu_tests SOURCES GpuCullTest.cpp NAME_PREFIX prismlab_render_gpu_cull)
             # Uploads through the ring (bands larger than the ring, many recycles, RGBA16F and BC7 readback, stale destinations), per backend.

@@ -21,6 +21,7 @@ namespace render
 		StressScene& scene,
 		const std::vector<const ModelAsset*>& models,
 		const StressDesc& desc,
-		f32 aspect
+		f32 aspect,
+		core::Allocator allocator = core::HeapAllocator()
 	);
 } // namespace render

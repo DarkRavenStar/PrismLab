@@ -98,11 +98,11 @@ This is a source-based starting inventory, not proof that every editor feature w
 - [ ] `Checkbox` `Thumbnail` (line 1411): none
 - [ ] `Checkbox` `Bypass` (line 1417): none
 - [ ] `Checkbox` `Preview this` (line 1423): none
-- [ ] `Button` `Reset all inputs` (line 1457): none
+- [x] `Button` `Reset all inputs` (line 1457): `Reset all inputs restores every changed input as one undo step` (SelfTest.cpp)
 - [ ] `Begin` `Viewport` (line 1495): none
 - [ ] `Begin` `Log` (line 1658): none
 - [ ] `SmallButton` `Clear` (line 1663): none
-- [ ] `MenuItem` `Reset to default` (line 1845): none
+- [x] `MenuItem` `Reset to default` (line 1845): `right-click on a field resets it from the menu` (SelfTest.cpp)
 - [ ] `MenuItem` `Reset all inputs` (line 1855): none
 - [ ] `MenuItem` `Add node...` (line 1935): none
 - [ ] `MenuItem` `Bypass` (line 1941): none
@@ -143,10 +143,10 @@ These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also re
 - [x] General: Shift+drag a number ? Change it in ten times finer steps: `Shift drags a field ten times finer and a field drag starts no box select` (SelfTest.cpp)
 - [x] General: Double-click a number ? Type its value: `double-click on a number types a value, Enter commits it` (SelfTest.cpp)
 - [x] Graph: Ctrl+A ? Select all: `A and Ctrl+A select every node` (SelfTest.cpp)
-- [ ] Graph: Alt+A ? Clear the selection: none
-- [ ] Graph: Delete ? Delete the selected link, frames or nodes: none
+- [x] Graph: Alt+A ? Clear the selection: `graph: Alt+A clears selection` (SelfTest.cpp)
+- [ ] Graph: Delete ? Delete the selected link, frames or nodes: node covered by `graph: Delete removes the selected node` (SelfTest.cpp); links and frames remain uncovered.
 - [ ] Graph: Ctrl+Backspace ? Delete and reconnect, like Ctrl+Delete: none
-- [ ] Graph: Ctrl+D ? Duplicate the selected nodes: none
+- [x] Graph: Ctrl+D ? Duplicate the selected nodes: `graph: Ctrl+D duplicates the selected node` (SelfTest.cpp)
 - [ ] Graph: Middle drag, Space+drag, right drag ? Pan the view: none
 - [x] Graph: Wheel ? Zoom: `wheel zooms at the cursor (the world point under it stays put)` (SelfTest.cpp)
 - [ ] Graph: Two-finger scroll ? Pan the view: none
@@ -173,7 +173,7 @@ These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also re
 - [ ] Outliner: Right click ? Context menu: none
 - [ ] Outliner: Delete ? Delete the selected nodes: none
 - [x] Outliner: Ctrl+Z ? Undo a scene edit: `outliner: Ctrl+Z with the outliner focused undoes the scene only, not the material graph` (SelfTest.cpp)
-- [ ] Outliner: Ctrl+Shift+Z, Ctrl+Y ? Redo a scene edit: none
+- [x] Outliner: Ctrl+Shift+Z, Ctrl+Y ? Redo a scene edit: `outliner: Ctrl+Y redoes the scene rename`; `outliner: Ctrl+Shift+Z redoes the scene rename` (SelfTest.cpp)
 - [x] Viewer: Left drag ? Orbit the model: ModelViewerPictureDragOrbitsAndKeepsTheWindow
 - [x] Viewer: Wheel ? Zoom: ModelViewerPictureWheelZoomsWithoutScrolling
 - [x] Viewer: Double-click ? Return to the first view: ModelViewerPictureDoubleClickGoesBackToTheFirstView
@@ -220,27 +220,27 @@ A command's menu item and palette entry are separate interaction paths. Unless a
 - [ ] Menu `Keyboard shortcuts` (F1): none
 - [ ] Menu `Node editor basics`: none
 
-- [ ] Palette `Edit: Undo` (Ctrl+Z): none
-- [ ] Palette `Edit: Redo` (Ctrl+Shift+Z): none
+- [x] Palette `Edit: Undo` (Ctrl+Z): `palette: Edit: Undo` (SelfTest.cpp)
+- [x] Palette `Edit: Redo` (Ctrl+Shift+Z): `palette: Edit: Redo` (SelfTest.cpp)
 - [ ] Palette `Edit: Earlier state (any branch)` (Ctrl+Alt+Z): none
 - [ ] Palette `Edit: Later state (any branch)` (Ctrl+Alt+Shift+Z): none
 - [ ] Palette `View: History (undo tree)`: none
 - [ ] Palette `Help: Tour - node editor basics`: none
 - [ ] Palette `Help: Keyboard shortcuts` (F1): none
-- [ ] Palette `Node: Add node...` (Shift+A): none
-- [ ] Palette `Node: Delete selection` (X): none
+- [x] Palette `Node: Add node...` (Shift+A): `palette: Node: Add node...` (SelfTest.cpp)
+- [x] Palette `Node: Delete selection` (X): `palette: Node: Delete selection` (SelfTest.cpp)
 - [ ] Palette `Node: Delete and reconnect` (Ctrl+Delete): none
 - [ ] Palette `Edit: Cut nodes` (Ctrl+X): none
 - [ ] Palette `Edit: Copy nodes` (Ctrl+C): none
 - [ ] Palette `Edit: Paste nodes` (Ctrl+V): none
-- [ ] Palette `Node: Duplicate selection` (Shift+D): none
-- [ ] Palette `Node: Bypass selection` (M): none
-- [ ] Palette `Node: Frame selection` (Ctrl+J): none
-- [ ] Palette `Select: All` (A): none
+- [x] Palette `Node: Duplicate selection` (Shift+D): `palette: Node: Duplicate selection` (SelfTest.cpp)
+- [x] Palette `Node: Bypass selection` (M): `palette: Node: Bypass selection` (SelfTest.cpp)
+- [x] Palette `Node: Frame selection` (Ctrl+J): `palette: Node: Frame selection` (SelfTest.cpp)
+- [x] Palette `Select: All` (A): `palette: Select: All` (SelfTest.cpp)
 - [ ] Palette `View: Fit all` (Home): none
 - [ ] Palette `View: Fit selection` (.): none
-- [ ] Palette `View: Toggle minimap`: none
-- [ ] Palette `View: Toggle grid`: none
+- [x] Palette `View: Toggle minimap`: `palette: View: Toggle minimap` (SelfTest.cpp)
+- [x] Palette `View: Toggle grid`: `palette: type Toggle grid and press Enter to change the grid` (SelfTest.cpp)
 - [ ] Palette `View: Reset panel layout`: none
 - [ ] Palette `Scene: Material (copper)`: none
 - [ ] Palette `Scene: Stress (200 nodes)`: none
@@ -281,5 +281,5 @@ The `none` entries remain unproven: they need interaction tests for the individu
 - [ ] Outliner: inline rename (`##name`): none
 - [ ] Library: filter (`##library_filter`): none
 - [ ] Inspector: Inputs and Outputs sections: none
-- [ ] Add-node search: query (`##q`) and each result (`##hit`): none
-- [ ] Command palette: query (`##pq`) and each result (`##cmd`): none
+- [ ] Add-node search: query (`##q`) and each result (`##hit`): query and Enter covered by `search: type a query and press Enter to add a node` (SelfTest.cpp); clicking results is not covered.
+- [ ] Command palette: query (`##pq`) and each result (`##cmd`): query and Enter covered by `palette: type Toggle grid and press Enter to change the grid` (SelfTest.cpp); clicking results is not covered.

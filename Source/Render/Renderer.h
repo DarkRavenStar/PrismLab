@@ -150,6 +150,9 @@ namespace render
 	bool EnableGpuCulling(Renderer& renderer, const char* shaderDirectory);
 	void DestroyRenderer(Renderer& renderer);
 
+	// Snapshot the native Vulkan frame-data rings; other backends report zero slots and peaks.
+	void CopyFrameDataStats(const Device& device, FrameStats& stats);
+
 	// One frame: sync dirty tables, cull + sort + build the stream, draw, submit. `readback` (optional) receives the RGBA8 pixels
 	// of the colour target, tightly packed, top row first. Fills `stats` (CPU timings, uploads, draw counts).
 	bool RenderScene(

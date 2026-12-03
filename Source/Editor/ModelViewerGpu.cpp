@@ -42,7 +42,8 @@ namespace
 				editorGpu.m_Device,
 				MODEL_VIEWER_PICTURE_SIZE,
 				MODEL_VIEWER_PICTURE_SIZE,
-				shaderDirectory
+				shaderDirectory,
+				editorGpu.m_Context.m_Allocator
 			))
 		{
 			CORE_LOG_INFO("model viewer: shaders not found in %s", shaderDirectory);

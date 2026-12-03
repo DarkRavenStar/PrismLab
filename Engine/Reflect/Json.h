@@ -23,15 +23,6 @@ namespace reflect
 		bool m_UsePrettyPrint = false;
 	};
 
-	struct JsonWriter
-	{
-		std::string* m_Output;
-		JsonOptions m_Options;
-		u32 m_Depth = 0;
-		bool m_IsFirstItem = true; // no comma before the next item
-		bool m_IsAfterKey = false; // the next value follows a key directly
-	};
-
 	struct JsonReader
 	{
 		std::string_view m_Text;
@@ -57,37 +48,9 @@ namespace reflect
 		const JsonOptions& options = {}
 	);
 
-// Writer primitives.
-	void BeginJsonObject(JsonWriter& writer);
-	void EndJsonObject(JsonWriter& writer);
-	void BeginJsonArray(JsonWriter& writer);
-	void EndJsonArray(JsonWriter& writer);
-	void WriteJsonKey(JsonWriter& writer, std::string_view key);
-	void WriteJsonBool(JsonWriter& writer, bool value);
-	void WriteJsonI64(JsonWriter& writer, i64 value);
-	void WriteJsonU64(JsonWriter& writer, u64 value);
-	void WriteJsonF32(JsonWriter& writer, f32 value);
-	void WriteJsonF64(JsonWriter& writer, f64 value);
-	void WriteJsonString(JsonWriter& writer, std::string_view value);
-// One element of `type` at `value` (any kind).
-	void WriteJsonValue(JsonWriter& writer, const void* value, const TypeInfo& type);
-// One field of a struct (containers included); `object` is the struct's address.
-	void WriteJsonField(JsonWriter& writer, const void* object, const FieldInfo& field);
-
-// Reader primitives; each returns false and sets reader.m_Error on failure.
-	bool SkipJsonWhitespace(JsonReader& reader); // false at end of text
 	bool ExpectJsonCharacter(JsonReader& reader, char character);
 	bool PeekJsonCharacter(JsonReader& reader, char c); // skips space; true when the next character is c (not consumed)
 	bool ReadJsonKey(JsonReader& reader, std::string& key); // "key" ':'
-	bool ReadJsonString(JsonReader& reader, std::string& value);
-	bool ReadJsonBool(JsonReader& reader, bool& value);
-	bool ReadJsonI64(JsonReader& reader, i64& value);
-	bool ReadJsonU64(JsonReader& reader, u64& value);
-	bool ReadJsonF32(JsonReader& reader, f32& value); // fails for a finite number outside the f32 range
-	bool ReadJsonF64(JsonReader& reader, f64& value); // fails for a number outside the f64 range
 	bool SkipJsonValue(JsonReader& reader);
-	// After '{' or a member: true and consumes ',' when another member follows; false and consumes '}' at the end.
 	bool AdvanceToNextJsonMember(JsonReader& reader, bool isFirstMember);
-	bool ReadJsonValue(JsonReader& reader, void* value, const TypeInfo& type);
-	bool ReadJsonField(JsonReader& reader, void* object, const FieldInfo& field);
-} // namespace reflect
+}  // namespace reflect

@@ -1,12 +1,31 @@
 # Source/Material/CMakeLists.txt
 # prismlab_material: node catalogue (Nodes/*.meta through metagen), graph -> IR lowering, optimiser, CPU interpreter,
 # HLSL backend, DXC shader service with cache. Tests and the compile benchmark are host-only (they need metagen).
-add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp Ir.cpp Compiler.cpp HlslBackend.cpp ShaderService.cpp ShaderCache.cpp DxcInProcess.cpp
+add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp Ir.cpp Compiler.cpp HlslBackend.cpp ShaderService.cpp ShaderCache.cpp DxcInProcess.cpp GlslangCompiler.cpp
     MaterialXDocument.cpp MaterialXMapping.cpp MaterialXExport.cpp MaterialXImport.cpp MaterialXBatch.cpp)
 add_library(prismlab::material ALIAS prismlab_material)
 target_include_directories(prismlab_material PUBLIC ..)
 target_link_libraries(prismlab_material PUBLIC engine::graph engine::reflect engine::core engine::jobs engine::profile engine::compress engine::platform)
 engine_target_warnings(prismlab_material)
+
+# glslang 15.4.0: HLSL and SPIR-V only, with no tools, tests, optimizer or install rules.
+option(PRISMLAB_ENABLE_GLSLANG "Compile material SPIR-V in process when DXC is unavailable" ON)
+if(PRISMLAB_ENABLE_GLSLANG)
+    prismlab_dep_dir(glslang GLSLANG_DIR)
+    set(GLSLANG_TESTS OFF CACHE BOOL "" FORCE)
+    set(GLSLANG_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+    set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
+    set(ENABLE_SPVREMAPPER OFF CACHE BOOL "" FORCE)
+    set(ENABLE_OPT OFF CACHE BOOL "" FORCE)
+    set(ENABLE_EXCEPTIONS OFF CACHE BOOL "" FORCE)
+    set(ENABLE_HLSL ON CACHE BOOL "" FORCE)
+    set(ENABLE_SPIRV ON CACHE BOOL "" FORCE)
+    set(BUILD_EXTERNAL OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${GLSLANG_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/glslang" EXCLUDE_FROM_ALL)
+    target_include_directories(prismlab_material SYSTEM PRIVATE "${GLSLANG_DIR}")
+    target_link_libraries(prismlab_material PRIVATE glslang::glslang glslang::glslang-default-resource-limits)
+    target_compile_definitions(prismlab_material PRIVATE PRISMLAB_HAS_GLSLANG)
+endif()
 
 # MaterialX 1.39.5 (Apache-2.0, thirdparty/materialx; THIRD_PARTY_NOTICES.md): MaterialXCore and MaterialXFormat with the
 # pugixml it carries, read and write .mtlx files. Third-party code, compiled without our warning flags, as a static
@@ -63,7 +82,7 @@ endif()
 metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES Nodes/material_nodes.meta)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp LIBS prismlab::material engine::core_study)
+    engine_add_tests(prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp Tests/GlslangTests.cpp LIBS prismlab::material engine::core_study)
     target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/Tests")
     engine_add_benchmark(prismlab_material_bench SOURCES Bench/MaterialBench.cpp LIBS prismlab::material)
     # Where a shader compile spends its time: dxc child process against in-process dxcompiler (Source/Material/BENCHMARKS.md).

@@ -793,6 +793,7 @@ namespace
 	{
 		std::vector<ViewerFrameCost> m_Frames; // the measured frames, warm-up left out
 		u32 m_InstanceCount = 0;
+		FrameStats m_FrameDataStats;
 	};
 
 	// The benchmark's frames: the camera orbits from the --yaw it starts at. With --screenshot one more frame, outside the
@@ -949,6 +950,10 @@ namespace
 								  : ViewerRender(viewer, view, &rgba)) &&
 			IsDeviceRunClean(device);
 		backend = GetBackendName(device);
+		if (benchmark != nullptr)
+		{
+			CopyFrameDataStats(device, benchmark->m_FrameDataStats);
+		}
 		DestroyModelViewer(viewer);
 		DestroyDevice(device);
 		return ok ? 0 : 1;
@@ -1212,6 +1217,19 @@ namespace
 			static_cast<unsigned long long>(last.m_VertexUniformBytes),
 			static_cast<unsigned long long>(last.m_FragmentUniformBytes)
 		);
+		const FrameStats& frameData = run.m_FrameDataStats;
+		for (u32 slot = 0; slot < frameData.m_FrameDataSlotCount; ++slot)
+		{
+			std::printf("frame-data slot %u: peak %u / %u bytes, %u rollovers\n", slot,
+				frameData.m_FrameDataPeakBytes[slot], frameData.m_FrameDataCapacityBytes[slot],
+				frameData.m_FrameDataRollovers[slot]);
+		}
+		if (frameData.m_FrameDataSlotCount != 0)
+		{
+			std::printf("frame-data lifetime peaks: %u bytes used, %u bytes capacity, %u rollovers\n",
+				frameData.m_FrameDataLifetimePeakBytes, frameData.m_FrameDataLifetimePeakCapacityBytes,
+				frameData.m_FrameDataLifetimePeakRollovers);
+		}
 		if (options.m_ScreenshotPath != nullptr)
 		{
 			if (!SavePng(options.m_ScreenshotPath, rgba, options.m_Size, options.m_Size))

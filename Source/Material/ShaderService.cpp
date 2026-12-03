@@ -1,7 +1,7 @@
 // Source/Material/ShaderService.cpp
 // DXC discovery, the blocking lane of the job system, and the memory + disk shader cache. A compile runs in this process
-// through dxcompiler (DxcInProcess.h, the default where the DXC API header was found) or as a dxc child process (every OS;
-// a hung or slow compile can be terminated, which an in-process compile cannot).
+// through dxcompiler, as a dxc child process, or through glslang for SPIR-V when DXC is absent. A child process can be
+// terminated; an in-process compile runs to completion.
 #include "Material/ShaderService.h"
 
 #include <algorithm>
@@ -21,6 +21,7 @@
 #include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 #include "Material/DxcInProcess.h"
+#include "Material/GlslangCompiler.h"
 #include "Material/ShaderCache.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
@@ -413,6 +414,19 @@ namespace material
 					message = std::move(compiled.m_Message);
 					cancelled = job.m_Cancel->load();
 				}
+				compileMilliseconds =
+					std::chrono::duration<f32, std::milli>(std::chrono::steady_clock::now() - compileStart).count();
+			}
+			else if (service.m_DxcPath.empty() && request.m_Target == ShaderTarget::SPIRV && IsGlslangBuilt())
+			{
+				if (!job.m_Cancel->load())
+				{
+					GlslangCompileOutput compiled = CompileGlslang(request);
+					ok = compiled.m_IsOk;
+					blob = std::move(compiled.m_Blob);
+					message = std::move(compiled.m_Message);
+				}
+				cancelled = job.m_Cancel->load();
 				compileMilliseconds =
 					std::chrono::duration<f32, std::milli>(std::chrono::steady_clock::now() - compileStart).count();
 			}
@@ -809,6 +823,12 @@ namespace material
 		u64 hash = core::HashBytes64(service.m_DxcIdentity.data(), service.m_DxcIdentity.size());
 		const u8 isInProcess = service.m_Library != nullptr ? 1 : 0;
 		hash = core::HashBytes64(&isInProcess, 1, hash);
+		// Version the fallback separately from DXC and from older empty-DXC cache keys.
+		if (service.m_DxcPath.empty() && r.m_Target == ShaderTarget::SPIRV && IsGlslangBuilt())
+		{
+			constexpr char identity[] = "glslang-15.4.0-vulkan1.1-combined-v1";
+			hash = core::HashBytes64(identity, sizeof(identity) - 1, hash);
+		}
 		const u8 target = static_cast<u8>(r.m_Target);
 		hash = core::HashBytes64(&target, 1, hash);
 		if (r.m_Target == ShaderTarget::DXIL)

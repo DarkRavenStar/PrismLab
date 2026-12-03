@@ -57,3 +57,5 @@ Not covered:
 - A plain native executable cannot use SDL on Android, because SDL needs the Java VM. It crashed with a null JNI environment. The tool therefore needs an app process.
 - SDL is pinned to a commit of SDL main (dedb925, 2026-10-25) for every platform: release 3.4.10 has no OpenHarmony port.
 - Cross builds (Android, OpenHarmony) generate the reflection code with a `metagen` built for the build machine (`python -I tools/toolchains.py host-metagen`).
+
+The in-process glslang SPIR-V fallback is enabled for Android and OpenHarmony builds. With no preview shaders packaged, the material preview compiled and drew on the Android x86_64 emulator and on the OpenHarmony emulator. Editing a graph by hand on a device, and arm64 hardware, are not yet verified.

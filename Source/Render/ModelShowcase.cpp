@@ -37,7 +37,8 @@ namespace render
 		StressScene& scene,
 		const std::vector<const ModelAsset*>& models,
 		const StressDesc& desc,
-		f32 aspect
+		f32 aspect,
+		core::Allocator allocator
 	)
 	{
 		scene = StressScene{};
@@ -45,8 +46,8 @@ namespace render
 		{
 			return false;
 		}
-		scene.m_Meshes = CreateMeshTable();
-		scene.m_Materials = CreateMaterialTable();
+		scene.m_Meshes = CreateMeshTable(MAX_MESHES, allocator);
+		scene.m_Materials = CreateMaterialTable(MAX_MATERIALS, allocator);
 		const u32 variants = std::max(desc.m_MaterialVariantCount, 1u);
 		// Per model: a mesh per primitive, a material per (model material, tint variant) plus one default per variant.
 		struct ModelHandles

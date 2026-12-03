@@ -42,8 +42,9 @@ struct FrameConstants
 };
 
 [[vk::binding(0, 0)]] StructuredBuffer<InstanceGpu> g_Instances : register(t0, space0);
-[[vk::binding(0, 1)]] ConstantBuffer<FrameConstants> g_Frame : register(b0, space1);
-[[vk::binding(1, 3)]] ConstantBuffer<FrameConstants> g_FrameFragment : register(b1, space3);
+// A cbuffer around the struct preserves its matrix layout in both DXC and glslang.
+[[vk::binding(0, 1)]] cbuffer FrameBlock : register(b0, space1) { FrameConstants g_Frame; };
+[[vk::binding(1, 3)]] cbuffer FragmentBlock : register(b1, space3) { FrameConstants g_FrameFragment; };
 
 struct LitVertexInput
 {

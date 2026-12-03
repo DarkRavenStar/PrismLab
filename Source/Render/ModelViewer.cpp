@@ -455,7 +455,14 @@ namespace render
 		}
 	} // namespace
 
-	bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 height, const char* shaderDirectory)
+	bool CreateModelViewer(
+		ModelViewer& viewer,
+		Device& device,
+		u32 width,
+		u32 height,
+		const char* shaderDirectory,
+		core::Allocator allocator
+	)
 	{
 		viewer = ModelViewer{};
 		viewer.m_Device = &device;
@@ -473,7 +480,7 @@ namespace render
 			FRAGMENT_UNIFORM_COUNT_MODEL,
 			PBR_MODEL_SAMPLER_COUNT
 		);
-		viewer.m_Lights = CreateLightTable();
+		viewer.m_Lights = CreateLightTable(MAX_LIGHTS, allocator);
 		viewer.m_ShadowVertexShader =
 			LoadShader(device, shaderDirectory, "VSShadow", ShaderStage::VERTEX, VERTEX_UNIFORM_COUNT_MODEL, 0);
 		viewer.m_ShadowFragmentShader = LoadShader(device, shaderDirectory, "PSShadow", ShaderStage::FRAGMENT, 0, 0);

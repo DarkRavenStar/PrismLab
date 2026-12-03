@@ -1157,6 +1157,18 @@ TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 	CHECK(std::strcmp(workspace->m_SearchQuery, "tex") == 0);
 }
 
+TEST_CASE("UnknownStartupSceneFallsBackToMaterial")
+{
+	const HeadlessUi headless;
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	InitializeWorkspace(*workspace, { .m_Scene = "no-such-scene" }, { .m_Registry = &Registry() });
+	REQUIRE(workspace->m_Document != nullptr);
+	const std::unique_ptr<Workspace> expected = std::make_unique<Workspace>();
+	REQUIRE(LoadScene(*expected, "material"));
+	CHECK(workspace->m_Document->View().m_Nodes.size() == expected->m_Document->View().m_Nodes.size());
+	CHECK(workspace->m_Document->View().m_Links.size() == expected->m_Document->View().m_Links.size());
+}
+
 TEST_CASE("LoadingAnUnknownSceneKeepsTheDocument")
 {
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();

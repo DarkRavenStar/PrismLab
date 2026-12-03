@@ -6,6 +6,7 @@
 #include <cstring>
 #include <utility>
 
+#include "../Cull.h"
 #include "../FrameDataRing.h"
 #include "../TextureFormatInfo.h"
 #include "VulkanDevice.h"
@@ -1038,6 +1039,22 @@ namespace render
 			}
 		}
 
+		void CopyFrameDataStats(const VulkanDevice& vk, FrameStats& stats)
+		{
+			stats.m_FrameDataSlotCount = 0;
+			for (u32 slot = 0; slot < FRAME_SLOT_COUNT; ++slot)
+			{
+				const FrameDataRing& ring = vk.m_FrameSlots[slot].m_FrameData;
+				stats.m_FrameDataPeakBytes[slot] = ring.m_PeakBytesThisFrame;
+				stats.m_FrameDataCapacityBytes[slot] = ring.m_Capacity;
+				stats.m_FrameDataRollovers[slot] = ring.m_RolloversThisFrame;
+				stats.m_FrameDataSlotCount += ring.m_Capacity != 0 ? 1u : 0u;
+			}
+			stats.m_FrameDataLifetimePeakBytes = vk.m_FrameDataLifetimePeakBytes;
+			stats.m_FrameDataLifetimePeakCapacityBytes = vk.m_FrameDataLifetimePeakCapacityBytes;
+			stats.m_FrameDataLifetimePeakRollovers = vk.m_FrameDataLifetimePeakRollovers;
+		}
+
 		// ------------------------------------------------------------------------------------------------ frame
 		bool BeginVulkanFrame(Device& device)
 		{
@@ -1067,6 +1084,8 @@ namespace render
 
 			vk.m_FramePoolIndex = 0;
 			vk.m_FrameDataOffset = 0;
+			slot.m_FrameData.m_PeakBytesThisFrame = 0;
+			slot.m_FrameData.m_RolloversThisFrame = 0;
 			vk.m_FrameDataRolloverCount = 0;
 			vk.m_HasLostWork = false;
 			vk.m_RecordedLayoutChanges.clear();
@@ -1750,7 +1769,7 @@ namespace render
 			// The descriptor's whole range lies in the ring, however little is pushed.
 			u64 requiredBytes = alignedOffset + UNIFORM_SECTION_BYTES;
 			// The current slot's ring; a growth or rollover below replaces what it refers to.
-			const FrameDataRing& ring = GetCurrentFrameDataRing(vk);
+			FrameDataRing& ring = GetCurrentFrameDataRing(vk);
 			if (requiredBytes > ring.m_Capacity && !GrowFrameDataRing(vk, requiredBytes))
 			{
 				// A fresh ring of the same size takes the bound slots, and the push follows them.
@@ -1774,6 +1793,9 @@ namespace render
 			const u32 offset = static_cast<u32>(alignedOffset);
 			std::memcpy(ring.m_Memory + offset, data, size);
 			vk.m_FrameDataOffset = offset + size;
+			ring.m_PeakBytesThisFrame = std::max(ring.m_PeakBytesThisFrame, vk.m_FrameDataOffset);
+			vk.m_FrameDataLifetimePeakBytes = std::max(vk.m_FrameDataLifetimePeakBytes, vk.m_FrameDataOffset);
+			vk.m_FrameDataLifetimePeakCapacityBytes = std::max(vk.m_FrameDataLifetimePeakCapacityBytes, ring.m_Capacity);
 			bindings.m_UniformOffsets[slot] = offset;
 			bindings.m_LostUniformSlots &= ~(1u << slot);
 			// Always dirty, even for equal data: each push takes a new place in the ring, so the dynamic offset changes.

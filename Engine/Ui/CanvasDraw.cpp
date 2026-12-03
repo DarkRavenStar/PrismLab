@@ -1268,7 +1268,14 @@ namespace
 		return map.m_Origin + (world - map.m_World.min) * map.m_Scale;
 	}
 
-	void DrawOverlayButton(const Painter& painter, const Rect& rect, int kind, bool isHovered)
+	enum class OverlayButtonKind : u8
+	{
+		ZOOM_IN,
+		ZOOM_OUT,
+		FIT,
+	};
+
+	void DrawOverlayButton(const Painter& painter, const Rect& rect, OverlayButtonKind kind, bool isHovered)
 	{
 		const ImVec2 a = ToImVec2(rect.min);
 		const ImVec2 b = ToImVec2(rect.max);
@@ -1282,10 +1289,10 @@ namespace
 		painter.m_DrawList->AddRect(a, b, ThemeColor(ColorRole::BORDER), 7.0f);
 		const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
 		const u32 iconColor = ThemeColor(ColorRole::TEXT);
-		if (kind == 0 || kind == 1) // plus, minus
+		if (kind == OverlayButtonKind::ZOOM_IN || kind == OverlayButtonKind::ZOOM_OUT) // plus, minus
 		{
 			painter.m_DrawList->AddLine(ImVec2(c.x - 5.0f, c.y), ImVec2(c.x + 5.0f, c.y), iconColor, 1.6f);
-			if (kind == 0)
+			if (kind == OverlayButtonKind::ZOOM_IN)
 			{
 				painter.m_DrawList->AddLine(ImVec2(c.x, c.y - 5.0f), ImVec2(c.x, c.y + 5.0f), iconColor, 1.6f);
 			}
@@ -2706,9 +2713,9 @@ namespace ui
 		if (options.m_ShowOverlays)
 		{
 			DrawStatusPill(painter, canvasState);
-			DrawOverlayButton(painter, overlays.m_ZoomInButton, 0, isOverZoomIn);
-			DrawOverlayButton(painter, overlays.m_ZoomOutButton, 1, isOverZoomOut);
-			DrawOverlayButton(painter, overlays.m_FitButton, 2, isOverFitButton);
+			DrawOverlayButton(painter, overlays.m_ZoomInButton, OverlayButtonKind::ZOOM_IN, isOverZoomIn);
+			DrawOverlayButton(painter, overlays.m_ZoomOutButton, OverlayButtonKind::ZOOM_OUT, isOverZoomOut);
+			DrawOverlayButton(painter, overlays.m_FitButton, OverlayButtonKind::FIT, isOverFitButton);
 		}
 		if (options.m_ShowMinimap)
 		{

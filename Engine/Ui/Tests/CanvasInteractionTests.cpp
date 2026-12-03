@@ -11,6 +11,7 @@
 #include "imgui_internal.h"
 
 #include "Ui/Canvas.h"
+#include "Ui/MsdfCanvasText.h"
 #include "Ui/Theme.h"
 #include "Ui/Tooltip.h"
 #include "Ui/ValueDrag.h"
@@ -1374,4 +1375,69 @@ TEST_CASE("TooltipSwitchHidesTheTooltipOfAHoveredItem")
 
 	CHECK_FALSE(isTooltipDrawn(false));
 	CHECK(isTooltipDrawn(true));
+}
+
+TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks")
+{
+	HeadlessCanvas canvas;
+	ui::MsdfAtlas atlas;
+	atlas.m_Width = 100;
+	atlas.m_Height = 100;
+	atlas.m_AscentEm = 1.0f;
+	atlas.m_Glyphs.push_back
+	(
+		{
+			.m_Codepoint = 'A',
+			.m_AdvanceEm = 1.0f,
+			.m_LeftEm = 0.0f,
+			.m_BottomEm = 0.0f,
+			.m_RightEm = 1.0f,
+			.m_TopEm = 1.0f,
+			.m_AtlasX = 10,
+			.m_AtlasY = 20,
+			.m_AtlasWidth = 20,
+			.m_AtlasHeight = 20,
+		}
+	);
+	ui::MsdfTextBackend backend;
+	backend.m_Atlas = &atlas;
+	backend.m_AtlasTexture = static_cast<ImTextureID>(1);
+	backend.m_BeginCallback = [](const ImDrawList*, const ImDrawCmd*) {};
+	backend.m_EndCallback = [](const ImDrawList*, const ImDrawCmd*) {};
+
+	ImGui::NewFrame();
+	ImGui::Begin("MSDF text");
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	const int firstVertex = drawList->VtxBuffer.Size;
+	const int firstIndex = drawList->IdxBuffer.Size;
+	const int firstCommand = drawList->CmdBuffer.Size - 1;
+	const ImVec4 clip(5.0f, 0.0f, 10.0f, 10.0f);
+	ui::AddMsdfText(drawList, backend, 10.0f, ImVec2(0.0f, 0.0f), 0xffffffffu, "A", &clip);
+	REQUIRE(drawList->VtxBuffer.Size == firstVertex + 4);
+	CHECK(drawList->IdxBuffer.Size == firstIndex + 6);
+	CHECK(drawList->VtxBuffer[firstVertex].pos.x == doctest::Approx(5.0f));
+	CHECK(drawList->VtxBuffer[firstVertex].uv.x == doctest::Approx(0.2f));
+	CHECK(drawList->VtxBuffer[firstVertex + 2].pos.x == doctest::Approx(10.0f));
+	CHECK(drawList->VtxBuffer[firstVertex + 2].uv.x == doctest::Approx(0.3f));
+	bool sawBegin = false;
+	bool sawEnd = false;
+	for (int command = firstCommand; command < drawList->CmdBuffer.Size; ++command)
+	{
+		const ImDrawCmd& drawCommand = drawList->CmdBuffer[command];
+		if (drawCommand.UserCallback == backend.m_BeginCallback)
+		{
+			sawBegin = true;
+			CHECK(drawCommand.UserCallbackData == &backend);
+		}
+		if (drawCommand.UserCallback == backend.m_EndCallback)
+		{
+			CHECK(sawBegin);
+			sawEnd = true;
+			CHECK(drawCommand.UserCallbackData == &backend);
+		}
+	}
+	CHECK(sawBegin);
+	CHECK(sawEnd);
+	ImGui::End();
+	ImGui::Render();
 }

@@ -667,9 +667,14 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 {
 	const ModelAsset grid = MakeMaterialGridModel(3, 2); // 6 instances of one sphere mesh, 6 materials
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "model showcase" };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
 	StressScene scene;
 	const StressDesc desc = { .m_InstanceCount = 50, .m_MaterialVariantCount = 4 };
-	REQUIRE(CreateModelShowcase(scene, { &grid }, desc, 1.0f));
+	REQUIRE(CreateModelShowcase(scene, { &grid }, desc, 1.0f, allocator));
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount > 0);
+	CHECK(scene.m_Meshes.m_Pool.m_Slots.m_Allocator.m_Context == &tracker);
+	CHECK(scene.m_Materials.m_Pool.m_Slots.m_Allocator.m_Context == &tracker);
 	CHECK(InstanceRowCount(scene.m_Instances) == 50 * 6); // every copy brings all instances of the model
 	CHECK(scene.m_Meshes.m_Pool.m_Slots.m_Count == 1); // one mesh shared by all copies
 	std::vector<u32> visible;
@@ -691,6 +696,7 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 			(material.m_BaseColor[0] != firstBaseColor[0] || material.m_BaseColor[1] != firstBaseColor[1]) ? 1u : 0u;
 	}
 	CHECK(distinct > 5);
-	CHECK(!CreateModelShowcase(scene, {}, desc, 1.0f)); // no models: refused
 	DestroyStressScene(scene);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+	CHECK(!CreateModelShowcase(scene, {}, desc, 1.0f, allocator)); // no models: refused
 }

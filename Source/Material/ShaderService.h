@@ -1,5 +1,5 @@
 // Source/Material/ShaderService.h
-// Asynchronous HLSL -> DXIL / SPIR-V compilation with DXC, a content-hash shader cache (memory + disk), cancellation
+// Asynchronous HLSL -> DXIL / SPIR-V compilation with DXC or glslang, a content-hash shader cache (memory + disk), cancellation
 // of superseded requests and last-known-good results per shader key.
 // USAGE:
 //   material::ShaderServiceDesc desc { .m_CacheDirectory = "<user cache folder>/shaders" };   // m_DxcPath empty: FindDxc()
@@ -115,7 +115,7 @@ namespace material
 	struct ShaderService;
 
 	// DXC location: $PRISMLAB_DXC, $VULKAN_SDK/Bin/dxc(.exe), PATH. No install folder is searched: the Vulkan SDK installer sets VULKAN_SDK.
-	// Empty when none is found (compiles then fail with a clear error; tests skip).
+	// Empty when none is found (SPIR-V falls back to glslang if built; DXIL compiles fail).
 	std::string FindDxc();
 
 	// Folder with the Windows SDK's dxil.dll, which signs DXIL (the Vulkan SDK's dxc has none, and Direct3D 12 rejects unsigned DXIL).
@@ -143,7 +143,7 @@ namespace material
 	// Splits a child-process compile into start-up cost and compile time (benchmark).
 	double MeasureDxcStartup(const std::string& dxcPath);
 
-	// Content hash of everything that determines the output: the DXC binary (size and time), in process or child process,
+	// Content hash of everything that determines the output: the compiler identity, in process or child process,
 	// target, for DXIL the signing dxil.dll (size and time; the one in m_DxilFolder, else beside dxc), profile, entry, HLSL.
 	u64 ShaderHash(const ShaderService& service, const ShaderRequest& request);
 

@@ -1826,6 +1826,54 @@ namespace
 			before.m_Revision == document.Revision();
 	}
 
+
+	template <bool USE_SHIFT_Z>
+	void PreOutlinerRedoKey(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame == 0)
+		{
+			if constexpr (USE_SHIFT_Z)
+			{
+				OutlinerUndo(context.m_Workspace.m_OutlinerPanel);
+			}
+			context.m_HistoryRouting.m_Revision = context.m_Workspace.m_Document->Revision();
+			context.m_Case.m_IsStartRight = OutlinerNameOf(context.m_Workspace.m_OutlinerPanel, context.m_Outliner.m_Leg) == "Leg";
+		}
+		if (caseFrame == 2)
+		{
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+			if constexpr (USE_SHIFT_Z)
+			{
+				context.m_Io.AddKeyEvent(ImGuiMod_Shift, true);
+				context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
+			}
+			else
+			{
+				context.m_Io.AddKeyEvent(ImGuiKey_Y, true);
+			}
+		}
+		if (caseFrame == 3)
+		{
+			if constexpr (USE_SHIFT_Z)
+			{
+				context.m_Io.AddKeyEvent(ImGuiKey_Z, false);
+				context.m_Io.AddKeyEvent(ImGuiMod_Shift, false);
+			}
+			else
+			{
+				context.m_Io.AddKeyEvent(ImGuiKey_Y, false);
+			}
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		}
+	}
+
+	bool PostOutlinerRedoKey(TestContext& context)
+	{
+		return context.m_Case.m_IsStartRight &&
+			OutlinerNameOf(context.m_Workspace.m_OutlinerPanel, context.m_Outliner.m_Leg) == "Foot" &&
+			context.m_Workspace.m_Document->Revision() == context.m_HistoryRouting.m_Revision;
+	}
+
 	// Move the arm and the hand, let the frame loop propagate (the job path), and check the hand's world matrix follows the arm.
 	void PreOutlinerPropagate(TestContext& context, i32 caseFrame)
 	{
@@ -1876,6 +1924,342 @@ namespace
 	bool PostOutlinerJson(TestContext& context)
 	{
 		return context.m_Case.m_LinkCount == 1;
+	}
+
+	// Open the search through its shortcut, filter it, and add the matching node with Enter.
+	void PreSearchAddNode(TestContext& context, i32 caseFrame)
+	{
+		PreShiftA(context, caseFrame);
+		if (caseFrame == 0)
+		{
+			context.m_Case.m_NodeCount = NodeCount(context);
+		}
+		if (caseFrame == 5)
+		{
+			context.m_Io.AddInputCharactersUTF8("A constant number");
+		}
+		if (caseFrame == 8)
+		{
+			context.m_Case.m_IsStartRight = context.m_Workspace.m_IsSearchOpen &&
+				std::strcmp(context.m_Workspace.m_SearchQuery, "A constant number") == 0;
+			context.m_Io.AddKeyEvent(ImGuiKey_Enter, true);
+		}
+		if (caseFrame == 9)
+		{
+			context.m_Io.AddKeyEvent(ImGuiKey_Enter, false);
+		}
+	}
+
+	bool PostSearchAddNode(TestContext& context)
+	{
+		const ui::GraphView view = context.m_Workspace.m_Document->View();
+		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+		bool isValueSelected = false;
+		for (u32 index = 0; index < view.m_Nodes.size(); ++index)
+		{
+			if (index < canvas.m_IsNodeSelected.size() && canvas.m_IsNodeSelected[index] &&
+				std::strcmp(view.m_Nodes[index].m_Title, "Value") == 0)
+			{
+				isValueSelected = true;
+			}
+		}
+		return context.m_Case.m_IsStartRight && !context.m_Workspace.m_IsSearchOpen &&
+			view.m_Nodes.size() == context.m_Case.m_NodeCount + 1 && ui::SelectedNodeCount(canvas) == 1 &&
+			isValueSelected && context.m_Workspace.m_Document->CanUndo();
+	}
+
+	void PrePaletteToggleGrid(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame == 0)
+		{
+			context.m_Case.m_IsStartRight = context.m_Workspace.m_CanvasOptions.m_ShowGrid;
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+			context.m_Io.AddKeyEvent(ImGuiKey_P, true);
+		}
+		if (caseFrame == 1)
+		{
+			context.m_Io.AddKeyEvent(ImGuiKey_P, false);
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		}
+		if (caseFrame == 4)
+		{
+			context.m_Io.AddInputCharactersUTF8("View: Toggle grid");
+		}
+		if (caseFrame == 7)
+		{
+			context.m_Case.m_HasSeenPopup = context.m_Workspace.m_IsPaletteOpen &&
+				std::strcmp(context.m_Workspace.m_PaletteQuery, "View: Toggle grid") == 0;
+			context.m_Io.AddKeyEvent(ImGuiKey_Enter, true);
+		}
+		if (caseFrame == 8)
+		{
+			context.m_Io.AddKeyEvent(ImGuiKey_Enter, false);
+		}
+	}
+
+	bool PostPaletteToggleGrid(TestContext& context)
+	{
+		const bool isChanged = context.m_Workspace.m_CanvasOptions.m_ShowGrid != context.m_Case.m_IsStartRight;
+		context.m_Workspace.m_CanvasOptions.m_ShowGrid = context.m_Case.m_IsStartRight;
+		return context.m_Case.m_HasSeenPopup && !context.m_Workspace.m_IsPaletteOpen && isChanged;
+	}
+
+	// Every palette case enters the complete command name and verifies its document or workspace effect.
+	enum class PaletteCase
+	{
+		UNDO,
+		REDO,
+		SELECT_ALL,
+		DELETE_NODE,
+		DUPLICATE,
+		BYPASS,
+		FRAME,
+		MINIMAP,
+		ADD_NODE,
+		SHORTCUTS
+	};
+
+	template <PaletteCase CASE>
+	const char* PaletteQuery()
+	{
+		if constexpr (CASE == PaletteCase::UNDO)
+		{
+			return "Edit: Undo";
+		}
+		else if constexpr (CASE == PaletteCase::REDO)
+		{
+			return "Edit: Redo";
+		}
+		else if constexpr (CASE == PaletteCase::SELECT_ALL)
+		{
+			return "Select: All";
+		}
+		else if constexpr (CASE == PaletteCase::DELETE_NODE)
+		{
+			return "Node: Delete selection";
+		}
+		else if constexpr (CASE == PaletteCase::DUPLICATE)
+		{
+			return "Node: Duplicate selection";
+		}
+		else if constexpr (CASE == PaletteCase::BYPASS)
+		{
+			return "Node: Bypass selection";
+		}
+		else if constexpr (CASE == PaletteCase::FRAME)
+		{
+			return "Node: Frame selection";
+		}
+		else if constexpr (CASE == PaletteCase::MINIMAP)
+		{
+			return "View: Toggle minimap";
+		}
+		else if constexpr (CASE == PaletteCase::ADD_NODE)
+		{
+			return "Node: Add node...";
+		}
+		else
+		{
+			return "Help: Keyboard shortcuts";
+		}
+	}
+
+	template <PaletteCase CASE>
+	void PrePaletteCommand(TestContext& context, i32 caseFrame)
+	{
+		Workspace& workspace = context.m_Workspace;
+		IDocument& document = *workspace.m_Document;
+		if (caseFrame == 0)
+		{
+			context.m_Case.m_NodeCount = NodeCount(context);
+			context.m_Case.m_LinkCount = document.View().m_Frames.size();
+			context.m_Case.m_IsStartRight = workspace.m_CanvasOptions.m_ShowMinimap;
+			SelectNodes(context, { SCENE_MIX_NODE });
+			if constexpr (CASE == PaletteCase::BYPASS)
+			{
+				context.m_Case.m_IsStartRight =
+					(document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0;
+			}
+			if constexpr (CASE == PaletteCase::UNDO || CASE == PaletteCase::REDO)
+			{
+				document.AddNode(0, { 800.0f, 800.0f });
+				if constexpr (CASE == PaletteCase::REDO)
+				{
+					document.Undo();
+				}
+			}
+			if constexpr (CASE == PaletteCase::SHORTCUTS)
+			{
+				workspace.m_IsShortcutsWindowOpen = false;
+			}
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+			context.m_Io.AddKeyEvent(ImGuiKey_P, true);
+		}
+		if (caseFrame == 1)
+		{
+			context.m_Io.AddKeyEvent(ImGuiKey_P, false);
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		}
+		if (caseFrame == 4)
+		{
+			context.m_Io.AddInputCharactersUTF8(PaletteQuery<CASE>());
+		}
+		if (caseFrame == 7)
+		{
+			context.m_Case.m_HasSeenPopup =
+				workspace.m_IsPaletteOpen && std::strcmp(workspace.m_PaletteQuery, PaletteQuery<CASE>()) == 0;
+			context.m_Io.AddKeyEvent(ImGuiKey_Enter, true);
+		}
+		if (caseFrame == 8)
+		{
+			context.m_Io.AddKeyEvent(ImGuiKey_Enter, false);
+		}
+	}
+
+	template <PaletteCase CASE>
+	bool PostPaletteCommand(TestContext& context)
+	{
+		Workspace& workspace = context.m_Workspace;
+		IDocument& document = *workspace.m_Document;
+		bool hasEffect = false;
+		if constexpr (CASE == PaletteCase::UNDO)
+		{
+			hasEffect = NodeCount(context) == context.m_Case.m_NodeCount && document.CanRedo();
+		}
+		if constexpr (CASE == PaletteCase::REDO)
+		{
+			hasEffect = NodeCount(context) == context.m_Case.m_NodeCount + 1;
+			if (hasEffect)
+			{
+				document.Undo();
+			}
+		}
+		if constexpr (CASE == PaletteCase::SELECT_ALL)
+		{
+			hasEffect = ui::SelectedNodeCount(workspace.m_Canvas) == NodeCount(context);
+		}
+		if constexpr (CASE == PaletteCase::DELETE_NODE)
+		{
+			hasEffect = NodeCount(context) + 1 == context.m_Case.m_NodeCount && document.CanUndo();
+			if (hasEffect)
+			{
+				document.Undo();
+			}
+		}
+		if constexpr (CASE == PaletteCase::DUPLICATE)
+		{
+			hasEffect = NodeCount(context) == context.m_Case.m_NodeCount + 1 && document.CanUndo();
+			if (hasEffect)
+			{
+				document.Undo();
+			}
+		}
+		if constexpr (CASE == PaletteCase::BYPASS)
+		{
+			hasEffect = ((document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0) !=
+				context.m_Case.m_IsStartRight;
+			if (hasEffect)
+			{
+				document.Undo();
+			}
+		}
+		if constexpr (CASE == PaletteCase::FRAME)
+		{
+			hasEffect = document.View().m_Frames.size() == context.m_Case.m_LinkCount + 1 && document.CanUndo();
+			if (hasEffect)
+			{
+				document.Undo();
+			}
+		}
+		if constexpr (CASE == PaletteCase::MINIMAP)
+		{
+			hasEffect = workspace.m_CanvasOptions.m_ShowMinimap != context.m_Case.m_IsStartRight;
+			workspace.m_CanvasOptions.m_ShowMinimap = context.m_Case.m_IsStartRight;
+		}
+		if constexpr (CASE == PaletteCase::ADD_NODE)
+		{
+			hasEffect = workspace.m_IsSearchOpen;
+			workspace.m_IsSearchOpen = false;
+		}
+		if constexpr (CASE == PaletteCase::SHORTCUTS)
+		{
+			hasEffect = workspace.m_IsShortcutsWindowOpen;
+			workspace.m_IsShortcutsWindowOpen = false;
+		}
+		return context.m_Case.m_HasSeenPopup && !workspace.m_IsPaletteOpen && hasEffect;
+	}
+
+	enum class GraphKeyCase
+	{
+		CLEAR_SELECTION,
+		DELETE_NODE,
+		DUPLICATE,
+	};
+
+	template <GraphKeyCase CASE>
+	void PreGraphKey(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame == 0)
+		{
+			FitViewOnFirstFrame(context, caseFrame);
+			SelectNodes(context, { SCENE_MIX_NODE });
+			context.m_Case.m_NodeCount = NodeCount(context);
+			MoveMouse(context, FindEmptyPoint(context));
+		}
+		if (caseFrame == 2)
+		{
+			if constexpr (CASE == GraphKeyCase::CLEAR_SELECTION)
+			{
+				context.m_Io.AddKeyEvent(ImGuiMod_Alt, true);
+				context.m_Io.AddKeyEvent(ImGuiKey_A, true);
+			}
+			if constexpr (CASE == GraphKeyCase::DELETE_NODE)
+			{
+				context.m_Io.AddKeyEvent(ImGuiKey_Delete, true);
+			}
+			if constexpr (CASE == GraphKeyCase::DUPLICATE)
+			{
+				context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+				context.m_Io.AddKeyEvent(ImGuiKey_D, true);
+			}
+		}
+		if (caseFrame == 3)
+		{
+			if constexpr (CASE == GraphKeyCase::CLEAR_SELECTION)
+			{
+				context.m_Io.AddKeyEvent(ImGuiKey_A, false);
+				context.m_Io.AddKeyEvent(ImGuiMod_Alt, false);
+			}
+			if constexpr (CASE == GraphKeyCase::DELETE_NODE)
+			{
+				context.m_Io.AddKeyEvent(ImGuiKey_Delete, false);
+			}
+			if constexpr (CASE == GraphKeyCase::DUPLICATE)
+			{
+				context.m_Io.AddKeyEvent(ImGuiKey_D, false);
+				context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+			}
+		}
+	}
+
+	template <GraphKeyCase CASE>
+	bool PostGraphKey(TestContext& context)
+	{
+		if constexpr (CASE == GraphKeyCase::CLEAR_SELECTION)
+		{
+			return ui::SelectedNodeCount(context.m_Workspace.m_Canvas) == 0;
+		}
+		else
+		{
+			const size_t expected =
+				CASE == GraphKeyCase::DELETE_NODE ? context.m_Case.m_NodeCount - 1 : context.m_Case.m_NodeCount + 1;
+			const bool hasEffect = NodeCount(context) == expected && context.m_Workspace.m_Document->CanUndo();
+			if (hasEffect)
+			{
+				context.m_Workspace.m_Document->Undo();
+			}
+			return hasEffect;
+		}
 	}
 
 	const SelfTestCase CASES[] =
@@ -1983,6 +2367,20 @@ namespace
 		  PostViewportHover },
 		{ "Ctrl+Z of a value edit selects the node that changed", 6, PreUndoValueSelection, PostUndoValueSelection },
 		{ "Ctrl+Z of an added node keeps the selection", 6, PreUndoAddedNodeSelection, PostUndoAddedNodeSelection },
+		{ "search: type a query and press Enter to add a node", 12, PreSearchAddNode, PostSearchAddNode },
+		{ "palette: type Toggle grid and press Enter to change the grid", 12, PrePaletteToggleGrid, PostPaletteToggleGrid },
+		{ "palette: Edit: Undo", 12, PrePaletteCommand<PaletteCase::UNDO>, PostPaletteCommand<PaletteCase::UNDO> },
+		{ "palette: Edit: Redo", 12, PrePaletteCommand<PaletteCase::REDO>, PostPaletteCommand<PaletteCase::REDO> },
+		{ "palette: Select: All", 12, PrePaletteCommand<PaletteCase::SELECT_ALL>, PostPaletteCommand<PaletteCase::SELECT_ALL> },
+		{ "palette: Node: Delete selection", 12, PrePaletteCommand<PaletteCase::DELETE_NODE>, PostPaletteCommand<PaletteCase::DELETE_NODE> },
+		{ "palette: Node: Duplicate selection", 12, PrePaletteCommand<PaletteCase::DUPLICATE>, PostPaletteCommand<PaletteCase::DUPLICATE> },
+		{ "palette: Node: Bypass selection", 12, PrePaletteCommand<PaletteCase::BYPASS>, PostPaletteCommand<PaletteCase::BYPASS> },
+		{ "palette: Node: Frame selection", 12, PrePaletteCommand<PaletteCase::FRAME>, PostPaletteCommand<PaletteCase::FRAME> },
+		{ "palette: View: Toggle minimap", 12, PrePaletteCommand<PaletteCase::MINIMAP>, PostPaletteCommand<PaletteCase::MINIMAP> },
+		{ "palette: Node: Add node...", 12, PrePaletteCommand<PaletteCase::ADD_NODE>, PostPaletteCommand<PaletteCase::ADD_NODE> },
+		{ "graph: Alt+A clears selection", 7, PreGraphKey<GraphKeyCase::CLEAR_SELECTION>, PostGraphKey<GraphKeyCase::CLEAR_SELECTION> },
+		{ "graph: Delete removes the selected node", 7, PreGraphKey<GraphKeyCase::DELETE_NODE>, PostGraphKey<GraphKeyCase::DELETE_NODE> },
+		{ "graph: Ctrl+D duplicates the selected node", 7, PreGraphKey<GraphKeyCase::DUPLICATE>, PostGraphKey<GraphKeyCase::DUPLICATE> },
 		{ "outliner: the scene is drawn as a tree", 4, PreOutlinerSetup, PostOutlinerSetup },
 		{ "outliner: clicking a row selects it", 6, PreOutlinerClick, PostOutlinerClick },
 		{ "outliner: ctrl-click adds a row to the selection", 6, PreOutlinerCtrlClick, PostOutlinerCtrlClick },
@@ -1999,6 +2397,8 @@ namespace
 		  8,
 		  PreOutlinerUndoKey,
 		  PostOutlinerUndoKey },
+		{ "outliner: Ctrl+Y redoes the scene rename", 7, PreOutlinerRedoKey<false>, PostOutlinerRedoKey },
+		{ "outliner: Ctrl+Shift+Z redoes the scene rename", 7, PreOutlinerRedoKey<true>, PostOutlinerRedoKey },
 		{ "outliner: moving a node moves its children's world matrices",
 		  5,
 		  PreOutlinerPropagate,

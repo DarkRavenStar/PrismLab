@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "FrameSlots.h"
 #include "RenderTables.h"
 
 #include "Core/BasicTypes.h"
@@ -149,6 +150,13 @@ namespace render
 	META_STRUCT(inspect, stats)
 	struct FrameStats
 	{
+		u32 m_FrameDataSlotCount = 0;
+		u32 m_FrameDataPeakBytes[FRAME_SLOT_COUNT] = {};
+		u32 m_FrameDataCapacityBytes[FRAME_SLOT_COUNT] = {};
+		u32 m_FrameDataRollovers[FRAME_SLOT_COUNT] = {};
+		u32 m_FrameDataLifetimePeakBytes = 0;
+		u32 m_FrameDataLifetimePeakCapacityBytes = 0;
+		u32 m_FrameDataLifetimePeakRollovers = 0;
 		u32 m_InstancesTotal = 0;
 		META_PROPERTY(plot)
 		u32 m_InstancesVisible = 0; // drawn (with GPU occlusion: both phases together)

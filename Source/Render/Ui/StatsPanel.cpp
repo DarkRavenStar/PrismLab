@@ -97,6 +97,19 @@ namespace render
 		{
 			DrawStatsText(stats);
 		}
+		if (stats.m_FrameDataSlotCount != 0)
+		{
+			ImGui::SeparatorText("Vulkan frame data");
+			for (u32 slot = 0; slot < stats.m_FrameDataSlotCount; ++slot)
+			{
+				ImGui::Text("Slot %u: peak %u / %u bytes, %u rollovers", slot,
+					stats.m_FrameDataPeakBytes[slot], stats.m_FrameDataCapacityBytes[slot],
+					stats.m_FrameDataRollovers[slot]);
+			}
+			ImGui::Text("Lifetime peaks: %u bytes used, %u bytes capacity, %u rollovers",
+				stats.m_FrameDataLifetimePeakBytes, stats.m_FrameDataLifetimePeakCapacityBytes,
+				stats.m_FrameDataLifetimePeakRollovers);
+		}
 		if (history != nullptr)
 		{
 			ImGui::PlotLines

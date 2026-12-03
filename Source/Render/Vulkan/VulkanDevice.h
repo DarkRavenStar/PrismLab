@@ -32,6 +32,8 @@ VK_DEFINE_HANDLE(VmaAllocation)
 
 namespace render
 {
+	struct FrameStats;
+
 	namespace vulkan
 	{
 		// Uniform pushes of one frame: a slot's frame-data ring at creation, and the size it never grows beyond.
@@ -206,6 +208,8 @@ namespace render
 			u8* m_Memory = nullptr;
 			VkDescriptorPool m_SetPool = VK_NULL_HANDLE;
 			u32 m_Capacity = 0; // bytes of m_Buffer
+			u32 m_PeakBytesThisFrame = 0;
+			u32 m_RolloversThisFrame = 0;
 		};
 
 		struct CommandQueue
@@ -329,6 +333,9 @@ namespace render
 
 			u32 m_FrameDataOffset = 0; // bytes the open frame has used of its slot's frame-data ring
 			u32 m_FrameDataRolloverCount = 0; // since the frame began or the last recycle, at most MAX_FRAME_DATA_ROLLOVERS
+			u32 m_FrameDataLifetimePeakBytes = 0;
+			u32 m_FrameDataLifetimePeakCapacityBytes = 0;
+			u32 m_FrameDataLifetimePeakRollovers = 0;
 			// Work of the open frame is missing (a uniform push found no room after growth and rollover, or a submission was
 			// refused): EndFrame returns false and copies out no readback.
 			bool m_HasLostWork = false;
@@ -460,6 +467,7 @@ namespace render
 
 		// ------------------------------------------------------------------------------------------------ VulkanCommands.cpp
 		bool BeginVulkanFrame(Device& device);
+		void CopyFrameDataStats(const VulkanDevice& vk, FrameStats& stats);
 		bool EndVulkanFrame(Device& device); // copies Device::m_TextureReadbacks and m_BufferReadbacks, submits, waits
 		void FlushVulkanUploads(Device& device);
 		// The current slot's upload ring is full: record the pending copies, submit, wait, reset the slot's command pool, start a

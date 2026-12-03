@@ -14,6 +14,7 @@
 #include "ParticleSystem.h"
 #include "ShaderBlobs.h"
 #include "Shaders/BindlessTableLayout.hlsli"
+#include "Vulkan/VulkanDevice.h"
 
 #include "Core/Log.h"
 #include "Profile/Profile.h"
@@ -373,6 +374,26 @@ namespace render
 			DestroyGpuCuller(renderer.m_GpuCuller);
 		}
 		renderer = Renderer{};
+	}
+
+	void CopyFrameDataStats(const Device& device, FrameStats& stats)
+	{
+		if (device.m_Backend == DeviceBackend::VULKAN)
+		{
+			vulkan::CopyFrameDataStats(*device.m_Vulkan, stats);
+			return;
+		}
+
+		stats.m_FrameDataSlotCount = 0;
+		for (u32 slot = 0; slot < FRAME_SLOT_COUNT; ++slot)
+		{
+			stats.m_FrameDataPeakBytes[slot] = 0;
+			stats.m_FrameDataCapacityBytes[slot] = 0;
+			stats.m_FrameDataRollovers[slot] = 0;
+		}
+		stats.m_FrameDataLifetimePeakBytes = 0;
+		stats.m_FrameDataLifetimePeakCapacityBytes = 0;
+		stats.m_FrameDataLifetimePeakRollovers = 0;
 	}
 
 	// What: renders one frame of the scene tables into the renderer's colour target (and optionally reads it back).
@@ -1291,6 +1312,7 @@ namespace render
 		stats.m_ComputePasses = graph.m_Stats.m_ComputePassCount;
 		stats.m_AttachmentBytes = graph.m_Stats.m_AttachmentBytes;
 		const bool isSubmitted = EndFrame(device, executed.m_ReadbackTexture, readback);
+		CopyFrameDataStats(device, stats);
 		if (renderer.m_Particles != nullptr)
 		{
 			NoteParticleFrameEnd(*renderer.m_Particles, isSubmitted);

@@ -3507,10 +3507,6 @@ namespace editor
 		{
 			LoadScene(workspace, "material");
 		}
-		if (!workspace.m_Document)
-		{
-			LoadScene(workspace, "material");
-		}
 	}
 
 	void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)

@@ -38,6 +38,7 @@ Things to try:
 | mouse wheel over the canvas | zoom at the cursor, 10 percent per notch |
 | right-button drag, middle-button drag, Space+left drag, or two fingers on a touch screen | pan |
 | right click without moving | context menu |
+| touch: hold one finger still for half a second | context menu (movement beyond a small threshold or a second finger cancels the hold) |
 | drag a number on a card, double-click it to type | change the value of an unlinked input (Shift: ten times finer); a vector has one field per component |
 | click an on/off box or a colour on a card | toggle it, pick a colour |
 | Reset in the Inspector, or right click on a value on a card | back to the default of the node type (a vector: all of it, or the clicked component) |

@@ -973,6 +973,12 @@ namespace
 			Check(IsWaitingForDestroy(vk, startRing), "a replaced ring waits for the end of the frame");
 		}
 
+		FrameStats beforeRollover;
+		CopyFrameDataStats(device, beforeRollover);
+		const u32 frameSlot = GetCurrentFrameSlot(device);
+		const u32 peakBeforeRollover = beforeRollover.m_FrameDataPeakBytes[frameSlot];
+		Check(peakBeforeRollover == vk.m_FrameDataOffset, "frame-data peak records the occupied bytes before rollover");
+		Check(beforeRollover.m_FrameDataCapacityBytes[frameSlot] == ring.m_Capacity, "frame-data capacity is reported");
 		const VkBuffer oldBuffer = ring.m_Buffer;
 		const u32 oldCapacity = ring.m_Capacity;
 		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
@@ -986,6 +992,14 @@ namespace
 		Check(std::memcmp(kept, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE) == 0, "rollover keeps vertex data");
 		Check(std::memcmp(last, section.data(), section.size()) == 0, "rollover keeps the compute section");
 		Check(vk.m_FrameDataOffset <= ring.m_Capacity, "rollover offset stays in the ring");
+		FrameStats afterRollover;
+		CopyFrameDataStats(device, afterRollover);
+		Check(afterRollover.m_FrameDataPeakBytes[frameSlot] == std::max(peakBeforeRollover, vk.m_FrameDataOffset),
+			"frame-data peak survives rollover");
+		Check(afterRollover.m_FrameDataRollovers[frameSlot] == 1u, "frame-data stats count the rollover");
+		Check(afterRollover.m_FrameDataLifetimePeakBytes >= afterRollover.m_FrameDataPeakBytes[frameSlot] &&
+			afterRollover.m_FrameDataLifetimePeakCapacityBytes >= oldCapacity &&
+			afterRollover.m_FrameDataLifetimePeakRollovers >= 1u, "frame-data lifetime peaks include the rollover");
 		Dispatch(device, 0, 0, 0);
 		EndComputePass(device);
 
@@ -1080,6 +1094,13 @@ namespace
 		Check(!EndFrame(device, {}, nullptr), "a frame with a lost uniform push returns false");
 		Check(BeginFrame(device), "the next frame begins");
 		Check(vk.m_FrameDataRolloverCount == 0u, "the next frame resets the rollover counter");
+		FrameStats resetStats;
+		CopyFrameDataStats(device, resetStats);
+		const u32 resetSlot = GetCurrentFrameSlot(device);
+		Check(resetStats.m_FrameDataPeakBytes[resetSlot] == 0u && resetStats.m_FrameDataRollovers[resetSlot] == 0u,
+			"a reused frame slot resets its frame-data counters");
+		Check(resetStats.m_FrameDataLifetimePeakRollovers >= vulkan::MAX_FRAME_DATA_ROLLOVERS,
+			"frame-data lifetime rollover peak survives the next frame");
 		if (BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
 		{
 			const vulkan::FrameDataRing& nextRing = vulkan::GetCurrentFrameDataRing(vk);

@@ -2419,12 +2419,13 @@ namespace
 	void RecordWorkerStart(void* userData, u32 workerIndex)
 	{
 		auto* record = static_cast<WorkerStartRecord*>(userData);
-		record->m_CallCount.fetch_add(1);
 		record->m_IndexBits.fetch_or(1u << workerIndex);
 		if (std::this_thread::get_id() == record->m_CreatorThreadId)
 		{
 			record->m_OnCreatorThread = true;
 		}
+		// Counted last: the test waits on the count and then reads what the other lines wrote.
+		record->m_CallCount.fetch_add(1);
 	}
 } // namespace
 

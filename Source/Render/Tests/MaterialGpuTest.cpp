@@ -19,6 +19,7 @@
 #include "GpuTestSupport.h"
 
 #include "Core/Log.h"
+#include "Core/Study/TrackingAllocator.h"
 #include "Material/Compiler.h"
 #include "Material/HlslBackend.h"
 #include "Material/NodeCatalog.h"
@@ -1108,12 +1109,16 @@ namespace
 		char shaderDir[512];
 		DefaultShaderDirectory(shaderDir, sizeof shaderDir);
 		constexpr u32 SIZE = 128;
+		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "model viewer" };
+		const core::Allocator allocator = core::TrackingAllocator(tracker);
 		ModelViewer viewer;
-		if (!CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDir))
+		if (!CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDir, allocator))
 		{
 			Check(context, false, "viewer created (pbr shaders compiled?)");
 			return;
 		}
+		Check(context, core::GetAllocationStats(tracker).m_LiveCount > 0, "viewer light table tracked");
+		Check(context, viewer.m_Lights.m_Pool.m_Slots.m_Allocator.m_Context == &tracker, "viewer allocator passed");
 		const BakedIbl ibl = BuildViewerEnvironment();
 		const ModelAsset grid = MakeMaterialGridModel(3, 3);
 		Check
@@ -1208,6 +1213,7 @@ namespace
 			"mirrored spheres look like the spheres"
 		);
 		DestroyModelViewer(viewer);
+		Check(context, core::GetAllocationStats(tracker).m_LiveCount == 0, "viewer light table freed");
 	}
 
 	// A mirrored instance (negative determinant) draws like the same shape mirrored in its vertices: the front faces stay,

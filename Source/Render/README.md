@@ -699,6 +699,8 @@ Their result is identical to the serial functions in [Cull.h](Cull.h) for any wo
 `CreateRenderer`, `CreateMaterialPreview` and the editor previews take the same context.
 glTF import converts its primitives one job each and decodes images one job each, on the job system passed in `GltfImportOptions`.
 The model is the same for every worker count.
+Native Vulkan reports frame-data ring statistics in `FrameStats` and the renderer stats panel. Each slot shows the peak occupied offset (including alignment), current capacity, and successful rollovers for the latest frame using that slot. Lifetime peaks cover occupied offset, capacity, and rollovers in a single frame; rollover counts include those across intermediate submits. Other backends report no frame-data slots. The viewer benchmark prints the same snapshot, including warm-up and any screenshot frame in its lifetime peaks.
+
 The statistics structs (`FrameStats`, `FrameGraphStats`, `StressDesc`) are reflected: [Ui/StatsPanel.h](Ui/StatsPanel.h) lists `FrameStats` from the registry, and the editor plots the tagged fields in its trace.
 The GPU record structs in [RenderTables.h](RenderTables.h) carry the HLSL layout tag.
 metagen checks their offsets and sizes at compile time.

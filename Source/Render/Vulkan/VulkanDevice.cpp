@@ -576,6 +576,8 @@ namespace render
 					return false;
 				}
 
+				vk.m_FrameDataLifetimePeakCapacityBytes =
+					std::max(vk.m_FrameDataLifetimePeakCapacityBytes, slot.m_FrameData.m_Capacity);
 				slot.m_UploadRing = CreateMappedBuffer
 				(
 					vk,
@@ -1704,6 +1706,9 @@ namespace render
 					}
 				}
 
+				grown.m_PeakBytesThisFrame = ring.m_PeakBytesThisFrame;
+				grown.m_RolloversThisFrame = ring.m_RolloversThisFrame;
+				vk.m_FrameDataLifetimePeakCapacityBytes = std::max(vk.m_FrameDataLifetimePeakCapacityBytes, capacity);
 				DeferredDestroy old;
 				old.m_Buffer = ring.m_Buffer;
 				old.m_Allocation = ring.m_Allocation;
@@ -1768,6 +1773,10 @@ namespace render
 			}
 
 			++vk.m_FrameDataRolloverCount;
+			FrameDataRing& ring = GetCurrentFrameDataRing(vk);
+			++ring.m_RolloversThisFrame;
+			vk.m_FrameDataLifetimePeakRollovers =
+				std::max(vk.m_FrameDataLifetimePeakRollovers, ring.m_RolloversThisFrame);
 			CORE_LOG_INFO("render: the frame-data ring rolled over at %u bytes", capacity);
 			return true;
 		}

@@ -27,7 +27,7 @@ namespace editor
 		}
 	}  // namespace
 
-	TouchResult UpdateTouch(TouchState& state, u64 fingerId, TouchPhase phase, f32 x, f32 y)
+	TouchResult UpdateTouch(TouchState& state, u64 fingerId, TouchPhase phase, f32 x, f32 y, u64 milliseconds)
 	{
 		TouchResult result;
 		if (phase == TouchPhase::DOWN)
@@ -44,7 +44,11 @@ namespace editor
 						.m_Id = fingerId,
 						.x = x,
 						.y = y,
+						.m_DownMilliseconds = milliseconds,
+						.m_DownX = x,
+						.m_DownY = y,
 						.m_IsActive = true,
+						.m_CanLongPress = true,
 					};
 					break;
 				}
@@ -52,6 +56,13 @@ namespace editor
 			if (state.m_Fingers[0].m_IsActive && state.m_Fingers[1].m_IsActive && !state.m_IsGestureActive)
 			{
 				state.m_IsGestureActive = true;
+				state.m_Fingers[0].m_CanLongPress = false;
+				state.m_Fingers[1].m_CanLongPress = false;
+				if (state.m_IsLongPressActive)
+				{
+					state.m_IsLongPressActive = false;
+					result.m_HasLongPressEnded = true;
+				}
 				result.m_HasGestureStarted = true;
 				result.m_IsGestureActive = true;
 				SetCenter(state, result);
@@ -65,6 +76,13 @@ namespace editor
 		}
 		finger->x = x;
 		finger->y = y;
+		const f32 offsetX = x - finger->m_DownX;
+		const f32 offsetY = y - finger->m_DownY;
+		if (offsetX * offsetX + offsetY * offsetY >
+			TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD * TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD)
+		{
+			finger->m_CanLongPress = false;
+		}
 		if (phase == TouchPhase::MOVE)
 		{
 			if (state.m_IsGestureActive)
@@ -74,14 +92,40 @@ namespace editor
 			}
 			return result;
 		}
-    // UP: the gesture ends when either finger leaves
+		// UP: the gesture ends when either finger leaves.
 		if (state.m_IsGestureActive)
 		{
 			SetCenter(state, result);
 			result.m_HasGestureEnded = true;
 			state.m_IsGestureActive = false;
 		}
+		if (state.m_IsLongPressActive)
+		{
+			state.m_IsLongPressActive = false;
+			result.m_HasLongPressEnded = true;
+		}
 		finger->m_IsActive = false;
+		return result;
+	}
+
+	TouchResult UpdateTouchTime(TouchState& state, u64 milliseconds)
+	{
+		TouchResult result;
+		if (state.m_IsGestureActive || state.m_IsLongPressActive)
+		{
+			return result;
+		}
+		for (TouchFinger& finger : state.m_Fingers)
+		{
+			if (!finger.m_IsActive || !finger.m_CanLongPress || milliseconds < finger.m_DownMilliseconds ||
+				milliseconds - finger.m_DownMilliseconds < TOUCH_LONG_PRESS_MILLISECONDS)
+			{
+				continue;
+			}
+			state.m_IsLongPressActive = true;
+			result.m_HasLongPressStarted = true;
+			return result;
+		}
 		return result;
 	}
 

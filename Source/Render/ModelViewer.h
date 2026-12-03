@@ -158,7 +158,14 @@ namespace render
 	};
 
 	// Loads pbr.{VSModel,PSModel,VSShadow,PSShadow,VSBackground,PSBackground}.{spv,dxil} from `shaderDirectory`; false when missing.
-	bool CreateModelViewer(ModelViewer& viewer, Device& device, u32 width, u32 height, const char* shaderDirectory);
+	bool CreateModelViewer(
+		ModelViewer& viewer,
+		Device& device,
+		u32 width,
+		u32 height,
+		const char* shaderDirectory,
+		core::Allocator allocator = core::HeapAllocator()
+	);
 	void DestroyModelViewer(ModelViewer& viewer);
 
 	// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. The images

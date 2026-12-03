@@ -370,6 +370,20 @@ namespace
 	// canvas. Returns true when the event was consumed.
 	bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io, ui::CanvasState& canvas)
 	{
+		const auto applyLongPress = [&](const editor::TouchResult& result)
+		{
+			if (result.m_HasLongPressStarted)
+			{
+				ui::RequestDragCancel(canvas);
+				io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+				io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+			}
+			if (result.m_HasLongPressEnded)
+			{
+				io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+			}
+		};
+		applyLongPress(editor::UpdateTouchTime(touch, SDL_GetTicks()));
 		editor::TouchPhase phase = editor::TouchPhase::MOVE;
 		switch (event.type)
 		{
@@ -390,10 +404,10 @@ namespace
 			}
 			return false;
 		case SDL_EVENT_MOUSE_MOTION:
-			return touch.m_IsGestureActive && event.motion.which == SDL_TOUCH_MOUSEID;
+			return event.motion.which == SDL_TOUCH_MOUSEID && (touch.m_IsGestureActive || touch.m_IsLongPressActive);
 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
 		case SDL_EVENT_MOUSE_BUTTON_UP:
-			return touch.m_IsGestureActive && event.button.which == SDL_TOUCH_MOUSEID;
+			return event.button.which == SDL_TOUCH_MOUSEID && (touch.m_IsGestureActive || touch.m_IsLongPressActive);
 		default:
 			return false;
 		}
@@ -403,8 +417,10 @@ namespace
 			static_cast<u64>(event.tfinger.fingerID),
 			phase,
 			event.tfinger.x * io.DisplaySize.x,
-			event.tfinger.y * io.DisplaySize.y
+			event.tfinger.y * io.DisplaySize.y,
+			SDL_GetTicks()
 		);
+		applyLongPress(result);
 		if (result.m_HasGestureStarted)
 		{
 			ui::RequestDragCancel(canvas); // a plain release would commit the first finger's drag
@@ -420,7 +436,7 @@ namespace
 		{
 			io.AddMouseButtonEvent(ImGuiMouseButton_Middle, false);
 		}
-		return false; // finger events themselves are harmless to ImGui; SDL's mouse mapping continues for one finger
+		return touch.m_IsLongPressActive || result.m_HasLongPressEnded;
 	}
 
 	float Percentile(std::vector<float> values, float fraction)
@@ -902,6 +918,13 @@ int main(int argc, char** argv)
 				// The model viewer uploads only a changed picture: tell it the one it uploaded may be gone.
 				editor::InvalidateModelViewerPicture(modelViewerGpu);
 			}
+		}
+		const editor::TouchResult touchTimer = editor::UpdateTouchTime(touch, SDL_GetTicks());
+		if (touchTimer.m_HasLongPressStarted)
+		{
+			ui::RequestDragCancel(workspace.m_Canvas);
+			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+			io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
 		}
 		const bool doesWheelPan = editor::DoesWheelPan(wheelHold, SDL_GetTicks());
 		workspace.m_Canvas.m_DoesWheelPan = doesWheelPan;

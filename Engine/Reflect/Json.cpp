@@ -9,6 +9,15 @@
 
 namespace reflect
 {
+	struct JsonWriter
+	{
+		std::string* m_Output;
+		JsonOptions m_Options;
+		u32 m_Depth = 0;
+		bool m_IsFirstItem = true;
+		bool m_IsAfterKey = false;
+	};
+
 	namespace
 	{
 		constexpr u32 MAX_NESTING_DEPTH = 256;
@@ -229,7 +238,10 @@ namespace reflect
 
 // ---------------------------------------------------------------- writer
 
-	void BeginJsonObject(JsonWriter& w)
+	static void WriteJsonString(JsonWriter& writer, std::string_view value);
+	static void WriteJsonField(JsonWriter& writer, const void* object, const FieldInfo& field);
+
+	static void BeginJsonObject(JsonWriter& w)
 	{
 		WriteValueSeparator(w);
 		w.m_Output->push_back('{');
@@ -237,7 +249,7 @@ namespace reflect
 		w.m_IsFirstItem = true;
 	}
 
-	void EndJsonObject(JsonWriter& w)
+	static void EndJsonObject(JsonWriter& w)
 	{
 		--w.m_Depth;
 		if (!w.m_IsFirstItem)
@@ -248,7 +260,7 @@ namespace reflect
 		w.m_IsFirstItem = false;
 	}
 
-	void BeginJsonArray(JsonWriter& w)
+	static void BeginJsonArray(JsonWriter& w)
 	{
 		WriteValueSeparator(w);
 		w.m_Output->push_back('[');
@@ -256,7 +268,7 @@ namespace reflect
 		w.m_IsFirstItem = true;
 	}
 
-	void EndJsonArray(JsonWriter& w)
+	static void EndJsonArray(JsonWriter& w)
 	{
 		--w.m_Depth;
 		if (!w.m_IsFirstItem)
@@ -267,40 +279,40 @@ namespace reflect
 		w.m_IsFirstItem = false;
 	}
 
-	void WriteJsonKey(JsonWriter& w, std::string_view key)
+	static void WriteJsonKey(JsonWriter& w, std::string_view key)
 	{
 		WriteJsonString(w, key);
 		w.m_Output->append(w.m_Options.m_UsePrettyPrint ? ": " : ":");
 		w.m_IsAfterKey = true;
 	}
 
-	void WriteJsonBool(JsonWriter& w, bool value)
+	static void WriteJsonBool(JsonWriter& w, bool value)
 	{
 		WriteValueSeparator(w);
 		w.m_Output->append(value ? "true" : "false");
 	}
 
-	void WriteJsonI64(JsonWriter& w, i64 value)
+	static void WriteJsonI64(JsonWriter& w, i64 value)
 	{
 		WriteNumber(w, value);
 	}
 
-	void WriteJsonU64(JsonWriter& w, u64 value)
+	static void WriteJsonU64(JsonWriter& w, u64 value)
 	{
 		WriteNumber(w, value);
 	}
 
-	void WriteJsonF32(JsonWriter& w, f32 value)
+	static void WriteJsonF32(JsonWriter& w, f32 value)
 	{
 		WriteFloat(w, value);
 	}
 
-	void WriteJsonF64(JsonWriter& w, f64 value)
+	static void WriteJsonF64(JsonWriter& w, f64 value)
 	{
 		WriteFloat(w, value);
 	}
 
-	void WriteJsonString(JsonWriter& w, std::string_view value)
+	static void WriteJsonString(JsonWriter& w, std::string_view value)
 	{
 		WriteValueSeparator(w);
 		std::string& out = *w.m_Output;
@@ -344,7 +356,7 @@ namespace reflect
 		out.push_back('"');
 	}
 
-	void WriteJsonValue(JsonWriter& w, const void* value, const TypeInfo& type)
+	static void WriteJsonValue(JsonWriter& w, const void* value, const TypeInfo& type)
 	{
 		switch (type.m_Type)
 		{
@@ -418,7 +430,7 @@ namespace reflect
 		}
 	}
 
-	void WriteJsonField(JsonWriter& w, const void* object, const FieldInfo& field)
+	static void WriteJsonField(JsonWriter& w, const void* object, const FieldInfo& field)
 	{
 		const char* fieldAddress = static_cast<const char*>(object) + field.m_Offset;
 		switch (field.m_Container)
@@ -459,7 +471,10 @@ namespace reflect
 
 // ---------------------------------------------------------------- reader
 
-	bool SkipJsonWhitespace(JsonReader& r)
+	static bool ReadJsonF64(JsonReader& reader, f64& value);
+	static bool ReadJsonField(JsonReader& reader, void* object, const FieldInfo& field);
+
+	static bool SkipJsonWhitespace(JsonReader& r)
 	{
 		while (r.m_Position < r.m_Text.size() && IsJsonWhitespace(r.m_Text[r.m_Position]))
 		{
@@ -495,7 +510,7 @@ namespace reflect
 		return SkipJsonWhitespace(r) && r.m_Text[r.m_Position] == c;
 	}
 
-	bool ReadJsonString(JsonReader& r, std::string& value)
+	static bool ReadJsonString(JsonReader& r, std::string& value)
 	{
 		if (!SkipJsonWhitespace(r) || r.m_Text[r.m_Position] != '"')
 		{
@@ -594,7 +609,7 @@ namespace reflect
 		return ReadJsonString(r, key) && ExpectJsonCharacter(r, ':');
 	}
 
-	bool ReadJsonBool(JsonReader& r, bool& value)
+	static bool ReadJsonBool(JsonReader& r, bool& value)
 	{
 		SkipJsonWhitespace(r);
 		if (ReadLiteral(r, "true"))
@@ -610,7 +625,7 @@ namespace reflect
 		return Fail(r, "expected true or false");
 	}
 
-	bool ReadJsonI64(JsonReader& r, i64& value)
+	static bool ReadJsonI64(JsonReader& r, i64& value)
 	{
 		SkipJsonWhitespace(r);
 		const std::string_view span = FindNumberSpan(r);
@@ -627,7 +642,7 @@ namespace reflect
 		return true;
 	}
 
-	bool ReadJsonU64(JsonReader& r, u64& value)
+	static bool ReadJsonU64(JsonReader& r, u64& value)
 	{
 		SkipJsonWhitespace(r);
 		const std::string_view span = FindNumberSpan(r);
@@ -644,7 +659,7 @@ namespace reflect
 		return true;
 	}
 
-	bool ReadJsonF32(JsonReader& r, f32& value)
+	static bool ReadJsonF32(JsonReader& r, f32& value)
 	{
 		f64 number = 0;
 		if (!ReadJsonF64(r, number))
@@ -659,7 +674,7 @@ namespace reflect
 		return true;
 	}
 
-	bool ReadJsonF64(JsonReader& r, f64& value)
+	static bool ReadJsonF64(JsonReader& r, f64& value)
 	{
 		SkipJsonWhitespace(r);
 		if (ReadLiteral(r, "null"))
@@ -749,7 +764,7 @@ namespace reflect
 		return true;
 	}
 
-	bool ReadJsonValue(JsonReader& r, void* value, const TypeInfo& type)
+	static bool ReadJsonValue(JsonReader& r, void* value, const TypeInfo& type)
 	{
 		switch (type.m_Type)
 		{
@@ -863,7 +878,7 @@ namespace reflect
 		return Fail(r, "unknown type kind");
 	}
 
-	bool ReadJsonField(JsonReader& r, void* object, const FieldInfo& field)
+	static bool ReadJsonField(JsonReader& r, void* object, const FieldInfo& field)
 	{
 		char* base = static_cast<char*>(object) + field.m_Offset;
 		if (field.m_Container == ContainerType::NONE)

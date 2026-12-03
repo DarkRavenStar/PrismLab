@@ -40,8 +40,8 @@ Needed for the GPU parts:
 
 Without DXC the build still succeeds: the shader step is skipped and the GPU tests report SKIP.
 `tools/compile_shaders.py` looks for DXC in this order: `--dxc`, the `PRISMLAB_DXC` environment variable, `$VULKAN_SDK/Bin`, then `PATH`.
-The editor compiles material shaders at run time and looks for DXC through `PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, then `PATH`; no install folder is searched.
-A missing DXC is reported with the variable to set; [Tools you install yourself](#tools-you-install-yourself) lists them all.
+The editor compiles material shaders at run time and looks for DXC through `PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, then `PATH`; no install folder is searched. For SPIR-V, when DXC is absent, it uses the bundled glslang HLSL compiler after checking the packaged, memory and disk caches. DXIL still needs DXC.
+When DXC is needed but missing, the editor reports the variable to set; [Tools you install yourself](#tools-you-install-yourself) lists them all.
 
 Optional:
 
@@ -90,7 +90,7 @@ A filled `environment` block looks like this (the folders are made up):
 
 | Variable | Program | Used by | If it is missing |
 |---|---|---|---|
-| `VULKAN_SDK` | Vulkan SDK folder (holds `Bin/dxc`, `Bin/spirv-val`, `Include/dxc`) | shader compile, `spirv-val` step, editor | shaders are skipped, GPU tests report SKIP; the editor says "DXC not found: set PRISMLAB_DXC ... or VULKAN_SDK" |
+| `VULKAN_SDK` | Vulkan SDK folder (holds `Bin/dxc`, `Bin/spirv-val`, `Include/dxc`) | shader compile, `spirv-val` step, editor | shaders are skipped, GPU tests report SKIP; the editor uses glslang for SPIR-V when enabled; DXIL needs DXC |
 | `PRISMLAB_DXC` | the `dxc` executable itself, when it is not under `VULKAN_SDK` | `compile_shaders.py`, editor | as above |
 | `PRISMLAB_DXIL_DIR` | folder with `dxil.dll` (Windows SDK `Redist/D3D/x64`) | editor | `%WindowsSdkDir%`, then the Windows Kits root in the registry, then `%ProgramFiles(x86)%\Windows Kits\10`; without it Direct3D 12 may reject unsigned DXIL |
 | `MINGW_ROOT` | MinGW-w64 folder holding `bin/gcc.exe` | preset `window` | `gcc` on `PATH`; `toolchains.py list` says "MinGW-w64 gcc not found (set MINGW_ROOT ...)" |
@@ -303,6 +303,7 @@ ctest --preset msvc
 |---|---|---|
 | `PRISMLAB_BUILD_APPS` | `ON` (`OFF` in `ohos-arm64`) | build the editor, the CLI and the renderer tool |
 | `PRISMLAB_BUILD_TESTS` | `ON` (`OFF` in the Android and OpenHarmony presets) | build the tests (engine tests included) |
+| `PRISMLAB_ENABLE_GLSLANG` | `ON` | build the in-process SPIR-V fallback (including Android and OpenHarmony); requires the glslang submodule |
 | `PRISMLAB_REQUIRE_DXC` | `OFF` | a missing DXC fails the shader step instead of skipping it |
 | `PRISMLAB_SANITIZE` | empty | `address`, `undefined`, `thread`, or a list; set by the sanitizer presets |
 | `ENGINE_PROFILER` | `tracy` | `tracy`, `native` (system trace markers and zone statistics only) or `off` |
@@ -382,6 +383,4 @@ Touch reaches the editor as SDL delivers it.
 When the system offers no Vulkan device, the app uses the SwiftShader driver named by `PRISMLAB_OHOS_SWIFTSHADER`, which `app`
 packages beside the editor; the model viewer renders with it (`--panel model-viewer` opens that panel at start).
 
-Known limits: the interface draws through `SDL_Renderer`, the material preview is the CPU placeholder (it compiles with DXC,
-which the package does not have),
-the bundled tours are not listed from inside a package, and software emulation draws about 2 frames per second.
+Known limits: the interface draws through `SDL_Renderer`, the bundled tours are not listed from inside a package, and software emulation draws about 1 to 2 frames per second.
