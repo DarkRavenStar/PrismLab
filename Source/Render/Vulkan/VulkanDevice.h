@@ -40,7 +40,7 @@ namespace render
 		// Rollovers between two waits. Each replaced ring is held until the GPU has finished with it, so this bounds what a frame
 		// holds. A pass that begins after a rollover submits the recorded work and waits, which frees the replaced rings and starts
 		// the count again (RecycleRolledOverFrameData): only one pass that needs more rollovers than this loses a push.
-		constexpr u32 MAX_FRAME_DATA_ROLLOVERS = 2;
+		constexpr u32 MAX_FRAME_DATA_ROLLOVERS = 4;
 		constexpr u32 UNIFORM_SECTION_BYTES = 4096; // range of each dynamic uniform descriptor (the size SDL GPU uses)
 		constexpr u32 CACHED_DESCRIPTOR_SETS = 4096; // rows of the resource-set cache
 		constexpr u32 FRAME_DESCRIPTOR_SETS = 4096; // sets of each pool for sets that live one frame

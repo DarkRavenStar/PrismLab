@@ -8,6 +8,7 @@ The submodules under `thirdparty/` are cloned with `git clone --recursive`; thei
 |---|---|---|---|---|
 | SDL3 | `thirdparty/sdl` (submodule) | main, commit dedb925 (2026-10-25; first with OpenHarmony) | zlib | [LICENSE.txt at dedb925](https://github.com/libsdl-org/SDL/blob/dedb92548627be99a51e2e064f645ac5c7ce6515/LICENSE.txt) |
 | Dear ImGui (docking branch) | `thirdparty/imgui` (submodule) | v1.93.0-docking | MIT | [LICENSE.txt at b916186](https://github.com/ocornut/imgui/blob/b916186e66aa3c02b72c6ca17455516512ed8049/LICENSE.txt) |
+| glslang | `thirdparty/glslang` (submodule) | 15.4.0 | BSD-3-Clause and others, per its LICENSE.txt | [LICENSE.txt at 8a85691](https://github.com/KhronosGroup/glslang/blob/8a85691a0740d390761a1008b4696f57facd02c4/LICENSE.txt) |
 | doctest | `thirdparty/doctest` (submodule) | v2.5.3 | MIT | [LICENSE.txt at 2d0a935](https://github.com/doctest/doctest/blob/2d0a9359a60c51affe2a9bebb1be1dca47868151/LICENSE.txt) |
 | mimalloc | `thirdparty/mimalloc` (submodule) | v2.1.2 | MIT | [LICENSE at 43ce4bd](https://github.com/microsoft/mimalloc/blob/43ce4bd7fd34bcc730c1c7471c99995597415488/LICENSE) |
 | cgltf | `thirdparty/cgltf` | v1.15 | MIT | [thirdparty/cgltf/LICENSE](thirdparty/cgltf/LICENSE) |

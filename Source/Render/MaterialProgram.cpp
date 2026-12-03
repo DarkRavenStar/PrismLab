@@ -279,6 +279,11 @@ float4 prism_texture(uint slot, float2 uv)
 		return TargetFor(device);
 	}
 
+	std::string WrapMaterialHlsl(const std::string& materialHlsl)
+	{
+		return std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
+	}
+
 	std::string BuildMaterialHlsl(const material::Ir& ir)
 	{
 		return std::string(TEXTURE_DECLARATIONS_HLSL) + material::EmitHlsl(ir, { .m_HasSwatchEntry = false }) +
@@ -348,7 +353,7 @@ float4 prism_texture(uint slot, float2 uv)
 				program.m_WhiteTexture = {};
 			}
 		}
-		const std::string hlsl = std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
+		const std::string hlsl = WrapMaterialHlsl(materialHlsl);
 		SubmitMaterialCompile
 		(
 			program.m_Compile,

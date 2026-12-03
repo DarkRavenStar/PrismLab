@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import window_size
 import tool_common  # noqa: E402  (also applies the per-user settings to os.environ)
 import toolchains  # noqa: E402
 
@@ -219,7 +220,7 @@ def find_one(folder, name):
     return path
 
 
-def pack(build, shaders, sdk, work, panel=None):
+def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None):
     """Makes the unsigned app package from SDL's project template and the built editor; returns its path."""
     deveco = required_path("PRISMLAB_DEVECO")
     # The SDL sources the build used, from its CMake cache.
@@ -255,7 +256,9 @@ def pack(build, shaders, sdk, work, panel=None):
     text = (project / module).read_text(encoding="utf-8")
     write(module, text[:text.index('"extensionAbilities"')].rstrip().rstrip(",") + "\n  }\n}\n")
     rewrite(module, r'"deviceTypes": \[[^\]]*\]', '"deviceTypes": ["default"]')
-    rewrite(module, r'"orientation": "[a-z_]*"', '"orientation": "landscape"')
+    # The emulator's panel is wide by nature, but the system reads it as a phone: asking for "landscape" turns the picture a
+    # quarter and gives a tall window. No request keeps the panel's own shape, which --size and --fullscreen choose.
+    rewrite(module, r'"orientation": "[a-z_]*"', '"orientation": "unspecified"')
     for strings in project.rglob("string.json"):
         strings.write_text(strings.read_text(encoding="utf-8").replace("SDL App", "PrismLab"), encoding="utf-8")
     types = project / "entry/src/main/cpp/types/libSDL3"
@@ -279,6 +282,8 @@ def pack(build, shaders, sdk, work, panel=None):
     for folder in ("fonts", "tours"):
         shutil.copytree(main_library.parent / folder, project / "entry/src/main/resources/rawfile" / folder)
     shutil.copytree(shaders, project / "entry/src/main/resources/rawfile/shaders")
+    import preview_cache
+    preview_cache.generate(shaders, project / "entry/src/main/resources/rawfile/preview_cache", preview_cache_tool)
     if panel:
         write("entry/src/main/resources/rawfile/arguments.txt", f"--app.open-panel\n{panel}\n")
 
@@ -322,7 +327,7 @@ def app(options):
     shaders = Path(options.shaders).resolve()
     if not any(shaders.glob("*.spv")):
         fail(f"no compiled shaders in {shaders}")
-    unsigned = pack(build, shaders, sdk, out, options.panel)
+    unsigned = pack(build, shaders, sdk, out, options.panel, options.preview_cache_tool)
     signed = out / "prismlab-signed.hap"
     signed.unlink(missing_ok=True)
     subprocess.run([sys.executable, "-I", str(signer), "sign", "--hap", str(unsigned), "--bundle", BUNDLE, "--out",
@@ -332,7 +337,9 @@ def app(options):
     device = Device(sdk.parent / "toolchains" / ("hdc.exe" if os.name == "nt" else "hdc"), f"127.0.0.1:{port}")
     process = None
     if not device.booted():
-        arguments = ["-a", "tcg", "-m", APP_MEMORY, "--headless", "-r", APP_RESOLUTION]
+        arguments = ["-a", "tcg", "-m", APP_MEMORY, "--headless"]
+        if not options.fullscreen:
+            arguments += ["-r", options.size]
         if options.instance:
             arguments += ["--instance", str(options.instance)]
         process = start_emulator(device, out / "emulator.log", arguments)
@@ -373,7 +380,11 @@ def main():
     app_parser = commands.add_parser("app", help="pack, sign, install and start the editor app")
     app_parser.add_argument("--build", required=True, help="ohos-x86_64 build folder made with PRISMLAB_OHOS_APP")
     app_parser.add_argument("--shaders", required=True, help="shaders folder of a desktop build of the same commit")
+    app_parser.add_argument("--preview-cache-tool", help="desktop prismlab_preview_cache executable")
     app_parser.add_argument("--out", help="package and screen folder (default: <build>/ohos-app)")
+    size_group = app_parser.add_mutually_exclusive_group()
+    size_group.add_argument("--size", type=window_size.parse_size, default=APP_RESOLUTION, help="emulator display size WIDTHxHEIGHT")
+    size_group.add_argument("--fullscreen", action="store_true", help="use the emulator native display size")
     app_parser.add_argument("--panel", metavar="NAME", help="open a panel at start, for example model-viewer")
     app_parser.add_argument("--instance", type=int, default=0, help="own emulator instance, port 55555+N")
     app_parser.add_argument("--keep-running", action="store_true", help="leave an emulator this run started running")

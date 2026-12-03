@@ -1100,7 +1100,7 @@ namespace
 
 	// More rollovers in one frame than MAX_FRAME_DATA_ROLLOVERS, one in each pass: a pass that begins after a rollover submits
 	// the recorded work, waits for it and frees the replaced rings, so the count starts again and no push is lost. Before, the
-	// frame's third rollover lost its push and EndFrame returned false.
+	// first rollover past the limit lost its push and EndFrame returned false.
 	void CheckRolloversAcrossPasses(Device& device, ComputePipelineHandle copyPipeline, BufferHandle buffer)
 	{
 		vulkan::VulkanDevice& vk = *device.m_Vulkan;

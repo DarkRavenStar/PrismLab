@@ -129,3 +129,18 @@ To see a step without clicking, render it headless:
 ```
 build/<preset>/bin/<config>/prismlab_editor --tour Source/Editor/Tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
 ```
+
+## Recording a tour
+
+With an existing editor executable, create an empty output directory and run:
+
+```powershell
+New-Item -ItemType Directory -Force tour-frames
+<editor-executable> --tour Source/Editor/Tours/node_editor_basics.tour.json --tour-frames tour-frames/frame-
+python -I tools/encode_tour.py tour-frames/frame- tour.mp4
+```
+
+The editor runs headless, writes `frame-000001.png` onwards, and advances one step every 120 frames.
+The encoder requires `ffmpeg` on PATH and uses 60 frames per second. Use a fresh directory for each
+recording; existing files are overwritten and leftover frames from a longer run would be included.
+The frame prefix cannot be combined with another scripted mode, an explicit renderer, or `--tour-steps`.

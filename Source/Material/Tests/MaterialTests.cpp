@@ -24,6 +24,7 @@
 #include "Material/HlslBackend.h"
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
+#include "Material/ShaderCache.h"
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
 
@@ -1725,7 +1726,7 @@ TEST_CASE("MathNodesAreSpelledInHlsl")
 		" = floor(",
 		" = frac(",
 		" = length(",
-		" = select(",
+		" = prism_smooth(",
 		"_position = prism_div(",
 		" + prism_div(",
 	};
@@ -2135,4 +2136,39 @@ TEST_CASE("DxilCacheKeyNamesTheSigner")
 	CHECK(dxil[0] != dxil[1]);
 	CHECK(spirv[0] == spirv[1]); // SPIR-V is not signed
 	fs::remove_all(folder, ec);
+}
+
+TEST_CASE("portable shader cache validates hits, misses and damage")
+{
+	const fs::path folder = fs::temp_directory_path() / "prismlab_portable_cache_test";
+	std::error_code error;
+	fs::create_directories(folder, error);
+	REQUIRE_FALSE(error);
+	ShaderRequest request;
+	request.m_Hlsl = "test shader";
+	const std::vector<u8> expected = { 1, 2, 3, 4 };
+	std::vector<u8> actual;
+	REQUIRE(StorePortableShader(folder.string().c_str(), request, expected));
+	CHECK(LoadPortableShader(folder.string().c_str(), request, actual));
+	CHECK(actual == expected);
+	ShaderRequest changed = request;
+	changed.m_EntryPoint = "other";
+	CHECK_FALSE(LoadPortableShader(folder.string().c_str(), changed, actual));
+	changed = request;
+	changed.m_Profile = "vs_6_0";
+	CHECK_FALSE(LoadPortableShader(folder.string().c_str(), changed, actual));
+	changed = request;
+	changed.m_Hlsl += " edited";
+	CHECK_FALSE(LoadPortableShader(folder.string().c_str(), changed, actual));
+	changed = request;
+	changed.m_Target = ShaderTarget::DXIL;
+	CHECK_FALSE(LoadPortableShader(folder.string().c_str(), changed, actual));
+	const fs::path path = folder / PortableShaderCacheName(request);
+	{
+		std::ofstream file(path, std::ios::binary | std::ios::trunc);
+		file << "damaged";
+	}
+	CHECK_FALSE(LoadPortableShader(folder.string().c_str(), request, actual));
+	fs::remove(path, error);
+	fs::remove(folder, error);
 }

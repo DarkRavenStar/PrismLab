@@ -41,6 +41,8 @@ if tool_common is None:
     _spec = importlib.util.spec_from_file_location("tool_common", Path(__file__).resolve().with_name("tool_common.py"))
     tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(tool_common)
+window_size = tool_common.load_tool("window_size")
+preview_cache = tool_common.load_tool("preview_cache")
 WORKSPACE = ROOT.parent  # the folder that holds prismlab, engine, .tooling
 SDL_DIR = ROOT / "thirdparty" / "sdl"
 PACKAGE = "org.prismlab.editor"
@@ -49,7 +51,7 @@ MAIN_SOURCE = ROOT / "Source" / "Editor" / "main.cpp"
 HOST_PARENT = ROOT / "build" / "android-host"
 LOG_DIR = ROOT / "build" / "android-logs"
 MIN_SDK = 29
-SHOW_SIZE = "1600x900"  # window and screen size of `show` (wide enough for the whole editor; --size changes it)
+SHOW_SIZE = "1280x720"  # window and screen size of `show` (wide enough for the whole editor; --size changes it)
 DISPLAY_SIZE = "1280x720"  # emulator display during `run` (logical size, set with wm size)
 TARGET_SDK = 36
 COMPILE_SDK = 36
@@ -263,8 +265,12 @@ def run_logged(command, cwd, env, log_name):
     return result.returncode, result.stdout + result.stderr
 
 
-def build_apk(abi, found, render_app=False):
+def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=None):
     host = generate_host(abi, found, render_app)  # always: it takes seconds and keeps the host equal to the template and fonts
+    if shaders and not render_app:
+        assets = host / "app" / "src" / "main" / "assets"
+        shutil.copytree(shaders, assets / "shaders", dirs_exist_ok=True)
+        preview_cache.generate(shaders, assets / "preview_cache", preview_cache_tool)
     gradlew = host / ("gradlew.bat" if WINDOWS else "gradlew")
     code, out = run_logged([str(gradlew), "-PBUILD_WITH_CMAKE", "assembleDebug", "--offline", "--no-daemon", "--console=plain"],
                            host, environment(found), f"gradle-{abi}.log")
@@ -364,12 +370,13 @@ def touch_test(found, serial, shot_path, wait_seconds=60):
     return zoomed and panned, evidence
 
 
-def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240, start_timeout=90):
+def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240, start_timeout=90, size=DISPLAY_SIZE,
+                    shaders=None, preview_cache_tool=None, gpu="swiftshader_indirect"):
     need = missing(found, ("adb", "emulator", "avd_home"))
     if need or not found["avds"]:
         raise SystemExit("android.py: missing " + ", ".join(need or ["avd"]))
     avd = choose_avd(found, avd, abi)
-    apk = build_apk(abi, found)
+    apk = build_apk(abi, found, shaders=shaders, preview_cache_tool=preview_cache_tool)
     if emulator_serial(found):
         raise SystemExit("android.py: an emulator is already running; stop it first (this run starts and stops its own)")
 
@@ -377,7 +384,7 @@ def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240,
     port = next_emulator_port(found)
     emulator_log = open(LOG_DIR / "emulator.log", "w", encoding="utf-8")
     process = subprocess.Popen([str(found["emulator"]), "-avd", avd, "-port", str(port), "-no-window", "-no-audio", "-no-boot-anim",
-                                "-gpu", "swiftshader_indirect", "-no-snapshot-save"], env=environment(found),
+                                "-gpu", gpu, "-no-snapshot-save"], env=environment(found),
                                stdout=emulator_log, stderr=subprocess.STDOUT)
     serial, evidence, ok = f"emulator-{port}", [], False
     try:
@@ -397,7 +404,7 @@ def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240,
         if code != 0 or "Success" not in out:
             raise SystemExit("android.py: install failed: " + out.strip())
         evidence.append("apk installed")
-        adb(found, serial, "shell", "wm", "size", DISPLAY_SIZE)  # the AVD default is a 320x640 phone; the editor wants room
+        adb(found, serial, "shell", "wm", "size", size if size else "reset")  # the AVD default is a 320x640 phone; the editor wants room
         launch = ["shell", "am", "start", "-n", f"{PACKAGE}/{ACTIVITY}"]
         if app_args:
             launch += ["--es", "args", f"'{app_args}'"]  # the device shell splits at spaces, so quote for it
@@ -612,7 +619,8 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
     return 0 if ok else 1
 
 
-def show_on_emulator(abi, avd, found, app_args="", gpu="host", boot_timeout=300, size=SHOW_SIZE, rebuild=False):
+def show_on_emulator(abi, avd, found, app_args="", gpu="host", boot_timeout=300, size=SHOW_SIZE, rebuild=False,
+                     shaders=None, preview_cache_tool=None):
     """Starts the emulator WITH a window, installs and starts the editor, and leaves both running for hand testing.
 
     `android.py stop` ends the emulator again.
@@ -624,7 +632,7 @@ def show_on_emulator(abi, avd, found, app_args="", gpu="host", boot_timeout=300,
     avd = choose_avd(found, avd, abi)
     built = sorted(ROOT.glob(f"build/android-host/{abi}/*/app/build/outputs/apk/debug/app-debug.apk"))
     # A built APK is reused: regenerating the host folder fails while a Gradle daemon still holds its lock files (WinError 32).
-    apk = built[0] if built and not rebuild else build_apk(abi, found)
+    apk = built[0] if built and not rebuild else build_apk(abi, found, shaders=shaders, preview_cache_tool=preview_cache_tool)
     if emulator_serial(found):
         raise SystemExit("android.py: an emulator is already running; use `android.py stop` first")
     LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -633,9 +641,10 @@ def show_on_emulator(abi, avd, found, app_args="", gpu="host", boot_timeout=300,
     # the emulator must survive this tool and the terminal
     detached = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS
                 else {"start_new_session": True})
-    process = subprocess.Popen([str(found["emulator"]), "-avd", avd, "-port", str(port), "-no-audio", "-gpu", gpu, "-no-snapshot-save",
-                                "-skin", size],  # the window and the device screen take this size; the emulator scales it to fit the desktop
-                               env=environment(found), stdout=emulator_log, stderr=subprocess.STDOUT, **detached)
+    command = [str(found["emulator"]), "-avd", avd, "-port", str(port), "-no-audio", "-gpu", gpu, "-no-snapshot-save"]
+    if size:
+        command += ["-skin", size]
+    process = subprocess.Popen(command, env=environment(found), stdout=emulator_log, stderr=subprocess.STDOUT, **detached)
     serial = f"emulator-{port}"
     wait_for_emulator(found, serial, process, time.time() + boot_timeout)
     deadline = time.time() + boot_timeout
@@ -649,7 +658,7 @@ def show_on_emulator(abi, avd, found, app_args="", gpu="host", boot_timeout=300,
     code, out = adb(found, serial, "install", "-r", str(apk), timeout=180)
     if code != 0 or "Success" not in out:
         raise SystemExit("android.py: install failed: " + out.strip())
-    adb(found, serial, "shell", "wm", "size", size)
+    adb(found, serial, "shell", "wm", "size", size if size else "reset")
     launch = ["shell", "am", "start", "-n", f"{PACKAGE}/{ACTIVITY}"]
     if app_args:
         launch += ["--es", "args", f"'{app_args}'"]
@@ -676,13 +685,17 @@ def stop_emulators(found):
 def main():
     parser = argparse.ArgumentParser(description="PrismLab Android tool")
     parser.add_argument("command", choices=["doctor", "host", "build", "run", "render", "show", "stop"])
+    parser.add_argument("--shaders", help="desktop compiled shader folder to package with the editor")
+    parser.add_argument("--preview-cache-tool", help="desktop prismlab_preview_cache executable")
     parser.add_argument("--abi", default="x86_64", choices=ABIS)
     parser.add_argument("--avd", default=None)
     parser.add_argument("--args", default="", help="command line for the editor, e.g. \"--scene showcase\" (run and show)")
-    parser.add_argument("--gpu", default="swiftshader_indirect", help="render: emulator -gpu mode (swiftshader_indirect, host)")
+    parser.add_argument("--gpu", default="swiftshader_indirect", help="run, render: emulator -gpu mode (swiftshader_indirect, host)")
     parser.add_argument("--backend", default="vulkan", choices=["vulkan", "sdlgpu-vulkan"], help="render: native Vulkan or SDL GPU on Vulkan")
     parser.add_argument("--skip-build", action="store_true", help="render: reuse the APK of the previous render build")
-    parser.add_argument("--size", default=SHOW_SIZE, help="show: emulator window and screen size WIDTHxHEIGHT")
+    size_group = parser.add_mutually_exclusive_group()
+    size_group.add_argument("--size", type=window_size.parse_size, default=SHOW_SIZE, help="run/show: display size WIDTHxHEIGHT")
+    size_group.add_argument("--fullscreen", action="store_true", help="run/show: restore the native display size")
     parser.add_argument("--rebuild", action="store_true", help="show: rebuild the APK instead of reusing the built one")
     parser.add_argument("--touch", action="store_true", help="run: pinch and two-finger drag on the canvas, checked from the app log")
     options = parser.parse_args()
@@ -693,16 +706,18 @@ def main():
         generate_host(options.abi, found)
         return 0
     if options.command == "build":
-        build_apk(options.abi, found)
+        build_apk(options.abi, found, shaders=options.shaders, preview_cache_tool=options.preview_cache_tool)
         return 0
     if options.command == "show":
         return show_on_emulator(options.abi, options.avd, found, options.args, options.gpu if options.gpu != "swiftshader_indirect" else "host",
-                                size=options.size, rebuild=options.rebuild)
+                                size=None if options.fullscreen else options.size, rebuild=options.rebuild, shaders=options.shaders,
+                                preview_cache_tool=options.preview_cache_tool)
     if options.command == "stop":
         return stop_emulators(found)
     if options.command == "render":
         return render_on_emulator(options.abi, options.avd, found, options.gpu, options.backend, options.skip_build)
-    return run_on_emulator(options.abi, options.avd, found, options.args, options.touch)
+    return run_on_emulator(options.abi, options.avd, found, options.args, options.touch, size=None if options.fullscreen else options.size,
+                           shaders=options.shaders, preview_cache_tool=options.preview_cache_tool, gpu=options.gpu)
 
 
 if __name__ == "__main__":

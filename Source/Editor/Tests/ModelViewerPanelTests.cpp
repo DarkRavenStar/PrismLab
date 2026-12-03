@@ -19,7 +19,7 @@ namespace
 	constexpr f32 SECONDS_PER_FRAME = 1.0f; // longer than the double-click time
 	constexpr f32 DOUBLE_CLICK_SECONDS_PER_FRAME = 1.0f / 60.0f; // two clicks on following frames are a double click
 	constexpr u32 PICTURE_SIZE = 512;
-	constexpr f32 PICTURE_X = 500.0f; // a point on the picture, which is right of the controls
+	constexpr f32 PICTURE_X = 200.0f; // a point on the picture
 	constexpr f32 PICTURE_Y = 200.0f;
 	constexpr f32 BELOW_PICTURE_Y = 550.0f; // inside the window, under the square picture
 	constexpr f32 OUTSIDE_WINDOW_Y = 700.0f;

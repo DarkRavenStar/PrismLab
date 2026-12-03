@@ -1222,3 +1222,57 @@ TEST_CASE("EditsBetweenTourStepsStayAsABranch")
 	REQUIRE(TourNext(run, *document));
 	CHECK(document->View().m_Nodes.size() == 2);
 }
+
+TEST_CASE("ControlPOpensAndEscapeClosesTheCommandPalette")
+{
+	const HeadlessUi headless;
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+	REQUIRE(!workspace->m_IsPaletteOpen);
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddKeyEvent(ImGuiMod_Ctrl, true);
+	DrawEditorFrame(*workspace);
+	io.AddKeyEvent(ImGuiKey_P, true);
+	DrawEditorFrame(*workspace);
+	CHECK(workspace->m_IsPaletteOpen);
+	io.AddKeyEvent(ImGuiKey_P, false);
+	io.AddKeyEvent(ImGuiMod_Ctrl, false);
+	DrawEditorFrame(*workspace);
+	io.AddKeyEvent(ImGuiKey_Escape, true);
+	DrawEditorFrame(*workspace);
+	CHECK(!workspace->m_IsPaletteOpen);
+	io.AddKeyEvent(ImGuiKey_Escape, false);
+	DrawEditorFrame(*workspace);
+}
+
+TEST_CASE("ControlYRedoesAGraphEdit")
+{
+	const HeadlessUi headless;
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+	REQUIRE(!workspace->m_Document->View().m_Nodes.empty());
+	const u32 node = 0;
+	const ui::Vec2 original = workspace->m_Document->View().m_Nodes[node].m_Position;
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 40.0f, 0.0f });
+	const ui::Vec2 moved = workspace->m_Document->View().m_Nodes[node].m_Position;
+	REQUIRE(moved.x != original.x);
+	REQUIRE(workspace->m_Document->Undo());
+	CHECK(workspace->m_Document->View().m_Nodes[node].m_Position.x == original.x);
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddKeyEvent(ImGuiMod_Ctrl, true);
+	DrawEditorFrame(*workspace);
+	io.AddKeyEvent(ImGuiKey_Y, true);
+	DrawEditorFrame(*workspace);
+	CHECK(workspace->m_Document->View().m_Nodes[node].m_Position.x == moved.x);
+	io.AddKeyEvent(ImGuiKey_Y, false);
+	io.AddKeyEvent(ImGuiMod_Ctrl, false);
+	DrawEditorFrame(*workspace);
+}

@@ -165,6 +165,7 @@ namespace
 		bool m_ShouldStartProfiler = false;
 		const char* m_ZoneSummaryPath = nullptr;
 		const char* m_ScreenshotPath = nullptr;
+		const char* m_TourFramePrefix = nullptr;
 		int m_ScreenshotAfterFrames = SCREENSHOT_DEFAULT_AFTER_FRAMES;
 		int m_Width = 0;
 		int m_Height = 0;
@@ -202,8 +203,10 @@ namespace
 			{ "profile", "app.should-start-profiler" },
 			{ "zone-summary", "app.zone-summary-path" },
 			{ "screenshot", "app.screenshot-path" },
+			{ "tour-frames", "app.tour-frame-prefix" },
 			{ "after", "app.screenshot-after-frames" },
 			{ "size", "app.size" },
+			{ "fullscreen", "app.is-fullscreen" },
 			{ "report-timing", "app.should-report-timing" },
 			{ "no-frame-limit", "app.should-disable-frame-limit" },
 			{ "scene", "app.scene" },
@@ -238,7 +241,22 @@ namespace
 		options.m_ShouldStartProfiler = storage.m_ShouldStartProfiler;
 		options.m_ZoneSummaryPath = storage.m_ZoneSummaryPath.empty() ? nullptr : storage.m_ZoneSummaryPath.c_str();
 		options.m_ScreenshotPath = storage.m_ScreenshotPath.empty() ? nullptr : storage.m_ScreenshotPath.c_str();
+		options.m_TourFramePrefix = storage.m_TourFramePrefix.empty() ? nullptr : storage.m_TourFramePrefix.c_str();
+		if (options.m_TourFramePrefix && (storage.m_TourPath.empty() || storage.m_IsSelfTest ||
+			storage.m_IsSmokeRun || !storage.m_ScreenshotPath.empty() || storage.m_TourStepCount != 0 ||
+			!storage.m_DemoName.empty() || !storage.m_RendererName.empty()))
+		{
+			std::fprintf(stderr, "prismlab_editor: --tour-frames requires --tour and no other scripted mode, renderer, or --tour-steps\n");
+			*exitCode = 2;
+			return false;
+		}
 		options.m_ScreenshotAfterFrames = std::max(storage.m_ScreenshotAfterFrames, 1);
+		if (storage.m_IsFullscreen && !storage.m_Size.empty())
+		{
+			std::fprintf(stderr, "prismlab_editor: --size and --fullscreen cannot be combined\n");
+			*exitCode = 2;
+			return false;
+		}
 		if (!storage.m_Size.empty())
 		{
 			char trailing = '\0'; // anything after the height makes the third conversion succeed
@@ -513,7 +531,8 @@ int main(int argc, char** argv)
 		// the scripted checks address the nodes of the material scene by index
 		options.m_Workspace.m_Scene = "material";
 	}
-	const bool isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest || options.m_ScreenshotPath != nullptr;
+	const bool isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest || options.m_ScreenshotPath != nullptr ||
+		options.m_TourFramePrefix != nullptr;
 	// No question may stop a run that the command line drives (a --demo plays in a window).
 	options.m_Workspace.m_IsScripted = isHeadless || isDemo;
 	// A window falls back to the material scene and says so in its log; a scripted run must not pass on another scene.
@@ -562,7 +581,7 @@ int main(int argc, char** argv)
 		"PrismLab",
 		width,
 		height,
-		isHeadless ? HEADLESS_WINDOW_FLAGS : SDL_WINDOW_RESIZABLE
+		isHeadless ? HEADLESS_WINDOW_FLAGS : (appOptions.m_IsFullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE)
 	); // headless runs never show a window (an explicit --renderer needs a real video driver, hence hidden)
 	SDL_Renderer* renderer = window
 		? SDL_CreateRenderer(
@@ -904,9 +923,19 @@ int main(int argc, char** argv)
 		}
 		ImGui_ImplSDLRenderer3_NewFrame();
 		ImGui_ImplSDL3_NewFrame();
-		if (options.m_IsSelfTest)
+		if (options.m_IsSelfTest || options.m_TourFramePrefix)
 		{
 			ImGui::GetIO().DeltaTime = SELF_TEST_SECONDS_PER_FRAME; // after the backend has written the measured time
+		}
+		if (options.m_TourFramePrefix && frameCount > 1 && (frameCount - 1) % 120 == 0 &&
+			workspace.m_Tour.m_Status == editor::TourStatus::RUNNING)
+		{
+			if (!editor::TourNext(workspace.m_Tour, *workspace.m_Document))
+			{
+				std::fprintf(stderr, "tour recording failed: %s\n", workspace.m_Tour.m_Error.c_str());
+				hasScreenshotFailed = true;
+			}
+			ui::ClearSelection(workspace.m_Canvas);
 		}
 		ImGui::NewFrame();
 #ifdef __ANDROID__
@@ -1095,6 +1124,10 @@ int main(int argc, char** argv)
 				slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
 				slot.m_Width = texture ? render::EDITOR_PREVIEW_SIZE : 0;
 				slot.m_Height = slot.m_Width;
+				if (programState == render::MaterialProgramState::FAILED && !programError.empty())
+				{
+					std::snprintf(slot.m_OverlayText, sizeof slot.m_OverlayText, "%s", programError.c_str());
+				}
 				slot.m_MaterialProgramState = programState;
 				slot.m_HasMaterialPipeline = isPictureOfThisDocument &&
 					!core::IsNullHandle(editorPreview.m_Program.m_Pipelines.m_LitPipeline);
@@ -1185,6 +1218,16 @@ int main(int argc, char** argv)
 				hasScreenshotFailed = true;
 			}
 		}
+		if (options.m_TourFramePrefix)
+		{
+			char frameNumber[32];
+			std::snprintf(frameNumber, sizeof(frameNumber), "%06d.png", frameCount);
+			const std::string framePath = std::string(options.m_TourFramePrefix) + frameNumber;
+			if (!editor::SaveScreenshot(renderer, framePath.c_str()))
+			{
+				hasScreenshotFailed = true;
+			}
+		}
 		SDL_RenderPresent(renderer);
 		PROFILE_FRAME();
 		if (frameLimiterConfig.m_IsEnabled)
@@ -1208,7 +1251,9 @@ int main(int argc, char** argv)
 				SDL_GetRendererName(renderer)
 			);
 		}
-		if (workspace.m_IsQuitRequested || (targetFrameCount > 0 && frameCount >= targetFrameCount) ||
+		if ((options.m_TourFramePrefix && (hasScreenshotFailed || !workspace.m_StartupFailure.empty() ||
+			(workspace.m_Tour.m_Status == editor::TourStatus::FINISHED && (frameCount - 1) % 120 == 0))) ||
+			workspace.m_IsQuitRequested || (targetFrameCount > 0 && frameCount >= targetFrameCount) ||
 			(options.m_IsSelfTest && selftest.m_IsDone))
 		{
 			isRunning = false;

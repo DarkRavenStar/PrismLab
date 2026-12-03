@@ -2,6 +2,8 @@
 // The shared device, fixed shaders and shader service, each created the first time a panel asks.
 #include "Editor/EditorGpu.h"
 
+#include "Render/ShaderBlobs.h"
+
 namespace editor
 {
 	bool EnsureEditorGpu(EditorGpu& gpu)
@@ -39,6 +41,9 @@ namespace editor
 		{
 			gpu.m_ShaderService =
 				material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, gpu.m_Context.m_Jobs);
+#if defined(__ANDROID__) || defined(__OHOS__)
+			material::SetPackagedShaderReader(*gpu.m_ShaderService, render::ReadPackagedPreviewShader);
+#endif
 		}
 		return *gpu.m_ShaderService;
 	}

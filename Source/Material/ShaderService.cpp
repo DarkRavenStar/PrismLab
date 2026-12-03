@@ -21,6 +21,7 @@
 #include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 #include "Material/DxcInProcess.h"
+#include "Material/ShaderCache.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
@@ -358,6 +359,7 @@ namespace material
 	struct ShaderService
 	{
 		ShaderServiceDesc m_Desc;
+		PackagedShaderReader m_PackagedReader = nullptr;
 		std::string m_DxcPath;
 		DxcLibrary* m_Library = nullptr; // in-process DXC, null = child processes
 		std::string m_LibraryError; // why m_Library is null when it was requested
@@ -417,7 +419,9 @@ namespace material
 			else if (service.m_DxcPath.empty())
 			{
 				message =
-					"DXC not found: set PRISMLAB_DXC to dxc, or VULKAN_SDK to the Vulkan SDK folder (docs/BUILDING.md)";
+					service.m_PackagedReader != nullptr
+						? "Preview shader is not packaged.\nDXC is unavailable on this device."
+						: "DXC not found: set PRISMLAB_DXC to dxc, or VULKAN_SDK to the Vulkan SDK folder (docs/BUILDING.md)";
 			}
 			else if (!WriteFileContents(source, request.m_Hlsl.data(), request.m_Hlsl.size()))
 			{
@@ -816,15 +820,31 @@ namespace material
 		return core::HashBytes64(r.m_Hlsl.data(), r.m_Hlsl.size(), hash);
 	}
 
+	void SetPackagedShaderReader(ShaderService& service, PackagedShaderReader reader)
+	{
+		service.m_PackagedReader = reader;
+	}
+
 	void SubmitShader(ShaderService& service, const ShaderRequest& request)
 	{
 		const u64 hash = ShaderHash(service, request);
 		std::string diskBlob;
+		std::vector<u8> packagedData;
+		std::vector<u8> packagedBlob;
+		if (service.m_PackagedReader != nullptr &&
+			service.m_PackagedReader(PortableShaderCacheName(request).c_str(), packagedData))
+		{
+			DecodePortableShader(request, packagedData, packagedBlob);
+		}
 		const fs::path diskPath = service.m_Desc.m_CacheDirectory.empty()
 			? fs::path()
 			: fs::path(service.m_Desc.m_CacheDirectory) / (Hex(hash) + Extension(request.m_Target));
 		{
 			std::lock_guard<std::mutex> lock(service.m_Mutex);
+			if (!packagedBlob.empty())
+			{
+				service.m_MemoryCache[hash] = std::move(packagedBlob);
+			}
 			const bool inMemory = service.m_MemoryCache.count(hash) != 0;
 			if (!inMemory && !diskPath.empty() && ReadFileContents(diskPath, diskBlob))
 			{

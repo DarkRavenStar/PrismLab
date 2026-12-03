@@ -251,7 +251,8 @@ python -I tools/android.py stop                        # end that emulator
 | `--gpu swiftshader_indirect\|host` | `render`: the emulator's GPU mode |
 | `--backend vulkan\|sdlgpu-vulkan` | `render`: native Vulkan or SDL GPU on Vulkan |
 | `--skip-build` | `render`: reuse the previous APK |
-| `--size WIDTHxHEIGHT` | `show`: window and screen size (default `1600x900`) |
+| `--size WIDTHxHEIGHT` | `run`, `show`: display size (default `1280x720`) |
+| `--fullscreen` | `run`, `show`: reset the display size override and use the native display size |
 | `--rebuild` | `show`: build the APK again instead of reusing the built one |
 
 `host` only generates the Gradle project in `build/android-host/<abi>`.
@@ -372,6 +373,10 @@ python -I tools/ohos.py app --build build/ohos-x86_64-app --shaders <shaders fol
 ```
 
 It uses SDL's OpenHarmony project template with DevEco Studio's `hvigor`, and saves the guest's screen beside the package.
+The desktop editor starts at 1280x720; pass `--size WIDTHxHEIGHT` to choose another size or `--fullscreen` for a borderless display-sized window. These options cannot be combined. Screenshot runs retain their own default size.
+
+For `ohos.py app`, `--size WIDTHxHEIGHT` sets the resolution of a newly started emulator (default `1280x720`); `--fullscreen` omits the resolution override and uses the emulator default. An already running emulator retains its existing display configuration. The two options cannot be combined.
+
 The packages have to be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of `tools/ohos.py`).
 Touch reaches the editor as SDL delivers it.
 When the system offers no Vulkan device, the app uses the SwiftShader driver named by `PRISMLAB_OHOS_SWIFTSHADER`, which `app`

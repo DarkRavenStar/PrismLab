@@ -7,6 +7,7 @@
 
 #include "Core/Log.h"
 #include "Material/ShaderService.h"
+#include "Render/ShaderBlobs.h"
 #include "Ui/SdlTextureUpload.h"
 
 namespace render
@@ -32,6 +33,9 @@ namespace render
 			}
 			material::ShaderService* service =
 				material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, preview.m_Context.m_Jobs);
+#if defined(__ANDROID__) || defined(__OHOS__)
+			material::SetPackagedShaderReader(*service, ReadPackagedPreviewShader);
+#endif
 			if (!CreateEditorPreview(preview, preview.m_OwnDevice, preview.m_OwnBlobs, *service, preview.m_Context))
 			{
 				material::ShaderServiceDestroy(service);
@@ -45,11 +49,6 @@ namespace render
 	bool BeginEditorPreviewCreate(EditorPreview& preview)
 	{
 		preview.m_HasTriedCreate = true;
-		if (material::FindDxc().empty())
-		{
-			CORE_LOG_INFO("render: no DXC found, the material preview keeps the placeholder");
-			return false;
-		}
 		return true;
 	}
 
@@ -97,6 +96,10 @@ namespace render
 			*input.m_Parameters,
 			*input.m_ParameterPlaces
 		);
+		if (preview.m_Program.m_Compile.m_State == MaterialProgramState::FAILED && preview.m_Texture != nullptr)
+		{
+			return preview.m_Texture;
+		}
 		if (core::IsNullHandle(preview.m_Program.m_Pipelines.m_LitPipeline))
 		{
 			return preview.m_Texture; // first compile still running: nothing to draw with yet

@@ -10,6 +10,8 @@
 
 namespace render
 {
+	bool ReadPackagedPreviewShader(const char* fileName, std::vector<u8>& out);
+
 	// Reads `<directory>/<fileName>` whole into `out` (replacing its contents). False, with `out` untouched, when the file cannot be read.
 	bool ReadShaderBlob(const char* directory, const char* fileName, std::vector<u8>& out);
 

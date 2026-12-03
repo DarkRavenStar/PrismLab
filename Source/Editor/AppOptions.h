@@ -29,11 +29,17 @@ namespace editor
 		META_PROPERTY(tooltip = "Render headless and write the last frame as a PNG")
 		std::string m_ScreenshotPath;
 
+		META_PROPERTY(tooltip = "Record a headless tour to numbered PNG files using this path prefix")
+		std::string m_TourFramePrefix;
+
 		META_PROPERTY(min = 1, tooltip = "Frames rendered before the screenshot is taken")
 		i32 m_ScreenshotAfterFrames = 8;
 
 		META_PROPERTY(tooltip = "Window or screenshot size as WIDTHxHEIGHT")
 		std::string m_Size;
+
+		META_PROPERTY(tooltip = "Use a borderless window covering the display")
+		bool m_IsFullscreen = false;
 
 		META_PROPERTY(tooltip = "Print frame timings at exit")
 		bool m_ShouldReportTiming = false;

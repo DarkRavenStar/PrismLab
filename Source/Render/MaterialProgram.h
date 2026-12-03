@@ -69,6 +69,8 @@ namespace render
 
 	// The HLSL text the service compiles: generated material text plus the renderer's wrapper (exposed for tests and tools).
 	std::string BuildMaterialHlsl(const material::Ir& ir);
+	// Wrap already generated material HLSL exactly as the preview does.
+	std::string WrapMaterialHlsl(const std::string& materialHlsl);
 
 	// The same with the material HLSL given as text (EmitHlsl without the swatch entry, or hand-written against the contract),
 	// and the initial parameter values, one per slot, with the places the text reads them from (material::PlaceParameters).

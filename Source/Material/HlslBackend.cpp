@@ -32,13 +32,17 @@ struct MaterialSurface
 };
 
 float prism_div(float a, float b) { return b != 0.0 ? a / b : 0.0; }
-float2 prism_div(float2 a, float2 b) { return select(b != 0.0, a / b, 0.0); }
-float3 prism_div(float3 a, float3 b) { return select(b != 0.0, a / b, 0.0); }
-float4 prism_div(float4 a, float4 b) { return select(b != 0.0, a / b, 0.0); }
+float2 prism_div(float2 a, float2 b) { return float2(prism_div(a.x, b.x), prism_div(a.y, b.y)); }
+float3 prism_div(float3 a, float3 b) { return float3(prism_div(a.x, b.x), prism_div(a.y, b.y), prism_div(a.z, b.z)); }
+float4 prism_div(float4 a, float4 b) { return float4(prism_div(a.x, b.x), prism_div(a.y, b.y), prism_div(a.z, b.z), prism_div(a.w, b.w)); }
+float prism_smooth(float v, float l, float h, float t) { return v >= h ? 1.0 : (v <= l ? 0.0 : t * t * (3.0 - 2.0 * t)); }
+float2 prism_smooth(float2 v, float2 l, float2 h, float2 t) { return float2(prism_smooth(v.x, l.x, h.x, t.x), prism_smooth(v.y, l.y, h.y, t.y)); }
+float3 prism_smooth(float3 v, float3 l, float3 h, float3 t) { return float3(prism_smooth(v.x, l.x, h.x, t.x), prism_smooth(v.y, l.y, h.y, t.y), prism_smooth(v.z, l.z, h.z, t.z)); }
+float4 prism_smooth(float4 v, float4 l, float4 h, float4 t) { return float4(prism_smooth(v.x, l.x, h.x, t.x), prism_smooth(v.y, l.y, h.y, t.y), prism_smooth(v.z, l.z, h.z, t.z), prism_smooth(v.w, l.w, h.w, t.w)); }
 float prism_pow(float a, float b) { return b != 0.0 ? pow(max(a, 0.0), b) : 1.0; }
-float2 prism_pow(float2 a, float2 b) { return select(b != 0.0, pow(max(a, 0.0), b), 1.0); }
-float3 prism_pow(float3 a, float3 b) { return select(b != 0.0, pow(max(a, 0.0), b), 1.0); }
-float4 prism_pow(float4 a, float4 b) { return select(b != 0.0, pow(max(a, 0.0), b), 1.0); }
+float2 prism_pow(float2 a, float2 b) { return float2(prism_pow(a.x, b.x), prism_pow(a.y, b.y)); }
+float3 prism_pow(float3 a, float3 b) { return float3(prism_pow(a.x, b.x), prism_pow(a.y, b.y), prism_pow(a.z, b.z)); }
+float4 prism_pow(float4 a, float4 b) { return float4(prism_pow(a.x, b.x), prism_pow(a.y, b.y), prism_pow(a.z, b.z), prism_pow(a.w, b.w)); }
 float2 prism_normalize(float2 v) { float l = length(v); return l > 0.0 ? v / l : 0.0; }
 float3 prism_normalize(float3 v) { float l = length(v); return l > 0.0 ? v / l : 0.0; }
 float4 prism_normalize(float4 v) { float l = length(v); return l > 0.0 ? v / l : 0.0; }
@@ -286,8 +290,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 				const std::string position = ValueName(i) + "_position";
 				out += "    " + std::string(HlslType(type)) + " " + position + " = prism_div(" + argument(0) + " - " +
 					argument(1) + ", " + argument(2) + " - " + argument(1) + ");\n";
-				expression = "select(" + argument(0) + " >= " + argument(2) + ", 1.0, select(" + argument(0) + " <= " +
-					argument(1) + ", 0.0, " + position + " * " + position + " * (3.0 - 2.0 * " + position + ")))";
+				expression = "prism_smooth(" + argument(0) + ", " + argument(1) + ", " + argument(2) + ", " + position + ")";
 				break;
 			}
 			case Op::REMAP:

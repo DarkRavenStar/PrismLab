@@ -257,8 +257,40 @@ namespace editor
 			RescanAssetFolders(panel);
 		}
 		ModelViewerRequest& request = panel.m_Request;
-    // Controls on the left, the picture takes the rest (a short dock tab still shows the picture).
-		ImGui::BeginChild("controls", ImVec2(CONTROLS_WIDTH, 0.0f));
+		// A narrow dock stacks the picture above the scrollable controls.
+		const ImVec2 available = ImGui::GetContentRegionAvail();
+		// Stacked only in a tall, narrow dock; otherwise the picture is at the left, at least as wide as the dock is high.
+		const bool stackControls = available.x < CONTROLS_WIDTH + 300.0f && available.y > available.x;
+		if (stackControls)
+		{
+			ImGui::BeginChild("picture", ImVec2(0.0f, available.y * 0.6f));
+		}
+		else
+		{
+			const f32 besideControls = available.x - CONTROLS_WIDTH - ImGui::GetStyle().ItemSpacing.x;
+			const f32 square = std::min(available.y, available.x * 0.45f);
+			ImGui::BeginChild("picture", ImVec2(std::max(besideControls, square), 0.0f));
+		}
+		if (panel.m_Texture != 0 && panel.m_TextureWidth != 0 && panel.m_TextureHeight != 0)
+		{
+			const ImVec2 pictureAvailable = ImGui::GetContentRegionAvail();
+			const f32 aspect = static_cast<f32>(panel.m_TextureWidth) / static_cast<f32>(panel.m_TextureHeight);
+			const f32 width = std::max(std::min(pictureAvailable.x, pictureAvailable.y * aspect), 1.0f);
+			const ImVec2 size(width, width / aspect);
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			ImGui::Image(ImTextureRef(static_cast<ImTextureID>(panel.m_Texture)), size);
+			ControlViewerCamera(panel, origin, size);
+		}
+		else
+		{
+			ImGui::TextDisabled("%s", panel.m_IsRendererAvailable ? "waiting for the first picture" : "no 3D picture: GPU or shaders unavailable");
+		}
+		ImGui::EndChild();
+		if (!stackControls)
+		{
+			ImGui::SameLine();
+		}
+		ImGui::BeginChild("controls", ImVec2(0.0f, 0.0f)); // the rest of the dock
 		ImGui::PushItemWidth(CONTROLS_ITEM_WIDTH);
 		bool folderEdited = ImGui::InputText("Model folder", panel.m_ModelFolder, ASSET_PATH_CAPACITY);
 		ui::ItemTooltip
@@ -333,26 +365,6 @@ namespace editor
 		}
 		ImGui::PopItemWidth();
 		ImGui::EndChild();
-		ImGui::SameLine();
-		if (panel.m_Texture != 0 && panel.m_TextureWidth != 0 && panel.m_TextureHeight != 0)
-		{
-			const ImVec2 available = ImGui::GetContentRegionAvail();
-			const f32 aspect = static_cast<f32>(panel.m_TextureWidth) / static_cast<f32>(panel.m_TextureHeight);
-			const f32 width = std::max(std::min(available.x, available.y * aspect), 64.0f);
-			const ImVec2 size(width, width / aspect);
-			const ImVec2 origin = ImGui::GetCursorScreenPos();
-			ImGui::Image(ImTextureRef(static_cast<ImTextureID>(panel.m_Texture)), size);
-			ControlViewerCamera(panel, origin, size);
-		}
-		else
-		{
-			ImGui::TextDisabled
-			(
-				panel.m_IsRendererAvailable
-					? "waiting for the first picture"
-					: "no 3D picture: it needs a GPU device and the compiled viewer shaders (see the log)"
-			);
-		}
 		ImGui::End();
 	}
 }  // namespace editor

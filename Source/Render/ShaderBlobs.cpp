@@ -33,6 +33,11 @@ namespace render
 		return true;
 	}
 
+	bool ReadPackagedPreviewShader(const char* fileName, std::vector<u8>& out)
+	{
+		return ReadShaderBlob("preview_cache", fileName, out);
+	}
+
 	bool ReadShaderBlobForBackend(
 		const char* directory,
 		const char* shader,

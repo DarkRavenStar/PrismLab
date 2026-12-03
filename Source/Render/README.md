@@ -899,7 +899,7 @@ The renderer has these limits:
 - The editor draws the model viewer, the stress view and the material preview one after another on its one GPU device, each in frames of its own, and shows their pictures by reading them back to the CPU.
 - Native Vulkan and SDL GPU share one device file that branches on the backend call by call.
 - Textures are compressed on the CPU.
-- A rollover of the frame-data ring does not submit the recorded work at once: the next pass that begins submits it, waits and frees the replaced rings. One pass that needs more than two rollovers (`MAX_FRAME_DATA_ROLLOVERS`) loses its later uniform pushes, and `EndFrame` returns false.
+- A rollover of the frame-data ring does not submit the recorded work at once: the next pass that begins submits it, waits and frees the replaced rings. One pass that needs more than four rollovers (`MAX_FRAME_DATA_ROLLOVERS`) loses its later uniform pushes, and `EndFrame` returns false.
 - The model viewer stores texture coordinates as half floats: from 32 upwards the step is 1/32 of a texture repeat or coarser, so widely tiled textures shift.
 - The model viewer draws opaque surfaces front to back, single-sided before double-sided; what the extra material binds of that order cost is not measured.
 
