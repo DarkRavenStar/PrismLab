@@ -50,7 +50,8 @@ namespace render
 		std::span<const ViewerDraw> draws,
 		std::span<const ViewerMaterial> materials,
 		bool usesGraphMaterial,
-		core::Vec3 eye
+		core::Vec3 eye,
+		const core::Frustum* frustum
 	)
 	{
 		lists.m_OpaqueDraws.clear();
@@ -66,6 +67,14 @@ namespace render
 			const ViewerDraw& draw = draws[i];
 			lists.m_DrawCenters[i] = draw.m_WorldCenter;
 			if (!draw.m_IsVisible || draw.m_IndexCount == 0)
+			{
+				continue;
+			}
+			if (frustum != nullptr && !core::IsSphereInFrustum
+				(
+					*frustum,
+					{ draw.m_WorldCenter, draw.m_LocalRadius * draw.m_WorldScale }
+				))
 			{
 				continue;
 			}

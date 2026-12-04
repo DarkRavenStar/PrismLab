@@ -73,12 +73,13 @@ namespace
 		const std::vector<ViewerDraw>& draws,
 		const std::vector<ViewerMaterial>& materials,
 		bool usesGraphMaterial,
-		core::Vec3 eye
+		core::Vec3 eye,
+		const core::Frustum* frustum = nullptr
 	)
 	{
 		g_HeapCounter.m_Count.store(0);
 		g_HeapCounter.m_IsCounting.store(true);
-		BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye);
+		BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye, frustum);
 		g_HeapCounter.m_IsCounting.store(false);
 		return g_HeapCounter.m_Count.load();
 	}
@@ -250,6 +251,42 @@ TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 	// A graph material has one pipeline for every surface: the distance alone orders the draws.
 	BuildViewerDrawListsSystem(lists, draws, materials, true, { 0.0f, 0.0f, 0.0f });
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 4, 1, 2, 5, 0, 3 }));
+}
+
+TEST_CASE("ViewerDrawListsCullCameraSpheresWithoutAffectingShadowVisibility")
+{
+	const std::vector<ViewerMaterial> materials = MakeMaterials();
+	std::vector<ViewerDraw> draws =
+	{
+		MakeDraw(OPAQUE_MATERIAL, 0.0f),
+		MakeDraw(BLEND_MATERIAL, 12.0f),
+		MakeDraw(MASKED_MATERIAL, -12.0f),
+		MakeDraw(BLEND_MATERIAL, 11.0f),
+	};
+	draws[2].m_LocalRadius = 1.0f;
+	draws[2].m_WorldScale = 3.0f;
+	draws[3].m_LocalRadius = 1.0f;
+	core::Frustum frustum = {};
+	for (u32 plane = 0; plane < 6; ++plane)
+	{
+		frustum.m_Planes[plane][plane / 2] = (plane & 1u) != 0 ? -1.0f : 1.0f;
+		frustum.m_Planes[plane][3] = 10.0f;
+	}
+
+	ViewerDrawLists lists;
+	BuildViewerDrawListsSystem(lists, draws, materials, false, {}, &frustum);
+	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 0, 2 }));
+	CHECK((lists.m_BlendDraws == std::vector<u32>{ 3 }));
+	CHECK(draws[1].m_IsVisible);
+	BuildViewerDrawListsSystem(lists, draws, materials, true, {}, &frustum);
+	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 0, 3, 2 }));
+	CHECK(lists.m_BlendDraws.empty());
+	CHECK(BuildAndCountAllocations(lists, draws, materials, false, {}, &frustum) == 0);
+
+	frustum.m_Planes[4][3] = -20.0f;
+	BuildViewerDrawListsSystem(lists, draws, materials, false, {}, &frustum);
+	CHECK(lists.m_OpaqueDraws.empty());
+	CHECK(lists.m_BlendDraws.empty());
 }
 
 TEST_CASE("ViewerBoundsKeepAnUnmovedSceneExactly")

@@ -873,6 +873,54 @@ TEST_CASE("JobsEveryWakeTypeRunsBurstsAfterSleep")
 	}
 }
 
+#if JOBS_HAS_FIBERS
+namespace
+{
+	struct FiberSwitchTestState
+	{
+		jobs::fiber::FiberContext* m_Thread = nullptr;
+		jobs::fiber::FiberContext* m_Fiber = nullptr;
+		u32 m_Round = 0;
+		bool m_StackPreserved = true;
+	};
+
+	void FiberSwitchTestEntry(void* argument)
+	{
+		FiberSwitchTestState& state = *static_cast<FiberSwitchTestState*>(argument);
+		u32 stackValue = 0;
+		for (;;)
+		{
+			++state.m_Round;
+			jobs::fiber::SwitchFiber(state.m_Fiber, state.m_Thread);
+			state.m_StackPreserved = state.m_StackPreserved && stackValue + 1 == state.m_Round;
+			++stackValue;
+		}
+	}
+}
+
+TEST_CASE("JobsFiberSwitchPreservesStackAcrossResumes")
+{
+	FiberSwitchTestState state;
+	state.m_Thread = jobs::fiber::AcquireThreadFiber(core::HeapAllocator());
+	REQUIRE(state.m_Thread != nullptr);
+	state.m_Fiber = jobs::fiber::CreateFiberContext(core::HeapAllocator(), 128 * 1024, FiberSwitchTestEntry, &state);
+	if (state.m_Fiber == nullptr)
+	{
+		jobs::fiber::ReleaseThreadFiber(state.m_Thread);
+		FAIL("Could not create fiber");
+		return;
+	}
+	for (u32 round = 1; round <= 4; ++round)
+	{
+		jobs::fiber::SwitchFiber(state.m_Thread, state.m_Fiber);
+		CHECK(state.m_Round == round);
+		CHECK(state.m_StackPreserved);
+	}
+	jobs::fiber::DestroyFiberContext(state.m_Fiber);
+	jobs::fiber::ReleaseThreadFiber(state.m_Thread);
+}
+#endif
+
 // ---- Fiber wait (JobWaitType::SUSPEND_FIBER, benchmark set only) ------------------------------------------------------
 #if JOBS_ENABLE_VARIANTS
 // The counter handshake (COUNTER_WAITER_BIT) must leave every counter clean, the pool limit must fall back to

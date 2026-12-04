@@ -51,8 +51,9 @@ struct MaterialConstants
     float4 emissiveCutoff;  // rgb emissive factor x strength, w alpha cutoff (negative = no alpha test)
     float4 dielectric;  // x reflectance at normal incidence (from the IOR), y specular factor, z 1 = BLEND (write alpha), w feature bits (a uint)
     float4 specularColor;  // rgb
-    float4 clearcoat;  // x factor, y roughness, z normal scale
-    float4 uvTransform[PBR_TEXTURE_SLOT_COUNT * 2];  // per slot: (m0, m1, m3, m4), then (tx, ty, UV set, unused)
+    float4 clearcoat;  // x factor, y roughness, z normal scale, w UV set bits (a uint)
+    float4 uvMatrix[PBR_TEXTURE_SLOT_COUNT];  // per slot: (m0, m1, m3, m4)
+    float4 uvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2];  // two (tx, ty) pairs per float4
 };
 
 [[vk::binding(0, 1)]] ConstantBuffer<ViewConstantsVertex> g_View : register(b0, space1);
@@ -107,10 +108,11 @@ struct VertexOutput
 // UV of a material texture slot: the slot's UV set, then its KHR_texture_transform (a 2 x 3 matrix, identity by default).
 float2 SlotUv(uint slot, float2 uv0, float2 uv1)
 {
-    const float4 matrixRows = g_Material.uvTransform[slot * 2];
-    const float4 translationSet = g_Material.uvTransform[slot * 2 + 1];
-    const float2 uv = translationSet.z > 0.5 ? uv1 : uv0;
-    return float2(dot(matrixRows.xy, uv), dot(matrixRows.zw, uv)) + translationSet.xy;
+    const float4 matrixRows = g_Material.uvMatrix[slot];
+    const float4 translations = g_Material.uvTranslation[slot / 2];
+    const float2 translation = (slot & 1) == 0 ? translations.xy : translations.zw;
+    const float2 uv = (asuint(g_Material.clearcoat.w) & (1u << slot)) != 0 ? uv1 : uv0;
+    return float2(dot(matrixRows.xy, uv), dot(matrixRows.zw, uv)) + translation;
 }
 
 // The unit direction of an octahedral code (EncodeOctahedral in PackedVertex.h): the corners of the square [-1, 1]^2 fold
@@ -207,9 +209,8 @@ float3 PerturbedNormalFromTangent(float3 geometricNormal, float4 worldTangent, b
 // a rotation or scale that would turn the frame; otherwise the frame comes from the screen-space derivatives of the transformed UV.
 bool CanUseVertexTangent(uint slot, float4 worldTangent)
 {
-    const float4 matrixRows = g_Material.uvTransform[slot * 2];
-    const float4 translationSet = g_Material.uvTransform[slot * 2 + 1];
-    const bool isPlain = translationSet.z < 0.5 && abs(matrixRows.x - 1.0) < 1e-4 && abs(matrixRows.w - 1.0) < 1e-4 && abs(matrixRows.y) < 1e-4 && abs(matrixRows.z) < 1e-4;
+    const float4 matrixRows = g_Material.uvMatrix[slot];
+    const bool isPlain = (asuint(g_Material.clearcoat.w) & (1u << slot)) == 0 && abs(matrixRows.x - 1.0) < 1e-4 && abs(matrixRows.w - 1.0) < 1e-4 && abs(matrixRows.y) < 1e-4 && abs(matrixRows.z) < 1e-4;
     return isPlain && dot(worldTangent.xyz, worldTangent.xyz) > 0.25;
 }
 

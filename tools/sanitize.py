@@ -6,9 +6,8 @@ Presets (CMakePresets.json, flags in cmake/Sanitizers.cmake): msvc-asan (Windows
 linux-clang-asan-ubsan and linux-clang-tsan (clang inside the WSL distribution the Linux presets use).
 Per preset: configure, build, then `ctest -L <label> --no-tests=error` once for stress and once for fuzz (labels set by
 engine_add_tests(... LABELS)). One run per label: the MSVC preset runs through cmd, which reads a `|` in a pattern as a pipe.
-Fibers: ASan and TSan need __sanitizer_start_switch_fiber / __tsan_switch_to_fiber annotations around stack switches, which
-Engine/Jobs does not have yet, so a sanitizer build defines PRISMLAB_SANITIZE_BUILD and JobWaitType::SUSPEND_FIBER runs as HELP
-(Engine/Jobs/Fiber.h). Nothing is excluded by name. If EXCLUDED_TESTS is ever set again, the run first checks that the pattern
+Fibers run under sanitizers on supported POSIX backends; Windows ASan uses HELP (Engine/Jobs/Fiber.h).
+Nothing is excluded by name. If EXCLUDED_TESTS is ever set again, the run first checks that the pattern
 matches at least one test (`ctest -N -R`) and FAILS when it matches none: an exclusion that does nothing must not be printed as done.
 `--selftest` checks that rule.
 A preset whose toolchain is missing FAILS unless --allow-missing. Every command has a time limit. Not part of
@@ -93,7 +92,7 @@ def run_preset(toolchains, preset, log_dir):
             code, listing = toolchains.invoke(preset, ["ctest", "--preset", preset, "-N"], ROOT, info, STEP_TIMEOUT_SECONDS["configure"])
             if code != 0 or not exclusion_matches(listing, EXCLUDED_TESTS):
                 return False, f"{preset:<24}FAIL: the exclusion '{EXCLUDED_TESTS}' matches no test, so it would exclude nothing"
-    excluded = f", excluded: {EXCLUDED_TESTS}" if EXCLUDED_TESTS else ", nothing excluded (SUSPEND_FIBER runs as HELP)"
+    excluded = f", excluded: {EXCLUDED_TESTS}" if EXCLUDED_TESTS else ", nothing excluded"
     return True, f"{preset:<24}PASS (ctest labels {', '.join(SANITIZER_LABELS)}{excluded})"
 
 

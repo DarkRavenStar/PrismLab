@@ -9,6 +9,13 @@
 #include <cstdint>
 #include <cstdlib>
 
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+#include "sanitizer/common_interface_defs.h"
+#endif
+#if defined(PRISMLAB_THREAD_SANITIZER_BUILD)
+#include "sanitizer/tsan_interface.h"
+#endif
+
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -91,7 +98,24 @@ namespace jobs::fiber
 #endif
 		FiberEntry m_Entry = nullptr;
 		void* m_Argument = nullptr;
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+		const void* m_StackBottom = nullptr;
+		std::size_t m_StackSize = 0;
+#endif
+#if defined(PRISMLAB_THREAD_SANITIZER_BUILD)
+		void* m_ThreadSanitizerFiber = nullptr;
+#endif
 	};
+
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+	thread_local FiberContext* g_PreviousFiber = nullptr;
+
+	void FinishSanitizerSwitch()
+	{
+		FiberContext* previous = g_PreviousFiber;
+		__sanitizer_finish_switch_fiber(nullptr, &previous->m_StackBottom, &previous->m_StackSize);
+	}
+#endif
 
 	FiberContext* AcquireThreadFiber(core::Allocator allocator)
 	{
@@ -102,6 +126,9 @@ namespace jobs::fiber
 		}
 
 		context->m_Allocator = allocator;
+#if defined(PRISMLAB_THREAD_SANITIZER_BUILD)
+		context->m_ThreadSanitizerFiber = __tsan_get_current_fiber();
+#endif
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 		if (IsThreadAFiber())
 		{
@@ -209,11 +236,22 @@ namespace jobs::fiber
 			static_cast<int>(static_cast<u32>(static_cast<u64>(address) >> 32))
 		);
 #endif
+		// The stack mapping excludes the guard page.
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+		context->m_StackBottom = context->m_StackMapping.m_Usable;
+		context->m_StackSize = static_cast<std::size_t>(context->m_StackMapping.m_UsableSize);
+#endif
+#if defined(PRISMLAB_THREAD_SANITIZER_BUILD)
+		context->m_ThreadSanitizerFiber = __tsan_create_fiber(0);
+#endif
 		return context;
 	}
 
 	void DestroyFiberContext(FiberContext* context)
 	{
+#if defined(PRISMLAB_THREAD_SANITIZER_BUILD)
+		__tsan_destroy_fiber(context->m_ThreadSanitizerFiber);
+#endif
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 		DeleteFiber(context->m_Handle);
 #else
@@ -224,6 +262,14 @@ namespace jobs::fiber
 
 	void SwitchFiber(FiberContext* from, FiberContext* to)
 	{
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+		// Fibers may be destroyed while suspended, so do not retain ASan fake stacks across switches.
+		g_PreviousFiber = from;
+		__sanitizer_start_switch_fiber(nullptr, to->m_StackBottom, to->m_StackSize);
+#endif
+#if defined(PRISMLAB_THREAD_SANITIZER_BUILD)
+		__tsan_switch_to_fiber(to->m_ThreadSanitizerFiber, __tsan_switch_to_fiber_no_sync);
+#endif
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 		MARK_UNUSED(from); // Windows remembers the running fiber itself
 		SwitchToFiber(to->m_Handle);
@@ -231,6 +277,9 @@ namespace jobs::fiber
 		JobsFiberSwitch(&from->m_StackPointer, to->m_StackPointer);
 #else
 		swapcontext(&from->m_Context, &to->m_Context);
+#endif
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+		FinishSanitizerSwitch();
 #endif
 	}
 
@@ -257,6 +306,9 @@ namespace
 #elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT
 	void RunFiberEntry(int lowBits, int highBits)
 	{
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+		jobs::fiber::FinishSanitizerSwitch();
+#endif
 		const std::uintptr_t address = static_cast<std::uintptr_t>
 		(
 			(static_cast<u64>(static_cast<u32>(highBits)) << 32) | static_cast<u32>(lowBits)
@@ -272,6 +324,9 @@ namespace
 // there would be no frame to return to, so stop the process instead of running off the stack.
 extern "C" void JobsFiberStart(void* context)
 {
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+	jobs::fiber::FinishSanitizerSwitch();
+#endif
 	const jobs::fiber::FiberContext* fiberContext = static_cast<const jobs::fiber::FiberContext*>(context);
 	fiberContext->m_Entry(fiberContext->m_Argument);
 	std::abort();

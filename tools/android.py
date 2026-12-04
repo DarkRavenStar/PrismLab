@@ -462,6 +462,20 @@ RENDER_GOLDENS = (  # (golden file, tool option that renders and compares it)
 RENDER_LOG_DIR = ROOT / "build" / "android-render"
 DEVICE_TRANSFER_DIR = "/data/local/tmp/prismlab-transfer"  # adb can write here and run-as can read it
 APP_START_GRACE_SECONDS = 15  # the app has its process well before this; afterwards a missing process means it crashed
+RENDER_TIMEOUT_SECONDS = 120
+SWIFTSHADER_RENDER_TIMEOUT_SECONDS = 300
+
+
+def clear_render_outputs():
+    """Remove artifacts from previous render sessions, keeping the compiled shader directory."""
+    RENDER_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    for pattern in ("run-*.txt", "android-*.png", "emulator.log", "vkjson.txt", "logcat.txt", "report.txt"):
+        for path in RENDER_LOG_DIR.glob(pattern):
+            path.unlink()
+
+
+def render_timeout_seconds(gpu):
+    return SWIFTSHADER_RENDER_TIMEOUT_SECONDS if "swiftshader" in gpu.lower() else RENDER_TIMEOUT_SECONDS
 
 
 def push_to_app(found, serial, local_dir, remote_name):
@@ -488,11 +502,13 @@ def push_to_app(found, serial, local_dir, remote_name):
         raise SystemExit(f"android.py: wrong size in the app after the copy: {', '.join(wrong[:8])}")
 
 
-def render_app_run(found, serial, name, arguments, timeout=120):
+def render_app_run(found, serial, name, arguments, timeout=RENDER_TIMEOUT_SECONDS):
     """Starts the render app with the tool's command line, waits for its output file to end with EXIT=<code>, pulls the file.
     Returns (exit code or None, text)."""
     adb(found, serial, "shell", "am", "force-stop", PACKAGE)
-    adb(found, serial, "shell", "run-as", PACKAGE, "rm", "-f", f"{INTERNAL_DIR}/{name}.txt")
+    code, out = adb(found, serial, "shell", "run-as", PACKAGE, "rm", "-f", f"{INTERNAL_DIR}/{name}.txt")
+    if code != 0:
+        return None, "output cleanup failed: " + out.strip()
     command = f"{arguments} --stdout-file {INTERNAL_DIR}/{name}.txt"
     code, out = adb(found, serial, "shell", "am", "start", "-n", f"{PACKAGE}/{ACTIVITY}", "--es", "args", f"'{command}'")
     if code != 0 or "Error" in out:
@@ -528,6 +544,9 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
             raise SystemExit(f"android.py: --skip-build but no APK at {apk}")
     else:
         apk = build_apk(abi, found, render_app=True)
+    if emulator_serial(found):
+        raise SystemExit("android.py: an emulator is already running; stop it first (this run starts and stops its own)")
+    clear_render_outputs()
     # Gradle builds only the native libraries, so the shaders (HLSL -> SPIR-V with DXC) are compiled here, as for the desktop build.
     shaders = RENDER_LOG_DIR / "shaders"
     shaders.mkdir(parents=True, exist_ok=True)
@@ -541,8 +560,6 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
                            ROOT, environment(found), "render-shaders.log")
     if code != 0 or not any(shaders.glob("*.spv")):
         raise SystemExit("android.py: shader compilation failed or DXC is missing: " + out[-800:])
-    if emulator_serial(found):
-        raise SystemExit("android.py: an emulator is already running; stop it first (this run starts and stops its own)")
     RENDER_LOG_DIR.mkdir(parents=True, exist_ok=True)
     port = next_emulator_port(found)
     emulator_log = open(RENDER_LOG_DIR / "emulator.log", "w", encoding="utf-8")
@@ -572,7 +589,9 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         code, out = adb(found, serial, "install", "-r", str(apk), timeout=180)
         if code != 0 or "Success" not in out:
             raise SystemExit("android.py: install failed: " + out.strip())
-        adb(found, serial, "shell", "run-as", PACKAGE, "sh", "-c", f"'rm -rf {INTERNAL_DIR}/out && mkdir -p {INTERNAL_DIR}/out'")
+        code, out = adb(found, serial, "shell", "run-as", PACKAGE, "sh", "-c", f"'rm -rf {INTERNAL_DIR}/out && mkdir -p {INTERNAL_DIR}/out'")
+        if code != 0:
+            raise SystemExit("android.py: render output cleanup failed: " + out.strip())
         push_to_app(found, serial, shaders, "shaders")
         push_to_app(found, serial, ROOT / "Source" / "Render" / "Tests" / "Golden", "golden")
         base = f"--backend {backend} --shaders {INTERNAL_DIR}/shaders"
@@ -580,8 +599,9 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         for golden, option in RENDER_GOLDENS:
             runs.append((golden, f"{option} {INTERNAL_DIR}/golden/{golden} {base} --actual-dir {INTERNAL_DIR}/out"))
         ok = True
+        render_timeout = render_timeout_seconds(gpu)
         for name, arguments in runs:
-            exit_code, text = render_app_run(found, serial, name, arguments)
+            exit_code, text = render_app_run(found, serial, name, arguments, timeout=render_timeout)
             report.append(f"{name}: exit {exit_code}")
             report += ["    " + line for line in text.strip().splitlines() if "EXIT=" not in line][:12]
             ok = ok and exit_code == 0

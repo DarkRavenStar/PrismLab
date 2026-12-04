@@ -59,16 +59,18 @@ namespace render
 		// stored in the float)
 		f32 m_Dielectric[4];
 		f32 m_SpecularColor[4]; // rgb
-		f32 m_Clearcoat[4]; // factor, roughness, normal scale, unused
-		f32 m_UvTransform[PBR_TEXTURE_SLOT_COUNT * 2][4]; // per slot: (m0, m1, m3, m4) then (tx, ty, UV set, unused)
+		f32 m_Clearcoat[4]; // factor, roughness, normal scale, UV set bits stored as a float
+		f32 m_UvMatrix[PBR_TEXTURE_SLOT_COUNT][4]; // per slot: (m0, m1, m3, m4)
+		f32 m_UvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2][4]; // two (tx, ty) pairs per float4
 	};
 	static_assert(offsetof(PbrMaterialConstants, m_MetalRoughNormalOcclusion) == 16);
 	static_assert(offsetof(PbrMaterialConstants, m_EmissiveCutoff) == 32);
 	static_assert(offsetof(PbrMaterialConstants, m_Dielectric) == 48);
 	static_assert(offsetof(PbrMaterialConstants, m_SpecularColor) == 64);
 	static_assert(offsetof(PbrMaterialConstants, m_Clearcoat) == 80);
-	static_assert(offsetof(PbrMaterialConstants, m_UvTransform) == 96);
-	static_assert(sizeof(PbrMaterialConstants) == 96 + PBR_TEXTURE_SLOT_COUNT * 2 * 16);
+	static_assert(offsetof(PbrMaterialConstants, m_UvMatrix) == 96);
+	static_assert(offsetof(PbrMaterialConstants, m_UvTranslation) == 256);
+	static_assert(sizeof(PbrMaterialConstants) == 336);
 
 	// The texture of `slot` in `material`.
 	const ModelTextureSlot& PbrSlotOf(const ModelMaterial& material, u32 slot);

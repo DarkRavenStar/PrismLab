@@ -3,8 +3,10 @@
 #include <cmath>
 
 #include "doctest/doctest.h"
+#include "imgui.h"
 
 #include "Editor/TouchGestures.h"
+#include "Editor/Workspace.h"
 
 using namespace editor;
 
@@ -87,4 +89,18 @@ TEST_CASE("TouchMovementAndSecondFingerCancelLongPress")
 	const TouchResult gesture = UpdateTouch(gestureState, 2, TouchPhase::DOWN, 50.0f, 0.0f, 200);
 	CHECK(gesture.m_HasGestureStarted);
 	CHECK_FALSE(UpdateTouchTime(gestureState, 100 + TOUCH_LONG_PRESS_MILLISECONDS).m_HasLongPressStarted);
+}
+
+TEST_CASE("LongPressRequestsCancelOnBothWorkspaceCanvases")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	Workspace workspace;
+	TouchState state;
+	UpdateTouch(state, 1, TouchPhase::DOWN, 20.0f, 30.0f, 100);
+	const TouchResult result = UpdateTouchTime(state, 100 + TOUCH_LONG_PRESS_MILLISECONDS);
+	REQUIRE(result.m_HasLongPressStarted);
+	RequestWorkspaceDragCancel(workspace);
+	CHECK(workspace.m_Canvas.m_DragCancelFrame == ImGui::GetFrameCount());
+	CHECK(workspace.m_FrameGraphPanel.m_Canvas.m_DragCancelFrame == ImGui::GetFrameCount());
+	ImGui::DestroyContext(context);
 }

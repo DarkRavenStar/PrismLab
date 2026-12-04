@@ -10,7 +10,7 @@ This is a source-based starting inventory, not proof that every editor feature w
 
 ### ModelViewerPanel.cpp
 
-- [ ] `InvisibleButton` `##picture_camera` (line 103): none
+- [x] `InvisibleButton` `##picture_camera` (line 103): `ModelViewerPictureDragOrbitsAndKeepsTheWindow`, `ModelViewerPictureWheelZoomsWithoutScrolling`, `ModelViewerPictureDoubleClickGoesBackToTheFirstView`
 - [ ] `Checkbox` `Use the model's lights` (line 134): none
 - [ ] `Checkbox` `##enabled` (line 142): none
 - [ ] `Combo` `Type` (line 150): none
@@ -147,9 +147,9 @@ These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also re
 - [ ] Graph: Delete ? Delete the selected link, frames or nodes: node covered by `graph: Delete removes the selected node` (SelfTest.cpp); links and frames remain uncovered.
 - [ ] Graph: Ctrl+Backspace ? Delete and reconnect, like Ctrl+Delete: none
 - [x] Graph: Ctrl+D ? Duplicate the selected nodes: `graph: Ctrl+D duplicates the selected node` (SelfTest.cpp)
-- [ ] Graph: Middle drag, Space+drag, right drag ? Pan the view: none
+- [x] Graph: Middle drag, Space+drag, right drag ? Pan the view: `UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu`
 - [x] Graph: Wheel ? Zoom: `wheel zooms at the cursor (the world point under it stays put)` (SelfTest.cpp)
-- [ ] Graph: Two-finger scroll ? Pan the view: none
+- [x] Graph: Two-finger scroll ? Pan the view: `UiATouchpadScrollPansBothAxesAndKeepsTheZoom` (wheel-pan input)
 - [ ] Graph: Touchpad pinch ? Zoom around the pointer: none
 - [ ] Graph: Click or drag the minimap ? Move the view: none
 - [ ] Graph: Click ? Select a node, a frame or a link: none
@@ -160,11 +160,11 @@ These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also re
 - [x] Graph: Shift, Ctrl or Alt+box ? Add to, invert or remove from the selection: `Shift+drag adds the box to the selection; Ctrl+drag inverts the selection of what the box covers; Alt+drag removes the box from the selection` (SelfTest.cpp)
 - [ ] Graph: Drag a node ? Move; onto a link to put it in: none
 - [ ] Graph: Ctrl while moving ? Snap to the grid: none
-- [ ] Graph: Alt while moving ? Do not put the node into a link: none
+- [x] Graph: Alt while moving ? Do not put the node into a link: `UiAltHeldDuringANodeDragOnlyMovesTheNode`, `UiAltLetGoDuringANodeDragBringsTheInsertBack`
 - [x] Graph: Drag a socket ? Make a link: `dragging output to input connects compatible sockets` (SelfTest.cpp)
-- [ ] Graph: Alt+click a link or socket ? Remove its links: none
-- [ ] Graph: Escape or right click ? Cancel a left drag: none
-- [ ] Graph: Right click ? Context menu; on a value field, reset it: none
+- [x] Graph: Alt+click a link or socket ? Remove its links: `UiAnAltClickOnALinkRemovesIt`, `UiAnAltClickOnASocketRemovesAllItsLinksInOneFrame`
+- [x] Graph: Escape or right click ? Cancel a left drag: `UiEscapeCancelsANodeDrag`, `UiRightClickCancelsANodeDragAndOpensNoMenu`
+- [ ] Graph: Right click ? Context menu; on a value field, reset it: empty canvas request covered by `UiRightClickOnEmptyCanvasOpensAContextMenuWithoutPanning`; value-field reset covered by `right-click on a field resets it from the menu` (SelfTest.cpp).
 - [ ] Graph: Double-click empty space ? Add a node: none
 - [x] Graph: Click a switch or colour ? Switch it, or open the colour picker: `clicking a bool field toggles it, undo restores; clicking a colour field opens the picker that changes the colour` (SelfTest.cpp)
 - [x] Outliner: Ctrl+click ? Add or remove a node: `outliner: ctrl-click adds a row to the selection` (SelfTest.cpp)

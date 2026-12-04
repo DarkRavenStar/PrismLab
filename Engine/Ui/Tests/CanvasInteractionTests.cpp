@@ -150,6 +150,7 @@ namespace
 			m_ContextMenuCount += m_Events.m_IsContextMenuRequested ? 1 : 0;
 			if (m_Events.m_IsContextMenuRequested)
 			{
+				m_ContextMenuNode = m_Events.m_ContextMenuNode;
 				m_ContextMenuSocket = m_Events.m_ContextMenuSocket;
 				m_ContextMenuComponent = m_Events.m_ContextMenuComponent;
 			}
@@ -239,6 +240,7 @@ namespace
 		u32 m_MovedNodeCount = 0; // over all frames
 		ui::Vec2 m_MoveDelta; // of the last reported move
 		u32 m_ContextMenuCount = 0;
+		u32 m_ContextMenuNode = ui::INVALID_INDEX;
 		u32 m_ContextMenuSocket = ui::INVALID_INDEX; // of the last request
 		u32 m_ContextMenuComponent = 0;
 		u32 m_ChangedLinkCount = 0; // links added, removed and moved
@@ -495,6 +497,28 @@ TEST_CASE("UiRightClickCancelsANodeDragAndOpensNoMenu")
 	CHECK(canvas.m_ContextMenuCount == 0);
 }
 
+TEST_CASE("UiLongPressCancelsTheLeftDragAndOpensTheContextMenu")
+{
+	HeadlessCanvas canvas;
+	canvas.MoveMouse(canvas.HeaderPoint(SOURCE_NODE));
+	canvas.SetButton(LEFT_BUTTON, true);
+	REQUIRE(canvas.m_State.m_DragType == ui::DragType::MOVE);
+
+	ui::RequestDragCancel(canvas.m_State);
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddMouseButtonEvent(LEFT_BUTTON, false);
+	io.AddMouseButtonEvent(RIGHT_BUTTON, true);
+	io.AddMouseButtonEvent(RIGHT_BUTTON, false);
+	for (i32 frame = 0; frame <= ui::DRAG_CANCEL_SETTLE_FRAMES + 2; ++frame)
+	{
+		canvas.DrawFrame();
+	}
+
+	CHECK(canvas.m_MovedNodeCount == 0);
+	CHECK(canvas.m_ContextMenuCount == 1);
+	CHECK(canvas.m_ContextMenuNode == SOURCE_NODE);
+}
+
 TEST_CASE("UiEscapeDuringABoxSelectRestoresTheSelection")
 {
 	HeadlessCanvas canvas;
@@ -553,6 +577,61 @@ TEST_CASE("UiATouchpadScrollPansBothAxesAndKeepsTheZoom")
 	CHECK(canvas.m_State.m_View.m_Zoom == before.m_Zoom);
 	CHECK(canvas.m_State.m_View.m_Pan.x < before.m_Pan.x);
 	CHECK(canvas.m_State.m_View.m_Pan.y < before.m_Pan.y);
+}
+
+TEST_CASE("UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu")
+{
+	HeadlessCanvas canvas;
+	int button = ImGuiMouseButton_Middle;
+	bool isSpaceHeld = false;
+	SUBCASE("middle button")
+	{
+		button = ImGuiMouseButton_Middle;
+	}
+	SUBCASE("space and left button")
+	{
+		button = ImGuiMouseButton_Left;
+		isSpaceHeld = true;
+	}
+	SUBCASE("right button")
+	{
+		button = ImGuiMouseButton_Right;
+	}
+
+	const ui::Vec2 start = canvas.ScreenPoint({ -50.0f, -50.0f });
+	canvas.MoveMouse(start);
+	if (isSpaceHeld)
+	{
+		canvas.SetKey(ImGuiKey_Space, true);
+	}
+	const ui::View before = canvas.m_State.m_View;
+	canvas.SetButton(button, true);
+	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, DRAG_PIXELS });
+	canvas.SetButton(button, false);
+	if (isSpaceHeld)
+	{
+		canvas.SetKey(ImGuiKey_Space, false);
+	}
+
+	CHECK(canvas.m_State.m_View.m_Zoom == before.m_Zoom);
+	CHECK(std::fabs(canvas.m_State.m_View.m_Pan.x - (before.m_Pan.x - DRAG_PIXELS)) < WORLD_TOLERANCE);
+	CHECK(std::fabs(canvas.m_State.m_View.m_Pan.y - (before.m_Pan.y - DRAG_PIXELS)) < WORLD_TOLERANCE);
+	CHECK(canvas.m_State.m_DragType == ui::DragType::NONE);
+	CHECK(canvas.m_ContextMenuCount == 0);
+	CHECK(canvas.m_MovedNodeCount == 0);
+}
+
+TEST_CASE("UiRightClickOnEmptyCanvasOpensAContextMenuWithoutPanning")
+{
+	HeadlessCanvas canvas;
+	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	const ui::View before = canvas.m_State.m_View;
+	canvas.SetButton(ImGuiMouseButton_Right, true);
+	canvas.SetButton(ImGuiMouseButton_Right, false);
+
+	CHECK(canvas.m_ContextMenuCount == 1);
+	CHECK(canvas.m_State.m_View.m_Pan == before.m_Pan);
+	CHECK(canvas.m_State.m_View.m_Zoom == before.m_Zoom);
 }
 
 TEST_CASE("UiZoomingDuringABoxSelectKeepsItsAnchor")

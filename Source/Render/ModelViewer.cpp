@@ -1480,7 +1480,16 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		}
 
 		const f64 drawListStart = GetTimeInSeconds();
-		BuildViewerDrawListsSystem(viewer.m_DrawLists, viewer.m_Draws, viewer.m_Materials, usesGraphMaterial, eye);
+		const core::Frustum cameraFrustum = core::ExtractFrustum(viewProjection);
+		BuildViewerDrawListsSystem
+		(
+			viewer.m_DrawLists,
+			viewer.m_Draws,
+			viewer.m_Materials,
+			usesGraphMaterial,
+			eye,
+			&cameraFrustum
+		);
 		cost.m_DrawListMs = GetMilliseconds(drawListStart, GetTimeInSeconds());
 
 		// Pixels one world unit covers at distance 1, for the level of detail choice.

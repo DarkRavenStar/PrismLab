@@ -182,6 +182,8 @@ namespace editor
 	void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine);
 	// Submits every panel for one ImGui frame. `framesPerSecond` is shown in the status bar.
 	void DrawWorkspace(Workspace& workspace, f32 framesPerSecond);
+	// Cancel a touch drag before its synthesized release reaches either canvas.
+	void RequestWorkspaceDragCancel(Workspace& workspace);
 	// False (and the open document stays) when no scene has that name.
 	bool LoadScene(Workspace& workspace, const char* name);
 	// Puts `document` in place of the open one and drops everything that refers to the old one by index (selection,

@@ -250,15 +250,15 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	// Slot 0 is the base colour: matrix rows, then translation and the UV set flag.
 	CHECK
 	(
-		(Near(cutout.m_UvTransform[0][0], std::cos(0.5f) * 2.0f) &&
-		 Near(cutout.m_UvTransform[0][1], std::sin(0.5f) * 3.0f))
+		(Near(cutout.m_UvMatrix[0][0], std::cos(0.5f) * 2.0f) &&
+		 Near(cutout.m_UvMatrix[0][1], std::sin(0.5f) * 3.0f))
 	);
 	CHECK
 	(
-		(Near(cutout.m_UvTransform[1][0], 0.1f) && Near(cutout.m_UvTransform[1][1], 0.2f) &&
-		 cutout.m_UvTransform[1][2] == 1.0f)
+		(Near(cutout.m_UvTranslation[0][0], 0.1f) && Near(cutout.m_UvTranslation[0][1], 0.2f) &&
+		 (std::bit_cast<u32>(cutout.m_Clearcoat[3]) & 1u) != 0)
 	);
-	CHECK(plain.m_UvTransform[1][2] == 0.0f); // UV set 0
+	CHECK((std::bit_cast<u32>(plain.m_Clearcoat[3]) & 1u) == 0); // UV set 0
 	const PbrMaterialConstants glass = PackPbrMaterial(model.m_Materials[2]);
 	CHECK((Near(glass.m_Dielectric[0], DielectricF0FromIor(1.33f)) && Near(glass.m_Dielectric[1], 0.5f)));
 	CHECK((glass.m_Dielectric[2] == 1.0f && glass.m_EmissiveCutoff[3] == NO_ALPHA_TEST)); // blended, not tested
@@ -294,6 +294,35 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	// The register of each texture slot: core slots keep t0..t4, the environment owns t5..t7, extensions follow.
 	CHECK((PbrRegisterOfSlot(PBR_SLOT_EMISSIVE) == 4 && PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == 8));
 	CHECK((PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 && PBR_MODEL_SAMPLER_COUNT == 13));
+}
+
+TEST_CASE("PackedTextureTransformsCoverEverySlot")
+{
+	ModelMaterial material;
+	for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
+	{
+		ModelTextureSlot& texture = const_cast<ModelTextureSlot&>(PbrSlotOf(material, slot));
+		texture.m_Offset[0] = static_cast<f32>(slot) + 0.25f;
+		texture.m_Offset[1] = -static_cast<f32>(slot) - 0.5f;
+		texture.m_Scale[0] = static_cast<f32>(slot) + 1.0f;
+		texture.m_Scale[1] = static_cast<f32>(slot) + 2.0f;
+		texture.m_Rotation = 0.2f * static_cast<f32>(slot);
+		texture.m_TexCoord = slot % 2;
+	}
+	const PbrMaterialConstants constants = PackPbrMaterial(material);
+	const u32 uvSetBits = std::bit_cast<u32>(constants.m_Clearcoat[3]);
+	for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
+	{
+		const ModelTextureSlot& texture = PbrSlotOf(material, slot);
+		f32 matrix[6];
+		TextureTransformMatrix(texture, matrix);
+		const f32* rows = constants.m_UvMatrix[slot];
+		const f32* translation = &constants.m_UvTranslation[slot / 2][(slot % 2) * 2];
+		CHECK((Near(rows[0], matrix[0]) && Near(rows[1], matrix[1])));
+		CHECK((Near(rows[2], matrix[3]) && Near(rows[3], matrix[4])));
+		CHECK((Near(translation[0], matrix[2]) && Near(translation[1], matrix[5])));
+		CHECK(((uvSetBits >> slot) & 1u) == texture.m_TexCoord);
+	}
 }
 
 TEST_CASE("DielectricReflectanceFromIor")

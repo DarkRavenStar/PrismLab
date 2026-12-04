@@ -2153,7 +2153,8 @@ namespace ui
 		// The right button of a right drag is that drag itself, so only Escape cancels it. A request leaves a pan alone:
 		// the gesture that asked for it pans with the middle button.
 		const bool isDragCancelled = canvasState.m_DragType != DragType::NONE &&
-			((isCancelRequested && canvasState.m_DragType != DragType::PAN) ||
+			((isCancelRequested && canvasState.m_DragType != DragType::PAN &&
+			  canvasState.m_DragType != DragType::RIGHT_BUTTON) ||
 			 ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
 			 (canvasState.m_DragType != DragType::RIGHT_BUTTON && ImGui::IsMouseClicked(ImGuiMouseButton_Right)));
 		if (isDragCancelled)
@@ -2292,8 +2293,9 @@ namespace ui
 			canvasState.m_WasDragged = false;
 			BeginBoxSelect(canvasState, graphView, BoxSelectOpFromKeys(io), events);
 		}
-		// The right click that cancelled a drag starts nothing, so its release opens no menu.
-		if (!isDragCancelled && canvasState.m_DragType == DragType::NONE && isHoveredBelowPopup && !isOverOverlay &&
+		// A physical right click that cancelled a drag starts nothing. A requested cancel can accompany a touch click.
+		if ((!isDragCancelled || isCancelRequested) && canvasState.m_DragType == DragType::NONE &&
+			isHoveredBelowPopup && !isOverOverlay &&
 			ImGui::IsMouseClicked(ImGuiMouseButton_Right))
 		{
 			canvasState.m_DragType = DragType::RIGHT_BUTTON;

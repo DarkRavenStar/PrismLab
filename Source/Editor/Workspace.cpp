@@ -3374,6 +3374,12 @@ namespace editor
 		return false;
 	}
 
+	void RequestWorkspaceDragCancel(Workspace& workspace)
+	{
+		ui::RequestDragCancel(workspace.m_Canvas);
+		ui::RequestDragCancel(workspace.m_FrameGraphPanel.m_Canvas);
+	}
+
 	bool CanDeleteSelection(const Workspace& workspace)
 	{
 		const ui::CanvasState& canvas = workspace.m_Canvas;

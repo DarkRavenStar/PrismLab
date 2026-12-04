@@ -55,14 +55,16 @@ namespace render
 	// instance's bounding sphere, equal distances in model order. Opaque and alpha-masked draws go front to back (the depth test
 	// then rejects hidden pixels early), all single-sided ones before the double-sided ones. Alpha-blended draws go back to front
 	// (nearest last, so it blends over the farther ones). A graph material replaces every model material and is opaque, so with
-	// one all draws are in the opaque list, front to back whatever the replaced materials say.
+	// one all draws are in the opaque list, front to back whatever the replaced materials say. When supplied, the frustum
+	// excludes spheres outside the camera view; shadow casters must be collected separately.
 	void BuildViewerDrawListsSystem
 	(
 		ViewerDrawLists& lists,
 		std::span<const ViewerDraw> draws,
 		std::span<const ViewerMaterial> materials,
 		bool usesGraphMaterial,
-		core::Vec3 eye
+		core::Vec3 eye,
+		const core::Frustum* frustum = nullptr
 	);
 
 	// Encloses visible draw spheres while preserving the original sphere exactly when it already contains them.

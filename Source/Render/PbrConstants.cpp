@@ -86,22 +86,26 @@ namespace render
 		constants.m_Clearcoat[0] = material.m_ClearcoatFactor;
 		constants.m_Clearcoat[1] = material.m_ClearcoatRoughness;
 		constants.m_Clearcoat[2] = material.m_ClearcoatNormalScale;
+		u32 uvSetBits = 0;
 		for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 		{
 			const ModelTextureSlot& texture = PbrSlotOf(material, slot);
 			f32 matrix[6];
 			TextureTransformMatrix(texture, matrix);
-			f32* first = constants.m_UvTransform[slot * 2];
-			f32* second = constants.m_UvTransform[slot * 2 + 1];
-			first[0] = matrix[0];
-			first[1] = matrix[1];
-			first[2] = matrix[3];
-			first[3] = matrix[4];
-			second[0] = matrix[2];
-			second[1] = matrix[5];
-			second[2] = texture.m_TexCoord == 1 ? 1.0f : 0.0f;
-			second[3] = 0.0f;
+			f32* rows = constants.m_UvMatrix[slot];
+			rows[0] = matrix[0];
+			rows[1] = matrix[1];
+			rows[2] = matrix[3];
+			rows[3] = matrix[4];
+			f32* translation = &constants.m_UvTranslation[slot / 2][(slot % 2) * 2];
+			translation[0] = matrix[2];
+			translation[1] = matrix[5];
+			if (texture.m_TexCoord == 1)
+			{
+				uvSetBits |= 1u << slot;
+			}
 		}
+		constants.m_Clearcoat[3] = std::bit_cast<f32>(uvSetBits);
 		return constants;
 	}
 }  // namespace render

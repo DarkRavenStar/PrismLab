@@ -368,18 +368,15 @@ namespace
 	// One finger stays with SDL's touch-to-mouse mapping (left button). While a gesture runs, SDL's synthesized mouse
 	// events are dropped so they do not fight the gesture. A gesture takes back what the first finger was dragging on the
 	// canvas. Returns true when the event was consumed.
-	bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io, ui::CanvasState& canvas)
+	bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io, editor::Workspace& workspace)
 	{
 		const auto applyLongPress = [&](const editor::TouchResult& result)
 		{
 			if (result.m_HasLongPressStarted)
 			{
-				ui::RequestDragCancel(canvas);
+				editor::RequestWorkspaceDragCancel(workspace);
 				io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 				io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
-			}
-			if (result.m_HasLongPressEnded)
-			{
 				io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
 			}
 		};
@@ -423,7 +420,7 @@ namespace
 		applyLongPress(result);
 		if (result.m_HasGestureStarted)
 		{
-			ui::RequestDragCancel(canvas); // a plain release would commit the first finger's drag
+			ui::RequestDragCancel(workspace.m_Canvas); // a plain release would commit the first finger's drag
 			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 			io.AddMousePosEvent(result.m_CenterX, result.m_CenterY);
 			io.AddMouseButtonEvent(ImGuiMouseButton_Middle, true);
@@ -893,7 +890,7 @@ int main(int argc, char** argv)
 		while (SDL_PollEvent(&event))
 		{
 			hasInputEvent = true;
-			if (HandleTouch(touch, event, io, workspace.m_Canvas))
+			if (HandleTouch(touch, event, io, workspace))
 			{
 				continue; // consumed by a two-finger gesture
 			}
@@ -922,9 +919,10 @@ int main(int argc, char** argv)
 		const editor::TouchResult touchTimer = editor::UpdateTouchTime(touch, SDL_GetTicks());
 		if (touchTimer.m_HasLongPressStarted)
 		{
-			ui::RequestDragCancel(workspace.m_Canvas);
+			editor::RequestWorkspaceDragCancel(workspace);
 			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 			io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+			io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
 		}
 		const bool doesWheelPan = editor::DoesWheelPan(wheelHold, SDL_GetTicks());
 		workspace.m_Canvas.m_DoesWheelPan = doesWheelPan;

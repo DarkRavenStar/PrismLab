@@ -5,14 +5,14 @@
 # damaged-input tests).
 # Sources: https://clang.llvm.org/docs/ThreadSanitizer.html, https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html,
 #          https://learn.microsoft.com/en-us/cpp/sanitizers/asan-building
-# Fibers: ASan and TSan need __sanitizer_start_switch_fiber / __tsan_switch_to_fiber annotations around a stack switch; until
-# Engine/Jobs has them, a sanitizer build defines PRISMLAB_SANITIZE_BUILD and Engine/Jobs/Fiber.h selects no fiber backend, so
-# JobWaitType::SUSPEND_FIBER runs as HELP. (The old ctest exclusion "fiber|Fiber" matched no test: the fiber cases are doctest
-# cases inside the one CTest test engine_jobs_tests.)
+# Windows ASan uses HELP because the bounds of a newly created Windows fiber stack are not available before its first switch.
 set(PRISMLAB_SANITIZE "" CACHE STRING "Sanitizers to build with: address, undefined, thread (a list is allowed; thread excludes address)")
 
 if(PRISMLAB_SANITIZE)
     add_compile_definitions(PRISMLAB_SANITIZE_BUILD=1)
+    if("address" IN_LIST PRISMLAB_SANITIZE)
+        add_compile_definitions(PRISMLAB_ADDRESS_SANITIZER_BUILD=1)
+    endif()
     # ThreadSanitizer's runtime defines the global operator new and delete itself, so a program that replaces them does not
     # link. Test programs and benchmarks that count allocations leave the replacement (or themselves) out under it.
     if("thread" IN_LIST PRISMLAB_SANITIZE)

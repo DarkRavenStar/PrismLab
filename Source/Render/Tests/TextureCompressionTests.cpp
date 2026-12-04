@@ -491,6 +491,14 @@ TEST_CASE("TextureRoundTrip_Rgba8FallbackIsExact")
 	std::vector<u8> decoded;
 	REQUIRE(DecompressLevel(texture, 0, decoded));
 	CHECK(decoded == source);
+	const std::vector<MipImage> expected =
+		BuildMipChain(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, TextureRole::COLOR, true);
+	REQUIRE(texture.m_Levels.size() == expected.size());
+	for (u32 level = 0; level < static_cast<u32>(expected.size()); ++level)
+	{
+		REQUIRE(DecompressLevel(texture, level, decoded));
+		CHECK(decoded == expected[level].m_Rgba);
+	}
 	// Block codecs refuse sizes that are not whole blocks.
 	CompressedTexture refused;
 	CHECK(!CompressTexture(source.data(), 30, 32, TextureRole::COLOR, TextureFormat::BC7, {}, refused));
