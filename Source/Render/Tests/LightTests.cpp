@@ -132,6 +132,16 @@ TEST_CASE("PackLightsSkipsDisabledAndPicksOneShadowCaster")
 	DestroyLightTable(table);
 }
 
+TEST_CASE("ShadowDepthBiasAccountsForD16Quantization")
+{
+	ShadowFit fit = {};
+	fit.m_WorldUnitsPerTexel = 0.01f;
+	fit.m_DepthRange = 10.0f;
+	CHECK(ShadowDepthBias(0.0f, fit) == 0.0f);
+	CHECK(Near(ShadowDepthBias(2.0f, fit), 0.002f + 1.0f / 65535.0f, 1e-8f));
+	CHECK(ShadowDepthBias(2.0f, {}) == 0.0f);
+}
+
 TEST_CASE("ShadowFitContainsTheBoundingSphere")
 {
 	const core::Sphere bounds = { { 1.0f, 2.0f, -3.0f }, 4.0f };

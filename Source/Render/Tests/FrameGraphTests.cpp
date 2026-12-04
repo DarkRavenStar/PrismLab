@@ -1202,7 +1202,7 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 	FrameGraphPool pool;
 	ResetFrameGraph(graph);
 	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 1);
-	const FrameGraphTexture shadow = ImportTexture(graph, MakeTextureDesc("Shadow", TextureFormat::D32F), true, 2);
+	const FrameGraphTexture shadow = ImportTexture(graph, MakeTextureDesc("Shadow", TextureFormat::D16), true, 2);
 	const FrameGraphBuffer arguments = ImportBuffer(graph, { .m_DebugName = "DrawArguments", .m_Size = 256 }, true, 3);
 	MarkOutput(graph, target);
 	FrameGraphTexture depth;

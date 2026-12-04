@@ -191,6 +191,14 @@ The committed pictures are [demo_link.png](screenshots/demo_link.png), [demo_box
 
 Built-in self test of the canvas interaction: `build\window\bin\Debug\prismlab_editor.exe --selftest` (prints one line per check, then a summary).
 
+To record the self test, create an empty output directory and pass a filename prefix. Each case is shown for about two seconds at 30 fps, with its result and the mouse position and button. The command writes sequential six-digit PNGs starting at `000001.png`; use a fresh directory to avoid mixing recordings. `ffmpeg` must be on PATH for encoding.
+
+```powershell
+New-Item -ItemType Directory -Force build\selftest-frames
+build\window\bin\Debug\prismlab_editor.exe --selftest --selftest-frames build\selftest-frames\frame
+python -I tools/encode_tour.py build\selftest-frames\frame build\selftest.mp4 --fps 30
+```
+
 ## 6. Material editor and renderer
 
 In the editor (`--scene pbr`), select the Rgb or Value node and change its colour or value in the Inspector.

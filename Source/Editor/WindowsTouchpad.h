@@ -7,5 +7,5 @@
 namespace editor
 {
 	// `hold` is written on the thread that pumps events and must outlive the event loop.
-	void InstallWindowsTouchpadHook(WheelGestureHold& hold);
+	u32 InstallWindowsTouchpadHook(WheelGestureHold& hold);
 }  // namespace editor

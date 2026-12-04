@@ -188,6 +188,7 @@ namespace scene
 			{
 				render::RemoveInstance(instances, renderRow);
 				renderRow = NO_LINK;
+				runtime.m_RenderLinks[row] = NO_LINK;
 				++stats.m_Removed;
 			}
 			else if (runtime.m_WorldChanged[row])

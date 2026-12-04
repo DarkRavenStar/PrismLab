@@ -293,6 +293,12 @@ namespace editor
 		ImGui::BeginChild("controls", ImVec2(0.0f, 0.0f)); // the rest of the dock
 		ImGui::PushItemWidth(CONTROLS_ITEM_WIDTH);
 		bool folderEdited = ImGui::InputText("Model folder", panel.m_ModelFolder, ASSET_PATH_CAPACITY);
+		if (panel.m_ModelFolderRect != nullptr)
+		{
+			const ImVec2 min = ImGui::GetItemRectMin();
+			const ImVec2 max = ImGui::GetItemRectMax();
+			*panel.m_ModelFolderRect = { { min.x, min.y }, { max.x, max.y } };
+		}
 		ui::ItemTooltip
 		(
 			"Folder searched for .gltf and .glb files (starts as PRISMLAB_MODELS). Editing it goes back to the "

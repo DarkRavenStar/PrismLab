@@ -1,0 +1,147 @@
+{
+  "m_Version": 1,
+  "m_Name": "Editor graph features",
+  "m_Description": "Build and edit a material graph, then move through its history.",
+  "m_Scene": "empty",
+  "m_Steps": [
+    {
+      "m_Title": "Add node",
+      "m_Text": "Add Texture Coordinate to the graph.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "Texture Coordinate",
+      "m_Position": [
+        0.0,
+        60.0
+      ],
+      "m_Highlight": "node:0"
+    },
+    {
+      "m_Title": "Add node",
+      "m_Text": "Add Noise Texture to the graph.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "Noise Texture",
+      "m_Position": [
+        300.0,
+        0.0
+      ],
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Connect sockets",
+      "m_Text": "Connect UV to Vector.",
+      "m_Command": "CONNECT",
+      "m_Node": 0,
+      "m_Output": "UV",
+      "m_ToNode": 1,
+      "m_Input": "Vector",
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Add node",
+      "m_Text": "Add Principled BSDF to the graph.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "Principled BSDF",
+      "m_Position": [
+        620.0,
+        0.0
+      ],
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "Connect sockets",
+      "m_Text": "Connect Color to Base Color.",
+      "m_Command": "CONNECT",
+      "m_Node": 1,
+      "m_Output": "Color",
+      "m_ToNode": 2,
+      "m_Input": "Base Color",
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "Add node",
+      "m_Text": "Add Material Output to the graph.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "Material Output",
+      "m_Position": [
+        940.0,
+        40.0
+      ],
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "Connect sockets",
+      "m_Text": "Connect BSDF to Surface.",
+      "m_Command": "CONNECT",
+      "m_Node": 2,
+      "m_Output": "BSDF",
+      "m_ToNode": 3,
+      "m_Input": "Surface",
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "Set input value",
+      "m_Text": "Set Roughness to 0.15.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 2,
+      "m_Input": "Roughness",
+      "m_Value": 0.15,
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "Active node and Inspector",
+      "m_Text": "Show Principled BSDF in the Inspector.",
+      "m_Command": "SET_ACTIVE",
+      "m_Node": 2,
+      "m_Highlight": "inspector"
+    },
+    {
+      "m_Title": "Move node",
+      "m_Text": "Move the Noise Texture node.",
+      "m_Command": "MOVE_NODE",
+      "m_Node": 1,
+      "m_Position": [
+        0.0,
+        100.0
+      ],
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Undo",
+      "m_Text": "Undo the node move.",
+      "m_Command": "UNDO",
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "Redo",
+      "m_Text": "Redo the node move.",
+      "m_Command": "REDO",
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "Undo",
+      "m_Text": "Undo the node move again.",
+      "m_Command": "UNDO",
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "History branch",
+      "m_Text": "Set Roughness to 0.8 on a new branch.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 2,
+      "m_Input": "Roughness",
+      "m_Value": 0.8,
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "Jump to history state",
+      "m_Text": "Return to the state after the node move.",
+      "m_Command": "JUMP_TO_STEP",
+      "m_TourStep": 9,
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "End",
+      "m_Text": "The graph remains available for editing."
+    }
+  ]
+}

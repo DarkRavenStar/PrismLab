@@ -225,7 +225,8 @@ namespace render
 			info.m_Size = TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
 			ktx_size_t offset = 0;
 			ok = ktxTexture_GetImageOffset(ktxTexture(ktx), level, 0, 0, &offset) == KTX_SUCCESS &&
-				ktxTexture_GetImageSize(ktxTexture(ktx), level) == info.m_Size && offset + info.m_Size <= ktx->dataSize;
+				ktxTexture_GetImageSize(ktxTexture(ktx), level) == info.m_Size && offset <= ktx->dataSize &&
+				info.m_Size <= ktx->dataSize - offset;
 			if (ok)
 			{
 				info.m_Offset = texture.m_Data.size();

@@ -2047,12 +2047,24 @@ namespace render
 			u32 m_FirstReader = NO_READER;
 			u32 m_LastReader = NO_READER;
 		};
+		size_t maxReaderCount = 0;
+		for (u32 i = 0; i < passCount; ++i)
+		{
+			const FrameGraphPassRecord& p = graph.m_Passes[i];
+			if (p.m_IsCulled)
+			{
+				continue;
+			}
+			maxReaderCount += p.m_SampledTextures.m_Count + p.m_StorageReadTextures.m_Count +
+				p.m_ColorAttachments.m_Count + (IsValid(p.m_DepthAttachment.m_Texture) ? 1u : 0u) +
+				p.m_ReadBuffers.m_Count;
+		}
 		core::Array<ResourceState> textureStates(frame);
 		core::Array<ResourceState> bufferStates(frame);
 		core::Array<ReaderNode> readerNodes(frame);
 		if (!core::SetCount(textureStates, textureCount, ResourceState{}) ||
 			!core::SetCount(bufferStates, graph.m_Buffers.size(), ResourceState{}) ||
-			!core::Reserve(readerNodes, textureCount + graph.m_Buffers.size()))
+			!core::Reserve(readerNodes, maxReaderCount))
 		{
 			AddDiagnostic
 			(

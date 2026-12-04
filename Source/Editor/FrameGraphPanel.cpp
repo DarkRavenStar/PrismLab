@@ -342,7 +342,7 @@ namespace editor
 				row.m_Type = r ? ui::SocketType::TEXTURE : ui::SocketType::MASK;
 				row.m_Shape = !r
 					? ui::SocketShape::CIRCLE
-					: (r->m_Format == render::TextureFormat::D32F ? ui::SocketShape::DIAMOND : ui::SocketShape::SQUARE);
+					: (render::IsDepthFormat(r->m_Format) ? ui::SocketShape::DIAMOND : ui::SocketShape::SQUARE);
 				row.m_HasValue = false;
 				resourceSockets.push_back({ passIndex, name, output, static_cast<u32>(panel.m_Sockets.size()) });
 				panel.m_Sockets.push_back(row);

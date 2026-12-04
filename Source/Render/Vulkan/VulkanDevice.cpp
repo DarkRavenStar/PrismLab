@@ -775,7 +775,7 @@ namespace render
 			bool FinishTexture(Device& device, TextureHandle handle, const TextureDesc& desc, VulkanTexture& texture)
 			{
 				VulkanDevice& vk = *device.m_Vulkan;
-				const bool isDepth = desc.m_Format == TextureFormat::D32F;
+				const bool isDepth = IsDepthFormat(desc.m_Format);
 				const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
 				const u32 mips = std::max(1u, desc.m_MipLevels);
 				texture.m_Aspect = isDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
@@ -880,6 +880,8 @@ namespace render
 				return VK_FORMAT_R32G32B32A32_SFLOAT;
 			case TextureFormat::D32F:
 				return VK_FORMAT_D32_SFLOAT;
+			case TextureFormat::D16:
+				return VK_FORMAT_D16_UNORM;
 			case TextureFormat::R32F:
 				return VK_FORMAT_R32_SFLOAT;
 			case TextureFormat::BC7:
@@ -1861,7 +1863,7 @@ namespace render
 
 		VkImageCreateInfo MakeImageInfo(const VulkanDevice& vk, const TextureDesc& desc)
 		{
-			const bool isDepth = desc.m_Format == TextureFormat::D32F;
+			const bool isDepth = IsDepthFormat(desc.m_Format);
 			const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
 			VkImageUsageFlags usage = 0;
 			if (desc.m_IsTransient)

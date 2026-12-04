@@ -12,6 +12,8 @@
 #include "doctest/doctest.h"
 
 #include "Compress/Compress.h"
+#include "Core/Arena.h"
+#include "Core/Study/TrackingAllocator.h"
 #include "Render/MaterialCompile.h"
 
 namespace fs = std::filesystem;
@@ -90,6 +92,7 @@ namespace
 	// Submits both parts of `hlsl` with one parameter slot that holds `value`.
 	void Submit(MaterialCompile& compile, CachedShaders& shaders, const std::string& hlsl, f32 value)
 	{
+		const material::ParameterPlace place{};
 		SubmitMaterialCompile
 		(
 			compile,
@@ -100,7 +103,7 @@ namespace
 			hlsl,
 			PARTS,
 			{ material::Vec4{ value } },
-			{ material::ParameterPlace{} }
+			{ &place, 1 }
 		);
 	}
 
@@ -229,4 +232,28 @@ TEST_CASE("AFailedBuildIsNotOfferedAgain")
 	Submit(compile, shaders, "first", FIRST_VALUE);
 	CHECK(!PollAndBuild(compile, false));
 	CHECK(compile.m_State == MaterialProgramState::READY);
+}
+
+TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
+{
+	CachedShaders shaders;
+	MaterialCompile compile;
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "material block" };
+	const std::vector<material::Vec4> values = { material::Vec4{ FIRST_VALUE } };
+	const std::vector<material::ParameterPlace> places = { material::ParameterPlace{} };
+	SubmitMaterialCompile(compile, *shaders.m_Service, material::ShaderRequester::MATERIAL_PROGRAM,
+		MATERIAL_NUMBER, material::ShaderTarget::SPIRV, "first", PARTS, values, places,
+		core::TrackingAllocator(tracker));
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == 1);
+	CHECK(core::ReportLeaks(tracker, false) == 0);
+	REQUIRE(!compile.m_Parameters.empty());
+	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
+
+	alignas(16) u8 memory[4] = {};
+	core::Arena arena = core::CreateArenaFromBuffer(memory, sizeof memory);
+	SubmitMaterialCompile(compile, *shaders.m_Service, material::ShaderRequester::MATERIAL_PROGRAM,
+		MATERIAL_NUMBER, material::ShaderTarget::SPIRV, "second", PARTS, values, places,
+		core::ArenaAllocator(arena));
+	CHECK(compile.m_State == MaterialProgramState::FAILED);
+	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
 }

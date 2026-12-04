@@ -97,6 +97,22 @@ namespace editor
 	{
 		std::vector<ResetButtonRect> m_ResetButtonRects; // the Inspector's, of the last frame
 		ui::Rect m_ContextResetRect; // "Reset to default" item of the open canvas context menu
+		ui::Rect m_ModelFolderRect;
+		ui::Rect m_ViewMenuRect;
+		ui::Rect m_EditMenuRect;
+		ui::Rect m_NodeMenuRect;
+		ui::Rect m_CommandMenuItemRect;
+		const char* m_CommandMenuItemLabel = nullptr;
+		ui::Rect m_ViewGridRect;
+		ui::Rect m_ViewMinimapRect;
+		ui::Rect m_ViewOverlaysRect;
+		ui::Rect m_ViewTooltipsRect;
+		ui::Rect m_ContextAddRect;
+		ui::Rect m_ContextItemRect;
+		const char* m_ContextItemLabel = nullptr;
+		u32 m_InspectorSocket = ui::INVALID_INDEX;
+		u32 m_InspectorComponent = 0;
+		ui::Rect m_InspectorSocketRect;
 	};
 
 	struct Workspace

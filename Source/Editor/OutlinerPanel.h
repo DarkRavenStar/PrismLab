@@ -45,6 +45,8 @@ namespace editor
 		f32 m_MinY = 0.0f;
 		f32 m_MaxX = 0.0f;
 		f32 m_MaxY = 0.0f;
+		f32 m_VisibilityX = 0.0f;
+		f32 m_VisibilityY = 0.0f;
 	};
 
 	// One line of the tree: a scene row at its depth.
@@ -114,6 +116,7 @@ namespace editor
 		u64 m_SelectionCountVersion = OUTLINER_VERSION_NONE; // SceneRuntime::m_Version
 		u32 m_DrawnRowCount = 0; // rows the tree drew last frame: the ones in view (tests)
 		std::vector<OutlinerRowRect> m_RowRects; // the rows drawn last frame, for the selftest
+		f32 m_ToolbarButtonCenters[4][2] = {}; // undo, redo, add and delete
 	};
 
 	// Connects the panel to the application's job system and registry (EngineContext) and builds the node inspector rows. The registry may

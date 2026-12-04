@@ -85,7 +85,8 @@ namespace render
 		const std::string& hlsl,
 		std::span<const MaterialCompilePart> parts,
 		const std::vector<material::Vec4>& parameters,
-		const std::vector<material::ParameterPlace>& parameterPlaces
+		std::span<const material::ParameterPlace> parameterPlaces,
+		core::Allocator allocator = core::HeapAllocator()
 	);
 	// The caller could not put together the text to submit: FAILED with this message, what is in use stays. Results of an
 	// earlier submit are no longer taken; the next submit is followed again.

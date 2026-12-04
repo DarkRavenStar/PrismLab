@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 #include "MipFootprint.h"
 #include "PbrConstants.h"
@@ -370,11 +371,23 @@ namespace render
 			return false;
 		}
 		const CompressedLevel& info = texture.m_Levels[level];
-		if (info.m_Offset + info.m_Size > texture.m_Data.size())
+		if (info.m_Width == 0 || info.m_Height == 0 || info.m_Offset > texture.m_Data.size() ||
+			info.m_Size > texture.m_Data.size() - info.m_Offset)
 		{
 			return false;
 		}
-		rgba.assign(static_cast<size_t>(info.m_Width) * info.m_Height * CHANNEL_COUNT, 0);
+		const u64 pixelCount = static_cast<u64>(info.m_Width) * info.m_Height;
+		if (pixelCount > std::numeric_limits<size_t>::max() / CHANNEL_COUNT)
+		{
+			return false;
+		}
+		const size_t rgbaBytes = static_cast<size_t>(pixelCount * CHANNEL_COUNT);
+		const u64 expectedEncodedBytes = TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
+		if (expectedEncodedBytes == 0 || info.m_Size != expectedEncodedBytes)
+		{
+			return false;
+		}
+		rgba.assign(rgbaBytes, 0);
 		const u8* source = texture.m_Data.data() + info.m_Offset;
 		if (!IsBlockCompressed(texture.m_Format))
 		{

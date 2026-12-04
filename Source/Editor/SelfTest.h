@@ -70,6 +70,16 @@ namespace editor
 		WidgetProbe m_Probe; // the workspace fills it while the test runs
 	};
 
+	struct SelfTestFrameInfo
+	{
+		const char* m_Name = nullptr;
+		i32 m_Frame = 0;
+		i32 m_FrameCount = 0;
+	};
+
+	// The case about to run, or an empty name during warmup or after the test.
+	SelfTestFrameInfo GetSelfTestFrameInfo(const SelfTest& test);
+
 	// Queues this frame's input; call before ImGui::NewFrame.
 	void SelfTestBeforeFrame(SelfTest& test, Workspace& workspace);
 	// Checks the state after DrawWorkspace; advances to the next test when the current one is finished.

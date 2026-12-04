@@ -2052,19 +2052,23 @@ namespace ui
 		const bool isOverOverlay = isOverMinimap || isOverZoomIn || isOverZoomOut || isOverFitButton;
 
 		// --- touchpad pan -----------------------------------------------------------------------------------------
-		const bool hasWheelPan = canvasState.m_DoesWheelPan && (io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f);
+		const Vec2 wheelPan = canvasState.m_HasWheelFrameTotals ? canvasState.m_WheelPan :
+			(canvasState.m_DoesWheelPan ? Vec2{ io.MouseWheelH, io.MouseWheel } : Vec2{});
+		const f32 wheelZoom = canvasState.m_HasWheelFrameTotals ? canvasState.m_WheelZoom :
+			(canvasState.m_DoesWheelPan ? 0.0f : io.MouseWheel);
+		const bool hasWheelPan = wheelPan.x != 0.0f || wheelPan.y != 0.0f;
 		if (hovered && hasWheelPan && !isOverMinimap)
 		{
 			// Dear ImGui counts both axes so that the content follows the sign of the wheel.
-			PanByScreenDelta(canvasState, Vec2{ io.MouseWheelH, io.MouseWheel } * TOUCHPAD_PAN_PIXELS_PER_NOTCH);
+			PanByScreenDelta(canvasState, wheelPan * TOUCHPAD_PAN_PIXELS_PER_NOTCH);
 			ComputeLayout(canvasState, graphView);
 		}
 
 		// --- zoom -------------------------------------------------------------------------------------------------
-		if (hovered && !canvasState.m_DoesWheelPan && io.MouseWheel != 0.0f && !isOverMinimap)
+		if (hovered && wheelZoom != 0.0f && !isOverMinimap)
 		{
 			canvasState.m_View =
-				ZoomAtCursor(canvasState.m_View, canvasState.m_ScreenOrigin, mouseScreen, io.MouseWheel);
+				ZoomAtCursor(canvasState.m_View, canvasState.m_ScreenOrigin, mouseScreen, wheelZoom);
 			ComputeLayout(canvasState, graphView);
 		}
 

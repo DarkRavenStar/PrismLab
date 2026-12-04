@@ -12,6 +12,7 @@
 // CALLED BY: tests, the shader service user (editor preview, renderer), the material benchmark.
 #pragma once
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -35,7 +36,7 @@ namespace material
 		INVALID_IR, // ValidateIr found a broken instruction (a compiler bug)
 		NOT_CONSTANT, // an input read at compile time (ImageTexture slot) has a link
 		OUT_OF_MEMORY, // the scratch allocator ran out
-		NON_FINITE_CONSTANT, // a constant, parameter or texture slot is infinite or NaN (0 ^ -1 folds to infinity)
+		NON_FINITE_CONSTANT, // a constant, parameter or texture slot is infinite or NaN (overflow folds to infinity)
 	};
 
 	struct Diagnostic
@@ -62,6 +63,9 @@ namespace material
 		// false (editor): unlinked inputs become PARAM slots in the constant buffer, so value edits need no recompile.
 		// true (final build): they become constants and fold away.
 		bool m_BakeDefaults = false;
+		// Optional per-node-slot bypass flags (indexed by NodeHandle::m_Index; non-zero = bypassed).
+		// A bypassed node passes its first type-compatible input straight through to each output.
+		std::span<const u8> m_IsBypassed{};
 	};
 
 	// Returns false when there are errors (each one a Diagnostic with node and slot); `ir` is then incomplete.

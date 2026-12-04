@@ -793,6 +793,9 @@ TEST_CASE("BytesPerPixelMatchesTheFormats")
 	CHECK(BytesPerPixel(TextureFormat::RG16F) == 4);
 	CHECK(BytesPerPixel(TextureFormat::RG11B10F) == 4);
 	CHECK(BytesPerPixel(TextureFormat::D32F) == 4);
+	CHECK(BytesPerPixel(TextureFormat::D16) == 2);
+	CHECK(IsDepthFormat(TextureFormat::D16));
+	CHECK(TextureLevelBytes(TextureFormat::D16, 2048, 2048) == 8ull * 1024 * 1024);
 	CHECK(BytesPerPixel(TextureFormat::BC7) == 0); // block-compressed: no whole bytes per pixel
 	CHECK(BytesPerPixel(TextureFormat::NONE) == 0);
 }

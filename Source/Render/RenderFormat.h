@@ -43,8 +43,9 @@ namespace render
 		// texture cache keys on the number).
 		RG16F, // R16G16_FLOAT: two channels (the BRDF table)
 		RG11B10F, // R11G11B10 unsigned float, red in the low bits: HDR colour without sign or alpha (the specular cube)
+		D16, // D16_UNORM: 16-bit normalized depth
 	};
-	constexpr u32 TEXTURE_FORMAT_COUNT = static_cast<u32>(TextureFormat::RG11B10F) + 1;
+	constexpr u32 TEXTURE_FORMAT_COUNT = static_cast<u32>(TextureFormat::D16) + 1;
 
 	// What happens to an attachment's contents when a render pass begins.
 	enum class LoadOp : u8
@@ -128,6 +129,7 @@ namespace render
 		detail::Compressed(TextureFormat::ASTC_4X4_SRGB, "ASTC_4X4_SRGB", detail::BC_ASTC_BYTES_PER_BLOCK, true),
 		detail::Uncompressed(TextureFormat::RG16F, "RG16F", 4),
 		detail::Uncompressed(TextureFormat::RG11B10F, "RG11B10F", 4),
+		{ .m_Format = TextureFormat::D16, .m_Name = "D16", .m_BytesPerBlock = 2, .m_IsDepth = true },
 	};
 	static_assert(
 		sizeof TEXTURE_FORMAT_INFO / sizeof TEXTURE_FORMAT_INFO[0] == TEXTURE_FORMAT_COUNT,
@@ -182,7 +184,7 @@ namespace render
 		return GetTextureFormatInfo(format).m_Name;
 	}
 
-	// Bytes of one pixel of an uncompressed format (RGBA8, D32F, R32F, RG16F and RG11B10F: 4, RGBA16F: 8, RGBA32F: 16);
+	// Bytes of one pixel of an uncompressed format (D16: 2, RGBA8, D32F, R32F, RG16F and RG11B10F: 4, RGBA16F: 8, RGBA32F: 16);
 	// 0 for a block-compressed format, whose pixels have no whole byte size.
 	constexpr u32 BytesPerPixel(TextureFormat format)
 	{

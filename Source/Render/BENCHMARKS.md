@@ -362,3 +362,26 @@ Same scenes, command and statistics as above (9 runs per side, alternated; media
 - The native Vulkan render tests (65 of them, with synchronization validation on) passed with the barriers off and on, with no validation message.
 - The planned barriers are therefore the default; `PRISMLAB_PLANNED_BARRIERS=0` selects the full barrier at each pass boundary.
 
+
+## Model viewer draw-list preparation
+
+Measured on 2026-12-04 on Windows with an Intel Core i7-14700KF and MSVC 19.50, `/O2`.
+[ViewerPrepareBench.cpp](Bench/ViewerPrepareBench.cpp) calls the production `BuildViewerDrawListsSystem` with warmed,
+reused buffers and no GPU. Build the `prismlab_viewer_prepare_bench` target in Release with tests enabled and run it.
+The table gives the median of seven samples, each averaging enough frames to process at least one million draws.
+All draws are visible and have indices; half are blended, one quarter are double-sided opaque, and positions are
+unsorted with repeated distances. The synthetic input uses no frustum, so these numbers exclude frustum tests and do
+not represent complete viewer frame time. The camera and draws stay fixed across frames.
+
+| Draws | Opaque | Blended | Microseconds per frame |
+|---:|---:|---:|---:|
+| 100 | 50 | 50 | 0.98 |
+| 1,000 | 500 | 500 | 24.80 |
+| 10,000 | 5,000 | 5,000 | 609.90 |
+| 100,000 | 50,000 | 50,000 | 7,962.57 |
+
+The small case takes about one microsecond; job dispatch has not been shown to improve it. The larger synthetic cases
+are expensive enough to investigate, but this serial measurement does not establish a parallel speedup or a useful
+crossover. Dispatch remains unchanged until an end-to-end comparison includes scheduling, synchronization, and the
+viewer workload. The local measurement linked the production draw-list and sort code with an unused stub for the image
+mip job entry point; that entry point is not called by this benchmark.

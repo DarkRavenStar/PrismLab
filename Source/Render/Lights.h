@@ -169,6 +169,15 @@ namespace render
 		f32 m_DepthRange = 0.0f; // world distance from the near to the far plane (converts a depth bias to metres)
 		u32 m_Resolution = 0;
 	};
+	// Add one D16 depth step for quantization when the depth bias is enabled. Zero still disables it.
+	constexpr f32 ShadowDepthBias(f32 biasTexels, const ShadowFit& fit)
+	{
+		constexpr f32 DEPTH_STEP = 1.0f / 65535.0f;
+		return biasTexels > 0.0f && fit.m_DepthRange > 0.0f
+			? biasTexels * fit.m_WorldUnitsPerTexel / fit.m_DepthRange + DEPTH_STEP
+			: 0.0f;
+	}
+
 	// `direction` is the way the light travels. Returns a zero ShadowFit (m_Resolution 0) for a zero direction or radius, or a
 	// resolution below MIN_SHADOW_RESOLUTION.
 	ShadowFit FitDirectionalShadow(core::Vec3 direction, const core::Sphere& bounds, u32 resolution);

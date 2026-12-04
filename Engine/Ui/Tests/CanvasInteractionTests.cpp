@@ -634,6 +634,20 @@ TEST_CASE("UiRightClickOnEmptyCanvasOpensAContextMenuWithoutPanning")
 	CHECK(canvas.m_State.m_View.m_Zoom == before.m_Zoom);
 }
 
+TEST_CASE("UiMixedWheelGesturesPanAndZoomInOneFrame")
+{
+	HeadlessCanvas canvas;
+	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	const ui::View before = canvas.m_State.m_View;
+	canvas.m_State.m_HasWheelFrameTotals = true;
+	canvas.m_State.m_WheelPan = { 1.0f, 2.0f };
+	canvas.m_State.m_WheelZoom = 1.0f;
+	canvas.DrawFrame();
+	CHECK(canvas.m_State.m_View.m_Zoom > before.m_Zoom);
+	CHECK(canvas.m_State.m_View.m_Pan.x != before.m_Pan.x);
+	CHECK(canvas.m_State.m_View.m_Pan.y != before.m_Pan.y);
+}
+
 TEST_CASE("UiZoomingDuringABoxSelectKeepsItsAnchor")
 {
 	HeadlessCanvas canvas;

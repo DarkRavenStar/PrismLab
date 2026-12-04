@@ -489,6 +489,11 @@ namespace editor
 		const u32 scratchSlot =
 			m_Context.m_Jobs != nullptr ? jobs::CurrentScratchSlot(*m_Context.m_Jobs) : core::NO_SCRATCH_SLOT;
 		core::ScratchScope scratch(m_Context.m_Memory != nullptr ? *m_Context.m_Memory : HEAP_ONLY, scratchSlot);
+		std::vector<u8> isBypassed(m_Tables.m_Sidecar.m_Nodes.size(), 0);
+		for (size_t i = 0; i < m_Tables.m_Sidecar.m_Nodes.size(); ++i)
+		{
+			isBypassed[i] = (m_Tables.m_Sidecar.m_Nodes[i].m_Flags & ui::NODE_BYPASSED) != 0 ? 1u : 0u;
+		}
 		material::Ir ir;
 		std::vector<material::Diagnostic> diagnostics;
 		const bool isLowered = material::Lower
@@ -496,7 +501,7 @@ namespace editor
 			m_Tables.m_Graph,
 			catalog,
 			defaults,
-			{ .m_BakeDefaults = false },
+			{ .m_BakeDefaults = false, .m_IsBypassed = isBypassed },
 			ir,
 			diagnostics,
 			scratch.m_Allocator

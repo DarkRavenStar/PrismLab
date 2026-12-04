@@ -29,9 +29,7 @@
 
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
-#ifdef __ANDROID__
 #include "imgui_internal.h"
-#endif
 
 #include "App/EngineContext.h"
 #include "App/Version.h"
@@ -105,6 +103,8 @@ namespace
 #endif
 	constexpr int EXIT_SKIPPED = 77; // CTest SKIP_RETURN_CODE
 	constexpr int TIMING_WARMUP_FRAMES = 4; // font bakes and the dock layout make the first frames slow
+	constexpr int SELF_TEST_ACTION_VIDEO_FRAMES = 45;
+	constexpr int SELF_TEST_RESULT_VIDEO_FRAMES = 15;
 	// The self-test's frame time. ImGui tells a double click from two clicks by time, and the test's clicks count frames.
 	constexpr float SELF_TEST_SECONDS_PER_FRAME = 1.0f / 60.0f;
 	constexpr const char* CRASH_FILE_PREFIX = "prismlab-editor-crash"; // crash files land in the preferences folder
@@ -166,6 +166,7 @@ namespace
 		const char* m_ZoneSummaryPath = nullptr;
 		const char* m_ScreenshotPath = nullptr;
 		const char* m_TourFramePrefix = nullptr;
+		const char* m_SelfTestFramePrefix = nullptr;
 		int m_ScreenshotAfterFrames = SCREENSHOT_DEFAULT_AFTER_FRAMES;
 		int m_Width = 0;
 		int m_Height = 0;
@@ -200,6 +201,7 @@ namespace
 		{
 			{ "smoke", "app.is-smoke-run" },
 			{ "selftest", "app.is-self-test" },
+			{ "selftest-frames", "app.self-test-frame-prefix" },
 			{ "profile", "app.should-start-profiler" },
 			{ "zone-summary", "app.zone-summary-path" },
 			{ "screenshot", "app.screenshot-path" },
@@ -241,6 +243,16 @@ namespace
 		options.m_ShouldStartProfiler = storage.m_ShouldStartProfiler;
 		options.m_ZoneSummaryPath = storage.m_ZoneSummaryPath.empty() ? nullptr : storage.m_ZoneSummaryPath.c_str();
 		options.m_ScreenshotPath = storage.m_ScreenshotPath.empty() ? nullptr : storage.m_ScreenshotPath.c_str();
+		options.m_SelfTestFramePrefix =
+			storage.m_SelfTestFramePrefix.empty() ? nullptr : storage.m_SelfTestFramePrefix.c_str();
+		if (options.m_SelfTestFramePrefix && (!storage.m_IsSelfTest || storage.m_IsSmokeRun ||
+			!storage.m_ScreenshotPath.empty() || !storage.m_TourPath.empty() || !storage.m_TourFramePrefix.empty() ||
+			!storage.m_DemoName.empty()))
+		{
+			std::fprintf(stderr, "prismlab_editor: --selftest-frames requires --selftest and no other scripted mode\n");
+			*exitCode = 2;
+			return false;
+		}
 		options.m_TourFramePrefix = storage.m_TourFramePrefix.empty() ? nullptr : storage.m_TourFramePrefix.c_str();
 		if (options.m_TourFramePrefix && (storage.m_TourPath.empty() || storage.m_IsSelfTest ||
 			storage.m_IsSmokeRun || !storage.m_ScreenshotPath.empty() || storage.m_TourStepCount != 0 ||
@@ -797,6 +809,7 @@ int main(int argc, char** argv)
 
 	editor::SelfTest selftest;
 	int frameCount = 0;
+	int recordedFrameCount = 0;
 	int targetFrameCount =
 		options.m_ScreenshotPath ? options.m_ScreenshotAfterFrames : (options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0);
 	// A shorter screenshot run would end before the tour is read and pass over one that is missing.
@@ -878,9 +891,13 @@ int main(int argc, char** argv)
 	u64 loggedShaderFailureVersion = 0;
 	std::string loggedShaderError;
 	ui::View loggedView = workspace.m_Canvas.m_View;
-	editor::WheelGestureHold wheelHold;
+	editor::WheelInput wheelInput;
 #ifdef _WIN32
-	editor::InstallWindowsTouchpadHook(wheelHold);
+	editor::WheelGestureHold wheelHold;
+	const u32 wheelMarkerEvent = editor::InstallWindowsTouchpadHook(wheelHold);
+	bool isNextWheelPan = false;
+	bool isNextWheelHorizontal = false;
+	i32 nextWheelDelta = 0;
 #endif
 	while (isRunning)
 	{
@@ -889,12 +906,42 @@ int main(int argc, char** argv)
 		bool hasInputEvent = false; // anything the user did: the frame limiter leaves its idle rate at once
 		while (SDL_PollEvent(&event))
 		{
+#ifdef _WIN32
+			if (wheelMarkerEvent != 0 && event.type >= wheelMarkerEvent && event.type - wheelMarkerEvent < 4u)
+			{
+				const u32 markerFlags = event.type - wheelMarkerEvent;
+				isNextWheelPan = (markerFlags & 1u) != 0;
+				isNextWheelHorizontal = (markerFlags & 2u) != 0;
+				nextWheelDelta = event.user.code;
+				continue;
+			}
+#endif
 			hasInputEvent = true;
 			if (HandleTouch(touch, event, io, workspace))
 			{
 				continue; // consumed by a two-finger gesture
 			}
+#ifdef _WIN32
+			const int previousInputCount = ImGui::GetCurrentContext()->InputEventsQueue.Size;
+#endif
 			ImGui_ImplSDL3_ProcessEvent(&event);
+#ifdef _WIN32
+			if (event.type == SDL_EVENT_MOUSE_WHEEL)
+			{
+				const ImVector<ImGuiInputEvent>& inputEvents = ImGui::GetCurrentContext()->InputEventsQueue;
+				const f32 expectedDelta = static_cast<f32>(nextWheelDelta) / static_cast<f32>(editor::WHEEL_NOTCH_DELTA);
+				const bool matchesMarker = isNextWheelHorizontal ?
+					(event.wheel.x == expectedDelta && event.wheel.y == 0.0f) :
+					(event.wheel.x == 0.0f && event.wheel.y == expectedDelta);
+				if (isNextWheelPan && matchesMarker && inputEvents.Size > previousInputCount &&
+					inputEvents.back().Type == ImGuiInputEventType_MouseWheel)
+				{
+					editor::RecordWheelPan(wheelInput, inputEvents.back().EventId);
+				}
+				isNextWheelPan = false;
+				nextWheelDelta = 0;
+			}
+#endif
 			if (event.type == SDL_EVENT_QUIT)
 			{
 #ifdef __ANDROID__
@@ -924,9 +971,6 @@ int main(int argc, char** argv)
 			io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
 			io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
 		}
-		const bool doesWheelPan = editor::DoesWheelPan(wheelHold, SDL_GetTicks());
-		workspace.m_Canvas.m_DoesWheelPan = doesWheelPan;
-		workspace.m_FrameGraphPanel.m_Canvas.m_DoesWheelPan = doesWheelPan;
 		const u64 startMicros = profile::CurrentTimeMicroseconds();
 		const f32 deltaSeconds = static_cast<f32>(startMicros - previousMicros) * 1.0e-6f;
 		previousMicros = startMicros;
@@ -934,6 +978,9 @@ int main(int argc, char** argv)
 		{
 			smoothedFramesPerSecond += (1.0f / deltaSeconds - smoothedFramesPerSecond) * 0.1f;
 		}
+		const editor::SelfTestFrameInfo selfTestFrame = options.m_SelfTestFramePrefix
+			? editor::GetSelfTestFrameInfo(selftest) : editor::SelfTestFrameInfo{};
+		const u32 failedCountBeforeFrame = selftest.m_FailedCount;
 		if (options.m_IsSelfTest)
 		{
 			editor::SelfTestBeforeFrame(selftest, workspace);
@@ -959,6 +1006,13 @@ int main(int argc, char** argv)
 			ui::ClearSelection(workspace.m_Canvas);
 		}
 		ImGui::NewFrame();
+		const editor::WheelFrameTotals wheelTotals = editor::ReadWheelFrame(wheelInput);
+		for (ui::CanvasState* canvas : { &workspace.m_Canvas, &workspace.m_FrameGraphPanel.m_Canvas })
+		{
+			canvas->m_HasWheelFrameTotals = true;
+			canvas->m_WheelPan = { wheelTotals.m_PanX, wheelTotals.m_PanY };
+			canvas->m_WheelZoom = wheelTotals.m_Zoom;
+		}
 #ifdef __ANDROID__
 		ReserveSystemBars(window);
 #endif
@@ -1189,6 +1243,49 @@ int main(int argc, char** argv)
 		{
 			editor::SelfTestAfterFrame(selftest, workspace);
 		}
+		const bool isCaseFinished = selfTestFrame.m_Name != nullptr && selftest.m_FrameInTest == 0;
+		if (selfTestFrame.m_Name != nullptr)
+		{
+			ImDrawList* const draw = ImGui::GetForegroundDrawList();
+			const ImGuiIO& input = ImGui::GetIO();
+			const float captionWidth = std::max(100.0f, input.DisplaySize.x - 32.0f);
+			draw->AddRectFilled(ImVec2(8.0f, 8.0f), ImVec2(input.DisplaySize.x - 8.0f, 70.0f),
+				IM_COL32(0, 0, 0, 220), 4.0f);
+			const char* result = isCaseFinished
+				? (selftest.m_FailedCount == failedCountBeforeFrame ? "PASS" : "FAIL") : "RUNNING";
+			const std::string caption = std::string(result) + "  " + selfTestFrame.m_Name;
+			draw->AddText(ImGui::GetFont(), 20.0f, ImVec2(16.0f, 14.0f), IM_COL32(255, 255, 255, 255),
+				caption.c_str(), nullptr, captionWidth);
+			if (input.MousePos.x >= 0.0f && input.MousePos.y >= 0.0f && input.MousePos.x < input.DisplaySize.x &&
+				input.MousePos.y < input.DisplaySize.y)
+			{
+				const bool isPressed = input.MouseDown[0] || input.MouseDown[1] || input.MouseDown[2];
+				draw->AddCircleFilled
+				(
+					input.MousePos, 9.0f, isPressed ? IM_COL32(255, 100, 40, 240) : IM_COL32(255, 255, 255, 220)
+				);
+				draw->AddCircle(input.MousePos, 9.0f, IM_COL32(0, 0, 0, 255), 0, 2.0f);
+				std::string buttons;
+				if (input.MouseDown[0])
+				{
+					buttons += "L";
+				}
+				if (input.MouseDown[1])
+				{
+					buttons += "R";
+				}
+				if (input.MouseDown[2])
+				{
+					buttons += "M";
+				}
+				draw->AddText
+				(
+					ImVec2(input.MousePos.x + 12.0f, input.MousePos.y + 8.0f),
+					IM_COL32(255, 120, 50, 255),
+					buttons.c_str()
+				);
+			}
+		}
 		ImGui::Render();
 		const f32 cpuMillis = static_cast<f32>(profile::CurrentTimeMicroseconds() - startMicros) * 0.001f;
 		const ImVec4 clearColor = ImGui::GetStyle().Colors[ImGuiCol_DockingEmptyBg];
@@ -1239,14 +1336,34 @@ int main(int argc, char** argv)
 				hasScreenshotFailed = true;
 			}
 		}
-		if (options.m_TourFramePrefix)
+		const char* framePrefix = options.m_TourFramePrefix ? options.m_TourFramePrefix : options.m_SelfTestFramePrefix;
+		if (framePrefix && (options.m_TourFramePrefix || selfTestFrame.m_Name != nullptr))
 		{
-			char frameNumber[32];
-			std::snprintf(frameNumber, sizeof(frameNumber), "%06d.png", frameCount);
-			const std::string framePath = std::string(options.m_TourFramePrefix) + frameNumber;
-			if (!editor::SaveScreenshot(renderer, framePath.c_str()))
+			int copies = 1;
+			if (selfTestFrame.m_Name != nullptr)
 			{
-				hasScreenshotFailed = true;
+				// Repeat the rendered image, leaving the test and ImGui frame timing untouched.
+				copies = std::max
+				(
+					1,
+					(selfTestFrame.m_Frame + 1) * SELF_TEST_ACTION_VIDEO_FRAMES / selfTestFrame.m_FrameCount -
+						selfTestFrame.m_Frame * SELF_TEST_ACTION_VIDEO_FRAMES / selfTestFrame.m_FrameCount
+				);
+				if (isCaseFinished)
+				{
+					copies += SELF_TEST_RESULT_VIDEO_FRAMES;
+				}
+			}
+			for (int copy = 0; copy < copies; ++copy)
+			{
+				char frameNumber[32];
+				std::snprintf(frameNumber, sizeof(frameNumber), "%06d.png", ++recordedFrameCount);
+				const std::string framePath = std::string(framePrefix) + frameNumber;
+				if (!editor::SaveScreenshot(renderer, framePath.c_str()))
+				{
+					hasScreenshotFailed = true;
+					break;
+				}
 			}
 		}
 		SDL_RenderPresent(renderer);
@@ -1275,7 +1392,7 @@ int main(int argc, char** argv)
 		if ((options.m_TourFramePrefix && (hasScreenshotFailed || !workspace.m_StartupFailure.empty() ||
 			(workspace.m_Tour.m_Status == editor::TourStatus::FINISHED && (frameCount - 1) % 120 == 0))) ||
 			workspace.m_IsQuitRequested || (targetFrameCount > 0 && frameCount >= targetFrameCount) ||
-			(options.m_IsSelfTest && selftest.m_IsDone))
+			(options.m_IsSelfTest && (selftest.m_IsDone || (options.m_SelfTestFramePrefix && hasScreenshotFailed))))
 		{
 			isRunning = false;
 		}

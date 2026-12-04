@@ -616,14 +616,14 @@ So glTF materials, which use `Pbr.hlsl`, get the same result as compiled materia
   The sky's sun stays in the image based lighting.
   `--light sun` adds a directional light of the same direction and illuminance on top, for sharp shading and shadows.
 - **Shadows.** The first enabled directional light with `m_CastsShadow` renders a depth-only `Shadow` frame graph pass.
-  Its target is an imported D32F texture of `ShadowSettings::m_Resolution`, 2048 by default, and the `Viewer` pass samples it.
+  Its target is an imported D16 texture of `ShadowSettings::m_Resolution`, 2048 by default, and the `Viewer` pass samples it.
   `FitDirectionalShadow` fits an orthographic box to the model's bounding sphere, one texel wider than the sphere, and snaps its centre to whole texels.
   So the map does not shimmer when the camera or the model moves.
   The pixel shader moves the receiver along its normal, less where the surface faces the light.
   It subtracts a constant depth bias and averages the comparisons with a `(2r+1)^2` box of texels (PCF).
   The shadow map is bound with a comparison sampler (`SamplerDesc::m_IsComparison`), and `GatherCmpRed` compares a 2 x 2 block per call, so the box costs `(r+1)^2` gathers.
   `ShadowSettings` exposes the resolution, both biases, the filter radius and an on/off switch.
-  The biases are in texels, so they survive a resolution change.
+  The biases are in texels, so they survive a resolution change. A nonzero depth bias also includes one D16 depth step to account for quantization.
   The editor panel has the same controls.
 - **Reflection and layout.** `LightRecord`, `LightType` and `ShadowSettings` carry metagen tags (`META_STRUCT(inspect)`, tooltips and ranges).
   So `prismlab_render_core` registers them with `REFLECT_DECLARE_MODULE(prismlab_render_core)`, and they serialise to JSON (tested).

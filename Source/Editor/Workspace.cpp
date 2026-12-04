@@ -778,6 +778,12 @@ namespace editor
 				{
 					RunCommand(workspace, command);
 				}
+				if (workspace.m_Probe != nullptr && workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
+					std::strcmp(label, workspace.m_Probe->m_CommandMenuItemLabel) == 0)
+				{
+					workspace.m_Probe->m_CommandMenuItemRect =
+						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				}
 				ui::ItemTooltip(CommandTooltip(command));
 			};
 			if (ImGui::BeginMenu("File"))
@@ -811,7 +817,13 @@ namespace editor
 			{
 				ui::ItemTooltip("New, open and save a material graph, MaterialX import and export, quit.");
 			}
-			if (ImGui::BeginMenu("Edit"))
+			const bool isEditMenuOpen = ImGui::BeginMenu("Edit");
+			if (!isEditMenuOpen && workspace.m_Probe != nullptr)
+			{
+				workspace.m_Probe->m_EditMenuRect =
+					{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+			}
+			if (isEditMenuOpen)
 			{
 				char label[96];
 				std::snprintf
@@ -825,6 +837,12 @@ namespace editor
 				{
 					RunCommand(workspace, Command::UNDO);
 				}
+				if (workspace.m_Probe != nullptr && workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
+					std::strcmp(workspace.m_Probe->m_CommandMenuItemLabel, "UNDO") == 0)
+				{
+					workspace.m_Probe->m_CommandMenuItemRect =
+						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				}
 				ui::ItemTooltip(CommandTooltip(Command::UNDO));
 				std::snprintf
 				(
@@ -836,6 +854,12 @@ namespace editor
 				if (ImGui::MenuItem(label, "Ctrl+Shift+Z", false, workspace.m_Document->CanRedo()))
 				{
 					RunCommand(workspace, Command::REDO);
+				}
+				if (workspace.m_Probe != nullptr && workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
+					std::strcmp(workspace.m_Probe->m_CommandMenuItemLabel, "REDO") == 0)
+				{
+					workspace.m_Probe->m_CommandMenuItemRect =
+						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
 				}
 				ui::ItemTooltip(CommandTooltip(Command::REDO));
 				menuItem("Earlier state", Command::EARLIER, "Ctrl+Alt+Z");
@@ -855,18 +879,44 @@ namespace editor
 			{
 				ui::ItemTooltip("Undo, redo, move through the undo tree, copy and paste nodes, select and delete.");
 			}
-			if (ImGui::BeginMenu("View"))
+			const bool isViewMenuOpen = ImGui::BeginMenu("View");
+			if (!isViewMenuOpen && workspace.m_Probe != nullptr)
+			{
+				workspace.m_Probe->m_ViewMenuRect =
+					{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+			}
+			if (isViewMenuOpen)
 			{
 				menuItem("Fit all", Command::FIT_ALL, "Home");
 				menuItem("Fit selection", Command::FIT_SELECTION, ".");
 				ImGui::Separator();
 				ImGui::MenuItem("Minimap", nullptr, &workspace.m_CanvasOptions.m_ShowMinimap);
+				if (workspace.m_Probe != nullptr)
+				{
+					workspace.m_Probe->m_ViewMinimapRect =
+						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				}
 				ui::ItemTooltip(CommandTooltip(Command::TOGGLE_MINIMAP));
 				ImGui::MenuItem("Grid", nullptr, &workspace.m_CanvasOptions.m_ShowGrid);
+				if (workspace.m_Probe != nullptr)
+				{
+					workspace.m_Probe->m_ViewGridRect =
+						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				}
 				ui::ItemTooltip(CommandTooltip(Command::TOGGLE_GRID));
 				ImGui::MenuItem("Zoom controls and status", nullptr, &workspace.m_CanvasOptions.m_ShowOverlays);
+				if (workspace.m_Probe != nullptr)
+				{
+					workspace.m_Probe->m_ViewOverlaysRect =
+						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				}
 				ui::ItemTooltip("Show or hide the zoom buttons and the status text on the canvas.");
 				ImGui::MenuItem("Tooltips", nullptr, &workspace.m_ShowTooltips);
+				if (workspace.m_Probe != nullptr)
+				{
+					workspace.m_Probe->m_ViewTooltipsRect =
+						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				}
 				ui::ItemTooltip("Show or hide these explanations everywhere in the editor. Turn them on again here.");
 				menuItem("History (undo tree)", Command::SHOW_HISTORY, "");
 				ImGui::Separator();
@@ -877,7 +927,13 @@ namespace editor
 			{
 				ui::ItemTooltip("Fit the graph view, show or hide the canvas helpers, reset the panel layout.");
 			}
-			if (ImGui::BeginMenu("Node"))
+			const bool isNodeMenuOpen = ImGui::BeginMenu("Node");
+			if (!isNodeMenuOpen && workspace.m_Probe != nullptr)
+			{
+				workspace.m_Probe->m_NodeMenuRect =
+					{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+			}
+			if (isNodeMenuOpen)
 			{
 				menuItem("Add node...", Command::ADD_NODE, "Shift+A");
 				menuItem("Bypass", Command::BYPASS, "M");
@@ -1156,6 +1212,16 @@ namespace editor
 			}
 		}
 
+		void RecordInspectorSocket(Workspace& workspace, u32 socket, u32 component)
+		{
+			if (workspace.m_Probe != nullptr && workspace.m_Probe->m_InspectorSocket == socket &&
+				workspace.m_Probe->m_InspectorComponent == component)
+			{
+				workspace.m_Probe->m_InspectorSocketRect =
+					{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+			}
+		}
+
 		// The fields of an unlinked vector input, one per component under each other. Each has the context menu of a value
 		// field on a card; what it chooses goes into `reset`, for after all rows are drawn. The fields are one group, so
 		// that what the caller puts beside them stands beside all of them.
@@ -1177,6 +1243,7 @@ namespace editor
 				const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 				const bool isDragged =
 					ImGui::DragFloat("##v", &value, 0.005f, 0.0f, 0.0f, COMPONENT_FIELD_FORMATS[component]);
+				RecordInspectorSocket(workspace, socketIndex, component);
 				ui::EndValueDragWidget(dragInput);
 				if (isDragged)
 				{
@@ -1253,6 +1320,7 @@ namespace editor
 				const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 				const bool isPicked =
 					ImGui::ColorEdit3("##c", channels, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
+				RecordInspectorSocket(workspace, socketIndex, 0);
 				ui::EndValueDragWidget(dragInput);
 				if (isPicked)
 				{
@@ -1263,7 +1331,9 @@ namespace editor
 			else if (socket.m_Type == ui::SocketType::BOOL)
 			{
 				bool isOn = socket.m_Value > 0.5f;
-				if (ImGui::Checkbox("##b", &isOn))
+				const bool isChanged = ImGui::Checkbox("##b", &isOn);
+				RecordInspectorSocket(workspace, socketIndex, 0);
+				if (isChanged)
 				{
 					workspace.m_Document->SetSocketValue(socketIndex, isOn ? 1.0f : 0.0f);
 				}
@@ -1274,6 +1344,7 @@ namespace editor
 				int value = static_cast<int>(socket.m_Value);
 				const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 				const bool isDragged = ImGui::DragInt("##i", &value);
+				RecordInspectorSocket(workspace, socketIndex, 0);
 				ui::EndValueDragWidget(dragInput);
 				if (isDragged)
 				{
@@ -1293,6 +1364,7 @@ namespace editor
 				f32 value = socket.m_Value;
 				const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 				const bool isDragged = ImGui::DragFloat("##f", &value, 0.005f, 0.0f, 0.0f, "%.3f");
+				RecordInspectorSocket(workspace, socketIndex, 0);
 				ui::EndValueDragWidget(dragInput);
 				if (isDragged)
 				{
@@ -1823,6 +1895,8 @@ namespace editor
 
 		// The context menu of a value field on a card: the Inspector's reset actions. A field of a vector input also
 		// offers to reset its own component.
+		void RecordContextItem(Workspace& workspace, const char* label);
+
 		void DrawResetMenuItems(Workspace& workspace, const ui::GraphView& view)
 		{
 			IDocument& document = *workspace.m_Document;
@@ -1853,6 +1927,7 @@ namespace editor
 			}
 			ui::ItemTooltip("Put this value back to the default of its node type.");
 			const bool isResetAllChosen = ImGui::MenuItem("Reset all inputs", nullptr, false, !changedInputs.empty());
+			RecordContextItem(workspace, "Reset all inputs");
 			ui::ItemTooltip("Put every unlinked input of this node back to its default, as one undo step.");
 			ImGui::Separator();
 			if (isComponentResetChosen)
@@ -1866,6 +1941,16 @@ namespace editor
 			if (isResetAllChosen)
 			{
 				document.ResetSocketsToDefault(changedInputs);
+			}
+		}
+
+		void RecordContextItem(Workspace& workspace, const char* label)
+		{
+			if (workspace.m_Probe != nullptr && workspace.m_Probe->m_ContextItemLabel != nullptr &&
+				std::strcmp(workspace.m_Probe->m_ContextItemLabel, label) == 0)
+			{
+				workspace.m_Probe->m_ContextItemRect =
+					{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
 			}
 		}
 
@@ -1936,53 +2021,67 @@ namespace editor
 				{
 					OpenSearch(workspace, workspace.m_ContextMenuWorldPosition, ui::INVALID_INDEX);
 				}
+				if (workspace.m_Probe != nullptr)
+				{
+					workspace.m_Probe->m_ContextAddRect =
+						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				}
 				ui::ItemTooltip(CommandTooltip(Command::ADD_NODE));
 				ImGui::Separator();
 				if (ImGui::MenuItem("Bypass", "M", false, isOnNode))
 				{
 					RunCommand(workspace, Command::BYPASS);
 				}
+				RecordContextItem(workspace, "Bypass");
 				ui::ItemTooltip(CommandTooltip(Command::BYPASS));
 				if (ImGui::MenuItem("Frame selection", "Ctrl+J", false, isOnNode))
 				{
 					RunCommand(workspace, Command::FRAME_SELECTION);
 				}
+				RecordContextItem(workspace, "Frame selection");
 				ui::ItemTooltip(CommandTooltip(Command::FRAME_SELECTION));
 				if (ImGui::MenuItem("Preview this node", nullptr, false, isOnNode))
 				{
 					workspace.m_Document->SetActiveNode(workspace.m_ContextMenuNode);
 				}
+				RecordContextItem(workspace, "Preview this node");
 				ui::ItemTooltip(PREVIEW_NODE_TOOLTIP);
 				ImGui::Separator();
 				if (ImGui::MenuItem("Cut", "Ctrl+X", false, isOnNode))
 				{
 					RunCommand(workspace, Command::CUT);
 				}
+				RecordContextItem(workspace, "Cut");
 				ui::ItemTooltip(CommandTooltip(Command::CUT));
 				if (ImGui::MenuItem("Copy", "Ctrl+C", false, isOnNode))
 				{
 					RunCommand(workspace, Command::COPY);
 				}
+				RecordContextItem(workspace, "Copy");
 				ui::ItemTooltip(CommandTooltip(Command::COPY));
 				if (ImGui::MenuItem("Paste", "Ctrl+V"))
 				{
 					PasteClipboardNodes(workspace, &workspace.m_ContextMenuWorldPosition);
 				}
+				RecordContextItem(workspace, "Paste");
 				ui::ItemTooltip(CommandTooltip(Command::PASTE));
 				if (ImGui::MenuItem("Duplicate", "Shift+D", false, isOnNode))
 				{
 					RunCommand(workspace, Command::DUPLICATE);
 				}
+				RecordContextItem(workspace, "Duplicate");
 				ui::ItemTooltip(CommandTooltip(Command::DUPLICATE));
 				if (ImGui::MenuItem("Delete", "X", false, isOnNode))
 				{
 					RunCommand(workspace, Command::DELETE_SELECTION);
 				}
+				RecordContextItem(workspace, "Delete");
 				ui::ItemTooltip(CommandTooltip(Command::DELETE_SELECTION));
 				if (ImGui::MenuItem("Delete and reconnect", "Ctrl+Delete", false, isOnNode))
 				{
 					RunCommand(workspace, Command::DELETE_AND_RECONNECT);
 				}
+				RecordContextItem(workspace, "Delete and reconnect");
 				ui::ItemTooltip(CommandTooltip(Command::DELETE_AND_RECONNECT));
 				ImGui::EndPopup();
 			}
@@ -3616,6 +3715,8 @@ namespace editor
 		DrawFrameGraphPanel(workspace.m_FrameGraphPanel);
 		DrawStressPanel(workspace.m_StressPanel);
 		workspace.m_ModelViewerPanel.m_HasGraphMaterial = workspace.m_Document->Material() != nullptr;
+		workspace.m_ModelViewerPanel.m_ModelFolderRect =
+			workspace.m_Probe != nullptr ? &workspace.m_Probe->m_ModelFolderRect : nullptr;
 		DrawModelViewerPanel(workspace.m_ModelViewerPanel);
 		UpdateOutliner(workspace.m_OutlinerPanel);
 		DrawOutlinerPanel(workspace.m_OutlinerPanel);

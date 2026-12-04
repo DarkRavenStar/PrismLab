@@ -706,3 +706,34 @@ TEST_CASE("a canceled compression gives nothing, not even the uncompressed chain
 	CHECK(prepared.m_Compressed.m_Levels.empty());
 	CHECK(prepared.m_MipChain.m_Levels.empty());
 }
+
+TEST_CASE("DecompressLevel_RejectsOverflowingLevelBounds")
+{
+	CompressedTexture texture;
+	texture.m_Format = TextureFormat::RGBA8;
+	texture.m_Role = TextureRole::COLOR;
+	texture.m_Width = 4;
+	texture.m_Height = 4;
+	texture.m_Data.assign(64, 0xAA);
+
+	CompressedLevel wrappedOffset;
+	wrappedOffset.m_Width = 4;
+	wrappedOffset.m_Height = 4;
+	wrappedOffset.m_Offset = static_cast<size_t>(-16);
+	wrappedOffset.m_Size = 64; // offset + size wraps to 48 <= 64 if unchecked
+	texture.m_Levels.push_back(wrappedOffset);
+
+	std::vector<u8> rgba;
+	CHECK(!DecompressLevel(texture, 0, rgba));
+
+	texture.m_Levels[0].m_Offset = 0;
+	texture.m_Levels[0].m_Width = 0;
+	texture.m_Levels[0].m_Height = 4;
+	texture.m_Levels[0].m_Size = 0;
+	CHECK(!DecompressLevel(texture, 0, rgba));
+
+	texture.m_Levels[0].m_Width = 4;
+	texture.m_Levels[0].m_Height = 4;
+	texture.m_Levels[0].m_Size = 32; // smaller than 4*4*4
+	CHECK(!DecompressLevel(texture, 0, rgba));
+}

@@ -512,6 +512,7 @@ namespace render
 		shadowPipeline.m_VertexShader = viewer.m_ShadowVertexShader;
 		shadowPipeline.m_FragmentShader = viewer.m_ShadowFragmentShader;
 		shadowPipeline.m_ColorFormat = TextureFormat::NONE;
+		shadowPipeline.m_DepthFormat = TextureFormat::D16;
 		shadowPipeline.m_IsBackFaceCullingEnabled = false;
 		viewer.m_ShadowPipeline = CreateGraphicsPipeline(device, shadowPipeline);
 		shadowPipeline.m_DebugName = "pbr shadow masked";
@@ -524,7 +525,7 @@ namespace render
 			{ .m_DebugName = "ViewerShadowMap",
 			  .m_Width = viewer.m_Shadow.m_Resolution,
 			  .m_Height = viewer.m_Shadow.m_Resolution,
-			  .m_Format = TextureFormat::D32F,
+			  .m_Format = TextureFormat::D16,
 			  .m_IsSampledDepth = true }
 		);
 		viewer.m_ShadowSampler = CreateSampler
@@ -655,7 +656,8 @@ namespace render
 		ModelViewer& viewer,
 		const ModelAsset& model,
 		jobs::JobSystem* jobs,
-		const std::vector<PreparedModelImage>* prepared
+		const std::vector<PreparedModelImage>* prepared,
+		core::Allocator allocator
 	)
 	{
 		PROFILE_ZONE("render::ViewerSetModel");
@@ -672,7 +674,12 @@ namespace render
 			return false;
 		};
 		// One index buffer and one vertex buffer for all primitives; each primitive remembers its first index and vertex.
-		const PackedModelVertices packed = PackModelVertices(model);
+		core::Array<PackedVertex> packedVertices(allocator);
+		core::Array<u32> baseVertices(allocator);
+		if (!PackModelVertices(model, packedVertices, baseVertices))
+		{
+			return fail();
+		}
 		std::vector<u32> indices;
 		std::vector<ViewerDraw> primitiveSlices(model.m_Primitives.size());
 		// Indices count from their primitive's first vertex: the largest primitive decides the whole buffer's type.
@@ -681,7 +688,7 @@ namespace render
 		{
 			const MeshGeometry& mesh = model.m_Primitives[p].m_Mesh;
 			largestVertexCount = std::max(largestVertexCount, mesh.m_Vertices.size());
-			primitiveSlices[p].m_BaseVertex = static_cast<i32>(packed.m_BaseVertices[p]);
+			primitiveSlices[p].m_BaseVertex = static_cast<i32>(baseVertices[p]);
 			primitiveSlices[p].m_FirstIndex = static_cast<u32>(indices.size());
 			primitiveSlices[p].m_IndexCount = static_cast<u32>(mesh.m_Indices.size());
 			indices.insert(indices.end(), mesh.m_Indices.begin(), mesh.m_Indices.end());
@@ -701,7 +708,7 @@ namespace render
 		}
 		viewer.m_IndexType = ChooseIndexType(largestVertexCount);
 		// A buffer size is a u32: a model past 4 GiB of vertices or indices is refused, not truncated.
-		const u64 vertexBytes = static_cast<u64>(packed.m_Vertices.size()) * sizeof(PackedVertex);
+		const u64 vertexBytes = static_cast<u64>(packedVertices.m_Count) * sizeof(PackedVertex);
 		const u64 largestBufferBytes =
 			std::max(vertexBytes, static_cast<u64>(indices.size()) * IndexBytes(viewer.m_IndexType));
 		if (largestBufferBytes > UINT32_MAX)
@@ -739,7 +746,7 @@ namespace render
 		}
 
 		bool isUploaded =
-			UploadToBuffer(device, viewer.m_Vertices, 0, packed.m_Vertices.data(), static_cast<u32>(vertexBytes));
+			UploadToBuffer(device, viewer.m_Vertices, 0, packedVertices.m_Items, static_cast<u32>(vertexBytes));
 		const std::vector<u8> indexBytes = PackIndices(indices, viewer.m_IndexType);
 		isUploaded =
 			UploadToBuffer(device, viewer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size())) &&
@@ -1014,6 +1021,11 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		const std::vector<material::ParameterPlace>& parameterPlaces
 	)
 	{
+		if (viewer.m_Device == nullptr)
+		{
+			SetMaterialCompileFailure(viewer.m_GraphCompile, "viewer has no render device");
+			return;
+		}
 		std::string lighting;
 		if (!ReadTextFile(viewer.m_ShaderDirectory + "/PbrLighting.hlsli", lighting))
 		{
@@ -1050,11 +1062,12 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 
 	bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const u8* rgba, u32 width, u32 height)
 	{
-		Device& device = *viewer.m_Device;
-		if (slot >= MATERIAL_TEXTURE_SLOT_COUNT)
+		if (viewer.m_Device == nullptr || rgba == nullptr || width == 0 || height == 0 ||
+			slot >= MATERIAL_TEXTURE_SLOT_COUNT)
 		{
 			return false;
 		}
+		Device& device = *viewer.m_Device;
 		++viewer.m_ContentRevision;
 		DestroyTexture(device, viewer.m_GraphTextures[slot]);
 		viewer.m_GraphTextures[slot] = CreateTexture
@@ -1071,8 +1084,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			return false;
 		}
-		UploadToTexture(device, viewer.m_GraphTextures[slot], rgba, width, height);
-		return EndFrame(device, {}, nullptr);
+		const bool isUploaded = UploadToTexture(device, viewer.m_GraphTextures[slot], rgba, width, height);
+		const bool isEnded = EndFrame(device, {}, nullptr);
+		return isUploaded && isEnded;
 	}
 
 	MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer)
@@ -1189,7 +1203,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				{ .m_DebugName = "ViewerShadowMap",
 				  .m_Width = clamped.m_Resolution,
 				  .m_Height = clamped.m_Resolution,
-				  .m_Format = TextureFormat::D32F,
+				  .m_Format = TextureFormat::D16,
 				  .m_IsSampledDepth = true }
 			);
 			if (core::IsNullHandle(resized))
@@ -1345,8 +1359,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		if (hasShadow)
 		{
 			frameConstants.m_ShadowViewProjection = shadowFit.m_ViewProjection;
-			frameConstants.m_ShadowParameters[0] =
-				viewer.m_Shadow.m_DepthBiasTexels * shadowFit.m_WorldUnitsPerTexel / shadowFit.m_DepthRange;
+			frameConstants.m_ShadowParameters[0] = ShadowDepthBias(viewer.m_Shadow.m_DepthBiasTexels, shadowFit);
 			frameConstants.m_ShadowParameters[1] = viewer.m_Shadow.m_NormalBiasTexels * shadowFit.m_WorldUnitsPerTexel;
 			frameConstants.m_ShadowParameters[2] = 1.0f / static_cast<f32>(shadowFit.m_Resolution);
 			frameConstants.m_ShadowParameters[3] = 1.0f;
@@ -1384,7 +1397,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				{ .m_DebugName = "ViewerShadowMap",
 				  .m_Width = shadowFit.m_Resolution,
 				  .m_Height = shadowFit.m_Resolution,
-				  .m_Format = TextureFormat::D32F },
+				  .m_Format = TextureFormat::D16 },
 				false,
 				PackTextureHandle(viewer.m_ShadowMap)
 			);

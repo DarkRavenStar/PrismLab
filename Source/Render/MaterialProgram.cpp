@@ -297,9 +297,16 @@ float4 prism_texture(uint slot, float2 uv)
 		material::ShaderService& service,
 		u64 key,
 		const material::Ir& ir,
-		bool withDump
+		bool withDump,
+		core::Allocator allocator
 	)
 	{
+		core::Array<material::ParameterPlace> parameterPlaces(allocator);
+		if (!material::PlaceParameters(ir, parameterPlaces))
+		{
+			SetMaterialCompileFailure(program.m_Compile, "could not allocate material parameter places");
+			return;
+		}
 		SubmitMaterialHlsl
 		(
 			program,
@@ -308,8 +315,9 @@ float4 prism_texture(uint slot, float2 uv)
 			key,
 			material::EmitHlsl(ir, { .m_HasSwatchEntry = false }),
 			ir.m_Parameters,
-			material::PlaceParameters(ir),
-			withDump
+			core::AsSpan(parameterPlaces),
+			withDump,
+			allocator
 		);
 	}
 
@@ -320,8 +328,9 @@ float4 prism_texture(uint slot, float2 uv)
 		u64 key,
 		const std::string& materialHlsl,
 		const std::vector<material::Vec4>& params,
-		const std::vector<material::ParameterPlace>& parameterPlaces,
-		bool withDump
+		std::span<const material::ParameterPlace> parameterPlaces,
+		bool withDump,
+		core::Allocator allocator
 	)
 	{
 		program.m_Device = &device;
@@ -365,7 +374,8 @@ float4 prism_texture(uint slot, float2 uv)
 			hlsl,
 			std::span<const MaterialCompilePart>(PARTS, withDump ? PART_COUNT : PART_DUMP_VERTEX),
 			params,
-			parameterPlaces
+			parameterPlaces,
+			allocator
 		);
 	}
 

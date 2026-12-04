@@ -20,6 +20,9 @@ namespace editor
 		META_PROPERTY(tooltip = "Run the scripted self test headless and exit")
 		bool m_IsSelfTest = false;
 
+		META_PROPERTY(tooltip = "Record the self test to numbered PNG files using this path prefix")
+		std::string m_SelfTestFramePrefix;
+
 		META_PROPERTY(tooltip = "Start the Tracy profiler; connect tracy-profiler or tracy-capture to 127.0.0.1")
 		bool m_ShouldStartProfiler = false;
 

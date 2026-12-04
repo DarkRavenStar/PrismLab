@@ -13,9 +13,11 @@
 #include "imgui.h"
 
 #include "Editor/MockNodeTypes.h"
+#include "Editor/NodeClipboard.h"
 #include "Reflect/Registry.h"
 #include "Scene/SceneJson.h"
 #include "Ui/Canvas.h"
+#include "Undo/UndoHistory.h"
 
 namespace
 {
@@ -187,6 +189,140 @@ namespace
 	}
 
 	// ---- cases ---------------------------------------------------------------------------------------------------------
+
+	void Click(TestContext& context, i32 caseFrame, int button, ui::Vec2 point);
+
+	void PreModelFolder(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame == 0)
+		{
+			ImGui::SetWindowFocus("Model Viewer");
+		}
+		if (caseFrame == 3)
+		{
+			context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_ModelFolderRect);
+		}
+		if (caseFrame >= 3 && caseFrame < 6)
+		{
+			Click(context, caseFrame - 3, ImGuiMouseButton_Left, context.m_Case.m_From);
+		}
+		if (caseFrame == 7)
+		{
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+			context.m_Io.AddKeyEvent(ImGuiKey_A, true);
+		}
+		if (caseFrame == 8)
+		{
+			context.m_Io.AddKeyEvent(ImGuiKey_A, false);
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+			context.m_Io.AddInputCharactersUTF8("?invalid-model-folder?");
+		}
+	}
+
+	bool PostModelFolder(TestContext& context)
+	{
+		ModelViewerPanel& panel = context.m_Workspace.m_ModelViewerPanel;
+		const bool isChanged = std::strcmp(panel.m_ModelFolder, "?invalid-model-folder?") == 0 &&
+			panel.m_ModelFileNames.empty() && panel.m_ModelIndex == -1 && panel.m_Request.m_ModelPath[0] == '\0';
+		panel.m_IsScanned = false;
+		ImGui::SetWindowFocus("Log");
+		return isChanged;
+	}
+
+	void PreViewGridMenu(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame == 0)
+		{
+			context.m_Case.m_IsStartRight = context.m_Workspace.m_CanvasOptions.m_ShowGrid;
+			context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_ViewMenuRect);
+		}
+		if (caseFrame < 3)
+		{
+			Click(context, caseFrame, ImGuiMouseButton_Left, context.m_Case.m_From);
+		}
+		if (caseFrame == 5)
+		{
+			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ViewGridRect);
+		}
+		if (caseFrame >= 5 && caseFrame < 8)
+		{
+			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_To);
+		}
+	}
+
+	bool PostViewGridMenu(TestContext& context)
+	{
+		bool& isGridShown = context.m_Workspace.m_CanvasOptions.m_ShowGrid;
+		const bool isChanged = isGridShown != context.m_Case.m_IsStartRight;
+		isGridShown = context.m_Case.m_IsStartRight;
+		return isChanged;
+	}
+
+	enum class ViewToggle
+	{
+		MINIMAP,
+		OVERLAYS,
+		TOOLTIPS,
+	};
+
+	template <ViewToggle TOGGLE>
+	bool& ViewToggleValue(Workspace& workspace)
+	{
+		if constexpr (TOGGLE == ViewToggle::MINIMAP)
+		{
+			return workspace.m_CanvasOptions.m_ShowMinimap;
+		}
+		else if constexpr (TOGGLE == ViewToggle::OVERLAYS)
+		{
+			return workspace.m_CanvasOptions.m_ShowOverlays;
+		}
+		else
+		{
+			return workspace.m_ShowTooltips;
+		}
+	}
+
+	template <ViewToggle TOGGLE>
+	void PreViewToggle(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame == 0)
+		{
+			context.m_Case.m_IsStartRight = ViewToggleValue<TOGGLE>(context.m_Workspace);
+			context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_ViewMenuRect);
+		}
+		if (caseFrame < 3)
+		{
+			Click(context, caseFrame, ImGuiMouseButton_Left, context.m_Case.m_From);
+		}
+		if (caseFrame == 5)
+		{
+			if constexpr (TOGGLE == ViewToggle::MINIMAP)
+			{
+				context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ViewMinimapRect);
+			}
+			else if constexpr (TOGGLE == ViewToggle::OVERLAYS)
+			{
+				context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ViewOverlaysRect);
+			}
+			else
+			{
+				context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ViewTooltipsRect);
+			}
+		}
+		if (caseFrame >= 5 && caseFrame < 8)
+		{
+			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_To);
+		}
+	}
+
+	template <ViewToggle TOGGLE>
+	bool PostViewToggle(TestContext& context)
+	{
+		bool& value = ViewToggleValue<TOGGLE>(context.m_Workspace);
+		const bool isChanged = value != context.m_Case.m_IsStartRight;
+		value = context.m_Case.m_IsStartRight;
+		return isChanged;
+	}
 
 	void PreWheel(TestContext& context, i32 caseFrame)
 	{
@@ -642,6 +778,254 @@ namespace
 		return !IsAnyPopupOpen();
 	}
 
+	void PreContextAdd(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame < 8)
+		{
+			PreRightClick(context, caseFrame);
+		}
+		if (caseFrame == 8)
+		{
+			context.m_Case.m_HasSeenPopup = context.m_Workspace.m_IsContextMenuOpen;
+			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ContextAddRect);
+		}
+		if (caseFrame >= 8 && caseFrame < 11)
+		{
+			Click(context, caseFrame - 8, ImGuiMouseButton_Left, context.m_Case.m_To);
+		}
+	}
+
+	bool PostContextAdd(TestContext& context)
+	{
+		return context.m_Case.m_HasSeenPopup && context.m_Workspace.m_IsSearchOpen;
+	}
+
+	enum class ContextCommand
+	{
+		BYPASS,
+		FRAME,
+		PREVIEW,
+		CUT,
+		COPY,
+		PASTE,
+		DUPLICATE,
+		DELETE_NODE,
+		DELETE_AND_RECONNECT,
+	};
+
+	template <ContextCommand COMMAND>
+	const char* ContextCommandLabel()
+	{
+		if constexpr (COMMAND == ContextCommand::BYPASS)
+		{
+			return "Bypass";
+		}
+		else if constexpr (COMMAND == ContextCommand::FRAME)
+		{
+			return "Frame selection";
+		}
+		else if constexpr (COMMAND == ContextCommand::PREVIEW)
+		{
+			return "Preview this node";
+		}
+		else if constexpr (COMMAND == ContextCommand::CUT)
+		{
+			return "Cut";
+		}
+		else if constexpr (COMMAND == ContextCommand::COPY)
+		{
+			return "Copy";
+		}
+		else if constexpr (COMMAND == ContextCommand::PASTE)
+		{
+			return "Paste";
+		}
+		else if constexpr (COMMAND == ContextCommand::DUPLICATE)
+		{
+			return "Duplicate";
+		}
+		else if constexpr (COMMAND == ContextCommand::DELETE_NODE)
+		{
+			return "Delete";
+		}
+		else
+		{
+			return "Delete and reconnect";
+		}
+	}
+
+	std::string g_SavedClipboard;
+
+	template <ContextCommand COMMAND>
+	void PreContextCommand(TestContext& context, i32 caseFrame)
+	{
+		Workspace& workspace = context.m_Workspace;
+		IDocument& document = *workspace.m_Document;
+		if (caseFrame == 0)
+		{
+			ZoomViewOnFirstFrame(context, caseFrame);
+			SelectNodes(context, { SCENE_MIX_NODE });
+			context.m_Case.m_NodeCount = NodeCount(context);
+			context.m_Case.m_LinkCount = document.View().m_Frames.size();
+			context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
+			context.m_Case.m_IsStartRight =
+				(document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0;
+			if constexpr (COMMAND == ContextCommand::DELETE_AND_RECONNECT)
+			{
+				const ui::GraphView view = document.View();
+				context.m_Case.m_IsStartRight = document.Connect(
+					view.m_Nodes[SCENE_MIX_NODE].m_FirstSocket, InputSocket(context, SCENE_PRINCIPLED_NODE, 0));
+				context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
+			}
+			context.m_Case.m_Node = ui::INVALID_INDEX;
+			for (u32 node = 0; node < document.View().m_Nodes.size(); ++node)
+			{
+				if ((document.View().m_Nodes[node].m_Flags & ui::NODE_ACTIVE) != 0)
+				{
+					context.m_Case.m_Node = node;
+				}
+			}
+			if constexpr (COMMAND == ContextCommand::PREVIEW)
+			{
+				if (context.m_Case.m_Node == SCENE_MIX_NODE)
+				{
+					document.SetActiveNode(SCENE_VALUE_NODE);
+				}
+			}
+			if constexpr (COMMAND == ContextCommand::COPY || COMMAND == ContextCommand::CUT ||
+				COMMAND == ContextCommand::PASTE)
+			{
+				const char* clipboard = ImGui::GetClipboardText();
+				g_SavedClipboard = clipboard != nullptr ? clipboard : "";
+				if constexpr (COMMAND == ContextCommand::PASTE)
+				{
+					CopySelectedNodes(workspace);
+				}
+				else
+				{
+					ImGui::SetClipboardText("self-test clipboard marker");
+				}
+			}
+			workspace.m_Probe->m_ContextItemLabel = ContextCommandLabel<COMMAND>();
+			workspace.m_Probe->m_ContextItemRect = {};
+		}
+		if (caseFrame == 1)
+		{
+			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
+		}
+		if (caseFrame >= 1 && caseFrame < 4)
+		{
+			Click(context, caseFrame - 1, ImGuiMouseButton_Right, context.m_Case.m_From);
+		}
+		if (caseFrame == 8)
+		{
+			context.m_Case.m_HasSeenPopup = workspace.m_IsContextMenuOpen && IsAnyPopupOpen();
+			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ContextItemRect);
+		}
+		if (caseFrame >= 8 && caseFrame < 11)
+		{
+			Click(context, caseFrame - 8, ImGuiMouseButton_Left, context.m_Case.m_To);
+		}
+	}
+
+	template <ContextCommand COMMAND>
+	bool PostContextCommand(TestContext& context)
+	{
+		Workspace& workspace = context.m_Workspace;
+		IDocument& document = *workspace.m_Document;
+		bool hasEffect = false;
+		if constexpr (COMMAND == ContextCommand::BYPASS)
+		{
+			hasEffect = ((document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0) !=
+				context.m_Case.m_IsStartRight;
+		}
+		else if constexpr (COMMAND == ContextCommand::FRAME)
+		{
+			hasEffect = document.View().m_Frames.size() == context.m_Case.m_LinkCount + 1;
+		}
+		else if constexpr (COMMAND == ContextCommand::PREVIEW)
+		{
+			hasEffect = (document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_ACTIVE) != 0;
+			if (hasEffect)
+			{
+				document.Undo();
+			}
+			if (context.m_Case.m_Node == SCENE_MIX_NODE)
+			{
+				document.Undo();
+			}
+		}
+		else if constexpr (COMMAND == ContextCommand::COPY)
+		{
+			const char* clipboard = ImGui::GetClipboardText();
+			DocumentFile copied;
+			std::string error;
+			hasEffect = clipboard != nullptr && workspace.m_Engine.m_Registry != nullptr &&
+				ReadClipboardText(*workspace.m_Engine.m_Registry, clipboard, ClipboardType(document), copied, &error) &&
+				copied.m_Nodes.size() == 1 && NodeCount(context) == context.m_Case.m_NodeCount;
+		}
+		else if constexpr (COMMAND == ContextCommand::PASTE || COMMAND == ContextCommand::DUPLICATE)
+		{
+			hasEffect = NodeCount(context) == context.m_Case.m_NodeCount + 1;
+		}
+		else
+		{
+			hasEffect = NodeCount(context) + 1 == context.m_Case.m_NodeCount;
+			if constexpr (COMMAND == ContextCommand::CUT)
+			{
+				const char* clipboard = ImGui::GetClipboardText();
+				DocumentFile copied;
+				std::string error;
+				hasEffect = hasEffect && clipboard != nullptr && workspace.m_Engine.m_Registry != nullptr &&
+					ReadClipboardText(*workspace.m_Engine.m_Registry, clipboard, ClipboardType(document), copied, &error) &&
+					copied.m_Nodes.size() == 1;
+			}
+			if constexpr (COMMAND == ContextCommand::DELETE_AND_RECONNECT)
+			{
+				hasEffect = hasEffect && LinkCount(context) + 2 == context.m_Case.m_SelectedCount &&
+					std::string(document.UndoLabel()) == DELETE_AND_RECONNECT_STEP_LABEL;
+				if (hasEffect)
+				{
+					const ui::GraphView view = document.View();
+					const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE - 1, 0);
+					const u32 source = view.m_Nodes[4].m_FirstSocket;
+					hasEffect = std::any_of(view.m_Links.begin(), view.m_Links.end(),
+						[source, destination](const ui::LinkRow& link)
+						{
+							return link.m_FromSocket == source && link.m_ToSocket == destination;
+						});
+				}
+			}
+		}
+		if constexpr (COMMAND != ContextCommand::COPY && COMMAND != ContextCommand::PREVIEW)
+		{
+			if ((hasEffect || (COMMAND == ContextCommand::DELETE_AND_RECONNECT &&
+				NodeCount(context) + 1 == context.m_Case.m_NodeCount)) && document.CanUndo())
+			{
+				document.Undo();
+			}
+			else
+			{
+				hasEffect = false;
+			}
+		}
+		if constexpr (COMMAND == ContextCommand::DELETE_AND_RECONNECT)
+		{
+			if (context.m_Case.m_IsStartRight)
+			{
+				document.Undo();
+			}
+			hasEffect = hasEffect && context.m_Case.m_IsStartRight;
+		}
+		if constexpr (COMMAND == ContextCommand::COPY || COMMAND == ContextCommand::CUT ||
+			COMMAND == ContextCommand::PASTE)
+		{
+			ImGui::SetClipboardText(g_SavedClipboard.c_str());
+		}
+		workspace.m_Probe->m_ContextItemLabel = nullptr;
+		return context.m_Case.m_HasSeenPopup && hasEffect;
+	}
+
 	// Remembers the Mix Color factor (an unlinked float input) and where its field is.
 	void RememberMixFactor(TestContext& context, f32 widthFraction)
 	{
@@ -865,6 +1249,120 @@ namespace
 			document.View().m_Sockets[socket].m_Color == context.m_Case.m_Color;
 	}
 
+	enum class InspectorInputCase
+	{
+		FLOAT,
+		INTEGER,
+		BOOLEAN,
+		VECTOR_X,
+		VECTOR_Y,
+		VECTOR_Z,
+	};
+
+	template <InspectorInputCase CASE>
+	constexpr u32 InspectorComponent()
+	{
+		if constexpr (CASE == InspectorInputCase::VECTOR_Y)
+		{
+			return 1;
+		}
+		else if constexpr (CASE == InspectorInputCase::VECTOR_Z)
+		{
+			return 2;
+		}
+		else
+		{
+			return 0;
+		}
+	}
+
+	template <InspectorInputCase CASE>
+	void PreInspectorInput(TestContext& context, i32 caseFrame)
+	{
+		Workspace& workspace = context.m_Workspace;
+		if (caseFrame == 0)
+		{
+			if constexpr (CASE == InspectorInputCase::FLOAT)
+			{
+				context.m_Case.m_Node = SCENE_MIX_NODE;
+			}
+			else
+			{
+				const char* type = CASE == InspectorInputCase::INTEGER ? "Integer" :
+					CASE == InspectorInputCase::BOOLEAN ? "Boolean Math" : "Vector Math";
+				context.m_Case.m_Node = workspace.m_Document->AddNode(FindNodeType(type), { 800.0f, 800.0f });
+			}
+			ImGui::SetWindowFocus("Inspector");
+		}
+		if (caseFrame == 2)
+		{
+			SelectNodes(context, { context.m_Case.m_Node });
+			context.m_Case.m_Socket = InputSocket(context, context.m_Case.m_Node, 0);
+			const ui::SocketRow socket = workspace.m_Document->View().m_Sockets[context.m_Case.m_Socket];
+			if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
+				CASE == InspectorInputCase::VECTOR_Z)
+			{
+				context.m_Case.m_Value = socket.m_Vector[InspectorComponent<CASE>()];
+			}
+			else
+			{
+				context.m_Case.m_Value = socket.m_Value;
+			}
+			workspace.m_Probe->m_InspectorSocket = context.m_Case.m_Socket;
+			workspace.m_Probe->m_InspectorComponent = InspectorComponent<CASE>();
+			workspace.m_Probe->m_InspectorSocketRect = {};
+		}
+		if (caseFrame == 6)
+		{
+			context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_InspectorSocketRect);
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 80.0f, 0.0f };
+		}
+		if (caseFrame >= 6)
+		{
+			if constexpr (CASE == InspectorInputCase::BOOLEAN)
+			{
+				Click(context, caseFrame - 6, ImGuiMouseButton_Left, context.m_Case.m_From);
+			}
+			else
+			{
+				Drag(context, caseFrame - 6, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+			}
+		}
+	}
+
+	template <InspectorInputCase CASE>
+	bool PostInspectorInput(TestContext& context)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		const ui::SocketRow socket = document.View().m_Sockets[context.m_Case.m_Socket];
+		f32 value = socket.m_Value;
+		if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
+			CASE == InspectorInputCase::VECTOR_Z)
+		{
+			value = socket.m_Vector[InspectorComponent<CASE>()];
+		}
+		const bool isChanged = value != context.m_Case.m_Value;
+		if (isChanged)
+		{
+			document.Undo();
+		}
+		const ui::SocketRow restored = document.View().m_Sockets[context.m_Case.m_Socket];
+		f32 restoredValue = restored.m_Value;
+		if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
+			CASE == InspectorInputCase::VECTOR_Z)
+		{
+			restoredValue = restored.m_Vector[InspectorComponent<CASE>()];
+		}
+		const bool isRestored = restoredValue == context.m_Case.m_Value;
+		if constexpr (CASE != InspectorInputCase::FLOAT)
+		{
+			document.Undo();
+		}
+		context.m_Workspace.m_Probe->m_InspectorSocket = ui::INVALID_INDEX;
+		ImGui::SetWindowFocus("Graph");
+		return isChanged && isRestored;
+	}
+
 	const ResetButtonRect* FindResetButton(const TestContext& context, u32 socket)
 	{
 		for (const ResetButtonRect& button : context.m_Probe.m_ResetButtonRects)
@@ -1007,6 +1505,34 @@ namespace
 	bool PostMenuReset(TestContext& context)
 	{
 		return !IsAnyPopupOpen() && IsFactorReset(context);
+	}
+
+	void PreMenuResetAll(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame == 0)
+		{
+			context.m_Workspace.m_Probe->m_ContextItemLabel = "Reset all inputs";
+			context.m_Workspace.m_Probe->m_ContextItemRect = {};
+		}
+		if (caseFrame < 10)
+		{
+			PreMenuReset(context, caseFrame);
+		}
+		if (caseFrame == 10)
+		{
+			context.m_Case.m_HasSeenPopup = IsAnyPopupOpen();
+			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ContextItemRect);
+		}
+		if (caseFrame >= 10 && caseFrame < 13)
+		{
+			Click(context, caseFrame - 10, ImGuiMouseButton_Left, context.m_Case.m_To);
+		}
+	}
+
+	bool PostMenuResetAll(TestContext& context)
+	{
+		context.m_Workspace.m_Probe->m_ContextItemLabel = nullptr;
+		return context.m_Case.m_HasSeenPopup && !IsAnyPopupOpen() && IsFactorReset(context);
 	}
 
 	// ------------------------------------------------------------------- selection (the bindings of reference engine's graph editor)
@@ -1667,6 +2193,102 @@ namespace
 		return true;
 	}
 
+	enum class OutlinerToolbarCase
+	{
+		UNDO,
+		REDO,
+		ADD,
+		DELETE_NODE,
+	};
+
+	template <OutlinerToolbarCase CASE>
+	void PreOutlinerToolbar(TestContext& context, i32 caseFrame)
+	{
+		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+		if (caseFrame == 0)
+		{
+			PreOutlinerSetup(context, caseFrame);
+			OutlinerSelect(panel, context.m_Outliner.m_Arm, false);
+			if constexpr (CASE == OutlinerToolbarCase::UNDO || CASE == OutlinerToolbarCase::REDO)
+			{
+				scene::EditSetVisible(panel.m_Scene, panel.m_History, context.m_Outliner.m_Arm, false);
+				if constexpr (CASE == OutlinerToolbarCase::REDO)
+				{
+					OutlinerUndo(panel);
+				}
+			}
+			ImGui::SetWindowFocus("Outliner");
+		}
+		if (caseFrame == 3)
+		{
+			constexpr u32 index = static_cast<u32>(CASE);
+			context.m_Case.m_From = { panel.m_ToolbarButtonCenters[index][0], panel.m_ToolbarButtonCenters[index][1] };
+		}
+		if (caseFrame >= 3 && caseFrame < 6)
+		{
+			Click(context, caseFrame - 3, ImGuiMouseButton_Left, context.m_Case.m_From);
+		}
+	}
+
+	template <OutlinerToolbarCase CASE>
+	bool PostOutlinerToolbar(TestContext& context)
+	{
+		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+		if constexpr (CASE == OutlinerToolbarCase::UNDO || CASE == OutlinerToolbarCase::REDO)
+		{
+			scene::NodeRecord record;
+			return scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
+				record.m_IsVisible == (CASE == OutlinerToolbarCase::UNDO) &&
+				(CASE == OutlinerToolbarCase::UNDO ? scene::CanRedo(panel.m_History) : scene::CanUndo(panel.m_History));
+		}
+		else if constexpr (CASE == OutlinerToolbarCase::ADD)
+		{
+			return scene::NodeCount(panel.m_Scene) == 6 && OutlinerNameOf(panel, panel.m_Active) == "New node" &&
+				scene::ParentOf(panel.m_Scene, panel.m_Active) == context.m_Outliner.m_Arm;
+		}
+		else
+		{
+			return scene::NodeCount(panel.m_Scene) == 3 && !scene::IsAlive(panel.m_Scene, context.m_Outliner.m_Arm) &&
+				!scene::IsAlive(panel.m_Scene, context.m_Outliner.m_Hand);
+		}
+	}
+
+	void PreOutlinerVisibility(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame == 0)
+		{
+			PreOutlinerSetup(context, caseFrame);
+		}
+		if (caseFrame == 3)
+		{
+			for (const OutlinerRowRect& row : context.m_Workspace.m_OutlinerPanel.m_RowRects)
+			{
+				if (row.m_Node == context.m_Outliner.m_Arm)
+				{
+					context.m_Case.m_From = { row.m_VisibilityX, row.m_VisibilityY };
+					break;
+				}
+			}
+		}
+		if (caseFrame >= 3)
+		{
+			Click(context, caseFrame - 3, ImGuiMouseButton_Left, context.m_Case.m_From);
+		}
+	}
+
+	bool PostOutlinerVisibility(TestContext& context)
+	{
+		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
+		scene::NodeRecord record;
+		const bool isHidden = scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
+			!record.m_IsVisible && scene::CanUndo(panel.m_History);
+		const bool isUndone = OutlinerUndo(panel);
+		const bool isRestored = scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
+			record.m_IsVisible;
+		scene::ClearHistory(panel.m_Scene, panel.m_History);
+		return isHidden && isUndone && isRestored;
+	}
+
 	void PreOutlinerClick(TestContext& context, i32 caseFrame)
 	{
 		ui::Vec2 point;
@@ -2016,6 +2638,12 @@ namespace
 		FRAME,
 		MINIMAP,
 		ADD_NODE,
+		EARLIER,
+		LATER,
+		DELETE_RECONNECT,
+		CUT,
+		COPY,
+		PASTE,
 		SHORTCUTS
 	};
 
@@ -2058,6 +2686,30 @@ namespace
 		{
 			return "Node: Add node...";
 		}
+		else if constexpr (CASE == PaletteCase::EARLIER)
+		{
+			return "Edit: Earlier state (any branch)";
+		}
+		else if constexpr (CASE == PaletteCase::LATER)
+		{
+			return "Edit: Later state (any branch)";
+		}
+		else if constexpr (CASE == PaletteCase::DELETE_RECONNECT)
+		{
+			return "Node: Delete and reconnect";
+		}
+		else if constexpr (CASE == PaletteCase::CUT)
+		{
+			return "Edit: Cut nodes";
+		}
+		else if constexpr (CASE == PaletteCase::COPY)
+		{
+			return "Edit: Copy nodes";
+		}
+		else if constexpr (CASE == PaletteCase::PASTE)
+		{
+			return "Edit: Paste nodes";
+		}
 		else
 		{
 			return "Help: Keyboard shortcuts";
@@ -2087,6 +2739,36 @@ namespace
 				{
 					document.Undo();
 				}
+			}
+			if constexpr (CASE == PaletteCase::EARLIER || CASE == PaletteCase::LATER)
+			{
+				context.m_Case.m_Node = document.History()->m_Current;
+				document.AddNode(0, { 800.0f, 800.0f });
+				if constexpr (CASE == PaletteCase::LATER)
+				{
+					document.Undo();
+				}
+				context.m_Case.m_Socket = document.History()->m_Current;
+			}
+			if constexpr (CASE == PaletteCase::COPY || CASE == PaletteCase::CUT || CASE == PaletteCase::PASTE)
+			{
+				const char* clipboard = ImGui::GetClipboardText();
+				g_SavedClipboard = clipboard != nullptr ? clipboard : "";
+				if constexpr (CASE != PaletteCase::PASTE)
+				{
+					ImGui::SetClipboardText("self-test clipboard marker");
+				}
+			}
+			if constexpr (CASE == PaletteCase::DELETE_RECONNECT)
+			{
+				const ui::GraphView view = document.View();
+				context.m_Case.m_IsStartRight = document.Connect(
+					view.m_Nodes[SCENE_MIX_NODE].m_FirstSocket, InputSocket(context, SCENE_PRINCIPLED_NODE, 0));
+				context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
+			}
+			if constexpr (CASE == PaletteCase::PASTE)
+			{
+				context.m_Case.m_IsStartRight = CopySelectedNodes(workspace);
 			}
 			if constexpr (CASE == PaletteCase::SHORTCUTS)
 			{
@@ -2181,12 +2863,175 @@ namespace
 			hasEffect = workspace.m_IsSearchOpen;
 			workspace.m_IsSearchOpen = false;
 		}
+		if constexpr (CASE == PaletteCase::EARLIER || CASE == PaletteCase::LATER)
+		{
+			const u32 expectedStep = CASE == PaletteCase::EARLIER ? context.m_Case.m_Socket - 1 :
+				context.m_Case.m_Socket + 1;
+			hasEffect = document.History()->m_Current == expectedStep;
+			MARK_UNUSED(document.JumpToStep(context.m_Case.m_Node));
+		}
+		if constexpr (CASE == PaletteCase::DELETE_RECONNECT || CASE == PaletteCase::CUT)
+		{
+			hasEffect = NodeCount(context) + 1 == context.m_Case.m_NodeCount && document.CanUndo();
+			if constexpr (CASE == PaletteCase::CUT)
+			{
+				const char* clipboard = ImGui::GetClipboardText();
+				DocumentFile copied;
+				std::string error;
+				hasEffect = hasEffect && clipboard != nullptr && workspace.m_Engine.m_Registry != nullptr &&
+					ReadClipboardText(*workspace.m_Engine.m_Registry, clipboard, ClipboardType(document), copied, &error) &&
+					copied.m_Nodes.size() == 1;
+			}
+			if constexpr (CASE == PaletteCase::DELETE_RECONNECT)
+			{
+				hasEffect = hasEffect && LinkCount(context) + 2 == context.m_Case.m_SelectedCount &&
+					std::string(document.UndoLabel()) == DELETE_AND_RECONNECT_STEP_LABEL;
+				if (hasEffect)
+				{
+					const ui::GraphView view = document.View();
+					const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE - 1, 0);
+					const u32 source = view.m_Nodes[4].m_FirstSocket;
+					hasEffect = std::any_of(view.m_Links.begin(), view.m_Links.end(),
+						[source, destination](const ui::LinkRow& link)
+						{
+							return link.m_FromSocket == source && link.m_ToSocket == destination;
+						});
+				}
+			}
+			if (document.CanUndo() && NodeCount(context) + 1 == context.m_Case.m_NodeCount)
+			{
+				document.Undo();
+			}
+			if constexpr (CASE == PaletteCase::DELETE_RECONNECT)
+			{
+				if (context.m_Case.m_IsStartRight)
+				{
+					document.Undo();
+				}
+				hasEffect = hasEffect && context.m_Case.m_IsStartRight;
+			}
+		}
+		if constexpr (CASE == PaletteCase::COPY)
+		{
+			const char* clipboard = ImGui::GetClipboardText();
+			DocumentFile copied;
+			std::string error;
+			hasEffect = NodeCount(context) == context.m_Case.m_NodeCount && clipboard != nullptr &&
+				workspace.m_Engine.m_Registry != nullptr &&
+				ReadClipboardText(*workspace.m_Engine.m_Registry, clipboard, ClipboardType(document), copied, &error) &&
+				copied.m_Nodes.size() == 1;
+		}
+		if constexpr (CASE == PaletteCase::PASTE)
+		{
+			hasEffect = context.m_Case.m_IsStartRight && NodeCount(context) == context.m_Case.m_NodeCount + 1 &&
+				document.CanUndo();
+			if (hasEffect)
+			{
+				document.Undo();
+			}
+		}
 		if constexpr (CASE == PaletteCase::SHORTCUTS)
 		{
 			hasEffect = workspace.m_IsShortcutsWindowOpen;
 			workspace.m_IsShortcutsWindowOpen = false;
 		}
+		if constexpr (CASE == PaletteCase::COPY || CASE == PaletteCase::CUT || CASE == PaletteCase::PASTE)
+		{
+			ImGui::SetClipboardText(g_SavedClipboard.c_str());
+		}
 		return context.m_Case.m_HasSeenPopup && !workspace.m_IsPaletteOpen && hasEffect;
+	}
+
+	template <PaletteCase CASE>
+	const char* MainMenuItemLabel()
+	{
+		if constexpr (CASE == PaletteCase::UNDO)
+		{
+			return "UNDO";
+		}
+		else if constexpr (CASE == PaletteCase::REDO)
+		{
+			return "REDO";
+		}
+		else if constexpr (CASE == PaletteCase::SELECT_ALL)
+		{
+			return "Select all";
+		}
+		else if constexpr (CASE == PaletteCase::DELETE_NODE)
+		{
+			return "Delete";
+		}
+		else if constexpr (CASE == PaletteCase::DUPLICATE)
+		{
+			return "Duplicate";
+		}
+		else if constexpr (CASE == PaletteCase::BYPASS)
+		{
+			return "Bypass";
+		}
+		else if constexpr (CASE == PaletteCase::FRAME)
+		{
+			return "Frame selection";
+		}
+		else
+		{
+			return "Add node...";
+		}
+	}
+
+	template <PaletteCase CASE>
+	void PreMainMenuCommand(TestContext& context, i32 caseFrame)
+	{
+		Workspace& workspace = context.m_Workspace;
+		IDocument& document = *workspace.m_Document;
+		if (caseFrame == 0)
+		{
+			context.m_Case.m_NodeCount = NodeCount(context);
+			context.m_Case.m_LinkCount = document.View().m_Frames.size();
+			SelectNodes(context, { SCENE_MIX_NODE });
+			if constexpr (CASE == PaletteCase::BYPASS)
+			{
+				context.m_Case.m_IsStartRight = (document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0;
+			}
+			if constexpr (CASE == PaletteCase::UNDO || CASE == PaletteCase::REDO)
+			{
+				document.AddNode(0, { 800.0f, 800.0f });
+				if constexpr (CASE == PaletteCase::REDO)
+				{
+					document.Undo();
+				}
+			}
+			workspace.m_Probe->m_CommandMenuItemLabel = MainMenuItemLabel<CASE>();
+			workspace.m_Probe->m_CommandMenuItemRect = {};
+			if constexpr (CASE == PaletteCase::BYPASS || CASE == PaletteCase::FRAME || CASE == PaletteCase::ADD_NODE)
+			{
+				context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_NodeMenuRect);
+			}
+			else
+			{
+				context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_EditMenuRect);
+			}
+		}
+		if (caseFrame < 3)
+		{
+			Click(context, caseFrame, ImGuiMouseButton_Left, context.m_Case.m_From);
+		}
+		if (caseFrame == 5)
+		{
+			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_CommandMenuItemRect);
+			context.m_Case.m_HasSeenPopup = IsAnyPopupOpen();
+		}
+		if (caseFrame >= 5 && caseFrame < 8)
+		{
+			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_To);
+		}
+	}
+
+	template <PaletteCase CASE>
+	bool PostMainMenuCommand(TestContext& context)
+	{
+		context.m_Workspace.m_Probe->m_CommandMenuItemLabel = nullptr;
+		return PostPaletteCommand<CASE>(context);
 	}
 
 	enum class GraphKeyCase
@@ -2264,6 +3109,39 @@ namespace
 
 	const SelfTestCase CASES[] =
 	{
+		{ "model viewer: editing the model folder rescans the choices", 12, PreModelFolder, PostModelFolder },
+		{ "outliner: visibility toggles and undo restores it", 9, PreOutlinerVisibility, PostOutlinerVisibility },
+		{ "outliner toolbar: undo restores visibility", 9,
+		  PreOutlinerToolbar<OutlinerToolbarCase::UNDO>, PostOutlinerToolbar<OutlinerToolbarCase::UNDO> },
+		{ "outliner toolbar: redo reapplies visibility", 9,
+		  PreOutlinerToolbar<OutlinerToolbarCase::REDO>, PostOutlinerToolbar<OutlinerToolbarCase::REDO> },
+		{ "outliner toolbar: add creates a child", 9,
+		  PreOutlinerToolbar<OutlinerToolbarCase::ADD>, PostOutlinerToolbar<OutlinerToolbarCase::ADD> },
+		{ "outliner toolbar: delete removes the selected subtree", 9,
+		  PreOutlinerToolbar<OutlinerToolbarCase::DELETE_NODE>, PostOutlinerToolbar<OutlinerToolbarCase::DELETE_NODE> },
+		{ "view menu: grid changes the canvas option", 11, PreViewGridMenu, PostViewGridMenu },
+		{ "main menu: undo", 11, PreMainMenuCommand<PaletteCase::UNDO>,
+		  PostMainMenuCommand<PaletteCase::UNDO> },
+		{ "main menu: redo", 11, PreMainMenuCommand<PaletteCase::REDO>,
+		  PostMainMenuCommand<PaletteCase::REDO> },
+		{ "main menu: select all", 11, PreMainMenuCommand<PaletteCase::SELECT_ALL>,
+		  PostMainMenuCommand<PaletteCase::SELECT_ALL> },
+		{ "main menu: delete", 11, PreMainMenuCommand<PaletteCase::DELETE_NODE>,
+		  PostMainMenuCommand<PaletteCase::DELETE_NODE> },
+		{ "main menu: duplicate", 11, PreMainMenuCommand<PaletteCase::DUPLICATE>,
+		  PostMainMenuCommand<PaletteCase::DUPLICATE> },
+		{ "main menu: bypass", 11, PreMainMenuCommand<PaletteCase::BYPASS>,
+		  PostMainMenuCommand<PaletteCase::BYPASS> },
+		{ "main menu: frame selection", 11, PreMainMenuCommand<PaletteCase::FRAME>,
+		  PostMainMenuCommand<PaletteCase::FRAME> },
+		{ "main menu: add node", 11, PreMainMenuCommand<PaletteCase::ADD_NODE>,
+		  PostMainMenuCommand<PaletteCase::ADD_NODE> },
+		{ "view menu: minimap changes the canvas option", 11,
+		  PreViewToggle<ViewToggle::MINIMAP>, PostViewToggle<ViewToggle::MINIMAP> },
+		{ "view menu: zoom controls and status changes the canvas option", 11,
+		  PreViewToggle<ViewToggle::OVERLAYS>, PostViewToggle<ViewToggle::OVERLAYS> },
+		{ "view menu: tooltips changes the workspace option", 11,
+		  PreViewToggle<ViewToggle::TOOLTIPS>, PostViewToggle<ViewToggle::TOOLTIPS> },
 		{ "wheel zooms at the cursor (the world point under it stays put)", 6, PreWheel, PostWheel },
 		{ "middle-drag pans by the mouse delta", 4 + DRAG_FRAMES, PrePan, PostPan },
 		{ "dragging a node moves it by the mouse delta, one undo step, undo restores",
@@ -2295,6 +3173,26 @@ namespace
 		  PostRightPan },
 		{ "right click without movement opens the context menu on the node", 8, PreRightClick, PostRightClick },
 		{ "escape closes the context menu", 6, PreEscape, PostNoPopup },
+		{ "graph context menu: add node opens search", 14, PreContextAdd, PostContextAdd },
+		{ "escape closes the context search", 6, PreEscape, PostEscape },
+		{ "graph context menu: bypass", 14, PreContextCommand<ContextCommand::BYPASS>,
+		  PostContextCommand<ContextCommand::BYPASS> },
+		{ "graph context menu: frame selection", 14, PreContextCommand<ContextCommand::FRAME>,
+		  PostContextCommand<ContextCommand::FRAME> },
+		{ "graph context menu: preview", 14, PreContextCommand<ContextCommand::PREVIEW>,
+		  PostContextCommand<ContextCommand::PREVIEW> },
+		{ "graph context menu: cut", 14, PreContextCommand<ContextCommand::CUT>,
+		  PostContextCommand<ContextCommand::CUT> },
+		{ "graph context menu: copy", 14, PreContextCommand<ContextCommand::COPY>,
+		  PostContextCommand<ContextCommand::COPY> },
+		{ "graph context menu: paste", 14, PreContextCommand<ContextCommand::PASTE>,
+		  PostContextCommand<ContextCommand::PASTE> },
+		{ "graph context menu: duplicate", 14, PreContextCommand<ContextCommand::DUPLICATE>,
+		  PostContextCommand<ContextCommand::DUPLICATE> },
+		{ "graph context menu: delete", 14, PreContextCommand<ContextCommand::DELETE_NODE>,
+		  PostContextCommand<ContextCommand::DELETE_NODE> },
+		{ "graph context menu: delete and reconnect", 14, PreContextCommand<ContextCommand::DELETE_AND_RECONNECT>,
+		  PostContextCommand<ContextCommand::DELETE_AND_RECONNECT> },
 		{ "dragging a float field changes the value, not the node, as one undo step",
 		  4 + DRAG_FRAMES,
 		  PreFieldDrag,
@@ -2310,12 +3208,25 @@ namespace
 		{ "clicking a bool field toggles it, undo restores", 10, PreBoolClick, PostBoolClick },
 		{ "Escape drops a typed value", TYPED_CASE_FRAMES, PreTypedEscape, PostTypedEscape },
 		{ "clicking a colour field opens the picker that changes the colour", 18, PreColorPick, PostColorPick },
+		{ "Inspector: edit float input", 20, PreInspectorInput<InspectorInputCase::FLOAT>,
+		  PostInspectorInput<InspectorInputCase::FLOAT> },
+		{ "Inspector: edit integer input", 20, PreInspectorInput<InspectorInputCase::INTEGER>,
+		  PostInspectorInput<InspectorInputCase::INTEGER> },
+		{ "Inspector: edit boolean input", 20, PreInspectorInput<InspectorInputCase::BOOLEAN>,
+		  PostInspectorInput<InspectorInputCase::BOOLEAN> },
+		{ "Inspector: edit vector X", 20, PreInspectorInput<InspectorInputCase::VECTOR_X>,
+		  PostInspectorInput<InspectorInputCase::VECTOR_X> },
+		{ "Inspector: edit vector Y", 20, PreInspectorInput<InspectorInputCase::VECTOR_Y>,
+		  PostInspectorInput<InspectorInputCase::VECTOR_Y> },
+		{ "Inspector: edit vector Z", 20, PreInspectorInput<InspectorInputCase::VECTOR_Z>,
+		  PostInspectorInput<InspectorInputCase::VECTOR_Z> },
 		{ "the Inspector's reset button restores the default, undo brings the value back",
 		  12,
 		  PreInspectorReset,
 		  PostInspectorReset },
 		{ "Reset all inputs restores every changed input as one undo step", 12, PreResetAll, PostResetAll },
 		{ "right-click on a field resets it from the menu", 17, PreMenuReset, PostMenuReset },
+		{ "graph context menu: reset all inputs", 17, PreMenuResetAll, PostMenuResetAll },
 		{ "a left drag on empty canvas box-selects the nodes it covers, replacing the selection",
 		  14,
 		  PreBoxReplace,
@@ -2378,6 +3289,14 @@ namespace
 		{ "palette: Node: Frame selection", 12, PrePaletteCommand<PaletteCase::FRAME>, PostPaletteCommand<PaletteCase::FRAME> },
 		{ "palette: View: Toggle minimap", 12, PrePaletteCommand<PaletteCase::MINIMAP>, PostPaletteCommand<PaletteCase::MINIMAP> },
 		{ "palette: Node: Add node...", 12, PrePaletteCommand<PaletteCase::ADD_NODE>, PostPaletteCommand<PaletteCase::ADD_NODE> },
+		{ "escape closes the palette's node search", 6, PreEscape, PostEscape },
+		{ "palette: Edit: Earlier state", 12, PrePaletteCommand<PaletteCase::EARLIER>, PostPaletteCommand<PaletteCase::EARLIER> },
+		{ "palette: Edit: Later state", 12, PrePaletteCommand<PaletteCase::LATER>, PostPaletteCommand<PaletteCase::LATER> },
+		{ "palette: Node: Delete and reconnect", 12, PrePaletteCommand<PaletteCase::DELETE_RECONNECT>,
+		  PostPaletteCommand<PaletteCase::DELETE_RECONNECT> },
+		{ "palette: Edit: Cut nodes", 12, PrePaletteCommand<PaletteCase::CUT>, PostPaletteCommand<PaletteCase::CUT> },
+		{ "palette: Edit: Copy nodes", 12, PrePaletteCommand<PaletteCase::COPY>, PostPaletteCommand<PaletteCase::COPY> },
+		{ "palette: Edit: Paste nodes", 12, PrePaletteCommand<PaletteCase::PASTE>, PostPaletteCommand<PaletteCase::PASTE> },
 		{ "graph: Alt+A clears selection", 7, PreGraphKey<GraphKeyCase::CLEAR_SELECTION>, PostGraphKey<GraphKeyCase::CLEAR_SELECTION> },
 		{ "graph: Delete removes the selected node", 7, PreGraphKey<GraphKeyCase::DELETE_NODE>, PostGraphKey<GraphKeyCase::DELETE_NODE> },
 		{ "graph: Ctrl+D duplicates the selected node", 7, PreGraphKey<GraphKeyCase::DUPLICATE>, PostGraphKey<GraphKeyCase::DUPLICATE> },
@@ -2499,6 +3418,15 @@ namespace editor
 				context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
 			}
 		}
+	}
+
+	SelfTestFrameInfo GetSelfTestFrameInfo(const SelfTest& test)
+	{
+		if (test.m_IsDone || test.m_WarmupFrames < WARMUP_FRAMES)
+		{
+			return {};
+		}
+		return { CASES[test.m_CaseIndex].m_Name, test.m_FrameInTest, CASES[test.m_CaseIndex].m_FrameCount };
 	}
 
 	void SelfTestBeforeFrame(SelfTest& test, Workspace& workspace)

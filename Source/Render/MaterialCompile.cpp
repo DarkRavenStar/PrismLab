@@ -41,17 +41,24 @@ namespace render
 		const std::string& hlsl,
 		std::span<const MaterialCompilePart> parts,
 		const std::vector<material::Vec4>& parameters,
-		const std::vector<material::ParameterPlace>& parameterPlaces
+		std::span<const material::ParameterPlace> parameterPlaces,
+		core::Allocator allocator
 	)
 	{
+		core::Array<f32> packedParameters(allocator);
+		if (!material::PackParameterBlock(parameterPlaces, parameters, packedParameters))
+		{
+			SetMaterialCompileFailure(compile, "could not allocate material parameter block");
+			return;
+		}
 		compile.m_Service = &service;
 		compile.m_Requester = requester;
 		compile.m_Material = materialNumber;
 		compile.m_Target = target;
 		compile.m_PartCount = static_cast<u32>(std::min<size_t>(parts.size(), MAX_MATERIAL_COMPILE_PARTS));
 		compile.m_ErrorRevision = 0; // revisions are per service
-		compile.m_PendingParameterPlaces = parameterPlaces;
-		compile.m_PendingParameters = material::PackParameterBlock(parameterPlaces, parameters);
+		compile.m_PendingParameterPlaces.assign(parameterPlaces.begin(), parameterPlaces.end());
+		compile.m_PendingParameters.assign(packedParameters.begin(), packedParameters.end());
 		compile.m_HasPendingParameters = true;
 		if (!compile.m_HasBuilt)
 		{

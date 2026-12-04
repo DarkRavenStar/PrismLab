@@ -10,6 +10,7 @@
 
 #include "ModelAsset.h"
 
+#include "Core/Array.h"
 #include "Core/BasicTypes.h"
 #include "Core/Math.h"
 
@@ -46,6 +47,10 @@ namespace render
 		std::vector<PackedVertex> m_Vertices;
 		std::vector<u32> m_BaseVertices; // per ModelAsset::m_Primitives element: its first vertex; its indices count from there
 	};
+	// Fills caller-owned arrays; false if either allocation fails.
+	[[nodiscard]] bool PackModelVertices(
+		const ModelAsset& model, core::Array<PackedVertex>& vertices, core::Array<u32>& baseVertices
+	);
 	// An attribute array of the wrong size counts as absent.
 	PackedModelVertices PackModelVertices(const ModelAsset& model);
 } // namespace render

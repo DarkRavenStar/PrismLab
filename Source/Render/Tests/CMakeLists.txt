@@ -21,6 +21,9 @@ if(PRISMLAB_BUILD_TESTS)
                 "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/rendertables.natvis"
     )
 
+    # Per-frame viewer draw-list preparation, without a GPU.
+    engine_add_benchmark(prismlab_viewer_prepare_bench SOURCES ${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Bench/ViewerPrepareBench.cpp LIBS prismlab::render_core)
+
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
     engine_add_benchmark(prismlab_render_dod_parallel_bench SOURCES ${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Bench/DodParallelBench.cpp LIBS prismlab::render_core)
 endif()
@@ -34,7 +37,7 @@ if(PRISMLAB_BUILD_APPS)
     # textures only), the material compile step, the model viewer's picture hash and the shader blob reader.
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(
-            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu
+            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu engine::core_study
         )
     endif()
 

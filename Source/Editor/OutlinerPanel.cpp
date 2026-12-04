@@ -340,6 +340,10 @@ namespace
 				scene::EditSetVisible(sceneTables, panel.m_History, node, isVisible);
 				RefreshUnsavedState(panel);
 			}
+			const ImVec2 min = ImGui::GetItemRectMin();
+			const ImVec2 max = ImGui::GetItemRectMax();
+			panel.m_RowRects.back().m_VisibilityX = (min.x + max.x) * 0.5f;
+			panel.m_RowRects.back().m_VisibilityY = (min.y + max.y) * 0.5f;
 			ui::ItemTooltip("Show or hide this node and everything under it; Outliner Undo takes it back.");
 		}
 		ImGui::PopID();
@@ -418,6 +422,8 @@ namespace
 		{
 			editor::OutlinerUndo(panel);
 		}
+		panel.m_ToolbarButtonCenters[0][0] = (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
+		panel.m_ToolbarButtonCenters[0][1] = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
 		ImGui::EndDisabled();
 		ui::ItemTooltip("Take back the last Outliner edit (Ctrl+Z while the Outliner has the focus).");
 		SameLineIfButtonFits("Redo");
@@ -426,6 +432,8 @@ namespace
 		{
 			editor::OutlinerRedo(panel);
 		}
+		panel.m_ToolbarButtonCenters[1][0] = (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
+		panel.m_ToolbarButtonCenters[1][1] = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
 		ImGui::EndDisabled();
 		ui::ItemTooltip
 		(
@@ -438,6 +446,8 @@ namespace
 			scene::CollectSelection(panel.m_Scene, selection);
 			editor::OutlinerAddNode(panel, selection.empty() ? NodeHandle{} : selection.front(), "New node");
 		}
+		panel.m_ToolbarButtonCenters[2][0] = (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
+		panel.m_ToolbarButtonCenters[2][1] = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
 		ui::ItemTooltip
 		(
 			"Add a node named New node under the first selected node, or at the top level. This clears the Outliner "
@@ -448,6 +458,8 @@ namespace
 		{
 			editor::OutlinerDeleteSelection(panel);
 		}
+		panel.m_ToolbarButtonCenters[3][0] = (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
+		panel.m_ToolbarButtonCenters[3][1] = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
 		ui::ItemTooltip
 		(
 			"Delete the selected nodes and everything under them (Del). This clears the Outliner undo history."

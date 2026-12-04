@@ -82,7 +82,7 @@ namespace render
 					 .m_Width = want.m_Width,
 					 .m_Height = want.m_Height,
 					 .m_Format = want.m_Format,
-					 .m_IsSampledDepth = want.m_Format == TextureFormat::D32F && !isTransient,
+					 .m_IsSampledDepth = IsDepthFormat(want.m_Format) && !isTransient,
 					 .m_IsComputeWritable = want.m_Format == TextureFormat::R32F,
 					 .m_IsTransient = isTransient };
 		}
@@ -201,6 +201,17 @@ namespace render
 					CreateAliasedTexture(device, descs[slotIndex], gpuPool.m_Block, offsets[slotIndex]);
 				if (core::IsNullHandle(gpuPool.m_Textures[slotIndex]))
 				{
+					// Roll back textures already placed in this block so no slot keeps a handle into a destroyed block.
+					for (size_t rollbackIndex = 0; rollbackIndex < slotIndex; ++rollbackIndex)
+					{
+						if (offsets[rollbackIndex] != NOT_IN_BLOCK)
+						{
+							DestroyTexture(device, gpuPool.m_Textures[rollbackIndex]);
+							gpuPool.m_Textures[rollbackIndex] = {};
+							gpuPool.m_Descs[rollbackIndex] = {};
+						}
+					}
+					DestroyAliasingBlock(device, gpuPool.m_Block);
 					return false;
 				}
 				gpuPool.m_Descs[slotIndex] = pool.m_Slots[slotIndex].m_Desc;

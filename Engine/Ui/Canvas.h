@@ -171,6 +171,10 @@ namespace ui
 		// The host sets it before the frame while the wheel input is a touchpad's two-finger scroll: the canvas then
 		// pans along both axes. Otherwise the wheel zooms.
 		bool m_DoesWheelPan = false;
+		// Hosts with classified events can supply the totals consumed by ImGui for this frame.
+		bool m_HasWheelFrameTotals = false;
+		Vec2 m_WheelPan;
+		f32 m_WheelZoom = 0.0f;
 		bool m_IsFitPending = true; // fit the whole graph on the next frame (first frame, or after a scene change)
 		f32 m_InitialMinZoom =
 			0.0f; // the automatic fit never goes below this zoom (the graph is cropped, text stays readable)

@@ -12,6 +12,8 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/Arena.h"
+#include "Core/Study/TrackingAllocator.h"
 #include "Jobs/JobSystem.h"
 #include "Render/GltfImport.h"
 #include "Render/Ibl.h"
@@ -668,4 +670,31 @@ TEST_CASE("MaterialStructsAreReflectedAndSerialise")
 	ModelSampler samplerBack;
 	REQUIRE(reflect::ReadJson(text, &samplerBack, *samplerType).m_IsOk);
 	CHECK((samplerBack.m_WrapU == SamplerWrap::CLAMP_TO_EDGE && !samplerBack.m_UsesMips));
+}
+
+TEST_CASE("PackedModelVerticesUseThePassedAllocator")
+{
+	ModelAsset model;
+	model.m_Primitives.resize(2);
+	model.m_Primitives[0].m_Mesh.m_Vertices.resize(2);
+	model.m_Primitives[1].m_Mesh.m_Vertices.resize(1);
+	model.m_Primitives[1].m_Mesh.m_Vertices[0].m_Position[0] = 7.0f;
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "packed vertices" };
+	{
+		core::Array<PackedVertex> vertices(core::TrackingAllocator(tracker));
+		core::Array<u32> baseVertices(core::TrackingAllocator(tracker));
+		REQUIRE(PackModelVertices(model, vertices, baseVertices));
+		CHECK(core::GetAllocationStats(tracker).m_AllocationCount == 2);
+		REQUIRE(vertices.m_Count == 3);
+		REQUIRE(baseVertices.m_Count == 2);
+		CHECK(baseVertices[0] == 0);
+		CHECK(baseVertices[1] == 2);
+		CHECK(vertices[2].m_Position[0] == 7.0f);
+	}
+	CHECK(core::ReportLeaks(tracker, false) == 0);
+	alignas(16) u8 memory[4] = {};
+	core::Arena arena = core::CreateArenaFromBuffer(memory, sizeof memory);
+	core::Array<PackedVertex> vertices(core::ArenaAllocator(arena));
+	core::Array<u32> baseVertices(core::ArenaAllocator(arena));
+	CHECK(!PackModelVertices(model, vertices, baseVertices));
 }

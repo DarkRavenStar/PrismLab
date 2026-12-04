@@ -49,6 +49,7 @@ namespace
 			CORE_LOG_INFO("model viewer: shaders not found in %s", shaderDirectory);
 			return false;
 		}
+		gpu.m_Allocator = editorGpu.m_Context.m_Allocator;
 		gpu.m_IsReady = true;
 		return true;
 	}
@@ -73,7 +74,7 @@ namespace
 			}
 			panel.m_Status = report.m_Warnings.empty() ? std::string() : report.m_Warnings.front();
 		}
-		if (!render::ViewerSetModel(gpu.m_Viewer, model))
+		if (!render::ViewerSetModel(gpu.m_Viewer, model, nullptr, nullptr, gpu.m_Allocator))
 		{
 			panel.m_Status = "model: viewer rejected the model";
 			return false;
@@ -140,7 +141,7 @@ namespace
 			return;
 		}
 		panel.m_Status = load.m_Report.m_Warnings.empty() ? std::string() : load.m_Report.m_Warnings.front();
-		if (!render::ViewerSetModel(gpu.m_Viewer, load.m_Model, nullptr, &load.m_Prepared))
+		if (!render::ViewerSetModel(gpu.m_Viewer, load.m_Model, nullptr, &load.m_Prepared, gpu.m_Allocator))
 		{
 			panel.m_Status = "model: viewer rejected the model";
 		}

@@ -36,6 +36,7 @@ namespace editor
 		bool m_IsReady = false;
 		bool m_IsLoaded = false; // the first model and environment were uploaded
 		render::ModelViewer m_Viewer;
+		core::Allocator m_Allocator{};
 		u64 m_GraphVersion = 0; // MaterialResult::m_Version last submitted to the viewer
 		std::vector<f32> m_GraphParameters; // MaterialResult::m_Parameters last sent, to find value edits
 		SDL_Texture* m_Texture = nullptr;

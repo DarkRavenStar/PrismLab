@@ -18,7 +18,6 @@ namespace material
 	{
 		constexpr f32 CHECKER_DARK = 0.2f;
 		constexpr f32 CHECKER_LIGHT = 0.8f;
-		constexpr f32 FRESNEL_EXPONENT = 5.0f;
 		// Inputs of an op-texture kind (NodeCatalog.cpp checks the shape): uv, scale (multiplies uv), slot (compile-time).
 		constexpr u32 TEXTURE_UV_INPUT = 0;
 		constexpr u32 TEXTURE_SCALE_INPUT = 1;
@@ -456,6 +455,8 @@ namespace material
 				}
 				continue;
 			}
+			const bool isNodeBypassed =
+				node.m_Index < options.m_IsBypassed.size() && options.m_IsBypassed[node.m_Index] != 0;
 			for (u32 slot = 0; slot < outputCount; ++slot)
 			{
 				const u32 row = outputBegin + slot;
@@ -463,7 +464,44 @@ namespace material
 				const ValueType type = ValueTypeOf(catalog.m_Sockets.m_Type[row]);
 				const SourceRef source{ node, 1, static_cast<u8>(slot) };
 				u32 linkedValue = INVALID_VALUE;
-				if (op == Op::PASS_THROUGH)
+				if (isNodeBypassed)
+				{
+					// Prefer the first linked input with a matching value type, then the first unlinked input of the
+					// same type. Nodes with no compatible input (generators, surface shaders) evaluate normally.
+					u32 fallbackInput = INVALID_VALUE;
+					for (u32 inputSlot = 0; inputSlot < inputCount; ++inputSlot)
+					{
+						if (arguments[inputSlot] == INVALID_VALUE)
+						{
+							continue;
+						}
+						if (ValueTypeOf(catalog.m_Sockets.m_Type[inputBegin + inputSlot]) != type)
+						{
+							continue;
+						}
+						const graph::SocketHandle from = inputSockets[inputSlot].m_Index < links.m_From.m_Count
+							? links.m_From[inputSockets[inputSlot].m_Index]
+							: graph::SocketHandle{};
+						if (graph::IsValid(g, from))
+						{
+							linkedValue = arguments[inputSlot];
+							break;
+						}
+						if (fallbackInput == INVALID_VALUE)
+						{
+							fallbackInput = arguments[inputSlot];
+						}
+					}
+					if (linkedValue == INVALID_VALUE)
+					{
+						linkedValue = fallbackInput;
+					}
+				}
+				if (linkedValue != INVALID_VALUE)
+				{
+					// bypassed: pass the matching input straight through
+				}
+				else if (op == Op::PASS_THROUGH)
 				{
 					linkedValue = arguments[0];
 				}
@@ -985,7 +1023,7 @@ namespace material
 				arguments[1],
 				[](f32 x, f32 y)
 				{
-					return std::pow(x > 0.0f ? x : 0.0f, y);
+					return x > 0.0f ? std::pow(x, y) : (y == 0.0f ? 1.0f : 0.0f);
 				}
 			);
 			break;
@@ -1130,11 +1168,13 @@ namespace material
 			}
 			else
 			{
-				const f32 ior = arguments[0].x;
+				const f32 ior = std::isfinite(arguments[0].x) ? std::max(arguments[0].x, 0.0f) : 1.0f;
 				const f32 f = (ior - 1.0f) / (ior + 1.0f);
 				const f32 f0 = f * f;
 				const f32 cosTheta = Saturate(Dot4(arguments[1], arguments[2]));
-				result = { f0 + (1.0f - f0) * std::pow(1.0f - cosTheta, FRESNEL_EXPONENT), 0.0f, 0.0f, 0.0f };
+				const f32 oneMinusCos = 1.0f - cosTheta;
+				const f32 oneMinusCos2 = oneMinusCos * oneMinusCos;
+				result = { f0 + (1.0f - f0) * (oneMinusCos2 * oneMinusCos2 * oneMinusCos), 0.0f, 0.0f, 0.0f };
 			}
 			break;
 		default:

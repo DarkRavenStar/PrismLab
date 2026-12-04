@@ -39,7 +39,7 @@ float prism_smooth(float v, float l, float h, float t) { return v >= h ? 1.0 : (
 float2 prism_smooth(float2 v, float2 l, float2 h, float2 t) { return float2(prism_smooth(v.x, l.x, h.x, t.x), prism_smooth(v.y, l.y, h.y, t.y)); }
 float3 prism_smooth(float3 v, float3 l, float3 h, float3 t) { return float3(prism_smooth(v.x, l.x, h.x, t.x), prism_smooth(v.y, l.y, h.y, t.y), prism_smooth(v.z, l.z, h.z, t.z)); }
 float4 prism_smooth(float4 v, float4 l, float4 h, float4 t) { return float4(prism_smooth(v.x, l.x, h.x, t.x), prism_smooth(v.y, l.y, h.y, t.y), prism_smooth(v.z, l.z, h.z, t.z), prism_smooth(v.w, l.w, h.w, t.w)); }
-float prism_pow(float a, float b) { return b != 0.0 ? pow(max(a, 0.0), b) : 1.0; }
+float prism_pow(float a, float b) { return a > 0.0 ? pow(a, b) : (b == 0.0 ? 1.0 : 0.0); }
 float2 prism_pow(float2 a, float2 b) { return float2(prism_pow(a.x, b.x), prism_pow(a.y, b.y)); }
 float3 prism_pow(float3 a, float3 b) { return float3(prism_pow(a.x, b.x), prism_pow(a.y, b.y), prism_pow(a.z, b.z)); }
 float4 prism_pow(float4 a, float4 b) { return float4(prism_pow(a.x, b.x), prism_pow(a.y, b.y), prism_pow(a.z, b.z), prism_pow(a.w, b.w)); }
@@ -56,10 +56,13 @@ float3 prism_checker(float2 uv, float scale)
 
 float prism_fresnel_schlick(float ior, float3 n, float3 v)
 {
-    float f = (ior - 1.0) / (ior + 1.0);
+    float safeIor = max(ior, 0.0);
+    float f = (safeIor - 1.0) / (safeIor + 1.0);
     float f0 = f * f;
     float cosTheta = saturate(dot(n, v));
-    return f0 + (1.0 - f0) * pow(1.0 - cosTheta, 5.0);
+    float oneMinusCos = 1.0 - cosTheta;
+    float oneMinusCos2 = oneMinusCos * oneMinusCos;
+    return f0 + (1.0 - f0) * (oneMinusCos2 * oneMinusCos2 * oneMinusCos);
 }
 )";
 

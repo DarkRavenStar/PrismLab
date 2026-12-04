@@ -42,6 +42,8 @@ namespace render
 				return SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
 			case TextureFormat::D32F:
 				return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+			case TextureFormat::D16:
+				return SDL_GPU_TEXTUREFORMAT_D16_UNORM;
 			case TextureFormat::R32F:
 				return SDL_GPU_TEXTUREFORMAT_R32_FLOAT;
 			case TextureFormat::BC7:
@@ -658,7 +660,7 @@ namespace render
 			}
 			return handle;
 		}
-		const bool isDepth = desc.m_Format == TextureFormat::D32F;
+		const bool isDepth = IsDepthFormat(desc.m_Format);
 		const SDL_PropertiesID properties = SDL_CreateProperties();
 		SDL_SetStringProperty(properties, SDL_PROP_GPU_TEXTURE_CREATE_NAME_STRING, desc.m_DebugName);
 		// 32-bit float targets are not filterable everywhere: colour target only.
@@ -1369,6 +1371,11 @@ namespace render
 				return vulkan::RecycleVulkanUploadRing(device);
 			}
 			CORE_ASSERT(device.m_RenderPass == nullptr && device.m_ComputePass == nullptr);
+			if (device.m_RenderPass != nullptr || device.m_ComputePass != nullptr)
+			{
+				CORE_LOG_ERROR("render: upload ring cannot be recycled inside a render or compute pass");
+				return false;
+			}
 			FlushUploads(device);
 			return device.m_UploadRingMemory != nullptr;
 		}
@@ -1449,7 +1456,7 @@ namespace render
 	)
 	{
 		const TextureResource* texture = core::FindHandlePoolItem(device.m_Textures, destination);
-		if (texture == nullptr)
+		if (texture == nullptr || pixels == nullptr)
 		{
 			return false;
 		}
@@ -1519,6 +1526,10 @@ namespace render
 
 	bool UploadToBuffer(Device& device, BufferHandle destination, u32 offset, const void* data, u32 size)
 	{
+		if (size > 0 && data == nullptr)
+		{
+			return false;
+		}
 		u32 done = 0;
 		while (done < size)
 		{

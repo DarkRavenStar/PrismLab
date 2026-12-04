@@ -81,18 +81,21 @@ namespace render
 		u64 key,
 		const std::string& materialHlsl,
 		const std::vector<material::Vec4>& parameters,
-		const std::vector<material::ParameterPlace>& parameterPlaces,
-		bool wantsSurfaceDump
+		std::span<const material::ParameterPlace> parameterPlaces,
+		bool wantsSurfaceDump,
+		core::Allocator allocator = core::HeapAllocator()
 	);
 
 	// Queues the four compiles (lit vertex, lit pixel, and with `wantsSurfaceDump` the surface-dump pair). Keeps the previous pipelines.
+	// `allocator` supplies temporary parameter packing arrays; a failure leaves the previous pipelines in use.
 	void SubmitMaterial(
 		MaterialProgram& program,
 		Device& device,
 		material::ShaderService& service,
 		u64 key,
 		const material::Ir& ir,
-		bool wantsSurfaceDump
+		bool wantsSurfaceDump,
+		core::Allocator allocator = core::HeapAllocator()
 	);
 	// Call every frame (no blocking): when new blobs are ready it creates the pipelines.
 	MaterialProgramState PollMaterial(MaterialProgram& program);

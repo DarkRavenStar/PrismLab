@@ -102,7 +102,7 @@ namespace render
 		std::vector<LightHandle>
 			m_ModelLights; // the table entries that came from the model; replaced with the next model
 		ShadowSettings m_Shadow;
-		TextureHandle m_ShadowMap; // D32F depth target, sampled by the forward pass
+		TextureHandle m_ShadowMap; // D16 depth target, sampled by the forward pass
 		SamplerHandle m_ShadowSampler; // compares with the shadow map's depths (PbrLighting.hlsli, ShadowVisibility)
 		ShaderHandle m_ShadowVertexShader;
 		ShaderHandle m_ShadowFragmentShader;
@@ -174,12 +174,13 @@ namespace render
 	// False when the vertex or index data could not be created, uploaded or submitted: the previous model stays. An image
 	// that fails on its own leaves its materials with the default textures.
 	// `prepared` (optional, one per model image) holds pixels already made by PrepareModelImage off this thread; those images
-	// are only uploaded. An empty entry is prepared here.
+	// are only uploaded. An empty entry is prepared here. `allocator` supplies the temporary packed vertices and offsets.
 	bool ViewerSetModel(
 		ModelViewer& viewer,
 		const ModelAsset& model,
 		jobs::JobSystem* jobs = nullptr,
-		const std::vector<PreparedModelImage>* prepared = nullptr
+		const std::vector<PreparedModelImage>* prepared = nullptr,
+		core::Allocator allocator = core::HeapAllocator()
 	);
 	// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
 	// draws whose `shown` byte is 0. Shorter spans leave the remaining draws as they are. Cheap: no GPU work, the next ViewerRender uses them.

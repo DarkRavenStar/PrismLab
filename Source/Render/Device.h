@@ -191,7 +191,7 @@ namespace render
 		u32 m_MipLevels = 1;
 		bool m_IsSampledOnly = false; // filled by uploads and only sampled (model images, environment cube, BRDF table)
 		bool m_IsSampledDepth =
-			false; // D32F depth target that shaders also read, graphics or compute, with point taps (shadow maps, Hi-Z build); nearest filtering
+			false; // depth target that shaders also read, graphics or compute, with point taps (shadow maps, Hi-Z build); nearest filtering
 		bool m_IsComputeWritable =
 			false; // a storage texture written by compute and then sampled (the R32F Hi-Z levels); nearest filtering
 		// An attachment that is never stored, sampled or read back (it lives inside one render pass): on native Vulkan with the

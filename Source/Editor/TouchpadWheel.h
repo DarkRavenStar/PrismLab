@@ -3,6 +3,8 @@
 // canvas pans for the first and zooms for the other two.
 #pragma once
 
+#include <vector>
+
 #include "Core/BasicTypes.h"
 
 namespace editor
@@ -46,6 +48,23 @@ namespace editor
 		WheelGesture m_Gesture = WheelGesture::MOUSE_WHEEL;
 		u64 m_Milliseconds = 0; // of the last touchpad message
 	};
+
+	struct WheelFrameTotals
+	{
+		f32 m_PanX = 0.0f;
+		f32 m_PanY = 0.0f;
+		f32 m_Zoom = 0.0f;
+	};
+
+	struct WheelInput
+	{
+		std::vector<u32> m_PanEventIds;
+	};
+
+	// Record the ID only when ImGui accepted the corresponding pan event.
+	void RecordWheelPan(WheelInput& input, u32 eventId);
+	// Read the events consumed by the current ImGui frame, retaining IDs of deferred events.
+	WheelFrameTotals ReadWheelFrame(WheelInput& input);
 
 	// One message on its own. A Ctrl flag without the key is how a pinch arrives; with the key down the wheel does
 	// what Ctrl and the wheel always do. Without a device type, a horizontal or part-notch message is a touchpad.

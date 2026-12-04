@@ -15,7 +15,7 @@ namespace editor
 		META_PROPERTY(tooltip = "Show a thumbnail of the result inside the card")
 		bool m_ShowThumbnail = false;
 
-		META_PROPERTY(tooltip = "Mark the node as bypassed: the card is dimmed; the compiled material does not change yet (M)")
+		META_PROPERTY(tooltip = "Bypass the node: the card is dimmed and the compiled material passes its matching input through (M)")
 		bool m_IsBypassed = false;
 
 		META_PROPERTY(tooltip = "Show only the header of the card")

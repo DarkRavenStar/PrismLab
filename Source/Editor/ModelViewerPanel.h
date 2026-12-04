@@ -15,6 +15,7 @@
 
 #include "Core/BasicTypes.h"
 #include "Render/CameraControls.h"
+#include "Ui/CanvasMath.h"
 
 namespace editor
 {
@@ -87,6 +88,7 @@ namespace editor
 		bool m_IsRendererAvailable = false; // written by the host once the renderer's viewer exists
 		std::string m_Status; // last load problem or warning, written by the host
 		bool m_HasGraphMaterial = false; // written by the workspace: the open document has a compiled material
+		ui::Rect* m_ModelFolderRect = nullptr; // optional location of the folder field
 	};
 
 	// Lists `folder` into `names`: files whose extension is one of `extensions` (lower case, with the dot), sorted by name.

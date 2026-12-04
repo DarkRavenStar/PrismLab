@@ -18,6 +18,7 @@
 
 #include "GpuTestSupport.h"
 
+#include "Core/Arena.h"
 #include "Core/Log.h"
 #include "Core/Study/TrackingAllocator.h"
 #include "Material/Compiler.h"
@@ -617,7 +618,11 @@ namespace
 		material::Optimize(ir);
 
 		MaterialProgram program;
-		SubmitMaterial(program, *context.m_Device, *context.m_ShaderService, context.m_NextKey++, ir, true);
+		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "material packing" };
+		SubmitMaterial(program, *context.m_Device, *context.m_ShaderService, context.m_NextKey++, ir, true,
+			core::TrackingAllocator(tracker));
+		Check(context, core::GetAllocationStats(tracker).m_AllocationCount >= 1, "material packing uses the allocator");
+		Check(context, core::ReportLeaks(tracker, false) == 0, "material packing releases temporary allocations");
 		SetMaterialTexture(program, 0, context.m_Texture);
 		const MaterialProgramState state = WaitMaterial(program);
 		Check(context, state == MaterialProgramState::READY, "compiled by DXC and pipelines created");
@@ -1461,6 +1466,13 @@ namespace
 		const BufferHandle previousVertices = viewer.m_Vertices;
 		const BufferHandle previousIndices = viewer.m_Indices;
 		const u64 previousRevision = viewer.m_ContentRevision;
+		alignas(16) u8 memory[4] = {};
+		core::Arena arena = core::CreateArenaFromBuffer(memory, sizeof memory);
+		Check(context, !ViewerSetModel(viewer, grid, nullptr, nullptr, core::ArenaAllocator(arena)),
+			"model packing reports allocation failure");
+		Check(context, viewer.m_Draws.size() == previousDrawCount && viewer.m_Vertices == previousVertices &&
+			viewer.m_Indices == previousIndices && viewer.m_ContentRevision == previousRevision,
+			"a packing failure keeps the previous model");
 		fillBufferTable(MAX_BUFFERS);
 		if (!buffers.empty())
 		{

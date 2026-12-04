@@ -1048,13 +1048,13 @@ TEST_CASE("ValidateIrRejectsSurfaceArithmetic")
 	}
 }
 
-// A folded constant that is not finite (0 ^ -1) is a diagnostic on its source node; no HLSL is produced for it.
+// A folded constant that is not finite (1e30 ^ 10) is a diagnostic on its source node; no HLSL is produced for it.
 TEST_CASE("NonFiniteConstantIsADiagnosticOnItsNode")
 {
 	Fixture f;
 	const graph::NodeHandle power = f.AddNode("Power");
-	f.SetInputDefault(power, 0, 0.0f);
-	f.SetInputDefault(power, 1, -1.0f);
+	f.SetInputDefault(power, 0, 1e30f);
+	f.SetInputDefault(power, 1, 10.0f);
 	const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
 	f.Link(power, 0, surface, 1);
 	const graph::NodeHandle output = f.AddNode("MaterialOutput");
@@ -1074,6 +1074,102 @@ TEST_CASE("NonFiniteConstantIsADiagnosticOnItsNode")
 		isOnPowerNode |= diagnostic.m_Code == DiagnosticCode::NON_FINITE_CONSTANT && diagnostic.m_Node == power;
 	}
 	CHECK(isOnPowerNode);
+}
+
+TEST_CASE("PowerAndFresnelStayFiniteOnSingularInputs")
+{
+	// Power(0, -1), Power(0, 0), Power(-2, 0.5), and Fresnel(ior = -1) must all produce finite values.
+	{
+		Fixture f;
+		const graph::NodeHandle power = f.AddNode("Power");
+		f.SetInputDefault(power, 0, 0.0f);
+		f.SetInputDefault(power, 1, -1.0f);
+		const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+		f.Link(power, 0, surface, 1);
+		const graph::NodeHandle output = f.AddNode("MaterialOutput");
+		f.Link(surface, 0, output, 0);
+		REQUIRE(f.m_AllSucceeded);
+		Ir ir;
+		std::vector<Diagnostic> diagnostics;
+		REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
+		Optimize(ir);
+		CHECK(CheckFiniteConstants(ir, diagnostics));
+		std::vector<Vec4> values;
+		MaterialSurface evaluated;
+		Interpret(ir, {}, {}, values, &evaluated);
+		CHECK(std::isfinite(evaluated.m_BaseMetalness));
+		CHECK(evaluated.m_BaseMetalness == doctest::Approx(0.0f));
+	}
+	{
+		Fixture f;
+		const graph::NodeHandle fresnel = f.AddNode("Fresnel");
+		f.SetInputDefault(fresnel, 0, -1.0f);
+		const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+		f.Link(fresnel, 0, surface, 1);
+		const graph::NodeHandle output = f.AddNode("MaterialOutput");
+		f.Link(surface, 0, output, 0);
+		REQUIRE(f.m_AllSucceeded);
+		Ir ir;
+		std::vector<Diagnostic> diagnostics;
+		REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
+		Optimize(ir);
+		CHECK(CheckFiniteConstants(ir, diagnostics));
+		MaterialInputs inputs;
+		inputs.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
+		inputs.m_ViewDirection = { 0.0f, 0.0f, 1.0f, 0.0f };
+		std::vector<Vec4> values;
+		MaterialSurface evaluated;
+		Interpret(ir, inputs, {}, values, &evaluated);
+		CHECK(std::isfinite(evaluated.m_BaseMetalness));
+	}
+}
+
+TEST_CASE("BypassedNodePassesThroughMatchingInput")
+{
+	Fixture f;
+	const graph::NodeHandle mix = f.AddNode("MixColor");
+	f.SetInputDefault(mix, 0, 1.0f); // factor = 1 -> selects B when active
+	f.SetInputDefault(mix, 1, Vec4{ 0.2f, 0.4f, 0.6f, 0.0f }); // A
+	f.SetInputDefault(mix, 2, Vec4{ 0.9f, 0.1f, 0.1f, 0.0f }); // B
+	const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+	f.Link(mix, 0, surface, 0);
+	const graph::NodeHandle output = f.AddNode("MaterialOutput");
+	f.Link(surface, 0, output, 0);
+	REQUIRE(f.m_AllSucceeded);
+
+	// Active: Mix evaluates to B (0.9, 0.1, 0.1).
+	{
+		Ir ir;
+		std::vector<Diagnostic> diagnostics;
+		REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
+		std::vector<Vec4> values;
+		MaterialSurface evaluated;
+		Interpret(ir, {}, {}, values, &evaluated);
+		CHECK(evaluated.m_BaseColor.x == doctest::Approx(0.9f));
+		CHECK(evaluated.m_BaseColor.y == doctest::Approx(0.1f));
+	}
+	// Bypassed: Mix passes its first matching Color input (A: 0.2, 0.4, 0.6) straight through.
+	{
+		std::vector<u8> isBypassed(static_cast<size_t>(mix.m_Index) + 1, 0);
+		isBypassed[mix.m_Index] = 1;
+		Ir ir;
+		std::vector<Diagnostic> diagnostics;
+		REQUIRE(Lower
+		(
+			f.m_Graph,
+			TestCatalog(),
+			f.m_Defaults,
+			{ .m_BakeDefaults = true, .m_IsBypassed = isBypassed },
+			ir,
+			diagnostics
+		));
+		std::vector<Vec4> values;
+		MaterialSurface evaluated;
+		Interpret(ir, {}, {}, values, &evaluated);
+		CHECK(evaluated.m_BaseColor.x == doctest::Approx(0.2f));
+		CHECK(evaluated.m_BaseColor.y == doctest::Approx(0.4f));
+		CHECK(evaluated.m_BaseColor.z == doctest::Approx(0.6f));
+	}
 }
 
 namespace
