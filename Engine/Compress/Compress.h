@@ -1,5 +1,5 @@
 // Engine/Compress/Compress.h
-// Block-parallel compression with zstd (1.5.7, Engine/Compress/ThirdParty/zstd, BSD-3-Clause) behind a small DOD API: plain
+// Block-parallel compression with zstd (1.5.7, thirdparty/zstd, BSD-3-Clause) behind a small DOD API: plain
 // structs, free functions, explicit status values, caller-owned output buffers.
 // How it fits the engine rules:
 //   - Parallel work: the input is cut into independent blocks (CompressOptions::m_BlockSize); with a job system the blocks

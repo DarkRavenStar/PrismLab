@@ -45,7 +45,7 @@ namespace ui
 	// thread; the allocator needs no thread safety.
 	void ReadKerningWithStb(const void* fontData, core::Allocator allocator, LoadedFont& font);
 
-	// stb_truetype (public domain, ThirdParty/stb_truetype): TrueType and basic CFF outlines.
+	// stb_truetype (public domain, thirdparty/stb_truetype): TrueType and basic CFF outlines.
 	// Its memory comes from `allocator`, like ReadKerningWithStb.
 	bool LoadFontWithStb(
 		const void* fontData,
@@ -55,7 +55,7 @@ namespace ui
 		LoadedFont& font
 	);
 
-	// FreeType (FTL, ThirdParty/freetype): TrueType and CFF outlines. The library object is created with `allocator` as its memory
+	// FreeType (FTL, thirdparty/freetype): TrueType and CFF outlines. The library object is created with `allocator` as its memory
 	// (FT_New_Library with an FT_Memory that calls core::AllocateUnsized and friends) and released before the call returns. FreeType
 	// objects are not thread-safe, so this runs on the calling thread.
 	bool LoadFontWithFreeType(

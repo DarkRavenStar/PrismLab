@@ -46,7 +46,7 @@ endif()
 add_library(engine_no_exceptions_check OBJECT ${checkedSources})
 # Third-party headers first, so they stay system headers when a library's own include list repeats them.
 target_include_directories(engine_no_exceptions_check SYSTEM PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Core/ThirdParty/xxhash" "${CMAKE_CURRENT_SOURCE_DIR}/../Ui/ThirdParty/stb_truetype")
+    "${ENGINE_THIRDPARTY_DIR}/xxhash" "${ENGINE_THIRDPARTY_DIR}/stb_truetype")
 foreach(library IN LISTS checkedLibraries)
     # What the library itself is built with, public and private. add_dependencies: its generated sources exist first.
     target_link_libraries(engine_no_exceptions_check PRIVATE ${library} $<TARGET_PROPERTY:${library},LINK_LIBRARIES>)

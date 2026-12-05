@@ -22,7 +22,7 @@ if(NOT WIN32)  # as engine_mimalloc: on Windows the toolchain needs no pthread l
 endif()
 
 # libktx 4.4.2 (KTX2 container: the texture cache files) and zstd 1.5.7 (its reader decodes zstd-compressed levels; the one copy of zstd is
-# engine_zstd in Engine/Compress/ThirdParty/zstd, shared with engine::compress).
+# engine_zstd in thirdparty/zstd, shared with engine::compress).
 # A trimmed set of the sources. No Basis Universal: basis_transcode.cpp is left out.
 # libktx is built without KTX_FEATURE_WRITE (the writer sources are not part of this set): the write entry points are stubs and
 # TextureKtx2Writer.cpp (its own target below, with our warnings) serialises the files; KHRONOS_STATIC: no dllimport.

@@ -48,7 +48,7 @@ namespace ui
 	META_ENUM()
 	enum class GlyphOutlineBackend : u8
 	{
-		FREETYPE, // FreeType 2.14.3 (Engine/Ui/ThirdParty/freetype): TrueType and CFF outlines, memory through the passed allocator
+		FREETYPE, // FreeType 2.14.3 (thirdparty/freetype): TrueType and CFF outlines, memory through the passed allocator
 		STB_TRUETYPE, // stb_truetype (public domain): one header, TrueType and basic CFF; memory through the passed allocator
 	};
 

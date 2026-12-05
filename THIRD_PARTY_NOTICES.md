@@ -16,13 +16,13 @@ The submodules under `thirdparty/` are cloned with `git clone --recursive`; thei
 | tinyexr | `thirdparty/tinyexr` | 2024 copy | BSD-3-Clause | top of [thirdparty/tinyexr/tinyexr.h](thirdparty/tinyexr/tinyexr.h) |
 | miniz | `thirdparty/miniz` | 2.1.0 | public domain (Unlicense) | end of [thirdparty/miniz/miniz.c](thirdparty/miniz/miniz.c) |
 | Tracy profiler client | `thirdparty/tracy` (the client sources `public/` and the licence) | [v0.14.1](https://github.com/wolfpld/tracy/releases/tag/v0.14.1), unchanged copy of the release's source archive | BSD-3-Clause (bundled code: see the notes) | [thirdparty/tracy/LICENSE](thirdparty/tracy/LICENSE) |
-| FreeType | `Engine/Ui/ThirdParty/freetype` | 2.14.3 | FreeType Licence (FTL) | [Engine/Ui/ThirdParty/freetype/FTL.TXT](Engine/Ui/ThirdParty/freetype/FTL.TXT) |
-| xxHash (XXH3) | `Engine/Core/ThirdParty/xxhash` | 0.8.2 (commit 1864a50) | BSD-2-Clause | [Engine/Core/ThirdParty/xxhash/LICENSE](Engine/Core/ThirdParty/xxhash/LICENSE) |
-| zstd (engine::compress, and the KTX2 reader of libktx) | `Engine/Compress/ThirdParty/zstd` | 1.5.7 | BSD-3-Clause (dual with GPLv2; PrismLab uses it under BSD) | [Engine/Compress/ThirdParty/zstd/LICENSE](Engine/Compress/ThirdParty/zstd/LICENSE) |
+| FreeType | `thirdparty/freetype` | 2.14.3 | FreeType Licence (FTL) | [thirdparty/freetype/FTL.TXT](thirdparty/freetype/FTL.TXT) |
+| xxHash (XXH3) | `thirdparty/xxhash` | 0.8.2 (commit 1864a50) | BSD-2-Clause | [thirdparty/xxhash/LICENSE](thirdparty/xxhash/LICENSE) |
+| zstd (engine::compress, and the KTX2 reader of libktx) | `thirdparty/zstd` | 1.5.7 | BSD-3-Clause (dual with GPLv2; PrismLab uses it under BSD) | [thirdparty/zstd/LICENSE](thirdparty/zstd/LICENSE) |
 | meshoptimizer | `thirdparty/meshoptimizer` | 1.2 (commit 9d9890c) | MIT | [thirdparty/meshoptimizer/LICENSE.md](thirdparty/meshoptimizer/LICENSE.md) |
 | MikkTSpace | `thirdparty/mikktspace` | 2011 reference implementation | zlib | top of [thirdparty/mikktspace/mikktspace.h](thirdparty/mikktspace/mikktspace.h) |
-| msdfgen | `Engine/Ui/ThirdParty/msdfgen` | 1.13 | MIT | [Engine/Ui/ThirdParty/msdfgen/LICENSE.txt](Engine/Ui/ThirdParty/msdfgen/LICENSE.txt) |
-| stb_truetype | `Engine/Ui/ThirdParty/stb_truetype` | 1.25 | MIT or public domain | end of [Engine/Ui/ThirdParty/stb_truetype/stb_truetype.h](Engine/Ui/ThirdParty/stb_truetype/stb_truetype.h) |
+| msdfgen | `thirdparty/msdfgen` | 1.13 | MIT | [thirdparty/msdfgen/LICENSE.txt](thirdparty/msdfgen/LICENSE.txt) |
+| stb_truetype | `thirdparty/stb_truetype` | 1.25 | MIT or public domain | end of [thirdparty/stb_truetype/stb_truetype.h](thirdparty/stb_truetype/stb_truetype.h) |
 | Vulkan headers (Khronos `Vulkan-Headers`) | `thirdparty/vulkan/include` | vulkan-sdk-1.4.335.0 (2fa20342) | Apache-2.0 | [thirdparty/vulkan/LICENSE.md](thirdparty/vulkan/LICENSE.md) |
 | volk (zeux/volk) | `thirdparty/volk` | vulkan-sdk-1.4.335.0 (4f3bcee7) | MIT | [thirdparty/volk/LICENSE.md](thirdparty/volk/LICENSE.md) |
 | VulkanMemoryAllocator (AMD GPUOpen) | `thirdparty/vma` | 3.3.0 (1d8f600f), with a `vmaCalculateLazilyAllocatedBytes` addition to upstream | MIT | [thirdparty/vma/LICENSE.txt](thirdparty/vma/LICENSE.txt) |

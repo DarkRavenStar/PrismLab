@@ -13,7 +13,7 @@ add_library(engine::core_study ALIAS engine_core_study)
 target_link_libraries(engine_core_study PUBLIC engine::core)
 engine_target_warnings(engine_core_study)
 # xxHash (XXH3, BSD-2-Clause): one header, used in Hash.cpp only; a SYSTEM include so its warnings are not ours.
-target_include_directories(engine_core SYSTEM PRIVATE ThirdParty/xxhash)
+target_include_directories(engine_core SYSTEM PRIVATE "${ENGINE_THIRDPARTY_DIR}/xxhash")
 engine_target_warnings(engine_core)
 
 # The debugger view of handles, slot tables and handle pools (core.natvis): an INTERFACE link option (/NATVIS) reaches every

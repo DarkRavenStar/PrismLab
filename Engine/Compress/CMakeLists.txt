@@ -1,9 +1,9 @@
 # Engine/Compress/CMakeLists.txt
-# Target engine::compress: block-parallel compression on zstd (ThirdParty/zstd, BSD-3-Clause), its tests.
+# Target engine::compress: block-parallel compression on zstd (thirdparty/zstd, BSD-3-Clause), its tests.
 # zstd 1.5.7, the upstream folders lib/{common,compress,decompress}; changes: the x86-64 assembly
 # decoder (huf_decompress_amd64.S) is left out (ZSTD_DISABLE_ASM) so every compiler builds the same C, and the library thread pool
 # is not enabled (ZSTD_MULTITHREAD off: the job system does the parallel work).
-set(ENGINE_ZSTD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/zstd")
+set(ENGINE_ZSTD_DIR "${ENGINE_THIRDPARTY_DIR}/zstd")
 file(GLOB ENGINE_ZSTD_SOURCES "${ENGINE_ZSTD_DIR}/common/*.c" "${ENGINE_ZSTD_DIR}/compress/*.c" "${ENGINE_ZSTD_DIR}/decompress/*.c")
 enable_language(C)
 add_library(engine_zstd STATIC ${ENGINE_ZSTD_SOURCES})

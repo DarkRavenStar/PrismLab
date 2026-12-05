@@ -34,6 +34,9 @@ set_property(CACHE ENGINE_PROFILER PROPERTY STRINGS tracy native off)
 # Tracy (https://github.com/wolfpld/tracy): the folder that holds public/TracyClient.cpp, vendored beside the engine.
 set(ENGINE_TRACY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/tracy" CACHE PATH "Tracy folder (holds public/TracyClient.cpp)")
 
+# The other vendored libraries (zstd, xxhash, FreeType, msdfgen, stb_truetype), beside the engine like Tracy.
+set(ENGINE_THIRDPARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty" CACHE PATH "Folder holding zstd, xxhash, freetype, msdfgen and stb_truetype")
+
 include(Cmake/EngineUtil.cmake)
 include(Cmake/TracyClient.cmake)
 engine_enable_resources()

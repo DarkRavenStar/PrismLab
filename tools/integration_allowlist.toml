@@ -39,7 +39,7 @@ reason = "test child that crashes on a second thread on purpose, to prove the cr
 
 [[allow]]
 rule = "no-raw-threads"
-path = "Engine/Compress/ThirdParty/zstd/common/threading.h"
+path = "thirdparty/zstd/common/threading.h"
 reason = "vendored zstd source: the pthread and Win32 thread code in this header is compiled out (ZSTD_MULTITHREAD is not defined, see Engine/Compress/CMakeLists.txt); the blocks run on the job system"
 
 [[allow]]
