@@ -49,6 +49,29 @@ Not covered:
 - The kernel input path. `sendevent` into the emulator's virtio touch devices did not reach the app on the headless emulator. Android reports those devices as inoperable until their display exists.
 - Any real touch screen on a device.
 
+## Two-tier shader model
+
+### Tier 1: fixed shaders, precompiled
+
+The fixed renderer, viewer and preview shaders (`Source/Render/Shaders/*.hlsl`) are compiled to SPIR-V by DXC on the build machine and packaged with the app.
+The device does not compile them at startup.
+
+- Android: in `assets/shaders/` of the APK.
+  When `--shaders` is omitted, `tools/android.py build` runs the native build, then `tools/compile_shaders.py --spirv-only`.
+  Without DXC it warns and builds the APK without them.
+  With `--shaders`, it copies that folder.
+- OpenHarmony: in `resources/rawfile/shaders/` of the HAP.
+  `tools/ohos.py app` requires `--shaders`, the shader folder of a desktop build of the same commit.
+
+### Tier 2: material graphs, compiled on the device
+
+An edited MaterialX graph lowers to HLSL, which the vendored `glslang` compiles in process to SPIR-V on Android and OpenHarmony.
+A package may also carry shaders precompiled on the desktop (`preview_cache`), which the editor looks up through `ReadPackagedPreviewShader`.
+`tools/ohos.py app` generates that cache; `tools/android.py` does so only with `--shaders`.
+
+Verified: with no preview cache packaged, the material preview compiled and drew on the Android x86_64 and OpenHarmony x86_64 emulators.
+Not verified: editing a graph interactively, and any physical arm64 device.
+
 ## Notes
 
 - `run` sets the emulator display to 1280x720 with `wm size`. The AVD default is a 320x640 phone, and the editor layout has no phone mode yet.
@@ -59,7 +82,8 @@ Not covered:
 - Cross builds (Android, OpenHarmony) generate the reflection code with a `metagen` built for the build machine (`python -I tools/toolchains.py host-metagen`).
 - Android system-bar insets: `ReserveSystemBars` in `Source/Editor/main.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and applies the insets to the main ImGui viewport work rect (`WorkInsetMin`/`WorkInsetMax` and `BuildWorkInsetMin`/`BuildWorkInsetMax`). Visual confirmation in a fresh emulator capture is still pending.
 - Android `content://` URIs: `Engine/Platform/ContentUri.h` plugs an Android `SDL_IOFromFile` handler (registered in `Source/Editor/main.cpp`) into `platform::ReadWholeFile` and `platform::WriteFileAtomically`, and `Source/Editor/DocumentFile.cpp` skips sibling `.bak` files and `std::filesystem::absolute` for `content://` URIs. Covered by desktop unit tests (`FileReadTests.cpp`, `FileWriteTests.cpp`); not yet exercised interactively on a device.
-- Android default fixed shaders: `tools/android.py build` runs the native build and compiles fixed SPIR-V shaders via `tools/compile_shaders.py --spirv-only` into `assets/shaders` automatically when `--shaders` is omitted (unit-tested in `tools/test_android.py`).
 - OpenHarmony ABI packaging: `tools/ohos.py` resolves `arm64-v8a` (`aarch64-linux-ohos`, `entry/libs/arm64-v8a`) and `x86_64` (`x86_64-linux-ohos`, `entry/libs/x86_64`) from `CMakeCache.txt` or `--abi` (unit-tested in `tools/test_ohos.py`). The emulator launcher script remains `qemu-system-x86_64`.
-
-The in-process glslang SPIR-V fallback is enabled for Android and OpenHarmony builds. With no preview shaders packaged, the material preview compiled and drew on the Android x86_64 emulator and on the OpenHarmony emulator. Editing a graph by hand on a device, and arm64 hardware, are not yet verified.
+- Evidence for the items above:
+  - Unit-tested on the desktop: `content://` file access, Android default shader compilation (`tools/test_android.py`), OpenHarmony ABI packaging (`tools/test_ohos.py`).
+  - Emulator-verified: in-process `glslang` preview compilation ([above](#two-tier-shader-model)).
+  - Not yet verified: system-bar insets in a fresh emulator capture, `content://` files used interactively, anything on physical hardware.

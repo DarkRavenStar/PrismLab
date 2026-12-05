@@ -1171,13 +1171,13 @@ namespace render
 		// The copy is recorded at EndFrame with this size: one past the buffer's end is an out-of-range copy command (undefined
 		// on the GPU), so it is refused here, where the caller still gets a log line with the numbers.
 		const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, source);
-		if (resource == nullptr || size > resource->m_Size)
+		if (out == nullptr || resource == nullptr || size > resource->m_Size)
 		{
 			CORE_LOG_ERROR
 			(
 				"render: readback of %u bytes refused: %s",
 				size,
-				resource == nullptr ? "the buffer does not exist" : "the buffer is smaller"
+				resource == nullptr ? "the buffer does not exist" : "no destination, or the buffer is smaller"
 			);
 			return;
 		}

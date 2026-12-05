@@ -100,3 +100,18 @@ TEST_CASE("EveryReadbackPassRunsItsCallbackAndIsReported")
 	CHECK((result.m_ReadbackTextures[0] == FIRST_HANDLE && result.m_ReadbackTextures[1] == SECOND_HANDLE));
 	CHECK(result.m_ReadbackTexture == SECOND_HANDLE); // what EndFrame copies: the last one, as before
 }
+
+TEST_CASE("BufferReadbackWithoutADestinationIsNotQueued")
+{
+	Device device; // no backend: queueing a readback only looks the buffer up
+	constexpr u32 BUFFER_BYTES = 16;
+	device.m_Buffers = core::CreateHandlePool<BufferResource>(1, core::HeapAllocator());
+	const BufferHandle buffer = core::AllocateHandle(device.m_Buffers, BufferResource{ .m_Size = BUFFER_BYTES });
+	REQUIRE_FALSE(core::IsNullHandle(buffer));
+	QueueBufferReadback(device, buffer, BUFFER_BYTES, nullptr);
+	CHECK(device.m_BufferReadbacks.empty()); // nothing for EndFrame to write through
+	std::vector<u8> bytes;
+	QueueBufferReadback(device, buffer, BUFFER_BYTES, &bytes);
+	CHECK(device.m_BufferReadbacks.size() == 1); // the same request with a destination is accepted
+	core::DestroyHandlePool(device.m_Buffers);
+}

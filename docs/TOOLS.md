@@ -9,6 +9,7 @@ The Python scripts run with `python -I` (isolated mode), so nothing from the cur
 - [metagen: the code generator](#metagen-the-code-generator)
 - [codeformat: the formatter](#codeformat-the-formatter)
 - [The VS Code extension](#the-vs-code-extension)
+- [prismlab_cli --cache-lines](#prismlab_cli---cache-lines)
 - [Build and check scripts](#build-and-check-scripts)
 - [Writing your own tool](#writing-your-own-tool)
 
@@ -23,6 +24,13 @@ You normally never run it by hand: the build does, through one CMake call per ta
 metagen_target(my_target HEADERS Transform.h Light.h TABLES nodes.meta)
 ```
 
+Key features:
+
+- Build-time reflection from `META_STRUCT`, `META_ENUM`, `META_PROPERTY` and `.meta` tables.
+- HLSL structs for GPU data: `metagen_target(... HLSL_HEADER GpuStructs.generated.hlsli)` writes every struct tagged `.Hlsl = true` into one include.
+- Layout checks: the generated C++ `static_assert`s each member offset and the total size against the HLSL layout.
+- Speed: 2.6 ms warm and 18.8 ms cold over 64 input files, measured in process ([BENCHMARKS.md](../tools/metagen/BENCHMARKS.md)).
+
 By hand, for example to check that generated files are up to date:
 
 ```text
@@ -30,7 +38,8 @@ metagen --out-dir <dir> [--target <name>] [--check] [--time] <inputs...>
 ```
 
 Exit codes: 0 ok, 1 stale outputs (`--check`), 2 errors (printed as `path:line:col: error: message`).
-Outputs are cached per target, so a warm run of the whole repository takes milliseconds ([BENCHMARKS.md](../tools/metagen/BENCHMARKS.md)).
+`--check` reports stale outputs and `--time` reports timings.
+Outputs are cached per target.
 
 `metagen` has its own CMake project and tests:
 
@@ -48,6 +57,8 @@ Read: [tools/metagen/README.md](../tools/metagen/README.md) (tags, every option,
 A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped lists of five or more arguments, trailing commas in multi-line initializers, and the other passes of the [coding standard](style/README.md).
 Its settings are the YAML file `.codeformat` at the repository root, a copy of `tools/style/.codeformat` ([tools/style/README.md](../tools/style/README.md) lists what each key does).
 The pipeline is always `clang-format`, then `codeformat`; `--clang-format` runs both in one call.
+
+Key features: layout passes on top of `clang-format`, settings in `.codeformat`, a `--server` mode and a [VS Code extension](#the-vs-code-extension).
 
 ```powershell
 codeformat -i --clang-format Source/Editor/main.cpp          # format files in place
@@ -101,7 +112,63 @@ The repository also has VS Code tasks and launch configurations in `.vscode/` (c
 Every preset writes `build/<preset>/compile_commands.json`; clangd reads the one named in `.clangd`, `build/window`.
 With another preset, change `CompilationDatabase` in your local `.clangd` to `build/<preset>` (do not commit it) and restart clangd.
 
+## prismlab_cli --cache-lines
+
+Reports how the rows of reflected structs use cache lines.
+It reads the generated reflection tables, so it needs no instance and measures nothing at run time.
+Rows are assumed to lie back to back in an array that starts on a line boundary.
+
+```text
+prismlab_cli --cache-lines <type name part | all> [--cache-line-bytes <bytes>]
+```
+
+```powershell
+build/msvc/bin/Debug/prismlab_cli.exe --cache-lines all                              # one line per struct
+build/msvc/bin/Debug/prismlab_cli.exe --cache-lines render::                         # matching structs and their fields
+build/msvc/bin/Debug/prismlab_cli.exe --cache-lines render:: --cache-line-bytes 128  # 128 B lines instead of 64 B
+```
+
+- Per struct: row size (B), lines per row, rows per line, straddling rows (%) and other bytes (padding and members that are not reflected).
+- Per field, with a name filter: offset (B), size (B) and the cache lines it crosses; arrays and vectors also show elements per line.
+- Coverage: reflected structs of the modules the program links (command line, material, renderer core, scene); editor types are not included.
+- Exit code 1 when no struct matches.
+
+Read: [Engine/Reflect/README.md](../Engine/Reflect/README.md#cache-line-report).
+
 ## Build and check scripts
+
+The two main gates:
+
+```powershell
+python -I tools/check.py --fast                      # configure, build and test the default compiler
+python -I tools/check.py --compilers all             # every installed compiler
+python -I tools/check.py --fast --require gpu,dxc    # fail instead of skipping GPU and shader tests
+python -I tools/sanitize.py                          # all three sanitizer presets
+```
+
+`check.py` runs the Android and OpenHarmony tool unit tests ([test_android.py](../tools/test_android.py), [test_ohos.py](../tools/test_ohos.py)) in its `tools` step.
+`sanitize.py` configures, builds and runs every stress and fuzz test under `msvc-asan` (Windows), `linux-clang-asan-ubsan` and `linux-clang-tsan` (WSL).
+A missing toolchain fails the run unless `--allow-missing` is given.
+
+`check_layers.py` reads every `CMakeLists.txt` and `*.cmake` file (not `thirdparty/` or build folders) and rejects a library that links a higher layer of [layers.toml](../tools/layers.toml), or that has no layer entry.
+It runs in `check.py` and as the CTest `prismlab_check_layers`.
+
+```powershell
+python -I tools/check_layers.py              # check the tree
+python -I tools/check_layers.py --selftest   # prove violations are detected, then check the tree
+```
+
+`ohos.py` runs an existing OpenHarmony build on an emulator; it does not build.
+`--shaders` names the shaders folder of a desktop build.
+
+```powershell
+python -I tools/ohos.py run --build <build folder> --shaders <folder> --abi x86_64   # capability and golden checks
+python -I tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_64   # pack, sign, install and start the editor
+```
+
+`--abi` is `arm64-v8a` or `x86_64` and must agree with the build folder's `OHOS_ARCH`.
+`app` needs a build made with `-DPRISMLAB_OHOS_APP=ON` and the settings listed at the top of [ohos.py](../tools/ohos.py).
+
 
 | Script | What it does |
 |---|---|
@@ -110,6 +177,7 @@ With another preset, change `CompilationDatabase` in your local `.clangd` to `bu
 | [deps.py](../tools/deps.py) | `status`, `init`, `pin`, `bump` and `link` for the pinned submodules in `deps.tsv` |
 | [compile_shaders.py](../tools/compile_shaders.py) | HLSL to DXIL and SPIR-V with DXC; run by the build |
 | [android.py](../tools/android.py) | `doctor`, `host`, `build`, `run`, `render`, `show` and `stop` for Android ([BUILDING.md](BUILDING.md#android)) |
+| [ohos.py](../tools/ohos.py) | `run` and `app` on an OpenHarmony emulator, with `--abi arm64-v8a` or `x86_64` |
 | [scene_screenshots.py](../tools/scene_screenshots.py) | every editor scene rendered headless for the given presets, into `build/screenshots` |
 | [sanitize.py](../tools/sanitize.py) | the AddressSanitizer, UBSan and ThreadSanitizer builds on the stress and fuzz tests |
 | [check_layers.py](../tools/check_layers.py) | no target links a target of a higher layer ([layers.toml](../tools/layers.toml)) |

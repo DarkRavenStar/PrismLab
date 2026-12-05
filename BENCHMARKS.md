@@ -1,0 +1,135 @@
+# PrismLab Benchmarks
+
+Measured Release numbers from the benchmark executables in this repository, run under an exclusive timing lock (`MSVC 14.40.33807`, Release `/O2`, Windows x64, RTX 4070, commit `dbf49e77`). Every number below is reproducible from the listed command; detailed per-module tables live in [Engine/Core/BENCHMARKS.md](Engine/Core/BENCHMARKS.md), [Engine/Jobs/BENCHMARKS.md](Engine/Jobs/BENCHMARKS.md), [Source/Material/BENCHMARKS.md](Source/Material/BENCHMARKS.md), [Source/Render/BENCHMARKS.md](Source/Render/BENCHMARKS.md), and [Source/Scene/BENCHMARKS.md](Source/Scene/BENCHMARKS.md).
+
+## Build & Verification Matrix
+
+Measured with `python -I tools/check.py --compilers all` (12/12 presets PASS, 0 failed steps) and `python -I tools/sanitize.py` (3/3 presets PASS, 0 excluded):
+
+| Preset | Configure (s) | Build (s) | Test (s) | Status |
+|---|---:|---:|---:|---|
+| `msvc` (Windows Debug) | 5.5 | 16.9 | 329.1 | PASS (167/167 tests) |
+| `msvc-rel` (Windows Release) | 4.5 | 109.5 | — | PASS |
+| `window` (Windows Debug) | 2.9 | 164.1 | 219.5 | PASS |
+| `clang-cl` (Windows) | 4.2 | 78.8 | 281.0 | PASS |
+| `clang` (Windows) | 5.0 | 78.4 | 255.9 | PASS |
+| `zig` (Windows) | 3.1 | 168.8 | 203.4 | PASS |
+| `android-arm64` | 5.0 | 56.6 | — | PASS (configure/build/smoke) |
+| `android-x86_64` | 3.8 | 52.4 | — | PASS (configure/build/smoke) |
+| `ohos-arm64` | 3.1 | 33.3 | — | PASS (configure/build/smoke) |
+| `ohos-x86_64` | 3.3 | 31.0 | — | PASS (configure/build/smoke) |
+| `linux-gcc` (WSL) | 10.2 | 147.1 | 164.4 | PASS |
+| `linux-clang` (WSL) | 13.2 | 191.6 | 146.7 | PASS |
+| `msvc-asan` / `linux-clang-asan-ubsan` / `linux-clang-tsan` | — | — | — | 3/3 PASS (stress + fuzz) |
+
+## Renderer & GPU Display
+
+| Benchmark | Before | After | Gain | Notes |
+|---|---:|---:|---:|---|
+| `ModelViewer` instancing (100 spheres, 25 materials + shadows) | 201 draw calls | 27 draw calls | **7.44x fewer** (-86.6%) | `202 -> 2` vertex uniform pushes; `0.000000` bad pixels vs. unbatched on Vulkan & D3D12 |
+| Shared `SDL_GPU` zero-readback display (512x512, 20 frames) | 1.883 ms/frame | 0.660 ms/frame | **2.85x faster** | `-1.223 ms/frame` on RTX 4070 (`--renderer gpu`) |
+| Shared `SDL_GPU` zero-readback display (1024x1024, 20 frames) | 2.725 ms/frame | 0.673 ms/frame | **4.05x faster** | `-2.052 ms/frame` on RTX 4070 (`--renderer gpu`) |
+
+### `prismlab_viewer_prepare_bench` (CPU draw list + instanced batch build)
+
+Median of 7 samples (50% opaque, 50% blended):
+
+| Draws | CPU time / frame |
+|---:|---:|
+| 100 | 1.13 us |
+| 1,000 | 17.95 us |
+| 10,000 | 629.71 us |
+| 100,000 | 8,048.78 us |
+
+### `prismlab_render_dod_parallel_bench` (100,000 instances, 24,465 visible)
+
+Best of 5 runs (ms):
+
+| Workers | Cull (ms) | Items (ms) | Sort (ms) | Frame CPU (ms) | Table fill (ms) |
+|---:|---:|---:|---:|---:|---:|
+| Serial | 0.1435 | 0.1256 | 0.1690 | 0.4590 | 5.453 |
+| 2 | 0.0502 (2.86x) | 0.0457 (2.75x) | 0.1524 | 0.2806 (1.64x) | 1.530 (3.56x) |
+| 4 | 0.0320 (4.48x) | 0.0351 (3.58x) | 0.1595 | 0.2522 (1.82x) | 1.401 (3.89x) |
+| 8 | 0.0261 (5.50x) | 0.0243 (5.17x) | 0.1975 | 0.2715 (1.69x) | 1.246 (4.38x) |
+
+## Job System
+
+### `jobs_bench` (7 workers, Chase-Lev deque, futex wake, best of 5)
+
+| Case | Total (ms) | Per-item |
+|---|---:|---:|
+| `tiny` (1,048,576 jobs) | 170.45 | 162.6 ns/job |
+| `tiny-batch` (1,048,576 jobs) | 101.75 | 97.0 ns/job |
+| `ParallelFor` (65,536 chunks) | 1.14 | 17.3 ns/chunk |
+| `fan-out/in` (2,000 x 64 jobs) | 19.57 | 9.78 us/round |
+| `fork-join fib(27)` | 2.93 | 4.6 ns/job |
+
+### `engine_jobs_frame_bench` (1,000 frames after 50 warm-up)
+
+- 8 workers: **3.88 ms** median (`SUSPEND_FIBER`, 34,720 jobs/s) / **3.93 ms** (`HELP`, 34,209 jobs/s).
+- 12–28 workers: **3.31 ms** median (`HELP`, 42,267–42,286 jobs/s).
+- Background-lane latency inversion (200 rounds): with background lane enabled, median wait is **0–8 us** (`p99` 33–55 us) vs. **1,834–1,925 us** without background lane isolation.
+
+## Allocators & Frame Graph
+
+### `prismlab_material_allocator_bench` (repeat 50)
+
+| Case | Memory path | Median (ms) | Best (ms) | `operator new`/run | Peak (KiB) |
+|---|---|---:|---:|---:|---:|
+| Material `Lower+Optimize` (200 nodes) | passed arena/mimalloc | 0.044 | 0.043 | 267 | 28.8 |
+| Material `Lower+Optimize` (200 nodes) | CRT global | 0.142 | 0.116 | 267 | 28.8 |
+| Material `Lower+Optimize` (2,000 nodes) | passed arena/mimalloc | 1.648 | 1.401 | 369 | 333.8 |
+| Material `Lower+Optimize` (2,000 nodes) | CRT global | 2.420 | 2.224 | 369 | 333.8 |
+| `CompileFrameGraph` (64 passes) | passed frame arena | 0.008 | 0.008 | 0 | 10.7 |
+| 100k alloc+free (16..256 B) | arena | 0.275 | 0.273 | 0 | 13,224.1 |
+| 100k alloc+free (16..256 B) | stack | 0.273 | 0.254 | 0 | 13,224.1 |
+| 100k alloc+free (16..256 B) | mimalloc | 0.739 | 0.668 | 0 | 13,224.1 |
+| 100k alloc+free (16..256 B) | CRT (`malloc`/`free`) | 7.349 | 6.974 | 0 | 13,224.1 |
+| `Array<u32>` push 1M | arena | 0.439 | 0.435 | 0 | 4,096.0 |
+
+## Material Compiler & Shader Service
+
+### `prismlab_material_bench` (CPU front/middle/HLSL emit)
+
+| Graph size | Lower (ms) | Optimize (ms) | Emit HLSL (ms) | Total (ms) | Instructions | HLSL size |
+|---:|---:|---:|---:|---:|---:|---:|
+| 20 nodes | 0.006 | 0.004 | 0.008 | 0.018 | 46 | 5.7 KB |
+| 200 nodes | 0.032 | 0.017 | 0.085 | 0.135 | 451 | 21.1 KB |
+| 2,000 nodes | 0.298 | 0.175 | 0.867 | 1.341 | 4,501 | 184.7 KB |
+
+### `prismlab_material_dxc_bench` (200-node, 451-instr, 22.1 KB HLSL; batch of 16)
+
+| Mode | Target | Workers | Warm wall (ms) | ms / compile |
+|---|---|---:|---:|---:|
+| Child process (`dxc.exe`) | DXIL | 4 | 298.4 | 18.65 |
+| In-process (`dxcompiler`) | DXIL | 4 | 94.1 | **5.88** (3.17x faster) |
+| Child process (`dxc.exe`) | SPIR-V | 4 | 451.7 | 28.23 |
+| In-process (`dxcompiler`) | SPIR-V | 4 | 218.4 | **13.65** (2.07x faster) |
+
+## Scene Transform Propagation
+
+### `prismlab_scene_propagation_bench` (`UpdateTransforms`, best of 7, ms)
+
+| Shape | Nodes | Levels | Serial full | 8w full | 8w 1% sparse | Idle |
+|---|---:|---:|---:|---:|---:|---:|
+| Flat | 100,000 | 1 | 0.345 | 0.058 (5.95x) | 0.041 | 0.0000 |
+| Wide (x16) | 100,000 | 6 | 0.884 | 0.179 (4.94x) | 0.058 | 0.0000 |
+| Flat | 1,000,000 | 1 | 4.834 | 1.611 (3.00x) | 0.296 | 0.0000 |
+| Wide (x16) | 1,000,000 | 6 | 9.044 | 1.747 (5.18x) | 2.144 | 0.0000 |
+| Narrow (x2) | 1,000,000 | 20 | 9.082 | 1.709 (5.31x) | 2.253 | 0.0000 |
+
+## Cache-Line Layout Audit
+
+Measured with `prismlab_cli --cache-lines all` (64-byte cache lines, Release):
+
+| Hot GPU / Core Struct | Row (B) | Lines/row | Rows/line | Straddling (%) |
+|---|---:|---:|---:|---:|
+| `render::InstanceGpu` | 64 | 1 | 1.00 | 0.0 |
+| `render::InstancePackedGpu` | 32 | 1 | 2.00 | 0.0 |
+| `render::CullRecordGpu` | 32 | 1 | 2.00 | 0.0 |
+| `render::MaterialGpu` | 32 | 1 | 2.00 | 0.0 |
+| `render::MeshRecordGpu` | 16 | 1 | 4.00 | 0.0 |
+| `render::ModelTextureSlot` | 32 | 1 | 2.00 | 0.0 |
+| `render::SkyDesc` | 64 | 1 | 1.00 | 0.0 |
+| `material::OptimizeStats` | 16 | 1 | 4.00 | 0.0 |
+| `material::ShaderServiceStats` | 16 | 1 | 4.00 | 0.0 |

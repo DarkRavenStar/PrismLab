@@ -352,6 +352,61 @@ Compiling the graph does the following:
 - **Testing.** Planning has no GPU dependency and is tested on every compiler.
   Offscreen golden-image tests cover the executor.
 
+## Rendering tiers, frame pacing and viewport display
+
+### Two-tier capability design
+
+The two scene paths ask different things of the device.
+
+- **`Renderer`** ([Renderer.cpp](../Source/Render/Renderer.cpp), the stress and showcase scenes) has the GPU-driven path.
+  Its full form needs the native Vulkan 1.3 backend.
+  - Bindless forward pipeline: used when the device has `DEVICE_TIER_BINDLESS` and the bindless shaders are present; otherwise the slot-bound pipeline draws.
+  - GPU frustum culling and two-phase Hi-Z occlusion culling: opt-in (`EnableGpuCulling`, then `CullMode::GPU` or `AUTO`).
+    The default is `CullMode::CPU`, and `AUTO` stays on the CPU below `GPU_CULL_MIN_INSTANCES`.
+    The tests and `prismlab_render` enable it; the editor does not.
+  - Indirect draws: `vkCmdDrawIndexedIndirectCount` with `DEVICE_TIER_INDIRECT_COUNT`, otherwise `vkCmdDrawIndexedIndirect`.
+    On SDL GPU, which has no count buffer, the maximum draw count is issued and unused commands carry zero instances.
+  - CPU path: `CullSystem` and `RunDrawList`, used when GPU culling is not enabled or not available, or when the instance rows exceed one dispatch.
+- **`ModelViewer`** ([ModelViewer.cpp](../Source/Render/ModelViewer.cpp), the glTF and material viewport) stays on the portable feature set, the same on native Vulkan and SDL GPU.
+  It draws instanced batches (`BuildViewerDrawBatchesSystem` in [ViewerDrawLists.cpp](../Source/Render/ViewerDrawLists.cpp)).
+  [Pbr.hlsl](../Source/Render/Shaders/Pbr.hlsl) reads a `StructuredBuffer<DrawConstantsVertex>`, indexed by a per-instance `UINT1` vertex stream.
+  For 100 spheres in 25 materials with shadows this takes 27 draw calls instead of 201 (7.44x fewer).
+  A GPU test checks the 27 calls and that no pixel differs from the unbatched picture by more than 2 channel levels.
+
+Planned, not implemented: a Vulkan 1.3 bindless and multi-draw-indirect path for `ModelViewer`, with the same capability tiers as `Renderer`.
+The instanced path would remain for SDL GPU and mobile.
+
+### Synchronous `EndFrame`
+
+`EndFrame` ([Device.cpp](../Source/Render/Device.cpp)) submits and then waits for the GPU before it returns, so at most one frame is in flight.
+SDL GPU waits on the frame's fence (`SDL_WaitForGPUFences`); native Vulkan waits on its graphics queue's timeline semaphore (`vkWaitSemaphores`).
+
+- Gained: no queued frames adding latency to interactive editing, readback data ready on return (the golden tests rely on it), and no overlap between frames to synchronise.
+- Given up: CPU and GPU do not overlap across frames, which costs throughput.
+
+Two frames in flight are deferred until profiling shows that this serialisation limits the interactive frame budget.
+
+### Viewport display without readback
+
+With `--renderer gpu`, `EditorGpu` ([EditorGpu.cpp](../Source/Editor/EditorGpu.cpp)) adopts the SDL renderer's `SDL_GPUDevice` when a panel first needs a device (`DeviceDesc::m_ExternalSdlGpuDevice`, not owned).
+The model viewer and the material preview then wrap their colour target in an `SDL_Texture` (`WrapSdlGpuTexture` in [SdlTextureUpload.cpp](../Source/Render/Ui/SdlTextureUpload.cpp), using `SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER`).
+No pixels travel to the CPU and back.
+
+| Target size | Readback and upload | Zero readback | Speed-up |
+|---|---|---|---|
+| 512x512 | 1.883 ms/frame | 0.660 ms/frame | 2.85x |
+| 1024x1024 | 2.725 ms/frame | 0.673 ms/frame | 4.05x |
+
+Measured on an RTX 4070.
+
+Other SDL renderers (such as `software` for headless screenshots and the self-test), or a renderer on a different device, use readback and `UploadRgbaToSdlTexture`.
+If the SDL device cannot be adopted, the editor creates its own.
+The stress panel still reads back.
+
+The model viewer and material preview render at the panel's size ([PanelRenderSize.h](../Source/Render/PanelRenderSize.h)).
+Each side is clamped to 64-2048 px and aligned to 8 px.
+A resize needs a change of at least 32 px on one side that holds for 4 frames.
+
 ## Adding a system
 
 A new system fits the layers when it does the following:
@@ -415,5 +470,10 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 | MaterialX import and export | partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code |
 | HLSL struct generation with layout checks | implemented: `GpuStructs.generated.hlsli` with `static_assert` layout checks |
 | Frame graph render passes, transient pool, pass merging | implemented |
+| Instanced material batches in the model viewer | implemented ([Rendering tiers](#rendering-tiers-frame-pacing-and-viewport-display)) |
+| Panel-sized render targets for the model viewer and material preview | implemented |
+| Zero-readback viewport display | implemented for the model viewer and material preview on `--renderer gpu`; the stress panel reads back |
+| Bindless / multi-draw-indirect path for the model viewer | planned |
+| Two or more frames in flight | deferred: `EndFrame` waits for the GPU |
 | Compute and transfer passes, buffer resources | partial |
 | CPU preparation callbacks in the frame graph | implemented (the renderer's CPU path; the model viewer has no prepare step and no job system yet) |

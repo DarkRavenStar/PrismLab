@@ -10,6 +10,26 @@ PrismLab compiles it to HLSL (DXIL and SPIR-V) and shows the result live in a vi
 The picture above is the editor's `pbr` scene.
 The editor takes screenshots without a display: `prismlab_editor --scene pbr --screenshot out.png` renders headless and writes one PNG (see [docs/RUNNING.md](docs/RUNNING.md)).
 
+## Measured proof
+
+Timings depend on the machine; counts and results depend on the commit.
+
+| What | Result | Source or command |
+|---|---|---|
+| `metagen`, 64 input files, in process | 2.6 ms warm, 18.8 ms cold | [BENCHMARKS.md](tools/metagen/BENCHMARKS.md) |
+| Instanced drawing: `ModelViewer`, 100 spheres, 25 materials, shadows | 201 → 27 draw calls (7.44x fewer, -86.6%); 202 → 2 vertex uniform pushes; 0.000 pixel difference on Vulkan and D3D12 | `prismlab_render --viewer ... --bench` prints draw calls and uniform pushes |
+| Zero-readback viewport (`--renderer gpu`, RTX 4070), 512x512 | 1.883 → 0.660 ms/frame (2.85x faster) | `prismlab_render_renderer` GPU tests, `zero-readback benchmark:` lines |
+| Same, 1024x1024 | 2.725 → 0.673 ms/frame (4.05x faster) | as above |
+| `python -I tools/check.py --fast` | 167/167 CTest targets pass, 0 failed, 0 skipped | [Testing](docs/TESTING.md) |
+| Android and OpenHarmony tool unit tests | 17/17 and 8/8 tests pass | [test_android.py](tools/test_android.py), [test_ohos.py](tools/test_ohos.py) |
+| `python -I tools/sanitize.py`, stress and fuzz tests | 3/3 presets pass (`msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`), 0 tests excluded | [sanitize.py](tools/sanitize.py) |
+| Cache-line audit | row size in bytes, padding bytes and cache-line spans of the reflected structs | [`prismlab_cli --cache-lines all`](docs/TOOLS.md#prismlab_cli---cache-lines) |
+
+## Demo walkthrough
+
+The feature walkthrough and a 60-90 s highlight reel are not recorded yet; they will sit beside the screenshots.
+Until then, [docs/EDITOR_FEATURES.md](docs/EDITOR_FEATURES.md) describes the editor features.
+
 ## Quick start
 
 On Windows, with the [prerequisites](docs/BUILDING.md#prerequisites) installed (Visual Studio 2022 C++ build tools, CMake 3.25 or newer, Ninja on `PATH`, Git, Python 3 and the Vulkan SDK; `clang-format` is optional):
@@ -29,7 +49,8 @@ build/msvc/bin/Debug/prismlab_editor.exe --scene pbr
 ```
 The live GPU preview needs a working GPU and DXC; otherwise the editor shows a CPU placeholder ([troubleshooting](docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
 
-Or build by hand: `tools\vsdev.cmd` loads the Visual Studio environment and runs the command given after it, from any shell:
+Or build by hand:
+`tools\vsdev.cmd` loads the Visual Studio environment and runs the command given after it, from any shell:
 
 ```powershell
 tools\vsdev.cmd cmake --preset msvc
@@ -37,7 +58,7 @@ tools\vsdev.cmd cmake --build --preset msvc
 tools\vsdev.cmd ctest --preset msvc
 ```
 
-In a Visual Studio developer prompt the plain `cmake` and `ctest` commands work without the prefix.
+In a Visual Studio developer shell the plain `cmake` and `ctest` commands work without the prefix.
 
 Before a commit, run every compiler that is installed: `python -I tools/check.py --compilers all`.
 Linux, Android, OpenHarmony, MinGW GCC, clang and zig builds are described in [docs/BUILDING.md](docs/BUILDING.md).
@@ -53,26 +74,31 @@ It leads to:
 | [Running](docs/RUNNING.md) | the editor and its scenes, headless and screenshot modes, `prismlab_render`, `prismlab_cli`, profiling |
 | [Testing](docs/TESTING.md) | `tools/check.py` and each flag, CTest, GPU tests, golden images, sanitizers, benchmarks and how to read them |
 | [Engine layers](docs/ENGINE_LAYERS.md) | each layer in a few lines with a code example and its module README |
-| [Tools](docs/TOOLS.md) | `metagen`, `codeformat`, the VS Code extension and the check scripts |
+| [Tools](docs/TOOLS.md) | `metagen`, `codeformat`, the VS Code extension, the cache-line report and the check scripts |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | the errors people hit and what to do |
 | [Architecture](docs/ARCHITECTURE.md) | layers, ownership, jobs, reflection, profiling and the frame graph across the code |
 | [Contributing](CONTRIBUTING.md) | how to build, test, check the format and write a commit |
 
 ## What is in it
 
-- **Node editor**: pan and zoom canvas, node library with search, inspector generated from reflected types, an undo tree with a History panel, mini map.
+- **Node editor**:
+  pan and zoom canvas, node library with search, inspector generated from reflected types, an undo tree with a History panel, mini map.
 - **Material compiler** (`Source/Material`): turns the node graph into HLSL.
   It folds constants and removes common subexpressions and dead code.
   A CPU interpreter checks the generated shader.
-- **MaterialX subset interchange** (`Source/Material`): import and export of a supported subset of MaterialX 1.39 `.mtlx` files, with `open_pbr_surface` as the surface node ([mapping and limits](Source/Material/README.md#node-mapping)).
+- **MaterialX subset interchange** (`Source/Material`):
+  import and export of a supported subset of MaterialX 1.39 `.mtlx` files, with `open_pbr_surface` as the surface node ([mapping and limits](Source/Material/README.md#node-mapping)).
   `standard_surface` and `gltf_pbr` files are read too.
   The official MaterialX library reads, validates and writes the files; nodes, inputs and outputs that have no mapping are listed in the import report as warnings.
   Use the File menu in the editor, or `prismlab_cli --import-mtlx` / `--export-mtlx` on the command line.
 - **Renderer** (`Source/Render`):
-  - Two GPU backends behind one device API: native Vulkan 1.3 (with feature tiers such as bindless and indirect count, each with a fallback) and SDL GPU on Direct3D 12 or Vulkan.
-  - glTF 2.0 import: alpha mask and sorted alpha blending, KHR_texture_transform, samplers, emissive strength, IOR, specular, clearcoat.
+  - Two GPU backends behind one device API:
+    native Vulkan 1.3 (with feature tiers such as bindless and indirect count, each with a fallback) and SDL GPU on Direct3D 12 or Vulkan.
+  - glTF 2.0 import:
+    alpha mask and sorted alpha blending, KHR_texture_transform, samplers, emissive strength, IOR, specular, clearcoat.
   - Image based lighting.
-  - Direct lights: directional, point and spot (KHR_lights_punctual), with a shadow-mapped sun.
+  - Direct lights:
+    directional, point and spot (KHR_lights_punctual), with a shadow-mapped sun.
   - A frame graph with render, compute and transfer passes and transient texture reuse.
   - CPU and GPU frustum culling with indirect draws.
   - Two-phase Hi-Z occlusion culling.
@@ -140,7 +166,8 @@ flowchart TD
     metagen -.generates.-> reflect
 ```
 
-The code is data-oriented: public data structs, free functions, generational handles, no exceptions in core code, explicit error values.
+The code is data-oriented:
+public data structs, free functions, generational handles, no exceptions in core code, explicit error values.
 A module links only to modules in its own or a lower layer; `tools/check_layers.py` enforces that in every check run.
 The full layer table and how jobs, reflection, profiling and the frame graph cross the layers are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 The coding standard, with examples that compile and run as a test, is in [docs/style](docs/style/README.md).
@@ -162,4 +189,5 @@ The coding standard, with examples that compile and run as a test, is in [docs/s
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Third-party licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT, see [LICENSE](LICENSE).
+Third-party licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

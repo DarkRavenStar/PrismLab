@@ -85,7 +85,7 @@ int main(int argc, char** argv)
 			double t1 = NowSeconds();
 			Optimize(ir);
 			double t2 = NowSeconds();
-			const std::string text = EmitHlsl(ir);
+			const std::string text = EmitHlsl(ir, { .m_DeclareTextures = true });
 			double t3 = NowSeconds();
 			lower = std::min(lower, t1 - t0);
 			optimizeSeconds = std::min(optimizeSeconds, t2 - t1);
