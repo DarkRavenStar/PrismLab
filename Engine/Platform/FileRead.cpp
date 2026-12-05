@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "Platform/ContentUri.h"
 #include "Platform/WidePath.h"
 
 #if !PLATFORM_IS_WINDOWS
@@ -79,6 +80,77 @@ namespace
 		return true;
 	}
 
+	// The content:// form of ReadInto: the registered handler supplies the bytes. `destination` is already empty.
+	template <typename Destination, typename ResizeFunction, typename DataFunction>
+	PlatformStatus ReadContentUriInto(
+		const char* uri,
+		Destination& destination,
+		ResizeFunction Resize,
+		DataFunction Data
+	)
+	{
+		const platform::ContentUriHandler handler = platform::GetContentUriHandler();
+		if (handler.m_Read == nullptr)
+		{
+			return PlatformStatus::NOT_SUPPORTED;
+		}
+
+		struct AppendContext
+		{
+			Destination* m_Destination = nullptr;
+			ResizeFunction* m_Resize = nullptr;
+			DataFunction* m_Data = nullptr;
+			u64 m_Total = 0;
+			bool m_IsOutOfMemory = false;
+		};
+
+		AppendContext context
+		{
+			.m_Destination = &destination,
+			.m_Resize = &Resize,
+			.m_Data = &Data,
+		};
+		const platform::ContentUriAppendFn append = [](void* opaque, const u8* bytes, u64 count)
+		{
+			AppendContext& target = *static_cast<AppendContext*>(opaque);
+
+			if (target.m_IsOutOfMemory)
+			{
+				return false;
+			}
+
+			if (count == 0)
+			{
+				return true;
+			}
+
+			if (!(*target.m_Resize)(*target.m_Destination, target.m_Total + count))
+			{
+				target.m_IsOutOfMemory = true;
+				return false;
+			}
+
+			std::memcpy((*target.m_Data)(*target.m_Destination) + target.m_Total, bytes, static_cast<size_t>(count));
+			target.m_Total += count;
+			return true;
+		};
+
+		PlatformStatus status = handler.m_Read(uri, handler.m_UserData, append, &context);
+
+		// A refused append means a partial content, whatever the handler reports.
+		if (context.m_IsOutOfMemory)
+		{
+			status = PlatformStatus::OUT_OF_MEMORY;
+		}
+
+		if (status != PlatformStatus::OK)
+		{
+			Resize(destination, 0);
+		}
+
+		return status;
+	}
+
 	// `Resize(destination, count)` makes the destination hold `count` bytes (false when it cannot); `Data(destination)` is
 	// its storage. One body for the three destination types, so the read loop exists once.
 	template <typename Destination, typename ResizeFunction, typename DataFunction>
@@ -89,6 +161,12 @@ namespace
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
+
+		if (platform::IsContentUri(path))
+		{
+			return ReadContentUriInto(path, destination, Resize, Data);
+		}
+
 		errno = 0;
 		std::FILE* file = OpenForRead(path);
 		if (file == nullptr)

@@ -113,7 +113,7 @@ endif()
 if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp Tests/TouchpadWheelTests.cpp Tests/ModelLoadTests.cpp
         Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp
-        LIBS prismlab::editor)
+        LIBS prismlab::editor engine::core_study)
     # The tour tests read the bundled tours from the source tree (a build-time path, not a committed one).
     target_compile_definitions(prismlab_editor_document_tests PRIVATE PRISMLAB_TOUR_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/Tours/")
     # The three GPU panels on one EditorGpu: one device is created, and each panel draws the picture it draws with a device to

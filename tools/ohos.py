@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-# Runs prismlab_render's capability report and golden checks on an x86_64 OpenHarmony emulator and pulls the images it rendered.
+# Runs prismlab_render's capability report and golden checks on an OpenHarmony emulator and pulls the images it rendered.
 #
-#   python -I tools/ohos.py run --build <build folder> --shaders <folder> [--out <folder>] [--keep-running]
+#   python -I tools/ohos.py run --build <build folder> --shaders <folder> [--out <folder>] [--abi ABI] [--keep-running]
 #
-# The build folder is one made with the ohos-x86_64 preset and -DPRISMLAB_BUILD_APPS=ON;
+# The build folder is one made with the ohos-arm64 or ohos-x86_64 preset and -DPRISMLAB_BUILD_APPS=ON;
 # this tool does not build. A cross build compiles no shaders: --shaders names the shaders folder of a desktop build.
-#   python -I tools/ohos.py app --build <build folder> --shaders <folder> [--panel NAME] [--instance N] [--out <folder>] [--keep-running]
+#   python -I tools/ohos.py app --build <build folder> --shaders <folder> [--panel NAME] [--instance N] [--out <folder>] [--abi ABI] [--keep-running]
+#
+# ABI is arm64-v8a or x86_64. Without --abi it is the build folder's OHOS_ARCH, or x86_64 when the folder records none.
+# --abi must agree with OHOS_ARCH. The emulator this tool starts is qemu-system-x86_64: it does not choose one by ABI.
 #
 # `app` packs the editor built with -DPRISMLAB_OHOS_APP=ON into an app (SDL's OpenHarmony project template), signs it,
 # installs and starts it, and saves the guest's screen. With --instance N it uses its own emulator (port 55555+N) and leaves
@@ -62,6 +65,11 @@ GOLDEN_CHECKS = [
     ("viewer_lit_grid", "--viewer-lights-golden"),
 ]
 EXIT_MARKER = "EXITCODE="
+# OHOS_ARCH value -> the SDK's target triple
+OHOS_ABI_TRIPLES = {
+    "arm64-v8a": "aarch64-linux-ohos",
+    "x86_64": "x86_64-linux-ohos",
+}
 
 
 def fail(message):
@@ -74,6 +82,30 @@ def required_path(variable):
     if not value or not Path(value).exists():
         fail(f"set {variable} to an existing path (see the header of tools/ohos.py)")
     return Path(value)
+
+
+def detect_abi(build, explicit_abi=None):
+    """The ABI of a build folder (OHOS_ARCH in its CMake cache), checked against an explicitly requested one."""
+    cache = build / "CMakeCache.txt"
+    text = cache.read_text(errors="replace") if cache.is_file() else ""
+    found = re.search(r"^OHOS_ARCH:\w+=(.*)$", text, re.M)
+    cached = found[1].strip() if found else None
+    if explicit_abi is not None and explicit_abi not in OHOS_ABI_TRIPLES:
+        fail(f"unsupported ABI {explicit_abi} (supported: {', '.join(OHOS_ABI_TRIPLES)})")
+    if explicit_abi and cached and explicit_abi != cached:
+        fail(f"--abi {explicit_abi} does not match OHOS_ARCH={cached} in {cache}")
+    abi = explicit_abi or cached or "x86_64"
+    if abi not in OHOS_ABI_TRIPLES:
+        fail(f"unsupported OHOS_ARCH={abi} in {cache} (supported: {', '.join(OHOS_ABI_TRIPLES)})")
+    return abi
+
+
+def cxx_shared_path(sdk, abi):
+    return sdk / "llvm" / "lib" / OHOS_ABI_TRIPLES[abi] / "libc++_shared.so"
+
+
+def app_libs_dir(project, abi):
+    return project / "entry" / "libs" / abi
 
 
 class Device:
@@ -156,9 +188,9 @@ def run(options):
     if not sdk:
         fail("OpenHarmony SDK not found (set OHOS_SDK_NATIVE)")
     hdc = sdk.parent / "toolchains" / ("hdc.exe" if os.name == "nt" else "hdc")
-    cxx_library = sdk / "llvm" / "lib" / "x86_64-linux-ohos" / "libc++_shared.so"
     swiftshader = required_path("PRISMLAB_OHOS_SWIFTSHADER")
     build = Path(options.build).resolve()
+    cxx_library = cxx_shared_path(sdk, detect_abi(build, options.abi))
     program = next((p for p in build.rglob("prismlab_render") if p.is_file()), None)
     shaders = Path(options.shaders).resolve()
     golden = tool_common.ROOT / "Source" / "Render" / "Tests" / "Golden"
@@ -220,9 +252,10 @@ def find_one(folder, name):
     return path
 
 
-def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None):
+def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=None):
     """Makes the unsigned app package from SDL's project template and the built editor; returns its path."""
     deveco = required_path("PRISMLAB_DEVECO")
+    resolved_abi = detect_abi(build, abi)
     # The SDL sources the build used, from its CMake cache.
     cache = build / "CMakeCache.txt"
     found = re.search(r"^SDL3_SOURCE_DIR:\w+=(.+)$", cache.read_text(errors="replace"), re.M) if cache.is_file() else None
@@ -268,11 +301,11 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None):
     shutil.copytree(types, project / "entry/oh_modules/libSDL3.so")
     write("entry/oh-package.json5", '{ "name": "entry", "version": "1.0.0", '
                                     '"dependencies": { "libSDL3.so": "file:./src/main/cpp/types/libSDL3" } }\n')
-    libraries = project / "entry/libs/x86_64"
+    libraries = app_libs_dir(project, resolved_abi)
     libraries.mkdir(parents=True)
     main_library = find_one(build, "libmain.so")
     strip = sdk / "llvm" / "bin" / ("llvm-strip.exe" if os.name == "nt" else "llvm-strip")
-    for source in (main_library, find_one(build, "libSDL3.so"), sdk / "llvm/lib/x86_64-linux-ohos/libc++_shared.so"):
+    for source in (main_library, find_one(build, "libSDL3.so"), cxx_shared_path(sdk, resolved_abi)):
         subprocess.run([str(strip), "-o", str(libraries / source.name), str(source)], check=True,
                        timeout=COMMAND_LIMIT_SECONDS)
     swiftshader = os.environ.get("PRISMLAB_OHOS_SWIFTSHADER")
@@ -327,7 +360,7 @@ def app(options):
     shaders = Path(options.shaders).resolve()
     if not any(shaders.glob("*.spv")):
         fail(f"no compiled shaders in {shaders}")
-    unsigned = pack(build, shaders, sdk, out, options.panel, options.preview_cache_tool)
+    unsigned = pack(build, shaders, sdk, out, options.panel, options.preview_cache_tool, options.abi)
     signed = out / "prismlab-signed.hap"
     signed.unlink(missing_ok=True)
     subprocess.run([sys.executable, "-I", str(signer), "sign", "--hap", str(unsigned), "--bundle", BUNDLE, "--out",
@@ -370,15 +403,17 @@ def app(options):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="prismlab_render on an x86_64 OpenHarmony emulator")
+    parser = argparse.ArgumentParser(description="prismlab_render and the editor app on OpenHarmony (arm64-v8a, x86_64)")
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run", help="push, check capabilities and golden images, pull the rendered images")
-    run_parser.add_argument("--build", required=True, help="ohos-x86_64 build folder with apps")
+    run_parser.add_argument("--build", required=True, help="ohos-arm64 or ohos-x86_64 build folder with apps")
     run_parser.add_argument("--shaders", required=True, help="shaders folder of a desktop build of the same commit")
     run_parser.add_argument("--out", help="where the rendered images go (default: <build>/ohos-images)")
+    run_parser.add_argument("--abi", choices=tuple(OHOS_ABI_TRIPLES), default=None,
+                            help="target ABI (default: the build's OHOS_ARCH, else x86_64)")
     run_parser.add_argument("--keep-running", action="store_true", help="leave an emulator this run started running")
     app_parser = commands.add_parser("app", help="pack, sign, install and start the editor app")
-    app_parser.add_argument("--build", required=True, help="ohos-x86_64 build folder made with PRISMLAB_OHOS_APP")
+    app_parser.add_argument("--build", required=True, help="ohos-arm64 or ohos-x86_64 build folder made with PRISMLAB_OHOS_APP")
     app_parser.add_argument("--shaders", required=True, help="shaders folder of a desktop build of the same commit")
     app_parser.add_argument("--preview-cache-tool", help="desktop prismlab_preview_cache executable")
     app_parser.add_argument("--out", help="package and screen folder (default: <build>/ohos-app)")
@@ -387,6 +422,8 @@ def main():
     size_group.add_argument("--fullscreen", action="store_true", help="use the emulator native display size")
     app_parser.add_argument("--panel", metavar="NAME", help="open a panel at start, for example model-viewer")
     app_parser.add_argument("--instance", type=int, default=0, help="own emulator instance, port 55555+N")
+    app_parser.add_argument("--abi", choices=tuple(OHOS_ABI_TRIPLES), default=None,
+                            help="target ABI (default: the build's OHOS_ARCH, else x86_64)")
     app_parser.add_argument("--keep-running", action="store_true", help="leave an emulator this run started running")
     options = parser.parse_args()
     sys.exit(app(options) if options.command == "app" else run(options))

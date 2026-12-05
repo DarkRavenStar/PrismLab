@@ -5,6 +5,8 @@
   doctor    show what was found (SDK, NDK, JDK, AVD, Gradle home) and what is missing
   host      generate the disposable Gradle project from the pinned SDL source into build/android-host/<abi>
   build     host (if missing) + gradlew assembleDebug --offline -> build/android-host/<abi>/<package>/app/build/outputs/apk
+            Without --shaders: the native build runs first, then the fixed shaders are compiled to SPIR-V into assets/shaders
+            (a warning, not an error, without DXC), then assembleDebug packages them
   run       build, start the AVD headless, install the APK, launch it, read logcat, stop the emulator
   show      build, start the AVD WITH a window (-gpu host), install and launch the editor, leave it running for hand testing (--args "...")
   stop      end the emulator that show left open
@@ -265,19 +267,56 @@ def run_logged(command, cwd, env, log_name):
     return result.returncode, result.stdout + result.stderr
 
 
+def compile_fixed_shaders(host, out_dir, found, log_name, spirv_only=True, require_shaders=False):
+    """Compiles Source/Render/Shaders into out_dir with the GpuStructs.generated.hlsli of the native build under `host`
+    (Gradle builds only the native libraries). Returns True when SPIR-V blobs are there. Without DXC: exits when
+    require_shaders, else warns and returns False. A compile error always exits."""
+    # metagen writes it during the native build (the HLSL of the structs tagged .Hlsl = true); several build folders: the newest.
+    generated = sorted(host.rglob("GpuStructs.generated.hlsli"), key=lambda path: path.stat().st_mtime, reverse=True)
+    if not generated:
+        raise SystemExit(f"android.py: GpuStructs.generated.hlsli not found under {host} (metagen writes it during the native build)")
+    command = [sys.executable, "-I", str(ROOT / "tools" / "compile_shaders.py"), str(ROOT / "Source" / "Render" / "Shaders"),
+               str(out_dir), "--include-dir", str(generated[0].parent), "--allow-missing"]
+    if spirv_only:
+        command.append("--spirv-only")
+    code, out = run_logged(command, ROOT, environment(found), log_name)
+    compiled = any(out_dir.glob("*.spv"))
+    if code != 0 or (require_shaders and not compiled):
+        raise SystemExit("android.py: shader compilation failed or DXC is missing: " + out[-800:])
+    if not compiled:
+        print("warning: DXC not found; fixed GPU shaders were not bundled")
+    return compiled
+
+
+def run_gradle(host, found, task, log_name):
+    """Runs one Gradle task of the generated host offline. Returns (exit code, output)."""
+    gradlew = host / ("gradlew.bat" if WINDOWS else "gradlew")
+    return run_logged([str(gradlew), "-PBUILD_WITH_CMAKE", task, "--offline", "--no-daemon", "--console=plain"],
+                      host, environment(found), log_name)
+
+
+def gradle_failed(out, log_name):
+    print("\n".join(out.strip().splitlines()[-40:]))
+    raise SystemExit(f"android.py: APK build failed (full log build/android-logs/{log_name})")
+
+
 def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=None):
     host = generate_host(abi, found, render_app)  # always: it takes seconds and keeps the host equal to the template and fonts
+    assets = host / "app" / "src" / "main" / "assets"
     if shaders and not render_app:
-        assets = host / "app" / "src" / "main" / "assets"
         shutil.copytree(shaders, assets / "shaders", dirs_exist_ok=True)
         preview_cache.generate(shaders, assets / "preview_cache", preview_cache_tool)
-    gradlew = host / ("gradlew.bat" if WINDOWS else "gradlew")
-    code, out = run_logged([str(gradlew), "-PBUILD_WITH_CMAKE", "assembleDebug", "--offline", "--no-daemon", "--console=plain"],
-                           host, environment(found), f"gradle-{abi}.log")
+    elif not render_app:
+        # The shaders need a header the native build generates, and must be in assets before assembleDebug packages them.
+        native_log = f"gradle-native-{abi}.log"
+        code, out = run_gradle(host, found, "externalNativeBuildDebug", native_log)
+        if code != 0:
+            gradle_failed(out, native_log)
+        compile_fixed_shaders(host, assets / "shaders", found, f"shaders-{abi}.log", spirv_only=True, require_shaders=False)
+    code, out = run_gradle(host, found, "assembleDebug", f"gradle-{abi}.log")
     apk = host / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
     if code != 0 or not apk.exists():
-        print("\n".join(out.strip().splitlines()[-40:]))
-        raise SystemExit(f"android.py: APK build failed (full log build/android-logs/gradle-{abi}.log)")
+        gradle_failed(out, f"gradle-{abi}.log")
     print(f"APK built: {apk} ({apk.stat().st_size // 1024} KiB)")
     return apk
 
@@ -550,16 +589,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
     # Gradle builds only the native libraries, so the shaders (HLSL -> SPIR-V with DXC) are compiled here, as for the desktop build.
     shaders = RENDER_LOG_DIR / "shaders"
     shaders.mkdir(parents=True, exist_ok=True)
-    # The shaders include GpuStructs.generated.hlsli, which metagen writes during the native build (the HLSL of the structs tagged .Hlsl = true).
-    generated = sorted(host_dir(abi, "-render").rglob("GpuStructs.generated.hlsli"), key=lambda path: path.stat().st_mtime, reverse=True)
-    if not generated:
-        raise SystemExit("android.py: GpuStructs.generated.hlsli not found in the render build (metagen writes it during the native build)")
-    code, out = run_logged([sys.executable, "-I", str(ROOT / "tools" / "compile_shaders.py"),
-                            str(ROOT / "Source" / "Render" / "Shaders"), str(shaders), "--include-dir", str(generated[0].parent),
-                            "--allow-missing"],
-                           ROOT, environment(found), "render-shaders.log")
-    if code != 0 or not any(shaders.glob("*.spv")):
-        raise SystemExit("android.py: shader compilation failed or DXC is missing: " + out[-800:])
+    compile_fixed_shaders(host_dir(abi, RENDER_VARIANT), shaders, found, "render-shaders.log", spirv_only=True, require_shaders=True)
     RENDER_LOG_DIR.mkdir(parents=True, exist_ok=True)
     port = next_emulator_port(found)
     emulator_log = open(RENDER_LOG_DIR / "emulator.log", "w", encoding="utf-8")

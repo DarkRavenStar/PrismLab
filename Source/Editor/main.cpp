@@ -11,6 +11,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -56,6 +57,9 @@
 #include "Jobs/JobSystem.h"
 #include "Material/NodeCatalog.h"
 #include "Platform/Assets.h"
+#ifdef __ANDROID__
+#include "Platform/ContentUri.h"
+#endif
 #include "Platform/CrashHandler.h"
 #include "Platform/FrameLimiter.h"
 #include "Platform/PlatformContext.h"
@@ -84,6 +88,9 @@ namespace
 	constexpr u64 SCRATCH_RESERVE_PER_ARENA = 64ull
 		<< 20; // address space per scratch arena; pages are committed as jobs use them
 	constexpr u32 RESERVED_THREAD_COUNT = 1; // the main thread is job thread 0; workers fill the other hardware threads
+#ifdef __ANDROID__
+	constexpr std::size_t CONTENT_URI_CHUNK_BYTES = 1 << 14; // one read from a content:// stream
+#endif
 #if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
 	constexpr std::size_t PROGRAM_PATH_BYTES = 512;
 #endif
@@ -118,7 +125,8 @@ namespace
 	void ReserveSystemBars(SDL_Window* window)
 	{
 		SDL_Rect safeArea;
-		if (!SDL_GetWindowSafeArea(window, &safeArea))
+		// A minimized or zero-sized window has an empty safe area, which would collapse the work area.
+		if (!SDL_GetWindowSafeArea(window, &safeArea) || safeArea.w <= 0 || safeArea.h <= 0)
 		{
 			return;
 		}
@@ -136,6 +144,87 @@ namespace
 		viewport->WorkInsetMax = viewport->BuildWorkInsetMax = insetMax;
 		viewport->UpdateWorkRect();
 	}
+
+	// content:// I/O for engine::platform (Platform/ContentUri.h): SDL_IOFromFile opens such a URI through the
+	// activity's ContentResolver.
+	platform::PlatformStatus ReadContentUri(
+		const char* uri,
+		void* userData,
+		platform::ContentUriAppendFn append,
+		void* destination
+	)
+	{
+		MARK_UNUSED(userData);
+		SDL_IOStream* stream = SDL_IOFromFile(uri, "rb");
+
+		if (stream == nullptr)
+		{
+			CORE_LOG_ERROR("cannot open %s: %s", uri, SDL_GetError());
+			return platform::PlatformStatus::NOT_FOUND;
+		}
+
+		platform::PlatformStatus status = platform::PlatformStatus::OK;
+		u8 chunk[CONTENT_URI_CHUNK_BYTES];
+		size_t count = 0;
+
+		while ((count = SDL_ReadIO(stream, chunk, sizeof chunk)) > 0)
+		{
+			if (!append(destination, chunk, count))
+			{
+				status = platform::PlatformStatus::OUT_OF_MEMORY;
+				break;
+			}
+		}
+
+		// SDL_ReadIO returns 0 at the end of the content and on an error alike, so the stream status decides.
+		if (status == platform::PlatformStatus::OK && SDL_GetIOStatus(stream) != SDL_IO_STATUS_EOF)
+		{
+			status = platform::PlatformStatus::IO_ERROR;
+		}
+
+		SDL_CloseIO(stream);
+		return status;
+	}
+
+	platform::PlatformStatus WriteContentUri(const char* uri, std::span<const u8> bytes, void* userData)
+	{
+		MARK_UNUSED(userData);
+		SDL_IOStream* stream = SDL_IOFromFile(uri, "wb");
+
+		if (stream == nullptr)
+		{
+			CORE_LOG_ERROR("cannot open %s for writing: %s", uri, SDL_GetError());
+			return platform::PlatformStatus::IO_ERROR;
+		}
+
+		const bool isWritten = bytes.empty() || SDL_WriteIO(stream, bytes.data(), bytes.size()) == bytes.size();
+		const bool isFlushed = isWritten && SDL_FlushIO(stream);
+		const bool isClosed = SDL_CloseIO(stream); // always, also after a failure
+		return isFlushed && isClosed ? platform::PlatformStatus::OK : platform::PlatformStatus::IO_ERROR;
+	}
+
+	// Registers the handler for its own lifetime, so every way out of main clears it.
+	struct ContentUriRegistration
+	{
+		ContentUriRegistration()
+		{
+			platform::SetContentUriHandler
+			(
+				{
+					.m_Read = ReadContentUri,
+					.m_Write = WriteContentUri,
+				}
+			);
+		}
+
+		~ContentUriRegistration()
+		{
+			platform::SetContentUriHandler({});
+		}
+
+		ContentUriRegistration(const ContentUriRegistration&) = delete;
+		ContentUriRegistration& operator=(const ContentUriRegistration&) = delete;
+	};
 
 #endif
 	// What every job worker does once, on itself, before its first job (JobSystemDesc::m_WorkerStartCallback): take the
@@ -466,6 +555,9 @@ int main(int argc, char** argv)
 {
 #if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
 	SDL_SetMainReady();
+#endif
+#ifdef __ANDROID__
+	const ContentUriRegistration contentUriRegistration;
 #endif
 #ifdef PRISMLAB_OHOS_APP
 	std::vector<std::string> packagedArguments;

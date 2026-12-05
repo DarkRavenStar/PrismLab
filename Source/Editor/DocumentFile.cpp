@@ -13,6 +13,7 @@
 #include "Core/Log.h"
 #include "Editor/FileHandling.h"
 #include "Editor/Workspace.h"
+#include "Platform/ContentUri.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/Json.h"
@@ -79,10 +80,11 @@ namespace editor
 			return std::string(reinterpret_cast<const char*>(text.data()), text.size());
 		}
 
-		// `path` from the root of the file system, so that a later run finds it from any working folder. Empty stays empty.
+		// `path` from the root of the file system, so that a later run finds it from any working folder. Empty and
+		// content:// URIs stay as-is.
 		std::string MakeAbsolutePathText(const std::string& path)
 		{
-			if (path.empty())
+			if (path.empty() || platform::IsContentUri(path.c_str()))
 			{
 				return path;
 			}
@@ -621,6 +623,12 @@ namespace editor
 		std::string* error
 	)
 	{
+		// An Android SAF URI cannot take a sibling .bak file: the document is written without a backup.
+		if (platform::IsContentUri(path))
+		{
+			return WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::REMOVE_TEMPORARY, error);
+		}
+
 		std::vector<u8> previous;
 		const platform::PlatformStatus readStatus = platform::ReadWholeFile(path, previous);
 		if (readStatus == platform::PlatformStatus::NOT_FOUND) // a new file: there is nothing to keep

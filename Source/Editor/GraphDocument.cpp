@@ -31,9 +31,10 @@ namespace
 		return rules;
 	}
 
-	graph::Graph MakeGraph(const graph::TypeRules* rules)
+	graph::Graph MakeGraph(const graph::TypeRules* rules, core::Allocator allocator)
 	{
 		graph::GraphDesc desc;
+		desc.m_Allocator = allocator;
 		desc.m_TypeRules = rules ? *rules : MakeTypeRules();
 		return graph::CreateGraph(desc);
 	}
@@ -41,21 +42,23 @@ namespace
 
 namespace editor
 {
-	GraphDocument::GraphDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules)
-		: m_Tables(name, kinds ? kinds : &MockNodeTypes(), MakeGraph(rules))
+	GraphDocument::GraphDocument(
+		const char* name,
+		const std::vector<NodeType>* kinds,
+		const graph::TypeRules* rules,
+		core::Allocator allocator
+	)
+		: m_Tables(name, kinds ? kinds : &MockNodeTypes(), MakeGraph(rules, allocator), allocator)
 	{
 		m_Tables.m_ViewDecorator = { &DecorateThroughDocument, this };
 	}
 
 	void GraphDocument::DecorateViewNode(u32, graph::NodeHandle, ui::NodeRow&) const {}
 
-	GraphDocument::~GraphDocument()
-	{
-		graph::DestroyGraph(m_Tables.m_Graph);
-	}
+	GraphDocument::~GraphDocument() = default;
 
-	GraphDocument::GraphDocument(const char* name, const MockGraphRows& source)
-		: GraphDocument(name)
+	GraphDocument::GraphDocument(const char* name, const MockGraphRows& source, core::Allocator allocator)
+		: GraphDocument(name, nullptr, nullptr, allocator)
 	{
 		std::vector<graph::SocketHandle> socketHandles(source.m_Sockets.size());
 		for (u32 i = 0; i < source.m_Nodes.size(); ++i)
@@ -89,7 +92,7 @@ namespace editor
 		{
 			graph::AddLinkUnchecked(m_Tables.m_Graph, socketHandles[link.m_FromSocket], socketHandles[link.m_ToSocket], nullptr);
 		}
-		m_Tables.m_Sidecar.m_Frames = source.m_Frames;
+		m_Tables.m_Sidecar.m_Frames.assign(source.m_Frames.begin(), source.m_Frames.end());
 		m_Tables.m_Sidecar.m_FrameTitles = source.m_FrameTitles;
 		RebindFrameTitles(m_Tables);
 		ResetDocumentHistory(m_Tables);

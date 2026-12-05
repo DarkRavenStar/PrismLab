@@ -24,6 +24,7 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/Study/TrackingAllocator.h"
 #include "Editor/DocumentFile.h"
 #include "Editor/FileHandling.h"
 #include "Editor/GraphDocument.h"
@@ -2187,4 +2188,33 @@ TEST_CASE("ADocumentOwnedByAPointerKeepsItsTablesAndTheViewStaysValidUntilTheNex
 	CHECK(moved->View().m_Revision != view.m_Revision);
 	CHECK(moved->Undo());
 	CHECK(&moved->Tables() == tables);
+}
+
+TEST_CASE("ADocumentReturnsEveryBlockToItsAllocator")
+{
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "graph document" };
+	{
+		GraphDocument document("tracked", nullptr, nullptr, core::TrackingAllocator(tracker));
+		const u64 emptyBytes = core::GetAllocationStats(tracker).m_LiveBytes;
+		CHECK(emptyBytes != 0); // the graph pools
+		const u32 node = document.AddNode(0, { 0.0f, 0.0f });
+		REQUIRE(node != ui::INVALID_INDEX);
+		CHECK(core::GetAllocationStats(tracker).m_LiveBytes > emptyBytes); // the sidecar and view rows
+		const std::vector<u8> selected = { 1 };
+		document.WrapInFrame(selected, "frame");
+		document.MoveSelection(std::vector<u32>{ node }, std::vector<u32>{ 0 }, { 5.0f, 0.0f });
+		document.RemoveSelection(selected, selected, "Delete");
+		while (document.CanUndo())
+		{
+			REQUIRE(document.Undo());
+			document.View();
+		}
+		while (document.CanRedo())
+		{
+			REQUIRE(document.Redo());
+			document.View();
+		}
+	}
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount != 0);
+	CHECK(core::ReportLeaks(tracker) == 0);
 }

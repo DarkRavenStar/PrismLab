@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <string>
 
+#include "Platform/ContentUri.h"
 #include "Platform/WidePath.h"
 
 #if PLATFORM_IS_WINDOWS
@@ -200,6 +201,21 @@ namespace platform
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
+
+		if (IsContentUri(path))
+		{
+			const ContentUriHandler handler = GetContentUriHandler();
+
+			if (handler.m_Write == nullptr)
+			{
+				return PlatformStatus::NOT_SUPPORTED;
+			}
+
+			// An Android SAF content:// URI can neither take a sibling .tmp file nor be renamed over: the handler writes
+			// it directly (truncating, ContentResolver mode "wt"). Not atomic, so `failedReplace` has no meaning here.
+			return handler.m_Write(path, bytes, handler.m_UserData);
+		}
+
 		const std::string target = path;
 		std::string temporary;
 		std::FILE* file = nullptr;

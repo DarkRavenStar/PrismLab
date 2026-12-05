@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -13,6 +14,7 @@
 
 #include "TestFolders.h"
 
+#include "Platform/ContentUri.h"
 #include "Platform/FileWrite.h"
 
 #if PLATFORM_IS_WINDOWS
@@ -23,6 +25,40 @@
 
 namespace
 {
+	constexpr const char* TEST_CONTENT_URI = "content://prismlab.test/document/2";
+
+	// Puts the previous content:// handler back at the end of a test.
+	struct WriteHandlerRestore
+	{
+		platform::ContentUriHandler m_Previous = platform::GetContentUriHandler();
+
+		WriteHandlerRestore() = default;
+
+		~WriteHandlerRestore()
+		{
+			platform::SetContentUriHandler(m_Previous);
+		}
+
+		WriteHandlerRestore(const WriteHandlerRestore&) = delete;
+		WriteHandlerRestore& operator=(const WriteHandlerRestore&) = delete;
+	};
+
+	// Keeps what it was asked to write and returns `m_Status`.
+	struct MockTarget
+	{
+		std::string m_Uri;
+		std::string m_Received;
+		platform::PlatformStatus m_Status = platform::PlatformStatus::OK;
+	};
+
+	platform::PlatformStatus WriteMockTarget(const char* uri, std::span<const u8> bytes, void* userData)
+	{
+		MockTarget& mock = *static_cast<MockTarget*>(userData);
+		mock.m_Uri = uri;
+		mock.m_Received.assign(bytes.begin(), bytes.end());
+		return mock.m_Status;
+	}
+
 	// A fresh folder under the system temp directory, removed at the end of the test.
 	struct WriteTestFolder
 	{
@@ -236,3 +272,47 @@ TEST_CASE("WriteFileAtomically onto a read-only file keeps the old content (Wind
 	CHECK(ReadText(target) == "old");
 }
 #endif
+
+TEST_CASE("WriteFileAtomically on a content:// URI without a handler is not supported")
+{
+	const WriteHandlerRestore restore;
+	platform::SetContentUriHandler({});
+	const std::vector<u8> bytes = { 'x' };
+	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::NOT_SUPPORTED);
+	CHECK(
+		platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("x")) ==
+		platform::PlatformStatus::NOT_SUPPORTED
+	);
+}
+
+TEST_CASE("WriteFileAtomically hands a content:// URI to the handler and passes on its status")
+{
+	const WriteHandlerRestore restore;
+	MockTarget mock;
+	platform::SetContentUriHandler
+	(
+		{
+			.m_Write = WriteMockTarget,
+			.m_UserData = &mock,
+		}
+	);
+
+	const std::vector<u8> bytes = { 'a', 0, 'b' };
+	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::OK);
+	CHECK(mock.m_Uri == TEST_CONTENT_URI);
+	CHECK(mock.m_Received == std::string(bytes.begin(), bytes.end()));
+	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("text")) == platform::PlatformStatus::OK);
+	CHECK(mock.m_Received == "text");
+
+	for (const platform::PlatformStatus status :
+		{
+			platform::PlatformStatus::NOT_FOUND,
+			platform::PlatformStatus::PERMISSION_DENIED,
+			platform::PlatformStatus::IO_ERROR,
+		})
+	{
+		mock.m_Status = status;
+		CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) == status);
+		CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("text")) == status);
+	}
+}

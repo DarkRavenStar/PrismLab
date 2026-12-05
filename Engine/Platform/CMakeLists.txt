@@ -6,6 +6,7 @@ set(ENGINE_PLATFORM_PIX_INCLUDE_DIR "" CACHE PATH "Folder holding pix3.h (WinPix
 
 add_library(engine_platform STATIC
     Assets.cpp
+    ContentUri.cpp
     CrashHandler.cpp
     FileRead.cpp
     FileWrite.cpp

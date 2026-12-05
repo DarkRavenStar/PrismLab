@@ -1,6 +1,6 @@
 # tools/compile_shaders.py
 # Compiles HLSL shaders with DXC into DXIL (Direct3D 12) and SPIR-V (Vulkan 1.1) blobs next to each other.
-"""Usage: python -I tools/compile_shaders.py <shader dir> <output dir> [--dxc PATH] [--force] [--allow-missing] [--include-dir DIR]...
+"""Usage: python -I tools/compile_shaders.py <shader dir> <output dir> [--dxc PATH] [--force] [--allow-missing] [--spirv-only] [--include-dir DIR]...
 
 --include-dir adds a folder DXC searches for #include (repeatable): the shaders include GpuStructs.generated.hlsli, which metagen writes from the
 C++ structs tagged .Hlsl = true; a change to a .hlsli there also rebuilds the blobs.
@@ -9,6 +9,7 @@ An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only,
 buffer-address and wave-operation shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
 A line that starts with "// shader:" and is not in one of these forms is an error: its blob would silently be missing.
 For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
+--spirv-only writes the .spv blobs only (for Android): dxil.dll is not looked up, and .dxil blobs of an earlier run are removed.
 Blobs that no entry point writes any more (a deleted or renamed entry or shader) are removed before compiling: the ones the last
 run listed in <output>/compile_shaders.outputs, and every <name>.<entry>.dxil/.spv of a shader that is still there. So one output
 folder belongs to one shader folder.
@@ -22,7 +23,7 @@ signed DXIL only: exit 2, or with --allow-missing a SKIP line, SPIR-V only, and 
 Other hosts have no Direct3D 12 and keep the DXIL as DXC writes it. Up-to-date outputs are not rebuilt (--force).
 Up to date means: newer than the shader and every .hlsli beside it or in an --include-dir folder, and built by the same DXC (its
 --version text and path) with the same flags (a hash of this script, where the flags are written) and the same --include-dir
-folders. These are kept in <output>/compile_shaders.stamp; when they differ, every blob is rebuilt, so a DXC upgrade, a flag change
+folders, in the same --spirv-only mode. These are kept in <output>/compile_shaders.stamp; when they differ, every blob is rebuilt, so a DXC upgrade, a flag change
 or another include folder never leaves stale blobs behind.
 The DXC processes are independent and run in parallel (one per CPU core).
 Exit code 0 = ok or skipped on request, 1 = a compile error or a bad entry line, 2 = DXC or (on Windows) dxil.dll missing
@@ -57,16 +58,17 @@ OUTPUT_LIST_FILE_NAME = "compile_shaders.outputs"  # in the output folder: the b
 PARALLEL_COMPILES = os.cpu_count() or 1  # DXC processes at once; each is single-threaded
 
 
-def build_stamp(dxc, include_dirs):
+def build_stamp(dxc, include_dirs, spirv_only=False):
     """Text naming what builds the blobs: DXC's path and --version output, a hash of this script (the flags are written in
-    it) and the include folders in search order. Blobs built under another stamp are stale."""
+    it), the include folders in search order and the --spirv-only mode. Blobs built under another stamp are stale."""
     try:
         version = subprocess.run([str(dxc), "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         version = "unknown"
     script_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     folders = "".join(f"include {Path(folder).resolve()}\n" for folder in include_dirs)
-    return f"dxc {dxc}\nversion {version}\nscript {script_hash}\n{folders}"
+    mode = "spirv_only\n" if spirv_only else ""
+    return f"dxc {dxc}\nversion {version}\nscript {script_hash}\n{folders}{mode}"
 
 
 def find_dxc(explicit):
@@ -126,6 +128,7 @@ def main():
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--allow-missing", action="store_true", help="a missing DXC prints SKIP and exits 0 instead of failing")
     parser.add_argument("--include-dir", action="append", default=[], help="an extra folder of .hlsli files for #include (repeatable): the generated GpuStructs.generated.hlsli")
+    parser.add_argument("--spirv-only", action="store_true", help="compile SPIR-V blobs only, skipping DXIL and dxil.dll lookup")
     args = parser.parse_args()
     dxc = find_dxc(args.dxc)
     if dxc is None:
@@ -135,9 +138,10 @@ def main():
         print("FAIL compile_shaders: dxc not found (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc, see docs/BUILDING.md; --allow-missing skips instead)")
         return EXIT_TOOL_MISSING
     env = dict(os.environ)
-    dxil_dir = find_dxil_dir(dxc)
-    builds_dxil = dxil_dir is not None or os.name != "nt"  # Direct3D 12 refuses the unsigned DXIL of a DXC without dxil.dll
-    if not builds_dxil:
+    dxil_dir = None if args.spirv_only else find_dxil_dir(dxc)
+    # Direct3D 12 refuses the unsigned DXIL of a DXC without dxil.dll
+    builds_dxil = not args.spirv_only and (dxil_dir is not None or os.name != "nt")
+    if not builds_dxil and not args.spirv_only:
         missing = "dxil.dll not found beside dxc or in the Windows SDK, so DXIL cannot be signed"
         if not args.allow_missing:
             print(f"FAIL compile_shaders: {missing} (--allow-missing builds SPIR-V only)")
@@ -149,7 +153,7 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     # Another DXC, other flags or other include folders than the blobs there were built with: rebuild them all.
     stamp_path = out_dir / STAMP_FILE_NAME
-    stamp = build_stamp(dxc, args.include_dir)
+    stamp = build_stamp(dxc, args.include_dir, args.spirv_only)
     is_stamp_current = stamp_path.is_file() and stamp_path.read_text(encoding="utf-8") == stamp
     force = args.force or not is_stamp_current
     # Include files stay readable at run time: the model viewer prepends PbrLighting.hlsli to generated material shaders.
@@ -191,8 +195,9 @@ def main():
         stamp_path.write_text(stamp, encoding="utf-8")
     elif failed and stamp_path.is_file():
         stamp_path.unlink()  # a failed blob is missing or stale: the next run rebuilds everything
+    dxil_state = "not used (--spirv-only)" if args.spirv_only else f"in {dxil_dir}" if dxil_dir else "not found"
     print(
-        f"compile_shaders: dxc {dxc}, dxil.dll {'in ' + str(dxil_dir) if dxil_dir else 'not found'}, "
+        f"compile_shaders: dxc {dxc}, dxil.dll {dxil_state}, "
         f"built {built}, failed {failed}, bad entry lines {bad_lines}, removed {len(removed)}, {PARALLEL_COMPILES} at once"
         f"{'' if is_stamp_current else ', new stamp: all rebuilt'}"
     )

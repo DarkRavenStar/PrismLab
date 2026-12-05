@@ -1142,8 +1142,8 @@ TEST_CASE("BypassedNodePassesThroughMatchingInput")
 	Fixture f;
 	const graph::NodeHandle mix = f.AddNode("MixColor");
 	f.SetInputDefault(mix, 0, 1.0f); // factor = 1 -> selects B when active
-	f.SetInputDefault(mix, 1, Vec4{ 0.2f, 0.4f, 0.6f, 0.0f }); // A
-	f.SetInputDefault(mix, 2, Vec4{ 0.9f, 0.1f, 0.1f, 0.0f }); // B
+	f.SetInputDefault(mix, 1, 0.2f, 0.4f, 0.6f); // A
+	f.SetInputDefault(mix, 2, 0.9f, 0.1f, 0.1f); // B
 	const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
 	f.Link(mix, 0, surface, 0);
 	const graph::NodeHandle output = f.AddNode("MaterialOutput");

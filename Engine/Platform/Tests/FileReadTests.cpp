@@ -3,6 +3,7 @@
 // The folder name holds a non-ASCII character on purpose: on Windows a plain fopen reads the UTF-8 path in the ANSI code
 // page and cannot reach it, while the wide API can (the bug these tests pin down).
 // Paradigm: DOD. Plain TEST_CASEs over files in a folder under the system temp directory.
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@
 
 #include "TestFolders.h"
 
+#include "Platform/ContentUri.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
@@ -23,6 +25,57 @@
 
 namespace
 {
+	constexpr const char* TEST_CONTENT_URI = "content://prismlab.test/document/1";
+	constexpr u64 MOCK_CHUNK_BYTES = 7;
+	constexpr size_t MOCK_CONTENT_BYTES = 100; // not a multiple of the chunk, so the last piece is short
+
+	// Puts the previous content:// handler back at the end of a test.
+	struct ReadHandlerRestore
+	{
+		platform::ContentUriHandler m_Previous = platform::GetContentUriHandler();
+
+		ReadHandlerRestore() = default;
+
+		~ReadHandlerRestore()
+		{
+			platform::SetContentUriHandler(m_Previous);
+		}
+
+		ReadHandlerRestore(const ReadHandlerRestore&) = delete;
+		ReadHandlerRestore& operator=(const ReadHandlerRestore&) = delete;
+	};
+
+	// Sends `m_Content` in small pieces, then returns `m_Status` (so a failure follows a partial content).
+	struct MockContent
+	{
+		std::string m_Content;
+		platform::PlatformStatus m_Status = platform::PlatformStatus::OK;
+		std::string m_Uri;
+	};
+
+	platform::PlatformStatus ReadMockContent(
+		const char* uri,
+		void* userData,
+		platform::ContentUriAppendFn append,
+		void* destination
+	)
+	{
+		MockContent& mock = *static_cast<MockContent*>(userData);
+		mock.m_Uri = uri;
+		const u8* bytes = reinterpret_cast<const u8*>(mock.m_Content.data());
+		const u64 size = mock.m_Content.size();
+
+		for (u64 offset = 0; offset < size; offset += MOCK_CHUNK_BYTES)
+		{
+			if (!append(destination, bytes + offset, std::min(MOCK_CHUNK_BYTES, size - offset)))
+			{
+				return platform::PlatformStatus::OUT_OF_MEMORY;
+			}
+		}
+
+		return mock.m_Status;
+	}
+
 	// "prismlab_" + u-umlaut + "_test" as UTF-8 bytes (written as escapes so the source file stays ASCII).
 	constexpr const char* NON_ASCII_FOLDER_NAME = "prismlab_read_\xC3\xBC_\xE6\x97\xA5_test";
 
@@ -188,3 +241,93 @@ TEST_CASE("ReadWholeFile rejects a path that is not valid UTF-8 (Windows)")
 	CHECK(platform::ReadWholeFile("bad_\xFF_name.txt", text) == platform::PlatformStatus::INVALID_ARGUMENT);
 }
 #endif
+
+TEST_CASE("IsContentUri accepts only the content:// prefix")
+{
+	CHECK(platform::IsContentUri("content://prismlab.test/document/1"));
+	CHECK(platform::IsContentUri("content://"));
+	CHECK_FALSE(platform::IsContentUri(""));
+	CHECK_FALSE(platform::IsContentUri(nullptr));
+	CHECK_FALSE(platform::IsContentUri("folder/file.txt"));
+	CHECK_FALSE(platform::IsContentUri("file:///folder/file.txt"));
+	CHECK_FALSE(platform::IsContentUri("content:/"));
+	CHECK_FALSE(platform::IsContentUri("content:/file"));
+}
+
+TEST_CASE("ReadWholeFile on a content:// URI without a handler is not supported")
+{
+	const ReadHandlerRestore restore;
+	platform::SetContentUriHandler({});
+
+	std::string text = "stale";
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::NOT_SUPPORTED);
+	CHECK(text.empty());
+	std::vector<u8> bytes = { 1 };
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::NOT_SUPPORTED);
+	CHECK(bytes.empty());
+	core::Array<u8> array(core::HeapAllocator());
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, array) == platform::PlatformStatus::NOT_SUPPORTED);
+	CHECK(array.m_Count == 0);
+}
+
+TEST_CASE("ReadWholeFile collects the pieces of a content:// handler")
+{
+	const ReadHandlerRestore restore;
+	MockContent mock;
+
+	for (size_t i = 0; i < MOCK_CONTENT_BYTES; ++i)
+	{
+		mock.m_Content.push_back(static_cast<char>(i));
+	}
+
+	platform::SetContentUriHandler
+	(
+		{
+			.m_Read = ReadMockContent,
+			.m_UserData = &mock,
+		}
+	);
+
+	std::string text = "stale";
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::OK);
+	CHECK(text == mock.m_Content);
+	CHECK(mock.m_Uri == TEST_CONTENT_URI);
+	std::vector<u8> bytes = { 1 };
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::OK);
+	CHECK(std::string(bytes.begin(), bytes.end()) == mock.m_Content);
+	core::Array<u8> array(core::HeapAllocator());
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, array) == platform::PlatformStatus::OK);
+	CHECK(std::string(array.begin(), array.end()) == mock.m_Content);
+}
+
+TEST_CASE("ReadWholeFile passes on a content:// handler's error and leaves the buffer empty")
+{
+	const ReadHandlerRestore restore;
+	MockContent mock{ .m_Content = "partial content" };
+	platform::SetContentUriHandler
+	(
+		{
+			.m_Read = ReadMockContent,
+			.m_UserData = &mock,
+		}
+	);
+
+	for (const platform::PlatformStatus status :
+		{
+			platform::PlatformStatus::NOT_FOUND,
+			platform::PlatformStatus::IO_ERROR,
+			platform::PlatformStatus::OUT_OF_MEMORY,
+		})
+	{
+		mock.m_Status = status;
+		std::string text = "stale";
+		CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text) == status);
+		CHECK(text.empty());
+		std::vector<u8> bytes = { 1 };
+		CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, bytes) == status);
+		CHECK(bytes.empty());
+		core::Array<u8> array(core::HeapAllocator());
+		CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, array) == status);
+		CHECK(array.m_Count == 0);
+	}
+}

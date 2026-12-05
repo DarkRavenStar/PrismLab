@@ -2,9 +2,9 @@
 // The one translation unit that holds doctest's implementation and main(); test executables link it through engine::doctest.
 // The exit code is 0 (passed), 1 (failed) or EXIT_SKIPPED (passed, but a test called MarkTestSkipped).
 #define DOCTEST_CONFIG_IMPLEMENT
-#include "doctest/doctest.h"
-
 #include <atomic>
+
+#include "doctest/doctest.h"
 
 #include "Test/TestSkip.h"
 

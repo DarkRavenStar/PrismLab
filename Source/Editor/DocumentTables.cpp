@@ -262,7 +262,7 @@ namespace editor
 		const char* const GRAPH_DOCUMENT_OP_NAMES[] = { "NODE_ROW", "SOCKET_ROW", "NODE_SETTINGS", "FRAMES" };
 
 		// FRAMES payload: u32 count, then per frame the FrameRow (title pointer cleared), then per frame u32 length + the title.
-		std::vector<u8> EncodeFrames(const std::vector<ui::FrameRow>& frames, const std::vector<std::string>& titles)
+		std::vector<u8> EncodeFrames(std::span<const ui::FrameRow> frames, const std::vector<std::string>& titles)
 		{
 			std::vector<u8> bytes;
 			auto append = [&bytes](const void* data, std::size_t size)
@@ -289,7 +289,7 @@ namespace editor
 
 		bool DecodeFrames(
 			std::span<const u8> bytes,
-			std::vector<ui::FrameRow>& frames,
+			core::StdVector<ui::FrameRow>& frames,
 			std::vector<std::string>& titles
 		)
 		{
@@ -315,7 +315,7 @@ namespace editor
 			{
 				return false;
 			}
-			std::vector<ui::FrameRow> decodedFrames(count);
+			core::StdVector<ui::FrameRow> decodedFrames(count, frames.get_allocator());
 			std::vector<std::string> decodedTitles(count);
 			for (ui::FrameRow& frame : decodedFrames)
 			{
@@ -446,7 +446,7 @@ namespace editor
 
 	void RecordFrames(
 		DocumentTables& tables,
-		const std::vector<ui::FrameRow>& beforeFrames,
+		std::span<const ui::FrameRow> beforeFrames,
 		const std::vector<std::string>& beforeTitles
 	)
 	{
@@ -647,7 +647,7 @@ namespace editor
 		}
 		if (!frames.empty())
 		{
-			const std::vector<ui::FrameRow> beforeFrames = tables.m_Sidecar.m_Frames;
+			const core::StdVector<ui::FrameRow> beforeFrames = tables.m_Sidecar.m_Frames;
 			const std::vector<std::string> beforeTitles = tables.m_Sidecar.m_FrameTitles;
 			for (u32 f : frames)
 			{
@@ -809,9 +809,9 @@ namespace editor
 		}
 		if (hasSelectedFrame)
 		{
-			const std::vector<ui::FrameRow> beforeFrames = tables.m_Sidecar.m_Frames;
+			const core::StdVector<ui::FrameRow> beforeFrames = tables.m_Sidecar.m_Frames;
 			const std::vector<std::string> beforeTitles = tables.m_Sidecar.m_FrameTitles;
-			std::vector<ui::FrameRow> keptFrames;
+			core::StdVector<ui::FrameRow> keptFrames(tables.m_Sidecar.m_Frames.get_allocator());
 			std::vector<std::string> keptFrameTitles;
 			for (u32 f = 0; f < tables.m_Sidecar.m_Frames.size(); ++f)
 			{
@@ -1038,7 +1038,7 @@ namespace editor
 		{
 			return;
 		}
-		const std::vector<ui::FrameRow> beforeFrames = tables.m_Sidecar.m_Frames;
+		const core::StdVector<ui::FrameRow> beforeFrames = tables.m_Sidecar.m_Frames;
 		const std::vector<std::string> beforeTitles = tables.m_Sidecar.m_FrameTitles;
 		box = ui::ExpandRect(box, FRAME_PADDING);
 		box.min.y -= ui::FRAME_HEADER_HEIGHT;

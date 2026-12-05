@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "Core/StdAllocator.h"
 #include "Editor/Document.h"
 #include "Editor/NodeFieldEdit.h"
 #include "Editor/NodeSettings.h"
@@ -17,28 +18,46 @@
 
 namespace editor
 {
-	// The UI rows the graph does not store yet, indexed by handle slot.
+	// The UI rows the graph does not store yet, indexed by handle slot. The row tables take the document's allocator; the
+	// frame titles are std strings on the global heap.
 	struct DocumentSidecar
 	{
-		std::vector<ui::NodeRow> m_Nodes; // by node slot
-		std::vector<u32> m_NodeTypes; // by node slot: catalogue index or ui::NONE
-		std::vector<ui::SocketRow> m_Sockets; // by socket slot
-		std::vector<ui::FrameRow> m_Frames;
+		explicit DocumentSidecar(core::Allocator allocator)
+			: m_Nodes(core::StdAllocator<ui::NodeRow>(allocator))
+			, m_NodeTypes(core::StdAllocator<u32>(allocator))
+			, m_Sockets(core::StdAllocator<ui::SocketRow>(allocator))
+			, m_Frames(core::StdAllocator<ui::FrameRow>(allocator))
+		{}
+
+		core::StdVector<ui::NodeRow> m_Nodes; // by node slot
+		core::StdVector<u32> m_NodeTypes; // by node slot: catalogue index or ui::NONE
+		core::StdVector<ui::SocketRow> m_Sockets; // by socket slot
+		core::StdVector<ui::FrameRow> m_Frames;
 		std::vector<std::string> m_FrameTitles;
 	};
 
 	// The canvas view, rebuilt from the graph and the sidecar when DocumentTables::m_Revision moved.
 	struct DocumentViewCache
 	{
+		explicit DocumentViewCache(core::Allocator allocator)
+			: m_Nodes(core::StdAllocator<ui::NodeRow>(allocator))
+			, m_Sockets(core::StdAllocator<ui::SocketRow>(allocator))
+			, m_TypeCompatibility(core::StdAllocator<u8>(allocator))
+			, m_Links(core::StdAllocator<ui::LinkRow>(allocator))
+			, m_SocketHandles(core::StdAllocator<graph::SocketHandle>(allocator))
+			, m_LinkHandles(core::StdAllocator<graph::LinkHandle>(allocator))
+			, m_NodeTypes(core::StdAllocator<u32>(allocator))
+		{}
+
 		u32 m_BuiltRevision = 0;
-		std::vector<ui::NodeRow> m_Nodes;
-		std::vector<ui::SocketRow> m_Sockets;
-		std::vector<u8> m_TypeCompatibility; // [from * type count + to], from m_Graph.m_TypeRules
-		std::vector<ui::LinkRow> m_Links;
-		std::vector<graph::NodeHandle> m_NodeHandles;
-		std::vector<graph::SocketHandle> m_SocketHandles;
-		std::vector<graph::LinkHandle> m_LinkHandles;
-		std::vector<u32> m_NodeTypes;
+		core::StdVector<ui::NodeRow> m_Nodes;
+		core::StdVector<ui::SocketRow> m_Sockets;
+		core::StdVector<u8> m_TypeCompatibility; // [from * type count + to], from m_Graph.m_TypeRules
+		core::StdVector<ui::LinkRow> m_Links;
+		std::vector<graph::NodeHandle> m_NodeHandles; // std::vector: graph::ListNodes fills it
+		core::StdVector<graph::SocketHandle> m_SocketHandles;
+		core::StdVector<graph::LinkHandle> m_LinkHandles;
+		core::StdVector<u32> m_NodeTypes;
 	};
 
 	// Lets the owner of the tables adjust the row the canvas sees (thumbnail, error flag) without touching the stored
@@ -51,11 +70,24 @@ namespace editor
 
 	struct DocumentTables
 	{
-		DocumentTables(const char* name, const std::vector<NodeType>* types, graph::Graph&& graphValue)
+		// `allocator` holds the sidecar and view rows and must outlive the tables; the graph keeps the one it was created
+		// with (graph::GraphDesc::m_Allocator). The tables own the graph and destroy it.
+		DocumentTables(
+			const char* name,
+			const std::vector<NodeType>* types,
+			graph::Graph&& graphValue,
+			core::Allocator allocator = core::HeapAllocator()
+		)
 			: m_Name(name)
 			, m_Types(types)
 			, m_Graph(std::move(graphValue))
+			, m_Sidecar(allocator)
+			, m_View(allocator)
 		{}
+		~DocumentTables()
+		{
+			graph::DestroyGraph(m_Graph);
+		}
 		DocumentTables(const DocumentTables&) = delete;
 		DocumentTables& operator=(const DocumentTables&) = delete;
 
@@ -159,7 +191,7 @@ namespace editor
 	// Record the frame table against its copy taken before the edit.
 	void RecordFrames(
 		DocumentTables& tables,
-		const std::vector<ui::FrameRow>& beforeFrames,
+		std::span<const ui::FrameRow> beforeFrames,
 		const std::vector<std::string>& beforeTitles
 	);
 

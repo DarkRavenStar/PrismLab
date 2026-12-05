@@ -658,6 +658,11 @@ def tools_step(require=()):
     output += result.stdout + result.stderr
     code += result.returncode != 0
     ran.append("check.py selftest")
+    for test_file in ("test_android.py", "test_ohos.py"):
+        result = run_limited([sys.executable, "-I", "-m", "unittest", "discover", "-s", str(ROOT / "tools"), "-p", test_file], cwd=ROOT)
+        output += result.stdout + result.stderr
+        code += result.returncode != 0
+        ran.append(test_file)
     if no_extension_tests and "extension" in require:
         code += 1
         output += f"--require extension: the VS Code extension tests did not run ({no_extension_tests})\n"  # last: in the failure tail

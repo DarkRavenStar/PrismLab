@@ -101,6 +101,10 @@ namespace jobs::fiber
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
 		const void* m_StackBottom = nullptr;
 		std::size_t m_StackSize = 0;
+		// ASan's fake stack of this fiber while it is suspended (null while it runs, and before its first run). With
+		// detect_stack_use_after_return (the Linux default since LLVM 15) every local whose address escapes lives there,
+		// not on the real stack, so it must survive the switch away: see SwitchFiber.
+		void* m_FakeStack = nullptr;
 #endif
 #if defined(PRISMLAB_THREAD_SANITIZER_BUILD)
 		void* m_ThreadSanitizerFiber = nullptr;
@@ -110,10 +114,13 @@ namespace jobs::fiber
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
 	thread_local FiberContext* g_PreviousFiber = nullptr;
 
-	void FinishSanitizerSwitch()
+	// The first thing a fiber does once it runs again (or for the first time): `fakeStack` is what the start call saved
+	// when this fiber switched away (null on a fiber's first run). Also records the bounds of the fiber we came from,
+	// which is how a thread fiber learns its stack.
+	void FinishSanitizerSwitch(void* fakeStack)
 	{
 		FiberContext* previous = g_PreviousFiber;
-		__sanitizer_finish_switch_fiber(nullptr, &previous->m_StackBottom, &previous->m_StackSize);
+		__sanitizer_finish_switch_fiber(fakeStack, &previous->m_StackBottom, &previous->m_StackSize);
 	}
 #endif
 
@@ -263,9 +270,15 @@ namespace jobs::fiber
 	void SwitchFiber(FiberContext* from, FiberContext* to)
 	{
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
-		// Fibers may be destroyed while suspended, so do not retain ASan fake stacks across switches.
+		// Save the fake stack of `from`: a null save pointer tells ASan the fiber is leaving for good and unmaps its fake
+		// stack, yet every fiber switched away from here is resumed later (a parked job, a thread fiber, a pooled loop).
+		// With null, the locals of the suspended frames (a Counter on the waiter's stack, a ParallelFor task) were freed,
+		// and the next fiber's fake stack, often mapped at the same address, overwrote them: FinishFiberSwitch then wrote
+		// through a garbage m_CounterToPark (linux-clang-asan-ubsan, JobsEveryVariantGivesTheSameResults).
+		// Cost: a fiber destroyed while suspended (DestroyFiberContext) keeps its fake stack mapped, as ASan has no call
+		// to free a saved one; ASan builds only, a few MB of address space per pooled fiber.
 		g_PreviousFiber = from;
-		__sanitizer_start_switch_fiber(nullptr, to->m_StackBottom, to->m_StackSize);
+		__sanitizer_start_switch_fiber(&from->m_FakeStack, to->m_StackBottom, to->m_StackSize);
 #endif
 #if defined(PRISMLAB_THREAD_SANITIZER_BUILD)
 		// Both fibers run on the same thread, so the switch orders their accesses just like an ordinary call.
@@ -280,7 +293,10 @@ namespace jobs::fiber
 		swapcontext(&from->m_Context, &to->m_Context);
 #endif
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
-		FinishSanitizerSwitch();
+		// Running as `from` again: hand its fake stack back to ASan.
+		void* const fakeStack = from->m_FakeStack;
+		from->m_FakeStack = nullptr;
+		FinishSanitizerSwitch(fakeStack);
 #endif
 	}
 
@@ -308,7 +324,7 @@ namespace
 	void RunFiberEntry(int lowBits, int highBits)
 	{
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
-		jobs::fiber::FinishSanitizerSwitch();
+		jobs::fiber::FinishSanitizerSwitch(nullptr); // a first run: no fake stack yet
 #endif
 		const std::uintptr_t address = static_cast<std::uintptr_t>
 		(
@@ -326,7 +342,7 @@ namespace
 extern "C" void JobsFiberStart(void* context)
 {
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
-	jobs::fiber::FinishSanitizerSwitch();
+	jobs::fiber::FinishSanitizerSwitch(nullptr); // a first run: no fake stack yet
 #endif
 	const jobs::fiber::FiberContext* fiberContext = static_cast<const jobs::fiber::FiberContext*>(context);
 	fiberContext->m_Entry(fiberContext->m_Argument);

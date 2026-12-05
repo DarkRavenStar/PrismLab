@@ -919,6 +919,109 @@ TEST_CASE("JobsFiberSwitchPreservesStackAcrossResumes")
 	jobs::fiber::DestroyFiberContext(state.m_Fiber);
 	jobs::fiber::ReleaseThreadFiber(state.m_Thread);
 }
+
+// Locals whose address escapes must survive a switch away and back, for the thread fiber and for a created fiber.
+// Under ASan with detect_stack_use_after_return they live on a per-fiber fake stack; SwitchFiber once told ASan that
+// every outgoing fiber was gone for good, which unmapped that fake stack, and the next fiber's fake stack (often mapped
+// at the same address) overwrote the suspended locals (the SUSPEND_FIBER crash in FinishFiberSwitch).
+namespace
+{
+	constexpr u32 ESCAPED_LOCAL_COUNT = 64;
+	constexpr u32 THREAD_PATTERN = 0x7A7A0000;
+	constexpr u32 KEEPER_PATTERN = 0x4B4B0000;
+	constexpr u32 SCRIBBLER_PATTERN = 0x5C5C0000;
+	constexpr u32 VALUE_WRITTEN_BY_THREAD = 0x12345678;
+
+	struct EscapedLocalsTestState
+	{
+		jobs::fiber::FiberContext* m_Thread = nullptr;
+		jobs::fiber::FiberContext* m_Keeper = nullptr;    // suspends with escaped locals, checked when resumed
+		jobs::fiber::FiberContext* m_Scribbler = nullptr; // fills escaped locals of its own in between
+		u32* m_KeeperLocals = nullptr;
+		bool m_KeeperLocalsPreserved = false;
+	};
+
+	void FillPattern(u32* values, u32 pattern)
+	{
+		for (u32 i = 0; i < ESCAPED_LOCAL_COUNT; ++i)
+		{
+			values[i] = pattern + i;
+		}
+	}
+
+	bool HasPattern(const u32* values, u32 pattern, u32 firstIndex)
+	{
+		for (u32 i = firstIndex; i < ESCAPED_LOCAL_COUNT; ++i)
+		{
+			if (values[i] != pattern + i)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	void EscapedLocalsKeeperEntry(void* argument)
+	{
+		EscapedLocalsTestState& state = *static_cast<EscapedLocalsTestState*>(argument);
+		u32 locals[ESCAPED_LOCAL_COUNT];
+		FillPattern(locals, KEEPER_PATTERN);
+		state.m_KeeperLocals = locals; // escapes: a fake-stack slot under ASan
+		jobs::fiber::SwitchFiber(state.m_Keeper, state.m_Thread);
+		// The thread wrote locals[0] through the escaped pointer while this fiber was suspended.
+		state.m_KeeperLocalsPreserved = locals[0] == VALUE_WRITTEN_BY_THREAD && HasPattern(locals, KEEPER_PATTERN, 1);
+		state.m_KeeperLocals = nullptr;
+		for (;;)
+		{
+			jobs::fiber::SwitchFiber(state.m_Keeper, state.m_Thread);
+		}
+	}
+
+	void EscapedLocalsScribblerEntry(void* argument)
+	{
+		EscapedLocalsTestState& state = *static_cast<EscapedLocalsTestState*>(argument);
+		for (;;)
+		{
+			u32 locals[ESCAPED_LOCAL_COUNT];
+			u32* volatile escaped = locals; // escapes: a fake-stack slot under ASan
+			FillPattern(escaped, SCRIBBLER_PATTERN);
+			jobs::fiber::SwitchFiber(state.m_Scribbler, state.m_Thread);
+		}
+	}
+}
+
+TEST_CASE("JobsFiberSwitchKeepsEscapedLocalsOfSuspendedFibers")
+{
+	EscapedLocalsTestState state;
+	state.m_Thread = jobs::fiber::AcquireThreadFiber(core::HeapAllocator());
+	REQUIRE(state.m_Thread != nullptr);
+	state.m_Keeper =
+		jobs::fiber::CreateFiberContext(core::HeapAllocator(), 128 * 1024, EscapedLocalsKeeperEntry, &state);
+	state.m_Scribbler =
+		jobs::fiber::CreateFiberContext(core::HeapAllocator(), 128 * 1024, EscapedLocalsScribblerEntry, &state);
+	REQUIRE(state.m_Keeper != nullptr);
+	REQUIRE(state.m_Scribbler != nullptr);
+
+	u32 threadLocals[ESCAPED_LOCAL_COUNT];
+	u32* volatile escapedThreadLocals = threadLocals; // escapes: a fake-stack slot of the thread under ASan
+	FillPattern(escapedThreadLocals, THREAD_PATTERN);
+
+	jobs::fiber::SwitchFiber(state.m_Thread, state.m_Keeper); // the keeper suspends with its locals
+	REQUIRE(state.m_KeeperLocals != nullptr);
+	for (u32 round = 0; round < 4; ++round)
+	{
+		jobs::fiber::SwitchFiber(state.m_Thread, state.m_Scribbler);
+	}
+	CHECK(HasPattern(threadLocals, THREAD_PATTERN, 0));
+	state.m_KeeperLocals[0] = VALUE_WRITTEN_BY_THREAD;
+	jobs::fiber::SwitchFiber(state.m_Thread, state.m_Keeper);
+	CHECK(state.m_KeeperLocalsPreserved);
+	CHECK(HasPattern(threadLocals, THREAD_PATTERN, 0));
+
+	jobs::fiber::DestroyFiberContext(state.m_Scribbler);
+	jobs::fiber::DestroyFiberContext(state.m_Keeper);
+	jobs::fiber::ReleaseThreadFiber(state.m_Thread);
+}
 #endif
 
 // ---- Fiber wait (JobWaitType::SUSPEND_FIBER, benchmark set only) ------------------------------------------------------

@@ -26,14 +26,17 @@ namespace editor
 	{
 	public:
 		// `kinds` (default: the mock catalogue) must outlive the document; `rules` are the socket type rules of the graph
-		// (default: every pair editor::AreMockSocketTypesCompatible allows, type id = ui::SocketType).
+		// (default: every pair editor::AreMockSocketTypesCompatible allows, type id = ui::SocketType). `allocator` holds the
+		// graph's slot pools and the sidecar and view rows, and must outlive the document; the graph columns, the undo
+		// history and the frame titles stay on the global heap.
 		explicit GraphDocument(
 			const char* name,
 			const std::vector<NodeType>* kinds = nullptr,
-			const graph::TypeRules* rules = nullptr
+			const graph::TypeRules* rules = nullptr,
+			core::Allocator allocator = core::HeapAllocator()
 		);
 		// Builds the graph from the rows of a mock scene (same indices), then forgets the history.
-		GraphDocument(const char* name, const MockGraphRows& source);
+		GraphDocument(const char* name, const MockGraphRows& source, core::Allocator allocator = core::HeapAllocator());
 		~GraphDocument() override;
 		GraphDocument(const GraphDocument&) = delete;
 		GraphDocument& operator=(const GraphDocument&) = delete;
