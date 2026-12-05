@@ -158,7 +158,7 @@ The coding standard, with examples that compile and run as a test, is in [docs/s
 | [tools/](tools/README.md) | `metagen`, `codeformat`, the VS Code extension, build and test scripts |
 | [platform/android](platform/android/README.md) | Android activity and notes; `tools/android.py` generates the Gradle project |
 | [docs/](docs/README.md) | Building, running, testing, engine layers, tools, troubleshooting, architecture, coding standard |
-| [thirdparty/](THIRD_PARTY_NOTICES.md) | SDL3, Dear ImGui, doctest, mimalloc (submodules) and vendored libraries |
+| [thirdparty/](THIRD_PARTY_NOTICES.md) | SDL3, Dear ImGui, doctest, mimalloc, glslang (submodules) and vendored libraries |
 
 ## Licence
 

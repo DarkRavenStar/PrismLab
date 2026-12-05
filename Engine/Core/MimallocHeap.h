@@ -27,7 +27,7 @@ namespace core
 	// The Allocator over one heap (invalid, m_Functions == nullptr, for an empty heap).
 	Allocator MimallocLocalHeapAllocator(MimallocHeap& heap);
 
-	// A per-job scratch heap (reference engine's Allocator.TempJob shape, scoped): created on construction, destroyed with all its
+	// A per-job scratch heap (scoped): created on construction, destroyed with all its
 	// blocks at the end of the scope.
 	struct MimallocScratchScope
 	{

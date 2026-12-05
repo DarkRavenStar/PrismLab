@@ -157,8 +157,8 @@ namespace jobs
 	// SubmitBlocking: jobs queued for the blocking threads; a submit that finds the queue full runs the job on the caller.
 	constexpr u32 DEFAULT_BLOCKING_QUEUE_CAPACITY = 256;
 
-	// SubmitBackground: the share of the workers that may run background jobs at once, as reference engine caps its low-priority
-	// tasks (ratio 0.75), so frame-critical jobs always find a thread.
+	// SubmitBackground: the share of the workers that may run background jobs at once, a cap on low-priority
+	// work, so frame-critical jobs always find a thread.
 	constexpr u32 DEFAULT_BACKGROUND_WORKER_PERCENT = 75;
 	// SubmitBackground: jobs queued for the background lane; a submit that finds the lane full runs the job on the caller.
 	constexpr u32 DEFAULT_BACKGROUND_QUEUE_CAPACITY = 1024;

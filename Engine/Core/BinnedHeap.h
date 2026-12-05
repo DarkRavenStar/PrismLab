@@ -21,7 +21,7 @@ namespace core
 {
 	constexpr u32 BINNED_HEAP_CLASS_COUNT = 40;
 	constexpr u64 BINNED_HEAP_LARGEST_CLASS = 32768;  // larger requests go to PageAllocator
-	constexpr u64 BINNED_HEAP_SPAN_SIZE = 64 * 1024;  // reference engine's binned heap uses the same OS page granularity
+	constexpr u64 BINNED_HEAP_SPAN_SIZE = 64 * 1024;  // the OS allocation granularity
 
 	struct BinnedHeapClass
 	{

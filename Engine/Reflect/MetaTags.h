@@ -1,7 +1,7 @@
 // Engine/Reflect/MetaTags.h
 // Reflection tags read by tools/metagen. They expand to nothing: the compiler never sees them.
 //
-//   META_STRUCT(inspect)                     // on its own line ABOVE the struct (reference engine style)
+//   META_STRUCT(inspect)                     // on its own line ABOVE the struct
 //   struct Transform
 //   {
 //       META_PROPERTY(ui.drag, min = 0.01f)  // on its own line ABOVE the member; optional (members are reflected

@@ -5,7 +5,7 @@
 // Why a state of our own: the frame graph (FrameGraph/FrameGraph.h) plans the barriers of a frame without any GPU header, and
 // the Device (Device.h) records them on a backend. Both read these three plain values. The names follow Vulkan's
 // synchronization2 vocabulary (VkPipelineStageFlagBits2, VkAccessFlagBits2, VkImageLayout), cut down to what the renderer
-// uses, so a reader who knows Vulkan, Direct3D 12 enhanced barriers or reference engine's RenderingDeviceGraph recognises every value.
+// uses, so a reader who knows Vulkan or Direct3D 12 enhanced barriers recognises every value.
 //
 // Example: the depth buffer after the depth prepass, before the Hi-Z build samples it in a compute shader:
 //   before { EARLY_FRAGMENT_TESTS | LATE_FRAGMENT_TESTS, DEPTH_ATTACHMENT_READ | DEPTH_ATTACHMENT_WRITE, DEPTH_ATTACHMENT }

@@ -1523,7 +1523,7 @@ namespace
 		return FindLinkInsert(canvasState, graphView, node, nodeRect, mouseWorld);
 	}
 
-	// The keys that turn a click on a link or a socket into removing it (reference engine's graph editor): Alt alone.
+	// The keys that turn a click on a link or a socket into removing it: Alt alone.
 	bool IsBreakClickHeld(const ImGuiIO& io)
 	{
 		return io.KeyAlt && !io.KeyCtrl && !io.KeyShift;
@@ -1610,7 +1610,7 @@ namespace
 		}
 	}
 
-	// The selection keys are those of reference engine's graph editor.
+	// The selection operation a click on a node asks for, from the held modifier keys.
 	NodeClickOp NodeClickOpFromKeys(const ImGuiIO& io)
 	{
 		if (io.KeyCtrl && io.KeyShift)

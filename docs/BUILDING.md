@@ -29,7 +29,7 @@ Required on every platform:
 | Ninja | any recent | the generator of every preset; it must be on `PATH` |
 | Python | 3 | the build, test and Android scripts in `tools/` |
 | A C++20 compiler | see [Presets](#presets) | |
-| Git | any | the five submodules (SDL3, Dear ImGui, doctest, mimalloc, CodeFormat) |
+| Git | any | the six submodules (SDL3, Dear ImGui, doctest, mimalloc, glslang, CodeFormat) |
 
 Needed for the GPU parts:
 
@@ -57,7 +57,7 @@ Optional:
 | Node.js and npm | the VS Code extension and its unit tests |
 | Tracy profiler | looking at a `--profile` run (the client is built in by default) |
 
-`python -I tools/toolchains.py list` prints the ten compiler presets with `found`, or `MISSING` and the reason.
+`python -I tools/toolchains.py list` prints the eleven compiler presets with `found`, or `MISSING` and the reason.
 Run it first on a new machine.
 
 ## Tools you install yourself
@@ -119,10 +119,12 @@ python -I tools/deps.py status
 
 `deps.py status` prints one line per dependency, ending in `ok`, `ok (dirty)`, `MISSING (run init)` or `DIFFERENT <commit> != pin <commit>`; the last two make it exit 1.
 In a clone made without `--recursive`, run `git submodule update --init` or `python -I tools/deps.py init`.
-The pins are listed in [deps.tsv](../deps.tsv).
+The pins of all six submodules are listed in [deps.tsv](../deps.tsv): `thirdparty/sdl`, `thirdparty/imgui`, `thirdparty/doctest`, `thirdparty/mimalloc`, `thirdparty/glslang` and `tools/CodeFormat`.
 
 The formatter is the submodule `tools/CodeFormat`.
 The editor extension is in that submodule too, in `tools/CodeFormat/vscode`.
+Its URL in `.gitmodules` is a folder on the authors' PC (`<tools>/CodeFormat`), so on another machine it cannot be cloned from there: point `PRISMLAB_REF_CODEFORMAT` at your own clone, if you have one, and run `python -I tools/deps.py init codeformat`.
+The build and the tests do not need it.
 
 `deps.py init` can copy the objects from local reference clones instead of the network.
 Name them in the untracked file `deps.local.tsv` (lines `name<TAB>folder`) or in the environment variable `PRISMLAB_REF_<NAME>`, for example `PRISMLAB_REF_SDL`.
@@ -140,7 +142,7 @@ Name them in the untracked file `deps.local.tsv` (lines `name<TAB>folder`) or in
 | `linux-gcc` | GCC | Ninja | Linux, or WSL from Windows | yes |
 | `linux-clang` | clang | Ninja | Linux, or WSL from Windows | yes |
 | `android-arm64`, `android-x86_64` | Android NDK clang | Ninja | any | no: native libraries only; `tools/android.py` builds the APK |
-| `ohos-arm64` | OpenHarmony NDK clang | Ninja | any | no: native libraries only |
+| `ohos-arm64`, `ohos-x86_64` | OpenHarmony NDK clang | Ninja | any | no: cross builds |
 | `msvc-asan` | MSVC with AddressSanitizer | Ninja Multi-Config | Windows | driven by `tools/sanitize.py` |
 | `linux-clang-asan-ubsan`, `linux-clang-tsan` | clang with ASan and UBSan, or TSan | Ninja | Linux or WSL | driven by `tools/sanitize.py` |
 
@@ -304,7 +306,7 @@ ctest --preset msvc
 | `PRISMLAB_BUILD_APPS` | `ON` (`OFF` in `ohos-arm64`) | build the editor, the CLI and the renderer tool |
 | `PRISMLAB_BUILD_TESTS` | `ON` (`OFF` in the Android and OpenHarmony presets) | build the tests (engine tests included) |
 | `PRISMLAB_ENABLE_GLSLANG` | `ON` | build the in-process SPIR-V fallback (including Android and OpenHarmony); requires the glslang submodule |
-| `PRISMLAB_REQUIRE_DXC` | `OFF` | a missing DXC fails the shader step instead of skipping it |
+| `PRISMLAB_REQUIRE_DXC` | `OFF` | a missing DXC fails the shader step instead of skipping it, and fails the DXC tests of `prismlab_material_tests` |
 | `PRISMLAB_SANITIZE` | empty | `address`, `undefined`, `thread`, or a list; set by the sanitizer presets |
 | `ENGINE_PROFILER` | `tracy` | `tracy`, `native` (system trace markers and zone statistics only) or `off` |
 | `ENGINE_WARNINGS_AS_ERRORS` | `ON` | warnings fail the engine targets |
@@ -339,6 +341,7 @@ All programs go to `build/<preset>/bin/<config>/` (`Debug` for single-config pre
 | `shaders/` | DXIL and SPIR-V blobs written by `tools/compile_shaders.py` next to the programs |
 
 Windows programs carry an embedded `asInvoker` manifest, so they never ask for administrator rights; the check script verifies it.
+The `zig` preset is the exception: it has no resource compiler, so its programs carry no manifest and the check script's `manifest` step reads `n/a`.
 
 ## OpenHarmony x86_64 on an emulator
 

@@ -1,5 +1,5 @@
 // Source/Render/Vulkan/VulkanLoader.h
-// Vulkan entry points through volk (thirdparty/volk, the loader Godot ships): global pointers loaded at run time, so nothing
+// Vulkan entry points through volk (thirdparty/volk): global pointers loaded at run time, so nothing
 // links against a Vulkan library. The first pointer comes from SDL (SDL_Vulkan_GetVkGetInstanceProcAddr), which opens the
 // platform's loader (vulkan-1.dll, libvulkan.so, the Android and OpenHarmony system loaders).
 // Device-level functions go through the loader's dispatch (volkLoadInstance), not volkLoadDevice: several native devices may

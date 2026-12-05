@@ -8,7 +8,7 @@
 //   Under the id: a short statement, then real C++ that shows the rule.
 //   The wrong form is commented-out code marked BAD ->.
 //   The right form is marked GOOD ->.
-//   The organisation follows the Splash Damage C++/Unreal coding standard.
+//   The organisation follows the Splash Damage C++ coding standard.
 //   Source: https://github.com/splash-damage/coding-standards (SplashDamageCodingStandard.h and .cpp, BSD-3-Clause).
 //   Only that organisation is copied.
 //   Every rule here is ours (summary: README.md).

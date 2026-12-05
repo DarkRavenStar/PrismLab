@@ -1,6 +1,6 @@
 // Engine/Core/MemoryContext.h
-// The memory the application hands down to its systems, by lifetime (the Unity DOTS Allocator.Persistent / TempJob /
-// Temp split): persistent (until freed), frame (until the same frame slot comes round again, so GPU uploads written
+// The memory the application hands down to its systems, by lifetime (a persistent / frame /
+// scratch split): persistent (until freed), frame (until the same frame slot comes round again, so GPU uploads written
 // this frame stay valid while the GPU reads them), scratch (per thread, until the end of the current task).
 // USAGE (application, once):
 //   core::FrameArenas frames = core::CreateFrameArenas(256ull << 20);                     // reserve per frame slot

@@ -3,3 +3,5 @@ sdl	thirdparty/sdl	https://github.com/libsdl-org/SDL.git	dedb92548627be99a51e2e0
 imgui	thirdparty/imgui	https://github.com/ocornut/imgui.git	b916186e66aa3c02b72c6ca17455516512ed8049	MIT
 doctest	thirdparty/doctest	https://github.com/doctest/doctest.git	2d0a9359a60c51affe2a9bebb1be1dca47868151	MIT
 mimalloc	thirdparty/mimalloc	https://github.com/microsoft/mimalloc.git	43ce4bd7fd34bcc730c1c7471c99995597415488	MIT
+glslang	thirdparty/glslang	https://github.com/KhronosGroup/glslang.git	8a85691a0740d390761a1008b4696f57facd02c4	BSD-3-Clause
+codeformat	tools/CodeFormat	<tools>/CodeFormat	91a47c44bdb2fe31cfd9a923ee26d7e7b577edd2	MIT

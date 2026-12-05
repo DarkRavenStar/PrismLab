@@ -838,7 +838,6 @@ Libraries, all vendored (see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.
 - [astcenc](../../thirdparty/astcenc) 5.3.0 for ASTC 4x4 (Apache-2.0).
 - [libktx](../../thirdparty/libktx) 4.4.2 with zstd 1.5.7 for the KTX2 cache container (Apache-2.0 and BSD-3-Clause).
 
-The libktx, zstd and astcenc versions are the ones the Godot engine ships.
 astcenc is built without SIMD, so one build serves every platform and compiler.
 It is the slowest of the encoders, which the cache hides after the first load.
 All encoding goes through [TextureEncoders.cpp](TextureEncoders.cpp), so replacing an encoder touches one file.

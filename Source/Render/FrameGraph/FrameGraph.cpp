@@ -183,8 +183,7 @@ namespace render
 // ------------------------------------------------------------------------------------------------ the usage table
 	// One row per FrameGraphUsage, in enum order: the stages that touch the resource, how, and the texture layout it must be in.
 	// This is the only place a use turns into synchronization; the planned transitions (compile step 8) and every backend read it.
-	// The same idea as Godot's usage-to-layout and usage-to-access switch (servers/rendering/rendering_device_graph.cpp), kept as
-	// one table so every row can be read and tested at once.
+	// Usage to layout and access is kept as one table, not a switch, so every row can be read and tested at once.
 	namespace
 	{
 		struct UsageRow

@@ -1535,7 +1535,7 @@ namespace
 		return context.m_Case.m_HasSeenPopup && !IsAnyPopupOpen() && IsFactorReset(context);
 	}
 
-	// ------------------------------------------------------------------- selection (the bindings of reference engine's graph editor)
+	// ------------------------------------------------------------------- selection (the canvas key bindings)
 	constexpr u32 SCENE_IMAGE_NODE = 3;
 	constexpr u32 SCENE_NORMAL_MAP_NODE = 5;
 	constexpr u32 SCENE_DETAIL_FRAME = 1; // "Surface detail", around the image and the normal map
