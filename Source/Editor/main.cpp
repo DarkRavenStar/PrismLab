@@ -976,6 +976,7 @@ int main(int argc, char** argv)
 	};
 	editor::EditorGpu& editorGpu = application->m_EditorGpu;
 	editorGpu.m_Context = { .m_Jobs = &jobSystem, .m_Allocator = editorAllocator };
+	editor::AttachEditorGpuRenderer(editorGpu, renderer); // "gpu" renderer: the panels' pictures need no readback
 	render::EditorPreview& editorPreview = application->m_EditorPreview;
 	editor::StressGpu& stressGpu = application->m_StressGpu;
 	editor::ModelViewerGpu& modelViewerGpu = application->m_ModelViewerGpu;
@@ -1247,8 +1248,8 @@ int main(int argc, char** argv)
 				);
 				modelViewer.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
 				modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
-				modelViewer.m_TextureWidth = modelPicture ? editor::MODEL_VIEWER_PICTURE_SIZE : 0;
-				modelViewer.m_TextureHeight = modelViewer.m_TextureWidth;
+				modelViewer.m_TextureWidth = modelPicture ? modelViewerGpu.m_Width : 0;
+				modelViewer.m_TextureHeight = modelPicture ? modelViewerGpu.m_Height : 0;
 			}
 			editor::StressPanel& stress = workspace.m_StressPanel;
 			if (stress.m_WantsPicture)
@@ -1282,6 +1283,8 @@ int main(int argc, char** argv)
 				input.m_ParameterPlaces = &material->m_ParameterPlaces;
 				input.m_Yaw = previewView.m_Yaw;
 				input.m_Camera = previewView.m_Camera;
+				input.m_TargetWidth = slot.m_PanelWidth;
+				input.m_TargetHeight = slot.m_PanelHeight;
 				render::MaterialProgramState programState = render::MaterialProgramState::EMPTY;
 				std::string programError;
 				SDL_Texture* texture = editor::UpdateEditorPreviewGpu(editorGpu, editorPreview, renderer, input, programState, programError);
@@ -1299,8 +1302,8 @@ int main(int argc, char** argv)
 				}
 
 				slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
-				slot.m_Width = texture ? render::EDITOR_PREVIEW_SIZE : 0;
-				slot.m_Height = slot.m_Width;
+				slot.m_Width = texture ? editorPreview.m_Width : 0;
+				slot.m_Height = texture ? editorPreview.m_Height : 0;
 				if (programState == render::MaterialProgramState::FAILED && !programError.empty())
 				{
 					std::snprintf(slot.m_OverlayText, sizeof slot.m_OverlayText, "%s", programError.c_str());

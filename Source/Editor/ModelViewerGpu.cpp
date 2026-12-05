@@ -40,8 +40,8 @@ namespace
 			(
 				gpu.m_Viewer,
 				editorGpu.m_Device,
-				MODEL_VIEWER_PICTURE_SIZE,
-				MODEL_VIEWER_PICTURE_SIZE,
+				gpu.m_SizeTracker.m_CurrentWidth,
+				gpu.m_SizeTracker.m_CurrentHeight,
 				shaderDirectory,
 				editorGpu.m_Context.m_Allocator
 			))
@@ -317,6 +317,15 @@ namespace editor
 		jobs::JobSystem* loadJobs
 	)
 	{
+		// Once per call, before the viewer is created, so that it starts at the panel's size.
+		render::UpdatePanelRenderSize
+		(
+			gpu.m_SizeTracker,
+			panel.m_PanelWidth,
+			panel.m_PanelHeight,
+			MODEL_VIEWER_PICTURE_SIZE,
+			MODEL_VIEWER_PICTURE_SIZE
+		);
 		if (!gpu.m_HasTriedCreate)
 		{
 			CreateModelViewerGpu(gpu, editorGpu);
@@ -383,6 +392,27 @@ namespace editor
 			render::ViewerSetInstanceTransforms(gpu.m_Viewer, gpu.m_SceneWorlds, gpu.m_SceneShown);
 			outliner->m_TransformVersionSent = outliner->m_Scene.m_Runtime.m_TransformVersion;
 		}
+		// The window renderer can draw the viewer's colour target itself (same SDL_GPUDevice): no readback, no upload.
+		SDL_GPUDevice* const rendererDevice = render::GetSdlRendererGpuDevice(renderer);
+		const bool canZeroReadback =
+			rendererDevice != nullptr && render::GetNativeSdlGpuDevice(editorGpu.m_Device) == rendererDevice;
+		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
+		const u32 oldWidth = gpu.m_Viewer.m_Width;
+		const u32 oldHeight = gpu.m_Viewer.m_Height;
+		const bool isResizeDue =
+			gpu.m_SizeTracker.m_CurrentWidth != oldWidth || gpu.m_SizeTracker.m_CurrentHeight != oldHeight;
+		if (isResizeDue && gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
+		{
+			// The wrapper shows the colour target the resize releases: it goes first, and the next render wraps the new one.
+			SDL_DestroyTexture(gpu.m_Texture);
+			gpu.m_Texture = nullptr;
+			gpu.m_HasPicture = false;
+		}
+		render::ResizeModelViewer(gpu.m_Viewer, gpu.m_SizeTracker.m_CurrentWidth, gpu.m_SizeTracker.m_CurrentHeight);
+		if (gpu.m_Viewer.m_Width != oldWidth || gpu.m_Viewer.m_Height != oldHeight)
+		{
+			gpu.m_HasPicture = false;
+		}
 		UpdateLights(gpu, request);
 		UpdateGraphMaterial(gpu, editorGpu, panel, material);
 		const u64 now = SDL_GetTicks();
@@ -405,18 +435,48 @@ namespace editor
 		{
 			return gpu.m_Texture; // the same picture again: no render, readback or upload
 		}
-		// A failed render or upload leaves m_HasPicture false: the next frame tries again.
-		gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels) &&
-			render::UploadRgbaToSdlTexture
-			(
-				renderer,
-				gpu.m_Texture,
-				gpu.m_Pixels.data(),
-				MODEL_VIEWER_PICTURE_SIZE,
-				MODEL_VIEWER_PICTURE_SIZE
-			);
+		// A failed render, wrap or upload leaves m_HasPicture false: the next frame tries again.
+		if (canZeroReadback)
+		{
+			if (!gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
+			{
+				SDL_DestroyTexture(gpu.m_Texture); // a copy from the readback path: replaced by the wrapper
+				gpu.m_Texture = nullptr;
+			}
+			gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, nullptr) &&
+				render::WrapSdlGpuTexture
+				(
+					renderer,
+					gpu.m_Texture,
+					render::GetNativeSdlGpuTexture(editorGpu.m_Device, gpu.m_Viewer.m_ColorTarget),
+					gpu.m_Viewer.m_Width,
+					gpu.m_Viewer.m_Height
+				);
+			// Whatever m_Texture holds now is a wrapper (or nothing), also after a failed render that kept the old one.
+			gpu.m_UsesZeroReadback = true;
+		}
+		else
+		{
+			if (gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
+			{
+				SDL_DestroyTexture(gpu.m_Texture); // a wrapper: the readback path needs a texture of its own to upload into
+				gpu.m_Texture = nullptr;
+			}
+			gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels) &&
+				render::UploadRgbaToSdlTexture
+				(
+					renderer,
+					gpu.m_Texture,
+					gpu.m_Pixels.data(),
+					gpu.m_Viewer.m_Width,
+					gpu.m_Viewer.m_Height
+				);
+			gpu.m_UsesZeroReadback = false;
+		}
 		if (gpu.m_HasPicture)
 		{
+			gpu.m_Width = gpu.m_Viewer.m_Width;
+			gpu.m_Height = gpu.m_Viewer.m_Height;
 			gpu.m_PictureHash = pictureHash;
 			++gpu.m_RenderCount;
 		}
@@ -437,7 +497,7 @@ namespace editor
 		}
 		if (gpu.m_Texture != nullptr)
 		{
-			SDL_DestroyTexture(gpu.m_Texture);
+			SDL_DestroyTexture(gpu.m_Texture); // first: under zero readback it wraps the viewer's colour target
 		}
 		if (gpu.m_IsReady)
 		{

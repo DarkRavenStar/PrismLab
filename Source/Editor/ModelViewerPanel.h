@@ -85,6 +85,8 @@ namespace editor
 		u64 m_Texture = 0; // ImTextureID written by the host, 0 = none
 		u32 m_TextureWidth = 0;
 		u32 m_TextureHeight = 0;
+		u32 m_PanelWidth = 0; // room for the picture in framebuffer pixels, written by the panel; 0 = not drawn yet
+		u32 m_PanelHeight = 0;
 		bool m_IsRendererAvailable = false; // written by the host once the renderer's viewer exists
 		std::string m_Status; // last load problem or warning, written by the host
 		bool m_HasGraphMaterial = false; // written by the workspace: the open document has a compiled material

@@ -6,6 +6,8 @@
 // The editor publishes its material document (version, HLSL, parameter block) once per frame; the preview recompiles when the
 // version changes, rewrites only the parameter block when only values changed, renders when something changed, and returns
 // the texture. Without a GPU (headless runs, no driver, no DXC) it returns nullptr and the panel keeps its placeholder.
+// When the SDL_Renderer is SDL's "gpu" renderer on the preview's own SDL_GPUDevice (the editor's device adopted it), nothing
+// is read back: m_Texture wraps the preview's colour target (WrapSdlGpuTexture, Ui/SdlTextureUpload.h).
 //
 // USE with a device and service of its own (after DrawWorkspace of the previous frame):
 //   static render::EditorPreview preview;                               // Create on first use, Destroy at exit
@@ -16,7 +18,7 @@
 //       SDL_Texture* t = render::UpdateEditorPreview(preview, renderer, { .m_Version = m->m_Version, .m_Hlsl = &m->m_Hlsl,
 //                                                                         .m_Parameters = &m->m_Parameters,
 //                                                                         .m_ParameterPlaces = &m->m_ParameterPlaces });
-//       slot.m_TextureId = reinterpret_cast<u64>(t); slot.m_Width = slot.m_Height = render::EDITOR_PREVIEW_SIZE;
+//       slot.m_TextureId = reinterpret_cast<u64>(t); slot.m_Width = preview.m_Width; slot.m_Height = preview.m_Height;
 //   }
 #pragma once
 
@@ -26,6 +28,7 @@
 
 #include "MaterialPreview.h"
 #include "MaterialProgram.h"
+#include "PanelRenderSize.h"
 #include "Renderer.h"
 
 #include "Core/BasicTypes.h"
@@ -35,7 +38,7 @@ struct SDL_Texture;
 
 namespace render
 {
-	constexpr u32 EDITOR_PREVIEW_SIZE = 256;
+	constexpr u32 EDITOR_PREVIEW_SIZE = 256; // each side of the picture while the panel's size is unknown
 
 	struct EditorPreviewInput
 	{
@@ -46,6 +49,8 @@ namespace render
 		MeshShape m_Shape = MeshShape::SPHERE;
 		f32 m_Yaw = 0.0f; // radians, e.g. driven by the panel's mouse drag
 		PreviewCamera m_Camera = {}; // tilt, zoom and pan from the shape's resting view (CameraControls.h)
+		u32 m_TargetWidth = 0; // the panel's size in pixels; 0 = unknown (PanelRenderSize.h)
+		u32 m_TargetHeight = 0;
 	};
 
 	struct EditorPreview
@@ -66,7 +71,13 @@ namespace render
 		MaterialProgram m_Program;
 		MaterialFeed m_Feed;
 		SDL_Texture* m_Texture = nullptr;
-		std::vector<u8> m_Pixels;
+		std::vector<u8> m_Pixels; // the readback path's picture (empty under zero readback)
+		// m_Texture wraps the preview's colour target instead of holding a copy: it must go before that target is replaced
+		// (resize) or destroyed.
+		bool m_UsesZeroReadback = false;
+		PanelRenderSizeTracker m_SizeTracker;
+		u32 m_Width = EDITOR_PREVIEW_SIZE; // the size of the picture in m_Texture and m_Pixels
+		u32 m_Height = EDITOR_PREVIEW_SIZE;
 		// What the last rendered picture was made from.
 		std::vector<f32> m_RenderedParameters;
 		u64 m_RenderedVersion = 0;

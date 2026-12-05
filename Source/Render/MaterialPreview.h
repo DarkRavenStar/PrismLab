@@ -42,6 +42,8 @@ namespace render
 		const RenderContext& context
 	);
 	void DestroyMaterialPreview(MaterialPreview& preview);
+	// ResizeRenderer, and the camera takes the new aspect ratio. False leaves the old size.
+	bool ResizeMaterialPreview(MaterialPreview& preview, u32 width, u32 height);
 	void SetPreviewShape(MaterialPreview& preview, MeshShape shape);
 	void SetPreviewMaterial(MaterialPreview& preview, const MaterialRecord& material);
 	void SetPreviewYaw(MaterialPreview& preview, f32 yaw);
@@ -52,6 +54,9 @@ namespace render
 	// program is not owned. While it compiles, the last good pipeline keeps drawing (or the fixed shader if there is none yet).
 	void SetPreviewProgram(MaterialPreview& preview, const MaterialProgram* program);
 
-	// Renders one frame; `rgba` receives size x size x 4 bytes, top row first.
+	// Renders one frame into m_Renderer.m_ColorTarget; `rgba` (optional) receives width x height x 4 bytes (m_Renderer's size),
+	// top row first. Without it nothing is read back: the picture stays on the GPU (zero readback, Ui/SdlTextureUpload.h).
+	bool RenderPreview(MaterialPreview& preview, std::vector<u8>* rgba);
+	// The same, always read back into `rgba`.
 	bool RenderPreview(MaterialPreview& preview, std::vector<u8>& rgba);
 } // namespace render

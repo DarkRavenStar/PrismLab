@@ -175,6 +175,20 @@ namespace render
 				);
 			}
 		};
+
+		TextureHandle CreatePreviewColorTarget(Device& device, u32 width, u32 height)
+		{
+			return CreateTexture
+			(
+				device,
+				{
+					.m_DebugName = "PreviewColor",
+					.m_Width = width,
+					.m_Height = height,
+					.m_Format = TextureFormat::RGBA8,
+				}
+			);
+		}
 	} // namespace
 
 	void DefaultShaderDirectory(char* out, u32 size)
@@ -248,16 +262,7 @@ namespace render
 		renderer.m_Context = context;
 		renderer.m_Width = width;
 		renderer.m_Height = height;
-		renderer.m_ColorTarget = CreateTexture
-		(
-			device,
-			{
-				.m_DebugName = "PreviewColor",
-				.m_Width = width,
-				.m_Height = height,
-				.m_Format = TextureFormat::RGBA8,
-			}
-		);
+		renderer.m_ColorTarget = CreatePreviewColorTarget(device, width, height);
 		renderer.m_VertexShader = CreateShader
 		(
 			device,
@@ -374,6 +379,30 @@ namespace render
 			DestroyGpuCuller(renderer.m_GpuCuller);
 		}
 		renderer = Renderer{};
+	}
+
+	bool ResizeRenderer(Renderer& renderer, u32 width, u32 height)
+	{
+		if (width == renderer.m_Width && height == renderer.m_Height)
+		{
+			return true;
+		}
+		if (renderer.m_Device == nullptr || width == 0 || height == 0)
+		{
+			return false;
+		}
+		// The colour target is the only kept resource of the picture's size: depth and the Hi-Z levels are transients of the
+		// frame graph, declared from m_Width and m_Height every frame, and the culler's buffers follow the instance count.
+		const TextureHandle resized = CreatePreviewColorTarget(*renderer.m_Device, width, height);
+		if (core::IsNullHandle(resized))
+		{
+			return false;
+		}
+		DestroyTexture(*renderer.m_Device, renderer.m_ColorTarget);
+		renderer.m_ColorTarget = resized;
+		renderer.m_Width = width;
+		renderer.m_Height = height;
+		return true;
 	}
 
 	void CopyFrameDataStats(const Device& device, FrameStats& stats)

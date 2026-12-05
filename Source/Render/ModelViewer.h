@@ -66,13 +66,13 @@ namespace render
 	// inside the graph stage and is not counted in m_GraphMs).
 	struct ViewerFrameCost
 	{
-		u32 m_DrawCalls = 0; // the background triangle included
-		u32 m_UniformPushes = 0;
+		u32 m_DrawCalls = 0; // the background triangle included; one per instanced batch (ViewerDrawBatch)
+		u32 m_UniformPushes = 0; // per pass and per material, none per draw: instance transforms come from m_InstanceBuffer
 		u64 m_VertexUniformBytes = 0; // payload of the pushes, without the device's alignment
 		u64 m_FragmentUniformBytes = 0;
 		f32 m_SetupMs = 0.0f; // camera, lights, shadow fit, graph material poll
 		f32 m_BeginFrameMs = 0.0f;
-		f32 m_DrawListMs = 0.0f; // BuildViewerDrawListsSystem
+		f32 m_DrawListMs = 0.0f; // BuildViewerDrawListsSystem, the level of detail choice and BuildViewerDrawBatchesSystem
 		f32 m_GraphMs = 0.0f; // declaring and compiling the frame graph
 		f32 m_RecordMs = 0.0f; // the passes' commands (ExecuteFrameGraph)
 		f32 m_SubmitMs = 0.0f; // EndFrame: submit, the wait for the GPU and the readback when pixels are asked for
@@ -117,6 +117,15 @@ namespace render
 		// Model.
 		BufferHandle m_Vertices; // PackedVertex (PackedVertex.h), the primitives back to back
 		BufferHandle m_Indices;
+		// One DrawConstantsVertex row (transform and normal rows) per entry of m_Draws, read by the model's vertex shaders as
+		// a storage buffer. Uploaded by ViewerSetModel, and again by the first ViewerRender after ViewerSetInstanceTransforms
+		// (m_IsInstanceBufferDirty): a frame that only moves the camera uploads none of it.
+		BufferHandle m_InstanceBuffer;
+		// The per-instance vertex stream (slot 1): a row of m_InstanceBuffer per instance of every batch of the frame
+		// (ViewerDrawLists::m_InstanceIndices), uploaded by every ViewerRender. Room for every draw twice: as a shadow caster
+		// and in one camera pass.
+		BufferHandle m_InstanceIndexBuffer;
+		bool m_IsInstanceBufferDirty = false;
 		IndexType m_IndexType = IndexType::UINT32; // of m_Indices: 16-bit when every primitive of the model fits
 		std::vector<SamplerHandle>
 			m_Samplers; // one per ModelAsset sampler, then the default; owned, destroyed with the model
@@ -167,6 +176,9 @@ namespace render
 		core::Allocator allocator = core::HeapAllocator()
 	);
 	void DestroyModelViewer(ModelViewer& viewer);
+	// Changes the picture size (outside BeginFrame/EndFrame); no-op when unchanged. False when the size is zero or the new
+	// colour target cannot be created: the viewer then keeps the old size.
+	bool ResizeModelViewer(ModelViewer& viewer, u32 width, u32 height);
 
 	// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. The images
 	// are prepared and uploaded one after the other (PrepareModelImage). With `jobs` that work runs on the caller's job system:

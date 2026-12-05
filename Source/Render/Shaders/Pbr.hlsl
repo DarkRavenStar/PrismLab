@@ -2,8 +2,8 @@
 // Metallic-roughness PBR with image based lighting, for the model viewer (ModelViewer.h): glTF material textures, the
 // environment as irradiance (9 spherical-harmonics coefficients), a GGX-prefiltered specular cube map and the split-sum BRDF
 // table, then exposure, a filmic tone curve and display gamma (the colour target is plain UNORM).
-// Resource slots follow the SDL GPU convention: vertex uniforms b/space1 (set 1); fragment samplers t/s space2 (set 2),
-// fragment uniforms b/space3 (set 3).
+// Resource slots follow the SDL GPU convention: vertex storage t/space0 (set 0), vertex uniforms b/space1 (set 1); fragment
+// samplers t/s space2 (set 2), fragment uniforms b/space3 (set 3).
 //
 // shader: VSModel vs
 // shader: PSModel ps
@@ -23,7 +23,8 @@ struct ViewConstantsVertex
     row_major float4x4 inverseViewProjection;
 };
 
-// Pushed for every draw: the instance's transform.
+// One row of the instance buffer per draw of the model: the instance's transform. A draw call covers a batch of instances
+// (ViewerDrawLists.h); each instance finds its row through the per-instance vertex stream (VertexInput.instanceIndex).
 struct DrawConstantsVertex
 {
     float4 worldRow0;  // 3x4 world-from-local, translation in .w
@@ -56,8 +57,8 @@ struct MaterialConstants
     float4 uvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2];  // two (tx, ty) pairs per float4
 };
 
+[[vk::binding(0, 0)]] StructuredBuffer<DrawConstantsVertex> g_Instances : register(t0, space0);
 [[vk::binding(0, 1)]] ConstantBuffer<ViewConstantsVertex> g_View : register(b0, space1);
-[[vk::binding(1, 1)]] ConstantBuffer<DrawConstantsVertex> g_Draw : register(b1, space1);
 [[vk::binding(1, 3)]] ConstantBuffer<MaterialConstants> g_Material : register(b1, space3);
 
 [[vk::combinedImageSampler]] Texture2D g_BaseColor : register(t0, space2);
@@ -90,6 +91,10 @@ struct VertexInput
     float2 uv : TEXCOORD2;
     float2 uv1 : TEXCOORD3;  // zero when the model has no TEXCOORD_1
     float2 tangent : TEXCOORD4;  // octahedral, with the bitangent sign; read it with DecodeTangent
+    // Row of g_Instances, from the per-instance vertex stream (slot 1). A vertex attribute rather than SV_InstanceID: the
+    // stream is read at firstInstance + instance on both Direct3D 12 and Vulkan, where SV_InstanceID would start at 0 on one
+    // and at firstInstance on the other.
+    uint instanceIndex : TEXCOORD5;
 };
 
 // Mirror of PACKED_NO_TANGENT in PackedVertex.h: both values of the tangent code of a vertex without a tangent.
@@ -139,20 +144,21 @@ float4 DecodeTangent(float2 code)
 
 VertexOutput VSModel(VertexInput input)
 {
+    const DrawConstantsVertex draw = g_Instances[input.instanceIndex];
     const float4 local = float4(input.position, 1.0);
-    const float3 world = float3(dot(g_Draw.worldRow0, local), dot(g_Draw.worldRow1, local), dot(g_Draw.worldRow2, local));
+    const float3 world = float3(dot(draw.worldRow0, local), dot(draw.worldRow1, local), dot(draw.worldRow2, local));
     const float3 localNormal = OctahedralDecode(input.normal);
     const float4 localTangent = DecodeTangent(input.tangent);
-    const float3 normal = float3(dot(g_Draw.normalRow0.xyz, localNormal), dot(g_Draw.normalRow1.xyz, localNormal), dot(g_Draw.normalRow2.xyz, localNormal));
+    const float3 normal = float3(dot(draw.normalRow0.xyz, localNormal), dot(draw.normalRow1.xyz, localNormal), dot(draw.normalRow2.xyz, localNormal));
     VertexOutput output;
     output.clip = mul(g_View.viewProjection, float4(world, 1.0));
     output.worldPosition = world;
     output.worldNormal = normal;
     output.uv = input.uv;
     output.uv1 = input.uv1;
-    const float3 worldTangent = float3(dot(g_Draw.worldRow0.xyz, localTangent.xyz), dot(g_Draw.worldRow1.xyz, localTangent.xyz), dot(g_Draw.worldRow2.xyz, localTangent.xyz));
+    const float3 worldTangent = float3(dot(draw.worldRow0.xyz, localTangent.xyz), dot(draw.worldRow1.xyz, localTangent.xyz), dot(draw.worldRow2.xyz, localTangent.xyz));
     // A mirroring transform (negative determinant) turns the handedness of the tangent frame, and the bitangent sign with it.
-    const float worldDeterminant = dot(g_Draw.worldRow0.xyz, cross(g_Draw.worldRow1.xyz, g_Draw.worldRow2.xyz));
+    const float worldDeterminant = dot(draw.worldRow0.xyz, cross(draw.worldRow1.xyz, draw.worldRow2.xyz));
     output.worldTangent = float4(worldTangent, worldDeterminant < 0.0 ? -localTangent.w : localTangent.w);
     return output;
 }
@@ -296,8 +302,9 @@ float4 PSModel(VertexOutput input) : SV_Target0
 // Shadow pass: the model's vertex transform with the light's view-projection (the viewer pushes that matrix as g_View.viewProjection).
 float4 VSShadow(VertexInput input) : SV_Position
 {
+    const DrawConstantsVertex draw = g_Instances[input.instanceIndex];
     const float4 local = float4(input.position, 1.0);
-    const float3 world = float3(dot(g_Draw.worldRow0, local), dot(g_Draw.worldRow1, local), dot(g_Draw.worldRow2, local));
+    const float3 world = float3(dot(draw.worldRow0, local), dot(draw.worldRow1, local), dot(draw.worldRow2, local));
     return mul(g_View.viewProjection, float4(world, 1.0));
 }
 
@@ -317,8 +324,9 @@ struct ShadowMaskOutput
 
 ShadowMaskOutput VSShadowMask(VertexInput input)
 {
+    const DrawConstantsVertex draw = g_Instances[input.instanceIndex];
     const float4 local = float4(input.position, 1.0);
-    const float3 world = float3(dot(g_Draw.worldRow0, local), dot(g_Draw.worldRow1, local), dot(g_Draw.worldRow2, local));
+    const float3 world = float3(dot(draw.worldRow0, local), dot(draw.worldRow1, local), dot(draw.worldRow2, local));
     ShadowMaskOutput output;
     output.clip = mul(g_View.viewProjection, float4(world, 1.0));
     output.uv = input.uv;

@@ -401,6 +401,9 @@ namespace render
 	{
 		DeviceBackend m_Backend = DeviceBackend::NONE;
 		SDL_GPUDevice* m_Native = nullptr; // SDL GPU backend
+		// False when m_Native was adopted from DeviceDesc::m_ExternalSdlGpuDevice: DestroyDevice releases this device's
+		// resources on it but leaves the SDL_GPUDevice to its owner (the SDL_Renderer "gpu").
+		bool m_OwnsNativeDevice = true;
 		vulkan::VulkanDevice* m_Vulkan = nullptr; // native Vulkan backend
 		Capabilities m_Capabilities;
 		core::HandlePool<BufferResource> m_Buffers;
@@ -465,6 +468,10 @@ namespace render
 		bool m_ShouldUsePlannedBarriers = true;
 		// Frames in flight: 0 = DEFAULT_FRAME_SLOT_COUNT, clamped to FRAME_SLOT_COUNT; PRISMLAB_FRAME_SLOTS overrides it.
 		u32 m_FrameSlotCount = 0;
+		// Not null: the device adopts this SDL GPU device (not owned; it must outlive the Device) instead of creating one,
+		// on the SDL GPU backend whatever m_Backend says. The editor passes the device of SDL's "gpu" renderer here, so that
+		// a colour target can be drawn by that renderer with no readback (GetNativeSdlGpuTexture, Ui/SdlTextureUpload.h).
+		SDL_GPUDevice* m_ExternalSdlGpuDevice = nullptr;
 	};
 
 	// Returns false (and logs) when no GPU device could be created.
@@ -477,11 +484,16 @@ namespace render
 	// True when CreateShader and CreateComputePipeline take the SPIR-V blob of a description (both Vulkan paths), false when
 	// they take the DXIL blob (SDL GPU on Direct3D 12).
 	bool UsesSpirvShaders(const Device& device);
+	// The SDL GPU device behind `device` (owned or adopted); nullptr on native Vulkan or without a device.
+	SDL_GPUDevice* GetNativeSdlGpuDevice(const Device& device);
 
 	BufferHandle CreateBuffer(Device& device, const BufferDesc& desc);
 	void DestroyBuffer(Device& device, BufferHandle handle);
 	TextureHandle CreateTexture(Device& device, const TextureDesc& desc);
 	void DestroyTexture(Device& device, TextureHandle handle);
+	// The SDL GPU texture of `handle` (SDL GPU backend only): valid until DestroyTexture of the handle. nullptr on native Vulkan
+	// or for a handle that holds no texture.
+	SDL_GPUTexture* GetNativeSdlGpuTexture(const Device& device, TextureHandle handle);
 	ShaderHandle CreateShader(Device& device, const ShaderDesc& desc);
 	void DestroyShader(Device& device, ShaderHandle handle);
 	GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipelineDesc& desc);

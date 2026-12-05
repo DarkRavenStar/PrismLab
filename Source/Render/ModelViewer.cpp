@@ -29,8 +29,14 @@ namespace render
 		constexpr f32 VIEWER_CLEAR_COLOR[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 		constexpr f32 FIT_MARGIN = 1.08f;  // how much room the model gets around its bounding sphere
 		constexpr u32 VERTEX_UNIFORM_SLOT_VIEW = 0;
-		constexpr u32 VERTEX_UNIFORM_SLOT_DRAW = 1;
-		constexpr u32 VERTEX_UNIFORM_COUNT_MODEL = 2; // view constants, draw constants
+		constexpr u32 VERTEX_UNIFORM_COUNT_MODEL = 1; // view constants; the instance transforms are in the instance buffer
+		constexpr u32 VERTEX_STORAGE_SLOT_INSTANCES = 0; // g_Instances of Shaders/Pbr.hlsl
+		constexpr u32 VERTEX_STORAGE_COUNT_MODEL = 1;
+		constexpr u32 VERTEX_SLOT_INSTANCE_INDEX = 1; // the per-instance stream of rows of the instance buffer
+		constexpr u32 VERTEX_LOCATION_INSTANCE_INDEX = 5; // VertexInput.instanceIndex (TEXCOORD5) of Shaders/Pbr.hlsl
+		constexpr u32 INSTANCE_INDEX_STRIDE = sizeof(u32);
+		// Instance indices of one frame at most: every draw once as a shadow caster and once in the opaque or blended pass.
+		constexpr u32 INSTANCE_INDICES_PER_DRAW = 2;
 		constexpr u32 FRAGMENT_UNIFORM_SLOT_FRAME = 0;
 		constexpr u32 FRAGMENT_UNIFORM_SLOT_MATERIAL = 1;
 		constexpr u32 GRAPH_UNIFORM_SLOT_FRAME = 1;  // the generated material's parameter block owns slot 0
@@ -46,12 +52,15 @@ namespace render
 		};
 		static_assert(sizeof(ViewConstantsVertex) == 128);
 
+		// One row of the instance buffer (StructuredBuffer<DrawConstantsVertex> g_Instances: six float4, a 96-byte stride).
 		struct DrawConstantsVertex
 		{
 			f32 m_WorldRows[12];
 			f32 m_NormalRows[12];
 		};
 		static_assert(sizeof(DrawConstantsVertex) == 96);
+		// Rows packed into the upload ring per piece: a quarter of the ring, so a large model never asks for more than it holds.
+		constexpr u32 INSTANCE_UPLOAD_CHUNK_ROWS = UPLOAD_RING_BYTES / 4 / sizeof(DrawConstantsVertex);
 
 		struct FrameConstantsFragment
 		{
@@ -91,12 +100,13 @@ namespace render
 			DestroyShader(device, pipelines.m_FragmentShader);
 		}
 
-		// The vertex layout of every pipeline that uses VSModel / VSShadow / VSShadowMask: one stream of PackedVertex, the
-		// attributes at the locations of VertexInput in Shaders/Pbr.hlsl.
+		// The vertex layout of every pipeline that uses VSModel / VSShadow / VSShadowMask: one stream of PackedVertex and one
+		// per-instance stream of instance buffer rows, the attributes at the locations of VertexInput in Shaders/Pbr.hlsl.
 		void FillModelVertexLayout(GraphicsPipelineDesc& desc)
 		{
 			desc.m_Slots[0] = { .m_Stride = sizeof(PackedVertex), .m_IsPerInstance = false };
-			desc.m_SlotCount = 1;
+			desc.m_Slots[VERTEX_SLOT_INSTANCE_INDEX] = { .m_Stride = INSTANCE_INDEX_STRIDE, .m_IsPerInstance = true };
+			desc.m_SlotCount = 2;
 			desc.m_Attributes[0] =
 			{ .m_Location = 0,
 									 .m_Slot = 0,
@@ -122,7 +132,12 @@ namespace render
 									 .m_Slot = 0,
 									 .m_Format = VertexFormat::SHORT2_NORM,
 									 .m_Offset = offsetof(PackedVertex, m_Tangent) };
-			desc.m_AttributeCount = 5;
+			desc.m_Attributes[5] =
+			{ .m_Location = VERTEX_LOCATION_INSTANCE_INDEX,
+									 .m_Slot = VERTEX_SLOT_INSTANCE_INDEX,
+									 .m_Format = VertexFormat::UINT1,
+									 .m_Offset = 0 };
+			desc.m_AttributeCount = 6;
 		}
 
 		SamplerAddressMode ToDevice(SamplerWrap wrap)
@@ -167,7 +182,8 @@ namespace render
 			const char* entry,
 			ShaderStage stage,
 			u32 uniforms,
-			u32 samplers
+			u32 samplers,
+			u32 storageBuffers = 0
 		)
 		{
 			std::vector<u8> spirv;
@@ -186,6 +202,7 @@ namespace render
 				  .m_SpirvSize = static_cast<u32>(spirv.size()),
 				  .m_Dxil = dxil.data(),
 				  .m_DxilSize = static_cast<u32>(dxil.size()),
+				  .m_StorageBufferCount = storageBuffers,
 				  .m_UniformBufferCount = uniforms,
 				  .m_SamplerCount = samplers }
 			);
@@ -261,6 +278,35 @@ namespace render
 				rows[row * 4 + 2] = cofactors[row].z * sign;
 				rows[row * 4 + 3] = 0.0f;
 			}
+		}
+
+		// Packs the instance buffer row of every draw straight into the upload ring (no staging copy), in pieces the ring holds.
+		// False when the ring refused a piece; the rows before it are queued.
+		bool UploadInstanceRows(Device& device, BufferHandle buffer, std::span<const ViewerDraw> draws)
+		{
+			for (size_t first = 0; first < draws.size(); first += INSTANCE_UPLOAD_CHUNK_ROWS)
+			{
+				const u32 count = static_cast<u32>(std::min<size_t>(INSTANCE_UPLOAD_CHUNK_ROWS, draws.size() - first));
+				void* const memory = BeginUploadToBuffer
+				(
+					device,
+					buffer,
+					static_cast<u32>(first * sizeof(DrawConstantsVertex)),
+					count * static_cast<u32>(sizeof(DrawConstantsVertex))
+				);
+				if (memory == nullptr)
+				{
+					return false;
+				}
+				DrawConstantsVertex* const rows = static_cast<DrawConstantsVertex*>(memory);
+				for (u32 i = 0; i < count; ++i)
+				{
+					const ViewerDraw& draw = draws[first + i];
+					std::memcpy(rows[i].m_WorldRows, draw.m_WorldFromLocal.m_Values, sizeof rows[i].m_WorldRows);
+					std::memcpy(rows[i].m_NormalRows, draw.m_NormalRows, sizeof rows[i].m_NormalRows);
+				}
+			}
+			return true;
 		}
 
 		// A 1 x 1 texture of one colour; its pixel is uploaded by ViewerSetModel (uploads need a frame, creation does not have one).
@@ -361,6 +407,9 @@ namespace render
 			std::vector<TextureHandle> m_ModelTextures;
 			BufferHandle m_Vertices;
 			BufferHandle m_Indices;
+			BufferHandle m_InstanceBuffer;
+			BufferHandle m_InstanceIndexBuffer;
+			bool m_IsInstanceBufferDirty = false;
 			IndexType m_IndexType = IndexType::UINT32;
 			std::vector<SamplerHandle> m_Samplers;
 			std::vector<ViewerDraw> m_Draws;
@@ -377,6 +426,9 @@ namespace render
 				.m_ModelTextures = std::move(viewer.m_ModelTextures),
 				.m_Vertices = std::exchange(viewer.m_Vertices, {}),
 				.m_Indices = std::exchange(viewer.m_Indices, {}),
+				.m_InstanceBuffer = std::exchange(viewer.m_InstanceBuffer, {}),
+				.m_InstanceIndexBuffer = std::exchange(viewer.m_InstanceIndexBuffer, {}),
+				.m_IsInstanceBufferDirty = std::exchange(viewer.m_IsInstanceBufferDirty, false),
 				.m_IndexType = viewer.m_IndexType,
 				.m_Samplers = std::move(viewer.m_Samplers),
 				.m_Draws = std::move(viewer.m_Draws),
@@ -392,6 +444,9 @@ namespace render
 			viewer.m_ModelTextures = std::move(model.m_ModelTextures);
 			viewer.m_Vertices = std::exchange(model.m_Vertices, {});
 			viewer.m_Indices = std::exchange(model.m_Indices, {});
+			viewer.m_InstanceBuffer = std::exchange(model.m_InstanceBuffer, {});
+			viewer.m_InstanceIndexBuffer = std::exchange(model.m_InstanceIndexBuffer, {});
+			viewer.m_IsInstanceBufferDirty = model.m_IsInstanceBufferDirty;
 			viewer.m_IndexType = model.m_IndexType;
 			viewer.m_Samplers = std::move(model.m_Samplers);
 			viewer.m_Draws = std::move(model.m_Draws);
@@ -410,6 +465,8 @@ namespace render
 			}
 			DestroyBuffer(device, model.m_Vertices);
 			DestroyBuffer(device, model.m_Indices);
+			DestroyBuffer(device, model.m_InstanceBuffer);
+			DestroyBuffer(device, model.m_InstanceIndexBuffer);
 			for (const SamplerHandle sampler : model.m_Samplers)
 			{
 				DestroySampler(device, sampler);
@@ -426,8 +483,13 @@ namespace render
 			viewer.m_ModelTextures.clear();
 			DestroyBuffer(device, viewer.m_Vertices);
 			DestroyBuffer(device, viewer.m_Indices);
+			DestroyBuffer(device, viewer.m_InstanceBuffer);
+			DestroyBuffer(device, viewer.m_InstanceIndexBuffer);
 			viewer.m_Vertices = {};
 			viewer.m_Indices = {};
+			viewer.m_InstanceBuffer = {};
+			viewer.m_InstanceIndexBuffer = {};
+			viewer.m_IsInstanceBufferDirty = false;
 			for (const SamplerHandle sampler : viewer.m_Samplers)
 			{
 				DestroySampler(device, sampler);
@@ -453,6 +515,20 @@ namespace render
 			viewer.m_SpecularCube = {};
 			viewer.m_BrdfLut = {};
 		}
+
+		TextureHandle CreateViewerColorTarget(Device& device, u32 width, u32 height)
+		{
+			return CreateTexture
+			(
+				device,
+				{
+					.m_DebugName = "ViewerColor",
+					.m_Width = width,
+					.m_Height = height,
+					.m_Format = TextureFormat::RGBA8,
+				}
+			);
+		}
 	} // namespace
 
 	bool CreateModelViewer(
@@ -470,7 +546,16 @@ namespace render
 		viewer.m_ShaderDirectory = shaderDirectory;
 		viewer.m_Height = height;
 		viewer.m_ModelVertexShader =
-			LoadShader(device, shaderDirectory, "VSModel", ShaderStage::VERTEX, VERTEX_UNIFORM_COUNT_MODEL, 0);
+			LoadShader
+			(
+				device,
+				shaderDirectory,
+				"VSModel",
+				ShaderStage::VERTEX,
+				VERTEX_UNIFORM_COUNT_MODEL,
+				0,
+				VERTEX_STORAGE_COUNT_MODEL
+			);
 		viewer.m_ModelFragment = LoadShader
 		(
 			device,
@@ -482,25 +567,34 @@ namespace render
 		);
 		viewer.m_Lights = CreateLightTable(MAX_LIGHTS, allocator);
 		viewer.m_ShadowVertexShader =
-			LoadShader(device, shaderDirectory, "VSShadow", ShaderStage::VERTEX, VERTEX_UNIFORM_COUNT_MODEL, 0);
+			LoadShader
+			(
+				device,
+				shaderDirectory,
+				"VSShadow",
+				ShaderStage::VERTEX,
+				VERTEX_UNIFORM_COUNT_MODEL,
+				0,
+				VERTEX_STORAGE_COUNT_MODEL
+			);
 		viewer.m_ShadowFragmentShader = LoadShader(device, shaderDirectory, "PSShadow", ShaderStage::FRAGMENT, 0, 0);
 		viewer.m_ShadowMaskVertexShader =
-			LoadShader(device, shaderDirectory, "VSShadowMask", ShaderStage::VERTEX, VERTEX_UNIFORM_COUNT_MODEL, 0);
+			LoadShader
+			(
+				device,
+				shaderDirectory,
+				"VSShadowMask",
+				ShaderStage::VERTEX,
+				VERTEX_UNIFORM_COUNT_MODEL,
+				0,
+				VERTEX_STORAGE_COUNT_MODEL
+			);
 		viewer.m_ShadowMaskFragmentShader =
 			LoadShader(device, shaderDirectory, "PSShadowMask", ShaderStage::FRAGMENT, FRAGMENT_UNIFORM_COUNT_MODEL, 1);
 		viewer.m_BackgroundVertex = LoadShader(device, shaderDirectory, "VSBackground", ShaderStage::VERTEX, 1, 0);
 		viewer.m_BackgroundFragment =
 			LoadShader(device, shaderDirectory, "PSBackground", ShaderStage::FRAGMENT, 1, VIEWER_TEXTURE_SLOT_COUNT);
-		viewer.m_ColorTarget = CreateTexture
-		(
-			device,
-			{
-				.m_DebugName = "ViewerColor",
-				.m_Width = width,
-				.m_Height = height,
-				.m_Format = TextureFormat::RGBA8,
-			}
-		);
+		viewer.m_ColorTarget = CreateViewerColorTarget(device, width, height);
 		GraphicsPipelineDesc modelPipeline;
 		modelPipeline.m_DebugName = "pbr model";
 		modelPipeline.m_VertexShader = viewer.m_ModelVertexShader;
@@ -590,6 +684,30 @@ namespace render
 		return ok;
 	}
 
+	bool ResizeModelViewer(ModelViewer& viewer, u32 width, u32 height)
+	{
+		if (width == viewer.m_Width && height == viewer.m_Height)
+		{
+			return true;
+		}
+		if (viewer.m_Device == nullptr || width == 0 || height == 0)
+		{
+			return false;
+		}
+		// The colour target is the only kept resource of the picture's size: depth is a transient of the frame graph.
+		const TextureHandle resized = CreateViewerColorTarget(*viewer.m_Device, width, height);
+		if (core::IsNullHandle(resized))
+		{
+			return false;
+		}
+		DestroyTexture(*viewer.m_Device, viewer.m_ColorTarget);
+		viewer.m_ColorTarget = resized;
+		viewer.m_Width = width;
+		viewer.m_Height = height;
+		++viewer.m_ContentRevision;
+		return true;
+	}
+
 	void DestroyModelViewer(ModelViewer& viewer)
 	{
 		if (viewer.m_Device != nullptr)
@@ -640,6 +758,7 @@ namespace render
 	{
 		const size_t count = std::min(viewer.m_Draws.size(), worlds.size());
 		++viewer.m_ContentRevision;
+		viewer.m_IsInstanceBufferDirty = true; // the next ViewerRender uploads the rows again
 		for (size_t i = 0; i < count; ++i)
 		{
 			ViewerDraw& draw = viewer.m_Draws[i];
@@ -709,8 +828,11 @@ namespace render
 		viewer.m_IndexType = ChooseIndexType(largestVertexCount);
 		// A buffer size is a u32: a model past 4 GiB of vertices or indices is refused, not truncated.
 		const u64 vertexBytes = static_cast<u64>(packedVertices.m_Count) * sizeof(PackedVertex);
-		const u64 largestBufferBytes =
-			std::max(vertexBytes, static_cast<u64>(indices.size()) * IndexBytes(viewer.m_IndexType));
+		const u64 instanceBytes = static_cast<u64>(model.m_Instances.size()) * sizeof(DrawConstantsVertex);
+		const u64 instanceIndexBytes =
+			static_cast<u64>(model.m_Instances.size()) * INSTANCE_INDICES_PER_DRAW * INSTANCE_INDEX_STRIDE;
+		const u64 indexBytesTotal = static_cast<u64>(indices.size()) * IndexBytes(viewer.m_IndexType);
+		const u64 largestBufferBytes = std::max({ vertexBytes, indexBytesTotal, instanceBytes, instanceIndexBytes });
 		if (largestBufferBytes > UINT32_MAX)
 		{
 			CORE_LOG_ERROR
@@ -734,7 +856,22 @@ namespace render
 			  .m_Size = static_cast<u32>(indices.size() * IndexBytes(viewer.m_IndexType)),
 			  .m_Usage = BUFFER_USAGE_INDEX }
 		);
-		if (core::IsNullHandle(viewer.m_Vertices) || core::IsNullHandle(viewer.m_Indices))
+		viewer.m_InstanceBuffer = CreateBuffer
+		(
+			device,
+			{ .m_DebugName = "ViewerInstances",
+			  .m_Size = static_cast<u32>(instanceBytes),
+			  .m_Usage = BUFFER_USAGE_STORAGE_READ }
+		);
+		viewer.m_InstanceIndexBuffer = CreateBuffer
+		(
+			device,
+			{ .m_DebugName = "ViewerInstanceIndices",
+			  .m_Size = static_cast<u32>(instanceIndexBytes),
+			  .m_Usage = BUFFER_USAGE_VERTEX }
+		);
+		if (core::IsNullHandle(viewer.m_Vertices) || core::IsNullHandle(viewer.m_Indices) ||
+			core::IsNullHandle(viewer.m_InstanceBuffer) || core::IsNullHandle(viewer.m_InstanceIndexBuffer))
 		{
 			return fail();
 		}
@@ -828,6 +965,8 @@ namespace render
 			ComputeNormalRows(instance.m_WorldFromLocal, draw.m_NormalRows);
 			viewer.m_Draws.push_back(draw);
 		}
+		isUploaded = UploadInstanceRows(device, viewer.m_InstanceBuffer, viewer.m_Draws) && isUploaded;
+		viewer.m_IsInstanceBufferDirty = false;
 		const bool isSubmitted = EndFrame(device, {}, nullptr);
 		if (!isUploaded || !isSubmitted)
 		{
@@ -998,12 +1137,40 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			cost.m_FragmentUniformBytes += size;
 		}
 
-		void PushDrawConstants(Device& device, ViewerFrameCost& cost, const ViewerDraw& draw)
+		// Level of detail: the coarsest simplified level whose error stays under LOD_MAX_ERROR_PIXELS at the draw's distance, or
+		// the full mesh.
+		ViewerIndexRange ChooseDrawRange
+		(
+			const ModelViewer& viewer,
+			const ViewerDraw& draw,
+			core::Vec3 eye,
+			f32 lodPixelsPerWorldUnit
+		)
 		{
-			DrawConstantsVertex constants;
-			std::memcpy(constants.m_WorldRows, draw.m_WorldFromLocal.m_Values, sizeof constants.m_WorldRows);
-			std::memcpy(constants.m_NormalRows, draw.m_NormalRows, sizeof constants.m_NormalRows);
-			PushVertexConstants(device, cost, VERTEX_UNIFORM_SLOT_DRAW, &constants, sizeof constants);
+			if (viewer.m_UsesLods && draw.m_LodCount > 0)
+			{
+				const u32 level = SelectLodByErrors
+				(
+					viewer.m_LodErrors.data() + draw.m_FirstLod,
+					draw.m_LodCount,
+					draw.m_WorldScale,
+					Length(draw.m_WorldCenter - eye),
+					lodPixelsPerWorldUnit
+				);
+				if (level > 0)
+				{
+					const ViewerLodRange& range = viewer.m_LodRanges[draw.m_FirstLod + level - 1];
+					return { range.m_FirstIndex, range.m_IndexCount };
+				}
+			}
+			return { draw.m_FirstIndex, draw.m_IndexCount };
+		}
+
+		// The model's two vertex streams: the vertices, and the instance buffer row of every instance of the frame's batches.
+		void BindModelVertexStreams(Device& device, const ModelViewer& viewer)
+		{
+			const BufferHandle streams[] = { viewer.m_Vertices, viewer.m_InstanceIndexBuffer };
+			BindVertexBuffers(device, 0, streams, 2);
 		}
 
 		bool ReadTextFile(const std::string& path, std::string& out)
@@ -1414,24 +1581,16 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				[&](const FrameGraphPassContext&)
 				{
 					BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
-					BindVertexBuffers(device, 0, &viewer.m_Vertices, 1);
+					BindModelVertexStreams(device, viewer);
 					ViewConstantsVertex shadowView = {};
 					shadowView.m_ViewProjection = shadowFit.m_ViewProjection; // the light is the camera of this pass
 					bool isMaskPipelineBound = false;
 					bool isAnyPipelineBound = false;
-					u32 boundMaterial = NO_BOUND_MATERIAL; // of the masked draws
-					for (const ViewerDraw& draw : viewer.m_Draws)
+					u32 boundMaterial = NO_BOUND_MATERIAL; // of the masked batches
+					// Unmasked batches first, then the masked ones grouped by material (BuildViewerDrawBatchesSystem).
+					for (const ViewerDrawBatch& batch : viewer.m_DrawLists.m_ShadowBatches)
 					{
-						if (!draw.m_IsVisible || draw.m_IndexCount == 0)
-						{
-							continue;
-						}
-						const ViewerMaterial& material = viewer.m_Materials[draw.m_Material];
-						if (material.m_AlphaMode == AlphaMode::BLEND)
-						{
-							continue; // blended surfaces cast no shadow: the map only knows opaque and alpha-tested geometry
-						}
-						const bool isMasked = material.m_AlphaMode == AlphaMode::MASK;
+						const bool isMasked = batch.m_IsMasked;
 						if (!isAnyPipelineBound || isMasked != isMaskPipelineBound)
 						{
 							BindGraphicsPipeline
@@ -1441,7 +1600,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							);
 							if (!isAnyPipelineBound)
 							{
-								// Once for the pass: a push lasts until the pass ends (Device.h), also across pipelines.
+								// Once for the pass: a push or binding lasts until the pass ends (Device.h), also across
+								// pipelines.
 								PushVertexConstants
 								(
 									device,
@@ -1449,6 +1609,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 									VERTEX_UNIFORM_SLOT_VIEW,
 									&shadowView,
 									sizeof shadowView
+								);
+								BindVertexStorageBuffers
+								(
+									device,
+									VERTEX_STORAGE_SLOT_INSTANCES,
+									&viewer.m_InstanceBuffer,
+									1
 								);
 							}
 							isMaskPipelineBound = isMasked;
@@ -1467,12 +1634,11 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 								);
 							}
 						}
-						PushDrawConstants(device, cost, draw);
-						if (isMasked && draw.m_Material != boundMaterial)
+						if (isMasked && batch.m_Material != boundMaterial)
 						{
-							// The alpha test reads the material's base colour texture, alpha factor and cutoff. Both stay
-							// in place across the opaque pipeline: pushes and bindings last until the pass ends (Device.h).
-							boundMaterial = draw.m_Material;
+							// The alpha test reads the material's base colour texture, alpha factor and cutoff.
+							boundMaterial = batch.m_Material;
+							const ViewerMaterial& material = viewer.m_Materials[batch.m_Material];
 							PushFragmentConstants
 							(
 								device,
@@ -1485,29 +1651,75 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							const SamplerHandle sampler = viewer.m_Samplers[material.m_Samplers[PBR_SLOT_BASE_COLOR]];
 							BindFragmentTextures(device, 0, &base, &sampler, 1);
 						}
-						DrawIndexed(device, draw.m_IndexCount, 1, draw.m_FirstIndex, draw.m_BaseVertex, 0);
+						DrawIndexed
+						(
+							device,
+							batch.m_IndexCount,
+							batch.m_InstanceCount,
+							batch.m_FirstIndex,
+							batch.m_BaseVertex,
+							batch.m_FirstInstance
+						);
 						++cost.m_DrawCalls;
 					}
 				}
 			);
 		}
 
+		// Pixels one world unit covers at distance 1, for the level of detail choice.
+		const f32 lodPixelsPerWorldUnit =
+			static_cast<f32>(viewer.m_Height) / (2.0f * std::tan(view.m_FieldOfView * 0.5f));
+
 		const f64 drawListStart = GetTimeInSeconds();
 		const core::Frustum cameraFrustum = core::ExtractFrustum(viewProjection);
+		ViewerDrawLists& drawLists = viewer.m_DrawLists;
 		BuildViewerDrawListsSystem
 		(
-			viewer.m_DrawLists,
+			drawLists,
 			viewer.m_Draws,
 			viewer.m_Materials,
 			usesGraphMaterial,
 			eye,
 			&cameraFrustum
 		);
+		// The level of detail of every listed draw, then the instanced batches of the three passes.
+		drawLists.m_DrawRanges.resize(viewer.m_Draws.size());
+		for (const std::vector<u32>* order : { &drawLists.m_OpaqueDraws, &drawLists.m_BlendDraws })
+		{
+			for (const u32 drawIndex : *order)
+			{
+				drawLists.m_DrawRanges[drawIndex] =
+					ChooseDrawRange(viewer, viewer.m_Draws[drawIndex], eye, lodPixelsPerWorldUnit);
+			}
+		}
+		BuildViewerDrawBatchesSystem(drawLists, viewer.m_Draws, viewer.m_Materials, usesGraphMaterial, hasShadow);
 		cost.m_DrawListMs = GetMilliseconds(drawListStart, GetTimeInSeconds());
 
-		// Pixels one world unit covers at distance 1, for the level of detail choice.
-		const f32 lodPixelsPerWorldUnit =
-			static_cast<f32>(viewer.m_Height) / (2.0f * std::tan(view.m_FieldOfView * 0.5f));
+		// The frame's instance rows go into the upload ring now and reach the GPU in one copy pass before the graph runs
+		// (FlushUploads below). The transforms go again only after ViewerSetInstanceTransforms changed them.
+		if (viewer.m_IsInstanceBufferDirty)
+		{
+			if (UploadInstanceRows(device, viewer.m_InstanceBuffer, viewer.m_Draws))
+			{
+				viewer.m_IsInstanceBufferDirty = false;
+			}
+			else
+			{
+				CORE_LOG_ERROR("render: the instance transforms could not be uploaded, this frame draws stale ones");
+			}
+		}
+		const u32 instanceIndexBytes = static_cast<u32>(drawLists.m_InstanceIndices.size() * sizeof(u32));
+		if (instanceIndexBytes != 0 && !UploadToBuffer
+			(
+				device,
+				viewer.m_InstanceIndexBuffer,
+				0,
+				drawLists.m_InstanceIndices.data(),
+				instanceIndexBytes
+			))
+		{
+			CORE_LOG_ERROR("render: the instance index list could not be uploaded, this frame draws stale instances");
+		}
 
 		// The shadow map alone needs a sampler of the viewer; the other slots keep what `samplers` holds.
 		const auto fillEnvironment = [&](TextureHandle* bindings, SamplerHandle* samplers)
@@ -1517,15 +1729,15 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			bindings[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowMap;
 			samplers[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowSampler;
 		};
-		// Records the draws of `order`: model materials (constants, 13 textures with their own samplers) or the graph material.
-		// The camera goes in once per pass (the background's push serves the opaque draws), the frame data once per pipeline
-		// bind, a model material only when a draw has another one than the draw before, the graph material's textures once,
-		// and the instance transform for every draw. Pushes and bindings last until the render pass ends (Device.h), also
-		// across a pipeline change, so what a draw skips is still in place.
-		const auto recordDraws = [&](const std::vector<u32>& order, bool isBlendPass)
+		// Records the batches of a camera pass: model materials (constants, 13 textures with their own samplers) or the graph
+		// material. The camera goes in once per pass (the background's push serves the opaque draws), the frame data once per
+		// pipeline bind, a model material only when a batch has another one than the batch before, the graph material's
+		// textures once; the instance transforms come from the instance buffer, bound once. Pushes and bindings last until the
+		// render pass ends (Device.h), also across a pipeline change, so what a batch skips is still in place.
+		const auto recordDraws = [&](const std::vector<ViewerDrawBatch>& batches, bool isBlendPass)
 		{
 			BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
-			BindVertexBuffers(device, 0, &viewer.m_Vertices, 1);
+			BindModelVertexStreams(device, viewer);
 			// With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
 			// in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
 			const bool graphDraw = usesGraphMaterial;
@@ -1556,40 +1768,18 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			}
 
 			BindGraphicsPipeline(device, singleSided);
+			BindVertexStorageBuffers(device, VERTEX_STORAGE_SLOT_INSTANCES, &viewer.m_InstanceBuffer, 1);
 			if (isBlendPass)
 			{
 				// The background pushed the camera for the opaque draws; this pass does not count on being merged with theirs.
 				PushVertexConstants(device, cost, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
 			}
-			for (const u32 drawIndex : order)
+			for (const ViewerDrawBatch& batch : batches)
 			{
-				const ViewerDraw& draw = viewer.m_Draws[drawIndex];
-				const ViewerMaterial& material = viewer.m_Materials[draw.m_Material];
-				// Level of detail: the coarsest simplified level whose error stays under LOD_MAX_ERROR_PIXELS at this distance.
-				u32 drawFirstIndex = draw.m_FirstIndex;
-				u32 drawIndexCount = draw.m_IndexCount;
-				if (viewer.m_UsesLods && draw.m_LodCount > 0)
-				{
-					const u32 level = SelectLodByErrors
-					(
-						viewer.m_LodErrors.data() + draw.m_FirstLod,
-						draw.m_LodCount,
-						draw.m_WorldScale,
-						Length(draw.m_WorldCenter - eye),
-						lodPixelsPerWorldUnit
-					);
-					if (level > 0)
-					{
-						const ViewerLodRange& range = viewer.m_LodRanges[draw.m_FirstLod + level - 1];
-						drawFirstIndex = range.m_FirstIndex;
-						drawIndexCount = range.m_IndexCount;
-					}
-				}
-				// A graph material is single sided. A double-sided draw culls nothing, so its winding does not matter.
-				const bool isBothSides = !graphDraw && material.m_IsDoubleSided;
-				const bool isMirrored = core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f;
-				const GraphicsPipelineHandle wantedPipeline =
-					isBothSides ? doubleSided : (isMirrored ? mirrored : singleSided);
+				const ViewerMaterial& material = viewer.m_Materials[batch.m_Material];
+				const GraphicsPipelineHandle wantedPipeline = batch.m_Variant == ViewerPipelineVariant::DOUBLE_SIDED
+					? doubleSided
+					: (batch.m_Variant == ViewerPipelineVariant::MIRRORED ? mirrored : singleSided);
 
 				if (wantedPipeline != boundPipeline)
 				{
@@ -1615,10 +1805,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					}
 					pipelineChanged = false;
 				}
-				PushDrawConstants(device, cost, draw);
-				if (!graphDraw && draw.m_Material != boundMaterial)
+				if (!graphDraw && batch.m_Material != boundMaterial)
 				{
-					boundMaterial = draw.m_Material;
+					boundMaterial = batch.m_Material;
 					PushFragmentConstants
 					(
 						device,
@@ -1637,7 +1826,15 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					fillEnvironment(bindings, samplers);
 					BindFragmentTextures(device, 0, bindings, samplers, PBR_MODEL_SAMPLER_COUNT);
 				}
-				DrawIndexed(device, drawIndexCount, 1, drawFirstIndex, draw.m_BaseVertex, 0);
+				DrawIndexed
+				(
+					device,
+					batch.m_IndexCount,
+					batch.m_InstanceCount,
+					batch.m_FirstIndex,
+					batch.m_BaseVertex,
+					batch.m_FirstInstance
+				);
 				++cost.m_DrawCalls;
 			}
 		};
@@ -1698,11 +1895,11 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					Draw(device, 3, 1, 0, 0);
 					++cost.m_DrawCalls;
 				}
-				// 2. The opaque and alpha-masked instances: one indexed draw per instance.
-				recordDraws(viewer.m_DrawLists.m_OpaqueDraws, false);
+				// 2. The opaque and alpha-masked instances: one instanced draw per batch.
+				recordDraws(drawLists.m_OpaqueBatches, false);
 			}
 		);
-		if (!viewer.m_DrawLists.m_BlendDraws.empty())
+		if (!drawLists.m_BlendBatches.empty())
 		{
 			// The transparent pass: same colour and depth attachments, loaded; it only reads the depth the opaque pass wrote
 			// (the blend pipelines have depth writes off). The compiler merges it into the Viewer render pass.
@@ -1721,7 +1918,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				},
 				[&](const FrameGraphPassContext&)
 				{
-					recordDraws(viewer.m_DrawLists.m_BlendDraws, true);
+					recordDraws(drawLists.m_BlendBatches, true);
 				}
 			);
 		}
@@ -1746,6 +1943,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		cost.m_GraphMs = GetMilliseconds(graphStart, recordStart) - cost.m_DrawListMs;
 		if (isGraphValid)
 		{
+			FlushUploads(device); // the instance rows and indices must be on the GPU before the passes read them
 			// The viewer's passes have no prepare step and it holds no job system.
 			executed =
 				ExecuteFrameGraph(graph, viewer.m_FrameGraphPool, viewer.m_FrameGraphGpuPool, device, RenderContext{});

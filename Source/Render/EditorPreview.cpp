@@ -84,6 +84,15 @@ namespace render
 		{
 			return preview.m_Texture; // whatever was last good (nullptr at first)
 		}
+		// Counted every frame, so a panel size settles even while nothing else changes.
+		UpdatePanelRenderSize
+		(
+			preview.m_SizeTracker,
+			input.m_TargetWidth,
+			input.m_TargetHeight,
+			EDITOR_PREVIEW_SIZE,
+			EDITOR_PREVIEW_SIZE
+		);
 		SyncMaterial
 		(
 			preview.m_Program,
@@ -108,29 +117,81 @@ namespace render
 		{
 			SetPreviewShape(preview.m_Preview, input.m_Shape);
 		}
+		// The window renderer can draw the preview's colour target itself (same SDL_GPUDevice): no readback, no upload.
+		SDL_GPUDevice* const rendererDevice = GetSdlRendererGpuDevice(renderer);
+		const bool canZeroReadback = rendererDevice != nullptr && GetNativeSdlGpuDevice(*preview.m_Device) == rendererDevice;
+		const bool isResizeDue = preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
+			preview.m_SizeTracker.m_CurrentHeight != preview.m_Preview.m_Renderer.m_Height;
+		if (isResizeDue && preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
+		{
+			// The wrapper shows the colour target the resize releases: it goes first (a null texture renders again below).
+			SDL_DestroyTexture(preview.m_Texture);
+			preview.m_Texture = nullptr;
+		}
+		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
+		ResizeMaterialPreview
+		(
+			preview.m_Preview,
+			preview.m_SizeTracker.m_CurrentWidth,
+			preview.m_SizeTracker.m_CurrentHeight
+		);
+		const u32 width = preview.m_Preview.m_Renderer.m_Width;
+		const u32 height = preview.m_Preview.m_Renderer.m_Height;
 		// The pipeline stamp changes when a compile finished (the new pipelines read the new parameter layout).
 		const u32 stamp = preview.m_Program.m_Pipelines.m_LitPipeline.m_Index * 4096u +
 			preview.m_Program.m_Pipelines.m_LitPipeline.m_Generation;
 		const bool changed = preview.m_RenderedVersion != input.m_Version || stamp != preview.m_RenderedPipelineStamp ||
 			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters ||
 			preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedCamera != input.m_Camera ||
-			preview.m_RenderedShape != input.m_Shape || preview.m_Texture == nullptr;
+			preview.m_RenderedShape != input.m_Shape || preview.m_Width != width || preview.m_Height != height ||
+			preview.m_Texture == nullptr;
 		if (!changed)
 		{
 			return preview.m_Texture;
 		}
 		SetPreviewYaw(preview.m_Preview, input.m_Yaw);
 		SetPreviewCamera(preview.m_Preview, input.m_Camera);
-		if (RenderPreview(preview.m_Preview, preview.m_Pixels) &&
-			UploadRgbaToSdlTexture
-			(
-				renderer,
-				preview.m_Texture,
-				preview.m_Pixels.data(),
-				EDITOR_PREVIEW_SIZE,
-				EDITOR_PREVIEW_SIZE
-			))
+		bool isShown = false;
+		if (canZeroReadback)
 		{
+			if (!preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
+			{
+				SDL_DestroyTexture(preview.m_Texture); // a copy from the readback path: replaced by the wrapper
+				preview.m_Texture = nullptr;
+			}
+			isShown = RenderPreview(preview.m_Preview, nullptr) &&
+				WrapSdlGpuTexture
+				(
+					renderer,
+					preview.m_Texture,
+					GetNativeSdlGpuTexture(*preview.m_Device, preview.m_Preview.m_Renderer.m_ColorTarget),
+					width,
+					height
+				);
+			preview.m_UsesZeroReadback = true; // m_Texture is a wrapper or nothing, also after a failed render
+		}
+		else
+		{
+			if (preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
+			{
+				SDL_DestroyTexture(preview.m_Texture); // a wrapper: the readback path needs a texture of its own
+				preview.m_Texture = nullptr;
+			}
+			isShown = RenderPreview(preview.m_Preview, &preview.m_Pixels) &&
+				UploadRgbaToSdlTexture
+				(
+					renderer,
+					preview.m_Texture,
+					preview.m_Pixels.data(),
+					width,
+					height
+				);
+			preview.m_UsesZeroReadback = false;
+		}
+		if (isShown)
+		{
+			preview.m_Width = width;
+			preview.m_Height = height;
 			preview.m_RenderedParameters = preview.m_Program.m_Compile.m_Parameters;
 			preview.m_RenderedVersion = input.m_Version;
 			preview.m_RenderedYaw = input.m_Yaw;
@@ -146,7 +207,7 @@ namespace render
 	{
 		if (preview.m_Texture != nullptr)
 		{
-			SDL_DestroyTexture(preview.m_Texture);
+			SDL_DestroyTexture(preview.m_Texture); // first: under zero readback it wraps the preview's colour target
 		}
 		if (preview.m_IsReady)
 		{

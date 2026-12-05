@@ -288,9 +288,12 @@ namespace editor
 			const f32 square = std::min(available.y, available.x * 0.45f);
 			ImGui::BeginChild("picture", ImVec2(std::max(besideControls, square), 0.0f));
 		}
+		const ImVec2 pictureAvailable = ImGui::GetContentRegionAvail();
+		const ImVec2 framebufferScale = ImGui::GetIO().DisplayFramebufferScale;
+		panel.m_PanelWidth = static_cast<u32>(std::max(pictureAvailable.x * framebufferScale.x, 0.0f));
+		panel.m_PanelHeight = static_cast<u32>(std::max(pictureAvailable.y * framebufferScale.y, 0.0f));
 		if (panel.m_Texture != 0 && panel.m_TextureWidth != 0 && panel.m_TextureHeight != 0)
 		{
-			const ImVec2 pictureAvailable = ImGui::GetContentRegionAvail();
 			const f32 aspect = static_cast<f32>(panel.m_TextureWidth) / static_cast<f32>(panel.m_TextureHeight);
 			const f32 width = std::max(std::min(pictureAvailable.x, pictureAvailable.y * aspect), 1.0f);
 			const ImVec2 size(width, width / aspect);

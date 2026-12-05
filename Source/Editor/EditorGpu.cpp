@@ -2,17 +2,33 @@
 // The shared device, fixed shaders and shader service, each created the first time a panel asks.
 #include "Editor/EditorGpu.h"
 
+#include "Core/Log.h"
 #include "Render/ShaderBlobs.h"
+#include "Render/Ui/SdlTextureUpload.h"
 
 namespace editor
 {
+	void AttachEditorGpuRenderer(EditorGpu& gpu, SDL_Renderer* renderer)
+	{
+		gpu.m_ExternalSdlGpuDevice = render::GetSdlRendererGpuDevice(renderer);
+	}
+
 	bool EnsureEditorGpu(EditorGpu& gpu)
 	{
 		if (!gpu.m_HasTriedCreate)
 		{
 			gpu.m_HasTriedCreate = true;
 			++gpu.m_DeviceCreateCount;
-			gpu.m_IsReady = render::CreateDevice(gpu.m_Device, {});
+			const render::DeviceDesc desc{ .m_ExternalSdlGpuDevice = gpu.m_ExternalSdlGpuDevice };
+			gpu.m_IsReady = render::CreateDevice(gpu.m_Device, desc);
+			if (!gpu.m_IsReady && gpu.m_ExternalSdlGpuDevice != nullptr)
+			{
+				// The renderer's device cannot take the shaders: a device of its own, and the panels read back as before.
+				CORE_LOG_INFO("editor gpu: the SDL renderer's GPU device was not adopted; using a device of its own");
+				gpu.m_ExternalSdlGpuDevice = nullptr;
+				++gpu.m_DeviceCreateCount;
+				gpu.m_IsReady = render::CreateDevice(gpu.m_Device, {});
+			}
 		}
 		return gpu.m_IsReady;
 	}

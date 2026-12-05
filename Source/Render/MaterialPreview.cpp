@@ -89,6 +89,16 @@ namespace render
 		preview = MaterialPreview{};
 	}
 
+	bool ResizeMaterialPreview(MaterialPreview& preview, u32 width, u32 height)
+	{
+		if (!ResizeRenderer(preview.m_Renderer, width, height))
+		{
+			return false;
+		}
+		UpdateCamera(preview);
+		return true;
+	}
+
 	void SetPreviewShape(MaterialPreview& preview, MeshShape shape)
 	{
 		preview.m_Shape = shape;
@@ -125,6 +135,11 @@ namespace render
 
 	bool RenderPreview(MaterialPreview& preview, std::vector<u8>& rgba)
 	{
+		return RenderPreview(preview, &rgba);
+	}
+
+	bool RenderPreview(MaterialPreview& preview, std::vector<u8>* rgba)
+	{
 		// The override is refreshed every frame: the program's parameter block may have been reallocated or edited.
 		const bool useProgram =
 			preview.m_Program != nullptr && !core::IsNullHandle(preview.m_Program->m_Pipelines.m_LitPipeline);
@@ -138,7 +153,7 @@ namespace render
 			preview.m_CullView,
 			preview.m_View,
 			preview.m_Stats,
-			&rgba
+			rgba
 		);
 	}
 } // namespace render

@@ -303,7 +303,8 @@ TEST_CASE("ReadWholeFile collects the pieces of a content:// handler")
 TEST_CASE("ReadWholeFile passes on a content:// handler's error and leaves the buffer empty")
 {
 	const ReadHandlerRestore restore;
-	MockContent mock{ .m_Content = "partial content" };
+	MockContent mock;
+	mock.m_Content = "partial content";
 	platform::SetContentUriHandler
 	(
 		{

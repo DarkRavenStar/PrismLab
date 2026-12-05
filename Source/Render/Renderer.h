@@ -149,6 +149,9 @@ namespace render
 	// renderer.m_CullMode = CullMode::GPU or AUTO selects the GPU-driven path.
 	bool EnableGpuCulling(Renderer& renderer, const char* shaderDirectory);
 	void DestroyRenderer(Renderer& renderer);
+	// Changes the size of the colour target (outside BeginFrame/EndFrame); no-op when unchanged. False when the size is zero
+	// or the new target cannot be created: the renderer then keeps the old size.
+	bool ResizeRenderer(Renderer& renderer, u32 width, u32 height);
 
 	// Snapshot the native Vulkan frame-data rings; other backends report zero slots and peaks.
 	void CopyFrameDataStats(const Device& device, FrameStats& stats);

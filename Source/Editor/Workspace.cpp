@@ -1578,8 +1578,8 @@ namespace editor
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const ImVec2 available = ImGui::GetContentRegionAvail();
 			slot.m_PanelOrigin = ui::Vec2{ origin.x, origin.y };
-			slot.m_PanelWidth = static_cast<u32>(std::max(available.x, 0.0f));
-			slot.m_PanelHeight = static_cast<u32>(std::max(available.y, 0.0f));
+			slot.m_PanelWidth = static_cast<u32>(std::max(available.x * io.DisplayFramebufferScale.x, 0.0f));
+			slot.m_PanelHeight = static_cast<u32>(std::max(available.y * io.DisplayFramebufferScale.y, 0.0f));
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			drawList->AddRectFilled
 			(

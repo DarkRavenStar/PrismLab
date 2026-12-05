@@ -1137,21 +1137,21 @@ namespace
 		std::vector<u8> graphMaterialImage;
 		std::vector<u8> edited;
 		Check(context, ViewerRender(viewer, view, &ownMaterialsImage), "renders with the model's own materials");
-		// This model casts no shadow and has nothing blended: one camera push, then the transform of every instance.
+		// This model casts no shadow and has nothing blended: one camera push; the instance transforms are in the viewer's
+		// instance buffer. Every sphere of the grid has its own material, so each is a batch of one instance.
 		constexpr u64 VIEW_CONSTANT_BYTES = 128; // ViewConstantsVertex of Shaders/Pbr.hlsl
-		constexpr u64 DRAW_CONSTANT_BYTES = 96; // DrawConstantsVertex
 		const u64 instances = grid.m_Instances.size();
 		Check
 		(
 			context,
 			viewer.m_FrameCost.m_DrawCalls == instances + 1,
-			"one draw per instance and one for the background"
+			"one draw per material batch and one for the background"
 		);
 		Check
 		(
 			context,
-			viewer.m_FrameCost.m_VertexUniformBytes == VIEW_CONSTANT_BYTES + instances * DRAW_CONSTANT_BYTES,
-			"the camera's constants are pushed once, not with every draw"
+			viewer.m_FrameCost.m_VertexUniformBytes == VIEW_CONSTANT_BYTES,
+			"the camera's constants are pushed once, and no transform is pushed per draw"
 		);
 		ViewerSetGraphMaterial
 		(

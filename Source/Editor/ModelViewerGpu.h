@@ -1,7 +1,8 @@
 // Source/Editor/ModelViewerGpu.h
 // The picture of the Model Viewer panel: a render::ModelViewer on the editor's shared GPU device (EditorGpu.h) draws the model
 // the panel asks for (a glTF file, or the material-grid test model) lit by an image based environment (the procedural sky for
-// now) and copies the RGBA image to an SDL_Texture that ImGui draws.
+// now) and copies the RGBA image to an SDL_Texture that ImGui draws. When the SDL_Renderer is SDL's "gpu" renderer and the
+// editor's device adopted its SDL_GPUDevice (EditorGpu.h), nothing is copied: m_Texture wraps the viewer's colour target.
 //
 // Without a GPU or compiled shaders UpdateModelViewerGpu returns nullptr and the panel keeps its "no viewer" text.
 //
@@ -21,6 +22,7 @@
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/OutlinerPanel.h"
 #include "Render/ModelViewer.h"
+#include "Render/PanelRenderSize.h"
 #include "Scene/ModelScene.h"
 
 struct SDL_Renderer;
@@ -28,7 +30,7 @@ struct SDL_Texture;
 
 namespace editor
 {
-	constexpr u32 MODEL_VIEWER_PICTURE_SIZE = 512;
+	constexpr u32 MODEL_VIEWER_PICTURE_SIZE = 512; // each side of the picture while the panel's size is unknown
 
 	struct ModelViewerGpu
 	{
@@ -40,7 +42,13 @@ namespace editor
 		u64 m_GraphVersion = 0; // MaterialResult::m_Version last submitted to the viewer
 		std::vector<f32> m_GraphParameters; // MaterialResult::m_Parameters last sent, to find value edits
 		SDL_Texture* m_Texture = nullptr;
-		std::vector<u8> m_Pixels;
+		std::vector<u8> m_Pixels; // the readback path's picture (empty under zero readback)
+		// m_Texture wraps the viewer's colour target (render::WrapSdlGpuTexture) instead of holding a copy: it must go before
+		// that target is replaced (resize) or destroyed.
+		bool m_UsesZeroReadback = false;
+		render::PanelRenderSizeTracker m_SizeTracker; // follows the panel's m_PanelWidth / m_PanelHeight
+		u32 m_Width = MODEL_VIEWER_PICTURE_SIZE; // the size of the picture in m_Texture and m_Pixels
+		u32 m_Height = MODEL_VIEWER_PICTURE_SIZE;
 		std::vector<render::LightHandle> m_PanelLights; // the lights made from the panel's list, replaced every frame
 		std::string m_LoadedModelPath; // the request's path the viewer currently holds ("" = the material grid)
 		std::string m_LoadedEnvironmentPath;

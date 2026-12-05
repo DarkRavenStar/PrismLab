@@ -41,6 +41,51 @@ namespace render
 		bool m_IsDoubleSided = false;
 	};
 
+	// A part of the shared index buffer: the full mesh of a draw, or the simplified level the frame chose for it.
+	struct ViewerIndexRange
+	{
+		u32 m_FirstIndex = 0;
+		u32 m_IndexCount = 0;
+	};
+
+	// Which pipeline of a pass draws a batch: the plain one, the one with clockwise front faces (a transform with a negative
+	// determinant) or the one without culling (a double-sided material, whose winding then does not matter).
+	enum class ViewerPipelineVariant : u8
+	{
+		SINGLE_SIDED,
+		MIRRORED,
+		DOUBLE_SIDED,
+	};
+
+	// One instanced draw: m_InstanceCount draws of the same index range and vertices, with the same pipeline and material.
+	// Instance i reads its transform from row ViewerDrawLists::m_InstanceIndices[m_FirstInstance + i] of the viewer's
+	// instance buffer (the per-instance vertex stream of Shaders/Pbr.hlsl), so m_FirstInstance is the firstInstance argument of
+	// DrawIndexed.
+	struct ViewerDrawBatch
+	{
+		u32 m_FirstIndex = 0;
+		u32 m_IndexCount = 0;
+		i32 m_BaseVertex = 0;
+		u32 m_Material = 0; // of the first instance; every instance has it unless the pass ignores the material
+		u32 m_FirstInstance = 0; // into ViewerDrawLists::m_InstanceIndices
+		u32 m_InstanceCount = 0;
+		u32 m_Order = 0; // position of the batch's first instance in its pass's draw list: what the opaque batches are sorted by
+		ViewerPipelineVariant m_Variant = ViewerPipelineVariant::SINGLE_SIDED; // camera passes; SINGLE_SIDED in the shadow pass
+		bool m_IsMasked = false; // shadow pass: drawn with the alpha-tested shadow pipeline
+	};
+
+	// One draw of a pass while the batches are built: its batch key, then its position in the pass's draw list.
+	struct ViewerBatchItem
+	{
+		u32 m_KeyFlags = 0; // pipeline variant, or the masked bit in the shadow pass
+		u32 m_Material = 0; // 0 where the pass does not depend on the material
+		u32 m_FirstIndex = 0;
+		u32 m_IndexCount = 0;
+		i32 m_BaseVertex = 0;
+		u32 m_Position = 0;
+		u32 m_Draw = 0;
+	};
+
 	// The draw order of one frame, as indices into the draws. The owner keeps it from frame to frame: the vectors are refilled in
 	// place, so only a frame with more draws than any before it takes memory from the heap.
 	struct ViewerDrawLists
@@ -49,6 +94,17 @@ namespace render
 		std::vector<u32> m_BlendDraws; // alpha-blended, back to front
 		std::vector<core::Vec3> m_DrawCenters; // world centre of every draw: what both lists are sorted by
 		std::vector<u32> m_SortScratch; // working storage of the sorts; its contents mean nothing between frames
+		// Per draw, the index range the camera passes draw (the level of detail the frame chose); filled by the owner before
+		// BuildViewerDrawBatchesSystem. Unused when it does not hold one range per draw: every draw then draws its full mesh.
+		std::vector<ViewerIndexRange> m_DrawRanges;
+		// The instanced draws of the frame (BuildViewerDrawBatchesSystem), and the draw index of every instance of every batch:
+		// the shadow batches' instances first, then the opaque ones', then the blended ones'. The owner uploads
+		// m_InstanceIndices as the per-instance vertex stream.
+		std::vector<ViewerDrawBatch> m_ShadowBatches;
+		std::vector<ViewerDrawBatch> m_OpaqueBatches;
+		std::vector<ViewerDrawBatch> m_BlendBatches;
+		std::vector<u32> m_InstanceIndices;
+		std::vector<ViewerBatchItem> m_BatchScratch; // working storage of the grouping; its contents mean nothing between frames
 	};
 
 	// Refills `lists` from the visible draws that have indices, sorted by the distance from `eye` to the centre of each
@@ -65,6 +121,27 @@ namespace render
 		bool usesGraphMaterial,
 		core::Vec3 eye,
 		const core::Frustum* frustum = nullptr
+	);
+
+	// Groups the draws of the frame into instanced batches; call after BuildViewerDrawListsSystem with the same draws, materials
+	// and graph material switch. Draws whose batch keys match share one batch, their instances in list order:
+	//   * shadow (when `includesShadow`): every visible, non-blended draw with indices, whether in the camera view or not, keyed
+	//     by (masked, material when masked, full index range, base vertex). An opaque caster's material does not matter to a
+	//     depth-only draw, so one mesh casts in one batch whatever its materials. Unmasked batches come first, then the masked
+	//     ones grouped by material; the pass has no colour, so the order does not change the map.
+	//   * opaque: m_OpaqueDraws keyed by (pipeline variant, material unless a graph material replaces them all, the index
+	//     range of lists.m_DrawRanges, base vertex). Batches go in the order of their nearest instance, so the pass stays
+	//     front to back and single-sided before double-sided, as the list is.
+	//   * blended: m_BlendDraws in their back-to-front order; only neighbours with the same key share a batch, so no draw is
+	//     moved in front of another one.
+	// Allocates only when the frame has more draws than any before it.
+	void BuildViewerDrawBatchesSystem
+	(
+		ViewerDrawLists& lists,
+		std::span<const ViewerDraw> draws,
+		std::span<const ViewerMaterial> materials,
+		bool usesGraphMaterial,
+		bool includesShadow
 	);
 
 	// Encloses visible draw spheres while preserving the original sphere exactly when it already contains them.

@@ -281,6 +281,11 @@ namespace render
 		return IsVulkan(device) || IsDriver(device, "vulkan");
 	}
 
+	SDL_GPUDevice* GetNativeSdlGpuDevice(const Device& device)
+	{
+		return device.m_Backend == DeviceBackend::SDL_GPU ? device.m_Native : nullptr;
+	}
+
 	bool IsValidationActive(const Device& device)
 	{
 		return device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr && device.m_Vulkan->m_IsValidationActive;
@@ -308,11 +313,13 @@ namespace render
 			return false;
 		}
 		device.m_OwnsVideoSubsystem = true;
-		// Backend: "vulkan" = native Vulkan only; no name = native Vulkan when the probe passes, else SDL GPU.
-		const char* backend = desc.m_Backend;
+		// Backend: "vulkan" = native Vulkan only; no name = native Vulkan when the probe passes, else SDL GPU. An adopted SDL GPU
+		// device decides alone: the name is not read.
+		const bool adoptsExternal = desc.m_ExternalSdlGpuDevice != nullptr;
+		const char* backend = adoptsExternal ? nullptr : desc.m_Backend;
 		const bool isNamed = backend != nullptr && backend[0] != 0;
 		char fallbackReason[sizeof device.m_Capabilities.m_FallbackReason] = {};
-		if (!isNamed || std::strcmp(backend, "vulkan") == 0)
+		if (!adoptsExternal && (!isNamed || std::strcmp(backend, "vulkan") == 0))
 		{
 			bool created = vulkan::CreateVulkanDevice(device, desc, fallbackReason, sizeof fallbackReason);
 #ifdef __OHOS__
@@ -399,8 +406,16 @@ namespace render
 			CORE_LOG_INFO("render: SDL GPU keeps one frame slot (requested %u)", device.m_FrameSlotCount);
 		}
 		device.m_FrameSlotCount = DEFAULT_FRAME_SLOT_COUNT;
-		device.m_Native =
-			SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL, desc.m_IsDebugMode, sdlDriver);
+		if (adoptsExternal)
+		{
+			device.m_Native = desc.m_ExternalSdlGpuDevice;
+			device.m_OwnsNativeDevice = false;
+		}
+		else
+		{
+			device.m_Native =
+				SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL, desc.m_IsDebugMode, sdlDriver);
+		}
 		if (device.m_Native == nullptr)
 		{
 			CORE_LOG_ERROR("render: no GPU device (%s): %s", sdlDriver ? sdlDriver : "any", SDL_GetError());
@@ -416,6 +431,26 @@ namespace render
 		const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(device.m_Native);
 		device.m_Capabilities.m_SupportsSpirv = (formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
 		device.m_Capabilities.m_SupportsDxil = (formats & SDL_GPU_SHADERFORMAT_DXIL) != 0;
+		if (!device.m_Capabilities.m_SupportsSpirv && !device.m_Capabilities.m_SupportsDxil)
+		{
+			// Only an adopted device can get here (a created one was asked for these formats): the shader blobs need one.
+			CORE_LOG_ERROR
+			(
+				"render: the adopted GPU device on %s takes neither SPIR-V nor DXIL",
+				device.m_Capabilities.m_Driver
+			);
+			if (device.m_OwnsNativeDevice)
+			{
+				SDL_DestroyGPUDevice(device.m_Native);
+			}
+			const bool ownsVideo = device.m_OwnsVideoSubsystem;
+			device = Device{}; // nothing was made on it yet (no pools, no ring)
+			if (ownsVideo)
+			{
+				SDL_QuitSubSystem(SDL_INIT_VIDEO);
+			}
+			return false;
+		}
 		constexpr SDL_GPUTextureUsageFlags COLOR_USAGE =
 			SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
 		device.m_Capabilities.m_SupportsRgba8Color = SDL_GPUTextureSupportsFormat
@@ -483,6 +518,10 @@ namespace render
 			device.m_Capabilities.m_SupportsD32FDepth,
 			device.m_Capabilities.m_SupportsRgba16FColor
 		);
+		if (!device.m_OwnsNativeDevice)
+		{
+			CORE_LOG_INFO("render: the GPU device is the SDL renderer's (adopted, not owned)");
+		}
 		CORE_LOG_INFO("render: %u frame slot(s)", device.m_FrameSlotCount);
 		return true;
 	}
@@ -556,7 +595,10 @@ namespace render
 					SDL_ReleaseGPUBuffer(device.m_Native, device.m_Buffers.m_Items[i].m_Native);
 				}
 			}
-			SDL_DestroyGPUDevice(device.m_Native);
+			if (device.m_OwnsNativeDevice)
+			{
+				SDL_DestroyGPUDevice(device.m_Native); // an adopted device stays with its owner
+			}
 		}
 		DestroyPools(device);
 		const bool ownsVideo = device.m_OwnsVideoSubsystem;
@@ -772,6 +814,11 @@ namespace render
 			SDL_ReleaseGPUTexture(device.m_Native, resource->m_Native);
 			core::FreeHandle(device.m_Textures, handle);
 		}
+	}
+
+	SDL_GPUTexture* GetNativeSdlGpuTexture(const Device& device, TextureHandle handle)
+	{
+		return device.m_Backend == DeviceBackend::SDL_GPU ? GetNative(device, handle) : nullptr;
 	}
 
 	ShaderHandle CreateShader(Device& device, const ShaderDesc& desc)

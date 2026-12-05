@@ -2,7 +2,14 @@
 // What a frame of the renderer owes its GPU copies and its barriers, per backend:
 //   - the frame graph knows the particle buffers, so the forward pass's draw reads them behind a planned barrier;
 //   - a renderer handed the tables of another scene uploads them, although their versions equal the old ones;
-//   - a normal map's scale stretches x and y of the direction the map stores, and leaves its z alone (model viewer).
+//   - a normal map's scale stretches x and y of the direction the map stores, and leaves its z alone (model viewer);
+//   - a resized model viewer and material preview draw pictures of the new, non-square size;
+//   - the model viewer draws repeated meshes as instanced batches, with no per-draw uniform push, and the same picture as
+//     one draw per instance; a camera-only frame uploads no transforms;
+//   - zero readback: on a device that adopted the SDL "gpu" renderer's SDL_GPUDevice, the model viewer's colour target is
+//     shown by that renderer with no readback (WrapSdlGpuTexture), also after a resize, and the device leaves the renderer's
+//     GPU device alive; then a benchmark of readback + upload against zero readback ("zero-readback benchmark:" lines).
+//     Skipped (not failed) where SDL has no "gpu" renderer.
 // With PRISMLAB_PLANNED_BARRIERS=1 and synchronisation validation (a CTest entry on native Vulkan) the renderer's two parts
 // also have to run without a validation message.
 //   prismlab_render_renderer_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
@@ -10,17 +17,21 @@
 #include <cstring>
 #include <vector>
 
+#include "SDL3/SDL.h"
+
 #include "GpuTestSupport.h"
 
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
 #include "Render/FrameGraph/FrameGraphExecutor.h"
 #include "Render/Ibl.h"
+#include "Render/MaterialPreview.h"
 #include "Render/ModelViewer.h"
 #include "Render/ParticleSystem.h"
 #include "Render/Renderer.h"
 #include "Render/StressScene.h"
 #include "Render/Tangents.h"
+#include "Render/Ui/SdlTextureUpload.h"
 
 using namespace render;
 
@@ -356,6 +367,27 @@ namespace
 		return model;
 	}
 
+	// A small baked sky: enough lighting for the viewer's pictures, quick to build.
+	BakedIbl MakeSmallEnvironment()
+	{
+		EnvironmentCube cube;
+		RenderSkyToCube({}, 64, cube);
+		BakedIbl ibl;
+		BuildIbl
+		(
+			cube,
+			{
+				.m_SpecularSize = 32,
+				.m_SpecularMipCount = 4,
+				.m_SpecularSampleCount = 32,
+				.m_LutSize = 32,
+				.m_BrdfLutSampleCount = 32,
+			},
+			ibl
+		);
+		return ibl;
+	}
+
 	bool RenderModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem& jobSystem, std::vector<u8>& pixels)
 	{
 		return ViewerSetModel(viewer, model, &jobSystem) && ViewerRender(viewer, {}, &pixels) &&
@@ -373,21 +405,7 @@ namespace
 		}
 
 		viewer.m_IsTextureCompressionEnabled = false;
-		EnvironmentCube cube;
-		RenderSkyToCube({}, 64, cube);
-		BakedIbl ibl;
-		BuildIbl
-		(
-			cube,
-			{
-				.m_SpecularSize = 32,
-				.m_SpecularMipCount = 4,
-				.m_SpecularSampleCount = 32,
-				.m_LutSize = 32,
-				.m_BrdfLutSampleCount = 32,
-			},
-			ibl
-		);
+		const BakedIbl ibl = MakeSmallEnvironment();
 		ShadowSettings shadow;
 		shadow.m_IsEnabled = false;
 		Check(ViewerSetEnvironment(viewer, ibl) && ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
@@ -428,6 +446,554 @@ namespace
 
 		DestroyModelViewer(viewer);
 	}
+
+	// The same scene with a primitive of its own for every instance: no two draws can share a batch, so the viewer draws one
+	// instance per draw call, as it did before batching.
+	ModelAsset WithPrimitivePerInstance(const ModelAsset& source)
+	{
+		ModelAsset model = source;
+		model.m_Primitives.clear();
+		for (ModelInstance& instance : model.m_Instances)
+		{
+			const u32 primitive = static_cast<u32>(model.m_Primitives.size());
+			model.m_Primitives.push_back(source.m_Primitives[instance.m_Primitive]);
+			instance.m_Primitive = primitive;
+		}
+		return model;
+	}
+
+	void CheckInstancedViewer(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	{
+		std::printf("Model viewer instancing\n");
+		ModelViewer viewer;
+		if (!CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
+		{
+			ReportMissingShaderBlobs();
+			return;
+		}
+
+		// A 5 x 5 material grid (one sphere mesh, a material per sphere) repeated to four copies of every sphere.
+		constexpr u32 GRID_SIDE = 5;
+		constexpr u32 GRID_MATERIALS = GRID_SIDE * GRID_SIDE;
+		constexpr u32 COPIES = 4;
+		constexpr u32 INSTANCES = GRID_MATERIALS * COPIES;
+		constexpr u64 VIEW_CONSTANT_BYTES = 128; // ViewConstantsVertex of Shaders/Pbr.hlsl
+		constexpr u64 INSTANCE_ROW_BYTES = 96; // a DrawConstantsVertex row of the instance buffer
+		constexpr f64 OTHER_PICTURE_BAD_FRACTION = 0.05;
+		constexpr f32 ORBIT_YAW = 0.4f; // radians: a second view of the same scene
+		viewer.m_IsTextureCompressionEnabled = false;
+		viewer.m_UsesLods = false; // every instance draws the full sphere, so the batch counts below are exact
+		const BakedIbl ibl = MakeSmallEnvironment();
+		ShadowSettings shadow;
+		shadow.m_IsEnabled = true;
+		Check(ViewerSetEnvironment(viewer, ibl) && ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
+		ViewerClearLights(viewer);
+		ViewerAddLight(viewer, MakeDirectionalLight({ -0.4f, -1.0f, -0.3f }, 3.0f, true));
+
+		ModelAsset grid = MakeMaterialGridModel(GRID_SIDE, GRID_SIDE);
+		RepeatModelInstances(grid, INSTANCES);
+		std::vector<u8> instanced;
+		if (!RenderModel(viewer, grid, jobSystem, instanced))
+		{
+			Check(false, "the repeated grid renders");
+			DestroyModelViewer(viewer);
+			return;
+		}
+
+		// Without batching: a draw per shadow caster, a draw per instance and the background.
+		const u32 uninstancedDrawCalls = 1 + INSTANCES + INSTANCES;
+		const ViewerDrawLists& lists = viewer.m_DrawLists;
+		const ViewerFrameCost cost = viewer.m_FrameCost;
+		std::printf
+		(
+			"  %u draw calls (%u without instancing), %u shadow, %u opaque, %u blend batches\n",
+			cost.m_DrawCalls,
+			uninstancedDrawCalls,
+			static_cast<u32>(lists.m_ShadowBatches.size()),
+			static_cast<u32>(lists.m_OpaqueBatches.size()),
+			static_cast<u32>(lists.m_BlendBatches.size())
+		);
+		Check(lists.m_ShadowBatches.size() == 1, "every sphere casts its shadow in one batch, whatever its material");
+		Check
+		(
+			lists.m_ShadowBatches.size() == 1 && lists.m_ShadowBatches[0].m_InstanceCount == INSTANCES,
+			"the shadow batch holds every instance"
+		);
+		Check(lists.m_OpaqueBatches.size() == GRID_MATERIALS, "one opaque batch per material");
+		Check(lists.m_BlendBatches.empty(), "nothing blended");
+		Check
+		(
+			cost.m_DrawCalls ==
+				1 + lists.m_ShadowBatches.size() + lists.m_OpaqueBatches.size() + lists.m_BlendBatches.size(),
+			"one draw call per batch and one for the background"
+		);
+		Check(cost.m_DrawCalls == 1 + 1 + GRID_MATERIALS, "27 draw calls for 100 spheres with shadows");
+		Check(cost.m_DrawCalls * COPIES < uninstancedDrawCalls, "fewer than a quarter of the uninstanced draw calls");
+		Check
+		(
+			cost.m_VertexUniformBytes == 2 * VIEW_CONSTANT_BYTES,
+			"vertex uniforms: the light's and the camera's view only, no per-draw push"
+		);
+
+		// The same scene drawn one instance per draw call gives the same picture.
+		std::vector<u8> separate;
+		Check(RenderModel(viewer, WithPrimitivePerInstance(grid), jobSystem, separate), "the unbatched scene renders");
+		Check(viewer.m_DrawLists.m_OpaqueBatches.size() == INSTANCES, "and has a batch per instance");
+		const gputest::PictureDifference sameScene = gputest::ComparePictures(instanced, separate, PICTURE_THRESHOLD);
+		std::printf
+		(
+			"  instanced against one draw per instance: %.6f bad, max difference %u\n",
+			sameScene.m_BadFraction,
+			sameScene.m_MaxDifference
+		);
+		Check(sameScene.m_BadFraction == 0.0, "instanced batches draw the same pixels");
+
+		// Back to the batched scene: hiding every instance re-uploads the transforms and empties the picture; showing them
+		// again gives the first picture back.
+		std::vector<u8> rendered;
+		Check
+		(
+			RenderModel(viewer, grid, jobSystem, rendered) &&
+				gputest::ComparePictures(instanced, rendered, PICTURE_THRESHOLD).m_BadFraction == 0.0,
+			"the batched scene again"
+		);
+		std::vector<core::Affine> worlds;
+		for (const ModelInstance& instance : grid.m_Instances)
+		{
+			worlds.push_back(instance.m_WorldFromLocal);
+		}
+		const std::vector<u8> hidden(INSTANCES, 0);
+		ViewerSetInstanceTransforms(viewer, worlds, hidden);
+		std::vector<u8> empty;
+		Check(ViewerRender(viewer, {}, &empty), "renders with every instance hidden");
+		Check
+		(
+			gputest::ComparePictures(instanced, empty, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION,
+			"hidden instances leave the picture"
+		);
+		// Every sphere one unit up: the transforms reach the GPU.
+		std::vector<core::Affine> raised = worlds;
+		for (core::Affine& world : raised)
+		{
+			world.m_Values[7] += 1.0f;
+		}
+		ViewerSetInstanceTransforms(viewer, raised, {});
+		std::vector<u8> moved;
+		Check(ViewerRender(viewer, {}, &moved), "renders the moved instances");
+		Check
+		(
+			gputest::ComparePictures(instanced, moved, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION,
+			"moved instances move in the picture"
+		);
+		ViewerSetInstanceTransforms(viewer, worlds, {});
+		Check(ViewerRender(viewer, {}, &rendered), "renders the instances back in place");
+		Check
+		(
+			gputest::ComparePictures(instanced, rendered, PICTURE_THRESHOLD).m_BadFraction == 0.0,
+			"the first picture comes back"
+		);
+
+		// A frame that only moves the camera uploads the instance indices and no transform.
+		ViewerCamera orbit;
+		orbit.m_Yaw += ORBIT_YAW;
+		Check(ViewerRender(viewer, orbit, &rendered), "renders an orbit frame");
+		const u64 indexBytes = viewer.m_DrawLists.m_InstanceIndices.size() * sizeof(u32);
+		Check(!viewer.m_IsInstanceBufferDirty, "the instance buffer is current");
+		Check
+		(
+			device.m_BytesUploadedThisFrame == indexBytes && indexBytes < INSTANCES * INSTANCE_ROW_BYTES,
+			"the orbit frame uploads the instance indices only"
+		);
+
+		DestroyModelViewer(viewer);
+	}
+
+	// RGBA8 of the given size with a lit shape in it: some pixel is not black and differs from the corner's background.
+	bool IsDrawnPicture(const std::vector<u8>& pixels, u32 width, u32 height)
+	{
+		if (pixels.size() != size_t{ width } * height * 4)
+		{
+			return false;
+		}
+		for (size_t pixel = 0; pixel < pixels.size(); pixel += 4)
+		{
+			const bool isBlack = pixels[pixel] == 0 && pixels[pixel + 1] == 0 && pixels[pixel + 2] == 0;
+			if (!isBlack && std::memcmp(&pixels[pixel], pixels.data(), 3) != 0)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	struct PictureSize
+	{
+		u32 m_Width = 0;
+		u32 m_Height = 0;
+	};
+
+	constexpr PictureSize RESIZED_PICTURES[] = { { 320, 192 }, { 640, 480 } };
+
+	void CheckResizedViewer(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	{
+		std::printf("Model viewer resize\n");
+		ModelViewer viewer;
+		if (!CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
+		{
+			ReportMissingShaderBlobs();
+			return;
+		}
+
+		viewer.m_IsTextureCompressionEnabled = false;
+		std::vector<u8> pixels;
+		Check
+		(
+			ViewerSetEnvironment(viewer, MakeSmallEnvironment()) &&
+				ViewerSetModel(viewer, MakeMaterialGridModel(3, 3), &jobSystem) && ViewerRender(viewer, {}, &pixels),
+			"viewer renders before the resize"
+		);
+		for (const PictureSize size : RESIZED_PICTURES)
+		{
+			const u64 oldHash = HashViewerPicture(viewer, {});
+			Check
+			(
+				ResizeModelViewer(viewer, size.m_Width, size.m_Height) && viewer.m_Width == size.m_Width &&
+					viewer.m_Height == size.m_Height,
+				"the viewer takes the new size"
+			);
+			Check(HashViewerPicture(viewer, {}) != oldHash, "the picture hash changes with the size");
+			Check
+			(
+				ViewerRender(viewer, {}, &pixels) && IsDrawnPicture(pixels, size.m_Width, size.m_Height),
+				"and renders a picture of that size"
+			);
+		}
+		const u64 hash = HashViewerPicture(viewer, {});
+		Check
+		(
+			ResizeModelViewer(viewer, viewer.m_Width, viewer.m_Height) && HashViewerPicture(viewer, {}) == hash,
+			"the same size changes nothing"
+		);
+		Check(!ResizeModelViewer(viewer, 0, TARGET_SIZE) && HashViewerPicture(viewer, {}) == hash, "zero is refused");
+		DestroyModelViewer(viewer);
+	}
+
+	void CheckResizedMaterialPreview(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	{
+		std::printf("Material preview resize\n");
+		ShaderBlobs blobs;
+		MaterialPreview preview;
+		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
+			!CreateMaterialPreview(preview, device, blobs, TARGET_SIZE, { .m_Jobs = &jobSystem }))
+		{
+			ReportMissingShaderBlobs();
+			return;
+		}
+
+		std::vector<u8> pixels;
+		Check(RenderPreview(preview, pixels), "preview renders before the resize");
+		for (const PictureSize size : RESIZED_PICTURES)
+		{
+			Check
+			(
+				ResizeMaterialPreview(preview, size.m_Width, size.m_Height) &&
+					preview.m_Renderer.m_Width == size.m_Width && preview.m_Renderer.m_Height == size.m_Height,
+				"the preview takes the new size"
+			);
+			Check
+			(
+				RenderPreview(preview, pixels) && IsDrawnPicture(pixels, size.m_Width, size.m_Height),
+				"and renders a picture of that size"
+			);
+		}
+		DestroyMaterialPreview(preview);
+	}
+
+	// ------------------------------------------------------------------------------------------------ zero readback
+	constexpr const char* GPU_RENDERER_NAME = "gpu"; // SDL's SDL_GPU renderer
+	constexpr int ZERO_READBACK_WINDOW_SIZE = 1024; // the hidden window and the renderer's backbuffer: every picture fits
+	constexpr PictureSize ZERO_READBACK_PICTURE = { 512, 512 };
+	constexpr PictureSize ZERO_READBACK_RESIZED = { 640, 384 };
+	constexpr PictureSize ZERO_READBACK_BENCHMARK_SIZES[] = { { 512, 512 }, { 1024, 1024 } };
+	constexpr u32 ZERO_READBACK_GRID_SIDE = 5; // the 5 x 5 material grid
+	constexpr u32 BENCHMARK_WARMUP_FRAME_COUNT = 2; // not timed: first-use pipeline and allocation work
+	constexpr u32 BENCHMARK_FRAME_COUNT = 20;
+	constexpr f32 BENCHMARK_YAW_STEP = 0.05f; // radians per frame, so that every frame draws a new view
+	constexpr f64 SHOWN_PICTURE_BAD_FRACTION = 0.01; // pixels the shown picture may differ in from the read-back one
+	constexpr f64 MILLISECONDS_PER_SECOND = 1000.0;
+
+	// The textures a displayed frame uses: the wrapper of the zero-readback path, the copy of the readback path.
+	struct DisplayTextures
+	{
+		SDL_Texture* m_Wrapped = nullptr;
+		SDL_Texture* m_Uploaded = nullptr;
+		std::vector<u8> m_Pixels;
+	};
+
+	void DestroyWrapper(SDL_Texture*& wrapped)
+	{
+		if (wrapped != nullptr)
+		{
+			SDL_DestroyTexture(wrapped);
+			wrapped = nullptr;
+		}
+	}
+
+	void DestroyDisplayTextures(DisplayTextures& textures)
+	{
+		DestroyWrapper(textures.m_Wrapped);
+		DestroyWrapper(textures.m_Uploaded); // the same call: an SDL_Texture either way
+		textures = DisplayTextures{};
+	}
+
+	// Wraps the viewer's colour target for `renderer`: true when the last ViewerRender's picture can be drawn with no copy.
+	bool WrapViewerTarget(SDL_Renderer* renderer, const ModelViewer& viewer, SDL_Texture*& wrapped)
+	{
+		return WrapSdlGpuTexture
+		(
+			renderer,
+			wrapped,
+			GetNativeSdlGpuTexture(*viewer.m_Device, viewer.m_ColorTarget),
+			viewer.m_Width,
+			viewer.m_Height
+		);
+	}
+
+	// `texture` drawn by `renderer` at its own size in the top-left corner, then read back from the renderer into `rgba`
+	// (width x height x 4, top row first). Only the test reads back: the editor's zero-readback path never does.
+	bool ReadDisplayedPicture(SDL_Renderer* renderer, SDL_Texture* texture, u32 width, u32 height, std::vector<u8>& rgba)
+	{
+		const SDL_FRect destination = { 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height) };
+		SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
+		if (!SDL_RenderClear(renderer) || !SDL_RenderTexture(renderer, texture, nullptr, &destination))
+		{
+			return false;
+		}
+		const SDL_Rect area = { 0, 0, static_cast<int>(width), static_cast<int>(height) };
+		SDL_Surface* read = SDL_RenderReadPixels(renderer, &area);
+		if (read == nullptr)
+		{
+			return false;
+		}
+		SDL_Surface* converted = SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA32);
+		SDL_DestroySurface(read);
+		if (converted == nullptr)
+		{
+			return false;
+		}
+		const size_t rowBytes = size_t{ width } * 4;
+		rgba.resize(rowBytes * height);
+		for (u32 row = 0; row < height; ++row)
+		{
+			const u8* const source = static_cast<const u8*>(converted->pixels) + size_t{ row } * converted->pitch;
+			std::memcpy(rgba.data() + row * rowBytes, source, rowBytes);
+		}
+		SDL_DestroySurface(converted);
+		return true;
+	}
+
+	// Mean milliseconds of one displayed frame of `viewer`: render, hand the picture to the renderer (readback + upload, or
+	// zero readback + wrap), draw it, and wait until the GPU is done, so both paths are timed to the same point. Over
+	// BENCHMARK_FRAME_COUNT frames after BENCHMARK_WARMUP_FRAME_COUNT; negative when a frame failed.
+	f64 MeasureDisplayFrames(
+		ModelViewer& viewer,
+		SDL_Renderer* renderer,
+		SDL_GPUDevice* gpuDevice,
+		bool isZeroReadback,
+		DisplayTextures& textures
+	)
+	{
+		u64 start = 0;
+		for (u32 frame = 0; frame < BENCHMARK_WARMUP_FRAME_COUNT + BENCHMARK_FRAME_COUNT; ++frame)
+		{
+			if (frame == BENCHMARK_WARMUP_FRAME_COUNT)
+			{
+				start = SDL_GetPerformanceCounter();
+			}
+			ViewerCamera view;
+			view.m_Yaw = static_cast<f32>(frame) * BENCHMARK_YAW_STEP;
+			const bool isHandedOver = isZeroReadback
+				? ViewerRender(viewer, view, nullptr) && WrapViewerTarget(renderer, viewer, textures.m_Wrapped)
+				: ViewerRender(viewer, view, &textures.m_Pixels) &&
+					UploadRgbaToSdlTexture
+					(
+						renderer,
+						textures.m_Uploaded,
+						textures.m_Pixels.data(),
+						viewer.m_Width,
+						viewer.m_Height
+					);
+			SDL_Texture* const shown = isZeroReadback ? textures.m_Wrapped : textures.m_Uploaded;
+			const bool isDrawn = isHandedOver && SDL_RenderClear(renderer) &&
+				SDL_RenderTexture(renderer, shown, nullptr, nullptr) && SDL_FlushRenderer(renderer) &&
+				SDL_WaitForGPUIdle(gpuDevice);
+			if (!isDrawn)
+			{
+				return -1.0;
+			}
+		}
+		const u64 ticks = SDL_GetPerformanceCounter() - start;
+		return static_cast<f64>(ticks) * MILLISECONDS_PER_SECOND / static_cast<f64>(SDL_GetPerformanceFrequency()) /
+			BENCHMARK_FRAME_COUNT;
+	}
+
+	// Times both display paths at every benchmark size and prints one "zero-readback benchmark:" line per size.
+	void BenchmarkZeroReadback(ModelViewer& viewer, SDL_Renderer* renderer, SDL_GPUDevice* gpuDevice)
+	{
+		DisplayTextures textures;
+		for (const PictureSize size : ZERO_READBACK_BENCHMARK_SIZES)
+		{
+			DestroyWrapper(textures.m_Wrapped); // it shows the colour target the resize releases
+			if (!ResizeModelViewer(viewer, size.m_Width, size.m_Height))
+			{
+				Check(false, "the viewer takes the benchmark size");
+				continue;
+			}
+			const f64 readbackMs = MeasureDisplayFrames(viewer, renderer, gpuDevice, false, textures);
+			const f64 zeroReadbackMs = MeasureDisplayFrames(viewer, renderer, gpuDevice, true, textures);
+			Check(readbackMs >= 0.0 && zeroReadbackMs >= 0.0, "both display paths draw every benchmark frame");
+			std::printf
+			(
+				"  zero-readback benchmark: %ux%u, %u frames: readback + UploadRgbaToSdlTexture %.3f ms/frame, "
+				"zero-readback + WrapSdlGpuTexture %.3f ms/frame (%.2fx, %.3f ms saved per frame)\n",
+				size.m_Width,
+				size.m_Height,
+				BENCHMARK_FRAME_COUNT,
+				readbackMs,
+				zeroReadbackMs,
+				zeroReadbackMs > 0.0 ? readbackMs / zeroReadbackMs : 0.0,
+				readbackMs - zeroReadbackMs
+			);
+		}
+		DestroyDisplayTextures(textures);
+	}
+
+	// The zero-readback path of the editor (ModelViewerGpu.cpp) on a device that adopted the "gpu" renderer's SDL_GPUDevice.
+	// Has its own hidden window, renderer and device, so it does not depend on the --backend of the run.
+	void CheckZeroReadbackDisplay(const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	{
+		std::printf("Zero-readback display (SDL gpu renderer)\n");
+		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+		{
+			std::printf("  skipped: no video subsystem (%s)\n", SDL_GetError());
+			return;
+		}
+		SDL_Window* window = SDL_CreateWindow
+		(
+			"prismlab zero readback",
+			ZERO_READBACK_WINDOW_SIZE,
+			ZERO_READBACK_WINDOW_SIZE,
+			SDL_WINDOW_HIDDEN
+		);
+		SDL_Renderer* renderer = window != nullptr ? SDL_CreateRenderer(window, GPU_RENDERER_NAME) : nullptr;
+		SDL_GPUDevice* const gpuDevice = GetSdlRendererGpuDevice(renderer);
+		Device device;
+		ModelViewer viewer;
+		bool hasViewer = false;
+		DisplayTextures textures;
+		if (gpuDevice == nullptr)
+		{
+			std::printf("  skipped: no SDL gpu renderer here (%s)\n", SDL_GetError());
+		}
+		else if (!CreateDevice(device, { .m_ExternalSdlGpuDevice = gpuDevice }))
+		{
+			Check(false, "the device adopts the renderer's GPU device");
+		}
+		else if (!CreateModelViewer
+			(
+				viewer,
+				device,
+				ZERO_READBACK_PICTURE.m_Width,
+				ZERO_READBACK_PICTURE.m_Height,
+				shaderDirectory
+			))
+		{
+			ReportMissingShaderBlobs();
+			DestroyDevice(device);
+		}
+		else
+		{
+			hasViewer = true;
+			Check
+			(
+				GetNativeSdlGpuDevice(device) == gpuDevice && !device.m_OwnsNativeDevice,
+				"the device adopts the renderer's GPU device without owning it"
+			);
+			viewer.m_IsTextureCompressionEnabled = false;
+			const ModelAsset grid = MakeMaterialGridModel(ZERO_READBACK_GRID_SIDE, ZERO_READBACK_GRID_SIDE);
+			Check
+			(
+				ViewerSetEnvironment(viewer, MakeSmallEnvironment()) && // the procedural sky
+					ViewerSetModel(viewer, grid, &jobSystem),
+				"viewer prepared with the material grid and the sky"
+			);
+			Check
+			(
+				ViewerRender(viewer, {}, nullptr) && WrapViewerTarget(renderer, viewer, textures.m_Wrapped),
+				"renders with no readback and wraps its colour target"
+			);
+			SDL_Texture* const firstWrapper = textures.m_Wrapped;
+			Check
+			(
+				WrapViewerTarget(renderer, viewer, textures.m_Wrapped) && textures.m_Wrapped == firstWrapper,
+				"wrapping the same target again keeps the wrapper"
+			);
+			std::vector<u8> shown;
+			Check
+			(
+				textures.m_Wrapped != nullptr &&
+					ReadDisplayedPicture(renderer, textures.m_Wrapped, viewer.m_Width, viewer.m_Height, shown) &&
+					IsDrawnPicture(shown, viewer.m_Width, viewer.m_Height),
+				"the renderer draws the wrapped picture"
+			);
+			std::vector<u8> readBack;
+			Check
+			(
+				ViewerRender(viewer, {}, &readBack) &&
+					gputest::ComparePictures(readBack, shown, PICTURE_THRESHOLD).m_BadFraction <= SHOWN_PICTURE_BAD_FRACTION,
+				"and it is the picture the readback path gives"
+			);
+
+			DestroyWrapper(textures.m_Wrapped); // the wrapper goes before the colour target the resize releases
+			Check
+			(
+				ResizeModelViewer(viewer, ZERO_READBACK_RESIZED.m_Width, ZERO_READBACK_RESIZED.m_Height) &&
+					ViewerRender(viewer, {}, nullptr) && WrapViewerTarget(renderer, viewer, textures.m_Wrapped) &&
+					ReadDisplayedPicture(renderer, textures.m_Wrapped, viewer.m_Width, viewer.m_Height, shown) &&
+					IsDrawnPicture(shown, ZERO_READBACK_RESIZED.m_Width, ZERO_READBACK_RESIZED.m_Height),
+				"after a resize the new target is wrapped and drawn"
+			);
+			DestroyDisplayTextures(textures);
+			BenchmarkZeroReadback(viewer, renderer, gpuDevice);
+		}
+
+		if (hasViewer)
+		{
+			DestroyModelViewer(viewer);
+			DestroyDevice(device);
+			SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
+			const SDL_Rect pixel = { 0, 0, 1, 1 };
+			SDL_Surface* afterwards = SDL_RenderClear(renderer) ? SDL_RenderReadPixels(renderer, &pixel) : nullptr;
+			Check
+			(
+				afterwards != nullptr && GetSdlRendererGpuDevice(renderer) == gpuDevice,
+				"the renderer's GPU device outlives the device that adopted it"
+			);
+			if (afterwards != nullptr)
+			{
+				SDL_DestroySurface(afterwards);
+			}
+		}
+		if (renderer != nullptr)
+		{
+			SDL_DestroyRenderer(renderer);
+		}
+		if (window != nullptr)
+		{
+			SDL_DestroyWindow(window);
+		}
+		SDL_QuitSubSystem(SDL_INIT_VIDEO);
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -455,6 +1021,11 @@ int main(int argc, char** argv)
 		CheckTablesOfAnotherScene(device, shaderDirectory, jobSystem, CullMode::GPU);
 		Check(GetValidationMessageCount(device) == 0, "no validation messages from the renderer");
 		CheckNormalScale(device, shaderDirectory, jobSystem);
+		CheckInstancedViewer(device, shaderDirectory, jobSystem);
+		CheckResizedViewer(device, shaderDirectory, jobSystem);
+		CheckResizedMaterialPreview(device, shaderDirectory, jobSystem);
+		Check(GetValidationMessageCount(device) == 0, "no validation messages from the model viewer");
+		CheckZeroReadbackDisplay(shaderDirectory, jobSystem);
 	}
 
 	DestroyDevice(device);

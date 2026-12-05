@@ -2,6 +2,8 @@
 // The model viewer's draw lists of one frame; see ViewerDrawLists.h.
 #include "ViewerDrawLists.h"
 
+#include <algorithm>
+
 namespace render
 {
 	namespace
@@ -9,6 +11,143 @@ namespace render
 		// How far outside the sphere a draw may reach, as a part of the model's radius, and still count as inside: the model's
 		// sphere and a draw's sphere come from separate float calculations, so an unmoved draw can miss by a rounding error.
 		constexpr f32 BOUNDS_RELATIVE_TOLERANCE = 1e-5f;
+		constexpr u32 SHADOW_KEY_MASKED = 1; // ViewerBatchItem::m_KeyFlags of a shadow caster drawn with the alpha test
+
+		bool HasSameKey(const ViewerBatchItem& a, const ViewerBatchItem& b)
+		{
+			return a.m_KeyFlags == b.m_KeyFlags && a.m_Material == b.m_Material && a.m_FirstIndex == b.m_FirstIndex &&
+				a.m_IndexCount == b.m_IndexCount && a.m_BaseVertex == b.m_BaseVertex;
+		}
+
+		// Key first, then the position in the list: a total order, so std::sort (which takes no memory) gives the same result as
+		// a stable sort, and the instances of a batch keep their list order.
+		bool IsItemBefore(const ViewerBatchItem& a, const ViewerBatchItem& b)
+		{
+			if (a.m_KeyFlags != b.m_KeyFlags)
+			{
+				return a.m_KeyFlags < b.m_KeyFlags;
+			}
+			if (a.m_Material != b.m_Material)
+			{
+				return a.m_Material < b.m_Material;
+			}
+			if (a.m_FirstIndex != b.m_FirstIndex)
+			{
+				return a.m_FirstIndex < b.m_FirstIndex;
+			}
+			if (a.m_IndexCount != b.m_IndexCount)
+			{
+				return a.m_IndexCount < b.m_IndexCount;
+			}
+			if (a.m_BaseVertex != b.m_BaseVertex)
+			{
+				return a.m_BaseVertex < b.m_BaseVertex;
+			}
+			return a.m_Position < b.m_Position;
+		}
+
+		ViewerPipelineVariant ChooseVariant
+		(
+			const ViewerDraw& draw,
+			const ViewerMaterial& material,
+			bool usesGraphMaterial
+		)
+		{
+			// A graph material is single sided. A double-sided draw culls nothing, so its winding does not matter.
+			if (!usesGraphMaterial && material.m_IsDoubleSided)
+			{
+				return ViewerPipelineVariant::DOUBLE_SIDED;
+			}
+			return core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f ? ViewerPipelineVariant::MIRRORED
+																		 : ViewerPipelineVariant::SINGLE_SIDED;
+		}
+
+		// The camera passes' item of a listed draw, at `position` in its list.
+		ViewerBatchItem MakeCameraItem
+		(
+			const ViewerDrawLists& lists,
+			std::span<const ViewerDraw> draws,
+			std::span<const ViewerMaterial> materials,
+			bool usesGraphMaterial,
+			u32 drawIndex,
+			u32 position
+		)
+		{
+			const ViewerDraw& draw = draws[drawIndex];
+			const ViewerMaterial& material = materials[draw.m_Material];
+			const bool hasRanges = lists.m_DrawRanges.size() == draws.size();
+			const ViewerIndexRange range = hasRanges ? lists.m_DrawRanges[drawIndex]
+													 : ViewerIndexRange{ draw.m_FirstIndex, draw.m_IndexCount };
+			return {
+				.m_KeyFlags = static_cast<u32>(ChooseVariant(draw, material, usesGraphMaterial)),
+				.m_Material = usesGraphMaterial ? 0u : draw.m_Material,
+				.m_FirstIndex = range.m_FirstIndex,
+				.m_IndexCount = range.m_IndexCount,
+				.m_BaseVertex = draw.m_BaseVertex,
+				.m_Position = position,
+				.m_Draw = drawIndex,
+			};
+		}
+
+		// A new batch for the run of `items` that starts at `firstItem`. m_FirstInstance holds the item index until
+		// WriteBatchInstances turns it into the instance index.
+		ViewerDrawBatch StartBatch
+		(
+			const ViewerBatchItem& item,
+			std::span<const ViewerDraw> draws,
+			u32 firstItem,
+			bool isShadow
+		)
+		{
+			const ViewerPipelineVariant variant =
+				isShadow ? ViewerPipelineVariant::SINGLE_SIDED : static_cast<ViewerPipelineVariant>(item.m_KeyFlags);
+			return {
+				.m_FirstIndex = item.m_FirstIndex,
+				.m_IndexCount = item.m_IndexCount,
+				.m_BaseVertex = item.m_BaseVertex,
+				.m_Material = draws[item.m_Draw].m_Material,
+				.m_FirstInstance = firstItem,
+				.m_InstanceCount = 1,
+				.m_Order = item.m_Position,
+				.m_Variant = variant,
+				.m_IsMasked = isShadow && (item.m_KeyFlags & SHADOW_KEY_MASKED) != 0,
+			};
+		}
+
+		// Sorts the items by key and makes one batch of every run of equal keys, in key order.
+		void BatchSortedItems
+		(
+			std::vector<ViewerBatchItem>& items,
+			std::span<const ViewerDraw> draws,
+			bool isShadow,
+			std::vector<ViewerDrawBatch>& batches
+		)
+		{
+			std::sort(items.begin(), items.end(), IsItemBefore);
+			for (u32 i = 0; i < items.size(); ++i)
+			{
+				if (i > 0 && HasSameKey(items[i - 1], items[i]))
+				{
+					++batches.back().m_InstanceCount;
+					continue;
+				}
+				batches.push_back(StartBatch(items[i], draws, i, isShadow));
+			}
+		}
+
+		// Appends the draw indices of every batch's items to the instance list, in batch order, and points each batch at them.
+		void WriteBatchInstances(ViewerDrawLists& lists, std::vector<ViewerDrawBatch>& batches)
+		{
+			for (ViewerDrawBatch& batch : batches)
+			{
+				const u32 firstItem = batch.m_FirstInstance;
+				batch.m_FirstInstance = static_cast<u32>(lists.m_InstanceIndices.size());
+				for (u32 i = 0; i < batch.m_InstanceCount; ++i)
+				{
+					lists.m_InstanceIndices.push_back(lists.m_BatchScratch[firstItem + i].m_Draw);
+				}
+			}
+		}
 	}
 
 	core::Sphere GrowViewerBoundingSphere(core::Sphere modelSphere, std::span<const ViewerDraw> draws)
@@ -105,5 +244,100 @@ namespace render
 			}
 		}
 		lists.m_OpaqueDraws.swap(lists.m_SortScratch);
+	}
+
+	void BuildViewerDrawBatchesSystem
+	(
+		ViewerDrawLists& lists,
+		std::span<const ViewerDraw> draws,
+		std::span<const ViewerMaterial> materials,
+		bool usesGraphMaterial,
+		bool includesShadow
+	)
+	{
+		lists.m_ShadowBatches.clear();
+		lists.m_OpaqueBatches.clear();
+		lists.m_BlendBatches.clear();
+		lists.m_InstanceIndices.clear();
+		// Room for every draw in each pass's batches, and for every draw twice in the instances (once as a shadow caster, once
+		// in a camera pass), so a later frame that batches less well does not have to grow a vector.
+		lists.m_ShadowBatches.reserve(draws.size());
+		lists.m_OpaqueBatches.reserve(draws.size());
+		lists.m_BlendBatches.reserve(draws.size());
+		lists.m_InstanceIndices.reserve(draws.size() * 2);
+		lists.m_BatchScratch.reserve(draws.size());
+
+		// Shadow: the casters in model order, then grouped. Blended surfaces cast no shadow (the map only knows opaque and
+		// alpha-tested geometry); the camera's frustum does not apply.
+		if (includesShadow)
+		{
+			lists.m_BatchScratch.clear();
+			for (u32 i = 0; i < draws.size(); ++i)
+			{
+				const ViewerDraw& draw = draws[i];
+				if (!draw.m_IsVisible || draw.m_IndexCount == 0)
+				{
+					continue;
+				}
+				const AlphaMode alphaMode = materials[draw.m_Material].m_AlphaMode;
+				if (alphaMode == AlphaMode::BLEND)
+				{
+					continue;
+				}
+				const bool isMasked = alphaMode == AlphaMode::MASK;
+				lists.m_BatchScratch.push_back
+				(
+					{
+						.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
+						.m_Material = isMasked ? draw.m_Material : 0u,
+						.m_FirstIndex = draw.m_FirstIndex,
+						.m_IndexCount = draw.m_IndexCount,
+						.m_BaseVertex = draw.m_BaseVertex,
+						.m_Position = i,
+						.m_Draw = i,
+					}
+				);
+			}
+			BatchSortedItems(lists.m_BatchScratch, draws, true, lists.m_ShadowBatches);
+			WriteBatchInstances(lists, lists.m_ShadowBatches);
+		}
+
+		// Opaque: grouped, then the batches put back in the order of their nearest instance (the list is front to back, single
+		// sided before double sided).
+		lists.m_BatchScratch.clear();
+		for (u32 position = 0; position < lists.m_OpaqueDraws.size(); ++position)
+		{
+			lists.m_BatchScratch.push_back
+			(
+				MakeCameraItem(lists, draws, materials, usesGraphMaterial, lists.m_OpaqueDraws[position], position)
+			);
+		}
+		BatchSortedItems(lists.m_BatchScratch, draws, false, lists.m_OpaqueBatches);
+		std::sort
+		(
+			lists.m_OpaqueBatches.begin(),
+			lists.m_OpaqueBatches.end(),
+			[](const ViewerDrawBatch& a, const ViewerDrawBatch& b)
+			{
+				return a.m_Order < b.m_Order; // distinct: every position belongs to one batch
+			}
+		);
+		WriteBatchInstances(lists, lists.m_OpaqueBatches);
+
+		// Blended: back to front as listed; a draw joins the batch before it only when it has the same key.
+		lists.m_BatchScratch.clear();
+		for (u32 position = 0; position < lists.m_BlendDraws.size(); ++position)
+		{
+			const ViewerBatchItem item =
+				MakeCameraItem(lists, draws, materials, usesGraphMaterial, lists.m_BlendDraws[position], position);
+			lists.m_BatchScratch.push_back(item);
+			if (position > 0 && HasSameKey(lists.m_BatchScratch[position - 1], item))
+			{
+				++lists.m_BlendBatches.back().m_InstanceCount;
+				continue;
+			}
+			lists.m_BlendBatches.push_back(StartBatch(item, draws, position, false));
+		}
+		WriteBatchInstances(lists, lists.m_BlendBatches);
 	}
 } // namespace render

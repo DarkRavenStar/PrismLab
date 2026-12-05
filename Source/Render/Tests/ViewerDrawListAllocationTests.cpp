@@ -1,5 +1,6 @@
 // Source/Render/Tests/ViewerDrawListAllocationTests.cpp
-// Model viewer draw list test: the order of the two lists, and a repeated frame takes nothing from the global heap.
+// Model viewer draw list test: the order of the two lists, their instanced batches, and a repeated frame takes nothing from
+// the global heap.
 // Its own executable, because it replaces the global operator new to count. core::AllocationTracker would not do here: it sees
 // only what goes through a core::Allocator, and the std::vector storage of the lists does not.
 #include <algorithm>
@@ -82,6 +83,53 @@ namespace
 		BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye, frustum);
 		g_HeapCounter.m_IsCounting.store(false);
 		return g_HeapCounter.m_Count.load();
+	}
+
+	// One frame of list and batch building, as ViewerRender does it; returns how many allocations it made.
+	u64 BuildBatchesAndCountAllocations(
+		ViewerDrawLists& lists,
+		const std::vector<ViewerDraw>& draws,
+		const std::vector<ViewerMaterial>& materials,
+		bool usesGraphMaterial,
+		core::Vec3 eye
+	)
+	{
+		g_HeapCounter.m_Count.store(0);
+		g_HeapCounter.m_IsCounting.store(true);
+		BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye);
+		BuildViewerDrawBatchesSystem(lists, draws, materials, usesGraphMaterial, true);
+		g_HeapCounter.m_IsCounting.store(false);
+		return g_HeapCounter.m_Count.load();
+	}
+
+	// Lists and batches of one frame, without counting.
+	void BuildBatches(
+		ViewerDrawLists& lists,
+		const std::vector<ViewerDraw>& draws,
+		const std::vector<ViewerMaterial>& materials,
+		bool usesGraphMaterial,
+		core::Vec3 eye
+	)
+	{
+		BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye);
+		BuildViewerDrawBatchesSystem(lists, draws, materials, usesGraphMaterial, true);
+	}
+
+	// The draw indices of a batch's instances, in instance order.
+	std::vector<u32> InstancesOf(const ViewerDrawLists& lists, const ViewerDrawBatch& batch)
+	{
+		return std::vector<u32>(
+			lists.m_InstanceIndices.begin() + batch.m_FirstInstance,
+			lists.m_InstanceIndices.begin() + batch.m_FirstInstance + batch.m_InstanceCount
+		);
+	}
+
+	// A transform that mirrors x: a negative determinant.
+	core::Affine MakeMirroredAffine()
+	{
+		core::Affine mirrored;
+		mirrored.m_Values[0] = -1.0f;
+		return mirrored;
 	}
 
 	std::vector<ViewerMaterial> MakeMaterials()
@@ -366,4 +414,235 @@ TEST_CASE("ViewerRepeatedDrawListFrameDoesNotAllocate")
 	CHECK(lists.m_OpaqueDraws.size() == LARGE_SCENE_DRAWS);
 	CHECK(BuildAndCountAllocations(lists, draws, materials, false, eye) == 0);
 	CHECK(lists.m_BlendDraws == ExpectedBlendOrder(draws, eye));
+}
+
+TEST_CASE("ViewerBatchesCollapseOneMeshAndMaterialIntoOneInstancedDraw")
+{
+	const std::vector<ViewerMaterial> materials = MakeMaterials();
+	constexpr u32 COPIES = 25;
+	std::vector<ViewerDraw> draws;
+	for (u32 i = 0; i < COPIES; ++i)
+	{
+		draws.push_back(MakeDraw(OPAQUE_MATERIAL, static_cast<f32>(i)));
+	}
+
+	ViewerDrawLists lists;
+	BuildBatches(lists, draws, materials, false, { 0.0f, 0.0f, -1.0f });
+	REQUIRE(lists.m_ShadowBatches.size() == 1);
+	REQUIRE(lists.m_OpaqueBatches.size() == 1);
+	CHECK(lists.m_BlendBatches.empty());
+	CHECK(lists.m_ShadowBatches[0].m_InstanceCount == COPIES);
+	CHECK(lists.m_OpaqueBatches[0].m_InstanceCount == COPIES);
+	CHECK(lists.m_OpaqueBatches[0].m_Material == OPAQUE_MATERIAL);
+	CHECK(lists.m_OpaqueBatches[0].m_Variant == ViewerPipelineVariant::SINGLE_SIDED);
+	CHECK(lists.m_InstanceIndices.size() == COPIES * 2);
+	// The opaque instances keep the front-to-back order of the list.
+	CHECK(InstancesOf(lists, lists.m_OpaqueBatches[0]) == lists.m_OpaqueDraws);
+	CHECK(lists.m_ShadowBatches[0].m_FirstInstance == 0);
+	CHECK(lists.m_OpaqueBatches[0].m_FirstInstance == COPIES);
+
+	// Without a shadow map there are no shadow batches and the camera instances start at 0.
+	BuildViewerDrawBatchesSystem(lists, draws, materials, false, false);
+	CHECK(lists.m_ShadowBatches.empty());
+	REQUIRE(lists.m_OpaqueBatches.size() == 1);
+	CHECK(lists.m_OpaqueBatches[0].m_FirstInstance == 0);
+	CHECK(lists.m_InstanceIndices.size() == COPIES);
+
+	// Another mesh (index range or vertices) is another batch.
+	draws[3].m_FirstIndex = 3;
+	draws[4].m_BaseVertex = 7;
+	BuildBatches(lists, draws, materials, false, { 0.0f, 0.0f, -1.0f });
+	CHECK(lists.m_ShadowBatches.size() == 3);
+	CHECK(lists.m_OpaqueBatches.size() == 3);
+}
+
+TEST_CASE("ViewerBatchesShareShadowCastersAcrossMaterialsButNotTheOpaquePass")
+{
+	constexpr u32 GRID_MATERIALS = 25; // a 5 x 5 material grid: one sphere mesh, a material per sphere
+	const std::vector<ViewerMaterial> materials(GRID_MATERIALS);
+	std::vector<ViewerDraw> draws;
+	for (u32 i = 0; i < GRID_MATERIALS; ++i)
+	{
+		draws.push_back(MakeDraw(i, static_cast<f32>(i % DISTINCT_DEPTHS)));
+	}
+
+	ViewerDrawLists lists;
+	BuildBatches(lists, draws, materials, false, { 0.0f, 0.0f, 20.0f });
+	REQUIRE(lists.m_ShadowBatches.size() == 1);
+	CHECK(lists.m_ShadowBatches[0].m_InstanceCount == GRID_MATERIALS);
+	CHECK(!lists.m_ShadowBatches[0].m_IsMasked);
+	CHECK(lists.m_OpaqueBatches.size() == GRID_MATERIALS);
+	// The batches go front to back, one per draw, in the order of the list.
+	for (u32 i = 0; i < lists.m_OpaqueBatches.size(); ++i)
+	{
+		CHECK(lists.m_OpaqueBatches[i].m_InstanceCount == 1);
+		CHECK((InstancesOf(lists, lists.m_OpaqueBatches[i]) == std::vector<u32>{ lists.m_OpaqueDraws[i] }));
+		CHECK(lists.m_OpaqueBatches[i].m_Material == lists.m_OpaqueDraws[i]);
+	}
+
+	// A graph material replaces every model material: one opaque batch too.
+	BuildBatches(lists, draws, materials, true, { 0.0f, 0.0f, 20.0f });
+	REQUIRE(lists.m_OpaqueBatches.size() == 1);
+	CHECK(lists.m_OpaqueBatches[0].m_InstanceCount == GRID_MATERIALS);
+	CHECK(lists.m_ShadowBatches.size() == 1);
+}
+
+TEST_CASE("ViewerShadowBatchesKeepMaskedMaterialsApartAndSkipBlendedOnes")
+{
+	std::vector<ViewerMaterial> materials = MakeMaterials();
+	const u32 secondMasked = static_cast<u32>(materials.size());
+	materials.push_back(materials[MASKED_MATERIAL]);
+	const std::vector<ViewerDraw> draws =
+	{
+		MakeDraw(MASKED_MATERIAL, 1.0f), // 0
+		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1
+		MakeDraw(secondMasked, 3.0f), // 2
+		MakeDraw(BLEND_MATERIAL, 4.0f), // 3: casts nothing
+		MakeDraw(MASKED_MATERIAL, 5.0f), // 4
+		MakeDraw(OPAQUE_MATERIAL, 6.0f), // 5
+	};
+
+	ViewerDrawLists lists;
+	BuildBatches(lists, draws, materials, false, {});
+	REQUIRE(lists.m_ShadowBatches.size() == 3);
+	// Unmasked first, then the masked ones by material.
+	CHECK(!lists.m_ShadowBatches[0].m_IsMasked);
+	CHECK((InstancesOf(lists, lists.m_ShadowBatches[0]) == std::vector<u32>{ 1, 5 }));
+	CHECK(lists.m_ShadowBatches[1].m_IsMasked);
+	CHECK(lists.m_ShadowBatches[1].m_Material == MASKED_MATERIAL);
+	CHECK((InstancesOf(lists, lists.m_ShadowBatches[1]) == std::vector<u32>{ 0, 4 }));
+	CHECK(lists.m_ShadowBatches[2].m_IsMasked);
+	CHECK(lists.m_ShadowBatches[2].m_Material == secondMasked);
+	CHECK((InstancesOf(lists, lists.m_ShadowBatches[2]) == std::vector<u32>{ 2 }));
+}
+
+TEST_CASE("ViewerOpaqueBatchesKeepMirroredAndDoubleSidedDrawsApart")
+{
+	std::vector<ViewerMaterial> materials = MakeMaterials();
+	const u32 doubleSidedMaterial = static_cast<u32>(materials.size());
+	ViewerMaterial doubleSided;
+	doubleSided.m_IsDoubleSided = true;
+	materials.push_back(doubleSided);
+	std::vector<ViewerDraw> draws =
+	{
+		MakeDraw(OPAQUE_MATERIAL, 1.0f), // 0
+		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1: mirrored
+		MakeDraw(OPAQUE_MATERIAL, 3.0f), // 2
+		MakeDraw(OPAQUE_MATERIAL, 4.0f), // 3: mirrored
+		MakeDraw(doubleSidedMaterial, 0.5f), // 4: the nearest, but double sided
+		MakeDraw(doubleSidedMaterial, 5.0f), // 5: double sided and mirrored: the winding does not matter
+	};
+	draws[1].m_WorldFromLocal = MakeMirroredAffine();
+	draws[3].m_WorldFromLocal = MakeMirroredAffine();
+	draws[5].m_WorldFromLocal = MakeMirroredAffine();
+
+	ViewerDrawLists lists;
+	BuildBatches(lists, draws, materials, false, {});
+	REQUIRE(lists.m_OpaqueBatches.size() == 3);
+	// Ordered by the nearest instance, single-sided batches before the double-sided one.
+	CHECK(lists.m_OpaqueBatches[0].m_Variant == ViewerPipelineVariant::SINGLE_SIDED);
+	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[0]) == std::vector<u32>{ 0, 2 }));
+	CHECK(lists.m_OpaqueBatches[1].m_Variant == ViewerPipelineVariant::MIRRORED);
+	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[1]) == std::vector<u32>{ 1, 3 }));
+	CHECK(lists.m_OpaqueBatches[2].m_Variant == ViewerPipelineVariant::DOUBLE_SIDED);
+	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[2]) == std::vector<u32>{ 4, 5 }));
+	// The shadow pass culls nothing: one batch of the opaque mesh, mirrored or not. The double-sided material is opaque too.
+	REQUIRE(lists.m_ShadowBatches.size() == 1);
+	CHECK(lists.m_ShadowBatches[0].m_InstanceCount == draws.size());
+}
+
+TEST_CASE("ViewerOpaqueBatchesUseTheChosenLevelOfDetail")
+{
+	const std::vector<ViewerMaterial> materials = MakeMaterials();
+	const std::vector<ViewerDraw> draws =
+	{
+		MakeDraw(OPAQUE_MATERIAL, 1.0f), // 0
+		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1
+		MakeDraw(OPAQUE_MATERIAL, 3.0f), // 2
+	};
+
+	ViewerDrawLists lists;
+	BuildViewerDrawListsSystem(lists, draws, materials, false, {});
+	lists.m_DrawRanges = { { 0, 3 }, { 30, 6 }, { 30, 6 } }; // the far two drew a simplified level
+	BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
+	REQUIRE(lists.m_OpaqueBatches.size() == 2);
+	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[0]) == std::vector<u32>{ 0 }));
+	CHECK(lists.m_OpaqueBatches[1].m_FirstIndex == 30);
+	CHECK(lists.m_OpaqueBatches[1].m_IndexCount == 6);
+	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[1]) == std::vector<u32>{ 1, 2 }));
+	// Shadows always cast the full mesh.
+	REQUIRE(lists.m_ShadowBatches.size() == 1);
+	CHECK(lists.m_ShadowBatches[0].m_IndexCount == 3);
+}
+
+TEST_CASE("ViewerBlendBatchesKeepTheBackToFrontOrder")
+{
+	std::vector<ViewerMaterial> materials = MakeMaterials();
+	const u32 otherBlend = static_cast<u32>(materials.size());
+	materials.push_back(materials[BLEND_MATERIAL]);
+	const std::vector<ViewerDraw> draws =
+	{
+		MakeDraw(BLEND_MATERIAL, 1.0f), // 0
+		MakeDraw(BLEND_MATERIAL, 2.0f), // 1
+		MakeDraw(otherBlend, 3.0f), // 2: between draws of the first material
+		MakeDraw(BLEND_MATERIAL, 4.0f), // 3
+		MakeDraw(BLEND_MATERIAL, 5.0f), // 4
+	};
+
+	ViewerDrawLists lists;
+	BuildBatches(lists, draws, materials, false, {});
+	REQUIRE((lists.m_BlendDraws == std::vector<u32>{ 4, 3, 2, 1, 0 }));
+	// Neighbours merge; draw 2 stays between the two runs, so 4 and 3 never draw after 1 and 0.
+	REQUIRE(lists.m_BlendBatches.size() == 3);
+	CHECK((InstancesOf(lists, lists.m_BlendBatches[0]) == std::vector<u32>{ 4, 3 }));
+	CHECK((InstancesOf(lists, lists.m_BlendBatches[1]) == std::vector<u32>{ 2 }));
+	CHECK(lists.m_BlendBatches[1].m_Material == otherBlend);
+	CHECK((InstancesOf(lists, lists.m_BlendBatches[2]) == std::vector<u32>{ 1, 0 }));
+	CHECK(lists.m_ShadowBatches.empty());
+	// The camera passes' instances follow the (absent) shadow and opaque ones.
+	CHECK(lists.m_BlendBatches[0].m_FirstInstance == 0);
+	CHECK(lists.m_InstanceIndices.size() == draws.size());
+}
+
+TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
+{
+	const std::vector<ViewerMaterial> materials = MakeMaterials();
+	std::vector<ViewerDraw> draws;
+	for (u32 i = 0; i < LARGE_SCENE_DRAWS; ++i)
+	{
+		ViewerDraw draw = MakeDraw(i % MATERIAL_COUNT, static_cast<f32>(i % DISTINCT_DEPTHS));
+		draw.m_FirstIndex = (i / MATERIAL_COUNT) % DISTINCT_DEPTHS * 3; // a few meshes, so batches have several instances
+		if (i % 5 == 0)
+		{
+			draw.m_WorldFromLocal = MakeMirroredAffine();
+		}
+		draws.push_back(draw);
+	}
+
+	// The first frame gives the vectors their storage: this also shows that the counter counts.
+	ViewerDrawLists lists;
+	core::Vec3 eye = { 0.0f, 0.0f, 20.0f };
+	CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, false, eye) > 0);
+	const size_t opaqueBatchCount = lists.m_OpaqueBatches.size();
+	CHECK(opaqueBatchCount < lists.m_OpaqueDraws.size());
+
+	// Later frames from other eyes, and the graph material on and off: nothing from the heap, and every listed draw drawn once.
+	for (u32 frame = 0; frame < REPEATED_FRAMES; ++frame)
+	{
+		eye = { 0.0f, 0.0f, static_cast<f32>(frame) * 2.5f };
+		CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, false, eye) == 0);
+		u32 cameraInstances = 0;
+		for (const ViewerDrawBatch& batch : lists.m_OpaqueBatches)
+		{
+			cameraInstances += batch.m_InstanceCount;
+		}
+		for (const ViewerDrawBatch& batch : lists.m_BlendBatches)
+		{
+			cameraInstances += batch.m_InstanceCount;
+		}
+		CHECK(cameraInstances == lists.m_OpaqueDraws.size() + lists.m_BlendDraws.size());
+		CHECK(lists.m_OpaqueBatches.size() == opaqueBatchCount);
+	}
+	CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, true, eye) == 0);
+	CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, false, eye) == 0);
 }
