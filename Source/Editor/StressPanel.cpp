@@ -216,12 +216,24 @@ namespace editor
 			return;
 		}
 		ImGui::SetNextItemWidth(130.0f);
-		ImGui::Combo("Instances", &panel.m_InstanceCountIndex, STRESS_COUNT_LABELS, 4);
-		ui::ItemTooltip
-		(
-			"Number of instances in the test scene, 1 000 to 100 000; a change rebuilds the scene and restarts the CPU "
-			"plot."
-		);
+		constexpr const char* INSTANCE_TOOLTIP =
+			"Number of instances in the test scene; a change rebuilds the scene and restarts the CPU plot.";
+		if (ImGui::BeginCombo("Instances", STRESS_COUNT_LABELS[panel.m_InstanceCountIndex]))
+		{
+			for (int choice = 0; choice < 4; ++choice)
+			{
+				if (ImGui::Selectable(STRESS_COUNT_LABELS[choice], panel.m_InstanceCountIndex == choice))
+				{
+					panel.m_InstanceCountIndex = choice;
+				}
+				ui::ItemTooltip(INSTANCE_TOOLTIP);
+			}
+			ImGui::EndCombo();
+		}
+		else
+		{
+			ui::ItemTooltip(INSTANCE_TOOLTIP);
+		}
 		ImGui::SameLine();
 		ImGui::Checkbox("Orbit", &panel.m_IsOrbiting);
 		ui::ItemTooltip("Move the camera around the scene; it moves only while Run is on.");

@@ -3288,6 +3288,7 @@ namespace
 		{ "palette: Node: Bypass selection", 12, PrePaletteCommand<PaletteCase::BYPASS>, PostPaletteCommand<PaletteCase::BYPASS> },
 		{ "palette: Node: Frame selection", 12, PrePaletteCommand<PaletteCase::FRAME>, PostPaletteCommand<PaletteCase::FRAME> },
 		{ "palette: View: Toggle minimap", 12, PrePaletteCommand<PaletteCase::MINIMAP>, PostPaletteCommand<PaletteCase::MINIMAP> },
+		{ "palette: Help: Keyboard shortcuts", 12, PrePaletteCommand<PaletteCase::SHORTCUTS>, PostPaletteCommand<PaletteCase::SHORTCUTS> },
 		{ "palette: Node: Add node...", 12, PrePaletteCommand<PaletteCase::ADD_NODE>, PostPaletteCommand<PaletteCase::ADD_NODE> },
 		{ "escape closes the palette's node search", 6, PreEscape, PostEscape },
 		{ "palette: Edit: Earlier state", 12, PrePaletteCommand<PaletteCase::EARLIER>, PostPaletteCommand<PaletteCase::EARLIER> },

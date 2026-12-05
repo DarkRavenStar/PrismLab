@@ -1,8 +1,8 @@
 // Engine/Ui/Tests/MsdfAtlasTests.cpp
 // The MSDF glyph atlas and the text shader's C++ twin: atlas content (inside / outside of a stem, glyph cells), identical result
 // with and without a job system, layout, style limits, and sharpness of the rendered edges from 0.25x to 8x.
-// The tests load the font named by ENGINE_UI_TEST_FONT; without one they print a message and pass, and they fail when
-// the named file cannot be read.
+// The tests load the font named by ENGINE_UI_TEST_FONT; without one they print a message and the run reports a skip
+// (exit code 77), and they fail when the named file cannot be read.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -14,6 +14,7 @@
 
 #include "Core/Study/TrackingAllocator.h"
 #include "Jobs/JobSystem.h"
+#include "Test/TestSkip.h"
 #include "Ui/MsdfText.h"
 
 namespace
@@ -63,6 +64,7 @@ namespace
 		if (result == FontRead::NOT_CONFIGURED)
 		{
 			std::printf("skipped: ENGINE_UI_TEST_FONT is not set\n");
+			engine::test::MarkTestSkipped();
 			return false;
 		}
 		REQUIRE_MESSAGE(result == FontRead::LOADED, "the configured font cannot be read: ", path);

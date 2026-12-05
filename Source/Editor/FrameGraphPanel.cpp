@@ -393,27 +393,42 @@ namespace editor
 			{
 				continue;
 			}
-			u32 first = 0xffffffffu;
-			u32 last = 0;
+			f32 minX = 0.0f;
+			f32 minY = 0.0f;
+			f32 maxX = 0.0f;
+			f32 maxY = 0.0f;
+			u32 memberCount = 0;
 			for (u32 passIndex = 0; passIndex < plan.m_Passes.size(); ++passIndex)
 			{
 				if (plan.m_Passes[passIndex].m_CompiledPass == static_cast<i32>(groupIndex))
 				{
-					first = std::min(first, passIndex);
-					last = std::max(last, passIndex);
+					const ui::NodeRow& node = panel.m_Nodes[passIndex];
+					const f32 nodeWidth = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
+					if (memberCount == 0)
+					{
+						minX = node.m_Position.x;
+						minY = node.m_Position.y;
+						maxX = node.m_Position.x + nodeWidth;
+						maxY = node.m_Position.y;
+					}
+					else
+					{
+						minX = std::min(minX, node.m_Position.x);
+						minY = std::min(minY, node.m_Position.y);
+						maxX = std::max(maxX, node.m_Position.x + nodeWidth);
+						maxY = std::max(maxY, node.m_Position.y);
+					}
+					++memberCount;
 				}
+			}
+			if (memberCount == 0)
+			{
+				continue;
 			}
 			ui::FrameRow frame;
 			frame.m_Title = StoreName(panel, "Render pass " + std::to_string(groupIndex) + " (merged)");
-			// the member nodes are adjacent in declaration order; with wrapping they may sit in one row only
-			const ui::Vec2 firstPosition = panel.m_Nodes[first].m_Position;
-			const ui::Vec2 lastPosition = panel.m_Nodes[last].m_Position;
-			frame.m_Position =
-			{ std::min(firstPosition.x, lastPosition.x) - 24.0f,
-								 std::min(firstPosition.y, lastPosition.y) - 60.0f };
-			frame.m_Size =
-			{ std::abs(lastPosition.x - firstPosition.x) + ui::NODE_WIDTH + 48.0f,
-							 std::abs(lastPosition.y - firstPosition.y) + 250.0f };
+			frame.m_Position = { minX - 24.0f, minY - 60.0f };
+			frame.m_Size = { (maxX - minX) + 48.0f, (maxY - minY) + 250.0f };
 			frame.m_NestingDepth = static_cast<u8>(groupIndex % 3);
 			panel.m_Frames.push_back(frame);
 		}
@@ -454,9 +469,30 @@ namespace editor
 			ImGui::TextColored
 			(
 				ImVec4(1.0f, 0.42f, 0.42f, 1.0f),
-				"frame graph diagnostics: %zu (see DescribeFrameGraph)",
+				"Frame graph diagnostics (%zu):",
 				panel.m_View.m_Diagnostics.size()
 			);
+			for (const render::FrameGraphDebugDiagnostic& diagnostic : panel.m_View.m_Diagnostics)
+			{
+				if (!diagnostic.m_PassName.empty() && !diagnostic.m_TextureName.empty())
+				{
+					ImGui::BulletText
+					(
+						"%s (%s): %s",
+						diagnostic.m_PassName.c_str(),
+						diagnostic.m_TextureName.c_str(),
+						diagnostic.m_Message.c_str()
+					);
+				}
+				else if (!diagnostic.m_PassName.empty())
+				{
+					ImGui::BulletText("%s: %s", diagnostic.m_PassName.c_str(), diagnostic.m_Message.c_str());
+				}
+				else
+				{
+					ImGui::BulletText("%s", diagnostic.m_Message.c_str());
+				}
+			}
 		}
 		const f32 tableHeight = std::max(TABLE_MIN_HEIGHT, ImGui::GetContentRegionAvail().y * 0.38f);
 		ImGui::BeginChild

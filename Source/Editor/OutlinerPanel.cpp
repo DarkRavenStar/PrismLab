@@ -885,6 +885,7 @@ namespace editor
 			// The empty area below the tree: drop a row here to make it a root.
 			const f32 rest = std::max(ROOT_DROP_MIN_HEIGHT, ImGui::GetContentRegionAvail().y);
 			ImGui::InvisibleButton("##root-drop", ImVec2(-1.0f, rest));
+			ui::ItemTooltip("Drop a node here to detach it from its parent and make it a root.");
 			if (ImGui::BeginDragDropTarget())
 			{
 				if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE))

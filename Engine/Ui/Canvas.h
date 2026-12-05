@@ -53,9 +53,6 @@ namespace ui
 	constexpr f32 FLOAT_VALUE_PER_PIXEL = 0.005f;
 	constexpr f32 INT_VALUE_PER_PIXEL = 1.0f;
 
-	// Level-of-detail thresholds on the zoom: below TEXT_MIN_ZOOM no text, below CURVE_MIN_ZOOM straight links and flat cards.
-	constexpr f32 TEXT_MIN_ZOOM = 0.55f;
-	constexpr f32 CURVE_MIN_ZOOM = 0.32f;
 
 	struct Context;
 

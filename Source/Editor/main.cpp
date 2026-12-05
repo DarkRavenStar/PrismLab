@@ -105,6 +105,8 @@ namespace
 	constexpr int TIMING_WARMUP_FRAMES = 4; // font bakes and the dock layout make the first frames slow
 	constexpr int SELF_TEST_ACTION_VIDEO_FRAMES = 45;
 	constexpr int SELF_TEST_RESULT_VIDEO_FRAMES = 15;
+	constexpr int SELF_TEST_HOVER_FRAMES = 45;
+	constexpr float SELF_TEST_CAPTION_HEIGHT = 62.0f;
 	// The self-test's frame time. ImGui tells a double click from two clicks by time, and the test's clicks count frames.
 	constexpr float SELF_TEST_SECONDS_PER_FRAME = 1.0f / 60.0f;
 	constexpr const char* CRASH_FILE_PREFIX = "prismlab-editor-crash"; // crash files land in the preferences folder
@@ -810,6 +812,7 @@ int main(int argc, char** argv)
 	editor::SelfTest selftest;
 	int frameCount = 0;
 	int recordedFrameCount = 0;
+	int selfTestHoverFrames = 0;
 	int targetFrameCount =
 		options.m_ScreenshotPath ? options.m_ScreenshotAfterFrames : (options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0);
 	// A shorter screenshot run would end before the tour is read and pass over one that is missing.
@@ -981,7 +984,8 @@ int main(int argc, char** argv)
 		const editor::SelfTestFrameInfo selfTestFrame = options.m_SelfTestFramePrefix
 			? editor::GetSelfTestFrameInfo(selftest) : editor::SelfTestFrameInfo{};
 		const u32 failedCountBeforeFrame = selftest.m_FailedCount;
-		if (options.m_IsSelfTest)
+		const bool isHoverFrame = selfTestHoverFrames > 0;
+		if (options.m_IsSelfTest && !isHoverFrame)
 		{
 			editor::SelfTestBeforeFrame(selftest, workspace);
 		}
@@ -1016,6 +1020,12 @@ int main(int argc, char** argv)
 #ifdef __ANDROID__
 		ReserveSystemBars(window);
 #endif
+		if (options.m_SelfTestFramePrefix)
+		{
+			ImGui::BeginViewportSideBar("##SelfTestCaption", ImGui::GetMainViewport(), ImGuiDir_Up,
+				SELF_TEST_CAPTION_HEIGHT, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings);
+			ImGui::End();
+		}
 		editor::DrawWorkspace(workspace, smoothedFramesPerSecond);
 		// Statistics tagged `plot` become profile plot series (Reflect/ProfileStats.h): one call per statistics struct.
 		if (frameStatsType != nullptr)
@@ -1239,17 +1249,27 @@ int main(int argc, char** argv)
 				slot.m_OverlayText[0] = '\0';
 			}
 		}
-		if (options.m_IsSelfTest)
+		if (options.m_IsSelfTest && !isHoverFrame)
 		{
 			editor::SelfTestAfterFrame(selftest, workspace);
 		}
-		const bool isCaseFinished = selfTestFrame.m_Name != nullptr && selftest.m_FrameInTest == 0;
+		const bool isCaseFinished = !isHoverFrame && selfTestFrame.m_Name != nullptr && selftest.m_FrameInTest == 0;
+		if (isHoverFrame)
+		{
+			--selfTestHoverFrames;
+		}
+		else if (selfTestFrame.m_Name != nullptr && !isCaseFinished &&
+			(io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) &&
+			!io.MouseDown[0] && !io.MouseDown[1] && !io.MouseDown[2])
+		{
+			selfTestHoverFrames = SELF_TEST_HOVER_FRAMES;
+		}
 		if (selfTestFrame.m_Name != nullptr)
 		{
 			ImDrawList* const draw = ImGui::GetForegroundDrawList();
 			const ImGuiIO& input = ImGui::GetIO();
 			const float captionWidth = std::max(100.0f, input.DisplaySize.x - 32.0f);
-			draw->AddRectFilled(ImVec2(8.0f, 8.0f), ImVec2(input.DisplaySize.x - 8.0f, 70.0f),
+			draw->AddRectFilled(ImVec2(8.0f, 8.0f), ImVec2(input.DisplaySize.x - 8.0f, SELF_TEST_CAPTION_HEIGHT - 2.0f),
 				IM_COL32(0, 0, 0, 220), 4.0f);
 			const char* result = isCaseFinished
 				? (selftest.m_FailedCount == failedCountBeforeFrame ? "PASS" : "FAIL") : "RUNNING";
@@ -1340,7 +1360,7 @@ int main(int argc, char** argv)
 		if (framePrefix && (options.m_TourFramePrefix || selfTestFrame.m_Name != nullptr))
 		{
 			int copies = 1;
-			if (selfTestFrame.m_Name != nullptr)
+			if (selfTestFrame.m_Name != nullptr && !isHoverFrame)
 			{
 				// Repeat the rendered image, leaving the test and ImGui frame timing untouched.
 				copies = std::max

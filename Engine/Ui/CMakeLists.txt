@@ -42,12 +42,13 @@ engine_target_warnings(engine_ui_text)
 # FontSettings and TextStyle are reflected (inspector, JSON).
 metagen_target(engine_ui_text HEADERS MsdfText.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
-# Font used by the tests (a path to a TrueType file). The host sets it; empty = the font-dependent tests are skipped with a message.
+# Font used by the tests (a path to a TrueType file). The host sets it; empty = the font-dependent tests are skipped and the run reports SKIP.
 set(ENGINE_UI_TEST_FONT "" CACHE FILEPATH "TrueType font the MSDF atlas tests load")
 
 if(ENGINE_BUILD_TESTS)
     engine_add_tests(engine_ui_text_tests LIBS engine::ui_text engine::jobs engine::core_study SOURCES Tests/GlyphPackingTests.cpp Tests/MsdfAtlasTests.cpp)
     target_compile_definitions(engine_ui_text_tests PRIVATE ENGINE_UI_TEST_FONT="${ENGINE_UI_TEST_FONT}")
+    set_tests_properties(engine_ui_text_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED
 endif()
 
 if(ENGINE_BUILD_UI)

@@ -618,6 +618,19 @@ namespace editor
 		return document;
 	}
 
+	std::unique_ptr<MaterialDocument> MakeEmptyMaterialDocument()
+	{
+		const MaterialNodeLibrary& kit = GetMaterialNodeLibrary();
+		if (!kit.m_IsValid)
+		{
+			return nullptr;
+		}
+
+		auto document = std::make_unique<MaterialDocument>("Material: empty", &kit.m_NodeTypes, &kit.m_TypeRules);
+		document->ResetHistory();
+		return document;
+	}
+
 	const material::NodeCatalog& MaterialCatalogue()
 	{
 		return GetMaterialNodeLibrary().m_Catalogue;

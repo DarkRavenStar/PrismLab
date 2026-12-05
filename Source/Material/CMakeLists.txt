@@ -18,6 +18,8 @@ if(PRISMLAB_ENABLE_GLSLANG)
     set(ENABLE_SPVREMAPPER OFF CACHE BOOL "" FORCE)
     set(ENABLE_OPT OFF CACHE BOOL "" FORCE)
     set(ENABLE_EXCEPTIONS OFF CACHE BOOL "" FORCE)
+    # UBSan's vptr checks in the caller need type information for glslang's polymorphic classes.
+    set(ENABLE_RTTI ON CACHE BOOL "" FORCE)
     set(ENABLE_HLSL ON CACHE BOOL "" FORCE)
     set(ENABLE_SPIRV ON CACHE BOOL "" FORCE)
     set(BUILD_EXTERNAL OFF CACHE BOOL "" FORCE)
@@ -84,6 +86,10 @@ metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES Nodes
 if(PRISMLAB_BUILD_TESTS)
     engine_add_tests(prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp Tests/GlslangTests.cpp LIBS prismlab::material engine::core_study)
     target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/Tests")
+    set_tests_properties(prismlab_material_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED
+    if(PRISMLAB_REQUIRE_DXC)  # the option of Source/Render: the DXC tests then fail instead of skipping
+        target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_REQUIRE_DXC)
+    endif()
     engine_add_benchmark(prismlab_material_bench SOURCES Bench/MaterialBench.cpp LIBS prismlab::material)
     # Where a shader compile spends its time: dxc child process against in-process dxcompiler (Source/Material/BENCHMARKS.md).
     engine_add_benchmark(prismlab_material_dxc_bench SOURCES Bench/DxcBench.cpp LIBS prismlab::material)

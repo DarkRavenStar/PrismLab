@@ -226,7 +226,7 @@ A command's menu item and palette entry are separate interaction paths. Unless a
 - [ ] Palette `Edit: Later state (any branch)` (Ctrl+Alt+Shift+Z): none
 - [ ] Palette `View: History (undo tree)`: none
 - [ ] Palette `Help: Tour - node editor basics`: none
-- [ ] Palette `Help: Keyboard shortcuts` (F1): none
+- [x] Palette `Help: Keyboard shortcuts` (F1): `palette: Help: Keyboard shortcuts` (SelfTest.cpp)
 - [x] Palette `Node: Add node...` (Shift+A): `palette: Node: Add node...` (SelfTest.cpp)
 - [x] Palette `Node: Delete selection` (X): `palette: Node: Delete selection` (SelfTest.cpp)
 - [ ] Palette `Node: Delete and reconnect` (Ctrl+Delete): none

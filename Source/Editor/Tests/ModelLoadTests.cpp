@@ -115,3 +115,17 @@ TEST_CASE("a failed model import gives a failed load")
 	CHECK(load.m_Stage == editor::ModelLoadStage::FAILED);
 	editor::ShutdownModelLoad(load, system);
 }
+
+TEST_CASE("a model load finishes in inline mode with zero workers")
+{
+	jobs::JobSystem system(0);
+	ImportGate gate;
+	gate.m_IsOpen.store(true, std::memory_order_release);
+	editor::ModelLoad load;
+	load.m_Import = GatedImport;
+	load.m_ImportUserData = &gate;
+	editor::RequestModelLoad(load, "inline.gltf", {});
+	UpdateUntilTerminal(load, system);
+	CHECK(load.m_Stage == editor::ModelLoadStage::READY);
+	editor::ShutdownModelLoad(load, system);
+}

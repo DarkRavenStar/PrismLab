@@ -105,6 +105,8 @@ namespace editor
 	// The graph of File > New document: a surface linked to the material output, so that it compiles, with an empty undo
 	// history. Null when IsMaterialSceneAvailable() is false.
 	std::unique_ptr<MaterialDocument> MakeNewMaterialDocument();
+	// An empty material graph for tours and other workflows that add their own nodes.
+	std::unique_ptr<MaterialDocument> MakeEmptyMaterialDocument();
 
 	// A new material document with the nodes, links and values of `description` (a MaterialX import); null when the build
 	// has no material catalogue or the description names a kind it does not have. `name` must outlive the document.

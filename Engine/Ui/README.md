@@ -7,6 +7,9 @@ Theme, semantic colours, fonts and the zoomable node canvas on Dear ImGui, plus 
 | `engine::ui_text` | MSDF glyph atlas, text layout, text style, CPU reference of the text shader | `engine::core`, `engine::reflect`, `engine::jobs` (private) |
 | `engine::ui` | `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, `ValueDrag`, the Dear ImGui text adapter | `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`) |
 
+The canvas draws node titles, socket names, values and previews at every zoom, including the 10 percent minimum.
+Off-screen nodes and links are culled.
+
 ## Crisp text at any zoom (MSDF)
 
 Dear ImGui bakes glyphs per pixel size.

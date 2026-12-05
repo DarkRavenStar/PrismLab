@@ -1,7 +1,8 @@
 // Source/Material/Tests/MaterialTests.cpp
 // Material compiler tests: catalogue from the .meta records, lowering, optimiser, interpreter against hand-computed
 // values, malformed graphs, golden IR / HLSL dumps (Tests/Golden; set MATERIAL_UPDATE_GOLDEN=1 to rewrite them and
-// review the diff), and DXC compiles through the shader service (skipped with a message when DXC is not found).
+// review the diff), and DXC compiles through the shader service
+// (without DXC: a failure when PRISMLAB_REQUIRE_DXC is defined, else a skip).
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +28,7 @@
 #include "Material/ShaderCache.h"
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
+#include "Test/TestSkip.h"
 
 namespace fs = std::filesystem;
 using namespace material;
@@ -34,6 +36,17 @@ using namespace material;
 namespace
 {
 	constexpr f32 EPSILON = 1e-6f;
+
+	// For a test that found no DXC: fails the run where DXC is required, else records the skip. The caller returns.
+	void SkipWithoutDxc()
+	{
+#ifdef PRISMLAB_REQUIRE_DXC
+		FAIL("DXC required (PRISMLAB_REQUIRE_DXC) but not found");
+#else
+		std::printf("  skipped: DXC not found (PRISMLAB_DXC, VULKAN_SDK, PATH)\n");
+		engine::test::MarkTestSkipped();
+#endif
+	}
 
 	const NodeCatalog& TestCatalog()
 	{
@@ -1334,7 +1347,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	const std::string dxc = FindDxc();
 	if (dxc.empty())
 	{
-		std::printf("  skipped: DXC not found (PRISMLAB_DXC, VULKAN_SDK, PATH)\n");
+		SkipWithoutDxc();
 		return;
 	}
 	Fixture f;
@@ -2034,9 +2047,15 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 {
 	// The same text through the dxc child process and through dxcompiler loaded into this process (ShaderServiceDesc::
 	// m_UseInProcessCompiler): same blobs, same failure message, and four compiles at once on the blocking lane.
-	if (FindDxc().empty() || !IsInProcessBuilt())
+	if (FindDxc().empty())
 	{
-		std::printf("  skipped: DXC or the in-process DXC API is not available\n");
+		SkipWithoutDxc();
+		return;
+	}
+	if (!IsInProcessBuilt())
+	{
+		std::printf("  skipped: the in-process DXC API is not available in this build\n");
+		engine::test::MarkTestSkipped();
 		return;
 	}
 	Fixture f;

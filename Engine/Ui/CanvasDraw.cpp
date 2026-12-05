@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #include "imgui.h"
 
@@ -74,10 +75,9 @@ namespace
 		Vec2 m_Origin;
 		f32 m_Zoom = 1.0f;
 		Rect m_VisibleWorldRect;  // world rectangle on screen
-		bool m_ShowText = true;  // zoom above TEXT_MIN_ZOOM
-		bool m_ShowDetail = true;  // zoom above CURVE_MIN_ZOOM
 		f32 m_TimeSeconds = 0.0f;
 		ImVec2 m_MousePosition;
+		mutable const char* m_ClippedTextTooltip = nullptr;
 		u32 m_DraggedLinkType = INVALID_INDEX;  // type of the dragged link, NONE when no link is being dragged
 		bool m_IsLinkFromOutput = true;
 
@@ -135,6 +135,50 @@ namespace
 				return MsdfTextWidth(*msdf, std::max(worldSize * m_Zoom, 1.0f), text);
 			}
 			return font->CalcTextSizeA(FontPixelSize(worldSize, m_Zoom), FLT_MAX, 0.0f, text).x;
+		}
+
+		void DrawClippedText(
+			ImFont* font,
+			f32 worldSize,
+			ImVec2 position,
+			u32 color,
+			const char* text,
+			const ImVec4& clip,
+			bool isHovered
+		) const
+		{
+			const f32 availableWidth = std::max(clip.z - position.x, 0.0f);
+			if (TextWidth(font, worldSize, text) <= availableWidth)
+			{
+				DrawText(font, worldSize, position, color, text, &clip);
+				return;
+			}
+
+			if (isHovered && m_MousePosition.x >= position.x && m_MousePosition.x < clip.z &&
+				m_MousePosition.y >= std::max(position.y, clip.y) &&
+				m_MousePosition.y < std::min(position.y + FontPixelSize(worldSize, m_Zoom), clip.w))
+			{
+				m_ClippedTextTooltip = text;
+			}
+
+			std::string shortened(text);
+			const char* ellipsis = "...";
+			while (!shortened.empty())
+			{
+				size_t characterStart = shortened.size() - 1;
+				while (characterStart > 0 && (static_cast<unsigned char>(shortened[characterStart]) & 0xc0) == 0x80)
+				{
+					--characterStart;
+				}
+				shortened.resize(characterStart);
+				const std::string candidate = shortened + ellipsis;
+				if (TextWidth(font, worldSize, candidate.c_str()) <= availableWidth)
+				{
+					DrawText(font, worldSize, position, color, candidate.c_str(), &clip);
+					return;
+				}
+			}
+			DrawText(font, worldSize, position, color, ellipsis, &clip);
 		}
 	};
 
@@ -260,24 +304,22 @@ namespace
 				0,
 				isSelected ? 2.0f : 1.0f
 			);
-			if (painter.m_ShowText)
-			{
-				const ImVec4
-					clip(topLeft.x, topLeft.y, bottomRight.x - painter.ToScreenLength(8.0f), topLeft.y + headerHeight);
-				painter.DrawText
+			const ImVec4
+				clip(topLeft.x, topLeft.y, bottomRight.x - painter.ToScreenLength(8.0f), topLeft.y + headerHeight);
+			painter.DrawClippedText
+			(
+				painter.m_Fonts->m_Bold,
+				FRAME_TITLE_FONT_SIZE,
+				ImVec2
 				(
-					painter.m_Fonts->m_Bold,
-					FRAME_TITLE_FONT_SIZE,
-					ImVec2
-					(
-						topLeft.x + painter.ToScreenLength(12.0f),
-						topLeft.y + headerHeight * 0.5f - FontPixelSize(FRAME_TITLE_FONT_SIZE, painter.m_Zoom) * 0.5f
-					),
-					MixColors(ThemeColor(ColorRole::TEXT), frameColor, 0.25f),
-					frame.m_Title,
-					&clip
-				);
-			}
+					topLeft.x + painter.ToScreenLength(12.0f),
+					topLeft.y + headerHeight * 0.5f - FontPixelSize(FRAME_TITLE_FONT_SIZE, painter.m_Zoom) * 0.5f
+				),
+				MixColors(ThemeColor(ColorRole::TEXT), frameColor, 0.25f),
+				frame.m_Title,
+				clip,
+				canvasState.m_HoveredFrame == frameIndex
+			);
 		}
 	}
 
@@ -413,7 +455,7 @@ namespace
 				isOn ? ThemeColor(ColorRole::ACCENT) : ThemeColor(ColorRole::WIDGET_BACKGROUND),
 				painter.ToScreenLength(3.0f)
 			);
-			if (isOn && painter.m_ShowText)
+			if (isOn)
 			{
 				const std::array<ImVec2, 3> checkmarkPoints =
 				{
@@ -430,26 +472,23 @@ namespace
 					painter.ToScreenLength(1.6f)
 				);
 			}
-			if (painter.m_ShowText)
-			{
-				painter.DrawText
+			painter.DrawText
+			(
+				painter.m_Fonts->m_Regular,
+				VALUE_FONT_SIZE,
+				ImVec2
 				(
-					painter.m_Fonts->m_Regular,
-					VALUE_FONT_SIZE,
-					ImVec2
-					(
-						boxBottomRight.x + painter.ToScreenLength(6.0f),
-						centerY - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
-					),
-					ThemeColor(ColorRole::TEXT_DIMMED),
-					isOn ? "On" : "Off"
-				);
-			}
+					boxBottomRight.x + painter.ToScreenLength(6.0f),
+					centerY - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
+				),
+				ThemeColor(ColorRole::TEXT_DIMMED),
+				isOn ? "On" : "Off"
+			);
 			break;
 		}
 		case SocketType::VECTOR:
 		{
-			if (!painter.m_ShowText || component >= ComponentCountOf(socket))
+			if (component >= ComponentCountOf(socket))
 			{
 				break;
 			}
@@ -495,30 +534,27 @@ namespace
 					rounding
 				);
 			}
-			if (painter.m_ShowText)
+			if (socket.m_Type == SocketType::INT)
 			{
-				if (socket.m_Type == SocketType::INT)
-				{
-					std::snprintf(text, sizeof(text), "%d", static_cast<int>(socket.m_Value));
-				}
-				else
-				{
-					std::snprintf(text, sizeof(text), "%.3f", static_cast<double>(socket.m_Value));
-				}
-				const f32 textWidth = painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
-				painter.DrawText
-				(
-					painter.m_Fonts->m_Monospace,
-					VALUE_FONT_SIZE,
-					ImVec2
-					(
-						(topLeft.x + bottomRight.x) * 0.5f - textWidth * 0.5f,
-						(topLeft.y + bottomRight.y) * 0.5f - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
-					),
-					ThemeColor(ColorRole::TEXT),
-					text
-				);
+				std::snprintf(text, sizeof(text), "%d", static_cast<int>(socket.m_Value));
 			}
+			else
+			{
+				std::snprintf(text, sizeof(text), "%.3f", static_cast<double>(socket.m_Value));
+			}
+			const f32 textWidth = painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
+			painter.DrawText
+			(
+				painter.m_Fonts->m_Monospace,
+				VALUE_FONT_SIZE,
+				ImVec2
+				(
+					(topLeft.x + bottomRight.x) * 0.5f - textWidth * 0.5f,
+					(topLeft.y + bottomRight.y) * 0.5f - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
+				),
+				ThemeColor(ColorRole::TEXT),
+				text
+			);
 			break;
 		}
 		}
@@ -588,7 +624,7 @@ namespace
 			);
 			return;
 		}
-		if (node.m_Category == NodeCategory::TEXTURE && painter.m_ShowText)
+		if (node.m_Category == NodeCategory::TEXTURE)
 		{
 			constexpr u32 NOISE_COLUMN_COUNT = 16;
 			constexpr u32 NOISE_ROW_COUNT = 6;
@@ -671,42 +707,22 @@ namespace
 			outlineColor = ThemeColor(ColorRole::ACCENT_HOVERED);
 		}
 
-		if (!painter.m_ShowDetail) // far zoom: a flat block with a coloured top strip
-		{
-			painter.m_DrawList->AddRectFilled(a, b, ThemeColor(ColorRole::NODE_BODY), rounding);
-			painter.m_DrawList->AddRectFilled
-			(
-				a,
-				ImVec2(b.x, a.y + std::min(headerH, (b.y - a.y))),
-				categoryColor,
-				rounding,
-				ImDrawFlags_RoundCornersTop
-			);
-			if (selected || outlineWidth > 1.0f)
-			{
-				painter.m_DrawList->AddRect(a, b, outlineColor, rounding, 0, 2.0f);
-			}
-			return;
-		}
 
-		if (painter.m_Zoom >= 0.45f)
-		{
-			const f32 shadowUnit = painter.ToScreenLength(1.0f);
-			painter.m_DrawList->AddRectFilled
-			(
-				ImVec2(a.x - shadowUnit * 3.0f, a.y - shadowUnit),
-				ImVec2(b.x + shadowUnit * 3.0f, b.y + shadowUnit * 8.0f),
-				WithAlpha(PACKED_BLACK, 26),
-				rounding + shadowUnit * 4.0f
-			);
-			painter.m_DrawList->AddRectFilled
-			(
-				ImVec2(a.x + shadowUnit, a.y + shadowUnit * 3.0f),
-				ImVec2(b.x + shadowUnit, b.y + shadowUnit * 5.0f),
-				ThemeColor(ColorRole::NODE_SHADOW),
-				rounding
-			);
-		}
+		const f32 shadowUnit = painter.ToScreenLength(1.0f);
+		painter.m_DrawList->AddRectFilled
+		(
+			ImVec2(a.x - shadowUnit * 3.0f, a.y - shadowUnit),
+			ImVec2(b.x + shadowUnit * 3.0f, b.y + shadowUnit * 8.0f),
+			WithAlpha(PACKED_BLACK, 26),
+			rounding + shadowUnit * 4.0f
+		);
+		painter.m_DrawList->AddRectFilled
+		(
+			ImVec2(a.x + shadowUnit, a.y + shadowUnit * 3.0f),
+			ImVec2(b.x + shadowUnit, b.y + shadowUnit * 5.0f),
+			ThemeColor(ColorRole::NODE_SHADOW),
+			rounding
+		);
 		if (selected) // glow: two growing translucent outlines
 		{
 			const u32 glowColor = ThemeColor(ColorRole::ACCENT);
@@ -746,7 +762,7 @@ namespace
 			rounding,
 			isCollapsed ? ImDrawFlags_RoundCornersAll : ImDrawFlags_RoundCornersTop
 		);
-		if (painter.m_ShowText && !isBypassed) // soft depth on the lower half of the header
+		if (!isBypassed) // soft depth on the lower half of the header
 		{
 			painter.m_DrawList->AddRectFilledMultiColor
 			(
@@ -772,119 +788,117 @@ namespace
 		}
 		painter.m_DrawList->AddRect(a, b, outlineColor, rounding, 0, outlineWidth);
 
-		if (painter.m_ShowText)
+		// chevron
+		const f32 cy = a.y + headerH * 0.5f;
+		const f32 chevronX = a.x + painter.ToScreenLength(14.0f);
+		const f32 chevronSize = painter.ToScreenLength(4.0f);
+		const u32 chevronColor = WithAlpha(ThemeColor(ColorRole::SELECTION), 190);
+		if (isCollapsed)
 		{
-			// chevron
-			const f32 cy = a.y + headerH * 0.5f;
-			const f32 chevronX = a.x + painter.ToScreenLength(14.0f);
-			const f32 chevronSize = painter.ToScreenLength(4.0f);
-			const u32 chevronColor = WithAlpha(ThemeColor(ColorRole::SELECTION), 190);
-			if (isCollapsed)
-			{
-				painter.m_DrawList->AddTriangleFilled
-				(
-					ImVec2(chevronX - chevronSize * 0.6f, cy - chevronSize),
-					ImVec2(chevronX - chevronSize * 0.6f, cy + chevronSize),
-					ImVec2(chevronX + chevronSize * 0.9f, cy),
-					chevronColor
-				);
-			}
-			else
-			{
-				painter.m_DrawList->AddTriangleFilled
-				(
-					ImVec2(chevronX - chevronSize, cy - chevronSize * 0.6f),
-					ImVec2(chevronX + chevronSize, cy - chevronSize * 0.6f),
-					ImVec2(chevronX, cy + chevronSize * 0.9f),
-					chevronColor
-				);
-			}
-			// badge chip
-			f32 titleRight = b.x - painter.ToScreenLength(10.0f);
-			if (node.m_Badge && node.m_Badge[0])
-			{
-				const f32 badgeWidth = painter.TextWidth(painter.m_Fonts->m_Bold, BADGE_FONT_SIZE, node.m_Badge) +
-					painter.ToScreenLength(12.0f);
-				const ImVec2 badgeTopLeft
-				(
-					b.x - painter.ToScreenLength(10.0f) - badgeWidth,
-					cy - painter.ToScreenLength(8.0f)
-				);
-				const ImVec2 badgeBottomRight(b.x - painter.ToScreenLength(10.0f), cy + painter.ToScreenLength(8.0f));
-				painter.m_DrawList->AddRectFilled
-				(
-					badgeTopLeft,
-					badgeBottomRight,
-					WithAlpha(PACKED_BLACK, 90),
-					painter.ToScreenLength(8.0f)
-				);
-				painter.DrawText
-				(
-					painter.m_Fonts->m_Bold,
-					BADGE_FONT_SIZE,
-					ImVec2
-					(
-						badgeTopLeft.x + painter.ToScreenLength(6.0f),
-						cy - FontPixelSize(BADGE_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f
-					),
-					WithAlpha(ThemeColor(ColorRole::TEXT), 220),
-					node.m_Badge
-				);
-				titleRight = badgeTopLeft.x - painter.ToScreenLength(6.0f);
-			}
-			if (node.m_Flags & NODE_ERROR)
-			{
-				const ImVec2 c(titleRight - painter.ToScreenLength(8.0f), cy);
-				painter.m_DrawList
-					->AddCircleFilled(c, painter.ToScreenLength(8.0f), ThemeColor(ColorRole::STATUS_ERROR), 16);
-				const f32 tw = painter.TextWidth(painter.m_Fonts->m_Bold, 12.0f, "!");
-				painter.DrawText
-				(
-					painter.m_Fonts->m_Bold,
-					12.0f,
-					ImVec2(c.x - tw * 0.5f, c.y - FontPixelSize(12.0f, painter.m_Zoom) * 0.5f - 0.5f),
-					ThemeColor(ColorRole::TITLE_BACKGROUND),
-					"!"
-				);
-				titleRight = c.x - painter.ToScreenLength(12.0f);
-			}
-			else if (node.m_Flags & NODE_COMPILING)
-			{
-				const ImVec2 c(titleRight - painter.ToScreenLength(8.0f), cy);
-				const f32 arcStartAngle = painter.m_TimeSeconds * 6.0f;
-				painter.m_DrawList
-					->PathArcTo(c, painter.ToScreenLength(6.0f), arcStartAngle, arcStartAngle + PI * 1.4f, 14);
-				painter.m_DrawList->PathStroke(ThemeColor(ColorRole::SELECTION), 0, 2.0f);
-				titleRight = c.x - painter.ToScreenLength(12.0f);
-			}
-			const ImVec4 clip(a.x, a.y, titleRight, a.y + headerH);
-			const f32 titleY = cy - FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f;
-			const u32 titleColor =
-				isBypassed ? WithAlpha(ThemeColor(ColorRole::TEXT), 150) : ThemeColor(ColorRole::TEXT);
+			painter.m_DrawList->AddTriangleFilled
+			(
+				ImVec2(chevronX - chevronSize * 0.6f, cy - chevronSize),
+				ImVec2(chevronX - chevronSize * 0.6f, cy + chevronSize),
+				ImVec2(chevronX + chevronSize * 0.9f, cy),
+				chevronColor
+			);
+		}
+		else
+		{
+			painter.m_DrawList->AddTriangleFilled
+			(
+				ImVec2(chevronX - chevronSize, cy - chevronSize * 0.6f),
+				ImVec2(chevronX + chevronSize, cy - chevronSize * 0.6f),
+				ImVec2(chevronX, cy + chevronSize * 0.9f),
+				chevronColor
+			);
+		}
+		// badge chip
+		f32 titleRight = b.x - painter.ToScreenLength(10.0f);
+		if (node.m_Badge && node.m_Badge[0])
+		{
+			const f32 badgeWidth = painter.TextWidth(painter.m_Fonts->m_Bold, BADGE_FONT_SIZE, node.m_Badge) +
+				painter.ToScreenLength(12.0f);
+			const ImVec2 badgeTopLeft
+			(
+				b.x - painter.ToScreenLength(10.0f) - badgeWidth,
+				cy - painter.ToScreenLength(8.0f)
+			);
+			const ImVec2 badgeBottomRight(b.x - painter.ToScreenLength(10.0f), cy + painter.ToScreenLength(8.0f));
+			painter.m_DrawList->AddRectFilled
+			(
+				badgeTopLeft,
+				badgeBottomRight,
+				WithAlpha(PACKED_BLACK, 90),
+				painter.ToScreenLength(8.0f)
+			);
 			painter.DrawText
 			(
 				painter.m_Fonts->m_Bold,
-				TITLE_FONT_SIZE,
-				ImVec2(a.x + painter.ToScreenLength(26.0f), titleY),
-				titleColor,
-				node.m_Title,
-				&clip
+				BADGE_FONT_SIZE,
+				ImVec2
+				(
+					badgeTopLeft.x + painter.ToScreenLength(6.0f),
+					cy - FontPixelSize(BADGE_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f
+				),
+				WithAlpha(ThemeColor(ColorRole::TEXT), 220),
+				node.m_Badge
 			);
-			if (isBypassed)
-			{
-				const f32 tw = std::min
-				(
-					painter.TextWidth(painter.m_Fonts->m_Bold, TITLE_FONT_SIZE, node.m_Title),
-					titleRight - a.x - painter.ToScreenLength(26.0f)
-				);
-				painter.m_DrawList->AddLine
-				(
-					ImVec2(a.x + painter.ToScreenLength(26.0f), cy),
-					ImVec2(a.x + painter.ToScreenLength(26.0f) + tw, cy),
-					titleColor,
-					1.0f
-				);
-			}
+			titleRight = badgeTopLeft.x - painter.ToScreenLength(6.0f);
+		}
+		if (node.m_Flags & NODE_ERROR)
+		{
+			const ImVec2 c(titleRight - painter.ToScreenLength(8.0f), cy);
+			painter.m_DrawList
+				->AddCircleFilled(c, painter.ToScreenLength(8.0f), ThemeColor(ColorRole::STATUS_ERROR), 16);
+			const f32 tw = painter.TextWidth(painter.m_Fonts->m_Bold, 12.0f, "!");
+			painter.DrawText
+			(
+				painter.m_Fonts->m_Bold,
+				12.0f,
+				ImVec2(c.x - tw * 0.5f, c.y - FontPixelSize(12.0f, painter.m_Zoom) * 0.5f - 0.5f),
+				ThemeColor(ColorRole::TITLE_BACKGROUND),
+				"!"
+			);
+			titleRight = c.x - painter.ToScreenLength(12.0f);
+		}
+		else if (node.m_Flags & NODE_COMPILING)
+		{
+			const ImVec2 c(titleRight - painter.ToScreenLength(8.0f), cy);
+			const f32 arcStartAngle = painter.m_TimeSeconds * 6.0f;
+			painter.m_DrawList
+				->PathArcTo(c, painter.ToScreenLength(6.0f), arcStartAngle, arcStartAngle + PI * 1.4f, 14);
+			painter.m_DrawList->PathStroke(ThemeColor(ColorRole::SELECTION), 0, 2.0f);
+			titleRight = c.x - painter.ToScreenLength(12.0f);
+		}
+		const ImVec4 clip(a.x, a.y, titleRight, a.y + headerH);
+		const f32 titleY = cy - FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f;
+		const u32 titleColor =
+			isBypassed ? WithAlpha(ThemeColor(ColorRole::TEXT), 150) : ThemeColor(ColorRole::TEXT);
+		painter.DrawClippedText
+		(
+			painter.m_Fonts->m_Bold,
+			TITLE_FONT_SIZE,
+			ImVec2(a.x + painter.ToScreenLength(26.0f), titleY),
+			titleColor,
+			node.m_Title,
+			clip,
+			isHovered
+		);
+		if (isBypassed)
+		{
+			const f32 tw = std::min
+			(
+				painter.TextWidth(painter.m_Fonts->m_Bold, TITLE_FONT_SIZE, node.m_Title),
+				titleRight - a.x - painter.ToScreenLength(26.0f)
+			);
+			painter.m_DrawList->AddLine
+			(
+				ImVec2(a.x + painter.ToScreenLength(26.0f), cy),
+				ImVec2(a.x + painter.ToScreenLength(26.0f) + tw, cy),
+				titleColor,
+				1.0f
+			);
 		}
 
 		if (isCollapsed)
@@ -932,22 +946,16 @@ namespace
 					2.0f
 				);
 			}
-			if (painter.m_ShowDetail)
-			{
-				DrawSocketShape
-				(
-					painter,
-					socketScreenPosition,
-					painter.ToScreenLength(SOCKET_RADIUS),
-					socket,
-					isSocketHovered,
-					isDimmed
-				);
-			}
-			if (!painter.m_ShowText)
-			{
-				continue;
-			}
+			DrawSocketShape
+			(
+				painter,
+				socketScreenPosition,
+				painter.ToScreenLength(SOCKET_RADIUS),
+				socket,
+				isSocketHovered,
+				isDimmed
+			);
+
 			const f32 labelY = socketScreenPosition.y - FontPixelSize(LABEL_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f;
 			const u32 labelColor =
 				isDimmed ? WithAlpha(ThemeColor(ColorRole::TEXT_DIMMED), 100) : ThemeColor(ColorRole::TEXT);
@@ -968,21 +976,22 @@ namespace
 				const bool hasValueField = HasValueField(canvasState, *painter.m_Graph, socketIndex);
 				const Rect field = hasValueField ? ValueFieldRect(canvasState, socketIndex) : Rect{};
 				const ImVec2 fieldTopLeft = painter.ToScreen(field.min);
-				const ImVec4 clip
+				const ImVec4 socketLabelClip
 				(
 					a.x,
 					socketScreenPosition.y - rowHeight,
 					hasValueField ? fieldTopLeft.x - painter.ToScreenLength(4.0f) : b.x,
 					socketScreenPosition.y + rowHeight
 				);
-				painter.DrawText
+				painter.DrawClippedText
 				(
 					painter.m_Fonts->m_Regular,
 					LABEL_FONT_SIZE,
 					ImVec2(a.x + painter.ToScreenLength(16.0f), labelY),
 					hasValueField && !isDimmed ? ThemeColor(ColorRole::TEXT_DIMMED) : labelColor,
 					socket.m_Name,
-					&clip
+					socketLabelClip,
+					isHovered
 				);
 				const u32 fieldCount = hasValueField ? ComponentCountOf(socket) : 0u;
 				for (u32 component = 0; component < fieldCount; ++component)
@@ -1104,22 +1113,7 @@ namespace
 				std::max(LINK_WIDTH * painter.m_Zoom, 1.0f) * (hot ? 1.6f : (isHighlighted ? 1.3f : 1.0f));
 			const u32 fromColor =
 				WithAlpha(hot ? MixColors(SocketColor(fromType), PACKED_WHITE, 0.35f) : SocketColor(fromType), alpha);
-			if (!painter.m_ShowDetail)
-			{
-				if (isOutlined)
-				{
-					painter.m_DrawList->AddLine
-					(
-						ToImVec2(from),
-						ToImVec2(to),
-						ThemeColor(ColorRole::SELECTION),
-						1.0f + SELECTED_LINK_OUTLINE_WIDTH
-					);
-				}
 
-				painter.m_DrawList->AddLine(ToImVec2(from), ToImVec2(to), fromColor, 1.0f);
-				continue;
-			}
 			if (isOutlined)
 			{
 				StrokeBezier(painter, curve, ThemeColor(ColorRole::SELECTION), width + SELECTED_LINK_OUTLINE_WIDTH);
@@ -1882,7 +1876,9 @@ namespace
 		const ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll |
 			(isWholeNumber ? ImGuiInputTextFlags_CharsDecimal : ImGuiInputTextFlags_CharsScientific);
 		ImGui::SetNextItemWidth(VALUE_INPUT_WIDTH);
-		if (!ImGui::InputText("##value", edit.m_Text, sizeof(edit.m_Text), flags))
+		const bool isEntered = ImGui::InputText("##value", edit.m_Text, sizeof(edit.m_Text), flags);
+		ui::ItemTooltip("Type a value and press Enter to apply it, or Escape to cancel.");
+		if (!isEntered)
 		{
 			return !ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 		}
@@ -1897,6 +1893,7 @@ namespace
 		const ValueDragInput dragInput = BeginValueDragWidget();
 		const bool isPicked = ImGui::ColorPicker3("##color", channels);
 		EndValueDragWidget(dragInput);
+		ui::ItemTooltip("Choose a color for this input.");
 		if (isPicked)
 		{
 			events.m_EditedColorSocket = canvasState.m_ValueEdit.m_Socket;
@@ -2090,8 +2087,6 @@ namespace ui
 		painter.m_Origin = canvasState.m_ScreenOrigin;
 		painter.m_Zoom = canvasState.m_View.m_Zoom;
 		painter.m_VisibleWorldRect = VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize);
-		painter.m_ShowText = painter.m_Zoom >= TEXT_MIN_ZOOM;
-		painter.m_ShowDetail = painter.m_Zoom >= CURVE_MIN_ZOOM;
 		painter.m_TimeSeconds = static_cast<f32>(ImGui::GetTime());
 		painter.m_MousePosition = io.MousePos;
 
@@ -2106,7 +2101,7 @@ namespace ui
 		{
 			const f32 socketRadius = std::max(SOCKET_HIT_RADIUS * 0.8f, 9.0f / painter.m_Zoom);
 			canvasState.m_HoveredSocket =
-				painter.m_ShowDetail ? HitTestSocket(canvasState, graphView, mouseWorld, socketRadius) : INVALID_INDEX;
+				HitTestSocket(canvasState, graphView, mouseWorld, socketRadius);
 			canvasState.m_HoveredNode = HitTestNode(canvasState, graphView, mouseWorld);
 			if (canvasState.m_DragType == DragType::LINK)
 			{
@@ -2136,7 +2131,7 @@ namespace ui
 			if (canvasState.m_HoveredNode == INVALID_INDEX)
 			{
 				canvasState.m_HoveredFrame = HitTestFrameHeader(graphView, mouseWorld);
-				if (canvasState.m_HoveredFrame == INVALID_INDEX && painter.m_ShowDetail &&
+				if (canvasState.m_HoveredFrame == INVALID_INDEX &&
 					canvasState.m_DragType == DragType::NONE)
 				{
 					canvasState.m_HoveredLink = FindHoveredLink(painter, canvasState);
@@ -2744,7 +2739,11 @@ namespace ui
 
 		if (isIdleOverCanvas && AreTooltipsShown())
 		{
-			if (canvasState.m_HoveredSocket != INVALID_INDEX)
+			if (painter.m_ClippedTextTooltip != nullptr && !isOverOverlay)
+			{
+				ImGui::SetTooltip("%s", painter.m_ClippedTextTooltip);
+			}
+			else if (canvasState.m_HoveredSocket != INVALID_INDEX)
 			{
 				const SocketRow& socket = graphView.m_Sockets[canvasState.m_HoveredSocket];
 				ImGui::BeginTooltip();

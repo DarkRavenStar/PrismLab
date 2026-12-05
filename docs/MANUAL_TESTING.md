@@ -126,7 +126,7 @@ Things to try on any scene:
 
 | Do | Expect |
 |---|---|
-| mouse wheel over the canvas | zoom at the cursor (10 percent per notch, 10 to 250 percent) |
+| mouse wheel over the canvas | zoom at the cursor (10 percent per notch, 10 to 250 percent); node text, values and previews remain drawn at every zoom |
 | right-button drag, middle-button drag or Space+left drag (two fingers on a touch screen) | pan; no menu opens |
 | right click without moving | context menu |
 | drag a number on a card (an unlinked input) left or right | the value changes by 0.005 per pixel (whole numbers by 1), ten times finer with Shift; the node stays; one `Ctrl+Z` takes the whole drag back |
@@ -191,7 +191,7 @@ The committed pictures are [demo_link.png](screenshots/demo_link.png), [demo_box
 
 Built-in self test of the canvas interaction: `build\window\bin\Debug\prismlab_editor.exe --selftest` (prints one line per check, then a summary).
 
-To record the self test, create an empty output directory and pass a filename prefix. Each case is shown for about two seconds at 30 fps, with its result and the mouse position and button. The command writes sequential six-digit PNGs starting at `000001.png`; use a fresh directory to avoid mixing recordings. `ffmpeg` must be on PATH for encoding.
+To record the self test, create an empty output directory and pass a filename prefix. Each case shows its result in a strip above the editor, along with the mouse position and button. The recording holds the pointer on controls so their tooltips can appear. The command writes sequential six-digit PNGs starting at `000001.png`; use a fresh directory to avoid mixing recordings. `ffmpeg` must be on PATH for encoding.
 
 ```powershell
 New-Item -ItemType Directory -Force build\selftest-frames

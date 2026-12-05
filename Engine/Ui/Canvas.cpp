@@ -677,10 +677,6 @@ namespace ui
 
 	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, Vec2 world, u32* component)
 	{
-		if (state.m_View.m_Zoom < TEXT_MIN_ZOOM)
-		{
-			return INVALID_INDEX;
-		}
 		const u32 nodeIndex = HitTestNode(state, graph, world);
 		if (nodeIndex == INVALID_INDEX)
 		{

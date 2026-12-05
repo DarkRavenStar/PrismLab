@@ -393,6 +393,7 @@ namespace ui
 							reflect::WriteEnum(bytes, type, type.m_EnumValues[index].m_Value);
 							changed = true;
 						}
+						ui::ItemTooltip("Select this value for the property.");
 					}
 					ImGui::EndCombo();
 				}

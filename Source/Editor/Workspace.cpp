@@ -959,6 +959,10 @@ namespace editor
 					menuItem("Node editor basics", Command::START_TOUR, "");
 					ImGui::EndMenu();
 				}
+				else
+				{
+					ui::ItemTooltip("Start a guided tour of the editor.");
+				}
 				ImGui::EndMenu();
 			}
 			else

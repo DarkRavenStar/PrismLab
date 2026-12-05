@@ -61,26 +61,32 @@ namespace editor
 		{
 			if (!load.m_IsImportQueued)
 			{
-				const bool wasSubmitted = jobs::TrySubmitBackground
-				(
-				system,
-				"model import",
-				&load.m_Counter,
-				[loadPointer = &load]()
+				auto importWork = [loadPointer = &load]()
 				{
 					ModelLoad& jobLoad = *loadPointer;
-					const ModelImportFunction importFunction = jobLoad.m_Import != nullptr ? jobLoad.m_Import : ImportWithDefaultOptions;
-					jobLoad.m_IsImported = importFunction(jobLoad.m_Path.c_str(), jobLoad.m_Model, jobLoad.m_Report, jobLoad.m_ImportUserData);
+					const ModelImportFunction importFunction =
+						jobLoad.m_Import != nullptr ? jobLoad.m_Import : ImportWithDefaultOptions;
+					jobLoad.m_IsImported =
+						importFunction(jobLoad.m_Path.c_str(), jobLoad.m_Model, jobLoad.m_Report, jobLoad.m_ImportUserData);
 					if (jobLoad.m_IsImported)
 					{
 						jobLoad.m_Roles = render::ClassifyModelImages(jobLoad.m_Model);
 					}
-				}
-				);
-				load.m_IsImportQueued = wasSubmitted;
-				if (!wasSubmitted)
+				};
+				if (system.m_BackgroundLane == nullptr)
 				{
-					return;
+					jobs::SubmitBackground(system, "model import", &load.m_Counter, std::move(importWork));
+					load.m_IsImportQueued = true;
+				}
+				else
+				{
+					const bool wasSubmitted =
+						jobs::TrySubmitBackground(system, "model import", &load.m_Counter, std::move(importWork));
+					load.m_IsImportQueued = wasSubmitted;
+					if (!wasSubmitted)
+					{
+						return;
+					}
 				}
 			}
 			if (!jobs::IsCounterDone(load.m_Counter))
@@ -107,27 +113,35 @@ namespace editor
 				load.m_Counter.m_PendingCount.load(std::memory_order_acquire) < 2)
 			{
 				const u32 imageIndex = load.m_NextImage;
-				const bool wasSubmitted = jobs::TrySubmitBackground
-				(
-					system,
-					"model image preparation",
-					&load.m_Counter,
-					[loadPointer = &load, imageIndex]()
-					{
-						ModelLoad& jobLoad = *loadPointer;
-						jobLoad.m_Prepared[imageIndex] = render::PrepareModelImage
-						(
-							jobLoad.m_Settings.m_CacheDirectory,
-							jobLoad.m_Model.m_Images[imageIndex],
-							jobLoad.m_Roles[imageIndex],
-							jobLoad.m_Settings.m_Support,
-							{ .m_Quality = jobLoad.m_Settings.m_Quality, .m_Cancel = &jobLoad.m_IsCanceled }
-						);
-					}
-				);
-				if (!wasSubmitted)
+				auto prepareWork = [loadPointer = &load, imageIndex]()
 				{
-					return;
+					ModelLoad& jobLoad = *loadPointer;
+					jobLoad.m_Prepared[imageIndex] = render::PrepareModelImage
+					(
+						jobLoad.m_Settings.m_CacheDirectory,
+						jobLoad.m_Model.m_Images[imageIndex],
+						jobLoad.m_Roles[imageIndex],
+						jobLoad.m_Settings.m_Support,
+						{ .m_Quality = jobLoad.m_Settings.m_Quality, .m_Cancel = &jobLoad.m_IsCanceled }
+					);
+				};
+				if (system.m_BackgroundLane == nullptr)
+				{
+					jobs::SubmitBackground(system, "model image preparation", &load.m_Counter, std::move(prepareWork));
+				}
+				else
+				{
+					const bool wasSubmitted = jobs::TrySubmitBackground
+					(
+						system,
+						"model image preparation",
+						&load.m_Counter,
+						std::move(prepareWork)
+					);
+					if (!wasSubmitted)
+					{
+						return;
+					}
 				}
 				++load.m_NextImage;
 			}

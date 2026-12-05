@@ -23,6 +23,7 @@
 #include "Editor/Document.h"
 #include "Editor/DocumentFile.h"
 #include "Editor/GraphDocument.h"
+#include "Editor/MaterialDocument.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Tour.h"
 #include "Editor/Workspace.h"
@@ -40,12 +41,12 @@ namespace
 	constexpr u32 BASICS_STEP_COUNT = 13;
 	constexpr u32 BASICS_NODE_COUNT = 4;
 	constexpr u32 BASICS_LINK_COUNT = 3;
-	constexpr u32 SURFACE_NODE = 2; // tour node number of the Principled BSDF
-	constexpr u32 STEP_GLOSSY = 8; // Roughness 0.15
+	constexpr u32 SURFACE_NODE = 2; // tour node number of the OpenPbrSurface
+	constexpr u32 STEP_GLOSSY = 8; // specular_roughness 0.15
 	constexpr u32 STEP_UNDO = 9;
-	constexpr u32 STEP_BRANCH = 10; // Roughness 0.8
+	constexpr u32 STEP_BRANCH = 10; // specular_roughness 0.8
 	constexpr u32 STEP_JUMP = 11; // back to step 8's state
-	constexpr f32 DEFAULT_ROUGHNESS = 0.5f;
+	constexpr f32 DEFAULT_ROUGHNESS = 0.3f;
 	constexpr f32 GLOSSY_ROUGHNESS = 0.15f;
 	constexpr f32 ROUGH_ROUGHNESS = 0.8f;
 	constexpr f32 DISPLAY_WIDTH = 1600.0f;
@@ -490,7 +491,7 @@ TEST_CASE("TourFileReadsAndChecksItsSteps")
 {
 	const TourFile file = LoadBasicsTour();
 	REQUIRE(file.m_Steps.size() == BASICS_STEP_COUNT);
-	CHECK(file.m_Scene == "empty");
+	CHECK(file.m_Scene == "material_empty");
 	CHECK(file.m_Steps[1].m_Command == TourCommand::ADD_NODE);
 	CHECK
 	(
@@ -506,66 +507,68 @@ TEST_CASE("TourFileReadsAndChecksItsSteps")
 	// The writer and the reader agree: the text written from the file reads back into the same steps.
 	TourFile again;
 	REQUIRE(ReadTourText(Registry(), WriteTourText(Registry(), file), again, &error));
-	CHECK((again.m_Steps.size() == file.m_Steps.size() && again.m_Steps[5].m_Input == "Base Color"));
+	CHECK((again.m_Steps.size() == file.m_Steps.size() && again.m_Steps[5].m_Input == "base_color"));
 }
 
 TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 {
+	REQUIRE(IsMaterialSceneAvailable());
 	const TourFile file = LoadBasicsTour();
 	REQUIRE(!file.m_Steps.empty());
-	for (bool useGraph : BACKENDS)
+	TourRun run;
+	REQUIRE(StartTour(run, file, false) == TourStatus::READY);
+	std::unique_ptr<IDocument> document = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
+	REQUIRE(document != nullptr);
+	REQUIRE(document->Material() != nullptr);
+	BeginTour(run, *document);
+	CHECK((run.m_Status == TourStatus::RUNNING && ShownTourStep(run) == nullptr));
+	for (u32 step = 0; step <= STEP_GLOSSY; ++step)
 	{
-		TourRun run;
-		REQUIRE(StartTour(run, file, false) == TourStatus::READY);
-		std::unique_ptr<IDocument> document = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), useGraph);
-		REQUIRE(document != nullptr);
-		BeginTour(run, *document);
-		CHECK((run.m_Status == TourStatus::RUNNING && ShownTourStep(run) == nullptr));
-		for (u32 step = 0; step <= STEP_GLOSSY; ++step)
-		{
-			REQUIRE(TourNext(run, *document));
-			CHECK(run.m_ShownStep == step);
-		}
-		CHECK(document->View().m_Nodes.size() == BASICS_NODE_COUNT);
-		CHECK(document->View().m_Links.size() == BASICS_LINK_COUNT);
-		const u32 surface = TourNodeViewIndex(run, *document, static_cast<i32>(SURFACE_NODE));
-		REQUIRE(surface != NO_TOUR_INDEX);
-		CHECK(InputValue(*document, surface, "Roughness") == GLOSSY_ROUGHNESS);
-		REQUIRE(TourNext(run, *document)); // UNDO
-		CHECK(InputValue(*document, surface, "Roughness") == DEFAULT_ROUGHNESS);
-		REQUIRE(TourNext(run, *document)); // a new branch
-		CHECK(InputValue(*document, surface, "Roughness") == ROUGH_ROUGHNESS);
-		const undo::UndoHistory& history = *document->History();
-		const u32 beforeGlossy = undo::FindStepById(history, run.m_StateBefore[STEP_GLOSSY]);
-		CHECK(undo::ChildCount(history, beforeGlossy) == 2); // two values made from one state
-		REQUIRE(TourNext(run, *document)); // jump to the first branch
-		CHECK(InputValue(*document, surface, "Roughness") == GLOSSY_ROUGHNESS);
-		CHECK(history.m_Current == undo::FindStepById(history, run.m_StateAfter[STEP_GLOSSY]));
-		REQUIRE(TourNext(run, *document)); // the last step: text only
-		CHECK(run.m_Status == TourStatus::FINISHED);
-		CHECK(!TourNext(run, *document));
-
-		// Back walks the same states in reverse; Next then replays them without new steps.
-		const u32 stepCount = undo::StepCount(history);
-		REQUIRE(TourBack(run, *document)); // before "Your turn": still the jumped-to state
-		REQUIRE(TourBack(run, *document)); // before the jump: Roughness 0.8
-		CHECK(InputValue(*document, surface, "Roughness") == ROUGH_ROUGHNESS);
-		while (TourBack(run, *document))
-		{
-		}
-		CHECK((ShownTourStep(run) == nullptr && document->View().m_Nodes.empty()));
-		for (u32 step = 0; step < BASICS_STEP_COUNT; ++step)
-		{
-			REQUIRE(TourNext(run, *document));
-		}
-		CHECK(undo::StepCount(history) == stepCount);
-		const u32 replayedSurface = TourNodeViewIndex(run, *document, static_cast<i32>(SURFACE_NODE));
-		REQUIRE(replayedSurface != NO_TOUR_INDEX);
-		CHECK(InputValue(*document, replayedSurface, "Roughness") == GLOSSY_ROUGHNESS);
-		CHECK(run.m_Error.empty());
-		MARK_UNUSED(STEP_UNDO);
-		MARK_UNUSED(STEP_BRANCH);
+		REQUIRE(TourNext(run, *document));
+		CHECK(run.m_ShownStep == step);
 	}
+	CHECK(document->View().m_Nodes.size() == BASICS_NODE_COUNT);
+	CHECK(document->View().m_Links.size() == BASICS_LINK_COUNT);
+	document->Update();
+	CHECK(document->Material()->m_IsOk);
+	CHECK(!document->Material()->m_Hlsl.empty());
+	const u32 surface = TourNodeViewIndex(run, *document, static_cast<i32>(SURFACE_NODE));
+	REQUIRE(surface != NO_TOUR_INDEX);
+	CHECK(InputValue(*document, surface, "specular_roughness") == GLOSSY_ROUGHNESS);
+	REQUIRE(TourNext(run, *document)); // UNDO
+	CHECK(InputValue(*document, surface, "specular_roughness") == DEFAULT_ROUGHNESS);
+	REQUIRE(TourNext(run, *document)); // a new branch
+	CHECK(InputValue(*document, surface, "specular_roughness") == ROUGH_ROUGHNESS);
+	const undo::UndoHistory& history = *document->History();
+	const u32 beforeGlossy = undo::FindStepById(history, run.m_StateBefore[STEP_GLOSSY]);
+	CHECK(undo::ChildCount(history, beforeGlossy) == 2); // two values made from one state
+	REQUIRE(TourNext(run, *document)); // jump to the first branch
+	CHECK(InputValue(*document, surface, "specular_roughness") == GLOSSY_ROUGHNESS);
+	CHECK(history.m_Current == undo::FindStepById(history, run.m_StateAfter[STEP_GLOSSY]));
+	REQUIRE(TourNext(run, *document)); // the last step: text only
+	CHECK(run.m_Status == TourStatus::FINISHED);
+	CHECK(!TourNext(run, *document));
+
+	// Back walks the same states in reverse; Next then replays them without new steps.
+	const u32 stepCount = undo::StepCount(history);
+	REQUIRE(TourBack(run, *document)); // before "Your turn": still the jumped-to state
+	REQUIRE(TourBack(run, *document)); // before the jump: specular_roughness 0.8
+	CHECK(InputValue(*document, surface, "specular_roughness") == ROUGH_ROUGHNESS);
+	while (TourBack(run, *document))
+	{
+	}
+	CHECK((ShownTourStep(run) == nullptr && document->View().m_Nodes.empty()));
+	for (u32 step = 0; step < BASICS_STEP_COUNT; ++step)
+	{
+		REQUIRE(TourNext(run, *document));
+	}
+	CHECK(undo::StepCount(history) == stepCount);
+	const u32 replayedSurface = TourNodeViewIndex(run, *document, static_cast<i32>(SURFACE_NODE));
+	REQUIRE(replayedSurface != NO_TOUR_INDEX);
+	CHECK(InputValue(*document, replayedSurface, "specular_roughness") == GLOSSY_ROUGHNESS);
+	CHECK(run.m_Error.empty());
+	MARK_UNUSED(STEP_UNDO);
+	MARK_UNUSED(STEP_BRANCH);
 }
 
 TEST_CASE("TourAsksBeforeReplacingUnsavedWork")
@@ -675,12 +678,14 @@ TEST_CASE("ReplacingTheDocumentStopsABegunTour")
 TEST_CASE("TheFrameThatClosesATourOnItsLastStepDrawsNoHighlight")
 {
 	const HeadlessUi headless;
+	REQUIRE(IsMaterialSceneAvailable());
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
 	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
 	REQUIRE(StartTourFromPath(*workspace, path.c_str()));
 	DrawEditorFrame(*workspace); // begins the tour on its fresh document
 	REQUIRE(workspace->m_Tour.m_Status == TourStatus::RUNNING);
+	CHECK(workspace->m_Document->Material() != nullptr);
 	while (workspace->m_Tour.m_Status == TourStatus::RUNNING)
 	{
 		REQUIRE(TourNext(workspace->m_Tour, *workspace->m_Document));

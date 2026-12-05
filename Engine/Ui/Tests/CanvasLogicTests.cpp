@@ -279,8 +279,8 @@ TEST_CASE("UiValueFieldsBelongToUnlinkedInputsWithAValue")
 	CHECK((field.min.y < state.m_SocketPositions[2].y && field.max.y > state.m_SocketPositions[2].y));
 	CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field)) == 2u);
 	CHECK(ui::HitTestValueField(state, graph.View(), { card.min.x + 20.0f, field.min.y }) == ui::INVALID_INDEX);
-	state.m_View.m_Zoom = ui::TEXT_MIN_ZOOM * 0.9f; // fields are not drawn here, so they are not editable
-	CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field)) == ui::INVALID_INDEX);
+	state.m_View.m_Zoom = 0.1f;
+	CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field)) == 2u);
 
 	graph.m_Sockets[2].m_HasValue = false;
 	CHECK(!ui::HasValueField(state, graph.View(), 2));

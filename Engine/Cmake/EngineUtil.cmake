@@ -65,7 +65,7 @@ function(engine_embed_manifest target)
     endif()
 endfunction()
 
-# Test executable: doctest (engine::doctest: doctest plus the one shared main) registered with CTest. The exit code is 0 or 1.
+# Test executable: doctest (engine::doctest: doctest plus the one shared main) registered with CTest. The exit code is 0, 1 or 77 (Test/TestSkip.h).
 #   engine_add_tests(<exe-name> SOURCES a.cpp b.cpp LIBS engine::core [LABELS stress|fuzz])
 function(engine_add_tests name)
     cmake_parse_arguments(ARG "" "" "SOURCES;LIBS;LABELS" ${ARGN})

@@ -268,7 +268,8 @@ namespace jobs::fiber
 		__sanitizer_start_switch_fiber(nullptr, to->m_StackBottom, to->m_StackSize);
 #endif
 #if defined(PRISMLAB_THREAD_SANITIZER_BUILD)
-		__tsan_switch_to_fiber(to->m_ThreadSanitizerFiber, __tsan_switch_to_fiber_no_sync);
+		// Both fibers run on the same thread, so the switch orders their accesses just like an ordinary call.
+		__tsan_switch_to_fiber(to->m_ThreadSanitizerFiber, 0);
 #endif
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 		MARK_UNUSED(from); // Windows remembers the running fiber itself

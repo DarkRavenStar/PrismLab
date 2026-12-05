@@ -11,6 +11,7 @@ target_sources(engine_quiet_crash_dialogs INTERFACE "${CMAKE_CURRENT_LIST_DIR}/Q
 if(ENGINE_DOCTEST_DIR AND EXISTS "${ENGINE_DOCTEST_DIR}/doctest/doctest.h")
     add_library(engine_doctest_main STATIC DoctestMain.cpp)
     target_include_directories(engine_doctest_main SYSTEM PUBLIC "${ENGINE_DOCTEST_DIR}")
+    target_include_directories(engine_doctest_main PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")  # Test/TestSkip.h
     target_compile_features(engine_doctest_main PUBLIC cxx_std_20)
     add_library(engine_doctest INTERFACE)
     add_library(engine::doctest ALIAS engine_doctest)

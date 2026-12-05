@@ -83,6 +83,7 @@ namespace
 			index = -1;
 			path[0] = '\0';
 		}
+		ui::ItemTooltip(tooltip);
 		for (size_t entry = 0; entry < names.size(); ++entry)
 		{
 			const bool selected = index == static_cast<i32>(entry);
@@ -91,6 +92,7 @@ namespace
 				index = static_cast<i32>(entry);
 				editor::JoinAssetPath(folder, names[entry].c_str(), path, editor::ASSET_PATH_CAPACITY);
 			}
+			ui::ItemTooltip(tooltip);
 		}
 		ImGui::EndCombo();
 	}
@@ -147,8 +149,23 @@ namespace
 			if (isLightOpen)
 			{
 				int type = static_cast<int>(light.m_Type);
-				ImGui::Combo("Type", &type, "Directional (lux)\0Point (candela)\0Spot (candela)\0");
-				ui::ItemTooltip("Directional light is measured in lux; point and spot lights in candela.");
+				const char* lightTypes[] = { "Directional (lux)", "Point (candela)", "Spot (candela)" };
+				if (ImGui::BeginCombo("Type", lightTypes[type]))
+				{
+					for (int choice = 0; choice < 3; ++choice)
+					{
+						if (ImGui::Selectable(lightTypes[choice], type == choice))
+						{
+							type = choice;
+						}
+						ui::ItemTooltip("Directional light is measured in lux; point and spot lights in candela.");
+					}
+					ImGui::EndCombo();
+				}
+				else
+				{
+					ui::ItemTooltip("Directional light is measured in lux; point and spot lights in candela.");
+				}
 				light.m_Type = static_cast<editor::PanelLightType>(type);
 				const ui::ValueDragInput colorDragInput = ui::BeginValueDragWidget();
 				ImGui::ColorEdit4("Colour", light.m_Color, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_Float);

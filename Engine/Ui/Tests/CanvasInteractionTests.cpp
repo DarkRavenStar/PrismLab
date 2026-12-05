@@ -1433,6 +1433,45 @@ TEST_CASE("UiAPressOnACardValueSelectsItsNode")
 	CHECK(canvas.m_MovedNodeCount == 0);
 }
 
+TEST_CASE("CanvasDrawsTextAndPreviewsAtEveryZoom")
+{
+	HeadlessCanvas canvas;
+	canvas.m_Nodes[SOURCE_NODE].m_Category = ui::NodeCategory::TEXTURE;
+	const u32 previewPixels[] = { IM_COL32(200, 100, 50, 255) };
+	canvas.m_Nodes[SOURCE_NODE].m_PreviewPixels = previewPixels;
+	canvas.m_Nodes[SOURCE_NODE].m_PreviewResolution = 1;
+	for (const f32 zoom : { 0.1f, 0.4f, 1.0f })
+	{
+		canvas.m_State.m_View.m_Zoom = zoom;
+		canvas.m_Nodes[SOURCE_NODE].m_Flags = ui::NODE_SHOW_PREVIEW;
+		canvas.DrawFrame();
+		const int verticesWithPreview = ImGui::GetDrawData()->TotalVtxCount;
+		canvas.m_Nodes[SOURCE_NODE].m_Flags = 0;
+		canvas.DrawFrame();
+		const int verticesWithText = ImGui::GetDrawData()->TotalVtxCount;
+		CHECK(verticesWithPreview > verticesWithText);
+
+		canvas.m_Nodes[SOURCE_NODE].m_Title = "";
+		canvas.m_Nodes[TARGET_NODE].m_Title = "";
+		for (ui::SocketRow& socket : canvas.m_Sockets)
+		{
+			socket.m_Name = "";
+		}
+		canvas.DrawFrame();
+		const int verticesWithoutLabels = ImGui::GetDrawData()->TotalVtxCount;
+		CHECK(verticesWithText > verticesWithoutLabels);
+		canvas.m_Sockets[FREE_FLOAT_SOCKET].m_HasValue = false;
+		canvas.DrawFrame();
+		CHECK(verticesWithoutLabels > ImGui::GetDrawData()->TotalVtxCount);
+		canvas.m_Sockets[FREE_FLOAT_SOCKET].m_HasValue = true;
+		canvas.m_Nodes[SOURCE_NODE].m_Title = "Source";
+		canvas.m_Nodes[TARGET_NODE].m_Title = "Target";
+		canvas.m_Sockets[0].m_Name = "Out";
+		canvas.m_Sockets[1].m_Name = "A";
+		canvas.m_Sockets[2].m_Name = "B";
+	}
+}
+
 TEST_CASE("TooltipSwitchHidesTheTooltipOfAHoveredItem")
 {
 	constexpr u32 HOVER_FRAMES = 120; // two seconds at the default frame time, past Dear ImGui's hover delay
