@@ -35,6 +35,10 @@
 #include <mutex>
 #include <string_view>
 
+#if !defined(_WIN32)
+#include <pthread.h>
+#endif
+
 #include "Fiber.h"
 
 #include "Core/Assert.h"
@@ -630,6 +634,29 @@ namespace jobs
 	// threads could take them.
 	void RunRange(const RangeJob* task, u32 first, u32 last);
 
+#if !defined(_WIN32)
+	struct WorkerThread
+	{
+		pthread_t m_Thread{};
+		JobSystem* m_System = nullptr;
+		u32 m_Index = 0;
+		void (*m_Callback)(void*, u32) = nullptr;
+		void* m_UserData = nullptr;
+	};
+
+	void* WorkerThreadEntry(void* argument)
+	{
+		WorkerThread& worker = *static_cast<WorkerThread*>(argument);
+		NameJobThread("worker", worker.m_Index);
+		if (worker.m_Callback != nullptr)
+		{
+			worker.m_Callback(worker.m_UserData, worker.m_Index);
+		}
+		WorkerMain(*worker.m_System, worker.m_Index);
+		return nullptr;
+	}
+#endif
+
 	JobSystem::JobSystem(const JobSystemDesc& desc)
 	{
 		CreateJobSystem(*this, desc);
@@ -751,13 +778,24 @@ namespace jobs
 		}
 		// Workers start last: every queue exists before anyone can steal.
 		// Both thread tables and their counts are complete before the first thread reads them.
+		#if defined(_WIN32)
 		system.m_WorkerThreads = AllocateRows<std::thread>(allocator, desc.m_WorkerThreadCount);
+#else
+		system.m_WorkerThreads = AllocateRows<WorkerThread>(allocator, desc.m_WorkerThreadCount);
+		pthread_attr_t workerAttributes;
+		constexpr std::size_t WORKER_STACK_BYTES = 2u * 1024u * 1024u; // Shader compilation needs more than mobile defaults.
+		if (pthread_attr_init(&workerAttributes) != 0 || pthread_attr_setstacksize(&workerAttributes, WORKER_STACK_BYTES) != 0)
+		{
+			std::abort();
+		}
+#endif
 		system.m_WorkerThreadCount = desc.m_WorkerThreadCount;
 		const u32 startedBlockingThreadCount = system.m_BlockingLane != nullptr ? blockingThreadCount : 0;
 		system.m_BlockingThreads = AllocateRows<std::thread>(allocator, startedBlockingThreadCount);
 		system.m_BlockingThreadCount = startedBlockingThreadCount;
 		for (u32 i = 0; i < desc.m_WorkerThreadCount; ++i)
 		{
+#if defined(_WIN32)
 			system.m_WorkerThreads[i] = std::thread
 			(
 				[&system, i, startCallback = desc.m_WorkerStartCallback, startUserData = desc.m_WorkerStartUserData]
@@ -770,7 +808,21 @@ namespace jobs
 					WorkerMain(system, i + 1);
 				}
 			);
+#else
+			WorkerThread& worker = system.m_WorkerThreads[i];
+			worker.m_System = &system;
+			worker.m_Index = i + 1;
+			worker.m_Callback = desc.m_WorkerStartCallback;
+			worker.m_UserData = desc.m_WorkerStartUserData;
+			if (pthread_create(&worker.m_Thread, &workerAttributes, WorkerThreadEntry, &worker) != 0)
+			{
+				std::abort();
+			}
+#endif
 		}
+#if !defined(_WIN32)
+		pthread_attr_destroy(&workerAttributes);
+#endif
 		for (u32 i = 0; i < system.m_BlockingThreadCount; ++i)
 		{
 			// Scratch slots after the creator and the workers: m_QueueCount = workers + 1.
@@ -815,7 +867,14 @@ namespace jobs
 		}
 		for (u32 i = 0; i < system.m_WorkerThreadCount; ++i)
 		{
+#if defined(_WIN32)
 			system.m_WorkerThreads[i].join();
+#else
+			if (pthread_join(system.m_WorkerThreads[i].m_Thread, nullptr) != 0)
+			{
+				std::abort();
+			}
+#endif
 		}
 		StopBlockingLane(system);
 		if (system.m_FiberThreads)

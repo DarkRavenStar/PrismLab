@@ -77,6 +77,9 @@
 namespace
 {
 	constexpr int SMOKE_FRAME_COUNT = 3;
+	constexpr int TOUR_STEP_FRAME_INTERVAL = 120; // Recorded frames between tour steps.
+	constexpr float FPS_SMOOTHING_WEIGHT = 0.1f; // Weight of the latest frame in the FPS estimate.
+	constexpr u32 BACKGROUND_WAIT_MILLISECONDS = 50; // Keep polling lifecycle events without rendering.
 	constexpr u64 THERMAL_POLL_INTERVAL_MICROS = 1000000; // Thermal.h: poll about once per second
 	constexpr int STARTUP_TOUR_FRAME_COUNT = 2; // a --tour is applied in the second frame
 	constexpr int WINDOW_WIDTH = 1280;
@@ -913,6 +916,7 @@ int main(int argc, char** argv)
 		targetFrameCount = std::max(targetFrameCount, STARTUP_TOUR_FRAME_COUNT);
 	}
 	bool isRunning = true;
+	bool isBackgrounded = false;
 	bool hasScreenshotFailed = false;
 	std::vector<float> canvasMillis;
 	std::vector<float> frameMillis;
@@ -1012,6 +1016,40 @@ int main(int argc, char** argv)
 				continue;
 			}
 #endif
+			if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND)
+			{
+				isBackgrounded = true;
+			}
+			else if (event.type == SDL_EVENT_DID_ENTER_FOREGROUND)
+			{
+				isBackgrounded = false;
+				previousMicros = profile::CurrentTimeMicroseconds();
+			}
+#if defined(__ANDROID__) || defined(__OHOS__)
+			if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+				(event.key.key == SDLK_AC_BACK || event.key.scancode == SDL_SCANCODE_AC_BACK))
+			{
+				ImGuiContext& context = *ImGui::GetCurrentContext();
+				if (!context.OpenPopupStack.empty())
+				{
+					// Modal dialogs handle Escape as their cancel action on the next frame.
+					if (ImGui::GetTopMostPopupModal() != nullptr)
+					{
+						io.AddKeyEvent(ImGuiKey_Escape, true);
+						io.AddKeyEvent(ImGuiKey_Escape, false);
+					}
+					else
+					{
+						ImGui::ClosePopupToLevel(context.OpenPopupStack.Size - 1, true);
+					}
+				}
+				else
+				{
+					editor::RequestDiscard(workspace, editor::DiscardAction::QUIT, "");
+				}
+				continue;
+			}
+#endif
 			hasInputEvent = true;
 			if (HandleTouch(touch, event, io, workspace))
 			{
@@ -1059,6 +1097,15 @@ int main(int argc, char** argv)
 				editor::InvalidateModelViewerPicture(modelViewerGpu);
 			}
 		}
+		if (isBackgrounded && isRunning)
+		{
+			SDL_Delay(BACKGROUND_WAIT_MILLISECONDS);
+			continue;
+		}
+		if (!isRunning)
+		{
+			break;
+		}
 		const editor::TouchResult touchTimer = editor::UpdateTouchTime(touch, SDL_GetTicks());
 		if (touchTimer.m_HasLongPressStarted)
 		{
@@ -1072,7 +1119,7 @@ int main(int argc, char** argv)
 		previousMicros = startMicros;
 		if (deltaSeconds > 0.0f)
 		{
-			smoothedFramesPerSecond += (1.0f / deltaSeconds - smoothedFramesPerSecond) * 0.1f;
+			smoothedFramesPerSecond += (1.0f / deltaSeconds - smoothedFramesPerSecond) * FPS_SMOOTHING_WEIGHT;
 		}
 		const editor::SelfTestFrameInfo selfTestFrame = options.m_SelfTestFramePrefix
 			? editor::GetSelfTestFrameInfo(selftest) : editor::SelfTestFrameInfo{};
@@ -1092,7 +1139,7 @@ int main(int argc, char** argv)
 		{
 			ImGui::GetIO().DeltaTime = SELF_TEST_SECONDS_PER_FRAME; // after the backend has written the measured time
 		}
-		if (options.m_TourFramePrefix && frameCount > 1 && (frameCount - 1) % 120 == 0 &&
+		if (options.m_TourFramePrefix && frameCount > 1 && (frameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0 &&
 			workspace.m_Tour.m_Status == editor::TourStatus::RUNNING)
 		{
 			if (!editor::TourNext(workspace.m_Tour, *workspace.m_Document))
@@ -1505,7 +1552,7 @@ int main(int argc, char** argv)
 			);
 		}
 		if ((options.m_TourFramePrefix && (hasScreenshotFailed || !workspace.m_StartupFailure.empty() ||
-			(workspace.m_Tour.m_Status == editor::TourStatus::FINISHED && (frameCount - 1) % 120 == 0))) ||
+			(workspace.m_Tour.m_Status == editor::TourStatus::FINISHED && (frameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0))) ||
 			workspace.m_IsQuitRequested || (targetFrameCount > 0 && frameCount >= targetFrameCount) ||
 			(options.m_IsSelfTest && (selftest.m_IsDone || (options.m_SelfTestFramePrefix && hasScreenshotFailed))))
 		{

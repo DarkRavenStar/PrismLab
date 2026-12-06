@@ -24,7 +24,7 @@ This page summarises the rules and says what enforces each.
 | field order | completion in declaration order offering only later fields, plus safe reorder on save, plus a command that updates every initializer when a struct's declaration order changes | Code Formatter extension (and its `reorder-initializers` command line) |
 | file header | short: path and one-line summary | review |
 
-Layout produced by the project `.clang-format`:
+Layout produced by the project `tools/CodeFormat` (`.codeformat`) and `.clang-format`:
 
 ```cpp
 Texture shadowMap = createTexture(

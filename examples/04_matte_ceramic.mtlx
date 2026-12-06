@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<materialx version="1.39" colorspace="lin_rec709">
+  <constant name="clay_tint" type="color3" xpos="1.2" ypos="0.5">
+    <input name="value" type="color3" value="0.82, 0.78, 0.71" />
+  </constant>
+  <open_pbr_surface name="SR_matte_ceramic" type="surfaceshader" xpos="3.2" ypos="0.5">
+    <input name="base_color" type="color3" nodename="clay_tint" />
+    <input name="base_metalness" type="float" value="0.0" />
+    <input name="specular_roughness" type="float" value="0.55" />
+    <input name="specular_ior" type="float" value="1.52" />
+    <input name="coat_weight" type="float" value="0.35" />
+    <input name="coat_roughness" type="float" value="0.12" />
+    <input name="geometry_opacity" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="M_matte_ceramic" type="material" xpos="5.0" ypos="0.5">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_matte_ceramic" />
+  </surfacematerial>
+</materialx>

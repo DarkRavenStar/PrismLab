@@ -130,7 +130,12 @@ namespace
 		desc.m_Allocator = { .m_Context = nullptr, .m_Functions = &TEST_ALLOCATOR_FUNCTIONS };
 		StartCounting();
 		jobs::CreateJobSystem(system, desc);
+#if defined(_WIN32)
 		const u32 threadCount = system.m_WorkerThreadCount + system.m_BlockingThreadCount;
+#else
+		// Non-Windows workers use pthread_create directly (no global operator new); only blocking threads use std::thread.
+		const u32 threadCount = system.m_BlockingThreadCount;
+#endif
 		jobs::DestroyJobSystem(system);
 		const u64 count = StopCounting();
 		const u64 expected = allocationsPerThread * threadCount;

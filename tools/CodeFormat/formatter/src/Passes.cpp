@@ -268,7 +268,7 @@ enum class TailKind
 // After the closing ')': what follows? Qualifiers (`const`, `noexcept(...)`, `override`, `final`, `volatile`), a requires-clause,
 // a trailing return type and an unknown word (an attribute macro) are skipped to the first `{` or `:` (constructor initializer
 // list), which makes it a definition, or to a `;` or a `= 0` / `= default` / `= delete`, which makes it a declaration.
-// A comma inside `<...>` (a template argument list in the trailing type or the requires-clause) does not end the scan (F1, check).
+// A comma inside `<...>` (a template argument list in the trailing type or the requires-clause) does not end the scan.
 TailKind ClassifyTail(const SourceText& source, const TokenTable& tokens, u32 close)
 {
     u32 next = close + 1;
@@ -309,7 +309,7 @@ TailKind ClassifyTail(const SourceText& source, const TokenTable& tokens, u32 cl
         {
             return ClassifyTail(source, tokens, last);
         }
-        // Attribute macros (`) & ATTR {`, `) & ATTR(x) {`, N1 of the tooling review of 78a340d) count only when `{` comes right
+        // Attribute macros (`) & ATTR {`, `) & ATTR(x) {`) count only when `{` comes right
         // after them: words, `::`, balanced `(...)` after a word and attribute specifiers `[[...]]` (N4 of the review of
         // 86ef1f4). Anything else is an expression (`F(a) & mask;`, and the ternary `F(a) & y ? b : c;` whose `:` is not an
         // initializer list) and stays OTHER.
@@ -787,7 +787,7 @@ void ParenOwnLinePass(
         if (options.m_ParenOwnLineMinArguments > 0 && tokens.m_Lines[i + 1] == tokens.m_Lines[i] &&
             tokens.m_Lines[close] > tokens.m_Lines[i] && tokens.m_EndLines[close - 1] >= tokens.m_Lines[close])
         {
-            AddAlignedCallEdits(source, tokens, i, close, options, edits);  // clang-format's aligned layout (R7)
+            AddAlignedCallEdits(source, tokens, i, close, options, edits);  // clang-format's aligned layout
             continue;
         }
         if (tokens.m_Lines[i + 1] <= tokens.m_Lines[i] || tokens.m_EndLines[close - 1] >= tokens.m_Lines[close])
@@ -801,7 +801,7 @@ void ParenOwnLinePass(
         if (options.m_ParenOwnLineMinArguments > 0 &&
             (CountTopLevelItems(source, tokens, i, close) < options.m_ParenOwnLineMinArguments || FitsJoined(source, tokens, i, close, options)))
         {
-            continue;  // a short list, or one the author broke that fits the column limit, keeps its layout (R7)
+            continue;  // a short list, or one the author broke that fits the column limit, keeps its layout
         }
         if (options.m_ParenOwnLineMode == ParenOwnLineMode::CALLS && IsDeclaration(source, tokens, i, close))
         {

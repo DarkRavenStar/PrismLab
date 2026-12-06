@@ -311,18 +311,25 @@ ctest --preset msvc
 
 ## Environment variables
 
-| Variable | Read by | Meaning |
-|---|---|---|
-| `PRISMLAB_DXC` | `compile_shaders.py`, the editor | path of `dxc` |
-| `PRISMLAB_DXIL_DIR` | the editor | folder with `dxil.dll` (else `%WindowsSdkDir%` and `%ProgramFiles(x86)%\Windows Kits\10`) |
-| `VULKAN_SDK` | `compile_shaders.py`, `check.py`, the editor, CMake | DXC and `spirv-val` |
-| `MINGW_ROOT`, `LLVM_ROOT`, `ZIG_ROOT`, `CCACHE` | `toolchains.py` | where MinGW GCC, LLVM, zig and ccache are |
-| `PRISMLAB_WSL_DISTRO` | `toolchains.py` | WSL distribution for the Linux presets |
-| `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `ANDROID_NDK_HOME`, `JAVA_HOME`, `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` | `android.py`, `toolchains.py` | Android SDK, NDK, JDK, emulator images, Gradle cache |
-| `OHOS_SDK_NATIVE` | `toolchains.py` | the OpenHarmony SDK's `native` folder |
-| `PRISMLAB_HOST_METAGEN` | the cross presets | the host `metagen` (set by `toolchains.py`) |
-| `PRISMLAB_VULKAN_VALIDATION` | the renderer | `1` turns on the Vulkan validation layers |
-| `PRISMLAB_REF_<NAME>` | `deps.py` | local reference clone of a dependency |
+Variables follow two conventions so PrismLab never pollutes global OS settings:
+
+- **Global SDK variables** (standard industry variables set by SDK installers, shared across projects):
+  - `VULKAN_SDK`: Vulkan SDK root (DXC and `spirv-val`)
+  - `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `ANDROID_NDK_HOME`, `JAVA_HOME`, `ANDROID_AVD_HOME`, `GRADLE_USER_HOME`: Android SDK, NDK, JDK, emulator images, and Gradle cache
+  - `OHOS_SDK_NATIVE`: OpenHarmony SDK `native` folder
+- **PrismLab-scoped variables** (prefixed `PRISMLAB_*`, optional per-repo overrides):
+  - `PRISMLAB_DXC`: explicit path to `dxc`
+  - `PRISMLAB_DXIL_DIR`: folder containing `dxil.dll` (otherwise discovered from Windows Kits)
+  - `PRISMLAB_WSL_DISTRO`: WSL distribution for Linux presets
+  - `PRISMLAB_HOST_METAGEN`: host `metagen` binary for cross-compilation presets
+  - `PRISMLAB_VULKAN_VALIDATION`: `1` enables Vulkan validation layers
+  - `PRISMLAB_REF_<NAME>`: local reference clone of a submodule dependency
+- **Optional toolchain roots** (read by `tools/toolchains.py` when not on `PATH`):
+  - `MINGW_ROOT`, `LLVM_ROOT`, `ZIG_ROOT`, `CCACHE`
+
+All of these can be set locally per checkout in a gitignored `CMakeUserPresets.json` without modifying global system environment variables.
+
+> **Headless Windows Ninja note:** If you invoke Ninja presets (`msvc`, `clang-cl`, `clang`) from a non-Developer PowerShell, `tools\vsdev.cmd <command>` loads `vcvars64.bat` for that single command. Standard `cmake -B build` (Visual Studio generator) and IDE presets do not need it.
 
 ## What a build produces
 

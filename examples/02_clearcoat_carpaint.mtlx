@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<materialx version="1.39" colorspace="lin_rec709">
+  <constant name="paint_base" type="color3" xpos="1.2" ypos="0.5">
+    <input name="value" type="color3" value="0.04, 0.14, 0.48" />
+  </constant>
+  <open_pbr_surface name="SR_carpaint" type="surfaceshader" xpos="3.2" ypos="0.5">
+    <input name="base_color" type="color3" nodename="paint_base" />
+    <input name="base_metalness" type="float" value="0.85" />
+    <input name="specular_roughness" type="float" value="0.32" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="coat_weight" type="float" value="1.0" />
+    <input name="coat_roughness" type="float" value="0.04" />
+    <input name="geometry_opacity" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="M_carpaint" type="material" xpos="5.0" ypos="0.5">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_carpaint" />
+  </surfacematerial>
+</materialx>

@@ -253,7 +253,7 @@ A command's menu item and palette entry are separate interaction paths. Unless a
 - [ ] Palette `File: Save document` (Ctrl+S): none
 - [ ] Palette `File: Save document as...` (Ctrl+Shift+S): none
 
-## Dynamic and non-literal controls
+## Runtime-generated menus and inspector controls
 
 - [ ] File > Autosave: Off, Every minute, Every 2 minutes, Every 5 minutes, Every 10 minutes: none
 - [x] File > Open recent, each path: `ARecentPathWithTwoHashSignsIsShownWholeAndCanBeChosen` (path menu item interaction).

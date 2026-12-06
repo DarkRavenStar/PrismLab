@@ -2827,7 +2827,7 @@ namespace editor
 				}
 				ui::ItemTooltip("Start the tour in a fresh document and drop the unsaved changes.");
 				ImGui::SameLine();
-				if (ImGui::Button("Cancel"))
+				if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 				{
 					AnswerSaveDecision(run, false);
 					ImGui::CloseCurrentPopup();
@@ -3154,6 +3154,12 @@ namespace editor
 			else if (isDiscardPressed)
 			{
 				DiscardRecoveryOffer(workspace);
+				ImGui::CloseCurrentPopup();
+			}
+			else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+			{
+				// Dismiss for this session; keep the recovery record for the next launch.
+				workspace.m_Autosave.m_RecoveryOffers.erase(workspace.m_Autosave.m_RecoveryOffers.begin());
 				ImGui::CloseCurrentPopup();
 			}
 

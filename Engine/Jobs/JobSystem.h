@@ -328,7 +328,12 @@ namespace jobs
 		JobSystem(const JobSystem&) = delete;
 		JobSystem& operator=(const JobSystem&) = delete;
 
-		std::thread* m_WorkerThreads = nullptr; // [m_WorkerThreadCount] worker thread rows
+#if defined(_WIN32)
+		std::thread* m_WorkerThreads = nullptr;
+#else
+		struct WorkerThread* m_WorkerThreads = nullptr;
+#endif
+		// The worker table contains m_WorkerThreadCount rows.
 		u32 m_WorkerThreadCount = 0;
 		// m_Queues and m_ThreadStats hold m_QueueCount + 1 rows each: the main thread, every worker, and one extra queue that
 		// only CHASE_LEV_DEQUE mode uses (for threads that are neither the creator nor a worker).

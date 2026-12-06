@@ -563,7 +563,7 @@ void BlankBetweenBlocksPass(const SourceText& source, const TokenTable& tokens, 
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// constructor-empty-body (R2)
+// constructor-empty-body
 // ---------------------------------------------------------------------------------------------------------------------
 namespace
 {
@@ -703,7 +703,7 @@ void ConstructorEmptyBodyPass(const SourceText& source, const TokenTable& tokens
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// token-paste-spaces (R9)
+// token-paste-spaces
 // ---------------------------------------------------------------------------------------------------------------------
 namespace
 {
@@ -1799,7 +1799,7 @@ static bool IsDigitSeparator(std::string_view line, std::size_t at)
 // The closing `quote` of a literal on `line`, searched from `from`; npos when the line ends first. The `\` at `lastText` of
 // a line that ends in a backslash is the line splice, not an escape; when the backslash before it is left unpaired
 // (`"abc\\` + newline), it escapes the next line's first character after splicing, which `escapeFirst` reports (N2 of the
-// tooling review of 921b8b4).
+// review of 921b8b4).
 static std::size_t FindClosingQuote(std::string_view line, std::size_t from, char quote, std::size_t lastText, bool endsInBackslash,
                                     bool& escapeFirst)
 {
@@ -1840,7 +1840,7 @@ std::string DetectIndentUnit(const SourceText& source)
     bool inDirective = false;  // the previous line was a preprocessor line ending in `\`
     bool inLineComment = false;  // the previous line was a `//` comment ending in `\` (V2 of the 1edb473 review)
     std::string rawEnd;  // `)delim"` while inside a raw string literal, else empty
-    char openQuote = '\0';  // the quote of a string or character literal continued with `\` onto the next line (N2)
+    char openQuote = '\0';  // the quote of a string or character literal continued with `\` onto the next line
     bool escapeFirst = false;  // `"abc\\` + splice: the backslash left after splicing escapes the next line's first character
     for (std::size_t at = 0; at < text.size();)
     {
@@ -1853,7 +1853,7 @@ std::string DetectIndentUnit(const SourceText& source)
         const std::size_t firstText = line.find_first_not_of(" \t\r");
         const bool startsInComment = inBlockComment || !rawEnd.empty() || inLineComment || openQuote != '\0';
         const bool startsInside = startsInComment || inDirective;
-        // A `#` inside a comment or a literal is not a directive (side note of the tooling review of 78a340d).
+        // A `#` inside a comment or a literal is not a directive.
         const bool isDirective = inDirective || (!startsInComment && firstText != std::string_view::npos && line[firstText] == '#');
         const std::size_t lastText = line.find_last_not_of(" \t\r");
         const bool endsInBackslash = lastText != std::string_view::npos && line[lastText] == '\\';
@@ -1925,7 +1925,7 @@ std::string DetectIndentUnit(const SourceText& source)
                 const std::size_t close = FindClosingQuote(line, k + 1, c, lastText, endsInBackslash, escapeFirst);
                 if (close == std::string_view::npos)
                 {
-                    openQuote = endsInBackslash ? c : '\0';  // `"text \` goes on to the next line (N2)
+                    openQuote = endsInBackslash ? c : '\0';  // `"text \` goes on to the next line
                     break;
                 }
                 k = close;
@@ -1933,7 +1933,7 @@ std::string DetectIndentUnit(const SourceText& source)
         }
         openQuote = endsInBackslash ? openQuote : '\0';  // an unclosed literal ends with its line
         escapeFirst = escapeFirst && openQuote != '\0';
-        inLineComment = hasLineComment && endsInBackslash;  // `// text \` continues the comment on the next line (V2)
+        inLineComment = hasLineComment && endsInBackslash;  // `// text \` continues the comment on the next line
         // A line starting with `*` counts: inside a block comment `startsInside` already excludes it, outside it is a dereference.
         const bool isNotCode = startsInside || (firstText != std::string_view::npos &&
                                                 (line[firstText] == '#' || line.substr(firstText, 2) == "//" ||
@@ -2057,7 +2057,7 @@ void AssignmentRhsOwnLinePass(
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// trailing-comment-above (R10)
+// trailing-comment-above
 // ---------------------------------------------------------------------------------------------------------------------
 namespace
 {
@@ -2100,9 +2100,8 @@ std::string_view JoinedGap(char before, char after)
 }
 
 // A statement whose trailing `//` comment makes it longer than the column limit: the comment moves to its own line above the
-// statement, at the statement's indentation, and a statement clang-format wrapped joins back onto one line when it fits (R10,
-// 2026-11-26). Not touched: a comment alone on its line, `/* */` comments, comments inside the statement, statements with
-// braces (lambdas, lists), a braceless `if` / `else` / `for` / `while` with its body on the next line (K4), a statement that
+// statement, at the statement's indentation, and a statement clang-format wrapped joins back onto one line when it fits. Not touched: a comment alone on its line, `/* */` comments, comments inside the statement, statements with
+// braces (lambdas, lists), a braceless `if` / `else` / `for` / `while` with its body on the next line, a statement that
 // does not fit one line even without the comment, and anything inside a macro.
 void TrailingCommentAbovePass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions& options)
 {

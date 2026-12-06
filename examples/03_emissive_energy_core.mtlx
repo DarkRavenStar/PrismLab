@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<materialx version="1.39" colorspace="lin_rec709">
+  <constant name="core_albedo" type="color3" xpos="1.0" ypos="0.3">
+    <input name="value" type="color3" value="0.08, 0.10, 0.14" />
+  </constant>
+  <constant name="glow_color" type="color3" xpos="1.0" ypos="1.6">
+    <input name="value" type="color3" value="0.20, 0.75, 1.0" />
+  </constant>
+  <open_pbr_surface name="SR_energy_core" type="surfaceshader" xpos="3.2" ypos="0.6">
+    <input name="base_color" type="color3" nodename="core_albedo" />
+    <input name="base_metalness" type="float" value="0.8" />
+    <input name="specular_roughness" type="float" value="0.18" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="emission_luminance" type="float" value="6.0" />
+    <input name="emission_color" type="color3" nodename="glow_color" />
+    <input name="geometry_opacity" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="M_energy_core" type="material" xpos="5.0" ypos="0.6">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_energy_core" />
+  </surfacematerial>
+</materialx>
