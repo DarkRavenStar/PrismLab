@@ -1,6 +1,6 @@
 // tools/metagen/src/ParseHeader.cpp
 // Parses META_STRUCT / META_ENUM / META_PROPERTY macro tags and //[[meta::struct|enum|property[.Name = value]]] comment
-// tags in C++ headers (reference engine style: the tag stands on its own line ABOVE the declaration). Only the tagged declarations are understood; everything else is walked over with brace
+// tags in C++ headers (the tag stands on its own line ABOVE the declaration). Only the tagged declarations are understood; everything else is walked over with brace
 // tracking so namespaces are known. Anything the parser cannot represent exactly is an error with a line number,
 // never a silent guess.
 #include <cstring>

@@ -8,7 +8,7 @@ Numbers:
 
 ## Design
 
-### Tags (reference engine style)
+### Tags
 
 ```cpp
 META_STRUCT(component, inspect)          // own line, above the declaration

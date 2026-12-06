@@ -1,0 +1,29 @@
+# .codeformat - CodeFormat rules applied after clang-format (.clang-format beside this file).
+# The rules R1 to R10 of the style sheet; every key below says which rule it is.
+Version: 1
+ClangFormat: .clang-format
+MaxRounds: 4
+ColumnLimit: 120                    # R7 and R10; measures lines for ParenOwnLineMinArguments and TrailingCommentAbove (keep equal to .clang-format)
+TabWidth: 4                         # R10; columns a tab counts for when measuring
+ParenOwnLine: CallsAndDeclarations  # R7; Calls | CallsAndDeclarations | Off
+ParenOwnLineMinArguments: 5         # R7; '(' on its own line only for 5 or more arguments or parameters past ColumnLimit
+TrailingComma: true
+BraceOwnLine: true
+ExpandInitializer:                  # a section with MinFields, MatrixSize or NestedLists true switches the pass on; Enabled: false switches it off
+  Enabled: true
+  MinFields: 3
+  MatrixSize: 4
+  NestedLists: true                 # R6; a list that has a braced list as an element is one element per line
+RequiresBraceOwnLine: true          # R1; braces of a requires-expression on their own lines, one-line bodies too
+ConstructorEmptyBody: true          # R2; two or more initializers: { and } on two lines; one initializer: ' {}'
+OneOperandPerLine: [ "&&", "||", "+" ]  # R3; operators of a chain the author wrote one operand per line; needs KeepAuthorBreaks
+KeepAuthorBreaks: true              # R3 and R8; keep the author's chains, ternaries, method chains, one-line lambdas and plain-value lists
+                                    # R8's tab on the continuation line comes from .clang-format, not from here: UseTab AlignWithSpaces
+                                    # (the shared style) gives a tab, UseTab Never (templates/.clang-format, PrismLab) gives 4 spaces
+AssignmentRhsOwnLine: false         # R4: no enforcement
+TemplateArgsOwnLine: true           # R5; a wrapped template list: Name / < / one argument per line / >
+TokenPasteSpaces: true              # R9; 'left ## right'
+TrailingCommentAbove: true          # R10; an over-long trailing // comment moves above its statement
+BlankLineGroups:
+  AroundMultiLineStatements: false  # not on the sheet
+BlankBetweenBlocks: false

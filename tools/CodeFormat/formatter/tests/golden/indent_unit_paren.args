@@ -1,0 +1,4 @@
+passes paren-own-line
+paren_mode Calls
+paren_min_args 5
+column_limit 20

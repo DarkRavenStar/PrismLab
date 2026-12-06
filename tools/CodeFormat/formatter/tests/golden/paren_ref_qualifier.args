@@ -1,0 +1,3 @@
+passes paren-own-line
+paren_min_args 5
+column_limit 20

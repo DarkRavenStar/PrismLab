@@ -1,0 +1,18 @@
+# Replace the 'Includes grouped' block of .clang-format with this to get six include groups on save.
+# Verified 2026-11-22 on a shuffled sample: own header, std, system, third-party, same-folder, project. It cannot turn <x/y.h> into "x/y.h".
+# Includes: six groups. Priority 0 = the file's own header (IncludeIsMainRegex),
+# 1 std <lowercase>, 2 other <...>, 3 third-party "..." (listed by prefix), 4 same-folder "Name.h", 5 project "dir/Name.h".
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup
+IncludeIsMainRegex: '$'
+IncludeCategories:
+  - Regex: '^<[a-z0-9_]+>$'
+    Priority: 1
+  - Regex: '^<.*>$'
+    Priority: 2
+  - Regex: '^"(doctest/|tracy/|mimalloc\.h|xxhash\.h)'
+    Priority: 3
+  - Regex: '^"[^/]+"$'
+    Priority: 4
+  - Regex: '^".+/.+"$'
+    Priority: 5

@@ -68,10 +68,18 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
   `tinyexr.h` also embeds miniz v1.15 by Rich Geldreich (public domain, the notice is in the header), which the EXR reader compiles.
 - The material node names follow the OpenPBR parameter names (https://academysoftwarefoundation.github.io/OpenPBR/); no OpenPBR source code is included.
 
-## Sample models and screenshots
+## Bundled showcase assets and sample models
 
-No glTF model is stored in the repository.
-The tests and the render tool read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (the `Models` folder; row `gltf_samples` of the untracked `deps.local.tsv`, or the environment variable `PRISMLAB_GLTF_SAMPLES`); nothing is downloaded by a build or test.
+Four compact **CC0 1.0 Public Domain** showcase assets are bundled in `assets/` so fresh clones can load real PBR models and studio IBL immediately without extra downloads:
+
+| Asset | Source | Licence | Credit |
+|---|---|---|---|
+| `assets/studio.exr` | [Blender studio lights](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/studiolights/world/studio.exr) | CC0 1.0 | Public domain studio environment map from Blender |
+| `assets/ClearCoatCarPaint.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ClearCoatCarPaint) | CC0 1.0 | Public domain |
+| `assets/ToyCar.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar) | CC0 1.0 | Public domain |
+| `assets/FlightHelmet_1k.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/FlightHelmet) | CC0 1.0 | Public domain; model by Gary Hsu, repacked with 1024x1024 textures |
+
+Additional optional tests read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (the `Models` folder; row `gltf_samples` of the untracked `deps.local.tsv`, or the environment variable `PRISMLAB_GLTF_SAMPLES`); nothing is downloaded by a build or test.
 The licences below are the ones in each model's `LICENSE.md` and `README.md` in that repository (checked at commit [e72fc5d](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models), 2026-11-23).
 Renders of Avocado, BoomBox, FlightHelmet and WaterBottle appear in `docs/screenshots` and in the READMEs, so these four are credited here.
 

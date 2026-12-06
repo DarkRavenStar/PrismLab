@@ -119,12 +119,9 @@ python -I tools/deps.py status
 
 `deps.py status` prints one line per dependency, ending in `ok`, `ok (dirty)`, `MISSING (run init)` or `DIFFERENT <commit> != pin <commit>`; the last two make it exit 1.
 In a clone made without `--recursive`, run `git submodule update --init` or `python -I tools/deps.py init`.
-The pins of all six submodules are listed in [deps.tsv](../deps.tsv): `thirdparty/sdl`, `thirdparty/imgui`, `thirdparty/doctest`, `thirdparty/mimalloc`, `thirdparty/glslang` and `tools/CodeFormat`.
+The pins of all five external submodules are listed in [deps.tsv](../deps.tsv): `thirdparty/sdl`, `thirdparty/imgui`, `thirdparty/doctest`, `thirdparty/mimalloc`, and `thirdparty/glslang`.
 
-The formatter is the submodule `tools/CodeFormat`.
-The editor extension is in that submodule too, in `tools/CodeFormat/vscode`.
-Its URL in `.gitmodules` is a folder on the authors' PC (`<tools>/CodeFormat`), so on another machine it cannot be cloned from there: point `PRISMLAB_REF_CODEFORMAT` at your own clone, if you have one, and run `python -I tools/deps.py init codeformat`.
-The build and the tests do not need it.
+The project's C++ formatter lives directly in `tools/CodeFormat` (no separate submodule required).
 
 `deps.py init` can copy the objects from local reference clones instead of the network.
 Name them in the untracked file `deps.local.tsv` (lines `name<TAB>folder`) or in the environment variable `PRISMLAB_REF_<NAME>`, for example `PRISMLAB_REF_SDL`.

@@ -1,0 +1,6 @@
+﻿namespace engine
+{
+void F()
+{
+}
+}
