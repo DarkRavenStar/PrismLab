@@ -88,8 +88,8 @@ namespace render
 	// The bundled studio environment: a CC0 equirectangular OpenEXR, the default showcase lighting of the viewer and of the render
 	// tool; the procedural sky stays the fallback when no file can be found or read. Two paths relative to the repository root:
 	// the lossless ZIP re-encode next to the renderer (Source/Render/Environments/README.md), and the DWAB compressed original in
-	// assets/, which the vendored tinyexr cannot read; it works once that file is re-encoded in place.
-	constexpr const char* STUDIO_ENVIRONMENT_PATHS[] = { "Source/Render/Environments/studio.exr", "assets/studio.exr" };
+	// Assets/, which the vendored tinyexr cannot read; it works once that file is re-encoded in place.
+	constexpr const char* STUDIO_ENVIRONMENT_PATHS[] = { "Source/Render/Environments/studio.exr", "Assets/studio.exr" };
 
 	// Looks for a studio environment file in `startDirectory` (the current directory when null) and its parents, so a program
 	// started from the repository, from a build folder inside it or from next to the assets finds it. The first path of

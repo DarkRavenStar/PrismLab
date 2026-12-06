@@ -6,7 +6,7 @@
 //   --viewer grid|model.gltf|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size N] --screenshot out.png
 //                                           PBR model viewer: a model lit by an environment (image based lighting)
 //   --viewer-golden golden.png [--write]    the viewer's golden image: the built-in material grid in the procedural sky
-//   --viewer-studio-golden golden.png [--write]   the material grid in assets/studio.exr with HDR bloom
+//   --viewer-studio-golden golden.png [--write]   the material grid in Assets/studio.exr with HDR bloom
 //   --ibl-bench [--env studio|sky|file]   bakes the environment on one thread and on the job system: both times, bytes compared
 //   --viewer ... [--env studio|sky|file] [--bloom on|off] [--bloom-intensity f] [--exposure f] [--distance-scale f] [--ibl-size n]
 //   --viewer-lights-golden golden.png [--write]   the lit grid (ground, cube) with the sky's sun as a shadow-casting light
@@ -29,7 +29,7 @@
 // compiled shaders. --caps prints the backend, the device and every tier with its state.
 // --stdout-file PATH                    write the output to PATH and end it with EXIT=<code> (an Android app has no console)
 // --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
-//                                         so a run on a device can be pulled and looked at (tools/android.py render)
+//                                         so a run on a device can be pulled and looked at (Tools/android.py render)
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -46,7 +46,7 @@
 #include "GpuTestSupport.h"
 #ifdef __ANDROID__
 // On Android this file is the SDL main library of a render-only APK: SDL_main.h turns main() into SDL_main(), which SDL's
-// Java host calls (tools/android.py render). SDL needs that Java VM; a plain executable cannot use SDL on Android.
+// Java host calls (Tools/android.py render). SDL needs that Java VM; a plain executable cannot use SDL on Android.
 #include "SDL3/SDL_main.h"
 #elif defined(__OHOS__)
 // A plain OpenHarmony executable (run through hdc shell) has no app entry point; SDL is told that main() is ready.
@@ -107,7 +107,7 @@ namespace
 		u32 m_ParticleCount = 0; // --particles N: a GPU particle fountain in the stress scene
 		const char* m_Models = nullptr; // --models a.glb,b.glb: the stress scene made of these models (showcase)
 		bool m_WasMeshesSpecified = false;
-		const char* m_Environment = "studio"; // --env: "studio" (the bundled assets/studio.exr), "sky" or a .hdr / .exr file
+		const char* m_Environment = "studio"; // --env: "studio" (the bundled Assets/studio.exr), "sky" or a .hdr / .exr file
 		const char* m_ViewerStudioGoldenPath = nullptr; // --viewer-studio-golden
 		bool m_IsBloomEnabled = true; // --bloom on|off (the golden runs of the older scenes keep it off)
 		f32 m_BloomIntensity = -1.0f; // --bloom-intensity; negative = the viewer's default
@@ -731,7 +731,7 @@ namespace
 	constexpr u32 GOLDEN_CUBE_SIZE = 128; // what the golden runs have always used
 	constexpr u32 SKY_CUBE_SIZE = 256;
 
-	// The environment named on the command line as an equirectangular source cube: "sky", "studio" (assets/studio.exr, the sky when
+	// The environment named on the command line as an equirectangular source cube: "sky", "studio" (Assets/studio.exr, the sky when
 	// the file is not found) or a Radiance .hdr / OpenEXR file.
 	bool BuildEnvironmentCube(
 		const char* name,

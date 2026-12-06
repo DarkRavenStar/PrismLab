@@ -228,7 +228,7 @@ TEST_CASE("MaterialXDocumentReadsWritesAndRejects")
 	std::string written;
 	REQUIRE(mtlx::WriteDocument(document, written, report));
 	// & and " are escaped; < and > are written as they are: MaterialX patches its pugixml to allow angle brackets in
-	// attribute values (thirdparty/materialx/source/MaterialXFormat/External/PugiXML/pugixml.cpp, text_output_escaped).
+	// attribute values (ThirdParty/materialx/source/MaterialXFormat/External/PugiXML/pugixml.cpp, text_output_escaped).
 	CHECK_MESSAGE(written.find("doc=\"1 &amp; 2 <> A&quot;\"") != std::string::npos, written.c_str());
 	mtlx::Document again;
 	REQUIRE(mtlx::ReadDocument(written, again, report));

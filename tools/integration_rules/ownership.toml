@@ -1,7 +1,0 @@
-# The application owns the one registry; there is no process-wide reflection registry.
-[[rule]]
-name = "no-global-registry"
-pattern = "GlobalRegistry"
-paths = ["Source/*", "Engine/*", "tests/*", "tools/*"]
-exclude = ["Engine/Reflect/Tests/*", "tools/check_integration.py"]
-message = "no process-wide registry: take a reflect::Registry (or app::EngineContext) from the application"

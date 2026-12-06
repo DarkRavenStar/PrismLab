@@ -17,7 +17,7 @@
 //             checker, fresnel, surface, output) and [our socket: MaterialX name] lists. A node without `mtlx` is not exported.
 // Names of the surface inputs follow OpenPBR (base_color, base_metalness, specular_roughness, ...).
 
-// The record schema (metagen, tools/metagen/src/TypedRecords.cpp): each @node below becomes one material::NodeRecord row
+// The record schema (metagen, Tools/metagen/src/TypedRecords.cpp): each @node below becomes one material::NodeRecord row
 // (Source/Material/NodeRecord.h) in the generated file, so nothing parses these records as text at start-up.
 // Words that name an enumerator (op, attr, cpu, mtlx_form, socket types) are written in any case and become Q::UPPERCASE:
 // a misspelt one is a C++ compile error. The members follow the order of NodeRecord.

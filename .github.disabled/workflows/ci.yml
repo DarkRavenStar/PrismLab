@@ -1,6 +1,6 @@
 # .github.disabled/workflows/ci.yml
 # Disabled CI workflow (rename .github.disabled to .github to run it): the Windows msvc and window (MinGW GCC) trees and Linux gcc and clang.
-# Every job is `python tools/check.py --compilers <preset>`; warnings are errors in all presets.
+# Every job is `python Tools/check.py --compilers <preset>`; warnings are errors in all presets.
 name: ci
 
 on:
@@ -26,7 +26,7 @@ jobs:
         run: choco install ninja ccache --no-progress -y
       - name: Check
         shell: bash
-        run: python -I tools/check.py --compilers ${{ matrix.compiler }}
+        run: python -I Tools/check.py --compilers ${{ matrix.compiler }}
 
   linux:
     runs-on: ubuntu-latest
@@ -45,4 +45,4 @@ jobs:
             libxi-dev libxss-dev libxfixes-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev \
             libasound2-dev libpulse-dev libdrm-dev libgbm-dev libudev-dev
       - name: Check
-        run: python3 -I tools/check.py --compilers ${{ matrix.compiler }}
+        run: python3 -I Tools/check.py --compilers ${{ matrix.compiler }}

@@ -1,5 +1,5 @@
 // Source/Render/Tangents.h
-// Tangent generation with MikkTSpace (thirdparty/mikktspace, zlib licence): the tangent basis glTF requires normal maps to be
+// Tangent generation with MikkTSpace (ThirdParty/mikktspace, zlib licence): the tangent basis glTF requires normal maps to be
 // authored against (the specification says to use MikkTSpace when a file has no tangents). Host-free, tested on every compiler.
 // How it fits the engine rules:
 //   - Data: tangents are one more per-vertex array of the primitive (ModelPrimitive::m_Tangents, four floats: xyz and the

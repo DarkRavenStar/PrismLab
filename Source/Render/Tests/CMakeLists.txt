@@ -7,7 +7,7 @@ if(PRISMLAB_BUILD_TESTS)
     engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GltfMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IblTests.cpp LightTests.cpp MaterialTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Shaders")
     # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
-    if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # cmake/Sanitizers.cmake
+    if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # Cmake/Sanitizers.cmake
         engine_add_tests(prismlab_render_draw_list_allocation_tests SOURCES ViewerDrawListAllocationTests.cpp LIBS prismlab::render_core)
     endif()
 

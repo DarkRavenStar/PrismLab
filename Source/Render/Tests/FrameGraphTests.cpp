@@ -132,7 +132,7 @@ namespace
 	}
 } // namespace
 
-// Not under ThreadSanitizer, whose runtime defines these (cmake/Sanitizers.cmake); the test that counts is left out too.
+// Not under ThreadSanitizer, whose runtime defines these (Cmake/Sanitizers.cmake); the test that counts is left out too.
 #if !defined(PRISMLAB_THREAD_SANITIZER_BUILD)
 // Replacement global allocation functions (the whole test executable): count, then allocate. The default alignment goes through
 // the same path so one release function matches every form.

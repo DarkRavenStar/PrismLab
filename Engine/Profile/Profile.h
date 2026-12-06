@@ -2,7 +2,7 @@
 // PROFILE_ZONE / PROFILE_FRAME / PROFILE_PLOT: the profiler API of the engine and the app.
 //
 // Two receivers sit behind the macros:
-//   - Tracy (https://github.com/wolfpld/tracy, vendored in thirdparty/tracy), the profiler you look at: a timeline of
+//   - Tracy (https://github.com/wolfpld/tracy, vendored in ThirdParty/tracy), the profiler you look at: a timeline of
 //     every thread, frames, plots, live or saved to a .tracy file. Built in by default (CMake ENGINE_PROFILER=tracy),
 //     idle until StartProfiler(), and even then it records only while a Tracy viewer or tracy-capture is connected.
 //   - Zone statistics, our own small recorder for what Tracy cannot do inside the process: a per-name duration table

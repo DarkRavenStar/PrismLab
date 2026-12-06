@@ -1,5 +1,5 @@
 // Source/Material/MaterialXDocument.h
-// The boundary between PrismLab and the MaterialX library (thirdparty/materialx, MaterialXCore and MaterialXFormat 1.39.5).
+// The boundary between PrismLab and the MaterialX library (ThirdParty/materialx, MaterialXCore and MaterialXFormat 1.39.5).
 // A .mtlx file is read by the library into its own document, upgraded to the current MaterialX version and validated
 // against the standard definitions (libraries/stdlib/stdlib_defs.mtlx, compiled in),
 // then copied into the plain element table below; the importer and exporter (MaterialXImport.cpp, MaterialXExport.cpp)

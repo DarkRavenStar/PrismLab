@@ -156,7 +156,7 @@ material::ShaderServiceDestroy(service);
 ## MaterialX (.mtlx) import and export
 
 [MaterialX.h](MaterialX.h) reads and writes MaterialX 1.39 documents.
-The file format itself is handled by the official MaterialX library (MaterialXCore and MaterialXFormat 1.39.5, vendored in `thirdparty/materialx`); the node mapping is ours.
+The file format itself is handled by the official MaterialX library (MaterialXCore and MaterialXFormat 1.39.5, vendored in `ThirdParty/materialx`); the node mapping is ours.
 
 - [MaterialXDocument.h](MaterialXDocument.h) is the only place that calls the library.
   The library parses the XML (with the pugixml it carries), upgrades older MaterialX versions to 1.39, validates the document and writes the text.

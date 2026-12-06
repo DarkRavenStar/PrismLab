@@ -5,7 +5,7 @@ Code says what to time with three macros; two receivers sit behind them.
 
 - [Tracy](https://github.com/wolfpld/tracy) is the profiler you look at.
   It shows a timeline of every thread with its zones, the frames, and the plots, live while the program runs or from a saved `.tracy` file.
-  It is compiled in by default and vendored in [thirdparty/tracy](../../thirdparty/tracy).
+  It is compiled in by default and vendored in [ThirdParty/tracy](../../thirdparty/tracy).
 - Zone statistics are our own small recorder for the one thing Tracy cannot do inside the process.
   A test or a benchmark asks "how long did each job take" and gets a table back: count, total, minimum, median, 99th percentile and maximum per zone name.
   Tracy keeps its data in a separate viewer process reached over a socket, so it cannot answer that from inside the program.
@@ -114,4 +114,4 @@ Both exist only while Tracy is started.
 `native` builds no Tracy: zones and plots reach the system tracer (ATrace on Android, HiTrace on HarmonyOS, PIX on Windows when enabled) and the zone statistics.
 HarmonyOS always builds `native` when `tracy` is asked for, because Tracy 0.14.1 does not compile against its C library (musl lacks `pthread_setcancelstate` and `program_invocation_name`).
 `off` defines `PROFILE_DISABLE`: every macro compiles to nothing and the Tracy client is not built; the zone statistics functions remain.
-`ENGINE_TRACY_DIR` names the Tracy folder (default `thirdparty/tracy` beside the engine).
+`ENGINE_TRACY_DIR` names the Tracy folder (default `ThirdParty/tracy` beside the engine).

@@ -5,7 +5,7 @@
 # Cases (each one configures NoMetagen/ in its own folder under WORK):
 #   cross     a cross build to another OS without METAGEN_EXECUTABLE
 #   missing   METAGEN_EXECUTABLE names a file that does not exist
-#   nosource  a native build whose tools/metagen folder is not there
+#   nosource  a native build whose Tools/metagen folder is not there
 foreach(required REFLECT_CMAKE_DIR WORK GENERATOR)
     if(NOT ${required})
         message(FATAL_ERROR "RequireMetagenTest.cmake: pass -D${required}=...")
@@ -39,9 +39,9 @@ function(expect_configure_error name expected)
 endfunction()
 
 expect_configure_error(cross "cross-compiling to Android needs metagen built for this host" -DFIXTURE_CROSS=ON)
-expect_configure_error(missing "does not exist. Build it with python -I tools/toolchains.py host-metagen"
+expect_configure_error(missing "does not exist. Build it with python -I Tools/toolchains.py host-metagen"
                        "-DMETAGEN_EXECUTABLE=${WORK}/no-such-folder/metagen")
-expect_configure_error(nosource "tools/metagen not found" "-DENGINE_METAGEN_DIR=${WORK}/no-such-folder")
+expect_configure_error(nosource "Tools/metagen not found" "-DENGINE_METAGEN_DIR=${WORK}/no-such-folder")
 
 if(failures GREATER 0)
     message(FATAL_ERROR "${failures} case(s) did not fail as expected")

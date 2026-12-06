@@ -1,5 +1,5 @@
 // Source/Render/MeshOptimize.h
-// Mesh optimisation on meshoptimizer (1.2, thirdparty/meshoptimizer, MIT) behind plain data and free functions (host-free,
+// Mesh optimisation on meshoptimizer (1.2, ThirdParty/meshoptimizer, MIT) behind plain data and free functions (host-free,
 // tested on every compiler): vertex cache order, vertex fetch order and simplified levels of detail for a ModelPrimitive.
 // How it fits the engine rules:
 //   - Parallel work: OptimizeModel runs one task per primitive on the job system the caller passes (each task rewrites only its

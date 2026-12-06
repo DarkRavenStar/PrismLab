@@ -435,7 +435,7 @@ namespace material
 				message =
 					service.m_PackagedReader != nullptr
 						? "Preview shader is not packaged.\nDXC is unavailable on this device."
-						: "DXC not found: set PRISMLAB_DXC to dxc, or VULKAN_SDK to the Vulkan SDK folder (docs/BUILDING.md)";
+						: "DXC not found: set PRISMLAB_DXC to dxc, or VULKAN_SDK to the Vulkan SDK folder (Docs/BUILDING.md)";
 			}
 			else if (!WriteFileContents(source, request.m_Hlsl.data(), request.m_Hlsl.size()))
 			{

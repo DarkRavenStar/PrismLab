@@ -18,8 +18,8 @@ The old `engine::test` registry (`TEST_CHECK`, `TestFramework.*`) was deleted wh
 7. The exit code is 0 or 1, never the failure count (an exit code is taken modulo 256).
    A test that cannot run here calls `engine::test::MarkTestSkipped()` ([TestSkip.h](TestSkip.h)) before it returns; a run with a skip and no failure exits with 77.
    Give that executable `SKIP_RETURN_CODE 77` in its `CMakeLists.txt`, so CTest reports it as skipped (the whole executable, not the one test case).
-8. Standalone tools (`tools/metagen`, `tools/CodeFormat`) build their tests against the same copy through `TOOLS_DOCTEST_DIR` (default `thirdparty/doctest`) and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
+8. Standalone tools (`Tools/metagen`, `Tools/CodeFormat`) build their tests against the same copy through `TOOLS_DOCTEST_DIR` (default `ThirdParty/doctest`) and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
 
 ## Where doctest comes from
 
-`thirdparty/doctest` is a submodule of https://github.com/doctest/doctest.git, tag `v2.5.3` (commit `2d0a9359a60c51affe2a9bebb1be1dca47868151`), listed in `deps.tsv`.
+`ThirdParty/doctest` is a submodule of https://github.com/doctest/doctest.git, tag `v2.5.3` (commit `2d0a9359a60c51affe2a9bebb1be1dca47868151`), listed in `deps.tsv`.

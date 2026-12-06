@@ -1,9 +1,0 @@
-# No hidden threads: every thread of the application belongs to the job system (Engine/Jobs), including the work of
-# third-party libraries (drive their per-thread work from jobs). Exceptions are listed, with a reason, in
-# tools/integration_allowlist.toml. Build-time tools (tools/) are separate processes and exempt.
-[[rule]]
-name = "no-raw-threads"
-pattern = '\bstd::(thread\b(?!::hardware_concurrency)|jthread\b|async\b)|\bCreateThread\b|\bpthread_create\b'
-paths = ["Source/*", "Engine/*", "tests/*"]
-exclude = ["Engine/Jobs/*"]
-message = "threads belong to Engine/Jobs: submit a job (Submit, ParallelFor, or the blocking lane) instead of starting a thread"

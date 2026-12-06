@@ -39,7 +39,7 @@ if(PRISMLAB_OHOS_APP)
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/thirdparty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Tours" "$<TARGET_FILE_DIR:prismlab_editor>/tours")
 elseif(NOT ANDROID)
-    # Bundled fonts (thirdparty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.
+    # Bundled fonts (ThirdParty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.
     add_custom_command(TARGET prismlab_editor POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/thirdparty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Tours" "$<TARGET_FILE_DIR:prismlab_editor>/tours")

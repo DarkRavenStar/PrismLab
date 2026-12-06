@@ -1,0 +1,11 @@
+# Option matrix of the whole tree (Tools/test_matrix.py, Tools/README.md).
+# Columns, tab separated: name, what the row covers, extra cmake arguments (split like a shell line).
+# Each row is configured, built and tested again in build/matrix/<name> of the build folder (the default configuration is build/window).
+# Option names are PrismLab's own (grep "option(" and CACHE STRING in the CMakeLists.txt files); cmake ignores a -D name nothing reads, so keep rows in step with the CMake files.
+alloc-global-crt	PRISMLAB_ALLOCATORS=global (heap by default, no arenas handed down) with PRISMLAB_HEAP=crt (C runtime malloc)	-DPRISMLAB_ALLOCATORS=global -DPRISMLAB_HEAP=crt
+heap-binned-native	PRISMLAB_HEAP=binned (own size-class heap) with ENGINE_PROFILER=native (no Tracy)	-DPRISMLAB_HEAP=binned -DENGINE_PROFILER=native
+profiler-off-scalar	ENGINE_PROFILER=off (PROFILE_* macros compile to nothing) with the scalar SIMD fallback	-DENGINE_PROFILER=off -DCMAKE_CXX_FLAGS=-DPRISMLAB_SIMD_FORCE_SCALAR=1
+reflect-unbatched	metagen table runtime with one generated file per translation unit	-DREFLECT_METAGEN_BATCH_SIZE=1
+jobs-mutex-queues	ENGINE_JOBS_MUTEX_QUEUES=ON (std::mutex deques instead of spin locks)	-DENGINE_JOBS_MUTEX_QUEUES=ON
+jobs-production-only	ENGINE_JOBS_ENABLE_VARIANTS=OFF (the shipped job methods only; no variant tests or benchmarks)	-DENGINE_JOBS_ENABLE_VARIANTS=OFF
+release	CMAKE_BUILD_TYPE=Release (optimised, NDEBUG)	-DCMAKE_BUILD_TYPE=Release

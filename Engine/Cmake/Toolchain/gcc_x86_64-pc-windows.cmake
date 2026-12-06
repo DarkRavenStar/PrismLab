@@ -1,7 +1,7 @@
 # Cmake/Toolchain/gcc_x86_64-pc-windows.cmake
 # MinGW-w64 GCC (x86_64-w64-mingw32) on Windows; ccache as compiler launcher.
 # Nothing machine specific is stored here. The compiler is found through, in order: environment variable MINGW_ROOT
-# (folder that contains bin/gcc.exe), then PATH. tools/toolchains.py in the repository root sets them up.
+# (folder that contains bin/gcc.exe), then PATH. Tools/toolchains.py in the repository root sets them up.
 # ccache is used when found (environment variable CCACHE, else PATH); set ENGINE_NO_CCACHE=1 to switch it off.
 set(CMAKE_TRY_COMPILE_TARGET_TYPE "STATIC_LIBRARY")
 set(CMAKE_SYSTEM_PROCESSOR "${CMAKE_HOST_SYSTEM_PROCESSOR}")

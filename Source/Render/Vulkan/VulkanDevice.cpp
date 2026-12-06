@@ -46,7 +46,7 @@ namespace render
 			constexpr VkSubgroupFeatureFlags WAVE_OPS_SUBGROUP_OPERATIONS =
 				VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_BALLOT_BIT;
 
-			// OffsetAllocator's memory callbacks (thirdparty/offset_allocator, local patch) over a core::Allocator.
+			// OffsetAllocator's memory callbacks (ThirdParty/offset_allocator, local patch) over a core::Allocator.
 			void* AllocateFromCore(void* user, size_t size, size_t alignment)
 			{
 				return core::Allocate(*static_cast<const core::Allocator*>(user), size, alignment);

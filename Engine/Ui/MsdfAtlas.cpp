@@ -1,6 +1,6 @@
 // Engine/Ui/MsdfAtlas.cpp
 // MSDF glyph atlas generation: a font loader reads the outlines and metrics (FreeType by default, FreeTypeFont.cpp; stb_truetype
-// stays beside it as the small alternative, FontSettings::m_OutlineBackend), msdfgen (thirdparty/msdfgen, MIT) turns each outline
+// stays beside it as the small alternative, FontSettings::m_OutlineBackend), msdfgen (ThirdParty/msdfgen, MIT) turns each outline
 // into a three-channel distance field, PackRects places the glyph cells, jobs::ParallelFor fills them in parallel.
 //
 // Units: outlines are converted to em (1 = the font size) with y up before msdfgen sees them. A glyph cell is the outline's

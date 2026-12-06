@@ -13,7 +13,7 @@ target_link_libraries(prismlab_cli PRIVATE prismlab::app prismlab::material pris
 engine_target_warnings(prismlab_cli)
 engine_embed_manifest(prismlab_cli)
 # Every CLI test goes through ExpectExitCode.cmake: the exit code AND the text are checked (PASS_REGULAR_EXPRESSION alone ignores
-# the exit code, WILL_FAIL passes on a crash). CMake adds CMAKE_TEST_LAUNCHER (the memory cap of tools/check.py) only to tests of a
+# the exit code, WILL_FAIL passes on a crash). CMake adds CMAKE_TEST_LAUNCHER (the memory cap of Tools/check.py) only to tests of a
 # target, so these `cmake -P` tests name it; it covers the program the script starts.
 function(prismlab_add_cli_test name expectedExitCode expectedOutput)
     add_test(NAME ${name}

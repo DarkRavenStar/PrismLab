@@ -1,5 +1,5 @@
 // Source/Render/Vulkan/VulkanMemory.h
-// The backend's memory calls, over VulkanMemoryAllocator (thirdparty/vma). Only VulkanMemory.cpp includes vk_mem_alloc.h,
+// The backend's memory calls, over VulkanMemoryAllocator (ThirdParty/vma). Only VulkanMemory.cpp includes vk_mem_alloc.h,
 // so its warnings and its size stay in one translation unit.
 #pragma once
 

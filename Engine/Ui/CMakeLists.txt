@@ -4,7 +4,7 @@
 #   engine::ui       theme, semantic colours, fonts and the node-canvas widget on Dear ImGui (ImDrawList).
 # Dear ImGui is not a dependency of engine::ui_text; for engine::ui the consumer provides a target named `imgui` and sets ENGINE_BUILD_UI=ON.
 
-# msdfgen core (MIT, thirdparty/msdfgen): generator only, no font or image loading. Third-party code: compiled without our warning flags.
+# msdfgen core (MIT, ThirdParty/msdfgen): generator only, no font or image loading. Third-party code: compiled without our warning flags.
 set(ENGINE_MSDFGEN_DIR "${ENGINE_THIRDPARTY_DIR}/msdfgen")
 set(ENGINE_MSDFGEN_SOURCES
     Contour.cpp DistanceMapping.cpp EdgeHolder.cpp MSDFErrorCorrection.cpp Projection.cpp Scanline.cpp Shape.cpp
@@ -17,8 +17,8 @@ target_include_directories(engine_msdfgen SYSTEM PUBLIC "${ENGINE_MSDFGEN_DIR}")
 target_compile_definitions(engine_msdfgen PUBLIC MSDFGEN_PUBLIC= MSDFGEN_USE_CPP11)
 target_compile_features(engine_msdfgen PUBLIC cxx_std_20)
 
-# FreeType 2.14.3 (FTL, thirdparty/freetype): glyph outlines and metrics for the atlas. Only what outline loading needs is built
-# (TrueType and CFF drivers with their helper modules, see thirdparty/freetype/include/freetype/config/ftmodule.h); third-party C,
+# FreeType 2.14.3 (FTL, ThirdParty/freetype): glyph outlines and metrics for the atlas. Only what outline loading needs is built
+# (TrueType and CFF drivers with their helper modules, see ThirdParty/freetype/include/freetype/config/ftmodule.h); third-party C,
 # compiled without our warning flags. The library gets its memory from the allocator the caller passes (FT_New_Library).
 enable_language(C)
 set(ENGINE_FREETYPE_DIR "${ENGINE_THIRDPARTY_DIR}/freetype")
@@ -34,7 +34,7 @@ set_target_properties(engine_freetype PROPERTIES POSITION_INDEPENDENT_CODE ON)  
 add_library(engine_ui_text STATIC GlyphPacking.cpp MsdfAtlas.cpp FreeTypeFont.cpp MsdfText.cpp)
 add_library(engine::ui_text ALIAS engine_ui_text)
 target_include_directories(engine_ui_text PUBLIC ..)
-# stb_truetype (public domain / MIT, thirdparty/stb_truetype): outlines and metrics only.
+# stb_truetype (public domain / MIT, ThirdParty/stb_truetype): outlines and metrics only.
 target_include_directories(engine_ui_text SYSTEM PRIVATE "${ENGINE_THIRDPARTY_DIR}/stb_truetype")
 target_compile_features(engine_ui_text PUBLIC cxx_std_20)
 target_link_libraries(engine_ui_text PUBLIC engine::core engine::reflect PRIVATE engine::jobs engine_msdfgen engine_freetype)

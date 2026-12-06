@@ -1,5 +1,5 @@
 // Source/Editor/NodeSettings.h
-// Per-node settings shown by the reflection-driven inspector. Tagged for tools/metagen (Engine/Reflect): the inspector
+// Per-node settings shown by the reflection-driven inspector. Tagged for Tools/metagen (Engine/Reflect): the inspector
 // walks the generated field table, so a new field here appears in the inspector without touching the panel code.
 // Attributes read by NodeSettingsInspector.cpp: min, max, step (drag speed), tooltip; `ui.drag` marks a number as a drag field.
 #pragma once

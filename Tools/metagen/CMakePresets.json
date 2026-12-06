@@ -1,0 +1,41 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "generator": "Ninja Multi-Config",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+        },
+        {
+            "name": "window",
+            "displayName": "Windows default and IDE database: MinGW g++ from PATH + Ninja",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/window",
+            "cacheVariables": {
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_C_COMPILER": "gcc",
+                "CMAKE_CXX_COMPILER": "g++"
+            }
+        },
+        { "name": "msvc", "inherits": "base", "displayName": "Windows MSVC (cl); run through Tools/toolchains.py", "cacheVariables": { "CMAKE_CXX_COMPILER": "cl" } },
+        { "name": "clang-cl", "inherits": "base", "displayName": "Windows clang-cl", "cacheVariables": { "CMAKE_CXX_COMPILER": "clang-cl" } },
+        { "name": "clang", "inherits": "base", "displayName": "Windows clang++ (MSVC libraries)", "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++" } },
+        { "name": "linux-gcc", "inherits": "base", "displayName": "Linux GCC (WSL)", "cacheVariables": { "CMAKE_CXX_COMPILER": "g++" } }
+    ],
+    "buildPresets": [
+        { "name": "window", "configurePreset": "window" },
+        { "name": "msvc", "configurePreset": "msvc", "configuration": "Release" },
+        { "name": "clang-cl", "configurePreset": "clang-cl", "configuration": "Release" },
+        { "name": "clang", "configurePreset": "clang", "configuration": "Release" },
+        { "name": "linux-gcc", "configurePreset": "linux-gcc", "configuration": "Release" }
+    ],
+    "testPresets": [
+        { "name": "window", "configurePreset": "window", "output": { "outputOnFailure": true } },
+        { "name": "msvc", "configurePreset": "msvc", "configuration": "Release", "output": { "outputOnFailure": true } },
+        { "name": "clang", "configurePreset": "clang", "configuration": "Release", "output": { "outputOnFailure": true } }
+    ]
+}

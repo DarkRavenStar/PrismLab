@@ -9,7 +9,7 @@ namespace editor_host
 {
 
 	// Flags generated from editor::AppOptions (Engine/Reflect/CommandLine.h). The pre-reflection spellings stay as aliases:
-	// tools/scene_screenshots.py, tools/check.py and the Android launcher use them. `storage` owns the strings that
+	// Tools/scene_screenshots.py, Tools/check.py and the Android launcher use them. `storage` owns the strings that
 	// `options` points into. Returns false when the program should exit now with *exitCode (--help or a bad flag).
 	bool ParseOptionsReflected(
 		const reflect::Registry& registry,

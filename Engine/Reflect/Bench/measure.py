@@ -5,7 +5,7 @@
 #
 # Usage (from any folder; a timing run: keep the machine otherwise idle):
 #   python -I Engine/Reflect/Bench/measure.py [--compilers msvc,clang-cl,clang] [--out results.md]
-# Needs tools/toolchains.py (repository root) for the compiler environments.
+# Needs Tools/toolchains.py (repository root) for the compiler environments.
 import argparse
 import os
 import subprocess
@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parent.parent
-TOOLCHAINS = ENGINE.parent / "tools" / "toolchains.py"
+TOOLCHAINS = ENGINE.parent / "Tools" / "toolchains.py"
 COMPILERS = {"msvc": "cl", "clang-cl": "clang-cl", "clang": "clang++"}
 COMPILE_REPEATS = 3
 

@@ -22,7 +22,7 @@ if(NOT WIN32)  # as engine_mimalloc: on Windows the toolchain needs no pthread l
 endif()
 
 # libktx 4.4.2 (KTX2 container: the texture cache files) and zstd 1.5.7 (its reader decodes zstd-compressed levels; the one copy of zstd is
-# engine_zstd in thirdparty/zstd, shared with engine::compress).
+# engine_zstd in ThirdParty/zstd, shared with engine::compress).
 # A trimmed set of the sources. No Basis Universal: basis_transcode.cpp is left out.
 # libktx is built without KTX_FEATURE_WRITE (the writer sources are not part of this set): the write entry points are stubs and
 # TextureKtx2Writer.cpp (its own target below, with our warnings) serialises the files; KHRONOS_STATIC: no dllimport.
@@ -49,12 +49,12 @@ add_library(prismlab_ktx2_writer STATIC ${CMAKE_CURRENT_SOURCE_DIR}/TextureKtx2W
 target_include_directories(prismlab_ktx2_writer SYSTEM PRIVATE ${PRISMLAB_LIBKTX_PRIVATE_INCLUDES})
 target_link_libraries(prismlab_ktx2_writer PUBLIC prismlab_libktx PRIVATE engine::core)
 engine_target_warnings(prismlab_ktx2_writer)
-# MikkTSpace (zlib licence, thirdparty/mikktspace): tangent generation; C code, no warning flags.
+# MikkTSpace (zlib licence, ThirdParty/mikktspace): tangent generation; C code, no warning flags.
 enable_language(C)
 add_library(prismlab_mikktspace STATIC ${CMAKE_SOURCE_DIR}/thirdparty/mikktspace/mikktspace.c)
 target_include_directories(prismlab_mikktspace SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/mikktspace)
 set_target_properties(prismlab_mikktspace PROPERTIES POSITION_INDEPENDENT_CODE ON)
-# meshoptimizer (MIT, thirdparty/meshoptimizer): vertex cache / fetch order and simplification; third-party, no warning flags.
+# meshoptimizer (MIT, ThirdParty/meshoptimizer): vertex cache / fetch order and simplification; third-party, no warning flags.
 file(GLOB PRISMLAB_MESHOPT_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/thirdparty/meshoptimizer/*.cpp)
 add_library(prismlab_meshoptimizer STATIC ${PRISMLAB_MESHOPT_SOURCES})
 target_include_directories(prismlab_meshoptimizer SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/meshoptimizer)

@@ -4,7 +4,7 @@
 // JobSystem and the reflection Registry, keeps them alive, and passes this struct (or a narrower per-system context
 // built from it) to the code that needs them. Forward declarations only: including this header links nothing.
 // Who builds it: Source/Editor/main.cpp. Who reads it: editor::Workspace and the render, asset and
-// material systems (docs/ARCHITECTURE.md in the repository lists which layer takes which part).
+// material systems (Docs/ARCHITECTURE.md in the repository lists which layer takes which part).
 #pragma once
 
 namespace jobs

@@ -35,7 +35,7 @@ namespace render
 		std::vector<u8> m_PackedVertexDxil;
 	};
 
-	// Reads Forward.VSMain and Forward.PSMain (written by tools/compile_shaders.py) from `directory` in the one format the
+	// Reads Forward.VSMain and Forward.PSMain (written by Tools/compile_shaders.py) from `directory` in the one format the
 	// backend takes (usesSpirv: UsesSpirvShaders, Device.h): .spv, or .dxil; the vectors of the other format stay empty. The
 	// bindless variants exist as SPIR-V only and may be missing. Replaces the contents of `blobs`; false when a forward
 	// shader cannot be read.

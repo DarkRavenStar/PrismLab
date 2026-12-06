@@ -18,7 +18,7 @@ add_library(
 )
 add_library(prismlab::render_import ALIAS prismlab_render_import)
 target_link_libraries(prismlab_render_import PUBLIC prismlab::render_core)
-# cgltf and stb_image: vendored single headers (thirdparty/cgltf, thirdparty/stb), their warnings are not ours.
+# cgltf and stb_image: vendored single headers (ThirdParty/cgltf, ThirdParty/stb), their warnings are not ours.
 target_include_directories(prismlab_render_import SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
 include(thirdparty.cmake)  # miniz, bc7enc, astcenc, libktx, our KTX2 writer, MikkTSpace, meshoptimizer
 # prismlab_miniz (EXR deflate) reaches render_import through prismlab_libktx, which links it once.
@@ -46,8 +46,8 @@ if(PRISMLAB_BUILD_APPS)
     )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
     target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::render_import prismlab::material engine::ui_text ${PRISMLAB_SDL_TARGET})
-    # Native Vulkan backend: the Khronos headers, volk and VulkanMemoryAllocator are vendored (thirdparty/vulkan, thirdparty/volk,
-    # thirdparty/vma); volk loads the entry points at run time from the loader SDL opens (VK_NO_PROTOTYPES), so nothing links
+    # Native Vulkan backend: the Khronos headers, volk and VulkanMemoryAllocator are vendored (ThirdParty/vulkan, ThirdParty/volk,
+    # ThirdParty/vma); volk loads the entry points at run time from the loader SDL opens (VK_NO_PROTOTYPES), so nothing links
     # against a Vulkan library. Third-party Vulkan plumbing, compiled without our warning flags (versions in
     # THIRD_PARTY_NOTICES.md): volk (entry points), OffsetAllocator (Aaltonen's O(1) allocator, for bindless heap ranges).
     add_library(prismlab_vulkan_thirdparty STATIC ${CMAKE_SOURCE_DIR}/thirdparty/volk/volk.c ${CMAKE_SOURCE_DIR}/thirdparty/offset_allocator/offsetAllocator.cpp)
@@ -79,7 +79,7 @@ if(PRISMLAB_BUILD_APPS)
     engine_target_warnings(prismlab_render_gpu_test_support)
 
     # On Android SDL needs a Java VM, so the command-line tool cannot be a plain executable. With PRISMLAB_ANDROID_RENDER_APP it is
-    # built as the SDL main library (libmain.so) of a render-only APK (tools/android.py render); the editor APK carries the editor.
+    # built as the SDL main library (libmain.so) of a render-only APK (Tools/android.py render); the editor APK carries the editor.
     if(NOT ANDROID OR PRISMLAB_ANDROID_RENDER_APP)
         # prismlab_render: --caps, --preview, --golden-check, --scene stress (no window, no input).
         if(ANDROID)
@@ -96,9 +96,9 @@ if(PRISMLAB_BUILD_APPS)
             engine_embed_manifest(prismlab_render)
         endif()
 
-        # Shaders: HLSL -> DXIL + SPIR-V with DXC (Vulkan SDK) through tools/compile_shaders.py, next to the executable.
+        # Shaders: HLSL -> DXIL + SPIR-V with DXC (Vulkan SDK) through Tools/compile_shaders.py, next to the executable.
         # No Python is not an error (the GPU tests then report SKIP). A missing DXC skips too unless PRISMLAB_REQUIRE_DXC is ON
-        # (tools/check.py sets it when "dxc" is a required capability): then the shader step fails the build.
+        # (Tools/check.py sets it when "dxc" is a required capability): then the shader step fails the build.
         option(PRISMLAB_REQUIRE_DXC "A missing DXC fails the shader step instead of skipping it" OFF)
         set(PRISMLAB_DXC_MISSING_ARGUMENT "--allow-missing")
         if(PRISMLAB_REQUIRE_DXC)

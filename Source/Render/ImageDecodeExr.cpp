@@ -1,5 +1,5 @@
 // Source/Render/ImageDecodeExr.cpp
-// OpenEXR decoding on tinyexr (vendored, see thirdparty/tinyexr/README.md); the one place that compiles it.
+// OpenEXR decoding on tinyexr (vendored, see ThirdParty/tinyexr/README.md); the one place that compiles it.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>

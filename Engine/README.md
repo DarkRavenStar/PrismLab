@@ -24,7 +24,7 @@ Macros carry the module: `CORE_ASSERT`, `CORE_LOG_INFO`, `PROFILE_ZONE`, `PROFIL
 ## Build and test (Windows)
 
 ```
-cmake --preset msvc          # also: window, clang-cl, linux-gcc; msvc and clang-cl need the MSVC environment (tools/vsdev.cmd)
+cmake --preset msvc          # also: window, clang-cl, linux-gcc; msvc and clang-cl need the MSVC environment (Tools/vsdev.cmd)
 cmake --build --preset msvc
 ctest --preset msvc
 ```
@@ -33,7 +33,7 @@ Options:
 
 - `ENGINE_BUILD_TESTS`: default ON when top level.
 - `ENGINE_WARNINGS_AS_ERRORS`: default ON.
-- `ENGINE_PROFILER`: `tracy` (default, the Tracy client vendored in `thirdparty/tracy`), `native` (system tracer and zone statistics only; what HarmonyOS builds) or `off` (profiler macros compile to nothing); see [Profile/README.md](Profile/README.md).
+- `ENGINE_PROFILER`: `tracy` (default, the Tracy client vendored in `ThirdParty/tracy`), `native` (system tracer and zone statistics only; what HarmonyOS builds) or `off` (profiler macros compile to nothing); see [Profile/README.md](Profile/README.md).
 - `ENGINE_TRACY_DIR`: the Tracy folder, default `../thirdparty/tracy`.
 - `ENGINE_CHECK_NO_EXCEPTIONS`: default ON when tests are built.
 
@@ -45,4 +45,4 @@ To run it by hand: `cmake --build --preset <preset> --target engine_no_exception
 GCC accepts a `throw` in a template that nothing instantiates; the clang presets (`clang`, `clang-cl`, `zig`) reject it.
 
 `Cmake/EngineUtil.cmake` gives consumers `engine_target_warnings`, `engine_embed_manifest` (Windows `asInvoker` manifest) and `engine_add_tests`.
-Style: [docs/style/README.md](../docs/style/README.md).
+Style: [Docs/style/README.md](../docs/style/README.md).

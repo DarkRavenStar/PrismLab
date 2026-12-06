@@ -2,43 +2,43 @@
 
 PrismLab is released under the MIT licence ([LICENSE](LICENSE)).
 It uses the following third-party code.
-The submodules under `thirdparty/` are cloned with `git clone --recursive`; their licence links point to the upstream file at the pinned commit, because GitHub does not browse submodule paths; the single-file libraries and fonts are vendored in the repository.
+The submodules under `ThirdParty/` are cloned with `git clone --recursive`; their licence links point to the upstream file at the pinned commit, because GitHub does not browse submodule paths; the single-file libraries and fonts are vendored in the repository.
 
 | Component | Where | Version | Licence | Licence text |
 |---|---|---|---|---|
-| SDL3 | `thirdparty/sdl` (submodule) | main, commit dedb925 (2026-10-25; first with OpenHarmony) | zlib | [LICENSE.txt at dedb925](https://github.com/libsdl-org/SDL/blob/dedb92548627be99a51e2e064f645ac5c7ce6515/LICENSE.txt) |
-| Dear ImGui (docking branch) | `thirdparty/imgui` (submodule) | v1.93.0-docking | MIT | [LICENSE.txt at b916186](https://github.com/ocornut/imgui/blob/b916186e66aa3c02b72c6ca17455516512ed8049/LICENSE.txt) |
-| glslang | `thirdparty/glslang` (submodule) | 15.4.0 | BSD-3-Clause and others, per its LICENSE.txt | [LICENSE.txt at 8a85691](https://github.com/KhronosGroup/glslang/blob/8a85691a0740d390761a1008b4696f57facd02c4/LICENSE.txt) |
-| doctest | `thirdparty/doctest` (submodule) | v2.5.3 | MIT | [LICENSE.txt at 2d0a935](https://github.com/doctest/doctest/blob/2d0a9359a60c51affe2a9bebb1be1dca47868151/LICENSE.txt) |
-| mimalloc | `thirdparty/mimalloc` (submodule) | v2.1.2 | MIT | [LICENSE at 43ce4bd](https://github.com/microsoft/mimalloc/blob/43ce4bd7fd34bcc730c1c7471c99995597415488/LICENSE) |
-| cgltf | `thirdparty/cgltf` | v1.15 | MIT | [thirdparty/cgltf/LICENSE](thirdparty/cgltf/LICENSE) |
-| stb_image | `thirdparty/stb` | v2.27 | MIT or public domain | [thirdparty/stb/LICENSE](thirdparty/stb/LICENSE) |
-| tinyexr | `thirdparty/tinyexr` | 2024 copy | BSD-3-Clause | top of [thirdparty/tinyexr/tinyexr.h](thirdparty/tinyexr/tinyexr.h) |
-| miniz | `thirdparty/miniz` | 2.1.0 | public domain (Unlicense) | end of [thirdparty/miniz/miniz.c](thirdparty/miniz/miniz.c) |
-| Tracy profiler client | `thirdparty/tracy` (the client sources `public/` and the licence) | [v0.14.1](https://github.com/wolfpld/tracy/releases/tag/v0.14.1), unchanged copy of the release's source archive | BSD-3-Clause (bundled code: see the notes) | [thirdparty/tracy/LICENSE](thirdparty/tracy/LICENSE) |
-| FreeType | `thirdparty/freetype` | 2.14.3 | FreeType Licence (FTL) | [thirdparty/freetype/FTL.TXT](thirdparty/freetype/FTL.TXT) |
-| xxHash (XXH3) | `thirdparty/xxhash` | 0.8.2 (commit 1864a50) | BSD-2-Clause | [thirdparty/xxhash/LICENSE](thirdparty/xxhash/LICENSE) |
-| zstd (engine::compress, and the KTX2 reader of libktx) | `thirdparty/zstd` | 1.5.7 | BSD-3-Clause (dual with GPLv2; PrismLab uses it under BSD) | [thirdparty/zstd/LICENSE](thirdparty/zstd/LICENSE) |
-| meshoptimizer | `thirdparty/meshoptimizer` | 1.2 (commit 9d9890c) | MIT | [thirdparty/meshoptimizer/LICENSE.md](thirdparty/meshoptimizer/LICENSE.md) |
-| MikkTSpace | `thirdparty/mikktspace` | 2011 reference implementation | zlib | top of [thirdparty/mikktspace/mikktspace.h](thirdparty/mikktspace/mikktspace.h) |
-| msdfgen | `thirdparty/msdfgen` | 1.13 | MIT | [thirdparty/msdfgen/LICENSE.txt](thirdparty/msdfgen/LICENSE.txt) |
-| stb_truetype | `thirdparty/stb_truetype` | 1.25 | MIT or public domain | end of [thirdparty/stb_truetype/stb_truetype.h](thirdparty/stb_truetype/stb_truetype.h) |
-| Vulkan headers (Khronos `Vulkan-Headers`) | `thirdparty/vulkan/include` | vulkan-sdk-1.4.335.0 (2fa20342) | Apache-2.0 | [thirdparty/vulkan/LICENSE.md](thirdparty/vulkan/LICENSE.md) |
-| volk (zeux/volk) | `thirdparty/volk` | vulkan-sdk-1.4.335.0 (4f3bcee7) | MIT | [thirdparty/volk/LICENSE.md](thirdparty/volk/LICENSE.md) |
-| VulkanMemoryAllocator (AMD GPUOpen) | `thirdparty/vma` | 3.3.0 (1d8f600f), with a `vmaCalculateLazilyAllocatedBytes` addition to upstream | MIT | [thirdparty/vma/LICENSE.txt](thirdparty/vma/LICENSE.txt) |
-| OffsetAllocator (sebbbi/OffsetAllocator) | `thirdparty/offset_allocator` | git 3610a737, with four fixes (allocation count, 16-bit nodes, maximum size, header guard), plus one local patch (see the notes) | MIT | [thirdparty/offset_allocator/LICENSE](thirdparty/offset_allocator/LICENSE) |
-| bc7enc_rdo (BC7 encoder `bc7enc`, BC4/BC5 encoder `rgbcx`, BC7 decoder `bc7decomp`) | `thirdparty/bc7enc_rdo` | copy from a local checkout; upstream [richgel999/bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo), submodule commit `e6990bc` (see the notes) | MIT or public domain (your choice) | [thirdparty/bc7enc_rdo/LICENSE](thirdparty/bc7enc_rdo/LICENSE) |
-| astcenc (ASTC encoder and decoder, library sources only) | `thirdparty/astcenc` | 5.3.0, [ARM-software/astc-encoder commit bf32abd0](https://github.com/ARM-software/astc-encoder/tree/bf32abd05eccaf3042170b2a85cebdf0bfee5873) | Apache-2.0 | [thirdparty/astcenc/LICENSE.txt](thirdparty/astcenc/LICENSE.txt) |
-| libktx (KTX2 reader; no Basis Universal transcoder) | `thirdparty/libktx` | 4.4.2, [KhronosGroup/KTX-Software commit 4d6fc70e](https://github.com/KhronosGroup/KTX-Software/tree/4d6fc70eaf62ad0558e63e8d97eb9766118327a6) | Apache-2.0 (dfdutils: see its LICENSE) | [thirdparty/libktx/LICENSE.md](thirdparty/libktx/LICENSE.md), [Apache-2.0.txt](thirdparty/libktx/Apache-2.0.txt) |
-| MaterialX (MaterialXCore and MaterialXFormat, with the pugixml 1.9 it carries) | `thirdparty/materialx` | 1.39.5, [AcademySoftwareFoundation/MaterialX tag v1.39.5, commit 7b64921e](https://github.com/AcademySoftwareFoundation/MaterialX/tree/7b64921ef1d42f2d57871e9d2c43dc11f041f26b) | Apache-2.0 (pugixml: MIT) | [thirdparty/materialx/LICENSE](thirdparty/materialx/LICENSE), [THIRD-PARTY.md](thirdparty/materialx/THIRD-PARTY.md) |
-| Noto Sans | `thirdparty/fonts` | 2022 | SIL Open Font License 1.1 | [thirdparty/fonts/OFL.txt](thirdparty/fonts/OFL.txt) |
-| Cascadia Code | `thirdparty/fonts` | see below | SIL Open Font License 1.1 (upstream) | [thirdparty/fonts/OFL.txt](thirdparty/fonts/OFL.txt) |
+| SDL3 | `ThirdParty/sdl` (submodule) | main, commit dedb925 (2026-10-25; first with OpenHarmony) | zlib | [LICENSE.txt at dedb925](https://github.com/libsdl-org/SDL/blob/dedb92548627be99a51e2e064f645ac5c7ce6515/LICENSE.txt) |
+| Dear ImGui (docking branch) | `ThirdParty/imgui` (submodule) | v1.93.0-docking | MIT | [LICENSE.txt at b916186](https://github.com/ocornut/imgui/blob/b916186e66aa3c02b72c6ca17455516512ed8049/LICENSE.txt) |
+| glslang | `ThirdParty/glslang` (submodule) | 15.4.0 | BSD-3-Clause and others, per its LICENSE.txt | [LICENSE.txt at 8a85691](https://github.com/KhronosGroup/glslang/blob/8a85691a0740d390761a1008b4696f57facd02c4/LICENSE.txt) |
+| doctest | `ThirdParty/doctest` (submodule) | v2.5.3 | MIT | [LICENSE.txt at 2d0a935](https://github.com/doctest/doctest/blob/2d0a9359a60c51affe2a9bebb1be1dca47868151/LICENSE.txt) |
+| mimalloc | `ThirdParty/mimalloc` (submodule) | v2.1.2 | MIT | [LICENSE at 43ce4bd](https://github.com/microsoft/mimalloc/blob/43ce4bd7fd34bcc730c1c7471c99995597415488/LICENSE) |
+| cgltf | `ThirdParty/cgltf` | v1.15 | MIT | [ThirdParty/cgltf/LICENSE](ThirdParty/cgltf/LICENSE) |
+| stb_image | `ThirdParty/stb` | v2.27 | MIT or public domain | [ThirdParty/stb/LICENSE](ThirdParty/stb/LICENSE) |
+| tinyexr | `ThirdParty/tinyexr` | 2024 copy | BSD-3-Clause | top of [ThirdParty/tinyexr/tinyexr.h](ThirdParty/tinyexr/tinyexr.h) |
+| miniz | `ThirdParty/miniz` | 2.1.0 | public domain (Unlicense) | end of [ThirdParty/miniz/miniz.c](ThirdParty/miniz/miniz.c) |
+| Tracy profiler client | `ThirdParty/tracy` (the client sources `public/` and the licence) | [v0.14.1](https://github.com/wolfpld/tracy/releases/tag/v0.14.1), unchanged copy of the release's source archive | BSD-3-Clause (bundled code: see the notes) | [ThirdParty/tracy/LICENSE](ThirdParty/tracy/LICENSE) |
+| FreeType | `ThirdParty/freetype` | 2.14.3 | FreeType Licence (FTL) | [ThirdParty/freetype/FTL.TXT](ThirdParty/freetype/FTL.TXT) |
+| xxHash (XXH3) | `ThirdParty/xxhash` | 0.8.2 (commit 1864a50) | BSD-2-Clause | [ThirdParty/xxhash/LICENSE](ThirdParty/xxhash/LICENSE) |
+| zstd (engine::compress, and the KTX2 reader of libktx) | `ThirdParty/zstd` | 1.5.7 | BSD-3-Clause (dual with GPLv2; PrismLab uses it under BSD) | [ThirdParty/zstd/LICENSE](ThirdParty/zstd/LICENSE) |
+| meshoptimizer | `ThirdParty/meshoptimizer` | 1.2 (commit 9d9890c) | MIT | [ThirdParty/meshoptimizer/LICENSE.md](ThirdParty/meshoptimizer/LICENSE.md) |
+| MikkTSpace | `ThirdParty/mikktspace` | 2011 reference implementation | zlib | top of [ThirdParty/mikktspace/mikktspace.h](ThirdParty/mikktspace/mikktspace.h) |
+| msdfgen | `ThirdParty/msdfgen` | 1.13 | MIT | [ThirdParty/msdfgen/LICENSE.txt](ThirdParty/msdfgen/LICENSE.txt) |
+| stb_truetype | `ThirdParty/stb_truetype` | 1.25 | MIT or public domain | end of [ThirdParty/stb_truetype/stb_truetype.h](ThirdParty/stb_truetype/stb_truetype.h) |
+| Vulkan headers (Khronos `Vulkan-Headers`) | `ThirdParty/vulkan/include` | vulkan-sdk-1.4.335.0 (2fa20342) | Apache-2.0 | [ThirdParty/vulkan/LICENSE.md](ThirdParty/vulkan/LICENSE.md) |
+| volk (zeux/volk) | `ThirdParty/volk` | vulkan-sdk-1.4.335.0 (4f3bcee7) | MIT | [ThirdParty/volk/LICENSE.md](ThirdParty/volk/LICENSE.md) |
+| VulkanMemoryAllocator (AMD GPUOpen) | `ThirdParty/vma` | 3.3.0 (1d8f600f), with a `vmaCalculateLazilyAllocatedBytes` addition to upstream | MIT | [ThirdParty/vma/LICENSE.txt](ThirdParty/vma/LICENSE.txt) |
+| OffsetAllocator (sebbbi/OffsetAllocator) | `ThirdParty/offset_allocator` | git 3610a737, with four fixes (allocation count, 16-bit nodes, maximum size, header guard), plus one local patch (see the notes) | MIT | [ThirdParty/offset_allocator/LICENSE](ThirdParty/offset_allocator/LICENSE) |
+| bc7enc_rdo (BC7 encoder `bc7enc`, BC4/BC5 encoder `rgbcx`, BC7 decoder `bc7decomp`) | `ThirdParty/bc7enc_rdo` | copy from a local checkout; upstream [richgel999/bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo), submodule commit `e6990bc` (see the notes) | MIT or public domain (your choice) | [ThirdParty/bc7enc_rdo/LICENSE](ThirdParty/bc7enc_rdo/LICENSE) |
+| astcenc (ASTC encoder and decoder, library sources only) | `ThirdParty/astcenc` | 5.3.0, [ARM-software/astc-encoder commit bf32abd0](https://github.com/ARM-software/astc-encoder/tree/bf32abd05eccaf3042170b2a85cebdf0bfee5873) | Apache-2.0 | [ThirdParty/astcenc/LICENSE.txt](ThirdParty/astcenc/LICENSE.txt) |
+| libktx (KTX2 reader; no Basis Universal transcoder) | `ThirdParty/libktx` | 4.4.2, [KhronosGroup/KTX-Software commit 4d6fc70e](https://github.com/KhronosGroup/KTX-Software/tree/4d6fc70eaf62ad0558e63e8d97eb9766118327a6) | Apache-2.0 (dfdutils: see its LICENSE) | [ThirdParty/libktx/LICENSE.md](ThirdParty/libktx/LICENSE.md), [Apache-2.0.txt](ThirdParty/libktx/Apache-2.0.txt) |
+| MaterialX (MaterialXCore and MaterialXFormat, with the pugixml 1.9 it carries) | `ThirdParty/materialx` | 1.39.5, [AcademySoftwareFoundation/MaterialX tag v1.39.5, commit 7b64921e](https://github.com/AcademySoftwareFoundation/MaterialX/tree/7b64921ef1d42f2d57871e9d2c43dc11f041f26b) | Apache-2.0 (pugixml: MIT) | [ThirdParty/materialx/LICENSE](ThirdParty/materialx/LICENSE), [THIRD-PARTY.md](ThirdParty/materialx/THIRD-PARTY.md) |
+| Noto Sans | `ThirdParty/fonts` | 2022 | SIL Open Font License 1.1 | [ThirdParty/fonts/OFL.txt](ThirdParty/fonts/OFL.txt) |
+| Cascadia Code | `ThirdParty/fonts` | see below | SIL Open Font License 1.1 (upstream) | [ThirdParty/fonts/OFL.txt](ThirdParty/fonts/OFL.txt) |
 
 The Android build also uses the Android SDK and NDK and the Gradle wrapper that SDL's project generator creates; none of them is stored in the repository.
 
 ## Notes
 
-- Tracy: upstream [wolfpld/tracy](https://github.com/wolfpld/tracy), release tag v0.14.1; the source archive `codeload.github.com/wolfpld/tracy/zip/refs/tags/v0.14.1` had SHA-256 `908f3a2917fa86a247abfcf85dcf04bad1db6986a4d40f94b70512f3e9e98d5b` (GitHub publishes no digest for source archives). Copyright (c) 2017-2026 Bartosz Taudul. The client bundles libbacktrace (BSD-3-Clause, [thirdparty/tracy/public/libbacktrace/LICENSE](thirdparty/tracy/public/libbacktrace/LICENSE)) and rpmalloc (public domain, header of `thirdparty/tracy/public/client/tracy_rpmalloc.cpp`).
+- Tracy: upstream [wolfpld/tracy](https://github.com/wolfpld/tracy), release tag v0.14.1; the source archive `codeload.github.com/wolfpld/tracy/zip/refs/tags/v0.14.1` had SHA-256 `908f3a2917fa86a247abfcf85dcf04bad1db6986a4d40f94b70512f3e9e98d5b` (GitHub publishes no digest for source archives). Copyright (c) 2017-2026 Bartosz Taudul. The client bundles libbacktrace (BSD-3-Clause, [ThirdParty/tracy/public/libbacktrace/LICENSE](ThirdParty/tracy/public/libbacktrace/LICENSE)) and rpmalloc (public domain, header of `ThirdParty/tracy/public/client/tracy_rpmalloc.cpp`).
 
 - MikkTSpace: upstream [mmikk/MikkTSpace](https://github.com/mmikk/MikkTSpace) (commit: see below). Copyright (C) 2011 by Morten S. Mikkelsen. The copy is the unchanged reference code.
   Apart from line endings, both files are identical to a local checkout's copy recorded at commit `3e895b49d05ea07e4c2133156cfa94369e19e409`; the vcpkg port `mikktspace` (version 2020-10-06, port version 3) pins the same commit.
@@ -70,18 +70,18 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 
 ## Bundled showcase assets and sample models
 
-Four compact **CC0 1.0 Public Domain** showcase assets are bundled in `assets/` so fresh clones can load real PBR models and studio IBL immediately without extra downloads:
+Four compact **CC0 1.0 Public Domain** showcase assets are bundled in `Assets/` so fresh clones can load real PBR models and studio IBL immediately without extra downloads:
 
 | Asset | Source | Licence | Credit |
 |---|---|---|---|
-| `assets/studio.exr` | [Blender studio lights](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/studiolights/world/studio.exr) | CC0 1.0 | Public domain studio environment map from Blender |
-| `assets/ClearCoatCarPaint.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ClearCoatCarPaint) | CC0 1.0 | Public domain |
-| `assets/ToyCar.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar) | CC0 1.0 | Public domain |
-| `assets/FlightHelmet_1k.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/FlightHelmet) | CC0 1.0 | Public domain; model by Gary Hsu, repacked with 1024x1024 textures |
+| `Assets/studio.exr` | [Blender studio lights](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/studiolights/world/studio.exr) | CC0 1.0 | Public domain studio environment map from Blender |
+| `Assets/ClearCoatCarPaint.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ClearCoatCarPaint) | CC0 1.0 | Public domain |
+| `Assets/ToyCar.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar) | CC0 1.0 | Public domain |
+| `Assets/FlightHelmet_1k.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/FlightHelmet) | CC0 1.0 | Public domain; model by Gary Hsu, repacked with 1024x1024 textures |
 
 Additional optional tests read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (the `Models` folder; row `gltf_samples` of the untracked `deps.local.tsv`, or the environment variable `PRISMLAB_GLTF_SAMPLES`); nothing is downloaded by a build or test.
 The licences below are the ones in each model's `LICENSE.md` and `README.md` in that repository (checked at commit [e72fc5d](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models), 2026-11-23).
-Renders of Avocado, BoomBox, FlightHelmet and WaterBottle appear in `docs/screenshots` and in the READMEs, so these four are credited here.
+Renders of Avocado, BoomBox, FlightHelmet and WaterBottle appear in `Docs/screenshots` and in the READMEs, so these four are credited here.
 
 | Model | Used by | Licence | Credit |
 |---|---|---|---|
@@ -97,8 +97,8 @@ CC0 asks for no credit; it is given anyway.
 The three CC BY models are not shown in any screenshot and are not redistributed; if a render of one is ever published, keep the credit in its caption.
 DamagedHelmet is not used: its sample README credits an earlier version under CC BY-NC 4.0.
 
-The editor screenshots in `docs/screenshots` are captures of PrismLab itself (its own `--screenshot` mode, no operating-system window, file path or user data), and the renders of the primitive scenes are generated by the program.
+The editor screenshots in `Docs/screenshots` are captures of PrismLab itself (its own `--screenshot` mode, no operating-system window, file path or user data), and the renders of the primitive scenes are generated by the program.
 
 ## Zig stub libraries
 
-`cmake/toolchain/zig_stub_libs/` holds three tiny hand-made files (`mincore.lib`, `libmincore.a`, `libmincore.dll.a`, 72 bytes each) that contain no third-party code; see its [README](cmake/toolchain/zig_stub_libs/README.md).
+`Cmake/toolchain/zig_stub_libs/` holds three tiny hand-made files (`mincore.lib`, `libmincore.a`, `libmincore.dll.a`, 72 bytes each) that contain no third-party code; see its [README](Cmake/toolchain/zig_stub_libs/README.md).

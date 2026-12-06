@@ -1,5 +1,5 @@
 // Engine/Ui/FreeTypeFont.cpp
-// Glyph outlines and metrics from FreeType 2.14.3 (thirdparty/freetype) for the MSDF atlas.
+// Glyph outlines and metrics from FreeType 2.14.3 (ThirdParty/freetype) for the MSDF atlas.
 // Outlines are loaded unscaled and unhinted (FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING), so every coordinate is in font units and the
 // result does not depend on a pixel size; dividing by units_per_EM gives em. FT_Outline_Decompose walks lines, conic (quadratic)
 // and cubic segments, each contour closed back to its start, into msdfgen contours.

@@ -1,7 +1,7 @@
 // Engine/Core/Hash.h
 // Two hash families:
 //   FNV-1a 32 and 64 bit: constexpr for string literals (names, type ids), runtime for short strings.
-//   XXH3 (xxHash 0.8.2, thirdparty/xxhash): HashBytes64 / HashBytes128 for byte ranges of any size (cache keys,
+//   XXH3 (xxHash 0.8.2, ThirdParty/xxhash): HashBytes64 / HashBytes128 for byte ranges of any size (cache keys,
 //   asset keys, checksums). Several times faster than FNV-1a on large inputs, far better distribution; not constexpr.
 // Rule of thumb: a name known at compile time uses Fnv1a64; bytes read at run time use HashBytes64. The two never mix in one key.
 // Chaining: HashBytes64(second, size, HashBytes64(first, size)) feeds the first hash as the seed of the next range; it is a

@@ -1,0 +1,48 @@
+# Tools/integration_allowlist.toml
+# Documented exceptions to the integration rules (Tools/integration_rules/*.toml). Each entry needs a reason; an entry
+# without one is ignored. Remove the entry when the exception is gone.
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Engine/Platform/Tests/PlatformTests.cpp"
+reason = "tests the OS thread roles (QoS, core placement) of threads the test starts itself; the platform layer sits below the job system"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Engine/Core/Tests/AllocatorTests.cpp"
+reason = "tests that tracking allocator statistics stay consistent while a thread the test starts itself allocates; Engine/Core sits below the job system, so the test cannot use jobs"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Engine/Profile/Tests/ProfileTests.cpp"
+reason = "tests that ending zone statistics is safe while threads the test starts itself still record; Engine/Profile sits below the job system (Engine/Jobs links it), so the test cannot use jobs"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Engine/Platform/CrashHandler.cpp"
+reason = "one thread started only after a crash, to write the dump from a fresh stack: the crashing thread may have overflowed its stack and the job system may be what crashed; the platform layer sits below the job system"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Engine/Platform/Tests/FileReadTests.cpp"
+reason = "one writer thread feeds the pipe the test reads, because opening either end of a pipe waits for the other; the platform layer sits below the job system"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Engine/Platform/Tests/FileWriteTests.cpp"
+reason = "two threads the test starts itself save one path at the same time, to prove each save has its own temporary file; the platform layer sits below the job system"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Engine/Platform/Tests/CrashChild.cpp"
+reason = "test child that crashes on a second thread on purpose, to prove the crash handler covers threads it did not start"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "ThirdParty/zstd/common/threading.h"
+reason = "vendored zstd source: the pthread and Win32 thread code in this header is compiled out (ZSTD_MULTITHREAD is not defined, see Engine/Compress/CMakeLists.txt); the blocks run on the job system"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Engine/Platform/Tests/CrashHandlerTests.cpp"
+reason = "tests that uninstalling the crash handler keeps the signal stack of a thread the test starts itself and registers; the platform layer sits below the job system"

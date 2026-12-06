@@ -4,7 +4,7 @@ Measured Release numbers from the benchmark executables in this repository, run 
 
 ## Build & Verification Matrix
 
-Measured with `python -I tools/check.py --compilers all` (12/12 presets PASS, 0 failed steps) and `python -I tools/sanitize.py` (3/3 presets PASS, 0 excluded):
+Measured with `python -I Tools/check.py --compilers all` (12/12 presets PASS, 0 failed steps) and `python -I Tools/sanitize.py` (3/3 presets PASS, 0 excluded):
 
 | Preset | Configure (s) | Build (s) | Test (s) | Status |
 |---|---:|---:|---:|---|

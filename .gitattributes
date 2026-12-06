@@ -2,4 +2,4 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 # vendored code and test data keep their own line endings
-thirdparty/** -text
+ThirdParty/** -text

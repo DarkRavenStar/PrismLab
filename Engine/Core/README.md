@@ -147,7 +147,7 @@ These systems take allocators:
 Their older signatures without an allocator remain and use the heap.
 Measurements: [BENCHMARKS.md](BENCHMARKS.md).
 
-The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`thirdparty/mimalloc`, v2.1.2, MIT).
+The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`ThirdParty/mimalloc`, v2.1.2, MIT).
 PrismLab sets `ENGINE_MIMALLOC_DIR` to it.
 Engine/Core then compiles `src/static.c` as the static library `engine::mimalloc`, without a malloc override.
 `HeapAllocator()` calls `mi_malloc_aligned`, `mi_expand` and `mi_free_size_aligned`.
@@ -327,7 +327,7 @@ core::Hash128 id = core::HashBytes128(bytes, size);    // 128 bit, for content a
 
 Names known at compile time keep FNV-1a, which is `constexpr`.
 Bytes read at run time use XXH3.
-That is xxHash 0.8.2, in [thirdparty/xxhash](../../thirdparty/xxhash).
+That is xxHash 0.8.2, in [ThirdParty/xxhash](../../thirdparty/xxhash).
 `Hash.cpp` uses it as one header with the streaming API compiled out, so it allocates nothing and starts no threads.
 The two families are never mixed in one key.
 `engine_core_tests` prints both speeds over 16 MiB (`HashThroughputFnvVersusXxh3`).

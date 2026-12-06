@@ -3,7 +3,7 @@
 PrismLab is a node-based material and scene editor built on a data-oriented C++20 engine and a GPU-driven PBR renderer.
 Author OpenPBR node graphs, compile them live to HLSL (DXIL and SPIR-V), inspect the frame graph, and preview glTF 2.0 assets over native Vulkan 1.3 or SDL GPU (Direct3D 12 and Vulkan).
 
-![Material graph with a live PBR preview](docs/screenshots/pbr_live.png)
+![Material graph with a live PBR preview](Docs/screenshots/pbr_live.png)
 
 ## Highlights
 
@@ -15,7 +15,7 @@ Author OpenPBR node graphs, compile them live to HLSL (DXIL and SPIR-V), inspect
 
 ## Quick start
 
-Prerequisites: C++20 compiler (MSVC 2022, Clang, or GCC), CMake 3.22+ (3.25+ for CMake Presets), Git, Python 3, and the Vulkan SDK (for DXC shader compilation and GPU validation). See [docs/BUILDING.md](docs/BUILDING.md#prerequisites) for details.
+Prerequisites: C++20 compiler (MSVC 2022, Clang, or GCC), CMake 3.22+ (3.25+ for CMake Presets), Git, Python 3, and the Vulkan SDK (for DXC shader compilation and GPU validation). See [Docs/BUILDING.md](Docs/BUILDING.md#prerequisites) for details.
 
 ```sh
 git clone --recursive <repository URL> prismlab
@@ -51,20 +51,20 @@ Start the editor once built:
 ./build/bin/Release/prismlab_editor --scene pbr
 ```
 
-> **Note on shaders & GPUs:** Live GPU rendering requires DXC (from the Vulkan SDK or `PRISMLAB_DXC`) and a Vulkan 1.3 or Direct3D 12 GPU. On machines without DXC or a supported GPU, shader compilation and GPU tests are skipped cleanly and the editor falls back to a CPU preview (see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
+> **Note on shaders & GPUs:** Live GPU rendering requires DXC (from the Vulkan SDK or `PRISMLAB_DXC`) and a Vulkan 1.3 or Direct3D 12 GPU. On machines without DXC or a supported GPU, shader compilation and GPU tests are skipped cleanly and the editor falls back to a CPU preview (see [Docs/TROUBLESHOOTING.md](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
 
-For Linux, Android, OpenHarmony, Clang, MinGW, Zig, and contributor test commands, see [docs/BUILDING.md](docs/BUILDING.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+For Linux, Android, OpenHarmony, Clang, MinGW, Zig, and contributor test commands, see [Docs/BUILDING.md](Docs/BUILDING.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Showcase
 
 | | | |
 |---|---|---|
-| ![FlightHelmet studio PBR](docs/screenshots/render_hero_flighthelmet_studio.png) | ![ToyCar clearcoat and bloom](docs/screenshots/render_hero_toycar_studio.png) | ![Model showcase](docs/screenshots/render_showcase_models_20000.png) |
+| ![FlightHelmet studio PBR](Docs/screenshots/render_hero_flighthelmet_studio.png) | ![ToyCar clearcoat and bloom](Docs/screenshots/render_hero_toycar_studio.png) | ![Model showcase](Docs/screenshots/render_showcase_models_20000.png) |
 | glTF PBR with studio HDRI & bloom | Clearcoat & HDR bloom | 20,000 instances, GPU culling |
-| ![Frame graph](docs/screenshots/frame_graph.png) | ![GPU particles](docs/screenshots/render_showcase_particles.png) | ![Stress scene](docs/screenshots/stress-3d.png) |
+| ![Frame graph](Docs/screenshots/frame_graph.png) | ![GPU particles](Docs/screenshots/render_showcase_particles.png) | ![Stress scene](Docs/screenshots/stress-3d.png) |
 | Frame graph plan | GPU particles | Stress scene |
 
-Bundled CC0 1.0 showcase assets live in `assets/` (`studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`) so fresh clones can load real PBR models and studio IBL immediately.
+Bundled CC0 1.0 showcase assets live in `Assets/` (`studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`) so fresh clones can load real PBR models and studio IBL immediately.
 
 ## What is in it
 
@@ -81,12 +81,12 @@ Bundled CC0 1.0 showcase assets live in `assets/` (`studio.exr`, `ClearCoatCarPa
   - CPU/GPU frustum culling, two-phase Hi-Z occlusion culling, indirect drawing, GPU particles, and offscreen golden-image verification.
 - **Engine (`Engine/`)**:
   - Core types, caller-supplied allocators, generational handles, SIMD math, lock-free work-stealing job system, build-time reflection (`metagen`), undo tree, typed node graph, MSDF immediate-mode UI canvas, and Tracy/native profiling.
-- **Tools (`tools/`)**:
+- **Tools (`Tools/`)**:
   - `metagen` reflection code generator, `CodeFormat` C++ formatter, and cross-platform build/test/packaging scripts.
 
 ## Architecture at a glance
 
-Modules are organized in strict bottom-to-top horizontal engine layers; `tools/check_layers.py` enforces the acyclic dependency graph on every check run.
+Modules are organized in strict bottom-to-top horizontal engine layers; `Tools/check_layers.py` enforces the acyclic dependency graph on every check run.
 
 ```mermaid
 flowchart BT
@@ -114,7 +114,7 @@ flowchart BT
         editor["Editor: panels, canvas, inspector, live viewport"]
         cli["CLI: MaterialX, HLSL & cache-line audit"]
     end
-    metagen["tools/metagen (build-time codegen)"]
+    metagen["Tools/metagen (build-time codegen)"]
 
     L0 --> L2
     L2 --> L4
@@ -124,21 +124,21 @@ flowchart BT
 ```
 
 PrismLab is engineered around **data-oriented design**: contiguous SoA tables keep hot loops cache-line dense (`prismlab_cli --cache-lines all` audits struct layout and padding), generational handles eliminate dangling pointers without ref-counting overhead, `metagen` generates flat reflection tables at build time with zero RTTI or template bloat, and explicit error values replace C++ exceptions across core modules.
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete layer matrix and [docs/style/README.md](docs/style/README.md) for the compiled coding standard.
+See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) for the complete layer matrix and [Docs/style/README.md](Docs/style/README.md) for the compiled coding standard.
 
 ## Documentation
 
-Start at [docs/README.md](docs/README.md):
+Start at [Docs/README.md](Docs/README.md):
 
 | Page | What it covers |
 |---|---|
-| [Building](docs/BUILDING.md) | Prerequisites, CMake presets, Windows, Linux, Android, OpenHarmony, build options |
-| [Running](docs/RUNNING.md) | Editor scenes, headless & screenshot modes, `prismlab_render`, `prismlab_cli`, profiling |
-| [Testing](docs/TESTING.md) | `tools/check.py`, CTest, GPU tests, golden images, sanitizers, benchmarks |
-| [Engine layers](docs/ENGINE_LAYERS.md) | Each layer with minimal examples and module documentation links |
-| [Tools](docs/TOOLS.md) | `metagen`, `CodeFormat`, cache-line audit, and check scripts |
-| [Troubleshooting](docs/TROUBLESHOOTING.md) | Common GPU, shader, and toolchain issues |
-| [Architecture](docs/ARCHITECTURE.md) | Layers, ownership, jobs, reflection, profiling, and frame graph |
+| [Building](Docs/BUILDING.md) | Prerequisites, CMake presets, Windows, Linux, Android, OpenHarmony, build options |
+| [Running](Docs/RUNNING.md) | Editor scenes, headless & screenshot modes, `prismlab_render`, `prismlab_cli`, profiling |
+| [Testing](Docs/TESTING.md) | `Tools/check.py`, CTest, GPU tests, golden images, sanitizers, benchmarks |
+| [Engine layers](Docs/ENGINE_LAYERS.md) | Each layer with minimal examples and module documentation links |
+| [Tools](Docs/TOOLS.md) | `metagen`, `CodeFormat`, cache-line audit, and check scripts |
+| [Troubleshooting](Docs/TROUBLESHOOTING.md) | Common GPU, shader, and toolchain issues |
+| [Architecture](Docs/ARCHITECTURE.md) | Layers, ownership, jobs, reflection, profiling, and frame graph |
 | [Benchmarks](BENCHMARKS.md) | Release performance numbers and methodology |
 | [Contributing](CONTRIBUTING.md) | Multi-compiler checks, formatting, and commit guidelines |
 

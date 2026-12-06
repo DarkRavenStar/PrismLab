@@ -22,7 +22,7 @@ Material preview from the editor (no window needed, the editor uploads the pixel
 render::Device device;
 render::CreateDevice(device, {});                       // native Vulkan when the probe passes, else SDL GPU
 render::ShaderBlobs blobs;
-// tools/compile_shaders.py writes the blobs into this folder, next to the executable.
+// Tools/compile_shaders.py writes the blobs into this folder, next to the executable.
 render::LoadShaderBlobs("<exe folder>/shaders", render::UsesSpirvShaders(device), blobs);
 render::MaterialPreview preview;
 render::CreateMaterialPreview(preview, device, blobs, 256, { .m_Jobs = &jobSystem });
@@ -316,7 +316,7 @@ The editor reaches it through `editor::UpdateEditorPreviewGpu`, which calls `Upd
 
 ## Shaders
 
-[tools/compile_shaders.py](../../tools/compile_shaders.py) compiles every `Shaders/*.hlsl` with DXC into `.dxil` and `.spv` (Vulkan 1.1 target; the `vulkan1.3` entries, in `ForwardBindless.hlsl` and `Particles.hlsl`, are SPIR-V only) beside the executable.
+[Tools/compile_shaders.py](../../tools/compile_shaders.py) compiles every `Shaders/*.hlsl` with DXC into `.dxil` and `.spv` (Vulkan 1.1 target; the `vulkan1.3` entries, in `ForwardBindless.hlsl` and `Particles.hlsl`, are SPIR-V only) beside the executable.
 Unless `--dxc` or `PRISMLAB_DXC` names one, it looks for DXC in the Vulkan SDK first, because only that build emits SPIR-V.
 It signs DXIL with `dxil.dll` from the Windows SDK.
 When DXC is missing the build passes `--allow-missing`, so it prints SKIP and exits 0 (unless `PRISMLAB_REQUIRE_DXC` is ON); a machine without the SDK still builds and the GPU tests report SKIP. With `PRISMLAB_REQUIRE_DXC` the device limit and frame prepare programs also fail a section that finds no shader blob; without it they exit with the skip code.
@@ -367,7 +367,7 @@ The target is Vulkan 1.1 (`-fspv-target-env=vulkan1.1`), again except the `vulka
 
 `ImportGltfFile` / `ImportGltfMemory` turn a `.gltf` or `.glb` into a host-free `ModelAsset`.
 It holds primitives, metallic-roughness materials, decoded images and flattened instances.
-The importer uses cgltf and stb_image, vendored as [thirdparty/cgltf](../../thirdparty/cgltf/README.md) and [thirdparty/stb](../../thirdparty/stb/README.md).
+The importer uses cgltf and stb_image, vendored as [ThirdParty/cgltf](../../thirdparty/cgltf/README.md) and [ThirdParty/stb](../../thirdparty/stb/README.md).
 What is not imported is listed in the header and reported as warnings.
 Images decode in parallel when the caller passes its job system.
 `ImportGltfFile(path, model, report, { .m_Jobs = &jobSystem })` runs one task per image.
@@ -393,7 +393,7 @@ The tests in [Tests/GltfImportTests.cpp](Tests/GltfImportTests.cpp) hold one sma
 Real models are never committed.
 `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets.
 Without it the sample test prints a note and passes.
-`tools/check.py` sets it from the row `gltf_samples<TAB><folder>` of the untracked `deps.local.tsv` and says in its note column whether the sample models were exercised.
+`Tools/check.py` sets it from the row `gltf_samples<TAB><folder>` of the untracked `deps.local.tsv` and says in its note column whether the sample models were exercised.
 The models the tests use and their licences, taken from each model's own README (2026-11-02):
 
 | Model | Licence |
@@ -421,9 +421,9 @@ Release build, studio environment, 8 threads (`prismlab_render --ibl-bench`, thr
 
 The viewer uploads the cube as RG11B10F (red, green and blue, no sign, negative values become 0) and the table as RG16F, 4 bytes per texel each (`PackRg11B10`, `FloatToHalf`).
 The environment is the procedural sky, an equirectangular Radiance `.hdr` image or an OpenEXR file (`LoadEnvironmentCube` picks the decoder from the bytes).
-OpenEXR files load through tinyexr ([thirdparty/tinyexr](../../thirdparty/tinyexr/README.md), `DecodeExrImage`), but only with the compressions tinyexr knows: none, RLE, ZIPS, ZIP and PIZ.
+OpenEXR files load through tinyexr ([ThirdParty/tinyexr](../../thirdparty/tinyexr/README.md), `DecodeExrImage`), but only with the compressions tinyexr knows: none, RLE, ZIPS, ZIP and PIZ.
 An EXR with more than `MAX_DECODED_IMAGE_PIXELS` pixels is refused from its header, and a DWAA, DWAB, B44 or PXR24 file is refused with a message that names its compression.
-The default showcase lighting is the CC0 studio environment ([Environments/](Environments/README.md), `FindStudioEnvironment`): `assets/studio.exr` is DWAB compressed and tinyexr cannot read it, so the renderer ships a lossless ZIP re-encode of the same picture and looks for that first.
+The default showcase lighting is the CC0 studio environment ([Environments/](Environments/README.md), `FindStudioEnvironment`): `Assets/studio.exr` is DWAB compressed and tinyexr cannot read it, so the renderer ships a lossless ZIP re-encode of the same picture and looks for that first.
 `prismlab_render --env studio` (the default of `--viewer`) uses it and falls back to the procedural sky, with a message, when no file is found.
 The test `TheStudioEnvironmentLoadsAsHdrLight` ([Tests/IblTests.cpp](Tests/IblTests.cpp)) loads it, so the ZIP path is covered.
 `Pbr.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures.
@@ -569,7 +569,7 @@ Not drawn: the sheen / iridescence / anisotropy / diffuse transmission extension
 
 ## Mesh optimisation ([MeshOptimize.h](MeshOptimize.h))
 
-The importer reorders every primitive with meshoptimizer 1.2 ([thirdparty/meshoptimizer](../../thirdparty/meshoptimizer/README.md), MIT) unless `GltfImportOptions::m_IsMeshOptimized` is false:
+The importer reorders every primitive with meshoptimizer 1.2 ([ThirdParty/meshoptimizer](../../thirdparty/meshoptimizer/README.md), MIT) unless `GltfImportOptions::m_IsMeshOptimized` is false:
 
 - **Vertex cache:** `meshopt_optimizeVertexCache` reorders the triangles for the GPU post-transform cache.
 - **Vertex fetch:** `meshopt_optimizeVertexFetchRemap` puts the vertices in the order the triangles first use them, and drops unused vertices.
@@ -595,7 +595,7 @@ So its scratch memory is internal and short-lived, and every buffer that stays i
 
 ## Tangents ([Tangents.h](Tangents.h))
 
-glTF says a normal map is authored against the MikkTSpace tangent basis ([thirdparty/mikktspace](../../thirdparty/mikktspace/README.md), the reference code, zlib licence).
+glTF says a normal map is authored against the MikkTSpace tangent basis ([ThirdParty/mikktspace](../../thirdparty/mikktspace/README.md), the reference code, zlib licence).
 The importer reads a `TANGENT` attribute (VEC4) when the file has one.
 A primitive whose material has a normal texture and no tangents gets MikkTSpace tangents.
 They are made from its normals and the UV set the normal texture reads.
@@ -666,7 +666,7 @@ So glTF materials, which use `Pbr.hlsl`, get the same result as compiled materia
   A light has type, colour, intensity, azimuth, elevation, distance, cone and shadow flag.
 - **Test.** CTest `prismlab_render_viewer_lights_golden_<backend>` renders `lit-grid`: the material grid above a ground plane with a cube in front.
   It uses the sun and compares every backend with [Tests/Golden/viewer_lit_grid.png](Tests/Golden/viewer_lit_grid.png).
-  [docs/screenshots/render_viewer_lit_grid.png](../../docs/screenshots/render_viewer_lit_grid.png) is the same scene larger, with five times the matching sun (`--sun-scale 5`).
+  [Docs/screenshots/render_viewer_lit_grid.png](../../docs/screenshots/render_viewer_lit_grid.png) is the same scene larger, with five times the matching sun (`--sun-scale 5`).
   [render_viewer_point_spot.png](../../docs/screenshots/render_viewer_point_spot.png) shows a point and a spot light without the sun (`--light none,point,spot`).
 
 ## Mouse camera control ([CameraControls.h](CameraControls.h))
@@ -682,7 +682,7 @@ Both cameras stop short of a vertical view and keep the distance inside named li
 `prismlab_render --scene stress --models a.glb,b.glb,grid --instances 20000 --cull gpu --screenshot out.png` fills the stress lattice with copies of real models.
 Each is normalised to about one unit and tinted in 8 material variants.
 They are drawn through the same CPU or GPU-driven path as the primitives.
-[docs/screenshots/render_showcase_models_20000.png](../../docs/screenshots/render_showcase_models_20000.png): 20,000 copies of WaterBottle, Avocado and BoomBox, 19.4 million triangles submitted, GPU culling, frame wall time 3.4 ms.
+[Docs/screenshots/render_showcase_models_20000.png](../../docs/screenshots/render_showcase_models_20000.png): 20,000 copies of WaterBottle, Avocado and BoomBox, 19.4 million triangles submitted, GPU culling, frame wall time 3.4 ms.
 Setup: Direct3D 12, RTX 4070, Debug build of the tool.
 This is a single run, not a benchmark.
 Material parameters are per instance in both paths, with the material id in the instance record and the factors in a storage buffer.
@@ -701,7 +701,7 @@ One indirect indexed draw of camera-facing quads draws them.
 The CPU only supplies the time step.
 `renderer.m_Particles = &system` makes `RenderScene` record the simulation before the forward pass and draw inside it.
 The camera axes come from `ViewParameters`.
-`prismlab_render --scene stress --models ... --particles 200000 --screenshot out.png`: [docs/screenshots/render_showcase_particles.png](../../docs/screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
+`prismlab_render --scene stress --models ... --particles 200000 --screenshot out.png`: [Docs/screenshots/render_showcase_particles.png](../../docs/screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
 Numbers and limits are in [BENCHMARKS.md](BENCHMARKS.md), "GPU particles".
 
 ## MSDF text ([Ui/MsdfTextRenderer.h](Ui/MsdfTextRenderer.h), [Shaders/MsdfText.hlsl](Shaders/MsdfText.hlsl))
@@ -933,7 +933,7 @@ The renderer has these limits:
 - The model viewer draws opaque surfaces front to back, single-sided before double-sided; what the extra material binds of that order cost is not measured.
 
 Android: `render_core` and `render_gpu` compile.
-`tools/android.py render` runs `prismlab_render` and its shaders on the device as a render-only APK (see [PLATFORM_STATUS.md](../../docs/PLATFORM_STATUS.md)).
+`Tools/android.py render` runs `prismlab_render` and its shaders on the device as a render-only APK (see [PLATFORM_STATUS.md](../../docs/PLATFORM_STATUS.md)).
 
 ### Planned work
 

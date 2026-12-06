@@ -326,7 +326,7 @@ namespace render
 			VkDescriptorPool m_HeapPool = VK_NULL_HANDLE;
 			VkDescriptorSet m_HeapSet = VK_NULL_HANDLE;
 			VkPipelineLayout m_BindlessPipelineLayout = VK_NULL_HANDLE;
-			// Heap ranges come from Aaltonen's OffsetAllocator (O(1) allocate and free, thirdparty/offset_allocator); one slot per
+			// Heap ranges come from Aaltonen's OffsetAllocator (O(1) allocate and free, ThirdParty/offset_allocator); one slot per
 			// resource today, ranges (a material's texture table) use the same call with a size.
 			OffsetAllocator::Allocator* m_TextureIndices = nullptr;
 			OffsetAllocator::Allocator* m_BufferIndices = nullptr;

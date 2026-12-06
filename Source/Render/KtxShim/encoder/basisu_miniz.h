@@ -1,7 +1,7 @@
 // Source/Render/KtxShim/encoder/basisu_miniz.h
-// Build glue for libktx: its zlib wrapper (thirdparty/libktx/lib/miniz_wrapper.cpp) includes "encoder/basisu_miniz.h" and
+// Build glue for libktx: its zlib wrapper (ThirdParty/libktx/lib/miniz_wrapper.cpp) includes "encoder/basisu_miniz.h" and
 // expects the miniz functions in a namespace buminiz (Basis Universal's copy). PrismLab does not use Basis Universal, so this
-// header maps those names onto the vendored miniz (thirdparty/miniz). It is only on libktx's include path.
+// header maps those names onto the vendored miniz (ThirdParty/miniz). It is only on libktx's include path.
 #pragma once
 
 #include "miniz.h"

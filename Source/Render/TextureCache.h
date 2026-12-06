@@ -1,7 +1,7 @@
 // Source/Render/TextureCache.h
 // The cache file for one compressed texture (all mip levels), so a model is compressed once and then loaded.
 //
-// The file is a KTX2 container read by libktx (thirdparty/libktx, Khronos, Apache-2.0) and written by TextureKtx2Writer.cpp
+// The file is a KTX2 container read by libktx (ThirdParty/libktx, Khronos, Apache-2.0) and written by TextureKtx2Writer.cpp
 // (libktx has no writer in the vendored reader-only set; the descriptor and key/value block still come from libktx), no supercompression:
 // the VkFormat is the GPU format (BC7 / BC5 / BC4 / ASTC 4x4 unorm or sRGB blocks, or R8G8B8A8 for the fallback), the levels are
 // the mip chain. libktx stores them smallest first in the file; ParseCompressedTexture returns them level 0 first.

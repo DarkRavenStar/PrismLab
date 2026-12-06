@@ -95,7 +95,7 @@ namespace ui
 		i32 m_MonospaceSize = 0;
 	};
 
-	// Same, with bundled fonts (thirdparty/fonts) read by the host, so every platform renders the same.
+	// Same, with bundled fonts (ThirdParty/fonts) read by the host, so every platform renders the same.
 	void LoadFonts(const FontSources& sources); // into the current context
 	void LoadFonts(Context& context, const FontSources& sources);
 	const Fonts& GetFonts(); // of the current context

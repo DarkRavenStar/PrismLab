@@ -256,8 +256,8 @@ namespace
 	}
 
 
-	// Bundled fonts (thirdparty/fonts, copied next to the executable or into the APK assets), read with SDL_LoadFile.
-	// Bundled fonts (thirdparty/fonts, copied next to the executable or into the APK assets). They are read through
+	// Bundled fonts (ThirdParty/fonts, copied next to the executable or into the APK assets), read with SDL_LoadFile.
+	// Bundled fonts (ThirdParty/fonts, copied next to the executable or into the APK assets). They are read through
 	// platform::ReadWholeAsset (plain files, AAssetManager or the HarmonyOS rawfile manager, whichever the context was given);
 	// when that cannot open the file (for example an Android build whose context has no asset manager yet) SDL_LoadFile is the fallback.
 	struct BundledFonts

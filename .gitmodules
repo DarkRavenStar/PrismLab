@@ -1,15 +1,15 @@
-[submodule "thirdparty/sdl"]
-	path = thirdparty/sdl
+[submodule "ThirdParty/sdl"]
+	path = ThirdParty/sdl
 	url = https://github.com/libsdl-org/SDL.git
-[submodule "thirdparty/imgui"]
-	path = thirdparty/imgui
+[submodule "ThirdParty/imgui"]
+	path = ThirdParty/imgui
 	url = https://github.com/ocornut/imgui.git
-[submodule "thirdparty/doctest"]
-	path = thirdparty/doctest
+[submodule "ThirdParty/doctest"]
+	path = ThirdParty/doctest
 	url = https://github.com/doctest/doctest.git
-[submodule "thirdparty/mimalloc"]
-	path = thirdparty/mimalloc
+[submodule "ThirdParty/mimalloc"]
+	path = ThirdParty/mimalloc
 	url = https://github.com/microsoft/mimalloc.git
-[submodule "thirdparty/glslang"]
-	path = thirdparty/glslang
+[submodule "ThirdParty/glslang"]
+	path = ThirdParty/glslang
 	url = https://github.com/KhronosGroup/glslang.git

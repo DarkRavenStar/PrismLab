@@ -122,7 +122,7 @@ Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are uncha
 - [FreeType](../../thirdparty/freetype): FTL. It provides glyph outlines and metrics, and is the default source.
 - [stb_truetype](../../thirdparty/stb_truetype): public domain or MIT. It does the same job and is kept beside FreeType.
 
-See [thirdparty/ENGINE_UI.md](../../thirdparty/ENGINE_UI.md).
+See [ThirdParty/ENGINE_UI.md](../../thirdparty/ENGINE_UI.md).
 
 Outline sources: `FontSettings::m_OutlineBackend` picks `FREETYPE` (default) or `STB_TRUETYPE`.
 Both give the same atlas for TrueType fonts (test `FreeTypeAndStbGiveTheSameAtlas`):

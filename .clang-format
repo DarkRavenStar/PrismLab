@@ -1,7 +1,7 @@
-# .clang-format -- the automatic part of the PrismLab code style (docs/style/README.md).
-# Source of truth: tools/style/.clang-format; the copy at the repository root is kept in step by tools/style/sync.py.
+# .clang-format -- the automatic part of the PrismLab code style (Docs/style/README.md).
+# Source of truth: Tools/style/.clang-format; the copy at the repository root is kept in step by Tools/style/sync.py.
 # Tool: clang-format 19.1.5. Order of tools: clang-format first, then codeformat (settings in .codeformat) for what clang-format cannot do.
-# tools/style/README.md lists what each option does and what stays with the author.
+# Tools/style/README.md lists what each option does and what stays with the author.
 Language: Cpp
 Standard: c++20
 BasedOnStyle: Microsoft
@@ -102,7 +102,7 @@ BreakInheritanceList: BeforeColon
 # Preprocessor: `#` stays in column 0.
 IndentPPDirectives: None
 
-# Includes, six groups ([header.incl.order] in docs/style/CodingStandard.h; tools/include_order.py --check does the angle-to-quote
+# Includes, six groups ([header.incl.order] in Docs/style/CodingStandard.h; Tools/include_order.py --check does the angle-to-quote
 # part and --selftest checks that this list and its module and library lists agree):
 # own header (clang-format finds it by the file stem, priority 0), std <lowercase>, other <...> (<windows.h> first: the Windows SDK
 # headers need it before them), third-party "...",
