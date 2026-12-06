@@ -154,6 +154,10 @@ namespace render
 	// (identity, scaled, rotated, offset, UV set 1), and a row of clearcoated spheres (clearcoat 0 to 1, rough base).
 	ModelAsset MakeClearcoatTransformModel();
 
+	// KHR_materials_transmission / volume scene: glass objects (clear, tinted by volume attenuation, frosted, a thin pane) and an opaque
+	// control sphere in front of a backdrop of coloured stripes and a ground plane. Shows refraction, absorption and roughness blur.
+	ModelAsset MakeTransmissionModel();
+
 	// A sphere with a tangent-space normal map of round bumps (a grid of domes), lit from the sky and any lights: it shows whether the
 	// tangent frame is right (the domes must look convex from every side). The primitive has no tangents yet; GenerateModelTangents
 	// (Tangents.h) adds them, and the viewer then uses them instead of the screen-space derivative frame.

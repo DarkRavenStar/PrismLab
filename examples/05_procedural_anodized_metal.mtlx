@@ -4,10 +4,10 @@
     <input name="index" type="integer" value="0" />
   </texcoord>
   <checkerboard name="band_mask" type="color3" xpos="1.5" ypos="0.5">
-    <input name="color1" type="color3" value="0.78, 0.22, 0.18" />
-    <input name="color2" type="color3" value="0.24, 0.26, 0.30" />
+    <input name="color1" type="color3" value="0.8, 0.8, 0.8" />
+    <input name="color2" type="color3" value="0.2, 0.2, 0.2" />
     <input name="texcoord" type="vector2" nodename="uv0" />
-    <input name="uvtiling" type="vector2" value="4, 8" />
+    <input name="uvtiling" type="vector2" value="6, 6" />
     <input name="uvoffset" type="vector2" value="0, 0" />
   </checkerboard>
   <constant name="alloy_base" type="color3" xpos="1.5" ypos="1.8">
@@ -23,8 +23,6 @@
     <input name="base_metalness" type="float" value="0.92" />
     <input name="specular_roughness" type="float" value="0.24" />
     <input name="specular_ior" type="float" value="1.5" />
-    <input name="coat_weight" type="float" value="0.4" />
-    <input name="coat_roughness" type="float" value="0.06" />
     <input name="geometry_opacity" type="float" value="1" />
   </open_pbr_surface>
   <surfacematerial name="M_anodized_metal" type="material" xpos="6.5" ypos="0.8">

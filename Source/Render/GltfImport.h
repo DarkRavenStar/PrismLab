@@ -5,10 +5,10 @@
 //
 // What is imported: triangle primitives (positions, normals, first UV set, indices; missing normals are computed), the
 // metallic-roughness material with its five textures, the glTF samplers (wrap and filter modes), UV sets 0 and 1, alpha modes,
-// KHR_texture_transform, KHR_materials_emissive_strength / ior / specular / clearcoat, the scene's node hierarchy flattened into
+// KHR_texture_transform, KHR_materials_emissive_strength / ior / specular / clearcoat / transmission / volume, the scene's node hierarchy flattened into
 // world transforms, the file's copyright text, KHR_lights_punctual lights (ModelAsset::m_Lights). What is not (reported in
 // GltfReport::m_Warnings, never a failure): skins, animations, morph targets, cameras, sparse accessors beyond what cgltf
-// unpacks, KHR_materials_transmission / volume / sheen / iridescence / anisotropy / unlit, specular-glossiness materials,
+// unpacks, KHR_materials_sheen / iridescence / anisotropy / unlit, specular-glossiness materials,
 // non-triangle primitives, images in formats stb_image cannot decode (KTX2, WebP).
 //
 // Colour space: an image that colour slots read is sRGB (ModelImage::m_IsSrgb). When data slots read the same image too,

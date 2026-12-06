@@ -31,6 +31,7 @@
 #include "Renderer.h" // DefaultShaderDirectory: the folder of the compiled shaders next to the executable
 #include "TextureCache.h"
 #include "TextureCompression.h"
+#include "ViewerBloom.h" // ViewerBloomSettings, VIEWER_MAX_BLOOM_LEVELS
 #include "ViewerDrawLists.h" // ViewerDraw, ViewerMaterial
 
 #include "Core/BasicTypes.h"
@@ -43,6 +44,10 @@ namespace render
 		8; // graph material and background: base colour, metal-rough, normal, occlusion, emissive, specular cube, BRDF table, shadow map
 	// The model pixel shader (Pbr.hlsl) has PBR_MODEL_SAMPLER_COUNT (PbrConstants.h): the same first eight plus the extension textures.
 	constexpr u32 SAMPLER_SLOT_SHADOW = 7;
+
+	// The colour format the forward passes draw into: linear HDR light, kept above 1 for bloom and exposure. The post pass
+	// (Shaders/Post.hlsl) turns it into the RGBA8 ModelViewer::m_ColorTarget.
+	constexpr TextureFormat VIEWER_HDR_FORMAT = TextureFormat::RGBA16F;
 
 	struct ViewerCamera
 	{
@@ -70,6 +75,7 @@ namespace render
 		u32 m_UniformPushes = 0; // per pass and per material, none per draw: instance transforms come from m_InstanceBuffer
 		u64 m_VertexUniformBytes = 0; // payload of the pushes, without the device's alignment
 		u64 m_FragmentUniformBytes = 0;
+		u32 m_PostPasses = 0; // fullscreen draws after the forward passes: the bloom levels and the composite
 		f32 m_SetupMs = 0.0f; // camera, lights, shadow fit, graph material poll
 		f32 m_BeginFrameMs = 0.0f;
 		f32 m_DrawListMs = 0.0f; // BuildViewerDrawListsSystem, the level of detail choice and BuildViewerDrawBatchesSystem
@@ -97,6 +103,29 @@ namespace render
 		GraphicsPipelineHandle m_ModelPipelineMirrored;
 		GraphicsPipelineHandle m_BlendPipelineMirrored;
 		GraphicsPipelineHandle m_BackgroundPipeline;
+		// Transmissive materials (KHR_materials_transmission, Shaders/Pbr.hlsl PSModelTransmission): drawn after the opaque pass with
+		// the opaque scene as a blurred, atlas-packed texture to refract (SceneColorAtlas.h). No blending: the surface adds the scene
+		// it shows through itself. Same single-sided / mirrored / double-sided trio as the other model pipelines.
+		ShaderHandle m_TransmissionFragment;
+		GraphicsPipelineHandle m_TransmissionPipeline;
+		GraphicsPipelineHandle m_TransmissionPipelineDoubleSided;
+		GraphicsPipelineHandle m_TransmissionPipelineMirrored;
+		ShaderHandle m_SceneDownFragment; // one level of the blurred chain of the opaque scene
+		ShaderHandle m_SceneAtlasFragment; // packs the chain into the atlas
+		GraphicsPipelineHandle m_SceneDownPipeline;
+		GraphicsPipelineHandle m_SceneAtlasPipeline;
+		// Post-processing (Shaders/Post.hlsl): the passes after the forward passes, all on one fullscreen triangle.
+		ShaderHandle m_PostVertexShader;
+		ShaderHandle m_BloomBrightFragment;
+		ShaderHandle m_BloomDownFragment;
+		ShaderHandle m_BloomUpFragment;
+		ShaderHandle m_CompositeFragment;
+		GraphicsPipelineHandle m_BloomBrightPipeline; // scene -> first bloom level, RGBA16F
+		GraphicsPipelineHandle m_BloomDownPipeline;
+		GraphicsPipelineHandle m_BloomUpPipeline;
+		GraphicsPipelineHandle m_CompositePipeline; // scene + bloom -> m_ColorTarget, RGBA8
+		SamplerHandle m_PostSampler; // bilinear, clamped: the post passes read float targets through it
+		ViewerBloomSettings m_Bloom;
 		// Direct lights: the table, the model's own lights (glTF) among them, and the shadow pass.
 		LightTable m_Lights;
 		std::vector<LightHandle>
@@ -110,7 +139,7 @@ namespace render
 		ShaderHandle m_ShadowMaskVertexShader; // alpha-tested shadows for MASK materials
 		ShaderHandle m_ShadowMaskFragmentShader;
 		GraphicsPipelineHandle m_ShadowMaskPipeline;
-		TextureHandle m_ColorTarget;
+		TextureHandle m_ColorTarget; // the finished picture, RGBA8 (sRGB encoded): what the editor shows and ViewerRender reads back
 		FrameGraph m_FrameGraph;
 		FrameGraphPool m_FrameGraphPool;
 		FrameGraphGpuPool m_FrameGraphGpuPool;
@@ -239,6 +268,14 @@ namespace render
 	// Biases, filter and resolution of the shadow map (a new resolution recreates the map; call outside BeginFrame/EndFrame).
 	bool ViewerSetShadowSettings(ModelViewer& viewer, const ShadowSettings& settings);
 
+	// Bloom on or off and its shape (takes effect with the next ViewerRender; part of HashViewerPicture). Values are clamped to
+	// what the shaders handle.
+	void ViewerSetBloom(ModelViewer& viewer, const ViewerBloomSettings& settings);
+
+	// Number of bloom levels a picture of width x height gets for `requested` (none when the picture is under 16 texels a side):
+	// every level halves the one before and the smallest keeps at least 8 texels on its short side.
+	u32 ViewerBloomLevelCount(u32 width, u32 height, u32 requested);
+
 	// Draws one frame; `pixels` (optional) receives the RGBA8 picture.
 	bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>* pixels);
 
@@ -250,6 +287,7 @@ namespace render
 	//   * model: geometry, images, materials, samplers, levels of detail                          m_ContentRevision
 	//   * instance transforms and visibility (the editor's scene)                                 m_ContentRevision
 	//   * environment: specular cube, BRDF table, irradiance, mip count                           m_ContentRevision, handles
+	//   * bloom settings                                                                          their values
 	//   * level-of-detail switch, bounding sphere (camera fit and shadow fit)                     their values
 	//   * lights: the packed rows the shader reads, which also name the shadow caster and its direction (not the light
 	//     handles: lights removed and added again with the same values leave the picture as it is)

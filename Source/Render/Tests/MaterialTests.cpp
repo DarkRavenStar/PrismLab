@@ -84,12 +84,12 @@ namespace
 	}
 
 	// Three primitives of one mesh, one material each: 0 plain, 1 alpha mask with a texture transform on UV set 1 and a sampler,
-	// 2 alpha blend with the KHR material extensions (and one the renderer does not draw: transmission).
+	// 2 alpha blend with the KHR material extensions, transmission and volume included.
 	std::string MaterialsGltf()
 	{
 		std::string text = R"({
   "asset": { "version": "2.0" },
-  "extensionsUsed": [ "KHR_texture_transform", "KHR_materials_emissive_strength", "KHR_materials_ior", "KHR_materials_specular", "KHR_materials_clearcoat", "KHR_materials_transmission" ],
+  "extensionsUsed": [ "KHR_texture_transform", "KHR_materials_emissive_strength", "KHR_materials_ior", "KHR_materials_specular", "KHR_materials_clearcoat", "KHR_materials_transmission", "KHR_materials_volume" ],
   "scene": 0,
   "scenes": [ { "nodes": [ 0 ] } ],
   "nodes": [ { "mesh": 0 } ],
@@ -118,7 +118,8 @@ namespace
         "KHR_materials_ior": { "ior": 1.33 },
         "KHR_materials_specular": { "specularFactor": 0.5, "specularColorFactor": [ 0.9, 0.8, 0.7 ], "specularTexture": { "index": 1 } },
         "KHR_materials_clearcoat": { "clearcoatFactor": 0.8, "clearcoatRoughnessFactor": 0.1, "clearcoatNormalTexture": { "index": 1, "scale": 0.7 } },
-        "KHR_materials_transmission": { "transmissionFactor": 0.5 } } } ],
+        "KHR_materials_transmission": { "transmissionFactor": 0.5, "transmissionTexture": { "index": 1 } },
+        "KHR_materials_volume": { "thicknessFactor": 0.4, "thicknessTexture": { "index": 1 }, "attenuationDistance": 2.0, "attenuationColor": [ 0.9, 0.5, 0.1 ] } } } ],
   "buffers": [ { "byteLength": 92, "uri": ")";
 		text += BufferUri();
 		text += R"(" } ],
@@ -235,8 +236,16 @@ TEST_CASE("ImportReadsMaterialExtensions")
 	const ModelMaterial& plain = model.m_Materials[0];
 	CHECK((Near(plain.m_Ior, DEFAULT_IOR) && Near(plain.m_EmissiveStrength, 1.0f) && plain.m_ClearcoatFactor == 0.0f));
 	CHECK((Near(plain.m_SpecularFactor, 1.0f) && Near(plain.m_SpecularColor[0], 1.0f)));
-	// Transmission is not drawn: the importer says so.
-	CHECK(HasWarning(report, "KHR_materials_transmission"));
+	// Transmission and volume are imported, so the importer has nothing to warn about for them.
+	CHECK((Near(glass.m_TransmissionFactor, 0.5f) && glass.m_TransmissionTexture.m_Image == 1));
+	CHECK((Near(glass.m_ThicknessFactor, 0.4f) && glass.m_ThicknessTexture.m_Image == 1));
+	CHECK((Near(glass.m_AttenuationDistance, 2.0f) && Near(glass.m_AttenuationColor[0], 0.9f)));
+	CHECK((Near(glass.m_AttenuationColor[1], 0.5f) && Near(glass.m_AttenuationColor[2], 0.1f)));
+	CHECK(!HasWarning(report, "KHR_materials_transmission"));
+	CHECK(!HasWarning(report, "KHR_materials_volume"));
+	// A material without the extensions: nothing passes light, nothing absorbs it.
+	CHECK((plain.m_TransmissionFactor == 0.0f && plain.m_ThicknessFactor == 0.0f));
+	CHECK((plain.m_AttenuationDistance == NO_ATTENUATION_DISTANCE && plain.m_AttenuationColor[2] == 1.0f));
 }
 
 TEST_CASE("PackedConstantsCarryTheMaterial")
@@ -274,7 +283,16 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	};
 	CHECK(featuresOf(plain) == 0);
 	CHECK(featuresOf(cutout) == 0);
-	CHECK(featuresOf(glass) == (PBR_FEATURE_SPECULAR | PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL));
+	CHECK
+	(
+		featuresOf(glass) ==
+		(PBR_FEATURE_SPECULAR | PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL | PBR_FEATURE_TRANSMISSION)
+	);
+	// Transmission and volume travel as factors: transmission, thickness, attenuation distance, IOR, then the attenuation colour.
+	CHECK((Near(glass.m_Transmission[0], 0.5f) && Near(glass.m_Transmission[1], 0.4f)));
+	CHECK((Near(glass.m_Transmission[2], 2.0f) && Near(glass.m_Transmission[3], 1.33f)));
+	CHECK((Near(glass.m_Attenuation[0], 0.9f) && Near(glass.m_Attenuation[2], 0.1f)));
+	CHECK((featuresOf(plain) & PBR_FEATURE_TRANSMISSION) == 0);
 	// Each bit on its own, on a material that has nothing else.
 	ModelMaterial single = model.m_Materials[0];
 	single.m_NormalTexture.m_Image = 0;
@@ -295,7 +313,9 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	CHECK(featuresOf(PackPbrMaterial(single)) == PBR_FEATURE_CLEARCOAT);
 	// The register of each texture slot: core slots keep t0..t4, the environment owns t5..t7, extensions follow.
 	CHECK((PbrRegisterOfSlot(PBR_SLOT_EMISSIVE) == 4 && PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == 8));
-	CHECK((PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 && PBR_MODEL_SAMPLER_COUNT == 13));
+	CHECK((PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 && PbrRegisterOfSlot(PBR_SLOT_THICKNESS) == 14));
+	// The transmission shader reads the scene atlas at the register after the model's last.
+	CHECK((PBR_MODEL_SAMPLER_COUNT == 15 && PBR_SCENE_COLOR_REGISTER == 15 && PBR_TRANSMISSION_SAMPLER_COUNT == 16));
 }
 
 TEST_CASE("PackedTextureTransformsCoverEverySlot")

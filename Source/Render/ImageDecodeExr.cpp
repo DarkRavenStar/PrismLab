@@ -1,7 +1,10 @@
 // Source/Render/ImageDecodeExr.cpp
 // OpenEXR decoding on tinyexr (vendored, see thirdparty/tinyexr/README.md); the one place that compiles it.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <iterator>
 
 #include "ImageDecode.h"
 
@@ -12,6 +15,36 @@
 
 namespace render
 {
+	namespace
+	{
+		// The value of the header's `compression` attribute (OpenEXR's numbering, 0 NONE to 9 DWAB), -1 when it is not found. The
+		// attribute is "compression", 0, "compression", 0, an int size of 1, one byte; tinyexr itself only says "Unknown compression type".
+		i32 FindExrCompression(const u8* data, u64 size)
+		{
+			constexpr char NEEDLE[] = "compression\0compression\0";
+			constexpr size_t NEEDLE_LENGTH = sizeof NEEDLE - 1;
+			constexpr size_t HEADER_SEARCH_LIMIT = 4096; // attributes come first in the file
+			constexpr size_t VALUE_OFFSET = NEEDLE_LENGTH + sizeof(i32); // past the attribute name, type name and size
+			const size_t limit = static_cast<size_t>(std::min<u64>(size, HEADER_SEARCH_LIMIT));
+			for (size_t i = 0; i + VALUE_OFFSET < limit; ++i)
+			{
+				if (std::memcmp(data + i, NEEDLE, NEEDLE_LENGTH) == 0)
+				{
+					return data[i + VALUE_OFFSET];
+				}
+			}
+			return -1;
+		}
+
+		const char* ExrCompressionName(i32 compression)
+		{
+			constexpr const char* NAMES[] = { "NONE",  "RLE", "ZIPS", "ZIP",  "PIZ",
+											  "PXR24", "B44", "B44A", "DWAA", "DWAB" };
+			return compression >= 0 && compression < static_cast<i32>(std::size(NAMES)) ? NAMES[compression]
+																						: "unknown";
+		}
+	} // namespace
+
 	bool IsExrWithinPixelLimit(const u8* data, u64 size)
 	{
 		EXRVersion version;
@@ -34,6 +67,16 @@ namespace render
 		{
 			std::fprintf(stderr, "render: EXR header not read: %s\n", error);
 			FreeEXRErrorMessage(error);
+			const i32 compression = FindExrCompression(data, size);
+			if (compression > TINYEXR_COMPRESSIONTYPE_PIZ)
+			{
+				std::fprintf(
+					stderr,
+					"render: the file is %s compressed; the vendored tinyexr reads NONE, RLE, ZIPS, ZIP and PIZ "
+					"(Source/Render/Environments/convert_exr.py re-saves a file losslessly)\n",
+					ExrCompressionName(compression)
+				);
+			}
 		}
 		constexpr i64 PIXEL_LIMIT = static_cast<i64>(MAX_DECODED_IMAGE_PIXELS);
 		// Each side first, so the product cannot overflow.
@@ -75,4 +118,4 @@ namespace render
 		std::free(rgba);
 		return true;
 	}
-}  // namespace render
+} // namespace render

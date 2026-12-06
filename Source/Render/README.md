@@ -408,37 +408,58 @@ The models the tests use and their licences, taken from each model's own README 
 A `ModelAsset` (glTF or the built-in material grid) drawn with metallic-roughness PBR and image based lighting, orbit camera, offscreen.
 `Ibl.h` builds the lighting on the CPU, deterministically, so D3D12 and Vulkan get the same bytes.
 It makes 9 spherical-harmonics coefficients for diffuse, a GGX-prefiltered specular cube with one roughness per mip and importance sampling, and the split-sum BRDF table.
+The importance sampling is filtered (GPU Gems 3, chapter 20): each sample reads a box-filtered level of the source cube chosen from its pdf, so a bright window or sun texel cannot leave single-sample fireflies in the rough mips.
+`BuildIbl` takes an optional `jobs::JobSystem`: the SH projection runs a job per face, the specular mips by cube lines and the BRDF table by rows.
+The bytes are the same for any thread count (each value is written by one job, the SH partial sums are added in face order), which `--ibl-bench` and `BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread` check.
+`IblDesc` defaults to a 128 texel specular cube with 8 mips; `MakeShowcaseIblDesc()` is 256 texels, 9 mips and 128 samples for pictures that are looked at closely.
+Release build, studio environment, 8 threads (`prismlab_render --ibl-bench`, three runs, the spread is under 10 percent):
+
+|---|---|---|---|
+| Bake | One thread (ms) | Job system (ms) | Speed-up (x) |
+| `IblDesc` default: 128 texels, 8 mips, 96 samples | 225 | 38 | 6.0 |
+| Showcase: 256 texels, 9 mips, 128 samples | 1070 | 145 to 163 | 6.6 to 7.4 |
+
 The viewer uploads the cube as RG11B10F (red, green and blue, no sign, negative values become 0) and the table as RG16F, 4 bytes per texel each (`PackRg11B10`, `FloatToHalf`).
-The environment is the procedural sky or an equirectangular Radiance `.hdr` image.
-OpenEXR files load through tinyexr ([thirdparty/tinyexr](../../thirdparty/tinyexr/README.md), `DecodeExrImage`), but only with the compressions tinyexr knows: none, RLE, ZIP and PIZ.
-An EXR with more than `MAX_DECODED_IMAGE_PIXELS` pixels is refused from its header.
-The Blender studio lights are DWAB-compressed (compression 9) and fail with "Unknown compression type".
-The ZIP/PIZ path is not tested yet.
-A real environment that works today is a Radiance `.hdr`, for example a 1k Poly Haven beach image.
+The environment is the procedural sky, an equirectangular Radiance `.hdr` image or an OpenEXR file (`LoadEnvironmentCube` picks the decoder from the bytes).
+OpenEXR files load through tinyexr ([thirdparty/tinyexr](../../thirdparty/tinyexr/README.md), `DecodeExrImage`), but only with the compressions tinyexr knows: none, RLE, ZIPS, ZIP and PIZ.
+An EXR with more than `MAX_DECODED_IMAGE_PIXELS` pixels is refused from its header, and a DWAA, DWAB, B44 or PXR24 file is refused with a message that names its compression.
+The default showcase lighting is the CC0 studio environment ([Environments/](Environments/README.md), `FindStudioEnvironment`): `assets/studio.exr` is DWAB compressed and tinyexr cannot read it, so the renderer ships a lossless ZIP re-encode of the same picture and looks for that first.
+`prismlab_render --env studio` (the default of `--viewer`) uses it and falls back to the procedural sky, with a message, when no file is found.
+The test `TheStudioEnvironmentLoadsAsHdrLight` ([Tests/IblTests.cpp](Tests/IblTests.cpp)) loads it, so the ZIP path is covered.
 `Pbr.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures.
 The colour ones use sRGB formats, and the mip chains are made on the CPU.
-It builds the tangent frame from the vertex tangents when it can (see Tangents), else from screen-space derivatives, and ends with exposure, a filmic curve and display gamma.
+It builds the tangent frame from the vertex tangents when it can (see Tangents), else from screen-space derivatives, and writes linear light.
+The forward passes draw into an `RGBA16F` target (`VIEWER_HDR_FORMAT`), a transient of the frame graph; [Shaders/Post.hlsl](Shaders/Post.hlsl) makes the picture in the passes after them.
+`BloomBright` (13-tap downsample of the scene, exposure, soft-knee threshold), `BloomDown` for each further level, `BloomUp` (3 x 3 tent of the coarser level plus the level's own light) and `Composite`, which adds the bloom, applies exposure, the ACES filmic fit and the sRGB transfer function, and writes the RGBA8 `ModelViewer::m_ColorTarget`.
+That target is what the editor shows and what the readback copies, so neither saw a change.
+`ViewerSetBloom` turns the bloom off or shapes it (`ViewerBloomSettings`: threshold, knee, intensity, scatter, level count; the settings are in `HashViewerPicture`); with it off the composite is the only post pass.
+`m_FrameCost.m_PostPasses` counts the post draws.
 The viewer pushes the frame constants once per pipeline bind, and a material's constants and textures only when a draw has another material than the draw before (pushes and bindings last until the render pass ends, [Device.h](Device.h)).
 The vertex constants are two blocks: the camera (128 bytes, vertex slot 0) goes in once per pass, and each draw pushes only its instance's transform (96 bytes, slot 1).
 `ModelViewer::m_FrameCost` counts the draws, the pushes and the bytes of the last `ViewerRender`.
 Not done:
 
-- KHR_materials_transmission, volume, sheen, iridescence, anisotropy and unlit. The importer warns about them.
+- KHR_materials_sheen, iridescence, anisotropy, diffuse transmission and unlit. The importer warns about them.
+- Transmissive surfaces seen through other transmissive surfaces: the refracted picture is the opaque scene only (a glass behind a glass is not in it).
 - Order-independent transparency. Blended surfaces are sorted per instance, not per triangle.
 - Skins and animation.
 - Cascaded shadow maps, and shadows from point and spot lights. There is one shadow map, for the first shadow-casting directional light.
 - Area lights.
 
 ```
-prismlab_render --viewer grid|lit-grid|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size 512x512] [--light model|none|sun|point|spot[,...]] [--shadow on|off] [--shadow-size N] --screenshot out.png
+prismlab_render --viewer grid|lit-grid|model.glb [--env studio|sky|file.hdr|file.exr] [--bloom on|off] [--bloom-intensity F] [--exposure F] [--distance-scale F] [--ibl-size N] [--yaw R] [--pitch R] [--size 512x512] [--light model|none|sun|point|spot[,...]] [--shadow on|off] [--shadow-size N] --screenshot out.png
 prismlab_render --viewer-golden Tests/Golden/viewer_material_grid.png [--write] [--backend direct3d12|vulkan]
 prismlab_render --viewer-lights-golden Tests/Golden/viewer_lit_grid.png [--write] [--backend direct3d12|vulkan]
 prismlab_render --viewer-alpha-golden Tests/Golden/viewer_alpha_blend.png [--write] [--backend direct3d12|vulkan]
 prismlab_render --viewer-coat-golden Tests/Golden/viewer_clearcoat_transform.png [--write] [--backend direct3d12|vulkan]
+prismlab_render --viewer-studio-golden Tests/Golden/viewer_studio_bloom.png [--write] [--backend direct3d12|vulkan]
+prismlab_render --ibl-bench [--env studio|sky|file]
 ```
 
 The golden is a 7 x 5 grid of spheres in the procedural sky, with roughness along the columns and metallic down the rows.
 CTest `prismlab_render_viewer_golden_<backend>` checks every backend against one stored image within a tolerance.
+The earlier goldens run with the bloom off and their small bake (they check the lighting and the tone curve); `--viewer-studio-golden` is the same grid in the studio environment with the bloom on and the showcase bake.
+Hero captures with the studio environment and bloom (`--exposure 2`): [FlightHelmet](../../docs/screenshots/render_hero_flighthelmet_studio.png), [ToyCar](../../docs/screenshots/render_hero_toycar_studio.png), [ClearCoatCarPaint](../../docs/screenshots/render_hero_clearcoat_studio.png).
 Screenshots of real models: [WaterBottle](../../docs/screenshots/render_viewer_waterbottle.png), [FlightHelmet](../../docs/screenshots/render_viewer_flighthelmet.png), the grid [render_viewer_material_grid.png](../../docs/screenshots/render_viewer_material_grid.png).
 
 Benchmark of the viewer (offscreen, no window; use a Release build for numbers):
@@ -496,7 +517,9 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
 | Feature | Import | Rendering |
 |---|---|---|
 | Alpha `MASK` | `alphaMode`, `alphaCutoff` | the pixel shader discards below the cutoff (base colour alpha x factor); masked materials cast alpha-tested shadows (`VSShadowMask` / `PSShadowMask`) |
-| Alpha `BLEND` | `alphaMode` | a second frame graph pass, `Transparent`, draws these instances after the opaque ones: source-alpha blending, depth test on, depth write off, back to front by the distance from the eye to the instance's bounding sphere centre (`SortBackToFront`). The pass loads the colour and depth of `Viewer`, so the compiler merges both into one render pass. Blended surfaces cast no shadow. Blending happens in display space (the tone curve and gamma are applied in the shader), and sorting is per instance, so intersecting or self-overlapping geometry can still sort wrongly |
+| Alpha `BLEND` | `alphaMode` | a second frame graph pass, `Transparent`, draws these instances after the opaque ones: source-alpha blending, depth test on, depth write off, back to front by the distance from the eye to the instance's bounding sphere centre (`SortBackToFront`). The pass loads the colour and depth of `Viewer`, so the compiler merges both into one render pass. Blended surfaces cast no shadow. Blending happens in linear light in the HDR target (the tone curve and the sRGB encoding come after, in the post pass), and sorting is per instance, so intersecting or self-overlapping geometry can still sort wrongly |
+| `KHR_materials_transmission` | factor, texture (red) | the third pass kind, `Transmission`, between `Viewer` and `Transparent`: transmissive instances (`ViewerMaterial::m_IsTransmissive`, their own back-to-front list `m_TransmissionDraws`, no shadow) are drawn by `PSModelTransmission` with no blending. Before it the viewer copies the opaque HDR picture into the scene colour atlas (see below). The shader lights the surface with the diffuse weight `1 - transmission` (`ShadePbrSurfaceWeighted`) and adds the refracted scene times `transmission x (1 - metallic) x (1 - specular albedo)`, tinted by the base colour; the reflection of the specular layer is the usual specular term |
+| `KHR_materials_volume` | thickness factor and texture (green), attenuation distance and colour | the ray leaves the surface along `refract(-view, normal, 1 / ior)` for `thickness x instance scale`; the point it reaches is projected into the opaque picture (screen-space refraction), and the light is dimmed by Beer-Lambert `exp(-ln(attenuationColor) / attenuationDistance x ray length)`. Thickness 0 is a thin surface: no offset. Roughness picks a blurrier level of the atlas, `roughness x clamp(2 ior - 2, 0, 1)` levels in |
 | `KHR_texture_transform` | offset, rotation, scale and `texCoord` per texture slot | `SlotUv` applies the 2 x 3 matrix of `TextureTransformMatrix` after choosing UV set 0 or 1 (`TEXCOORD_1` is part of the packed vertex; zero for a primitive without it) |
 | Samplers | `ModelSampler`: wrap per axis, min / mag / mip filter, `m_UsesMips` false for glTF `NEAREST` / `LINEAR` minification | one `SamplerHandle` per glTF sampler, chosen per texture slot (a texture without one gets repeat / linear / mips); mip chains are always built |
 | `KHR_materials_emissive_strength` | factor | multiplies the emissive factor on the CPU (`PackPbrMaterial`) |
@@ -537,7 +560,12 @@ The lowest bit of the tangent's second value is the bitangent sign, and one code
 Both UV sets are half floats, so their step grows with their size: 1/2048 just below 1, 1/32 between 32 and 64.
 All primitives share one vertex buffer, and each draw names its first vertex as the base vertex.
 
-Not drawn: `KHR_materials_transmission` and the volume / sheen / iridescence / anisotropy extensions are reported by the importer and ignored.
+Scene colour atlas ([SceneColorAtlas.h](SceneColorAtlas.h)): when a frame has transmissive instances, the `SceneDown` passes make a chain of blurred copies of the opaque HDR picture (13-tap downsample, each level half the size of the one before, at most 7 levels and never under 8 texels on the short side) and `SceneAtlas` packs them into one RGBA16F texture: level 0 on the left, levels 1 and up stacked to its right.
+The atlas, not a mipped texture, because the device draws into whole textures only and the shader has no sampler to spare (the transmission shader reads 16: the model's 15 and the atlas).
+`SampleSceneColor` in [Shaders/Pbr.hlsl](Shaders/Pbr.hlsl) blends the two nearest levels and keeps reads half a texel inside their level.
+The chain and the atlas are frame graph transients of the picture's size, so a resize needs no extra code; a frame without transmissive instances adds no pass.
+
+Not drawn: the sheen / iridescence / anisotropy / diffuse transmission extensions are reported by the importer and ignored.
 
 ## Mesh optimisation ([MeshOptimize.h](MeshOptimize.h))
 

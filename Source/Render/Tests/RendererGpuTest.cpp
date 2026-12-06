@@ -13,6 +13,7 @@
 // With PRISMLAB_PLANNED_BARRIERS=1 and synchronisation validation (a CTest entry on native Vulkan) the renderer's two parts
 // also have to run without a validation message.
 //   prismlab_render_renderer_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -634,6 +635,156 @@ namespace
 
 	constexpr PictureSize RESIZED_PICTURES[] = { { 320, 192 }, { 640, 480 } };
 
+	// A black, unlit sphere that only emits `emission` (linear light, times the strength): a light source far above 1.
+	ModelAsset MakeEmitterModel(f32 emission)
+	{
+		ModelAsset model;
+		model.m_Name = "emitter";
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 4), .m_Material = 0 });
+		ModelMaterial material;
+		material.m_Name = "emitter";
+		material.m_BaseColor[0] = material.m_BaseColor[1] = material.m_BaseColor[2] = 0.0f;
+		material.m_Metallic = 0.0f;
+		material.m_Roughness = 1.0f;
+		material.m_Emissive[0] = material.m_Emissive[1] = material.m_Emissive[2] = 1.0f;
+		material.m_EmissiveStrength = emission;
+		model.m_Materials.push_back(material);
+		model.m_Instances.push_back
+		(
+			{ .m_Primitive = 0, .m_WorldFromLocal = core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f) }
+		);
+		ComputeModelBounds(model);
+		return model;
+	}
+
+	// A nearly black environment, so the only light in the picture is the emitter's.
+	BakedIbl MakeDarkEnvironment()
+	{
+		SkyDesc dark;
+		for (u32 channel = 0; channel < 3; ++channel)
+		{
+			dark.m_Zenith[channel] = dark.m_Horizon[channel] = dark.m_Ground[channel] = 0.01f;
+			dark.m_SunRadiance[channel] = 0.0f;
+		}
+		EnvironmentCube cube;
+		RenderSkyToCube(dark, 16, cube);
+		BakedIbl ibl;
+		BuildIbl
+		(
+			cube,
+			{ .m_SpecularSize = 16,
+			  .m_SpecularMipCount = 3,
+			  .m_SpecularSampleCount = 16,
+			  .m_LutSize = 16,
+			  .m_BrdfLutSampleCount = 16 },
+			ibl
+		);
+		return ibl;
+	}
+
+	// Mean of the red channel over the pixels whose distance from the picture centre lies in [inner, outer) (pixels).
+	f64 MeanRedInRing(const std::vector<u8>& pixels, u32 size, f32 inner, f32 outer)
+	{
+		f64 sum = 0.0;
+		u32 count = 0;
+		const f32 centre = static_cast<f32>(size) * 0.5f;
+		for (u32 y = 0; y < size; ++y)
+		{
+			for (u32 x = 0; x < size; ++x)
+			{
+				const f32 distance = std::hypot(static_cast<f32>(x) + 0.5f - centre, static_cast<f32>(y) + 0.5f - centre);
+				if (distance >= inner && distance < outer)
+				{
+					sum += pixels[(static_cast<size_t>(y) * size + x) * 4];
+					++count;
+				}
+			}
+		}
+		return count != 0 ? sum / count : 0.0;
+	}
+
+	// HDR scene colour and bloom (Post.hlsl): the forward passes keep light above 1 in an RGBA16F target, so a brighter emitter
+	// spreads more light around itself, and with bloom off the glow is gone while the rest of the picture is the same.
+	void CheckHdrBloom(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	{
+		std::printf("Model viewer HDR bloom\n");
+		constexpr u32 SIZE = 128;
+		constexpr f32 DISTANCE_SCALE = 3.0f; // the sphere covers about a third of the picture
+		constexpr f32 EMITTER_RADIUS = 20.0f; // pixels, from the picture at this size and distance
+		constexpr f32 RING_INNER = EMITTER_RADIUS + 6.0f;
+		constexpr f32 RING_OUTER = EMITTER_RADIUS + 14.0f;
+		constexpr f32 CORNER_INNER = 80.0f; // the corners of the picture
+		constexpr f64 MIN_GLOW_LEVELS = 3.0; // mean 8-bit levels the glow must add in the ring
+		constexpr f32 DIM_EMISSION = 8.0f;
+		constexpr f32 BRIGHT_EMISSION = 80.0f;
+		ModelViewer viewer;
+		if (!CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory))
+		{
+			ReportMissingShaderBlobs();
+			return;
+		}
+
+		viewer.m_IsTextureCompressionEnabled = false;
+		ShadowSettings shadow;
+		shadow.m_IsEnabled = false;
+		Check(ViewerSetEnvironment(viewer, MakeDarkEnvironment()) && ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
+		ViewerClearLights(viewer);
+		ViewerCamera view;
+		view.m_DistanceScale = DISTANCE_SCALE;
+		std::vector<u8> sharp[2];
+		std::vector<u8> glowing[2];
+		const f32 emissions[2] = { DIM_EMISSION, BRIGHT_EMISSION };
+		for (u32 i = 0; i < 2; ++i)
+		{
+			ViewerBloomSettings bloom;
+			bloom.m_IsEnabled = false;
+			ViewerSetBloom(viewer, bloom);
+			Check
+			(
+				ViewerSetModel(viewer, MakeEmitterModel(emissions[i]), &jobSystem) &&
+					ViewerRender(viewer, view, &sharp[i]) && sharp[i].size() == size_t{ SIZE } * SIZE * 4,
+				"renders with bloom off"
+			);
+			Check(viewer.m_FrameCost.m_PostPasses == 1, "bloom off: the composite is the only post pass");
+			bloom.m_IsEnabled = true;
+			ViewerSetBloom(viewer, bloom);
+			Check(ViewerRender(viewer, view, &glowing[i]), "renders with bloom on");
+			const u32 levels = ViewerBloomLevelCount(SIZE, SIZE, bloom.m_LevelCount);
+			Check(levels >= 3 && viewer.m_FrameCost.m_PostPasses == 2 * levels, "bloom on: a bright pass, a down and an up pass per level, the composite");
+		}
+		const f64 dimRingOff = MeanRedInRing(sharp[0], SIZE, RING_INNER, RING_OUTER);
+		const f64 dimRingOn = MeanRedInRing(glowing[0], SIZE, RING_INNER, RING_OUTER);
+		const f64 brightRingOff = MeanRedInRing(sharp[1], SIZE, RING_INNER, RING_OUTER);
+		const f64 brightRingOn = MeanRedInRing(glowing[1], SIZE, RING_INNER, RING_OUTER);
+		std::printf
+		(
+			"  ring mean red: dim %.2f off, %.2f on; bright %.2f off, %.2f on (8-bit levels)\n",
+			dimRingOff,
+			dimRingOn,
+			brightRingOff,
+			brightRingOn
+		);
+		Check(brightRingOn > brightRingOff + MIN_GLOW_LEVELS, "bloom adds a glow around the emitter");
+		Check(brightRingOn > dimRingOn + MIN_GLOW_LEVELS, "a brighter emitter glows more: the scene colour is above 1, not clamped");
+		Check
+		(
+			MeanRedInRing(glowing[1], SIZE, CORNER_INNER, 1000.0f) + MIN_GLOW_LEVELS < brightRingOn,
+			"the glow fades with the distance from the emitter"
+		);
+		const size_t centre = (size_t{ SIZE / 2 } * SIZE + SIZE / 2) * 4;
+		Check(sharp[1][centre] > 240 && glowing[1][centre] > 240, "the emitter itself reaches white");
+		// The same settings give the same picture, and a changed setting is part of the picture hash.
+		std::vector<u8> again;
+		Check(ViewerRender(viewer, view, &again) && again == glowing[1], "bloom renders the same picture again");
+		const u64 hashOn = HashViewerPicture(viewer, view);
+		ViewerBloomSettings softer = viewer.m_Bloom;
+		softer.m_Intensity *= 0.5f;
+		ViewerSetBloom(viewer, softer);
+		Check(HashViewerPicture(viewer, view) != hashOn, "the picture hash follows the bloom settings");
+		Check(viewer.m_ColorTarget.m_Index != 0 && ViewerRender(viewer, view, nullptr), "renders without a readback");
+		DestroyModelViewer(viewer);
+	}
+
 	void CheckResizedViewer(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Model viewer resize\n");
@@ -1023,6 +1174,7 @@ int main(int argc, char** argv)
 		CheckNormalScale(device, shaderDirectory, jobSystem);
 		CheckInstancedViewer(device, shaderDirectory, jobSystem);
 		CheckResizedViewer(device, shaderDirectory, jobSystem);
+		CheckHdrBloom(device, shaderDirectory, jobSystem);
 		CheckResizedMaterialPreview(device, shaderDirectory, jobSystem);
 		Check(GetValidationMessageCount(device) == 0, "no validation messages from the model viewer");
 		CheckZeroReadbackDisplay(shaderDirectory, jobSystem);

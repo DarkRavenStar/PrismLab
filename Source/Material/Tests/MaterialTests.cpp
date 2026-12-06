@@ -12,6 +12,9 @@
 #include <limits>
 #include <memory>
 #include <random>
+#include <map>
+#include <set>
+#include <tuple>
 #include <string>
 #include <vector>
 
@@ -23,6 +26,7 @@
 #include "Material/CompileSystem.h"
 #include "Material/Compiler.h"
 #include "Material/HlslBackend.h"
+#include "Material/GlslangCompiler.h"
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderCache.h"
@@ -1340,6 +1344,99 @@ TEST_CASE("TextureSlotMustBeTyped")
 		REQUIRE(HasCode(diags3, DiagnosticCode::NON_FINITE_CONSTANT));
 		CHECK((diags3[0].m_Node == t3 && diags3[0].m_Slot == 2));
 	}
+}
+
+// Extract entry point and descriptor decorations while checking the instruction stream bounds.
+namespace
+{
+	struct SpirvInterface
+	{
+		bool m_Valid = false;
+		std::set<std::pair<u32, std::string>> m_Entries;
+		std::set<std::tuple<u32, u32, u32>> m_Bindings;
+	};
+
+	SpirvInterface ReadSpirvInterface(const std::vector<u8>& blob)
+	{
+		SpirvInterface result;
+		if (blob.size() < 20 || blob.size() % 4) return result;
+		std::vector<u32> words(blob.size() / 4);
+		std::memcpy(words.data(), blob.data(), blob.size());
+		if (words[0] != 0x07230203) return result;
+		std::map<u32, std::pair<u32, u32>> decorations;
+		std::map<u32, u32> storageClasses;
+		for (size_t i = 5; i < words.size();)
+		{
+			const u32 count = words[i] >> 16, op = words[i] & 0xffff;
+			if (!count || i + count > words.size()) return result;
+			if (op == 15 && count >= 4)
+			{
+				const char* name = reinterpret_cast<const char*>(&words[i + 3]);
+				const size_t capacity = (count - 3) * sizeof(u32);
+				const void* end = std::memchr(name, 0, capacity);
+				if (!end) return result;
+				result.m_Entries.emplace(words[i + 1], std::string(name, static_cast<const char*>(end)));
+			}
+			if (op == 59 && count >= 4) storageClasses[words[i + 2]] = words[i + 3];
+			if (op == 71 && count >= 4 && (words[i + 2] == 33 || words[i + 2] == 34))
+			{
+				auto [it, inserted] = decorations.try_emplace(words[i + 1], ~0u, ~0u);
+				MARK_UNUSED(inserted);
+				if (words[i + 2] == 34) it->second.first = words[i + 3];
+				else it->second.second = words[i + 3];
+			}
+			i += count;
+		}
+		for (const auto& [id, binding] : decorations)
+		{
+			if (binding.first != ~0u && binding.second != ~0u)
+			{
+				const auto variable = storageClasses.find(id);
+				if (variable == storageClasses.end()) return result;
+				result.m_Bindings.emplace(binding.first, binding.second, variable->second);
+			}
+		}
+		result.m_Valid = true;
+		return result;
+	}
+}
+
+TEST_CASE("DxcAndGlslangCompileMaterialGraphWithMatchingInterface")
+{
+	if (FindDxc().empty())
+	{
+		SkipWithoutDxc();
+		return;
+	}
+	REQUIRE_MESSAGE(IsGlslangBuilt(), "glslang is required for compiler parity");
+	Fixture fixture;
+	BuildFullGraph(fixture);
+	REQUIRE(fixture.m_AllSucceeded);
+	Ir ir;
+	std::vector<Diagnostic> diagnostics;
+	REQUIRE(Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
+	Optimize(ir);
+	ShaderRequest request;
+	request.m_Hlsl = EmitHlsl(ir);
+	const auto glslang = CompileGlslang(request);
+	REQUIRE_MESSAGE(glslang.m_IsOk, glslang.m_Message);
+	jobs::JobSystem jobs(1);
+	ShaderService* service = ShaderServiceCreate({ .m_UseInProcessCompiler = false }, &jobs);
+	SubmitShader(*service, request);
+	WaitIdle(*service);
+	ShaderResult dxc;
+	const bool found = QueryShader(*service, request.m_Key, request.m_Target, &dxc);
+	ShaderServiceDestroy(service);
+	REQUIRE(found);
+	REQUIRE_MESSAGE(dxc.m_State == ShaderState::READY, dxc.m_Error);
+	const SpirvInterface a = ReadSpirvInterface(dxc.m_Blob);
+	const SpirvInterface b = ReadSpirvInterface(glslang.m_Blob);
+	REQUIRE(a.m_Valid);
+	REQUIRE(b.m_Valid);
+	CHECK(a.m_Entries == b.m_Entries);
+	CHECK(a.m_Entries.count({ 4, request.m_EntryPoint }) == 1);
+	CHECK(a.m_Bindings == b.m_Bindings);
+	CHECK_FALSE(a.m_Bindings.empty());
 }
 
 TEST_CASE("DxcCompilesDxilAndSpirvWithCache")

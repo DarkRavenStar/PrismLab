@@ -27,7 +27,7 @@ struct FrameConstantsFragment
 {
     float4 cameraPosition;
     float4 sh[9];  // irradiance / pi, rgb in xyz (Ibl.h BuildIbl)
-    float4 exposureAndSpecularMip;  // x exposure, y highest specular mip, z unused, w unused
+    float4 exposureAndSpecularMip;  // x exposure (applied by the post pass, Post.hlsl), y highest specular mip, z environment yaw, w unused
     row_major float4x4 shadowViewProjection;  // world to the shadow map clip space (depth 0 near, 1 far)
     float4 shadowParameters;  // x depth bias (clip depth), y normal offset (world units), z 1 / resolution, w 1 = shadow map valid
     float4 lightInfo;  // x light count, y PCF radius in texels
@@ -65,17 +65,6 @@ float3 EnvironmentDirection(float3 direction)
 	const float sine = sin(g_Frame.exposureAndSpecularMip.z);
 	const float cosine = cos(g_Frame.exposureAndSpecularMip.z);
 	return float3(cosine * direction.x - sine * direction.z, direction.y, sine * direction.x + cosine * direction.z);
-}
-
-// Narkowicz's fit of the ACES filmic curve.
-float3 ToneMap(float3 color)
-{
-    return saturate((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14));
-}
-
-float3 ToDisplay(float3 linearColor)
-{
-    return pow(ToneMap(linearColor * g_Frame.exposureAndSpecularMip.x), 1.0 / 2.2);
 }
 
 // Fraction of the light that reaches worldPosition through the shadow map: the receiver is moved along its normal (more at
@@ -231,12 +220,12 @@ DirectLighting ShadeDirectLights(PbrSurface surface, float3 diffuseColor, float3
 // (split sum), times occlusion, plus the direct lights (the occlusion map does not dim them) and emission. The clear coat, when
 // present, adds its own specular and dims everything below it by (1 - coat weight x coat Fresnel). Returns linear radiance
 // before exposure.
-float3 ShadePbrSurface(PbrSurface surface, float3 worldPosition, float3 normal, float3 view)
+float3 ShadePbrSurfaceWeighted(PbrSurface surface, float3 worldPosition, float3 normal, float3 view, float diffuseWeight)
 {
     const float normalDotView = max(dot(normal, view), 1e-4);
     const float3 f0 = lerp(surface.dielectricF0, surface.baseColor, surface.metallic);
     const float3 f90 = lerp(float3(surface.dielectricF90, surface.dielectricF90, surface.dielectricF90), float3(1.0, 1.0, 1.0), surface.metallic);
-    const float3 diffuseColor = surface.baseColor * (1.0 - surface.metallic);
+    const float3 diffuseColor = surface.baseColor * ((1.0 - surface.metallic) * diffuseWeight);
     const float3 irradiance = IrradianceFromSh(normal);
     const float3 reflection = reflect(-view, normal);
     const float3 prefiltered = g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(reflection), surface.roughness * g_Frame.exposureAndSpecularMip.y).rgb;
@@ -255,6 +244,13 @@ float3 ShadePbrSurface(PbrSurface surface, float3 worldPosition, float3 normal, 
     const float3 coatSpecular = coatPrefiltered * (CLEARCOAT_F0 * coatBrdf.x + coatBrdf.y) * (surface.clearcoat * surface.occlusion);
     const float coatFresnel = CLEARCOAT_F0 + (1.0 - CLEARCOAT_F0) * pow(1.0 - saturate(coatNormalDotView), 5.0);
     return baseLayer * (1.0 - surface.clearcoat * coatFresnel) + coatSpecular + direct.coat;
+}
+
+// The surface with its diffuse light scaled: KHR_materials_transmission hands the share `transmission` of the dielectric's diffuse to
+// the light that passes through, so the caller lights it with diffuseWeight = 1 - transmission and adds the transmitted light.
+float3 ShadePbrSurface(PbrSurface surface, float3 worldPosition, float3 normal, float3 view)
+{
+    return ShadePbrSurfaceWeighted(surface, worldPosition, normal, view, 1.0);
 }
 
 // The metallic-roughness model without extensions, for callers that have a scalar reflectance (glTF default 0.04; the material

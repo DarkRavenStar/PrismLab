@@ -8,8 +8,6 @@
     <input name="base_metalness" type="float" value="0.0" />
     <input name="specular_roughness" type="float" value="0.55" />
     <input name="specular_ior" type="float" value="1.52" />
-    <input name="coat_weight" type="float" value="0.35" />
-    <input name="coat_roughness" type="float" value="0.12" />
     <input name="geometry_opacity" type="float" value="1" />
   </open_pbr_surface>
   <surfacematerial name="M_matte_ceramic" type="material" xpos="5.0" ypos="0.5">

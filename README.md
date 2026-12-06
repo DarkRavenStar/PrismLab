@@ -59,10 +59,10 @@ For Linux, Android, OpenHarmony, Clang, MinGW, Zig, and contributor test command
 
 | | | |
 |---|---|---|
-| ![glTF model viewer](docs/screenshots/render_viewer_flighthelmet.png) | ![Model showcase](docs/screenshots/render_showcase_models_20000.png) | ![GPU particles](docs/screenshots/render_showcase_particles.png) |
-| glTF model with image-based lighting | 20,000 instances, GPU culling | GPU particles |
-| ![Frame graph](docs/screenshots/frame_graph.png) | ![Orange metal material](docs/screenshots/render_material_orange_metal.png) | ![Stress scene](docs/screenshots/stress-3d.png) |
-| Frame graph plan | Material preview | Stress scene |
+| ![FlightHelmet studio PBR](docs/screenshots/render_hero_flighthelmet_studio.png) | ![ToyCar clearcoat and bloom](docs/screenshots/render_hero_toycar_studio.png) | ![Model showcase](docs/screenshots/render_showcase_models_20000.png) |
+| glTF PBR with studio HDRI & bloom | Clearcoat & HDR bloom | 20,000 instances, GPU culling |
+| ![Frame graph](docs/screenshots/frame_graph.png) | ![GPU particles](docs/screenshots/render_showcase_particles.png) | ![Stress scene](docs/screenshots/stress-3d.png) |
+| Frame graph plan | GPU particles | Stress scene |
 
 Bundled CC0 1.0 showcase assets live in `assets/` (`studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`) so fresh clones can load real PBR models and studio IBL immediately.
 
@@ -75,8 +75,8 @@ Bundled CC0 1.0 showcase assets live in `assets/` (`studio.exr`, `ClearCoatCarPa
   - Imports and exports MaterialX 1.39 `.mtlx` files (`open_pbr_surface`, `standard_surface`, `gltf_pbr`) via the official MaterialX library, both in the editor and via `prismlab_cli --import-mtlx` / `--export-mtlx`.
 - **Renderer (`Source/Render`)**:
   - Native Vulkan 1.3 and SDL GPU (D3D12 / Vulkan) backends behind one device API.
-  - glTF 2.0 import: alpha mask, sorted alpha blending, `KHR_texture_transform`, samplers, emissive strength, IOR, specular, and clearcoat.
-  - Image-based lighting (SH9 diffuse irradiance, GGX prefiltered specular cubemap, split-sum BRDF LUT) + directional, point, and spot lights (`KHR_lights_punctual`) with shadow-mapped sun.
+  - glTF 2.0 import: alpha mask, sorted alpha blending, `KHR_texture_transform`, samplers, emissive strength, IOR, specular, clearcoat, `KHR_materials_transmission`, and `KHR_materials_volume` (screen-space refraction with roughness-blurred scene atlas and Beer-Lambert attenuation).
+  - HDR `RGBA16F` forward pipeline with toggleable bloom post-processing, filmic tone mapping, and parallelized image-based lighting (SH9 diffuse irradiance, filtered GGX prefiltered specular cubemap, split-sum BRDF LUT).
   - Frame graph with render, compute, and transfer passes, automatic barrier planning, and transient texture aliasing.
   - CPU/GPU frustum culling, two-phase Hi-Z occlusion culling, indirect drawing, GPU particles, and offscreen golden-image verification.
 - **Engine (`Engine/`)**:

@@ -1,12 +1,14 @@
 // Source/Render/Shaders/Pbr.hlsl
 // Metallic-roughness PBR with image based lighting, for the model viewer (ModelViewer.h): glTF material textures, the
 // environment as irradiance (9 spherical-harmonics coefficients), a GGX-prefiltered specular cube map and the split-sum BRDF
-// table, then exposure, a filmic tone curve and display gamma (the colour target is plain UNORM).
+// table. The passes write linear HDR light (an RGBA16F target); exposure, bloom, the filmic tone curve and the display encoding
+// happen afterwards in Post.hlsl.
 // Resource slots follow the SDL GPU convention: vertex storage t/space0 (set 0), vertex uniforms b/space1 (set 1); fragment
 // samplers t/s space2 (set 2), fragment uniforms b/space3 (set 3).
 //
 // shader: VSModel vs
 // shader: PSModel ps
+// shader: PSModelTransmission ps
 // shader: VSShadow vs
 // shader: PSShadow ps
 // shader: VSShadowMask vs
@@ -36,7 +38,7 @@ struct DrawConstantsVertex
 };
 
 // Mirror of PbrMaterialConstants in PbrConstants.h (offsets pinned there by static_asserts).
-#define PBR_TEXTURE_SLOT_COUNT 10
+#define PBR_TEXTURE_SLOT_COUNT 12
 
 // Mirrors of the PBR_FEATURE_* bits of PbrConstants.h, read from dielectric.w. A material without a bit skips that part's
 // texture samples and tangent frame.
@@ -44,6 +46,7 @@ static const uint PBR_FEATURE_NORMAL_MAP = 1;
 static const uint PBR_FEATURE_SPECULAR = 2;
 static const uint PBR_FEATURE_CLEARCOAT = 4;
 static const uint PBR_FEATURE_CLEARCOAT_NORMAL = 8;
+static const uint PBR_FEATURE_TRANSMISSION = 16;
 
 struct MaterialConstants
 {
@@ -53,6 +56,8 @@ struct MaterialConstants
     float4 dielectric;  // x reflectance at normal incidence (from the IOR), y specular factor, z 1 = BLEND (write alpha), w feature bits (a uint)
     float4 specularColor;  // rgb
     float4 clearcoat;  // x factor, y roughness, z normal scale, w UV set bits (a uint)
+    float4 transmission;  // x transmission factor, y thickness factor, z attenuation distance, w index of refraction
+    float4 attenuation;  // rgb attenuation colour (KHR_materials_volume)
     float4 uvMatrix[PBR_TEXTURE_SLOT_COUNT];  // per slot: (m0, m1, m3, m4)
     float4 uvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2];  // two (tx, ty) pairs per float4
 };
@@ -82,6 +87,20 @@ struct MaterialConstants
 [[vk::combinedImageSampler]] SamplerState g_ClearcoatRoughnessSampler : register(s11, space2);
 [[vk::combinedImageSampler]] Texture2D g_ClearcoatNormal : register(t12, space2);
 [[vk::combinedImageSampler]] SamplerState g_ClearcoatNormalSampler : register(s12, space2);
+[[vk::combinedImageSampler]] Texture2D g_Transmission : register(t13, space2);
+[[vk::combinedImageSampler]] SamplerState g_TransmissionSampler : register(s13, space2);
+[[vk::combinedImageSampler]] Texture2D g_Thickness : register(t14, space2);
+[[vk::combinedImageSampler]] SamplerState g_ThicknessSampler : register(s14, space2);
+// The transmission pass only (PSModelTransmission): the opaque scene as one atlas of blurred levels, and what turns a world position
+// into a pixel of it. Mirror of TransmissionConstants in ModelViewer.cpp. Level rectangles: SceneColorAtlas.h.
+struct TransmissionConstants
+{
+    row_major float4x4 viewProjection;
+    float4 picture;  // x width, y height of the opaque scene (level 0), z number of levels, w unused
+};
+[[vk::binding(2, 3)]] ConstantBuffer<TransmissionConstants> g_Transmission_Constants : register(b2, space3);
+[[vk::combinedImageSampler]] Texture2D g_SceneColor : register(t15, space2);
+[[vk::combinedImageSampler]] SamplerState g_SceneColorSampler : register(s15, space2);
 
 // Mirror of PackedVertex in PackedVertex.h.
 struct VertexInput
@@ -108,6 +127,7 @@ struct VertexOutput
     float2 uv : TEXCOORD2;
     float2 uv1 : TEXCOORD3;
     float4 worldTangent : TEXCOORD4;  // xyz world-space tangent (unit, or zero without vertex tangents), w bitangent sign
+    float worldScale : TEXCOORD5;  // length of the instance's x axis: turns a thickness in model units into world units
 };
 
 // UV of a material texture slot: the slot's UV set, then its KHR_texture_transform (a 2 x 3 matrix, identity by default).
@@ -160,6 +180,7 @@ VertexOutput VSModel(VertexInput input)
     // A mirroring transform (negative determinant) turns the handedness of the tangent frame, and the bitangent sign with it.
     const float worldDeterminant = dot(draw.worldRow0.xyz, cross(draw.worldRow1.xyz, draw.worldRow2.xyz));
     output.worldTangent = float4(worldTangent, worldDeterminant < 0.0 ? -localTangent.w : localTangent.w);
+    output.worldScale = length(float3(draw.worldRow0.x, draw.worldRow1.x, draw.worldRow2.x));
     return output;
 }
 
@@ -220,7 +241,41 @@ bool CanUseVertexTangent(uint slot, float4 worldTangent)
     return isPlain && dot(worldTangent.xyz, worldTangent.xyz) > 0.25;
 }
 
-float4 PSModel(VertexOutput input) : SV_Target0
+// The opaque scene at a blur level, `lod` in levels (0 = sharp, fractions blend two levels). The levels live in one atlas: level 0
+// at the left, the others stacked in a column to its right, each half the size of the one before (SceneColorAtlas.h). Reads stay
+// half a texel inside their level, so no level bleeds into its neighbour.
+float3 SampleSceneColor(float2 uv, float lod)
+{
+    const float2 picture = g_Transmission_Constants.picture.xy;
+    const float levelCount = g_Transmission_Constants.picture.z;
+    const float2 atlasSize = float2(picture.x + max(1.0, floor(picture.x * 0.5)), picture.y);
+    const float clampedLod = clamp(lod, 0.0, levelCount - 1.0);
+    const uint firstLevel = (uint)floor(clampedLod);
+    const float blend = clampedLod - (float)firstLevel;
+    float3 result = float3(0.0, 0.0, 0.0);
+    for (uint tap = 0; tap < 2; ++tap)
+    {
+        const uint level = min(firstLevel + tap, (uint)levelCount - 1);
+        float2 origin = float2(0.0, 0.0);
+        if (level > 0)
+        {
+            origin = float2(picture.x, 0.0);
+            for (uint k = 1; k < level; ++k)
+            {
+                origin.y += max(1.0, floor(picture.y / (float)(1u << k)));
+            }
+        }
+        const float2 size = level == 0 ? picture : max(float2(1.0, 1.0), floor(picture / (float)(1u << level)));
+        const float2 texel = clamp(uv * size, 0.5, size - 0.5);
+        const float3 color = g_SceneColor.SampleLevel(g_SceneColorSampler, (origin + texel) / atlasSize, 0).rgb;
+        result += color * (tap == 0 ? 1.0 - blend : blend);
+    }
+    return result;
+}
+
+// Everything the PBR pixel shaders share. `isTransmissive` is a constant of the two entry points below (the other branch is
+// removed when it is compiled): the transmission entry adds the refracted opaque scene as the transmitted light.
+float4 ShadeModel(VertexOutput input, bool isTransmissive)
 {
     // base colour, emissive and specular colour textures are sRGB formats: the sampler already returns linear values
     const float4 baseSample = g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1));
@@ -294,9 +349,49 @@ float4 PSModel(VertexOutput input) : SV_Target0
         }
     }
 
+    if (isTransmissive)
+    {
+        // KHR_materials_transmission: the dielectric part passes (transmission) of its light instead of diffusing it; the rest of the
+        // surface (specular reflection, metal, clear coat) is lit as usual.
+        const float transmission = saturate(g_Material.transmission.x * g_Transmission.Sample(g_TransmissionSampler, SlotUv(10, input.uv, input.uv1)).r);
+        float3 color = ShadePbrSurfaceWeighted(surface, input.worldPosition, normal, view, 1.0 - transmission);
+        // KHR_materials_volume: the thickness (model units, scaled to the world) sets how far the ray goes through the object.
+        const float thickness = g_Material.transmission.y * g_Thickness.Sample(g_ThicknessSampler, SlotUv(11, input.uv, input.uv1)).g * input.worldScale;
+        const float ior = max(g_Material.transmission.w, 1.0);
+        const float3 refracted = refract(-view, normal, 1.0 / ior);
+        // Total internal reflection leaves no refracted direction: the ray goes straight on.
+        const float3 ray = dot(refracted, refracted) > 1e-8 ? normalize(refracted) * thickness : -view * thickness;
+        const float4 exitClip = mul(g_Transmission_Constants.viewProjection, float4(input.worldPosition + ray, 1.0));
+        const float2 exitUv = exitClip.xy / exitClip.w * float2(0.5, -0.5) + 0.5;
+        // Rough surfaces scatter the refracted rays: a blur level of the scene, more with the IOR (glTF sample viewer's rule).
+        const float lod = roughness * saturate(ior * 2.0 - 2.0) * (g_Transmission_Constants.picture.z - 1.0);
+        float3 transmitted = SampleSceneColor(saturate(exitUv), lod) * baseColor.rgb;
+        // Beer-Lambert: light dims along the ray by the attenuation colour per attenuation distance.
+        if (g_Material.transmission.z < 1e30)
+        {
+            const float3 coefficient = -log(max(g_Material.attenuation.rgb, 1e-4)) / max(g_Material.transmission.z, 1e-6);
+            transmitted *= exp(-coefficient * length(ray));
+        }
+        // What the specular layer reflects is not transmitted.
+        const float normalDotView = max(dot(normal, view), 1e-4);
+        const float2 brdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(roughness, normalDotView), 0).rg;
+        const float3 reflected = lerp(surface.dielectricF0, baseColor.rgb, metallic) * brdf.x + lerp(float3(1.0, 1.0, 1.0) * surface.dielectricF90, float3(1.0, 1.0, 1.0), metallic) * brdf.y;
+        color += transmitted * transmission * (1.0 - metallic) * saturate(1.0 - reflected);
+        return float4(color, 1.0);
+    }
     const float3 color = ShadePbrSurface(surface, input.worldPosition, normal, view);
     // Alpha only matters to the blended pipeline; the opaque ones have blending off and the target keeps alpha 1.
-    return float4(ToDisplay(color), g_Material.dielectric.z > 0.5 ? baseColor.a : 1.0);
+    return float4(color, g_Material.dielectric.z > 0.5 ? baseColor.a : 1.0);
+}
+
+float4 PSModel(VertexOutput input) : SV_Target0
+{
+    return ShadeModel(input, false);
+}
+
+float4 PSModelTransmission(VertexOutput input) : SV_Target0
+{
+    return ShadeModel(input, true);
 }
 
 // Shadow pass: the model's vertex transform with the light's view-projection (the viewer pushes that matrix as g_View.viewProjection).
@@ -365,5 +460,5 @@ BackgroundOutput VSBackground(uint vertexIndex : SV_VertexID)
 
 float4 PSBackground(BackgroundOutput input) : SV_Target0
 {
-    return float4(ToDisplay(g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(normalize(input.direction)), 0).rgb), 1.0);
+    return float4(g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(normalize(input.direction)), 0).rgb, 1.0);
 }

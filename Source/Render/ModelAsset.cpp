@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <utility>
 
 #include "MipFootprint.h"
@@ -546,6 +547,95 @@ namespace render
 			AddMaterial(model, card),
 			MakeBoxAffine({ -2.4f, 0.0f, 0.3f }, { 1.2f, 1.2f, PANE_THICKNESS })
 		);
+		ComputeModelBounds(model);
+		return model;
+	}
+
+	ModelAsset MakeTransmissionModel()
+	{
+		constexpr u32 STRIPE_COUNT = 6;
+		constexpr f32 STRIPE_WIDTH = 1.0f;
+		constexpr f32 BACKDROP_DEPTH = -1.6f;
+		constexpr f32 GROUND_HEIGHT = -0.9f;
+		constexpr f32 GROUND_SIZE = 6.0f;
+		constexpr f32 SPHERE_SPACING = 1.25f;
+		ModelAsset model;
+		model.m_Name = "transmission";
+		const u32 sphere = 0;
+		const u32 plane = 1;
+		const u32 box = 2;
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 3), .m_Material = NO_INDEX });
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::PLANE), .m_Material = NO_INDEX });
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX });
+
+		ModelMaterial ground;
+		ground.m_Name = "ground";
+		SetColor(ground, 0.5f, 0.5f, 0.52f);
+		ground.m_Metallic = 0.0f;
+		ground.m_Roughness = 0.8f;
+		ground.m_IsDoubleSided = true;
+		AddInstance
+		(
+			model,
+			plane,
+			AddMaterial(model, ground),
+			core::MakeAffine({ 0.0f, GROUND_HEIGHT, 0.0f }, 0.0f, GROUND_SIZE)
+		);
+
+		// A backdrop of upright coloured stripes: whatever the glass shows through is easy to tell from where it comes.
+		const f32 stripeColors[STRIPE_COUNT][3] = { { 0.9f, 0.15f, 0.12f }, { 0.95f, 0.75f, 0.1f }, { 0.15f, 0.7f, 0.2f },
+													{ 0.1f, 0.6f, 0.85f },  { 0.25f, 0.2f, 0.8f },  { 0.85f, 0.25f, 0.65f } };
+		for (u32 i = 0; i < STRIPE_COUNT; ++i)
+		{
+			ModelMaterial stripe;
+			stripe.m_Name = "stripe";
+			SetColor(stripe, stripeColors[i][0], stripeColors[i][1], stripeColors[i][2]);
+			stripe.m_Metallic = 0.0f;
+			stripe.m_Roughness = 0.7f;
+			const f32 x = (static_cast<f32>(i) - 0.5f * static_cast<f32>(STRIPE_COUNT - 1)) * STRIPE_WIDTH;
+			AddInstance
+			(
+				model,
+				box,
+				AddMaterial(model, stripe),
+				MakeBoxAffine({ x, 0.2f, BACKDROP_DEPTH }, { STRIPE_WIDTH, 2.2f, 0.1f })
+			);
+		}
+
+		// Five spheres in front: clear glass, tinted glass (volume attenuation), frosted glass (rough), a thin pane that bends
+		// nothing, and an opaque white sphere for comparison.
+		struct Glass
+		{
+			f32 m_Transmission;
+			f32 m_Roughness;
+			f32 m_Thickness;
+			f32 m_AttenuationDistance;
+			f32 m_Color[3];
+			f32 m_AttenuationColor[3];
+		};
+		const Glass glasses[5] =
+		{ { 1.0f, 0.0f, 1.2f, NO_ATTENUATION_DISTANCE, { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } },
+		  { 1.0f, 0.0f, 1.2f, 0.6f, { 1.0f, 1.0f, 1.0f }, { 0.2f, 0.85f, 0.3f } },
+		  { 1.0f, 0.55f, 1.2f, NO_ATTENUATION_DISTANCE, { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } },
+		  { 1.0f, 0.0f, 0.0f, NO_ATTENUATION_DISTANCE, { 0.9f, 0.95f, 1.0f }, { 1.0f, 1.0f, 1.0f } },
+		  { 0.0f, 0.3f, 0.0f, NO_ATTENUATION_DISTANCE, { 0.9f, 0.9f, 0.9f }, { 1.0f, 1.0f, 1.0f } } };
+		for (u32 i = 0; i < 5; ++i)
+		{
+			ModelMaterial material;
+			material.m_Name = "glass";
+			SetColor(material, glasses[i].m_Color[0], glasses[i].m_Color[1], glasses[i].m_Color[2]);
+			material.m_Metallic = 0.0f;
+			material.m_Roughness = glasses[i].m_Roughness;
+			material.m_TransmissionFactor = glasses[i].m_Transmission;
+			material.m_ThicknessFactor = glasses[i].m_Thickness;
+			material.m_AttenuationDistance = glasses[i].m_AttenuationDistance;
+			std::memcpy(material.m_AttenuationColor, glasses[i].m_AttenuationColor, sizeof material.m_AttenuationColor);
+			const u32 shape = i == 3 ? box : sphere;
+			const core::Affine world = i == 3
+				? MakeBoxAffine({ (static_cast<f32>(i) - 2.0f) * SPHERE_SPACING, 0.0f, 0.0f }, { 0.9f, 1.4f, 0.04f })
+				: core::MakeAffine({ (static_cast<f32>(i) - 2.0f) * SPHERE_SPACING, 0.0f, 0.0f }, 0.0f, 0.55f);
+			AddInstance(model, shape, AddMaterial(model, material), world);
+		}
 		ComputeModelBounds(model);
 		return model;
 	}

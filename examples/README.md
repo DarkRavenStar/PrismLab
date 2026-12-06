@@ -6,17 +6,17 @@ Pair them with the bundled CC0 1.0 showcase assets in `assets/` (`studio.exr`, `
 | Example | What it demonstrates |
 |---|---|
 | [01_brushed_copper.mtlx](01_brushed_copper.mtlx) | Procedural UV checkerboard blended with metallic copper base colour |
-| [02_clearcoat_carpaint.mtlx](02_clearcoat_carpaint.mtlx) | Metallic flake base with glossy clearcoat layer (`coat_weight = 1.0`) |
+| [02_clearcoat_carpaint.mtlx](02_clearcoat_carpaint.mtlx) | Metallic blue automotive paint (`base_metalness = 0.85`, low roughness) |
 | [03_emissive_energy_core.mtlx](03_emissive_energy_core.mtlx) | High-luminance HDR emissive surface for tone mapping and bloom testing |
-| [04_matte_ceramic.mtlx](04_matte_ceramic.mtlx) | Dielectric ceramic with subtle clearcoat glaze and IOR 1.52 |
-| [05_procedural_anodized_metal.mtlx](05_procedural_anodized_metal.mtlx) | Multi-node UV-scaled blend driving anodized metallic roughness contrast |
+| [04_matte_ceramic.mtlx](04_matte_ceramic.mtlx) | Dielectric ceramic with IOR 1.52 and soft specular roughness |
+| [05_procedural_anodized_metal.mtlx](05_procedural_anodized_metal.mtlx) | Multi-node UV-scaled blend driving anodized metallic contrast |
 
 ## Quick try
 
 Compile any example to HLSL on the command line:
 
 ```sh
-./build/bin/Release/prismlab_cli --import-mtlx examples/02_clearcoat_carpaint.mtlx --hlsl
+./build/bin/Release/prismlab_cli --import-mtlx examples/02_clearcoat_carpaint.mtlx --hlsl out.hlsl
 ```
 
 Or launch the editor and import from **File > Import MaterialX...**:

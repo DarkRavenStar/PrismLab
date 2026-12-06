@@ -39,6 +39,9 @@ namespace render
 		u32 m_Samplers[PBR_TEXTURE_SLOT_COUNT] = {}; // per slot: index into ModelViewer::m_Samplers
 		AlphaMode m_AlphaMode = AlphaMode::OPAQUE_SURFACE;
 		bool m_IsDoubleSided = false;
+		// KHR_materials_transmission above 0 (and no graph material): drawn by the transmission pass, after the opaque pass, with the
+		// opaque scene as a texture to refract. Wins over AlphaMode::BLEND. Casts no shadow.
+		bool m_IsTransmissive = false;
 	};
 
 	// A part of the shared index buffer: the full mesh of a draw, or the simplified level the frame chose for it.
@@ -92,17 +95,19 @@ namespace render
 	{
 		std::vector<u32> m_OpaqueDraws; // opaque and alpha-masked: single-sided then double-sided, each front to back
 		std::vector<u32> m_BlendDraws; // alpha-blended, back to front
+		std::vector<u32> m_TransmissionDraws; // transmissive (KHR_materials_transmission), back to front
 		std::vector<core::Vec3> m_DrawCenters; // world centre of every draw: what both lists are sorted by
 		std::vector<u32> m_SortScratch; // working storage of the sorts; its contents mean nothing between frames
 		// Per draw, the index range the camera passes draw (the level of detail the frame chose); filled by the owner before
 		// BuildViewerDrawBatchesSystem. Unused when it does not hold one range per draw: every draw then draws its full mesh.
 		std::vector<ViewerIndexRange> m_DrawRanges;
 		// The instanced draws of the frame (BuildViewerDrawBatchesSystem), and the draw index of every instance of every batch:
-		// the shadow batches' instances first, then the opaque ones', then the blended ones'. The owner uploads
+		// the shadow batches' instances first, then the opaque ones', the transmissive ones' and the blended ones'. The owner uploads
 		// m_InstanceIndices as the per-instance vertex stream.
 		std::vector<ViewerDrawBatch> m_ShadowBatches;
 		std::vector<ViewerDrawBatch> m_OpaqueBatches;
 		std::vector<ViewerDrawBatch> m_BlendBatches;
+		std::vector<ViewerDrawBatch> m_TransmissionBatches;
 		std::vector<u32> m_InstanceIndices;
 		std::vector<ViewerBatchItem> m_BatchScratch; // working storage of the grouping; its contents mean nothing between frames
 	};
@@ -110,9 +115,10 @@ namespace render
 	// Refills `lists` from the visible draws that have indices, sorted by the distance from `eye` to the centre of each
 	// instance's bounding sphere, equal distances in model order. Opaque and alpha-masked draws go front to back (the depth test
 	// then rejects hidden pixels early), all single-sided ones before the double-sided ones. Alpha-blended draws go back to front
-	// (nearest last, so it blends over the farther ones). A graph material replaces every model material and is opaque, so with
+	// (nearest last, so it blends over the farther ones); so do transmissive draws, in a list of their own. A graph material replaces every model material and is opaque, so with
 	// one all draws are in the opaque list, front to back whatever the replaced materials say. When supplied, the frustum
 	// excludes spheres outside the camera view; shadow casters must be collected separately.
+	// A transmissive material is in m_TransmissionDraws instead of the blended or opaque list.
 	void BuildViewerDrawListsSystem
 	(
 		ViewerDrawLists& lists,
@@ -134,6 +140,7 @@ namespace render
 	//     front to back and single-sided before double-sided, as the list is.
 	//   * blended: m_BlendDraws in their back-to-front order; only neighbours with the same key share a batch, so no draw is
 	//     moved in front of another one.
+	//   * transmissive: m_TransmissionDraws, grouped the same way as the blended ones.
 	// Allocates only when the frame has more draws than any before it.
 	void BuildViewerDrawBatchesSystem
 	(

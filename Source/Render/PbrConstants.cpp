@@ -29,6 +29,11 @@ namespace
 			}
 		}
 
+		if (material.m_TransmissionFactor > 0.0f)
+		{
+			features |= render::PBR_FEATURE_TRANSMISSION;
+		}
+
 		return features;
 	}
 } // namespace
@@ -57,6 +62,10 @@ namespace render
 			return material.m_ClearcoatTexture;
 		case PBR_SLOT_CLEARCOAT_ROUGHNESS:
 			return material.m_ClearcoatRoughnessTexture;
+		case PBR_SLOT_TRANSMISSION:
+			return material.m_TransmissionTexture;
+		case PBR_SLOT_THICKNESS:
+			return material.m_ThicknessTexture;
 		default:
 			return material.m_ClearcoatNormalTexture;
 		}
@@ -86,6 +95,11 @@ namespace render
 		constants.m_Clearcoat[0] = material.m_ClearcoatFactor;
 		constants.m_Clearcoat[1] = material.m_ClearcoatRoughness;
 		constants.m_Clearcoat[2] = material.m_ClearcoatNormalScale;
+		constants.m_Transmission[0] = material.m_TransmissionFactor;
+		constants.m_Transmission[1] = material.m_ThicknessFactor;
+		constants.m_Transmission[2] = material.m_AttenuationDistance;
+		constants.m_Transmission[3] = material.m_Ior;
+		std::memcpy(constants.m_Attenuation, material.m_AttenuationColor, sizeof material.m_AttenuationColor);
 		u32 uvSetBits = 0;
 		for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 		{

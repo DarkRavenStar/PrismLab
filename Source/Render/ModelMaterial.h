@@ -1,6 +1,6 @@
 // Source/Render/ModelMaterial.h
 // The material of a loaded model as plain, reflected data (host-free): glTF metallic-roughness plus the extensions the renderer
-// understands (KHR_texture_transform, KHR_materials_emissive_strength / ior / specular / clearcoat) and the texture samplers.
+// understands (KHR_texture_transform, KHR_materials_emissive_strength / ior / specular / clearcoat / transmission / volume) and the texture samplers.
 // Every struct here carries metagen tags, so the inspector and the JSON code read them without hand-written lists.
 // The GPU mirror of a material (the constants Pbr.hlsl reads) is PbrConstants.h.
 #pragma once
@@ -15,6 +15,9 @@ namespace render
 	constexpr u32 NO_INDEX = 0xffffffffu;
 	constexpr f32 DEFAULT_IOR = 1.5f; // KHR_materials_ior default (reflectance 0.04)
 	constexpr f32 DEFAULT_ALPHA_CUTOFF = 0.5f; // glTF default
+	// KHR_materials_volume: attenuationDistance when the file gives none (light is never absorbed). The largest finite float, as the
+	// glTF importer library stores "infinity", so the value survives the float constants of the shader.
+	constexpr f32 NO_ATTENUATION_DISTANCE = 3.402823466e+38f;
 
 	META_ENUM()
 	enum class AlphaMode : u8
@@ -108,6 +111,26 @@ namespace render
 		META_PROPERTY(min = 0.0f, max = 1.0f, tooltip = "Roughness of the clearcoat layer")
 		f32 m_ClearcoatRoughness = 0.0f;
 		f32 m_ClearcoatNormalScale = 1.0f;
+		META_PROPERTY
+		(
+			min = 0.0f,
+			max = 1.0f,
+			tooltip = "KHR_materials_transmission: share of the light that passes through the surface instead of being diffused"
+		)
+		f32 m_TransmissionFactor = 0.0f;
+		META_PROPERTY
+		(
+			min = 0.0f,
+			tooltip = "KHR_materials_volume: thickness of the volume behind the surface, in model units (0 = a thin surface)"
+		)
+		f32 m_ThicknessFactor = 0.0f;
+		META_PROPERTY
+		(
+			min = 0.0f,
+			tooltip = "KHR_materials_volume: distance at which light passing through is tinted by the attenuation colour"
+		)
+		f32 m_AttenuationDistance = NO_ATTENUATION_DISTANCE;
+		f32 m_AttenuationColor[3] = { 1.0f, 1.0f, 1.0f }; // KHR_materials_volume: colour light has after attenuationDistance
 
 		ModelTextureSlot m_BaseColorTexture; // sRGB
 		ModelTextureSlot m_MetallicRoughnessTexture; // green = roughness, blue = metallic
@@ -119,6 +142,8 @@ namespace render
 		ModelTextureSlot m_ClearcoatTexture; // red
 		ModelTextureSlot m_ClearcoatRoughnessTexture; // green
 		ModelTextureSlot m_ClearcoatNormalTexture;
+		ModelTextureSlot m_TransmissionTexture; // KHR_materials_transmission, red
+		ModelTextureSlot m_ThicknessTexture; // KHR_materials_volume, green
 	};
 
 	// The 2 x 3 matrix of a slot's texture transform, row-major: u' = m[0] u + m[1] v + m[2], v' = m[3] u + m[4] v + m[5].

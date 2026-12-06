@@ -4,7 +4,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <system_error>
+#include <utility>
+
+#include "ImageDecode.h"
+
+#include "Jobs/JobSystem.h"
+#include "Platform/FileRead.h"
 
 namespace render
 {
@@ -118,14 +127,101 @@ namespace render
 			return area / std::pow(1.0f + u * u + v * v, 1.5f);
 		}
 
+		// The source cube and its box-filtered smaller levels, for filtered importance sampling: a GGX sample whose lobe covers many source
+		// texels reads a coarser level, so a few very bright texels (a window, the sun) cannot make single samples flash.
+		struct SourceMips
+		{
+			const EnvironmentCube* m_Base = nullptr; // level 0: the source itself
+			std::vector<EnvironmentCube> m_Smaller; // levels 1 and up, each half the edge of the one before
+			u32 LevelCount() const
+			{
+				return 1 + static_cast<u32>(m_Smaller.size());
+			}
+			const EnvironmentCube& Level(u32 level) const
+			{
+				return level == 0 ? *m_Base : m_Smaller[level - 1];
+			}
+		};
+
+		void BuildSourceMips(const EnvironmentCube& source, SourceMips& mips)
+		{
+			mips.m_Base = &source;
+			mips.m_Smaller.clear();
+			const EnvironmentCube* previous = &source;
+			while (previous->m_Size > 1)
+			{
+				EnvironmentCube next;
+				next.m_Size = previous->m_Size / 2;
+				next.m_Rgba.assign(static_cast<size_t>(CUBE_FACE_COUNT) * next.m_Size * next.m_Size * 4, 1.0f);
+				for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
+				{
+					for (u32 row = 0; row < next.m_Size; ++row)
+					{
+						for (u32 column = 0; column < next.m_Size; ++column)
+						{
+							core::Vec3 sum = {};
+							for (u32 corner = 0; corner < 4; ++corner)
+							{
+								const u64 sourceIndex =
+									(static_cast<u64>(face) * previous->m_Size + row * 2 + (corner >> 1)) *
+										previous->m_Size +
+									column * 2 + (corner & 1u);
+								sum = sum + ReadTexel(previous->m_Rgba, sourceIndex);
+							}
+							StoreTexel(
+								next.m_Rgba,
+								(static_cast<u64>(face) * next.m_Size + row) * next.m_Size + column,
+								sum * 0.25f
+							);
+						}
+					}
+				}
+				mips.m_Smaller.push_back(std::move(next));
+				previous = &mips.m_Smaller.back();
+			}
+		}
+
+		// Radiance along `direction` at fractional source level `level` (linear between the two nearest levels).
+		core::Vec3 SampleSourceMips(const SourceMips& mips, f32 level, core::Vec3 direction)
+		{
+			const f32 clamped = std::fmin(std::fmax(level, 0.0f), static_cast<f32>(mips.LevelCount() - 1));
+			const u32 lower = static_cast<u32>(clamped);
+			const u32 upper = std::min(lower + 1, mips.LevelCount() - 1);
+			const f32 fraction = clamped - static_cast<f32>(lower);
+			const core::Vec3 near = SampleCube(mips.Level(lower), direction);
+			return fraction > 0.0f && upper != lower ? Mix(near, SampleCube(mips.Level(upper), direction), fraction)
+													 : near;
+		}
+
+		// Rows of a face (or of the BRDF table) one parallel job takes at least: a row of a 128 texel mip with 96 samples is some
+		// 100 microseconds of work, so a few rows per job keep the fan-out cost small without starving the workers.
+		constexpr u32 ROWS_PER_JOB = 2;
+
 		// One filtered specular mip: for every texel, GGX importance samples around the reflection direction (N = V = R).
-		void PrefilterMip(const EnvironmentCube& source, f32 roughness, u32 size, u32 sampleCount, f32* destination)
+		// Every texel depends on the source only, so the (face, row) lines run as parallel jobs; each writes its own texels and the
+		// result is the same bytes for any thread count.
+		void PrefilterMip(
+			const SourceMips& source,
+			f32 roughness,
+			u32 size,
+			u32 sampleCount,
+			f32* destination,
+			jobs::JobSystem* jobSystem
+		)
 		{
 			const f32 alpha = roughness * roughness;
-			for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
+			const f32 alphaSquared = alpha * alpha;
+			// Solid angle of one texel of the source: the sphere over six faces of size x size texels (a mean over the face).
+			const f32 sourceTexelSolidAngle = 4.0f * core::PI /
+				(static_cast<f32>(CUBE_FACE_COUNT) * static_cast<f32>(source.m_Base->m_Size) *
+				 static_cast<f32>(source.m_Base->m_Size));
+			const auto filterLines = [&](u32 begin, u32 end, u32 chunk)
 			{
-				for (u32 row = 0; row < size; ++row)
+				MARK_UNUSED(chunk);
+				for (u32 line = begin; line < end; ++line)
 				{
+					const u32 face = line / size;
+					const u32 row = line % size;
 					for (u32 column = 0; column < size; ++column)
 					{
 						const core::Vec3 normal = CubeDirection(face, column, row, size);
@@ -136,8 +232,7 @@ namespace render
 						f32 weight = 0.0f;
 						for (u32 i = 0; i < sampleCount; ++i)
 						{
-							const core::Vec3 h = ImportanceSampleGgx
-							(
+							const core::Vec3 h = ImportanceSampleGgx(
 								(static_cast<f32>(i) + 0.5f) / static_cast<f32>(sampleCount),
 								RadicalInverse(i),
 								alpha
@@ -147,11 +242,22 @@ namespace render
 							const f32 normalDotLight = Dot(normal, light);
 							if (normalDotLight > 0.0f)
 							{
-								sum = sum + SampleCube(source, light) * normalDotLight;
+								// Filtered importance sampling (GPU Gems 3, chapter 20): the sample stands for 1 / (N * pdf)
+								// steradians; the GGX pdf with N = V = R is D / 4.
+								f32 level = 0.0f;
+								if (alphaSquared > 0.0f)
+								{
+									const f32 denominator = h.z * h.z * (alphaSquared - 1.0f) + 1.0f;
+									const f32 pdf = alphaSquared / (core::PI * denominator * denominator) * 0.25f;
+									const f32 sampleSolidAngle = 1.0f / (static_cast<f32>(sampleCount) * pdf + 1e-4f);
+									level = 0.5f * std::log2(sampleSolidAngle / sourceTexelSolidAngle) + 1.0f;
+								}
+								sum = sum + SampleSourceMips(source, level, light) * normalDotLight;
 								weight += normalDotLight;
 							}
 						}
-						const core::Vec3 value = weight > 0.0f ? sum * (1.0f / weight) : SampleCube(source, normal);
+						const core::Vec3 value =
+							weight > 0.0f ? sum * (1.0f / weight) : SampleCube(*source.m_Base, normal);
 						const u64 index = (static_cast<u64>(face) * size + row) * size + column;
 						destination[index * 4 + 0] = value.x;
 						destination[index * 4 + 1] = value.y;
@@ -159,7 +265,8 @@ namespace render
 						destination[index * 4 + 3] = 1.0f;
 					}
 				}
-			}
+			};
+			jobs::ParallelFor(jobSystem, "IblPrefilterMip", CUBE_FACE_COUNT * size, ROWS_PER_JOB, filterLines);
 		}
 
 		// Split-sum environment BRDF for one (NdotV, roughness): the scale and bias applied to F0.
@@ -172,8 +279,7 @@ namespace render
 			f32 sumBias = 0.0f;
 			for (u32 i = 0; i < sampleCount; ++i)
 			{
-				const core::Vec3 h = ImportanceSampleGgx
-				(
+				const core::Vec3 h = ImportanceSampleGgx(
 					(static_cast<f32>(i) + 0.5f) / static_cast<f32>(sampleCount),
 					RadicalInverse(i),
 					alpha
@@ -302,8 +408,7 @@ namespace render
 			{
 				for (u32 column = 0; column < size; ++column)
 				{
-					StoreTexel
-					(
+					StoreTexel(
 						cube.m_Rgba,
 						(static_cast<u64>(face) * size + row) * size + column,
 						EvaluateSky(sky, CubeDirection(face, column, row, size))
@@ -361,6 +466,59 @@ namespace render
 		}
 	}
 
+	bool FindStudioEnvironment(std::string& path, const char* startDirectory)
+	{
+		std::error_code error;
+		std::filesystem::path directory =
+			startDirectory != nullptr ? std::filesystem::path(startDirectory) : std::filesystem::current_path(error);
+		directory = std::filesystem::absolute(directory, error);
+		while (!directory.empty())
+		{
+			for (const char* relativePath : STUDIO_ENVIRONMENT_PATHS)
+			{
+				const std::filesystem::path candidate = directory / relativePath;
+				if (std::filesystem::is_regular_file(candidate, error))
+				{
+					path = candidate.generic_string();
+					return true;
+				}
+			}
+			const std::filesystem::path parent = directory.parent_path();
+			if (parent == directory)
+			{
+				break;
+			}
+			directory = parent;
+		}
+		return false;
+	}
+
+	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, EnvironmentCube& cube)
+	{
+		std::vector<u8> bytes;
+		std::vector<f32> rgb;
+		u32 width = 0;
+		u32 height = 0;
+		if (platform::ReadWholeFile(path, bytes) != platform::PlatformStatus::OK ||
+			!(DecodeHdrImage(bytes.data(), bytes.size(), width, height, rgb, core::HeapAllocator()) ||
+			  DecodeExrImage(bytes.data(), bytes.size(), width, height, rgb)))
+		{
+			std::fprintf(stderr, "render: cannot read the environment %s (Radiance .hdr or OpenEXR)\n", path);
+			return false;
+		}
+		ConvertEquirectangularToCube(rgb.data(), width, height, yawRadians, size, cube);
+		return true;
+	}
+
+	IblDesc MakeShowcaseIblDesc()
+	{
+		return { .m_SpecularSize = 256,
+				 .m_SpecularMipCount = 9,
+				 .m_SpecularSampleCount = 128,
+				 .m_LutSize = 64,
+				 .m_BrdfLutSampleCount = 128 };
+	}
+
 	void EvaluateShBasis(core::Vec3 direction, f32 (&basis)[SH_COEFFICIENT_COUNT])
 	{
 		basis[0] = 0.282095f;
@@ -397,35 +555,51 @@ namespace render
 		return offset;
 	}
 
-	void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out)
+	void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out, jobs::JobSystem* jobSystem)
 	{
 		out = BakedIbl{};
 		// Diffuse: project the radiance onto the 9 SH basis functions (weighted by solid angle), then fold in the cosine lobe
 		// (A0 = pi, A1 = 2 pi / 3, A2 = pi / 4) and the Lambert 1 / pi, so the shader only evaluates sum(c_i * basis_i(n)).
-		f32 projected[SH_COEFFICIENT_COUNT][3] = {};
-		for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
+		// One partial sum per face (a job each), added in face order afterwards: the same result for any thread count.
+		f32 facePartials[CUBE_FACE_COUNT][SH_COEFFICIENT_COUNT][3] = {};
+		const auto projectFaces = [&](u32 begin, u32 end, u32 chunk)
 		{
-			for (u32 row = 0; row < source.m_Size; ++row)
+			MARK_UNUSED(chunk);
+			for (u32 face = begin; face < end; ++face)
 			{
-				for (u32 column = 0; column < source.m_Size; ++column)
+				for (u32 row = 0; row < source.m_Size; ++row)
 				{
-					const core::Vec3 direction = CubeDirection(face, column, row, source.m_Size);
-					const u64 index = (static_cast<u64>(face) * source.m_Size + row) * source.m_Size + column;
-					const core::Vec3 radiance = ReadTexel(source.m_Rgba, index);
-					const f32 weight = TexelSolidAngle(column, row, source.m_Size);
-					f32 basis[SH_COEFFICIENT_COUNT];
-					EvaluateShBasis(direction, basis);
-					for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
+					for (u32 column = 0; column < source.m_Size; ++column)
 					{
-						projected[i][0] += radiance.x * basis[i] * weight;
-						projected[i][1] += radiance.y * basis[i] * weight;
-						projected[i][2] += radiance.z * basis[i] * weight;
+						const core::Vec3 direction = CubeDirection(face, column, row, source.m_Size);
+						const u64 index = (static_cast<u64>(face) * source.m_Size + row) * source.m_Size + column;
+						const core::Vec3 radiance = ReadTexel(source.m_Rgba, index);
+						const f32 weight = TexelSolidAngle(column, row, source.m_Size);
+						f32 basis[SH_COEFFICIENT_COUNT];
+						EvaluateShBasis(direction, basis);
+						for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
+						{
+							facePartials[face][i][0] += radiance.x * basis[i] * weight;
+							facePartials[face][i][1] += radiance.y * basis[i] * weight;
+							facePartials[face][i][2] += radiance.z * basis[i] * weight;
+						}
 					}
 				}
 			}
-		}
-		const f32 lobe[SH_COEFFICIENT_COUNT] =
+		};
+		jobs::ParallelFor(jobSystem, "IblProjectSh", CUBE_FACE_COUNT, 1, projectFaces);
+		f32 projected[SH_COEFFICIENT_COUNT][3] = {};
+		for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
 		{
+			for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
+			{
+				for (u32 c = 0; c < 3; ++c)
+				{
+					projected[i][c] += facePartials[face][i][c];
+				}
+			}
+		}
+		const f32 lobe[SH_COEFFICIENT_COUNT] = {
 			core::PI,        2.0f * core::PI / 3.0f, 2.0f * core::PI / 3.0f, 2.0f * core::PI / 3.0f, core::PI / 4.0f,
 			core::PI / 4.0f, core::PI / 4.0f,        core::PI / 4.0f,        core::PI / 4.0f,
 		};
@@ -440,37 +614,45 @@ namespace render
 		out.m_SpecularSize = desc.m_SpecularSize;
 		out.m_SpecularMipCount = std::max(1u, desc.m_SpecularMipCount);
 		out.m_PrefilteredSpecular.assign(SpecularMipOffset(out, out.m_SpecularMipCount), 0.0f);
+		SourceMips sourceMips;
+		BuildSourceMips(source, sourceMips);
 		for (u32 mip = 0; mip < out.m_SpecularMipCount; ++mip)
 		{
 			const f32 roughness = out.m_SpecularMipCount > 1
 				? static_cast<f32>(mip) / static_cast<f32>(out.m_SpecularMipCount - 1)
 				: 0.0f;
-			PrefilterMip
-			(
-				source,
+			PrefilterMip(
+				sourceMips,
 				roughness,
 				SpecularMipSize(out, mip),
 				roughness == 0.0f ? 1u : desc.m_SpecularSampleCount,
-				out.m_PrefilteredSpecular.data() + SpecularMipOffset(out, mip)
+				out.m_PrefilteredSpecular.data() + SpecularMipOffset(out, mip),
+				jobSystem
 			);
 		}
 		// The BRDF table: row = NdotV, column = roughness, texel centres.
 		out.m_LutSize = desc.m_LutSize;
 		out.m_BrdfLut.assign(static_cast<size_t>(desc.m_LutSize) * desc.m_LutSize * 2, 0.0f);
-		for (u32 row = 0; row < desc.m_LutSize; ++row)
+		const auto integrateRows = [&](u32 begin, u32 end, u32 chunk)
 		{
-			const f32 normalDotView =
-				std::fmax((static_cast<f32>(row) + 0.5f) / static_cast<f32>(desc.m_LutSize), 1e-3f);
-			for (u32 column = 0; column < desc.m_LutSize; ++column)
+			MARK_UNUSED(chunk);
+			for (u32 row = begin; row < end; ++row)
 			{
-				const f32 roughness =
-					std::fmax((static_cast<f32>(column) + 0.5f) / static_cast<f32>(desc.m_LutSize), 0.02f);
-				f32 scale = 0.0f;
-				f32 bias = 0.0f;
-				IntegrateBrdf(normalDotView, roughness, desc.m_BrdfLutSampleCount, scale, bias);
-				out.m_BrdfLut[(static_cast<size_t>(row) * desc.m_LutSize + column) * 2 + 0] = scale;
-				out.m_BrdfLut[(static_cast<size_t>(row) * desc.m_LutSize + column) * 2 + 1] = bias;
+				const f32 normalDotView =
+					std::fmax((static_cast<f32>(row) + 0.5f) / static_cast<f32>(desc.m_LutSize), 1e-3f);
+				for (u32 column = 0; column < desc.m_LutSize; ++column)
+				{
+					const f32 roughness =
+						std::fmax((static_cast<f32>(column) + 0.5f) / static_cast<f32>(desc.m_LutSize), 0.02f);
+					f32 scale = 0.0f;
+					f32 bias = 0.0f;
+					IntegrateBrdf(normalDotView, roughness, desc.m_BrdfLutSampleCount, scale, bias);
+					out.m_BrdfLut[(static_cast<size_t>(row) * desc.m_LutSize + column) * 2 + 0] = scale;
+					out.m_BrdfLut[(static_cast<size_t>(row) * desc.m_LutSize + column) * 2 + 1] = bias;
+				}
 			}
-		}
+		};
+		jobs::ParallelFor(jobSystem, "IblBrdfTable", desc.m_LutSize, ROWS_PER_JOB, integrateRows);
 	}
+
 } // namespace render

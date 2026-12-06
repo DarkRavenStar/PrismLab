@@ -114,6 +114,50 @@ TEST_CASE("EveryViewerViewFieldChangesThePictureHash")
 	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_EnvironmentRotation += 0.01f; }));
 }
 
+TEST_CASE("EveryBloomSettingChangesThePictureHash")
+{
+	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_IsEnabled = false; }));
+	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Threshold += 0.1f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Knee += 0.1f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Intensity += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Scatter -= 0.05f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_LevelCount -= 1; }));
+	CHECK(IsSeen
+	(
+		[](HashedViewer& hashed, ViewerCamera&)
+		{
+			ViewerBloomSettings softer = hashed.m_Viewer.m_Bloom;
+			softer.m_Intensity *= 0.5f;
+			ViewerSetBloom(hashed.m_Viewer, softer);
+		}
+	));
+}
+
+TEST_CASE("BloomSettingsAreClampedToWhatTheShadersHandle")
+{
+	ModelViewer viewer;
+	ViewerSetBloom(viewer, { .m_IsEnabled = true, .m_Threshold = -3.0f, .m_Knee = 0.0f, .m_Intensity = 1e9f, .m_Scatter = 7.0f, .m_LevelCount = 99 });
+	CHECK(viewer.m_Bloom.m_Threshold == 0.0f);
+	CHECK(viewer.m_Bloom.m_Knee > 0.0f); // the soft threshold divides by the knee
+	CHECK(viewer.m_Bloom.m_Intensity < 10.0f);
+	CHECK(viewer.m_Bloom.m_Scatter == 1.0f);
+	CHECK(viewer.m_Bloom.m_LevelCount == VIEWER_MAX_BLOOM_LEVELS);
+	ViewerSetBloom(viewer, { .m_LevelCount = 0 });
+	CHECK(viewer.m_Bloom.m_LevelCount == 1);
+}
+
+TEST_CASE("BloomLevelsHalveUntilTheSmallestKeepsEightTexels")
+{
+	CHECK(ViewerBloomLevelCount(1024, 1024, 5) == 5);
+	CHECK(ViewerBloomLevelCount(256, 256, 5) == 5); // 128, 64, 32, 16, 8
+	CHECK(ViewerBloomLevelCount(256, 256, 6) == 5); // a sixth level would be 4 texels
+	CHECK(ViewerBloomLevelCount(96, 96, 5) == 3); // 48, 24, 12
+	CHECK(ViewerBloomLevelCount(4096, 64, 6) == 3); // the short side decides: 32, 16, 8
+	CHECK(ViewerBloomLevelCount(15, 15, 5) == 0); // too small for a half-size level of 8
+	CHECK(ViewerBloomLevelCount(1024, 1024, 0) == 0);
+	CHECK(ViewerBloomLevelCount(1 << 20, 1 << 20, 99) == VIEWER_MAX_BLOOM_LEVELS);
+}
+
 TEST_CASE("SceneAndEnvironmentChangesChangeThePictureHash")
 {
 	CHECK(IsSeen

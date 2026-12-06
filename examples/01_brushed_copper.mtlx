@@ -4,22 +4,28 @@
     <input name="index" type="integer" value="0" />
   </texcoord>
   <checkerboard name="micro_pattern" type="color3" xpos="1.5" ypos="0.5">
-    <input name="color1" type="color3" value="0.95, 0.56, 0.38" />
-    <input name="color2" type="color3" value="0.72, 0.36, 0.20" />
+    <input name="color1" type="color3" value="0.8, 0.8, 0.8" />
+    <input name="color2" type="color3" value="0.2, 0.2, 0.2" />
     <input name="texcoord" type="vector2" nodename="uv0" />
     <input name="uvtiling" type="vector2" value="12, 12" />
     <input name="uvoffset" type="vector2" value="0, 0" />
   </checkerboard>
-  <open_pbr_surface name="SR_brushed_copper" type="surfaceshader" xpos="3.5" ypos="0.5">
-    <input name="base_color" type="color3" nodename="micro_pattern" />
+  <constant name="copper_tint" type="color3" xpos="1.5" ypos="1.8">
+    <input name="value" type="color3" value="0.92, 0.50, 0.30" />
+  </constant>
+  <mix name="copper_base" type="color3" xpos="3.0" ypos="0.8">
+    <input name="mix" type="float" value="0.75" />
+    <input name="bg" type="color3" nodename="micro_pattern" />
+    <input name="fg" type="color3" nodename="copper_tint" />
+  </mix>
+  <open_pbr_surface name="SR_brushed_copper" type="surfaceshader" xpos="4.6" ypos="0.5">
+    <input name="base_color" type="color3" nodename="copper_base" />
     <input name="base_metalness" type="float" value="0.95" />
     <input name="specular_roughness" type="float" value="0.28" />
     <input name="specular_ior" type="float" value="1.5" />
-    <input name="coat_weight" type="float" value="0.15" />
-    <input name="coat_roughness" type="float" value="0.08" />
     <input name="geometry_opacity" type="float" value="1" />
   </open_pbr_surface>
-  <surfacematerial name="M_brushed_copper" type="material" xpos="5.2" ypos="0.5">
+  <surfacematerial name="M_brushed_copper" type="material" xpos="6.2" ypos="0.5">
     <input name="surfaceshader" type="surfaceshader" nodename="SR_brushed_copper" />
   </surfacematerial>
 </materialx>

@@ -8,6 +8,7 @@
 // defines which direction a texel stands for, and the shaders sample with that same direction.
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "HalfFloat.h" // FloatToHalf: the float tables are uploaded as half-float textures
@@ -15,6 +16,11 @@
 #include "Core/BasicTypes.h"
 #include "Core/Math.h"
 #include "Reflect/MetaTags.h"
+
+namespace jobs
+{
+	struct JobSystem;
+} // namespace jobs
 
 namespace render
 {
@@ -36,8 +42,7 @@ namespace render
 		f32 m_SunDirection[3] = { 0.4f, 0.7f, 0.3f };
 		META_PROPERTY(ui.drag, min = 0.0f, step = 0.5f, tooltip = "Linear RGB radiance of the sun disc")
 		f32 m_SunRadiance[3] = { 40.0f, 36.0f, 30.0f };
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			ui.drag,
 			min = 0.0f,
 			max = 1.5f,
@@ -80,13 +85,30 @@ namespace render
 		EnvironmentCube& cube
 	);
 
+	// The bundled studio environment: a CC0 equirectangular OpenEXR, the default showcase lighting of the viewer and of the render
+	// tool; the procedural sky stays the fallback when no file can be found or read. Two paths relative to the repository root:
+	// the lossless ZIP re-encode next to the renderer (Source/Render/Environments/README.md), and the DWAB compressed original in
+	// assets/, which the vendored tinyexr cannot read; it works once that file is re-encoded in place.
+	constexpr const char* STUDIO_ENVIRONMENT_PATHS[] = { "Source/Render/Environments/studio.exr", "assets/studio.exr" };
+
+	// Looks for a studio environment file in `startDirectory` (the current directory when null) and its parents, so a program
+	// started from the repository, from a build folder inside it or from next to the assets finds it. The first path of
+	// STUDIO_ENVIRONMENT_PATHS that exists in the nearest directory wins. False when no parent has one.
+	bool FindStudioEnvironment(std::string& path, const char* startDirectory = nullptr);
+
+	// Reads a Radiance .hdr or an OpenEXR file (either is recognised by its bytes) as an equirectangular image and converts it to a
+	// cube of `size` (ConvertEquirectangularToCube, `yawRadians` turns it around +Y). False, with a message on stderr, when the
+	// file cannot be read or decoded; `cube` is then unchanged.
+	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, EnvironmentCube& cube);
+
 	META_STRUCT(inspect)
 	struct IblDesc
 	{
 		META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of mip 0 of the specular cube")
-		u32 m_SpecularSize = 64; // edge of mip 0 of the specular cube
+		u32 m_SpecularSize = 128; // edge of mip 0 of the specular cube
 		META_PROPERTY(min = 1, max = 12, tooltip = "Mip i is prefiltered for roughness i / (count - 1)")
-		u32 m_SpecularMipCount = 6; // mip i is prefiltered for roughness i / (m_SpecularMipCount - 1)
+		u32 m_SpecularMipCount =
+			8; // mip i is prefiltered for roughness i / (m_SpecularMipCount - 1); 8 reaches 1 texel from 128
 		META_PROPERTY(min = 1, max = 4096, tooltip = "GGX importance samples per texel")
 		u32 m_SpecularSampleCount = 96; // GGX importance samples per texel
 		META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of the BRDF lookup table")
@@ -109,8 +131,19 @@ namespace render
 	// Evaluates the 9 real SH basis functions for a unit direction.
 	void EvaluateShBasis(core::Vec3 direction, f32 (&basis)[SH_COEFFICIENT_COUNT]);
 
-	// Builds irradiance SH, prefiltered specular mips and the BRDF table from `source`.
-	void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out);
+	// Builds irradiance SH, prefiltered specular mips and the BRDF table from `source`. With `jobSystem` the work runs on it (SH
+	// projection per face, specular mips by cube lines, BRDF table by rows); without, on the calling thread. Both give the same
+	// bytes: every output value is written by one job and the SH partial sums are added in a fixed order.
+	void BuildIbl(
+		const EnvironmentCube& source,
+		const IblDesc& desc,
+		BakedIbl& out,
+		jobs::JobSystem* jobSystem = nullptr
+	);
+
+	// A larger bake for pictures that are looked at closely (the render tool's captures, the README showcase): a 256 texel
+	// specular cube with the 9 mips down to 1 texel, 128 GGX samples per texel. Baked on a job system it takes a fraction of a second.
+	IblDesc MakeShowcaseIblDesc();
 
 	// One texel of TextureFormat::RG11B10F, red in the low bits: every channel has the exponent range of a half and no sign,
 	// with 6 mantissa bits for red and green and 5 for blue. Rounds to nearest even. Negative values and NaN become 0;

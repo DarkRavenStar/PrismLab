@@ -4,7 +4,7 @@
 # Variables and targets of the parent folder that this file uses: PRISMLAB_RENDER_SOURCE_DIRECTORY, prismlab::render_gpu,
 # prismlab_render_gpu_test_support, prismlab_render, prismlab_render_shaders (set or created before add_subdirectory(Tests)).
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GltfMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IblTests.cpp LightTests.cpp MaterialTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
+    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GltfMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IblTests.cpp LightTests.cpp MaterialTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Shaders")
     # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # cmake/Sanitizers.cmake
@@ -92,6 +92,7 @@ if(PRISMLAB_BUILD_APPS)
         #   viewer_alpha:  blended panes sorted back to front, a masked card with a cut-out shadow
         #   viewer_normal: MikkTSpace tangents, the normal-mapped sphere against its image and against the derivative frame
         #   viewer_coat:   texture transforms (UV set 1, scale, rotation, offset, sampler wrap) and clearcoat
+        #   viewer_studio: the material grid in the bundled studio environment (OpenEXR) with HDR bloom, the larger IBL bake
         set(
             PRISMLAB_RENDER_PICTURES
             "golden|--golden-check|preview_sphere.png|${PRISMLAB_GPU_TEST_TIMEOUT_SECONDS}|OFF"
@@ -100,6 +101,7 @@ if(PRISMLAB_BUILD_APPS)
             "viewer_alpha_golden|--viewer-alpha-golden|viewer_alpha_blend.png|${PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS}|ON"
             "viewer_normal_golden|--viewer-normal-golden|viewer_normal_map.png|${PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS}|OFF"
             "viewer_coat_golden|--viewer-coat-golden|viewer_clearcoat_transform.png|${PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS}|ON"
+            "viewer_studio_golden|--viewer-studio-golden|viewer_studio_bloom.png|${PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS}|OFF"
         )
         foreach(picture IN LISTS PRISMLAB_RENDER_PICTURES)
             string(REPLACE "|" ";" picture "${picture}")
@@ -234,6 +236,16 @@ if(PRISMLAB_BUILD_APPS)
             prismlab_add_gpu_test(
                 prismlab_render_renderer_gpu_tests SOURCES RendererGpuTest.cpp NAME_PREFIX prismlab_render_renderer
             )
+            # KHR_materials_transmission / volume: a glass sphere shows, bends and absorbs the backdrop behind it, per backend; on native
+            # Vulkan again with the validation layer and the planned barriers: the copy of the opaque scene is sampled and then drawn
+            # into again, so every transition has to be right.
+            prismlab_add_gpu_test(
+                prismlab_render_transmission_gpu_tests SOURCES TransmissionGpuTest.cpp NAME_PREFIX prismlab_render_transmission
+            )
+            prismlab_add_gpu_case(
+                prismlab_render_transmission_vulkan_sync_validation COMMAND prismlab_render_transmission_gpu_tests --backend vulkan
+                ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
+            )
             prismlab_add_gpu_case(
                 prismlab_render_renderer_vulkan_sync_validation COMMAND prismlab_render_renderer_gpu_tests --backend vulkan
                 ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
@@ -242,7 +254,7 @@ if(PRISMLAB_BUILD_APPS)
             # section (or a picture) that finds none. Elsewhere they report it as a skip (exit code 77).
             if(PRISMLAB_REQUIRE_DXC AND TARGET prismlab_render_shaders AND NOT ANDROID)
                 foreach(target prismlab_render_frame_prepare_gpu_tests prismlab_render_device_limits_gpu_tests
-                        prismlab_render_renderer_gpu_tests prismlab_render)
+                        prismlab_render_renderer_gpu_tests prismlab_render_transmission_gpu_tests prismlab_render)
                     target_compile_definitions(${target} PRIVATE PRISMLAB_HAS_SHADER_BLOBS=1)
                 endforeach()
                 # prismlab_render in such a build: a picture run that cannot load its shaders fails and is not skipped.

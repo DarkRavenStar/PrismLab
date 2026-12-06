@@ -33,7 +33,7 @@ engine_target_natvis(
 )
 # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables).
 # HLSL_HEADER: every struct tagged .Hlsl = true (RenderTables.h, Device.h) is also written as GpuStructs.generated.hlsli, which the shaders include.
-metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h RenderTables.h Device.h Cull.h FrameGraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." HLSL_HEADER GpuStructs.generated.hlsli)
+metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h RenderTables.h Device.h Cull.h FrameGraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h ViewerBloom.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." HLSL_HEADER GpuStructs.generated.hlsli)
 engine_target_warnings(prismlab_render_core)
 engine_target_warnings(prismlab_render_import)
 

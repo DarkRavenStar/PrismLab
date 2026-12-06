@@ -6,10 +6,13 @@
 //   --viewer grid|model.gltf|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size N] --screenshot out.png
 //                                           PBR model viewer: a model lit by an environment (image based lighting)
 //   --viewer-golden golden.png [--write]    the viewer's golden image: the built-in material grid in the procedural sky
+//   --viewer-studio-golden golden.png [--write]   the material grid in assets/studio.exr with HDR bloom
+//   --ibl-bench [--env studio|sky|file]   bakes the environment on one thread and on the job system: both times, bytes compared
+//   --viewer ... [--env studio|sky|file] [--bloom on|off] [--bloom-intensity f] [--exposure f] [--distance-scale f] [--ibl-size n]
 //   --viewer-lights-golden golden.png [--write]   the lit grid (ground, cube) with the sky's sun as a shadow-casting light
 //   --viewer-alpha-golden golden.png [--write]    alpha-blended panes over spheres and an alpha-masked card (sorted transparent pass)
 //   --viewer-coat-golden golden.png [--write]     texture transforms (UV set, scale, rotation, offset, sampler) and clearcoat
-//   --viewer alpha-blend | clearcoat-transform | normal-map   the scenes for screenshots (normal-map: bumps; --tangents on|off)
+//   --viewer alpha-blend | clearcoat-transform | normal-map | transmission   the scenes for screenshots (normal-map: bumps; --tangents on|off)
 //   --viewer-normal-golden golden.png [--write]   the bumps with vertex tangents, checked against the derivative frame too
 //   --light model|none|sun|point|spot[,...] direct lights of the viewer: the model's own (default), none, the sun that matches
 //                                           the procedural sky (--sun-scale S multiplies its illuminance), a point light, a spot
@@ -34,6 +37,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -103,7 +107,15 @@ namespace
 		u32 m_ParticleCount = 0; // --particles N: a GPU particle fountain in the stress scene
 		const char* m_Models = nullptr; // --models a.glb,b.glb: the stress scene made of these models (showcase)
 		bool m_WasMeshesSpecified = false;
-		const char* m_Environment = "sky";
+		const char* m_Environment = "studio"; // --env: "studio" (the bundled assets/studio.exr), "sky" or a .hdr / .exr file
+		const char* m_ViewerStudioGoldenPath = nullptr; // --viewer-studio-golden
+		bool m_IsBloomEnabled = true; // --bloom on|off (the golden runs of the older scenes keep it off)
+		f32 m_BloomIntensity = -1.0f; // --bloom-intensity; negative = the viewer's default
+		f32 m_Exposure = 1.0f; // --exposure
+		f32 m_DistanceScale = 1.0f; // --distance-scale: below 1 moves the camera closer than the fit to the whole model
+		bool m_IsIblBenchmark = false; // --ibl-bench: bake the environment serially and on the job system, compare the bytes
+		std::string m_EnvironmentSearchDirectory; // where "studio" is looked for first ("" = the current directory)
+		u32 m_IblSize = 0; // --ibl-size: edge of the specular cube's mip 0 (0 = the showcase default, 256)
 		const char* m_ViewerGoldenPath = nullptr;
 		const char* m_ViewerLightsGoldenPath = nullptr;
 		const char* m_ViewerAlphaGoldenPath = nullptr;
@@ -209,6 +221,34 @@ namespace
 			else if (arg == "--viewer-golden" && hasValue)
 			{
 				options.m_ViewerGoldenPath = argv[++i];
+			}
+			else if (arg == "--viewer-studio-golden" && hasValue)
+			{
+				options.m_ViewerStudioGoldenPath = argv[++i];
+			}
+			else if (arg == "--bloom" && hasValue)
+			{
+				options.m_IsBloomEnabled = std::strcmp(argv[++i], "off") != 0;
+			}
+			else if (arg == "--bloom-intensity" && hasValue)
+			{
+				options.m_BloomIntensity = static_cast<f32>(std::atof(argv[++i]));
+			}
+			else if (arg == "--distance-scale" && hasValue)
+			{
+				options.m_DistanceScale = static_cast<f32>(std::atof(argv[++i]));
+			}
+			else if (arg == "--exposure" && hasValue)
+			{
+				options.m_Exposure = static_cast<f32>(std::atof(argv[++i]));
+			}
+			else if (arg == "--ibl-bench")
+			{
+				options.m_IsIblBenchmark = true;
+			}
+			else if (arg == "--ibl-size" && hasValue)
+			{
+				options.m_IblSize = static_cast<u32>(std::atoi(argv[++i]));
 			}
 			else if (arg == "--viewer-lights-golden" && hasValue)
 			{
@@ -687,35 +727,86 @@ namespace
 		return platform::ReadWholeFile(path, bytes) == platform::PlatformStatus::OK;
 	}
 
-	// The environment named on the command line as lighting data: "sky" or a Radiance .hdr file.
-	bool BuildEnvironment(const char* name, BakedIbl& ibl)
+	constexpr u32 STUDIO_CUBE_SIZE = 256; // the source cube made from an equirectangular image for the showcase bake
+	constexpr u32 GOLDEN_CUBE_SIZE = 128; // what the golden runs have always used
+	constexpr u32 SKY_CUBE_SIZE = 256;
+
+	// The environment named on the command line as an equirectangular source cube: "sky", "studio" (assets/studio.exr, the sky when
+	// the file is not found) or a Radiance .hdr / OpenEXR file.
+	bool BuildEnvironmentCube(
+		const char* name,
+		const char* searchDirectory,
+		u32 imageCubeSize,
+		EnvironmentCube& cube,
+		std::string& described
+	)
 	{
-		EnvironmentCube cube;
-		if (std::strcmp(name, "sky") == 0)
+		std::string path = name;
+		if (std::strcmp(name, "studio") == 0)
 		{
-			RenderSkyToCube({}, 256, cube);
-		}
-		else
-		{
-			std::vector<u8> bytes;
-			std::vector<f32> rgb;
-			u32 width = 0;
-			u32 height = 0;
-			if (!ReadWholeFile(name, bytes) ||
-				!(DecodeHdrImage(bytes.data(), bytes.size(), width, height, rgb, core::HeapAllocator()) ||
-				  DecodeExrImage(bytes.data(), bytes.size(), width, height, rgb)))
+			if (!FindStudioEnvironment(path, searchDirectory))
 			{
 				std::fprintf
 				(
 					stderr,
-					"prismlab_render: cannot read the environment %s (Radiance .hdr or OpenEXR)\n",
-					name
+					"prismlab_render: %s not found from the current directory up; using the procedural sky\n",
+					STUDIO_ENVIRONMENT_PATHS[0]
 				);
-				return false;
+				name = "sky";
 			}
-			ConvertEquirectangularToCube(rgb.data(), width, height, 0.0f, 128, cube);
 		}
-		BuildIbl(cube, VIEWER_IBL, ibl);
+		if (std::strcmp(name, "sky") == 0)
+		{
+			RenderSkyToCube({}, SKY_CUBE_SIZE, cube);
+			described = "sky";
+			return true;
+		}
+		described = path;
+		return LoadEnvironmentCube(path.c_str(), 0.0f, imageCubeSize, cube);
+	}
+
+	// The environment as lighting data. `isShowcase` bakes the larger IBL (MakeShowcaseIblDesc, `iblSize` overrides its edge) from a
+	// larger source cube; the golden runs keep VIEWER_IBL and their small cube so their stored pictures stay comparable. Prints what it
+	// built and how long the bake took on `jobSystem`.
+	bool BuildEnvironment(
+		const char* name,
+		const char* searchDirectory,
+		bool isShowcase,
+		u32 iblSize,
+		jobs::JobSystem& jobSystem,
+		BakedIbl& ibl
+	)
+	{
+		EnvironmentCube cube;
+		std::string described;
+		if (!BuildEnvironmentCube(name, searchDirectory, isShowcase ? STUDIO_CUBE_SIZE : GOLDEN_CUBE_SIZE, cube, described))
+		{
+			return false;
+		}
+		IblDesc desc = isShowcase ? MakeShowcaseIblDesc() : VIEWER_IBL;
+		if (isShowcase && iblSize != 0)
+		{
+			desc.m_SpecularSize = iblSize;
+			desc.m_SpecularMipCount = 1;
+			while ((iblSize >> desc.m_SpecularMipCount) >= 1 && desc.m_SpecularMipCount < 12)
+			{
+				++desc.m_SpecularMipCount;
+			}
+		}
+		const auto start = std::chrono::steady_clock::now();
+		BuildIbl(cube, desc, ibl, &jobSystem);
+		const f64 milliseconds =
+			std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - start).count();
+		std::printf
+		(
+			"environment %s: specular %u texels, %u mips, %u samples, baked in %.1f ms on %u threads\n",
+			described.c_str(),
+			desc.m_SpecularSize,
+			desc.m_SpecularMipCount,
+			desc.m_SpecularSampleCount,
+			milliseconds,
+			jobs::ThreadCount(jobSystem)
+		);
 		return true;
 	}
 
@@ -884,6 +975,10 @@ namespace
 		{
 			model = MakeAlphaBlendModel();
 		}
+		else if (std::strcmp(modelName, "transmission") == 0)
+		{
+			model = MakeTransmissionModel();
+		}
 		else if (std::strcmp(modelName, "clearcoat-transform") == 0)
 		{
 			model = MakeClearcoatTransformModel();
@@ -932,12 +1027,34 @@ namespace
 			}
 			benchmark->m_InstanceCount = static_cast<u32>(model.m_Instances.size());
 		}
+		// The golden runs of the earlier scenes keep their small bake and no bloom: they check the lighting and the tone curve, and
+		// their stored pictures are older than the larger IBL.
+		const bool isStoredGolden = options.m_ViewerGoldenPath != nullptr || options.m_ViewerLightsGoldenPath != nullptr ||
+			options.m_ViewerAlphaGoldenPath != nullptr || options.m_ViewerCoatGoldenPath != nullptr ||
+			options.m_ViewerNormalGoldenPath != nullptr;
 		BakedIbl ibl;
-		const bool ready = BuildEnvironment(environment, ibl) && ViewerSetModel(viewer, model, &jobSystem) &&
-			ViewerSetEnvironment(viewer, ibl);
+		const bool ready = BuildEnvironment
+			(
+				environment,
+				options.m_EnvironmentSearchDirectory.empty() ? nullptr : options.m_EnvironmentSearchDirectory.c_str(),
+				!isStoredGolden,
+				options.m_IblSize,
+				jobSystem,
+				ibl
+			) &&
+			ViewerSetModel(viewer, model, &jobSystem) && ViewerSetEnvironment(viewer, ibl);
+		ViewerBloomSettings bloom;
+		bloom.m_IsEnabled = options.m_IsBloomEnabled && !isStoredGolden;
+		if (options.m_BloomIntensity >= 0.0f)
+		{
+			bloom.m_Intensity = options.m_BloomIntensity;
+		}
+		ViewerSetBloom(viewer, bloom);
 		ViewerCamera view;
 		view.m_Yaw = options.m_Yaw;
 		view.m_Pitch = options.m_Pitch;
+		view.m_Exposure = options.m_Exposure;
+		view.m_DistanceScale = options.m_DistanceScale;
 		ShadowSettings shadow;
 		shadow.m_IsEnabled = options.m_IsShadowEnabled;
 		shadow.m_Resolution = options.m_ShadowSize;
@@ -1003,6 +1120,85 @@ namespace
 			options.m_ShouldWriteGolden,
 			backend
 		);
+	}
+
+	// The material grid in the bundled studio environment with HDR bloom: the showcase path (larger IBL, RGBA16F scene, post pass).
+	int RunViewerStudioGolden(const FormatOptions& options)
+	{
+		std::vector<u8> rgba;
+		std::string backend;
+		FormatOptions goldenOptions = options;
+		goldenOptions.m_Yaw = 0.0f;
+		goldenOptions.m_Pitch = 0.0f;
+		goldenOptions.m_IsBloomEnabled = true;
+		// The tool is started from a build folder: "studio" is looked up from where the stored picture is (the source tree).
+		goldenOptions.m_EnvironmentSearchDirectory =
+			std::filesystem::path(options.m_ViewerStudioGoldenPath).parent_path().string();
+		if (const int code = RenderViewer(goldenOptions, "grid", "studio", VIEWER_GOLDEN_SIZE, rgba, backend))
+		{
+			return code;
+		}
+		return CompareWithGolden
+		(
+			rgba,
+			VIEWER_GOLDEN_SIZE,
+			options.m_ViewerStudioGoldenPath,
+			options.m_ShouldWriteGolden,
+			backend
+		);
+	}
+
+	constexpr u32 IBL_BENCH_WORKERS = 7; // job system threads of --ibl-bench, besides the calling thread
+
+	bool IsSameBake(const BakedIbl& a, const BakedIbl& b)
+	{
+		return a.m_PrefilteredSpecular == b.m_PrefilteredSpecular && a.m_BrdfLut == b.m_BrdfLut &&
+			std::memcmp(a.m_ShIrradiance, b.m_ShIrradiance, sizeof a.m_ShIrradiance) == 0;
+	}
+
+	// Bakes the environment of --env with the default and the showcase IblDesc, on one thread and on the job system: prints both
+	// times and fails when the two results differ in a byte (the bake is meant to be the same for any thread count).
+	int RunIblBench(const FormatOptions& options)
+	{
+		EnvironmentCube cube;
+		std::string described;
+		if (!BuildEnvironmentCube(options.m_Environment, nullptr, STUDIO_CUBE_SIZE, cube, described))
+		{
+			return 1;
+		}
+		jobs::JobSystem jobSystem({ .m_WorkerThreadCount = IBL_BENCH_WORKERS });
+		std::printf("ibl bench: %s, source cube %u texels, %u threads%s", described.c_str(), cube.m_Size, jobs::ThreadCount(jobSystem), "\n");
+		bool isSame = true;
+		const IblDesc descs[] = { IblDesc{}, VIEWER_IBL, MakeShowcaseIblDesc() };
+		const char* const names[] = { "default", "golden ", "showcase" };
+		for (u32 i = 0; i < 3; ++i)
+		{
+			BakedIbl serial;
+			BakedIbl parallel;
+			const auto serialStart = std::chrono::steady_clock::now();
+			BuildIbl(cube, descs[i], serial, nullptr);
+			const auto serialEnd = std::chrono::steady_clock::now();
+			BuildIbl(cube, descs[i], parallel, &jobSystem);
+			const auto parallelEnd = std::chrono::steady_clock::now();
+			const f64 serialMs = std::chrono::duration<f64, std::milli>(serialEnd - serialStart).count();
+			const f64 parallelMs = std::chrono::duration<f64, std::milli>(parallelEnd - serialEnd).count();
+			const bool same = IsSameBake(serial, parallel);
+			isSame = isSame && same;
+			std::printf
+			(
+				"  %s: specular %u texels, %u mips, %u samples: %.1f ms on one thread, %.1f ms on the job system (%.1fx), bytes %s\n",
+				names[i],
+				descs[i].m_SpecularSize,
+				descs[i].m_SpecularMipCount,
+				descs[i].m_SpecularSampleCount,
+				serialMs,
+				parallelMs,
+				serialMs / std::max(parallelMs, 1e-3),
+				same ? "identical" : "DIFFER"
+			);
+		}
+		std::printf("%s\n", isSame ? "PASS: the bake is the same for any thread count" : "FAIL: serial and parallel bakes differ");
+		return isSame ? 0 : 1;
 	}
 
 	constexpr f32 LIGHTS_GOLDEN_YAW = 0.35f;
@@ -1690,6 +1886,14 @@ int RunTool(int argc, char** argv)
 	if (options.m_ViewerGoldenPath != nullptr)
 	{
 		return RunViewerGolden(options);
+	}
+	if (options.m_ViewerStudioGoldenPath != nullptr)
+	{
+		return RunViewerStudioGolden(options);
+	}
+	if (options.m_IsIblBenchmark)
+	{
+		return RunIblBench(options);
 	}
 	if (options.m_ViewerModel != nullptr)
 	{

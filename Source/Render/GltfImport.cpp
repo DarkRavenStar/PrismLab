@@ -252,6 +252,26 @@ namespace render
 					material.m_ClearcoatNormalTexture =
 						ImportTextureSlot(context, source.clearcoat.clearcoat_normal_texture, false);
 				}
+				if (source.has_transmission)
+				{
+					material.m_TransmissionFactor = source.transmission.transmission_factor;
+					material.m_TransmissionTexture =
+						ImportTextureSlot(context, source.transmission.transmission_texture, false);
+				}
+				if (source.has_volume)
+				{
+					material.m_ThicknessFactor = source.volume.thickness_factor;
+					material.m_AttenuationDistance = source.volume.attenuation_distance > 0.0f
+						? std::fmin(source.volume.attenuation_distance, NO_ATTENUATION_DISTANCE)
+						: NO_ATTENUATION_DISTANCE;
+					std::memcpy
+					(
+						material.m_AttenuationColor,
+						source.volume.attenuation_color,
+						sizeof material.m_AttenuationColor
+					);
+					material.m_ThicknessTexture = ImportTextureSlot(context, source.volume.thickness_texture, false);
+				}
 				const auto warnNotImported = [&](bool isPresent, const char* extension)
 				{
 					if (isPresent)
@@ -263,12 +283,6 @@ namespace render
 						);
 					}
 				};
-				warnNotImported
-				(
-					source.has_transmission && source.transmission.transmission_factor > 0.0f,
-					"KHR_materials_transmission"
-				);
-				warnNotImported(source.has_volume, "KHR_materials_volume");
 				warnNotImported(source.has_sheen, "KHR_materials_sheen");
 				warnNotImported(source.has_iridescence, "KHR_materials_iridescence");
 				warnNotImported(source.has_anisotropy, "KHR_materials_anisotropy");
@@ -297,6 +311,8 @@ namespace render
 					&material.m_ClearcoatTexture,
 					&material.m_ClearcoatRoughnessTexture,
 					&material.m_ClearcoatNormalTexture,
+					&material.m_TransmissionTexture,
+					&material.m_ThicknessTexture,
 				};
 				for (ModelTextureSlot* const slot : linearSlots)
 				{

@@ -150,6 +150,36 @@ namespace render
 		}
 	}
 
+	namespace
+	{
+		// The batches of a list that keeps its order (back to front): a draw joins the batch before it only with the same key.
+		void BatchBackToFront
+		(
+			ViewerDrawLists& lists,
+			std::span<const ViewerDraw> draws,
+			std::span<const ViewerMaterial> materials,
+			bool usesGraphMaterial,
+			const std::vector<u32>& order,
+			std::vector<ViewerDrawBatch>& batches
+		)
+		{
+			lists.m_BatchScratch.clear();
+			for (u32 position = 0; position < order.size(); ++position)
+			{
+				const ViewerBatchItem item =
+					MakeCameraItem(lists, draws, materials, usesGraphMaterial, order[position], position);
+				lists.m_BatchScratch.push_back(item);
+				if (position > 0 && HasSameKey(lists.m_BatchScratch[position - 1], item))
+				{
+					++batches.back().m_InstanceCount;
+					continue;
+				}
+				batches.push_back(StartBatch(item, draws, position, false));
+			}
+			WriteBatchInstances(lists, batches);
+		}
+	} // namespace
+
 	core::Sphere GrowViewerBoundingSphere(core::Sphere modelSphere, std::span<const ViewerDraw> draws)
 	{
 		const f32 tolerance = modelSphere.m_Radius * BOUNDS_RELATIVE_TOLERANCE;
@@ -195,10 +225,12 @@ namespace render
 	{
 		lists.m_OpaqueDraws.clear();
 		lists.m_BlendDraws.clear();
+		lists.m_TransmissionDraws.clear();
 		// Room for every draw in each list, so a later frame that lists more of them (a node shown again, the graph material
 		// switched off) does not have to grow one.
 		lists.m_OpaqueDraws.reserve(draws.size());
 		lists.m_BlendDraws.reserve(draws.size());
+		lists.m_TransmissionDraws.reserve(draws.size());
 		lists.m_SortScratch.reserve(draws.size());
 		lists.m_DrawCenters.resize(draws.size());
 		for (u32 i = 0; i < draws.size(); ++i)
@@ -218,11 +250,15 @@ namespace render
 				continue;
 			}
 
-			const bool isBlended = !usesGraphMaterial && materials[draw.m_Material].m_AlphaMode == AlphaMode::BLEND;
-			(isBlended ? lists.m_BlendDraws : lists.m_OpaqueDraws).push_back(i);
+			const ViewerMaterial& material = materials[draw.m_Material];
+			const bool isTransmissive = !usesGraphMaterial && material.m_IsTransmissive;
+			const bool isBlended = !usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND;
+			(isTransmissive ? lists.m_TransmissionDraws : (isBlended ? lists.m_BlendDraws : lists.m_OpaqueDraws))
+				.push_back(i);
 		}
 
 		SortBackToFront(lists.m_BlendDraws, lists.m_DrawCenters, eye, lists.m_SortScratch);
+		SortBackToFront(lists.m_TransmissionDraws, lists.m_DrawCenters, eye, lists.m_SortScratch);
 		SortFrontToBack(lists.m_OpaqueDraws, lists.m_DrawCenters, eye, lists.m_SortScratch);
 		// A graph material draws every surface with one pipeline.
 		if (usesGraphMaterial)
@@ -258,12 +294,14 @@ namespace render
 		lists.m_ShadowBatches.clear();
 		lists.m_OpaqueBatches.clear();
 		lists.m_BlendBatches.clear();
+		lists.m_TransmissionBatches.clear();
 		lists.m_InstanceIndices.clear();
 		// Room for every draw in each pass's batches, and for every draw twice in the instances (once as a shadow caster, once
 		// in a camera pass), so a later frame that batches less well does not have to grow a vector.
 		lists.m_ShadowBatches.reserve(draws.size());
 		lists.m_OpaqueBatches.reserve(draws.size());
 		lists.m_BlendBatches.reserve(draws.size());
+		lists.m_TransmissionBatches.reserve(draws.size());
 		lists.m_InstanceIndices.reserve(draws.size() * 2);
 		lists.m_BatchScratch.reserve(draws.size());
 
@@ -280,7 +318,7 @@ namespace render
 					continue;
 				}
 				const AlphaMode alphaMode = materials[draw.m_Material].m_AlphaMode;
-				if (alphaMode == AlphaMode::BLEND)
+				if (alphaMode == AlphaMode::BLEND || materials[draw.m_Material].m_IsTransmissive)
 				{
 					continue;
 				}
@@ -324,20 +362,8 @@ namespace render
 		);
 		WriteBatchInstances(lists, lists.m_OpaqueBatches);
 
-		// Blended: back to front as listed; a draw joins the batch before it only when it has the same key.
-		lists.m_BatchScratch.clear();
-		for (u32 position = 0; position < lists.m_BlendDraws.size(); ++position)
-		{
-			const ViewerBatchItem item =
-				MakeCameraItem(lists, draws, materials, usesGraphMaterial, lists.m_BlendDraws[position], position);
-			lists.m_BatchScratch.push_back(item);
-			if (position > 0 && HasSameKey(lists.m_BatchScratch[position - 1], item))
-			{
-				++lists.m_BlendBatches.back().m_InstanceCount;
-				continue;
-			}
-			lists.m_BlendBatches.push_back(StartBatch(item, draws, position, false));
-		}
-		WriteBatchInstances(lists, lists.m_BlendBatches);
+		// Transmissive, then blended: back to front as listed; a draw joins the batch before it only when it has the same key.
+		BatchBackToFront(lists, draws, materials, usesGraphMaterial, lists.m_TransmissionDraws, lists.m_TransmissionBatches);
+		BatchBackToFront(lists, draws, materials, usesGraphMaterial, lists.m_BlendDraws, lists.m_BlendBatches);
 	}
 } // namespace render

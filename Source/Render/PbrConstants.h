@@ -27,14 +27,19 @@ namespace render
 		PBR_SLOT_CLEARCOAT,
 		PBR_SLOT_CLEARCOAT_ROUGHNESS,
 		PBR_SLOT_CLEARCOAT_NORMAL,
+		PBR_SLOT_TRANSMISSION,
+		PBR_SLOT_THICKNESS,
 		PBR_TEXTURE_SLOT_COUNT,
 	};
 
 	constexpr u32 PBR_ENVIRONMENT_FIRST_REGISTER = 5; // t5 specular cube, t6 BRDF table, t7 shadow map
 	constexpr u32 PBR_ENVIRONMENT_REGISTER_COUNT = 3;
 	constexpr u32 PBR_CORE_TEXTURE_COUNT = 5;
-	// Fragment sampler count of the model pixel shader: registers t0..t12.
+	// Fragment sampler count of the model pixel shader: registers t0..t14.
 	constexpr u32 PBR_MODEL_SAMPLER_COUNT = PBR_TEXTURE_SLOT_COUNT + PBR_ENVIRONMENT_REGISTER_COUNT;
+	// The transmission pixel shader reads one more texture: the mipped copy of the opaque scene, at the register after the model's own.
+	constexpr u32 PBR_TRANSMISSION_SAMPLER_COUNT = PBR_MODEL_SAMPLER_COUNT + 1;
+	constexpr u32 PBR_SCENE_COLOR_REGISTER = PBR_MODEL_SAMPLER_COUNT; // t15
 	constexpr f32 NO_ALPHA_TEST = -1.0f; // m_EmissiveCutoff[3] of a material without alpha testing
 
 	// Register (and sampler binding index) of a material texture slot.
@@ -49,6 +54,7 @@ namespace render
 	constexpr u32 PBR_FEATURE_SPECULAR = 2; // the specular strength or the specular colour slot names an image
 	constexpr u32 PBR_FEATURE_CLEARCOAT = 4; // the clearcoat factor is above 0
 	constexpr u32 PBR_FEATURE_CLEARCOAT_NORMAL = 8; // clearcoat, and the clearcoat normal slot names an image
+	constexpr u32 PBR_FEATURE_TRANSMISSION = 16; // the transmission factor is above 0: drawn by the transmission pass
 
 	struct PbrMaterialConstants
 	{
@@ -60,6 +66,8 @@ namespace render
 		f32 m_Dielectric[4];
 		f32 m_SpecularColor[4]; // rgb
 		f32 m_Clearcoat[4]; // factor, roughness, normal scale, UV set bits stored as a float
+		f32 m_Transmission[4]; // transmission factor, thickness factor, attenuation distance, index of refraction
+		f32 m_Attenuation[4]; // rgb attenuation colour (KHR_materials_volume), unused
 		f32 m_UvMatrix[PBR_TEXTURE_SLOT_COUNT][4]; // per slot: (m0, m1, m3, m4)
 		f32 m_UvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2][4]; // two (tx, ty) pairs per float4
 	};
@@ -68,9 +76,11 @@ namespace render
 	static_assert(offsetof(PbrMaterialConstants, m_Dielectric) == 48);
 	static_assert(offsetof(PbrMaterialConstants, m_SpecularColor) == 64);
 	static_assert(offsetof(PbrMaterialConstants, m_Clearcoat) == 80);
-	static_assert(offsetof(PbrMaterialConstants, m_UvMatrix) == 96);
-	static_assert(offsetof(PbrMaterialConstants, m_UvTranslation) == 256);
-	static_assert(sizeof(PbrMaterialConstants) == 336);
+	static_assert(offsetof(PbrMaterialConstants, m_Transmission) == 96);
+	static_assert(offsetof(PbrMaterialConstants, m_Attenuation) == 112);
+	static_assert(offsetof(PbrMaterialConstants, m_UvMatrix) == 128);
+	static_assert(offsetof(PbrMaterialConstants, m_UvTranslation) == 128 + PBR_TEXTURE_SLOT_COUNT * 16);
+	static_assert(sizeof(PbrMaterialConstants) == 128 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16);
 
 	// The texture of `slot` in `material`.
 	const ModelTextureSlot& PbrSlotOf(const ModelMaterial& material, u32 slot);

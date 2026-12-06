@@ -646,3 +646,42 @@ TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
 	CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, true, eye) == 0);
 	CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, false, eye) == 0);
 }
+
+TEST_CASE("ViewerTransmissiveDrawsHaveTheirOwnBackToFrontPass")
+{
+	std::vector<ViewerMaterial> materials = MakeMaterials();
+	const u32 glass = static_cast<u32>(materials.size());
+	materials.push_back(materials[OPAQUE_MATERIAL]);
+	materials[glass].m_IsTransmissive = true;
+	// A blended material that is also transmissive is a transmissive one: transmission wins, it is drawn once.
+	const u32 blendGlass = static_cast<u32>(materials.size());
+	materials.push_back(materials[BLEND_MATERIAL]);
+	materials[blendGlass].m_IsTransmissive = true;
+	const std::vector<ViewerDraw> draws =
+	{
+		MakeDraw(glass, 1.0f), // 0
+		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1
+		MakeDraw(glass, 3.0f), // 2
+		MakeDraw(blendGlass, 4.0f), // 3
+		MakeDraw(BLEND_MATERIAL, 5.0f), // 4
+	};
+
+	ViewerDrawLists lists;
+	BuildBatches(lists, draws, materials, false, {});
+	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 1 }));
+	CHECK((lists.m_TransmissionDraws == std::vector<u32>{ 3, 2, 0 })); // farthest first
+	CHECK((lists.m_BlendDraws == std::vector<u32>{ 4 }));
+	// Draw 3 has another material than 2 and 0, which are neighbours in the order and share a batch.
+	REQUIRE(lists.m_TransmissionBatches.size() == 2);
+	CHECK((InstancesOf(lists, lists.m_TransmissionBatches[0]) == std::vector<u32>{ 3 }));
+	CHECK(lists.m_TransmissionBatches[0].m_Material == blendGlass);
+	CHECK((InstancesOf(lists, lists.m_TransmissionBatches[1]) == std::vector<u32>{ 2, 0 }));
+	// Glass casts no shadow: only the opaque draw is a caster.
+	REQUIRE(lists.m_ShadowBatches.size() == 1);
+	CHECK(lists.m_ShadowBatches[0].m_InstanceCount == 1);
+	// A graph material replaces every material: all of it is opaque, whatever the replaced materials say.
+	BuildBatches(lists, draws, materials, true, {});
+	CHECK(lists.m_TransmissionDraws.empty());
+	CHECK(lists.m_TransmissionBatches.empty());
+	CHECK(lists.m_OpaqueDraws.size() == draws.size());
+}
