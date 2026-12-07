@@ -147,8 +147,7 @@ namespace render
 			GpuCullParameters parameters = {};
 			parameters.m_DepthBias = HIZ_DEPTH_BIAS;
 			std::memcpy(parameters.m_Planes, view.m_Frustum.m_Planes, sizeof parameters.m_Planes);
-			std::memcpy
-			(
+			std::memcpy(
 				parameters.m_ViewProjectionRows,
 				view.m_ViewProjection.m_Values,
 				sizeof parameters.m_ViewProjectionRows
@@ -225,8 +224,7 @@ namespace render
 				return false;
 			}
 			const u32 threads = (k == KERNEL_OFFSETS) ? 1u : CULL_THREADS_PER_GROUP; // CSOffsets is a single thread
-			culler.m_Kernels[k] = CreateComputePipeline
-			(
+			culler.m_Kernels[k] = CreateComputePipeline(
 				device,
 				{ .m_DebugName = KERNEL_NAMES[k],
 				  .m_EntryPoint = KERNEL_NAMES[k],
@@ -256,8 +254,7 @@ namespace render
 				DestroyGpuCuller(culler);
 				return false;
 			}
-			culler.m_HizKernel = CreateComputePipeline
-			(
+			culler.m_HizKernel = CreateComputePipeline(
 				device,
 				{ .m_DebugName = "HizBuildLevel",
 				  .m_EntryPoint = "CSBuildLevel",
@@ -272,8 +269,7 @@ namespace render
 				  .m_ThreadCountY = HIZ_THREAD_GROUP_SIZE,
 				  .m_ThreadCountZ = 1 }
 			);
-			culler.m_DummyLevel = CreateTexture
-			(
+			culler.m_DummyLevel = CreateTexture(
 				device,
 				{ .m_DebugName = "HizDummy",
 				  .m_Width = 1,
@@ -376,8 +372,7 @@ namespace render
 			for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
 			{
 				const RowRange piece = { range.m_First + done, std::min(PIECE_ROWS, range.m_Count - done) };
-				void* target = BeginUploadToBuffer
-				(
+				void* target = BeginUploadToBuffer(
 					device,
 					culler.m_CullRecords,
 					piece.m_First * static_cast<u32>(sizeof(CullRecordGpu)),
@@ -385,7 +380,8 @@ namespace render
 				);
 				if (target == nullptr)
 				{
-					return false; // the ring could not be recycled: nothing to write into, the caller uploads every row again
+					// the ring could not be recycled: nothing to write into, the caller uploads every row again
+					return false;
 				}
 				PackCullRecords(instances, piece, static_cast<CullRecordGpu*>(target));
 			}
@@ -504,8 +500,7 @@ namespace render
 		BindComputePipeline(device, culler.m_HizKernel);
 		BindComputeTextures(device, 0, &source, 1);
 		PushComputeUniforms(device, 0, &parameters, sizeof parameters);
-		Dispatch
-		(
+		Dispatch(
 			device,
 			(destinationWidth + HIZ_THREAD_GROUP_SIZE - 1) / HIZ_THREAD_GROUP_SIZE,
 			(destinationHeight + HIZ_THREAD_GROUP_SIZE - 1) / HIZ_THREAD_GROUP_SIZE,
@@ -532,8 +527,7 @@ namespace render
 		const GpuCullOutputs& outputs = culler.m_Outputs[outputSet];
 		QueueBufferReadback(device, outputs.m_State, StateWords(culler) * 4, &raw.m_State);
 		QueueBufferReadback(device, outputs.m_VisibleRows, std::max(culler.m_RowCount, 1u) * 4, &raw.m_Visible);
-		QueueBufferReadback
-		(
+		QueueBufferReadback(
 			device,
 			outputs.m_DrawArguments,
 			std::max(culler.m_MeshSlotCount, 1u) * DRAW_ARGUMENTS_BYTES,

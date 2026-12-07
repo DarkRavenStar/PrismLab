@@ -21,8 +21,7 @@ namespace render
 		{
 			return {};
 		}
-		const TextureHandle handle = CreateTexture
-		(
+		const TextureHandle handle = CreateTexture(
 			device,
 			{ .m_DebugName = debugName,
 			  .m_Width = texture.m_Width,

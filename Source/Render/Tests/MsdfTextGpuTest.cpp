@@ -86,8 +86,7 @@ namespace
 		rgba.resize(static_cast<size_t>(width) * height * 4);
 		for (u32 y = 0; y < height; ++y)
 		{
-			std::memcpy
-			(
+			std::memcpy(
 				rgba.data() + static_cast<size_t>(y) * width * 4,
 				static_cast<const u8*>(converted->pixels) + static_cast<size_t>(y) * converted->pitch,
 				static_cast<size_t>(width) * 4
@@ -176,8 +175,7 @@ namespace
 		std::vector<u8>& pixels
 	)
 	{
-		const TextureHandle target = CreateTexture
-		(
+		const TextureHandle target = CreateTexture(
 			device,
 			{ .m_DebugName = "TextTarget",
 			  .m_Width = scene.m_Width,
@@ -346,8 +344,7 @@ int main(int argc, char** argv)
 		}
 		if (!options.m_OutDirectory.empty())
 		{
-			render::gputest::SavePng
-			(
+			render::gputest::SavePng(
 				options.m_OutDirectory + "/" + scene.m_Name + "." + GetBackendName(device) + ".png",
 				gpu,
 				scene.m_Width,

@@ -47,9 +47,16 @@ namespace
 			samples[sample] = std::chrono::duration<f64, std::micro>(elapsed).count() / iterations;
 		}
 		std::sort(samples, samples + SAMPLE_COUNT);
-		std::printf("%u draws: %.2f us/frame (median of %u samples, %u frames/sample; %zu opaque, %zu blended)\n",
-			drawCount, samples[SAMPLE_COUNT / 2], SAMPLE_COUNT, iterations, lists.m_OpaqueDraws.size(),
-			lists.m_BlendDraws.size());
+		std::printf
+		(
+			"%u draws: %.2f us/frame (median of %u samples, %u frames/sample; %zu opaque, %zu blended)\n",
+			drawCount,
+			samples[SAMPLE_COUNT / 2],
+			SAMPLE_COUNT,
+			iterations,
+			lists.m_OpaqueDraws.size(),
+			lists.m_BlendDraws.size()
+		);
 	}
 } // namespace
 

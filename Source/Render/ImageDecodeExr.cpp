@@ -38,7 +38,8 @@ namespace render
 
 		const char* ExrCompressionName(i32 compression)
 		{
-			constexpr const char* NAMES[] = { "NONE",  "RLE", "ZIPS", "ZIP",  "PIZ",
+			constexpr const char* NAMES[] =
+			{ "NONE",  "RLE", "ZIPS", "ZIP",  "PIZ",
 											  "PXR24", "B44", "B44A", "DWAA", "DWAB" };
 			return compression >= 0 && compression < static_cast<i32>(std::size(NAMES)) ? NAMES[compression]
 																						: "unknown";

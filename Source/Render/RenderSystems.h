@@ -36,8 +36,8 @@ namespace render
 	constexpr u32 CULL_COUNTER_STRIDE = 16; // u32 per padded per-chunk counter (one 64-byte cache line)
 	constexpr u32 ITEM_MINIMUM_ITEMS_PER_JOB = 2048;
 	constexpr u32 ITEM_CHUNKS_PER_THREAD = 4;
-	constexpr u32 SORT_MINIMUM_CHUNK_ITEMS =
-		2048; // the radix sort uses one chunk per thread, at least this many items each
+	// the radix sort uses one chunk per thread, at least this many items each
+	constexpr u32 SORT_MINIMUM_CHUNK_ITEMS = 2048;
 	constexpr u32 SORT_BITS_PER_PASS = 11;
 	constexpr u32 SORT_DIGIT_COUNT = 1u << SORT_BITS_PER_PASS;
 	constexpr u32 SORT_PASS_COUNT = (64 + SORT_BITS_PER_PASS - 1) / SORT_BITS_PER_PASS;
@@ -49,7 +49,8 @@ namespace render
 
 	// Same result as CullInstances (rows in table order). Two phases: each chunk compacts its rows into its own slice, the
 	// chunk counts are prefix-summed, a second ParallelFor moves each slice to its place. Zone: render::CullSystem.
-	void CullSystem(
+	void CullSystem
+	(
 		const RenderContext& context,
 		const InstanceTable& table,
 		const CullView& view,
@@ -58,7 +59,8 @@ namespace render
 	);
 
 	// Same result as BuildDrawItems: one independent key per visible row. Zone: render::DrawItemSystem.
-	void DrawItemSystem(
+	void DrawItemSystem
+	(
 		const RenderContext& context,
 		const InstanceTable& table,
 		const MaterialTable& materials,
@@ -73,7 +75,8 @@ namespace render
 
 	// cull -> keys -> sort (systems) -> stream (serial run-length encoding), filling the CPU part of `stats` like
 	// PrepareDrawStream. Zone: render::PrepareDrawStreamSystem.
-	void PrepareDrawStreamSystem(
+	void PrepareDrawStreamSystem
+	(
 		const RenderContext& context,
 		const InstanceTable& table,
 		const MaterialTable& materials,

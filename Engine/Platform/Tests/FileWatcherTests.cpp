@@ -80,8 +80,7 @@ namespace
 
 			for (u32 i = 0; i < batch.m_Count; ++i)
 			{
-				CHECK
-				(
+				CHECK(
 					batch.m_Changes[i].m_PathLength == std::char_traits<char>::length(batch.m_Changes[i].m_RelativePath)
 				);
 				m_Seen.push_back({ batch.m_Changes[i].m_Type, batch.m_Changes[i].m_RelativePath });
@@ -475,8 +474,7 @@ TEST_CASE("file watcher: polled from a job, with no thread of its own")
 	{
 		jobs::Counter counter;
 		WatchedFolder* watched = &folder;
-		jobs::Submit
-		(
+		jobs::Submit(
 			jobSystem,
 			"PollFileWatcher",
 			&counter,

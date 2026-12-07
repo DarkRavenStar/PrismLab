@@ -49,8 +49,7 @@ namespace scene
 		std::vector<NodeHandle> nodeHandles(model.m_Nodes.size());
 		if (model.m_Nodes.empty())
 		{
-			const NodeHandle root = CreateNode
-			(
+			const NodeHandle root = CreateNode(
 				scene,
 				{
 					.m_Parent = {},
@@ -60,8 +59,7 @@ namespace scene
 			);
 			for (u32 i = 0; i < model.m_Instances.size(); ++i)
 			{
-				CreateNode
-				(
+				CreateNode(
 					scene,
 					{ .m_Parent = root,
 					  .m_Name = "Instance " + std::to_string(i),
@@ -107,8 +105,7 @@ namespace scene
 
 				for (size_t k = 1; k < carried.size(); ++k)
 				{
-					CreateNode
-					(
+					CreateNode(
 						scene,
 						{ .m_Parent = nodeHandles[n],
 						  .m_Name = desc.m_Name + " primitive " + std::to_string(k),
@@ -173,8 +170,7 @@ namespace scene
 					continue;
 				}
 				const render::ModelInstance& instance = model.m_Instances[link];
-				renderRow = render::AddInstance
-				(
+				renderRow = render::AddInstance(
 					instances,
 					meshes,
 					{ .m_Mesh = binding.m_PrimitiveMeshes[instance.m_Primitive],

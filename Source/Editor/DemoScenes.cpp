@@ -145,8 +145,7 @@ namespace
 				{
 					flags = ui::NODE_COLLAPSED;
 				}
-				const u32 node = document->AddNode
-				(
+				const u32 node = document->AddNode(
 					kind,
 					{ static_cast<f32>(c) * COLUMN_SPACING, static_cast<f32>(r) * ROW_SPACING + jitterY }
 				);
@@ -170,8 +169,7 @@ namespace
 					for (u32 o = 0; o < from.m_OutputCount; ++o)
 					{
 						const u32 outSocket = from.m_FirstSocket + o;
-						if (AreMockSocketTypesCompatible
-							(
+						if (AreMockSocketTypesCompatible(
 								rows.m_Sockets[outSocket].m_Type,
 								rows.m_Sockets[inSocket].m_Type
 							))
@@ -208,8 +206,7 @@ namespace
 			const ui::Vec2 position =
 			{ static_cast<f32>(firstColumn) * COLUMN_SPACING - 30.0f,
 										static_cast<f32>(firstRow) * ROW_SPACING - 60.0f };
-			document->AddFrame
-			(
+			document->AddFrame(
 				FRAME_TITLES[f],
 				position,
 				{ COLUMN_SPACING * 2.0f + 250.0f, ROW_SPACING * 2.0f + 40.0f },

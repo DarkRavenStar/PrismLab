@@ -45,17 +45,20 @@ namespace editor
 				totals.m_Zoom += event.MouseWheel.WheelY;
 			}
 		}
-		std::erase_if(input.m_PanEventIds, [&](u32 eventId)
-		{
-			for (const ImGuiInputEvent& event : context.InputEventsQueue)
+		std::erase_if(
+			input.m_PanEventIds,
+			[&](u32 eventId)
 			{
-				if (event.Type == ImGuiInputEventType_MouseWheel && event.EventId == eventId)
+				for (const ImGuiInputEvent& event : context.InputEventsQueue)
 				{
-					return false;
+					if (event.Type == ImGuiInputEventType_MouseWheel && event.EventId == eventId)
+					{
+						return false;
+					}
 				}
+				return true;
 			}
-			return true;
-		});
+		);
 		// ImGui clears wheel values on focus loss after recording the trail.
 		return context.IO.AppFocusLost ? WheelFrameTotals{} : totals;
 	}

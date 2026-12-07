@@ -338,8 +338,7 @@ namespace material
 				type == "boolean" ? ParseBoolean(valueText, value.x) : ParseValue(valueText, count, value);
 			if (count == 0 || !isRead)
 			{
-				Warn
-				(
+				Warn(
 					importer,
 					Label(importer, consumer) + ": input '" + std::string(inputName) + "' has a value of type '" +
 						std::string(type) + "' that cannot be read (" + std::string(AttributeOr(input, "value")) + ")"
@@ -352,7 +351,8 @@ namespace material
 			return source;
 		}
 
-		Source ReadInputFromElement(
+		Source ReadInputFromElement
+		(
 			Importer& importer,
 			const Node& consumer,
 			u32 inputElement,
@@ -376,8 +376,7 @@ namespace material
 			{
 			case Role::MATERIAL:
 				// A surfacematerial has no output socket in PrismLab's graph, so nothing can be linked from it.
-				Warn
-				(
+				Warn(
 					importer,
 					Label(importer, consumer) + ": input '" + std::string(inputName) + "' is connected to " +
 						Label(importer, target) + ", which has no output (left at its default)"
@@ -392,8 +391,7 @@ namespace material
 					: 0;
 				if (source.m_Output == NONE)
 				{
-					Warn
-					(
+					Warn(
 						importer,
 						Label(importer, consumer) + ": input '" + std::string(inputName) + "' reads output '" +
 							outputName + "' of " + Label(importer, target) +
@@ -404,8 +402,7 @@ namespace material
 				if (target.m_Description == NONE)
 				{
 					source = Source{};
-					Warn
-					(
+					Warn(
 						importer,
 						Label(importer, consumer) + ": input '" + std::string(inputName) + "' is connected to " +
 							Label(importer, target) + ", which is not part of the imported material"
@@ -429,8 +426,7 @@ namespace material
 			default:
 				if (!target.m_IsReported || target.m_Role == Role::UV_SCALE)
 				{
-					Warn
-					(
+					Warn(
 						importer,
 						"unsupported node " + Label(importer, target) + " (type " +
 							std::string(AttributeOr(ElementOf(importer, target.m_Element), "type")) + "): " +
@@ -453,8 +449,7 @@ namespace material
 			const Element& input = ElementOf(importer, inputElement);
 			if (FindAttribute(input, "interfacename"))
 			{
-				Warn
-				(
+				Warn(
 					importer,
 					Label(importer, consumer) + ": input '" + std::string(inputName) + "' uses interfacename '" +
 						std::string(AttributeOr(input, "interfacename")) +
@@ -468,8 +463,7 @@ namespace material
 				const u32 sourceIndex = ResolveConnection(importer, consumer, inputElement, outputName);
 				if (sourceIndex == NONE)
 				{
-					Warn
-					(
+					Warn(
 						importer,
 						Label(importer, consumer) + ": input '" + std::string(inputName) +
 							"' refers to a node that does not exist (left at its default)"
@@ -548,8 +542,7 @@ namespace material
 				Vec4 value;
 				if (!FitValue(source, type, value))
 				{
-					Warn
-					(
+					Warn(
 						importer,
 						consumerLabel + ": a value with " + std::to_string(source.m_Count) +
 							" components does not fit input '" + catalogue.m_Sockets.m_Name[socket] +
@@ -580,8 +573,7 @@ namespace material
 				const u32 separate = AddDescriptionNode(importer, importer.m_SeparateKind, {}, false);
 				AddLinkDescription(importer, source.m_Node, source.m_Output, separate, 0);
 				AddLinkDescription(importer, separate, 0, toNode, input);
-				Warn
-				(
+				Warn(
 					importer,
 					consumerLabel + ": input '" + catalogue.m_Sockets.m_Name[socket] +
 						"' is a float but is fed by a colour or vector: its first channel is used"
@@ -589,8 +581,7 @@ namespace material
 			}
 			else
 			{
-				Warn
-				(
+				Warn(
 					importer,
 					consumerLabel + ": a " + TypeName(from) + " cannot feed input '" +
 						catalogue.m_Sockets.m_Name[socket] + "' (" + TypeName(type) + "), left at its default"
@@ -626,8 +617,7 @@ namespace material
 			}
 			if (!missing.empty())
 			{
-				importer.m_Report.Add
-				(
+				importer.m_Report.Add(
 					Severity::INFO,
 					Label(importer, node) + ": no value for " + missing + " in the file, PrismLab's default is used"
 				);
@@ -661,13 +651,15 @@ namespace material
 			const u32 texcoordType = FindKindByForm(importer.m_Catalogue, Form::TEXCOORD);
 			if (texcoordType == INVALID_TYPE)
 			{
-				Warn(importer, label + ": no texcoord, and the catalogue has no texture coordinate node to read UV set 0");
+				Warn(
+					importer,
+					label + ": no texcoord, and the catalogue has no texture coordinate node to read UV set 0"
+				);
 				return;
 			}
 			const u32 texcoord = AddDescriptionNode(importer, texcoordType, {}, false);
 			AddLinkDescription(importer, texcoord, 0, toNode, input);
-			importer.m_Report.Add
-			(
+			importer.m_Report.Add(
 				Severity::INFO,
 				label + ": no texcoord in the file, a TextureCoordinate node was added (MaterialX reads UV set 0)"
 			);
@@ -691,8 +683,7 @@ namespace material
 			{
 				if (std::fabs(tiling.m_Value.x - tiling.m_Value.y) > VALUE_TOLERANCE)
 				{
-					Warn
-					(
+					Warn(
 						importer,
 						label + ": uvtiling has different u and v tiling, PrismLab's checker has one scale (u used)"
 					);
@@ -710,11 +701,11 @@ namespace material
 				IsGrey(first.m_Value, CHECKER_LIGHT) && IsGrey(second.m_Value, CHECKER_DARK);
 			if (!isFixedColors)
 			{
-				Warn
-				(
+				Warn(
 					importer,
-					label + ": color1 and color2 (1 and 0 when absent) are not PrismLab's fixed 0.8 / 0.2 grey: "
-							"the checker colours are ignored"
+					label +
+						": color1 and color2 (1 and 0 when absent) are not PrismLab's fixed 0.8 / 0.2 grey: "
+						"the checker colours are ignored"
 				);
 			}
 			const Source offset = ReadInput(importer, node, "uvoffset");
@@ -780,8 +771,7 @@ namespace material
 				// A slot past the last one is said, not clamped quietly.
 				if (namedSlot >= TEXTURE_SLOT_LIMIT)
 				{
-					Warn
-					(
+					Warn(
 						importer,
 						Label(importer, node) + ": file '" + std::string(file) +
 							"' names a texture slot past the last one (" + std::to_string(TEXTURE_SLOT_LIMIT - 1) +
@@ -810,8 +800,7 @@ namespace material
 			if (slot == TEXTURE_SLOT_LIMIT)
 			{
 				slot = TEXTURE_SLOT_LIMIT - 1;
-				Warn
-				(
+				Warn(
 					importer,
 					Label(importer, node) + ": file '" + key + "' finds no free texture slot (PrismLab has " +
 						std::to_string(TEXTURE_SLOT_LIMIT) + "): it shares slot " + std::to_string(slot)
@@ -820,8 +809,7 @@ namespace material
 			else
 			{
 				importer.m_IsSlotTaken[slot] = 1;
-				importer.m_Report.Add
-				(
+				importer.m_Report.Add(
 					Severity::INFO,
 					Label(importer, node) + ": file '" + key + "' uses texture slot " + std::to_string(slot) +
 						"; bind the image to that slot in the renderer"
@@ -866,8 +854,7 @@ namespace material
 					element == NONE ? std::string_view() : AttributeOr(ElementOf(importer, element), "value");
 				if (!value.empty() && value != "periodic")
 				{
-					Warn
-					(
+					Warn(
 						importer,
 						label + ": " + mode + " '" + std::string(value) +
 							"' is not supported, PrismLab's textures repeat"
@@ -879,8 +866,7 @@ namespace material
 				filter == NONE ? std::string_view() : AttributeOr(ElementOf(importer, filter), "value");
 			if (!filterValue.empty() && filterValue != "linear")
 			{
-				Warn
-				(
+				Warn(
 					importer,
 					label + ": filtertype '" + std::string(filterValue) +
 						"' is not supported, PrismLab's textures are bilinear"
@@ -956,12 +942,12 @@ namespace material
 			const bool isModeKnown = mode.m_Type == Source::Kind::VALUE;
 			if (isModeKnown && std::fabs(mode.m_Value.x - GLTF_ALPHA_OPAQUE) < VALUE_TOLERANCE)
 			{
-				const bool isOne = alpha.m_Type == Source::Kind::VALUE &&
+				const bool isOne =
+					alpha.m_Type == Source::Kind::VALUE &&
 					std::fabs(alpha.m_Value.x - 1.0f) < VALUE_TOLERANCE;
 				if (!isOne)
 				{
-					importer.m_Report.Add
-					(
+					importer.m_Report.Add(
 						Severity::INFO,
 						label + ": alpha is ignored, alpha_mode is OPAQUE (the default of gltf_pbr)"
 					);
@@ -1089,8 +1075,7 @@ namespace material
 			Source baseColor = read(plan.m_Color, colorDefault(plan.m_ColorDefault));
 			if (plan.m_ColorWeight)
 			{
-				baseColor = Weighted
-				(
+				baseColor = Weighted(
 					importer,
 					baseColor,
 					read(plan.m_ColorWeight, ValueSource(plan.m_ColorWeightDefault)),
@@ -1107,8 +1092,7 @@ namespace material
 				importer,
 				target,
 				4,
-				Weighted
-				(
+				Weighted(
 					importer,
 					emission,
 					read(plan.m_EmissionWeight, ValueSource(plan.m_EmissionWeightDefault)),
@@ -1149,8 +1133,7 @@ namespace material
 					name.compare(name.size() - 7, 7, "_weight") == 0 && (value == "0" || value == "0.0");
 				if (!isOff && (isConnected || !value.empty()))
 				{
-					Warn
-					(
+					Warn(
 						importer,
 						label + ": input '" + name + "' is not part of PrismLab's OpenPBR subset and is ignored"
 					);
@@ -1167,8 +1150,7 @@ namespace material
 				space == NONE ? std::string_view() : AttributeOr(ElementOf(importer, space), "value");
 			if (value.empty() && node.m_Category == "normal")
 			{
-				Warn
-				(
+				Warn(
 					importer,
 					Label(importer, node) +
 						": no space input, MaterialX's default 'object' is not supported, the world space vector is used"
@@ -1176,8 +1158,7 @@ namespace material
 			}
 			else if (!value.empty() && value != "world")
 			{
-				Warn
-				(
+				Warn(
 					importer,
 					Label(importer, node) + ": space '" + std::string(value) +
 						"' is not supported, the world space vector is used"
@@ -1210,8 +1191,7 @@ namespace material
 				const u32 index = FindInputElement(importer, node.m_Element, "index");
 				if (index != NONE && AttributeOr(ElementOf(importer, index), "value") != "0")
 				{
-					Warn
-					(
+					Warn(
 						importer,
 						label + ": only UV set 0 is available, index " +
 							std::string(AttributeOr(ElementOf(importer, index), "value")) + " reads set 0"
@@ -1235,8 +1215,7 @@ namespace material
 					std::fabs(low.m_Value.x) < VALUE_TOLERANCE && std::fabs(high.m_Value.x - 1.0f) < VALUE_TOLERANCE;
 				if (!isUnit && (low.m_Type != Source::Kind::NONE || high.m_Type != Source::Kind::NONE))
 				{
-					Warn
-					(
+					Warn(
 						importer,
 						label + ": PrismLab's Clamp only clamps to [0, 1], the low and high inputs are ignored"
 					);
@@ -1350,8 +1329,7 @@ namespace material
 					{
 						continue;
 					}
-					Warn
-					(
+					Warn(
 						importer,
 						Label(importer, node) + ": input '" + input.m_Name +
 							"' has no equivalent in PrismLab and is ignored"
@@ -1474,8 +1452,7 @@ namespace material
 		{
 			if (importer.m_MultiplyColorKind == INVALID_TYPE)
 			{
-				Warn
-				(
+				Warn(
 					importer,
 					Label(importer, node) + ": the direction stays reversed (the catalogue has no MultiplyColor node)"
 				);
@@ -1484,11 +1461,11 @@ namespace material
 			const u32 flip = AddDescriptionNode(importer, importer.m_MultiplyColorKind, {}, false);
 			AddLinkDescription(importer, view, 0, flip, 0);
 			Apply(importer, flip, 1, ValueSource(VIEW_FLIP, VIEW_FLIP, VIEW_FLIP, 3), Label(importer, node));
-			importer.m_Report.Add
-			(
+			importer.m_Report.Add(
 				Severity::INFO,
-				Label(importer, node) + ": MaterialX points it from the eye to the surface and PrismLab's ViewDirection "
-										"from the surface to the camera, a MultiplyColor by -1 was added"
+				Label(importer, node) +
+					": MaterialX points it from the eye to the surface and PrismLab's ViewDirection "
+					"from the surface to the camera, a MultiplyColor by -1 was added"
 			);
 			return flip;
 		}
@@ -1523,18 +1500,7 @@ namespace material
 	{
 		description = MaterialDescription{};
 		Importer importer{
-		    catalogue,
-		    description,
-		    report,
-		    {},
-		    {},
-		    {},
-		    {},
-		    {},
-		    {},
-		    {},
-		    INVALID_TYPE,
-		    INVALID_TYPE,
+			catalogue, description, report, {}, {}, {}, {}, {}, {}, {}, INVALID_TYPE, INVALID_TYPE,
 		};
 		// The MaterialX library parses, upgrades older versions to 1.39 and validates; it reports a non-XML file, a root
 		// other than <materialx> and what it skips (MaterialXDocument.h).
@@ -1551,14 +1517,13 @@ namespace material
 		}
 		else if (version.substr(0, 2) != "1.")
 		{
-			Warn
-			(
+			Warn(
 				importer,
 				"MaterialX version " + std::string(version) + " is not 1.x: the file may not read correctly"
 			);
 		}
-		importer.m_MultiplyColorKind =
-			FindNodeType(catalogue, "MultiplyColor"); // the one kind the weights and conversions insert
+		// the one kind the weights and conversions insert
+		importer.m_MultiplyColorKind = FindNodeType(catalogue, "MultiplyColor");
 		importer.m_SeparateKind = FindKindByForm(catalogue, Form::SEPARATE);
 		IndexNodes(importer);
 
@@ -1578,8 +1543,7 @@ namespace material
 		}
 		if (materials.empty() && shaders.empty())
 		{
-			report.Add
-			(
+			report.Add(
 				Severity::ERROR,
 				"MaterialX import: the file has no surface shader (open_pbr_surface, standard_surface or gltf_pbr) and no "
 				"surfacematerial"
@@ -1609,8 +1573,7 @@ namespace material
 			{
 				others += candidate == chosen ? "" : (others.empty() ? "" : ", ") + importer.m_Nodes[candidate].m_Name;
 			}
-			importer.m_Report.Add
-			(
+			importer.m_Report.Add(
 				Severity::INFO,
 				"the file has " + std::to_string(candidates.size()) + " materials: '" +
 					importer.m_Nodes[chosen].m_Name + "' imported, not imported: " + others
@@ -1666,8 +1629,7 @@ namespace material
 			{
 				const u32 output = AddDescriptionNode(importer, outputKind, {}, false);
 				AddLinkDescription(importer, shader.m_Description, 0, output, 0);
-				importer.m_Report.Add
-				(
+				importer.m_Report.Add(
 					Severity::INFO,
 					"the file has no surfacematerial: a MaterialOutput was added for " + Label(importer, shader)
 				);
@@ -1678,8 +1640,7 @@ namespace material
 		{
 			if (node.m_IsIncluded && node.m_Role == Role::UNSUPPORTED && !node.m_IsReported)
 			{
-				Warn
-				(
+				Warn(
 					importer,
 					"unsupported node " + Label(importer, node) + " (type " +
 						std::string(AttributeOr(ElementOf(importer, node.m_Element), "type")) + ") is not imported"
@@ -1690,8 +1651,7 @@ namespace material
 		ReportUnreadInputs(importer);
 		if (!IsSurfaceConnected(importer))
 		{
-			report.Add
-			(
+			report.Add(
 				Severity::ERROR,
 				"MaterialX import: no surface shader could be mapped, the material's surfaceshader input must be fed by "
 				"open_pbr_surface, standard_surface or gltf_pbr"

@@ -67,8 +67,7 @@ int main(int argc, char** argv)
 		return 1;
 	}
 	const u32 roundCount = static_cast<u32>(requestedRoundCount);
-	std::printf
-	(
+	std::printf(
 		"engine_jobs_burst_bench workers=%u rounds=%u (round = submit N tiny jobs + Wait, us)\n",
 		workerCount,
 		roundCount
@@ -88,8 +87,7 @@ int main(int argc, char** argv)
 				jobs::Counter counter;
 				for (u32 i = 0; i < burstJobCount; ++i)
 				{
-					jobs::Submit
-					(
+					jobs::Submit(
 						system,
 						"tiny",
 						&counter,

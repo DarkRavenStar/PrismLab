@@ -171,15 +171,13 @@ namespace
 		const double median = perFile.empty() ? 0.0 : perFile[perFile.size() / 2];
 		const double worst = perFile.empty() ? 0.0 : perFile.back();
 
-		std::printf
-		(
+		std::printf(
 			"inputs           %zu files, %.1f KB, %u files parsed cold\n",
 			inputs.size(),
 			static_cast<double>(bytes) / 1024.0,
 			cold.m_ParsedCount
 		);
-		std::printf
-		(
+		std::printf(
 			"cold run         %8.3f ms   (budget < 100 ms)  parsed %u, written %u\n",
 			coldMs,
 			cold.m_ParsedCount,
@@ -193,8 +191,7 @@ namespace
 			warm.front(),
 			warm.back()
 		);
-		std::printf
-		(
+		std::printf(
 			"touched run      %8.3f ms   (stat miss, hash hit: %u hits, %u parsed)\n",
 			touchedMs,
 			touched.m_CacheHits,
@@ -273,8 +270,7 @@ namespace
 			totalMs.push_back(bestParse + bestEmit);
 		}
 		const double total = Sum(totalMs);
-		std::printf
-		(
+		std::printf(
 			"stage split, %zu files, %.1f KB, one thread, in memory (best of %d per file):\n",
 			inputs.size(),
 			static_cast<double>(bytes) / 1024.0,
@@ -297,8 +293,7 @@ namespace
 				Percentile(values, 1.0)
 			);
 		}
-		std::printf
-		(
+		std::printf(
 			"  total  %8.2f ms: %.0f files/s, %.1f MB/s (lex + parse + emit, one thread)\n",
 			total,
 			1000.0 * static_cast<double>(inputs.size()) / total,
@@ -338,10 +333,8 @@ namespace
 	{
 		const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
 		std::vector<unsigned> counts = { 1, 2, 4, 8, 16 };
-		counts.erase
-		(
-			std::remove_if
-			(
+		counts.erase(
+			std::remove_if(
 				counts.begin(),
 				counts.end(),
 				[&](unsigned n)
@@ -356,8 +349,7 @@ namespace
 			counts.push_back(hardware);
 		}
 		TimedRun(outputDirectory, inputs, hardware, true); // outputs exist for the compare-only runs
-		std::printf
-		(
+		std::printf(
 			"thread scaling, %zu files (best of %d; hardware threads %u):\n",
 			inputs.size(),
 			SCALING_REPEATS,
@@ -448,8 +440,7 @@ namespace
 			const bool isWritten = profile::WriteZoneSummary(zoneSummaryPath);
 			const u32 droppedZoneCount = profile::DroppedZoneCount();
 			profile::EndZoneStatistics();
-			std::printf
-			(
+			std::printf(
 				"zone summary %s: %s (dropped zones %u)\n",
 				isWritten ? "written" : "NOT written",
 				zoneSummaryPath,
@@ -520,8 +511,7 @@ namespace
 	int CreateTable(const fs::path& root, int count)
 	{
 		const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
-		std::printf
-		(
+		std::printf(
 			"file creation, %d files per round (best of %d), fopen + fwrite + fclose:\n",
 			count,
 			CREATE_REPEATS
@@ -588,22 +578,19 @@ namespace
 		int commentHits = 0;
 		const double meta = best(metagen::HasHeaderTags, metaHits);
 		const double comment = best(metagen::HasCommentTags, commentHits);
-		std::printf
-		(
+		std::printf(
 			"pre-scan over %zu files, %.1f KB (best of %d):\n",
 			texts.size(),
 			static_cast<double>(bytes) / 1024.0,
 			PRESCAN_REPEATS
 		);
-		std::printf
-		(
+		std::printf(
 			"  HasHeaderTags  (META_)  %8.3f ms  %.2f GB/s  %d files with a hit\n",
 			meta,
 			static_cast<double>(bytes) / (meta / 1000.0) / 1e9,
 			metaHits
 		);
-		std::printf
-		(
+		std::printf(
 			"  HasCommentTags (//[[)   %8.3f ms  %.2f GB/s  %d files with a hit\n",
 			comment,
 			static_cast<double>(bytes) / (comment / 1000.0) / 1e9,

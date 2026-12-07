@@ -34,8 +34,7 @@ namespace render
 			{
 				return {};
 			}
-			return CreateShader
-			(
+			return CreateShader(
 				device,
 				{ .m_DebugName = entry,
 				  .m_Stage = stage,
@@ -66,15 +65,13 @@ namespace render
 			DestroyBuffer(device, renderer.m_Indices);
 			// By capacity, not by the glyphs of one call: the type stays with the buffer.
 			renderer.m_IndexType = ChooseIndexType(static_cast<size_t>(capacity) * ui::VERTICES_PER_GLYPH);
-			renderer.m_Vertices = CreateBuffer
-			(
+			renderer.m_Vertices = CreateBuffer(
 				device,
 				{ .m_DebugName = "MsdfTextVertices",
 				  .m_Size = capacity * ui::VERTICES_PER_GLYPH * TEXT_VERTEX_STRIDE,
 				  .m_Usage = BUFFER_USAGE_VERTEX }
 			);
-			renderer.m_Indices = CreateBuffer
-			(
+			renderer.m_Indices = CreateBuffer(
 				device,
 				{ .m_DebugName = "MsdfTextIndices",
 				  .m_Size = capacity * ui::INDICES_PER_GLYPH * IndexBytes(renderer.m_IndexType),
@@ -133,8 +130,7 @@ namespace render
 		pipeline.m_IsBackFaceCullingEnabled = false;
 		pipeline.m_IsBlendEnabled = true;
 		renderer.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
-		renderer.m_AtlasTexture = CreateTexture
-		(
+		renderer.m_AtlasTexture = CreateTexture(
 			device,
 			{ .m_DebugName = "MsdfAtlas",
 			  .m_Width = atlas.m_Width,
@@ -205,14 +201,7 @@ namespace render
 				static_cast<u32>(vertices.size() * TEXT_VERTEX_STRIDE)
 			);
 			const std::vector<u8> indexBytes = PackIndices(indices, renderer.m_IndexType);
-			UploadToBuffer
-			(
-				device,
-				renderer.m_Indices,
-				0,
-				indexBytes.data(),
-				static_cast<u32>(indexBytes.size())
-			);
+			UploadToBuffer(device, renderer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size()));
 		}
 		FlushUploads(device); // the buffers must be on the GPU before the pass reads them
 		RenderPassDesc pass;

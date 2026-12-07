@@ -27,8 +27,8 @@ namespace render
 		{
 			constexpr u32 REQUIRED_API_VERSION = VK_API_VERSION_1_3;
 			constexpr const char* VALIDATION_LAYER = "VK_LAYER_KHRONOS_validation";
-			constexpr const char* VALIDATION_ENVIRONMENT =
-				"PRISMLAB_VULKAN_VALIDATION";  // "1": load the layer without --debug
+			// "1": load the layer without --debug
+			constexpr const char* VALIDATION_ENVIRONMENT = "PRISMLAB_VULKAN_VALIDATION";
 #if defined(__ANDROID__)
 			// The Android emulator's Vulkan driver (vulkan.ranchu.so) crashes inside vkSetDebugUtilsObjectNameEXT although it lists
 			// VK_EXT_debug_utils, so on Android object names and labels are used only when validation was asked for.
@@ -248,7 +248,8 @@ namespace render
 				const VkDescriptorPoolCreateInfo info =
 				{
 					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-					.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, // a layout that fails gives its sets back
+					.flags =
+						VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, // a layout that fails gives its sets back
 					.maxSets = UNIFORM_ONLY_SET_CAPACITY,
 					.poolSizeCount = 1,
 					.pPoolSizes = &poolSize,
@@ -353,7 +354,8 @@ namespace render
 				entry.m_Key = key;
 				// Only a complete entry is kept: a later request for the same key tries again.
 				if (std::exchange(vk.m_Faults.m_ShouldFailSetLayout, false) ||
-					vkCreateDescriptorSetLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &entry.m_Layout) != VK_SUCCESS)
+					vkCreateDescriptorSetLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &entry.m_Layout) !=
+						VK_SUCCESS)
 				{
 					CORE_LOG_ERROR("render: a Vulkan descriptor set layout of %u bindings failed", bindingCount);
 					return NO_SET_LAYOUT;
@@ -380,8 +382,7 @@ namespace render
 							{
 								if (entry.m_UniformSet[earlier] != VK_NULL_HANDLE)
 								{
-									vkFreeDescriptorSets
-									(
+									vkFreeDescriptorSets(
 										vk.m_Device,
 										vk.m_FrameSlots[earlier].m_FrameData.m_SetPool,
 										1,
@@ -477,8 +478,7 @@ namespace render
 					.pushConstantRangeCount = 1,
 					.pPushConstantRanges = &pushRange,
 				};
-				if (vkCreatePipelineLayout
-					(
+				if (vkCreatePipelineLayout(
 						vk.m_Device,
 						&pipelineLayoutInfo,
 						vk.m_AllocationCallbacks,
@@ -492,15 +492,13 @@ namespace render
 				{ .allocate = AllocateFromCore,
 																  .free = FreeToCore,
 																  .user = &vk.m_CpuAllocator };
-				vk.m_TextureIndices = core::Create<OffsetAllocator::Allocator>
-				(
+				vk.m_TextureIndices = core::Create<OffsetAllocator::Allocator>(
 					vk.m_CpuAllocator,
 					BINDLESS_TEXTURE_CAPACITY,
 					BINDLESS_TEXTURE_CAPACITY,
 					memory
 				);
-				vk.m_BufferIndices = core::Create<OffsetAllocator::Allocator>
-				(
+				vk.m_BufferIndices = core::Create<OffsetAllocator::Allocator>(
 					vk.m_CpuAllocator,
 					BINDLESS_BUFFER_CAPACITY,
 					BINDLESS_BUFFER_CAPACITY,
@@ -697,8 +695,7 @@ namespace render
 				{
 					// Atomic: a cut file would still pass the header check at the next start and reach the driver.
 					data.resize(size);
-					const platform::PlatformStatus saved = platform::WriteFileAtomically
-					(
+					const platform::PlatformStatus saved = platform::WriteFileAtomically(
 						vk.m_PipelineCachePath.c_str(),
 						data,
 						platform::FailedReplaceOp::REMOVE_TEMPORARY
@@ -787,8 +784,8 @@ namespace render
 					);
 				if (desc.m_IsComputeWritable)
 				{
-					texture.m_RestingLayout =
-						VK_IMAGE_LAYOUT_GENERAL; // written by compute and sampled, with no transition between
+					// written by compute and sampled, with no transition between
+					texture.m_RestingLayout = VK_IMAGE_LAYOUT_GENERAL;
 				}
 				else if (isSampled)
 				{
@@ -835,8 +832,7 @@ namespace render
 					attachmentInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
 					attachmentInfo.subresourceRange.levelCount = 1;
 					attachmentInfo.subresourceRange.layerCount = 1;
-					if (vkCreateImageView
-						(
+					if (vkCreateImageView(
 							vk.m_Device,
 							&attachmentInfo,
 							vk.m_AllocationCallbacks,
@@ -1024,8 +1020,7 @@ namespace render
 					.pfnUserCallback = OnValidationMessage,
 					.pUserData = vk,
 				};
-				const VkResult messengerResult = vkCreateDebugUtilsMessengerEXT
-				(
+				const VkResult messengerResult = vkCreateDebugUtilsMessengerEXT(
 					vk->m_Instance,
 					&messengerInfo,
 					vk->m_AllocationCallbacks,
@@ -1047,8 +1042,7 @@ namespace render
 			}
 			if (wantsValidation && !vk->m_IsValidationActive)
 			{
-				CORE_LOG_WARNING
-				(
+				CORE_LOG_WARNING(
 					"render: Vulkan validation requested but not active (%s)",
 					hasValidation ? "no message callback: VK_EXT_debug_utils is missing" : "the layer is not installed"
 				);
@@ -1519,8 +1513,7 @@ namespace render
 			}
 			if (vk->m_ValidationMessages > 0)
 			{
-				CORE_LOG_WARNING
-				(
+				CORE_LOG_WARNING(
 					"render: the Vulkan validation layer reported %u messages",
 					vk->m_ValidationMessages.load()
 				);
@@ -1606,7 +1599,10 @@ namespace render
 				}
 			}
 			vk.m_DeferredDestroys.erase(vk.m_DeferredDestroys.begin(), vk.m_DeferredDestroys.begin() + count);
-			vk.m_DeferredDestroyFrames.erase(vk.m_DeferredDestroyFrames.begin(), vk.m_DeferredDestroyFrames.begin() + count);
+			vk.m_DeferredDestroyFrames.erase(
+				vk.m_DeferredDestroyFrames.begin(),
+				vk.m_DeferredDestroyFrames.begin() + count
+			);
 		}
 
 		namespace
@@ -1746,8 +1742,7 @@ namespace render
 
 		bool GrowFrameDataRing(VulkanDevice& vk, u64 requiredBytes)
 		{
-			const u32 capacity = ComputeFrameDataCapacity
-			(
+			const u32 capacity = ComputeFrameDataCapacity(
 				GetCurrentFrameDataRing(vk).m_Capacity,
 				requiredBytes,
 				MAX_FRAME_DATA_RING_BYTES
@@ -1939,8 +1934,7 @@ namespace render
 			const VkImageCreateInfo info = MakeImageInfo(vk, effective);
 			if (!CreateImage(vk, info, isLazy, &texture.m_Image, &texture.m_Allocation))
 			{
-				CORE_LOG_ERROR
-				(
+				CORE_LOG_ERROR(
 					"render: Vulkan texture '%s' (%ux%u) failed",
 					desc.m_DebugName,
 					desc.m_Width,
@@ -2277,8 +2271,7 @@ namespace render
 			);
 			if (result != VK_SUCCESS)
 			{
-				CORE_LOG_ERROR
-				(
+				CORE_LOG_ERROR(
 					"render: Vulkan pipeline '%s' failed (VkResult %d)",
 					desc.m_DebugName,
 					static_cast<int>(result)
@@ -2296,13 +2289,14 @@ namespace render
 			VulkanGraphicsPipeline& pipeline = vk.m_GraphicsPipelines[handle.m_Index];
 			DeferredDestroy item;
 			item.m_Pipeline = pipeline.m_Pipeline;
-			item.m_PipelineLayout =
-				pipeline.m_IsBindless ? VK_NULL_HANDLE : pipeline.m_Layout; // the bindless layout is shared
+			// the bindless layout is shared
+			item.m_PipelineLayout = pipeline.m_IsBindless ? VK_NULL_HANDLE : pipeline.m_Layout;
 			DestroyOrDefer(vk, item);
 			pipeline = VulkanGraphicsPipeline{};
 			if (vk.m_GraphicsPipeline == handle.m_Index)
 			{
-				vk.m_GraphicsPipeline = INVALID_BINDLESS_INDEX; // a draw without a new bind reports it, not the cleared row
+				// a draw without a new bind reports it, not the cleared row
+				vk.m_GraphicsPipeline = INVALID_BINDLESS_INDEX;
 			}
 		}
 
@@ -2369,8 +2363,7 @@ namespace render
 			vkDestroyShaderModule(vk.m_Device, module, vk.m_AllocationCallbacks);
 			if (result != VK_SUCCESS)
 			{
-				CORE_LOG_ERROR
-				(
+				CORE_LOG_ERROR(
 					"render: Vulkan compute pipeline '%s' failed (VkResult %d)",
 					desc.m_DebugName,
 					static_cast<int>(result)
@@ -2414,7 +2407,7 @@ namespace render
 											   .addressModeW = toAddress(desc.m_AddressW),
 											   .compareEnable = desc.m_IsComparison ? VK_TRUE : VK_FALSE,
 											   .compareOp = desc.m_IsComparison ? VK_COMPARE_OP_LESS_OR_EQUAL
-												   : VK_COMPARE_OP_NEVER,
+																				: VK_COMPARE_OP_NEVER,
 											   .maxLod = desc.m_UsesMips ? VK_LOD_CLAMP_NONE : 0.0f };
 			VkSampler sampler = VK_NULL_HANDLE;
 			if (vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler) != VK_SUCCESS)
@@ -2456,7 +2449,8 @@ namespace render
 			pipeline = VulkanComputePipeline{};
 			if (vk.m_ComputePipeline == handle.m_Index)
 			{
-				vk.m_ComputePipeline = INVALID_BINDLESS_INDEX; // a dispatch without a new bind reports it, not the cleared row
+				// a dispatch without a new bind reports it, not the cleared row
+				vk.m_ComputePipeline = INVALID_BINDLESS_INDEX;
 			}
 		}
 	} // namespace vulkan

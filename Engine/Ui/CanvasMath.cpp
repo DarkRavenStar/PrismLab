@@ -82,7 +82,11 @@ namespace ui
 
 	Rect ExpandRect(const Rect& r, f32 amount)
 	{
-		return { { r.min.x - amount, r.min.y - amount }, { r.max.x + amount, r.max.y + amount } };
+		return
+		{
+			{ r.min.x - amount, r.min.y - amount },
+			{ r.max.x + amount, r.max.y + amount },
+		};
 	}
 
 	Rect RectUnion(const Rect& a, const Rect& b)
@@ -94,7 +98,11 @@ namespace ui
 
 	Rect MakeRectFromCorners(Vec2 a, Vec2 b)
 	{
-		return { { std::min(a.x, b.x), std::min(a.y, b.y) }, { std::max(a.x, b.x), std::max(a.y, b.y) } };
+		return
+		{
+			{ std::min(a.x, b.x), std::min(a.y, b.y) },
+			{ std::max(a.x, b.x), std::max(a.y, b.y) },
+		};
 	}
 
 	Vec2 WorldToScreen(const View& view, Vec2 origin, Vec2 world)
@@ -151,7 +159,13 @@ namespace ui
 	Bezier MakeLinkCurve(Vec2 from, Vec2 to)
 	{
 		const f32 handleLength = Clamp(std::fabs(to.x - from.x) * 0.5f, MIN_LINK_HANDLE_LENGTH, MAX_LINK_HANDLE_LENGTH);
-		return { from, { from.x + handleLength, from.y }, { to.x - handleLength, to.y }, to };
+		return
+		{
+			from,
+			{ from.x + handleLength, from.y },
+			{ to.x - handleLength, to.y },
+			to,
+		};
 	}
 
 	Vec2 EvaluateBezier(const Bezier& curve, f32 t)

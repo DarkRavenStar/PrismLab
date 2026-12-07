@@ -60,8 +60,7 @@ namespace render
 		{
 			if (core::IsSlotInUse(table.m_Pool.m_Slots, i))
 			{
-				core::FreeHandle
-				(
+				core::FreeHandle(
 					table.m_Pool,
 					{ .m_Index = i, .m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i) }
 				);
@@ -261,4 +260,3 @@ namespace render
 		return fit;
 	}
 } // namespace render
-

@@ -98,7 +98,7 @@ namespace render
 			const std::vector<u8>& current = chain.m_Levels.back(); // valid until `next` is appended below
 			const auto filterRows = [&](u32 begin, u32 end, u32)
 			{
-				for (u32 y = begin; y < end; ++y)  // each task writes its own rows of `next`
+				for (u32 y = begin; y < end; ++y) // each task writes its own rows of `next`
 				{
 					const MipFootprint rows = GetMipFootprint(height, y);
 					for (u32 x = 0; x < nextWidth; ++x)
@@ -174,7 +174,7 @@ namespace render
 		translation[0] = v[3];
 		translation[1] = v[7];
 		translation[2] = v[11];
-    // Column c of the linear part is the rotation's column c times scale c.
+		// Column c of the linear part is the rotation's column c times scale c.
 		for (u32 c = 0; c < 3; ++c)
 		{
 			scale[c] = std::sqrt(v[c] * v[c] + v[4 + c] * v[4 + c] + v[8 + c] * v[8 + c]);
@@ -239,8 +239,7 @@ namespace render
 		core::Vec3 high = { -1e30f, -1e30f, -1e30f };
 		for (const ModelInstance& instance : model.m_Instances)
 		{
-			const core::Sphere sphere = TransformSphere
-			(
+			const core::Sphere sphere = TransformSphere(
 				model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere,
 				instance.m_WorldFromLocal
 			);
@@ -257,8 +256,7 @@ namespace render
 		f32 radius = 0.0f;
 		for (const ModelInstance& instance : model.m_Instances)
 		{
-			const core::Sphere sphere = TransformSphere
-			(
+			const core::Sphere sphere = TransformSphere(
 				model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere,
 				instance.m_WorldFromLocal
 			);
@@ -331,8 +329,7 @@ namespace render
 									  .m_Material = groundMaterial,
 									  .m_WorldFromLocal =
 										  core::MakeAffine({ 0.0f, groundHeight, 0.0f }, 0.0f, GROUND_SIZE) });
-		model.m_Instances.push_back
-		(
+		model.m_Instances.push_back(
 			{ .m_Primitive = cubePrimitive,
 			  .m_Material = blockMaterial,
 			  .m_WorldFromLocal =
@@ -367,8 +364,7 @@ namespace render
 				ModelInstance instance;
 				instance.m_Primitive = 0;
 				instance.m_Material = materialIndex;
-				instance.m_WorldFromLocal = core::MakeAffine
-				(
+				instance.m_WorldFromLocal = core::MakeAffine(
 					{
 						(static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) * SPACING,
 						(0.5f * static_cast<f32>(rows - 1) - static_cast<f32>(row)) * SPACING,
@@ -476,8 +472,7 @@ namespace render
 		ground.m_Metallic = 0.0f;
 		ground.m_Roughness = 0.9f;
 		ground.m_IsDoubleSided = true;
-		AddInstance
-		(
+		AddInstance(
 			model,
 			plane,
 			AddMaterial(model, ground),
@@ -485,7 +480,12 @@ namespace render
 		);
 
 		// Opaque spheres behind the panes.
-		const f32 sphereColors[3][3] = { { 0.9f, 0.2f, 0.15f }, { 0.95f, 0.85f, 0.2f }, { 0.2f, 0.4f, 0.9f } };
+		const f32 sphereColors[3][3] =
+		{
+			{ 0.9f, 0.2f, 0.15f },
+			{ 0.95f, 0.85f, 0.2f },
+			{ 0.2f, 0.4f, 0.9f },
+		};
 		for (u32 i = 0; i < 3; ++i)
 		{
 			ModelMaterial material;
@@ -493,8 +493,7 @@ namespace render
 			SetColor(material, sphereColors[i][0], sphereColors[i][1], sphereColors[i][2]);
 			material.m_Metallic = 0.0f;
 			material.m_Roughness = 0.35f;
-			AddInstance
-			(
+			AddInstance(
 				model,
 				sphere,
 				AddMaterial(model, material),
@@ -511,9 +510,21 @@ namespace render
 			f32 m_Color[4];
 		};
 		const Pane panes[3] =
-		{ { 0.0f, 1.0f, { 0.15f, 0.7f, 0.25f, 0.45f } },
-								{ 0.6f, 0.7f, { 0.9f, 0.2f, 0.2f, 0.5f } },
-								{ -0.6f, 0.4f, { 0.2f, 0.3f, 0.95f, 0.55f } } };
+		{ {
+									0.0f,
+									1.0f,
+									{ 0.15f, 0.7f, 0.25f, 0.45f },
+								},
+								{
+									0.6f,
+									0.7f,
+									{ 0.9f, 0.2f, 0.2f, 0.5f },
+								},
+								{
+									-0.6f,
+									0.4f,
+									{ 0.2f, 0.3f, 0.95f, 0.55f },
+								} };
 		for (const Pane& pane : panes)
 		{
 			ModelMaterial material;
@@ -523,8 +534,7 @@ namespace render
 			material.m_Roughness = 0.1f;
 			material.m_AlphaMode = AlphaMode::BLEND;
 			material.m_IsDoubleSided = true;
-			AddInstance
-			(
+			AddInstance(
 				model,
 				box,
 				AddMaterial(model, material),
@@ -540,8 +550,7 @@ namespace render
 		card.m_Roughness = 0.6f;
 		card.m_AlphaMode = AlphaMode::MASK;
 		card.m_IsDoubleSided = true;
-		AddInstance
-		(
+		AddInstance(
 			model,
 			box,
 			AddMaterial(model, card),
@@ -574,8 +583,7 @@ namespace render
 		ground.m_Metallic = 0.0f;
 		ground.m_Roughness = 0.8f;
 		ground.m_IsDoubleSided = true;
-		AddInstance
-		(
+		AddInstance(
 			model,
 			plane,
 			AddMaterial(model, ground),
@@ -583,8 +591,10 @@ namespace render
 		);
 
 		// A backdrop of upright coloured stripes: whatever the glass shows through is easy to tell from where it comes.
-		const f32 stripeColors[STRIPE_COUNT][3] = { { 0.9f, 0.15f, 0.12f }, { 0.95f, 0.75f, 0.1f }, { 0.15f, 0.7f, 0.2f },
-													{ 0.1f, 0.6f, 0.85f },  { 0.25f, 0.2f, 0.8f },  { 0.85f, 0.25f, 0.65f } };
+		const f32 stripeColors[STRIPE_COUNT][3] =
+		{ { 0.9f, 0.15f, 0.12f }, { 0.95f, 0.75f, 0.1f },
+													{ 0.15f, 0.7f, 0.2f },  { 0.1f, 0.6f, 0.85f },
+													{ 0.25f, 0.2f, 0.8f },  { 0.85f, 0.25f, 0.65f } };
 		for (u32 i = 0; i < STRIPE_COUNT; ++i)
 		{
 			ModelMaterial stripe;
@@ -593,8 +603,7 @@ namespace render
 			stripe.m_Metallic = 0.0f;
 			stripe.m_Roughness = 0.7f;
 			const f32 x = (static_cast<f32>(i) - 0.5f * static_cast<f32>(STRIPE_COUNT - 1)) * STRIPE_WIDTH;
-			AddInstance
-			(
+			AddInstance(
 				model,
 				box,
 				AddMaterial(model, stripe),
@@ -614,11 +623,48 @@ namespace render
 			f32 m_AttenuationColor[3];
 		};
 		const Glass glasses[5] =
-		{ { 1.0f, 0.0f, 1.2f, NO_ATTENUATION_DISTANCE, { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } },
-		  { 1.0f, 0.0f, 1.2f, 0.6f, { 1.0f, 1.0f, 1.0f }, { 0.2f, 0.85f, 0.3f } },
-		  { 1.0f, 0.55f, 1.2f, NO_ATTENUATION_DISTANCE, { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } },
-		  { 1.0f, 0.0f, 0.0f, NO_ATTENUATION_DISTANCE, { 0.9f, 0.95f, 1.0f }, { 1.0f, 1.0f, 1.0f } },
-		  { 0.0f, 0.3f, 0.0f, NO_ATTENUATION_DISTANCE, { 0.9f, 0.9f, 0.9f }, { 1.0f, 1.0f, 1.0f } } };
+		{
+			{
+				1.0f,
+				0.0f,
+				1.2f,
+				NO_ATTENUATION_DISTANCE,
+				{ 1.0f, 1.0f, 1.0f },
+				{ 1.0f, 1.0f, 1.0f },
+			},
+			{
+				1.0f,
+				0.0f,
+				1.2f,
+				0.6f,
+				{ 1.0f, 1.0f, 1.0f },
+				{ 0.2f, 0.85f, 0.3f },
+			},
+			{
+				1.0f,
+				0.55f,
+				1.2f,
+				NO_ATTENUATION_DISTANCE,
+				{ 1.0f, 1.0f, 1.0f },
+				{ 1.0f, 1.0f, 1.0f },
+			},
+			{
+				1.0f,
+				0.0f,
+				0.0f,
+				NO_ATTENUATION_DISTANCE,
+				{ 0.9f, 0.95f, 1.0f },
+				{ 1.0f, 1.0f, 1.0f },
+			},
+			{
+				0.0f,
+				0.3f,
+				0.0f,
+				NO_ATTENUATION_DISTANCE,
+				{ 0.9f, 0.9f, 0.9f },
+				{ 1.0f, 1.0f, 1.0f },
+			},
+		};
 		for (u32 i = 0; i < 5; ++i)
 		{
 			ModelMaterial material;
@@ -746,8 +792,7 @@ namespace render
 				break;
 			}
 			const f32 x = (static_cast<f32>(column) - 0.5f * static_cast<f32>(COLUMNS - 1)) * SPACING;
-			AddInstance
-			(
+			AddInstance(
 				model,
 				primitive,
 				AddMaterial(model, material),
@@ -766,8 +811,7 @@ namespace render
 			material.m_ClearcoatFactor = static_cast<f32>(column) / static_cast<f32>(COLUMNS - 1);
 			material.m_ClearcoatRoughness = column == COLUMNS - 1 ? 0.25f : 0.03f;
 			const f32 x = (static_cast<f32>(column) - 0.5f * static_cast<f32>(COLUMNS - 1)) * SPACING;
-			AddInstance
-			(
+			AddInstance(
 				model,
 				0,
 				AddMaterial(model, material),

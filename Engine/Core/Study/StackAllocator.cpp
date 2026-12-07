@@ -17,8 +17,7 @@ namespace
 
 	void* FrontAllocate(void* context, u64 size, u64 alignment)
 	{
-		return core::AllocateFromStack
-		(
+		return core::AllocateFromStack(
 			*static_cast<core::StackAllocator*>(context),
 			core::StackEnd::FRONT,
 			size,
@@ -28,8 +27,7 @@ namespace
 
 	void* BackAllocate(void* context, u64 size, u64 alignment)
 	{
-		return core::AllocateFromStack
-		(
+		return core::AllocateFromStack(
 			*static_cast<core::StackAllocator*>(context),
 			core::StackEnd::BACK,
 			size,

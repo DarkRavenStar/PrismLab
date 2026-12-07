@@ -26,7 +26,8 @@ namespace render
 	// The allocator must be thread-safe when decodes run on several job threads (HeapAllocator is).
 	// 8-bit RGBA from PNG or JPEG bytes; false when the bytes are not one of them or the image has more than
 	// MAX_DECODED_IMAGE_PIXELS pixels (checked from the header, before any pixel memory is allocated).
-	bool DecodeLdrImage(
+	bool DecodeLdrImage
+	(
 		const u8* data,
 		u64 size,
 		u32& width,
@@ -36,7 +37,8 @@ namespace render
 	);
 
 	// Linear float RGB (3 floats per pixel, row 0 on top) from a Radiance .hdr file's bytes; false otherwise.
-	bool DecodeHdrImage(
+	bool DecodeHdrImage
+	(
 		const u8* data,
 		u64 size,
 		u32& width,

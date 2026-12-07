@@ -106,7 +106,7 @@ namespace reflect
 			AppendSeries(names, type, names.m_Types.back());
 			return names.m_Types.back();
 		}
-	}  // namespace
+	} // namespace
 
 	u32 PlotStats(PlotNames& names, const TypeInfo& type, const void* object)
 	{
@@ -123,4 +123,4 @@ namespace reflect
 		}
 		return list.m_SeriesCount;
 	}
-}  // namespace reflect
+} // namespace reflect

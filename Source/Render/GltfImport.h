@@ -55,8 +55,8 @@ namespace render
 	{
 		std::string m_Error; // empty on success
 		TangentReport m_Tangents; // tangents made with MikkTSpace for normal-mapped primitives that had none
-		OptimizeReport
-			m_MeshOptimization; // vertex cache and fetch figures before and after, LOD levels made (when optimised)
+		// vertex cache and fetch figures before and after, LOD levels made (when optimised)
+		OptimizeReport m_MeshOptimization;
 		std::vector<std::string> m_Warnings;
 	};
 
@@ -65,12 +65,12 @@ namespace render
 		// Memory for cgltf (its parsed data, buffers and base64 payloads, through cgltf_options::memory) and for the stb_image decodes
 		// (ImageDecode.h). Must be thread-safe: images decode on the job threads. Everything cgltf holds is freed before the import returns.
 		core::Allocator m_Allocator = core::HeapAllocator();
-		jobs::JobSystem* m_Jobs =
-			nullptr; // image decoding and mesh optimisation run on it when set (the app's job system); null = inline
-		bool m_AreTangentsGenerated =
-			true; // MikkTSpace tangents for normal-mapped primitives without a TANGENT attribute (Tangents.h)
-		bool m_IsMeshOptimized =
-			true; // reorder triangles and vertices with meshoptimizer after the import (MeshOptimize.h)
+		// image decoding and mesh optimisation run on it when set (the app's job system); null = inline
+		jobs::JobSystem* m_Jobs = nullptr;
+		// MikkTSpace tangents for normal-mapped primitives without a TANGENT attribute (Tangents.h)
+		bool m_AreTangentsGenerated = true;
+		// reorder triangles and vertices with meshoptimizer after the import (MeshOptimize.h)
+		bool m_IsMeshOptimized = true;
 		MeshOptimizeOptions
 			m_MeshOptions = {}; // what the optimisation does; set m_LodCount to also build simplified levels
 		// EXT_meshopt_compression (GltfMeshopt.h); false refuses a file that requires it
@@ -81,7 +81,8 @@ namespace render
 	bool ImportGltfFile(const char* path, ModelAsset& model, GltfReport& report, const GltfImportOptions& options = {});
 
 	// Reads a .glb or .gltf held in memory; `baseDirectory` resolves external files (may be empty when everything is embedded).
-	bool ImportGltfMemory(
+	bool ImportGltfMemory
+	(
 		const u8* data,
 		u64 size,
 		const char* baseDirectory,

@@ -21,12 +21,7 @@
 namespace
 {
 	// True when [offset, offset + size) lies inside the region and both are page multiples.
-	bool IsValidRange(
-		const platform::VirtualRegion& region,
-		u64 offsetBytes,
-		u64 sizeBytes,
-		u64 pageSize
-	)
+	bool IsValidRange(const platform::VirtualRegion& region, u64 offsetBytes, u64 sizeBytes, u64 pageSize)
 	{
 		if (region.m_Base == nullptr || sizeBytes == 0)
 		{

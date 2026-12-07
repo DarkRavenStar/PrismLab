@@ -32,8 +32,7 @@ namespace
 	{
 		if (message->message == WM_MOUSEWHEEL || message->message == WM_MOUSEHWHEEL)
 		{
-			const editor::WheelEvent event
-			{
+			const editor::WheelEvent event{
 				.m_Message = message->message == WM_MOUSEHWHEEL ? editor::WheelMessage::HORIZONTAL
 																: editor::WheelMessage::VERTICAL,
 				.m_Device = CurrentMessageDevice(),
@@ -56,7 +55,7 @@ namespace
 		}
 		return true; // SDL goes on to handle the message
 	}
-}  // namespace
+} // namespace
 
 namespace editor
 {
@@ -66,4 +65,4 @@ namespace editor
 		SDL_SetWindowsMessageHook(ReadWheelMessage, &hold);
 		return wheelMarkerEvent;
 	}
-}  // namespace editor
+} // namespace editor

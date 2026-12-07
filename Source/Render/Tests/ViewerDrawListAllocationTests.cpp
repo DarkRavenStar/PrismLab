@@ -339,7 +339,11 @@ TEST_CASE("ViewerDrawListsCullCameraSpheresWithoutAffectingShadowVisibility")
 
 TEST_CASE("ViewerBoundsKeepAnUnmovedSceneExactly")
 {
-	core::Sphere modelSphere = { { 1.0f, 2.0f, 3.0f }, 5.0f };
+	core::Sphere modelSphere =
+	{
+		{ 1.0f, 2.0f, 3.0f },
+		5.0f,
+	};
 	ViewerDraw draw;
 	draw.m_WorldCenter = { 1.0f, 2.0f, 3.0f };
 	draw.m_LocalRadius = 2.0f;
@@ -352,14 +356,17 @@ TEST_CASE("ViewerBoundsKeepAnUnmovedSceneExactly")
 
 TEST_CASE("ViewerBoundsEncloseScaledMovedAndVisibleDraws")
 {
-	const core::Sphere modelSphere = { { 0.0f, 0.0f, 0.0f }, 1.0f };
+	const core::Sphere modelSphere =
+	{
+		{ 0.0f, 0.0f, 0.0f },
+		1.0f,
+	};
 	ViewerDraw draw;
 	draw.m_LocalRadius = 1.0f;
 	draw.m_WorldScale = 10.0f;
 	core::Sphere grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
 	CHECK(grownSphere.m_Radius >= 10.0f);
-	CHECK
-	(
+	CHECK(
 		core::Length(grownSphere.m_Center - draw.m_WorldCenter) + draw.m_LocalRadius * draw.m_WorldScale <=
 		grownSphere.m_Radius
 	);
@@ -563,7 +570,12 @@ TEST_CASE("ViewerOpaqueBatchesUseTheChosenLevelOfDetail")
 
 	ViewerDrawLists lists;
 	BuildViewerDrawListsSystem(lists, draws, materials, false, {});
-	lists.m_DrawRanges = { { 0, 3 }, { 30, 6 }, { 30, 6 } }; // the far two drew a simplified level
+	lists.m_DrawRanges =
+	{
+		{ 0, 3 },
+		{ 30, 6 },
+		{ 30, 6 },
+	}; // the far two drew a simplified level
 	BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
 	REQUIRE(lists.m_OpaqueBatches.size() == 2);
 	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[0]) == std::vector<u32>{ 0 }));
@@ -611,7 +623,8 @@ TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
 	for (u32 i = 0; i < LARGE_SCENE_DRAWS; ++i)
 	{
 		ViewerDraw draw = MakeDraw(i % MATERIAL_COUNT, static_cast<f32>(i % DISTINCT_DEPTHS));
-		draw.m_FirstIndex = (i / MATERIAL_COUNT) % DISTINCT_DEPTHS * 3; // a few meshes, so batches have several instances
+		// a few meshes, so batches have several instances
+		draw.m_FirstIndex = (i / MATERIAL_COUNT) % DISTINCT_DEPTHS * 3;
 		if (i % 5 == 0)
 		{
 			draw.m_WorldFromLocal = MakeMirroredAffine();

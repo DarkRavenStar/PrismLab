@@ -171,8 +171,7 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 	//   top    = row3 - row1 = (0, -1, -1, 0)     -> (0, -0.70710678, -0.70710678, 0)
 	//   near   = row2        = (0, 0, -1.5, -1.5) -> divide by 1.5: (0, 0, -1, -1)       (inside: -z - 1 >= 0, i.e. z <= -1)
 	//   far    = row3 - row2 = (0, 0, 0.5, 1.5)   -> divide by 0.5: (0, 0, 1, 3)         (inside: z + 3 >= 0, i.e. z >= -3)
-	const Frustum frustum = ExtractFrustum
-	(
+	const Frustum frustum = ExtractFrustum(
 		Multiply(Perspective(PI * 0.5f, 1.0f, 1.0f, 3.0f), LookAt({ 0, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 }))
 	);
 	const f32 h = 0.70710678f;
@@ -202,10 +201,62 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 		bool m_IsInside;
 	};
 	const Case cases[] =
-	{ { { { 0, 0, -2 }, 0.1f }, true },     { { { -5, 0, -2 }, 0.1f }, false },
-						   { { { 0, 0, -0.5f }, 0.1f }, false }, { { { 0, 0, -0.95f }, 0.1f }, true },
-						   { { { 0, 0, -3.05f }, 0.1f }, true }, { { { 0, 0, -3.5f }, 0.1f }, false },
-						   { { { 0, 5, -2 }, 0.1f }, false },    { { { 1.9f, 0, -2 }, 0.1f }, true } };
+	{ {
+							   {
+								   { 0, 0, -2 },
+								   0.1f,
+							   },
+							   true,
+						   },
+						   {
+							   {
+								   { -5, 0, -2 },
+								   0.1f,
+							   },
+							   false,
+						   },
+						   {
+							   {
+								   { 0, 0, -0.5f },
+								   0.1f,
+							   },
+							   false,
+						   },
+						   {
+							   {
+								   { 0, 0, -0.95f },
+								   0.1f,
+							   },
+							   true,
+						   },
+						   {
+							   {
+								   { 0, 0, -3.05f },
+								   0.1f,
+							   },
+							   true,
+						   },
+						   {
+							   {
+								   { 0, 0, -3.5f },
+								   0.1f,
+							   },
+							   false,
+						   },
+						   {
+							   {
+								   { 0, 5, -2 },
+								   0.1f,
+							   },
+							   false,
+						   },
+						   {
+							   {
+								   { 1.9f, 0, -2 },
+								   0.1f,
+							   },
+							   true,
+						   } };
 	for (const Case& test : cases)
 	{
 		CHECK(IsSphereInFrustum(frustum, test.m_Sphere) == test.m_IsInside);

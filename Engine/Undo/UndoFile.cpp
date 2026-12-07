@@ -180,7 +180,8 @@ namespace undo
 			{
 				const UndoStep& step = history.m_Steps[i];
 				const bool isParentValid = i == ROOT_STEP ? step.m_Parent == NO_STEP : step.m_Parent < i;
-				const bool isIdValid = step.m_Id < history.m_NextStepId &&
+				const bool isIdValid =
+					step.m_Id < history.m_NextStepId &&
 					(i == ROOT_STEP || step.m_Id > history.m_Steps[i - 1].m_Id);
 				if (!isParentValid || !isIdValid || !IsTreeLinkValid(history.m_Steps, i) ||
 					step.m_FirstChange != changesBefore)

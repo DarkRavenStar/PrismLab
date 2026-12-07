@@ -154,8 +154,7 @@ namespace core
 #else
 		constexpr int GUARDED_MAP_FLAGS = MAP_PRIVATE | MAP_ANONYMOUS;
 #endif
-		void* memory =
-			mmap(nullptr, static_cast<size_t>(totalSize), PROT_READ | PROT_WRITE, GUARDED_MAP_FLAGS, -1, 0);
+		void* memory = mmap(nullptr, static_cast<size_t>(totalSize), PROT_READ | PROT_WRITE, GUARDED_MAP_FLAGS, -1, 0);
 		if (memory == MAP_FAILED)
 		{
 			return false;

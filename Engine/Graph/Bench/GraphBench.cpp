@@ -100,8 +100,7 @@ namespace
 		Clock::time_point start = Clock::now();
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
-			graph::AddNode
-			(
+			graph::AddNode(
 				g,
 				{
 					.m_Type = i,

@@ -87,7 +87,8 @@ namespace
 		FreeToHeap(memory, static_cast<size_t>(alignment));
 	}
 
-	constexpr core::AllocatorFunctions TEST_ALLOCATOR_FUNCTIONS = {
+	constexpr core::AllocatorFunctions TEST_ALLOCATOR_FUNCTIONS =
+	{
 		.m_Allocate = AllocateTest,
 		.m_Resize = ResizeTest,
 		.m_Free = FreeTest,
@@ -109,8 +110,7 @@ namespace
 	u64 CountThreadStartAllocations()
 	{
 		StartCounting();
-		std::thread thread
-		(
+		std::thread thread(
 			[]
 			{
 			}

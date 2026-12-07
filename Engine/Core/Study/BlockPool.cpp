@@ -83,8 +83,7 @@ namespace core
 	{
 		if (pool.m_Blocks)
 		{
-			Free
-			(
+			Free(
 				pool.m_Backing,
 				pool.m_Blocks,
 				pool.m_BlockSize * (pool.m_BlockCount ? pool.m_BlockCount : 1),

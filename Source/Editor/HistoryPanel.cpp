@@ -60,15 +60,13 @@ namespace editor
 		};
 		button("Undo", canUndo, HistoryAction::UNDO, "Back to the parent state (Ctrl+Z)");
 		button("Redo", canRedo, HistoryAction::REDO, "Down the branch undone last (Ctrl+Shift+Z)");
-		button
-		(
+		button(
 			"Earlier",
 			canUndo || history.m_Current > 0,
 			HistoryAction::EARLIER,
 			"The state made before this one, on any branch (Ctrl+Alt+Z, Vim g-)"
 		);
-		button
-		(
+		button(
 			"Later",
 			canLater,
 			HistoryAction::LATER,

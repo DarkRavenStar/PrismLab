@@ -10,8 +10,8 @@ namespace render
 {
 	namespace
 	{
-		constexpr size_t MAX_BLOB_PATH_LENGTH =
-			512;  // longest "<directory>/<file name>" read; a longer path counts as not found
+		// longest "<directory>/<file name>" read; a longer path counts as not found
+		constexpr size_t MAX_BLOB_PATH_LENGTH = 512;
 	}  // namespace
 
 	bool ReadShaderBlob(const char* directory, const char* fileName, std::vector<u8>& out)

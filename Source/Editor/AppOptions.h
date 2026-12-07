@@ -53,8 +53,7 @@ namespace editor
 		META_PROPERTY(tooltip = "Demo scene to open (pbr, material, stress, showcase, empty)")
 		std::string m_Scene;
 
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			tooltip = "SDL renderer to use: gpu, software, ...; empty = the default (software for headless runs)"
 		)
 		std::string m_RendererName;

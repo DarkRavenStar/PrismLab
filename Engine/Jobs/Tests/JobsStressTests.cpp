@@ -51,8 +51,7 @@ namespace
 		u64 a = 0;
 		u64 b = 0;
 		jobs::Counter counter;
-		jobs::Submit
-		(
+		jobs::Submit(
 			system,
 			"fib",
 			&counter,
@@ -61,8 +60,7 @@ namespace
 				a = Fibonacci(system, n - 1);
 			}
 		);
-		jobs::Submit
-		(
+		jobs::Submit(
 			system,
 			"fib",
 			&counter,
@@ -87,8 +85,7 @@ TEST_CASE("StressManyTinyJobsSumToTheSerialTotal")
 		for (u32 i = 0; i < TINY_JOB_COUNT; ++i)
 		{
 			expected += ItemValue(i);
-			jobs::Submit
-			(
+			jobs::Submit(
 				system,
 				"tiny",
 				&counter,
@@ -236,8 +233,7 @@ TEST_CASE("StressForeignThreadsShareTheSystem")
 		std::vector<std::thread> threads;
 		for (u32 t = 0; t < FOREIGN_THREAD_COUNT; ++t)
 		{
-			threads.emplace_back
-			(
+			threads.emplace_back(
 				[&system, &failures, t]()
 				{
 					for (u32 round = 0; round < 60; ++round)
@@ -249,8 +245,7 @@ TEST_CASE("StressForeignThreadsShareTheSystem")
 						{
 							const u32 value = t * 1000 + round * 40 + i;
 							expected += ItemValue(value);
-							jobs::Submit
-							(
+							jobs::Submit(
 								system,
 								"foreign",
 								&counter,
@@ -288,8 +283,7 @@ TEST_CASE("StressLanesRunTheirJobsWhateverThePolicy")
 		for (u32 i = 0; i < 30; ++i)
 		{
 			expected += 3 * ItemValue(i);
-			jobs::Submit
-			(
+			jobs::Submit(
 				system,
 				"frame",
 				&counter,
@@ -298,8 +292,7 @@ TEST_CASE("StressLanesRunTheirJobsWhateverThePolicy")
 					sum.fetch_add(ItemValue(i), std::memory_order_relaxed);
 				}
 			);
-			jobs::SubmitBlocking
-			(
+			jobs::SubmitBlocking(
 				system,
 				"blocking",
 				&counter,
@@ -309,8 +302,7 @@ TEST_CASE("StressLanesRunTheirJobsWhateverThePolicy")
 					sum.fetch_add(ItemValue(i), std::memory_order_relaxed);
 				}
 			);
-			jobs::SubmitBackground
-			(
+			jobs::SubmitBackground(
 				system,
 				"background",
 				&counter,

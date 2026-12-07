@@ -37,7 +37,8 @@ namespace render
 
 	// Loads MsdfText.*.spv / .dxil from `shaderDirectory` and uploads the atlas (call between BeginFrame and EndFrame is not needed:
 	// the upload is flushed here). `targetFormat` is the colour format of the pass. Returns false (and logs) on failure.
-	bool CreateMsdfTextRenderer(
+	bool CreateMsdfTextRenderer
+	(
 		Device& device,
 		const char* shaderDirectory,
 		const ui::MsdfAtlas& atlas,
@@ -48,7 +49,8 @@ namespace render
 
 	// Records one render pass into the device's current frame: clears `target` to `clearColor` (straight RGBA, 0..1), then draws
 	// every quad in `vertices` with `style`. `vertices` are screen pixels of a `width` x `height` target.
-	bool DrawMsdfText(
+	bool DrawMsdfText
+	(
 		MsdfTextRenderer& renderer,
 		TextureHandle target,
 		const f32 clearColor[4],

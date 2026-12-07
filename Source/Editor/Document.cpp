@@ -138,8 +138,7 @@ namespace
 			pendingInputs.pop_back();
 			const u32 source =
 				input < upstream.m_SourceSockets.size() ? upstream.m_SourceSockets[input] : ui::INVALID_INDEX;
-			const u32 sourceNode =
-				source != ui::INVALID_INDEX ? upstream.m_SocketNodes[source] : ui::INVALID_INDEX;
+			const u32 sourceNode = source != ui::INVALID_INDEX ? upstream.m_SocketNodes[source] : ui::INVALID_INDEX;
 			if (sourceNode == ui::INVALID_INDEX)
 			{
 				continue;
@@ -183,12 +182,7 @@ namespace editor
 	NodeRows BuildRerouteRows(ui::Vec2 position, ui::SocketType type)
 	{
 		const ui::SocketRow socket{
-		    "",
-		    type,
-		    ui::SocketShape::CIRCLE,
-		    false,
-		    0.0f,
-		    {},
+			"", type, ui::SocketShape::CIRCLE, false, 0.0f, {},
 		};
 		NodeRows rows;
 		rows.m_Node.m_Title = "Reroute";
@@ -207,8 +201,7 @@ namespace editor
 		std::vector<NodeRows> rows;
 		for (const InsertedNode& inserted : insertion.m_Nodes)
 		{
-			rows.push_back
-			(
+			rows.push_back(
 				inserted.m_IsReroute ? BuildRerouteRows(inserted.m_Position, inserted.m_RerouteType)
 									 : BuildNodeRows(nodeTypes[inserted.m_NodeTypeIndex], inserted.m_Position)
 			);
@@ -232,8 +225,9 @@ namespace editor
 	{
 		for (const InsertedNode& node : insertion.m_Nodes)
 		{
-			const bool isKnown = node.m_IsReroute ? document.CanAddReroute()
-												  : node.m_NodeTypeIndex < document.NodeTypes().size();
+			const bool isKnown =
+				node.m_IsReroute ? document.CanAddReroute()
+				: node.m_NodeTypeIndex < document.NodeTypes().size();
 			if (!isKnown)
 			{
 				return false;
@@ -388,8 +382,7 @@ namespace editor
 
 		const ui::NodeRow& added = view.m_Nodes[node];
 		const u32 begin = isFromOutput ? added.m_OutputCount : 0u;
-		const u32 end =
-			isFromOutput ? static_cast<u32>(added.m_OutputCount) + added.m_InputCount : added.m_OutputCount;
+		const u32 end = isFromOutput ? static_cast<u32>(added.m_OutputCount) + added.m_InputCount : added.m_OutputCount;
 
 		for (u32 offset = begin; offset < end; ++offset)
 		{

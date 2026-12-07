@@ -52,8 +52,8 @@ namespace editor
 	{
 		MetaRegister_prismlab_editor_lib(registry);
 		ui::RegisterUiReflection(registry); // CanvasStats (plotted in the trace), FontSettings, TextStyle
-		scene::RegisterSceneReflection(registry
-		); // NodeRecord, LocalTransform, SceneTables: the outliner inspector and the scene file
+		// NodeRecord, LocalTransform, SceneTables: the outliner inspector and the scene file
+		scene::RegisterSceneReflection(registry);
 		return true;
 	}
 

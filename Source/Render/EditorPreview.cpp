@@ -14,8 +14,8 @@ namespace render
 {
 	namespace
 	{
-		constexpr u64 PREVIEW_MATERIAL_KEY =
-			1; // the editor has one preview material; new versions supersede each other
+		// the editor has one preview material; new versions supersede each other
+		constexpr u64 PREVIEW_MATERIAL_KEY = 1;
 
 		// A device, the fixed shaders and a shader service of the preview's own, then the preview on them.
 		void CreateStandaloneEditorPreview(EditorPreview& preview)
@@ -119,7 +119,8 @@ namespace render
 		}
 		// The window renderer can draw the preview's colour target itself (same SDL_GPUDevice): no readback, no upload.
 		SDL_GPUDevice* const rendererDevice = GetSdlRendererGpuDevice(renderer);
-		const bool canZeroReadback = rendererDevice != nullptr && GetNativeSdlGpuDevice(*preview.m_Device) == rendererDevice;
+		const bool canZeroReadback =
+			rendererDevice != nullptr && GetNativeSdlGpuDevice(*preview.m_Device) == rendererDevice;
 		const bool isResizeDue = preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
 			preview.m_SizeTracker.m_CurrentHeight != preview.m_Preview.m_Renderer.m_Height;
 		if (isResizeDue && preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
@@ -129,8 +130,7 @@ namespace render
 			preview.m_Texture = nullptr;
 		}
 		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
-		ResizeMaterialPreview
-		(
+		ResizeMaterialPreview(
 			preview.m_Preview,
 			preview.m_SizeTracker.m_CurrentWidth,
 			preview.m_SizeTracker.m_CurrentHeight
@@ -162,11 +162,11 @@ namespace render
 			isShown = RenderPreview(preview.m_Preview, nullptr) &&
 				WrapSdlGpuTexture
 				(
-					renderer,
-					preview.m_Texture,
-					GetNativeSdlGpuTexture(*preview.m_Device, preview.m_Preview.m_Renderer.m_ColorTarget),
-					width,
-					height
+						  renderer,
+						  preview.m_Texture,
+						  GetNativeSdlGpuTexture(*preview.m_Device, preview.m_Preview.m_Renderer.m_ColorTarget),
+						  width,
+						  height
 				);
 			preview.m_UsesZeroReadback = true; // m_Texture is a wrapper or nothing, also after a failed render
 		}
@@ -178,14 +178,7 @@ namespace render
 				preview.m_Texture = nullptr;
 			}
 			isShown = RenderPreview(preview.m_Preview, &preview.m_Pixels) &&
-				UploadRgbaToSdlTexture
-				(
-					renderer,
-					preview.m_Texture,
-					preview.m_Pixels.data(),
-					width,
-					height
-				);
+				UploadRgbaToSdlTexture(renderer, preview.m_Texture, preview.m_Pixels.data(), width, height);
 			preview.m_UsesZeroReadback = false;
 		}
 		if (isShown)

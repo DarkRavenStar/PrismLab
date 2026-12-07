@@ -277,15 +277,14 @@ namespace editor
 	void DrawShortcutsWindow(bool& isOpen, std::span<const ShortcutRow> rows)
 	{
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
-		const ImVec2 centre
-		(
+		const ImVec2 centre(
 			viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
 			viewport->WorkPos.y + viewport->WorkSize.y * 0.5f
 		);
 		ImGui::SetNextWindowPos(centre, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowSize(ImVec2(WINDOW_WIDTH, WINDOW_HEIGHT), ImGuiCond_Appearing);
-		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
-			ImGuiWindowFlags_NoCollapse;
+		const ImGuiWindowFlags flags =
+			ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
 		if (ImGui::Begin("Keyboard shortcuts", &isOpen, flags))
 		{
 			DrawShortcutTable(rows);

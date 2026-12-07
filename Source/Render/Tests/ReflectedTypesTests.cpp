@@ -27,10 +27,8 @@ TEST_CASE("RendererTypesAreRegisteredAndFinalize")
 	const reflect::TypeInfo* stressDesc = reflect::FindType(registry, "render::StressDesc");
 	const reflect::TypeInfo* shadow = reflect::FindType(registry, "render::ShadowSettings");
 	REQUIRE((frameStats != nullptr && graphStats != nullptr && stressDesc != nullptr && shadow != nullptr));
-	CHECK
-	(
-		reflect::FindField(*frameStats, "m_InstancesOccluded") != nullptr
-	);  // every FrameStats member is a field: adding one needs no table edit
+	// every FrameStats member is a field: adding one needs no table edit
+	CHECK(reflect::FindField(*frameStats, "m_InstancesOccluded") != nullptr);
 	CHECK(reflect::FindField(*frameStats, "m_CpuMs") != nullptr);
 	const reflect::FieldInfo* cpu = reflect::FindField(*frameStats, "m_CpuMs");
 	REQUIRE(cpu != nullptr);

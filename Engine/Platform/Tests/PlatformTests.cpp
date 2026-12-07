@@ -107,14 +107,12 @@ TEST_CASE("asset paths: join adds exactly one separator and checks the capacity"
 	CHECK(std::strcmp(output, "root/a.txt") == 0);
 	CHECK(platform::JoinAssetPath("", "a.txt", output, sizeof(output)) == platform::PlatformStatus::OK);
 	CHECK(std::strcmp(output, "a.txt") == 0);
-	CHECK
-	(
+	CHECK(
 		platform::JoinAssetPath("root", "../a.txt", output, sizeof(output)) ==
 		platform::PlatformStatus::INVALID_ARGUMENT
 	);
 	char small[8];
-	CHECK
-	(
+	CHECK(
 		platform::JoinAssetPath("root", "a/b.txt", small, sizeof(small)) == platform::PlatformStatus::INVALID_ARGUMENT
 	);
 }
@@ -135,12 +133,20 @@ TEST_CASE("core classification: big.LITTLE splits at three quarters of the best 
 
 TEST_CASE("core classification: equal cores, one core, no cores, Windows efficiency classes, cores beyond 64")
 {
-	const platform::CpuCoreScore equalCores[] = { { 0, 2000 }, { 1, 2000 }, { 2, 2000 } };
+	const platform::CpuCoreScore equalCores[] =
+	{
+		{ 0, 2000 },
+		{ 1, 2000 },
+		{ 2, 2000 },
+	};
 	platform::CpuTopology topology = platform::ClassifyCores(equalCores);
 	CHECK(topology.m_EfficiencyMask == 0);
 	CHECK(topology.m_PerformanceMask == 0x7ull);
 
-	const platform::CpuCoreScore oneCore[] = { { 0, 100 } };
+	const platform::CpuCoreScore oneCore[] =
+	{
+		{ 0, 100 },
+	};
 	topology = platform::ClassifyCores(oneCore);
 	CHECK(topology.m_EfficiencyMask == 0);
 	CHECK(topology.m_PerformanceMask == 0x1ull);
@@ -150,13 +156,23 @@ TEST_CASE("core classification: equal cores, one core, no cores, Windows efficie
 	CHECK(topology.m_PerformanceMask == 0);
 
 	// Windows: EfficiencyClass 0 (E core) -> score 100, class 1 (P core) -> score 200.
-	const platform::CpuCoreScore hybrid[] = { { 0, 200 }, { 1, 200 }, { 2, 100 }, { 3, 100 } };
+	const platform::CpuCoreScore hybrid[] =
+	{
+		{ 0, 200 },
+		{ 1, 200 },
+		{ 2, 100 },
+		{ 3, 100 },
+	};
 	topology = platform::ClassifyCores(hybrid);
 	CHECK(topology.m_PerformanceMask == 0x3ull);
 	CHECK(topology.m_EfficiencyMask == 0xCull);
 
 	// A core index of 64 or more is counted but has no bit to live in.
-	const platform::CpuCoreScore wide[] = { { 0, 100 }, { 64, 100 } };
+	const platform::CpuCoreScore wide[] =
+	{
+		{ 0, 100 },
+		{ 64, 100 },
+	};
 	topology = platform::ClassifyCores(wide);
 	CHECK(topology.m_CoreCount == 2);
 	CHECK(topology.m_PerformanceMask == 0x1ull);
@@ -247,8 +263,8 @@ TEST_CASE("render scale policy: cooler is never smaller, headroom ramps, power s
 	CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(0.75f));
 	state.m_HeadroomForecast = 3.0f; // far above: the minimum
 	CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(policy.m_MinimumScale));
-	state.m_HeadroomForecast =
-		platform::THERMAL_HEADROOM_UNKNOWN; // unknown headroom is ignored, not treated as 0 or huge
+	// unknown headroom is ignored, not treated as 0 or huge
+	state.m_HeadroomForecast = platform::THERMAL_HEADROOM_UNKNOWN;
 	CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(1.0f));
 
 	state.m_PowerSaver = true;
@@ -314,7 +330,9 @@ TEST_CASE("assets (mobile): unavailable with valid paths")
 	CHECK(platform::OpenAsset(context, "../font.ttf", asset) == platform::PlatformStatus::INVALID_ARGUMENT);
 	u8 buffer[1] = {};
 	u64 bytesRead = 1;
-	CHECK(platform::ReadAsset(asset, 0, std::span<u8>(buffer), bytesRead) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK(
+		platform::ReadAsset(asset, 0, std::span<u8>(buffer), bytesRead) == platform::PlatformStatus::INVALID_ARGUMENT
+	);
 	CHECK(bytesRead == 0);
 	platform::CloseAsset(asset);
 }
@@ -364,8 +382,7 @@ TEST_CASE("assets (desktop): open, read ranges, size, missing file, bad path")
 	CHECK(platform::OpenAsset(context, "data/missing.bin", asset) == platform::PlatformStatus::NOT_FOUND);
 	CHECK(platform::OpenAsset(context, "data", asset) == platform::PlatformStatus::NOT_FOUND); // a folder
 	CHECK(platform::OpenAsset(context, "../escape.bin", asset) == platform::PlatformStatus::INVALID_ARGUMENT);
-	CHECK
-	(
+	CHECK(
 		platform::ReadAsset(asset, 0, std::span<u8>(buffer, 4), bytesRead) == platform::PlatformStatus::INVALID_ARGUMENT
 	);
 
@@ -453,8 +470,7 @@ TEST_CASE("thread roles (desktop): applying a role never crashes and never repor
 	// Run on a fresh thread so the test runner's own thread keeps its priority.
 	std::vector<platform::PlatformStatus> results;
 	platform::PlatformStatus nameStatus = platform::PlatformStatus::OK;
-	std::thread worker
-	(
+	std::thread worker(
 		[&]()
 		{
 			for (u32 role = 0; role < static_cast<u32>(platform::ThreadRole::THREAD_ROLE_COUNT); ++role)
@@ -475,8 +491,7 @@ TEST_CASE("thread roles (desktop): applying a role never crashes and never repor
 		// OK, or PERMISSION_DENIED where the system refuses a raised priority (Linux without privileges).
 		CHECK((status == platform::PlatformStatus::OK || status == platform::PlatformStatus::PERMISSION_DENIED));
 	}
-	CHECK
-	(
+	CHECK(
 		platform::ApplyThreadRole(context, platform::ThreadRole::THREAD_ROLE_COUNT) ==
 		platform::PlatformStatus::INVALID_ARGUMENT
 	);
@@ -484,8 +499,7 @@ TEST_CASE("thread roles (desktop): applying a role never crashes and never repor
 	// The callback registered the worker thread for the hint session (the thread id is non-zero on desktop).
 	CHECK(context.m_HintThreadCount.load() == 1);
 	// No hint session outside Android.
-	CHECK
-	(
+	CHECK(
 		platform::CreateFrameHintSession(context, platform::GetFrameTargetNanoseconds(60.0f)) ==
 		platform::PlatformStatus::NOT_SUPPORTED
 	);
@@ -506,8 +520,7 @@ TEST_CASE("hint thread registry: the same thread twice counts once; the table ha
 	std::vector<std::thread> threads;
 	for (u32 i = 0; i < THREAD_COUNT; ++i)
 	{
-		threads.emplace_back
-		(
+		threads.emplace_back(
 			[&context, &arrivedCount]()
 			{
 				arrivedCount.fetch_add(1);
@@ -587,8 +600,7 @@ TEST_CASE("thermal poll (desktop): fills the power fields; the callback fires on
 TEST_CASE("thread names (Windows): a long name is cut between characters")
 {
 	using GetThreadDescriptionFunction = HRESULT(WINAPI*)(HANDLE, PWSTR*);
-	const GetThreadDescriptionFunction getThreadDescription = reinterpret_cast<GetThreadDescriptionFunction>
-	(
+	const GetThreadDescriptionFunction getThreadDescription = reinterpret_cast<GetThreadDescriptionFunction>(
 		reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription"))
 	);
 
@@ -601,8 +613,7 @@ TEST_CASE("thread names (Windows): a long name is cut between characters")
 	// 62 letters, then a character of two UTF-16 units: only its first half would fit in the 63 units kept.
 	const std::string name = std::string(62, 'n') + "\xF0\x9F\x98\x80" + std::string(37, 'n');
 	std::wstring readBack;
-	std::thread worker
-	(
+	std::thread worker(
 		[&name, &readBack, getThreadDescription]
 		{
 			if (platform::SetCurrentThreadName(name.c_str()) == platform::PlatformStatus::OK)

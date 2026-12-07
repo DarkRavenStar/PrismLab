@@ -182,8 +182,7 @@ namespace render
 			}
 			if (!CreateAliasingBlock(device, plan.m_TotalBytes, blockAlignment, memoryTypeBits, gpuPool.m_Block))
 			{
-				CORE_LOG_ERROR
-				(
+				CORE_LOG_ERROR(
 					"render: aliasing block of %llu bytes failed",
 					static_cast<unsigned long long>(plan.m_TotalBytes)
 				);
@@ -366,8 +365,7 @@ namespace render
 			{
 				DestroyTexture(device, gpuPool.m_Textures[slotIndex]);
 				gpuPool.m_DebugNames[slotIndex] = std::string("FrameGraphPool") + std::to_string(slotIndex);
-				gpuPool.m_Textures[slotIndex] = CreateTexture
-				(
+				gpuPool.m_Textures[slotIndex] = CreateTexture(
 					device,
 					MakeSlotTextureDesc(gpuPool.m_DebugNames[slotIndex].c_str(), want, isTransient != 0)
 				);

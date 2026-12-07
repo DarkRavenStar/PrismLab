@@ -33,8 +33,7 @@ namespace core
 
 		StdAllocator() = delete;  // the allocator is always passed: no hidden heap
 		explicit StdAllocator(Allocator allocator)
-			: m_Allocator(allocator)
-		{}
+			: m_Allocator(allocator) {}
 		template <typename Other>
 		StdAllocator(const StdAllocator<Other>& other)  // NOLINT(google-explicit-constructor): rebinding is implicit
 			: m_Allocator(other.m_Allocator)

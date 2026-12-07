@@ -236,8 +236,7 @@ namespace reflect
 				if (!resolved)
 				{
 					isValid = false;
-					AppendError
-					(
+					AppendError(
 						errors,
 						*type,
 						field,
@@ -250,8 +249,7 @@ namespace reflect
 				if (resolved->m_Size != field.m_ElementSize)
 				{
 					isValid = false;
-					AppendError
-					(
+					AppendError(
 						errors,
 						*type,
 						field,

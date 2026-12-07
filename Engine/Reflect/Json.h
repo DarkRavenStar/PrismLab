@@ -53,4 +53,4 @@ namespace reflect
 	bool ReadJsonKey(JsonReader& reader, std::string& key); // "key" ':'
 	bool SkipJsonValue(JsonReader& reader);
 	bool AdvanceToNextJsonMember(JsonReader& reader, bool isFirstMember);
-}  // namespace reflect
+} // namespace reflect

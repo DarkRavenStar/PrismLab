@@ -107,8 +107,7 @@ namespace render
 			}
 			if (slot.m_TexCoord > 1)
 			{
-				Warn
-				(
+				Warn(
 					context,
 					"a texture reads UV set " + std::to_string(slot.m_TexCoord) +
 						" (only sets 0 and 1 are imported); set 0 is used"
@@ -193,8 +192,7 @@ namespace render
 				else
 				{
 					// The specification's default when the block is absent: white, fully metallic and rough (factors above).
-					Warn
-					(
+					Warn(
 						context,
 						"material '" + material.m_Name +
 							"' has no metallic-roughness block (specular-glossiness is not imported)"
@@ -231,8 +229,7 @@ namespace render
 				if (source.has_specular)
 				{
 					material.m_SpecularFactor = source.specular.specular_factor;
-					std::memcpy
-					(
+					std::memcpy(
 						material.m_SpecularColor,
 						source.specular.specular_color_factor,
 						sizeof material.m_SpecularColor
@@ -264,8 +261,7 @@ namespace render
 					material.m_AttenuationDistance = source.volume.attenuation_distance > 0.0f
 						? std::fmin(source.volume.attenuation_distance, NO_ATTENUATION_DISTANCE)
 						: NO_ATTENUATION_DISTANCE;
-					std::memcpy
-					(
+					std::memcpy(
 						material.m_AttenuationColor,
 						source.volume.attenuation_color,
 						sizeof material.m_AttenuationColor
@@ -276,8 +272,7 @@ namespace render
 				{
 					if (isPresent)
 					{
-						Warn
-						(
+						Warn(
 							context,
 							"material '" + material.m_Name + "' uses " + extension + ", which is not imported"
 						);
@@ -432,8 +427,8 @@ namespace render
 			{
 				return false;
 			}
-			size = length / CHARACTERS_PER_GROUP * BYTES_PER_GROUP +
-				(tail == 0 ? 0 : tail - 1); // 2 characters: 1 byte, 3: 2 bytes
+			// 2 characters: 1 byte, 3: 2 bytes
+			size = length / CHARACTERS_PER_GROUP * BYTES_PER_GROUP + (tail == 0 ? 0 : tail - 1);
 			return true;
 		}
 
@@ -451,8 +446,8 @@ namespace render
 			std::string refusal; // why the bytes were not even read, when that is the case
 			if (source.buffer_view != nullptr)
 			{
-				encoded = cgltf_buffer_view_data(source.buffer_view
-				); // NULL when the buffer has no data (no URI, or a second .glb buffer)
+				// NULL when the buffer has no data (no URI, or a second .glb buffer)
+				encoded = cgltf_buffer_view_data(source.buffer_view);
 				encodedSize = encoded != nullptr ? source.buffer_view->size : 0;
 			}
 			else if (source.uri != nullptr && std::strncmp(source.uri, "data:", 5) == 0)
@@ -461,8 +456,7 @@ namespace render
 				// text, which glTF does not use.
 				const char* comma = std::strchr(source.uri, ',');
 				constexpr std::string_view BASE64_MARK = ";base64";
-				const std::string_view header
-				(
+				const std::string_view header(
 					source.uri,
 					comma != nullptr ? static_cast<size_t>(comma - source.uri) : 0
 				);
@@ -547,8 +541,8 @@ namespace render
 				const core::Vec3 pa = { a[0], a[1], a[2] };
 				const core::Vec3 pb = { b[0], b[1], b[2] };
 				const core::Vec3 pc = { c[0], c[1], c[2] };
-				const core::Vec3 faceNormal =
-					Cross(pb - pa, pc - pa); // its length is twice the triangle area: the weight
+				// its length is twice the triangle area: the weight
+				const core::Vec3 faceNormal = Cross(pb - pa, pc - pa);
 				const bool hasArea = Dot(faceNormal, faceNormal) > MIN_NORMAL_LENGTH_SQUARED;
 				for (const u32 corner : corners)
 				{
@@ -794,8 +788,7 @@ namespace render
 				}
 				mesh.m_Indices.resize(source.indices->count);
 				if (source.indices->count != 0 &&
-					cgltf_accessor_unpack_indices
-					(
+					cgltf_accessor_unpack_indices(
 						source.indices,
 						mesh.m_Indices.data(),
 						INDEX_BYTES,
@@ -890,8 +883,7 @@ namespace render
 				{
 					f32 matrix[16];
 					cgltf_node_transform_local(&node, matrix);
-					DecomposeAffine
-					(
+					DecomposeAffine(
 						AffineFromColumnMajor(matrix),
 						modelNode.m_Translation,
 						modelNode.m_Rotation,
@@ -960,7 +952,9 @@ namespace render
 				const cgltf_node* m_Node = nullptr;
 				u32 m_Parent = NO_INDEX;
 			};
-			std::vector<PendingNode> pending{ { .m_Node = &root, .m_Parent = NO_INDEX } };
+			std::vector<PendingNode> pending{
+				{ .m_Node = &root, .m_Parent = NO_INDEX },
+			};
 			while (!pending.empty())
 			{
 				const PendingNode next = pending.back();
@@ -1134,15 +1128,15 @@ namespace render
 		for (cgltf_size i = 0; i < parsed->extensions_required_count; ++i)
 		{
 			const char* required = parsed->extensions_required[i];
-			const bool isImplemented = std::any_of
-			(
-				std::begin(IMPLEMENTED_EXTENSIONS),
-				std::end(IMPLEMENTED_EXTENSIONS),
-				[&](const char* implemented)
-				{
-					return std::strcmp(required, implemented) == 0;
-				}
-			) || (options.m_AreMeshoptViewsDecoded && std::strcmp(required, MESHOPT_EXTENSION_NAME) == 0);
+			const bool isImplemented = std::any_of(
+										   std::begin(IMPLEMENTED_EXTENSIONS),
+										   std::end(IMPLEMENTED_EXTENSIONS),
+										   [&](const char* implemented)
+										   {
+											   return std::strcmp(required, implemented) == 0;
+										   }
+									   ) ||
+				(options.m_AreMeshoptViewsDecoded && std::strcmp(required, MESHOPT_EXTENSION_NAME) == 0);
 			if (!isImplemented)
 			{
 				report.m_Error = std::string("the file requires the extension ") + required +

@@ -25,8 +25,7 @@ namespace
 	CullView MakeTestView(PassType pass = PassType::FORWARD)
 	{
 		const core::Vec3 eye = { 0.0f, 0.0f, 10.0f };
-		const core::Mat4 viewProjection = Multiply
-		(
+		const core::Mat4 viewProjection = Multiply(
 			core::Perspective(core::PI * 0.5f, 1.0f, 0.1f, 100.0f),
 			LookAt(eye, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
 		);
@@ -118,13 +117,55 @@ TEST_CASE("MeshWindingFacesOutwards")
 TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 {
 	const CullView view = MakeTestView();
-	CHECK(IsSphereInFrustum(view.m_Frustum, { { 0, 0, 0 }, 1.0f }));
-	CHECK(IsSphereInFrustum(view.m_Frustum, { { 0, 0, -90 }, 1.0f }));
-	CHECK(!IsSphereInFrustum(view.m_Frustum, { { 0, 0, -120 }, 1.0f })); // beyond far
-	CHECK(!IsSphereInFrustum(view.m_Frustum, { { 0, 0, 20 }, 1.0f })); // behind the camera
-	CHECK(!IsSphereInFrustum(view.m_Frustum, { { 100, 0, 0 }, 1.0f })); // far to the right
-	CHECK(IsSphereInFrustum(view.m_Frustum, { { 10.5f, 0, 0 }, 1.0f })); // straddles the right plane (edge at x = 10)
-	CHECK(!IsSphereInFrustum(view.m_Frustum, { { 0, -100, 0 }, 1.0f }));
+	CHECK(IsSphereInFrustum(
+		view.m_Frustum,
+		{
+			{ 0, 0, 0 },
+			1.0f,
+		}
+	));
+	CHECK(IsSphereInFrustum(
+		view.m_Frustum,
+		{
+			{ 0, 0, -90 },
+			1.0f,
+		}
+	));
+	CHECK(!IsSphereInFrustum(
+		view.m_Frustum,
+		{
+			{ 0, 0, -120 },
+			1.0f,
+		}
+	)); // beyond far
+	CHECK(!IsSphereInFrustum(
+		view.m_Frustum,
+		{
+			{ 0, 0, 20 },
+			1.0f,
+		}
+	)); // behind the camera
+	CHECK(!IsSphereInFrustum(
+		view.m_Frustum,
+		{
+			{ 100, 0, 0 },
+			1.0f,
+		}
+	)); // far to the right
+	CHECK(IsSphereInFrustum(
+		view.m_Frustum,
+		{
+			{ 10.5f, 0, 0 },
+			1.0f,
+		}
+	)); // straddles the right plane (edge at x = 10)
+	CHECK(!IsSphereInFrustum(
+		view.m_Frustum,
+		{
+			{ 0, -100, 0 },
+			1.0f,
+		}
+	));
 }
 
 TEST_CASE("DirtyRangesMergeAndClip")
@@ -217,10 +258,8 @@ TEST_CASE("StaleMeshHandleIsRejected")
 	MaterialTable materials = CreateMaterialTable(4);
 	const MaterialHandle material = AddMaterial(materials, {});
 	InstanceTable instances;
-	CHECK
-	(
-		AddInstance
-		(
+	CHECK(
+		AddInstance(
 			instances,
 			meshes,
 			{
@@ -231,10 +270,8 @@ TEST_CASE("StaleMeshHandleIsRejected")
 		) == 0
 	);
 	core::FreeHandle(meshes.m_Pool, mesh);
-	CHECK
-	(
-		AddInstance
-		(
+	CHECK(
+		AddInstance(
 			instances,
 			meshes,
 			{
@@ -257,8 +294,7 @@ TEST_CASE("TransformsOfARemovedMeshAreSkipped")
 	MaterialTable materials = CreateMaterialTable(4);
 	const MaterialHandle material = AddMaterial(materials, {});
 	InstanceTable instances;
-	const u32 stale = AddInstance
-	(
+	const u32 stale = AddInstance(
 		instances,
 		meshes,
 		{
@@ -267,8 +303,7 @@ TEST_CASE("TransformsOfARemovedMeshAreSkipped")
 			.m_WorldFromLocal = core::Affine{},
 		}
 	);
-	const u32 live = AddInstance
-	(
+	const u32 live = AddInstance(
 		instances,
 		meshes,
 		{
@@ -358,8 +393,7 @@ TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
 	MaterialTable materials = CreateMaterialTable(4);
 	const MaterialHandle material = AddMaterial(materials, {});
 	InstanceTable instances;
-	const u32 stale = AddInstance
-	(
+	const u32 stale = AddInstance(
 		instances,
 		meshes,
 		{
@@ -373,8 +407,7 @@ TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
 	CHECK(RemoveMesh(meshes, removed));
 	const MeshHandle replacement = AddMesh(meshes, MakeMesh(MeshShape::SPHERE));
 	REQUIRE(replacement.m_Index == removed.m_Index);
-	const u32 live = AddInstance
-	(
+	const u32 live = AddInstance(
 		instances,
 		meshes,
 		{
@@ -420,8 +453,7 @@ TEST_CASE("RemovedRowsAreReused")
 	MaterialTable materials = CreateMaterialTable(4);
 	const MaterialHandle material = AddMaterial(materials, {});
 	InstanceTable instances;
-	const u32 a = AddInstance
-	(
+	const u32 a = AddInstance(
 		instances,
 		meshes,
 		{
@@ -430,8 +462,7 @@ TEST_CASE("RemovedRowsAreReused")
 			.m_WorldFromLocal = core::Affine{},
 		}
 	);
-	const u32 b = AddInstance
-	(
+	const u32 b = AddInstance(
 		instances,
 		meshes,
 		{
@@ -447,10 +478,8 @@ TEST_CASE("RemovedRowsAreReused")
 	CullInstances(instances, MakeTestView(), visible);
 	REQUIRE(visible.size() == 1);
 	CHECK(visible[0] == b); // the removed row has pass mask 0
-	CHECK
-	(
-		AddInstance
-		(
+	CHECK(
+		AddInstance(
 			instances,
 			meshes,
 			{
@@ -584,16 +613,14 @@ TEST_CASE("SortKeyFieldsRoundTrip")
 	});
 	CHECK(SortKeyPipeline(key) == 7);
 	CHECK(SortKeyMesh(key) == 1234);
-	CHECK
-	(
+	CHECK(
 		MakeSortKey({ .m_Mesh = 1 }) > MakeSortKey({
 										   .m_Mesh = 0,
 										   .m_Material = 65535,
 										   .m_NormalizedDepth = 1.0f,
 									   })
 	); // mesh outranks material and depth
-	CHECK
-	(
+	CHECK(
 		MakeSortKey({ .m_NormalizedDepth = 0.2f }) < MakeSortKey({ .m_NormalizedDepth = 0.3f })
 	); // nearer sorts first
 }
@@ -609,8 +636,7 @@ TEST_CASE("RadixSortIsStableAndMatchesStdSort")
 		items.push_back({ .m_Key = (static_cast<u64>(state >> 20) << 40) | (state & 0xff), .m_InstanceRow = i });
 	}
 	std::vector<DrawItem> expected = items;
-	std::stable_sort
-	(
+	std::stable_sort(
 		expected.begin(),
 		expected.end(),
 		[](const DrawItem& a, const DrawItem& b)
@@ -681,7 +707,8 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 		CHECK(scene.m_Meshes.m_Pool.m_Items[mesh].m_IndexCount == shapeGeometry.m_Indices.size());
 	}
 
-	CullView view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+	CullView view =
+		MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
 	for (u32 plane = 0; plane < 6; ++plane)
 	{
 		view.m_Frustum.m_Planes[plane][3] = 1e9f;
@@ -961,7 +988,8 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 			const u32 half = e < 8 && (e % 2) == 1 ? word >> 16 : word & 0xffffu;
 			const f32 expected = m[LINEAR_INDEX[e]];
 			isLinearClose = isLinearClose &&
-				std::fabs(halfToFloat(half) - expected) <= std::fabs(expected) * HALF_RELATIVE_ERROR + HALF_SMALLEST_NORMAL;
+				std::fabs(halfToFloat(half) - expected) <=
+					std::fabs(expected) * HALF_RELATIVE_ERROR + HALF_SMALLEST_NORMAL;
 		}
 	}
 	CHECK(isTranslationExact);

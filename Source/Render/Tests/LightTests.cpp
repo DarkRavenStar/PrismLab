@@ -144,13 +144,20 @@ TEST_CASE("ShadowDepthBiasAccountsForD16Quantization")
 
 TEST_CASE("ShadowFitContainsTheBoundingSphere")
 {
-	const core::Sphere bounds = { { 1.0f, 2.0f, -3.0f }, 4.0f };
+	const core::Sphere bounds =
+	{
+		{ 1.0f, 2.0f, -3.0f },
+		4.0f,
+	};
 	const core::Vec3 direction = core::Normalize({ -0.4f, -1.0f, -0.3f });
 	const ShadowFit fit = FitDirectionalShadow(direction, bounds, 1024);
 	REQUIRE(fit.m_Resolution == 1024);
 	CHECK(Near(fit.m_WorldUnitsPerTexel, 8.0f / 1023.0f));
 	// Sample points on the sphere: every one is inside x, y in [-1, 1] and depth in [0, 1].
-	const core::Vec3 axes[6] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+	const core::Vec3 axes[6] =
+	{
+		{ 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 },
+	};
 	for (const core::Vec3& axis : axes)
 	{
 		const core::Vec3 ndc =
@@ -213,7 +220,11 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 {
 	const core::Vec3 direction = core::Normalize({ 0.3f, -1.0f, 0.2f });
 	const u32 resolution = 512;
-	const core::Sphere a = { { 0.0f, 0.0f, 0.0f }, 2.0f };
+	const core::Sphere a =
+	{
+		{ 0.0f, 0.0f, 0.0f },
+		2.0f,
+	};
 	const f32 texel = 2.0f * a.m_Radius / static_cast<f32>(resolution);
 	// A point of the scene lands on the same texel grid phase wherever the sphere centre moves by less than a texel.
 	const core::Vec3 probe = { 0.37f, 0.11f, -0.52f };
@@ -221,7 +232,11 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 	const core::Vec3 baseNdc = core::ProjectPoint(base.m_ViewProjection, probe);
 	for (u32 step = 1; step < 8; ++step)
 	{
-		const core::Sphere moved = { { texel * 0.1f * static_cast<f32>(step), 0.0f, 0.0f }, 2.0f };
+		const core::Sphere moved =
+		{
+			{ texel * 0.1f * static_cast<f32>(step), 0.0f, 0.0f },
+			2.0f,
+		};
 		const ShadowFit fit = FitDirectionalShadow(direction, moved, resolution);
 		const core::Vec3 ndc = core::ProjectPoint(fit.m_ViewProjection, probe);
 		// Within a texel the box has either not moved at all or moved by exactly whole texels.
@@ -232,7 +247,17 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 	}
 	// Degenerate input gives an empty fit.
 	CHECK(FitDirectionalShadow({}, a, resolution).m_Resolution == 0);
-	CHECK(FitDirectionalShadow(direction, { {}, 0.0f }, resolution).m_Resolution == 0);
+	CHECK(
+		FitDirectionalShadow(
+			direction,
+			{
+				{},
+				0.0f,
+			},
+			resolution
+		)
+			.m_Resolution == 0
+	);
 	CHECK(FitDirectionalShadow(direction, a, 0).m_Resolution == 0);
 }
 

@@ -166,8 +166,7 @@ namespace
 			ShapeName(shape),
 			count,
 			LevelCount(scene),
-			BestOf
-			(
+			BestOf(
 				repeat,
 				[&]()
 				{
@@ -179,8 +178,7 @@ namespace
 		for (u32 workers : workerCounts)
 		{
 			jobs::JobSystem jobs({ .m_WorkerThreadCount = workers });
-			const f64 full = BestOf
-			(
+			const f64 full = BestOf(
 				repeat,
 				[&]()
 				{
@@ -189,8 +187,7 @@ namespace
 				}
 			);
 			const std::vector<u32> picks = SparsePicks(count);
-			const f64 sparse = BestOf
-			(
+			const f64 sparse = BestOf(
 				repeat,
 				[&]()
 				{
@@ -201,8 +198,7 @@ namespace
 					UpdateTransforms(scene, jobs);
 				}
 			);
-			const f64 idle = BestOf
-			(
+			const f64 idle = BestOf(
 				repeat,
 				[&]()
 				{
@@ -224,8 +220,7 @@ namespace
 		const std::vector<NodeHandle> handles = BuildScene(scene, shape, count);
 		jobs::JobSystem jobs({ .m_WorkerThreadCount = workers });
 		UpdateTransforms(scene, jobs);
-		const f64 edit = BestOf
-		(
+		const f64 edit = BestOf(
 			repeat,
 			[&]()
 			{
@@ -386,8 +381,7 @@ namespace
 										 .m_Worlds = worlds.data() };
 		jobs::JobSystem jobs({ .m_WorkerThreadCount = workerCount });
 		const std::vector<u32>& starts = runtime.m_LevelStarts;
-		const f64 rowSerial = BestOf
-		(
+		const f64 rowSerial = BestOf(
 			repeat,
 			[&]()
 			{
@@ -395,8 +389,7 @@ namespace
 			}
 		);
 		const u64 checksum = Checksum(worlds);
-		const f64 slotSerial = BestOf
-		(
+		const f64 slotSerial = BestOf(
 			repeat,
 			[&]()
 			{
@@ -404,8 +397,7 @@ namespace
 			}
 		);
 		const bool slotSame = Checksum(worlds) == checksum;
-		const f64 handleSerial = BestOf
-		(
+		const f64 handleSerial = BestOf(
 			repeat,
 			[&]()
 			{
@@ -413,24 +405,21 @@ namespace
 			}
 		);
 		const bool handleSame = Checksum(worlds) == checksum;
-		const f64 rowParallel = BestOf
-		(
+		const f64 rowParallel = BestOf(
 			repeat,
 			[&]()
 			{
 				RunLevels<Lookup::ROW>(columns, starts, &jobs);
 			}
 		);
-		const f64 slotParallel = BestOf
-		(
+		const f64 slotParallel = BestOf(
 			repeat,
 			[&]()
 			{
 				RunLevels<Lookup::SLOT>(columns, starts, &jobs);
 			}
 		);
-		const f64 handleParallel = BestOf
-		(
+		const f64 handleParallel = BestOf(
 			repeat,
 			[&]()
 			{
@@ -441,13 +430,11 @@ namespace
 		bool walkSame = true;
 		if (count <= NAIVE_WALK_MAX_NODES && (shape != Shape::CHAINS || count <= 100000))
 		{
-			std::snprintf
-			(
+			std::snprintf(
 				walk,
 				sizeof(walk),
 				"%8.3f",
-				BestOf
-				(
+				BestOf(
 					std::min(repeat, 3u),
 					[&]()
 					{
@@ -514,17 +501,24 @@ int main(int argc, char** argv)
 		else if (std::strcmp(argv[i], "--sizes") == 0)
 		{
 			sizes = ParseList(argv[i + 1]);
-			if (sizes.empty()) { std::printf("invalid --sizes list\n"); return 1; }
+			if (sizes.empty())
+			{
+				std::printf("invalid --sizes list\n");
+				return 1;
+			}
 		}
 		else if (std::strcmp(argv[i], "--workers") == 0)
 		{
 			workers = ParseList(argv[i + 1]);
-			if (workers.empty()) { std::printf("invalid --workers list\n"); return 1; }
+			if (workers.empty())
+			{
+				std::printf("invalid --workers list\n");
+				return 1;
+			}
 		}
 	}
 	const Shape shapes[] = { Shape::FLAT, Shape::WIDE, Shape::NARROW, Shape::CHAINS };
-	std::printf
-	(
+	std::printf(
 		"Part 1: UpdateTransforms (best of %u, ms). full = all rows dirty, sparse = %u%% edited, idle = nothing edited\n",
 		repeat,
 		SPARSE_PERCENT

@@ -32,7 +32,8 @@
 
 namespace editor
 {
-	constexpr u32 DOCUMENT_FILE_VERSION = 2; // 2 adds m_Frames: a build that reads only 1 refuses the file instead of dropping them
+	// 2 adds m_Frames: a build that reads only 1 refuses the file instead of dropping them
+	constexpr u32 DOCUMENT_FILE_VERSION = 2;
 	constexpr const char* DOCUMENT_TYPE_MATERIAL = "material"; // DocumentFile::m_Type of a material graph
 	constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc";
 

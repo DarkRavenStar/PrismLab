@@ -74,8 +74,8 @@ namespace material
 			wide.reserve(text.size());
 			for (const char c : text)
 			{
-				wide.push_back(static_cast<wchar_t>(static_cast<unsigned char>(c))
-				); // options and entry names are ASCII
+				// options and entry names are ASCII
+				wide.push_back(static_cast<wchar_t>(static_cast<unsigned char>(c)));
 			}
 			return wide;
 		}
@@ -103,12 +103,8 @@ namespace material
 		if (!dxilFolder.empty())
 		{
 			const std::string dxilPath = dxilFolder + "/dxil.dll";
-			dxilModule = LoadLibraryExA
-			(
-				dxilPath.c_str(),
-				nullptr,
-				LOAD_WITH_ALTERED_SEARCH_PATH
-			); // stays loaded: dxcompiler resolves "dxil.dll" to it
+			// stays loaded: dxcompiler resolves "dxil.dll" to it
+			dxilModule = LoadLibraryExA(dxilPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
 		}
 		const size_t slash = dxcPath.find_last_of("/\\");
 		const std::string folder = slash == std::string::npos ? std::string() : dxcPath.substr(0, slash + 1);
@@ -190,8 +186,7 @@ namespace material
 		}
 		if (!compiler)
 		{
-			if (FAILED(library.m_CreateInstance
-				(
+			if (FAILED(library.m_CreateInstance(
 					CLSID_DxcCompiler,
 					INTERFACE_ID_IDXCCOMPILER3,
 					reinterpret_cast<void**>(&compiler)
@@ -237,8 +232,7 @@ namespace material
 		else
 		{
 			ComReference<IDxcBlobUtf8> errors;
-			if (SUCCEEDED
-				(
+			if (SUCCEEDED(
 					result.m_Pointer->GetOutput(DXC_OUT_ERRORS, INTERFACE_ID_IDXCBLOBUTF8, errors.Receive(), nullptr)
 				) &&
 				errors.m_Pointer && errors.m_Pointer->GetStringLength() > 0)

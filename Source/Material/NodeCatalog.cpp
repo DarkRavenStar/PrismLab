@@ -47,8 +47,7 @@ namespace material
 				const bool hasAttributeDefault = item.m_DefaultAttribute != Attribute::COUNT;
 				if (!isInputList && (hasAttributeDefault || item.m_DefaultValue != 0.0f))
 				{
-					ReportRecordError
-					(
+					ReportRecordError(
 						errors,
 						record,
 						std::string("output '") + item.m_Name + "' cannot have a default"
@@ -72,8 +71,7 @@ namespace material
 				sockets.m_Name.emplace_back(item.m_Name);
 				sockets.m_Type.push_back(item.m_Type);
 				sockets.m_DefaultType.push_back(defaultType);
-				sockets.m_Default.push_back
-				(
+				sockets.m_Default.push_back(
 					{ item.m_DefaultValue, item.m_DefaultValue, item.m_DefaultValue, item.m_DefaultValue }
 				);
 				sockets.m_Attribute.push_back(hasAttributeDefault ? item.m_DefaultAttribute : Attribute::UV);
@@ -122,8 +120,7 @@ namespace material
 					}
 					if (!isFound)
 					{
-						ReportRecordError
-						(
+						ReportRecordError(
 							errors,
 							record,
 							std::string(listKeys[pass]) + " names unknown socket '" + item.m_Name + "'"
@@ -137,8 +134,7 @@ namespace material
 					{
 						if (catalog.m_Sockets.m_MaterialXName[s].empty())
 						{
-							ReportRecordError
-							(
+							ReportRecordError(
 								errors,
 								record,
 								"`mtlx_inputs` must name input '" + catalog.m_Sockets.m_Name[s] + "'"
@@ -206,8 +202,7 @@ namespace material
 			{
 				if (record.m_Builtin == Builtin::COUNT || record.m_Hlsl[0] == '\0')
 				{
-					ReportRecordError
-					(
+					ReportRecordError(
 						errors,
 						record,
 						"op CALL needs `cpu:` naming a builtin (CHECKER, FRESNEL_SCHLICK) and `hlsl:`"
@@ -272,8 +267,7 @@ namespace material
 			}
 			if (!isShapeValid)
 			{
-				ReportRecordError
-				(
+				ReportRecordError(
 					errors,
 					record,
 					std::string("socket count or types do not fit op '") + OpKeyword(nodeOp) + "'"
@@ -400,20 +394,17 @@ namespace material
 		std::vector<graph::SocketTypeId> outputs;
 		for (u32 i = 0; i < catalogue.m_InputCount[kind]; ++i)
 		{
-			inputs.push_back
-			(
+			inputs.push_back(
 				static_cast<graph::SocketTypeId>(catalogue.m_Sockets.m_Type[catalogue.m_InputBegin[kind] + i])
 			);
 		}
 		for (u32 i = 0; i < catalogue.m_OutputCount[kind]; ++i)
 		{
-			outputs.push_back
-			(
+			outputs.push_back(
 				static_cast<graph::SocketTypeId>(catalogue.m_Sockets.m_Type[catalogue.m_OutputBegin[kind] + i])
 			);
 		}
-		return graph::AddNode
-		(
+		return graph::AddNode(
 			graph,
 			{
 				.m_Type = kind,
@@ -429,8 +420,7 @@ namespace material
 		graph::TypeRules rules = graph::MakeTypeRules(static_cast<u32>(SocketType::COUNT));
 		auto allow = [&](SocketType from, SocketType to)
 		{
-			graph::AllowTypeConversion
-			(
+			graph::AllowTypeConversion(
 				rules,
 				static_cast<graph::SocketTypeId>(from),
 				static_cast<graph::SocketTypeId>(to)

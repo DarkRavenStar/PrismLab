@@ -200,8 +200,7 @@ TEST_CASE("TextureFormat_DesktopPrefersBlockCodecs")
 	CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)) == TextureFormat::BC7);
 	CHECK(!IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)));
 	CHECK(LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, false, size, size)) == TextureFormat::BC5);
-	CHECK
-	(
+	CHECK(
 		LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::SINGLE_CHANNEL, false, size, size)) == TextureFormat::BC4
 	);
 }
@@ -212,8 +211,7 @@ TEST_CASE("TextureFormat_MobileUsesAstc")
 	for (const TextureRole role :
 		 { TextureRole::COLOR, TextureRole::DATA, TextureRole::NORMAL, TextureRole::SINGLE_CHANNEL })
 	{
-		CHECK
-		(
+		CHECK(
 			LinearFormat(ChooseTextureFormat(MOBILE, role, role == TextureRole::COLOR, size, size)) ==
 			TextureFormat::ASTC_4X4
 		);
@@ -561,13 +559,11 @@ TEST_CASE("TextureCache_SerializeParseRoundTrip")
 	CHECK(parsed.m_Role == TextureRole::NORMAL);
 	CHECK((parsed.m_Width == FIXTURE_SIZE && parsed.m_Height == FIXTURE_SIZE));
 	// Another image, role, format or quality gives another key.
-	CHECK
-	(
+	CHECK(
 		key !=
 		MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, TextureRole::DATA, format, options.m_Quality)
 	);
-	CHECK
-	(
+	CHECK(
 		key !=
 		MakeTextureCacheKey
 		(
@@ -694,15 +690,14 @@ TEST_CASE("a canceled compression gives nothing, not even the uncompressed chain
 	image.m_Height = 8;
 	image.m_Rgba.assign(8 * 8 * 4, 127);
 	const std::atomic<bool> isCanceled{ true };
-	const render::TextureCodecSupport support = { .m_Bc7 = true, .m_Bc5 = true, .m_Bc4 = true };
-	const render::PreparedModelImage prepared = render::PrepareModelImage
-	(
-		"",
-		image,
-		render::TextureRole{},
-		support,
-		{ .m_Cancel = &isCanceled }
-	);
+	const render::TextureCodecSupport support =
+	{
+		.m_Bc7 = true,
+		.m_Bc5 = true,
+		.m_Bc4 = true,
+	};
+	const render::PreparedModelImage prepared =
+		render::PrepareModelImage("", image, render::TextureRole{}, support, { .m_Cancel = &isCanceled });
 	CHECK(prepared.m_Compressed.m_Levels.empty());
 	CHECK(prepared.m_MipChain.m_Levels.empty());
 }

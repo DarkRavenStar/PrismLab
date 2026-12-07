@@ -41,4 +41,4 @@ namespace core
 	[[nodiscard]] bool MapGuardedMemory(u64 usableSize, u32 guardPageCount, GuardedMapping& mapping);
 	// Releases the mapping and empties the struct; an empty one is ignored.
 	void UnmapGuardedMemory(GuardedMapping& mapping);
-}  // namespace core
+} // namespace core

@@ -196,7 +196,8 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 				"g_MaterialParams[" + std::to_string(place.m_FirstFloat / PARAMETER_ROW_FLOATS) + "]";
 			if (place.m_ComponentCount < PARAMETER_ROW_FLOATS)
 			{
-				expression += "." +
+				expression +=
+					"." +
 					std::string("xyzw").substr(place.m_FirstFloat % PARAMETER_ROW_FLOATS, place.m_ComponentCount);
 			}
 			return expression;
@@ -293,7 +294,8 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 				const std::string position = ValueName(i) + "_position";
 				out += "    " + std::string(HlslType(type)) + " " + position + " = prism_div(" + argument(0) + " - " +
 					argument(1) + ", " + argument(2) + " - " + argument(1) + ");\n";
-				expression = "prism_smooth(" + argument(0) + ", " + argument(1) + ", " + argument(2) + ", " + position + ")";
+				expression =
+					"prism_smooth(" + argument(0) + ", " + argument(1) + ", " + argument(2) + ", " + position + ")";
 				break;
 			}
 			case Op::REMAP:

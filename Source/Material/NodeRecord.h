@@ -46,8 +46,7 @@ namespace material
 		const char* m_Name = "";
 		SocketType m_Type = SocketType::COUNT;
 		f32 m_DefaultValue = 0.0f; // repeated over the components
-		Attribute m_DefaultAttribute =
-			Attribute::COUNT; // `= attr.uv`: the shader input itself; COUNT = none
+		Attribute m_DefaultAttribute = Attribute::COUNT; // `= attr.uv`: the shader input itself; COUNT = none
 	};
 
 	// One `socket: name` item of `mtlx_inputs` / `mtlx_outputs`.

@@ -279,10 +279,7 @@ namespace
 		for (const graph::SocketRecord& damaged : { staleHandle, namedTwice, wrongNode, socketOfAnotherNode })
 		{
 			std::memcpy(g.m_History.m_Bytes.data() + secondOffset, &damaged, sizeof(damaged));
-			CHECK
-			(
-				graph::GRAPH_CHANGES.m_Apply(&g, g.m_History, change, direction) == undo::UndoError::APPLY_FAILED
-			);
+			CHECK(graph::GRAPH_CHANGES.m_Apply(&g, g.m_History, change, direction) == undo::UndoError::APPLY_FAILED);
 			REQUIRE(TakeTables(g) == tables);
 		}
 		std::memcpy(g.m_History.m_Bytes.data() + secondOffset, &intact, sizeof(intact));
@@ -295,10 +292,8 @@ TEST_CASE("AddNodeAndQuery")
 	const SocketTypeId inputs[] = { FLOAT, VEC3 };
 	const SocketTypeId outputs[] = { COLOR };
 	NodeHandle node;
-	REQUIRE
-	(
-		graph::AddNode
-		(
+	REQUIRE(
+		graph::AddNode(
 			g,
 			{
 				.m_Type = 7,
@@ -316,8 +311,7 @@ TEST_CASE("AddNodeAndQuery")
 	CHECK((record.m_Type == 7 && record.m_Parameter == 0.5f));
 	graph::SocketRecord socket;
 	REQUIRE(graph::GetSocket(g, In(g, node, 1), &socket) == Error::NONE);
-	CHECK
-	(
+	CHECK(
 		(socket.m_Node == node && socket.m_Type == VEC3 && socket.m_Direction == Direction::INPUT &&
 		 socket.m_Position == 1)
 	);
@@ -585,7 +579,10 @@ TEST_CASE("BranchSwitchRestoresTheSameHandles")
 	CHECK(graph::IsValid(g, c));
 	CHECK(!graph::IsValid(g, ab));
 	const u32 otherStep = g.m_History.m_Current;
-	const undo::DomainBinding bindings[] = { { &graph::GRAPH_CHANGES, &g } };
+	const undo::DomainBinding bindings[] =
+	{
+		{ &graph::GRAPH_CHANGES, &g },
+	};
 	REQUIRE(undo::JumpToStep(g.m_History, bindings, linkedStep) == undo::UndoError::NONE);
 	CHECK(Same(Take(g), linked));
 	CHECK((graph::IsValid(g, ab) && !graph::IsValid(g, c)));
@@ -670,8 +667,7 @@ TEST_CASE("CancelCommandGroupRevertsAddsAndRemovesAndFreesTheRows")
 	CHECK((d.m_Index == c.m_Index && d.m_Generation == c.m_Generation + 1));
 	for (const SocketHandle socket : { In(g, d, 0), In(g, d, 1), Out(g, d) })
 	{
-		const auto freedAt = std::find_if
-		(
+		const auto freedAt = std::find_if(
 			std::begin(cSockets),
 			std::end(cSockets),
 			[socket](SocketHandle freed)
@@ -714,8 +710,7 @@ TEST_CASE("CancelCommandGroupThatCannotRevertClosesTheGroupAsAStep")
 	graph::BeginCommandGroup(g);
 	graph::BeginCommandGroup(g); // nested: both levels close
 	const NodeHandle a = AddMath(g);
-	undo::RecordChange
-	(
+	undo::RecordChange(
 		g.m_History,
 		desc,
 		{ reinterpret_cast<const u8*>(&oldValue), sizeof(u32) },
@@ -773,10 +768,8 @@ TEST_CASE("DamagedGraphChangesAreRefused")
 	// A payload shorter than one record: the socket count would wrap to a huge number.
 	history.m_Bytes.assign(1, 0);
 	change.m_NewSize = 1;
-	CHECK
-	(
-		graph::GRAPH_CHANGES.m_Apply(&g, history, change, undo::ApplyDirection::APPLY) ==
-		undo::UndoError::APPLY_FAILED
+	CHECK(
+		graph::GRAPH_CHANGES.m_Apply(&g, history, change, undo::ApplyDirection::APPLY) == undo::UndoError::APPLY_FAILED
 	);
 	graph::GRAPH_CHANGES.m_Release(&g, history, change);
 	// A whole record whose handle names a slot the table does not have.

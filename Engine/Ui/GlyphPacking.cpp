@@ -17,8 +17,7 @@ namespace ui
 	{
 		std::vector<u32> order(count);
 		std::iota(order.begin(), order.end(), 0u);
-		std::stable_sort
-		(
+		std::stable_sort(
 			order.begin(),
 			order.end(),
 			[rects](u32 a, u32 b)

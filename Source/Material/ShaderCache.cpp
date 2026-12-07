@@ -84,7 +84,8 @@ namespace material
 		std::vector<u8> data;
 		const std::string path = std::string(directory) + "/" + PortableShaderCacheName(request);
 		return EncodePortableShader(request, blob, data) &&
-			platform::WriteFileAtomically(path.c_str(), data, platform::FailedReplaceOp::REMOVE_TEMPORARY) == platform::PlatformStatus::OK;
+			platform::WriteFileAtomically(path.c_str(), data, platform::FailedReplaceOp::REMOVE_TEMPORARY) ==
+			platform::PlatformStatus::OK;
 	}
 
 	bool LoadPortableShader(const char* directory, const ShaderRequest& request, std::vector<u8>& blob)

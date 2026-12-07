@@ -181,7 +181,7 @@ namespace platform
 		if (size < 0)
 		{
 			std::fclose(file);
-			return PlatformStatus::IO_ERROR;  // a device or a pipe
+			return PlatformStatus::IO_ERROR; // a device or a pipe
 		}
 		asset.m_Native = file;
 		asset.m_SizeBytes = static_cast<u64>(size);

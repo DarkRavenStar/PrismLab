@@ -37,15 +37,14 @@ namespace scene
 	// ------------------------------------------------------------------------------------------------ named values
 	constexpr u32 NO_ROW = 0xffffffffu; // no parent, no row
 	constexpr u32 NO_LINK = 0xffffffffu; // no model instance, no source node, no render row
-	constexpr u32 MAX_HIERARCHY_DEPTH =
-		4096; // deepest level + 1; one ParallelFor per level, so a deeper tree would only add serial work
+	// deepest level + 1; one ParallelFor per level, so a deeper tree would only add serial work
+	constexpr u32 MAX_HIERARCHY_DEPTH = 4096;
 	constexpr u32 PROPAGATE_ROWS_PER_JOB = 2048; // rows per ParallelFor chunk of propagation
 	constexpr u32 PARALLEL_LEVEL_MIN_ROWS = 4096; // a level with fewer rows runs on the calling thread
 	constexpr u32 SCENE_FILE_VERSION = 1;
 
 	struct NodeTag
 	{};
-
 
 	using NodeHandle = core::Handle<NodeTag>; // 32-bit slot + 32-bit generation; null = default
 

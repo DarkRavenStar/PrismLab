@@ -85,7 +85,11 @@ namespace
 		node.m_Transform.m_Offset = reflect_test::Offset::BACK;
 		node.m_Weights[2] = 200;
 		node.m_Ids = { -1, 0, 2147483647 };
-		node.m_Points = { { 1, 2, 3 }, { 4, 5, 6 } };
+		node.m_Points =
+		{
+			{ 1, 2, 3 },
+			{ 4, 5, 6 },
+		};
 		node.m_Channels = { reflect_test::Channel::GREEN, reflect_test::Channel::RED };
 		node.m_IsVisible = false;
 		node.m_LargeSigned = -9007199254740993LL;
@@ -113,7 +117,11 @@ namespace
 		document.m_Name = "kept";
 		document.m_RemovedText = "gone";
 		document.m_RemovedList = { "a", "bb", "ccc" };
-		document.m_Items = { { 1.5f, 11 }, { 2.5f, 22 } };
+		document.m_Items =
+		{
+			{ 1.5f, 11 },
+			{ 2.5f, 22 },
+		};
 		document.m_Single = { 3.5f, 33 };
 		document.m_ShrinkingArray = { 1, 2, 3, 4 };
 		document.m_GrowingArray = { 5, 6 };
@@ -254,7 +262,7 @@ namespace
 	{
 		return reflect::ReadJson(ToJson(source), &target, TypeInfoOf<Target>()).m_IsOk;
 	}
-}  // namespace
+} // namespace
 
 TEST_CASE("binary: nested structs, arrays, vectors and strings round trip")
 {
@@ -285,7 +293,10 @@ TEST_CASE("binary: reading replaces existing vector contents")
 
 	binary::Mixed target;
 	target.m_Words = { "old", "older", "oldest" };
-	target.m_Inner = { { 1.0f, 2 } };
+	target.m_Inner =
+	{
+		{ 1.0f, 2 },
+	};
 
 	CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::OK);
 	REQUIRE(target.m_Words.size() == 1);
@@ -385,7 +396,7 @@ TEST_CASE("binary: added, removed and reordered fields are tolerated")
 	REQUIRE(FromBytes(ToBytes(MakeDocumentBefore()), after) == reflect::BinaryStatus::OK);
 
 	CHECK(after.m_Name == "kept");
-	CHECK(after.m_Added == "default");  // not in the file: keeps its value
+	CHECK(after.m_Added == "default"); // not in the file: keeps its value
 	CHECK(after.m_Cache == 123);
 
 	SUBCASE("number widths and float / integer conversions")
@@ -732,8 +743,7 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 		AppendVarint(payload, ZERO_WIRE_ELEMENT_LIMIT);
 
 		binary::HoldsKilobytes readBack;
-		CHECK
-		(
+		CHECK(
 			FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), payload), readBack) ==
 			reflect::BinaryStatus::MALFORMED
 		);
@@ -741,8 +751,7 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 
 		std::vector<u8> goodPayload;
 		AppendVarint(goodPayload, 3);
-		REQUIRE
-		(
+		REQUIRE(
 			FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), goodPayload), readBack) == reflect::BinaryStatus::OK
 		);
 		CHECK(readBack.m_Items.size() == 3);

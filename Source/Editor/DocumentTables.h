@@ -27,7 +27,8 @@ namespace editor
 			, m_NodeTypes(core::StdAllocator<u32>(allocator))
 			, m_Sockets(core::StdAllocator<ui::SocketRow>(allocator))
 			, m_Frames(core::StdAllocator<ui::FrameRow>(allocator))
-		{}
+		{
+		}
 
 		core::StdVector<ui::NodeRow> m_Nodes; // by node slot
 		core::StdVector<u32> m_NodeTypes; // by node slot: catalogue index or ui::NONE
@@ -47,7 +48,8 @@ namespace editor
 			, m_SocketHandles(core::StdAllocator<graph::SocketHandle>(allocator))
 			, m_LinkHandles(core::StdAllocator<graph::LinkHandle>(allocator))
 			, m_NodeTypes(core::StdAllocator<u32>(allocator))
-		{}
+		{
+		}
 
 		u32 m_BuiltRevision = 0;
 		core::StdVector<ui::NodeRow> m_Nodes;
@@ -83,7 +85,8 @@ namespace editor
 			, m_Graph(std::move(graphValue))
 			, m_Sidecar(allocator)
 			, m_View(allocator)
-		{}
+		{
+		}
 		~DocumentTables()
 		{
 			graph::DestroyGraph(m_Graph);
@@ -161,7 +164,8 @@ namespace editor
 	void RebindFrameTitles(DocumentTables& tables);
 	// Creates the graph node and its sidecar rows. Outputs first, then inputs (the canvas order). Returns the node slot, or
 	// ui::INVALID_INDEX when the graph is full.
-	u32 CreateNode(
+	u32 CreateNode
+	(
 		DocumentTables& tables,
 		const ui::NodeRow& row,
 		u32 kind,

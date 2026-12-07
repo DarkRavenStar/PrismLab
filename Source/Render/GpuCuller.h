@@ -125,8 +125,8 @@ namespace render
 		ComputePipelineHandle m_HizKernel; // one pyramid level (Hiz.hlsl)
 		BufferHandle m_CullRecords; // CullRecordGpu per instance row
 		BufferHandle m_MeshRecords; // MeshRecordGpu per mesh slot
-		GpuCullOutputs
-			m_Outputs[CULL_OUTPUT_SET_COUNT]; // [0]: the single phase or phase 1, [1]: phase 2 (created on demand)
+		// [0]: the single phase or phase 1, [1]: phase 2 (created on demand)
+		GpuCullOutputs m_Outputs[CULL_OUTPUT_SET_COUNT];
 		BufferHandle m_History; // one u32 per instance row: 1 = drawn / visible last frame (zeroed when created)
 		// One u32 per instance row: the row's position in its mesh's bucket, kept by the count kernel for the scatter kernel of
 		// the same phase. The phases run one after the other, so they share it.
@@ -153,7 +153,8 @@ namespace render
 	// `needsSecondPhase` also creates the second output set and the visibility history (occlusion culling).
 	// False (and logged) when a buffer could not be grown or the table has more than MAX_CULL_ROWS rows: nothing of the
 	// failed table is uploaded, so do not record the cull.
-	bool UploadCullTables(
+	bool UploadCullTables
+	(
 		GpuCuller& culler,
 		const MeshTable& meshes,
 		const InstanceTable& instances,
@@ -169,7 +170,8 @@ namespace render
 	// The history kernel: after phase 2, with the final pyramid. Writes culler.m_History and the counters in outputs [1].
 	bool RecordGpuCullHistory(GpuCuller& culler, const CullView& view, const GpuCullPyramid& pyramid);
 	// One pyramid level: the farthest value of every 2 x 2 block of `source` (the depth buffer or the level below) into `destination`.
-	bool RecordHizLevel(
+	bool RecordHizLevel
+	(
 		GpuCuller& culler,
 		TextureHandle source,
 		u32 sourceWidth,

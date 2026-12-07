@@ -61,7 +61,10 @@ namespace editor
 			const platform::PlatformStatus status = platform::WriteFileAtomically(path, bytes, failedReplace);
 			if (status != platform::PlatformStatus::OK)
 			{
-				SetError(error, std::string("cannot write ") + path + " (" + platform::GetPlatformStatusName(status) + ")");
+				SetError(
+					error,
+					std::string("cannot write ") + path + " (" + platform::GetPlatformStatusName(status) + ")"
+				);
 				return false;
 			}
 			return true;
@@ -162,8 +165,7 @@ namespace editor
 				return false;
 			}
 
-			const RecoveryRecord record
-			{
+			const RecoveryRecord record{
 				.m_Version = RECOVERY_RECORD_VERSION,
 				.m_DocumentPath = MakeAbsolutePathText(documentPath),
 				.m_SessionId = workspace.m_Autosave.m_SessionId,
@@ -174,12 +176,8 @@ namespace editor
 			reflect::WriteJson(text, &record, *recordType, { .m_UsePrettyPrint = true });
 			const std::vector<u8> bytes(text.begin(), text.end());
 			const std::string recordPath = RecoveryRecordPath(autosavePath);
-			const platform::PlatformStatus status = platform::WriteFileAtomically
-			(
-				recordPath.c_str(),
-				bytes,
-				platform::FailedReplaceOp::REMOVE_TEMPORARY
-			);
+			const platform::PlatformStatus status =
+				platform::WriteFileAtomically(recordPath.c_str(), bytes, platform::FailedReplaceOp::REMOVE_TEMPORARY);
 			if (status != platform::PlatformStatus::OK)
 			{
 				LogToWorkspace
@@ -321,20 +319,18 @@ namespace editor
 		}
 		for (const material::DescriptionValue& value : description.m_Values)
 		{
-			file.m_Values.push_back
-			(
-				{ value.m_Node, value.m_Input, { value.m_Value.x, value.m_Value.y, value.m_Value.z, value.m_Value.w } }
-			);
+			file.m_Values.push_back({
+				value.m_Node,
+				value.m_Input,
+				{ value.m_Value.x, value.m_Value.y, value.m_Value.z, value.m_Value.w },
+			});
 		}
 		for (const ui::FrameRow& frame : document.View().m_Frames)
 		{
-			file.m_Frames.push_back
-			(
-				{ frame.m_Title,
-				  { frame.m_Position.x, frame.m_Position.y },
-				  { frame.m_Size.x, frame.m_Size.y },
-				  frame.m_NestingDepth }
-			);
+			file.m_Frames.push_back({ frame.m_Title,
+									  { frame.m_Position.x, frame.m_Position.y },
+									  { frame.m_Size.x, frame.m_Size.y },
+									  frame.m_NestingDepth });
 		}
 		return file;
 	}
@@ -343,8 +339,7 @@ namespace editor
 	{
 		if (file.m_Version > DOCUMENT_FILE_VERSION)
 		{
-			SetError
-			(
+			SetError(
 				error,
 				"the file is version " + std::to_string(file.m_Version) + ", this build reads up to " +
 					std::to_string(DOCUMENT_FILE_VERSION)
@@ -368,8 +363,7 @@ namespace editor
 			const u32 kind = material::FindNodeType(catalogue, file.m_Nodes[i].m_Type);
 			if (kind == material::INVALID_TYPE)
 			{
-				SetError
-				(
+				SetError(
 					error,
 					"node " + std::to_string(i) + " has the unknown kind \"" + file.m_Nodes[i].m_Type + "\""
 				);
@@ -396,8 +390,7 @@ namespace editor
 				if (file.m_Links[i].m_ToNode == file.m_Links[j].m_ToNode &&
 					file.m_Links[i].m_ToInput == file.m_Links[j].m_ToInput)
 				{
-					SetError
-					(
+					SetError(
 						error,
 						"links " + std::to_string(i) + " and " + std::to_string(j) + " both feed input " +
 							std::to_string(file.m_Links[i].m_ToInput) + " of node " +
@@ -438,8 +431,7 @@ namespace editor
 			const bool isSizeFinite = std::isfinite(frame.m_Size[0]) && std::isfinite(frame.m_Size[1]);
 			if (!isPositionFinite || !isSizeFinite || frame.m_Size[0] < 0.0f || frame.m_Size[1] < 0.0f)
 			{
-				SetError
-				(
+				SetError(
 					error,
 					"frame " + std::to_string(i) +
 						" has a position or size that is not a finite number, or a negative size"
@@ -478,8 +470,7 @@ namespace editor
 		}
 		for (const DocumentValue& value : file.m_Values)
 		{
-			description.m_Values.push_back
-			(
+			description.m_Values.push_back(
 				{ value.m_Node,
 				  value.m_Input,
 				  { value.m_Value[0], value.m_Value[1], value.m_Value[2], value.m_Value[3] } }
@@ -638,8 +629,7 @@ namespace editor
 
 		if (readStatus != platform::PlatformStatus::OK)
 		{
-			SetError
-			(
+			SetError(
 				error,
 				std::string("cannot read ") + path + " to back it up (" + platform::GetPlatformStatusName(readStatus) +
 					")"
@@ -669,12 +659,8 @@ namespace editor
 		}
 
 		// Step 2: the content of the file becomes the new backup.
-		const platform::PlatformStatus backupStatus = platform::WriteFileAtomically
-		(
-			backupPath.c_str(),
-			previous,
-			platform::FailedReplaceOp::REMOVE_TEMPORARY
-		);
+		const platform::PlatformStatus backupStatus =
+			platform::WriteFileAtomically(backupPath.c_str(), previous, platform::FailedReplaceOp::REMOVE_TEMPORARY);
 		const bool isNewBackupWritten = backupStatus == platform::PlatformStatus::OK;
 		if (!isNewBackupWritten)
 		{
@@ -748,8 +734,7 @@ namespace editor
 		const MaterialDocument* document = dynamic_cast<const MaterialDocument*>(workspace.m_Document.get());
 		if (document == nullptr || workspace.m_Engine.m_Registry == nullptr)
 		{
-			LogToWorkspace
-			(
+			LogToWorkspace(
 				workspace,
 				LogLevel::ERR,
 				"Save: the open document is not a material graph (File > New: Material scene)"
@@ -762,8 +747,8 @@ namespace editor
 			LogToWorkspace(workspace, LogLevel::ERR, "Save: %s", error.c_str());
 			return false;
 		}
-		workspace.m_Document->MarkSaved(
-		); // the undo tree remembers the saved state: IsModified() is false until the next edit
+		// the undo tree remembers the saved state: IsModified() is false until the next edit
+		workspace.m_Document->MarkSaved();
 		LogToWorkspace(workspace, LogLevel::OK, "Saved %s", path);
 		// Last: `path` may be the text of m_DocumentPath itself.
 		workspace.m_DocumentPath = std::string(path);
@@ -865,8 +850,7 @@ namespace editor
 			return;
 		}
 
-		const AutosaveDocument openDocument
-		{
+		const AutosaveDocument openDocument{
 			.m_Serial = workspace.m_DocumentSerial,
 			.m_Revision = workspace.m_Document->Revision(),
 			.m_IsModified = workspace.m_Document->IsModified(),
@@ -901,13 +885,13 @@ namespace editor
 		std::string error;
 		// A failed write is tried again after the next interval; its temporary file is not kept.
 		if (!WriteDocumentFile
-		(
-			*workspace.m_Engine.m_Registry,
-			document,
-			path.c_str(),
-			platform::FailedReplaceOp::REMOVE_TEMPORARY,
-			&error
-		))
+			(
+				*workspace.m_Engine.m_Registry,
+				document,
+				path.c_str(),
+				platform::FailedReplaceOp::REMOVE_TEMPORARY,
+				&error
+			))
 		{
 			LogToWorkspace(workspace, LogLevel::WARN, "Autosave: %s", error.c_str());
 			return;
@@ -945,8 +929,7 @@ namespace editor
 				continue;
 			}
 
-			RecoveryFacts facts
-			{
+			RecoveryFacts facts{
 				.m_IsOfThisRun =
 					record.m_SessionId == state.m_SessionId && record.m_ProcessNumber == CurrentProcessNumber(),
 				.m_IsWriterRunning = IsOtherProcessRunning(record.m_ProcessNumber, record.m_ProcessStartTime),
@@ -956,8 +939,7 @@ namespace editor
 				!record.m_DocumentPath.empty() && ReadFileWriteTime(record.m_DocumentPath, facts.m_DocumentTime);
 			if (ShouldOfferRecovery(facts))
 			{
-				state.m_RecoveryOffers.push_back
-				({
+				state.m_RecoveryOffers.push_back({
 					.m_AutosavePath = autosavePath,
 					.m_DocumentPath = record.m_DocumentPath,
 					.m_AutosaveTime = facts.m_AutosaveTime,
@@ -968,7 +950,12 @@ namespace editor
 		std::ranges::sort(state.m_RecoveryOffers, std::ranges::greater{}, &RecoveryOffer::m_AutosaveTime);
 		for (const RecoveryOffer& offer : state.m_RecoveryOffers)
 		{
-			LogToWorkspace(workspace, LogLevel::WARN, "Unsaved changes of an earlier run: %s", offer.m_AutosavePath.c_str());
+			LogToWorkspace(
+				workspace,
+				LogLevel::WARN,
+				"Unsaved changes of an earlier run: %s",
+				offer.m_AutosavePath.c_str()
+			);
 		}
 	}
 
@@ -983,25 +970,13 @@ namespace editor
 		const RecoveryOffer offer = state.m_RecoveryOffers.front();
 		std::string error;
 		u32 skippedLinkCount = 0;
-		std::unique_ptr<MaterialDocument> document = LoadDocumentFile
-		(
-			*workspace.m_Engine.m_Registry,
-			offer.m_AutosavePath.c_str(),
-			&error,
-			&skippedLinkCount
-		);
+		std::unique_ptr<MaterialDocument> document =
+			LoadDocumentFile(*workspace.m_Engine.m_Registry, offer.m_AutosavePath.c_str(), &error, &skippedLinkCount);
 		if (!document)
 		{
 			// The record stays: the next start offers it again.
 			state.m_RecoveryOffers.erase(state.m_RecoveryOffers.begin());
-			LogToWorkspace
-			(
-				workspace,
-				LogLevel::ERR,
-				"Recover %s: %s",
-				offer.m_AutosavePath.c_str(),
-				error.c_str()
-			);
+			LogToWorkspace(workspace, LogLevel::ERR, "Recover %s: %s", offer.m_AutosavePath.c_str(), error.c_str());
 			return false;
 		}
 
@@ -1010,8 +985,7 @@ namespace editor
 		std::string takenPath;
 		if (skippedLinkCount == 0)
 		{
-			takenPath = FreeAutosaveFilePath
-			(
+			takenPath = FreeAutosaveFilePath(
 				state.m_Folder,
 				offer.m_DocumentPath,
 				state.m_SessionId,
@@ -1020,8 +994,7 @@ namespace editor
 			if (takenPath.empty() || !RenameFile(offer.m_AutosavePath, takenPath))
 			{
 				state.m_RecoveryOffers.erase(state.m_RecoveryOffers.begin());
-				LogToWorkspace
-				(
+				LogToWorkspace(
 					workspace,
 					LogLevel::ERR,
 					"Recover %s: another editor took the file, or it cannot be moved",
@@ -1038,8 +1011,7 @@ namespace editor
 		if (skippedLinkCount > 0)
 		{
 			// The autosave file and its record are left alone: they hold what the graph refused.
-			LogToWorkspace
-			(
+			LogToWorkspace(
 				workspace,
 				LogLevel::WARN,
 				"Recover: %u link(s) were left out (type rule); Save asks for a file name",
@@ -1054,8 +1026,7 @@ namespace editor
 			ReadFileWriteTime(offer.m_DocumentPath, documentTime) && documentTime > offer.m_AutosaveTime;
 		if (isDocumentNewer)
 		{
-			LogToWorkspace
-			(
+			LogToWorkspace(
 				workspace,
 				LogLevel::WARN,
 				"Recover: %s changed after this autosave; Save asks for a file name",
@@ -1068,8 +1039,7 @@ namespace editor
 		}
 
 		// The autosave file is this run's now: the next autosave writes it again, and a save removes it.
-		const AutosaveDocument recovered
-		{
+		const AutosaveDocument recovered{
 			.m_Serial = workspace.m_DocumentSerial,
 			.m_Revision = workspace.m_Document->Revision(),
 			.m_IsModified = true,
@@ -1096,8 +1066,7 @@ namespace editor
 		const RecoveryOffer offer = state.m_RecoveryOffers.front();
 		state.m_RecoveryOffers.erase(state.m_RecoveryOffers.begin());
 		RemoveRecoveryRecord(workspace, offer.m_AutosavePath);
-		LogToWorkspace
-		(
+		LogToWorkspace(
 			workspace,
 			LogLevel::INFO,
 			"Recovery discarded; the autosave file stays: %s",

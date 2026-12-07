@@ -28,12 +28,12 @@ namespace render
 	constexpr f32 DEFAULT_SPOT_INNER_CONE = 0.0f; // glTF default
 	constexpr u32 DEFAULT_SHADOW_RESOLUTION = 2048;
 	constexpr u32 MIN_SHADOW_RESOLUTION = 2; // one texel of the map is the room the centre snapping needs
-	constexpr f32 MIN_CONE_COSINE_RANGE =
-		0.001f; // KHR_lights_punctual reference: keeps 1 / (cos inner - cos outer) finite
-	constexpr f32 MIN_LIGHT_DISTANCE =
-		0.01f; // distance floor of the inverse-square term, in metres (point lights are not singular)
-	constexpr f32 SHADOW_DEPTH_MARGIN =
-		1.0f; // the shadow volume reaches this many radii in front of the bounding sphere
+	// KHR_lights_punctual reference: keeps 1 / (cos inner - cos outer) finite
+	constexpr f32 MIN_CONE_COSINE_RANGE = 0.001f;
+	// distance floor of the inverse-square term, in metres (point lights are not singular)
+	constexpr f32 MIN_LIGHT_DISTANCE = 0.01f;
+	// the shadow volume reaches this many radii in front of the bounding sphere
+	constexpr f32 SHADOW_DEPTH_MARGIN = 1.0f;
 
 	META_ENUM()
 	enum class LightType : u8
@@ -82,7 +82,8 @@ namespace render
 	// radians: illuminance = radiance x solid angle of the disc. `towardsSun` points from the surface to the sun.
 	LightRecord MakeSunLight(core::Vec3 towardsSun, core::Vec3 radiance, f32 angularRadius, bool castsShadow = true);
 	LightRecord MakePointLight(core::Vec3 position, f32 candela, f32 range = 0.0f);
-	LightRecord MakeSpotLight(
+	LightRecord MakeSpotLight
+	(
 		core::Vec3 position,
 		core::Vec3 direction,
 		f32 candela,
@@ -108,8 +109,8 @@ namespace render
 		f32 m_PositionRange[4]; // xyz position, w range (0 = unlimited)
 		f32 m_DirectionType[4]; // xyz unit direction the light travels, w type (0 directional, 1 point, 2 spot)
 		f32 m_ColorIntensity[4]; // rgb colour x intensity
-		f32 m_SpotScaleOffset
-			[4]; // x scale, y offset of the cone ramp (saturate(cos * scale + offset)^2), z 1 = uses the shadow map
+		// x scale, y offset of the cone ramp (saturate(cos * scale + offset)^2), z 1 = uses the shadow map
+		f32 m_SpotScaleOffset[4];
 	};
 	static_assert(sizeof(ShaderLight) == 64);
 
@@ -135,8 +136,7 @@ namespace render
 		bool m_IsEnabled = true;
 		META_PROPERTY(min = 64, max = 8192, tooltip = "Shadow map size in texels")
 		u32 m_Resolution = DEFAULT_SHADOW_RESOLUTION;
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			ui.drag,
 			min = 0.0f,
 			max = 8.0f,
@@ -144,8 +144,7 @@ namespace render
 			tooltip = "Receiver depth moved towards the light, in texels of world depth"
 		)
 		f32 m_DepthBiasTexels = 2.0f;
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			ui.drag,
 			min = 0.0f,
 			max = 8.0f,
@@ -163,8 +162,8 @@ namespace render
 	// The box is one texel wider than the sphere, so the whole sphere stays inside it wherever the centre falls in its texel.
 	struct ShadowFit
 	{
-		core::Mat4
-			m_ViewProjection; // world to light clip space (depth 0 near, 1 far, same convention as core::Perspective)
+		// world to light clip space (depth 0 near, 1 far, same convention as core::Perspective)
+		core::Mat4 m_ViewProjection;
 		f32 m_WorldUnitsPerTexel = 0.0f;
 		f32 m_DepthRange = 0.0f; // world distance from the near to the far plane (converts a depth bias to metres)
 		u32 m_Resolution = 0;
@@ -182,4 +181,3 @@ namespace render
 	// resolution below MIN_SHADOW_RESOLUTION.
 	ShadowFit FitDirectionalShadow(core::Vec3 direction, const core::Sphere& bounds, u32 resolution);
 } // namespace render
-

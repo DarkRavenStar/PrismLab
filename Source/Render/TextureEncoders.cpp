@@ -132,8 +132,7 @@ namespace
 			for (u32 column = 0; column < render::BLOCK_DIMENSION; ++column)
 			{
 				const u32 x = std::min(blockX * render::BLOCK_DIMENSION + column, width - 1);
-				std::memcpy
-				(
+				std::memcpy(
 					block + (row * render::BLOCK_DIMENSION + column) * 4,
 					rgba + (static_cast<size_t>(y) * width + x) * 4,
 					4
@@ -394,8 +393,7 @@ namespace render
 						const u32 x = blockColumn * BLOCK_DIMENSION + column;
 						if (x < width && y < height)
 						{
-							std::memcpy
-							(
+							std::memcpy(
 								rgba + (static_cast<size_t>(y) * width + x) * 4,
 								block + (row * BLOCK_DIMENSION + column) * 4,
 								4

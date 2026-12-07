@@ -259,13 +259,10 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	const PbrMaterialConstants cutout = PackPbrMaterial(model.m_Materials[1]);
 	CHECK((Near(cutout.m_EmissiveCutoff[3], 0.3f) && cutout.m_Dielectric[2] == 0.0f));
 	// Slot 0 is the base colour: matrix rows, then translation and the UV set flag.
-	CHECK
-	(
-		(Near(cutout.m_UvMatrix[0][0], std::cos(0.5f) * 2.0f) &&
-		 Near(cutout.m_UvMatrix[0][1], std::sin(0.5f) * 3.0f))
+	CHECK((Near(cutout.m_UvMatrix[0][0], std::cos(0.5f) * 2.0f) &&
+		Near(cutout.m_UvMatrix[0][1], std::sin(0.5f) * 3.0f))
 	);
-	CHECK
-	(
+	CHECK(
 		(Near(cutout.m_UvTranslation[0][0], 0.1f) && Near(cutout.m_UvTranslation[0][1], 0.2f) &&
 		 (std::bit_cast<u32>(cutout.m_Clearcoat[3]) & 1u) != 0)
 	);
@@ -283,8 +280,7 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	};
 	CHECK(featuresOf(plain) == 0);
 	CHECK(featuresOf(cutout) == 0);
-	CHECK
-	(
+	CHECK(
 		featuresOf(glass) ==
 		(PBR_FEATURE_SPECULAR | PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL | PBR_FEATURE_TRANSMISSION)
 	);
@@ -561,12 +557,8 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 	for (u32 v = 0; v < vertexCounts[2]; ++v)
 	{
 		const f32 tangent[MODEL_TANGENT_FLOATS] = { 1.0f, 0.0f, 0.0f, -1.0f };
-		model.m_Primitives[2].m_Tangents.insert
-		(
-			model.m_Primitives[2].m_Tangents.end(),
-			tangent,
-			tangent + MODEL_TANGENT_FLOATS
-		);
+		model.m_Primitives[2]
+			.m_Tangents.insert(model.m_Primitives[2].m_Tangents.end(), tangent, tangent + MODEL_TANGENT_FLOATS);
 	}
 	// A tangent without a length is none.
 	model.m_Primitives[2].m_Tangents[0] = 0.0f;
@@ -608,7 +600,13 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 TEST_CASE("BlendedDrawsSortBackToFront")
 {
 	// Centres at z = 5, 1, 3, 3 seen from the origin: farthest first, the two equal ones keep their order.
-	const std::vector<core::Vec3> centers = { { 0, 0, 5 }, { 0, 0, 1 }, { 0, 0, 3 }, { 0, 0, -3 } };
+	const std::vector<core::Vec3> centers =
+	{
+		{ 0, 0, 5 },
+		{ 0, 0, 1 },
+		{ 0, 0, 3 },
+		{ 0, 0, -3 },
+	};
 	std::vector<u32> order = { 1, 3, 2, 0 };
 	std::vector<u32> mergeScratch;
 	SortBackToFront(order, centers, { 0, 0, 0 }, mergeScratch);
@@ -677,8 +675,7 @@ TEST_CASE("MaterialStructsAreReflectedAndSerialise")
 	REQUIRE(reflect::ReadJson(text, &back, *materialType).m_IsOk);
 	CHECK((back.m_Name == "coated" && back.m_AlphaMode == AlphaMode::BLEND));
 	CHECK((back.m_ClearcoatFactor == 0.6f && back.m_Ior == 1.7f));
-	CHECK
-	(
+	CHECK(
 		(back.m_BaseColorTexture.m_Image == 3 && back.m_BaseColorTexture.m_Rotation == 0.25f &&
 		 back.m_BaseColorTexture.m_Scale[1] == 4.0f)
 	);

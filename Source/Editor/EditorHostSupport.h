@@ -4,8 +4,14 @@
 
 #include "Editor/TouchGestures.h"
 #include "Editor/Workspace.h"
-namespace reflect { struct Registry; }
-namespace editor { struct AppOptions; }
+namespace reflect
+{
+	struct Registry;
+}
+namespace editor
+{
+	struct AppOptions;
+}
 namespace editor_host
 {
 	struct HostArguments

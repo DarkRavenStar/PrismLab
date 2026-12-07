@@ -449,8 +449,7 @@ namespace core
 		)
 		{
 			using namespace simd;
-			return Add
-			(
+			return Add(
 				Add(Add(Mul(Splat(outerRow[0]), b0), Mul(Splat(outerRow[1]), b1)), Mul(Splat(outerRow[2]), b2)),
 				Mul(Splat(outerRow[3]), b3)
 			);
@@ -511,10 +510,8 @@ namespace core
 			for (u32 i = 0; i < count; ++i)
 			{
 				const f32* v = &in[i].x;
-				const simd::Float4 result = simd::Add
-				(
-					simd::Add
-					(
+				const simd::Float4 result = simd::Add(
+					simd::Add(
 						simd::Add(simd::Mul(c0, simd::Splat(v[0])), simd::Mul(c1, simd::Splat(v[1]))),
 						simd::Mul(c2, simd::Splat(v[2]))
 					),
@@ -539,8 +536,7 @@ namespace core
 			Affine out;
 			for (u32 row = 0; row < 3; ++row)
 			{
-				simd::Store
-				(
+				simd::Store(
 					out.m_Values + row * 4,
 					detail::CombineRow(outer.m_Values + row * 4, rows.m_Row0, rows.m_Row1, rows.m_Row2, bottom)
 				);
@@ -575,13 +571,10 @@ namespace core
 				for (u32 row = 0; row < 3; ++row)
 				{
 					const simd::Float4* s = splat + row * 4;
-					simd::Store
-					(
+					simd::Store(
 						result + row * 4,
-						simd::Add
-						(
-							simd::Add
-							(
+						simd::Add(
+							simd::Add(
 								simd::Add(simd::Mul(s[0], rows.m_Row0), simd::Mul(s[1], rows.m_Row1)),
 								simd::Mul(s[2], rows.m_Row2)
 							),
@@ -684,20 +677,19 @@ namespace core
 			// their absolute values bound the squared stretch.
 			const auto dots = [&](u32 column)
 			{
-				return Add
-				(
-					Add
-					(
-						Mul(rows.m_Row0, Splat(a.m_Values[column])),
-						Mul(rows.m_Row1, Splat(a.m_Values[4 + column]))
-					),
+				return Add(
+					Add(Mul(rows.m_Row0, Splat(a.m_Values[column])), Mul(rows.m_Row1, Splat(a.m_Values[4 + column]))),
 					Mul(rows.m_Row2, Splat(a.m_Values[8 + column]))
 				);
 			};
 			f32 bounds[4];
 			Store(bounds, Add(Add(Abs(dots(0)), Abs(dots(1))), Abs(dots(2))));
 			const f32 scale = std::sqrt(std::fmax(bounds[0], std::fmax(bounds[1], bounds[2])));
-			return { { center[0], center[1], center[2] }, s.m_Radius * scale };
+			return
+			{
+				{ center[0], center[1], center[2] },
+				s.m_Radius * scale,
+			};
 		}
 	}
 
@@ -735,7 +727,11 @@ namespace core
 			f32 high[4];
 			Store(low, Sub(newCenter, newExtent));
 			Store(high, Add(newCenter, newExtent));
-			return { { low[0], low[1], low[2] }, { high[0], high[1], high[2] } };
+			return
+			{
+				{ low[0], low[1], low[2] },
+				{ high[0], high[1], high[2] },
+			};
 		}
 	}
 
@@ -783,8 +779,7 @@ namespace core
 				for (u32 p = 0; p < 6; ++p)
 				{
 					const f32* plane = frustum.m_Planes[p];
-					__m256 distance = _mm256_add_ps
-					(
+					__m256 distance = _mm256_add_ps(
 						_mm256_mul_ps(_mm256_set1_ps(plane[0]), px),
 						_mm256_mul_ps(_mm256_set1_ps(plane[1]), py)
 					);

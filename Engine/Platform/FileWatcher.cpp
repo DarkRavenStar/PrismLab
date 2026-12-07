@@ -299,8 +299,7 @@ namespace
 					return false;
 				}
 			}
-			else if (!AppendChange
-					 (
+			else if (!AppendChange(
 						 native,
 						 FileChangeType::OVERFLOWED,
 						 nullptr,
@@ -472,8 +471,11 @@ namespace
 
 		// An unchanged path is not stored again, so that repeated scans do not grow the text block.
 		if (watched != nullptr && watched->m_DirectoryLength == relativeLength &&
-			std::memcmp(native.m_DirectoryText.m_Items + watched->m_DirectoryOffset, relativeDirectory, relativeLength) ==
-				0)
+			std::memcmp(
+				native.m_DirectoryText.m_Items + watched->m_DirectoryOffset,
+				relativeDirectory,
+				relativeLength
+			) == 0)
 		{
 			return PlatformStatus::OK;
 		}
@@ -551,7 +553,7 @@ namespace
 				const PlatformStatus status = errno == ENOENT ? PlatformStatus::OK : GetStatusFromErrno();
 				const bool isSkipped = status == PlatformStatus::OK ||
 					(!isStartDirectory &&
-						(status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED));
+					 (status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED));
 
 				if (!isSkipped)
 				{
@@ -595,7 +597,8 @@ namespace
 				const int written =
 					std::snprintf(childFull, sizeof(childFull), "%s/%s", native.m_RootPath, childRelative);
 
-				if (written <= 0 || written >= static_cast<int>(sizeof(childFull)) || lstat(childFull, &information) != 0)
+				if (written <= 0 || written >= static_cast<int>(sizeof(childFull)) ||
+					lstat(childFull, &information) != 0)
 				{
 					continue;
 				}
@@ -781,8 +784,7 @@ namespace
 			// The dropped events may include the creation or the move of directories. A directory that vanished or may no
 			// longer be read is skipped, as for a new directory below.
 			const PlatformStatus status = RescanWatches(native);
-			const bool isSkipped =
-				status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
+			const bool isSkipped = status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
 			return isSkipped ? PlatformStatus::OK : status;
 		}
 
@@ -794,8 +796,8 @@ namespace
 
 		if ((event.mask & IN_DELETE_SELF) != 0)
 		{
-			return PlatformStatus::
-				OK; // the parent's IN_DELETE reports it; the root has no parent and simply goes quiet
+			// the parent's IN_DELETE reports it; the root has no parent and simply goes quiet
+			return PlatformStatus::OK;
 		}
 
 		const WatchRow* row = FindWatch(native, event.wd);
@@ -840,8 +842,8 @@ namespace
 		const bool isNewDirectory = isDirectory && (event.mask & (IN_CREATE | IN_MOVED_TO)) != 0;
 		// A directory skipped because it could not be read gets its watch when its attributes change. One that has a
 		// watch is left alone, so that later changes of its attributes do not report its files again.
-		const bool isUnwatchedDirectory = isDirectory && (event.mask & IN_ATTRIB) != 0 &&
-			!HasWatchForPath(native, relative, relativeLength);
+		const bool isUnwatchedDirectory =
+			isDirectory && (event.mask & IN_ATTRIB) != 0 && !HasWatchForPath(native, relative, relativeLength);
 
 		if ((isNewDirectory || isUnwatchedDirectory) && native.m_IsRecursive)
 		{
@@ -854,8 +856,7 @@ namespace
 
 			// A directory that vanished between the event and the scan, or that this user may not read, stays unwatched.
 			// Any other failure ends the poll.
-			const bool isSkipped =
-				status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
+			const bool isSkipped = status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
 			return isSkipped ? PlatformStatus::OK : status;
 		}
 
@@ -922,8 +923,7 @@ namespace
 		{
 			// As after a queue overflow: a directory that vanished or may not be read is skipped.
 			const PlatformStatus status = RescanWatches(native);
-			const bool isSkipped =
-				status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
+			const bool isSkipped = status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
 
 			if (status != PlatformStatus::OK && !isSkipped)
 			{
@@ -1010,8 +1010,7 @@ namespace platform
 
 		const u32 bufferBytes =
 			desc.m_EventBufferBytes < MINIMUM_EVENT_BUFFER_BYTES ? MINIMUM_EVENT_BUFFER_BYTES : desc.m_EventBufferBytes;
-		FileWatcherNative* native = static_cast<FileWatcherNative*>
-		(
+		FileWatcherNative* native = static_cast<FileWatcherNative*>(
 			core::Allocate(desc.m_Allocator, sizeof(FileWatcherNative), alignof(FileWatcherNative))
 		);
 

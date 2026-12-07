@@ -30,28 +30,55 @@ namespace
 
 	std::vector<Descriptor> Descriptors(const std::vector<u8>& blob)
 	{
-		if (blob.size() < 20 || blob.size() % 4 != 0) return {};
+		if (blob.size() < 20 || blob.size() % 4 != 0)
+		{
+			return {};
+		}
 		std::vector<unsigned> words(blob.size() / 4);
 		std::memcpy(words.data(), blob.data(), blob.size());
-		if (words[0] != 0x07230203) return {};
+		if (words[0] != 0x07230203)
+		{
+			return {};
+		}
 		std::map<unsigned, Descriptor> decorations;
 		std::map<unsigned, unsigned> pointers, variables;
 		std::set<unsigned> sampledImages;
 		for (size_t i = 5; i < words.size();)
 		{
 			const unsigned count = words[i] >> 16, op = words[i] & 0xffff;
-			if (!count || i + count > words.size()) return {};
-			if (op == 71 && count >= 4 && words[i + 2] == 34) decorations[words[i + 1]].m_Set = words[i + 3];
-			if (op == 71 && count >= 4 && words[i + 2] == 33) decorations[words[i + 1]].m_Binding = words[i + 3];
-			if (op == 27 && count >= 3) sampledImages.insert(words[i + 1]);
-			if (op == 32 && count >= 4) pointers[words[i + 1]] = words[i + 3];
-			if (op == 59 && count >= 4) variables[words[i + 2]] = words[i + 1];
+			if (!count || i + count > words.size())
+			{
+				return {};
+			}
+			if (op == 71 && count >= 4 && words[i + 2] == 34)
+			{
+				decorations[words[i + 1]].m_Set = words[i + 3];
+			}
+			if (op == 71 && count >= 4 && words[i + 2] == 33)
+			{
+				decorations[words[i + 1]].m_Binding = words[i + 3];
+			}
+			if (op == 27 && count >= 3)
+			{
+				sampledImages.insert(words[i + 1]);
+			}
+			if (op == 32 && count >= 4)
+			{
+				pointers[words[i + 1]] = words[i + 3];
+			}
+			if (op == 59 && count >= 4)
+			{
+				variables[words[i + 2]] = words[i + 1];
+			}
 			i += count;
 		}
 		std::vector<Descriptor> result;
 		for (const auto& [id, decoration] : decorations)
 		{
-			if (decoration.m_Set == ~0u || decoration.m_Binding == ~0u) continue;
+			if (decoration.m_Set == ~0u || decoration.m_Binding == ~0u)
+			{
+				continue;
+			}
 			Descriptor d = decoration;
 			auto variable = variables.find(id);
 			if (variable != variables.end())
@@ -66,14 +93,23 @@ namespace
 
 	bool HasColumnMajorMatrix(const std::vector<u8>& blob)
 	{
-		if (blob.size() < 20 || blob.size() % 4 != 0) return false;
+		if (blob.size() < 20 || blob.size() % 4 != 0)
+		{
+			return false;
+		}
 		std::vector<unsigned> words(blob.size() / 4);
 		std::memcpy(words.data(), blob.data(), blob.size());
 		for (size_t i = 5; i < words.size();)
 		{
 			const unsigned count = words[i] >> 16, op = words[i] & 0xffff;
-			if (!count || i + count > words.size()) return false;
-			if (op == 72 && count >= 4 && words[i + 3] == 5) return true; // OpMemberDecorate ColMajor
+			if (!count || i + count > words.size())
+			{
+				return false;
+			}
+			if (op == 72 && count >= 4 && words[i + 3] == 5)
+			{
+				return true; // OpMemberDecorate ColMajor
+			}
 			i += count;
 		}
 		return false;
@@ -82,14 +118,22 @@ namespace
 	bool HasDescriptor(const std::vector<Descriptor>& ds, unsigned set, unsigned binding, bool combined = false)
 	{
 		for (const Descriptor& d : ds)
-			if (d.m_Set == set && d.m_Binding == binding && d.m_Combined == combined) return true;
+		{
+			if (d.m_Set == set && d.m_Binding == binding && d.m_Combined == combined)
+			{
+				return true;
+			}
+		}
 		return false;
 	}
 } // namespace
 
 TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 {
-	if (!material::IsGlslangBuilt()) return;
+	if (!material::IsGlslangBuilt())
+	{
+		return;
+	}
 	const std::string directory = PRISMLAB_MATERIAL_TEST_DIRECTORY;
 	const std::string renderer = ReadText(directory + "/../../Render/MaterialProgram.cpp");
 	const std::string start = "const char* const MATERIAL_WRAPPER_HLSL = R\"(";
@@ -102,8 +146,10 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 	{
 		const std::string golden = ReadText(directory + "/Golden/" + name);
 		REQUIRE(!golden.empty());
-		for (const auto& stage : { std::pair{ "VSLit", "vs_6_0" }, std::pair{ "MaterialPS", "ps_6_0" },
-								   std::pair{ "VSDump", "vs_6_0" }, std::pair{ "DumpPS", "ps_6_0" } })
+		for (const auto& stage : { std::pair{ "VSLit", "vs_6_0" },
+								   std::pair{ "MaterialPS", "ps_6_0" },
+								   std::pair{ "VSDump", "vs_6_0" },
+								   std::pair{ "DumpPS", "ps_6_0" } })
 		{
 			material::ShaderRequest request;
 			request.m_Hlsl = golden + wrapper;
@@ -122,11 +168,16 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 			else if (request.m_EntryPoint == "MaterialPS")
 			{
 				CHECK(HasDescriptor(descriptors, 3, 1));
-				if (std::string(name) == "full_parameters.hlsl") CHECK(HasDescriptor(descriptors, 3, 0));
+				if (std::string(name) == "full_parameters.hlsl")
+				{
+					CHECK(HasDescriptor(descriptors, 3, 0));
+				}
 				else
 				{
 					for (unsigned binding = 0; binding != 4; ++binding)
+					{
 						CHECK(HasDescriptor(descriptors, 2, binding, true));
+					}
 				}
 			}
 		}

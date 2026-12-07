@@ -39,8 +39,8 @@ namespace
 	constexpr u32 DEFAULT_INSTANCE_COUNT = 100000;
 	constexpr u32 DEFAULT_REPEAT = 5;
 	constexpr u32 WORKER_COUNTS[] = { 0, 2, 4, 8, 16 };
-	constexpr u32 CHUNKS_PER_THREAD =
-		4; // flat loops: a few chunks per thread so one slow chunk does not stall the join
+	// flat loops: a few chunks per thread so one slow chunk does not stall the join
+	constexpr u32 CHUNKS_PER_THREAD = 4;
 	constexpr u32 MINIMUM_ITEMS_PER_JOB = 2048; // rows per chunk below which a job costs more than it saves
 	constexpr f32 STRESS_ASPECT = 960.0f / 540.0f;
 
@@ -140,8 +140,7 @@ namespace
 				{
 					const StressInstance& source = scene.m_SourceInstances[row];
 					const MeshHandle mesh = scene.m_Shapes[source.m_Shape];
-					const core::Sphere bounds = TransformSphere
-					(
+					const core::Sphere bounds = TransformSphere(
 						scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere,
 						source.m_WorldFromLocal
 					);
@@ -167,8 +166,7 @@ namespace
 		return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY && a.m_BoundsZ == b.m_BoundsZ &&
 			a.m_BoundsRadius == b.m_BoundsRadius && a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
 			a.m_MeshGeneration == b.m_MeshGeneration && a.m_Material == b.m_Material &&
-			std::memcmp
-			(
+			std::memcmp(
 				a.m_WorldFromLocal.data(),
 				b.m_WorldFromLocal.data(),
 				a.m_WorldFromLocal.size() * sizeof(core::Affine)
@@ -197,8 +195,7 @@ namespace
 		table.m_BoundsX.reserve(scene.m_SourceInstances.size());
 		for (const StressInstance& source : scene.m_SourceInstances)
 		{
-			AddInstance
-			(
+			AddInstance(
 				table,
 				scene.m_Meshes,
 				{ .m_Mesh = scene.m_Shapes[source.m_Shape],
@@ -243,8 +240,7 @@ int main(int argc, char** argv)
 	std::vector<DrawItem> scratchItems;
 	DrawList stream;
 	InstanceTable builtTable;
-	const f64 buildSerialMs = BestOf
-	(
+	const f64 buildSerialMs = BestOf(
 		repeat,
 		none,
 		[&]()
@@ -256,8 +252,7 @@ int main(int argc, char** argv)
 	{
 		Fail("serial table build");
 	}
-	const f64 cullSerialMs = BestOf
-	(
+	const f64 cullSerialMs = BestOf(
 		repeat,
 		none,
 		[&]()
@@ -265,8 +260,7 @@ int main(int argc, char** argv)
 			CullInstances(scene.m_Instances, view, referenceRows);
 		}
 	);
-	const f64 itemsSerialMs = BestOf
-	(
+	const f64 itemsSerialMs = BestOf(
 		repeat,
 		none,
 		[&]()
@@ -274,8 +268,7 @@ int main(int argc, char** argv)
 			BuildDrawItems(scene.m_Instances, scene.m_Materials, view, referenceRows, pristineItems);
 		}
 	);
-	const f64 sortSerialMs = BestOf
-	(
+	const f64 sortSerialMs = BestOf(
 		repeat,
 		[&]()
 		{
@@ -287,8 +280,7 @@ int main(int argc, char** argv)
 		}
 	);
 	referenceSorted = items;
-	const f64 streamSerialMs = BestOf
-	(
+	const f64 streamSerialMs = BestOf(
 		repeat,
 		none,
 		[&]()
@@ -319,14 +311,12 @@ int main(int argc, char** argv)
 	{
 		jobs::JobSystem jobSystem(workers);
 		// The floor of one ParallelFor call: one tiny chunk per thread, no work in it.
-		const f64 emptyMs = BestOf
-		(
+		const f64 emptyMs = BestOf(
 			repeat * 20,
 			none,
 			[&]()
 			{
-				jobs::ParallelFor
-				(
+				jobs::ParallelFor(
 					jobSystem,
 					"render.empty",
 					jobs::ThreadCount(jobSystem),
@@ -339,8 +329,7 @@ int main(int argc, char** argv)
 		);
 		FrameScratch cullScratch;
 		std::vector<u32> rows;
-		const f64 cullMs = BestOf
-		(
+		const f64 cullMs = BestOf(
 			repeat,
 			none,
 			[&]()
@@ -353,8 +342,7 @@ int main(int argc, char** argv)
 			Fail("parallel cull");
 		}
 		std::vector<DrawItem> parallelItems;
-		const f64 itemsMs = BestOf
-		(
+		const f64 itemsMs = BestOf(
 			repeat,
 			none,
 			[&]()
@@ -375,8 +363,7 @@ int main(int argc, char** argv)
 			Fail("parallel items");
 		}
 		FrameScratch sortScratch;
-		const f64 sortMs = BestOf
-		(
+		const f64 sortMs = BestOf(
 			repeat,
 			[&]()
 			{
@@ -393,8 +380,7 @@ int main(int argc, char** argv)
 		}
 		// The whole frame: parallel cull, items and sort; the stream stays the library's serial function.
 		DrawList parallelStream;
-		const f64 frameMs = BestOf
-		(
+		const f64 frameMs = BestOf(
 			repeat,
 			none,
 			[&]()
@@ -410,8 +396,7 @@ int main(int argc, char** argv)
 			Fail("parallel frame stream");
 		}
 		InstanceTable filled;
-		const f64 fillMs = BestOf
-		(
+		const f64 fillMs = BestOf(
 			repeat,
 			[&]()
 			{

@@ -19,8 +19,8 @@ namespace core
 
 	struct StringPool
 	{
-		char* m_Characters =
-			nullptr;  // byte 0 is a NUL so offset 0 is the empty string; then [u32 length][text][NUL] per string
+		// byte 0 is a NUL so offset 0 is the empty string; then [u32 length][text][NUL] per string
+		char* m_Characters = nullptr;
 		u32 m_UsedCharacterCount = 0;
 		u32 m_CharacterCapacity = 0;
 		u32* m_Slots = nullptr;  // open-addressing table of offsets into chars (0 = empty slot)

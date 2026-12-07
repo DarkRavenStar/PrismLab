@@ -13,8 +13,8 @@ namespace render
 	{
 		constexpr f32 MIN_CLIP_W = 1e-6f;  // a corner closer to the camera plane than this cannot be projected
 		constexpr u32 BOX_CORNER_COUNT = 8;
-		constexpr u32 HIZ_ROWS_PER_JOB =
-			32;  // rows one job reduces (a few thousand texels: well above the cost of a job)
+		// rows one job reduces (a few thousand texels: well above the cost of a job)
+		constexpr u32 HIZ_ROWS_PER_JOB = 32;
 	}  // namespace
 
 	u32 HizLevelExtent(u32 fullSize, u32 level)

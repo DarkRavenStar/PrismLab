@@ -181,8 +181,7 @@ namespace render
 			return false;
 		}
 		ktxTexture2* ktx = nullptr;
-		const ktx_error_code_e created = ktxTexture2_CreateFromMemory
-		(
+		const ktx_error_code_e created = ktxTexture2_CreateFromMemory(
 			bytes,
 			static_cast<ktx_size_t>(size),
 			KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT,
@@ -344,8 +343,7 @@ namespace render
 		{
 			return prepared;
 		}
-		const TextureFormat format =
-			ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
+		const TextureFormat format = ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
 		if (IsBlockCompressed(format) &&
 			LoadOrCompressTexture
 			(

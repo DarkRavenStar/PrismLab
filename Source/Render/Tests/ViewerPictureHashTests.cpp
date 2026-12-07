@@ -123,8 +123,7 @@ TEST_CASE("EveryBloomSettingChangesThePictureHash")
 	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Intensity += 0.01f; }));
 	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Scatter -= 0.05f; }));
 	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_LevelCount -= 1; }));
-	CHECK(IsSeen
-	(
+	CHECK(IsSeen(
 		[](HashedViewer& hashed, ViewerCamera&)
 		{
 			ViewerBloomSettings softer = hashed.m_Viewer.m_Bloom;
@@ -137,7 +136,15 @@ TEST_CASE("EveryBloomSettingChangesThePictureHash")
 TEST_CASE("BloomSettingsAreClampedToWhatTheShadersHandle")
 {
 	ModelViewer viewer;
-	ViewerSetBloom(viewer, { .m_IsEnabled = true, .m_Threshold = -3.0f, .m_Knee = 0.0f, .m_Intensity = 1e9f, .m_Scatter = 7.0f, .m_LevelCount = 99 });
+	ViewerSetBloom(
+		viewer,
+		{ .m_IsEnabled = true,
+		  .m_Threshold = -3.0f,
+		  .m_Knee = 0.0f,
+		  .m_Intensity = 1e9f,
+		  .m_Scatter = 7.0f,
+		  .m_LevelCount = 99 }
+	);
 	CHECK(viewer.m_Bloom.m_Threshold == 0.0f);
 	CHECK(viewer.m_Bloom.m_Knee > 0.0f); // the soft threshold divides by the knee
 	CHECK(viewer.m_Bloom.m_Intensity < 10.0f);
@@ -161,8 +168,7 @@ TEST_CASE("BloomLevelsHalveUntilTheSmallestKeepsEightTexels")
 
 TEST_CASE("SceneAndEnvironmentChangesChangeThePictureHash")
 {
-	CHECK(IsSeen
-	(
+	CHECK(IsSeen(
 		[](HashedViewer& hashed, ViewerCamera&)
 		{
 			// Hiding a draw: the editor sends the worlds again.
@@ -181,29 +187,25 @@ TEST_CASE("SceneAndEnvironmentChangesChangeThePictureHash")
 
 TEST_CASE("LightAndShadowChangesChangeThePictureHash")
 {
-	CHECK(IsSeen
-	(
+	CHECK(IsSeen(
 		[](HashedViewer& hashed, ViewerCamera&)
 		{
 			ViewerRemoveLight(hashed.m_Viewer, hashed.m_Lights[1]);
 		}
 	));
-	CHECK(IsSeen
-	(
+	CHECK(IsSeen(
 		[](HashedViewer& hashed, ViewerCamera&)
 		{
 			FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[0])->m_Direction = { 1.0f, 0.0f, 0.0f };
 		}
 	));
-	CHECK(IsSeen
-	(
+	CHECK(IsSeen(
 		[](HashedViewer& hashed, ViewerCamera&)
 		{
 			FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[0])->m_CastsShadow = false;
 		}
 	));
-	CHECK(IsSeen
-	(
+	CHECK(IsSeen(
 		[](HashedViewer& hashed, ViewerCamera&)
 		{
 			FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[1])->m_Color[2] = 0.25f;
@@ -226,8 +228,7 @@ TEST_CASE("GraphMaterialChangesChangeThePictureHash")
 		viewer.m_GraphPipelines.m_PipelineBothSides = { .m_Index = 2, .m_Generation = 1 };
 		viewer.m_GraphPipelines.m_BlobHash = 1;
 	};
-	CHECK(IsSeen
-	(
+	CHECK(IsSeen(
 		[&](HashedViewer& hashed, ViewerCamera&)
 		{
 			ViewerUseGraphMaterial(hashed.m_Viewer, true);
@@ -236,8 +237,7 @@ TEST_CASE("GraphMaterialChangesChangeThePictureHash")
 	));
 	CHECK(IsSeen([&](HashedViewer& hashed, ViewerCamera&) { buildPipelines(hashed.m_Viewer); }));
 	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_GraphPipelines.m_BlobHash = 2; }));
-	CHECK(IsSeen
-	(
+	CHECK(IsSeen(
 		[](HashedViewer& hashed, ViewerCamera&)
 		{
 			ViewerSetGraphParameter(hashed.m_Viewer, 0, { 0.0f, 0.5f, 0.25f, 1.0f });

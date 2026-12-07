@@ -65,7 +65,8 @@ namespace render
 
 	// THE choice: the TextureFormat (RenderFormat.h) of one image on one device. Order: BC where the device has it (desktop), else ASTC (mobile),
 	// else RGBA8. The sRGB variant (RGBA8_SRGB, BC7_SRGB, ASTC_4X4_SRGB) applies to COLOR only. NORMAL -> BC5 or ASTC; SINGLE_CHANNEL -> BC4 or ASTC; the rest -> BC7 or ASTC.
-	TextureFormat ChooseTextureFormat(
+	TextureFormat ChooseTextureFormat
+	(
 		const TextureCodecSupport& support,
 		TextureRole role,
 		bool isSrgb,
@@ -121,7 +122,8 @@ namespace render
 	constexpr u32 BLOCK_ROWS_PER_JOB = 32; // block rows per job: 128 texel rows of one level
 
 	// Mip chain + compression of every level. `rgba` is width x height x 4 bytes. false = unsupported size or an encoder error.
-	bool CompressTexture(
+	bool CompressTexture
+	(
 		const u8* rgba,
 		u32 width,
 		u32 height,

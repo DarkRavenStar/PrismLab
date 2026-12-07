@@ -137,10 +137,8 @@ TEST_CASE("MsdfAtlasHoldsInsideAndOutsideOfAStem")
 	const u32 centreY = capitalI->m_AtlasY + capitalI->m_AtlasHeight / 2;
 	CHECK(MedianOfTexel(atlas, centreX, centreY) > 0.5f);
 	CHECK(MedianOfTexel(atlas, capitalI->m_AtlasX, capitalI->m_AtlasY) < 0.5f);
-	CHECK
-	(
-		MedianOfTexel
-		(
+	CHECK(
+		MedianOfTexel(
 			atlas,
 			capitalI->m_AtlasX + capitalI->m_AtlasWidth - 1u,
 			capitalI->m_AtlasY + capitalI->m_AtlasHeight - 1u
@@ -165,8 +163,7 @@ TEST_CASE("MsdfAtlasGlyphCellsAreInsideAndSeparate")
 	for (size_t i = 0; i < atlas.m_Glyphs.size(); ++i)
 	{
 		const ui::GlyphRecord& a = atlas.m_Glyphs[i];
-		CHECK
-		(
+		CHECK(
 			(static_cast<u32>(a.m_AtlasX + a.m_AtlasWidth) <= atlas.m_Width &&
 			 static_cast<u32>(a.m_AtlasY + a.m_AtlasHeight) <= atlas.m_Height)
 		);
@@ -258,8 +255,7 @@ TEST_CASE("MsdfAtlasHoldsBothRangesInAnyOrder")
 	for (const ui::GlyphOutlineBackend backend :
 		 { ui::GlyphOutlineBackend::FREETYPE, ui::GlyphOutlineBackend::STB_TRUETYPE })
 	{
-		const ui::FontSettings settings
-		{
+		const ui::FontSettings settings{
 			.m_OutlineBackend = backend,
 			.m_FirstCodepoint = 'A',
 			.m_LastCodepoint = 'B',
@@ -460,8 +456,7 @@ TEST_CASE("FreeTypeAndStbGiveTheSameAtlas")
 	REQUIRE(ui::BuildMsdfAtlas(font.data(), font.size(), freeTypeSettings, nullptr, freeType, core::HeapAllocator()));
 	REQUIRE(ui::BuildMsdfAtlas(font.data(), font.size(), stbSettings, nullptr, stb, core::HeapAllocator()));
 	REQUIRE(freeType.m_Glyphs.size() == stb.m_Glyphs.size());
-	CHECK
-	(
+	CHECK(
 		(std::fabs(freeType.m_AscentEm - stb.m_AscentEm) < 1e-4f &&
 		 std::fabs(freeType.m_DescentEm - stb.m_DescentEm) < 1e-4f)
 	);
@@ -482,8 +477,8 @@ TEST_CASE("FreeTypeAndStbGiveTheSameAtlas")
 	}
 	CHECK(largestAdvanceDifference < 1e-4f); // advances are integers in font units for both
 	CHECK(largestCellDifference <= 1); // boxes differ by at most a font unit, which can move a cell by one texel
-	CHECK((freeType.m_Kerning.size() == stb.m_Kerning.size() && !freeType.m_Kerning.empty())
-	); // kerning (kern and GPOS pairs) is read by stb_truetype for both
+	// kerning (kern and GPOS pairs) is read by stb_truetype for both
+	CHECK((freeType.m_Kerning.size() == stb.m_Kerning.size() && !freeType.m_Kerning.empty()));
 	std::printf
 	(
 		"FreeType vs stb_truetype: %zu glyphs, largest cell difference %u texel, largest advance difference %.6f em, %zu kerning pairs\n",
@@ -532,8 +527,7 @@ TEST_CASE("FreeTypeReadsTheFontThroughThePassedAllocator")
 	CHECK(stats.m_AllocationCount > 100); // the library, the face and every glyph load went through our allocator
 	CHECK(stats.m_LiveCount == 0); // and all of it was freed before the call returned
 	CHECK(core::CheckGuards(tracker) == 0);
-	std::printf
-	(
+	std::printf(
 		"FreeType through the tracking allocator: %llu allocations, peak %llu bytes\n",
 		static_cast<unsigned long long>(stats.m_AllocationCount),
 		static_cast<unsigned long long>(stats.m_PeakBytes)

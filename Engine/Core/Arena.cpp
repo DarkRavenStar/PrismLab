@@ -220,4 +220,4 @@ namespace core
 	{
 		return Allocator{ .m_Context = &arena, .m_Functions = &ARENA_FUNCTIONS };
 	}
-}  // namespace core
+} // namespace core

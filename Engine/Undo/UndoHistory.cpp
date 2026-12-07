@@ -169,8 +169,7 @@ namespace undo
 
 		bool HasOwnApply(std::span<const UndoChange> changes)
 		{
-			return std::any_of
-			(
+			return std::any_of(
 				changes.begin(),
 				changes.end(),
 				[](const UndoChange& change)
@@ -398,8 +397,7 @@ namespace undo
 				change.m_NewSize = saved.m_NewSize;
 				if (saved.m_NewSize > 0)
 				{
-					std::memcpy
-					(
+					std::memcpy(
 						history.m_Bytes.data() + saved.m_NewBegin,
 						history.m_ReopenedBytes.data() + saved.m_SavedBegin,
 						saved.m_NewSize
@@ -570,8 +568,8 @@ namespace undo
 		{
 			const u32 current = history.m_Current;
 			const UndoStep& row = history.m_Steps[current];
-			return current != ROOT_STEP && row.m_CoalesceKey != NO_COALESCE_KEY && current + 1 == history.m_Steps.size() &&
-				row.m_FirstChild == NO_STEP && history.m_Saved != current;
+			return current != ROOT_STEP && row.m_CoalesceKey != NO_COALESCE_KEY &&
+				current + 1 == history.m_Steps.size() && row.m_FirstChild == NO_STEP && history.m_Saved != current;
 		}
 
 		// A byte patch of one row or object. A change of a whole table replaces it, like text of another length.
@@ -623,7 +621,8 @@ namespace undo
 					const u32 offset = change.m_Offset + position;
 					const auto isWriteOfByte = [&change, offset](const UndoChange& other)
 					{
-						return IsPatchOfOneTarget(other) && WritesSameTarget(change, other) && CoversByte(other, offset);
+						return IsPatchOfOneTarget(other) && WritesSameTarget(change, other) &&
+							CoversByte(other, offset);
 					};
 
 					const std::span<const UndoChange> earlier = changes.first(index);
@@ -730,7 +729,7 @@ namespace undo
 				{
 					kept = isCurrent ? kept : withChild;
 					u32& link = lastKept == NO_STEP ? history.m_Steps[parent].m_FirstChild
-						: history.m_Steps[lastKept].m_NextSibling;
+													: history.m_Steps[lastKept].m_NextSibling;
 					link = child;
 					history.m_Steps[child].m_NextSibling = NO_STEP;
 					lastKept = child;
@@ -877,7 +876,8 @@ namespace undo
 		// one quarter of the packed history, so small edits do not rebuild the arena on every keystroke.
 		const u64 packedBytes = subtrees[ROOT_STEP].m_ByteCount;
 		const u64 holeBytes = held.m_ByteCount - packedBytes;
-		const bool hasHolesToPack = held.m_ByteCount > history.m_ByteLimit &&
+		const bool hasHolesToPack =
+			held.m_ByteCount > history.m_ByteLimit &&
 			holeBytes > packedBytes / BYTE_PRUNE_SLACK_DIVISOR;
 		if (keptCount == stepCount && !hasHolesToPack)
 		{
@@ -1333,8 +1333,7 @@ namespace undo
 	UndoError JumpToTime(UndoHistory& history, std::span<const DomainBinding> bindings, u64 timeMs)
 	{
 		// Steps are in creation order, so their times only grow: binary search for the last one at or before timeMs.
-		const auto after = std::upper_bound
-		(
+		const auto after = std::upper_bound(
 			history.m_Steps.begin(),
 			history.m_Steps.end(),
 			timeMs,
@@ -1388,8 +1387,7 @@ namespace undo
 	u32 FindStepById(const UndoHistory& history, u32 id)
 	{
 		// Rows are in creation order and ids rise with them.
-		const auto found = std::lower_bound
-		(
+		const auto found = std::lower_bound(
 			history.m_Steps.begin(),
 			history.m_Steps.end(),
 			id,
@@ -1400,7 +1398,7 @@ namespace undo
 		);
 		return found != history.m_Steps.end() && found->m_Id == id
 			? static_cast<u32>(found - history.m_Steps.begin())
-			: NO_STEP;
+																   : NO_STEP;
 	}
 
 	u32 ChildCount(const UndoHistory& history, u32 step)

@@ -44,8 +44,7 @@ namespace
 
 	TestContext MakeTestContext(SelfTest& test, Workspace& workspace, ImGuiIO& io)
 	{
-		return TestContext
-		{
+		return TestContext{
 			.m_Workspace = workspace,
 			.m_Io = io,
 			.m_Case = test.m_Case,
@@ -57,8 +56,7 @@ namespace
 
 	ui::Vec2 ToScreen(const TestContext& context, ui::Vec2 world)
 	{
-		return ui::WorldToScreen
-		(
+		return ui::WorldToScreen(
 			context.m_Workspace.m_Canvas.m_View,
 			context.m_Workspace.m_Canvas.m_ScreenOrigin,
 			world
@@ -466,8 +464,7 @@ namespace
 		// An accepted link would replace the one into Volume and leave the count: the two ends are looked at too.
 		const ui::GraphView view = context.m_Workspace.m_Document->View();
 		const u32 volume = view.m_Nodes[SCENE_OUTPUT_NODE].m_FirstSocket + 1;
-		const bool isValueLinked = std::any_of
-		(
+		const bool isValueLinked = std::any_of(
 			view.m_Links.begin(),
 			view.m_Links.end(),
 			[&](const ui::LinkRow& link)
@@ -868,13 +865,14 @@ namespace
 			context.m_Case.m_NodeCount = NodeCount(context);
 			context.m_Case.m_LinkCount = document.View().m_Frames.size();
 			context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
-			context.m_Case.m_IsStartRight =
-				(document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0;
+			context.m_Case.m_IsStartRight = (document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0;
 			if constexpr (COMMAND == ContextCommand::DELETE_AND_RECONNECT)
 			{
 				const ui::GraphView view = document.View();
 				context.m_Case.m_IsStartRight = document.Connect(
-					view.m_Nodes[SCENE_MIX_NODE].m_FirstSocket, InputSocket(context, SCENE_PRINCIPLED_NODE, 0));
+					view.m_Nodes[SCENE_MIX_NODE].m_FirstSocket,
+					InputSocket(context, SCENE_PRINCIPLED_NODE, 0)
+				);
 				context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
 			}
 			context.m_Case.m_Node = ui::INVALID_INDEX;
@@ -893,7 +891,7 @@ namespace
 				}
 			}
 			if constexpr (COMMAND == ContextCommand::COPY || COMMAND == ContextCommand::CUT ||
-				COMMAND == ContextCommand::PASTE)
+						  COMMAND == ContextCommand::PASTE)
 			{
 				const char* clipboard = ImGui::GetClipboardText();
 				g_SavedClipboard = clipboard != nullptr ? clipboard : "";
@@ -977,7 +975,14 @@ namespace
 				DocumentFile copied;
 				std::string error;
 				hasEffect = hasEffect && clipboard != nullptr && workspace.m_Engine.m_Registry != nullptr &&
-					ReadClipboardText(*workspace.m_Engine.m_Registry, clipboard, ClipboardType(document), copied, &error) &&
+					ReadClipboardText
+					(
+								*workspace.m_Engine.m_Registry,
+								clipboard,
+								ClipboardType(document),
+								copied,
+								&error
+					) &&
 					copied.m_Nodes.size() == 1;
 			}
 			if constexpr (COMMAND == ContextCommand::DELETE_AND_RECONNECT)
@@ -989,18 +994,23 @@ namespace
 					const ui::GraphView view = document.View();
 					const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE - 1, 0);
 					const u32 source = view.m_Nodes[4].m_FirstSocket;
-					hasEffect = std::any_of(view.m_Links.begin(), view.m_Links.end(),
+					hasEffect = std::any_of(
+						view.m_Links.begin(),
+						view.m_Links.end(),
 						[source, destination](const ui::LinkRow& link)
 						{
 							return link.m_FromSocket == source && link.m_ToSocket == destination;
-						});
+						}
+					);
 				}
 			}
 		}
 		if constexpr (COMMAND != ContextCommand::COPY && COMMAND != ContextCommand::PREVIEW)
 		{
-			if ((hasEffect || (COMMAND == ContextCommand::DELETE_AND_RECONNECT &&
-				NodeCount(context) + 1 == context.m_Case.m_NodeCount)) && document.CanUndo())
+			if ((hasEffect ||
+				 (COMMAND == ContextCommand::DELETE_AND_RECONNECT &&
+				  NodeCount(context) + 1 == context.m_Case.m_NodeCount)) &&
+				document.CanUndo())
 			{
 				document.Undo();
 			}
@@ -1018,7 +1028,7 @@ namespace
 			hasEffect = hasEffect && context.m_Case.m_IsStartRight;
 		}
 		if constexpr (COMMAND == ContextCommand::COPY || COMMAND == ContextCommand::CUT ||
-			COMMAND == ContextCommand::PASTE)
+					  COMMAND == ContextCommand::PASTE)
 		{
 			ImGui::SetClipboardText(g_SavedClipboard.c_str());
 		}
@@ -1288,8 +1298,9 @@ namespace
 			}
 			else
 			{
-				const char* type = CASE == InspectorInputCase::INTEGER ? "Integer" :
-					CASE == InspectorInputCase::BOOLEAN ? "Boolean Math" : "Vector Math";
+				const char* type = CASE == InspectorInputCase::INTEGER ? "Integer"
+					: CASE == InspectorInputCase::BOOLEAN              ? "Boolean Math"
+																	   : "Vector Math";
 				context.m_Case.m_Node = workspace.m_Document->AddNode(FindNodeType(type), { 800.0f, 800.0f });
 			}
 			ImGui::SetWindowFocus("Inspector");
@@ -1300,7 +1311,7 @@ namespace
 			context.m_Case.m_Socket = InputSocket(context, context.m_Case.m_Node, 0);
 			const ui::SocketRow socket = workspace.m_Document->View().m_Sockets[context.m_Case.m_Socket];
 			if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
-				CASE == InspectorInputCase::VECTOR_Z)
+						  CASE == InspectorInputCase::VECTOR_Z)
 			{
 				context.m_Case.m_Value = socket.m_Vector[InspectorComponent<CASE>()];
 			}
@@ -1337,7 +1348,7 @@ namespace
 		const ui::SocketRow socket = document.View().m_Sockets[context.m_Case.m_Socket];
 		f32 value = socket.m_Value;
 		if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
-			CASE == InspectorInputCase::VECTOR_Z)
+					  CASE == InspectorInputCase::VECTOR_Z)
 		{
 			value = socket.m_Vector[InspectorComponent<CASE>()];
 		}
@@ -1349,7 +1360,7 @@ namespace
 		const ui::SocketRow restored = document.View().m_Sockets[context.m_Case.m_Socket];
 		f32 restoredValue = restored.m_Value;
 		if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
-			CASE == InspectorInputCase::VECTOR_Z)
+					  CASE == InspectorInputCase::VECTOR_Z)
 		{
 			restoredValue = restored.m_Vector[InspectorComponent<CASE>()];
 		}
@@ -1657,8 +1668,8 @@ namespace
 	{
 		return context.m_Case.m_IsStartRight &&
 			IsSelectionExactly(
-				context,
-				{ SCENE_MIX_NODE, SCENE_VALUE_NODE, SCENE_PRINCIPLED_NODE, SCENE_REROUTE_NODE }
+				   context,
+				   { SCENE_MIX_NODE, SCENE_VALUE_NODE, SCENE_PRINCIPLED_NODE, SCENE_REROUTE_NODE }
 			);
 	}
 
@@ -2012,11 +2023,10 @@ namespace
 		if (caseFrame == 0)
 		{
 			ChangeMixFactor(context);
-			MoveMouse
-			(
+			MoveMouse(
 				context,
 				context.m_Workspace.m_Canvas.m_ScreenOrigin +
-				ui::Vec2{ context.m_Workspace.m_Canvas.m_ScreenSize.x - 12.0f, 12.0f }
+					ui::Vec2{ context.m_Workspace.m_Canvas.m_ScreenSize.x - 12.0f, 12.0f }
 			);
 		}
 		if (caseFrame == 1)
@@ -2078,11 +2088,10 @@ namespace
 	{
 		if (caseFrame == 0)
 		{
-			MoveMouse
-			(
+			MoveMouse(
 				context,
 				context.m_Workspace.m_Canvas.m_ScreenOrigin +
-				ui::Vec2{ context.m_Workspace.m_Canvas.m_ScreenSize.x - 12.0f, 12.0f }
+					ui::Vec2{ context.m_Workspace.m_Canvas.m_ScreenSize.x - 12.0f, 12.0f }
 			);
 		}
 		if (caseFrame == 1)
@@ -2185,7 +2194,8 @@ namespace
 		const u32 depths[] = { 0, 1, 2, 1, 0 };
 		for (u32 index = 0; index < 5; ++index)
 		{
-			if (panel.m_RowRects[index].m_Node != expected[index] || panel.m_Tree.m_Lines[index].m_Depth != depths[index])
+			if (panel.m_RowRects[index].m_Node != expected[index] ||
+				panel.m_Tree.m_Lines[index].m_Depth != depths[index])
 			{
 				return false;
 			}
@@ -2283,7 +2293,8 @@ namespace
 		const bool isHidden = scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
 			!record.m_IsVisible && scene::CanUndo(panel.m_History);
 		const bool isUndone = OutlinerUndo(panel);
-		const bool isRestored = scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
+		const bool isRestored =
+			scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
 			record.m_IsVisible;
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
 		return isHidden && isUndone && isRestored;
@@ -2448,7 +2459,6 @@ namespace
 			before.m_Revision == document.Revision();
 	}
 
-
 	template <bool USE_SHIFT_Z>
 	void PreOutlinerRedoKey(TestContext& context, i32 caseFrame)
 	{
@@ -2459,7 +2469,8 @@ namespace
 				OutlinerUndo(context.m_Workspace.m_OutlinerPanel);
 			}
 			context.m_HistoryRouting.m_Revision = context.m_Workspace.m_Document->Revision();
-			context.m_Case.m_IsStartRight = OutlinerNameOf(context.m_Workspace.m_OutlinerPanel, context.m_Outliner.m_Leg) == "Leg";
+			context.m_Case.m_IsStartRight =
+				OutlinerNameOf(context.m_Workspace.m_OutlinerPanel, context.m_Outliner.m_Leg) == "Leg";
 		}
 		if (caseFrame == 2)
 		{
@@ -2644,7 +2655,7 @@ namespace
 		CUT,
 		COPY,
 		PASTE,
-		SHORTCUTS
+		SHORTCUTS,
 	};
 
 	template <PaletteCase CASE>
@@ -2763,7 +2774,9 @@ namespace
 			{
 				const ui::GraphView view = document.View();
 				context.m_Case.m_IsStartRight = document.Connect(
-					view.m_Nodes[SCENE_MIX_NODE].m_FirstSocket, InputSocket(context, SCENE_PRINCIPLED_NODE, 0));
+					view.m_Nodes[SCENE_MIX_NODE].m_FirstSocket,
+					InputSocket(context, SCENE_PRINCIPLED_NODE, 0)
+				);
 				context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
 			}
 			if constexpr (CASE == PaletteCase::PASTE)
@@ -2865,7 +2878,8 @@ namespace
 		}
 		if constexpr (CASE == PaletteCase::EARLIER || CASE == PaletteCase::LATER)
 		{
-			const u32 expectedStep = CASE == PaletteCase::EARLIER ? context.m_Case.m_Socket - 1 :
+			const u32 expectedStep =
+				CASE == PaletteCase::EARLIER ? context.m_Case.m_Socket - 1 :
 				context.m_Case.m_Socket + 1;
 			hasEffect = document.History()->m_Current == expectedStep;
 			MARK_UNUSED(document.JumpToStep(context.m_Case.m_Node));
@@ -2879,7 +2893,14 @@ namespace
 				DocumentFile copied;
 				std::string error;
 				hasEffect = hasEffect && clipboard != nullptr && workspace.m_Engine.m_Registry != nullptr &&
-					ReadClipboardText(*workspace.m_Engine.m_Registry, clipboard, ClipboardType(document), copied, &error) &&
+					ReadClipboardText
+					(
+								*workspace.m_Engine.m_Registry,
+								clipboard,
+								ClipboardType(document),
+								copied,
+								&error
+					) &&
 					copied.m_Nodes.size() == 1;
 			}
 			if constexpr (CASE == PaletteCase::DELETE_RECONNECT)
@@ -2891,11 +2912,14 @@ namespace
 					const ui::GraphView view = document.View();
 					const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE - 1, 0);
 					const u32 source = view.m_Nodes[4].m_FirstSocket;
-					hasEffect = std::any_of(view.m_Links.begin(), view.m_Links.end(),
+					hasEffect = std::any_of(
+						view.m_Links.begin(),
+						view.m_Links.end(),
 						[source, destination](const ui::LinkRow& link)
 						{
 							return link.m_FromSocket == source && link.m_ToSocket == destination;
-						});
+						}
+					);
 				}
 			}
 			if (document.CanUndo() && NodeCount(context) + 1 == context.m_Case.m_NodeCount)
@@ -2991,7 +3015,8 @@ namespace
 			SelectNodes(context, { SCENE_MIX_NODE });
 			if constexpr (CASE == PaletteCase::BYPASS)
 			{
-				context.m_Case.m_IsStartRight = (document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0;
+				context.m_Case.m_IsStartRight =
+					(document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0;
 			}
 			if constexpr (CASE == PaletteCase::UNDO || CASE == PaletteCase::REDO)
 			{
@@ -3111,37 +3136,61 @@ namespace
 	{
 		{ "model viewer: editing the model folder rescans the choices", 12, PreModelFolder, PostModelFolder },
 		{ "outliner: visibility toggles and undo restores it", 9, PreOutlinerVisibility, PostOutlinerVisibility },
-		{ "outliner toolbar: undo restores visibility", 9,
-		  PreOutlinerToolbar<OutlinerToolbarCase::UNDO>, PostOutlinerToolbar<OutlinerToolbarCase::UNDO> },
-		{ "outliner toolbar: redo reapplies visibility", 9,
-		  PreOutlinerToolbar<OutlinerToolbarCase::REDO>, PostOutlinerToolbar<OutlinerToolbarCase::REDO> },
-		{ "outliner toolbar: add creates a child", 9,
-		  PreOutlinerToolbar<OutlinerToolbarCase::ADD>, PostOutlinerToolbar<OutlinerToolbarCase::ADD> },
-		{ "outliner toolbar: delete removes the selected subtree", 9,
-		  PreOutlinerToolbar<OutlinerToolbarCase::DELETE_NODE>, PostOutlinerToolbar<OutlinerToolbarCase::DELETE_NODE> },
+		{ "outliner toolbar: undo restores visibility",
+		  9,
+		  PreOutlinerToolbar<OutlinerToolbarCase::UNDO>,
+		  PostOutlinerToolbar<OutlinerToolbarCase::UNDO> },
+		{ "outliner toolbar: redo reapplies visibility",
+		  9,
+		  PreOutlinerToolbar<OutlinerToolbarCase::REDO>,
+		  PostOutlinerToolbar<OutlinerToolbarCase::REDO> },
+		{ "outliner toolbar: add creates a child",
+		  9,
+		  PreOutlinerToolbar<OutlinerToolbarCase::ADD>,
+		  PostOutlinerToolbar<OutlinerToolbarCase::ADD> },
+		{ "outliner toolbar: delete removes the selected subtree",
+		  9,
+		  PreOutlinerToolbar<OutlinerToolbarCase::DELETE_NODE>,
+		  PostOutlinerToolbar<OutlinerToolbarCase::DELETE_NODE> },
 		{ "view menu: grid changes the canvas option", 11, PreViewGridMenu, PostViewGridMenu },
 		{ "main menu: undo", 11, PreMainMenuCommand<PaletteCase::UNDO>,
-		  PostMainMenuCommand<PaletteCase::UNDO> },
+			PostMainMenuCommand<PaletteCase::UNDO> },
 		{ "main menu: redo", 11, PreMainMenuCommand<PaletteCase::REDO>,
-		  PostMainMenuCommand<PaletteCase::REDO> },
-		{ "main menu: select all", 11, PreMainMenuCommand<PaletteCase::SELECT_ALL>,
+			PostMainMenuCommand<PaletteCase::REDO> },
+		{ "main menu: select all",
+		  11,
+		  PreMainMenuCommand<PaletteCase::SELECT_ALL>,
 		  PostMainMenuCommand<PaletteCase::SELECT_ALL> },
-		{ "main menu: delete", 11, PreMainMenuCommand<PaletteCase::DELETE_NODE>,
+		{ "main menu: delete",
+		  11,
+		  PreMainMenuCommand<PaletteCase::DELETE_NODE>,
 		  PostMainMenuCommand<PaletteCase::DELETE_NODE> },
-		{ "main menu: duplicate", 11, PreMainMenuCommand<PaletteCase::DUPLICATE>,
+		{ "main menu: duplicate",
+		  11,
+		  PreMainMenuCommand<PaletteCase::DUPLICATE>,
 		  PostMainMenuCommand<PaletteCase::DUPLICATE> },
 		{ "main menu: bypass", 11, PreMainMenuCommand<PaletteCase::BYPASS>,
-		  PostMainMenuCommand<PaletteCase::BYPASS> },
-		{ "main menu: frame selection", 11, PreMainMenuCommand<PaletteCase::FRAME>,
+		  	PostMainMenuCommand<PaletteCase::BYPASS> },
+		{ "main menu: frame selection",
+		  11,
+		  PreMainMenuCommand<PaletteCase::FRAME>,
 		  PostMainMenuCommand<PaletteCase::FRAME> },
-		{ "main menu: add node", 11, PreMainMenuCommand<PaletteCase::ADD_NODE>,
+		{ "main menu: add node",
+		  11,
+		  PreMainMenuCommand<PaletteCase::ADD_NODE>,
 		  PostMainMenuCommand<PaletteCase::ADD_NODE> },
-		{ "view menu: minimap changes the canvas option", 11,
-		  PreViewToggle<ViewToggle::MINIMAP>, PostViewToggle<ViewToggle::MINIMAP> },
-		{ "view menu: zoom controls and status changes the canvas option", 11,
-		  PreViewToggle<ViewToggle::OVERLAYS>, PostViewToggle<ViewToggle::OVERLAYS> },
-		{ "view menu: tooltips changes the workspace option", 11,
-		  PreViewToggle<ViewToggle::TOOLTIPS>, PostViewToggle<ViewToggle::TOOLTIPS> },
+		{ "view menu: minimap changes the canvas option",
+		  11,
+		  PreViewToggle<ViewToggle::MINIMAP>,
+		  PostViewToggle<ViewToggle::MINIMAP> },
+		{ "view menu: zoom controls and status changes the canvas option",
+		  11,
+		  PreViewToggle<ViewToggle::OVERLAYS>,
+		  PostViewToggle<ViewToggle::OVERLAYS> },
+		{ "view menu: tooltips changes the workspace option",
+		  11,
+		  PreViewToggle<ViewToggle::TOOLTIPS>,
+		  PostViewToggle<ViewToggle::TOOLTIPS> },
 		{ "wheel zooms at the cursor (the world point under it stays put)", 6, PreWheel, PostWheel },
 		{ "middle-drag pans by the mouse delta", 4 + DRAG_FRAMES, PrePan, PostPan },
 		{ "dragging a node moves it by the mouse delta, one undo step, undo restores",
@@ -3175,23 +3224,41 @@ namespace
 		{ "escape closes the context menu", 6, PreEscape, PostNoPopup },
 		{ "graph context menu: add node opens search", 14, PreContextAdd, PostContextAdd },
 		{ "escape closes the context search", 6, PreEscape, PostEscape },
-		{ "graph context menu: bypass", 14, PreContextCommand<ContextCommand::BYPASS>,
+		{ "graph context menu: bypass",
+		  14,
+		  PreContextCommand<ContextCommand::BYPASS>,
 		  PostContextCommand<ContextCommand::BYPASS> },
-		{ "graph context menu: frame selection", 14, PreContextCommand<ContextCommand::FRAME>,
+		{ "graph context menu: frame selection",
+		  14,
+		  PreContextCommand<ContextCommand::FRAME>,
 		  PostContextCommand<ContextCommand::FRAME> },
-		{ "graph context menu: preview", 14, PreContextCommand<ContextCommand::PREVIEW>,
+		{ "graph context menu: preview",
+		  14,
+		  PreContextCommand<ContextCommand::PREVIEW>,
 		  PostContextCommand<ContextCommand::PREVIEW> },
-		{ "graph context menu: cut", 14, PreContextCommand<ContextCommand::CUT>,
+		{ "graph context menu: cut",
+		  14,
+		  PreContextCommand<ContextCommand::CUT>,
 		  PostContextCommand<ContextCommand::CUT> },
-		{ "graph context menu: copy", 14, PreContextCommand<ContextCommand::COPY>,
+		{ "graph context menu: copy",
+		  14,
+		  PreContextCommand<ContextCommand::COPY>,
 		  PostContextCommand<ContextCommand::COPY> },
-		{ "graph context menu: paste", 14, PreContextCommand<ContextCommand::PASTE>,
+		{ "graph context menu: paste",
+		  14,
+		  PreContextCommand<ContextCommand::PASTE>,
 		  PostContextCommand<ContextCommand::PASTE> },
-		{ "graph context menu: duplicate", 14, PreContextCommand<ContextCommand::DUPLICATE>,
+		{ "graph context menu: duplicate",
+		  14,
+		  PreContextCommand<ContextCommand::DUPLICATE>,
 		  PostContextCommand<ContextCommand::DUPLICATE> },
-		{ "graph context menu: delete", 14, PreContextCommand<ContextCommand::DELETE_NODE>,
+		{ "graph context menu: delete",
+		  14,
+		  PreContextCommand<ContextCommand::DELETE_NODE>,
 		  PostContextCommand<ContextCommand::DELETE_NODE> },
-		{ "graph context menu: delete and reconnect", 14, PreContextCommand<ContextCommand::DELETE_AND_RECONNECT>,
+		{ "graph context menu: delete and reconnect",
+		  14,
+		  PreContextCommand<ContextCommand::DELETE_AND_RECONNECT>,
 		  PostContextCommand<ContextCommand::DELETE_AND_RECONNECT> },
 		{ "dragging a float field changes the value, not the node, as one undo step",
 		  4 + DRAG_FRAMES,
@@ -3208,17 +3275,29 @@ namespace
 		{ "clicking a bool field toggles it, undo restores", 10, PreBoolClick, PostBoolClick },
 		{ "Escape drops a typed value", TYPED_CASE_FRAMES, PreTypedEscape, PostTypedEscape },
 		{ "clicking a colour field opens the picker that changes the colour", 18, PreColorPick, PostColorPick },
-		{ "Inspector: edit float input", 20, PreInspectorInput<InspectorInputCase::FLOAT>,
+		{ "Inspector: edit float input",
+		  20,
+		  PreInspectorInput<InspectorInputCase::FLOAT>,
 		  PostInspectorInput<InspectorInputCase::FLOAT> },
-		{ "Inspector: edit integer input", 20, PreInspectorInput<InspectorInputCase::INTEGER>,
+		{ "Inspector: edit integer input",
+		  20,
+		  PreInspectorInput<InspectorInputCase::INTEGER>,
 		  PostInspectorInput<InspectorInputCase::INTEGER> },
-		{ "Inspector: edit boolean input", 20, PreInspectorInput<InspectorInputCase::BOOLEAN>,
+		{ "Inspector: edit boolean input",
+		  20,
+		  PreInspectorInput<InspectorInputCase::BOOLEAN>,
 		  PostInspectorInput<InspectorInputCase::BOOLEAN> },
-		{ "Inspector: edit vector X", 20, PreInspectorInput<InspectorInputCase::VECTOR_X>,
+		{ "Inspector: edit vector X",
+		  20,
+		  PreInspectorInput<InspectorInputCase::VECTOR_X>,
 		  PostInspectorInput<InspectorInputCase::VECTOR_X> },
-		{ "Inspector: edit vector Y", 20, PreInspectorInput<InspectorInputCase::VECTOR_Y>,
+		{ "Inspector: edit vector Y",
+		  20,
+		  PreInspectorInput<InspectorInputCase::VECTOR_Y>,
 		  PostInspectorInput<InspectorInputCase::VECTOR_Y> },
-		{ "Inspector: edit vector Z", 20, PreInspectorInput<InspectorInputCase::VECTOR_Z>,
+		{ "Inspector: edit vector Z",
+		  20,
+		  PreInspectorInput<InspectorInputCase::VECTOR_Z>,
 		  PostInspectorInput<InspectorInputCase::VECTOR_Z> },
 		{ "the Inspector's reset button restores the default, undo brings the value back",
 		  12,
@@ -3279,28 +3358,78 @@ namespace
 		{ "Ctrl+Z of a value edit selects the node that changed", 6, PreUndoValueSelection, PostUndoValueSelection },
 		{ "Ctrl+Z of an added node keeps the selection", 6, PreUndoAddedNodeSelection, PostUndoAddedNodeSelection },
 		{ "search: type a query and press Enter to add a node", 12, PreSearchAddNode, PostSearchAddNode },
-		{ "palette: type Toggle grid and press Enter to change the grid", 12, PrePaletteToggleGrid, PostPaletteToggleGrid },
+		{ "palette: type Toggle grid and press Enter to change the grid",
+		  12,
+		  PrePaletteToggleGrid,
+		  PostPaletteToggleGrid },
 		{ "palette: Edit: Undo", 12, PrePaletteCommand<PaletteCase::UNDO>, PostPaletteCommand<PaletteCase::UNDO> },
 		{ "palette: Edit: Redo", 12, PrePaletteCommand<PaletteCase::REDO>, PostPaletteCommand<PaletteCase::REDO> },
-		{ "palette: Select: All", 12, PrePaletteCommand<PaletteCase::SELECT_ALL>, PostPaletteCommand<PaletteCase::SELECT_ALL> },
-		{ "palette: Node: Delete selection", 12, PrePaletteCommand<PaletteCase::DELETE_NODE>, PostPaletteCommand<PaletteCase::DELETE_NODE> },
-		{ "palette: Node: Duplicate selection", 12, PrePaletteCommand<PaletteCase::DUPLICATE>, PostPaletteCommand<PaletteCase::DUPLICATE> },
-		{ "palette: Node: Bypass selection", 12, PrePaletteCommand<PaletteCase::BYPASS>, PostPaletteCommand<PaletteCase::BYPASS> },
-		{ "palette: Node: Frame selection", 12, PrePaletteCommand<PaletteCase::FRAME>, PostPaletteCommand<PaletteCase::FRAME> },
-		{ "palette: View: Toggle minimap", 12, PrePaletteCommand<PaletteCase::MINIMAP>, PostPaletteCommand<PaletteCase::MINIMAP> },
-		{ "palette: Help: Keyboard shortcuts", 12, PrePaletteCommand<PaletteCase::SHORTCUTS>, PostPaletteCommand<PaletteCase::SHORTCUTS> },
-		{ "palette: Node: Add node...", 12, PrePaletteCommand<PaletteCase::ADD_NODE>, PostPaletteCommand<PaletteCase::ADD_NODE> },
+		{ "palette: Select: All",
+		  12,
+		  PrePaletteCommand<PaletteCase::SELECT_ALL>,
+		  PostPaletteCommand<PaletteCase::SELECT_ALL> },
+		{ "palette: Node: Delete selection",
+		  12,
+		  PrePaletteCommand<PaletteCase::DELETE_NODE>,
+		  PostPaletteCommand<PaletteCase::DELETE_NODE> },
+		{ "palette: Node: Duplicate selection",
+		  12,
+		  PrePaletteCommand<PaletteCase::DUPLICATE>,
+		  PostPaletteCommand<PaletteCase::DUPLICATE> },
+		{ "palette: Node: Bypass selection",
+		  12,
+		  PrePaletteCommand<PaletteCase::BYPASS>,
+		  PostPaletteCommand<PaletteCase::BYPASS> },
+		{ "palette: Node: Frame selection",
+		  12,
+		  PrePaletteCommand<PaletteCase::FRAME>,
+		  PostPaletteCommand<PaletteCase::FRAME> },
+		{ "palette: View: Toggle minimap",
+		  12,
+		  PrePaletteCommand<PaletteCase::MINIMAP>,
+		  PostPaletteCommand<PaletteCase::MINIMAP> },
+		{ "palette: Help: Keyboard shortcuts",
+		  12,
+		  PrePaletteCommand<PaletteCase::SHORTCUTS>,
+		  PostPaletteCommand<PaletteCase::SHORTCUTS> },
+		{ "palette: Node: Add node...",
+		  12,
+		  PrePaletteCommand<PaletteCase::ADD_NODE>,
+		  PostPaletteCommand<PaletteCase::ADD_NODE> },
 		{ "escape closes the palette's node search", 6, PreEscape, PostEscape },
-		{ "palette: Edit: Earlier state", 12, PrePaletteCommand<PaletteCase::EARLIER>, PostPaletteCommand<PaletteCase::EARLIER> },
-		{ "palette: Edit: Later state", 12, PrePaletteCommand<PaletteCase::LATER>, PostPaletteCommand<PaletteCase::LATER> },
-		{ "palette: Node: Delete and reconnect", 12, PrePaletteCommand<PaletteCase::DELETE_RECONNECT>,
+		{ "palette: Edit: Earlier state",
+		  12,
+		  PrePaletteCommand<PaletteCase::EARLIER>,
+		  PostPaletteCommand<PaletteCase::EARLIER> },
+		{ "palette: Edit: Later state",
+		  12,
+		  PrePaletteCommand<PaletteCase::LATER>,
+		  PostPaletteCommand<PaletteCase::LATER> },
+		{ "palette: Node: Delete and reconnect",
+		  12,
+		  PrePaletteCommand<PaletteCase::DELETE_RECONNECT>,
 		  PostPaletteCommand<PaletteCase::DELETE_RECONNECT> },
 		{ "palette: Edit: Cut nodes", 12, PrePaletteCommand<PaletteCase::CUT>, PostPaletteCommand<PaletteCase::CUT> },
-		{ "palette: Edit: Copy nodes", 12, PrePaletteCommand<PaletteCase::COPY>, PostPaletteCommand<PaletteCase::COPY> },
-		{ "palette: Edit: Paste nodes", 12, PrePaletteCommand<PaletteCase::PASTE>, PostPaletteCommand<PaletteCase::PASTE> },
-		{ "graph: Alt+A clears selection", 7, PreGraphKey<GraphKeyCase::CLEAR_SELECTION>, PostGraphKey<GraphKeyCase::CLEAR_SELECTION> },
-		{ "graph: Delete removes the selected node", 7, PreGraphKey<GraphKeyCase::DELETE_NODE>, PostGraphKey<GraphKeyCase::DELETE_NODE> },
-		{ "graph: Ctrl+D duplicates the selected node", 7, PreGraphKey<GraphKeyCase::DUPLICATE>, PostGraphKey<GraphKeyCase::DUPLICATE> },
+		{ "palette: Edit: Copy nodes",
+		  12,
+		  PrePaletteCommand<PaletteCase::COPY>,
+		  PostPaletteCommand<PaletteCase::COPY> },
+		{ "palette: Edit: Paste nodes",
+		  12,
+		  PrePaletteCommand<PaletteCase::PASTE>,
+		  PostPaletteCommand<PaletteCase::PASTE> },
+		{ "graph: Alt+A clears selection",
+		  7,
+		  PreGraphKey<GraphKeyCase::CLEAR_SELECTION>,
+		  PostGraphKey<GraphKeyCase::CLEAR_SELECTION> },
+		{ "graph: Delete removes the selected node",
+		  7,
+		  PreGraphKey<GraphKeyCase::DELETE_NODE>,
+		  PostGraphKey<GraphKeyCase::DELETE_NODE> },
+		{ "graph: Ctrl+D duplicates the selected node",
+		  7,
+		  PreGraphKey<GraphKeyCase::DUPLICATE>,
+		  PostGraphKey<GraphKeyCase::DUPLICATE> },
 		{ "outliner: the scene is drawn as a tree", 4, PreOutlinerSetup, PostOutlinerSetup },
 		{ "outliner: clicking a row selects it", 6, PreOutlinerClick, PostOutlinerClick },
 		{ "outliner: ctrl-click adds a row to the selection", 6, PreOutlinerCtrlClick, PostOutlinerCtrlClick },

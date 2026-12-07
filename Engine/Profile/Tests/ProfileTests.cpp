@@ -144,8 +144,7 @@ TEST_CASE("ProfileSummarizesOnlyWholeZonesWhileThreadsRecord")
 	std::vector<std::thread> recorders;
 	for (u32 i = 0; i < RECORDING_THREAD_COUNT; ++i)
 	{
-		recorders.emplace_back
-		(
+		recorders.emplace_back(
 			[&finishedCount]
 			{
 				for (u32 zone = 0; zone < CAPACITY / RECORDING_THREAD_COUNT; ++zone)
@@ -187,8 +186,7 @@ TEST_CASE("ProfileEndsWhileOtherThreadsRecord")
 	std::vector<std::thread> recorders;
 	for (u32 i = 0; i < RECORDING_THREAD_COUNT; ++i)
 	{
-		recorders.emplace_back
-		(
+		recorders.emplace_back(
 			[&shouldStop, &recordedCount]
 			{
 				while (!shouldStop.load(std::memory_order_relaxed))

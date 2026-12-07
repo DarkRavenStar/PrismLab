@@ -24,8 +24,7 @@ namespace material::bench
 		};
 		auto linkSockets = [&](graph::NodeHandle a, u32 out, graph::NodeHandle b, u32 in)
 		{
-			graph::AddLink
-			(
+			graph::AddLink(
 				g,
 				graph::FindSocket(g, a, graph::Direction::OUTPUT, out),
 				graph::FindSocket(g, b, graph::Direction::INPUT, in),

@@ -120,12 +120,13 @@ namespace editor
 			}
 			case TourCommand::CONNECT:
 			{
-				const u32 from = FindSocket(document, TourNodeViewIndex(run, document, step.m_Node), step.m_Output, false);
-				const u32 to = FindSocket(document, TourNodeViewIndex(run, document, step.m_ToNode), step.m_Input, true);
+				const u32 from =
+					FindSocket(document, TourNodeViewIndex(run, document, step.m_Node), step.m_Output, false);
+				const u32 to =
+					FindSocket(document, TourNodeViewIndex(run, document, step.m_ToNode), step.m_Input, true);
 				if (from == NO_TOUR_INDEX || to == NO_TOUR_INDEX)
 				{
-					return Fail
-					(
+					return Fail(
 						run,
 						"no socket '%s' to connect",
 						from == NO_TOUR_INDEX ? step.m_Output.c_str() : step.m_Input.c_str()
@@ -136,7 +137,8 @@ namespace editor
 			}
 			case TourCommand::SET_VALUE:
 			{
-				const u32 socket = FindSocket(document, TourNodeViewIndex(run, document, step.m_Node), step.m_Input, true);
+				const u32 socket =
+					FindSocket(document, TourNodeViewIndex(run, document, step.m_Node), step.m_Input, true);
 				if (socket == NO_TOUR_INDEX)
 				{
 					return Fail(run, "no input '%s'", step.m_Input.c_str());
@@ -152,8 +154,7 @@ namespace editor
 				{
 					return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
 				}
-				document.MoveSelection
-				(
+				document.MoveSelection(
 					std::span<const u32>(&node, 1),
 					{},
 					ui::Vec2{ step.m_Position[0], step.m_Position[1] }

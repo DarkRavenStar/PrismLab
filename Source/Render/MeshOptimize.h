@@ -24,19 +24,17 @@ namespace render
 {
 	constexpr u32 MAX_MESH_LODS = 8;
 	constexpr u32 VERTEX_CACHE_ANALYSIS_SIZE = 16; // the FIFO size meshoptimizer's ACMR figure is quoted for
-	constexpr f32 LOD_MAX_ERROR_PIXELS =
-		1.0f; // a level is used while its simplification error stays under this many pixels
+	// a level is used while its simplification error stays under this many pixels
+	constexpr f32 LOD_MAX_ERROR_PIXELS = 1.0f;
 
 	META_STRUCT(inspect)
 	struct MeshOptimizeOptions
 	{
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			tooltip = "Reorder triangles for the GPU post-transform vertex cache (meshopt_optimizeVertexCache)"
 		)
 		bool m_IsCacheOptimized = true;
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			tooltip =
 				"Reorder vertices in the order they are first used, so the vertex fetch reads linearly (meshopt_optimizeVertexFetchRemap)"
 		)

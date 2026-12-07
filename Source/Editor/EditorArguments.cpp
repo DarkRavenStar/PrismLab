@@ -23,7 +23,7 @@ namespace editor_host
 	{
 		const reflect::CommandLineTarget targets[] =
 		{
-		    { "app", "editor::AppOptions", &storage },
+			{ "app", "editor::AppOptions", &storage },
 		};
 		const reflect::CommandLineAlias aliases[] =
 		{
@@ -73,20 +73,24 @@ namespace editor_host
 		options.m_ScreenshotPath = storage.m_ScreenshotPath.empty() ? nullptr : storage.m_ScreenshotPath.c_str();
 		options.m_SelfTestFramePrefix =
 			storage.m_SelfTestFramePrefix.empty() ? nullptr : storage.m_SelfTestFramePrefix.c_str();
-		if (options.m_SelfTestFramePrefix && (!storage.m_IsSelfTest || storage.m_IsSmokeRun ||
-			!storage.m_ScreenshotPath.empty() || !storage.m_TourPath.empty() || !storage.m_TourFramePrefix.empty() ||
-			!storage.m_DemoName.empty()))
+		if (options.m_SelfTestFramePrefix &&
+			(!storage.m_IsSelfTest || storage.m_IsSmokeRun || !storage.m_ScreenshotPath.empty() ||
+			 !storage.m_TourPath.empty() || !storage.m_TourFramePrefix.empty() || !storage.m_DemoName.empty()))
 		{
 			std::fprintf(stderr, "prismlab_editor: --selftest-frames requires --selftest and no other scripted mode\n");
 			*exitCode = 2;
 			return false;
 		}
 		options.m_TourFramePrefix = storage.m_TourFramePrefix.empty() ? nullptr : storage.m_TourFramePrefix.c_str();
-		if (options.m_TourFramePrefix && (storage.m_TourPath.empty() || storage.m_IsSelfTest ||
-			storage.m_IsSmokeRun || !storage.m_ScreenshotPath.empty() || storage.m_TourStepCount != 0 ||
-			!storage.m_DemoName.empty() || !storage.m_RendererName.empty()))
+		if (options.m_TourFramePrefix &&
+			(storage.m_TourPath.empty() || storage.m_IsSelfTest || storage.m_IsSmokeRun ||
+			 !storage.m_ScreenshotPath.empty() || storage.m_TourStepCount != 0 || !storage.m_DemoName.empty() ||
+			 !storage.m_RendererName.empty()))
 		{
-			std::fprintf(stderr, "prismlab_editor: --tour-frames requires --tour and no other scripted mode, renderer, or --tour-steps\n");
+			std::fprintf(
+				stderr,
+				"prismlab_editor: --tour-frames requires --tour and no other scripted mode, renderer, or --tour-steps\n"
+			);
 			*exitCode = 2;
 			return false;
 		}
@@ -131,6 +135,5 @@ namespace editor_host
 		options.m_WorkerThreadCount = storage.m_WorkerThreadCount;
 		return true;
 	}
-
 
 }

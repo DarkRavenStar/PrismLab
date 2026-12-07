@@ -213,13 +213,10 @@ namespace
 	{
 		ContentUriRegistration()
 		{
-			platform::SetContentUriHandler
-			(
-				{
-					.m_Read = ReadContentUri,
-					.m_Write = WriteContentUri,
-				}
-			);
+			platform::SetContentUriHandler({
+				.m_Read = ReadContentUri,
+				.m_Write = WriteContentUri,
+			});
 		}
 
 		~ContentUriRegistration()
@@ -254,7 +251,6 @@ namespace
 		}
 		context.m_StartedCount.fetch_add(1, std::memory_order_relaxed);
 	}
-
 
 	// Read bundled fonts through the platform layer on desktop, with SDL_LoadFile as the fallback.
 	struct BundledFonts
@@ -308,8 +304,7 @@ namespace
 			void* loaded = SDL_LoadFile(path, &size);
 			if (!loaded)
 			{
-				CORE_LOG_WARNING
-				(
+				CORE_LOG_WARNING(
 					"bundled font %s not found (asset: %s, file: %s), using the fallback",
 					assetPath,
 					platform::GetPlatformStatusName(status),
@@ -324,7 +319,6 @@ namespace
 		size = bytes.size();
 		return bytes.data();
 	}
-
 
 	float Percentile(std::vector<float> values, float fraction)
 	{
@@ -482,8 +476,7 @@ int RunEditor(int argc, char** argv)
 #else
 	constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = SDL_WINDOW_HIDDEN;
 #endif
-	SDL_Window* window = SDL_CreateWindow
-	(
+	SDL_Window* window = SDL_CreateWindow(
 		"PrismLab",
 		width,
 		height,
@@ -566,8 +559,7 @@ int RunEditor(int argc, char** argv)
 	{
 		crashFolder = preferencesFolder;
 		SDL_free(preferencesFolder);
-		const platform::PlatformStatus crashStatus = platform::InstallCrashHandler
-		(
+		const platform::PlatformStatus crashStatus = platform::InstallCrashHandler(
 			{ .m_OutputDirectory = crashFolder.c_str(), .m_FilePrefix = CRASH_FILE_PREFIX },
 			crashHandler
 		);
@@ -635,8 +627,7 @@ int RunEditor(int argc, char** argv)
 																		   { fonts.m_MonoData, fonts.m_MonoSize } };
 		if (editor::InitMsdfTextHost(msdfText, renderer, msdfFonts, ui::TextStyle{}, &jobSystem))
 		{
-			ui::SetMsdfText
-			(
+			ui::SetMsdfText(
 				application->m_Ui,
 				editor::MsdfBackend(msdfText, 0),
 				editor::MsdfBackend(msdfText, 1),
@@ -708,11 +699,12 @@ int RunEditor(int argc, char** argv)
 	editor::TouchState touch;
 	// Model files load on background jobs only in an interactive run with workers: captures, demos and tours keep the
 	// load inside the frame, so a given frame always shows the same thing.
-	const bool hasJobWorkers = options.m_WorkerThreadCount != 0 && (options.m_WorkerThreadCount > 0 || defaultWorkerCount > 0);
+	const bool hasJobWorkers =
+		options.m_WorkerThreadCount != 0 && (options.m_WorkerThreadCount > 0 || defaultWorkerCount > 0);
 	// The job policy can switch the background queue off; a load submitted to it would then never start.
 	const bool hasBackgroundQueue = hasJobWorkers && jobSystem.m_BackgroundLane != nullptr;
-	const bool isLoadingInBackground = !isHeadless && hasBackgroundQueue && options.m_DemoName[0] == '\0' &&
-		options.m_Workspace.m_TourPath[0] == '\0';
+	const bool isLoadingInBackground =
+		!isHeadless && hasBackgroundQueue && options.m_DemoName[0] == '\0' && options.m_Workspace.m_TourPath[0] == '\0';
 	jobs::JobSystem* const loadJobs = isLoadingInBackground ? &jobSystem : nullptr;
 	if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
 	{
@@ -845,9 +837,12 @@ int RunEditor(int argc, char** argv)
 			if (event.type == SDL_EVENT_MOUSE_WHEEL)
 			{
 				const ImVector<ImGuiInputEvent>& inputEvents = ImGui::GetCurrentContext()->InputEventsQueue;
-				const f32 expectedDelta = static_cast<f32>(nextWheelDelta) / static_cast<f32>(editor::WHEEL_NOTCH_DELTA);
-				const bool matchesMarker = isNextWheelHorizontal ?
-					(event.wheel.x == expectedDelta && event.wheel.y == 0.0f) :
+				const f32 expectedDelta =
+					static_cast<f32>(nextWheelDelta) / static_cast<f32>(editor::WHEEL_NOTCH_DELTA);
+				const bool matchesMarker = isNextWheelHorizontal
+					?
+					(event.wheel.x == expectedDelta && event.wheel.y == 0.0f)
+					:
 					(event.wheel.x == 0.0f && event.wheel.y == expectedDelta);
 				if (isNextWheelPan && matchesMarker && inputEvents.Size > previousInputCount &&
 					inputEvents.back().Type == ImGuiInputEventType_MouseWheel)
@@ -903,8 +898,8 @@ int RunEditor(int argc, char** argv)
 		{
 			smoothedFramesPerSecond += (1.0f / deltaSeconds - smoothedFramesPerSecond) * FPS_SMOOTHING_WEIGHT;
 		}
-		const editor::SelfTestFrameInfo selfTestFrame = options.m_SelfTestFramePrefix
-			? editor::GetSelfTestFrameInfo(selftest) : editor::SelfTestFrameInfo{};
+		const editor::SelfTestFrameInfo selfTestFrame =
+			options.m_SelfTestFramePrefix ? editor::GetSelfTestFrameInfo(selftest) : editor::SelfTestFrameInfo{};
 		const u32 failedCountBeforeFrame = selftest.m_FailedCount;
 		const bool isHoverFrame = selfTestHoverFrames > 0;
 		if (options.m_IsSelfTest && !isHoverFrame)
@@ -944,8 +939,14 @@ int RunEditor(int argc, char** argv)
 #endif
 		if (options.m_SelfTestFramePrefix)
 		{
-			ImGui::BeginViewportSideBar("##SelfTestCaption", ImGui::GetMainViewport(), ImGuiDir_Up,
-				SELF_TEST_CAPTION_HEIGHT, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings);
+			ImGui::BeginViewportSideBar
+			(
+				"##SelfTestCaption",
+				ImGui::GetMainViewport(),
+				ImGuiDir_Up,
+				SELF_TEST_CAPTION_HEIGHT,
+				ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings
+			);
 			ImGui::End();
 		}
 		editor::DrawWorkspace(workspace, smoothedFramesPerSecond);
@@ -977,7 +978,7 @@ int RunEditor(int argc, char** argv)
 			{
 				static const SDL_DialogFileFilter MATERIALX_FILTERS[] =
 				{
-				    { "MaterialX (*.mtlx)", "mtlx" },
+					{ "MaterialX (*.mtlx)", "mtlx" },
 				};
 				static const SDL_DialogFileFilter DOCUMENT_FILTERS[] =
 				{ { "PrismLab document (*.prismdoc)",
@@ -1019,13 +1020,7 @@ int RunEditor(int argc, char** argv)
 			if (!dialogError.empty())
 			{
 				CORE_LOG_ERROR("file dialog failed: %s", dialogError.c_str());
-				editor::LogToWorkspace
-				(
-					workspace,
-					editor::LogLevel::ERR,
-					"File dialog failed: %s",
-					dialogError.c_str()
-				);
+				editor::LogToWorkspace(workspace, editor::LogLevel::ERR, "File dialog failed: %s", dialogError.c_str());
 			}
 
 			if (chosenRequest == editor::FileRequest::IMPORT_MATERIALX)
@@ -1116,7 +1111,15 @@ int RunEditor(int argc, char** argv)
 				input.m_TargetHeight = slot.m_PanelHeight;
 				render::MaterialProgramState programState = render::MaterialProgramState::EMPTY;
 				std::string programError;
-				SDL_Texture* texture = editor::UpdateEditorPreviewGpu(editorGpu, editorPreview, renderer, input, programState, programError);
+				SDL_Texture* texture = editor::UpdateEditorPreviewGpu
+				(
+					editorGpu,
+					editorPreview,
+					renderer,
+					input,
+					programState,
+					programError
+				);
 				// The preview keeps its last good shader and picture across documents: another document's are not shown,
 				// so a new one starts from the placeholder until a shader of its own is ready.
 				if (programState == render::MaterialProgramState::READY)
@@ -1138,14 +1141,14 @@ int RunEditor(int argc, char** argv)
 					std::snprintf(slot.m_OverlayText, sizeof slot.m_OverlayText, "%s", programError.c_str());
 				}
 				slot.m_MaterialProgramState = programState;
-				slot.m_HasMaterialPipeline = isPictureOfThisDocument &&
+				slot.m_HasMaterialPipeline =
+					isPictureOfThisDocument &&
 					!core::IsNullHandle(editorPreview.m_Program.m_Pipelines.m_LitPipeline);
 				const bool isNewShaderFailure =
 					loggedShaderFailureVersion != material->m_Version || loggedShaderError != programError;
 				if (programState == render::MaterialProgramState::FAILED && isNewShaderFailure)
 				{
-					editor::LogToWorkspace
-					(
+					editor::LogToWorkspace(
 						workspace,
 						editor::LogLevel::ERR,
 						"Material shader failed: %s",
@@ -1157,8 +1160,7 @@ int RunEditor(int argc, char** argv)
 				if (editorPreview.m_IsReady && frameCount % FRAME_GRAPH_REFRESH_FRAMES == 0)
 				{
 					// the renderer's own plan of its last frame replaces the demo graph in the Frame Graph panel
-					editor::RefreshLiveFrameGraph
-					(
+					editor::RefreshLiveFrameGraph(
 						workspace.m_FrameGraphPanel,
 						editorPreview.m_Preview.m_Renderer.m_FrameGraph
 					);
@@ -1183,8 +1185,8 @@ int RunEditor(int argc, char** argv)
 			--selfTestHoverFrames;
 		}
 		else if (selfTestFrame.m_Name != nullptr && !isCaseFinished &&
-			(io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) &&
-			!io.MouseDown[0] && !io.MouseDown[1] && !io.MouseDown[2])
+				 (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) && !io.MouseDown[0] && !io.MouseDown[1] &&
+				 !io.MouseDown[2])
 		{
 			selfTestHoverFrames = SELF_TEST_HOVER_FRAMES;
 		}
@@ -1193,20 +1195,33 @@ int RunEditor(int argc, char** argv)
 			ImDrawList* const draw = ImGui::GetForegroundDrawList();
 			const ImGuiIO& input = ImGui::GetIO();
 			const float captionWidth = std::max(100.0f, input.DisplaySize.x - 32.0f);
-			draw->AddRectFilled(ImVec2(8.0f, 8.0f), ImVec2(input.DisplaySize.x - 8.0f, SELF_TEST_CAPTION_HEIGHT - 2.0f),
-				IM_COL32(0, 0, 0, 220), 4.0f);
-			const char* result = isCaseFinished
-				? (selftest.m_FailedCount == failedCountBeforeFrame ? "PASS" : "FAIL") : "RUNNING";
+			draw->AddRectFilled(
+				ImVec2(8.0f, 8.0f),
+				ImVec2(input.DisplaySize.x - 8.0f, SELF_TEST_CAPTION_HEIGHT - 2.0f),
+				IM_COL32(0, 0, 0, 220),
+				4.0f
+			);
+			const char* result =
+				isCaseFinished ? (selftest.m_FailedCount == failedCountBeforeFrame ? "PASS" : "FAIL") : "RUNNING";
 			const std::string caption = std::string(result) + "  " + selfTestFrame.m_Name;
-			draw->AddText(ImGui::GetFont(), 20.0f, ImVec2(16.0f, 14.0f), IM_COL32(255, 255, 255, 255),
-				caption.c_str(), nullptr, captionWidth);
+			draw->AddText
+			(
+				ImGui::GetFont(),
+				20.0f,
+				ImVec2(16.0f, 14.0f),
+				IM_COL32(255, 255, 255, 255),
+				caption.c_str(),
+				nullptr,
+				captionWidth
+			);
 			if (input.MousePos.x >= 0.0f && input.MousePos.y >= 0.0f && input.MousePos.x < input.DisplaySize.x &&
 				input.MousePos.y < input.DisplaySize.y)
 			{
 				const bool isPressed = input.MouseDown[0] || input.MouseDown[1] || input.MouseDown[2];
-				draw->AddCircleFilled
-				(
-					input.MousePos, 9.0f, isPressed ? IM_COL32(255, 100, 40, 240) : IM_COL32(255, 255, 255, 220)
+				draw->AddCircleFilled(
+					input.MousePos,
+					9.0f,
+					isPressed ? IM_COL32(255, 100, 40, 240) : IM_COL32(255, 255, 255, 220)
 				);
 				draw->AddCircle(input.MousePos, 9.0f, IM_COL32(0, 0, 0, 255), 0, 2.0f);
 				std::string buttons;
@@ -1222,8 +1237,7 @@ int RunEditor(int argc, char** argv)
 				{
 					buttons += "M";
 				}
-				draw->AddText
-				(
+				draw->AddText(
 					ImVec2(input.MousePos.x + 12.0f, input.MousePos.y + 8.0f),
 					IM_COL32(255, 120, 50, 255),
 					buttons.c_str()
@@ -1244,8 +1258,7 @@ int RunEditor(int argc, char** argv)
 				std::fabs(view.m_Pan.x - loggedView.m_Pan.x) > 1.0f ||
 				std::fabs(view.m_Pan.y - loggedView.m_Pan.y) > 1.0f)
 			{
-				CORE_LOG_INFO
-				(
+				CORE_LOG_INFO(
 					"canvas view: zoom %.3f pan %.1f %.1f",
 					static_cast<double>(view.m_Zoom),
 					static_cast<double>(view.m_Pan.x),
@@ -1287,8 +1300,7 @@ int RunEditor(int argc, char** argv)
 			if (selfTestFrame.m_Name != nullptr && !isHoverFrame)
 			{
 				// Repeat the rendered image, leaving the test and ImGui frame timing untouched.
-				copies = std::max
-				(
+				copies = std::max(
 					1,
 					(selfTestFrame.m_Frame + 1) * SELF_TEST_ACTION_VIDEO_FRAMES / selfTestFrame.m_FrameCount -
 						selfTestFrame.m_Frame * SELF_TEST_ACTION_VIDEO_FRAMES / selfTestFrame.m_FrameCount
@@ -1318,23 +1330,27 @@ int RunEditor(int argc, char** argv)
 			if (nowMicros - lastThermalPollMicros >= THERMAL_POLL_INTERVAL_MICROS)
 			{
 				lastThermalPollMicros = nowMicros;
-				MARK_UNUSED(platform::PollThermalState(platformContext, thermalState)); // keeps the last state when unsupported
+				// keeps the last state when unsupported
+				MARK_UNUSED(platform::PollThermalState(platformContext, thermalState));
 			}
 			// An event ends the idle rest; the 30 frames before it returns also cover animations that follow an event.
-			MARK_UNUSED(platform::EndFrame(frameLimiterConfig, frameLimiterState, frameClock, thermalState, hasInputEvent));
+			MARK_UNUSED(
+				platform::EndFrame(frameLimiterConfig, frameLimiterState, frameClock, thermalState, hasInputEvent)
+			);
 		}
 		if (frameCount == SMOKE_FRAME_COUNT)
 		{
-			CORE_LOG_INFO
-			(
+			CORE_LOG_INFO(
 				"rendered %d frames: video driver %s, renderer %s",
 				frameCount,
 				SDL_GetCurrentVideoDriver(),
 				SDL_GetRendererName(renderer)
 			);
 		}
-		if ((options.m_TourFramePrefix && (hasScreenshotFailed || !workspace.m_StartupFailure.empty() ||
-			(workspace.m_Tour.m_Status == editor::TourStatus::FINISHED && (frameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0))) ||
+		if ((options.m_TourFramePrefix &&
+			 (hasScreenshotFailed || !workspace.m_StartupFailure.empty() ||
+			  (workspace.m_Tour.m_Status == editor::TourStatus::FINISHED &&
+			   (frameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0))) ||
 			workspace.m_IsQuitRequested || (targetFrameCount > 0 && frameCount >= targetFrameCount) ||
 			(options.m_IsSelfTest && (selftest.m_IsDone || (options.m_SelfTestFramePrefix && hasScreenshotFailed))))
 		{
@@ -1370,15 +1386,13 @@ int RunEditor(int argc, char** argv)
 			canvasMillis.size(),
 			visibleNodeCount
 		);
-		std::printf
-		(
+		std::printf(
 			"  canvas cpu ms: median %.3f  p95 %.3f  max %.3f\n",
 			static_cast<double>(Percentile(canvasMillis, 0.5f)),
 			static_cast<double>(Percentile(canvasMillis, 0.95f)),
 			static_cast<double>(Percentile(canvasMillis, 1.0f))
 		);
-		std::printf
-		(
+		std::printf(
 			"  whole ImGui frame cpu ms (no SDL render): median %.3f  p95 %.3f\n",
 			static_cast<double>(Percentile(frameMillis, 0.5f)),
 			static_cast<double>(Percentile(frameMillis, 0.95f))

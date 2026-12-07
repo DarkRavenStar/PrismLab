@@ -54,8 +54,7 @@ namespace platform
 
 	// The frame time to aim at now: the slowest of the normal rate, the throttled rate (when throttled) and the idle rate
 	// (when idle). 0 means no limit (disabled).
-	u64 GetTargetFrameNanoseconds
-	(
+	u64 GetTargetFrameNanoseconds(
 		const FrameLimiterConfig& config,
 		const FrameLimiterState& state,
 		const ThermalState& thermal

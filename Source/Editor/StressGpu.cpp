@@ -83,8 +83,7 @@ namespace editor
 		const f32 aspect = static_cast<f32>(STRESS_PICTURE_WIDTH) / static_cast<f32>(STRESS_PICTURE_HEIGHT);
 		const render::StressCameraState camera =
 			render::MakeStressCamera(panel.m_BuiltInstanceCount, STRESS_LATTICE_SPACING, aspect, panel.m_OrbitAngle);
-		const render::CullView cullView = render::MakeCullView
-		(
+		const render::CullView cullView = render::MakeCullView(
 			camera.m_ViewProjection,
 			camera.m_Position,
 			camera.m_FarDistance,
@@ -107,13 +106,13 @@ namespace editor
 		if (drawn)
 		{
 			if (render::UploadRgbaToSdlTexture
-			(
-				renderer,
-				gpu.m_Texture,
-				gpu.m_Pixels.data(),
-				STRESS_PICTURE_WIDTH,
-				STRESS_PICTURE_HEIGHT
-			))
+				(
+					renderer,
+					gpu.m_Texture,
+					gpu.m_Pixels.data(),
+					STRESS_PICTURE_WIDTH,
+					STRESS_PICTURE_HEIGHT
+				))
 			{
 				++gpu.m_PictureCount;
 			}

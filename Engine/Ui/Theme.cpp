@@ -89,7 +89,7 @@ namespace
 	// panel has no context to pass on. An application owns its context and makes it current (SetCurrentContext); the
 	// built-in one serves tools and tests that never do. UI thread only.
 	Context g_BuiltInContext;
-	Context* g_CurrentContext = nullptr;  // nullptr: g_BuiltInContext
+	Context* g_CurrentContext = nullptr; // nullptr: g_BuiltInContext
 
 	ImVec4 ToImVec4(ColorRole role)
 	{
@@ -103,7 +103,7 @@ namespace
 		return color;
 	}
 
-// Font from memory owned by the caller, or nullptr when `data` is empty.
+	// Font from memory owned by the caller, or nullptr when `data` is empty.
 	ImFont* AddFontFromMemory(const void* data, i32 size)
 	{
 		if (!data || size <= 0)
@@ -114,7 +114,7 @@ namespace
 		config.FontDataOwnedByAtlas = false;
 		return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<void*>(data), size, 0.0f, &config);
 	}
-}  // namespace
+} // namespace
 
 namespace ui
 {
@@ -299,4 +299,4 @@ namespace ui
 		colors[ImGuiCol_NavCursor] = ToImVec4(ColorRole::ACCENT);
 		colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.5f);
 	}
-}  // namespace ui
+} // namespace ui

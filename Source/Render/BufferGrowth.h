@@ -43,7 +43,8 @@ namespace render
 	}
 
 	// Makes `handle` a buffer of at least `bytes` bytes; `capacityBytes` is its current size (0 for none).
-	BufferGrowth GrowBuffer(
+	BufferGrowth GrowBuffer
+	(
 		Device& device,
 		BufferHandle& handle,
 		u32& capacityBytes,

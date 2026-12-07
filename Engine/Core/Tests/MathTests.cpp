@@ -43,8 +43,35 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 	const Vec3 eye = { 0, 0, 10 };
 	const Frustum frustum =
 		ExtractFrustum(Multiply(Perspective(PI * 0.5f, 1.0f, 0.1f, 100.0f), LookAt(eye, { 0, 0, 0 }, { 0, 1, 0 })));
-	CHECK(IsSphereInFrustum(frustum, { { 0, 0, 0 }, 1.0f }));
-	CHECK_FALSE(IsSphereInFrustum(frustum, { { 0, 0, 200 }, 1.0f }));
-	CHECK_FALSE(IsSphereInFrustum(frustum, { { 500, 0, 0 }, 1.0f }));
-	CHECK(IsSphereInFrustum(frustum, TransformSphere({ { 0, 0, 0 }, 1.0f }, MakeAffine({ 0, 0, 0 }, 0.0f, 3.0f))));
+	CHECK(IsSphereInFrustum(
+		frustum,
+		{
+			{ 0, 0, 0 },
+			1.0f,
+		}
+	));
+	CHECK_FALSE(IsSphereInFrustum(
+		frustum,
+		{
+			{ 0, 0, 200 },
+			1.0f,
+		}
+	));
+	CHECK_FALSE(IsSphereInFrustum(
+		frustum,
+		{
+			{ 500, 0, 0 },
+			1.0f,
+		}
+	));
+	CHECK(IsSphereInFrustum(
+		frustum,
+		TransformSphere(
+			{
+				{ 0, 0, 0 },
+				1.0f,
+			},
+			MakeAffine({ 0, 0, 0 }, 0.0f, 3.0f)
+		)
+	));
 }

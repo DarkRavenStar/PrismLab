@@ -91,8 +91,7 @@ namespace ui
 				case STBTT_vcubic:
 					if (contour != nullptr)
 					{
-						contour->addEdge(msdfgen::EdgeHolder
-						(
+						contour->addEdge(msdfgen::EdgeHolder(
 							current,
 							ToPoint(v.cx, v.cy, emScale),
 							ToPoint(v.cx1, v.cy1, emScale),
@@ -133,8 +132,7 @@ namespace ui
 			(
 				field,
 				shape,
-				msdfgen::Projection
-				(
+				msdfgen::Projection(
 					msdfgen::Vector2(scale, scale),
 					msdfgen::Vector2(-work.m_BoxLeftEm + offsetEm, -work.m_BoxBottomEm + offsetEm)
 				),

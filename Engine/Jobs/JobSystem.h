@@ -186,8 +186,8 @@ namespace jobs
 		ParallelForType m_ParallelForType = ParallelForType::LAZY_BINARY_SPLITTING;
 		JobWaitType m_WaitType = JobWaitType::HELP;
 		u32 m_BlockingThreadCount = DEFAULT_BLOCKING_THREAD_COUNT; // 0 = SubmitBlocking runs the job on the caller
-		u32 m_BackgroundQueueCapacity =
-			DEFAULT_BACKGROUND_QUEUE_CAPACITY; // 0 = SubmitBackground runs the job on the caller
+		// 0 = SubmitBackground runs the job on the caller
+		u32 m_BackgroundQueueCapacity = DEFAULT_BACKGROUND_QUEUE_CAPACITY;
 	};
 
 	// The process-wide default policy, read when a JobSystemDesc is made. Set it before creating job systems and from one
@@ -219,8 +219,8 @@ namespace jobs
 	struct JobSystemDesc
 	{
 		u32 m_WorkerThreadCount = 0; // 0 = inline mode
-		u32 m_QueueCapacity =
-			DEFAULT_QUEUE_CAPACITY; // rounded up to a power of two (RoundUpToPowerOfTwo in JobSystem.cpp)
+		// rounded up to a power of two (RoundUpToPowerOfTwo in JobSystem.cpp)
+		u32 m_QueueCapacity = DEFAULT_QUEUE_CAPACITY;
 		// Seeds the victim choice of thieves. Different seeds give different steal orders; results must not change.
 		u32 m_StealSeed = 1;
 		// Defaults: the fastest correct combination in BENCHMARKS.md (1.7 to 6.5 times cheaper single-producer jobs, 9 to
@@ -240,8 +240,8 @@ namespace jobs
 		// SubmitBackground: workers that may run background jobs at once. 0 = DEFAULT_BACKGROUND_WORKER_PERCENT of the
 		// workers, at least 1, and at most all but one (one worker on a one-worker system).
 		u32 m_BackgroundWorkerLimit = 0;
-		u32 m_BackgroundQueueCapacity =
-			DefaultJobPolicy().m_BackgroundQueueCapacity; // 0 = SubmitBackground runs the job on the caller
+		// 0 = SubmitBackground runs the job on the caller
+		u32 m_BackgroundQueueCapacity = DefaultJobPolicy().m_BackgroundQueueCapacity;
 		// Every job is a profiler zone named after the job (Submit's `name`): in Tracy while it runs, in the zone
 		// statistics while they collect (Engine/Profile).
 		bool m_ShouldRecordJobZones = true;
@@ -260,8 +260,8 @@ namespace jobs
 	{
 		void (*m_RunFunction)(void* payload) = nullptr;
 		const char* m_Name = nullptr; // string literal (profiler zone name)
-		Counter* m_Counter =
-			nullptr; // while queued, its low bit says "submitted inside an IsolationScope" (JobSystem.cpp)
+		// while queued, its low bit says "submitted inside an IsolationScope" (JobSystem.cpp)
+		Counter* m_Counter = nullptr;
 		alignas(8) unsigned char m_CapturedData[JOB_CAPTURED_DATA_BYTES];
 	};
 	static_assert(sizeof(Job) == JOB_SIZE_BYTES, "a job is exactly one cache line");
@@ -489,7 +489,8 @@ namespace jobs
 	using ChunkFunction = void (*)(void* context, u32 begin, u32 end, u32 chunk);
 	// Non-template body of ParallelFor. A null `system` runs the chunks here, in order, like inline mode, and counts
 	// nothing (there is no JobStats to count in).
-	void ParallelForErased(
+	void ParallelForErased
+	(
 		JobSystem* system,
 		const char* name,
 		u32 count,
@@ -593,8 +594,7 @@ namespace jobs
 	struct IsolationScope
 	{
 		explicit IsolationScope(JobSystem& system)
-			: m_PreviousRegion(EnterIsolation(system))
-		{}
+			: m_PreviousRegion(EnterIsolation(system)) {}
 
 		~IsolationScope()
 		{

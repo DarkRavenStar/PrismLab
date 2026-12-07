@@ -206,5 +206,3 @@ namespace graph
 	// Reports DANGLING_LINK, DIRECTION_MISMATCH, TYPE_MISMATCH, INPUT_OCCUPIED and CYCLE (one issue, `node` set).
 	u32 Validate(Graph& graph, ValidationIssue* out, u32 capacity);
 } // namespace graph
-
-

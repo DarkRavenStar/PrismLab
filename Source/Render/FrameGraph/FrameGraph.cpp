@@ -81,8 +81,7 @@ namespace render
 				order.push_back(slot);
 			}
 		}
-		std::sort
-		(
+		std::sort(
 			order.begin(),
 			order.end(),
 			[&](u32 a, u32 b)
@@ -650,8 +649,7 @@ namespace render
 					continue;
 				}
 				// The job name is a literal: the profiler keeps the pointer, and pass names die with the frame's graph.
-				jobs::Submit
-				(
+				jobs::Submit(
 					*context.m_Jobs,
 					"render::FrameGraphPrepare",
 					&counter,
@@ -683,8 +681,7 @@ namespace render
 	)
 	{
 		const FrameGraphAttachment attachment = { .m_Texture = texture, .m_Desc = desc };
-		AppendPassRow
-		(
+		AppendPassRow(
 			builder,
 			builder.m_Graph->m_PassColorAttachments,
 			BuilderPass(builder).m_ColorAttachments,
@@ -736,8 +733,7 @@ namespace render
 
 	void ReadStorageTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture)
 	{
-		AppendPassRow
-		(
+		AppendPassRow(
 			builder,
 			builder.m_Graph->m_PassStorageReadTextures,
 			BuilderPass(builder).m_StorageReadTextures,
@@ -747,8 +743,7 @@ namespace render
 
 	void WriteStorageTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture)
 	{
-		AppendPassRow
-		(
+		AppendPassRow(
 			builder,
 			builder.m_Graph->m_PassStorageWriteTextures,
 			BuilderPass(builder).m_StorageWriteTextures,
@@ -915,7 +910,8 @@ namespace render
 		{
 			FrameGraphTextureDesc m_Desc; // size and format; the name is not used
 			u32 m_FirstRow = 0;
-			u32 m_RowCapacity = 0; // the slots of this size and format the pool had plus the transients that may add one
+			// the slots of this size and format the pool had plus the transients that may add one
+			u32 m_RowCapacity = 0;
 			u32 m_FreeCount = 0;
 		};
 
@@ -934,9 +930,11 @@ namespace render
 				, m_FreeRows(frame)
 				, m_BusySlots(frame)
 				, m_ReleasedSlots(frame)
-			{}
+			{
+			}
 
-			core::Array<FreeSlotGroup> m_Groups; // ordered by IsOrderedBeforeBySizeAndFormat, one per pair a transient has
+			core::Array<FreeSlotGroup>
+				m_Groups; // ordered by IsOrderedBeforeBySizeAndFormat, one per pair a transient has
 			core::Array<u32> m_FreeRows; // the heaps of all groups
 			core::Array<BusySlot> m_BusySlots; // a min-heap: the slot that is free first on top
 			core::Array<u32> m_ReleasedSlots; // slots without a texture (TrimPool), ascending
@@ -951,8 +949,7 @@ namespace render
 		// The group of `desc`'s size and format, or the group count when no transient has them.
 		u32 FindFreeSlotGroup(const FreeSlotLists& lists, const FrameGraphTextureDesc& desc)
 		{
-			const FreeSlotGroup* found = std::lower_bound
-			(
+			const FreeSlotGroup* found = std::lower_bound(
 				lists.m_Groups.begin(),
 				lists.m_Groups.end(),
 				desc,
@@ -990,8 +987,7 @@ namespace render
 					{ .m_Desc = graph.m_Textures[transient].m_Desc, .m_RowCapacity = 1 }
 				);
 			}
-			std::sort
-			(
+			std::sort(
 				lists.m_Groups.begin(),
 				lists.m_Groups.end(),
 				[](const FreeSlotGroup& a, const FreeSlotGroup& b)
@@ -1208,8 +1204,7 @@ namespace render
 					return true;
 				}
 			}
-			return core::Push
-			(
+			return core::Push(
 				needs,
 				{
 					.m_IsBuffer = isBuffer,
@@ -1371,8 +1366,7 @@ namespace render
 				}
 				for (const ResourceNeed& need : needs)
 				{
-					MoveTo
-					(
+					MoveTo(
 						graph,
 						need.m_IsBuffer ? bufferTracks[need.m_Resource] : textureTracks[need.m_Resource],
 						need
@@ -1641,7 +1635,8 @@ namespace render
 			for (const FrameGraphTexture r : reads)
 			{
 				const FrameGraphTextureRecord& texture = graph.m_Textures[r.m_Index];
-				const bool written = (texture.m_IsImported && texture.m_HasContent) ||
+				const bool written =
+					(texture.m_IsImported && texture.m_HasContent) ||
 					HasEarlierWriter(textureWriters[r.m_Index], pass);
 				if (!written)
 				{
@@ -1961,8 +1956,7 @@ namespace render
 		}
 		// Ties break on the texture index (the order they were pushed in), which is what a stable sort gives; std::sort needs no
 		// buffer, while std::stable_sort takes one from operator new and not from `frame`.
-		std::sort
-		(
+		std::sort(
 			transients.begin(),
 			transients.end(),
 			[&](u32 a, u32 b)
@@ -2006,8 +2000,7 @@ namespace render
 			slot.m_BusyUntilCompiledPass = texture.m_LastCompiledPass;
 			++slot.m_UseCountThisFrame;
 			texture.m_PoolSlot = chosen;
-			const bool isQueued = MarkSlotBusy
-			(
+			const bool isQueued = MarkSlotBusy(
 				freeSlots,
 				{
 					.m_BusyUntilCompiledPass = texture.m_LastCompiledPass,
@@ -2084,8 +2077,7 @@ namespace render
 			{
 				if (from >= 0 && from != compiledPass)
 				{
-					graph.m_Barriers.push_back
-					(
+					graph.m_Barriers.push_back(
 						{ isBuffer, resource, static_cast<u32>(from), static_cast<u32>(compiledPass), hazard }
 					);
 				}
@@ -2251,7 +2243,8 @@ namespace render
 				pass.m_ReadbackSource.m_Index,
 			};
 			hash = HashNumbers(passValues, hash);
-			for (const FrameGraphAttachment& attachment : GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
+			for (const FrameGraphAttachment& attachment :
+				 GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
 			{
 				// A kept attachment is listed among the reads of the pass.
 				const u64 attachmentValues[] = { attachment.m_Texture.m_Index, attachment.m_Desc.m_KeepsContents };
@@ -2435,8 +2428,7 @@ namespace render
 		{
 			const std::string& name = barrier.m_IsBuffer ? graph.m_Buffers[barrier.m_Resource].m_Desc.m_DebugName
 														 : graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
-			view.m_Barriers.push_back
-			(
+			view.m_Barriers.push_back(
 				{ name, barrier.m_IsBuffer, barrier.m_FromCompiledPass, barrier.m_ToCompiledPass, barrier.m_Hazard }
 			);
 		}

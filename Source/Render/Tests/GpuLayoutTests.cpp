@@ -95,8 +95,7 @@ namespace
 // so the shader must not state an offset or a row size of its own.
 TEST_CASE("BindlessShaderReadsTheTablesAtTheSharedOffsets")
 {
-	const std::string shaderText =
-		ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/ForwardBindless.hlsl");
+	const std::string shaderText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/ForwardBindless.hlsl");
 	REQUIRE(!shaderText.empty());
 	CHECK(shaderText.find("#include \"BindlessTableLayout.hlsli\"") != std::string::npos);
 	CHECK(!HasLiteralOffset(shaderText));

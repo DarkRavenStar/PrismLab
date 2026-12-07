@@ -78,8 +78,7 @@ TEST_CASE("PrepareOfACulledPassNeverRuns")
 		ResetFrameGraph(graph);
 		std::atomic<u32> keptRuns{ 0 };
 		std::atomic<u32> culledRuns{ 0 };
-		AddTargetPass
-		(
+		AddTargetPass(
 			graph,
 			"Kept",
 			true,
@@ -88,8 +87,7 @@ TEST_CASE("PrepareOfACulledPassNeverRuns")
 				keptRuns.fetch_add(1);
 			}
 		);
-		AddTargetPass
-		(
+		AddTargetPass(
 			graph,
 			"Culled",
 			false,
@@ -121,8 +119,7 @@ TEST_CASE("PreparesOfIndependentPassesOverlapOnTheJobSystem")
 	std::atomic<bool> secondStarted{ false };
 	std::atomic<bool> firstSawSecond{ false };
 	std::atomic<bool> secondSawFirst{ false };
-	AddTargetPass
-	(
+	AddTargetPass(
 		graph,
 		"First",
 		true,
@@ -132,8 +129,7 @@ TEST_CASE("PreparesOfIndependentPassesOverlapOnTheJobSystem")
 			firstSawSecond.store(WaitForOther(secondStarted));
 		}
 	);
-	AddTargetPass
-	(
+	AddTargetPass(
 		graph,
 		"Second",
 		true,
@@ -162,8 +158,7 @@ TEST_CASE("OneJobPerSurvivingPrepareAndNoneWithoutPrepare")
 	for (u32 i = 0; i < PREPARED_PASS_COUNT; ++i)
 	{
 		names.push_back("Prepared" + std::to_string(i));
-		AddTargetPass
-		(
+		AddTargetPass(
 			graph,
 			names.back().c_str(),
 			true,
@@ -241,8 +236,7 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 		order.push_back(index);
 		isOnCaller = isOnCaller && jobs::CurrentThreadIndex(threadIdentity) == 0;
 	};
-	AddTargetPass
-	(
+	AddTargetPass(
 		graph,
 		"A",
 		true,
@@ -251,8 +245,7 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 			record(0);
 		}
 	);
-	AddTargetPass
-	(
+	AddTargetPass(
 		graph,
 		"B",
 		true,
@@ -261,8 +254,7 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 			record(1);
 		}
 	);
-	AddTargetPass
-	(
+	AddTargetPass(
 		graph,
 		"C",
 		true,
@@ -324,8 +316,7 @@ TEST_CASE("AGraphThatIsNotCompiledPreparesNothing")
 	FrameGraph graph;
 	ResetFrameGraph(graph);
 	u32 runs = 0;
-	AddTargetPass
-	(
+	AddTargetPass(
 		graph,
 		"Pass",
 		true,

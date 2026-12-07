@@ -50,8 +50,8 @@ namespace undo
 					return -1;
 				}
 				const reflect::VectorOperations& operations = *field.m_VectorOperations;
-				void* const oldVector =
-					const_cast<void*>(oldValue); // m_Data takes a mutable vector; nothing is written
+				// m_Data takes a mutable vector; nothing is written
+				void* const oldVector = const_cast<void*>(oldValue);
 				void* const newVector = const_cast<void*>(newValue);
 				const std::size_t oldSize = operations.m_ElementCount(oldVector) * operations.m_ElementSize;
 				const std::size_t newSize = operations.m_ElementCount(newVector) * operations.m_ElementSize;
@@ -75,8 +75,7 @@ namespace undo
 					return 0;
 				}
 				desc.m_Encoding = PayloadEncoding::STRING;
-				RecordChange
-				(
+				RecordChange(
 					history,
 					desc,
 					AsBytes(oldText.data(), oldText.size()),

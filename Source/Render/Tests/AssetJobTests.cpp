@@ -62,8 +62,7 @@ namespace
 			const MeshGeometry& meshA = a.m_Primitives[i].m_Mesh;
 			const MeshGeometry& meshB = b.m_Primitives[i].m_Mesh;
 			if (meshA.m_Vertices.size() != meshB.m_Vertices.size() || meshA.m_Indices != meshB.m_Indices ||
-				std::memcmp
-				(
+				std::memcmp(
 					meshA.m_Vertices.data(),
 					meshB.m_Vertices.data(),
 					meshA.m_Vertices.size() * sizeof(Vertex)
@@ -75,8 +74,7 @@ namespace
 		for (size_t i = 0; i < a.m_Instances.size(); ++i)
 		{
 			if (a.m_Instances[i].m_Primitive != b.m_Instances[i].m_Primitive ||
-				std::memcmp
-				(
+				std::memcmp(
 					&a.m_Instances[i].m_WorldFromLocal,
 					&b.m_Instances[i].m_WorldFromLocal,
 					sizeof(core::Affine)
@@ -124,8 +122,7 @@ TEST_CASE("GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport")
 		CHECK(report.m_Warnings == referenceReport.m_Warnings);
 		// One item per unique primitive for the conversion, the skipped one included; the file has no images and no normal maps (no
 		// tangent tasks); the mesh optimisation then adds one item per primitive that was kept.
-		CHECK
-		(
+		CHECK(
 			after.m_ParallelForItemCount - before.m_ParallelForItemCount ==
 			TRIANGLE_MESH_COUNT + 1 + TRIANGLE_MESH_COUNT
 		);

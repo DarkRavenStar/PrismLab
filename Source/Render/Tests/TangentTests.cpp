@@ -28,7 +28,13 @@ namespace
 	ModelPrimitive MakeQuad(f32 uScale)
 	{
 		ModelPrimitive primitive;
-		const f32 corners[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+		const f32 corners[4][2] =
+		{
+			{ 0, 0 },
+			{ 1, 0 },
+			{ 1, 1 },
+			{ 0, 1 },
+		};
 		for (const auto& corner : corners)
 		{
 			Vertex vertex;
@@ -151,8 +157,8 @@ TEST_CASE("OnlyNormalMappedPrimitivesWithoutTangentsAreProcessed")
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 3 });
 	const TangentReport serialReport = GenerateModelTangents(serial, nullptr);
 	const TangentReport parallelReport = GenerateModelTangents(parallel, &jobSystem);
-	CHECK((serialReport.m_PrimitiveCount == 6 && serialReport.m_GeneratedCount == 3)
-	); // 0, 3 and 4 (1 has tangents, 2 and 5 no map)
+	// 0, 3 and 4 (1 has tangents, 2 and 5 no map)
+	CHECK((serialReport.m_PrimitiveCount == 6 && serialReport.m_GeneratedCount == 3));
 	CHECK(serialReport.m_ImportedCount == 1);
 	CHECK(serialReport.m_GeneratedCount == parallelReport.m_GeneratedCount);
 	for (size_t i = 0; i < serial.m_Primitives.size(); ++i)
@@ -160,8 +166,8 @@ TEST_CASE("OnlyNormalMappedPrimitivesWithoutTangentsAreProcessed")
 		CHECK(serial.m_Primitives[i].m_Tangents == parallel.m_Primitives[i].m_Tangents);
 		CHECK(serial.m_Primitives[i].m_Mesh.m_Indices == parallel.m_Primitives[i].m_Mesh.m_Indices);
 	}
-	CHECK((serial.m_Primitives[1].m_Tangents.size() == 16 && serial.m_Primitives[1].m_Tangents[0] == 0.5f)
-	); // untouched
+	// untouched
+	CHECK((serial.m_Primitives[1].m_Tangents.size() == 16 && serial.m_Primitives[1].m_Tangents[0] == 0.5f));
 	CHECK(serial.m_Primitives[2].m_Tangents.empty());
 }
 

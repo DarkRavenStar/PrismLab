@@ -395,8 +395,7 @@ namespace material
 				{
 					const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() &&
 						defaults.m_IsSet[inputSockets[slot].m_Index];
-					const Vec4 value = MaskToType
-					(
+					const Vec4 value = MaskToType(
 						isSet ? defaults.m_Value[inputSockets[slot].m_Index] : catalog.m_Sockets.m_Default[row],
 						ValueTypeOf(wantedType)
 					);
@@ -574,8 +573,8 @@ namespace material
 
 	namespace
 	{
-		constexpr u32 NO_ARGUMENT_COUNT =
-			0xffffffffu; // ExpectedArgumentCount: the operation takes whatever its type rules say
+		// ExpectedArgumentCount: the operation takes whatever its type rules say
+		constexpr u32 NO_ARGUMENT_COUNT = 0xffffffffu;
 
 		// The number of arguments an operation takes, from the operation and (for a call) its builtin.
 		u32 ExpectedArgumentCount(Op op, u32 immediate)
@@ -660,10 +659,10 @@ namespace material
 			{
 				return fail(i, "builtin index out of range");
 			}
-			const bool isArithmetic = op == Op::ADD || op == Op::SUBTRACT || op == Op::MULTIPLY ||
-				op == Op::DIVIDE || op == Op::POWER || op == Op::MINIMUM || op == Op::MAXIMUM ||
-				op == Op::ABSOLUTE || op == Op::SQUARE_ROOT || op == Op::SINE || op == Op::COSINE ||
-				op == Op::FLOOR || op == Op::FRACTION || op == Op::SMOOTH_STEP || op == Op::REMAP;
+			const bool isArithmetic = op == Op::ADD || op == Op::SUBTRACT || op == Op::MULTIPLY || op == Op::DIVIDE ||
+				op == Op::POWER || op == Op::MINIMUM || op == Op::MAXIMUM || op == Op::ABSOLUTE ||
+				op == Op::SQUARE_ROOT || op == Op::SINE || op == Op::COSINE || op == Op::FLOOR || op == Op::FRACTION ||
+				op == Op::SMOOTH_STEP || op == Op::REMAP;
 			if (isArithmetic && type == ValueType::SURFACE)
 			{
 				return fail(i, "arithmetic operations cannot produce a surface");
@@ -845,8 +844,7 @@ namespace material
 		{
 			return stats; // out of scratch memory: the IR is left unoptimised (still valid)
 		}
-		core::StdUnorderedMap<core::StdString, u32, ByteKeyHash> seen
-		(
+		core::StdUnorderedMap<core::StdString, u32, ByteKeyHash> seen(
 			count,
 			ByteKeyHash{},
 			std::equal_to<core::StdString>{},
@@ -973,8 +971,7 @@ namespace material
 			result = { arguments[0].x, arguments[0].x, arguments[0].x, arguments[0].x };
 			break;
 		case Op::ADD:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -984,8 +981,7 @@ namespace material
 			);
 			break;
 		case Op::SUBTRACT:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -995,8 +991,7 @@ namespace material
 			);
 			break;
 		case Op::MULTIPLY:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1006,8 +1001,7 @@ namespace material
 			);
 			break;
 		case Op::DIVIDE:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1017,8 +1011,7 @@ namespace material
 			);
 			break;
 		case Op::POWER:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1035,8 +1028,7 @@ namespace material
 					   Saturate(arguments[0].w) };
 			break;
 		case Op::ABSOLUTE:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				[](f32 x)
 				{
@@ -1048,8 +1040,7 @@ namespace material
 			result = PerComponent(arguments[0], SquareRootOrZero);
 			break;
 		case Op::SINE:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				[](f32 x)
 				{
@@ -1058,8 +1049,7 @@ namespace material
 			);
 			break;
 		case Op::COSINE:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				[](f32 x)
 				{
@@ -1068,8 +1058,7 @@ namespace material
 			);
 			break;
 		case Op::FLOOR:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				[](f32 x)
 				{
@@ -1081,8 +1070,7 @@ namespace material
 			result = PerComponent(arguments[0], Fraction);
 			break;
 		case Op::MINIMUM:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1092,8 +1080,7 @@ namespace material
 			);
 			break;
 		case Op::MAXIMUM:
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1125,8 +1112,7 @@ namespace material
 		case Op::MIX:
 		{
 			const f32 t = arguments[0].x;
-			result = PerComponent
-			(
+			result = PerComponent(
 				arguments[1],
 				arguments[2],
 				[t](f32 x, f32 y)
@@ -1241,8 +1227,7 @@ namespace material
 				values[i] = ir.m_Constants[ir.m_Immediate[i]];
 				break;
 			case Op::PARAMETER:
-				values[i] = MaskToType
-				(
+				values[i] = MaskToType(
 					ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]] : Vec4{},
 					type
 				);

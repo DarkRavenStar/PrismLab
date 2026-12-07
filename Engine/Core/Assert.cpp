@@ -28,7 +28,7 @@ namespace core
 		// initialisation and on any thread, before an application has built one. Constant-initialised, so it is valid
 		// before any constructor runs. SetAssertHandler is not synchronised: call it while no other thread can assert.
 		AssertHandler g_AssertHandler = DefaultAssertHandler;
-	}  // namespace
+	} // namespace
 
 	AssertHandler SetAssertHandler(AssertHandler handler)
 	{
@@ -41,4 +41,4 @@ namespace core
 	{
 		g_AssertHandler(expression, message, file, line);
 	}
-}  // namespace core
+} // namespace core

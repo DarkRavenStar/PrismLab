@@ -40,8 +40,8 @@
 
 namespace render
 {
-	constexpr u32 VIEWER_TEXTURE_SLOT_COUNT =
-		8; // graph material and background: base colour, metal-rough, normal, occlusion, emissive, specular cube, BRDF table, shadow map
+	// graph material and background: base colour, metal-rough, normal, occlusion, emissive, specular cube, BRDF table, shadow map
+	constexpr u32 VIEWER_TEXTURE_SLOT_COUNT = 8;
 	// The model pixel shader (Pbr.hlsl) has PBR_MODEL_SAMPLER_COUNT (PbrConstants.h): the same first eight plus the extension textures.
 	constexpr u32 SAMPLER_SLOT_SHADOW = 7;
 
@@ -75,13 +75,15 @@ namespace render
 	struct ViewerFrameCost
 	{
 		u32 m_DrawCalls = 0; // the background triangle included; one per instanced batch (ViewerDrawBatch)
-		u32 m_UniformPushes = 0; // per pass and per material, none per draw: instance transforms come from m_InstanceBuffer
+		// per pass and per material, none per draw: instance transforms come from m_InstanceBuffer
+		u32 m_UniformPushes = 0;
 		u64 m_VertexUniformBytes = 0; // payload of the pushes, without the device's alignment
 		u64 m_FragmentUniformBytes = 0;
 		u32 m_PostPasses = 0; // fullscreen draws after the forward passes: the bloom levels and the composite
 		f32 m_SetupMs = 0.0f; // camera, lights, shadow fit, graph material poll
 		f32 m_BeginFrameMs = 0.0f;
-		f32 m_DrawListMs = 0.0f; // BuildViewerDrawListsSystem, the level of detail choice and BuildViewerDrawBatchesSystem
+		// BuildViewerDrawListsSystem, the level of detail choice and BuildViewerDrawBatchesSystem
+		f32 m_DrawListMs = 0.0f;
 		f32 m_GraphMs = 0.0f; // declaring and compiling the frame graph
 		f32 m_RecordMs = 0.0f; // the passes' commands (ExecuteFrameGraph)
 		f32 m_SubmitMs = 0.0f; // EndFrame: submit, the wait for the GPU and the readback when pixels are asked for
@@ -142,7 +144,8 @@ namespace render
 		ShaderHandle m_ShadowMaskVertexShader; // alpha-tested shadows for MASK materials
 		ShaderHandle m_ShadowMaskFragmentShader;
 		GraphicsPipelineHandle m_ShadowMaskPipeline;
-		TextureHandle m_ColorTarget; // the finished picture, RGBA8 (sRGB encoded): what the editor shows and ViewerRender reads back
+		// the finished picture, RGBA8 (sRGB encoded): what the editor shows and ViewerRender reads back
+		TextureHandle m_ColorTarget;
 		FrameGraph m_FrameGraph;
 		FrameGraphPool m_FrameGraphPool;
 		FrameGraphGpuPool m_FrameGraphGpuPool;
@@ -200,7 +203,8 @@ namespace render
 	};
 
 	// Loads pbr.{VSModel,PSModel,VSShadow,PSShadow,VSBackground,PSBackground}.{spv,dxil} from `shaderDirectory`; false when missing.
-	bool CreateModelViewer(
+	bool CreateModelViewer
+	(
 		ModelViewer& viewer,
 		Device& device,
 		u32 width,
@@ -220,7 +224,8 @@ namespace render
 	// that fails on its own leaves its materials with the default textures.
 	// `prepared` (optional, one per model image) holds pixels already made by PrepareModelImage off this thread; those images
 	// are only uploaded. An empty entry is prepared here. `allocator` supplies the temporary packed vertices and offsets.
-	bool ViewerSetModel(
+	bool ViewerSetModel
+	(
 		ModelViewer& viewer,
 		const ModelAsset& model,
 		jobs::JobSystem* jobs = nullptr,
@@ -244,7 +249,8 @@ namespace render
 	// the text reads each (material::PlaceParameters). The compile runs on the
 	// service's threads; the previous pipeline (or the model's own materials) keeps drawing until the new one is ready. Needs the
 	// shader directory of CreateModelViewer to contain PbrLighting.hlsli (compile_shaders.py copies it there).
-	void ViewerSetGraphMaterial(
+	void ViewerSetGraphMaterial
+	(
 		ModelViewer& viewer,
 		material::ShaderService& service,
 		u64 key,

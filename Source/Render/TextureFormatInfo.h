@@ -20,8 +20,8 @@ namespace render
 	struct TextureUploadRegion
 	{
 		u32 m_FirstRow = 0; // a multiple of the block height
-		u32 m_RowCount =
-			0; // a multiple of the block height, except the last band, which ends at the level's bottom edge
+		// a multiple of the block height, except the last band, which ends at the level's bottom edge
+		u32 m_RowCount = 0;
 		u64 m_SourceOffset = 0; // byte offset of the band in the tightly packed level
 		u32 m_Bytes = 0; // byte size of the band, at most `ringBytes`
 	};
@@ -29,7 +29,8 @@ namespace render
 	// Splits a `width` x `height` level of `format` into bands of whole block rows, each at most `ringBytes` bytes, top to
 	// bottom, covering every row once. Empty when one block row alone is larger than `ringBytes` (the level cannot be uploaded
 	// through that ring) or when the size or format is empty.
-	void PlanTextureUploadRegions(
+	void PlanTextureUploadRegions
+	(
 		u32 width,
 		u32 height,
 		TextureFormat format,

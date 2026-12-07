@@ -86,8 +86,7 @@ namespace
 	{
 		if (tracker.m_GuardSize)
 		{
-			std::memset
-			(
+			std::memset(
 				user - sizeof(core::TrackingHeader) - tracker.m_GuardSize,
 				core::TRACKING_GUARD_BYTE,
 				tracker.m_GuardSize
@@ -132,8 +131,7 @@ namespace
 		u8* raw = nullptr;
 		if (DoesRawSizeFit(tracker, size, alignment))
 		{
-			raw = static_cast<u8*>
-			(
+			raw = static_cast<u8*>(
 				core::Allocate(tracker.m_Parent, RawSize(tracker, size, alignment), BlockAlignment(alignment))
 			);
 		}
@@ -176,7 +174,8 @@ namespace
 		core::AllocationTracker& tracker = *static_cast<core::AllocationTracker*>(context);
 		u8* user = static_cast<u8*>(memory);
 		u8* raw = user - PrefixSize(tracker, alignment);
-		if (!DoesRawSizeFit(tracker, newSize, alignment) || !core::Resize
+		if (!DoesRawSizeFit(tracker, newSize, alignment) ||
+			!core::Resize
 			(
 				tracker.m_Parent,
 				raw,
@@ -217,16 +216,14 @@ namespace
 			LockGuard lock(tracker);
 			core::TrackingHeader* header = HeaderOf(user);
 			CORE_ASSERT_MESSAGE(header->m_Size == size, "Free with a different size than the allocation");
-			CORE_ASSERT_MESSAGE
-			(
+			CORE_ASSERT_MESSAGE(
 				header->m_Alignment == alignment,
 				"Free with a different alignment than the allocation"
 			);
 			if (!AreGuardsIntact(tracker, user, header->m_Size))
 			{
 				++tracker.m_Stats.m_GuardFailureCount;
-				CORE_LOG_ERROR
-				(
+				CORE_LOG_ERROR(
 					"%s: guard bytes of allocation #%llu (%llu bytes) were overwritten",
 					tracker.m_Name,
 					static_cast<unsigned long long>(header->m_Serial),
@@ -238,8 +235,7 @@ namespace
 			--tracker.m_Stats.m_LiveCount;
 			tracker.m_Stats.m_LiveBytes -= header->m_Size;
 		}
-		core::Free
-		(
+		core::Free(
 			tracker.m_Parent,
 			user - PrefixSize(tracker, alignment),
 			RawSize(tracker, size, alignment),

@@ -515,7 +515,8 @@ u32 AddNode(NodeTable& nodes, u32 kindIndex);
 //   A declaration that fits stays on one line.
 //   Default arguments only in the declaration.
 // Checked by: clang-format, codeformat (paren-own-line).
-Color BlendColorsInLinearSpace(
+Color BlendColorsInLinearSpace
+(
     const Color& sourceColor,
     const Color& destinationColor,
     float blendAmount,

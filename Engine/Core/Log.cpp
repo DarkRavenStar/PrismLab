@@ -25,7 +25,7 @@ namespace core
 		void DefaultSink(void*, LogLevel level, const char* message)
 		{
 #ifdef __ANDROID__
-    // stderr is not shown by logcat; tag "engine", priorities map one to one.
+			// stderr is not shown by logcat; tag "engine", priorities map one to one.
 			constexpr int ANDROID_PRIORITIES[] =
 			{ ANDROID_LOG_VERBOSE,
 												   ANDROID_LOG_DEBUG,
@@ -44,7 +44,7 @@ namespace core
 #endif
 #endif
 		}
-	}  // namespace
+	} // namespace
 
 	LogContext& DefaultLogContext()
 	{
@@ -121,4 +121,4 @@ namespace core
 		va_end(args);
 		(g_DefaultContext.m_Sink ? g_DefaultContext.m_Sink : DefaultSink)(g_DefaultContext.m_SinkUserData, level, line);
 	}
-}  // namespace core
+} // namespace core

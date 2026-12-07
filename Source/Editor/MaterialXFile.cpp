@@ -112,8 +112,7 @@ namespace editor
 		MaterialDocument* document = AsMaterialDocument(workspace);
 		if (!document)
 		{
-			LogToWorkspace
-			(
+			LogToWorkspace(
 				workspace,
 				LogLevel::ERR,
 				"MaterialX export: the open document is not a material graph (File > New: Material scene)"

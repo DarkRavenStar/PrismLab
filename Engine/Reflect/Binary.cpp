@@ -495,7 +495,8 @@ namespace
 			, m_LocalFields(scratch)
 			, m_LocalEnumValues(scratch)
 			, m_HasLocalEnumValue(scratch)
-		{}
+		{
+		}
 
 		const u8* m_Data = nullptr;
 		u64 m_Position = 0;
@@ -1294,8 +1295,7 @@ namespace
 		}
 
 		// The stored number is kept (with or without a name), so it has to fit the current type.
-		const NumberValue number
-		{
+		const NumberValue number{
 			.m_Signed = value,
 			.m_Unsigned = raw,
 			.m_IsSigned = type.m_IsEnumSigned,
@@ -1361,8 +1361,7 @@ namespace
 				return false;
 			}
 
-			reinterpret_cast<std::string*>(target)->assign
-			(
+			reinterpret_cast<std::string*>(target)->assign(
 				reinterpret_cast<const char*>(data),
 				static_cast<size_t>(length)
 			);
@@ -1475,7 +1474,7 @@ namespace
 		{
 			const u64 bytesLeft = MAX_VECTOR_LOCAL_BYTES - reader.m_VectorLocalBytes;
 
-		if (local.m_ElementSize > 0 && count > bytesLeft / local.m_ElementSize)
+			if (local.m_ElementSize > 0 && count > bytesLeft / local.m_ElementSize)
 			{
 				return Fail(reader, BinaryStatus::MALFORMED);
 			}
@@ -1495,7 +1494,8 @@ namespace
 			// Elements without bytes (empty structs) are not visited, so the type check ReadValue makes happens here:
 			// only a struct can come from them.
 			const TypeCode localType = local.m_Type->m_Type;
-			const bool isConvertible = localType == TypeCode::NONE ||
+			const bool isConvertible =
+				localType == TypeCode::NONE ||
 				(localType == TypeCode::STRUCT && wire.m_Type == TypeCode::STRUCT);
 
 			if (readCount > 0 && !isConvertible)

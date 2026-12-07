@@ -219,8 +219,8 @@ namespace jobs
 			u32 m_Index = 0;
 			// Places under the background worker limit held by the jobs on this stack; a parked fiber gives them back.
 			u32 m_BackgroundPlaceCount = 0;
-			IsolationRegion
-				m_Isolation; // set by IsolationScope and by a thread that runs a job of a region (RunIsolatedJob)
+			// set by IsolationScope and by a thread that runs a job of a region (RunIsolatedJob)
+			IsolationRegion m_Isolation;
 		};
 		thread_local ThreadSlot t_ThreadSlot;
 		// A blocking thread's identity, apart from ThreadSlot: a blocking thread owns no deque, so OwnQueueIndex must keep
@@ -675,8 +675,7 @@ namespace jobs
 	// Runs on the creating thread, which becomes thread 0 (it gets queue 0 but no std::thread: it is the caller itself).
 	void CreateJobSystem(JobSystem& system, const JobSystemDesc& desc)
 	{
-		CORE_ASSERT_MESSAGE
-		(
+		CORE_ASSERT_MESSAGE(
 			system.m_QueueCount == 0,
 			"CreateJobSystem on a system that is running: DestroyJobSystem it first"
 		);
@@ -722,11 +721,8 @@ namespace jobs
 			system.m_SharedRing->m_IndexMask = cellCount - 1;
 			for (u32 i = 0; i < cellCount; ++i)
 			{
-				system.m_SharedRing->m_Cells[i].m_Sequence.store
-				(
-					i,
-					std::memory_order_relaxed
-				); // cell i is free for position i
+				// cell i is free for position i
+				system.m_SharedRing->m_Cells[i].m_Sequence.store(i, std::memory_order_relaxed);
 			}
 		}
 		else
@@ -776,15 +772,17 @@ namespace jobs
 			system.m_BackgroundLane->m_WorkerLimit =
 				desc.m_BackgroundWorkerLimit != 0 ? desc.m_BackgroundWorkerLimit : defaultLimit;
 		}
-		// Workers start last: every queue exists before anyone can steal.
-		// Both thread tables and their counts are complete before the first thread reads them.
-		#if defined(_WIN32)
+// Workers start last: every queue exists before anyone can steal.
+// Both thread tables and their counts are complete before the first thread reads them.
+#if defined(_WIN32)
 		system.m_WorkerThreads = AllocateRows<std::thread>(allocator, desc.m_WorkerThreadCount);
 #else
 		system.m_WorkerThreads = AllocateRows<WorkerThread>(allocator, desc.m_WorkerThreadCount);
 		pthread_attr_t workerAttributes;
-		constexpr std::size_t WORKER_STACK_BYTES = 2u * 1024u * 1024u; // Shader compilation needs more than mobile defaults.
-		if (pthread_attr_init(&workerAttributes) != 0 || pthread_attr_setstacksize(&workerAttributes, WORKER_STACK_BYTES) != 0)
+		// Shader compilation needs more than mobile defaults.
+		constexpr std::size_t WORKER_STACK_BYTES = 2u * 1024u * 1024u;
+		if (pthread_attr_init(&workerAttributes) != 0 ||
+			pthread_attr_setstacksize(&workerAttributes, WORKER_STACK_BYTES) != 0)
 		{
 			std::abort();
 		}
@@ -796,8 +794,7 @@ namespace jobs
 		for (u32 i = 0; i < desc.m_WorkerThreadCount; ++i)
 		{
 #if defined(_WIN32)
-			system.m_WorkerThreads[i] = std::thread
-			(
+			system.m_WorkerThreads[i] = std::thread(
 				[&system, i, startCallback = desc.m_WorkerStartCallback, startUserData = desc.m_WorkerStartUserData]
 				{
 					NameJobThread("worker", i + 1);
@@ -827,8 +824,7 @@ namespace jobs
 		{
 			// Scratch slots after the creator and the workers: m_QueueCount = workers + 1.
 			const u32 scratchSlot = system.m_QueueCount + i;
-			system.m_BlockingThreads[i] = std::thread
-			(
+			system.m_BlockingThreads[i] = std::thread(
 				[&system, scratchSlot, i]
 				{
 					NameJobThread("blocking", i);
@@ -1270,8 +1266,10 @@ namespace jobs
 		{
 			isLastBeforeWaiter = previousCount == COUNTER_WAITER_BIT + 1;
 			nextCount = previousCount - 1 + (isLastBeforeWaiter ? COUNTER_RESUMING_BIT : 0);
-		} while (!counter->m_PendingCount
-					  .compare_exchange_weak(previousCount, nextCount, std::memory_order_acq_rel, std::memory_order_relaxed));
+		} while (
+			!counter->m_PendingCount
+				 .compare_exchange_weak(previousCount, nextCount, std::memory_order_acq_rel, std::memory_order_relaxed)
+		);
 
 		if (isLastBeforeWaiter)
 		{
@@ -1290,8 +1288,7 @@ namespace jobs
 		// m_ShouldQuit is set when destruction starts. Submitting then breaks the contract (wait on your counters first);
 		// the job runs here instead of in a lane that is about to stop.
 		const bool isShuttingDown = system.m_ShouldQuit.load(std::memory_order_relaxed);
-		CORE_ASSERT_MESSAGE
-		(
+		CORE_ASSERT_MESSAGE(
 			!isShuttingDown,
 			"SubmitBlocking while the JobSystem is being destroyed: Wait on your counters first"
 		);
@@ -1322,8 +1319,7 @@ namespace jobs
 				return;
 			}
 		}
-		CORE_ASSERT_MESSAGE
-		(
+		CORE_ASSERT_MESSAGE(
 			!isLaneStopping,
 			"SubmitBlocking while the JobSystem is being destroyed: Wait on your counters first"
 		);
@@ -1352,8 +1348,9 @@ namespace jobs
 			system.m_BackgroundLane == nullptr || t_ThreadSlot.m_Isolation.m_SystemId == system.m_SystemId;
 		Job copy = job;
 		CallJobFunction(system, copy);
-		std::atomic<u64>& executedCount = isLaneUnusable ? system.m_ThreadStats[0].m_ExecutedCount
-														 : system.m_BackgroundLane->m_ExecutedCount;
+		std::atomic<u64>& executedCount =
+			isLaneUnusable ? system.m_ThreadStats[0].m_ExecutedCount
+			: system.m_BackgroundLane->m_ExecutedCount;
 		executedCount.fetch_add(1, std::memory_order_relaxed);
 	}
 
@@ -1456,8 +1453,7 @@ namespace jobs
 			Job job;
 			{
 				std::unique_lock<std::mutex> lock(lane.m_Mutex);
-				lane.m_HasWork.wait
-				(
+				lane.m_HasWork.wait(
 					lock,
 					[&lane]()
 					{
@@ -1509,8 +1505,8 @@ namespace jobs
 	{
 		if (UsesSharedRing(system))
 		{
-			return PopFromSharedRing(*system.m_SharedRing, job) ||
-				TryPopOverflowJob(system, job); // one queue for all: nothing to steal
+			// one queue for all: nothing to steal
+			return PopFromSharedRing(*system.m_SharedRing, job) || TryPopOverflowJob(system, job);
 		}
 		if (TryPopOwnJob(system, self, job) || TryPopOverflowJob(system, job))
 		{
@@ -1591,8 +1587,7 @@ namespace jobs
 	{
 		if (idleStartMicroseconds != 0)
 		{
-			profile::RecordZone
-			(
+			profile::RecordZone(
 				"wait (idle)",
 				idleStartMicroseconds,
 				profile::CurrentTimeMicroseconds() - idleStartMicroseconds
@@ -1824,8 +1819,8 @@ namespace jobs
 			// The thread could not become a fiber: this worker helps while it waits, like JobWaitType::HELP.
 		}
 #endif
-		bool hasJustWoken =
-			false; // the next job found is the first after a sleep: pass the wake-up on if work is queued
+		// the next job found is the first after a sleep: pass the wake-up on if work is queued
+		bool hasJustWoken = false;
 		while (!system.m_ShouldQuit.load(std::memory_order_acquire))
 		{
 			if (hasJustWoken)
@@ -1899,8 +1894,7 @@ namespace jobs
 		std::atomic_thread_fence(std::memory_order_seq_cst); // pairs with the fence in WakeAfterPush
 		if (!system.m_ShouldQuit.load(std::memory_order_relaxed) && !HasQueuedJobs(system))
 		{
-			system.m_SleepState->m_ConditionVariable.wait_for
-			(
+			system.m_SleepState->m_ConditionVariable.wait_for(
 				lock,
 				std::chrono::milliseconds(WORKER_SLEEP_TIMEOUT_MILLISECONDS)
 			);
@@ -2095,8 +2089,7 @@ namespace jobs
 			// release: the job whose decrement leaves only the flag (acquire) sees m_SuspendedWaiter set above.
 			i32 count = counter.m_PendingCount.load(std::memory_order_relaxed);
 			while (count != 0 && count < COUNTER_WAITER_BIT &&
-				   !counter.m_PendingCount.compare_exchange_weak
-				   (
+				   !counter.m_PendingCount.compare_exchange_weak(
 					   count,
 					   count + COUNTER_WAITER_BIT,
 					   std::memory_order_acq_rel,
@@ -2217,13 +2210,8 @@ namespace jobs
 			return nullptr;
 		}
 		SuspendedFiber& created = fiberThread.m_PooledFibers[fiberThread.m_CreatedFiberCount];
-		created.m_Context = fiber::CreateFiberContext
-		(
-			system.m_Allocator,
-			system.m_FiberStackSize,
-			FiberMain,
-			&fiberThread
-		);
+		created.m_Context =
+			fiber::CreateFiberContext(system.m_Allocator, system.m_FiberStackSize, FiberMain, &fiberThread);
 		if (created.m_Context == nullptr)
 		{
 			return nullptr;
@@ -2394,8 +2382,7 @@ namespace jobs
 				const ChunkRange range = ComputeChunkRange(chunk, minimumItemsPerJob, count);
 				const u32 begin = range.m_Begin;
 				const u32 end = range.m_End;
-				batch[filledCount++] = MakeJob
-				(
+				batch[filledCount++] = MakeJob(
 					name,
 					&counter,
 					[function, context, begin, end, chunk]()
@@ -2419,8 +2406,7 @@ namespace jobs
 			const u32 begin = range.m_Begin;
 			const u32 end = range.m_End;
 			// `function` and `context` stay valid because this function does not return before Wait() below.
-			Submit
-			(
+			Submit(
 				system,
 				name,
 				&counter,
@@ -2447,8 +2433,7 @@ namespace jobs
 			if (last - first > 1 && IsQueueEmpty(system, self))
 			{
 				const u32 middle = first + (last - first) / 2;
-				Submit
-				(
+				Submit(
 					system,
 					task->m_Name,
 					task->m_Counter,
@@ -2577,8 +2562,8 @@ namespace jobs
 		// A plain decimal number of at most 9 digits (no sign, no space): what `blocking` and `background` take.
 		bool ParseCount(std::string_view text, u32& count)
 		{
-			constexpr std::size_t MAXIMUM_DIGIT_COUNT =
-				9; // 999,999,999 fits in u32; longer is a typo, not a thread count
+			// 999,999,999 fits in u32; longer is a typo, not a thread count
+			constexpr std::size_t MAXIMUM_DIGIT_COUNT = 9;
 			if (text.empty() || text.size() > MAXIMUM_DIGIT_COUNT)
 			{
 				return false;
@@ -2604,8 +2589,7 @@ namespace jobs
 				const char* text = std::getenv(JOB_POLICY_ENVIRONMENT_VARIABLE);
 				if (text != nullptr && !ParseJobPolicy(text, initial, initial))
 				{
-					std::fprintf
-					(
+					std::fprintf(
 						stderr,
 						"%s=\"%s\" is not a job policy; using the defaults\n",
 						JOB_POLICY_ENVIRONMENT_VARIABLE,

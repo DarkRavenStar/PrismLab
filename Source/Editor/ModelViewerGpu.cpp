@@ -382,8 +382,7 @@ namespace editor
 			outliner->m_TransformVersionSent != outliner->m_Scene.m_Runtime.m_TransformVersion)
 		{
 			// The scene (UpdateOutliner ran this frame) is the source of the draw matrices and visibility.
-			scene::ExportInstanceWorlds
-			(
+			scene::ExportInstanceWorlds(
 				outliner->m_Scene,
 				outliner->m_ModelInstanceCount,
 				gpu.m_SceneWorlds,
@@ -446,11 +445,11 @@ namespace editor
 			gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, nullptr) &&
 				render::WrapSdlGpuTexture
 				(
-					renderer,
-					gpu.m_Texture,
-					render::GetNativeSdlGpuTexture(editorGpu.m_Device, gpu.m_Viewer.m_ColorTarget),
-					gpu.m_Viewer.m_Width,
-					gpu.m_Viewer.m_Height
+								   renderer,
+								   gpu.m_Texture,
+								   render::GetNativeSdlGpuTexture(editorGpu.m_Device, gpu.m_Viewer.m_ColorTarget),
+								   gpu.m_Viewer.m_Width,
+								   gpu.m_Viewer.m_Height
 				);
 			// Whatever m_Texture holds now is a wrapper (or nothing), also after a failed render that kept the old one.
 			gpu.m_UsesZeroReadback = true;
@@ -459,17 +458,18 @@ namespace editor
 		{
 			if (gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
 			{
-				SDL_DestroyTexture(gpu.m_Texture); // a wrapper: the readback path needs a texture of its own to upload into
+				// a wrapper: the readback path needs a texture of its own to upload into
+				SDL_DestroyTexture(gpu.m_Texture);
 				gpu.m_Texture = nullptr;
 			}
 			gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels) &&
 				render::UploadRgbaToSdlTexture
 				(
-					renderer,
-					gpu.m_Texture,
-					gpu.m_Pixels.data(),
-					gpu.m_Viewer.m_Width,
-					gpu.m_Viewer.m_Height
+								   renderer,
+								   gpu.m_Texture,
+								   gpu.m_Pixels.data(),
+								   gpu.m_Viewer.m_Width,
+								   gpu.m_Viewer.m_Height
 				);
 			gpu.m_UsesZeroReadback = false;
 		}

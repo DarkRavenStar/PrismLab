@@ -299,8 +299,8 @@ namespace material
 			}
 			if (parent.empty() || ec)
 			{
-				parent =
-					fs::temp_directory_path(ec); // mkdtemp keeps the new folder private even in a shared temp folder
+				// mkdtemp keeps the new folder private even in a shared temp folder
+				parent = fs::temp_directory_path(ec);
 			}
 			std::string pattern = (parent / (std::string(prefix) + "XXXXXX")).string();
 			return mkdtemp(pattern.data()) != nullptr ? fs::path(pattern) : fs::path();
@@ -314,8 +314,7 @@ namespace material
 
 		bool WriteFileContents(const fs::path& path, const void* data, size_t size)
 		{
-			return platform::WriteFileAtomically
-				   (
+			return platform::WriteFileAtomically(
 					   path.string().c_str(),
 					   std::span<const u8>(static_cast<const u8*>(data), size)
 				   ) == platform::PlatformStatus::OK;
@@ -371,14 +370,14 @@ namespace material
 		mutable std::mutex m_Mutex;
 		std::map<ResultKey, ResultSlot> m_Slots;
 		std::unordered_map<u64, std::vector<u8>> m_MemoryCache;
-		jobs::JobSystem* m_Jobs =
-			nullptr; // compiles run on its blocking lane (SubmitBlocking); null = inline on the caller
+		// compiles run on its blocking lane (SubmitBlocking); null = inline on the caller
+		jobs::JobSystem* m_Jobs = nullptr;
 		jobs::Counter m_Pending; // compiles submitted and not finished
 		ShaderServiceStats m_Stats;
 		u64 m_NextTicket = 1;
 		u64 m_NextRevision = 1; // one count for all slots: a ShaderResult::m_Revision names one result of one key
-		u64 m_InstanceId =
-			0; // random per service: temporary file names must differ between processes sharing the work folder
+		// random per service: temporary file names must differ between processes sharing the work folder
+		u64 m_InstanceId = 0;
 	};
 
 	namespace
@@ -432,10 +431,9 @@ namespace material
 			}
 			else if (service.m_DxcPath.empty())
 			{
-				message =
-					service.m_PackagedReader != nullptr
-						? "Preview shader is not packaged.\nDXC is unavailable on this device."
-						: "DXC not found: set PRISMLAB_DXC to dxc, or VULKAN_SDK to the Vulkan SDK folder (Docs/BUILDING.md)";
+				message = service.m_PackagedReader != nullptr
+					? "Preview shader is not packaged.\nDXC is unavailable on this device."
+					: "DXC not found: set PRISMLAB_DXC to dxc, or VULKAN_SDK to the Vulkan SDK folder (Docs/BUILDING.md)";
 			}
 			else if (!WriteFileContents(source, request.m_Hlsl.data(), request.m_Hlsl.size()))
 			{
@@ -501,8 +499,8 @@ namespace material
 			{
 				// Memory first, so a Submit of the same text from now on never looks at the disk copy being written.
 				std::lock_guard<std::mutex> lock(service.m_Mutex);
-				service.m_MemoryCache[job.m_Hash] =
-					blob; // useful even when superseded: the user may go back to this graph
+				// useful even when superseded: the user may go back to this graph
+				service.m_MemoryCache[job.m_Hash] = blob;
 			}
 			if (ok && !service.m_Desc.m_CacheDirectory.empty())
 			{
@@ -517,11 +515,8 @@ namespace material
 					WriteFileContents(partial, packed.data(), packed.size()))
 				{
 					fs::rename(partial, cached, ec);
-					fs::remove
-					(
-						partial,
-						ec
-					); // left over when the rename failed (another process placed the same blob first)
+					// left over when the rename failed (another process placed the same blob first)
+					fs::remove(partial, ec);
 				}
 			}
 
@@ -709,8 +704,8 @@ namespace material
 			service->m_DxcIdentity = FileIdentity(service->m_DxcPath);
 		}
 		// The signer: dxil.dll of the folder handed to the compiler, else the one beside dxc.
-		const fs::path signerFolder = desc.m_DxilFolder.empty() ? fs::path(service->m_DxcPath).parent_path()
-																: fs::path(desc.m_DxilFolder);
+		const fs::path signerFolder =
+			desc.m_DxilFolder.empty() ? fs::path(service->m_DxcPath).parent_path() : fs::path(desc.m_DxilFolder);
 		if (!signerFolder.empty())
 		{
 			service->m_SignerIdentity = FileIdentity(signerFolder / "dxil.dll");
@@ -745,8 +740,8 @@ namespace material
 			{
 				if (slot.m_IsCancelRequested)
 				{
-					slot.m_IsCancelRequested->store(true
-					); // queued compiles are skipped, running DXC processes end at the next poll
+					// queued compiles are skipped, running DXC processes end at the next poll
+					slot.m_IsCancelRequested->store(true);
 				}
 			}
 		}
@@ -886,8 +881,8 @@ namespace material
 			}
 			slot.m_Ticket = service.m_NextTicket++;
 			slot.m_IsCancelRequested = std::make_shared<std::atomic<bool>>(false);
-			slot.m_Result.m_Revision =
-				service.m_NextRevision++; // a cache hit or COMPILING: the result changes either way
+			// a cache hit or COMPILING: the result changes either way
+			slot.m_Result.m_Revision = service.m_NextRevision++;
 			auto cached = service.m_MemoryCache.find(hash);
 			if (cached != service.m_MemoryCache.end())
 			{
@@ -910,8 +905,7 @@ namespace material
 		ShaderService* const servicePointer = &service;
 		if (service.m_Jobs != nullptr)
 		{
-			jobs::SubmitBlocking
-			(
+			jobs::SubmitBlocking(
 				*service.m_Jobs,
 				"shader.compile",
 				&service.m_Pending,

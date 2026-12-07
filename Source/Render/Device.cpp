@@ -288,7 +288,8 @@ namespace render
 
 	bool IsValidationActive(const Device& device)
 	{
-		return device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr && device.m_Vulkan->m_IsValidationActive;
+		return device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr &&
+			device.m_Vulkan->m_IsValidationActive;
 	}
 
 	u32 GetValidationMessageCount(const Device& device)
@@ -339,8 +340,11 @@ namespace render
 				}
 				else
 				{
-					CORE_LOG_INFO("render: packaged SwiftShader driver unavailable (%s); system Vulkan failed (%s)",
-						fallbackReason, systemReason);
+					CORE_LOG_INFO(
+						"render: packaged SwiftShader driver unavailable (%s); system Vulkan failed (%s)",
+						fallbackReason,
+						systemReason
+					);
 					vulkan::SetDirectDriver(nullptr);
 				}
 			}
@@ -413,8 +417,11 @@ namespace render
 		}
 		else
 		{
-			device.m_Native =
-				SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL, desc.m_IsDebugMode, sdlDriver);
+			device.m_Native = SDL_CreateGPUDevice(
+				SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL,
+				desc.m_IsDebugMode,
+				sdlDriver
+			);
 		}
 		if (device.m_Native == nullptr)
 		{
@@ -434,8 +441,7 @@ namespace render
 		if (!device.m_Capabilities.m_SupportsSpirv && !device.m_Capabilities.m_SupportsDxil)
 		{
 			// Only an adopted device can get here (a created one was asked for these formats): the shader blobs need one.
-			CORE_LOG_ERROR
-			(
+			CORE_LOG_ERROR(
 				"render: the adopted GPU device on %s takes neither SPIR-V nor DXIL",
 				device.m_Capabilities.m_Driver
 			);
@@ -453,29 +459,25 @@ namespace render
 		}
 		constexpr SDL_GPUTextureUsageFlags COLOR_USAGE =
 			SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-		device.m_Capabilities.m_SupportsRgba8Color = SDL_GPUTextureSupportsFormat
-		(
+		device.m_Capabilities.m_SupportsRgba8Color = SDL_GPUTextureSupportsFormat(
 			device.m_Native,
 			SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
 			SDL_GPU_TEXTURETYPE_2D,
 			COLOR_USAGE
 		);
-		device.m_Capabilities.m_SupportsD32FDepth = SDL_GPUTextureSupportsFormat
-		(
+		device.m_Capabilities.m_SupportsD32FDepth = SDL_GPUTextureSupportsFormat(
 			device.m_Native,
 			SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
 			SDL_GPU_TEXTURETYPE_2D,
 			SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
 		);
-		device.m_Capabilities.m_SupportsRgba32FColor = SDL_GPUTextureSupportsFormat
-		(
+		device.m_Capabilities.m_SupportsRgba32FColor = SDL_GPUTextureSupportsFormat(
 			device.m_Native,
 			SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,
 			SDL_GPU_TEXTURETYPE_2D,
 			SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
 		);
-		device.m_Capabilities.m_SupportsRgba16FColor = SDL_GPUTextureSupportsFormat
-		(
+		device.m_Capabilities.m_SupportsRgba16FColor = SDL_GPUTextureSupportsFormat(
 			device.m_Native,
 			SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
 			SDL_GPU_TEXTURETYPE_2D,
@@ -484,8 +486,7 @@ namespace render
 		// Compressed texture formats (sampled 2D). This is the whole probe: ChooseTextureFormat reads only these flags.
 		const auto supportsSampled = [&](SDL_GPUTextureFormat format)
 		{
-			return SDL_GPUTextureSupportsFormat
-			(
+			return SDL_GPUTextureSupportsFormat(
 				device.m_Native,
 				format,
 				SDL_GPU_TEXTURETYPE_2D,
@@ -614,8 +615,7 @@ namespace render
 	{
 		if (IsVulkan(device))
 		{
-			const BufferHandle handle = core::AllocateHandle
-			(
+			const BufferHandle handle = core::AllocateHandle(
 				device.m_Buffers,
 				BufferResource{ .m_Size = desc.m_Size, .m_Usage = desc.m_Usage }
 			);
@@ -648,8 +648,7 @@ namespace render
 			CORE_LOG_ERROR("render: buffer '%s' (%u bytes) failed: %s", desc.m_DebugName, desc.m_Size, SDL_GetError());
 			return {};
 		}
-		const BufferHandle handle = core::AllocateHandle
-		(
+		const BufferHandle handle = core::AllocateHandle(
 			device.m_Buffers,
 			BufferResource{
 				.m_Native = native,
@@ -686,8 +685,7 @@ namespace render
 	{
 		if (IsVulkan(device))
 		{
-			const TextureHandle handle = core::AllocateHandle
-			(
+			const TextureHandle handle = core::AllocateHandle(
 				device.m_Textures,
 				TextureResource{ .m_Width = desc.m_Width,
 								 .m_Height = desc.m_Height,
@@ -778,8 +776,7 @@ namespace render
 			samplerInfo.max_lod = SAMPLER_MAX_LOD;
 			sampler = SDL_CreateGPUSampler(device.m_Native, &samplerInfo);
 		}
-		const TextureHandle handle = core::AllocateHandle
-		(
+		const TextureHandle handle = core::AllocateHandle(
 			device.m_Textures,
 			TextureResource{ .m_Native = native,
 							 .m_Sampler = sampler,
@@ -839,8 +836,7 @@ namespace render
 		const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
 		if (code == nullptr || size == 0)
 		{
-			CORE_LOG_ERROR
-			(
+			CORE_LOG_ERROR(
 				"render: shader '%s' has no %s blob for the %s backend",
 				desc.m_DebugName,
 				useSpirv ? "SPIR-V" : "DXIL",
@@ -926,8 +922,8 @@ namespace render
 		}
 		const ShaderResource* vertex = core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader);
 		const ShaderResource* fragment = core::FindHandlePoolItem(device.m_Shaders, desc.m_FragmentShader);
-		const bool isDepthOnly =
-			desc.m_ColorFormat == TextureFormat::NONE; // shadow maps: no colour target, fragment shader optional
+		// shadow maps: no colour target, fragment shader optional
+		const bool isDepthOnly = desc.m_ColorFormat == TextureFormat::NONE;
 		if (vertex == nullptr || (fragment == nullptr && !isDepthOnly))
 		{
 			CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
@@ -1040,8 +1036,7 @@ namespace render
 		const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
 		if (code == nullptr || size == 0)
 		{
-			CORE_LOG_ERROR
-			(
+			CORE_LOG_ERROR(
 				"render: compute pipeline '%s' has no blob for the %s backend",
 				desc.m_DebugName,
 				device.m_Capabilities.m_Driver
@@ -1173,11 +1168,11 @@ namespace render
 		const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, source);
 		if (out == nullptr || resource == nullptr || size == 0 || size > resource->m_Size)
 		{
-			CORE_LOG_ERROR
-			(
+			CORE_LOG_ERROR(
 				"render: readback of %u bytes refused: %s",
 				size,
-				resource == nullptr ? "the buffer does not exist" : "zero size, no destination, or the buffer is smaller"
+				resource == nullptr ? "the buffer does not exist"
+									: "zero size, no destination, or the buffer is smaller"
 			);
 			return;
 		}
@@ -1192,11 +1187,11 @@ namespace render
 			resource != nullptr ? TextureLevelBytes(resource->m_Format, resource->m_Width, resource->m_Height) : 0;
 		if (destination == nullptr || levelBytes == 0 || levelBytes > UINT32_MAX)
 		{
-			CORE_LOG_ERROR
-			(
+			CORE_LOG_ERROR(
 				"render: texture readback of %llu bytes refused: %s",
 				static_cast<unsigned long long>(levelBytes),
-				resource == nullptr ? "the texture does not exist" : "no destination, or the level does not fit a transfer buffer"
+				resource == nullptr ? "the texture does not exist"
+									: "no destination, or the level does not fit a transfer buffer"
 			);
 			return;
 		}
@@ -1278,8 +1273,7 @@ namespace render
 		{
 			return {};
 		}
-		const TextureHandle handle = core::AllocateHandle
-		(
+		const TextureHandle handle = core::AllocateHandle(
 			device.m_Textures,
 			TextureResource{ .m_Width = desc.m_Width,
 							 .m_Height = desc.m_Height,
@@ -1457,8 +1451,7 @@ namespace render
 		const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, destination);
 		if (resource == nullptr || static_cast<u64>(offset) + size > resource->m_Size)
 		{
-			CORE_LOG_ERROR
-			(
+			CORE_LOG_ERROR(
 				"render: upload of %u bytes at offset %u refused: %s",
 				size,
 				offset,
@@ -1660,7 +1653,11 @@ namespace render
 					if (transfer == nullptr)
 					{
 						// SDL checks its arguments for NULL only in debug builds: the copy is skipped, not recorded with a null object.
-						CORE_LOG_ERROR("render: the readback transfer buffer of %u bytes failed: %s", bytes, SDL_GetError());
+						CORE_LOG_ERROR(
+							"render: the readback transfer buffer of %u bytes failed: %s",
+							bytes,
+							SDL_GetError()
+						);
 					}
 				}
 				textureDownloads.push_back(transfer);
@@ -1746,8 +1743,7 @@ namespace render
 				const void* mapped = SDL_MapGPUTransferBuffer(device.m_Native, bufferDownloads[i], false);
 				if (mapped != nullptr)
 				{
-					readback.m_Destination->assign
-					(
+					readback.m_Destination->assign(
 						static_cast<const u8*>(mapped),
 						static_cast<const u8*>(mapped) + readback.m_Size
 					);
@@ -1773,8 +1769,7 @@ namespace render
 				const void* mapped = SDL_MapGPUTransferBuffer(device.m_Native, textureDownloads[i], false);
 				if (mapped != nullptr)
 				{
-					device.m_TextureReadbacks[i].m_Destination->assign
-					(
+					device.m_TextureReadbacks[i].m_Destination->assign(
 						static_cast<const u8*>(mapped),
 						static_cast<const u8*>(mapped) + textureDownloadBytes[i]
 					);
@@ -1847,8 +1842,7 @@ namespace render
 	{
 		if (desc.m_ColorCount > MAX_COLOR_ATTACHMENTS)
 		{
-			CORE_LOG_ERROR
-			(
+			CORE_LOG_ERROR(
 				"render: a render pass with %u colour attachments is refused; the limit is %u",
 				desc.m_ColorCount,
 				MAX_COLOR_ATTACHMENTS
@@ -1883,8 +1877,7 @@ namespace render
 			depth.store_op = ToSdl(desc.m_Depth.m_StoreOp);
 		}
 		PushDebugGroup(device, desc.m_DebugName);
-		device.m_RenderPass = SDL_BeginGPURenderPass
-		(
+		device.m_RenderPass = SDL_BeginGPURenderPass(
 			device.m_CommandBuffer,
 			colors,
 			desc.m_ColorCount,
@@ -2068,8 +2061,7 @@ namespace render
 	{
 		if (IsVulkan(device))
 		{
-			const bool isRecorded =
-				vulkan::VulkanDraw(device, vertexCount, instanceCount, firstVertex, firstInstance);
+			const bool isRecorded = vulkan::VulkanDraw(device, vertexCount, instanceCount, firstVertex, firstInstance);
 			device.m_DrawCallsThisFrame += isRecorded ? 1u : 0u;
 			return;
 		}
@@ -2088,15 +2080,8 @@ namespace render
 	{
 		if (IsVulkan(device))
 		{
-			const bool isRecorded = vulkan::VulkanDrawIndexed
-			(
-				device,
-				indexCount,
-				instanceCount,
-				firstIndex,
-				vertexOffset,
-				firstInstance
-			);
+			const bool isRecorded =
+				vulkan::VulkanDrawIndexed(device, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
 			device.m_DrawCallsThisFrame += isRecorded ? 1u : 0u;
 			return;
 		}

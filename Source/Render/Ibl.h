@@ -42,7 +42,8 @@ namespace render
 		f32 m_SunDirection[3] = { 0.4f, 0.7f, 0.3f };
 		META_PROPERTY(ui.drag, min = 0.0f, step = 0.5f, tooltip = "Linear RGB radiance of the sun disc")
 		f32 m_SunRadiance[3] = { 40.0f, 36.0f, 30.0f };
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 0.0f,
 			max = 1.5f,
@@ -78,7 +79,8 @@ namespace render
 	// files) to a cube map; `yawRadians` turns the environment around the up (+Y) axis. The lookup is bilinear; `isSmooth` makes it
 	// Catmull-Rom (never below zero) for a cube that is looked at directly and magnified: bilinear then shows the source's pixels as
 	// blocks, while the lighting bakes, which blur the cube anyway, do not need it.
-	void ConvertEquirectangularToCube(
+	void ConvertEquirectangularToCube
+	(
 		const f32* rgb,
 		u32 width,
 		u32 height,
@@ -107,13 +109,13 @@ namespace render
 	META_STRUCT(inspect)
 	struct IblDesc
 	{
-		META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of mip 0 of the specular cube")
-		u32 m_SpecularSize = 128; // edge of mip 0 of the specular cube
+		// edge of mip 0 of the specular cube
+		META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of mip 0 of the specular cube") u32 m_SpecularSize = 128;
 		META_PROPERTY(min = 1, max = 12, tooltip = "Mip i is prefiltered for roughness i / (count - 1)")
 		u32 m_SpecularMipCount =
 			8; // mip i is prefiltered for roughness i / (m_SpecularMipCount - 1); 8 reaches 1 texel from 128
-		META_PROPERTY(min = 1, max = 4096, tooltip = "GGX importance samples per texel")
-		u32 m_SpecularSampleCount = 96; // GGX importance samples per texel
+		// GGX importance samples per texel
+		META_PROPERTY(min = 1, max = 4096, tooltip = "GGX importance samples per texel") u32 m_SpecularSampleCount = 96;
 		META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of the BRDF lookup table")
 		u32 m_LutSize = 64;
 		META_PROPERTY(min = 1, max = 4096, tooltip = "Samples per texel of the BRDF lookup table")

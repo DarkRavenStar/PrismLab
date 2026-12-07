@@ -51,8 +51,7 @@ namespace
 				const std::string_view name = child.attribute("name").value();
 				if (category == "xi:include")
 				{
-					report.Add
-					(
+					report.Add(
 						material::Severity::WARNING,
 						"xi:include '" + std::string(child.attribute("href").value()) +
 							"' is not followed (files are not read on behalf of a document): its nodes are missing"
@@ -61,8 +60,7 @@ namespace
 				}
 				if (!name.empty() && !names.insert(name).second)
 				{
-					report.Add
-					(
+					report.Add(
 						material::Severity::WARNING,
 						std::string(category) + " '" + std::string(name) + "' in <" + node.name() +
 							"> has the name of an earlier element there: the second one is not imported"
@@ -100,8 +98,7 @@ namespace
 		}
 		if (lineCount > VALIDATION_LINE_LIMIT)
 		{
-			report.Add
-			(
+			report.Add(
 				severity,
 				std::string(prefix) + std::to_string(lineCount - VALIDATION_LINE_LIMIT) + " more validation messages"
 			);
@@ -122,8 +119,7 @@ namespace
 		const mx::DocumentPtr definitions = mx::createDocument();
 		mx::XmlReadOptions options;
 		options.readXIncludeFunction = nullptr;
-		mx::readFromXmlBuffer
-		(
+		mx::readFromXmlBuffer(
 			definitions,
 			reinterpret_cast<const char*>(MATERIALX_STANDARD_DEFINITIONS),
 			mx::FileSearchPath(),
@@ -143,7 +139,9 @@ namespace
 	void CopyFromLibrary(const mx::ConstDocumentPtr& source, material::mtlx::Document& document)
 	{
 		document = material::mtlx::Document{};
-		std::vector<std::pair<mx::ConstElementPtr, u32>> stack{ { source, material::mtlx::NO_ELEMENT } };
+		std::vector<std::pair<mx::ConstElementPtr, u32>> stack{
+			{ source, material::mtlx::NO_ELEMENT },
+		};
 		while (!stack.empty())
 		{
 			const auto [element, parent] = stack.back();
@@ -184,7 +182,9 @@ namespace
 		{
 			target->setAttribute(attribute.m_Name, attribute.m_Value);
 		}
-		std::vector<std::pair<u32, mx::ElementPtr>> stack{ { document.m_Root, target } };
+		std::vector<std::pair<u32, mx::ElementPtr>> stack{
+			{ document.m_Root, target },
+		};
 		while (!stack.empty())
 		{
 			const auto [index, element] = stack.back();
@@ -216,8 +216,7 @@ namespace material::mtlx
 			const pugi::xml_parse_result parsed = xml.load_buffer(text.data(), text.size(), pugi::parse_default);
 			if (!parsed)
 			{
-				report.Add
-				(
+				report.Add(
 					Severity::ERROR,
 					"MaterialX import: the file is not valid XML (" + std::string(parsed.description()) + " at line " +
 						std::to_string(LineOfOffset(text, parsed.offset)) + ")"
@@ -227,8 +226,7 @@ namespace material::mtlx
 			const pugi::xml_node root = xml.document_element();
 			if (std::string_view(root.name()) != "materialx")
 			{
-				report.Add
-				(
+				report.Add(
 					Severity::ERROR,
 					"MaterialX import: the root element is <" + std::string(root.name()) + ">, not <materialx>"
 				);
@@ -247,8 +245,7 @@ namespace material::mtlx
 		}
 		catch (const std::exception& exception)
 		{
-			report.Add
-			(
+			report.Add(
 				Severity::ERROR,
 				std::string("MaterialX import: the MaterialX library rejected the file (") + exception.what() + ")"
 			);
@@ -278,8 +275,7 @@ namespace material::mtlx
 		}
 		catch (const std::exception& exception)
 		{
-			report.Add
-			(
+			report.Add(
 				Severity::ERROR,
 				std::string("MaterialX export: the MaterialX library refused the document (") + exception.what() + ")"
 			);
@@ -297,8 +293,7 @@ namespace material::mtlx
 		Document document;
 		Element root;
 		root.m_Category = "materialx";
-		root.m_Attributes.push_back
-		(
+		root.m_Attributes.push_back(
 			{ "version", std::to_string(MATERIALX_MAJOR_VERSION) + "." + std::to_string(MATERIALX_MINOR_VERSION) }
 		);
 		document.m_Elements.push_back(std::move(root));

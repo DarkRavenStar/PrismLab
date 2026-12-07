@@ -32,8 +32,7 @@ namespace core
 
 		Array() = delete;  // the allocator is always passed: no hidden heap
 		explicit Array(Allocator allocator)
-			: m_Allocator(allocator)
-		{}
+			: m_Allocator(allocator) {}
 		~Array()
 		{
 			FreeArray(m_Allocator, m_Items, m_Capacity);

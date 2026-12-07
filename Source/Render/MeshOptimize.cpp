@@ -10,8 +10,8 @@ namespace render
 {
 	namespace
 	{
-		constexpr f32 LOD_MIN_REDUCTION =
-			0.95f;  // a level that keeps more than this fraction of the previous indices is not worth a level
+		// a level that keeps more than this fraction of the previous indices is not worth a level
+		constexpr f32 LOD_MIN_REDUCTION = 0.95f;
 		constexpr size_t MIN_LOD_INDICES = 12;  // below this (four triangles) a level is not made
 		constexpr u32 SECOND_UV_COMPONENTS = 2;
 		constexpr u32 TANGENT_FLOATS = 4;
@@ -52,8 +52,7 @@ namespace render
 			f32 accumulatedError = 0.0f;
 			for (u32 level = 0; level < levelCount; ++level)
 			{
-				const size_t target = std::max<size_t>
-				(
+				const size_t target = std::max<size_t>(
 					MIN_LOD_INDICES,
 					static_cast<size_t>(static_cast<f32>(current.size()) * options.m_LodIndexRatio) / 3 * 3
 				);
@@ -107,8 +106,7 @@ namespace render
 			0,
 			0
 		);
-		const meshopt_VertexFetchStatistics fetch = meshopt_analyzeVertexFetch
-		(
+		const meshopt_VertexFetchStatistics fetch = meshopt_analyzeVertexFetch(
 			mesh.m_Indices.data(),
 			mesh.m_Indices.size(),
 			mesh.m_Vertices.size(),
@@ -134,8 +132,7 @@ namespace render
 
 		if (options.m_IsCacheOptimized)
 		{
-			meshopt_optimizeVertexCache
-			(
+			meshopt_optimizeVertexCache(
 				mesh.m_Indices.data(),
 				mesh.m_Indices.data(),
 				mesh.m_Indices.size(),
@@ -146,8 +143,7 @@ namespace render
 		{
 			// The remap lists every vertex in the order the (cache optimised) triangles first use it; unused vertices are dropped.
 			std::vector<u32> remap(vertexCount);
-			const size_t newVertexCount = meshopt_optimizeVertexFetchRemap
-			(
+			const size_t newVertexCount = meshopt_optimizeVertexFetchRemap(
 				remap.data(),
 				mesh.m_Indices.data(),
 				mesh.m_Indices.size(),

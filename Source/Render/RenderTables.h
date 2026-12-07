@@ -28,7 +28,7 @@ namespace render
 	// it copied: versions count the changes of one table and say nothing about another.
 	u64 NextTableId();
 
-// Which passes draw an instance: a bit per PassType in InstanceTable::m_PassMask.
+	// Which passes draw an instance: a bit per PassType in InstanceTable::m_PassMask.
 	enum class PassType : u8
 	{
 		FORWARD,
@@ -41,8 +41,8 @@ namespace render
 		return 1u << static_cast<u32>(pass);
 	}
 
-// ------------------------------------------------------------------------------------------------ meshes
-// A run of rows of an array (vertices, indices, instances).
+	// ------------------------------------------------------------------------------------------------ meshes
+	// A run of rows of an array (vertices, indices, instances).
 	struct RowRange
 	{
 		u32 m_First = 0;
@@ -157,7 +157,12 @@ namespace render
 	bool IsNewDirtyRowsReader(const DirtyRows& dirty, const DirtyRowsReader& reader);
 	// The blocks `reader` has not seen yet, neighbours merged into runs of rows, clipped to `rowCount` (every row for a new
 	// reader, see IsNewDirtyRowsReader). Reads only.
-	void CollectDirtyRanges(const DirtyRows& dirty, const DirtyRowsReader& reader, u32 rowCount, std::vector<RowRange>& ranges);
+	void CollectDirtyRanges(
+		const DirtyRows& dirty,
+		const DirtyRowsReader& reader,
+		u32 rowCount,
+		std::vector<RowRange>& ranges
+	);
 	// `reader` has copied every change so far: its next CollectDirtyRanges returns only what changes after this call. Other
 	// readers are not affected. Skip it when the copy failed, so the next read returns the same rows again.
 	void MarkDirtyRowsSeen(DirtyRows& dirty, DirtyRowsReader& reader);
@@ -289,4 +294,3 @@ namespace render
 	// pool index.
 	void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out);
 } // namespace render
-

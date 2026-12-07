@@ -103,10 +103,8 @@ TEST_CASE("OptimizationKeepsTheTrianglesAndImprovesCacheAndFetch")
 	OptimizePrimitive(primitive, {});
 	const MeshQuality qualityAfter = AnalyzeMeshQuality(primitive.m_Mesh);
 	CHECK(TriangleSet(primitive.m_Mesh) == before); // same triangles, same winding
-	CHECK
-	(
-		qualityAfter.m_AverageCacheMissRatio < qualityBefore.m_AverageCacheMissRatio * 0.5f
-	); // shuffled meshes sit near 3, optimised ones near 0.6
+	// shuffled meshes sit near 3, optimised ones near 0.6
+	CHECK(qualityAfter.m_AverageCacheMissRatio < qualityBefore.m_AverageCacheMissRatio * 0.5f);
 	CHECK(qualityAfter.m_Overfetch <= qualityBefore.m_Overfetch);
 	CHECK(qualityAfter.m_VertexCount <= qualityBefore.m_VertexCount);
 	std::printf
@@ -200,10 +198,8 @@ TEST_CASE("SelectLodUsesTheCoarsestLevelUnderThePixelError")
 							 .m_Error = 0.2f,
 						 } };
 	const f32 pixelsPerUnit = 1000.0f; // a 1080-line view with a 55 degree field of view
-	CHECK
-	(
-		SelectLod(primitive, 1.0f, 1.0f, pixelsPerUnit) == 0
-	); // near: even the first level shows an error of 10 pixels
+	// near: even the first level shows an error of 10 pixels
+	CHECK(SelectLod(primitive, 1.0f, 1.0f, pixelsPerUnit) == 0);
 	CHECK(SelectLod(primitive, 1.0f, 12.0f, pixelsPerUnit) == 1); // 0.01 * 1000 / 12 = 0.8 px, 0.05 -> 4 px
 	CHECK(SelectLod(primitive, 1.0f, 60.0f, pixelsPerUnit) == 2);
 	CHECK(SelectLod(primitive, 1.0f, 1000.0f, pixelsPerUnit) == 3); // far: the coarsest
@@ -239,8 +235,7 @@ TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")
 		CHECK(serial.m_Primitives[i].m_SecondUv == parallel.m_Primitives[i].m_SecondUv);
 	}
 	CHECK(serialReport.m_After.m_AverageCacheMissRatio == parallelReport.m_After.m_AverageCacheMissRatio);
-	CHECK
-	(
+	CHECK(
 		(serialReport.m_Before.m_AverageCacheMissRatio > serialReport.m_After.m_AverageCacheMissRatio &&
 		 serialReport.m_LodLevelCount > 0)
 	);

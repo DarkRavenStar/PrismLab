@@ -85,8 +85,7 @@ namespace ui
 		}
 		drawList->AddCallback(backend.m_BeginCallback, const_cast<MsdfTextBackend*>(&backend));
 		drawList->PushTexture(ImTextureRef(backend.m_AtlasTexture));
-		drawList->PrimReserve
-		(
+		drawList->PrimReserve(
 			static_cast<int>(quads.size() / VERTICES_PER_GLYPH * INDICES_PER_GLYPH),
 			static_cast<int>(quads.size())
 		);

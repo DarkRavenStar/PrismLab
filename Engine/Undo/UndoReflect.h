@@ -47,7 +47,8 @@ namespace undo
 	// Compares `before` and `after` (both of `type`) field by field and records one change per changed field.
 	// `pathPrefix` starts every m_Path ("m_Settings." gives "m_Settings.m_Roughness"); `baseOffset` is added to every
 	// field offset (the struct sits at that offset inside the domain's target).
-	RecordedDiff RecordReflectedDiff(
+	RecordedDiff RecordReflectedDiff
+	(
 		UndoHistory& history,
 		const ChangeDomain* domain,
 		ChangeTarget target,
@@ -60,7 +61,8 @@ namespace undo
 
 	// Records one reflected field at `offset` (from the target's start) with its old and new value (pointers to the field
 	// itself, of field.m_Type). False when the field cannot be recorded (a vector of non-trivial elements) or did not change.
-	bool RecordFieldChange(
+	bool RecordFieldChange
+	(
 		UndoHistory& history,
 		const ChangeDomain* domain,
 		ChangeTarget target,

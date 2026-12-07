@@ -148,6 +148,11 @@ namespace editor
 		DocumentTables m_Tables;
 
 	private:
-		static void DecorateThroughDocument(const void* context, u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row);
+		static void DecorateThroughDocument(
+			const void* context,
+			u32 viewIndex,
+			graph::NodeHandle node,
+			ui::NodeRow& row
+		);
 	};
 } // namespace editor

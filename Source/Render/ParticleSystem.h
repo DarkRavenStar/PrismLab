@@ -59,7 +59,8 @@ namespace render
 
 	// Draws the live particles inside a render pass of the forward target (indirect, one command). `right` and `up` are the
 	// camera's axes in world space.
-	void DrawParticles(
+	void DrawParticles
+	(
 		ParticleSystem& system,
 		Device& device,
 		const core::Mat4& viewProjection,

@@ -134,18 +134,18 @@ namespace
 			startup.cb = sizeof startup;
 			PROCESS_INFORMATION process = {};
 			if (CreateProcessW
-			(
-				programPath,
-				nullptr,
-				nullptr,
-				nullptr,
-				FALSE,
-				CREATE_SUSPENDED | CREATE_NO_WINDOW,
-				nullptr,
-				nullptr,
-				&startup,
-				&process
-			) != FALSE)
+				(
+					programPath,
+					nullptr,
+					nullptr,
+					nullptr,
+					FALSE,
+					CREATE_SUSPENDED | CREATE_NO_WINDOW,
+					nullptr,
+					nullptr,
+					&startup,
+					&process
+				) != FALSE)
 			{
 				CloseHandle(process.hThread);
 				m_Handle = process.hProcess;
@@ -352,9 +352,9 @@ TEST_CASE("AnAutosaveIsDueOnceTheIntervalPassedWithChangesNoFileHolds")
 {
 	AutosaveState state;
 	AutosaveDocument document{
-	    .m_Serial = 1,
-	    .m_Revision = 5,
-	    .m_IsModified = true,
+		.m_Serial = 1,
+		.m_Revision = 5,
+		.m_IsModified = true,
 	};
 	CHECK(!AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
 	CHECK(AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 1.0f));
@@ -370,14 +370,14 @@ TEST_CASE("NoAutosaveIsDueWhenItIsOffOrNothingIsUnsaved")
 {
 	AutosaveState state;
 	const AutosaveDocument modified{
-	    .m_Serial = 1,
-	    .m_Revision = 5,
-	    .m_IsModified = true,
+		.m_Serial = 1,
+		.m_Revision = 5,
+		.m_IsModified = true,
 	};
 	const AutosaveDocument saved{
-	    .m_Serial = 1,
-	    .m_Revision = 5,
-	    .m_IsModified = false,
+		.m_Serial = 1,
+		.m_Revision = 5,
+		.m_IsModified = false,
 	};
 	CHECK(!AdvanceAutosaveTimer(state, modified, AUTOSAVE_OFF, 1000.0f));
 	CHECK(!AdvanceAutosaveTimer(state, saved, TEST_INTERVAL_SECONDS, 1000.0f));
@@ -391,9 +391,9 @@ TEST_CASE("AnotherDocumentStartsItsOwnAutosaveWait")
 {
 	AutosaveState state;
 	AutosaveDocument document{
-	    .m_Serial = 1,
-	    .m_Revision = 5,
-	    .m_IsModified = true,
+		.m_Serial = 1,
+		.m_Revision = 5,
+		.m_IsModified = true,
 	};
 	CHECK(!AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
 	RecordAutosave(state, document, "folder/file");
@@ -421,9 +421,9 @@ TEST_CASE("OnlyASaveOfItsDocumentGivesUpAnAutosaveFile")
 {
 	AutosaveState state;
 	const AutosaveDocument document{
-	    .m_Serial = 2,
-	    .m_Revision = 5,
-	    .m_IsModified = true,
+		.m_Serial = 2,
+		.m_Revision = 5,
+		.m_IsModified = true,
 	};
 	RecordAutosave(state, document, "folder/copy");
 	CHECK(TakeAutosaveToRemove(state, 3, "work/wall").empty());
@@ -515,10 +515,10 @@ TEST_CASE("ScriptedRunsAndRunsWithoutAFolderWriteNoAutosave")
 TEST_CASE("RecoveryIsOfferedForANewerAutosaveOfARunThatIsGone")
 {
 	RecoveryFacts facts{
-	    .m_HasAutosaveFile = true,
-	    .m_HasDocumentFile = true,
-	    .m_AutosaveTime = 2,
-	    .m_DocumentTime = 1,
+		.m_HasAutosaveFile = true,
+		.m_HasDocumentFile = true,
+		.m_AutosaveTime = 2,
+		.m_DocumentTime = 1,
 	};
 	CHECK(ShouldOfferRecovery(facts));
 	facts.m_DocumentTime = 2; // not newer than the document
@@ -877,15 +877,15 @@ TEST_CASE("ControlWithNOrOOrSNamesAFileCommand")
 	CHECK(ChooseFileShortcut({ .m_IsControlDown = true }) == FileShortcut::NONE);
 	CHECK(ChooseFileShortcut({ .m_WasSavePressed = true }) == FileShortcut::NONE);
 	const FileShortcutKeys withShift{
-	    .m_IsControlDown = true,
-	    .m_IsShiftDown = true,
-	    .m_WasSavePressed = true,
+		.m_IsControlDown = true,
+		.m_IsShiftDown = true,
+		.m_WasSavePressed = true,
 	};
 	CHECK(ChooseFileShortcut(withShift) == FileShortcut::NONE);
 	const FileShortcutKeys withAlt{
-	    .m_IsControlDown = true,
-	    .m_IsAltDown = true,
-	    .m_WasOpenPressed = true,
+		.m_IsControlDown = true,
+		.m_IsAltDown = true,
+		.m_WasOpenPressed = true,
 	};
 	CHECK(ChooseFileShortcut(withAlt) == FileShortcut::NONE);
 }
@@ -893,9 +893,9 @@ TEST_CASE("ControlWithNOrOOrSNamesAFileCommand")
 TEST_CASE("NoFileShortcutActsInATextFieldOrOverAQuestion")
 {
 	FileShortcutKeys keys{
-	    .m_IsControlDown = true,
-	    .m_WasSavePressed = true,
-	    .m_IsTextInputActive = true,
+		.m_IsControlDown = true,
+		.m_WasSavePressed = true,
+		.m_IsTextInputActive = true,
 	};
 	CHECK(ChooseFileShortcut(keys) == FileShortcut::NONE);
 	keys.m_IsTextInputActive = false;

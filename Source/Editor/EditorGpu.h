@@ -54,7 +54,8 @@ namespace editor
 	material::ShaderService& EnsureEditorShaderService(EditorGpu& gpu);
 	// render::UpdateEditorPreview with `preview` on the shared device and shader service: the first call creates it on them.
 	// A preview that cannot compile (no DXC) asks for no device.
-	SDL_Texture* UpdateEditorPreviewGpu(
+	SDL_Texture* UpdateEditorPreviewGpu
+	(
 		EditorGpu& gpu,
 		render::EditorPreview& preview,
 		SDL_Renderer* renderer,

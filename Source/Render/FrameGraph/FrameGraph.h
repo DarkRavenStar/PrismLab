@@ -162,8 +162,8 @@ namespace render
 	{
 		FrameGraphTextureDesc m_Desc; // m_DebugName is a copy in the graph's storage
 		bool m_IsImported = false;
-		bool m_HasContent =
-			false; // imported only: holds valid pixels before the frame (a persistent target we load from)
+		// imported only: holds valid pixels before the frame (a persistent target we load from)
+		bool m_HasContent = false;
 		u64 m_ExternalHandle = 0; // imported only: the executor's handle for the external texture
 		// Filled by compile.
 		bool m_IsOutput = false;
@@ -250,8 +250,8 @@ namespace render
 		u32 m_FirstTransition = 0;
 		u32 m_TransitionCount = 0;
 		FrameGraphPassType m_Type = FrameGraphPassType::RENDER;
-		FrameGraphRange
-			m_DeclaredPasses; // rows of FrameGraph::m_CompiledDeclaredPasses: declared pass indices, in order
+		// rows of FrameGraph::m_CompiledDeclaredPasses: declared pass indices, in order
+		FrameGraphRange m_DeclaredPasses;
 		FrameGraphRange m_ColorAttachments; // rows of FrameGraph::m_CompiledColorAttachments
 		bool m_HasDepth = false;
 		FrameGraphAttachmentPlan m_DepthAttachment;
@@ -350,8 +350,8 @@ namespace render
 		u32 m_BarrierCount = 0;
 		u32 m_TransitionCount = 0; // planned transitions, the exit transitions included
 		u32 m_MergedPassCount = 0; // declared passes that joined an earlier render pass
-		u64 m_AttachmentBytes =
-			0; // bytes loaded from + stored to memory by attachments (tile memory traffic not counted)
+		// bytes loaded from + stored to memory by attachments (tile memory traffic not counted)
+		u64 m_AttachmentBytes = 0;
 		u32 m_TransientTextureCount = 0;
 		u64 m_TransientBytes = 0; // as declared, before pool reuse
 		u32 m_UsedPoolSlotCount = 0;
@@ -552,11 +552,8 @@ namespace render
 	}
 
 	// Inside setup:
-	FrameGraphTexture CreateTransientTexture
-	(
-		FrameGraphPassBuilder& builder,
-		const FrameGraphTextureDesc& desc
-	); // transient; the creating pass must write it first
+	// transient; the creating pass must write it first
+	FrameGraphTexture CreateTransientTexture(FrameGraphPassBuilder& builder, const FrameGraphTextureDesc& desc);
 	void WriteColorAttachment(
 		FrameGraphPassBuilder& builder,
 		FrameGraphTexture texture,
@@ -568,26 +565,17 @@ namespace render
 		const FrameGraphAttachmentDesc& desc
 	);
 	void SampleTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture); // read as a texture in a shader
-	void ReadbackTexture
-	(
-		FrameGraphPassBuilder& builder,
-		FrameGraphTexture texture
-	); // copy to the CPU; makes the pass a copy pass
+	// copy to the CPU; makes the pass a copy pass
+	void ReadbackTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture);
 	void MarkSideEffect(FrameGraphPassBuilder& builder); // never culled
 	// Pass kinds without attachments. Declare what the pass touches with the calls below, then record the work in the callback.
 	void SetPassType(FrameGraphPassBuilder& builder, FrameGraphPassType kind); // COMPUTE or TRANSFER
-	void ReadBuffer
-	(
-		FrameGraphPassBuilder& builder,
-		FrameGraphBuffer buffer
-	); // storage read, indirect arguments, vertex data
+	// storage read, indirect arguments, vertex data
+	void ReadBuffer(FrameGraphPassBuilder& builder, FrameGraphBuffer buffer);
 	void WriteBuffer(FrameGraphPassBuilder& builder, FrameGraphBuffer buffer); // storage write, upload destination
 	void ReadStorageTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture);
-	void WriteStorageTexture
-	(
-		FrameGraphPassBuilder& builder,
-		FrameGraphTexture texture
-	); // a transient is created by the pass that writes it first
+	// a transient is created by the pass that writes it first
+	void WriteStorageTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture);
 
 	// ------------------------------------------------------------------------------------------------ compiling
 	// Cull, validate, merge, derive ops, lifetimes, pool slots. Errors are collected in m_Diagnostics (and m_Stats.m_Errors);
@@ -635,7 +623,8 @@ namespace render
 	};
 	// `slotBytes` and `slotAlignments` per pool slot (from the device's memory requirements); 0 bytes keeps a slot out.
 	// Writes into `plan` (its arrays are reused) with the working arrays in `scratch`.
-	void PlanAliasing(
+	void PlanAliasing
+	(
 		const FrameGraph& graph,
 		const std::vector<u64>& slotBytes,
 		const std::vector<u64>& slotAlignments,

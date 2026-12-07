@@ -70,8 +70,7 @@ namespace
 				.m_Profile = PARTS[part].m_Profile,
 			};
 			char fileName[32] = {};
-			std::snprintf
-			(
+			std::snprintf(
 				fileName,
 				sizeof fileName,
 				"%016llx.spv",
@@ -241,9 +240,19 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "material block" };
 	const std::vector<material::Vec4> values = { material::Vec4{ FIRST_VALUE } };
 	const std::vector<material::ParameterPlace> places = { material::ParameterPlace{} };
-	SubmitMaterialCompile(compile, *shaders.m_Service, material::ShaderRequester::MATERIAL_PROGRAM,
-		MATERIAL_NUMBER, material::ShaderTarget::SPIRV, "first", PARTS, values, places,
-		core::TrackingAllocator(tracker));
+	SubmitMaterialCompile
+	(
+		compile,
+		*shaders.m_Service,
+		material::ShaderRequester::MATERIAL_PROGRAM,
+		MATERIAL_NUMBER,
+		material::ShaderTarget::SPIRV,
+		"first",
+		PARTS,
+		values,
+		places,
+		core::TrackingAllocator(tracker)
+	);
 	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == 1);
 	CHECK(core::ReportLeaks(tracker, false) == 0);
 	REQUIRE(!compile.m_Parameters.empty());
@@ -251,9 +260,19 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 
 	alignas(16) u8 memory[4] = {};
 	core::Arena arena = core::CreateArenaFromBuffer(memory, sizeof memory);
-	SubmitMaterialCompile(compile, *shaders.m_Service, material::ShaderRequester::MATERIAL_PROGRAM,
-		MATERIAL_NUMBER, material::ShaderTarget::SPIRV, "second", PARTS, values, places,
-		core::ArenaAllocator(arena));
+	SubmitMaterialCompile
+	(
+		compile,
+		*shaders.m_Service,
+		material::ShaderRequester::MATERIAL_PROGRAM,
+		MATERIAL_NUMBER,
+		material::ShaderTarget::SPIRV,
+		"second",
+		PARTS,
+		values,
+		places,
+		core::ArenaAllocator(arena)
+	);
 	CHECK(compile.m_State == MaterialProgramState::FAILED);
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
 }

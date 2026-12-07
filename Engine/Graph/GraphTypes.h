@@ -130,6 +130,3 @@ namespace graph
 		NodeHandle m_Node = {};
 	};
 } // namespace graph
-
-
-

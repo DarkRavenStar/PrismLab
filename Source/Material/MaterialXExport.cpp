@@ -26,8 +26,8 @@ namespace material
 			const MaterialDescription& m_Description;
 			const NodeCatalog& m_Catalogue;
 			Report& m_Report;
-			Document
-				m_Document; // the file as the plain element table; the MaterialX library writes it (MaterialXDocument.h)
+			// the file as the plain element table; the MaterialX library writes it (MaterialXDocument.h)
+			Document m_Document;
 			std::vector<std::string> m_Names; // by node
 			std::vector<KindMapping> m_Mapping; // by node, form NONE = not written
 			std::vector<u32> m_InputBase; // by node: first entry in m_IncomingLink
@@ -133,8 +133,7 @@ namespace material
 		{
 			if (MappingOf(writer, link.m_FromNode).m_Form == Form::SEPARATE)
 			{
-				SetAttribute
-				(
+				SetAttribute(
 					writer.m_Document,
 					input,
 					"output",
@@ -285,8 +284,7 @@ namespace material
 			const f32 slotValue = EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SLOT_INPUT).x;
 			if (IncomingLink(writer, node, IMAGE_SLOT_INPUT) != NO_LINK)
 			{
-				writer.m_Report.Add
-				(
+				writer.m_Report.Add(
 					Severity::WARNING,
 					writer.m_Names[node] +
 						": the texture slot is read at compile time, a link into it is not exported (slot " +
@@ -474,8 +472,7 @@ namespace material
 			const u32 root = document.m_Root;
 			const u32 fresnelKind = FindKindByForm(writer.m_Catalogue, Form::FRESNEL);
 			const u32 comment = AddElement(document, root, COMMENT_CATEGORY, "");
-			SetAttribute
-			(
+			SetAttribute(
 				document,
 				comment,
 				COMMENT_TEXT_ATTRIBUTE,
@@ -570,7 +567,9 @@ namespace material
 			report.Add(Severity::ERROR, "MaterialX export: the node catalogue is empty");
 			return false;
 		}
-		Writer writer{ description, catalogue, report, MakeDocument(), {}, {}, {}, {} };
+		Writer writer{
+			description, catalogue, report, MakeDocument(), {}, {}, {}, {},
+		};
 		const u32 nodeCount = static_cast<u32>(description.m_Nodes.size());
 		writer.m_Names.resize(nodeCount);
 		writer.m_Mapping.resize(nodeCount);
@@ -590,8 +589,7 @@ namespace material
 			inputTotal += catalogue.m_InputCount[kind];
 			if (writer.m_Mapping[node].m_Form == Form::NONE)
 			{
-				report.Add
-				(
+				report.Add(
 					Severity::WARNING,
 					"node " + writer.m_Names[node] + " (" + catalogue.m_Name[kind] +
 						") has no MaterialX equivalent: not exported, links through it are cut"
@@ -606,8 +604,7 @@ namespace material
 				link.m_FromOutput >= catalogue.m_OutputCount[description.m_Nodes[link.m_FromNode].m_Type] ||
 				link.m_ToInput >= catalogue.m_InputCount[description.m_Nodes[link.m_ToNode].m_Type])
 			{
-				report.Add
-				(
+				report.Add(
 					Severity::ERROR,
 					"MaterialX export: link " + std::to_string(i) + " refers to a node or socket that does not exist"
 				);
@@ -622,8 +619,7 @@ namespace material
 		}
 
 		SetAttribute(writer.m_Document, writer.m_Document.m_Root, "colorspace", "lin_rec709");
-		const bool hasFresnel = std::any_of
-		(
+		const bool hasFresnel = std::any_of(
 			writer.m_Mapping.begin(),
 			writer.m_Mapping.end(),
 			[](const KindMapping& mapping)

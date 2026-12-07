@@ -83,8 +83,7 @@ namespace ui
 		{
 			return false;
 		}
-		return AreTypeIdsCompatible
-		(
+		return AreTypeIdsCompatible(
 			graph,
 			SocketTypeIdOf(graph.m_Sockets[outputSocket]),
 			SocketTypeIdOf(graph.m_Sockets[inputSocket])
@@ -424,11 +423,7 @@ namespace ui
 		const NodeRow& row = graph.m_Nodes[node];
 		// Outputs come first in a node's socket rows.
 		const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
-		const u32 end = std::min
-		(
-			firstInput + row.m_InputCount,
-			static_cast<u32>(state.m_SocketOwnerNodes.size())
-		);
+		const u32 end = std::min(firstInput + row.m_InputCount, static_cast<u32>(state.m_SocketOwnerNodes.size()));
 		for (u32 socket = row.m_FirstSocket; socket < end; ++socket)
 		{
 			if (state.m_IsSocketLinked[socket])

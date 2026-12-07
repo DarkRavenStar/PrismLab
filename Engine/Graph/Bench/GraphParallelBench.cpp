@@ -82,8 +82,7 @@ namespace
 		built.m_Nodes.resize(nodeCount);
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
-			graph::AddNode
-			(
+			graph::AddNode(
 				built.m_Graph,
 				{
 					.m_Type = i,
@@ -98,15 +97,13 @@ namespace
 				const u32 column = i % width;
 				const u32 a = layerStart - width + column;
 				const u32 b = layerStart - width + (column * 7 + 3) % width;
-				graph::AddLink
-				(
+				graph::AddLink(
 					built.m_Graph,
 					graph::FindSocket(built.m_Graph, built.m_Nodes[a], graph::Direction::OUTPUT, 0),
 					graph::FindSocket(built.m_Graph, built.m_Nodes[i], graph::Direction::INPUT, 0),
 					nullptr
 				);
-				graph::AddLink
-				(
+				graph::AddLink(
 					built.m_Graph,
 					graph::FindSocket(built.m_Graph, built.m_Nodes[b], graph::Direction::OUTPUT, 0),
 					graph::FindSocket(built.m_Graph, built.m_Nodes[i], graph::Direction::INPUT, 1),
@@ -142,8 +139,7 @@ namespace
 			{
 				++issues;
 			}
-			else if (!graph::CanConnectTypes
-					 (
+			else if (!graph::CanConnectTypes(
 						 g.m_TypeRules,
 						 g.m_Sockets.m_Type[from.m_Index],
 						 g.m_Sockets.m_Type[to.m_Index]
@@ -280,8 +276,7 @@ namespace
 			system,
 			"graph.indegree",
 			g.m_Links.m_Pool.m_Slots.m_Capacity,
-			ChooseMinimumItemsPerJob
-			(
+			ChooseMinimumItemsPerJob(
 				g.m_Links.m_Pool.m_Slots.m_Capacity,
 				jobs::ThreadCount(system),
 				MINIMUM_ITEMS_PER_JOB
@@ -398,8 +393,7 @@ namespace
 			scratch.m_NextFrontier.clear();
 			for (u32 c = 0; c < chunkCount; ++c)
 			{
-				scratch.m_NextFrontier.insert
-				(
+				scratch.m_NextFrontier.insert(
 					scratch.m_NextFrontier.end(),
 					scratch.m_ChunkNextFrontiers[c].begin(),
 					scratch.m_ChunkNextFrontiers[c].end()
@@ -487,8 +481,7 @@ namespace
 		);
 
 		// ---- serial library functions (the baseline) ----
-		const f64 libraryTopo = BestOf
-		(
+		const f64 libraryTopo = BestOf(
 			repeat,
 			invalidate,
 			[&]()
@@ -500,8 +493,7 @@ namespace
 				}
 			}
 		);
-		const f64 libraryValidate = BestOf
-		(
+		const f64 libraryValidate = BestOf(
 			repeat,
 			invalidate,
 			[&]()
@@ -513,8 +505,7 @@ namespace
 			}
 		);
 		u32 scanIssues = 0;
-		const f64 scanSerialMs = BestOf
-		(
+		const f64 scanSerialMs = BestOf(
 			repeat,
 			doNothing,
 			[&]()
@@ -527,8 +518,7 @@ namespace
 			Fail("serial scan");
 		}
 		std::vector<u32> inDegree;
-		const f64 inDegreeSerialMs = BestOf
-		(
+		const f64 inDegreeSerialMs = BestOf(
 			repeat,
 			doNothing,
 			[&]()
@@ -544,24 +534,21 @@ namespace
 			scanSerialMs,
 			inDegreeSerialMs
 		);
-		std::printf
-		(
+		std::printf(
 			"so Kahn without the in-degree pass = topo - in-degree = %.3f ms; validate - scan = %.3f ms (the Kahn part)\n",
 			libraryTopo - inDegreeSerialMs,
 			libraryValidate - scanSerialMs
 		);
 
 		// ---- parallel variants ----
-		std::printf
-		(
+		std::printf(
 			"\nworkers | scan (A) | validate = scan(A)+Kahn | speed-up | in-degree | speed-up | Kahn levels (par "
 			"indeg) | vs serial | levels\n"
 		);
 		for (const u32 workerCount : WORKER_COUNTS)
 		{
 			jobs::JobSystem system(workerCount);
-			const f64 scanMs = BestOf
-			(
+			const f64 scanMs = BestOf(
 				repeat,
 				doNothing,
 				[&]()
@@ -573,8 +560,7 @@ namespace
 				}
 			);
 			// Validate with a parallel scan + the library's cold TopologicalOrder (the Kahn part cannot be split cheaply).
-			const f64 validateMs = BestOf
-			(
+			const f64 validateMs = BestOf(
 				repeat,
 				invalidate,
 				[&]()
@@ -590,8 +576,7 @@ namespace
 					}
 				}
 			);
-			const f64 inDegreeMs = BestOf
-			(
+			const f64 inDegreeMs = BestOf(
 				repeat,
 				doNothing,
 				[&]()
@@ -607,8 +592,7 @@ namespace
 				Fail("parallel in-degree");
 			}
 			LevelScratch scratch;
-			const f64 levelsMs = BestOf
-			(
+			const f64 levelsMs = BestOf(
 				repeat,
 				doNothing,
 				[&]()
@@ -658,8 +642,7 @@ int main(int argc, char** argv)
 			// A width of 0 would be divided by: the list holds counts above 0 only.
 			if (!graph::bench::ParseCountList(argv[++i], widths))
 			{
-				std::fprintf
-				(
+				std::fprintf(
 					stderr,
 					"engine_graph_dod_parallel_bench: --width takes counts above 0 like 100,10000: %s\n",
 					argv[i]

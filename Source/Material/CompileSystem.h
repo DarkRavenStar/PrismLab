@@ -31,8 +31,8 @@ namespace material
 
 	struct CompileRequest
 	{
-		graph::Graph* m_Graph =
-			nullptr; // Lower may refresh the graph's cached order, so it is not const; one graph per request
+		// Lower may refresh the graph's cached order, so it is not const; one graph per request
+		graph::Graph* m_Graph = nullptr;
 		const SocketDefaults* m_Defaults = nullptr;
 		LowerOptions m_Options;
 	};
@@ -47,7 +47,8 @@ namespace material
 
 	// The calling thread's scratch scope and the compile of one request with it (what each CompileMaterials job runs, also used by
 	// the editor for its one live material). `threadIndex` is jobs::CurrentScratchSlot() for the thread running the request.
-	void CompileMaterial(
+	void CompileMaterial
+	(
 		const MaterialContext& context,
 		u32 threadIndex,
 		const NodeCatalog& catalogue,
@@ -68,7 +69,8 @@ namespace material
 	// colors[(y * width + x) * valueIds.size() + k] = value valueIds[k] at pixel (x, y). `colors` is resized. One ParallelFor item per
 	// image row, each chunk with its own scratch; the result is the same for any worker count. Without a job system (null) the
 	// rows run inline. Zone material::InterpretImage.
-	void InterpretImage(
+	void InterpretImage
+	(
 		const MaterialContext& context,
 		const Ir& ir,
 		const std::vector<Vec4>& parameters,

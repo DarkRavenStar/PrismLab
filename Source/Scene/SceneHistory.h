@@ -37,8 +37,8 @@ namespace scene
 
 	struct SceneHistory
 	{
-		undo::UndoHistory m_Undo =
-			undo::CreateHistory(undo::DEFAULT_STEP_LIMIT); // oldest steps are pruned past the limit
+		// oldest steps are pruned past the limit
+		undo::UndoHistory m_Undo = undo::CreateHistory(undo::DEFAULT_STEP_LIMIT);
 	};
 
 	// A group makes the edits between Begin and End one step (nesting is allowed; the outermost pair counts).
@@ -50,7 +50,8 @@ namespace scene
 	// Each applies the edit to the scene and records it as one step. A no-op edit (same value) records nothing.
 	// `isContinuation` folds the edit into the previous step when that was the same kind of edit on the same node (a drag or typing in an
 	// inspector widget makes one undo step, not one per frame).
-	bool EditRename(
+	bool EditRename
+	(
 		SceneTables& scene,
 		SceneHistory& history,
 		NodeHandle node,
@@ -58,7 +59,8 @@ namespace scene
 		bool isContinuation = false
 	);
 	SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle node, NodeHandle parent);
-	bool EditSetLocal(
+	bool EditSetLocal
+	(
 		SceneTables& scene,
 		SceneHistory& history,
 		NodeHandle node,

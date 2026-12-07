@@ -185,12 +185,8 @@ namespace render
 			{ .sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS,
 															.pCreateInfo = &info };
 			VkMemoryRequirements2 requirements = { .sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2 };
-			vkGetDeviceImageMemoryRequirements
-			(
-				vk.m_Device,
-				&query,
-				&requirements
-			); // maintenance4 (Vulkan 1.3 core): no image needed for the query
+			// maintenance4 (Vulkan 1.3 core): no image needed for the query
+			vkGetDeviceImageMemoryRequirements(vk.m_Device, &query, &requirements);
 			return requirements.memoryRequirements;
 		}
 

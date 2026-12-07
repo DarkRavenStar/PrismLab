@@ -237,7 +237,10 @@ namespace graph
 			{
 				return;
 			}
-			const undo::DomainBinding bindings[] = { { &GRAPH_CHANGES, &graph } };
+			const undo::DomainBinding bindings[] =
+			{
+				{ &GRAPH_CHANGES, &graph },
+			};
 			undo::PruneHistory(graph.m_History, bindings);
 		}
 
@@ -540,8 +543,7 @@ namespace graph
 			case GraphOp::REMOVE_LINK:
 			{
 				const bool isAdd = static_cast<GraphOp>(change.m_Op) == GraphOp::ADD_LINK;
-				const LinkRecord link = ReadRecord<LinkRecord>
-				(
+				const LinkRecord link = ReadRecord<LinkRecord>(
 					isAdd ? undo::NewBytes(history, change) : undo::OldBytes(history, change),
 					0
 				);
@@ -605,13 +607,13 @@ namespace graph
 			case GraphOp::ADD_NODE:
 			case GraphOp::REMOVE_NODE:
 			{
-				const std::span<const u8> bytes = op == GraphOp::ADD_NODE
+				const std::span<const u8> bytes =
+					op == GraphOp::ADD_NODE
 					? undo::NewBytes(history, change)
 					: undo::OldBytes(history, change);
 				for (size_t i = 0; i < SocketRecordCount(bytes); ++i)
 				{
-					FreeRetiredHandle
-					(
+					FreeRetiredHandle(
 						graph.m_Sockets.m_Pool,
 						ReadRecord<SocketRecord>(bytes, sizeof(NodeRecord) + i * sizeof(SocketRecord)).m_Socket
 					);
@@ -620,22 +622,19 @@ namespace graph
 				break;
 			}
 			case GraphOp::ADD_SOCKET:
-				FreeRetiredHandle
-				(
+				FreeRetiredHandle(
 					graph.m_Sockets.m_Pool,
 					ReadRecord<SocketRecord>(undo::NewBytes(history, change), 0).m_Socket
 				);
 				break;
 			case GraphOp::ADD_LINK:
-				FreeRetiredHandle
-				(
+				FreeRetiredHandle(
 					graph.m_Links.m_Pool,
 					ReadRecord<LinkRecord>(undo::NewBytes(history, change), 0).m_Link
 				);
 				break;
 			case GraphOp::REMOVE_LINK:
-				FreeRetiredHandle
-				(
+				FreeRetiredHandle(
 					graph.m_Links.m_Pool,
 					ReadRecord<LinkRecord>(undo::OldBytes(history, change), 0).m_Link
 				);
@@ -755,8 +754,7 @@ namespace graph
 						if (--topologicalOrder.m_InDegree[next] == 0)
 						{
 							topologicalOrder.m_ReadyHeap.push_back(next);
-							std::push_heap
-							(
+							std::push_heap(
 								topologicalOrder.m_ReadyHeap.begin(),
 								topologicalOrder.m_ReadyHeap.end(),
 								minFirst
@@ -1065,8 +1063,7 @@ namespace graph
 		{
 			return Error::DIRECTION_MISMATCH;
 		}
-		if (!CanConnectTypes
-			(
+		if (!CanConnectTypes(
 				graph.m_TypeRules,
 				graph.m_Sockets.m_Type[from.m_Index],
 				graph.m_Sockets.m_Type[to.m_Index]
@@ -1168,13 +1165,19 @@ namespace graph
 
 	Error Undo(Graph& graph)
 	{
-		const undo::DomainBinding bindings[] = { { &GRAPH_CHANGES, &graph } };
+		const undo::DomainBinding bindings[] =
+		{
+			{ &GRAPH_CHANGES, &graph },
+		};
 		return ToGraphError(undo::Undo(graph.m_History, bindings));
 	}
 
 	Error Redo(Graph& graph)
 	{
-		const undo::DomainBinding bindings[] = { { &GRAPH_CHANGES, &graph } };
+		const undo::DomainBinding bindings[] =
+		{
+			{ &GRAPH_CHANGES, &graph },
+		};
 		return ToGraphError(undo::Redo(graph.m_History, bindings));
 	}
 
@@ -1192,7 +1195,10 @@ namespace graph
 	// their old handles stay stale forever (the generation was bumped).
 	void ClearHistory(Graph& graph)
 	{
-		const undo::DomainBinding bindings[] = { { &GRAPH_CHANGES, &graph } };
+		const undo::DomainBinding bindings[] =
+		{
+			{ &GRAPH_CHANGES, &graph },
+		};
 		undo::ClearHistory(graph.m_History, bindings);
 	}
 
@@ -1213,7 +1219,10 @@ namespace graph
 
 	Error CancelCommandGroup(Graph& graph)
 	{
-		const undo::DomainBinding bindings[] = { { &GRAPH_CHANGES, &graph } };
+		const undo::DomainBinding bindings[] =
+		{
+			{ &GRAPH_CHANGES, &graph },
+		};
 		if (undo::CancelStep(graph.m_History, bindings) != undo::UndoError::NONE)
 		{
 			// An open step would refuse every later undo and redo, so each level of it is ended, changes and all.
@@ -1491,8 +1500,7 @@ namespace graph
 			{
 				report(Error::DIRECTION_MISMATCH, link, NodeHandle{});
 			}
-			else if (!CanConnectTypes
-					 (
+			else if (!CanConnectTypes(
 						 graph.m_TypeRules,
 						 graph.m_Sockets.m_Type[from.m_Index],
 						 graph.m_Sockets.m_Type[to.m_Index]
@@ -1509,8 +1517,7 @@ namespace graph
 				if (core::IsSlotInUse(graph.m_Sockets.m_Pool.m_Slots, s) && firstInputLink != INVALID_SLOT_INDEX &&
 					graph.m_Links.m_NextToLink[firstInputLink] != INVALID_SLOT_INDEX)
 				{
-					report
-					(
+					report(
 						Error::INPUT_OCCUPIED,
 						MakeHandle(graph.m_Links.m_Pool, firstInputLink),
 						graph.m_Sockets.m_Node[s]
@@ -1535,4 +1542,3 @@ namespace graph
 		return issueCount;
 	}
 } // namespace graph
-

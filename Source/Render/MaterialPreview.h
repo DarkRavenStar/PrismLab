@@ -34,7 +34,8 @@ namespace render
 	};
 
 	// The preview shows `shape` with `material`; the camera frames the shape (planes are seen at an angle).
-	bool CreateMaterialPreview(
+	bool CreateMaterialPreview
+	(
 		MaterialPreview& preview,
 		Device& device,
 		const ShaderBlobs& blobs,

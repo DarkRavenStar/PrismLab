@@ -143,8 +143,7 @@ namespace
 		};
 		auto linkSockets = [&](graph::NodeHandle a, u32 out, graph::NodeHandle b, u32 in)
 		{
-			graph::AddLink
-			(
+			graph::AddLink(
 				g,
 				graph::FindSocket(g, a, graph::Direction::OUTPUT, out),
 				graph::FindSocket(g, b, graph::Direction::INPUT, in),
@@ -189,8 +188,7 @@ namespace
 	void BuildFrameGraph(render::FrameGraph& graph)
 	{
 		render::ResetFrameGraph(graph);
-		const render::FrameGraphTexture backBuffer = render::ImportTexture
-		(
+		const render::FrameGraphTexture backBuffer = render::ImportTexture(
 			graph,
 			{
 				.m_DebugName = "BackBuffer",
@@ -205,8 +203,7 @@ namespace
 		for (u32 p = 0; p < FRAME_GRAPH_PASS_COUNT; ++p)
 		{
 			const bool isLast = p + 1 == FRAME_GRAPH_PASS_COUNT;
-			render::AddPass
-			(
+			render::AddPass(
 				graph,
 				"Pass",
 				[&](render::FrameGraphPassBuilder& builder)
@@ -220,8 +217,7 @@ namespace
 						render::WriteColorAttachment(builder, backBuffer, {});
 						return;
 					}
-					const render::FrameGraphTexture color = render::CreateTransientTexture
-					(
+					const render::FrameGraphTexture color = render::CreateTransientTexture(
 						builder,
 						{ .m_DebugName = "Color",
 						  .m_Width = 1920,
@@ -231,8 +227,7 @@ namespace
 					render::WriteColorAttachment(builder, color, { .m_HasClear = true });
 					if (p % 4 == 0)
 					{
-						const render::FrameGraphTexture depth = render::CreateTransientTexture
-						(
+						const render::FrameGraphTexture depth = render::CreateTransientTexture(
 							builder,
 							{ .m_DebugName = "Depth",
 							  .m_Width = 1920,
@@ -316,8 +311,7 @@ int main(int argc, char** argv)
 		return 1;
 	}
 	core::FrameArenas frameArenas = core::CreateFrameArenas(FRAME_RESERVE);
-	std::printf
-	(
+	std::printf(
 		"repeat %d; HeapAllocator = %s; global = CrtHeapAllocator (malloc / free)\n",
 		repeat,
 		core::HeapAllocatorName()
@@ -338,8 +332,7 @@ int main(int argc, char** argv)
 											  .m_Persistent = core::HeapAllocator(),
 											  .m_Frames = &frameArenas,
 											  .m_Scratch = &scratchArenas };
-			const Timing timing = Measure
-			(
+			const Timing timing = Measure(
 				repeat,
 				[&]
 				{
@@ -348,8 +341,7 @@ int main(int argc, char** argv)
 				}
 			);
 			core::ScratchScope scratch(memory, SCRATCH_THREAD);
-			const Counts counts = Count
-			(
+			const Counts counts = Count(
 				scratch.m_Allocator,
 				[&](core::Allocator allocator)
 				{
@@ -371,8 +363,7 @@ int main(int argc, char** argv)
 											  .m_Frames = &frameArenas,
 											  .m_Scratch = &scratchArenas };
 			BuildFrameGraph(graph);
-			const Timing timing = Measure
-			(
+			const Timing timing = Measure(
 				repeat,
 				[&]
 				{
@@ -381,8 +372,7 @@ int main(int argc, char** argv)
 				}
 			);
 			core::BeginFrame(frameArenas);
-			const Counts counts = Count
-			(
+			const Counts counts = Count(
 				core::GetFrameAllocator(memory),
 				[&](core::Allocator allocator)
 				{
@@ -404,8 +394,7 @@ int main(int argc, char** argv)
 		}
 		core::Arena& arena = core::GetScratchArena(scratchArenas, SCRATCH_THREAD);
 		core::StackAllocator stack = core::CreateStackAllocator(64ull << 20, core::PageAllocator());
-		core::BlockPool pool = core::CreateBlockPool
-		(
+		core::BlockPool pool = core::CreateBlockPool(
 			CORE_PATTERN_MAX_SIZE + TRACKING_HEADER_ROOM,
 			16,
 			CORE_PATTERN_ALLOCATIONS,
@@ -429,8 +418,7 @@ int main(int argc, char** argv)
 		};
 		for (const Named& named : allocators)
 		{
-			const Timing timing = Measure
-			(
+			const Timing timing = Measure(
 				repeat,
 				[&]
 				{
@@ -439,8 +427,7 @@ int main(int argc, char** argv)
 					core::RewindStack(stack, core::StackMark{ .m_End = core::StackEnd::BACK });
 				}
 			);
-			const Counts counts = Count
-			(
+			const Counts counts = Count(
 				named.m_Allocator,
 				[&](core::Allocator allocator)
 				{
@@ -461,8 +448,7 @@ int main(int argc, char** argv)
 		for (const Named& named : arrayAllocators)
 		{
 			const core::Allocator allocator = named.m_Allocator;
-			const Timing timing = Measure
-			(
+			const Timing timing = Measure(
 				repeat,
 				[&]
 				{
@@ -470,8 +456,7 @@ int main(int argc, char** argv)
 					PushMany(allocator);
 				}
 			);
-			const Counts counts = Count
-			(
+			const Counts counts = Count(
 				allocator,
 				[&](core::Allocator inner)
 				{
@@ -486,8 +471,7 @@ int main(int argc, char** argv)
 		core::DestroyStackAllocator(stack);
 	}
 
-	std::printf
-	(
+	std::printf(
 		"scratch arena peak %.1f KiB, frame arena peak %.1f KiB\n",
 		static_cast<double>(scratchArenas.m_Arenas[0].m_PeakUsedSize) / 1024.0,
 		static_cast<double>(std::max(frameArenas.m_Arenas[0].m_PeakUsedSize, frameArenas.m_Arenas[1].m_PeakUsedSize)) /

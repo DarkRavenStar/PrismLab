@@ -98,7 +98,7 @@ namespace
 		bool isClear = true;
 		for (u32 plane = 0; plane < FRUSTUM_PLANE_COUNT; ++plane)
 		{
-			f32 (&values)[4] = frustum.m_Planes[plane];
+			f32(&values)[4] = frustum.m_Planes[plane];
 			u32 row = FindSphereTouchingPlane(instances, values);
 			for (u32 attempt = 0; attempt < PLANE_SHIFT_TRIES && row != NO_TOUCHING_ROW; ++attempt)
 			{
@@ -133,8 +133,7 @@ namespace
 		pyramid.m_DepthHeight = UNREAD_DEPTH_SIZE;
 		pyramid.m_DepthBias = HIDES_NOTHING_DEPTH_BIAS;
 		const std::vector<RowRange> noDirtyRanges;
-		bool isRecorded =
-			UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges, true);
+		bool isRecorded = UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges, true);
 		FlushUploads(device);
 		isRecorded = isRecorded && RecordGpuCullPhase(culler, view, GpuCullPhase::OCCLUSION_PHASE_1, nullptr) &&
 			RecordGpuCullPhase(culler, view, GpuCullPhase::OCCLUSION_PHASE_2, &pyramid) &&
@@ -166,8 +165,7 @@ namespace
 			return false;
 		}
 		const std::vector<RowRange> noDirtyRanges;
-		bool isRecorded =
-			UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges, true);
+		bool isRecorded = UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges, true);
 		FlushUploads(device);
 		isRecorded = isRecorded && RecordGpuCullPhase(culler, view, GpuCullPhase::OCCLUSION_PHASE_2, nullptr);
 		GpuCullReadbackBytes rawReadback;
@@ -215,11 +213,7 @@ namespace
 			{
 				return false;
 			}
-			std::vector<u32> bucket
-			(
-				result.m_Visible.begin() + running,
-				result.m_Visible.begin() + running + count
-			);
+			std::vector<u32> bucket(result.m_Visible.begin() + running, result.m_Visible.begin() + running + count);
 			std::sort(bucket.begin(), bucket.end()); // the order inside a bucket is not deterministic; the set is
 			if (bucket != expectedPerMesh[meshSlot])
 			{
@@ -240,7 +234,8 @@ namespace
 	)
 	{
 		CullView narrowView = view;
-		narrowView.m_Frustum.m_Planes[LEFT_PLANE][3] = 0.0f; // the left plane moved from the eye to the lattice's centre
+		// the left plane moved from the eye to the lattice's centre
+		narrowView.m_Frustum.m_Planes[LEFT_PLANE][3] = 0.0f;
 		MovePlanesOffTouchingSpheres(scene.m_Instances, narrowView.m_Frustum);
 		std::vector<u32> allRows;
 		std::vector<u32> narrowRows;
@@ -255,8 +250,7 @@ namespace
 			narrowRows.end(),
 			std::back_inserter(otherRows)
 		);
-		Check
-		(
+		Check(
 			narrowRows.size() + otherRows.size() == allRows.size(),
 			"the narrower view keeps only rows of the full view"
 		);
@@ -280,33 +274,25 @@ namespace
 		}
 		// First, while the history is still empty (this phase does not write it): without a pyramid every row of the view passes.
 		GpuCullReadback withoutPyramid;
-		Check
-		(
+		Check(
 			RunPhase2WithoutPyramid(device, culler, scene, view, withoutPyramid),
 			"occlusion phase 2 without a pyramid"
 		);
-		Check
-		(
-			IsSameVisibleSet(withoutPyramid, scene.m_Instances, allRows),
-			"phase 2 without a pyramid hides nothing"
-		);
+		Check(IsSameVisibleSet(withoutPyramid, scene.m_Instances, allRows), "phase 2 without a pyramid hides nothing");
 		GpuCullReadback first[CULL_OUTPUT_SET_COUNT];
 		Check(RunOcclusionCull(device, culler, scene, narrowView, first), "occlusion frame with an empty history");
 		Check(IsSameVisibleSet(first[0], scene.m_Instances, {}), "phase 1 with an empty history draws nothing");
-		Check
-		(
+		Check(
 			IsSameVisibleSet(first[1], scene.m_Instances, narrowRows),
 			"phase 2 draws the CPU's visible rows, mesh by mesh"
 		);
 		GpuCullReadback second[CULL_OUTPUT_SET_COUNT];
 		Check(RunOcclusionCull(device, culler, scene, view, second), "occlusion frame with a partial history");
-		Check
-		(
+		Check(
 			IsSameVisibleSet(second[0], scene.m_Instances, narrowRows),
 			"phase 1 draws the rows of the history, mesh by mesh"
 		);
-		Check
-		(
+		Check(
 			IsSameVisibleSet(second[1], scene.m_Instances, otherRows),
 			"phase 2 draws the other visible rows, mesh by mesh"
 		);
@@ -344,8 +330,7 @@ namespace
 		std::vector<u8> gpuImage;
 		FrameStats stats;
 		renderer.m_CullMode = CullMode::CPU;
-		Check
-		(
+		Check(
 			RenderScene
 			(
 				renderer,
@@ -360,8 +345,7 @@ namespace
 			"CPU path renders"
 		);
 		renderer.m_CullMode = CullMode::GPU;
-		Check
-		(
+		Check(
 			RenderScene
 			(
 				renderer,
@@ -394,8 +378,7 @@ namespace
 		}
 		const f64 pixels = static_cast<f64>(SIZE) * SIZE;
 		const f64 mean = static_cast<f64>(sum) / (pixels * 3.0);
-		std::printf
-		(
+		std::printf(
 			"    mean channel difference %.3f, pixels off by more than 24: %.3f %%, coloured pixels %u\n",
 			mean,
 			offPixelCount / pixels * 100.0,
@@ -444,7 +427,17 @@ namespace
 		std::vector<u8> secondImage;
 		const auto draw = [&](Renderer& renderer, std::vector<u8>& image)
 		{
-			return RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &image);
+			return RenderScene
+			(
+				renderer,
+				scene.m_Meshes,
+				scene.m_Materials,
+				scene.m_Instances,
+				cullView,
+				view,
+				stats,
+				&image
+			);
 		};
 		Check(draw(first, before) && draw(second, secondImage), "both renderers draw the scene");
 		Check(before == secondImage, "before the move both draw the same picture");
@@ -477,7 +470,8 @@ namespace
 	{
 		std::printf("packed versus 64-byte instance record picture, %u instances\n", instances);
 		constexpr u32 SIZE = 192;
-		constexpr u32 OFF_PIXEL_THRESHOLD = 24; // channel difference that counts a pixel as off, as in CompareRenderedPaths
+		// channel difference that counts a pixel as off, as in CompareRenderedPaths
+		constexpr u32 OFF_PIXEL_THRESHOLD = 24;
 		ShaderBlobs blobs;
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		const RenderContext renderContext{ .m_Jobs = &jobSystem };
@@ -512,7 +506,17 @@ namespace
 		const auto draw = [&](bool usesPackedInstances, std::vector<u8>& image)
 		{
 			renderer.m_UsesPackedInstances = usesPackedInstances;
-			return RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &image);
+			return RenderScene
+			(
+				renderer,
+				scene.m_Meshes,
+				scene.m_Materials,
+				scene.m_Instances,
+				cullView,
+				view,
+				stats,
+				&image
+			);
 		};
 		Check(draw(false, fullImage), "the 64-byte record renders");
 		Check(draw(true, packedImage), "the packed record renders");
@@ -530,7 +534,8 @@ namespace
 			for (u32 c = 0; c < 3; ++c)
 			{
 				const u32 d =
-					static_cast<u32>(std::abs(static_cast<int>(fullImage[p + c]) - static_cast<int>(packedImage[p + c])));
+					static_cast<u32>(std::abs(static_cast<int>(fullImage[p + c]) - static_cast<int>(packedImage[p + c]))
+					);
 				sum += d;
 				worst = std::max(worst, d);
 			}
@@ -565,8 +570,7 @@ namespace
 		for (u32 run = 0; run < 2; ++run)
 		{
 			ParticleSystem particles;
-			if (!CreateParticles
-				(
+			if (!CreateParticles(
 					particles,
 					device,
 					{ .m_Capacity = CAPACITY, .m_RespawnProbability = 0.2f },
@@ -583,8 +587,7 @@ namespace
 				ok = BeginFrame(device) && RecordParticles(particles, 1.0f / 60.0f, true);
 				if (step + 1 == SPHERE_DISC_COUNT)
 				{
-					QueueBufferReadback
-					(
+					QueueBufferReadback(
 						device,
 						particles.m_DrawArguments,
 						sizeof(DrawIndexedArguments),
@@ -676,8 +679,7 @@ namespace
 				ReadSortedLiveList(perParticle, perParticleBytes, perParticleRows) && withWavesRows == perParticleRows;
 			if (!isEqual)
 			{
-				std::printf
-				(
+				std::printf(
 					"    step %u: %u live with waves, %u without\n",
 					step,
 					ParticleLiveCount(withWaves),
@@ -685,8 +687,7 @@ namespace
 				);
 			}
 		}
-		Check
-		(
+		Check(
 			isEqual && withWavesRows.size() > 100,
 			"the wave kernel keeps the live count and live list of the per-particle kernel over 100 steps"
 		);
@@ -715,8 +716,7 @@ namespace
 
 		const u32 uploadedRows = culler.m_RowCount;
 		const std::vector<RowRange> noDirtyRanges;
-		Check
-		(
+		Check(
 			!UploadCullTables(culler, meshes, instances, true, noDirtyRanges) && culler.m_RowCount == uploadedRows,
 			"more instance rows than one dispatch covers are refused"
 		);
@@ -776,8 +776,7 @@ int main(int argc, char** argv)
 	}
 
 	GpuCullReadback gpuReadback;
-	Check
-	(
+	Check(
 		RunGpuCull(device, culler, scene, view, gpuReadback),
 		"four compute passes recorded, submitted and read back"
 	);
@@ -797,8 +796,7 @@ int main(int argc, char** argv)
 			gpuReadback.m_DrawFirstInstances[meshSlot] == running;
 		if (countsEqual && running + gpuReadback.m_Counts[meshSlot] <= gpuReadback.m_Visible.size())
 		{
-			std::vector<u32> bucket
-			(
+			std::vector<u32> bucket(
 				gpuReadback.m_Visible.begin() + running,
 				gpuReadback.m_Visible.begin() + running + gpuReadback.m_Counts[meshSlot]
 			);
@@ -827,8 +825,7 @@ int main(int argc, char** argv)
 	const CullView depthView =
 		MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::DEPTH);
 	GpuCullReadback emptyReadback;
-	Check
-	(
+	Check(
 		RunGpuCull(device, culler, scene, depthView, emptyReadback) && emptyReadback.m_Total == 0,
 		"a pass mask nobody has draws nothing"
 	);
@@ -839,8 +836,7 @@ int main(int argc, char** argv)
 	{
 		emptyView.m_Frustum.m_Planes[p][3] = -1e9f;
 	}
-	Check
-	(
+	Check(
 		RunGpuCull(device, culler, scene, emptyView, emptyReadback) && emptyReadback.m_Total == 0,
 		"an empty frustum draws nothing"
 	);
@@ -855,8 +851,7 @@ int main(int argc, char** argv)
 	std::vector<u32> cpuAfter;
 	CullInstances(scene.m_Instances, view, cpuAfter);
 	GpuCullReadback after;
-	Check
-	(
+	Check(
 		RunGpuCull(device, culler, scene, view, after) && after.m_Total == cpuAfter.size(),
 		"after removing a third of the rows the counts still agree"
 	);

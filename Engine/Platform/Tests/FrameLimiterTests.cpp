@@ -47,7 +47,12 @@ namespace
 
 	platform::FrameClock MakeClock(FakeClock& fake)
 	{
-		return { .m_NowNanoseconds = FakeNow, .m_SleepNanoseconds = FakeSleep, .m_UserData = &fake };
+		return
+		{
+			.m_NowNanoseconds = FakeNow,
+			.m_SleepNanoseconds = FakeSleep,
+			.m_UserData = &fake,
+		};
 	}
 } // namespace
 
@@ -61,7 +66,10 @@ TEST_CASE("frame limiter: frame time of a rate")
 
 TEST_CASE("frame limiter: rest is the target minus the frame time, never negative")
 {
-	CHECK(platform::GetRestNanoseconds(FRAME_60_NANOSECONDS, 1000, 1000 + 4 * MILLISECOND) == FRAME_60_NANOSECONDS - 4 * MILLISECOND);
+	CHECK(
+		platform::GetRestNanoseconds(FRAME_60_NANOSECONDS, 1000, 1000 + 4 * MILLISECOND) ==
+		FRAME_60_NANOSECONDS - 4 * MILLISECOND
+	);
 	CHECK(platform::GetRestNanoseconds(FRAME_60_NANOSECONDS, 0, FRAME_60_NANOSECONDS) == 0);
 	CHECK(platform::GetRestNanoseconds(FRAME_60_NANOSECONDS, 0, 3 * FRAME_60_NANOSECONDS) == 0);
 	CHECK(platform::GetRestNanoseconds(FRAME_60_NANOSECONDS, 500, 100) == 0); // the clock went back
@@ -104,7 +112,10 @@ TEST_CASE("frame limiter: the slowest applicable rate wins (thermal, idle, disab
 	CHECK(platform::GetTargetFrameNanoseconds(config, state, saver) == FRAME_30_NANOSECONDS);
 
 	state.m_UnchangedFrameCount = config.m_IdleAfterFrames;
-	CHECK(platform::GetTargetFrameNanoseconds(config, state, cool) == platform::GetFrameNanoseconds(config.m_IdleFramesPerSecond));
+	CHECK(
+		platform::GetTargetFrameNanoseconds(config, state, cool) ==
+		platform::GetFrameNanoseconds(config.m_IdleFramesPerSecond)
+	);
 	state.m_UnchangedFrameCount = config.m_IdleAfterFrames - 1;
 	CHECK(platform::GetTargetFrameNanoseconds(config, state, cool) == FRAME_60_NANOSECONDS);
 
@@ -152,7 +163,8 @@ TEST_CASE("frame limiter: a late wake-up does not slow the following frames")
 	platform::FrameLimiterConfig config;
 	platform::FrameLimiterState state;
 	FakeClock fake;
-	fake.m_LateWakeNanoseconds = 800000; // each sleep wakes 0.8 ms late: inside the spin part, so the spin has nothing left
+	// each sleep wakes 0.8 ms late: inside the spin part, so the spin has nothing left
+	fake.m_LateWakeNanoseconds = 800000;
 	const platform::FrameClock clock = MakeClock(fake);
 	const platform::ThermalState cool;
 	MARK_UNUSED(platform::EndFrame(config, state, clock, cool, true));
@@ -233,6 +245,7 @@ TEST_CASE("frame limiter: the real clock rests at least the asked time")
 		MARK_UNUSED(platform::EndFrame(config, state, clock, cool, true));
 	}
 	const u64 elapsed = clock.m_NowNanoseconds(clock.m_UserData) - before;
-	CHECK(elapsed >= FRAME_COUNT * 10 * MILLISECOND - MILLISECOND); // 1 ms for the first partial frame; no upper bound, CI is slow
+	// 1 ms for the first partial frame; no upper bound, CI is slow
+	CHECK(elapsed >= FRAME_COUNT * 10 * MILLISECOND - MILLISECOND);
 	platform::DestroyFrameLimiter(state);
 }

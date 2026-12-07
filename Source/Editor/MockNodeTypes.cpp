@@ -148,8 +148,7 @@ namespace
 						  { VectorSocket("Vector", 0, true, false) },
 						  previewFlag,
 						  { 0.416f, 0.416f, 0.627f, 1.0f } });
-		kinds.push_back
-		(
+		kinds.push_back(
 			{ "Voronoi Texture",
 			  NodeCategory::TEXTURE,
 			  "Cellular noise",
@@ -218,8 +217,7 @@ namespace
 						  { VectorSocket("A", 0.0f, true), VectorSocket("B", 1.0f, true) },
 						  0,
 						  { 0.247f, 0.247f, 0.659f, 1.0f } });
-		kinds.push_back
-		(
+		kinds.push_back(
 			{ "Bump",
 			  NodeCategory::VECTOR,
 			  "Perturb the normal from a height",
@@ -312,8 +310,7 @@ namespace
 						  0,
 						  { 0.373f, 0.478f, 0.165f, 1.0f } });
     // Output
-		kinds.push_back
-		(
+		kinds.push_back(
 			{ "Material Output",
 			  NodeCategory::OUTPUT,
 			  "The material result",
@@ -445,8 +442,7 @@ namespace editor
 			{
 				for (u32 to = 0; to < MOCK_SOCKET_TYPE_COUNT; ++to)
 				{
-					const bool isCompatible = AreMockSocketTypesCompatible
-					(
+					const bool isCompatible = AreMockSocketTypesCompatible(
 						static_cast<ui::SocketType>(from),
 						static_cast<ui::SocketType>(to)
 					);

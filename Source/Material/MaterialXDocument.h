@@ -43,8 +43,8 @@ namespace material::mtlx
 
 	struct Element
 	{
-		std::string
-			m_Category; // the XML tag: a node category ("multiply"), "nodegraph", "input", "output", "nodedef", ...
+		// the XML tag: a node category ("multiply"), "nodegraph", "input", "output", "nodedef", ...
+		std::string m_Category;
 		std::string m_Name; // the "name" attribute (empty for the root and for comments)
 		std::vector<ElementAttribute> m_Attributes; // every other attribute, in the order of the file
 		std::vector<u32> m_Children; // element indices, in document order

@@ -23,7 +23,10 @@ TEST_CASE("SceneColorLevelCountStopsAtTheMinimumEdge")
 
 TEST_CASE("SceneColorLevelRectsTileTheAtlasWithoutOverlap")
 {
-	const u32 sizes[][2] = { { 96, 96 }, { 128, 72 }, { 1920, 1080 }, { 257, 129 }, { 64, 1000 } };
+	const u32 sizes[][2] =
+	{
+		{ 96, 96 }, { 128, 72 }, { 1920, 1080 }, { 257, 129 }, { 64, 1000 },
+	};
 	for (const auto& size : sizes)
 	{
 		const u32 width = size[0];

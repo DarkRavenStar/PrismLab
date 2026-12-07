@@ -19,7 +19,8 @@ namespace render
 	// `<directory>/<shader>.<entry>.spv` into `spirv`, or `.dxil` into `dxil` (for example shader "Particles", entry
 	// "CSSimulate"). The other vector is emptied and its file is not opened, so both can be handed to a shader or compute
 	// pipeline description. False when the needed file is missing.
-	bool ReadShaderBlobForBackend(
+	bool ReadShaderBlobForBackend
+	(
 		const char* directory,
 		const char* shader,
 		const char* entry,

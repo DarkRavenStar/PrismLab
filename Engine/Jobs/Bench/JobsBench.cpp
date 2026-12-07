@@ -73,8 +73,7 @@ namespace
 		u64 a = 0;
 		u64 b = 0;
 		jobs::Counter counter;
-		jobs::Submit
-		(
+		jobs::Submit(
 			system,
 			"fib",
 			&counter,
@@ -83,8 +82,7 @@ namespace
 				a = Fibonacci(system, n - 1);
 			}
 		);
-		jobs::Submit
-		(
+		jobs::Submit(
 			system,
 			"fib",
 			&counter,
@@ -209,8 +207,7 @@ int main(int argc, char** argv)
 			jobs::Counter counter;
 			for (u32 i = 0; i < JOB_COUNT; ++i)
 			{
-				jobs::Submit
-				(
+				jobs::Submit(
 					system,
 					"tiny",
 					&counter,
@@ -233,8 +230,7 @@ int main(int argc, char** argv)
 			jobs::Counter counter;
 			for (u32 i = 0; i < JOB_COUNT; ++i)
 			{
-				jobs::Submit
-				(
+				jobs::Submit(
 					system,
 					"tiny-own",
 					&counter,
@@ -255,8 +251,7 @@ int main(int argc, char** argv)
 			{
 				for (u32 k = 0; k < BATCH_JOB_COUNT; ++k)
 				{
-					batch[k] = jobs::MakeJob
-					(
+					batch[k] = jobs::MakeJob(
 						"tiny-batch",
 						&counter,
 						[systemPointer]()
@@ -297,8 +292,7 @@ int main(int argc, char** argv)
 			jobs::Counter counter;
 			for (u32 j = 0; j < FAN_JOB_COUNT; ++j)
 			{
-				jobs::Submit
-				(
+				jobs::Submit(
 					system,
 					"fan",
 					&counter,
@@ -347,8 +341,7 @@ int main(int argc, char** argv)
 	);
 	if (shouldRunFibonacci)
 	{
-		std::printf
-		(
+		std::printf(
 			"fork-join fib(%u) : %8.2f ms  %7.1f ns/job\n",
 			FIBONACCI_INDEX,
 			fibonacciMilliseconds,
@@ -357,8 +350,7 @@ int main(int argc, char** argv)
 	}
 	else
 	{
-		std::printf
-		(
+		std::printf(
 			"fork-join fib(%u) : skipped (SharedCircularQueue cannot run recursive fork-join)\n",
 			FIBONACCI_INDEX
 		);

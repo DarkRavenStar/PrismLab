@@ -29,7 +29,8 @@ namespace editor
 	void RequestModelLoad(ModelLoad& load, const char* path, const ModelLoadSettings& settings)
 	{
 		const std::string requestedPath = path != nullptr ? path : "";
-		if (load.m_Stage == ModelLoadStage::IDLE || load.m_Stage == ModelLoadStage::READY || load.m_Stage == ModelLoadStage::FAILED)
+		if (load.m_Stage == ModelLoadStage::IDLE || load.m_Stage == ModelLoadStage::READY ||
+			load.m_Stage == ModelLoadStage::FAILED)
 		{
 			ResetForRequest(load, requestedPath, settings);
 			return;
@@ -66,8 +67,12 @@ namespace editor
 					ModelLoad& jobLoad = *loadPointer;
 					const ModelImportFunction importFunction =
 						jobLoad.m_Import != nullptr ? jobLoad.m_Import : ImportWithDefaultOptions;
-					jobLoad.m_IsImported =
-						importFunction(jobLoad.m_Path.c_str(), jobLoad.m_Model, jobLoad.m_Report, jobLoad.m_ImportUserData);
+					jobLoad.m_IsImported = importFunction(
+						jobLoad.m_Path.c_str(),
+						jobLoad.m_Model,
+						jobLoad.m_Report,
+						jobLoad.m_ImportUserData
+					);
 					if (jobLoad.m_IsImported)
 					{
 						jobLoad.m_Roles = render::ClassifyModelImages(jobLoad.m_Model);
@@ -110,7 +115,7 @@ namespace editor
 				return; // superseded: submit nothing more, and never report it ready; the next load starts when idle
 			}
 			while (load.m_NextImage < load.m_Model.m_Images.size() &&
-				load.m_Counter.m_PendingCount.load(std::memory_order_acquire) < 2)
+				   load.m_Counter.m_PendingCount.load(std::memory_order_acquire) < 2)
 			{
 				const u32 imageIndex = load.m_NextImage;
 				auto prepareWork = [loadPointer = &load, imageIndex]()
@@ -131,8 +136,7 @@ namespace editor
 				}
 				else
 				{
-					const bool wasSubmitted = jobs::TrySubmitBackground
-					(
+					const bool wasSubmitted = jobs::TrySubmitBackground(
 						system,
 						"model image preparation",
 						&load.m_Counter,

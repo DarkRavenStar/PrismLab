@@ -64,10 +64,8 @@ namespace
 				if (rng.Next() % LINK_ONE_IN_N != 0)
 				{
 					const NodeHandle from = nodes[rng.Next() % i];
-					REQUIRE
-					(
-						graph::AddLink
-						(
+					REQUIRE(
+						graph::AddLink(
 							g,
 							graph::FindSocket(g, from, Direction::OUTPUT, 0),
 							graph::FindSocket(g, node, Direction::INPUT, slot),
@@ -137,10 +135,8 @@ TEST_CASE("TopologicalLevelsEqualASerialReferenceOnRandomGraphs")
 				CHECK(reference[levels.m_Nodes[i].m_Index] == level);
 				if (i > levels.m_LevelStart[level])
 				{
-					CHECK
-					(
-						levels.m_Nodes[i - 1].m_Index < levels.m_Nodes[i].m_Index
-					); // ascending slot index inside a level
+					// ascending slot index inside a level
+					CHECK(levels.m_Nodes[i - 1].m_Index < levels.m_Nodes[i].m_Index);
 				}
 			}
 		}
@@ -166,8 +162,7 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
 		// Each node computes its level from the values its predecessors wrote: right only if a level runs after the one before.
 		std::vector<u32> value(reference.size(), 0);
 		const jobs::JobStats before = jobs::GetJobStats(jobSystem);
-		graph::ForEachNodeByLevel
-		(
+		graph::ForEachNodeByLevel(
 			jobSystem,
 			levels,
 			NODE_ITEMS_PER_JOB,

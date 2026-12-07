@@ -129,7 +129,12 @@ namespace render
 		detail::Compressed(TextureFormat::ASTC_4X4_SRGB, "ASTC_4X4_SRGB", detail::BC_ASTC_BYTES_PER_BLOCK, true),
 		detail::Uncompressed(TextureFormat::RG16F, "RG16F", 4),
 		detail::Uncompressed(TextureFormat::RG11B10F, "RG11B10F", 4),
-		{ .m_Format = TextureFormat::D16, .m_Name = "D16", .m_BytesPerBlock = 2, .m_IsDepth = true },
+		{
+			.m_Format = TextureFormat::D16,
+			.m_Name = "D16",
+			.m_BytesPerBlock = 2,
+			.m_IsDepth = true,
+		},
 	};
 	static_assert(
 		sizeof TEXTURE_FORMAT_INFO / sizeof TEXTURE_FORMAT_INFO[0] == TEXTURE_FORMAT_COUNT,

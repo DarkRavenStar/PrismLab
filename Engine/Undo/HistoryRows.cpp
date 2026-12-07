@@ -76,4 +76,4 @@ namespace undo
 		layout.m_Saved = history.m_Saved;
 		return true;
 	}
-}  // namespace undo
+} // namespace undo

@@ -50,8 +50,7 @@ namespace ui
 			{
 				return 0.0f;
 			}
-			const auto it = std::lower_bound
-			(
+			const auto it = std::lower_bound(
 				atlas.m_Kerning.begin(),
 				atlas.m_Kerning.end(),
 				KerningPair{ left, right, 0.0f },
@@ -125,8 +124,7 @@ namespace ui
 
 	const GlyphRecord* FindGlyph(const MsdfAtlas& atlas, u32 codepoint)
 	{
-		const auto it = std::lower_bound
-		(
+		const auto it = std::lower_bound(
 			atlas.m_Glyphs.begin(),
 			atlas.m_Glyphs.end(),
 			codepoint,
@@ -398,14 +396,12 @@ namespace ui
 					for (u32 c = 0; c < 3; ++c)
 					{
 						const f32 destination = static_cast<f32>(target[c]) / BYTE_MAX;
-						target[c] = static_cast<u8>
-						(
+						target[c] = static_cast<u8>(
 							std::lround(Saturate(source[c] * source[3] + destination * (1.0f - source[3])) * BYTE_MAX)
 						);
 					}
 					const f32 destinationAlpha = static_cast<f32>(target[3]) / BYTE_MAX;
-					target[3] = static_cast<u8>
-					(
+					target[3] = static_cast<u8>(
 						std::lround(Saturate(source[3] + destinationAlpha * (1.0f - source[3])) * BYTE_MAX)
 					);
 				}

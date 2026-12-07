@@ -80,7 +80,9 @@ namespace render
 	static_assert(offsetof(PbrMaterialConstants, m_Attenuation) == 112);
 	static_assert(offsetof(PbrMaterialConstants, m_UvMatrix) == 128);
 	static_assert(offsetof(PbrMaterialConstants, m_UvTranslation) == 128 + PBR_TEXTURE_SLOT_COUNT * 16);
-	static_assert(sizeof(PbrMaterialConstants) == 128 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16);
+	static_assert(
+		sizeof(PbrMaterialConstants) == 128 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16
+	);
 
 	// The texture of `slot` in `material`.
 	const ModelTextureSlot& PbrSlotOf(const ModelMaterial& material, u32 slot);

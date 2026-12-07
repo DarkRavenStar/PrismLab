@@ -10,7 +10,6 @@
 #include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 
-
 namespace scene
 {
 	namespace
@@ -807,8 +806,7 @@ namespace scene
 			const u32 depth = runtime.m_Depths[row];
 			if (parent == NO_ROW ? depth != 0 : (parent >= row || depth != runtime.m_Depths[parent] + 1))
 			{
-				return fail
-				(
+				return fail(
 					parent != NO_ROW && parent >= row ? "parent row is not before the child"
 													  : "depth does not follow the parent",
 					row

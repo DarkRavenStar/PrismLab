@@ -46,8 +46,8 @@ namespace compress
 		jobs::JobSystem* m_Jobs = nullptr; // blocks run as parallel tasks on it; null = one after the other
 		// zstd contexts, temporaries; thread-safe when m_Jobs is set
 		core::Allocator m_Allocator = core::HeapAllocator();
-		u64 m_MaximumOutputBytes =
-			DEFAULT_MAXIMUM_OUTPUT_BYTES; // Decompress only: a larger recorded size is OUTPUT_TOO_LARGE
+		// Decompress only: a larger recorded size is OUTPUT_TOO_LARGE
+		u64 m_MaximumOutputBytes = DEFAULT_MAXIMUM_OUTPUT_BYTES;
 	};
 
 	enum class Status : u8

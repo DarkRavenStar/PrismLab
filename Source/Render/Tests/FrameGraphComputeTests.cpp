@@ -60,8 +60,7 @@ TEST_CASE("HizFrameDerivesOrderBarriersAndAttachmentOps")
 	FrameGraphTexture depth;
 	FrameGraphTexture level0;
 	FrameGraphTexture level1;
-	AddPass
-	(
+	AddPass(
 		graph,
 		"Forward1",
 		[&](FrameGraphPassBuilder& builder)
@@ -72,8 +71,7 @@ TEST_CASE("HizFrameDerivesOrderBarriersAndAttachmentOps")
 		},
 		Nothing
 	);
-	AddPass
-	(
+	AddPass(
 		graph,
 		"HizLevel0",
 		[&](FrameGraphPassBuilder& builder)
@@ -85,8 +83,7 @@ TEST_CASE("HizFrameDerivesOrderBarriersAndAttachmentOps")
 		},
 		Nothing
 	);
-	AddPass
-	(
+	AddPass(
 		graph,
 		"HizLevel1",
 		[&](FrameGraphPassBuilder& builder)
@@ -98,8 +95,7 @@ TEST_CASE("HizFrameDerivesOrderBarriersAndAttachmentOps")
 		},
 		Nothing
 	);
-	AddPass
-	(
+	AddPass(
 		graph,
 		"Cull2",
 		[&](FrameGraphPassBuilder& builder)
@@ -111,8 +107,7 @@ TEST_CASE("HizFrameDerivesOrderBarriersAndAttachmentOps")
 		},
 		Nothing
 	);
-	AddPass
-	(
+	AddPass(
 		graph,
 		"Forward2",
 		[&](FrameGraphPassBuilder& builder)
@@ -132,8 +127,7 @@ TEST_CASE("HizFrameDerivesOrderBarriersAndAttachmentOps")
 	// Depth: the first pass stores it (the pyramid reads it), the second one loads it.
 	CHECK(graph.m_CompiledPasses[0].m_DepthAttachment.m_StoreOp == StoreOp::STORE);
 	CHECK(graph.m_CompiledPasses[4].m_DepthAttachment.m_LoadOp == LoadOp::LOAD);
-	CHECK
-	(
+	CHECK(
 		GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[4].m_ColorAttachments)[0].m_LoadOp ==
 		LoadOp::LOAD
 	);
@@ -158,8 +152,7 @@ TEST_CASE("ComputePassesAreCulledUnlessTheyWriteSomethingThatLives")
 	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
 	MarkOutput(graph, target);
 	const FrameGraphBuffer table = ImportBuffer(graph, { .m_DebugName = "Table", .m_Size = BUFFER_BYTES }, true, 5);
-	AddPass
-	(
+	AddPass(
 		graph,
 		"Scratch",
 		[&](FrameGraphPassBuilder& builder)
@@ -171,8 +164,7 @@ TEST_CASE("ComputePassesAreCulledUnlessTheyWriteSomethingThatLives")
 		},
 		Nothing
 	);
-	AddPass
-	(
+	AddPass(
 		graph,
 		"Update",
 		[&](FrameGraphPassBuilder& builder)
@@ -182,8 +174,7 @@ TEST_CASE("ComputePassesAreCulledUnlessTheyWriteSomethingThatLives")
 		},
 		Nothing
 	);
-	AddPass
-	(
+	AddPass(
 		graph,
 		"Draw",
 		[&](FrameGraphPassBuilder& builder)
@@ -206,8 +197,7 @@ TEST_CASE("BufferReadBeforeWriteIsAnErrorUnlessItHasContent")
 	const FrameGraphBuffer empty = ImportBuffer(graph, { .m_DebugName = "Empty", .m_Size = BUFFER_BYTES }, false, 1);
 	const FrameGraphBuffer filled = ImportBuffer(graph, { .m_DebugName = "Filled", .m_Size = BUFFER_BYTES }, true, 2);
 	const FrameGraphBuffer out = ImportBuffer(graph, { .m_DebugName = "Out", .m_Size = BUFFER_BYTES }, false, 3);
-	AddPass
-	(
+	AddPass(
 		graph,
 		"Reader",
 		[&](FrameGraphPassBuilder& builder)
@@ -233,8 +223,7 @@ TEST_CASE("ReadsBeforeAWriteOwnTheWriteAfterRead")
 	const FrameGraphBuffer history = ImportBuffer(graph, { .m_DebugName = "History", .m_Size = BUFFER_BYTES }, true, 1);
 	for (const char* name : { "ReadsA", "ReadsB" })
 	{
-		AddPass
-		(
+		AddPass(
 			graph,
 			name,
 			[&](FrameGraphPassBuilder& builder)
@@ -246,8 +235,7 @@ TEST_CASE("ReadsBeforeAWriteOwnTheWriteAfterRead")
 			Nothing
 		);
 	}
-	AddPass
-	(
+	AddPass(
 		graph,
 		"Writes",
 		[&](FrameGraphPassBuilder& builder)
@@ -268,8 +256,7 @@ TEST_CASE("ASampledTextureThatTheSamePassStorageWritesIsAFeedbackLoop")
 	FrameGraph graph;
 	FrameGraphPool pool;
 	ResetFrameGraph(graph);
-	AddPass
-	(
+	AddPass(
 		graph,
 		"Loop",
 		[&](FrameGraphPassBuilder& builder)

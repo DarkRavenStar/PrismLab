@@ -278,8 +278,7 @@ namespace reflect
 	constexpr std::string_view TypeNameOf()
 	{
 		constexpr std::string_view signature = detail::RawSignature<T>();
-		return detail::StripKeyword(signature.substr
-		(
+		return detail::StripKeyword(signature.substr(
 			detail::PROBE_PREFIX_LENGTH,
 			signature.size() - detail::PROBE_PREFIX_LENGTH - detail::PROBE_SUFFIX_LENGTH
 		));
@@ -315,7 +314,7 @@ template <> constexpr std::string_view TypeNameOf<std::string>() { return "std::
 
 // The registration function metagen generates for a CMake target (metagen_target(<name> ...)): MetaRegister_<name>,
 // with <name> made a C identifier. The argument may itself be a macro (expanded first).
-#define REFLECT_DETAIL_CONCAT_INNER(a, b) a##b
+#define REFLECT_DETAIL_CONCAT_INNER(a, b) a ## b
 #define REFLECT_DETAIL_CONCAT(a, b) REFLECT_DETAIL_CONCAT_INNER(a, b)
 #define REFLECT_MODULE_FUNCTION(name) REFLECT_DETAIL_CONCAT(MetaRegister_, name)
 #define REFLECT_DECLARE_MODULE(name) void REFLECT_MODULE_FUNCTION(name)(::reflect::Registry & registry)

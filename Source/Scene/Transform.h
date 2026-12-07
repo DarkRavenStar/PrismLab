@@ -152,4 +152,3 @@ namespace scene
 		return out;
 	}
 } // namespace scene
-

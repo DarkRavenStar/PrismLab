@@ -175,8 +175,7 @@ namespace metagen
 					}
 					else if (!Peek().Is(closer))
 					{
-						Error
-						(
+						Error(
 							Peek(),
 							std::string("expected ',' or '") + closer + "', found '" + std::string(Peek().m_Text) + "'"
 						);

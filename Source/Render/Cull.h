@@ -18,8 +18,8 @@ namespace render
 	struct CullView
 	{
 		core::Frustum m_Frustum;
-		core::Mat4
-			m_ViewProjection; // the matrix the frustum came from (the GPU occlusion test projects bounding spheres with it)
+		// the matrix the frustum came from (the GPU occlusion test projects bounding spheres with it)
+		core::Mat4 m_ViewProjection;
 		core::Vec3 m_CameraPosition;
 		f32 m_FarDistance = 1000.0f; // depth bits of the sort key quantize distance / m_FarDistance
 		PassType m_Pass = PassType::FORWARD;
@@ -130,7 +130,8 @@ namespace render
 	void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows);
 
 	// One DrawItem per visible row, with its sort key.
-	void BuildDrawItems(
+	void BuildDrawItems
+	(
 		const InstanceTable& table,
 		const MaterialTable& materials,
 		const CullView& view,
@@ -160,8 +161,8 @@ namespace render
 		u32 m_InstancesTotal = 0;
 		META_PROPERTY(plot)
 		u32 m_InstancesVisible = 0; // drawn (with GPU occlusion: both phases together)
-		u32 m_InstancesOccluded =
-			0; // GPU Hi-Z only: in the frustum but hidden behind the depth of this frame (0 otherwise)
+		// GPU Hi-Z only: in the frustum but hidden behind the depth of this frame (0 otherwise)
+		u32 m_InstancesOccluded = 0;
 		META_PROPERTY(plot)
 		u32 m_DrawCalls = 0;
 		u32 m_PipelineChanges = 0;
@@ -179,8 +180,8 @@ namespace render
 		f32 m_GpuMs = 0.0f; // 0 when not measured
 		f32 m_GpuTimestampMs = 0.0f; // GPU time from timestamps (native Vulkan, timestamps tier); 0 when not measured
 		u32 m_RenderPasses = 0; // after the frame graph merged passes
-		u32 m_ComputePasses =
-			0; // compute passes of the frame graph (culling phases, pyramid levels, visibility history)
+		// compute passes of the frame graph (culling phases, pyramid levels, visibility history)
+		u32 m_ComputePasses = 0;
 		u64 m_AttachmentBytes = 0; // attachment loads + stores the frame graph planned
 	};
 
@@ -200,7 +201,8 @@ namespace render
 	};
 
 	// cull -> keys -> sort -> stream, filling the CPU part of `stats`.
-	void PrepareDrawStream(
+	void PrepareDrawStream
+	(
 		const InstanceTable& table,
 		const MaterialTable& materials,
 		const CullView& view,

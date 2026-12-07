@@ -128,8 +128,8 @@ namespace editor
 		ui::CanvasEvents m_Events;
 		ui::CanvasOptions m_CanvasOptions;
 		WorkspaceOptions m_Options;
-		app::EngineContext m_Engine;  // the application's job system and reflection registry (not owned)
-		NodeSettingsInspector m_NodeSettingsInspector;  // bound to m_Engine.m_Registry at start-up
+		app::EngineContext m_Engine; // the application's job system and reflection registry (not owned)
+		NodeSettingsInspector m_NodeSettingsInspector; // bound to m_Engine.m_Registry at start-up
 
 		std::vector<LogLine> m_Log;
 		bool m_ShouldScrollLogToEnd = true;
@@ -148,15 +148,15 @@ namespace editor
 		u32 m_DiscardAllowedRevision = 0; // document revision when the last request was allowed to run
 		u32 m_DiscardAllowedSerial = 0; // m_DocumentSerial of that moment: another document may reach the same revision
 
-    // add-node search popup
+		// add-node search popup
 		bool m_IsSearchOpen = false;
 		bool m_WasSearchJustOpened = false;
 		char m_SearchQuery[64] = "";
 		i32 m_SearchIndex = 0;
 		ui::Vec2 m_SearchWorldPosition;
-		u32 m_SearchFromSocket = ui::INVALID_INDEX;  // socket a dragged link started at, NONE for a plain add
+		u32 m_SearchFromSocket = ui::INVALID_INDEX; // socket a dragged link started at, NONE for a plain add
 
-    // command palette
+		// command palette
 		bool m_IsPaletteOpen = false;
 		bool m_WasPaletteJustOpened = false;
 		char m_PaletteQuery[64] = "";
@@ -172,9 +172,9 @@ namespace editor
 		ui::Vec2 m_ContextMenuWorldPosition;
 		WidgetProbe* m_Probe = nullptr; // not owned; null: widget rectangles are not recorded
 
-		ui::Vec2 m_GraphCenterWorld;  // world point at the middle of the canvas, where library clicks add nodes
-		ViewportSlot m_Viewport;  // see ViewportSlot.h
-		StressPanel m_StressPanel;  // the renderer stress scene culled live
+		ui::Vec2 m_GraphCenterWorld; // world point at the middle of the canvas, where library clicks add nodes
+		ViewportSlot m_Viewport; // see ViewportSlot.h
+		StressPanel m_StressPanel; // the renderer stress scene culled live
 		// glTF + PBR + IBL viewer controls; the picture comes from the renderer (ModelViewerGpu.h)
 		ModelViewerPanel m_ModelViewerPanel;
 		OutlinerPanel m_OutlinerPanel; // the editor scene as a tree: select, rename, reparent, undo, save / load

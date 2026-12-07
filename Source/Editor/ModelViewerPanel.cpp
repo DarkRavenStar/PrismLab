@@ -31,8 +31,7 @@ namespace
 	std::string LowercaseExtension(const std::filesystem::path& path)
 	{
 		std::string extension = ToUtf8(path.extension());
-		std::transform
-		(
+		std::transform(
 			extension.begin(),
 			extension.end(),
 			extension.begin(),
@@ -60,7 +59,7 @@ namespace
 		panel.m_IsScanned = true;
 	}
 
-// A combo over `names` that writes the chosen file's full path into `path`; the first entry means "none".
+	// A combo over `names` that writes the chosen file's full path into `path`; the first entry means "none".
 	void DrawFileCombo(
 		const char* label,
 		const char* noneLabel,
@@ -97,8 +96,8 @@ namespace
 		ImGui::EndCombo();
 	}
 
-// Mouse control of the camera over the picture just drawn at `origin`. An invisible button on top of it keeps a drag from
-// moving the window, and owning the wheel keeps the window from scrolling.
+	// Mouse control of the camera over the picture just drawn at `origin`. An invisible button on top of it keeps a drag from
+	// moving the window, and owning the wheel keeps the window from scrolling.
 	void ControlViewerCamera(editor::ModelViewerPanel& panel, ImVec2 origin, ImVec2 size)
 	{
 		ImGui::SetCursorScreenPos(origin);
@@ -124,7 +123,7 @@ namespace
 		}
 	}
 
-// The light list: the model's own lights on/off, and a few editable lights with a shadow section.
+	// The light list: the model's own lights on/off, and a few editable lights with a shadow section.
 	void DrawLightControls(editor::ModelViewerRequest& request)
 	{
 		const bool isLightsSectionOpen = ImGui::CollapsingHeader("Lights");
@@ -174,8 +173,7 @@ namespace
 				const ui::ValueDragInput intensityDragInput = ui::BeginValueDragWidget();
 				ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f");
 				ui::EndValueDragWidget(intensityDragInput);
-				ui::ValueDragTooltip
-				(
+				ui::ValueDragTooltip(
 					"0 to 1000: lux for a directional light, otherwise candela per squared radius of the model."
 				);
 				ImGui::SliderFloat("Azimuth", &light.m_AzimuthDegrees, 0.0f, 360.0f, "%.0f deg");
@@ -195,8 +193,7 @@ namespace
 				if (light.m_Type == editor::PanelLightType::DIRECTIONAL)
 				{
 					ImGui::Checkbox("Casts shadows", &light.m_CastsShadow);
-					ui::ItemTooltip
-					(
+					ui::ItemTooltip(
 						"Let this light cast the shadow; the first directional light that asks for it gets it."
 					);
 				}
@@ -210,15 +207,14 @@ namespace
 		ImGui::SliderFloat("Depth bias (texels)", &request.m_ShadowDepthBiasTexels, 0.0f, 8.0f, "%.1f");
 		ui::ItemTooltip("Move the shadow test toward the light, 0 to 8 shadow map texels, against self-shadowing.");
 		ImGui::SliderFloat("Normal bias (texels)", &request.m_ShadowNormalBiasTexels, 0.0f, 8.0f, "%.1f");
-		ui::ItemTooltip
-		(
+		ui::ItemTooltip(
 			"Move the shadow test along the surface normal, 0 to 8 shadow map texels, against self-shadowing."
 		);
 		ImGui::SliderInt("Filter radius (texels)", &request.m_ShadowPcfRadius, 0, 3);
 		ui::ItemTooltip("Soften shadow edges: radius 0 to 3 texels, with (2 x radius + 1) squared samples.");
 		ImGui::EndDisabled();
 	}
-}  // namespace
+} // namespace
 
 namespace editor
 {
@@ -303,7 +299,11 @@ namespace editor
 		}
 		else
 		{
-			ImGui::TextDisabled("%s", panel.m_IsRendererAvailable ? "waiting for the first picture" : "no 3D picture: GPU or shaders unavailable");
+			ImGui::TextDisabled(
+				"%s",
+				panel.m_IsRendererAvailable ? "waiting for the first picture"
+											: "no 3D picture: GPU or shaders unavailable"
+			);
 		}
 		ImGui::EndChild();
 		if (!stackControls)
@@ -317,16 +317,18 @@ namespace editor
 		{
 			const ImVec2 min = ImGui::GetItemRectMin();
 			const ImVec2 max = ImGui::GetItemRectMax();
-			*panel.m_ModelFolderRect = { { min.x, min.y }, { max.x, max.y } };
+			*panel.m_ModelFolderRect =
+			{
+				{ min.x, min.y },
+				{ max.x, max.y },
+			};
 		}
-		ui::ItemTooltip
-		(
+		ui::ItemTooltip(
 			"Folder searched for .gltf and .glb files (starts as PRISMLAB_MODELS). Editing it goes back to the "
 			"built-in model and sky."
 		);
 		folderEdited |= ImGui::InputText("Environment folder", panel.m_EnvironmentFolder, ASSET_PATH_CAPACITY);
-		ui::ItemTooltip
-		(
+		ui::ItemTooltip(
 			"Folder searched for .hdr files (starts as PRISMLAB_ENVIRONMENTS). Editing it goes back to the built-in "
 			"model and sky."
 		);
@@ -365,18 +367,13 @@ namespace editor
 		request.m_UsesGraphMaterial = materialSource == 1;
 		ImGui::EndDisabled();
 		ImGui::SliderFloat("Exposure", &request.m_Exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
-		ui::ItemTooltip
-		(
+		ui::ItemTooltip(
 			"Brightness factor applied before the tone curve, 0.1 to 8 on a logarithmic scale; 1 is the default."
 		);
 		ImGui::SliderFloat("Environment rotation", &request.m_EnvironmentRotation, 0.0f, 360.0f, "%.0f deg");
-		ui::ItemTooltip
-		(
-			"Rotate the background and image-based lighting around the model, 0 to 360 degrees."
-		);
+		ui::ItemTooltip("Rotate the background and image-based lighting around the model, 0 to 360 degrees.");
 		ImGui::Checkbox("Orbit", &request.m_IsOrbiting);
-		ui::ItemTooltip
-		(
+		ui::ItemTooltip(
 			"Turn the camera around the model by itself, about 29 degrees per second; it waits while the picture is "
 			"dragged."
 		);
@@ -393,4 +390,4 @@ namespace editor
 		ImGui::EndChild();
 		ImGui::End();
 	}
-}  // namespace editor
+} // namespace editor

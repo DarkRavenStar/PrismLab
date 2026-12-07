@@ -104,8 +104,7 @@ namespace metagen
 					}
 					if (field.m_Parameters.size() != ParameterCount(field.m_FieldType))
 					{
-						AddError
-						(
+						AddError(
 							model,
 							record.m_Line,
 							"@schema " + record.m_Name + ": field '" + entry.m_Key + "' of type '" + field.m_FieldType +
@@ -117,8 +116,7 @@ namespace metagen
 				}
 				else
 				{
-					AddError
-					(
+					AddError(
 						model,
 						record.m_Line,
 						"@schema " + record.m_Name + ": '" + entry.m_Key +
@@ -425,8 +423,8 @@ namespace metagen
 	TypedRecordEmit EmitTypedRecords(const FileModel& model, const std::string& stem, const std::string& sourcePath)
 	{
 		TypedRecordEmit result;
-		FileModel
-			scratch; // ReadSchemas reports to a model; the diagnostics were already raised by ValidateRecordSchemas
+		// ReadSchemas reports to a model; the diagnostics were already raised by ValidateRecordSchemas
+		FileModel scratch;
 		scratch.m_Records = model.m_Records;
 		const std::vector<Schema> schemas = ReadSchemas(scratch);
 		int counter = 0;

@@ -22,8 +22,7 @@ namespace render
 		const u64 capacity = ComputeGrownCapacity(bytes);
 		if (capacity > MAX_GROWN_BUFFER_BYTES)
 		{
-			CORE_LOG_ERROR
-			(
+			CORE_LOG_ERROR(
 				"render: buffer '%s' would need %llu bytes, more than a buffer can hold",
 				name,
 				static_cast<unsigned long long>(bytes)
@@ -35,8 +34,7 @@ namespace render
 			CreateBuffer(device, { .m_DebugName = name, .m_Size = static_cast<u32>(capacity), .m_Usage = usage });
 		if (core::FindHandlePoolItem(device.m_Buffers, grown) == nullptr)
 		{
-			CORE_LOG_ERROR
-			(
+			CORE_LOG_ERROR(
 				"render: buffer '%s' of %llu bytes could not be created",
 				name,
 				static_cast<unsigned long long>(capacity)

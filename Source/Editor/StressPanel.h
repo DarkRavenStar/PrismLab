@@ -27,8 +27,8 @@ namespace editor
 
 	struct StressPanel
 	{
-		render::RenderContext
-			m_Context; // the application's job system (the workspace sets it); the panel does nothing without
+		// the application's job system (the workspace sets it); the panel does nothing without
+		render::RenderContext m_Context;
 		// choices
 		i32 m_InstanceCountIndex = 1; // into STRESS_INSTANCE_COUNTS
 		bool m_IsOrbiting = true; // orbit the camera

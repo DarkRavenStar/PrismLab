@@ -181,8 +181,10 @@ namespace
 		if ((panelBits & PREVIEW_BIT) != 0)
 		{
 			pictures.m_Preview = panels->m_Preview.m_Pixels;
-			Check(panels->m_PreviewState == render::MaterialProgramState::READY && panels->m_PreviewError.empty(),
-				"the preview reports its shader as ready");
+			Check(
+				panels->m_PreviewState == render::MaterialProgramState::READY && panels->m_PreviewError.empty(),
+				"the preview reports its shader as ready"
+			);
 		}
 		DestroyPanels(*panels, editorGpu);
 	}

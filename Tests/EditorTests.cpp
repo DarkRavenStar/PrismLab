@@ -48,8 +48,7 @@ namespace
 	void BuildOnePassGraph(render::FrameGraph& graph, u32 size)
 	{
 		render::ResetFrameGraph(graph);
-		const render::FrameGraphTexture target = render::ImportTexture
-		(
+		const render::FrameGraphTexture target = render::ImportTexture(
 			graph,
 			{
 				.m_DebugName = "Target",
@@ -60,8 +59,7 @@ namespace
 			0
 		);
 		render::MarkOutput(graph, target);
-		render::AddPass
-		(
+		render::AddPass(
 			graph,
 			"Clear",
 			[&](render::FrameGraphPassBuilder& builder)
@@ -147,7 +145,7 @@ TEST_CASE("EditorCatalogueLookupAndSearch")
 	const u32 noise = editor::FindNodeType("Noise Texture");
 	REQUIRE(noise != ui::INVALID_INDEX);
 	CHECK(editor::TypeMatches(kinds[noise], "noise"));
-	CHECK(editor::TypeMatches(kinds[noise], "TEXTURE"));  // category, case-insensitive
+	CHECK(editor::TypeMatches(kinds[noise], "TEXTURE")); // category, case-insensitive
 	CHECK(!editor::TypeMatches(kinds[noise], "shader"));
 	CHECK(editor::ContainsIgnoreCase("Principled BSDF", "bsdf"));
 	CHECK(editor::ContainsIgnoreCase("anything", ""));
@@ -160,7 +158,7 @@ TEST_CASE("EditorCatalogueLinkFilter")
 	const u32 output = editor::FindNodeType("Material Output");
 	const u32 textureCoordinate = editor::FindNodeType("Texture Coordinate");
 	REQUIRE((output != ui::INVALID_INDEX && textureCoordinate != ui::INVALID_INDEX));
-	ui::GraphView rules;  // only the type table is needed
+	ui::GraphView rules; // only the type table is needed
 	rules.m_TypeCompatibility = editor::MockSocketCompatibilityTable();
 	rules.m_TypeCount = editor::MOCK_SOCKET_TYPE_COUNT;
 	const u32 shader = static_cast<u32>(ui::SocketType::SHADER);
@@ -278,8 +276,7 @@ TEST_CASE("EditorMockDocumentMoveFrameAndFlags")
 	CHECK(doc->View().m_Frames.size() == frameCount + 1);
 	CHECK(std::string(doc->View().m_Frames.back().m_Title) == "Group");
 	doc->ToggleFlag(selection, ui::NODE_BYPASSED);
-	CHECK
-	(
+	CHECK(
 		(doc->View().m_Nodes[1].m_Flags & ui::NODE_BYPASSED) !=
 		(editor::MakeScene("showcase")->View().m_Nodes[1].m_Flags & ui::NODE_BYPASSED)
 	);
@@ -500,8 +497,7 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 	ui::BuildInspectorRows(*shadowType, rows);
 	REQUIRE(rows.size() == 5);
 	CHECK(rows[0].m_Widget == ui::InspectorWidget::CHECKBOX);
-	CHECK
-	(
+	CHECK(
 		(rows[1].m_Widget == ui::InspectorWidget::DRAG_INT && rows[1].m_Minimum == 64.0 && rows[1].m_Maximum == 8192.0)
 	);
 	CHECK(rows[2].m_Widget == ui::InspectorWidget::DRAG_FLOAT);
@@ -524,13 +520,11 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 	edit.m_Offset = reflect::FindField(*nodeType, "m_Width")->m_Offset;
 	const f32 oldWidth = settings.m_Width;
 	const f32 newWidth = 300.0f;
-	edit.m_OldBytes.assign
-	(
+	edit.m_OldBytes.assign(
 		reinterpret_cast<const u8*>(&oldWidth),
 		reinterpret_cast<const u8*>(&oldWidth) + sizeof oldWidth
 	);
-	edit.m_NewBytes.assign
-	(
+	edit.m_NewBytes.assign(
 		reinterpret_cast<const u8*>(&newWidth),
 		reinterpret_cast<const u8*>(&newWidth) + sizeof newWidth
 	);
@@ -677,10 +671,10 @@ TEST_CASE("EditorMaterialRefusesIncompatibleSocketTypes")
 	REQUIRE(doc != nullptr);
 	const ui::GraphView view = doc->View();
 	const u32 uvOutput = view.m_Nodes[0].m_FirstSocket; // TextureCoordinate.uv (vec2)
-	const u32 roughnessInput =
-		view.m_Nodes[6].m_FirstSocket + view.m_Nodes[6].m_OutputCount + 2; // specular_roughness (float)
-	CHECK(!doc->Connect(uvOutput, roughnessInput)
-	); // vec2 may not feed a float: engine::graph refuses with the material type rules
+	// specular_roughness (float)
+	const u32 roughnessInput = view.m_Nodes[6].m_FirstSocket + view.m_Nodes[6].m_OutputCount + 2;
+	// vec2 may not feed a float: engine::graph refuses with the material type rules
+	CHECK(!doc->Connect(uvOutput, roughnessInput));
 }
 
 TEST_CASE("EditorMaterialXExportImportReplacesTheDocument")
@@ -708,15 +702,12 @@ TEST_CASE("EditorMaterialXExportImportReplacesTheDocument")
 	const material::MaterialDescription after =
 		static_cast<editor::MaterialDocument&>(*workspace.m_Document).Describe();
 	std::string difference;
-	CHECK_MESSAGE
-	(
+	CHECK_MESSAGE(
 		material::AreEquivalent(before, after, editor::MaterialCatalogue(), 1e-5f, &difference),
 		difference.c_str()
 	);
-	CHECK
-	(
-		std::fabs(after.m_Nodes[6].m_Position.x - before.m_Nodes[6].m_Position.x) < 0.01f
-	); // xpos is stored divided by 200
+	// xpos is stored divided by 200
+	CHECK(std::fabs(after.m_Nodes[6].m_Position.x - before.m_Nodes[6].m_Position.x) < 0.01f);
 
 	// A file that is not MaterialX leaves the document alone and logs an error.
 	const editor::IDocument* current = workspace.m_Document.get();

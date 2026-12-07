@@ -66,8 +66,7 @@ namespace profile
 	{
 	public:
 		explicit ProfilerLifetime(bool shouldStart)
-			: m_IsStarted(shouldStart && StartProfiler())
-		{}
+			: m_IsStarted(shouldStart && StartProfiler()) {}
 
 		~ProfilerLifetime()
 		{
@@ -205,7 +204,8 @@ namespace profile
 		explicit Zone(const char* name)
 			: m_Statistics(name)
 			, m_Tracy(name)
-		{}
+		{
+		}
 
 		Zone(const Zone&) = delete;
 		Zone& operator=(const Zone&) = delete;
@@ -216,7 +216,7 @@ namespace profile
 	};
 } // namespace profile
 
-#define PROFILE_CONCAT_INNER(a, b) a##b
+#define PROFILE_CONCAT_INNER(a, b) a ## b
 #define PROFILE_CONCAT(a, b) PROFILE_CONCAT_INNER(a, b)
 
 #if defined(PROFILE_DISABLE)

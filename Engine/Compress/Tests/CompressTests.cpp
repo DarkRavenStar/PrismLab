@@ -145,8 +145,7 @@ TEST_CASE("JobsGiveTheSameFrameAndTheSameBytes")
 	std::vector<u8> serial;
 	std::vector<u8> parallel;
 	REQUIRE(Compress(input.data(), input.size(), { .m_BlockSize = 65536 }, serial) == Status::OK);
-	REQUIRE
-	(
+	REQUIRE(
 		Compress(input.data(), input.size(), { .m_BlockSize = 65536, .m_Jobs = &jobSystem }, parallel) == Status::OK
 	);
 	CHECK(serial == parallel); // blocks are independent: the frame does not depend on the schedule
@@ -249,8 +248,7 @@ TEST_CASE("OutputAboveTheCallersMaximumIsRefused")
 	std::vector<u8> packed;
 	REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
 	std::vector<u8> out;
-	CHECK
-	(
+	CHECK(
 		Decompress(packed.data(), packed.size(), { .m_MaximumOutputBytes = SMALL_MAXIMUM }, out) ==
 		Status::OUTPUT_TOO_LARGE
 	);
@@ -327,8 +325,7 @@ TEST_CASE("DecompressReportsOutOfMemoryNotCorrupt")
 	{
 		AllocationBudget budget{ .m_AllocationsLeft = allocationCount };
 		core::Array<u8> restored(core::HeapAllocator());
-		CHECK
-		(
+		CHECK(
 			Decompress(packed.data(), packed.size(), { .m_Allocator = BudgetAllocator(budget) }, restored) ==
 			Status::OUT_OF_MEMORY
 		);

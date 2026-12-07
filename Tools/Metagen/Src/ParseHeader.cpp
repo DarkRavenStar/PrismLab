@@ -48,8 +48,8 @@ namespace metagen
 		struct CommentTag
 		{
 			std::string m_Name; // "struct", "enum" or "property"
-			std::string
-				m_Type; // the struct in namespace meta that type-checks the designators: "Struct", "Enum", "Property"
+			// the struct in namespace meta that type-checks the designators: "Struct", "Enum", "Property"
+			std::string m_Type;
 			std::vector<Attribute> m_Designators; // key without the dot, value as written
 		};
 
@@ -146,8 +146,7 @@ namespace metagen
 			}
 			else
 			{
-				return "unknown tag meta::" + out.m_Name +
-					" (known: meta::struct, meta::enum, meta::property)";
+				return "unknown tag meta::" + out.m_Name + " (known: meta::struct, meta::enum, meta::property)";
 			}
 			text = TrimSpaces(text.substr(nameEnd));
 			if (text.empty())
@@ -346,8 +345,7 @@ namespace metagen
 			{
 				if (!Peek().Is('('))
 				{
-					ReportError
-					(
+					ReportError(
 						tag,
 						std::string(tag.m_Text) + " needs an argument list, e.g. " + std::string(tag.m_Text) + "()"
 					);
@@ -541,8 +539,7 @@ namespace metagen
 					if (tag.m_Text != TAG_STRUCT && tag.m_Text != TAG_ENUM)
 					{
 						// Our tag namespace: a typo like META_STRCT must not pass silently.
-						ReportError
-						(
+						ReportError(
 							tag,
 							"unknown tag " + std::string(tag.m_Text) + " (known: META_STRUCT, META_ENUM, META_PROPERTY)"
 						);
@@ -594,8 +591,7 @@ namespace metagen
 				}
 				if (field.m_ContainerType != ContainerType::NONE && vectorWidth == 0)
 				{
-					ReportError
-					(
+					ReportError(
 						tag,
 						"Hlsl struct " + declaration.m_Name + ": member " + field.m_Name +
 							" is a vector or an array that is not 2 to 4 scalars long, not supported yet"
@@ -618,8 +614,7 @@ namespace metagen
 				}
 				if (!found)
 				{
-					ReportError
-					(
+					ReportError(
 						tag,
 						"Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " has type " + field.m_Type +
 							", which has no HLSL mapping"
@@ -632,8 +627,7 @@ namespace metagen
 				{
 					if (found->m_Size != 4)
 					{
-						ReportError
-						(
+						ReportError(
 							tag,
 							"Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " is an array of " +
 								field.m_Type + ", only f32, i32 and u32 arrays map to vectors"
@@ -675,8 +669,7 @@ namespace metagen
 		{
 			if (!IsAtNamespaceScope())
 			{
-				ReportError
-				(
+				ReportError(
 					tag,
 					tagName + " inside a type or function body: tagged types must be declared at namespace scope"
 				);
@@ -684,8 +677,7 @@ namespace metagen
 			}
 			if (IsInAnonymousNamespace())
 			{
-				ReportError
-				(
+				ReportError(
 					tag,
 					"tagged types cannot live in an anonymous namespace (the generated .meta.cpp cannot name them)"
 				);
@@ -729,8 +721,7 @@ namespace metagen
 			}
 			if (next.m_Type == TokenType::PREPROCESSOR)
 			{
-				ReportError
-				(
+				ReportError(
 					next,
 					m_TagName + " must be followed by a struct or class definition, found a preprocessor line"
 				);
@@ -738,8 +729,7 @@ namespace metagen
 			}
 			if (next.Is("template"))
 			{
-				ReportError
-				(
+				ReportError(
 					next,
 					"templates cannot be reflected: tag a concrete struct (e.g. a `using` of the instantiation is not "
 					"supported either)"
@@ -748,8 +738,7 @@ namespace metagen
 			}
 			if (!next.Is("struct") && !next.Is("class"))
 			{
-				ReportError
-				(
+				ReportError(
 					next,
 					m_TagName + " must be followed by a struct or class definition, found '" +
 						std::string(next.m_Text) + "' (a macro that expands to a type cannot be reflected)"
@@ -771,8 +760,7 @@ namespace metagen
 			}
 			if (Peek().Is(':'))
 			{
-				ReportError
-				(
+				ReportError(
 					Peek(),
 					"base classes are not supported by metagen v1: '" + declaration.m_Name +
 						"' (reflect the base as a member instead)"
@@ -781,8 +769,7 @@ namespace metagen
 			}
 			if (Peek().Is(';'))
 			{
-				ReportError
-				(
+				ReportError(
 					Peek(),
 					m_TagName + " on a forward declaration of '" + declaration.m_Name + "': tag the definition"
 				);
@@ -814,8 +801,7 @@ namespace metagen
 				const Token& token = m_Tokens[i];
 				if (token.m_Type == TokenType::PREPROCESSOR)
 				{
-					ReportError
-					(
+					ReportError(
 						token,
 						"preprocessor directive inside " + m_TagName + " " + declaration.m_Name +
 							": conditional members cannot be reflected"
@@ -850,8 +836,7 @@ namespace metagen
 					}
 					if (parsed.m_Name != "property")
 					{
-						ReportError
-						(
+						ReportError(
 							token,
 							"meta::" + parsed.m_Name + " inside struct " + declaration.m_Name +
 								": tagged types must be declared at namespace scope"
@@ -892,8 +877,7 @@ namespace metagen
 				}
 				if (token.Is(TAG_STRUCT) || token.Is(TAG_ENUM))
 				{
-					ReportError
-					(
+					ReportError(
 						token,
 						std::string(token.m_Text) + " inside struct " + declaration.m_Name +
 							": tagged types must be declared at namespace scope"
@@ -999,8 +983,7 @@ namespace metagen
 				{
 					if (hasPendingTag)
 					{
-						ReportError
-						(
+						ReportError(
 							*pendingTag,
 							pendingTagName + " must be followed by a data member, found a function"
 						);
@@ -1026,8 +1009,7 @@ namespace metagen
 			}
 			if (hasPendingTag)
 			{
-				ReportError
-				(
+				ReportError(
 					*pendingTag,
 					pendingTagName + " at the end of struct " + declaration.m_Name + ": no member follows"
 				);
@@ -1035,8 +1017,7 @@ namespace metagen
 			m_Position = close + 1;
 			if (!Peek().Is(';'))
 			{
-				ReportError
-				(
+				ReportError(
 					Peek(),
 					"expected ';' after the definition of struct " + declaration.m_Name +
 						" (declarators after the closing brace are not supported)"
@@ -1085,8 +1066,7 @@ namespace metagen
 						const size_t closeIndex = FindClosingBracket(k);
 						if (closeIndex + 1 < end)
 						{
-							ReportError
-							(
+							ReportError(
 								m_Tokens[closeIndex + 1],
 								"member declared with an inline type definition in " + declaration.m_Name +
 									": declare the type first, then the member"
@@ -1111,8 +1091,7 @@ namespace metagen
 			}
 			if (first.Is("mutable") || first.Is("const") || first.Is("volatile"))
 			{
-				ReportError
-				(
+				ReportError(
 					first,
 					"'" + std::string(first.m_Text) + "' members cannot be reflected (" + declaration.m_Name + ")"
 				);
@@ -1123,8 +1102,7 @@ namespace metagen
 			{
 				if (m_Tokens[k].Is("decltype"))
 				{
-					ReportError
-					(
+					ReportError(
 						m_Tokens[k],
 						"decltype members cannot be reflected (" + declaration.m_Name +
 							"): spell the type, or tag the member skip"
@@ -1162,8 +1140,7 @@ namespace metagen
 				}
 				else if (angle == 0 && token.Is(','))
 				{
-					ReportError
-					(
+					ReportError(
 						token,
 						"several members in one declaration in " + declaration.m_Name + ": declare one member per line"
 					);
@@ -1197,8 +1174,7 @@ namespace metagen
 					}
 					else if (token.Is(',') && initializerAngle == 0)
 					{
-						ReportError
-						(
+						ReportError(
 							token,
 							"several members in one declaration in " + declaration.m_Name +
 								": declare one member per line"
@@ -1227,8 +1203,7 @@ namespace metagen
 				}
 				if (open > b && m_Tokens[open - 1].Is(']'))
 				{
-					ReportError
-					(
+					ReportError(
 						m_Tokens[open],
 						"multi-dimensional arrays cannot be reflected (" + declaration.m_Name + ")"
 					);
@@ -1246,8 +1221,7 @@ namespace metagen
 			if (nameIndex < b || nameIndex >= end || m_Tokens[nameIndex].m_Type != TokenType::IDENTIFIER ||
 				nameIndex == b)
 			{
-				ReportError
-				(
+				ReportError(
 					m_Tokens[b],
 					"cannot read this member declaration in " + declaration.m_Name + " (expected `Type m_Name;`)"
 				);
@@ -1259,8 +1233,7 @@ namespace metagen
 			{
 				if (m_Tokens[k].Is('*') || m_Tokens[k].Is('&'))
 				{
-					ReportError
-					(
+					ReportError(
 						m_Tokens[k],
 						"pointer and reference members cannot be reflected: " + declaration.m_Name +
 							"::" + field.m_Name + " (tag it META_PROPERTY(skip))"
@@ -1269,8 +1242,7 @@ namespace metagen
 				}
 				if (m_Tokens[k].Is("const") || m_Tokens[k].Is("volatile"))
 				{
-					ReportError
-					(
+					ReportError(
 						m_Tokens[k],
 						"const members cannot be reflected: " + declaration.m_Name + "::" + field.m_Name
 					);
@@ -1313,8 +1285,7 @@ namespace metagen
 				}
 				if (!comma)
 				{
-					ReportError
-					(
+					ReportError(
 						*typeBegin,
 						"cannot read std::array arguments of " + declaration.m_Name + "::" + field.m_Name
 					);
@@ -1326,8 +1297,7 @@ namespace metagen
 			}
 			else if (field.m_ContainerType == ContainerType::ARRAY && isStdContainer("vector"))
 			{
-				ReportError
-				(
+				ReportError(
 					*typeBegin,
 					"arrays of std::vector cannot be reflected (" + declaration.m_Name + "::" + field.m_Name + ")"
 				);
@@ -1346,8 +1316,7 @@ namespace metagen
 			}
 			if (field.m_Type.find('<') != std::string::npos && field.m_Type.rfind("std::string", 0) != 0)
 			{
-				ReportError
-				(
+				ReportError(
 					*typeBegin,
 					"template type '" + field.m_Type + "' in " + declaration.m_Name + "::" + field.m_Name +
 						" cannot be reflected (supported containers: std::vector, std::array; tag it META_PROPERTY(skip))"
@@ -1368,8 +1337,7 @@ namespace metagen
 			}
 			if (!next.Is("enum"))
 			{
-				ReportError
-				(
+				ReportError(
 					next,
 					m_TagName + " must be followed by an enum definition, found '" + std::string(next.m_Text) + "'"
 				);
@@ -1400,8 +1368,7 @@ namespace metagen
 			}
 			if (Peek().Is(';'))
 			{
-				ReportError
-				(
+				ReportError(
 					Peek(),
 					m_TagName + " on an opaque declaration of '" + declaration.m_Name + "': tag the definition"
 				);
@@ -1431,8 +1398,7 @@ namespace metagen
 				}
 				if (token.m_Type != TokenType::IDENTIFIER)
 				{
-					ReportError
-					(
+					ReportError(
 						token,
 						"expected an enumerator name in " + declaration.m_Name + ", found '" +
 							std::string(token.m_Text) + "'"

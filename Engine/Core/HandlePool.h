@@ -44,8 +44,8 @@ namespace core
 	{
 		if (pool.m_Items)
 		{
-			const u64 itemCount =
-				pool.m_Slots.m_Capacity ? pool.m_Slots.m_Capacity : 1;  // creation allocated at least one
+			// creation allocated at least one
+			const u64 itemCount = pool.m_Slots.m_Capacity ? pool.m_Slots.m_Capacity : 1;
 			FreeArray(pool.m_Slots.m_Allocator, pool.m_Items, itemCount);
 		}
 		DestroySlotTable(pool.m_Slots);

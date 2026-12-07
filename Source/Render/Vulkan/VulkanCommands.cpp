@@ -82,8 +82,7 @@ namespace render
 						return;
 					}
 				}
-				vk.m_RecordedLayoutChanges.push_back
-				({
+				vk.m_RecordedLayoutChanges.push_back({
 					.m_TextureSlot = textureSlot,
 					.m_Image = texture.m_Image,
 					.m_PreviousLayout = texture.m_Layout,
@@ -115,12 +114,7 @@ namespace render
 			}
 
 			// Moves every subresource of the image to `layout`. `isDiscard`: the old contents are not needed (layout UNDEFINED as source).
-			void Transition(
-				VulkanDevice& vk,
-				VulkanTexture& texture,
-				VkImageLayout layout,
-				bool isDiscard = false
-			)
+			void Transition(VulkanDevice& vk, VulkanTexture& texture, VkImageLayout layout, bool isDiscard = false)
 			{
 				if (texture.m_Layout == layout && !isDiscard)
 				{
@@ -258,8 +252,7 @@ namespace render
 				FrameCommands& commands = GetFrameCommands(vk, queue);
 				if (commands.m_UsedCommandBuffers >= MAX_COMMAND_BUFFERS_PER_FRAME)
 				{
-					CORE_LOG_ERROR
-					(
+					CORE_LOG_ERROR(
 						"render: more than %u Vulkan command buffers in one frame",
 						MAX_COMMAND_BUFFERS_PER_FRAME
 					);
@@ -338,13 +331,12 @@ namespace render
 											   .pCommandBufferInfos = &commandInfo,
 											   .signalSemaphoreInfoCount = 1,
 											   .pSignalSemaphoreInfos = &signal };
-				const bool isFailureOrdered = std::exchange
-				(
+				const bool isFailureOrdered = std::exchange(
 					isCompute ? vk.m_Faults.m_ShouldFailComputeSubmit : vk.m_Faults.m_ShouldFailGraphicsSubmit,
 					false
 				);
 				const VkResult submitted = isFailureOrdered ? VK_ERROR_OUT_OF_DEVICE_MEMORY
-					: vkQueueSubmit2(queue.m_Queue, 1, &submit, VK_NULL_HANDLE);
+															: vkQueueSubmit2(queue.m_Queue, 1, &submit, VK_NULL_HANDLE);
 				if (submitted != VK_SUCCESS)
 				{
 					CORE_LOG_ERROR("render: vkQueueSubmit2 failed (VkResult %d)", static_cast<int>(submitted));
@@ -370,8 +362,7 @@ namespace render
 				const VkResult waited = vkWaitSemaphores(vk.m_Device, &info, WAIT_FOREVER);
 				if (waited != VK_SUCCESS)
 				{
-					CORE_LOG_ERROR
-					(
+					CORE_LOG_ERROR(
 						"render: waiting for a queue failed (VkResult %d); the device is treated as lost",
 						static_cast<int>(waited)
 					);
@@ -445,8 +436,7 @@ namespace render
 				device.m_UploadRingOffset = 0; // the copies of the upload ring ran in the finished work
 				// The GPU is idle, so every queued destroy goes now, the open frame's too: the replaced rings among them.
 				RunDeferredDestroys(vk, vk.m_FrameIndex);
-				CORE_LOG_INFO
-				(
+				CORE_LOG_INFO(
 					"render: %u frame-data ring rollovers were submitted and their rings freed",
 					vk.m_FrameDataRolloverCount
 				);
@@ -552,8 +542,8 @@ namespace render
 			struct SetResources
 			{
 				const TextureHandle* m_Textures = nullptr; // combined image samplers
-				const SamplerHandle* m_Samplers =
-					nullptr; // per texture; an invalid handle = the texture's own sampler kind
+				// per texture; an invalid handle = the texture's own sampler kind
+				const SamplerHandle* m_Samplers = nullptr;
 				u32 m_TextureCount = 0;
 				const TextureHandle* m_StorageTextures = nullptr; // storage images (GENERAL layout)
 				u32 m_StorageTextureCount = 0;
@@ -733,8 +723,7 @@ namespace render
 					if (bindings.m_AreResourcesDirty &&
 						(resourceKey.m_SamplerCount + resourceKey.m_StorageBufferCount) > 0)
 					{
-						const VkDescriptorSet set = GetResourceSet
-						(
+						const VkDescriptorSet set = GetResourceSet(
 							device,
 							pipeline.m_SetLayouts[stageSets.m_ResourceSet],
 							{ .m_Textures = bindings.m_Textures,
@@ -826,8 +815,7 @@ namespace render
 					const u32 readWriteCount = readWriteKey.m_StorageImageCount + readWriteKey.m_StorageBufferCount;
 					if (readOnlyCount > 0)
 					{
-						sets[0] = GetResourceSet
-						(
+						sets[0] = GetResourceSet(
 							device,
 							pipeline.m_SetLayouts[COMPUTE_SET_READ_ONLY],
 							{ .m_Textures = bindings.m_Textures,
@@ -842,14 +830,12 @@ namespace render
 						if (readWriteKey.m_StorageImageCount > vk.m_ComputeReadWriteTextureCount ||
 							readWriteKey.m_StorageBufferCount > vk.m_ComputeReadWriteCount)
 						{
-							CORE_LOG_ERROR
-							(
+							CORE_LOG_ERROR(
 								"render: the compute pass binds fewer read-write resources than the pipeline reads"
 							);
 							return false;
 						}
-						sets[1] = GetResourceSet
-						(
+						sets[1] = GetResourceSet(
 							device,
 							pipeline.m_SetLayouts[COMPUTE_SET_READ_WRITE],
 							{ .m_StorageTextures = vk.m_ComputeReadWriteTextures,
@@ -970,8 +956,7 @@ namespace render
 					const u32 timer = vk.m_TimerStack[level];
 					if (timer != INVALID_BINDLESS_INDEX)
 					{
-						vkCmdWriteTimestamp2
-						(
+						vkCmdWriteTimestamp2(
 							vk.m_CommandBuffer,
 							VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
 							vk.m_TimestampPool,
@@ -1110,15 +1095,13 @@ namespace render
 			FullBarrier(vk.m_CommandBuffer);
 			if (vk.m_TimestampPool != VK_NULL_HANDLE)
 			{
-				vkCmdResetQueryPool
-				(
+				vkCmdResetQueryPool(
 					vk.m_CommandBuffer,
 					vk.m_TimestampPool,
 					slot.m_TimestampFirstQuery,
 					TIMESTAMP_QUERY_COUNT
 				);
-				vkCmdWriteTimestamp2
-				(
+				vkCmdWriteTimestamp2(
 					vk.m_CommandBuffer,
 					VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
 					vk.m_TimestampPool,
@@ -1141,8 +1124,8 @@ namespace render
 			CORE_ASSERT(vk.m_RecordingQueue == &vk.m_Graphics && !vk.m_IsRenderPassOpen && !vk.m_IsComputePassOpen);
 			const VulkanFrameSlot& frameSlot = vk.m_FrameSlots[vk.m_CurrentFrameSlot];
 			FlushMapped(vk, frameSlot.m_UploadRingAllocation, 0, device.m_UploadRingOffset);
-			FullBarrier(vk.m_CommandBuffer
-			); // earlier reads of the destinations finish before the copies overwrite them
+			// earlier reads of the destinations finish before the copies overwrite them
+			FullBarrier(vk.m_CommandBuffer);
 			for (const UploadCopy& copy : device.m_PendingCopies)
 			{
 				if (core::IsNullHandle(copy.m_DestinationTexture))
@@ -1326,8 +1309,7 @@ namespace render
 					PendingReadback readback = CreateReadback(vk, request.m_Size, request.m_Destination);
 					if (readback.m_Buffer == VK_NULL_HANDLE)
 					{
-						CORE_LOG_ERROR
-						(
+						CORE_LOG_ERROR(
 							"render: a buffer readback of %u bytes could not be allocated, skipped",
 							request.m_Size
 						);
@@ -1357,8 +1339,7 @@ namespace render
 			}
 			if (vk.m_TimestampPool != VK_NULL_HANDLE)
 			{
-				vkCmdWriteTimestamp2
-				(
+				vkCmdWriteTimestamp2(
 					vk.m_CommandBuffer,
 					VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
 					vk.m_TimestampPool,
@@ -1506,8 +1487,7 @@ namespace render
 				const ColorAttachment& attachment = desc.m_Colors[c];
 				VulkanTexture* texture = FindTexture(device, attachment.m_Texture);
 				const TextureResource* record = core::FindHandlePoolItem(device.m_Textures, attachment.m_Texture);
-				TransitionForPass
-				(
+				TransitionForPass(
 					device,
 					*texture,
 					VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -1519,8 +1499,7 @@ namespace render
 							  .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 							  .loadOp = toLoad(attachment.m_LoadOp),
 							  .storeOp = toStore(attachment.m_StoreOp) };
-				std::memcpy
-				(
+				std::memcpy(
 					colors[c].clearValue.color.float32,
 					attachment.m_ClearColor,
 					sizeof attachment.m_ClearColor
@@ -1533,8 +1512,7 @@ namespace render
 			{
 				VulkanTexture* texture = FindTexture(device, desc.m_Depth.m_Texture);
 				const TextureResource* record = core::FindHandlePoolItem(device.m_Textures, desc.m_Depth.m_Texture);
-				TransitionForPass
-				(
+				TransitionForPass(
 					device,
 					*texture,
 					VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
@@ -1552,7 +1530,11 @@ namespace render
 			PushVulkanDebugGroup(device, desc.m_DebugName);
 			const VkRenderingInfo info =
 			{ .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-										   .renderArea = { { 0, 0 }, { width, height } },
+										   .renderArea =
+										   {
+										       { 0, 0 },
+										       { width, height },
+										   },
 										   .layerCount = 1,
 										   .colorAttachmentCount = desc.m_ColorCount,
 										   .pColorAttachments = colors,
@@ -1566,7 +1548,11 @@ namespace render
 										  .height = -static_cast<float>(height),
 										  .minDepth = 0.0f,
 										  .maxDepth = 1.0f };
-			const VkRect2D scissor = { { 0, 0 }, { width, height } };
+			const VkRect2D scissor =
+			{
+				{ 0, 0 },
+				{ width, height },
+			};
 			vkCmdSetViewport(vk.m_CommandBuffer, 0, 1, &viewport);
 			vkCmdSetScissor(vk.m_CommandBuffer, 0, 1, &scissor);
 			ResetBindings(vk);
@@ -1736,11 +1722,11 @@ namespace render
 				TextureHandle texture = textures[i];
 				// Only compute-writable textures (resting in GENERAL) are shared with the compute queue family (MakeImageInfo).
 				// Any other stays unbound, so a dispatch that reads the slot is skipped.
-				const VulkanTexture* native = isOnComputeQueue && vk.m_QueueFamilyCount > 1 ? FindTexture(device, texture) : nullptr;
+				const VulkanTexture* native =
+					isOnComputeQueue && vk.m_QueueFamilyCount > 1 ? FindTexture(device, texture) : nullptr;
 				if (native != nullptr && native->m_RestingLayout != VK_IMAGE_LAYOUT_GENERAL)
 				{
-					CORE_LOG_ERROR
-					(
+					CORE_LOG_ERROR(
 						"render: texture slot %u: only a compute-writable texture can be read on the async compute queue",
 						firstSlot + i
 					);
@@ -1795,7 +1781,8 @@ namespace render
 			vk.m_FrameDataOffset = offset + size;
 			ring.m_PeakBytesThisFrame = std::max(ring.m_PeakBytesThisFrame, vk.m_FrameDataOffset);
 			vk.m_FrameDataLifetimePeakBytes = std::max(vk.m_FrameDataLifetimePeakBytes, vk.m_FrameDataOffset);
-			vk.m_FrameDataLifetimePeakCapacityBytes = std::max(vk.m_FrameDataLifetimePeakCapacityBytes, ring.m_Capacity);
+			vk.m_FrameDataLifetimePeakCapacityBytes =
+				std::max(vk.m_FrameDataLifetimePeakCapacityBytes, ring.m_Capacity);
 			bindings.m_UniformOffsets[slot] = offset;
 			bindings.m_LostUniformSlots &= ~(1u << slot);
 			// Always dirty, even for equal data: each push takes a new place in the ring, so the dynamic offset changes.
@@ -1811,8 +1798,7 @@ namespace render
 			}
 			if (!HasTier(device.m_Capabilities, DEVICE_TIER_BINDLESS) || size > PUSH_CONSTANT_BYTES)
 			{
-				CORE_LOG_ERROR
-				(
+				CORE_LOG_ERROR(
 					"render: push constants need the bindless tier and at most %u bytes",
 					PUSH_CONSTANT_BYTES
 				);
@@ -1942,8 +1928,7 @@ namespace render
 				VulkanTexture* texture = FindTexture(device, readWriteTextures[i]);
 				if (texture == nullptr || texture->m_RestingLayout != VK_IMAGE_LAYOUT_GENERAL)
 				{
-					CORE_LOG_ERROR
-					(
+					CORE_LOG_ERROR(
 						"render: read-write texture %u of a compute pass is not a compute-writable texture",
 						i
 					);
@@ -1953,13 +1938,8 @@ namespace render
 				const bool isFirstWrite = texture->m_IsAliased && texture->m_StorageWriteFrame != vk.m_FrameIndex;
 				if (vk.m_IsInPlannedBarriers)
 				{
-					TransitionForPass
-					(
-						device,
-						*texture,
-						VK_IMAGE_LAYOUT_GENERAL,
-						false
-					); // the plan discarded a first write already
+					// the plan discarded a first write already
+					TransitionForPass(device, *texture, VK_IMAGE_LAYOUT_GENERAL, false);
 				}
 				else if (texture->m_Layout == VK_IMAGE_LAYOUT_UNDEFINED || isFirstWrite)
 				{
@@ -2002,8 +1982,7 @@ namespace render
 			{
 				return;
 			}
-			vkCmdBindPipeline
-			(
+			vkCmdBindPipeline(
 				vk.m_CommandBuffer,
 				VK_PIPELINE_BIND_POINT_COMPUTE,
 				vk.m_ComputePipelines[handle.m_Index].m_Pipeline
@@ -2071,7 +2050,8 @@ namespace render
 			if (!SubmitRecording(vk))
 			{
 				// The graphics work that follows would read what the compute passes never wrote: none of it is recorded.
-				CORE_LOG_ERROR("render: the async-compute section was not submitted; the frame's later work is dropped");
+				CORE_LOG_ERROR("render: the async-compute section was not submitted; the frame's later work is dropped"
+				);
 				vk.m_RecordingQueue = &vk.m_Graphics;
 				ResetBindings(vk);
 				return;
@@ -2079,8 +2059,7 @@ namespace render
 			vk.m_ComputeWaitValue = vk.m_Compute.m_TimelineValue;
 			if (!BeginCommandBuffer(vk, vk.m_Graphics))
 			{
-				CORE_LOG_ERROR
-				(
+				CORE_LOG_ERROR(
 					"render: no graphics command buffer after the async-compute section; the frame's later work is dropped"
 				);
 			}
@@ -2127,8 +2106,7 @@ namespace render
 			const u32 timer = vk.m_TimerCount++;
 			vk.m_TimerNames[timer] = name;
 			vk.m_TimerStack[vk.m_TimerDepth++] = timer;
-			vkCmdWriteTimestamp2
-			(
+			vkCmdWriteTimestamp2(
 				vk.m_CommandBuffer,
 				VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
 				vk.m_TimestampPool,
@@ -2151,8 +2129,7 @@ namespace render
 			{
 				return;
 			}
-			vkCmdWriteTimestamp2
-			(
+			vkCmdWriteTimestamp2(
 				vk.m_CommandBuffer,
 				VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
 				vk.m_TimestampPool,

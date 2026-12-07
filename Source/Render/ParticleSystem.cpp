@@ -20,7 +20,8 @@ namespace render
 	{
 		constexpr u32 READ_WRITE_BUFFER_COUNT = 4;  // particles, alive list, counter, draw arguments
 		const char* const KERNEL_NAMES[PARTICLE_KERNEL_COUNT] = { "CSReset", "CSSimulate", "CSDrawArguments" };
-		constexpr u32 SIMULATE_KERNEL = 1; // the simulate kernel's place in KERNEL_NAMES: the one that runs a thread per particle
+		// the simulate kernel's place in KERNEL_NAMES: the one that runs a thread per particle
+		constexpr u32 SIMULATE_KERNEL = 1;
 		// Loaded in that place instead when the device has the wave-ops tier: the same step, one atomic add per wave.
 		const char* const WAVE_SIMULATE_KERNEL_NAME = "CSSimulateWave";
 		// The groups one dispatch may have along one axis on every device (Vulkan's guaranteed maxComputeWorkGroupCount,
@@ -62,8 +63,7 @@ namespace render
 			{
 				return {};
 			}
-			return CreateShader
-			(
+			return CreateShader(
 				device,
 				{ .m_DebugName = entry,
 				  .m_Stage = stage,
@@ -76,7 +76,7 @@ namespace render
 				  .m_UniformBufferCount = uniformBufferCount }
 			);
 		}
-	}  // namespace
+	} // namespace
 
 	bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc& desc, const char* shaderDirectory)
 	{
@@ -94,25 +94,15 @@ namespace render
 		const bool usesWaveOps = HasTier(device.m_Capabilities, DEVICE_TIER_WAVE_OPS);
 		for (u32 k = 0; k < PARTICLE_KERNEL_COUNT; ++k)
 		{
-			const char* const entry =
-				k == SIMULATE_KERNEL && usesWaveOps ? WAVE_SIMULATE_KERNEL_NAME : KERNEL_NAMES[k];
+			const char* const entry = k == SIMULATE_KERNEL && usesWaveOps ? WAVE_SIMULATE_KERNEL_NAME : KERNEL_NAMES[k];
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
-			if (!ReadShaderBlobForBackend
-				(
-					shaderDirectory,
-					"Particles",
-					entry,
-					UsesSpirvShaders(device),
-					spirv,
-					dxil
-				))
+			if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", entry, UsesSpirvShaders(device), spirv, dxil))
 			{
 				DestroyParticles(system);
 				return false;
 			}
-			system.m_Kernels[k] = CreateComputePipeline
-			(
+			system.m_Kernels[k] = CreateComputePipeline(
 				device,
 				{ .m_DebugName = entry,
 				  .m_EntryPoint = entry,
@@ -143,8 +133,7 @@ namespace render
 		system.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
 		const u32 capacity = std::max(desc.m_Capacity, 1u);
 		const u32 bothUsages = BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_STORAGE_READ;
-		system.m_Particles = CreateBuffer
-		(
+		system.m_Particles = CreateBuffer(
 			device,
 			{
 				.m_DebugName = "Particles",
@@ -152,8 +141,7 @@ namespace render
 				.m_Usage = bothUsages,
 			}
 		);
-		system.m_LiveIndices = CreateBuffer
-		(
+		system.m_LiveIndices = CreateBuffer(
 			device,
 			{
 				.m_DebugName = "ParticlesAlive",
@@ -161,8 +149,7 @@ namespace render
 				.m_Usage = bothUsages,
 			}
 		);
-		system.m_Counter = CreateBuffer
-		(
+		system.m_Counter = CreateBuffer(
 			device,
 			{
 				.m_DebugName = "ParticlesCounter",
@@ -170,15 +157,13 @@ namespace render
 				.m_Usage = BUFFER_USAGE_COMPUTE_WRITE,
 			}
 		);
-		system.m_DrawArguments = CreateBuffer
-		(
+		system.m_DrawArguments = CreateBuffer(
 			device,
 			{ .m_DebugName = "ParticlesArgs",
 			  .m_Size = 256,
 			  .m_Usage = BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT }
 		);
-		system.m_QuadIndices = CreateBuffer
-		(
+		system.m_QuadIndices = CreateBuffer(
 			device,
 			{
 				.m_DebugName = "ParticlesQuad",
@@ -346,4 +331,4 @@ namespace render
 		right = Normalize(Cross(forward, { 0.0f, 1.0f, 0.0f }));
 		up = Cross(right, forward);
 	}
-}  // namespace render
+} // namespace render

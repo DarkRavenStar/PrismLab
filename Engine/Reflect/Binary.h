@@ -70,7 +70,8 @@ namespace reflect
 	};
 
 	// Replaces the contents of `output`, which grows through its own allocator. `scratch` holds the temporary type lists.
-	[[nodiscard]] BinaryStatus WriteBinary(
+	[[nodiscard]] BinaryStatus WriteBinary
+	(
 		core::Array<u8>& output,
 		const void* object,
 		const TypeInfo& type,

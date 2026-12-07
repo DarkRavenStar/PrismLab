@@ -119,8 +119,7 @@ TEST_CASE("UiHitTestNodeSocketFrame")
 	CHECK(ui::HitTestNode(state, g.View(), { 300.0f, 250.0f }) == ui::INVALID_INDEX);
 	const ui::Vec2 outputPosition = state.m_SocketPositions[0];
 	CHECK(ui::HitTestSocket(state, g.View(), { outputPosition.x + 4.0f, outputPosition.y + 3.0f }, 10.0f) == 0);
-	CHECK
-	(
+	CHECK(
 		ui::HitTestSocket(state, g.View(), { outputPosition.x + 40.0f, outputPosition.y }, 10.0f) == ui::INVALID_INDEX
 	);
 	CHECK(ui::HitTestFrameHeader(g.View(), { 100.0f, -40.0f }) == 0);
@@ -294,9 +293,9 @@ TEST_CASE("UiASocketsComponentsAreReadAndWrittenOneByOne")
 {
 	ui::SocketRow vector =
 	{
-	    .m_Type = ui::SocketType::VECTOR,
-	    .m_Value = 9.0f,
-	    .m_Vector = { 1.0f, 2.0f, 3.0f },
+		.m_Type = ui::SocketType::VECTOR,
+		.m_Value = 9.0f,
+		.m_Vector = { 1.0f, 2.0f, 3.0f },
 	};
 	CHECK(ui::ComponentCountOf(vector) == 3u);
 	CHECK(ui::SocketComponent(vector, 2) == 3.0f);
@@ -415,8 +414,7 @@ TEST_CASE("UiPaletteSemantics")
 	CHECK(ui::PackColor({ 0x11 / 255.0f, 0x22 / 255.0f, 0x33 / 255.0f, 0x44 / 255.0f }) == 0x44332211u);
 	CHECK(ui::SocketColor(ui::SocketType::FLOAT) != ui::SocketColor(ui::SocketType::VECTOR));
 	CHECK(ui::MixColors(ui::PACKED_BLACK, ui::PACKED_WHITE, 0.5f) == ui::PackColor({ 0.502f, 0.502f, 0.502f, 1.0f }));
-	CHECK
-	(
+	CHECK(
 		ui::ScaleBrightness(ui::PackColor({ 0.251f, 0.251f, 0.251f, 1.0f }), 2.0f) ==
 		ui::PackColor({ 0.502f, 0.502f, 0.502f, 1.0f })
 	);

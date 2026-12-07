@@ -69,8 +69,7 @@ namespace render
 		StressCameraState camera;
 		camera.m_Position = { extent * 0.6f * s, 0.0f, extent * 0.6f * c };
 		camera.m_FarDistance = extent * 1.7f;
-		camera.m_ViewProjection = Multiply
-		(
+		camera.m_ViewProjection = Multiply(
 			core::Perspective(FIELD_OF_VIEW_Y, aspect, NEAR_PLANE, camera.m_FarDistance),
 			LookAt(camera.m_Position, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
 		);
@@ -121,8 +120,7 @@ namespace render
 				? 1 + (desc.m_MeshCount - 1 - source.m_Shape) / COUNT
 				: 1;
 			const u32 slot = source.m_Shape + COUNT * (i % slotsOfShape);
-			AddInstance
-			(
+			AddInstance(
 				scene.m_Instances,
 				scene.m_Meshes,
 				{ .m_Mesh = scene.m_MeshSlots[slot],

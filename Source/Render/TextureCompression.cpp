@@ -60,8 +60,8 @@ namespace
 						for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 						{
 							const bool decodeChannel = linearLight && c < 3;
-							sum[c] += weight *
-								(decodeChannel ? decode[texel[c]] : static_cast<f32>(texel[c]) / CHANNEL_MAX);
+							sum[c] +=
+								weight * (decodeChannel ? decode[texel[c]] : static_cast<f32>(texel[c]) / CHANNEL_MAX);
 						}
 					}
 				}
@@ -320,7 +320,8 @@ namespace render
 			{
 				const u32 blockRows = (mip.m_Height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
 				const u32 blocksPerRow = (mip.m_Width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-				const size_t rowBytes = static_cast<size_t>(blocksPerRow) * GetTextureFormatInfo(format).m_BytesPerBlock;
+				const size_t rowBytes =
+					static_cast<size_t>(blocksPerRow) * GetTextureFormatInfo(format).m_BytesPerBlock;
 				std::atomic<bool> allSucceeded{ true };
 				const auto encodeRows = [&](u32 begin, u32 end, u32 chunk)
 				{

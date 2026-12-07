@@ -72,8 +72,7 @@ int main()
 {
 	reflect::Registry registry = reflect::MakeRegistry();
 	std::string errors;
-	const double registerSeconds = MeasureBestSeconds
-	(
+	const double registerSeconds = MeasureBestSeconds(
 		[&]
 		{
 			registry = reflect::MakeRegistry();
@@ -108,8 +107,7 @@ int main()
 		item.m_J = { i, i + 1 };
 	}
 
-	const double iterateSeconds = MeasureBestSeconds
-	(
+	const double iterateSeconds = MeasureBestSeconds(
 		[&]
 		{
 			f64 sum = 0;
@@ -129,8 +127,7 @@ int main()
 	);
 
 	const char* const names[] = { "m_A", "m_B", "m_C", "m_D", "m_E", "m_F", "m_G", "m_H", "m_I", "m_J" };
-	const double lookupSeconds = MeasureBestSeconds
-	(
+	const double lookupSeconds = MeasureBestSeconds(
 		[&]
 		{
 			u64 hits = 0;
@@ -144,8 +141,7 @@ int main()
 
 	std::string text;
 	reflect::JsonOptions jsonOptions;
-	const double writeSeconds = MeasureBestSeconds
-	(
+	const double writeSeconds = MeasureBestSeconds(
 		[&]
 		{
 			reflect::WriteJson(text, &world, *worldType, jsonOptions);
@@ -154,22 +150,21 @@ int main()
 	const size_t jsonSize = text.size();
 	bench::World readBack;
 	bool isReadOk = true;
-	const double readSeconds = MeasureBestSeconds
-	(
+	const double readSeconds = MeasureBestSeconds(
 		[&]
 		{
 			readBack.m_Items.clear();
 			isReadOk &= reflect::ReadJson(text, &readBack, *worldType, jsonOptions).m_IsOk;
 		}
 	);
-	const bool isRoundTripEqual = readBack.m_Items.size() == world.m_Items.size() &&
+	const bool isRoundTripEqual =
+		readBack.m_Items.size() == world.m_Items.size() &&
 		readBack.m_Items[9999].m_F == "item 9999";
 
 	core::Allocator allocator = core::HeapAllocator();
 	core::Array<u8> binaryBytes(allocator);
 	bool isBinaryOk = true;
-	const double binaryWriteSeconds = MeasureBestSeconds
-	(
+	const double binaryWriteSeconds = MeasureBestSeconds(
 		[&]
 		{
 			isBinaryOk &=
@@ -177,8 +172,7 @@ int main()
 		}
 	);
 	bench::World binaryReadBack;
-	const double binaryReadSeconds = MeasureBestSeconds
-	(
+	const double binaryReadSeconds = MeasureBestSeconds(
 		[&]
 		{
 			binaryReadBack.m_Items.clear();
@@ -206,16 +200,14 @@ int main()
 	}
 
 	std::string bulkText;
-	const double bulkJsonWriteSeconds = MeasureBestSeconds
-	(
+	const double bulkJsonWriteSeconds = MeasureBestSeconds(
 		[&]
 		{
 			reflect::WriteJson(bulkText, &bulk, *bulkType, jsonOptions);
 		}
 	);
 	bench::BulkWorld bulkJsonReadBack;
-	const double bulkJsonReadSeconds = MeasureBestSeconds
-	(
+	const double bulkJsonReadSeconds = MeasureBestSeconds(
 		[&]
 		{
 			bulkJsonReadBack.m_Points.clear();
@@ -223,16 +215,14 @@ int main()
 		}
 	);
 	core::Array<u8> bulkBytes(allocator);
-	const double bulkBinaryWriteSeconds = MeasureBestSeconds
-	(
+	const double bulkBinaryWriteSeconds = MeasureBestSeconds(
 		[&]
 		{
 			isBinaryOk &= reflect::WriteBinary(bulkBytes, &bulk, *bulkType, {}, allocator) == reflect::BinaryStatus::OK;
 		}
 	);
 	bench::BulkWorld bulkBinaryReadBack;
-	const double bulkBinaryReadSeconds = MeasureBestSeconds
-	(
+	const double bulkBinaryReadSeconds = MeasureBestSeconds(
 		[&]
 		{
 			bulkBinaryReadBack.m_Points.clear();
@@ -242,8 +232,7 @@ int main()
 		}
 	);
 	isBinaryOk = isBinaryOk && bulkBinaryReadBack.m_Points.size() == bulk.m_Points.size() &&
-		std::memcmp
-		(
+		std::memcmp(
 			bulkBinaryReadBack.m_Points.data(),
 			bulk.m_Points.data(),
 			bulk.m_Points.size() * sizeof(bench::BulkPoint)

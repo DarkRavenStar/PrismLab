@@ -37,8 +37,8 @@ namespace editor
 		std::vector<NodeFieldChange> m_Changes;
 		std::vector<u8> m_Bytes;
 		std::string m_Label; // "Edit Card Width": what the undo menu shows
-		u64 m_CoalesceKey =
-			0; // undo::BeginStep coalesce key: equal keys on consecutive edits are one undo step (one drag); 0 = never
+		// undo::BeginStep coalesce key: equal keys on consecutive edits are one undo step (one drag); 0 = never
+		u64 m_CoalesceKey = 0;
 	};
 
 	// Reflected path of the field that is exclusive across the document (at most one node is the active one).
@@ -47,7 +47,8 @@ namespace editor
 	// Plans `edits` for the node `target`. A one-byte (bool) field also reaches every node of `selectedNodes`; the active field
 	// reaches `target` only and clears the flag on the other nodes of `liveNodes`. Changes that would not alter the stored bytes
 	// are left out. `rows` is indexed by node; every index in the spans must be valid.
-	NodeFieldChanges PlanNodeFieldChanges(
+	NodeFieldChanges PlanNodeFieldChanges
+	(
 		std::span<const ui::NodeRow> rows,
 		std::span<const u32> liveNodes,
 		u32 target,

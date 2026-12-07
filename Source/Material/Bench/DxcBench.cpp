@@ -53,8 +53,7 @@ namespace
 		const double start = NowSeconds();
 		for (u32 i = 0; i < count; ++i)
 		{
-			SubmitShader
-			(
+			SubmitShader(
 				service,
 				{ .m_Key = { .m_Material = seed + i },
 				  .m_Hlsl = hlsl + "\n// batch " + std::to_string(seed + i) + "\n",
@@ -129,8 +128,7 @@ int main(int argc, char** argv)
 	options.m_DeclareTextures = true; // self-contained text: the renderer's own declarations are not here
 	const std::string hlsl = EmitHlsl(ir, options);
 	graph::DestroyGraph(g);
-	std::printf
-	(
+	std::printf(
 		"material: %u nodes, %u instructions, %.1f KB of HLSL\n",
 		NODE_COUNT,
 		ir.Count(),
@@ -227,8 +225,7 @@ int main(int argc, char** argv)
 			}
 		}
 	}
-	std::printf
-	(
+	std::printf(
 		"\ncold = service creation to the end of its first compile; warm 1st = first batch of %u; warm wall = best of "
 		"%u batches of %u; mean call = mean time inside the compile call.\n",
 		batch,

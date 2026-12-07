@@ -55,8 +55,8 @@ namespace metagen
 		ContainerType m_ContainerType = ContainerType::NONE;
 		std::vector<Attribute> m_Attributes;
 		std::vector<TagCheck> m_TagChecks; // from comment tags
-		int64_t m_HlslOffset =
-			-1; // byte offset in the HLSL constant buffer layout; -1 when the struct is not an Hlsl struct
+		// byte offset in the HLSL constant buffer layout; -1 when the struct is not an Hlsl struct
+		int64_t m_HlslOffset = -1;
 		uint32_t m_Line = 0;
 	};
 
@@ -80,8 +80,8 @@ namespace metagen
 		std::string m_UnderlyingType; // enums: the explicit underlying type, "" if none
 		std::vector<Attribute> m_Attributes;
 		std::vector<TagCheck> m_TagChecks; // from comment tags
-		uint32_t m_HlslSize =
-			0; // size of the HLSL constant buffer struct in bytes (a multiple of 16); 0: not an Hlsl struct
+		// size of the HLSL constant buffer struct in bytes (a multiple of 16); 0: not an Hlsl struct
+		uint32_t m_HlslSize = 0;
 		std::vector<FieldDeclaration> m_Fields;
 		std::vector<EnumeratorDeclaration> m_Enumerators;
 		uint32_t m_Line = 0;
@@ -212,8 +212,8 @@ namespace metagen
 		unsigned m_JobCount = 0; // 0 = hardware threads
 		bool m_UseCache = true;
 		bool m_IsCheckOnly = false; // write nothing; exit code 1 when an output would change
-		std::string
-			m_HlslHeader; // --hlsl-header: when set, every .Hlsl struct of the inputs is written there as HLSL (a shader include)
+		// --hlsl-header: when set, every .Hlsl struct of the inputs is written there as HLSL (a shader include)
+		std::string m_HlslHeader;
 		bool m_IsVerbose = false;
 		// --expect-output <input> <file> (repeatable): the output names the build system declared. Metagen is the authority on names; a
 		// run whose names differ fails before it writes anything.

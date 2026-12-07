@@ -13,9 +13,9 @@ namespace
 	{
 		return
 		{
-		    .m_Device = device,
-		    .m_Delta = delta,
-		    .m_Milliseconds = milliseconds,
+			.m_Device = device,
+			.m_Delta = delta,
+			.m_Milliseconds = milliseconds,
 		};
 	}
 }  // namespace

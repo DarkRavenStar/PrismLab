@@ -155,8 +155,7 @@ namespace
 				m_ContextMenuComponent = m_Events.m_ContextMenuComponent;
 			}
 
-			m_ChangedLinkCount += static_cast<u32>
-			(
+			m_ChangedLinkCount += static_cast<u32>(
 				m_Events.m_AddedLinks.size() + m_Events.m_RemovedLinks.size() + m_Events.m_MovedLinks.size()
 			);
 			m_EmptyDropCount += m_Events.m_WasLinkDroppedOnEmpty ? 1 : 0;
@@ -176,8 +175,7 @@ namespace
 			m_RemovedLinks.insert(m_RemovedLinks.end(), m_Events.m_RemovedLinks.begin(), m_Events.m_RemovedLinks.end());
 			if (m_Events.m_EditedValueSocket != ui::INVALID_INDEX)
 			{
-				ui::SetRowComponent
-				(
+				ui::SetRowComponent(
 					m_Sockets[m_Events.m_EditedValueSocket],
 					m_Events.m_EditedValueComponent,
 					m_Events.m_EditedValue
@@ -352,16 +350,13 @@ namespace
 	{
 		canvas.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
 		canvas.m_Sockets.push_back({ .m_Name = "In", .m_Type = ui::SocketType::FLOAT });
-		canvas.m_Nodes.push_back
-		(
-			{
-				.m_Title = "Free",
-				.m_Position = FREE_NODE_POSITION,
-				.m_FirstSocket = FREE_NODE_OUTPUT,
-				.m_OutputCount = 1,
-				.m_InputCount = 1,
-			}
-		);
+		canvas.m_Nodes.push_back({
+			.m_Title = "Free",
+			.m_Position = FREE_NODE_POSITION,
+			.m_FirstSocket = FREE_NODE_OUTPUT,
+			.m_OutputCount = 1,
+			.m_InputCount = 1,
+		});
 		canvas.DrawFrame();
 	}
 
@@ -704,8 +699,7 @@ TEST_CASE("UiMakingAnUnselectedNodeActiveDragsNothing")
 TEST_CASE("UiEscapeDuringAValueDragReportsTheStartValue")
 {
 	HeadlessCanvas canvas;
-	const ui::Vec2 start =
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
 	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, 0.0f });
@@ -719,8 +713,7 @@ TEST_CASE("UiEscapeDuringAValueDragReportsTheStartValue")
 TEST_CASE("UiShiftMakesACardValueDragTenTimesFiner")
 {
 	HeadlessCanvas canvas;
-	const ui::Vec2 start =
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
 	canvas.SetKey(ImGuiMod_Shift, true);
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
@@ -737,8 +730,7 @@ TEST_CASE("UiShiftMakesACardValueDragTenTimesFiner")
 TEST_CASE("UiACardValueDraggedBackEndsOnExactlyItsStart")
 {
 	HeadlessCanvas canvas;
-	const ui::Vec2 start =
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
 	for (const f32 offset : { 7.0f, 23.0f, DRAG_PIXELS, 11.0f, 0.0f })
@@ -768,8 +760,7 @@ TEST_CASE("UiAVectorComponentDragsOnItsOwnAndEscapeRestoresIt")
 	HeadlessCanvas canvas;
 	MakeFreeSocketVector(canvas);
 	const ui::SocketRow& socket = canvas.m_Sockets[FREE_FLOAT_SOCKET];
-	const ui::Vec2 start =
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 2)));
+	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 2)));
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
 	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, 0.0f });
@@ -786,10 +777,7 @@ TEST_CASE("UiATypedValueGoesIntoTheVectorComponentThatWasDoubleClicked")
 {
 	HeadlessCanvas canvas;
 	MakeFreeSocketVector(canvas);
-	canvas.MoveMouse
-	(
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1)))
-	);
+	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1))));
 	for (u32 click = 0; click < 2; ++click) // a double click opens the typed input
 	{
 		canvas.SetButton(LEFT_BUTTON, true);
@@ -815,10 +803,7 @@ TEST_CASE("UiARightClickOnAVectorFieldNamesItsComponent")
 {
 	HeadlessCanvas canvas;
 	MakeFreeSocketVector(canvas);
-	canvas.MoveMouse
-	(
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1)))
-	);
+	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1))));
 	canvas.SetButton(RIGHT_BUTTON, true);
 	canvas.SetButton(RIGHT_BUTTON, false);
 
@@ -1488,8 +1473,7 @@ TEST_CASE("TooltipSwitchHidesTheTooltipOfAHoveredItem")
 			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 			ImGui::Begin("Tooltip test");
 			ImGui::Button("Fit");
-			centre = ImVec2
-			(
+			centre = ImVec2(
 				(ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
 				(ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f
 			);
@@ -1516,26 +1500,27 @@ TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks"
 	atlas.m_Width = 100;
 	atlas.m_Height = 100;
 	atlas.m_AscentEm = 1.0f;
-	atlas.m_Glyphs.push_back
-	(
-		{
-			.m_Codepoint = 'A',
-			.m_AdvanceEm = 1.0f,
-			.m_LeftEm = 0.0f,
-			.m_BottomEm = 0.0f,
-			.m_RightEm = 1.0f,
-			.m_TopEm = 1.0f,
-			.m_AtlasX = 10,
-			.m_AtlasY = 20,
-			.m_AtlasWidth = 20,
-			.m_AtlasHeight = 20,
-		}
-	);
+	atlas.m_Glyphs.push_back({
+		.m_Codepoint = 'A',
+		.m_AdvanceEm = 1.0f,
+		.m_LeftEm = 0.0f,
+		.m_BottomEm = 0.0f,
+		.m_RightEm = 1.0f,
+		.m_TopEm = 1.0f,
+		.m_AtlasX = 10,
+		.m_AtlasY = 20,
+		.m_AtlasWidth = 20,
+		.m_AtlasHeight = 20,
+	});
 	ui::MsdfTextBackend backend;
 	backend.m_Atlas = &atlas;
 	backend.m_AtlasTexture = static_cast<ImTextureID>(1);
-	backend.m_BeginCallback = [](const ImDrawList*, const ImDrawCmd*) {};
-	backend.m_EndCallback = [](const ImDrawList*, const ImDrawCmd*) {};
+	backend.m_BeginCallback = [](const ImDrawList*, const ImDrawCmd*)
+	{
+	};
+	backend.m_EndCallback = [](const ImDrawList*, const ImDrawCmd*)
+	{
+	};
 
 	ImGui::NewFrame();
 	ImGui::Begin("MSDF text");

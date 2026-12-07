@@ -50,7 +50,8 @@ namespace editor
 	// Builds the atlases (in parallel on `jobs`, nullptr = on this thread), the textures and the render states. A font whose
 	// atlas, texture or state fails is released and stays on bitmap glyphs. False (nothing is left allocated) when the renderer
 	// is not "gpu", the shader is missing or no font could be set up.
-	bool InitMsdfTextHost(
+	bool InitMsdfTextHost
+	(
 		MsdfTextHost& host,
 		SDL_Renderer* renderer,
 		const MsdfFontBytes (&fonts)[MSDF_FONT_COUNT],

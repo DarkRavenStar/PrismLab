@@ -74,8 +74,7 @@ namespace core
 			return;
 		}
 		const UnsizedHeader header = *HeaderOf(memory);
-		Free
-		(
+		Free(
 			allocator,
 			static_cast<u8*>(memory) - header.m_PrefixSize,
 			header.m_PrefixSize + header.m_Size,

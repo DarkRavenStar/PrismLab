@@ -33,7 +33,8 @@ namespace render
 	};
 
 	// Sizes `contexts` for `slotCount` slots with the settings of one call (no context is built yet).
-	void PrepareTextureEncoderContexts(
+	void PrepareTextureEncoderContexts
+	(
 		TextureEncoderContexts& contexts,
 		TextureFormat format,
 		TextureRole role,
@@ -45,7 +46,8 @@ namespace render
 	// the first byte of that row range (blocksPerRow * m_BytesPerBlock of the format per block row). Edge blocks repeat the last row
 	// and column. ASTC uses the context of `slot` in `contexts` (format, role and quality come from there), so give it many rows
 	// per call (BLOCK_ROWS_PER_JOB).
-	bool EncodeBlockRows(
+	bool EncodeBlockRows
+	(
 		TextureEncoderContexts& contexts,
 		u32 slot,
 		const u8* rgba,
@@ -57,7 +59,8 @@ namespace render
 	);
 
 	// Decodes a whole level (see DecompressLevel for the channel conventions of the two-channel and one-channel roles).
-	bool DecodeLevel(
+	bool DecodeLevel
+	(
 		TextureFormat format, // a block-compressed format; its sRGB variant encodes sRGB-weighted
 		TextureRole role,
 		const u8* data,

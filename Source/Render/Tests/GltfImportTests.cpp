@@ -145,8 +145,7 @@ TEST_CASE("PunctualLightsImportAsWorldSpaceLights")
 		REQUIRE(at != std::string::npos);
 		text.replace(at, std::char_traits<char>::length(from), to);
 	};
-	replace
-	(
+	replace(
 		"\"scenes\": [ { \"nodes\": [ 0 ] } ],",
 		"\"scenes\": [ { \"nodes\": [ 0, 2, 3 ] } ],"
 		"\"extensionsUsed\": [ \"KHR_lights_punctual\" ],"
@@ -155,8 +154,7 @@ TEST_CASE("PunctualLightsImportAsWorldSpaceLights")
 		"{ \"type\": \"spot\", \"intensity\": 40, \"range\": 12,"
 		" \"spot\": { \"innerConeAngle\": 0.2, \"outerConeAngle\": 0.5 } } ] } },"
 	);
-	replace
-	(
+	replace(
 		"\"scale\": [ 2, 2, 2 ] }",
 		"\"scale\": [ 2, 2, 2 ] },"
 		"{ \"rotation\": [ -0.70710678, 0, 0, 0.70710678 ], \"extensions\": { \"KHR_lights_punctual\": { \"light\": 0 } } },"
@@ -209,8 +207,7 @@ namespace
 
 	bool HasWarningContaining(const GltfReport& report, const char* part)
 	{
-		return std::any_of
-		(
+		return std::any_of(
 			report.m_Warnings.begin(),
 			report.m_Warnings.end(),
 			[&](const std::string& warning)
@@ -235,8 +232,7 @@ namespace
 	std::string TriangleWithImage(const char* imageJson)
 	{
 		std::string text = TRIANGLE_GLTF;
-		ReplaceOnce
-		(
+		ReplaceOnce(
 			text,
 			"\"emissiveFactor\": [ 0.1, 0.2, 0.3 ]",
 			"\"emissiveFactor\": [ 0.1, 0.2, 0.3 ], \"emissiveTexture\": { \"index\": 0 }"
@@ -252,8 +248,7 @@ TEST_CASE("RequiredExtensionWeDoNotImplementIsAnError")
 	// With KHR_draco_mesh_compression the geometry is in a Draco stream. The specification says a loader that does not
 	// implement a required extension must refuse the file, and the message names the extension.
 	std::string text = TRIANGLE_GLTF;
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"\"scene\": 0,",
 		"\"scene\": 0, \"extensionsUsed\": [ \"KHR_draco_mesh_compression\" ], \"extensionsRequired\": [ \"KHR_draco_mesh_compression\" ],"
@@ -265,8 +260,7 @@ TEST_CASE("RequiredExtensionWeDoNotImplementIsAnError")
 
 	// A required extension we do implement is fine.
 	text = TRIANGLE_GLTF;
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"\"scene\": 0,",
 		"\"scene\": 0, \"extensionsUsed\": [ \"KHR_texture_transform\" ], \"extensionsRequired\": [ \"KHR_texture_transform\" ],"
@@ -279,8 +273,7 @@ TEST_CASE("AccessorWhoseBufferHasNoDataSkipsThePrimitive")
 	// A buffer without a URI in a .gltf has no bytes (an EXT_meshopt_compression fallback buffer looks like this): the positions
 	// cannot be read, so the primitive is skipped with a warning instead of importing as a zero-sized, invisible mesh.
 	std::string text = TRIANGLE_GLTF;
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"\"uri\": \"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=\" }",
 		"\"name\": \"no data\" }"
@@ -296,8 +289,7 @@ TEST_CASE("HugeAccessorCountInABufferWithoutDataSkipsThePrimitive")
 	// A buffer without bytes may declare any length, so a count that fits it is bounded by nothing in the file: sizing
 	// the vertex array by it would run out of memory.
 	std::string text = TRIANGLE_GLTF;
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"\"uri\": \"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=\" }",
 		"\"name\": \"no data\" }"
@@ -352,8 +344,7 @@ TEST_CASE("ImageUsedAsColourAndDataGetsALinearCopyForTheDataSlots")
 	// it as sRGB, so they point at one linear copy of it.
 	std::string text =
 		TriangleWithImage((std::string("{ \"uri\": \"data:image/png;base64,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str());
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"\"emissiveTexture\": { \"index\": 0 }",
 		"\"emissiveTexture\": { \"index\": 0 }, \"occlusionTexture\": { \"index\": 0 }, \"normalTexture\": { \"index\": 0 }"
@@ -422,8 +413,7 @@ TEST_CASE("ImageLargerThanTheDecodeLimitIsRefusedBeforeDecoding")
 {
 	// A 57-byte PNG header that declares 9000 x 9000 pixels (324 MB of RGBA): refused from its header, before any memory is
 	// asked for. Images decode in parallel, so without a cap a small file can ask for gigabytes at once.
-	const std::string text = TriangleWithImage
-	(
+	const std::string text = TriangleWithImage(
 		"{ \"uri\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAIygAACMoCAYAAABt1XK6AAAAAElFTkSuQmCC\" }"
 	);
 	ModelAsset model;
@@ -474,8 +464,7 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 	// A buffer URI is held to the same rule: the whole import fails, as for any buffer that cannot be loaded.
 	writeFile(root / "secret.bin", ONE_PIXEL_PNG, sizeof ONE_PIXEL_PNG);
 	std::string text = TRIANGLE_GLTF;
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"\"buffers\": [ { \"byteLength\": 44,",
 		"\"buffers\": [ { \"byteLength\": 44, \"uri\": \"../secret.bin\" }, { \"byteLength\": 44,"
@@ -493,8 +482,7 @@ TEST_CASE("DegenerateTriangleGetsAUnitNormal")
 	// Three points on a line: the face has no normal, so the generated vertex normal falls back to +Y instead of (0, 0, 0),
 	// which the shader would normalise into NaN.
 	std::string text = TRIANGLE_GLTF;
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=",
 		"AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAQAAAAAAAAAAAAAABAAIAAAA="
@@ -505,8 +493,7 @@ TEST_CASE("DegenerateTriangleGetsAUnitNormal")
 	REQUIRE(ImportGltfText(text.c_str(), model, report));
 	for (const Vertex& vertex : model.m_Primitives[0].m_Mesh.m_Vertices)
 	{
-		const f32 length = std::sqrt
-		(
+		const f32 length = std::sqrt(
 			vertex.m_Normal[0] * vertex.m_Normal[0] + vertex.m_Normal[1] * vertex.m_Normal[1] +
 			vertex.m_Normal[2] * vertex.m_Normal[2]
 		);
@@ -520,8 +507,7 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 	// A node given as a matrix with x mirrored: the decomposed scale keeps the sign (an all-positive scale would describe a
 	// different, unmirrored transform).
 	std::string text = TRIANGLE_GLTF;
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"{ \"mesh\": 0, \"translation\": [ 2, 0, 0 ], \"children\": [ 1 ] }",
 		"{ \"mesh\": 0, \"matrix\": [ -1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  2, 0, 0, 1 ], \"children\": [ 1 ] }"
@@ -580,20 +566,17 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 TEST_CASE("ImageInABufferWithoutDataIsAWarningNotACrash")
 {
 	std::string text = TriangleWithImage("{ \"bufferView\": 2, \"mimeType\": \"image/png\" }");
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"\"buffers\": [ { \"byteLength\": 44,",
 		"\"buffers\": [ { \"byteLength\": 1000 }, { \"byteLength\": 44,"
 	);
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"{ \"buffer\": 0, \"byteOffset\": 0, \"byteLength\": 36",
 		"{ \"buffer\": 1, \"byteOffset\": 0, \"byteLength\": 36"
 	);
-	ReplaceOnce
-	(
+	ReplaceOnce(
 		text,
 		"{ \"buffer\": 0, \"byteOffset\": 36, \"byteLength\": 6, \"target\": 34963 }",
 		"{ \"buffer\": 1, \"byteOffset\": 36, \"byteLength\": 6, \"target\": 34963 }, { \"buffer\": 0, \"byteOffset\": 64, \"byteLength\": 100 }"
@@ -684,7 +667,8 @@ TEST_CASE("ShowcaseStandsInForTexturesWithTheirMeanAndSharesIt")
 	const StressDesc desc = { .m_InstanceCount = 4, .m_MaterialVariantCount = 1 };
 	REQUIRE(CreateModelShowcase(scene, { &model }, desc, 1.0f));
 	const MaterialRecord& material = scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[0]];
-	CHECK(material.m_BaseColor[0] == doctest::Approx(0.5f)); // (0 + 1) / 2 in linear light: white is 1.0, not its sRGB 0.5 step
+	// (0 + 1) / 2 in linear light: white is 1.0, not its sRGB 0.5 step
+	CHECK(material.m_BaseColor[0] == doctest::Approx(0.5f));
 	CHECK(material.m_BaseColor[1] == doctest::Approx(0.5f));
 	CHECK(material.m_BaseColor[2] == doctest::Approx(0.5f));
 	DestroyStressScene(scene);

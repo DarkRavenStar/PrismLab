@@ -64,8 +64,8 @@ namespace render
 	struct ModelInstance
 	{
 		u32 m_Primitive = 0;
-		u32 m_Node =
-			NO_INDEX; // index into ModelAsset::m_Nodes of the node that carries the mesh, NO_INDEX for built-in models
+		// index into ModelAsset::m_Nodes of the node that carries the mesh, NO_INDEX for built-in models
+		u32 m_Node = NO_INDEX;
 		u32 m_Material = NO_INDEX; // overrides the primitive's material when set (one mesh, many looks)
 		core::Affine m_WorldFromLocal;
 		// The world transform mirrors space (negative determinant), which turns every triangle's winding around: the draw then

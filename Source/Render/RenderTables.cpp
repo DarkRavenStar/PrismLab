@@ -200,7 +200,12 @@ namespace render
 			reader.m_SeenVersion >= dirty.m_Version;
 	}
 
-	void CollectDirtyRanges(const DirtyRows& dirty, const DirtyRowsReader& reader, u32 rowCount, std::vector<RowRange>& ranges)
+	void CollectDirtyRanges(
+		const DirtyRows& dirty,
+		const DirtyRowsReader& reader,
+		u32 rowCount,
+		std::vector<RowRange>& ranges
+	)
 	{
 		ranges.clear();
 		if (IsNewDirtyRowsReader(dirty, reader))
@@ -265,8 +270,7 @@ namespace render
 		// The mesh a live row draws, or nullptr when that mesh was removed (its slot may hold another mesh by now).
 		const MeshRecord* FindInstanceMesh(const InstanceTable& table, const MeshTable& meshes, u32 row)
 		{
-			const MeshHandle handle
-			{
+			const MeshHandle handle{
 				.m_Index = table.m_Mesh[row],
 				.m_Generation = table.m_MeshGeneration[row],
 			};
@@ -506,4 +510,3 @@ namespace render
 		}
 	}
 } // namespace render
-

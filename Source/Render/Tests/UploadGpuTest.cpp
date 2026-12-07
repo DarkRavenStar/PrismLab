@@ -33,8 +33,8 @@ namespace
 	// SDL GPU cycles to a fresh transfer buffer on every recycle and frees them only after the frame: a few show the path
 	// without holding 20 x 32 MiB of upload memory.
 	constexpr u32 SDL_RING_RECYCLE_COUNT = 4;
-	constexpr u32 RECYCLE_UPLOAD_BYTES =
-		UPLOAD_RING_BYTES / 2 + 1024; // two never share the ring: every upload recycles it
+	// two never share the ring: every upload recycles it
+	constexpr u32 RECYCLE_UPLOAD_BYTES = UPLOAD_RING_BYTES / 2 + 1024;
 	constexpr u32 SMALL_TEXTURE_SIZE = 4;
 	constexpr u32 BC7_WIDTH = 20; // 5 x 3 blocks; mip 1 is 10x6, not a whole number of blocks wide
 	constexpr u32 BC7_HEIGHT = 12;
@@ -72,8 +72,7 @@ namespace
 		{
 			++mipCount;
 		}
-		const TextureHandle texture = CreateTexture
-		(
+		const TextureHandle texture = CreateTexture(
 			device,
 			{ .m_DebugName = "UploadTestLarge",
 			  .m_Width = LARGE_TEXTURE_SIZE,
@@ -143,8 +142,7 @@ namespace
 		const u32 recycleCount =
 			device.m_Backend == DeviceBackend::VULKAN ? RING_RECYCLE_COUNT : SDL_RING_RECYCLE_COUNT;
 		std::printf("%u ring recycles in one frame\n", recycleCount);
-		const BufferHandle buffer = CreateBuffer
-		(
+		const BufferHandle buffer = CreateBuffer(
 			device,
 			{ .m_DebugName = "UploadTestRecycles",
 			  .m_Size = RECYCLE_UPLOAD_BYTES,
@@ -179,8 +177,7 @@ namespace
 	void TestHalfFloatTarget(Device& device)
 	{
 		std::printf("RGBA16F texture: readback size and sampler\n");
-		const TextureHandle texture = CreateTexture
-		(
+		const TextureHandle texture = CreateTexture(
 			device,
 			{ .m_DebugName = "UploadTestHalf",
 			  .m_Width = SMALL_TEXTURE_SIZE,
@@ -206,8 +203,7 @@ namespace
 			const u16 half = static_cast<u16>(0x3c00u + i); // 1.0 and the halves just above it: finite, distinct
 			std::memcpy(&pixels[i * 2], &half, sizeof half);
 		}
-		Check
-		(
+		Check(
 			UploadToTextureLevel(device, texture, pixels.data(), bytes, SMALL_TEXTURE_SIZE, SMALL_TEXTURE_SIZE, 0, 0),
 			"upload accepted"
 		);
@@ -226,8 +222,7 @@ namespace
 			return;
 		}
 		std::printf("BC7 mip chain with block-unaligned mips\n");
-		const TextureHandle texture = CreateTexture
-		(
+		const TextureHandle texture = CreateTexture(
 			device,
 			{ .m_DebugName = "UploadTestBc7",
 			  .m_Width = BC7_WIDTH,
@@ -280,8 +275,7 @@ namespace
 	void TestStaleDestinations(Device& device)
 	{
 		std::printf("uploads to destroyed buffers and textures\n");
-		const BufferHandle buffer = CreateBuffer
-		(
+		const BufferHandle buffer = CreateBuffer(
 			device,
 			{
 				.m_DebugName = "UploadTestStale",
@@ -289,8 +283,7 @@ namespace
 				.m_Usage = BUFFER_USAGE_STORAGE_READ,
 			}
 		);
-		const TextureHandle texture = CreateTexture
-		(
+		const TextureHandle texture = CreateTexture(
 			device,
 			{ .m_DebugName = "UploadTestStaleTexture",
 			  .m_Width = SMALL_TEXTURE_SIZE,
@@ -321,8 +314,7 @@ namespace
 		DestroyTexture(device, texture);
 		// Already stale when the upload is asked for.
 		UploadToBuffer(device, buffer, 0, bytes, sizeof bytes);
-		Check
-		(
+		Check(
 			!UploadToTextureLevel
 			(
 				device,
@@ -342,8 +334,7 @@ namespace
 	void TestLevelsTheTextureDoesNotHave(Device& device)
 	{
 		std::printf("uploads to levels a texture does not have\n");
-		const TextureHandle flat = CreateTexture
-		(
+		const TextureHandle flat = CreateTexture(
 			device,
 			{ .m_DebugName = "UploadTestLevels",
 			  .m_Width = SMALL_TEXTURE_SIZE,
@@ -351,8 +342,7 @@ namespace
 			  .m_Format = TextureFormat::RGBA8,
 			  .m_IsSampledOnly = true }
 		);
-		const TextureHandle cube = CreateTexture
-		(
+		const TextureHandle cube = CreateTexture(
 			device,
 			{ .m_DebugName = "UploadTestCubeLevels",
 			  .m_Width = SMALL_TEXTURE_SIZE,
@@ -374,23 +364,19 @@ namespace
 		const std::vector<u8> pixels(static_cast<size_t>(SIZE) * SIZE * 4 * 2, 0);
 		const u32 bytes = static_cast<u32>(pixels.size());
 		const size_t queuedCount = device.m_PendingCopies.size();
-		Check
-		(
+		Check(
 			!UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE * 2, SIZE, 0, 0),
 			"a level wider than the texture is refused"
 		);
-		Check
-		(
+		Check(
 			!UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE / 2, SIZE / 2, 1, 0),
 			"a mip the texture does not have is refused"
 		);
-		Check
-		(
+		Check(
 			!UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE, SIZE, 0, 1),
 			"a second layer of a flat texture is refused"
 		);
-		Check
-		(
+		Check(
 			!UploadToTextureLevel(device, cube, pixels.data(), bytes, SIZE, SIZE, 0, CUBE_FACE_COUNT),
 			"a seventh cube face is refused"
 		);
@@ -404,8 +390,7 @@ namespace
 	{
 		std::printf("uploads and readbacks past the end of a buffer\n");
 		constexpr u32 BUFFER_BYTES = 256;
-		const BufferHandle buffer = CreateBuffer
-		(
+		const BufferHandle buffer = CreateBuffer(
 			device,
 			{
 				.m_DebugName = "UploadTestRange",
@@ -419,19 +404,16 @@ namespace
 			return;
 		}
 		std::vector<u8> bytes(BUFFER_BYTES * 4, 0x5a);
-		Check
-		(
+		Check(
 			!UploadToBuffer(device, buffer, 0, bytes.data(), BUFFER_BYTES * 4),
 			"an upload larger than the buffer is refused"
 		);
-		Check
-		(
+		Check(
 			!UploadToBuffer(device, buffer, BUFFER_BYTES - 4, bytes.data(), 8),
 			"an upload that ends past the buffer is refused"
 		);
 		Check(BeginUploadToBuffer(device, buffer, 0xfffffff0u, 0x20) == nullptr, "offset + size does not wrap around");
-		Check
-		(
+		Check(
 			UploadToBuffer(device, buffer, 0, bytes.data(), BUFFER_BYTES),
 			"an upload of the whole buffer is accepted"
 		);
@@ -450,8 +432,7 @@ namespace
 	{
 		std::printf("readbacks that cannot be delivered\n");
 		constexpr u32 BUFFER_BYTES = 256;
-		const BufferHandle buffer = CreateBuffer
-		(
+		const BufferHandle buffer = CreateBuffer(
 			device,
 			{
 				.m_DebugName = "UploadTestGoneBuffer",
@@ -471,8 +452,7 @@ namespace
 		Check(!EndFrame(device, {}, nullptr), "a frame whose readback source was destroyed returns false");
 		Check(bytes.empty(), "that readback's destination is empty");
 
-		const TextureHandle texture = CreateTexture
-		(
+		const TextureHandle texture = CreateTexture(
 			device,
 			{
 				.m_DebugName = "UploadTestGoneTexture",

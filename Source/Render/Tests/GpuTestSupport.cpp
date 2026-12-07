@@ -37,8 +37,7 @@ namespace render::gputest
 
 	bool CreateTestDevice(Device& device, const CommonOptions& options)
 	{
-		if (!CreateDevice
-			(
+		if (!CreateDevice(
 				device,
 				{
 					.m_Backend = options.m_Backend,
@@ -48,8 +47,7 @@ namespace render::gputest
 				}
 			))
 		{
-			std::printf
-			(
+			std::printf(
 				"SKIP: no GPU device%s%s\n",
 				options.m_Backend ? " for backend " : "",
 				options.m_Backend ? options.m_Backend : ""

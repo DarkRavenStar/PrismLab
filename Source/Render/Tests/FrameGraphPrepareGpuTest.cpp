@@ -59,16 +59,14 @@ namespace
 	{
 		std::printf("ExecuteFrameGraph\n");
 		const RenderContext context = { .m_Jobs = &jobSystem };
-		const TextureHandle firstTarget = CreateTexture
-		(
+		const TextureHandle firstTarget = CreateTexture(
 			device,
 			{ .m_DebugName = "PrepareTestA",
 			  .m_Width = TARGET_SIZE,
 			  .m_Height = TARGET_SIZE,
 			  .m_Format = TextureFormat::RGBA8 }
 		);
-		const TextureHandle secondTarget = CreateTexture
-		(
+		const TextureHandle secondTarget = CreateTexture(
 			device,
 			{ .m_DebugName = "PrepareTestB",
 			  .m_Width = TARGET_SIZE,
@@ -90,8 +88,8 @@ namespace
 		const FrameGraphTexture culled = ImportTexture(graph, desc, false, PackTextureHandle(secondTarget));
 
 		constexpr u32 PREPARED_VALUE = 77;
-		constexpr u32 DEVICE_THREAD_INDEX =
-			0; // CurrentThreadIndex of the thread that created the job system (it owns the device here)
+		// CurrentThreadIndex of the thread that created the job system (it owns the device here)
+		constexpr u32 DEVICE_THREAD_INDEX = 0;
 		std::atomic<u32> preparedPasses{ 0 };
 		std::atomic<u32> culledPrepares{ 0 };
 		u32 firstValue = 0;
@@ -185,8 +183,7 @@ namespace
 	{
 		std::printf("Every readback of a frame\n");
 		const RenderContext context = { .m_Jobs = &jobSystem };
-		const TextureHandle importedTarget = CreateTexture
-		(
+		const TextureHandle importedTarget = CreateTexture(
 			device,
 			{
 				.m_DebugName = "ReadbackTestImported",
@@ -203,14 +200,19 @@ namespace
 			.m_Format = TextureFormat::RGBA8,
 		};
 		// Clear colours that RGBA8 stores exactly (0 and 1 per channel).
-		constexpr FrameGraphClearValue FIRST_CLEAR = { .m_Value = { 1.0f, 0.0f, 0.0f, 1.0f } };
-		constexpr FrameGraphClearValue SECOND_CLEAR = { .m_Value = { 0.0f, 0.0f, 1.0f, 1.0f } };
+		constexpr FrameGraphClearValue FIRST_CLEAR =
+		{
+			.m_Value = { 1.0f, 0.0f, 0.0f, 1.0f },
+		};
+		constexpr FrameGraphClearValue SECOND_CLEAR =
+		{
+			.m_Value = { 0.0f, 0.0f, 1.0f, 1.0f },
+		};
 		FrameGraph graph;
 		FrameGraphPool pool;
 		FrameGraphGpuPool gpuPool;
 		FrameGraphTexture first = {};
-		AddPass
-		(
+		AddPass(
 			graph,
 			"ClearFirst",
 			[&](FrameGraphPassBuilder& builder)
@@ -222,8 +224,7 @@ namespace
 			{
 			}
 		);
-		AddPass
-		(
+		AddPass(
 			graph,
 			"ReadFirst",
 			[&](FrameGraphPassBuilder& builder)
@@ -235,8 +236,7 @@ namespace
 			}
 		);
 		const FrameGraphTexture second = ImportTexture(graph, desc, false, PackTextureHandle(importedTarget));
-		AddPass
-		(
+		AddPass(
 			graph,
 			"ClearSecond",
 			[&](FrameGraphPassBuilder& builder)
@@ -247,8 +247,7 @@ namespace
 			{
 			}
 		);
-		AddPass
-		(
+		AddPass(
 			graph,
 			"ReadSecond",
 			[&](FrameGraphPassBuilder& builder)
@@ -283,7 +282,10 @@ namespace
 		};
 		Check(result.m_ReadbackTextures.size() == 2 && pixels.size() == 2, "two readbacks reported");
 		Check(pixels.size() == 2 && isFilledWith(pixels[0], 255, 0), "the first readback (pool texture) arrived, red");
-		Check(pixels.size() == 2 && isFilledWith(pixels[1], 0, 255), "the second readback (imported texture) arrived, blue");
+		Check(
+			pixels.size() == 2 && isFilledWith(pixels[1], 0, 255),
+			"the second readback (imported texture) arrived, blue"
+		);
 		Check(device.m_TextureReadbacks.empty(), "EndFrame emptied the texture readback queue");
 		DestroyGpuPool(gpuPool, device);
 		DestroyTexture(device, importedTarget);
@@ -316,19 +318,16 @@ namespace
 		FrameStats stats;
 		renderer.m_CullMode = CullMode::CPU;
 		const u64 itemsBefore = jobs::GetJobStats(jobSystem).m_ParallelForItemCount;
-		Check
-		(
+		Check(
 			RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, nullptr),
 			"CPU path renders"
 		);
 		Check(renderer.m_LastPreparedPassCount == 1, "the draw stream was built in the Forward pass's prepare job");
-		Check
-		(
+		Check(
 			stats.m_InstancesVisible != 0 && stats.m_DrawCalls != 0,
 			"the prepare produced visible instances and draws"
 		);
-		Check
-		(
+		Check(
 			jobs::GetJobStats(jobSystem).m_ParallelForItemCount - itemsBefore >= STRESS_INSTANCE_COUNT,
 			"the cull went through the job system (one item per row)"
 		);

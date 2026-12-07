@@ -105,8 +105,7 @@ namespace undo
 			std::snprintf(path, sizeof(path), "%s (all %zu rows)", tableName, after.size());
 			desc.m_TargetIndex = WHOLE_TABLE;
 			desc.m_Path = path;
-			RecordChange
-			(
+			RecordChange(
 				history,
 				desc,
 				{ reinterpret_cast<const u8*>(before.data()), before.size_bytes() },

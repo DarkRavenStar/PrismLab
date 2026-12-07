@@ -108,7 +108,7 @@ namespace
 
 #if PLATFORM_HAS_LINUX_KERNEL
 	constexpr size_t PIPE_TEST_BYTES = 1024 * 1024; // 64 read chunks
-	constexpr u32 MOST_PIPE_ALLOCATIONS = 16;       // doubling needs fewer, one growth per chunk needs about 64
+	constexpr u32 MOST_PIPE_ALLOCATIONS = 16; // doubling needs fewer, one growth per chunk needs about 64
 
 	// The heap, counting its allocations and never resizing in place, so that every growth of an array shows.
 	struct CountedHeap
@@ -190,8 +190,7 @@ TEST_CASE("ReadWholeFile reports a missing file, a folder and a bad path, and le
 	std::string text = "stale";
 	CHECK(platform::ReadWholeFile(folder.FileUtf8("missing.txt").c_str(), text) == platform::PlatformStatus::NOT_FOUND);
 	CHECK(text.empty());
-	CHECK
-	(
+	CHECK(
 		platform::ReadWholeFile(folder.FileUtf8("no_folder/missing.txt").c_str(), text) ==
 		platform::PlatformStatus::NOT_FOUND
 	);
@@ -210,8 +209,7 @@ TEST_CASE("ReadWholeFile grows an array geometrically while reading a pipe (Linu
 	const std::vector<u8> sent(PIPE_TEST_BYTES, u8{ 7 });
 
 	// Opening either end of a pipe waits for the other one, so the writer runs beside the read.
-	std::thread writer
-	(
+	std::thread writer(
 		[&path, &sent]
 		{
 			std::FILE* file = std::fopen(path.c_str(), "wb");
@@ -280,13 +278,10 @@ TEST_CASE("ReadWholeFile collects the pieces of a content:// handler")
 		mock.m_Content.push_back(static_cast<char>(i));
 	}
 
-	platform::SetContentUriHandler
-	(
-		{
-			.m_Read = ReadMockContent,
-			.m_UserData = &mock,
-		}
-	);
+	platform::SetContentUriHandler({
+		.m_Read = ReadMockContent,
+		.m_UserData = &mock,
+	});
 
 	std::string text = "stale";
 	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::OK);
@@ -305,20 +300,16 @@ TEST_CASE("ReadWholeFile passes on a content:// handler's error and leaves the b
 	const ReadHandlerRestore restore;
 	MockContent mock;
 	mock.m_Content = "partial content";
-	platform::SetContentUriHandler
-	(
-		{
-			.m_Read = ReadMockContent,
-			.m_UserData = &mock,
-		}
-	);
+	platform::SetContentUriHandler({
+		.m_Read = ReadMockContent,
+		.m_UserData = &mock,
+	});
 
-	for (const platform::PlatformStatus status :
-		{
-			platform::PlatformStatus::NOT_FOUND,
-			platform::PlatformStatus::IO_ERROR,
-			platform::PlatformStatus::OUT_OF_MEMORY,
-		})
+	for (const platform::PlatformStatus status : {
+			 platform::PlatformStatus::NOT_FOUND,
+			 platform::PlatformStatus::IO_ERROR,
+			 platform::PlatformStatus::OUT_OF_MEMORY,
+		 })
 	{
 		mock.m_Status = status;
 		std::string text = "stale";

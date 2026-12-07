@@ -76,7 +76,8 @@ namespace render
 
 	// Queues one compile per part (returns at once). `parameters` holds one value per slot and `parameterPlaces` says where
 	// `hlsl` reads each. Until something has been built, they are in use at once.
-	void SubmitMaterialCompile(
+	void SubmitMaterialCompile
+	(
 		MaterialCompile& compile,
 		material::ShaderService& service,
 		material::ShaderRequester requester,

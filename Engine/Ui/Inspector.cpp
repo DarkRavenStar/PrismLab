@@ -163,13 +163,9 @@ namespace ui
 			return value;
 		}
 
-// The text of one value, formatted into `buffer` unless the value or a constant already is the text. A type without a
-// text form shows its name.
-		const char* DescribeScalar(
-			const reflect::TypeInfo& type,
-			const unsigned char* address,
-			std::span<char> buffer
-		)
+		// The text of one value, formatted into `buffer` unless the value or a constant already is the text. A type without a
+		// text form shows its name.
+		const char* DescribeScalar(const reflect::TypeInfo& type, const unsigned char* address, std::span<char> buffer)
 		{
 			char* text = buffer.data();
 			const size_t capacity = buffer.size();
@@ -232,9 +228,7 @@ namespace ui
 				count = operations->m_ElementCount(address);
 				stride = operations->m_ElementSize;
 				// m_Data has no const form; it only hands out the pointer.
-				elements = static_cast<const unsigned char*>(
-					operations->m_Data(const_cast<unsigned char*>(address))
-				);
+				elements = static_cast<const unsigned char*>(operations->m_Data(const_cast<unsigned char*>(address)));
 			}
 			if (buffer.size() <= sizeof CUT_LIST_END)
 			{
@@ -299,8 +293,8 @@ namespace ui
 			return true;
 		}
 
-// Draws one line of an editable row's widget on a copy of `byteCount` bytes of the field (at most
-// MAXIMUM_EDITED_BYTES). True when the user changed it.
+		// Draws one line of an editable row's widget on a copy of `byteCount` bytes of the field (at most
+		// MAXIMUM_EDITED_BYTES). True when the user changed it.
 		bool DrawEditor(const InspectorRow& row, u8* bytes, u32 byteCount)
 		{
 			// A declared range also holds for a typed value (Ctrl+click), not only for a drag.
@@ -384,8 +378,7 @@ namespace ui
 				{
 					for (u32 index = 0; index < type.m_EnumValueCount; ++index)
 					{
-						if (ImGui::Selectable
-							(
+						if (ImGui::Selectable(
 								type.m_EnumValues[index].m_Name,
 								type.m_EnumValues[index].m_Value == current
 							))
@@ -454,7 +447,7 @@ namespace ui
 				ImGui::EndGroup();
 			}
 		}
-	}  // namespace
+	} // namespace
 
 	std::string InspectorLabel(const char* fieldName)
 	{
@@ -511,7 +504,7 @@ namespace ui
 	{
 		const size_t editCountBefore = edits.size();
 		int openGroupDepth = 0;
-		int hiddenGroupDepth = 0;  // inside a collapsed group: rows are skipped until its GROUP_END
+		int hiddenGroupDepth = 0; // inside a collapsed group: rows are skipped until its GROUP_END
 		for (const InspectorRow& row : rows)
 		{
 			if (row.m_Widget == InspectorWidget::GROUP_END)
@@ -577,11 +570,11 @@ namespace ui
 			}
 			ImGui::PopID();
 		}
-    // A group left open by a malformed row list must not leak ImGui state.
+		// A group left open by a malformed row list must not leak ImGui state.
 		while (openGroupDepth-- > 0)
 		{
 			ImGui::TreePop();
 		}
 		return edits.size() > editCountBefore;
 	}
-}  // namespace ui
+} // namespace ui

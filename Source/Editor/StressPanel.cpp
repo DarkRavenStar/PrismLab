@@ -68,8 +68,7 @@ namespace
 		}
 		const render::StressCameraState camera =
 			render::MakeStressCamera(panel.m_BuiltInstanceCount, 2.0f, DEFAULT_ASPECT, panel.m_OrbitAngle);
-		const render::CullView view = render::MakeCullView
-		(
+		const render::CullView view = render::MakeCullView(
 			camera.m_ViewProjection,
 			camera.m_Position,
 			camera.m_FarDistance,
@@ -96,8 +95,7 @@ namespace
 	void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
 	{
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->AddRectFilled
-		(
+		drawList->AddRectFilled(
 			origin,
 			ImVec2(origin.x + size.x, origin.y + size.y),
 			ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND),
@@ -110,8 +108,7 @@ namespace
 		}
 		const StressMapBounds& bounds = panel.m_MapBounds;
 		const f32 pad = 12.0f;
-		const f32 scale = std::min
-		(
+		const f32 scale = std::min(
 			(size.x - 2.0f * pad) / std::max(bounds.m_MaxX - bounds.m_MinX, 1.0f),
 			(size.y - 2.0f * pad) / std::max(bounds.m_MaxZ - bounds.m_MinZ, 1.0f)
 		);
@@ -124,8 +121,7 @@ namespace
 		{
 			const ImVec2 point =
 				toMap(instances[i].m_WorldFromLocal.m_Values[3], instances[i].m_WorldFromLocal.m_Values[11]);
-			drawList->AddRectFilled
-			(
+			drawList->AddRectFilled(
 				point,
 				ImVec2(point.x + 1.5f, point.y + 1.5f),
 				ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 70)
@@ -140,8 +136,7 @@ namespace
 			{
 				continue;
 			}
-			const ImVec2 point = toMap
-			(
+			const ImVec2 point = toMap(
 				instances[rows[i]].m_WorldFromLocal.m_Values[3],
 				instances[rows[i]].m_WorldFromLocal.m_Values[11]
 			);
@@ -168,15 +163,13 @@ namespace
 		const ImVec2 corner = ImGui::GetItemRectMin();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 textSize = ImGui::CalcTextSize(panel.m_OverlayText);
-		drawList->AddRectFilled
-		(
+		drawList->AddRectFilled(
 			ImVec2(corner.x + 6.0f, corner.y + 6.0f),
 			ImVec2(corner.x + 18.0f + textSize.x, corner.y + 14.0f + textSize.y),
 			ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
 			4.0f
 		);
-		drawList->AddText
-		(
+		drawList->AddText(
 			ImVec2(corner.x + 12.0f, corner.y + 10.0f),
 			ui::ThemeColor(ui::ColorRole::TEXT),
 			panel.m_OverlayText
@@ -297,8 +290,7 @@ namespace editor
 			ImGui::End();
 			return;
 		}
-		ImGui::TextDisabled
-		(
+		ImGui::TextDisabled(
 			panel.m_DisplayMode == 1
 				? "no GPU picture available here; top view: dots = instances, bright = visible, orange = camera"
 				: "top view: dots = instances, bright = visible, orange = camera"

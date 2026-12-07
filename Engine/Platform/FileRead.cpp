@@ -104,8 +104,7 @@ namespace
 			bool m_IsOutOfMemory = false;
 		};
 
-		AppendContext context
-		{
+		AppendContext context{
 			.m_Destination = &destination,
 			.m_Resize = &Resize,
 			.m_Data = &Data,
@@ -229,8 +228,7 @@ namespace platform
 {
 	PlatformStatus ReadWholeFile(const char* path, core::Array<u8>& bytes)
 	{
-		return ReadInto
-		(
+		return ReadInto(
 			path,
 			bytes,
 			[](core::Array<u8>& array, u64 count)
@@ -258,8 +256,7 @@ namespace platform
 
 	PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes)
 	{
-		return ReadInto
-		(
+		return ReadInto(
 			path,
 			bytes,
 			[](std::vector<u8>& vector, u64 count)
@@ -280,8 +277,7 @@ namespace platform
 
 	PlatformStatus ReadWholeFile(const char* path, std::string& text)
 	{
-		return ReadInto
-		(
+		return ReadInto(
 			path,
 			text,
 			[](std::string& string, u64 count)

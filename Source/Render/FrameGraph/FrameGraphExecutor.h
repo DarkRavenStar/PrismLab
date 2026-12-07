@@ -71,7 +71,8 @@ namespace render
 	TextureHandle ResolveGraphTexture(const FrameGraphPassContext& context, FrameGraphTexture texture);
 	BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer);
 
-	FrameGraphExecuteResult ExecuteFrameGraph(
+	FrameGraphExecuteResult ExecuteFrameGraph
+	(
 		const FrameGraph& graph,
 		FrameGraphPool& pool,
 		FrameGraphGpuPool& gpuPool,

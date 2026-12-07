@@ -201,8 +201,7 @@ namespace
 		desc.m_Op = static_cast<u16>(op);
 		desc.m_Offset = static_cast<u32>(offset);
 		undo::RecordChange(history, desc, payload, payload);
-		return ApplyDocumentChange
-		(
+		return ApplyDocumentChange(
 			const_cast<DocumentTables*>(&document.Tables()), // the context the history binds
 			history,
 			history.m_Changes[0],
@@ -299,8 +298,7 @@ TEST_CASE("DocumentFileSavesAndLoadsAFile")
 	REQUIRE(SaveDocumentFile(registry, *document, path, &error));
 	std::unique_ptr<MaterialDocument> loaded = LoadDocumentFile(registry, path, &error);
 	REQUIRE(loaded != nullptr);
-	CHECK
-	(
+	CHECK(
 		WriteDocumentText(registry, DescribeDocumentFile(*loaded)) ==
 		WriteDocumentText(registry, DescribeDocumentFile(*document))
 	);
@@ -316,8 +314,7 @@ TEST_CASE("DocumentFileReadingFollowsTheJsonRules")
 	std::string error;
 	// Unknown keys are skipped, missing keys keep their defaults. The version and the type are the exception: a text
 	// without them is refused (see the next case), so this one names both.
-	REQUIRE(ReadDocumentText
-	(
+	REQUIRE(ReadDocumentText(
 		registry,
 		R"({"m_Version":1,"m_Type":"material","m_Future":{"a":[1,2,3]},"m_Nodes":[{"m_Type":"MixColor","m_Other":7}]})",
 		file,
@@ -384,7 +381,11 @@ TEST_CASE("DocumentFileValidationRejectsWhatCannotBeBuilt")
 	CHECK(!ValidateDocumentFile(badSocket, &error));
 
 	DocumentFile badValue = good;
-	badValue.m_Values.push_back({ 0, 9999, {} });
+	badValue.m_Values.push_back({
+		0,
+		9999,
+		{},
+	});
 	CHECK(!ValidateDocumentFile(badValue, &error));
 
 	DocumentFile otherType = good;
@@ -613,15 +614,35 @@ TEST_CASE("MaterialGpuPreviewWordsCoverEveryProgramState")
 {
 	MaterialResult result;
 	result.m_IsOk = true;
-	CHECK(std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::EMPTY, false)) == "material result");
-	CHECK(std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::COMPILING, false)) == "shader compiling");
+	CHECK(
+		std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::EMPTY, false)) == "material result"
+	);
+	CHECK(
+		std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::COMPILING, false)) ==
+		"shader compiling"
+	);
 	CHECK(std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::READY, true)) == "material result");
 	CHECK(std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::FAILED, false)) == "shader failed");
-	CHECK(std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::FAILED, true)) == "shader failed (showing the last good one)");
-	CHECK(std::string(MaterialPlaceholderFooter(render::MaterialProgramState::EMPTY)) == "CPU placeholder (no GPU preview available)");
-	CHECK(std::string(MaterialPlaceholderFooter(render::MaterialProgramState::COMPILING)) == "CPU placeholder (shader compiling)");
-	CHECK(std::string(MaterialPlaceholderFooter(render::MaterialProgramState::READY)) == "CPU placeholder (no GPU preview available)");
-	CHECK(std::string(MaterialPlaceholderFooter(render::MaterialProgramState::FAILED)) == "CPU placeholder (shader failed)");
+	CHECK(
+		std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::FAILED, true)) ==
+		"shader failed (showing the last good one)"
+	);
+	CHECK(
+		std::string(MaterialPlaceholderFooter(render::MaterialProgramState::EMPTY)) ==
+		"CPU placeholder (no GPU preview available)"
+	);
+	CHECK(
+		std::string(MaterialPlaceholderFooter(render::MaterialProgramState::COMPILING)) ==
+		"CPU placeholder (shader compiling)"
+	);
+	CHECK(
+		std::string(MaterialPlaceholderFooter(render::MaterialProgramState::READY)) ==
+		"CPU placeholder (no GPU preview available)"
+	);
+	CHECK(
+		std::string(MaterialPlaceholderFooter(render::MaterialProgramState::FAILED)) ==
+		"CPU placeholder (shader failed)"
+	);
 }
 
 TEST_CASE("MockDocumentAppliesFieldEdits")
@@ -809,8 +830,7 @@ TEST_CASE("MockDocumentRefusesAnUnknownNodeKind")
 	std::unique_ptr<IDocument> mock = MakeSceneWithBackend("empty", false);
 	REQUIRE(mock != nullptr);
 	const size_t nodeCount = mock->View().m_Nodes.size();
-	CHECK
-	(
+	CHECK(
 		mock->AddNode(ui::INVALID_INDEX, { 0.0f, 0.0f }) == ui::INVALID_INDEX
 	); // what FindNodeType gives for a misspelt name
 	CHECK(mock->AddNode(0xfffffu, { 0.0f, 0.0f }) == ui::INVALID_INDEX);
@@ -854,8 +874,7 @@ namespace
 		const std::filesystem::perms writeBits = std::filesystem::perms::owner_write |
 			std::filesystem::perms::group_write | std::filesystem::perms::others_write;
 		std::error_code ignored; // nothing to unlock before the first save
-		std::filesystem::permissions
-		(
+		std::filesystem::permissions(
 			locked,
 			writeBits,
 			isBlocked ? std::filesystem::perm_options::remove : std::filesystem::perm_options::add,
@@ -1083,8 +1102,14 @@ TEST_CASE("DocumentLoadCountsLinksTheGraphRefuses")
 	}
 	REQUIRE(input < catalogue.m_InputCount[mix]);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back({ mix, { 0.0f, 0.0f } });
-	description.m_Nodes.push_back({ mix, { 300.0f, 0.0f } });
+	description.m_Nodes.push_back({
+		mix,
+		{ 0.0f, 0.0f },
+	});
+	description.m_Nodes.push_back({
+		mix,
+		{ 300.0f, 0.0f },
+	});
 	description.m_Links.push_back({ 0, 0, 1, input });
 	description.m_Links.push_back({ 1, 0, 0, input });
 	u32 skippedLinkCount = 0;
@@ -1145,29 +1170,28 @@ TEST_CASE("AVectorInputKeepsEveryComponent")
 	description.m_Nodes =
 	{
 		{
-		    .m_Type = kind,
-		    .m_Position = { 0.0f, 0.0f },
+			.m_Type = kind,
+			.m_Position = { 0.0f, 0.0f },
 		},
 	};
 	description.m_Values =
 	{
 		{
-		    .m_Node = 0,
-		    .m_Input = 0,
-		    .m_Value = { 1.0f, 2.0f, 3.0f, 0.0f },
+			.m_Node = 0,
+			.m_Input = 0,
+			.m_Value = { 1.0f, 2.0f, 3.0f, 0.0f },
 		},
 		{
-		    .m_Node = 0,
-		    .m_Input = 1,
-		    .m_Value = { defaultX, defaultX + 4.0f, defaultX + 5.0f, 0.0f },
+			.m_Node = 0,
+			.m_Input = 1,
+			.m_Value = { defaultX, defaultX + 4.0f, defaultX + 5.0f, 0.0f },
 		},
 	};
 	std::unique_ptr<MaterialDocument> document = MakeMaterialDocument(description, "vector");
 	REQUIRE(document != nullptr);
 
 	std::string error;
-	std::unique_ptr<MaterialDocument> loaded =
-		BuildDocumentFromFile(DescribeDocumentFile(*document), "loaded", &error);
+	std::unique_ptr<MaterialDocument> loaded = BuildDocumentFromFile(DescribeDocumentFile(*document), "loaded", &error);
 	REQUIRE(loaded != nullptr);
 	const material::Vec4 saved = material::EffectiveValue(loaded->Describe(), catalogue, 0, 0);
 	CHECK(saved.x == 1.0f);
@@ -1211,16 +1235,16 @@ TEST_CASE("VectorComponentsSurviveAMaterialXRoundTrip")
 	REQUIRE(normalize != material::INVALID_TYPE);
 	material::MaterialDescription description;
 	description.m_Nodes.push_back({
-	    surface,
-	    { 0.0f, 0.0f },
+		surface,
+		{ 0.0f, 0.0f },
 	});
 	description.m_Nodes.push_back({
-	    output,
-	    { 300.0f, 0.0f },
+		output,
+		{ 300.0f, 0.0f },
 	});
 	description.m_Nodes.push_back({
-	    normalize,
-	    { -300.0f, 0.0f },
+		normalize,
+		{ -300.0f, 0.0f },
 	});
 	description.m_Links.push_back({ 0, 0, 1, 0 });
 	description.m_Links.push_back({ 2, 0, 0, 5 }); // into the surface's normal
@@ -1392,19 +1416,11 @@ TEST_CASE("ANodeDroppedOnALinkClosesNoCycleInEitherDocument")
 			REQUIRE(document.Connect(firstOutput, secondInput));
 			if (isFeedingTheStart)
 			{
-				REQUIRE(document.Connect
-				(
-					FirstOutput(document, nodes.m_Third),
-					InputAt(document, nodes.m_First, 0)
-				));
+				REQUIRE(document.Connect(FirstOutput(document, nodes.m_Third), InputAt(document, nodes.m_First, 0)));
 			}
 			else
 			{
-				REQUIRE(document.Connect
-				(
-					FirstOutput(document, nodes.m_Second),
-					InputAt(document, nodes.m_Third, 1)
-				));
+				REQUIRE(document.Connect(FirstOutput(document, nodes.m_Second), InputAt(document, nodes.m_Third, 1)));
 			}
 			const u32 step = document.History()->m_Current;
 			const ui::LinkInsert insert =
@@ -1596,8 +1612,7 @@ TEST_CASE("CanvasAndGraphAgreeOnEveryTypePair")
 	{
 		for (u32 to = 0; to < rules.m_TypeCount; ++to)
 		{
-			const bool isGraphAllowed = graph::CanConnectTypes
-			(
+			const bool isGraphAllowed = graph::CanConnectTypes(
 				rules,
 				static_cast<graph::SocketTypeId>(from),
 				static_cast<graph::SocketTypeId>(to)
@@ -1702,8 +1717,7 @@ TEST_CASE("UndoFileBesideTheDocumentRoundTripsAndRefusesAnotherDocumentState")
 		desc.m_Path = "m_Value";
 		const i32 oldValue = counter.m_Value;
 		counter.m_Value = value;
-		undo::RecordChange
-		(
+		undo::RecordChange(
 			history,
 			desc,
 			{ reinterpret_cast<const u8*>(&oldValue), sizeof(i32) },
@@ -1712,7 +1726,8 @@ TEST_CASE("UndoFileBesideTheDocumentRoundTripsAndRefusesAnotherDocumentState")
 		undo::EndStep(history);
 	}
 	undo::Undo(history, bindings);
-	const std::filesystem::path directory = std::filesystem::temp_directory_path() / UniqueTestFolder("prismlab_undo_file_test");
+	const std::filesystem::path directory =
+		std::filesystem::temp_directory_path() / UniqueTestFolder("prismlab_undo_file_test");
 	const bool wasCreated = std::filesystem::create_directory(directory);
 	REQUIRE(wasCreated);
 	const std::string documentPath = (directory / "wall.prismdoc").string();
@@ -1762,8 +1777,14 @@ TEST_CASE("MaterialXImportReportsSkippedLinks")
 	const u32 mix = material::FindNodeType(MaterialCatalogue(), "MixColor");
 	REQUIRE(mix != material::INVALID_TYPE);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back({ mix, { 0.0f, 0.0f } });
-	description.m_Nodes.push_back({ mix, { 300.0f, 0.0f } });
+	description.m_Nodes.push_back({
+		mix,
+		{ 0.0f, 0.0f },
+	});
+	description.m_Nodes.push_back({
+		mix,
+		{ 300.0f, 0.0f },
+	});
 	description.m_Links.push_back({ 0, 0, 1, 1 });
 	description.m_Links.push_back({ 1, 0, 0, 1 }); // closes a cycle: the graph refuses it
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
@@ -1828,14 +1849,12 @@ TEST_CASE("DocumentUndoRefusesASettingsPatchPastTheSettings")
 	std::vector<u8> payload;
 	AppendValueBytes(payload, WIDTH_B);
 	// The change targets node slot 0: inside the settings it is written.
-	CHECK
-	(
+	CHECK(
 		ApplyDocumentPayload(*document, GraphDocumentOp::NODE_SETTINGS, offsetof(NodeSettings, m_Width), payload) ==
 		undo::UndoError::NONE
 	);
 	CHECK(document->StoredNodeSettingsOfSlot(0).m_Width == WIDTH_B);
-	CHECK
-	(
+	CHECK(
 		ApplyDocumentPayload(*document, GraphDocumentOp::NODE_SETTINGS, sizeof(NodeSettings), payload) ==
 		undo::UndoError::APPLY_FAILED
 	);
@@ -1956,7 +1975,8 @@ TEST_CASE("ANodeInAReusedSlotGetsAKeyOfItsOwn")
 
 	for (const graph::NodeHandle handle : handles)
 	{
-		isSlotReused = isSlotReused ||
+		isSlotReused =
+			isSlotReused ||
 			(handle.m_Index == deleted.m_Index && handle.m_Generation != deleted.m_Generation);
 	}
 

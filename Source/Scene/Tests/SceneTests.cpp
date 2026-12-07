@@ -128,7 +128,8 @@ namespace
 	{
 		for (u32 i = 0; i < 12; ++i)
 		{
-			if (!std::isfinite(a.m_Values[i]) || !std::isfinite(b.m_Values[i]) || std::fabs(a.m_Values[i] - b.m_Values[i]) > MATRIX_TOLERANCE)
+			if (!std::isfinite(a.m_Values[i]) || !std::isfinite(b.m_Values[i]) ||
+				std::fabs(a.m_Values[i] - b.m_Values[i]) > MATRIX_TOLERANCE)
 			{
 				return false;
 			}
@@ -527,8 +528,7 @@ TEST_CASE("SceneRoundTripsThroughReflectedJson")
 	// Loading into a scene that already has nodes: its old handles go stale.
 	const NodeHandle oldHandle = nodes[0];
 	CHECK(SceneFromJson(scene, text, registry.m_Registry).m_IsValid);
-	CHECK
-	(
+	CHECK(
 		(!IsAlive(scene, oldHandle) || RowOf(scene, oldHandle) == NO_ROW ||
 		 scene.m_Runtime.m_SlotGenerations[oldHandle.m_Index] != oldHandle.m_Generation)
 	);
@@ -667,8 +667,7 @@ namespace
 		const std::filesystem::perms writeBits = std::filesystem::perms::owner_write |
 			std::filesystem::perms::group_write | std::filesystem::perms::others_write;
 		std::error_code ignored; // nothing to unlock before the first save
-		std::filesystem::permissions
-		(
+		std::filesystem::permissions(
 			locked,
 			writeBits,
 			isBlocked ? std::filesystem::perm_options::remove : std::filesystem::perm_options::add,

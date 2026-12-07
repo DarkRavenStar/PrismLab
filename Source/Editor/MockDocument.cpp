@@ -116,11 +116,11 @@ namespace
 		);
 	}
 	constexpr f32 FRAME_PADDING = 28.0f;
-// Coalesce keys of drags (equal keys on consecutive edits merge into one undo step); the low bits are the row.
+	// Coalesce keys of drags (equal keys on consecutive edits merge into one undo step); the low bits are the row.
 	constexpr u64 COALESCE_NODE_WIDTH = 1ull << 40;
 	constexpr u64 COALESCE_SOCKET_VALUE = 2ull << 40;
 	constexpr u64 COALESCE_SOCKET_COLOR = 3ull << 40;
-}  // namespace
+} // namespace
 
 namespace editor
 {
@@ -133,7 +133,7 @@ namespace editor
 				 std::span<const ui::FrameRow>(m_Rows.m_Frames),
 				 MockSocketCompatibilityTable(),
 				 MOCK_SOCKET_TYPE_COUNT,
-			 m_Revision };
+				 m_Revision };
 	}
 
 	void MockDocument::RebindFrameTitles()
@@ -171,13 +171,8 @@ namespace editor
 		case MockDocumentOp::LINKS:
 			return undo::ApplyRowsChange(rows.m_Links, history, change, direction);
 		case MockDocumentOp::FRAMES:
-			return undo::ApplyRowsChange
-			(
-				rows.m_Frames,
-				history,
-				change,
-				direction
-			);  // titles are rebound after the walk
+			// titles are rebound after the walk
+			return undo::ApplyRowsChange(rows.m_Frames, history, change, direction);
 		case MockDocumentOp::FRAME_TITLES:
 			SplitTitles(undo::BytesToWrite(history, change, direction), rows.m_FrameTitles);
 			return undo::UndoError::NONE;
@@ -214,7 +209,7 @@ namespace editor
 		}
 		undo::EndStep(history);
 		const undo::DomainBinding bindings[] = { m_Document.Binding() };
-		undo::PruneHistory(history, bindings);  // past DEFAULT_STEP_LIMIT the oldest states go
+		undo::PruneHistory(history, bindings); // past DEFAULT_STEP_LIMIT the oldest states go
 		++m_Document.m_Revision;
 	}
 
@@ -282,8 +277,8 @@ namespace editor
 	{
 		if (kindIndex >= MockNodeTypes().size())
 		{
-			return ui::
-				INVALID_INDEX; // an unknown kind name gives an invalid kind index (FindNodeType): refuse it, as GraphDocument does
+			// an unknown kind name gives an invalid kind index (FindNodeType): refuse it, as GraphDocument does
+			return ui::INVALID_INDEX;
 		}
 		const EditScope edit(*this, "Add node");
 		return AppendNode(kindIndex, pos);
@@ -342,8 +337,7 @@ namespace editor
 		for (u32 node = 0; node < insertion.m_Nodes.size(); ++node)
 		{
 			const InsertedNode& inserted = insertion.m_Nodes[node];
-			result.m_Nodes.push_back
-			(
+			result.m_Nodes.push_back(
 				AppendRows(rows[node], inserted.m_IsReroute ? ui::INVALID_INDEX : inserted.m_NodeTypeIndex)
 			);
 		}
@@ -420,8 +414,7 @@ namespace editor
 			return false; // nothing changed: the node stays and no undo step is pushed
 		}
 
-		std::erase_if
-		(
+		std::erase_if(
 			links,
 			[&](const ui::LinkRow& link)
 			{
@@ -460,8 +453,7 @@ namespace editor
 
 	void MockDocument::ReplaceInputLink(u32 outputSocket, u32 inputSocket)
 	{
-		std::erase_if
-		(
+		std::erase_if(
 			m_Rows.m_Links,
 			[&](const ui::LinkRow& l)
 			{
@@ -491,8 +483,7 @@ namespace editor
 
 		const EditScope edit(*this, "Move link");
 		m_Rows.m_Links.erase(m_Rows.m_Links.begin() + link);
-		std::erase_if
-		(
+		std::erase_if(
 			m_Rows.m_Links,
 			[&](const ui::LinkRow& other)
 			{
@@ -536,8 +527,7 @@ namespace editor
 
 	void MockDocument::RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel)
 	{
-		const bool hasSelectedNode = std::any_of
-		(
+		const bool hasSelectedNode = std::any_of(
 			nodes.begin(),
 			nodes.end(),
 			[](u8 v)
@@ -545,8 +535,7 @@ namespace editor
 				return v != 0;
 			}
 		);
-		const bool hasSelectedFrame = std::any_of
-		(
+		const bool hasSelectedFrame = std::any_of(
 			frames.begin(),
 			frames.end(),
 			[](u8 v)
@@ -564,8 +553,7 @@ namespace editor
 
 	void MockDocument::DeleteAndReconnect(std::span<const u8> nodes)
 	{
-		const bool hasSelectedNode = std::any_of
-		(
+		const bool hasSelectedNode = std::any_of(
 			nodes.begin(),
 			nodes.end(),
 			[](u8 v)
@@ -702,8 +690,7 @@ namespace editor
 
 		if (ui::SocketComponent(m_Rows.m_Sockets[socket], component) != value)
 		{
-			const EditScope edit
-			(
+			const EditScope edit(
 				*this,
 				"Edit value",
 				COALESCE_SOCKET_VALUE | (socket * ui::MAX_VECTOR_COMPONENTS + component)

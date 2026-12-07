@@ -124,8 +124,7 @@ int main(int argumentCount, char** arguments)
 	}
 	else if (std::strcmp(kind, "thread") == 0)
 	{
-		std::thread worker
-		(
+		std::thread worker(
 			[&handler]
 			{
 				// Ignored on purpose: it only matters for a stack overflow, and this thread reads a bad pointer.

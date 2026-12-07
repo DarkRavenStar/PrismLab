@@ -326,8 +326,7 @@ namespace
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
 		jobs::fiber::FinishSanitizerSwitch(nullptr); // a first run: no fake stack yet
 #endif
-		const std::uintptr_t address = static_cast<std::uintptr_t>
-		(
+		const std::uintptr_t address = static_cast<std::uintptr_t>(
 			(static_cast<u64>(static_cast<u32>(highBits)) << 32) | static_cast<u32>(lowBits)
 		);
 		const jobs::fiber::FiberContext* context = reinterpret_cast<const jobs::fiber::FiberContext*>(address);

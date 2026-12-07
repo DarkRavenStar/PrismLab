@@ -125,7 +125,8 @@ namespace editor
 	void RecordAutosave(AutosaveState& state, const AutosaveDocument& document, std::string_view path);
 	// "<folder>/<document name or untitled>_<session>-<serial>_autosave.prismdoc", and with a `repeat` above 0
 	// "..._<session>-<serial>-<repeat>_autosave.prismdoc".
-	std::string AutosaveFilePath(
+	std::string AutosaveFilePath
+	(
 		std::string_view folder,
 		std::string_view documentPath,
 		u64 sessionId,

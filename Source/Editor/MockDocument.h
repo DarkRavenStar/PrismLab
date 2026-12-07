@@ -44,8 +44,7 @@ namespace editor
 	{
 	public:
 		explicit MockDocument(const char* name)
-			: m_Name(name)
-		{}
+			: m_Name(name) {}
 
 		ui::GraphView View() const override;
 		const char* Name() const override

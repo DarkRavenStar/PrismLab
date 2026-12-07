@@ -125,8 +125,7 @@ int main(int argc, char** argv)
 		for (int r = 0; r < 3; ++r)
 		{
 			const double t0 = NowSeconds();
-			SubmitShader
-			(
+			SubmitShader(
 				*service,
 				{ .m_Key = { .m_Material = static_cast<u64>(r + 1) },
 				  .m_Hlsl = hlsl200 + "\n// run " + std::to_string(r) + "\n",
@@ -138,8 +137,7 @@ int main(int argc, char** argv)
 			QueryShader(*service, { .m_Material = static_cast<u64>(r + 1) }, target, &result);
 			if (result.m_State != ShaderState::READY)
 			{
-				std::printf
-				(
+				std::printf(
 					"dxc %s compile %d failed: %s\n",
 					target == ShaderTarget::DXIL ? "DXIL" : "SPIR-V",
 					r + 1,
@@ -150,8 +148,7 @@ int main(int argc, char** argv)
 			}
 			best = std::min(best, seconds);
 		}
-		std::printf
-		(
+		std::printf(
 			"dxc %s, 200-node material: %.1f ms (best of 3, %s)\n",
 			target == ShaderTarget::DXIL ? "DXIL " : "SPIR-V",
 			best * 1e3,

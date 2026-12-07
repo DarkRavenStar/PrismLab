@@ -28,7 +28,7 @@ namespace app
 	{
 		jobs::JobSystem* m_Jobs = nullptr; // shared worker pool; never null in the editor
 		const reflect::Registry* m_Registry = nullptr; // finalized; null when the caller has no registry (some tests)
-		const core::MemoryContext* m_Memory =
-			nullptr; // persistent heap and per-thread scratch arenas; null = heap only
+		// persistent heap and per-thread scratch arenas; null = heap only
+		const core::MemoryContext* m_Memory = nullptr;
 	};
 } // namespace app

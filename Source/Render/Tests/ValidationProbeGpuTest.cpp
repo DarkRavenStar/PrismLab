@@ -188,7 +188,10 @@ int main(int argc, char** argv)
 
 	const u32 hazardMessages = MessagesFromTwoWrites(device, false);
 	std::printf("  two writes, no barrier: %u message(s)\n", hazardMessages);
-	Check(hazardMessages >= 1 && hazardMessages != ~0u, "synchronization validation reports a write-after-write hazard");
+	Check(
+		hazardMessages >= 1 && hazardMessages != ~0u,
+		"synchronization validation reports a write-after-write hazard"
+	);
 
 	DestroyDevice(device);
 	return gputest::FinishTest(g_FailureCount);

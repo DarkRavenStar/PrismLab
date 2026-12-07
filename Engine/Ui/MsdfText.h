@@ -32,16 +32,16 @@ namespace jobs
 namespace ui
 {
 	// ------------------------------------------------------------------------------------------------ named values
-	constexpr f32 DEFAULT_GLYPH_PIXELS_PER_EM =
-		32.0f; // atlas resolution: one glyph is about 20 x 24 texels plus its field margin
-	constexpr f32 DEFAULT_FIELD_RANGE_PIXELS =
-		6.0f; // distance range in atlas texels (3 texels outside and 3 inside the outline)
+	// atlas resolution: one glyph is about 20 x 24 texels plus its field margin
+	constexpr f32 DEFAULT_GLYPH_PIXELS_PER_EM = 32.0f;
+	// distance range in atlas texels (3 texels outside and 3 inside the outline)
+	constexpr f32 DEFAULT_FIELD_RANGE_PIXELS = 6.0f;
 	constexpr f32 DEFAULT_CORNER_ANGLE_DEGREES = 3.0f; // msdfgen: an outline turning more than this is a corner
 	constexpr u32 DEFAULT_MAX_ATLAS_SIZE = 2048;
 	constexpr u32 VERTICES_PER_GLYPH = 4;
 	constexpr u32 INDICES_PER_GLYPH = 6;
-	constexpr f32 MIN_SCREEN_PIXEL_RANGE =
-		1.0f; // below one the edge ramp is wider than a pixel and text would blur (msdfgen README)
+	// below one the edge ramp is wider than a pixel and text would blur (msdfgen README)
+	constexpr f32 MIN_SCREEN_PIXEL_RANGE = 1.0f;
 	constexpr u32 NO_CODEPOINT = 0;
 
 	// Which library reads the glyph outlines and metrics of the font. Both give the same atlas for TrueType fonts (tested).
@@ -56,8 +56,7 @@ namespace ui
 	META_STRUCT(inspect)
 	struct FontSettings
 	{
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			tooltip =
 				"Where glyph outlines come from: FreeType (default), or stb_truetype kept as the small alternative"
 		)
@@ -130,7 +129,8 @@ namespace ui
 	// job system: the same bytes either way. Returns false for an unreadable font, an empty code point range or an atlas that
 	// would exceed FontSettings::m_MaxAtlasSize. `allocator` is the memory the font libraries (FreeType,
 	// stb_truetype) use while they read the font; everything they allocate is released before the call returns.
-	bool BuildMsdfAtlas(
+	bool BuildMsdfAtlas
+	(
 		const void* fontData,
 		size_t fontSize,
 		const FontSettings& settings,
@@ -165,7 +165,8 @@ namespace ui
 	// Appends one quad (4 vertices, indices 0 1 2 0 2 3) per visible glyph. The pen starts at (x, baselineY). `expandEm` grows every quad
 	// on all sides (use StyleReachEm of the style so outline and shadow are not cut off). Characters that are not in the atlas
 	// draw '?', or nothing if the atlas has no '?'. Returns the number of quads added.
-	u32 AppendTextQuads(
+	u32 AppendTextQuads
+	(
 		const MsdfAtlas& atlas,
 		const char* utf8,
 		f32 pixelsPerEm,
@@ -187,8 +188,8 @@ namespace ui
 		f32 m_FieldRangePixels = 0.0f;
 		f32 m_AtlasWidth = 0.0f;
 		f32 m_AtlasHeight = 0.0f;
-		f32 m_EmToField =
-			0.0f; // atlas texels per em divided by the field range: converts em to distance units of the field
+		// atlas texels per em divided by the field range: converts em to distance units of the field
+		f32 m_EmToField = 0.0f;
 		f32 m_Weight = 0.0f; // field units
 		f32 m_OutlineWidth = 0.0f; // field units
 		f32 m_ShadowSoftness = 0.0f; // field units
@@ -212,7 +213,8 @@ namespace ui
 
 	// The fragment shader in C++: straight-alpha RGBA result for atlas coordinate (u, v), fill colour `fill` (straight RGBA, 0..1) and the
 	// screen pixel range of the quad.
-	void ShadeMsdfPixel(
+	void ShadeMsdfPixel
+	(
 		const MsdfAtlas& atlas,
 		const TextUniforms& uniforms,
 		f32 u,
@@ -224,7 +226,8 @@ namespace ui
 
 	// Draws the quads made by AppendTextQuads onto an RGBA8 image (straight alpha blend) exactly as the GPU pass does, for tests and
 	// tools that have no GPU. Quads must be axis aligned (they always are). `rgba` is width x height x 4 bytes and is blended into.
-	void RasterizeTextQuads(
+	void RasterizeTextQuads
+	(
 		const MsdfAtlas& atlas,
 		const TextStyle& style,
 		const std::vector<TextVertex>& vertices,

@@ -53,8 +53,8 @@ namespace render
 	struct MaterialBinding
 	{
 		GraphicsPipelineHandle m_Pipeline;
-		TextureHandle
-			m_Textures[MATERIAL_TEXTURE_SLOT_COUNT]; // every slot must hold a texture (the program fills empty ones)
+		// every slot must hold a texture (the program fills empty ones)
+		TextureHandle m_Textures[MATERIAL_TEXTURE_SLOT_COUNT];
 		const void* m_Parameters = nullptr;
 		u32 m_ParameterBytes = 0;
 	};
@@ -81,7 +81,8 @@ namespace render
 		// compiled material read InstanceGpu, so those frames keep the 64-byte record whatever this says.
 		bool m_UsesPackedInstances = false;
 		ShaderHandle m_PackedVertexShader;
-		GraphicsPipelineHandle m_PackedPipeline; // m_Pipeline with the packed vertex shader (null when its blob is missing)
+		// m_Pipeline with the packed vertex shader (null when its blob is missing)
+		GraphicsPipelineHandle m_PackedPipeline;
 		bool m_AreInstancesPacked = false; // the record m_Instances holds now: a change of record uploads every row
 		// GPU mirror of the CPU tables.
 		BufferHandle m_Vertices;
@@ -91,26 +92,27 @@ namespace render
 		BufferHandle m_InstanceRows; // per-draw-order list of instance rows (instance-rate vertex attribute)
 		u32 m_VertexBytes = 0;
 		u32 m_IndexBytes = 0;
-		u32 m_InstanceCapacityBytes = 0; // of m_Instances (the rows it holds depend on the record, see m_AreInstancesPacked)
+		// of m_Instances (the rows it holds depend on the record, see m_AreInstancesPacked)
+		u32 m_InstanceCapacityBytes = 0;
 		u32 m_MaterialBytes = 0;
 		u32 m_InstanceRowsCapacity = 0;
-		u32 m_GeometryVersion =
-			NO_GEOMETRY_VERSION; // MeshTable::m_GeometryVersion the GPU buffers hold; later changes come from its log
+		// MeshTable::m_GeometryVersion the GPU buffers hold; later changes come from its log
+		u32 m_GeometryVersion = NO_GEOMETRY_VERSION;
 		u32 m_MaterialVersion = NO_MATERIAL_VERSION;
 		u64 m_MeshTableId = 0; // MeshTable::m_TableId that m_GeometryVersion counts for (0 = none yet)
 		u64 m_MaterialTableId = 0; // the same for MaterialTable and m_MaterialVersion
 		FrameGraph m_FrameGraph; // rebuilt every frame
 		FrameGraphPool m_FrameGraphPool; // transient texture slots, persists across frames
 		FrameGraphGpuPool m_FrameGraphGpuPool; // their GPU textures
-		u32 m_LastPreparedPassCount =
-			0; // prepare jobs the last RenderScene ran: 1 on the CPU path (Forward builds its stream), 0 on the GPU path
-		struct ParticleSystem* m_Particles =
-			nullptr; // optional (ParticleSystem.h): simulated before and drawn inside the forward pass
+		// prepare jobs the last RenderScene ran: 1 on the CPU path (Forward builds its stream), 0 on the GPU path
+		u32 m_LastPreparedPassCount = 0;
+		// optional (ParticleSystem.h): simulated before and drawn inside the forward pass
+		struct ParticleSystem* m_Particles = nullptr;
 		GpuCuller m_GpuCuller; // compute culling, created by EnableGpuCulling
 		bool m_IsGpuCullingReady = false;
 		CullMode m_CullMode = CullMode::CPU;
-		OcclusionSettings
-			m_Occlusion; // GPU culling only: two-phase Hi-Z occlusion (GpuCuller.h) when m_Occlusion.m_IsEnabled
+		// GPU culling only: two-phase Hi-Z occlusion (GpuCuller.h) when m_Occlusion.m_IsEnabled
+		OcclusionSettings m_Occlusion;
 		std::vector<u8> m_SecondStateReadback; // counters of the occlusion phase 2
 		bool m_AreInstancesStale = false; // an upload failed part way: the next frame uploads every instance row
 		DirtyRowsReader m_InstanceReader; // the instance-table changes this renderer's GPU copy already holds
@@ -137,7 +139,8 @@ namespace render
 		f32 m_ParticleTimeStep = 1.0f / 60.0f; // time step of the particle simulation of this frame
 	};
 
-	bool CreateRenderer(
+	bool CreateRenderer
+	(
 		Renderer& renderer,
 		Device& device,
 		u32 width,
@@ -158,7 +161,8 @@ namespace render
 
 	// One frame: sync dirty tables, cull + sort + build the stream, draw, submit. `readback` (optional) receives the RGBA8 pixels
 	// of the colour target, tightly packed, top row first. Fills `stats` (CPU timings, uploads, draw counts).
-	bool RenderScene(
+	bool RenderScene
+	(
 		Renderer& renderer,
 		const MeshTable& meshes,
 		const MaterialTable& materials,

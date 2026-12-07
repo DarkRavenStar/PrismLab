@@ -118,7 +118,7 @@ namespace scene
 				std::memcpy(&parent, bytes.data(), sizeof(parent));
 				return SetParent(scene, node, parent) == SceneResult::OK
 					? undo::UndoError::NONE
-					: undo::UndoError::APPLY_FAILED;
+																		 : undo::UndoError::APPLY_FAILED;
 			}
 			case SceneChangeOp::SET_LOCAL:
 			{

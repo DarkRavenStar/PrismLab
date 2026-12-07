@@ -57,7 +57,9 @@ namespace render
 				for (u32 c = 0; c < 3; ++c)
 				{
 					const f64 value = static_cast<f64>(image.m_Rgba[texel * 4 + c]) / 255.0;
-					sum[c] += image.m_IsSrgb ? (value <= SRGB_LINEAR_SEGMENT_END ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4)) : value;
+					sum[c] += image.m_IsSrgb
+						? (value <= SRGB_LINEAR_SEGMENT_END ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4))
+						: value;
 				}
 			}
 			for (u32 c = 0; c < 3; ++c)
@@ -69,7 +71,12 @@ namespace render
 
 		// The mean of the image a texture slot reads, or white when the slot has no usable image. Each image is reduced once and the
 		// result is shared by every material (and every tint variant, and so every copy) that reads it.
-		ImageMean SharedMean(const ModelAsset& model, std::vector<ImageMean>& cache, std::vector<u8>& isCached, const ModelTextureSlot& slot)
+		ImageMean SharedMean(
+			const ModelAsset& model,
+			std::vector<ImageMean>& cache,
+			std::vector<u8>& isCached,
+			const ModelTextureSlot& slot
+		)
 		{
 			if (slot.m_Image == NO_INDEX || slot.m_Image >= model.m_Images.size())
 			{
@@ -136,8 +143,10 @@ namespace render
 						const ModelMaterial& source = model.m_Materials[material];
 						f32 tint[3];
 						TintFor(variant, tint);
-						const ImageMean baseMean = SharedMean(model, imageMeans, isMeanCached, source.m_BaseColorTexture);
-						const ImageMean metalRoughMean = SharedMean(model, imageMeans, isMeanCached, source.m_MetallicRoughnessTexture);
+						const ImageMean baseMean =
+							SharedMean(model, imageMeans, isMeanCached, source.m_BaseColorTexture);
+						const ImageMean metalRoughMean =
+							SharedMean(model, imageMeans, isMeanCached, source.m_MetallicRoughnessTexture);
 						for (u32 c = 0; c < 3; ++c)
 						{
 							record.m_BaseColor[c] = source.m_BaseColor[c] * baseMean.m_Rgb[c] * tint[c];
@@ -181,8 +190,7 @@ namespace render
 				const u32 block = materialIndex != NO_INDEX && materialIndex < model.m_Materials.size()
 					? materialIndex
 					: static_cast<u32>(model.m_Materials.size());
-				AddInstance
-				(
+				AddInstance(
 					scene.m_Instances,
 					scene.m_Meshes,
 					{ .m_Mesh = modelHandles.m_Meshes[instance.m_Primitive],

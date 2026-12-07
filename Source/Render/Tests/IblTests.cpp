@@ -40,7 +40,8 @@ namespace
 
 	IblDesc MakeSmallIblDesc()
 	{
-		return { .m_SpecularSize = 16,
+		return
+		{ .m_SpecularSize = 16,
 				 .m_SpecularMipCount = 4,
 				 .m_SpecularSampleCount = 64,
 				 .m_LutSize = 16,
@@ -191,7 +192,8 @@ TEST_CASE("SmoothEquirectangularConversionStaysInsideItsSourceAndKeepsAConstant"
 		{
 			const f32 value = smooth.m_Rgba[i + channel];
 			REQUIRE(std::isfinite(value));
-			REQUIRE(value >= 0.01f * 0.99f); // never darker than the darkest source texel: no ring around the bright one
+			// never darker than the darkest source texel: no ring around the bright one
+			REQUIRE(value >= 0.01f * 0.99f);
 			REQUIRE(value <= SUN * 1.01f);
 		}
 	}

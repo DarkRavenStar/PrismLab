@@ -102,8 +102,7 @@ namespace core
 		const u64 count = static_cast<u64>(slotCount) * SCRATCH_ARENAS_PER_THREAD;
 		scratch.m_Allocator = tables;
 		scratch.m_Arenas = static_cast<Arena*>(Allocate(tables, sizeof(Arena) * count, alignof(Arena)));
-		scratch.m_SlotOwners = static_cast<ScratchSlotOwner*>
-		(
+		scratch.m_SlotOwners = static_cast<ScratchSlotOwner*>(
 			Allocate(tables, sizeof(ScratchSlotOwner) * slotCount, alignof(ScratchSlotOwner))
 		);
 		if (!scratch.m_Arenas || !scratch.m_SlotOwners)
@@ -145,8 +144,7 @@ namespace core
 		{
 			scratch.m_SlotOwners[i].~ScratchSlotOwner();
 		}
-		Free
-		(
+		Free(
 			scratch.m_Allocator,
 			scratch.m_SlotOwners,
 			sizeof(ScratchSlotOwner) * scratch.m_SlotCount,
@@ -162,8 +160,7 @@ namespace core
 		if (scratch.m_SlotOwners != nullptr && threadIndex < scratch.m_SlotCount)
 		{
 			const std::uintptr_t owner = scratch.m_SlotOwners[threadIndex].m_Thread.load(std::memory_order_relaxed);
-			CORE_ASSERT_MESSAGE
-			(
+			CORE_ASSERT_MESSAGE(
 				owner == 0 || owner == CurrentScratchThreadToken(),
 				"two threads use one scratch slot at once: take the slot from jobs::CurrentScratchSlot"
 			);

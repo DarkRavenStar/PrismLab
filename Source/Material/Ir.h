@@ -176,10 +176,7 @@ namespace material
 		std::span<const Vec4> values,
 		core::Array<f32>& block
 	);
-	std::vector<f32> PackParameterBlock(
-		const std::vector<ParameterPlace>& places,
-		const std::vector<Vec4>& values
-	);
+	std::vector<f32> PackParameterBlock(const std::vector<ParameterPlace>& places, const std::vector<Vec4>& values);
 
 	u32 Argument(const Ir& ir, u32 value, u32 index);
 	u32 ComponentCount(ValueType type); // F1..F4 -> 1..4, SURFACE -> 0
@@ -187,7 +184,8 @@ namespace material
 	const char* ValueTypeName(ValueType type);
 
 	// Appends one instruction; returns its value id.
-	u32 AppendInstruction(
+	u32 AppendInstruction
+	(
 		Ir& ir,
 		Op op,
 		ValueType type,
@@ -195,7 +193,8 @@ namespace material
 		u32 immediate,
 		SourceRef source
 	);
-	u32 EmitArgs(
+	u32 EmitArgs
+	(
 		Ir& ir,
 		Op op,
 		ValueType type,

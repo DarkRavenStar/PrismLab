@@ -153,9 +153,9 @@ TEST_CASE("ModelViewerPictureDoubleClickGoesBackToTheFirstView")
 	ImGuiContext* context = CreatePanelContext(panel);
 	panel.m_Orbit =
 	{
-	    .m_Yaw = 2.0f,
-	    .m_Pitch = 1.0f,
-	    .m_DistanceScale = 2.0f,
+		.m_Yaw = 2.0f,
+		.m_Pitch = 1.0f,
+		.m_DistanceScale = 2.0f,
 	};
 	MoveTo(panel, PICTURE_X, PICTURE_Y);
 	DrawFrame(panel);
@@ -181,10 +181,10 @@ TEST_CASE("APreviewDoubleClickGoesBackToTheRestingView")
 	view.m_Yaw = 1.0f;
 	view.m_Camera =
 	{
-	    .m_Pitch = 0.2f,
-	    .m_DistanceScale = 1.5f,
-	    .m_PanRight = 0.1f,
-	    .m_PanUp = 0.1f,
+		.m_Pitch = 0.2f,
+		.m_DistanceScale = 1.5f,
+		.m_PanRight = 0.1f,
+		.m_PanUp = 0.1f,
 	};
 	editor::ViewportInput input;
 	input.m_IsHovered = true;

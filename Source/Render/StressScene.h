@@ -24,8 +24,8 @@ namespace render
 		u32 m_MaterialVariantCount = 32;
 		META_PROPERTY(tooltip = "Seed of the deterministic placement")
 		u32 m_Seed = 1;
-		META_PROPERTY(min = 0.5f, max = 100.0f, tooltip = "Lattice spacing in world units")
-		f32 m_Spacing = 2.0f;  // lattice spacing in world units
+		// lattice spacing in world units
+		META_PROPERTY(min = 0.5f, max = 100.0f, tooltip = "Lattice spacing in world units") f32 m_Spacing = 2.0f;
 	};
 
 	struct StressInstance

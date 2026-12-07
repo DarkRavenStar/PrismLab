@@ -47,7 +47,8 @@ namespace ui
 
 	// stb_truetype (public domain, ThirdParty/stb_truetype): TrueType and basic CFF outlines.
 	// Its memory comes from `allocator`, like ReadKerningWithStb.
-	bool LoadFontWithStb(
+	bool LoadFontWithStb
+	(
 		const void* fontData,
 		size_t fontSize,
 		const FontSettings& settings,
@@ -58,7 +59,8 @@ namespace ui
 	// FreeType (FTL, ThirdParty/freetype): TrueType and CFF outlines. The library object is created with `allocator` as its memory
 	// (FT_New_Library with an FT_Memory that calls core::AllocateUnsized and friends) and released before the call returns. FreeType
 	// objects are not thread-safe, so this runs on the calling thread.
-	bool LoadFontWithFreeType(
+	bool LoadFontWithFreeType
+	(
 		const void* fontData,
 		size_t fontSize,
 		const FontSettings& settings,

@@ -70,11 +70,7 @@ namespace editor
 		return platform::WriteFileAtomically(path, bytes) == platform::PlatformStatus::OK;
 	}
 
-	SettingsLoadStatus LoadSettingsFile(
-		const reflect::Registry& registry,
-		const char* path,
-		UserSettings& settings
-	)
+	SettingsLoadStatus LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings)
 	{
 		std::string text;
 		const platform::PlatformStatus status = platform::ReadWholeFile(path, text);

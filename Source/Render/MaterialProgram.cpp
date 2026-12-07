@@ -219,8 +219,7 @@ float4 prism_texture(uint slot, float2 uv)
 		)
 		{
 			// The blob is already for this device's backend (TargetFor), so it goes into both slots; CreateShader picks one.
-			return CreateShader
-			(
+			return CreateShader(
 				device,
 				{ .m_DebugName = name,
 				  .m_Stage = stage,
@@ -337,8 +336,7 @@ float4 prism_texture(uint slot, float2 uv)
 		if (core::IsNullHandle(program.m_WhiteTexture))
 		{
 			// Empty texture slots read white; the pixel shaders always have all slots bound.
-			program.m_WhiteTexture = CreateTexture
-			(
+			program.m_WhiteTexture = CreateTexture(
 				device,
 				{
 					.m_DebugName = "MaterialWhite",
@@ -614,8 +612,7 @@ float4 prism_texture(uint slot, float2 uv)
 			return false;
 		}
 		Device& device = *program.m_Device;
-		const TextureHandle target = CreateTexture
-		(
+		const TextureHandle target = CreateTexture(
 			device,
 			{
 				.m_DebugName = "SurfaceDump",
@@ -653,8 +650,7 @@ float4 prism_texture(uint slot, float2 uv)
 				break;
 			}
 			BindGraphicsPipeline(device, program.m_Pipelines.m_DumpPipeline);
-			PushFragmentUniforms
-			(
+			PushFragmentUniforms(
 				device,
 				0,
 				program.m_Compile.m_Parameters.data(),

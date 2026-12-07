@@ -61,8 +61,7 @@ namespace
 		static const char* const SEVERITY_NAMES[] = { "info", "warning", "error" };
 		for (const material::Message& message : report.m_Messages)
 		{
-			std::fprintf
-			(
+			std::fprintf(
 				stderr,
 				"%s: %s\n",
 				SEVERITY_NAMES[static_cast<unsigned>(message.m_Severity)],
@@ -88,8 +87,7 @@ namespace
 			// Without this message the user would read "compile: failed (see messages above)" and find none.
 			if (failedLink != material::NO_FAILED_LINK)
 			{
-				std::fprintf
-				(
+				std::fprintf(
 					stderr,
 					"error: link %u of the material cannot be built: %s\n",
 					failedLink,
@@ -112,8 +110,7 @@ namespace
 		}
 		for (const material::Diagnostic& diagnostic : diagnostics)
 		{
-			std::fprintf
-			(
+			std::fprintf(
 				stderr,
 				"compile: %s: %s\n",
 				material::DiagnosticCodeName(diagnostic.m_Code),
@@ -212,8 +209,8 @@ namespace
 		reflect::Registry registry = reflect::MakeRegistry();
 		std::string errors;
 		scene::RegisterSceneReflection(registry);
-		if (!cli::RegisterCliReflection(registry) || !material::RegisterNodeRecords(registry)
-			|| !render::RegisterRenderReflection(registry) || !reflect::FinalizeRegistry(registry, &errors))
+		if (!cli::RegisterCliReflection(registry) || !material::RegisterNodeRecords(registry) ||
+			!render::RegisterRenderReflection(registry) || !reflect::FinalizeRegistry(registry, &errors))
 		{
 			std::fprintf(stderr, "error: reflection registry: %s\n", errors.c_str());
 			return EXIT_FAILED;
@@ -239,7 +236,10 @@ namespace
 			std::fprintf(stderr, "error: reflection registry: %s\n", errors.c_str());
 			return EXIT_FAILED;
 		}
-		const reflect::CommandLineTarget targets[] = { { "cli", "cli::CliOptions", &storage } };
+		const reflect::CommandLineTarget targets[] =
+		{
+			{ "cli", "cli::CliOptions", &storage },
+		};
 		const reflect::CommandLineAlias aliases[] =
 		{
 			{ "version", "cli.shows-version" },   { "import-mtlx", "cli.import-mtlx" },

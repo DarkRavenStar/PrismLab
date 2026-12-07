@@ -271,8 +271,7 @@ namespace material
 		};
 		if (first.m_Nodes.size() != second.m_Nodes.size())
 		{
-			return fail
-			(
+			return fail(
 				"node count " + std::to_string(first.m_Nodes.size()) + " vs " + std::to_string(second.m_Nodes.size())
 			);
 		}
@@ -286,8 +285,7 @@ namespace material
 		auto sortedLinks = [](const MaterialDescription& description)
 		{
 			std::vector<DescriptionLink> links = description.m_Links;
-			std::sort
-			(
+			std::sort(
 				links.begin(),
 				links.end(),
 				[](const DescriptionLink& a, const DescriptionLink& b)
@@ -309,8 +307,7 @@ namespace material
 			if (std::tie(linksA[i].m_ToNode, linksA[i].m_ToInput, linksA[i].m_FromNode, linksA[i].m_FromOutput) !=
 				std::tie(linksB[i].m_ToNode, linksB[i].m_ToInput, linksB[i].m_FromNode, linksB[i].m_FromOutput))
 			{
-				return fail
-				(
+				return fail(
 					"link into node " + std::to_string(linksA[i].m_ToNode) + " input " +
 					std::to_string(linksA[i].m_ToInput) + " differs"
 				);
@@ -326,8 +323,7 @@ namespace material
 				{
 					continue;
 				}
-				const bool isLinked = std::any_of
-				(
+				const bool isLinked = std::any_of(
 					linksA.begin(),
 					linksA.end(),
 					[&](const DescriptionLink& link)
@@ -347,8 +343,7 @@ namespace material
 				{
 					if (std::fabs(componentsA[c] - componentsB[c]) > tolerance)
 					{
-						return fail
-						(
+						return fail(
 							"value of node " + std::to_string(node) + " input " + std::to_string(input) + " differs"
 						);
 					}
@@ -384,8 +379,7 @@ namespace material
 				const graph::SocketHandle socket = graph::FindSocket(graph, handle, graph::Direction::INPUT, input);
 				if (socket.m_Index < defaults.m_IsSet.size() && defaults.m_IsSet[socket.m_Index])
 				{
-					description.m_Values.push_back
-					(
+					description.m_Values.push_back(
 						{ indexBySlot[handle.m_Index], input, defaults.m_Value[socket.m_Index] }
 					);
 				}
@@ -443,8 +437,7 @@ namespace material
 			graph::Error error = graph::Error::INVALID_ARGUMENT; // a node index outside the description
 			if (link.m_FromNode < handles.size() && link.m_ToNode < handles.size())
 			{
-				error = graph::AddLink
-				(
+				error = graph::AddLink(
 					graph,
 					graph::FindSocket(graph, handles[link.m_FromNode], graph::Direction::OUTPUT, link.m_FromOutput),
 					graph::FindSocket(graph, handles[link.m_ToNode], graph::Direction::INPUT, link.m_ToInput),
@@ -468,8 +461,7 @@ namespace material
 			{
 				return graph::Error::INVALID_ARGUMENT;
 			}
-			SetDefault
-			(
+			SetDefault(
 				defaults,
 				graph::FindSocket(graph, handles[value.m_Node], graph::Direction::INPUT, value.m_Input),
 				value.m_Value
@@ -505,10 +497,26 @@ namespace material
 		{ { 0, 0, 1, 0 }, { 1, 0, 4, 1 }, { 2, 0, 4, 2 }, { 3, 0, 6, 1 },
 								{ 4, 0, 6, 0 }, { 5, 0, 6, 2 }, { 6, 0, 7, 0 } };
 		description.m_Values =
-		{ { 1, 1, { 6.0f, 0, 0, 0 } },
-								 { 2, 0, { 0.851f, 0.451f, 0.227f, 1.0f } },
-								 { 4, 0, { 0.35f, 0, 0, 0 } },
-								 { 5, 0, { 0.35f, 0, 0, 0 } } };
+		{ {
+									 1,
+									 1,
+									 { 6.0f, 0, 0, 0 },
+								 },
+								 {
+									 2,
+									 0,
+									 { 0.851f, 0.451f, 0.227f, 1.0f },
+								 },
+								 {
+									 4,
+									 0,
+									 { 0.35f, 0, 0, 0 },
+								 },
+								 {
+									 5,
+									 0,
+									 { 0.35f, 0, 0, 0 },
+								 } };
 		return description;
 	}
 } // namespace material

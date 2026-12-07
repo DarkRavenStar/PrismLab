@@ -154,8 +154,7 @@ namespace
 		if (coreMask != 0)
 		{
 			std::vector<ULONG> cpuSetIds;
-			VisitCpuSets
-			(
+			VisitCpuSets(
 				[&](const SYSTEM_CPU_SET_INFORMATION& entry)
 				{
 					if ((coreMask & GetCoreBit(entry.CpuSet.LogicalProcessorIndex)) != 0)
@@ -176,8 +175,7 @@ namespace
 	platform::PlatformStatus QueryTopologyWindows(platform::CpuTopology& topology)
 	{
 		std::vector<platform::CpuCoreScore> scores;
-		const bool didQuery = VisitCpuSets
-		(
+		const bool didQuery = VisitCpuSets(
 			[&](const SYSTEM_CPU_SET_INFORMATION& entry)
 			{
 				scores.push_back({ .m_CoreIndex = entry.CpuSet.LogicalProcessorIndex,
@@ -446,8 +444,7 @@ namespace platform
 #if PLATFORM_IS_WINDOWS
 		// Looked up by name: the function is newer than some SDK headers (MinGW) and than Windows 10 before 1607.
 		using SetThreadDescriptionFunction = HRESULT(WINAPI*)(HANDLE, PCWSTR);
-		static const SetThreadDescriptionFunction setThreadDescription = reinterpret_cast<SetThreadDescriptionFunction>
-		(
+		static const SetThreadDescriptionFunction setThreadDescription = reinterpret_cast<SetThreadDescriptionFunction>(
 			reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription"))
 		);
 		if (setThreadDescription == nullptr)
@@ -560,8 +557,7 @@ namespace platform
 				APerformanceHint_closeSession(static_cast<APerformanceHintSession*>(context.m_PerformanceHintSession));
 				context.m_PerformanceHintSession = nullptr;
 			}
-			APerformanceHintSession* session = APerformanceHint_createSession
-			(
+			APerformanceHintSession* session = APerformanceHint_createSession(
 				static_cast<APerformanceHintManager*>(context.m_PerformanceHintManager),
 				ids,
 				count,
@@ -589,8 +585,7 @@ namespace platform
 			}
 			// pid_t is int on Android, so the i32 ids are passed as they are.
 			static_assert(sizeof(pid_t) == sizeof(i32));
-			const int result = APerformanceHint_setThreads
-			(
+			const int result = APerformanceHint_setThreads(
 				static_cast<APerformanceHintSession*>(context.m_PerformanceHintSession),
 				reinterpret_cast<const pid_t*>(ids),
 				count
@@ -612,8 +607,7 @@ namespace platform
 		}
 		if (__builtin_available(android 33, *))
 		{
-			const int result = APerformanceHint_reportActualWorkDuration
-			(
+			const int result = APerformanceHint_reportActualWorkDuration(
 				static_cast<APerformanceHintSession*>(context.m_PerformanceHintSession),
 				actualFrameNanoseconds
 			);
@@ -630,8 +624,7 @@ namespace platform
 		}
 		if (__builtin_available(android 35, *))
 		{
-			const int result = APerformanceHint_setPreferPowerEfficiency
-			(
+			const int result = APerformanceHint_setPreferPowerEfficiency(
 				static_cast<APerformanceHintSession*>(context.m_PerformanceHintSession),
 				preferPowerEfficiency
 			);

@@ -32,8 +32,7 @@ namespace render
 			const u32 half = mantissa >> shift;
 			const u32 remainder = mantissa & ((1u << shift) - 1u);
 			const u32 halfway = 1u << (shift - 1u);
-			return static_cast<u16>
-			(
+			return static_cast<u16>(
 				sign | (half + ((remainder > halfway || (remainder == halfway && (half & 1u))) ? 1u : 0u))
 			);
 		}

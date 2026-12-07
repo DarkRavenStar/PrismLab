@@ -236,7 +236,7 @@ namespace reflect
 		}
 	} // namespace
 
-// ---------------------------------------------------------------- writer
+	// ---------------------------------------------------------------- writer
 
 	static void WriteJsonString(JsonWriter& writer, std::string_view value);
 	static void WriteJsonField(JsonWriter& writer, const void* object, const FieldInfo& field);
@@ -469,7 +469,7 @@ namespace reflect
 		WriteJsonValue(writer, object, type);
 	}
 
-// ---------------------------------------------------------------- reader
+	// ---------------------------------------------------------------- reader
 
 	static bool ReadJsonF64(JsonReader& reader, f64& value);
 	static bool ReadJsonField(JsonReader& reader, void* object, const FieldInfo& field);
@@ -520,10 +520,10 @@ namespace reflect
 		value.clear();
 		while (true)
 		{
-        // Copy the run up to the next quote, backslash or control character in one append.
+			// Copy the run up to the next quote, backslash or control character in one append.
 			size_t runEnd = r.m_Position;
 			while (runEnd < r.m_Text.size() && r.m_Text[runEnd] != '"' && r.m_Text[runEnd] != '\\' &&
-				static_cast<unsigned char>(r.m_Text[runEnd]) >= FIRST_UNESCAPED_CHARACTER)
+				   static_cast<unsigned char>(r.m_Text[runEnd]) >= FIRST_UNESCAPED_CHARACTER)
 			{
 				++runEnd;
 			}
@@ -632,8 +632,7 @@ namespace reflect
 		const auto result = std::from_chars(span.data(), span.data() + span.size(), value);
 		if (result.ec != std::errc() || result.ptr != span.data() + span.size() || span.empty())
 		{
-			return Fail
-			(
+			return Fail(
 				r,
 				result.ec == std::errc::result_out_of_range ? "integer out of range" : "expected an integer"
 			);
@@ -649,8 +648,7 @@ namespace reflect
 		const auto result = std::from_chars(span.data(), span.data() + span.size(), value);
 		if (result.ec != std::errc() || result.ptr != span.data() + span.size() || span.empty())
 		{
-			return Fail
-			(
+			return Fail(
 				r,
 				result.ec == std::errc::result_out_of_range ? "integer out of range" : "expected an unsigned integer"
 			);
@@ -866,7 +864,7 @@ namespace reflect
 				}
 				const FieldInfo* field = FindField(type, r.m_KeyBuffer);
 				isOk = (!field || (field->m_Flags & field_flags::TRANSIENT)) ? SkipJsonValue(r)
-																	 : ReadJsonField(r, value, *field);
+																			 : ReadJsonField(r, value, *field);
 			}
 			isOk = isOk && !r.m_Error;
 			--r.m_Depth;
@@ -907,11 +905,8 @@ namespace reflect
 			}
 			if (field.m_Container == ContainerType::VECTOR)
 			{
-				field.m_VectorOperations->m_Resize
-				(
-					base,
-					index + 1
-				); // geometric growth inside std::vector keeps this amortised
+				// geometric growth inside std::vector keeps this amortised
+				field.m_VectorOperations->m_Resize(base, index + 1);
 				char* data = static_cast<char*>(field.m_VectorOperations->m_Data(base));
 				if (!ReadJsonValue(r, data + index * field.m_ElementSize, *field.m_Type))
 				{

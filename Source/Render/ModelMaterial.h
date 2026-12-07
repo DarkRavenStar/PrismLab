@@ -51,8 +51,7 @@ namespace render
 		SamplerFilter m_MagFilter = SamplerFilter::LINEAR;
 		SamplerFilter m_MinFilter = SamplerFilter::LINEAR;
 		SamplerFilter m_MipFilter = SamplerFilter::LINEAR;
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			tooltip = "false: the sampler never reads below mip level 0 (glTF NEAREST / LINEAR minification filters)"
 		)
 		bool m_UsesMips = true;
@@ -96,8 +95,7 @@ namespace render
 		AlphaMode m_AlphaMode = AlphaMode::OPAQUE_SURFACE;
 		bool m_IsDoubleSided = false;
 
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			min = 1.0f,
 			max = 3.0f,
 			tooltip = "KHR_materials_ior: index of refraction, sets the reflectance of non-metals"
@@ -111,26 +109,29 @@ namespace render
 		META_PROPERTY(min = 0.0f, max = 1.0f, tooltip = "Roughness of the clearcoat layer")
 		f32 m_ClearcoatRoughness = 0.0f;
 		f32 m_ClearcoatNormalScale = 1.0f;
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			min = 0.0f,
 			max = 1.0f,
-			tooltip = "KHR_materials_transmission: share of the light that passes through the surface instead of being diffused"
+			tooltip =
+				"KHR_materials_transmission: share of the light that passes through the surface instead of being diffused"
 		)
 		f32 m_TransmissionFactor = 0.0f;
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			min = 0.0f,
-			tooltip = "KHR_materials_volume: thickness of the volume behind the surface, in model units (0 = a thin surface)"
+			tooltip =
+				"KHR_materials_volume: thickness of the volume behind the surface, in model units (0 = a thin surface)"
 		)
 		f32 m_ThicknessFactor = 0.0f;
-		META_PROPERTY
-		(
+		META_PROPERTY(
 			min = 0.0f,
-			tooltip = "KHR_materials_volume: distance at which light passing through is tinted by the attenuation colour"
+			tooltip =
+				"KHR_materials_volume: distance at which light passing through is tinted by the attenuation colour"
 		)
 		f32 m_AttenuationDistance = NO_ATTENUATION_DISTANCE;
-		f32 m_AttenuationColor[3] = { 1.0f, 1.0f, 1.0f }; // KHR_materials_volume: colour light has after attenuationDistance
+		f32 m_AttenuationColor[3] =
+		{ 1.0f,
+									  1.0f,
+									  1.0f }; // KHR_materials_volume: colour light has after attenuationDistance
 
 		ModelTextureSlot m_BaseColorTexture; // sRGB
 		ModelTextureSlot m_MetallicRoughnessTexture; // green = roughness, blue = metallic

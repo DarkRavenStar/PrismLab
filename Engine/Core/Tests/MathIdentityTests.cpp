@@ -15,8 +15,8 @@ using namespace core;
 namespace
 {
 	constexpr u32 ROUNDS = 300;
-	constexpr f32 IDENTITY_TOLERANCE =
-		2e-4f; // M * Inverse(M) entries: conditioning of the random matrices below keeps this safe
+	// M * Inverse(M) entries: conditioning of the random matrices below keeps this safe
+	constexpr f32 IDENTITY_TOLERANCE = 2e-4f;
 	constexpr f32 ROTATION_TOLERANCE = 2e-5f; // relative: a rotation matrix of unit quaternion, a few ULP per element
 	constexpr f32 CORNER_TOLERANCE = 5e-3f; // frustum corners are up to ~50 units away and come from a float inverse
 
@@ -106,8 +106,7 @@ TEST_CASE("InverseOfProjectionTimesProjectionIsIdentity")
 	RandomSource random;
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Mat4 projection = Perspective
-		(
+		const Mat4 projection = Perspective(
 			random.Range(0.4f, 2.0f),
 			random.Range(0.5f, 2.5f),
 			random.Range(0.1f, 1.0f),
@@ -281,8 +280,7 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 		{
 			continue; // looking nearly straight up or down: the look-at basis is poorly conditioned
 		}
-		const Mat4 viewProjection = Multiply
-		(
+		const Mat4 viewProjection = Multiply(
 			Perspective(random.Range(0.5f, 1.8f), random.Range(0.7f, 2.0f), 0.5f, 50.0f),
 			LookAt(eye, target, up)
 		);

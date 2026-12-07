@@ -99,7 +99,8 @@ namespace material
 	// Reads a MaterialX document. False with an ERROR message when the text is not XML, is not a MaterialX document, has no
 	// material of the requested name, or no surface shader could be mapped into the material's output. On success
 	// `description` is the graph and `report` lists what was approximated or skipped.
-	bool ImportMaterialX(
+	bool ImportMaterialX
+	(
 		std::string_view text,
 		const NodeCatalog& catalogue,
 		const ImportOptions& options,
@@ -113,7 +114,8 @@ namespace material
 	// True when both describe the same graph: same node kinds in the same order, same links, same effective values in every
 	// unlinked input (positions are ignored, values compare the components that matter for the socket type, within `tolerance`).
 	// On a difference `difference` (optional) names the first one.
-	bool AreEquivalent(
+	bool AreEquivalent
+	(
 		const MaterialDescription& first,
 		const MaterialDescription& second,
 		const NodeCatalog& catalogue,
@@ -155,7 +157,8 @@ namespace material
 	// (INVALID_ARGUMENT or the graph's own error) and never an out-of-range read. `failedLink`, when given, receives the index
 	// of the link that failed, or NO_FAILED_LINK when the failure was not a link (a node, a value, or success).
 	constexpr u32 NO_FAILED_LINK = 0xffffffffu;
-	graph::Error BuildGraph(
+	graph::Error BuildGraph
+	(
 		const MaterialDescription& description,
 		const NodeCatalog& catalogue,
 		graph::Graph& graph,

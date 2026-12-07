@@ -30,7 +30,8 @@ namespace core
 		ListSpan(std::initializer_list<T> list)
 			: m_Data(list.begin())
 			, m_Count(static_cast<u32>(list.size()))
-		{}
+		{
+		}
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic pop
 #endif
@@ -38,13 +39,15 @@ namespace core
 		ListSpan(std::span<const T> span)
 			: m_Data(span.data())
 			, m_Count(static_cast<u32>(span.size()))
-		{}
+		{
+		}
 
 		template <std::size_t Count>
 		ListSpan(const T (&array)[Count])
 			: m_Data(array)
 			, m_Count(static_cast<u32>(Count))
-		{}
+		{
+		}
 
 		const T* begin() const
 		{

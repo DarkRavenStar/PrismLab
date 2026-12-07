@@ -25,11 +25,11 @@ namespace ui
 	{
 		const MsdfAtlas* m_Atlas = nullptr;
 		ImTextureID m_AtlasTexture = 0;
-		ImDrawCallback m_BeginCallback =
-			nullptr; // switch to the MSDF shader; receives this backend as UserCallbackData
+		// switch to the MSDF shader; receives this backend as UserCallbackData
+		ImDrawCallback m_BeginCallback = nullptr;
 		ImDrawCallback m_EndCallback = nullptr; // back to the default shader
-		void* m_HostData =
-			nullptr; // the host's own state for its callbacks (they get this backend as UserCallbackData)
+		// the host's own state for its callbacks (they get this backend as UserCallbackData)
+		void* m_HostData = nullptr;
 		TextStyle m_Style; // outline and shadow of everything drawn through this backend (the host's callback reads it)
 		mutable std::vector<TextVertex>
 			m_Scratch; // reused vertex storage, so drawing a string allocates nothing once warm
@@ -42,7 +42,8 @@ namespace ui
 	f32 MsdfTextWidth(const MsdfTextBackend& backend, f32 lineHeight, const char* text);
 
 	// Draws `text` with its top-left at `position` like ImDrawList::AddText. `clip` (optional, x0 y0 x1 y1) cuts glyphs at that rectangle.
-	void AddMsdfText(
+	void AddMsdfText
+	(
 		ImDrawList* drawList,
 		const MsdfTextBackend& backend,
 		f32 lineHeight,

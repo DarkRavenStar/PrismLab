@@ -23,7 +23,14 @@ namespace render
 	// height, on the renderer's own SDL_GPUDevice): no copy. Keeps `texture` when it already wraps that GPU texture at that size,
 	// else destroys it and wraps anew. False (and `texture` nullptr) when SDL refuses or an argument is missing.
 	// The wrapper does not own the GPU texture: destroy the wrapper (SDL_DestroyTexture) before the GPU texture goes.
-	bool WrapSdlGpuTexture(SDL_Renderer* renderer, SDL_Texture*& texture, SDL_GPUTexture* gpuTexture, u32 width, u32 height);
+	bool WrapSdlGpuTexture
+	(
+		SDL_Renderer* renderer,
+		SDL_Texture*& texture,
+		SDL_GPUTexture* gpuTexture,
+		u32 width,
+		u32 height
+	);
 
 	// The SDL_GPUDevice of `renderer` when it is SDL's "gpu" renderer; nullptr for any other renderer (software, direct3d11,
 	// opengl, ...) or none.

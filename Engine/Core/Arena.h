@@ -89,7 +89,8 @@ namespace core
 		explicit ArenaScope(Arena& arena)
 			: m_Arena(&arena)
 			, m_Mark(arena.m_UsedSize)
-		{}
+		{
+		}
 		~ArenaScope()
 		{
 			RewindArena(*m_Arena, m_Mark);

@@ -69,7 +69,8 @@ namespace material
 	};
 
 	// Returns false when there are errors (each one a Diagnostic with node and slot); `ir` is then incomplete.
-	bool Lower(
+	bool Lower
+	(
 		graph::Graph& graph,
 		const NodeCatalog& catalogue,
 		const SocketDefaults& defaults,
@@ -137,8 +138,8 @@ namespace material
 		Vec4 m_Normal; // xyz, normalised
 		Vec4 m_Position; // xyz
 		Vec4 m_ViewDirection; // xyz, normalised
-		const Rgba8Image* m_Textures =
-			nullptr; // TEXTURE_SLOT_COUNT entries bound to the slots; nullptr = every slot white
+		// TEXTURE_SLOT_COUNT entries bound to the slots; nullptr = every slot white
+		const Rgba8Image* m_Textures = nullptr;
 	};
 
 	struct MaterialSurface
@@ -154,7 +155,8 @@ namespace material
 
 	// Evaluates every instruction (values[i] = value i, also for the term inspector) and fills `surface` from OUTPUT.
 	// `params` overrides ir.m_Parameters when not empty (the live constant buffer).
-	void Interpret(
+	void Interpret
+	(
 		const Ir& ir,
 		const MaterialInputs& inputs,
 		const std::vector<Vec4>& parameters,

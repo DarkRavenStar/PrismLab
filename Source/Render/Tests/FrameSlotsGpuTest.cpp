@@ -58,8 +58,7 @@ namespace
 		}
 
 		constexpr u32 BUFFER_BYTES = 16;
-		const BufferDesc desc
-		{
+		const BufferDesc desc{
 			.m_DebugName = "deferred destroy",
 			.m_Size = BUFFER_BYTES,
 			.m_Usage = BUFFER_USAGE_STORAGE_READ,
@@ -128,8 +127,7 @@ namespace
 		const vulkan::VulkanFrameSlot& second = vk.m_FrameSlots[1];
 		const VkCommandPool firstPool = first.m_GraphicsCommands.m_Pool;
 		const VkCommandPool secondPool = second.m_GraphicsCommands.m_Pool;
-		Check
-		(
+		Check(
 			firstPool != VK_NULL_HANDLE && secondPool != VK_NULL_HANDLE && firstPool != secondPool,
 			"each slot has its own graphics command pool"
 		);
@@ -137,15 +135,13 @@ namespace
 		{
 			const VkCommandPool firstCompute = first.m_ComputeCommands.m_Pool;
 			const VkCommandPool secondCompute = second.m_ComputeCommands.m_Pool;
-			Check
-			(
+			Check(
 				firstCompute != VK_NULL_HANDLE && secondCompute != VK_NULL_HANDLE && firstCompute != secondCompute,
 				"each slot has its own compute command pool"
 			);
 		}
 
-		Check
-		(
+		Check(
 			!first.m_FramePools.empty() && !second.m_FramePools.empty() &&
 				first.m_FramePools.front() != second.m_FramePools.front(),
 			"each slot has its own frame descriptor pools"
@@ -162,8 +158,7 @@ namespace
 		}
 
 		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		const BufferHandle buffer = CreateBuffer
-		(
+		const BufferHandle buffer = CreateBuffer(
 			device,
 			{
 				.m_DebugName = "frame slot upload",
@@ -191,8 +186,7 @@ namespace
 		// Frame 2, slot 1.
 		Check(BeginFrameWithUpload(device, buffer, data), "frame 2 begins");
 		Check(vk.m_CommandBuffer != firstCommandBuffer, "frame 2 records into another command buffer than frame 1");
-		Check
-		(
+		Check(
 			firstUsedBuffers > 0 && vk.m_FrameSlots[0].m_GraphicsCommands.m_UsedCommandBuffers == firstUsedBuffers,
 			"frame 2 does not reset the command pool of frame 1"
 		);

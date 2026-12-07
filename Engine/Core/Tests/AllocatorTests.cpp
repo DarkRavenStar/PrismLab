@@ -134,7 +134,8 @@ TEST_CASE("CreateAndDestroyRunConstructors")
 		Counted(int* destroyed, int value)
 			: m_Destroyed(destroyed)
 			, m_Value(value)
-		{}
+		{
+		}
 		~Counted()
 		{
 			++*m_Destroyed;
@@ -354,10 +355,8 @@ TEST_CASE("TrackingAllocatorCountsPeakLeaksAndGuards")
 	AllocationStats stats = GetAllocationStats(tracker);
 	CHECK(stats.m_LiveCount == 2);
 	CHECK(stats.m_LiveBytes == 300);
-	CHECK
-	(
-		stats.m_PeakBytes == 312
-	); // CheckAlignments held 13 blocks of 24 bytes at once; the two blocks above peak at 300
+	// CheckAlignments held 13 blocks of 24 bytes at once; the two blocks above peak at 300
+	CHECK(stats.m_PeakBytes == 312);
 	Free(allocator, a, 100, 8);
 	CHECK(GetAllocationStats(tracker).m_LiveBytes == 200);
 	CHECK(GetAllocationStats(tracker).m_PeakBytes == 312);
@@ -419,8 +418,7 @@ TEST_CASE("TrackingAllocatorStatsBelongToOneMoment")
 	AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_IsThreadSafe = true };
 	const Allocator allocator = TrackingAllocator(tracker);
 	std::atomic<bool> isDone{ false };
-	std::thread writer
-	(
+	std::thread writer(
 		[&]
 		{
 			for (u32 round = 0; round < ROUND_COUNT; ++round)
@@ -467,7 +465,8 @@ TEST_CASE("OpenScratchScopesAreCountedInEveryBuild")
 {
 	ScratchArenas scratch;
 	REQUIRE(CreateScratchArenas(scratch, HeapAllocator(), 3, 64ull << 20));
-	const MemoryContext memory = {
+	const MemoryContext memory =
+	{
 		.m_Mode = AllocatorMode::PASSED,
 		.m_Persistent = HeapAllocator(),
 		.m_Scratch = &scratch,
@@ -578,15 +577,18 @@ TEST_CASE("SetCountTakesAFillValueThatLivesInTheArray")
 	// Never resizes in place and overwrites every freed block, so a reference into the old block reads the pattern.
 	const AllocatorFunctions overwritingFunctions =
 	{
-		.m_Allocate = [](void*, u64 size, u64 alignment)
+		.m_Allocate =
+			[](void*, u64 size, u64 alignment)
 		{
 			return Allocate(CrtHeapAllocator(), size, alignment);
 		},
-		.m_Resize = [](void*, void*, u64, u64, u64)
+		.m_Resize =
+			[](void*, void*, u64, u64, u64)
 		{
 			return false;
 		},
-		.m_Free = [](void*, void* memory, u64 size, u64 alignment)
+		.m_Free =
+			[](void*, void* memory, u64 size, u64 alignment)
 		{
 			std::memset(memory, 0xdd, static_cast<size_t>(size));
 			Free(CrtHeapAllocator(), memory, size, alignment);
@@ -642,8 +644,7 @@ TEST_CASE("StdAllocatorDrivesStdContainers")
 {
 	Arena arena = CreateArena(HeapAllocator(), 1 << 20);
 	{
-		StdUnorderedMap<u64, u32> seen
-		(
+		StdUnorderedMap<u64, u32> seen(
 			16,
 			std::hash<u64>{},
 			std::equal_to<u64>{},
@@ -894,10 +895,8 @@ TEST_CASE("MimallocScratchScopeFreesEverythingAtTheEnd")
 		}
 		else
 		{
-			CHECK
-			(
-				scratch.m_Heap.m_Heap == nullptr
-			); // falls back to the C runtime heap, so nothing is left unfreed here
+			// falls back to the C runtime heap, so nothing is left unfreed here
+			CHECK(scratch.m_Heap.m_Heap == nullptr);
 			CHECK(scratch.m_Allocator.m_Functions == CrtHeapAllocator().m_Functions);
 		}
 		Array<u32> values(scratch.m_Allocator);

@@ -25,12 +25,10 @@ namespace render
 
 		void UpdateCamera(MaterialPreview& preview)
 		{
-			const CameraPlacement camera =
-				PlacePreviewCamera(PreviewRestingEye(preview.m_Shape), preview.m_Camera);
+			const CameraPlacement camera = PlacePreviewCamera(PreviewRestingEye(preview.m_Shape), preview.m_Camera);
 			const f32 aspect =
 				static_cast<f32>(preview.m_Renderer.m_Width) / static_cast<f32>(preview.m_Renderer.m_Height);
-			const core::Mat4 viewProjection = Multiply
-			(
+			const core::Mat4 viewProjection = Multiply(
 				core::Perspective(PREVIEW_FIELD_OF_VIEW_Y, aspect, PREVIEW_NEAR, PREVIEW_FAR),
 				LookAt(camera.m_Eye, camera.m_Target, { 0.0f, 1.0f, 0.0f })
 			);
@@ -45,8 +43,7 @@ namespace render
 			{
 				RemoveInstance(preview.m_Instances, preview.m_InstanceRow);
 			}
-			preview.m_InstanceRow = AddInstance
-			(
+			preview.m_InstanceRow = AddInstance(
 				preview.m_Instances,
 				preview.m_Meshes,
 				{ .m_Mesh = preview.m_Shapes[static_cast<u32>(preview.m_Shape)],
@@ -118,8 +115,7 @@ namespace render
 	void SetPreviewYaw(MaterialPreview& preview, f32 yaw)
 	{
 		preview.m_Yaw = yaw;
-		SetTransform
-		(
+		SetTransform(
 			preview.m_Instances,
 			preview.m_Meshes,
 			preview.m_InstanceRow,

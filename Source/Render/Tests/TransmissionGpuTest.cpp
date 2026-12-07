@@ -41,9 +41,11 @@ namespace
 	constexpr f32 WALL_HALF_SIZE = 3.0f; // each half is this wide, twice as tall
 	constexpr f32 SPHERE_RADIUS = 0.5f; // MakeMesh(SPHERE) has a diameter of 1
 	constexpr f32 ZOOM = 0.45f; // ViewerCamera::m_DistanceScale: the sphere fills about a third of the picture
-	constexpr f64 MIN_SCENE_DIFFERENCE = 0.01; // share of the pixels: the five glass objects cover a few percent of the picture
+	// share of the pixels: the five glass objects cover a few percent of the picture
+	constexpr f64 MIN_SCENE_DIFFERENCE = 0.01;
 	constexpr int SEPARATION_MARGIN = 15; // channel levels of difference that count as "this colour dominates"
-	std::string g_SaveDirectory; // --save DIR: every picture the test renders is written there as a PNG (for looking at a failure)
+	// --save DIR: every picture the test renders is written there as a PNG (for looking at a failure)
+	std::string g_SaveDirectory;
 	u32 g_SavedCount = 0;
 	u32 g_FailureCount = 0;
 	bool g_HasSkippedSection = false;
@@ -84,7 +86,11 @@ namespace
 		model.m_Name = "transmission probe";
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX });
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 3), .m_Material = NO_INDEX });
-		const f32 wallColors[2][3] = { { 0.9f, 0.1f, 0.1f }, { 0.1f, 0.1f, 0.9f } };
+		const f32 wallColors[2][3] =
+		{
+			{ 0.9f, 0.1f, 0.1f },
+			{ 0.1f, 0.1f, 0.9f },
+		};
 		for (u32 half = 0; half < 2; ++half)
 		{
 			ModelMaterial wall;
@@ -97,11 +103,11 @@ namespace
 			wall.m_Roughness = 0.9f;
 			model.m_Materials.push_back(wall);
 			const f32 x = (half == 0 ? -0.5f : 0.5f) * WALL_HALF_SIZE;
-			model.m_Instances.push_back
-			(
+			model.m_Instances.push_back(
 				{ .m_Primitive = 0,
 				  .m_Material = half,
-				  .m_WorldFromLocal = MakeBox({ x, 0.0f, WALL_DEPTH }, { WALL_HALF_SIZE, WALL_HALF_SIZE * 1.5f, 0.1f }) }
+				  .m_WorldFromLocal =
+					  MakeBox({ x, 0.0f, WALL_DEPTH }, { WALL_HALF_SIZE, WALL_HALF_SIZE * 1.5f, 0.1f }) }
 			);
 		}
 
@@ -118,12 +124,9 @@ namespace
 		}
 
 		model.m_Materials.push_back(sphere);
-		model.m_Instances.push_back
-		(
-			{ .m_Primitive = 1,
-			  .m_Material = 2,
-			  .m_WorldFromLocal = core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f) }
-		);
+		model.m_Instances.push_back({ .m_Primitive = 1,
+									  .m_Material = 2,
+									  .m_WorldFromLocal = core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f) });
 		ComputeModelBounds(model);
 		return model;
 	}
@@ -132,7 +135,12 @@ namespace
 	{
 		if (!g_SaveDirectory.empty())
 		{
-			render::gputest::SavePng(g_SaveDirectory + "/transmission_" + std::to_string(g_SavedCount++) + ".png", pixels, width, height);
+			render::gputest::SavePng(
+				g_SaveDirectory + "/transmission_" + std::to_string(g_SavedCount++) + ".png",
+				pixels,
+				width,
+				height
+			);
 		}
 	}
 
@@ -150,12 +158,14 @@ namespace
 	// against what it refracts, so its disc cannot be found from the picture.
 	Probe LocateSphere(const ModelViewer& viewer, const ViewerCamera& camera)
 	{
-		constexpr f32 FIT_MARGIN = 1.08f; // ModelViewer.cpp FIT_MARGIN: the room a model gets around its bounding sphere
+		// ModelViewer.cpp FIT_MARGIN: the room a model gets around its bounding sphere
+		constexpr f32 FIT_MARGIN = 1.08f;
 		const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);
 		const f32 distance = radius / std::sin(camera.m_FieldOfView * 0.5f) * FIT_MARGIN * camera.m_DistanceScale;
 		const core::Vec3 center = viewer.m_BoundingSphere.m_Center;
 		const f32 depth = center.z + distance; // from the eye to the sphere's centre at the origin
-		const f32 pixelsPerUnit = 0.5f * static_cast<f32>(viewer.m_Height) / (depth * std::tan(camera.m_FieldOfView * 0.5f));
+		const f32 pixelsPerUnit =
+			0.5f * static_cast<f32>(viewer.m_Height) / (depth * std::tan(camera.m_FieldOfView * 0.5f));
 		Probe probe;
 		probe.m_IsFound = true;
 		probe.m_CenterX = 0.5f * static_cast<f32>(viewer.m_Width) - center.x * pixelsPerUnit;
@@ -214,8 +224,7 @@ namespace
 		EnvironmentCube cube;
 		RenderSkyToCube({}, 64, cube);
 		BakedIbl ibl;
-		BuildIbl
-		(
+		BuildIbl(
 			cube,
 			{
 				.m_SpecularSize = 32,
@@ -242,15 +251,20 @@ namespace
 		camera.m_Pitch = 0.0f;
 		camera.m_DistanceScale = ZOOM;
 		const size_t bytes = size_t{ viewer.m_Width } * viewer.m_Height * 4;
-		if (!ViewerSetModel(viewer, MakeProbeModel(glass), &jobSystem) || !ViewerRender(viewer, camera, &pictures.m_With) ||
-			pictures.m_With.size() != bytes)
+		if (!ViewerSetModel(viewer, MakeProbeModel(glass), &jobSystem) ||
+			!ViewerRender(viewer, camera, &pictures.m_With) || pictures.m_With.size() != bytes)
 		{
 			return false;
 		}
 
 		SavePicture(pictures.m_With, viewer.m_Width, viewer.m_Height);
 		pictures.m_Sphere = LocateSphere(viewer, camera);
-		std::printf("  sphere at (%.1f, %.1f) radius %.1f texels\n", pictures.m_Sphere.m_CenterX, pictures.m_Sphere.m_CenterY, pictures.m_Sphere.m_Radius);
+		std::printf(
+			"  sphere at (%.1f, %.1f) radius %.1f texels\n",
+			pictures.m_Sphere.m_CenterX,
+			pictures.m_Sphere.m_CenterY,
+			pictures.m_Sphere.m_Radius
+		);
 		return true;
 	}
 
@@ -293,7 +307,10 @@ namespace
 				thinRight.m_G,
 				thinRight.m_B
 			);
-			Check(IsRedder(thinLeft) && IsBluer(thinRight), "a thin glass sphere shows the red half left and the blue half right");
+			Check(
+				IsRedder(thinLeft) && IsBluer(thinRight),
+				"a thin glass sphere shows the red half left and the blue half right"
+			);
 			const Rgb solidLeft = PixelAt(opaquePictures.m_With, PICTURE_SIZE, opaquePictures.m_Sphere, -0.5f);
 			const Rgb solidRight = PixelAt(opaquePictures.m_With, PICTURE_SIZE, opaquePictures.m_Sphere, 0.5f);
 			std::printf
@@ -327,7 +344,10 @@ namespace
 				right.m_G,
 				right.m_B
 			);
-			Check(IsBluer(thinRight) && IsRedder(right), "a thick sphere bends the ray: the right side reads the red half");
+			Check(
+				IsBluer(thinRight) && IsRedder(right),
+				"a thick sphere bends the ray: the right side reads the red half"
+			);
 		}
 		else
 		{
@@ -344,7 +364,8 @@ namespace
 		tinted.m_AttenuationColor[2] = 0.1f;
 		Pictures clearPictures;
 		Pictures tintedPictures;
-		if (RenderPictures(viewer, clear, jobSystem, clearPictures) && RenderPictures(viewer, tinted, jobSystem, tintedPictures))
+		if (RenderPictures(viewer, clear, jobSystem, clearPictures) &&
+			RenderPictures(viewer, tinted, jobSystem, tintedPictures))
 		{
 			const Rgb plain = PixelAt(clearPictures.m_With, PICTURE_SIZE, clearPictures.m_Sphere, 0.3f);
 			const Rgb absorbed = PixelAt(tintedPictures.m_With, PICTURE_SIZE, tintedPictures.m_Sphere, 0.3f);
@@ -383,8 +404,7 @@ namespace
 				blurred.m_G,
 				blurred.m_B
 			);
-			Check
-			(
+			Check(
 				std::abs(blurred.m_B - blurred.m_R) * 10 < std::abs(sharp.m_B - sharp.m_R) * 7,
 				"a rough sphere blurs the border of the backdrop"
 			);
@@ -423,13 +443,11 @@ namespace
 		}
 
 		const size_t bytes = size_t{ PICTURE_SIZE } * PICTURE_SIZE * 4;
-		Check
-		(
+		Check(
 			ViewerSetModel(viewer, scene, &jobSystem) && ViewerRender(viewer, {}, &glass) && glass.size() == bytes,
 			"the transmission scene renders"
 		);
-		Check
-		(
+		Check(
 			ViewerSetModel(viewer, solidScene, &jobSystem) && ViewerRender(viewer, {}, &solid) && solid.size() == bytes,
 			"the same scene without transmission renders"
 		);
@@ -441,15 +459,14 @@ namespace
 
 		// A resize reallocates every picture-sized transient of the passes (the scene chain and the atlas).
 		std::vector<u8> otherSize;
-		Check
-		(
-			ViewerSetModel(viewer, scene, &jobSystem) && ResizeModelViewer(viewer, OTHER_PICTURE_WIDTH, OTHER_PICTURE_HEIGHT) &&
+		Check(
+			ViewerSetModel(viewer, scene, &jobSystem) &&
+				ResizeModelViewer(viewer, OTHER_PICTURE_WIDTH, OTHER_PICTURE_HEIGHT) &&
 				ViewerRender(viewer, {}, &otherSize) &&
 				otherSize.size() == size_t{ OTHER_PICTURE_WIDTH } * OTHER_PICTURE_HEIGHT * 4,
 			"renders after a resize to a non-square picture"
 		);
-		Check
-		(
+		Check(
 			ResizeModelViewer(viewer, PICTURE_SIZE, PICTURE_SIZE) && ViewerRender(viewer, {}, &glassAgain) &&
 				glassAgain.size() == bytes,
 			"renders after the resize back"

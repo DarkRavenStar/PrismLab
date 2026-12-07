@@ -49,7 +49,8 @@ namespace
 				return;
 			}
 		}
-		Sleep(static_cast<DWORD>(nanoseconds / NANOSECONDS_PER_MILLISECOND)); // coarse fallback; the spin finishes the rest
+		// coarse fallback; the spin finishes the rest
+		Sleep(static_cast<DWORD>(nanoseconds / NANOSECONDS_PER_MILLISECOND));
 	}
 #else
 	u64 SystemNowNanoseconds(void*)
@@ -89,13 +90,13 @@ namespace platform
 	{
 		const bool isHeadroomLow = thermal.m_HeadroomForecast >= config.m_ThermalPolicy.m_HeadroomSoftLimit;
 		const bool isLevelKnown = thermal.m_Level != ThermalLevel::UNKNOWN;
-		const bool isLevelHigh = isLevelKnown &&
+		const bool isLevelHigh =
+			isLevelKnown &&
 			static_cast<u8>(thermal.m_Level) >= static_cast<u8>(config.m_ThrottleLevel);
 		return isHeadroomLow || isLevelHigh || thermal.m_PowerSaver;
 	}
 
-	u64 GetTargetFrameNanoseconds
-	(
+	u64 GetTargetFrameNanoseconds(
 		const FrameLimiterConfig& config,
 		const FrameLimiterState& state,
 		const ThermalState& thermal
@@ -153,7 +154,8 @@ namespace platform
 		if (state.m_NativeTimer == nullptr)
 		{
 			// Null on a Windows older than 10 1803: the sleep then uses Sleep.
-			state.m_NativeTimer = CreateWaitableTimerExW(nullptr, nullptr, HIGH_RESOLUTION_TIMER_FLAG, TIMER_ALL_ACCESS);
+			state.m_NativeTimer =
+				CreateWaitableTimerExW(nullptr, nullptr, HIGH_RESOLUTION_TIMER_FLAG, TIMER_ALL_ACCESS);
 		}
 #else
 		MARK_UNUSED(state);
@@ -173,8 +175,7 @@ namespace platform
 #endif
 	}
 
-	u64 EndFrame
-	(
+	u64 EndFrame(
 		const FrameLimiterConfig& config,
 		FrameLimiterState& state,
 		const FrameClock& clock,

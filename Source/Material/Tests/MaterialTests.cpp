@@ -89,8 +89,7 @@ namespace
 		}
 		void Link(graph::NodeHandle from, u32 outputSlot, graph::NodeHandle to, u32 inputSlot)
 		{
-			m_AllSucceeded &= graph::AddLink
-							  (
+			m_AllSucceeded &= graph::AddLink(
 								  m_Graph,
 								  graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputSlot),
 								  graph::FindSocket(m_Graph, to, graph::Direction::INPUT, inputSlot),
@@ -99,8 +98,7 @@ namespace
 		}
 		void SetInputDefault(graph::NodeHandle node, u32 inputSlot, f32 x, f32 y = 0.0f, f32 z = 0.0f)
 		{
-			SetDefault
-			(
+			SetDefault(
 				m_Defaults,
 				graph::FindSocket(m_Graph, node, graph::Direction::INPUT, inputSlot),
 				{ x, y, z, 0.0f }
@@ -183,8 +181,7 @@ namespace
 		CHECK(surface.m_BaseMetalness == 0.0f);
 		CHECK(IsNearlyEqual(surface.m_SpecularRoughness, 1.0f));
 		CHECK(IsNearlyEqual(surface.m_SpecularIor, 1.5f));
-		CHECK
-		(
+		CHECK(
 			(IsNearlyEqual(surface.m_EmissionColor.x, 0.6f) && IsNearlyEqual(surface.m_EmissionColor.y, 0.8f) &&
 			 surface.m_EmissionColor.z == 0.0f)
 		);
@@ -219,8 +216,7 @@ namespace
 		const bool isUnderCtest = std::getenv("DASHBOARD_TEST_FROM_CTEST") != nullptr;
 		if (std::getenv("MATERIAL_UPDATE_GOLDEN") && isUnderCtest)
 		{
-			std::printf
-			(
+			std::printf(
 				"golden NOT written: MATERIAL_UPDATE_GOLDEN is refused under ctest (run the test executable by hand): %s\n",
 				path.string().c_str()
 			);
@@ -239,7 +235,11 @@ namespace
 			const int closeResult = std::fclose(f);
 			if (written != text.size() || closeResult != 0)
 			{
-				std::printf("golden %s failed: %s\n", written != text.size() ? "write" : "close", path.string().c_str());
+				std::printf(
+					"golden %s failed: %s\n",
+					written != text.size() ? "write" : "close",
+					path.string().c_str()
+				);
 				return false;
 			}
 			std::printf("golden written: %s\n", path.string().c_str());
@@ -247,8 +247,7 @@ namespace
 		}
 		if (!fs::exists(path))
 		{
-			std::printf
-			(
+			std::printf(
 				"golden MISSING: %s (MATERIAL_UPDATE_GOLDEN=1 writes it when run by hand)\n",
 				path.string().c_str()
 			);
@@ -293,8 +292,14 @@ TEST_CASE("CatalogueFromMetaRecords")
 TEST_CASE("CatalogueRejectsBadRecords")
 {
 	// Typed rows: an unknown op or socket type cannot be written (a compile error); what is left are missing ones and shapes.
-	static const SocketRecord untypedInput[] = { { "a", SocketType::COUNT, 0.0f, Attribute::COUNT } };
-	static const SocketRecord floatOutput[] = { { "r", SocketType::FLOAT, 0.0f, Attribute::COUNT } };
+	static const SocketRecord untypedInput[] =
+	{
+		{ "a", SocketType::COUNT, 0.0f, Attribute::COUNT },
+	};
+	static const SocketRecord floatOutput[] =
+	{
+		{ "r", SocketType::FLOAT, 0.0f, Attribute::COUNT },
+	};
 	// Rows are filled by assignment: designated initializers that skip a member warn under clang (-Werror).
 	NodeRecord records[3];
 	records[0].m_Name = "BadType";
@@ -360,326 +365,326 @@ TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
 	const Case cases[] =
 	{
 		{
-		    "Absolute",
-		    1,
-		    {
-		        { -0.75f },
-		    },
-		    0.75f,
+			"Absolute",
+			1,
+			{
+				{ -0.75f },
+			},
+			0.75f,
 		},
 		{
-		    "Absolute",
-		    1,
-		    {
-		        { 0.0f },
-		    },
-		    0.0f,
+			"Absolute",
+			1,
+			{
+				{ 0.0f },
+			},
+			0.0f,
 		},
 		{
-		    "Absolute",
-		    1,
-		    {
-		        { 2.0f },
-		    },
-		    2.0f,
+			"Absolute",
+			1,
+			{
+				{ 2.0f },
+			},
+			2.0f,
 		},
 		{
-		    "Minimum",
-		    2,
-		    {
-		        { -0.5f },
-		        { 0.25f },
-		    },
-		    -0.5f,
+			"Minimum",
+			2,
+			{
+				{ -0.5f },
+				{ 0.25f },
+			},
+			-0.5f,
 		},
 		{
-		    "Minimum",
-		    2,
-		    {
-		        { 0.0f },
-		        { -2.0f },
-		    },
-		    -2.0f,
+			"Minimum",
+			2,
+			{
+				{ 0.0f },
+				{ -2.0f },
+			},
+			-2.0f,
 		},
 		{
-		    "Minimum",
-		    2,
-		    {
-		        { 0.0f },
-		        { 0.0f },
-		    },
-		    0.0f,
+			"Minimum",
+			2,
+			{
+				{ 0.0f },
+				{ 0.0f },
+			},
+			0.0f,
 		},
 		{
-		    "Maximum",
-		    2,
-		    {
-		        { -0.5f },
-		        { 0.25f },
-		    },
-		    0.25f,
+			"Maximum",
+			2,
+			{
+				{ -0.5f },
+				{ 0.25f },
+			},
+			0.25f,
 		},
 		{
-		    "Maximum",
-		    2,
-		    {
-		        { -3.0f },
-		        { -2.0f },
-		    },
-		    -2.0f,
+			"Maximum",
+			2,
+			{
+				{ -3.0f },
+				{ -2.0f },
+			},
+			-2.0f,
 		},
 		{
-		    "Maximum",
-		    2,
-		    {
-		        { 0.0f },
-		        { 0.0f },
-		    },
-		    0.0f,
+			"Maximum",
+			2,
+			{
+				{ 0.0f },
+				{ 0.0f },
+			},
+			0.0f,
 		},
 		{
-		    "SquareRoot",
-		    1,
-		    {
-		        { 4.0f },
-		    },
-		    2.0f,
+			"SquareRoot",
+			1,
+			{
+				{ 4.0f },
+			},
+			2.0f,
 		},
 		{
-		    "SquareRoot",
-		    1,
-		    {
-		        { 0.0f },
-		    },
-		    0.0f,
+			"SquareRoot",
+			1,
+			{
+				{ 0.0f },
+			},
+			0.0f,
 		},
 		{
-		    "SquareRoot",
-		    1,
-		    {
-		        { -4.0f },
-		    },
-		    0.0f,
+			"SquareRoot",
+			1,
+			{
+				{ -4.0f },
+			},
+			0.0f,
 		},
 		{
-		    "Sine",
-		    1,
-		    {
-		        { 0.0f },
-		    },
-		    0.0f,
+			"Sine",
+			1,
+			{
+				{ 0.0f },
+			},
+			0.0f,
 		},
 		{
-		    "Sine",
-		    1,
-		    {
-		        { -1.0f },
-		    },
-		    -0.84147098f,
+			"Sine",
+			1,
+			{
+				{ -1.0f },
+			},
+			-0.84147098f,
 		},
 		{
-		    "Sine",
-		    1,
-		    {
-		        { 1.5707964f },
-		    },
-		    1.0f,
+			"Sine",
+			1,
+			{
+				{ 1.5707964f },
+			},
+			1.0f,
 		},
 		{
-		    "Cosine",
-		    1,
-		    {
-		        { 0.0f },
-		    },
-		    1.0f,
+			"Cosine",
+			1,
+			{
+				{ 0.0f },
+			},
+			1.0f,
 		},
 		{
-		    "Cosine",
-		    1,
-		    {
-		        { -1.0f },
-		    },
-		    0.54030231f,
+			"Cosine",
+			1,
+			{
+				{ -1.0f },
+			},
+			0.54030231f,
 		},
 		{
-		    "Cosine",
-		    1,
-		    {
-		        { 3.1415927f },
-		    },
-		    -1.0f,
+			"Cosine",
+			1,
+			{
+				{ 3.1415927f },
+			},
+			-1.0f,
 		},
 		{
-		    "Floor",
-		    1,
-		    {
-		        { 1.5f },
-		    },
-		    1.0f,
+			"Floor",
+			1,
+			{
+				{ 1.5f },
+			},
+			1.0f,
 		},
 		{
-		    "Floor",
-		    1,
-		    {
-		        { 0.0f },
-		    },
-		    0.0f,
+			"Floor",
+			1,
+			{
+				{ 0.0f },
+			},
+			0.0f,
 		},
 		{
-		    "Floor",
-		    1,
-		    {
-		        { -1.5f },
-		    },
-		    -2.0f,
+			"Floor",
+			1,
+			{
+				{ -1.5f },
+			},
+			-2.0f,
 		},
 		{
-		    "Fraction",
-		    1,
-		    {
-		        { 1.25f },
-		    },
-		    0.25f,
+			"Fraction",
+			1,
+			{
+				{ 1.25f },
+			},
+			0.25f,
 		},
 		{
-		    "Fraction",
-		    1,
-		    {
-		        { 0.0f },
-		    },
-		    0.0f,
+			"Fraction",
+			1,
+			{
+				{ 0.0f },
+			},
+			0.0f,
 		},
 		{
-		    "Fraction",
-		    1,
-		    {
-		        { -1.25f },
-		    },
-		    0.75f,
+			"Fraction",
+			1,
+			{
+				{ -1.25f },
+			},
+			0.75f,
 		},
 		{
-		    "SmoothStep",
-		    3,
-		    {
-		        { 0.5f },
-		        { 0.0f },
-		        { 1.0f },
-		    },
-		    0.5f,
+			"SmoothStep",
+			3,
+			{
+				{ 0.5f },
+				{ 0.0f },
+				{ 1.0f },
+			},
+			0.5f,
 		},
 		{
-		    "SmoothStep",
-		    3,
-		    {
-		        { -0.5f },
-		        { -1.0f },
-		        { 1.0f },
-		    },
-		    0.15625f,
+			"SmoothStep",
+			3,
+			{
+				{ -0.5f },
+				{ -1.0f },
+				{ 1.0f },
+			},
+			0.15625f,
 		},
 		{
-		    "SmoothStep",
-		    3,
-		    {
-		        { -2.0f },
-		        { -1.0f },
-		        { 1.0f },
-		    },
-		    0.0f,
+			"SmoothStep",
+			3,
+			{
+				{ -2.0f },
+				{ -1.0f },
+				{ 1.0f },
+			},
+			0.0f,
 		},
 		{
-		    "SmoothStep",
-		    3,
-		    {
-		        { 0.0f },
-		        { 0.0f },
-		        { 0.0f },
-		    },
-		    1.0f,
+			"SmoothStep",
+			3,
+			{
+				{ 0.0f },
+				{ 0.0f },
+				{ 0.0f },
+			},
+			1.0f,
 		}, // equal edges: a step
 		{
-		    "SmoothStep",
-		    3,
-		    {
-		        { 0.0f },
-		        { 1.0f },
-		        { -1.0f },
-		    },
-		    1.0f,
+			"SmoothStep",
+			3,
+			{
+				{ 0.0f },
+				{ 1.0f },
+				{ -1.0f },
+			},
+			1.0f,
 		}, // reversed edges: the upper edge wins
 		{
-		    "SmoothStep",
-		    3,
-		    {
-		        { -2.0f },
-		        { 1.0f },
-		        { -1.0f },
-		    },
-		    0.0f,
+			"SmoothStep",
+			3,
+			{
+				{ -2.0f },
+				{ 1.0f },
+				{ -1.0f },
+			},
+			0.0f,
 		},
 		{
-		    "Remap",
-		    5,
-		    {
-		        { 0.5f },
-		        { 0.0f },
-		        { 1.0f },
-		        { 2.0f },
-		        { 4.0f },
-		    },
-		    3.0f,
+			"Remap",
+			5,
+			{
+				{ 0.5f },
+				{ 0.0f },
+				{ 1.0f },
+				{ 2.0f },
+				{ 4.0f },
+			},
+			3.0f,
 		},
 		{
-		    "Remap",
-		    5,
-		    {
-		        { -0.5f },
-		        { -1.0f },
-		        { 1.0f },
-		        { 0.0f },
-		        { 1.0f },
-		    },
-		    0.25f,
+			"Remap",
+			5,
+			{
+				{ -0.5f },
+				{ -1.0f },
+				{ 1.0f },
+				{ 0.0f },
+				{ 1.0f },
+			},
+			0.25f,
 		},
 		{
-		    "Remap",
-		    5,
-		    {
-		        { 0.0f },
-		        { 0.0f },
-		        { 0.0f },
-		        { 0.25f },
-		        { 0.75f },
-		    },
-		    0.25f,
+			"Remap",
+			5,
+			{
+				{ 0.0f },
+				{ 0.0f },
+				{ 0.0f },
+				{ 0.25f },
+				{ 0.75f },
+			},
+			0.25f,
 		}, // empty source range
 		{
-		    "Remap",
-		    5,
-		    {
-		        { -1.0f },
-		        { 0.0f },
-		        { 1.0f },
-		        { 0.0f },
-		        { 2.0f },
-		    },
-		    -2.0f,
+			"Remap",
+			5,
+			{
+				{ -1.0f },
+				{ 0.0f },
+				{ 1.0f },
+				{ 0.0f },
+				{ 2.0f },
+			},
+			-2.0f,
 		}, // not clamped
 		{
-		    "Length",
-		    1,
-		    {
-		        { -3.0f, 0.0f, -4.0f },
-		    },
-		    5.0f,
+			"Length",
+			1,
+			{
+				{ -3.0f, 0.0f, -4.0f },
+			},
+			5.0f,
 		},
 		{
-		    "Length",
-		    1,
-		    {
-		        { 0.0f, 0.0f, 0.0f },
-		    },
-		    0.0f,
+			"Length",
+			1,
+			{
+				{ 0.0f, 0.0f, 0.0f },
+			},
+			0.0f,
 		},
 	};
 	for (const Case& testCase : cases)
@@ -714,8 +719,7 @@ TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
 				Interpret(ir, FullInputs(), {}, values, &result);
 				if (!IsNearlyEqual(result.m_BaseMetalness, testCase.m_Expected))
 				{
-					std::printf
-					(
+					std::printf(
 						"%s: got %g, expected %g\n",
 						testCase.m_Node,
 						result.m_BaseMetalness,
@@ -899,8 +903,7 @@ TEST_CASE("MalformedGraphs")
 		f.AddNode("Value");
 		Ir ir;
 		std::vector<Diagnostic> diagnostics;
-		CHECK
-		(
+		CHECK(
 			(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
 			 HasCode(diagnostics, DiagnosticCode::NO_OUTPUT))
 		);
@@ -934,8 +937,7 @@ TEST_CASE("MalformedGraphs")
 		graph::NodeHandle n;
 		graph::AddNode(f.m_Graph, { .m_Type = 9999 }, &n);
 		const graph::SocketTypeId one[] = { 0 };
-		graph::AddNode
-		(
+		graph::AddNode(
 			f.m_Graph,
 			{
 				.m_Type = FindNodeType(TestCatalog(), "Add"),
@@ -956,8 +958,7 @@ TEST_CASE("MalformedGraphs")
 		Fixture f; // a vec3 into a float input (loader path without type checks)
 		const graph::NodeHandle n = f.AddNode("GeometryNormal");
 		const graph::NodeHandle add = f.AddNode("Add");
-		graph::AddLinkUnchecked
-		(
+		graph::AddLinkUnchecked(
 			f.m_Graph,
 			graph::FindSocket(f.m_Graph, n, graph::Direction::OUTPUT, 0),
 			graph::FindSocket(f.m_Graph, add, graph::Direction::INPUT, 0),
@@ -965,8 +966,7 @@ TEST_CASE("MalformedGraphs")
 		);
 		Ir ir;
 		std::vector<Diagnostic> diagnostics;
-		CHECK
-		(
+		CHECK(
 			(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
 			 HasCode(diagnostics, DiagnosticCode::TYPE_MISMATCH))
 		);
@@ -977,8 +977,7 @@ TEST_CASE("MalformedGraphs")
 		const graph::NodeHandle a = f.AddNode("Add");
 		const graph::NodeHandle b = f.AddNode("Add");
 		f.Link(a, 0, b, 0);
-		graph::AddLinkUnchecked
-		(
+		graph::AddLinkUnchecked(
 			f.m_Graph,
 			graph::FindSocket(f.m_Graph, b, graph::Direction::OUTPUT, 0),
 			graph::FindSocket(f.m_Graph, a, graph::Direction::INPUT, 0),
@@ -986,8 +985,7 @@ TEST_CASE("MalformedGraphs")
 		);
 		Ir ir;
 		std::vector<Diagnostic> diagnostics;
-		CHECK
-		(
+		CHECK(
 			(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
 			 HasCode(diagnostics, DiagnosticCode::CYCLE))
 		);
@@ -1249,8 +1247,7 @@ TEST_CASE("TextureOpSamplesItsSlot")
 		if (bake)
 		{
 			CHECK(MatchesGolden("texture_baked.opt.ir", DumpIr(ir)));
-			CHECK(MatchesGolden
-			(
+			CHECK(MatchesGolden(
 				"texture_baked.hlsl",
 				EmitHlsl(ir, { .m_HasSwatchEntry = false, .m_DeclareTextures = true })
 			));
@@ -1266,8 +1263,7 @@ TEST_CASE("TextureOpSamplesItsSlot")
 		std::vector<Vec4> values;
 		MaterialSurface surface;
 		Interpret(ir, inputSlot, {}, values, &surface);
-		CHECK
-		(
+		CHECK(
 			(IsNearlyEqual(surface.m_BaseColor.x, 0.5f) && IsNearlyEqual(surface.m_BaseColor.y, 0.5f) &&
 			 surface.m_BaseColor.z == 0.0f)
 		);
@@ -1303,8 +1299,7 @@ TEST_CASE("TextureSlotMustBeTyped")
 	REQUIRE(f.m_AllSucceeded);
 	Ir ir;
 	std::vector<Diagnostic> diagnostics;
-	CHECK
-	(
+	CHECK(
 		(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
 		 HasCode(diagnostics, DiagnosticCode::NOT_CONSTANT))
 	);
@@ -1359,31 +1354,52 @@ namespace
 	SpirvInterface ReadSpirvInterface(const std::vector<u8>& blob)
 	{
 		SpirvInterface result;
-		if (blob.size() < 20 || blob.size() % 4) return result;
+		if (blob.size() < 20 || blob.size() % 4)
+		{
+			return result;
+		}
 		std::vector<u32> words(blob.size() / 4);
 		std::memcpy(words.data(), blob.data(), blob.size());
-		if (words[0] != 0x07230203) return result;
+		if (words[0] != 0x07230203)
+		{
+			return result;
+		}
 		std::map<u32, std::pair<u32, u32>> decorations;
 		std::map<u32, u32> storageClasses;
 		for (size_t i = 5; i < words.size();)
 		{
 			const u32 count = words[i] >> 16, op = words[i] & 0xffff;
-			if (!count || i + count > words.size()) return result;
+			if (!count || i + count > words.size())
+			{
+				return result;
+			}
 			if (op == 15 && count >= 4)
 			{
 				const char* name = reinterpret_cast<const char*>(&words[i + 3]);
 				const size_t capacity = (count - 3) * sizeof(u32);
 				const void* end = std::memchr(name, 0, capacity);
-				if (!end) return result;
+				if (!end)
+				{
+					return result;
+				}
 				result.m_Entries.emplace(words[i + 1], std::string(name, static_cast<const char*>(end)));
 			}
-			if (op == 59 && count >= 4) storageClasses[words[i + 2]] = words[i + 3];
+			if (op == 59 && count >= 4)
+			{
+				storageClasses[words[i + 2]] = words[i + 3];
+			}
 			if (op == 71 && count >= 4 && (words[i + 2] == 33 || words[i + 2] == 34))
 			{
 				auto [it, inserted] = decorations.try_emplace(words[i + 1], ~0u, ~0u);
 				MARK_UNUSED(inserted);
-				if (words[i + 2] == 34) it->second.first = words[i + 3];
-				else it->second.second = words[i + 3];
+				if (words[i + 2] == 34)
+				{
+					it->second.first = words[i + 3];
+				}
+				else
+				{
+					it->second.second = words[i + 3];
+				}
 			}
 			i += count;
 		}
@@ -1392,7 +1408,10 @@ namespace
 			if (binding.first != ~0u && binding.second != ~0u)
 			{
 				const auto variable = storageClasses.find(id);
-				if (variable == storageClasses.end()) return result;
+				if (variable == storageClasses.end())
+				{
+					return result;
+				}
 				result.m_Bindings.emplace(binding.first, binding.second, variable->second);
 			}
 		}
@@ -1463,8 +1482,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	ShaderService* service = ShaderServiceCreate({ .m_CacheDirectory = cache.string() }, &jobSystem);
 	for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 	{
-		SubmitShader
-		(
+		SubmitShader(
 			*service,
 			{
 				.m_Key = { .m_Material = 1 },
@@ -1482,13 +1500,12 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 		CHECK(r.m_Blob.size() > 100);
 		if (target == ShaderTarget::SPIRV && r.m_Blob.size() >= 4)
 		{
-			CHECK((r.m_Blob[0] == 0x03 && r.m_Blob[1] == 0x02 && r.m_Blob[2] == 0x23 && r.m_Blob[3] == 0x07)
-			); // SPIR-V magic
+			// SPIR-V magic
+			CHECK((r.m_Blob[0] == 0x03 && r.m_Blob[1] == 0x02 && r.m_Blob[2] == 0x23 && r.m_Blob[3] == 0x07));
 		}
 	}
 	// Same text again (another key): served from the cache, no DXC run.
-	SubmitShader
-	(
+	SubmitShader(
 		*service,
 		{
 			.m_Key = { .m_Material = 2 },
@@ -1501,8 +1518,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	CHECK((again.m_State == ShaderState::READY && again.m_IsFromCache));
 
 	// Broken HLSL: FAILED with DXC's message, the last good blob stays.
-	SubmitShader
-	(
+	SubmitShader(
 		*service,
 		{
 			.m_Key = { .m_Material = 1 },
@@ -1520,8 +1536,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	// Supersede: a burst of edits on one key; only the last result is kept, earlier ones are cancelled or dropped.
 	for (int i = 0; i < 6; ++i)
 	{
-		SubmitShader
-		(
+		SubmitShader(
 			*service,
 			{
 				.m_Key = { .m_Material = 3 },
@@ -1534,11 +1549,9 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	ShaderResult last;
 	QueryShader(*service, { .m_Material = 3 }, ShaderTarget::DXIL, &last);
 	CHECK(last.m_State == ShaderState::READY);
-	CHECK
-	(
+	CHECK(
 		last.m_Hash ==
-		ShaderHash
-		(
+		ShaderHash(
 			*service,
 			{
 				.m_Key = { .m_Material = 3 },
@@ -1561,8 +1574,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 		const std::string textured = EmitHlsl(tir, { .m_DeclareTextures = true });
 		for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 		{
-			SubmitShader
-			(
+			SubmitShader(
 				*service,
 				{
 					.m_Key = { .m_Material = 4 },
@@ -1585,8 +1597,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 
 	// A new service finds the blobs on disk.
 	service = ShaderServiceCreate({ .m_CacheDirectory = cache.string() }, &jobSystem);
-	SubmitShader
-	(
+	SubmitShader(
 		*service,
 		{
 			.m_Key = { .m_Material = 9 },
@@ -1645,9 +1656,12 @@ TEST_CASE("ShaderStatusRevisionChangesOnACacheHit")
 	std::random_device entropy;
 	const fs::path cache = fs::temp_directory_path() / ("prismlab_material_tests_hit_" + std::to_string(entropy()));
 	std::error_code ec;
-	ShaderService* service = ShaderServiceCreate
-	(
-		{ .m_CacheDirectory = cache.string(), .m_DxcPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false },
+	ShaderService* service = ShaderServiceCreate(
+		{
+			.m_CacheDirectory = cache.string(),
+			.m_DxcPath = "prismlab_no_such_dxc",
+			.m_UseInProcessCompiler = false,
+		},
 		nullptr
 	);
 	const ShaderRequest request =
@@ -1658,8 +1672,7 @@ TEST_CASE("ShaderStatusRevisionChangesOnACacheHit")
 	};
 	// The service names a cache file after the request's hash (16 hex digits) and the target.
 	char fileName[32] = {};
-	std::snprintf
-	(
+	std::snprintf(
 		fileName,
 		sizeof fileName,
 		"%016llx.spv",
@@ -1729,8 +1742,7 @@ TEST_CASE("ShaderKeysThatDifferInOneFieldKeepTheirOwnResults")
 	for (const ShaderKey& key : keys)
 	{
 		CHECK(QueryShaderStatus(*service, key, ShaderTarget::SPIRV).m_Revision == 0); // not taken by an earlier key
-		SubmitShader
-		(
+		SubmitShader(
 			*service,
 			{
 				.m_Key = key,
@@ -2047,8 +2059,7 @@ TEST_CASE("CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem")
 	{
 		jobs::JobSystem jobSystem(workers);
 		core::ScratchArenas scratch;
-		REQUIRE
-		(
+		REQUIRE(
 			core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs::ScratchSlotCount(jobSystem), ARENA_RESERVE)
 		);
 		const core::MemoryContext memory{
@@ -2173,8 +2184,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 	CHECK(ShaderHash(*process, { .m_Hlsl = hlsl }) != ShaderHash(*inProcess, { .m_Hlsl = hlsl }));
 	for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 	{
-		SubmitShader
-		(
+		SubmitShader(
 			*process,
 			{
 				.m_Key = { .m_Material = 1 },
@@ -2182,8 +2192,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 				.m_Target = target,
 			}
 		);
-		SubmitShader
-		(
+		SubmitShader(
 			*inProcess,
 			{
 				.m_Key = { .m_Material = 1 },
@@ -2203,8 +2212,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 		CHECK((a.m_CompileMilliseconds > 0.0f && b.m_CompileMilliseconds > 0.0f));
 	}
 	// A failing compile reports the compiler's message and keeps no blob.
-	SubmitShader
-	(
+	SubmitShader(
 		*inProcess,
 		{
 			.m_Key = { .m_Material = 9 },
@@ -2221,8 +2229,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 	for (u32 i = 0; i < 8; ++i)
 	{
 		const std::string text = hlsl + "\n// variant " + std::to_string(i) + "\n";
-		SubmitShader
-		(
+		SubmitShader(
 			*process,
 			{
 				.m_Key = { .m_Material = 100 + i },
@@ -2230,8 +2237,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 				.m_Target = ShaderTarget::SPIRV,
 			}
 		);
-		SubmitShader
-		(
+		SubmitShader(
 			*inProcess,
 			{
 				.m_Key = { .m_Material = 100 + i },
@@ -2246,15 +2252,14 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 	{
 		ShaderResult a;
 		ShaderResult b;
-		REQUIRE
-		(
+		REQUIRE(
 			(QueryShader(*process, { .m_Material = 100 + i }, ShaderTarget::SPIRV, &a) &&
 			 QueryShader(*inProcess, { .m_Material = 100 + i }, ShaderTarget::SPIRV, &b))
 		);
 		CHECK((a.m_State == ShaderState::READY && b.m_State == ShaderState::READY && a.m_Blob == b.m_Blob));
 	}
-	CHECK((InProcessInstanceCount(*inProcess) >= 1 && InProcessInstanceCount(*inProcess) <= 5)
-	); // one per thread that compiled: 4 blocking threads, or the caller when the queue overflowed
+	// one per thread that compiled: 4 blocking threads, or the caller when the queue overflowed
+	CHECK((InProcessInstanceCount(*inProcess) >= 1 && InProcessInstanceCount(*inProcess) <= 5));
 	ShaderServiceDestroy(process);
 	ShaderServiceDestroy(inProcess);
 }
@@ -2273,8 +2278,7 @@ TEST_CASE("DxilFolderIsFoundAndHandedOnWithoutEditingPath")
 	ShaderService* service = ShaderServiceCreate({ .m_DxilFolder = dxilFolder }, &jobSystem);
 	if (!DxcPath(*service).empty())
 	{
-		SubmitShader
-		(
+		SubmitShader(
 			*service,
 			{
 				.m_Key = { .m_Material = 1 },
@@ -2286,8 +2290,7 @@ TEST_CASE("DxilFolderIsFoundAndHandedOnWithoutEditingPath")
 	ShaderServiceDestroy(service);
 	// The child process path with a folder to hand on: the environment of the child is built before the start is tried, so
 	// this runs without DXC.
-	ShaderService* child = ShaderServiceCreate
-	(
+	ShaderService* child = ShaderServiceCreate(
 		{
 			.m_DxcPath = "prismlab_no_such_dxc",
 			.m_UseInProcessCompiler = false,
@@ -2295,8 +2298,7 @@ TEST_CASE("DxilFolderIsFoundAndHandedOnWithoutEditingPath")
 		},
 		nullptr
 	);
-	SubmitShader
-	(
+	SubmitShader(
 		*child,
 		{
 			.m_Key = { .m_Material = 2 },
@@ -2308,10 +2310,8 @@ TEST_CASE("DxilFolderIsFoundAndHandedOnWithoutEditingPath")
 	CHECK(result.m_State == ShaderState::FAILED); // the start was tried and failed
 	ShaderServiceDestroy(child);
 	const char* pathAfter = std::getenv("PATH");
-	CHECK
-	(
-		pathCopy == (pathAfter ? pathAfter : "")
-	); // the folder reaches the compiler through its environment block, never the process PATH
+	// the folder reaches the compiler through its environment block, never the process PATH
+	CHECK(pathCopy == (pathAfter ? pathAfter : ""));
 }
 
 TEST_CASE("DxilCacheKeyNamesTheSigner")
@@ -2332,8 +2332,7 @@ TEST_CASE("DxilCacheKeyNamesTheSigner")
 	const char* const names[2] = { "unsigned", "signed" };
 	for (u32 i = 0; i < 2; ++i)
 	{
-		ShaderService* service = ShaderServiceCreate
-		(
+		ShaderService* service = ShaderServiceCreate(
 			{
 				.m_DxcPath = "prismlab_no_such_dxc",
 				.m_UseInProcessCompiler = false,

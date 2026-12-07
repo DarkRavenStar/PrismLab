@@ -110,7 +110,9 @@ namespace
 								sockets.m_Default[socket].z,
 								1.0f };
 		declaration.m_Vector =
-		{ sockets.m_Default[socket].x, sockets.m_Default[socket].y, sockets.m_Default[socket].z };
+		{ sockets.m_Default[socket].x,
+								 sockets.m_Default[socket].y,
+								 sockets.m_Default[socket].z };
 		declaration.m_ComponentCount = static_cast<u8>(ComponentCountOfType(sockets.m_Type[socket]));
 		return declaration;
 	}
@@ -162,8 +164,8 @@ namespace
 
 	const MaterialNodeLibrary& GetMaterialNodeLibrary()
 	{
-		static const MaterialNodeLibrary kit =
-			BuildMaterialNodeLibrary();  // lives for the process: documents point into it
+		// lives for the process: documents point into it
+		static const MaterialNodeLibrary kit = BuildMaterialNodeLibrary();
 		return kit;
 	}
 
@@ -202,8 +204,7 @@ namespace editor
 		const std::vector<NodeType>* kinds,
 		const graph::TypeRules* rules
 	)
-		: GraphDocument(name, kinds, rules)
-	{}
+		: GraphDocument(name, kinds, rules) {}
 
 	const char* MaterialDocument::TypeName() const
 	{
@@ -306,8 +307,7 @@ namespace editor
 		std::vector<u64> hashes(ir.Count());
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			u64 h = HashCombine64
-			(
+			u64 h = HashCombine64(
 				HashCombine64(14695981039346656037ull, static_cast<u64>(ir.m_Op[i])),
 				static_cast<u64>(ir.m_Type[i])
 			);
@@ -441,7 +441,8 @@ namespace editor
 		for (graph::NodeHandle handle : nodes)
 		{
 			graph::NodeRecord record;
-			if (graph::GetNode(m_Tables.m_Graph, handle, &record) != graph::Error::NONE || record.m_Type >= catalog.Count())
+			if (graph::GetNode(m_Tables.m_Graph, handle, &record) != graph::Error::NONE ||
+				record.m_Type >= catalog.Count())
 			{
 				continue;
 			}
@@ -452,7 +453,8 @@ namespace editor
 				{
 					continue;
 				}
-				const graph::SocketHandle socket = graph::FindSocket(m_Tables.m_Graph, handle, graph::Direction::INPUT, i);
+				const graph::SocketHandle socket =
+					graph::FindSocket(m_Tables.m_Graph, handle, graph::Direction::INPUT, i);
 				const ui::SocketRow& row = m_Tables.m_Sidecar.m_Sockets[socket.m_Index];
 				material::Vec4 defaultValue{ row.m_Value, row.m_Value, row.m_Value, row.m_Value };
 				const material::SocketType type = catalog.m_Sockets.m_Type[catalogSocket];
@@ -524,8 +526,8 @@ namespace editor
 			material::Optimize(ir, scratch.m_Allocator);
 			material::HlslOptions options;
 			std::string hlsl = material::EmitHlsl(ir, options);
-			const bool hasTextChanged =
-				hlsl != m_Result.m_Hlsl; // value edits change m_Parameters only: the renderer keeps its pipeline
+			// value edits change m_Parameters only: the renderer keeps its pipeline
+			const bool hasTextChanged = hlsl != m_Result.m_Hlsl;
 			m_Result.m_Parameters.clear();
 			for (const material::Vec4& p : ir.m_Parameters)
 			{
@@ -566,8 +568,7 @@ namespace editor
 		{
 			return nullptr;
 		}
-		auto document = std::make_unique<MaterialDocument>
-		(
+		auto document = std::make_unique<MaterialDocument>(
 			hasOutputLink ? "Material: copper checker" : "Material: unlinked output",
 			&kit.m_NodeTypes,
 			&kit.m_TypeRules
@@ -679,8 +680,7 @@ namespace editor
 			const ui::NodeRow& to = view.m_Nodes[viewNode[link.m_ToNode]];
 			// The graph refuses a link that breaks a type rule, closes a cycle or doubles an input: count it so the caller can warn
 			// instead of loading a document that silently differs from its file.
-			const bool isConnected = document->Connect
-			(
+			const bool isConnected = document->Connect(
 				from.m_FirstSocket + link.m_FromOutput,
 				to.m_FirstSocket + to.m_OutputCount + link.m_ToInput
 			);
@@ -703,7 +703,9 @@ namespace editor
 			}
 
 			const std::array<f32, ui::MAX_VECTOR_COMPONENTS> components =
-			{ value.m_Value.x, value.m_Value.y, value.m_Value.z };
+			{ value.m_Value.x,
+																			value.m_Value.y,
+																			value.m_Value.z };
 			for (u32 component = 0; component < ComponentCountOfType(type); ++component)
 			{
 				document->SetSocketComponent(socket, component, components[component]);

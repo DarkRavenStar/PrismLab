@@ -129,8 +129,7 @@ namespace render
 			cornerVertices[corner] = mesh.m_Vertices[vertexIndex];
 			if (hasSecondUv)
 			{
-				std::memcpy
-				(
+				std::memcpy(
 					&cornerSecondUv[corner * 2],
 					&primitive.m_SecondUv[static_cast<size_t>(vertexIndex) * 2],
 					2 * sizeof(f32)
@@ -214,8 +213,8 @@ namespace render
 			for (u32 k = begin; k < end; ++k)
 			{
 				const u32 i = candidates[k];
-				ModelPrimitive& primitive =
-					model.m_Primitives[i]; // each task touches only its own primitive and report slots
+				// each task touches only its own primitive and report slots
+				ModelPrimitive& primitive = model.m_Primitives[i];
 				const ModelTextureSlot& normalMap = model.m_Materials[primitive.m_Material].m_NormalTexture;
 				wasGenerated[i] = GenerateTangents(primitive, normalMap.m_TexCoord) ? 1 : 0;
 				verticesAfter[i] = static_cast<u32>(primitive.m_Mesh.m_Vertices.size());

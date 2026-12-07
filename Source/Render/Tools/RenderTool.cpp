@@ -96,8 +96,8 @@ namespace
 	constexpr f64 GOLDEN_MAX_MEAN_ERROR = 1.0; // mean absolute channel difference (0..255)
 	constexpr u32 GOLDEN_BAD_PIXEL_DIFFERENCE = 12; // a pixel is "off" when any channel differs by more than this
 	constexpr f64 GOLDEN_MAX_BAD_FRACTION = 0.005; // at most 0.5 % of the pixels may be off
-	std::string
-		g_ActualDirectory; // --actual-dir: where golden checks save the image they rendered ("" = only on failure, next to the golden)
+	// --actual-dir: where golden checks save the image they rendered ("" = only on failure, next to the golden)
+	std::string g_ActualDirectory;
 	constexpr u32 TOOL_WORKER_COUNT = 2; // workers of the tool's own job system
 	constexpr u32 BENCH_WARMUP_FRAMES = 3;
 	constexpr f32 BENCH_ORBIT_PER_FRAME = 0.01f; // radians; the visible set changes a little every frame
@@ -116,18 +116,23 @@ namespace
 		u32 m_ParticleCount = 0; // --particles N: a GPU particle fountain in the stress scene
 		const char* m_Models = nullptr; // --models a.glb,b.glb: the stress scene made of these models (showcase)
 		bool m_WasMeshesSpecified = false;
-		const char* m_Environment = "studio"; // --env: "studio" (the bundled Assets/studio.exr), "sky" or a .hdr / .exr file
+		// --env: "studio" (the bundled Assets/studio.exr), "sky" or a .hdr / .exr file
+		const char* m_Environment = "studio";
 		const char* m_ViewerStudioGoldenPath = nullptr; // --viewer-studio-golden
 		bool m_IsBloomEnabled = true; // --bloom on|off (the golden runs of the older scenes keep it off)
 		f32 m_BloomIntensity = -1.0f; // --bloom-intensity; negative = the viewer's default
 		f32 m_Exposure = 1.0f; // --exposure
 		f32 m_DistanceScale = 1.0f; // --distance-scale: below 1 moves the camera closer than the fit to the whole model
-		bool m_IsIblBenchmark = false; // --ibl-bench: bake the environment serially and on the job system, compare the bytes
+		// --ibl-bench: bake the environment serially and on the job system, compare the bytes
+		bool m_IsIblBenchmark = false;
 		std::string m_EnvironmentSearchDirectory; // where "studio" is looked for first ("" = the current directory)
 		u32 m_IblSize = 0; // --ibl-size: edge of the specular cube's mip 0 (0 = the showcase default, 256)
-		const char* m_TurntableDirectory = nullptr; // --turntable: write one orbit of frames here instead of one screenshot
-		u32 m_MaterialVariants = 0; // --material-variants: tint variants of the stress scene's materials (0 = the scene's default)
-		u32 m_BackgroundSize = SHOWCASE_BACKGROUND_CUBE_SIZE; // --background-size: edge of the backdrop cube (0 = no separate backdrop)
+		// --turntable: write one orbit of frames here instead of one screenshot
+		const char* m_TurntableDirectory = nullptr;
+		// --material-variants: tint variants of the stress scene's materials (0 = the scene's default)
+		u32 m_MaterialVariants = 0;
+		// --background-size: edge of the backdrop cube (0 = no separate backdrop)
+		u32 m_BackgroundSize = SHOWCASE_BACKGROUND_CUBE_SIZE;
 		f32 m_BackgroundPeak = 0.0f; // --background-peak: brightest backdrop radiance (0 = no limit)
 		f32 m_EnvironmentYaw = 0.0f; // --env-yaw: radians the environment is turned around +Y
 		const char* m_ViewerGoldenPath = nullptr;
@@ -138,8 +143,8 @@ namespace
 		bool m_IsShadowEnabled = true; // --shadow on|off
 		u32 m_ShadowSize = DEFAULT_SHADOW_RESOLUTION; // --shadow-size
 		u32 m_LodCount = 0; // --lods N: simplified levels per primitive of an imported model
-		bool m_AreTangentsGenerated =
-			true; // --tangents on|off: MikkTSpace tangents (off = the shader derives the frame)
+		// --tangents on|off: MikkTSpace tangents (off = the shader derives the frame)
+		bool m_AreTangentsGenerated = true;
 		const char* m_ViewerNormalGoldenPath = nullptr;
 		f32 m_SunScale = 1.0f; // --sun-scale: the sun light is this many times the illuminance that matches the sky
 		f32 m_Yaw = 0.6f;
@@ -163,8 +168,8 @@ namespace
 		f32 m_AnimatePercent = 0.0f;
 		bool m_IsBenchmark = false;
 		std::string m_CullMode = "cpu"; // --cull cpu|gpu|auto
-		bool m_IsOcclusionOn =
-			false; // --occlusion on|off: two-phase Hi-Z occlusion culling (needs the GPU culling path)
+		// --occlusion on|off: two-phase Hi-Z occlusion culling (needs the GPU culling path)
+		bool m_IsOcclusionOn = false;
 		bool m_PrintFrameGraph = false; // --frame-graph: print the frame graph plan of the last frame
 		bool m_UsesPackedInstances = false; // --packed-instances on|off: the 32-byte instance record (Renderer.h)
 		MaterialRecord m_Material;
@@ -459,8 +464,7 @@ namespace
 		rgba.resize(static_cast<size_t>(width) * height * 4);
 		for (u32 y = 0; y < height; ++y)
 		{
-			std::memcpy
-			(
+			std::memcpy(
 				rgba.data() + static_cast<size_t>(y) * width * 4,
 				static_cast<const u8*>(converted->pixels) + static_cast<size_t>(y) * converted->pitch,
 				static_cast<size_t>(width) * 4
@@ -478,8 +482,7 @@ namespace
 		bool isClean = true;
 		if (device.m_PlannedLayoutMismatchCount != 0)
 		{
-			std::printf
-			(
+			std::printf(
 				"FAIL: %u planned transition layout(s) disagreed with the backend\n",
 				device.m_PlannedLayoutMismatchCount
 			);
@@ -511,8 +514,7 @@ namespace
 	// Opens the device and loads the shaders; returns EXIT_SKIPPED-compatible failure codes.
 	int OpenDeviceAndShaders(const FormatOptions& options, Device& device, ShaderBlobs& blobs)
 	{
-		if (!CreateDevice
-			(
+		if (!CreateDevice(
 				device,
 				{
 					.m_Backend = options.m_Backend,
@@ -522,8 +524,7 @@ namespace
 				}
 			))
 		{
-			std::printf
-			(
+			std::printf(
 				"SKIP: no GPU device%s%s\n",
 				options.m_Backend ? " for backend " : "",
 				options.m_Backend ? options.m_Backend : ""
@@ -575,8 +576,7 @@ namespace
 		{
 			std::printf("native Vulkan not used: %s\n", caps.m_FallbackReason);
 		}
-		std::printf
-		(
+		std::printf(
 			"tiers (on = probed and not disabled; fallback = probed but --disable-tier; absent = not on this device):\n"
 		);
 		for (u32 bit = 0; bit < DEVICE_TIER_COUNT; ++bit)
@@ -776,8 +776,7 @@ namespace
 		{
 			if (!FindStudioEnvironment(path, searchDirectory))
 			{
-				std::fprintf
-				(
+				std::fprintf(
 					stderr,
 					"prismlab_render: %s not found from the current directory up; using the procedural sky\n",
 					STUDIO_ENVIRONMENT_PATHS[0]
@@ -810,7 +809,14 @@ namespace
 	{
 		EnvironmentCube cube;
 		std::string described;
-		if (!BuildEnvironmentCube(name, searchDirectory, isShowcase ? STUDIO_CUBE_SIZE : GOLDEN_CUBE_SIZE, cube, described))
+		if (!BuildEnvironmentCube
+			(
+				name,
+				searchDirectory,
+				isShowcase ? STUDIO_CUBE_SIZE : GOLDEN_CUBE_SIZE,
+				cube,
+				described
+			))
 		{
 			return false;
 		}
@@ -873,11 +879,9 @@ namespace
 			}
 			else if (name == "sun")
 			{
-				ViewerAddLight
-				(
+				ViewerAddLight(
 					viewer,
-					MakeSunLight
-					(
+					MakeSunLight(
 						Vec3Of(sky.m_SunDirection),
 						Vec3Of(sky.m_SunRadiance) * sunScale,
 						sky.m_SunAngularRadius
@@ -887,8 +891,7 @@ namespace
 			else if (name == "point")
 			{
 				const core::Vec3 position = bounds.m_Center + core::Vec3{ -0.6f, 0.7f, 0.8f } * radius;
-				ViewerAddLight
-				(
+				ViewerAddLight(
 					viewer,
 					MakePointLight(position, POINT_LIGHT_CANDELA_PER_SQUARE_RADIUS * radius * radius)
 				);
@@ -897,8 +900,7 @@ namespace
 			{
 				const core::Vec3 position = bounds.m_Center + core::Vec3{ 0.5f, 1.2f, 1.2f } * radius;
 				const core::Vec3 direction = bounds.m_Center - position;
-				ViewerAddLight
-				(
+				ViewerAddLight(
 					viewer,
 					MakeSpotLight
 					(
@@ -996,8 +998,7 @@ namespace
 	)
 	{
 		Device device;
-		if (!CreateDevice
-			(
+		if (!CreateDevice(
 				device,
 				{
 					.m_Backend = options.m_Backend,
@@ -1007,8 +1008,7 @@ namespace
 				}
 			))
 		{
-			std::printf
-			(
+			std::printf(
 				"SKIP: no GPU device%s%s\n",
 				options.m_Backend ? " for backend " : "",
 				options.m_Backend ? options.m_Backend : ""
@@ -1099,11 +1099,12 @@ namespace
 		}
 		// The golden runs of the earlier scenes keep their small bake and no bloom: they check the lighting and the tone curve, and
 		// their stored pictures are older than the larger IBL.
-		const bool isStoredGolden = options.m_ViewerGoldenPath != nullptr || options.m_ViewerLightsGoldenPath != nullptr ||
-			options.m_ViewerAlphaGoldenPath != nullptr || options.m_ViewerCoatGoldenPath != nullptr ||
-			options.m_ViewerNormalGoldenPath != nullptr;
+		const bool isStoredGolden = options.m_ViewerGoldenPath != nullptr ||
+			options.m_ViewerLightsGoldenPath != nullptr || options.m_ViewerAlphaGoldenPath != nullptr ||
+			options.m_ViewerCoatGoldenPath != nullptr || options.m_ViewerNormalGoldenPath != nullptr;
 		BakedIbl ibl;
-		const bool ready = BuildEnvironment
+		const bool ready =
+			BuildEnvironment
 			(
 				environment,
 				options.m_EnvironmentSearchDirectory.empty() ? nullptr : options.m_EnvironmentSearchDirectory.c_str(),
@@ -1137,8 +1138,8 @@ namespace
 		}
 		const bool ok = ready && ViewerSetShadowSettings(viewer, shadow) &&
 			(benchmark != nullptr ? RenderViewerBenchFrames(options, viewer, view, rgba, *benchmark)
-			 : options.m_TurntableDirectory != nullptr ? RenderViewerTurntable(options, viewer, view, rgba)
-								  : ViewerRender(viewer, view, &rgba)) &&
+				 : options.m_TurntableDirectory != nullptr ? RenderViewerTurntable(options, viewer, view, rgba)
+														   : ViewerRender(viewer, view, &rgba)) &&
 			IsDeviceRunClean(device);
 		backend = GetBackendName(device);
 		if (benchmark != nullptr)
@@ -1245,7 +1246,14 @@ namespace
 			return 1;
 		}
 		jobs::JobSystem jobSystem({ .m_WorkerThreadCount = IBL_BENCH_WORKERS });
-		std::printf("ibl bench: %s, source cube %u texels, %u threads%s", described.c_str(), cube.m_Size, jobs::ThreadCount(jobSystem), "\n");
+		std::printf
+		(
+			"ibl bench: %s, source cube %u texels, %u threads%s",
+			described.c_str(),
+			cube.m_Size,
+			jobs::ThreadCount(jobSystem),
+			"\n"
+		);
 		bool isSame = true;
 		const IblDesc descs[] = { IblDesc{}, VIEWER_IBL, MakeShowcaseIblDesc() };
 		const char* const names[] = { "default", "golden ", "showcase" };
@@ -1275,14 +1283,17 @@ namespace
 				same ? "identical" : "DIFFER"
 			);
 		}
-		std::printf("%s\n", isSame ? "PASS: the bake is the same for any thread count" : "FAIL: serial and parallel bakes differ");
+		std::printf(
+			"%s\n",
+			isSame ? "PASS: the bake is the same for any thread count" : "FAIL: serial and parallel bakes differ"
+		);
 		return isSame ? 0 : 1;
 	}
 
 	constexpr f32 LIGHTS_GOLDEN_YAW = 0.35f;
 	constexpr f32 LIGHTS_GOLDEN_PITCH = 0.5f;
-	constexpr f32 LIGHTS_GOLDEN_SUN_SCALE =
-		5.0f; // the matching sun is subtle next to the sky; the golden wants visible shadows
+	// the matching sun is subtle next to the sky; the golden wants visible shadows
+	constexpr f32 LIGHTS_GOLDEN_SUN_SCALE = 5.0f;
 
 	int RunViewerLightsGolden(const FormatOptions& options)
 	{
@@ -1378,8 +1389,7 @@ namespace
 			}
 		}
 		const f64 mean = sum / (static_cast<f64>(withTangents.size() / 4) * 3.0);
-		std::printf
-		(
+		std::printf(
 			"normal map on %s: vertex tangents vs derivative frame, mean difference %.3f of 255 (limit %.1f)\n",
 			backend.c_str(),
 			mean,
@@ -1494,15 +1504,23 @@ namespace
 		const FrameStats& frameData = run.m_FrameDataStats;
 		for (u32 slot = 0; slot < frameData.m_FrameDataSlotCount; ++slot)
 		{
-			std::printf("frame-data slot %u: peak %u / %u bytes, %u rollovers\n", slot,
-				frameData.m_FrameDataPeakBytes[slot], frameData.m_FrameDataCapacityBytes[slot],
-				frameData.m_FrameDataRollovers[slot]);
+			std::printf
+			(
+				"frame-data slot %u: peak %u / %u bytes, %u rollovers\n",
+				slot,
+				frameData.m_FrameDataPeakBytes[slot],
+				frameData.m_FrameDataCapacityBytes[slot],
+				frameData.m_FrameDataRollovers[slot]
+			);
 		}
 		if (frameData.m_FrameDataSlotCount != 0)
 		{
-			std::printf("frame-data lifetime peaks: %u bytes used, %u bytes capacity, %u rollovers\n",
-				frameData.m_FrameDataLifetimePeakBytes, frameData.m_FrameDataLifetimePeakCapacityBytes,
-				frameData.m_FrameDataLifetimePeakRollovers);
+			std::printf(
+				"frame-data lifetime peaks: %u bytes used, %u bytes capacity, %u rollovers\n",
+				frameData.m_FrameDataLifetimePeakBytes,
+				frameData.m_FrameDataLifetimePeakCapacityBytes,
+				frameData.m_FrameDataLifetimePeakRollovers
+			);
 		}
 		if (options.m_ScreenshotPath != nullptr)
 		{
@@ -1604,8 +1622,7 @@ namespace
 		std::vector<BenchResult> results;
 		results.push_back(BenchDod(scene, desc, options.m_FrameCount, aspect, options.m_AnimatePercent));
 		results.back().m_BuildMs = dodBuildMs;
-		std::printf
-		(
+		std::printf(
 			"| instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws | "
 			"bytes/frame |\n"
 		);
@@ -1703,8 +1720,7 @@ namespace
 			DefaultShaderDirectory(defaultDir, sizeof defaultDir);
 			const char* shaderDir = options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir;
 			const GpuCullingProbe probe = ProbeGpuCulling(device, shaderDir);
-			std::printf
-			(
+			std::printf(
 				"GPU-driven probe: supported %d, recommended %d (%s)\n",
 				probe.m_IsSupported,
 				probe.m_IsRecommended,
@@ -1726,7 +1742,8 @@ namespace
 			if (options.m_UsesPackedInstances &&
 				(core::IsNullHandle(renderer.m_PackedPipeline) || !core::IsNullHandle(renderer.m_BindlessPipeline)))
 			{
-				std::printf("--packed-instances on has no effect: no packed pipeline, or the bindless pipeline draws\n");
+				std::printf("--packed-instances on has no effect: no packed pipeline, or the bindless pipeline draws\n"
+				);
 			}
 		}
 		// --particles N: a fountain of N GPU particles in the middle of the lattice, scaled to its size.
@@ -1746,8 +1763,7 @@ namespace
 												.m_Speed = extent * 0.11f,
 												.m_RespawnProbability = 0.05f,
 												.m_HalfSize = extent * 0.0025f };
-			if (!CreateParticles
-				(
+			if (!CreateParticles(
 					particles,
 					device,
 					particleDesc,
@@ -1817,8 +1833,7 @@ namespace
 				stats.m_DirtyRowsUploaded,
 				stats.m_BytesUploaded / 1024
 			);
-			std::printf
-			(
+			std::printf(
 				"frame graph: %u render pass(es), %u compute pass(es), %llu attachment bytes per frame\n",
 				stats.m_RenderPasses,
 				stats.m_ComputePasses,
@@ -1826,8 +1841,7 @@ namespace
 			);
 			if (renderer.m_Occlusion.m_IsEnabled)
 			{
-				std::printf
-				(
+				std::printf(
 					"occlusion (Hi-Z, two-phase): %u drawn, %u hidden by this frame depth\n",
 					stats.m_InstancesVisible,
 					stats.m_InstancesOccluded
@@ -1845,8 +1859,7 @@ namespace
 				Median(gpuFrameMs)
 			);
 			// 0.000 for the GPU on a backend without timestamps.
-			std::printf
-			(
+			std::printf(
 				"p95 CPU %.3f ms, frame wall time %.3f ms, GPU %.3f ms\n",
 				Percentile95(cpuMs),
 				Percentile95(gpuFrameMs),
@@ -1855,8 +1868,7 @@ namespace
 			// GPU time between the first and last command of the frame (timestamps tier); "n/a" without timestamps (SDL GPU).
 			if (HasTier(device.m_Capabilities, DEVICE_TIER_TIMESTAMPS))
 			{
-				std::printf
-				(
+				std::printf(
 					"median GPU %.3f ms (timestamps), draw commands recorded %u\n",
 					Median(gpuTimestampMs),
 					drawCommands
@@ -1864,8 +1876,7 @@ namespace
 			}
 			else
 			{
-				std::printf
-				(
+				std::printf(
 					"median GPU n/a (no timestamps on this backend), draw commands recorded %u\n",
 					drawCommands
 				);
@@ -1878,8 +1889,7 @@ namespace
 		}
 		if (renderer.m_Particles != nullptr)
 		{
-			std::printf
-			(
+			std::printf(
 				"particles: %u of %u alive in the last frame\n",
 				ParticleLiveCount(particles),
 				options.m_ParticleCount
@@ -1917,8 +1927,7 @@ int RunTool(int argc, char** argv)
 	if (options.m_PrintCapabilities)
 	{
 		Device device;
-		if (!CreateDevice
-			(
+		if (!CreateDevice(
 				device,
 				{
 					.m_Backend = options.m_Backend,
@@ -1996,8 +2005,7 @@ int RunTool(int argc, char** argv)
 		return (options.m_IsBenchmark && options.m_ScreenshotPath == nullptr) ? RunStressBench(options)
 																			  : RunStressGpu(options);
 	}
-	std::fprintf
-	(
+	std::fprintf(
 		stderr,
 		"usage: prismlab_render --caps | --preview out.png | --golden-check g.png [--write] | --scene stress "
 		"[--instances N] [--meshes N] [--frames F] [--bench|--screenshot out.png]\n"

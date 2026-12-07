@@ -38,8 +38,7 @@ namespace editor
 			std::snprintf(blobName, sizeof blobName, "MsdfText.%s.%s", FRAGMENT_ENTRY, useSpirv ? "spv" : "dxil");
 			if (!render::ReadShaderBlob(directory, blobName, code))
 			{
-				CORE_LOG_WARNING
-				(
+				CORE_LOG_WARNING(
 					"MSDF text: shader blob not found in %s (build the prismlab_render_shaders target)",
 					directory
 				);
@@ -58,8 +57,7 @@ namespace editor
 
 		const MsdfHostFont* HostFont(const ImDrawCmd* command)
 		{
-			return static_cast<const MsdfHostFont*>
-			(
+			return static_cast<const MsdfHostFont*>(
 				static_cast<const ui::MsdfTextBackend*>(command->UserCallbackData)->m_HostData
 			);
 		}
@@ -112,8 +110,7 @@ namespace editor
 		{
 			return false;
 		}
-		host.m_Device = static_cast<SDL_GPUDevice*>
-		(
+		host.m_Device = static_cast<SDL_GPUDevice*>(
 			SDL_GetPointerProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_GPU_DEVICE_POINTER, nullptr)
 		);
 		host.m_Shader = host.m_Device != nullptr ? CreateFragmentShader(host.m_Device) : nullptr;
@@ -149,8 +146,7 @@ namespace editor
 				static_cast<int>(font.m_Atlas.m_Height)
 			);
 			if (font.m_Texture == nullptr ||
-				!SDL_UpdateTexture
-				(
+				!SDL_UpdateTexture(
 					font.m_Texture,
 					nullptr,
 					font.m_Atlas.m_Pixels.data(),

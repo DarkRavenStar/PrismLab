@@ -114,8 +114,7 @@ namespace render
 			{
 				for (u32 chunk = beginChunk; chunk < endChunk; ++chunk)
 				{
-					std::memcpy
-					(
+					std::memcpy(
 						out + offsets[chunk],
 						slices + chunk * minimumItemsPerJob,
 						counts[chunk * CULL_COUNTER_STRIDE] * sizeof(u32)
@@ -145,8 +144,7 @@ namespace render
 			jobs,
 			"render.items",
 			count,
-			ChooseMinimumItemsPerJob
-			(
+			ChooseMinimumItemsPerJob(
 				count,
 				jobs::ThreadCount(jobs),
 				ITEM_MINIMUM_ITEMS_PER_JOB,
@@ -186,8 +184,7 @@ namespace render
 		jobs::JobSystem& jobs = *context.m_Jobs;
 		std::vector<DrawItem>& scratchItems = scratch.m_SortScratch;
 		scratchItems.resize(itemCount);
-		const u32 chunkTarget = std::clamp
-		(
+		const u32 chunkTarget = std::clamp(
 			jobs::ThreadCount(jobs),
 			1u,
 			std::min(SORT_MAX_CHUNKS, std::max(1u, itemCount / SORT_MINIMUM_CHUNK_ITEMS))
@@ -242,8 +239,7 @@ namespace render
 				// again on the current order (parallel, one digit only).
 				for (u32 chunk = 0; chunk < chunkCount; ++chunk)
 				{
-					std::memset
-					(
+					std::memset(
 						&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT],
 						0,
 						SORT_DIGIT_COUNT * sizeof(u32)

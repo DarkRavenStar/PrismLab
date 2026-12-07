@@ -236,10 +236,10 @@ namespace
 		events.m_MoveDelta = delta;
 		events.m_NodeInsert =
 		{
-		    .m_Link = MISSING_LINK,
-		    .m_Node = node,
-		    .m_InputSocket = 0,
-		    .m_OutputSocket = 0,
+			.m_Link = MISSING_LINK,
+			.m_Node = node,
+			.m_InputSocket = 0,
+			.m_OutputSocket = 0,
 		};
 		return events;
 	}
@@ -493,8 +493,7 @@ TEST_CASE("TourFileReadsAndChecksItsSteps")
 	REQUIRE(file.m_Steps.size() == BASICS_STEP_COUNT);
 	CHECK(file.m_Scene == "material_empty");
 	CHECK(file.m_Steps[1].m_Command == TourCommand::ADD_NODE);
-	CHECK
-	(
+	CHECK(
 		(file.m_Steps[STEP_JUMP].m_Command == TourCommand::JUMP_TO_STEP &&
 		 file.m_Steps[STEP_JUMP].m_TourStep == static_cast<i32>(STEP_GLOSSY))
 	);

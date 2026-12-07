@@ -66,8 +66,7 @@ namespace
 			const ImGuiID openStateId = ImGui::GetID(label);
 			// Open unless the user closed it.
 			const bool isOpen = tree.m_FirstChild[row] != NO_ROW && openStates.GetInt(openStateId, 1) != 0;
-			tree.m_Lines.push_back
-			({
+			tree.m_Lines.push_back({
 				.m_Row = row,
 				.m_Depth = depth,
 				.m_OpenStateId = openStateId,
@@ -233,8 +232,7 @@ namespace
 				ImGui::SetKeyboardFocusHere();
 				panel.m_ShouldFocusRename = false;
 			}
-			const bool isDone = ImGui::InputText
-			(
+			const bool isDone = ImGui::InputText(
 				"##name",
 				panel.m_RenameBuffer,
 				sizeof(panel.m_RenameBuffer),
@@ -271,8 +269,7 @@ namespace
 			{
 				editor::OutlinerBeginRename(panel, node);
 			}
-			ui::ItemTooltip
-			(
+			ui::ItemTooltip(
 				"Click selects, Ctrl+click adds or removes, double-click renames. Drag onto a node to make it a child; "
 				"right-click for more."
 			);
@@ -435,8 +432,7 @@ namespace
 		panel.m_ToolbarButtonCenters[1][0] = (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
 		panel.m_ToolbarButtonCenters[1][1] = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
 		ImGui::EndDisabled();
-		ui::ItemTooltip
-		(
+		ui::ItemTooltip(
 			"Apply the undone Outliner edit again (Ctrl+Shift+Z or Ctrl+Y while the Outliner has the focus)."
 		);
 		SameLineIfButtonFits("Add");
@@ -448,8 +444,7 @@ namespace
 		}
 		panel.m_ToolbarButtonCenters[2][0] = (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
 		panel.m_ToolbarButtonCenters[2][1] = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
-		ui::ItemTooltip
-		(
+		ui::ItemTooltip(
 			"Add a node named New node under the first selected node, or at the top level. This clears the Outliner "
 			"undo history."
 		);
@@ -460,8 +455,7 @@ namespace
 		}
 		panel.m_ToolbarButtonCenters[3][0] = (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
 		panel.m_ToolbarButtonCenters[3][1] = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
-		ui::ItemTooltip
-		(
+		ui::ItemTooltip(
 			"Delete the selected nodes and everything under them (Del). This clears the Outliner undo history."
 		);
 		SameLineIfButtonFits("Save");
@@ -469,8 +463,7 @@ namespace
 		{
 			editor::OutlinerRequestSave(panel);
 		}
-		ui::ItemTooltip
-		(
+		ui::ItemTooltip(
 			"Write the scene to the file named below; asks before replacing a file this panel did not load or write."
 		);
 		SameLineIfButtonFits(panel.m_IsLoadConfirmPending ? "Discard and load" : "Load");
@@ -480,8 +473,7 @@ namespace
 			{
 				editor::OutlinerRequestLoad(panel);
 			}
-			ui::ItemTooltip
-			(
+			ui::ItemTooltip(
 				"Read the scene from the file named below; asks first if there are unsaved edits. This clears the "
 				"Outliner undo history."
 			);
@@ -643,10 +635,14 @@ namespace editor
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
 		std::vector<scene::NodeHandle> importedNodes;
 		scene::FillSceneFromModel(panel.m_Scene, model, &importedNodes);
-		const bool isImportComplete = std::all_of(importedNodes.begin(), importedNodes.end(), [](scene::NodeHandle node)
-		{
-			return node.m_Generation != 0;
-		});
+		const bool isImportComplete = std::all_of(
+			importedNodes.begin(),
+			importedNodes.end(),
+			[](scene::NodeHandle node)
+			{
+				return node.m_Generation != 0;
+			}
+		);
 		panel.m_Active = {};
 		panel.m_Renaming = {};
 		panel.m_ModelKey = key;
@@ -660,7 +656,7 @@ namespace editor
 		panel.m_IsModelChangeAllowed = false;
 		panel.m_Status = isImportComplete
 			? "scene from " + (key.empty() ? std::string("the built-in model") : key)
-			: "model hierarchy exceeds the scene depth limit";
+										  : "model hierarchy exceeds the scene depth limit";
 		return true;
 	}
 
@@ -791,7 +787,8 @@ namespace editor
 		// The full path: a relative one lands in the working directory, wherever that is.
 		std::error_code pathError;
 		const std::u8string fullPath = std::filesystem::absolute(ScenePathOf(panel), pathError).u8string();
-		panel.m_Status = std::string("saved ") +
+		panel.m_Status =
+			std::string("saved ") +
 			(pathError ? panel.m_ScenePath : reinterpret_cast<const char*>(fullPath.c_str()));
 		return true;
 	}
@@ -872,8 +869,7 @@ namespace editor
 		// The tree gets what the inspector below it leaves, but never less than MIN_TREE_ROWS rows: in a short dock the window scrolls
 		// instead of squeezing the tree to nothing.
 		const f32 inspectorHeight = ImGui::GetFrameHeightWithSpacing() * INSPECTOR_ROWS;
-		const f32 treeHeight = std::max
-		(
+		const f32 treeHeight = std::max(
 			ImGui::GetContentRegionAvail().y - inspectorHeight,
 			ImGui::GetTextLineHeightWithSpacing() * MIN_TREE_ROWS
 		);

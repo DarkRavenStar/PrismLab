@@ -270,7 +270,10 @@ namespace core::simd
 
 	inline Float4 Load(const f32* values)
 	{
-		return { { values[0], values[1], values[2], values[3] } };
+		return
+		{
+			{ values[0], values[1], values[2], values[3] },
+		};
 	}
 	inline void Store(f32* values, Float4 v)
 	{
@@ -281,7 +284,10 @@ namespace core::simd
 	}
 	inline Float4 Splat(f32 value)
 	{
-		return { { value, value, value, value } };
+		return
+		{
+			{ value, value, value, value },
+		};
 	}
 	inline Float4 Zero()
 	{
@@ -289,7 +295,10 @@ namespace core::simd
 	}
 	inline Float4 Set(f32 a, f32 b, f32 c, f32 d)
 	{
-		return { { a, b, c, d } };
+		return
+		{
+			{ a, b, c, d },
+		};
 	}
 
 	namespace scalar_backend
@@ -308,8 +317,7 @@ namespace core::simd
 
 	inline Float4 Add(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane
-		(
+		return scalar_backend::PerLane(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -320,8 +328,7 @@ namespace core::simd
 	}
 	inline Float4 Sub(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane
-		(
+		return scalar_backend::PerLane(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -332,8 +339,7 @@ namespace core::simd
 	}
 	inline Float4 Mul(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane
-		(
+		return scalar_backend::PerLane(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -344,8 +350,7 @@ namespace core::simd
 	}
 	inline Float4 Min(Float4 a, Float4 b)  // x86 rule: the second operand when unordered
 	{
-		return scalar_backend::PerLane
-		(
+		return scalar_backend::PerLane(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -356,8 +361,7 @@ namespace core::simd
 	}
 	inline Float4 Max(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane
-		(
+		return scalar_backend::PerLane(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -368,8 +372,7 @@ namespace core::simd
 	}
 	inline Float4 Sqrt(Float4 a)
 	{
-		return scalar_backend::PerLane
-		(
+		return scalar_backend::PerLane(
 			a,
 			a,
 			[](f32 x, f32)
@@ -380,8 +383,7 @@ namespace core::simd
 	}
 	inline Float4 Abs(Float4 a)
 	{
-		return scalar_backend::PerLane
-		(
+		return scalar_backend::PerLane(
 			a,
 			a,
 			[](f32 x, f32)
@@ -393,8 +395,7 @@ namespace core::simd
 // A mask lane is 1.0f (true) or 0.0f (false) here; only And, MoveMask and Select read it.
 	inline Float4 GreaterEqual(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane
-		(
+		return scalar_backend::PerLane(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -405,8 +406,7 @@ namespace core::simd
 	}
 	inline Float4 And(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane
-		(
+		return scalar_backend::PerLane(
 			a,
 			b,
 			[](f32 x, f32 y)

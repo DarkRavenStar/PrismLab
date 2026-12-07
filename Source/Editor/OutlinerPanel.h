@@ -84,8 +84,8 @@ namespace editor
 		scene::SceneTables m_Scene;
 		scene::SceneHistory m_History;
 		jobs::JobSystem* m_Jobs = nullptr; // propagation job system, owned by the host; null = the serial path
-		const reflect::Registry* m_Registry =
-			nullptr; // the application's finalized registry (scene file, node inspector); null = none
+		// the application's finalized registry (scene file, node inspector); null = none
+		const reflect::Registry* m_Registry = nullptr;
 		const reflect::TypeInfo* m_NodeRecordType = nullptr; // scene::NodeRecord in that registry
 		std::vector<ui::InspectorRow> m_NodeRecordRows; // the inspector rows of that type, built once (Ui/Inspector.h)
 
@@ -138,12 +138,12 @@ namespace editor
 	// Editing operations (the mouse and keyboard paths of the panel call these).
 	void OutlinerSelect(OutlinerPanel& panel, scene::NodeHandle node, bool isAdditive);
 	void OutlinerBeginRename(OutlinerPanel& panel, scene::NodeHandle node);
-	bool OutlinerCommitRename(OutlinerPanel& panel
-	); // applies m_RenameBuffer through the history; false when nothing changed
+	// applies m_RenameBuffer through the history; false when nothing changed
+	bool OutlinerCommitRename(OutlinerPanel& panel);
 	scene::SceneResult OutlinerReparent(OutlinerPanel& panel, scene::NodeHandle node, scene::NodeHandle newParent);
 	scene::NodeHandle OutlinerAddNode(OutlinerPanel& panel, scene::NodeHandle parent, const std::string& name);
-	void OutlinerDeleteSelection(OutlinerPanel& panel
-	); // destroys the selected subtrees; the history is cleared (handles die)
+	// destroys the selected subtrees; the history is cleared (handles die)
+	void OutlinerDeleteSelection(OutlinerPanel& panel);
 	bool OutlinerUndo(OutlinerPanel& panel);
 	bool OutlinerRedo(OutlinerPanel& panel);
 	bool OutlinerSave(OutlinerPanel& panel); // m_ScenePath, through reflection, without asking

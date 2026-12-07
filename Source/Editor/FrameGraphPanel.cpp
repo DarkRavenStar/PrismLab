@@ -117,8 +117,7 @@ namespace editor
 		const auto noExecute = [](const FrameGraphPassContext&)
 		{
 		};
-		const FrameGraphTexture backbuffer = ImportTexture
-		(
+		const FrameGraphTexture backbuffer = ImportTexture(
 			graph,
 			{
 				.m_DebugName = "Backbuffer",
@@ -133,14 +132,12 @@ namespace editor
 		FrameGraphTexture sceneColor{};
 		FrameGraphTexture depth{};
 		FrameGraphTexture bloom{};
-		AddPass
-		(
+		AddPass(
 			graph,
 			"ShadowMap",
 			[&](FrameGraphPassBuilder& builder)
 			{
-				shadow = CreateTransientTexture
-				(
+				shadow = CreateTransientTexture(
 					builder,
 					{
 						.m_DebugName = "ShadowMap",
@@ -149,8 +146,7 @@ namespace editor
 						.m_Format = TextureFormat::D32F,
 					}
 				);
-				WriteDepthAttachment
-				(
+				WriteDepthAttachment(
 					builder,
 					shadow,
 					{
@@ -161,23 +157,20 @@ namespace editor
 			},
 			noExecute
 		);
-		AddPass
-		(
+		AddPass(
 			graph,
 			"Forward",
 			[&](FrameGraphPassBuilder& builder)
 			{
 				SampleTexture(builder, shadow);
-				sceneColor = CreateTransientTexture
-				(
+				sceneColor = CreateTransientTexture(
 					builder,
 					{ .m_DebugName = "SceneColor",
 					  .m_Width = 1280,
 					  .m_Height = 720,
 					  .m_Format = TextureFormat::RGBA16F }
 				);
-				depth = CreateTransientTexture
-				(
+				depth = CreateTransientTexture(
 					builder,
 					{
 						.m_DebugName = "Depth",
@@ -187,8 +180,7 @@ namespace editor
 					}
 				);
 				WriteColorAttachment(builder, sceneColor, { .m_HasClear = true });
-				WriteDepthAttachment
-				(
+				WriteDepthAttachment(
 					builder,
 					depth,
 					{
@@ -199,8 +191,7 @@ namespace editor
 			},
 			noExecute
 		);
-		AddPass
-		(
+		AddPass(
 			graph,
 			"Particles",
 			[&](FrameGraphPassBuilder& builder)
@@ -210,15 +201,13 @@ namespace editor
 			},
 			noExecute
 		);
-		AddPass
-		(
+		AddPass(
 			graph,
 			"Bloom",
 			[&](FrameGraphPassBuilder& builder)
 			{
 				SampleTexture(builder, sceneColor);
-				bloom = CreateTransientTexture
-				(
+				bloom = CreateTransientTexture(
 					builder,
 					{
 						.m_DebugName = "BloomHalf",
@@ -231,8 +220,7 @@ namespace editor
 			},
 			noExecute
 		);
-		AddPass
-		(
+		AddPass(
 			graph,
 			"Tonemap",
 			[&](FrameGraphPassBuilder& builder)
@@ -243,14 +231,12 @@ namespace editor
 			},
 			noExecute
 		);
-		AddPass
-		(
+		AddPass(
 			graph,
 			"DebugOverlay",  // nobody reads its result: culled
 			[&](FrameGraphPassBuilder& builder)
 			{
-				const FrameGraphTexture debug = CreateTransientTexture
-				(
+				const FrameGraphTexture debug = CreateTransientTexture(
 					builder,
 					{
 						.m_DebugName = "DebugTex",
@@ -262,8 +248,7 @@ namespace editor
 			},
 			noExecute
 		);
-		AddPass
-		(
+		AddPass(
 			graph,
 			"Screenshot",
 			[&](FrameGraphPassBuilder& builder)
@@ -466,8 +451,7 @@ namespace editor
 		ImGui::TextUnformatted(panel.m_SummaryText.c_str());
 		if (!panel.m_View.m_Diagnostics.empty())
 		{
-			ImGui::TextColored
-			(
+			ImGui::TextColored(
 				ImVec4(1.0f, 0.42f, 0.42f, 1.0f),
 				"Frame graph diagnostics (%zu):",
 				panel.m_View.m_Diagnostics.size()
@@ -476,8 +460,7 @@ namespace editor
 			{
 				if (!diagnostic.m_PassName.empty() && !diagnostic.m_TextureName.empty())
 				{
-					ImGui::BulletText
-					(
+					ImGui::BulletText(
 						"%s (%s): %s",
 						diagnostic.m_PassName.c_str(),
 						diagnostic.m_TextureName.c_str(),
@@ -495,8 +478,7 @@ namespace editor
 			}
 		}
 		const f32 tableHeight = std::max(TABLE_MIN_HEIGHT, ImGui::GetContentRegionAvail().y * 0.38f);
-		ImGui::BeginChild
-		(
+		ImGui::BeginChild(
 			"##fg_canvas",
 			ImVec2(0, ImGui::GetContentRegionAvail().y - tableHeight - 6.0f),
 			ImGuiChildFlags_None,
@@ -512,8 +494,7 @@ namespace editor
 		ui::DrawCanvas(panel.m_Canvas, graph, panel.m_Options, panel.m_Events); // read only: the events are ignored
 		ImGui::EndChild();
 
-		if (ImGui::BeginTable
-			(
+		if (ImGui::BeginTable(
 				"##fg_resources",
 				7,
 				ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp |
@@ -551,8 +532,7 @@ namespace editor
 				const ImVec2 barOrigin = ImGui::GetCursorScreenPos();
 				const f32 barHeight = ImGui::GetTextLineHeight();
 				ImDrawList* drawList = ImGui::GetWindowDrawList();
-				drawList->AddRectFilled
-				(
+				drawList->AddRectFilled(
 					barOrigin,
 					ImVec2(barOrigin.x + LIFETIME_BAR_WIDTH, barOrigin.y + barHeight),
 					ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
@@ -561,11 +541,9 @@ namespace editor
 				if (r.m_FirstCompiledPass >= 0)
 				{
 					const f32 groupWidth = LIFETIME_BAR_WIDTH / static_cast<f32>(groupCount);
-					drawList->AddRectFilled
-					(
+					drawList->AddRectFilled(
 						ImVec2(barOrigin.x + groupWidth * static_cast<f32>(r.m_FirstCompiledPass), barOrigin.y),
-						ImVec2
-						(
+						ImVec2(
 							barOrigin.x + groupWidth * static_cast<f32>(r.m_LastCompiledPass + 1),
 							barOrigin.y + barHeight
 						),

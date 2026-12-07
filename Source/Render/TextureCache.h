@@ -25,7 +25,8 @@ namespace render
 	constexpr u32 TEXTURE_CACHE_VERSION = 4;
 
 	// A 64-bit FNV-1a hash of the source pixels, size, role, format, quality and the cache version: the file name and the stale check.
-	u64 MakeTextureCacheKey(
+	u64 MakeTextureCacheKey
+	(
 		const u8* rgba,
 		u32 width,
 		u32 height,
@@ -50,7 +51,8 @@ namespace render
 	// The cache in one call: when `cacheDirectory` is not empty and holds a valid file for this image and settings it is
 	// loaded, otherwise the image is compressed (options.m_Jobs runs the blocks in parallel) and the file is written.
 	// `wasCached` (optional) reports which one happened. An empty directory disables the cache, and the RGBA8 fallback is never cached.
-	bool LoadOrCompressTexture(
+	bool LoadOrCompressTexture
+	(
 		const std::string& cacheDirectory,
 		const u8* rgba,
 		u32 width,
@@ -73,7 +75,8 @@ namespace render
 	// blocks come from the cache or the compressor (LoadOrCompressTexture). The RGBA8 chain (BuildImageMipChain) is built only
 	// when there is no block format (compression off, no codec, not whole blocks) or compressing failed. Both run on
 	// options.m_Jobs. An image without pixels gives neither.
-	PreparedModelImage PrepareModelImage(
+	PreparedModelImage PrepareModelImage
+	(
 		const std::string& cacheDirectory,
 		const ModelImage& image,
 		TextureRole role,

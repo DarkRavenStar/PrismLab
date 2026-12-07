@@ -18,11 +18,11 @@ namespace platform_test
 		static std::atomic<unsigned long long> counter{ 0 };
 		const auto clockValue = std::chrono::steady_clock::now().time_since_epoch().count();
 		const auto value = counter.fetch_add(1, std::memory_order_relaxed);
-	#if defined(_WIN32)
+#if defined(_WIN32)
 		const auto processNumber = _getpid();
-	#else
+#else
 		const auto processNumber = getpid();
-	#endif
+#endif
 		const std::string folderName = std::string(name) + "_" + std::to_string(processNumber) + "_" +
 			std::to_string(clockValue) + "_" + std::to_string(value);
 

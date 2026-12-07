@@ -88,8 +88,8 @@ namespace core
 		pool.m_Slots = AllocateZeroedArray<u32>(allocator, pool.m_SlotCount);
 		if (!pool.m_Characters || !pool.m_Slots)
 		{
-			DestroyStringPool(pool
-			); // out of memory: an empty pool, which InternString and FindString answer with a null id
+			// out of memory: an empty pool, which InternString and FindString answer with a null id
+			DestroyStringPool(pool);
 		}
 		return pool;
 	}
@@ -152,10 +152,8 @@ namespace core
 			// `text` may be a view into this buffer, which growing can move: keep its place and point at it again.
 			const uintptr_t bufferStart = reinterpret_cast<uintptr_t>(pool.m_Characters);
 			const uintptr_t textStart = reinterpret_cast<uintptr_t>(text.data());
-			const bool isTextInBuffer =
-				textStart >= bufferStart && textStart - bufferStart < pool.m_CharacterCapacity;
-			char* grown = static_cast<char*>
-			(
+			const bool isTextInBuffer = textStart >= bufferStart && textStart - bufferStart < pool.m_CharacterCapacity;
+			char* grown = static_cast<char*>(
 				Reallocate(pool.m_Allocator, pool.m_Characters, pool.m_CharacterCapacity, capacity, 1)
 			);
 			if (!grown)

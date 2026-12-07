@@ -15,7 +15,8 @@ namespace render
 		void DestroyAllocator(VulkanDevice& vk);
 
 		// Device-local buffer; concurrent sharing between the graphics and compute families when the async-compute queue exists.
-		bool CreateDeviceBuffer(
+		bool CreateDeviceBuffer
+		(
 			VulkanDevice& vk,
 			u64 size,
 			VkBufferUsageFlags usage,
@@ -23,7 +24,8 @@ namespace render
 			VmaAllocation* allocation
 		);
 		// CPU-visible, persistently mapped buffer (upload ring, frame data, readback). `isReadback` picks cached memory for CPU reads.
-		VkBuffer CreateMappedBuffer(
+		VkBuffer CreateMappedBuffer
+		(
 			VulkanDevice& vk,
 			u64 size,
 			VkBufferUsageFlags usage,
@@ -38,7 +40,8 @@ namespace render
 		void InvalidateMapped(VulkanDevice& vk, VmaAllocation allocation);
 
 		// `isLazy`: transient attachment in lazily allocated memory (falls back to device-local when no such type exists).
-		bool CreateImage(
+		bool CreateImage
+		(
 			VulkanDevice& vk,
 			const VkImageCreateInfo& info,
 			bool isLazy,
@@ -51,7 +54,8 @@ namespace render
 		VkMemoryRequirements GetImageMemoryRequirements(VulkanDevice& vk, const VkImageCreateInfo& info);
 		VmaAllocation AllocateAliasingBlock(VulkanDevice& vk, const VkMemoryRequirements& requirements);
 		void FreeAliasingBlock(VulkanDevice& vk, VmaAllocation allocation);
-		bool CreateAliasedImage(
+		bool CreateAliasedImage
+		(
 			VulkanDevice& vk,
 			const VkImageCreateInfo& info,
 			VmaAllocation block,

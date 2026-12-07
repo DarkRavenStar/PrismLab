@@ -125,8 +125,8 @@ namespace metagen
 						break;
 					}
 					pushToken(TokenType::COMMENT_TAG, cursor.m_Position + 4, last - 2);
-					hasTokenOnLine =
-						false; // the tag is a comment: a declaration may still start this line's successors
+					// the tag is a comment: a declaration may still start this line's successors
+					hasTokenOnLine = false;
 				}
 				cursor.m_Position = lineEnd;
 				continue;
@@ -189,8 +189,7 @@ namespace metagen
 						const toolscommon::ScanResult rawString = toolscommon::ScanRawString(p, cursor.m_End);
 						if (!rawString.m_IsTerminated)
 						{
-							fail
-							(
+							fail(
 								rawString.m_IsMalformed ? "malformed raw string literal"
 														: "unterminated raw string literal"
 							);

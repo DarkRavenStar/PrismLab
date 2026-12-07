@@ -237,7 +237,8 @@ namespace editor
 				.m_Command = Command::DELETE_SELECTION,
 				.m_Name = "Node: Delete selection",
 				.m_Shortcut = "X",
-				.m_Tooltip = "Remove the selected link, or the selected frames and nodes with their links (X or Delete).",
+				.m_Tooltip =
+					"Remove the selected link, or the selected frames and nodes with their links (X or Delete).",
 			},
 			{
 				.m_Command = Command::DELETE_AND_RECONNECT,
@@ -669,19 +670,15 @@ namespace editor
 			ImGui::DockBuilderDockWindow("Inspector", right);
 			ImGui::DockBuilderDockWindow("Viewport", bottomLeft);
 			ImGui::DockBuilderDockWindow("Log", bottom);
-			ImGui::DockBuilderDockWindow
-			(
-				"History",
-				bottom
-			); // a tab beside the Log (not the Outliner: it stays visible)
+			// a tab beside the Log (not the Outliner: it stays visible)
+			ImGui::DockBuilderDockWindow("History", bottom);
 			ImGui::DockBuilderDockWindow("Renderer Stress", bottom);
 			ImGui::DockBuilderDockWindow("Model Viewer", bottom);
 			ImGui::DockBuilderDockWindow("Frame Graph", bottom); // a tab beside the log
 			ImGui::DockBuilderDockWindow("Graph", center);
 			if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(center))
 			{
-				node->SetLocalFlags(static_cast<ImGuiDockNodeFlags>
-				(
+				node->SetLocalFlags(static_cast<ImGuiDockNodeFlags>(
 					static_cast<int>(ImGuiDockNodeFlags_HiddenTabBar) | static_cast<int>(ImGuiDockNodeFlags_NoUndocking)
 				));
 			}
@@ -782,7 +779,8 @@ namespace editor
 					std::strcmp(label, workspace.m_Probe->m_CommandMenuItemLabel) == 0)
 				{
 					workspace.m_Probe->m_CommandMenuItemRect =
-						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+					{ FromImVec2(ImGui::GetItemRectMin()),
+																 FromImVec2(ImGui::GetItemRectMax()) };
 				}
 				ui::ItemTooltip(CommandTooltip(command));
 			};
@@ -807,8 +805,7 @@ namespace editor
 				{
 					RequestDiscard(workspace, DiscardAction::QUIT, "");
 				}
-				ui::ItemTooltip
-				(
+				ui::ItemTooltip(
 					"Close the editor; asks first when the document or the Outliner scene has unsaved changes (Alt+F4)."
 				);
 				ImGui::EndMenu();
@@ -821,13 +818,13 @@ namespace editor
 			if (!isEditMenuOpen && workspace.m_Probe != nullptr)
 			{
 				workspace.m_Probe->m_EditMenuRect =
-					{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				{ FromImVec2(ImGui::GetItemRectMin()),
+													  FromImVec2(ImGui::GetItemRectMax()) };
 			}
 			if (isEditMenuOpen)
 			{
 				char label[96];
-				std::snprintf
-				(
+				std::snprintf(
 					label,
 					sizeof(label),
 					workspace.m_Document->CanUndo() ? "Undo %s" : "Undo",
@@ -841,11 +838,11 @@ namespace editor
 					std::strcmp(workspace.m_Probe->m_CommandMenuItemLabel, "UNDO") == 0)
 				{
 					workspace.m_Probe->m_CommandMenuItemRect =
-						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+					{ FromImVec2(ImGui::GetItemRectMin()),
+																 FromImVec2(ImGui::GetItemRectMax()) };
 				}
 				ui::ItemTooltip(CommandTooltip(Command::UNDO));
-				std::snprintf
-				(
+				std::snprintf(
 					label,
 					sizeof(label),
 					workspace.m_Document->CanRedo() ? "Redo %s" : "Redo",
@@ -859,7 +856,8 @@ namespace editor
 					std::strcmp(workspace.m_Probe->m_CommandMenuItemLabel, "REDO") == 0)
 				{
 					workspace.m_Probe->m_CommandMenuItemRect =
-						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+					{ FromImVec2(ImGui::GetItemRectMin()),
+																 FromImVec2(ImGui::GetItemRectMax()) };
 				}
 				ui::ItemTooltip(CommandTooltip(Command::REDO));
 				menuItem("Earlier state", Command::EARLIER, "Ctrl+Alt+Z");
@@ -883,7 +881,8 @@ namespace editor
 			if (!isViewMenuOpen && workspace.m_Probe != nullptr)
 			{
 				workspace.m_Probe->m_ViewMenuRect =
-					{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				{ FromImVec2(ImGui::GetItemRectMin()),
+													  FromImVec2(ImGui::GetItemRectMax()) };
 			}
 			if (isViewMenuOpen)
 			{
@@ -894,28 +893,32 @@ namespace editor
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ViewMinimapRect =
-						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+					{ FromImVec2(ImGui::GetItemRectMin()),
+															 FromImVec2(ImGui::GetItemRectMax()) };
 				}
 				ui::ItemTooltip(CommandTooltip(Command::TOGGLE_MINIMAP));
 				ImGui::MenuItem("Grid", nullptr, &workspace.m_CanvasOptions.m_ShowGrid);
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ViewGridRect =
-						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+					{ FromImVec2(ImGui::GetItemRectMin()),
+														  FromImVec2(ImGui::GetItemRectMax()) };
 				}
 				ui::ItemTooltip(CommandTooltip(Command::TOGGLE_GRID));
 				ImGui::MenuItem("Zoom controls and status", nullptr, &workspace.m_CanvasOptions.m_ShowOverlays);
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ViewOverlaysRect =
-						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+					{ FromImVec2(ImGui::GetItemRectMin()),
+															  FromImVec2(ImGui::GetItemRectMax()) };
 				}
 				ui::ItemTooltip("Show or hide the zoom buttons and the status text on the canvas.");
 				ImGui::MenuItem("Tooltips", nullptr, &workspace.m_ShowTooltips);
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ViewTooltipsRect =
-						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+					{ FromImVec2(ImGui::GetItemRectMin()),
+															  FromImVec2(ImGui::GetItemRectMax()) };
 				}
 				ui::ItemTooltip("Show or hide these explanations everywhere in the editor. Turn them on again here.");
 				menuItem("History (undo tree)", Command::SHOW_HISTORY, "");
@@ -931,7 +934,8 @@ namespace editor
 			if (!isNodeMenuOpen && workspace.m_Probe != nullptr)
 			{
 				workspace.m_Probe->m_NodeMenuRect =
-					{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				{ FromImVec2(ImGui::GetItemRectMin()),
+													  FromImVec2(ImGui::GetItemRectMax()) };
 			}
 			if (isNodeMenuOpen)
 			{
@@ -997,8 +1001,7 @@ namespace editor
 			ImGui::SetCursorPosX(ImGui::GetWindowWidth() - chipWidth - 12.0f);
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			DrawDot
-			(
+			DrawDot(
 				drawList,
 				ImVec2(origin.x + 6.0f, origin.y + ImGui::GetTextLineHeight() * 0.5f + 3.0f),
 				3.5f,
@@ -1026,8 +1029,7 @@ namespace editor
 			{
 				ImDrawList* drawList = ImGui::GetWindowDrawList();
 				const ImVec2 origin = ImGui::GetCursorScreenPos();
-				DrawDot
-				(
+				DrawDot(
 					drawList,
 					ImVec2(origin.x + 4.0f, origin.y + ImGui::GetTextLineHeight() * 0.5f),
 					4.0f,
@@ -1036,8 +1038,7 @@ namespace editor
 				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.0f);
 				ImGui::TextUnformatted("Ready");
 				ImGui::SameLine();
-				ImGui::TextDisabled
-				(
+				ImGui::TextDisabled(
 					"   %s%s",
 					workspace.m_Document->Name(),
 					workspace.m_Document->IsModified() ? " *" : ""
@@ -1081,15 +1082,13 @@ namespace editor
 				return;
 			}
 			ImGui::SetNextItemWidth(-1.0f);
-			ImGui::InputTextWithHint
-			(
+			ImGui::InputTextWithHint(
 				"##library_filter",
 				"Search nodes...",
 				workspace.m_LibraryFilter,
 				sizeof(workspace.m_LibraryFilter)
 			);
-			ui::ItemTooltip
-			(
+			ui::ItemTooltip(
 				"List only the nodes whose name, category or description contains this text; letter case is ignored."
 			);
 			ImGui::Spacing();
@@ -1129,23 +1128,20 @@ namespace editor
 				{
 					ImGui::SetNextItemOpen(true, ImGuiCond_Always);
 				}
-				const bool isOpen = ImGui::TreeNodeEx
-				(
+				const bool isOpen = ImGui::TreeNodeEx(
 					header,
 					ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth
 				);
 				const ImVec2 itemMin = ImGui::GetItemRectMin();
 				const f32 midY = (itemMin.y + ImGui::GetItemRectMax().y) * 0.5f;
 				ImDrawList* drawList = ImGui::GetWindowDrawList();
-				drawList->AddRectFilled
-				(
+				drawList->AddRectFilled(
 					ImVec2(itemMin.x + 22.0f, midY - 6.0f),
 					ImVec2(itemMin.x + 34.0f, midY + 6.0f),
 					ui::NodeCategoryColor(category),
 					3.0f
 				);
-				ui::ItemTooltip
-				(
+				ui::ItemTooltip(
 					"Show or hide the nodes of this category; while a search is typed, matching categories stay open."
 				);
 				if (!isOpen)
@@ -1175,8 +1171,7 @@ namespace editor
 						ImGui::EndDragDropSource();
 					}
 					char tooltip[LIBRARY_TOOLTIP_CAPACITY];
-					std::snprintf
-					(
+					std::snprintf(
 						tooltip,
 						sizeof(tooltip),
 						"%s\nClick to add it at the centre of the graph view, or drag it onto the graph.",
@@ -1185,8 +1180,7 @@ namespace editor
 					ui::ItemTooltip(tooltip);
 					ImDrawList* rowDrawList = ImGui::GetWindowDrawList();
 					const f32 centerY = rowMin.y + (ROW_HEIGHT - 2.0f) * 0.5f;
-					rowDrawList->AddText
-					(
+					rowDrawList->AddText(
 						ImVec2(rowMin.x + 12.0f, centerY - ImGui::GetFontSize() * 0.5f),
 						ui::ThemeColor(ui::ColorRole::TEXT),
 						kind.m_Name
@@ -1222,7 +1216,8 @@ namespace editor
 				workspace.m_Probe->m_InspectorComponent == component)
 			{
 				workspace.m_Probe->m_InspectorSocketRect =
-					{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				{ FromImVec2(ImGui::GetItemRectMin()),
+															 FromImVec2(ImGui::GetItemRectMax()) };
 			}
 		}
 
@@ -1253,8 +1248,7 @@ namespace editor
 				{
 					workspace.m_Document->SetSocketComponent(socketIndex, component, value);
 				}
-				ui::ValueDragTooltip
-				(
+				ui::ValueDragTooltip(
 					"Component of this unlinked input; drag to change it in steps of 0.005, double-click to type, "
 					"right-click to reset. No range limit."
 				);
@@ -1267,7 +1261,12 @@ namespace editor
 						reset = { .m_Socket = socketIndex, .m_Component = component };
 					}
 					ui::ItemTooltip("Put this one component back to the node type's default.");
-					if (ImGui::MenuItem("Reset to default", nullptr, false, CanResetSocket(document, view, socketIndex)))
+					if (ImGui::MenuItem(
+							"Reset to default",
+							nullptr,
+							false,
+							CanResetSocket(document, view, socketIndex)
+						))
 					{
 						reset = { .m_Socket = socketIndex, .m_IsWholeSocket = true };
 					}
@@ -1291,8 +1290,7 @@ namespace editor
 			const ui::SocketRow& socket = view.m_Sockets[socketIndex];
 			ImGui::PushID(static_cast<int>(socketIndex));
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
-			DrawDot
-			(
+			DrawDot(
 				ImGui::GetWindowDrawList(),
 				ImVec2(origin.x + 5.0f, origin.y + ImGui::GetFrameHeight() * 0.5f),
 				4.5f,
@@ -1354,8 +1352,7 @@ namespace editor
 				{
 					workspace.m_Document->SetSocketValue(socketIndex, static_cast<f32>(value));
 				}
-				ui::ValueDragTooltip
-				(
+				ui::ValueDragTooltip(
 					"Whole number of this unlinked input; drag to change it, double-click to type. No range limit."
 				);
 			}
@@ -1374,8 +1371,7 @@ namespace editor
 				{
 					workspace.m_Document->SetSocketValue(socketIndex, value);
 				}
-				ui::ValueDragTooltip
-				(
+				ui::ValueDragTooltip(
 					"Value of this unlinked input; drag to change it in steps of 0.005, double-click to type. No range "
 					"limit."
 				);
@@ -1404,8 +1400,7 @@ namespace editor
 				ImGui::Spacing();
 				ImGui::TextDisabled("No node selected");
 				ImGui::Spacing();
-				ImGui::TextWrapped
-				(
+				ImGui::TextWrapped(
 					"Click a node to edit its inputs here. Drag from a socket onto empty canvas to create a connected "
 					"node."
 				);
@@ -1426,24 +1421,21 @@ namespace editor
 				const ImVec2 bandOrigin = ImGui::GetCursorScreenPos();
 				const f32 w = ImGui::GetContentRegionAvail().x;
 				ImDrawList* drawList = ImGui::GetWindowDrawList();
-				drawList->AddRectFilled
-				(
+				drawList->AddRectFilled(
 					bandOrigin,
 					ImVec2(bandOrigin.x + w, bandOrigin.y + 34.0f),
 					ui::ScaleBrightness(ui::NodeCategoryColor(row.m_Category), 0.9f),
 					7.0f
 				);
 				ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
-				drawList->AddText
-				(
+				drawList->AddText(
 					ImVec2(bandOrigin.x + 12.0f, bandOrigin.y + 8.0f),
 					ui::ThemeColor(ui::ColorRole::TEXT),
 					row.m_Title
 				);
 				ImGui::PopFont();
 				const char* categoryName = ui::NodeCategoryName(row.m_Category);
-				drawList->AddText
-				(
+				drawList->AddText(
 					ImVec2(bandOrigin.x + w - ImGui::CalcTextSize(categoryName).x - 12.0f, bandOrigin.y + 9.0f),
 					ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 170),
 					categoryName
@@ -1581,8 +1573,7 @@ namespace editor
 			slot.m_PanelWidth = static_cast<u32>(std::max(available.x * io.DisplayFramebufferScale.x, 0.0f));
 			slot.m_PanelHeight = static_cast<u32>(std::max(available.y * io.DisplayFramebufferScale.y, 0.0f));
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			drawList->AddRectFilled
-			(
+			drawList->AddRectFilled(
 				origin,
 				ImVec2(origin.x + available.x, origin.y + available.y),
 				ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND),
@@ -1592,19 +1583,16 @@ namespace editor
 			if (slot.m_TextureId != 0 && slot.m_Width > 0 && slot.m_Height > 0)
 			{
 				// letterbox: keep the aspect ratio, centre the image
-				const f32 scale = std::min
-				(
+				const f32 scale = std::min(
 					available.x / static_cast<f32>(slot.m_Width),
 					available.y / static_cast<f32>(slot.m_Height)
 				);
 				const ImVec2 size(static_cast<f32>(slot.m_Width) * scale, static_cast<f32>(slot.m_Height) * scale);
-				const ImVec2 imageOrigin
-				(
+				const ImVec2 imageOrigin(
 					origin.x + (available.x - size.x) * 0.5f,
 					origin.y + (available.y - size.y) * 0.5f
 				);
-				drawList->AddImage
-				(
+				drawList->AddImage(
 					ImTextureRef(static_cast<ImTextureID>(slot.m_TextureId)),
 					imageOrigin,
 					ImVec2(imageOrigin.x + size.x, imageOrigin.y + size.y)
@@ -1655,8 +1643,7 @@ namespace editor
 					const f32 t = static_cast<f32>(i) / static_cast<f32>(SPHERE_DISC_COUNT - 1);
 					const f32 discRadius = radius * (1.0f - t * 0.92f);
 					const ImVec2 discCenter(center.x - radius * 0.28f * t, center.y - radius * 0.32f * t);
-					const u32 color = ui::MixColors
-					(
+					const u32 color = ui::MixColors(
 						ui::ScaleBrightness(basePacked, 0.35f),
 						ui::MixColors(basePacked, ui::PACKED_WHITE, 0.55f),
 						t
@@ -1664,15 +1651,13 @@ namespace editor
 					drawList->AddCircleFilled(discCenter, discRadius, color, 48);
 				}
 				drawList->AddCircle(center, radius, ui::WithAlpha(ui::PACKED_BLACK, 90), 64, 1.5f);
-				drawList->AddText
-				(
+				drawList->AddText(
 					ImVec2(origin.x + 12.0f, origin.y + available.y - 24.0f),
 					ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 150),
 					MaterialPlaceholderFooter(slot.m_MaterialProgramState)
 				);
 			}
-			drawList->AddText
-			(
+			drawList->AddText(
 				ImVec2(origin.x + 12.0f, origin.y + 10.0f),
 				ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 				title
@@ -1681,15 +1666,13 @@ namespace editor
 			{
 				const ImVec2 textSize = ImGui::CalcTextSize(slot.m_OverlayText);
 				const ImVec2 overlayOrigin(origin.x + 10.0f, origin.y + 30.0f);
-				drawList->AddRectFilled
-				(
+				drawList->AddRectFilled(
 					overlayOrigin,
 					ImVec2(overlayOrigin.x + textSize.x + 14.0f, overlayOrigin.y + textSize.y + 10.0f),
 					ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
 					4.0f
 				);
-				drawList->AddText
-				(
+				drawList->AddText(
 					ImVec2(overlayOrigin.x + 7.0f, overlayOrigin.y + 5.0f),
 					ui::ThemeColor(ui::ColorRole::TEXT),
 					slot.m_OverlayText
@@ -1697,8 +1680,7 @@ namespace editor
 			}
 
 			// Input forwarding: one invisible button over the whole panel; button state is kept while a drag leaves the panel.
-			ImGui::InvisibleButton
-			(
+			ImGui::InvisibleButton(
 				"##viewport_input",
 				ImVec2(std::max(available.x, 1.0f), std::max(available.y, 1.0f)),
 				ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
@@ -1773,8 +1755,7 @@ namespace editor
 			// Values edited on a card first: their socket indices belong to the view that was drawn.
 			if (events.m_EditedValueSocket != ui::INVALID_INDEX)
 			{
-				document.SetSocketComponent
-				(
+				document.SetSocketComponent(
 					events.m_EditedValueSocket,
 					events.m_EditedValueComponent,
 					events.m_EditedValue
@@ -1795,8 +1776,7 @@ namespace editor
 				}
 				else
 				{
-					LogToWorkspace
-					(
+					LogToWorkspace(
 						workspace,
 						LogLevel::WARN,
 						"The link was not moved: the target refused it, the old link stays"
@@ -1823,8 +1803,7 @@ namespace editor
 			}
 			if (events.m_WasLinkDroppedOnEmpty)
 			{
-				OpenSearch
-				(
+				OpenSearch(
 					workspace,
 					ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, FromImVec2(ImGui::GetIO().MousePos)),
 					events.m_DroppedLinkSocket
@@ -1841,8 +1820,7 @@ namespace editor
 			if (events.m_NewActiveNode != ui::INVALID_INDEX)
 			{
 				document.SetActiveNode(events.m_NewActiveNode);
-				LogToWorkspace
-				(
+				LogToWorkspace(
 					workspace,
 					LogLevel::INFO,
 					"Preview shows %s",
@@ -1909,8 +1887,7 @@ namespace editor
 			const u32 node = workspace.m_ContextMenuNode;
 			const std::vector<u32> changedInputs =
 				FindResettableInputs(document, view, node, FindLinkedInputs(view, node));
-			const bool canReset =
-				std::find(changedInputs.begin(), changedInputs.end(), socket) != changedInputs.end();
+			const bool canReset = std::find(changedInputs.begin(), changedInputs.end(), socket) != changedInputs.end();
 			bool isComponentResetChosen = false;
 			if (socket < view.m_Sockets.size() && view.m_Sockets[socket].m_Type == ui::SocketType::VECTOR &&
 				component < ui::MAX_VECTOR_COMPONENTS)
@@ -1954,7 +1931,8 @@ namespace editor
 				std::strcmp(workspace.m_Probe->m_ContextItemLabel, label) == 0)
 			{
 				workspace.m_Probe->m_ContextItemRect =
-					{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+				{ FromImVec2(ImGui::GetItemRectMin()),
+														 FromImVec2(ImGui::GetItemRectMax()) };
 			}
 		}
 
@@ -1962,8 +1940,7 @@ namespace editor
 		{
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 			ImGui::PushStyleColor(ImGuiCol_WindowBg, ToImVec4(ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND)));
-			const bool isOpen = ImGui::Begin
-			(
+			const bool isOpen = ImGui::Begin(
 				"Graph",
 				nullptr,
 				ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNavInputs
@@ -1977,8 +1954,7 @@ namespace editor
 			}
 			const ui::GraphView view = workspace.m_Document->View();
 			ui::DrawCanvas(workspace.m_Canvas, view, workspace.m_CanvasOptions, workspace.m_Events);
-			workspace.m_GraphCenterWorld = ScreenToWorld
-			(
+			workspace.m_GraphCenterWorld = ScreenToWorld(
 				workspace.m_Canvas.m_View,
 				workspace.m_Canvas.m_ScreenOrigin,
 				workspace.m_Canvas.m_ScreenOrigin + workspace.m_Canvas.m_ScreenSize * 0.5f
@@ -1990,16 +1966,14 @@ namespace editor
 				{
 					u32 kind = 0;
 					std::memcpy(&kind, payload->Data, sizeof(kind));
-					const ui::Vec2 world = ScreenToWorld
-					(
+					const ui::Vec2 world = ScreenToWorld(
 						workspace.m_Canvas.m_View,
 						workspace.m_Canvas.m_ScreenOrigin,
 						FromImVec2(ImGui::GetIO().MousePos)
 					);
 					const u32 node = workspace.m_Document->AddNode(kind, world);
 					SelectOnly(workspace, node);
-					LogToWorkspace
-					(
+					LogToWorkspace(
 						workspace,
 						LogLevel::INFO,
 						"Added %s",
@@ -2028,7 +2002,8 @@ namespace editor
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ContextAddRect =
-						{ FromImVec2(ImGui::GetItemRectMin()), FromImVec2(ImGui::GetItemRectMax()) };
+					{ FromImVec2(ImGui::GetItemRectMin()),
+															FromImVec2(ImGui::GetItemRectMax()) };
 				}
 				ui::ItemTooltip(CommandTooltip(Command::ADD_NODE));
 				ImGui::Separator();
@@ -2139,11 +2114,9 @@ namespace editor
 			{
 				const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
 				const bool mouseKnown = mouse.x > -10000.0f; // headless runs have no mouse position
-				ImGui::SetNextWindowPos
-				(
+				ImGui::SetNextWindowPos(
 					mouseKnown ? ImVec2(mouse.x + 8.0f, mouse.y + 8.0f)
-							   : ImVec2
-								 (
+							   : ImVec2(
 									 mainViewport->WorkPos.x + mainViewport->WorkSize.x * 0.42f,
 									 mainViewport->WorkPos.y + mainViewport->WorkSize.y * 0.25f
 								 )
@@ -2159,8 +2132,7 @@ namespace editor
 				ImGui::PushFont(ui::GetFonts().m_Bold, HEADING_FONT_SIZE);
 				if (filterByLink)
 				{
-					ImGui::TextColored
-					(
+					ImGui::TextColored(
 						ToImVec4(ui::SocketColor(linkDisplayType)),
 						"Add node  (%s %s)",
 						ui::SocketTypeName(linkDisplayType),
@@ -2177,8 +2149,7 @@ namespace editor
 					ImGui::SetKeyboardFocusHere();
 				}
 				ImGui::SetNextItemWidth(-1.0f);
-				if (ImGui::InputTextWithHint
-					(
+				if (ImGui::InputTextWithHint(
 						"##q",
 						"Type to search...",
 						workspace.m_SearchQuery,
@@ -2187,8 +2158,7 @@ namespace editor
 				{
 					workspace.m_SearchIndex = 0;
 				}
-				ui::ItemTooltip
-				(
+				ui::ItemTooltip(
 					"Type part of a node's name, category or description. Up and Down choose, Enter adds, Escape "
 					"closes."
 				);
@@ -2208,8 +2178,7 @@ namespace editor
 					const NodeType& kind = kinds[hits[row]];
 					ImGui::PushID(static_cast<int>(row));
 					const ImVec2 origin = ImGui::GetCursorScreenPos();
-					if (ImGui::Selectable
-						(
+					if (ImGui::Selectable(
 							"##hit",
 							static_cast<i32>(row) == workspace.m_SearchIndex,
 							ImGuiSelectableFlags_None,
@@ -2221,24 +2190,20 @@ namespace editor
 					ui::ItemTooltip(kind.m_Description);
 					ImDrawList* drawList = ImGui::GetWindowDrawList();
 					const f32 centerY = origin.y + (ROW_HEIGHT - 2.0f) * 0.5f;
-					drawList->AddRectFilled
-					(
+					drawList->AddRectFilled(
 						ImVec2(origin.x + 6.0f, centerY - 5.0f),
 						ImVec2(origin.x + 16.0f, centerY + 5.0f),
 						ui::NodeCategoryColor(kind.m_Category),
 						3.0f
 					);
-					drawList->AddText
-					(
+					drawList->AddText(
 						ImVec2(origin.x + 26.0f, centerY - ImGui::GetFontSize() * 0.5f),
 						ui::ThemeColor(ui::ColorRole::TEXT),
 						kind.m_Name
 					);
 					const char* cat = ui::NodeCategoryName(kind.m_Category);
-					drawList->AddText
-					(
-						ImVec2
-						(
+					drawList->AddText(
+						ImVec2(
 							origin.x + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(cat).x - 6.0f,
 							centerY - ImGui::GetFontSize() * 0.5f
 						),
@@ -2292,10 +2257,8 @@ namespace editor
 				return;
 			}
 			const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
-			ImGui::SetNextWindowPos
-			(
-				ImVec2
-				(
+			ImGui::SetNextWindowPos(
+				ImVec2(
 					mainViewport->WorkPos.x + mainViewport->WorkSize.x * 0.5f,
 					mainViewport->WorkPos.y + mainViewport->WorkSize.y * 0.14f
 				),
@@ -2328,8 +2291,7 @@ namespace editor
 				}
 				ImGui::PushFont(ui::GetFonts().m_Regular, 18.0f);
 				ImGui::SetNextItemWidth(-1.0f);
-				if (ImGui::InputTextWithHint
-					(
+				if (ImGui::InputTextWithHint(
 						"##pq",
 						"Type a command...",
 						workspace.m_PaletteQuery,
@@ -2360,8 +2322,7 @@ namespace editor
 					const bool isEnabled = IsCommandEnabled(workspace, command.m_Command);
 					ImGui::PushID(static_cast<int>(row));
 					const ImVec2 origin = ImGui::GetCursorScreenPos();
-					if (ImGui::Selectable
-						(
+					if (ImGui::Selectable(
 							"##cmd",
 							static_cast<i32>(row) == workspace.m_PaletteIndex,
 							ImGuiSelectableFlags_None,
@@ -2380,24 +2341,20 @@ namespace editor
 					if (command.m_Shortcut[0])
 					{
 						const f32 shortcutWidth = ImGui::CalcTextSize(command.m_Shortcut).x;
-						const ImVec2 shortcutOrigin
-						(
+						const ImVec2 shortcutOrigin(
 							origin.x + ImGui::GetContentRegionAvail().x - shortcutWidth - 16.0f,
 							centerY - 2.0f
 						);
-						drawList->AddRectFilled
-						(
+						drawList->AddRectFilled(
 							shortcutOrigin,
-							ImVec2
-							(
+							ImVec2(
 								shortcutOrigin.x + shortcutWidth + 12.0f,
 								shortcutOrigin.y + ImGui::GetFontSize() + 4.0f
 							),
 							ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
 							5.0f
 						);
-						drawList->AddText
-						(
+						drawList->AddText(
 							ImVec2(shortcutOrigin.x + 6.0f, centerY),
 							ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 							command.m_Shortcut
@@ -2451,8 +2408,7 @@ namespace editor
 		void HandleFileShortcuts(Workspace& workspace, bool isQuestionOpen)
 		{
 			const ImGuiIO& io = ImGui::GetIO();
-			const FileShortcutKeys keys
-			{
+			const FileShortcutKeys keys{
 				.m_IsControlDown = io.KeyCtrl,
 				.m_IsShiftDown = io.KeyShift,
 				.m_IsAltDown = io.KeyAlt,
@@ -2813,8 +2769,7 @@ namespace editor
 					ImGui::CloseCurrentPopup();
 				}
 				ImGui::EndDisabled();
-				ui::ItemTooltip
-				(
+				ui::ItemTooltip(
 					"Save the open document (a document without a file asks for a name), then start the tour. Only a "
 					"material graph can be saved."
 				);
@@ -2842,10 +2797,8 @@ namespace editor
 				return;
 			}
 			const ImGuiViewport* viewport = ImGui::GetMainViewport();
-			ImGui::SetNextWindowPos
-			(
-				ImVec2
-				(
+			ImGui::SetNextWindowPos(
+				ImVec2(
 					viewport->WorkPos.x + viewport->WorkSize.x - TOUR_WINDOW_MARGIN,
 					viewport->WorkPos.y + TOUR_WINDOW_MARGIN * 2.0f
 				),
@@ -2878,8 +2831,7 @@ namespace editor
 			const TourStep* step = ShownTourStep(run);
 			const u32 stepCount = static_cast<u32>(run.m_File.m_Steps.size());
 			const ui::Fonts& fonts = ui::GetFonts();
-			ImGui::TextDisabled
-			(
+			ImGui::TextDisabled(
 				"%s   %u / %u",
 				run.m_File.m_Name.c_str(),
 				step == nullptr ? 0 : run.m_ShownStep + 1,
@@ -2891,8 +2843,7 @@ namespace editor
 			ImGui::TextWrapped("%s", step == nullptr ? run.m_File.m_Description.c_str() : step->m_Text.c_str());
 			if (!run.m_Error.empty())
 			{
-				ImGui::TextColored
-				(
+				ImGui::TextColored(
 					ToImVec4(ui::ThemeColor(ui::ColorRole::STATUS_ERROR)),
 					"This step could not run: %s",
 					run.m_Error.c_str()
@@ -2902,8 +2853,7 @@ namespace editor
 			const bool isOffPath = IsTourOffPath(run, document);
 			if (isOffPath)
 			{
-				ImGui::TextColored
-				(
+				ImGui::TextColored(
 					ToImVec4(ui::ThemeColor(ui::ColorRole::STATUS_WARNING)),
 					"You changed the graph. Your edits stay in the History as a branch."
 				);
@@ -3063,8 +3013,7 @@ namespace editor
 				if (isSceneUnsaved)
 				{
 					const OutlinerPanel& outliner = workspace.m_OutlinerPanel;
-					ImGui::Text
-					(
+					ImGui::Text(
 						OutlinerWouldReplaceForeignFile(outliner)
 							? "Save replaces the file %s, which the Outliner did not load or write."
 							: "Save writes the scene to %s",
@@ -3135,8 +3084,7 @@ namespace editor
 
 			const RecoveryOffer& offer = workspace.m_Autosave.m_RecoveryOffers.front();
 			ImGui::TextUnformatted("The editor did not close cleanly. There are unsaved changes of:");
-			ImGui::TextUnformatted
-			(
+			ImGui::TextUnformatted(
 				offer.m_DocumentPath.empty() ? "a document that was never saved" : offer.m_DocumentPath.c_str()
 			);
 			ImGui::Spacing();
@@ -3277,8 +3225,7 @@ namespace editor
 		}
 		else
 		{
-			LogToWorkspace
-			(
+			LogToWorkspace(
 				workspace,
 				LogLevel::WARN,
 				"Tour not started: the history moved while it waited for the save"
@@ -3315,14 +3262,11 @@ namespace editor
 			const std::string_view name = entry.m_Name;
 			const std::size_t separator = name.find(AREA_SEPARATOR);
 			const bool hasArea = separator != std::string_view::npos;
-			rows.push_back
-			(
-				{
-					.m_Area = hasArea ? name.substr(0, separator) : std::string_view(),
-					.m_Keys = entry.m_Shortcut,
-					.m_Action = hasArea ? name.substr(separator + AREA_SEPARATOR.size()) : name,
-				}
-			);
+			rows.push_back({
+				.m_Area = hasArea ? name.substr(0, separator) : std::string_view(),
+				.m_Keys = entry.m_Shortcut,
+				.m_Action = hasArea ? name.substr(separator + AREA_SEPARATOR.size()) : name,
+			});
 		}
 		return rows;
 	}
@@ -3330,7 +3274,10 @@ namespace editor
 	std::vector<ShortcutRow> KeyboardShortcutRows()
 	{
 		std::vector<ShortcutRow> rows = CommandShortcutRows();
-		std::erase_if(rows, [](const ShortcutRow& row) { return row.m_Keys.empty(); });
+		std::erase_if(
+			rows,
+			[](const ShortcutRow& row) { return row.m_Keys.empty(); }
+		);
 		const std::span<const ShortcutRow> gestures = GestureShortcutRows();
 		rows.insert(rows.end(), gestures.begin(), gestures.end());
 		std::ranges::stable_sort(rows, {}, &ShortcutRow::m_Area);
@@ -3474,8 +3421,7 @@ namespace editor
 		{
 			return true;
 		}
-		LogToWorkspace
-		(
+		LogToWorkspace(
 			workspace,
 			LogLevel::WARN,
 			"Nothing written: another document was opened while the file dialog was open"
@@ -3493,7 +3439,10 @@ namespace editor
 	{
 		const ui::CanvasState& canvas = workspace.m_Canvas;
 		return ui::SelectedNodeCount(canvas) > 0 ||
-			std::ranges::any_of(canvas.m_IsFrameSelected, [](u8 isSelected) { return isSelected != 0; }) ||
+			std::ranges::any_of(
+				   canvas.m_IsFrameSelected,
+				   [](u8 isSelected) { return isSelected != 0; }
+			) ||
 			ui::SelectedLink(canvas, workspace.m_Document->View()) != ui::INVALID_INDEX;
 	}
 
@@ -3578,14 +3527,12 @@ namespace editor
 		}
 		workspace.m_ShouldResetLayout = options.m_ShouldResetLayout;
 		LogToWorkspace(workspace, LogLevel::INFO, "PrismLab editor started");
-		LogToWorkspace
-		(
+		LogToWorkspace(
 			workspace,
 			LogLevel::INFO,
 			"Document: engine::graph with a UI sidecar, one undo tree for both (View > History)"
 		);
-		LogToWorkspace
-		(
+		LogToWorkspace(
 			workspace,
 			LogLevel::INFO,
 			"Viewport: live GPU preview when a GPU and DXC are available, else a CPU placeholder"
@@ -3593,8 +3540,7 @@ namespace editor
 		SetFrameGraph(workspace.m_FrameGraphPanel, MakeDemoFrameGraph(), false);
 		BindOutliner(workspace.m_OutlinerPanel, engine);
 		// The outliner starts with the viewer's built-in model; the viewer re-fills it when it loads a glTF file.
-		SetOutlinerModel
-		(
+		SetOutlinerModel(
 			workspace.m_OutlinerPanel,
 			render::MakeMaterialGridModel(MATERIAL_GRID_COLUMNS, MATERIAL_GRID_ROWS),
 			""
@@ -3605,8 +3551,7 @@ namespace editor
 		}
 		else
 		{
-			LogToWorkspace
-			(
+			LogToWorkspace(
 				workspace,
 				LogLevel::WARN,
 				"Inspector: reflection not built in, using the hand-written panel"
@@ -3699,8 +3644,7 @@ namespace editor
 		if (firstRun || workspace.m_ShouldResetLayout)
 		{
 			// `--open framegraph` gives the bottom dock most of the height so the plan is readable
-			BuildDefaultLayout
-			(
+			BuildDefaultLayout(
 				dockspace,
 				viewport,
 				std::strcmp(workspace.m_Options.m_OpenPanel, "framegraph") == 0 ||
@@ -3714,8 +3658,8 @@ namespace editor
 
 		if (workspace.m_FrameIndex < 3 && !workspace.m_Options.m_HasZoom)
 		{
-			workspace.m_Canvas.m_IsFitPending =
-				true; // the dock layout settles over the first frames: fit again with the final size
+			// the dock layout settles over the first frames: fit again with the final size
+			workspace.m_Canvas.m_IsFitPending = true;
 		}
 		DrawGraph(workspace);
 		DrawLibrary(workspace);

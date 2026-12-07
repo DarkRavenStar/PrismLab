@@ -105,8 +105,7 @@ namespace
 		HizPyramid reference;
 		BuildHizPyramid(depth.data(), size.m_Width, size.m_Height, reference);
 		// The source stands in for the depth buffer: it has the same nearest, clamping sampler and, unlike it, takes an upload.
-		const TextureHandle source = CreateTexture
-		(
+		const TextureHandle source = CreateTexture(
 			device,
 			{ .m_DebugName = "HizTestDepth",
 			  .m_Width = size.m_Width,
@@ -118,8 +117,7 @@ namespace
 		bool isOk = !core::IsNullHandle(source);
 		for (u32 level = 0; level < reference.m_LevelCount; ++level)
 		{
-			levels[level] = CreateTexture
-			(
+			levels[level] = CreateTexture(
 				device,
 				{ .m_DebugName = "HizTestLevel",
 				  .m_Width = reference.m_Width[level],
@@ -236,8 +234,7 @@ namespace
 		{
 			for (i32 row = -4; row < 4; ++row)
 			{
-				AddInstance
-				(
+				AddInstance(
 					scene.m_Instances,
 					scene.m_Meshes,
 					{ .m_Mesh = cube,
@@ -254,8 +251,7 @@ namespace
 			{
 				for (u32 layer = 0; layer < 2; ++layer)
 				{
-					AddInstance
-					(
+					AddInstance(
 						scene.m_Instances,
 						scene.m_Meshes,
 						{ .m_Mesh = sphere,
@@ -271,8 +267,7 @@ namespace
 		for (u32 i = 0; i < 12; ++i)
 		{
 			const f32 angle = 0.5f * static_cast<f32>(i);
-			AddInstance
-			(
+			AddInstance(
 				scene.m_Instances,
 				scene.m_Meshes,
 				{ .m_Mesh = sphere,
@@ -286,8 +281,7 @@ namespace
 	{
 		const core::Vec3 eye = { 0.0f, 0.0f, 0.0f };
 		const core::Vec3 target = { std::sin(yaw) * 10.0f, 0.0f, -std::cos(yaw) * 10.0f };
-		return core::Multiply
-		(
+		return core::Multiply(
 			core::Perspective(FIELD_OF_VIEW, 1.0f, NEAR_PLANE, FAR_PLANE),
 			core::LookAt(eye, target, { 0.0f, 1.0f, 0.0f })
 		);
@@ -375,8 +369,7 @@ int main(int argc, char** argv)
 		DestroyDevice(device);
 		return EXIT_SKIPPED;
 	}
-	Check
-	(
+	Check(
 		MakeRenderer(occluding, device, shaderDirectory, true, renderContext),
 		"renderer with occlusion culling created"
 	);
@@ -391,7 +384,12 @@ int main(int argc, char** argv)
 		f32 m_Yaw;
 		bool m_IsRepeat; // same view as the frame before
 	};
-	std::vector<Step> steps = { { 0.0f, false }, { 0.0f, true }, { 0.0f, true } };
+	std::vector<Step> steps =
+	{
+		{ 0.0f, false },
+		{ 0.0f, true },
+		{ 0.0f, true },
+	};
 	for (u32 i = 1; i <= TURN_FRAME_COUNT; ++i)
 	{
 		steps.push_back({ 0.14f * static_cast<f32>(i), false });
@@ -452,24 +450,20 @@ int main(int argc, char** argv)
 		totalFrustum += test.m_FrustumCount;
 	}
 	Check(isEveryPictureEqual, "every picture equals the frustum-only picture (nothing visible was culled)");
-	std::printf
-	(
+	std::printf(
 		"    worst mean difference %.3f, worst share of clearly different pixels %.4f %%\n",
 		worstMean,
 		worstOffShare * 100.0
 	);
-	Check
-	(
+	Check(
 		areCountsConsistent,
 		"drawn instances lie between 'frustum - occluded' and 'frustum', and match the CPU's frustum count"
 	);
-	Check
-	(
+	Check(
 		isFirstFrameDrawingAll,
 		"frame 0 (no history, no depth yet) draws everything in the frustum and hides nothing"
 	);
-	Check
-	(
+	Check(
 		isIdentityExact,
 		"repeated frames from the third of a static view: drawn + occluded equals the frustum-visible count exactly"
 	);

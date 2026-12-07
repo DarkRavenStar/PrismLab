@@ -273,13 +273,7 @@ namespace
 		const reflect::Registry* registry = workspace.m_Engine.m_Registry;
 		if (registry == nullptr)
 		{
-			LogToWorkspace
-			(
-				workspace,
-				editor::LogLevel::ERR,
-				"%s: the workspace has no reflection registry",
-				operation
-			);
+			LogToWorkspace(workspace, editor::LogLevel::ERR, "%s: the workspace has no reflection registry", operation);
 			return false;
 		}
 
@@ -348,11 +342,7 @@ namespace
 			return;
 		}
 
-		editor::MoveInsertion
-		(
-			insertion,
-			editor::ChoosePasteDelta(insertion, cursorWorld, document.View().m_Nodes)
-		);
+		editor::MoveInsertion(insertion, editor::ChoosePasteDelta(insertion, cursorWorld, document.View().m_Nodes));
 		const editor::InsertionResult result = document.InsertNodes(insertion, operation);
 		if (result.m_Nodes.empty())
 		{
@@ -439,9 +429,9 @@ namespace editor
 			{
 				const f32 socketType = static_cast<f32>(view.m_Sockets[row.m_FirstSocket].m_Type);
 				file.m_Values.push_back({
-				    copy,
-				    0,
-				    { socketType, 0.0f, 0.0f, 0.0f },
+					copy,
+					0,
+					{ socketType, 0.0f, 0.0f, 0.0f },
 				});
 			}
 		}
@@ -486,8 +476,7 @@ namespace editor
 
 		if (parsed.m_Version > DOCUMENT_FILE_VERSION)
 		{
-			SetError
-			(
+			SetError(
 				error,
 				"the text is version " + std::to_string(parsed.m_Version) + ", this build reads up to " +
 					std::to_string(DOCUMENT_FILE_VERSION)
@@ -630,8 +619,7 @@ namespace editor
 		{
 			const f32 distance = PASTE_OFFSET * static_cast<f32>(step);
 			delta = { distance, distance };
-			const bool isOnNode = std::ranges::any_of
-			(
+			const bool isOnNode = std::ranges::any_of(
 				insertion.m_Nodes,
 				[&](const InsertedNode& node)
 				{

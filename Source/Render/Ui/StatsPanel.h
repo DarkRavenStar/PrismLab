@@ -48,7 +48,8 @@ namespace render
 		const StatsRows* rows = nullptr
 	);
 	// A floating window around DrawStatsContents.
-	void DrawStatsWindow(
+	void DrawStatsWindow
+	(
 		const char* title,
 		bool* isOpen,
 		const FrameStats& stats,

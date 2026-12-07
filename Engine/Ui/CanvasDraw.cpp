@@ -252,8 +252,7 @@ namespace
 				screen.x = std::floor(screen.x) + 0.5f;
 				screen.y = std::floor(screen.y) + 0.5f;
 				const f32 halfSize = isMajor ? majorDotHalfSize : minorDotHalfSize;
-				painter.m_DrawList->AddRectFilled
-				(
+				painter.m_DrawList->AddRectFilled(
 					ImVec2(screen.x - halfSize, screen.y - halfSize),
 					ImVec2(screen.x + halfSize, screen.y + halfSize),
 					isMajor ? majorDotColor : dotColor
@@ -310,8 +309,7 @@ namespace
 			(
 				painter.m_Fonts->m_Bold,
 				FRAME_TITLE_FONT_SIZE,
-				ImVec2
-				(
+				ImVec2(
 					topLeft.x + painter.ToScreenLength(12.0f),
 					topLeft.y + headerHeight * 0.5f - FontPixelSize(FRAME_TITLE_FONT_SIZE, painter.m_Zoom) * 0.5f
 				),
@@ -372,15 +370,13 @@ namespace
 		{
 			const f32 halfSize = scaledRadius * 0.95f;
 			const f32 ringHalfSize = halfSize + painter.ToScreenLength(1.5f);
-			painter.m_DrawList->AddRectFilled
-			(
+			painter.m_DrawList->AddRectFilled(
 				ImVec2(center.x - ringHalfSize, center.y - ringHalfSize),
 				ImVec2(center.x + ringHalfSize, center.y + ringHalfSize),
 				ringColor,
 				painter.ToScreenLength(3.0f)
 			);
-			painter.m_DrawList->AddRectFilled
-			(
+			painter.m_DrawList->AddRectFilled(
 				ImVec2(center.x - halfSize, center.y - halfSize),
 				ImVec2(center.x + halfSize, center.y + halfSize),
 				fillColor,
@@ -414,18 +410,15 @@ namespace
 		{
 		case SocketType::COLOR:
 		{
-			const ImVec2 innerTopLeft
-			(
+			const ImVec2 innerTopLeft(
 				topLeft.x + painter.ToScreenLength(2.0f),
 				topLeft.y + painter.ToScreenLength(2.0f)
 			);
-			const ImVec2 innerBottomRight
-			(
+			const ImVec2 innerBottomRight(
 				bottomRight.x - painter.ToScreenLength(2.0f),
 				bottomRight.y - painter.ToScreenLength(2.0f)
 			);
-			painter.m_DrawList->AddRectFilled
-			(
+			painter.m_DrawList->AddRectFilled(
 				innerTopLeft,
 				innerBottomRight,
 				PackColor(socket.m_Color),
@@ -448,8 +441,7 @@ namespace
 			const ImVec2 boxTopLeft(topLeft.x + painter.ToScreenLength(8.0f), centerY - boxSize * 0.5f);
 			const ImVec2 boxBottomRight(boxTopLeft.x + boxSize, centerY + boxSize * 0.5f);
 			const bool isOn = socket.m_Value > 0.5f;
-			painter.m_DrawList->AddRectFilled
-			(
+			painter.m_DrawList->AddRectFilled(
 				boxTopLeft,
 				boxBottomRight,
 				isOn ? ThemeColor(ColorRole::ACCENT) : ThemeColor(ColorRole::WIDGET_BACKGROUND),
@@ -476,8 +468,7 @@ namespace
 			(
 				painter.m_Fonts->m_Regular,
 				VALUE_FONT_SIZE,
-				ImVec2
-				(
+				ImVec2(
 					boxBottomRight.x + painter.ToScreenLength(6.0f),
 					centerY - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
 				),
@@ -526,8 +517,7 @@ namespace
 			const f32 fillFraction = std::clamp(socket.m_Value, 0.0f, 1.0f);
 			if (socket.m_Type != SocketType::INT && socket.m_Value >= 0.0f && socket.m_Value <= 1.0f)
 			{
-				painter.m_DrawList->AddRectFilled
-				(
+				painter.m_DrawList->AddRectFilled(
 					topLeft,
 					ImVec2(topLeft.x + (bottomRight.x - topLeft.x) * fillFraction, bottomRight.y),
 					WithAlpha(ThemeColor(ColorRole::ACCENT), 120),
@@ -547,8 +537,7 @@ namespace
 			(
 				painter.m_Fonts->m_Monospace,
 				VALUE_FONT_SIZE,
-				ImVec2
-				(
+				ImVec2(
 					(topLeft.x + bottomRight.x) * 0.5f - textWidth * 0.5f,
 					(topLeft.y + bottomRight.y) * 0.5f - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
 				),
@@ -584,8 +573,7 @@ namespace
 				for (u32 x = 0; x < node.m_PreviewResolution; ++x)
 				{
 					const ImVec2 cellTopLeft(x0 + cellSize * static_cast<f32>(x), y0 + cellSize * static_cast<f32>(y));
-					painter.m_DrawList->AddRectFilled
-					(
+					painter.m_DrawList->AddRectFilled(
 						cellTopLeft,
 						ImVec2(cellTopLeft.x + cellSize + 0.5f, cellTopLeft.y + cellSize + 0.5f),
 						node.m_PreviewPixels[y * node.m_PreviewResolution + x]
@@ -601,22 +589,19 @@ namespace
 			const ImVec2 center((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f);
 			const f32 sphereRadius = (ib.y - ia.y) * 0.44f;
 			painter.m_DrawList->AddCircleFilled(center, sphereRadius, ScaleBrightness(baseColor, 0.55f), 40);
-			painter.m_DrawList->AddCircleFilled
-			(
+			painter.m_DrawList->AddCircleFilled(
 				ImVec2(center.x - sphereRadius * 0.12f, center.y - sphereRadius * 0.14f),
 				sphereRadius * 0.86f,
 				baseColor,
 				36
 			);
-			painter.m_DrawList->AddCircleFilled
-			(
+			painter.m_DrawList->AddCircleFilled(
 				ImVec2(center.x - sphereRadius * 0.30f, center.y - sphereRadius * 0.34f),
 				sphereRadius * 0.42f,
 				MixColors(baseColor, PACKED_WHITE, 0.38f),
 				24
 			);
-			painter.m_DrawList->AddCircleFilled
-			(
+			painter.m_DrawList->AddCircleFilled(
 				ImVec2(center.x - sphereRadius * 0.38f, center.y - sphereRadius * 0.44f),
 				sphereRadius * 0.14f,
 				WithAlpha(PACKED_WHITE, 190),
@@ -638,13 +623,11 @@ namespace
 					hash ^= hash >> 13;
 					hash *= 0x5bd1e995u;
 					const f32 brightness = 0.45f + 0.8f * static_cast<f32>(hash & 0xffu) / 255.0f;
-					const ImVec2 cellTopLeft
-					(
+					const ImVec2 cellTopLeft(
 						ia.x + cellWidth * static_cast<f32>(center),
 						ia.y + cellHeight * static_cast<f32>(sphereRadius)
 					);
-					painter.m_DrawList->AddRectFilled
-					(
+					painter.m_DrawList->AddRectFilled(
 						cellTopLeft,
 						ImVec2(cellTopLeft.x + cellWidth + 0.5f, cellTopLeft.y + cellHeight + 0.5f),
 						ScaleBrightness(baseColor, brightness)
@@ -707,17 +690,14 @@ namespace
 			outlineColor = ThemeColor(ColorRole::ACCENT_HOVERED);
 		}
 
-
 		const f32 shadowUnit = painter.ToScreenLength(1.0f);
-		painter.m_DrawList->AddRectFilled
-		(
+		painter.m_DrawList->AddRectFilled(
 			ImVec2(a.x - shadowUnit * 3.0f, a.y - shadowUnit),
 			ImVec2(b.x + shadowUnit * 3.0f, b.y + shadowUnit * 8.0f),
 			WithAlpha(PACKED_BLACK, 26),
 			rounding + shadowUnit * 4.0f
 		);
-		painter.m_DrawList->AddRectFilled
-		(
+		painter.m_DrawList->AddRectFilled(
 			ImVec2(a.x + shadowUnit, a.y + shadowUnit * 3.0f),
 			ImVec2(b.x + shadowUnit, b.y + shadowUnit * 5.0f),
 			ThemeColor(ColorRole::NODE_SHADOW),
@@ -746,8 +726,7 @@ namespace
 			);
 		}
 
-		painter.m_DrawList->AddRectFilled
-		(
+		painter.m_DrawList->AddRectFilled(
 			a,
 			b,
 			isBypassed ? ThemeColor(ColorRole::NODE_BODY_DISABLED) : ThemeColor(ColorRole::NODE_BODY),
@@ -773,8 +752,7 @@ namespace
 				WithAlpha(PACKED_BLACK, 46),
 				WithAlpha(PACKED_BLACK, 46)
 			);
-			painter.m_DrawList->AddLine
-			(
+			painter.m_DrawList->AddLine(
 				ImVec2(a.x + rounding, a.y + 0.5f),
 				ImVec2(b.x - rounding, a.y + 0.5f),
 				WithAlpha(PACKED_WHITE, 38),
@@ -795,8 +773,7 @@ namespace
 		const u32 chevronColor = WithAlpha(ThemeColor(ColorRole::SELECTION), 190);
 		if (isCollapsed)
 		{
-			painter.m_DrawList->AddTriangleFilled
-			(
+			painter.m_DrawList->AddTriangleFilled(
 				ImVec2(chevronX - chevronSize * 0.6f, cy - chevronSize),
 				ImVec2(chevronX - chevronSize * 0.6f, cy + chevronSize),
 				ImVec2(chevronX + chevronSize * 0.9f, cy),
@@ -805,8 +782,7 @@ namespace
 		}
 		else
 		{
-			painter.m_DrawList->AddTriangleFilled
-			(
+			painter.m_DrawList->AddTriangleFilled(
 				ImVec2(chevronX - chevronSize, cy - chevronSize * 0.6f),
 				ImVec2(chevronX + chevronSize, cy - chevronSize * 0.6f),
 				ImVec2(chevronX, cy + chevronSize * 0.9f),
@@ -819,14 +795,12 @@ namespace
 		{
 			const f32 badgeWidth = painter.TextWidth(painter.m_Fonts->m_Bold, BADGE_FONT_SIZE, node.m_Badge) +
 				painter.ToScreenLength(12.0f);
-			const ImVec2 badgeTopLeft
-			(
+			const ImVec2 badgeTopLeft(
 				b.x - painter.ToScreenLength(10.0f) - badgeWidth,
 				cy - painter.ToScreenLength(8.0f)
 			);
 			const ImVec2 badgeBottomRight(b.x - painter.ToScreenLength(10.0f), cy + painter.ToScreenLength(8.0f));
-			painter.m_DrawList->AddRectFilled
-			(
+			painter.m_DrawList->AddRectFilled(
 				badgeTopLeft,
 				badgeBottomRight,
 				WithAlpha(PACKED_BLACK, 90),
@@ -836,8 +810,7 @@ namespace
 			(
 				painter.m_Fonts->m_Bold,
 				BADGE_FONT_SIZE,
-				ImVec2
-				(
+				ImVec2(
 					badgeTopLeft.x + painter.ToScreenLength(6.0f),
 					cy - FontPixelSize(BADGE_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f
 				),
@@ -873,8 +846,7 @@ namespace
 		}
 		const ImVec4 clip(a.x, a.y, titleRight, a.y + headerH);
 		const f32 titleY = cy - FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f;
-		const u32 titleColor =
-			isBypassed ? WithAlpha(ThemeColor(ColorRole::TEXT), 150) : ThemeColor(ColorRole::TEXT);
+		const u32 titleColor = isBypassed ? WithAlpha(ThemeColor(ColorRole::TEXT), 150) : ThemeColor(ColorRole::TEXT);
 		painter.DrawClippedText
 		(
 			painter.m_Fonts->m_Bold,
@@ -887,13 +859,11 @@ namespace
 		);
 		if (isBypassed)
 		{
-			const f32 tw = std::min
-			(
+			const f32 tw = std::min(
 				painter.TextWidth(painter.m_Fonts->m_Bold, TITLE_FONT_SIZE, node.m_Title),
 				titleRight - a.x - painter.ToScreenLength(26.0f)
 			);
-			painter.m_DrawList->AddLine
-			(
+			painter.m_DrawList->AddLine(
 				ImVec2(a.x + painter.ToScreenLength(26.0f), cy),
 				ImVec2(a.x + painter.ToScreenLength(26.0f) + tw, cy),
 				titleColor,
@@ -976,8 +946,7 @@ namespace
 				const bool hasValueField = HasValueField(canvasState, *painter.m_Graph, socketIndex);
 				const Rect field = hasValueField ? ValueFieldRect(canvasState, socketIndex) : Rect{};
 				const ImVec2 fieldTopLeft = painter.ToScreen(field.min);
-				const ImVec4 socketLabelClip
-				(
+				const ImVec4 socketLabelClip(
 					a.x,
 					socketScreenPosition.y - rowHeight,
 					hasValueField ? fieldTopLeft.x - painter.ToScreenLength(4.0f) : b.x,
@@ -1023,8 +992,7 @@ namespace
 			(
 				painter,
 				ImVec2(a.x + painter.ToScreenLength(NODE_PADDING + 2.0f), previewTop),
-				ImVec2
-				(
+				ImVec2(
 					b.x - painter.ToScreenLength(NODE_PADDING + 2.0f),
 					previewTop + painter.ToScreenLength(NODE_PREVIEW_HEIGHT)
 				),
@@ -1040,12 +1008,10 @@ namespace
 		const NodeRow& node = painter.m_Graph->m_Nodes[index];
 		const ImVec2 c = painter.ToScreen(RectCenter(canvasState.m_NodeLayouts[index].m_Rect));
 		const bool hasOutput = node.m_OutputCount > 0 && node.m_FirstSocket < painter.m_Graph->m_Sockets.size();
-		const SocketType type =
-			hasOutput ? painter.m_Graph->m_Sockets[node.m_FirstSocket].m_Type : SocketType::FLOAT;
+		const SocketType type = hasOutput ? painter.m_Graph->m_Sockets[node.m_FirstSocket].m_Type : SocketType::FLOAT;
 		const f32 radius = painter.ToScreenLength(REROUTE_SIZE * 0.5f);
 		const bool selected = canvasState.m_IsNodeSelected[index] != 0;
-		painter.m_DrawList->AddCircleFilled
-		(
+		painter.m_DrawList->AddCircleFilled(
 			c,
 			radius + painter.ToScreenLength(2.0f),
 			selected ? ThemeColor(ColorRole::SELECTION) : ThemeColor(ColorRole::CANVAS_BACKGROUND),
@@ -1086,8 +1052,7 @@ namespace
 				WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_ToSocket]);
 			// Handles scale with the zoom, so the curve is built in screen space from screen endpoints.
 			Bezier curve = MakeLinkCurve(from, to);
-			const f32 handleLength = std::clamp
-			(
+			const f32 handleLength = std::clamp(
 				std::fabs(to.x - from.x) * 0.5f,
 				MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
 				MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
@@ -1106,8 +1071,7 @@ namespace
 			const bool hot = isOutlined || canvasState.m_HoveredLink == linkIndex;
 			const u32 fromNode = canvasState.m_SocketOwnerNodes[link.m_FromSocket];
 			const u32 toNode = canvasState.m_SocketOwnerNodes[link.m_ToSocket];
-			const bool isHighlighted =
-				canvasState.m_IsNodeSelected[fromNode] || canvasState.m_IsNodeSelected[toNode];
+			const bool isHighlighted = canvasState.m_IsNodeSelected[fromNode] || canvasState.m_IsNodeSelected[toNode];
 			const u32 alpha = hot || isHighlighted ? 255 : LINK_ALPHA;
 			const f32 width =
 				std::max(LINK_WIDTH * painter.m_Zoom, 1.0f) * (hot ? 1.6f : (isHighlighted ? 1.3f : 1.0f));
@@ -1156,8 +1120,7 @@ namespace
 			const Vec2 to =
 				WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_ToSocket]);
 			Bezier curve = MakeLinkCurve(from, to);
-			const f32 handle = std::clamp
-			(
+			const f32 handle = std::clamp(
 				std::fabs(to.x - from.x) * 0.5f,
 				MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
 				MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
@@ -1192,8 +1155,7 @@ namespace
 		const Vec2 bottomRight = canvasState.m_ScreenOrigin + canvasState.m_ScreenSize;
 		if (options.m_ShowMinimap)
 		{
-			rects.m_Minimap = MakeRect
-			(
+			rects.m_Minimap = MakeRect(
 				{ bottomRight.x - OVERLAY_MARGIN - MINIMAP_WIDTH, bottomRight.y - OVERLAY_MARGIN - MINIMAP_HEIGHT },
 				{ MINIMAP_WIDTH, MINIMAP_HEIGHT }
 			);
@@ -1239,11 +1201,10 @@ namespace
 		MinimapTransform map;
 		map.m_World = canvasState.m_DragType == DragType::MINIMAP
 			? canvasState.m_MinimapWorld
-			: MinimapShownWorld(canvasState, viewWorld);
+																  : MinimapShownWorld(canvasState, viewWorld);
 		const Vec2 worldSize = RectSize(map.m_World);
 		const Vec2 minimapSize = RectSize(minimapRect);
-		map.m_Scale = std::min
-		(
+		map.m_Scale = std::min(
 			(minimapSize.x - 12.0f) / std::max(worldSize.x, 1.0f),
 			(minimapSize.y - 12.0f) / std::max(worldSize.y, 1.0f)
 		);
@@ -1273,8 +1234,7 @@ namespace
 	{
 		const ImVec2 a = ToImVec2(rect.min);
 		const ImVec2 b = ToImVec2(rect.max);
-		painter.m_DrawList->AddRectFilled
-		(
+		painter.m_DrawList->AddRectFilled(
 			a,
 			b,
 			isHovered ? ThemeColor(ColorRole::BUTTON_HOVERED) : ThemeColor(ColorRole::OVERLAY_BACKGROUND),
@@ -1329,8 +1289,7 @@ namespace
 		{
 			const Vec2 frameMin = WorldToMinimap(map, frame.m_Position);
 			const Vec2 frameMax = WorldToMinimap(map, frame.m_Position + frame.m_Size);
-			painter.m_DrawList->AddRectFilled
-			(
+			painter.m_DrawList->AddRectFilled(
 				ToImVec2(frameMin),
 				ToImVec2(frameMax),
 				WithAlpha(FrameColor(frame.m_NestingDepth), 45),
@@ -1345,8 +1304,7 @@ namespace
 			const Rect& nodeRect = canvasState.m_NodeLayouts[i].m_Rect;
 			const Vec2 nodeMin = WorldToMinimap(map, nodeRect.min);
 			const Vec2 nodeMax = WorldToMinimap(map, nodeRect.max);
-			painter.m_DrawList->AddRectFilled
-			(
+			painter.m_DrawList->AddRectFilled(
 				ToImVec2(nodeMin),
 				ImVec2(std::max(nodeMax.x, nodeMin.x + 2.0f), std::max(nodeMax.y, nodeMin.y + 2.0f)),
 				NodeCategoryColor(graphView.m_Nodes[i].m_Category),
@@ -1377,8 +1335,7 @@ namespace
 		const f32 fontSize = 12.0f;
 		const f32 fontPixelSize = fontSize;
 		const ImVec2 textSize = painter.m_Fonts->m_Regular->CalcTextSizeA(fontPixelSize, FLT_MAX, 0.0f, text);
-		const ImVec2 a
-		(
+		const ImVec2 a(
 			canvasState.m_ScreenOrigin.x + OVERLAY_MARGIN,
 			canvasState.m_ScreenOrigin.y + canvasState.m_ScreenSize.y - OVERLAY_MARGIN - textSize.y - 12.0f
 		);
@@ -1727,12 +1684,7 @@ namespace
 	}
 
 	// A left press on empty canvas; the caller has set where the drag began.
-	void BeginBoxSelect(
-		CanvasState& canvasState,
-		const GraphView& graphView,
-		BoxSelectOp op,
-		CanvasEvents& events
-	)
+	void BeginBoxSelect(CanvasState& canvasState, const GraphView& graphView, BoxSelectOp op, CanvasEvents& events)
 	{
 		canvasState.m_BoxSelectOp = op;
 		canvasState.m_BoxBaseNodes = canvasState.m_IsNodeSelected;
@@ -1859,7 +1811,12 @@ namespace
 			textEnd != edit.m_Text && std::isfinite(parsed) && std::strcmp(edit.m_Text, unchangedText) != 0;
 		if (isNewNumber)
 		{
-			ReportValue(canvasState, edit.m_Socket, socket.m_Type == SocketType::INT ? std::round(parsed) : parsed, events);
+			ReportValue(
+				canvasState,
+				edit.m_Socket,
+				socket.m_Type == SocketType::INT ? std::round(parsed) : parsed,
+				events
+			);
 		}
 	}
 
@@ -2007,8 +1964,7 @@ namespace ui
 		canvasState.m_ScreenOrigin = FromImVec2(origin);
 		canvasState.m_ScreenSize = FromImVec2(canvasSize);
 
-		ImGui::InvisibleButton
-		(
+		ImGui::InvisibleButton(
 			"##node_canvas",
 			canvasSize,
 			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle
@@ -2049,9 +2005,11 @@ namespace ui
 		const bool isOverOverlay = isOverMinimap || isOverZoomIn || isOverZoomOut || isOverFitButton;
 
 		// --- touchpad pan -----------------------------------------------------------------------------------------
-		const Vec2 wheelPan = canvasState.m_HasWheelFrameTotals ? canvasState.m_WheelPan :
-			(canvasState.m_DoesWheelPan ? Vec2{ io.MouseWheelH, io.MouseWheel } : Vec2{});
-		const f32 wheelZoom = canvasState.m_HasWheelFrameTotals ? canvasState.m_WheelZoom :
+		const Vec2 wheelPan = canvasState.m_HasWheelFrameTotals
+			? canvasState.m_WheelPan
+			: (canvasState.m_DoesWheelPan ? Vec2{ io.MouseWheelH, io.MouseWheel } : Vec2{});
+		const f32 wheelZoom = canvasState.m_HasWheelFrameTotals ? canvasState.m_WheelZoom
+																:
 			(canvasState.m_DoesWheelPan ? 0.0f : io.MouseWheel);
 		const bool hasWheelPan = wheelPan.x != 0.0f || wheelPan.y != 0.0f;
 		if (hovered && hasWheelPan && !isOverMinimap)
@@ -2064,8 +2022,7 @@ namespace ui
 		// --- zoom -------------------------------------------------------------------------------------------------
 		if (hovered && wheelZoom != 0.0f && !isOverMinimap)
 		{
-			canvasState.m_View =
-				ZoomAtCursor(canvasState.m_View, canvasState.m_ScreenOrigin, mouseScreen, wheelZoom);
+			canvasState.m_View = ZoomAtCursor(canvasState.m_View, canvasState.m_ScreenOrigin, mouseScreen, wheelZoom);
 			ComputeLayout(canvasState, graphView);
 		}
 
@@ -2100,13 +2057,11 @@ namespace ui
 		if (hovered && isIdle && !isOverOverlay)
 		{
 			const f32 socketRadius = std::max(SOCKET_HIT_RADIUS * 0.8f, 9.0f / painter.m_Zoom);
-			canvasState.m_HoveredSocket =
-				HitTestSocket(canvasState, graphView, mouseWorld, socketRadius);
+			canvasState.m_HoveredSocket = HitTestSocket(canvasState, graphView, mouseWorld, socketRadius);
 			canvasState.m_HoveredNode = HitTestNode(canvasState, graphView, mouseWorld);
 			if (canvasState.m_DragType == DragType::LINK)
 			{
-				canvasState.m_HoveredSocket = LinkTargetSocket
-				(
+				canvasState.m_HoveredSocket = LinkTargetSocket(
 					canvasState,
 					graphView,
 					canvasState.m_HoveredSocket,
@@ -2180,8 +2135,7 @@ namespace ui
 				canvasState.m_DragDelta = {};
 				if (isOverZoomIn || isOverZoomOut)
 				{
-					canvasState.m_View = ZoomAtCursor
-					(
+					canvasState.m_View = ZoomAtCursor(
 						canvasState.m_View,
 						canvasState.m_ScreenOrigin,
 						canvasState.m_ScreenOrigin + canvasState.m_ScreenSize * 0.5f,
@@ -2194,11 +2148,8 @@ namespace ui
 				}
 				else if (isOverMinimap)
 				{
-					canvasState.m_MinimapWorld = MinimapShownWorld
-					(
-						canvasState,
-						VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize)
-					);
+					canvasState.m_MinimapWorld =
+						MinimapShownWorld(canvasState, VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize));
 					canvasState.m_DragType = DragType::MINIMAP;
 				}
 				else if (canvasState.m_HoveredSocket != INVALID_INDEX)
@@ -2218,8 +2169,7 @@ namespace ui
 				{
 					// A press on a value field never moves the node and never starts a box select.
 					const u32 socket = canvasState.m_HoveredValueSocket;
-					SelectPressedValueNode
-					(
+					SelectPressedValueNode(
 						canvasState,
 						canvasState.m_SocketOwnerNodes[socket],
 						io.KeyShift || io.KeyCtrl,
@@ -2294,8 +2244,7 @@ namespace ui
 		}
 		// A physical right click that cancelled a drag starts nothing. A requested cancel can accompany a touch click.
 		if ((!isDragCancelled || isCancelRequested) && canvasState.m_DragType == DragType::NONE &&
-			isHoveredBelowPopup && !isOverOverlay &&
-			ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+			isHoveredBelowPopup && !isOverOverlay && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
 		{
 			canvasState.m_DragType = DragType::RIGHT_BUTTON;
 			canvasState.m_DragStart = mouseScreen;
@@ -2477,8 +2426,7 @@ namespace ui
 			break;
 		case DragType::MINIMAP:
 		{
-			const MinimapTransform map = MakeMinimapTransform
-			(
+			const MinimapTransform map = MakeMinimapTransform(
 				canvasState,
 				overlays.m_Minimap,
 				VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize)
@@ -2597,8 +2545,7 @@ namespace ui
 
 		// --- draw -------------------------------------------------------------------------------------------------
 		drawList->PushClipRect(origin, ImVec2(origin.x + canvasSize.x, origin.y + canvasSize.y), true);
-		drawList->AddRectFilled
-		(
+		drawList->AddRectFilled(
 			origin,
 			ImVec2(origin.x + canvasSize.x, origin.y + canvasSize.y),
 			ThemeColor(ColorRole::CANVAS_BACKGROUND)
@@ -2642,8 +2589,7 @@ namespace ui
 		if (canvasState.m_DragType == DragType::LINK &&
 			canvasState.m_LinkSourceSocket != INVALID_INDEX) // the live link
 		{
-			const Vec2 from = WorldToScreen
-			(
+			const Vec2 from = WorldToScreen(
 				canvasState.m_View,
 				canvasState.m_ScreenOrigin,
 				canvasState.m_SocketPositions[canvasState.m_LinkSourceSocket]
@@ -2652,8 +2598,7 @@ namespace ui
 			if (canvasState.m_HoveredSocket != INVALID_INDEX &&
 				canvasState.m_HoveredSocket != canvasState.m_LinkSourceSocket)
 			{
-				to = WorldToScreen
-				(
+				to = WorldToScreen(
 					canvasState.m_View,
 					canvasState.m_ScreenOrigin,
 					canvasState.m_SocketPositions[canvasState.m_HoveredSocket]
@@ -2662,8 +2607,7 @@ namespace ui
 			const Vec2 outputEnd = painter.m_IsLinkFromOutput ? from : to;
 			const Vec2 inputEnd = painter.m_IsLinkFromOutput ? to : from;
 			Bezier curve = MakeLinkCurve(outputEnd, inputEnd);
-			const f32 handle = std::clamp
-			(
+			const f32 handle = std::clamp(
 				std::fabs(inputEnd.x - outputEnd.x) * 0.5f,
 				MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
 				MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
@@ -2680,8 +2624,7 @@ namespace ui
 			const Vec2 start =
 				WorldToScreen(canvasState.m_View, canvasState.m_ScreenOrigin, canvasState.m_DragStartWorld);
 			const Rect box = MakeRectFromCorners(start, mouseScreen);
-			drawList->AddRectFilled
-			(
+			drawList->AddRectFilled(
 				ToImVec2(box.min),
 				ToImVec2(box.max),
 				WithAlpha(ThemeColor(ColorRole::ACCENT), 36),
@@ -2727,8 +2670,8 @@ namespace ui
 		// Tooltips (drawn through ImGui windows, so after the clip rectangle is popped).
 		const bool isIdleOverCanvas = hovered && canvasState.m_DragType == DragType::NONE;
 		// The cursor over a value field says it can be edited, with or without tooltips.
-		if (isIdleOverCanvas && canvasState.m_HoveredSocket == INVALID_INDEX
-			&& canvasState.m_HoveredValueSocket != INVALID_INDEX)
+		if (isIdleOverCanvas && canvasState.m_HoveredSocket == INVALID_INDEX &&
+			canvasState.m_HoveredValueSocket != INVALID_INDEX)
 		{
 			const SocketType type = graphView.m_Sockets[canvasState.m_HoveredValueSocket].m_Type;
 			if (IsValueFieldEditable(type))
@@ -2752,8 +2695,7 @@ namespace ui
 				ImGui::PopStyleColor();
 				ImGui::SameLine();
 				ImGui::TextDisabled("%s", socket.m_Name);
-				ImGui::TextDisabled
-				(
+				ImGui::TextDisabled(
 					"%s",
 					socket.m_Shape == SocketShape::CIRCLE       ? "uniform value"
 						: socket.m_Shape == SocketShape::SQUARE ? "resource handle"
@@ -2775,14 +2717,12 @@ namespace ui
 			{
 				const LinkRow& link = graphView.m_Links[canvasState.m_HoveredLink];
 				ImGui::BeginTooltip();
-				ImGui::Text
-				(
+				ImGui::Text(
 					"%s -> %s",
 					SocketTypeName(graphView.m_Sockets[link.m_FromSocket].m_Type),
 					SocketTypeName(graphView.m_Sockets[link.m_ToSocket].m_Type)
 				);
-				ImGui::TextDisabled
-				(
+				ImGui::TextDisabled(
 					"%s -> %s",
 					graphView.m_Nodes[canvasState.m_SocketOwnerNodes[link.m_FromSocket]].m_Title,
 					graphView.m_Nodes[canvasState.m_SocketOwnerNodes[link.m_ToSocket]].m_Title
@@ -2804,9 +2744,7 @@ namespace ui
 			}
 			else if (isOverMinimap)
 			{
-				ImGui::SetTooltip
-				(
-					"Map of the graph; the box is the visible part. Click or drag to move the view there."
+				ImGui::SetTooltip("Map of the graph; the box is the visible part. Click or drag to move the view there."
 				);
 			}
 		}

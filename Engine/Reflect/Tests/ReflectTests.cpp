@@ -60,7 +60,11 @@ namespace
 		node.m_Transform.m_CacheKey = 99;
 		node.m_Weights[2] = 200;
 		node.m_Ids = { -1, 0, 2147483647 };
-		node.m_Points = { { 1, 2, 3 }, { 4, 5, 6 } };
+		node.m_Points =
+		{
+			{ 1, 2, 3 },
+			{ 4, 5, 6 },
+		};
 		node.m_Channels = { reflect_test::Channel::GREEN, reflect_test::Channel::RED };
 		node.m_IsVisible = false;
 		node.m_LargeSigned = -9007199254740993LL;
@@ -105,8 +109,7 @@ TEST_CASE("RegistryFinalizes")
 	REQUIRE(reflect::FindType(TestRegistry(), "f32") != nullptr);
 	CHECK(reflect::FindType(TestRegistry(), "float") == reflect::FindType(TestRegistry(), "f32"));
 	REQUIRE(reflect::TypeOf<reflect_test::scene::Node>(TestRegistry()) != nullptr);
-	CHECK
-	(
+	CHECK(
 		reflect::TypeOf<reflect_test::scene::Node>(TestRegistry()) ==
 		reflect::FindType(TestRegistry(), "reflect_test::scene::Node")
 	);
@@ -175,8 +178,7 @@ TEST_CASE("EnumsAndRecords")
 	REQUIRE(nodeRecords.size() == 2);
 	const reflect::MetaValue* inputs = reflect::FindEntry(*nodeRecords[0], "inputs");
 	REQUIRE((inputs != nullptr && inputs->m_Type == reflect::MetaValueType::LIST && inputs->m_ItemCount == 3));
-	CHECK
-	(
+	CHECK(
 		(std::strcmp(inputs->m_Items[0].m_Key, "factor") == 0 && std::strcmp(inputs->m_Items[0].m_Default, "0.5") == 0)
 	);
 	CHECK(std::strcmp(reflect::FindEntry(*nodeRecords[0], "hlsl")->m_Text, "lerp(a, b, factor)") == 0);
@@ -324,8 +326,7 @@ TEST_CASE("JsonStringsRefuseControlCharactersAndLoneSurrogates")
 	const char* const refusedTexts[] =
 	{
 		"{\"m_Name\": \"a\nb\"}", // a line break as it is, not as \n
-		"{\"m_Name\": \"\x01\"}",
-		"{\"m_Name\": \"a\tb\"}",
+		"{\"m_Name\": \"\x01\"}",      "{\"m_Name\": \"a\tb\"}",
 		"{\"m_Name\": \"\\udc00\"}", // a low surrogate alone
 		"{\"m_Name\": \"a\\udfffb\"}",
 		"{\"m_Name\": \"\\ud800\"}", // a high surrogate alone
@@ -358,17 +359,15 @@ TEST_CASE("TypedRecordTables")
 		const char* m_Name;
 		u32 m_Value;
 	};
-	static const Row rows[] = { { "a", 1 }, { "b", 2 } };
+	static const Row rows[] =
+	{
+		{ "a", 1 },
+		{ "b", 2 },
+	};
 	reflect::Registry registry = reflect::MakeRegistry();
 	reflect::AddTypedRecords(registry, "row", rows, 2, sizeof(Row));
-	reflect::AddTypedRecords
-	(
-		registry,
-		"row",
-		rows,
-		2,
-		sizeof(Row)
-	); // the same table again (hot reload) replaces itself
+	// the same table again (hot reload) replaces itself
+	reflect::AddTypedRecords(registry, "row", rows, 2, sizeof(Row));
 	const std::vector<std::span<const Row>> tables = reflect::FindTypedRecords<Row>(registry, "row");
 	REQUIRE(tables.size() == 1);
 	CHECK(tables[0].size() == 2);
@@ -396,13 +395,14 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 	reflect_test::scene::NarrowNumbers narrow;
 	const reflect::CommandLineTarget targets[] =
 	{
-		{ "t", "reflect_test::scene::Transform", &transform },
-		{ "n", "reflect_test::scene::Node", &node },
-		{ "s", "reflect_test::scene::Scene", &scene },
-		{ "p", "reflect_test::scene::PlotProbe", &probe },
+		{ "t", "reflect_test::scene::Transform", &transform },  { "n", "reflect_test::scene::Node", &node },
+		{ "s", "reflect_test::scene::Scene", &scene },          { "p", "reflect_test::scene::PlotProbe", &probe },
 		{ "w", "reflect_test::scene::NarrowNumbers", &narrow },
 	};
-	const reflect::CommandLineAlias aliases[] = { { "scale", "t.scale" } };
+	const reflect::CommandLineAlias aliases[] =
+	{
+		{ "scale", "t.scale" },
+	};
 	const char* argv[] =
 	{ "program",
 						   "positional",
@@ -495,7 +495,10 @@ TEST_CASE("CommandLineHelpListsFlagsWithRangesAndTooltips")
 {
 	REQUIRE(FinalizeTestRegistry());
 	reflect_test::scene::Transform transform;
-	const reflect::CommandLineTarget targets[] = { { "t", "reflect_test::scene::Transform", &transform } };
+	const reflect::CommandLineTarget targets[] =
+	{
+		{ "t", "reflect_test::scene::Transform", &transform },
+	};
 	const std::string help = reflect::CommandLineHelp(TestRegistry(), targets);
 	CHECK(help.find("--t.scale=<f32>  [0.010000 .. inf]") != std::string::npos);
 	CHECK(help.find("--t.position.x=<f32>") != std::string::npos); // nested struct fields are listed
@@ -550,7 +553,10 @@ TEST_CASE("PlotStatsSearchesTheFieldsOfATypeOnce")
 	REQUIRE(FinalizeTestRegistry());
 	const reflect::TypeInfo* number = reflect::TypeOf<f32>(TestRegistry());
 	REQUIRE(number != nullptr);
-	const reflect::Attribute plot[] = { { "plot", "" } };
+	const reflect::Attribute plot[] =
+	{
+		{ "plot", "" },
+	};
 	reflect::FieldInfo fields[2] = {};
 	for (u32 i = 0; i < 2; ++i)
 	{

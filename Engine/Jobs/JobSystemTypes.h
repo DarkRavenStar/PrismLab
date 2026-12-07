@@ -147,8 +147,8 @@ namespace jobs
 		SuspendedFiber* m_RunningFiber = nullptr; // null until the thread is a fiber (then fiber waits are possible)
 		SuspendedFiber* m_PooledFibers = nullptr; // m_FibersPerThread records, created on demand
 		u32 m_CreatedFiberCount = 0;
-		SuspendedFiber** m_FreeFibers =
-			nullptr; // stack of fibers ready to run the loop (a worker's own fiber can be one)
+		// stack of fibers ready to run the loop (a worker's own fiber can be one)
+		SuspendedFiber** m_FreeFibers = nullptr;
 		u32 m_FreeFiberCount = 0;
 		u32 m_ParkedFiberCount = 0; // parked and not yet resumed; a worker with any never sleeps (nobody would wake it)
 		SuspendedFiber* m_FiberToRelease = nullptr;
@@ -170,8 +170,8 @@ namespace jobs
 	{
 		std::mutex m_Mutex;
 		std::condition_variable m_HasWork;
-		Job* m_Ring =
-			nullptr; // m_Capacity records; the queued ones are [m_Head, m_Head + m_QueuedCount) modulo m_Capacity
+		// m_Capacity records; the queued ones are [m_Head, m_Head + m_QueuedCount) modulo m_Capacity
+		Job* m_Ring = nullptr;
 		u32 m_Capacity = 0;
 		u32 m_Head = 0; // oldest queued job
 		u32 m_QueuedCount = 0;
@@ -185,8 +185,8 @@ namespace jobs
 	struct BackgroundJobQueue
 	{
 		std::mutex m_Mutex;
-		Job* m_Ring =
-			nullptr; // m_Capacity records; the queued ones are [m_Head, m_Head + m_QueuedCount) modulo m_Capacity
+		// m_Capacity records; the queued ones are [m_Head, m_Head + m_QueuedCount) modulo m_Capacity
+		Job* m_Ring = nullptr;
 		u32 m_Capacity = 0;
 		u32 m_Head = 0; // oldest queued job; under m_Mutex
 		u32 m_WorkerLimit = 1;
@@ -203,8 +203,7 @@ namespace jobs
 	struct OverflowLane
 	{
 		explicit OverflowLane(core::Allocator allocator)
-			: m_Jobs(core::StdAllocator<Job>(allocator))
-		{}
+			: m_Jobs(core::StdAllocator<Job>(allocator)) {}
 
 		std::mutex m_Mutex;
 		std::deque<Job, core::StdAllocator<Job>> m_Jobs; // FIFO; under m_Mutex

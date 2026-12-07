@@ -142,14 +142,10 @@ TEST_CASE("PreviewTiltStopsShortOfVertical")
 
 		// One pixel back acts at once: nothing was stored past the limit.
 		TiltPreviewCamera(camera, restingEye, -1.0f);
-		CHECK
-		(
-			IsNear
-			(
-				ElevationOfPlacement(PlacePreviewCamera(restingEye, camera)),
-				CAMERA_ELEVATION_LIMIT - CAMERA_RADIANS_PER_PIXEL
-			)
-		);
+		CHECK(IsNear(
+			ElevationOfPlacement(PlacePreviewCamera(restingEye, camera)),
+			CAMERA_ELEVATION_LIMIT - CAMERA_RADIANS_PER_PIXEL
+		));
 
 		TiltPreviewCamera(camera, restingEye, -FAR_DRAG);
 		CHECK(IsNear(ElevationOfPlacement(PlacePreviewCamera(restingEye, camera)), -CAMERA_ELEVATION_LIMIT));
@@ -173,14 +169,10 @@ TEST_CASE("PreviewZoomStaysInItsRange")
 	PreviewCamera camera;
 	ZoomPreviewCamera(camera, 1.0f);
 	CHECK(camera.m_DistanceScale < 1.0f);
-	CHECK
-	(
-		IsNear
-		(
-			core::Length(PlacePreviewCamera(restingEye, camera).m_Eye),
-			core::Length(restingEye) * camera.m_DistanceScale
-		)
-	);
+	CHECK(IsNear(
+		core::Length(PlacePreviewCamera(restingEye, camera).m_Eye),
+		core::Length(restingEye) * camera.m_DistanceScale
+	));
 
 	ZoomPreviewCamera(camera, FAR_WHEEL);
 	CHECK(camera.m_DistanceScale == PREVIEW_MIN_DISTANCE_SCALE);

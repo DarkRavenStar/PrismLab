@@ -92,8 +92,7 @@ int main(int argc, char** argv)
 		spheres[i] = { points[i], radius[i] };
 	}
 	const Affine transform = RandomAffine();
-	const Frustum frustum = ExtractFrustum
-	(
+	const Frustum frustum = ExtractFrustum(
 		Multiply(Perspective(PI * 0.4f, 1.6f, 0.5f, 150.0f), LookAt({ 0, 0, 120 }, { 0, 0, 0 }, { 0, 1, 0 }))
 	);
 
@@ -101,8 +100,7 @@ int main(int argc, char** argv)
 		Mat4 start;
 		// A rotation: the chain stays of unit size for any length, where other factors decay to zeros and denormals.
 		const Mat4 b = QuatToMat4(QuatFromAxisAngle(Normalize(Vec3{ 1.0f, 2.0f, 3.0f }), 0.3f));
-		const f64 scalarNs = Measure
-		(
+		const f64 scalarNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -115,8 +113,7 @@ int main(int argc, char** argv)
 				g_Sink += m.m_Values[5];
 			}
 		);
-		const f64 simdNs = Measure
-		(
+		const f64 simdNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -133,8 +130,7 @@ int main(int argc, char** argv)
 	}
 	{
 		const Mat4 m = Perspective(PI * 0.4f, 1.6f, 0.5f, 150.0f);
-		const f64 scalarNs = Measure
-		(
+		const f64 scalarNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -148,8 +144,7 @@ int main(int argc, char** argv)
 				g_Sink += sum;
 			}
 		);
-		const f64 simdNs = Measure
-		(
+		const f64 simdNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -172,8 +167,7 @@ int main(int argc, char** argv)
 		{
 			in[i] = { x[i], y[i], z[i], 1.0f };
 		}
-		const f64 scalarNs = Measure
-		(
+		const f64 scalarNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -182,8 +176,7 @@ int main(int argc, char** argv)
 				g_Sink += out[elements / 2].x;
 			}
 		);
-		const f64 simdNs = Measure
-		(
+		const f64 simdNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -195,8 +188,7 @@ int main(int argc, char** argv)
 		Report("TransformVec4s (Vec4[])", scalarNs, simdNs);
 	}
 	{
-		const f64 scalarNs = Measure
-		(
+		const f64 scalarNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -215,8 +207,7 @@ int main(int argc, char** argv)
 				g_Sink += outX[elements / 2];
 			}
 		);
-		const f64 simdNs = Measure
-		(
+		const f64 simdNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -238,8 +229,7 @@ int main(int argc, char** argv)
 		Report("TransformPoints (SOA)", scalarNs, simdNs);
 	}
 	{
-		const f64 scalarNs = Measure
-		(
+		const f64 scalarNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -251,8 +241,7 @@ int main(int argc, char** argv)
 				g_Sink += outPoints[elements / 2].x;
 			}
 		);
-		const f64 simdNs = Measure
-		(
+		const f64 simdNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -264,8 +253,7 @@ int main(int argc, char** argv)
 		Report("TransformPoints (Vec3[])", scalarNs, simdNs);
 	}
 	{
-		const f64 scalarNs = Measure
-		(
+		const f64 scalarNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -277,8 +265,7 @@ int main(int argc, char** argv)
 				g_Sink += sphereOut[elements / 2].m_Radius;
 			}
 		);
-		const f64 simdNs = Measure
-		(
+		const f64 simdNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -290,8 +277,7 @@ int main(int argc, char** argv)
 		Report("TransformSpheres", scalarNs, simdNs);
 	}
 	{
-		const f64 scalarNs = Measure
-		(
+		const f64 scalarNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -303,8 +289,7 @@ int main(int argc, char** argv)
 				g_Sink += composed[elements / 2].m_Values[3];
 			}
 		);
-		const f64 simdNs = Measure
-		(
+		const f64 simdNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -316,9 +301,12 @@ int main(int argc, char** argv)
 		Report("ComposeAffines", scalarNs, simdNs);
 	}
 	{
-		const Aabb box = { { -1, -2, -3 }, { 2, 1, 4 } };
-		const f64 scalarNs = Measure
-		(
+		const Aabb box =
+		{
+			{ -1, -2, -3 },
+			{ 2, 1, 4 },
+		};
+		const f64 scalarNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -331,8 +319,7 @@ int main(int argc, char** argv)
 				g_Sink += sum;
 			}
 		);
-		const f64 simdNs = Measure
-		(
+		const f64 simdNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -350,8 +337,7 @@ int main(int argc, char** argv)
 	{
 		u32 visibleScalar = 0;
 		u32 visibleSimd = 0;
-		const f64 scalarNs = Measure
-		(
+		const f64 scalarNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -371,8 +357,7 @@ int main(int argc, char** argv)
 				g_Sink += static_cast<f32>(visibleScalar);
 			}
 		);
-		const f64 simdNs = Measure
-		(
+		const f64 simdNs = Measure(
 			repeats,
 			elements,
 			[&]
@@ -394,8 +379,7 @@ int main(int argc, char** argv)
 		);
 		Report("CullSpheres", scalarNs, simdNs);
 		const bool isMismatch = simd::IS_BITWISE_EXACT && visibleScalar != visibleSimd;
-		std::printf
-		(
+		std::printf(
 			"  visible: scalar %u, simd %u%s\n",
 			visibleScalar,
 			visibleSimd,

@@ -67,8 +67,7 @@ namespace jobs::fiber
 	// A new fiber with `stackSize` bytes of stack (address space; pages are committed as the stack grows). It first
 	// runs when something switches to it. The record comes from `allocator`, the stack from the operating system.
 	// Returns null when either cannot be allocated.
-	[[nodiscard]] FiberContext* CreateFiberContext
-	(
+	[[nodiscard]] FiberContext* CreateFiberContext(
 		core::Allocator allocator,
 		u32 stackSize,
 		FiberEntry entry,

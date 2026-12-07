@@ -123,8 +123,7 @@ namespace profile
 	{
 		// +1 so a zone that starts at the origin never reads as "not started" (0) in StatisticsZone.
 		return 1 +
-			static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>
-			(
+			static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>(
 								 std::chrono::steady_clock::now() - g_ClockOrigin
 			)
 								 .count());
@@ -193,8 +192,7 @@ namespace profile
 												  .m_DurationMicroseconds = zone.m_DurationMicroseconds });
 			}
 		}
-		std::sort
-		(
+		std::sort(
 			durations.begin(),
 			durations.end(),
 			[](const ZoneDuration& a, const ZoneDuration& b)
@@ -228,8 +226,7 @@ namespace profile
 			});
 			begin = end;
 		}
-		std::sort
-		(
+		std::sort(
 			lines.begin(),
 			lines.end(),
 			[](const ZoneSummary& a, const ZoneSummary& b)

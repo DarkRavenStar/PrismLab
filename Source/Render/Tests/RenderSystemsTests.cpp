@@ -61,8 +61,7 @@ namespace
 		SystemFixture()
 		{
 			CreateStressScene(m_Scene, { .m_InstanceCount = SYSTEM_TEST_INSTANCE_COUNT }, 1.0f);
-			m_View = MakeCullView
-			(
+			m_View = MakeCullView(
 				m_Scene.m_ViewProjection,
 				m_Scene.m_CameraPosition,
 				m_Scene.m_FarDistance,

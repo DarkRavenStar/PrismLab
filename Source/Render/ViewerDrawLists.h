@@ -72,8 +72,10 @@ namespace render
 		u32 m_Material = 0; // of the first instance; every instance has it unless the pass ignores the material
 		u32 m_FirstInstance = 0; // into ViewerDrawLists::m_InstanceIndices
 		u32 m_InstanceCount = 0;
-		u32 m_Order = 0; // position of the batch's first instance in its pass's draw list: what the opaque batches are sorted by
-		ViewerPipelineVariant m_Variant = ViewerPipelineVariant::SINGLE_SIDED; // camera passes; SINGLE_SIDED in the shadow pass
+		// position of the batch's first instance in its pass's draw list: what the opaque batches are sorted by
+		u32 m_Order = 0;
+		// camera passes; SINGLE_SIDED in the shadow pass
+		ViewerPipelineVariant m_Variant = ViewerPipelineVariant::SINGLE_SIDED;
 		bool m_IsMasked = false; // shadow pass: drawn with the alpha-tested shadow pipeline
 	};
 
@@ -109,7 +111,8 @@ namespace render
 		std::vector<ViewerDrawBatch> m_BlendBatches;
 		std::vector<ViewerDrawBatch> m_TransmissionBatches;
 		std::vector<u32> m_InstanceIndices;
-		std::vector<ViewerBatchItem> m_BatchScratch; // working storage of the grouping; its contents mean nothing between frames
+		std::vector<ViewerBatchItem>
+			m_BatchScratch; // working storage of the grouping; its contents mean nothing between frames
 	};
 
 	// Refills `lists` from the visible draws that have indices, sorted by the distance from `eye` to the centre of each

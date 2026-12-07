@@ -14,8 +14,8 @@ namespace
 {
 	constexpr u8 IDENTIFIER[12] = { 0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, '\r', '\n', 0x1A, '\n' };
 	constexpr u32 IDENTIFIER_BYTES = 12;
-	constexpr u32 HEADER_BYTES =
-		80; // identifier + header + the index of the descriptor, key/value and supercompression blocks
+	// identifier + header + the index of the descriptor, key/value and supercompression blocks
+	constexpr u32 HEADER_BYTES = 80;
 	constexpr u32 LEVEL_INDEX_ENTRY_BYTES = 24;
 	constexpr u32 WORD_ALIGNMENT = 4;
 
@@ -123,8 +123,7 @@ namespace render
 			Put64(bytes, entry, levelOffsets[level]);
 			Put64(bytes, entry + 8, levels[level].m_Size);
 			Put64(bytes, entry + 16, levels[level].m_Size); // uncompressed size: the same without supercompression
-			std::memcpy
-			(
+			std::memcpy(
 				bytes.data() + levelOffsets[level],
 				levels[level].m_Data,
 				static_cast<size_t>(levels[level].m_Size)

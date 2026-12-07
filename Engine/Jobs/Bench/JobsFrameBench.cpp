@@ -59,8 +59,8 @@ namespace
 
 // The inversion case.
 	constexpr u32 UNRELATED_JOB_MICROSECONDS = 2000;
-	constexpr u32 INVERSION_THREADS_PER_PARENT =
-		4;  // most threads are idle when the parents fork, so they steal children
+	// most threads are idle when the parents fork, so they steal children
+	constexpr u32 INVERSION_THREADS_PER_PARENT = 4;
 	constexpr u32 INVERSION_PARENT_OWN_MICROSECONDS = 100;  // the parent's own work between forking and waiting
 	constexpr u32 INVERSION_CHILD_COUNT = 4;
 	constexpr u32 INVERSION_CHILD_MICROSECONDS = 50;
@@ -72,8 +72,7 @@ namespace
 
 	u64 NowNanoseconds()
 	{
-		return static_cast<u64>
-		(
+		return static_cast<u64>(
 			std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count()
 		);
 	}
@@ -172,8 +171,7 @@ namespace
 		{
 			WaitPoint waitPoint;
 			const u32 nestedMicroseconds = microseconds / 2;
-			jobs::Submit
-			(
+			jobs::Submit(
 				system,
 				"frame-nested-long",
 				&waitPoint.m_Counter,
@@ -187,8 +185,7 @@ namespace
 				const u32 shortMicroseconds =
 					HashToRange(seed * 131u + depth * 17u + i, SHORT_JOB_MIN_MICROSECONDS, SHORT_JOB_MAX_MICROSECONDS);
 				WaitPoint* waitPointPointer = &waitPoint;
-				jobs::Submit
-				(
+				jobs::Submit(
 					system,
 					"frame-child",
 					&waitPoint.m_Counter,
@@ -217,8 +214,7 @@ namespace
 			const u32 seed = frameIndex * 977u + i;
 			const u32 microseconds = HashToRange(seed, LONG_JOB_MIN_MICROSECONDS, LONG_JOB_MAX_MICROSECONDS);
 			const u32 maxDepth = HashToRange(seed + 5u, WAIT_MIN_DEPTH, WAIT_MAX_DEPTH);
-			jobs::Submit
-			(
+			jobs::Submit(
 				system,
 				"frame-long",
 				&frameCounter,
@@ -232,8 +228,7 @@ namespace
 		{
 			const u32 microseconds =
 				HashToRange(frameIndex * 7919u + i, SHORT_JOB_MIN_MICROSECONDS, SHORT_JOB_MAX_MICROSECONDS);
-			jobs::Submit
-			(
+			jobs::Submit(
 				system,
 				"frame-short",
 				&frameCounter,
@@ -302,8 +297,7 @@ namespace
 			}
 			const u64 start = NowNanoseconds();
 			jobs::Counter mainCounter;
-			jobs::Submit
-			(
+			jobs::Submit(
 				system,
 				"frame-main",
 				&mainCounter,
@@ -367,8 +361,7 @@ namespace
 			jobs::Counter parents;
 			for (u32 i = 0; i < parentCount; ++i)
 			{
-				jobs::Submit
-				(
+				jobs::Submit(
 					system,
 					"parent",
 					&parents,
@@ -379,8 +372,7 @@ namespace
 						WaitPoint* waitPointPointer = &waitPoint;
 						for (u32 child = 0; child < INVERSION_CHILD_COUNT; ++child)
 						{
-							jobs::Submit
-							(
+							jobs::Submit(
 								*systemPointer,
 								"parent-child",
 								&waitPoint.m_Counter,
@@ -394,8 +386,7 @@ namespace
 									};
 									if (lane == UnrelatedJobLane::BACKGROUND)
 									{
-										jobs::SubmitBackground
-										(
+										jobs::SubmitBackground(
 											*systemPointer,
 											"unrelated-long",
 											unrelatedPointer,
@@ -474,8 +465,7 @@ int main(int argc, char** argv)
 	const jobs::JobWaitType waitTypes[] = { jobs::JobWaitType::HELP, jobs::JobWaitType::SUSPEND_FIBER };
 	const char* waitNames[] = { "HELP", "SUSPEND_FIBER" };
 	std::printf("### Frame: %u frames per cell after %u warm-up frames\n\n", frameCount, WARMUP_FRAME_COUNT);
-	std::printf
-	(
+	std::printf(
 		"| Threads | Wait | median (ms) | p99 (ms) | p99.9 (ms) | wait p99 (us) | wait worst (us) | peak stack (KB) | "
 		"jobs/s |\n|---|---|---|---|---|---|---|---|---|\n"
 	);

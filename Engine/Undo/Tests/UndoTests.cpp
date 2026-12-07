@@ -57,8 +57,7 @@ namespace
 		desc.m_Path = "m_Value";
 		const i32 oldValue = counter.m_Value;
 		counter.m_Value = value;
-		undo::RecordChange
-		(
+		undo::RecordChange(
 			history,
 			desc,
 			{ reinterpret_cast<const u8*>(&oldValue), sizeof(i32) },
@@ -531,7 +530,12 @@ TEST_CASE("CancellingAReopenedStepPutsItsMergedChangesBack")
 	CHECK(material.m_Name == "brass");
 
 	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
-	const undo::UndoFileContext context = { .m_Domains = domains, .m_Registry = &TestRegistry(), .m_DocumentHash = 1 };
+	const undo::UndoFileContext context =
+	{
+		.m_Domains = domains,
+		.m_Registry = &TestRegistry(),
+		.m_DocumentHash = 1,
+	};
 	std::vector<u8> bytes;
 	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
 	undo::UndoHistory loaded;
@@ -873,8 +877,7 @@ TEST_CASE("EmptyStepsAndCancelLeaveNoStep")
 	desc.m_Offset = offsetof(Counter, m_Value);
 	const i32 oldValue = counter.m_Value;
 	counter.m_Value = 5;
-	undo::RecordChange
-	(
+	undo::RecordChange(
 		history,
 		desc,
 		{ reinterpret_cast<const u8*>(&oldValue), sizeof(i32) },
@@ -882,8 +885,7 @@ TEST_CASE("EmptyStepsAndCancelLeaveNoStep")
 	);
 	CHECK(undo::Undo(history, bindings) == undo::UndoError::STEP_IS_OPEN);
 	CHECK(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
-	CHECK
-	(
+	CHECK(
 		(counter.m_Value == 0 && undo::StepCount(history) == 1 && history.m_Changes.empty() && history.m_Bytes.empty())
 	);
 	CHECK(g_ReleasedCount == 1);
@@ -972,8 +974,7 @@ TEST_CASE("ClearHistoryReleasesEveryChange")
 		desc.m_Domain = &COUNTED_FIELDS;
 		const i32 oldValue = counter.m_Value;
 		counter.m_Value = value;
-		undo::RecordChange
-		(
+		undo::RecordChange(
 			history,
 			desc,
 			{ reinterpret_cast<const u8*>(&oldValue), sizeof(i32) },
@@ -1012,16 +1013,14 @@ TEST_CASE("PruneDropsTheOldestStatesAndOtherBranchesOfTheOldRoot")
 	// Root, the side branch and step 1 go; step 2 becomes the root; "three" stays as its only step.
 	CHECK(dropped == 3);
 	CHECK((undo::StepCount(history) == 2 && history.m_Current == 1 && counter.m_Value == 30));
-	CHECK
-	(
+	CHECK(
 		(history.m_Steps[0].m_Parent == undo::NO_STEP && history.m_Steps[0].m_Depth == 0 &&
 		 history.m_Steps[1].m_Depth == 1)
 	);
 	CHECK((
 		history.m_Steps[1].m_Parent == 0 && history.m_Steps[0].m_FirstChild == 1 && history.m_Steps[0].m_RedoChild == 1
 	));
-	CHECK
-	(
+	CHECK(
 		(std::strcmp(history.m_Steps[1].m_Label, "three") == 0 &&
 		 std::strcmp(history.m_Steps[0].m_Label, "Original") == 0)
 	);
@@ -1047,8 +1046,7 @@ TEST_CASE("PruneReleasesTheForgottenChangesAndKeepsTheRedoSide")
 		desc.m_Domain = &COUNTED_FIELDS;
 		const i32 oldValue = counter.m_Value;
 		counter.m_Value = value;
-		undo::RecordChange
-		(
+		undo::RecordChange(
 			history,
 			desc,
 			{ reinterpret_cast<const u8*>(&oldValue), sizeof(i32) },
@@ -1434,8 +1432,7 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 	REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
 	CHECK(loaded.m_ByteLimit == READER_BYTE_LIMIT); // not part of the file
 	CHECK((loaded.m_Steps.size() == history.m_Steps.size() && loaded.m_Changes.size() == history.m_Changes.size()));
-	CHECK
-	(
+	CHECK(
 		(loaded.m_Bytes == history.m_Bytes && loaded.m_Current == 4 && loaded.m_Saved == 4 && loaded.m_StepLimit == 50)
 	);
 	CHECK(!undo::IsModified(loaded));
@@ -1443,15 +1440,14 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 	{
 		const undo::UndoStep& a = history.m_Steps[i];
 		const undo::UndoStep& b = loaded.m_Steps[i];
-		CHECK
-		(
+		CHECK(
 			(std::strcmp(a.m_Label, b.m_Label) == 0 && a.m_Parent == b.m_Parent && a.m_FirstChild == b.m_FirstChild &&
 			 a.m_NextSibling == b.m_NextSibling && a.m_RedoChild == b.m_RedoChild &&
 			 a.m_FirstChange == b.m_FirstChange && a.m_ChangeCount == b.m_ChangeCount && a.m_TimeMs == b.m_TimeMs &&
 			 a.m_Id == b.m_Id)
 		);
 	}
-		CHECK(loaded.m_NextStepId == history.m_NextStepId);
+	CHECK(loaded.m_NextStepId == history.m_NextStepId);
 	CHECK(undo::NowMs(loaded) >= loaded.m_Steps.back().m_TimeMs); // the clock continues after the saved steps
 
 	// The restarted program has the document in its saved state (40); the loaded tree walks both branches.
@@ -1637,8 +1633,7 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 	std::vector<Row> before = rows;
 	rows[2].y = 3.0f;
 	undo::BeginStep(history, "Move");
-	CHECK
-	(
+	CHECK(
 		undo::RecordRowsDiff
 		(
 			history,
@@ -1652,8 +1647,7 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 	undo::EndStep(history);
 	// Only the bytes that differ are kept: inside y (0.0f and 3.0f share their low bytes).
 	const undo::UndoChange& moved = history.m_Changes[0];
-	CHECK
-	(
+	CHECK(
 		(moved.m_TargetIndex == 2 && moved.m_Offset >= offsetof(Row, y) &&
 		 moved.m_Offset + moved.m_NewSize <= offsetof(Row, y) + sizeof(f32))
 	);
@@ -1664,14 +1658,12 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 	undo::EndStep(history);
 	CHECK(history.m_Changes[1].m_TargetIndex == undo::WHOLE_TABLE);
 	// Write back through ApplyRowsChange, newest step first.
-	CHECK
-	(
+	CHECK(
 		undo::ApplyRowsChange(rows, history, history.m_Changes[1], undo::ApplyDirection::REVERT) ==
 		undo::UndoError::NONE
 	);
 	CHECK(rows.size() == 4);
-	CHECK
-	(
+	CHECK(
 		undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::REVERT) ==
 		undo::UndoError::NONE
 	);
@@ -1689,8 +1681,7 @@ TEST_CASE("HistoryRowsGiveEachBranchAColumn")
 	const u32 columns = undo::BuildHistoryRows(history, rows);
 	REQUIRE(rows.size() == 5);
 	CHECK(columns == 2);
-	CHECK
-	(
+	CHECK(
 		(rows[0].m_Step == 4 && rows[0].m_Column == 1 && rows[0].m_ParentColumn == 0 && rows[0].m_IsCurrent &&
 		 rows[0].m_IsSaved)
 	);
@@ -1840,8 +1831,7 @@ TEST_CASE("SavedHistoryKeepsReflectedTypesAndFields")
 		if (change.m_Encoding == undo::PayloadEncoding::VECTOR)
 		{
 			change.m_NewSize -= 1;
-			CHECK
-			(
+			CHECK(
 				undo::ApplyFieldChange(target, damaged, change, undo::ApplyDirection::APPLY) ==
 				undo::UndoError::APPLY_FAILED
 			);
@@ -2039,7 +2029,10 @@ TEST_CASE("AStepWithABadPatchWritesNothing")
 	}
 	undo::EndStep(history);
 
-	Triple triple = { .m_Values = { after, after, after } };
+	Triple triple =
+	{
+		.m_Values = { after, after, after },
+	};
 	const undo::DomainBinding whole[] = { undo::BindObject(&undo::OBJECT_FIELDS, triple) };
 	undo::DomainBinding part = whole[0];
 	part.m_ObjectSize = static_cast<u32>(2 * sizeof(i32)); // the last value lies outside
@@ -2065,8 +2058,7 @@ TEST_CASE("AWholeTableOfPartRowsIsRefused")
 	desc.m_Domain = &ROWS;
 	desc.m_TargetIndex = undo::WHOLE_TABLE;
 	undo::RecordChange(history, desc, payload, payload);
-	CHECK
-	(
+	CHECK(
 		undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::APPLY) ==
 		undo::UndoError::APPLY_FAILED
 	);

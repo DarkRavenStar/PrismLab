@@ -283,10 +283,8 @@ TEST_CASE("crash handler: installing twice is refused and uninstalling frees the
 	CHECK(platform::InstallCrashHandler(desc, second) == platform::PlatformStatus::UNAVAILABLE);
 	CHECK(second.m_State == nullptr);
 
-	CHECK
-	(
-		platform::RegisterThreadForCrashHandling(first) == platform::PlatformStatus::OK
-	);  // the same thread again is fine
+	// the same thread again is fine
+	CHECK(platform::RegisterThreadForCrashHandling(first) == platform::PlatformStatus::OK);
 	platform::UninstallCrashHandler(first);
 	CHECK(first.m_State == nullptr);
 
@@ -298,8 +296,7 @@ TEST_CASE("crash handler: installing twice is refused and uninstalling frees the
 #if PLATFORM_IS_WINDOWS && defined(_MSC_VER)
 TEST_CASE("crash handler: uninstalling restores the Windows CRT handlers")
 {
-	const _invalid_parameter_handler originalInvalid =
-		_set_invalid_parameter_handler(&TestInvalidParameterHandler);
+	const _invalid_parameter_handler originalInvalid = _set_invalid_parameter_handler(&TestInvalidParameterHandler);
 	const _purecall_handler originalPure = _set_purecall_handler(&TestPureCallHandler);
 	const auto originalSignal = signal(SIGABRT, &TestAbortSignalHandler);
 	// A mask of zero changes nothing and returns the current flags.
@@ -397,8 +394,7 @@ TEST_CASE("crash handler: uninstall keeps the signal stacks another thread still
 		std::thread worker;
 		if (hasLiveWorker)
 		{
-			worker = std::thread
-			(
+			worker = std::thread(
 				[&]
 				{
 					CHECK(platform::RegisterThreadForCrashHandling(handler) == platform::PlatformStatus::OK);

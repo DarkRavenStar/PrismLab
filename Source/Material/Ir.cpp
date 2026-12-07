@@ -130,10 +130,7 @@ namespace material
 		return true;
 	}
 
-	std::vector<f32> PackParameterBlock(
-		const std::vector<ParameterPlace>& places,
-		const std::vector<Vec4>& values
-	)
+	std::vector<f32> PackParameterBlock(const std::vector<ParameterPlace>& places, const std::vector<Vec4>& values)
 	{
 		std::vector<f32> block(ParameterBlockFloats(places), 0.0f);
 		FillParameterBlock(places, values, block);

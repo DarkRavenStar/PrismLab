@@ -68,9 +68,36 @@ namespace render
 			// Six faces: normal, then two tangent axes (u, v) with u x v = normal, so the quad is counter-clockwise from outside.
 			const core::Vec3 faces[6][3] =
 			{
-				{ { 1, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 } }, { { -1, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 } },
-				{ { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, -1 } }, { { 0, -1, 0 }, { 1, 0, 0 }, { 0, 0, 1 } },
-				{ { 0, 0, 1 }, { 1, 0, 0 }, { 0, 1, 0 } },  { { 0, 0, -1 }, { -1, 0, 0 }, { 0, 1, 0 } },
+				{
+					{ 1, 0, 0 },
+					{ 0, 0, -1 },
+					{ 0, 1, 0 },
+				},
+				{
+					{ -1, 0, 0 },
+					{ 0, 0, 1 },
+					{ 0, 1, 0 },
+				},
+				{
+					{ 0, 1, 0 },
+					{ 1, 0, 0 },
+					{ 0, 0, -1 },
+				},
+				{
+					{ 0, -1, 0 },
+					{ 1, 0, 0 },
+					{ 0, 0, 1 },
+				},
+				{
+					{ 0, 0, 1 },
+					{ 1, 0, 0 },
+					{ 0, 1, 0 },
+				},
+				{
+					{ 0, 0, -1 },
+					{ -1, 0, 0 },
+					{ 0, 1, 0 },
+				},
 			};
 			for (const auto& face : faces)
 			{
@@ -82,8 +109,7 @@ namespace render
 					const core::Vec3 p = face[0] * 0.5f + face[1] * u + face[2] * v;
 					mesh.m_Vertices.push_back(MakeVertex(p, face[0], u + 0.5f, v + 0.5f));
 				}
-				mesh.m_Indices.insert
-				(
+				mesh.m_Indices.insert(
 					mesh.m_Indices.end(),
 					{ first, first + 1, first + 3, first, first + 3, first + 2 }
 				);
@@ -154,8 +180,7 @@ namespace render
 					const f32 theta = static_cast<f32>(i) / static_cast<f32>(segments) * 2.0f * core::PI;
 					const f32 c = std::cos(theta);
 					const f32 s = std::sin(theta);
-					mesh.m_Vertices.push_back
-					(
+					mesh.m_Vertices.push_back(
 						MakeVertex({ c * 0.5f, y, s * 0.5f }, normal, c * 0.5f + 0.5f, s * 0.5f + 0.5f)
 					);
 				}

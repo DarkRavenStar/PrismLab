@@ -78,8 +78,8 @@ namespace render
 		{
 			VkImage m_Image = VK_NULL_HANDLE;
 			VkImageView m_View = VK_NULL_HANDLE; // sampling: 2D or cube, every mip
-			VkImageView m_AttachmentView =
-				VK_NULL_HANDLE; // render target: 2D, mip 0, layer 0 (same as m_View when that fits)
+			// render target: 2D, mip 0, layer 0 (same as m_View when that fits)
+			VkImageView m_AttachmentView = VK_NULL_HANDLE;
 			VmaAllocation m_Allocation = nullptr;
 			VkImageLayout m_Layout = VK_IMAGE_LAYOUT_UNDEFINED; // tracked current layout of every subresource
 			VkImageLayout m_RestingLayout = VK_IMAGE_LAYOUT_UNDEFINED; // layout between passes
@@ -332,7 +332,8 @@ namespace render
 			OffsetAllocator::Allocator* m_BufferIndices = nullptr;
 
 			u32 m_FrameDataOffset = 0; // bytes the open frame has used of its slot's frame-data ring
-			u32 m_FrameDataRolloverCount = 0; // since the frame began or the last recycle, at most MAX_FRAME_DATA_ROLLOVERS
+			// since the frame began or the last recycle, at most MAX_FRAME_DATA_ROLLOVERS
+			u32 m_FrameDataRolloverCount = 0;
 			u32 m_FrameDataLifetimePeakBytes = 0;
 			u32 m_FrameDataLifetimePeakCapacityBytes = 0;
 			u32 m_FrameDataLifetimePeakRollovers = 0;
@@ -421,7 +422,8 @@ namespace render
 		// aliased and it rests in a layout shaders read it in.
 		void AddPendingLayoutTexture(VulkanDevice& vk, u32 slot);
 		// Aliasing tier: a texture placed at `offset` inside `allocation` (memory owned by the caller).
-		bool CreateVulkanAliasedTexture(
+		bool CreateVulkanAliasedTexture
+		(
 			Device& device,
 			TextureHandle handle,
 			const TextureDesc& desc,
@@ -477,7 +479,8 @@ namespace render
 		bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc);
 		void EndVulkanRenderPass(Device& device);
 		void BindVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle pipeline);
-		void BindVulkanVertexBuffers(
+		void BindVulkanVertexBuffers
+		(
 			Device& device,
 			u32 firstSlot,
 			const BufferHandle* buffers,
@@ -485,7 +488,8 @@ namespace render
 			const u32* byteOffsets
 		);
 		void BindVulkanIndexBuffer(Device& device, BufferHandle buffer, IndexType indexType);
-		void BindVulkanStorageBuffers(
+		void BindVulkanStorageBuffers
+		(
 			Device& device,
 			StageIndex stage,
 			u32 firstSlot,
@@ -493,7 +497,8 @@ namespace render
 			u32 count
 		);
 		// `samplers` may be nullptr (every texture with its own sampler kind).
-		void BindVulkanTextures(
+		void BindVulkanTextures
+		(
 			Device& device,
 			StageIndex stage,
 			u32 firstSlot,
@@ -505,7 +510,8 @@ namespace render
 		void PushVulkanConstants(Device& device, const void* data, u32 size);
 		// The draws return false when nothing was recorded (a broken binding, no pipeline, a lost uniform slot).
 		bool VulkanDraw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance);
-		bool VulkanDrawIndexed(
+		bool VulkanDrawIndexed
+		(
 			Device& device,
 			u32 indexCount,
 			u32 instanceCount,
@@ -514,7 +520,8 @@ namespace render
 			u32 firstInstance
 		);
 		bool VulkanDrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount);
-		bool VulkanDrawIndexedIndirectCount(
+		bool VulkanDrawIndexedIndirectCount
+		(
 			Device& device,
 			BufferHandle arguments,
 			u32 offset,
@@ -522,7 +529,8 @@ namespace render
 			u32 countOffset,
 			u32 maxDrawCount
 		);
-		bool BeginVulkanComputePass(
+		bool BeginVulkanComputePass
+		(
 			Device& device,
 			const TextureHandle* readWriteTextures,
 			u32 readWriteTextureCount,

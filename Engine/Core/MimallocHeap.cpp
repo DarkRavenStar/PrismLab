@@ -17,8 +17,7 @@ namespace
 			return nullptr; // would be truncated to a short block below
 		}
 
-		return mi_heap_malloc_aligned
-		(
+		return mi_heap_malloc_aligned(
 			static_cast<mi_heap_t*>(context),
 			static_cast<size_t>(size ? size : 1),
 			static_cast<size_t>(alignment)
@@ -33,8 +32,7 @@ namespace
 			return nullptr; // would be truncated to a short block below
 		}
 
-		return mi_heap_zalloc_aligned
-		(
+		return mi_heap_zalloc_aligned(
 			static_cast<mi_heap_t*>(context),
 			static_cast<size_t>(size ? size : 1),
 			static_cast<size_t>(alignment)

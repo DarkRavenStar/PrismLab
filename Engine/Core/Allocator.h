@@ -144,7 +144,8 @@ namespace core
 
 	// Resize in place when the allocator can, otherwise allocate, copy min(oldSize, newSize) bytes and free the old
 	// block. Returns nullptr (and leaves `memory` valid) when out of memory. memory == nullptr allocates.
-	[[nodiscard]] void* Reallocate(
+	[[nodiscard]] void* Reallocate
+	(
 		Allocator allocator,
 		void* memory,
 		u64 oldSize,

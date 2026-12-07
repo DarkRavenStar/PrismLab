@@ -45,7 +45,13 @@ namespace render
 		return SDL_UpdateTexture(texture, nullptr, rgba, static_cast<int>(width * 4));
 	}
 
-	bool WrapSdlGpuTexture(SDL_Renderer* renderer, SDL_Texture*& texture, SDL_GPUTexture* gpuTexture, u32 width, u32 height)
+	bool WrapSdlGpuTexture(
+		SDL_Renderer* renderer,
+		SDL_Texture*& texture,
+		SDL_GPUTexture* gpuTexture,
+		u32 width,
+		u32 height
+	)
 	{
 		if (renderer == nullptr || gpuTexture == nullptr || width == 0 || height == 0)
 		{
@@ -53,14 +59,14 @@ namespace render
 		}
 		if (texture != nullptr)
 		{
-			const SDL_GPUTexture* wrapped = static_cast<const SDL_GPUTexture*>
-			(
+			const SDL_GPUTexture* wrapped = static_cast<const SDL_GPUTexture*>(
 				SDL_GetPointerProperty(SDL_GetTextureProperties(texture), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, nullptr)
 			);
 			float currentWidth = 0.0f;
 			float currentHeight = 0.0f;
 			SDL_GetTextureSize(texture, &currentWidth, &currentHeight);
-			if (wrapped == gpuTexture && static_cast<u32>(currentWidth) == width && static_cast<u32>(currentHeight) == height)
+			if (wrapped == gpuTexture && static_cast<u32>(currentWidth) == width &&
+				static_cast<u32>(currentHeight) == height)
 			{
 				return true; // already shows that texture: nothing to do
 			}
@@ -94,8 +100,7 @@ namespace render
 		{
 			return nullptr;
 		}
-		return static_cast<SDL_GPUDevice*>
-		(
+		return static_cast<SDL_GPUDevice*>(
 			SDL_GetPointerProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_GPU_DEVICE_POINTER, nullptr)
 		);
 	}

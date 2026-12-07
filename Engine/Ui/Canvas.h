@@ -53,7 +53,6 @@ namespace ui
 	constexpr f32 FLOAT_VALUE_PER_PIXEL = 0.005f;
 	constexpr f32 INT_VALUE_PER_PIXEL = 1.0f;
 
-
 	struct Context;
 
 	struct CanvasOptions
@@ -173,8 +172,8 @@ namespace ui
 		Vec2 m_WheelPan;
 		f32 m_WheelZoom = 0.0f;
 		bool m_IsFitPending = true; // fit the whole graph on the next frame (first frame, or after a scene change)
-		f32 m_InitialMinZoom =
-			0.0f; // the automatic fit never goes below this zoom (the graph is cropped, text stays readable)
+		// the automatic fit never goes below this zoom (the graph is cropped, text stays readable)
+		f32 m_InitialMinZoom = 0.0f;
 		Vec2 m_ScreenOrigin; // screen rectangle of the canvas in the last frame
 		Vec2 m_ScreenSize;
 

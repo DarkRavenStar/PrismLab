@@ -74,7 +74,8 @@ namespace render
 
 	// The same with the material HLSL given as text (EmitHlsl without the swatch entry, or hand-written against the contract),
 	// and the initial parameter values, one per slot, with the places the text reads them from (material::PlaceParameters).
-	void SubmitMaterialHlsl(
+	void SubmitMaterialHlsl
+	(
 		MaterialProgram& program,
 		Device& device,
 		material::ShaderService& service,
@@ -88,7 +89,8 @@ namespace render
 
 	// Queues the four compiles (lit vertex, lit pixel, and with `wantsSurfaceDump` the surface-dump pair). Keeps the previous pipelines.
 	// `allocator` supplies temporary parameter packing arrays; a failure leaves the previous pipelines in use.
-	void SubmitMaterial(
+	void SubmitMaterial
+	(
 		MaterialProgram& program,
 		Device& device,
 		material::ShaderService& service,
@@ -119,7 +121,8 @@ namespace render
 
 	// `hlsl` may include the swatch entry (EmitHlsl default); the wrapper names do not clash with it. Empty `hlsl` = nothing to
 	// do yet. `params` is 4 floats per slot, `parameterPlaces` where `hlsl` reads each slot. Returns the program state.
-	MaterialProgramState SyncMaterial(
+	MaterialProgramState SyncMaterial
+	(
 		MaterialProgram& program,
 		MaterialFeed& feed,
 		Device& device,

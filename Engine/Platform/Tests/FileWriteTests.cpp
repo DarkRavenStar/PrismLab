@@ -263,8 +263,7 @@ TEST_CASE("WriteFileAtomically onto a read-only file keeps the old content (Wind
 	WriteTestFolder folder("prismlab_filewrite_readonly");
 	const std::filesystem::path target = folder.m_Path / "readonly.txt";
 	WriteText(target, "old");
-	std::filesystem::permissions
-	(
+	std::filesystem::permissions(
 		target,
 		std::filesystem::perms::owner_read | std::filesystem::perms::group_read | std::filesystem::perms::others_read
 	);
@@ -289,13 +288,10 @@ TEST_CASE("WriteFileAtomically hands a content:// URI to the handler and passes 
 {
 	const WriteHandlerRestore restore;
 	MockTarget mock;
-	platform::SetContentUriHandler
-	(
-		{
-			.m_Write = WriteMockTarget,
-			.m_UserData = &mock,
-		}
-	);
+	platform::SetContentUriHandler({
+		.m_Write = WriteMockTarget,
+		.m_UserData = &mock,
+	});
 
 	const std::vector<u8> bytes = { 'a', 0, 'b' };
 	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::OK);
@@ -304,12 +300,11 @@ TEST_CASE("WriteFileAtomically hands a content:// URI to the handler and passes 
 	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("text")) == platform::PlatformStatus::OK);
 	CHECK(mock.m_Received == "text");
 
-	for (const platform::PlatformStatus status :
-		{
-			platform::PlatformStatus::NOT_FOUND,
-			platform::PlatformStatus::PERMISSION_DENIED,
-			platform::PlatformStatus::IO_ERROR,
-		})
+	for (const platform::PlatformStatus status : {
+			 platform::PlatformStatus::NOT_FOUND,
+			 platform::PlatformStatus::PERMISSION_DENIED,
+			 platform::PlatformStatus::IO_ERROR,
+		 })
 	{
 		mock.m_Status = status;
 		CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) == status);

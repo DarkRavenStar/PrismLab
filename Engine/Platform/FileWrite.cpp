@@ -78,7 +78,8 @@ namespace
 			errno = EINVAL;
 			return nullptr;
 		}
-		const int descriptor = _wopen(widePath.c_str(), _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
+		const int descriptor =
+			_wopen(widePath.c_str(), _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
 		if (descriptor < 0)
 		{
 			alreadyExists = errno == EEXIST;

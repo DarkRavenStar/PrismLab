@@ -15,13 +15,40 @@ namespace render
 	struct ViewerBloomSettings
 	{
 		bool m_IsEnabled = true;
-		META_PROPERTY(ui.drag, min = 0.0f, max = 64.0f, step = 0.05f, tooltip = "Exposed light below this (less the knee) does not bloom")
+		META_PROPERTY(
+			ui.drag,
+			min = 0.0f,
+			max = 64.0f,
+			step = 0.05f,
+			tooltip = "Exposed light below this (less the knee) does not bloom"
+		)
 		f32 m_Threshold = 1.0f;
-		META_PROPERTY(ui.drag, min = 0.01f, max = 16.0f, step = 0.05f, tooltip = "Width of the soft ramp that starts at threshold - knee")
+		META_PROPERTY
+		(
+			ui.drag,
+			min = 0.01f,
+			max = 16.0f,
+			step = 0.05f,
+			tooltip = "Width of the soft ramp that starts at threshold - knee"
+		)
 		f32 m_Knee = 0.5f;
-		META_PROPERTY(ui.drag, min = 0.0f, max = 4.0f, step = 0.005f, tooltip = "Share of the blurred light added to the picture")
+		META_PROPERTY
+		(
+			ui.drag,
+			min = 0.0f,
+			max = 4.0f,
+			step = 0.005f,
+			tooltip = "Share of the blurred light added to the picture"
+		)
 		f32 m_Intensity = 0.08f;
-		META_PROPERTY(ui.drag, min = 0.0f, max = 1.0f, step = 0.01f, tooltip = "How much of each coarser level reaches the finer one: wider glow when higher")
+		META_PROPERTY
+		(
+			ui.drag,
+			min = 0.0f,
+			max = 1.0f,
+			step = 0.01f,
+			tooltip = "How much of each coarser level reaches the finer one: wider glow when higher"
+		)
 		f32 m_Scatter = 0.75f;
 		META_PROPERTY(min = 1, max = 6, tooltip = "Halved levels of the blur; fewer when the picture is too small")
 		u32 m_LevelCount = 5;

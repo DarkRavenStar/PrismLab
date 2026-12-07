@@ -34,12 +34,8 @@ namespace compress
 
 		void WriteU32(std::vector<u8>& out, size_t offset, u32 value)
 		{
-			std::memcpy
-			(
-				out.data() + offset,
-				&value,
-				sizeof value
-			);  // little endian hosts only: every supported target is
+			// little endian hosts only: every supported target is
+			std::memcpy(out.data() + offset, &value, sizeof value);
 		}
 
 		u32 ReadU32(const u8* bytes)
@@ -162,8 +158,7 @@ namespace compress
 			std::atomic<bool> isOutOfMemory{ false };
 			std::atomic<bool> isCorrupt{ false };
 			core::LibraryAllocator adaptor{ .m_Allocator = options.m_Allocator };
-			ForEachBlock
-			(
+			ForEachBlock(
 				options.m_Jobs,
 				blockCount,
 				[&](u32 begin, u32 end)
@@ -272,8 +267,7 @@ namespace compress
 		std::atomic<bool> hasFailed{ false };
 		core::LibraryAllocator adaptor{ .m_Allocator = options.m_Allocator };
 		const u8* input = static_cast<const u8*>(data);
-		ForEachBlock
-		(
+		ForEachBlock(
 			options.m_Jobs,
 			blockCount,
 			[&](u32 begin, u32 end)

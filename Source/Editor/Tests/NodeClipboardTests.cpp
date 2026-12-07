@@ -249,8 +249,7 @@ namespace
 
 	bool HasLogLine(const Workspace& workspace, const char* part)
 	{
-		return std::ranges::any_of
-		(
+		return std::ranges::any_of(
 			workspace.m_Log,
 			[part](const LogLine& line)
 			{
@@ -316,8 +315,7 @@ TEST_CASE("CopiedMaterialInputsKeepColoursAndVectorComponents")
 	SetVector(*source, vectorInput, TYPED_VECTOR);
 	source->SetSocketColor(colorInput, TYPED_COLOR);
 
-	const InsertionResult result =
-		CopyThroughText(*source, SelectionOf(*source, { vectorNode, colorNode }), *target);
+	const InsertionResult result = CopyThroughText(*source, SelectionOf(*source, { vectorNode, colorNode }), *target);
 
 	REQUIRE(result.m_Nodes.size() == 2);
 	const u32 pastedVector = FindInputOfType(*target, result.m_Nodes[0], ui::SocketType::VECTOR);
@@ -389,9 +387,9 @@ TEST_CASE("APastedTwoComponentVectorKeepsItsCountAndItsDeclaredRest")
 	file.m_Type = GRAPH_CLIPBOARD_TYPE;
 	file.m_Nodes = { NodeOfType(nodeType.m_Name) };
 	file.m_Values.push_back({
-	    0,
-	    MAPPING_SCALE_INPUT,
-	    { TYPED_VECTOR[0], TYPED_VECTOR[1], TYPED_VECTOR[2], 0.0f },
+		0,
+		MAPPING_SCALE_INPUT,
+		{ TYPED_VECTOR[0], TYPED_VECTOR[1], TYPED_VECTOR[2], 0.0f },
 	});
 
 	std::vector<std::string> skippedTypes;
@@ -482,17 +480,17 @@ TEST_CASE("ClipboardTextThatIsNotCopiedNodesIsRefused")
 
 	DocumentFile danglingValue = valid;
 	danglingValue.m_Values.push_back({
-	    2,
-	    0,
-	    { 0.0f, 0.0f, 0.0f, 0.0f },
+		2,
+		0,
+		{ 0.0f, 0.0f, 0.0f, 0.0f },
 	});
 	CHECK(IsRefused(TextOf(danglingValue)));
 
 	DocumentFile brokenValue = valid;
 	brokenValue.m_Values.push_back({
-	    0,
-	    0,
-	    { std::numeric_limits<f32>::quiet_NaN(), 0.0f, 0.0f, 0.0f },
+		0,
+		0,
+		{ std::numeric_limits<f32>::quiet_NaN(), 0.0f, 0.0f, 0.0f },
 	});
 	CHECK(IsRefused(TextOf(brokenValue)));
 

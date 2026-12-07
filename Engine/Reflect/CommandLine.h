@@ -51,7 +51,8 @@ namespace reflect
 	};
 
 // argv[0] is skipped. Stops at the first error; fields set before it keep their values.
-	[[nodiscard]] CommandLineResult ParseCommandLine(
+	[[nodiscard]] CommandLineResult ParseCommandLine
+	(
 		const Registry& registry,
 		int argc,
 		const char* const* argv,

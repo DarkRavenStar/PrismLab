@@ -46,8 +46,8 @@ namespace editor
 	// the text reads each slot in its constant buffer.
 	struct MaterialResult
 	{
-		u64 m_Version =
-			0; // a new number whenever a successful compile changed the HLSL text (value edits only change m_Parameters)
+		// a new number whenever a successful compile changed the HLSL text (value edits only change m_Parameters)
+		u64 m_Version = 0;
 		// The newest edit compiled. When false the fields below are the last good result, or still the defaults if no compile
 		// has succeeded (HasGoodCompile).
 		bool m_IsOk = false;
@@ -79,7 +79,11 @@ namespace editor
 		return HasGoodCompile(result) ? "material (last good compile)" : "material (does not compile)";
 	}
 
-	inline const char* MaterialGpuPreviewTitle(const MaterialResult& result, render::MaterialProgramState state, bool hasPipeline)
+	inline const char* MaterialGpuPreviewTitle(
+		const MaterialResult& result,
+		render::MaterialProgramState state,
+		bool hasPipeline
+	)
 	{
 		if (state == render::MaterialProgramState::COMPILING)
 		{
@@ -179,8 +183,8 @@ namespace editor
 		virtual ui::GraphView View() const = 0;
 		virtual const char* Name() const = 0;
 		virtual u32 NodeTypeIndex(u32 node) const = 0; // catalogue index
-		virtual const std::vector<NodeType>& NodeTypes(
-		) const = 0; // the node kinds this document can add (library, search)
+		// the node kinds this document can add (library, search)
+		virtual const std::vector<NodeType>& NodeTypes() const = 0;
 		virtual void Update() {} // once per frame: recompile and refresh derived data
 		virtual const char* NodeDiagnostic(u32) const
 		{

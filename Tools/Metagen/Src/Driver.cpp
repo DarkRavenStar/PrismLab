@@ -245,9 +245,9 @@ namespace metagen
 					{
 						std::string name = typeText.substr(static_cast<size_t>(typeConsumed));
 						lastEntry->m_Types.push_back({
-						    std::move(name),
-						    declaredLine,
-						    {},
+							std::move(name),
+							declaredLine,
+							{},
 						});
 					}
 					continue;
@@ -456,10 +456,8 @@ namespace metagen
 		{
 			return 2;
 		}
-		jobs.erase
-		(
-			std::remove_if
-			(
+		jobs.erase(
+			std::remove_if(
 				jobs.begin(),
 				jobs.end(),
 				[](const Job& job)
@@ -502,10 +500,8 @@ namespace metagen
 				job.m_NewEntry = found->second;
 			}
 		}
-		jobs.erase
-		(
-			std::remove_if
-			(
+		jobs.erase(
+			std::remove_if(
 				jobs.begin(),
 				jobs.end(),
 				[](const Job& job)
@@ -536,8 +532,7 @@ namespace metagen
 		else
 		{
 			const unsigned workers = toolscommon::ResolveWorkerCount(options.m_JobCount, pendingJobs.size());
-			toolscommon::ParallelFor
-			(
+			toolscommon::ParallelFor(
 				pendingJobs.size(),
 				workers,
 				[&](std::size_t index, unsigned)
@@ -615,12 +610,7 @@ namespace metagen
 		const int registryWrite = [&]
 		{
 			METAGEN_ZONE("registry");
-			return WriteIfChanged
-			(
-				registryPath,
-				EmitRegistry(options.m_Target, stems),
-				options.m_IsCheckOnly
-			);
+			return WriteIfChanged(registryPath, EmitRegistry(options.m_Target, stems), options.m_IsCheckOnly);
 		}();
 		if (!options.m_HlslHeader.empty() && registryWrite >= 0)
 		{
@@ -636,8 +626,7 @@ namespace metagen
 					}
 				}
 			}
-			std::sort
-			(
+			std::sort(
 				structs.begin(),
 				structs.end(),
 				[](const HlslStruct& a, const HlslStruct& b)
@@ -723,8 +712,7 @@ namespace metagen
 		if (!options.m_Depfile.empty())
 		{
 			std::string text =
-				EscapeDepfilePath
-				(
+				EscapeDepfilePath(
 					options.m_Stamp.empty() ? registryPath : NormalizePath(fs::absolute(options.m_Stamp, ec))
 				) +
 				":";

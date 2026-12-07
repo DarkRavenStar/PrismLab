@@ -106,8 +106,7 @@ namespace render
 				CORE_LOG_WARNING("render: bindless forward shaders not found; the compat pipeline is used");
 				return;
 			}
-			renderer.m_BindlessVertexShader = CreateShader
-			(
+			renderer.m_BindlessVertexShader = CreateShader(
 				device,
 				{ .m_DebugName = "ForwardBindless.VS",
 				  .m_Stage = ShaderStage::VERTEX,
@@ -115,8 +114,7 @@ namespace render
 				  .m_Spirv = vertex.data(),
 				  .m_SpirvSize = static_cast<u32>(vertex.size()) }
 			);
-			renderer.m_BindlessFragmentShader = CreateShader
-			(
+			renderer.m_BindlessFragmentShader = CreateShader(
 				device,
 				{ .m_DebugName = "ForwardBindless.PS",
 				  .m_Stage = ShaderStage::FRAGMENT,
@@ -130,8 +128,7 @@ namespace render
 			pipeline.m_FragmentShader = renderer.m_BindlessFragmentShader;
 			pipeline.m_IsBindless = true;
 			renderer.m_BindlessPipeline = CreateGraphicsPipeline(device, pipeline);
-			renderer.m_FrameData = CreateBuffer
-			(
+			renderer.m_FrameData = CreateBuffer(
 				device,
 				{
 					.m_DebugName = "FrameConstants",
@@ -178,8 +175,7 @@ namespace render
 
 		TextureHandle CreatePreviewColorTarget(Device& device, u32 width, u32 height)
 		{
-			return CreateTexture
-			(
+			return CreateTexture(
 				device,
 				{
 					.m_DebugName = "PreviewColor",
@@ -200,24 +196,23 @@ namespace render
 	bool LoadShaderBlobs(const char* directory, bool usesSpirv, ShaderBlobs& blobs)
 	{
 		blobs = ShaderBlobs{};
-		const bool ok =
+		const bool ok = ReadShaderBlobForBackend
+						(
+							directory,
+							"Forward",
+							"VSMain",
+							usesSpirv,
+							blobs.m_VertexSpirv,
+							blobs.m_VertexDxil
+						) &&
 			ReadShaderBlobForBackend
 			(
-				directory,
-				"Forward",
-				"VSMain",
-				usesSpirv,
-				blobs.m_VertexSpirv,
-				blobs.m_VertexDxil
-			) &&
-			ReadShaderBlobForBackend
-			(
-				directory,
-				"Forward",
-				"PSMain",
-				usesSpirv,
-				blobs.m_FragmentSpirv,
-				blobs.m_FragmentDxil
+							directory,
+							"Forward",
+							"PSMain",
+							usesSpirv,
+							blobs.m_FragmentSpirv,
+							blobs.m_FragmentDxil
 			);
 		// Optional: the packed instance record experiment (Renderer::m_UsesPackedInstances).
 		ReadShaderBlobForBackend
@@ -239,8 +234,7 @@ namespace render
 		}
 		if (!ok)
 		{
-			CORE_LOG_WARNING
-			(
+			CORE_LOG_WARNING(
 				"render: shader blobs not found in %s (run Tools/compile_shaders.py; needs DXC from the Vulkan SDK)",
 				directory
 			);
@@ -263,8 +257,7 @@ namespace render
 		renderer.m_Width = width;
 		renderer.m_Height = height;
 		renderer.m_ColorTarget = CreatePreviewColorTarget(device, width, height);
-		renderer.m_VertexShader = CreateShader
-		(
+		renderer.m_VertexShader = CreateShader(
 			device,
 			{ .m_DebugName = "forward.VSMain",
 			  .m_Stage = ShaderStage::VERTEX,
@@ -276,8 +269,7 @@ namespace render
 			  .m_StorageBufferCount = 1,
 			  .m_UniformBufferCount = 1 }
 		);
-		renderer.m_FragmentShader = CreateShader
-		(
+		renderer.m_FragmentShader = CreateShader(
 			device,
 			{ .m_DebugName = "forward.PSMain",
 			  .m_Stage = ShaderStage::FRAGMENT,
@@ -323,8 +315,7 @@ namespace render
 		CreateBindlessPipeline(renderer, blobs, pipeline);
 		if (!blobs.m_PackedVertexSpirv.empty() || !blobs.m_PackedVertexDxil.empty())
 		{
-			renderer.m_PackedVertexShader = CreateShader
-			(
+			renderer.m_PackedVertexShader = CreateShader(
 				device,
 				{ .m_DebugName = "forward.VSMainPacked",
 				  .m_Stage = ShaderStage::VERTEX,
@@ -471,8 +462,9 @@ namespace render
 		const bool usesOcclusion = usesGpuCulling && renderer.m_Occlusion.m_IsEnabled;
 		// The packed instance record only where the fixed-shader pipeline draws: the bindless pipeline and a compiled material
 		// read the 64-byte InstanceGpu.
-		const bool usesPackedInstances = renderer.m_UsesPackedInstances && !core::IsNullHandle(renderer.m_PackedPipeline) &&
-			core::IsNullHandle(renderer.m_BindlessPipeline) && core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
+		const bool usesPackedInstances = renderer.m_UsesPackedInstances &&
+			!core::IsNullHandle(renderer.m_PackedPipeline) && core::IsNullHandle(renderer.m_BindlessPipeline) &&
+			core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
 
 		// --- sync the GPU mirror of the tables: only what changed
 		// Why: the tables live in CPU memory (the source of truth, edited by the app); the GPU holds a copy. A version number per
@@ -667,8 +659,7 @@ namespace render
 				for (u32 done = 0; done < range.m_Count; done += pieceRows)
 				{
 					const RowRange piece = { range.m_First + done, std::min(pieceRows, range.m_Count - done) };
-					void* target = BeginUploadToBuffer
-					(
+					void* target = BeginUploadToBuffer(
 						device,
 						renderer.m_Instances,
 						piece.m_First * recordBytes,
@@ -709,8 +700,8 @@ namespace render
 					return AbandonFrame(device);
 				}
 			}
-			renderer.m_IsGpuCullerStale =
-				!usesGpuCulling ? renderer.m_IsGpuCullingReady : false; // a CPU frame leaves the culler behind
+			// a CPU frame leaves the culler behind
+			renderer.m_IsGpuCullerStale = !usesGpuCulling ? renderer.m_IsGpuCullingReady : false;
 			// This renderer's copy is current; other renderers mirroring the same table still see these changes.
 			MarkDirtyRowsSeen(instances.m_DirtyRows, renderer.m_InstanceReader);
 		}
@@ -746,12 +737,12 @@ namespace render
 		}
 		if (usesGpuCulling)
 		{
-			stats.m_CullMs = stats.m_CpuMs = stats.m_SortMs = stats.m_StreamMs =
-				0.0f; // the culling passes add their recording time
+			// the culling passes add their recording time
+			stats.m_CullMs = stats.m_CpuMs = stats.m_SortMs = stats.m_StreamMs = 0.0f;
 		}
 		stats.m_DirtyRowsUploaded = dirtyRows;
-		stats.m_UploadMs =
-			static_cast<f32>((GetTimeInSeconds() - syncStart) * 1000.0); // the Uploads pass adds the row list
+		// the Uploads pass adds the row list
+		stats.m_UploadMs = static_cast<f32>((GetTimeInSeconds() - syncStart) * 1000.0);
 
 		// --- the frame as a graph. Buffers are imported (their GPU objects outlive the frame); the passes are:
 		//       Uploads (transfer)                 the table copies recorded above, flushed
@@ -774,8 +765,7 @@ namespace render
 			{
 				return {};
 			}
-			return ImportBuffer
-			(
+			return ImportBuffer(
 				graph,
 				{ .m_DebugName = name, .m_Size = resource->m_Size },
 				hasContent,
@@ -838,8 +828,7 @@ namespace render
 			}
 		};
 
-		AddPass
-		(
+		AddPass(
 			graph,
 			"Uploads",
 			[&](FrameGraphPassBuilder& builder)
@@ -877,8 +866,7 @@ namespace render
 							rowBytes
 						))
 					{
-						CORE_LOG_ERROR
-						(
+						CORE_LOG_ERROR(
 							"RenderScene: the instance row list could not be uploaded, this frame draws stale rows"
 						);
 					}
@@ -901,8 +889,7 @@ namespace render
 			particleIndicesBuffer = importBuffer("ParticlesAlive", particles.m_LiveIndices, true);
 			particleCounterBuffer = importBuffer("ParticlesCounter", particles.m_Counter, true);
 			particleArgumentsBuffer = importBuffer("ParticlesArgs", particles.m_DrawArguments, true);
-			AddPass
-			(
+			AddPass(
 				graph,
 				"Particles",
 				[&](FrameGraphPassBuilder& builder)
@@ -923,8 +910,7 @@ namespace render
 			);
 		}
 
-		const FrameGraphTexture target = ImportTexture
-		(
+		const FrameGraphTexture target = ImportTexture(
 			graph,
 			{ .m_DebugName = "Preview",
 			  .m_Width = renderer.m_Width,
@@ -961,8 +947,7 @@ namespace render
 			}
 			else
 			{
-				BindGraphicsPipeline
-				(
+				BindGraphicsPipeline(
 					device,
 					hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline
 									   : (usesPackedInstances ? renderer.m_PackedPipeline : renderer.m_Pipeline)
@@ -972,8 +957,7 @@ namespace render
 			if (hasMaterialBinding)
 			{
 				// Compiled material: slot 0 = its parameter block (the contract of Source/Material), slot 1 = frame constants.
-				PushFragmentUniforms
-				(
+				PushFragmentUniforms(
 					device,
 					0,
 					renderer.m_MaterialBinding.m_Parameters,
@@ -1038,8 +1022,7 @@ namespace render
 		{
 			// CPU path: cull, sort and stream are this pass's prepare job; it writes the scratch, the stream and these stats, which
 			// only this pass's recording reads. A GPU phase has nothing to prepare (its cull is a compute pass).
-			AddPass
-			(
+			AddPass(
 				graph,
 				name,
 				[&](FrameGraphPassBuilder& builder)
@@ -1052,8 +1035,7 @@ namespace render
 					WriteColorAttachment(builder, target, colorAttachment);
 					if (isFirst)
 					{
-						depth = CreateTransientTexture
-						(
+						depth = CreateTransientTexture(
 							builder,
 							{ .m_DebugName = "Depth",
 							  .m_Width = renderer.m_Width,
@@ -1085,8 +1067,7 @@ namespace render
 					else
 					{
 						readIf(builder, instanceRowsBuffer);
-						SetPassPrepare
-						(
+						SetPassPrepare(
 							builder,
 							[&]()
 							{
@@ -1117,8 +1098,8 @@ namespace render
 		{
 			const f64 cullStart = GetTimeInSeconds();
 			RecordGpuCullPhase(renderer.m_GpuCuller, cullView, phase, levels);
-			stats.m_CullMs +=
-				static_cast<f32>((GetTimeInSeconds() - cullStart) * 1000.0); // recording the compute passes
+			// recording the compute passes
+			stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - cullStart) * 1000.0);
 			stats.m_CpuMs = stats.m_CullMs;
 		};
 		// The pyramid of this frame as the culling kernels bind it (the levels are pool textures, resolved at execution).
@@ -1143,8 +1124,7 @@ namespace render
 		}
 		else if (!usesOcclusion)
 		{
-			AddPass
-			(
+			AddPass(
 				graph,
 				"Cull",
 				[&](FrameGraphPassBuilder& builder)
@@ -1166,8 +1146,7 @@ namespace render
 		}
 		else
 		{
-			AddPass
-			(
+			AddPass(
 				graph,
 				"CullPhase1",
 				[&](FrameGraphPassBuilder& builder)
@@ -1193,16 +1172,14 @@ namespace render
 			{
 				char name[32];
 				std::snprintf(name, sizeof name, "HizLevel%u", level);
-				AddPass
-				(
+				AddPass(
 					graph,
 					name,
 					[&, level, levelName = std::string(name)](FrameGraphPassBuilder& builder)
 					{
 						SetPassType(builder, FrameGraphPassType::COMPUTE);
 						SampleTexture(builder, level == 0 ? depth : hizLevels[level - 1]);
-						hizLevels[level] = CreateTransientTexture
-						(
+						hizLevels[level] = CreateTransientTexture(
 							builder,
 							{ .m_DebugName = levelName.c_str(),
 							  .m_Width = HizLevelExtent(renderer.m_Width, level),
@@ -1229,8 +1206,7 @@ namespace render
 					}
 				);
 			}
-			AddPass
-			(
+			AddPass(
 				graph,
 				"CullPhase2",
 				[&](FrameGraphPassBuilder& builder)
@@ -1254,8 +1230,7 @@ namespace render
 					recordCull(GpuCullPhase::OCCLUSION_PHASE_2, &resolved);
 				}
 			);
-			AddPass
-			(
+			AddPass(
 				graph,
 				"UpdateHistory",
 				[&](FrameGraphPassBuilder& builder)
@@ -1282,8 +1257,7 @@ namespace render
 		}
 		if (readback != nullptr)
 		{
-			AddPass
-			(
+			AddPass(
 				graph,
 				"Readback",
 				[&](FrameGraphPassBuilder& builder)
@@ -1313,14 +1287,12 @@ namespace render
 		{
 			CORE_LOG_ERROR("render: frame graph invalid: %s", DescribeFrameGraph(graph).c_str());
 		}
-		const u32 stateBytes =
-			GpuCullStateExtraWord(renderer.m_GpuCuller.m_MeshSlotCount, CULL_STATE_EXTRA_WORDS) *
+		const u32 stateBytes = GpuCullStateExtraWord(renderer.m_GpuCuller.m_MeshSlotCount, CULL_STATE_EXTRA_WORDS) *
 			static_cast<u32>(sizeof(u32));
 		if (usesGpuCulling)
 		{
 			// The counters come back with the frame (a few hundred bytes) for the statistics.
-			QueueBufferReadback
-			(
+			QueueBufferReadback(
 				device,
 				renderer.m_GpuCuller.m_Outputs[0].m_State,
 				stateBytes,
@@ -1328,8 +1300,7 @@ namespace render
 			);
 			if (usesOcclusion)
 			{
-				QueueBufferReadback
-				(
+				QueueBufferReadback(
 					device,
 					renderer.m_GpuCuller.m_Outputs[1].m_State,
 					stateBytes,
@@ -1382,10 +1353,8 @@ namespace render
 			}
 		}
 		stats.m_GpuTimestampMs = static_cast<f32>(device.m_LastFrameGpuMilliseconds);
-		stats.m_GpuMs = static_cast<f32>
-		(
-			(GetTimeInSeconds() - frameStart) * 1000.0
-		); // wall time of the whole frame incl. the GPU wait
+		// wall time of the whole frame incl. the GPU wait
+		stats.m_GpuMs = static_cast<f32>((GetTimeInSeconds() - frameStart) * 1000.0);
 		return ok;
 	}
 } // namespace render

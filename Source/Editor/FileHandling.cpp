@@ -147,7 +147,10 @@ namespace editor
 	void RemoveRecentFile(std::vector<std::string>& recentFiles, std::string_view path)
 	{
 		const std::string removed(path); // `path` may be an entry of the list
-		std::erase_if(recentFiles, [&removed](const std::string& entry) { return IsSameFilePath(entry, removed); });
+		std::erase_if(
+			recentFiles,
+			[&removed](const std::string& entry) { return IsSameFilePath(entry, removed); }
+		);
 	}
 
 	void CleanRecentFiles(std::vector<std::string>& recentFiles)
@@ -155,8 +158,7 @@ namespace editor
 		std::vector<std::string> cleaned;
 		for (const std::string& entry : recentFiles)
 		{
-			const bool isKnown = std::ranges::any_of
-			(
+			const bool isKnown = std::ranges::any_of(
 				cleaned,
 				[&entry](const std::string& kept) { return IsSameFilePath(kept, entry); }
 			);
@@ -337,8 +339,7 @@ namespace editor
 	bool ForgetRecoveryRecord(AutosaveState& state, std::string_view autosavePath)
 	{
 		const std::string forgotten(autosavePath); // `autosavePath` may be an entry of the list
-		const std::size_t erasedCount = std::erase_if
-		(
+		const std::size_t erasedCount = std::erase_if(
 			state.m_RecordedAutosaves,
 			[&forgotten](const std::string& recorded) { return IsSameFilePath(recorded, forgotten); }
 		);

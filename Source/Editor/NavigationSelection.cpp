@@ -156,7 +156,11 @@ namespace
 
 namespace editor
 {
-	void CaptureNavigationSnapshot(NavigationSnapshot& snapshot, const ui::GraphView& view, const ui::CanvasState& canvas)
+	void CaptureNavigationSnapshot(
+		NavigationSnapshot& snapshot,
+		const ui::GraphView& view,
+		const ui::CanvasState& canvas
+	)
 	{
 		snapshot = {};
 		snapshot.m_Nodes.reserve(view.m_Nodes.size());
@@ -171,16 +175,14 @@ namespace editor
 		for (u32 frameIndex = 0; frameIndex < view.m_Frames.size(); ++frameIndex)
 		{
 			const ui::FrameRow& frame = view.m_Frames[frameIndex];
-			snapshot.m_Frames.push_back
-			(
-				{
-					.m_Title = frame.m_Title ? frame.m_Title : "",
-					.m_Position = frame.m_Position,
-					.m_Size = frame.m_Size,
-					.m_NestingDepth = frame.m_NestingDepth,
-					.m_IsSelected = frameIndex < canvas.m_IsFrameSelected.size() && canvas.m_IsFrameSelected[frameIndex] != 0,
-				}
-			);
+			snapshot.m_Frames.push_back({
+				.m_Title = frame.m_Title ? frame.m_Title : "",
+				.m_Position = frame.m_Position,
+				.m_Size = frame.m_Size,
+				.m_NestingDepth = frame.m_NestingDepth,
+				.m_IsSelected =
+					frameIndex < canvas.m_IsFrameSelected.size() && canvas.m_IsFrameSelected[frameIndex] != 0,
+			});
 		}
 	}
 

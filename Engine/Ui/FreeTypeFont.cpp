@@ -81,8 +81,7 @@ namespace ui
 			const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
 			if (builder.m_Contour != nullptr)
 			{
-				builder.m_Contour->addEdge
-				(
+				builder.m_Contour->addEdge(
 					msdfgen::EdgeHolder(builder.m_Position, ToPoint(control, builder.m_EmScale), target)
 				);
 			}
@@ -96,8 +95,7 @@ namespace ui
 			const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
 			if (builder.m_Contour != nullptr)
 			{
-				builder.m_Contour->addEdge(msdfgen::EdgeHolder
-				(
+				builder.m_Contour->addEdge(msdfgen::EdgeHolder(
 					builder.m_Position,
 					ToPoint(control1, builder.m_EmScale),
 					ToPoint(control2, builder.m_EmScale),
@@ -149,8 +147,8 @@ namespace ui
 		const f32 emScale = 1.0f / static_cast<f32>(face->units_per_EM);
 		font.m_AscentEm = static_cast<f32>(face->ascender) * emScale;
 		font.m_DescentEm = static_cast<f32>(face->descender) * emScale;
-		const long lineGap =
-			face->height - (face->ascender - face->descender); // the line height is ascender - descender + gap
+		// the line height is ascender - descender + gap
+		const long lineGap = face->height - (face->ascender - face->descender);
 		font.m_LineGapEm = static_cast<f32>(lineGap > 0 ? lineGap : 0) * emScale;
 
 		const u32 rangeBegin = settings.m_ExtraFirstCodepoint != 0

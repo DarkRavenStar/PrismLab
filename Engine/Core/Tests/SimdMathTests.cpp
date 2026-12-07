@@ -121,8 +121,7 @@ TEST_CASE("SimdVectorOperationsMatchScalarMath")
 	CHECK((out[0] == 2.0f && out[1] == 3.0f && out[2] == 0.0f && out[3] == 1.5f));
 	// GreaterEqual: lanes 0, 2 and 3 true (1.5 >= -0.5, 0.25 >= 0.25, 8 >= -8); lane 1 false (-2 < 4).
 	CHECK(simd::MoveMask(simd::GreaterEqual(simd::Load(a), simd::Load(b))) == 13u);
-	simd::Store
-	(
+	simd::Store(
 		out,
 		simd::Select(simd::GreaterEqual(simd::Load(a), simd::Load(b)), simd::Splat(1.0f), simd::Splat(2.0f))
 	);
@@ -281,7 +280,10 @@ TEST_CASE("TransformSphereCoversAShearedSphere")
 	{
 		sheared.m_Values[column] *= 2.0f;
 	}
-	const Sphere unit{ .m_Center = {}, .m_Radius = 1.0f }; // at the origin
+	const Sphere unit{
+		.m_Center = {},
+		.m_Radius = 1.0f,
+	}; // at the origin
 	CHECK(TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
 	CHECK(scalar::TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
 	// Perpendicular axes keep the exact scale.
@@ -355,8 +357,8 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
 		};
 		const Aabb fast = TransformAabb(a, box);
 		const Aabb reference = scalar::TransformAabb(a, box);
-		const f32 magnitude =
-			4.0f * 4.0f * 30.0f; // |matrix| <= 4, |coordinates| <= 10 plus the extent: a generous bound
+		// |matrix| <= 4, |coordinates| <= 10 plus the extent: a generous bound
+		const f32 magnitude = 4.0f * 4.0f * 30.0f;
 		CHECK(IsClose(fast.m_Min.x, reference.m_Min.x, magnitude));
 		CHECK(IsClose(fast.m_Min.y, reference.m_Min.y, magnitude));
 		CHECK(IsClose(fast.m_Min.z, reference.m_Min.z, magnitude));
@@ -366,8 +368,7 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
 		// Property: every transformed corner lies inside the result (up to rounding).
 		for (u32 corners = 0; corners < 8; ++corners)
 		{
-			const Vec3 p = TransformPoint
-			(
+			const Vec3 p = TransformPoint(
 				a,
 				{ (corners & 1u) ? box.m_Max.x : box.m_Min.x,
 				  (corners & 2u) ? box.m_Max.y : box.m_Min.y,
@@ -481,7 +482,13 @@ TEST_CASE("SimdCullSpheresAgreesWithIsSphereInFrustumAwayFromPlanes")
 	u32 cursor = 0;
 	for (u32 i = 0; i < COUNT; ++i)
 	{
-		const bool expected = IsSphereInFrustum(frustum, { { x[i], y[i], z[i] }, radius[i] });
+		const bool expected = IsSphereInFrustum(
+			frustum,
+			{
+				{ x[i], y[i], z[i] },
+				radius[i],
+			}
+		);
 		const bool actual = cursor < visible && rows[cursor] == i;
 		cursor += actual ? 1u : 0u;
 		if (BoundaryMargin(frustum, { x[i], y[i], z[i] }, radius[i]) > CULL_BOUNDARY_TOLERANCE)

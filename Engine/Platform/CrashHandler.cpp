@@ -65,12 +65,10 @@ namespace
 	constexpr u32 WIDE_PATH_CAPACITY = PATH_PREFIX_CAPACITY + 64;
 	constexpr u64 FILETIME_TICKS_PER_SECOND = 10000000;
 	constexpr u64 FILETIME_TICKS_TO_UNIX_EPOCH = 116444736000000000;
-	constexpr MINIDUMP_TYPE MINIMAL_DUMP_TYPE = static_cast<MINIDUMP_TYPE>
-	(
+	constexpr MINIDUMP_TYPE MINIMAL_DUMP_TYPE = static_cast<MINIDUMP_TYPE>(
 		MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules | MiniDumpWithIndirectlyReferencedMemory
 	);
-	constexpr MINIDUMP_TYPE FULL_DUMP_TYPE = static_cast<MINIDUMP_TYPE>
-	(
+	constexpr MINIDUMP_TYPE FULL_DUMP_TYPE = static_cast<MINIDUMP_TYPE>(
 		MiniDumpWithFullMemory | MiniDumpWithHandleData | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules
 	);
 #elif PLATFORM_HAS_LINUX_KERNEL
@@ -150,8 +148,8 @@ namespace platform
 		char m_PathPrefix[PATH_PREFIX_CAPACITY] = {};
 		u32 m_PathPrefixLength = 0;
 		struct sigaction m_PreviousActions[FATAL_SIGNAL_COUNT] = {};
-		u32 m_InstalledSignalCount =
-			0; // m_PreviousActions[0 .. count) are saved; the rest are zero, which would mean SIG_DFL
+		// m_PreviousActions[0 .. count) are saved; the rest are zero, which would mean SIG_DFL
+		u32 m_InstalledSignalCount = 0;
 		u8* m_AlternateStacks = nullptr;
 		std::atomic<u32>* m_SlotInUse = nullptr;
 		stack_t* m_PreviousAlternateStacks = nullptr;
@@ -293,11 +291,8 @@ namespace
 	[[noreturn]] void RaiseAbortException()
 	{
 		RaiseException(ABORT_EXCEPTION_CODE, EXCEPTION_NONCONTINUABLE, 0, nullptr);
-		TerminateProcess
-		(
-			GetCurrentProcess(),
-			ABORT_EXCEPTION_CODE
-		); // not reached: the exception filter ends the process
+		// not reached: the exception filter ends the process
+		TerminateProcess(GetCurrentProcess(), ABORT_EXCEPTION_CODE);
 		for (;;)
 		{
 		}
@@ -562,8 +557,7 @@ namespace
 		{
 			Elf64_Phdr programHeader;
 
-			if (!ReadMemorySafely
-				(
+			if (!ReadMemorySafely(
 					module.m_Base + header.e_phoff + static_cast<u64>(i) * sizeof(programHeader),
 					&programHeader,
 					sizeof(programHeader)
@@ -583,8 +577,7 @@ namespace
 		{
 			Elf64_Phdr programHeader;
 
-			if (!ReadMemorySafely
-				(
+			if (!ReadMemorySafely(
 					module.m_Base + header.e_phoff + static_cast<u64>(i) * sizeof(programHeader),
 					&programHeader,
 					sizeof(programHeader)
@@ -1078,14 +1071,14 @@ namespace
 		state.m_PathPrefixLength = static_cast<u32>(directoryLength + 1 + prefixLength);
 
 		state.m_MaxThreads = desc.m_MaxThreads == 0 ? 1 : desc.m_MaxThreads;
-		state.m_AlternateStacks = static_cast<u8*>
-		(
+		state.m_AlternateStacks = static_cast<u8*>(
 			core::Allocate(desc.m_Allocator, static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
 		);
 		state.m_SlotInUse = core::AllocateArray<std::atomic<u32>>(desc.m_Allocator, state.m_MaxThreads);
 		state.m_PreviousAlternateStacks = core::AllocateArray<stack_t>(desc.m_Allocator, state.m_MaxThreads);
 
-		if (state.m_AlternateStacks == nullptr || state.m_SlotInUse == nullptr || state.m_PreviousAlternateStacks == nullptr)
+		if (state.m_AlternateStacks == nullptr || state.m_SlotInUse == nullptr ||
+			state.m_PreviousAlternateStacks == nullptr)
 		{
 			return PlatformStatus::OUT_OF_MEMORY;
 		}
@@ -1131,8 +1124,7 @@ namespace
 
 		if (areStacksFree)
 		{
-			core::Free
-			(
+			core::Free(
 				state.m_Allocator,
 				state.m_AlternateStacks,
 				static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES

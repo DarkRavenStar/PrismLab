@@ -31,8 +31,7 @@ namespace
 	// A compute pass that writes `texture` as a storage image and records nothing (no device call).
 	void AddWritePass(FrameGraph& graph, const char* name, FrameGraphTexture texture, std::vector<u32>& order, u32 id)
 	{
-		AddPass
-		(
+		AddPass(
 			graph,
 			name,
 			[texture](FrameGraphPassBuilder& builder)
@@ -55,8 +54,7 @@ namespace
 		u32 id
 	)
 	{
-		AddPass
-		(
+		AddPass(
 			graph,
 			name,
 			[texture](FrameGraphPassBuilder& builder)

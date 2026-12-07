@@ -57,8 +57,7 @@ TEST_CASE("PyramidLevelSizesFollowTheDepthBuffer")
 	CHECK(HizLevelCount(5, 3) == 3);
 	CHECK((HizLevelCount(1, 1) == 1 && HizLevelCount(2, 2) == 1));
 	CHECK(HizLevelCount(1280, 720) == 11); // 640, 320, ... 5, 3, 2, 1
-	CHECK
-	(
+	CHECK(
 		(HizLevelExtent(1280, HizLevelCount(1280, 720) - 1) == 1 &&
 		 HizLevelExtent(720, HizLevelCount(1280, 720) - 1) == 1)
 	);
@@ -127,29 +126,86 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	constexpr u32 WIDTH = 160;
 	constexpr u32 HEIGHT = 90;
 	const core::Mat4 camera = MakeCamera(static_cast<f32>(WIDTH) / HEIGHT);
-	const SphereScreenBounds centered = ProjectSphere(camera, { { 0.0f, 0.0f, -10.0f }, 1.0f }, WIDTH, HEIGHT);
+	const SphereScreenBounds centered = ProjectSphere(
+		camera,
+		{
+			{ 0.0f, 0.0f, -10.0f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
+	);
 	REQUIRE(centered.m_IsValid);
 	// Symmetric about the screen centre, a few pixels wide, and the nearest depth is that of the box face at distance 9.
-	CHECK
-	(
+	CHECK(
 		(centered.m_MinX + centered.m_MaxX == static_cast<i32>(WIDTH) - 1 ||
 		 centered.m_MinX + centered.m_MaxX == static_cast<i32>(WIDTH))
 	);
 	CHECK((centered.m_MaxX - centered.m_MinX > 4 && centered.m_MaxX - centered.m_MinX < 40));
 	CHECK(std::fabs(centered.m_NearestDepth - AxisDepth(camera, 9.0f)) < 1e-4f);
 	// Up on the screen is row 0: a sphere above the axis has a smaller row than one below it.
-	const SphereScreenBounds above = ProjectSphere(camera, { { 0.0f, 3.0f, -10.0f }, 1.0f }, WIDTH, HEIGHT);
-	const SphereScreenBounds below = ProjectSphere(camera, { { 0.0f, -3.0f, -10.0f }, 1.0f }, WIDTH, HEIGHT);
+	const SphereScreenBounds above = ProjectSphere(
+		camera,
+		{
+			{ 0.0f, 3.0f, -10.0f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
+	);
+	const SphereScreenBounds below = ProjectSphere(
+		camera,
+		{
+			{ 0.0f, -3.0f, -10.0f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
+	);
 	CHECK(above.m_MaxY < below.m_MinY);
 	// Farther away: a smaller rectangle and a larger depth.
-	const SphereScreenBounds far = ProjectSphere(camera, { { 0.0f, 0.0f, -40.0f }, 1.0f }, WIDTH, HEIGHT);
+	const SphereScreenBounds far = ProjectSphere(
+		camera,
+		{
+			{ 0.0f, 0.0f, -40.0f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
+	);
 	CHECK((far.m_MaxX - far.m_MinX < centered.m_MaxX - centered.m_MinX && far.m_NearestDepth > centered.m_NearestDepth)
 	);
 	// A box that reaches the camera plane cannot be bounded; behind the camera likewise.
-	CHECK(!ProjectSphere(camera, { { 0.0f, 0.0f, -0.5f }, 1.0f }, WIDTH, HEIGHT).m_IsValid);
-	CHECK(!ProjectSphere(camera, { { 0.0f, 0.0f, 5.0f }, 1.0f }, WIDTH, HEIGHT).m_IsValid);
+	CHECK(!ProjectSphere(
+			   camera,
+			   {
+				   { 0.0f, 0.0f, -0.5f },
+				   1.0f,
+			   },
+			   WIDTH,
+			   HEIGHT
+	)
+			   .m_IsValid);
+	CHECK(!ProjectSphere(
+			   camera,
+			   {
+				   { 0.0f, 0.0f, 5.0f },
+				   1.0f,
+			   },
+			   WIDTH,
+			   HEIGHT
+	)
+			   .m_IsValid);
 	// Partly outside the screen: clamped to the depth buffer.
-	const SphereScreenBounds edge = ProjectSphere(camera, { { -30.0f, 0.0f, -10.0f }, 1.0f }, WIDTH, HEIGHT);
+	const SphereScreenBounds edge = ProjectSphere(
+		camera,
+		{
+			{ -30.0f, 0.0f, -10.0f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
+	);
 	CHECK((edge.m_IsValid && edge.m_MinX >= 0 && edge.m_MaxX <= static_cast<i32>(WIDTH) - 1));
 }
 
@@ -162,11 +218,46 @@ TEST_CASE("AWallHidesWhatIsBehindItAndNotWhatIsInFrontOrInside")
 	const std::vector<f32> wall(static_cast<size_t>(WIDTH) * HEIGHT, wallDepth);
 	HizPyramid pyramid;
 	BuildHizPyramid(wall.data(), WIDTH, HEIGHT, pyramid);
-	CHECK(IsSphereOccluded(pyramid, camera, { { 0.0f, 0.0f, -20.0f }, 1.0f }, WIDTH, HEIGHT)); // behind
-	CHECK(!IsSphereOccluded(pyramid, camera, { { 0.0f, 0.0f, -5.0f }, 1.0f }, WIDTH, HEIGHT)); // in front
-	CHECK(!IsSphereOccluded(pyramid, camera, { { 0.0f, 0.0f, -10.0f }, 1.0f }, WIDTH, HEIGHT)
-	); // sticks through the wall
-	CHECK(!IsSphereOccluded(pyramid, camera, { { 0.0f, 0.0f, -0.5f }, 1.0f }, WIDTH, HEIGHT)); // not testable
+	CHECK(IsSphereOccluded(
+		pyramid,
+		camera,
+		{
+			{ 0.0f, 0.0f, -20.0f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
+	)); // behind
+	CHECK(!IsSphereOccluded(
+		pyramid,
+		camera,
+		{
+			{ 0.0f, 0.0f, -5.0f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
+	)); // in front
+	CHECK(!IsSphereOccluded(
+		pyramid,
+		camera,
+		{
+			{ 0.0f, 0.0f, -10.0f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
+	)); // sticks through the wall
+	CHECK(!IsSphereOccluded(
+		pyramid,
+		camera,
+		{
+			{ 0.0f, 0.0f, -0.5f },
+			1.0f,
+		},
+		WIDTH,
+		HEIGHT
+	)); // not testable
 }
 
 TEST_CASE("AHoleInTheDepthKeepsTheSphereVisible")
@@ -175,7 +266,11 @@ TEST_CASE("AHoleInTheDepthKeepsTheSphereVisible")
 	constexpr u32 HEIGHT = 90;
 	const core::Mat4 camera = MakeCamera(static_cast<f32>(WIDTH) / HEIGHT);
 	std::vector<f32> depth(static_cast<size_t>(WIDTH) * HEIGHT, AxisDepth(camera, 10.0f));
-	const core::Sphere sphere = { { 0.0f, 0.0f, -20.0f }, 1.0f };
+	const core::Sphere sphere =
+	{
+		{ 0.0f, 0.0f, -20.0f },
+		1.0f,
+	};
 	HizPyramid pyramid;
 	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
 	REQUIRE(IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
@@ -280,10 +375,18 @@ TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 	depth[static_cast<size_t>(HEIGHT / 2) * WIDTH + WIDTH / 2] = 1.0f; // one far pixel in the middle
 	HizPyramid pyramid;
 	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
-	const core::Sphere sphere = { { 0.0f, 0.0f, -20.0f }, 1.0f };
+	const core::Sphere sphere =
+	{
+		{ 0.0f, 0.0f, -20.0f },
+		1.0f,
+	};
 	CHECK(!IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
 	// A larger bias only ever hides less.
-	const core::Sphere behindWall = { { 20.0f, 0.0f, -40.0f }, 1.0f };
+	const core::Sphere behindWall =
+	{
+		{ 20.0f, 0.0f, -40.0f },
+		1.0f,
+	};
 	const bool isHiddenByDefault = IsSphereOccluded(pyramid, camera, behindWall, WIDTH, HEIGHT);
 	const bool isHiddenWithHugeBias = IsSphereOccluded(pyramid, camera, behindWall, WIDTH, HEIGHT, 1.0f);
 	CHECK((isHiddenByDefault && !isHiddenWithHugeBias));
@@ -299,7 +402,11 @@ TEST_CASE("ASphereNeedingTooManyTexelsCountsAsVisible")
 	const std::vector<f32> wall(static_cast<size_t>(WIDTH) * HEIGHT, AxisDepth(camera, 10.0f));
 	HizPyramid pyramid;
 	BuildHizPyramid(wall.data(), WIDTH, HEIGHT, pyramid);
-	const core::Sphere large = { { 0.0f, 0.0f, -20.0f }, 5.0f };
+	const core::Sphere large =
+	{
+		{ 0.0f, 0.0f, -20.0f },
+		5.0f,
+	};
 	CHECK(IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));
 	const SphereScreenBounds bounds = ProjectSphere(camera, large, WIDTH, HEIGHT);
 	REQUIRE(bounds.m_IsValid);
@@ -308,7 +415,16 @@ TEST_CASE("ASphereNeedingTooManyTexelsCountsAsVisible")
 	pyramid.m_LevelCount = 1; // the "Most pyramid levels" setting at its lowest
 	CHECK(!IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));
 	// A small sphere still fits the bound at level 0 and stays hidden.
-	CHECK(IsSphereOccluded(pyramid, camera, { { 0.0f, 0.0f, -40.0f }, 0.2f }, WIDTH, HEIGHT));
+	CHECK(IsSphereOccluded(
+		pyramid,
+		camera,
+		{
+			{ 0.0f, 0.0f, -40.0f },
+			0.2f,
+		},
+		WIDTH,
+		HEIGHT
+	));
 }
 
 // OcclusionSettings is reflected: the field table lists the three settings with their attributes, and JSON round-trips them.
