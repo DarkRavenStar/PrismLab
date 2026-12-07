@@ -10,12 +10,12 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <random>
-#include <map>
 #include <set>
-#include <tuple>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -25,8 +25,8 @@
 #include "Core/Study/TrackingAllocator.h"
 #include "Material/CompileSystem.h"
 #include "Material/Compiler.h"
-#include "Material/HlslBackend.h"
 #include "Material/GlslangCompiler.h"
+#include "Material/HlslBackend.h"
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderCache.h"

@@ -11,9 +11,11 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <set>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "CodeFormat.h"
@@ -22,10 +24,15 @@
 #include "ParallelFor.h"
 
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #include <fcntl.h>
 #include <io.h>
-#define CODEFORMAT_POPEN _popen
-#define CODEFORMAT_PCLOSE _pclose
 #else
 #define CODEFORMAT_POPEN popen
 #define CODEFORMAT_PCLOSE pclose
@@ -97,6 +104,177 @@ std::string ShellQuote(const std::string& text)
 #endif
 }
 
+#ifdef _WIN32
+// Quotes one argument for Win32 CreateProcessA command-line parsing (CommandLineToArgvW rules).
+std::string Win32QuoteArg(const std::string& arg)
+{
+    const bool needsQuotes = arg.empty() || arg.find_first_of(" \t\n\v\"") != std::string::npos;
+    if (!needsQuotes)
+    {
+        return arg;
+    }
+    std::string out = "\"";
+    std::size_t backslashes = 0;
+    for (const char c : arg)
+    {
+        if (c == '\\')
+        {
+            ++backslashes;
+        }
+        else if (c == '"')
+        {
+            out.append(backslashes * 2 + 1, '\\');
+            out.push_back('"');
+            backslashes = 0;
+        }
+        else
+        {
+            out.append(backslashes, '\\');
+            out.push_back(c);
+            backslashes = 0;
+        }
+    }
+    out.append(backslashes * 2, '\\');
+    out.push_back('"');
+    return out;
+}
+
+// Runs clang-format directly via CreateProcessA with anonymous stdin/stdout pipes and an explicit
+// PROC_THREAD_ATTRIBUTE_HANDLE_LIST: zero temp files, zero cmd.exe shell overhead, zero cross-thread handle leaks.
+bool RunClangFormat(
+    const std::string& executablePath,
+    const std::string& fileName,
+    const std::string& input,
+    const codeformat::LineRange* lines,
+    std::string& output
+)
+{
+    output.clear();
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = TRUE;
+
+    HANDLE stdinRead = nullptr;
+    HANDLE stdinWrite = nullptr;
+    HANDLE stdoutRead = nullptr;
+    HANDLE stdoutWrite = nullptr;
+    if (!CreatePipe(&stdinRead, &stdinWrite, &sa, 0) || !CreatePipe(&stdoutRead, &stdoutWrite, &sa, 0))
+    {
+        if (stdinRead) CloseHandle(stdinRead);
+        if (stdinWrite) CloseHandle(stdinWrite);
+        if (stdoutRead) CloseHandle(stdoutRead);
+        if (stdoutWrite) CloseHandle(stdoutWrite);
+        return false;
+    }
+    SetHandleInformation(stdinWrite, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(stdoutRead, HANDLE_FLAG_INHERIT, 0);
+
+    std::string cmd = Win32QuoteArg(executablePath);
+    if (!g_clangFormatStyle.empty())
+    {
+        cmd += " " + Win32QuoteArg("--style=file:" + g_clangFormatStyle);
+    }
+    cmd += " " + Win32QuoteArg("--assume-filename=" + fileName);
+    if (lines != nullptr)
+    {
+        cmd += " --lines=" + std::to_string(lines->first) + ":" + std::to_string(lines->last);
+    }
+    std::vector<char> cmdLine(cmd.begin(), cmd.end());
+    cmdLine.push_back('\0');
+
+    SIZE_T attrListSize = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &attrListSize);
+    std::vector<unsigned char> attrBuffer(attrListSize);
+    auto* attrList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attrBuffer.data());
+    HANDLE inheritedHandles[2] = { stdinRead, stdoutWrite };
+    bool attrReady = InitializeProcThreadAttributeList(attrList, 1, 0, &attrListSize) != FALSE &&
+                     UpdateProcThreadAttribute(
+                         attrList,
+                         0,
+                         PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                         inheritedHandles,
+                         sizeof(inheritedHandles),
+                         nullptr,
+                         nullptr
+                     ) != FALSE;
+
+    STARTUPINFOEXA si{};
+    si.StartupInfo.cb = sizeof(si);
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = stdinRead;
+    si.StartupInfo.hStdOutput = stdoutWrite;
+    si.StartupInfo.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    si.lpAttributeList = attrReady ? attrList : nullptr;
+
+    PROCESS_INFORMATION pi{};
+    const DWORD flags = CREATE_NO_WINDOW | (attrReady ? EXTENDED_STARTUPINFO_PRESENT : 0);
+    const BOOL started = CreateProcessA(
+        nullptr,
+        cmdLine.data(),
+        nullptr,
+        nullptr,
+        TRUE,
+        flags,
+        nullptr,
+        nullptr,
+        &si.StartupInfo,
+        &pi
+    );
+
+    if (attrReady)
+    {
+        DeleteProcThreadAttributeList(attrList);
+    }
+    CloseHandle(stdinRead);
+    CloseHandle(stdoutWrite);
+
+    if (!started)
+    {
+        CloseHandle(stdinWrite);
+        CloseHandle(stdoutRead);
+        return false;
+    }
+
+    // Feed stdin on a helper thread while reading stdout so large files cannot deadlock the pipe buffer.
+    bool writeOk = true;
+    std::thread writer(
+        [&]()
+        {
+            const char* ptr = input.data();
+            std::size_t remaining = input.size();
+            while (remaining > 0)
+            {
+                const DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(remaining, 65536));
+                DWORD written = 0;
+                if (!WriteFile(stdinWrite, ptr, chunk, &written, nullptr) || written == 0)
+                {
+                    writeOk = false;
+                    break;
+                }
+                ptr += written;
+                remaining -= written;
+            }
+            CloseHandle(stdinWrite);
+        }
+    );
+
+    char buffer[65536];
+    DWORD bytesRead = 0;
+    while (ReadFile(stdoutRead, buffer, sizeof(buffer), &bytesRead, nullptr) && bytesRead > 0)
+    {
+        output.append(buffer, bytesRead);
+    }
+    CloseHandle(stdoutRead);
+    writer.join();
+
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exitCode = 1;
+    GetExitCodeProcess(pi.hProcess, &exitCode);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return writeOk && exitCode == 0;
+}
+#else
 // Runs `clang-format --assume-filename=<name> < input` and captures stdout. Uses a temp file for the input. `lines`
 // limits the run to those lines; null formats the whole text.
 bool RunClangFormat(
@@ -108,8 +286,10 @@ bool RunClangFormat(
 )
 {
     const std::string temp = TempFilePath();
-    if (!WriteFileContents(temp, input))
+    std::FILE* tempFile = std::fopen(temp.c_str(), "wb");
+    if (tempFile == nullptr || !toolscommon::WriteAndClose(tempFile, input))
     {
+        std::remove(temp.c_str());
         return false;
     }
     std::string command = ShellQuote(executablePath);
@@ -123,13 +303,8 @@ bool RunClangFormat(
         command += " --lines=" + std::to_string(lines->first) + ":" + std::to_string(lines->last);
     }
     command += " < " + ShellQuote(temp);
-#ifdef _WIN32
-    command = "\"" + command + "\"";  // cmd.exe takes one outer pair of quotes off the whole command
-    const char* const pipeMode = "rb";
-#else
-    const char* const pipeMode = "r";
-#endif
-    std::FILE* pipe = CODEFORMAT_POPEN(command.c_str(), pipeMode);
+    output.clear();
+    std::FILE* pipe = CODEFORMAT_POPEN(command.c_str(), "r");
     bool ok = pipe != nullptr;
     if (pipe)
     {
@@ -139,6 +314,7 @@ bool RunClangFormat(
     std::remove(temp.c_str());
     return ok;
 }
+#endif
 
 codeformat::u32 CountLines(const std::string& text)
 {

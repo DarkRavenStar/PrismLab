@@ -1830,7 +1830,7 @@ static std::size_t FindClosingQuote(std::string_view line, std::size_t from, cha
 
 // What the file indents with: a tab when the first indented code line starts with one, else INDENT_WIDTH spaces.
 // Lines that are not code never decide: the lines of a block comment (` * text`, ` */` start with a space even in a tab file,
-// for alignment), `//` comments, preprocessor lines and their `\` continuation lines (check, R3) and the lines inside a raw
+// for alignment), `//` comments, preprocessor lines and their `\` continuation lines and the lines inside a raw
 // string literal. String and character literals are skipped while looking for `/*`, so `"/*"` does not open a comment;
 // a digit separator (`1'000`) is not a character literal.
 std::string DetectIndentUnit(const SourceText& source)

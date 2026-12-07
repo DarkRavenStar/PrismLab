@@ -639,11 +639,15 @@ def tools_step(require=()):
     node = shutil.which("node")
     npm = shutil.which("npm")
     no_extension_tests = ""  # why they cannot run
-    if not node or not npm:
+    if not CODEFORMAT_EXTENSION.is_dir():
+        pass  # VS Code extension is not bundled in this checkout
+    elif not node or not npm:
         no_extension_tests = "node or npm not on PATH"
     elif not (CODEFORMAT_EXTENSION / "node_modules").is_dir():
         no_extension_tests = "npm install not run in Tools/CodeFormat/vscode"
-    if no_extension_tests:
+    if not CODEFORMAT_EXTENSION.is_dir():
+        pass
+    elif no_extension_tests:
         skipped.append(f"VS Code extension tests ({no_extension_tests})")
     else:
         result = run_limited([npm, "run", "test:unit"], cwd=CODEFORMAT_EXTENSION)
@@ -706,7 +710,7 @@ def lint_step():
 # Folders whose .cpp files must keep the anonymous namespace outside the named one ([namespace.anonymous] in Docs/style).
 ANONYMOUS_NAMESPACE_DIRS = ("Source", "Engine", "Tests")
 ANONYMOUS_NAMESPACE_PASS = "move-anonymous-namespace"
-ANONYMOUS_NAMESPACE_ALLOWED = 73  # .cpp files that still have one inside a named namespace; lower it as they are fixed, never raise it
+ANONYMOUS_NAMESPACE_ALLOWED = 70  # .cpp files that still have one inside a named namespace; lower it as they are fixed, never raise it
 ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: "  # starts the line of lint_step that report_lint prints
 
 

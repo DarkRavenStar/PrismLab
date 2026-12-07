@@ -1,8 +1,9 @@
 #pragma once
-#include "Editor/Workspace.h"
-#include "Editor/TouchGestures.h"
 #include "SDL3/SDL.h"
 #include "imgui.h"
+
+#include "Editor/TouchGestures.h"
+#include "Editor/Workspace.h"
 namespace reflect { struct Registry; }
 namespace editor { struct AppOptions; }
 namespace editor_host

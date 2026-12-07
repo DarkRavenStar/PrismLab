@@ -1,9 +1,10 @@
-#include "Editor/EditorHostSupport.h"
-#include "Editor/AppOptions.h"
-#include "Reflect/CommandLine.h"
-#include "Ui/Canvas.h"
 #include <algorithm>
 #include <cstdio>
+
+#include "Editor/AppOptions.h"
+#include "Editor/EditorHostSupport.h"
+#include "Reflect/CommandLine.h"
+#include "Ui/Canvas.h"
 
 namespace editor_host
 {

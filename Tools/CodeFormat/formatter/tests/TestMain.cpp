@@ -646,7 +646,7 @@ TEST_CASE("DetectIndentUnitSkipsNonCode")
     CHECK(unitAfter("#define TEXT \"abc\\\\\r\n\\\r\n\" /* still in the string\"\r\n") == "\t");
     // A `#` line inside a block comment that ends in `\` is not a directive: only the comment is skipped.
     CHECK(unitAfter("/*\n# x \\\n*/\n") == "\t");
-    // R3, V2, check, V3: continued directives, continued `//` comments and digit separators.
+    // R3, V2, , V3: continued directives, continued `//` comments and digit separators.
     CHECK(unitAfter("#define V \\\n  42\n") == "\t");
     CHECK(unitAfter("// note \\\n  more\n") == "\t");
     CHECK(unitAfter("int n = 1'000; /* open\n  more */\n") == "\t");

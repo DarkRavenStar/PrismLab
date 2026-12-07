@@ -722,11 +722,6 @@ namespace
 								 .m_LutSize = 64,
 								 .m_BrdfLutSampleCount = 128 };
 
-	bool ReadWholeFile(const char* path, std::vector<u8>& bytes)
-	{
-		return platform::ReadWholeFile(path, bytes) == platform::PlatformStatus::OK;
-	}
-
 	constexpr u32 STUDIO_CUBE_SIZE = 256; // the source cube made from an equirectangular image for the showcase bake
 	constexpr u32 GOLDEN_CUBE_SIZE = 128; // what the golden runs have always used
 	constexpr u32 SKY_CUBE_SIZE = 256;
