@@ -8,6 +8,7 @@
 
 #include "Cull.h"
 #include "Device.h"
+#include "EnvironmentLighting.h"
 #include "FrameGraph/FrameGraph.h"
 #include "FrameGraph/FrameGraphExecutor.h"
 #include "GpuCuller.h"
@@ -57,6 +58,28 @@ namespace render
 		TextureHandle m_Textures[MATERIAL_TEXTURE_SLOT_COUNT];
 		const void* m_Parameters = nullptr;
 		u32 m_ParameterBytes = 0;
+	};
+
+	// Image based lighting of the forward pass, set by SetRendererEnvironment; all null = none.
+	struct RendererEnvironment
+	{
+		ShaderHandle m_SurfaceShader;
+		ShaderHandle m_SkyVertexShader;
+		ShaderHandle m_SkyFragmentShader;
+		GraphicsPipelineHandle m_SurfacePipeline;
+		GraphicsPipelineHandle m_SkyPipeline;
+		EnvironmentTextures m_Textures;
+		f32 m_ShIrradiance[SH_COEFFICIENT_COUNT][4] = {};
+		u32 m_SpecularMipCount = 1;
+	};
+
+	// How the attached environment is shown; may change between frames.
+	struct RendererEnvironmentSettings
+	{
+		f32 m_Yaw = 0.0f; // radians the lighting and the backdrop are turned around +Y
+		f32 m_Exposure = 1.0f; // multiplies the linear light before the filmic curve
+		// brightest radiance the backdrop shows (0 = no limit); the lighting keeps its range
+		f32 m_BackgroundPeak = 0.0f;
 	};
 
 	struct Renderer
@@ -119,6 +142,10 @@ namespace render
 		bool m_IsGpuCullerStale = true; // the culler's tables are behind the instance table (CPU frames do not feed it)
 		std::vector<u8> m_StateReadback;
 		MaterialBinding m_MaterialBinding; // set by the material preview; a null pipeline means the fixed shader
+		// With an environment attached (and no compiled material) the forward passes draw the backdrop and light the instances
+		// with it, through their own pipeline instead of m_Pipeline, m_PackedPipeline or m_BindlessPipeline.
+		RendererEnvironment m_Environment;
+		RendererEnvironmentSettings m_EnvironmentSettings;
 		FrameScratch m_Scratch;
 		DrawList m_DrawStream;
 		std::vector<RowRange> m_RowRanges;
@@ -155,6 +182,21 @@ namespace render
 	// Changes the size of the colour target (outside BeginFrame/EndFrame); no-op when unchanged. False when the size is zero
 	// or the new target cannot be created: the renderer then keeps the old size.
 	bool ResizeRenderer(Renderer& renderer, u32 width, u32 height);
+
+	// Attaches `ibl` (replacing an earlier one): the lit pipelines from ForwardEnvironment.*.spv / .dxil in `shaderDirectory`
+	// and the environment textures. Call outside BeginFrame/EndFrame. False when the shaders or textures are not available;
+	// the renderer then has no environment.
+	bool SetRendererEnvironment(Renderer& renderer, const BakedIbl& ibl, const char* shaderDirectory);
+	// Back to the single directional light; nothing to do without an environment.
+	void ClearRendererEnvironment(Renderer& renderer);
+	bool HasRendererEnvironment(const Renderer& renderer);
+
+	// Parts of RenderScene, inside its forward pass. The sky binds its own pipeline and draws; the surface call binds the
+	// fragment resources of m_Environment.m_SurfacePipeline, which the caller has bound.
+	void RecordEnvironmentSky(Renderer& renderer, const ViewParameters& view);
+	void BindEnvironmentSurface(Renderer& renderer, const ViewParameters& view);
+	// The vertex layout and state of the forward pipelines.
+	GraphicsPipelineDesc MakeForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader);
 
 	// Snapshot the native Vulkan frame-data rings; other backends report zero slots and peaks.
 	void CopyFrameDataStats(const Device& device, FrameStats& stats);

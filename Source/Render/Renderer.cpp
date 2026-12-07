@@ -242,6 +242,41 @@ namespace render
 		return ok;
 	}
 
+	GraphicsPipelineDesc MakeForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader)
+	{
+		GraphicsPipelineDesc pipeline;
+		pipeline.m_DebugName = "forward";
+		pipeline.m_VertexShader = vertexShader;
+		pipeline.m_FragmentShader = fragmentShader;
+		pipeline.m_Slots[0] = { .m_Stride = VERTEX_STRIDE, .m_IsPerInstance = false };
+		pipeline.m_Slots[1] = { .m_Stride = INSTANCE_ROW_STRIDE, .m_IsPerInstance = true };
+		pipeline.m_SlotCount = 2;
+		pipeline.m_Attributes[0] =
+		{ .m_Location = 0,
+									 .m_Slot = 0,
+									 .m_Format = VertexFormat::FLOAT3,
+									 .m_Offset = offsetof(Vertex, m_Position) };
+		pipeline.m_Attributes[1] =
+		{ .m_Location = 1,
+									 .m_Slot = 0,
+									 .m_Format = VertexFormat::FLOAT3,
+									 .m_Offset = offsetof(Vertex, m_Normal) };
+		pipeline.m_Attributes[2] =
+		{ .m_Location = 2,
+									 .m_Slot = 0,
+									 .m_Format = VertexFormat::FLOAT2,
+									 .m_Offset = offsetof(Vertex, m_Uv) };
+		pipeline.m_Attributes[3] =
+		{
+			.m_Location = 3,
+			.m_Slot = 1,
+			.m_Format = VertexFormat::UINT1,
+			.m_Offset = 0,
+		};
+		pipeline.m_AttributeCount = 4;
+		return pipeline;
+	}
+
 	bool CreateRenderer(
 		Renderer& renderer,
 		Device& device,
@@ -281,36 +316,8 @@ namespace render
 			  .m_StorageBufferCount = 1,
 			  .m_UniformBufferCount = 1 }
 		);
-		GraphicsPipelineDesc pipeline;
-		pipeline.m_DebugName = "forward";
-		pipeline.m_VertexShader = renderer.m_VertexShader;
-		pipeline.m_FragmentShader = renderer.m_FragmentShader;
-		pipeline.m_Slots[0] = { .m_Stride = VERTEX_STRIDE, .m_IsPerInstance = false };
-		pipeline.m_Slots[1] = { .m_Stride = INSTANCE_ROW_STRIDE, .m_IsPerInstance = true };
-		pipeline.m_SlotCount = 2;
-		pipeline.m_Attributes[0] =
-		{ .m_Location = 0,
-									 .m_Slot = 0,
-									 .m_Format = VertexFormat::FLOAT3,
-									 .m_Offset = offsetof(Vertex, m_Position) };
-		pipeline.m_Attributes[1] =
-		{ .m_Location = 1,
-									 .m_Slot = 0,
-									 .m_Format = VertexFormat::FLOAT3,
-									 .m_Offset = offsetof(Vertex, m_Normal) };
-		pipeline.m_Attributes[2] =
-		{ .m_Location = 2,
-									 .m_Slot = 0,
-									 .m_Format = VertexFormat::FLOAT2,
-									 .m_Offset = offsetof(Vertex, m_Uv) };
-		pipeline.m_Attributes[3] =
-		{
-			.m_Location = 3,
-			.m_Slot = 1,
-			.m_Format = VertexFormat::UINT1,
-			.m_Offset = 0,
-		};
-		pipeline.m_AttributeCount = 4;
+		const GraphicsPipelineDesc pipeline =
+			MakeForwardPipelineDesc(renderer.m_VertexShader, renderer.m_FragmentShader);
 		renderer.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
 		CreateBindlessPipeline(renderer, blobs, pipeline);
 		if (!blobs.m_PackedVertexSpirv.empty() || !blobs.m_PackedVertexDxil.empty())
@@ -351,6 +358,7 @@ namespace render
 		if (renderer.m_Device != nullptr)
 		{
 			Device& device = *renderer.m_Device;
+			ClearRendererEnvironment(renderer);
 			DestroyBuffer(device, renderer.m_Vertices);
 			DestroyBuffer(device, renderer.m_Indices);
 			DestroyBuffer(device, renderer.m_Instances);
@@ -460,9 +468,12 @@ namespace render
 			(renderer.m_CullMode == CullMode::GPU ||
 			 (renderer.m_CullMode == CullMode::AUTO && InstanceRowCount(instances) >= GPU_CULL_MIN_INSTANCES));
 		const bool usesOcclusion = usesGpuCulling && renderer.m_Occlusion.m_IsEnabled;
-		// The packed instance record only where the fixed-shader pipeline draws: the bindless pipeline and a compiled material
-		// read the 64-byte InstanceGpu.
-		const bool usesPackedInstances = renderer.m_UsesPackedInstances &&
+		// A compiled material brings its own lighting; otherwise an attached environment replaces the directional light.
+		const bool usesEnvironment =
+			HasRendererEnvironment(renderer) && core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
+		// The packed instance record only where the fixed-shader pipeline draws: the bindless pipeline, the environment's
+		// pipeline and a compiled material read the 64-byte InstanceGpu.
+		const bool usesPackedInstances = renderer.m_UsesPackedInstances && !usesEnvironment &&
 			!core::IsNullHandle(renderer.m_PackedPipeline) && core::IsNullHandle(renderer.m_BindlessPipeline) &&
 			core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
 
@@ -726,7 +737,7 @@ namespace render
 			}
 		}
 		const FrameConstants frameConstants = MakeFrameConstants(view);
-		const bool usesBindless = !core::IsNullHandle(renderer.m_BindlessPipeline) &&
+		const bool usesBindless = !usesEnvironment && !core::IsNullHandle(renderer.m_BindlessPipeline) &&
 			core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
 		if (usesBindless)
 		{
@@ -923,9 +934,14 @@ namespace render
 		FrameGraphTexture depth;
 
 		// The forward body: binds the tables and draws, from the CPU stream or from one phase's indirect draws.
-		const auto recordForward = [&](const GpuCullOutputs* gpuOutputs, bool drawsParticles)
+		const auto recordForward = [&](const GpuCullOutputs* gpuOutputs, bool isFirst, bool drawsParticles)
 		{
 			PROFILE_ZONE("render::ForwardPass");
+			// Behind everything, so only in the pass that clears the target; a later phase draws over it.
+			if (usesEnvironment && isFirst)
+			{
+				RecordEnvironmentSky(renderer, view);
+			}
 			const bool hasMaterialBinding = !core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
 			const FrameConstants& constants = frameConstants;
 			if (usesBindless)
@@ -947,10 +963,15 @@ namespace render
 			}
 			else
 			{
+				GraphicsPipelineHandle fixedPipeline =
+					usesPackedInstances ? renderer.m_PackedPipeline : renderer.m_Pipeline;
+				if (usesEnvironment)
+				{
+					fixedPipeline = renderer.m_Environment.m_SurfacePipeline;
+				}
 				BindGraphicsPipeline(
 					device,
-					hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline
-									   : (usesPackedInstances ? renderer.m_PackedPipeline : renderer.m_Pipeline)
+					hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline : fixedPipeline
 				);
 				PushVertexUniforms(device, 0, &constants, sizeof constants);
 			}
@@ -966,6 +987,10 @@ namespace render
 				PushFragmentUniforms(device, 1, &constants, sizeof constants);
 				BindFragmentTextures(device, 0, renderer.m_MaterialBinding.m_Textures, MATERIAL_TEXTURE_SLOT_COUNT);
 			}
+			else if (usesEnvironment)
+			{
+				BindEnvironmentSurface(renderer, view);
+			}
 			else if (!usesBindless)
 			{
 				PushFragmentUniforms(device, 0, &constants, sizeof constants);
@@ -974,7 +999,7 @@ namespace render
 			{
 				BindVertexStorageBuffers(device, 0, &renderer.m_Instances, 1);
 			}
-			if (!hasMaterialBinding && !usesBindless)
+			if (!hasMaterialBinding && !usesBindless && !usesEnvironment)
 			{
 				BindFragmentStorageBuffers(device, 0, &renderer.m_Materials, 1);
 			}
@@ -1086,9 +1111,10 @@ namespace render
 						);
 					}
 				},
-				[&, phaseSet, drawsParticles](const FrameGraphPassContext&)
+				[&, isFirst, phaseSet, drawsParticles](const FrameGraphPassContext&)
 				{
-					recordForward(phaseSet >= 0 ? &renderer.m_GpuCuller.m_Outputs[phaseSet] : nullptr, drawsParticles);
+					const GpuCullOutputs* outputs = phaseSet >= 0 ? &renderer.m_GpuCuller.m_Outputs[phaseSet] : nullptr;
+					recordForward(outputs, isFirst, drawsParticles);
 				}
 			);
 		};

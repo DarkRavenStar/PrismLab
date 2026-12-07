@@ -23,32 +23,37 @@
 
 VertexOutput VSMain(VertexInput input)
 {
-    const InstanceGpu instance = g_Instances[input.instanceRow];
-    const float4 local = float4(input.position, 1.0);
-    const float3 world = float3(dot(instance.m_Row0, local), dot(instance.m_Row1, local), dot(instance.m_Row2, local));
-    // Rotation and uniform scale only: the normal uses the same linear part and is renormalized.
-    const float3 normal = float3(dot(instance.m_Row0.xyz, input.normal), dot(instance.m_Row1.xyz, input.normal), dot(instance.m_Row2.xyz, input.normal));
-    VertexOutput output;
-    output.clip = mul(g_Frame.viewProjection, float4(world, 1.0));
-    output.worldPosition = world;
-    output.worldNormal = normal;
-    output.material = instance.m_Material;
-    return output;
+	const InstanceGpu instance = g_Instances[input.instanceRow];
+	const float4 local = float4(input.position, 1.0);
+	const float3 world = float3(dot(instance.m_Row0, local), dot(instance.m_Row1, local), dot(instance.m_Row2, local));
+	// Rotation and uniform scale only: the normal uses the same linear part and is renormalized.
+	const float3 normal = float3(
+		dot(instance.m_Row0.xyz, input.normal),
+		dot(instance.m_Row1.xyz, input.normal),
+		dot(instance.m_Row2.xyz, input.normal)
+	);
+	VertexOutput output;
+	output.clip = mul(g_Frame.viewProjection, float4(world, 1.0));
+	output.worldPosition = world;
+	output.worldNormal = normal;
+	output.material = instance.m_Material;
+	return output;
 }
 
-float4 PSMain(VertexOutput input) : SV_Target0
+float4 PSMain(VertexOutput input)
+	: SV_Target0
 {
-    const MaterialGpu material = g_Materials[input.material];
-    return ShadeForward
-    (
-        material.m_BaseColorMetallic.rgb,
-        material.m_BaseColorMetallic.a,
-        material.m_RoughnessPadding.x,
-        input.worldNormal,
-        input.worldPosition,
-        g_FrameFragment.cameraPosition.xyz,
-        g_FrameFragment.lightDirection.xyz,
-        g_FrameFragment.lightColor.rgb,
-        g_FrameFragment.ambientColor.rgb
-    );
+	const MaterialGpu material = g_Materials[input.material];
+	return ShadeForward
+	(
+		material.m_BaseColorMetallic.rgb,
+		material.m_BaseColorMetallic.a,
+		material.m_RoughnessPadding.x,
+		input.worldNormal,
+		input.worldPosition,
+		g_FrameFragment.cameraPosition.xyz,
+		g_FrameFragment.lightDirection.xyz,
+		g_FrameFragment.lightColor.rgb,
+		g_FrameFragment.ambientColor.rgb
+	);
 }

@@ -43,4 +43,6 @@ allow = [
     # Arguments of one writer or compressor call, built in code.
     "Engine/Reflect/Binary.h:BinaryWriteOptions",
     "Source/Render/TextureCompression.h:CompressOptions",
+    # Per-frame environment backdrop and exposure settings on Renderer (not in prismlab_render_core metagen target).
+    "Source/Render/Renderer.h:RendererEnvironmentSettings",
 ]

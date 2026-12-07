@@ -81,8 +81,8 @@ GPU_RESOURCE_LOCK = "gpu"  # the ctest RESOURCE_LOCK every GPU test carries
 ENGINE = ROOT / "Engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
-# Tools/CodeFormat (the formatter submodule) is not listed: it keeps its own style; ensure_codeformat builds it and tools_step tests it.
-FORMAT_DIRS = ("Engine", "Source", "Tests", "Tools/Metagen", "Docs/Style")
+FORMAT_DIRS = ("Engine", "Source", "Tests", "Tools/Metagen", "Tools/CodeFormat/Formatter/Src", "Docs/Style")
+FORMAT_SUFFIXES = (".h", ".cpp", ".inl", ".hlsl", ".hlsli")
 FORMAT_SKIPPED_FOLDERS = ("ThirdParty", "thirdparty", "build", "node_modules", "Golden", "Malformed")  # vendored code, build output and test data (formatter goldens, deliberately malformed inputs)
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
@@ -558,7 +558,7 @@ def format_step(use_codeformat=True):
     if not (ROOT / ".clang-format").exists():
         return None, "no .clang-format"
     files = [str(p) for d in FORMAT_DIRS if (ROOT / d).is_dir() for p in (ROOT / d).rglob("*")
-             if p.suffix in (".h", ".cpp") and not any(part in FORMAT_SKIPPED_FOLDERS or part.startswith("build") for part in p.relative_to(ROOT).parts)]
+             if p.suffix in FORMAT_SUFFIXES and not any(part in FORMAT_SKIPPED_FOLDERS or part.startswith("build") for part in p.relative_to(ROOT).parts)]
     clang_format = TOOLCHAINS.find_clang_format()
     if use_codeformat:
         # clang-format, then codeformat (long call layout: '(' on its own line). clang-format alone would flag files in that form.

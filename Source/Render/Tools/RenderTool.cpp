@@ -11,6 +11,9 @@
 //   --viewer ... [--env studio|sky|file] [--bloom on|off] [--bloom-intensity f] [--exposure f] [--distance-scale f] [--ibl-size n]
 //   --viewer ... --turntable DIR --frames F  one full orbit of the camera as DIR/frame_0000.png ... (F frames, square, offscreen): the
 //                                           source of a video; --yaw is where the orbit starts
+//   --scene stress ... --env studio|sky|file [--env-yaw R] [--exposure f] [--background-peak L]
+//                                           light the instances with this environment and draw it behind them
+//   --scene stress ... --supersample N      render at N times --size and average down to it (1 to 4; the screenshot's anti-aliasing)
 //   --material-variants N                   tint variants of the stress scene's materials (1 = the models' own colours; default 32)
 //   --env-yaw R                             turns the environment (lighting and backdrop) around the up axis, radians
 //   --background-size N                     edge of the backdrop's own cube per face (default 1024; 0 = the lighting cube's mip 0)
@@ -106,6 +109,8 @@ namespace
 	// The visible backdrop of a showcase picture: the source seen directly, so its cube is larger than the lighting's (an equirectangular
 	// file of 2048 pixels across has about 512 per cube face; 1024 keeps every pixel of it and lets the sampler interpolate).
 	constexpr u32 SHOWCASE_BACKGROUND_CUBE_SIZE = 1024;
+	constexpr u32 MAX_SUPERSAMPLE = 4; // --supersample: 4 x 4 samples per pixel
+
 	struct FormatOptions
 	{
 		const char* m_Caps = nullptr;
@@ -118,6 +123,7 @@ namespace
 		bool m_WasMeshesSpecified = false;
 		// --env: "studio" (the bundled Assets/studio.exr), "sky" or a .hdr / .exr file
 		const char* m_Environment = "studio";
+		bool m_HasEnvironment = false; // --env was given: the stress scene is lit by it
 		const char* m_ViewerStudioGoldenPath = nullptr; // --viewer-studio-golden
 		bool m_IsBloomEnabled = true; // --bloom on|off (the golden runs of the older scenes keep it off)
 		f32 m_BloomIntensity = -1.0f; // --bloom-intensity; negative = the viewer's default
@@ -167,6 +173,7 @@ namespace
 		u32 m_Height = 720;
 		f32 m_AnimatePercent = 0.0f;
 		bool m_IsBenchmark = false;
+		u32 m_Supersample = 1; // --supersample: the stress scene renders at this multiple of the size
 		std::string m_CullMode = "cpu"; // --cull cpu|gpu|auto
 		// --occlusion on|off: two-phase Hi-Z occlusion culling (needs the GPU culling path)
 		bool m_IsOcclusionOn = false;
@@ -332,6 +339,7 @@ namespace
 			else if (arg == "--env" && hasValue)
 			{
 				options.m_Environment = argv[++i];
+				options.m_HasEnvironment = true;
 			}
 			else if (arg == "--yaw" && hasValue)
 			{
@@ -394,6 +402,11 @@ namespace
 			else if (arg == "--frames" && hasValue)
 			{
 				options.m_FrameCount = static_cast<u32>(std::max(std::atoi(argv[++i]), 1));
+			}
+			else if (arg == "--supersample" && hasValue)
+			{
+				options.m_Supersample =
+					static_cast<u32>(std::clamp(std::atoi(argv[++i]), 1, static_cast<int>(MAX_SUPERSAMPLE)));
 			}
 			else if (arg == "--animate" && hasValue)
 			{
@@ -1692,6 +1705,37 @@ namespace
 		return 0;
 	}
 
+	// Averages each factor x factor block of an RGBA8 picture of (width * factor) x (height * factor) into one pixel. The
+	// values are averaged as stored (sRGB), which keeps thin dark silhouettes from fading.
+	std::vector<u8> DownsamplePicture(const std::vector<u8>& source, u32 width, u32 height, u32 factor)
+	{
+		std::vector<u8> out(static_cast<size_t>(width) * height * 4);
+		const size_t sourceRowBytes = static_cast<size_t>(width) * factor * 4;
+		const u32 sampleCount = factor * factor;
+		for (u32 y = 0; y < height; ++y)
+		{
+			for (u32 x = 0; x < width; ++x)
+			{
+				for (u32 c = 0; c < 4; ++c)
+				{
+					u32 sum = 0;
+					for (u32 sy = 0; sy < factor; ++sy)
+					{
+						for (u32 sx = 0; sx < factor; ++sx)
+						{
+							sum += source
+								[(static_cast<size_t>(y) * factor + sy) * sourceRowBytes +
+								 (static_cast<size_t>(x) * factor + sx) * 4 + c];
+						}
+					}
+					out[(static_cast<size_t>(y) * width + x) * 4 + c] =
+						static_cast<u8>((sum + sampleCount / 2) / sampleCount);
+				}
+			}
+		}
+		return out;
+	}
+
 	int RunStressGpu(const FormatOptions& options)
 	{
 		Device device;
@@ -1709,7 +1753,15 @@ namespace
 		}
 		jobs::JobSystem jobSystem(TOOL_WORKER_COUNT);
 		Renderer renderer;
-		if (!CreateRenderer(renderer, device, options.m_Width, options.m_Height, blobs, { .m_Jobs = &jobSystem }))
+		if (!CreateRenderer
+			(
+				renderer,
+				device,
+				options.m_Width * options.m_Supersample,
+				options.m_Height * options.m_Supersample,
+				blobs,
+				{ .m_Jobs = &jobSystem }
+			))
 		{
 			DestroyStressScene(scene);
 			DestroyDevice(device);
@@ -1745,6 +1797,39 @@ namespace
 				std::printf("--packed-instances on has no effect: no packed pipeline, or the bindless pipeline draws\n"
 				);
 			}
+		}
+		// --env: image based lighting and the backdrop. Without it the scene keeps its single directional light.
+		if (options.m_HasEnvironment)
+		{
+			char defaultDir[512];
+			DefaultShaderDirectory(defaultDir, sizeof defaultDir);
+			BakedIbl ibl;
+			if (!BuildEnvironment
+				(
+					options.m_Environment,
+					nullptr,
+					true,
+					options.m_IblSize,
+					options.m_BackgroundSize,
+					jobSystem,
+					ibl
+				) ||
+				!SetRendererEnvironment(
+					renderer,
+					ibl,
+					options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
+				))
+			{
+				std::fprintf(stderr, "prismlab_render: the environment %s could not be used\n", options.m_Environment);
+				DestroyRenderer(renderer);
+				DestroyStressScene(scene);
+				DestroyDevice(device);
+				return 1;
+			}
+			renderer.m_EnvironmentSettings =
+			{ .m_Yaw = options.m_EnvironmentYaw,
+											   .m_Exposure = options.m_Exposure,
+											   .m_BackgroundPeak = options.m_BackgroundPeak };
 		}
 		// --particles N: a fountain of N GPU particles in the middle of the lattice, scaled to its size.
 		ParticleSystem particles;
@@ -1883,6 +1968,10 @@ namespace
 			}
 			if (options.m_ScreenshotPath != nullptr)
 			{
+				if (options.m_Supersample > 1)
+				{
+					rgba = DownsamplePicture(rgba, options.m_Width, options.m_Height, options.m_Supersample);
+				}
 				ok = SavePng(options.m_ScreenshotPath, rgba, options.m_Width, options.m_Height);
 				std::printf("screenshot %s\n", options.m_ScreenshotPath);
 			}

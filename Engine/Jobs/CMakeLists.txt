@@ -11,7 +11,7 @@ add_library(engine_jobs STATIC JobSystem.cpp Fiber.cpp)
 add_library(engine::jobs ALIAS engine_jobs)
 target_include_directories(engine_jobs PUBLIC ..)
 target_compile_features(engine_jobs PUBLIC cxx_std_20)
-target_link_libraries(engine_jobs PUBLIC engine::core PRIVATE engine::profile)
+target_link_libraries(engine_jobs PUBLIC engine::core PRIVATE engine::platform engine::profile)
 if(ENGINE_JOBS_ENABLE_VARIANTS)
     # PUBLIC: the library and every caller must agree on which enumerators exist (an enumerator the library lacks is run as the
     # production method), so one switch reaches all of them.

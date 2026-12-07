@@ -12,6 +12,7 @@
 #include "SDL3/SDL.h"
 
 #include "Cull.h" // GetTimeInSeconds
+#include "EnvironmentLighting.h"
 #include "PackedVertex.h"
 #include "SceneColorAtlas.h"
 #include "ShaderBlobs.h"
@@ -84,28 +85,6 @@ namespace render
 		static_assert(sizeof(DrawConstantsVertex) == 96);
 		// Rows packed into the upload ring per piece: a quarter of the ring, so a large model never asks for more than it holds.
 		constexpr u32 INSTANCE_UPLOAD_CHUNK_ROWS = UPLOAD_RING_BYTES / 4 / sizeof(DrawConstantsVertex);
-
-		struct FrameConstantsFragment
-		{
-			f32 m_CameraPosition[4];
-			f32 m_Sh[SH_COEFFICIENT_COUNT][4];
-			f32 m_ExposureAndSpecularMip[4];
-			// z = environment rotation in radians; w = backdrop peak radiance (0 = no limit)
-			core::Mat4 m_ShadowViewProjection;
-			// depth bias (clip depth), normal offset (world units), 1 / resolution, 1 = shadow map valid
-			f32 m_ShadowParameters[4];
-			f32 m_LightInfo[4]; // light count, PCF radius
-			ShaderLight m_Lights[MAX_SHADER_LIGHTS];
-		};
-		// The HLSL mirror is FrameConstantsFragment in Shaders/PbrLighting.hlsli (float4 / row_major float4x4 / PunctualLight, 16-byte
-		// aligned members): these offsets are what DXC lays out for it.
-		static_assert(offsetof(FrameConstantsFragment, m_Sh) == 16);
-		static_assert(offsetof(FrameConstantsFragment, m_ExposureAndSpecularMip) == 160);
-		static_assert(offsetof(FrameConstantsFragment, m_ShadowViewProjection) == 176);
-		static_assert(offsetof(FrameConstantsFragment, m_ShadowParameters) == 240);
-		static_assert(offsetof(FrameConstantsFragment, m_LightInfo) == 256);
-		static_assert(offsetof(FrameConstantsFragment, m_Lights) == 272);
-		static_assert(sizeof(FrameConstantsFragment) == 176 + 64 + 16 + 16 + MAX_SHADER_LIGHTS * 64);
 
 		// t8
 		constexpr u32 SAMPLER_SLOT_FIRST_EXTENSION = PBR_ENVIRONMENT_FIRST_REGISTER + PBR_ENVIRONMENT_REGISTER_COUNT;
@@ -242,56 +221,6 @@ namespace render
 				  .m_UniformBufferCount = uniforms,
 				  .m_SamplerCount = samplers }
 			);
-		}
-
-		// Inverse of a general 4x4 matrix (row-major) by cofactors; the identity when singular.
-		core::Mat4 Invert(const core::Mat4& m)
-		{
-			const f32* a = m.m_Values;
-			f32 inverse[16];
-			inverse[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] +
-				a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
-			inverse[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] -
-				a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
-			inverse[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] +
-				a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
-			inverse[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] -
-				a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
-			inverse[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] -
-				a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
-			inverse[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] +
-				a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
-			inverse[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] -
-				a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
-			inverse[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] +
-				a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
-			inverse[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] +
-				a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
-			inverse[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] -
-				a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
-			inverse[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] +
-				a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
-			inverse[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] -
-				a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
-			inverse[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] -
-				a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
-			inverse[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] +
-				a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
-			inverse[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] -
-				a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
-			inverse[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] +
-				a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
-			const f32 determinant = a[0] * inverse[0] + a[1] * inverse[4] + a[2] * inverse[8] + a[3] * inverse[12];
-			core::Mat4 out;
-			if (std::fabs(determinant) < 1e-20f)
-			{
-				return out;
-			}
-			for (u32 i = 0; i < 16; ++i)
-			{
-				out.m_Values[i] = inverse[i] / determinant;
-			}
-			return out;
 		}
 
 		// Rows of the inverse transpose of the linear part of `world`, up to a positive factor which the shader removes by
@@ -1126,130 +1055,17 @@ namespace render
 	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl)
 	{
 		PROFILE_ZONE("render::ViewerSetEnvironment");
-		Device& device = *viewer.m_Device;
 		++viewer.m_ContentRevision;
-		DestroyTexture(device, viewer.m_SpecularCube);
-		DestroyTexture(device, viewer.m_BackgroundCube);
-		DestroyTexture(device, viewer.m_BrdfLut);
-		viewer.m_BackgroundCube = {};
-		viewer.m_SpecularCube = CreateTexture(
-			device,
-			{ .m_DebugName = "EnvironmentSpecular",
-			  .m_Width = ibl.m_SpecularSize,
-			  .m_Height = ibl.m_SpecularSize,
-			  .m_Format = TextureFormat::RG11B10F,
-			  .m_Type = TextureType::TEXTURE_CUBE,
-			  .m_MipLevels = ibl.m_SpecularMipCount,
-			  .m_IsSampledOnly = true }
-		);
-		viewer.m_BrdfLut = CreateTexture(
-			device,
-			{ .m_DebugName = "BrdfTable",
-			  .m_Width = ibl.m_LutSize,
-			  .m_Height = ibl.m_LutSize,
-			  .m_Format = TextureFormat::RG16F,
-			  .m_IsSampledOnly = true }
-		);
-		if (core::IsNullHandle(viewer.m_SpecularCube) || core::IsNullHandle(viewer.m_BrdfLut) || !BeginFrame(device))
+		ReleaseEnvironment(viewer);
+		EnvironmentTextures textures;
+		if (!CreateEnvironmentTextures(*viewer.m_Device, ibl, textures))
 		{
-			ReleaseEnvironment(viewer);
 			return false;
 		}
 
-		bool isUploaded = true;
-		if (ibl.m_BackgroundSize != 0 &&
-			ibl.m_Background.size() >=
-				static_cast<size_t>(CUBE_FACE_COUNT) * ibl.m_BackgroundSize * ibl.m_BackgroundSize * 4)
-		{
-			// Half floats, not RG11B10F: a backdrop is seen close up, and the packed format's 5 to 6 mantissa bits show as bands
-			// in a smooth sky.
-			viewer.m_BackgroundCube = CreateTexture(
-				device,
-				{ .m_DebugName = "EnvironmentBackground",
-				  .m_Width = ibl.m_BackgroundSize,
-				  .m_Height = ibl.m_BackgroundSize,
-				  .m_Format = TextureFormat::RGBA16F,
-				  .m_Type = TextureType::TEXTURE_CUBE,
-				  .m_MipLevels = 1,
-				  .m_IsSampledOnly = true }
-			);
-			const size_t backgroundFaceTexels = static_cast<size_t>(ibl.m_BackgroundSize) * ibl.m_BackgroundSize;
-			std::vector<u16> backgroundHalf(backgroundFaceTexels * 4);
-			for (u32 face = 0; face < CUBE_FACE_COUNT && !core::IsNullHandle(viewer.m_BackgroundCube); ++face)
-			{
-				const f32* source = ibl.m_Background.data() + backgroundFaceTexels * 4 * face;
-				for (size_t i = 0; i < backgroundHalf.size(); ++i)
-				{
-					backgroundHalf[i] = FloatToHalf(source[i]);
-				}
-				isUploaded = UploadToTextureLevel
-							 (
-								 device,
-								 viewer.m_BackgroundCube,
-								 backgroundHalf.data(),
-								 static_cast<u32>(backgroundHalf.size() * sizeof(u16)),
-								 ibl.m_BackgroundSize,
-								 ibl.m_BackgroundSize,
-								 0,
-								 face
-							 ) &&
-					isUploaded;
-			}
-			isUploaded = !core::IsNullHandle(viewer.m_BackgroundCube) && isUploaded;
-		}
-		std::vector<u32> packed; // one RG11B10F word per texel of a face; the source's fourth float is not stored
-		for (u32 mip = 0; mip < ibl.m_SpecularMipCount; ++mip)
-		{
-			const u32 size = SpecularMipSize(ibl, mip);
-			const size_t faceTexels = static_cast<size_t>(size) * size;
-			packed.resize(faceTexels);
-			for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
-			{
-				const f32* source =
-					ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip) + faceTexels * 4 * face;
-				for (size_t i = 0; i < faceTexels; ++i)
-				{
-					packed[i] = PackRg11B10(source[i * 4 + 0], source[i * 4 + 1], source[i * 4 + 2]);
-				}
-				isUploaded = UploadToTextureLevel
-							 (
-								 device,
-								 viewer.m_SpecularCube,
-								 packed.data(),
-								 static_cast<u32>(packed.size() * sizeof(u32)),
-								 size,
-								 size,
-								 mip,
-								 face
-							 ) &&
-					isUploaded;
-			}
-		}
-		std::vector<u16> half(ibl.m_BrdfLut.size()); // scale and bias of each texel, the table's own layout
-		for (size_t i = 0; i < half.size(); ++i)
-		{
-			half[i] = FloatToHalf(ibl.m_BrdfLut[i]);
-		}
-		isUploaded = UploadToTextureLevel
-					 (
-						 device,
-						 viewer.m_BrdfLut,
-						 half.data(),
-						 static_cast<u32>(half.size() * sizeof(u16)),
-						 ibl.m_LutSize,
-						 ibl.m_LutSize,
-						 0,
-						 0
-					 ) &&
-			isUploaded;
-		const bool isSubmitted = EndFrame(device, {}, nullptr);
-		if (!isUploaded || !isSubmitted)
-		{
-			CORE_LOG_ERROR("render: the environment's textures did not reach the GPU");
-			ReleaseEnvironment(viewer);
-			return false;
-		}
-
+		viewer.m_SpecularCube = textures.m_SpecularCube;
+		viewer.m_BackgroundCube = textures.m_BackgroundCube;
+		viewer.m_BrdfLut = textures.m_BrdfLut;
 		std::memcpy(viewer.m_ShIrradiance, ibl.m_ShIrradiance, sizeof viewer.m_ShIrradiance);
 		viewer.m_SpecularMipCount = ibl.m_SpecularMipCount;
 		return true;
@@ -1693,7 +1509,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		);
 		ViewConstantsVertex viewConstants = {};
 		viewConstants.m_ViewProjection = viewProjection;
-		viewConstants.m_InverseViewProjection = Invert(viewProjection);
+		viewConstants.m_InverseViewProjection = InvertMatrix(viewProjection);
 		FrameConstantsFragment frameConstants = {};
 		frameConstants.m_CameraPosition[0] = eye.x;
 		frameConstants.m_CameraPosition[1] = eye.y;

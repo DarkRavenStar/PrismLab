@@ -76,21 +76,21 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 - [`SubmitBlocking`](../../Engine/Jobs/JobSystem.h#L437) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L873).
 - [`Wait`](../../Engine/Jobs/JobSystem.h#L479) is declared here; its body is [`jobs::Wait`](../../Engine/Jobs/JobSystem.cpp#L1571).
-- [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L513) wraps [`ParallelForErased`](../../Engine/Jobs/JobSystem.cpp#L2337).
-- [`IsolationScope`](../../Engine/Jobs/JobSystem.h#L593) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
+- [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L514) wraps [`ParallelForErased`](../../Engine/Jobs/JobSystem.cpp#L2325).
+- [`IsolationScope`](../../Engine/Jobs/JobSystem.h#L594) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
 
-The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Engine/Jobs/JobSystem.cpp#L377), [`ChaseLevPop`](../../Engine/Jobs/JobSystem.cpp#L403), [`ChaseLevSteal`](../../Engine/Jobs/JobSystem.cpp#L445)).
+The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Engine/Jobs/JobSystem.cpp#L381), [`ChaseLevPop`](../../Engine/Jobs/JobSystem.cpp#L407), [`ChaseLevSteal`](../../Engine/Jobs/JobSystem.cpp#L449)).
 The owner's push is a slot write and one release store; a thief claims a job with a compare-and-swap on the front index.
 A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
-[`TryPopJob`](../../Engine/Jobs/JobSystem.cpp#L586) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
+[`TryPopJob`](../../Engine/Jobs/JobSystem.cpp#L590) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
 A full ring puts the jobs that did not fit in an overflow list instead of running them on the submitter.
-[`WorkerMain`](../../Engine/Jobs/JobSystem.cpp#L596) is the loop of a worker; [`RunJob`](../../Engine/Jobs/JobSystem.cpp#L570) runs one and counts the counter down.
+[`WorkerMain`](../../Engine/Jobs/JobSystem.cpp#L600) is the loop of a worker; [`RunJob`](../../Engine/Jobs/JobSystem.cpp#L574) runs one and counts the counter down.
 
 ### A real use
 
-[`UpdateTransforms`](../../Source/Scene/Scene.cpp#L721) sorts scene rows by depth so each level of the hierarchy is one contiguous range.
+[`UpdateTransforms`](../../Source/Scene/Scene.cpp#L720) sorts scene rows by depth so each level of the hierarchy is one contiguous range.
 Each level is one `ParallelFor`; a level with too few rows runs inline, because starting jobs costs more than the work.
 The levels run one after another because a child needs its parent's matrix first.
 

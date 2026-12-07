@@ -7,14 +7,13 @@
 
 struct CopiedConstants
 {
-    uint4 values;
+	uint4 values;
 };
 
 [[vk::binding(0, 1)]] RWStructuredBuffer<uint4> g_Destination : register(u0, space1);
 [[vk::binding(0, 2)]] ConstantBuffer<CopiedConstants> g_Constants : register(b0, space2);
 
-[numthreads(1, 1, 1)]
-void CSCopyConstants(uint3 id : SV_DispatchThreadID)
+[numthreads(1, 1, 1)] void CSCopyConstants(uint3 id : SV_DispatchThreadID)
 {
-    g_Destination[0] = g_Constants.values;
+	g_Destination[0] = g_Constants.values;
 }

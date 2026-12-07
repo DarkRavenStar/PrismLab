@@ -250,11 +250,31 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_renderer_vulkan_sync_validation COMMAND prismlab_render_renderer_gpu_tests --backend vulkan
                 ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
             )
+            # The model showcase lit by an environment, with the debug layers on, per backend; on native Vulkan again with planned
+            # barriers under synchronisation validation. A message of a layer fails the run, whichever way it is reported.
+            prismlab_add_gpu_test(
+                prismlab_render_showcase_environment_gpu_tests SOURCES ShowcaseEnvironmentGpuTest.cpp
+                NAME_PREFIX prismlab_render_showcase_environment
+            )
+            prismlab_add_gpu_case(
+                prismlab_render_showcase_environment_vulkan_sync_validation
+                COMMAND prismlab_render_showcase_environment_gpu_tests --backend vulkan
+                ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
+            )
+            set(showcaseEnvironmentTests prismlab_render_showcase_environment_vulkan_sync_validation)
+            foreach(backend ${PRISMLAB_GPU_BACKENDS})
+                list(APPEND showcaseEnvironmentTests prismlab_render_showcase_environment_${backend})
+            endforeach()
+            set_tests_properties(
+                ${showcaseEnvironmentTests}
+                PROPERTIES FAIL_REGULAR_EXPRESSION "Validation Error;Validation Warning;VUID-;D3D12 ERROR;D3D12 WARNING"
+            )
             # Where the shader step may not skip (PRISMLAB_REQUIRE_DXC) a build has the blobs, so these programs fail a
             # section (or a picture) that finds none. Elsewhere they report it as a skip (exit code 77).
             if(PRISMLAB_REQUIRE_DXC AND TARGET prismlab_render_shaders AND NOT ANDROID)
                 foreach(target prismlab_render_frame_prepare_gpu_tests prismlab_render_device_limits_gpu_tests
-                        prismlab_render_renderer_gpu_tests prismlab_render_transmission_gpu_tests prismlab_render)
+                        prismlab_render_renderer_gpu_tests prismlab_render_transmission_gpu_tests prismlab_render
+                        prismlab_render_showcase_environment_gpu_tests)
                     target_compile_definitions(${target} PRIVATE PRISMLAB_HAS_SHADER_BLOBS=1)
                 endforeach()
                 # prismlab_render in such a build: a picture run that cannot load its shaders fails and is not skipped.
