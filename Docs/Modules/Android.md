@@ -2,7 +2,7 @@
 
 PrismLab on Android is the same editor source (`Source/Editor/main.cpp`) built as `libmain.so` and started by SDL3's Java host.
 The Java/Gradle project is generated, disposable and ignored: `build/android-host/<abi>/org.prismlab.editor/`.
-Everything is driven by [Tools/android.py](../../tools/android.py).
+Everything is driven by [Tools/android.py](../../Tools/android.py).
 Nothing machine specific is stored in the repository.
 
 ## Baseline
@@ -57,8 +57,8 @@ The scripts download nothing. If Gradle needs a plugin that is not in the cache,
 |---|---|---|
 | x86_64 APK builds | builds | `Tools/android.py build` exit 0 |
 | Starts on the Android 16 (API 36) x86_64 emulator, renders 3 frames | emulator | `build/android-logs/logcat-x86_64.txt`: SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer opengles2`, process alive |
-| `prismlab_render` render-only APK on the x86_64 emulator, Vulkan | emulator: images compared with the goldens | `Tools/android.py render`; results and limits are in [PLATFORM_STATUS.md](../../docs/PLATFORM_STATUS.md) |
-| arm64-v8a, translated on the API 36 x86_64 emulator | emulator: editor run and golden images | commands and results in [PLATFORM_STATUS.md](../../docs/PLATFORM_STATUS.md) |
+| `prismlab_render` render-only APK on the x86_64 emulator, Vulkan | emulator: images compared with the goldens | `Tools/android.py render`; results and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md) |
+| arm64-v8a, translated on the API 36 x86_64 emulator | emulator: editor run and golden images | commands and results in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md) |
 | Real device | device | not tested yet |
 
 `Tools/android.py` starts the virtual device (AVD) given with `--avd NAME`, or else one whose image runs the chosen ABI.

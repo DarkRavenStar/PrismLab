@@ -75,7 +75,7 @@ The wait kinds (`JobSystemDesc::m_WaitType`):
 | Name in code | What it is |
 |---|---|
 | `JobWaitType::HELP` | `Wait` runs other queued jobs on the same stack until its counter is done (the original). |
-| `JobWaitType::SUSPEND_FIBER` | A wait inside a job runs the jobs on top of its own deque, then parks its fiber; the thread continues on a pooled fiber, and the parked one resumes on the same thread once the counter is done ([README.md](README.md), "Fiber wait"). |
+| `JobWaitType::SUSPEND_FIBER` | A wait inside a job runs the jobs on top of its own deque, then parks its fiber; the thread continues on a pooled fiber, and the parked one resumes on the same thread once the counter is done ([README.md](../../Docs/Modules/Jobs.md), "Fiber wait"). |
 
 ## Results
 
@@ -472,7 +472,7 @@ Each column has 5 runs, given as median and then range in brackets.
 
 - The ranges of each pair overlap in every row.
   The 28-thread single-producer rows moved 6 to 9 percent in their medians between these runs, inside a range of about 10 percent per column.
-  The same rows move by more than 20 percent between runs on this machine ([README](README.md), "Wake-up cost").
+  The same rows move by more than 20 percent between runs on this machine ([README](../../Docs/Modules/Jobs.md), "Wake-up cost").
 - The frame-shaped benchmark is level too.
   With `HELP`, 8, 16 and 28 threads took 3.89, 3.30 and 3.30 ms median per frame before and 3.88, 3.30 and 3.30 ms after.
   The p99.9 was 6.42, 3.78 and 3.78 ms before and after.

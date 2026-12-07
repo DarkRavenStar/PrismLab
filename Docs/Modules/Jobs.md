@@ -3,13 +3,13 @@
 Work-stealing job system: per-thread deques, caller-owned counters, a `Wait` that helps, and an inline mode (0 workers) for debugging.
 Target `engine::jobs` (links `engine::core`, `engine::profile`).
 
-- Header: [JobSystem.h](JobSystem.h): the `JobSystem` record and the free functions (`CreateJobSystem`, `Submit`, `Wait`, `ParallelFor`, ...)
-- The rows it points at (queues, per-thread counters, lanes, fiber records): [JobSystemTypes.h](JobSystemTypes.h)
-- Implementation: [JobSystem.cpp](JobSystem.cpp)
-- Debugger views of the queues as job rows: [jobs.natvis](jobs.natvis) (Visual Studio, VS Code `cppvsdbg`, linked into every PDB) and [Gdb/jobs_printers.py](Gdb/jobs_printers.py) (GDB)
-- Tests: [JobsTests.cpp](Tests/JobsTests.cpp), and the stress scenarios that run under any policy: [JobsStressTests.cpp](Tests/JobsStressTests.cpp)
-- Benchmark for throughput: [JobsBench.cpp](Bench/JobsBench.cpp) (only with `ENGINE_JOBS_ENABLE_VARIANTS`)
-- Benchmark for frame-shaped latency, `HELP` against `SUSPEND_FIBER`: [JobsFrameBench.cpp](Bench/JobsFrameBench.cpp) (same)
+- Header: [JobSystem.h](../../Engine/Jobs/JobSystem.h): the `JobSystem` record and the free functions (`CreateJobSystem`, `Submit`, `Wait`, `ParallelFor`, ...)
+- The rows it points at (queues, per-thread counters, lanes, fiber records): [JobSystemTypes.h](../../Engine/Jobs/JobSystemTypes.h)
+- Implementation: [JobSystem.cpp](../../Engine/Jobs/JobSystem.cpp)
+- Debugger views of the queues as job rows: [jobs.natvis](../../Engine/Jobs/jobs.natvis) (Visual Studio, VS Code `cppvsdbg`, linked into every PDB) and [Gdb/jobs_printers.py](../../Engine/Jobs/Gdb/jobs_printers.py) (GDB)
+- Tests: [JobsTests.cpp](../../Engine/Jobs/Tests/JobsTests.cpp), and the stress scenarios that run under any policy: [JobsStressTests.cpp](../../Engine/Jobs/Tests/JobsStressTests.cpp)
+- Benchmark for throughput: [JobsBench.cpp](../../Engine/Jobs/Bench/JobsBench.cpp) (only with `ENGINE_JOBS_ENABLE_VARIANTS`)
+- Benchmark for frame-shaped latency, `HELP` against `SUSPEND_FIBER`: [JobsFrameBench.cpp](../../Engine/Jobs/Bench/JobsFrameBench.cpp) (same)
 
 ## Model in five lines
 
@@ -35,11 +35,11 @@ Target `engine::jobs` (links `engine::core`, `engine::profile`).
   See "Fiber wait".
 
 `SubmitBatch` queues an array of jobs built with `MakeJob` at the cost of one submit.
-What each variant costs is in [BENCHMARKS.md](BENCHMARKS.md).
+What each variant costs is in [BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md).
 
 ## Job policy: the choices as data
 
-`JobPolicy` ([JobSystem.h](JobSystem.h)) is one plain record of the run-time choices that change cost and never change results: the four methods above, `m_BlockingThreadCount` and `m_BackgroundQueueCapacity`.
+`JobPolicy` ([JobSystem.h](../../Engine/Jobs/JobSystem.h)) is one plain record of the run-time choices that change cost and never change results: the four methods above, `m_BlockingThreadCount` and `m_BackgroundQueueCapacity`.
 Its field defaults are the measured best mixture (Chase-Lev, futex wake, lazy binary splitting, help-while-wait, 2 blocking threads, a 1024-job background lane), so they equal what `JobSystemDesc` always defaulted to.
 
 - `DefaultJobPolicy()` is the process-wide policy a `JobSystemDesc` reads for every field it does not name.
@@ -55,7 +55,7 @@ Its field defaults are the measured best mixture (Chase-Lev, futex wake, lazy bi
 ### The benchmark-only methods
 
 A production build offers one configuration.
-The other methods exist to be measured (`jobs_bench`, [BENCHMARKS.md](BENCHMARKS.md)) and to test that every method gives the same results.
+The other methods exist to be measured (`jobs_bench`, [BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md)) and to test that every method gives the same results.
 They are enumerators that exist only when `JOBS_ENABLE_VARIANTS` is 1: `SPIN_LOCKED_DEQUE`, `SHARED_RING_BUFFER`, `CONDITION_VARIABLE`, `ONE_JOB_PER_CHUNK`, `ONE_JOB_PER_CHUNK_BATCHED` and `SUSPEND_FIBER`.
 
 - CMake option `ENGINE_JOBS_ENABLE_VARIANTS` sets the macro for `engine::jobs` and everything that links it.
@@ -64,7 +64,7 @@ They are enumerators that exist only when `JOBS_ENABLE_VARIANTS` is 1: `SPIN_LOC
 - Only the values are gated, never the fields: `JobSystemDesc`, `JobPolicy` and `JobSystem` have one layout on every target, so there is no ODR difference between a library and a caller built either way.
   The enumerators keep their numbers (`SPIN_LOCKED_DEQUE` is 0, `CHASE_LEV_DEQUE` is 1, ...) in both builds.
 - A value the build does not have (a cast integer, a policy made elsewhere) runs as the production method, and its name prints as `unknown`; `ParseJobPolicy` rejects the names of absent methods.
-- The code that serves the absent methods is still compiled but unreachable (`UsesSharedRing` and its siblings in [JobSystem.cpp](JobSystem.cpp) answer false), so the queue, ring and fiber rows keep one layout.
+- The code that serves the absent methods is still compiled but unreachable (`UsesSharedRing` and its siblings in [JobSystem.cpp](../../Engine/Jobs/JobSystem.cpp) answer false), so the queue, ring and fiber rows keep one layout.
 
 ## All usages
 
@@ -209,11 +209,11 @@ Pick it from the time a chunk takes, not from a count.
   One job per chunk means `ONE_JOB_PER_CHUNK` or `ONE_JOB_PER_CHUNK_BATCHED`.
 - A minimumItemsPerJob so large that there are fewer chunks than threads limits the parallelism.
 
-The measurements behind these are in [BENCHMARKS.md](BENCHMARKS.md), "Minimum items per job". To see how long your jobs really take, use the zone summary under "Profiling".
+The measurements behind these are in [BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md), "Minimum items per job". To see how long your jobs really take, use the zone summary under "Profiling".
 
 ## Profiling
 
-Every job is a profiler zone named after its `name` argument (see [Engine/Profile](../Profile/README.md)).
+Every job is a profiler zone named after its `name` argument (see [Engine/Profile](Profile.md)).
 The zone is on the thread that ran the job, and blocking jobs record one too.
 In Tracy it shows while Tracy runs and a viewer is connected; in the zone statistics while they collect (`profile::BeginZoneStatistics`).
 Worker threads are named "Job worker N" and blocking-lane threads "Job blocking N", in the debugger and in Tracy.
@@ -237,7 +237,7 @@ Compare a median against "Choosing a minimumItemsPerJob" to see whether a system
 |---|---|---|
 | `std::function` per job | fixed 64-byte `Job` record with a type-erased function pointer | no heap allocation per job |
 | `shared_ptr<JobCounter>` per group | caller-owned `Counter` | no allocation, no atomic refcount traffic, lifetime is explicit |
-| mutex-protected `std::deque` | lock-free Chase-Lev deque (the spin-locked ring is a benchmark-only variant) | numbers in [BENCHMARKS.md](BENCHMARKS.md) |
+| mutex-protected `std::deque` | lock-free Chase-Lev deque (the spin-locked ring is a benchmark-only variant) | numbers in [BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md) |
 | thieves probe `self+1, self+2, ...` | random start victim per thread (`m_StealSeed`) | idle threads do not all probe the same neighbour |
 | one global `queued_` atomic | per-queue size + a sleeper count, fenced | no shared counter touched on every push and pop |
 | a thread-local index shared by all systems | index valid only for the system that set it | a worker of system A that uses system B no longer corrupts its identity |
@@ -246,7 +246,7 @@ Compare a median against "Choosing a minimumItemsPerJob" to see whether a system
 ## Measurements
 
 The table below is the original spin-locked design, measured on 2026-11-01.
-Every variant, measured again side by side with it, is in [BENCHMARKS.md](BENCHMARKS.md).
+Every variant, measured again side by side with it, is in [BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md).
 
 Windows 11, 28 logical cores, MSVC 19.44 Release (`/O2`), best of 5, 2026-11-01, `jobs_bench <workers> spin condvar eager`.
 `ENGINE_JOBS_MUTEX_QUEUES=ON` builds the mutex variant of the same code.
@@ -269,7 +269,7 @@ Measured 2026-11-01 on the same machine, an Intel Core i7-14700KF.
 linux-gcc 13.3 ran in WSL2 Ubuntu with 12 vCPUs.
 All runs are Release with 8 workers.
 The PC was not reserved for these runs, which adds noise of about 10 to 20 percent on the Windows numbers.
-[JobsBurstBench.cpp](Bench/JobsBurstBench.cpp) (`engine_jobs_burst_bench [workers] [rounds]`) runs rounds.
+[JobsBurstBench.cpp](../../Engine/Jobs/Bench/JobsBurstBench.cpp) (`engine_jobs_burst_bench [workers] [rounds]`) runs rounds.
 One round is "submit N tiny jobs (about 20 ns each), `Wait`".
 Between rounds the submitter idles for a gap.
 With a 1 ms gap every worker is asleep.
@@ -319,7 +319,7 @@ Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2
 
 ## Fiber wait (`JobWaitType::SUSPEND_FIBER`)
 
-Benchmark set only (`ENGINE_JOBS_ENABLE_VARIANTS`), never the default: on the measured suite it is slower than helping (numbers and verdict in [BENCHMARKS.md](BENCHMARKS.md), "Fiber wait").
+Benchmark set only (`ENGINE_JOBS_ENABLE_VARIANTS`), never the default: on the measured suite it is slower than helping (numbers and verdict in [BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md), "Fiber wait").
 The benefit is bounded stack use.
 With `HELP`, a job that waits runs the next job on top of its own frame.
 So a wait inside a wait inside a wait nests stacks.
@@ -346,7 +346,7 @@ With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues 
   Count the jobs of such a counter in the same job system as the wait.
 - A background job that parks gives its place under `m_BackgroundWorkerLimit` back until it resumes.
   Without that, parked jobs could hold every place while the counter they wait on gets a background job.
-- Backends ([Fiber.h](Fiber.h)):
+- Backends ([Fiber.h](../../Engine/Jobs/Fiber.h)):
   - Windows fibers.
   - A hand-written switch for x86-64 and AArch64 on Linux, Android and HarmonyOS. It saves only the registers a function call must preserve.
   - glibc `ucontext` on other Linux architectures.
@@ -381,8 +381,8 @@ The isolation region was folded into `t_ThreadSlot` because a second thread-loca
 ## Per-thread records
 
 `JobQueue`, `JobThreadStats`, `FiberThread` and `RingCell` are aligned to `CACHE_LINE_BYTES` (64 bytes).
-A `static_assert` in [JobSystem.cpp](JobSystem.cpp) keeps the first three whole lines, so two threads never write to one line.
-A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](BENCHMARKS.md), "Per-thread records").
+A `static_assert` in [JobSystem.cpp](../../Engine/Jobs/JobSystem.cpp) keeps the first three whole lines, so two threads never write to one line.
+A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md), "Per-thread records").
 
 ## Memory
 
@@ -398,9 +398,9 @@ Its thread-local slot then keeps the destroyed system's id, so it finds its inde
 ## Extending
 
 - A new parallel helper: build it on `ParallelFor` which already provides waiting, zone names and inline mode (for example `ParallelForEach` over a `std::vector`).
-- A different queue: change `JobQueue` in [JobSystemTypes.h](JobSystemTypes.h), and `PushJobs`, `SubmitJob`, `TryPopOwnJob`, `TryPopJob`, `IsQueueEmpty` and the row allocation in `CreateJobSystem` in [JobSystem.cpp](JobSystem.cpp).
+- A different queue: change `JobQueue` in [JobSystemTypes.h](../../Engine/Jobs/JobSystemTypes.h), and `PushJobs`, `SubmitJob`, `TryPopOwnJob`, `TryPopJob`, `IsQueueEmpty` and the row allocation in `CreateJobSystem` in [JobSystem.cpp](../../Engine/Jobs/JobSystem.cpp).
   The public vocabulary stays.
-- A new method or policy field: add the enumerator behind `JOBS_ENABLE_VARIANTS` (a method that is not the measured best), add its row to the name tables at the end of [JobSystem.cpp](JobSystem.cpp), and add it to the lists at the top of the variant section in [JobsTests.cpp](Tests/JobsTests.cpp) so every loop covers it.
+- A new method or policy field: add the enumerator behind `JOBS_ENABLE_VARIANTS` (a method that is not the measured best), add its row to the name tables at the end of [JobSystem.cpp](../../Engine/Jobs/JobSystem.cpp), and add it to the lists at the top of the variant section in [JobsTests.cpp](../../Engine/Jobs/Tests/JobsTests.cpp) so every loop covers it.
 - Job dependencies: submit the dependent job from the first job's last line.
   Or build the dependency order with `engine::graph` and submit the jobs in that order.
 
@@ -408,13 +408,13 @@ Its thread-local slot then keeps the destroyed system's id, so it finds its inde
 
 - With `JobWaitType::HELP` (the default), `Wait` can nest as deep as the work nests: a job waiting inside a job waiting inside ...
   This is fine for engine workloads.
-  `JobWaitType::SUSPEND_FIBER` bounds it, at the cost measured in [BENCHMARKS.md](BENCHMARKS.md).
+  `JobWaitType::SUSPEND_FIBER` bounds it, at the cost measured in [BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md).
 - Destroying the system drops jobs still queued: wait on your counters first.
 - Inside an `IsolationScope`, a push onto a full ring still runs the job on the submitter: only that thread may take a job of its region.
 - A full blocking or background queue still runs the job on the caller.
 - A thread in `Wait` runs other jobs, spins and yields; it never sleeps, so a long wait with nothing to run keeps a core busy.
 - Planned, not built: a wait that sleeps after spinning, jobs that start after another job finishes, and a queue for work that must run on the main thread.
 - `JobQueueType::SHARED_RING_BUFFER` cannot run jobs that submit and wait, as in recursive fork-join.
-  Help-while-wait takes the oldest job, so the stack grows with the number of queued jobs ([BENCHMARKS.md](BENCHMARKS.md), "Known limits").
+  Help-while-wait takes the oldest job, so the stack grows with the number of queued jobs ([BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md), "Known limits").
 - Zone names are string literals.
   Only the pointer is stored.

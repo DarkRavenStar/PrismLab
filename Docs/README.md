@@ -27,25 +27,24 @@ Start with the task you have; each page links on to the detail.
 
 ## Module documentation
 
-Each engine module and library has its own README with its usages, and the measured ones a BENCHMARKS page.
+Each engine module and library has its documentation in `Docs/Modules/`, and the measured ones link to their `BENCHMARKS.md` page.
 
-| Module | README | Benchmarks |
+| Module | Documentation | Benchmarks |
 |---|---|---|
-| engine overview | [Engine/README.md](../Engine/README.md) | |
-| `Engine/Core` | [README](../Engine/Core/README.md) | [BENCHMARKS](../Engine/Core/BENCHMARKS.md) |
-| `Engine/Platform` | [README](../Engine/Platform/README.md) | |
-| `Engine/Profile` | [README](../Engine/Profile/README.md) | |
-| `Engine/Jobs` | [README](../Engine/Jobs/README.md) | [BENCHMARKS](../Engine/Jobs/BENCHMARKS.md) |
-| `Engine/Reflect` | [README](../Engine/Reflect/README.md) | |
-| `Engine/Undo` | [README](../Engine/Undo/README.md) | |
-| `Engine/Compress` | [README](../Engine/Compress/README.md) | |
-| `Engine/Graph` | [README](../Engine/Graph/README.md) | |
-| `Engine/Ui` | [README](../Engine/Ui/README.md) | |
-| `Engine/Test` | [README](../Engine/Test/README.md) | |
-| `Source/Material` | [README](../Source/Material/README.md) | [BENCHMARKS](../Source/Material/BENCHMARKS.md) |
+| engine overview | [Engine.md](Modules/Engine.md) | |
+| `Engine/Core` | [Core.md](Modules/Core.md) | [BENCHMARKS](../Engine/Core/BENCHMARKS.md) |
+| `Engine/Platform` | [Platform.md](Modules/Platform.md) | |
+| `Engine/Profile` | [Profile.md](Modules/Profile.md) | |
+| `Engine/Jobs` | [Jobs.md](Modules/Jobs.md) | [BENCHMARKS](../Engine/Jobs/BENCHMARKS.md) |
+| `Engine/Reflect` | [Reflect.md](Modules/Reflect.md) | |
+| `Engine/Undo` | [Undo.md](Modules/Undo.md) | |
+| `Engine/Compress` | [Compress.md](Modules/Compress.md) | |
+| `Engine/Graph` | [Graph.md](Modules/Graph.md) | |
+| `Engine/Ui` | [Ui.md](Modules/Ui.md) | |
+| `Engine/Test` | [Test.md](Modules/Test.md) | |
+| `Source/Material` | [Material.md](Modules/Material.md) | [BENCHMARKS](../Source/Material/BENCHMARKS.md) |
 | `Source/Render` | [README](../Source/Render/README.md) | [BENCHMARKS](../Source/Render/BENCHMARKS.md) |
-| `Source/Scene` | [README](../Source/Scene/README.md) | [BENCHMARKS](../Source/Scene/BENCHMARKS.md) |
-| `Tools/Metagen` | [README](../tools/metagen/README.md) | [BENCHMARKS](../tools/metagen/BENCHMARKS.md) |
-| `Tools/CodeFormat` | [README](../tools/CodeFormat/formatter/README.md) | [BENCHMARKS](../tools/CodeFormat/formatter/BENCHMARKS.md) |
-| `Tools/CodeFormat/vscode` | [README](../tools/CodeFormat/vscode/README.md) | |
-| `Platform/Android` | [README](../platform/android/README.md) | |
+| `Source/Scene` | [Scene.md](Modules/Scene.md) | [BENCHMARKS](../Source/Scene/BENCHMARKS.md) |
+| `Tools/Metagen` | [README](../Tools/Metagen/README.md) | [BENCHMARKS](../Tools/Metagen/BENCHMARKS.md) |
+| `Tools/CodeFormat` | [README](../Tools/CodeFormat/Formatter/README.md) | [BENCHMARKS](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
+| `Platform/Android` | [Android.md](Modules/Android.md) | |

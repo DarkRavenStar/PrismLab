@@ -91,14 +91,14 @@ They can reach as far as half the field range (`ui::MaxStyleReachEm`).
 ### Tooltips
 
 Rest the pointer on a control of the editor to read what it does, with its range and its keyboard shortcut.
-In code, call `ui::ItemTooltip("...")` ([Tooltip.h](Tooltip.h)) right after the widget; it also covers disabled items.
+In code, call `ui::ItemTooltip("...")` ([Tooltip.h](../../Engine/Ui/Tooltip.h)) right after the widget; it also covers disabled items.
 A reflected field shown by the inspector gets its text from `META_PROPERTY(tooltip = "...")`.
 `View > Tooltips` in the editor turns them all off (`ui::SetTooltipsShown`); the choice is saved with the user settings.
 
 ### Dragging numbers
 
 Holding Shift makes every number drag ten times finer: on the node cards, in the inspector and in colour pickers.
-Wrap a Dear ImGui drag or colour widget in `ui::BeginValueDragWidget` / `ui::EndValueDragWidget` ([ValueDrag.h](ValueDrag.h)) and give it `ui::ValueDragTooltip`, which names the key.
+Wrap a Dear ImGui drag or colour widget in `ui::BeginValueDragWidget` / `ui::EndValueDragWidget` ([ValueDrag.h](../../Engine/Ui/ValueDrag.h)) and give it `ui::ValueDragTooltip`, which names the key.
 Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are unchanged.
 
 ### Tests
@@ -122,7 +122,7 @@ Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are uncha
 - [FreeType](../../thirdparty/freetype): FTL. It provides glyph outlines and metrics, and is the default source.
 - [stb_truetype](../../thirdparty/stb_truetype): public domain or MIT. It does the same job and is kept beside FreeType.
 
-See [ThirdParty/ENGINE_UI.md](../../thirdparty/ENGINE_UI.md).
+See [ThirdParty/ENGINE_UI.md](../../ThirdParty/ENGINE_UI.md).
 
 Outline sources: `FontSettings::m_OutlineBackend` picks `FREETYPE` (default) or `STB_TRUETYPE`.
 Both give the same atlas for TrueType fonts (test `FreeTypeAndStbGiveTheSameAtlas`):

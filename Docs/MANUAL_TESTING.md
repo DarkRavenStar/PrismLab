@@ -370,7 +370,7 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
    Any edit or undo brings the `*` back.
 7. In the debugger (Visual Studio or VS Code with `cppvsdbg`), watch `workspace.m_Document` and expand `m_Graph.m_History`.
    `[steps]` and `[changes]` list the rows with labels and typed values ([Engine/Undo/undo.natvis](../Engine/Undo/undo.natvis)).
-   For GDB, see [Engine/Undo/README.md](../Engine/Undo/README.md).
+   For GDB, see [Engine/Undo/README.md](Modules/Undo.md).
 
 ## File shortcuts
 

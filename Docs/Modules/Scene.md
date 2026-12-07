@@ -12,17 +12,17 @@ It holds:
 Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs`, `engine::reflect` and `engine::platform`.
 It is host-free, so it builds with every preset.
 The Android and OpenHarmony presets set `PRISMLAB_BUILD_TESTS=OFF`, so they build no tests.
-The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../Editor/OutlinerPanel.h)) is the user interface on top of it.
+The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor/OutlinerPanel.h)) is the user interface on top of it.
 
 | File | What |
 |---|---|
-| [Transform.h](Transform.h) | `LocalTransformComponent` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine` |
-| [Scene.h](Scene.h) / [Scene.cpp](Scene.cpp) | `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks |
-| [SceneHistory.h](SceneHistory.h) / [SceneHistory.cpp](SceneHistory.cpp) | undo / redo of rename, reparent, local transform, visibility on the undo tree (`SCENE_CHANGES`); groups |
-| [ModelScene.h](ModelScene.h) / [ModelScene.cpp](ModelScene.cpp) | fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer |
-| [SceneJson.h](SceneJson.h) / [SceneJson.cpp](SceneJson.cpp) | save and load through reflection |
-| [Tests/SceneTests.cpp](Tests/SceneTests.cpp) | `prismlab_scene_tests` (CTest) |
-| [Bench/SceneBench.cpp](Bench/SceneBench.cpp) | `prismlab_scene_propagation_bench` (not a CTest entry); numbers in [BENCHMARKS.md](BENCHMARKS.md) |
+| [Transform.h](../../Source/Scene/Transform.h) | `LocalTransformComponent` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine` |
+| [Scene.h](../../Source/Scene/Scene.h) / [Scene.cpp](../../Source/Scene/Scene.cpp) | `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks |
+| [SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp) | undo / redo of rename, reparent, local transform, visibility on the undo tree (`SCENE_CHANGES`); groups |
+| [ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp) | fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer |
+| [SceneJson.h](../../Source/Scene/SceneJson.h) / [SceneJson.cpp](../../Source/Scene/SceneJson.cpp) | save and load through reflection |
+| [Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp) | `prismlab_scene_tests` (CTest) |
+| [Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp) | `prismlab_scene_propagation_bench` (not a CTest entry); numbers in [BENCHMARKS.md](../../Source/Scene/BENCHMARKS.md) |
 
 ## How the data is laid out
 
@@ -86,7 +86,7 @@ There are two ways from the scene to the renderer, and the editor uses the secon
 - `ExtractToInstances` adds, moves and removes rows of a `render::InstanceTable`.
   Only tests call it.
 - `ExportInstanceWorlds` writes one world matrix and one visibility flag per model instance, and `render::ViewerSetInstanceTransforms` hands them to the model viewer.
-  The editor does this when the scene's transform version changes ([../Editor/ModelViewerGpu.cpp](../Editor/ModelViewerGpu.cpp)).
+  The editor does this when the scene's transform version changes ([../Editor/ModelViewerGpu.cpp](../../Source/Editor/ModelViewerGpu.cpp)).
 
 ```cpp
 #include <Scene/ModelScene.h>
@@ -125,10 +125,10 @@ scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFi
   - Permute it in `FlushStructure` (`PermuteColumn`).
   - Clear it in `ClearScene`.
   - Size-check it in `CheckSavedColumns`.
-  - Move it in `SceneFromJson` ([SceneJson.cpp](SceneJson.cpp)).
-- A new per-row value the propagation job should compute: add it to `SceneRuntime` and to `PropagateColumns`/`PropagateRows` in [Scene.cpp](Scene.cpp).
+  - Move it in `SceneFromJson` ([SceneJson.cpp](../../Source/Scene/SceneJson.cpp)).
+- A new per-row value the propagation job should compute: add it to `SceneRuntime` and to `PropagateColumns`/`PropagateRows` in [Scene.cpp](../../Source/Scene/Scene.cpp).
   Rows of one level are independent, so a row may read its parent's row and write only its own.
-- A new undoable edit: a `SceneChangeOp` value (and its name in `SCENE_OP_NAMES`), a case in `ApplySceneChange` and an `Edit...` function in [SceneHistory.cpp](SceneHistory.cpp).
+- A new undoable edit: a `SceneChangeOp` value (and its name in `SCENE_OP_NAMES`), a case in `ApplySceneChange` and an `Edit...` function in [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp).
 
 ## Run it by hand
 
@@ -137,4 +137,4 @@ python -I Tools\check.py --compilers msvc          # builds and runs prismlab_sc
 python -I Tools\toolchains.py run msvc -- build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --repeat 7
 ```
 
-The editor side is in [Docs/MANUAL_TESTING.md](../../docs/MANUAL_TESTING.md) ("Outliner").
+The editor side is in [Docs/MANUAL_TESTING.md](../MANUAL_TESTING.md) ("Outliner").

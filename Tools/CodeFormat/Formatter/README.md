@@ -4,7 +4,7 @@ A small, fast formatter for what `clang-format` cannot do.
 It lexes C++ into structure-of-arrays tokens (kind, offset, length, line).
 It annotates brackets once, lets each pass append edits, and applies all edits in one emit pass.
 It serves the style rules in `Docs/Style/README.md`, such as `(` placement and trailing commas.
-The clang-format half is in [../style/README.md](../style/README.md).
+The clang-format half is in [../../Style/README.md](../../Style/README.md).
 
 ## Passes (v1)
 
@@ -136,7 +136,7 @@ Each file uses the nearest `.codeformat` at or above its own folder, or the one 
 `--stdin` looks above `--assume-filename`, and `--server` above the folder it is started in.
 `--no-config` ignores it.
 It is a small YAML subset: `#` comments, `Key: scalar`, one nested key level, and flow lists.
-The rules are written one per key beside `.clang-format`; see [../templates/.codeformat](../templates/.codeformat).
+The rules are written one per key beside `.clang-format`; see [../templates/.codeformat](../Templates/.codeformat).
 `ParenOwnLine` is `Calls`, `CallsAndDeclarations`, or `Off`; `ExpandInitializer` holds `MinFields` and `MatrixSize`, and giving either switches the pass on; `Enabled: false` in that section switches it off whichever line comes first.
 A key the file leaves out keeps its default: `ParenOwnLine` and `TrailingComma` stay on, every other pass stays off (the old form is the other way round: a pass missing from `passes =` is off).
 The reader is strict: an unknown key, a repeated key, a bad value or a tab in the indentation stops the run with exit code 2 and the line number; a UTF-8 byte order mark at the start is ignored.

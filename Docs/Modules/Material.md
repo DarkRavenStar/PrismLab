@@ -13,7 +13,7 @@ engine::graph Graph + SocketDefaults --Lower--> Ir (SSA, SOA) --Optimize (fold, 
 
 ## Node catalogue (data)
 
-[Nodes/material_nodes.meta](Nodes/material_nodes.meta): 34 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
+[Nodes/material_nodes.meta](../../Source/Material/Nodes/material_nodes.meta): 34 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
 - `material::RegisterNodeRecords(registry)` adds the records.
 - `material::BuildNodeCatalog(registry, catalogue, &errors)` turns them into SOA rows. Each bad record gives one error line.
 - `material::FindNodeType(catalogue, "MixColor")` gives the row, which is the graph node's `m_Type`.
@@ -29,7 +29,7 @@ Types:
 - OpenPbrSurface, with the inputs base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal and geometry_opacity.
 - MaterialOutput.
 
-A new node that lowers to existing ops is one record. A new op touches [Ir.h](Ir.h), [Ir.cpp](Ir.cpp) (its name), the shape check in [NodeCatalog.cpp](NodeCatalog.cpp), `ValidateIr` and `EvaluateOp` ([Compiler.cpp](Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HlslBackend.cpp](HlslBackend.cpp).
+A new node that lowers to existing ops is one record. A new op touches [Ir.h](../../Source/Material/Ir.h), [Ir.cpp](../../Source/Material/Ir.cpp) (its name), the shape check in [NodeCatalog.cpp](../../Source/Material/NodeCatalog.cpp), `ValidateIr` and `EvaluateOp` ([Compiler.cpp](../../Source/Material/Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HlslBackend.cpp](../../Source/Material/HlslBackend.cpp).
 
 ## Building a material graph
 
@@ -105,7 +105,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
   The expected call is `SDL_PushGPUFragmentUniformData(cmd, 0, params, size)`.
 - The renderer can include the text without the swatch entry (`EmitHlsl(ir, { .m_HasSwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
 - Textures: each material has four Texture2D + sampler pairs in fragment set 2.
-  The renderer's layout is in [../Render/MaterialProgram.h](../Render/MaterialProgram.h).
+  The renderer's layout is in [../Render/MaterialProgram.h](../../Source/Render/MaterialProgram.h).
   `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE`, with `m_Immediate` = slot and one f2 argument. It is emitted as `prism_texture(slot, uv).xyz`.
   Its `slot` input (0..3, clamped) is read at compile time: never a parameter, a link is `NOT_CONSTANT`, infinity or NaN is `NON_FINITE_CONSTANT`, changing it changes the text and recompiles.
   The slots are `Texture2D g_Texture0..3 : register(t0..t3, space2)` with `SamplerState g_Sampler0..3 : register(s0..s3, space2)` (combined image samplers in SPIR-V).
@@ -138,11 +138,11 @@ material::ShaderServiceDestroy(service);
   Without a cache folder, Linux and Android make a new private folder (`mkdtemp`, mode 0700) under the user's cache folder for DXC's temporary files and remove it at destroy.
   The cache is in memory plus `<m_CacheDirectory>/<hash>.dxil|.spv`. A hit completes inside `SubmitShader`.
 - DXC compiles in this process by default.
-  `dxcompiler` is loaded once, with one `IDxcCompiler3` per compiling thread ([DxcInProcess.h](DxcInProcess.h)).
+  `dxcompiler` is loaded once, with one `IDxcCompiler3` per compiling thread ([DxcInProcess.h](../../Source/Material/DxcInProcess.h)).
   `ShaderServiceDesc::m_UseInProcessCompiler = false` uses the dxc child process instead.
   So does a build without the DXC API header, such as Linux, Android and builds with no Vulkan SDK.
-  Measurements are in [BENCHMARKS.md](BENCHMARKS.md).
-- `material::FindDxc()` looks in `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`. No install folder is searched (the Vulkan SDK installer sets `VULKAN_SDK`; [BUILDING.md](../../docs/BUILDING.md) lists every variable).
+  Measurements are in [BENCHMARKS.md](../../Source/Material/BENCHMARKS.md).
+- `material::FindDxc()` looks in `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`. No install folder is searched (the Vulkan SDK installer sets `VULKAN_SDK`; [BUILDING.md](../BUILDING.md) lists every variable).
 - `material::FindDxilFolder()` finds the Windows SDK folder with `dxil.dll` (`$PRISMLAB_DXIL_DIR`, `$WindowsSdkDir`, the registry, Program Files).
   The application passes it in `ShaderServiceDesc::m_DxilFolder`; the in-process compiler loads that `dxil.dll` by path and the dxc child process gets it in front of `PATH` in its own environment block.
   The `PATH` of the editor process is never changed.
@@ -155,14 +155,14 @@ material::ShaderServiceDestroy(service);
 
 ## MaterialX (.mtlx) import and export
 
-[MaterialX.h](MaterialX.h) reads and writes MaterialX 1.39 documents.
+[MaterialX.h](../../Source/Material/MaterialX.h) reads and writes MaterialX 1.39 documents.
 The file format itself is handled by the official MaterialX library (MaterialXCore and MaterialXFormat 1.39.5, vendored in `ThirdParty/materialx`); the node mapping is ours.
 
-- [MaterialXDocument.h](MaterialXDocument.h) is the only place that calls the library.
+- [MaterialXDocument.h](../../Source/Material/MaterialXDocument.h) is the only place that calls the library.
   The library parses the XML (with the pugixml it carries), upgrades older MaterialX versions to 1.39, validates the document and writes the text.
   It reports errors by throwing; `MaterialXDocument.cpp` catches every exception and turns it into an ERROR line, so the rest of the material code stays exception-free.
   What comes out is a plain table: one `mtlx::Element` row per XML element (category, name, attributes, child indices), parents before children, readable in the debugger as it is.
-- [MaterialXExport.cpp](MaterialXExport.cpp) and [MaterialXImport.cpp](MaterialXImport.cpp) map nodes between that table and `MaterialDescription`. They never see a library type.
+- [MaterialXExport.cpp](../../Source/Material/MaterialXExport.cpp) and [MaterialXImport.cpp](../../Source/Material/MaterialXImport.cpp) map nodes between that table and `MaterialDescription`. They never see a library type.
 
 ```
  .mtlx text --ReadDocument--> MaterialX library --copy--> mtlx::Document table --ImportMaterialX--> MaterialDescription
@@ -203,7 +203,7 @@ The round-trip tests use it.
 ### Node mapping
 
 The mapping is data in the node records, read through the reflected catalogue. It is not a table in C++.
-Each `@node` in [Nodes/material_nodes.meta](Nodes/material_nodes.meta) carries these entries:
+Each `@node` in [Nodes/material_nodes.meta](../../Source/Material/Nodes/material_nodes.meta) carries these entries:
 
 - `mtlx`: the MaterialX category.
 - `mtlx_type`.
@@ -269,15 +269,15 @@ A new form needs a case in the writer and the reader.
   The colour order of `checkerboard` and the direction of `viewdirection` follow MaterialX's own node definitions (`stdlib_ng.mtlx`, `nprlib`).
   One point is assumed and not checked against them: `convert` from float to vector2.
 
-Command line ([../Cli/main.cpp](../Cli/main.cpp)):
+Command line ([../Cli/main.cpp](../../Source/Cli/main.cpp)):
 
 - `prismlab_cli --import-mtlx in.mtlx [--material name] [--export-mtlx out.mtlx] [--hlsl out.hlsl]`
 - `prismlab_cli --export-mtlx out.mtlx [--sample copper]`
 
-Editor: File > Import MaterialX... / Export MaterialX... ([../Editor/MaterialXFile.h](../Editor/MaterialXFile.h)).
+Editor: File > Import MaterialX... / Export MaterialX... ([../Editor/MaterialXFile.h](../../Source/Editor/MaterialXFile.h)).
 `MaterialDocument::Describe` and `MakeMaterialDocument` bridge the editor document and the description.
 
-## Work on the job system ([CompileSystem.h](CompileSystem.h), [ShaderService.h](ShaderService.h))
+## Work on the job system ([CompileSystem.h](../../Source/Material/CompileSystem.h), [ShaderService.h](../../Source/Material/ShaderService.h))
 
 `material::CompileMaterials(context, catalogue, requests, results)` lowers, optimises and emits HLSL for several graphs, one job per material, on the job system in `MaterialContext`.
 `material::InterpretImage(context, ir, parameters, width, height, valueIds, colors)` evaluates a material over an image, one job per row.
@@ -290,10 +290,10 @@ The service starts no thread of its own.
 
 ## Tests and benchmark
 
-- `prismlab_material_tests` ([Tests/MaterialTests.cpp](Tests/MaterialTests.cpp), [Tests/MaterialXTests.cpp](Tests/MaterialXTests.cpp)) covers:
+- `prismlab_material_tests` ([Tests/MaterialTests.cpp](../../Source/Material/Tests/MaterialTests.cpp), [Tests/MaterialXTests.cpp](../../Source/Material/Tests/MaterialXTests.cpp)) covers:
   - MaterialX round trips of the graph fixtures.
-  - The exporter against [Tests/Golden/copper.mtlx](Tests/Golden/copper.mtlx).
-  - The importer against the hand-written files in [Tests/Mtlx](Tests/Mtlx), and against malformed and truncated input.
+  - The exporter against [Tests/Golden/copper.mtlx](../../Source/Material/Tests/Golden/copper.mtlx).
+  - The importer against the hand-written files in [Tests/Mtlx](../../Source/Material/Tests/Mtlx), and against malformed and truncated input.
   - The library boundary: escaping, malformed text, a foreign root, a tree deeper than the library allows, `xi:include` and duplicate names, a 1.38 file upgraded.
   - Every dropped input, output name, texture slot and duplicate name is reported, and what is kept round-trips without warnings.
   - The catalogue built from the records, and bad records.
@@ -303,11 +303,11 @@ The service starts no thread of its own.
   - Parameter edit without recompile, and source mapping.
   - Malformed graphs: no output, two outputs, unlinked surface input, unknown kind, wrong sockets, type mismatch and cycle.
   - Textures: the sampler by hand, slot 2 bound alone, empty slots white, the slot clamped and never a parameter, and a linked or non-finite slot rejected.
-  - Golden IR and HLSL in [Tests/Golden](Tests/Golden). `MATERIAL_UPDATE_GOLDEN=1` rewrites them. Review the diff.
+  - Golden IR and HLSL in [Tests/Golden](../../Source/Material/Tests/Golden). `MATERIAL_UPDATE_GOLDEN=1` rewrites them. Review the diff.
   - DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, and a cache key that names the compile path and the DXIL signer.
   - A burst of six superseding edits, and a textured material with its own declarations.
   - The DXC tests are skipped with a message when DXC is not found, for example in WSL.
-- `prismlab_material_bench` ([Bench/MaterialBench.cpp](Bench/MaterialBench.cpp)), Release, MSVC 19.40, 2026-11-01:
+- `prismlab_material_bench` ([Bench/MaterialBench.cpp](../../Source/Material/Bench/MaterialBench.cpp)), Release, MSVC 19.40, 2026-11-01:
 
 | Nodes | Lower | Optimize | HLSL | Total | Instructions | HLSL size |
 |---|---|---|---|---|---|---|
@@ -318,6 +318,6 @@ The service starts no thread of its own.
 DXC (Vulkan SDK 1.4.321.1) for the 200-node material: 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3.
 These 2026-11-01 times include the child process start.
 The benchmark's output line names the path it timed.
-The in-process path and its split of start-up from compile time are in [BENCHMARKS.md](BENCHMARKS.md).
+The in-process path and its split of start-up from compile time are in [BENCHMARKS.md](../../Source/Material/BENCHMARKS.md).
 The compiler front end is negligible next to DXC.
 The cache and the parameter slots are what keep editing interactive.

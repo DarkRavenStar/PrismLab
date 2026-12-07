@@ -65,7 +65,7 @@ flowchart TD
     reflect["3a reflect: type tables, attributes, JSON"]
     jobs["2 jobs: job system, blocking lane"]
     platform["0 platform: thread roles, trace markers, thermal, assets, virtual memory"]
-    profile["1 profile: zones, frames, plots"]
+    profile["0 profile: zones, frames, plots"]
     core["0 core: types, memory, handles, math"]
     metagen["metagen (build time)"]
 
@@ -295,7 +295,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 - **JSON documents and settings.** Documents, user settings and scene descriptions are written and read by `reflect::WriteJson` and `ReadJson`.
   Fields are matched by name, unknown fields are skipped and missing fields keep their default, so files survive added and removed fields.
   `Transient` fields are never written.
-- **Undo diffs.** An edit to a reflected field is recorded as one change in the undo tree ([Engine/Undo](../Engine/Undo/README.md)).
+- **Undo diffs.** An edit to a reflected field is recorded as one change in the undo tree ([Engine/Undo](Modules/Undo.md)).
   The change points at the field's type and field info, holds the field path, and the old and new bytes of that field.
   Applying or reverting it is a generic function over the type table.
   Node settings edits are therefore undoable without per-type command code, and an edit takes the memory of the field, not of the document.
@@ -318,7 +318,7 @@ Tagging a lower type is planned to put its generated table in a separate library
   One generic function sends the fields tagged for plotting as `PROFILE_PLOT` values each frame.
   A new tagged counter in `FrameStats` therefore appears in the trace without extra code.
 - Tracy is the profiler, compiled in by default (CMake `ENGINE_PROFILER=tracy`).
-  `--profile` starts it; connect the Tracy viewer to 127.0.0.1 ([Engine/Profile/README.md](../Engine/Profile/README.md)).
+  `--profile` starts it; connect the Tracy viewer to 127.0.0.1 ([Engine/Profile/README.md](Modules/Profile.md)).
   `--zone-summary <file>` writes a per-zone timing table at exit, with no viewer needed.
 - GPU timestamps exist only on the native Vulkan backend (the `DEVICE_TIER_TIMESTAMPS` tier in `Device.h`); SDL GPU has no timestamp queries.
   The frame graph reports the CPU time to record each pass, and on SDL GPU whole-frame GPU time is the time between submissions under a fixed workload.
@@ -465,7 +465,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 | Comment-tag syntax with compile-time checked designators | partial |
 | Generic inspector for all reflected types | partial: `ui::BuildInspectorRows` / `ui::DrawInspector` in `Engine/Ui` drive the node settings panel; the stats, model viewer and frame graph panels still draw their own widgets |
 | JSON documents and settings through reflection | partial: user settings (`editor::UserSettings`) load and save as versioned JSON; documents and the scene go through `reflect::WriteJson` / `ReadJson` (`DocumentFile.cpp`, `SceneJson.cpp`) |
-| Field-level undo through reflection | implemented in `Engine/Undo`, not called by the editor yet (node settings use `NodeFieldEdit.cpp`, scene edits `SceneHistory.cpp`): `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Engine/Undo](../Engine/Undo/README.md)) |
+| Field-level undo through reflection | implemented in `Engine/Undo`, not called by the editor yet (node settings use `NodeFieldEdit.cpp`, scene edits `SceneHistory.cpp`): `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Engine/Undo](Modules/Undo.md)) |
 | Command-line flags from reflected options | in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, old flags as aliases); `prismlab_cli` uses `reflect::ParseCommandLine` too (`--cli.import-mtlx` has a CTest) |
 | MaterialX import and export | partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code |
 | HLSL struct generation with layout checks | implemented: `GpuStructs.generated.hlsli` with `static_assert` layout checks |

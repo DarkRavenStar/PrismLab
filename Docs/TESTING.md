@@ -1,6 +1,6 @@
 # Testing PrismLab
 
-One script builds and tests everything: [Tools/check.py](../tools/check.py).
+One script builds and tests everything: [Tools/check.py](../Tools/check.py).
 Below it is CTest, which runs the unit tests, the GPU tests and the golden-image comparisons of each preset.
 This page explains both, how golden images are kept up to date, the sanitizer runs and the benchmarks.
 
@@ -33,7 +33,7 @@ For each selected preset it runs five steps:
 |---|---|
 | `configure` | `cmake --preset <preset>`; cross presets build a host `metagen` first |
 | `build` | `cmake --build --preset <preset>` |
-| `test` | `ctest --preset <preset> -j <up to 8> --timeout 600`; a preset run through WSL also fails when one of its programs leaves a crash dump in `%TEMP%/wsl-crashes`, which is then reported and deleted ([wsl_crash_dumps.py](../tools/wsl_crash_dumps.py)) |
+| `test` | `ctest --preset <preset> -j <up to 8> --timeout 600`; a preset run through WSL also fails when one of its programs leaves a crash dump in `%TEMP%/wsl-crashes`, which is then reported and deleted ([wsl_crash_dumps.py](../Tools/wsl_crash_dumps.py)) |
 | `smoke` | `prismlab_editor --smoke`, which must print `smoke ok: 3 frames`; cross presets instead check that the material library holds the generated node catalogue |
 | `manifest` | every Windows program has an embedded `asInvoker` manifest and no name Windows takes for an installer (`setup`, `install`, `update`, `patch`, `upgrade`) |
 
@@ -43,8 +43,8 @@ Then, once per run:
 
 | Step | What it does |
 |---|---|
-| `format` | `clang-format`, then [codeformat](../tools/CodeFormat/formatter/README.md), in check mode over `Engine`, `Source`, `tests`, `Tools/Metagen` and `Docs/Style` (the formatter's own sources in the `Tools/CodeFormat` submodule follow that repository's style and are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP when codeformat cannot be built (neither MSVC nor GCC), when it was built with GCC and `clang-format` is not on `PATH`, or with `--format-clang-only` and no `clang-format` |
-| `lint` | [check_layers.py](../tools/check_layers.py) (no link to a higher layer), [check_integration.py](../tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected), the selftests of `include_order.py`, `window_watch.py` and `wsl_crash_dumps.py`, `include_order.py --check`, and [check_doc_links.py](../tools/check_doc_links.py) (the links of the learning guides) |
+| `format` | `clang-format`, then [codeformat](../Tools/CodeFormat/Formatter/README.md), in check mode over `Engine`, `Source`, `tests`, `Tools/Metagen` and `Docs/Style` (the formatter's own sources in the `Tools/CodeFormat` submodule follow that repository's style and are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP when codeformat cannot be built (neither MSVC nor GCC), when it was built with GCC and `clang-format` is not on `PATH`, or with `--format-clang-only` and no `clang-format` |
+| `lint` | [check_layers.py](../Tools/check_layers.py) (no link to a higher layer), [check_integration.py](../Tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../Tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../Tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected), the selftests of `include_order.py`, `window_watch.py` and `wsl_crash_dumps.py`, `include_order.py --check`, and [check_doc_links.py](../Tools/check_doc_links.py) (the links of the learning guides) |
 | `tools` | the codeformat golden tests and `test_cli.py`, `Tools/Style/test_golden.py`, `toolchains.py selftest`, `check.py --selftest`, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present; a host with neither MSVC nor GCC to build codeformat skips its tests (and `test_golden.py` when `clang-format` is not on PATH), names them and runs the rest |
 | `spirv` | `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK |
 | `engine` | the engine built and tested on its own with MSVC (only when `msvc` is selected, not with `--fast`) |
@@ -72,7 +72,7 @@ The log of every step is in `build/check-logs/<preset>-<step>.log`; a failed ste
 
 Limits that protect the machine:
 
-- Every test runs under a 1 GB per-process commit cap on the Windows presets ([test_memory_cap.py](../tools/test_memory_cap.py) as the CTest launcher); a test that commits more fails and is named.
+- Every test runs under a 1 GB per-process commit cap on the Windows presets ([test_memory_cap.py](../Tools/test_memory_cap.py) as the CTest launcher); a test that commits more fails and is named.
 - Every step has a time limit; a step that runs over is ended with its process tree and fails.
 - GPU tests share one CTest resource lock, so only one of them holds a GPU device at a time.
 
@@ -119,7 +119,7 @@ Every engine module has a test program (`engine_<module>_tests`); PrismLab's own
 Three lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration` and `prismlab_check_reflected_types`.
 
 A test program can run on its own, which is the fastest way to step through one test.
-Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Engine/Test](../Engine/Test/README.md)): `-tc=<name>` runs one test case and `-ltc` lists them; the GPU test programs have their own `main` and take `--backend <name>`.
+Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Engine/Test](Modules/Test.md)): `-tc=<name>` runs one test case and `-ltc` lists them; the GPU test programs have their own `main` and take `--backend <name>`.
 `metagen_tests` and `codeformat_tests` (tools) are doctest programs too; `METAGEN_UPDATE_GOLDEN=1` makes the metagen golden tests rewrite their files, `CODEFORMAT_CORPUS` adds files to the codeformat incremental-lex check.
 
 ## GPU tests
@@ -165,7 +165,7 @@ python -I Tools/sanitize.py
 
 It builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` and runs `ctest -L "stress|fuzz"` in each.
 It is slow, so it is never part of `--compilers all`; `check.py --sanitizers` runs it as an extra step.
-The flags are in [Cmake/Sanitizers.cmake](../cmake/Sanitizers.cmake).
+The flags are in [Cmake/Sanitizers.cmake](../Cmake/Sanitizers.cmake).
 
 ## Benchmarks
 
@@ -186,8 +186,8 @@ build/msvc/bin/Release/jobs_bench.exe
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Source/Material/BENCHMARKS.md](../Source/Material/BENCHMARKS.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md) |
 | Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [Source/Render/README.md](../Source/Render/README.md) |
-| metagen | `metagen_bench` | [Tools/Metagen/BENCHMARKS.md](../tools/metagen/BENCHMARKS.md) |
-| codeformat | `codeformat_bench` | [Tools/CodeFormat/Formatter/BENCHMARKS.md](../tools/CodeFormat/formatter/BENCHMARKS.md) |
+| metagen | `metagen_bench` | [Tools/Metagen/BENCHMARKS.md](../Tools/Metagen/BENCHMARKS.md) |
+| codeformat | `codeformat_bench` | [Tools/CodeFormat/Formatter/BENCHMARKS.md](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
 
 How to read the result pages:
 

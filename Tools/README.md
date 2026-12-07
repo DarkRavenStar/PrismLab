@@ -4,9 +4,8 @@ Developer tools of the PrismLab repository.
 
 ## Programs
 
-- `metagen`: code generator for reflection and tables ([README](metagen/README.md)).
-- `codeformat`: C++ formatter and formatting server ([README](CodeFormat/formatter/README.md)).
-- `CodeFormat/vscode`: the formatter's VS Code extension, with designated-initializer helpers and formatting ([README](CodeFormat/vscode/README.md)).
+- `metagen`: code generator for reflection and tables ([README](Metagen/README.md)).
+- `codeformat`: C++ formatter and formatting server ([README](CodeFormat/Formatter/README.md)).
 - `style`: the coding standard the formatter follows.
 
 ## Scripts

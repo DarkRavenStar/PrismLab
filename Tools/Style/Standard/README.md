@@ -1,6 +1,6 @@
 # Layout rules of the coding standard
 
-[CodingStandard.h](../../../docs/style/CodingStandard.h) and [CodingStandard.cpp](../../../docs/style/CodingStandard.cpp) show the layout this configuration produces.
+[CodingStandard.h](../../../Docs/Style/CodingStandard.h) and [CodingStandard.cpp](../../../Docs/Style/CodingStandard.cpp) show the layout this configuration produces.
 This folder holds the formatter configuration that produces it: [.clang-format](.clang-format) and [.codeformat](.codeformat).
 The root `.clang-format` (a copy of [../.clang-format](../.clang-format)) is the current layout; this folder holds the older 4-space one.
 The files here differ from it in many options; some are listed below.
@@ -27,7 +27,7 @@ Both files share these settings:
 ## Layout that needs codeformat
 
 clang-format cannot produce these.
-The [codeformat](../../CodeFormat/formatter/README.md) keys in [.codeformat](.codeformat) switch on the passes that do.
+The [codeformat](../../CodeFormat/Formatter/README.md) keys in [.codeformat](.codeformat) switch on the passes that do.
 
 | Key | Layout | What clang-format does instead |
 |---|---|---|

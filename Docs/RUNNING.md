@@ -174,7 +174,7 @@ Exit code 0 is success, 1 a failed operation (the reason is on stderr), 2 a usag
 
 ## Profiling
 
-PrismLab records zones through the `PROFILE_*` macros of [Engine/Profile](../Engine/Profile/README.md).
+PrismLab records zones through the `PROFILE_*` macros of [Engine/Profile](Modules/Profile.md).
 
 - **Tracy.** Start the editor with `--profile`, then connect the Tracy profiler (or `tracy-capture`) to `127.0.0.1`.
   Every job shows as a zone named after the job.

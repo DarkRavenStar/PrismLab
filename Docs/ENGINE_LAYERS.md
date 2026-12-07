@@ -8,12 +8,11 @@ Every engine module is a CMake target `engine::<module>`, a folder `Engine/<Modu
 
 | Layer | Module | Page |
 |---|---|---|
-| 0 | [core](#core), [platform](#platform) | [Engine/Core](../Engine/Core/README.md), [Engine/Platform](../Engine/Platform/README.md) |
-| 1 | [profile](#profile) | [Engine/Profile](../Engine/Profile/README.md) |
-| 2 | [jobs](#jobs) | [Engine/Jobs](../Engine/Jobs/README.md) |
-| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Engine/Reflect](../Engine/Reflect/README.md), [Tools/Metagen](../tools/metagen/README.md), [Engine/Undo](../Engine/Undo/README.md), [Engine/Compress](../Engine/Compress/README.md) |
-| 4 | [graph](#graph), [ui](#ui) | [Engine/Graph](../Engine/Graph/README.md), [Engine/Ui](../Engine/Ui/README.md) |
-| 5 and 6 | [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene) | [Source/Render](../Source/Render/README.md), [Source/Material](../Source/Material/README.md), [Source/Scene](../Source/Scene/README.md) |
+| 0 | [core](#core), [platform](#platform), [profile](#profile) | [Core](Modules/Core.md), [Platform](Modules/Platform.md), [Profile](Modules/Profile.md) |
+| 2 | [jobs](#jobs) | [Engine/Jobs](Modules/Jobs.md) |
+| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Engine/Reflect](Modules/Reflect.md), [Tools/Metagen](../Tools/Metagen/README.md), [Engine/Undo](Modules/Undo.md), [Engine/Compress](Modules/Compress.md) |
+| 4 | [graph](#graph), [ui](#ui) | [Engine/Graph](Modules/Graph.md), [Engine/Ui](Modules/Ui.md) |
+| 5 and 6 | [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene) | [Source/Render](../Source/Render/README.md), [Source/Material](Modules/Material.md), [Source/Scene](Modules/Scene.md) |
 | 7 | [the applications](#the-applications) | [Source/Editor](../Source/Editor), [Source/Cli](../Source/Cli) |
 
 The rules every layer follows: data in public structs, behaviour in free functions, generational handles instead of pointers between systems, no exceptions in core code, explicit error values, and no globals: the application creates each service once and passes it down.
@@ -32,7 +31,7 @@ CORE_LOG_INFO("loaded %u meshes", meshCount);
 ```
 
 Allocators are values passed into every function that allocates, so a frame arena or a mimalloc heap can be swapped in without touching the callee.
-Read: [Engine/Core/README.md](../Engine/Core/README.md) (every container and allocator with an example), [Engine/Core/BENCHMARKS.md](../Engine/Core/BENCHMARKS.md).
+Read: [Engine/Core/README.md](Modules/Core.md) (every container and allocator with an example), [Engine/Core/BENCHMARKS.md](../Engine/Core/BENCHMARKS.md).
 
 ## platform
 
@@ -50,7 +49,7 @@ platform::DestroyPlatformContext(platformContext);
 ```
 
 Crash files from Linux, Android and HarmonyOS are turned into function names by `python -I Tools/symbolize_crash.py`.
-Read: [Engine/Platform/README.md](../Engine/Platform/README.md).
+Read: [Engine/Platform/README.md](Modules/Platform.md).
 
 ## profile
 
@@ -70,7 +69,7 @@ PROFILE_FRAME();
 
 `profile::ProfilerLifetime profiler(shouldStart);` starts Tracy; declare it before the job system so worker threads are named.
 Run the editor with `--profile` and connect Tracy, or with `--zone-summary FILE` for a table without Tracy ([RUNNING.md](RUNNING.md#profiling)).
-Read: [Engine/Profile/README.md](../Engine/Profile/README.md).
+Read: [Engine/Profile/README.md](Modules/Profile.md).
 
 ## jobs
 
@@ -89,7 +88,7 @@ jobs::ParallelFor(system, "Integrate", count, 512, [&](u32 begin, u32 end, u32 c
 
 One job system per application, created in `main` and passed down; every parallel loop in the code goes through it, and `Tools/check_integration.py` fails the check run when other code starts a thread of its own.
 Each job is a profiler zone named after the job.
-Read: [Engine/Jobs/README.md](../Engine/Jobs/README.md); the measurements behind every default: [Engine/Jobs/BENCHMARKS.md](../Engine/Jobs/BENCHMARKS.md).
+Read: [Engine/Jobs/README.md](Modules/Jobs.md); the measurements behind every default: [Engine/Jobs/BENCHMARKS.md](../Engine/Jobs/BENCHMARKS.md).
 
 ## reflect and metagen
 
@@ -126,7 +125,7 @@ reflect::WriteJson(text, &transform, *reflect::TypeOf<Transform>(registry));
 ```
 
 Cross builds run a `metagen` built for the build machine ([BUILDING.md](BUILDING.md#android)).
-Read: [Engine/Reflect/README.md](../Engine/Reflect/README.md) (every usage, JSON and binary formats), [Tools/Metagen/README.md](../tools/metagen/README.md) (tags, command line), [Tools/Metagen/HOW_IT_WORKS.md](../tools/metagen/HOW_IT_WORKS.md).
+Read: [Engine/Reflect/README.md](Modules/Reflect.md) (every usage, JSON and binary formats), [Tools/Metagen/README.md](../Tools/Metagen/README.md) (tags, command line), [Tools/Metagen/HOW_IT_WORKS.md](../Tools/Metagen/HOW_IT_WORKS.md).
 
 ## undo
 
@@ -141,7 +140,7 @@ undo::EndStep(history);                          // an empty step is dropped
 
 `undo::RecordReflectedDiff` compares two reflected values and records one change per changed field, so a new field in a reflected struct is undoable with no new code.
 The editor's History panel draws the tree.
-Read: [Engine/Undo/README.md](../Engine/Undo/README.md).
+Read: [Engine/Undo/README.md](Modules/Undo.md).
 
 ## compress
 
@@ -152,7 +151,7 @@ std::vector<u8> packed;
 compress::Compress(blob.data(), blob.size(), { .m_Level = 3, .m_Jobs = &jobSystem }, packed);
 ```
 
-Read: [Engine/Compress/README.md](../Engine/Compress/README.md).
+Read: [Engine/Compress/README.md](Modules/Compress.md).
 
 ## graph
 
@@ -173,12 +172,12 @@ graph::Graph g = graph::CreateGraph({ .m_NodeCapacity = 256, .m_TypeRules = rule
 graph::DestroyGraph(g);
 ```
 
-Read: [Engine/Graph/README.md](../Engine/Graph/README.md).
+Read: [Engine/Graph/README.md](Modules/Graph.md).
 
 ## ui
 
 Theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and MSDF text that stays sharp at every zoom.
-Read: [Engine/Ui/README.md](../Engine/Ui/README.md).
+Read: [Engine/Ui/README.md](Modules/Ui.md).
 
 ## render: device, Vulkan and frame graph
 
@@ -233,11 +232,11 @@ Read: [Source/Render/README.md](../Source/Render/README.md) (frame graph, GPU cu
 The node graph becomes an IR, an optimiser folds constants and removes common subexpressions and dead code, and a backend writes HLSL; a CPU interpreter runs the same IR to check the GPU result.
 A shader service compiles in the background on the job system's blocking lane and keeps the last good shader while you edit.
 MaterialX 1.39 import and export is here too.
-Read: [Source/Material/README.md](../Source/Material/README.md).
+Read: [Source/Material/README.md](Modules/Material.md).
 
 ## scene
 
-Read: [Source/Scene/README.md](../Source/Scene/README.md), [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md).
+Read: [Source/Scene/README.md](Modules/Scene.md), [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md).
 
 ## The applications
 

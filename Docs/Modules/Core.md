@@ -145,7 +145,7 @@ These systems take allocators:
 - `render::CompileFrameGraph` takes frame memory.
 
 Their older signatures without an allocator remain and use the heap.
-Measurements: [BENCHMARKS.md](BENCHMARKS.md).
+Measurements: [BENCHMARKS.md](../../Engine/Core/BENCHMARKS.md).
 
 The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`ThirdParty/mimalloc`, v2.1.2, MIT).
 PrismLab sets `ENGINE_MIMALLOC_DIR` to it.
@@ -461,7 +461,7 @@ core::CheckGuards(tracker);          // guard bytes are also checked on every fr
 
 ## Debugger views
 
-[core.natvis](core.natvis) (Visual Studio, and VS Code with `cppvsdbg`) is linked into every PDB that uses `engine::core`, so there is nothing to install: build a configuration with debug information using an MSVC-style linker, stop in the debugger and expand the value in Locals or Watch.
+[core.natvis](../../Engine/Core/core.natvis) (Visual Studio, and VS Code with `cppvsdbg`) is linked into every PDB that uses `engine::core`, so there is nothing to install: build a configuration with debug information using an MSVC-style linker, stop in the debugger and expand the value in Locals or Watch.
 
 | Type | What the debugger shows |
 | --- | --- |

@@ -57,7 +57,7 @@ tracy-capture -o run.tracy -a 127.0.0.1 -f
 
 Open `run.tracy` in `tracy-profiler` later; `tracy-csvexport run.tracy` prints the zone statistics as CSV.
 
-How the client is configured, and why (see [Engine/Cmake/TracyClient.cmake](../Cmake/TracyClient.cmake)):
+How the client is configured, and why (see [Engine/Cmake/TracyClient.cmake](../../Engine/Cmake/TracyClient.cmake)):
 
 - It starts only on `profile::StartProfiler()` (Tracy's manual lifetime).
   Test executables link Tracy but never start it, so they open no socket and start no threads.

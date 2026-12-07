@@ -24,7 +24,7 @@ A tour is a JSON file; no code is needed to write one.
 - If you edit the graph between steps, the tour notices and offers **Return to the tour**.
   Your edits stay in the History panel as a branch, so nothing you did is lost.
 
-Undo and the History panel are explained in [Engine/Undo](../Engine/Undo/README.md).
+Undo and the History panel are explained in [Engine/Undo](Modules/Undo.md).
 
 ## A small example
 

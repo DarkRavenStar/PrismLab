@@ -2,7 +2,7 @@
 
 Block-parallel compression on zstd 1.5.7, behind plain structs and free functions.
 The zstd copy is in [ThirdParty/zstd](../../thirdparty/zstd) under BSD-3-Clause.
-The API is [Compress.h](Compress.h).
+The API is [Compress.h](../../Engine/Compress/Compress.h).
 
 ```cpp
 std::vector<u8> packed;

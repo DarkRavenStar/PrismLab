@@ -36,7 +36,7 @@ flowchart LR
 
 ## A small example
 
-A header, from the generator's own test input ([components.h](../../tools/metagen/Tests/Golden/components.h#L40)), shortened:
+A header, from the generator's own test input ([components.h](../../Tools/Metagen/Tests/Golden/components.h#L40)), shortened:
 
 ```cpp
 META_STRUCT(component, inspect, category = "Scene")
@@ -58,7 +58,7 @@ The preferred spelling is a comment tag with real field names, which the generat
 struct InstanceGpu { ... };            // a misspelt designator or a wrong value type fails to compile
 ```
 
-For the first struct, the generated file contains rows like this ([the expected output](../../tools/metagen/Tests/Golden/components.h.table.expected#L53)):
+For the first struct, the generated file contains rows like this ([the expected output](../../Tools/Metagen/Tests/Golden/components.h.table.expected#L53)):
 
 ```cpp
 { "m_Scale", 0xea2f020250fa7ab1ull, "f32", 0, offsetof(::scene::nodes::Transform, m_Scale),
@@ -78,13 +78,13 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The generator
 
-- [`ParseHeader`](../../tools/metagen/src/ParseHeader.cpp#L1488) runs per file and has no preprocessor and no AST.
-  A [`memchr` for the tag letter](../../tools/metagen/src/ParseHeader.cpp#L1473) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
+- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L1488) runs per file and has no preprocessor and no AST.
+  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L1473) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
   Only tagged declarations are parsed; templates, base classes and nested tagged types are rejected with a file each in `Tools/Metagen/Tests/Malformed`.
-- [`EmitTableField`](../../tools/metagen/src/Emit.cpp#L192) and [`EmitTableStruct`](../../tools/metagen/src/Emit.cpp#L220) write one `FieldInfo` row per field and one `TypeInfo` per struct.
+- [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L192) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L220) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
-- [`EmitTagChecks`](../../tools/metagen/src/Emit.cpp#L126) writes the compile-time check of comment tags.
-- [`EmitHlslLayoutChecks`](../../tools/metagen/src/Emit.cpp#L148) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
+- [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L126) writes the compile-time check of comment tags.
+- [`EmitHlslLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L148) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
   [`InstanceGpu`](../../Source/Render/RenderTables.h#L225) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 
 ### The build
@@ -107,7 +107,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 - Run `python -I Tools/check.py --fast` and open the generated `*.meta.cpp` under the build folder; compare a row with the struct.
 - Add `//[[meta::property[.Transient = true]]]` above a field of a test struct and see the attribute appear in the generated table.
 - Misspell a designator (`.Transiant`) and read the compile error in the generated file.
-- Read [Tools/Metagen/HOW_IT_WORKS.md](../../tools/metagen/HOW_IT_WORKS.md) for the cache, the thread pool and the limits.
+- Read [Tools/Metagen/HOW_IT_WORKS.md](../../Tools/Metagen/HOW_IT_WORKS.md) for the cache, the thread pool and the limits.
 
 ## Without the VS Code extension
 
