@@ -3,7 +3,7 @@
 """Usage:
   python -I Tools/toolchains.py list                      table of presets: found or missing, and where
   python -I Tools/toolchains.py run <preset> -- <command>  run a command in the preset's environment (PATH, MSVC, WSL)
-  python -I Tools/toolchains.py host-metagen               build Tools/metagen for this machine; prints its path
+  python -I Tools/toolchains.py host-metagen               build Tools/Metagen for this machine; prints its path
   python -I Tools/toolchains.py selftest                   checks the stale-cache test (foreign_cache_tools) on synthetic cache text,
                                                            the quoting for cmd and the host tool copy
 
@@ -25,7 +25,7 @@ full list: CMakeUserPresets.example.json, Docs/BUILDING.md), then PATH, then the
   MINGW_ROOT   folder with bin/gcc.exe (MinGW-w64)         ZIG_ROOT   folder with zig.exe
   LLVM_ROOT    folder with bin/clang++.exe                  CCACHE     path of ccache.exe
   PRISMLAB_WSL_DISTRO   WSL distribution for linux-gcc and linux-clang
-clang-format (find_clang_format, used by Tools/check.py and Tools/style/test_golden.py) comes from LLVM_ROOT/bin, then PATH, then
+clang-format (find_clang_format, used by Tools/check.py and Tools/Style/test_golden.py) comes from LLVM_ROOT/bin, then PATH, then
 the folder of the clang++ found as above, so every formatting step runs the same one.
 
 Presets: window (MinGW GCC + Ninja + ccache), msvc, clang-cl, clang (clang++ with the MSVC libraries), zig,
@@ -479,7 +479,7 @@ EXIT_TIMEOUT = 124  # the exit code `timeout` uses: the command was killed after
 # host metagen (CMakePresets.json reads it into METAGEN_EXECUTABLE).
 HOST_METAGEN_ENV = "PRISMLAB_HOST_METAGEN"
 HOST_TOOLS_DIR = ROOT / "build" / "host-tools"
-METAGEN_SOURCE = ROOT / "Tools" / "metagen"
+METAGEN_SOURCE = ROOT / "Tools" / "Metagen"
 # Host compilers tried in order for the host tools: the first that configures and builds metagen wins (one that fails, such as
 # an MSVC whose linker is broken, falls through to the next).
 HOST_TOOL_PRESETS = ("msvc", "clang", "window") if os.name == "nt" else ("native",)
@@ -489,7 +489,7 @@ HOST_TOOL_TIMEOUT_SECONDS = 900  # configure plus build of metagen; a clean buil
 
 def host_metagen_path():
     """Where host_metagen() puts the executable (it may not exist yet)."""
-    return HOST_TOOLS_DIR / "metagen" / ("metagen.exe" if os.name == "nt" else "metagen")
+    return HOST_TOOLS_DIR / "Metagen" / ("metagen.exe" if os.name == "nt" else "Metagen")
 
 
 def publish_host_tool(built, target):
@@ -500,9 +500,9 @@ def publish_host_tool(built, target):
 
 
 def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
-    """Configures and builds Tools/metagen with a compiler of the build host into build/host-tools/metagen (Release, Ninja,
+    """Configures and builds Tools/Metagen with a compiler of the build host into build/host-tools/metagen (Release, Ninja,
     no tests). Incremental: a second call only checks that nothing changed. Returns (path or None, log text)."""
-    build = HOST_TOOLS_DIR / "metagen"
+    build = HOST_TOOLS_DIR / "Metagen"
     log = []
     for preset in HOST_TOOL_PRESETS:
         info = dict(found=True, detail="", path=[], env={}, vsdev=False, wsl=None) if preset == "native" else resolve(preset)
@@ -517,7 +517,7 @@ def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
         log.append(f"host-metagen: {preset} configure (exit {code})\n{out}")
         if code != 0:
             continue
-        code, out = invoke(preset, ["cmake", "--build", folder.as_posix(), "--target", "metagen"], ROOT, info, timeout)
+        code, out = invoke(preset, ["cmake", "--build", folder.as_posix(), "--target", "Metagen"], ROOT, info, timeout)
         log.append(f"host-metagen: {preset} build (exit {code})\n{out}")
         built = folder / host_metagen_path().name
         if code == 0 and built.exists():
@@ -534,7 +534,7 @@ def cross_environment(preset, info, timeout=HOST_TOOL_TIMEOUT_SECONDS):
         return True, ""
     path, log = host_metagen(timeout)
     if path is None:
-        return False, log + "\nhost-metagen: no host compiler built Tools/metagen; the cross build cannot generate its code"
+        return False, log + "\nhost-metagen: no host compiler built Tools/Metagen; the cross build cannot generate its code"
     info["env"][HOST_METAGEN_ENV] = str(path)
     return True, log
 

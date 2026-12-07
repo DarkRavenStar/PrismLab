@@ -1,0 +1,130 @@
+# The frame graph and the render backends
+
+A frame is not a list of draw calls recorded in the order someone wrote them.
+It is a small graph of passes, planned first and executed second, on one of two GPU backends behind a single `Device` API.
+
+## The problem
+
+A frame has a depth pass, a main colour pass, maybe a Hi-Z build for occlusion culling, maybe a readback for a thumbnail.
+Hand-written, this has the usual problems:
+
+- A pass that nobody uses still costs GPU time, and nobody dares delete it.
+- Reading a texture before any pass wrote it is a silent bug.
+- Temporary textures (a depth buffer, an intermediate colour) are allocated per pass, even when two of them are never alive at the same time.
+- On tile-based mobile GPUs a render target that is written and never read later should never leave tile memory, but only the code that knows the whole frame can say so.
+- The same frame must run on Direct3D 12 through SDL GPU on Windows and on native Vulkan 1.3, without two copies of the renderer.
+
+## The idea
+
+1. **Declare.** Each pass says, in a setup callback, which textures and buffers it writes (colour or depth attachments, storage writes) and reads (sampled, storage).
+   Nothing is recorded yet.
+2. **Compile.** From those declarations the graph is analysed as plain data: passes that do not contribute to an output are culled, a read before any write is an error, adjacent passes on the same attachments are merged into one render pass, load and store operations are derived, transient textures get pool slots by lifetime, and barriers between passes are computed.
+3. **Execute.** The executor creates the GPU textures the plan asks for and records the surviving passes in plan order through the `Device`.
+
+The plan is data (`FrameGraph`, `FrameGraphDebugView`), so tests check it without a GPU and the editor can draw it.
+
+```mermaid
+flowchart LR
+    decl["declare<br/>AddPass(setup, execute)<br/>per pass, every frame"] --> comp["CompileFrameGraph<br/>cull, validate, merge,<br/>load/store ops, pool slots, barriers"]
+    comp --> prep["RunFrameGraphPrepares<br/>one job per surviving prepare<br/>(CPU work: culling, draw streams)"]
+    prep --> exec["ExecuteFrameGraph<br/>create GPU textures,<br/>record passes in plan order"]
+    exec --> dev["render::Device"]
+    dev -->|"m_Backend"| vk["native Vulkan 1.3<br/>Source/Render/Vulkan"]
+    dev -->|"m_Backend"| sdl["SDL GPU<br/>Direct3D 12 or Vulkan"]
+```
+
+## A small example
+
+The header comment of the frame graph shows the whole API in one frame ([FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h#L17)), shortened:
+
+```cpp
+render::ResetFrameGraph(graph);
+const render::FrameGraphTexture target = render::ImportTexture(graph, { .m_DebugName = "Preview", .m_Width = 256, .m_Height = 256 }, ...);
+render::MarkOutput(graph, target);
+render::AddPass(graph, "Forward",
+    [&](render::FrameGraphPassBuilder& b)                    // setup: declare, do not record
+    {
+        render::WriteColorAttachment(b, target, { .m_HasClear = true });
+        const render::FrameGraphTexture depth = render::CreateTransientTexture(b, { .m_DebugName = "Depth", ... .m_Format = render::TextureFormat::D32F });
+        render::WriteDepthAttachment(b, depth, { .m_HasClear = true, .m_ClearValue = { { 1.0f } } });
+    },
+    [&](const render::FrameGraphPassContext& c) { /* record the draws */ });
+render::CompileFrameGraph(graph, pool, frameAllocator);
+```
+
+Because `Depth` is written in the pass and never read afterwards, the plan never stores it: on a tile GPU it stays in tile memory.
+If no pass wrote `target`, or nothing marked an output, the pass would be culled.
+
+## The real code
+
+### Declaring
+
+- [`FrameGraph`](../../Source/Render/FrameGraph/FrameGraph.h#L407) is plain vectors: textures, buffers, passes, barriers, compiled passes, diagnostics.
+- [`AddPass`](../../Source/Render/FrameGraph/FrameGraph.h#L537) takes a setup callback and an execute callback; a second overload adds a *prepare* callback for CPU work.
+- [`FrameGraphPassBuilder`](../../Source/Render/FrameGraph/FrameGraph.h#L439) is the only way a pass declares what it touches: `WriteColorAttachment`, `WriteDepthAttachment`, `SampleTexture`, `ReadStorageTexture`, `WriteStorageTexture`, `ReadBuffer`, `WriteBuffer`, `ReadbackTexture`.
+- [`FrameGraphPassType`](../../Source/Render/FrameGraph/FrameGraph.h#L112) is render, copy (readback), compute or transfer.
+  Compute and transfer passes get no render pass; they record their own work between the render passes.
+
+### Compiling
+
+[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1421) works in numbered steps, each marked by a comment in the function:
+
+1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L1588): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
+2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L1620): read before write, and feedback loops;
+3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L1715): adjacent passes with the same attachments become one render pass;
+4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L1847) of each texture, in groups;
+5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L1919): a store is only needed when the result is used afterwards or leaves the frame;
+6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L1949) for transient textures, reusable once the previous user's last group has passed;
+7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L2035) between passes, from the last writer and the readers since.
+8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L2156): the state every resource is in before each pass, and the transitions the next use needs.
+
+It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L217) values (a read of something nobody wrote, an out-of-memory), never as an exception.
+Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L377)); a slot unused for `FRAME_GRAPH_POOL_IDLE_FRAMES` frames is released.
+The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Render/Tests/FrameGraphTests.cpp#L87) builds the material-preview graph and checks culling, merging, load/store ops and pool reuse.
+
+### Preparing: where the job system comes in
+
+[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L628) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
+A culled pass costs nothing: its prepare is never submitted.
+A prepare reads only what its pass declared, writes only what its own execute reads, and makes no GPU call, so prepares of one frame may overlap safely.
+
+### Executing
+
+[`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L319) creates and recreates the GPU textures of the pool slots ([`FrameGraphGpuPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L40)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
+Recording happens on the calling thread, because the device has one open command buffer with one set of binding state at a time.
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L438) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L1567).
+
+### One `Device`, two backends
+
+[`DeviceBackend`](../../Source/Render/Device.h#L289) is `SDL_GPU` or `VULKAN`.
+[`Device`](../../Source/Render/Device.h#L400) holds the backend tag, pointers to both backend states (only one is set) and the resources as handle pools ([guide 1](01-dod-tables-and-handles.md)): `m_Buffers`, `m_Textures`, `m_Shaders` and more.
+Callers never see an SDL or Vulkan header; a `TextureHandle` is a generation-checked index, not a native object.
+
+[`CreateDevice`](../../Source/Render/Device.cpp#L301) tries native Vulkan first: [`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
+Each API function then dispatches on the tag.
+[`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L1923) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
+Features above the Vulkan 1.3 baseline (bindless, aliasing, transient attachments) are *tiers*, probed per device, each with a fallback path ([`DeviceFeature`](../../Source/Render/Device.h#L298)).
+
+The frame graph never touches a backend directly, so the same plan runs on both.
+The golden-image tests render a scene on each backend and compare the pictures.
+
+## Try it
+
+- Run the tests: `python -I Tools/check.py --fast` (the frame graph cases need no GPU), then read the `FrameGraphTests` names; each is one rule of the planner.
+- Call `render::DescribeFrameGraph(graph)` after compiling to print the plan as text: culled passes, merged passes, pool slots.
+- Set `DeviceDesc::m_Backend` to `"vulkan"`, `"sdlgpu"`, `"direct3d12"` or `"sdlgpu-vulkan"` and compare the logged `render: native Vulkan on ...` or `render: GPU device on ...` line.
+
+## Without the VS Code extension
+
+The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
+Everything works without it.
+
+- On GitHub, a link ending in `#L1183` opens the file at that line.
+- In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
+- From a terminal, run `code -g Source/Render/FrameGraph/FrameGraph.cpp:1183` from the repository root.
+- A header line `// Guide: Docs/Learn/05-frame-graph-and-backends.md` is a plain path: copy it into `Ctrl+P`.
+- `python -I Tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
+
+## Where next
+
+[The undo tree](06-undo-tree.md) is the other data-oriented system every editor edit goes through.

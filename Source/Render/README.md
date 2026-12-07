@@ -666,7 +666,7 @@ So glTF materials, which use `Pbr.hlsl`, get the same result as compiled materia
   A light has type, colour, intensity, azimuth, elevation, distance, cone and shadow flag.
 - **Test.** CTest `prismlab_render_viewer_lights_golden_<backend>` renders `lit-grid`: the material grid above a ground plane with a cube in front.
   It uses the sun and compares every backend with [Tests/Golden/viewer_lit_grid.png](Tests/Golden/viewer_lit_grid.png).
-  [Docs/screenshots/render_viewer_lit_grid.png](../../docs/screenshots/render_viewer_lit_grid.png) is the same scene larger, with five times the matching sun (`--sun-scale 5`).
+  [Docs/Screenshots/render_viewer_lit_grid.png](../../docs/screenshots/render_viewer_lit_grid.png) is the same scene larger, with five times the matching sun (`--sun-scale 5`).
   [render_viewer_point_spot.png](../../docs/screenshots/render_viewer_point_spot.png) shows a point and a spot light without the sun (`--light none,point,spot`).
 
 ## Mouse camera control ([CameraControls.h](CameraControls.h))
@@ -682,7 +682,7 @@ Both cameras stop short of a vertical view and keep the distance inside named li
 `prismlab_render --scene stress --models a.glb,b.glb,grid --instances 20000 --cull gpu --screenshot out.png` fills the stress lattice with copies of real models.
 Each is normalised to about one unit and tinted in 8 material variants.
 They are drawn through the same CPU or GPU-driven path as the primitives.
-[Docs/screenshots/render_showcase_models_20000.png](../../docs/screenshots/render_showcase_models_20000.png): 20,000 copies of WaterBottle, Avocado and BoomBox, 19.4 million triangles submitted, GPU culling, frame wall time 3.4 ms.
+[Docs/Screenshots/render_showcase_models_20000.png](../../docs/screenshots/render_showcase_models_20000.png): 20,000 copies of WaterBottle, Avocado and BoomBox, 19.4 million triangles submitted, GPU culling, frame wall time 3.4 ms.
 Setup: Direct3D 12, RTX 4070, Debug build of the tool.
 This is a single run, not a benchmark.
 Material parameters are per instance in both paths, with the material id in the instance record and the factors in a storage buffer.
@@ -701,7 +701,7 @@ One indirect indexed draw of camera-facing quads draws them.
 The CPU only supplies the time step.
 `renderer.m_Particles = &system` makes `RenderScene` record the simulation before the forward pass and draw inside it.
 The camera axes come from `ViewParameters`.
-`prismlab_render --scene stress --models ... --particles 200000 --screenshot out.png`: [Docs/screenshots/render_showcase_particles.png](../../docs/screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
+`prismlab_render --scene stress --models ... --particles 200000 --screenshot out.png`: [Docs/Screenshots/render_showcase_particles.png](../../docs/screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
 Numbers and limits are in [BENCHMARKS.md](BENCHMARKS.md), "GPU particles".
 
 ## MSDF text ([Ui/MsdfTextRenderer.h](Ui/MsdfTextRenderer.h), [Shaders/MsdfText.hlsl](Shaders/MsdfText.hlsl))

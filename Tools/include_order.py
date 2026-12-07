@@ -2,7 +2,7 @@
 """Include rule: quote the project's and third-party headers and sort every include run into six groups ([header.incl.order]).
 
 WHAT IT IS FOR
-    Docs/style/CodingStandard.h rule [header.incl.order]: every non-standard header is included with
+    Docs/Style/CodingStandard.h rule [header.incl.order]: every non-standard header is included with
     quotes, and each run of includes has six groups. This script applies the rule to the repository and checks it;
     .clang-format (IncludeBlocks: Regroup, IncludeCategories) keeps the grouping and the sort on format.
 
@@ -18,7 +18,7 @@ THE SIX GROUPS (a blank line between groups, each sorted case-sensitively by pat
     reaches the same result. `--selftest` compares the two (it reads the IncludeCategories from .clang-format).
 
 WHAT IT CHANGES
-    1. `<Core/X.h>`, `<imgui.h>`, `<doctest/doctest.h>`, `<FileIo.h>` (Tools/common) become quoted.
+    1. `<Core/X.h>`, `<imgui.h>`, `<doctest/doctest.h>`, `<FileIo.h>` (Tools/Common) become quoted.
        Standard, C library, operating-system and SDK headers stay angled.
     2. A quoted-to-be include is NOT quoted when a file of that name exists next to the including file and is a different
        file than the include-root one (quoted includes look in the including file's folder first: `"Ui/X.h"` in
@@ -28,8 +28,8 @@ WHAT IT CHANGES
        and it ends the run. An include line that opens such a comment keeps its position and is a run of its own.
     Line endings and indentation are kept; files are read and written as UTF-8 without newline translation. A file that has
     includes and mixes CRLF and LF cannot be checked: it is not touched, it is reported, and --check and --apply fail.
-    Not touched: ThirdParty/ and ThirdParty/ folders, build folders, .git, .tooling, Tools/metagen/tests and
-    Tools/CodeFormat (the submodule), Tools/style/examples and expected (formatter goldens).
+    Not touched: ThirdParty/ and ThirdParty/ folders, build folders, .git, .tooling, Tools/Metagen/Tests and
+    Tools/CodeFormat (the submodule), Tools/Style/Examples and expected (formatter goldens).
 
 USAGES
     Called by: Tools/check.py (lint step: `--selftest` and `--check`), by hand after the rule or a module list changed, and by
@@ -44,7 +44,7 @@ HOW TO USE (from the repository root; `Tools/include_order.bat` is the same)
 
 HOW TO MAKE YOUR OWN
     A new module folder (Engine/<name> or Source/<name>) goes into PROJECT_PREFIXES and into the `Regex` of the project category
-    in .clang-format (Tools/style/.clang-format, then Tools/style/sync.py). A new library goes into THIRD_PARTY_PREFIXES or
+    in .clang-format (Tools/Style/.clang-format, then Tools/Style/sync.py). A new library goes into THIRD_PARTY_PREFIXES or
     THIRD_PARTY_FILES and into the third-party category there. `--selftest` fails while the two lists differ.
 
 EXIT CODES
@@ -59,8 +59,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Include roots: `<Core/Hash.h>` is Engine/Core/Hash.h, `<Scene/Scene.h>` is Source/Scene/Scene.h, `<FileIo.h>` is Tools/common/FileIo.h.
-INCLUDE_ROOTS = ("Engine", "Source", "Tools/common", ".")
+# Include roots: `<Core/Hash.h>` is Engine/Core/Hash.h, `<Scene/Scene.h>` is Source/Scene/Scene.h, `<FileIo.h>` is Tools/Common/FileIo.h.
+INCLUDE_ROOTS = ("Engine", "Source", "Tools/Common", ".")
 # Modules: the first path component of a project header (the folders directly under Engine/ and Source/).
 PROJECT_PREFIXES = (
     "Core/", "Jobs/", "Reflect/", "Platform/", "Profile/", "Ui/", "Undo/", "Graph/", "Compress/", "Test/",
@@ -77,7 +77,7 @@ THIRD_PARTY_FILES = (
     "bc7enc.h", "bc7decomp.h", "rgbcx.h", "astcenc.h", "zstd.h", "xxhash.h", "msdfgen.h", "ft2build.h", "cgltf.h", "tinyexr.h",
     "offset_allocator.h", "offset_allocator.hpp",
 )
-# Headers found through Tools/common (an include directory that is not the repository root); quoted by bare name.
+# Headers found through Tools/Common (an include directory that is not the repository root); quoted by bare name.
 TOOLS_COMMON_HEADERS = ("CppScan.h", "FileIo.h", "ParallelFor.h")
 # Sorts first in its group: the Windows SDK headers (dbghelp.h, objbase.h ...) do not compile without it before them. The
 # .clang-format category for it has SortPriority 1 for the same reason.
@@ -86,7 +86,7 @@ FIRST_ANGLED_HEADER = "windows.h"
 SKIP_COMPONENTS = ("ThirdParty", "thirdparty", ".git", ".tooling", "node_modules")
 # Repository-relative prefixes (forward slashes) that are never rewritten: golden files and tool fixtures.
 SKIP_PREFIXES = (
-    "Tools/metagen/tests/", "Tools/CodeFormat/", "Tools/style/examples/", "Tools/style/expected/",
+    "Tools/Metagen/Tests/", "Tools/CodeFormat/", "Tools/Style/Examples/", "Tools/Style/Expected/",
 )
 EXTENSIONS = (".h", ".hpp", ".cpp", ".inl", ".c", ".cc", ".mm")
 
@@ -114,7 +114,7 @@ def is_project(path):
 
 
 def wants_quotes(path):
-    """True for an angled include that names a project, vendored or Tools/common header."""
+    """True for an angled include that names a project, vendored or Tools/Common header."""
     return is_project(path) or is_third_party(path) or path in TOOLS_COMMON_HEADERS
 
 
@@ -446,7 +446,7 @@ def selftest():
                '#include <b> /* two */\nconst char* glob = "/*";\n#include <c> // /*\n#include <d>\n')
         # skipped places
         for rel, skipped in (("Engine/Ui/ThirdParty/freetype/a.h", True), ("ThirdParty/sdl/a.h", True), ("build/x.cpp", True),
-                             ("Tools/CodeFormat/formatter/build/msvc/x.cpp", True), ("Tools/metagen/tests/golden/x.h", True),
+                             ("Tools/CodeFormat/Formatter/build/msvc/x.cpp", True), ("Tools/Metagen/Tests/Golden/x.h", True),
                              ("Engine/Core/Hash.h", False), ("Source/Render/builder/a.h", False)):
             if is_skipped(rel) != skipped:
                 failures.append(f"is_skipped({rel}) != {skipped}")

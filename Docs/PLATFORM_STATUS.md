@@ -40,10 +40,10 @@ Two fingers do two things:
 
 SDL's synthesized mouse events are dropped while a two-finger gesture runs.
 
-Emulator test: `Platform/android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
+Emulator test: `Platform/Android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
 The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas. The app logs each canvas view change.
 The log shows `pinch out zoom 0.620 -> 1.550 (OK)` (the zoom stops at 2.5), then a `two-finger drag: pan ... (OK)` line.
-The committed picture [android_showcase_touch.png](screenshots/android_showcase_touch.png), taken after both gestures, shows 165 percent.
+The committed picture [android_showcase_touch.png](Screenshots/android_showcase_touch.png), taken after both gestures, shows 165 percent.
 Not covered:
 
 - The kernel input path. `sendevent` into the emulator's virtio touch devices did not reach the app on the headless emulator. Android reports those devices as inoperable until their display exists.

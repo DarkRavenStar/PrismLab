@@ -22,7 +22,7 @@ Names: the folder, repository, runner and docs are `CodeFormat`; the program `co
 | Folder | What |
 |---|---|
 | `formatter/` | the C++ formatter (`README.md` there: passes, CLI, how to add a pass), CMake presets, golden tests |
-| `common/` | header-only helpers the formatter builds against (`FileIo.h`, `ParallelFor.h`, `CppScan.h`), a copy of PrismLab's `Tools/common`; `formatter/CMakeLists.txt` adds it as `../common` unless a `tools_common` target exists |
+| `common/` | header-only helpers the formatter builds against (`FileIo.h`, `ParallelFor.h`, `CppScan.h`), a copy of PrismLab's `Tools/Common`; `formatter/CMakeLists.txt` adds it as `../Common` unless a `tools_common` target exists |
 | `vscode/` | the extension `codeformat-cpp` (format provider, designated-initializer helpers, meta-tag colouring) |
 | `templates/` | `.codeformat` (the rules, YAML), `.clang-format` (PrismLab style), `include-groups.clang-format.snippet` |
 | `CodeFormat.py`, `CodeFormat.bat` | build / init / format / check / install |
@@ -49,7 +49,7 @@ Limit: if the extension is the default formatter, `codeformat.format.enabled` = 
 ## Settings
 
 New names `codeformat.*` (`clangFormatPath`, `codeformatPath`, `clangdPath`, `clangPath`, `compileCommandsDir`, `format.enabled`, `completion.mode`, `inlayHints.enabled`, `sortDesignatedOnSave`, `hover.metaTags`, `meta.schemaHeader`, `meta.namespace`).
-The old `prismlabCpp.*` names are read as a fallback when the new one is not set (`vscode/src/config.ts`).
+The old `prismlabCpp.*` names are read as a fallback when the new one is not set (`vscode/Src/config.ts`).
 Commands: `codeformat.formatDocument`, `codeformat.sortDesignatedInitializer`, `codeformat.toggleMetaTagsInHover` (old `prismlabCpp.*` command ids are gone).
 
 ## Runner
@@ -66,7 +66,7 @@ From the repository root (from elsewhere, give the path to `CodeFormat.bat`):
 ## Tests
 
 Steps and expected results: [Docs/MANUAL_TEST.md](Docs/MANUAL_TEST.md).
-The formatter golden tests and `test_cli.py` run offline (`formatter/tests/proposed/.clang-format` makes the layout-pass test independent of PrismLab); the extension unit tests that need the program are skipped unless `CODEFORMAT_EXE` is set.
+The formatter golden tests and `test_cli.py` run offline (`formatter/Tests/Proposed/.clang-format` makes the layout-pass test independent of PrismLab); the extension unit tests that need the program are skipped unless `CODEFORMAT_EXE` is set.
 `npm run test:host` starts a VS Code window, which takes the screen while it runs.
 
 ## Include order

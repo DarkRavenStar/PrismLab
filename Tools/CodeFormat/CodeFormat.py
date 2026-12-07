@@ -26,9 +26,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-FORMATTER = ROOT / "formatter"
+FORMATTER = ROOT / "Formatter"
 EXTENSION = ROOT / "vscode"
-TEMPLATES = ROOT / "templates"
+TEMPLATES = ROOT / "Templates"
 BIN = ROOT / "bin"
 EXE = BIN / "codeformat.exe"
 MARKER = ".codeformat"

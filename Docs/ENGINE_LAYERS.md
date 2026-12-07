@@ -11,7 +11,7 @@ Every engine module is a CMake target `engine::<module>`, a folder `Engine/<Modu
 | 0 | [core](#core), [platform](#platform) | [Engine/Core](../Engine/Core/README.md), [Engine/Platform](../Engine/Platform/README.md) |
 | 1 | [profile](#profile) | [Engine/Profile](../Engine/Profile/README.md) |
 | 2 | [jobs](#jobs) | [Engine/Jobs](../Engine/Jobs/README.md) |
-| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Engine/Reflect](../Engine/Reflect/README.md), [Tools/metagen](../tools/metagen/README.md), [Engine/Undo](../Engine/Undo/README.md), [Engine/Compress](../Engine/Compress/README.md) |
+| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Engine/Reflect](../Engine/Reflect/README.md), [Tools/Metagen](../tools/metagen/README.md), [Engine/Undo](../Engine/Undo/README.md), [Engine/Compress](../Engine/Compress/README.md) |
 | 4 | [graph](#graph), [ui](#ui) | [Engine/Graph](../Engine/Graph/README.md), [Engine/Ui](../Engine/Ui/README.md) |
 | 5 and 6 | [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene) | [Source/Render](../Source/Render/README.md), [Source/Material](../Source/Material/README.md), [Source/Scene](../Source/Scene/README.md) |
 | 7 | [the applications](#the-applications) | [Source/Editor](../Source/Editor), [Source/Cli](../Source/Cli) |
@@ -126,7 +126,7 @@ reflect::WriteJson(text, &transform, *reflect::TypeOf<Transform>(registry));
 ```
 
 Cross builds run a `metagen` built for the build machine ([BUILDING.md](BUILDING.md#android)).
-Read: [Engine/Reflect/README.md](../Engine/Reflect/README.md) (every usage, JSON and binary formats), [Tools/metagen/README.md](../tools/metagen/README.md) (tags, command line), [Tools/metagen/HOW_IT_WORKS.md](../tools/metagen/HOW_IT_WORKS.md).
+Read: [Engine/Reflect/README.md](../Engine/Reflect/README.md) (every usage, JSON and binary formats), [Tools/Metagen/README.md](../tools/metagen/README.md) (tags, command line), [Tools/Metagen/HOW_IT_WORKS.md](../tools/metagen/HOW_IT_WORKS.md).
 
 ## undo
 

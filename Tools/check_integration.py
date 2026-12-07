@@ -2,7 +2,7 @@
 """Integration lint: bypass rules that keep systems on the shared job system and reflection registry.
 
 Usage: python -I Tools/check_integration.py [--selftest]
-Every file Tools/integration_rules/<topic>.toml holds [[rule]] tables, one file per topic:
+Every file Tools/IntegrationRules/<topic>.toml holds [[rule]] tables, one file per topic:
     name        short id shown in the report
     pattern     regular expression searched in each line of each matching file
     paths       glob list (repository-relative, forward slashes; * crosses folders) of files to scan
@@ -47,7 +47,7 @@ def list_files(root):
 
 def load_rules(root):
     rules = []
-    for path in sorted((root / "Tools" / "integration_rules").glob("*.toml")):
+    for path in sorted((root / "Tools" / "IntegrationRules").glob("*.toml")):
         for rule in tomllib.loads(path.read_text(encoding="utf-8")).get("rule", []):
             rule["file"] = path.name
             rules.append(rule)
@@ -79,7 +79,7 @@ def check(root, files=None):
         extensions = tuple(rule.get("extensions", DEFAULT_EXTENSIONS))
         scope = [name for name in files if name.endswith(extensions) and matches(name, rule["paths"])]
         if reports_unmatched and not scope:
-            problems.append(f"Tools/integration_rules/{rule['file']}: rule {rule['name']} matches no file")
+            problems.append(f"Tools/IntegrationRules/{rule['file']}: rule {rule['name']} matches no file")
         for name in scope:
             if matches(name, rule.get("exclude", [])) or (rule["name"], name) in allowed:
                 continue
@@ -97,12 +97,12 @@ def check(root, files=None):
 def selftest():
     with tempfile.TemporaryDirectory() as folder:
         fixture = Path(folder)
-        (fixture / "Tools" / "integration_rules").mkdir(parents=True)
+        (fixture / "Tools" / "IntegrationRules").mkdir(parents=True)
         (fixture / "Source").mkdir()
         (fixture / "Source" / "bad.cpp").write_text(f"void F() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
         (fixture / "Source" / "allowed.cpp").write_text(f"void G() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
         (fixture / "Source" / "note.cpp").write_text(f"// {FORBIDDEN} is gone\n", encoding="utf-8")
-        (fixture / "Tools" / "integration_rules" / "t.toml").write_text(
+        (fixture / "Tools" / "IntegrationRules" / "t.toml").write_text(
             f'[[rule]]\nname = "x"\npattern = "{FORBIDDEN}"\npaths = ["Source/*"]\nexclude = ["Source/allowed.cpp"]\nmessage = "m"\n',
             encoding="utf-8",
         )
@@ -114,10 +114,10 @@ def selftest():
         if len(found) != 1 or not found[0].startswith("Source/bad.cpp:1:"):
             print("selftest failed:", found)
             return 1
-        (fixture / "Tools" / "integration_rules" / "u.toml").write_text(
+        (fixture / "Tools" / "IntegrationRules" / "u.toml").write_text(
             f'[[rule]]\nname = "empty"\npattern = "{FORBIDDEN}"\npaths = ["Nowhere/*"]\nmessage = "m"\n', encoding="utf-8"
         )
-        expected = ["Tools/integration_rules/u.toml: rule empty matches no file"]
+        expected = ["Tools/IntegrationRules/u.toml: rule empty matches no file"]
         # The fixture without a git list first, then the same files tracked by git, where git is installed.
         cases = ((False, []), (True, expected)) if shutil.which("git") else ((False, []),)
         for is_tracked, wanted in cases:

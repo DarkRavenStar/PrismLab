@@ -1,0 +1,11 @@
+# Docs/Style/CMakeLists.txt - compiles and runs the coding standard examples (CodingStandard.h/.cpp), so they cannot rot.
+add_executable(prismlab_style_examples StyleExamplesMain.cpp CodingStandard.cpp)
+set_target_properties(prismlab_style_examples PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+target_include_directories(prismlab_style_examples PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+if(COMMAND engine_target_warnings)
+    engine_target_warnings(prismlab_style_examples)
+endif()
+if(COMMAND engine_embed_manifest)
+    engine_embed_manifest(prismlab_style_examples)
+endif()
+add_test(NAME prismlab_style_examples COMMAND prismlab_style_examples)

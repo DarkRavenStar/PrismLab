@@ -39,7 +39,7 @@ endif()
 if(PRISMLAB_BUILD_TESTS)
     prismlab_dep_dir(doctest DOCTEST_DIR)  # tests written with doctest (engine::doctest)
     set(ENGINE_DOCTEST_DIR "${DOCTEST_DIR}" CACHE PATH "" FORCE)
-    set(TOOLS_DOCTEST_DIR "${DOCTEST_DIR}" CACHE PATH "" FORCE)  # metagen_tests (Tools/metagen)
+    set(TOOLS_DOCTEST_DIR "${DOCTEST_DIR}" CACHE PATH "" FORCE)  # metagen_tests (Tools/Metagen)
 endif()
 prismlab_dep_dir(mimalloc MIMALLOC_DIR)  # general-purpose heap behind core::HeapAllocator (Engine/Core)
 set(ENGINE_MIMALLOC_DIR "${MIMALLOC_DIR}" CACHE PATH "" FORCE)
@@ -65,5 +65,5 @@ add_subdirectory(Source)
 
 if(PRISMLAB_BUILD_TESTS)
     add_subdirectory(Tests)
-    add_subdirectory(Docs/style)  # compiles and runs the coding standard examples
+    add_subdirectory(Docs/Style)  # compiles and runs the coding standard examples
 endif()

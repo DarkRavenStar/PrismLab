@@ -7,7 +7,7 @@ A tour is a JSON file; no code is needed to write one.
 
 ## How a tour plays
 
-![The basics tour at step 11: the tour window top right, the History panel outlined, with the new branch in a second column](screenshots/history_tour.png)
+![The basics tour at step 11: the tour window top right, the History panel outlined, with the new branch in a second column](Screenshots/history_tour.png)
 
 
 ```

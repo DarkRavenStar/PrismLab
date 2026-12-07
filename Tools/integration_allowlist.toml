@@ -1,5 +1,5 @@
 # Tools/integration_allowlist.toml
-# Documented exceptions to the integration rules (Tools/integration_rules/*.toml). Each entry needs a reason; an entry
+# Documented exceptions to the integration rules (Tools/IntegrationRules/*.toml). Each entry needs a reason; an entry
 # without one is ignored. Remove the entry when the exception is gone.
 
 [[allow]]

@@ -43,9 +43,9 @@ Then, once per run:
 
 | Step | What it does |
 |---|---|
-| `format` | `clang-format`, then [codeformat](../tools/CodeFormat/formatter/README.md), in check mode over `Engine`, `Source`, `tests`, `Tools/metagen` and `Docs/style` (the formatter's own sources in the `Tools/CodeFormat` submodule follow that repository's style and are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP when codeformat cannot be built (neither MSVC nor GCC), when it was built with GCC and `clang-format` is not on `PATH`, or with `--format-clang-only` and no `clang-format` |
+| `format` | `clang-format`, then [codeformat](../tools/CodeFormat/formatter/README.md), in check mode over `Engine`, `Source`, `tests`, `Tools/Metagen` and `Docs/Style` (the formatter's own sources in the `Tools/CodeFormat` submodule follow that repository's style and are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP when codeformat cannot be built (neither MSVC nor GCC), when it was built with GCC and `clang-format` is not on `PATH`, or with `--format-clang-only` and no `clang-format` |
 | `lint` | [check_layers.py](../tools/check_layers.py) (no link to a higher layer), [check_integration.py](../tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected), the selftests of `include_order.py`, `window_watch.py` and `wsl_crash_dumps.py`, `include_order.py --check`, and [check_doc_links.py](../tools/check_doc_links.py) (the links of the learning guides) |
-| `tools` | the codeformat golden tests and `test_cli.py`, `Tools/style/test_golden.py`, `toolchains.py selftest`, `check.py --selftest`, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present; a host with neither MSVC nor GCC to build codeformat skips its tests (and `test_golden.py` when `clang-format` is not on PATH), names them and runs the rest |
+| `tools` | the codeformat golden tests and `test_cli.py`, `Tools/Style/test_golden.py`, `toolchains.py selftest`, `check.py --selftest`, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present; a host with neither MSVC nor GCC to build codeformat skips its tests (and `test_golden.py` when `clang-format` is not on PATH), names them and runs the rest |
 | `spirv` | `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK |
 | `engine` | the engine built and tested on its own with MSVC (only when `msvc` is selected, not with `--fast`) |
 | `windows` | fails when any build or test process opened a visible window: every check runs in the background |
@@ -151,7 +151,7 @@ A golden is a stored, reviewed output that a test compares with.
 | `Source/Render/Tests/Golden/*.png` | `prismlab_render_*golden*` | statistically: mean channel difference at most 1.0 of 255, at most 0.5 % of the pixels off by more than 12 | `prismlab_render --viewer-golden <file> --write` (the matching option of each golden; see [RUNNING.md](RUNNING.md#prismlab_render)) |
 | `Source/Render/Tests/Golden/msdf_text_zoom_*.png` | `prismlab_render_text_golden_*` | against a CPU reference and the stored image | `prismlab_render_text_gpu_tests --write` |
 | `Source/Material/Tests/Golden/*.ir`, `*.hlsl`, `copper.mtlx` | `prismlab_material_tests` | text, exactly | run `prismlab_material_tests` by hand with `MATERIAL_UPDATE_GOLDEN=1` (refused under CTest) |
-| `Tools/CodeFormat/formatter/tests/golden/*.in.cpp`, `*.out.cpp` | the `tools` step | text, exactly | edit the `.out.cpp` by hand |
+| `Tools/CodeFormat/Formatter/Tests/Golden/*.in.cpp`, `*.out.cpp` | the `tools` step | text, exactly | edit the `.out.cpp` by hand |
 
 The image comparison is statistical because Direct3D 12 and Vulkan round differently at triangle edges; one stored image serves every backend.
 A failed comparison saves the rendered picture next to the golden, and `--actual-dir DIR` saves it for passing runs too.
@@ -186,8 +186,8 @@ build/msvc/bin/Release/jobs_bench.exe
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Source/Material/BENCHMARKS.md](../Source/Material/BENCHMARKS.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md) |
 | Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [Source/Render/README.md](../Source/Render/README.md) |
-| metagen | `metagen_bench` | [Tools/metagen/BENCHMARKS.md](../tools/metagen/BENCHMARKS.md) |
-| codeformat | `codeformat_bench` | [Tools/CodeFormat/formatter/BENCHMARKS.md](../tools/CodeFormat/formatter/BENCHMARKS.md) |
+| metagen | `metagen_bench` | [Tools/Metagen/BENCHMARKS.md](../tools/metagen/BENCHMARKS.md) |
+| codeformat | `codeformat_bench` | [Tools/CodeFormat/Formatter/BENCHMARKS.md](../tools/CodeFormat/formatter/BENCHMARKS.md) |
 
 How to read the result pages:
 

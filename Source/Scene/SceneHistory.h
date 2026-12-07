@@ -1,7 +1,7 @@
 // Source/Scene/SceneHistory.h
 // Undo / redo for scene edits on the undo tree (Engine/Undo): the history is an undo::UndoHistory, the scene is one change
 // domain (SCENE_CHANGES) bound to the SceneTables for each call. Undoing and then editing keeps the old branch, as in every
-// other document (Docs/learn/06-undo-tree.md).
+// other document (Docs/Learn/06-undo-tree.md).
 // Undoable: rename (string payload), reparent (the new parent's handle), local transform and visibility (byte patches).
 // Structural changes that remove or re-create nodes (destroy, load, clear) invalidate the handles older changes hold, so the
 // history is cleared there (ClearHistory).

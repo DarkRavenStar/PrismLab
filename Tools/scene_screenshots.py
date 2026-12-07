@@ -29,7 +29,7 @@ if tool_common is None:
     _spec.loader.exec_module(tool_common)
 toolchains = tool_common.load_tool("toolchains")
 SCENES = ("pbr", "pbr_error", "material", "stress", "showcase", "empty")  # Editor/DemoScenes.cpp
-SCREENSHOT_DIR = ROOT / "build" / "screenshots"
+SCREENSHOT_DIR = ROOT / "build" / "Screenshots"
 WINDOWS_PRESETS = toolchains.WINDOWS_PRESETS
 
 

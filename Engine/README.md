@@ -45,4 +45,4 @@ To run it by hand: `cmake --build --preset <preset> --target engine_no_exception
 GCC accepts a `throw` in a template that nothing instantiates; the clang presets (`clang`, `clang-cl`, `zig`) reject it.
 
 `Cmake/EngineUtil.cmake` gives consumers `engine_target_warnings`, `engine_embed_manifest` (Windows `asInvoker` manifest) and `engine_add_tests`.
-Style: [Docs/style/README.md](../docs/style/README.md).
+Style: [Docs/Style/README.md](../docs/style/README.md).

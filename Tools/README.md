@@ -14,7 +14,7 @@ Developer tools of the PrismLab repository.
 Run from the repository root, for example `python -I Tools/check.py --compilers window`.
 
   Names that other structs declare too are renamed only in files that mention a mapped type and no other declarer; the rest are listed, not changed. The header of the script has the rules.
-- `include_order.py` (`include_order.bat`): the include rule `[header.incl.order]` of `Docs/style/CodingStandard.h`: quotes project, third-party and Tools/common headers and sorts every include run into six groups (own header, standard, other angled, third party, same folder, project).
+- `include_order.py` (`include_order.bat`): the include rule `[header.incl.order]` of `Docs/Style/CodingStandard.h`: quotes project, third-party and Tools/Common headers and sorts every include run into six groups (own header, standard, other angled, third party, same folder, project).
   `--dry-run` prints what would change (default), `--check` exits 1 when a file would change (a `check.py` lint step), `--apply` rewrites the files, `--selftest` checks the rules and that `.clang-format` `IncludeCategories` give the same groups.
   A quoted include that a same-named file next to the includer would shadow stays angled and is listed. The header of the script has the rules and exit codes.
 - `test_matrix.py` (`test_matrix.bat`) with `matrix.tsv`: the option matrix.
@@ -26,7 +26,7 @@ Run from the repository root, for example `python -I Tools/check.py --compilers 
 - `check.py`: configure, build, test, smoke run and manifest check per compiler, plus the format, lint, tools, SPIR-V, engine and window checks.
   A Linux test step that leaves a WSL crash dump in `%TEMP%/wsl-crashes` fails (`wsl_crash_dumps.py`, below).
   It prints a matrix of the results.
-  - The format check builds `Tools/CodeFormat` once, into `Tools/CodeFormat/formatter/build/msvc`.
+  - The format check builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/build/msvc`.
     `--clean-after` keeps that build.
     Files that differ are a WARN line.
     `--enforce-format` makes them fail the run.
@@ -80,7 +80,7 @@ Run from the repository root, for example `python -I Tools/check.py --compilers 
   A missing DXC fails (exit 2) unless `--allow-missing` is given; the CMake build passes it unless `PRISMLAB_REQUIRE_DXC` is ON (`check.py --require dxc` sets it).
 - `scene_screenshots.py`: runs the editor headless on every demo scene and checks the screenshots.
 - `vsdev.cmd`: loads the Visual Studio build environment and runs the command given after it.
-- `check_doc_links.py`: checks the learning guides in `Docs/learn`: every link resolves, a link on a code name still finds the name at its line, every `// Guide:` comment in the code names an existing guide; `python -I Tools/check_doc_links.py`.
+- `check_doc_links.py`: checks the learning guides in `Docs/Learn`: every link resolves, a link on a code name still finds the name at its line, every `// Guide:` comment in the code names an existing guide; `python -I Tools/check_doc_links.py`.
 - `symbolize_crash.py`: turns a crash report from `engine::platform` into function names.
   It applies to Linux, Android and HarmonyOS.
   It uses kept unstripped files matched by build id.

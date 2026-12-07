@@ -16,7 +16,7 @@ if tool_common is None:
     _spec = importlib.util.spec_from_file_location("tool_common", Path(__file__).resolve().with_name("tool_common.py"))
     tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(tool_common)
-android = tool_common.load_tool("android")
+android = tool_common.load_tool("Android")
 compile_shaders = tool_common.load_tool("compile_shaders")
 
 

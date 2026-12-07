@@ -30,7 +30,7 @@ unlayered = [
     "prismlab_mikktspace",
     "prismlab_miniz",
     "prismlab_vulkan_thirdparty",
-    "tools_common",  # header-only helpers of metagen and codeformat (Tools/common)
+    "tools_common",  # header-only helpers of metagen and codeformat (Tools/Common)
 ]
 
 [layers]

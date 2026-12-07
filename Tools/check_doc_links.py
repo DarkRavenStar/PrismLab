@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check_doc_links.py - checks that the links of the learning guides (Docs/learn) and the code point at each other.
+"""check_doc_links.py - checks that the links of the learning guides (Docs/Learn) and the code point at each other.
 
 WHAT IT CHECKS
     1. Every relative Markdown link in the checked files resolves to an existing file.
@@ -8,18 +8,18 @@ WHAT IT CHECKS
        that identifier occurs within SYMBOL_WINDOW_LINES lines after the first linked line.
        This catches a guide whose line numbers drifted after the code moved.
     4. A link to a Markdown file with a #heading fragment names a heading that exists there.
-    5. Every `// Guide: Docs/learn/<file>.md` comment in Engine/, Source/ and Tools/ names a guide that exists.
-    6. Every guide under Docs/learn (except README.md) is named by at least one such comment.
+    5. Every `// Guide: Docs/Learn/<file>.md` comment in Engine/, Source/ and Tools/ names a guide that exists.
+    6. Every guide under Docs/Learn (except README.md) is named by at least one such comment.
     7. Every guide has a Mermaid block, balanced code fences and a "Without the VS Code extension" section.
 
 USAGE (exit code 0 = all good, 1 = at least one problem, 2 = bad arguments)
-    python -I Tools/check_doc_links.py                  # Docs/learn/*.md, Docs/WALKTHROUGH.md when present, and the code comments
-    python -I Tools/check_doc_links.py Docs/learn/03-metagen-and-reflection.md  # only these Markdown files (the code-comment checks still run)
+    python -I Tools/check_doc_links.py                  # Docs/Learn/*.md, Docs/WALKTHROUGH.md when present, and the code comments
+    python -I Tools/check_doc_links.py Docs/Learn/03-metagen-and-reflection.md  # only these Markdown files (the code-comment checks still run)
     python -I Tools/check_doc_links.py --no-comments    # skip checks 5 and 6
 
 HOW TO MAKE YOUR OWN
-    A new guide is a file in Docs/learn that follows the pattern of Docs/learn/README.md: problem, small example, a Mermaid
-    diagram, then the real code with links. Add `// Guide: Docs/learn/<file>.md` to the main header of the subsystem and
+    A new guide is a file in Docs/Learn that follows the pattern of Docs/Learn/README.md: problem, small example, a Mermaid
+    diagram, then the real code with links. Add `// Guide: Docs/Learn/<file>.md` to the main header of the subsystem and
     run this script.
 """
 
@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
-GUIDE_FOLDER = REPOSITORY_ROOT / "Docs" / "learn"
+GUIDE_FOLDER = REPOSITORY_ROOT / "Docs" / "Learn"
 WALKTHROUGH_FILE = REPOSITORY_ROOT / "Docs" / "WALKTHROUGH.md"
 CODE_FOLDERS = ("Engine", "Source", "Tools")
 CODE_SUFFIXES = {".h", ".hpp", ".cpp", ".hlsl"}
@@ -40,7 +40,7 @@ REQUIRED_SECTION = "without the vs code extension"
 LINK_PATTERN = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
 LINE_FRAGMENT_PATTERN = re.compile(r"^L(\d+)(?:-L(\d+))?$")
 IDENTIFIER_PATTERN = re.compile(r"^`([A-Za-z_][\w:]*)(?:\(\))?`$")
-GUIDE_COMMENT_PATTERN = re.compile(r"^\s*//\s*Guide:\s*(Docs/learn/[\w.-]+\.md)\s*$")
+GUIDE_COMMENT_PATTERN = re.compile(r"^\s*//\s*Guide:\s*(Docs/Learn/[\w.-]+\.md)\s*$")
 HEADING_PATTERN = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 
 
@@ -153,12 +153,12 @@ def check_comments(guides, problems):
                     problems.append(f"{path.relative_to(REPOSITORY_ROOT)}:{number}: guide does not exist: {match.group(1)}")
     for guide in guides:
         if guide.parent == GUIDE_FOLDER and guide.name != "README.md" and guide.name not in named:
-            problems.append(f"{guide.relative_to(REPOSITORY_ROOT)}: no code header says `// Guide: Docs/learn/{guide.name}`")
+            problems.append(f"{guide.relative_to(REPOSITORY_ROOT)}: no code header says `// Guide: Docs/Learn/{guide.name}`")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Checks the links of the learning guides and the Guide comments in the code.")
-    parser.add_argument("files", nargs="*", help="Markdown files to check (default: Docs/learn/*.md and Docs/WALKTHROUGH.md)")
+    parser.add_argument("files", nargs="*", help="Markdown files to check (default: Docs/Learn/*.md and Docs/WALKTHROUGH.md)")
     parser.add_argument("--no-comments", action="store_true", help="skip the checks of the `// Guide:` comments")
     arguments = parser.parse_args()
 
@@ -169,7 +169,7 @@ def main():
         if WALKTHROUGH_FILE.exists():
             markdown_files.append(WALKTHROUGH_FILE)
     if not markdown_files:
-        print("no guides found under Docs/learn", file=sys.stderr)
+        print("no guides found under Docs/Learn", file=sys.stderr)
         return 2
 
     problems = []

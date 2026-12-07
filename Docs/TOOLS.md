@@ -44,18 +44,18 @@ Outputs are cached per target.
 `metagen` has its own CMake project and tests:
 
 ```powershell
-cd Tools/metagen
+cd Tools/Metagen
 python -I ../toolchains.py run msvc -- cmake --preset msvc
 python -I ../toolchains.py run msvc -- cmake --build --preset msvc
 python -I ../toolchains.py run msvc -- ctest --preset msvc
 ```
 
-Read: [Tools/metagen/README.md](../tools/metagen/README.md) (tags, every option, how to add a generator), [HOW_IT_WORKS.md](../tools/metagen/HOW_IT_WORKS.md).
+Read: [Tools/Metagen/README.md](../tools/metagen/README.md) (tags, every option, how to add a generator), [HOW_IT_WORKS.md](../tools/metagen/HOW_IT_WORKS.md).
 
 ## codeformat: the formatter
 
-A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped lists of five or more arguments, trailing commas in multi-line initializers, and the other passes of the [coding standard](style/README.md).
-Its settings are the YAML file `.codeformat` at the repository root, a copy of `Tools/style/.codeformat` ([Tools/style/README.md](../tools/style/README.md) lists what each key does).
+A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped lists of five or more arguments, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
+Its settings are the YAML file `.codeformat` at the repository root, a copy of `Tools/Style/.codeformat` ([Tools/Style/README.md](../tools/style/README.md) lists what each key does).
 The pipeline is always `clang-format`, then `codeformat`; `--clang-format` runs both in one call.
 
 Key features: layout passes on top of `clang-format`, settings in `.codeformat`, a `--server` mode and a [VS Code extension](#the-vs-code-extension).
@@ -69,13 +69,13 @@ codeformat --list-passes
 Run it from inside the repository: the command line reads the `.codeformat` at or above the folder it runs in.
 
 `Tools/CodeFormat` is a git submodule: run `git submodule update --init Tools/CodeFormat` after a clone or checkout.
-`check.py` builds it once into `Tools/CodeFormat/formatter/build/msvc` and runs it as the `format` step.
-Where no MSVC is found it builds it with GCC (MinGW on Windows) into `Tools/CodeFormat/formatter/build/gate-gcc`; that program needs `clang-format` on `PATH`, as the MSVC one does.
+`check.py` builds it once into `Tools/CodeFormat/Formatter/build/msvc` and runs it as the `format` step.
+Where no MSVC is found it builds it with GCC (MinGW on Windows) into `Tools/CodeFormat/Formatter/build/gate-gcc`; that program needs `clang-format` on `PATH`, as the MSVC one does.
 Differences are a warning until `--enforce-format` is given.
-To build it yourself: `cd Tools/CodeFormat/formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
-The program is `Tools/CodeFormat/formatter/build/msvc/Release/codeformat.exe`; it is not on `PATH`, so call it by that path or add its folder to `PATH`.
+To build it yourself: `cd Tools/CodeFormat/Formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
+The program is `Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe`; it is not on `PATH`, so call it by that path or add its folder to `PATH`.
 `codeformat --server` keeps one process alive for editors.
-Read: [Tools/CodeFormat/formatter/README.md](../tools/CodeFormat/formatter/README.md), [Tools/style/README.md](../tools/style/README.md).
+Read: [Tools/CodeFormat/Formatter/README.md](../tools/CodeFormat/formatter/README.md), [Tools/Style/README.md](../tools/style/README.md).
 
 ## The VS Code extension
 
@@ -88,7 +88,7 @@ It sits beside clangd and adds what the code style needs:
 - the struct type as an inlay hint before an anonymous `{` argument;
 - Format Document and Format Selection through `clang-format`, then `codeformat`, and an information mark on each range that formatting would change;
 - colouring and completion inside `//[[meta::...]]` tags, and colours for a name whose `(` or `<` stands alone on the next line;
-- clickable links between the learning guides in [Docs/learn](learn/README.md) and the code.
+- clickable links between the learning guides in [Docs/Learn](Learn/README.md) and the code.
 
 The settings `codeformat.parts.format`, `.initializers`, `.syntax` and `.lint` switch each part off.
 
@@ -197,4 +197,4 @@ Every lint script except `check_doc_links.py` has `--selftest`; `check_layers`, 
 
 - A Python tool goes in `Tools/`, loads [tool_common.py](../tools/tool_common.py) by path the way the others do (isolated mode keeps `Tools/` off `sys.path`), opens files with an explicit `encoding="utf-8"`, and carries a usage docstring.
 - A lint that should run on every check gets a `--selftest`, a CTest entry beside the others in the root `CMakeLists.txt`, and a call in `check.py`'s `lint` step.
-- A generator for reflected data is a metagen generator: see "Make your own" in [Tools/metagen/README.md](../tools/metagen/README.md).
+- A generator for reflected data is a metagen generator: see "Make your own" in [Tools/Metagen/README.md](../tools/metagen/README.md).

@@ -212,7 +212,7 @@ def host_metagen():
     with it, because a metagen built for Android could not run here."""
     path, log = tool_common.load_tool("toolchains").host_metagen()
     if path is None:
-        raise SystemExit("android.py: could not build Tools/metagen for this machine:\n" + "\n".join(log.strip().splitlines()[-25:]))
+        raise SystemExit("android.py: could not build Tools/Metagen for this machine:\n" + "\n".join(log.strip().splitlines()[-25:]))
     return path
 
 
@@ -253,7 +253,7 @@ def generate_host(abi, found, render_app=False):
     (host / "local.properties").write_text("sdk.dir=" + found["sdk"].as_posix(), encoding="utf-8", newline="")
     # Activity with the command line (--es args "--scene showcase") and the touch self test (--ez touchtest true).
     activity = host / "app" / "src" / "main" / "java" / PACKAGE.replace(".", "/") / "EditorActivity.java"
-    shutil.copyfile(ROOT / "Platform" / "android" / "EditorActivity.java", activity)
+    shutil.copyfile(ROOT / "Platform" / "Android" / "EditorActivity.java", activity)
     # Bundled fonts: SDL_LoadFile("fonts/...") reads them from the APK assets on Android.
     shutil.copytree(ROOT / "ThirdParty" / "fonts", host / "app" / "src" / "main" / "Assets" / "fonts", dirs_exist_ok=True)
     print(f"generated {abi} host: {host}")
@@ -377,7 +377,7 @@ def canvas_view_changes(text):
 
 
 def touch_test(found, serial, shot_path, wait_seconds=60):
-    """Reads the log of the in-app touch self test (Platform/android/EditorActivity.java, intent extra touchtest):
+    """Reads the log of the in-app touch self test (Platform/Android/EditorActivity.java, intent extra touchtest):
     a two-finger pinch out, then a two-finger drag, injected into the window; the app logs every canvas view change."""
     deadline = time.time() + wait_seconds
     log = ""
@@ -623,7 +623,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         if code != 0:
             raise SystemExit("android.py: render output cleanup failed: " + out.strip())
         push_to_app(found, serial, shaders, "shaders")
-        push_to_app(found, serial, ROOT / "Source" / "Render" / "Tests" / "Golden", "golden")
+        push_to_app(found, serial, ROOT / "Source" / "Render" / "Tests" / "Golden", "Golden")
         base = f"--backend {backend} --shaders {INTERNAL_DIR}/shaders"
         runs = [("caps", f"--caps {base}")]
         for golden, option in RENDER_GOLDENS:

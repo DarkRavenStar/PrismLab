@@ -1,5 +1,5 @@
 // Source/Render/FrameGraph/FrameGraph.h
-// Guide: Docs/learn/05-frame-graph-and-backends.md
+// Guide: Docs/Learn/05-frame-graph-and-backends.md
 // A typed frame graph in the textbook declare / compile / execute design (declaration order is the timeline), made generic and given what tile GPUs need:
 //   * typed texture handles, formats and sizes (no CPU buffers);
 //   * passes declare what they touch: colour / depth attachments (with a clear value or "load what is there"), sampled reads,

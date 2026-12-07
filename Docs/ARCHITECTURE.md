@@ -37,7 +37,7 @@ The [status table](#status) at the end says which parts are implemented.
 | 5 | `Source/Material`, `Source/Render` (core) | material graph to IR, optimiser, CPU interpreter, HLSL backend, shader service; scene tables, culling, draw streams, frame graph planning, glTF, images, lights |
 | 6 | `Source/Render` (GPU), `Source/Scene` | the editor scene as data-oriented tables; GPU device over two backends (native Vulkan 1.3, SDL GPU), frame graph executor, GPU culling, IBL, particles, previews |
 | 7 | `Source/Editor`, `Source/Cli` | the applications: they create the services, wire the systems together and own the main loop |
-| build time | `Tools/metagen`, `Tools/CodeFormat` | code generation from tagged headers and `.meta` tables; formatting |
+| build time | `Tools/Metagen`, `Tools/CodeFormat` | code generation from tagged headers and `.meta` tables; formatting |
 
 `Source/Render` is split into a host-free core and a GPU half.
 Everything that can be tested without a GPU (planning, culling, packing, light math) lives in the core library and runs in every compiler's test suite.
@@ -249,7 +249,7 @@ A captured trace therefore shows, per worker, which system's chunks ran where, a
 
 ## Reflection
 
-`Tools/metagen` reads tagged headers and `.meta` table files at build time and generates type tables.
+`Tools/Metagen` reads tagged headers and `.meta` table files at build time and generates type tables.
 `Engine/Reflect` holds them at run time.
 Every type a user can see, edit, save, pass on the command line, exchange with another tool or upload to the GPU is reflected.
 

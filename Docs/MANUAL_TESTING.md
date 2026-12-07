@@ -4,7 +4,7 @@ Numbered steps to see everything that exists, in about 30 minutes.
 Commands are for a PowerShell terminal opened in the repository root unless it says otherwise.
 They use the `window` preset; after a build with another preset, replace `build\window` with `build\<preset>` (for example `build\msvc`).
 Steps that open a window or need your eyes are marked: check those by eye.
-Pictures that show what to expect are committed in [Docs/screenshots](screenshots).
+Pictures that show what to expect are committed in [Docs/Screenshots](screenshots).
 
 ## 1. Open the workspace
 
@@ -16,9 +16,9 @@ Pictures that show what to expect are committed in [Docs/screenshots](screenshot
    python -I Tools/toolchains.py list
    ```
    You should see `sdl`, `imgui`, `doctest`, `mimalloc` all `ok`, and every preset you installed (`window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 linux-gcc linux-clang`) `found`.
-3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each of these CMake projects: the repository root, `Tools/metagen` and `Tools/CodeFormat/formatter`.
+3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each of these CMake projects: the repository root, `Tools/Metagen` and `Tools/CodeFormat/Formatter`.
    Run the `window: configure` task at the repository root.
-   Run `cmake --preset window` once in `Tools/metagen` and `Tools/CodeFormat/formatter`.
+   Run `cmake --preset window` once in `Tools/Metagen` and `Tools/CodeFormat/Formatter`.
    Then run the command **clangd: Restart language server** (Ctrl+Shift+P).
    The restart is needed because a clangd that started before the compile database existed keeps the flags it guessed.
    Every header then shows "Unknown type name 'u8'" or "undeclared identifier 'core'".
@@ -117,9 +117,9 @@ build\window\bin\Debug\prismlab_editor.exe --scene empty
 
 | Scene | What you should see | Picture |
 |---|---|---|
-| `material` | the "copper" material: 12 nodes, 13 links, two frames (Procedural colour, Surface detail), node thumbnails, preview sphere bottom left, the log and history tabs bottom right | [material.png](screenshots/material.png) |
-| `showcase` | every card state in a frame: selected, errored, bypassed, collapsed, with preview; 15 nodes, 4 links | [showcase.png](screenshots/showcase.png) |
-| `stress` | 200 nodes of all socket types, frames and reroutes; status bar shows the frame time | [stress.png](screenshots/stress.png) |
+| `material` | the "copper" material: 12 nodes, 13 links, two frames (Procedural colour, Surface detail), node thumbnails, preview sphere bottom left, the log and history tabs bottom right | [material.png](Screenshots/material.png) |
+| `showcase` | every card state in a frame: selected, errored, bypassed, collapsed, with preview; 15 nodes, 4 links | [showcase.png](Screenshots/showcase.png) |
+| `stress` | 200 nodes of all socket types, frames and reroutes; status bar shows the frame time | [stress.png](Screenshots/stress.png) |
 | `empty` | an empty canvas, the library on the left | (none committed) |
 
 Things to try on any scene:
@@ -156,11 +156,11 @@ Things to try on any scene:
 | right click on empty canvas > Paste | the copied nodes at the point that was clicked |
 | copy any other text, `Ctrl+V` on the graph | nothing changes and the Log says why; copied nodes paste into another document of the same type, and the Log names each node type it does not have |
 | type in a text field, then `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | the field handles the keys; the graph does not change |
-| drag from an output or an unlinked input and drop on empty canvas | the add-node search opens and the chosen node is connected; the half-way drag is [demo_link.png](screenshots/demo_link.png) |
+| drag from an output or an unlinked input and drop on empty canvas | the add-node search opens and the chosen node is connected; the half-way drag is [demo_link.png](Screenshots/demo_link.png) |
 | drag a linked input and drop on empty canvas | its link is removed, as one undo step, and nothing else opens |
 | drag a link and drop on a node's body | the live link snaps to the first free input that fits (dragging from an input: the first output that fits) and connects there, as one undo step; with nothing that fits, and on the node a link was picked up from, nothing changes |
 | drag a node, a box or a link to an edge of the canvas, or beyond it, and hold still | within 32 pixels of the edge the view pans toward it once the cursor has stayed there for 0.4 seconds, and beyond the edge at once; it is slow at the inner side and at full speed from the edge on; the dragged nodes and the box stay with the cursor; the pan stays after the release or `Escape` |
-| `Shift+A`, `Ctrl+P`, `X`, `M`, `Ctrl+J`, `Home`, `.`, `Ctrl+Z` / `Ctrl+Shift+Z` | add node (typing in its popup filters the node types: [search.png](screenshots/search.png)), command palette ([palette.png](screenshots/palette.png)), delete, bypass, frame selection, fit all, fit selection, undo / redo |
+| `Shift+A`, `Ctrl+P`, `X`, `M`, `Ctrl+J`, `Home`, `.`, `Ctrl+Z` / `Ctrl+Shift+Z` | add node (typing in its popup filters the node types: [search.png](Screenshots/search.png)), command palette ([palette.png](Screenshots/palette.png)), delete, bypass, frame selection, fit all, fit selection, undo / redo |
 | type in the Library search box | the list filters |
 | click a node | the Inspector (right) shows its inputs, edit a value there and watch the node card |
 | Ctrl+click the node width in the Inspector, type 100000, press Enter | the value stays inside its range and becomes 480 |
@@ -176,7 +176,7 @@ python -I Tools/scene_screenshots.py --compilers window,linux-gcc
 
 `--smoke` prints `smoke ok: 3 frames, driver dummy`, then the crash folder and `workers started N of N` (every job worker took its thread role and registered for crash reports).
 The screenshot command prints `screenshot written: ... (frame 5, 1920x1080)`.
-Open the PNG and compare it with [showcase.png](screenshots/showcase.png).
+Open the PNG and compare it with [showcase.png](Screenshots/showcase.png).
 `Tools/scene_screenshots.py` renders all six scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
 Interaction demos. The app fakes the pointer for one frame, so no input injection is needed. Compare each result with its committed picture.
 
@@ -187,7 +187,7 @@ build\window\bin\Debug\prismlab_editor.exe --demo hover --screenshot build\scree
 build\window\bin\Debug\prismlab_editor.exe --demo menu  --screenshot build\screenshots\m_menu.png  --after 20  # demo_menu.png
 ```
 
-The committed pictures are [demo_link.png](screenshots/demo_link.png), [demo_box.png](screenshots/demo_box.png), [demo_hover.png](screenshots/demo_hover.png) and [demo_menu.png](screenshots/demo_menu.png).
+The committed pictures are [demo_link.png](Screenshots/demo_link.png), [demo_box.png](Screenshots/demo_box.png), [demo_hover.png](Screenshots/demo_hover.png) and [demo_menu.png](Screenshots/demo_menu.png).
 
 Built-in self test of the canvas interaction: `build\window\bin\Debug\prismlab_editor.exe --selftest` (prints one line per check, then a summary).
 
@@ -206,7 +206,7 @@ The chip at the top right shows the compile result (`Compile: OK ... ms`).
 The editor compiles the material graph.
 The scene `pbr` is the default of `--smoke`. It shows 8 nodes: OpenPbrSurface, MixColor, Fresnel and so on.
 The compile chip reads `Compile: OK 0.22 ms, 16 instr`, and the log line is `Compiled material: 16 instructions`.
-Screenshots are in `Docs/screenshots/pbr*.png`.
+Screenshots are in `Docs/Screenshots/pbr*.png`.
 Command: `build\window\bin\Debug\prismlab_editor.exe --scene pbr --screenshot build\screenshots\m_pbr.png --after 8`.
 In the headless screenshots of the older scenes the preview is a CPU placeholder.
 In a live material preview, the Viewport title reports shader compilation and failure; a failed update keeps the last good shader visible when one exists, and the shader error appears once in the Log panel. While no GPU picture is available, the CPU placeholder footer reports whether shader compilation is in progress or has failed.
@@ -223,10 +223,10 @@ Expect:
 
 - `--caps` prints the backend and driver (native Vulkan when its probe passes, else SDL GPU). A real window-less device is created, so the GPU is used.
 - A lit sphere PNG.
-- A 10000-instance PNG with about 2500 visible. [render_stress_10000.png](screenshots/render_stress_10000.png) is the committed one.
+- A 10000-instance PNG with about 2500 visible. [render_stress_10000.png](Screenshots/render_stress_10000.png) is the committed one.
 - A table with one row of CPU times for 100000 instances.
 
-Material pictures: [render_material_checker_fresnel.png](screenshots/render_material_checker_fresnel.png), [render_material_orange_metal.png](screenshots/render_material_orange_metal.png).
+Material pictures: [render_material_checker_fresnel.png](Screenshots/render_material_checker_fresnel.png), [render_material_orange_metal.png](Screenshots/render_material_orange_metal.png).
 
 ### MaterialX import and export
 
@@ -298,8 +298,8 @@ The command does the following:
 Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touch (injected two-finger events): pinch out zoom 0.620 -> 1.550 (OK)`, `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer opengles2`, `emulator stopped`, exit code 0.
 Pictures:
 
-- [android_showcase.png](screenshots/android_showcase.png) is the view before.
-- [android_showcase_touch.png](screenshots/android_showcase_touch.png) is the view after the pinch and drag. It shows 165 percent, and the zoom comes from SDL's own pinch event.
+- [android_showcase.png](Screenshots/android_showcase.png) is the view before.
+- [android_showcase_touch.png](Screenshots/android_showcase_touch.png) is the view after the pinch and drag. It shows 165 percent, and the zoom comes from SDL's own pinch event.
 
 Both Android pictures come from an earlier build, so their compile chip and panels differ from what the program shows now.
 
@@ -316,8 +316,8 @@ wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./build
 
 Expect two PASS rows, because tests and smoke run in Linux.
 Then expect `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`.
-[linux_showcase.png](screenshots/linux_showcase.png) is this scene rendered by an earlier Linux build, so its compile chip, tabs and left side differ from what the program shows now.
-The `pbr` scene rendered in WSL is [linux_pbr.png](screenshots/linux_pbr.png).
+[linux_showcase.png](Screenshots/linux_showcase.png) is this scene rendered by an earlier Linux build, so its compile chip, tabs and left side differ from what the program shows now.
+The `pbr` scene rendered in WSL is [linux_pbr.png](Screenshots/linux_pbr.png).
 `python -I Tools/scene_screenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
 A first build in WSL takes about 2 to 3 minutes.
 

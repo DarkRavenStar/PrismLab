@@ -1,0 +1,145 @@
+# .clang-format -- the automatic part of the PrismLab code style (Docs/Style/README.md).
+# Source of truth: Tools/Style/.clang-format; the copy at the repository root is kept in step by Tools/Style/sync.py.
+# Tool: clang-format 19.1.5. Order of tools: clang-format first, then codeformat (settings in .codeformat) for what clang-format cannot do.
+# Tools/Style/README.md lists what each option does and what stays with the author.
+Language: Cpp
+Standard: c++20
+BasedOnStyle: Microsoft
+
+# Indentation: tabs of width 4; a wrapped line continues one tab in (tabs only, no alignment spaces).
+UseTab: ForContinuationAndIndentation
+IndentWidth: 4
+TabWidth: 4
+ContinuationIndentWidth: 4
+ColumnLimit: 120
+# LF in the repository and in the working tree (.gitattributes agrees).
+LineEnding: LF
+InsertNewlineAtEOF: true
+MaxEmptyLinesToKeep: 1
+KeepEmptyLinesAtTheStartOfBlocks: false
+
+# Braces: Allman for everything, lambdas included. A multi-line requires expression keeps clang-format's `requires(...) {` (no option moves it).
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterCaseLabel: true
+  AfterClass: true
+  AfterControlStatement: Always
+  AfterEnum: true
+  AfterExternBlock: true
+  AfterFunction: true
+  AfterNamespace: true
+  AfterStruct: true
+  AfterUnion: true
+  BeforeCatch: true
+  BeforeElse: true
+  BeforeLambdaBody: true
+  BeforeWhile: false
+  IndentBraces: false
+  SplitEmptyFunction: false
+  SplitEmptyRecord: false
+  SplitEmptyNamespace: true
+IndentExternBlock: Indent
+
+# Single-statement bodies always have braces (InsertBraces adds missing ones; it cannot remove any).
+InsertBraces: true
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortEnumsOnASingleLine: false
+AllowShortLambdasOnASingleLine: None
+# Only an empty body shares its line: `{}`. A non-empty function body is never on one line.
+AllowShortFunctionsOnASingleLine: Empty
+
+# Namespaces: contents indented, named and anonymous; no closing comment is required (and none is added).
+NamespaceIndentation: All
+FixNamespaceComments: false
+
+# Access specifiers flush with the class, case labels flush with the switch.
+AccessModifierOffset: -4
+IndentCaseLabels: false
+IndentCaseBlocks: false
+EmptyLineBeforeAccessModifier: LogicalBlock
+EmptyLineAfterAccessModifier: Never
+
+# Pointers and references bind to the type: `T* p`, `T& r`.
+PointerAlignment: Left
+ReferenceAlignment: Pointer
+DerivePointerAlignment: false
+QualifierAlignment: Leave
+
+# Spaces: `if (`, `Foo(`, no padding inside parentheses, `template <...>`, braced lists with inner spaces `{ 1, 2, 3 }` (empty `{}` stays tight).
+SpaceBeforeParens: ControlStatements
+SpacesInParens: Never
+SpaceAfterTemplateKeyword: true
+Cpp11BracedListStyle: false
+SpaceBeforeCpp11BracedList: false
+SpacesInContainerLiterals: false
+
+# Templates: `template <...>` on its own line.
+BreakTemplateDeclarations: Yes
+
+# Wrapping: a call that does not fit is `name(` / one argument per line one tab in / `)` alone (the codeformat pass `paren-own-line` then
+# moves the `(` of a list with five or more arguments to its own line); a long chain ends each line with the operator and continues one tab in.
+AlignAfterOpenBracket: BlockIndent
+AlignOperands: DontAlign
+BreakBeforeBinaryOperators: None
+BinPackArguments: false
+BinPackParameters: false
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
+AlignTrailingComments:
+  Kind: Leave
+SpacesBeforeTrailingComments: 1
+ReflowComments: false
+
+# Constructor initializer lists: colon first on its own line, commas first, one unit in.
+BreakConstructorInitializers: BeforeComma
+PackConstructorInitializers: Never
+ConstructorInitializerIndentWidth: 4
+BreakInheritanceList: BeforeColon
+
+# Preprocessor: `#` stays in column 0.
+IndentPPDirectives: None
+
+# Includes, six groups ([header.incl.order] in Docs/Style/CodingStandard.h; Tools/include_order.py --check does the angle-to-quote
+# part and --selftest checks that this list and its module and library lists agree):
+# own header (clang-format finds it by the file stem, priority 0), std <lowercase>, other <...> (<windows.h> first: the Windows SDK
+# headers need it before them), third-party "...",
+# same-folder or folder-relative "...", project "...". The project category lists the modules under Engine/ and Source/.
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup
+IncludeCategories:
+  - Regex: '^<[a-z0-9_]+>$'
+    Priority: 1
+  - Regex: '^<windows\.h>$'
+    Priority: 2
+    SortPriority: 1
+  - Regex: '^<.*>$'
+    Priority: 2
+    SortPriority: 2
+  - Regex: '^"((SDL3|MaterialXCore|MaterialXFormat|MaterialXGenShader|MaterialXGenHlsl|MaterialXGenMsl|MaterialXGenGlsl|doctest|tracy|tinyexr|stb|cgltf|dfdutils|offset_allocator)/|(imgui|mimalloc|meshoptimizer|ktx|volk|vk_mem_alloc|stb_truetype|miniz|mikktspace|bc7enc|bc7decomp|rgbcx|astcenc|zstd|xxhash|msdfgen|ft2build|cgltf|tinyexr|offset_allocator)\.(h|hpp)")'
+    Priority: 3
+  - Regex: '^"(Core|Jobs|Reflect|Platform|Profile|Ui|Undo|Graph|Compress|Test|App|Cli|Editor|Material|Render|Scene)/'
+    Priority: 5
+  - Regex: '^".*"$'
+    Priority: 4
+
+# Not set on purpose: fields and assignments are not column-aligned.
+AlignConsecutiveAssignments: None
+AlignConsecutiveDeclarations: None
+AlignConsecutiveMacros: None
+AlignConsecutiveBitFields: None
+AlignArrayOfStructures: None
+
+# Concepts and requires, attributes, escaped newlines, lambdas.
+AlignEscapedNewlines: Left
+BreakBeforeConceptDeclarations: Always
+RequiresClausePosition: OwnLine
+IndentRequiresClause: true
+RequiresExpressionIndentation: OuterScope
+BreakAfterAttributes: Never
+BreakBeforeTernaryOperators: true
+LambdaBodyIndentation: Signature
+BreakStringLiterals: false
+SortUsingDeclarations: LexicographicNumeric

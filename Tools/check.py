@@ -9,7 +9,7 @@ Run --compilers all once before committing.
 
 Compilers (CMake presets, see Tools/toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 (alias: ohos)
 linux-gcc linux-clang (the Android and OpenHarmony presets only configure and build the native libraries; their configure
-builds Tools/metagen for this machine first (Tools/toolchains.py host-metagen), and their smoke step checks that the built
+builds Tools/Metagen for this machine first (Tools/toolchains.py host-metagen), and their smoke step checks that the built
 material library holds the generated node catalogue).
   default   window on Windows (MinGW GCC + Ninja + ccache, the main tree build/window), linux-gcc elsewhere
   all       every preset
@@ -82,8 +82,8 @@ ENGINE = ROOT / "Engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
 # Tools/CodeFormat (the formatter submodule) is not listed: it keeps its own style; ensure_codeformat builds it and tools_step tests it.
-FORMAT_DIRS = ("Engine", "Source", "Tests", "Tools/metagen", "Docs/style")
-FORMAT_SKIPPED_FOLDERS = ("ThirdParty", "thirdparty", "build", "node_modules", "golden", "malformed")  # vendored code, build output and test data (formatter goldens, deliberately malformed inputs)
+FORMAT_DIRS = ("Engine", "Source", "Tests", "Tools/Metagen", "Docs/Style")
+FORMAT_SKIPPED_FOLDERS = ("ThirdParty", "thirdparty", "build", "node_modules", "Golden", "Malformed")  # vendored code, build output and test data (formatter goldens, deliberately malformed inputs)
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = TOOLCHAINS.WINDOWS_PRESETS
@@ -464,7 +464,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
     return cells, time.time() - start, "\n".join(failures + [t for t in extra_text if not t.startswith("---")]), note, step_seconds
 
 
-CODEFORMAT_FOLDER = ROOT / "Tools" / "CodeFormat" / "formatter"  # the formatter inside the CodeFormat submodule (the submodule root also holds the VS Code extension)
+CODEFORMAT_FOLDER = ROOT / "Tools" / "CodeFormat" / "Formatter"  # the formatter inside the CodeFormat submodule (the submodule root also holds the VS Code extension)
 CODEFORMAT_EXTENSION = ROOT / "Tools" / "CodeFormat" / "vscode"  # the formatter's VS Code extension, in the same submodule
 CODEFORMAT_GCC_TOOLCHAIN = "window" if os.name == "nt" else "linux-gcc"  # the preset of Tools/toolchains.py that has GCC here
 # The compilers that can build the formatter, by preset of Tools/toolchains.py; the first one found on this PC is used.
@@ -494,7 +494,7 @@ def codeformat_program(preset):
 
 def ensure_codeformat():
     """Builds the formatter of the Tools/CodeFormat submodule (Release; MSVC, or GCC where there is no MSVC) once below
-    Tools/CodeFormat/formatter/build, which --clean-after leaves alone; later runs find the executable and build nothing.
+    Tools/CodeFormat/Formatter/build, which --clean-after leaves alone; later runs find the executable and build nothing.
     Returns (state, detail, preset): state ok (preset names the entry of CODEFORMAT_BUILDS that was used), skip (no compiler
     to build it with) or fail (the build failed)."""
     # common/ beside the formatter holds headers and a library the formatter is built from.
@@ -519,7 +519,7 @@ def ensure_codeformat():
             output += out
             if code != 0:
                 write_log("codeformat", "build", output)
-                return "fail", f"building Tools/CodeFormat/formatter with {preset} failed (build/check-logs/codeformat-build.log):\n" + "\n".join(output.strip().splitlines()[-15:]), preset
+                return "fail", f"building Tools/CodeFormat/Formatter with {preset} failed (build/check-logs/codeformat-build.log):\n" + "\n".join(output.strip().splitlines()[-15:]), preset
         write_log("codeformat", "build", output)
         return ("ok", "", preset) if program.exists() else ("fail", f"codeformat build finished but {program} is missing", preset)
     return "skip", "codeformat is not built and no compiler is available to build it (" + ", ".join(missing) + ")", None
@@ -601,7 +601,7 @@ def run_limited(command, cwd=None, timeout=EXTRA_STEP_TIMEOUT_SECONDS):
 
 def tools_step(require=()):
     """Unit tests of the in-tree tools that this tree's ctest run does not reach (they would otherwise never run): the codeformat
-    golden tests and test_cli.py with the codeformat built by ensure_codeformat, Tools/style/test_golden.py, the toolchains
+    golden tests and test_cli.py with the codeformat built by ensure_codeformat, Tools/Style/test_golden.py, the toolchains
     selftest, this script's own selftest, and the VS Code extension's unit tests when Node and its installed dependencies are
     present (with "extension" in `require` their absence fails the step). (metagen_tests run in the test step.) A host that cannot
     build codeformat still runs the parts that do not need it. Returns (code, output): the first line says which parts ran and
@@ -627,7 +627,7 @@ def tools_step(require=()):
     else:
         # ';' separates the skipped parts in the summary line, so the reason must not hold one.
         skipped.append("codeformat tests and test_cli.py (" + " ".join(detail.replace(";", ",").split()) + ")")
-    golden = ROOT / "Tools" / "style" / "test_golden.py"
+    golden = ROOT / "Tools" / "Style" / "test_golden.py"
     # test_golden.py needs clang-format, not codeformat. A host that can build codeformat must have it too.
     if golden.exists() and state != "ok" and not TOOLCHAINS.find_clang_format():
         skipped.append("style test_golden.py (clang-format not found)")
@@ -693,7 +693,7 @@ def lint_step():
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "include_order.py"), "--check"])
     output += result.stdout + result.stderr
     code += result.returncode != 0
-    # The learning guides (Docs/learn): every link resolves and a link on a code name still finds it at its line.
+    # The learning guides (Docs/Learn): every link resolves and a link on a code name still finds it at its line.
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "check_doc_links.py")], cwd=ROOT)
     output += result.stdout + result.stderr
     code += result.returncode != 0
@@ -707,7 +707,7 @@ def lint_step():
     return code, output + line + "\n"  # a line of its own, last: report_lint finds it by its start, and a failure shows in the tail
 
 
-# Folders whose .cpp files must keep the anonymous namespace outside the named one ([namespace.anonymous] in Docs/style).
+# Folders whose .cpp files must keep the anonymous namespace outside the named one ([namespace.anonymous] in Docs/Style).
 ANONYMOUS_NAMESPACE_DIRS = ("Source", "Engine", "Tests")
 ANONYMOUS_NAMESPACE_PASS = "move-anonymous-namespace"
 ANONYMOUS_NAMESPACE_ALLOWED = 70  # .cpp files that still have one inside a named namespace; lower it as they are fixed, never raise it

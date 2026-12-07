@@ -4,11 +4,11 @@
 # - METAGEN_EXECUTABLE is set: that file (a metagen built for the build host) is imported as the target.
 # - A cross build to another OS (Android, OpenHarmony) without METAGEN_EXECUTABLE: FATAL_ERROR, because a metagen built for
 #   the target could not run on this machine.
-# - Otherwise Tools/metagen is added with add_subdirectory and built with the same compiler as everything else.
+# - Otherwise Tools/Metagen is added with add_subdirectory and built with the same compiler as everything else.
 # Included by Engine/Reflect/CMakeLists.txt; Engine/Reflect/Tests/Cmake checks the three error messages.
 
-# metagen source: Tools/metagen in the repository root (Engine/ and Tools/ are siblings).
-set(ENGINE_METAGEN_DIR "" CACHE PATH "Tools/metagen source folder; empty = Tools/metagen of this repository")
+# metagen source: Tools/Metagen in the repository root (Engine/ and Tools/ are siblings).
+set(ENGINE_METAGEN_DIR "" CACHE PATH "Tools/Metagen source folder; empty = Tools/Metagen of this repository")
 set(metagenDir "${ENGINE_METAGEN_DIR}")
 if(NOT metagenDir)
     foreach(candidate "${engine_SOURCE_DIR}/../tools/metagen" "${CMAKE_SOURCE_DIR}/tools/metagen")
@@ -36,7 +36,7 @@ elseif(NOT TARGET metagen AND CMAKE_CROSSCOMPILING AND NOT CMAKE_SYSTEM_NAME STR
                         "-DMETAGEN_EXECUTABLE=<path of the metagen executable it prints>.")
 elseif(NOT TARGET metagen)
     if(NOT metagenDir OR NOT EXISTS "${metagenDir}/CMakeLists.txt")
-        message(FATAL_ERROR "Engine/Reflect: Tools/metagen not found next to Engine/ (set ENGINE_METAGEN_DIR to its folder, "
+        message(FATAL_ERROR "Engine/Reflect: Tools/Metagen not found next to Engine/ (set ENGINE_METAGEN_DIR to its folder, "
                             "or METAGEN_EXECUTABLE to a built metagen); every build generates its reflection code.")
     endif()
     set(METAGEN_BUILD_TESTS ${ENGINE_BUILD_TESTS} CACHE BOOL "" FORCE)

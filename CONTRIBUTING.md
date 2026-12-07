@@ -32,16 +32,16 @@ It also requires a GPU and DXC on the Windows presets unless you pass `--require
 The `format` step of `check.py` runs `clang-format`, then `codeformat`, in check mode.
 It only warns about a difference unless you pass `--enforce-format`.
 
-To check or format single files, use `codeformat`, which `check.py` builds with MSVC into `Tools/CodeFormat/formatter/build/msvc/Release` ([without MSVC](Docs/TOOLS.md#codeformat-the-formatter) it builds with GCC into another folder):
+To check or format single files, use `codeformat`, which `check.py` builds with MSVC into `Tools/CodeFormat/Formatter/build/msvc/Release` ([without MSVC](Docs/TOOLS.md#codeformat-the-formatter) it builds with GCC into another folder):
 
 ```powershell
-$codeformat = "Tools/CodeFormat/formatter/build/msvc/Release/codeformat.exe"
+$codeformat = "Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe"
 & $codeformat --check --clang-format Source/Editor/main.cpp   # exit code 1 when the file would change
 & $codeformat -i --clang-format Source/Editor/main.cpp        # format in place
 ```
 
 Format only the files you change.
-The rules are in the [coding standard](Docs/style/README.md), and [Docs/TOOLS.md](Docs/TOOLS.md#codeformat-the-formatter) describes the formatter.
+The rules are in the [coding standard](Docs/Style/README.md), and [Docs/TOOLS.md](Docs/TOOLS.md#codeformat-the-formatter) describes the formatter.
 
 ## Commits
 

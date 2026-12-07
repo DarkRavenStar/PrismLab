@@ -259,7 +259,7 @@ The baseline is minSdk 29 (Android 10) and Vulkan 1.1.
 `--abi arm64-v8a` runs on the emulator when an image translates arm64, such as the API 36 x86_64 image with Google APIs.
 The Gradle build runs offline from the cache in `GRADLE_USER_HOME`.
 The presets `android-arm64` and `android-x86_64` build only the native libraries; `python -I Tools/check.py --compilers android-arm64` runs them.
-[Platform/android/README.md](../platform/android/README.md) describes the project template, and [PLATFORM_STATUS.md](PLATFORM_STATUS.md) what has run where.
+[Platform/Android/README.md](../platform/android/README.md) describes the project template, and [PLATFORM_STATUS.md](PLATFORM_STATUS.md) what has run where.
 
 Reflection code is generated at build time by `metagen`, which must run on the build machine.
 A cross build therefore builds a host `metagen` first (`python -I Tools/toolchains.py host-metagen`, output in `build/host-tools`) and passes it to CMake through `PRISMLAB_HOST_METAGEN`.

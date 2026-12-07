@@ -21,8 +21,8 @@ Start with the task you have; each page links on to the detail.
 | see how the code is layered and who owns what | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | use one engine layer in my own code | [ENGINE_LAYERS.md](ENGINE_LAYERS.md): each layer with an example and its module README |
 | use the code generator, the formatter or the VS Code extension | [TOOLS.md](TOOLS.md) |
-| write code in the house style | [style/README.md](style/README.md): the coding standard, as code that compiles and runs as a test |
-| learn one part of the code step by step | [learn/README.md](learn/README.md) |
+| write code in the house style | [style/README.md](Style/README.md): the coding standard, as code that compiles and runs as a test |
+| learn one part of the code step by step | [learn/README.md](Learn/README.md) |
 | write a guided tour for the editor | [WRITING_TOURS.md](WRITING_TOURS.md) |
 
 ## Module documentation
@@ -45,7 +45,7 @@ Each engine module and library has its own README with its usages, and the measu
 | `Source/Material` | [README](../Source/Material/README.md) | [BENCHMARKS](../Source/Material/BENCHMARKS.md) |
 | `Source/Render` | [README](../Source/Render/README.md) | [BENCHMARKS](../Source/Render/BENCHMARKS.md) |
 | `Source/Scene` | [README](../Source/Scene/README.md) | [BENCHMARKS](../Source/Scene/BENCHMARKS.md) |
-| `Tools/metagen` | [README](../tools/metagen/README.md) | [BENCHMARKS](../tools/metagen/BENCHMARKS.md) |
+| `Tools/Metagen` | [README](../tools/metagen/README.md) | [BENCHMARKS](../tools/metagen/BENCHMARKS.md) |
 | `Tools/CodeFormat` | [README](../tools/CodeFormat/formatter/README.md) | [BENCHMARKS](../tools/CodeFormat/formatter/BENCHMARKS.md) |
 | `Tools/CodeFormat/vscode` | [README](../tools/CodeFormat/vscode/README.md) | |
-| `Platform/android` | [README](../platform/android/README.md) | |
+| `Platform/Android` | [README](../platform/android/README.md) | |

@@ -22,11 +22,11 @@ build/msvc/bin/Debug/prismlab_editor.exe --scene pbr
 
 | Scene | What opens |
 |---|---|
-| `pbr` | a material graph with the live PBR preview, compiled to HLSL as you edit ([picture](screenshots/pbr_live.png)) |
-| `pbr_error` | the same graph with an error, to see how errors are shown ([picture](screenshots/pbr_error.png)) |
-| `material` | the "copper" material: 12 nodes, 13 links, two frames ([picture](screenshots/material.png)) |
-| `showcase` | every node card state: selected, errored, bypassed, collapsed, with preview ([picture](screenshots/showcase.png)) |
-| `stress` | 200 nodes of every socket type, frames and reroutes; the status bar shows the frame time ([picture](screenshots/stress.png)) |
+| `pbr` | a material graph with the live PBR preview, compiled to HLSL as you edit ([picture](Screenshots/pbr_live.png)) |
+| `pbr_error` | the same graph with an error, to see how errors are shown ([picture](Screenshots/pbr_error.png)) |
+| `material` | the "copper" material: 12 nodes, 13 links, two frames ([picture](Screenshots/material.png)) |
+| `showcase` | every node card state: selected, errored, bypassed, collapsed, with preview ([picture](Screenshots/showcase.png)) |
+| `stress` | 200 nodes of every socket type, frames and reroutes; the status bar shows the frame time ([picture](Screenshots/stress.png)) |
 | `empty` | an empty canvas |
 
 Without `--scene` the editor opens `pbr`, or `material` when the material catalogue cannot be built.

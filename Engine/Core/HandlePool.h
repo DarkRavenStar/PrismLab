@@ -1,5 +1,5 @@
 // Engine/Core/HandlePool.h
-// Guide: Docs/learn/01-dod-tables-and-handles.md
+// Guide: Docs/Learn/01-dod-tables-and-handles.md
 // HandlePool<T>: a SlotTable (Core/SlotTable.h: generations, free list, in-use state) plus one array of T items.
 // Its Handle<T> (32-bit index + 32-bit generation) detects use after free. Fixed capacity unless the owner grows it.
 #pragma once

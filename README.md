@@ -3,7 +3,7 @@
 PrismLab is a node-based material and scene editor built on a data-oriented C++20 engine and a GPU-driven PBR renderer.
 Author OpenPBR node graphs, compile them live to HLSL (DXIL and SPIR-V), inspect the frame graph, and preview glTF 2.0 assets over native Vulkan 1.3 or SDL GPU (Direct3D 12 and Vulkan).
 
-![Material graph with a live PBR preview](Docs/screenshots/pbr_live.png)
+![Material graph with a live PBR preview](Docs/Screenshots/pbr_live.png)
 
 ## Highlights
 
@@ -59,9 +59,9 @@ For Linux, Android, OpenHarmony, Clang, MinGW, Zig, and contributor test command
 
 | | | |
 |---|---|---|
-| ![FlightHelmet studio PBR](Docs/screenshots/render_hero_flighthelmet_studio.png) | ![ToyCar clearcoat and bloom](Docs/screenshots/render_hero_toycar_studio.png) | ![Model showcase](Docs/screenshots/render_showcase_models_20000.png) |
+| ![FlightHelmet studio PBR](Docs/Screenshots/render_hero_flighthelmet_studio.png) | ![ToyCar clearcoat and bloom](Docs/Screenshots/render_hero_toycar_studio.png) | ![Model showcase](Docs/Screenshots/render_showcase_models_20000.png) |
 | glTF PBR with studio HDRI & bloom | Clearcoat & HDR bloom | 20,000 instances, GPU culling |
-| ![Frame graph](Docs/screenshots/frame_graph.png) | ![GPU particles](Docs/screenshots/render_showcase_particles.png) | ![Stress scene](Docs/screenshots/stress-3d.png) |
+| ![Frame graph](Docs/Screenshots/frame_graph.png) | ![GPU particles](Docs/Screenshots/render_showcase_particles.png) | ![Stress scene](Docs/Screenshots/stress-3d.png) |
 | Frame graph plan | GPU particles | Stress scene |
 
 Bundled CC0 1.0 showcase assets live in `Assets/` (`studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`) so fresh clones can load real PBR models and studio IBL immediately.
@@ -114,7 +114,7 @@ flowchart BT
         editor["Editor: panels, canvas, inspector, live viewport"]
         cli["CLI: MaterialX, HLSL & cache-line audit"]
     end
-    metagen["Tools/metagen (build-time codegen)"]
+    metagen["Tools/Metagen (build-time codegen)"]
 
     L0 --> L2
     L2 --> L4
@@ -124,7 +124,7 @@ flowchart BT
 ```
 
 PrismLab is engineered around **data-oriented design**: contiguous SoA tables keep hot loops cache-line dense (`prismlab_cli --cache-lines all` audits struct layout and padding), generational handles eliminate dangling pointers without ref-counting overhead, `metagen` generates flat reflection tables at build time with zero RTTI or template bloat, and explicit error values replace C++ exceptions across core modules.
-See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) for the complete layer matrix and [Docs/style/README.md](Docs/style/README.md) for the compiled coding standard.
+See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) for the complete layer matrix and [Docs/Style/README.md](Docs/Style/README.md) for the compiled coding standard.
 
 ## Documentation
 
