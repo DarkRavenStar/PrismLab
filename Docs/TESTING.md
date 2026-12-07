@@ -185,7 +185,7 @@ build/msvc/bin/Release/jobs_bench.exe
 | Scene | `prismlab_scene_propagation_bench` (`--repeat`, `--sizes` and `--workers` options) | [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md) |
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Source/Material/BENCHMARKS.md](../Source/Material/BENCHMARKS.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md) |
-| Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [Source/Render/README.md](../Source/Render/README.md) |
+| Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [Source/Render/README.md](Modules/Render.md) |
 | metagen | `metagen_bench` | [Tools/Metagen/BENCHMARKS.md](../Tools/Metagen/BENCHMARKS.md) |
 | codeformat | `codeformat_bench` | [Tools/CodeFormat/Formatter/BENCHMARKS.md](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
 

@@ -460,5 +460,18 @@ BackgroundOutput VSBackground(uint vertexIndex : SV_VertexID)
 
 float4 PSBackground(BackgroundOutput input) : SV_Target0
 {
-    return float4(g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(normalize(input.direction)), 0).rgb, 1.0);
+    float3 radiance = g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(normalize(input.direction)), 0).rgb;
+    // A peak above zero keeps a very bright part of the backdrop (a sunlit wall, the sun) from blowing out the frame: luminance
+    // above the peak is rolled off towards twice the peak. The model is lit by the uncompressed environment.
+    const float peak = g_Frame.exposureAndSpecularMip.w;
+    if (peak > 0.0)
+    {
+        const float luminance = dot(radiance, float3(0.2126, 0.7152, 0.0722));
+        if (luminance > peak)
+        {
+            const float excess = luminance - peak;
+            radiance *= (peak + excess / (1.0 + excess / peak)) / luminance;
+        }
+    }
+    return float4(radiance, 1.0);
 }

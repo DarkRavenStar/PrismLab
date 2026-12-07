@@ -9,6 +9,12 @@
 //   --viewer-studio-golden golden.png [--write]   the material grid in Assets/studio.exr with HDR bloom
 //   --ibl-bench [--env studio|sky|file]   bakes the environment on one thread and on the job system: both times, bytes compared
 //   --viewer ... [--env studio|sky|file] [--bloom on|off] [--bloom-intensity f] [--exposure f] [--distance-scale f] [--ibl-size n]
+//   --viewer ... --turntable DIR --frames F  one full orbit of the camera as DIR/frame_0000.png ... (F frames, square, offscreen): the
+//                                           source of a video; --yaw is where the orbit starts
+//   --material-variants N                   tint variants of the stress scene's materials (1 = the models' own colours; default 32)
+//   --env-yaw R                             turns the environment (lighting and backdrop) around the up axis, radians
+//   --background-size N                     edge of the backdrop's own cube per face (default 1024; 0 = the lighting cube's mip 0)
+//   --background-peak L                     brightest radiance the visible backdrop shows (0 = no limit); the lighting keeps its range
 //   --viewer-lights-golden golden.png [--write]   the lit grid (ground, cube) with the sky's sun as a shadow-casting light
 //   --viewer-alpha-golden golden.png [--write]    alpha-blended panes over spheres and an alpha-masked card (sorted transparent pass)
 //   --viewer-coat-golden golden.png [--write]     texture transforms (UV set, scale, rotation, offset, sampler) and clearcoat
@@ -97,6 +103,9 @@ namespace
 	constexpr f32 BENCH_ORBIT_PER_FRAME = 0.01f; // radians; the visible set changes a little every frame
 	constexpr u32 MAX_INSTANCE_COUNT = 1000000; // the largest scene --instances may ask for
 
+	// The visible backdrop of a showcase picture: the source seen directly, so its cube is larger than the lighting's (an equirectangular
+	// file of 2048 pixels across has about 512 per cube face; 1024 keeps every pixel of it and lets the sampler interpolate).
+	constexpr u32 SHOWCASE_BACKGROUND_CUBE_SIZE = 1024;
 	struct FormatOptions
 	{
 		const char* m_Caps = nullptr;
@@ -116,6 +125,11 @@ namespace
 		bool m_IsIblBenchmark = false; // --ibl-bench: bake the environment serially and on the job system, compare the bytes
 		std::string m_EnvironmentSearchDirectory; // where "studio" is looked for first ("" = the current directory)
 		u32 m_IblSize = 0; // --ibl-size: edge of the specular cube's mip 0 (0 = the showcase default, 256)
+		const char* m_TurntableDirectory = nullptr; // --turntable: write one orbit of frames here instead of one screenshot
+		u32 m_MaterialVariants = 0; // --material-variants: tint variants of the stress scene's materials (0 = the scene's default)
+		u32 m_BackgroundSize = SHOWCASE_BACKGROUND_CUBE_SIZE; // --background-size: edge of the backdrop cube (0 = no separate backdrop)
+		f32 m_BackgroundPeak = 0.0f; // --background-peak: brightest backdrop radiance (0 = no limit)
+		f32 m_EnvironmentYaw = 0.0f; // --env-yaw: radians the environment is turned around +Y
 		const char* m_ViewerGoldenPath = nullptr;
 		const char* m_ViewerLightsGoldenPath = nullptr;
 		const char* m_ViewerAlphaGoldenPath = nullptr;
@@ -241,6 +255,26 @@ namespace
 			else if (arg == "--exposure" && hasValue)
 			{
 				options.m_Exposure = static_cast<f32>(std::atof(argv[++i]));
+			}
+			else if (arg == "--material-variants" && hasValue)
+			{
+				options.m_MaterialVariants = static_cast<u32>(std::atoi(argv[++i]));
+			}
+			else if (arg == "--turntable" && hasValue)
+			{
+				options.m_TurntableDirectory = argv[++i];
+			}
+			else if (arg == "--env-yaw" && hasValue)
+			{
+				options.m_EnvironmentYaw = static_cast<f32>(std::atof(argv[++i]));
+			}
+			else if (arg == "--background-peak" && hasValue)
+			{
+				options.m_BackgroundPeak = static_cast<f32>(std::atof(argv[++i]));
+			}
+			else if (arg == "--background-size" && hasValue)
+			{
+				options.m_BackgroundSize = static_cast<u32>(std::atoi(argv[++i]));
 			}
 			else if (arg == "--ibl-bench")
 			{
@@ -733,7 +767,8 @@ namespace
 		const char* searchDirectory,
 		u32 imageCubeSize,
 		EnvironmentCube& cube,
-		std::string& described
+		std::string& described,
+		bool isSmooth = false
 	)
 	{
 		std::string path = name;
@@ -757,7 +792,7 @@ namespace
 			return true;
 		}
 		described = path;
-		return LoadEnvironmentCube(path.c_str(), 0.0f, imageCubeSize, cube);
+		return LoadEnvironmentCube(path.c_str(), 0.0f, imageCubeSize, cube, isSmooth);
 	}
 
 	// The environment as lighting data. `isShowcase` bakes the larger IBL (MakeShowcaseIblDesc, `iblSize` overrides its edge) from a
@@ -768,6 +803,7 @@ namespace
 		const char* searchDirectory,
 		bool isShowcase,
 		u32 iblSize,
+		u32 backgroundSize,
 		jobs::JobSystem& jobSystem,
 		BakedIbl& ibl
 	)
@@ -790,6 +826,16 @@ namespace
 		}
 		const auto start = std::chrono::steady_clock::now();
 		BuildIbl(cube, desc, ibl, &jobSystem);
+		if (isShowcase && backgroundSize != 0)
+		{
+			EnvironmentCube backdrop;
+			std::string backdropDescribed;
+			if (BuildEnvironmentCube(name, searchDirectory, backgroundSize, backdrop, backdropDescribed, true))
+			{
+				ibl.m_BackgroundSize = backdrop.m_Size;
+				ibl.m_Background = std::move(backdrop.m_Rgba);
+			}
+		}
 		const f64 milliseconds =
 			std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - start).count();
 		std::printf
@@ -884,6 +930,33 @@ namespace
 
 	// The benchmark's frames: the camera orbits from the --yaw it starts at. With --screenshot one more frame, outside the
 	// measurement, is read back into `rgba`.
+	// One full turn of the camera around the model, `options.m_FrameCount` frames, each saved as <directory>/frame_<n>.png. The orbit
+	// starts at the view's own yaw, so the last frame stops one step short of the first: the clip loops without a repeated picture.
+	bool RenderViewerTurntable(
+		const FormatOptions& options,
+		ModelViewer& viewer,
+		ViewerCamera view,
+		std::vector<u8>& rgba
+	)
+	{
+		std::error_code error;
+		std::filesystem::create_directories(options.m_TurntableDirectory, error);
+		const f32 startYaw = view.m_Yaw;
+		for (u32 frame = 0; frame < options.m_FrameCount; ++frame)
+		{
+			view.m_Yaw = startYaw + 2.0f * core::PI * static_cast<f32>(frame) / static_cast<f32>(options.m_FrameCount);
+			char path[1024];
+			std::snprintf(path, sizeof path, "%s/frame_%04u.png", options.m_TurntableDirectory, frame);
+			if (!ViewerRender(viewer, view, &rgba) || !SavePng(path, rgba, options.m_Size, options.m_Size))
+			{
+				std::fprintf(stderr, "prismlab_render: turntable frame %u failed (%s)\n", frame, path);
+				return false;
+			}
+		}
+		std::printf("turntable: %u frames in %s\n", options.m_FrameCount, options.m_TurntableDirectory);
+		return true;
+	}
+
 	bool RenderViewerBenchFrames(
 		const FormatOptions& options,
 		ModelViewer& viewer,
@@ -896,6 +969,8 @@ namespace
 		for (u32 frame = 0; frame < options.m_FrameCount + BENCH_WARMUP_FRAMES; ++frame)
 		{
 			view.m_Yaw = options.m_Yaw + BENCH_ORBIT_PER_FRAME * static_cast<f32>(frame);
+			view.m_EnvironmentRotation = options.m_EnvironmentYaw;
+			view.m_BackgroundPeak = options.m_BackgroundPeak;
 			if (!ViewerRender(viewer, view, nullptr))
 			{
 				return false;
@@ -1034,6 +1109,7 @@ namespace
 				options.m_EnvironmentSearchDirectory.empty() ? nullptr : options.m_EnvironmentSearchDirectory.c_str(),
 				!isStoredGolden,
 				options.m_IblSize,
+				options.m_BackgroundSize,
 				jobSystem,
 				ibl
 			) &&
@@ -1047,6 +1123,8 @@ namespace
 		ViewerSetBloom(viewer, bloom);
 		ViewerCamera view;
 		view.m_Yaw = options.m_Yaw;
+		view.m_EnvironmentRotation = options.m_EnvironmentYaw;
+		view.m_BackgroundPeak = options.m_BackgroundPeak;
 		view.m_Pitch = options.m_Pitch;
 		view.m_Exposure = options.m_Exposure;
 		view.m_DistanceScale = options.m_DistanceScale;
@@ -1059,6 +1137,7 @@ namespace
 		}
 		const bool ok = ready && ViewerSetShadowSettings(viewer, shadow) &&
 			(benchmark != nullptr ? RenderViewerBenchFrames(options, viewer, view, rgba, *benchmark)
+			 : options.m_TurntableDirectory != nullptr ? RenderViewerTurntable(options, viewer, view, rgba)
 								  : ViewerRender(viewer, view, &rgba)) &&
 			IsDeviceRunClean(device);
 		backend = GetBackendName(device);
@@ -1079,6 +1158,10 @@ namespace
 				RenderViewer(options, options.m_ViewerModel, options.m_Environment, options.m_Size, rgba, backend))
 		{
 			return code;
+		}
+		if (options.m_TurntableDirectory != nullptr)
+		{
+			return 0; // the frames are saved
 		}
 		if (options.m_ScreenshotPath == nullptr)
 		{
@@ -1500,9 +1583,19 @@ namespace
 		return result;
 	}
 
+	StressDesc MakeStressDesc(const FormatOptions& options)
+	{
+		StressDesc desc = { .m_InstanceCount = options.m_InstanceCount, .m_MeshCount = options.m_MeshCount };
+		if (options.m_MaterialVariants != 0)
+		{
+			desc.m_MaterialVariantCount = options.m_MaterialVariants;
+		}
+		return desc;
+	}
+
 	int RunStressBench(const FormatOptions& options)
 	{
-		const StressDesc desc = { .m_InstanceCount = options.m_InstanceCount, .m_MeshCount = options.m_MeshCount };
+		const StressDesc desc = MakeStressDesc(options);
 		const f32 aspect = static_cast<f32>(options.m_Width) / static_cast<f32>(options.m_Height);
 		StressScene scene;
 		const f64 buildStart = GetTimeInSeconds();
@@ -1590,7 +1683,7 @@ namespace
 		{
 			return code;
 		}
-		const StressDesc desc = { .m_InstanceCount = options.m_InstanceCount, .m_MeshCount = options.m_MeshCount };
+		const StressDesc desc = MakeStressDesc(options);
 		const f32 aspect = static_cast<f32>(options.m_Width) / static_cast<f32>(options.m_Height);
 		StressScene scene;
 		if (const int code = MakeSceneForRun(options, scene, desc, aspect))

@@ -43,7 +43,7 @@ Each engine module and library has its documentation in `Docs/Modules/`, and the
 | `Engine/Ui` | [Ui.md](Modules/Ui.md) | |
 | `Engine/Test` | [Test.md](Modules/Test.md) | |
 | `Source/Material` | [Material.md](Modules/Material.md) | [BENCHMARKS](../Source/Material/BENCHMARKS.md) |
-| `Source/Render` | [README](../Source/Render/README.md) | [BENCHMARKS](../Source/Render/BENCHMARKS.md) |
+| `Source/Render` | [README](Modules/Render.md) | [BENCHMARKS](../Source/Render/BENCHMARKS.md) |
 | `Source/Scene` | [Scene.md](Modules/Scene.md) | [BENCHMARKS](../Source/Scene/BENCHMARKS.md) |
 | `Tools/Metagen` | [README](../Tools/Metagen/README.md) | [BENCHMARKS](../Tools/Metagen/BENCHMARKS.md) |
 | `Tools/CodeFormat` | [README](../Tools/CodeFormat/Formatter/README.md) | [BENCHMARKS](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |

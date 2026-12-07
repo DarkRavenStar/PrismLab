@@ -164,6 +164,39 @@ TEST_CASE("EquirectangularImageBecomesACubeThatSeesTheSameDirections")
 	CHECK(side.y > 0.5f);
 }
 
+TEST_CASE("SmoothEquirectangularConversionStaysInsideItsSourceAndKeepsAConstant")
+{
+	constexpr u32 WIDTH = 16;
+	constexpr u32 HEIGHT = 8;
+	constexpr u32 SIZE = 24;
+	constexpr f32 CONSTANT = 0.37f;
+	constexpr f32 SUN = 5000.0f; // far brighter than its dark neighbours: a cubic filter overshoots around it
+	std::vector<f32> flat(static_cast<size_t>(WIDTH) * HEIGHT * 3, CONSTANT);
+	EnvironmentCube smooth;
+	ConvertEquirectangularToCube(flat.data(), WIDTH, HEIGHT, 0.0f, SIZE, smooth, true);
+	for (size_t i = 0; i < smooth.m_Rgba.size(); i += 4)
+	{
+		REQUIRE(smooth.m_Rgba[i] == doctest::Approx(CONSTANT).epsilon(1e-3));
+	}
+
+	std::vector<f32> speck(static_cast<size_t>(WIDTH) * HEIGHT * 3, 0.01f);
+	for (size_t channel = 0; channel < 3; ++channel)
+	{
+		speck[((HEIGHT / 2) * WIDTH + WIDTH / 2) * 3 + channel] = SUN;
+	}
+	ConvertEquirectangularToCube(speck.data(), WIDTH, HEIGHT, 0.0f, SIZE, smooth, true);
+	for (size_t i = 0; i < smooth.m_Rgba.size(); i += 4)
+	{
+		for (size_t channel = 0; channel < 3; ++channel)
+		{
+			const f32 value = smooth.m_Rgba[i + channel];
+			REQUIRE(std::isfinite(value));
+			REQUIRE(value >= 0.01f * 0.99f); // never darker than the darkest source texel: no ring around the bright one
+			REQUIRE(value <= SUN * 1.01f);
+		}
+	}
+}
+
 TEST_CASE("HalfFloatConversionMatchesIeee")
 {
 	CHECK(FloatToHalf(1.0f) == 0x3c00);

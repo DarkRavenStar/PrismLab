@@ -97,7 +97,7 @@ Notes:
   The two backends agree within about 0.1 ms.
 - Not measured: the frame time with the editor UI, a mobile GPU, a Release build with GCC or clang (the `window` preset builds Debug).
 
-Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../../docs/screenshots/render_stress_1000.png), [10k](../../docs/screenshots/render_stress_10000.png), [100k](../../docs/screenshots/render_stress_100000.png).
+Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../../Docs/Screenshots/render_stress_1000.png), [10k](../../Docs/Screenshots/render_stress_10000.png), [100k](../../Docs/Screenshots/render_stress_100000.png).
 
 ## Golden image
 

@@ -424,11 +424,24 @@ namespace render
 		u32 height,
 		f32 yawRadians,
 		u32 size,
-		EnvironmentCube& cube
+		EnvironmentCube& cube,
+		bool isSmooth
 	)
 	{
 		cube.m_Size = size;
 		cube.m_Rgba.assign(static_cast<size_t>(CUBE_FACE_COUNT) * size * size * 4, 1.0f);
+		// Catmull-Rom weights of the four taps around a lookup at fraction `t` between the middle two.
+		const auto catmullRom = [](f32 t, f32 (&weights)[4])
+		{
+			const f32 t2 = t * t;
+			const f32 t3 = t2 * t;
+			weights[0] = -0.5f * t3 + t2 - 0.5f * t;
+			weights[1] = 1.5f * t3 - 2.5f * t2 + 1.0f;
+			weights[2] = -1.5f * t3 + 2.0f * t2 + 0.5f * t;
+			weights[3] = 0.5f * t3 - 0.5f * t2;
+		};
+		const i32 h = static_cast<i32>(height);
+		constexpr f32 SMOOTH_COMPRESSED_LIMIT = 0.9995f; // x / (1 + x) of a radiance of about 2000: the brightest a smooth cube keeps
 		const f32 cosYaw = std::cos(-yawRadians);
 		const f32 sinYaw = std::sin(-yawRadians);
 		const i32 w = static_cast<i32>(width);
@@ -442,6 +455,56 @@ namespace render
 					d = { cosYaw * d.x + sinYaw * d.z, d.y, -sinYaw * d.x + cosYaw * d.z };
 					const f32 u = std::atan2(d.x, -d.z) / TWO_PI + 0.5f;
 					const f32 v = 0.5f - std::asin(std::fmin(std::fmax(d.y, -1.0f), 1.0f)) / core::PI;
+					if (isSmooth)
+					{
+						const f32 sx = u * static_cast<f32>(width) - 0.5f;
+						const f32 sy = v * static_cast<f32>(height) - 0.5f;
+						const i32 sx0 = static_cast<i32>(std::floor(sx));
+						const i32 sy0 = static_cast<i32>(std::floor(sy));
+						f32 weightsX[4];
+						f32 weightsY[4];
+						catmullRom(sx - static_cast<f32>(sx0), weightsX);
+						catmullRom(sy - static_cast<f32>(sy0), weightsY);
+						core::Vec3 smooth = {};
+						core::Vec3 lowest = { 1.0f, 1.0f, 1.0f }; // of the four nearest texels, in the compressed domain
+						core::Vec3 highest = {};
+						for (i32 tapY = 0; tapY < 4; ++tapY)
+						{
+							const i32 cy = std::min(std::max(sy0 - 1 + tapY, 0), h - 1);
+							for (i32 tapX = 0; tapX < 4; ++tapX)
+							{
+								const i32 cx = ((sx0 - 1 + tapX) % w + w) % w;
+								const f32* pixel = rgb + (static_cast<size_t>(cy) * width + static_cast<size_t>(cx)) * 3;
+								// Filtered as x / (1 + x): a texel thousands of times brighter than its neighbours (the sun) would make
+								// the cubic overshoot below zero next to it, a black ring, and the inverse below restores the range.
+								const f32 weight = weightsX[tapX] * weightsY[tapY];
+								const core::Vec3 compressed = { pixel[0] / (1.0f + pixel[0]), pixel[1] / (1.0f + pixel[1]), pixel[2] / (1.0f + pixel[2]) };
+								smooth = smooth + compressed * weight;
+								if (tapX == 1 || tapX == 2)
+								{
+									if (tapY == 1 || tapY == 2)
+									{
+										lowest = { std::fmin(lowest.x, compressed.x), std::fmin(lowest.y, compressed.y), std::fmin(lowest.z, compressed.z) };
+										highest = { std::fmax(highest.x, compressed.x), std::fmax(highest.y, compressed.y), std::fmax(highest.z, compressed.z) };
+									}
+								}
+							}
+						}
+						// The cubic overshoots next to a sharp edge (a bright blob on dark foliage rings to black); a result outside
+						// the range of the four nearest texels is that ringing, and is cut back to it.
+						const auto restore = [](f32 compressed, f32 low, f32 high)
+						{
+							const f32 clamped = std::fmin(std::fmin(std::fmax(compressed, low), high), SMOOTH_COMPRESSED_LIMIT);
+							return clamped / (1.0f - clamped);
+						};
+						StoreTexel
+						(
+							cube.m_Rgba,
+							(static_cast<u64>(face) * size + row) * size + column,
+							{ restore(smooth.x, lowest.x, highest.x), restore(smooth.y, lowest.y, highest.y), restore(smooth.z, lowest.z, highest.z) }
+						);
+						continue;
+					}
 					// Bilinear lookup, wrapping around in longitude.
 					const f32 x = u * static_cast<f32>(width) - 0.5f;
 					const f32 y =
@@ -493,7 +556,7 @@ namespace render
 		return false;
 	}
 
-	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, EnvironmentCube& cube)
+	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, EnvironmentCube& cube, bool isSmooth)
 	{
 		std::vector<u8> bytes;
 		std::vector<f32> rgb;
@@ -506,7 +569,7 @@ namespace render
 			std::fprintf(stderr, "render: cannot read the environment %s (Radiance .hdr or OpenEXR)\n", path);
 			return false;
 		}
-		ConvertEquirectangularToCube(rgb.data(), width, height, yawRadians, size, cube);
+		ConvertEquirectangularToCube(rgb.data(), width, height, yawRadians, size, cube, isSmooth);
 		return true;
 	}
 

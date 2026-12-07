@@ -31,6 +31,57 @@ namespace render
 				tint[c] = PATTERN[variant % 8][c];
 			}
 		}
+
+		// The mean colour of an image, one value per channel, 0..1 and linear when the image is sRGB (alpha is left out). Every texel
+		// of a small image is read, a regular subset of a large one (about MEAN_SAMPLE_COUNT texels): a mean needs no more.
+		struct ImageMean
+		{
+			f32 m_Rgb[3] = { 1.0f, 1.0f, 1.0f };
+		};
+		constexpr u64 MEAN_SAMPLE_COUNT = 1u << 16;
+		constexpr f64 SRGB_LINEAR_SEGMENT_END = 0.04045; // below it the sRGB curve is a straight line
+
+		ImageMean MeanOfImage(const ModelImage& image)
+		{
+			ImageMean mean;
+			const u64 texelCount = static_cast<u64>(image.m_Width) * image.m_Height;
+			if (texelCount == 0 || image.m_Rgba.size() < texelCount * 4)
+			{
+				return mean; // an image that did not decode stays neutral white: the factor alone colours the surface
+			}
+			const u64 stride = std::max<u64>(texelCount / MEAN_SAMPLE_COUNT, 1);
+			f64 sum[3] = {};
+			u64 count = 0;
+			for (u64 texel = 0; texel < texelCount; texel += stride, ++count)
+			{
+				for (u32 c = 0; c < 3; ++c)
+				{
+					const f64 value = static_cast<f64>(image.m_Rgba[texel * 4 + c]) / 255.0;
+					sum[c] += image.m_IsSrgb ? (value <= SRGB_LINEAR_SEGMENT_END ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4)) : value;
+				}
+			}
+			for (u32 c = 0; c < 3; ++c)
+			{
+				mean.m_Rgb[c] = static_cast<f32>(sum[c] / static_cast<f64>(count));
+			}
+			return mean;
+		}
+
+		// The mean of the image a texture slot reads, or white when the slot has no usable image. Each image is reduced once and the
+		// result is shared by every material (and every tint variant, and so every copy) that reads it.
+		ImageMean SharedMean(const ModelAsset& model, std::vector<ImageMean>& cache, std::vector<u8>& isCached, const ModelTextureSlot& slot)
+		{
+			if (slot.m_Image == NO_INDEX || slot.m_Image >= model.m_Images.size())
+			{
+				return {};
+			}
+			if (isCached[slot.m_Image] == 0)
+			{
+				cache[slot.m_Image] = MeanOfImage(model.m_Images[slot.m_Image]);
+				isCached[slot.m_Image] = 1;
+			}
+			return cache[slot.m_Image];
+		}
 	} // namespace
 
 	bool CreateModelShowcase(
@@ -62,6 +113,10 @@ namespace render
 		{
 			const ModelAsset& model = *models[m];
 			handles[m].m_NormalizingTransform = NormalizingTransform(model);
+			// The tables hold no textures (ModelShowcase.h), so a textured material is stood in for by the mean of its textures:
+			// a leather helmet is brown, not white.
+			std::vector<ImageMean> imageMeans(model.m_Images.size());
+			std::vector<u8> isMeanCached(model.m_Images.size(), 0);
 			for (const ModelPrimitive& primitive : model.m_Primitives)
 			{
 				const MeshHandle mesh = AddMesh(scene.m_Meshes, primitive.m_Mesh);
@@ -81,12 +136,14 @@ namespace render
 						const ModelMaterial& source = model.m_Materials[material];
 						f32 tint[3];
 						TintFor(variant, tint);
+						const ImageMean baseMean = SharedMean(model, imageMeans, isMeanCached, source.m_BaseColorTexture);
+						const ImageMean metalRoughMean = SharedMean(model, imageMeans, isMeanCached, source.m_MetallicRoughnessTexture);
 						for (u32 c = 0; c < 3; ++c)
 						{
-							record.m_BaseColor[c] = source.m_BaseColor[c] * tint[c];
+							record.m_BaseColor[c] = source.m_BaseColor[c] * baseMean.m_Rgb[c] * tint[c];
 						}
-						record.m_Metallic = source.m_Metallic;
-						record.m_Roughness = source.m_Roughness;
+						record.m_Metallic = source.m_Metallic * metalRoughMean.m_Rgb[2]; // blue = metallic
+						record.m_Roughness = source.m_Roughness * metalRoughMean.m_Rgb[1]; // green = roughness
 					}
 					const MaterialHandle handle = AddMaterial(scene.m_Materials, record);
 					if (core::IsNullHandle(handle))

@@ -27,7 +27,7 @@ struct FrameConstantsFragment
 {
     float4 cameraPosition;
     float4 sh[9];  // irradiance / pi, rgb in xyz (Ibl.h BuildIbl)
-    float4 exposureAndSpecularMip;  // x exposure (applied by the post pass, Post.hlsl), y highest specular mip, z environment yaw, w unused
+    float4 exposureAndSpecularMip;  // x exposure (applied by the post pass, Post.hlsl), y highest specular mip, z environment yaw, w backdrop peak radiance (0 = none)
     row_major float4x4 shadowViewProjection;  // world to the shadow map clip space (depth 0 near, 1 far)
     float4 shadowParameters;  // x depth bias (clip depth), y normal offset (world units), z 1 / resolution, w 1 = shadow map valid
     float4 lightInfo;  // x light count, y PCF radius in texels

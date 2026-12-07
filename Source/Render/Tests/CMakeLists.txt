@@ -323,5 +323,15 @@ if(PRISMLAB_BUILD_APPS)
             )
         endforeach()
         prismlab_add_gpu_case(prismlab_render_viewer_bench COMMAND prismlab_render --viewer grid --bench --instances 100 --frames 5)
+        # Regression: ViewerRender once crashed in Release only (0xC0000005) on a model with transmission, because the passes of the
+        # transmission block captured block-local state by reference and ran after the block ended (Debug kept those stack slots
+        # intact). The bundled glTF models with glass go through the whole import, upload and frame graph, under the validation layer.
+        foreach(glassModel ToyCar FlightHelmet_1k)
+            prismlab_add_gpu_case(
+                prismlab_render_viewer_glass_${glassModel}
+                COMMAND prismlab_render --viewer "${CMAKE_SOURCE_DIR}/Assets/${glassModel}.glb" --size 256x256
+                ENVIRONMENT "PRISMLAB_VULKAN_VALIDATION=1"
+            )
+        endforeach()
     endif()
 endif()

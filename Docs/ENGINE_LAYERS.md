@@ -12,7 +12,7 @@ Every engine module is a CMake target `engine::<module>`, a folder `Engine/<Modu
 | 2 | [jobs](#jobs) | [Engine/Jobs](Modules/Jobs.md) |
 | 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Engine/Reflect](Modules/Reflect.md), [Tools/Metagen](../Tools/Metagen/README.md), [Engine/Undo](Modules/Undo.md), [Engine/Compress](Modules/Compress.md) |
 | 4 | [graph](#graph), [ui](#ui) | [Engine/Graph](Modules/Graph.md), [Engine/Ui](Modules/Ui.md) |
-| 5 and 6 | [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene) | [Source/Render](../Source/Render/README.md), [Source/Material](Modules/Material.md), [Source/Scene](Modules/Scene.md) |
+| 5 and 6 | [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene) | [Source/Render](Modules/Render.md), [Source/Material](Modules/Material.md), [Source/Scene](Modules/Scene.md) |
 | 7 | [the applications](#the-applications) | [Source/Editor](../Source/Editor), [Source/Cli](../Source/Cli) |
 
 The rules every layer follows: data in public structs, behaviour in free functions, generational handles instead of pointers between systems, no exceptions in core code, explicit error values, and no globals: the application creates each service once and passes it down.
@@ -225,7 +225,7 @@ std::string plan = DescribeFrameGraph(graph);           // prismlab_render --fra
 
 A pass may add a CPU prepare callback; the executor runs every surviving pass's prepare as a job, then records in plan order.
 The editor's Frame Graph panel (`--open framegraph`) shows the plan.
-Read: [Source/Render/README.md](../Source/Render/README.md) (frame graph, GPU culling, Hi-Z occlusion, glTF, IBL, tiers), [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md).
+Read: [Source/Render/README.md](Modules/Render.md) (frame graph, GPU culling, Hi-Z occlusion, glTF, IBL, tiers), [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md).
 
 ## material
 

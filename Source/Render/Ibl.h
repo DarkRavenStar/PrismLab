@@ -75,14 +75,17 @@ namespace render
 	void RenderSkyToCube(const SkyDesc& sky, u32 size, EnvironmentCube& cube);
 
 	// Equirectangular image (3 floats per pixel, row 0 on top, longitude 0 at the image centre looking down -Z, like most HDRI
-	// files) to a cube map; `yawRadians` turns the environment around the up (+Y) axis.
+	// files) to a cube map; `yawRadians` turns the environment around the up (+Y) axis. The lookup is bilinear; `isSmooth` makes it
+	// Catmull-Rom (never below zero) for a cube that is looked at directly and magnified: bilinear then shows the source's pixels as
+	// blocks, while the lighting bakes, which blur the cube anyway, do not need it.
 	void ConvertEquirectangularToCube(
 		const f32* rgb,
 		u32 width,
 		u32 height,
 		f32 yawRadians,
 		u32 size,
-		EnvironmentCube& cube
+		EnvironmentCube& cube,
+		bool isSmooth = false
 	);
 
 	// The bundled studio environment: a CC0 equirectangular OpenEXR, the default showcase lighting of the viewer and of the render
@@ -99,7 +102,7 @@ namespace render
 	// Reads a Radiance .hdr or an OpenEXR file (either is recognised by its bytes) as an equirectangular image and converts it to a
 	// cube of `size` (ConvertEquirectangularToCube, `yawRadians` turns it around +Y). False, with a message on stderr, when the
 	// file cannot be read or decoded; `cube` is then unchanged.
-	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, EnvironmentCube& cube);
+	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, EnvironmentCube& cube, bool isSmooth = false);
 
 	META_STRUCT(inspect)
 	struct IblDesc
@@ -124,6 +127,11 @@ namespace render
 		u32 m_SpecularSize = 0;
 		u32 m_SpecularMipCount = 0;
 		std::vector<f32> m_PrefilteredSpecular; // mips in order, each CUBE_FACE_COUNT * size * size texels of 4 floats
+		// The environment as the viewer's visible backdrop, one level, CUBE_FACE_COUNT * m_BackgroundSize^2 texels of 4 floats. The
+		// specular cube's mip 0 is the source squeezed to the (small) lighting size; a backdrop is looked at directly, so a caller that
+		// shows it may bake it larger. Empty = the backdrop is drawn from the specular cube's mip 0.
+		u32 m_BackgroundSize = 0;
+		std::vector<f32> m_Background;
 		u32 m_LutSize = 0;
 		std::vector<f32> m_BrdfLut; // row = NdotV (0..1), column = roughness (0..1), 2 floats: scale, bias
 	};

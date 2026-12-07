@@ -664,6 +664,32 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 	}
 }
 
+TEST_CASE("ShowcaseStandsInForTexturesWithTheirMeanAndSharesIt")
+{
+	// Two materials read the same sRGB image (two texels, black and white): both get the mean of the image, once, as their colour.
+	ModelAsset model = MakeMaterialGridModel(2, 1);
+	REQUIRE(model.m_Materials.size() == 2);
+	ModelImage image;
+	image.m_Width = 2;
+	image.m_Height = 1;
+	image.m_IsSrgb = true;
+	image.m_Rgba = { 0, 0, 0, 255, 255, 255, 255, 255 };
+	model.m_Images.push_back(image);
+	for (ModelMaterial& material : model.m_Materials)
+	{
+		material.m_BaseColor[0] = material.m_BaseColor[1] = material.m_BaseColor[2] = 1.0f;
+		material.m_BaseColorTexture.m_Image = 0;
+	}
+	StressScene scene;
+	const StressDesc desc = { .m_InstanceCount = 4, .m_MaterialVariantCount = 1 };
+	REQUIRE(CreateModelShowcase(scene, { &model }, desc, 1.0f));
+	const MaterialRecord& material = scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[0]];
+	CHECK(material.m_BaseColor[0] == doctest::Approx(0.5f)); // (0 + 1) / 2 in linear light: white is 1.0, not its sRGB 0.5 step
+	CHECK(material.m_BaseColor[1] == doctest::Approx(0.5f));
+	CHECK(material.m_BaseColor[2] == doctest::Approx(0.5f));
+	DestroyStressScene(scene);
+}
+
 TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 {
 	const ModelAsset grid = MakeMaterialGridModel(3, 2); // 6 instances of one sphere mesh, 6 materials

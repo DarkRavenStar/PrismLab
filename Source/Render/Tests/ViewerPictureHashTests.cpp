@@ -112,6 +112,7 @@ TEST_CASE("EveryViewerViewFieldChangesThePictureHash")
 	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_FieldOfView += 0.01f; }));
 	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_Exposure += 0.01f; }));
 	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_EnvironmentRotation += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_BackgroundPeak += 0.01f; }));
 }
 
 TEST_CASE("EveryBloomSettingChangesThePictureHash")

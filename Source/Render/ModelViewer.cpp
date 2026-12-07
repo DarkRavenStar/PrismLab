@@ -89,7 +89,7 @@ namespace render
 			f32 m_CameraPosition[4];
 			f32 m_Sh[SH_COEFFICIENT_COUNT][4];
 			f32 m_ExposureAndSpecularMip[4];
-			// z = environment rotation in radians; w remains unused
+			// z = environment rotation in radians; w = backdrop peak radiance (0 = no limit)
 			core::Mat4 m_ShadowViewProjection;
 			f32 m_ShadowParameters
 				[4];  // depth bias (clip depth), normal offset (world units), 1 / resolution, 1 = shadow map valid
@@ -548,8 +548,10 @@ namespace render
 		void ReleaseEnvironment(ModelViewer& viewer)
 		{
 			DestroyTexture(*viewer.m_Device, viewer.m_SpecularCube);
+			DestroyTexture(*viewer.m_Device, viewer.m_BackgroundCube);
 			DestroyTexture(*viewer.m_Device, viewer.m_BrdfLut);
 			viewer.m_SpecularCube = {};
+			viewer.m_BackgroundCube = {};
 			viewer.m_BrdfLut = {};
 		}
 
@@ -840,6 +842,7 @@ namespace render
 			Device& device = *viewer.m_Device;
 			ReleaseModel(viewer);
 			DestroyTexture(device, viewer.m_SpecularCube);
+			DestroyTexture(device, viewer.m_BackgroundCube);
 			DestroyTexture(device, viewer.m_BrdfLut);
 			DestroyTexture(device, viewer.m_DefaultWhite);
 			DestroyTexture(device, viewer.m_DefaultNormal);
@@ -1143,7 +1146,9 @@ namespace render
 		Device& device = *viewer.m_Device;
 		++viewer.m_ContentRevision;
 		DestroyTexture(device, viewer.m_SpecularCube);
+		DestroyTexture(device, viewer.m_BackgroundCube);
 		DestroyTexture(device, viewer.m_BrdfLut);
+		viewer.m_BackgroundCube = {};
 		viewer.m_SpecularCube = CreateTexture
 		(
 			device,
@@ -1171,6 +1176,44 @@ namespace render
 		}
 
 		bool isUploaded = true;
+		if (ibl.m_BackgroundSize != 0 && ibl.m_Background.size() >= static_cast<size_t>(CUBE_FACE_COUNT) * ibl.m_BackgroundSize * ibl.m_BackgroundSize * 4)
+		{
+			// Half floats, not RG11B10F: a backdrop is seen close up, and the packed format's 5 to 6 mantissa bits show as bands
+			// in a smooth sky.
+			viewer.m_BackgroundCube = CreateTexture
+			(
+				device,
+				{ .m_DebugName = "EnvironmentBackground",
+				  .m_Width = ibl.m_BackgroundSize,
+				  .m_Height = ibl.m_BackgroundSize,
+				  .m_Format = TextureFormat::RGBA16F,
+				  .m_Type = TextureType::TEXTURE_CUBE,
+				  .m_MipLevels = 1,
+				  .m_IsSampledOnly = true }
+			);
+			const size_t backgroundFaceTexels = static_cast<size_t>(ibl.m_BackgroundSize) * ibl.m_BackgroundSize;
+			std::vector<u16> backgroundHalf(backgroundFaceTexels * 4);
+			for (u32 face = 0; face < CUBE_FACE_COUNT && !core::IsNullHandle(viewer.m_BackgroundCube); ++face)
+			{
+				const f32* source = ibl.m_Background.data() + backgroundFaceTexels * 4 * face;
+				for (size_t i = 0; i < backgroundHalf.size(); ++i)
+				{
+					backgroundHalf[i] = FloatToHalf(source[i]);
+				}
+				isUploaded = UploadToTextureLevel
+				(
+					device,
+					viewer.m_BackgroundCube,
+					backgroundHalf.data(),
+					static_cast<u32>(backgroundHalf.size() * sizeof(u16)),
+					ibl.m_BackgroundSize,
+					ibl.m_BackgroundSize,
+					0,
+					face
+				) && isUploaded;
+			}
+			isUploaded = !core::IsNullHandle(viewer.m_BackgroundCube) && isUploaded;
+		}
 		std::vector<u32> packed; // one RG11B10F word per texel of a face; the source's fourth float is not stored
 		for (u32 mip = 0; mip < ibl.m_SpecularMipCount; ++mip)
 		{
@@ -1588,6 +1631,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			handleNumber(viewer.m_ColorTarget),
 			handleNumber(viewer.m_ShadowMap),
 			handleNumber(viewer.m_SpecularCube),
+			handleNumber(viewer.m_BackgroundCube),
 			handleNumber(viewer.m_BrdfLut),
 			handleNumber(viewer.m_DefaultWhite),
 			handleNumber(viewer.m_DefaultNormal),
@@ -1611,6 +1655,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			view.m_FieldOfView,
 			view.m_Exposure,
 			view.m_EnvironmentRotation,
+			view.m_BackgroundPeak,
 			viewer.m_Shadow.m_DepthBiasTexels,
 			viewer.m_Shadow.m_NormalBiasTexels,
 			viewer.m_Bloom.m_Threshold,
@@ -1679,6 +1724,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		frameConstants.m_ExposureAndSpecularMip[0] = view.m_Exposure;
 		frameConstants.m_ExposureAndSpecularMip[1] = static_cast<f32>(viewer.m_SpecularMipCount - 1);
 		frameConstants.m_ExposureAndSpecularMip[2] = view.m_EnvironmentRotation;
+		frameConstants.m_ExposureAndSpecularMip[3] = view.m_BackgroundPeak;
 		// Direct lights and the shadow map of the first shadow-casting directional light.
 		ShaderLights lights;
 		PackLights(viewer.m_Lights, lights);
@@ -2111,6 +2157,10 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					}
 					SamplerHandle samplers[VIEWER_TEXTURE_SLOT_COUNT] = {};
 					fillEnvironment(bindings, samplers);
+					if (!core::IsNullHandle(viewer.m_BackgroundCube))
+					{
+						bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_BackgroundCube; // the backdrop's own, larger, unfiltered cube
+					}
 					BindGraphicsPipeline(device, viewer.m_BackgroundPipeline);
 					// Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
 					PushVertexConstants(device, cost, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
@@ -2130,34 +2180,37 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				recordDraws(drawLists.m_OpaqueBatches, DrawPass::OPAQUE_PASS);
 			}
 		);
+		// These outlive the `if` below: the passes added inside it run later, in ExecuteFrameGraph, and capture them by reference.
+		// Declared inside the block they would be dead stack by then (a Release-only crash: Debug keeps the slots intact).
+		// The blurred chain of the opaque scene: level 1 is a 13-tap downsample of the scene, each next level one of the level
+		// before (Post.hlsl PSSceneDown). Every level is a texture of its own: a render pass draws into one level of one texture.
+		FrameGraphTexture sceneLevels[SCENE_COLOR_MAX_LEVELS];
+		char sceneNames[SCENE_COLOR_MAX_LEVELS][24];
+		const auto recordSceneCopy = [&](
+										 GraphicsPipelineHandle pipeline,
+										 ViewerPostConstants constants,
+										 u32 sourceWidth,
+										 u32 sourceHeight,
+										 const TextureHandle (&textures)[SCENE_ATLAS_SAMPLER_COUNT],
+										 u32 textureCount
+									 )
+		{
+			constants.m_Texel[0] = 1.0f / static_cast<f32>(sourceWidth);
+			constants.m_Texel[1] = 1.0f / static_cast<f32>(sourceHeight);
+			SamplerHandle samplers[SCENE_ATLAS_SAMPLER_COUNT];
+			for (SamplerHandle& sampler : samplers)
+			{
+				sampler = viewer.m_PostSampler;
+			}
+			BindGraphicsPipeline(device, pipeline);
+			PushFragmentConstants(device, cost, 0, &constants, sizeof constants);
+			BindFragmentTextures(device, 0, textures, samplers, textureCount);
+			Draw(device, 3, 1, 0, 0);
+			++cost.m_PostPasses;
+		};
+		FrameGraphTexture sceneAtlas;
 		if (!drawLists.m_TransmissionBatches.empty())
 		{
-			// The blurred chain of the opaque scene: level 1 is a 13-tap downsample of the scene, each next level one of the level
-			// before (Post.hlsl PSSceneDown). Every level is a texture of its own: a render pass draws into one level of one texture.
-			FrameGraphTexture sceneLevels[SCENE_COLOR_MAX_LEVELS];
-			char sceneNames[SCENE_COLOR_MAX_LEVELS][24];
-			const auto recordSceneCopy = [&](
-											 GraphicsPipelineHandle pipeline,
-											 ViewerPostConstants constants,
-											 u32 sourceWidth,
-											 u32 sourceHeight,
-											 const TextureHandle (&textures)[SCENE_ATLAS_SAMPLER_COUNT],
-											 u32 textureCount
-										 )
-			{
-				constants.m_Texel[0] = 1.0f / static_cast<f32>(sourceWidth);
-				constants.m_Texel[1] = 1.0f / static_cast<f32>(sourceHeight);
-				SamplerHandle samplers[SCENE_ATLAS_SAMPLER_COUNT];
-				for (SamplerHandle& sampler : samplers)
-				{
-					sampler = viewer.m_PostSampler;
-				}
-				BindGraphicsPipeline(device, pipeline);
-				PushFragmentConstants(device, cost, 0, &constants, sizeof constants);
-				BindFragmentTextures(device, 0, textures, samplers, textureCount);
-				Draw(device, 3, 1, 0, 0);
-				++cost.m_PostPasses;
-			};
 			for (u32 level = 1; level < sceneLevelCount; ++level)
 			{
 				AddPass
@@ -2194,7 +2247,6 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					}
 				);
 			}
-			FrameGraphTexture sceneAtlas;
 			AddPass
 			(
 				graph,

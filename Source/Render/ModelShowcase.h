@@ -3,7 +3,9 @@
 // real meshes with real material factors instead of five primitives. Host-free. The result is a StressScene, so every tool and
 // test that takes a stress scene (cull paths, benchmarks, screenshots) takes the showcase too.
 // Textures are not part of it: the tables carry colour, metallic and roughness per material (the viewer, ModelViewer.h, is the
-// place for textured models); SDL GPU has no bindless texture tables, see BENCHMARKS.md.
+// place for textured models); SDL GPU has no bindless texture tables, see BENCHMARKS.md. A textured material gets the mean of its
+// base colour and metallic-roughness textures as its factors; each image is reduced once and shared by every material, tint variant
+// and copy that reads it.
 #pragma once
 
 #include <vector>

@@ -57,6 +57,9 @@ namespace render
 		f32 m_FieldOfView = 0.7f; // vertical, radians
 		f32 m_Exposure = 1.0f;
 		f32 m_EnvironmentRotation = 0.0f; // radians around +Y; model view and direct lights stay fixed
+		// Brightest radiance the visible backdrop shows (0 = no limit): above it the backdrop is compressed towards twice this value, so
+		// a sunlit wall does not blow out the frame or feed the bloom, while the lighting of the model still uses the full range.
+		f32 m_BackgroundPeak = 0.0f;
 	};
 
 	// One simplified level of a primitive in the viewer's index buffer (MeshOptimize.h builds them at import).
@@ -176,6 +179,7 @@ namespace render
 		core::Sphere m_GrownBoundingSphere; // grown to hold every shown draw: the clip planes and the shadow
 		// Environment.
 		TextureHandle m_SpecularCube;
+		TextureHandle m_BackgroundCube; // the backdrop alone (BakedIbl::m_Background); null = drawn from m_SpecularCube
 		TextureHandle m_BrdfLut;
 		f32 m_ShIrradiance[SH_COEFFICIENT_COUNT][4] = {};
 		u32 m_SpecularMipCount = 1;
