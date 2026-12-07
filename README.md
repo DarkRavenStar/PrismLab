@@ -10,7 +10,7 @@ Author OpenPBR node graphs, compile them live to HLSL (DXIL and SPIR-V), inspect
 - **Live OpenPBR & MaterialX 1.39 pipeline**: visual node editor with constant folding, CSE, dead-code elimination, CPU reference interpreter, and `.mtlx` import/export.
 - **Two-tier shader compilation (`DXC` + in-process `glslang`)**: fixed renderer shaders compile with DXC to DXIL/SPIR-V at build time, while live MaterialX/OpenPBR graphs compile in-process via `glslang` to SPIR-V on desktop, Android, and OpenHarmony without shipping external compiler binaries.
 - **Dual-backend PBR renderer**: native Vulkan 1.3 (bindless + `DrawIndexedIndirectCount` with automatic fallback tiers) and SDL GPU (D3D12 / Vulkan) behind one device abstraction, featuring a transient-aliasing frame graph, two-phase Hi-Z occlusion culling, IBL, and GPU particles.
-- **Data-oriented C++20 core**: caller-supplied allocators, generational handles, lock-free work-stealing job system, compile-time reflection via `metagen`, and sanitizer-verified (ASan / UBSan / TSan) multi-compiler builds.
+- **Data-oriented C++20 core**: caller-supplied allocators, generational handles, lock-free work-stealing job system, compile-time reflection via `Metagen`, and sanitizer-verified (ASan / UBSan / TSan) multi-compiler builds.
 - **Reproducible benchmarks**: see [BENCHMARKS.md](BENCHMARKS.md) for Release timings, draw-call reduction measurements, and hardware methodology.
 
 ## Quick start
@@ -59,12 +59,12 @@ For Linux, Android, OpenHarmony, Clang, MinGW, Zig, and contributor test command
 
 | | | |
 |---|---|---|
-| ![FlightHelmet studio PBR](Docs/Screenshots/render_hero_flighthelmet_studio.png) | ![ToyCar clearcoat and bloom](Docs/Screenshots/render_hero_toycar_studio.png) | ![Model showcase](Docs/Screenshots/render_showcase_models_20000.png) |
-| glTF PBR with studio HDRI & bloom | Clearcoat & HDR bloom | 20,000 instances, GPU culling |
-| ![Frame graph](Docs/Screenshots/frame_graph.png) | ![GPU particles](Docs/Screenshots/render_showcase_particles.png) | ![Stress scene](Docs/Screenshots/stress-3d.png) |
-| Frame graph plan | GPU particles | Stress scene |
+| ![FlightHelmet outdoor PBR & glass transmission](Docs/Screenshots/render_hero_flighthelmet_studio.png) | ![SciFiHelmet metallic PBR](Docs/Screenshots/render_hero_scifihelmet_studio.png) | ![ToyCar clearcoat & refractive glass](Docs/Screenshots/render_hero_toycar_studio.png) |
+| FlightHelmet (outdoor IBL, refractive glass & bloom) | SciFiHelmet (metallic PBR & sunlit courtyard IBL) | ToyCar (clearcoat paint, chrome & refractive glass) |
+| ![Model showcase](Docs/Screenshots/render_showcase_models_20000.png) | ![Frame graph](Docs/Screenshots/frame_graph.png) | ![GPU particles](Docs/Screenshots/render_showcase_particles.png) |
+| 20,000 instances, GPU culling | Frame graph plan | GPU particles |
 
-Bundled CC0 1.0 showcase assets live in `Assets/` (`studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`) so fresh clones can load real PBR models and studio IBL immediately.
+Bundled CC0 1.0 showcase assets live in `Assets/` (`courtyard.exr`, `studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`, `SciFiHelmet_1k.glb`) so fresh clones can load real PBR models and outdoor/studio IBL immediately.
 
 ## What is in it
 
@@ -80,9 +80,9 @@ Bundled CC0 1.0 showcase assets live in `Assets/` (`studio.exr`, `ClearCoatCarPa
   - Frame graph with render, compute, and transfer passes, automatic barrier planning, and transient texture aliasing.
   - CPU/GPU frustum culling, two-phase Hi-Z occlusion culling, indirect drawing, GPU particles, and offscreen golden-image verification.
 - **Engine (`Engine/`)**:
-  - Core types, caller-supplied allocators, generational handles, SIMD math, lock-free work-stealing job system, build-time reflection (`metagen`), undo tree, typed node graph, MSDF immediate-mode UI canvas, and Tracy/native profiling.
+  - Core types, caller-supplied allocators, generational handles, SIMD math, lock-free work-stealing job system, build-time reflection (`Metagen`), undo tree, typed node graph, MSDF immediate-mode UI canvas, and Tracy/native profiling.
 - **Tools (`Tools/`)**:
-  - `metagen` reflection code generator, `CodeFormat` C++ formatter, and cross-platform build/test/packaging scripts.
+  - `Metagen` reflection code generator, `CodeFormat` C++ formatter, and cross-platform build/test/packaging scripts.
 
 ## Architecture at a glance
 
@@ -123,7 +123,7 @@ flowchart BT
     metagen -.generates.-> reflect
 ```
 
-PrismLab is engineered around **data-oriented design**: contiguous SoA tables keep hot loops cache-line dense (`prismlab_cli --cache-lines all` audits struct layout and padding), generational handles eliminate dangling pointers without ref-counting overhead, `metagen` generates flat reflection tables at build time with zero RTTI or template bloat, and explicit error values replace C++ exceptions across core modules.
+PrismLab is engineered around **data-oriented design**: contiguous SoA tables keep hot loops cache-line dense (`prismlab_cli --cache-lines all` audits struct layout and padding), generational handles eliminate dangling pointers without ref-counting overhead, `Metagen` generates flat reflection tables at build time with zero RTTI or template bloat, and explicit error values replace C++ exceptions across core modules.
 See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) for the complete layer matrix and [Docs/Style/README.md](Docs/Style/README.md) for the compiled coding standard.
 
 ## Documentation
@@ -136,7 +136,7 @@ Start at [Docs/README.md](Docs/README.md):
 | [Running](Docs/RUNNING.md) | Editor scenes, headless & screenshot modes, `prismlab_render`, `prismlab_cli`, profiling |
 | [Testing](Docs/TESTING.md) | `Tools/check.py`, CTest, GPU tests, golden images, sanitizers, benchmarks |
 | [Engine layers](Docs/ENGINE_LAYERS.md) | Each layer with minimal examples and module documentation links |
-| [Tools](Docs/TOOLS.md) | `metagen`, `CodeFormat`, cache-line audit, and check scripts |
+| [Tools](Docs/TOOLS.md) | `Metagen`, `CodeFormat`, cache-line audit, and check scripts |
 | [Troubleshooting](Docs/TROUBLESHOOTING.md) | Common GPU, shader, and toolchain issues |
 | [Architecture](Docs/ARCHITECTURE.md) | Layers, ownership, jobs, reflection, profiling, and frame graph |
 | [Benchmarks](BENCHMARKS.md) | Release performance numbers and methodology |

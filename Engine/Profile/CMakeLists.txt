@@ -5,7 +5,7 @@ add_library(engine_profile STATIC Profile.cpp)
 add_library(engine::profile ALIAS engine_profile)
 target_include_directories(engine_profile PUBLIC ..)
 target_compile_features(engine_profile PUBLIC cxx_std_20)
-target_link_libraries(engine_profile PUBLIC engine::core engine::platform)
+target_link_libraries(engine_profile PUBLIC engine::trace)
 engine_target_warnings(engine_profile)
 
 # Tracy 0.14.1 does not compile against HarmonyOS's C library (musl has no pthread_setcancelstate or

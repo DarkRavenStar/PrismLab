@@ -4,6 +4,12 @@
 # The back end is chosen by the compiler's predefined macros (_WIN32, __ANDROID__, __OHOS__, __linux__), not by CMake options.
 set(ENGINE_PLATFORM_PIX_INCLUDE_DIR "" CACHE PATH "Folder holding pix3.h (WinPixEventRuntime); empty = no PIX markers on Windows")
 
+add_library(engine_trace STATIC Trace.cpp)
+add_library(engine::trace ALIAS engine_trace)
+target_include_directories(engine_trace PUBLIC ..)
+target_compile_features(engine_trace PUBLIC cxx_std_20)
+engine_target_warnings(engine_trace)
+
 add_library(engine_platform STATIC
     Assets.cpp
     ContentUri.cpp
@@ -13,12 +19,11 @@ add_library(engine_platform STATIC
     FrameLimiter.cpp
     PlatformContext.cpp
     Thermal.cpp
-    ThreadQos.cpp
-    Trace.cpp)
+    ThreadQos.cpp)
 add_library(engine::platform ALIAS engine_platform)
 target_include_directories(engine_platform PUBLIC ..)
 target_compile_features(engine_platform PUBLIC cxx_std_20)
-target_link_libraries(engine_platform PUBLIC engine::core)
+target_link_libraries(engine_platform PUBLIC engine::core engine::trace)
 engine_target_warnings(engine_platform)
 
 # Working code that only tests exercise (README.md, "Used by"): engine::platform does not contain it.
@@ -30,10 +35,13 @@ engine_target_warnings(engine_platform_study)
 if(ANDROID)
     # Lets the sources name NDK functions newer than the app's minimum API level; each call sits behind __builtin_available.
     target_compile_definitions(engine_platform PRIVATE __ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__)
-    target_link_libraries(engine_platform PRIVATE android)  # asset manager, thermal, trace, performance hint
+    target_compile_definitions(engine_trace PRIVATE __ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__)
+    target_link_libraries(engine_trace PUBLIC android)
+    target_link_libraries(engine_platform PRIVATE android)  # thermal and performance hint
 elseif(OHOS)
-    # OpenHarmony native libraries: QoS, HiTrace and the rawfile resource manager (names as in the SDK sysroot).
-    target_link_libraries(engine_platform PRIVATE qos hitrace_ndk.z rawfile.z)
+    # OpenHarmony native libraries for QoS and HiTrace (names as in the SDK sysroot).
+    target_link_libraries(engine_platform PRIVATE qos)
+    target_link_libraries(engine_trace PUBLIC hitrace_ndk.z)
 endif()
 
 if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -44,8 +52,8 @@ if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif()
 
 if(WIN32 AND ENGINE_PLATFORM_PIX_INCLUDE_DIR AND EXISTS "${ENGINE_PLATFORM_PIX_INCLUDE_DIR}/pix3.h")
-    target_include_directories(engine_platform SYSTEM PRIVATE "${ENGINE_PLATFORM_PIX_INCLUDE_DIR}")
-    target_compile_definitions(engine_platform PUBLIC PLATFORM_USE_PIX=1)
+    target_include_directories(engine_trace SYSTEM PRIVATE "${ENGINE_PLATFORM_PIX_INCLUDE_DIR}")
+    target_compile_definitions(engine_trace PUBLIC PLATFORM_USE_PIX=1)
     message(STATUS "engine::platform: PIX markers ON (${ENGINE_PLATFORM_PIX_INCLUDE_DIR})")
 endif()
 

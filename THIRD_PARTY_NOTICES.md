@@ -38,46 +38,47 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 
 ## Notes
 
-- Tracy: upstream [wolfpld/tracy](https://github.com/wolfpld/tracy), release tag v0.14.1; the source archive `codeload.github.com/wolfpld/tracy/zip/refs/tags/v0.14.1` had SHA-256 `908f3a2917fa86a247abfcf85dcf04bad1db6986a4d40f94b70512f3e9e98d5b` (GitHub publishes no digest for source archives). Copyright (c) 2017-2026 Bartosz Taudul. The client bundles libbacktrace (BSD-3-Clause, [ThirdParty/tracy/public/libbacktrace/LICENSE](ThirdParty/tracy/public/libbacktrace/LICENSE)) and rpmalloc (public domain, header of `ThirdParty/tracy/public/client/tracy_rpmalloc.cpp`).
-
-- MikkTSpace: upstream [mmikk/MikkTSpace](https://github.com/mmikk/MikkTSpace) (commit: see below). Copyright (C) 2011 by Morten S. Mikkelsen. The copy is the unchanged reference code.
-  Apart from line endings, both files are identical to a local checkout's copy recorded at commit `3e895b49d05ea07e4c2133156cfa94369e19e409`; the vcpkg port `mikktspace` (version 2020-10-06, port version 3) pins the same commit.
-  They were not compared with the upstream repository itself.
-- meshoptimizer: upstream [zeux/meshoptimizer 1.2, commit 9d9890c](https://github.com/zeux/meshoptimizer/tree/9d9890c73011d75920af614485296d1e03e95448). Copyright (c) 2016-2026 Arseny Kapoulkine. The copy is all of upstream `src/`.
-
-- FreeType: upstream [freetype 2.14.3, commit 0a0221a](https://gitlab.freedesktop.org/freetype/freetype/-/tree/0a0221a1347e2f1e07c395263540026e9a0aa7c7). Portions of this software are copyright (c) 2026 The FreeType Project (www.freetype.org). All rights reserved. Only the outline-loading part is built (TrueType and CFF drivers), with a shortened module list.
-- xxHash: upstream [Cyan4973/xxHash at 1864a50](https://github.com/Cyan4973/xxHash/tree/1864a50c9b5cf8500d8e9e61ed92aa0dd3772750) (header `xxhash.h` reports 0.8.2). Copyright (C) 2012-2023 Yann Collet. One header, compiled in `Engine/Core/Hash.cpp` with the streaming part off.
-- zstd: upstream [facebook/zstd v1.5.7, commit f8745da](https://github.com/facebook/zstd/tree/f8745da6ff1ad1e7bab384bd1f9d742439278e99). Copyright (c) Meta Platforms, Inc. and affiliates. The copy is the `lib/{common,compress,decompress}` folder; the x86-64 assembly decoder and the multithreading are not built.
-
-- msdfgen: Copyright (c) 2014 - 2025 Viktor Chlumsky; the copy is trimmed (generator only). It makes the multi-channel signed distance fields behind the canvas text.
-- stb_truetype: Copyright (c) 2017 Sean Barrett (public domain alternative also offered).
-- The Vulkan headers are the header files only (`vulkan_core.h`, `vk_platform.h`, `vulkan.h`, `vulkan_android.h`, `vulkan_ohos.h`, `vk_video/`); no Vulkan library is linked: volk loads the entry points at run time from the loader SDL opens.
-- OffsetAllocator local patch: the constructor takes optional `MemoryCallbacks` (allocate and free with a user pointer) for its two node arrays, so the native Vulkan backend allocates them from the allocator passed to the device (`DeviceDesc::m_Allocator`); without callbacks it uses `new[]` / `delete[]` as upstream.
-  The driver and VMA take the same allocator through `VkAllocationCallbacks` (`Engine/Core` `VulkanAllocationCallbacks.h`).
-- Noto Sans: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic).
-- Cascadia Code: Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code.
-  The bundled `CascadiaCode.ttf` is `ttf/CascadiaCode.ttf` (the variable font) from the upstream release v2407.24,
-  https://github.com/microsoft/cascadia-code/releases/tag/v2407.24 (`CascadiaCode-2407.24.zip`), which is published under the OFL.
-- bc7enc_rdo: Copyright (c) 2020-2021 Richard Geldreich, Jr.; only the BC7, BC4/BC5 and decoder sources are included (not the ispc kernel, the RDO code or LodePNG).
-  The included files are identical to those of a local checkout's copy recorded at commit `e6990bc11829c072d9f9e37296f3335072aab4e4`.
-  They were not compared with the upstream repository itself.
-- MaterialX: Copyright Contributors to the MaterialX Project; only `source/MaterialXCore` and `source/MaterialXFormat` (with `External/PugiXML`) are included, unchanged except that their CMakeLists.txt files are left out (`Source/Material/CMakeLists.txt` builds them and configures `Generated.h`). Of the standard data library only `libraries/stdlib/stdlib_defs.mtlx` is included; it is compiled into the program as a byte array so validation knows the standard nodedefs. No shader generation, renderer, pbrlib or bxdf files. Production reference: Blender builds MaterialX into its library set ([build_files/build_environment/cmake/versions.cmake line 526](https://github.com/blender/blender/blob/62bb346af911fa00a5e576d0830f6e115e36333c/build_files/build_environment/cmake/versions.cmake#L526), version 1.38.8 there).
-- astcenc: Copyright 2011-2025 Arm Limited; only the library sources are included (not the command line tool or its image loaders).
-- libktx: Copyright The Khronos Group Inc.; reader only (the writer, `Source/Render/TextureKtx2Writer.cpp`, is our own), the Basis Universal transcoder is not included, and `Source/Render/KtxShim` maps its miniz include to the vendored miniz. zstd: Copyright Meta Platforms, Inc.
-- tinyexr contains code under the OpenEXR (BSD-3-Clause) notices that its header reproduces.
-  `tinyexr.h` also embeds miniz v1.15 by Rich Geldreich (public domain, the notice is in the header), which the EXR reader compiles.
-- The material node names follow the OpenPBR parameter names (https://academysoftwarefoundation.github.io/OpenPBR/); no OpenPBR source code is included.
+- **Tracy (`v0.14.1`)**:
+  - Upstream [wolfpld/tracy](https://github.com/wolfpld/tracy), Copyright (c) 2017–2026 Bartosz Taudul
+  - Bundles `libbacktrace` (BSD-3-Clause, [LICENSE](ThirdParty/tracy/public/libbacktrace/LICENSE)) and `rpmalloc` (public domain)
+- **MaterialX (`1.39.5`)**:
+  - Copyright Contributors to the MaterialX Project
+  - Includes `MaterialXCore`, `MaterialXFormat`, `PugiXML`, and `libraries/stdlib/stdlib_defs.mtlx` (no shader-gen or renderer files)
+- **Vulkan Headers & volk**:
+  - Header-only Vulkan definitions (`volk` loads entry points at runtime from SDL's Vulkan loader)
+- **OffsetAllocator**:
+  - Includes a local `MemoryCallbacks` patch so the Vulkan backend allocates node arrays through `DeviceDesc::m_Allocator`
+- **Texture & Mesh Codecs**:
+  - `bc7enc_rdo`: Copyright (c) 2020–2021 Richard Geldreich, Jr. (BC7, BC4/BC5 encoders and decoder only)
+  - `astcenc`: Copyright 2011–2025 Arm Limited (library sources only)
+  - `libktx`: Copyright The Khronos Group Inc. (KTX2 reader only; `Source/Render/KtxShim` maps miniz to `ThirdParty/miniz`)
+  - `meshoptimizer`: Copyright (c) 2016–2026 Arseny Kapoulkine
+  - `MikkTSpace`: Copyright (c) 2011 Morten S. Mikkelsen
+  - `tinyexr`: BSD-3-Clause OpenEXR notices plus embedded public-domain miniz v1.15
+- **Core Compression & Hashing**:
+  - `zstd` (`1.5.7`): Copyright Meta Platforms, Inc. and affiliates (`lib/{common,compress,decompress}` only)
+  - `xxHash` (`0.8.2`): Copyright (c) 2012–2023 Yann Collet (compiled in `Engine/Core/Hash.cpp`)
+- **Text & Fonts**:
+  - `FreeType` (`2.14.3`): Copyright (c) 2026 The FreeType Project (outline loading only: TrueType and CFF)
+  - `msdfgen` (`1.13`): Copyright (c) 2014–2025 Viktor Chlumsky (generator only)
+  - `stb_truetype` (`1.25`): Copyright (c) 2017 Sean Barrett
+  - `Noto Sans`: Copyright 2022 The Noto Project Authors (SIL OFL 1.1)
+  - `Cascadia Code` (`v2407.24`): Copyright (c) 2019–Present Microsoft Corporation (SIL OFL 1.1)
+- **OpenPBR Naming**:
+  - Material node names follow [OpenPBR](https://academysoftwarefoundation.github.io/OpenPBR/); no OpenPBR source code is included.
 
 ## Bundled showcase assets and sample models
 
-Four compact **CC0 1.0 Public Domain** showcase assets are bundled in `Assets/` so fresh clones can load real PBR models and studio IBL immediately without extra downloads:
+Six compact **CC0 1.0 Public Domain** showcase assets are bundled in `Assets/` so fresh clones can load real PBR models and outdoor/studio IBL immediately without extra downloads:
 
 | Asset | Source | Licence | Credit |
 |---|---|---|---|
+| `Assets/courtyard.exr` | [Blender studio lights](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/studiolights/world/courtyard.exr) | CC0 1.0 | Public domain outdoor courtyard environment map from Blender |
 | `Assets/studio.exr` | [Blender studio lights](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/studiolights/world/studio.exr) | CC0 1.0 | Public domain studio environment map from Blender |
 | `Assets/ClearCoatCarPaint.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ClearCoatCarPaint) | CC0 1.0 | Public domain |
 | `Assets/ToyCar.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar) | CC0 1.0 | Public domain |
 | `Assets/FlightHelmet_1k.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/FlightHelmet) | CC0 1.0 | Public domain; model by Gary Hsu, repacked with 1024x1024 textures |
+| `Assets/SciFiHelmet_1k.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SciFiHelmet) | CC0 1.0 | Public domain; repacked with 1024x1024 textures |
 
 Additional optional tests read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (the `Models` folder; row `gltf_samples` of the untracked `deps.local.tsv`, or the environment variable `PRISMLAB_GLTF_SAMPLES`); nothing is downloaded by a build or test.
 The licences below are the ones in each model's `LICENSE.md` and `README.md` in that repository (checked at commit [e72fc5d](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models), 2026-11-23).

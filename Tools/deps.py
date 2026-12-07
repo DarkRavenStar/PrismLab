@@ -12,7 +12,7 @@ moving the reference later does not break the submodule) are not committed. They
   the untracked file deps.local.tsv          lines "name<TAB>folder"
 With no reference, init clones from the url.
 
-init    register missing submodules from the local reference clone, point the local config at it, check out the pin
+init    initialize registered submodules, use local references when available, check out the pin
 status  one line per dependency: present, at the pin, dirty
 link    write an uncommitted CMakeUserPresets.json that sets PRISMLAB_DEP_<NAME>_DIR to the reference clones (junction mode)
 bump    move the pin to the reference clone's HEAD and check it out
@@ -90,10 +90,10 @@ def dissociate(dep):
 def init(deps):
     for dep in deps:
         folder = ROOT / dep["path"]
+        if not registered(dep):
+            sys.exit(f'{dep["name"]}: submodule is not registered in .gitmodules')
         if not dep["reference"]:
             # no local clone: the canonical url (network)
-            if not registered(dep):
-                git("submodule", "add", "--force", dep["url"], dep["path"])
             if not (folder / ".git").exists():
                 git("submodule", "update", "--init", dep["path"])
             if submodule_head(dep) != dep["commit"]:
@@ -101,10 +101,6 @@ def init(deps):
                 git("checkout", "-q", dep["commit"], cwd=folder)
             print(f'{dep["name"]}: {dep["path"]} at {submodule_head(dep)[:12]} (from {dep["url"]})')
             continue
-        if not registered(dep):
-            # add from the local clone (absolute path), then rewrite .gitmodules to the canonical url
-            git("submodule", "add", "--force", "--reference", dep["reference"], dep["reference"], dep["path"])
-            git("config", "-f", ".gitmodules", f'submodule.{dep["path"]}.url', dep["url"])
         # local override: never touch the network, clone/fetch from the reference
         git("config", f'submodule.{dep["path"]}.url', dep["reference"])
         if not (folder / ".git").exists():
@@ -113,7 +109,6 @@ def init(deps):
             git("fetch", "-q", dep["reference"], cwd=folder)  # newer commits of the reference (the submodule is dissociated)
             git("checkout", "-q", dep["commit"], cwd=folder)
         dissociate(dep)
-        git("add", ".gitmodules", dep["path"])
         print(f'{dep["name"]}: {dep["path"]} at {submodule_head(dep)[:12]}')
 
 

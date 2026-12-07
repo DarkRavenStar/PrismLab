@@ -305,6 +305,21 @@ TEST_CASE("context: create copies the asset root, rejects a root that does not f
 	CHECK(platform::CreatePlatformContext(desc, context) == platform::PlatformStatus::INVALID_ARGUMENT);
 }
 
+#if PLATFORM_IS_MOBILE
+TEST_CASE("assets (mobile): unavailable with valid paths")
+{
+	platform::PlatformContext context;
+	platform::Asset asset;
+	CHECK(platform::OpenAsset(context, "font.ttf", asset) == platform::PlatformStatus::UNAVAILABLE);
+	CHECK(platform::OpenAsset(context, "../font.ttf", asset) == platform::PlatformStatus::INVALID_ARGUMENT);
+	u8 buffer[1] = {};
+	u64 bytesRead = 1;
+	CHECK(platform::ReadAsset(asset, 0, std::span<u8>(buffer), bytesRead) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK(bytesRead == 0);
+	platform::CloseAsset(asset);
+}
+#endif
+
 #if !PLATFORM_IS_MOBILE
 
 TEST_CASE("assets (desktop): open, read ranges, size, missing file, bad path")

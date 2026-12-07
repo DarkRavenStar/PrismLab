@@ -1,8 +1,8 @@
 // Engine/Platform/Assets.h
-// Read-only access to the data that ships with the application: one API over the three storage forms.
+// Read-only access to data stored as plain files.
 // Paradigm: DOD. An Asset is a plain record; Open/Read/Close are free functions; every call returns a PlatformStatus.
-// Desktop: plain files under PlatformDesc::m_AssetRootDirectory. Android: AAssetManager_open (files inside the APK).
-// HarmonyOS: OH_ResourceManager_OpenRawFile64 (resources/rawfile in the HAP). Paths are relative and use '/'.
+// Desktop: plain files under PlatformDesc::m_AssetRootDirectory. Mobile builds return UNAVAILABLE.
+// Paths are relative and use '/'.
 // An Asset must be used from one thread at a time (reading moves a file position on every backend).
 #pragma once
 
@@ -17,7 +17,7 @@ namespace platform
 
 	struct Asset
 	{
-		void* m_Native = nullptr;  // FILE*, AAsset* or RawFile64*; null = not open
+		void* m_Native = nullptr;  // FILE*; null = not open
 		u64 m_SizeBytes = 0;
 	};
 
@@ -28,7 +28,7 @@ namespace platform
 	// Joins root and path with one '/' into `output`; INVALID_ARGUMENT when the path is invalid or does not fit. Pure.
 	[[nodiscard]] PlatformStatus JoinAssetPath(const char* root, const char* path, char* output, u32 outputCapacity);
 
-	// NOT_FOUND when the asset does not exist, UNAVAILABLE on a mobile build whose context has no native manager.
+	// NOT_FOUND when the asset does not exist, UNAVAILABLE on mobile builds.
 	[[nodiscard]] PlatformStatus OpenAsset(const PlatformContext& context, const char* path, Asset& asset);
 
 	// Reads up to output.size() bytes starting at byte `offset`; bytesRead tells how many arrived (fewer at the end).

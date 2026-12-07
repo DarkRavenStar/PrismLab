@@ -19,8 +19,7 @@ namespace platform
 	// What the application tells the layer at start-up.
 	struct PlatformDesc
 	{
-		const char* m_AssetRootDirectory = ""; // desktop: folder that holds the bundled data; ignored on mobile
-		void* m_NativeAssetManager = nullptr; // Android AAssetManager*, HarmonyOS NativeResourceManager*
+		const char* m_AssetRootDirectory = ""; // desktop: folder that holds the bundled data
 		// Pin PERFORMANCE roles to the big cores as well (EFFICIENCY roles are always kept on the LITTLE cores).
 		// Off by default: the scheduler and the hint session place the big-core roles better than a fixed mask.
 		bool m_PinPerformanceRoles = false;
@@ -32,7 +31,6 @@ namespace platform
 	{
 		PlatformType m_Type = GetPlatformType();
 		char m_AssetRootDirectory[ASSET_ROOT_CAPACITY] = {};
-		void* m_NativeAssetManager = nullptr;
 		// Android: APerformanceHintManager*, APerformanceHintSession*, AThermalManager*. Null elsewhere.
 		void* m_PerformanceHintManager = nullptr;
 		void* m_PerformanceHintSession = nullptr;

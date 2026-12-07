@@ -65,7 +65,6 @@ namespace platform
 		}
 		context.m_Type = GetPlatformType();
 		std::memcpy(context.m_AssetRootDirectory, assetRoot, assetRootLength + 1);
-		context.m_NativeAssetManager = desc.m_NativeAssetManager;
 		context.m_PinPerformanceRoles = desc.m_PinPerformanceRoles;
 		context.m_ThermalChangedCallback = desc.m_ThermalChangedCallback;
 		context.m_ThermalChangedUserData = desc.m_ThermalChangedUserData;
@@ -114,6 +113,5 @@ namespace platform
 		context.m_PerformanceHintSession = nullptr;
 		context.m_PerformanceHintManager = nullptr;
 		context.m_ThermalManager = nullptr;
-		context.m_NativeAssetManager = nullptr;
 	}
 }  // namespace platform

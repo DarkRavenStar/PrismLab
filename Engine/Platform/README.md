@@ -54,7 +54,6 @@ There are no globals, with one exception described under [Crash files](#crash-fi
 platform::PlatformContext platformContext;      // not copyable; keep it at one address
 platform::PlatformDesc desc;
 desc.m_AssetRootDirectory = SDL_GetBasePath();  // desktop: folder with the bundled data
-desc.m_NativeAssetManager = assetManager;       // Android: AAssetManager*, HarmonyOS: NativeResourceManager*
 platform::CreatePlatformContext(desc, platformContext);
 // ... run ...
 platform::DestroyPlatformContext(platformContext);
@@ -174,11 +173,10 @@ Paths are relative, use `/`, and may not contain `.`/`..` components, backslashe
 | Platform | Maps to |
 |---|---|
 | Windows, Linux | plain files under `PlatformDesc::m_AssetRootDirectory` (UTF-8 paths; Windows converts to wide) |
-| Android | `AAssetManager_open` (`AASSET_MODE_RANDOM`), `AAsset_seek64`, `AAsset_read`, `AAsset_close` |
-| HarmonyOS | `OH_ResourceManager_OpenRawFile64`, `SeekRawFile64`, `ReadRawFile64`, `CloseRawFile64` (`resources/rawfile`) |
+| Android, HarmonyOS | unavailable; the editor uses SDL to read bundled assets |
 
 A missing file is `NOT_FOUND`.
-A mobile context without a native manager is `UNAVAILABLE`.
+Mobile asset access returns `UNAVAILABLE`.
 An `Asset` is used by one thread at a time.
 
 ### Virtual memory and mapped files (`VirtualMemory.h`)
@@ -310,7 +308,7 @@ If a system forbids it, the report still has the signal and registers, but no mo
 `engine::platform` links `engine::core` only.
 `dbghelp.dll` is loaded at run time rather than linked.
 On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__` so newer NDK functions can be named behind `__builtin_available`.
-On HarmonyOS it links `qos`, `hitrace_ndk.z` and `rawfile.z`.
+On HarmonyOS it links `qos` and `hitrace_ndk.z`.
 Tests: `engine_platform_tests` (needs `ENGINE_DOCTEST_DIR`).
 `Tests/FileWriteTests.cpp` writes into a folder under the system temp directory: a new file, a replaced file, a missing folder and a target that cannot be replaced.
 `Tests/CrashHandlerTests.cpp` starts `engine_platform_crash_child`, which crashes itself, and checks the file it leaves.

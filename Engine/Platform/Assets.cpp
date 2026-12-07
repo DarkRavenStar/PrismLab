@@ -1,5 +1,5 @@
 // Engine/Platform/Assets.cpp
-// Path rules (pure) and the three storage back ends: plain files, Android AAssetManager, HarmonyOS rawfile.
+// Path rules and plain-file asset access.
 #include "Platform/Assets.h"
 
 #include <cstdio>
@@ -7,13 +7,6 @@
 
 #include "Platform/PlatformContext.h"
 #include "Platform/WidePath.h"
-
-#if PLATFORM_IS_ANDROID
-#include <android/asset_manager.h>
-#elif PLATFORM_IS_HARMONY
-#include <rawfile/raw_file.h>
-#include <rawfile/raw_file_manager.h>
-#endif
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>
@@ -137,143 +130,21 @@ namespace platform
 		return PlatformStatus::OK;
 	}
 
-#if PLATFORM_IS_ANDROID
-	PlatformStatus OpenAsset(const PlatformContext& context, const char* path, Asset& asset)
+#if PLATFORM_IS_ANDROID || PLATFORM_IS_HARMONY
+	PlatformStatus OpenAsset(const PlatformContext&, const char* path, Asset& asset)
 	{
 		asset = Asset{};
-		if (!IsValidAssetPath(path))
-		{
-			return PlatformStatus::INVALID_ARGUMENT;
-		}
-		if (context.m_NativeAssetManager == nullptr)
-		{
-			return PlatformStatus::UNAVAILABLE;
-		}
-		AAsset* native =
-			AAssetManager_open(static_cast<AAssetManager*>(context.m_NativeAssetManager), path, AASSET_MODE_RANDOM);
-		if (native == nullptr)
-		{
-			return PlatformStatus::NOT_FOUND;
-		}
-		asset.m_Native = native;
-		asset.m_SizeBytes = static_cast<u64>(AAsset_getLength64(native));
-		return PlatformStatus::OK;
+		return IsValidAssetPath(path) ? PlatformStatus::UNAVAILABLE : PlatformStatus::INVALID_ARGUMENT;
 	}
 
-	PlatformStatus ReadAsset(Asset& asset, u64 offset, std::span<u8> output, u64& bytesRead)
+	PlatformStatus ReadAsset(Asset&, u64, std::span<u8>, u64& bytesRead)
 	{
 		bytesRead = 0;
-		if (asset.m_Native == nullptr)
-		{
-			return PlatformStatus::INVALID_ARGUMENT;
-		}
-		AAsset* native = static_cast<AAsset*>(asset.m_Native);
-		if (offset >= asset.m_SizeBytes || output.empty())
-		{
-			return PlatformStatus::OK;
-		}
-		if (AAsset_seek64(native, static_cast<off64_t>(offset), SEEK_SET) < 0)
-		{
-			return PlatformStatus::IO_ERROR;
-		}
-		// AAsset_read returns an int: read in pieces below 1 GiB.
-		constexpr u64 MAX_READ_PIECE_BYTES = 1ull << 30;
-		while (bytesRead < output.size())
-		{
-			const u64 remaining = output.size() - bytesRead;
-			const u64 piece = remaining < MAX_READ_PIECE_BYTES ? remaining : MAX_READ_PIECE_BYTES;
-			const int count = AAsset_read(native, output.data() + bytesRead, static_cast<size_t>(piece));
-			if (count < 0)
-			{
-				return PlatformStatus::IO_ERROR;
-			}
-			if (count == 0)
-			{
-				break; // end of asset
-			}
-			bytesRead += static_cast<u64>(count);
-		}
-		return PlatformStatus::OK;
+		return PlatformStatus::INVALID_ARGUMENT;
 	}
 
 	void CloseAsset(Asset& asset)
 	{
-		if (asset.m_Native != nullptr)
-		{
-			AAsset_close(static_cast<AAsset*>(asset.m_Native));
-		}
-		asset = Asset{};
-	}
-
-#elif PLATFORM_IS_HARMONY
-	PlatformStatus OpenAsset(const PlatformContext& context, const char* path, Asset& asset)
-	{
-		asset = Asset{};
-		if (!IsValidAssetPath(path))
-		{
-			return PlatformStatus::INVALID_ARGUMENT;
-		}
-		if (context.m_NativeAssetManager == nullptr)
-		{
-			return PlatformStatus::UNAVAILABLE;
-		}
-		RawFile64* native = OH_ResourceManager_OpenRawFile64
-		(
-			static_cast<const NativeResourceManager*>(context.m_NativeAssetManager),
-			path
-		);
-		if (native == nullptr)
-		{
-			return PlatformStatus::NOT_FOUND;
-		}
-		asset.m_Native = native;
-		asset.m_SizeBytes = static_cast<u64>(OH_ResourceManager_GetRawFileSize64(native));
-		return PlatformStatus::OK;
-	}
-
-	PlatformStatus ReadAsset(Asset& asset, u64 offset, std::span<u8> output, u64& bytesRead)
-	{
-		bytesRead = 0;
-		if (asset.m_Native == nullptr)
-		{
-			return PlatformStatus::INVALID_ARGUMENT;
-		}
-		const RawFile64* native = static_cast<const RawFile64*>(asset.m_Native);
-		if (offset >= asset.m_SizeBytes || output.empty())
-		{
-			return PlatformStatus::OK;
-		}
-		if (OH_ResourceManager_SeekRawFile64(native, static_cast<i64>(offset), SEEK_SET) != 0)
-		{
-			return PlatformStatus::IO_ERROR;
-		}
-		while (bytesRead < output.size())
-		{
-			const i64 count = OH_ResourceManager_ReadRawFile64
-			(
-				native,
-				output.data() + bytesRead,
-				static_cast<i64>(output.size() - bytesRead)
-			);
-			if (count < 0)
-			{
-				return PlatformStatus::IO_ERROR;
-			}
-			if (count == 0)
-			{
-				break;
-			}
-			bytesRead += static_cast<u64>(count);
-		}
-		return PlatformStatus::OK;
-	}
-
-	void CloseAsset(Asset& asset)
-	{
-		if (asset.m_Native != nullptr)
-		{
-			OH_ResourceManager_CloseRawFile64(static_cast<RawFile64*>(asset.m_Native));
-		}
 		asset = Asset{};
 	}
 

@@ -256,10 +256,7 @@ namespace
 	}
 
 
-	// Bundled fonts (ThirdParty/fonts, copied next to the executable or into the APK assets), read with SDL_LoadFile.
-	// Bundled fonts (ThirdParty/fonts, copied next to the executable or into the APK assets). They are read through
-	// platform::ReadWholeAsset (plain files, AAssetManager or the HarmonyOS rawfile manager, whichever the context was given);
-	// when that cannot open the file (for example an Android build whose context has no asset manager yet) SDL_LoadFile is the fallback.
+	// Read bundled fonts through the platform layer on desktop, with SDL_LoadFile as the fallback.
 	struct BundledFonts
 	{
 		std::vector<u8> m_UiBytes;
@@ -523,9 +520,7 @@ int RunEditor(int argc, char** argv)
 	editor::ApplyTheme(ImGui::GetStyle());
 	ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
 	ImGui_ImplSDLRenderer3_Init(renderer);
-	// The platform layer: bundled-data access now, thread roles, thermal state and tracing for the systems that need them.
-	// Desktop reads assets next to the executable; the Android AAssetManager / HarmonyOS resource manager would be passed in
-	// PlatformDesc::m_NativeAssetManager (until then those builds use the SDL_LoadFile fallback in LoadFontFile).
+	// Desktop reads bundled data next to the executable; mobile builds use SDL_LoadFile.
 	platform::PlatformContext platformContext;
 	platform::PlatformDesc platformDesc;
 	const char* basePath = ProgramFolder();
