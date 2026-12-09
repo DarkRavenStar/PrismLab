@@ -765,7 +765,7 @@ namespace jobs
 			const u32 workerCount = desc.m_WorkerThreadCount;
 			const u32 maxWorkers = workerCount > 1 ? workerCount - 1 : 1;
 			const u32 shareWorkers = workerCount * DEFAULT_BACKGROUND_WORKER_PERCENT / 100;
-			const u32 defaultLimit = shareWorkers < 1 ? 1 : (shareWorkers > maxWorkers ? maxWorkers : shareWorkers);
+			const u32 defaultLimit = std::clamp(shareWorkers, 1u, maxWorkers); // maxWorkers is at least 1
 			system.m_BackgroundLane = CreateRecord<BackgroundJobQueue>(allocator);
 			system.m_BackgroundLane->m_Capacity = backgroundQueueCapacity;
 			system.m_BackgroundLane->m_Ring = AllocateRows<Job>(allocator, system.m_BackgroundLane->m_Capacity);
@@ -2342,7 +2342,7 @@ namespace jobs
 			return;
 		}
 		// Clamped to [1, count]: 0 means 1, and a minimumItemsPerJob above the count is one chunk of `count` items.
-		minimumItemsPerJob = minimumItemsPerJob == 0 ? 1 : (minimumItemsPerJob > count ? count : minimumItemsPerJob);
+		minimumItemsPerJob = std::clamp(minimumItemsPerJob, 1u, count);
 		const u32 chunkCount = ComputeChunkCount(count, minimumItemsPerJob);
 		if (chunkCount == 1 || systemPointer == nullptr || systemPointer->m_WorkerThreadCount == 0)
 		{

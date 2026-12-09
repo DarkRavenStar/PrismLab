@@ -25,9 +25,15 @@ namespace editor
 		{
 			for (const material::Message& message : report.m_Messages)
 			{
-				const LogLevel level = message.m_Severity == material::Severity::ERROR ? LogLevel::ERR
-					: message.m_Severity == material::Severity::WARNING                ? LogLevel::WARN
-																					   : LogLevel::INFO;
+				LogLevel level = LogLevel::INFO;
+				if (message.m_Severity == material::Severity::ERROR)
+				{
+					level = LogLevel::ERR;
+				}
+				else if (message.m_Severity == material::Severity::WARNING)
+				{
+					level = LogLevel::WARN;
+				}
 				LogToWorkspace(workspace, level, "MaterialX %s: %s", label, message.m_Text.c_str());
 			}
 		}

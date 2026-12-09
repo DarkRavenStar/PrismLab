@@ -409,14 +409,14 @@ A `ModelAsset` (glTF or the built-in material grid) drawn with metallic-roughnes
 `Ibl.h` builds the lighting on the CPU, deterministically, so D3D12 and Vulkan get the same bytes.
 It makes 9 spherical-harmonics coefficients for diffuse, a GGX-prefiltered specular cube with one roughness per mip and importance sampling, and the split-sum BRDF table.
 The importance sampling is filtered (GPU Gems 3, chapter 20): each sample reads a box-filtered level of the source cube chosen from its pdf, so a bright window or sun texel cannot leave single-sample fireflies in the rough mips.
-`BuildIbl` takes an optional `jobs::JobSystem`: the SH projection runs a job per face, the specular mips by cube lines and the BRDF table by rows.
+`BuildIBL` takes an optional `jobs::JobSystem`: the SH projection runs a job per face, the specular mips by cube lines and the BRDF table by rows.
 The bytes are the same for any thread count (each value is written by one job, the SH partial sums are added in face order), which `--ibl-bench` and `BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread` check.
-`IblDesc` defaults to a 128 texel specular cube with 8 mips; `MakeShowcaseIblDesc()` is 256 texels, 9 mips and 128 samples for pictures that are looked at closely.
+`IBLDesc` defaults to a 128 texel specular cube with 8 mips; `MakeShowcaseIBLDesc()` is 256 texels, 9 mips and 128 samples for pictures that are looked at closely.
 Release build, studio environment, 8 threads (`prismlab_render --ibl-bench`, three runs, the spread is under 10 percent):
 
 |---|---|---|---|
 | Bake | One thread (ms) | Job system (ms) | Speed-up (x) |
-| `IblDesc` default: 128 texels, 8 mips, 96 samples | 225 | 38 | 6.0 |
+| `IBLDesc` default: 128 texels, 8 mips, 96 samples | 225 | 38 | 6.0 |
 | Showcase: 256 texels, 9 mips, 128 samples | 1070 | 145 to 163 | 6.6 to 7.4 |
 
 The viewer uploads the cube as RG11B10F (red, green and blue, no sign, negative values become 0) and the table as RG16F, 4 bytes per texel each (`PackRg11B10`, `FloatToHalf`).
@@ -491,7 +491,7 @@ Test: `RunViewerGraph` in `prismlab_render_material_gpu_tests` (every backend).
 GPU details: `TextureType::TEXTURE_CUBE`, mip levels and sampled-only textures are in `Device.h`.
 `UploadToTextureLevel` uploads one face of one mip.
 
-### Uploads and buffer growth ([TextureFormatInfo.h](../../Source/Render/TextureFormatInfo.h), [BufferGrowth.h](../../Source/Render/BufferGrowth.h))
+### Uploads and buffer growth ([TextureFormatInfo.h](../../Source/Render/TextureFormatInfo.h), [BufferGrowth.h](../../Source/Core/BufferGrowth.h), [GrowBuffer](../../Source/Render/BufferGrowth.h))
 
 Every upload goes through a CPU-visible ring of `UPLOAD_RING_BYTES` (32 MiB): one per device on SDL GPU, one per frame slot on native Vulkan.
 A texture level larger than the ring is split into bands of whole block rows (`PlanTextureUploadRegions`), and the ring is recycled between bands.
@@ -876,7 +876,7 @@ So a changed image or setting is a different file, and nothing is ever stale.
 The file is a standard KTX2 container read by libktx and written by `TextureKtx2Writer.cpp`, so a texture viewer opens it.
 The image role and the cache key are stored as key/value entries (see [TextureCache.h](../../Source/Render/TextureCache.h)).
 A truncated or inconsistent file is rejected and the image is compressed again.
-The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled in `CreateDevice` by both backends (SDL GPU asks `SDL_GPUTextureSupportsFormat`).
+The device probe is `Capabilities::m_SupportsBC7 / Bc5 / Bc4 / Astc4x4`, filled in `CreateDevice` by both backends (SDL GPU asks `SDL_GPUTextureSupportsFormat`).
 `QueryTextureCodecSupport` turns them into `TextureCodecSupport`.
 
 ## Tests
@@ -888,7 +888,7 @@ The device probe is `Capabilities::m_SupportsBc7 / Bc5 / Bc4 / Astc4x4`, filled 
 | `prismlab_render_tests` (camera controls) | [Tests/CameraControlsTests.cpp](../../Source/Render/Tests/CameraControlsTests.cpp): the mouse cameras of the material preview and the model viewer ([CameraControls.h](../../Source/Render/CameraControls.h)): no input keeps the resting view bit for bit, a pan moves eye and target together, the pan, the elevation and the distance stay in their ranges, and the placement matches values worked out by hand | host-free, every compiler |
 | `prismlab_render_tests` (tangents) | [Tests/TangentTests.cpp](../../Source/Render/Tests/TangentTests.cpp): the tangent follows the UV direction and the bitangent points up the image, a mirrored island flips the sign not the bitangent, unit tangents orthogonal to the normals with split seams on a sphere, UV set 1, only normal-mapped primitives without tangents are processed (serial equals parallel), the importer generates tangents or keeps the file's | host-free, every compiler |
 | `prismlab_render_draw_list_allocation_tests` | [Tests/ViewerDrawListAllocationTests.cpp](../../Source/Render/Tests/ViewerDrawListAllocationTests.cpp): the model viewer's draw lists ([ViewerDrawLists.h](../../Source/Render/ViewerDrawLists.h)) sort opaque draws front to back (single-sided before double-sided) and blended draws back to front, with ties in model order; a repeated frame takes nothing from the global heap | host-free, every compiler |
-| `prismlab_render_tests` (pending slots) | [Tests/PendingSlotsTests.cpp](../../Source/Render/Tests/PendingSlotsTests.cpp): the list of textures that await their first layout ([PendingSlots.h](../../Source/Render/PendingSlots.h)) stays ascending with each slot once, removed slots leave no rows, and it keeps its reserved storage | host-free, every compiler |
+| `prismlab_render_tests` (pending slots) | [Tests/PendingSlotsTests.cpp](../../Source/Render/Tests/PendingSlotsTests.cpp): the list of textures that await their first layout ([PendingSlots.h](../../Source/Core/PendingSlots.h)) stays ascending with each slot once, removed slots leave no rows, and it keeps its reserved storage | host-free, every compiler |
 | `prismlab_render_tests` (descriptor-set cache) | [Tests/DescriptorSetCacheTests.cpp](../../Source/Render/Tests/DescriptorSetCacheTests.cpp): the table ([DescriptorSetCache.h](../../Source/Render/DescriptorSetCache.h)) stays at its capacity over 10,000 distinct sets without new storage, gives up the set unused longest but none of the open frame, tells layouts and resource counts apart, agrees with a plain list through adds and removals, drops every set of the destroyed resources in one sweep so none is found again, and asks for a sweep when its list of them is full | host-free, every compiler |
 | `prismlab_render_tests` (frame-data ring) | [Tests/FrameDataRingTests.cpp](../../Source/Render/Tests/FrameDataRingTests.cpp): where a uniform push starts, how far the ring ([FrameDataRing.h](../../Source/Render/FrameDataRing.h)) grows for a push that does not fit, and when no ring can hold it | host-free, every compiler |
 | `prismlab_render_viewer_normal_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan` | the bump sphere with vertex tangents equals the same scene with the derivative frame (mean difference under 3 of 255) and the stored image | needs a GPU and compiled shaders, else SKIP (77) |

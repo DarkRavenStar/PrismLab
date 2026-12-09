@@ -6,7 +6,7 @@
 
 namespace render
 {
-	BufferGrowth GrowBuffer(
+	core::BufferGrowth GrowBuffer(
 		Device& device,
 		BufferHandle& handle,
 		u32& capacityBytes,
@@ -17,17 +17,17 @@ namespace render
 	{
 		if (capacityBytes >= bytes && core::FindHandlePoolItem(device.m_Buffers, handle) != nullptr)
 		{
-			return BufferGrowth::KEPT;
+			return core::BufferGrowth::KEPT;
 		}
-		const u64 capacity = ComputeGrownCapacity(bytes);
-		if (capacity > MAX_GROWN_BUFFER_BYTES)
+		const u64 capacity = core::ComputeGrownCapacity(bytes);
+		if (capacity > core::MAX_GROWN_BUFFER_BYTES)
 		{
 			CORE_LOG_ERROR(
 				"render: buffer '%s' would need %llu bytes, more than a buffer can hold",
 				name,
 				static_cast<unsigned long long>(bytes)
 			);
-			return BufferGrowth::FAILED;
+			return core::BufferGrowth::FAILED;
 		}
 		// The new buffer first: when it cannot be created, the old one (and the data in it) is still there.
 		const BufferHandle grown =
@@ -39,11 +39,11 @@ namespace render
 				name,
 				static_cast<unsigned long long>(capacity)
 			);
-			return BufferGrowth::FAILED;
+			return core::BufferGrowth::FAILED;
 		}
 		DestroyBuffer(device, handle);
 		handle = grown;
 		capacityBytes = static_cast<u32>(capacity);
-		return BufferGrowth::RECREATED;
+		return core::BufferGrowth::RECREATED;
 	}
 }  // namespace render

@@ -466,22 +466,30 @@ int RunEditor(int argc, char** argv)
 		CORE_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
 		return 1;
 	}
-	const int width =
-		options.m_Width > 0 ? options.m_Width : (options.m_ScreenshotPath ? SCREENSHOT_WIDTH : WINDOW_WIDTH);
-	const int height =
-		options.m_Height > 0 ? options.m_Height : (options.m_ScreenshotPath ? SCREENSHOT_HEIGHT : WINDOW_HEIGHT);
+	const bool isScreenshotRun = options.m_ScreenshotPath != nullptr;
+	const auto pickWindowSize = [&](int requested, int screenshotSize, int windowSize)
+	{
+		if (requested > 0)
+		{
+			return requested;
+		}
+		return isScreenshotRun ? screenshotSize : windowSize;
+	};
+	const int width = pickWindowSize(options.m_Width, SCREENSHOT_WIDTH, WINDOW_WIDTH);
+	const int height = pickWindowSize(options.m_Height, SCREENSHOT_HEIGHT, WINDOW_HEIGHT);
 #ifdef __OHOS__
 	// SDL draws nothing into a hidden window on this platform; screenshot runs use the offscreen video driver anyway.
 	constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = 0;
 #else
 	constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = SDL_WINDOW_HIDDEN;
 #endif
-	SDL_Window* window = SDL_CreateWindow(
-		"PrismLab",
-		width,
-		height,
-		isHeadless ? HEADLESS_WINDOW_FLAGS : (appOptions.m_IsFullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE)
-	); // headless runs never show a window (an explicit --renderer needs a real video driver, hence hidden)
+	SDL_WindowFlags windowFlags = appOptions.m_IsFullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE;
+	if (isHeadless)
+	{
+		// Headless runs never show a window (an explicit --renderer needs a real video driver, hence hidden).
+		windowFlags = HEADLESS_WINDOW_FLAGS;
+	}
+	SDL_Window* window = SDL_CreateWindow("PrismLab", width, height, windowFlags);
 	SDL_Renderer* renderer = window
 		? SDL_CreateRenderer(
 			  window,
@@ -681,8 +689,11 @@ int RunEditor(int argc, char** argv)
 	int frameCount = 0;
 	int recordedFrameCount = 0;
 	int selfTestHoverFrames = 0;
-	int targetFrameCount =
-		options.m_ScreenshotPath ? options.m_ScreenshotAfterFrames : (options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0);
+	int targetFrameCount = options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0;
+	if (options.m_ScreenshotPath)
+	{
+		targetFrameCount = options.m_ScreenshotAfterFrames;
+	}
 	// A shorter screenshot run would end before the tour is read and pass over one that is missing.
 	if (options.m_ScreenshotPath && options.m_Workspace.m_TourPath[0] != '\0')
 	{
@@ -1201,8 +1212,11 @@ int RunEditor(int argc, char** argv)
 				IM_COL32(0, 0, 0, 220),
 				4.0f
 			);
-			const char* result =
-				isCaseFinished ? (selftest.m_FailedCount == failedCountBeforeFrame ? "PASS" : "FAIL") : "RUNNING";
+			const char* result = "RUNNING";
+			if (isCaseFinished)
+			{
+				result = selftest.m_FailedCount == failedCountBeforeFrame ? "PASS" : "FAIL";
+			}
 			const std::string caption = std::string(result) + "  " + selfTestFrame.m_Name;
 			draw->AddText
 			(

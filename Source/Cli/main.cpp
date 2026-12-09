@@ -99,7 +99,7 @@ namespace
 				std::fprintf(stderr, "error: the material graph cannot be built: %s\n", graph::ErrorName(buildError));
 			}
 		}
-		material::Ir ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		isOk = isOk && material::Lower(g, catalogue, defaults, { .m_BakeDefaults = true }, ir, diagnostics);
 		if (isOk)

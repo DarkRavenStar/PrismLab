@@ -186,7 +186,7 @@ namespace render
 	// Attaches `ibl` (replacing an earlier one): the lit pipelines from ForwardEnvironment.*.spv / .dxil in `shaderDirectory`
 	// and the environment textures. Call outside BeginFrame/EndFrame. False when the shaders or textures are not available;
 	// the renderer then has no environment.
-	bool SetRendererEnvironment(Renderer& renderer, const BakedIbl& ibl, const char* shaderDirectory);
+	bool SetRendererEnvironment(Renderer& renderer, const BakedIBL& ibl, const char* shaderDirectory);
 	// Back to the single directional light; nothing to do without an environment.
 	void ClearRendererEnvironment(Renderer& renderer);
 	bool HasRendererEnvironment(const Renderer& renderer);

@@ -126,7 +126,7 @@ namespace render
 		environment = RendererEnvironment{};
 	}
 
-	bool SetRendererEnvironment(Renderer& renderer, const BakedIbl& ibl, const char* shaderDirectory)
+	bool SetRendererEnvironment(Renderer& renderer, const BakedIBL& ibl, const char* shaderDirectory)
 	{
 		PROFILE_ZONE("render::SetRendererEnvironment");
 		ClearRendererEnvironment(renderer);

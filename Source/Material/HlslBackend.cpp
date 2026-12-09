@@ -204,7 +204,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		}
 	} // namespace
 
-	std::string EmitHlsl(const Ir& ir, const HlslOptions& options)
+	std::string EmitHlsl(const IR& ir, const HlslOptions& options)
 	{
 		std::string out = PRELUDE;
 		if (options.m_DeclareTextures)

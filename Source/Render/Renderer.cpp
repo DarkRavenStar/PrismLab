@@ -506,7 +506,7 @@ namespace render
 			{
 				const u64 vertexCount = meshes.m_Vertices.size();
 				const u64 indexCount = meshes.m_Indices.size();
-				const BufferGrowth vertexGrowth = GrowBuffer
+				const core::BufferGrowth vertexGrowth = GrowBuffer
 				(
 					device,
 					renderer.m_Vertices,
@@ -515,7 +515,7 @@ namespace render
 					BUFFER_USAGE_VERTEX,
 					"Vertices"
 				);
-				const BufferGrowth indexGrowth = vertexGrowth == BufferGrowth::FAILED ? BufferGrowth::FAILED
+				const core::BufferGrowth indexGrowth = vertexGrowth == core::BufferGrowth::FAILED ? core::BufferGrowth::FAILED
 																					  : GrowBuffer
 																						(
 																							device,
@@ -525,7 +525,7 @@ namespace render
 																							BUFFER_USAGE_INDEX,
 																							"Indices"
 																						);
-				if (vertexGrowth == BufferGrowth::FAILED || indexGrowth == BufferGrowth::FAILED)
+				if (vertexGrowth == core::BufferGrowth::FAILED || indexGrowth == core::BufferGrowth::FAILED)
 				{
 					// One buffer may be new and empty already (vertices RECREATED, indices FAILED). Next frame it reads as KEPT,
 					// and following the change log would upload only the tail into it: forget the version so it uploads whole.
@@ -538,7 +538,7 @@ namespace render
 				// renderer that never uploaded or fell behind the table's change log has no list to follow: those upload whole.
 				const bool canFollowLog = renderer.m_GeometryVersion != NO_GEOMETRY_VERSION &&
 					renderer.m_GeometryVersion >= meshes.m_ChangeLogBaseVersion;
-				if (vertexGrowth == BufferGrowth::RECREATED || !canFollowLog)
+				if (vertexGrowth == core::BufferGrowth::RECREATED || !canFollowLog)
 				{
 					isGeometryUploaded &= UploadToBuffer
 					(
@@ -549,7 +549,7 @@ namespace render
 						static_cast<u32>(vertexCount * sizeof(Vertex))
 					);
 				}
-				if (indexGrowth == BufferGrowth::RECREATED || !canFollowLog)
+				if (indexGrowth == core::BufferGrowth::RECREATED || !canFollowLog)
 				{
 					isGeometryUploaded &= UploadToBuffer
 					(
@@ -568,7 +568,7 @@ namespace render
 						{
 							continue;
 						}
-						if (vertexGrowth != BufferGrowth::RECREATED && change.m_Vertices.m_Count > 0)
+						if (vertexGrowth != core::BufferGrowth::RECREATED && change.m_Vertices.m_Count > 0)
 						{
 							isGeometryUploaded &= UploadToBuffer
 							(
@@ -579,7 +579,7 @@ namespace render
 								change.m_Vertices.m_Count * static_cast<u32>(sizeof(Vertex))
 							);
 						}
-						if (indexGrowth != BufferGrowth::RECREATED && change.m_Indices.m_Count > 0)
+						if (indexGrowth != core::BufferGrowth::RECREATED && change.m_Indices.m_Count > 0)
 						{
 							isGeometryUploaded &= UploadToBuffer
 							(
@@ -605,7 +605,7 @@ namespace render
 			{
 				PackMaterialsGpu(materials, renderer.m_MaterialStaging);
 				const u64 bytes = static_cast<u64>(renderer.m_MaterialStaging.size()) * sizeof(MaterialGpu);
-				const BufferGrowth growth = GrowBuffer
+				const core::BufferGrowth growth = GrowBuffer
 				(
 					device,
 					renderer.m_Materials,
@@ -614,7 +614,7 @@ namespace render
 					BUFFER_USAGE_STORAGE_READ,
 					"Materials"
 				);
-				if (growth == BufferGrowth::FAILED)
+				if (growth == core::BufferGrowth::FAILED)
 				{
 					return AbandonFrame(device);
 				}
@@ -635,7 +635,7 @@ namespace render
 			const u32 recordBytes =
 				static_cast<u32>(usesPackedInstances ? sizeof(InstancePackedGpu) : sizeof(InstanceGpu));
 			const u64 needBytes = static_cast<u64>(rowCount) * recordBytes;
-			const BufferGrowth instanceGrowth = GrowBuffer
+			const core::BufferGrowth instanceGrowth = GrowBuffer
 			(
 				device,
 				renderer.m_Instances,
@@ -644,13 +644,13 @@ namespace render
 				BUFFER_USAGE_STORAGE_READ,
 				"Instances"
 			);
-			if (instanceGrowth == BufferGrowth::FAILED)
+			if (instanceGrowth == core::BufferGrowth::FAILED)
 			{
 				return AbandonFrame(device);
 			}
 			// A renderer that never read this table (or read another one) has no version to compare: it uploads every row. So does
 			// a switch between the 64-byte and the packed record: every row the buffer holds has the other layout.
-			const bool recreated = instanceGrowth == BufferGrowth::RECREATED || renderer.m_AreInstancesStale ||
+			const bool recreated = instanceGrowth == core::BufferGrowth::RECREATED || renderer.m_AreInstancesStale ||
 				IsNewDirtyRowsReader(instances.m_DirtyRows, renderer.m_InstanceReader) ||
 				renderer.m_AreInstancesPacked != usesPackedInstances;
 			renderer.m_AreInstancesStale = false;
@@ -722,7 +722,7 @@ namespace render
 		// compute passes after the uploads.
 		if (!usesGpuCulling)
 		{
-			const BufferGrowth growth = GrowBuffer
+			const core::BufferGrowth growth = GrowBuffer
 			(
 				device,
 				renderer.m_InstanceRows,
@@ -731,7 +731,7 @@ namespace render
 				BUFFER_USAGE_VERTEX,
 				"InstanceRows"
 			);
-			if (growth == BufferGrowth::FAILED)
+			if (growth == core::BufferGrowth::FAILED)
 			{
 				return AbandonFrame(device);
 			}

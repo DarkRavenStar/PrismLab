@@ -116,7 +116,7 @@ int main(int argc, char** argv)
 	}
 	graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
 	BuildChain(g, catalogue, NODE_COUNT);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	if (!Lower(g, catalogue, {}, {}, ir, diagnostics))
 	{

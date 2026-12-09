@@ -1,13 +1,13 @@
 // Source/Material/Compiler.h
-// Material compiler front and middle: engine::graph document -> IR (Lower) -> checks (ValidateIr) -> Optimize
+// Material compiler front and middle: engine::graph document -> IR (Lower) -> checks (ValidateIR) -> Optimize
 // (constant folding, CSE, DCE) -> CPU interpreter (Interpret, reference) or HLSL (HlslBackend.h).
 // USAGE:
 //   material::SocketDefaults defaults;                       // values the user typed into unlinked inputs (by socket slot)
-//   material::Ir ir; std::vector<material::Diagnostic> diags;
+//   material::IR ir; std::vector<material::Diagnostic> diags;
 //   if (material::Lower(graph, catalogue, defaults, {}, ir, diags)) { material::Optimize(ir); ... }
 //   for (const material::Diagnostic& d : diags) { ShowOnNode(d.m_Node, d.m_Slot, d.m_Message); }
 // MEMORY: every temporary of Lower and Optimize comes from the `scratch` allocator (a per-thread scratch arena from
-//   core::ScratchScope, or the heap in AllocatorMode::GLOBAL); the results (Ir, diagnostics) use the heap as before.
+//   core::ScratchScope, or the heap in AllocatorMode::GLOBAL); the results (IR, diagnostics) use the heap as before.
 //   The overloads without `scratch` use core::HeapAllocator().
 // CALLED BY: tests, the shader service user (editor preview, renderer), the material benchmark.
 #pragma once
@@ -33,7 +33,7 @@ namespace material
 		REQUIRED_INPUT_UNLINKED, // a surface input without a link
 		TYPE_MISMATCH, // a link the conversion rules do not allow (graphs loaded with AddLinkUnchecked)
 		CYCLE, // the graph has a cycle
-		INVALID_IR, // ValidateIr found a broken instruction (a compiler bug)
+		INVALID_IR, // ValidateIR found a broken instruction (a compiler bug)
 		NOT_CONSTANT, // an input read at compile time (ImageTexture slot) has a link
 		OUT_OF_MEMORY, // the scratch allocator ran out
 		NON_FINITE_CONSTANT, // a constant, parameter or texture slot is infinite or NaN (overflow folds to infinity)
@@ -75,7 +75,7 @@ namespace material
 		const NodeCatalog& catalogue,
 		const SocketDefaults& defaults,
 		const LowerOptions& options,
-		Ir& ir,
+		IR& ir,
 		std::vector<Diagnostic>& diagnostics,
 		core::Allocator scratch
 	);
@@ -85,7 +85,7 @@ namespace material
 		const NodeCatalog& catalogue,
 		const SocketDefaults& defaults,
 		const LowerOptions& options,
-		Ir& ir,
+		IR& ir,
 		std::vector<Diagnostic>& diagnostics
 	)
 	{
@@ -94,12 +94,12 @@ namespace material
 
 	// Structural checks: arguments defined before use, argument count and types, the immediate of every operation (attribute,
 	// component, builtin, slot, index) in range, exactly one OUTPUT last-reachable.
-	bool ValidateIr(const Ir& ir, std::string* error);
+	bool ValidateIR(const IR& ir, std::string* error);
 
 	// Adds one NON_FINITE_CONSTANT diagnostic per constant or parameter that is infinite or NaN, on the node it came from.
 	// Run it after Optimize (folding creates most of them; dead constants are gone by then) and before EmitHlsl: the HLSL text
 	// has no spelling for those values. True when every constant is finite.
-	bool CheckFiniteConstants(const Ir& ir, std::vector<Diagnostic>& diagnostics);
+	bool CheckFiniteConstants(const IR& ir, std::vector<Diagnostic>& diagnostics);
 
 	META_STRUCT(inspect, stats)
 	struct OptimizeStats
@@ -112,9 +112,9 @@ namespace material
 
 	// Constant folding and CSE in one forward pass, then DCE with compaction (values and parameter slots renumbered).
 	// Out of scratch memory: returns zero stats and leaves `ir` unoptimised (still valid).
-	OptimizeStats Optimize(Ir& ir, core::Allocator scratch);
+	OptimizeStats Optimize(IR& ir, core::Allocator scratch);
 
-	inline OptimizeStats Optimize(Ir& ir)
+	inline OptimizeStats Optimize(IR& ir)
 	{
 		return Optimize(ir, core::HeapAllocator());
 	}
@@ -157,7 +157,7 @@ namespace material
 	// `params` overrides ir.m_Parameters when not empty (the live constant buffer).
 	void Interpret
 	(
-		const Ir& ir,
+		const IR& ir,
 		const MaterialInputs& inputs,
 		const std::vector<Vec4>& parameters,
 		std::vector<Vec4>& values,

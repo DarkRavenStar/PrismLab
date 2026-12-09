@@ -1060,8 +1060,11 @@ namespace render
 					Warn(context, warning);
 				}
 			}
-			const cgltf_scene* scene =
-				data.scene != nullptr ? data.scene : (data.scenes_count > 0 ? &data.scenes[0] : nullptr);
+			const cgltf_scene* scene = data.scene;
+			if (scene == nullptr && data.scenes_count > 0)
+			{
+				scene = &data.scenes[0];
+			}
 			if (scene != nullptr)
 			{
 				for (cgltf_size n = 0; n < scene->nodes_count; ++n)

@@ -9,7 +9,8 @@
         "--clang-tidy",
         "--header-insertion=never",
         "--completion-style=detailed",
-        "--pch-storage=memory",
+        "--pch-storage=disk",
+        "-j=8",
         "--query-driver=**"
     ],
     "C_Cpp.intelliSenseEngine": "disabled",

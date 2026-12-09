@@ -493,10 +493,10 @@ namespace render
 				SDL_GPU_TEXTUREUSAGE_SAMPLER
 			);
 		};
-		device.m_Capabilities.m_SupportsBc7 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM) &&
+		device.m_Capabilities.m_SupportsBC7 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM) &&
 			supportsSampled(SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB);
-		device.m_Capabilities.m_SupportsBc5 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC5_RG_UNORM);
-		device.m_Capabilities.m_SupportsBc4 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC4_R_UNORM);
+		device.m_Capabilities.m_SupportsBC5 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC5_RG_UNORM);
+		device.m_Capabilities.m_SupportsBC4 = supportsSampled(SDL_GPU_TEXTUREFORMAT_BC4_R_UNORM);
 		device.m_Capabilities.m_SupportsAstc4x4 = supportsSampled(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM) &&
 			supportsSampled(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM_SRGB);
 		CreatePools(device, desc.m_Allocator);
@@ -713,8 +713,11 @@ namespace render
 			SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | (desc.m_IsSampledDepth ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0);
 		const SDL_GPUTextureUsageFlags computeWritableUsage =
 			SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE;
-		SDL_GPUTextureUsageFlags usage =
-			desc.m_IsSampledOnly ? SDL_GPU_TEXTUREUSAGE_SAMPLER : (isDepth ? depthUsage : colorUsage);
+		SDL_GPUTextureUsageFlags usage = isDepth ? depthUsage : colorUsage;
+		if (desc.m_IsSampledOnly)
+		{
+			usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+		}
 		if (desc.m_IsComputeWritable)
 		{
 			usage = computeWritableUsage;

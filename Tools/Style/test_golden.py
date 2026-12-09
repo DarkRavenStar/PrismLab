@@ -1,4 +1,4 @@
-"""Golden test for .clang-format: Examples/*.cpp formatted must equal expected/*.cpp, and expected/ must be dry-run clean.
+"""Golden test for .clang-format: Examples/*.cpp formatted must equal Expected/*.cpp, and expected/ must be dry-run clean.
 Usage: python -I test_golden.py [--update]   (--update rewrites expected/ from the current config; review the diff).
 Runs the clang-format of Tools/toolchains.py find_clang_format, the one Tools/check.py formats with; where this folder has no
 tools beside it, the one on PATH."""

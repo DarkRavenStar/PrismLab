@@ -25,7 +25,7 @@ namespace material
 		jobs::JobSystem* m_Jobs = nullptr;
 		// Scratch memory for the temporaries of one job (Core/MemoryContext.h): each compile job opens a core::ScratchScope on
 		// the arena of its own worker thread, Lower and Optimize take their working tables from it, and the scope rewinds when
-		// the job ends. Null: the temporaries come from the heap. The results (Ir, HLSL, diagnostics) always use the heap.
+		// the job ends. Null: the temporaries come from the heap. The results (IR, HLSL, diagnostics) always use the heap.
 		const core::MemoryContext* m_Memory = nullptr;
 	};
 
@@ -40,8 +40,8 @@ namespace material
 	struct CompileResult
 	{
 		bool m_IsOk = false;
-		Ir m_Ir; // optimised
-		std::string m_Hlsl; // EmitHlsl(m_Ir), empty when not ok
+		IR m_IR; // optimised
+		std::string m_Hlsl; // EmitHlsl(m_IR), empty when not ok
 		std::vector<Diagnostic> m_Diagnostics;
 	};
 
@@ -72,7 +72,7 @@ namespace material
 	void InterpretImage
 	(
 		const MaterialContext& context,
-		const Ir& ir,
+		const IR& ir,
 		const std::vector<Vec4>& parameters,
 		u32 width,
 		u32 height,

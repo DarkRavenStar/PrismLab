@@ -29,7 +29,8 @@ struct CharacterClassTable
         {
             // Bytes >= 0x80 are UTF-8 continuation or lead bytes: part of an identifier, like every real compiler accepts.
             const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 0x80;
-            m_Values[c] = letter ? CLASS_IDENTIFIER_START : ((c >= '0' && c <= '9') ? CLASS_DIGIT : 0);
+            const bool isDigit = c >= '0' && c <= '9';
+            m_Values[c] = letter ? CLASS_IDENTIFIER_START : (isDigit ? CLASS_DIGIT : 0);
         }
     }
 };

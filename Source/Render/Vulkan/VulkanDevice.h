@@ -299,7 +299,7 @@ namespace render
 			// Resources, indexed by HandlePool slot.
 			std::vector<VulkanBuffer> m_Buffers;
 			std::vector<VulkanTexture> m_Textures;
-			// Slots of m_Textures that may still need their first layout (PendingSlots.h; MAX_TEXTURES reserved), so a pass
+			// Slots of m_Textures that may still need their first layout (Core/PendingSlots.h; MAX_TEXTURES reserved), so a pass
 			// does not scan the table. A slot leaves at the next pass that finds or gives it a layout, or with its texture.
 			// No lock, like the tables: textures are created and destroyed on the recording thread only.
 			std::vector<u32> m_PendingLayoutTextureSlots;

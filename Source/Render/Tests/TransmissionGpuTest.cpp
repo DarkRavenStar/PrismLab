@@ -219,12 +219,12 @@ namespace
 		}
 	}
 
-	BakedIbl MakeSmallEnvironment()
+	BakedIBL MakeSmallEnvironment()
 	{
 		EnvironmentCube cube;
 		RenderSkyToCube({}, 64, cube);
-		BakedIbl ibl;
-		BuildIbl(
+		BakedIBL ibl;
+		BuildIBL(
 			cube,
 			{
 				.m_SpecularSize = 32,
@@ -281,7 +281,7 @@ namespace
 		viewer.m_IsTextureCompressionEnabled = false;
 		ShadowSettings shadow;
 		shadow.m_IsEnabled = false;
-		const BakedIbl ibl = MakeSmallEnvironment();
+		const BakedIBL ibl = MakeSmallEnvironment();
 		Check(ViewerSetEnvironment(viewer, ibl) && ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
 		ViewerClearLights(viewer);
 
@@ -430,7 +430,7 @@ namespace
 		}
 
 		viewer.m_IsTextureCompressionEnabled = false;
-		const BakedIbl ibl = MakeSmallEnvironment();
+		const BakedIBL ibl = MakeSmallEnvironment();
 		Check(ViewerSetEnvironment(viewer, ibl), "environment set");
 		std::vector<u8> glass;
 		std::vector<u8> glassAgain;

@@ -511,7 +511,7 @@ namespace
 
 	// Interprets every grid pixel on the CPU and compares with the GPU samples.
 	Comparison CompareWithInterpreter(
-		const material::Ir& ir,
+		const material::IR& ir,
 		const std::vector<f32>& gpuParameters,
 		const std::vector<SurfaceSample>& gpu,
 		const material::Rgba8Image* textures,
@@ -594,7 +594,7 @@ namespace
 			bakeDefaults ? "defaults baked into constants" : "defaults as parameter slots"
 		);
 		g_AbsoluteTolerance = fixture.m_SamplesTexture ? TOLERANCE_ABSOLUTE_TEXTURE : TOLERANCE_ABSOLUTE;
-		material::Ir ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		const bool lowered = fixture.m_IsValid &&
 			material::Lower
@@ -734,7 +734,7 @@ namespace
 		std::printf("texture slot 0 (hand-written wrapper around the orange fixture)\n");
 		Fixture fixture;
 		BuildOrangeMetal(fixture);
-		material::Ir ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		if (!fixture.m_IsValid ||
 			!material::Lower
@@ -851,7 +851,7 @@ namespace
 		std::printf("editor feed (SyncMaterial)\n");
 		Fixture fixture;
 		BuildOrangeMetal(fixture);
-		material::Ir ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		if (!fixture.m_IsValid ||
 			!material::Lower
@@ -971,7 +971,7 @@ namespace
 		std::printf("editor preview object (UpdateEditorPreview)\n");
 		Fixture fixture;
 		BuildOrangeMetal(fixture);
-		material::Ir ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		if (!fixture.m_IsValid ||
 			!material::Lower
@@ -1056,12 +1056,12 @@ namespace
 		SDL_DestroySurface(surface);
 	}
 	// The lighting of the viewer tests: a small bake of the procedural sky.
-	BakedIbl BuildViewerEnvironment()
+	BakedIBL BuildViewerEnvironment()
 	{
 		EnvironmentCube cube;
 		RenderSkyToCube({}, 64, cube);
-		BakedIbl ibl;
-		BuildIbl(
+		BakedIBL ibl;
+		BuildIBL(
 			cube,
 			{ .m_SpecularSize = 32,
 			  .m_SpecularMipCount = 4,
@@ -1090,7 +1090,7 @@ namespace
 		std::printf("material graph in the PBR viewer\n");
 		Fixture fixture;
 		BuildOrangeMetal(fixture);
-		material::Ir ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		if (!fixture.m_IsValid ||
 			!material::Lower
@@ -1120,7 +1120,7 @@ namespace
 		}
 		Check(context, core::GetAllocationStats(tracker).m_LiveCount > 0, "viewer light table tracked");
 		Check(context, viewer.m_Lights.m_Pool.m_Slots.m_Allocator.m_Context == &tracker, "viewer allocator passed");
-		const BakedIbl ibl = BuildViewerEnvironment();
+		const BakedIBL ibl = BuildViewerEnvironment();
 		const ModelAsset grid = MakeMaterialGridModel(3, 3);
 		Check(
 			context,
@@ -1486,8 +1486,8 @@ namespace
 		Check(context, ViewerSetModel(viewer, largerGrid), "the 3 x 3 model is set once there is room");
 		Check(context, viewer.m_Draws.size() != previousDrawCount, "the replacement model has a different draw count");
 
-		const BakedIbl ibl = BuildViewerEnvironment();
-		BakedIbl shortTable = ibl;
+		const BakedIBL ibl = BuildViewerEnvironment();
+		BakedIBL shortTable = ibl;
 		shortTable.m_BrdfLut.resize(shortTable.m_BrdfLut.size() / 2);
 		Check(context, !ViewerSetEnvironment(viewer, shortTable), "an environment that cannot be uploaded is refused");
 		Check(

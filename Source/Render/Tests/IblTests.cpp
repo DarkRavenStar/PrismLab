@@ -26,7 +26,7 @@ namespace
 		return cube;
 	}
 
-	f32 EvaluateSh(const BakedIbl& ibl, core::Vec3 normal, u32 channel)
+	f32 EvaluateSh(const BakedIBL& ibl, core::Vec3 normal, u32 channel)
 	{
 		f32 basis[SH_COEFFICIENT_COUNT];
 		EvaluateShBasis(normal, basis);
@@ -38,7 +38,7 @@ namespace
 		return sum;
 	}
 
-	IblDesc MakeSmallIblDesc()
+	IBLDesc MakeSmallIBLDesc()
 	{
 		return
 		{ .m_SpecularSize = 16,
@@ -81,8 +81,8 @@ TEST_CASE("CubeTexelAndDirectionAreInverse")
 
 TEST_CASE("ConstantEnvironmentGivesConstantIrradianceAndSpecular")
 {
-	BakedIbl ibl;
-	BuildIbl(MakeConstantCube(16, 1.0f), MakeSmallIblDesc(), ibl);
+	BakedIBL ibl;
+	BuildIBL(MakeConstantCube(16, 1.0f), MakeSmallIBLDesc(), ibl);
 	for (const core::Vec3 normal :
 		 { core::Vec3{ 0, 1, 0 }, core::Vec3{ 0, -1, 0 }, core::Vec3{ 1, 0, 0 }, core::Normalize({ 1, 2, -3 }) })
 	{
@@ -99,8 +99,8 @@ TEST_CASE("ConstantEnvironmentGivesConstantIrradianceAndSpecular")
 
 TEST_CASE("BrdfTableIsAnEnergyBoundedSplitSum")
 {
-	BakedIbl ibl;
-	BuildIbl(MakeConstantCube(4, 1.0f), MakeSmallIblDesc(), ibl);
+	BakedIBL ibl;
+	BuildIBL(MakeConstantCube(4, 1.0f), MakeSmallIBLDesc(), ibl);
 	const u32 size = ibl.m_LutSize;
 	for (u32 i = 0; i < size * size; ++i)
 	{
@@ -118,8 +118,8 @@ TEST_CASE("SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround")
 {
 	EnvironmentCube cube;
 	RenderSkyToCube({}, 32, cube);
-	BakedIbl ibl;
-	BuildIbl(cube, MakeSmallIblDesc(), ibl);
+	BakedIBL ibl;
+	BuildIBL(cube, MakeSmallIBLDesc(), ibl);
 	CHECK(EvaluateSh(ibl, { 0, 1, 0 }, 2) > EvaluateSh(ibl, { 0, -1, 0 }, 2)); // blue channel: sky versus ground
 	// The prefiltered mirror mip reproduces the sky: straight up equals the sky colour there.
 	const core::Vec3 sky = EvaluateSky({}, { 0, 1, 0 });
@@ -318,25 +318,25 @@ TEST_CASE("BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread")
 	EnvironmentCube cube;
 	RenderSkyToCube({}, 32, cube);
 	// A larger and a smaller desc: mips that split into several jobs and mips of a single row per face.
-	for (const IblDesc& desc : { MakeSmallIblDesc(),
-								 IblDesc{ .m_SpecularSize = 32,
+	for (const IBLDesc& desc : { MakeSmallIBLDesc(),
+								 IBLDesc{ .m_SpecularSize = 32,
 										  .m_SpecularMipCount = 6,
 										  .m_SpecularSampleCount = 24,
 										  .m_LutSize = 12,
 										  .m_BrdfLutSampleCount = 24 } })
 	{
-		BakedIbl serial;
-		BuildIbl(cube, desc, serial);
+		BakedIBL serial;
+		BuildIBL(cube, desc, serial);
 		jobs::JobSystem jobSystem(3);
-		BakedIbl parallel;
-		BuildIbl(cube, desc, parallel, &jobSystem);
+		BakedIBL parallel;
+		BuildIBL(cube, desc, parallel, &jobSystem);
 		CHECK(serial.m_PrefilteredSpecular == parallel.m_PrefilteredSpecular);
 		CHECK(serial.m_BrdfLut == parallel.m_BrdfLut);
 		CHECK(std::memcmp(serial.m_ShIrradiance, parallel.m_ShIrradiance, sizeof serial.m_ShIrradiance) == 0);
 		// And a job system with no workers (inline mode) is the serial path.
 		jobs::JobSystem inlineSystem(0);
-		BakedIbl inlined;
-		BuildIbl(cube, desc, inlined, &inlineSystem);
+		BakedIBL inlined;
+		BuildIBL(cube, desc, inlined, &inlineSystem);
 		CHECK(serial.m_PrefilteredSpecular == inlined.m_PrefilteredSpecular);
 	}
 }
@@ -351,8 +351,8 @@ TEST_CASE("ABrightTexelDoesNotMakeSingleSamplesFlashInARoughMip")
 	EnvironmentCube cube = MakeConstantCube(SIZE, BACKGROUND);
 	const size_t speck = (static_cast<size_t>(2) * SIZE + SIZE / 2) * SIZE + SIZE / 2; // the centre of +Y
 	cube.m_Rgba[speck * 4] = cube.m_Rgba[speck * 4 + 1] = cube.m_Rgba[speck * 4 + 2] = SPECK;
-	BakedIbl ibl;
-	BuildIbl(
+	BakedIBL ibl;
+	BuildIBL(
 		cube,
 		{ .m_SpecularSize = 16,
 		  .m_SpecularMipCount = 3,
@@ -404,8 +404,8 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 	CHECK(mean < 1.0);
 
 	// The light survives the bake: irradiance from the brightest direction, and a specular mip, are not black.
-	BakedIbl ibl;
-	BuildIbl(cube, MakeSmallIblDesc(), ibl);
+	BakedIBL ibl;
+	BuildIBL(cube, MakeSmallIBLDesc(), ibl);
 	f32 irradiance = 0.0f;
 	for (const core::Vec3 normal :
 		 { core::Vec3{ 0, 1, 0 }, core::Vec3{ 0, -1, 0 }, core::Vec3{ 1, 0, 0 }, core::Vec3{ -1, 0, 0 } })
@@ -420,9 +420,9 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 	EnvironmentCube turned;
 	REQUIRE(LoadEnvironmentCube(path.c_str(), 1.5f, SIZE, turned));
 	CHECK(turned.m_Rgba != cube.m_Rgba);
-	BakedIbl turnedIbl;
-	BuildIbl(turned, MakeSmallIblDesc(), turnedIbl);
-	CHECK(std::fabs(turnedIbl.m_ShIrradiance[0][1] - ibl.m_ShIrradiance[0][1]) < ibl.m_ShIrradiance[0][1] * 0.05f);
+	BakedIBL turnedIBL;
+	BuildIBL(turned, MakeSmallIBLDesc(), turnedIBL);
+	CHECK(std::fabs(turnedIBL.m_ShIrradiance[0][1] - ibl.m_ShIrradiance[0][1]) < ibl.m_ShIrradiance[0][1] * 0.05f);
 }
 
 TEST_CASE("AnEnvironmentFileThatIsNotThereOrNotAnImageIsRefused")

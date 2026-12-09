@@ -66,7 +66,7 @@ namespace render
 		textures = {};
 	}
 
-	bool CreateEnvironmentTextures(Device& device, const BakedIbl& ibl, EnvironmentTextures& textures)
+	bool CreateEnvironmentTextures(Device& device, const BakedIBL& ibl, EnvironmentTextures& textures)
 	{
 		textures.m_SpecularCube = CreateTexture(
 			device,

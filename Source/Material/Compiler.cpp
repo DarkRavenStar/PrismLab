@@ -183,12 +183,12 @@ namespace material
 		const NodeCatalog& catalog,
 		const SocketDefaults& defaults,
 		const LowerOptions& options,
-		Ir& ir,
+		IR& ir,
 		std::vector<Diagnostic>& diagnostics,
 		core::Allocator scratch
 	)
 	{
-		ir = Ir{};
+		ir = IR{};
 		const size_t errorsBefore = diagnostics.size();
 		std::span<const graph::NodeHandle> order;
 		if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
@@ -563,7 +563,7 @@ namespace material
 		if (diagnostics.size() == errorsBefore)
 		{
 			std::string error;
-			if (!ValidateIr(ir, &error))
+			if (!ValidateIR(ir, &error))
 			{
 				AddDiagnostic(diagnostics, DiagnosticCode::INVALID_IR, {}, 0, error);
 			}
@@ -624,7 +624,7 @@ namespace material
 		}
 	} // namespace
 
-	bool ValidateIr(const Ir& ir, std::string* error)
+	bool ValidateIR(const IR& ir, std::string* error)
 	{
 		auto fail = [&](u32 i, const char* what)
 		{
@@ -791,7 +791,7 @@ namespace material
 		return true;
 	}
 
-	bool CheckFiniteConstants(const Ir& ir, std::vector<Diagnostic>& diagnostics)
+	bool CheckFiniteConstants(const IR& ir, std::vector<Diagnostic>& diagnostics)
 	{
 		const auto isFinite = [](const Vec4& value)
 		{
@@ -830,7 +830,7 @@ namespace material
 		return diagnostics.size() == errorsBefore;
 	}
 
-	OptimizeStats Optimize(Ir& ir, core::Allocator scratch)
+	OptimizeStats Optimize(IR& ir, core::Allocator scratch)
 	{
 		OptimizeStats stats;
 		const u32 count = ir.Count();
@@ -924,7 +924,7 @@ namespace material
 				}
 			}
 		}
-		Ir out;
+		IR out;
 		out.m_Op.reserve(count);
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -1207,7 +1207,7 @@ namespace material
 	}
 
 	void Interpret(
-		const Ir& ir,
+		const IR& ir,
 		const MaterialInputs& inputs,
 		const std::vector<Vec4>& params,
 		std::vector<Vec4>& values,

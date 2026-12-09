@@ -1571,7 +1571,10 @@ namespace material
 			std::string others;
 			for (const u32 candidate : candidates)
 			{
-				others += candidate == chosen ? "" : (others.empty() ? "" : ", ") + importer.m_Nodes[candidate].m_Name;
+				if (candidate != chosen)
+				{
+					others += (others.empty() ? "" : ", ") + importer.m_Nodes[candidate].m_Name;
+				}
 			}
 			importer.m_Report.Add(
 				Severity::INFO,

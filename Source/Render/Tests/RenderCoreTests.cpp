@@ -8,7 +8,7 @@
 
 #include "doctest/doctest.h"
 
-#include "Render/BufferGrowth.h"
+#include "Core/BufferGrowth.h"
 #include "Render/Cull.h"
 #include "Render/IndexData.h"
 #include "Render/Mesh.h"
@@ -870,15 +870,15 @@ TEST_CASE("UploadBandsKeepWholeBlockRowsAndEndAtTheEdge")
 TEST_CASE("BufferGrowthIsIntegerAndDoesNotWrap")
 {
 	constexpr u64 GIB = 1024ull * 1024 * 1024;
-	CHECK(ComputeGrownCapacity(0) == MIN_GROWN_BUFFER_BYTES);
-	CHECK(ComputeGrownCapacity(1000) == 1500);
+	CHECK(core::ComputeGrownCapacity(0) == core::MIN_GROWN_BUFFER_BYTES);
+	CHECK(core::ComputeGrownCapacity(1000) == 1500);
 	// 16 MiB + 1: exact in integers (a float multiply rounds above 16 Mi).
-	CHECK(ComputeGrownCapacity(16ull * 1024 * 1024 + 1) == 16ull * 1024 * 1024 + 1 + (16ull * 1024 * 1024 + 1) / 2);
+	CHECK(core::ComputeGrownCapacity(16ull * 1024 * 1024 + 1) == 16ull * 1024 * 1024 + 1 + (16ull * 1024 * 1024 + 1) / 2);
 	// 3 GiB: half again is 4.5 GiB, above a u32 buffer size: capped, but never below the request (it did wrap in u32).
-	const u64 grown = ComputeGrownCapacity(3 * GIB);
-	CHECK((grown >= 3 * GIB && grown <= MAX_GROWN_BUFFER_BYTES));
+	const u64 grown = core::ComputeGrownCapacity(3 * GIB);
+	CHECK((grown >= 3 * GIB && grown <= core::MAX_GROWN_BUFFER_BYTES));
 	// Above the maximum the request comes back as is, so GrowBuffer sees it and refuses it.
-	CHECK(ComputeGrownCapacity(5 * GIB) == 5 * GIB);
+	CHECK(core::ComputeGrownCapacity(5 * GIB) == 5 * GIB);
 }
 
 TEST_CASE("SixteenBitIndicesStopBeforeThePrimitiveRestartValue")

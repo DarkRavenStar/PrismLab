@@ -216,7 +216,7 @@ namespace
 
 	void TestBlockCompressedMips(Device& device)
 	{
-		if (!device.m_Capabilities.m_SupportsBc7)
+		if (!device.m_Capabilities.m_SupportsBC7)
 		{
 			std::printf("BC7 mip chain: skipped, the device does not sample BC7\n");
 			return;

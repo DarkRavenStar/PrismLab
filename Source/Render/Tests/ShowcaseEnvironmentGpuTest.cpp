@@ -49,12 +49,12 @@ namespace
 		g_FailureCount += ok ? 0u : 1u;
 	}
 
-	BakedIbl MakeSmallEnvironment()
+	BakedIBL MakeSmallEnvironment()
 	{
 		EnvironmentCube cube;
 		RenderSkyToCube({}, 64, cube);
-		BakedIbl ibl;
-		BuildIbl(
+		BakedIBL ibl;
+		BuildIBL(
 			cube,
 			{
 				.m_SpecularSize = 32,

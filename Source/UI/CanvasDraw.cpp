@@ -1073,8 +1073,16 @@ namespace
 			const u32 toNode = canvasState.m_SocketOwnerNodes[link.m_ToSocket];
 			const bool isHighlighted = canvasState.m_IsNodeSelected[fromNode] || canvasState.m_IsNodeSelected[toNode];
 			const u32 alpha = hot || isHighlighted ? 255 : LINK_ALPHA;
-			const f32 width =
-				std::max(LINK_WIDTH * painter.m_Zoom, 1.0f) * (hot ? 1.6f : (isHighlighted ? 1.3f : 1.0f));
+			f32 linkWidthScale = 1.0f;
+			if (hot)
+			{
+				linkWidthScale = 1.6f;
+			}
+			else if (isHighlighted)
+			{
+				linkWidthScale = 1.3f;
+			}
+			const f32 width = std::max(LINK_WIDTH * painter.m_Zoom, 1.0f) * linkWidthScale;
 			const u32 fromColor =
 				WithAlpha(hot ? MixColors(SocketColor(fromType), PACKED_WHITE, 0.35f) : SocketColor(fromType), alpha);
 
@@ -2005,12 +2013,13 @@ namespace ui
 		const bool isOverOverlay = isOverMinimap || isOverZoomIn || isOverZoomOut || isOverFitButton;
 
 		// --- touchpad pan -----------------------------------------------------------------------------------------
-		const Vec2 wheelPan = canvasState.m_HasWheelFrameTotals
-			? canvasState.m_WheelPan
-			: (canvasState.m_DoesWheelPan ? Vec2{ io.MouseWheelH, io.MouseWheel } : Vec2{});
-		const f32 wheelZoom = canvasState.m_HasWheelFrameTotals ? canvasState.m_WheelZoom
-																:
-			(canvasState.m_DoesWheelPan ? 0.0f : io.MouseWheel);
+		Vec2 wheelPan = canvasState.m_WheelPan;
+		f32 wheelZoom = canvasState.m_WheelZoom;
+		if (!canvasState.m_HasWheelFrameTotals)
+		{
+			wheelPan = canvasState.m_DoesWheelPan ? Vec2{ io.MouseWheelH, io.MouseWheel } : Vec2{};
+			wheelZoom = canvasState.m_DoesWheelPan ? 0.0f : io.MouseWheel;
+		}
 		const bool hasWheelPan = wheelPan.x != 0.0f || wheelPan.y != 0.0f;
 		if (hovered && hasWheelPan && !isOverMinimap)
 		{

@@ -47,23 +47,23 @@ namespace
 
 	constexpr TextureCodecSupport DESKTOP =
 	{
-		.m_Bc7 = true,
-		.m_Bc5 = true,
-		.m_Bc4 = true,
+		.m_HasBC7 = true,
+		.m_HasBC5 = true,
+		.m_HasBC4 = true,
 		.m_Astc4x4 = false,
 	};
 	constexpr TextureCodecSupport MOBILE =
 	{
-		.m_Bc7 = false,
-		.m_Bc5 = false,
-		.m_Bc4 = false,
+		.m_HasBC7 = false,
+		.m_HasBC5 = false,
+		.m_HasBC4 = false,
 		.m_Astc4x4 = true,
 	};
 	constexpr TextureCodecSupport BOTH =
 	{
-		.m_Bc7 = true,
-		.m_Bc5 = true,
-		.m_Bc4 = true,
+		.m_HasBC7 = true,
+		.m_HasBC5 = true,
+		.m_HasBC4 = true,
 		.m_Astc4x4 = true,
 	};
 	constexpr TextureCodecSupport NO_CODECS = {};
@@ -237,11 +237,11 @@ TEST_CASE("TextureFormat_FallsBackWhenUnsupportedOrUnaligned")
 	CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::COLOR, true, 32, 30)) == TextureFormat::RGBA8);
 	CHECK(LinearFormat(ChooseTextureFormat(BOTH, TextureRole::NORMAL, false, 2, 2)) == TextureFormat::RGBA8);
 	// Only BC5 present (no BC7): colour goes uncompressed, normals still compress.
-	const TextureCodecSupport bc5Only = { .m_Bc5 = true };
+	const TextureCodecSupport bc5Only = { .m_HasBC5 = true };
 	CHECK(LinearFormat(ChooseTextureFormat(bc5Only, TextureRole::COLOR, true, 64, 64)) == TextureFormat::RGBA8);
 	CHECK(LinearFormat(ChooseTextureFormat(bc5Only, TextureRole::NORMAL, false, 64, 64)) == TextureFormat::BC5);
 	// A device without BC5 / BC4 but with BC7 compresses normals and single channels as BC7.
-	const TextureCodecSupport bc7Only = { .m_Bc7 = true };
+	const TextureCodecSupport bc7Only = { .m_HasBC7 = true };
 	CHECK(LinearFormat(ChooseTextureFormat(bc7Only, TextureRole::NORMAL, false, 64, 64)) == TextureFormat::BC7);
 	CHECK(LinearFormat(ChooseTextureFormat(bc7Only, TextureRole::SINGLE_CHANNEL, false, 64, 64)) == TextureFormat::BC7);
 	// sRGB is only for colour: a normal map flagged sRGB by mistake is linear.
@@ -321,7 +321,7 @@ TEST_CASE("TextureMips_OnlyAnImageThatStaysRgba8GetsAnRgba8Chain")
 	CHECK(off.m_MipChain.m_Levels == BuildImageMipChain(blocks).m_Levels);
 
 	// A codec for one role only: the other roles stay RGBA8.
-	const TextureCodecSupport bc5Only = { .m_Bc5 = true };
+	const TextureCodecSupport bc5Only = { .m_HasBC5 = true };
 	const PreparedModelImage normal = PrepareModelImage(noCache, blocks, TextureRole::NORMAL, bc5Only, options);
 	CHECK((!normal.m_Compressed.m_Levels.empty() && normal.m_MipChain.m_Levels.empty()));
 	const PreparedModelImage data = PrepareModelImage(noCache, blocks, TextureRole::DATA, bc5Only, options);
@@ -692,9 +692,9 @@ TEST_CASE("a canceled compression gives nothing, not even the uncompressed chain
 	const std::atomic<bool> isCanceled{ true };
 	const render::TextureCodecSupport support =
 	{
-		.m_Bc7 = true,
-		.m_Bc5 = true,
-		.m_Bc4 = true,
+		.m_HasBC7 = true,
+		.m_HasBC5 = true,
+		.m_HasBC4 = true,
 	};
 	const render::PreparedModelImage prepared =
 		render::PrepareModelImage("", image, render::TextureRole{}, support, { .m_Cancel = &isCanceled });

@@ -27,7 +27,7 @@ namespace material
 			catalogue,
 			*request.m_Defaults,
 			request.m_Options,
-			result.m_Ir,
+			result.m_IR,
 			result.m_Diagnostics,
 			scratch.m_Allocator
 		);
@@ -35,20 +35,20 @@ namespace material
 		{
 			return;
 		}
-		Optimize(result.m_Ir, scratch.m_Allocator);
+		Optimize(result.m_IR, scratch.m_Allocator);
 		std::string error;
-		if (!ValidateIr(result.m_Ir, &error))
+		if (!ValidateIR(result.m_IR, &error))
 		{
 			result.m_IsOk = false;
 			result.m_Diagnostics.push_back({ .m_Code = DiagnosticCode::INVALID_IR, .m_Message = error });
 			return;
 		}
-		if (!CheckFiniteConstants(result.m_Ir, result.m_Diagnostics))
+		if (!CheckFiniteConstants(result.m_IR, result.m_Diagnostics))
 		{
 			result.m_IsOk = false;
 			return;
 		}
-		result.m_Hlsl = EmitHlsl(result.m_Ir);
+		result.m_Hlsl = EmitHlsl(result.m_IR);
 	}
 
 	void CompileMaterials(
@@ -94,7 +94,7 @@ namespace material
 
 	void InterpretImage(
 		const MaterialContext& context,
-		const Ir& ir,
+		const IR& ir,
 		const std::vector<Vec4>& parameters,
 		u32 width,
 		u32 height,

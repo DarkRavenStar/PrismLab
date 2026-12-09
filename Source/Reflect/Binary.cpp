@@ -1126,7 +1126,8 @@ namespace
 		const u32 bits = bytes * 8;
 		const bool isSignedTarget = kind >= TypeCode::I8 && kind <= TypeCode::I64;
 		const u64 topBit = 1ull << (bits - 1);
-		const u64 positiveLimit = isSignedTarget ? topBit - 1 : (bits == 64 ? ~0ull : (1ull << bits) - 1);
+		const u64 fullRange = bits == 64 ? ~0ull : (1ull << bits) - 1;
+		const u64 positiveLimit = isSignedTarget ? topBit - 1 : fullRange;
 		const u64 negativeLimit = isSignedTarget ? topBit : 0;
 
 		if (magnitude > (isNegative ? negativeLimit : positiveLimit))

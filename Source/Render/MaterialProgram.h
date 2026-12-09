@@ -68,7 +68,7 @@ namespace render
 	material::ShaderTarget MaterialShaderTarget(const Device& device);
 
 	// The HLSL text the service compiles: generated material text plus the renderer's wrapper (exposed for tests and tools).
-	std::string BuildMaterialHlsl(const material::Ir& ir);
+	std::string BuildMaterialHlsl(const material::IR& ir);
 	// Wrap already generated material HLSL exactly as the preview does.
 	std::string WrapMaterialHlsl(const std::string& materialHlsl);
 
@@ -95,7 +95,7 @@ namespace render
 		Device& device,
 		material::ShaderService& service,
 		u64 key,
-		const material::Ir& ir,
+		const material::IR& ir,
 		bool wantsSurfaceDump,
 		core::Allocator allocator = core::HeapAllocator()
 	);

@@ -448,10 +448,9 @@ namespace core
 			simd::Float4 b3
 		)
 		{
-			using namespace simd;
-			return Add(
-				Add(Add(Mul(Splat(outerRow[0]), b0), Mul(Splat(outerRow[1]), b1)), Mul(Splat(outerRow[2]), b2)),
-				Mul(Splat(outerRow[3]), b3)
+			return simd::Add(
+				simd::Add(simd::Add(simd::Mul(simd::Splat(outerRow[0]), b0), simd::Mul(simd::Splat(outerRow[1]), b1)), simd::Mul(simd::Splat(outerRow[2]), b2)),
+				simd::Mul(simd::Splat(outerRow[3]), b3)
 			);
 		}
 	} // namespace detail
@@ -601,19 +600,18 @@ namespace core
 		u32 i = 0;
 		if constexpr (simd::ACTIVE_LEVEL != simd::Level::SCALAR)
 		{
-			using namespace simd;
 			const f32* m = a.m_Values;
-			const Float4 m0 = Splat(m[0]), m1 = Splat(m[1]), m2 = Splat(m[2]), m3 = Splat(m[3]);
-			const Float4 m4 = Splat(m[4]), m5 = Splat(m[5]), m6 = Splat(m[6]), m7 = Splat(m[7]);
-			const Float4 m8 = Splat(m[8]), m9 = Splat(m[9]), m10 = Splat(m[10]), m11 = Splat(m[11]);
+			const simd::Float4 m0 = simd::Splat(m[0]), m1 = simd::Splat(m[1]), m2 = simd::Splat(m[2]), m3 = simd::Splat(m[3]);
+			const simd::Float4 m4 = simd::Splat(m[4]), m5 = simd::Splat(m[5]), m6 = simd::Splat(m[6]), m7 = simd::Splat(m[7]);
+			const simd::Float4 m8 = simd::Splat(m[8]), m9 = simd::Splat(m[9]), m10 = simd::Splat(m[10]), m11 = simd::Splat(m[11]);
 			for (; i + 4 <= count; i += 4)
 			{
-				const Float4 px = Load(x + i);
-				const Float4 py = Load(y + i);
-				const Float4 pz = Load(z + i);
-				Store(outX + i, Add(Add(Add(Mul(m0, px), Mul(m1, py)), Mul(m2, pz)), m3));
-				Store(outY + i, Add(Add(Add(Mul(m4, px), Mul(m5, py)), Mul(m6, pz)), m7));
-				Store(outZ + i, Add(Add(Add(Mul(m8, px), Mul(m9, py)), Mul(m10, pz)), m11));
+				const simd::Float4 px = simd::Load(x + i);
+				const simd::Float4 py = simd::Load(y + i);
+				const simd::Float4 pz = simd::Load(z + i);
+				simd::Store(outX + i, simd::Add(simd::Add(simd::Add(simd::Mul(m0, px), simd::Mul(m1, py)), simd::Mul(m2, pz)), m3));
+				simd::Store(outY + i, simd::Add(simd::Add(simd::Add(simd::Mul(m4, px), simd::Mul(m5, py)), simd::Mul(m6, pz)), m7));
+				simd::Store(outZ + i, simd::Add(simd::Add(simd::Add(simd::Mul(m8, px), simd::Mul(m9, py)), simd::Mul(m10, pz)), m11));
 			}
 		}
 		scalar::TransformPoints(a, x + i, y + i, z + i, count - i, outX + i, outY + i, outZ + i);
@@ -625,23 +623,22 @@ namespace core
 		u32 i = 0;
 		if constexpr (simd::ACTIVE_LEVEL != simd::Level::SCALAR)
 		{
-			using namespace simd;
 			const f32* m = a.m_Values;
-			const Float4 m0 = Splat(m[0]), m1 = Splat(m[1]), m2 = Splat(m[2]), m3 = Splat(m[3]);
-			const Float4 m4 = Splat(m[4]), m5 = Splat(m[5]), m6 = Splat(m[6]), m7 = Splat(m[7]);
-			const Float4 m8 = Splat(m[8]), m9 = Splat(m[9]), m10 = Splat(m[10]), m11 = Splat(m[11]);
+			const simd::Float4 m0 = simd::Splat(m[0]), m1 = simd::Splat(m[1]), m2 = simd::Splat(m[2]), m3 = simd::Splat(m[3]);
+			const simd::Float4 m4 = simd::Splat(m[4]), m5 = simd::Splat(m[5]), m6 = simd::Splat(m[6]), m7 = simd::Splat(m[7]);
+			const simd::Float4 m8 = simd::Splat(m[8]), m9 = simd::Splat(m[9]), m10 = simd::Splat(m[10]), m11 = simd::Splat(m[11]);
 			for (; i + 4 <= count; i += 4)
 			{
 				const Vec3* p = points + i;
-				const Float4 px = Set(p[0].x, p[1].x, p[2].x, p[3].x);
-				const Float4 py = Set(p[0].y, p[1].y, p[2].y, p[3].y);
-				const Float4 pz = Set(p[0].z, p[1].z, p[2].z, p[3].z);
+				const simd::Float4 px = simd::Set(p[0].x, p[1].x, p[2].x, p[3].x);
+				const simd::Float4 py = simd::Set(p[0].y, p[1].y, p[2].y, p[3].y);
+				const simd::Float4 pz = simd::Set(p[0].z, p[1].z, p[2].z, p[3].z);
 				f32 resultX[4];
 				f32 resultY[4];
 				f32 resultZ[4];
-				Store(resultX, Add(Add(Add(Mul(m0, px), Mul(m1, py)), Mul(m2, pz)), m3));
-				Store(resultY, Add(Add(Add(Mul(m4, px), Mul(m5, py)), Mul(m6, pz)), m7));
-				Store(resultZ, Add(Add(Add(Mul(m8, px), Mul(m9, py)), Mul(m10, pz)), m11));
+				simd::Store(resultX, simd::Add(simd::Add(simd::Add(simd::Mul(m0, px), simd::Mul(m1, py)), simd::Mul(m2, pz)), m3));
+				simd::Store(resultY, simd::Add(simd::Add(simd::Add(simd::Mul(m4, px), simd::Mul(m5, py)), simd::Mul(m6, pz)), m7));
+				simd::Store(resultZ, simd::Add(simd::Add(simd::Add(simd::Mul(m8, px), simd::Mul(m9, py)), simd::Mul(m10, pz)), m11));
 				for (u32 lane = 0; lane < 4; ++lane)
 				{
 					out[i + lane] = { resultX[lane], resultY[lane], resultZ[lane] };
@@ -662,28 +659,27 @@ namespace core
 		}
 		else
 		{
-			using namespace simd;
 			const detail::AffineRows rows = detail::LoadAffineRows(a);
 			// Centre: lane i of the sum of the transposed products is ((r_i0 * x + r_i1 * y) + r_i2 * z) + r_i3.
-			const Float4 point = Set(s.m_Center.x, s.m_Center.y, s.m_Center.z, 1.0f);
-			Float4 p0 = Mul(rows.m_Row0, point);
-			Float4 p1 = Mul(rows.m_Row1, point);
-			Float4 p2 = Mul(rows.m_Row2, point);
-			Float4 p3 = Zero();
-			Transpose4x4(p0, p1, p2, p3);
+			const simd::Float4 point = simd::Set(s.m_Center.x, s.m_Center.y, s.m_Center.z, 1.0f);
+			simd::Float4 p0 = simd::Mul(rows.m_Row0, point);
+			simd::Float4 p1 = simd::Mul(rows.m_Row1, point);
+			simd::Float4 p2 = simd::Mul(rows.m_Row2, point);
+			simd::Float4 p3 = simd::Zero();
+			simd::Transpose4x4(p0, p1, p2, p3);
 			f32 center[4];
-			Store(center, Add(Add(Add(p0, p1), p2), p3));
+			simd::Store(center, simd::Add(simd::Add(simd::Add(p0, p1), p2), p3));
 			// Scale, as in MaxAxisScale: lane j of dots(i) is column j . column i of the linear part, and the row sums of
 			// their absolute values bound the squared stretch.
 			const auto dots = [&](u32 column)
 			{
-				return Add(
-					Add(Mul(rows.m_Row0, Splat(a.m_Values[column])), Mul(rows.m_Row1, Splat(a.m_Values[4 + column]))),
-					Mul(rows.m_Row2, Splat(a.m_Values[8 + column]))
+				return simd::Add(
+					simd::Add(simd::Mul(rows.m_Row0, simd::Splat(a.m_Values[column])), simd::Mul(rows.m_Row1, simd::Splat(a.m_Values[4 + column]))),
+					simd::Mul(rows.m_Row2, simd::Splat(a.m_Values[8 + column]))
 				);
 			};
 			f32 bounds[4];
-			Store(bounds, Add(Add(Abs(dots(0)), Abs(dots(1))), Abs(dots(2))));
+			simd::Store(bounds, simd::Add(simd::Add(simd::Abs(dots(0)), simd::Abs(dots(1))), simd::Abs(dots(2))));
 			const f32 scale = std::sqrt(std::fmax(bounds[0], std::fmax(bounds[1], bounds[2])));
 			return
 			{
@@ -710,23 +706,22 @@ namespace core
 		}
 		else
 		{
-			using namespace simd;
 			// Columns of the 3x4 matrix: c0..c2 the linear part, c3 the translation (lane 3 is zero).
-			Float4 c0 = Load(a.m_Values);
-			Float4 c1 = Load(a.m_Values + 4);
-			Float4 c2 = Load(a.m_Values + 8);
-			Float4 c3 = Zero();
-			Transpose4x4(c0, c1, c2, c3);
+			simd::Float4 c0 = simd::Load(a.m_Values);
+			simd::Float4 c1 = simd::Load(a.m_Values + 4);
+			simd::Float4 c2 = simd::Load(a.m_Values + 8);
+			simd::Float4 c3 = simd::Zero();
+			simd::Transpose4x4(c0, c1, c2, c3);
 			const Vec3 center = (box.m_Min + box.m_Max) * 0.5f;
 			const Vec3 extent = (box.m_Max - box.m_Min) * 0.5f;
-			const Float4 newCenter =
-				Add(Add(Add(Mul(c0, Splat(center.x)), Mul(c1, Splat(center.y))), Mul(c2, Splat(center.z))), c3);
-			const Float4 newExtent =
-				Add(Add(Mul(Abs(c0), Splat(extent.x)), Mul(Abs(c1), Splat(extent.y))), Mul(Abs(c2), Splat(extent.z)));
+			const simd::Float4 newCenter =
+				simd::Add(simd::Add(simd::Add(simd::Mul(c0, simd::Splat(center.x)), simd::Mul(c1, simd::Splat(center.y))), simd::Mul(c2, simd::Splat(center.z))), c3);
+			const simd::Float4 newExtent =
+				simd::Add(simd::Add(simd::Mul(simd::Abs(c0), simd::Splat(extent.x)), simd::Mul(simd::Abs(c1), simd::Splat(extent.y))), simd::Mul(simd::Abs(c2), simd::Splat(extent.z)));
 			f32 low[4];
 			f32 high[4];
-			Store(low, Sub(newCenter, newExtent));
-			Store(high, Add(newCenter, newExtent));
+			simd::Store(low, simd::Sub(newCenter, newExtent));
+			simd::Store(high, simd::Add(newCenter, newExtent));
 			return
 			{
 				{ low[0], low[1], low[2] },
@@ -792,21 +787,20 @@ namespace core
 #endif
 			for (; i + 4 <= count; i += 4)
 			{
-				using namespace simd;
-				const Float4 px = Load(x + i);
-				const Float4 py = Load(y + i);
-				const Float4 pz = Load(z + i);
-				const Float4 pr = Load(radius + i);
-				Float4 inside = GreaterEqual(Splat(1.0f), Zero()); // all lanes true
+				const simd::Float4 px = simd::Load(x + i);
+				const simd::Float4 py = simd::Load(y + i);
+				const simd::Float4 pz = simd::Load(z + i);
+				const simd::Float4 pr = simd::Load(radius + i);
+				simd::Float4 inside = simd::GreaterEqual(simd::Splat(1.0f), simd::Zero()); // all lanes true
 				for (u32 p = 0; p < 6; ++p)
 				{
 					const f32* plane = frustum.m_Planes[p];
-					Float4 distance = Add(Mul(Splat(plane[0]), px), Mul(Splat(plane[1]), py));
-					distance = Add(distance, Mul(Splat(plane[2]), pz));
-					distance = Add(Add(distance, Splat(plane[3])), pr);
-					inside = And(inside, GreaterEqual(distance, Zero()));
+					simd::Float4 distance = simd::Add(simd::Mul(simd::Splat(plane[0]), px), simd::Mul(simd::Splat(plane[1]), py));
+					distance = simd::Add(distance, simd::Mul(simd::Splat(plane[2]), pz));
+					distance = simd::Add(simd::Add(distance, simd::Splat(plane[3])), pr);
+					inside = simd::And(inside, simd::GreaterEqual(distance, simd::Zero()));
 				}
-				append(MoveMask(inside), i, 4);
+				append(simd::MoveMask(inside), i, 4);
 			}
 		}
 		// The tail (and the whole range on the scalar backend) uses the reference formula, continuing at index i.

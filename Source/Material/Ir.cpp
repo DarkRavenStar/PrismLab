@@ -9,7 +9,7 @@ namespace
 {
 	// Fills one place per slot (places.size() == ir.m_Parameters.size()) in the places' own memory: m_ComponentCount first
 	// collects the widest read of the slot, then the slots are laid out in order.
-	void FillParameterPlaces(const material::Ir& ir, std::span<material::ParameterPlace> places)
+	void FillParameterPlaces(const material::IR& ir, std::span<material::ParameterPlace> places)
 	{
 		for (material::ParameterPlace& place : places)
 		{
@@ -63,7 +63,7 @@ namespace
 
 namespace material
 {
-	bool PlaceParameters(const Ir& ir, core::Array<ParameterPlace>& places)
+	bool PlaceParameters(const IR& ir, core::Array<ParameterPlace>& places)
 	{
 		if (!core::SetCount(places, ir.m_Parameters.size()))
 		{
@@ -73,7 +73,7 @@ namespace material
 		return true;
 	}
 
-	std::vector<ParameterPlace> PlaceParameters(const Ir& ir)
+	std::vector<ParameterPlace> PlaceParameters(const IR& ir)
 	{
 		std::vector<ParameterPlace> places(ir.m_Parameters.size());
 		FillParameterPlaces(ir, places);
@@ -137,7 +137,7 @@ namespace material
 		return block;
 	}
 
-	u32 Argument(const Ir& ir, u32 value, u32 index)
+	u32 Argument(const IR& ir, u32 value, u32 index)
 	{
 		return ir.m_Arguments[ir.m_ArgumentBegin[value] + index];
 	}
@@ -205,7 +205,7 @@ namespace material
 		return NAMES[static_cast<u32>(type)];
 	}
 
-	u32 EmitArgs(Ir& ir, Op op, ValueType type, const u32* args, u32 argCount, u32 immediate, SourceRef source)
+	u32 EmitArgs(IR& ir, Op op, ValueType type, const u32* args, u32 argCount, u32 immediate, SourceRef source)
 	{
 		const u32 id = ir.Count();
 		ir.m_Op.push_back(op);
@@ -219,7 +219,7 @@ namespace material
 	}
 
 	u32 AppendInstruction(
-		Ir& ir,
+		IR& ir,
 		Op op,
 		ValueType type,
 		std::initializer_list<u32> args,
@@ -230,7 +230,7 @@ namespace material
 		return EmitArgs(ir, op, type, args.begin(), static_cast<u32>(args.size()), immediate, source);
 	}
 
-	std::string DumpIr(const Ir& ir)
+	std::string DumpIR(const IR& ir)
 	{
 		std::string out;
 		char line[160];

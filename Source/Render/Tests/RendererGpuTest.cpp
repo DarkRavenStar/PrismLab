@@ -368,12 +368,12 @@ namespace
 	}
 
 	// A small baked sky: enough lighting for the viewer's pictures, quick to build.
-	BakedIbl MakeSmallEnvironment()
+	BakedIBL MakeSmallEnvironment()
 	{
 		EnvironmentCube cube;
 		RenderSkyToCube({}, 64, cube);
-		BakedIbl ibl;
-		BuildIbl(
+		BakedIBL ibl;
+		BuildIBL(
 			cube,
 			{
 				.m_SpecularSize = 32,
@@ -404,7 +404,7 @@ namespace
 		}
 
 		viewer.m_IsTextureCompressionEnabled = false;
-		const BakedIbl ibl = MakeSmallEnvironment();
+		const BakedIBL ibl = MakeSmallEnvironment();
 		ShadowSettings shadow;
 		shadow.m_IsEnabled = false;
 		Check(ViewerSetEnvironment(viewer, ibl) && ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
@@ -479,7 +479,7 @@ namespace
 		constexpr f32 ORBIT_YAW = 0.4f; // radians: a second view of the same scene
 		viewer.m_IsTextureCompressionEnabled = false;
 		viewer.m_UsesLods = false; // every instance draws the full sphere, so the batch counts below are exact
-		const BakedIbl ibl = MakeSmallEnvironment();
+		const BakedIBL ibl = MakeSmallEnvironment();
 		ShadowSettings shadow;
 		shadow.m_IsEnabled = true;
 		Check(ViewerSetEnvironment(viewer, ibl) && ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
@@ -646,7 +646,7 @@ namespace
 	}
 
 	// A nearly black environment, so the only light in the picture is the emitter's.
-	BakedIbl MakeDarkEnvironment()
+	BakedIBL MakeDarkEnvironment()
 	{
 		SkyDesc dark;
 		for (u32 channel = 0; channel < 3; ++channel)
@@ -656,8 +656,8 @@ namespace
 		}
 		EnvironmentCube cube;
 		RenderSkyToCube(dark, 16, cube);
-		BakedIbl ibl;
-		BuildIbl(
+		BakedIBL ibl;
+		BuildIBL(
 			cube,
 			{ .m_SpecularSize = 16,
 			  .m_SpecularMipCount = 3,

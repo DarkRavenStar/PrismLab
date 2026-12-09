@@ -1188,14 +1188,38 @@ namespace
 		std::string id;
 		std::string body;
 		const char requestType = header[0];
-		if (requestType == 'O'       ? std::sscanf(header, "O %lu %lu", &idLength, &a) != 2
-				: requestType == 'C' ? std::sscanf(header, "C %lu %lu %lu %lu", &idLength, &a, &b, &thirdNumber) != 4
-									 : std::sscanf(header, "G %lu %lu %lu", &idLength, &a, &b) != 3)
+		int parsedCount = 0;
+		int expectedCount = 0;
+		if (requestType == 'O')
+		{
+			parsedCount = std::sscanf(header, "O %lu %lu", &idLength, &a);
+			expectedCount = 2;
+		}
+		else if (requestType == 'C')
+		{
+			parsedCount = std::sscanf(header, "C %lu %lu %lu %lu", &idLength, &a, &b, &thirdNumber);
+			expectedCount = 4;
+		}
+		else
+		{
+			parsedCount = std::sscanf(header, "G %lu %lu %lu", &idLength, &a, &b);
+			expectedCount = 3;
+		}
+		if (parsedCount != expectedCount)
 		{
 			Reply("E", "bad request");
 			return false;
 		}
-		if (!ReadExact(id, idLength) || !ReadExact(body, requestType == 'O' ? a : requestType == 'C' ? thirdNumber : 0))
+		unsigned long bodyLength = 0;
+		if (requestType == 'O')
+		{
+			bodyLength = a;
+		}
+		else if (requestType == 'C')
+		{
+			bodyLength = thirdNumber;
+		}
+		if (!ReadExact(id, idLength) || !ReadExact(body, bodyLength))
 		{
 			return false;
 		}

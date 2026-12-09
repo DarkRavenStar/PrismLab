@@ -74,7 +74,7 @@ int main(int argc, char** argv)
 		size_t bytes = 0;
 		for (int r = 0; r < repeat; ++r)
 		{
-			Ir ir;
+			IR ir;
 			std::vector<Diagnostic> diagnostics;
 			double t0 = NowSeconds();
 			if (!Lower(g, catalogue, {}, {}, ir, diagnostics))

@@ -284,7 +284,7 @@ float4 prism_texture(uint slot, float2 uv)
 		return std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
 	}
 
-	std::string BuildMaterialHlsl(const material::Ir& ir)
+	std::string BuildMaterialHlsl(const material::IR& ir)
 	{
 		return std::string(TEXTURE_DECLARATIONS_HLSL) + material::EmitHlsl(ir, { .m_HasSwatchEntry = false }) +
 			MATERIAL_WRAPPER_HLSL;
@@ -295,7 +295,7 @@ float4 prism_texture(uint slot, float2 uv)
 		Device& device,
 		material::ShaderService& service,
 		u64 key,
-		const material::Ir& ir,
+		const material::IR& ir,
 		bool withDump,
 		core::Allocator allocator
 	)

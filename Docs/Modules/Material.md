@@ -7,7 +7,7 @@ The tests run on the host compilers. Where DXC exists, they compile DXIL and SPI
 The renderer tests cover GPU execution and golden images. They use the API below.
 
 ```text
-engine::graph Graph + SocketDefaults --Lower--> Ir (SSA, SOA) --Optimize (fold, CSE, DCE)--> +--> Interpret (CPU reference)
+engine::graph Graph + SocketDefaults --Lower--> IR (SSA, SOA) --Optimize (fold, CSE, DCE)--> +--> Interpret (CPU reference)
                                                                                              +--> EmitHlsl --ShaderService (DXC)--> DXIL | SPIR-V
 ```
 
@@ -29,7 +29,7 @@ Types:
 - OpenPbrSurface, with the inputs base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal and geometry_opacity.
 - MaterialOutput.
 
-A new node that lowers to existing ops is one record. A new op touches [Ir.h](../../Source/Material/Ir.h), [Ir.cpp](../../Source/Material/Ir.cpp) (its name), the shape check in [NodeCatalog.cpp](../../Source/Material/NodeCatalog.cpp), `ValidateIr` and `EvaluateOp` ([Compiler.cpp](../../Source/Material/Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HlslBackend.cpp](../../Source/Material/HlslBackend.cpp).
+A new node that lowers to existing ops is one record. A new op touches [Ir.h](../../Source/Material/Ir.h), [Ir.cpp](../../Source/Material/Ir.cpp) (its name), the shape check in [NodeCatalog.cpp](../../Source/Material/NodeCatalog.cpp), `ValidateIR` and `EvaluateOp` ([Compiler.cpp](../../Source/Material/Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HlslBackend.cpp](../../Source/Material/HlslBackend.cpp).
 
 ## Building a material graph
 
@@ -44,7 +44,7 @@ material::SetDefault(defaults, graph::FindSocket(g, mix, graph::Direction::INPUT
 ## Compile
 
 ```cpp
-material::Ir ir;
+material::IR ir;
 std::vector<material::Diagnostic> diags;   // code, node, input slot, message: show them on the node
 if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, diags))
 {
@@ -64,8 +64,8 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
 - `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHlsl`.
   A folded value such as `0 ^ -1` is infinite, and HLSL text has no spelling for it.
   The check adds one `NON_FINITE_CONSTANT` diagnostic on the node the value came from. `CompileMaterials` and the CLI run it.
-- `ValidateIr` checks the argument count of every operation and the immediate of attributes, components, builtins and slots.
-- `material::DumpIr(ir)` prints one line per instruction with its source node (term inspector, golden tests).
+- `ValidateIR` checks the argument count of every operation and the immediate of attributes, components, builtins and slots.
+- `material::DumpIR(ir)` prints one line per instruction with its source node (term inspector, golden tests).
 
 ## CPU reference
 

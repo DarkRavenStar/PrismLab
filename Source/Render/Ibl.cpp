@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <system_error>
@@ -12,6 +11,7 @@
 
 #include "ImageDecode.h"
 
+#include "Core/Log.h"
 #include "Jobs/JobSystem.h"
 #include "Platform/FileRead.h"
 
@@ -266,7 +266,7 @@ namespace render
 					}
 				}
 			};
-			jobs::ParallelFor(jobSystem, "IblPrefilterMip", CUBE_FACE_COUNT * size, ROWS_PER_JOB, filterLines);
+			jobs::ParallelFor(jobSystem, "IBLPrefilterMip", CUBE_FACE_COUNT * size, ROWS_PER_JOB, filterLines);
 		}
 
 		// Split-sum environment BRDF for one (NdotV, roughness): the scale and bias applied to F0.
@@ -582,14 +582,14 @@ namespace render
 			!(DecodeHdrImage(bytes.data(), bytes.size(), width, height, rgb, core::HeapAllocator()) ||
 			  DecodeExrImage(bytes.data(), bytes.size(), width, height, rgb)))
 		{
-			std::fprintf(stderr, "render: cannot read the environment %s (Radiance .hdr or OpenEXR)\n", path);
+			CORE_LOG_ERROR("render: cannot read the environment %s (Radiance .hdr or OpenEXR)", path);
 			return false;
 		}
 		ConvertEquirectangularToCube(rgb.data(), width, height, yawRadians, size, cube, isSmooth);
 		return true;
 	}
 
-	IblDesc MakeShowcaseIblDesc()
+	IBLDesc MakeShowcaseIBLDesc()
 	{
 		return
 		{ .m_SpecularSize = 256,
@@ -619,12 +619,12 @@ namespace render
 			(PackUnsignedSmallFloat(blue, BLUE_MANTISSA_BITS) << BLUE_SHIFT);
 	}
 
-	u32 SpecularMipSize(const BakedIbl& ibl, u32 mip)
+	u32 SpecularMipSize(const BakedIBL& ibl, u32 mip)
 	{
 		return std::max(1u, ibl.m_SpecularSize >> mip);
 	}
 
-	u64 SpecularMipOffset(const BakedIbl& ibl, u32 mip)
+	u64 SpecularMipOffset(const BakedIBL& ibl, u32 mip)
 	{
 		u64 offset = 0;
 		for (u32 i = 0; i < mip; ++i)
@@ -635,9 +635,9 @@ namespace render
 		return offset;
 	}
 
-	void BuildIbl(const EnvironmentCube& source, const IblDesc& desc, BakedIbl& out, jobs::JobSystem* jobSystem)
+	void BuildIBL(const EnvironmentCube& source, const IBLDesc& desc, BakedIBL& out, jobs::JobSystem* jobSystem)
 	{
-		out = BakedIbl{};
+		out = BakedIBL{};
 		// Diffuse: project the radiance onto the 9 SH basis functions (weighted by solid angle), then fold in the cosine lobe
 		// (A0 = pi, A1 = 2 pi / 3, A2 = pi / 4) and the Lambert 1 / pi, so the shader only evaluates sum(c_i * basis_i(n)).
 		// One partial sum per face (a job each), added in face order afterwards: the same result for any thread count.
@@ -667,7 +667,7 @@ namespace render
 				}
 			}
 		};
-		jobs::ParallelFor(jobSystem, "IblProjectSh", CUBE_FACE_COUNT, 1, projectFaces);
+		jobs::ParallelFor(jobSystem, "IBLProjectSh", CUBE_FACE_COUNT, 1, projectFaces);
 		f32 projected[SH_COEFFICIENT_COUNT][3] = {};
 		for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
 		{
@@ -734,7 +734,7 @@ namespace render
 				}
 			}
 		};
-		jobs::ParallelFor(jobSystem, "IblBrdfTable", desc.m_LutSize, ROWS_PER_JOB, integrateRows);
+		jobs::ParallelFor(jobSystem, "IBLBrdfTable", desc.m_LutSize, ROWS_PER_JOB, integrateRows);
 	}
 
 } // namespace render

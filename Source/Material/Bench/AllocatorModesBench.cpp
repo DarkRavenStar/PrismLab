@@ -159,7 +159,8 @@ namespace
 			const graph::NodeHandle mix = add(i % 4 == 0 ? "MixColor" : "MultiplyColor");
 			linkSockets(color, 0, mix, i % 4 == 0 ? 1 : 0);
 			color = mix;
-			const graph::NodeHandle math = add(i % 3 == 0 ? "Add" : (i % 3 == 1 ? "Multiply" : "Power"));
+			static constexpr const char* const MATH_NODE_NAMES[] = { "Add", "Multiply", "Power" };
+			const graph::NodeHandle math = add(MATH_NODE_NAMES[i % 3]);
 			linkSockets(scalar, 0, math, 0);
 			scalar = math;
 		}
@@ -174,7 +175,7 @@ namespace
 
 	bool CompileMaterial(graph::Graph& g, const material::NodeCatalog& catalog, core::Allocator scratch)
 	{
-		material::Ir ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		if (!material::Lower(g, catalog, {}, {}, ir, diagnostics, scratch))
 		{

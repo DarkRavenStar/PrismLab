@@ -109,7 +109,7 @@ namespace render
 	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, EnvironmentCube& cube, bool isSmooth = false);
 
 	META_STRUCT(inspect)
-	struct IblDesc
+	struct IBLDesc
 	{
 		// edge of mip 0 of the specular cube
 		META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of mip 0 of the specular cube") u32 m_SpecularSize = 128;
@@ -124,7 +124,7 @@ namespace render
 		u32 m_BrdfLutSampleCount = 128;
 	};
 
-	struct BakedIbl
+	struct BakedIBL
 	{
 		// E(n) / pi for the cosine lobe: radiance * albedo = albedo * sum(m_Sh[i] * basis_i(n)); rgb in xyz, w unused.
 		f32 m_ShIrradiance[SH_COEFFICIENT_COUNT][4] = {};
@@ -146,16 +146,16 @@ namespace render
 	// Builds irradiance SH, prefiltered specular mips and the BRDF table from `source`. With `jobSystem` the work runs on it (SH
 	// projection per face, specular mips by cube lines, BRDF table by rows); without, on the calling thread. Both give the same
 	// bytes: every output value is written by one job and the SH partial sums are added in a fixed order.
-	void BuildIbl(
+	void BuildIBL(
 		const EnvironmentCube& source,
-		const IblDesc& desc,
-		BakedIbl& out,
+		const IBLDesc& desc,
+		BakedIBL& out,
 		jobs::JobSystem* jobSystem = nullptr
 	);
 
 	// A larger bake for pictures that are looked at closely (the render tool's captures, the README showcase): a 256 texel
 	// specular cube with the 9 mips down to 1 texel, 128 GGX samples per texel. Baked on a job system it takes a fraction of a second.
-	IblDesc MakeShowcaseIblDesc();
+	IBLDesc MakeShowcaseIBLDesc();
 
 	// One texel of TextureFormat::RG11B10F, red in the low bits: every channel has the exponent range of a half and no sign,
 	// with 6 mantissa bits for red and green and 5 for blue. Rounds to nearest even. Negative values and NaN become 0;
@@ -163,7 +163,7 @@ namespace render
 	// bright texel never turns into infinity.
 	u32 PackRg11B10(f32 red, f32 green, f32 blue);
 
-	// Offset in floats of mip `mip` inside BakedIbl::m_PrefilteredSpecular, and its edge in texels.
-	u64 SpecularMipOffset(const BakedIbl& ibl, u32 mip);
-	u32 SpecularMipSize(const BakedIbl& ibl, u32 mip);
+	// Offset in floats of mip `mip` inside BakedIBL::m_PrefilteredSpecular, and its edge in texels.
+	u64 SpecularMipOffset(const BakedIBL& ibl, u32 mip);
+	u32 SpecularMipSize(const BakedIBL& ibl, u32 mip);
 } // namespace render

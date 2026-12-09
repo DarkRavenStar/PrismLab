@@ -9,9 +9,9 @@ namespace render
 	TextureCodecSupport QueryTextureCodecSupport(const Capabilities& capabilities)
 	{
 		return
-		{ .m_Bc7 = capabilities.m_SupportsBc7,
-				 .m_Bc5 = capabilities.m_SupportsBc5,
-				 .m_Bc4 = capabilities.m_SupportsBc4,
+		{ .m_HasBC7 = capabilities.m_SupportsBC7,
+				 .m_HasBC5 = capabilities.m_SupportsBC5,
+				 .m_HasBC4 = capabilities.m_SupportsBC4,
 				 .m_Astc4x4 = capabilities.m_SupportsAstc4x4 };
 	}
 

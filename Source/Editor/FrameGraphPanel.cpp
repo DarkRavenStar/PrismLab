@@ -313,9 +313,15 @@ namespace editor
 			node.m_InputCount = static_cast<u16>(pass.m_Reads.size());
 			if (pass.m_CompiledPass >= 0)
 			{
-				const char* const badgePrefix = pass.m_Type == render::FrameGraphPassType::COMPUTE ? "CS"
-					: pass.m_Type == render::FrameGraphPassType::TRANSFER                          ? "TR"
-																								   : "RP";
+				const char* badgePrefix = "RP";
+				if (pass.m_Type == render::FrameGraphPassType::COMPUTE)
+				{
+					badgePrefix = "CS";
+				}
+				else if (pass.m_Type == render::FrameGraphPassType::TRANSFER)
+				{
+					badgePrefix = "TR";
+				}
 				node.m_Badge = StoreName(panel, badgePrefix + std::to_string(pass.m_CompiledPass));
 			}
 			auto addSocket = [&](const std::string& name, bool output)
@@ -325,9 +331,11 @@ namespace editor
 				row.m_Name = StoreName(panel, name);
 				// Textures are squares (depth: diamonds); buffers (imported tables, cull results, history) are circles.
 				row.m_Type = r ? ui::SocketType::TEXTURE : ui::SocketType::MASK;
-				row.m_Shape = !r
-					? ui::SocketShape::CIRCLE
-					: (render::IsDepthFormat(r->m_Format) ? ui::SocketShape::DIAMOND : ui::SocketShape::SQUARE);
+				row.m_Shape = ui::SocketShape::CIRCLE;
+				if (r)
+				{
+					row.m_Shape = render::IsDepthFormat(r->m_Format) ? ui::SocketShape::DIAMOND : ui::SocketShape::SQUARE;
+				}
 				row.m_HasValue = false;
 				resourceSockets.push_back({ passIndex, name, output, static_cast<u32>(panel.m_Sockets.size()) });
 				panel.m_Sockets.push_back(row);

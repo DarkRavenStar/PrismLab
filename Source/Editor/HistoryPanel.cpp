@@ -163,8 +163,15 @@ namespace editor
 					row.m_IsSaved ? "  (saved)" : "",
 					row.m_Step
 				);
-				const u32 textColor =
-					row.m_IsCurrent ? currentColor : (row.m_IsSaved ? savedColor : ImGui::GetColorU32(ImGuiCol_Text));
+				u32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
+				if (row.m_IsCurrent)
+				{
+					textColor = currentColor;
+				}
+				else if (row.m_IsSaved)
+				{
+					textColor = savedColor;
+				}
 				ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(textColor));
 				if (ImGui::Selectable(label, row.m_IsCurrent, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)) &&
 					!row.m_IsCurrent)

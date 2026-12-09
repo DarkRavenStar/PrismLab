@@ -50,9 +50,9 @@ namespace render
 	// BC5 and BC4 are separate flags because a backend may offer them without BC7.
 	struct TextureCodecSupport
 	{
-		bool m_Bc7 = false;
-		bool m_Bc5 = false;
-		bool m_Bc4 = false;
+		bool m_HasBC7 = false;
+		bool m_HasBC5 = false;
+		bool m_HasBC4 = false;
 		bool m_Astc4x4 = false;
 	};
 

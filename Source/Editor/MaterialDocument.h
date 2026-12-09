@@ -90,7 +90,7 @@ namespace editor
 		using Thumbnail = std::array<u32, THUMBNAIL_SIZE * THUMBNAIL_SIZE>;
 
 		u32 FindInput(u32 node, const char* input) const;
-		void BuildThumbnails(const material::Ir& ir);
+		void BuildThumbnails(const material::IR& ir);
 
 		u32 m_CompiledRevision = 0;
 		MaterialResult m_Result;

@@ -182,7 +182,7 @@ namespace render
 		core::Sphere m_GrownBoundingSphere; // grown to hold every shown draw: the clip planes and the shadow
 		// Environment.
 		TextureHandle m_SpecularCube;
-		TextureHandle m_BackgroundCube; // the backdrop alone (BakedIbl::m_Background); null = drawn from m_SpecularCube
+		TextureHandle m_BackgroundCube; // the backdrop alone (BakedIBL::m_Background); null = drawn from m_SpecularCube
 		TextureHandle m_BrdfLut;
 		f32 m_ShIrradiance[SH_COEFFICIENT_COUNT][4] = {};
 		u32 m_SpecularMipCount = 1;
@@ -240,9 +240,9 @@ namespace render
 		std::span<const core::Affine> worlds,
 		std::span<const u8> shown
 	);
-	// Uploads the lighting built by BuildIbl and the source for the background. Replaces the previous environment. False
+	// Uploads the lighting built by BuildIBL and the source for the background. Replaces the previous environment. False
 	// when a texture could not be created or filled: the viewer then holds no environment and ViewerRender draws nothing.
-	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl);
+	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIBL& ibl);
 
 	// ---- material graph: replaces the model's own materials with a compiled graph (Source/Material), lit by the environment.
 	// `materialHlsl` is material::EmitHlsl text (swatch entry or not), `params` one value per slot, `parameterPlaces` where

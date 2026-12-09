@@ -1,7 +1,7 @@
 // Source/Material/Ir.h
 // Material IR: SSA in SOA tables. Instruction i defines value i; operands are earlier values (indices into the same
 // table) listed in m_Arguments. Every instruction keeps the graph node and socket it came from (diagnostics, term inspector).
-// USAGE: produced by Lower (Compiler.h), rewritten by Optimize, read by Interpret, EmitHlsl and DumpIr.
+// USAGE: produced by Lower (Compiler.h), rewritten by Optimize, read by Interpret, EmitHlsl and DumpIR.
 #pragma once
 
 #include <span>
@@ -38,7 +38,7 @@ namespace material
 
 	enum class Op : u8
 	{
-		CONSTANT, // m_Immediate: index into Ir::m_Constants
+		CONSTANT, // m_Immediate: index into IR::m_Constants
 		PARAMETER, // m_Immediate: parameter slot (placed by PlaceParameters); editable without recompiling
 		ATTRIBUTE, // m_Immediate: Attribute
 		SPLAT, // F1 -> FN broadcast, or F3/F4 type change (COLOR <-> VEC3 is free)
@@ -127,7 +127,7 @@ namespace material
 		u8 m_Slot = 0;
 	};
 
-	struct Ir
+	struct IR
 	{
 		// One row per instruction (= SSA value).
 		std::vector<Op> m_Op;
@@ -163,8 +163,8 @@ namespace material
 	// out of memory, the array keeps its contents. The forms that return a std::vector use the global heap.
 	// One place per slot of ir.m_Parameters, in slot order. A value never crosses a row (the constant-buffer rule), so it
 	// starts a new row when the rest of the current one is too small. A slot no instruction reads keeps a whole row.
-	[[nodiscard]] bool PlaceParameters(const Ir& ir, core::Array<ParameterPlace>& places);
-	std::vector<ParameterPlace> PlaceParameters(const Ir& ir);
+	[[nodiscard]] bool PlaceParameters(const IR& ir, core::Array<ParameterPlace>& places);
+	std::vector<ParameterPlace> PlaceParameters(const IR& ir);
 	u32 ParameterRowCount(std::span<const ParameterPlace> places); // at least 1: HLSL has no zero-size arrays
 	// Copies the components the slot has into the block; the neighbours in the row stay. A block too small for the place is
 	// left alone.
@@ -178,7 +178,7 @@ namespace material
 	);
 	std::vector<f32> PackParameterBlock(const std::vector<ParameterPlace>& places, const std::vector<Vec4>& values);
 
-	u32 Argument(const Ir& ir, u32 value, u32 index);
+	u32 Argument(const IR& ir, u32 value, u32 index);
 	u32 ComponentCount(ValueType type); // F1..F4 -> 1..4, SURFACE -> 0
 	const char* OpKeyword(Op op);
 	const char* ValueTypeName(ValueType type);
@@ -186,7 +186,7 @@ namespace material
 	// Appends one instruction; returns its value id.
 	u32 AppendInstruction
 	(
-		Ir& ir,
+		IR& ir,
 		Op op,
 		ValueType type,
 		std::initializer_list<u32> arguments,
@@ -195,7 +195,7 @@ namespace material
 	);
 	u32 EmitArgs
 	(
-		Ir& ir,
+		IR& ir,
 		Op op,
 		ValueType type,
 		const u32* arguments,
@@ -206,5 +206,5 @@ namespace material
 
 	// Stable text form (golden tests, the term inspector's "show IR"): one line per instruction,
 	// `%3 = mul f3 %1 %2 ; node 4 out 0`.
-	std::string DumpIr(const Ir& ir);
+	std::string DumpIR(const IR& ir);
 } // namespace material

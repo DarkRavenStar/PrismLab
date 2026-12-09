@@ -147,7 +147,7 @@ namespace render
 		switch (role)
 		{
 		case TextureRole::NORMAL:
-			if (support.m_Bc5)
+			if (support.m_HasBC5)
 			{
 				return TextureFormat::BC5;
 			}
@@ -155,9 +155,9 @@ namespace render
 			{
 				return astc;
 			}
-			return support.m_Bc7 ? bc7 : rgba8;
+			return support.m_HasBC7 ? bc7 : rgba8;
 		case TextureRole::SINGLE_CHANNEL:
-			if (support.m_Bc4)
+			if (support.m_HasBC4)
 			{
 				return TextureFormat::BC4;
 			}
@@ -165,10 +165,10 @@ namespace render
 			{
 				return astc;
 			}
-			return support.m_Bc7 ? bc7 : rgba8;
+			return support.m_HasBC7 ? bc7 : rgba8;
 		case TextureRole::COLOR:
 		case TextureRole::DATA:
-			if (support.m_Bc7)
+			if (support.m_HasBC7)
 			{
 				return bc7;
 			}

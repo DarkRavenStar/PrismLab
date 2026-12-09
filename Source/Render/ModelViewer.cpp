@@ -979,8 +979,8 @@ namespace render
 				const bool isNormal = slot == PBR_SLOT_NORMAL || slot == PBR_SLOT_CLEARCOAT_NORMAL;
 				const bool hasImage = texture.m_Image != NO_INDEX && texture.m_Image < imageTextures.size() &&
 					!core::IsNullHandle(imageTextures[texture.m_Image]);
-				target.m_Textures[slot] = hasImage ? imageTextures[texture.m_Image]
-												   : (isNormal ? viewer.m_DefaultNormal : viewer.m_DefaultWhite);
+				const auto fallbackTexture = isNormal ? viewer.m_DefaultNormal : viewer.m_DefaultWhite;
+				target.m_Textures[slot] = hasImage ? imageTextures[texture.m_Image] : fallbackTexture;
 				target.m_Samplers[slot] =
 					texture.m_Sampler < model.m_Samplers.size() ? texture.m_Sampler : defaultSampler;
 			}
@@ -1052,7 +1052,7 @@ namespace render
 		return true;
 	}
 
-	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIbl& ibl)
+	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIBL& ibl)
 	{
 		PROFILE_ZONE("render::ViewerSetEnvironment");
 		++viewer.m_ContentRevision;
@@ -1772,18 +1772,44 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			// With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
 			// in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
 			const bool graphDraw = usesGraphMaterial;
-			const GraphicsPipelineHandle singleSided = graphDraw
-				? viewer.m_GraphPipelines.m_Pipeline
-				: (isTransmissionPass ? viewer.m_TransmissionPipeline
-									  : (isBlendPass ? viewer.m_BlendPipeline : viewer.m_ModelPipeline));
-			const GraphicsPipelineHandle mirrored = graphDraw
-				? viewer.m_GraphPipelineMirrored
-				: (isTransmissionPass
-					   ? viewer.m_TransmissionPipelineMirrored
-					   : (isBlendPass ? viewer.m_BlendPipelineMirrored : viewer.m_ModelPipelineMirrored));
-			const GraphicsPipelineHandle doubleSided = isTransmissionPass
-				? viewer.m_TransmissionPipelineDoubleSided
-				: (isBlendPass ? viewer.m_BlendPipelineDoubleSided : viewer.m_ModelPipelineDoubleSided);
+			const auto pickPipeline = [&](
+				GraphicsPipelineHandle graph,
+				GraphicsPipelineHandle transmission,
+				GraphicsPipelineHandle blend,
+				GraphicsPipelineHandle opaque
+			)
+			{
+				if (graphDraw)
+				{
+					return graph;
+				}
+				if (isTransmissionPass)
+				{
+					return transmission;
+				}
+				return isBlendPass ? blend : opaque;
+			};
+			const GraphicsPipelineHandle singleSided = pickPipeline(
+				viewer.m_GraphPipelines.m_Pipeline,
+				viewer.m_TransmissionPipeline,
+				viewer.m_BlendPipeline,
+				viewer.m_ModelPipeline
+			);
+			const GraphicsPipelineHandle mirrored = pickPipeline(
+				viewer.m_GraphPipelineMirrored,
+				viewer.m_TransmissionPipelineMirrored,
+				viewer.m_BlendPipelineMirrored,
+				viewer.m_ModelPipelineMirrored
+			);
+			GraphicsPipelineHandle doubleSided = viewer.m_ModelPipelineDoubleSided;
+			if (isTransmissionPass)
+			{
+				doubleSided = viewer.m_TransmissionPipelineDoubleSided;
+			}
+			else if (isBlendPass)
+			{
+				doubleSided = viewer.m_BlendPipelineDoubleSided;
+			}
 			const u32 frameSlot = graphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
 			GraphicsPipelineHandle boundPipeline = singleSided;
 			bool pipelineChanged = true;
@@ -1812,9 +1838,15 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			for (const ViewerDrawBatch& batch : batches)
 			{
 				const ViewerMaterial& material = viewer.m_Materials[batch.m_Material];
-				const GraphicsPipelineHandle wantedPipeline = batch.m_Variant == ViewerPipelineVariant::DOUBLE_SIDED
-					? doubleSided
-					: (batch.m_Variant == ViewerPipelineVariant::MIRRORED ? mirrored : singleSided);
+				GraphicsPipelineHandle wantedPipeline = singleSided;
+				if (batch.m_Variant == ViewerPipelineVariant::DOUBLE_SIDED)
+				{
+					wantedPipeline = doubleSided;
+				}
+				else if (batch.m_Variant == ViewerPipelineVariant::MIRRORED)
+				{
+					wantedPipeline = mirrored;
+				}
 
 				if (wantedPipeline != boundPipeline)
 				{

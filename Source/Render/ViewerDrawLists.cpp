@@ -248,8 +248,8 @@ namespace render
 			const ViewerMaterial& material = materials[draw.m_Material];
 			const bool isTransmissive = !usesGraphMaterial && material.m_IsTransmissive;
 			const bool isBlended = !usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND;
-			(isTransmissive ? lists.m_TransmissionDraws : (isBlended ? lists.m_BlendDraws : lists.m_OpaqueDraws))
-				.push_back(i);
+			std::vector<u32>& target = isBlended ? lists.m_BlendDraws : lists.m_OpaqueDraws;
+			(isTransmissive ? lists.m_TransmissionDraws : target).push_back(i);
 		}
 
 		SortBackToFront(lists.m_BlendDraws, lists.m_DrawCenters, eye, lists.m_SortScratch);

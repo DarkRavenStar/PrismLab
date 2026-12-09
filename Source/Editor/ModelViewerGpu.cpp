@@ -190,8 +190,8 @@ namespace
 			}
 			render::ConvertEquirectangularToCube(rgbPixels.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
 		}
-		render::BakedIbl ibl;
-		render::BuildIbl(cube, render::IblDesc{}, ibl);
+		render::BakedIBL ibl;
+		render::BuildIBL(cube, render::IBLDesc{}, ibl);
 		return render::ViewerSetEnvironment(gpu.m_Viewer, ibl);
 	}
 

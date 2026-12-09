@@ -36,7 +36,7 @@ TEST_CASE("RendererTypesAreRegisteredAndFinalize")
 	CHECK(reflect::FindAttribute(frameStats->m_Attributes, frameStats->m_AttributeCount, "stats") != nullptr);
 	CHECK(reflect::FindField(*graphStats, "m_AttachmentBytes") != nullptr);
 	CHECK(reflect::FindField(*stressDesc, "m_InstanceCount") != nullptr);
-	const reflect::TypeInfo* iblDesc = reflect::FindType(registry, "render::IblDesc");
+	const reflect::TypeInfo* iblDesc = reflect::FindType(registry, "render::IBLDesc");
 	REQUIRE(iblDesc != nullptr);
 	CHECK((iblDesc->m_FieldCount == 5 && reflect::FindField(*iblDesc, "m_SpecularSampleCount") != nullptr));
 }

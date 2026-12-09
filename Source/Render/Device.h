@@ -339,9 +339,9 @@ namespace render
 		bool m_SupportsD32FDepth = false; // D32_FLOAT as a depth target
 		bool m_SupportsRgba32FColor = false; // R32G32B32A32_FLOAT as a colour target
 		bool m_SupportsRgba16FColor = false; // R16G16B16A16_FLOAT as a colour target (HDR targets, later stages)
-		bool m_SupportsBc7 = false; // BC7 unorm and sRGB as sampled 2D textures
-		bool m_SupportsBc5 = false; // BC5 unorm
-		bool m_SupportsBc4 = false; // BC4 unorm
+		bool m_SupportsBC7 = false; // BC7 unorm and sRGB as sampled 2D textures
+		bool m_SupportsBC5 = false; // BC5 unorm
+		bool m_SupportsBC4 = false; // BC4 unorm
 		bool m_SupportsAstc4x4 = false; // ASTC 4x4 unorm and sRGB (LDR)
 		bool m_SupportsIndirectDraw = true; // multi-draw indirect with a CPU count (both backends)
 	};

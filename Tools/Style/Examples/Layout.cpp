@@ -1,4 +1,4 @@
-// Examples/layout.cpp -- golden input covering tab indentation, braces, enums, struct fields, constructor initializers, empty bodies, column limit, pointers, long calls (interim), long operator chains, requires clauses, extern "C", brace spacing and includes.
+// Examples/Layout.cpp -- golden input covering tab indentation, braces, enums, struct fields, constructor initializers, empty bodies, column limit, pointers, long calls (interim), long operator chains, requires clauses, extern "C", brace spacing and includes.
 #include "Render/Device.h"
 #include <vector>
 #include <windows.h>

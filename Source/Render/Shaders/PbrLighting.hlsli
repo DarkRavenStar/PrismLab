@@ -29,7 +29,7 @@ struct PunctualLight
 struct FrameConstantsFragment
 {
 	float4 cameraPosition;
-	float4 sh[9]; // irradiance / pi, rgb in xyz (Ibl.h BuildIbl)
+	float4 sh[9]; // irradiance / pi, rgb in xyz (Ibl.h BuildIBL)
 	// x exposure (applied by the post pass, Post.hlsl), y highest specular mip, z environment yaw, w backdrop peak radiance (0 = none)
 	float4 exposureAndSpecularMip;
 	row_major float4x4 shadowViewProjection; // world to the shadow map clip space (depth 0 near, 1 far)

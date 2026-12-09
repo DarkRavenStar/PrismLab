@@ -191,7 +191,8 @@ namespace render
 		{
 			for (u32 c = 0; c < 3; ++c)
 			{
-				r[row * 3 + c] = scale[c] != 0.0f ? v[row * 4 + c] / scale[c] : (row == c ? 1.0f : 0.0f);
+				const f32 identity = row == c ? 1.0f : 0.0f;
+				r[row * 3 + c] = scale[c] != 0.0f ? v[row * 4 + c] / scale[c] : identity;
 			}
 		}
 		const f32 trace = r[0] + r[4] + r[8];

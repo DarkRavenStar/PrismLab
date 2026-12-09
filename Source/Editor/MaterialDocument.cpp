@@ -152,8 +152,15 @@ namespace
 				kind.m_Inputs.push_back(MakeSocketDeclaration(catalog, catalog.m_InputBegin[kindIndex] + i, true));
 			}
 			const bool isSurface = !kind.m_Outputs.empty() && kind.m_Outputs[0].m_Type == ui::SocketType::SHADER;
-			kind.m_Flags = isSurface ? (ui::NODE_SHOW_PREVIEW | ui::NODE_PREVIEW_SPHERE)
-									 : (kind.m_Category == ui::NodeCategory::OUTPUT ? 0u : ui::NODE_SHOW_PREVIEW);
+			kind.m_Flags = ui::NODE_SHOW_PREVIEW;
+			if (isSurface)
+			{
+				kind.m_Flags = ui::NODE_SHOW_PREVIEW | ui::NODE_PREVIEW_SPHERE;
+			}
+			else if (kind.m_Category == ui::NodeCategory::OUTPUT)
+			{
+				kind.m_Flags = 0u;
+			}
 			kind.m_PreviewColor = { 0.439f, 0.439f, 0.471f, 1.0f };
 			kit.m_NodeTypes.push_back(std::move(kind));
 		}
@@ -301,7 +308,7 @@ namespace editor
 		}
 	}
 
-	void MaterialDocument::BuildThumbnails(const material::Ir& ir)
+	void MaterialDocument::BuildThumbnails(const material::IR& ir)
 	{
 		// Content hash per instruction: the op, its immediate (constants and parameter values by value) and the hashes of its operands.
 		std::vector<u64> hashes(ir.Count());
@@ -496,7 +503,7 @@ namespace editor
 		{
 			isBypassed[i] = (m_Tables.m_Sidecar.m_Nodes[i].m_Flags & ui::NODE_BYPASSED) != 0 ? 1u : 0u;
 		}
-		material::Ir ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		const bool isLowered = material::Lower
 		(

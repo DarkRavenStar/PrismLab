@@ -335,14 +335,14 @@ TEST_CASE("InterpreterMatchesHandComputedValues")
 	{
 		for (bool optimize : { false, true })
 		{
-			Ir ir;
+			IR ir;
 			std::vector<Diagnostic> diagnostics;
 			REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
 			if (optimize)
 			{
 				Optimize(ir);
 				std::string error;
-				CHECK_MESSAGE(ValidateIr(ir, &error), error.c_str());
+				CHECK_MESSAGE(ValidateIR(ir, &error), error.c_str());
 			}
 			std::vector<Vec4> values;
 			MaterialSurface surface;
@@ -705,7 +705,7 @@ TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
 		{
 			for (bool optimize : { false, true })
 			{
-				Ir ir;
+				IR ir;
 				std::vector<Diagnostic> diagnostics;
 				REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
 				if (optimize)
@@ -713,7 +713,7 @@ TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
 					Optimize(ir);
 				}
 				std::string error;
-				CHECK_MESSAGE(ValidateIr(ir, &error), error.c_str());
+				CHECK_MESSAGE(ValidateIR(ir, &error), error.c_str());
 				std::vector<Vec4> values;
 				MaterialSurface result;
 				Interpret(ir, FullInputs(), {}, values, &result);
@@ -736,7 +736,7 @@ TEST_CASE("OptimizerFoldsMergesAndRemoves")
 {
 	Fixture f;
 	BuildFullGraph(f);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
 	const u32 before = ir.Count();
@@ -745,15 +745,15 @@ TEST_CASE("OptimizerFoldsMergesAndRemoves")
 	CHECK(stats.m_Merged > 0); // repeated attributes and equal constants
 	CHECK(stats.m_Removed > 0); // the unused Multiply
 	CHECK(ir.Count() < before);
-	CHECK(MatchesGolden("full_baked.opt.ir", DumpIr(ir)));
+	CHECK(MatchesGolden("full_baked.opt.ir", DumpIR(ir)));
 
 	// Editor mode: defaults stay parameters, so their arithmetic is not folded; unused parameter slots go.
-	Ir live;
+	IR live;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, live, diagnostics));
-	CHECK(MatchesGolden("full_parameters.ir", DumpIr(live)));
+	CHECK(MatchesGolden("full_parameters.ir", DumpIR(live)));
 	const OptimizeStats liveStats = Optimize(live);
 	CHECK(liveStats.m_ParametersRemoved > 0); // the unused Multiply's second input
-	CHECK(MatchesGolden("full_parameters.opt.ir", DumpIr(live)));
+	CHECK(MatchesGolden("full_parameters.opt.ir", DumpIR(live)));
 	CHECK(MatchesGolden("full_parameters.hlsl", EmitHlsl(live)));
 }
 
@@ -761,7 +761,7 @@ TEST_CASE("ParameterEditNeedsNoRecompile")
 {
 	Fixture f;
 	BuildFullGraph(f);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
@@ -788,12 +788,12 @@ TEST_CASE("ParameterEditNeedsNoRecompile")
 
 TEST_CASE("ParametersPackByConstantBufferRows")
 {
-	const auto appendParameter = [](Ir& ir, ValueType type, const Vec4& value)
+	const auto appendParameter = [](IR& ir, ValueType type, const Vec4& value)
 	{
 		ir.m_Parameters.push_back(value);
 		AppendInstruction(ir, Op::PARAMETER, type, {}, static_cast<u32>(ir.m_Parameters.size() - 1), {});
 	};
-	Ir ir;
+	IR ir;
 	appendParameter(ir, ValueType::F1, { 1.0f, 0.0f, 0.0f, 0.0f });
 	appendParameter(ir, ValueType::F3, { 2.0f, 3.0f, 4.0f, 0.0f });
 	appendParameter(ir, ValueType::F1, { 5.0f, 0.0f, 0.0f, 0.0f });
@@ -823,7 +823,7 @@ TEST_CASE("ParametersPackByConstantBufferRows")
 	CHECK(middle.w == 0.0f);
 
 	// A value that does not fit in the rest of a row starts the next one; a whole row is read without a swizzle.
-	Ir straddling;
+	IR straddling;
 	appendParameter(straddling, ValueType::F3, {});
 	appendParameter(straddling, ValueType::F2, {});
 	appendParameter(straddling, ValueType::F4, {});
@@ -833,13 +833,13 @@ TEST_CASE("ParametersPackByConstantBufferRows")
 	CHECK(ParameterRowCount(straddlingPlaces) == 3u);
 	CHECK(EmitHlsl(straddling).find("float4 v2 = g_MaterialParams[2];") != std::string::npos);
 
-	CHECK(ParameterRowCount(PlaceParameters(Ir{})) == 1u);
+	CHECK(ParameterRowCount(PlaceParameters(IR{})) == 1u);
 	CHECK(PackParameterBlock({}, {}).size() == PARAMETER_ROW_FLOATS);
 }
 
 TEST_CASE("ParameterPackingUsesThePassedAllocator")
 {
-	Ir ir;
+	IR ir;
 	const ValueType types[] = { ValueType::F1, ValueType::F3, ValueType::F2 };
 	for (const ValueType type : types)
 	{
@@ -887,7 +887,7 @@ TEST_CASE("SourceMappingPointsAtNodes")
 {
 	Fixture f;
 	BuildFullGraph(f);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	for (u32 i = 0; i < ir.Count(); ++i)
@@ -901,7 +901,7 @@ TEST_CASE("MalformedGraphs")
 	{
 		Fixture f; // no output
 		f.AddNode("Value");
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		CHECK(
 			(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
@@ -914,7 +914,7 @@ TEST_CASE("MalformedGraphs")
 		const graph::NodeHandle a = f.AddNode("MaterialOutput");
 		f.Link(surface, 0, a, 0);
 		f.AddNode("MaterialOutput");
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 		CHECK(HasCode(diagnostics, DiagnosticCode::REQUIRED_INPUT_UNLINKED));
@@ -927,7 +927,7 @@ TEST_CASE("MalformedGraphs")
 		f.Link(surface, 0, first, 0);
 		f.Link(surface, 0, second, 0);
 		REQUIRE(f.m_AllSucceeded);
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 		CHECK(HasCode(diagnostics, DiagnosticCode::MULTIPLE_OUTPUTS));
@@ -946,7 +946,7 @@ TEST_CASE("MalformedGraphs")
 			},
 			&n
 		);
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		CHECK(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 		CHECK((
@@ -964,7 +964,7 @@ TEST_CASE("MalformedGraphs")
 			graph::FindSocket(f.m_Graph, add, graph::Direction::INPUT, 0),
 			nullptr
 		);
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		CHECK(
 			(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
@@ -983,7 +983,7 @@ TEST_CASE("MalformedGraphs")
 			graph::FindSocket(f.m_Graph, a, graph::Direction::INPUT, 0),
 			nullptr
 		);
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		CHECK(
 			(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
@@ -992,8 +992,8 @@ TEST_CASE("MalformedGraphs")
 	}
 }
 
-// ValidateIr checks the immediate of every instruction against its operation, and the argument count of every operation.
-TEST_CASE("ValidateIrRejectsBadImmediatesAndArity")
+// ValidateIR checks the immediate of every instruction against its operation, and the argument count of every operation.
+TEST_CASE("ValidateIRRejectsBadImmediatesAndArity")
 {
 	// A valid prefix: a constant uv-sized value (f2) and a float, then one instruction under test.
 	struct Case
@@ -1020,14 +1020,14 @@ TEST_CASE("ValidateIrRejectsBadImmediatesAndArity")
 	};
 	for (const Case& testCase : cases)
 	{
-		Ir ir;
+		IR ir;
 		ir.m_Constants.push_back({ 1.0f, 2.0f, 0.0f, 0.0f });
 		AppendInstruction(ir, Op::CONSTANT, ValueType::F2, {}, 0, {});
 		AppendInstruction(ir, Op::CONSTANT, ValueType::F1, {}, 0, {});
 		const u32 arguments[] = { 0, 1 };
 		EmitArgs(ir, testCase.m_Op, testCase.m_Type, arguments, testCase.m_ArgumentCount, testCase.m_Immediate, {});
 		std::string error;
-		const bool isValid = ValidateIr(ir, &error);
+		const bool isValid = ValidateIR(ir, &error);
 		// The IR also lacks an output, so require the message of the instruction, not only a failure.
 		if (isValid || error.find("instruction %2") == std::string::npos)
 		{
@@ -1037,11 +1037,11 @@ TEST_CASE("ValidateIrRejectsBadImmediatesAndArity")
 	}
 }
 
-TEST_CASE("ValidateIrRejectsSurfaceArithmetic")
+TEST_CASE("ValidateIRRejectsSurfaceArithmetic")
 {
 	for (Op op : { Op::LENGTH, Op::ADD })
 	{
-		Ir ir;
+		IR ir;
 		ir.m_Constants.push_back({});
 		AppendInstruction(ir, Op::CONSTANT, ValueType::SURFACE, {}, 0, {});
 		if (op == Op::ADD)
@@ -1058,7 +1058,7 @@ TEST_CASE("ValidateIrRejectsSurfaceArithmetic")
 		const u32 outputArgument[] = { static_cast<u32>(ir.Count() - 1) };
 		EmitArgs(ir, Op::OUTPUT, ValueType::NONE, outputArgument, 1, 0, {});
 		std::string error;
-		CHECK(!ValidateIr(ir, &error));
+		CHECK(!ValidateIR(ir, &error));
 		CHECK(error.find("instruction %1") != std::string::npos);
 	}
 }
@@ -1104,7 +1104,7 @@ TEST_CASE("PowerAndFresnelStayFiniteOnSingularInputs")
 		const graph::NodeHandle output = f.AddNode("MaterialOutput");
 		f.Link(surface, 0, output, 0);
 		REQUIRE(f.m_AllSucceeded);
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
 		Optimize(ir);
@@ -1124,7 +1124,7 @@ TEST_CASE("PowerAndFresnelStayFiniteOnSingularInputs")
 		const graph::NodeHandle output = f.AddNode("MaterialOutput");
 		f.Link(surface, 0, output, 0);
 		REQUIRE(f.m_AllSucceeded);
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
 		Optimize(ir);
@@ -1154,7 +1154,7 @@ TEST_CASE("BypassedNodePassesThroughMatchingInput")
 
 	// Active: Mix evaluates to B (0.9, 0.1, 0.1).
 	{
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
 		std::vector<Vec4> values;
@@ -1167,7 +1167,7 @@ TEST_CASE("BypassedNodePassesThroughMatchingInput")
 	{
 		std::vector<u8> isBypassed(static_cast<size_t>(mix.m_Index) + 1, 0);
 		isBypassed[mix.m_Index] = 1;
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		REQUIRE(Lower
 		(
@@ -1228,12 +1228,12 @@ TEST_CASE("TextureOpSamplesItsSlot")
 		Fixture f;
 		BuildTextured(f);
 		REQUIRE(f.m_AllSucceeded);
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
 		Optimize(ir);
 		std::string error;
-		CHECK_MESSAGE(ValidateIr(ir, &error), error.c_str());
+		CHECK_MESSAGE(ValidateIR(ir, &error), error.c_str());
 		u32 textures = 0;
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
@@ -1246,7 +1246,7 @@ TEST_CASE("TextureOpSamplesItsSlot")
 		CHECK(textures == 1); // not folded, even with constant uv inputs
 		if (bake)
 		{
-			CHECK(MatchesGolden("texture_baked.opt.ir", DumpIr(ir)));
+			CHECK(MatchesGolden("texture_baked.opt.ir", DumpIR(ir)));
 			CHECK(MatchesGolden(
 				"texture_baked.hlsl",
 				EmitHlsl(ir, { .m_HasSwatchEntry = false, .m_DeclareTextures = true })
@@ -1277,7 +1277,7 @@ TEST_CASE("TextureOpSamplesItsSlot")
 	// HLSL: the call names the slot; declarations only on request, guarded for a host that declares them too.
 	Fixture f;
 	BuildTextured(f);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
@@ -1297,7 +1297,7 @@ TEST_CASE("TextureSlotMustBeTyped")
 	const graph::NodeHandle value = f.AddNode("Value");
 	f.Link(value, 0, tex, 2);
 	REQUIRE(f.m_AllSucceeded);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	CHECK(
 		(!Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
@@ -1308,7 +1308,7 @@ TEST_CASE("TextureSlotMustBeTyped")
 	Fixture clampFixture; // slot 9 clamps to the last slot; the slot never becomes a parameter
 	const graph::NodeHandle t2 = BuildTextured(clampFixture);
 	clampFixture.SetInputDefault(t2, 2, 9.0f);
-	Ir ir2;
+	IR ir2;
 	std::vector<Diagnostic> diags2;
 	REQUIRE(Lower(clampFixture.m_Graph, TestCatalog(), clampFixture.m_Defaults, {}, ir2, diags2));
 	u32 textureCount = 0;
@@ -1333,7 +1333,7 @@ TEST_CASE("TextureSlotMustBeTyped")
 		Fixture badFixture;
 		const graph::NodeHandle t3 = BuildTextured(badFixture);
 		badFixture.SetInputDefault(t3, 2, badSlot);
-		Ir ir3;
+		IR ir3;
 		std::vector<Diagnostic> diags3;
 		CHECK(!Lower(badFixture.m_Graph, TestCatalog(), badFixture.m_Defaults, {}, ir3, diags3));
 		REQUIRE(HasCode(diags3, DiagnosticCode::NON_FINITE_CONSTANT));
@@ -1431,7 +1431,7 @@ TEST_CASE("DxcAndGlslangCompileMaterialGraphWithMatchingInterface")
 	Fixture fixture;
 	BuildFullGraph(fixture);
 	REQUIRE(fixture.m_AllSucceeded);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
@@ -1468,7 +1468,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	}
 	Fixture f;
 	BuildFullGraph(f);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
@@ -1567,7 +1567,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	{
 		Fixture texturedFixture;
 		BuildTextured(texturedFixture);
-		Ir tir;
+		IR tir;
 		std::vector<Diagnostic> tdiags;
 		REQUIRE(Lower(texturedFixture.m_Graph, TestCatalog(), texturedFixture.m_Defaults, {}, tir, tdiags));
 		Optimize(tir);
@@ -1803,7 +1803,7 @@ namespace
 			Fixture* graphs[2] = { &original, &imported };
 			for (u32 i = 0; i < 2; ++i)
 			{
-				Ir ir;
+				IR ir;
 				std::vector<Diagnostic> diagnostics;
 				REQUIRE(Lower
 				(
@@ -1858,7 +1858,7 @@ TEST_CASE("MaterialXRoundTripRemainingMathNodes")
 	f.Link(surface, 0, output, 0);
 	REQUIRE(f.m_AllSucceeded);
 
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
@@ -1928,7 +1928,7 @@ TEST_CASE("MathNodesAreSpelledInHlsl")
 	Fixture f;
 	BuildMathGraph(f);
 	REQUIRE(f.m_AllSucceeded);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
@@ -1960,7 +1960,7 @@ TEST_CASE("MaterialXRoundTripNewMathNodes")
 	BuildMathGraph(f);
 	REQUIRE(f.m_AllSucceeded);
 
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
@@ -2006,12 +2006,12 @@ TEST_CASE("CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem")
 			.m_Options = {},
 		});
 	}
-	Ir referenceIr;
+	IR referenceIR;
 	std::vector<Diagnostic> referenceDiagnostics;
-	REQUIRE(Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIr, referenceDiagnostics));
-	Optimize(referenceIr);
-	const std::string referenceHlsl = EmitHlsl(referenceIr);
-	const std::string referenceDump = DumpIr(referenceIr);
+	REQUIRE(Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIR, referenceDiagnostics));
+	Optimize(referenceIR);
+	const std::string referenceHlsl = EmitHlsl(referenceIR);
+	const std::string referenceDump = DumpIR(referenceIR);
 
 	for (const u32 workers : WORKER_COUNTS)
 	{
@@ -2025,7 +2025,7 @@ TEST_CASE("CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem")
 		{
 			CHECK(result.m_IsOk);
 			CHECK(result.m_Hlsl == referenceHlsl);
-			CHECK(DumpIr(result.m_Ir) == referenceDump);
+			CHECK(DumpIR(result.m_IR) == referenceDump);
 		}
 	}
 }
@@ -2049,11 +2049,11 @@ TEST_CASE("CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem")
 			.m_Options = {},
 		});
 	}
-	Ir referenceIr;
+	IR referenceIR;
 	std::vector<Diagnostic> referenceDiagnostics;
-	REQUIRE(Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIr, referenceDiagnostics));
-	Optimize(referenceIr);
-	const std::string referenceHlsl = EmitHlsl(referenceIr);
+	REQUIRE(Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIR, referenceDiagnostics));
+	Optimize(referenceIR);
+	const std::string referenceHlsl = EmitHlsl(referenceIR);
 
 	for (const u32 workers : WORKER_COUNTS)
 	{
@@ -2114,7 +2114,7 @@ TEST_CASE("InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem")
 	constexpr u32 WORKER_COUNTS[] = { 0, 1, 8 };
 	Fixture fixture;
 	BuildFullGraph(fixture);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
@@ -2168,7 +2168,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 	}
 	Fixture f;
 	BuildFullGraph(f);
-	Ir ir;
+	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);

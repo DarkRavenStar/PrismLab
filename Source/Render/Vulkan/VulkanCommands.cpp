@@ -1474,9 +1474,15 @@ namespace render
 			vk.m_PassAttachmentCount = 0;
 			const auto toLoad = [](LoadOp op)
 			{
-				return op == LoadOp::LOAD
-					? VK_ATTACHMENT_LOAD_OP_LOAD
-					: (op == LoadOp::CLEAR ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+				switch (op)
+				{
+				case LoadOp::LOAD:
+					return VK_ATTACHMENT_LOAD_OP_LOAD;
+				case LoadOp::CLEAR:
+					return VK_ATTACHMENT_LOAD_OP_CLEAR;
+				default:
+					return VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+				}
 			};
 			const auto toStore = [](StoreOp op)
 			{

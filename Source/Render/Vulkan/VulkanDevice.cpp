@@ -12,11 +12,11 @@
 #include "SDL3/SDL.h"
 
 #include "../FrameDataRing.h"
-#include "../PendingSlots.h"
 #include "VulkanMemory.h"
 #include "offsetAllocator.hpp"
 
 #include "Core/Log.h"
+#include "Core/PendingSlots.h"
 #include "Platform/FileWrite.h"
 
 namespace render
@@ -1389,10 +1389,10 @@ namespace render
 			// Compressed texture formats (sampled 2D, linear filtering): the whole probe, ChooseTextureFormat reads only these flags.
 			constexpr VkFormatFeatureFlags SAMPLED_FEATURES =
 				VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-			capabilities.m_SupportsBc7 = SupportsFormat(chosen, VK_FORMAT_BC7_UNORM_BLOCK, SAMPLED_FEATURES) &&
+			capabilities.m_SupportsBC7 = SupportsFormat(chosen, VK_FORMAT_BC7_UNORM_BLOCK, SAMPLED_FEATURES) &&
 				SupportsFormat(chosen, VK_FORMAT_BC7_SRGB_BLOCK, SAMPLED_FEATURES);
-			capabilities.m_SupportsBc5 = SupportsFormat(chosen, VK_FORMAT_BC5_UNORM_BLOCK, SAMPLED_FEATURES);
-			capabilities.m_SupportsBc4 = SupportsFormat(chosen, VK_FORMAT_BC4_UNORM_BLOCK, SAMPLED_FEATURES);
+			capabilities.m_SupportsBC5 = SupportsFormat(chosen, VK_FORMAT_BC5_UNORM_BLOCK, SAMPLED_FEATURES);
+			capabilities.m_SupportsBC4 = SupportsFormat(chosen, VK_FORMAT_BC4_UNORM_BLOCK, SAMPLED_FEATURES);
 			capabilities.m_SupportsAstc4x4 = SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_UNORM_BLOCK, SAMPLED_FEATURES) &&
 				SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_SRGB_BLOCK, SAMPLED_FEATURES);
 			return true;
@@ -1918,7 +1918,7 @@ namespace render
 				texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL;
 			if (!texture.m_IsAliased && isReadAtRest)
 			{
-				AddPendingSlot(vk.m_PendingLayoutTextureSlots, slot);
+				core::AddPendingSlot(vk.m_PendingLayoutTextureSlots, slot);
 			}
 		}
 
@@ -1996,7 +1996,7 @@ namespace render
 			item.m_Views[0] = texture.m_View;
 			item.m_Views[1] = texture.m_AttachmentView != texture.m_View ? texture.m_AttachmentView : VK_NULL_HANDLE;
 			DestroyOrDefer(vk, item);
-			RemovePendingSlot(vk.m_PendingLayoutTextureSlots, handle.m_Index);
+			core::RemovePendingSlot(vk.m_PendingLayoutTextureSlots, handle.m_Index);
 			texture = VulkanTexture{};
 		}
 

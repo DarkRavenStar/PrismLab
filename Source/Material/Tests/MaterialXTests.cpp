@@ -186,7 +186,7 @@ namespace
 		graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules() });
 		SocketDefaults defaults;
 		bool isOk = BuildGraph(description, Catalog(), g, defaults) == graph::Error::NONE;
-		Ir ir;
+		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		isOk = isOk && Lower(g, Catalog(), defaults, { .m_BakeDefaults = true }, ir, diagnostics);
 		if (isOk)

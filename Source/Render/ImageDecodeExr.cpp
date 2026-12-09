@@ -8,6 +8,8 @@
 
 #include "ImageDecode.h"
 
+#include "Core/Log.h"
+
 #define TINYEXR_USE_MINIZ 1
 #define TINYEXR_USE_THREAD 0
 #define TINYEXR_IMPLEMENTATION
@@ -66,15 +68,14 @@ namespace render
 		FreeEXRHeader(&header);
 		if (error != nullptr)
 		{
-			std::fprintf(stderr, "render: EXR header not read: %s\n", error);
+			CORE_LOG_ERROR("render: EXR header not read: %s", error);
 			FreeEXRErrorMessage(error);
 			const i32 compression = FindExrCompression(data, size);
 			if (compression > TINYEXR_COMPRESSIONTYPE_PIZ)
 			{
-				std::fprintf(
-					stderr,
+				CORE_LOG_ERROR(
 					"render: the file is %s compressed; the vendored tinyexr reads NONE, RLE, ZIPS, ZIP and PIZ "
-					"(Source/Render/Environments/convert_exr.py re-saves a file losslessly)\n",
+					"(Source/Render/Environments/convert_exr.py re-saves a file losslessly)",
 					ExrCompressionName(compression)
 				);
 			}
@@ -94,14 +95,14 @@ namespace render
 		// tinyexr limits each side only and allocates from the header's size.
 		if (!IsExrWithinPixelLimit(data, size))
 		{
-			std::fprintf(stderr, "render: EXR refused: no readable header, or more pixels than a decode accepts\n");
+			CORE_LOG_ERROR("render: EXR refused: no readable header, or more pixels than a decode accepts");
 			return false;
 		}
 		if (LoadEXRFromMemory(&rgba, &w, &h, data, static_cast<size_t>(size), &error) != TINYEXR_SUCCESS)
 		{
 			if (error != nullptr)
 			{
-				std::fprintf(stderr, "render: EXR decode failed: %s\n", error);
+				CORE_LOG_ERROR("render: EXR decode failed: %s", error);
 				FreeEXRErrorMessage(error);
 			}
 			return false;

@@ -5,9 +5,9 @@
 
 #include "doctest/doctest.h"
 
-#include "Render/PendingSlots.h"
+#include "Core/PendingSlots.h"
 
-using namespace render;
+using namespace core;
 
 namespace
 {

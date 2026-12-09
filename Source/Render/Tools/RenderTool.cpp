@@ -130,9 +130,9 @@ namespace
 		f32 m_Exposure = 1.0f; // --exposure
 		f32 m_DistanceScale = 1.0f; // --distance-scale: below 1 moves the camera closer than the fit to the whole model
 		// --ibl-bench: bake the environment serially and on the job system, compare the bytes
-		bool m_IsIblBenchmark = false;
+		bool m_IsIBLBenchmark = false;
 		std::string m_EnvironmentSearchDirectory; // where "studio" is looked for first ("" = the current directory)
-		u32 m_IblSize = 0; // --ibl-size: edge of the specular cube's mip 0 (0 = the showcase default, 256)
+		u32 m_IBLSize = 0; // --ibl-size: edge of the specular cube's mip 0 (0 = the showcase default, 256)
 		// --turntable: write one orbit of frames here instead of one screenshot
 		const char* m_TurntableDirectory = nullptr;
 		// --material-variants: tint variants of the stress scene's materials (0 = the scene's default)
@@ -290,11 +290,11 @@ namespace
 			}
 			else if (arg == "--ibl-bench")
 			{
-				options.m_IsIblBenchmark = true;
+				options.m_IsIBLBenchmark = true;
 			}
 			else if (arg == "--ibl-size" && hasValue)
 			{
-				options.m_IblSize = static_cast<u32>(std::atoi(argv[++i]));
+				options.m_IBLSize = static_cast<u32>(std::atoi(argv[++i]));
 			}
 			else if (arg == "--viewer-lights-golden" && hasValue)
 			{
@@ -597,7 +597,12 @@ namespace
 			const u32 tier = 1u << bit;
 			const bool isProbed = (caps.m_ProbedTiers & tier) != 0;
 			const bool isOn = (caps.m_Tiers & tier) != 0;
-			std::printf("  %-15s %s\n", GetTierName(tier), isOn ? "on" : (isProbed ? "fallback" : "absent"));
+			const char* state = isProbed ? "fallback" : "absent";
+			if (isOn)
+			{
+				state = "on";
+			}
+			std::printf("  %-15s %s\n", GetTierName(tier), state);
 		}
 	}
 
@@ -762,7 +767,7 @@ namespace
 	constexpr u32 VIEWER_GOLDEN_SIZE = 256;
 	constexpr u32 VIEWER_GRID_COLUMNS = 7;
 	constexpr u32 VIEWER_GRID_ROWS = 5;
-	const IblDesc VIEWER_IBL =
+	const IBLDesc VIEWER_IBL =
 	{ .m_SpecularSize = 128,
 								 .m_SpecularMipCount = 6,
 								 .m_SpecularSampleCount = 96,
@@ -808,7 +813,7 @@ namespace
 		return LoadEnvironmentCube(path.c_str(), 0.0f, imageCubeSize, cube, isSmooth);
 	}
 
-	// The environment as lighting data. `isShowcase` bakes the larger IBL (MakeShowcaseIblDesc, `iblSize` overrides its edge) from a
+	// The environment as lighting data. `isShowcase` bakes the larger IBL (MakeShowcaseIBLDesc, `iblSize` overrides its edge) from a
 	// larger source cube; the golden runs keep VIEWER_IBL and their small cube so their stored pictures stay comparable. Prints what it
 	// built and how long the bake took on `jobSystem`.
 	bool BuildEnvironment(
@@ -818,7 +823,7 @@ namespace
 		u32 iblSize,
 		u32 backgroundSize,
 		jobs::JobSystem& jobSystem,
-		BakedIbl& ibl
+		BakedIBL& ibl
 	)
 	{
 		EnvironmentCube cube;
@@ -834,7 +839,7 @@ namespace
 		{
 			return false;
 		}
-		IblDesc desc = isShowcase ? MakeShowcaseIblDesc() : VIEWER_IBL;
+		IBLDesc desc = isShowcase ? MakeShowcaseIBLDesc() : VIEWER_IBL;
 		if (isShowcase && iblSize != 0)
 		{
 			desc.m_SpecularSize = iblSize;
@@ -845,7 +850,7 @@ namespace
 			}
 		}
 		const auto start = std::chrono::steady_clock::now();
-		BuildIbl(cube, desc, ibl, &jobSystem);
+		BuildIBL(cube, desc, ibl, &jobSystem);
 		if (isShowcase && backgroundSize != 0)
 		{
 			EnvironmentCube backdrop;
@@ -1116,14 +1121,14 @@ namespace
 		const bool isStoredGolden = options.m_ViewerGoldenPath != nullptr ||
 			options.m_ViewerLightsGoldenPath != nullptr || options.m_ViewerAlphaGoldenPath != nullptr ||
 			options.m_ViewerCoatGoldenPath != nullptr || options.m_ViewerNormalGoldenPath != nullptr;
-		BakedIbl ibl;
+		BakedIBL ibl;
 		const bool ready =
 			BuildEnvironment
 			(
 				environment,
 				options.m_EnvironmentSearchDirectory.empty() ? nullptr : options.m_EnvironmentSearchDirectory.c_str(),
 				!isStoredGolden,
-				options.m_IblSize,
+				options.m_IBLSize,
 				options.m_BackgroundSize,
 				jobSystem,
 				ibl
@@ -1150,11 +1155,23 @@ namespace
 		{
 			ApplyLightOption(viewer, options.m_Light, model.m_BoundingSphere, options.m_SunScale);
 		}
-		const bool ok = ready && ViewerSetShadowSettings(viewer, shadow) &&
-			(benchmark != nullptr ? RenderViewerBenchFrames(options, viewer, view, rgba, *benchmark)
-				 : options.m_TurntableDirectory != nullptr ? RenderViewerTurntable(options, viewer, view, rgba)
-														   : ViewerRender(viewer, view, &rgba)) &&
-			IsDeviceRunClean(device);
+		bool ok = ready && ViewerSetShadowSettings(viewer, shadow);
+		if (ok)
+		{
+			if (benchmark != nullptr)
+			{
+				ok = RenderViewerBenchFrames(options, viewer, view, rgba, *benchmark);
+			}
+			else if (options.m_TurntableDirectory != nullptr)
+			{
+				ok = RenderViewerTurntable(options, viewer, view, rgba);
+			}
+			else
+			{
+				ok = ViewerRender(viewer, view, &rgba);
+			}
+			ok = ok && IsDeviceRunClean(device);
+		}
 		backend = GetBackendName(device);
 		if (benchmark != nullptr)
 		{
@@ -1243,15 +1260,15 @@ namespace
 
 	constexpr u32 IBL_BENCH_WORKERS = 7; // job system threads of --ibl-bench, besides the calling thread
 
-	bool IsSameBake(const BakedIbl& a, const BakedIbl& b)
+	bool IsSameBake(const BakedIBL& a, const BakedIBL& b)
 	{
 		return a.m_PrefilteredSpecular == b.m_PrefilteredSpecular && a.m_BrdfLut == b.m_BrdfLut &&
 			std::memcmp(a.m_ShIrradiance, b.m_ShIrradiance, sizeof a.m_ShIrradiance) == 0;
 	}
 
-	// Bakes the environment of --env with the default and the showcase IblDesc, on one thread and on the job system: prints both
+	// Bakes the environment of --env with the default and the showcase IBLDesc, on one thread and on the job system: prints both
 	// times and fails when the two results differ in a byte (the bake is meant to be the same for any thread count).
-	int RunIblBench(const FormatOptions& options)
+	int RunIBLBench(const FormatOptions& options)
 	{
 		EnvironmentCube cube;
 		std::string described;
@@ -1269,16 +1286,16 @@ namespace
 			"\n"
 		);
 		bool isSame = true;
-		const IblDesc descs[] = { IblDesc{}, VIEWER_IBL, MakeShowcaseIblDesc() };
+		const IBLDesc descs[] = { IBLDesc{}, VIEWER_IBL, MakeShowcaseIBLDesc() };
 		const char* const names[] = { "default", "golden ", "showcase" };
 		for (u32 i = 0; i < 3; ++i)
 		{
-			BakedIbl serial;
-			BakedIbl parallel;
+			BakedIBL serial;
+			BakedIBL parallel;
 			const auto serialStart = std::chrono::steady_clock::now();
-			BuildIbl(cube, descs[i], serial, nullptr);
+			BuildIBL(cube, descs[i], serial, nullptr);
 			const auto serialEnd = std::chrono::steady_clock::now();
-			BuildIbl(cube, descs[i], parallel, &jobSystem);
+			BuildIBL(cube, descs[i], parallel, &jobSystem);
 			const auto parallelEnd = std::chrono::steady_clock::now();
 			const f64 serialMs = std::chrono::duration<f64, std::milli>(serialEnd - serialStart).count();
 			const f64 parallelMs = std::chrono::duration<f64, std::milli>(parallelEnd - serialEnd).count();
@@ -1804,13 +1821,13 @@ namespace
 		{
 			char defaultDir[512];
 			DefaultShaderDirectory(defaultDir, sizeof defaultDir);
-			BakedIbl ibl;
+			BakedIBL ibl;
 			if (!BuildEnvironment
 				(
 					options.m_Environment,
 					nullptr,
 					true,
-					options.m_IblSize,
+					options.m_IBLSize,
 					options.m_BackgroundSize,
 					jobSystem,
 					ibl
@@ -2078,9 +2095,9 @@ int RunTool(int argc, char** argv)
 	{
 		return RunViewerStudioGolden(options);
 	}
-	if (options.m_IsIblBenchmark)
+	if (options.m_IsIBLBenchmark)
 	{
-		return RunIblBench(options);
+		return RunIBLBench(options);
 	}
 	if (options.m_ViewerModel != nullptr)
 	{

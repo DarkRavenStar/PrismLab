@@ -44,7 +44,7 @@ namespace render
 
 		// Makes `handle` a buffer of at least `bytes` (grown by half, BufferGrowth.h); the culler keeps no capacity of its own, so
 		// the current size comes from the buffer record.
-		BufferGrowth EnsureBuffer(Device& device, BufferHandle& handle, u64 bytes, u32 usage, const char* name)
+		core::BufferGrowth EnsureBuffer(Device& device, BufferHandle& handle, u64 bytes, u32 usage, const char* name)
 		{
 			const BufferResource* current = core::FindHandlePoolItem(device.m_Buffers, handle);
 			u32 capacity = current != nullptr ? current->m_Size : 0;
@@ -79,7 +79,7 @@ namespace render
 			char name[48];
 			std::snprintf(name, sizeof name, "CullState%s", suffix);
 			// The state is also the count buffer of the indirect-count draw.
-			const BufferGrowth state = EnsureBuffer
+			const core::BufferGrowth state = EnsureBuffer
 			(
 				device,
 				outputs.m_State,
@@ -88,7 +88,7 @@ namespace render
 				name
 			);
 			std::snprintf(name, sizeof name, "CullVisible%s", suffix);
-			const BufferGrowth visible = EnsureBuffer
+			const core::BufferGrowth visible = EnsureBuffer
 			(
 				device,
 				outputs.m_VisibleRows,
@@ -97,7 +97,7 @@ namespace render
 				name
 			);
 			std::snprintf(name, sizeof name, "CullArgs%s", suffix);
-			const BufferGrowth arguments = EnsureBuffer
+			const core::BufferGrowth arguments = EnsureBuffer
 			(
 				device,
 				outputs.m_DrawArguments,
@@ -105,8 +105,8 @@ namespace render
 				BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT,
 				name
 			);
-			return state != BufferGrowth::FAILED && visible != BufferGrowth::FAILED &&
-				arguments != BufferGrowth::FAILED;
+			return state != core::BufferGrowth::FAILED && visible != core::BufferGrowth::FAILED &&
+				arguments != core::BufferGrowth::FAILED;
 		}
 
 		void DestroyOutputs(Device& device, GpuCullOutputs& outputs)
@@ -345,7 +345,7 @@ namespace render
 			return false;
 		}
 		// In u64: the byte size of the rows can pass 4 GiB, which wrapped in u32 while the uploads below used full offsets.
-		const BufferGrowth growth = EnsureBuffer
+		const core::BufferGrowth growth = EnsureBuffer
 		(
 			device,
 			culler.m_CullRecords,
@@ -353,11 +353,11 @@ namespace render
 			BUFFER_USAGE_COMPUTE_READ,
 			"CullRecords"
 		);
-		if (growth == BufferGrowth::FAILED)
+		if (growth == core::BufferGrowth::FAILED)
 		{
 			return false;
 		}
-		const bool recreated = growth == BufferGrowth::RECREATED;
+		const bool recreated = growth == core::BufferGrowth::RECREATED;
 		culler.m_RowCount = rows;
 		std::vector<RowRange> full;
 		const std::vector<RowRange>* rangesToUpload = &ranges;
@@ -392,7 +392,7 @@ namespace render
 			culler.m_MeshSlotCount = static_cast<u32>(culler.m_MeshStaging.size());
 			const u64 meshBytes = static_cast<u64>(culler.m_MeshSlotCount) * sizeof(MeshRecordGpu);
 			if (EnsureBuffer(device, culler.m_MeshRecords, meshBytes, BUFFER_USAGE_COMPUTE_READ, "CullMeshes") ==
-				BufferGrowth::FAILED)
+				core::BufferGrowth::FAILED)
 			{
 				return false;
 			}
@@ -424,7 +424,7 @@ namespace render
 				bucketPositionBytes,
 				BUFFER_USAGE_COMPUTE_WRITE,
 				"CullBucketPositions"
-			) == BufferGrowth::FAILED)
+			) == core::BufferGrowth::FAILED)
 		{
 			return false;
 		}
@@ -435,13 +435,13 @@ namespace render
 				return false;
 			}
 			const u64 historyBytes = static_cast<u64>(std::max(rows, 1u)) * 4;
-			const BufferGrowth historyGrowth =
+			const core::BufferGrowth historyGrowth =
 				EnsureBuffer(device, culler.m_History, historyBytes, BUFFER_USAGE_COMPUTE_WRITE, "CullHistory");
-			if (historyGrowth == BufferGrowth::FAILED)
+			if (historyGrowth == core::BufferGrowth::FAILED)
 			{
 				return false;
 			}
-			if (historyGrowth == BufferGrowth::RECREATED && !ZeroNewHistory(culler))
+			if (historyGrowth == core::BufferGrowth::RECREATED && !ZeroNewHistory(culler))
 			{
 				return false;
 			}
@@ -450,7 +450,7 @@ namespace render
 		{
 			// The kernels bind the history in every mode: a small zeroed one when occlusion was never asked for.
 			if (EnsureBuffer(device, culler.m_History, MIN_BUFFER_BYTES, BUFFER_USAGE_COMPUTE_WRITE, "CullHistory") ==
-					BufferGrowth::FAILED ||
+					core::BufferGrowth::FAILED ||
 				!ZeroNewHistory(culler))
 			{
 				return false;

@@ -57,9 +57,12 @@ namespace render
 				for (u32 c = 0; c < 3; ++c)
 				{
 					const f64 value = static_cast<f64>(image.m_Rgba[texel * 4 + c]) / 255.0;
-					sum[c] += image.m_IsSrgb
-						? (value <= SRGB_LINEAR_SEGMENT_END ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4))
-						: value;
+					f64 linear = value;
+					if (image.m_IsSrgb)
+					{
+						linear = value <= SRGB_LINEAR_SEGMENT_END ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+					}
+					sum[c] += linear;
 				}
 			}
 			for (u32 c = 0; c < 3; ++c)
