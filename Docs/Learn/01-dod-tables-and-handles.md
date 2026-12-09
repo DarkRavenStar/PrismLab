@@ -59,9 +59,9 @@ The type parameter makes `Handle<MeshRecord>` and `Handle<MaterialRecord>` diffe
 
 - [`Handle`](../../Source/Core/HandlePool.h#L19) is two `u32`: index and generation.
 - [`HandlePool`](../../Source/Core/HandlePool.h#L36) is the rows (`m_Items`) plus a `SlotTable` (`m_Slots`): one `{ m_Generation, m_NextFreeOrState }` row per slot, where the second word holds the next free slot or the slot's state, and the head of the free list.
-- [`AllocateHandle`](../../Source/Core/HandlePool.h#L120) pops the free-list head and returns `{ index, generation }`.
-- [`IsHandleValid`](../../Source/Core/HandlePool.h#L132) is the whole stale check: index below capacity, slot in use, generation equal.
-- [`FreeHandle`](../../Source/Core/HandlePool.h#L139) bumps the generation (skipping 0 on wrap-around) and pushes the slot on the free list.
+- [`AllocateHandle`](../../Source/Core/HandlePool.h#L134) pops the free-list head and returns `{ index, generation }`.
+- [`IsHandleValid`](../../Source/Core/HandlePool.h#L148) is the whole stale check: index below capacity, slot in use, generation equal.
+- [`FreeHandle`](../../Source/Core/HandlePool.h#L155) bumps the generation (skipping 0 on wrap-around) and pushes the slot on the free list.
 
 Out of memory is a value, not an exception: `CreateHandlePool` returns an empty pool that behaves as full, and `AllocateHandle` returns a null handle when there is no free slot.
 [`Pool`](../../Source/Core/Study/Pool.h#L19) is the same without generations, for rows nobody names from outside.
@@ -70,10 +70,10 @@ Out of memory is a value, not an exception: `CreateHandlePool` returns an empty 
 
 A table is a pool plus the columns that go with it.
 Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/RenderTables.h#L76)).
-The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L173) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
+The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L196) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
-- [`AddInstance`](../../Source/Render/RenderTables.cpp#L281) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
-- [`CullInstances`](../../Source/Render/Cull.cpp#L56) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
+- [`AddInstance`](../../Source/Render/RenderTables.cpp#L325) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
+- [`CullInstances`](../../Source/Render/Cull.cpp#L64) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
   No object is ever assembled.
 
 An instance is a plain **row index** rather than a handle: rows stay put until `RemoveInstance`, and the column loop wants the cheapest possible name.
@@ -87,7 +87,7 @@ Links and sockets are connected by indices stored in columns (`m_FirstSocket`, `
 [`Graph`](../../Source/Graph/Graph.h#L113) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
 
 One more state exists for undo: a **retired** row.
-[`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L70) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L91) can bring the same handle back.
+[`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L82) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L106) can bring the same handle back.
 That is how undo restores a deleted node with its old identity (see [the undo guide](06-undo-tree.md)).
 
 ## Try it

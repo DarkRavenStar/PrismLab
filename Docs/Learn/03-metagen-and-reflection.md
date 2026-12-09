@@ -78,14 +78,14 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The generator
 
-- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L1454) runs per file and has no preprocessor and no AST.
-  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L1473) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
+- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L1788) runs per file and has no preprocessor and no AST.
+  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L1808) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
   Only tagged declarations are parsed; templates, base classes and nested tagged types are rejected with a file each in `Tools/Metagen/Tests/Malformed`.
-- [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L190) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L218) write one `FieldInfo` row per field and one `TypeInfo` per struct.
+- [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L217) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L247) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
-- [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L126) writes the compile-time check of comment tags.
-- [`EmitHlslLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L148) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
-  [`InstanceGpu`](../../Source/Render/RenderTables.h#L232) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
+- [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L137) writes the compile-time check of comment tags.
+- [`EmitHlslLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L165) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
+  [`InstanceGpu`](../../Source/Render/RenderTables.h#L267) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 
 ### The build
 
@@ -97,10 +97,10 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 
 - [`FieldInfo`](../../Source/Reflect/Registry.h#L76) and [`TypeInfo`](../../Source/Reflect/Registry.h#L99) are plain structs of data.
 - [`Registry`](../../Source/Reflect/Registry.h#L168) is owned by the application and passed down; there is no global registry.
-- [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L179) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
-- [`FindType`](../../Source/Reflect/Registry.h#L181) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L309) by C++ type.
-- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L485), a function with no ImGui call, so it is tested without a window.
-- JSON writing and reading walk the same fields ([Json.h](../../Source/Reflect/Json.h#L54)); the binary format is a table walk too, not per-type generated code.
+- [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L193) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
+- [`FindType`](../../Source/Reflect/Registry.h#L195) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L346) by C++ type.
+- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L562), a function with no ImGui call, so it is tested without a window.
+- JSON writing and reading walk the same fields ([Json.h](../../Source/Reflect/Json.h#L66)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it
 

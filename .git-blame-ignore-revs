@@ -7,3 +7,5 @@
 2e9f9901eda11a6569cef3035d01136e6def1e97
 # Format all C++ sources after the move to PascalCase folders
 0b02bc02dd92cc2d1c166cc3d42d95594ca36048
+# Format all C++ and HLSL files for a 100-column limit
+11af9a6830a72398e61fa0222c0fc12cd75c8c45
