@@ -186,6 +186,11 @@ namespace codeformat
 		bool m_BraceOwnLine = false;
 		bool m_ExpandInitializer = false;
 		bool m_BlankBetweenBlocks = false;
+		bool m_BlankAfterFileHeader = false; // a blank line between the file's header comment and `#pragma once`
+		bool m_BlankBetweenMetaProperties = false; // a blank line between two META_PROPERTY(...) + member pairs
+		bool m_BlankBetweenDeclarations = false; // a blank line between adjacent function declarations (headers only)
+		bool m_BlankBeforeFinalReturn = false; // a blank line above the return that ends a multi-statement block
+		bool m_IsHeaderFile = false; // the text is a header (.h, .hpp, .hlsli, ...): set by the caller from the file name
 		bool m_MoveAnonymousNamespace = false;
 		// Parsed now so the configuration is forward-compatible with the later layout passes.
 		bool m_RequiresBraceOwnLine = false;
@@ -404,6 +409,44 @@ namespace codeformat
 
 	// R10: an over-long trailing comment moves above its statement (see LayoutPasses.cpp).
 	void TrailingCommentAbovePass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		const FormatOptions& options
+	);
+
+	// Blank-line passes (see BlankLinePasses.cpp).
+	void BlankAfterFileHeaderPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		const FormatOptions& options
+	);
+	void BlankBetweenMetaPropertiesPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		const FormatOptions& options
+	);
+	void BlankBetweenDeclarationsPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		const FormatOptions& options
+	);
+	void BlankBeforeFinalReturnPass
 	(
 		const SourceText& source,
 		const TokenTable& tokens,

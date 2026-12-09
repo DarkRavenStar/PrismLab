@@ -79,7 +79,8 @@ REQUIRABLE = ("gpu", "dxc", "extension")
 GPU_RESOURCE_LOCK = "gpu"  # the ctest RESOURCE_LOCK every GPU test carries
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
-FORMAT_DIRS = ("Source", "Tests", "Tools/Metagen", "Tools/CodeFormat/Formatter/Src", "Docs/Style")
+FORMAT_DIRS = ("Source", "Tests", "Tools/Metagen", "Tools/CodeFormat/Common", "Tools/CodeFormat/Formatter/Src",
+               "Tools/CodeFormat/Formatter/Tests", "Tools/CodeFormat/Formatter/Bench", "Docs/Style")
 FORMAT_SUFFIXES = (".h", ".cpp", ".inl", ".hlsl", ".hlsli")
 FORMAT_SKIPPED_FOLDERS = ("ThirdParty", "thirdparty", "build", "node_modules", "Golden", "Malformed")  # vendored code, build output and test data (formatter goldens, deliberately malformed inputs)
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)

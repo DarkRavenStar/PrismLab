@@ -54,7 +54,7 @@ Read: [Tools/Metagen/README.md](../Tools/Metagen/README.md) (tags, every option,
 
 ## codeformat: the formatter
 
-A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped lists of five or more arguments, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
+A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped call and declaration lists, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
 Its settings are the YAML file `.codeformat` at the repository root, a copy of `Tools/Style/.codeformat` ([Tools/Style/README.md](../Tools/Style/README.md) lists what each key does).
 The pipeline is always `clang-format`, then `codeformat`; `--clang-format` runs both in one call.
 

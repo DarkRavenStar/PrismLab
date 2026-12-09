@@ -14,7 +14,7 @@ void Run()
     // a comment line alone stays where it is, even when it is much longer than the limit allows
     const int total = Add(first, second); /* block comments stay */ // and this one is long enough to count
     const std::vector<int> items =
-        { 1, 2 };  // a braced list is not joined by this pass, so it stays
+        { 1, 2 };  // a plain braced list is joined like any statement
     Call(first,  // an inner comment keeps the statement as it is, however long it becomes
          second);
 }

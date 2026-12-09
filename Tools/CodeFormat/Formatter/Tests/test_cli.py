@@ -422,4 +422,24 @@ with tempfile.TemporaryDirectory() as tmp:
     server.stdin.close()
     server.wait(timeout=10)
     Expect("--server returns an excluded file unchanged", answers[0] == (b"0", src) and answers[1][0] == b"1")
+
+# The blank-line keys of the standard: switched on from .codeformat; blank-between-declarations only touches headers.
+BLANK_KEYS = "BlankAfterFileHeader: true\nBlankBetweenMetaProperties: true\nBlankBetweenDeclarations: true\nBlankBeforeFinalReturn: true\n"
+blank_src = (b"// File.h\n#pragma once\nvoid A();\nvoid B();\nstruct S\n{\n    META_PROPERTY(skip)\n    int m_A;\n"
+             b"    META_PROPERTY(skip)\n    int m_B;\n};\nint F(int x)\n{\n    x += 1;\n    return x;\n}\n")
+with tempfile.TemporaryDirectory() as folder:
+    root = pathlib.Path(folder)
+    (root / ".codeformat").write_text("Version: 1\n" + BLANK_KEYS, encoding="utf-8")
+    header = root / "File.h"
+    source = root / "File.cpp"
+    header.write_bytes(blank_src)
+    source.write_bytes(blank_src)
+    formatted_header = subprocess.run([CODEFORMAT, str(header)], capture_output=True, cwd=folder).stdout
+    formatted_source = subprocess.run([CODEFORMAT, str(source)], capture_output=True, cwd=folder).stdout
+    Expect("blank keys: a blank line follows the header comment", b"// File.h\n\n#pragma once" in formatted_header)
+    Expect("blank keys: two declarations in a header are separated", b"void A();\n\nvoid B();" in formatted_header)
+    Expect("blank keys: two declarations in a source file stay together", b"void A();\nvoid B();" in formatted_source)
+    Expect("blank keys: reflected members and the final return are separated", b"int m_A;\n\n    META_PROPERTY(skip)\n    int m_B;" in formatted_header and b"x += 1;\n\n    return x;" in formatted_header)
+    twice = subprocess.run([CODEFORMAT, "--stdin", "--assume-filename=" + str(header)], input=formatted_header, capture_output=True, cwd=folder).stdout
+    Expect("blank keys: a second run changes nothing", twice == formatted_header)
 sys.exit(1 if failures else 0)

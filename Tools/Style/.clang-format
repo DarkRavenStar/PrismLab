@@ -11,7 +11,7 @@ UseTab: ForContinuationAndIndentation
 IndentWidth: 4
 TabWidth: 4
 ContinuationIndentWidth: 4
-ColumnLimit: 120
+ColumnLimit: 100
 # LF in the repository and in the working tree (.gitattributes agrees).
 LineEnding: LF
 InsertNewlineAtEOF: true
@@ -45,7 +45,7 @@ InsertBraces: true
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 AllowShortBlocksOnASingleLine: Never
-AllowShortCaseLabelsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: true
 AllowShortEnumsOnASingleLine: false
 AllowShortLambdasOnASingleLine: None
 # Only an empty body shares its line: `{}`. A non-empty function body is never on one line.
@@ -66,7 +66,9 @@ EmptyLineAfterAccessModifier: Never
 PointerAlignment: Left
 ReferenceAlignment: Pointer
 DerivePointerAlignment: false
-QualifierAlignment: Leave
+# Qualifier order: `friend inline static constexpr const volatile restrict` then the type (`static constexpr const T`, `inline static T`).
+QualifierAlignment: Custom
+QualifierOrder: ['friend', 'inline', 'static', 'constexpr', 'const', 'volatile', 'restrict', 'type']
 
 # Spaces: `if (`, `Foo(`, no padding inside parentheses, `template <...>`, braced lists with inner spaces `{ 1, 2, 3 }` (empty `{}` stays tight).
 SpaceBeforeParens: ControlStatements

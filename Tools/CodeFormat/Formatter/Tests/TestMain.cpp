@@ -73,6 +73,10 @@ codeformat::FormatOptions LoadOptions(const fs::path& argsPath)
         {
             options.m_ColumnLimit = static_cast<codeformat::u32>(std::atoi(value.c_str()));
         }
+        else if (key == "header")
+        {
+            options.m_IsHeaderFile = value == "true";
+        }
         else if (key == "paren_min_args")
         {
             options.m_ParenOwnLineMinArguments = static_cast<codeformat::u32>(std::atoi(value.c_str()));

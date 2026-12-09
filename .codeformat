@@ -6,10 +6,10 @@
 Version: 1
 ClangFormat: .clang-format
 MaxRounds: 4                        # at most this many clang-format + codeformat rounds until the text stops changing
-ColumnLimit: 120                    # measures lines for TrailingCommentAbove; keep equal to .clang-format
+ColumnLimit: 100                    # measures lines for TrailingCommentAbove; keep equal to .clang-format
 TabWidth: 4                         # columns a tab counts for when measuring; keep equal to .clang-format
 ParenOwnLine: CallsAndDeclarations  # '(' of a wrapped call or declaration on its own line (Calls | CallsAndDeclarations | Off)
-ParenOwnLineMinArguments: 5         # only for 5 or more arguments or parameters that span lines; shorter lists keep 'Name('
+ParenOwnLineMinArguments: 1         # a call or declaration that wraps past the column limit puts its '(' on its own line, one argument or more
 TrailingComma: true
 BraceOwnLine: true
 ExpandInitializer:
@@ -26,6 +26,10 @@ TemplateArgsOwnLine: true           # a wrapped template argument list: name / '
 TokenPasteSpaces: true              # 'left ## right'
 TrailingCommentAbove: true          # an over-long trailing '//' comment moves above its statement
 BlankLineGroups:
-  AroundMultiLineStatements: false
-BlankBetweenBlocks: false           # off on purpose: where blank lines go between steps is the author's choice
+  AroundMultiLineStatements: true
+BlankBetweenBlocks: true            # a blank line after the closing brace of an if/for/while/switch/try block when a statement follows
+BlankAfterFileHeader: true          # a blank line between the header comment at the top of a header and `#pragma once`
+BlankBetweenMetaProperties: true    # a blank line between two META_PROPERTY(...) + member pairs of a struct
+BlankBetweenDeclarations: true      # a blank line between adjacent function declarations in a header
+BlankBeforeFinalReturn: true        # a blank line above the `return` that ends a block of two or more statements
 Exclude: [ "ThirdParty", "build", "Golden", "Malformed" ]  # path segments (below this folder) whose files are never formatted

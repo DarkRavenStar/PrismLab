@@ -266,6 +266,36 @@ namespace codeformat
 				}
 			}
 
+			// A list that is multi-line already and whose elements are all braced lists (`{ a, 1 }, { b, 2 },`): an element
+			// that shares its line with the one before it moves to a line of its own, one `{ ... }` per line.
+			void SplitPackedElements(u32 open)
+			{
+				const ParsedList list = Parse(open);
+				if (!list.m_IsUnderstood || list.m_Elements.size() < 2)
+				{
+					return;
+				}
+				for (const ContainerTraits& e : list.m_Elements)
+				{
+					if (FindChildListOpen(e) == INVALID_INDEX)
+					{
+						return;
+					}
+				}
+				for (std::size_t k = 1; k < list.m_Elements.size(); ++k)
+				{
+					const u32 comma = list.m_Elements[k - 1].last + 1;
+					const u32 next = list.m_Elements[k].first;
+					if (m_Tokens.m_EndLines[comma] != m_Tokens.m_Lines[next])
+					{
+						continue;
+					}
+					const std::string lineBreak = std::string(m_Source.m_LineEnding) +
+						std::string(LineIndent(m_Source, m_Tokens.m_Offsets[comma]));
+					ReplaceGap(EndOf(m_Tokens, comma), m_Tokens.m_Offsets[next], m_Tokens.m_Lines[next], lineBreak);
+				}
+			}
+
 		private:
 			const SourceText& m_Source;
 			const TokenTable& m_Tokens;
@@ -497,6 +527,10 @@ namespace codeformat
 			{
 				expander.ExpandIfNeeded(open, LineIndent(source, tokens.m_Offsets[open]));
 				skipUntil = close; // everything inside was decided together with this list
+			}
+			else if (options.m_ExpandNestedLists)
+			{
+				expander.SplitPackedElements(open);
 			}
 		}
 	}
@@ -2219,6 +2253,55 @@ namespace codeformat
 	// ---------------------------------------------------------------------------------------------------------------------
 	namespace
 	{
+		// Is the `{` or `}` at `brace` a brace of a braced list of plain values (`{ 0.0f, -1.0f, 0.0f }`: no nested list, no
+		// `.field = ` designator, no comment)? Such a list may be joined onto one line; the lists expand-initializer opens up
+		// (designated, nested, matrices) must not be, or the two passes would undo each other.
+		bool IsPlainValueListBrace(
+			const SourceText& source,
+			const TokenTable& tokens,
+			const StructureQuery& query,
+			u32 brace
+		)
+		{
+			const bool isOpen = PunctuationAt(source, tokens, brace) == '{';
+			const u32 open = isOpen ? brace : query.FindPartnerBracket(brace);
+			const u32 close = isOpen ? query.FindPartnerBracket(brace) : brace;
+			if (open == INVALID_INDEX || close == INVALID_INDEX ||
+				query.GetBraceType(open) != StructureTable::BRACE_LIST)
+			{
+				return false;
+			}
+			for (u32 i = open + 1; i < close; ++i)
+			{
+				const char c = PunctuationAt(source, tokens, i);
+				const char before = PunctuationAt(source, tokens, i - 1);
+				if (c == '{' || IsCommentType(tokens.m_Types[i]) ||
+					(c == '.' && (before == '{' || before == ',')))
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
+		// `NAME(` with NAME in capitals and underscores: a macro that annotates the declaration after it (`META_PROPERTY(skip)`).
+		bool IsAnnotationMacro(const SourceText& source, const TokenTable& tokens, u32 i)
+		{
+			const std::string_view word = WordAt(source, tokens, i);
+			if (word.size() < 2 || i + 1 >= tokens.Count() || PunctuationAt(source, tokens, i + 1) != '(')
+			{
+				return false;
+			}
+			for (const char c : word)
+			{
+				if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
 		constexpr unsigned UTF8_CONTINUATION_MASK = 0xC0; // a UTF-8 continuation byte is 10xxxxxx
 		constexpr unsigned UTF8_CONTINUATION_BITS = 0x80;
 	} // namespace
@@ -2253,7 +2336,7 @@ namespace codeformat
 	std::string_view JoinedGap(char before, char after)
 	{
 		const bool isTight = before == '(' || before == '[' || before == '.' || after == ')' || after == ']' ||
-			after == ',' || after == ';' || after == '.';
+			after == ',' || after == ';' || after == '.' || (before == '{' && after == '}');
 		return isTight ? std::string_view() : std::string_view(" ");
 	}
 
@@ -2264,7 +2347,7 @@ namespace codeformat
 	void TrailingCommentAbovePass(
 		const SourceText& source,
 		const TokenTable& tokens,
-		const StructureQuery&,
+		const StructureQuery& query,
 		TokenRange scope,
 		EditTable& edits,
 		const FormatOptions& options
@@ -2296,15 +2379,29 @@ namespace codeformat
 					continue;
 				}
 			}
+			// An annotation macro in front of the declaration (`META_PROPERTY(skip)` on its own line) stays on its own line: only
+			// what follows it is joined, but the comment goes above the annotation.
+			u32 joinFirst = first;
+			while (IsAnnotationMacro(source, tokens, joinFirst))
+			{
+				const u32 close = query.FindPartnerBracket(joinFirst + 1);
+				if (close == INVALID_INDEX || close + 1 >= span.m_Semicolon ||
+					tokens.m_Lines[close + 1] <= tokens.m_EndLines[close])
+				{
+					break;
+				}
+				joinFirst = close + 1;
+			}
 			// The joined statement measured from its indent: tokens and their gaps, a line break counting as the joined gap.
 			const std::string_view indent = LineIndent(source, tokens.m_Offsets[first]);
 			u32 statementColumns = IndentColumns(indent, options.m_TabWidth);
 			bool isSimple = true;
-			for (u32 i = first; i <= span.m_Semicolon && isSimple; ++i)
+			for (u32 i = joinFirst; i <= span.m_Semicolon && isSimple; ++i)
 			{
 				const char c = PunctuationAt(source, tokens, i);
 				isSimple = !IsCommentType(tokens.m_Types[i]) && tokens.m_Types[i] != TokenType::PREPROCESSOR &&
-					c != '{' && c != '}' && tokens.m_Lines[i] == tokens.m_EndLines[i];
+					(!(c == '{' || c == '}') || IsPlainValueListBrace(source, tokens, query, i)) &&
+					tokens.m_Lines[i] == tokens.m_EndLines[i];
 				statementColumns = AdvanceColumns(
 					statementColumns,
 					source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i]),
@@ -2363,7 +2460,7 @@ namespace codeformat
 			above.append(commentText);
 			above.append(source.m_LineEnding);
 			edits.Add(lineBegin, 0, line, above);
-			for (u32 i = first; i < span.m_Semicolon; ++i)
+			for (u32 i = joinFirst; i < span.m_Semicolon; ++i)
 			{
 				if (tokens.m_Lines[i + 1] > tokens.m_EndLines[i])
 				{

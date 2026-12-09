@@ -647,6 +647,22 @@ namespace
 		{
 			return entry.childKey.empty() && ReadConfigBoolean(entry, options.m_BlankBetweenBlocks, error);
 		}
+		if (entry.key == "BlankAfterFileHeader")
+		{
+			return entry.childKey.empty() && ReadConfigBoolean(entry, options.m_BlankAfterFileHeader, error);
+		}
+		if (entry.key == "BlankBetweenMetaProperties")
+		{
+			return entry.childKey.empty() && ReadConfigBoolean(entry, options.m_BlankBetweenMetaProperties, error);
+		}
+		if (entry.key == "BlankBetweenDeclarations")
+		{
+			return entry.childKey.empty() && ReadConfigBoolean(entry, options.m_BlankBetweenDeclarations, error);
+		}
+		if (entry.key == "BlankBeforeFinalReturn")
+		{
+			return entry.childKey.empty() && ReadConfigBoolean(entry, options.m_BlankBeforeFinalReturn, error);
+		}
 		if (entry.key == "RequiresBraceOwnLine")
 		{
 			return entry.childKey.empty() && ReadConfigBoolean(entry, options.m_RequiresBraceOwnLine, error);
@@ -900,6 +916,14 @@ namespace
 		return true;
 	}
 
+	// Headers get the passes that only make sense there (blank-between-declarations): .h, .hpp, .hh, .hxx, .inl and .hlsli.
+	bool IsHeaderFileName(const std::string& name)
+	{
+		const std::string extension = std::filesystem::path(name).extension().string();
+		return extension == ".h" || extension == ".hpp" || extension == ".hh" || extension == ".hxx" ||
+			extension == ".inl" || extension == ".hlsli";
+	}
+
 	// True when `name` lies below the .codeformat folder in a path segment listed under `Exclude:`; such files are never
 	// changed. A path outside that folder, or options without a .codeformat, never match.
 	bool IsFileExcluded(const codeformat::FormatOptions& options, const std::string& name)
@@ -1066,7 +1090,7 @@ namespace
 	// `out` holds the final text when the result is true; `changed` says whether it differs from `text`.
 	bool FormatPipeline(
 		const Config& config,
-		const codeformat::FormatOptions& options,
+		const codeformat::FormatOptions& baseOptions,
 		const std::string& name,
 		const std::string& text,
 		codeformat::Workspace& work,
@@ -1075,12 +1099,14 @@ namespace
 		bool& changedFlags
 	)
 	{
-		if (IsFileExcluded(options, name))
+		if (IsFileExcluded(baseOptions, name))
 		{
 			out = text;
 			changedFlags = false;
 			return true;
 		}
+		codeformat::FormatOptions options = baseOptions;
+		options.m_IsHeaderFile = IsHeaderFileName(name);
 		// KeepAuthorBreaks: note the author's layout before anything changes the text, put it back after the last round.
 		const bool keepBreaks = options.m_KeepAuthorBreaks && options.ranges.empty();
 		codeformat::AuthorBreaks authorBreaks;
@@ -1323,6 +1349,7 @@ namespace
 				continue;
 			}
 			codeformat::FormatOptions options = serverOptions;
+			options.m_IsHeaderFile = IsHeaderFileName(name);
 			options.ranges.clear();
 			if (first != 0 || last != 0)
 			{
@@ -1384,6 +1411,7 @@ int RunReport(const Config& config)
 	{
 		const std::string& path = config.m_Files[file];
 		codeformat::FormatOptions options = fileOptions.m_Options[fileOptions.m_OptionIndexes[file]];
+		options.m_IsHeaderFile = IsHeaderFileName(path);
 		if (IsFileExcluded(options, path))
 		{
 			continue;

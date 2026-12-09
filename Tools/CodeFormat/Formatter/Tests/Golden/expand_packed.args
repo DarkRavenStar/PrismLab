@@ -1,0 +1,2 @@
+passes expand-initializer
+nested_lists true
