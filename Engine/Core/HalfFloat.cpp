@@ -1,10 +1,10 @@
-// Source/Render/HalfFloat.cpp
+// Engine/Core/HalfFloat.cpp
 // IEEE half precision conversion (Tests/IblTests.cpp checks the rounding and the edge values).
-#include "HalfFloat.h"
+#include "Core/HalfFloat.h"
 
 #include <cstring>
 
-namespace render
+namespace core
 {
 	u16 FloatToHalf(f32 value)
 	{
@@ -41,4 +41,4 @@ namespace render
 		half += (remainder > 0x1000u || (remainder == 0x1000u && (half & 1u))) ? 1u : 0u; // may carry into the exponent
 		return static_cast<u16>(half);
 	}
-} // namespace render
+} // namespace core

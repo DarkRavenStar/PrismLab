@@ -68,7 +68,7 @@ namespace
 	{
 		for (u32 axis = 0; axis < 2; ++axis)
 		{
-			packed[axis] = render::FloatToHalf(std::clamp(uv[axis], -LARGEST_HALF, LARGEST_HALF));
+			packed[axis] = core::FloatToHalf(std::clamp(uv[axis], -LARGEST_HALF, LARGEST_HALF));
 		}
 	}
 } // namespace

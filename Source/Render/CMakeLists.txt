@@ -8,7 +8,7 @@
 # The sources of each library are listed in its add_library call.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp HalfFloat.cpp RenderTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp FrameGraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GraphMaterialPipelines.cpp Lights.cpp ModelShowcase.cpp TextureFormatInfo.cpp ViewerDrawLists.cpp DescriptorSetCache.cpp SrgbConversion.cpp CameraControls.cpp
+    Mesh.cpp RenderTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp FrameGraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GraphMaterialPipelines.cpp Lights.cpp ModelShowcase.cpp TextureFormatInfo.cpp ViewerDrawLists.cpp DescriptorSetCache.cpp CameraControls.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)

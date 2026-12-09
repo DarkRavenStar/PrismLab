@@ -8,7 +8,8 @@
 #include <utility>
 
 #include "MipFootprint.h"
-#include "SrgbConversion.h"
+
+#include "Core/SrgbConversion.h"
 
 namespace
 {
@@ -81,7 +82,7 @@ namespace render
 		}
 		chain.m_Levels.push_back(image.m_Rgba);
 		// Looked up once, here: the jobs below only read it.
-		const std::array<f32, SRGB_DECODE_TABLE_SIZE>& decode = SrgbDecodeTable();
+		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SrgbDecodeTable();
 		u32 width = image.m_Width;
 		u32 height = image.m_Height;
 		for (;;)
@@ -126,7 +127,7 @@ namespace render
 							}
 
 							next[(static_cast<size_t>(y) * nextWidth + x) * 4 + channel] = isLinearLight
-								? LinearToSrgb8(linearSum / static_cast<f32>(totalWeight))
+								? core::LinearToSrgb8(linearSum / static_cast<f32>(totalWeight))
 								: static_cast<u8>((sum + totalWeight / 2) / totalWeight);
 						}
 					}

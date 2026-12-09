@@ -6,7 +6,7 @@
 #include <atomic>
 #include <cstring>
 
-#include "HalfFloat.h"
+#include "Core/HalfFloat.h"
 
 namespace
 {
@@ -434,7 +434,7 @@ namespace render
 	{
 		const auto pair = [](f32 low, f32 high)
 		{
-			return static_cast<u32>(FloatToHalf(low)) | (static_cast<u32>(FloatToHalf(high)) << 16);
+			return static_cast<u32>(core::FloatToHalf(low)) | (static_cast<u32>(core::FloatToHalf(high)) << 16);
 		};
 		for (u32 i = 0; i < range.m_Count; ++i)
 		{
@@ -449,7 +449,7 @@ namespace render
 			gpu.m_LinearHalves[1] = pair(m[2], m[4]);
 			gpu.m_LinearHalves[2] = pair(m[5], m[6]);
 			gpu.m_LinearHalves[3] = pair(m[8], m[9]);
-			gpu.m_LastLinearAndMaterial = static_cast<u32>(FloatToHalf(m[10])) | (table.m_Material[row] << 16);
+			gpu.m_LastLinearAndMaterial = static_cast<u32>(core::FloatToHalf(m[10])) | (table.m_Material[row] << 16);
 		}
 	}
 

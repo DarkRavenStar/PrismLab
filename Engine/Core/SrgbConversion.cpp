@@ -1,5 +1,5 @@
-// Source/Render/SrgbConversion.cpp
-#include "SrgbConversion.h"
+// Engine/Core/SrgbConversion.cpp
+#include "Core/SrgbConversion.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,7 +20,7 @@ namespace
 	}
 } // namespace
 
-namespace render
+namespace core
 {
 	const std::array<f32, SRGB_DECODE_TABLE_SIZE>& SrgbDecodeTable()
 	{
@@ -51,4 +51,4 @@ namespace render
 		const f32 clamped = std::clamp(linear, 0.0f, 1.0f);
 		return table[static_cast<size_t>(std::lround(clamped * static_cast<f32>(SRGB_ENCODE_TABLE_SIZE)))];
 	}
-} // namespace render
+} // namespace core

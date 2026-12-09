@@ -11,9 +11,9 @@
 
 #include "MipFootprint.h"
 #include "PbrConstants.h"
-#include "SrgbConversion.h"
 #include "TextureEncoders.h"
 
+#include "Core/SrgbConversion.h"
 #include "Jobs/JobSystem.h"
 
 namespace
@@ -41,7 +41,7 @@ namespace
 		next.m_Height = std::max(1u, source.m_Height / 2);
 		next.m_Rgba.resize(static_cast<size_t>(next.m_Width) * next.m_Height * CHANNEL_COUNT);
 		const bool linearLight = isSrgb && role == render::TextureRole::COLOR;
-		const std::array<f32, render::SRGB_DECODE_TABLE_SIZE>& decode = render::SrgbDecodeTable();
+		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SrgbDecodeTable();
 		for (u32 y = 0; y < next.m_Height; ++y)
 		{
 			const render::MipFootprint rows = render::GetMipFootprint(source.m_Height, y);
@@ -72,7 +72,7 @@ namespace
 				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 				{
 					average[c] = sum[c] / totalWeight;
-					destination[c] = (linearLight && c < 3) ? render::LinearToSrgb8(average[c]) : ToByte(average[c]);
+					destination[c] = (linearLight && c < 3) ? core::LinearToSrgb8(average[c]) : ToByte(average[c]);
 				}
 
 				if (role == render::TextureRole::NORMAL)

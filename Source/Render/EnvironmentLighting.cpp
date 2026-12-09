@@ -117,7 +117,7 @@ namespace render
 				const f32* source = ibl.m_Background.data() + backgroundFaceTexels * 4 * face;
 				for (size_t i = 0; i < backgroundHalf.size(); ++i)
 				{
-					backgroundHalf[i] = FloatToHalf(source[i]);
+					backgroundHalf[i] = core::FloatToHalf(source[i]);
 				}
 				isUploaded = UploadToTextureLevel
 							 (
@@ -165,7 +165,7 @@ namespace render
 		std::vector<u16> half(ibl.m_BrdfLut.size()); // scale and bias of each texel, the table's own layout
 		for (size_t i = 0; i < half.size(); ++i)
 		{
-			half[i] = FloatToHalf(ibl.m_BrdfLut[i]);
+			half[i] = core::FloatToHalf(ibl.m_BrdfLut[i]);
 		}
 		isUploaded = UploadToTextureLevel
 					 (

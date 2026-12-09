@@ -201,15 +201,15 @@ TEST_CASE("SmoothEquirectangularConversionStaysInsideItsSourceAndKeepsAConstant"
 
 TEST_CASE("HalfFloatConversionMatchesIeee")
 {
-	CHECK(FloatToHalf(1.0f) == 0x3c00);
-	CHECK(FloatToHalf(0.5f) == 0x3800);
-	CHECK(FloatToHalf(-2.0f) == 0xc000);
-	CHECK(FloatToHalf(0.0f) == 0);
-	CHECK(FloatToHalf(65504.0f) == 0x7bff); // the largest half
-	CHECK(FloatToHalf(1.0e6f) == 0x7c00); // overflow: infinity
-	CHECK(FloatToHalf(6.103515625e-5f) == 0x0400); // the smallest normal half
-	CHECK(FloatToHalf(5.9604645e-8f) == 0x0001); // the smallest subnormal half
-	CHECK(FloatToHalf(1.0e-9f) == 0); // below it: zero
+	CHECK(core::FloatToHalf(1.0f) == 0x3c00);
+	CHECK(core::FloatToHalf(0.5f) == 0x3800);
+	CHECK(core::FloatToHalf(-2.0f) == 0xc000);
+	CHECK(core::FloatToHalf(0.0f) == 0);
+	CHECK(core::FloatToHalf(65504.0f) == 0x7bff); // the largest half
+	CHECK(core::FloatToHalf(1.0e6f) == 0x7c00); // overflow: infinity
+	CHECK(core::FloatToHalf(6.103515625e-5f) == 0x0400); // the smallest normal half
+	CHECK(core::FloatToHalf(5.9604645e-8f) == 0x0001); // the smallest subnormal half
+	CHECK(core::FloatToHalf(1.0e-9f) == 0); // below it: zero
 }
 
 TEST_CASE("Rg11B10PackingPutsRedLowAndRoundsEachChannel")

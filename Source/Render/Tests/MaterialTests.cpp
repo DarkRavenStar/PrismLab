@@ -575,12 +575,15 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 			const PackedVertex& vertex = packed.m_Vertices[packed.m_BaseVertices[p] + v];
 			CHECK(std::memcmp(vertex.m_Position, source.m_Position, sizeof vertex.m_Position) == 0);
 			CHECK(AngleInDegrees(DecodeOctahedral(vertex.m_Normal), { 0.0f, 1.0f, 0.0f }) < 0.01);
-			CHECK((vertex.m_Uv0[0] == FloatToHalf(source.m_Uv[0]) && vertex.m_Uv0[1] == FloatToHalf(source.m_Uv[1])));
+			CHECK(
+				(vertex.m_Uv0[0] == core::FloatToHalf(source.m_Uv[0]) &&
+				 vertex.m_Uv0[1] == core::FloatToHalf(source.m_Uv[1]))
+			);
 			const bool hasSecondUv = !primitive.m_SecondUv.empty();
 			for (u32 axis = 0; axis < MODEL_SECOND_UV_FLOATS; ++axis)
 			{
 				const u16 expected =
-					hasSecondUv ? FloatToHalf(primitive.m_SecondUv[v * MODEL_SECOND_UV_FLOATS + axis]) : u16{ 0 };
+					hasSecondUv ? core::FloatToHalf(primitive.m_SecondUv[v * MODEL_SECOND_UV_FLOATS + axis]) : u16{ 0 };
 				CHECK(vertex.m_Uv1[axis] == expected);
 			}
 
