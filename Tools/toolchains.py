@@ -10,7 +10,7 @@
 Cross builds (android-*, ohos-*) generate their reflection code with a metagen built for the build host, the way LLVM
 cross builds take a host llvm-tblgen (LLVM_TABLEGEN, https://llvm.org/docs/CMake.html). `run` with a cross preset and
 Tools/check.py build it first (build/host-tools/metagen) and pass it to CMake as METAGEN_EXECUTABLE through the environment
-variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the configure stops (Engine/Reflect/Cmake/MetagenTool.cmake).
+variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the configure stops (Source/Reflect/Cmake/MetagenTool.cmake).
 The copy at that stable path keeps the permission bits of the built program, so a Linux host can run it.
 
 A command that runs through Tools/vsdev.cmd is read by cmd, so an argument holding ^ & | < > ( or ) is put in double quotes (a

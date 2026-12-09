@@ -1,7 +1,7 @@
 // Source/Material/Bench/AllocatorModesBench.cpp
 // Benchmark of the two allocator modes (core::AllocatorMode PASSED and GLOBAL) on the systems that take allocators:
 // the material compiler (Lower + Optimize on scratch) and the frame graph compiler (CompileFrameGraph on frame memory),
-// plus allocation patterns on the core allocators alone. Results: Engine/Core/BENCHMARKS.md.
+// plus allocation patterns on the core allocators alone. Results: Source/Core/BENCHMARKS.md.
 // Modes: passed = arenas for scratch and frame memory, HeapAllocator (mimalloc) for the rest; global = CrtHeapAllocator
 // (malloc / free) everywhere. Per row: median and best time over --repeat runs, operator new calls per run,
 // allocator calls per run and peak bytes (from a core::AllocationTracker in a separate counting run, so the timed runs

@@ -1,6 +1,6 @@
 # How metagen works
 
-metagen reads reflection tags in C++ headers and records in `.meta` table files and writes registration code for `Engine/Reflect`.
+metagen reads reflection tags in C++ headers and records in `.meta` table files and writes registration code for `Source/Reflect`.
 Tag form: the tag on its own line above the declaration.
 Numbers:
 
@@ -21,7 +21,7 @@ META_ENUM()
 enum class SocketType : u8 { FLOAT, VECTOR, COLOR, };
 ```
 
-- The macros expand to nothing ([Engine/Reflect/MetaTags.h](../../Engine/Reflect/MetaTags.h)).
+- The macros expand to nothing ([Source/Reflect/MetaTags.h](../../Source/Reflect/MetaTags.h)).
 - Arguments are free-form `flag` or `key = value` items stored as strings.
 - Known keys:
   - `skip` drops a member.
@@ -95,18 +95,18 @@ The tags are therefore macros that expand to nothing.
   An explicit call also has a defined order.
 - Generated text holds no line numbers of types, so an edit above a type does not rewrite the file.
 - It holds no absolute paths when an include root is given, so golden files are stable.
-- CMake: `metagen_target(<target> HEADERS ... [TABLES ...])` ([Engine/Reflect/Cmake/Metagen.cmake](../../Engine/Reflect/Cmake/Metagen.cmake)) creates one custom command per target.
+- CMake: `metagen_target(<target> HEADERS ... [TABLES ...])` ([Source/Reflect/Cmake/Metagen.cmake](../../Source/Reflect/Cmake/Metagen.cmake)) creates one custom command per target.
   - OUTPUT is a stamp touched on every run.
   - BYPRODUCTS are the generated files.
     metagen rewrites them only when their bytes change.
   - With Ninja `restat`, touching a header reruns metagen in milliseconds and recompiles only what changed.
   - There is a depfile.
   - The inputs go through a response file, written only when the list changes.
-- metagen is built in the same tree with the same compiler, through `add_subdirectory` from `Engine/Reflect`.
+- metagen is built in the same tree with the same compiler, through `add_subdirectory` from `Source/Reflect`.
   The seven host presets of the matrix therefore build it and run its tests.
 - A cross build to another OS, such as the `android-*` presets, cannot run a target binary.
   It needs a host `METAGEN_EXECUTABLE`, which `Tools/toolchains.py host-metagen` builds and the cross presets receive.
-  Without one the configure stops: every build generates its code ([Engine/Reflect/README.md](../../Docs/Modules/Reflect.md), "Every build generates its code, cross builds too").
+  Without one the configure stops: every build generates its code ([Source/Reflect/README.md](../../Docs/Modules/Reflect.md), "Every build generates its code, cross builds too").
 
 ### Cache and threads
 

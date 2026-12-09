@@ -29,7 +29,7 @@ Run from the repository root, for example `python -I Tools/check.py --compilers 
     `--clean-after` keeps that build.
     Files that differ are a WARN line.
     `--enforce-format` makes them fail the run.
-  - Iterate with `python -I Tools/check.py --fast` (one compiler, msvc on Windows, without the Release build and the standalone engine step), run `--compilers all` once before committing.
+  - Iterate with `python -I Tools/check.py --fast` (one compiler, msvc on Windows, without the Release build), run `--compilers all` once before committing.
   - `--clean-after` deletes each preset's build folder once all its steps passed (for a nearly full disk).
   - A row `gltf_samples<TAB><Models folder of a glTF-Sample-Assets clone>` in the untracked `deps.local.tsv` makes the glTF sample-model test run.
     The note column says `gltf samples: exercised` or `not exercised`.

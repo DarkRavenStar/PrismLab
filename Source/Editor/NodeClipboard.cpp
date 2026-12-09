@@ -12,7 +12,7 @@
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Workspace.h"
 #include "Reflect/Json.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 
 namespace
 {

@@ -31,14 +31,14 @@ ctest --preset msvc
 
 Options:
 
-- `ENGINE_BUILD_TESTS`: default ON when top level.
+- `ENGINE_BUILD_TESTS`: follows `PRISMLAB_BUILD_TESTS`.
 - `ENGINE_WARNINGS_AS_ERRORS`: default ON.
 - `ENGINE_PROFILER`: `tracy` (default, the Tracy client vendored in `ThirdParty/tracy`), `native` (system tracer and zone statistics only; what HarmonyOS builds) or `off` (profiler macros compile to nothing); see [Profile/README.md](Profile.md).
-- `ENGINE_TRACY_DIR`: the Tracy folder, default `../thirdparty/tracy`.
+- `ENGINE_TRACY_DIR`: the Tracy folder, default `ThirdParty/tracy`.
 - `ENGINE_CHECK_NO_EXCEPTIONS`: default ON when tests are built.
 
 The engine libraries use no exceptions.
-The target `engine_no_exceptions_check` ([NoExceptionsCheck](../../Engine/NoExceptionsCheck/CMakeLists.txt)) compiles their sources and headers once more with exceptions off, so a `throw`, `try` or `catch` added to them fails the build.
+The target `engine_no_exceptions_check` ([NoExceptionsCheck](../../Tests/NoExceptionsCheck/CMakeLists.txt)) compiles their sources and headers once more with exceptions off, so a `throw`, `try` or `catch` added to them fails the build.
 `Core/VulkanAllocationCallbacks.h` is not among the headers: it compiles only after the Vulkan headers, which the library does not depend on.
 A `std` container that cannot allocate therefore ends the program; code that needs a status uses `core::Array` and its allocator.
 To run it by hand: `cmake --build --preset <preset> --target engine_no_exceptions_check`.

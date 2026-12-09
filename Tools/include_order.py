@@ -21,8 +21,8 @@ WHAT IT CHANGES
     1. `<Core/X.h>`, `<imgui.h>`, `<doctest/doctest.h>`, `<FileIo.h>` (Tools/Common) become quoted.
        Standard, C library, operating-system and SDK headers stay angled.
     2. A quoted-to-be include is NOT quoted when a file of that name exists next to the including file and is a different
-       file than the include-root one (quoted includes look in the including file's folder first: `"Ui/X.h"` in
-       Source/Render would find Source/Render/Ui/X.h instead of Engine/Ui/X.h). It stays angled and is counted as "shadowed".
+       file than the include-root one (quoted includes look in the including file's folder first: `"UI/X.h"` in
+       Source/Render would find Source/Render/Ui/X.h instead of Source/UI/X.h). It stays angled and is counted as "shadowed".
     3. Every run of include lines (blank lines inside a run allowed; a comment line, `#if`, `#define` or code ends it) is regrouped, one blank line between groups. Trailing `// comments` travel with their line.
        A line inside a block comment, a raw string or a continued `//` comment is not an include: it is never quoted or moved,
        and it ends the run. An include line that opens such a comment keeps its position and is a run of its own.
@@ -43,7 +43,7 @@ HOW TO USE (from the repository root; `Tools/include_order.bat` is the same)
     Optional extra arguments: file or folder paths (relative to the repository root) limit the run to them.
 
 HOW TO MAKE YOUR OWN
-    A new module folder (Engine/<name> or Source/<name>) goes into PROJECT_PREFIXES and into the `Regex` of the project category
+    A new module folder (Source/<name>) goes into PROJECT_PREFIXES and into the `Regex` of the project category
     in .clang-format (Tools/Style/.clang-format, then Tools/Style/sync.py). A new library goes into THIRD_PARTY_PREFIXES or
     THIRD_PARTY_FILES and into the third-party category there. `--selftest` fails while the two lists differ.
 
@@ -59,11 +59,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Include roots: `<Core/Hash.h>` is Engine/Core/Hash.h, `<Scene/Scene.h>` is Source/Scene/Scene.h, `<FileIo.h>` is Tools/Common/FileIo.h.
-INCLUDE_ROOTS = ("Engine", "Source", "Tools/Common", ".")
-# Modules: the first path component of a project header (the folders directly under Engine/ and Source/).
+# Include roots: `<Core/Hash.h>` is Source/Core/Hash.h, `<Scene/Scene.h>` is Source/Scene/Scene.h, `<FileIo.h>` is Tools/Common/FileIo.h.
+INCLUDE_ROOTS = ("Source", "Tools/Common", ".")
+# Modules: the first path component of a project header (the folders directly under Source/).
 PROJECT_PREFIXES = (
-    "Core/", "Jobs/", "Reflect/", "Platform/", "Profile/", "Ui/", "Undo/", "Graph/", "Compress/", "Test/",
+    "Core/", "Jobs/", "Reflect/", "Platform/", "Profile/", "UI/", "Undo/", "Graph/", "Compression/", "Test/",
     "App/", "Cli/", "Editor/", "Material/", "Render/", "Scene/",
 )
 # Vendored libraries included by a library path; quoted, group 4.
@@ -381,7 +381,7 @@ def selftest():
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for name in ("Engine/Core/Hash.h", "Engine/Ui/Panel.h", "Source/Render/Ui/Panel.h", "Source/Render/Renderer.cpp"):
+        for name in ("Source/Core/Hash.h", "Source/UI/Panel.h", "Source/Render/Ui/Panel.h", "Source/Render/Renderer.cpp"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text("", encoding="utf-8")
 
@@ -405,17 +405,17 @@ def selftest():
         expect("windows.h", run("#include <windows.h>\n#include <dbghelp.h>\n#include <crtdbg.h>\n", "a.cpp"),
                "#include <windows.h>\n#include <crtdbg.h>\n#include <dbghelp.h>\n")
         # two headers with the file's stem (engine and ui Theme.h): only the first is the own header
-        expect("own twice", run('#include "Ui/Theme.h"\n#include "Editor/Theme.h"\n', "Source/Editor/Theme.cpp"),
-               '#include "Ui/Theme.h"\n\n#include "Editor/Theme.h"\n')
+        expect("own twice", run('#include "UI/Theme.h"\n#include "Editor/Theme.h"\n', "Source/Editor/Theme.cpp"),
+               '#include "UI/Theme.h"\n\n#include "Editor/Theme.h"\n')
         # idempotent
         expect("idempotent", run(wanted, "Source/Render/Renderer.cpp"), wanted)
         # a comment, #if or #define ends a run; runs are sorted on their own
         expect("runs", run('#include <b>\n#include <a>\n// c\n#include <d>\n#include <c>\n#if X\n#include <f>\n#include <e>\n#endif\n',
                            "a.h"),
                '#include <a>\n#include <b>\n// c\n#include <c>\n#include <d>\n#if X\n#include <e>\n#include <f>\n#endif\n')
-        # shadow: Source/Render/Ui/Panel.h exists next to the includer, so <Ui/Panel.h> stays angled; <Core/Hash.h> has no twin
+        # shadow: Source/Render/Ui/Panel.h exists next to the includer, so <UI/Panel.h> stays angled; <Core/Hash.h> has no twin
         shadow_stats = Stats()
-        process('#include <Ui/Panel.h>\n#include <Core/Hash.h>\n', "Source/Render/Renderer.cpp", root, shadow_stats)
+        process('#include <UI/Panel.h>\n#include <Core/Hash.h>\n', "Source/Render/Renderer.cpp", root, shadow_stats)
         if len(shadow_stats.shadowed) != 1 or shadow_stats.quoted != 1:
             failures.append(f"shadow: {shadow_stats.shadowed} quoted {shadow_stats.quoted}")
         # line endings: CRLF kept, a mixed file is left alone
@@ -445,9 +445,9 @@ def selftest():
         expect("comments closed on their line", run('#include <b> /* two */\nconst char* glob = "/*";\n#include <d>\n#include <c> // /*\n', "a.h"),
                '#include <b> /* two */\nconst char* glob = "/*";\n#include <c> // /*\n#include <d>\n')
         # skipped places
-        for rel, skipped in (("Engine/Ui/ThirdParty/freetype/a.h", True), ("ThirdParty/sdl/a.h", True), ("build/x.cpp", True),
+        for rel, skipped in (("Source/UI/ThirdParty/freetype/a.h", True), ("ThirdParty/sdl/a.h", True), ("build/x.cpp", True),
                              ("Tools/CodeFormat/Formatter/build/msvc/x.cpp", True), ("Tools/Metagen/Tests/Golden/x.h", True),
-                             ("Engine/Core/Hash.h", False), ("Source/Render/builder/a.h", False)):
+                             ("Source/Core/Hash.h", False), ("Source/Render/builder/a.h", False)):
             if is_skipped(rel) != skipped:
                 failures.append(f"is_skipped({rel}) != {skipped}")
 

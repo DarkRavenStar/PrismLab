@@ -19,8 +19,8 @@ set(CODEFORMAT_HOST_ROOTS "${CMAKE_CURRENT_SOURCE_DIR}/../.." "${CMAKE_CURRENT_S
 # The helper lives in the host engine; CodeFormat built on its own simply has no manifest.
 if(NOT COMMAND engine_embed_manifest)
     foreach(root IN LISTS CODEFORMAT_HOST_ROOTS)
-        if(EXISTS "${root}/Engine/Cmake/EngineUtil.cmake")
-            include("${root}/Engine/Cmake/EngineUtil.cmake")
+        if(EXISTS "${root}/Cmake/EngineUtil.cmake")
+            include("${root}/Cmake/EngineUtil.cmake")
             engine_enable_resources()
             break()
         endif()

@@ -1,7 +1,7 @@
 // Source/Scene/Scene.h
 // The editor scene as data tables (DOD): a struct of arrays with one row per node, generational handles for the editor, rows kept
 // in level order (every parent row is before its children, rows of one depth are contiguous), world transforms propagated level
-// by level as a job, and the saved columns reflected so the inspector and the JSON file work through Engine/Reflect.
+// by level as a job, and the saved columns reflected so the inspector and the JSON file work through Source/Reflect.
 //
 // Usage:
 //   scene::SceneTables scene;

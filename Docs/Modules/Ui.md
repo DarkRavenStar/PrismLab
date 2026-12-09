@@ -1,4 +1,4 @@
-# Engine/Ui
+# Source/UI
 
 Theme, semantic colours, fonts and the zoomable node canvas on Dear ImGui, plus a text renderer that stays sharp at every zoom level.
 
@@ -23,7 +23,7 @@ Weight, outline and shadow are offsets of the same distance, so they cost one ex
 ### Build the atlas
 
 ```cpp
-#include <Ui/MsdfText.h>
+#include <UI/MsdfText.h>
 
 ui::MsdfAtlas atlas;
 jobs::JobSystem jobSystem(3);                       // the caller's job system; pass nullptr to build on this thread
@@ -45,8 +45,8 @@ bool ok = ui::BuildMsdfAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
 ### Draw it with Dear ImGui
 
 ```cpp
-#include <Ui/MsdfCanvasText.h>
-#include <Ui/Theme.h>
+#include <UI/MsdfCanvasText.h>
+#include <UI/Theme.h>
 
 ui::MsdfTextBackend backend;
 backend.m_Atlas = &atlas;
@@ -91,14 +91,14 @@ They can reach as far as half the field range (`ui::MaxStyleReachEm`).
 ### Tooltips
 
 Rest the pointer on a control of the editor to read what it does, with its range and its keyboard shortcut.
-In code, call `ui::ItemTooltip("...")` ([Tooltip.h](../../Engine/Ui/Tooltip.h)) right after the widget; it also covers disabled items.
+In code, call `ui::ItemTooltip("...")` ([Tooltip.h](../../Source/UI/Tooltip.h)) right after the widget; it also covers disabled items.
 A reflected field shown by the inspector gets its text from `META_PROPERTY(tooltip = "...")`.
 `View > Tooltips` in the editor turns them all off (`ui::SetTooltipsShown`); the choice is saved with the user settings.
 
 ### Dragging numbers
 
 Holding Shift makes every number drag ten times finer: on the node cards, in the inspector and in colour pickers.
-Wrap a Dear ImGui drag or colour widget in `ui::BeginValueDragWidget` / `ui::EndValueDragWidget` ([ValueDrag.h](../../Engine/Ui/ValueDrag.h)) and give it `ui::ValueDragTooltip`, which names the key.
+Wrap a Dear ImGui drag or colour widget in `ui::BeginValueDragWidget` / `ui::EndValueDragWidget` ([ValueDrag.h](../../Source/UI/ValueDrag.h)) and give it `ui::ValueDragTooltip`, which names the key.
 Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are unchanged.
 
 ### Tests

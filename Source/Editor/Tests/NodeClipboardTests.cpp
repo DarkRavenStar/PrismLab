@@ -22,7 +22,7 @@
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Workspace.h"
 #include "Material/NodeCatalog.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
 
 using namespace editor;

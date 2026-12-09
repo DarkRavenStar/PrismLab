@@ -19,7 +19,7 @@
 #include "Render/ModelAsset.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneHistory.h"
-#include "Ui/Inspector.h"
+#include "UI/Inspector.h"
 
 namespace jobs
 {
@@ -87,7 +87,7 @@ namespace editor
 		// the application's finalized registry (scene file, node inspector); null = none
 		const reflect::Registry* m_Registry = nullptr;
 		const reflect::TypeInfo* m_NodeRecordType = nullptr; // scene::NodeRecord in that registry
-		std::vector<ui::InspectorRow> m_NodeRecordRows; // the inspector rows of that type, built once (Ui/Inspector.h)
+		std::vector<ui::InspectorRow> m_NodeRecordRows; // the inspector rows of that type, built once (UI/Inspector.h)
 
 		scene::NodeHandle m_Active; // the node the inspector section shows (the last one clicked)
 		scene::NodeHandle m_Renaming;

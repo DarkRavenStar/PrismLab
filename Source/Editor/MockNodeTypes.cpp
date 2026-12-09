@@ -5,8 +5,8 @@
 #include <cctype>
 #include <cstring>
 
-#include "Ui/Canvas.h"
-#include "Ui/Theme.h"
+#include "UI/Canvas.h"
+#include "UI/Theme.h"
 
 namespace
 {

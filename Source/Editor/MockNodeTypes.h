@@ -1,6 +1,6 @@
 // Source/Editor/MockNodeTypes.h
 // Node catalogue: the node kinds the editor can add (name, category, sockets). A mock until the real node registry
-// (Engine/Graph + reflection) exists; the library panel, the search popup and the demo scenes read it.
+// (Source/Graph + reflection) exists; the library panel, the search popup and the demo scenes read it.
 #pragma once
 
 #include <array>
@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "Core/BasicTypes.h"
-#include "Ui/GraphView.h"
+#include "UI/GraphView.h"
 
 namespace editor
 {
@@ -51,8 +51,8 @@ namespace editor
 // `view` carries the document's type compatibility table; `typeId` is the dragged socket's type id.
 	bool TypeAcceptsLink(const NodeType& kind, u32 typeId, bool fromOutput, const ui::GraphView& view);
 
-	// The mock documents' rule, kept here (not in Engine/Ui): same type, number to number, vector to colour, scalar to
-	// vector or colour, texture to colour. Documents over Engine/Graph use their graph::TypeRules instead.
+	// The mock documents' rule, kept here (not in Source/UI): same type, number to number, vector to colour, scalar to
+	// vector or colour, texture to colour. Documents over Source/Graph use their graph::TypeRules instead.
 	bool AreMockSocketTypesCompatible(ui::SocketType from, ui::SocketType to);
 
 	// That rule as the table GraphView::m_TypeCompatibility expects, indexed by the numeric value of ui::SocketType.

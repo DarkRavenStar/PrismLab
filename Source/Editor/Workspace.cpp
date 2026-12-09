@@ -32,9 +32,9 @@
 #include "Editor/NodeSettingsInspector.h"
 #include "Profile/Profile.h"
 #include "Render/ModelAsset.h"
-#include "Ui/Theme.h"
-#include "Ui/Tooltip.h"
-#include "Ui/ValueDrag.h"
+#include "UI/Theme.h"
+#include "UI/Tooltip.h"
+#include "UI/ValueDrag.h"
 #include "Undo/UndoHistory.h"
 
 namespace editor
@@ -1460,7 +1460,7 @@ namespace editor
 			ImGui::Spacing();
 			if (IsReflectionAvailable(workspace.m_NodeSettingsInspector))
 			{
-				// Generated from the NodeSettings type table (Engine/Reflect): add a tagged field there and it shows up here.
+				// Generated from the NodeSettings type table (Source/Reflect): add a tagged field there and it shows up here.
 				NodeSettings settings = ReadNodeSettings(row);
 				std::vector<ui::FieldEdit> edits;
 				const bool isNodeSectionOpen = ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen);
@@ -3547,7 +3547,7 @@ namespace editor
 		);
 		if (engine.m_Registry && BindNodeSettingsInspector(workspace.m_NodeSettingsInspector, *engine.m_Registry))
 		{
-			LogToWorkspace(workspace, LogLevel::OK, "Inspector: generated from Engine/Reflect type tables");
+			LogToWorkspace(workspace, LogLevel::OK, "Inspector: generated from Source/Reflect type tables");
 		}
 		else
 		{

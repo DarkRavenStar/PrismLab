@@ -21,7 +21,7 @@
 #include "Render/Device.h"
 #include "Render/Renderer.h"
 #include "Render/Ui/MsdfTextRenderer.h"
-#include "Ui/MsdfText.h"
+#include "UI/MsdfText.h"
 
 using namespace render;
 

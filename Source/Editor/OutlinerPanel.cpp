@@ -14,7 +14,7 @@
 #include "Reflect/Registry.h"
 #include "Scene/ModelScene.h"
 #include "Scene/SceneJson.h"
-#include "Ui/Tooltip.h"
+#include "UI/Tooltip.h"
 #include "Undo/UndoHistory.h"
 
 namespace

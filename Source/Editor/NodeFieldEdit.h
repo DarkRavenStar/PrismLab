@@ -1,7 +1,7 @@
 // Source/Editor/NodeFieldEdit.h
 // Field-level edits of node settings. The inspector (ui::DrawInspector) returns byte records, ui::FieldEdit, one per changed
 // field of the reflected editor::NodeSettings. A document turns them into NodeFieldChanges: for every node the edit reaches, the
-// offset and size of the field and its old and new bytes in one arena (the byte-patch layout of the undo tree, Engine/Undo). Undo and redo
+// offset and size of the field and its old and new bytes in one arena (the byte-patch layout of the undo tree, Source/Undo). Undo and redo
 // write the bytes back through the NodeSettings view of the node row, so a new field in NodeSettings.h is undoable with no
 // document code; only the row <-> settings mapping (NodeSettingsInspector.cpp) names the fields.
 // Two plain arrays (changes, bytes), free functions, no command objects.
@@ -18,8 +18,8 @@
 #include <vector>
 
 #include "Core/BasicTypes.h"
-#include "Ui/GraphView.h"
-#include "Ui/Inspector.h"
+#include "UI/GraphView.h"
+#include "UI/Inspector.h"
 
 namespace editor
 {

@@ -1,5 +1,5 @@
 // Source/Cli/CliOptions.h
-// The command line of prismlab_cli as one reflected struct: Engine/Reflect turns the fields into flags
+// The command line of prismlab_cli as one reflected struct: Source/Reflect turns the fields into flags
 // (--cli.import-mtlx=in.mtlx, --help). The spellings in the usage text (--import-mtlx in.mtlx, --version) are aliases listed
 // in main.cpp. Attributes read by reflect::ParseCommandLine: tooltip.
 #pragma once

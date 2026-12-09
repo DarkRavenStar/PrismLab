@@ -65,28 +65,28 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 
 ### The records
 
-- [`Job`](../../Engine/Jobs/JobSystem.h#L259): the 64-byte row, with a `static_assert` on its size.
-  The comment above [`JOB_SIZE_BYTES`](../../Engine/Jobs/JobSystem.h#L47) says why it is a fixed record.
-- [`Counter`](../../Engine/Jobs/JobSystem.h#L62): a pending count, a background count and a waiter pointer, 16 bytes.
-- [`JobSystemDesc`](../../Engine/Jobs/JobSystem.h#L219): the variants (queue type, wake type, `ParallelFor` splitting, wait type, blocking lane) with the measured reason for each default in [BENCHMARKS.md](../../Engine/Jobs/BENCHMARKS.md).
+- [`Job`](../../Source/Jobs/JobSystem.h#L259): the 64-byte row, with a `static_assert` on its size.
+  The comment above [`JOB_SIZE_BYTES`](../../Source/Jobs/JobSystem.h#L47) says why it is a fixed record.
+- [`Counter`](../../Source/Jobs/JobSystem.h#L62): a pending count, a background count and a waiter pointer, 16 bytes.
+- [`JobSystemDesc`](../../Source/Jobs/JobSystem.h#L219): the variants (queue type, wake type, `ParallelFor` splitting, wait type, blocking lane) with the measured reason for each default in [BENCHMARKS.md](../../Source/Jobs/BENCHMARKS.md).
 
 ### The calls
 
-- [`JobSystem`](../../Engine/Jobs/JobSystem.h#L319) is the record (public fields, free functions); [`Submit`](../../Engine/Jobs/JobSystem.h#L424) erases a lambda into a `Job`.
-- [`SubmitBlocking`](../../Engine/Jobs/JobSystem.h#L437) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
+- [`JobSystem`](../../Source/Jobs/JobSystem.h#L319) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L424) erases a lambda into a `Job`.
+- [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L437) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L873).
-- [`Wait`](../../Engine/Jobs/JobSystem.h#L479) is declared here; its body is [`jobs::Wait`](../../Engine/Jobs/JobSystem.cpp#L1571).
-- [`ParallelFor`](../../Engine/Jobs/JobSystem.h#L514) wraps [`ParallelForErased`](../../Engine/Jobs/JobSystem.cpp#L2325).
-- [`IsolationScope`](../../Engine/Jobs/JobSystem.h#L594) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
+- [`Wait`](../../Source/Jobs/JobSystem.h#L479) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L1571).
+- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L514) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L2325).
+- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L594) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
 
-The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Engine/Jobs/JobSystem.cpp#L381), [`ChaseLevPop`](../../Engine/Jobs/JobSystem.cpp#L407), [`ChaseLevSteal`](../../Engine/Jobs/JobSystem.cpp#L449)).
+The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L381), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L407), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L449)).
 The owner's push is a slot write and one release store; a thief claims a job with a compare-and-swap on the front index.
 A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
-[`TryPopJob`](../../Engine/Jobs/JobSystem.cpp#L590) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
+[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L590) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
 A full ring puts the jobs that did not fit in an overflow list instead of running them on the submitter.
-[`WorkerMain`](../../Engine/Jobs/JobSystem.cpp#L600) is the loop of a worker; [`RunJob`](../../Engine/Jobs/JobSystem.cpp#L574) runs one and counts the counter down.
+[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L600) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L574) runs one and counts the counter down.
 
 ### A real use
 
@@ -96,15 +96,15 @@ The levels run one after another because a child needs its parent's matrix first
 
 ### Rules the code enforces
 
-- **No raw threads outside `Engine/Jobs/`.**
-  A lint step in `Tools/check_integration.py` (rule file under [Tools/IntegrationRules](../../Tools/IntegrationRules)) fails the check when `Source/` or `Engine/` uses `std::thread`, `std::async`, `CreateThread` or `pthread_create`.
+- **No raw threads outside `Source/Jobs/`.**
+  A lint step in `Tools/check_integration.py` (rule file under [Tools/IntegrationRules](../../Tools/IntegrationRules)) fails the check when `Source/` uses `std::thread`, `std::async`, `CreateThread` or `pthread_create`.
 - **Pass it down.**
   The system is created by the application and handed to modules in context structs, never found through a global.
 - **A counter must outlive its jobs**, which `Wait` guarantees; queued jobs are dropped when the system is destroyed, so wait first.
 
 ## Try it
 
-- Read the tests in [JobsTests.cpp](../../Engine/Jobs/Tests/JobsTests.cpp#L79): each one pins one rule (`JobsInlineModeRunsInSubmissionOrder`, `JobsNestedParallelForDoesNotDeadlock`, `JobsFullRingLosesNoJob`).
+- Read the tests in [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp#L79): each one pins one rule (`JobsInlineModeRunsInSubmissionOrder`, `JobsNestedParallelForDoesNotDeadlock`, `JobsFullRingLosesNoJob`).
 - Run a test with 0 workers and step through a `ParallelFor`; run it with 8 and see the same result.
 - Read the recursive `Fibonacci` at the top of the tests: each job submits two children and waits for them inside a job, the case where help-while-wait matters.
 
@@ -115,7 +115,7 @@ Everything works without it.
 
 - On GitHub, a link ending in `#L211` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Engine/Jobs/JobSystem.h:212` from the repository root.
+- From a terminal, run `code -g Source/Jobs/JobSystem.h:212` from the repository root.
 - A header line `// Guide: Docs/Learn/04-job-system.md` is a plain path: copy it into `Ctrl+P`.
 - `python -I Tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
 

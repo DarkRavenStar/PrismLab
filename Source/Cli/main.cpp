@@ -226,7 +226,7 @@ namespace
 		std::fputs(report.c_str(), stdout);
 		return EXIT_OK;
 	}
-	// Flags generated from cli::CliOptions (Engine/Reflect/CommandLine.h); the spellings of the usage text stay as aliases.
+	// Flags generated from cli::CliOptions (Source/Reflect/CommandLine.h); the spellings of the usage text stay as aliases.
 	int ParseReflected(int argc, char** argv, cli::CliOptions& storage, Arguments& arguments)
 	{
 		reflect::Registry registry = reflect::MakeRegistry();

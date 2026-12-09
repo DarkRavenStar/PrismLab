@@ -106,7 +106,7 @@ IndentPPDirectives: None
 # part and --selftest checks that this list and its module and library lists agree):
 # own header (clang-format finds it by the file stem, priority 0), std <lowercase>, other <...> (<windows.h> first: the Windows SDK
 # headers need it before them), third-party "...",
-# same-folder or folder-relative "...", project "...". The project category lists the modules under Engine/ and Source/.
+# same-folder or folder-relative "...", project "...". The project category lists the modules under Source/.
 SortIncludes: CaseSensitive
 IncludeBlocks: Regroup
 IncludeCategories:
@@ -120,7 +120,7 @@ IncludeCategories:
     SortPriority: 2
   - Regex: '^"((SDL3|MaterialXCore|MaterialXFormat|MaterialXGenShader|MaterialXGenHlsl|MaterialXGenMsl|MaterialXGenGlsl|doctest|tracy|tinyexr|stb|cgltf|dfdutils|offset_allocator)/|(imgui|mimalloc|meshoptimizer|ktx|volk|vk_mem_alloc|stb_truetype|miniz|mikktspace|bc7enc|bc7decomp|rgbcx|astcenc|zstd|xxhash|msdfgen|ft2build|cgltf|tinyexr|offset_allocator)\.(h|hpp)")'
     Priority: 3
-  - Regex: '^"(Core|Jobs|Reflect|Platform|Profile|Ui|Undo|Graph|Compress|Test|App|Cli|Editor|Material|Render|Scene)/'
+  - Regex: '^"(Core|Jobs|Reflect|Platform|Profile|UI|Undo|Graph|Compression|Test|App|Cli|Editor|Material|Render|Scene)/'
     Priority: 5
   - Regex: '^".*"$'
     Priority: 4

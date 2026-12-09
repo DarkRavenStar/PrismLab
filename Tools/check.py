@@ -4,7 +4,7 @@
                                 [--require gpu,dxc,extension] [--allow-missing a,b] [--sanitizers] [--tidy] [-v]
        python -I Tools/check.py --selftest    # checks this script's own judgements; starts nothing
 
-Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step; no standalone engine step).
+Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step).
 Run --compilers all once before committing.
 
 Compilers (CMake presets, see Tools/toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 (alias: ohos)
@@ -29,15 +29,13 @@ programs leaves a crash dump in %TEMP%/wsl-crashes; the dump is named and delete
 Every step has a time limit (STEP_TIMEOUT_SECONDS); a step that runs over is
 killed, with everything it started, and fails. --sanitizers also runs Tools/sanitize.py (ASan/UBSan/TSan on the stress and fuzz tests; slow, never default).
 --tidy also runs clang-tidy with the checks in .clang-tidy over Source/ (findings are a WARN; never default).
-Steps per compiler: configure build test smoke manifest. Once per run: format, lint, tools (codeformat unit tests, test_cli.py, VS Code extension unit tests when Node is present), spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), engine (the engine built on its own
-with MSVC, only when msvc is selected), windows (FAIL if a build or test child process opened a visible window on the
+Steps per compiler: configure build test smoke manifest. Once per run: format, lint, tools (codeformat unit tests, test_cli.py, VS Code extension unit tests when Node is present), spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), windows (FAIL if a build or test child process opened a visible window on the
 desktop: the checks run in the background only, see Tools/window_watch.py; skip it with --skip windows).
 format: files the formatter would change are a WARN; --enforce-format makes them a FAIL, and then a format step that could not
 check anything (no clang-format, no compiler for codeformat) fails too. The clang-format is the one of Tools/toolchains.py
 find_clang_format. A formatter or clang-tidy batch that crashed fails the step whatever the other batches returned.
 lint: also fails when more .cpp files than ANONYMOUS_NAMESPACE_ALLOWED have an anonymous namespace inside a named one (a number
 that only goes down: lower it when files are fixed); without a compiler for codeformat that part is only noted.
-engine: builds with ThirdParty/mimalloc, as the app does, and fails when it is not checked out.
 Logs of every step: build/check-logs/<compiler>-<step>.log. A second table prints the seconds of every step.
 Exit code = number of failed steps. A failed step prints the last lines of its output.
 """
@@ -71,7 +69,7 @@ TEST_JOBS = max(1, min(os.cpu_count() or 1, 8))  # ctest -j; the GPU tests share
 # without a limit, a test stuck on a dialog or a deadlock would block the whole run for hours.
 TEST_TIMEOUT_SECONDS = 600
 # Time limit of each step in seconds: a hung step (a deadlock, a dialog, a stuck compiler) would block the whole run for hours.
-EXTRA_STEP_TIMEOUT_SECONDS = 1800  # format, lint, tools, spirv, engine and the single commands inside them
+EXTRA_STEP_TIMEOUT_SECONDS = 1800  # format, lint, tools, spirv and the single commands inside them
 # The sanitizer step runs configure, build and test of every preset in one script: its limit is the sum of theirs (it was the
 # 1800 s of a single lint command, which a cold run cannot finish; Tools/sanitize.py has the per-command limits).
 SANITIZER_STEP_TIMEOUT_SECONDS = len(TOOLCHAINS.SANITIZER_PRESETS) * (1800 + 5400 + 3600)
@@ -79,10 +77,9 @@ MEMORY_CAP_LAUNCHER = ROOT / "Tools" / "test_memory_cap.py"
 CELL_WIDTH = 13  # fits PASS+12SKIP
 REQUIRABLE = ("gpu", "dxc", "extension")
 GPU_RESOURCE_LOCK = "gpu"  # the ctest RESOURCE_LOCK every GPU test carries
-ENGINE = ROOT / "Engine"
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
-FORMAT_DIRS = ("Engine", "Source", "Tests", "Tools/Metagen", "Tools/CodeFormat/Formatter/Src", "Docs/Style")
+FORMAT_DIRS = ("Source", "Tests", "Tools/Metagen", "Tools/CodeFormat/Formatter/Src", "Docs/Style")
 FORMAT_SUFFIXES = (".h", ".cpp", ".inl", ".hlsl", ".hlsli")
 FORMAT_SKIPPED_FOLDERS = ("ThirdParty", "thirdparty", "build", "node_modules", "Golden", "Malformed")  # vendored code, build output and test data (formatter goldens, deliberately malformed inputs)
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
@@ -102,10 +99,9 @@ GLTF_SAMPLES_TEST = "^prismlab_render_tests$"  # the ctest entry that holds the 
 GLTF_SAMPLES_NOT_EXERCISED = "sample-model import not exercised"  # the line that test prints without the variable
 GLTF_SAMPLES_PROOF = "Box/glTF-Binary/Box.glb: ok"  # the line it prints for the first model that imported
 # Tests registered with a program that is no target and without ${CMAKE_TEST_LAUNCHER}, so they run without the memory cap: the
-# natvis checks and the configure test of Engine/Reflect.
+# natvis checks and the configure test of Source/Reflect.
 UNCAPPED_TESTS = re.compile(r"^(engine_core_natvis|engine_jobs_natvis|prismlab_render_natvis"
                             r"|engine_reflect_requires_metagen)$")
-MIMALLOC_FOLDER = ROOT / "ThirdParty" / "mimalloc"
 
 
 WINDOW_WATCH = tool_common.load_tool("window_watch")
@@ -538,7 +534,7 @@ def worse_exit_code(first, second):
 
 
 def run_in_batches(tool_arguments, files):
-    """Runs the formatter over `files` in batches whose command line stays under the OS limit (the gate covers Engine/ and the
+    """Runs the formatter over `files` in batches whose command line stays under the OS limit (the gate covers Source/ and the
     tools now, which is too many paths for one command on Windows). Returns (worst exit code, stdout, stderr)."""
     code, out, err, batch, size = 0, "", "", [], 0
     for path in files + [None]:
@@ -709,7 +705,7 @@ def lint_step():
 
 
 # Folders whose .cpp files must keep the anonymous namespace outside the named one ([namespace.anonymous] in Docs/Style).
-ANONYMOUS_NAMESPACE_DIRS = ("Source", "Engine", "Tests")
+ANONYMOUS_NAMESPACE_DIRS = ("Source", "Tests")
 ANONYMOUS_NAMESPACE_PASS = "move-anonymous-namespace"
 ANONYMOUS_NAMESPACE_ALLOWED = 70  # .cpp files that still have one inside a named namespace; lower it as they are fixed, never raise it
 ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: "  # starts the line of lint_step that report_lint prints
@@ -791,28 +787,6 @@ def spirv_step(presets, config, required=()):
             output += f"{blob.relative_to(ROOT).as_posix()} ({env}): {result.stdout}{result.stderr}\n"
     output += f"spirv-val: {len(blobs)} blob(s), {failed} invalid ({tool})\n"
     return (1 if failed else 0), output
-
-
-def engine_step():
-    """The engine libraries on their own (Engine/CMakePresets.json), MSVC, with doctest and mimalloc from ThirdParty/."""
-    if not (ENGINE / "CMakeLists.txt").exists():
-        return None, "engine folder not found"
-    # Without a mimalloc folder the engine puts its heap on the C runtime, and the step would test another allocator than the app has.
-    if not (MIMALLOC_FOLDER / "src" / "static.c").is_file():
-        return 1, "ThirdParty/mimalloc is not checked out (git submodule update --init ThirdParty/mimalloc)"
-    info = TOOLCHAINS.resolve("msvc")
-    if not info["found"]:
-        return None, info["detail"]
-    output = ""
-    # The same folder the engine preset names (`${sourceDir}/../thirdparty/doctest`), passed explicitly so the step does not depend on the preset's relative path.
-    doctest = f"-DENGINE_DOCTEST_DIR={(ROOT / 'ThirdParty' / 'doctest').as_posix()}"
-    mimalloc = f"-DENGINE_MIMALLOC_DIR={MIMALLOC_FOLDER.as_posix()}"
-    for cmd in (["cmake", "--preset", "msvc", doctest, mimalloc], ["cmake", "--build", "--preset", "msvc"], ["ctest", "--preset", "msvc", "--timeout", str(TEST_TIMEOUT_SECONDS), "--no-tests=error"]):
-        code, out = TOOLCHAINS.invoke("msvc", cmd, ENGINE, info, STEP_TIMEOUT_SECONDS["build"])
-        output += out
-        if code != 0:
-            return code, output
-    return 0, output
 
 
 def merge_step_results(results):
@@ -958,7 +932,7 @@ def main():
         stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description="PrismLab check")
     parser.add_argument("--fast", action="store_true",
-                        help="iteration run: one compiler (msvc on Windows, linux-gcc elsewhere), no standalone engine step; format stays")
+                        help="iteration run: one compiler (msvc on Windows, linux-gcc elsewhere), format stays")
     parser.add_argument("--clean-after", action="store_true",
                         help="delete each preset's build folder after all its steps passed (long matrices on a nearly full disk)")
     parser.add_argument("--compilers", default=None, help="default: window on Windows, linux-gcc elsewhere; with --fast: msvc / linux-gcc")
@@ -995,8 +969,6 @@ def main():
     skip = set(filter(None, options.skip.split(",")))
     if options.compilers is None:
         options.compilers = ("msvc" if options.fast else "window") if os.name == "nt" else "linux-gcc"
-    if options.fast:
-        skip.add("engine")  # the standalone engine build runs in the full matrix
     presets = list(TOOLCHAINS.PRESETS) if options.compilers == "all" else [PRESET_ALIASES.get(c, c) for c in options.compilers.split(",") if c]
     if not presets:
         sys.exit("--compilers names no preset: nothing would be built or tested")
@@ -1057,7 +1029,6 @@ def main():
         ("sanitizers", options.sanitizers, sanitizers_step, lambda status, out: report_failure_tail(status, out, "sanitizers")),
         ("tidy", options.tidy, lambda: tidy_step(presets, options.config), lambda status, out: report_failure_tail(status, out, "tidy")),
         ("spirv", True, spirv_report_step, report_spirv),
-        ("engine", "msvc" in presets, engine_step, lambda status, out: report_failure_tail(status, out, "engine")),
     )
     for name, enabled, function, report in steps:
         if name in skip or not enabled:

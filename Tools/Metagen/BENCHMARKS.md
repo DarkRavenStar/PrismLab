@@ -112,7 +112,7 @@ It does not today, see the next tables.
   That is the per-input `directory_entry` query in the naming loop, the cache file and the registry.
   The warm run of the same 5000 files does only that serial part and takes 229 ms of the 264 ms.
 - Write runs barely scale: creating a file is the cost, not metagen's work.
-  The profiled cold run used a Chrome trace (the writer Engine/Profile had then), 28 threads and 3 runs × 1000 files.
+  The profiled cold run used a Chrome trace (the writer Source/Profile had then), 28 threads and 3 runs × 1000 files.
   It shows a mean per file of 9.2 ms in `write if changed`.
   The other stages are 0.11 ms emit, 0.09 ms read, 0.06 ms parse (lex 0.014 ms) and 0.001 ms hash.
   One cold run of 1000 files took about 390 ms wall time.
@@ -217,7 +217,7 @@ Edit = one header gains a field, rebuild.
 - 16 is the default (`REFLECT_METAGEN_BATCH_SIZE`, engine `Reflect/Cmake/Metagen.cmake`).
   It gives ten times faster clean builds and no slower edits.
   64 builds faster from clean but makes every edit recompile 64 files' worth of tables.
-- Engine/Reflect's tests pass with the default.
+- Source/Reflect's tests pass with the default.
   Each test target compiles one batch object.
   The record arrays of `.meta` tables carry the file stem (`RECORDS_nodes`), so files of one target can share a translation unit.
 

@@ -9,9 +9,9 @@
 
 #include "Reflect/Registry.h"
 #include "Scene/SceneJson.h"
-#include "Ui/Canvas.h"
-#include "Ui/Inspector.h"
-#include "Ui/UiReflection.h"
+#include "UI/Canvas.h"
+#include "UI/Inspector.h"
+#include "UI/UiReflection.h"
 
 REFLECT_DECLARE_MODULE(prismlab_editor_lib);
 
@@ -83,7 +83,7 @@ namespace editor
 		{
 			return false;
 		}
-		// The generic inspector (Ui/Inspector.h) returns the edits; this panel applies them to its copy at once and the
+		// The generic inspector (UI/Inspector.h) returns the edits; this panel applies them to its copy at once and the
 		// workspace hands them to the document as field-level undo steps (NodeFieldEdit.h).
 		const size_t firstEdit = edits.size();
 		ui::DrawInspector(inspector.m_Rows, &settings, inspector.m_Type->m_Id, edits);

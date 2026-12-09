@@ -1,13 +1,11 @@
 # Cmake/Deps.cmake
-# Locates dependency sources: PRISMLAB_DEP_<NAME>_DIR (junction mode, from CMakeUserPresets.json), else Engine/ or ThirdParty/<name>.
+# Locates dependency sources: PRISMLAB_DEP_<NAME>_DIR (junction mode, from CMakeUserPresets.json), else ThirdParty/<name>.
 
 # prismlab_dep_dir(<name> <out-var>)  e.g. prismlab_dep_dir(sdl SDL_DIR)
 function(prismlab_dep_dir name outVar)
     string(TOUPPER "${name}" upper)
     if(DEFINED PRISMLAB_DEP_${upper}_DIR AND NOT "${PRISMLAB_DEP_${upper}_DIR}" STREQUAL "")
         set(dir "${PRISMLAB_DEP_${upper}_DIR}")
-    elseif(name STREQUAL "engine")  # engine is a folder of this repository; only a PRISMLAB_DEP_ENGINE_DIR junction replaces it
-        set(dir "${CMAKE_SOURCE_DIR}/Engine")
     else()
         set(dir "${CMAKE_SOURCE_DIR}/thirdparty/${name}")
     endif()

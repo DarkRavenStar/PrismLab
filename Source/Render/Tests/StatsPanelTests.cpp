@@ -9,8 +9,8 @@
 
 #include "Reflect/Registry.h"
 #include "Render/RenderReflection.h"
-#include "Ui/SdlTextureUpload.h"
-#include "Ui/StatsPanel.h"
+#include "UI/SdlTextureUpload.h"
+#include "UI/StatsPanel.h"
 
 using namespace render;
 

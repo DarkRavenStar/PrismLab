@@ -1,0 +1,94 @@
+// Source/Platform/FrameLimiter.h
+// Frame limiter with idle rest: finish the frame, then rest until the next frame is due, to save battery and heat.
+// FrameLimiterConfig and FrameLimiterState are plain records; the target and rest arithmetic are pure
+// functions; EndFrame is the only call that sleeps, and it reaches the system only through the FrameClock table, so a test
+// can drive it with a fake clock. No threads: the calling thread rests.
+// Windows: high-resolution waitable timer (Windows 10 1803 and later; older systems fall back to Sleep) and QueryPerformanceCounter.
+// Android, HarmonyOS, Linux: clock_gettime(CLOCK_MONOTONIC) and clock_nanosleep.
+// The last part of every rest is a spin on the clock, because a sleep can wake late by up to a millisecond or more.
+#pragma once
+
+#include "Platform/PlatformConfig.h"
+#include "Platform/Thermal.h"
+
+namespace platform
+{
+	constexpr u64 NANOSECONDS_PER_SECOND = 1000000000ull;
+
+	struct FrameLimiterConfig
+	{
+		bool m_IsEnabled = true; // false for benchmarks (--no-frame-limit): EndFrame never rests
+		f32 m_TargetFramesPerSecond = 60.0f; // normal rate while the user is active
+		f32 m_ThrottledFramesPerSecond = 30.0f; // rate while the thermal headroom is low or the power saver is on
+		f32 m_IdleFramesPerSecond = 15.0f; // rate while nothing changed; the next change ends the idle state at once
+		u32 m_IdleAfterFrames = 30; // frames without any change before the idle rate applies
+		u64 m_SpinNanoseconds = 1500000ull; // the last 1.5 ms of a rest are spent spinning, not sleeping
+		// Thermal limits use the same policy as the render scale: headroom at or above m_HeadroomSoftLimit, a level of
+		// m_ThrottleLevel or worse, or the power saver, lower the rate to m_ThrottledFramesPerSecond.
+		ThermalPolicy m_ThermalPolicy;
+		ThermalLevel m_ThrottleLevel = ThermalLevel::MODERATE;
+	};
+
+	struct FrameLimiterState
+	{
+		u64 m_FrameStartNanoseconds = 0; // clock time the current frame is measured from; valid when m_HasFrameStart
+		bool m_HasFrameStart = false;
+		u32 m_UnchangedFrameCount = 0; // consecutive frames reported without any change
+		u64 m_LastRestNanoseconds = 0; // what the last EndFrame asked to rest, for the log and the tests
+		void* m_NativeTimer = nullptr; // Windows waitable timer handle; null elsewhere
+	};
+
+	// The system, as the limiter sees it. Tests fill it with a fake clock; GetSystemFrameClock fills it for real.
+	struct FrameClock
+	{
+		u64 (*m_NowNanoseconds)(void* userData) = nullptr; // monotonic
+		void (*m_SleepNanoseconds)(void* userData, u64 nanoseconds) = nullptr; // may wake late
+		void* m_UserData = nullptr;
+	};
+
+	// The frame time for a rate; a rate of zero or less (or NaN) gives 0, meaning no limit.
+	u64 GetFrameNanoseconds(f32 framesPerSecond);
+
+	// True when the thermal state asks for the lowered rate (see FrameLimiterConfig).
+	bool IsThermalThrottled(const ThermalState& thermal, const FrameLimiterConfig& config);
+
+	// The frame time to aim at now: the slowest of the normal rate, the throttled rate (when throttled) and the idle rate
+	// (when idle). 0 means no limit (disabled).
+	u64 GetTargetFrameNanoseconds(
+		const FrameLimiterConfig& config,
+		const FrameLimiterState& state,
+		const ThermalState& thermal
+	);
+
+	// Time left until the frame is due: target minus the time the frame took, 0 when it already took longer.
+	u64 GetRestNanoseconds(u64 targetFrameNanoseconds, u64 frameStartNanoseconds, u64 nowNanoseconds);
+
+	struct RestPlan
+	{
+		u64 m_SleepNanoseconds = 0; // handed to the sleep
+		u64 m_SpinNanoseconds = 0; // spent on the clock afterwards
+	};
+
+	// Splits a rest: all but the last spinNanoseconds are slept, the rest is spun. A rest not longer than the spin is spun whole.
+	RestPlan SplitRest(u64 restNanoseconds, u64 spinNanoseconds);
+
+	// The real clock and sleep of this platform. Call CreateFrameLimiter first: the Windows timer lives in `state`.
+	FrameClock GetSystemFrameClock(FrameLimiterState& state);
+
+	// Windows: creates the high-resolution timer (a failure only means Sleep is used). Elsewhere nothing to do.
+	void CreateFrameLimiter(FrameLimiterState& state);
+	void DestroyFrameLimiter(FrameLimiterState& state);
+
+	// Call once per frame after the frame's work and present. `hasChanged` is true when this frame had input, an event or
+	// anything else the user could see change; the idle rate applies only after m_IdleAfterFrames frames in a row without.
+	// Rests until the frame time is reached (sleep, then spin) and starts the next frame's measurement. Returns the rest
+	// that was asked for in nanoseconds. The first call only starts the measurement.
+	u64 EndFrame
+	(
+		const FrameLimiterConfig& config,
+		FrameLimiterState& state,
+		const FrameClock& clock,
+		const ThermalState& thermal,
+		bool hasChanged
+	);
+} // namespace platform

@@ -14,7 +14,7 @@ Every build goes through a preset in [CMakePresets.json](../CMakePresets.json); 
 - [Linux](#linux)
 - [Android](#android)
 - [OpenHarmony](#openharmony)
-- [The engine on its own](#the-engine-on-its-own)
+- [The engine modules](#the-engine-modules)
 - [Build options](#build-options)
 - [Environment variables](#environment-variables)
 - [What a build produces](#what-a-build-produces)
@@ -47,7 +47,7 @@ Optional:
 
 | Tool | Used by |
 |---|---|
-| Visual Studio 2022 with the "Desktop development with C++" workload, or the Build Tools for Visual Studio 2022 | presets `msvc`, `clang-cl`, `clang` and the standalone engine build |
+| Visual Studio 2022 with the "Desktop development with C++" workload, or the Build Tools for Visual Studio 2022 | presets `msvc`, `clang-cl`, `clang` |
 | LLVM (clang, clang-cl, clang-format) | presets `clang-cl` and `clang`; the format check |
 | MinGW-w64 GCC and ccache | preset `window` |
 | zig | preset `zig` |
@@ -282,19 +282,10 @@ python -I Tools/toolchains.py run ohos-arm64 -- cmake --preset ohos-arm64 -B bui
 python -I Tools/toolchains.py run ohos-arm64 -- cmake --build build/ohos-apps --target prismlab_render
 ```
 
-## The engine on its own
+## The engine modules
 
-`Engine/` is a CMake project of its own, with presets `window`, `msvc`, `clang-cl` and `linux-gcc` in [Engine/CMakePresets.json](../Engine/CMakePresets.json).
-From a Visual Studio developer prompt (or with `..\Tools\vsdev.cmd` before each command):
-
-```powershell
-cd Engine
-cmake --preset msvc
-cmake --build --preset msvc
-ctest --preset msvc
-```
-
-`Tools/check.py` runs this build as its `engine` step whenever `msvc` is among the compilers (not with `--fast`), so the engine never starts to depend on PrismLab.
+The engine modules (`Source/Core`, `Source/Platform`, `Source/Profile`, `Source/Jobs`, `Source/Reflect`, `Source/Undo`, `Source/Compression`, `Source/Graph`, `Source/UI`, `Source/Test`) share the `Source/` include root with the application modules and are built by the same presets as everything else.
+They never include a header from the application modules; `Tools/check_layers.py` and `Tools/layers.toml` enforce the layering.
 
 ## Build options
 

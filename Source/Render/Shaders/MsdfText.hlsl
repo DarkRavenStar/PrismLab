@@ -1,8 +1,8 @@
 // Source/Render/Shaders/MsdfText.hlsl
-// Text from a multi-channel signed distance field atlas (Engine/Ui/MsdfText.h). One textured quad per glyph.
+// Text from a multi-channel signed distance field atlas (Source/UI/MsdfText.h). One textured quad per glyph.
 // The edge is a smooth step exactly one screen pixel wide (screenPxRange from fwidth of the uv), so glyphs stay sharp at any zoom
 // with the same atlas; the median of the three channels keeps corners sharp. Weight, outline and shadow are offsets of the same
-// distance. ShadeMsdfPixel in Engine/Ui/MsdfText.cpp is this code in C++ (the GPU golden test compares them).
+// distance. ShadeMsdfPixel in Source/UI/MsdfText.cpp is this code in C++ (the GPU golden test compares them).
 // Output is straight alpha: the pipeline blends with source alpha / one minus source alpha.
 // Resource slots follow SDL GPU: vertex uniforms b0 space1, fragment texture + sampler t0 / s0 space2, fragment uniforms b0 space3.
 //

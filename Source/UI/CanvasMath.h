@@ -1,0 +1,85 @@
+// Source/UI/CanvasMath.h
+// Canvas geometry without any ImGui or window: view transform (pan, zoom at cursor), rectangles, link curves, hit tests.
+#pragma once
+
+#include "Core/BasicTypes.h"
+#include "Core/Math.h"
+
+namespace ui
+{
+	using core::Vec2;
+
+	struct Rect
+	{
+		Vec2 min;
+		Vec2 max;
+	};
+
+	inline Rect MakeRect(Vec2 position, Vec2 size)
+	{
+		return { position, position + size };
+	}
+	inline Vec2 RectSize(const Rect& rect)
+	{
+		return rect.max - rect.min;
+	}
+	inline Vec2 RectCenter(const Rect& r)
+	{
+		return (r.min + r.max) * 0.5f;
+	}
+	bool ContainsPoint(const Rect& r, Vec2 point);
+	bool ContainsRect(const Rect& outer, const Rect& inner);
+	bool DoRectsOverlap(const Rect& a, const Rect& b);
+	Rect ExpandRect(const Rect& r, f32 amount);
+	Rect RectUnion(const Rect& a, const Rect& b);
+	// Rectangle spanned by two corners given in any order (box select).
+	Rect MakeRectFromCorners(Vec2 a, Vec2 b);
+
+	constexpr f32 MIN_ZOOM = 0.1f;
+	constexpr f32 MAX_ZOOM = 2.5f;
+	constexpr f32 ZOOM_STEP_FACTOR = 1.1f; // per wheel notch
+	// World units on each axis: far beyond any graph, small enough that grid positions stay exact in f32.
+	constexpr f32 MAX_PAN_DISTANCE = 1.0e6f;
+
+	// Screen position = origin + (world - pan) * zoom. `origin` is the top-left corner of the canvas on screen.
+	struct View
+	{
+		Vec2 m_Pan;
+		f32 m_Zoom = 1.0f;
+	};
+
+	Vec2 WorldToScreen(const View& view, Vec2 origin, Vec2 world);
+	Vec2 ScreenToWorld(const View& view, Vec2 origin, Vec2 screen);
+	Rect VisibleWorldRect(const View& view, Vec2 screenSize);
+
+	// The world point under `cursor` stays under `cursor`. `steps` are wheel notches (positive zooms in).
+	View ZoomAtCursor(const View& view, Vec2 origin, Vec2 cursor, f32 steps);
+	// Pan so that world point `world` is at the centre of a canvas of `screenSize`.
+	View CenterViewOn(const View& view, Vec2 screenSize, Vec2 world);
+	// The view with its pan within MAX_PAN_DISTANCE of the origin; a component that is not finite becomes 0.
+	View ClampViewPan(const View& view);
+	// View that shows `world` fully inside `screenSize` minus `margin` pixels; zoom clamped to [MIN_ZOOM, maxZoom].
+	View FitViewToRect(const Rect& world, Vec2 screenSize, f32 margin, f32 maxZoom);
+
+	constexpr f32 MIN_LINK_HANDLE_LENGTH = 40.0f;
+	constexpr f32 MAX_LINK_HANDLE_LENGTH = 220.0f;
+
+	struct Bezier
+	{
+		Vec2 p0;
+		Vec2 p1;
+		Vec2 p2;
+		Vec2 p3;
+	};
+
+	// Cubic with horizontal tangents; handle length follows the horizontal distance, clamped (world units).
+	Bezier MakeLinkCurve(Vec2 from, Vec2 to);
+	Vec2 EvaluateBezier(const Bezier& curve, f32 t);
+	// Bounding box of the control points (contains the curve).
+	Rect BezierBounds(const Bezier& curve);
+	f32 DistanceToSegment(Vec2 p, Vec2 a, Vec2 b);
+	// Distance from `p` to the curve, sampled with `segments` straight pieces.
+	f32 DistanceToBezier(const Bezier& curve, Vec2 p, u32 segmentCount);
+	// Whether the curve, sampled with `segmentCount` straight pieces, runs through `rect`.
+	bool DoesBezierCrossRect(const Bezier& curve, const Rect& rect, u32 segmentCount);
+} // namespace ui

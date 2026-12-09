@@ -57,7 +57,7 @@ tracy-capture -o run.tracy -a 127.0.0.1 -f
 
 Open `run.tracy` in `tracy-profiler` later; `tracy-csvexport run.tracy` prints the zone statistics as CSV.
 
-How the client is configured, and why (see [Engine/Cmake/TracyClient.cmake](../../Engine/Cmake/TracyClient.cmake)):
+How the client is configured, and why (see [Cmake/TracyClient.cmake](../../Cmake/TracyClient.cmake)):
 
 - It starts only on `profile::StartProfiler()` (Tracy's manual lifetime).
   Test executables link Tracy but never start it, so they open no socket and start no threads.
@@ -76,7 +76,7 @@ const u32 nameCount = profile::SummarizeZones(lines, 16);   // or profile::Write
 profile::EndZoneStatistics();
 ```
 
-- Every `PROFILE_ZONE`, every `profile::Zone` and every job of `Engine/Jobs` is recorded.
+- Every `PROFILE_ZONE`, every `profile::Zone` and every job of `Source/Jobs` is recorded.
 - Zones beyond the capacity are dropped and counted in `profile::DroppedZoneCount()`.
 - Call `SummarizeZones` or `WriteZoneSummary` while the worker threads are idle; a zone being written at that moment is left out.
 - `EndZoneStatistics` is safe while other threads still record: it waits for the writes in progress before it frees the array.
@@ -114,4 +114,4 @@ Both exist only while Tracy is started.
 `native` builds no Tracy: zones and plots reach the system tracer (ATrace on Android, HiTrace on HarmonyOS, PIX on Windows when enabled) and the zone statistics.
 HarmonyOS always builds `native` when `tracy` is asked for, because Tracy 0.14.1 does not compile against its C library (musl lacks `pthread_setcancelstate` and `program_invocation_name`).
 `off` defines `PROFILE_DISABLE`: every macro compiles to nothing and the Tracy client is not built; the zone statistics functions remain.
-`ENGINE_TRACY_DIR` names the Tracy folder (default `ThirdParty/tracy` beside the engine).
+`ENGINE_TRACY_DIR` names the Tracy folder (default `ThirdParty/tracy`).

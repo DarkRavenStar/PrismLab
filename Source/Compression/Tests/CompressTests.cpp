@@ -1,0 +1,368 @@
+// Source/Compression/Tests/CompressTests.cpp
+// Round trips with and without a job system, the frame header, corrupt input, an allocator that counts, and the size effect on
+// shader-like text (printed, not asserted).
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <string>
+#include <vector>
+
+#include "doctest/doctest.h"
+
+#include "Compression/Compress.h"
+#include "Core/Array.h"
+#include "Core/Study/TrackingAllocator.h"
+#include "Jobs/JobSystem.h"
+
+using namespace compress;
+
+namespace
+{
+	// Text with the repetition of generated HLSL, long enough for many blocks.
+	std::vector<u8> MakeShaderLikeBytes(size_t size)
+	{
+		std::string text;
+		u32 counter = 0;
+		while (text.size() < size)
+		{
+			text += "float4 value" + std::to_string(counter % 97) + " = prism_texture(" + std::to_string(counter % 4) +
+				", uv * float2(" + std::to_string(counter % 13) + ".0, 2.0)) * g_Params[" +
+				std::to_string(counter % 31) + "];\n";
+			++counter;
+		}
+		text.resize(size);
+		return std::vector<u8>(text.begin(), text.end());
+	}
+
+	std::vector<u8> MakeNoise(size_t size)
+	{
+		std::vector<u8> bytes(size);
+		u32 state = 12345;
+		for (u8& byte : bytes)
+		{
+			state = state * 1664525u + 1013904223u;
+			byte = static_cast<u8>(state >> 24);
+		}
+		return bytes;
+	}
+
+	void* RefuseAllocate(void*, u64, u64)
+	{
+		return nullptr;
+	}
+
+	bool RefuseResize(void*, void*, u64, u64, u64)
+	{
+		return false;
+	}
+
+	void IgnoreFree(void*, void*, u64, u64) {}
+
+	const core::AllocatorFunctions REFUSING_FUNCTIONS =
+	{ .m_Allocate = RefuseAllocate,
+														  .m_Resize = RefuseResize,
+														  .m_Free = IgnoreFree };
+
+	// An allocator that serves a number of allocations from the heap and then none: memory running out part way.
+	struct AllocationBudget
+	{
+		u32 m_AllocationsLeft = 0;
+	};
+
+	void* AllocateWithinBudget(void* context, u64 size, u64 alignment)
+	{
+		AllocationBudget& budget = *static_cast<AllocationBudget*>(context);
+		if (budget.m_AllocationsLeft == 0)
+		{
+			return nullptr;
+		}
+		--budget.m_AllocationsLeft;
+		return core::Allocate(core::HeapAllocator(), size, alignment);
+	}
+
+	void FreeToHeap(void*, void* memory, u64 size, u64 alignment)
+	{
+		core::Free(core::HeapAllocator(), memory, size, alignment);
+	}
+
+	const core::AllocatorFunctions BUDGET_FUNCTIONS =
+	{
+		.m_Allocate = AllocateWithinBudget,
+		.m_Resize = RefuseResize,
+		.m_Free = FreeToHeap,
+	};
+
+	core::Allocator BudgetAllocator(AllocationBudget& budget)
+	{
+		return core::Allocator{ .m_Context = &budget, .m_Functions = &BUDGET_FUNCTIONS };
+	}
+
+	// A frame of one block as large as the whole plain size, built by hand: the 20-byte header, the one table entry and no
+	// block bytes.
+	std::vector<u8> MakeFrameWithoutBlockBytes(u64 size, u32 blockSize, u32 recordedBlockBytes)
+	{
+		constexpr u32 ONE_BLOCK = 1;
+		std::vector<u8> frame(24, 0);
+		const u32 magic = FRAME_MAGIC;
+		std::memcpy(frame.data(), &magic, sizeof magic);
+		std::memcpy(frame.data() + 4, &size, sizeof size);
+		std::memcpy(frame.data() + 12, &blockSize, sizeof blockSize);
+		std::memcpy(frame.data() + 16, &ONE_BLOCK, sizeof ONE_BLOCK);
+		std::memcpy(frame.data() + 20, &recordedBlockBytes, sizeof recordedBlockBytes);
+		return frame;
+	}
+} // namespace
+
+TEST_CASE("RoundTripWithoutJobs")
+{
+	for (const size_t size : { size_t(0), size_t(1), size_t(4095), size_t(4096), size_t(100000), size_t(1000000) })
+	{
+		const std::vector<u8> input = MakeShaderLikeBytes(size);
+		std::vector<u8> packed;
+		REQUIRE(Compress(input.data(), input.size(), { .m_BlockSize = 16384 }, packed) == Status::OK);
+		CHECK(packed.size() <= CompressedSizeBound(size, 16384));
+		u64 recorded = 0;
+		REQUIRE(GetDecompressedSize(packed.data(), packed.size(), recorded) == Status::OK);
+		CHECK(recorded == size);
+		std::vector<u8> restored;
+		REQUIRE(Decompress(packed.data(), packed.size(), {}, restored) == Status::OK);
+		CHECK(restored == input);
+	}
+}
+
+TEST_CASE("SizeBoundSaturatesInsteadOfWrapping")
+{
+	const u64 hugeSize = std::numeric_limits<u64>::max();
+	CHECK(CompressedSizeBound(hugeSize, 4096) == std::numeric_limits<u64>::max());
+	CHECK(CompressedSizeBound(hugeSize, MAX_BLOCK_SIZE) > hugeSize / 2);
+	CHECK(CompressedSizeBound(0, 4096) < 64);
+}
+
+TEST_CASE("JobsGiveTheSameFrameAndTheSameBytes")
+{
+	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 3 });
+	const std::vector<u8> input = MakeShaderLikeBytes(3'000'000);
+	std::vector<u8> serial;
+	std::vector<u8> parallel;
+	REQUIRE(Compress(input.data(), input.size(), { .m_BlockSize = 65536 }, serial) == Status::OK);
+	REQUIRE(
+		Compress(input.data(), input.size(), { .m_BlockSize = 65536, .m_Jobs = &jobSystem }, parallel) == Status::OK
+	);
+	CHECK(serial == parallel); // blocks are independent: the frame does not depend on the schedule
+	std::vector<u8> restored;
+	REQUIRE(Decompress(parallel.data(), parallel.size(), { .m_Jobs = &jobSystem }, restored) == Status::OK);
+	CHECK(restored == input);
+}
+
+TEST_CASE("IncompressibleDataStillRoundTrips")
+{
+	const std::vector<u8> noise = MakeNoise(300000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(noise.data(), noise.size(), { .m_Level = 1 }, packed) == Status::OK);
+	std::vector<u8> restored;
+	REQUIRE(Decompress(packed.data(), packed.size(), {}, restored) == Status::OK);
+	CHECK(restored == noise);
+}
+
+TEST_CASE("BadFramesAreRejectedWithoutCrashing")
+{
+	const std::vector<u8> input = MakeShaderLikeBytes(100000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(input.data(), input.size(), { .m_BlockSize = 8192 }, packed) == Status::OK);
+	std::vector<u8> out;
+	u64 size = 0;
+	const u8 garbage[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+	CHECK(Decompress(garbage, sizeof garbage, {}, out) == Status::NOT_A_FRAME);
+	CHECK(GetDecompressedSize(nullptr, 0, size) == Status::NOT_A_FRAME);
+	// Truncated: the table says more bytes than the frame holds.
+	CHECK(Decompress(packed.data(), packed.size() - 5, {}, out) == Status::CORRUPT);
+	// Flipped bytes inside a block: a size or format error shows up, and else the block's checksum differs.
+	std::vector<u8> damaged = packed;
+	for (size_t i = packed.size() / 2; i < packed.size() / 2 + 64; ++i)
+	{
+		damaged[i] ^= 0xFFu;
+	}
+	std::vector<u8> decoded;
+	const Status status = Decompress(damaged.data(), damaged.size(), {}, decoded);
+	CHECK((status == Status::CORRUPT && decoded.empty()));
+	// A header that lies about the block count.
+	std::vector<u8> lying = packed;
+	lying[16] ^= 1u;
+	CHECK(Decompress(lying.data(), lying.size(), {}, out) == Status::CORRUPT);
+}
+
+// Noise is stored as it is, so one changed byte decodes to the right length: only the checksum can tell.
+TEST_CASE("ADamagedByteOfStoredDataIsCorrupt")
+{
+	const std::vector<u8> noise = MakeNoise(100000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(noise.data(), noise.size(), {}, packed) == Status::OK);
+	std::vector<u8> damaged = packed;
+	damaged[damaged.size() / 2] ^= 0x01u;
+	std::vector<u8> out;
+	CHECK(Decompress(damaged.data(), damaged.size(), {}, out) == Status::CORRUPT);
+	CHECK(out.empty());
+}
+
+// A 20-byte frame whose size field is all ones: the old block-count check wrapped to 0 == 0 and passed, and the output
+// vector was then asked for 2^64 - 1 bytes (std::length_error from code that promises status values).
+TEST_CASE("HeaderSizeThatWrapsTheBlockCountIsCorrupt")
+{
+	constexpr u64 ALL_ONES_SIZE = ~0ull;
+	constexpr u32 SMALLEST_BLOCK = MIN_BLOCK_SIZE;
+	constexpr u32 NO_BLOCKS = 0;
+	u8 frame[20] = {};
+	const u32 magic = FRAME_MAGIC;
+	std::memcpy(frame, &magic, sizeof magic);
+	std::memcpy(frame + 4, &ALL_ONES_SIZE, sizeof ALL_ONES_SIZE);
+	std::memcpy(frame + 12, &SMALLEST_BLOCK, sizeof SMALLEST_BLOCK);
+	std::memcpy(frame + 16, &NO_BLOCKS, sizeof NO_BLOCKS);
+	std::vector<u8> out;
+	CHECK(Decompress(frame, sizeof frame, {}, out) == Status::CORRUPT);
+	CHECK(out.empty());
+	core::Array<u8> array(core::HeapAllocator());
+	CHECK(Decompress(frame, sizeof frame, {}, array) == Status::CORRUPT);
+	CHECK(array.m_Count == 0);
+}
+
+// A block above MAX_BLOCK_SIZE could compress to more bytes than the u32 size table holds.
+TEST_CASE("HugeBlockSizeIsLowered")
+{
+	constexpr u32 BLOCK_SIZE_OFFSET = 12; // magic, then the u64 plain size
+	const std::vector<u8> input = MakeNoise(100);
+	std::vector<u8> packed;
+	REQUIRE(Compress(input.data(), input.size(), { .m_BlockSize = 0xffffffffu }, packed) == Status::OK);
+	u32 blockSize = 0;
+	std::memcpy(&blockSize, packed.data() + BLOCK_SIZE_OFFSET, sizeof(blockSize));
+	CHECK(blockSize == MAX_BLOCK_SIZE);
+	std::vector<u8> restored;
+	REQUIRE(Decompress(packed.data(), packed.size(), {}, restored) == Status::OK);
+	CHECK(restored == input);
+}
+
+// A consistent frame that records more bytes than the caller allows is refused before anything is allocated.
+TEST_CASE("OutputAboveTheCallersMaximumIsRefused")
+{
+	constexpr u64 SMALL_MAXIMUM = 1000;
+	const std::vector<u8> input = MakeShaderLikeBytes(100000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
+	std::vector<u8> out;
+	CHECK(
+		Decompress(packed.data(), packed.size(), { .m_MaximumOutputBytes = SMALL_MAXIMUM }, out) ==
+		Status::OUTPUT_TOO_LARGE
+	);
+	CHECK(out.empty());
+	CHECK(Decompress(packed.data(), packed.size(), { .m_MaximumOutputBytes = input.size() }, out) == Status::OK);
+	CHECK(out == input);
+}
+
+// The core::Array form allocates the output through the array's allocator, so out of memory is a status, not a throw.
+TEST_CASE("DecompressIntoAnArrayReportsOutOfMemory")
+{
+	const std::vector<u8> input = MakeShaderLikeBytes(100000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
+	core::Array<u8> refused(core::Allocator{ .m_Context = nullptr, .m_Functions = &REFUSING_FUNCTIONS });
+	CHECK(Decompress(packed.data(), packed.size(), {}, refused) == Status::OUT_OF_MEMORY);
+	CHECK(refused.m_Count == 0);
+	core::Array<u8> restored(core::HeapAllocator());
+	REQUIRE(Decompress(packed.data(), packed.size(), {}, restored) == Status::OK);
+	CHECK((restored.m_Count == input.size() && std::memcmp(restored.m_Items, input.data(), input.size()) == 0));
+}
+
+// A frame whose table or blocks do not match its length is refused before the output is allocated: the refusing array
+// allocator would turn an attempt into OUT_OF_MEMORY.
+TEST_CASE("AFrameWithMissingBlocksIsCorruptBeforeAnyAllocation")
+{
+	constexpr u32 LARGE = MAX_BLOCK_SIZE;
+	const std::vector<u8> frames[] =
+	{
+		MakeFrameWithoutBlockBytes(LARGE, LARGE, 100), // the table promises bytes the frame does not hold
+		MakeFrameWithoutBlockBytes(LARGE, LARGE, 0), // an empty block is no zstd frame
+		MakeFrameWithoutBlockBytes(LARGE, LARGE * 2u, 0), // a block size Compress never writes
+	};
+	for (const std::vector<u8>& frame : frames)
+	{
+		core::Array<u8> refused(core::Allocator{ .m_Context = nullptr, .m_Functions = &REFUSING_FUNCTIONS });
+		CHECK(Decompress(frame.data(), frame.size(), {}, refused) == Status::CORRUPT);
+		CHECK(refused.m_Capacity == 0);
+	}
+}
+
+// The block buffers come from the passed allocator on the calling thread, so refusing any of them is a status.
+TEST_CASE("CompressReportsOutOfMemory")
+{
+	const std::vector<u8> noise = MakeNoise(4u << 20);
+	const CompressOptions options = { .m_Level = 1, .m_BlockSize = 65536 };
+	// The block buffer, the size table and the zstd context, in this order.
+	for (u32 allocationCount = 0; allocationCount < 3; ++allocationCount)
+	{
+		AllocationBudget budget{ .m_AllocationsLeft = allocationCount };
+		CompressOptions limited = options;
+		limited.m_Allocator = BudgetAllocator(budget);
+		std::vector<u8> packed;
+		CHECK(Compress(noise.data(), noise.size(), limited, packed) == Status::OUT_OF_MEMORY);
+	}
+
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+	CompressOptions tracked = options;
+	tracked.m_Allocator = core::TrackingAllocator(tracker);
+	std::vector<u8> packed;
+	REQUIRE(Compress(noise.data(), noise.size(), tracked, packed) == Status::OK);
+	// Noise does not shrink, so the block buffer alone is at least as large as the input.
+	CHECK(core::GetAllocationStats(tracker).m_PeakBytes >= noise.size());
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+}
+
+TEST_CASE("DecompressReportsOutOfMemoryNotCorrupt")
+{
+	const std::vector<u8> input = MakeShaderLikeBytes(100000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
+	// The table of block offsets, then the zstd context.
+	for (u32 allocationCount = 0; allocationCount < 2; ++allocationCount)
+	{
+		AllocationBudget budget{ .m_AllocationsLeft = allocationCount };
+		core::Array<u8> restored(core::HeapAllocator());
+		CHECK(
+			Decompress(packed.data(), packed.size(), { .m_Allocator = BudgetAllocator(budget) }, restored) ==
+			Status::OUT_OF_MEMORY
+		);
+		CHECK(restored.m_Count == 0);
+	}
+}
+
+TEST_CASE("ZstdAllocatesThroughThePassedAllocator")
+{
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_GuardSize = 16 };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	const std::vector<u8> input = MakeShaderLikeBytes(200000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(input.data(), input.size(), { .m_Allocator = allocator }, packed) == Status::OK);
+	core::AllocationStats stats = core::GetAllocationStats(tracker);
+	CHECK(stats.m_AllocationCount > 0); // the compression context came from our allocator
+	CHECK(stats.m_LiveCount == 0); // and was given back
+	std::vector<u8> restored;
+	REQUIRE(Decompress(packed.data(), packed.size(), { .m_Allocator = allocator }, restored) == Status::OK);
+	stats = core::GetAllocationStats(tracker);
+	CHECK((restored == input && stats.m_LiveCount == 0 && core::CheckGuards(tracker) == 0));
+}
+
+// Not a pass/fail measure: what the cache saves on generated shader-like text and on noise (the worst case).
+TEST_CASE("ReportsCompressionRatio")
+{
+	const std::vector<u8> text = MakeShaderLikeBytes(1'000'000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(text.data(), text.size(), {}, packed) == Status::OK);
+	std::printf
+	(
+		"zstd %s level %d: shader-like text %zu -> %zu bytes (%.1fx)\n",
+		ZstdVersionString(),
+		DEFAULT_LEVEL,
+		text.size(),
+		packed.size(),
+		static_cast<double>(text.size()) / static_cast<double>(packed.size())
+	);
+	CHECK(packed.size() * 4 < text.size());
+}

@@ -78,7 +78,7 @@ struct Token
 // [file.name] File names are PascalCase and name what they hold.
 //   This folder's own example is StyleExampleTypes.h, included below.
 //   One header and its .cpp share the stem (HandlePool.h / HandlePool.cpp).
-//   Folders under Engine/ and Source/ are PascalCase.
+//   Folders under Source/ are PascalCase.
 //   The top-level Cmake/, Docs/, Platform/, Tests/, ThirdParty/ and Tools/ keep their lowercase names.
 //   GOOD ->  #include "StyleExampleTypes.h"      (Core/HandlePool.h, Render/TextureCache.cpp, Editor/ThemeColors.h)
 //   BAD  ->  #include "style_example_types.h"    (HandlePool.h, types.h)
@@ -93,7 +93,7 @@ struct Token
 //   Further lines only for what the file's reader needs.
 //   The long form lives in the generated annotated copy (codeformat annotate, //> lines).
 //   GOOD ->
-//   // Engine/Core/Arena.h
+//   // Source/Core/Arena.h
 //   // Arena: linear allocator over one block; free everything at once with ResetArena or rewind to a mark.
 //   // Three backings: a heap block (CreateArena), memory you own (CreateArenaFromBuffer), or reserved address space.
 //   #pragma once
@@ -112,7 +112,7 @@ struct Token
 //            <windows.h> sorts first in this group, the Windows SDK headers need it before them.
 //   Group 4: third-party headers, quoted: "SDL3/SDL.h", "doctest/doctest.h", "imgui.h".
 //   Group 5: same-folder headers, quoted by bare name ("Fiber.h"), and folder-relative ones ("../Fixture.h").
-//   Group 6: project headers, quoted, relative to the include root of Engine/ or Source/: "Core/Assert.h".
+//   Group 6: project headers, quoted, relative to the include root of Source/: "Core/Assert.h".
 //   Only standard, C library, operating system and SDK headers are angled; project and third-party headers are always quoted.
 //   A #if block, a #define, a comment line or code ends a run of includes; every run is sorted on its own.
 //   Includes of generated metagen output keep their place: the tagged code comes before or after them on purpose.
@@ -162,7 +162,7 @@ namespace gfx
 //   Bools read as a question: isVisible, hasChildren, canMerge.
 //   A name is long enough to be understood without its declaration.
 // Checked by: review.
-// [naming.integer] Integer and float type names stay short: u32, i64, f32 (Engine/Core/BasicTypes.h).
+// [naming.integer] Integer and float type names stay short: u32, i64, f32 (Source/Core/BasicTypes.h).
 // Checked by: review.
 namespace naming                                  // namespace: lowercase
 {
@@ -186,7 +186,7 @@ namespace naming                                  // namespace: lowercase
 //   A member, a local and a parameter can then be told apart at a glance.
 //   Descriptor structs use it too (.m_Width = 2048).
 //   Tools also work on code that does not use the prefix (member prefix).
-//   One exception: the tag structs of Engine/Reflect/MetaTags.h keep bare field names (Inspect, HlslName, ...),
+//   One exception: the tag structs of Source/Reflect/MetaTags.h keep bare field names (Inspect, HlslName, ...),
 //   because a tag line names them by their field spelling (//[[meta::struct[HlslName = ...]]]) and the metagen tag parser
 //   matches those keys as written.
 // Checked by: review.
@@ -528,7 +528,7 @@ Color BlendColors(const Color& from, const Color& to, float amount);   // fits: 
 
 // [func.unused] An unused parameter or variable is marked with MARK_UNUSED(x) in the body.
 //   Not (void)x, and not a removed name.
-//   The definition is the same as in Engine/Core/BasicTypes.h.
+//   The definition is the same as in Source/Core/BasicTypes.h.
 //   Standalone tools define the same line locally.
 // Checked by: review.
 #define MARK_UNUSED(x) static_cast<void>(x)
@@ -593,7 +593,7 @@ inline u32 SquareExample(u32 value)
 // [attr.meta] Reflection tags are comment lines directly above the declaration: //[[meta::struct[...]]], //[[meta::enum[...]]],
 //   //[[meta::property[...]]]. One property per line unless the combined line stays short; several property lines above one
 //   member add up. The designators (.Name = value) are fields of the structs meta::Struct, meta::Enum and meta::Property
-//   (Engine/Reflect/MetaTags.h): metagen emits a compile-time check per tag, so a misspelled designator or a
+//   (Source/Reflect/MetaTags.h): metagen emits a compile-time check per tag, so a misspelled designator or a
 //   value of the wrong type is a compile error in the generated file, whatever order the designators are written in. The tag
 //   is a //-comment, so every tool may ignore it; the Code Formatter extension colours the tag name, designators and values.
 //   Details and errors: Tools/Metagen/README.md; design: Tools/Metagen/HOW_IT_WORKS.md. The macro form (META_STRUCT / META_PROPERTY) keeps working.

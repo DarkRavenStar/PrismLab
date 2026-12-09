@@ -1,7 +1,7 @@
 // Source/Scene/Transform.h
 // The local transform of a scene node (translation, rotation quaternion, scale) and the two operations propagation needs:
 // local matrix and affine multiply. Plain data, reflected (the inspector shows it, the scene file stores it). The matrix type
-// is core::Affine from Engine/Core Math.h; the TRS helpers live here until Math.h grows a quaternion.
+// is core::Affine from Source/Core Math.h; the TRS helpers live here until Math.h grows a quaternion.
 #pragma once
 
 #include <cmath>

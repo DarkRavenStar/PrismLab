@@ -1,6 +1,6 @@
 # Tools/Metagen/CMakeLists.txt
 # metagen: reflection and table codegen (README.md). Standalone project, also usable with add_subdirectory()
-# (Engine/Reflect does that to build the tool in the same tree with the same compiler).
+# (Source/Reflect does that to build the tool in the same tree with the same compiler).
 cmake_minimum_required(VERSION 3.22)
 project(metagen LANGUAGES CXX)
 
@@ -36,23 +36,23 @@ target_compile_features(metagen_core PUBLIC cxx_std_20)
 metagen_target_warnings(metagen_core)
 if(NOT WIN32)
     # std::thread needs -pthread on Linux; on Windows the C++ runtime has threads built in, and zig's windows-gnu
-    # link would look for a 'pthreads' library that does not exist (same as Engine/Jobs, which links nothing).
+    # link would look for a 'pthreads' library that does not exist (same as Source/Jobs, which links nothing).
     find_package(Threads REQUIRED)
     target_link_libraries(metagen_core PUBLIC Threads::Threads)
 endif()
 
-# Profiler zones (Src/ProfileZone.h) for measurements only: compiles Engine/Profile/Profile.cpp into metagen_core (it
+# Profiler zones (Src/ProfileZone.h) for measurements only: compiles Source/Profile/Profile.cpp into metagen_core (it
 # needs nothing from the engine but headers of core and platform) plus the Tracy client vendored in ThirdParty/tracy,
-# with the same settings as the engine (Engine/Cmake/TracyClient.cmake). OFF for the shipped tool, so metagen keeps no
+# with the same settings as the engine (Cmake/TracyClient.cmake). OFF for the shipped tool, so metagen keeps no
 # engine dependency.
-option(METAGEN_PROFILE "Profiler zones through Engine/Profile (benchmarks only)" OFF)
-set(METAGEN_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../Engine" CACHE PATH "engine folder (for METAGEN_PROFILE)")
+option(METAGEN_PROFILE "Profiler zones through Source/Profile (benchmarks only)" OFF)
+set(METAGEN_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../Source" CACHE PATH "engine include root, Source/ (for METAGEN_PROFILE)")
 set(METAGEN_TRACY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../thirdparty/tracy" CACHE PATH "Tracy folder (for METAGEN_PROFILE)")
 if(METAGEN_PROFILE)
     if(NOT EXISTS "${METAGEN_ENGINE_DIR}/Profile/Profile.cpp")
-        message(FATAL_ERROR "METAGEN_PROFILE: Engine/Profile not found under METAGEN_ENGINE_DIR=${METAGEN_ENGINE_DIR}")
+        message(FATAL_ERROR "METAGEN_PROFILE: Source/Profile not found under METAGEN_ENGINE_DIR=${METAGEN_ENGINE_DIR}")
     endif()
-    include("${METAGEN_ENGINE_DIR}/Cmake/TracyClient.cmake")
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../../Cmake/TracyClient.cmake")
     engine_add_tracy_client(metagen_tracy_client "${METAGEN_TRACY_DIR}")
     target_sources(metagen_core PRIVATE "${METAGEN_ENGINE_DIR}/Profile/Profile.cpp")
     target_include_directories(metagen_core PUBLIC "${METAGEN_ENGINE_DIR}")

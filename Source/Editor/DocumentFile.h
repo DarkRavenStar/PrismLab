@@ -1,5 +1,5 @@
 // Source/Editor/DocumentFile.h
-// Save and load of a material document as versioned JSON, through Engine/Reflect: the file is a reflected struct tree
+// Save and load of a material document as versioned JSON, through Source/Reflect: the file is a reflected struct tree
 // (DocumentFile -> DocumentNode, DocumentLink, DocumentValue, DocumentFrame; NodeSettings nested in each node), written
 // and read by reflect::WriteJson / ReadJson. There is no hand-written serialiser; a new field in these structs or in
 // NodeSettings.h is in the file after a rebuild. Reading skips unknown keys and keeps defaults for missing ones, so files of
@@ -7,7 +7,7 @@
 // m_Type are required (ReadDocumentText): other JSON does not open as an empty document.
 // Nodes are stored by catalogue name (not row), links and values by node index and socket position, so the file survives a
 // reordered catalogue. The undo history is not part of this file: UndoFilePath / SaveUndoFile / LoadUndoFile write it beside
-// the document (Vim undofile, Engine/Undo/UndoFile.h). The material graph does not use them yet: its history names graph slots and
+// the document (Vim undofile, Source/Undo/UndoFile.h). The material graph does not use them yet: its history names graph slots and
 // generations, which a document rebuilt from the file does not reproduce (see SaveUndoFile).
 // Needs the material catalogue; without it every call reports why it cannot work.
 //

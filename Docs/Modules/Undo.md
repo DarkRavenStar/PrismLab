@@ -1,4 +1,4 @@
-# Engine/Undo: the undo tree
+# Source/Undo: the undo tree
 
 Undo and redo for any data, stored as plain tables.
 Undoing and then editing keeps the old branch, so every state ever reached can be visited again, the way Vim's undo tree works (`u`, `CTRL-R`, `g-`, `g+`, `:undo N`, `:earlier 10s`).
@@ -28,7 +28,7 @@ A step's index is the order it was made in (Vim's sequence number).
 | `undo::Earlier(1)` / `undo::Later(1)` | `g-` / `g+` | 3 / nothing newer |
 | `undo::JumpToTime(t)` | `:earlier 10s` | the newest step made at or before `t`, in milliseconds since `CreateHistory`; `undo::TimeAgoMs(history, 10000)` is `t` for ten seconds ago |
 
-## The data ([UndoHistory.h](../../Engine/Undo/UndoHistory.h))
+## The data ([UndoHistory.h](../../Source/Undo/UndoHistory.h))
 
 ```cpp
 struct UndoHistory
@@ -121,11 +121,11 @@ the step stays open when a revert is refused, and is closed, holding its changes
 
 Helpers do the comparing for you:
 
-- [UndoReflect.h](../../Engine/Undo/UndoReflect.h): `RecordReflectedDiff(before, after)` walks the generated reflection and records one change per changed field.
+- [UndoReflect.h](../../Source/Undo/UndoReflect.h): `RecordReflectedDiff(before, after)` walks the generated reflection and records one change per changed field.
   It handles builtins, enums, nested structs, fixed arrays, `std::string`, and `std::vector` of plain elements.
   A new field in a reflected struct is undoable with no new code.
   `RecordFieldChange` records one field the caller already knows (an inspector edit).
-- [UndoRows.h](../../Engine/Undo/UndoRows.h): `RecordRowsDiff` and `ApplyRowsChange` for a `std::vector<T>` of plain rows that are not reflected.
+- [UndoRows.h](../../Source/Undo/UndoRows.h): `RecordRowsDiff` and `ApplyRowsChange` for a `std::vector<T>` of plain rows that are not reflected.
   A changed row records only its changed byte range; a changed row count records the whole table.
   Rows recorded as bytes may only hold pointers to static data.
 
@@ -142,18 +142,18 @@ For a domain with its own `m_Apply` this relies on old and new bytes that say wh
 
 ## The debugger view
 
-- [undo.natvis](../../Engine/Undo/undo.natvis) is linked into every PDB that uses `engine::undo` (Visual Studio, VS Code with `cppvsdbg`).
+- [undo.natvis](../../Source/Undo/undo.natvis) is linked into every PDB that uses `engine::undo` (Visual Studio, VS Code with `cppvsdbg`).
   `UndoHistory` expands to `current`, `[steps]` and `[changes]`, for example `[3] m_Base.g: 0 -> 0.75`.
-- [Gdb/undo_printers.py](../../Engine/Undo/Gdb/undo_printers.py) shows the same rows in GDB.
-  Load it with `source Engine/Undo/Gdb/undo_printers.py`, or in a VS Code `cppdbg` launch configuration:
-  `"setupCommands": [{ "text": "source ${workspaceFolder}/Engine/Undo/Gdb/undo_printers.py" }]`.
-- [Lldb/undo_formatters.py](../../Engine/Undo/Lldb/undo_formatters.py) shows the same rows in LLDB (macOS, Android Studio, CodeLLDB, lldb-dap).
-  Load it with `command script import Engine/Undo/Lldb/undo_formatters.py`, or for CodeLLDB in a launch configuration:
-  `"initCommands": ["command script import ${workspaceFolder}/Engine/Undo/Lldb/undo_formatters.py"]`.
-  It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I Engine/Undo/Lldb/undo_formatters.py --selftest` checks the row texts without a debugger.
+- [Gdb/undo_printers.py](../../Source/Undo/Gdb/undo_printers.py) shows the same rows in GDB.
+  Load it with `source Source/Undo/Gdb/undo_printers.py`, or in a VS Code `cppdbg` launch configuration:
+  `"setupCommands": [{ "text": "source ${workspaceFolder}/Source/Undo/Gdb/undo_printers.py" }]`.
+- [Lldb/undo_formatters.py](../../Source/Undo/Lldb/undo_formatters.py) shows the same rows in LLDB (macOS, Android Studio, CodeLLDB, lldb-dap).
+  Load it with `command script import Source/Undo/Lldb/undo_formatters.py`, or for CodeLLDB in a launch configuration:
+  `"initCommands": ["command script import ${workspaceFolder}/Source/Undo/Lldb/undo_formatters.py"]`.
+  It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I Source/Undo/Lldb/undo_formatters.py --selftest` checks the row texts without a debugger.
 - Without either, the rows still read: labels and paths are char arrays, names are one pointer away.
 
-## The history panel ([HistoryRows.h](../../Engine/Undo/HistoryRows.h))
+## The history panel ([HistoryRows.h](../../Source/Undo/HistoryRows.h))
 
 ![The History panel: state 9 on a second column beside the undone state 8](../Screenshots/history_tour.png)
 
@@ -167,7 +167,7 @@ The panel only draws the rows in view.
 
 | User | Domain | What it records |
 |---|---|---|
-| [Engine/Graph](Graph.md) | `graph::GRAPH_CHANGES` | node, socket and link rows (structural edits, handles kept) |
+| [Source/Graph](Graph.md) | `graph::GRAPH_CHANGES` | node, socket and link rows (structural edits, handles kept) |
 | [Source/Scene](Scene.md) | `scene::SCENE_CHANGES` | node name, parent, local transform and visibility |
 | the editor's graph document | `editor::GRAPH_DOCUMENT_CHANGES` | node layout, socket values, frames, node settings |
 | the editor's plain-array document | `editor::MOCK_DOCUMENT_CHANGES` | its row tables (`RecordRowsDiff`) |
@@ -189,7 +189,7 @@ The panel only draws the rows in view.
   A `graph::Graph` on its own prunes once its steps are past the step limit by a slack or its bytes past the byte limit; the editor's graph document calls `PruneHistory` after each of its edit steps.
 While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving change can still bring back, and asks `IsChangeApplied` which side of the current state a change is on.
   Payload offsets are 32-bit, so the arena must stay below 4 GB (pruning to the byte limit keeps it there).
-- The saved form ([UndoFile.h](../../Engine/Undo/UndoFile.h), Vim's undofile) fits only the document state it was saved with.
+- The saved form ([UndoFile.h](../../Source/Undo/UndoFile.h), Vim's undofile) fits only the document state it was saved with.
   A live history holds pointers to static domain and type tables; the file stores domain names, type ids and field indexes with a name hash, and the reader looks them up again (`UndoFileContext`).
   A change names a row, slot or handle of the data, so the file also carries a hash of the saved document (`m_DocumentHash`) and is refused with `DOCUMENT_CHANGED` when the document is not the same.
   The file ends with a checksum of its bytes, so accidental damage is `MALFORMED` before anything is parsed, and a file of another format version is `UNSUPPORTED_VERSION`.
@@ -200,7 +200,7 @@ While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving ch
 
 ## Tests
 
-[Tests/UndoTests.cpp](../../Engine/Undo/Tests/UndoTests.cpp) covers:
+[Tests/UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp) covers:
 
 - branches kept;
 - Redo following the branch undone last;

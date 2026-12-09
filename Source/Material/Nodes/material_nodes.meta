@@ -1,5 +1,5 @@
 // Source/Material/Nodes/material_nodes.meta
-// The material node catalogue: one record per node kind, read at start-up through metagen + Engine/Reflect
+// The material node catalogue: one record per node kind, read at start-up through metagen + Source/Reflect
 // (material::BuildNodeCatalog). Adding a node that lowers to existing IR ops is one record here, no C++ edit.
 //
 // Record fields:

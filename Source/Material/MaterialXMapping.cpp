@@ -150,7 +150,7 @@ namespace material::mtlx
 	bool ParseFiniteFloat(std::string_view token, f32& number)
 	{
 		// strtof, not std::from_chars: libc++ before 20 (zig and the OHOS NDK) has no floating-point from_chars (same
-		// reason as Engine/Reflect/Json.cpp). strtof would also take leading spaces, hex floats, "inf" and "nan", so the
+		// reason as Source/Reflect/Json.cpp). strtof would also take leading spaces, hex floats, "inf" and "nan", so the
 		// token is first limited to the characters of a plain decimal number; the engine never calls setlocale, so the
 		// decimal point is '.'. A result that overflows to infinity is refused as well.
 		constexpr u32 MAX_NUMBER_LENGTH = 63;

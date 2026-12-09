@@ -55,7 +55,7 @@ namespace render
 		f32 m_Range = 0.0f; // metres, 0 = unlimited (pure inverse square)
 		f32 m_InnerConeAngle = DEFAULT_SPOT_INNER_CONE; // radians from the axis
 		f32 m_OuterConeAngle = DEFAULT_SPOT_OUTER_CONE;
-		// core::Vec3 is not a reflected type yet (Engine/Core has no metagen target): position and direction stay out of the tables.
+		// core::Vec3 is not a reflected type yet (Source/Core has no metagen target): position and direction stay out of the tables.
 		META_PROPERTY(skip)
 		core::Vec3 m_Position;
 		META_PROPERTY(skip)

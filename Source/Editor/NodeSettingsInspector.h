@@ -1,5 +1,5 @@
 // Source/Editor/NodeSettingsInspector.h
-// Inspector widgets generated from Engine/Reflect type tables.
+// Inspector widgets generated from Source/Reflect type tables.
 #pragma once
 
 #include <span>
@@ -7,7 +7,7 @@
 
 #include "Editor/Document.h"
 #include "Editor/NodeSettings.h"
-#include "Ui/Inspector.h"
+#include "UI/Inspector.h"
 
 namespace reflect
 {
@@ -21,7 +21,7 @@ namespace editor
 	struct NodeSettingsInspector
 	{
 		const reflect::TypeInfo* m_Type = nullptr;
-		std::vector<ui::InspectorRow> m_Rows;  // built once from m_Type (Ui/Inspector.h)
+		std::vector<ui::InspectorRow> m_Rows;  // built once from m_Type (UI/Inspector.h)
 	};
 
 // Adds the editor's reflected types to `registry` (the application calls this once at start-up, before Finalize).

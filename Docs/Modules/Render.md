@@ -706,7 +706,7 @@ Numbers and limits are in [BENCHMARKS.md](../../Source/Render/BENCHMARKS.md), "G
 
 ## MSDF text ([Ui/MsdfTextRenderer.h](../../Source/Render/Ui/MsdfTextRenderer.h), [Shaders/MsdfText.hlsl](../../Source/Render/Shaders/MsdfText.hlsl))
 
-Text from a multi-channel signed distance field atlas (`Engine/Ui`, see [its README](Ui.md)).
+Text from a multi-channel signed distance field atlas (`Source/UI`, see [its README](Ui.md)).
 It uses one textured quad per glyph and one pipeline with straight alpha blending.
 A vertex carries its colour as four bytes, red in the low byte, which the vertex input reads as 0 to 1.
 Edges are exactly one screen pixel wide at any zoom.

@@ -38,7 +38,7 @@ flowchart LR
 
 ## A small example
 
-This is the test that pins the behaviour ([HandlePoolTests.cpp](../../Engine/Core/Tests/HandlePoolTests.cpp#L18)), shortened:
+This is the test that pins the behaviour ([HandlePoolTests.cpp](../../Source/Core/Tests/HandlePoolTests.cpp#L18)), shortened:
 
 ```cpp
 HandlePool<Thing> pool = CreateHandlePool<Thing>(2, HeapAllocator());
@@ -50,21 +50,21 @@ Handle<Thing> second = AllocateHandle(pool, Thing{ .m_Id = 22 });  // same slot 
 DestroyHandlePool(pool);
 ```
 
-Generation 0 is never issued, so a default `Handle<T>{}` is the null handle ([`IsNullHandle`](../../Engine/Core/HandlePool.h#L28)).
+Generation 0 is never issued, so a default `Handle<T>{}` is the null handle ([`IsNullHandle`](../../Source/Core/HandlePool.h#L28)).
 The type parameter makes `Handle<MeshRecord>` and `Handle<MaterialRecord>` different types, so mixing them is a compile error.
 
 ## The real code
 
 ### The pool
 
-- [`Handle`](../../Engine/Core/HandlePool.h#L19) is two `u32`: index and generation.
-- [`HandlePool`](../../Engine/Core/HandlePool.h#L36) is the rows (`m_Items`) plus a `SlotTable` (`m_Slots`): one `{ m_Generation, m_NextFreeOrState }` row per slot, where the second word holds the next free slot or the slot's state, and the head of the free list.
-- [`AllocateHandle`](../../Engine/Core/HandlePool.h#L120) pops the free-list head and returns `{ index, generation }`.
-- [`IsHandleValid`](../../Engine/Core/HandlePool.h#L132) is the whole stale check: index below capacity, slot in use, generation equal.
-- [`FreeHandle`](../../Engine/Core/HandlePool.h#L139) bumps the generation (skipping 0 on wrap-around) and pushes the slot on the free list.
+- [`Handle`](../../Source/Core/HandlePool.h#L19) is two `u32`: index and generation.
+- [`HandlePool`](../../Source/Core/HandlePool.h#L36) is the rows (`m_Items`) plus a `SlotTable` (`m_Slots`): one `{ m_Generation, m_NextFreeOrState }` row per slot, where the second word holds the next free slot or the slot's state, and the head of the free list.
+- [`AllocateHandle`](../../Source/Core/HandlePool.h#L120) pops the free-list head and returns `{ index, generation }`.
+- [`IsHandleValid`](../../Source/Core/HandlePool.h#L132) is the whole stale check: index below capacity, slot in use, generation equal.
+- [`FreeHandle`](../../Source/Core/HandlePool.h#L139) bumps the generation (skipping 0 on wrap-around) and pushes the slot on the free list.
 
 Out of memory is a value, not an exception: `CreateHandlePool` returns an empty pool that behaves as full, and `AllocateHandle` returns a null handle when there is no free slot.
-[`Pool`](../../Engine/Core/Study/Pool.h#L19) is the same without generations, for rows nobody names from outside.
+[`Pool`](../../Source/Core/Study/Pool.h#L19) is the same without generations, for rows nobody names from outside.
 
 ### Tables built on it
 
@@ -82,17 +82,17 @@ The rule of thumb is: handle when others keep the name across frames, row index 
 ### A graph in tables
 
 The node graph of the material editor uses the same shapes at larger scale.
-[`NodeTable`](../../Engine/Graph/Graph.h#L42), [`SocketTable`](../../Engine/Graph/Graph.h#L53) and [`LinkTable`](../../Engine/Graph/Graph.h#L66) are each a pool plus columns.
+[`NodeTable`](../../Source/Graph/Graph.h#L42), [`SocketTable`](../../Source/Graph/Graph.h#L53) and [`LinkTable`](../../Source/Graph/Graph.h#L66) are each a pool plus columns.
 Links and sockets are connected by indices stored in columns (`m_FirstSocket`, `m_NextSocket`, `m_FirstFromLink`), so walking from a link to its node is a few array loads.
-[`Graph`](../../Engine/Graph/Graph.h#L113) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
+[`Graph`](../../Source/Graph/Graph.h#L113) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
 
 One more state exists for undo: a **retired** row.
-[`RetireHandle`](../../Engine/Graph/HandlePoolLifecycle.h#L70) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Engine/Graph/HandlePoolLifecycle.h#L91) can bring the same handle back.
+[`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L70) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L91) can bring the same handle back.
 That is how undo restores a deleted node with its old identity (see [the undo guide](06-undo-tree.md)).
 
 ## Try it
 
-- Read [HandlePoolTests.cpp](../../Engine/Core/Tests/HandlePoolTests.cpp#L18); each test is a few lines.
+- Read [HandlePoolTests.cpp](../../Source/Core/Tests/HandlePoolTests.cpp#L18); each test is a few lines.
 - In the debugger, open a `MeshTable`: `m_Pool.m_Slots.m_Rows` is a plain array you can read as rows.
 - Change `core::FreeSlot` to not bump the generation and run the tests; `HandleLifecycle` fails on the stale check.
 
@@ -103,7 +103,7 @@ Everything works without it.
 
 - On GitHub, a link ending in `#L36` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Engine/Core/HandlePool.h:36` from the repository root.
+- From a terminal, run `code -g Source/Core/HandlePool.h:36` from the repository root.
 - In the code, a header line `// Guide: Docs/Learn/01-dod-tables-and-handles.md` is a plain path: copy it into `Ctrl+P`.
 - `python -I Tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
 

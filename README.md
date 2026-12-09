@@ -79,7 +79,7 @@ Bundled CC0 1.0 showcase assets live in `Assets/` (`courtyard.exr`, `studio.exr`
   - HDR `RGBA16F` forward pipeline with toggleable bloom post-processing, filmic tone mapping, and parallelized image-based lighting (SH9 diffuse irradiance, filtered GGX prefiltered specular cubemap, split-sum BRDF LUT).
   - Frame graph with render, compute, and transfer passes, automatic barrier planning, and transient texture aliasing.
   - CPU/GPU frustum culling, two-phase Hi-Z occlusion culling, indirect drawing, GPU particles, and offscreen golden-image verification.
-- **Engine (`Engine/`)**:
+- **Engine modules (`Source/Core`, `Source/Jobs`, `Source/Reflect`, `Source/UI`, ...)**:
   - Core types, caller-supplied allocators, generational handles, SIMD math, lock-free work-stealing job system, build-time reflection (`Metagen`), undo tree, typed node graph, MSDF immediate-mode UI canvas, and Tracy/native profiling.
 - **Tools (`Tools/`)**:
   - `Metagen` reflection code generator, `CodeFormat` C++ formatter, and cross-platform build/test/packaging scripts.

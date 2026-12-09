@@ -1,5 +1,5 @@
 // Source/Editor/Tests/DocumentTests.cpp
-// Headless tests of the document file (save and load through Engine/Reflect) and of field-level undo of node settings.
+// Headless tests of the document file (save and load through Source/Reflect) and of field-level undo of node settings.
 // The file tests fail if the document is written or read by anything but the reflected DocumentFile type table: they compare
 // the JSON written from a document with the JSON written from the document loaded from it, and check that an unknown key and a
 // missing key behave as reflect::ReadJson defines. The undo tests fail if an edit stores more than the bytes of the field.
@@ -42,7 +42,7 @@
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/Json.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
 
 using namespace editor;

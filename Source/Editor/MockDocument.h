@@ -1,5 +1,5 @@
 // Source/Editor/MockDocument.h
-// MockDocument: plain arrays behind IDocument, with an undo tree (Engine/Undo) that records what each edit changed in the
+// MockDocument: plain arrays behind IDocument, with an undo tree (Source/Undo) that records what each edit changed in the
 // row tables (undo::RecordRowsDiff against a copy taken before the edit). Used by the demo scenes (DemoScenes.cpp) and as
 // the comparison backend of the document tests.
 #pragma once

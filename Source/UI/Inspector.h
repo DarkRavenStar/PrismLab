@@ -1,0 +1,90 @@
+// Source/UI/Inspector.h
+// A generic inspector over reflected structs: one row per field, drawn with ImGui, edits returned as byte records.
+// BuildInspectorRows turns a reflect::TypeInfo into plain rows (host-free: no ImGui call, testable);
+// DrawInspector walks the rows with ImGui and returns FieldEdit records instead of writing through, so the caller can put
+// each edit in the undo tree (Source/Undo, a byte patch per field) or apply it at once with ApplyFieldEdit.
+// A new field on a tagged struct changes the rows with no inspector code. Attributes read: min, max, step, tooltip.
+// The type attribute `stats` marks a statistics struct: every row is read-only.
+//
+// USAGE:
+//   std::vector<ui::InspectorRow> rows;  ui::BuildInspectorRows(*type, rows);      // once per type
+//   std::vector<ui::FieldEdit> edits;
+//   ui::DrawInspector(rows, &object, type->m_Id, edits);                           // every frame, inside a window
+//   for (const ui::FieldEdit& edit : edits) { ui::ApplyFieldEdit(&object, edit, true); }
+// Who calls it: the node settings inspector (editor), the stats panel, the frame graph and model viewer panels.
+#pragma once
+
+#include <span>
+#include <string>
+#include <vector>
+
+#include "Core/BasicTypes.h"
+#include "Reflect/Registry.h"
+
+namespace ui
+{
+	enum class InspectorWidget : u8
+	{
+		CHECKBOX,
+		DRAG_FLOAT,
+		DRAG_FLOAT_ARRAY, // f32 name[N]: N drag fields, up to four to a line (a position, a scale)
+		DRAG_INT,
+		COMBO,
+		GROUP_BEGIN, // a nested struct: the rows up to the matching GROUP_END belong to it
+		GROUP_END,
+		READ_ONLY_TEXT, // statistics, strings, anything without an editor
+	};
+
+	struct InspectorRow
+	{
+		InspectorWidget m_Widget = InspectorWidget::READ_ONLY_TEXT;
+		std::string m_Label; // "m_SpecularSize" -> "Specular Size"
+		std::string m_FieldPath; // "m_Position.x": names from the root struct, joined by '.'
+		std::string m_Tooltip;
+		const reflect::TypeInfo* m_FieldType = nullptr; // of one element for a container; null for GROUP_END
+		u32 m_Offset = 0; // bytes from the root object
+		reflect::ContainerType m_Container = reflect::ContainerType::NONE;
+		u32 m_ElementCount = 1; // ARRAY: N
+		const reflect::VectorOperations* m_VectorOperations = nullptr; // VECTOR: its length and its elements
+		f64 m_Minimum = 0.0;
+		// minimum == maximum == 0: no range. A field that declares one of "min" and "max" gets the limit of its type
+		// for the other.
+		f64 m_Maximum = 0.0;
+		f64 m_Step = 0.05;
+		bool m_IsReadOnly = false;
+	};
+
+	// One user edit of one field, in bytes: enough to apply, undo and redo it without knowing the type.
+	struct FieldEdit
+	{
+		u64 m_TypeId = 0; // id of the root struct
+		std::string m_FieldPath;
+		u32 m_Offset = 0;
+		std::vector<u8> m_OldBytes;
+		std::vector<u8> m_NewBytes;
+	};
+
+	// Rows of `type` in field order, nested structs as GROUP_BEGIN ... GROUP_END. Transient fields are skipped; containers
+	// are listed read-only.
+	void BuildInspectorRows(const reflect::TypeInfo& type, std::vector<InspectorRow>& rows);
+
+	// "m_SpecularSize" -> "Specular Size".
+	std::string InspectorLabel(const char* fieldName);
+
+	// The text a read-only row shows for `object`: the value, a container as the list "[a, b]" (ending in "..." when it
+	// does not fit `buffer`), "(TypeName)" for a type without a text form. The result points into `buffer`, into a string
+	// of the object or to constant text. Takes nothing from the heap.
+	const char* InspectorValueText(const InspectorRow& row, const void* object, std::span<char> buffer);
+
+	// Writes the new (isForward) or old bytes of `edit` into `object`.
+	void ApplyFieldEdit(void* object, const FieldEdit& edit, bool isForward);
+
+	// Draws the rows for `object` (ImGui, inside a window). Appends one FieldEdit per widget the user changed this frame to
+	// `edits`; `object` itself is not modified. Returns true when something was appended. `rootTypeId` fills FieldEdit::m_TypeId.
+	bool DrawInspector(
+		std::span<const InspectorRow> rows,
+		const void* object,
+		u64 rootTypeId,
+		std::vector<FieldEdit>& edits
+	);
+} // namespace ui

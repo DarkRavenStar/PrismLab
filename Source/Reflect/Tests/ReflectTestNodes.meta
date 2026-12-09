@@ -1,0 +1,9 @@
+// Source/Reflect/Tests/ReflectTestNodes.meta - node catalogue records for the tests.
+@node Mix { category: Color, inputs: [factor: float = 0.5, a: color, b: color], outputs: [result: color],
+            hlsl: "lerp(a, b, factor)", cpu: mix_color }
+
+@node Clamp {
+    category: Math,
+    inputs: [value: float, min: float = 0.0, max: float = 1.0],
+    outputs: [result: float],
+}

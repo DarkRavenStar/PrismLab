@@ -135,7 +135,7 @@ In GLOBAL mode every allocation is a C runtime heap block, and its owner frees i
 
 Scratch memory works with the job system like this.
 The application owns one `ScratchArenas` table with two arenas per thread, indexed by `jobs::CurrentScratchSlot()` (0 is the main thread).
-`Engine/Jobs` does not know about the table.
+`Source/Jobs` does not know about the table.
 A function that receives scratch memory from its caller and needs temporaries of its own passes the caller's arena as `conflict` (`ScratchScope(memory, thread, callerArena)`).
 It then takes the thread's other arena, so its rewind cannot free what it returns.
 
@@ -145,15 +145,15 @@ These systems take allocators:
 - `render::CompileFrameGraph` takes frame memory.
 
 Their older signatures without an allocator remain and use the heap.
-Measurements: [BENCHMARKS.md](../../Engine/Core/BENCHMARKS.md).
+Measurements: [BENCHMARKS.md](../../Source/Core/BENCHMARKS.md).
 
 The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`ThirdParty/mimalloc`, v2.1.2, MIT).
 PrismLab sets `ENGINE_MIMALLOC_DIR` to it.
-Engine/Core then compiles `src/static.c` as the static library `engine::mimalloc`, without a malloc override.
+Source/Core then compiles `src/static.c` as the static library `engine::mimalloc`, without a malloc override.
 `HeapAllocator()` calls `mi_malloc_aligned`, `mi_expand` and `mi_free_size_aligned`.
 The CMake option `PRISMLAB_HEAP` picks what `HeapAllocator()` is.
 It takes `mimalloc`, `binned` or `crt`.
-A standalone engine build without `ENGINE_MIMALLOC_DIR` uses the C runtime heap.
+A build without `ENGINE_MIMALLOC_DIR` uses the C runtime heap.
 `core::HeapAllocatorName()` says which heap a build has.
 `MimallocHeapAllocator()`, `CrtHeapAllocator()` and `BinnedHeapAllocator(heap)` stay available in every build for comparisons.
 Every heap passes the same tests (`EveryHeapPassesTheSameTests`).
@@ -461,7 +461,7 @@ core::CheckGuards(tracker);          // guard bytes are also checked on every fr
 
 ## Debugger views
 
-[core.natvis](../../Engine/Core/core.natvis) (Visual Studio, and VS Code with `cppvsdbg`) is linked into every PDB that uses `engine::core`, so there is nothing to install: build a configuration with debug information using an MSVC-style linker, stop in the debugger and expand the value in Locals or Watch.
+[core.natvis](../../Source/Core/core.natvis) (Visual Studio, and VS Code with `cppvsdbg`) is linked into every PDB that uses `engine::core`, so there is nothing to install: build a configuration with debug information using an MSVC-style linker, stop in the debugger and expand the value in Locals or Watch.
 
 | Type | What the debugger shows |
 | --- | --- |

@@ -20,7 +20,7 @@
 
 #include "doctest/doctest.h"
 
-#include "Compress/Compress.h"
+#include "Compression/Compress.h"
 #include "Core/Arena.h"
 #include "Core/Study/TrackingAllocator.h"
 #include "Material/CompileSystem.h"

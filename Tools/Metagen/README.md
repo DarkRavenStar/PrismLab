@@ -1,6 +1,6 @@
 # metagen
 
-Reflection and table codegen for `Engine/Reflect`.
+Reflection and table codegen for `Source/Reflect`.
 It reads `//[[meta::struct|enum|property[...]]]` comment tags and `META_STRUCT` / `META_ENUM` / `META_PROPERTY` macro tags in C++ headers.
 It also reads `@kind Name { ... }` records in `.meta` files.
 It writes one `<stem>.meta.cpp` per input plus `<target>.registry.meta.cpp`.
@@ -9,7 +9,7 @@ Why it looks like this: [HOW_IT_WORKS.md](HOW_IT_WORKS.md). Speed: [BENCHMARKS.m
 ## Usage in a CMake project (the normal way)
 
 ```cmake
-# Engine/Reflect provides metagen_target() and builds metagen for the host in the same tree.
+# Source/Reflect provides metagen_target() and builds metagen for the host in the same tree.
 add_executable(my_app main.cpp)
 metagen_target(my_app HEADERS Src/components.h Src/SceneTables.h TABLES data/nodes.meta)
 ```
@@ -24,7 +24,7 @@ std::string errors;
 if (!reflect::FinalizeRegistry(registry, &errors)) { /* unresolved field types, size mismatches: one line each */ }
 ```
 
-Tagging a header: see [Engine/Reflect/MetaTags.h](../../Engine/Reflect/MetaTags.h).
+Tagging a header: see [Source/Reflect/MetaTags.h](../../Source/Reflect/MetaTags.h).
 Tags go on their own line above the declaration, and members are reflected by default.
 
 ## Comment tags (the project's form)
@@ -48,7 +48,7 @@ struct Light
 | Where | A `//[[` comment that is the first thing on its line, ending with `]]`; directly above the declaration it tags (`meta::struct`, `meta::enum`) or above the member (`meta::property`). Other `//[[...]]` comments (not starting with `meta::`) are ignored. |
 | Items | `.Name = value`, separated by commas that are outside strings and brackets. `meta::property` alone (no brackets) is allowed. |
 | One property per line | Several `meta::property` lines above one member add up (the style: one property per line unless the combined line stays short). The macro form still errors on two `META_PROPERTY` in a row. |
-| Type check | The designators are fields of the structs `meta::Struct`, `meta::Enum`, `meta::Property` in [MetaTags.h](../../Engine/Reflect/MetaTags.h). The generated file assigns each designator to a `meta::<Type>` object inside a `static_assert`, so an unknown name or a wrong value type is a compile error there (the order the designators are written in does not matter). To allow a new designator, add a field to the struct; metagen needs no change. |
+| Type check | The designators are fields of the structs `meta::Struct`, `meta::Enum`, `meta::Property` in [MetaTags.h](../../Source/Reflect/MetaTags.h). The generated file assigns each designator to a `meta::<Type>` object inside a `static_assert`, so an unknown name or a wrong value type is a compile error there (the order the designators are written in does not matter). To allow a new designator, add a field to the struct; metagen needs no change. |
 | In the type tables | Each designator becomes a `reflect::Attribute` (key `Serialize`, value `true`; string values lose their quotes). `Skip = true` drops the member, `Transient = true` keeps it out of serialisation, `Type = "Vec4"` names an alias's real type (the macro flags `skip`, `transient`, `type = Vec4`). |
 | Errors | Unknown tag (`meta::strukt`), item that is not `.Name = value`, `meta::property` outside a struct or at the end of one or before a function, `meta::struct` / `meta::enum` inside a struct or function, a tag without `]]` on its line. All with `path:line:col`; cases in [Tests/malformed](Tests/malformed) (`comment_*.h`). |
 | Macro form | `META_STRUCT(...)`, `META_ENUM(...)`, `META_PROPERTY(...)` keep working, also in the same file; free-form `key = value` arguments (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`), no type check. |
@@ -73,7 +73,7 @@ metagen --out-dir <dir> [options] <inputs...> [@response-file]
                          metagen is the one place that chooses output names (a header whose stem another input shares is named by its include path)
   --expect-output <input> <file>
                          (repeatable) a name the build system declared; a name metagen chooses differently is an error before anything is written
-                         (Engine/Reflect/Cmake/Metagen.cmake must know the names while configuring, before this tool exists, so it passes them here)
+                         (Source/Reflect/Cmake/Metagen.cmake must know the names while configuring, before this tool exists, so it passes them here)
   --time                 one line: files, cache hits, parsed, written, errors, milliseconds
   -v, --verbose          print every written file
 ```

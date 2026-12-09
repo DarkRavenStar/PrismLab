@@ -1,0 +1,1530 @@
+// Source/Undo/UndoHistory.cpp
+#include "Undo/UndoHistory.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "Core/Assert.h"
+#include "Reflect/Registry.h"
+#include "Undo/UndoReflect.h"
+#include "Undo/UndoRows.h"
+
+namespace undo
+{
+	namespace
+	{
+		u64 SteadyMs()
+		{
+			const auto now = std::chrono::steady_clock::now().time_since_epoch();
+			return static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
+		}
+
+		void CopyText(char* destination, u32 capacity, const char* text)
+		{
+			if (text == nullptr)
+			{
+				text = "";
+			}
+			std::size_t length = std::strlen(text);
+			if (length >= capacity)
+			{
+				length = capacity - 1;
+			}
+			std::memcpy(destination, text, length);
+			destination[length] = '\0';
+		}
+
+		UndoStep MakeRoot()
+		{
+			UndoStep root;
+			CopyText(root.m_Label, LABEL_CAPACITY, "Original");
+			return root;
+		}
+
+		const DomainBinding* FindBinding(std::span<const DomainBinding> bindings, const ChangeDomain* domain)
+		{
+			for (const DomainBinding& binding : bindings)
+			{
+				if (binding.m_Domain == domain)
+				{
+					return &binding;
+				}
+			}
+			return nullptr;
+		}
+
+		// True when `type` holds `field` where a patch of `size` bytes at `offset` expects it: at any depth of
+		// nested structs and in the elements of fixed arrays of structs. A byte patch may cover a part of the field;
+		// a string or a vector starts where the field does.
+		bool HasFieldAt(
+			const reflect::TypeInfo& type,
+			const reflect::FieldInfo& field,
+			PayloadEncoding encoding,
+			u32 offset,
+			u64 size
+		)
+		{
+			for (const reflect::FieldInfo& member : reflect::Fields(type))
+			{
+				if (offset < member.m_Offset)
+				{
+					continue;
+				}
+				const u32 inMember = offset - member.m_Offset;
+				if (member.m_Container == reflect::ContainerType::VECTOR)
+				{
+					// The elements are not inside the object: only the vector itself can be patched.
+					if (&member == &field && inMember == 0)
+					{
+						return true;
+					}
+					continue;
+				}
+				const u64 memberSize = static_cast<u64>(member.m_ElementSize) * member.m_Count;
+				if (&member == &field &&
+					(encoding == PayloadEncoding::BYTES ? inMember + size <= memberSize : inMember == 0))
+				{
+					return true;
+				}
+				const bool isInStruct = member.m_Type != nullptr &&
+					member.m_Type->m_Type == reflect::TypeCode::STRUCT && inMember < memberSize;
+				if (isInStruct && HasFieldAt(*member.m_Type, field, encoding, inMember % member.m_ElementSize, size))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		// True when writing `size` payload bytes of `change` stays inside the target, and writes a string or a
+		// vector only where the reflected type of the target has that field (the rules of ApplyFieldChange).
+		bool IsPatchValid(const PatchTarget& target, const UndoChange& change, u64 size)
+		{
+			if (target.m_Object == nullptr || change.m_Offset > target.m_Size ||
+				(target.m_Type != nullptr && target.m_Type->m_Size > target.m_Size))
+			{
+				return false;
+			}
+			const bool isBytes = change.m_Encoding == PayloadEncoding::BYTES;
+			if (isBytes && size > target.m_Size - change.m_Offset)
+			{
+				return false;
+			}
+
+			if (change.m_Field == nullptr)
+			{
+				return isBytes && (target.m_Type == nullptr || IsTriviallyCopyable(*target.m_Type));
+			}
+
+			if (!IsPayloadValidForField(*change.m_Field, change.m_Encoding, size))
+			{
+				return false;
+			}
+
+			if (target.m_Type == nullptr)
+			{
+				return isBytes;
+			}
+			return HasFieldAt(*target.m_Type, *change.m_Field, change.m_Encoding, change.m_Offset, size);
+		}
+
+		// The object a generic patch of `change` writes: the resolved one, else the bound one.
+		PatchTarget ResolveTarget(const DomainBinding& binding, const UndoChange& change)
+		{
+			if (change.m_Domain->m_Resolve != nullptr)
+			{
+				return change.m_Domain->m_Resolve(binding.m_Context, change);
+			}
+			return
+			{
+				.m_Object = binding.m_Context,
+				.m_Size = binding.m_ObjectSize,
+				.m_Type = binding.m_ObjectType,
+			};
+		}
+
+		UndoError ApplyChange(
+			const UndoHistory& history,
+			std::span<const DomainBinding> bindings,
+			const UndoChange& change,
+			ApplyDirection direction
+		)
+		{
+			const DomainBinding* binding = FindBinding(bindings, change.m_Domain);
+			if (binding == nullptr)
+			{
+				return UndoError::UNBOUND_DOMAIN;
+			}
+			const ChangeDomain& domain = *change.m_Domain;
+			if (domain.m_Apply != nullptr)
+			{
+				return domain.m_Apply(binding->m_Context, history, change, direction);
+			}
+			return ApplyFieldChange(ResolveTarget(*binding, change), history, change, direction);
+		}
+
+		bool HasOwnApply(std::span<const UndoChange> changes)
+		{
+			return std::any_of(
+				changes.begin(),
+				changes.end(),
+				[](const UndoChange& change)
+				{
+					return change.m_Domain->m_Apply != nullptr;
+				}
+			);
+		}
+
+		// Checks the changes before any of them is written, so they are never left half applied: every domain is bound,
+		// and every generic patch suits its target. Where they, or the changes `writtenAlongside` them, hold a domain with
+		// its own m_Apply, which may create what a later m_Resolve looks up, only the patches of bound objects are checked
+		// here.
+		UndoError CheckChanges(
+			const UndoHistory& history,
+			std::span<const DomainBinding> bindings,
+			std::span<const UndoChange> changes,
+			ApplyDirection direction,
+			std::span<const UndoChange> writtenAlongside = {}
+		)
+		{
+			bool hasOwnApply = HasOwnApply(writtenAlongside);
+			for (const UndoChange& change : changes)
+			{
+				if (FindBinding(bindings, change.m_Domain) == nullptr)
+				{
+					return UndoError::UNBOUND_DOMAIN;
+				}
+				hasOwnApply = hasOwnApply || change.m_Domain->m_Apply != nullptr;
+			}
+			for (const UndoChange& change : changes)
+			{
+				const ChangeDomain& domain = *change.m_Domain;
+				if (domain.m_Apply != nullptr || (domain.m_Resolve != nullptr && hasOwnApply))
+				{
+					continue;
+				}
+				const PatchTarget target = ResolveTarget(*FindBinding(bindings, change.m_Domain), change);
+				if (!IsPatchValid(target, change, BytesToWrite(history, change, direction).size()))
+				{
+					return UndoError::APPLY_FAILED;
+				}
+			}
+			return UndoError::NONE;
+		}
+
+		// Reverts the changes, newest first. They are checked first, so a failure here is a domain bug: it is asserted and
+		// the walk stops (no rollback: a rollback could fail the same way).
+		UndoError RevertChanges(
+			const UndoHistory& history,
+			std::span<const DomainBinding> bindings,
+			std::span<const UndoChange> changes
+		)
+		{
+			for (std::size_t i = changes.size(); i > 0; --i)
+			{
+				const UndoError error = ApplyChange(history, bindings, changes[i - 1], ApplyDirection::REVERT);
+				CORE_ASSERT(error == UndoError::NONE);
+				if (error != UndoError::NONE)
+				{
+					return error;
+				}
+			}
+			return UndoError::NONE;
+		}
+
+		// Applies the changes, oldest first (same failure rule as RevertChanges).
+		UndoError ApplyChanges(
+			const UndoHistory& history,
+			std::span<const DomainBinding> bindings,
+			std::span<const UndoChange> changes
+		)
+		{
+			for (const UndoChange& change : changes)
+			{
+				const UndoError error = ApplyChange(history, bindings, change, ApplyDirection::APPLY);
+				CORE_ASSERT(error == UndoError::NONE);
+				if (error != UndoError::NONE)
+				{
+					return error;
+				}
+			}
+			return UndoError::NONE;
+		}
+
+		UndoError RevertStep(const UndoHistory& history, std::span<const DomainBinding> bindings, u32 step)
+		{
+			const std::span<const UndoChange> changes = StepChanges(history, step);
+			const UndoError checked = CheckChanges(history, bindings, changes, ApplyDirection::REVERT);
+			if (checked != UndoError::NONE)
+			{
+				return checked;
+			}
+			return RevertChanges(history, bindings, changes);
+		}
+
+		UndoError ApplyStep(const UndoHistory& history, std::span<const DomainBinding> bindings, u32 step)
+		{
+			const std::span<const UndoChange> changes = StepChanges(history, step);
+			const UndoError checked = CheckChanges(history, bindings, changes, ApplyDirection::APPLY);
+			if (checked != UndoError::NONE)
+			{
+				return checked;
+			}
+			return ApplyChanges(history, bindings, changes);
+		}
+
+		void ReleaseChanges(
+			const UndoHistory& history,
+			std::span<const DomainBinding> bindings,
+			std::span<const UndoChange> changes
+		)
+		{
+			for (const UndoChange& change : changes)
+			{
+				const DomainBinding* binding = FindBinding(bindings, change.m_Domain);
+				if (binding != nullptr && change.m_Domain->m_Release != nullptr)
+				{
+					change.m_Domain->m_Release(binding->m_Context, history, change);
+				}
+			}
+		}
+
+		// Unlinks the newest step (it must have no children and be the last row) and drops its rows and bytes.
+		void DropNewestStep(UndoHistory& history)
+		{
+			const u32 step = static_cast<u32>(history.m_Steps.size()) - 1;
+			const UndoStep& row = history.m_Steps[step];
+			UndoStep& parent = history.m_Steps[row.m_Parent];
+			// The newest step is always the parent's first child (children are pushed at the front).
+			parent.m_FirstChild = row.m_NextSibling;
+			if (parent.m_RedoChild == step)
+			{
+				// Redo keeps following the branch it followed before this step was opened.
+				parent.m_RedoChild = history.m_RedoChildBeforeOpenStep;
+			}
+			if (history.m_Current == step)
+			{
+				history.m_Current = row.m_Parent;
+			}
+			if (history.m_Saved == step)
+			{
+				history.m_Saved = NO_STEP;
+			}
+			u32 byteEnd = static_cast<u32>(history.m_Bytes.size());
+			if (row.m_ChangeCount > 0)
+			{
+				const UndoChange& first = history.m_Changes[row.m_FirstChange];
+				byteEnd = std::min(first.m_OldBegin, first.m_NewBegin);
+			}
+			history.m_Changes.resize(row.m_FirstChange);
+			history.m_Bytes.resize(byteEnd);
+			history.m_NextStepId = row.m_Id; // never a state anyone could return to
+			history.m_Steps.pop_back();
+		}
+
+		u32 AppendBytes(UndoHistory& history, std::span<const u8> bytes)
+		{
+			// Offsets are u32: a history must be pruned (PruneHistory) before its payload reaches 4 GB.
+			CORE_ASSERT(history.m_Bytes.size() + bytes.size() < 0xffffffffull);
+			const u32 begin = static_cast<u32>(history.m_Bytes.size());
+			history.m_Bytes.insert(history.m_Bytes.end(), bytes.begin(), bytes.end());
+			return begin;
+		}
+
+		// Copies the new side of a kept change of the reopened step, once per edit, before the edit writes over it.
+		void KeepReopenedChange(UndoHistory& history, u32 changeIndex)
+		{
+			for (const ReopenedChange& saved : history.m_ReopenedChanges)
+			{
+				if (saved.m_Change == changeIndex)
+				{
+					return;
+				}
+			}
+			const UndoChange& change = history.m_Changes[changeIndex];
+			const std::span<const u8> bytes = NewBytes(history, change);
+			const ReopenedChange saved =
+			{
+				.m_Change = changeIndex,
+				.m_NewBegin = change.m_NewBegin,
+				.m_NewSize = change.m_NewSize,
+				.m_SavedBegin = static_cast<u32>(history.m_ReopenedBytes.size()),
+			};
+			history.m_ReopenedBytes.insert(history.m_ReopenedBytes.end(), bytes.begin(), bytes.end());
+			history.m_ReopenedChanges.push_back(saved);
+		}
+
+		// The first change, counted from the start of the reopened step, that the open edit wrote over; `keptCount` when
+		// it wrote over none.
+		u32 FirstRewrittenChange(const UndoHistory& history, u32 step, u32 keptCount)
+		{
+			const u32 firstChange = history.m_Steps[step].m_FirstChange;
+			u32 first = keptCount;
+			for (const ReopenedChange& saved : history.m_ReopenedChanges)
+			{
+				first = std::min(first, saved.m_Change - firstChange);
+			}
+			return first;
+		}
+
+		// Copies of the reopened step's changes [first, keptCount), counted from its start, as RestoreReopenedBytes will
+		// leave them: with the new bytes they had before the open edit. `first` is at most the first one written over.
+		std::vector<UndoChange> ChangesBeforeEdit(const UndoHistory& history, u32 step, u32 first, u32 keptCount)
+		{
+			const std::span<const UndoChange> changes = StepChanges(history, step).subspan(first, keptCount - first);
+			std::vector<UndoChange> before(changes.begin(), changes.end());
+			const u32 firstCopied = history.m_Steps[step].m_FirstChange + first;
+			for (const ReopenedChange& saved : history.m_ReopenedChanges)
+			{
+				UndoChange& change = before[saved.m_Change - firstCopied];
+				change.m_NewBegin = saved.m_NewBegin;
+				change.m_NewSize = saved.m_NewSize;
+			}
+			return before;
+		}
+
+		// Gives every kept change the open edit wrote over its earlier new bytes again (in the history only).
+		void RestoreReopenedBytes(UndoHistory& history)
+		{
+			for (const ReopenedChange& saved : history.m_ReopenedChanges)
+			{
+				UndoChange& change = history.m_Changes[saved.m_Change];
+				change.m_NewBegin = saved.m_NewBegin;
+				change.m_NewSize = saved.m_NewSize;
+				if (saved.m_NewSize > 0)
+				{
+					std::memcpy(
+						history.m_Bytes.data() + saved.m_NewBegin,
+						history.m_ReopenedBytes.data() + saved.m_SavedBegin,
+						saved.m_NewSize
+					);
+				}
+			}
+		}
+
+		constexpr u32 NO_CHANGE = 0xffffffffu;
+
+		// A change that overwrites a byte range of its target, with as many old bytes as new ones. The range can differ from
+		// frame to frame of one drag (undo::RecordRowDiff records only the bytes that changed).
+		bool IsBytePatch(PayloadEncoding encoding, u32 oldSize, u32 newSize)
+		{
+			return encoding == PayloadEncoding::BYTES && oldSize == newSize && newSize > 0;
+		}
+
+		bool IsSameTarget(const UndoChange& change, const ChangeDesc& desc)
+		{
+			return change.m_Domain == desc.m_Domain && change.m_Op == desc.m_Op &&
+				change.m_TargetIndex == desc.m_TargetIndex && change.m_TargetGeneration == desc.m_TargetGeneration &&
+				change.m_Encoding == desc.m_Encoding;
+		}
+
+		bool OverlapsRange(const UndoChange& change, u32 begin, u32 end)
+		{
+			return change.m_Offset < end && begin < change.m_Offset + change.m_NewSize;
+		}
+
+		// The first change of the reopened step an edit may merge into. A change of a whole table and a change of one row
+		// of the same domain and op depend on their order (the row count), so a merge never reaches back past the other.
+		u32 FirstMergeableChange(const UndoHistory& history, const UndoStep& row, const ChangeDesc& desc)
+		{
+			const bool isWholeTable = desc.m_TargetIndex == WHOLE_TABLE;
+			for (u32 i = row.m_FirstChange + row.m_ChangeCount; i > row.m_FirstChange; --i)
+			{
+				const UndoChange& change = history.m_Changes[i - 1];
+				if (change.m_Domain == desc.m_Domain && change.m_Op == desc.m_Op &&
+					(change.m_TargetIndex == WHOLE_TABLE) != isWholeTable)
+				{
+					return i;
+				}
+			}
+			return row.m_FirstChange;
+		}
+
+		// The change of the reopened step, from `first` on, that an edit meets, or NO_CHANGE. For a byte patch: the newest
+		// patch whose range it touches. Otherwise: the change at the same place. The old sizes are not compared there:
+		// during a drag the caller's "old" value is the previous frame's, which for text has another length than the value
+		// before the drag.
+		u32 FindMergeTarget(
+			const UndoHistory& history,
+			const UndoStep& row,
+			u32 first,
+			const ChangeDesc& desc,
+			u32 oldSize,
+			u32 newSize
+		)
+		{
+			const bool isPatch = IsBytePatch(desc.m_Encoding, oldSize, newSize);
+			for (u32 i = row.m_FirstChange + row.m_ChangeCount; i > first; --i)
+			{
+				const UndoChange& change = history.m_Changes[i - 1];
+				if (!IsSameTarget(change, desc))
+				{
+					continue;
+				}
+				const bool arePatches = isPatch && IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+				if (arePatches ? OverlapsRange(change, desc.m_Offset, desc.m_Offset + newSize)
+							   : change.m_Offset == desc.m_Offset)
+				{
+					return i - 1;
+				}
+			}
+			return NO_CHANGE;
+		}
+
+		// True when a change recorded after `target` in the step overlaps it (two overlapping patches of one edit). Writing
+		// into `target` would then be undone wrongly by CancelStep, which writes its whole kept range back.
+		bool IsCoveredLater(const UndoHistory& history, const UndoStep& row, u32 target, const ChangeDesc& desc)
+		{
+			const UndoChange& covered = history.m_Changes[target];
+			for (u32 i = target + 1; i < row.m_FirstChange + row.m_ChangeCount; ++i)
+			{
+				const UndoChange& change = history.m_Changes[i];
+				if (IsSameTarget(change, desc) &&
+					OverlapsRange(change, covered.m_Offset, covered.m_Offset + covered.m_NewSize))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		struct WidenedPatch
+		{
+			u32 m_Offset = 0;
+			std::vector<u8> m_Old;
+			std::vector<u8> m_New;
+		};
+
+		// For a patch that reaches outside the change it meets: one patch over its range and every patch of `changes` it
+		// touches, with the data as it is now on the old side. Appended as one more change, so a revert in reverse order and
+		// an apply in order both stay exact and no earlier change is written over.
+		// False when a touched patch names another field: one patch could not name what it writes, so the edit is then
+		// appended as it was recorded.
+		bool WidenPatch(
+			const UndoHistory& history,
+			std::span<const UndoChange> changes,
+			const ChangeDesc& desc,
+			std::span<const u8> oldBytes,
+			std::span<const u8> newBytes,
+			WidenedPatch& patch
+		)
+		{
+			u32 begin = desc.m_Offset;
+			u32 end = begin + static_cast<u32>(newBytes.size());
+			const auto isTouched = [&](const UndoChange& change)
+			{
+				return IsSameTarget(change, desc) &&
+					IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize) &&
+					OverlapsRange(change, begin, end);
+			};
+			bool hasGrown = true;
+			while (hasGrown)
+			{
+				hasGrown = false;
+				for (const UndoChange& change : changes)
+				{
+					const u32 changeEnd = change.m_Offset + change.m_NewSize;
+					if (isTouched(change) && (change.m_Offset < begin || changeEnd > end))
+					{
+						begin = std::min(begin, change.m_Offset);
+						end = std::max(end, changeEnd);
+						hasGrown = true;
+					}
+				}
+			}
+
+			for (const UndoChange& change : changes)
+			{
+				if (isTouched(change) && change.m_Field != desc.m_Field)
+				{
+					return false;
+				}
+			}
+
+			patch.m_Offset = begin;
+			patch.m_Old.resize(end - begin);
+			// In order, so the newest change of a byte wins: its new side is what the data holds now.
+			for (const UndoChange& change : changes)
+			{
+				if (isTouched(change))
+				{
+					const std::span<const u8> bytes = NewBytes(history, change);
+					std::memcpy(patch.m_Old.data() + (change.m_Offset - begin), bytes.data(), bytes.size());
+				}
+			}
+			std::memcpy(patch.m_Old.data() + (desc.m_Offset - begin), oldBytes.data(), oldBytes.size());
+			patch.m_New = patch.m_Old;
+			std::memcpy(patch.m_New.data() + (desc.m_Offset - begin), newBytes.data(), newBytes.size());
+			return true;
+		}
+
+		// The current step may take another edit of its key: it has one, it is the newest step, no branch was made from it
+		// and it is not the saved state (changing that one under the same step would leave IsModified false).
+		bool CanStillMerge(const UndoHistory& history)
+		{
+			const u32 current = history.m_Current;
+			const UndoStep& row = history.m_Steps[current];
+			return current != ROOT_STEP && row.m_CoalesceKey != NO_COALESCE_KEY &&
+				current + 1 == history.m_Steps.size() && row.m_FirstChild == NO_STEP && history.m_Saved != current;
+		}
+
+		// A byte patch of one row or object. A change of a whole table replaces it, like text of another length.
+		bool IsPatchOfOneTarget(const UndoChange& change)
+		{
+			return IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize) &&
+				change.m_TargetIndex != WHOLE_TABLE;
+		}
+
+		bool WritesSameTarget(const UndoChange& first, const UndoChange& second)
+		{
+			return first.m_Domain == second.m_Domain && first.m_Op == second.m_Op &&
+				first.m_TargetIndex == second.m_TargetIndex && first.m_TargetGeneration == second.m_TargetGeneration;
+		}
+
+		bool CoversByte(const UndoChange& patch, u32 offset)
+		{
+			return offset >= patch.m_Offset && offset - patch.m_Offset < patch.m_NewSize;
+		}
+
+		// True when the changes of one step, by their bytes, leave the data as it was before the first of them: every byte
+		// a patch wrote holds, after the last patch that covers it, what it held before the first one. Another change has
+		// to end on its own old bytes.
+		bool IsUnchanged(const UndoHistory& history, std::span<const UndoChange> changes)
+		{
+			for (std::size_t index = 0; index < changes.size(); ++index)
+			{
+				const UndoChange& change = changes[index];
+				// Without a single byte, nothing says what a domain's own apply did.
+				if (change.m_Domain->m_Apply != nullptr && change.m_OldSize == 0 && change.m_NewSize == 0)
+				{
+					return false;
+				}
+
+				const std::span<const u8> before = OldBytes(history, change);
+				if (!IsPatchOfOneTarget(change))
+				{
+					const std::span<const u8> after = NewBytes(history, change);
+					if (!std::equal(before.begin(), before.end(), after.begin(), after.end()))
+					{
+						return false;
+					}
+
+					continue;
+				}
+
+				for (u32 position = 0; position < change.m_OldSize; ++position)
+				{
+					const u32 offset = change.m_Offset + position;
+					const auto isWriteOfByte = [&change, offset](const UndoChange& other)
+					{
+						return IsPatchOfOneTarget(other) && WritesSameTarget(change, other) &&
+							CoversByte(other, offset);
+					};
+
+					const std::span<const UndoChange> earlier = changes.first(index);
+					if (std::any_of(earlier.begin(), earlier.end(), isWriteOfByte))
+					{
+						continue; // compared at the first patch that covers the byte
+					}
+
+					u8 last = 0;
+					for (const UndoChange& other : changes.subspan(index))
+					{
+						if (isWriteOfByte(other))
+						{
+							last = NewBytes(history, other)[offset - other.m_Offset];
+						}
+					}
+
+					if (last != before[position])
+					{
+						return false;
+					}
+				}
+			}
+
+			return true;
+		}
+
+		// What a part of the tree holds once PruneHistory has rebuilt it (with a packed arena).
+		struct TreeCost
+		{
+			u32 m_StepCount = 0; // its root included
+			u64 m_ByteCount = 0; // step rows, change rows and payload, as HistoryBytes counts them
+		};
+
+		// The size a tree may have: UndoHistory's limits, or the lower byte mark a prune goes down to.
+		struct PruneLimits
+		{
+			u32 m_StepLimit = NO_STEP_LIMIT;
+			u64 m_ByteLimit = DEFAULT_BYTE_LIMIT;
+		};
+
+		TreeCost AddCost(const TreeCost& first, const TreeCost& second)
+		{
+			return
+			{
+				.m_StepCount = first.m_StepCount + second.m_StepCount,
+				.m_ByteCount = first.m_ByteCount + second.m_ByteCount,
+			};
+		}
+
+		// True when a tree of this cost is within the step limit (which does not count the root) and the byte limit.
+		bool IsWithinLimits(const PruneLimits& limits, const TreeCost& tree)
+		{
+			const bool isWithinStepLimit =
+				limits.m_StepLimit == NO_STEP_LIMIT || tree.m_StepCount - 1 <= limits.m_StepLimit;
+			return isWithinStepLimit && tree.m_ByteCount <= limits.m_ByteLimit;
+		}
+
+		// The bytes of one step's change rows and of their old and new values.
+		u64 StepChangeBytes(const UndoHistory& history, u32 step)
+		{
+			u64 byteCount = 0;
+			for (const UndoChange& change : StepChanges(history, step))
+			{
+				byteCount += sizeof(UndoChange) + change.m_OldSize + change.m_NewSize;
+			}
+			return byteCount;
+		}
+
+		// The tree that stays when `root` becomes the root: its subtree without its own changes, which are forgotten.
+		TreeCost CostAsRoot(const UndoHistory& history, std::span<const TreeCost> subtrees, u32 root)
+		{
+			return
+			{
+				.m_StepCount = subtrees[root].m_StepCount,
+				.m_ByteCount = subtrees[root].m_ByteCount - StepChangeBytes(history, root),
+			};
+		}
+
+		// Unlinks from `parent`, the state before the current one, the branches that do not fit under the limits beside
+		// the current state's: newer branches are kept first, and from the first that does not fit all older ones go.
+		// `kept` is the cost of `parent` as the root with only the current state's branch.
+		// Returns one flag per step, set on the first step of each unlinked branch.
+		std::vector<u8> UnlinkOldestBranches(
+			UndoHistory& history,
+			u32 parent,
+			std::span<const TreeCost> subtrees,
+			const PruneLimits& limits,
+			TreeCost kept
+		)
+		{
+			std::vector<u8> isUnlinked(history.m_Steps.size(), 0);
+			bool isFull = false;
+			u32 lastKept = NO_STEP;
+			u32 child = history.m_Steps[parent].m_FirstChild; // newest first
+			history.m_Steps[parent].m_FirstChild = NO_STEP;
+			while (child != NO_STEP)
+			{
+				const u32 next = history.m_Steps[child].m_NextSibling;
+				const bool isCurrent = child == history.m_Current;
+				const TreeCost withChild = AddCost(kept, subtrees[child]);
+				isFull = isFull || (!isCurrent && !IsWithinLimits(limits, withChild));
+				if (isCurrent || !isFull)
+				{
+					kept = isCurrent ? kept : withChild;
+					u32& link = lastKept == NO_STEP ? history.m_Steps[parent].m_FirstChild
+													: history.m_Steps[lastKept].m_NextSibling;
+					link = child;
+					history.m_Steps[child].m_NextSibling = NO_STEP;
+					lastKept = child;
+				}
+				else
+				{
+					isUnlinked[child] = 1;
+				}
+
+				child = next;
+			}
+
+			u32& redoChild = history.m_Steps[parent].m_RedoChild;
+			if (redoChild != NO_STEP && isUnlinked[redoChild])
+			{
+				redoChild = history.m_Current;
+			}
+
+			return isUnlinked;
+		}
+	} // namespace
+
+	const ChangeDomain OBJECT_FIELDS = { .m_Name = "object fields" };
+
+	UndoHistory CreateHistory(u32 stepLimit)
+	{
+		UndoHistory history;
+		history.m_StepLimit = stepLimit;
+		history.m_Steps.push_back(MakeRoot());
+		history.m_StartTicks = SteadyMs();
+		return history;
+	}
+
+	void ClearHistory(UndoHistory& history, std::span<const DomainBinding> bindings)
+	{
+		ReleaseChanges(history, bindings, history.m_Changes);
+		const bool wasModified = IsModified(history);
+		const u64 startTicks = history.m_StartTicks;
+		const u32 stepLimit = history.m_StepLimit;
+		const u64 byteLimit = history.m_ByteLimit;
+		u32 nextStepId = history.m_NextStepId;
+		UndoStep root = MakeRoot();
+		if (nextStepId > 1)
+		{
+			root.m_Id = nextStepId++; // steps were made: the new root must not answer to the id of a forgotten state
+		}
+		history = UndoHistory{};
+		history.m_Steps.push_back(root);
+		history.m_NextStepId = nextStepId;
+		history.m_StartTicks = startTicks;
+		history.m_StepLimit = stepLimit;
+		history.m_ByteLimit = byteLimit;
+		history.m_Steps[ROOT_STEP].m_TimeMs = NowMs(history);
+		if (wasModified)
+		{
+			history.m_Saved = NO_STEP; // the data the new root stands for was never saved
+		}
+	}
+
+	void SetStepLimit(UndoHistory& history, u32 limit)
+	{
+		history.m_StepLimit = limit;
+	}
+
+	void SetByteLimit(UndoHistory& history, u64 limit)
+	{
+		history.m_ByteLimit = limit;
+	}
+
+	u32 PruneHistory(UndoHistory& history, std::span<const DomainBinding> bindings)
+	{
+		const u32 stepCount = static_cast<u32>(history.m_Steps.size());
+		const TreeCost held = { .m_StepCount = stepCount, .m_ByteCount = HistoryBytes(history) };
+		const PruneLimits limits = { .m_StepLimit = history.m_StepLimit, .m_ByteLimit = history.m_ByteLimit };
+		if (history.m_OpenDepth > 0 || IsWithinLimits(limits, held))
+		{
+			return 0;
+		}
+		// What the tree is cut down to: below the byte limit once that is passed, so rebuilds stay rare.
+		PruneLimits target = limits;
+		if (held.m_ByteCount > limits.m_ByteLimit)
+		{
+			target.m_ByteLimit -= limits.m_ByteLimit / BYTE_PRUNE_SLACK_DIVISOR;
+		}
+		std::vector<TreeCost> subtrees(stepCount);
+		for (u32 step = 0; step < stepCount; ++step)
+		{
+			subtrees[step] =
+			{
+				.m_StepCount = 1,
+				.m_ByteCount = sizeof(UndoStep) + StepChangeBytes(history, step),
+			};
+		}
+
+		// Steps are appended after their parent, so one backward pass adds up every subtree.
+		for (u32 step = stepCount - 1; step > ROOT_STEP; --step)
+		{
+			TreeCost& parent = subtrees[history.m_Steps[step].m_Parent];
+			parent = AddCost(parent, subtrees[step]);
+		}
+		// The way from the root to the current state, root first.
+		std::vector<u32> path;
+		for (u32 step = history.m_Current; step != NO_STEP; step = history.m_Steps[step].m_Parent)
+		{
+			path.push_back(step);
+		}
+		std::reverse(path.begin(), path.end());
+		// The new root: the first state on the path whose subtree fits; when none does, the current state itself. It stops
+		// one state short when the current state and its redo side fit under the limits below that state, and always when
+		// the current state is the newest step: the current state then keeps its undo, and branches beside its own go
+		// instead.
+		const bool isCurrentNewest = history.m_Current == stepCount - 1;
+		const std::size_t deepestIndex = isCurrentNewest && path.size() > 1 ? path.size() - 2 : path.size() - 1;
+		const TreeCost parentRow = { .m_StepCount = 1, .m_ByteCount = sizeof(UndoStep) };
+		const TreeCost currentBelowParent = AddCost(parentRow, subtrees[history.m_Current]);
+		std::size_t pathIndex = 0;
+		while (pathIndex < deepestIndex && !IsWithinLimits(target, CostAsRoot(history, subtrees, path[pathIndex])))
+		{
+			const bool isNextCurrent = pathIndex + 2 == path.size();
+			if (isNextCurrent && IsWithinLimits(limits, currentBelowParent))
+			{
+				break;
+			}
+
+			++pathIndex;
+		}
+		const u32 newRoot = path[pathIndex];
+		std::vector<u8> isDroppedBranch(stepCount, 0);
+		if (newRoot == history.m_Steps[history.m_Current].m_Parent &&
+			!IsWithinLimits(target, CostAsRoot(history, subtrees, newRoot)))
+		{
+			isDroppedBranch = UnlinkOldestBranches(history, newRoot, subtrees, target, currentBelowParent);
+		}
+		std::vector<u32> newIndex(stepCount, NO_STEP); // old step -> new step, NO_STEP when dropped
+		u32 keptCount = 0;
+		for (u32 step = newRoot; step < stepCount; ++step)
+		{
+			if (step == newRoot || (!isDroppedBranch[step] && newIndex[history.m_Steps[step].m_Parent] != NO_STEP))
+			{
+				newIndex[step] = keptCount++;
+			}
+		}
+		// A drag over a value that changes its size leaves holes in the arena: pack only when their cost is larger than
+		// one quarter of the packed history, so small edits do not rebuild the arena on every keystroke.
+		const u64 packedBytes = subtrees[ROOT_STEP].m_ByteCount;
+		const u64 holeBytes = held.m_ByteCount - packedBytes;
+		const bool hasHolesToPack =
+			held.m_ByteCount > history.m_ByteLimit &&
+			holeBytes > packedBytes / BYTE_PRUNE_SLACK_DIVISOR;
+		if (keptCount == stepCount && !hasHolesToPack)
+		{
+			return 0;
+		}
+
+		// Forget what is dropped, and the new root's own changes (their effect is now the data the history starts from).
+		history.m_IsPruning = true;
+		for (u32 step = 0; step < stepCount; ++step)
+		{
+			if (newIndex[step] == NO_STEP || step == newRoot)
+			{
+				ReleaseChanges(history, bindings, StepChanges(history, step));
+			}
+		}
+		UndoHistory pruned; // replaces `history` below, so m_IsPruning is false again
+		pruned.m_Steps.reserve(keptCount);
+		const u32 rootDepth = history.m_Steps[newRoot].m_Depth;
+		const auto remap = [&newIndex](u32 old)
+		{
+			return old == NO_STEP ? NO_STEP : newIndex[old];
+		};
+		for (u32 step = newRoot; step < stepCount; ++step)
+		{
+			if (newIndex[step] == NO_STEP)
+			{
+				continue;
+			}
+			UndoStep row = history.m_Steps[step];
+			const bool isNewRoot = step == newRoot;
+			row.m_Parent = isNewRoot ? NO_STEP : remap(row.m_Parent);
+			row.m_FirstChild = remap(row.m_FirstChild);
+			row.m_NextSibling = isNewRoot ? NO_STEP : remap(row.m_NextSibling);
+			row.m_RedoChild = remap(row.m_RedoChild);
+			row.m_Depth -= rootDepth;
+			row.m_FirstChange = static_cast<u32>(pruned.m_Changes.size());
+			row.m_ChangeCount = 0;
+			if (isNewRoot)
+			{
+				CopyText(row.m_Label, LABEL_CAPACITY, "Original");
+				row.m_CoalesceKey = NO_COALESCE_KEY;
+			}
+			else
+			{
+				for (const UndoChange& old : StepChanges(history, step))
+				{
+					UndoChange moved = old;
+					moved.m_OldBegin = AppendBytes(pruned, OldBytes(history, old));
+					moved.m_NewBegin = AppendBytes(pruned, NewBytes(history, old));
+					pruned.m_Changes.push_back(moved);
+					++row.m_ChangeCount;
+				}
+			}
+			pruned.m_Steps.push_back(row);
+		}
+		pruned.m_Current = newIndex[history.m_Current];
+		pruned.m_Saved = history.m_Saved == NO_STEP ? NO_STEP : newIndex[history.m_Saved];
+		pruned.m_StartTicks = history.m_StartTicks;
+		pruned.m_StepLimit = history.m_StepLimit;
+		pruned.m_ByteLimit = history.m_ByteLimit;
+		pruned.m_NextStepId = history.m_NextStepId;
+		const u32 redoChildBeforeOpen = history.m_RedoChildBeforeOpenStep;
+		pruned.m_RedoChildBeforeOpenStep = redoChildBeforeOpen == NO_STEP || redoChildBeforeOpen >= stepCount
+			? NO_STEP
+			: newIndex[redoChildBeforeOpen];
+		history = std::move(pruned);
+		return stepCount - keptCount;
+	}
+
+	bool IsChangeApplied(const UndoHistory& history, const UndoChange& change)
+	{
+		const u32 index = static_cast<u32>(&change - history.m_Changes.data());
+		for (u32 step = history.m_Current; step != NO_STEP; step = history.m_Steps[step].m_Parent)
+		{
+			const UndoStep& row = history.m_Steps[step];
+			if (index >= row.m_FirstChange && index < row.m_FirstChange + row.m_ChangeCount)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void BeginStep(UndoHistory& history, const char* label, u64 coalesceKey)
+	{
+		if (history.m_OpenDepth++ > 0)
+		{
+			return;
+		}
+		const u32 current = history.m_Current;
+		const UndoStep& currentRow = history.m_Steps[current];
+		const bool canReopen = currentRow.m_CoalesceKey == coalesceKey && CanStillMerge(history);
+		if (canReopen)
+		{
+			history.m_OpenStep = current;
+			history.m_IsReopened = true;
+			history.m_ReopenedChangeCount = currentRow.m_ChangeCount;
+			history.m_ReopenedByteCount = static_cast<u32>(history.m_Bytes.size());
+			history.m_ReopenedChanges.clear();
+			history.m_ReopenedBytes.clear();
+			return;
+		}
+		const u32 step = static_cast<u32>(history.m_Steps.size());
+		UndoStep row;
+		CopyText(row.m_Label, LABEL_CAPACITY, label);
+		row.m_Parent = current;
+		row.m_Depth = currentRow.m_Depth + 1;
+		row.m_FirstChange = static_cast<u32>(history.m_Changes.size());
+		row.m_TimeMs = NowMs(history);
+		row.m_CoalesceKey = coalesceKey;
+		row.m_Id = history.m_NextStepId++;
+		row.m_NextSibling = currentRow.m_FirstChild;
+		history.m_Steps.push_back(row);
+		UndoStep& parent = history.m_Steps[current];
+		history.m_RedoChildBeforeOpenStep = parent.m_RedoChild;
+		parent.m_FirstChild = step;
+		parent.m_RedoChild = step;
+		history.m_Current = step;
+		history.m_OpenStep = step;
+		history.m_IsReopened = false;
+	}
+
+	UndoError EndStep(UndoHistory& history)
+	{
+		if (history.m_OpenDepth == 0)
+		{
+			return UndoError::NO_OPEN_STEP;
+		}
+		if (--history.m_OpenDepth > 0)
+		{
+			return UndoError::NONE;
+		}
+		const u32 step = history.m_OpenStep;
+		history.m_OpenStep = NO_STEP;
+		if (!history.m_IsReopened && history.m_Steps[step].m_ChangeCount == 0)
+		{
+			DropNewestStep(history);
+		}
+		history.m_IsReopened = false;
+		return UndoError::NONE;
+	}
+
+	UndoError CancelStep(UndoHistory& history, std::span<const DomainBinding> bindings)
+	{
+		if (history.m_OpenDepth == 0)
+		{
+			return UndoError::NO_OPEN_STEP;
+		}
+		const u32 step = history.m_OpenStep;
+		const bool wasReopened = history.m_IsReopened;
+		// A reopened (coalescing) step keeps the changes it had before this edit: the ones appended since are dropped,
+		// and the ones this edit merged new bytes into get their earlier bytes back.
+		const u32 keep = wasReopened ? history.m_ReopenedChangeCount : 0;
+		// Kept changes from the first one written over are reverted and applied again too: a later one may depend on it
+		// (a row written after its table was resized).
+		const u32 firstReverted = wasReopened ? FirstRewrittenChange(history, step, keep) : 0;
+		const std::span<const UndoChange> changes = StepChanges(history, step);
+		const std::span<const UndoChange> reverted = changes.subspan(firstReverted);
+		UndoError error = CheckChanges(history, bindings, reverted, ApplyDirection::REVERT);
+		if (error == UndoError::NONE && wasReopened)
+		{
+			// The kept ones among them are applied again below: they are checked now too, with the bytes they get back.
+			const std::vector<UndoChange> kept = ChangesBeforeEdit(history, step, firstReverted, keep);
+			error = CheckChanges(history, bindings, kept, ApplyDirection::APPLY, reverted);
+		}
+		if (error != UndoError::NONE)
+		{
+			return error; // nothing is written and the step stays open
+		}
+		error = RevertChanges(history, bindings, reverted);
+		if (error != UndoError::NONE)
+		{
+			return error;
+		}
+		if (wasReopened)
+		{
+			// A save made during this edit saw values that are taken back here.
+			const bool hasEdited = changes.size() > keep || !history.m_ReopenedChanges.empty();
+			if (hasEdited && history.m_Saved == step)
+			{
+				history.m_Saved = NO_STEP;
+			}
+			RestoreReopenedBytes(history);
+			// Only a change the check cannot see into can be refused here: a bug, asserted. The step is closed all the same,
+			// as the changes this edit added are reverted already and leave the history below.
+			error = ApplyChanges(history, bindings, changes.subspan(firstReverted, keep - firstReverted));
+		}
+		// Released after that: applying the kept changes again may bring back what a reverted one had retired.
+		ReleaseChanges(history, bindings, changes.subspan(keep));
+		history.m_OpenDepth = 0;
+		history.m_OpenStep = NO_STEP;
+		history.m_IsReopened = false;
+		if (wasReopened)
+		{
+			UndoStep& row = history.m_Steps[step];
+			history.m_Changes.resize(row.m_FirstChange + keep);
+			row.m_ChangeCount = keep;
+			history.m_Bytes.resize(history.m_ReopenedByteCount);
+			return error;
+		}
+		DropNewestStep(history);
+		return UndoError::NONE;
+	}
+
+	bool IsStepOpen(const UndoHistory& history)
+	{
+		return history.m_OpenDepth > 0;
+	}
+
+	void EndCoalescing(UndoHistory& history)
+	{
+		if (history.m_OpenDepth == 0)
+		{
+			history.m_Steps[history.m_Current].m_CoalesceKey = NO_COALESCE_KEY;
+		}
+	}
+
+	bool DropUnchangedStep(UndoHistory& history, std::span<const DomainBinding> bindings)
+	{
+		if (IsStepOpen(history) || !CanStillMerge(history))
+		{
+			return false;
+		}
+
+		const u32 step = history.m_Current;
+		const std::span<const UndoChange> changes = StepChanges(history, step);
+		const auto isBound = [bindings](const UndoChange& change)
+		{
+			return FindBinding(bindings, change.m_Domain) != nullptr;
+		};
+		if (!std::all_of(changes.begin(), changes.end(), isBound) || !IsUnchanged(history, changes))
+		{
+			return false;
+		}
+
+		// The branch Redo goes back to was noted when the step was made; a later step that was dropped may have replaced
+		// the note, and then the newest older branch is taken.
+		const UndoStep& row = history.m_Steps[step];
+		const u32 noted = history.m_RedoChildBeforeOpenStep;
+		if (noted >= step || history.m_Steps[noted].m_Parent != row.m_Parent)
+		{
+			history.m_RedoChildBeforeOpenStep = row.m_NextSibling;
+		}
+
+		// Nothing is reverted: the data holds the old side already.
+		ReleaseChanges(history, bindings, changes);
+		DropNewestStep(history);
+		return true;
+	}
+
+	void RecordChange(
+		UndoHistory& history,
+		const ChangeDesc& desc,
+		std::span<const u8> oldBytes,
+		std::span<const u8> newBytes
+	)
+	{
+		const bool isOwnStep = history.m_OpenDepth == 0;
+		if (isOwnStep)
+		{
+			BeginStep(history, desc.m_Path, NO_COALESCE_KEY);
+		}
+		const u32 step = history.m_OpenStep;
+		if (history.m_Saved == step)
+		{
+			history.m_Saved = NO_STEP; // saved during this step: the data now moves past what was saved
+		}
+		u32 oldSize = static_cast<u32>(oldBytes.size());
+		u32 newSize = static_cast<u32>(newBytes.size());
+		u32 offset = desc.m_Offset;
+		WidenedPatch widened; // owns the bytes of a widened patch until they are in the arena
+		bool isWidened = false;
+		if (history.m_IsReopened)
+		{
+			const UndoStep& row = history.m_Steps[step];
+			const u32 first = FirstMergeableChange(history, row, desc);
+			const u32 target = FindMergeTarget(history, row, first, desc, oldSize, newSize);
+			if (target != NO_CHANGE)
+			{
+				// Merged into it: its old bytes (the value before the drag) stay, the new ones are replaced.
+				UndoChange& change = history.m_Changes[target];
+				const bool arePatches = IsBytePatch(desc.m_Encoding, oldSize, newSize) &&
+					IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+				const bool isInside = offset >= change.m_Offset &&
+					offset + newSize <= change.m_Offset + change.m_NewSize &&
+					!IsCoveredLater(history, row, target, desc);
+				if (!arePatches || isInside)
+				{
+					if (target < row.m_FirstChange + history.m_ReopenedChangeCount)
+					{
+						KeepReopenedChange(history, target);
+					}
+					if (arePatches || newSize == change.m_NewSize)
+					{
+						if (newSize > 0)
+						{
+							const u32 skipped = arePatches ? offset - change.m_Offset : 0;
+							std::memcpy(history.m_Bytes.data() + change.m_NewBegin + skipped, newBytes.data(), newSize);
+						}
+					}
+					else
+					{
+						// Another size (text being typed): the new bytes go to the end of the arena, which belongs to this
+						// step since the reopened step is the newest. The previous new bytes stay as a hole until it is
+						// dropped or the edit is cancelled.
+						change.m_NewBegin = AppendBytes(history, newBytes);
+						change.m_NewSize = newSize;
+					}
+					return;
+				}
+				const std::span<const UndoChange> mergeable =
+					std::span(history.m_Changes).subspan(first, row.m_FirstChange + row.m_ChangeCount - first);
+				isWidened = WidenPatch(history, mergeable, desc, oldBytes, newBytes, widened);
+				if (isWidened)
+				{
+					offset = widened.m_Offset;
+					oldBytes = widened.m_Old;
+					newBytes = widened.m_New;
+					oldSize = static_cast<u32>(oldBytes.size());
+					newSize = static_cast<u32>(newBytes.size());
+				}
+			}
+			// A change the drag had not touched yet: append it. The step is the newest, so its rows are the last ones.
+		}
+		UndoChange change;
+		change.m_Domain = desc.m_Domain;
+		change.m_Op = desc.m_Op;
+		change.m_Encoding = desc.m_Encoding;
+		change.m_TargetIndex = desc.m_TargetIndex;
+		change.m_TargetGeneration = desc.m_TargetGeneration;
+		// A widened patch without a field covers bytes that are not one value of one type.
+		change.m_ValueType = isWidened && desc.m_Field == nullptr ? nullptr : desc.m_ValueType;
+		change.m_Field = desc.m_Field;
+		CopyText(change.m_Path, PATH_CAPACITY, desc.m_Path);
+		change.m_Offset = offset;
+		change.m_OldSize = oldSize;
+		change.m_NewSize = newSize;
+		change.m_OldBegin = AppendBytes(history, oldBytes);
+		change.m_NewBegin = AppendBytes(history, newBytes);
+		history.m_Changes.push_back(change);
+		++history.m_Steps[step].m_ChangeCount;
+		if (isOwnStep)
+		{
+			EndStep(history);
+		}
+	}
+
+	UndoError Undo(UndoHistory& history, std::span<const DomainBinding> bindings)
+	{
+		if (history.m_OpenDepth > 0)
+		{
+			return UndoError::STEP_IS_OPEN;
+		}
+		const u32 current = history.m_Current;
+		if (current == ROOT_STEP)
+		{
+			return UndoError::NOTHING_TO_UNDO;
+		}
+		const UndoError error = RevertStep(history, bindings, current);
+		if (error != UndoError::NONE)
+		{
+			return error;
+		}
+		const u32 parent = history.m_Steps[current].m_Parent;
+		history.m_Steps[parent].m_RedoChild = current;
+		history.m_Current = parent;
+		history.m_Steps[parent].m_CoalesceKey = NO_COALESCE_KEY; // a drag never continues into a state reached by undo
+		return UndoError::NONE;
+	}
+
+	UndoError Redo(UndoHistory& history, std::span<const DomainBinding> bindings)
+	{
+		if (history.m_OpenDepth > 0)
+		{
+			return UndoError::STEP_IS_OPEN;
+		}
+		const u32 child = history.m_Steps[history.m_Current].m_RedoChild;
+		if (child == NO_STEP)
+		{
+			return UndoError::NOTHING_TO_REDO;
+		}
+		const UndoError error = ApplyStep(history, bindings, child);
+		if (error != UndoError::NONE)
+		{
+			return error;
+		}
+		history.m_Current = child;
+		history.m_Steps[child].m_CoalesceKey = NO_COALESCE_KEY; // nor into one reached by redo
+		return UndoError::NONE;
+	}
+
+	UndoError JumpToStep(UndoHistory& history, std::span<const DomainBinding> bindings, u32 step)
+	{
+		if (history.m_OpenDepth > 0)
+		{
+			return UndoError::STEP_IS_OPEN;
+		}
+		if (step >= history.m_Steps.size())
+		{
+			return UndoError::NO_SUCH_STEP;
+		}
+		const u32 ancestor = CommonAncestor(history, history.m_Current, step);
+		// Up: revert from the current state to the common ancestor. Each Undo also points the parent's redo child back
+		// down the branch we leave, as Vim does.
+		while (history.m_Current != ancestor)
+		{
+			const UndoError error = Undo(history, bindings);
+			if (error != UndoError::NONE)
+			{
+				return error;
+			}
+		}
+		// Down: collect the path ancestor -> step, then apply it oldest first.
+		std::vector<u32> path;
+		for (u32 s = step; s != ancestor; s = history.m_Steps[s].m_Parent)
+		{
+			path.push_back(s);
+		}
+		for (std::size_t i = path.size(); i > 0; --i)
+		{
+			const u32 next = path[i - 1];
+			history.m_Steps[history.m_Current].m_RedoChild = next;
+			const UndoError error = Redo(history, bindings);
+			if (error != UndoError::NONE)
+			{
+				return error;
+			}
+		}
+		return UndoError::NONE;
+	}
+
+	UndoError Earlier(UndoHistory& history, std::span<const DomainBinding> bindings, u32 count)
+	{
+		const u32 current = history.m_Current;
+		if (current == ROOT_STEP)
+		{
+			return UndoError::NOTHING_TO_UNDO;
+		}
+		return JumpToStep(history, bindings, count >= current ? ROOT_STEP : current - count);
+	}
+
+	UndoError Later(UndoHistory& history, std::span<const DomainBinding> bindings, u32 count)
+	{
+		const u32 last = static_cast<u32>(history.m_Steps.size()) - 1;
+		const u32 current = history.m_Current;
+		if (current == last)
+		{
+			return UndoError::NOTHING_TO_REDO;
+		}
+		return JumpToStep(history, bindings, count >= last - current ? last : current + count);
+	}
+
+	UndoError JumpToTime(UndoHistory& history, std::span<const DomainBinding> bindings, u64 timeMs)
+	{
+		// Steps are in creation order, so their times only grow: binary search for the last one at or before timeMs.
+		const auto after = std::upper_bound(
+			history.m_Steps.begin(),
+			history.m_Steps.end(),
+			timeMs,
+			[](u64 time, const UndoStep& row)
+			{
+				return time < row.m_TimeMs;
+			}
+		);
+		const u32 step =
+			after == history.m_Steps.begin() ? ROOT_STEP : static_cast<u32>(after - history.m_Steps.begin()) - 1;
+		return JumpToStep(history, bindings, step);
+	}
+
+	UndoError SelectRedoChild(UndoHistory& history, u32 step, u32 child)
+	{
+		if (step >= history.m_Steps.size() || child >= history.m_Steps.size() ||
+			history.m_Steps[child].m_Parent != step)
+		{
+			return UndoError::NO_SUCH_STEP;
+		}
+		history.m_Steps[step].m_RedoChild = child;
+		return UndoError::NONE;
+	}
+
+	bool CanUndo(const UndoHistory& history)
+	{
+		return history.m_Current != ROOT_STEP;
+	}
+
+	bool CanRedo(const UndoHistory& history)
+	{
+		return history.m_Steps[history.m_Current].m_RedoChild != NO_STEP;
+	}
+
+	const char* UndoLabel(const UndoHistory& history)
+	{
+		return CanUndo(history) ? history.m_Steps[history.m_Current].m_Label : "";
+	}
+
+	const char* RedoLabel(const UndoHistory& history)
+	{
+		const u32 child = history.m_Steps[history.m_Current].m_RedoChild;
+		return child == NO_STEP ? "" : history.m_Steps[child].m_Label;
+	}
+
+	u32 StepCount(const UndoHistory& history)
+	{
+		return static_cast<u32>(history.m_Steps.size());
+	}
+
+	u32 FindStepById(const UndoHistory& history, u32 id)
+	{
+		// Rows are in creation order and ids rise with them.
+		const auto found = std::lower_bound(
+			history.m_Steps.begin(),
+			history.m_Steps.end(),
+			id,
+			[](const UndoStep& step, u32 wanted)
+			{
+				return step.m_Id < wanted;
+			}
+		);
+		return found != history.m_Steps.end() && found->m_Id == id
+			? static_cast<u32>(found - history.m_Steps.begin())
+																   : NO_STEP;
+	}
+
+	u32 ChildCount(const UndoHistory& history, u32 step)
+	{
+		u32 count = 0;
+		for (u32 child = history.m_Steps[step].m_FirstChild; child != NO_STEP;
+			 child = history.m_Steps[child].m_NextSibling)
+		{
+			++count;
+		}
+		return count;
+	}
+
+	u32 CommonAncestor(const UndoHistory& history, u32 first, u32 second)
+	{
+		while (history.m_Steps[first].m_Depth > history.m_Steps[second].m_Depth)
+		{
+			first = history.m_Steps[first].m_Parent;
+		}
+		while (history.m_Steps[second].m_Depth > history.m_Steps[first].m_Depth)
+		{
+			second = history.m_Steps[second].m_Parent;
+		}
+		while (first != second)
+		{
+			first = history.m_Steps[first].m_Parent;
+			second = history.m_Steps[second].m_Parent;
+		}
+		return first;
+	}
+
+	std::span<const UndoChange> StepChanges(const UndoHistory& history, u32 step)
+	{
+		const UndoStep& row = history.m_Steps[step];
+		return { history.m_Changes.data() + row.m_FirstChange, row.m_ChangeCount };
+	}
+
+	std::span<const u8> OldBytes(const UndoHistory& history, const UndoChange& change)
+	{
+		return { history.m_Bytes.data() + change.m_OldBegin, change.m_OldSize };
+	}
+
+	std::span<const u8> NewBytes(const UndoHistory& history, const UndoChange& change)
+	{
+		return { history.m_Bytes.data() + change.m_NewBegin, change.m_NewSize };
+	}
+
+	std::span<const u8> BytesToWrite(const UndoHistory& history, const UndoChange& change, ApplyDirection direction)
+	{
+		return direction == ApplyDirection::REVERT ? OldBytes(history, change) : NewBytes(history, change);
+	}
+
+	const char* OpName(const UndoChange& change)
+	{
+		if (change.m_Domain == nullptr || change.m_Domain->m_OpNames == nullptr ||
+			change.m_Op >= change.m_Domain->m_OpCount)
+		{
+			return "";
+		}
+		return change.m_Domain->m_OpNames[change.m_Op];
+	}
+
+	u64 NowMs(const UndoHistory& history)
+	{
+		return SteadyMs() - history.m_StartTicks;
+	}
+
+	u64 TimeAgoMs(const UndoHistory& history, u64 durationMs)
+	{
+		const u64 nowMs = NowMs(history);
+		return durationMs < nowMs ? nowMs - durationMs : 0;
+	}
+
+	u64 HistoryBytes(const UndoHistory& history)
+	{
+		return history.m_Steps.size() * sizeof(UndoStep) + history.m_Changes.size() * sizeof(UndoChange) +
+			history.m_Bytes.size();
+	}
+
+	void MarkSaved(UndoHistory& history)
+	{
+		history.m_Saved = history.m_Current;
+	}
+
+	bool IsModified(const UndoHistory& history)
+	{
+		return history.m_Saved != history.m_Current;
+	}
+
+	UndoError ApplyFieldChange(
+		const PatchTarget& target,
+		const UndoHistory& history,
+		const UndoChange& change,
+		ApplyDirection direction
+	)
+	{
+		const std::span<const u8> bytes = BytesToWrite(history, change, direction);
+		if (!IsPatchValid(target, change, bytes.size()))
+		{
+			return UndoError::APPLY_FAILED;
+		}
+		u8* const destination = static_cast<u8*>(target.m_Object) + change.m_Offset;
+		switch (change.m_Encoding)
+		{
+		case PayloadEncoding::BYTES:
+			if (!bytes.empty())
+			{
+				std::memcpy(destination, bytes.data(), bytes.size());
+			}
+			return UndoError::NONE;
+		case PayloadEncoding::STRING:
+			reinterpret_cast<std::string*>(destination)
+				->assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+			return UndoError::NONE;
+		case PayloadEncoding::VECTOR:
+		{
+			const reflect::VectorOperations& operations = *change.m_Field->m_VectorOperations;
+			const u64 count = bytes.size() / operations.m_ElementSize;
+			operations.m_Resize(destination, count);
+			if (count > 0)
+			{
+				std::memcpy(operations.m_Data(destination), bytes.data(), bytes.size());
+			}
+			return UndoError::NONE;
+		}
+		}
+		return UndoError::APPLY_FAILED;
+	}
+} // namespace undo

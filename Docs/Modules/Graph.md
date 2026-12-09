@@ -8,7 +8,7 @@ It provides:
 - a cycle check
 - a cached topological order
 - validation
-- undo/redo through the undo tree ([Engine/Undo](Undo.md)), branches kept
+- undo/redo through the undo tree ([Source/Undo](Undo.md)), branches kept
 
 Link with `target_link_libraries(app PRIVATE engine::graph)` and include `<Graph/Graph.h>`.
 Everything is in `namespace graph`.
@@ -17,17 +17,17 @@ Every fallible call returns a `graph::Error`, where `NONE` means success.
 
 | Target | Folder | Namespace | What |
 |---|---|---|---|
-| `engine::graph` | [graph](../../Engine/Graph) | `graph::` | graph tables, shared types, undo/redo |
-| `engine_graph_tests` | [Tests](../../Engine/Graph/Tests) | | CTest |
-| `engine_graph_bench` | [bench](../../Engine/Graph/Bench/GraphBench.cpp) | | not a test; option `ENGINE_GRAPH_BENCH` (ON when the engine is the top-level project) |
+| `engine::graph` | [graph](../../Source/Graph) | `graph::` | graph tables, shared types, undo/redo |
+| `engine_graph_tests` | [Tests](../../Source/Graph/Tests) | | CTest |
+| `engine_graph_bench` | [bench](../../Source/Graph/Bench/GraphBench.cpp) | | not a test; option `ENGINE_GRAPH_BENCH` (OFF by default) |
 
 ## Files
 
 | File | Content |
 |---|---|
-| [GraphTypes.h](../../Engine/Graph/GraphTypes.h) | handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue` |
-| [Graph.h](../../Engine/Graph/Graph.h) | the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API |
-| [HandlePoolLifecycle.h](../../Engine/Graph/HandlePoolLifecycle.h) | `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` (the state changes are `core::SlotTable` functions) |
+| [GraphTypes.h](../../Source/Graph/GraphTypes.h) | handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue` |
+| [Graph.h](../../Source/Graph/Graph.h) | the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API |
+| [HandlePoolLifecycle.h](../../Source/Graph/HandlePoolLifecycle.h) | `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` (the state changes are `core::SlotTable` functions) |
 
 ## Usage
 
@@ -170,7 +170,7 @@ if (graph::AddLink(g, newFrom, to, nullptr) != graph::Error::NONE)
 graph::ClearHistory(g);            // frees the rows the history kept; old handles stay stale
 ```
 
-`g.m_History` is an undo tree (`undo::UndoHistory`, [Engine/Undo](Undo.md)).
+`g.m_History` is an undo tree (`undo::UndoHistory`, [Source/Undo](Undo.md)).
 Each edit is one step holding the rows it touched as changes of the `graph::GRAPH_CHANGES` domain, a delta.
 The operations (`graph::GraphOp`) are:
 
@@ -193,7 +193,7 @@ A removed row is *retired*: its handle reads as stale, but the slot is kept off 
 A retired row stays retired until the history *releases* it (`ClearHistory`, a cancelled group, or pruning past a limit): the slot is reusable again.
 The history keeps `undo::DEFAULT_STEP_LIMIT` steps; older states can no longer be undone to.
 The graph's own edits prune only when the history is an eighth of the limit past it, and then down to the limit, because pruning rebuilds the whole history.
-They also prune when the history is past its byte limit (`undo::DEFAULT_BYTE_LIMIT`), down to a lower mark ([Engine/Undo](Undo.md)).
+They also prune when the history is past its byte limit (`undo::DEFAULT_BYTE_LIMIT`), down to a lower mark ([Source/Undo](Undo.md)).
 So a handle stored on any branch of the history, in the UI or in a later change still names the same object after undo/redo.
 An old handle does not alias a new object until the 32-bit generation of its slot wraps, after 2^32 - 1 releases of that one slot.
 The order of links inside a socket's adjacency list is not part of the state and may differ after undo.
@@ -223,7 +223,7 @@ The order of links inside a socket's adjacency list is not part of the state and
 - **A new table**, such as frames or parameters: one `core::HandlePool<Tag>` plus columns.
   It uses the same retire/revive/release life cycle as the others, in `HandlePoolLifecycle.h`.
 
-## Levels and parallel evaluation ([Graph.h](../../Engine/Graph/Graph.h), [GraphJobs.h](../../Engine/Graph/GraphJobs.h))
+## Levels and parallel evaluation ([Graph.h](../../Source/Graph/Graph.h), [GraphJobs.h](../../Source/Graph/GraphJobs.h))
 
 `TopologicalLevels(graph, &levels)` groups the nodes by dependency level: nodes of one level never depend on each other.
 `ForEachNodeByLevel(jobSystem, levels, minimumItemsPerJob, fn)` calls `fn(node, level)` for every node, one `ParallelFor` per level, levels one after another.
@@ -232,7 +232,7 @@ The function reads what earlier levels wrote and writes only data of its own nod
 
 ## Tests
 
-`engine_graph_tests` (CTest) runs [api_tests.cpp](../../Engine/Graph/Tests/api_tests.cpp) and [SupportTests.cpp](../../Engine/Graph/Tests/SupportTests.cpp) and [LevelTests.cpp](../../Engine/Graph/Tests/LevelTests.cpp).
+`engine_graph_tests` (CTest) runs [api_tests.cpp](../../Source/Graph/Tests/api_tests.cpp) and [SupportTests.cpp](../../Source/Graph/Tests/SupportTests.cpp) and [LevelTests.cpp](../../Source/Graph/Tests/LevelTests.cpp).
 The API tests cover:
 
 - stale handles after removal and after slot reuse
@@ -259,5 +259,5 @@ cmake --preset msvc && cmake --build --preset msvc --target engine_graph_tests &
 
 `engine_graph_bench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes).
 `engine_graph_dod_parallel_bench` measures what `jobs::ParallelFor` gives the read-only passes.
-Run the Release build from the `Engine` folder: `build/<preset>/Graph/Release/engine_graph_bench` (options `--repeat N`, `--sizes 1000,10000`).
+Configure with `-DENGINE_GRAPH_BENCH=ON`, then run the Release build: `build/<preset>/bin/Release/engine_graph_bench` (options `--repeat N`, `--sizes 1000,10000`).
 A list option (`--sizes`, `--width`) that is not whole numbers above 0 separated by commas is refused.

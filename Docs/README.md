@@ -32,16 +32,16 @@ Each engine module and library has its documentation in `Docs/Modules/`, and the
 | Module | Documentation | Benchmarks |
 |---|---|---|
 | engine overview | [Engine.md](Modules/Engine.md) | |
-| `Engine/Core` | [Core.md](Modules/Core.md) | [BENCHMARKS](../Engine/Core/BENCHMARKS.md) |
-| `Engine/Platform` | [Platform.md](Modules/Platform.md) | |
-| `Engine/Profile` | [Profile.md](Modules/Profile.md) | |
-| `Engine/Jobs` | [Jobs.md](Modules/Jobs.md) | [BENCHMARKS](../Engine/Jobs/BENCHMARKS.md) |
-| `Engine/Reflect` | [Reflect.md](Modules/Reflect.md) | |
-| `Engine/Undo` | [Undo.md](Modules/Undo.md) | |
-| `Engine/Compress` | [Compress.md](Modules/Compress.md) | |
-| `Engine/Graph` | [Graph.md](Modules/Graph.md) | |
-| `Engine/Ui` | [Ui.md](Modules/Ui.md) | |
-| `Engine/Test` | [Test.md](Modules/Test.md) | |
+| `Source/Core` | [Core.md](Modules/Core.md) | [BENCHMARKS](../Source/Core/BENCHMARKS.md) |
+| `Source/Platform` | [Platform.md](Modules/Platform.md) | |
+| `Source/Profile` | [Profile.md](Modules/Profile.md) | |
+| `Source/Jobs` | [Jobs.md](Modules/Jobs.md) | [BENCHMARKS](../Source/Jobs/BENCHMARKS.md) |
+| `Source/Reflect` | [Reflect.md](Modules/Reflect.md) | |
+| `Source/Undo` | [Undo.md](Modules/Undo.md) | |
+| `Source/Compression` | [Compress.md](Modules/Compress.md) | |
+| `Source/Graph` | [Graph.md](Modules/Graph.md) | |
+| `Source/UI` | [Ui.md](Modules/Ui.md) | |
+| `Source/Test` | [Test.md](Modules/Test.md) | |
 | `Source/Material` | [Material.md](Modules/Material.md) | [BENCHMARKS](../Source/Material/BENCHMARKS.md) |
 | `Source/Render` | [README](Modules/Render.md) | [BENCHMARKS](../Source/Render/BENCHMARKS.md) |
 | `Source/Scene` | [Scene.md](Modules/Scene.md) | [BENCHMARKS](../Source/Scene/BENCHMARKS.md) |

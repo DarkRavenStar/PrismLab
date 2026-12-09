@@ -15,7 +15,7 @@ The Python scripts run with `python -I` (isolated mode), so nothing from the cur
 
 ## metagen: the code generator
 
-`metagen` reads tags in C++ headers (`META_STRUCT`, `META_ENUM`, `META_PROPERTY`, or `//[[meta::struct[...]]]` comments) and records in `.meta` files, and writes the reflection tables that [Engine/Reflect](Modules/Reflect.md) loads at run time.
+`metagen` reads tags in C++ headers (`META_STRUCT`, `META_ENUM`, `META_PROPERTY`, or `//[[meta::struct[...]]]` comments) and records in `.meta` files, and writes the reflection tables that [Source/Reflect](Modules/Reflect.md) loads at run time.
 The same description then drives the inspector, JSON and binary documents, undo, command-line flags and the material node catalogue.
 
 You normally never run it by hand: the build does, through one CMake call per target.
@@ -147,7 +147,7 @@ build/msvc/bin/Debug/prismlab_cli.exe --cache-lines render:: --cache-line-bytes 
 - Coverage: reflected structs of the modules the program links (command line, material, renderer core, scene); editor types are not included.
 - Exit code 1 when no struct matches.
 
-Read: [Engine/Reflect/README.md](Modules/Reflect.md#cache-line-report).
+Read: [Source/Reflect/README.md](Modules/Reflect.md#cache-line-report).
 
 ## Build and check scripts
 
@@ -186,7 +186,7 @@ python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_
 
 | Script | What it does |
 |---|---|
-| [check.py](../Tools/check.py) | configure, build, test, smoke run and manifest check per preset, plus format, lint, tools, SPIR-V and the standalone engine; prints a table ([TESTING.md](TESTING.md#the-check-script)) |
+| [check.py](../Tools/check.py) | configure, build, test, smoke run and manifest check per preset, plus format, lint, tools and SPIR-V; prints a table ([TESTING.md](TESTING.md#the-check-script)) |
 | [toolchains.py](../Tools/toolchains.py) | `list` the presets and their compilers; `run <preset> -- <command>` in a preset's environment; `host-metagen` for cross builds ([BUILDING.md](BUILDING.md#presets)) |
 | [deps.py](../Tools/deps.py) | `status`, `init`, `pin`, `bump` and `link` for the pinned submodules in `deps.tsv` |
 | [compile_shaders.py](../Tools/compile_shaders.py) | HLSL to DXIL and SPIR-V with DXC; run by the build |
@@ -201,7 +201,7 @@ python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_
 | [check_doc_links.py](../Tools/check_doc_links.py) | the links of the learning guides resolve and still name the code they point at |
 | [test_memory_cap.py](../Tools/test_memory_cap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
 | [window_watch.py](../Tools/window_watch.py) | logs every window a command and its children open; the check run fails on any |
-| [symbolize_crash.py](../Tools/symbolize_crash.py) | turns a crash file from `Engine/Platform` into function names |
+| [symbolize_crash.py](../Tools/symbolize_crash.py) | turns a crash file from `Source/Platform` into function names |
 | [vsdev.cmd](../Tools/vsdev.cmd) | loads the Visual Studio build environment and runs the command given after it (`Tools\vsdev.cmd cmake --preset msvc`) |
 
 Every lint script except `check_doc_links.py` has `--selftest`; `check_layers`, `check_integration` and `check_reflected_types` also run in CTest as `prismlab_<script>`.

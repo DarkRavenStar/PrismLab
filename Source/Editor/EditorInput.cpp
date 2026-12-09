@@ -1,5 +1,5 @@
 #include "Editor/EditorHostSupport.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 
 namespace editor_host
 {

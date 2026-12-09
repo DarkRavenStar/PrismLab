@@ -9,7 +9,7 @@
 #include "Editor/MockNodeTypes.h"
 #include "Reflect/Json.h"
 #include "Reflect/Registry.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
 
 namespace editor

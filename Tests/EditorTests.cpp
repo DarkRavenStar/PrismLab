@@ -16,7 +16,7 @@
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Settings.h"
 #include "Editor/Workspace.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 
 namespace
 {
@@ -423,7 +423,7 @@ TEST_CASE("EditorNodeSettingsApplyThroughTheDocumentWithUndo")
 #include "Render/Cull.h"
 #include "Render/Lights.h"
 #include "Render/RenderReflection.h"
-#include "Ui/Inspector.h"
+#include "UI/Inspector.h"
 
 TEST_CASE("EditorNodeSettingsTypeTableIsGenerated")
 {
@@ -467,7 +467,7 @@ TEST_CASE("EditorInspectorsBindToIndependentRegistries")
 	CHECK(!editor::IsReflectionAvailable(unbound));
 }
 
-// The generic inspector (Ui/Inspector.h) builds its rows from the type tables: a different reflected type gives different
+// The generic inspector (UI/Inspector.h) builds its rows from the type tables: a different reflected type gives different
 // rows with no inspector code, statistics are read-only, and an edit is a byte record that applies and undoes.
 TEST_CASE("InspectorRowsFollowTheReflectedFields")
 {

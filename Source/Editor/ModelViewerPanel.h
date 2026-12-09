@@ -15,7 +15,7 @@
 
 #include "Core/BasicTypes.h"
 #include "Render/CameraControls.h"
-#include "Ui/CanvasMath.h"
+#include "UI/CanvasMath.h"
 
 namespace editor
 {

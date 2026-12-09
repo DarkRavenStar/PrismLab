@@ -1,4 +1,4 @@
-# Engine/Test: test framework
+# Source/Test: test framework
 
 All unit tests use [doctest](https://github.com/doctest/doctest) (MIT, v2.5.3, pinned commit in prismlab's `deps.tsv`); the GPU test programs have their own `main`.
 The old `engine::test` registry (`TEST_CHECK`, `TestFramework.*`) was deleted when the last module was converted.
@@ -16,7 +16,7 @@ The old `engine::test` registry (`TEST_CHECK`, `TestFramework.*`) was deleted wh
 5. Useful: `CHECK(x == doctest::Approx(1.0))`, `SUBCASE("name")` for shared setup, `TEST_CASE_TEMPLATE` for several types.
 6. MSVC: `CHECK(stringView == "text")` fails with C2027 (undefined `std::basic_ostream`); add `#include <ostream>` to that test file.
 7. The exit code is 0 or 1, never the failure count (an exit code is taken modulo 256).
-   A test that cannot run here calls `engine::test::MarkTestSkipped()` ([TestSkip.h](../../Engine/Test/TestSkip.h)) before it returns; a run with a skip and no failure exits with 77.
+   A test that cannot run here calls `engine::test::MarkTestSkipped()` ([TestSkip.h](../../Source/Test/TestSkip.h)) before it returns; a run with a skip and no failure exits with 77.
    Give that executable `SKIP_RETURN_CODE 77` in its `CMakeLists.txt`, so CTest reports it as skipped (the whole executable, not the one test case).
 8. Standalone tools (`Tools/Metagen`, `Tools/CodeFormat`) build their tests against the same copy through `TOOLS_DOCTEST_DIR` (default `ThirdParty/doctest`) and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
 

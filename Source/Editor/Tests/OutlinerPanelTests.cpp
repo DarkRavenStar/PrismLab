@@ -16,7 +16,7 @@
 #include "Reflect/Registry.h"
 #include "Render/ModelAsset.h"
 #include "Scene/SceneJson.h"
-#include "Ui/Inspector.h"
+#include "UI/Inspector.h"
 
 namespace
 {

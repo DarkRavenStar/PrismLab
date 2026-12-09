@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "Render/Device.h"
-#include "Ui/MsdfText.h"
+#include "UI/MsdfText.h"
 
 namespace render
 {

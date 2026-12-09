@@ -1,6 +1,6 @@
 // Source/Editor/Document.h
-// The graph document the editor edits. IDocument is the seam: GraphDocument implements it on Engine/Graph, MockDocument
-// (MockDocument.cpp) with plain arrays for comparison and tests. Both keep an undo tree (Engine/Undo).
+// The graph document the editor edits. IDocument is the seam: GraphDocument implements it on Source/Graph, MockDocument
+// (MockDocument.cpp) with plain arrays for comparison and tests. Both keep an undo tree (Source/Undo).
 #pragma once
 
 #include <array>
@@ -13,8 +13,8 @@
 #include "Editor/NodeSettings.h"
 #include "Material/Ir.h"
 #include "Render/MaterialCompile.h"
-#include "Ui/GraphView.h"
-#include "Ui/Inspector.h"
+#include "UI/GraphView.h"
+#include "UI/Inspector.h"
 
 namespace undo
 {
@@ -270,7 +270,7 @@ namespace editor
 		virtual bool Redo() = 0; // Vim's CTRL-R: down the branch undone last
 		virtual u32 Revision() const = 0; // increases with every change
 
-		// The undo tree (Engine/Undo), read only: the History panel draws it. Every state in it can be reached with JumpToStep.
+		// The undo tree (Source/Undo), read only: the History panel draws it. Every state in it can be reached with JumpToStep.
 		virtual const undo::UndoHistory* History() const = 0;
 		virtual bool JumpToStep(u32 step) = 0; // false when the step does not exist or a domain refused
 		// A drag ended: the next edit of the same field is a new step, and a drag that ended on its starting value leaves

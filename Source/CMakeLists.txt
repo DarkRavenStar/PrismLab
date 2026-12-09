@@ -1,5 +1,17 @@
 # Source/CMakeLists.txt
-# prismlab_app: shared app code (version). Executables and the editor library live in Source/Editor and Source/Cli.
+# Engine modules first (the application modules below link them), then prismlab_app: shared app code (version).
+# Executables and the editor library live in Source/Editor and Source/Cli.
+add_subdirectory(Core)
+add_subdirectory(Test)
+add_subdirectory(Platform)
+add_subdirectory(Profile)
+add_subdirectory(Jobs)
+add_subdirectory(Compression)
+add_subdirectory(Graph)
+add_subdirectory(Reflect)
+add_subdirectory(Undo)
+add_subdirectory(UI)  # engine::ui_text always; engine::ui only with ENGINE_BUILD_UI (needs the imgui target defined by the root)
+
 add_library(prismlab_app STATIC App/Version.cpp)
 add_library(prismlab::app ALIAS prismlab_app)
 target_include_directories(prismlab_app PUBLIC .)

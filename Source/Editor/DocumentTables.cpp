@@ -10,7 +10,7 @@
 
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeSettingsInspector.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 #include "Undo/UndoRows.h"
 
 namespace

@@ -19,7 +19,7 @@
 #include "Material/CompileSystem.h"
 #include "Material/Compiler.h"
 #include "Material/MaterialX.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 
 namespace editor
 {

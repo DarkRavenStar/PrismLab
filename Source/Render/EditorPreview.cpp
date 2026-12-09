@@ -8,7 +8,7 @@
 #include "Core/Log.h"
 #include "Material/ShaderService.h"
 #include "Render/ShaderBlobs.h"
-#include "Ui/SdlTextureUpload.h"
+#include "UI/SdlTextureUpload.h"
 
 namespace render
 {

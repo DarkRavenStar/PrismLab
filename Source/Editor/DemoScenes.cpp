@@ -8,7 +8,7 @@
 #include "Editor/MaterialDocument.h"
 #include "Editor/MockDocument.h"
 #include "Editor/MockNodeTypes.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 
 namespace
 {

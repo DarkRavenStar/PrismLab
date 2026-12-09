@@ -4,12 +4,12 @@
 #include "Editor/AppOptions.h"
 #include "Editor/EditorHostSupport.h"
 #include "Reflect/CommandLine.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 
 namespace editor_host
 {
 
-	// Flags generated from editor::AppOptions (Engine/Reflect/CommandLine.h). The pre-reflection spellings stay as aliases:
+	// Flags generated from editor::AppOptions (Source/Reflect/CommandLine.h). The pre-reflection spellings stay as aliases:
 	// Tools/scene_screenshots.py, Tools/check.py and the Android launcher use them. `storage` owns the strings that
 	// `options` points into. Returns false when the program should exit now with *exitCode (--help or a bad flag).
 	bool ParseOptionsReflected(

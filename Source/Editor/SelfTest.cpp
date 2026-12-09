@@ -16,7 +16,7 @@
 #include "Editor/NodeClipboard.h"
 #include "Reflect/Registry.h"
 #include "Scene/SceneJson.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
 
 namespace

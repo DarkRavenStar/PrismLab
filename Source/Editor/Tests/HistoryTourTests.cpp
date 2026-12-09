@@ -30,7 +30,7 @@
 #include "Material/NodeCatalog.h"
 #include "Reflect/Registry.h"
 #include "Scene/Scene.h"
-#include "Ui/Theme.h"
+#include "UI/Theme.h"
 #include "Undo/UndoHistory.h"
 
 using namespace editor;

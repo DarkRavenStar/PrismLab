@@ -2,16 +2,16 @@
 
 Each layer in a few lines: what it is for, the smallest useful example, and where its full documentation is.
 Lower layers come first; a module may use only modules in its own or a lower layer ([ARCHITECTURE.md](ARCHITECTURE.md#layers)).
-Every engine module is a CMake target `engine::<module>`, a folder `Engine/<Module>`, a namespace `<module>::`, and headers included as `#include <Module/File.h>`.
+Every engine module is a CMake target `engine::<module>`, a folder `Source/<Module>`, a namespace `<module>::`, and headers included as `#include <Module/File.h>`.
 
 ## Contents
 
 | Layer | Module | Page |
 |---|---|---|
 | 0 | [core](#core), [platform](#platform), [profile](#profile) | [Core](Modules/Core.md), [Platform](Modules/Platform.md), [Profile](Modules/Profile.md) |
-| 2 | [jobs](#jobs) | [Engine/Jobs](Modules/Jobs.md) |
-| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Engine/Reflect](Modules/Reflect.md), [Tools/Metagen](../Tools/Metagen/README.md), [Engine/Undo](Modules/Undo.md), [Engine/Compress](Modules/Compress.md) |
-| 4 | [graph](#graph), [ui](#ui) | [Engine/Graph](Modules/Graph.md), [Engine/Ui](Modules/Ui.md) |
+| 2 | [jobs](#jobs) | [Source/Jobs](Modules/Jobs.md) |
+| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Source/Reflect](Modules/Reflect.md), [Tools/Metagen](../Tools/Metagen/README.md), [Source/Undo](Modules/Undo.md), [Source/Compression](Modules/Compress.md) |
+| 4 | [graph](#graph), [ui](#ui) | [Source/Graph](Modules/Graph.md), [Source/UI](Modules/Ui.md) |
 | 5 and 6 | [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene) | [Source/Render](Modules/Render.md), [Source/Material](Modules/Material.md), [Source/Scene](Modules/Scene.md) |
 | 7 | [the applications](#the-applications) | [Source/Editor](../Source/Editor), [Source/Cli](../Source/Cli) |
 
@@ -31,7 +31,7 @@ CORE_LOG_INFO("loaded %u meshes", meshCount);
 ```
 
 Allocators are values passed into every function that allocates, so a frame arena or a mimalloc heap can be swapped in without touching the callee.
-Read: [Engine/Core/README.md](Modules/Core.md) (every container and allocator with an example), [Engine/Core/BENCHMARKS.md](../Engine/Core/BENCHMARKS.md).
+Read: [Source/Core/README.md](Modules/Core.md) (every container and allocator with an example), [Source/Core/BENCHMARKS.md](../Source/Core/BENCHMARKS.md).
 
 ## platform
 
@@ -49,7 +49,7 @@ platform::DestroyPlatformContext(platformContext);
 ```
 
 Crash files from Linux, Android and HarmonyOS are turned into function names by `python -I Tools/symbolize_crash.py`.
-Read: [Engine/Platform/README.md](Modules/Platform.md).
+Read: [Source/Platform/README.md](Modules/Platform.md).
 
 ## profile
 
@@ -69,7 +69,7 @@ PROFILE_FRAME();
 
 `profile::ProfilerLifetime profiler(shouldStart);` starts Tracy; declare it before the job system so worker threads are named.
 Run the editor with `--profile` and connect Tracy, or with `--zone-summary FILE` for a table without Tracy ([RUNNING.md](RUNNING.md#profiling)).
-Read: [Engine/Profile/README.md](Modules/Profile.md).
+Read: [Source/Profile/README.md](Modules/Profile.md).
 
 ## jobs
 
@@ -88,7 +88,7 @@ jobs::ParallelFor(system, "Integrate", count, 512, [&](u32 begin, u32 end, u32 c
 
 One job system per application, created in `main` and passed down; every parallel loop in the code goes through it, and `Tools/check_integration.py` fails the check run when other code starts a thread of its own.
 Each job is a profiler zone named after the job.
-Read: [Engine/Jobs/README.md](Modules/Jobs.md); the measurements behind every default: [Engine/Jobs/BENCHMARKS.md](../Engine/Jobs/BENCHMARKS.md).
+Read: [Source/Jobs/README.md](Modules/Jobs.md); the measurements behind every default: [Source/Jobs/BENCHMARKS.md](../Source/Jobs/BENCHMARKS.md).
 
 ## reflect and metagen
 
@@ -125,7 +125,7 @@ reflect::WriteJson(text, &transform, *reflect::TypeOf<Transform>(registry));
 ```
 
 Cross builds run a `metagen` built for the build machine ([BUILDING.md](BUILDING.md#android)).
-Read: [Engine/Reflect/README.md](Modules/Reflect.md) (every usage, JSON and binary formats), [Tools/Metagen/README.md](../Tools/Metagen/README.md) (tags, command line), [Tools/Metagen/HOW_IT_WORKS.md](../Tools/Metagen/HOW_IT_WORKS.md).
+Read: [Source/Reflect/README.md](Modules/Reflect.md) (every usage, JSON and binary formats), [Tools/Metagen/README.md](../Tools/Metagen/README.md) (tags, command line), [Tools/Metagen/HOW_IT_WORKS.md](../Tools/Metagen/HOW_IT_WORKS.md).
 
 ## undo
 
@@ -140,7 +140,7 @@ undo::EndStep(history);                          // an empty step is dropped
 
 `undo::RecordReflectedDiff` compares two reflected values and records one change per changed field, so a new field in a reflected struct is undoable with no new code.
 The editor's History panel draws the tree.
-Read: [Engine/Undo/README.md](Modules/Undo.md).
+Read: [Source/Undo/README.md](Modules/Undo.md).
 
 ## compress
 
@@ -151,7 +151,7 @@ std::vector<u8> packed;
 compress::Compress(blob.data(), blob.size(), { .m_Level = 3, .m_Jobs = &jobSystem }, packed);
 ```
 
-Read: [Engine/Compress/README.md](Modules/Compress.md).
+Read: [Source/Compression/README.md](Modules/Compress.md).
 
 ## graph
 
@@ -172,12 +172,12 @@ graph::Graph g = graph::CreateGraph({ .m_NodeCapacity = 256, .m_TypeRules = rule
 graph::DestroyGraph(g);
 ```
 
-Read: [Engine/Graph/README.md](Modules/Graph.md).
+Read: [Source/Graph/README.md](Modules/Graph.md).
 
 ## ui
 
 Theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and MSDF text that stays sharp at every zoom.
-Read: [Engine/Ui/README.md](Modules/Ui.md).
+Read: [Source/UI/README.md](Modules/Ui.md).
 
 ## render: device, Vulkan and frame graph
 

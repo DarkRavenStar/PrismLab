@@ -22,8 +22,8 @@ It covers:
 | `Assets` and `PlatformContext` | used | the editor (`Source/Editor/main.cpp`) |
 | `FileWrite` | used | editor documents and settings, scene JSON |
 | `FileRead` | used | editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers |
-| `ThreadQos` | used | the job system (`Engine/Jobs/JobSystem.cpp`) |
-| `Trace` | used | `Engine/Profile/Profile.h` |
+| `ThreadQos` | used | the job system (`Source/Jobs/JobSystem.cpp`) |
+| `Trace` | used | `Source/Profile/Profile.h` |
 | `VirtualMemory` | study | tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping |
 | `CrashHandler` | used | the editor (`Source/Editor/main.cpp`; crash files in its preferences folder) |
 | `FileWatcher` | study | tests only, in `engine::platform_study`; the editor does not watch files yet |
@@ -109,7 +109,7 @@ Other platforms return `NOT_SUPPORTED` for the session calls (`RegisterHintThrea
 ### Trace markers (`Trace.h`)
 
 `platform::TraceBegin(name)`, `TraceEnd()`, `TraceBeginAsync/EndAsync(name, cookie)`, `TraceCounter(name, value)`.
-`Engine/Profile` calls them from `PROFILE_ZONE` and `PROFILE_PLOT`, so every existing zone shows up in the system tracer.
+`Source/Profile` calls them from `PROFILE_ZONE` and `PROFILE_PLOT`, so every existing zone shows up in the system tracer.
 
 | Platform | Maps to |
 |---|---|

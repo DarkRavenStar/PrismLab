@@ -1,6 +1,6 @@
 // Source/Scene/SceneHistory.cpp
 // Scene edit history on the undo tree: record, undo, redo. Free functions over the public SceneHistory; the
-// changes are rows of Engine/Undo, applied by one function per domain.
+// changes are rows of Source/Undo, applied by one function per domain.
 #include "SceneHistory.h"
 
 #include <cstring>

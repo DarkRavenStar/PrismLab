@@ -1,5 +1,5 @@
 # CMakeLists.txt
-# PrismLab: node-graph material workbench. Builds the engine (Engine/), SDL3 and Dear ImGui (docking, from the ThirdParty/ submodules).
+# PrismLab: node-graph material workbench. Builds the engine modules (Source/), SDL3 and Dear ImGui (docking, from the ThirdParty/ submodules).
 cmake_minimum_required(VERSION 3.22)  # 3.22 so the Android SDK CMake (3.22.1) can build it
 project(prismlab VERSION 0.1.0 LANGUAGES C CXX)
 
@@ -27,11 +27,31 @@ enable_testing()
 include(Cmake/Sanitizers.cmake)  # before any target: the flags apply to every target created after it
 include(Cmake/Deps.cmake)
 
-# The engine comes first: it provides engine_target_warnings / engine_embed_manifest / engine_add_tests.
+# Engine build options. The engine modules (Source/Core ... Source/UI) are added by Source/CMakeLists.txt; the helpers they use
+# (engine_target_warnings, engine_embed_manifest, engine_add_tests) come from Cmake/EngineUtil.cmake.
+option(ENGINE_WARNINGS_AS_ERRORS "Treat warnings in engine targets as errors" ON)
 set(ENGINE_BUILD_TESTS ${PRISMLAB_BUILD_TESTS} CACHE BOOL "" FORCE)  # engine tests run in this tree too, with every compiler
 set(ENGINE_BUILD_UI ${PRISMLAB_BUILD_APPS} CACHE BOOL "" FORCE)  # engine::ui needs the imgui target defined below
 set(ENGINE_UI_TEST_FONT "${CMAKE_SOURCE_DIR}/thirdparty/fonts/NotoSans-Regular.ttf" CACHE FILEPATH "" FORCE)  # the MSDF atlas tests load this font
-# First-party tools (metagen codegen) live in Tools/; Engine/Reflect builds metagen with this compiler.
+# Profiler behind PROFILE_ZONE / PROFILE_FRAME / PROFILE_PLOT (Source/Profile/README.md):
+#   tracy   the Tracy client is compiled in and idle until profile::StartProfiler() (default);
+#   native  no Tracy: zones and plots reach only the system tracer (ATrace, HiTrace, PIX) and the zone statistics.
+#           HarmonyOS always builds this way when tracy is asked for (Source/Profile/CMakeLists.txt says why);
+#   off     every profiler macro compiles to nothing and Tracy is not built (PROFILE_DISABLE).
+set(ENGINE_PROFILER "tracy" CACHE STRING "Profiler behind the PROFILE_* macros: tracy, native or off")
+set_property(CACHE ENGINE_PROFILER PROPERTY STRINGS tracy native off)
+# Tracy (https://github.com/wolfpld/tracy): the folder that holds public/TracyClient.cpp.
+set(ENGINE_TRACY_DIR "${CMAKE_SOURCE_DIR}/ThirdParty/tracy" CACHE PATH "Tracy folder (holds public/TracyClient.cpp)")
+# The other vendored libraries (zstd, xxhash, FreeType, msdfgen, stb_truetype).
+set(ENGINE_THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/ThirdParty" CACHE PATH "Folder holding zstd, xxhash, freetype, msdfgen and stb_truetype")
+# The modules that use no exceptions, compiled again with exceptions off, so exception code in them fails the build
+# (Tests/NoExceptionsCheck, added after their targets).
+option(ENGINE_CHECK_NO_EXCEPTIONS "Compile the exception-free modules once more with exceptions disabled" ${PRISMLAB_BUILD_TESTS})
+include(Cmake/EngineUtil.cmake)
+include(Cmake/TracyClient.cmake)
+engine_enable_resources()
+
+# First-party tools (metagen codegen) live in Tools/; Source/Reflect builds metagen with this compiler.
 set(PRISMLAB_TOOLS_DIR "${CMAKE_SOURCE_DIR}/tools")
 if(EXISTS "${PRISMLAB_TOOLS_DIR}/metagen/CMakeLists.txt")
     set(ENGINE_METAGEN_DIR "${PRISMLAB_TOOLS_DIR}/metagen" CACHE PATH "" FORCE)
@@ -41,10 +61,8 @@ if(PRISMLAB_BUILD_TESTS)
     set(ENGINE_DOCTEST_DIR "${DOCTEST_DIR}" CACHE PATH "" FORCE)
     set(TOOLS_DOCTEST_DIR "${DOCTEST_DIR}" CACHE PATH "" FORCE)  # metagen_tests (Tools/Metagen)
 endif()
-prismlab_dep_dir(mimalloc MIMALLOC_DIR)  # general-purpose heap behind core::HeapAllocator (Engine/Core)
+prismlab_dep_dir(mimalloc MIMALLOC_DIR)  # general-purpose heap behind core::HeapAllocator (Source/Core)
 set(ENGINE_MIMALLOC_DIR "${MIMALLOC_DIR}" CACHE PATH "" FORCE)
-prismlab_dep_dir(engine ENGINE_DIR)
-add_subdirectory("${ENGINE_DIR}" engine)
 
 if(PRISMLAB_BUILD_APPS)
     prismlab_add_sdl()

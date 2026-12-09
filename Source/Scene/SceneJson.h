@@ -1,5 +1,5 @@
 // Source/Scene/SceneJson.h
-// Scene save / load through Engine/Reflect: the saved columns of SceneTables (and the reflected NodeRecord / LocalTransformComponent) are
+// Scene save / load through Source/Reflect: the saved columns of SceneTables (and the reflected NodeRecord / LocalTransformComponent) are
 // written and read by the generic JSON code, no scene-specific serialiser. The registry must hold the scene types
 // (RegisterSceneReflection); otherwise every function reports "the scene types are not in the registry".
 //

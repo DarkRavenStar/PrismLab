@@ -8,8 +8,8 @@
 
 #include "imgui.h"
 
-#include "Ui/Theme.h"
-#include "Ui/Tooltip.h"
+#include "UI/Theme.h"
+#include "UI/Tooltip.h"
 
 namespace
 {

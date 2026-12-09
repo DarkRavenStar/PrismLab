@@ -28,7 +28,7 @@ flowchart LR
     hdr["header with a tagged struct<br/>RenderTables.h"] -->|"build step:<br/>Tools/Metagen parses tags only"| gen["generated RenderTables.meta.cpp<br/>TypeInfo and FieldInfo arrays,<br/>static_asserts"]
     gen -->|"MetaRegister_target(registry)<br/>one explicit call"| reg["reflect::Registry<br/>types by name and by id"]
     reg --> fin["FinalizeRegistry<br/>field types resolved by name"]
-    fin --> insp["inspector rows<br/>Engine/Ui/Inspector"]
+    fin --> insp["inspector rows<br/>Source/UI/Inspector"]
     fin --> json["JSON and binary<br/>Reflect/Json, Reflect/Binary"]
     fin --> flags["command-line flags"]
     gen -->|"Hlsl = true"| hlsl["HLSL struct text +<br/>static_assert of C++ offsets"]
@@ -72,8 +72,8 @@ You can read it in the debugger without any visualiser.
 
 ### The tags
 
-[MetaTags.h](../../Engine/Reflect/MetaTags.h#L1) defines the macro form (`META_STRUCT`, `META_PROPERTY`, empty macros) and the `meta::` structs the comment tags are checked against.
-A new designator is a new field in [`meta::Property`](../../Engine/Reflect/MetaTags.h#L59); metagen needs no change.
+[MetaTags.h](../../Source/Reflect/MetaTags.h#L1) defines the macro form (`META_STRUCT`, `META_PROPERTY`, empty macros) and the `meta::` structs the comment tags are checked against.
+A new designator is a new field in [`meta::Property`](../../Source/Reflect/MetaTags.h#L59); metagen needs no change.
 The comment form uses designators in any order, and the generated check assigns each designator to a default object inside a `static_assert` lambda, because C++20 designated initializers must follow declaration order.
 
 ### The generator
@@ -89,18 +89,18 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The build
 
-[`metagen_target`](../../Engine/Reflect/Cmake/Metagen.cmake#L32) is the CMake function: one custom command per target, outputs rewritten only when their bytes change, a depfile and a cache so a warm build costs one `stat` per input.
+[`metagen_target`](../../Source/Reflect/Cmake/Metagen.cmake#L32) is the CMake function: one custom command per target, outputs rewritten only when their bytes change, a depfile and a cache so a warm build costs one `stat` per input.
 The render core uses it in [Source/Render/CMakeLists.txt](../../Source/Render/CMakeLists.txt#L38).
 Registration is an explicit function, `MetaRegister_<target>(registry)`, never a static constructor that the linker could drop; hot reload just calls it again.
 
 ### The run-time side
 
-- [`FieldInfo`](../../Engine/Reflect/Registry.h#L76) and [`TypeInfo`](../../Engine/Reflect/Registry.h#L99) are plain structs of data.
-- [`Registry`](../../Engine/Reflect/Registry.h#L168) is owned by the application and passed down; there is no global registry.
-- [`FinalizeRegistry`](../../Engine/Reflect/Registry.h#L179) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
-- [`FindType`](../../Engine/Reflect/Registry.h#L181) looks up by qualified name; [`TypeOf`](../../Engine/Reflect/Registry.h#L309) by C++ type.
-- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Engine/Ui/Inspector.cpp#L485), a function with no ImGui call, so it is tested without a window.
-- JSON writing and reading walk the same fields ([Json.h](../../Engine/Reflect/Json.h#L54)); the binary format is a table walk too, not per-type generated code.
+- [`FieldInfo`](../../Source/Reflect/Registry.h#L76) and [`TypeInfo`](../../Source/Reflect/Registry.h#L99) are plain structs of data.
+- [`Registry`](../../Source/Reflect/Registry.h#L168) is owned by the application and passed down; there is no global registry.
+- [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L179) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
+- [`FindType`](../../Source/Reflect/Registry.h#L181) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L309) by C++ type.
+- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L485), a function with no ImGui call, so it is tested without a window.
+- JSON writing and reading walk the same fields ([Json.h](../../Source/Reflect/Json.h#L54)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it
 

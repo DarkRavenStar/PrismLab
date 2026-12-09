@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 
 namespace editor
 {

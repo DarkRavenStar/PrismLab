@@ -7,7 +7,7 @@
 
 #include "Render/Cull.h"
 #include "Render/Device.h"
-#include "Ui/Inspector.h"
+#include "UI/Inspector.h"
 
 namespace reflect
 {

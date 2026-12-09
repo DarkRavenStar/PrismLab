@@ -17,7 +17,7 @@
 #include <tuple>
 #include <unordered_map>
 
-#include "Compress/Compress.h"
+#include "Compression/Compress.h"
 #include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 #include "Material/DxcInProcess.h"
@@ -509,7 +509,7 @@ namespace material
 				const fs::path cached =
 					fs::path(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(request.m_Target));
 				const fs::path partial = service.m_WorkDirectory / (stem + ".cache");
-				// The disk copy is a compressed frame (Engine/Compress, zstd); the memory cache keeps the plain blob.
+				// The disk copy is a compressed frame (Source/Compression, zstd); the memory cache keeps the plain blob.
 				std::vector<u8> packed;
 				if (compress::Compress(blob.data(), blob.size(), {}, packed) == compress::Status::OK &&
 					WriteFileContents(partial, packed.data(), packed.size()))

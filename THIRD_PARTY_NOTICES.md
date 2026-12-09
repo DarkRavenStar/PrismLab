@@ -57,7 +57,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
   - `tinyexr`: BSD-3-Clause OpenEXR notices plus embedded public-domain miniz v1.15
 - **Core Compression & Hashing**:
   - `zstd` (`1.5.7`): Copyright Meta Platforms, Inc. and affiliates (`lib/{common,compress,decompress}` only)
-  - `xxHash` (`0.8.2`): Copyright (c) 2012–2023 Yann Collet (compiled in `Engine/Core/Hash.cpp`)
+  - `xxHash` (`0.8.2`): Copyright (c) 2012–2023 Yann Collet (compiled in `Source/Core/Hash.cpp`)
 - **Text & Fonts**:
   - `FreeType` (`2.14.3`): Copyright (c) 2026 The FreeType Project (outline loading only: TrueType and CFF)
   - `msdfgen` (`1.13`): Copyright (c) 2014–2025 Viktor Chlumsky (generator only)

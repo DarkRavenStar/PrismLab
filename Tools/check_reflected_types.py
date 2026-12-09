@@ -2,7 +2,7 @@
 """Reflection coverage lint: settings, description, statistics and option structs must be reflected.
 
 Usage: python -I Tools/check_reflected_types.py [--selftest]
-Scans the headers under Source/ and Engine/ (not tests, benchmarks or tools) for `struct <Name>` where Name ends in
+Scans the headers under Source/ (not tests, benchmarks or tools) for `struct <Name>` where Name ends in
 Settings, Desc, Stats or Options, at any indentation (inside a namespace or another type), with or without alignas(...) or
 [[attributes]] before the name, final, or a base list after it. A forward declaration is not a definition and is not
 reported. Such a struct must have META_STRUCT(...) or a //[[meta::struct]] comment on the line above, so the inspector, the
@@ -38,14 +38,14 @@ METAGEN_KEYWORDS = ("HEADERS", "TABLES", "INCLUDE_ROOT", "BATCH_SIZE")
 
 
 def list_headers(root):
-    command = ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "Source", "Engine"]
+    command = ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "Source"]
     try:
         listing = subprocess.run(command, capture_output=True).stdout.decode("utf-8")
     except OSError:
         listing = ""
     names = list(dict.fromkeys(name for name in listing.split("\0") if name))  # a file in a merge conflict is listed per stage
     if not names:
-        names = [p.relative_to(root).as_posix() for folder in ("Source", "Engine") for p in (root / folder).rglob("*.h")]
+        names = [p.relative_to(root).as_posix() for folder in ("Source",) for p in (root / folder).rglob("*.h")]
     return [f for f in names if f.endswith(".h") and not any(part in "/" + f for part in SKIPPED_PARTS) and (root / f).is_file()]
 
 
@@ -140,7 +140,7 @@ def selftest():
                 print("selftest failed (untracked header):", found)
                 return 1
     ignores_case = os.path.normcase("A") == os.path.normcase("a")
-    if is_listed("Engine/A.h", {"engine/A.h"}) != ignores_case:
+    if is_listed("Source/A.h", {"source/A.h"}) != ignores_case:
         print("selftest failed: header paths must compare as the file system compares them")
         return 1
     return 0

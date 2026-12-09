@@ -18,7 +18,7 @@ This page explains both, how golden images are kept up to date, the sanitizer ru
 ## The check script
 
 ```powershell
-python -I Tools/check.py --fast                 # while working: msvc only (linux-gcc off Windows), without the Release build and the standalone engine step
+python -I Tools/check.py --fast                 # while working: msvc only (linux-gcc off Windows), without the Release build
 python -I Tools/check.py                        # the default compiler: window (MinGW GCC) on Windows, linux-gcc elsewhere
 python -I Tools/check.py --compilers msvc,clang # a list of presets
 python -I Tools/check.py --compilers all        # every preset: run this before a commit
@@ -43,18 +43,17 @@ Then, once per run:
 
 | Step | What it does |
 |---|---|
-| `format` | `clang-format`, then [codeformat](../Tools/CodeFormat/Formatter/README.md), in check mode over `Engine`, `Source`, `tests`, `Tools/Metagen` and `Docs/Style` (the formatter's own sources in the `Tools/CodeFormat` submodule follow that repository's style and are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP when codeformat cannot be built (neither MSVC nor GCC), when it was built with GCC and `clang-format` is not on `PATH`, or with `--format-clang-only` and no `clang-format` |
+| `format` | `clang-format`, then [codeformat](../Tools/CodeFormat/Formatter/README.md), in check mode over `Source`, `tests`, `Tools/Metagen` and `Docs/Style` (the formatter's own sources in the `Tools/CodeFormat` submodule follow that repository's style and are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP when codeformat cannot be built (neither MSVC nor GCC), when it was built with GCC and `clang-format` is not on `PATH`, or with `--format-clang-only` and no `clang-format` |
 | `lint` | [check_layers.py](../Tools/check_layers.py) (no link to a higher layer), [check_integration.py](../Tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../Tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../Tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected), the selftests of `include_order.py`, `window_watch.py` and `wsl_crash_dumps.py`, `include_order.py --check`, and [check_doc_links.py](../Tools/check_doc_links.py) (the links of the learning guides) |
 | `tools` | the codeformat golden tests and `test_cli.py`, `Tools/Style/test_golden.py`, `toolchains.py selftest`, `check.py --selftest`, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present; a host with neither MSVC nor GCC to build codeformat skips its tests (and `test_golden.py` when `clang-format` is not on PATH), names them and runs the rest |
 | `spirv` | `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK |
-| `engine` | the engine built and tested on its own with MSVC (only when `msvc` is selected, not with `--fast`) |
 | `windows` | fails when any build or test process opened a visible window: every check runs in the background |
 
 ### Flags
 
 | Flag | Effect |
 |---|---|
-| `--fast` | one compiler (`msvc` on Windows, `linux-gcc` elsewhere), no Release build and no standalone engine step |
+| `--fast` | one compiler (`msvc` on Windows, `linux-gcc` elsewhere), no Release build |
 | `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in `Tools/toolchains.py` except the sanitizer ones |
 | `--config Release` | Release, for `msvc` only; every other preset has a Debug build and test preset only (default `Debug`) |
 | `--skip a,b` | skip once-per-run steps by name: `format`, `lint`, `tools`, `spirv`, `engine`, `windows`, `sanitizers`, `release`, `tidy` |
@@ -119,7 +118,7 @@ Every engine module has a test program (`engine_<module>_tests`); PrismLab's own
 Three lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration` and `prismlab_check_reflected_types`.
 
 A test program can run on its own, which is the fastest way to step through one test.
-Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Engine/Test](Modules/Test.md)): `-tc=<name>` runs one test case and `-ltc` lists them; the GPU test programs have their own `main` and take `--backend <name>`.
+Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Source/Test](Modules/Test.md)): `-tc=<name>` runs one test case and `-ltc` lists them; the GPU test programs have their own `main` and take `--backend <name>`.
 `metagen_tests` and `codeformat_tests` (tools) are doctest programs too; `METAGEN_UPDATE_GOLDEN=1` makes the metagen golden tests rewrite their files, `CODEFORMAT_CORPUS` adds files to the codeformat incremental-lex check.
 
 ## GPU tests
@@ -180,8 +179,8 @@ build/msvc/bin/Release/jobs_bench.exe
 
 | Area | Programs | Results and how to run them |
 |---|---|---|
-| Memory | `prismlab_material_allocator_bench` | [Engine/Core/BENCHMARKS.md](../Engine/Core/BENCHMARKS.md) |
-| Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Engine/Jobs/BENCHMARKS.md](../Engine/Jobs/BENCHMARKS.md) |
+| Memory | `prismlab_material_allocator_bench` | [Source/Core/BENCHMARKS.md](../Source/Core/BENCHMARKS.md) |
+| Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Source/Jobs/BENCHMARKS.md](../Source/Jobs/BENCHMARKS.md) |
 | Scene | `prismlab_scene_propagation_bench` (`--repeat`, `--sizes` and `--workers` options) | [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md) |
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Source/Material/BENCHMARKS.md](../Source/Material/BENCHMARKS.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md) |

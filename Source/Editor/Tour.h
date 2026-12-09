@@ -1,5 +1,5 @@
 // Source/Editor/Tour.h
-// Guided tours: a tour is a JSON file of steps (reflected TourFile, read by Engine/Reflect), played on a fresh document.
+// Guided tours: a tour is a JSON file of steps (reflected TourFile, read by Source/Reflect), played on a fresh document.
 // Each step has a text, an optional command that edits the document (add a node, connect, set a value, undo, ...) and an
 // optional highlight (a panel or a node the overlay outlines). Next applies the step's command as an ordinary undoable
 // edit; Back returns to the state the step started from (a jump in the undo tree), so a tour is undo and redo with

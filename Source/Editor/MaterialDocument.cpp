@@ -15,8 +15,8 @@
 #include "Material/MaterialX.h"
 #include "Profile/Profile.h"
 #include "Reflect/Registry.h"
-#include "Ui/Canvas.h"
-#include "Ui/Theme.h"
+#include "UI/Canvas.h"
+#include "UI/Theme.h"
 
 namespace
 {

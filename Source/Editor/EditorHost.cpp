@@ -72,8 +72,8 @@
 #include "Render/EditorPreview.h"
 #include "Render/RenderReflection.h"
 #include "Render/RenderSystems.h"
-#include "Ui/Canvas.h"
-#include "Ui/Theme.h"
+#include "UI/Canvas.h"
+#include "UI/Theme.h"
 
 using namespace editor_host;
 

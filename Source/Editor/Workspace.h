@@ -19,7 +19,7 @@
 #include "Editor/StressPanel.h"
 #include "Editor/Tour.h"
 #include "Editor/ViewportSlot.h"
-#include "Ui/Canvas.h"
+#include "UI/Canvas.h"
 #include "Undo/HistoryRows.h"
 
 namespace editor

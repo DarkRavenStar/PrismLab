@@ -7,7 +7,7 @@ It holds:
 - Visibility and selection.
 - An undo history.
 - Links to glTF nodes and to the renderer's instance table.
-- A JSON file, written and read through `Engine/Reflect`.
+- A JSON file, written and read through `Source/Reflect`.
 
 Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs`, `engine::reflect` and `engine::platform`.
 It is host-free, so it builds with every preset.
@@ -67,7 +67,7 @@ scene::SetSelected(scene, child, true);  scene::CollectSelection(scene, handles)
 scene::SceneCheck check = scene::CheckInvariants(scene);       // after a flush; used by the tests
 ```
 
-Undo / redo on the undo tree of Engine/Undo (`history.m_Undo`; undoing and then editing keeps the old branch; after nodes are destroyed or loaded, call `scene::ClearHistory(scene, history)`, because older steps hold handles):
+Undo / redo on the undo tree of Source/Undo (`history.m_Undo`; undoing and then editing keeps the old branch; after nodes are destroyed or loaded, call `scene::ClearHistory(scene, history)`, because older steps hold handles):
 
 ```cpp
 #include <Scene/SceneHistory.h>

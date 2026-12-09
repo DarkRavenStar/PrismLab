@@ -9,8 +9,8 @@
 #include "SDL3/SDL.h"
 #include "imgui.h"
 
-#include "Ui/Tooltip.h"
-#include "Ui/ValueDrag.h"
+#include "UI/Tooltip.h"
+#include "UI/ValueDrag.h"
 
 namespace
 {
