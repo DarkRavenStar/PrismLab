@@ -1,7 +1,7 @@
 // Engine/Jobs/JobSystemTypes.h
 // The rows a JobSystem works on: one queue and one statistics block per thread, the shared ring, the lanes (overflow,
 // blocking, background), the sleep state and the fiber records. JobSystem (JobSystem.h) points at arrays of these.
-// Paradigm: DOD. Plain records; the code that reads and writes them is the free functions in JobSystem.cpp.
+// Plain records; the code that reads and writes them is the free functions in JobSystem.cpp.
 // Who includes it: JobSystem.cpp, tests that look at a queue, and anyone who wants to read the rows in code. The
 // debugger needs no include: Engine/Jobs/jobs.natvis (Visual Studio, VS Code cppvsdbg) and Gdb/jobs_printers.py (gdb)
 // show a JobQueue's live range as Job rows, because the Chase-Lev slots are atomic words and unreadable raw.

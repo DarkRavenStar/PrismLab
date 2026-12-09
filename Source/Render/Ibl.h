@@ -9,11 +9,11 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
-#include "HalfFloat.h" // FloatToHalf: the float tables are uploaded as half-float textures
-
 #include "Core/BasicTypes.h"
+#include "Core/HalfFloat.h" // FloatToHalf: the float tables are uploaded as half-float textures
 #include "Core/Math.h"
 #include "Reflect/MetaTags.h"
 
@@ -94,7 +94,9 @@ namespace render
 	// tool; the procedural sky stays the fallback when no file can be found or read. Two paths relative to the repository root:
 	// the lossless ZIP re-encode next to the renderer (Source/Render/Environments/README.md), and the DWAB compressed original in
 	// Assets/, which the vendored tinyexr cannot read; it works once that file is re-encoded in place.
-	constexpr const char* STUDIO_ENVIRONMENT_PATHS[] = { "Source/Render/Environments/studio.exr", "Assets/studio.exr" };
+	constexpr std::string_view STUDIO_ENVIRONMENT_PATHS[] =
+	{ "Source/Render/Environments/studio.exr",
+															  "Assets/studio.exr" };
 
 	// Looks for a studio environment file in `startDirectory` (the current directory when null) and its parents, so a program
 	// started from the repository, from a build folder inside it or from next to the assets finds it. The first path of

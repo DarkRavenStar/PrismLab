@@ -2,7 +2,7 @@
 // The decisions of the editor's file handling over plain data: which file command the keyboard asks for, the list of
 // recent files, how a save keeps its backup, when and where an autosave is written, and which autosaves a start offers to
 // recover. Paths are UTF-8.
-// Paradigm: DOD. Plain structs and free functions, no state of its own.
+// Plain structs and free functions, no state of its own.
 // Who calls it: the workspace (Workspace.cpp, DocumentFile.cpp), tests.
 #pragma once
 

@@ -1,6 +1,6 @@
 // Engine/Platform/Thermal.h
 // Thermal status, thermal headroom and power state, polled by the app; plus a pure render-scale policy.
-// Paradigm: DOD. ThermalState and ThermalPolicy are plain records; PollThermalState is the only call that talks to the system.
+// ThermalState and ThermalPolicy are plain records; PollThermalState is the only call that talks to the system.
 // Android: AThermal_getCurrentThermalStatus (API 30) and AThermal_getThermalHeadroom (API 31).
 // HarmonyOS: the SDK 5.1.1 headers have no native thermal call; the level arrives as the common event
 //   usual.event.THERMAL_LEVEL_CHANGED, which the app's ArkTS or NAPI glue forwards with SubmitHarmonyThermalLevel.

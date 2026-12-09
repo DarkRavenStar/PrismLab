@@ -1,6 +1,6 @@
 // Engine/Graph/Graph.cpp
 // SOA tables indexed by handle slot, intrusive adjacency lists, retire/revive for undo, Kahn topologicalOrder cache.
-// Paradigm: DOD. Free functions over the plain tables declared in Graph.h; no classes.
+// Free functions over the plain tables declared in Graph.h; no classes.
 // Layout of this file: helpers in the anonymous namespace (columns, adjacency lists, row life cycle, commands, cycle
 // check, topological order), then the public API in the same order as Graph.h (life time, edits, history, queries).
 // Design choices and why:

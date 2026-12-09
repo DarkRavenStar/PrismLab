@@ -1,6 +1,5 @@
 // Engine/Graph/Tests/SupportTests.cpp
 // Building blocks: HandlePool growth and the retire/revive/release life cycle, TypeRules, the benchmarks' helpers.
-// Paradigm: DOD. Plain test cases over plain data (a HandlePool of a small struct, a TypeRules table); no classes.
 // Covers what the API tests (api_tests.cpp) cannot see directly: HandlePoolLifecycle.h, the type-rule bit masks
 // (GraphTypes.cpp) and Bench/BenchSupport.h.
 #include <vector>

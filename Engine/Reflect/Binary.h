@@ -1,6 +1,6 @@
 // Engine/Reflect/Binary.h
 // Binary write and read for reflected types, driven by the same TypeInfo / FieldInfo tables as Reflect/Json.h.
-// Paradigm: DOD. Plain records and free functions; errors are returned as values and nothing throws on bad input.
+// Plain records and free functions; errors are returned as values and nothing throws on bad input.
 //
 // USAGE:
 //   core::Array<u8> bytes(allocator);

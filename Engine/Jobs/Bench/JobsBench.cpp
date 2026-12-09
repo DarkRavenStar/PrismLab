@@ -1,6 +1,5 @@
 // Engine/Jobs/Bench/JobsBench.cpp
 // Throughput of tiny jobs, ParallelFor with small chunks, fan-out / fan-in and recursive fork-join, per variant.
-// Paradigm: DOD. A plain measuring program: free functions and local data, no classes of its own.
 // Usage: jobs_bench <workers> [spin|chaselev|ring] [condvar|futex] [eager|split|batches] [help|fiber]
 //   (defaults: 7 workers and the JobSystemDesc defaults). Best of REPEAT_COUNT for each test:
 //   tiny        one producer submits 2^20 jobs whose body is one atomic add on a SHARED counter, then waits (ns/job);

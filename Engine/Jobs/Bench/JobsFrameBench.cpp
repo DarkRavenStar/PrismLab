@@ -1,7 +1,6 @@
 // Engine/Jobs/Bench/JobsFrameBench.cpp
 // Frame-shaped workloads for JobWaitType::HELP against JobWaitType::SUSPEND_FIBER: latency and stack, not throughput
 // of tiny jobs (that is jobs_bench). Prints Markdown tables for Engine/Jobs/BENCHMARKS.md ("Frame-shaped work").
-// Paradigm: DOD. A plain measuring program: plain structs, free functions, no classes of its own.
 // Usage: engine_jobs_frame_bench [--threads 2,4,8,...] [--frames N] [--rounds N]
 //   frame      one main job per frame fans out long jobs (0.5 to 2 ms) and short jobs (5 to 50 us); every long job
 //              forks children (one nested long job and short ones) and waits for them, 2 to 4 levels deep.

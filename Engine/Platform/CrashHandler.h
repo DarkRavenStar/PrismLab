@@ -1,6 +1,6 @@
 // Engine/Platform/CrashHandler.h
 // Writes a crash file when the process dies, for offline symbolication. No service and no dialog.
-// Paradigm: DOD. A plain record owned by the caller and free functions. The one global in this module is a pointer to
+// A plain record owned by the caller and free functions. The one global in this module is a pointer to
 // the installed state, because operating-system crash callbacks take no user data; so one handler per process.
 //   Windows: a minidump (<prefix>-<unix time>-<pid>.dmp) through dbghelp's MiniDumpWriteDump, written by a short-lived
 //            thread started only during the crash, which also makes it work after a stack overflow. Open it with the

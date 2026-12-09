@@ -1,7 +1,7 @@
 // Engine/Reflect/CacheLines.h
 // How the rows of a reflected struct use cache lines, computed from its type table: no instance is needed and nothing is
 // measured. The rows are taken to lie back to back in one array that starts on a line boundary, which is how a
-// data-oriented table holds them. Paradigm: DOD (plain result structs, free functions, no state).
+// table of rows holds them. Plain result structs and free functions, no state.
 //
 // Usage:
 //   const reflect::CacheLineUse use = reflect::AnalyzeCacheLines(*reflect::TypeOf<Row>(registry), 64);

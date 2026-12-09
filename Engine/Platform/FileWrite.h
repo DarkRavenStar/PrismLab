@@ -1,6 +1,6 @@
 // Engine/Platform/FileWrite.h
 // Crash-safe file writing: the bytes go to a temporary file in the same folder and replace the target in one step.
-// Paradigm: DOD. One free function, no state.
+// One free function, no state.
 // Why: opening the target with "wb" truncates it at once, so a crash, a full disk or a power cut in the middle of a save
 // leaves the user with half a file and no old one. With a temporary file the target is either the old or the new content.
 // Who calls it: document, settings, MaterialX and scene saving in Source/Editor and Source/Scene.

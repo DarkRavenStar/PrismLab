@@ -3,7 +3,7 @@
 //
 // Usage: prismlab_render_dod_parallel_bench [--repeat N] [--instances N]
 // Best of N runs (default 5), 100k instances by default, the stress scene of BENCHMARKS.md (StressScene.h, camera at frame 0, forward pass).
-// Paradigm: DOD. Free functions over the public tables of RenderTables.h and Cull.h; the only class used is jobs::JobSystem.
+// Free functions over the public tables of RenderTables.h and Cull.h; the only class used is jobs::JobSystem.
 //
 // Why this file exists: the library steps (CullInstances, BuildDrawItems, SortDrawItems, BuildDrawStream, AddInstance) are single-threaded
 // (no thread or jobs symbol in Cull.cpp or RenderTables.cpp). This bench does not change them: it re-implements each step in this file with a

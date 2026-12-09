@@ -1,6 +1,6 @@
 // Engine/Ui/Tooltip.h
 // The tooltip of a widget: a short wrapped text shown when the pointer rests on the item drawn just before the call, disabled
-// items included. Paradigm: DOD (free functions and one switch for all tooltips, UI thread only).
+// items included. Free functions and one switch for all tooltips; UI thread only.
 //
 // Usage:
 //   if (ImGui::Button("Fit")) { ... }

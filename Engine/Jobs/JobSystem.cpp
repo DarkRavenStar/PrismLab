@@ -1,6 +1,6 @@
 // Engine/Jobs/JobSystem.cpp
 // Work-stealing JobSystem: per-thread deques, random-victim stealing, help-while-wait, inline mode.
-// Paradigm: DOD. The rows are in JobSystemTypes.h and the JobSystem record in JobSystem.h; this file is the free
+// The rows are in JobSystemTypes.h and the JobSystem record in JobSystem.h; this file is the free
 //   functions that read and write them (the queue-row functions first, then the scheduler steps on the system).
 //   The anonymous-namespace helpers: plain free functions and constants.
 // The scheme, end to end:

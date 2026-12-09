@@ -3,7 +3,7 @@
 //
 // Usage: engine_graph_dod_parallel_bench [--repeat N] [--nodes N] [--width W,W,...]
 // Each cell is the best of N runs (default 5) on one graph built with the public API (graph::AddNode / AddLink), 100k nodes by default.
-// Paradigm: DOD. Free functions over the public table columns of graph::Graph; the only class used is jobs::JobSystem.
+// Free functions over the public table columns of graph::Graph; the only class used is jobs::JobSystem.
 //
 // Why this file exists: Engine/Graph is single-threaded (no thread, atomic or jobs symbol anywhere in Engine/Graph).
 // This bench does NOT change a library function. It re-implements the read-only passes in this file, reading the same public columns,

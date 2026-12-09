@@ -1,6 +1,6 @@
 // Engine/Platform/Trace.h
 // Process-wide trace markers for the system tracer: sections, async sections and counters.
-// Paradigm: DOD. Free functions only. Stateless on purpose: the OS tracer is itself process-wide, so no context is
+// Free functions only. Stateless on purpose: the OS tracer is itself process-wide, so no context is
 // needed and Engine/Profile can call these from any thread.
 // Android: ATrace_* (Perfetto, systrace). HarmonyOS: OH_HiTrace_* (HiTrace, DevEco Profiler).
 // Windows: PIX events when PLATFORM_USE_PIX is defined at build time, otherwise nothing. Linux: nothing.

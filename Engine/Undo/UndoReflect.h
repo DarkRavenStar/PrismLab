@@ -2,7 +2,7 @@
 // Recording undo changes of reflected data: the generated reflection (Engine/Reflect) says where each field is, how big it
 // is and what type it has, so any reflected struct is undoable without code of its own. A new field in a reflected struct
 // is undoable after a rebuild.
-// Paradigm: DOD. Free functions over reflect::TypeInfo tables; the changes go into the undo tables (UndoHistory.h).
+// Free functions over reflect::TypeInfo tables; the changes go into the undo tables (UndoHistory.h).
 //
 // USAGE:
 //   Settings before = settings;

@@ -735,7 +735,7 @@ int main(int argc, char** argv)
 		{
 			continue;
 		}
-		else if (std::strcmp(argv[i], "--instances") == 0 && i + 1 < argc)
+		if (std::strcmp(argv[i], "--instances") == 0 && i + 1 < argc)
 		{
 			instanceCount = static_cast<u32>(std::atoi(argv[++i]));
 		}

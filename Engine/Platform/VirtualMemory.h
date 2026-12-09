@@ -1,6 +1,6 @@
 // Engine/Platform/VirtualMemory.h
 // Reserve / commit / decommit address space for allocators, and read-only memory-mapped files.
-// Paradigm: DOD. A region is a plain record; the calls are free functions. Offsets and sizes must be multiples of the page size.
+// A region is a plain record; the calls are free functions. Offsets and sizes must be multiples of the page size.
 // The anonymous memory calls forward to Core/VirtualMemory.h and add status values and range checks.
 // Mapped files: CreateFileMapping on Windows, mmap(PROT_READ) on Linux, Android and HarmonyOS.
 // Study code (only tests use it): it builds as engine::platform_study.

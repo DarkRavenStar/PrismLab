@@ -553,7 +553,7 @@ namespace render
 		directory = std::filesystem::absolute(directory, error);
 		while (!directory.empty())
 		{
-			for (const char* relativePath : STUDIO_ENVIRONMENT_PATHS)
+			for (const std::string_view relativePath : STUDIO_ENVIRONMENT_PATHS)
 			{
 				const std::filesystem::path candidate = directory / relativePath;
 				if (std::filesystem::is_regular_file(candidate, error))

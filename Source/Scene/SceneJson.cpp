@@ -1,5 +1,5 @@
 // Source/Scene/SceneJson.cpp
-// Scene JSON through Engine/Reflect. Paradigm: DOD (free functions).
+// Scene JSON through Engine/Reflect. Free functions.
 #include "SceneJson.h"
 
 #include <cstdio>

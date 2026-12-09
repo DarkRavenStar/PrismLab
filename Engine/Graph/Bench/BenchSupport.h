@@ -1,6 +1,5 @@
 // Engine/Graph/Bench/BenchSupport.h
 // What the graph benchmarks share: the number lists of their command lines and a cold start for the topological order.
-// Paradigm: DOD. Free functions over text and the public graph tables; no state.
 // Used by GraphBench.cpp, GraphParallelBench.cpp and Tests/SupportTests.cpp.
 #pragma once
 

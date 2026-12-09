@@ -1,7 +1,7 @@
 // Source/Editor/Shortcuts.h
 // The "Keyboard shortcuts" window (F1) and its rows: the bindings that are no command (canvas, Outliner, viewer and
 // popup keys and mouse gestures). The commands' own shortcuts come from the command table (Workspace.h).
-// Paradigm: DOD (a constant table of rows and free functions).
+// A constant table of rows and free functions.
 //
 // A new key or gesture gets its row in Shortcuts.cpp; a new command with a shortcut appears by itself.
 #pragma once

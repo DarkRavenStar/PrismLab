@@ -1,6 +1,6 @@
 // Engine/Graph/GraphTypes.cpp
 // Error names, type rules and the shared command stack.
-// Paradigm: DOD. Free functions over the plain records of GraphTypes.h; no state of their own.
+// Free functions over the plain records of GraphTypes.h; no state of their own.
 #include "Graph/GraphTypes.h"
 
 namespace graph

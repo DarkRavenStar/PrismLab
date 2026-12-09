@@ -1,6 +1,6 @@
 // Engine/Platform/Assets.h
 // Read-only access to data stored as plain files.
-// Paradigm: DOD. An Asset is a plain record; Open/Read/Close are free functions; every call returns a PlatformStatus.
+// An Asset is a plain record; Open/Read/Close are free functions; every call returns a PlatformStatus.
 // Desktop: plain files under PlatformDesc::m_AssetRootDirectory. Mobile builds return UNAVAILABLE.
 // Paths are relative and use '/'.
 // An Asset must be used from one thread at a time (reading moves a file position on every backend).

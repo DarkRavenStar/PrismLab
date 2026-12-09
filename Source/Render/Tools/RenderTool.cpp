@@ -791,8 +791,9 @@ namespace
 			{
 				std::fprintf(
 					stderr,
-					"prismlab_render: %s not found from the current directory up; using the procedural sky\n",
-					STUDIO_ENVIRONMENT_PATHS[0]
+					"prismlab_render: %.*s not found from the current directory up; using the procedural sky\n",
+					static_cast<int>(STUDIO_ENVIRONMENT_PATHS[0].size()),
+					STUDIO_ENVIRONMENT_PATHS[0].data()
 				);
 				name = "sky";
 			}

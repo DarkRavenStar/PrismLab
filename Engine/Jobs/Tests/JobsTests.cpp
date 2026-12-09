@@ -1,6 +1,5 @@
 // Engine/Jobs/Tests/JobsTests.cpp
 // JobSystem tests: inline order, counters, nested ParallelFor, help-while-wait, ring overflow, stats; 0/1/8 workers.
-// Paradigm: DOD. Plain test cases (TEST_CASE) over local data; the classes under test are in JobSystem.h.
 // Each test pins one rule of the model: inline mode runs in submission order, a Counter reads zero exactly when all
 // its jobs finished, ParallelFor covers every index once, Wait() helps (so nesting and a parked worker cannot
 // deadlock), a full ring queues the rest in the overflow list instead of losing it, the steal seed changes order but

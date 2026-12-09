@@ -1,6 +1,6 @@
 // Source/Material/CompileSystem.h
 // CompileMaterials: lower, optimise, validate and emit HLSL for several material graphs, one job per material.
-// Paradigm: DOD. Requests and results are plain records in two caller-owned spans; the system keeps no state.
+// Requests and results are plain records in two caller-owned spans; the system keeps no state.
 // Each material is independent (its own graph, its own IR), so the jobs share only the read-only catalogue. The result of
 // a material is the same for any worker count and steal seed (Tests/MaterialTests.cpp compares with the serial pipeline).
 // Who calls it: the editor's material document (several open materials), the MaterialX batch import and the benchmarks.

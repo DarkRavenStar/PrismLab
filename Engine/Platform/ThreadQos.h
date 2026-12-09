@@ -1,6 +1,6 @@
 // Engine/Platform/ThreadQos.h
 // Thread roles, priority and core placement, plus the Android frame hint session (ADPF).
-// Paradigm: DOD. Plain records, the role policy table is data; behaviour is free functions over the PlatformContext.
+// Plain records, the role policy table is data; behaviour is free functions over the PlatformContext.
 // Call ApplyThreadRole on the thread that should change (every backend affects the calling thread only).
 #pragma once
 

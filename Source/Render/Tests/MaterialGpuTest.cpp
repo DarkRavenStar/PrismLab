@@ -1709,7 +1709,7 @@ int main(int argc, char** argv)
 		{
 			continue;
 		}
-		else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
+		if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
 		{
 			context.m_OutputDirectory = argv[++i];
 		}

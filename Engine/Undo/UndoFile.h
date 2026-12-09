@@ -1,6 +1,6 @@
 // Engine/Undo/UndoFile.h
 // Saving the undo tree with its document (Vim's undofile): the history survives a restart, branches included.
-// Paradigm: DOD. Free functions turning the three tables into bytes and back; no stream objects, errors are values.
+// Free functions turning the three tables into bytes and back; no stream objects, errors are values.
 //
 // A live history holds pointers to static tables (the change domain, the reflected value type and field of a change), which
 // mean nothing in another run. The file stores names and ids instead and the reader looks them up again:

@@ -1,6 +1,6 @@
 // Engine/Platform/FrameLimiter.h
 // Frame limiter with idle rest: finish the frame, then rest until the next frame is due, to save battery and heat.
-// Paradigm: DOD. FrameLimiterConfig and FrameLimiterState are plain records; the target and rest arithmetic are pure
+// FrameLimiterConfig and FrameLimiterState are plain records; the target and rest arithmetic are pure
 // functions; EndFrame is the only call that sleeps, and it reaches the system only through the FrameClock table, so a test
 // can drive it with a fake clock. No threads: the calling thread rests.
 // Windows: high-resolution waitable timer (Windows 10 1803 and later; older systems fall back to Sleep) and QueryPerformanceCounter.

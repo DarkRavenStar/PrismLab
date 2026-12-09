@@ -3,7 +3,7 @@
 // Undo history as a tree of states, stored as plain tables: steps (the states), changes (what each step changed) and one
 // byte arena (the old and new values). Undoing and then editing keeps the old branch, so every state ever reached can
 // be visited again, as in Vim's undo tree (`u`, `CTRL-R`, `g-`, `g+`, `:undo N`, `:earlier 10s`).
-// Paradigm: DOD. Three std::vectors in one struct and free functions; no command objects, no virtual calls. What a change
+// Three std::vectors in one struct and free functions; no command objects, no virtual calls. What a change
 // means is told by its domain (ChangeDomain): a static table of function pointers, one per kind of data, that the caller
 // binds to its data for each call (DomainBinding).
 //

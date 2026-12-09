@@ -2,7 +2,7 @@
 // The History panel: the document's undo tree drawn the way Vim's undotree plugin draws it. Newest state at the top, one
 // column per branch with a line to the parent, a filled dot for the current state, "saved" on the saved one. A click on
 // a row jumps to that state; the buttons are Undo, Redo, Earlier (Vim's g-) and Later (g+).
-// Paradigm: DOD. The rows come from undo::RefreshHistoryRows (a pure function over the history tables, kept until they
+// The rows come from undo::RefreshHistoryRows (a pure function over the history tables, kept until they
 // change); this file only draws the visible ones with ImGui and reports what was clicked.
 // Who calls it: Workspace.cpp (the "History" window).
 #pragma once

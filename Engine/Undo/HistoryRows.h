@@ -1,7 +1,7 @@
 // Engine/Undo/HistoryRows.h
 // The rows a history panel draws (the layout of Vim's undotree plugin): newest state at the top, one column per branch,
 // each row knowing the column of its parent so a line can join them.
-// Paradigm: DOD. One pure function from the history tables to a row table; the panel only draws the rows.
+// One pure function from the history tables to a row table; the panel only draws the rows.
 //
 //   column:  0   1
 //            *   .     [4] Connect          (current)    <- second branch made from 2: a new column

@@ -4,7 +4,7 @@
 // offset and size of the field and its old and new bytes in one arena (the byte-patch layout of the undo tree, Engine/Undo). Undo and redo
 // write the bytes back through the NodeSettings view of the node row, so a new field in NodeSettings.h is undoable with no
 // document code; only the row <-> settings mapping (NodeSettingsInspector.cpp) names the fields.
-// Paradigm: DOD. Two plain arrays (changes, bytes), free functions, no command objects.
+// Two plain arrays (changes, bytes), free functions, no command objects.
 //
 // USAGE (a document):
 //   NodeFieldChanges changes = PlanNodeFieldChanges(rows, liveNodes, target, selectedNodes, edits);

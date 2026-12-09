@@ -1,6 +1,6 @@
 // Engine/Platform/PlatformContext.h
 // The one object the application creates and passes down: native handles and state of every platform facility.
-// Paradigm: DOD. A plain record plus Create/Destroy free functions. No globals: every platform call that needs state takes it.
+// A plain record plus Create/Destroy free functions. No globals: every platform call that needs state takes it.
 // Not copyable (it holds atomics); pass it by reference or pointer.
 #pragma once
 

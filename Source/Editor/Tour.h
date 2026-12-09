@@ -4,7 +4,7 @@
 // optional highlight (a panel or a node the overlay outlines). Next applies the step's command as an ordinary undoable
 // edit; Back returns to the state the step started from (a jump in the undo tree), so a tour is undo and redo with
 // captions, and whatever the user does between steps stays in the history as a branch.
-// Paradigm: DOD. Plain structs (the file, the run) and free functions over IDocument; no tour object, no virtuals.
+// Plain structs (the file, the run) and free functions over IDocument; no tour object, no virtuals.
 // The overlay that draws the text and the highlight is in Workspace.cpp; this file needs no window, so the tests run it.
 //
 // USAGE:

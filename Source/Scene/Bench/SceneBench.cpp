@@ -3,7 +3,7 @@
 //
 // Usage: prismlab_scene_propagation_bench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
 // Best of N runs (default 7). Not a CTest test; build in Release and run with nothing else running.
-// Paradigm: DOD. Free functions over the public tables of Scene.h; the only class used is jobs::JobSystem.
+// Free functions over the public tables of Scene.h; the only class used is jobs::JobSystem.
 //
 // Part 1 measures the shipped UpdateTransforms on four hierarchy shapes: all rows dirty ("full"), 1 percent of the rows edited
 // ("sparse") and nothing edited ("idle"), serial and with 0 / 4 / 8 workers.

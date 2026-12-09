@@ -1,7 +1,6 @@
 // Engine/Platform/Tests/PlatformTests.cpp
 // Tests for engine::platform: the pure logic on every platform (path rules, core classification, thermal policy, frame
 // target) and the desktop paths against the real system (virtual memory, file mapping, assets, thread role, thermal poll).
-// Paradigm: DOD. Plain TEST_CASEs over local data. Nothing here measures time; the mobile back ends are not run here
 // (they need a device) and are compiled by the Android and HarmonyOS builds only.
 #include <atomic>
 #include <cstdio>

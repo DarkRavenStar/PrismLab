@@ -80,7 +80,7 @@ namespace profile
 		ProfilerLifetime& operator=(const ProfilerLifetime&) = delete;
 
 	private:
-		bool m_IsStarted;
+		bool m_IsStarted = false;
 	};
 
 	// ---- Zone statistics -------------------------------------------------------------------------------------------------
@@ -156,8 +156,8 @@ namespace profile
 		StatisticsZone& operator=(const StatisticsZone&) = delete;
 
 	private:
-		const char* m_Name;
-		u64 m_StartMicroseconds;
+		const char* m_Name = nullptr;
+		u64 m_StartMicroseconds = 0;
 	};
 
 	// A Tracy zone whose name is only known at run time: a Tracy "transient" zone, which copies the name into the stream.

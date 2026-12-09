@@ -1,7 +1,7 @@
 // Engine/Jobs/Fiber.h
 // The smallest fiber layer JobWaitType::SUSPEND_FIBER needs: turn the running thread into a fiber, create a fiber with
 // its own stack, switch between two fibers of the same thread, destroy one. Private to Engine/Jobs.
-// Paradigm: DOD. One opaque record per fiber and free functions; no ownership logic beyond create / destroy.
+// One opaque record per fiber and free functions; no ownership logic beyond create / destroy.
 // Backends, picked at compile time (JOBS_FIBER_BACKEND; JOBS_HAS_FIBERS says whether there is one):
 //   WINDOWS: the OS fibers (ConvertThreadToFiber, CreateFiberEx, SwitchToFiber).
 //   ASSEMBLY: a hand-written switch in Fiber.cpp for x86-64 (System V ABI) and AArch64 on Linux, Android and

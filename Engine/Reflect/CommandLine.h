@@ -1,7 +1,7 @@
 // Engine/Reflect/CommandLine.h
 // Command-line flags generated from reflected structs: --<prefix>.<field-name>=<value>, --help from the `tooltip`
 // attribute, range checks from `min` / `max`.
-// Paradigm: DOD. Plain records in, a plain result out; free functions over the registry's type tables. No globals.
+// Plain records in, a plain result out; free functions over the registry's type tables. No globals.
 //
 // USAGE:
 //   editor::Options options;                                    // a reflected struct (META_STRUCT)

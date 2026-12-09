@@ -1,6 +1,6 @@
 // Engine/Platform/FileRead.h
 // Reading a whole file by a UTF-8 path, the counterpart of FileWrite.h.
-// Paradigm: DOD. Free functions, no state.
+// Free functions, no state.
 // Why: on Windows `std::fopen(char*)` reads the path in the ANSI code page, so a file saved under a folder with a non-ASCII
 // name (a user name with an accent) could be written (wide API) but never read back. One reader opens through the wide API
 // and checks `ferror`, which replaces the same fopen/fread loop that was hand-written in eight places.

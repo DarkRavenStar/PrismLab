@@ -1,7 +1,7 @@
 // Engine/Reflect/ProfileStats.h
 // Profile plots from reflected statistics: every numeric field tagged `plot` (META_PROPERTY(plot)) of a struct becomes
 // one PROFILE_PLOT series named "<Type>.<field>", so a new tagged field shows up in the trace and in Tracy with no other change.
-// Paradigm: DOD. Plain series and name tables owned by the caller plus one free function. The fields of a type are
+// Plain series and name tables owned by the caller plus one free function. The fields of a type are
 // searched at its first call only, so the type must come from a finalized registry.
 //
 // USAGE (once per frame, after the statistics are filled):

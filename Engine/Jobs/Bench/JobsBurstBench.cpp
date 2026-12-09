@@ -2,7 +2,6 @@
 // Burst latency of the job system: submit N tiny jobs, Wait, repeat, with an idle gap between rounds.
 // Exposes sleep and wake-up cost: after a long gap the workers sleep, so the first jobs of the next burst pay the wake-up.
 // Usage: engine_jobs_burst_bench [workers] [rounds]   prints p50 / p99 / max of the round time (submit + Wait) in microseconds.
-// Paradigm: DOD. A plain measuring program: free functions and local arrays of samples, no classes of its own.
 // Why it exists: jobs_bench keeps the workers fed, so it never shows the cost of waking sleeping workers. This one
 // varies burst size (1, 8, 64 jobs) and the idle gap between rounds (0, 50, 1000 us) to cover polling, just-asleep and
 // fully asleep workers. It produced the "before / after" numbers of the m_WakePending fix, recorded in

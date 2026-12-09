@@ -1,7 +1,6 @@
 // Engine/Platform/Tests/FrameLimiterTests.cpp
 // Tests for the frame limiter: rest arithmetic, rate choice (normal, thermal, idle) and EndFrame against a fake clock,
 // plus one run against the real clock that checks only a loose lower bound (a rest is never shorter than asked).
-// Paradigm: DOD. Plain TEST_CASEs; the fake clock is a record the FrameClock callbacks read and advance.
 #include "doctest/doctest.h"
 
 #include "Platform/FrameLimiter.h"

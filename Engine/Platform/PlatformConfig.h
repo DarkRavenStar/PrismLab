@@ -1,6 +1,6 @@
 // Engine/Platform/PlatformConfig.h
 // Compile-time platform selection, the platform kind and the one error enum every platform call returns.
-// Paradigm: DOD. Macros and plain enums only; this header includes no platform header.
+// Macros and plain enums only; this header includes no platform header.
 #pragma once
 
 #include "Core/BasicTypes.h"

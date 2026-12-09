@@ -98,7 +98,7 @@ namespace core
 		ArenaScope(const ArenaScope&) = delete;
 		ArenaScope& operator=(const ArenaScope&) = delete;
 
-		Arena* m_Arena;
-		u64 m_Mark;
+		Arena* m_Arena = nullptr;
+		u64 m_Mark = 0;
 	};
 } // namespace core

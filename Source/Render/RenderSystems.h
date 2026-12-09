@@ -1,7 +1,7 @@
 // Source/Render/RenderSystems.h
 // The renderer's CPU frame preparation as systems on the shared job system: cull, sort keys, radix sort, and the chain
 // that builds a draw stream.
-// Paradigm: DOD. Free functions over the public tables (RenderTables.h, Cull.h); the only context they take is the
+// Free functions over the public tables (RenderTables.h, Cull.h); the only context they take is the
 // RenderContext below (the application's one jobs::JobSystem and an allocator). Every system runs one profile zone and splits
 // its range with jobs::ParallelFor, so a system that stopped using the job system would fail the item-count tests
 // (Source/Render/Tests/RenderSystemsTests.cpp).

@@ -1,7 +1,7 @@
 // Engine/Graph/HandlePoolLifecycle.h
 // Growth and the retire/revive/release life cycle on top of core::HandlePool, used by the graph tables.
-// Paradigm: DOD for the data (the pool is an item array and a core::SlotTable of { generation, next free or state } rows), and
-// Template machinery for the code (every function is a template over the pool's item type T, so no .cpp is needed).
+// The pool is an item array and a core::SlotTable of { generation, next free or state } rows; every function is a
+// template over the pool's item type T, so no .cpp is needed.
 // The state changes themselves are core::SlotTable functions (RetireSlot, ReviveSlot, ReleaseSlot).
 // Used by Graph.cpp.
 #pragma once

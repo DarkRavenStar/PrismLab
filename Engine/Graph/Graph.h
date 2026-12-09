@@ -1,6 +1,6 @@
 // Engine/Graph/Graph.h
 // Typed node graph as data tables: SOA node, socket and link tables on core::HandlePool, type rules, topologicalOrder cache, undo.
-// Paradigm: DOD. Plain data and free functions.
+// Plain data and free functions.
 // Plain structs of columns plus free functions that take `Graph&`; no classes, no virtuals, no hidden state.
 // Why DOD here: a graph document is edited and traversed by handle (link -> socket -> node), which is random access,
 // and every hop is one array load by slot index.

@@ -1,6 +1,6 @@
 // Source/Scene/Scene.cpp
 // Scene tables: handles, structure flush (counting sort by depth), edits, selection, transform propagation job, checks.
-// Paradigm: DOD. Free functions over the public SceneTables; the only class used is jobs::JobSystem.
+// Free functions over the public SceneTables; the only class used is jobs::JobSystem.
 #include "Scene.h"
 
 #include <algorithm>
