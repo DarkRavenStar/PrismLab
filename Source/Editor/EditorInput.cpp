@@ -7,7 +7,12 @@ namespace editor_host
 	// One finger stays with SDL's touch-to-mouse mapping (left button). While a gesture runs, SDL's synthesized mouse
 	// events are dropped so they do not fight the gesture. A gesture takes back what the first finger was dragging on the
 	// canvas. Returns true when the event was consumed.
-	bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io, editor::Workspace& workspace)
+	bool HandleTouch(
+		editor::TouchState& touch,
+		const SDL_Event& event,
+		ImGuiIO& io,
+		editor::Workspace& workspace
+	)
 	{
 		const auto applyLongPress = [&](const editor::TouchResult& result)
 		{
@@ -19,34 +24,32 @@ namespace editor_host
 				io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
 			}
 		};
+
 		applyLongPress(editor::UpdateTouchTime(touch, SDL_GetTicks()));
 		editor::TouchPhase phase = editor::TouchPhase::MOVE;
 		switch (event.type)
 		{
-		case SDL_EVENT_FINGER_DOWN:
-			phase = editor::TouchPhase::DOWN;
-			break;
-		case SDL_EVENT_FINGER_MOTION:
-			phase = editor::TouchPhase::MOVE;
-			break;
+		case SDL_EVENT_FINGER_DOWN: phase = editor::TouchPhase::DOWN; break;
+		case SDL_EVENT_FINGER_MOTION: phase = editor::TouchPhase::MOVE; break;
 		case SDL_EVENT_FINGER_UP:
-		case SDL_EVENT_FINGER_CANCELED:
-			phase = editor::TouchPhase::UP;
-			break;
+		case SDL_EVENT_FINGER_CANCELED: phase = editor::TouchPhase::UP; break;
 		case SDL_EVENT_PINCH_UPDATE:
 			if (touch.m_IsGestureActive)
 			{
 				io.AddMouseWheelEvent(0.0f, editor::PinchNotches(event.pinch.scale));
 			}
+
 			return false;
 		case SDL_EVENT_MOUSE_MOTION:
-			return event.motion.which == SDL_TOUCH_MOUSEID && (touch.m_IsGestureActive || touch.m_IsLongPressActive);
+			return event.motion.which == SDL_TOUCH_MOUSEID &&
+				(touch.m_IsGestureActive || touch.m_IsLongPressActive);
 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
 		case SDL_EVENT_MOUSE_BUTTON_UP:
-			return event.button.which == SDL_TOUCH_MOUSEID && (touch.m_IsGestureActive || touch.m_IsLongPressActive);
-		default:
-			return false;
+			return event.button.which == SDL_TOUCH_MOUSEID &&
+				(touch.m_IsGestureActive || touch.m_IsLongPressActive);
+		default: return false;
 		}
+
 		const editor::TouchResult result = editor::UpdateTouch
 		(
 			touch,
@@ -56,10 +59,13 @@ namespace editor_host
 			event.tfinger.y * io.DisplaySize.y,
 			SDL_GetTicks()
 		);
+
 		applyLongPress(result);
 		if (result.m_HasGestureStarted)
 		{
-			ui::RequestDragCancel(workspace.m_Canvas); // a plain release would commit the first finger's drag
+			// a plain release would commit the first finger's drag
+			ui::RequestDragCancel(workspace.m_Canvas);
+
 			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 			io.AddMousePosEvent(result.m_CenterX, result.m_CenterY);
 			io.AddMouseButtonEvent(ImGuiMouseButton_Middle, true);
@@ -72,6 +78,7 @@ namespace editor_host
 		{
 			io.AddMouseButtonEvent(ImGuiMouseButton_Middle, false);
 		}
+
 		return touch.m_IsLongPressActive || result.m_HasLongPressEnded;
 	}
 

@@ -2,6 +2,7 @@
 // What every GPU test program and the prismlab_render tool shared as copies: the skip exit code, the
 // --backend / --disable-tier options, device creation with the skip message, SavePng, picture comparison and the closing
 // PASS / FAIL line. Linked as prismlab_render_gpu_test_support (Source/Render/CMakeLists.txt).
+
 #pragma once
 
 #include <string>
@@ -39,8 +40,14 @@ namespace render::gputest
 	struct PictureDifference
 	{
 		f64 m_Mean = 0.0; // mean absolute channel difference, 0..255
-		f64 m_BadFraction = 0.0; // share of pixels whose worst channel differs by more than the threshold
+		// share of pixels whose worst channel differs by more than the threshold
+		f64 m_BadFraction = 0.0;
 		u32 m_MaxDifference = 0; // worst single channel difference
 	};
-	PictureDifference ComparePictures(const std::vector<u8>& a, const std::vector<u8>& b, u32 badThreshold);
+	PictureDifference ComparePictures
+	(
+		const std::vector<u8>& a,
+		const std::vector<u8>& b,
+		u32 badThreshold
+	);
 } // namespace render::gputest

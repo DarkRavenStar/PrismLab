@@ -15,6 +15,7 @@ namespace
 		ParticleSystem system;
 		system.m_Tick = 1;
 		system.m_IsInitialized = true;
+
 		return system;
 	}
 } // namespace

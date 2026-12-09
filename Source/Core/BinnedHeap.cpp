@@ -15,11 +15,12 @@
 
 namespace
 {
-	constexpr u64 SMALL_STEP = 16;  // class spacing up to SMALL_LIMIT, and the minimum alignment of every block
+	// class spacing up to SMALL_LIMIT, and the minimum alignment of every block
+	constexpr u64 SMALL_STEP = 16;
 	constexpr u64 SMALL_LIMIT = 128;
-	constexpr u32 SMALL_CLASS_COUNT = 8;  // SMALL_LIMIT / SMALL_STEP
+	constexpr u32 SMALL_CLASS_COUNT = 8; // SMALL_LIMIT / SMALL_STEP
 	constexpr u32 CLASSES_PER_DOUBLING = 4;
-	constexpr u32 SMALL_LIMIT_LOG2 = 7;  // log2(SMALL_LIMIT)
+	constexpr u32 SMALL_LIMIT_LOG2 = 7; // log2(SMALL_LIMIT)
 	constexpr u32 INITIAL_SPAN_CAPACITY = 64;
 
 	u32 FloorLog2(u64 value)
@@ -29,6 +30,7 @@ namespace
 		{
 			++result;
 		}
+
 		return result;
 	}
 
@@ -39,6 +41,7 @@ namespace
 		{
 			result <<= 1;
 		}
+
 		return result;
 	}
 
@@ -90,16 +93,22 @@ namespace
 				if (heap.m_SpanCount < heap.m_SpanCapacity)
 				{
 					heap.m_Spans[heap.m_SpanCount++] = span;
+
 					return true;
 				}
+
 				capacity = heap.m_SpanCapacity ? heap.m_SpanCapacity * 2 : INITIAL_SPAN_CAPACITY;
 			}
-			void** grown =
-				static_cast<void**>(core::Allocate(core::PageAllocator(), sizeof(void*) * capacity, alignof(void*)));
+			void** grown = static_cast<void**>
+			(
+				core::Allocate(core::PageAllocator(), sizeof(void*) * capacity, alignof(void*))
+			);
+
 			if (!grown)
 			{
 				return false;
 			}
+
 			void** replaced = nullptr;
 			u32 replacedCapacity = 0;
 			{
@@ -110,6 +119,7 @@ namespace
 					{
 						std::memcpy(grown, heap.m_Spans, sizeof(void*) * heap.m_SpanCount);
 					}
+
 					replaced = heap.m_Spans;
 					replacedCapacity = heap.m_SpanCapacity;
 					heap.m_Spans = grown;
@@ -124,7 +134,13 @@ namespace
 			}
 			else if (replaced)
 			{
-				core::Free(core::PageAllocator(), replaced, sizeof(void*) * replacedCapacity, alignof(void*));
+				core::Free
+				(
+					core::PageAllocator(),
+					replaced,
+					sizeof(void*) * replacedCapacity,
+					alignof(void*)
+				);
 			}
 		}
 	}
@@ -132,12 +148,16 @@ namespace
 	// Takes a fresh span from the OS (no lock held) and records it. nullptr when the OS is out of memory.
 	u8* TakeNewSpan(core::BinnedHeap& heap)
 	{
-		u8* span = static_cast<u8*>(core::Allocate(core::PageAllocator(), core::BINNED_HEAP_SPAN_SIZE, 1));
+		u8* span =
+			static_cast<u8*>(core::Allocate(core::PageAllocator(), core::BINNED_HEAP_SPAN_SIZE, 1));
+
 		if (span && !RecordSpan(heap, span))
 		{
 			core::Free(core::PageAllocator(), span, core::BINNED_HEAP_SPAN_SIZE, 1);
+
 			return nullptr;
 		}
+
 		return span;
 	}
 
@@ -152,8 +172,10 @@ namespace
 			{
 				heap.m_LargeBytes.fetch_add(size, std::memory_order_relaxed);
 			}
+
 			return block;
 		}
+
 		core::BinnedHeapClass& sizeClass = heap.m_Classes[classIndex];
 		for (;;)
 		{
@@ -169,9 +191,11 @@ namespace
 					block = sizeClass.m_SpanCursor;
 					sizeClass.m_SpanCursor += sizeClass.m_BlockSize;
 				}
+
 				if (block)
 				{
 					++sizeClass.m_UsedCount;
+
 					return block;
 				}
 			}
@@ -181,14 +205,16 @@ namespace
 			{
 				return nullptr;
 			}
+
 			// Blocks are carved lazily: untouched pages of the span are never written.
 			SpinLock lock(sizeClass.m_IsLocked);
 			if (!sizeClass.m_FreeHead && sizeClass.m_SpanCursor == sizeClass.m_SpanEnd)
 			{
 				sizeClass.m_SpanCursor = span;
-				sizeClass.m_SpanEnd =
-					span + core::BINNED_HEAP_SPAN_SIZE - core::BINNED_HEAP_SPAN_SIZE % sizeClass.m_BlockSize;
+				sizeClass.m_SpanEnd = span + core::BINNED_HEAP_SPAN_SIZE -
+					core::BINNED_HEAP_SPAN_SIZE % sizeClass.m_BlockSize;
 			}
+
 			// Otherwise another thread refilled the class first: this span stays recorded (released at destroy) and the
 			// loop serves the request from what that thread installed. The race is rare and costs one span of address space.
 		}
@@ -203,12 +229,15 @@ namespace
 		{
 			return oldClass == newClass; // same block size: nothing to do
 		}
+
 		if (!core::Resize(core::PageAllocator(), memory, oldSize, newSize, alignment))
 		{
 			return false;
 		}
+
 		// The block is freed with its new size, so the count follows it (unsigned arithmetic also covers a shrink).
 		heap.m_LargeBytes.fetch_add(newSize - oldSize, std::memory_order_relaxed);
+
 		return true;
 	}
 
@@ -220,8 +249,10 @@ namespace
 		{
 			core::Free(core::PageAllocator(), memory, size, alignment);
 			heap.m_LargeBytes.fetch_sub(size, std::memory_order_relaxed);
+
 			return;
 		}
+
 		core::BinnedHeapClass& sizeClass = heap.m_Classes[classIndex];
 		SpinLock lock(sizeClass.m_IsLocked);
 		CORE_ASSERT(sizeClass.m_UsedCount > 0);
@@ -250,17 +281,23 @@ namespace core
 			// Power-of-two classes are naturally aligned inside page-aligned spans (Allocate refuses > page size).
 			request = RoundUpToPowerOfTwo(request > alignment ? request : alignment);
 		}
+
 		if (request > BINNED_HEAP_LARGEST_CLASS || alignment > GetPageSize())
 		{
 			return BINNED_HEAP_CLASS_COUNT;
 		}
+
 		if (request <= SMALL_LIMIT)
 		{
 			return static_cast<u32>((request + SMALL_STEP - 1) / SMALL_STEP - 1);
 		}
+
 		const u64 last = request - 1;
-		const u32 log2 = FloorLog2(last); // last is in [2^log2, 2^(log2 + 1)), log2 >= SMALL_LIMIT_LOG2
+		// last is in [2^log2, 2^(log2 + 1)), log2 >= SMALL_LIMIT_LOG2
+		const u32 log2 = FloorLog2(last);
+
 		const u32 quarter = static_cast<u32>(last >> (log2 - 2)) - CLASSES_PER_DOUBLING; // 0..3
+
 		return SMALL_CLASS_COUNT + (log2 - SMALL_LIMIT_LOG2) * CLASSES_PER_DOUBLING + quarter;
 	}
 
@@ -271,9 +308,11 @@ namespace core
 		{
 			return (classIndex + 1) * SMALL_STEP;
 		}
+
 		const u32 group = (classIndex - SMALL_CLASS_COUNT) / CLASSES_PER_DOUBLING;
 		const u32 quarter = (classIndex - SMALL_CLASS_COUNT) % CLASSES_PER_DOUBLING;
 		const u32 log2 = SMALL_LIMIT_LOG2 + group;
+
 		return static_cast<u64>(CLASSES_PER_DOUBLING + quarter + 1) << (log2 - 2);
 	}
 
@@ -291,6 +330,7 @@ namespace core
 		{
 			Free(PageAllocator(), heap.m_Spans[i], BINNED_HEAP_SPAN_SIZE, 1);
 		}
+
 		Free(PageAllocator(), heap.m_Spans, sizeof(void*) * heap.m_SpanCapacity, alignof(void*));
 		heap.m_Spans = nullptr;
 		heap.m_SpanCount = 0;
@@ -318,8 +358,10 @@ namespace core
 		{
 			BinnedHeap* created = new (storage) BinnedHeap;
 			InitBinnedHeap(*created);
+
 			return created;
 		}();
+
 		return *heap;
 	}
 } // namespace core

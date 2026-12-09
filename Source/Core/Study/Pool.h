@@ -1,5 +1,6 @@
 // Source/Core/Pool.h
 // Pool<T>: fixed-capacity free-list pool addressed by u32 index, for objects that need no stale-handle detection.
+
 #pragma once
 
 #include <cstring>
@@ -24,7 +25,8 @@ namespace core
 		u32 m_Capacity = 0;
 		u32 m_Count = 0;
 		u32 m_FreeHead = INVALID_POOL_INDEX;
-		Allocator m_Allocator{}; // where the arrays came from and go back to; every byte of the pool goes through it
+		// where the arrays came from and go back to; every byte of the pool goes through it
+		Allocator m_Allocator{};
 	};
 
 	template <typename T>
@@ -39,12 +41,15 @@ namespace core
 		static_assert(std::is_trivially_destructible_v<T>);
 		if (capacity > POOL_MAXIMUM_CAPACITY)
 		{
-			return {}; // refused before allocating: a heap may hand out a huge block lazily and the zero fill below would touch all of it
+			// refused before allocating: a heap may hand out a huge block lazily and the zero fill below would touch all of it
+			return {};
 		}
+
 		const u32 slotCount = capacity ? capacity : 1;
 		Pool<T> pool;
 		pool.m_Allocator = allocator;
-		pool.m_Capacity = capacity; // DestroyPool frees by it; an empty result is reset to 0 by the failure paths below
+		// DestroyPool frees by it; an empty result is reset to 0 by the failure paths below
+		pool.m_Capacity = capacity;
 		// Stop at the first failed allocation: allocating the other arrays after one failed would commit memory for nothing
 		// (a 4 TiB pool whose item array failed still committed 16-36 GB on Windows and grew the pagefile).
 		pool.m_Items = AllocateZeroedArray<T>(allocator, slotCount);
@@ -57,6 +62,7 @@ namespace core
 		if (!pool.m_NextFree)
 		{
 			DestroyPool(pool); // frees what was allocated and leaves an empty pool
+
 			return pool;
 		}
 
@@ -64,6 +70,7 @@ namespace core
 		if (!pool.m_InUse)
 		{
 			DestroyPool(pool); // frees what was allocated and leaves an empty pool
+
 			return pool;
 		}
 
@@ -72,19 +79,22 @@ namespace core
 			pool.m_NextFree[i - 1] = pool.m_FreeHead;
 			pool.m_FreeHead = i - 1;
 		}
+
 		return pool;
 	}
 
 	template <typename T>
 	void DestroyPool(Pool<T>& pool)
 	{
-		const u64 slotCount = pool.m_Capacity ? pool.m_Capacity : 1; // creation allocated at least one slot
+		// creation allocated at least one slot
+		const u64 slotCount = pool.m_Capacity ? pool.m_Capacity : 1;
 		if (IsValid(pool.m_Allocator))
 		{
 			FreeArray(pool.m_Allocator, pool.m_Items, slotCount);
 			FreeArray(pool.m_Allocator, pool.m_NextFree, slotCount);
 			FreeArray(pool.m_Allocator, pool.m_InUse, slotCount);
 		}
+
 		pool = Pool<T>{};
 	}
 
@@ -96,11 +106,13 @@ namespace core
 		{
 			return INVALID_POOL_INDEX;
 		}
+
 		const u32 index = pool.m_FreeHead;
 		pool.m_FreeHead = pool.m_NextFree[index];
 		pool.m_InUse[index] = 1;
 		pool.m_Items[index] = T{};
 		++pool.m_Count;
+
 		return index;
 	}
 
@@ -112,10 +124,12 @@ namespace core
 		{
 			return false;
 		}
+
 		pool.m_InUse[index] = 0;
 		pool.m_NextFree[index] = pool.m_FreeHead;
 		pool.m_FreeHead = index;
 		--pool.m_Count;
+
 		return true;
 	}
 
@@ -129,6 +143,7 @@ namespace core
 	T& GetPoolItem(Pool<T>& pool, u32 index)
 	{
 		CORE_ASSERT(IsPoolSlotUsed(pool, index));
+
 		return pool.m_Items[index];
 	}
 
@@ -136,6 +151,7 @@ namespace core
 	const T& GetPoolItem(const Pool<T>& pool, u32 index)
 	{
 		CORE_ASSERT(IsPoolSlotUsed(pool, index));
+
 		return pool.m_Items[index];
 	}
 } // namespace core

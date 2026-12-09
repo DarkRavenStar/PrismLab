@@ -203,8 +203,9 @@ float4 prism_texture(uint slot, float2 uv)
 
 		material::ShaderTarget TargetFor(const Device& device)
 		{
-			return std::strcmp(device.m_Capabilities.m_Driver, "vulkan") == 0 ? material::ShaderTarget::SPIRV
-																			  : material::ShaderTarget::DXIL;
+			return std::strcmp(device.m_Capabilities.m_Driver, "vulkan") == 0
+				? material::ShaderTarget::SPIRV
+				: material::ShaderTarget::DXIL;
 		}
 
 		ShaderHandle MakeShader(
@@ -219,7 +220,8 @@ float4 prism_texture(uint slot, float2 uv)
 		)
 		{
 			// The blob is already for this device's backend (TargetFor), so it goes into both slots; CreateShader picks one.
-			return CreateShader(
+			return CreateShader
+			(
 				device,
 				{ .m_DebugName = name,
 				  .m_Stage = stage,
@@ -248,6 +250,7 @@ float4 prism_texture(uint slot, float2 uv)
 		material::Vec4 SlotValue(const std::vector<f32>& params, size_t slot)
 		{
 			const f32* value = &params[slot * FLOATS_PER_SLOT];
+
 			return { value[0], value[1], value[2], value[3] };
 		}
 
@@ -262,6 +265,7 @@ float4 prism_texture(uint slot, float2 uv)
 			{
 				return;
 			}
+
 			for (size_t slot = 0; slot < places.size(); ++slot)
 			{
 				material::WriteParameter(block, places[slot], SlotValue(params, slot));
@@ -286,8 +290,8 @@ float4 prism_texture(uint slot, float2 uv)
 
 	std::string BuildMaterialHlsl(const material::IR& ir)
 	{
-		return std::string(TEXTURE_DECLARATIONS_HLSL) + material::EmitHlsl(ir, { .m_HasSwatchEntry = false }) +
-			MATERIAL_WRAPPER_HLSL;
+		return std::string(TEXTURE_DECLARATIONS_HLSL) +
+			material::EmitHlsl(ir, { .m_HasSwatchEntry = false }) + MATERIAL_WRAPPER_HLSL;
 	}
 
 	void SubmitMaterial(
@@ -303,9 +307,15 @@ float4 prism_texture(uint slot, float2 uv)
 		core::Array<material::ParameterPlace> parameterPlaces(allocator);
 		if (!material::PlaceParameters(ir, parameterPlaces))
 		{
-			SetMaterialCompileFailure(program.m_Compile, "could not allocate material parameter places");
+			SetMaterialCompileFailure
+			(
+				program.m_Compile,
+				"could not allocate material parameter places"
+			);
+
 			return;
 		}
+
 		SubmitMaterialHlsl
 		(
 			program,
@@ -336,7 +346,8 @@ float4 prism_texture(uint slot, float2 uv)
 		if (core::IsNullHandle(program.m_WhiteTexture))
 		{
 			// Empty texture slots read white; the pixel shaders always have all slots bound.
-			program.m_WhiteTexture = CreateTexture(
+			program.m_WhiteTexture = CreateTexture
+			(
 				device,
 				{
 					.m_DebugName = "MaterialWhite",
@@ -345,22 +356,28 @@ float4 prism_texture(uint slot, float2 uv)
 					.m_Format = TextureFormat::RGBA8,
 				}
 			);
+
 			const u8 white[4] = { 255, 255, 255, 255 };
 			bool isFilled = false;
 			if (!core::IsNullHandle(program.m_WhiteTexture) && BeginFrame(device))
 			{
-				const bool isUploaded = UploadToTexture(device, program.m_WhiteTexture, white, 1, 1);
+				const bool isUploaded =
+					UploadToTexture(device, program.m_WhiteTexture, white, 1, 1);
+
 				isFilled = EndFrame(device, {}, nullptr) && isUploaded;
 			}
 
 			// A texture without its pixel would be sampled as it is: dropped, so that the next submit makes it again.
 			if (!isFilled)
 			{
-				CORE_LOG_ERROR("render: the white texture of the material program could not be made");
+				CORE_LOG_ERROR("render: the white texture of the material program could not be made"
+				);
+
 				DestroyTexture(device, program.m_WhiteTexture);
 				program.m_WhiteTexture = {};
 			}
 		}
+
 		const std::string hlsl = WrapMaterialHlsl(materialHlsl);
 		SubmitMaterialCompile
 		(
@@ -383,17 +400,30 @@ float4 prism_texture(uint slot, float2 uv)
 		{
 			return program.m_Compile.m_State;
 		}
+
 		// Something new to build from: now the blobs are copied.
 		material::ShaderResult results[PART_COUNT];
 		if (!CopyMaterialCompileResults(program.m_Compile, results))
 		{
 			return program.m_Compile.m_State; // changed since the poll: the next one starts over
 		}
+
 		Device& device = *program.m_Device;
 		const bool wantsSurfaceDump = program.m_Compile.m_PartCount > PART_DUMP_VERTEX;
-		MaterialPipelines candidate; // built beside the set in use, which stays until every new object exists
-		candidate.m_LitVertexShader =
-			MakeShader(device, results[PART_LIT_VERTEX].m_Blob, ShaderStage::VERTEX, "MaterialLitVS", "VSLit", 1, 1, 0);
+		// built beside the set in use, which stays until every new object exists
+		MaterialPipelines candidate;
+		candidate.m_LitVertexShader = MakeShader
+		(
+			device,
+			results[PART_LIT_VERTEX].m_Blob,
+			ShaderStage::VERTEX,
+			"MaterialLitVS",
+			"VSLit",
+			1,
+			1,
+			0
+		);
+
 		candidate.m_LitFragmentShader = MakeShader
 		(
 			device,
@@ -405,6 +435,7 @@ float4 prism_texture(uint slot, float2 uv)
 			2,
 			TEXTURE_SLOT_COUNT
 		);
+
 		GraphicsPipelineDesc lit;
 		lit.m_DebugName = "materialLit";
 		lit.m_VertexShader = candidate.m_LitVertexShader;
@@ -419,6 +450,7 @@ float4 prism_texture(uint slot, float2 uv)
 			.m_Format = VertexFormat::FLOAT3,
 			.m_Offset = 0,
 		};
+
 		lit.m_Attributes[1] =
 		{
 			.m_Location = 1,
@@ -426,6 +458,7 @@ float4 prism_texture(uint slot, float2 uv)
 			.m_Format = VertexFormat::FLOAT3,
 			.m_Offset = 12,
 		};
+
 		lit.m_Attributes[2] =
 		{
 			.m_Location = 2,
@@ -433,6 +466,7 @@ float4 prism_texture(uint slot, float2 uv)
 			.m_Format = VertexFormat::FLOAT2,
 			.m_Offset = 24,
 		};
+
 		lit.m_Attributes[3] =
 		{
 			.m_Location = 3,
@@ -440,6 +474,7 @@ float4 prism_texture(uint slot, float2 uv)
 			.m_Format = VertexFormat::UINT1,
 			.m_Offset = 0,
 		};
+
 		lit.m_AttributeCount = 4;
 		candidate.m_LitPipeline = CreateGraphicsPipeline(device, lit);
 		bool ok = !core::IsNullHandle(candidate.m_LitPipeline);
@@ -456,6 +491,7 @@ float4 prism_texture(uint slot, float2 uv)
 				0,
 				0
 			);
+
 			candidate.m_DumpFragmentShader = MakeShader
 			(
 				device,
@@ -467,6 +503,7 @@ float4 prism_texture(uint slot, float2 uv)
 				2,
 				TEXTURE_SLOT_COUNT
 			);
+
 			GraphicsPipelineDesc dump;
 			dump.m_DebugName = "materialDump";
 			dump.m_VertexShader = candidate.m_DumpVertexShader;
@@ -479,6 +516,7 @@ float4 prism_texture(uint slot, float2 uv)
 			candidate.m_DumpPipeline = CreateGraphicsPipeline(device, dump);
 			ok &= !core::IsNullHandle(candidate.m_DumpPipeline);
 		}
+
 		if (ok)
 		{
 			DestroyPipelines(device, program.m_Pipelines);
@@ -488,7 +526,15 @@ float4 prism_texture(uint slot, float2 uv)
 		{
 			DestroyPipelines(device, candidate);
 		}
-		FinishMaterialCompile(program.m_Compile, results, ok, "pipeline creation failed (see the log)");
+
+		FinishMaterialCompile
+		(
+			program.m_Compile,
+			results,
+			ok,
+			"pipeline creation failed (see the log)"
+		);
+
 		return program.m_Compile.m_State;
 	}
 
@@ -498,6 +544,7 @@ float4 prism_texture(uint slot, float2 uv)
 		{
 			material::WaitIdle(*program.m_Compile.m_Service);
 		}
+
 		return PollMaterial(program);
 	}
 
@@ -517,6 +564,7 @@ float4 prism_texture(uint slot, float2 uv)
 		{
 			return program.m_Compile.m_State;
 		}
+
 		if (version != feed.m_Version)
 		{
 			std::vector<material::Vec4> slots(params.size() / FLOATS_PER_SLOT);
@@ -524,6 +572,7 @@ float4 prism_texture(uint slot, float2 uv)
 			{
 				slots[i] = SlotValue(params, i);
 			}
+
 			SubmitMaterialHlsl(program, device, service, key, hlsl, slots, parameterPlaces, false);
 			feed.m_Version = version;
 		}
@@ -535,6 +584,7 @@ float4 prism_texture(uint slot, float2 uv)
 			WriteSlots(compile.m_Parameters, compile.m_ParameterPlaces, params);
 			WriteSlots(compile.m_PendingParameters, compile.m_PendingParameterPlaces, params);
 		}
+
 		return PollMaterial(program);
 	}
 
@@ -558,6 +608,7 @@ float4 prism_texture(uint slot, float2 uv)
 			DestroyPipelines(*program.m_Device, program.m_Pipelines);
 			DestroyTexture(*program.m_Device, program.m_WhiteTexture);
 		}
+
 		program = MaterialProgram{};
 	}
 
@@ -567,12 +618,16 @@ float4 prism_texture(uint slot, float2 uv)
 		{ .m_Pipeline = program.m_Pipelines.m_LitPipeline,
 								   .m_Textures = {},
 								   .m_Parameters = program.m_Compile.m_Parameters.data(),
-								   .m_ParameterBytes =
-									   static_cast<u32>(program.m_Compile.m_Parameters.size() * sizeof(f32)) };
+								   .m_ParameterBytes = static_cast<u32>
+								   (
+									   program.m_Compile.m_Parameters.size() * sizeof(f32)
+								   ) };
+
 		for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
 		{
-			result.m_Textures[slot] =
-				core::IsNullHandle(program.m_Textures[slot]) ? program.m_WhiteTexture : program.m_Textures[slot];
+			result.m_Textures[slot] = core::IsNullHandle(program.m_Textures[slot])
+				? program.m_WhiteTexture
+				: program.m_Textures[slot];
 
 			// No white texture (it could not be made): nothing to bind in an empty slot, so no material pipeline either.
 			if (core::IsNullHandle(result.m_Textures[slot]))
@@ -580,6 +635,7 @@ float4 prism_texture(uint slot, float2 uv)
 				result.m_Pipeline = {};
 			}
 		}
+
 		return result;
 	}
 
@@ -589,7 +645,9 @@ float4 prism_texture(uint slot, float2 uv)
 		const f32 inverse = 1.0f / static_cast<f32>(size);
 		inputs.m_Uv[0] = (static_cast<f32>(x) + 0.5f) * inverse;
 		inputs.m_Uv[1] = (static_cast<f32>(y) + 0.5f) * inverse;
-		const core::Vec3 normal = core::Normalize({ inputs.m_Uv[0] - 0.5f, inputs.m_Uv[1] - 0.5f, 1.0f });
+		const core::Vec3 normal =
+			core::Normalize({ inputs.m_Uv[0] - 0.5f, inputs.m_Uv[1] - 0.5f, 1.0f });
+
 		inputs.m_Normal[0] = normal.x;
 		inputs.m_Normal[1] = normal.y;
 		inputs.m_Normal[2] = normal.z;
@@ -600,6 +658,7 @@ float4 prism_texture(uint slot, float2 uv)
 		inputs.m_View[0] = view.x;
 		inputs.m_View[1] = view.y;
 		inputs.m_View[2] = view.z;
+
 		return inputs;
 	}
 
@@ -607,12 +666,15 @@ float4 prism_texture(uint slot, float2 uv)
 	{
 		PROFILE_ZONE("render::DumpSurface");
 		if (program.m_Device == nullptr || core::IsNullHandle(program.m_Pipelines.m_DumpPipeline) ||
-			core::IsNullHandle(program.m_WhiteTexture) || !program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
+			core::IsNullHandle(program.m_WhiteTexture) ||
+			!program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
 		{
 			return false;
 		}
+
 		Device& device = *program.m_Device;
-		const TextureHandle target = CreateTexture(
+		const TextureHandle target = CreateTexture
+		(
 			device,
 			{
 				.m_DebugName = "SurfaceDump",
@@ -621,11 +683,17 @@ float4 prism_texture(uint slot, float2 uv)
 				.m_Format = TextureFormat::RGBA32F,
 			}
 		);
+
 		if (core::IsNullHandle(target))
 		{
 			return false;
 		}
-		std::vector<f32> channels(static_cast<size_t>(size) * size * SURFACE_DUMP_MODE_COUNT * DUMP_CHANNELS);
+
+		std::vector<f32> channels
+		(
+			static_cast<size_t>(size) * size * SURFACE_DUMP_MODE_COUNT * DUMP_CHANNELS
+		);
+
 		bool ok = true;
 		for (u32 mode = 0; mode < SURFACE_DUMP_MODE_COUNT && ok; ++mode)
 		{
@@ -634,6 +702,7 @@ float4 prism_texture(uint slot, float2 uv)
 			{
 				break;
 			}
+
 			RenderPassDesc passDesc;
 			passDesc.m_DebugName = "SurfaceDump";
 			passDesc.m_ColorCount = 1;
@@ -643,33 +712,40 @@ float4 prism_texture(uint slot, float2 uv)
 				.m_LoadOp = LoadOp::CLEAR,
 				.m_StoreOp = StoreOp::STORE,
 			};
+
 			if (!BeginRenderPass(device, passDesc))
 			{
 				EndFrame(device, {}, nullptr);
 				ok = false;
 				break;
 			}
+
 			BindGraphicsPipeline(device, program.m_Pipelines.m_DumpPipeline);
-			PushFragmentUniforms(
+			PushFragmentUniforms
+			(
 				device,
 				0,
 				program.m_Compile.m_Parameters.data(),
 				static_cast<u32>(program.m_Compile.m_Parameters.size() * sizeof(f32))
 			);
+
 			const f32 constants[4] = { static_cast<f32>(mode), 0.0f, 0.0f, 0.0f };
 			PushFragmentUniforms(device, 1, constants, sizeof constants);
 			TextureHandle textures[TEXTURE_SLOT_COUNT];
 			for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
 			{
-				textures[slot] =
-					core::IsNullHandle(program.m_Textures[slot]) ? program.m_WhiteTexture : program.m_Textures[slot];
+				textures[slot] = core::IsNullHandle(program.m_Textures[slot])
+					? program.m_WhiteTexture
+					: program.m_Textures[slot];
 			}
+
 			BindFragmentTextures(device, 0, textures, TEXTURE_SLOT_COUNT);
 			Draw(device, 3, 1, 0, 0);
 			EndRenderPass(device);
 			std::vector<u8> bytes;
 			ok = EndFrame(device, target, &bytes) &&
 				bytes.size() == channels.size() / SURFACE_DUMP_MODE_COUNT * sizeof(f32);
+
 			if (ok)
 			{
 				const f32* pixels = reinterpret_cast<const f32*>(bytes.data());
@@ -683,11 +759,13 @@ float4 prism_texture(uint slot, float2 uv)
 				}
 			}
 		}
+
 		DestroyTexture(device, target);
 		if (!ok)
 		{
 			return false;
 		}
+
 		out.resize(static_cast<size_t>(size) * size);
 		for (size_t p = 0; p < out.size(); ++p)
 		{
@@ -710,6 +788,7 @@ float4 prism_texture(uint slot, float2 uv)
 			sample.m_Normal[1] = m2[3];
 			sample.m_Normal[2] = m3[0];
 		}
+
 		return true;
 	}
 } // namespace render

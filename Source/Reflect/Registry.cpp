@@ -23,6 +23,7 @@ namespace reflect
 			type.m_Type = kind;
 			type.m_Size = size;
 			type.m_AlignmentBytes = align;
+
 			return type;
 		}
 
@@ -40,21 +41,23 @@ namespace reflect
 			MakeBuiltinType("u64", TypeCode::U64, 8, alignof(u64)),
 			MakeBuiltinType("f32", TypeCode::F32, 4, 4),
 			MakeBuiltinType("f64", TypeCode::F64, 8, alignof(f64)),
-			MakeBuiltinType("std::string", TypeCode::STRING, sizeof(std::string), alignof(std::string)),
+			MakeBuiltinType
+			(
+				"std::string",
+				TypeCode::STRING,
+				sizeof(std::string),
+				alignof(std::string)
+			),
 		};
 
 		const char* IntegerTypeName(bool isSigned, size_t size)
 		{
 			switch (size)
 			{
-			case 1:
-				return isSigned ? "i8" : "u8";
-			case 2:
-				return isSigned ? "i16" : "u16";
-			case 4:
-				return isSigned ? "i32" : "u32";
-			default:
-				return isSigned ? "i64" : "u64";
+			case 1: return isSigned ? "i8" : "u8";
+			case 2: return isSigned ? "i16" : "u16";
+			case 4: return isSigned ? "i32" : "u32";
+			default: return isSigned ? "i64" : "u64";
 			}
 		}
 
@@ -64,6 +67,7 @@ namespace reflect
 			{
 				registry.m_TypesById[builtin.m_Id] = &builtin;
 			}
+
 			// Spellings a header may use for the builtins (generated fields resolve these names).
 			struct Alias
 			{
@@ -103,6 +107,7 @@ namespace reflect
 				{ "long long", IntegerTypeName(true, sizeof(long long)) },
 				{ "unsigned long long", IntegerTypeName(false, sizeof(unsigned long long)) },
 			};
+
 			for (const Alias& alias : aliases)
 			{
 				registry.m_BuiltinIdsByAlias[alias.m_Name] = TypeIdFromName(alias.m_BuiltinName);
@@ -119,6 +124,7 @@ namespace reflect
 			{
 				return FindType(registry, spelledName.substr(2));
 			}
+
 			// Like C++ lookup: the owner's namespace first, then each enclosing one, then the global namespace.
 			std::string_view scope = owner.m_Namespace ? owner.m_Namespace : "";
 			std::string candidate;
@@ -129,26 +135,36 @@ namespace reflect
 				{
 					candidate += "::";
 				}
+
 				candidate += spelledName;
 				if (const TypeInfo* t = FindType(registry, candidate))
 				{
 					return t;
 				}
+
 				if (scope.empty())
 				{
 					return nullptr;
 				}
+
 				const size_t separatorIndex = scope.rfind("::");
-				scope = separatorIndex == std::string_view::npos ? std::string_view() : scope.substr(0, separatorIndex);
+				scope = separatorIndex == std::string_view::npos ? std::string_view()
+																 : scope.substr(0, separatorIndex);
 			}
 		}
 
-		void AppendError(std::string* errors, const TypeInfo& owner, const FieldInfo& field, const std::string& message)
+		void AppendError(
+			std::string* errors,
+			const TypeInfo& owner,
+			const FieldInfo& field,
+			const std::string& message
+		)
 		{
 			if (!errors)
 			{
 				return;
 			}
+
 			*errors += owner.m_Name;
 			*errors += "::";
 			*errors += field.m_Name;
@@ -162,6 +178,7 @@ namespace reflect
 	{
 		Registry registry;
 		AddBuiltins(registry);
+
 		return registry;
 	}
 
@@ -174,9 +191,11 @@ namespace reflect
 			{
 				if (registeredType == found->second)
 				{
-					registeredType = type; // hot reload: the new module's tables replace the old ones
+					// hot reload: the new module's tables replace the old ones
+					registeredType = type;
 				}
 			}
+
 			found->second = type;
 		}
 		else
@@ -184,6 +203,7 @@ namespace reflect
 			registry.m_TypesById.emplace(type->m_Id, type);
 			registry.m_Types.push_back(type);
 		}
+
 		registry.m_IsFinalized = false;
 	}
 
@@ -201,6 +221,7 @@ namespace reflect
 					wasReplaced = true;
 				}
 			}
+
 			if (!wasReplaced)
 			{
 				registry.m_Records.push_back(&records[i]);
@@ -208,16 +229,24 @@ namespace reflect
 		}
 	}
 
-	void AddTypedRecords(Registry& registry, const char* kind, const void* rows, u32 count, u32 rowSize)
+	void AddTypedRecords(
+		Registry& registry,
+		const char* kind,
+		const void* rows,
+		u32 count,
+		u32 rowSize
+	)
 	{
 		for (TypedRecords& table : registry.m_TypedRecords)
 		{
 			if (table.m_Rows == rows)
 			{
 				table = { kind, rows, count, rowSize };
+
 				return;
 			}
 		}
+
 		registry.m_TypedRecords.push_back({ kind, rows, count, rowSize });
 	}
 
@@ -232,11 +261,13 @@ namespace reflect
 				const TypeInfo* resolved = field.m_TypeId != 0
 					? FindTypeById(registry, field.m_TypeId)
 					: ResolveTypeBySpelledName(registry, *type, field.m_TypeName);
+
 				field.m_Type = resolved;
 				if (!resolved)
 				{
 					isValid = false;
-					AppendError(
+					AppendError
+					(
 						errors,
 						*type,
 						field,
@@ -244,19 +275,24 @@ namespace reflect
 							"' is not reflected (tag it META_STRUCT/META_ENUM, or name the real type of an alias with "
 							"META_PROPERTY(type = ...))"
 					);
+
 					continue;
 				}
+
 				if (resolved->m_Size != field.m_ElementSize)
 				{
 					isValid = false;
-					AppendError(
+					AppendError
+					(
 						errors,
 						*type,
 						field,
-						"size " + std::to_string(field.m_ElementSize) + " does not match type '" + resolved->m_Name +
-							"' of size " + std::to_string(resolved->m_Size) + " (spelled '" + field.m_TypeName + "')"
+						"size " + std::to_string(field.m_ElementSize) + " does not match type '" +
+							resolved->m_Name + "' of size " + std::to_string(resolved->m_Size) +
+							" (spelled '" + field.m_TypeName + "')"
 					);
 				}
+
 				if (field.m_Container == ContainerType::VECTOR && !field.m_VectorOperations)
 				{
 					isValid = false;
@@ -264,7 +300,9 @@ namespace reflect
 				}
 			}
 		}
+
 		registry.m_IsFinalized = isValid;
+
 		return isValid;
 	}
 
@@ -276,6 +314,7 @@ namespace reflect
 			const FieldInfo& field = type.m_Fields[i];
 			hash = core::LayoutHashField(hash, field.m_Name, field.m_TypeName, field.m_Offset);
 		}
+
 		return hash;
 	}
 
@@ -288,13 +327,17 @@ namespace reflect
 				return t;
 			}
 		}
+
 		auto alias = registry.m_BuiltinIdsByAlias.find(std::string(qualifiedName));
-		return alias != registry.m_BuiltinIdsByAlias.end() ? FindTypeById(registry, alias->second) : nullptr;
+
+		return alias != registry.m_BuiltinIdsByAlias.end() ? FindTypeById(registry, alias->second)
+														   : nullptr;
 	}
 
 	const TypeInfo* FindTypeById(const Registry& registry, u64 id)
 	{
 		auto found = registry.m_TypesById.find(id);
+
 		return found != registry.m_TypesById.end() ? found->second : nullptr;
 	}
 
@@ -309,6 +352,7 @@ namespace reflect
 				return &field;
 			}
 		}
+
 		return nullptr;
 	}
 
@@ -321,6 +365,7 @@ namespace reflect
 				return &type.m_EnumValues[i];
 			}
 		}
+
 		return nullptr;
 	}
 
@@ -333,6 +378,7 @@ namespace reflect
 				return &type.m_EnumValues[i];
 			}
 		}
+
 		return nullptr;
 	}
 
@@ -346,15 +392,19 @@ namespace reflect
 			{
 				return false;
 			}
+
 			for (size_t i = 0; i < a.size(); ++i)
 			{
-				const char x = (a[i] >= 'A' && a[i] <= 'Z') ? static_cast<char>(a[i] - 'A' + 'a') : a[i];
-				const char y = (b[i] >= 'A' && b[i] <= 'Z') ? static_cast<char>(b[i] - 'A' + 'a') : b[i];
+				const char x =
+					(a[i] >= 'A' && a[i] <= 'Z') ? static_cast<char>(a[i] - 'A' + 'a') : a[i];
+				const char y =
+					(b[i] >= 'A' && b[i] <= 'Z') ? static_cast<char>(b[i] - 'A' + 'a') : b[i];
 				if (x != y)
 				{
 					return false;
 				}
 			}
+
 			return true;
 		}
 	} // namespace
@@ -368,6 +418,7 @@ namespace reflect
 				return &attributes[i];
 			}
 		}
+
 		return nullptr;
 	}
 
@@ -381,10 +432,15 @@ namespace reflect
 				matchingRecords.push_back(r);
 			}
 		}
+
 		return matchingRecords;
 	}
 
-	std::vector<TypedRecords> FindTypedTables(const Registry& registry, std::string_view kind, u32 rowSize)
+	std::vector<TypedRecords> FindTypedTables(
+		const Registry& registry,
+		std::string_view kind,
+		u32 rowSize
+	)
 	{
 		std::vector<TypedRecords> tables;
 		for (const TypedRecords& table : registry.m_TypedRecords)
@@ -394,6 +450,7 @@ namespace reflect
 				tables.push_back(table);
 			}
 		}
+
 		return tables;
 	}
 
@@ -406,6 +463,7 @@ namespace reflect
 				return &record.m_Entries[i];
 			}
 		}
+
 		return nullptr;
 	}
 
@@ -417,24 +475,31 @@ namespace reflect
 		{
 			u8 bits;
 			std::memcpy(&bits, value, 1);
-			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i8>(bits)) : static_cast<i64>(bits);
+
+			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i8>(bits))
+									   : static_cast<i64>(bits);
 		}
 		case 2:
 		{
 			u16 bits;
 			std::memcpy(&bits, value, 2);
-			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i16>(bits)) : static_cast<i64>(bits);
+
+			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i16>(bits))
+									   : static_cast<i64>(bits);
 		}
 		case 4:
 		{
 			u32 bits;
 			std::memcpy(&bits, value, 4);
-			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i32>(bits)) : static_cast<i64>(bits);
+
+			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i32>(bits))
+									   : static_cast<i64>(bits);
 		}
 		default:
 		{
 			i64 bits;
 			std::memcpy(&bits, value, 8);
+
 			return bits;
 		}
 		}
@@ -455,7 +520,9 @@ namespace reflect
 
 		const u32 bits = type.m_Size * 8;
 		const i64 minimum = type.m_IsEnumSigned ? -(i64{ 1 } << (bits - 1)) : 0;
-		const i64 maximum = type.m_IsEnumSigned ? (i64{ 1 } << (bits - 1)) - 1 : (i64{ 1 } << bits) - 1;
+		const i64 maximum =
+			type.m_IsEnumSigned ? (i64{ 1 } << (bits - 1)) - 1 : (i64{ 1 } << bits) - 1;
+
 		return number >= minimum && number <= maximum;
 	}
 

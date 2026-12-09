@@ -29,8 +29,14 @@ TEST_CASE("GraphPoolGrowKeepsHandles")
 	{
 		REQUIRE(!core::IsNullHandle(graph::AllocateHandleWithGrowth(pool, PoolItem{ 100 + i })));
 	}
+
 	CHECK((pool.m_Slots.m_Capacity >= 41 && pool.m_Slots.m_Count == 41));
-	CHECK((core::FindHandlePoolItem(pool, b)->value == 2 && core::FindHandlePoolItem(pool, a) == nullptr));
+	CHECK
+	(
+		(core::FindHandlePoolItem(pool, b)->value == 2 &&
+		 core::FindHandlePoolItem(pool, a) == nullptr)
+	);
+
 	core::DestroyHandlePool(pool);
 }
 
@@ -87,6 +93,7 @@ TEST_CASE("GraphBenchCountListRefusesBadTextAndZero")
 		"4294967296",
 		"12 ",
 	};
+
 	for (const char* text : refused)
 	{
 		INFO(text);

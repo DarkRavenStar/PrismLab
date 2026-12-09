@@ -24,6 +24,7 @@ TEST_CASE("PendingSlotsStayAscendingWithEachSlotOnce")
 	{
 		AddPendingSlot(slots, slot);
 	}
+
 	const std::vector<u32> afterAdding = { 0, 1, 5, 7 };
 	CHECK(slots == afterAdding);
 
@@ -45,12 +46,14 @@ TEST_CASE("PendingSlotsDoNotGrowWhenSlotsAreReused")
 		AddPendingSlot(slots, i % TABLE_SIZE);
 		RemovePendingSlot(slots, i % TABLE_SIZE);
 	}
+
 	CHECK(slots.empty());
 
 	for (u32 i = 0; i < REUSE_COUNT; ++i)
 	{
 		AddPendingSlot(slots, TABLE_SIZE - 1 - i % TABLE_SIZE);
 	}
+
 	CHECK(slots.size() == TABLE_SIZE);
 	CHECK(slots.data() == storage);
 }

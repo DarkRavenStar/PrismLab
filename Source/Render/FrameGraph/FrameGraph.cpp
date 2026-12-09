@@ -27,15 +27,20 @@ namespace
 
 	u64 HashName(const char* name, u64 hash)
 	{
-		return core::HashBytes64(name, std::strlen(name) + 1, hash); // the terminator keeps two names apart
+		// the terminator keeps two names apart
+		return core::HashBytes64(name, std::strlen(name) + 1, hash);
 	}
 
 	// Rows that are one index each (texture and buffer handles, pass indices), with their count.
 	template <typename Row>
 	u64 HashIndexRows(std::span<const Row> rows, u64 hash)
 	{
-		static_assert(sizeof(Row) == sizeof(u32), "a row with more members needs a hash of its own");
+		static_assert(
+			sizeof(Row) == sizeof(u32),
+			"a row with more members needs a hash of its own"
+		);
 		const u64 count[] = { rows.size() };
+
 		return core::HashBytes64(rows.data(), rows.size_bytes(), HashNumbers(count, hash));
 	}
 } // namespace
@@ -55,7 +60,7 @@ namespace render
 		plan.m_IsPlaced.assign(slotCount, 0);
 		plan.m_TotalBytes = 0;
 		plan.m_UnaliasedBytes = 0;
-    // Lifetime of a slot: the union of the compiled-pass ranges of the textures assigned to it this frame.
+		// Lifetime of a slot: the union of the compiled-pass ranges of the textures assigned to it this frame.
 		std::vector<i32>& first = scratch.m_FirstCompiledPass;
 		std::vector<i32>& last = scratch.m_LastCompiledPass;
 		first.assign(slotCount, -1);
@@ -67,11 +72,14 @@ namespace render
 			{
 				continue;
 			}
+
 			const size_t slot = static_cast<size_t>(record.m_PoolSlot);
-			first[slot] =
-				first[slot] < 0 ? record.m_FirstCompiledPass : std::min(first[slot], record.m_FirstCompiledPass);
+			first[slot] = first[slot] < 0 ? record.m_FirstCompiledPass
+										  : std::min(first[slot], record.m_FirstCompiledPass);
+
 			last[slot] = std::max(last[slot], record.m_LastCompiledPass);
 		}
+
 		std::vector<u32>& order = scratch.m_Order;
 		order.clear();
 		for (u32 slot = 0; slot < slotCount; ++slot)
@@ -81,7 +89,9 @@ namespace render
 				order.push_back(slot);
 			}
 		}
-		std::sort(
+
+		std::sort
+		(
 			order.begin(),
 			order.end(),
 			[&](u32 a, u32 b)
@@ -89,22 +99,27 @@ namespace render
 				return slotBytes[a] != slotBytes[b] ? slotBytes[a] > slotBytes[b] : a < b;
 			}
 		);
+
 		std::vector<u32>& placed = scratch.m_Placed;
 		std::vector<u64>& candidates = scratch.m_Candidates;
 		placed.clear();
 		for (const u32 slot : order)
 		{
-			const u64 alignment = std::max<u64>(1, slot < slotAlignments.size() ? slotAlignments[slot] : 1);
-        // Candidate offsets: 0 and the end of every placed slot that is alive at the same time.
+			const u64 alignment =
+				std::max<u64>(1, slot < slotAlignments.size() ? slotAlignments[slot] : 1);
+
+			// Candidate offsets: 0 and the end of every placed slot that is alive at the same time.
 			candidates.assign(1, 0);
 			for (const u32 other : placed)
 			{
-				const bool overlapsInTime = first[slot] <= last[other] && first[other] <= last[slot];
+				const bool overlapsInTime =
+					first[slot] <= last[other] && first[other] <= last[slot];
 				if (overlapsInTime)
 				{
 					candidates.push_back(plan.m_Offsets[other] + slotBytes[other]);
 				}
 			}
+
 			std::sort(candidates.begin(), candidates.end());
 			for (u64 candidate : candidates)
 			{
@@ -112,17 +127,21 @@ namespace render
 				bool fits = true;
 				for (const u32 other : placed)
 				{
-					const bool overlapsInTime = first[slot] <= last[other] && first[other] <= last[slot];
-					const bool overlapsInMemory = offset < plan.m_Offsets[other] + slotBytes[other] &&
+					const bool overlapsInTime =
+						first[slot] <= last[other] && first[other] <= last[slot];
+					const bool overlapsInMemory =
+						offset < plan.m_Offsets[other] + slotBytes[other] &&
 						plan.m_Offsets[other] < offset + slotBytes[slot];
 					fits = fits && !(overlapsInTime && overlapsInMemory);
 				}
+
 				if (fits)
 				{
 					plan.m_Offsets[slot] = offset;
 					break;
 				}
 			}
+
 			plan.m_IsPlaced[slot] = 1;
 			plan.m_TotalBytes = std::max(plan.m_TotalBytes, plan.m_Offsets[slot] + slotBytes[slot]);
 			plan.m_UnaliasedBytes += slotBytes[slot];
@@ -134,13 +153,11 @@ namespace render
 	{
 		switch (op)
 		{
-		case LoadOp::LOAD:
-			return "LOAD";
-		case LoadOp::CLEAR:
-			return "CLEAR";
-		case LoadOp::DONT_CARE:
-			return "DONT_CARE";
+		case LoadOp::LOAD: return "LOAD";
+		case LoadOp::CLEAR: return "CLEAR";
+		case LoadOp::DONT_CARE: return "DONT_CARE";
 		}
+
 		return "?";
 	}
 
@@ -153,15 +170,12 @@ namespace render
 	{
 		switch (kind)
 		{
-		case FrameGraphPassType::RENDER:
-			return "render pass";
-		case FrameGraphPassType::COPY:
-			return "copy";
-		case FrameGraphPassType::COMPUTE:
-			return "compute";
-		case FrameGraphPassType::TRANSFER:
-			return "transfer";
+		case FrameGraphPassType::RENDER: return "render pass";
+		case FrameGraphPassType::COPY: return "copy";
+		case FrameGraphPassType::COMPUTE: return "compute";
+		case FrameGraphPassType::TRANSFER: return "transfer";
 		}
+
 		return "?";
 	}
 
@@ -169,17 +183,15 @@ namespace render
 	{
 		switch (hazard)
 		{
-		case FrameGraphHazard::READ_AFTER_WRITE:
-			return "RAW";
-		case FrameGraphHazard::WRITE_AFTER_READ:
-			return "WAR";
-		case FrameGraphHazard::WRITE_AFTER_WRITE:
-			return "WAW";
+		case FrameGraphHazard::READ_AFTER_WRITE: return "RAW";
+		case FrameGraphHazard::WRITE_AFTER_READ: return "WAR";
+		case FrameGraphHazard::WRITE_AFTER_WRITE: return "WAW";
 		}
+
 		return "?";
 	}
 
-// ------------------------------------------------------------------------------------------------ the usage table
+	// ------------------------------------------------------------------------------------------------ the usage table
 	// One row per FrameGraphUsage, in enum order: the stages that touch the resource, how, and the texture layout it must be in.
 	// This is the only place a use turns into synchronization; the planned transitions (compile step 8) and every backend read it.
 	// Usage to layout and access is kept as one table, not a switch, so every row can be read and tested at once.
@@ -365,6 +377,7 @@ namespace render
 					return false;
 				}
 			}
+
 			return true;
 		}
 		static_assert(IsUsageTableInEnumOrder(), "usage table rows are in FrameGraphUsage order");
@@ -373,12 +386,14 @@ namespace render
 	ResourceState GetUsageState(FrameGraphUsage usage)
 	{
 		const u32 index = static_cast<u32>(usage);
+
 		return index < FRAME_GRAPH_USAGE_COUNT ? USAGE_TABLE[index].m_State : ResourceState{};
 	}
 
 	const char* UsageName(FrameGraphUsage usage)
 	{
 		const u32 index = static_cast<u32>(usage);
+
 		return index < FRAME_GRAPH_USAGE_COUNT ? USAGE_TABLE[index].m_Name : "?";
 	}
 
@@ -386,23 +401,16 @@ namespace render
 	{
 		switch (layout)
 		{
-		case TextureLayout::UNDEFINED:
-			return "undefined";
-		case TextureLayout::EXTERNAL:
-			return "external";
-		case TextureLayout::COLOR_ATTACHMENT:
-			return "colour attachment";
-		case TextureLayout::DEPTH_ATTACHMENT:
-			return "depth attachment";
-		case TextureLayout::SHADER_READ:
-			return "shader read";
-		case TextureLayout::STORAGE:
-			return "storage";
-		case TextureLayout::TRANSFER_SOURCE:
-			return "transfer source";
-		case TextureLayout::TRANSFER_DESTINATION:
-			return "transfer destination";
+		case TextureLayout::UNDEFINED: return "undefined";
+		case TextureLayout::EXTERNAL: return "external";
+		case TextureLayout::COLOR_ATTACHMENT: return "colour attachment";
+		case TextureLayout::DEPTH_ATTACHMENT: return "depth attachment";
+		case TextureLayout::SHADER_READ: return "shader read";
+		case TextureLayout::STORAGE: return "storage";
+		case TextureLayout::TRANSFER_SOURCE: return "transfer source";
+		case TextureLayout::TRANSFER_DESTINATION: return "transfer destination";
 		}
+
 		return "?";
 	}
 
@@ -422,6 +430,7 @@ namespace render
 			this->~FrameGraphStorage();
 			new (this) FrameGraphStorage(std::move(other));
 		}
+
 		return *this;
 	}
 
@@ -431,11 +440,17 @@ namespace render
 		{
 			destructor.m_Destroy(destructor.m_Object);
 		}
+
 		m_Destructors.clear();
 		core::DestroyArena(m_Arena);
 	}
 
-	void* AllocateFrameGraphStorage(FrameGraph& graph, u64 size, u64 alignment, void (*destroy)(void* object))
+	void* AllocateFrameGraphStorage(
+		FrameGraph& graph,
+		u64 size,
+		u64 alignment,
+		void (*destroy)(void* object)
+	)
 	{
 		FrameGraphStorage& storage = graph.m_Storage;
 		if (storage.m_Arena.m_Base == nullptr)
@@ -446,11 +461,13 @@ namespace render
 				return nullptr;
 			}
 		}
+
 		void* memory = core::AllocateFromArena(storage.m_Arena, size, alignment);
 		if (memory != nullptr && destroy != nullptr)
 		{
 			storage.m_Destructors.push_back({ .m_Destroy = destroy, .m_Object = memory });
 		}
+
 		return memory;
 	}
 
@@ -484,6 +501,7 @@ namespace render
 		{
 			destructor.m_Destroy(destructor.m_Object);
 		}
+
 		storage.m_Destructors.clear();
 		core::ResetArena(storage.m_Arena);
 	}
@@ -497,13 +515,18 @@ namespace render
 			{
 				return "";
 			}
+
 			const u64 length = std::strlen(name);
-			char* copy = static_cast<char*>(AllocateFrameGraphStorage(graph, length + 1, 1, nullptr));
+			char* copy =
+				static_cast<char*>(AllocateFrameGraphStorage(graph, length + 1, 1, nullptr));
+
 			if (copy == nullptr)
 			{
 				return "";
 			}
+
 			std::memcpy(copy, name, length + 1);
+
 			return copy;
 		}
 
@@ -522,6 +545,7 @@ namespace render
 			record.m_HasContent = hasContent;
 			record.m_ExternalHandle = userData;
 			graph.m_Textures.push_back(record);
+
 			return { static_cast<u32>(graph.m_Textures.size() - 1) };
 		}
 
@@ -539,6 +563,7 @@ namespace render
 			if (builder.m_PassIndex + 1 != builder.m_Graph->m_Passes.size())
 			{
 				builder.m_Graph->m_Passes[builder.m_PassIndex].m_HasLateDeclaration = true;
+
 				return;
 			}
 
@@ -546,6 +571,7 @@ namespace render
 			{
 				range.m_First = static_cast<u32>(rows.size());
 			}
+
 			CORE_ASSERT(range.m_First + range.m_Count == rows.size());
 			rows.push_back(row);
 			++range.m_Count;
@@ -559,6 +585,7 @@ namespace render
 			{
 				range.m_First = static_cast<u32>(rows.size());
 			}
+
 			CORE_ASSERT(range.m_First + range.m_Count == rows.size());
 			rows.push_back(row);
 			++range.m_Count;
@@ -575,7 +602,12 @@ namespace render
 		}
 	} // namespace
 
-	FrameGraphTexture ImportTexture(FrameGraph& graph, const FrameGraphTextureDesc& desc, bool hasContent, u64 userData)
+	FrameGraphTexture ImportTexture(
+		FrameGraph& graph,
+		const FrameGraphTextureDesc& desc,
+		bool hasContent,
+		u64 userData
+	)
 	{
 		return AddTexture(graph, desc, true, hasContent, userData);
 	}
@@ -593,6 +625,7 @@ namespace render
 		record.m_HasContent = hasContent;
 		record.m_ExternalHandle = externalHandle;
 		graph.m_Buffers.push_back(record);
+
 		return { static_cast<u32>(graph.m_Buffers.size() - 1) };
 	}
 
@@ -606,17 +639,26 @@ namespace render
 		FrameGraphPassRecord pass;
 		pass.m_Name = CopyName(graph, name);
 		graph.m_Passes.push_back(pass);
+
 		return { .m_Graph = &graph, .m_PassIndex = static_cast<u32>(graph.m_Passes.size() - 1) };
 	}
 
-	void SetPassExecute(FrameGraphPassBuilder& builder, FrameGraphExecuteFunction execute, void* userData)
+	void SetPassExecute(
+		FrameGraphPassBuilder& builder,
+		FrameGraphExecuteFunction execute,
+		void* userData
+	)
 	{
 		FrameGraphPassRecord& pass = BuilderPass(builder);
 		pass.m_Execute = execute;
 		pass.m_ExecuteData = userData;
 	}
 
-	void SetPassPrepare(FrameGraphPassBuilder& builder, FrameGraphPrepareFunction prepare, void* userData)
+	void SetPassPrepare(
+		FrameGraphPassBuilder& builder,
+		FrameGraphPrepareFunction prepare,
+		void* userData
+	)
 	{
 		FrameGraphPassRecord& pass = BuilderPass(builder);
 		pass.m_Prepare = prepare;
@@ -630,26 +672,31 @@ namespace render
 		{
 			return 0;
 		}
+
 		u32 preparedCount = 0;
 		jobs::Counter counter;
 		// The compiled passes hold exactly the passes that survived culling, so a culled pass is never looked at.
 		for (const FrameGraphCompiledPass& group : graph.m_CompiledPasses)
 		{
-			for (const u32 passIndex : GetRows(graph.m_CompiledDeclaredPasses, group.m_DeclaredPasses))
+			for (const u32 passIndex :
+				 GetRows(graph.m_CompiledDeclaredPasses, group.m_DeclaredPasses))
 			{
 				const FrameGraphPassRecord* pass = &graph.m_Passes[passIndex];
 				if (pass->m_Prepare == nullptr)
 				{
 					continue;
 				}
+
 				++preparedCount;
 				if (context.m_Jobs == nullptr)
 				{
 					pass->m_Prepare(pass->m_PrepareData);
 					continue;
 				}
+
 				// The job name is a literal: the profiler keeps the pointer, and pass names die with the frame's graph.
-				jobs::Submit(
+				jobs::Submit
+				(
 					*context.m_Jobs,
 					"render::FrameGraphPrepare",
 					&counter,
@@ -660,17 +707,29 @@ namespace render
 				);
 			}
 		}
+
 		if (context.m_Jobs != nullptr)
 		{
 			jobs::Wait(*context.m_Jobs, counter);
 		}
+
 		return preparedCount;
 	}
 
-	FrameGraphTexture CreateTransientTexture(FrameGraphPassBuilder& builder, const FrameGraphTextureDesc& desc)
+	FrameGraphTexture CreateTransientTexture(
+		FrameGraphPassBuilder& builder,
+		const FrameGraphTextureDesc& desc
+	)
 	{
 		const FrameGraphTexture texture = AddTexture(*builder.m_Graph, desc, false, false, 0);
-		AppendPassRow(builder, builder.m_Graph->m_PassCreatedTextures, BuilderPass(builder).m_CreatedTextures, texture);
+		AppendPassRow
+		(
+			builder,
+			builder.m_Graph->m_PassCreatedTextures,
+			BuilderPass(builder).m_CreatedTextures,
+			texture
+		);
+
 		return texture;
 	}
 
@@ -681,7 +740,8 @@ namespace render
 	)
 	{
 		const FrameGraphAttachment attachment = { .m_Texture = texture, .m_Desc = desc };
-		AppendPassRow(
+		AppendPassRow
+		(
 			builder,
 			builder.m_Graph->m_PassColorAttachments,
 			BuilderPass(builder).m_ColorAttachments,
@@ -700,7 +760,13 @@ namespace render
 
 	void SampleTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture)
 	{
-		AppendPassRow(builder, builder.m_Graph->m_PassSampledTextures, BuilderPass(builder).m_SampledTextures, texture);
+		AppendPassRow
+		(
+			builder,
+			builder.m_Graph->m_PassSampledTextures,
+			BuilderPass(builder).m_SampledTextures,
+			texture
+		);
 	}
 
 	void ReadbackTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture)
@@ -708,7 +774,8 @@ namespace render
 		FrameGraphPassRecord& pass = builder.m_Graph->m_Passes[builder.m_PassIndex];
 		pass.m_Type = FrameGraphPassType::COPY;
 		pass.m_ReadbackSource = texture;
-		pass.m_HasSideEffect = true; // the CPU wants the pixels: the pass and its producers are never culled
+		// the CPU wants the pixels: the pass and its producers are never culled
+		pass.m_HasSideEffect = true;
 	}
 
 	void MarkSideEffect(FrameGraphPassBuilder& builder)
@@ -723,17 +790,30 @@ namespace render
 
 	void ReadBuffer(FrameGraphPassBuilder& builder, FrameGraphBuffer buffer)
 	{
-		AppendPassRow(builder, builder.m_Graph->m_PassReadBuffers, BuilderPass(builder).m_ReadBuffers, buffer);
+		AppendPassRow
+		(
+			builder,
+			builder.m_Graph->m_PassReadBuffers,
+			BuilderPass(builder).m_ReadBuffers,
+			buffer
+		);
 	}
 
 	void WriteBuffer(FrameGraphPassBuilder& builder, FrameGraphBuffer buffer)
 	{
-		AppendPassRow(builder, builder.m_Graph->m_PassWriteBuffers, BuilderPass(builder).m_WriteBuffers, buffer);
+		AppendPassRow
+		(
+			builder,
+			builder.m_Graph->m_PassWriteBuffers,
+			BuilderPass(builder).m_WriteBuffers,
+			buffer
+		);
 	}
 
 	void ReadStorageTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture)
 	{
-		AppendPassRow(
+		AppendPassRow
+		(
 			builder,
 			builder.m_Graph->m_PassStorageReadTextures,
 			BuilderPass(builder).m_StorageReadTextures,
@@ -743,7 +823,8 @@ namespace render
 
 	void WriteStorageTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture)
 	{
-		AppendPassRow(
+		AppendPassRow
+		(
 			builder,
 			builder.m_Graph->m_PassStorageWriteTextures,
 			BuilderPass(builder).m_StorageWriteTextures,
@@ -770,25 +851,33 @@ namespace render
 		)
 		{
 			core::Clear(out);
-			for (const FrameGraphTexture t : GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures))
+			for (const FrameGraphTexture t :
+				 GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures))
 			{
 				AddCollectedTexture(out, t);
 			}
-			for (const FrameGraphTexture t : GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures))
+
+			for (const FrameGraphTexture t :
+				 GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures))
 			{
 				AddCollectedTexture(out, t);
 			}
-			for (const FrameGraphAttachment& c : GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
+
+			for (const FrameGraphAttachment& c :
+				 GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
 			{
 				if (c.m_Desc.m_KeepsContents)
 				{
 					AddCollectedTexture(out, c.m_Texture);
 				}
 			}
-			if (IsValid(pass.m_DepthAttachment.m_Texture) && pass.m_DepthAttachment.m_Desc.m_KeepsContents)
+
+			if (IsValid(pass.m_DepthAttachment.m_Texture) &&
+				pass.m_DepthAttachment.m_Desc.m_KeepsContents)
 			{
 				AddCollectedTexture(out, pass.m_DepthAttachment.m_Texture);
 			}
+
 			if (IsValid(pass.m_ReadbackSource))
 			{
 				AddCollectedTexture(out, pass.m_ReadbackSource);
@@ -803,15 +892,19 @@ namespace render
 		)
 		{
 			core::Clear(out);
-			for (const FrameGraphAttachment& c : GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
+			for (const FrameGraphAttachment& c :
+				 GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
 			{
 				AddCollectedTexture(out, c.m_Texture);
 			}
+
 			if (IsValid(pass.m_DepthAttachment.m_Texture))
 			{
 				AddCollectedTexture(out, pass.m_DepthAttachment.m_Texture);
 			}
-			for (const FrameGraphTexture t : GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures))
+
+			for (const FrameGraphTexture t :
+				 GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures))
 			{
 				AddCollectedTexture(out, t);
 			}
@@ -832,6 +925,7 @@ namespace render
 			{
 				writers.m_FirstWriter = pass;
 			}
+
 			writers.m_LastWriter = pass;
 		}
 
@@ -849,6 +943,7 @@ namespace render
 					return true;
 				}
 			}
+
 			return false;
 		}
 
@@ -883,7 +978,10 @@ namespace render
 		}
 
 		// A total order over size and format (names do not take part), for the binary search of the free slot groups.
-		bool IsOrderedBeforeBySizeAndFormat(const FrameGraphTextureDesc& a, const FrameGraphTextureDesc& b)
+		bool IsOrderedBeforeBySizeAndFormat(
+			const FrameGraphTextureDesc& a,
+			const FrameGraphTextureDesc& b
+		)
 		{
 			if (a.m_Width != b.m_Width)
 			{
@@ -949,7 +1047,8 @@ namespace render
 		// The group of `desc`'s size and format, or the group count when no transient has them.
 		u32 FindFreeSlotGroup(const FreeSlotLists& lists, const FrameGraphTextureDesc& desc)
 		{
-			const FreeSlotGroup* found = std::lower_bound(
+			const FreeSlotGroup* found = std::lower_bound
+			(
 				lists.m_Groups.begin(),
 				lists.m_Groups.end(),
 				desc,
@@ -958,10 +1057,12 @@ namespace render
 					return IsOrderedBeforeBySizeAndFormat(group.m_Desc, wanted);
 				}
 			);
+
 			if (found == lists.m_Groups.end() || !HaveSameSizeAndFormat(found->m_Desc, desc))
 			{
 				return static_cast<u32>(lists.m_Groups.m_Count);
 			}
+
 			return static_cast<u32>(found - lists.m_Groups.begin());
 		}
 
@@ -980,14 +1081,18 @@ namespace render
 			{
 				return false;
 			}
+
 			for (const u32 transient : transients)
 			{
-				core::PushReserved(
+				core::PushReserved
+				(
 					lists.m_Groups,
 					{ .m_Desc = graph.m_Textures[transient].m_Desc, .m_RowCapacity = 1 }
 				);
 			}
-			std::sort(
+
+			std::sort
+			(
 				lists.m_Groups.begin(),
 				lists.m_Groups.end(),
 				[](const FreeSlotGroup& a, const FreeSlotGroup& b)
@@ -995,18 +1100,22 @@ namespace render
 					return IsOrderedBeforeBySizeAndFormat(a.m_Desc, b.m_Desc);
 				}
 			);
+
 			// One group per size and format: the equal rows are neighbours now and add up.
 			u64 groupCount = 0;
 			for (const FreeSlotGroup& group : lists.m_Groups)
 			{
-				if (groupCount != 0 && HaveSameSizeAndFormat(lists.m_Groups[groupCount - 1].m_Desc, group.m_Desc))
+				if (groupCount != 0 &&
+					HaveSameSizeAndFormat(lists.m_Groups[groupCount - 1].m_Desc, group.m_Desc))
 				{
 					lists.m_Groups[groupCount - 1].m_RowCapacity += group.m_RowCapacity;
 					continue;
 				}
+
 				lists.m_Groups[groupCount] = group;
 				++groupCount;
 			}
+
 			lists.m_Groups.m_Count = groupCount;
 			const u32 slotCount = static_cast<u32>(pool.m_Slots.size());
 			for (u32 s = 0; s < slotCount; ++s)
@@ -1016,22 +1125,26 @@ namespace render
 					core::PushReserved(lists.m_ReleasedSlots, s);
 					continue;
 				}
+
 				const u32 group = FindFreeSlotGroup(lists, pool.m_Slots[s].m_Desc);
 				if (group < lists.m_Groups.m_Count)
 				{
 					++lists.m_Groups[group].m_RowCapacity;
 				}
 			}
+
 			u32 rowCount = 0;
 			for (FreeSlotGroup& group : lists.m_Groups)
 			{
 				group.m_FirstRow = rowCount;
 				rowCount += group.m_RowCapacity;
 			}
+
 			if (!core::SetCount(lists.m_FreeRows, rowCount))
 			{
 				return false;
 			}
+
 			// Pushed in ascending order, so every group's rows are a valid min-heap as they are.
 			for (u32 s = 0; s < slotCount; ++s)
 			{
@@ -1039,6 +1152,7 @@ namespace render
 				{
 					continue;
 				}
+
 				const u32 groupIndex = FindFreeSlotGroup(lists, pool.m_Slots[s].m_Desc);
 				if (groupIndex < lists.m_Groups.m_Count)
 				{
@@ -1047,14 +1161,17 @@ namespace render
 					++group.m_FreeCount;
 				}
 			}
+
 			operationCount += transients.size() + slotCount;
+
 			return true;
 		}
 
 		// Moves every slot whose last user ran before `firstCompiledPass` back to the free slots of its group.
 		void ReleaseFinishedSlots(FreeSlotLists& lists, i32 firstCompiledPass, u64& operationCount)
 		{
-			while (lists.m_BusySlots.m_Count != 0 && lists.m_BusySlots[0].m_BusyUntilCompiledPass < firstCompiledPass)
+			while (lists.m_BusySlots.m_Count != 0 &&
+				   lists.m_BusySlots[0].m_BusyUntilCompiledPass < firstCompiledPass)
 			{
 				std::pop_heap(lists.m_BusySlots.begin(), lists.m_BusySlots.end(), IsFreeLater);
 				const BusySlot finished = lists.m_BusySlots[lists.m_BusySlots.m_Count - 1];
@@ -1079,10 +1196,12 @@ namespace render
 				u32* rows = lists.m_FreeRows.m_Items + group.m_FirstRow;
 				std::pop_heap(rows, rows + group.m_FreeCount, std::greater<u32>());
 				--group.m_FreeCount;
+
 				return static_cast<i32>(rows[group.m_FreeCount]);
 			}
 
-			if (lists.m_NextReleasedSlot < lists.m_ReleasedSlots.m_Count) // a released slot: take it over
+			if (lists.m_NextReleasedSlot <
+				lists.m_ReleasedSlots.m_Count) // a released slot: take it over
 			{
 				return static_cast<i32>(lists.m_ReleasedSlots[lists.m_NextReleasedSlot++]);
 			}
@@ -1097,7 +1216,9 @@ namespace render
 			{
 				return false;
 			}
+
 			std::push_heap(lists.m_BusySlots.begin(), lists.m_BusySlots.end(), IsFreeLater);
+
 			return true;
 		}
 
@@ -1107,6 +1228,7 @@ namespace render
 			{
 				return LoadOp::LOAD;
 			}
+
 			return desc.m_HasClear ? LoadOp::CLEAR : LoadOp::DONT_CARE;
 		}
 
@@ -1153,14 +1275,12 @@ namespace render
 		{
 			switch (type)
 			{
-			case FrameGraphPassType::RENDER:
-				return FrameGraphUsage::BUFFER_READ_IN_RENDER;
-			case FrameGraphPassType::COMPUTE:
-				return FrameGraphUsage::BUFFER_READ_IN_COMPUTE;
+			case FrameGraphPassType::RENDER: return FrameGraphUsage::BUFFER_READ_IN_RENDER;
+			case FrameGraphPassType::COMPUTE: return FrameGraphUsage::BUFFER_READ_IN_COMPUTE;
 			case FrameGraphPassType::COPY:
-			case FrameGraphPassType::TRANSFER:
-				return FrameGraphUsage::BUFFER_READ_IN_TRANSFER;
+			case FrameGraphPassType::TRANSFER: return FrameGraphUsage::BUFFER_READ_IN_TRANSFER;
 			}
+
 			return FrameGraphUsage::BUFFER_READ_IN_COMPUTE;
 		}
 
@@ -1168,14 +1288,12 @@ namespace render
 		{
 			switch (type)
 			{
-			case FrameGraphPassType::RENDER:
-				return FrameGraphUsage::BUFFER_WRITE_IN_RENDER;
-			case FrameGraphPassType::COMPUTE:
-				return FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE;
+			case FrameGraphPassType::RENDER: return FrameGraphUsage::BUFFER_WRITE_IN_RENDER;
+			case FrameGraphPassType::COMPUTE: return FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE;
 			case FrameGraphPassType::COPY:
-			case FrameGraphPassType::TRANSFER:
-				return FrameGraphUsage::BUFFER_WRITE_IN_TRANSFER;
+			case FrameGraphPassType::TRANSFER: return FrameGraphUsage::BUFFER_WRITE_IN_TRANSFER;
 			}
+
 			return FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE;
 		}
 
@@ -1200,11 +1318,15 @@ namespace render
 					{
 						need.m_State.m_Layout = TextureLayout::STORAGE;
 					}
+
 					need.m_IsDiscard &= isDiscard;
+
 					return true;
 				}
 			}
-			return core::Push(
+
+			return core::Push
+			(
 				needs,
 				{
 					.m_IsBuffer = isBuffer,
@@ -1234,22 +1356,36 @@ namespace render
 						return attachment.m_LoadOp != LoadOp::LOAD;
 					}
 				}
-				if (compiledPass.m_HasDepth && SameTexture(compiledPass.m_DepthAttachment.m_Texture, texture))
+
+				if (compiledPass.m_HasDepth &&
+					SameTexture(compiledPass.m_DepthAttachment.m_Texture, texture))
 				{
 					return compiledPass.m_DepthAttachment.m_LoadOp != LoadOp::LOAD;
 				}
+
 				return false;
 			};
-			for (const u32 passIndex : GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses))
+
+			for (const u32 passIndex :
+				 GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses))
 			{
 				const FrameGraphPassRecord& pass = graph.m_Passes[passIndex];
-				for (const FrameGraphAttachment& color : GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
+				for (const FrameGraphAttachment& color :
+					 GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
 				{
 					const FrameGraphUsage usage = color.m_Desc.m_KeepsContents
 						? FrameGraphUsage::COLOR_ATTACHMENT_READ_WRITE
 						: FrameGraphUsage::COLOR_ATTACHMENT_WRITE;
-					isOk &= AddNeed(needs, false, color.m_Texture.m_Index, usage, isDiscard(color.m_Texture));
+					isOk &= AddNeed
+					(
+						needs,
+						false,
+						color.m_Texture.m_Index,
+						usage,
+						isDiscard(color.m_Texture)
+					);
 				}
+
 				if (IsValid(pass.m_DepthAttachment.m_Texture))
 				{
 					isOk &= AddNeed
@@ -1261,15 +1397,27 @@ namespace render
 						isDiscard(pass.m_DepthAttachment.m_Texture)
 					);
 				}
-				for (const FrameGraphTexture texture : GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures))
+
+				for (const FrameGraphTexture texture :
+					 GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures))
 				{
-					isOk &= AddNeed(needs, false, texture.m_Index, SampledUsage(pass.m_Type), false);
+					isOk &=
+						AddNeed(needs, false, texture.m_Index, SampledUsage(pass.m_Type), false);
 				}
+
 				for (const FrameGraphTexture texture :
 					 GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures))
 				{
-					isOk &= AddNeed(needs, false, texture.m_Index, FrameGraphUsage::STORAGE_READ, false);
+					isOk &= AddNeed
+					(
+						needs,
+						false,
+						texture.m_Index,
+						FrameGraphUsage::STORAGE_READ,
+						false
+					);
 				}
+
 				for (const FrameGraphTexture texture :
 					 GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures))
 				{
@@ -1278,19 +1426,34 @@ namespace render
 						: FrameGraphUsage::STORAGE_WRITE;
 					isOk &= AddNeed(needs, false, texture.m_Index, usage, false);
 				}
+
 				if (IsValid(pass.m_ReadbackSource))
 				{
-					isOk &= AddNeed(needs, false, pass.m_ReadbackSource.m_Index, FrameGraphUsage::READBACK, false);
+					isOk &= AddNeed
+					(
+						needs,
+						false,
+						pass.m_ReadbackSource.m_Index,
+						FrameGraphUsage::READBACK,
+						false
+					);
 				}
-				for (const FrameGraphBuffer buffer : GetRows(graph.m_PassReadBuffers, pass.m_ReadBuffers))
+
+				for (const FrameGraphBuffer buffer :
+					 GetRows(graph.m_PassReadBuffers, pass.m_ReadBuffers))
 				{
-					isOk &= AddNeed(needs, true, buffer.m_Index, BufferReadUsage(pass.m_Type), false);
+					isOk &=
+						AddNeed(needs, true, buffer.m_Index, BufferReadUsage(pass.m_Type), false);
 				}
-				for (const FrameGraphBuffer buffer : GetRows(graph.m_PassWriteBuffers, pass.m_WriteBuffers))
+
+				for (const FrameGraphBuffer buffer :
+					 GetRows(graph.m_PassWriteBuffers, pass.m_WriteBuffers))
 				{
-					isOk &= AddNeed(needs, true, buffer.m_Index, BufferWriteUsage(pass.m_Type), false);
+					isOk &=
+						AddNeed(needs, true, buffer.m_Index, BufferWriteUsage(pass.m_Type), false);
 				}
 			}
+
 			return isOk;
 		}
 
@@ -1305,8 +1468,10 @@ namespace render
 			const bool isWrite = HasWriteAccess(next.m_Access);
 			const bool isLayoutChange =
 				!need.m_IsBuffer && (next.m_Layout != track.m_Current.m_Layout || need.m_IsDiscard);
-			const bool isCoveredRead =
-				Covers(track.m_SyncedReadStages, next.m_Stages) && Covers(track.m_SyncedReadAccess, next.m_Access);
+
+			const bool isCoveredRead = Covers(track.m_SyncedReadStages, next.m_Stages) &&
+				Covers(track.m_SyncedReadAccess, next.m_Access);
+
 			if (isWrite || isLayoutChange || !isCoveredRead)
 			{
 				ResourceState before = track.m_Current;
@@ -1314,18 +1479,22 @@ namespace render
 				{
 					before.m_Layout = TextureLayout::UNDEFINED;
 				}
+
 				graph.m_Transitions.push_back({ .m_IsBuffer = need.m_IsBuffer,
 												.m_Resource = need.m_Resource,
 												.m_Before = before,
 												.m_After = next });
 			}
+
 			if (isWrite)
 			{
 				track.m_Current = next;
 				track.m_SyncedReadStages = PipelineStageFlags::NONE;
 				track.m_SyncedReadAccess = AccessFlags::NONE;
+
 				return;
 			}
+
 			track.m_Current.m_Stages = track.m_Current.m_Stages | next.m_Stages;
 			track.m_Current.m_Access = track.m_Current.m_Access | next.m_Access;
 			track.m_Current.m_Layout = next.m_Layout;
@@ -1347,16 +1516,20 @@ namespace render
 			{
 				return false;
 			}
+
 			for (size_t t = 0; t < graph.m_Textures.size(); ++t)
 			{
-				textureTracks[t].m_Current = graph.m_Textures[t].m_IsImported ? FRAME_GRAPH_IMPORTED_ENTRY_STATE
-																			  : FRAME_GRAPH_TRANSIENT_ENTRY_STATE;
+				textureTracks[t].m_Current = graph.m_Textures[t].m_IsImported
+					? FRAME_GRAPH_IMPORTED_ENTRY_STATE
+					: FRAME_GRAPH_TRANSIENT_ENTRY_STATE;
 			}
+
 			for (ResourceTrack& track : bufferTracks)
 			{
 				track.m_Current = FRAME_GRAPH_IMPORTED_ENTRY_STATE;
 				track.m_Current.m_Layout = TextureLayout::UNDEFINED;
 			}
+
 			for (FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
 			{
 				compiledPass.m_FirstTransition = static_cast<u32>(graph.m_Transitions.size());
@@ -1364,17 +1537,22 @@ namespace render
 				{
 					return false;
 				}
+
 				for (const ResourceNeed& need : needs)
 				{
-					MoveTo(
+					MoveTo
+					(
 						graph,
-						need.m_IsBuffer ? bufferTracks[need.m_Resource] : textureTracks[need.m_Resource],
+						need.m_IsBuffer ? bufferTracks[need.m_Resource]
+										: textureTracks[need.m_Resource],
 						need
 					);
 				}
+
 				compiledPass.m_TransitionCount =
 					static_cast<u32>(graph.m_Transitions.size()) - compiledPass.m_FirstTransition;
 			}
+
 			// Imported resources leave the frame in their outside state, so code after the graph (and the next frame) finds them where
 			// it expects: a texture back in its outside layout, a written buffer visible to anything recorded afterwards.
 			graph.m_FirstExitTransition = static_cast<u32>(graph.m_Transitions.size());
@@ -1383,7 +1561,8 @@ namespace render
 				const FrameGraphTextureRecord& texture = graph.m_Textures[t];
 				const ResourceState& current = textureTracks[t].m_Current;
 				if (texture.m_IsImported && texture.m_FirstCompiledPass >= 0 &&
-					(current.m_Layout != TextureLayout::EXTERNAL || HasWriteAccess(current.m_Access)))
+					(current.m_Layout != TextureLayout::EXTERNAL || HasWriteAccess(current.m_Access)
+					))
 				{
 					graph.m_Transitions.push_back({ .m_IsBuffer = false,
 													.m_Resource = t,
@@ -1391,6 +1570,7 @@ namespace render
 													.m_After = FRAME_GRAPH_IMPORTED_EXIT_STATE });
 				}
 			}
+
 			for (u32 b = 0; b < graph.m_Buffers.size(); ++b)
 			{
 				const ResourceState& current = bufferTracks[b].m_Current;
@@ -1406,7 +1586,9 @@ namespace render
 					});
 				}
 			}
+
 			graph.m_Stats.m_TransitionCount = static_cast<u32>(graph.m_Transitions.size());
+
 			return true;
 		}
 	} // namespace
@@ -1431,16 +1613,19 @@ namespace render
 			t.m_IsOutput = false;
 			t.m_FirstCompiledPass = t.m_LastCompiledPass = t.m_PoolSlot = -1;
 		}
+
 		for (FrameGraphBufferRecord& b : graph.m_Buffers)
 		{
 			b.m_FirstCompiledPass = b.m_LastCompiledPass = -1;
 		}
+
 		graph.m_Stats.m_BufferCount = static_cast<u32>(graph.m_Buffers.size());
 		for (FrameGraphPassRecord& p : graph.m_Passes)
 		{
 			p.m_IsCulled = true;
 			p.m_CompiledPass = -1;
 		}
+
 		for (const FrameGraphTexture outputTexture : graph.m_Outputs)
 		{
 			if (outputTexture.m_Index < textureCount)
@@ -1454,21 +1639,29 @@ namespace render
 		u64 largestPassTextureCount = 2; // depth attachment + readback source
 		for (const FrameGraphPassRecord& p : graph.m_Passes)
 		{
-			const u64 count = static_cast<u64>(p.m_SampledTextures.m_Count) + p.m_StorageReadTextures.m_Count +
-				p.m_StorageWriteTextures.m_Count + p.m_ColorAttachments.m_Count + 2;
-			largestPassTextureCount = count > largestPassTextureCount ? count : largestPassTextureCount;
+			const u64 count = static_cast<u64>(p.m_SampledTextures.m_Count) +
+				p.m_StorageReadTextures.m_Count + p.m_StorageWriteTextures.m_Count +
+				p.m_ColorAttachments.m_Count + 2;
+			largestPassTextureCount =
+				count > largestPassTextureCount ? count : largestPassTextureCount;
 		}
+
 		core::Array<FrameGraphTexture> reads(frame);
 		core::Array<FrameGraphTexture> writes(frame);
 		core::Array<u8> isTextureWanted(frame); // culling: a needed pass reads the texture
 		core::Array<ResourceWriters> textureWriters(frame);
 		core::Array<ResourceWriters> bufferWriters(frame);
-		core::Array<i32> lastReadingCompiledPass(frame); // per texture, -1 = no surviving pass reads it
+		// per texture, -1 = no surviving pass reads it
+		core::Array<i32> lastReadingCompiledPass(frame);
+
 		core::Array<u32> transients(frame);
-		if (!core::Reserve(reads, largestPassTextureCount) || !core::Reserve(writes, largestPassTextureCount) ||
-			!core::SetCount(isTextureWanted, textureCount) || !core::SetCount(textureWriters, textureCount) ||
+		if (!core::Reserve(reads, largestPassTextureCount) ||
+			!core::Reserve(writes, largestPassTextureCount) ||
+			!core::SetCount(isTextureWanted, textureCount) ||
+			!core::SetCount(textureWriters, textureCount) ||
 			!core::SetCount(bufferWriters, graph.m_Buffers.size()) ||
-			!core::SetCount(lastReadingCompiledPass, textureCount, -1) || !core::Reserve(transients, textureCount))
+			!core::SetCount(lastReadingCompiledPass, textureCount, -1) ||
+			!core::Reserve(transients, textureCount))
 		{
 			AddDiagnostic
 			(
@@ -1478,7 +1671,9 @@ namespace render
 				"",
 				"out of frame memory while compiling"
 			);
+
 			graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+
 			return false;
 		}
 
@@ -1490,6 +1685,7 @@ namespace render
 			CollectReadTextures(graph, pass, reads);
 			operationCount += 1 + reads.m_Count;
 		};
+
 		const auto collectWrites = [&](const FrameGraphPassRecord& pass)
 		{
 			CollectWrittenTextures(graph, pass, writes);
@@ -1510,6 +1706,7 @@ namespace render
 					"?",
 					"pass declared a resource after a later pass had begun: declare inside the pass's setup"
 				);
+
 				areHandlesValid = false;
 			}
 
@@ -1529,10 +1726,12 @@ namespace render
 							"?",
 							"pass uses a texture handle that is not in this frame's graph"
 						);
+
 						areHandlesValid = false;
 					}
 				}
 			}
+
 			// A default handle is not in the collected reads, and the copy's size comes from its source: check it here.
 			if (p.m_Type == FrameGraphPassType::COPY && !IsValid(p.m_ReadbackSource))
 			{
@@ -1544,14 +1743,20 @@ namespace render
 					"?",
 					"copy pass has no texture to read back"
 				);
+
 				areHandlesValid = false;
 			}
 		}
+
 		const u32 bufferCount = static_cast<u32>(graph.m_Buffers.size());
 		for (const FrameGraphPassRecord& p : graph.m_Passes)
 		{
-			const std::span<const FrameGraphBuffer> readBuffers = GetRows(graph.m_PassReadBuffers, p.m_ReadBuffers);
-			const std::span<const FrameGraphBuffer> writeBuffers = GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers);
+			const std::span<const FrameGraphBuffer> readBuffers =
+				GetRows(graph.m_PassReadBuffers, p.m_ReadBuffers);
+
+			const std::span<const FrameGraphBuffer> writeBuffers =
+				GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers);
+
 			operationCount += readBuffers.size() + writeBuffers.size();
 			for (const std::span<const FrameGraphBuffer> list : { readBuffers, writeBuffers })
 			{
@@ -1567,14 +1772,17 @@ namespace render
 							"?",
 							"pass uses a buffer handle that is not in this frame's graph"
 						);
+
 						areHandlesValid = false;
 					}
 				}
 			}
 		}
+
 		if (!areHandlesValid)
 		{
 			graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+
 			return false;
 		}
 
@@ -1598,6 +1806,7 @@ namespace render
 			{
 				continue;
 			}
+
 			p.m_IsCulled = false;
 			collectReads(p);
 			for (const FrameGraphTexture r : reads)
@@ -1605,6 +1814,7 @@ namespace render
 				isTextureWanted[r.m_Index] = 1;
 			}
 		}
+
 		for (const FrameGraphPassRecord& p : graph.m_Passes)
 		{
 			graph.m_Stats.m_CulledPassCount += p.m_IsCulled ? 1u : 0u;
@@ -1618,6 +1828,7 @@ namespace render
 			{
 				continue;
 			}
+
 			const i32 pass = static_cast<i32>(i);
 			collectReads(p);
 			collectWrites(p);
@@ -1630,14 +1841,15 @@ namespace render
 			{
 				NoteWriter(bufferWriters[w.m_Index], pass);
 			}
+
 			operationCount += static_cast<u64>(p.m_ReadBuffers.m_Count) + p.m_WriteBuffers.m_Count;
 
 			for (const FrameGraphTexture r : reads)
 			{
 				const FrameGraphTextureRecord& texture = graph.m_Textures[r.m_Index];
-				const bool written =
-					(texture.m_IsImported && texture.m_HasContent) ||
+				const bool written = (texture.m_IsImported && texture.m_HasContent) ||
 					HasEarlierWriter(textureWriters[r.m_Index], pass);
+
 				if (!written)
 				{
 					AddDiagnostic
@@ -1652,7 +1864,9 @@ namespace render
 					);
 				}
 			}
-			for (const FrameGraphTexture s : GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
+
+			for (const FrameGraphTexture s :
+				 GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
 			{
 				if (textureWriters[s.m_Index].m_LastWriter == pass)
 				{
@@ -1668,10 +1882,13 @@ namespace render
 					);
 				}
 			}
+
 			for (const FrameGraphBuffer r : GetRows(graph.m_PassReadBuffers, p.m_ReadBuffers))
 			{
 				const FrameGraphBufferRecord& buffer = graph.m_Buffers[r.m_Index];
-				const bool written = buffer.m_HasContent || HasEarlierWriter(bufferWriters[r.m_Index], pass);
+				const bool written =
+					buffer.m_HasContent || HasEarlierWriter(bufferWriters[r.m_Index], pass);
+
 				if (!written)
 				{
 					AddDiagnostic
@@ -1685,7 +1902,9 @@ namespace render
 						buffer.m_Desc.m_DebugName
 					);
 				}
-				if (bufferWriters[r.m_Index].m_LastWriter == pass && p.m_Type == FrameGraphPassType::RENDER)
+
+				if (bufferWriters[r.m_Index].m_LastWriter == pass &&
+					p.m_Type == FrameGraphPassType::RENDER)
 				{
 					AddDiagnostic
 					(
@@ -1700,9 +1919,11 @@ namespace render
 				}
 			}
 		}
+
 		if (!graph.m_Diagnostics.empty())
 		{
 			graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+
 			return false;
 		}
 
@@ -1715,13 +1936,15 @@ namespace render
 			{
 				continue;
 			}
+
 			if (p.m_Type == FrameGraphPassType::COPY)
 			{
 				FrameGraphCompiledPass compiledPass;
 				compiledPass.m_Type = FrameGraphPassType::COPY;
 				AppendCompiledRow(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses, i);
 				compiledPass.m_ReadbackSource = p.m_ReadbackSource;
-				const FrameGraphTextureDesc& readbackDesc = graph.m_Textures[p.m_ReadbackSource.m_Index].m_Desc;
+				const FrameGraphTextureDesc& readbackDesc =
+					graph.m_Textures[p.m_ReadbackSource.m_Index].m_Desc;
 				compiledPass.m_Width = readbackDesc.m_Width;
 				compiledPass.m_Height = readbackDesc.m_Height;
 				p.m_CompiledPass = static_cast<i32>(graph.m_CompiledPasses.size());
@@ -1729,16 +1952,24 @@ namespace render
 				++graph.m_Stats.m_CopyPassCount;
 				continue;
 			}
+
 			if (p.m_Type == FrameGraphPassType::COMPUTE || p.m_Type == FrameGraphPassType::TRANSFER)
 			{
 				// Never merged: the callback records its own work between the render passes around it.
 				FrameGraphCompiledPass compiledPass;
 				compiledPass.m_Type = p.m_Type;
 				AppendCompiledRow(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses, i);
-				for (const FrameGraphTexture s : GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
+				for (const FrameGraphTexture s :
+					 GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
 				{
-					AppendCompiledRow(graph.m_CompiledSampledTextures, compiledPass.m_SampledTextures, s);
+					AppendCompiledRow
+					(
+						graph.m_CompiledSampledTextures,
+						compiledPass.m_SampledTextures,
+						s
+					);
 				}
+
 				p.m_CompiledPass = static_cast<i32>(graph.m_CompiledPasses.size());
 				graph.m_CompiledPasses.push_back(std::move(compiledPass));
 				if (p.m_Type == FrameGraphPassType::COMPUTE)
@@ -1749,72 +1980,125 @@ namespace render
 				{
 					++graph.m_Stats.m_TransferPassCount;
 				}
+
 				continue;
 			}
+
 			bool merged = false;
-			if (!graph.m_CompiledPasses.empty() && graph.m_CompiledPasses.back().m_Type == FrameGraphPassType::RENDER)
+			if (!graph.m_CompiledPasses.empty() &&
+				graph.m_CompiledPasses.back().m_Type == FrameGraphPassType::RENDER)
 			{
 				FrameGraphCompiledPass& lastCompiledPass = graph.m_CompiledPasses.back();
 				const FrameGraphPassRecord& firstPass =
-					graph.m_Passes[graph.m_CompiledDeclaredPasses[lastCompiledPass.m_DeclaredPasses.m_First]];
+					graph.m_Passes
+						[graph.m_CompiledDeclaredPasses[lastCompiledPass.m_DeclaredPasses.m_First]];
 				const std::span<const FrameGraphAttachment> firstColors =
 					GetRows(graph.m_PassColorAttachments, firstPass.m_ColorAttachments);
+
 				const std::span<const FrameGraphAttachment> colors =
 					GetRows(graph.m_PassColorAttachments, p.m_ColorAttachments);
+
 				bool hasSameAttachments = firstColors.size() == colors.size() &&
-					SameTexture(firstPass.m_DepthAttachment.m_Texture, p.m_DepthAttachment.m_Texture);
-				bool keepsContents =
-					IsValid(p.m_DepthAttachment.m_Texture) ? p.m_DepthAttachment.m_Desc.m_KeepsContents : true;
+					SameTexture
+					(
+						firstPass.m_DepthAttachment.m_Texture,
+						p.m_DepthAttachment.m_Texture
+					);
+
+				bool keepsContents = IsValid(p.m_DepthAttachment.m_Texture)
+					? p.m_DepthAttachment.m_Desc.m_KeepsContents
+					: true;
 				for (size_t c = 0; hasSameAttachments && c < colors.size(); ++c)
 				{
 					hasSameAttachments = SameTexture(firstColors[c].m_Texture, colors[c].m_Texture);
 					keepsContents &= colors[c].m_Desc.m_KeepsContents;
 				}
+
 				bool samplesAttachment = false;
-				for (const FrameGraphTexture s : GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
+				for (const FrameGraphTexture s :
+					 GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
 				{
 					for (const FrameGraphAttachment& c :
 						 GetRows(graph.m_PassColorAttachments, firstPass.m_ColorAttachments))
 					{
 						samplesAttachment |= SameTexture(s, c.m_Texture);
 					}
+
 					samplesAttachment |= SameTexture(s, firstPass.m_DepthAttachment.m_Texture);
 				}
+
 				if (hasSameAttachments && keepsContents && !samplesAttachment)
 				{
 					// The last compiled pass is the newest, so its rows are still the tails of the compiled arrays.
-					AppendCompiledRow(graph.m_CompiledDeclaredPasses, lastCompiledPass.m_DeclaredPasses, i);
-					for (const FrameGraphTexture s : GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
+					AppendCompiledRow
+					(
+						graph.m_CompiledDeclaredPasses,
+						lastCompiledPass.m_DeclaredPasses,
+						i
+					);
+
+					for (const FrameGraphTexture s :
+						 GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
 					{
 						operationCount += lastCompiledPass.m_SampledTextures.m_Count;
-						if (!Contains(GetRows(graph.m_CompiledSampledTextures, lastCompiledPass.m_SampledTextures), s))
+						if (!Contains
+							(
+								GetRows
+								(
+									graph.m_CompiledSampledTextures,
+									lastCompiledPass.m_SampledTextures
+								),
+								s
+							))
 						{
-							AppendCompiledRow(graph.m_CompiledSampledTextures, lastCompiledPass.m_SampledTextures, s);
+							AppendCompiledRow
+							(
+								graph.m_CompiledSampledTextures,
+								lastCompiledPass.m_SampledTextures,
+								s
+							);
 						}
 					}
+
 					p.m_CompiledPass = static_cast<i32>(graph.m_CompiledPasses.size() - 1);
 					++graph.m_Stats.m_MergedPassCount;
 					merged = true;
 				}
 			}
+
 			if (!merged)
 			{
 				FrameGraphCompiledPass compiledPass;
 				compiledPass.m_Type = FrameGraphPassType::RENDER;
 				AppendCompiledRow(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses, i);
-				for (const FrameGraphTexture s : GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
+				for (const FrameGraphTexture s :
+					 GetRows(graph.m_PassSampledTextures, p.m_SampledTextures))
 				{
-					AppendCompiledRow(graph.m_CompiledSampledTextures, compiledPass.m_SampledTextures, s);
+					AppendCompiledRow
+					(
+						graph.m_CompiledSampledTextures,
+						compiledPass.m_SampledTextures,
+						s
+					);
 				}
-				for (const FrameGraphAttachment& c : GetRows(graph.m_PassColorAttachments, p.m_ColorAttachments))
+
+				for (const FrameGraphAttachment& c :
+					 GetRows(graph.m_PassColorAttachments, p.m_ColorAttachments))
 				{
 					const FrameGraphAttachmentPlan plan =
 					{ .m_Texture = c.m_Texture,
 															.m_LoadOp = DeriveLoadOp(c.m_Desc),
 															.m_StoreOp = StoreOp::DONT_CARE,
 															.m_ClearValue = c.m_Desc.m_ClearValue };
-					AppendCompiledRow(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments, plan);
+
+					AppendCompiledRow
+					(
+						graph.m_CompiledColorAttachments,
+						compiledPass.m_ColorAttachments,
+						plan
+					);
 				}
+
 				if (IsValid(p.m_DepthAttachment.m_Texture))
 				{
 					compiledPass.m_HasDepth = true;
@@ -1824,14 +2108,17 @@ namespace render
 													   StoreOp::DONT_CARE,
 													   p.m_DepthAttachment.m_Desc.m_ClearValue };
 				}
+
 				const FrameGraphTexture sizeSource = compiledPass.m_ColorAttachments.m_Count != 0
-					? graph.m_CompiledColorAttachments[compiledPass.m_ColorAttachments.m_First].m_Texture
+					? graph.m_CompiledColorAttachments[compiledPass.m_ColorAttachments.m_First]
+						  .m_Texture
 					: compiledPass.m_DepthAttachment.m_Texture;
 				if (IsValid(sizeSource))
 				{
 					compiledPass.m_Width = graph.m_Textures[sizeSource.m_Index].m_Desc.m_Width;
 					compiledPass.m_Height = graph.m_Textures[sizeSource.m_Index].m_Desc.m_Height;
 				}
+
 				p.m_CompiledPass = static_cast<i32>(graph.m_CompiledPasses.size());
 				graph.m_CompiledPasses.push_back(std::move(compiledPass));
 				++graph.m_Stats.m_RenderPassCount;
@@ -1847,6 +2134,7 @@ namespace render
 			{
 				continue;
 			}
+
 			collectReads(p);
 			collectWrites(p);
 			for (const FrameGraphTexture r : reads)
@@ -1862,17 +2150,21 @@ namespace render
 					texture.m_FirstCompiledPass = texture.m_FirstCompiledPass < 0
 						? p.m_CompiledPass
 						: std::min(texture.m_FirstCompiledPass, p.m_CompiledPass);
-					texture.m_LastCompiledPass = std::max(texture.m_LastCompiledPass, p.m_CompiledPass);
+
+					texture.m_LastCompiledPass =
+						std::max(texture.m_LastCompiledPass, p.m_CompiledPass);
 				}
 			}
 		}
+
 		// A readback source lives to the end of the frame: the copy to the CPU is recorded in EndFrame, after every pass, so a
 		// later pass that took over its pool slot (or its aliased memory) would overwrite the pixels before they are copied.
 		const i32 lastCompiledPass = static_cast<i32>(graph.m_CompiledPasses.size()) - 1;
 		for (u32 i = 0; i < passCount; ++i)
 		{
 			const FrameGraphPassRecord& p = graph.m_Passes[i];
-			if (!p.m_IsCulled && p.m_Type == FrameGraphPassType::COPY && IsValid(p.m_ReadbackSource))
+			if (!p.m_IsCulled && p.m_Type == FrameGraphPassType::COPY &&
+				IsValid(p.m_ReadbackSource))
 			{
 				graph.m_Textures[p.m_ReadbackSource.m_Index].m_LastCompiledPass = lastCompiledPass;
 			}
@@ -1894,8 +2186,13 @@ namespace render
 			{
 				continue;
 			}
-			const std::span<const FrameGraphBuffer> readBuffers = GetRows(graph.m_PassReadBuffers, p.m_ReadBuffers);
-			const std::span<const FrameGraphBuffer> writeBuffers = GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers);
+
+			const std::span<const FrameGraphBuffer> readBuffers =
+				GetRows(graph.m_PassReadBuffers, p.m_ReadBuffers);
+
+			const std::span<const FrameGraphBuffer> writeBuffers =
+				GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers);
+
 			operationCount += readBuffers.size() + writeBuffers.size();
 			for (const std::span<const FrameGraphBuffer> list : { readBuffers, writeBuffers })
 			{
@@ -1905,7 +2202,9 @@ namespace render
 					buffer.m_FirstCompiledPass = buffer.m_FirstCompiledPass < 0
 						? p.m_CompiledPass
 						: std::min(buffer.m_FirstCompiledPass, p.m_CompiledPass);
-					buffer.m_LastCompiledPass = std::max(buffer.m_LastCompiledPass, p.m_CompiledPass);
+
+					buffer.m_LastCompiledPass =
+						std::max(buffer.m_LastCompiledPass, p.m_CompiledPass);
 				}
 			}
 		}
@@ -1919,21 +2218,26 @@ namespace render
 			{
 				continue;
 			}
+
 			const auto deriveStoreOp = [&](FrameGraphAttachmentPlan& attachment)
 			{
-				const FrameGraphTextureRecord& texture = graph.m_Textures[attachment.m_Texture.m_Index];
+				const FrameGraphTextureRecord& texture =
+					graph.m_Textures[attachment.m_Texture.m_Index];
 				const bool usedLater = texture.m_IsOutput || texture.m_IsImported ||
 					lastReadingCompiledPass[attachment.m_Texture.m_Index] > static_cast<i32>(g);
+
 				attachment.m_StoreOp = usedLater ? StoreOp::STORE : StoreOp::DONT_CARE;
 				const u64 bytes = TextureBytes(texture.m_Desc);
 				graph.m_Stats.m_AttachmentBytes +=
 					(attachment.m_LoadOp == LoadOp::LOAD ? bytes : 0) + (usedLater ? bytes : 0);
 			};
+
 			for (FrameGraphAttachmentPlan& c :
 				 GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
 			{
 				deriveStoreOp(c);
 			}
+
 			if (compiledPass.m_HasDepth)
 			{
 				deriveStoreOp(compiledPass.m_DepthAttachment);
@@ -1947,6 +2251,7 @@ namespace render
 			slot.m_BusyUntilCompiledPass = -1;
 			slot.m_UseCountThisFrame = 0;
 		}
+
 		for (u32 t = 0; t < textureCount; ++t)
 		{
 			if (!graph.m_Textures[t].m_IsImported && graph.m_Textures[t].m_FirstCompiledPass >= 0)
@@ -1954,18 +2259,22 @@ namespace render
 				core::PushReserved(transients, t);
 			}
 		}
+
 		// Ties break on the texture index (the order they were pushed in), which is what a stable sort gives; std::sort needs no
 		// buffer, while std::stable_sort takes one from operator new and not from `frame`.
-		std::sort(
+		std::sort
+		(
 			transients.begin(),
 			transients.end(),
 			[&](u32 a, u32 b)
 			{
 				const i32 firstA = graph.m_Textures[a].m_FirstCompiledPass;
 				const i32 firstB = graph.m_Textures[b].m_FirstCompiledPass;
+
 				return firstA != firstB ? firstA < firstB : a < b;
 			}
 		);
+
 		FreeSlotLists freeSlots(frame);
 		if (!BuildFreeSlotLists(graph, pool, core::AsSpan(transients), freeSlots, operationCount))
 		{
@@ -1977,30 +2286,38 @@ namespace render
 				"",
 				"out of frame memory while assigning pool slots"
 			);
+
 			graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+
 			return false;
 		}
+
 		for (const u32 t : transients)
 		{
 			FrameGraphTextureRecord& texture = graph.m_Textures[t];
 			graph.m_Stats.m_TransientBytes += TextureBytes(texture.m_Desc);
 			++graph.m_Stats.m_TransientTextureCount;
 			ReleaseFinishedSlots(freeSlots, texture.m_FirstCompiledPass, operationCount);
-			const u32 group = FindFreeSlotGroup(freeSlots, texture.m_Desc); // every transient has one
+			// every transient has one
+			const u32 group = FindFreeSlotGroup(freeSlots, texture.m_Desc);
+
 			i32 chosen = TakeFreeSlot(freeSlots, group, operationCount);
 			if (chosen < 0)
 			{
 				pool.m_Slots.emplace_back();
 				chosen = static_cast<i32>(pool.m_Slots.size() - 1);
 			}
+
 			FrameGraphPoolSlot& slot = pool.m_Slots[static_cast<size_t>(chosen)];
 			slot.m_Desc = texture.m_Desc;
-			slot.m_Desc.m_DebugName = ""; // the slot outlives the frame; the name lives in the graph's storage
+			// the slot outlives the frame; the name lives in the graph's storage
+			slot.m_Desc.m_DebugName = "";
 			slot.m_IsAlive = true;
 			slot.m_BusyUntilCompiledPass = texture.m_LastCompiledPass;
 			++slot.m_UseCountThisFrame;
 			texture.m_PoolSlot = chosen;
-			const bool isQueued = MarkSlotBusy(
+			const bool isQueued = MarkSlotBusy
+			(
 				freeSlots,
 				{
 					.m_BusyUntilCompiledPass = texture.m_LastCompiledPass,
@@ -2008,9 +2325,11 @@ namespace render
 					.m_Group = group,
 				}
 			);
+
 			CORE_ASSERT(isQueued); // a row per transient is reserved
 			MARK_UNUSED(isQueued); // read only by the assert, which a Release build compiles out
 		}
+
 		for (FrameGraphPoolSlot& slot : pool.m_Slots)
 		{
 			if (slot.m_IsAlive)
@@ -2047,10 +2366,12 @@ namespace render
 			{
 				continue;
 			}
+
 			maxReaderCount += p.m_SampledTextures.m_Count + p.m_StorageReadTextures.m_Count +
 				p.m_ColorAttachments.m_Count + (IsValid(p.m_DepthAttachment.m_Texture) ? 1u : 0u) +
 				p.m_ReadBuffers.m_Count;
 		}
+
 		core::Array<ResourceState> textureStates(frame);
 		core::Array<ResourceState> bufferStates(frame);
 		core::Array<ReaderNode> readerNodes(frame);
@@ -2066,9 +2387,12 @@ namespace render
 				"",
 				"out of frame memory while compiling"
 			);
+
 			graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+
 			return false;
 		}
+
 		bool isBarrierMemoryAvailable = true;
 		const auto note = [&](bool isBuffer, u32 resource, i32 compiledPass, bool isWrite)
 		{
@@ -2077,19 +2401,28 @@ namespace render
 			{
 				if (from >= 0 && from != compiledPass)
 				{
-					graph.m_Barriers.push_back(
-						{ isBuffer, resource, static_cast<u32>(from), static_cast<u32>(compiledPass), hazard }
-					);
+					graph.m_Barriers.push_back({ isBuffer,
+												 resource,
+												 static_cast<u32>(from),
+												 static_cast<u32>(compiledPass),
+												 hazard });
 				}
 			};
+
 			if (!isWrite)
 			{
 				addBarrier(state.m_LastWriter, FrameGraphHazard::READ_AFTER_WRITE);
-				if (!core::Push(readerNodes, { .m_CompiledPass = static_cast<u32>(compiledPass), .m_Next = NO_READER }))
+				if (!core::Push
+					(
+						readerNodes,
+						{ .m_CompiledPass = static_cast<u32>(compiledPass), .m_Next = NO_READER }
+					))
 				{
 					isBarrierMemoryAvailable = false;
+
 					return;
 				}
+
 				const u32 node = static_cast<u32>(readerNodes.m_Count - 1);
 				if (state.m_FirstReader == NO_READER)
 				{
@@ -2099,21 +2432,31 @@ namespace render
 				{
 					readerNodes[state.m_LastReader].m_Next = node;
 				}
+
 				state.m_LastReader = node;
+
 				return;
 			}
+
 			for (u32 node = state.m_FirstReader; node != NO_READER; node = readerNodes[node].m_Next)
 			{
-				addBarrier(static_cast<i32>(readerNodes[node].m_CompiledPass), FrameGraphHazard::WRITE_AFTER_READ);
+				addBarrier
+				(
+					static_cast<i32>(readerNodes[node].m_CompiledPass),
+					FrameGraphHazard::WRITE_AFTER_READ
+				);
 			}
+
 			if (state.m_FirstReader == NO_READER)
 			{
 				addBarrier(state.m_LastWriter, FrameGraphHazard::WRITE_AFTER_WRITE);
 			}
+
 			state.m_LastWriter = compiledPass;
 			state.m_FirstReader = NO_READER;
 			state.m_LastReader = NO_READER;
 		};
+
 		for (u32 i = 0; i < passCount; ++i)
 		{
 			const FrameGraphPassRecord& p = graph.m_Passes[i];
@@ -2121,26 +2464,31 @@ namespace render
 			{
 				continue;
 			}
+
 			collectReads(p);
 			operationCount += static_cast<u64>(p.m_ReadBuffers.m_Count) + p.m_WriteBuffers.m_Count;
 			for (const FrameGraphTexture t : reads)
 			{
 				note(false, t.m_Index, p.m_CompiledPass, false);
 			}
+
 			for (const FrameGraphBuffer b : GetRows(graph.m_PassReadBuffers, p.m_ReadBuffers))
 			{
 				note(true, b.m_Index, p.m_CompiledPass, false);
 			}
+
 			collectWrites(p);
 			for (const FrameGraphTexture t : writes)
 			{
 				note(false, t.m_Index, p.m_CompiledPass, true);
 			}
+
 			for (const FrameGraphBuffer b : GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers))
 			{
 				note(true, b.m_Index, p.m_CompiledPass, true);
 			}
 		}
+
 		if (!isBarrierMemoryAvailable)
 		{
 			AddDiagnostic
@@ -2151,9 +2499,12 @@ namespace render
 				"",
 				"out of frame memory while planning barriers"
 			);
+
 			graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+
 			return false;
 		}
+
 		graph.m_Stats.m_BarrierCount = static_cast<u32>(graph.m_Barriers.size());
 
 		// 8. planned transitions: walk the compiled passes in order with the state every resource is in, and before each pass
@@ -2169,10 +2520,14 @@ namespace render
 				"",
 				"out of frame memory while planning transitions"
 			);
+
 			graph.m_Stats.m_ErrorCount = static_cast<u32>(graph.m_Diagnostics.size());
+
 			return false;
 		}
+
 		graph.m_IsCompiled = true;
+
 		return true;
 	}
 
@@ -2220,6 +2575,7 @@ namespace render
 			stats.m_PoolBytesUsed,
 			stats.m_ErrorCount,
 		};
+
 		u64 hash = HashNumbers(planValues, 0);
 		for (const FrameGraphDiagnostic& diagnostic : graph.m_Diagnostics)
 		{
@@ -2229,6 +2585,7 @@ namespace render
 			hash = HashName(diagnostic.m_TextureName, hash);
 			hash = HashName(diagnostic.m_Message, hash);
 		}
+
 		for (const FrameGraphPassRecord& pass : graph.m_Passes)
 		{
 			hash = HashName(pass.m_Name, hash);
@@ -2242,20 +2599,38 @@ namespace render
 				pass.m_DepthAttachment.m_Desc.m_KeepsContents,
 				pass.m_ReadbackSource.m_Index,
 			};
+
 			hash = HashNumbers(passValues, hash);
 			for (const FrameGraphAttachment& attachment :
 				 GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
 			{
 				// A kept attachment is listed among the reads of the pass.
-				const u64 attachmentValues[] = { attachment.m_Texture.m_Index, attachment.m_Desc.m_KeepsContents };
+				const u64 attachmentValues[] =
+				{ attachment.m_Texture.m_Index,
+												 attachment.m_Desc.m_KeepsContents };
+
 				hash = HashNumbers(attachmentValues, hash);
 			}
-			hash = HashIndexRows(GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures), hash);
-			hash = HashIndexRows(GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures), hash);
-			hash = HashIndexRows(GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures), hash);
+
+			hash =
+				HashIndexRows(GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures), hash);
+
+			hash = HashIndexRows
+			(
+				GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures),
+				hash
+			);
+
+			hash = HashIndexRows
+			(
+				GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures),
+				hash
+			);
+
 			hash = HashIndexRows(GetRows(graph.m_PassReadBuffers, pass.m_ReadBuffers), hash);
 			hash = HashIndexRows(GetRows(graph.m_PassWriteBuffers, pass.m_WriteBuffers), hash);
 		}
+
 		for (const FrameGraphTextureRecord& texture : graph.m_Textures)
 		{
 			hash = HashName(texture.m_Desc.m_DebugName, hash);
@@ -2270,8 +2645,10 @@ namespace render
 				static_cast<u64>(texture.m_LastCompiledPass),
 				static_cast<u64>(texture.m_PoolSlot),
 			};
+
 			hash = HashNumbers(textureValues, hash);
 		}
+
 		for (const FrameGraphBufferRecord& buffer : graph.m_Buffers)
 		{
 			hash = HashName(buffer.m_Desc.m_DebugName, hash);
@@ -2282,8 +2659,10 @@ namespace render
 				static_cast<u64>(buffer.m_FirstCompiledPass),
 				static_cast<u64>(buffer.m_LastCompiledPass),
 			};
+
 			hash = HashNumbers(bufferValues, hash);
 		}
+
 		for (const FrameGraphBarrier& barrier : graph.m_Barriers)
 		{
 			const u64 barrierValues[] =
@@ -2294,8 +2673,10 @@ namespace render
 				barrier.m_ToCompiledPass,
 				static_cast<u64>(barrier.m_Hazard),
 			};
+
 			hash = HashNumbers(barrierValues, hash);
 		}
+
 		for (const FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
 		{
 			const u64 compiledValues[] =
@@ -2304,8 +2685,14 @@ namespace render
 				compiledPass.m_ColorAttachments.m_Count,
 				compiledPass.m_HasDepth,
 			};
+
 			hash = HashNumbers(compiledValues, hash);
-			hash = HashIndexRows(GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses), hash);
+			hash = HashIndexRows
+			(
+				GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses),
+				hash
+			);
+
 			const auto hashAttachment = [&](const FrameGraphAttachmentPlan& attachment)
 			{
 				const u64 attachmentValues[] =
@@ -2314,18 +2701,22 @@ namespace render
 					static_cast<u64>(attachment.m_LoadOp),
 					static_cast<u64>(attachment.m_StoreOp),
 				};
+
 				hash = HashNumbers(attachmentValues, hash);
 			};
+
 			for (const FrameGraphAttachmentPlan& attachment :
 				 GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
 			{
 				hashAttachment(attachment);
 			}
+
 			if (compiledPass.m_HasDepth)
 			{
 				hashAttachment(compiledPass.m_DepthAttachment);
 			}
 		}
+
 		return hash;
 	}
 
@@ -2341,6 +2732,7 @@ namespace render
 										   .m_TextureName = d.m_TextureName,
 										   .m_Message = d.m_Message });
 		}
+
 		core::Array<FrameGraphTexture> list(core::HeapAllocator());
 		for (const FrameGraphPassRecord& passRecord : graph.m_Passes)
 		{
@@ -2353,43 +2745,63 @@ namespace render
 				static_cast<size_t>(passRecord.m_CompiledPass) < graph.m_CompiledPasses.size())
 			{
 				debugPass.m_IsMergedIntoEarlier =
-					graph
-						.m_CompiledDeclaredPasses[graph.m_CompiledPasses[static_cast<size_t>(passRecord.m_CompiledPass)]
-													  .m_DeclaredPasses.m_First] !=
+					graph.m_CompiledDeclaredPasses
+						[graph.m_CompiledPasses[static_cast<size_t>(passRecord.m_CompiledPass)]
+							 .m_DeclaredPasses.m_First] !=
 					static_cast<u32>(&passRecord - graph.m_Passes.data());
 			}
+
 			CollectWrittenTextures(graph, passRecord, list);
 			for (const FrameGraphTexture textureRecord : list)
 			{
 				if (textureRecord.m_Index < graph.m_Textures.size())
 				{
-					debugPass.m_Writes.push_back(graph.m_Textures[textureRecord.m_Index].m_Desc.m_DebugName);
+					debugPass.m_Writes.push_back
+					(
+						graph.m_Textures[textureRecord.m_Index].m_Desc.m_DebugName
+					);
 				}
 			}
-			for (const FrameGraphBuffer bufferRecord : GetRows(graph.m_PassWriteBuffers, passRecord.m_WriteBuffers))
+
+			for (const FrameGraphBuffer bufferRecord :
+				 GetRows(graph.m_PassWriteBuffers, passRecord.m_WriteBuffers))
 			{
 				if (bufferRecord.m_Index < graph.m_Buffers.size())
 				{
-					debugPass.m_Writes.push_back(graph.m_Buffers[bufferRecord.m_Index].m_Desc.m_DebugName);
+					debugPass.m_Writes.push_back
+					(
+						graph.m_Buffers[bufferRecord.m_Index].m_Desc.m_DebugName
+					);
 				}
 			}
+
 			CollectReadTextures(graph, passRecord, list);
 			for (const FrameGraphTexture textureRecord : list)
 			{
 				if (textureRecord.m_Index < graph.m_Textures.size())
 				{
-					debugPass.m_Reads.push_back(graph.m_Textures[textureRecord.m_Index].m_Desc.m_DebugName);
+					debugPass.m_Reads.push_back
+					(
+						graph.m_Textures[textureRecord.m_Index].m_Desc.m_DebugName
+					);
 				}
 			}
-			for (const FrameGraphBuffer bufferRecord : GetRows(graph.m_PassReadBuffers, passRecord.m_ReadBuffers))
+
+			for (const FrameGraphBuffer bufferRecord :
+				 GetRows(graph.m_PassReadBuffers, passRecord.m_ReadBuffers))
 			{
 				if (bufferRecord.m_Index < graph.m_Buffers.size())
 				{
-					debugPass.m_Reads.push_back(graph.m_Buffers[bufferRecord.m_Index].m_Desc.m_DebugName);
+					debugPass.m_Reads.push_back
+					(
+						graph.m_Buffers[bufferRecord.m_Index].m_Desc.m_DebugName
+					);
 				}
 			}
+
 			view.m_Passes.push_back(std::move(debugPass));
 		}
+
 		for (size_t i = 0; i < graph.m_Textures.size(); ++i)
 		{
 			const FrameGraphTextureRecord& textureRecord = graph.m_Textures[i];
@@ -2414,8 +2826,10 @@ namespace render
 					}
 				}
 			}
+
 			view.m_Textures.push_back(std::move(r));
 		}
+
 		for (const FrameGraphBufferRecord& bufferRecord : graph.m_Buffers)
 		{
 			view.m_Buffers.push_back({ bufferRecord.m_Desc.m_DebugName,
@@ -2424,43 +2838,58 @@ namespace render
 									   bufferRecord.m_FirstCompiledPass,
 									   bufferRecord.m_LastCompiledPass });
 		}
+
 		for (const FrameGraphBarrier& barrier : graph.m_Barriers)
 		{
-			const std::string& name = barrier.m_IsBuffer ? graph.m_Buffers[barrier.m_Resource].m_Desc.m_DebugName
-														 : graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
-			view.m_Barriers.push_back(
-				{ name, barrier.m_IsBuffer, barrier.m_FromCompiledPass, barrier.m_ToCompiledPass, barrier.m_Hazard }
-			);
+			const std::string& name = barrier.m_IsBuffer
+				? graph.m_Buffers[barrier.m_Resource].m_Desc.m_DebugName
+				: graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
+			view.m_Barriers.push_back({ name,
+										barrier.m_IsBuffer,
+										barrier.m_FromCompiledPass,
+										barrier.m_ToCompiledPass,
+										barrier.m_Hazard });
 		}
+
 		for (const FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
 		{
 			FrameGraphDebugCompiledPass debugCompiledPass;
 			debugCompiledPass.m_Type = compiledPass.m_Type;
-			for (const u32 passRecord : GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses))
+			for (const u32 passRecord :
+				 GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses))
 			{
 				debugCompiledPass.m_PassNames.push_back(graph.m_Passes[passRecord].m_Name);
 			}
+
 			const auto addAttachment = [&](const FrameGraphAttachmentPlan& a)
 			{
-				const FrameGraphTextureRecord& textureRecord = graph.m_Textures[a.m_Texture.m_Index];
+				const FrameGraphTextureRecord& textureRecord =
+					graph.m_Textures[a.m_Texture.m_Index];
 				const u64 bytes = TextureBytes(textureRecord.m_Desc);
-				debugCompiledPass.m_Attachments.push_back({ textureRecord.m_Desc.m_DebugName,
-															a.m_LoadOp,
-															a.m_StoreOp,
-															(a.m_LoadOp == LoadOp::LOAD ? bytes : 0) +
-																(a.m_StoreOp == StoreOp::STORE ? bytes : 0) });
+				debugCompiledPass.m_Attachments.push_back
+				(
+					{ textureRecord.m_Desc.m_DebugName,
+					  a.m_LoadOp,
+					  a.m_StoreOp,
+					  (a.m_LoadOp == LoadOp::LOAD ? bytes : 0) +
+						  (a.m_StoreOp == StoreOp::STORE ? bytes : 0) }
+				);
 			};
+
 			for (const FrameGraphAttachmentPlan& c :
 				 GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
 			{
 				addAttachment(c);
 			}
+
 			if (compiledPass.m_HasDepth)
 			{
 				addAttachment(compiledPass.m_DepthAttachment);
 			}
+
 			view.m_CompiledPasses.push_back(std::move(debugCompiledPass));
 		}
+
 		return view;
 	}
 
@@ -2480,6 +2909,7 @@ namespace render
 				p.m_IsCulled ? "CULLED" : "run   ",
 				p.m_IsMergedIntoEarlier ? " (merged)" : ""
 			);
+
 			out += line;
 			if (!p.m_IsCulled && p.m_CompiledPass >= 0)
 			{
@@ -2488,23 +2918,29 @@ namespace render
 					line,
 					sizeof line,
 					" %s %d",
-					PassTypeName(view.m_CompiledPasses[static_cast<size_t>(p.m_CompiledPass)].m_Type),
+					PassTypeName(view.m_CompiledPasses[static_cast<size_t>(p.m_CompiledPass)].m_Type
+					),
 					p.m_CompiledPass
 				);
+
 				out += line;
 			}
+
 			out += "  writes:";
 			for (const std::string& w : p.m_Writes)
 			{
 				out += " " + w;
 			}
+
 			out += "  reads:";
 			for (const std::string& r : p.m_Reads)
 			{
 				out += " " + r;
 			}
+
 			out += "\n";
 		}
+
 		for (size_t g = 0; g < view.m_CompiledPasses.size(); ++g)
 		{
 			const FrameGraphDebugCompiledPass& group = view.m_CompiledPasses[g];
@@ -2522,10 +2958,13 @@ namespace render
 					StoreOpName(a.m_StoreOp),
 					static_cast<unsigned long long>(a.m_Bytes)
 				);
+
 				out += line;
 			}
+
 			out += "\n";
 		}
+
 		for (const FrameGraphDebugTexture& r : view.m_Textures)
 		{
 			std::snprintf
@@ -2542,13 +2981,16 @@ namespace render
 				r.m_LastCompiledPass,
 				r.m_PoolSlot
 			);
+
 			out += line;
 			for (const std::string& other : r.m_SharesSlotWith)
 			{
 				out += " shares with " + other;
 			}
+
 			out += "\n";
 		}
+
 		for (const FrameGraphDebugBuffer& b : view.m_Buffers)
 		{
 			std::snprintf
@@ -2562,8 +3004,10 @@ namespace render
 				b.m_LastCompiledPass,
 				b.m_HasContent ? "  has content" : ""
 			);
+
 			out += line;
 		}
+
 		for (const FrameGraphDebugBarrier& b : view.m_Barriers)
 		{
 			std::snprintf
@@ -2577,8 +3021,10 @@ namespace render
 				b.m_ToCompiledPass,
 				HazardName(b.m_Hazard)
 			);
+
 			out += line;
 		}
+
 		for (u32 row = 0; row < graph.m_Transitions.size(); ++row)
 		{
 			const FrameGraphTransition& transition = graph.m_Transitions[row];
@@ -2592,6 +3038,7 @@ namespace render
 					group = static_cast<i32>(g);
 				}
 			}
+
 			const std::string& name = transition.m_IsBuffer
 				? graph.m_Buffers[transition.m_Resource].m_Desc.m_DebugName
 				: graph.m_Textures[transition.m_Resource].m_Desc.m_DebugName;
@@ -2600,6 +3047,7 @@ namespace render
 			{
 				std::snprintf(where, sizeof where, "group %d", group);
 			}
+
 			std::snprintf
 			(
 				line,
@@ -2615,8 +3063,10 @@ namespace render
 				static_cast<u32>(transition.m_After.m_Stages),
 				static_cast<u32>(transition.m_After.m_Access)
 			);
+
 			out += line;
 		}
+
 		const FrameGraphStats& stats = view.m_Stats;
 		std::snprintf
 		(
@@ -2640,11 +3090,13 @@ namespace render
 			stats.m_UsedPoolSlotCount,
 			stats.m_ErrorCount
 		);
+
 		out += line;
 		for (const FrameGraphDebugDiagnostic& d : view.m_Diagnostics)
 		{
 			out += "ERROR: " + d.m_Message + "\n";
 		}
+
 		return out;
 	}
 } // namespace render

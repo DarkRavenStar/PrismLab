@@ -18,6 +18,7 @@
 // FRAME LAYOUT (little endian): u32 magic 'PLZ1', u64 uncompressed size, u32 block size, u32 block count, block count x u32
 // compressed size, then the compressed blocks back to back. Every block but the last holds exactly block-size bytes.
 // Each block is a zstd frame with a 32-bit checksum of its plain bytes, so a damaged block is CORRUPT.
+
 #pragma once
 
 #include <vector>
@@ -41,9 +42,12 @@ namespace compress
 
 	struct CompressOptions
 	{
-		i32 m_Level = DEFAULT_LEVEL; // zstd level, 1 (fastest) to 19; clamped to what the library supports
-		u32 m_BlockSize = DEFAULT_BLOCK_SIZE; // clamped to MIN_BLOCK_SIZE .. MAX_BLOCK_SIZE; only used by Compress
-		jobs::JobSystem* m_Jobs = nullptr; // blocks run as parallel tasks on it; null = one after the other
+		// zstd level, 1 (fastest) to 19; clamped to what the library supports
+		i32 m_Level = DEFAULT_LEVEL;
+		// clamped to MIN_BLOCK_SIZE .. MAX_BLOCK_SIZE; only used by Compress
+		u32 m_BlockSize = DEFAULT_BLOCK_SIZE;
+		// blocks run as parallel tasks on it; null = one after the other
+		jobs::JobSystem* m_Jobs = nullptr;
 		// zstd contexts, temporaries; thread-safe when m_Jobs is set
 		core::Allocator m_Allocator = core::HeapAllocator();
 		// Decompress only: a larger recorded size is OUTPUT_TOO_LARGE
@@ -62,7 +66,13 @@ namespace compress
 	const char* StatusName(Status status);
 
 	// `out` is replaced by the frame. An empty input gives a frame with no blocks.
-	[[nodiscard]] Status Compress(const void* data, u64 size, const CompressOptions& options, std::vector<u8>& out);
+	[[nodiscard]] Status Compress
+	(
+		const void* data,
+		u64 size,
+		const CompressOptions& options,
+		std::vector<u8>& out
+	);
 
 	// The uncompressed size recorded in the frame header (no decoding).
 	[[nodiscard]] Status GetDecompressedSize(const void* frame, u64 frameSize, u64& size);
@@ -72,13 +82,16 @@ namespace compress
 	// is empty.
 	// The std::vector form keeps std::vector's allocation (out of memory ends the program); use the core::Array form to get
 	// OUT_OF_MEMORY for the output too: it allocates through the array's own allocator.
-	[[nodiscard]] Status Decompress(
+	[[nodiscard]] Status Decompress
+	(
 		const void* frame,
 		u64 frameSize,
 		const CompressOptions& options,
 		std::vector<u8>& out
 	);
-	[[nodiscard]] Status Decompress(
+
+	[[nodiscard]] Status Decompress
+	(
 		const void* frame,
 		u64 frameSize,
 		const CompressOptions& options,

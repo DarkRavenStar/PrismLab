@@ -24,13 +24,16 @@ namespace
 		{
 			return text;
 		}
+
 		char buffer[4096];
 		size_t count = 0;
 		while ((count = std::fread(buffer, 1, sizeof buffer, file)) > 0)
 		{
 			text.append(buffer, count);
 		}
+
 		std::fclose(file);
+
 		return text;
 	}
 
@@ -38,21 +41,29 @@ namespace
 	bool DeclaresStruct(const std::string& text, const std::string& name)
 	{
 		const std::string declaration = "struct " + name;
-		for (size_t at = text.find(declaration); at != std::string::npos; at = text.find(declaration, at + 1))
+		for (size_t at = text.find(declaration); at != std::string::npos;
+			 at = text.find(declaration, at + 1))
 		{
 			const size_t after = at + declaration.size();
-			if (after >= text.size() || (text[after] != '_' && !std::isalnum(static_cast<unsigned char>(text[after]))))
+			if (after >= text.size() ||
+				(text[after] != '_' && !std::isalnum(static_cast<unsigned char>(text[after]))))
 			{
 				return true;
 			}
 		}
+
 		return false;
 	}
 
 	// True when a table load of the bindless shader names a number as its offset: `, 16)` or `+ 48)`.
 	bool HasLiteralOffset(const std::string& text)
 	{
-		const char* const loads[] = { "LoadHeap(", "LoadHeapUint(", "LoadAddress(", "LoadAddressUint(" };
+		const char* const loads[] =
+		{ "LoadHeap(",
+									  "LoadHeapUint(",
+									  "LoadAddress(",
+									  "LoadAddressUint(" };
+
 		for (const char* load : loads)
 		{
 			for (size_t at = text.find(load); at != std::string::npos; at = text.find(load, at + 1))
@@ -65,7 +76,9 @@ namespace
 				}
 
 				const std::string offset = text.substr(comma + 2, lineEnd - comma - 2);
-				const bool startsWithNumber = !offset.empty() && std::isdigit(static_cast<unsigned char>(offset[0]));
+				const bool startsWithNumber =
+					!offset.empty() && std::isdigit(static_cast<unsigned char>(offset[0]));
+
 				const size_t plus = offset.find("+ ");
 				const bool addsNumber = plus != std::string::npos && plus + 2 < offset.size() &&
 					std::isdigit(static_cast<unsigned char>(offset[plus + 2])) &&
@@ -76,6 +89,7 @@ namespace
 				}
 			}
 		}
+
 		return false;
 	}
 
@@ -95,7 +109,9 @@ namespace
 // so the shader must not state an offset or a row size of its own.
 TEST_CASE("BindlessShaderReadsTheTablesAtTheSharedOffsets")
 {
-	const std::string shaderText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/ForwardBindless.hlsl");
+	const std::string shaderText =
+		ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/ForwardBindless.hlsl");
+
 	REQUIRE(!shaderText.empty());
 	CHECK(shaderText.find("#include \"BindlessTableLayout.hlsli\"") != std::string::npos);
 	CHECK(!HasLiteralOffset(shaderText));
@@ -117,20 +133,29 @@ TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 		{ "render::DrawIndexedArguments", "DrawIndexedArguments", "Cull.hlsl", 20 },
 		{ "render::DrawIndexedArguments", "DrawIndexedArguments", "Particles.hlsl", 20 },
 	};
+
 	for (const GpuStructCase& entry : cases)
 	{
 		const reflect::TypeInfo* type = reflect::FindType(registry, entry.m_CppName);
 		REQUIRE(type != nullptr);
 		const reflect::Attribute* source =
 			reflect::FindAttribute(type->m_Attributes, type->m_AttributeCount, "HlslSource");
+
 		REQUIRE(source != nullptr);
 		CHECK(type->m_Size == entry.m_ExpectedSize);
 		// The generated text declares the struct under its HLSL name ...
 		CHECK(DeclaresStruct(source->m_Value, entry.m_HlslName));
 		// ... and the shader includes it instead of declaring its own copy.
-		const std::string shaderText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/" + entry.m_ShaderFile);
+		const std::string shaderText =
+			ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/" + entry.m_ShaderFile);
+
 		REQUIRE(!shaderText.empty());
-		CHECK(shaderText.find(std::string("#include \"") + GENERATED_STRUCTS_INCLUDE + "\"") != std::string::npos);
+		CHECK
+		(
+			shaderText.find(std::string("#include \"") + GENERATED_STRUCTS_INCLUDE + "\"") !=
+			std::string::npos
+		);
+
 		CHECK(!DeclaresStruct(shaderText, entry.m_HlslName));
 	}
 }

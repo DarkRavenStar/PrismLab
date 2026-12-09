@@ -7,6 +7,7 @@
 // USAGE (renderer side): `const editor::MaterialResult* m = workspace.m_Document->Material();` after DrawWorkspace; when
 // m->m_Version changed, rebuild the preview pipeline from m->m_Hlsl and upload m->m_Parameters, packed by m->m_ParameterPlaces, as its constant buffer
 // (Source/Material/README.md "Shader API"). While m->m_IsOk is false the fields are the last good compile, if any.
+
 #pragma once
 
 #include <array>
@@ -29,9 +30,11 @@ namespace editor
 
 	// False when the node catalogue did not build from the generated records (an error in Source/Material/Nodes/*.meta): the material scenes do not exist.
 	bool IsMaterialSceneAvailable();
+
 	// "pbr": a small OpenPBR material (checker, tint, Fresnel, roughness). "pbr_error": the same with the output unlinked,
 	// to show a diagnostic on a node. nullptr for other names or when IsMaterialSceneAvailable() is false.
 	std::unique_ptr<IDocument> MakeMaterialScene(const char* name);
+
 	// The node catalogue of the material documents (empty when IsMaterialSceneAvailable() is false).
 	const material::NodeCatalog& MaterialCatalogue();
 
@@ -40,9 +43,15 @@ namespace editor
 	public:
 		static constexpr u32 THUMBNAIL_SIZE = 12; // samples per side
 
-		MaterialDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules);
+		MaterialDocument
+		(
+			const char* name,
+			const std::vector<NodeType>* kinds,
+			const graph::TypeRules* rules
+		);
 
 		const char* TypeName() const override;
+
 		void Update() override;
 		void SetJobSystem(jobs::JobSystem* jobSystem) override
 		{
@@ -68,9 +77,13 @@ namespace editor
 
 		// Scene building helpers (no undo entries when followed by ResetHistory).
 		u32 AddSceneNode(const char* kindName, ui::Vec2 pos);
+
 		bool ConnectByName(u32 fromNode, const char* output, u32 toNode, const char* input);
+
 		void SetInputValue(u32 node, const char* input, f32 value);
+
 		void SetInputColor(u32 node, const char* input, const ui::ColorRgba& color);
+
 		void ResetHistory();
 
 		// MaterialX interchange (Source/Material/MaterialX.h): the document as nodes, links and values; positions are canvas units.
@@ -83,35 +96,42 @@ namespace editor
 		}
 
 	protected:
-		void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const override;
+		void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row)
+			const override;
 
 	private:
 		material::SocketDefaults BuildDefaults() const; // values typed into unlinked inputs
 		using Thumbnail = std::array<u32, THUMBNAIL_SIZE * THUMBNAIL_SIZE>;
 
 		u32 FindInput(u32 node, const char* input) const;
+
 		void BuildThumbnails(const material::IR& ir);
 
 		u32 m_CompiledRevision = 0;
 		MaterialResult m_Result;
 		std::vector<std::string> m_NodeDiagnostics; // by node slot
-		std::unordered_map<u64, Thumbnail> m_ThumbnailCache; // content hash of a node's result -> its thumbnail
+		std::unordered_map<u64, Thumbnail>
+			m_ThumbnailCache; // content hash of a node's result -> its thumbnail
 		std::vector<const Thumbnail*> m_NodeThumbnails; // by node slot, null = none
-		std::vector<u32> m_NodeSurfaceColors; // by node slot: packed surface colour + 1, 0 = not a surface node
+		std::vector<u32>
+			m_NodeSurfaceColors; // by node slot: packed surface colour + 1, 0 = not a surface node
 		u32 m_LastEvaluationCount = 0;
-		material::MaterialContext m_Context; // the application's job system, set by the workspace; null = inline
+		// the application's job system, set by the workspace; null = inline
+		material::MaterialContext m_Context;
 	};
 
 	// The graph of File > New document: a surface linked to the material output, so that it compiles, with an empty undo
 	// history. Null when IsMaterialSceneAvailable() is false.
 	std::unique_ptr<MaterialDocument> MakeNewMaterialDocument();
+
 	// An empty material graph for tours and other workflows that add their own nodes.
 	std::unique_ptr<MaterialDocument> MakeEmptyMaterialDocument();
 
 	// A new material document with the nodes, links and values of `description` (a MaterialX import); null when the build
 	// has no material catalogue or the description names a kind it does not have. `name` must outlive the document.
 	// A link the graph refuses (type rule, cycle, second link into one input) is left out; `skippedLinkCount` (optional) receives how many.
-	std::unique_ptr<MaterialDocument> MakeMaterialDocument(
+	std::unique_ptr<MaterialDocument> MakeMaterialDocument
+	(
 		const material::MaterialDescription& description,
 		const char* name,
 		u32* skippedLinkCount = nullptr

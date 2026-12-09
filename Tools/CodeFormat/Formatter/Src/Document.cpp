@@ -10,7 +10,7 @@ namespace codeformat
 {
 	namespace
 	{
-// Index of the first token whose end is >= `offset` (tokens are sorted by offset and do not overlap).
+		// Index of the first token whose end is >= `offset` (tokens are sorted by offset and do not overlap).
 		u32 FirstTokenEndingAtOrAfter(const TokenTable& tokens, u32 offset)
 		{
 			u32 lo = 0;
@@ -18,7 +18,8 @@ namespace codeformat
 			while (lo < hi)
 			{
 				const u32 m_MatchingNewToken = lo + (hi - lo) / 2;
-				if (tokens.m_Offsets[m_MatchingNewToken] + tokens.m_Lengths[m_MatchingNewToken] < offset)
+				if (tokens.m_Offsets[m_MatchingNewToken] + tokens.m_Lengths[m_MatchingNewToken] <
+					offset)
 				{
 					lo = m_MatchingNewToken + 1;
 				}
@@ -27,10 +28,11 @@ namespace codeformat
 					hi = m_MatchingNewToken;
 				}
 			}
+
 			return lo;
 		}
 
-// Index of the token that starts exactly at `offset`, or NONE.
+		// Index of the token that starts exactly at `offset`, or NONE.
 		u32 TokenStartingAt(const TokenTable& tokens, u32 from, u32 offset)
 		{
 			u32 lo = from;
@@ -47,17 +49,19 @@ namespace codeformat
 					hi = mid;
 				}
 			}
+
 			return (lo < tokens.Count() && tokens.m_Offsets[lo] == offset) ? lo : INVALID_INDEX;
 		}
 
 		struct ResyncState
 		{
 			const TokenTable* m_OldTokens;
-			u32 m_FirstOldToken;        // search start in the old tokens
-			u32 m_NewSuffixOffset;  // first byte of the unchanged tail, new coordinates
-			std::int64_t m_OffsetDelta;  // new offset - old offset for the unchanged tail
-			u32 m_FoundOldToken = INVALID_INDEX;    // old token index where the old and new tokens line up again
-			u32 mid = INVALID_INDEX;      // scratch index of the equal token
+			u32 m_FirstOldToken; // search start in the old tokens
+			u32 m_NewSuffixOffset; // first byte of the unchanged tail, new coordinates
+			std::int64_t m_OffsetDelta; // new offset - old offset for the unchanged tail
+			// old token index where the old and new tokens line up again
+			u32 m_FoundOldToken = INVALID_INDEX;
+			u32 mid = INVALID_INDEX; // scratch index of the equal token
 		};
 
 		bool StopWhenResynced(void* context, const TokenTable& lexed, u32 index)
@@ -67,25 +71,40 @@ namespace codeformat
 			{
 				return false;
 			}
-			const u32 oldOffset = static_cast<u32>(static_cast<std::int64_t>(lexed.m_Offsets[index]) - r.m_OffsetDelta);
+
+			const u32 oldOffset = static_cast<u32>
+			(
+				static_cast<std::int64_t>(lexed.m_Offsets[index]) - r.m_OffsetDelta
+			);
+
 			const u32 j = TokenStartingAt(*r.m_OldTokens, r.m_FirstOldToken, oldOffset);
 			if (j == INVALID_INDEX || r.m_OldTokens->m_Lengths[j] != lexed.m_Lengths[index] ||
 				r.m_OldTokens->m_Types[j] != lexed.m_Types[index])
 			{
 				return false;
 			}
+
 			r.m_FoundOldToken = j;
 			r.mid = index;
+
 			return true;
 		}
 
-// Moves tokens [from, from + n) to `to` applying the shifts; handles overlap by choosing the copy direction.
-		void MoveTail(TokenTable& tokens, u32 from, u32 to, u32 count, std::int64_t offsetShift, std::int64_t lineShift)
+		// Moves tokens [from, from + n) to `to` applying the shifts; handles overlap by choosing the copy direction.
+		void MoveTail(
+			TokenTable& tokens,
+			u32 from,
+			u32 to,
+			u32 count,
+			std::int64_t offsetShift,
+			std::int64_t lineShift
+		)
 		{
 			if (count == 0)
 			{
 				return;
 			}
+
 			std::memmove(&tokens.m_Types[to], &tokens.m_Types[from], count * sizeof(TokenType));
 			std::memmove(&tokens.m_Lengths[to], &tokens.m_Lengths[from], count * sizeof(u32));
 			auto shift = [&](Column<u32>& column, std::int64_t by)
@@ -94,17 +113,20 @@ namespace codeformat
 				{
 					for (u32 i = count; i-- > 0;)
 					{
-						column[to + i] = static_cast<u32>(static_cast<std::int64_t>(column[from + i]) + by);
+						column[to + i] =
+							static_cast<u32>(static_cast<std::int64_t>(column[from + i]) + by);
 					}
 				}
 				else
 				{
 					for (u32 i = 0; i < count; ++i)
 					{
-						column[to + i] = static_cast<u32>(static_cast<std::int64_t>(column[from + i]) + by);
+						column[to + i] =
+							static_cast<u32>(static_cast<std::int64_t>(column[from + i]) + by);
 					}
 				}
 			};
+
 			shift(tokens.m_Offsets, offsetShift);
 			shift(tokens.m_Lines, lineShift);
 			shift(tokens.m_EndLines, lineShift);
@@ -125,9 +147,11 @@ namespace codeformat
 		{
 			text.replace(std::min<std::size_t>(offset, text.size()), removeLength, insert);
 			Tokenize(text, tokens);
+
 			return;
 		}
-    // Restart one token before the first token that touches the edit: an appended character can extend it.
+
+		// Restart one token before the first token that touches the edit: an appended character can extend it.
 		u32 restartToken = FirstTokenEndingAtOrAfter(tokens, offset);
 		restartToken = restartToken > 0 ? restartToken - 1 : 0;
 		restartToken = std::min(restartToken, tokens.Count() - 1);
@@ -137,27 +161,46 @@ namespace codeformat
 		const u32 startLine = isBeforeFirstToken ? 1 : tokens.m_Lines[restartToken];
 
 		text.replace(offset, removeLength, insert);
-		const std::int64_t delta = static_cast<std::int64_t>(insert.size()) - static_cast<std::int64_t>(removeLength);
+		const std::int64_t delta =
+			static_cast<std::int64_t>(insert.size()) - static_cast<std::int64_t>(removeLength);
 
 		std::size_t back = startOffset;
-		while (back > 0 && (text[back - 1] == ' ' || text[back - 1] == '\t' || text[back - 1] == '\r'))
+		while (back > 0 &&
+			   (text[back - 1] == ' ' || text[back - 1] == '\t' || text[back - 1] == '\r'))
 		{
 			--back;
 		}
-		const bool atLineStart = back == toolscommon::ByteOrderMarkLength(text) || back == 0 || text[back - 1] == '\n';
+
+		const bool atLineStart =
+			back == toolscommon::ByteOrderMarkLength(text) || back == 0 || text[back - 1] == '\n';
 
 		scratch.Clear();
 		scratch.Reserve(64);
-		ResyncState resync{ &tokens, restartToken, offset + static_cast<u32>(insert.size()), delta };
-		TokenizeFrom(text, startOffset, startLine, atLineStart, scratch, &StopWhenResynced, &resync);
+		ResyncState resync{ &tokens,
+							restartToken,
+							offset + static_cast<u32>(insert.size()),
+							delta };
+
+		TokenizeFrom
+		(
+			text,
+			startOffset,
+			startLine,
+			atLineStart,
+			scratch,
+			&StopWhenResynced,
+			&resync
+		);
 
 		const u32 oldCount = tokens.Count();
 		// the equal token stays an old one
 		const u32 midCount = resync.m_FoundOldToken != INVALID_INDEX ? resync.mid : scratch.Count();
-		const u32 tailFrom = resync.m_FoundOldToken != INVALID_INDEX ? resync.m_FoundOldToken : oldCount;
+		const u32 tailFrom =
+			resync.m_FoundOldToken != INVALID_INDEX ? resync.m_FoundOldToken : oldCount;
 		const u32 tailCount = oldCount - tailFrom;
 		const std::int64_t lineShift = resync.m_FoundOldToken != INVALID_INDEX
-			? static_cast<std::int64_t>(scratch.m_Lines[resync.mid]) - tokens.m_Lines[resync.m_FoundOldToken]
+			? static_cast<std::int64_t>(scratch.m_Lines[resync.mid]) -
+				tokens.m_Lines[resync.m_FoundOldToken]
 			: 0;
 		const u32 newCount = restartToken + midCount + tailCount;
 		tokens.m_Count = oldCount;
@@ -171,10 +214,12 @@ namespace codeformat
 			tokens.m_Lines[restartToken + i] = scratch.m_Lines[i];
 			tokens.m_EndLines[restartToken + i] = scratch.m_EndLines[i];
 		}
+
 		tokens.m_Count = newCount;
 	}
 
-	void Document::FormatRange(const FormatOptions& options, Workspace& work, EditTable& edits) const
+	void Document::FormatRange(const FormatOptions& options, Workspace& work, EditTable& edits)
+		const
 	{
 		SourceText source{ text, "\n" };
 		const std::size_t firstBreak = text.find('\n');
@@ -182,6 +227,7 @@ namespace codeformat
 		{
 			source.m_LineEnding = "\r\n";
 		}
+
 		edits.Clear();
 		const TokenRange scope = TokenRangeForLines(tokens, options);
 		const StructureQuery query = MakeLocalQuery(source, tokens, work.m_LocalMemo);
@@ -193,6 +239,7 @@ namespace codeformat
 				pass.run(source, tokens, query, scope, edits, options);
 			}
 		}
+
 		// Keep only edits on the requested lines, sorted by offset (stable, so equal offsets keep their pass order).
 		auto& order = work.m_EditOrder;
 		order.clear();
@@ -203,12 +250,15 @@ namespace codeformat
 			{
 				inRange = inRange || (edits.line[e] >= range.first && edits.line[e] <= range.last);
 			}
+
 			if (inRange)
 			{
 				order.push_back(e);
 			}
 		}
-		std::stable_sort(
+
+		std::stable_sort
+		(
 			order.begin(),
 			order.end(),
 			[&](u32 a, u32 b)
@@ -216,22 +266,28 @@ namespace codeformat
 				return edits.offset[a] < edits.offset[b];
 			}
 		);
+
 		EditTable sorted;
 		u32 cursor = 0;
 		for (const u32 e : order)
 		{
 			if (edits.offset[e] < cursor)
 			{
-				continue; // overlaps an earlier edit, as in ApplyEdits: the editor cannot apply both
+				// overlaps an earlier edit, as in ApplyEdits: the editor cannot apply both
+				continue;
 			}
+
 			cursor = edits.offset[e] + edits.m_RemoveLengths[e];
-			sorted.Add(
+			sorted.Add
+			(
 				edits.offset[e],
 				edits.m_RemoveLengths[e],
 				edits.line[e],
-				std::string_view(edits.m_TextPool).substr(edits.m_TextOffsets[e], edits.m_TextLengths[e])
+				std::string_view(edits.m_TextPool)
+					.substr(edits.m_TextOffsets[e], edits.m_TextLengths[e])
 			);
 		}
+
 		edits = std::move(sorted);
 	}
 } // namespace codeformat

@@ -24,13 +24,17 @@ TEST_CASE("PoolAllocateFreeAndReuseSlot")
 	CHECK(pool.m_Count == 3);
 	CHECK((firstIndex != secondIndex && secondIndex != thirdIndex && firstIndex != thirdIndex));
 	CHECK(AllocatePoolSlot(pool) == INVALID_POOL_INDEX);
-	CHECK(GetPoolItem(pool, secondIndex).m_Value == 7);  // value-initialised by the default member initialiser
+	// value-initialised by the default member initialiser
+	CHECK(GetPoolItem(pool, secondIndex).m_Value == 7);
+
 	GetPoolItem(pool, secondIndex).m_Value = 99;
 	CHECK(FreePoolSlot(pool, secondIndex));
 	CHECK(!FreePoolSlot(pool, secondIndex));  // double free is refused
 	CHECK(!IsPoolSlotUsed(pool, secondIndex));
 	const u32 reusedIndex = AllocatePoolSlot(pool);
-	CHECK((reusedIndex == secondIndex && GetPoolItem(pool, reusedIndex).m_Value == 7));  // slot reused and reset
+	// slot reused and reset
+	CHECK((reusedIndex == secondIndex && GetPoolItem(pool, reusedIndex).m_Value == 7));
+
 	CHECK(!FreePoolSlot(pool, 100));
 	DestroyPool(pool);
 }
@@ -103,7 +107,10 @@ TEST_CASE("PoolOutOfMemoryFromItsAllocatorGivesAnEmptyPool")
 		{
 		},
 	};
-	Pool<Item> pool = CreatePool<Item>(4, Allocator{ .m_Context = nullptr, .m_Functions = &REFUSE });
+
+	Pool<Item> pool =
+		CreatePool<Item>(4, Allocator{ .m_Context = nullptr, .m_Functions = &REFUSE });
+
 	CHECK(pool.m_Items == nullptr);
 	CHECK(pool.m_Capacity == 0);
 	CHECK(AllocatePoolSlot(pool) == INVALID_POOL_INDEX);

@@ -1,5 +1,6 @@
 // Source/Core/ListSpan.h
 // ListSpan<T>: read-only span that also accepts a braced list; use it as a by-value function parameter only.
+
 #pragma once
 
 #include <cstddef>
@@ -65,6 +66,7 @@ namespace core
 		const T& operator[](u32 index) const
 		{
 			CORE_ASSERT(index < m_Count);
+
 			return m_Data[index];
 		}
 	};

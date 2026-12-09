@@ -33,8 +33,11 @@ namespace editor
 			{
 				continue;
 			}
-			const bool isPan = std::find(input.m_PanEventIds.begin(), input.m_PanEventIds.end(), event.EventId) !=
+
+			const bool isPan =
+				std::find(input.m_PanEventIds.begin(), input.m_PanEventIds.end(), event.EventId) !=
 				input.m_PanEventIds.end();
+
 			if (isPan)
 			{
 				totals.m_PanX += event.MouseWheel.WheelX;
@@ -45,7 +48,9 @@ namespace editor
 				totals.m_Zoom += event.MouseWheel.WheelY;
 			}
 		}
-		std::erase_if(
+
+		std::erase_if
+		(
 			input.m_PanEventIds,
 			[&](u32 eventId)
 			{
@@ -56,9 +61,11 @@ namespace editor
 						return false;
 					}
 				}
+
 				return true;
 			}
 		);
+
 		// ImGui clears wheel values on focus loss after recording the trail.
 		return context.IO.AppFocusLost ? WheelFrameTotals{} : totals;
 	}
@@ -69,33 +76,41 @@ namespace editor
 		{
 			return WheelGesture::MOUSE_WHEEL;
 		}
+
 		if (event.m_HasControlFlag)
 		{
 			return WheelGesture::TOUCHPAD_PINCH;
 		}
+
 		if (event.m_Device == WheelDevice::TOUCHPAD)
 		{
 			return WheelGesture::TOUCHPAD_PAN;
 		}
+
 		if (event.m_Device == WheelDevice::MOUSE)
 		{
 			return WheelGesture::MOUSE_WHEEL;
 		}
+
 		const bool isPartNotch = event.m_Delta % WHEEL_NOTCH_DELTA != 0;
-		return event.m_Message == WheelMessage::HORIZONTAL || isPartNotch ? WheelGesture::TOUCHPAD_PAN
-																		  : WheelGesture::MOUSE_WHEEL;
+
+		return event.m_Message == WheelMessage::HORIZONTAL || isPartNotch
+			? WheelGesture::TOUCHPAD_PAN
+			: WheelGesture::MOUSE_WHEEL;
 	}
 
 	void AddWheelEvent(WheelGestureHold& hold, const WheelEvent& event)
 	{
 		const WheelGesture gesture = ClassifyWheel(event);
-		const bool isContinuedPan = gesture == WheelGesture::MOUSE_WHEEL && event.m_Device == WheelDevice::UNKNOWN &&
-			!event.m_IsControlKeyDown && hold.m_Gesture == WheelGesture::TOUCHPAD_PAN &&
-			IsHeld(hold, event.m_Milliseconds);
+		const bool isContinuedPan = gesture == WheelGesture::MOUSE_WHEEL &&
+			event.m_Device == WheelDevice::UNKNOWN && !event.m_IsControlKeyDown &&
+			hold.m_Gesture == WheelGesture::TOUCHPAD_PAN && IsHeld(hold, event.m_Milliseconds);
+
 		if (!isContinuedPan)
 		{
 			hold.m_Gesture = gesture;
 		}
+
 		if (hold.m_Gesture != WheelGesture::MOUSE_WHEEL)
 		{
 			hold.m_Milliseconds = event.m_Milliseconds;

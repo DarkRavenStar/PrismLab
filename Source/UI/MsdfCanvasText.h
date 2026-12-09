@@ -10,6 +10,7 @@
 // whose fragment shader is MsdfText.hlsl's PSMsdfText (SDL_CreateGPURenderState) and SDL_SetGPURenderState(renderer, nullptr)
 // to go back; the uniform data is BuildTextUniforms(atlas, style). On any other renderer leave the backend null: text then
 // falls back to ImGui's own bitmap fonts.
+
 #pragma once
 
 #include <vector>
@@ -30,7 +31,8 @@ namespace ui
 		ImDrawCallback m_EndCallback = nullptr; // back to the default shader
 		// the host's own state for its callbacks (they get this backend as UserCallbackData)
 		void* m_HostData = nullptr;
-		TextStyle m_Style; // outline and shadow of everything drawn through this backend (the host's callback reads it)
+		// outline and shadow of everything drawn through this backend (the host's callback reads it)
+		TextStyle m_Style;
 		mutable std::vector<TextVertex>
 			m_Scratch; // reused vertex storage, so drawing a string allocates nothing once warm
 	};

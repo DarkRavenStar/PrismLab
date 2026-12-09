@@ -10,6 +10,7 @@
 //   render::ZoomPreviewCamera(camera, wheelNotches);
 //   render::PanPreviewCamera(camera, dragX, dragY);
 //   const render::CameraPlacement placement = render::PlacePreviewCamera(restingEye, camera);
+
 #pragma once
 
 #include "Mesh.h"
@@ -22,18 +23,24 @@ namespace render
 	// Radians above or below the horizon where both cameras stop: short of a vertical view, which has no "up".
 	constexpr f32 CAMERA_ELEVATION_LIMIT = 1.45f;
 	constexpr f32 CAMERA_RADIANS_PER_PIXEL = 0.01f; // orbit and tilt per pixel of drag
-	constexpr f32 CAMERA_ZOOM_PER_NOTCH = 0.12f; // one wheel notch changes the distance by the factor e^this
-	constexpr f32 PREVIEW_MIN_DISTANCE_SCALE = 0.5f; // closest preview camera, as a multiple of the resting distance
-	constexpr f32 PREVIEW_MAX_DISTANCE_SCALE = 2.0f; // farthest preview camera, as a multiple of the resting distance
+	// one wheel notch changes the distance by the factor e^this
+	constexpr f32 CAMERA_ZOOM_PER_NOTCH = 0.12f;
+	// closest preview camera, as a multiple of the resting distance
+	constexpr f32 PREVIEW_MIN_DISTANCE_SCALE = 0.5f;
+	// farthest preview camera, as a multiple of the resting distance
+	constexpr f32 PREVIEW_MAX_DISTANCE_SCALE = 2.0f;
 	// World units the preview view moves per pixel of drag at the resting distance; it grows and shrinks with the distance.
 	constexpr f32 PREVIEW_PAN_PER_PIXEL = 0.003f;
 	// World units the preview view moves from the resting one along each of its pan axes at most: panned this far along
 	// both, part of the preview sphere (radius 0.5) is still in a square picture at every distance.
 	constexpr f32 PREVIEW_PAN_LIMIT = 0.6f;
-	constexpr f32 VIEWER_MIN_DISTANCE_SCALE = 0.5f; // closest viewer camera: still outside the model's bounding sphere
-	constexpr f32 VIEWER_MAX_DISTANCE_SCALE = 3.0f; // farthest viewer camera, as a multiple of the fitting distance
+	// closest viewer camera: still outside the model's bounding sphere
+	constexpr f32 VIEWER_MIN_DISTANCE_SCALE = 0.5f;
+	// farthest viewer camera, as a multiple of the fitting distance
+	constexpr f32 VIEWER_MAX_DISTANCE_SCALE = 3.0f;
 	constexpr f32 VIEWER_START_YAW = 0.6f; // radians around +Y of the model viewer's first view
-	constexpr f32 VIEWER_START_PITCH = 0.25f; // radians above the horizon of the model viewer's first view
+	// radians above the horizon of the model viewer's first view
+	constexpr f32 VIEWER_START_PITCH = 0.25f;
 
 	// The preview camera as offsets from the resting view of the shape; the default is exactly that view.
 	struct PreviewCamera
@@ -67,13 +74,17 @@ namespace render
 
 	// A vertical drag tilts the view; the elevation (resting plus pitch) stays inside CAMERA_ELEVATION_LIMIT.
 	void TiltPreviewCamera(PreviewCamera& camera, core::Vec3 restingEye, f32 dragY);
+
 	void ZoomPreviewCamera(PreviewCamera& camera, f32 wheelNotches);
+
 	// Each pan axis stays inside PREVIEW_PAN_LIMIT.
 	void PanPreviewCamera(PreviewCamera& camera, f32 dragX, f32 dragY);
+
 	// The pan moves eye and target together. A default camera gives `restingEye` and the origin, bit for bit.
 	CameraPlacement PlacePreviewCamera(core::Vec3 restingEye, const PreviewCamera& camera);
 
 	// A drag circles the model: horizontally around the up axis, vertically up to CAMERA_ELEVATION_LIMIT.
 	void DragViewerOrbit(ViewerOrbit& orbit, f32 dragX, f32 dragY);
+
 	void ZoomViewerOrbit(ViewerOrbit& orbit, f32 wheelNotches);
 } // namespace render

@@ -11,6 +11,7 @@
 //   if (!changes.m_Changes.empty()) { ApplyNodeFieldChanges(rows, changes, true); /* record each change in the undo tree */ }
 //   ApplyNodeFieldChanges(rows, changes, false);   // undo
 // Who calls it: GraphDocument and MockDocument (EditNodeFields).
+
 #pragma once
 
 #include <span>
@@ -57,5 +58,10 @@ namespace editor
 	);
 
 	// Writes the new (isForward) or the old bytes of every change into the rows.
-	void ApplyNodeFieldChanges(std::span<ui::NodeRow> rows, const NodeFieldChanges& changes, bool isForward);
+	void ApplyNodeFieldChanges
+	(
+		std::span<ui::NodeRow> rows,
+		const NodeFieldChanges& changes,
+		bool isForward
+	);
 } // namespace editor

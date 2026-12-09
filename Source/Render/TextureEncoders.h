@@ -1,6 +1,7 @@
 // Source/Render/TextureEncoders.h
 // The one place that touches the vendored encoders (bc7enc_rdo for BC7, BC4, BC5; astcenc for ASTC 4x4). Internal to the
 // texture compression step: use TextureCompression.h. Every function is safe to call from several threads at once.
+
 #pragma once
 
 #include <vector>
@@ -24,11 +25,15 @@ namespace render
 		TextureFormat m_Format = TextureFormat::NONE;
 		TextureRole m_Role = TextureRole::COLOR;
 		CompressionQuality m_Quality = CompressionQuality::BALANCED;
-		std::vector<astcenc_context*> m_Astc; // per slot; null until that slot's thread first encodes ASTC
+		std::vector<astcenc_context*>
+			m_Astc; // per slot; null until that slot's thread first encodes ASTC
 
 		TextureEncoderContexts() = default;
+
 		TextureEncoderContexts(const TextureEncoderContexts&) = delete;
+
 		TextureEncoderContexts& operator=(const TextureEncoderContexts&) = delete;
+
 		~TextureEncoderContexts();
 	};
 

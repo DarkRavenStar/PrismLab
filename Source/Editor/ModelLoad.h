@@ -1,4 +1,5 @@
 // Source/Editor/ModelLoad.h
+
 #pragma once
 
 #include <atomic>
@@ -28,8 +29,12 @@ namespace editor
 		render::CompressionQuality m_Quality;
 	};
 
-	using ModelImportFunction =
-		bool (*)(const char* path, render::ModelAsset& model, render::GltfReport& report, void* userData);
+	using ModelImportFunction = bool (*)(
+		const char* path,
+		render::ModelAsset& model,
+		render::GltfReport& report,
+		void* userData
+	);
 
 	struct ModelLoad
 	{
@@ -53,7 +58,10 @@ namespace editor
 	};
 
 	void RequestModelLoad(ModelLoad& load, const char* path, const ModelLoadSettings& settings);
+
 	void UpdateModelLoad(ModelLoad& load, jobs::JobSystem& system);
+
 	void TakeModelLoadResult(ModelLoad& load);
+
 	void ShutdownModelLoad(ModelLoad& load, jobs::JobSystem& system);
 } // namespace editor

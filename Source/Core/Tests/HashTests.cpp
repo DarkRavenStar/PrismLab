@@ -46,11 +46,13 @@ TEST_CASE("HashBytes64KnownVectorAndProperties")
 	{
 		bytes[i] = static_cast<u8>(i * 31 + 7);
 	}
+
 	std::set<u64> seen;
 	for (size_t size = 0; size <= bytes.size(); ++size)
 	{
 		seen.insert(HashBytes64(bytes.data(), size));
 	}
+
 	CHECK(seen.size() == bytes.size() + 1);
 	// The value does not depend on the alignment of the input.
 	std::vector<u8> shifted(bytes.size() + 1);
@@ -65,13 +67,13 @@ TEST_CASE("HashBytes64ChainsOrderDependent")
 	const u64 ab = HashBytes64(b, sizeof(b), HashBytes64(a, sizeof(a)));
 	const u64 ba = HashBytes64(a, sizeof(a), HashBytes64(b, sizeof(b)));
 	CHECK(ab != ba);
-	CHECK(ab == HashBytes64(b, sizeof(b), HashBytes64(a, sizeof(a))));  // stable
+	CHECK(ab == HashBytes64(b, sizeof(b), HashBytes64(a, sizeof(a)))); // stable
 }
 
 TEST_CASE("HashBytes128KnownVector")
 {
 	const Hash128 empty = HashBytes128(nullptr, 0);
-	CHECK(empty.m_High == 0x99aa06d3014798d8ull);  // XXH3_128bits of the empty input
+	CHECK(empty.m_High == 0x99aa06d3014798d8ull); // XXH3_128bits of the empty input
 	CHECK(empty.m_Low == 0x6001c324468d497full);
 	const char text[] = "abc";
 	CHECK(HashBytes128(text, 3).m_Low != HashBytes128(text, 3, 5).m_Low);
@@ -86,25 +88,31 @@ TEST_CASE("HashThroughputFnvVersusXxh3")
 	{
 		bytes[i] = static_cast<u8>(i * 2654435761u >> 24);
 	}
+
 	const auto timeMs = [&](auto&& hash)
 	{
 		const auto begin = std::chrono::steady_clock::now();
 		volatile u64 sink = hash();
 		MARK_UNUSED(sink);
-		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin)
+			.count();
 	};
+
 	const double fnvMs = timeMs(
 		[&]
 		{
 			return Fnv1a64(bytes.data(), bytes.size());
 		}
 	);
+
 	const double xxhMs = timeMs(
 		[&]
 		{
 			return HashBytes64(bytes.data(), bytes.size());
 		}
 	);
+
 	MESSAGE("16 MiB: FNV-1a 64 ", fnvMs, " ms, XXH3 64 ", xxhMs, " ms");
 	CHECK(xxhMs > 0.0);
 }

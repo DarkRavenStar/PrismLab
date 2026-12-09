@@ -27,6 +27,7 @@
 //         if (cache.m_FreeCachedSets.empty()) { ...EvictOldestCachedSet; none: use a set outside the cache... }
 //         row = AddCachedSet(cache, key, frame);
 //     }
+
 #pragma once
 
 #include <vector>
@@ -68,7 +69,8 @@ namespace render
 		std::vector<CachedSetRow> m_Rows; // the capacity
 		std::vector<u32> m_Buckets; // row numbers, NO_CACHED_SET where empty; a power of two long
 		std::vector<u32> m_FreeCachedSets; // rows that hold no set
-		std::vector<u64> m_RetiredResources; // destroyed resources (packed handles) whose rows are still in the table
+		std::vector<u64>
+			m_RetiredResources; // destroyed resources (packed handles) whose rows are still in the table
 		std::vector<u32> m_SweptRows; // the rows the last sweep removed
 		u32 m_NewestRow = NO_CACHED_SET;
 		u32 m_OldestRow = NO_CACHED_SET;
@@ -76,18 +78,25 @@ namespace render
 
 	// Empties the table and sizes it for `capacity` sets. Nothing below takes memory from the heap.
 	void CreateDescriptorSetCache(DescriptorSetCache& cache, u32 capacity);
+
 	u32 GetCachedSetCount(const DescriptorSetCache& cache);
+
 	// The row of `key`, which `frame` now uses; NO_CACHED_SET when the key is not cached.
 	u32 FindCachedSet(DescriptorSetCache& cache, const DescriptorSetKey& key, u64 frame);
+
 	// A row for `key`, which must not be cached yet, used by `frame`; NO_CACHED_SET when every row is taken.
 	u32 AddCachedSet(DescriptorSetCache& cache, const DescriptorSetKey& key, u64 frame);
+
 	// Nothing changes when the row holds no set.
 	void RemoveCachedSet(DescriptorSetCache& cache, u32 row);
+
 	// Removes the row used longest ago and returns its number; NO_CACHED_SET when `frame` has used every row in the table
 	// (or the table is empty).
 	u32 EvictOldestCachedSet(DescriptorSetCache& cache, u64 frame);
+
 	// Lists a destroyed resource (the word a key holds for it). True when the list is full: sweep before listing another.
 	bool RetireCachedResource(DescriptorSetCache& cache, u64 resource);
+
 	// One pass over the table: removes every row that names a listed resource, whichever frame used it, leaves their numbers
 	// in m_SweptRows (ascending) and empties the list.
 	void SweepRetiredResources(DescriptorSetCache& cache);

@@ -2,6 +2,7 @@
 // Thread roles, priority and core placement, plus the Android frame hint session (ADPF).
 // Plain records, the role policy table is data; behaviour is free functions over the PlatformContext.
 // Call ApplyThreadRole on the thread that should change (every backend affects the calling thread only).
+
 #pragma once
 
 #include <span>
@@ -18,8 +19,8 @@ namespace platform
 		MAIN,
 		RENDER,
 		JOB_WORKER,
-		STREAMING,  // file and asset loading
-		BACKGROUND,  // compression, shader compilation, anything that may take a long time
+		STREAMING, // file and asset loading
+		BACKGROUND, // compression, shader compilation, anything that may take a long time
 		THREAD_ROLE_COUNT,
 	};
 
@@ -45,7 +46,8 @@ namespace platform
 	{
 		ThreadPriority m_Priority = ThreadPriority::DEFAULT;
 		CoreClass m_CoreClass = CoreClass::ANY;
-		bool m_AllowPowerThrottling = false; // Windows EcoQoS: true only for roles that may run slow to save power
+		// Windows EcoQoS: true only for roles that may run slow to save power
+		bool m_AllowPowerThrottling = false;
 	};
 
 	// Which logical cores are fast and which are efficient. Bit i is logical core i; at most 64 cores are described.
@@ -112,14 +114,26 @@ namespace platform
 
 	// Creates the session over the registered threads (Android 13, API 33). UNAVAILABLE when no thread is registered,
 	// NOT_SUPPORTED below API 33 or when the device has no hint manager.
-	[[nodiscard]] PlatformStatus CreateFrameHintSession(PlatformContext& context, i64 targetFrameNanoseconds);
+	[[nodiscard]] PlatformStatus CreateFrameHintSession
+	(
+		PlatformContext& context,
+		i64 targetFrameNanoseconds
+	);
 
 	// Re-sends the registered thread list to an existing session (API 34); NOT_SUPPORTED below that.
 	[[nodiscard]] PlatformStatus RefreshFrameHintSessionThreads(PlatformContext& context);
 
 	// Call once per frame with the measured time of the frame (CPU side). The system uses it to pick core and frequency.
-	[[nodiscard]] PlatformStatus ReportFrameDuration(PlatformContext& context, i64 actualFrameNanoseconds);
+	[[nodiscard]] PlatformStatus ReportFrameDuration
+	(
+		PlatformContext& context,
+		i64 actualFrameNanoseconds
+	);
 
 	// Prefer low power over speed on the session threads (Android 15, API 35); NOT_SUPPORTED below that.
-	[[nodiscard]] PlatformStatus SetFrameHintPowerEfficiency(PlatformContext& context, bool preferPowerEfficiency);
+	[[nodiscard]] PlatformStatus SetFrameHintPowerEfficiency
+	(
+		PlatformContext& context,
+		bool preferPowerEfficiency
+	);
 } // namespace platform

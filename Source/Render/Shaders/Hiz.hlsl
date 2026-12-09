@@ -16,7 +16,8 @@ struct LevelParameters
 
 [[vk::combinedImageSampler]] Texture2D<float> g_Source : register(t0, space0);
 [[vk::combinedImageSampler]] SamplerState g_SourceSampler : register(s0, space0);
-[[vk::image_format("r32f")]] [[vk::binding(0, 1)]] RWTexture2D<float> g_Destination : register(u0, space1);
+[[vk::image_format("r32f")]] [[vk::binding(0, 1)]] RWTexture2D<float> g_Destination
+	: register(u0, space1);
 [[vk::binding(0, 2)]] ConstantBuffer<LevelParameters> g_Level : register(b0, space2);
 
 [numthreads(8, 8, 1)] void CSBuildLevel(uint3 id : SV_DispatchThreadID)
@@ -25,6 +26,7 @@ struct LevelParameters
 	{
 		return;
 	}
+
 	const float2 sourceSize = float2(g_Level.sourceWidth, g_Level.sourceHeight);
 	// One gather returns the four texels around a point; the point is the corner the block's four texels share, half a texel from
 	// each of their centres. At the right and bottom edge of an odd size the block reaches one texel past the source, and the

@@ -32,26 +32,34 @@ namespace reflect
 			if (writer.m_Options.m_UsePrettyPrint)
 			{
 				writer.m_Output->push_back('\n');
-				writer.m_Output->append(static_cast<size_t>(writer.m_Depth) * PRETTY_INDENT_SPACES, ' ');
+				writer.m_Output->append
+				(
+					static_cast<size_t>(writer.m_Depth) * PRETTY_INDENT_SPACES,
+					' '
+				);
 			}
 		}
 
-// Comma and line break before an array element, a key or a top-level value; nothing right after a key.
+		// Comma and line break before an array element, a key or a top-level value; nothing right after a key.
 		void WriteValueSeparator(JsonWriter& w)
 		{
 			if (w.m_IsAfterKey)
 			{
 				w.m_IsAfterKey = false;
+
 				return;
 			}
+
 			if (!w.m_IsFirstItem)
 			{
 				w.m_Output->push_back(',');
 			}
+
 			if (w.m_Depth > 0)
 			{
 				WriteNewline(w);
 			}
+
 			w.m_IsFirstItem = false;
 		}
 
@@ -71,8 +79,10 @@ namespace reflect
 			{
 				WriteValueSeparator(w);
 				w.m_Output->append("null"); // JSON has no NaN or infinity; read back as NaN
+
 				return;
 			}
+
 			WriteNumber(w, value); // shortest form that round-trips
 		}
 
@@ -82,6 +92,7 @@ namespace reflect
 			{
 				reader.m_Error = message;
 			}
+
 			return false;
 		}
 
@@ -122,6 +133,7 @@ namespace reflect
 			{
 				return Fail(r, "truncated \\u escape");
 			}
+
 			value = 0;
 			for (int i = 0; i < 4; ++i)
 			{
@@ -144,10 +156,11 @@ namespace reflect
 					return Fail(r, "bad \\u escape");
 				}
 			}
+
 			return true;
 		}
 
-// The span of a JSON number at the current position.
+		// The span of a JSON number at the current position.
 		std::string_view FindNumberSpan(JsonReader& r)
 		{
 			const size_t begin = r.m_Position;
@@ -155,7 +168,8 @@ namespace reflect
 			while (end < r.m_Text.size())
 			{
 				const char c = r.m_Text[end];
-				if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E')
+				if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' ||
+					c == 'E')
 				{
 					++end;
 				}
@@ -164,6 +178,7 @@ namespace reflect
 					break;
 				}
 			}
+
 			return r.m_Text.substr(begin, end - begin);
 		}
 
@@ -176,6 +191,7 @@ namespace reflect
 			{
 				return Fail(r, "expected a number");
 			}
+
 			// strtod, not from_chars: libc++ before 20 (zig 0.13 ships 18) has no floating-point from_chars. strtod uses the
 			// C locale unless the program calls setlocale, which the engine never does. It needs a terminated copy.
 			char shortText[SHORT_NUMBER_BYTES];
@@ -191,13 +207,16 @@ namespace reflect
 				longText.assign(span);
 				text = longText.c_str();
 			}
+
 			char* end = nullptr;
 			value = std::strtod(text, &end);
 			if (end != text + span.size())
 			{
 				return Fail(r, "expected a number");
 			}
+
 			r.m_Position += span.size();
+
 			return true;
 		}
 
@@ -206,8 +225,10 @@ namespace reflect
 			if (r.m_Text.substr(r.m_Position, word.size()) == word)
 			{
 				r.m_Position += word.size();
+
 				return true;
 			}
+
 			return false;
 		}
 
@@ -218,8 +239,10 @@ namespace reflect
 			{
 				return Fail(r, "integer out of range");
 			}
+
 			const T converted = static_cast<T>(number);
 			std::memcpy(value, &converted, sizeof(T));
+
 			return true;
 		}
 
@@ -230,8 +253,10 @@ namespace reflect
 			{
 				return Fail(r, "integer out of range");
 			}
+
 			const T v = static_cast<T>(number);
 			std::memcpy(value, &v, sizeof(T));
+
 			return true;
 		}
 	} // namespace
@@ -256,6 +281,7 @@ namespace reflect
 		{
 			WriteNewline(w);
 		}
+
 		w.m_Output->push_back('}');
 		w.m_IsFirstItem = false;
 	}
@@ -275,6 +301,7 @@ namespace reflect
 		{
 			WriteNewline(w);
 		}
+
 		w.m_Output->push_back(']');
 		w.m_IsFirstItem = false;
 	}
@@ -325,33 +352,29 @@ namespace reflect
 			{
 				continue;
 			}
+
 			out.append(value.data() + runStart, i - runStart);
 			runStart = i + 1;
 			switch (c)
 			{
-			case '"':
-				out.append("\\\"");
-				break;
-			case '\\':
-				out.append("\\\\");
-				break;
-			case '\n':
-				out.append("\\n");
-				break;
-			case '\r':
-				out.append("\\r");
-				break;
-			case '\t':
-				out.append("\\t");
-				break;
+			case '"': out.append("\\\""); break;
+			case '\\': out.append("\\\\"); break;
+			case '\n': out.append("\\n"); break;
+			case '\r': out.append("\\r"); break;
+			case '\t': out.append("\\t"); break;
 			default:
 			{
 				static const char HEX_DIGITS[] = "0123456789abcdef";
-				const char escape[] = { '\\', 'u', '0', '0', HEX_DIGITS[c >> 4], HEX_DIGITS[c & 15] };
+				const char escape[] =
+				{
+					'\\', 'u', '0', '0', HEX_DIGITS[c >> 4], HEX_DIGITS[c & 15],
+				};
+
 				out.append(escape, sizeof(escape));
 			}
 			}
 		}
+
 		out.append(value.data() + runStart, value.size() - runStart);
 		out.push_back('"');
 	}
@@ -360,42 +383,18 @@ namespace reflect
 	{
 		switch (type.m_Type)
 		{
-		case TypeCode::BOOL:
-			WriteJsonBool(w, *static_cast<const bool*>(value));
-			break;
-		case TypeCode::I8:
-			WriteJsonI64(w, *static_cast<const i8*>(value));
-			break;
-		case TypeCode::I16:
-			WriteJsonI64(w, *static_cast<const i16*>(value));
-			break;
-		case TypeCode::I32:
-			WriteJsonI64(w, *static_cast<const i32*>(value));
-			break;
-		case TypeCode::I64:
-			WriteJsonI64(w, *static_cast<const i64*>(value));
-			break;
-		case TypeCode::U8:
-			WriteJsonU64(w, *static_cast<const u8*>(value));
-			break;
-		case TypeCode::U16:
-			WriteJsonU64(w, *static_cast<const u16*>(value));
-			break;
-		case TypeCode::U32:
-			WriteJsonU64(w, *static_cast<const u32*>(value));
-			break;
-		case TypeCode::U64:
-			WriteJsonU64(w, *static_cast<const u64*>(value));
-			break;
-		case TypeCode::F32:
-			WriteJsonF32(w, *static_cast<const f32*>(value));
-			break;
-		case TypeCode::F64:
-			WriteJsonF64(w, *static_cast<const f64*>(value));
-			break;
-		case TypeCode::STRING:
-			WriteJsonString(w, *static_cast<const std::string*>(value));
-			break;
+		case TypeCode::BOOL: WriteJsonBool(w, *static_cast<const bool*>(value)); break;
+		case TypeCode::I8: WriteJsonI64(w, *static_cast<const i8*>(value)); break;
+		case TypeCode::I16: WriteJsonI64(w, *static_cast<const i16*>(value)); break;
+		case TypeCode::I32: WriteJsonI64(w, *static_cast<const i32*>(value)); break;
+		case TypeCode::I64: WriteJsonI64(w, *static_cast<const i64*>(value)); break;
+		case TypeCode::U8: WriteJsonU64(w, *static_cast<const u8*>(value)); break;
+		case TypeCode::U16: WriteJsonU64(w, *static_cast<const u16*>(value)); break;
+		case TypeCode::U32: WriteJsonU64(w, *static_cast<const u32*>(value)); break;
+		case TypeCode::U64: WriteJsonU64(w, *static_cast<const u64*>(value)); break;
+		case TypeCode::F32: WriteJsonF32(w, *static_cast<const f32*>(value)); break;
+		case TypeCode::F64: WriteJsonF64(w, *static_cast<const f64*>(value)); break;
+		case TypeCode::STRING: WriteJsonString(w, *static_cast<const std::string*>(value)); break;
 		case TypeCode::ENUM:
 		{
 			const i64 number = ReadEnum(value, type);
@@ -407,6 +406,7 @@ namespace reflect
 			{
 				WriteJsonI64(w, number);
 			}
+
 			break;
 		}
 		case TypeCode::STRUCT:
@@ -418,9 +418,11 @@ namespace reflect
 				{
 					continue;
 				}
+
 				WriteJsonKey(w, field.m_Name);
 				WriteJsonField(w, value, field);
 			}
+
 			EndJsonObject(w);
 			break;
 		case TypeCode::NONE:
@@ -435,20 +437,26 @@ namespace reflect
 		const char* fieldAddress = static_cast<const char*>(object) + field.m_Offset;
 		switch (field.m_Container)
 		{
-		case ContainerType::NONE:
-			WriteJsonValue(w, fieldAddress, *field.m_Type);
-			break;
+		case ContainerType::NONE: WriteJsonValue(w, fieldAddress, *field.m_Type); break;
 		case ContainerType::ARRAY:
 			BeginJsonArray(w);
 			for (u32 i = 0; i < field.m_Count; ++i)
 			{
-				WriteJsonValue(w, fieldAddress + static_cast<size_t>(i) * field.m_ElementSize, *field.m_Type);
+				WriteJsonValue
+				(
+					w,
+					fieldAddress + static_cast<size_t>(i) * field.m_ElementSize,
+					*field.m_Type
+				);
 			}
+
 			EndJsonArray(w);
 			break;
 		case ContainerType::VECTOR:
 		{
-			void* vector = const_cast<char*>(fieldAddress); // m_Data needs a non-const vector; nothing is modified
+			// m_Data needs a non-const vector; nothing is modified
+			void* vector = const_cast<char*>(fieldAddress);
+
 			const u64 count = field.m_VectorOperations->m_ElementCount(vector);
 			const char* data = static_cast<const char*>(field.m_VectorOperations->m_Data(vector));
 			BeginJsonArray(w);
@@ -456,13 +464,19 @@ namespace reflect
 			{
 				WriteJsonValue(w, data + i * field.m_ElementSize, *field.m_Type);
 			}
+
 			EndJsonArray(w);
 			break;
 		}
 		}
 	}
 
-	void WriteJson(std::string& out, const void* object, const TypeInfo& type, const JsonOptions& options)
+	void WriteJson(
+		std::string& out,
+		const void* object,
+		const TypeInfo& type,
+		const JsonOptions& options
+	)
 	{
 		out.clear();
 		JsonWriter writer{ &out, options };
@@ -480,6 +494,7 @@ namespace reflect
 		{
 			++r.m_Position;
 		}
+
 		return r.m_Position < r.m_Text.size();
 	}
 
@@ -488,20 +503,17 @@ namespace reflect
 		if (SkipJsonWhitespace(r) && r.m_Text[r.m_Position] == c)
 		{
 			++r.m_Position;
+
 			return true;
 		}
+
 		switch (c)
 		{
-		case '{':
-			return Fail(r, "expected '{'");
-		case '[':
-			return Fail(r, "expected '['");
-		case ':':
-			return Fail(r, "expected ':'");
-		case ',':
-			return Fail(r, "expected ','");
-		default:
-			return Fail(r, "unexpected character");
+		case '{': return Fail(r, "expected '{'");
+		case '[': return Fail(r, "expected '['");
+		case ':': return Fail(r, "expected ':'");
+		case ',': return Fail(r, "expected ','");
+		default: return Fail(r, "unexpected character");
 		}
 	}
 
@@ -516,60 +528,56 @@ namespace reflect
 		{
 			return Fail(r, "expected a string");
 		}
+
 		++r.m_Position;
 		value.clear();
 		while (true)
 		{
 			// Copy the run up to the next quote, backslash or control character in one append.
 			size_t runEnd = r.m_Position;
-			while (runEnd < r.m_Text.size() && r.m_Text[runEnd] != '"' && r.m_Text[runEnd] != '\\' &&
+			while (runEnd < r.m_Text.size() && r.m_Text[runEnd] != '"' &&
+				   r.m_Text[runEnd] != '\\' &&
 				   static_cast<unsigned char>(r.m_Text[runEnd]) >= FIRST_UNESCAPED_CHARACTER)
 			{
 				++runEnd;
 			}
+
 			value.append(r.m_Text.data() + r.m_Position, runEnd - r.m_Position);
 			r.m_Position = runEnd;
 			if (r.m_Position >= r.m_Text.size())
 			{
 				return Fail(r, "unterminated string");
 			}
+
 			if (r.m_Text[r.m_Position] == '"')
 			{
 				++r.m_Position;
+
 				return true;
 			}
+
 			if (r.m_Text[r.m_Position] != '\\')
 			{
 				return Fail(r, "unescaped control character in string");
 			}
+
 			++r.m_Position; // backslash
 			if (r.m_Position >= r.m_Text.size())
 			{
 				return Fail(r, "unterminated string");
 			}
+
 			const char escapeCharacter = r.m_Text[r.m_Position++];
 			switch (escapeCharacter)
 			{
 			case '"':
 			case '\\':
-			case '/':
-				value.push_back(escapeCharacter);
-				break;
-			case 'n':
-				value.push_back('\n');
-				break;
-			case 'r':
-				value.push_back('\r');
-				break;
-			case 't':
-				value.push_back('\t');
-				break;
-			case 'b':
-				value.push_back('\b');
-				break;
-			case 'f':
-				value.push_back('\f');
-				break;
+			case '/': value.push_back(escapeCharacter); break;
+			case 'n': value.push_back('\n'); break;
+			case 'r': value.push_back('\r'); break;
+			case 't': value.push_back('\t'); break;
+			case 'b': value.push_back('\b'); break;
+			case 'f': value.push_back('\f'); break;
 			case 'u':
 			{
 				u32 codePoint = 0;
@@ -577,7 +585,9 @@ namespace reflect
 				{
 					return false;
 				}
-				if (codePoint >= 0xDC00 && codePoint < 0xE000) // a low surrogate with no high one before it
+
+				if (codePoint >= 0xDC00 &&
+					codePoint < 0xE000) // a low surrogate with no high one before it
 				{
 					return Fail(r, "lone surrogate in \\u escape");
 				}
@@ -588,18 +598,21 @@ namespace reflect
 					{
 						return Fail(r, "lone surrogate in \\u escape");
 					}
+
 					r.m_Position += 2;
-					if (!ReadFourHexDigits(r, lowSurrogate) || lowSurrogate < 0xDC00 || lowSurrogate >= 0xE000)
+					if (!ReadFourHexDigits(r, lowSurrogate) || lowSurrogate < 0xDC00 ||
+						lowSurrogate >= 0xE000)
 					{
 						return Fail(r, "bad surrogate pair");
 					}
+
 					codePoint = 0x10000 + ((codePoint - 0xD800) << 10) + (lowSurrogate - 0xDC00);
 				}
+
 				AppendUtf8(value, codePoint);
 				break;
 			}
-			default:
-				return Fail(r, "bad escape in string");
+			default: return Fail(r, "bad escape in string");
 			}
 		}
 	}
@@ -615,13 +628,17 @@ namespace reflect
 		if (ReadLiteral(r, "true"))
 		{
 			value = true;
+
 			return true;
 		}
+
 		if (ReadLiteral(r, "false"))
 		{
 			value = false;
+
 			return true;
 		}
+
 		return Fail(r, "expected true or false");
 	}
 
@@ -632,12 +649,16 @@ namespace reflect
 		const auto result = std::from_chars(span.data(), span.data() + span.size(), value);
 		if (result.ec != std::errc() || result.ptr != span.data() + span.size() || span.empty())
 		{
-			return Fail(
+			return Fail
+			(
 				r,
-				result.ec == std::errc::result_out_of_range ? "integer out of range" : "expected an integer"
+				result.ec == std::errc::result_out_of_range ? "integer out of range"
+															: "expected an integer"
 			);
 		}
+
 		r.m_Position += span.size();
+
 		return true;
 	}
 
@@ -648,12 +669,16 @@ namespace reflect
 		const auto result = std::from_chars(span.data(), span.data() + span.size(), value);
 		if (result.ec != std::errc() || result.ptr != span.data() + span.size() || span.empty())
 		{
-			return Fail(
+			return Fail
+			(
 				r,
-				result.ec == std::errc::result_out_of_range ? "integer out of range" : "expected an unsigned integer"
+				result.ec == std::errc::result_out_of_range ? "integer out of range"
+															: "expected an unsigned integer"
 			);
 		}
+
 		r.m_Position += span.size();
+
 		return true;
 	}
 
@@ -664,11 +689,14 @@ namespace reflect
 		{
 			return false;
 		}
+
 		if (!DoesNumberFitF32(number))
 		{
 			return Fail(r, "number out of range for f32");
 		}
+
 		value = static_cast<f32>(number);
+
 		return true;
 	}
 
@@ -678,18 +706,23 @@ namespace reflect
 		if (ReadLiteral(r, "null"))
 		{
 			value = std::nan("");
+
 			return true;
 		}
+
 		f64 number = 0;
 		if (!ParseNumber(r, number))
 		{
 			return false;
 		}
+
 		if (std::isinf(number))
 		{
 			return Fail(r, "number out of range for f64");
 		}
+
 		value = number;
+
 		return true;
 	}
 
@@ -699,17 +732,20 @@ namespace reflect
 		{
 			return Fail(r, "expected a value");
 		}
+
 		const char c = r.m_Text[r.m_Position];
 		if (c == '"')
 		{
 			return ReadJsonString(r, r.m_KeyBuffer);
 		}
+
 		if (c == '{' || c == '[')
 		{
 			if (++r.m_Depth > MAX_NESTING_DEPTH)
 			{
 				return Fail(r, "nesting too deep");
 			}
+
 			const char closingCharacter = c == '{' ? '}' : ']';
 			++r.m_Position;
 			bool isFirst = true;
@@ -719,28 +755,35 @@ namespace reflect
 				{
 					++r.m_Position;
 					--r.m_Depth;
+
 					return true;
 				}
+
 				if (!isFirst && !ExpectJsonCharacter(r, ','))
 				{
 					return false;
 				}
+
 				isFirst = false;
 				if (c == '{' && !ReadJsonKey(r, r.m_KeyBuffer))
 				{
 					return false;
 				}
+
 				if (!SkipJsonValue(r))
 				{
 					return false;
 				}
 			}
 		}
+
 		if (ReadLiteral(r, "true") || ReadLiteral(r, "false") || ReadLiteral(r, "null"))
 		{
 			return true;
 		}
+
 		f64 ignored = 0;
+
 		return ParseNumber(r, ignored);
 	}
 
@@ -750,15 +793,19 @@ namespace reflect
 		{
 			return Fail(r, "unterminated object");
 		}
+
 		if (r.m_Text[r.m_Position] == '}')
 		{
 			++r.m_Position;
+
 			return false;
 		}
+
 		if (!first)
 		{
 			return ExpectJsonCharacter(r, ',');
 		}
+
 		return true;
 	}
 
@@ -766,8 +813,7 @@ namespace reflect
 	{
 		switch (type.m_Type)
 		{
-		case TypeCode::BOOL:
-			return ReadJsonBool(r, *static_cast<bool*>(value));
+		case TypeCode::BOOL: return ReadJsonBool(r, *static_cast<bool*>(value));
 		case TypeCode::I8:
 		case TypeCode::I16:
 		case TypeCode::I32:
@@ -778,16 +824,13 @@ namespace reflect
 			{
 				return false;
 			}
+
 			switch (type.m_Type)
 			{
-			case TypeCode::I8:
-				return StoreInteger<i8>(r, value, number, INT8_MIN, INT8_MAX);
-			case TypeCode::I16:
-				return StoreInteger<i16>(r, value, number, INT16_MIN, INT16_MAX);
-			case TypeCode::I32:
-				return StoreInteger<i32>(r, value, number, INT32_MIN, INT32_MAX);
-			default:
-				return StoreInteger<i64>(r, value, number, INT64_MIN, INT64_MAX);
+			case TypeCode::I8: return StoreInteger<i8>(r, value, number, INT8_MIN, INT8_MAX);
+			case TypeCode::I16: return StoreInteger<i16>(r, value, number, INT16_MIN, INT16_MAX);
+			case TypeCode::I32: return StoreInteger<i32>(r, value, number, INT32_MIN, INT32_MAX);
+			default: return StoreInteger<i64>(r, value, number, INT64_MIN, INT64_MAX);
 			}
 		}
 		case TypeCode::U8:
@@ -800,24 +843,18 @@ namespace reflect
 			{
 				return false;
 			}
+
 			switch (type.m_Type)
 			{
-			case TypeCode::U8:
-				return StoreUnsignedInteger<u8>(r, value, number, UINT8_MAX);
-			case TypeCode::U16:
-				return StoreUnsignedInteger<u16>(r, value, number, UINT16_MAX);
-			case TypeCode::U32:
-				return StoreUnsignedInteger<u32>(r, value, number, UINT32_MAX);
-			default:
-				return StoreUnsignedInteger<u64>(r, value, number, UINT64_MAX);
+			case TypeCode::U8: return StoreUnsignedInteger<u8>(r, value, number, UINT8_MAX);
+			case TypeCode::U16: return StoreUnsignedInteger<u16>(r, value, number, UINT16_MAX);
+			case TypeCode::U32: return StoreUnsignedInteger<u32>(r, value, number, UINT32_MAX);
+			default: return StoreUnsignedInteger<u64>(r, value, number, UINT64_MAX);
 			}
 		}
-		case TypeCode::F32:
-			return ReadJsonF32(r, *static_cast<f32*>(value));
-		case TypeCode::F64:
-			return ReadJsonF64(r, *static_cast<f64*>(value));
-		case TypeCode::STRING:
-			return ReadJsonString(r, *static_cast<std::string*>(value));
+		case TypeCode::F32: return ReadJsonF32(r, *static_cast<f32*>(value));
+		case TypeCode::F64: return ReadJsonF64(r, *static_cast<f64*>(value));
+		case TypeCode::STRING: return ReadJsonString(r, *static_cast<std::string*>(value));
 		case TypeCode::ENUM:
 		{
 			if (PeekJsonCharacter(r, '"'))
@@ -826,24 +863,31 @@ namespace reflect
 				{
 					return false;
 				}
+
 				const EnumValue* named = FindEnumValue(type, r.m_KeyBuffer);
 				if (!named)
 				{
 					return Fail(r, "unknown enum value name");
 				}
+
 				WriteEnum(value, type, named->m_Value);
+
 				return true;
 			}
+
 			i64 number = 0;
 			if (!ReadJsonI64(r, number))
 			{
 				return false;
 			}
+
 			if (!DoesNumberFitEnum(type, number))
 			{
 				return Fail(r, "integer out of range");
 			}
+
 			WriteEnum(value, type, number);
+
 			return true;
 		}
 		case TypeCode::STRUCT:
@@ -852,6 +896,7 @@ namespace reflect
 			{
 				return Fail(r, "nesting too deep");
 			}
+
 			bool isOk = ExpectJsonCharacter(r, '{');
 			bool first = true;
 			while (isOk && AdvanceToNextJsonMember(r, first))
@@ -862,17 +907,21 @@ namespace reflect
 					isOk = false;
 					break;
 				}
+
 				const FieldInfo* field = FindField(type, r.m_KeyBuffer);
-				isOk = (!field || (field->m_Flags & field_flags::TRANSIENT)) ? SkipJsonValue(r)
-																			 : ReadJsonField(r, value, *field);
+				isOk = (!field || (field->m_Flags & field_flags::TRANSIENT))
+					? SkipJsonValue(r)
+					: ReadJsonField(r, value, *field);
 			}
+
 			isOk = isOk && !r.m_Error;
 			--r.m_Depth;
+
 			return isOk;
 		}
-		case TypeCode::NONE:
-			return SkipJsonValue(r);
+		case TypeCode::NONE: return SkipJsonValue(r);
 		}
+
 		return Fail(r, "unknown type kind");
 	}
 
@@ -883,26 +932,32 @@ namespace reflect
 		{
 			return ReadJsonValue(r, base, *field.m_Type);
 		}
+
 		if (!ExpectJsonCharacter(r, '['))
 		{
 			return false;
 		}
+
 		if (field.m_Container == ContainerType::VECTOR)
 		{
 			field.m_VectorOperations->m_Resize(base, 0);
 		}
+
 		u64 index = 0;
 		while (true)
 		{
 			if (PeekJsonCharacter(r, ']'))
 			{
 				++r.m_Position;
+
 				return true;
 			}
+
 			if (index > 0 && !ExpectJsonCharacter(r, ','))
 			{
 				return false;
 			}
+
 			if (field.m_Container == ContainerType::VECTOR)
 			{
 				// geometric growth inside std::vector keeps this amortised
@@ -928,7 +983,12 @@ namespace reflect
 		}
 	}
 
-	JsonResult ReadJson(std::string_view text, void* object, const TypeInfo& type, const JsonOptions& options)
+	JsonResult ReadJson(
+		std::string_view text,
+		void* object,
+		const TypeInfo& type,
+		const JsonOptions& options
+	)
 	{
 		JsonReader reader;
 		reader.m_Text = text;
@@ -938,12 +998,15 @@ namespace reflect
 		{
 			Fail(reader, "trailing characters after the value");
 		}
+
 		if (reader.m_Error)
 		{
 			result.m_IsOk = false;
 			result.m_Message = reader.m_Error;
 		}
+
 		result.m_Offset = static_cast<u32>(reader.m_Position);
+
 		return result;
 	}
 } // namespace reflect

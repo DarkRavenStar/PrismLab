@@ -18,7 +18,12 @@ namespace render
 		u64 HashKey(const DescriptorSetKey& key)
 		{
 			// The layout seeds the hash of the resource words; the count is the number of bytes hashed.
-			return core::HashBytes64(key.m_Resources, key.m_ResourceCount * sizeof(u64), key.m_SetLayout);
+			return core::HashBytes64
+			(
+				key.m_Resources,
+				key.m_ResourceCount * sizeof(u64),
+				key.m_SetLayout
+			);
 		}
 
 		bool IsSameKey(const DescriptorSetKey& a, const DescriptorSetKey& b)
@@ -89,7 +94,8 @@ namespace render
 				hole = (hole + 1) & mask;
 			}
 
-			for (u32 next = (hole + 1) & mask; cache.m_Buckets[next] != NO_CACHED_SET; next = (next + 1) & mask)
+			for (u32 next = (hole + 1) & mask; cache.m_Buckets[next] != NO_CACHED_SET;
+				 next = (next + 1) & mask)
 			{
 				const u32 home = HomeBucket(cache, cache.m_Rows[cache.m_Buckets[next]].m_Hash);
 				// Distances going forward around the table.
@@ -181,6 +187,7 @@ namespace render
 
 		cache.m_Buckets[bucket] = row;
 		LinkAsNewest(cache, row);
+
 		return row;
 	}
 
@@ -207,12 +214,14 @@ namespace render
 		}
 
 		RemoveCachedSet(cache, row);
+
 		return row;
 	}
 
 	bool RetireCachedResource(DescriptorSetCache& cache, u64 resource)
 	{
 		cache.m_RetiredResources.push_back(resource);
+
 		return cache.m_RetiredResources.size() >= RETIRED_RESOURCE_CAPACITY;
 	}
 
@@ -237,7 +246,8 @@ namespace render
 			bool isNamingRetired = false;
 			for (u32 i = 0; i < entry.m_Key.m_ResourceCount && !isNamingRetired; ++i)
 			{
-				isNamingRetired = std::binary_search(
+				isNamingRetired = std::binary_search
+				(
 					cache.m_RetiredResources.begin(),
 					cache.m_RetiredResources.end(),
 					entry.m_Key.m_Resources[i]

@@ -3,12 +3,17 @@
 
 namespace
 {
-	bool ImportWithDefaultOptions(const char* path, render::ModelAsset& model, render::GltfReport& report, void*)
+	bool
+	ImportWithDefaultOptions(const char* path, render::ModelAsset& model, render::GltfReport& report, void*)
 	{
 		return render::ImportGltfFile(path, model, report);
 	}
 
-	void ResetForRequest(editor::ModelLoad& load, const std::string& path, const editor::ModelLoadSettings& settings)
+	void ResetForRequest(
+		editor::ModelLoad& load,
+		const std::string& path,
+		const editor::ModelLoadSettings& settings
+	)
 	{
 		load.m_Model = {};
 		load.m_Report = {};
@@ -33,8 +38,10 @@ namespace editor
 			load.m_Stage == ModelLoadStage::FAILED)
 		{
 			ResetForRequest(load, requestedPath, settings);
+
 			return;
 		}
+
 		load.m_IsCanceled.store(true, std::memory_order_release);
 		load.m_PendingPath = requestedPath;
 		load.m_PendingSettings = settings;
@@ -49,6 +56,7 @@ namespace editor
 		{
 			return;
 		}
+
 		if (isDone && load.m_HasPending)
 		{
 			const std::string pendingPath = load.m_PendingPath;
@@ -67,26 +75,42 @@ namespace editor
 					ModelLoad& jobLoad = *loadPointer;
 					const ModelImportFunction importFunction =
 						jobLoad.m_Import != nullptr ? jobLoad.m_Import : ImportWithDefaultOptions;
-					jobLoad.m_IsImported = importFunction(
+					jobLoad.m_IsImported = importFunction
+					(
 						jobLoad.m_Path.c_str(),
 						jobLoad.m_Model,
 						jobLoad.m_Report,
 						jobLoad.m_ImportUserData
 					);
+
 					if (jobLoad.m_IsImported)
 					{
 						jobLoad.m_Roles = render::ClassifyModelImages(jobLoad.m_Model);
 					}
 				};
+
 				if (system.m_BackgroundLane == nullptr)
 				{
-					jobs::SubmitBackground(system, "model import", &load.m_Counter, std::move(importWork));
+					jobs::SubmitBackground
+					(
+						system,
+						"model import",
+						&load.m_Counter,
+						std::move(importWork)
+					);
+
 					load.m_IsImportQueued = true;
 				}
 				else
 				{
-					const bool wasSubmitted =
-						jobs::TrySubmitBackground(system, "model import", &load.m_Counter, std::move(importWork));
+					const bool wasSubmitted = jobs::TrySubmitBackground
+					(
+						system,
+						"model import",
+						&load.m_Counter,
+						std::move(importWork)
+					);
+
 					load.m_IsImportQueued = wasSubmitted;
 					if (!wasSubmitted)
 					{
@@ -94,15 +118,19 @@ namespace editor
 					}
 				}
 			}
+
 			if (!jobs::IsCounterDone(load.m_Counter))
 			{
 				return;
 			}
+
 			if (!load.m_IsImported)
 			{
 				load.m_Stage = ModelLoadStage::FAILED;
+
 				return;
 			}
+
 			load.m_Prepared.resize(load.m_Model.m_Images.size());
 			load.m_NextImage = 0;
 			load.m_Stage = ModelLoadStage::PREPARING;
@@ -112,8 +140,10 @@ namespace editor
 		{
 			if (load.m_HasPending)
 			{
-				return; // superseded: submit nothing more, and never report it ready; the next load starts when idle
+				// superseded: submit nothing more, and never report it ready; the next load starts when idle
+				return;
 			}
+
 			while (load.m_NextImage < load.m_Model.m_Images.size() &&
 				   load.m_Counter.m_PendingCount.load(std::memory_order_acquire) < 2)
 			{
@@ -127,29 +157,42 @@ namespace editor
 						jobLoad.m_Model.m_Images[imageIndex],
 						jobLoad.m_Roles[imageIndex],
 						jobLoad.m_Settings.m_Support,
-						{ .m_Quality = jobLoad.m_Settings.m_Quality, .m_Cancel = &jobLoad.m_IsCanceled }
+						{ .m_Quality = jobLoad.m_Settings.m_Quality,
+						  .m_Cancel = &jobLoad.m_IsCanceled }
 					);
 				};
+
 				if (system.m_BackgroundLane == nullptr)
 				{
-					jobs::SubmitBackground(system, "model image preparation", &load.m_Counter, std::move(prepareWork));
-				}
-				else
-				{
-					const bool wasSubmitted = jobs::TrySubmitBackground(
+					jobs::SubmitBackground
+					(
 						system,
 						"model image preparation",
 						&load.m_Counter,
 						std::move(prepareWork)
 					);
+				}
+				else
+				{
+					const bool wasSubmitted = jobs::TrySubmitBackground
+					(
+						system,
+						"model image preparation",
+						&load.m_Counter,
+						std::move(prepareWork)
+					);
+
 					if (!wasSubmitted)
 					{
 						return;
 					}
 				}
+
 				++load.m_NextImage;
 			}
-			if (load.m_NextImage == load.m_Model.m_Images.size() && jobs::IsCounterDone(load.m_Counter))
+
+			if (load.m_NextImage == load.m_Model.m_Images.size() &&
+				jobs::IsCounterDone(load.m_Counter))
 			{
 				load.m_Stage = ModelLoadStage::READY;
 			}
@@ -162,6 +205,7 @@ namespace editor
 		{
 			return;
 		}
+
 		load.m_Model = {};
 		load.m_Report = {};
 		load.m_Roles.clear();

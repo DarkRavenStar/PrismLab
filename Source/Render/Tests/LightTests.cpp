@@ -28,7 +28,8 @@ TEST_CASE("PunctualAttenuationIsInverseSquareWithoutRange")
 	CHECK(Near(PunctualAttenuation(1.0f, 0.0f), 1.0f));
 	CHECK(Near(PunctualAttenuation(2.0f, 0.0f), 0.25f));
 	CHECK(Near(PunctualAttenuation(10.0f, 0.0f), 0.01f));
-	CHECK(std::isfinite(PunctualAttenuation(0.0f, 0.0f))); // the distance floor keeps the centre finite
+	// the distance floor keeps the centre finite
+	CHECK(std::isfinite(PunctualAttenuation(0.0f, 0.0f)));
 }
 
 TEST_CASE("PunctualAttenuationRangeWindowReachesZeroAtTheRange")
@@ -56,12 +57,19 @@ TEST_CASE("SpotConeIsOneInsideTheInnerAndZeroOutsideTheOuterCone")
 	const f32 outer = 0.6f;
 	CHECK(Near(SpotConeAttenuation(1.0f, inner, outer), 1.0f));
 	CHECK(Near(SpotConeAttenuation(std::cos(inner), inner, outer), 1.0f));
-	CHECK(Near(SpotConeAttenuation(std::cos(outer), inner, outer), 0.0f)); // rounding may leave a tiny remainder
+	// rounding may leave a tiny remainder
+	CHECK(Near(SpotConeAttenuation(std::cos(outer), inner, outer), 0.0f));
+
 	CHECK(SpotConeAttenuation(std::cos(outer + 0.2f), inner, outer) == 0.0f);
 	const f32 middle = SpotConeAttenuation(std::cos(0.45f), inner, outer);
 	CHECK((middle > 0.0f && middle < 1.0f));
 	// Monotonic across the ramp.
-	CHECK(SpotConeAttenuation(std::cos(0.4f), inner, outer) > SpotConeAttenuation(std::cos(0.5f), inner, outer));
+	CHECK
+	(
+		SpotConeAttenuation(std::cos(0.4f), inner, outer) >
+		SpotConeAttenuation(std::cos(0.5f), inner, outer)
+	);
+
 	// An inner angle equal to the outer one is a hard edge, not a division by zero.
 	CHECK(std::isfinite(SpotConeAttenuation(std::cos(0.5f), 0.5f, 0.5f)));
 }
@@ -71,17 +79,23 @@ TEST_CASE("LightIrradianceFollowsTheLightType")
 	f32 rgb[3];
 	const LightRecord sun = MakeDirectionalLight({ 0.0f, -1.0f, 0.0f }, 3.0f);
 	CHECK(LightIrradianceAt(sun, { 100.0f, 0.0f, -7.0f }, rgb));
-	CHECK((Near(rgb[0], 3.0f) && Near(rgb[1], 3.0f) && Near(rgb[2], 3.0f))); // lux does not fall off
+	// lux does not fall off
+	CHECK((Near(rgb[0], 3.0f) && Near(rgb[1], 3.0f) && Near(rgb[2], 3.0f)));
+
 	LightRecord point = MakePointLight({ 0.0f, 2.0f, 0.0f }, 8.0f);
 	point.m_Color[0] = 1.0f;
 	point.m_Color[1] = 0.5f;
 	point.m_Color[2] = 0.0f;
 	CHECK(LightIrradianceAt(point, { 0.0f, 0.0f, 0.0f }, rgb));
 	CHECK((Near(rgb[0], 2.0f) && Near(rgb[1], 1.0f) && Near(rgb[2], 0.0f))); // 8 cd at 2 m = 2 lux
-	const LightRecord spot = MakeSpotLight({ 0.0f, 2.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, 8.0f, 0.2f, 0.4f);
+	const LightRecord spot =
+		MakeSpotLight({ 0.0f, 2.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, 8.0f, 0.2f, 0.4f);
+
 	CHECK(LightIrradianceAt(spot, { 0.0f, 0.0f, 0.0f }, rgb));
 	CHECK(Near(rgb[0], 2.0f));
-	CHECK(!LightIrradianceAt(spot, { 4.0f, 0.0f, 0.0f }, rgb)); // 63 degrees off the axis: outside the cone
+	// 63 degrees off the axis: outside the cone
+	CHECK(!LightIrradianceAt(spot, { 4.0f, 0.0f, 0.0f }, rgb));
+
 	LightRecord off = sun;
 	off.m_IsEnabled = false;
 	CHECK(!LightIrradianceAt(off, { 0.0f, 0.0f, 0.0f }, rgb));
@@ -109,12 +123,18 @@ TEST_CASE("LightTableHandlesDetectStaleUse")
 TEST_CASE("PackLightsSkipsDisabledAndPicksOneShadowCaster")
 {
 	LightTable table = CreateLightTable();
-	const LightHandle fill = AddLight(table, MakeDirectionalLight({ 1.0f, -1.0f, 0.0f }, 1.0f, false));
+	const LightHandle fill =
+		AddLight(table, MakeDirectionalLight({ 1.0f, -1.0f, 0.0f }, 1.0f, false));
+
 	LightRecord hidden = MakePointLight({ 0.0f, 1.0f, 0.0f }, 5.0f);
 	hidden.m_IsEnabled = false;
 	AddLight(table, hidden);
-	const LightHandle sun = AddLight(table, MakeDirectionalLight({ 0.0f, -2.0f, 0.0f }, 4.0f, true));
-	AddLight(table, MakeDirectionalLight({ 0.0f, -1.0f, 1.0f }, 2.0f, true)); // second caster: ignored
+	const LightHandle sun =
+		AddLight(table, MakeDirectionalLight({ 0.0f, -2.0f, 0.0f }, 4.0f, true));
+
+	// second caster: ignored
+	AddLight(table, MakeDirectionalLight({ 0.0f, -1.0f, 1.0f }, 2.0f, true));
+
 	ShaderLights packed;
 	CHECK(PackLights(table, packed) == 3);
 	CHECK(packed.m_ShadowCaster == sun);
@@ -128,6 +148,7 @@ TEST_CASE("PackLightsSkipsDisabledAndPicksOneShadowCaster")
 	{
 		AddLight(table, MakePointLight({}, 1.0f));
 	}
+
 	CHECK(PackLights(table, packed) == MAX_SHADER_LIGHTS); // the constants hold a fixed number
 	DestroyLightTable(table);
 }
@@ -149,6 +170,7 @@ TEST_CASE("ShadowFitContainsTheBoundingSphere")
 		{ 1.0f, 2.0f, -3.0f },
 		4.0f,
 	};
+
 	const core::Vec3 direction = core::Normalize({ -0.4f, -1.0f, -0.3f });
 	const ShadowFit fit = FitDirectionalShadow(direction, bounds, 1024);
 	REQUIRE(fit.m_Resolution == 1024);
@@ -156,23 +178,41 @@ TEST_CASE("ShadowFitContainsTheBoundingSphere")
 	// Sample points on the sphere: every one is inside x, y in [-1, 1] and depth in [0, 1].
 	const core::Vec3 axes[6] =
 	{
-		{ 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 },
+		{ 1, 0, 0 },
+		{ -1, 0, 0 },
+		{ 0, 1, 0 },
+		{ 0, -1, 0 },
+		{ 0, 0, 1 },
+		{ 0, 0, -1 },
 	};
+
 	for (const core::Vec3& axis : axes)
 	{
-		const core::Vec3 ndc =
-			core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center + axis * bounds.m_Radius * 0.999f);
+		const core::Vec3 ndc = core::ProjectPoint
+		(
+			fit.m_ViewProjection,
+			bounds.m_Center + axis * bounds.m_Radius * 0.999f
+		);
+
 		CHECK((std::fabs(ndc.x) <= 1.0f && std::fabs(ndc.y) <= 1.0f));
 		CHECK((ndc.z >= 0.0f && ndc.z <= 1.0f));
 	}
+
 	// Depth increases away from the light.
 	const core::Vec3 nearPoint =
 		core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center - direction * bounds.m_Radius);
-	const core::Vec3 farPoint = core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center + direction * bounds.m_Radius);
+
+	const core::Vec3 farPoint =
+		core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center + direction * bounds.m_Radius);
+
 	CHECK(nearPoint.z < farPoint.z);
 	// Casters between the light and the sphere (one radius in front) are still inside the depth range.
-	const core::Vec3 caster =
-		core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center - direction * bounds.m_Radius * 1.9f);
+	const core::Vec3 caster = core::ProjectPoint
+	(
+		fit.m_ViewProjection,
+		bounds.m_Center - direction * bounds.m_Radius * 1.9f
+	);
+
 	CHECK(caster.z >= 0.0f);
 	CHECK(Near(fit.m_DepthRange, bounds.m_Radius * (3.0f + SHADOW_DEPTH_MARGIN - 1.0f), 1e-3f));
 }
@@ -194,14 +234,18 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 			.m_Center = { offset, 0.0f, -1.3f * offset },
 			.m_Radius = radius,
 		};
+
 		const ShadowFit fit = FitDirectionalShadow(direction, bounds, resolution);
 		REQUIRE(fit.m_Resolution == resolution);
 		// The light looks straight down, so the silhouette of the sphere is its circle in the xz plane.
 		for (u32 point = 0; point < RING_POINT_COUNT; ++point)
 		{
-			const f32 angle = FULL_TURN * static_cast<f32>(point) / static_cast<f32>(RING_POINT_COUNT);
-			const core::Vec3 onRing =
-				bounds.m_Center + core::Vec3{ std::cos(angle) * radius, 0.0f, std::sin(angle) * radius };
+			const f32 angle =
+				FULL_TURN * static_cast<f32>(point) / static_cast<f32>(RING_POINT_COUNT);
+
+			const core::Vec3 onRing = bounds.m_Center +
+				core::Vec3{ std::cos(angle) * radius, 0.0f, std::sin(angle) * radius };
+
 			const core::Vec3 ndc = core::ProjectPoint(fit.m_ViewProjection, onRing);
 			CHECK(std::fabs(ndc.x) <= 1.0f + TOLERANCE);
 			CHECK(std::fabs(ndc.y) <= 1.0f + TOLERANCE);
@@ -213,6 +257,7 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 		.m_Center = {},
 		.m_Radius = radius,
 	};
+
 	CHECK(FitDirectionalShadow(direction, atOrigin, MIN_SHADOW_RESOLUTION - 1).m_Resolution == 0);
 }
 
@@ -225,6 +270,7 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 		{ 0.0f, 0.0f, 0.0f },
 		2.0f,
 	};
+
 	const f32 texel = 2.0f * a.m_Radius / static_cast<f32>(resolution);
 	// A point of the scene lands on the same texel grid phase wherever the sphere centre moves by less than a texel.
 	const core::Vec3 probe = { 0.37f, 0.11f, -0.52f };
@@ -237,6 +283,7 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 			{ texel * 0.1f * static_cast<f32>(step), 0.0f, 0.0f },
 			2.0f,
 		};
+
 		const ShadowFit fit = FitDirectionalShadow(direction, moved, resolution);
 		const core::Vec3 ndc = core::ProjectPoint(fit.m_ViewProjection, probe);
 		// Within a texel the box has either not moved at all or moved by exactly whole texels.
@@ -245,6 +292,7 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 		const f32 shiftInTexelsY = (ndc.y - baseNdc.y) * 0.5f * static_cast<f32>(resolution);
 		CHECK(Near(shiftInTexelsY, std::round(shiftInTexelsY), 1e-2f));
 	}
+
 	// Degenerate input gives an empty fit.
 	CHECK(FitDirectionalShadow({}, a, resolution).m_Resolution == 0);
 	CHECK(
@@ -258,6 +306,7 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 		)
 			.m_Resolution == 0
 	);
+
 	CHECK(FitDirectionalShadow(direction, a, 0).m_Resolution == 0);
 }
 
@@ -298,18 +347,23 @@ TEST_CASE("LightAndShadowSettingsAreReflectedAndSerialise")
 	restored.m_PcfRadius = 0;
 	REQUIRE(reflect::ReadJson(text, &restored, *shadowType).m_IsOk);
 	CHECK((restored.m_PcfRadius == 2 && restored.m_DepthBiasTexels == 3.5f));
-	LightRecord spot = MakeSpotLight({ 1.0f, 2.0f, 3.0f }, { 0.0f, -1.0f, 0.0f }, 40.0f, 0.2f, 0.5f, 12.0f);
+	LightRecord spot =
+		MakeSpotLight({ 1.0f, 2.0f, 3.0f }, { 0.0f, -1.0f, 0.0f }, 40.0f, 0.2f, 0.5f, 12.0f);
+
 	reflect::WriteJson(text, &spot, *lightType);
 	LightRecord back;
 	REQUIRE(reflect::ReadJson(text, &back, *lightType).m_IsOk);
 	CHECK((back.m_Type == LightType::SPOT && back.m_Intensity == 40.0f && back.m_Range == 12.0f));
 	CHECK(back.m_OuterConeAngle == 0.5f);
-	CHECK(reflect::FindField(*lightType, "m_Position") == nullptr); // Vec3 members are skipped, see Lights.h
+	// Vec3 members are skipped, see Lights.h
+	CHECK(reflect::FindField(*lightType, "m_Position") == nullptr);
 }
 
 TEST_CASE("GraphAndRenderTablesReportTrackedPoolAllocations")
 {
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "graph and render tables" };
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
+									 .m_Name = "graph and render tables" };
+
 	const core::Allocator allocator = core::TrackingAllocator(tracker);
 	graph::Graph graph = graph::CreateGraph({ .m_Allocator = allocator });
 	MeshTable meshes = CreateMeshTable(MAX_MESHES, allocator);

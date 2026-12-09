@@ -17,14 +17,25 @@ using namespace render;
 
 namespace
 {
-	constexpr u32 SYSTEM_TEST_INSTANCE_COUNT = 20000; // several chunks of CULL_MINIMUM_ITEMS_PER_JOB rows
+	// several chunks of CULL_MINIMUM_ITEMS_PER_JOB rows
+	constexpr u32 SYSTEM_TEST_INSTANCE_COUNT = 20000;
 	constexpr u32 WORKER_COUNTS[] = { 0, 1, 8 };
 	constexpr u32 STEAL_SEEDS[] = { 1, 2, 3 };
 	// Below, at and just past the SIMD widths (4 and 8), a scalar tail after full steps, and tables of several cull chunks
 	// whose last chunk is not a whole step (a chunk that lost its first-row offset only shows from the second chunk on).
 	constexpr u32 CULL_TEST_COUNTS[] =
 	{
-		0, 1, 3, 4, 5, 7, 8, 9, 1000, CULL_MINIMUM_ITEMS_PER_JOB + 1, 3 * CULL_MINIMUM_ITEMS_PER_JOB + 5,
+		0,
+		1,
+		3,
+		4,
+		5,
+		7,
+		8,
+		9,
+		1000,
+		CULL_MINIMUM_ITEMS_PER_JOB + 1,
+		3 * CULL_MINIMUM_ITEMS_PER_JOB + 5,
 	};
 	// The cull test's box: |x|, |y|, |z| <= this, grown by the radius. Centres are whole numbers and the radius is a half,
 	// so no sphere sits on a plane and every build (fused multiply-add or not) must give the same rows.
@@ -37,6 +48,7 @@ namespace
 		{
 			return false;
 		}
+
 		for (size_t i = 0; i < a.size(); ++i)
 		{
 			if (a[i].m_Key != b[i].m_Key || a[i].m_InstanceRow != b[i].m_InstanceRow)
@@ -44,6 +56,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -61,7 +74,8 @@ namespace
 		SystemFixture()
 		{
 			CreateStressScene(m_Scene, { .m_InstanceCount = SYSTEM_TEST_INSTANCE_COUNT }, 1.0f);
-			m_View = MakeCullView(
+			m_View = MakeCullView
+			(
 				m_Scene.m_ViewProjection,
 				m_Scene.m_CameraPosition,
 				m_Scene.m_FarDistance,
@@ -89,6 +103,7 @@ namespace
 			const u32 depth = (row & 2u) != 0 ? PassBit(PassType::DEPTH) : 0u;
 			table.m_PassMask.push_back(forward | depth);
 		}
+
 		return table;
 	}
 
@@ -101,7 +116,9 @@ namespace
 			view.m_Frustum.m_Planes[plane][plane / 2] = (plane & 1u) != 0 ? -1.0f : 1.0f;
 			view.m_Frustum.m_Planes[plane][3] = CULL_TEST_BOX_HALF_SIZE;
 		}
+
 		view.m_Pass = pass;
+
 		return view;
 	}
 
@@ -114,12 +131,14 @@ namespace
 		for (u32 row = 0; row < InstanceRowCount(table); ++row)
 		{
 			const bool isInside = std::fabs(table.m_BoundsX[row]) <= limit &&
-				std::fabs(table.m_BoundsY[row]) <= limit && std::fabs(table.m_BoundsZ[row]) <= limit;
+				std::fabs(table.m_BoundsY[row]) <= limit &&
+				std::fabs(table.m_BoundsZ[row]) <= limit;
 			if (isInside && (table.m_PassMask[row] & PassBit(pass)) != 0)
 			{
 				rows.push_back(row);
 			}
 		}
+
 		return rows;
 	}
 } // namespace
@@ -138,7 +157,8 @@ TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
 		{
 			const InstanceTable table = MakeCullTestTable(count);
 			// No row carries the SWATCH_ENTRY_SOURCE bit: that pass must come out empty.
-			for (const PassType pass : { PassType::FORWARD, PassType::DEPTH, PassType::SWATCH_ENTRY_SOURCE })
+			for (const PassType pass :
+				 { PassType::FORWARD, PassType::DEPTH, PassType::SWATCH_ENTRY_SOURCE })
 			{
 				CAPTURE(workers);
 				CAPTURE(count);
@@ -151,7 +171,8 @@ TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
 				CHECK(parallelRows == expectedRows);
 				if (count > 1 && pass != PassType::SWATCH_ENTRY_SOURCE)
 				{
-					CHECK_FALSE(expectedRows.empty()); // the comparisons above must compare something
+					// the comparisons above must compare something
+					CHECK_FALSE(expectedRows.empty());
 				}
 			}
 		}
@@ -167,7 +188,16 @@ TEST_CASE("RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed")
 	FrameScratch referenceScratch;
 	DrawList referenceStream;
 	FrameStats referenceStats;
-	PrepareDrawStream(table, materials, fixture.m_View, referenceScratch, referenceStream, referenceStats);
+	PrepareDrawStream
+	(
+		table,
+		materials,
+		fixture.m_View,
+		referenceScratch,
+		referenceStream,
+		referenceStats
+	);
+
 	REQUIRE(referenceStats.m_InstancesVisible > 0);
 
 	for (const u32 workers : WORKER_COUNTS)
@@ -179,7 +209,17 @@ TEST_CASE("RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed")
 			FrameScratch scratch;
 			DrawList stream;
 			FrameStats stats;
-			PrepareDrawStreamSystem(context, table, materials, fixture.m_View, scratch, stream, stats);
+			PrepareDrawStreamSystem
+			(
+				context,
+				table,
+				materials,
+				fixture.m_View,
+				scratch,
+				stream,
+				stats
+			);
+
 			CHECK(scratch.m_VisibleRows == referenceScratch.m_VisibleRows);
 			CHECK(SameItems(scratch.m_Items, referenceScratch.m_Items));
 			CHECK(stream.m_Words == referenceStream.m_Words);
@@ -199,11 +239,15 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 		{ .m_KeyMask = 0, .m_MovingPassCount = 0 },
 		// The first pass is skipped: the one moving pass still uses the counts of the first scan.
 		{ .m_KeyMask = DIGIT_MASK << (3 * SORT_BITS_PER_PASS), .m_MovingPassCount = 1 },
-		{ .m_KeyMask = DIGIT_MASK | (DIGIT_MASK << (2 * SORT_BITS_PER_PASS)), .m_MovingPassCount = 2 },
+		{ .m_KeyMask = DIGIT_MASK | (DIGIT_MASK << (2 * SORT_BITS_PER_PASS)),
+		  .m_MovingPassCount = 2 },
 		{ .m_KeyMask = ~0ull, .m_MovingPassCount = SORT_PASS_COUNT },
 	};
-	constexpr u32 ITEM_COUNT = 3 * SORT_MINIMUM_CHUNK_ITEMS + 5; // several chunks, the last one shorter
-	constexpr u64 KEY_SCRAMBLE = 0x9E3779B97F4A7C15ull; // odd: consecutive rows differ in every digit
+
+	// several chunks, the last one shorter
+	constexpr u32 ITEM_COUNT = 3 * SORT_MINIMUM_CHUNK_ITEMS + 5;
+	// odd: consecutive rows differ in every digit
+	constexpr u64 KEY_SCRAMBLE = 0x9E3779B97F4A7C15ull;
 	for (const u32 workers : WORKER_COUNTS)
 	{
 		jobs::JobSystem jobSystem(workers);
@@ -220,6 +264,7 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 				item.m_InstanceRow = row;
 				items.push_back(item);
 			}
+
 			std::vector<DrawItem> expected = items;
 			std::vector<DrawItem> expectedScratch;
 			SortDrawItems(expected, expectedScratch);
@@ -232,7 +277,11 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 			const u32 moving = sortCase.m_MovingPassCount;
 			const u32 calls = moving == 0 ? 1 : 2 * moving;
 			CHECK(after.m_ParallelForCallCount - before.m_ParallelForCallCount == calls);
-			CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == static_cast<u64>(calls) * ITEM_COUNT);
+			CHECK
+			(
+				after.m_ParallelForItemCount - before.m_ParallelForItemCount ==
+				static_cast<u64>(calls) * ITEM_COUNT
+			);
 		}
 	}
 }
@@ -254,7 +303,12 @@ TEST_CASE("RenderSystemsCountTheirRowsInTheJobSystem")
 		const jobs::JobStats afterCull = jobs::GetJobStats(jobSystem);
 		const u32 minimumItemsPerJob = CullMinimumItemsPerJob(rows, jobs::ThreadCount(jobSystem));
 		const u32 chunks = (rows + minimumItemsPerJob - 1) / minimumItemsPerJob;
-		CHECK(afterCull.m_ParallelForItemCount - beforeCull.m_ParallelForItemCount == static_cast<u64>(rows) + chunks);
+		CHECK
+		(
+			afterCull.m_ParallelForItemCount - beforeCull.m_ParallelForItemCount ==
+			static_cast<u64>(rows) + chunks
+		);
+
 		CHECK(afterCull.m_ParallelForCallCount - beforeCull.m_ParallelForCallCount == 2);
 
 		// Keys: one item per visible row.
@@ -269,6 +323,7 @@ TEST_CASE("RenderSystemsCountTheirRowsInTheJobSystem")
 			scratch.m_VisibleRows,
 			scratch.m_Items
 		);
+
 		const jobs::JobStats afterItems = jobs::GetJobStats(jobSystem);
 		CHECK(afterItems.m_ParallelForItemCount - afterCull.m_ParallelForItemCount == visibleCount);
 

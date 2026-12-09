@@ -19,11 +19,13 @@ namespace editor
 		{
 			return "";
 		}
+
 		SettingsFile file;
 		file.m_Settings = settings;
 		std::string text;
 		reflect::WriteJson(text, &file, *fileType, { .m_UsePrettyPrint = true });
 		text += '\n';
+
 		return text;
 	}
 
@@ -41,8 +43,10 @@ namespace editor
 			{
 				*error = "editor::SettingsFile is not registered";
 			}
+
 			return false;
 		}
+
 		SettingsFile file;
 		file.m_Settings = settings;  // fields missing from the text keep the values of the caller
 		const reflect::JsonResult result = reflect::ReadJson(text, &file, *fileType);
@@ -52,25 +56,38 @@ namespace editor
 			{
 				*error = result.m_Message + " at offset " + std::to_string(result.m_Offset);
 			}
+
 			return false;
 		}
+
 		settings = file.m_Settings;
+
 		return true;
 	}
 
-	bool SaveSettingsFile(const reflect::Registry& registry, const char* path, const UserSettings& settings)
+	bool SaveSettingsFile(
+		const reflect::Registry& registry,
+		const char* path,
+		const UserSettings& settings
+	)
 	{
 		const std::string text = WriteSettingsText(registry, settings);
 		if (text.empty())
 		{
 			return false;
 		}
+
 		// Settings are written when the application exits: a crash or a full disk there must not leave an empty settings file.
 		const std::vector<u8> bytes(text.begin(), text.end());
+
 		return platform::WriteFileAtomically(path, bytes) == platform::PlatformStatus::OK;
 	}
 
-	SettingsLoadStatus LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings)
+	SettingsLoadStatus LoadSettingsFile(
+		const reflect::Registry& registry,
+		const char* path,
+		UserSettings& settings
+	)
 	{
 		std::string text;
 		const platform::PlatformStatus status = platform::ReadWholeFile(path, text);
@@ -78,12 +95,16 @@ namespace editor
 		{
 			return SettingsLoadStatus::ABSENT;
 		}
+
 		UserSettings loaded = settings;
-		if (status != platform::PlatformStatus::OK || !ReadSettingsText(registry, text, loaded, nullptr))
+		if (status != platform::PlatformStatus::OK ||
+			!ReadSettingsText(registry, text, loaded, nullptr))
 		{
 			return SettingsLoadStatus::UNREADABLE;
 		}
+
 		settings = loaded;
+
 		return SettingsLoadStatus::LOADED;
 	}
 
@@ -108,6 +129,7 @@ namespace editor
 		workspace.m_ShowTooltips = settings.m_ShowTooltips;
 		workspace.m_RecentFiles = settings.m_RecentFiles;
 		CleanRecentFiles(workspace.m_RecentFiles);
-		workspace.m_AutosaveIntervalSeconds = ValidAutosaveInterval(settings.m_AutosaveIntervalSeconds);
+		workspace.m_AutosaveIntervalSeconds =
+			ValidAutosaveInterval(settings.m_AutosaveIntervalSeconds);
 	}
 } // namespace editor

@@ -2,6 +2,7 @@
 // The one object the application creates and passes down: native handles and state of every platform facility.
 // A plain record plus Create/Destroy free functions. No globals: every platform call that needs state takes it.
 // Not copyable (it holds atomics); pass it by reference or pointer.
+
 #pragma once
 
 #include <atomic>
@@ -50,7 +51,11 @@ namespace platform
 	// Fills `context` from `desc`, reads the CPU topology and, on Android, acquires the hint and thermal managers.
 	// Missing optional facilities are not errors (the fields stay null and the calls return NOT_SUPPORTED or UNAVAILABLE).
 	// INVALID_ARGUMENT when the asset root does not fit. The context must stay at its address after this call.
-	[[nodiscard]] PlatformStatus CreatePlatformContext(const PlatformDesc& desc, PlatformContext& context);
+	[[nodiscard]] PlatformStatus CreatePlatformContext
+	(
+		const PlatformDesc& desc,
+		PlatformContext& context
+	);
 
 	// Closes the hint session and releases the managers. The context may be reused with CreatePlatformContext.
 	void DestroyPlatformContext(PlatformContext& context);

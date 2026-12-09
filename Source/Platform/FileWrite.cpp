@@ -53,18 +53,14 @@ namespace
 	{
 		switch (error)
 		{
-		case EINVAL:
-			return PlatformStatus::INVALID_ARGUMENT;
+		case EINVAL: return PlatformStatus::INVALID_ARGUMENT;
 		case ENOENT:
-		case ENOTDIR:
-			return PlatformStatus::NOT_FOUND;
+		case ENOTDIR: return PlatformStatus::NOT_FOUND;
 		case EACCES:
 		case EPERM:
 		case EROFS:
-		case EISDIR:
-			return PlatformStatus::PERMISSION_DENIED;
-		default:
-			return PlatformStatus::IO_ERROR;
+		case EISDIR: return PlatformStatus::PERMISSION_DENIED;
+		default: return PlatformStatus::IO_ERROR;
 		}
 	}
 
@@ -76,20 +72,30 @@ namespace
 		if (!platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
 		{
 			errno = EINVAL;
+
 			return nullptr;
 		}
-		const int descriptor =
-			_wopen(widePath.c_str(), _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
+
+		const int descriptor = _wopen
+		(
+			widePath.c_str(),
+			_O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY,
+			_S_IREAD | _S_IWRITE
+		);
+
 		if (descriptor < 0)
 		{
 			alreadyExists = errno == EEXIST;
+
 			return nullptr;
 		}
+
 		std::FILE* file = _wfdopen(descriptor, L"wb");
 		if (file == nullptr)
 		{
 			_close(descriptor);
 		}
+
 		return file;
 	}
 
@@ -116,14 +122,22 @@ namespace
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
-		if (MoveFileExW(wideTemporary.c_str(), widePath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) !=
-			0)
+
+		if (MoveFileExW
+			(
+				wideTemporary.c_str(),
+				widePath.c_str(),
+				MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
+			) != 0)
 		{
 			return PlatformStatus::OK;
 		}
+
 		const DWORD error = GetLastError();
-		return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? PlatformStatus::NOT_FOUND
-																			  : PlatformStatus::PERMISSION_DENIED;
+
+		return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND
+			? PlatformStatus::NOT_FOUND
+			: PlatformStatus::PERMISSION_DENIED;
 	}
 #else
 	constexpr mode_t PERMISSION_BITS = 07777; // read, write, execute, set-id and sticky bits
@@ -136,11 +150,13 @@ namespace
 		{
 			return nullptr;
 		}
+
 		std::FILE* file = fdopen(descriptor, "wb");
 		if (file == nullptr)
 		{
 			close(descriptor);
 		}
+
 		return file;
 	}
 
@@ -172,7 +188,9 @@ namespace
 	void FlushParentFolder(const std::string& path)
 	{
 		const std::size_t lastSlash = path.find_last_of('/');
-		const std::string folder = lastSlash == std::string::npos ? std::string(".") : path.substr(0, lastSlash + 1);
+		const std::string folder =
+			lastSlash == std::string::npos ? std::string(".") : path.substr(0, lastSlash + 1);
+
 		const int folderDescriptor = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 
 		if (folderDescriptor >= 0)
@@ -187,8 +205,10 @@ namespace
 		if (std::rename(temporaryPath.c_str(), path.c_str()) == 0)
 		{
 			FlushParentFolder(path);
+
 			return PlatformStatus::OK;
 		}
+
 		return StatusFromOpenError(errno);
 	}
 #endif
@@ -196,7 +216,11 @@ namespace
 
 namespace platform
 {
-	PlatformStatus WriteFileAtomically(const char* path, std::span<const u8> bytes, FailedReplaceOp failedReplace)
+	PlatformStatus WriteFileAtomically(
+		const char* path,
+		std::span<const u8> bytes,
+		FailedReplaceOp failedReplace
+	)
 	{
 		if (path == nullptr || path[0] == '\0')
 		{
@@ -231,6 +255,7 @@ namespace platform
 				break;
 			}
 		}
+
 		if (file == nullptr)
 		{
 			return StatusFromOpenError(errno);
@@ -238,14 +263,18 @@ namespace platform
 #if !PLATFORM_IS_WINDOWS
 		CopyPermissions(target, file);
 #endif
-		const bool isWritten = bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+		const bool isWritten =
+			bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+
 		const bool isFlushed = isWritten && FlushToDisk(file);
 		const bool isClosed = std::fclose(file) == 0;
 		if (!isWritten || !isFlushed || !isClosed)
 		{
 			RemoveFile(temporary);
+
 			return PlatformStatus::IO_ERROR;
 		}
+
 		const PlatformStatus replaced = ReplaceTarget(temporary, target);
 
 		if (replaced != PlatformStatus::OK && failedReplace == FailedReplaceOp::REMOVE_TEMPORARY)
@@ -258,6 +287,10 @@ namespace platform
 
 	PlatformStatus WriteFileAtomically(const char* path, std::string_view text)
 	{
-		return WriteFileAtomically(path, std::span<const u8>(reinterpret_cast<const u8*>(text.data()), text.size()));
+		return WriteFileAtomically
+		(
+			path,
+			std::span<const u8>(reinterpret_cast<const u8*>(text.data()), text.size())
+		);
 	}
 } // namespace platform

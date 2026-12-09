@@ -33,6 +33,7 @@ namespace
 			a.y - rect.min.y,
 			rect.max.y - a.y,
 		};
+
 		f32 enter = 0.0f;
 		f32 leave = 1.0f;
 		for (u32 side = 0; side < SIDE_COUNT; ++side)
@@ -60,19 +61,20 @@ namespace
 
 		return enter <= leave;
 	}
-}  // namespace
+} // namespace
 
 namespace ui
 {
 	bool ContainsPoint(const Rect& rect, Vec2 point)
 	{
-		return point.x >= rect.min.x && point.x <= rect.max.x && point.y >= rect.min.y && point.y <= rect.max.y;
+		return point.x >= rect.min.x && point.x <= rect.max.x && point.y >= rect.min.y &&
+			point.y <= rect.max.y;
 	}
 
 	bool ContainsRect(const Rect& outer, const Rect& inner)
 	{
-		return inner.min.x >= outer.min.x && inner.min.y >= outer.min.y && inner.max.x <= outer.max.x &&
-			inner.max.y <= outer.max.y;
+		return inner.min.x >= outer.min.x && inner.min.y >= outer.min.y &&
+			inner.max.x <= outer.max.x && inner.max.y <= outer.max.y;
 	}
 
 	bool DoRectsOverlap(const Rect& a, const Rect& b)
@@ -122,11 +124,14 @@ namespace ui
 
 	View ZoomAtCursor(const View& view, Vec2 origin, Vec2 cursor, f32 steps)
 	{
-		const f32 newZoom = Clamp(view.m_Zoom * std::pow(ZOOM_STEP_FACTOR, steps), MIN_ZOOM, MAX_ZOOM);
+		const f32 newZoom =
+			Clamp(view.m_Zoom * std::pow(ZOOM_STEP_FACTOR, steps), MIN_ZOOM, MAX_ZOOM);
+
 		const Vec2 anchor = ScreenToWorld(view, origin, cursor);
 		View result;
 		result.m_Zoom = newZoom;
 		result.m_Pan = anchor - (cursor - origin) * (1.0f / newZoom);
+
 		return result;
 	}
 
@@ -134,6 +139,7 @@ namespace ui
 	{
 		View out = view;
 		out.m_Pan = world - screenSize * (0.5f / view.m_Zoom);
+
 		return out;
 	}
 
@@ -141,6 +147,7 @@ namespace ui
 	{
 		View out = view;
 		out.m_Pan = { ClampPanComponent(view.m_Pan.x), ClampPanComponent(view.m_Pan.y) };
+
 		return out;
 	}
 
@@ -153,12 +160,15 @@ namespace ui
 		const f32 heightZoom = size.y > 0.0f ? availableHeight / size.y : maxZoom;
 		View out;
 		out.m_Zoom = Clamp(std::min(widthZoom, heightZoom), MIN_ZOOM, maxZoom);
+
 		return CenterViewOn(out, screenSize, RectCenter(world));
 	}
 
 	Bezier MakeLinkCurve(Vec2 from, Vec2 to)
 	{
-		const f32 handleLength = Clamp(std::fabs(to.x - from.x) * 0.5f, MIN_LINK_HANDLE_LENGTH, MAX_LINK_HANDLE_LENGTH);
+		const f32 handleLength =
+			Clamp(std::fabs(to.x - from.x) * 0.5f, MIN_LINK_HANDLE_LENGTH, MAX_LINK_HANDLE_LENGTH);
+
 		return
 		{
 			from,
@@ -175,6 +185,7 @@ namespace ui
 		const f32 w1 = 3.0f * u * u * t;
 		const f32 w2 = 3.0f * u * t * t;
 		const f32 w3 = t * t * t;
+
 		return
 		{ w0 * curve.p0.x + w1 * curve.p1.x + w2 * curve.p2.x + w3 * curve.p3.x,
 				 w0 * curve.p0.y + w1 * curve.p1.y + w2 * curve.p2.y + w3 * curve.p3.y };
@@ -197,6 +208,7 @@ namespace ui
 			? Clamp(((p.x - a.x) * segment.x + (p.y - a.y) * segment.y) / lengthSquared, 0.0f, 1.0f)
 			: 0.0f;
 		const Vec2 offset = p - (a + segment * t);
+
 		return std::sqrt(offset.x * offset.x + offset.y * offset.y);
 	}
 
@@ -207,10 +219,13 @@ namespace ui
 		Vec2 previous = curve.p0;
 		for (u32 i = 1; i <= sampleCount; ++i)
 		{
-			const Vec2 next = EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
+			const Vec2 next =
+				EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
+
 			bestDistance = std::min(bestDistance, DistanceToSegment(p, previous, next));
 			previous = next;
 		}
+
 		return bestDistance;
 	}
 
@@ -220,7 +235,9 @@ namespace ui
 		Vec2 previous = curve.p0;
 		for (u32 i = 1; i <= sampleCount; ++i)
 		{
-			const Vec2 next = EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
+			const Vec2 next =
+				EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
+
 			if (DoesSegmentCrossRect(previous, next, rect))
 			{
 				return true;
@@ -231,4 +248,4 @@ namespace ui
 
 		return false;
 	}
-}  // namespace ui
+} // namespace ui

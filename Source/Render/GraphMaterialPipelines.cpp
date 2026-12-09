@@ -5,7 +5,8 @@ namespace render
 {
 	bool IsComplete(const GraphMaterialPipelines& pipelines)
 	{
-		return !core::IsNullHandle(pipelines.m_FragmentShader) && !core::IsNullHandle(pipelines.m_Pipeline) &&
+		return !core::IsNullHandle(pipelines.m_FragmentShader) &&
+			!core::IsNullHandle(pipelines.m_Pipeline) &&
 			!core::IsNullHandle(pipelines.m_PipelineBothSides);
 	}
 
@@ -18,10 +19,13 @@ namespace render
 		if (!IsComplete(candidate))
 		{
 			retired = candidate;
+
 			return false;
 		}
+
 		retired = current;
 		current = candidate;
+
 		return true;
 	}
 }  // namespace render

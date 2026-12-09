@@ -13,6 +13,7 @@
 //   MeshOptimizeOptions options;  options.m_LodCount = 3;
 //   OptimizeReport report = OptimizeModel(model, options, &jobSystem);     // report.m_Before / m_After: ACMR, overfetch
 //   u32 level = SelectLod(primitive, worldScale, distanceToCamera, pixelsPerWorldUnitAtOne);   // 0 = full detail
+
 #pragma once
 
 #include "ModelAsset.h"
@@ -23,7 +24,8 @@
 namespace render
 {
 	constexpr u32 MAX_MESH_LODS = 8;
-	constexpr u32 VERTEX_CACHE_ANALYSIS_SIZE = 16; // the FIFO size meshoptimizer's ACMR figure is quoted for
+	// the FIFO size meshoptimizer's ACMR figure is quoted for
+	constexpr u32 VERTEX_CACHE_ANALYSIS_SIZE = 16;
 	// a level is used while its simplification error stays under this many pixels
 	constexpr f32 LOD_MAX_ERROR_PIXELS = 1.0f;
 
@@ -31,16 +33,25 @@ namespace render
 	struct MeshOptimizeOptions
 	{
 		META_PROPERTY(
-			tooltip = "Reorder triangles for the GPU post-transform vertex cache (meshopt_optimizeVertexCache)"
+			tooltip =
+				"Reorder triangles for the GPU post-transform vertex cache (meshopt_optimizeVertexCache)"
 		)
 		bool m_IsCacheOptimized = true;
+
 		META_PROPERTY(
 			tooltip =
 				"Reorder vertices in the order they are first used, so the vertex fetch reads linearly (meshopt_optimizeVertexFetchRemap)"
 		)
 		bool m_IsFetchOptimized = true;
-		META_PROPERTY(min = 0, max = 8, tooltip = "Extra simplified levels per primitive; 0 keeps the full mesh only")
+
+		META_PROPERTY
+		(
+			min = 0,
+			max = 8,
+			tooltip = "Extra simplified levels per primitive; 0 keeps the full mesh only"
+		)
 		u32 m_LodCount = 0;
+
 		META_PROPERTY
 		(
 			ui.drag,
@@ -50,6 +61,7 @@ namespace render
 			tooltip = "Each level keeps this fraction of the previous level's indices"
 		)
 		f32 m_LodIndexRatio = 0.5f;
+
 		META_PROPERTY
 		(
 			ui.drag,
@@ -77,7 +89,8 @@ namespace render
 	{
 		u32 m_PrimitiveCount = 0;
 		u32 m_LodLevelCount = 0; // levels created in all primitives
-		MeshQuality m_Before; // index-weighted average over the primitives, vertex and index counts summed
+		// index-weighted average over the primitives, vertex and index counts summed
+		MeshQuality m_Before;
 		MeshQuality m_After;
 	};
 
@@ -87,14 +100,32 @@ namespace render
 	void OptimizePrimitive(ModelPrimitive& primitive, const MeshOptimizeOptions& options);
 
 	// OptimizePrimitive for every primitive of the model, in parallel when `jobSystem` is set.
-	OptimizeReport OptimizeModel(ModelAsset& model, const MeshOptimizeOptions& options, jobs::JobSystem* jobSystem);
+	OptimizeReport OptimizeModel
+	(
+		ModelAsset& model,
+		const MeshOptimizeOptions& options,
+		jobs::JobSystem* jobSystem
+	);
 
 	// Level to draw: 0 is the full mesh, k > 0 is m_Lods[k - 1]. `worldScale` converts the mesh's local error to world units (the
 	// largest axis scale of the instance), `distance` is the eye to the instance centre, `pixelsPerWorldUnit` the pixels one world
 	// unit covers at distance 1 (viewport height / (2 tan(fov / 2))). The coarsest level whose error stays under
 	// LOD_MAX_ERROR_PIXELS wins.
-	u32 SelectLod(const ModelPrimitive& primitive, f32 worldScale, f32 distance, f32 pixelsPerWorldUnit);
+	u32 SelectLod
+	(
+		const ModelPrimitive& primitive,
+		f32 worldScale,
+		f32 distance,
+		f32 pixelsPerWorldUnit
+	);
 
 	// The same choice from the errors of the levels alone (finest first), for callers that keep them in their own tables.
-	u32 SelectLodByErrors(const f32* errors, u32 levelCount, f32 worldScale, f32 distance, f32 pixelsPerWorldUnit);
+	u32 SelectLodByErrors
+	(
+		const f32* errors,
+		u32 levelCount,
+		f32 worldScale,
+		f32 distance,
+		f32 pixelsPerWorldUnit
+	);
 } // namespace render

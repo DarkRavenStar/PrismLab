@@ -54,8 +54,10 @@ namespace
 			{
 				std::fprintf(stderr, "registry: %s\n", errors.c_str());
 			}
+
 			return created;
 		}();
+
 		return registry;
 	}
 
@@ -77,6 +79,7 @@ namespace
 	u32 InputSocket(const IDocument& document, u32 node, u32 input)
 	{
 		const ui::NodeRow row = document.View().m_Nodes[node];
+
 		return row.m_FirstSocket + row.m_OutputCount + input;
 	}
 
@@ -87,6 +90,7 @@ namespace
 		{
 			selection[node] = 1;
 		}
+
 		return selection;
 	}
 
@@ -111,6 +115,7 @@ namespace
 				}
 			}
 		}
+
 		return static_cast<u32>(nodeTypes.size());
 	}
 
@@ -125,6 +130,7 @@ namespace
 				return InputSocket(document, node, input);
 			}
 		}
+
 		return ui::INVALID_INDEX;
 	}
 
@@ -132,6 +138,7 @@ namespace
 	{
 		DocumentNode node;
 		node.m_Type = type;
+
 		return node;
 	}
 
@@ -142,6 +149,7 @@ namespace
 		file.m_Type = GRAPH_CLIPBOARD_TYPE;
 		file.m_Nodes = { NodeOfType("Value"), NodeOfType("Value") };
 		file.m_Links.push_back({ 0, 0, 1, 0 });
+
 		return file;
 	}
 
@@ -159,7 +167,11 @@ namespace
 			R"("m_Values": [ { "m_Node": 0, "m_Input": 0)" + numbers + " } ] }";
 	}
 
-	void SetVector(IDocument& document, u32 socket, const std::array<f32, ui::MAX_VECTOR_COMPONENTS>& components)
+	void SetVector(
+		IDocument& document,
+		u32 socket,
+		const std::array<f32, ui::MAX_VECTOR_COMPONENTS>& components
+	)
 	{
 		for (u32 component = 0; component < ui::MAX_VECTOR_COMPONENTS; ++component)
 		{
@@ -173,12 +185,18 @@ namespace
 		DocumentFile file;
 		file.m_Type = "untouched";
 		std::string error;
-		const bool isRead = ReadClipboardText(TestRegistry(), text, GRAPH_CLIPBOARD_TYPE, file, &error);
+		const bool isRead =
+			ReadClipboardText(TestRegistry(), text, GRAPH_CLIPBOARD_TYPE, file, &error);
+
 		return !isRead && file.m_Type == "untouched" && !error.empty();
 	}
 
 	// Copies the marked nodes of `source` through the clipboard text into `target`.
-	InsertionResult CopyThroughText(const IDocument& source, const std::vector<u8>& selection, IDocument& target)
+	InsertionResult CopyThroughText(
+		const IDocument& source,
+		const std::vector<u8>& selection,
+		IDocument& target
+	)
 	{
 		const std::string text = TextOf(CopyNodes(source, selection));
 		DocumentFile file;
@@ -187,13 +205,16 @@ namespace
 		std::vector<std::string> skippedTypes;
 		const NodeInsertion insertion =
 			PlanNodeInsertion(file, target.NodeTypes(), target.CanAddReroute(), skippedTypes);
+
 		REQUIRE(skippedTypes.empty());
+
 		return target.InsertNodes(insertion, PASTE_STEP_LABEL);
 	}
 
 	const char* ReadTestClipboard(ImGuiContext*)
 	{
-		return static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData)->c_str();
+		return static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData)
+			->c_str();
 	}
 
 	void WriteTestClipboard(ImGuiContext*, const char* text)
@@ -234,6 +255,7 @@ namespace
 		workspace->m_Document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(workspace->m_Document != nullptr);
 		AddLinkedPair(*workspace->m_Document);
+
 		return workspace;
 	}
 
@@ -249,7 +271,8 @@ namespace
 
 	bool HasLogLine(const Workspace& workspace, const char* part)
 	{
-		return std::ranges::any_of(
+		return std::ranges::any_of
+		(
 			workspace.m_Log,
 			[part](const LogLine& line)
 			{
@@ -275,7 +298,8 @@ TEST_CASE("CopiedNodesKeepSettingsValuesAndTheLinksAmongThem")
 		source->ToggleFlag(SelectionOf(*source, { 1 }), ui::NODE_COLLAPSED);
 
 		std::unique_ptr<IDocument> target = MakeSceneWithBackend("empty", useGraph);
-		const InsertionResult result = CopyThroughText(*source, SelectionOf(*source, { 0, 1 }), *target);
+		const InsertionResult result =
+			CopyThroughText(*source, SelectionOf(*source, { 0, 1 }), *target);
 
 		REQUIRE(result.m_Nodes.size() == 2);
 		CHECK(result.m_RefusedLinkCount == 0);
@@ -315,7 +339,8 @@ TEST_CASE("CopiedMaterialInputsKeepColoursAndVectorComponents")
 	SetVector(*source, vectorInput, TYPED_VECTOR);
 	source->SetSocketColor(colorInput, TYPED_COLOR);
 
-	const InsertionResult result = CopyThroughText(*source, SelectionOf(*source, { vectorNode, colorNode }), *target);
+	const InsertionResult result =
+		CopyThroughText(*source, SelectionOf(*source, { vectorNode, colorNode }), *target);
 
 	REQUIRE(result.m_Nodes.size() == 2);
 	const u32 pastedVector = FindInputOfType(*target, result.m_Nodes[0], ui::SocketType::VECTOR);
@@ -339,7 +364,8 @@ TEST_CASE("ACopiedVectorKeepsEveryComponentInBothDocuments")
 		const u32 mapping = source->AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
 		SetVector(*source, InputSocket(*source, mapping, MAPPING_SCALE_INPUT), TYPED_VECTOR);
 
-		const InsertionResult result = CopyThroughText(*source, SelectionOf(*source, { mapping }), *target);
+		const InsertionResult result =
+			CopyThroughText(*source, SelectionOf(*source, { mapping }), *target);
 
 		REQUIRE(result.m_Nodes.size() == 1);
 		const u32 scale = InputSocket(*target, result.m_Nodes[0], MAPPING_SCALE_INPUT);
@@ -435,12 +461,17 @@ TEST_CASE("ACopiedRerouteKeepsItsSocketType")
 		REQUIRE(target != nullptr);
 		const u32 reroute = source->AddReroute({ 0.0f, 0.0f }, ui::SocketType::COLOR);
 
-		const InsertionResult result = CopyThroughText(*source, SelectionOf(*source, { reroute }), *target);
+		const InsertionResult result =
+			CopyThroughText(*source, SelectionOf(*source, { reroute }), *target);
 
 		REQUIRE(result.m_Nodes.size() == 1);
 		const u32 pasted = result.m_Nodes[0];
 		CHECK((target->View().m_Nodes[pasted].m_Flags & ui::NODE_REROUTE) != 0);
-		CHECK(target->View().m_Sockets[OutputSocket(*target, pasted, 0)].m_Type == ui::SocketType::COLOR);
+		CHECK
+		(
+			target->View().m_Sockets[OutputSocket(*target, pasted, 0)].m_Type ==
+			ui::SocketType::COLOR
+		);
 	}
 }
 
@@ -484,6 +515,7 @@ TEST_CASE("ClipboardTextThatIsNotCopiedNodesIsRefused")
 		0,
 		{ 0.0f, 0.0f, 0.0f, 0.0f },
 	});
+
 	CHECK(IsRefused(TextOf(danglingValue)));
 
 	DocumentFile brokenValue = valid;
@@ -492,6 +524,7 @@ TEST_CASE("ClipboardTextThatIsNotCopiedNodesIsRefused")
 		0,
 		{ std::numeric_limits<f32>::quiet_NaN(), 0.0f, 0.0f, 0.0f },
 	});
+
 	CHECK(IsRefused(TextOf(brokenValue)));
 
 	DocumentFile farNode = valid;
@@ -554,7 +587,9 @@ TEST_CASE("InsertedNodesAreOneUndoStep")
 		REQUIRE(document != nullptr);
 		REQUIRE(!document->CanUndo());
 		std::vector<std::string> skippedTypes;
-		NodeInsertion insertion = PlanNodeInsertion(TwoLinkedValues(), MockNodeTypes(), true, skippedTypes);
+		NodeInsertion insertion =
+			PlanNodeInsertion(TwoLinkedValues(), MockNodeTypes(), true, skippedTypes);
+
 		insertion.m_Links.push_back({ 1, 5, 0, 0 }); // a "Value" node has no sixth output
 
 		const InsertionResult result = document->InsertNodes(insertion, PASTE_STEP_LABEL);

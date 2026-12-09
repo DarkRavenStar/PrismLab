@@ -1,5 +1,6 @@
 // Source/Core/Log.h
 // printf-style logging with levels and a replaceable sink; macros CORE_LOG_TRACE .. CORE_LOG_ERROR.
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -40,9 +41,12 @@ namespace core
 	LogContext& DefaultLogContext();
 
 	void SetMinimumLogLevel(LogContext& context, LogLevel minimum);
-	void SetLogSink(LogContext& context, LogSink sink, void* user); // nullptr restores the default sink
+
+	// nullptr restores the default sink
+	void SetLogSink(LogContext& context, LogSink sink, void* user);
 
 	void SetMinimumLogLevel(LogLevel minimum); // the default context
+
 	LogLevel GetMinimumLogLevel();
 
 	// Replaces the sink of the default context; pass nullptr to restore the default.
@@ -51,9 +55,11 @@ namespace core
 	const char* LogLevelName(LogLevel level);
 
 	// Formats one line and gives it to the context's sink when `level` passes its minimum.
-	void LogTo(const LogContext& context, LogLevel level, const char* format, ...) CORE_PRINTF_CHECK(3, 4);
+	void LogTo(const LogContext& context, LogLevel level, const char* format, ...)
+		CORE_PRINTF_CHECK(3, 4);
 
-	void Log(LogLevel level, const char* file, int line, const char* format, ...) CORE_PRINTF_CHECK(4, 5);
+	void Log(LogLevel level, const char* file, int line, const char* format, ...)
+		CORE_PRINTF_CHECK(4, 5);
 } // namespace core
 
 #define CORE_LOG(level, ...) ::core::Log((level), __FILE__, __LINE__, __VA_ARGS__)

@@ -42,6 +42,7 @@ void* operator new(size_t size)
 	{
 		std::abort();
 	}
+
 	return memory;
 }
 
@@ -58,7 +59,8 @@ void operator delete(void* memory, size_t size) noexcept
 
 namespace
 {
-	constexpr u64 SCRATCH_RESERVE = 1ull << 30; // address space per scratch arena; committed as used
+	constexpr u64 SCRATCH_RESERVE = 1ull
+		<< 30; // address space per scratch arena; committed as used
 	constexpr u64 FRAME_RESERVE = 256ull << 20;
 	constexpr u32 SCRATCH_THREAD = 0; // the main thread's slot
 	constexpr u32 FRAME_GRAPH_PASS_COUNT = 64;
@@ -70,7 +72,8 @@ namespace
 
 	double NowSeconds()
 	{
-		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+			.count();
 	}
 
 	struct Timing
@@ -90,7 +93,9 @@ namespace
 			run();
 			samples.push_back((NowSeconds() - start) * 1e3);
 		}
+
 		std::sort(samples.begin(), samples.end());
+
 		return Timing{ .m_MedianMs = samples[samples.size() / 2], .m_BestMs = samples.front() };
 	}
 
@@ -139,17 +144,21 @@ namespace
 		{
 			graph::NodeHandle n;
 			material::AddMaterialNode(g, catalog, material::FindNodeType(catalog, kind), &n);
+
 			return n;
 		};
+
 		auto linkSockets = [&](graph::NodeHandle a, u32 out, graph::NodeHandle b, u32 in)
 		{
-			graph::AddLink(
+			graph::AddLink
+			(
 				g,
 				graph::FindSocket(g, a, graph::Direction::OUTPUT, out),
 				graph::FindSocket(g, b, graph::Direction::INPUT, in),
 				nullptr
 			);
 		};
+
 		const graph::NodeHandle uv = add("TextureCoordinate");
 		graph::NodeHandle color = add("ImageTexture");
 		linkSockets(uv, 0, color, 0);
@@ -164,6 +173,7 @@ namespace
 			linkSockets(scalar, 0, math, 0);
 			scalar = math;
 		}
+
 		const graph::NodeHandle clamp = add("Clamp");
 		linkSockets(scalar, 0, clamp, 0);
 		const graph::NodeHandle surface = add("OpenPbrSurface");
@@ -173,7 +183,11 @@ namespace
 		linkSockets(surface, 0, output, 0);
 	}
 
-	bool CompileMaterial(graph::Graph& g, const material::NodeCatalog& catalog, core::Allocator scratch)
+	bool CompileMaterial(
+		graph::Graph& g,
+		const material::NodeCatalog& catalog,
+		core::Allocator scratch
+	)
 	{
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
@@ -181,7 +195,9 @@ namespace
 		{
 			return false;
 		}
+
 		material::Optimize(ir, scratch);
+
 		return ir.Count() > 0;
 	}
 
@@ -189,7 +205,8 @@ namespace
 	void BuildFrameGraph(render::FrameGraph& graph)
 	{
 		render::ResetFrameGraph(graph);
-		const render::FrameGraphTexture backBuffer = render::ImportTexture(
+		const render::FrameGraphTexture backBuffer = render::ImportTexture
+		(
 			graph,
 			{
 				.m_DebugName = "BackBuffer",
@@ -199,12 +216,14 @@ namespace
 			false,
 			1
 		);
+
 		render::MarkOutput(graph, backBuffer);
 		render::FrameGraphTexture previous{};
 		for (u32 p = 0; p < FRAME_GRAPH_PASS_COUNT; ++p)
 		{
 			const bool isLast = p + 1 == FRAME_GRAPH_PASS_COUNT;
-			render::AddPass(
+			render::AddPass
+			(
 				graph,
 				"Pass",
 				[&](render::FrameGraphPassBuilder& builder)
@@ -213,30 +232,38 @@ namespace
 					{
 						render::SampleTexture(builder, previous);
 					}
+
 					if (isLast)
 					{
 						render::WriteColorAttachment(builder, backBuffer, {});
+
 						return;
 					}
-					const render::FrameGraphTexture color = render::CreateTransientTexture(
+
+					const render::FrameGraphTexture color = render::CreateTransientTexture
+					(
 						builder,
 						{ .m_DebugName = "Color",
 						  .m_Width = 1920,
 						  .m_Height = 1080,
 						  .m_Format = render::TextureFormat::RGBA16F }
 					);
+
 					render::WriteColorAttachment(builder, color, { .m_HasClear = true });
 					if (p % 4 == 0)
 					{
-						const render::FrameGraphTexture depth = render::CreateTransientTexture(
+						const render::FrameGraphTexture depth = render::CreateTransientTexture
+						(
 							builder,
 							{ .m_DebugName = "Depth",
 							  .m_Width = 1920,
 							  .m_Height = 1080,
 							  .m_Format = render::TextureFormat::D32F }
 						);
+
 						render::WriteDepthAttachment(builder, depth, { .m_HasClear = true });
 					}
+
 					// Every eighth pass writes a texture nobody reads: culled.
 					previous = p % 8 == 7 ? previous : color;
 				},
@@ -254,6 +281,7 @@ namespace
 		{
 			blocks[i] = core::Allocate(allocator, sizes[i], 16);
 		}
+
 		for (u32 i = CORE_PATTERN_ALLOCATIONS; i > 0; --i)
 		{
 			core::Free(allocator, blocks[i - 1], sizes[i - 1], 16);
@@ -282,6 +310,7 @@ namespace
 		const u64 before = g_OperatorNewCount.load();
 		body(allocator);
 		counts.m_OperatorNew = g_OperatorNewCount.load() - before;
+
 		return counts;
 	}
 } // namespace
@@ -296,6 +325,7 @@ int main(int argc, char** argv)
 			repeat = std::max(1, std::atoi(argv[i + 1]));
 		}
 	}
+
 	reflect::Registry registry = reflect::MakeRegistry();
 	material::RegisterNodeRecords(registry);
 	material::NodeCatalog catalogue;
@@ -303,37 +333,47 @@ int main(int argc, char** argv)
 	if (!material::BuildNodeCatalog(registry, catalogue, &errors))
 	{
 		std::printf("%s", errors.c_str());
+
 		return 1;
 	}
+
 	core::ScratchArenas scratchArenas;
 	if (!core::CreateScratchArenas(scratchArenas, core::HeapAllocator(), 1, SCRATCH_RESERVE))
 	{
 		std::printf("cannot reserve scratch memory\n");
+
 		return 1;
 	}
+
 	core::FrameArenas frameArenas = core::CreateFrameArenas(FRAME_RESERVE);
-	std::printf(
+	std::printf
+	(
 		"repeat %d; HeapAllocator = %s; global = CrtHeapAllocator (malloc / free)\n",
 		repeat,
 		core::HeapAllocatorName()
 	);
+
 	PrintHeader();
 	bool isOk = true;
 
 	for (u32 nodes : { 200u, 2000u })
 	{
-		graph::Graph g =
-			graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules(), .m_ShouldRecordHistory = false });
+		graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules(),
+											  .m_ShouldRecordHistory = false });
+
 		BuildChain(g, catalogue, nodes);
 		char name[64];
 		std::snprintf(name, sizeof(name), "material Lower+Optimize %u nodes", nodes);
-		for (core::AllocatorMode mode : { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
+		for (core::AllocatorMode mode :
+			 { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
 		{
 			const core::MemoryContext memory{ .m_Mode = mode,
 											  .m_Persistent = core::HeapAllocator(),
 											  .m_Frames = &frameArenas,
 											  .m_Scratch = &scratchArenas };
-			const Timing timing = Measure(
+
+			const Timing timing = Measure
+			(
 				repeat,
 				[&]
 				{
@@ -341,45 +381,57 @@ int main(int argc, char** argv)
 					isOk = CompileMaterial(g, catalogue, scratch.m_Allocator) && isOk;
 				}
 			);
+
 			core::ScratchScope scratch(memory, SCRATCH_THREAD);
-			const Counts counts = Count(
+			const Counts counts = Count
+			(
 				scratch.m_Allocator,
 				[&](core::Allocator allocator)
 				{
 					isOk = CompileMaterial(g, catalogue, allocator) && isOk;
 				}
 			);
+
 			PrintRow(name, core::AllocatorModeName(mode), timing, counts);
 		}
+
 		graph::DestroyGraph(g);
 	}
 
 	{
 		render::FrameGraph graph;
 		render::FrameGraphPool pool;
-		for (core::AllocatorMode mode : { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
+		for (core::AllocatorMode mode :
+			 { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
 		{
 			const core::MemoryContext memory{ .m_Mode = mode,
 											  .m_Persistent = core::HeapAllocator(),
 											  .m_Frames = &frameArenas,
 											  .m_Scratch = &scratchArenas };
+
 			BuildFrameGraph(graph);
-			const Timing timing = Measure(
+			const Timing timing = Measure
+			(
 				repeat,
 				[&]
 				{
 					core::BeginFrame(frameArenas);
-					isOk = render::CompileFrameGraph(graph, pool, core::GetFrameAllocator(memory)) && isOk;
+					isOk =
+						render::CompileFrameGraph(graph, pool, core::GetFrameAllocator(memory)) &&
+						isOk;
 				}
 			);
+
 			core::BeginFrame(frameArenas);
-			const Counts counts = Count(
+			const Counts counts = Count
+			(
 				core::GetFrameAllocator(memory),
 				[&](core::Allocator allocator)
 				{
 					isOk = render::CompileFrameGraph(graph, pool, allocator) && isOk;
 				}
 			);
+
 			PrintRow("CompileFrameGraph 64 passes", core::AllocatorModeName(mode), timing, counts);
 		}
 	}
@@ -390,17 +442,21 @@ int main(int argc, char** argv)
 		u32 state = 12345;
 		for (u32& size : sizes)
 		{
-			state = state * 1664525u + 1013904223u; // LCG (Numerical Recipes): fixed sizes every run
+			// LCG (Numerical Recipes): fixed sizes every run
+			state = state * 1664525u + 1013904223u;
 			size = 16 + (state >> 8) % (CORE_PATTERN_MAX_SIZE - 16);
 		}
+
 		core::Arena& arena = core::GetScratchArena(scratchArenas, SCRATCH_THREAD);
 		core::StackAllocator stack = core::CreateStackAllocator(64ull << 20, core::PageAllocator());
-		core::BlockPool pool = core::CreateBlockPool(
+		core::BlockPool pool = core::CreateBlockPool
+		(
 			CORE_PATTERN_MAX_SIZE + TRACKING_HEADER_ROOM,
 			16,
 			CORE_PATTERN_ALLOCATIONS,
 			core::PageAllocator()
 		);
+
 		struct Named
 		{
 			const char* m_Memory;
@@ -417,9 +473,11 @@ int main(int argc, char** argv)
 			{ "stack", core::StackBackAllocator(stack) },
 			{ "pool", core::BlockPoolAllocator(pool) },
 		};
+
 		for (const Named& named : allocators)
 		{
-			const Timing timing = Measure(
+			const Timing timing = Measure
+			(
 				repeat,
 				[&]
 				{
@@ -428,7 +486,9 @@ int main(int argc, char** argv)
 					core::RewindStack(stack, core::StackMark{ .m_End = core::StackEnd::BACK });
 				}
 			);
-			const Counts counts = Count(
+
+			const Counts counts = Count
+			(
 				named.m_Allocator,
 				[&](core::Allocator allocator)
 				{
@@ -437,8 +497,10 @@ int main(int argc, char** argv)
 					core::RewindStack(stack, core::StackMark{ .m_End = core::StackEnd::BACK });
 				}
 			);
+
 			PrintRow("100k alloc+free 16..256 B", named.m_Memory, timing, counts);
 		}
+
 		const Named arrayAllocators[] =
 		{
 			{ "arena", core::ArenaAllocator(arena) },
@@ -446,10 +508,12 @@ int main(int argc, char** argv)
 			{ "binned", core::BinnedHeapAllocator(binnedHeap) },
 			{ "crt", core::CrtHeapAllocator() },
 		};
+
 		for (const Named& named : arrayAllocators)
 		{
 			const core::Allocator allocator = named.m_Allocator;
-			const Timing timing = Measure(
+			const Timing timing = Measure
+			(
 				repeat,
 				[&]
 				{
@@ -457,7 +521,9 @@ int main(int argc, char** argv)
 					PushMany(allocator);
 				}
 			);
-			const Counts counts = Count(
+
+			const Counts counts = Count
+			(
 				allocator,
 				[&](core::Allocator inner)
 				{
@@ -465,25 +531,33 @@ int main(int argc, char** argv)
 					PushMany(inner);
 				}
 			);
+
 			PrintRow("Array<u32> push 1M", named.m_Memory, timing, counts);
 		}
+
 		core::DestroyBinnedHeap(binnedHeap);
 		core::DestroyBlockPool(pool);
 		core::DestroyStackAllocator(stack);
 	}
 
-	std::printf(
+	std::printf
+	(
 		"scratch arena peak %.1f KiB, frame arena peak %.1f KiB\n",
 		static_cast<double>(scratchArenas.m_Arenas[0].m_PeakUsedSize) / 1024.0,
-		static_cast<double>(std::max(frameArenas.m_Arenas[0].m_PeakUsedSize, frameArenas.m_Arenas[1].m_PeakUsedSize)) /
-			1024.0
+		static_cast<double>
+		(
+			std::max(frameArenas.m_Arenas[0].m_PeakUsedSize, frameArenas.m_Arenas[1].m_PeakUsedSize)
+		) / 1024.0
 	);
+
 	core::DestroyFrameArenas(frameArenas);
 	core::DestroyScratchArenas(scratchArenas);
 	if (!isOk)
 	{
 		std::printf("a compile failed\n");
+
 		return 1;
 	}
+
 	return 0;
 }

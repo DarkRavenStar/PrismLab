@@ -20,6 +20,7 @@
 //   const u32 node = material::mtlx::AddElement(out, out.m_Root, "multiply", "tint");
 //   material::mtlx::SetAttribute(out, node, "type", "color3");
 //   std::string text; material::mtlx::WriteDocument(out, text, report);
+
 #pragma once
 
 #include <string>
@@ -46,14 +47,16 @@ namespace material::mtlx
 		// the XML tag: a node category ("multiply"), "nodegraph", "input", "output", "nodedef", ...
 		std::string m_Category;
 		std::string m_Name; // the "name" attribute (empty for the root and for comments)
-		std::vector<ElementAttribute> m_Attributes; // every other attribute, in the order of the file
+		std::vector<ElementAttribute>
+			m_Attributes; // every other attribute, in the order of the file
 		std::vector<u32> m_Children; // element indices, in document order
 		u32 m_Parent = NO_ELEMENT;
 	};
 
 	struct Document
 	{
-		std::vector<Element> m_Elements; // parents before children; m_Elements[m_Root] is <materialx>
+		std::vector<Element>
+			m_Elements; // parents before children; m_Elements[m_Root] is <materialx>
 		u32 m_Root = NO_ELEMENT;
 	};
 
@@ -71,15 +74,42 @@ namespace material::mtlx
 
 	// A document holding only the <materialx> root with the version attribute of the library ("1.39").
 	Document MakeDocument();
+
 	// Appends a child element and returns its index.
-	u32 AddElement(Document& document, u32 parent, std::string_view category, std::string_view name);
+	u32 AddElement
+	(
+		Document& document,
+		u32 parent,
+		std::string_view category,
+		std::string_view name
+	);
+
 	// Sets (or replaces) an attribute; "name" is not an attribute here, it is Element::m_Name.
-	void SetAttribute(Document& document, u32 element, std::string_view name, std::string_view value);
+	void SetAttribute
+	(
+		Document& document,
+		u32 element,
+		std::string_view name,
+		std::string_view value
+	);
 
 	// The attribute value, or nullptr when the element has no such attribute.
 	const std::string* FindAttribute(const Element& element, std::string_view name);
+
 	// The attribute value or `fallback` (empty string when absent).
-	std::string_view AttributeOr(const Element& element, std::string_view name, std::string_view fallback = {});
+	std::string_view AttributeOr
+	(
+		const Element& element,
+		std::string_view name,
+		std::string_view fallback = {}
+	);
+
 	// The child of category `category` named `name`, or NO_ELEMENT.
-	u32 FindChild(const Document& document, u32 element, std::string_view category, std::string_view name);
+	u32 FindChild
+	(
+		const Document& document,
+		u32 element,
+		std::string_view category,
+		std::string_view name
+	);
 } // namespace material::mtlx

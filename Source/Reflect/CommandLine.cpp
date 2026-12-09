@@ -21,6 +21,7 @@ namespace reflect
 			{
 				return false;
 			}
+
 			for (size_t i = 0; i < a.size(); ++i)
 			{
 				if (LowerAscii(a[i]) != LowerAscii(b[i]))
@@ -28,6 +29,7 @@ namespace reflect
 					return false;
 				}
 			}
+
 			return true;
 		}
 
@@ -48,6 +50,7 @@ namespace reflect
 					begin = i + 1;
 				}
 			}
+
 			return parts;
 		}
 
@@ -57,7 +60,7 @@ namespace reflect
 				(field.m_Flags & field_flags::TRANSIENT) == 0;
 		}
 
-// A field located by a flag path: where it lives inside the target object, and its description.
+		// A field located by a flag path: where it lives inside the target object, and its description.
 		struct FoundField
 		{
 			const FieldInfo* m_Field = nullptr;
@@ -76,43 +79,59 @@ namespace reflect
 			if (path.empty())
 			{
 				*problem = "missing field name";
+
 				return {};
 			}
+
 			for (const FieldInfo& field : Fields(type))
 			{
 				if (FlagNameOfField(field.m_Name) != path[0])
 				{
 					continue;
 				}
+
 				void* address = static_cast<unsigned char*>(object) + field.m_Offset;
 				if (field.m_Container != ContainerType::NONE)
 				{
-					*problem = std::string("flag for ") + field.m_Name + ": arrays and vectors are not supported";
+					*problem = std::string("flag for ") + field.m_Name +
+						": arrays and vectors are not supported";
+
 					return {};
 				}
+
 				if (field.m_Type == nullptr)
 				{
-					*problem =
-						std::string("flag for ") + field.m_Name + ": type not resolved (registry not finalized?)";
+					*problem = std::string("flag for ") + field.m_Name +
+						": type not resolved (registry not finalized?)";
+
 					return {};
 				}
+
 				if (path.size() > 1)
 				{
 					if (field.m_Type->m_Type != TypeCode::STRUCT)
 					{
 						*problem = std::string(field.m_Name) + " has no sub-fields";
+
 						return {};
 					}
+
 					return ResolvePath(*field.m_Type, address, path.subspan(1), problem);
 				}
+
 				if (field.m_Type->m_Type == TypeCode::STRUCT)
 				{
 					*problem = std::string(field.m_Name) + " is a struct: name one of its fields";
+
 					return {};
 				}
+
 				return { &field, address };
 			}
-			*problem = std::string("unknown field '") + std::string(path[0]) + "' in " + type.m_Name;
+
+			*problem =
+				std::string("unknown field '") + std::string(path[0]) + "' in " + type.m_Name;
+
 			return {};
 		}
 
@@ -122,26 +141,34 @@ namespace reflect
 				EqualsIgnoreCase(text, "yes"))
 			{
 				*out = true;
+
 				return true;
 			}
+
 			if (EqualsIgnoreCase(text, "false") || text == "0" || EqualsIgnoreCase(text, "off") ||
 				EqualsIgnoreCase(text, "no"))
 			{
 				*out = false;
+
 				return true;
 			}
+
 			return false;
 		}
 
 		// Attribute value such as "160.0f" as a double (the C++ suffix is ignored).
 		bool AttributeNumber(const FieldInfo& field, const char* key, double* out)
 		{
-			const Attribute* attribute = FindAttribute(field.m_Attributes, field.m_AttributeCount, key);
+			const Attribute* attribute =
+				FindAttribute(field.m_Attributes, field.m_AttributeCount, key);
+
 			if (attribute == nullptr || attribute->m_Value[0] == '\0')
 			{
 				return false;
 			}
+
 			*out = std::strtod(attribute->m_Value, nullptr);
+
 			return true;
 		}
 
@@ -163,12 +190,15 @@ namespace reflect
 			if (IsSignedType(kind))
 			{
 				const unsigned long long limit = (1ull << (bits - 1)) - (isNegative ? 0ull : 1ull);
+
 				return magnitude <= limit;
 			}
+
 			if (isNegative && magnitude != 0)
 			{
 				return false;
 			}
+
 			return bits >= 64 || magnitude < (1ull << bits);
 		}
 
@@ -180,28 +210,31 @@ namespace reflect
 			{
 				const i8 stored = static_cast<i8>(value);
 				std::memcpy(address, &stored, sizeof stored);
+
 				return true;
 			}
 			case 2:
 			{
 				const i16 stored = static_cast<i16>(value);
 				std::memcpy(address, &stored, sizeof stored);
+
 				return true;
 			}
 			case 4:
 			{
 				const i32 stored = static_cast<i32>(value);
 				std::memcpy(address, &stored, sizeof stored);
+
 				return true;
 			}
 			case 8:
 			{
 				const i64 stored = static_cast<i64>(value);
 				std::memcpy(address, &stored, sizeof stored);
+
 				return true;
 			}
-			default:
-				return false;
+			default: return false;
 			}
 		}
 
@@ -224,10 +257,13 @@ namespace reflect
 					*problem = label + "'" + valueText + "' is outside [" +
 						(hasMinimum ? std::to_string(minimum) : std::string("-inf")) + ", " +
 						(hasMaximum ? std::to_string(maximum) : std::string("inf")) + "]";
+
 					return false;
 				}
+
 				return true;
 			};
+
 			switch (type.m_Type)
 			{
 			case TypeCode::BOOL:
@@ -236,10 +272,13 @@ namespace reflect
 				if (!ParseBool(text, &flag))
 				{
 					*problem = label + "'" + valueText + "' is not true or false";
+
 					return false;
 				}
+
 				const u8 stored = flag ? 1 : 0;
 				std::memcpy(found.m_Address, &stored, sizeof stored);
+
 				return true;
 			}
 			case TypeCode::F32:
@@ -248,22 +287,28 @@ namespace reflect
 				char* end = nullptr;
 				errno = 0;
 				const double value = std::strtod(valueText.c_str(), &end);
-				if (valueText.empty() || end != valueText.c_str() + valueText.size() || errno == ERANGE)
+				if (valueText.empty() || end != valueText.c_str() + valueText.size() ||
+					errno == ERANGE)
 				{
 					*problem = label + "'" + valueText + "' is not a number";
+
 					return false;
 				}
+
 				if (!checkRange(value))
 				{
 					return false;
 				}
+
 				if (type.m_Type == TypeCode::F32)
 				{
 					if (!DoesNumberFitF32(value))
 					{
 						*problem = label + "'" + valueText + "' does not fit " + type.m_Name;
+
 						return false;
 					}
+
 					const f32 stored = static_cast<f32>(value);
 					std::memcpy(found.m_Address, &stored, sizeof stored);
 				}
@@ -271,11 +316,13 @@ namespace reflect
 				{
 					std::memcpy(found.m_Address, &value, sizeof value);
 				}
+
 				return true;
 			}
 			case TypeCode::STRING:
 			{
 				*static_cast<std::string*>(found.m_Address) = valueText;
+
 				return true;
 			}
 			case TypeCode::ENUM:
@@ -283,26 +330,35 @@ namespace reflect
 				for (u32 i = 0; i < type.m_EnumValueCount; ++i)
 				{
 					if (EqualsIgnoreCase(type.m_EnumValues[i].m_Name, text) ||
-						EqualsIgnoreCase(FlagNameOfField(std::string("m_") + type.m_EnumValues[i].m_Name), text))
+						EqualsIgnoreCase
+						(
+							FlagNameOfField(std::string("m_") + type.m_EnumValues[i].m_Name),
+							text
+						))
 					{
 						WriteEnum(found.m_Address, type, type.m_EnumValues[i].m_Value);
+
 						return true;
 					}
 				}
+
 				char* end = nullptr;
 				const long long number = std::strtoll(valueText.c_str(), &end, 10);
 				if (!valueText.empty() && end == valueText.c_str() + valueText.size() &&
 					FindEnumValue(type, static_cast<i64>(number)))
 				{
 					WriteEnum(found.m_Address, type, static_cast<i64>(number));
+
 					return true;
 				}
+
 				*problem = label + "'" + valueText + "' is not a value of " + type.m_Name;
+
 				return false;
 			}
-			default:
-				break;
+			default: break;
 			}
+
 			if (IsIntegerType(type.m_Type))
 			{
 				const bool isNegative = !valueText.empty() && valueText[0] == '-';
@@ -313,27 +369,39 @@ namespace reflect
 				char* end = nullptr;
 				errno = 0;
 				const unsigned long long magnitude = std::strtoull(digits, &end, 10);
-				if (!startsWithDigit || end != valueText.c_str() + valueText.size() || errno == ERANGE)
+				if (!startsWithDigit || end != valueText.c_str() + valueText.size() ||
+					errno == ERANGE)
 				{
 					*problem = label + "'" + valueText + "' is not an integer";
+
 					return false;
 				}
+
 				if (!FitsInteger(type.m_Type, type.m_Size, isNegative, magnitude))
 				{
 					*problem = label + "'" + valueText + "' does not fit " + type.m_Name;
+
 					return false;
 				}
-				const double asDouble = isNegative ? -static_cast<double>(magnitude) : static_cast<double>(magnitude);
+
+				const double asDouble =
+					isNegative ? -static_cast<double>(magnitude) : static_cast<double>(magnitude);
+
 				if (!checkRange(asDouble))
 				{
 					return false;
 				}
+
 				// Unsigned 64-bit values above the signed range keep their bit pattern. Negated while unsigned: the
 				// smallest i64 has no positive counterpart.
-				const long long stored = static_cast<long long>(isNegative ? 0ull - magnitude : magnitude);
+				const long long stored =
+					static_cast<long long>(isNegative ? 0ull - magnitude : magnitude);
+
 				return StoreInteger(found.m_Address, type.m_Size, stored);
 			}
+
 			*problem = label + "unsupported type " + type.m_Name;
+
 			return false;
 		}
 
@@ -345,12 +413,14 @@ namespace reflect
 				{
 					continue;
 				}
+
 				const std::string name = path + "." + FlagNameOfField(field.m_Name);
 				if (field.m_Type->m_Type == TypeCode::STRUCT)
 				{
 					AppendHelp(*field.m_Type, name, out);
 					continue;
 				}
+
 				out += "  --" + name + "=<" + field.m_Type->m_Name + ">";
 				double minimum = 0.0;
 				double maximum = 0.0;
@@ -358,15 +428,19 @@ namespace reflect
 				const bool hasMaximum = AttributeNumber(field, "max", &maximum);
 				if (hasMinimum || hasMaximum)
 				{
-					out += "  [" + (hasMinimum ? std::to_string(minimum) : std::string("-inf")) + " .. " +
-						(hasMaximum ? std::to_string(maximum) : std::string("inf")) + "]";
+					out += "  [" + (hasMinimum ? std::to_string(minimum) : std::string("-inf")) +
+						" .. " + (hasMaximum ? std::to_string(maximum) : std::string("inf")) + "]";
 				}
-				const Attribute* tooltip = FindAttribute(field.m_Attributes, field.m_AttributeCount, "tooltip");
+
+				const Attribute* tooltip =
+					FindAttribute(field.m_Attributes, field.m_AttributeCount, "tooltip");
+
 				if (tooltip != nullptr && tooltip->m_Value[0] != '\0')
 				{
 					out += "  ";
 					out += tooltip->m_Value;
 				}
+
 				out += '\n';
 			}
 		}
@@ -378,6 +452,7 @@ namespace reflect
 		{
 			fieldName.remove_prefix(2);
 		}
+
 		std::string name;
 		for (size_t i = 0; i < fieldName.size(); ++i)
 		{
@@ -386,8 +461,10 @@ namespace reflect
 			{
 				name += '-';
 			}
+
 			name += LowerAscii(c);
 		}
+
 		return name;
 	}
 
@@ -404,8 +481,10 @@ namespace reflect
 		{
 			result.m_IsOk = false;
 			result.m_Error = message;
+
 			return result;
 		};
+
 		for (int i = 1; i < argc; ++i)
 		{
 			std::string_view argument = argv[i];
@@ -414,12 +493,14 @@ namespace reflect
 				result.m_Positional.emplace_back(argument);
 				continue;
 			}
+
 			argument.remove_prefix(2);
 			if (argument == "help")
 			{
 				result.m_WantsHelp = true;
 				continue;
 			}
+
 			std::string_view name = argument;
 			std::string_view value;
 			bool hasValue = false;
@@ -430,6 +511,7 @@ namespace reflect
 				value = argument.substr(equals + 1);
 				hasValue = true;
 			}
+
 			for (const CommandLineAlias& alias : aliases)
 			{
 				if (alias.m_Flag == name)
@@ -438,6 +520,7 @@ namespace reflect
 					break;
 				}
 			}
+
 			const std::vector<std::string_view> path = SplitPath(name);
 			const CommandLineTarget* target = nullptr;
 			for (const CommandLineTarget& candidate : targets)
@@ -448,22 +531,32 @@ namespace reflect
 					break;
 				}
 			}
+
 			if (target == nullptr || path.size() < 2)
 			{
 				return fail("unknown flag --" + std::string(name));
 			}
+
 			const TypeInfo* type = FindType(registry, target->m_TypeName);
 			if (type == nullptr)
 			{
 				return fail("type " + std::string(target->m_TypeName) + " is not registered");
 			}
+
 			std::string problem;
-			const FoundField found =
-				ResolvePath(*type, target->m_Object, std::span<const std::string_view>(path).subspan(1), &problem);
+			const FoundField found = ResolvePath
+			(
+				*type,
+				target->m_Object,
+				std::span<const std::string_view>(path).subspan(1),
+				&problem
+			);
+
 			if (found.m_Field == nullptr)
 			{
 				return fail("--" + std::string(name) + ": " + problem);
 			}
+
 			if (!hasValue)
 			{
 				if (found.m_Field->m_Type->m_Type == TypeCode::BOOL)
@@ -479,15 +572,20 @@ namespace reflect
 					return fail("--" + std::string(name) + " needs a value");
 				}
 			}
+
 			if (!SetFieldFromText(found, value, &problem))
 			{
 				return fail(problem);
 			}
 		}
+
 		return result;
 	}
 
-	std::string CommandLineHelp(const Registry& registry, std::span<const CommandLineTarget> targets)
+	std::string CommandLineHelp(
+		const Registry& registry,
+		std::span<const CommandLineTarget> targets
+	)
 	{
 		std::string text = "options:\n";
 		for (const CommandLineTarget& target : targets)
@@ -498,7 +596,9 @@ namespace reflect
 				AppendHelp(*type, std::string(target.m_Prefix), text);
 			}
 		}
+
 		text += "  --help  print this list\n";
+
 		return text;
 	}
 } // namespace reflect

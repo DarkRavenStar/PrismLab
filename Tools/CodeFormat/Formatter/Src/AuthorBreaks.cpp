@@ -42,7 +42,8 @@ namespace codeformat
 
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
-			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]] : '\0';
+			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
+															   : '\0';
 		}
 
 		std::string_view TextOf(const SourceText& source, const TokenTable& tokens, u32 i)
@@ -62,11 +63,14 @@ namespace codeformat
 			{
 				--begin;
 			}
+
 			std::size_t end = begin;
-			while (end < source.m_Text.size() && (source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
+			while (end < source.m_Text.size() &&
+				   (source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
 			{
 				++end;
 			}
+
 			return source.m_Text.substr(begin, end - begin);
 		}
 
@@ -74,10 +78,12 @@ namespace codeformat
 		{
 			SourceText source{ text, "\n" };
 			const std::size_t firstBreak = text.find('\n');
-			if (firstBreak != std::string_view::npos && firstBreak > 0 && text[firstBreak - 1] == '\r')
+			if (firstBreak != std::string_view::npos && firstBreak > 0 &&
+				text[firstBreak - 1] == '\r')
 			{
 				source.m_LineEnding = "\r\n";
 			}
+
 			return source;
 		}
 
@@ -87,18 +93,20 @@ namespace codeformat
 		{
 			for (u32 i = begin; i < end; ++i)
 			{
-				if (IsCommentType(tokens.m_Types[i]) || tokens.m_Types[i] == TokenType::PREPROCESSOR)
+				if (IsCommentType(tokens.m_Types[i]) ||
+					tokens.m_Types[i] == TokenType::PREPROCESSOR)
 				{
 					return true;
 				}
 			}
+
 			return false;
 		}
 
 		bool IsControlKeyword(std::string_view word)
 		{
-			return word == "if" || word == "for" || word == "while" || word == "switch" || word == "catch" ||
-				word == "return";
+			return word == "if" || word == "for" || word == "while" || word == "switch" ||
+				word == "catch" || word == "return";
 		}
 
 		// One operator of a segment: adjacent operator characters joined (`&`, `&` -> `&&`).
@@ -137,6 +145,7 @@ namespace codeformat
 					levels.pop_back();
 					ScanLevel(level.first, level.second, levels);
 				}
+
 				ScanLambdas();
 				ScanBracedLists();
 				DropConflicts();
@@ -161,7 +170,8 @@ namespace codeformat
 
 			bool EndsLine(u32 i) const
 			{
-				return i + 1 >= m_Tokens.Count() || m_Tokens.m_Lines[i + 1] > m_Tokens.m_EndLines[i];
+				return i + 1 >= m_Tokens.Count() ||
+					m_Tokens.m_Lines[i + 1] > m_Tokens.m_EndLines[i];
 			}
 
 			// Splits the tokens [begin, end) of one bracket level into segments at `;`, `,` and `{`...`}`; nested bracket
@@ -189,16 +199,19 @@ namespace codeformat
 						{
 							return;
 						}
+
 						levels.push_back({ i + 1, close });
 						i = close;
 						segmentBegin = close + 1;
 					}
-					else if (c == ';' || c == ',' || c == '}' || m_Tokens.m_Types[i] == TokenType::PREPROCESSOR)
+					else if (c == ';' || c == ',' || c == '}' ||
+							 m_Tokens.m_Types[i] == TokenType::PREPROCESSOR)
 					{
 						ProcessSegment(segmentBegin, i);
 						segmentBegin = i + 1;
 					}
 				}
+
 				ProcessSegment(segmentBegin, end);
 			}
 
@@ -215,20 +228,25 @@ namespace codeformat
 						{
 							i = close;
 						}
+
 						continue;
 					}
+
 					if (c == '\0' || OPERATOR_CHARACTERS.find(c) == std::string_view::npos)
 					{
 						continue;
 					}
+
 					OperatorToken token{ i, i, std::string(1, c) };
 					while (token.m_Last + 1 < end && Punct(token.m_Last + 1) != '\0' &&
-						   OPERATOR_CHARACTERS.find(Punct(token.m_Last + 1)) != std::string_view::npos &&
+						   OPERATOR_CHARACTERS.find(Punct(token.m_Last + 1)) !=
+							   std::string_view::npos &&
 						   m_Tokens.m_Offsets[token.m_Last + 1] == EndOf(m_Tokens, token.m_Last))
 					{
 						++token.m_Last;
 						token.m_Text += Punct(token.m_Last);
 					}
+
 					i = token.m_Last;
 					operators.push_back(std::move(token));
 				}
@@ -240,6 +258,7 @@ namespace codeformat
 				{
 					return true;
 				}
+
 				for (const std::string& listed : m_Options.m_OneOperandPerLine)
 				{
 					if (listed == text)
@@ -247,18 +266,22 @@ namespace codeformat
 						return true;
 					}
 				}
+
 				return false;
 			}
 
 			// The first token of the first operand: after the last top-level `=` before `before`, or after `return`; else the
 			// segment start (then continuation lines are one indent in).
-			u32 FindFirstOperand(u32 begin, u32 before, const std::vector<OperatorToken>& operators) const
+			u32 FindFirstOperand(u32 begin, u32 before, const std::vector<OperatorToken>& operators)
+				const
 			{
 				u32 first = begin;
-				if (TextOf(m_Source, m_Tokens, begin) == "return" || TextOf(m_Source, m_Tokens, begin) == "co_return")
+				if (TextOf(m_Source, m_Tokens, begin) == "return" ||
+					TextOf(m_Source, m_Tokens, begin) == "co_return")
 				{
 					first = begin + 1;
 				}
+
 				for (const OperatorToken& op : operators)
 				{
 					if (op.m_Last < before && op.m_Text == "=")
@@ -266,6 +289,7 @@ namespace codeformat
 						first = op.m_Last + 1;
 					}
 				}
+
 				return first;
 			}
 
@@ -275,19 +299,27 @@ namespace codeformat
 				{
 					return;
 				}
+
 				std::vector<OperatorToken> operators;
 				CollectOperators(begin, end, operators);
 				if (operators.empty())
 				{
 					return;
 				}
+
 				RecordOperatorChains(begin, end, operators);
 				RecordMethodChain(begin, end, operators);
 				RecordTernary(begin, end, operators);
 			}
 
 			// Gaps are numbered by the token before them: gap k lies between token k and token k + 1 of the record.
-			void Add(AuthorBreakKind kind, u32 begin, u32 end, u32 firstOperand, std::vector<u32> gaps)
+			void Add(
+				AuthorBreakKind kind,
+				u32 begin,
+				u32 end,
+				u32 firstOperand,
+				std::vector<u32> gaps
+			)
 			{
 				AuthorBreakRecord record;
 				record.m_Kind = kind;
@@ -297,28 +329,37 @@ namespace codeformat
 				{
 					record.m_Tokens.emplace_back(TextOf(m_Source, m_Tokens, i));
 				}
+
 				if (begin > 0)
 				{
 					record.m_Before = TextOf(m_Source, m_Tokens, begin - 1);
 				}
+
 				if (end < m_Tokens.Count())
 				{
 					record.m_After = TextOf(m_Source, m_Tokens, end);
 				}
+
 				m_Out.m_Records.push_back(std::move(record));
 			}
 
 			// Every occurrence of one chain operator at the end of its line: one operand per line (even `a &&` / `b`: the author
 			// chose to break there).
-			void RecordOperatorChains(u32 begin, u32 end, const std::vector<OperatorToken>& operators)
+			void RecordOperatorChains(
+				u32 begin,
+				u32 end,
+				const std::vector<OperatorToken>& operators
+			)
 			{
 				std::vector<std::string> done;
 				for (const OperatorToken& op : operators)
 				{
-					if (!IsChainOperator(op.m_Text) || std::find(done.begin(), done.end(), op.m_Text) != done.end())
+					if (!IsChainOperator(op.m_Text) ||
+						std::find(done.begin(), done.end(), op.m_Text) != done.end())
 					{
 						continue;
 					}
+
 					done.push_back(op.m_Text);
 					std::vector<u32> gaps;
 					bool allAtLineEnd = true;
@@ -328,10 +369,12 @@ namespace codeformat
 						{
 							continue;
 						}
+
 						const bool isBinary = other.m_First > begin && other.m_Last + 1 < end;
 						allAtLineEnd = allAtLineEnd && isBinary && EndsLine(other.m_Last);
 						gaps.push_back(other.m_Last - begin);
 					}
+
 					// A chain laid out some other way is recorded too, with no breaks: if the same tokens appear elsewhere
 					// with the author's breaks, the two disagree and neither is restored (see DropConflicts).
 					if (!gaps.empty())
@@ -366,10 +409,18 @@ namespace codeformat
 						}
 					}
 				}
+
 				if (accessCount >= 2)
 				{
 					// Fewer than two broken accesses: not written one call per line; recorded without breaks (see DropConflicts).
-					Add(AuthorBreakKind::METHOD_CHAIN, begin, end, begin, gaps.size() >= 2 ? gaps : std::vector<u32>());
+					Add
+					(
+						AuthorBreakKind::METHOD_CHAIN,
+						begin,
+						end,
+						begin,
+						gaps.size() >= 2 ? gaps : std::vector<u32>()
+					);
 				}
 			}
 
@@ -389,6 +440,7 @@ namespace codeformat
 					{
 						continue;
 					}
+
 					const bool isColon = op.m_Text == ":";
 					const bool atEnd = op.m_Last + 1 < end && EndsLine(op.m_Last);
 					const bool atStart = op.m_First > begin && StartsLine(op.m_First);
@@ -398,19 +450,23 @@ namespace codeformat
 						colonsAtEnd = colonsAtEnd && atEnd;
 						colonsAtStart = colonsAtStart && atStart;
 					}
+
 					if (atEnd)
 					{
 						gapsAfter.push_back(op.m_Last - begin);
 					}
+
 					if (atStart)
 					{
 						gapsBefore.push_back(op.m_First - 1 - begin);
 					}
 				}
+
 				if (questionCount == 0 || questionCount != colonCount)
 				{
 					return;
 				}
+
 				// Not written one arm per line: recorded without breaks (see DropConflicts).
 				Add(AuthorBreakKind::TERNARY,
 					begin,
@@ -426,27 +482,32 @@ namespace codeformat
 			{
 				for (u32 open = 0; open < m_Tokens.Count(); ++open)
 				{
-					if (Punct(open) != '[' || (open + 1 < m_Tokens.Count() && Punct(open + 1) == '[') ||
+					if (Punct(open) != '[' ||
+						(open + 1 < m_Tokens.Count() && Punct(open + 1) == '[') ||
 						(open > 0 && Punct(open - 1) == '['))
 					{
 						continue;
 					}
+
 					if (open > 0)
 					{
 						const std::string_view before = TextOf(m_Source, m_Tokens, open - 1);
-						const bool isOperand = (m_Tokens.m_Types[open - 1] == TokenType::IDENTIFIER &&
-												before != "return" && before != "co_return") ||
+						const bool isOperand =
+							(m_Tokens.m_Types[open - 1] == TokenType::IDENTIFIER &&
+							 before != "return" && before != "co_return") ||
 							Punct(open - 1) == ')' || Punct(open - 1) == ']';
 						if (isOperand)
 						{
 							continue; // a subscript, not a lambda introducer
 						}
 					}
+
 					const u32 introducerClose = m_Query.FindPartnerBracket(open);
 					if (introducerClose == INVALID_INDEX)
 					{
 						continue;
 					}
+
 					u32 head = introducerClose + 1;
 					if (head < m_Tokens.Count() && Punct(head) == '(')
 					{
@@ -455,48 +516,60 @@ namespace codeformat
 						{
 							continue;
 						}
+
 						head = parameterClose + 1;
 					}
-					for (u32 steps = 0;
-						 head < m_Tokens.Count() && steps < LAMBDA_HEAD_TOKEN_LIMIT && Punct(head) != '{';
+
+					for (u32 steps = 0; head < m_Tokens.Count() &&
+						 steps < LAMBDA_HEAD_TOKEN_LIMIT && Punct(head) != '{';
 						 ++steps)
 					{
 						const char c = Punct(head);
-						const bool isHeadToken = m_Tokens.m_Types[head] == TokenType::IDENTIFIER || c == '-' ||
-							c == '>' || c == '<' || c == ':' || c == '*' || c == '&' || c == ',';
+						const bool isHeadToken = m_Tokens.m_Types[head] == TokenType::IDENTIFIER ||
+							c == '-' || c == '>' || c == '<' || c == ':' || c == '*' || c == '&' ||
+							c == ',';
 						if (!isHeadToken)
 						{
 							break;
 						}
+
 						++head;
 					}
+
 					if (head >= m_Tokens.Count() || Punct(head) != '{')
 					{
 						continue;
 					}
+
 					const u32 close = m_Query.FindPartnerBracket(head);
-					if (close == INVALID_INDEX || close == head + 1 || HasCommentOrDirective(m_Tokens, open, close + 1))
+					if (close == INVALID_INDEX || close == head + 1 ||
+						HasCommentOrDirective(m_Tokens, open, close + 1))
 					{
 						continue;
 					}
+
 					const bool isMultiLine = m_Tokens.m_Lines[open] != m_Tokens.m_EndLines[close];
 					if (isMultiLine && close - open > MULTI_LINE_LAMBDA_TOKEN_LIMIT)
 					{
 						continue;
 					}
+
 					// A lambda that is the only argument of a call written on one line keeps the whole call on that line
 					// (`std::views::filter([](int item) { ... })`); otherwise paren-own-line would split the call around it.
 					u32 first = open;
 					u32 last = close;
 					if (open >= 2 && close + 1 < m_Tokens.Count() && Punct(open - 1) == '(' &&
-						Punct(close + 1) == ')' && m_Query.FindPartnerBracket(open - 1) == close + 1 &&
+						Punct(close + 1) == ')' &&
+						m_Query.FindPartnerBracket(open - 1) == close + 1 &&
 						m_Tokens.m_Types[open - 2] == TokenType::IDENTIFIER &&
-						(isMultiLine || m_Tokens.m_Lines[open - 2] == m_Tokens.m_EndLines[close + 1]) &&
+						(isMultiLine || m_Tokens.m_Lines[open - 2] == m_Tokens.m_EndLines[close + 1]
+						) &&
 						!IsControlKeyword(TextOf(m_Source, m_Tokens, open - 2)))
 					{
 						first = open - 2;
 						last = close + 1;
 					}
+
 					AuthorBreakRecord record;
 					record.m_Kind = AuthorBreakKind::LAMBDA;
 					record.m_IsMultiLine = isMultiLine;
@@ -505,12 +578,14 @@ namespace codeformat
 						record.m_Tokens.emplace_back(TextOf(m_Source, m_Tokens, i));
 						if (i < last)
 						{
-							record.m_GapTexts.emplace_back(m_Source.m_Text.substr(
+							record.m_GapTexts.emplace_back(m_Source.m_Text.substr
+							(
 								EndOf(m_Tokens, i),
 								m_Tokens.m_Offsets[i + 1] - EndOf(m_Tokens, i)
 							));
 						}
 					}
+
 					m_Out.m_Records.push_back(std::move(record));
 				}
 			}
@@ -522,25 +597,31 @@ namespace codeformat
 			{
 				for (u32 open = 0; open < m_Tokens.Count(); ++open)
 				{
-					if (Punct(open) != '{' || m_Query.GetBraceType(open) != StructureTable::BRACE_LIST)
+					if (Punct(open) != '{' ||
+						m_Query.GetBraceType(open) != StructureTable::BRACE_LIST)
 					{
 						continue;
 					}
+
 					const u32 close = m_Query.FindPartnerBracket(open);
-					if (close == INVALID_INDEX || close <= open + 1 || HasCommentOrDirective(m_Tokens, open, close + 1))
+					if (close == INVALID_INDEX || close <= open + 1 ||
+						HasCommentOrDirective(m_Tokens, open, close + 1))
 					{
 						continue;
 					}
+
 					bool isPlain = true;
 					for (u32 i = open + 1; i < close && isPlain; ++i)
 					{
 						const char c = Punct(i);
 						isPlain = c != '{' && c != '}' && c != '[' && c != ']' && c != ';';
 					}
+
 					if (!isPlain)
 					{
 						continue;
 					}
+
 					// The record also holds a few tokens in front of the `{` (`NAMES [ ] =`), so the same values in another
 					// variable do not conflict with this list and are not restored with its breaks.
 					u32 begin = open;
@@ -553,8 +634,10 @@ namespace codeformat
 						{
 							break;
 						}
+
 						--begin;
 					}
+
 					std::vector<u32> gaps;
 					for (u32 i = open; i < close; ++i)
 					{
@@ -563,6 +646,7 @@ namespace codeformat
 							gaps.push_back(i - begin);
 						}
 					}
+
 					Add(AuthorBreakKind::BRACED_LIST, begin, close + 1, begin, std::move(gaps));
 				}
 			}
@@ -583,6 +667,7 @@ namespace codeformat
 						key += token;
 						key += '\x1f';
 					}
+
 					key += record.m_Before;
 					key += '\x1f';
 					key += record.m_After;
@@ -594,14 +679,17 @@ namespace codeformat
 					else
 					{
 						const AuthorBreakRecord& other = m_Out.m_Records[found->second];
-						if (other.m_Gaps != record.m_Gaps || other.m_GapTexts != record.m_GapTexts ||
+						if (other.m_Gaps != record.m_Gaps ||
+							other.m_GapTexts != record.m_GapTexts ||
 							other.m_FirstOperand != record.m_FirstOperand)
 						{
 							conflictKeys[key] = true;
 						}
 					}
+
 					keys[r] = std::move(key);
 				}
+
 				for (u32 r = 0; r < m_Out.m_Records.size(); ++r)
 				{
 					m_Out.m_Records[r].m_IsConflict = conflictKeys.count(keys[r]) != 0;
@@ -620,6 +708,7 @@ namespace codeformat
 		std::size_t TokenPairKey(std::string_view first, std::string_view second)
 		{
 			const std::hash<std::string_view> hash;
+
 			return hash(first) * 1000003u ^ hash(second);
 		}
 
@@ -633,20 +722,31 @@ namespace codeformat
 			const AuthorBreakRecord& record
 		)
 		{
-			const std::string_view before = start > 0 ? TextOf(source, tokens, start - 1) : std::string_view();
+			const std::string_view before =
+				start > 0 ? TextOf(source, tokens, start - 1) : std::string_view();
+
 			if (before != record.m_Before)
 			{
 				return false;
 			}
+
 			const u32 afterIndex = start + length;
-			const std::string_view after =
-				afterIndex < tokens.Count() ? TextOf(source, tokens, afterIndex) : std::string_view();
-			const bool isListEnd = (after == "," || after == "}") && (record.m_After == "," || record.m_After == "}");
+			const std::string_view after = afterIndex < tokens.Count()
+				? TextOf(source, tokens, afterIndex)
+				: std::string_view();
+
+			const bool isListEnd =
+				(after == "," || after == "}") && (record.m_After == "," || record.m_After == "}");
+
 			return after == record.m_After || isListEnd;
 		}
 	} // namespace
 
-	void RecordAuthorBreaks(std::string_view original, const FormatOptions& options, AuthorBreaks& out)
+	void RecordAuthorBreaks(
+		std::string_view original,
+		const FormatOptions& options,
+		AuthorBreaks& out
+	)
 	{
 		out.m_Records.clear();
 		const SourceText source = MakeSource(original);
@@ -658,12 +758,17 @@ namespace codeformat
 		recorder.Run();
 	}
 
-	bool RestoreAuthorBreaks(std::string_view formatted, const AuthorBreaks& breaks, std::string& out)
+	bool RestoreAuthorBreaks(
+		std::string_view formatted,
+		const AuthorBreaks& breaks,
+		std::string& out
+	)
 	{
 		if (breaks.m_Records.empty())
 		{
 			return false;
 		}
+
 		const SourceText source = MakeSource(formatted);
 		Workspace work;
 		Tokenize(formatted, work.tokens);
@@ -672,6 +777,7 @@ namespace codeformat
 		{
 			return false;
 		}
+
 		const std::string unit = DetectIndentUnit(source);
 
 		// Records are found by their first two tokens: every braced list starts with `{`, so one token would test them all.
@@ -681,9 +787,11 @@ namespace codeformat
 			const AuthorBreakRecord& record = breaks.m_Records[r];
 			if (!record.m_IsConflict && !record.m_IsMultiLine && !record.m_Tokens.empty())
 			{
-				byFirstTokens[TokenPairKey(
+				byFirstTokens[TokenPairKey
+							  (
 								  record.m_Tokens[0],
-								  record.m_Tokens.size() > 1 ? record.m_Tokens[1] : std::string_view()
+								  record.m_Tokens.size() > 1 ? record.m_Tokens[1]
+															 : std::string_view()
 							  )]
 					.push_back(r);
 			}
@@ -692,14 +800,17 @@ namespace codeformat
 		std::vector<GapChange> changes(tokens.Count());
 		for (u32 start = 0; start < tokens.Count(); ++start)
 		{
-			const auto candidates = byFirstTokens.find(TokenPairKey(
+			const auto candidates = byFirstTokens.find(TokenPairKey
+			(
 				TextOf(source, tokens, start),
 				start + 1 < tokens.Count() ? TextOf(source, tokens, start + 1) : std::string_view()
 			));
+
 			if (candidates == byFirstTokens.end())
 			{
 				continue;
 			}
+
 			for (const u32 r : candidates->second)
 			{
 				const AuthorBreakRecord& record = breaks.m_Records[r];
@@ -708,35 +819,46 @@ namespace codeformat
 				{
 					continue;
 				}
+
 				bool isSame = true;
 				for (u32 k = 1; isSame && k < length; ++k)
 				{
 					isSame = TextOf(source, tokens, start + k) == record.m_Tokens[k] &&
 						!IsCommentType(tokens.m_Types[start + k]);
 				}
+
 				if (!isSame)
 				{
 					continue;
 				}
-				if (record.m_Kind != AuthorBreakKind::LAMBDA && !IsBoundaryMatch(source, tokens, start, length, record))
+
+				if (record.m_Kind != AuthorBreakKind::LAMBDA &&
+					!IsBoundaryMatch(source, tokens, start, length, record))
 				{
 					continue; // the same tokens inside another statement
 				}
+
 				if (record.m_Kind == AuthorBreakKind::LAMBDA)
 				{
 					for (u32 k = 0; k + 1 < length; ++k)
 					{
 						const u32 at = start + k;
-						const std::string_view gap =
-							source.m_Text.substr(EndOf(tokens, at), tokens.m_Offsets[at + 1] - EndOf(tokens, at));
+						const std::string_view gap = source.m_Text.substr
+						(
+							EndOf(tokens, at),
+							tokens.m_Offsets[at + 1] - EndOf(tokens, at)
+						);
+
 						if (gap != record.m_GapTexts[k] && !changes[at].m_IsSet)
 						{
 							changes[at].m_IsSet = true;
 							changes[at].m_Text = record.m_GapTexts[k];
 						}
 					}
+
 					continue;
 				}
+
 				// Continuation lines: level with the first operand when it starts its own line (after `=` or `return`), else one
 				// indent deeper than the line the operand is on. A method chain is always one indent deeper.
 				if (record.m_Kind == AuthorBreakKind::BRACED_LIST)
@@ -746,8 +868,12 @@ namespace codeformat
 					for (const u32 gap : record.m_Gaps)
 					{
 						const u32 at = start + gap;
-						const std::string_view between =
-							source.m_Text.substr(EndOf(tokens, at), tokens.m_Offsets[at + 1] - EndOf(tokens, at));
+						const std::string_view between = source.m_Text.substr
+						(
+							EndOf(tokens, at),
+							tokens.m_Offsets[at + 1] - EndOf(tokens, at)
+						);
+
 						if (between.find('\n') == std::string_view::npos && !changes[at].m_IsSet)
 						{
 							changes[at].m_IsSet = true;
@@ -755,20 +881,29 @@ namespace codeformat
 							changes[at].m_Text += gap + 2 == length ? base : base + unit;
 						}
 					}
+
 					continue;
 				}
+
 				const u32 operand = start + record.m_FirstOperand;
-				const bool operandStartsLine = operand > 0 && tokens.m_Lines[operand] > tokens.m_EndLines[operand - 1];
+				const bool operandStartsLine =
+					operand > 0 && tokens.m_Lines[operand] > tokens.m_EndLines[operand - 1];
 				std::string indent(LineIndent(source, tokens.m_Offsets[operand]));
-				if (!(record.m_FirstOperand > 0 && operandStartsLine && record.m_Kind != AuthorBreakKind::METHOD_CHAIN))
+				if (!(record.m_FirstOperand > 0 && operandStartsLine &&
+					  record.m_Kind != AuthorBreakKind::METHOD_CHAIN))
 				{
 					indent += unit;
 				}
+
 				for (const u32 gap : record.m_Gaps)
 				{
 					const u32 at = start + gap;
-					const std::string_view between =
-						source.m_Text.substr(EndOf(tokens, at), tokens.m_Offsets[at + 1] - EndOf(tokens, at));
+					const std::string_view between = source.m_Text.substr
+					(
+						EndOf(tokens, at),
+						tokens.m_Offsets[at + 1] - EndOf(tokens, at)
+					);
+
 					if (between.find('\n') == std::string_view::npos && !changes[at].m_IsSet)
 					{
 						changes[at].m_IsSet = true;
@@ -789,13 +924,16 @@ namespace codeformat
 			{
 				continue;
 			}
+
 			const std::size_t gapBegin = EndOf(tokens, at);
 			out.append(formatted.substr(cursor, gapBegin - cursor));
 			out.append(changes[at].m_Text);
 			cursor = tokens.m_Offsets[at + 1];
 			isChanged = true;
 		}
+
 		out.append(formatted.substr(cursor));
+
 		return isChanged;
 	}
 } // namespace codeformat

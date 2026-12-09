@@ -41,6 +41,7 @@ namespace
 							 .m_Position = { 0.0f, 0.0f },
 							 .m_FirstSocket = 0,
 							 .m_OutputCount = 1 };
+
 		graph.m_Nodes[1] =
 		{
 			.m_Title = "Mix",
@@ -48,6 +49,7 @@ namespace
 			.m_FirstSocket = 1,
 			.m_InputCount = 2,
 		};
+
 		graph.m_Nodes[2] =
 		{ .m_Title = "",
 							 .m_Flags = ui::NODE_REROUTE,
@@ -55,6 +57,7 @@ namespace
 							 .m_FirstSocket = 3,
 							 .m_OutputCount = 1,
 							 .m_InputCount = 1 };
+
 		graph.m_Links[0] = { .m_FromSocket = 0, .m_ToSocket = 1 };
 		graph.m_Frames[0] =
 		{
@@ -62,9 +65,10 @@ namespace
 			.m_Position = { -50.0f, -50.0f },
 			.m_Size = { 800.0f, 200.0f },
 		};
+
 		return graph;
 	}
-}  // namespace
+} // namespace
 
 TEST_CASE("UiLayoutPlacesSocketsOnTheCardEdges")
 {
@@ -73,9 +77,9 @@ TEST_CASE("UiLayoutPlacesSocketsOnTheCardEdges")
 	ui::ComputeLayout(state, g.View());
 	const ui::Rect& sourceRect = state.m_NodeLayouts[0].m_Rect;
 	CHECK(sourceRect.max.x - sourceRect.min.x == ui::NODE_WIDTH);
-	CHECK(state.m_SocketPositions[0].x == sourceRect.max.x);  // output on the right edge
+	CHECK(state.m_SocketPositions[0].x == sourceRect.max.x); // output on the right edge
 	const ui::Rect& mixRect = state.m_NodeLayouts[1].m_Rect;
-	CHECK(state.m_SocketPositions[1].x == mixRect.min.x);  // input on the left edge
+	CHECK(state.m_SocketPositions[1].x == mixRect.min.x); // input on the left edge
 	CHECK(state.m_SocketPositions[2].y - state.m_SocketPositions[1].y == ui::NODE_ROW_HEIGHT);
 	CHECK(state.m_SocketOwnerNodes[2] == 1);
 	const ui::Rect& rerouteRect = state.m_NodeLayouts[2].m_Rect;
@@ -118,10 +122,23 @@ TEST_CASE("UiHitTestNodeSocketFrame")
 	CHECK(ui::HitTestNode(state, g.View(), { 500.0f, 10.0f }) == 1);
 	CHECK(ui::HitTestNode(state, g.View(), { 300.0f, 250.0f }) == ui::INVALID_INDEX);
 	const ui::Vec2 outputPosition = state.m_SocketPositions[0];
-	CHECK(ui::HitTestSocket(state, g.View(), { outputPosition.x + 4.0f, outputPosition.y + 3.0f }, 10.0f) == 0);
-	CHECK(
-		ui::HitTestSocket(state, g.View(), { outputPosition.x + 40.0f, outputPosition.y }, 10.0f) == ui::INVALID_INDEX
+	CHECK
+	(
+		ui::HitTestSocket
+		(
+			state,
+			g.View(),
+			{ outputPosition.x + 4.0f, outputPosition.y + 3.0f },
+			10.0f
+		) == 0
 	);
+
+	CHECK
+	(
+		ui::HitTestSocket(state, g.View(), { outputPosition.x + 40.0f, outputPosition.y }, 10.0f) ==
+		ui::INVALID_INDEX
+	);
+
 	CHECK(ui::HitTestFrameHeader(g.View(), { 100.0f, -40.0f }) == 0);
 	CHECK(ui::HitTestFrameHeader(g.View(), { 100.0f, 100.0f }) == ui::INVALID_INDEX);
 }
@@ -186,10 +203,10 @@ TEST_CASE("UiSocketCompatibilityComesFromTheViewsTable")
 	view.m_TypeCompatibility = std::span<const u8>(table);
 	view.m_TypeCount = 3;
 	CHECK(ui::AreTypeIdsCompatible(view, 0, 1));
-	CHECK(!ui::AreTypeIdsCompatible(view, 1, 0));  // direction matters
+	CHECK(!ui::AreTypeIdsCompatible(view, 1, 0)); // direction matters
 	CHECK(!ui::AreTypeIdsCompatible(view, 0, 2));
 	CHECK(ui::AreTypeIdsCompatible(view, 2, 2));
-	CHECK(!ui::AreTypeIdsCompatible(view, 0, 7));  // an id outside the table is refused
+	CHECK(!ui::AreTypeIdsCompatible(view, 0, 7)); // an id outside the table is refused
 	// Without a table only a type with itself connects, and an unset id never does.
 	view.m_TypeCompatibility = {};
 	view.m_TypeCount = 0;
@@ -218,7 +235,8 @@ TEST_CASE("UiLinkDragEndsWhenTheGraphChangesUnderIt")
 	CHECK(state.m_DragType == ui::DragType::LINK); // nothing changed: the drag goes on
 	CHECK(state.m_PressedNode == 2u);
 
-	ui::GraphView changed = view; // as after a node was replaced: equal counts, other rows behind the same indices
+	// as after a node was replaced: equal counts, other rows behind the same indices
+	ui::GraphView changed = view;
 	changed.m_Revision = view.m_Revision + 1;
 	ui::CancelStaleDrag(state, changed);
 	CHECK(state.m_DragType == ui::DragType::NONE);
@@ -275,9 +293,16 @@ TEST_CASE("UiValueFieldsBelongToUnlinkedInputsWithAValue")
 	const ui::Rect& card = state.m_NodeLayouts[1].m_Rect;
 	CHECK(field.min.x > ui::RectCenter(card).x - ui::NODE_WIDTH * 0.1f);
 	CHECK(field.max.x == card.max.x - ui::VALUE_FIELD_RIGHT_MARGIN);
-	CHECK((field.min.y < state.m_SocketPositions[2].y && field.max.y > state.m_SocketPositions[2].y));
+	CHECK((field.min.y < state.m_SocketPositions[2].y && field.max.y > state.m_SocketPositions[2].y)
+	);
+
 	CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field)) == 2u);
-	CHECK(ui::HitTestValueField(state, graph.View(), { card.min.x + 20.0f, field.min.y }) == ui::INVALID_INDEX);
+	CHECK
+	(
+		ui::HitTestValueField(state, graph.View(), { card.min.x + 20.0f, field.min.y }) ==
+		ui::INVALID_INDEX
+	);
+
 	state.m_View.m_Zoom = 0.1f;
 	CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field)) == 2u);
 
@@ -297,6 +322,7 @@ TEST_CASE("UiASocketsComponentsAreReadAndWrittenOneByOne")
 		.m_Value = 9.0f,
 		.m_Vector = { 1.0f, 2.0f, 3.0f },
 	};
+
 	CHECK(ui::ComponentCountOf(vector) == 3u);
 	CHECK(ui::SocketComponent(vector, 2) == 3.0f);
 	ui::SetRowComponent(vector, 1, 5.0f);
@@ -324,14 +350,20 @@ TEST_CASE("UiAnUnlinkedVectorInputTakesOneCardRowPerComponent")
 	const auto mixHeight = [&state]
 	{
 		const ui::Rect& card = state.m_NodeLayouts[1].m_Rect;
+
 		return card.max.y - card.min.y;
 	};
+
 	const f32 numberHeight = mixHeight();
 
 	graph.m_Sockets[2].m_Type = ui::SocketType::VECTOR;
 	ui::ComputeLayout(state, graph.View());
 	CHECK(mixHeight() == numberHeight + 2.0f * ui::NODE_ROW_HEIGHT);
-	CHECK(ui::NodeCardHeight(graph.View(), graph.m_Nodes[1], state.m_IsSocketLinked) == mixHeight());
+	CHECK
+	(
+		ui::NodeCardHeight(graph.View(), graph.m_Nodes[1], state.m_IsSocketLinked) == mixHeight()
+	);
+
 	graph.m_Sockets[2].m_ComponentCount = 2;
 	ui::ComputeLayout(state, graph.View());
 	CHECK(mixHeight() == numberHeight + ui::NODE_ROW_HEIGHT);
@@ -346,7 +378,10 @@ TEST_CASE("UiAnUnlinkedVectorInputTakesOneCardRowPerComponent")
 	ui::GraphView unlinked = graph.View();
 	unlinked.m_Links = {};
 	ui::ComputeLayout(state, unlinked);
-	CHECK(state.m_SocketPositions[2].y - state.m_SocketPositions[1].y == 3.0f * ui::NODE_ROW_HEIGHT);
+	CHECK
+	(
+		state.m_SocketPositions[2].y - state.m_SocketPositions[1].y == 3.0f * ui::NODE_ROW_HEIGHT
+	);
 }
 
 TEST_CASE("UiEveryVectorComponentHasItsOwnValueField")
@@ -361,7 +396,11 @@ TEST_CASE("UiEveryVectorComponentHasItsOwnValueField")
 		CAPTURE(component);
 		const ui::Rect field = ui::ValueFieldRect(state, 2, component);
 		u32 hitComponent = ui::MAX_VECTOR_COMPONENTS;
-		CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field), &hitComponent) == 2u);
+		CHECK
+		(
+			ui::HitTestValueField(state, graph.View(), ui::RectCenter(field), &hitComponent) == 2u
+		);
+
 		CHECK(hitComponent == component);
 		CHECK(field.max.y < state.m_NodeLayouts[1].m_Rect.max.y);
 		ui::BeginValueEdit(state, graph.View(), 2, ui::ValueEditType::DRAG, component);
@@ -378,7 +417,8 @@ TEST_CASE("UiValueEditSurvivesItsOwnChangeOnly")
 	state.m_DragType = ui::DragType::VALUE;
 	ui::BeginValueEdit(state, view, 2, ui::ValueEditType::DRAG);
 
-	state.m_ValueEdit.m_IsOwnChangePending = true; // the canvas reported a value and the document applied it
+	// the canvas reported a value and the document applied it
+	state.m_ValueEdit.m_IsOwnChangePending = true;
 	view.m_Revision += 1;
 	ui::CancelStaleDrag(state, view);
 	CHECK(state.m_DragType == ui::DragType::VALUE);
@@ -411,10 +451,20 @@ TEST_CASE("UiPaletteSemantics")
 	CHECK(((accent >> 16) & 0xffu) > (accent & 0xffu));
 	const u32 error = ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
 	CHECK((error & 0xffu) > ((error >> 16) & 0xffu));
-	CHECK(ui::PackColor({ 0x11 / 255.0f, 0x22 / 255.0f, 0x33 / 255.0f, 0x44 / 255.0f }) == 0x44332211u);
+	CHECK
+	(
+		ui::PackColor({ 0x11 / 255.0f, 0x22 / 255.0f, 0x33 / 255.0f, 0x44 / 255.0f }) == 0x44332211u
+	);
+
 	CHECK(ui::SocketColor(ui::SocketType::FLOAT) != ui::SocketColor(ui::SocketType::VECTOR));
-	CHECK(ui::MixColors(ui::PACKED_BLACK, ui::PACKED_WHITE, 0.5f) == ui::PackColor({ 0.502f, 0.502f, 0.502f, 1.0f }));
-	CHECK(
+	CHECK
+	(
+		ui::MixColors(ui::PACKED_BLACK, ui::PACKED_WHITE, 0.5f) ==
+		ui::PackColor({ 0.502f, 0.502f, 0.502f, 1.0f })
+	);
+
+	CHECK
+	(
 		ui::ScaleBrightness(ui::PackColor({ 0.251f, 0.251f, 0.251f, 1.0f }), 2.0f) ==
 		ui::PackColor({ 0.502f, 0.502f, 0.502f, 1.0f })
 	);

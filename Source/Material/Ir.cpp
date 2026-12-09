@@ -24,20 +24,24 @@ namespace
 				componentCount = std::max(componentCount, material::ComponentCount(ir.m_Type[i]));
 			}
 		}
+
 		constexpr u32 ROW_FLOATS = material::PARAMETER_ROW_FLOATS;
 		u32 nextFloat = 0;
 		for (material::ParameterPlace& place : places)
 		{
-			const u32 componentCount = place.m_ComponentCount != 0 ? place.m_ComponentCount : ROW_FLOATS;
+			const u32 componentCount =
+				place.m_ComponentCount != 0 ? place.m_ComponentCount : ROW_FLOATS;
 			if (nextFloat % ROW_FLOATS + componentCount > ROW_FLOATS)
 			{
 				nextFloat += ROW_FLOATS - nextFloat % ROW_FLOATS;
 			}
+
 			place =
 			{
 				.m_FirstFloat = nextFloat,
 				.m_ComponentCount = componentCount,
 			};
+
 			nextFloat += componentCount;
 		}
 	}
@@ -57,7 +61,8 @@ namespace
 
 	size_t ParameterBlockFloats(std::span<const material::ParameterPlace> places)
 	{
-		return static_cast<size_t>(material::ParameterRowCount(places)) * material::PARAMETER_ROW_FLOATS;
+		return static_cast<size_t>(material::ParameterRowCount(places)) *
+			material::PARAMETER_ROW_FLOATS;
 	}
 } // namespace
 
@@ -69,7 +74,9 @@ namespace material
 		{
 			return false;
 		}
+
 		FillParameterPlaces(ir, core::AsSpan(places));
+
 		return true;
 	}
 
@@ -77,6 +84,7 @@ namespace material
 	{
 		std::vector<ParameterPlace> places(ir.m_Parameters.size());
 		FillParameterPlaces(ir, places);
+
 		return places;
 	}
 
@@ -86,8 +94,11 @@ namespace material
 		{
 			return 1;
 		}
+
 		const ParameterPlace& last = places.back();
-		return (last.m_FirstFloat + last.m_ComponentCount + PARAMETER_ROW_FLOATS - 1) / PARAMETER_ROW_FLOATS;
+
+		return (last.m_FirstFloat + last.m_ComponentCount + PARAMETER_ROW_FLOATS - 1) /
+			PARAMETER_ROW_FLOATS;
 	}
 
 	void WriteParameter(std::span<f32> block, ParameterPlace place, const Vec4& value)
@@ -96,8 +107,14 @@ namespace material
 		{
 			return;
 		}
+
 		const f32 components[PARAMETER_ROW_FLOATS] = { value.x, value.y, value.z, value.w };
-		std::copy(components, components + place.m_ComponentCount, block.begin() + place.m_FirstFloat);
+		std::copy
+		(
+			components,
+			components + place.m_ComponentCount,
+			block.begin() + place.m_FirstFloat
+		);
 	}
 
 	Vec4 ReadParameter(std::span<const f32> block, ParameterPlace place)
@@ -107,6 +124,7 @@ namespace material
 		{
 			std::copy_n(block.begin() + place.m_FirstFloat, place.m_ComponentCount, components);
 		}
+
 		return { components[0], components[1], components[2], components[3] };
 	}
 
@@ -121,19 +139,26 @@ namespace material
 		{
 			return false;
 		}
+
 		core::Clear(block); // a reused block keeps its memory, not its values
 		if (!core::SetCount(block, floatCount, 0.0f))
 		{
 			return false;
 		}
+
 		FillParameterBlock(places, values, core::AsSpan(block));
+
 		return true;
 	}
 
-	std::vector<f32> PackParameterBlock(const std::vector<ParameterPlace>& places, const std::vector<Vec4>& values)
+	std::vector<f32> PackParameterBlock(
+		const std::vector<ParameterPlace>& places,
+		const std::vector<Vec4>& values
+	)
 	{
 		std::vector<f32> block(ParameterBlockFloats(places), 0.0f);
 		FillParameterBlock(places, values, block);
+
 		return block;
 	}
 
@@ -146,16 +171,11 @@ namespace material
 	{
 		switch (type)
 		{
-		case ValueType::F1:
-			return 1;
-		case ValueType::F2:
-			return 2;
-		case ValueType::F3:
-			return 3;
-		case ValueType::F4:
-			return 4;
-		default:
-			return 0;
+		case ValueType::F1: return 1;
+		case ValueType::F2: return 2;
+		case ValueType::F3: return 3;
+		case ValueType::F4: return 4;
+		default: return 0;
 		}
 	}
 
@@ -195,17 +215,28 @@ namespace material
 			"texture",
 			"pass",
 		};
+
 		static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(Op::COUNT));
+
 		return op < Op::COUNT ? NAMES[static_cast<u32>(op)] : "?";
 	}
 
 	const char* ValueTypeName(ValueType type)
 	{
 		static const char* const NAMES[] = { "f1", "f2", "f3", "f4", "surface", "none" };
+
 		return NAMES[static_cast<u32>(type)];
 	}
 
-	u32 EmitArgs(IR& ir, Op op, ValueType type, const u32* args, u32 argCount, u32 immediate, SourceRef source)
+	u32 EmitArgs(
+		IR& ir,
+		Op op,
+		ValueType type,
+		const u32* args,
+		u32 argCount,
+		u32 immediate,
+		SourceRef source
+	)
 	{
 		const u32 id = ir.Count();
 		ir.m_Op.push_back(op);
@@ -215,6 +246,7 @@ namespace material
 		ir.m_Immediate.push_back(immediate);
 		ir.m_Source.push_back(source);
 		ir.m_Arguments.insert(ir.m_Arguments.end(), args, args + argCount);
+
 		return id;
 	}
 
@@ -227,7 +259,16 @@ namespace material
 		SourceRef source
 	)
 	{
-		return EmitArgs(ir, op, type, args.begin(), static_cast<u32>(args.size()), immediate, source);
+		return EmitArgs
+		(
+			ir,
+			op,
+			type,
+			args.begin(),
+			static_cast<u32>(args.size()),
+			immediate,
+			source
+		);
 	}
 
 	std::string DumpIR(const IR& ir)
@@ -236,26 +277,47 @@ namespace material
 		char line[160];
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			std::snprintf(line, sizeof(line), "%%%u = %s %s", i, OpKeyword(ir.m_Op[i]), ValueTypeName(ir.m_Type[i]));
+			std::snprintf
+			(
+				line,
+				sizeof(line),
+				"%%%u = %s %s",
+				i,
+				OpKeyword(ir.m_Op[i]),
+				ValueTypeName(ir.m_Type[i])
+			);
+
 			out += line;
 			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 			{
 				std::snprintf(line, sizeof(line), " %%%u", Argument(ir, i, a));
 				out += line;
 			}
+
 			const Op op = ir.m_Op[i];
 			if (op == Op::CONSTANT)
 			{
 				const Vec4& constant = ir.m_Constants[ir.m_Immediate[i]];
-				std::snprintf(line, sizeof(line), " (%g, %g, %g, %g)", constant.x, constant.y, constant.z, constant.w);
+				std::snprintf
+				(
+					line,
+					sizeof(line),
+					" (%g, %g, %g, %g)",
+					constant.x,
+					constant.y,
+					constant.z,
+					constant.w
+				);
+
 				out += line;
 			}
-			else if (op == Op::PARAMETER || op == Op::ATTRIBUTE || op == Op::EXTRACT || op == Op::CALL ||
-					 op == Op::TEXTURE)
+			else if (op == Op::PARAMETER || op == Op::ATTRIBUTE || op == Op::EXTRACT ||
+					 op == Op::CALL || op == Op::TEXTURE)
 			{
 				std::snprintf(line, sizeof(line), " #%u", ir.m_Immediate[i]);
 				out += line;
 			}
+
 			const SourceRef& source = ir.m_Source[i];
 			std::snprintf
 			(
@@ -266,8 +328,10 @@ namespace material
 				source.m_IsOutput ? "out" : "in",
 				source.m_Slot
 			);
+
 			out += line;
 		}
+
 		for (u32 p = 0; p < ir.m_Parameters.size(); ++p)
 		{
 			const Vec4& v = ir.m_Parameters[p];
@@ -284,8 +348,10 @@ namespace material
 				ir.m_ParameterSource[p].m_Node.m_Index,
 				ir.m_ParameterSource[p].m_Slot
 			);
+
 			out += line;
 		}
+
 		return out;
 	}
 } // namespace material

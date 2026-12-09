@@ -25,10 +25,12 @@ namespace
 	CullView MakeTestView(PassType pass = PassType::FORWARD)
 	{
 		const core::Vec3 eye = { 0.0f, 0.0f, 10.0f };
-		const core::Mat4 viewProjection = Multiply(
+		const core::Mat4 viewProjection = Multiply
+		(
 			core::Perspective(core::PI * 0.5f, 1.0f, 0.1f, 100.0f),
 			LookAt(eye, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
 		);
+
 		return MakeCullView(viewProjection, eye, 100.0f, pass);
 	}
 
@@ -80,12 +82,16 @@ TEST_CASE("MeshesAreWellFormed")
 		{
 			REQUIRE(index < mesh.m_Vertices.size());
 		}
+
 		for (const Vertex& v : mesh.m_Vertices)
 		{
 			const core::Vec3 n = { v.m_Normal[0], v.m_Normal[1], v.m_Normal[2] };
 			CHECK(std::fabs(Length(n) - 1.0f) < 1e-3f);
 			const core::Vec3 p = { v.m_Position[0], v.m_Position[1], v.m_Position[2] };
-			CHECK(Length(p - mesh.m_BoundingSphere.m_Center) <= mesh.m_BoundingSphere.m_Radius + 1e-4f);
+			CHECK
+			(
+				Length(p - mesh.m_BoundingSphere.m_Center) <= mesh.m_BoundingSphere.m_Radius + 1e-4f
+			);
 		}
 	}
 }
@@ -109,6 +115,7 @@ TEST_CASE("MeshWindingFacesOutwards")
 			{
 				continue; // degenerate triangle at a pole
 			}
+
 			CHECK(Dot(geometric, core::Vec3{ a.m_Normal[0], a.m_Normal[1], a.m_Normal[2] }) > 0.0f);
 		}
 	}
@@ -124,6 +131,7 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 			1.0f,
 		}
 	));
+
 	CHECK(IsSphereInFrustum(
 		view.m_Frustum,
 		{
@@ -131,6 +139,7 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 			1.0f,
 		}
 	));
+
 	CHECK(!IsSphereInFrustum(
 		view.m_Frustum,
 		{
@@ -138,6 +147,7 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 			1.0f,
 		}
 	)); // beyond far
+
 	CHECK(!IsSphereInFrustum(
 		view.m_Frustum,
 		{
@@ -145,6 +155,7 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 			1.0f,
 		}
 	)); // behind the camera
+
 	CHECK(!IsSphereInFrustum(
 		view.m_Frustum,
 		{
@@ -152,6 +163,7 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 			1.0f,
 		}
 	)); // far to the right
+
 	CHECK(IsSphereInFrustum(
 		view.m_Frustum,
 		{
@@ -159,6 +171,7 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 			1.0f,
 		}
 	)); // straddles the right plane (edge at x = 10)
+
 	CHECK(!IsSphereInFrustum(
 		view.m_Frustum,
 		{
@@ -185,7 +198,9 @@ TEST_CASE("DirtyRangesMergeAndClip")
 	CollectDirtyRanges(dirty, reader, 3 * DIRTY_BLOCK_ROWS + 10, ranges);
 	REQUIRE(ranges.size() == 2);
 	CHECK((ranges[0].m_First == 0 && ranges[0].m_Count == 2 * DIRTY_BLOCK_ROWS));
-	CHECK((ranges[1].m_First == 3 * DIRTY_BLOCK_ROWS && ranges[1].m_Count == 10)); // clipped to the row count
+	// clipped to the row count
+	CHECK((ranges[1].m_First == 3 * DIRTY_BLOCK_ROWS && ranges[1].m_Count == 10));
+
 	MarkDirtyRowsSeen(dirty, reader);
 	CollectDirtyRanges(dirty, reader, 3 * DIRTY_BLOCK_ROWS + 10, ranges);
 	CHECK(ranges.empty());
@@ -258,8 +273,10 @@ TEST_CASE("StaleMeshHandleIsRejected")
 	MaterialTable materials = CreateMaterialTable(4);
 	const MaterialHandle material = AddMaterial(materials, {});
 	InstanceTable instances;
-	CHECK(
-		AddInstance(
+	CHECK
+	(
+		AddInstance
+		(
 			instances,
 			meshes,
 			{
@@ -269,9 +286,12 @@ TEST_CASE("StaleMeshHandleIsRejected")
 			}
 		) == 0
 	);
+
 	core::FreeHandle(meshes.m_Pool, mesh);
-	CHECK(
-		AddInstance(
+	CHECK
+	(
+		AddInstance
+		(
 			instances,
 			meshes,
 			{
@@ -281,6 +301,7 @@ TEST_CASE("StaleMeshHandleIsRejected")
 			}
 		) == INVALID_ROW
 	);
+
 	DestroyMaterialTable(materials);
 	DestroyMeshTable(meshes);
 }
@@ -294,7 +315,8 @@ TEST_CASE("TransformsOfARemovedMeshAreSkipped")
 	MaterialTable materials = CreateMaterialTable(4);
 	const MaterialHandle material = AddMaterial(materials, {});
 	InstanceTable instances;
-	const u32 stale = AddInstance(
+	const u32 stale = AddInstance
+	(
 		instances,
 		meshes,
 		{
@@ -303,7 +325,9 @@ TEST_CASE("TransformsOfARemovedMeshAreSkipped")
 			.m_WorldFromLocal = core::Affine{},
 		}
 	);
-	const u32 live = AddInstance(
+
+	const u32 live = AddInstance
+	(
 		instances,
 		meshes,
 		{
@@ -312,6 +336,7 @@ TEST_CASE("TransformsOfARemovedMeshAreSkipped")
 			.m_WorldFromLocal = core::Affine{},
 		}
 	);
+
 	const f32 staleBoundsX = instances.m_BoundsX[stale];
 	const f32 staleBoundsRadius = instances.m_BoundsRadius[stale];
 	const f32 liveBoundsX = instances.m_BoundsX[live];
@@ -360,11 +385,13 @@ TEST_CASE("AHiddenRowTakesNewTransforms")
 		.m_WorldFromLocal = core::Affine{},
 		.m_PassMask = 0,
 	};
+
 	const u32 rows[2] =
 	{
 		AddInstance(instances, meshes, hiddenDesc),
 		AddInstance(instances, meshes, hiddenDesc),
 	};
+
 	const f32 boundsX = instances.m_BoundsX[rows[0]];
 
 	// One row through each of the two writers.
@@ -393,7 +420,8 @@ TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
 	MaterialTable materials = CreateMaterialTable(4);
 	const MaterialHandle material = AddMaterial(materials, {});
 	InstanceTable instances;
-	const u32 stale = AddInstance(
+	const u32 stale = AddInstance
+	(
 		instances,
 		meshes,
 		{
@@ -407,7 +435,8 @@ TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
 	CHECK(RemoveMesh(meshes, removed));
 	const MeshHandle replacement = AddMesh(meshes, MakeMesh(MeshShape::SPHERE));
 	REQUIRE(replacement.m_Index == removed.m_Index);
-	const u32 live = AddInstance(
+	const u32 live = AddInstance
+	(
 		instances,
 		meshes,
 		{
@@ -416,6 +445,7 @@ TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
 			.m_WorldFromLocal = core::Affine{},
 		}
 	);
+
 	DirtyRowsReader reader;
 	MarkDirtyRowsSeen(instances.m_DirtyRows, reader);
 	HideInstancesOfRemovedMeshes(instances, meshes);
@@ -453,7 +483,8 @@ TEST_CASE("RemovedRowsAreReused")
 	MaterialTable materials = CreateMaterialTable(4);
 	const MaterialHandle material = AddMaterial(materials, {});
 	InstanceTable instances;
-	const u32 a = AddInstance(
+	const u32 a = AddInstance
+	(
 		instances,
 		meshes,
 		{
@@ -462,7 +493,9 @@ TEST_CASE("RemovedRowsAreReused")
 			.m_WorldFromLocal = core::Affine{},
 		}
 	);
-	const u32 b = AddInstance(
+
+	const u32 b = AddInstance
+	(
 		instances,
 		meshes,
 		{
@@ -471,6 +504,7 @@ TEST_CASE("RemovedRowsAreReused")
 			.m_WorldFromLocal = core::Affine{},
 		}
 	);
+
 	CHECK((a == 0 && b == 1 && LiveInstanceCount(instances) == 2));
 	RemoveInstance(instances, a);
 	CHECK(LiveInstanceCount(instances) == 1);
@@ -478,8 +512,10 @@ TEST_CASE("RemovedRowsAreReused")
 	CullInstances(instances, MakeTestView(), visible);
 	REQUIRE(visible.size() == 1);
 	CHECK(visible[0] == b); // the removed row has pass mask 0
-	CHECK(
-		AddInstance(
+	CHECK
+	(
+		AddInstance
+		(
 			instances,
 			meshes,
 			{
@@ -489,6 +525,7 @@ TEST_CASE("RemovedRowsAreReused")
 			}
 		) == a
 	); // reused, row ids stay put
+
 	DestroyMaterialTable(materials);
 	DestroyMeshTable(meshes);
 }
@@ -506,7 +543,9 @@ TEST_CASE("RemovedMeshGeometryIsReused")
 
 	const u32 versionBeforeRemove = meshes.m_GeometryVersion;
 	CHECK(RemoveMesh(meshes, first));
-	CHECK(meshes.m_GeometryVersion != versionBeforeRemove); // the cull records are indexed by slot and must follow
+	// the cull records are indexed by slot and must follow
+	CHECK(meshes.m_GeometryVersion != versionBeforeRemove);
+
 	CHECK_FALSE(RemoveMesh(meshes, first)); // stale handle
 	CHECK(meshes.m_FreeVertices.size() == 1);
 
@@ -528,7 +567,11 @@ TEST_CASE("RemovedMeshGeometryIsReused")
 	const MeshGeometry sphere = MakeMesh(MeshShape::SPHERE);
 	REQUIRE(sphere.m_Vertices.size() > cube.m_Vertices.size());
 	const MeshHandle large = AddMesh(meshes, sphere);
-	CHECK(core::FindHandlePoolItem(meshes.m_Pool, large)->m_BaseVertex == static_cast<i32>(vertexRows));
+	CHECK
+	(
+		core::FindHandlePoolItem(meshes.m_Pool, large)->m_BaseVertex == static_cast<i32>(vertexRows)
+	);
+
 	DestroyMeshTable(meshes);
 }
 
@@ -544,7 +587,12 @@ TEST_CASE("NeighbouringFreedMeshRangesMerge")
 	CHECK(meshes.m_FreeVertices.size() == 2);
 	CHECK(RemoveMesh(meshes, b)); // joins both neighbours into one hole
 	REQUIRE(meshes.m_FreeVertices.size() == 1);
-	CHECK((meshes.m_FreeVertices[0].m_First == 0 && meshes.m_FreeVertices[0].m_Count == 3 * cube.m_Vertices.size()));
+	CHECK
+	(
+		(meshes.m_FreeVertices[0].m_First == 0 &&
+		 meshes.m_FreeVertices[0].m_Count == 3 * cube.m_Vertices.size())
+	);
+
 	REQUIRE(meshes.m_FreeIndices.size() == 1);
 	CHECK(meshes.m_FreeIndices[0].m_Count == 3 * cube.m_Indices.size());
 	DestroyMeshTable(meshes);
@@ -559,6 +607,7 @@ TEST_CASE("GeometryChangeLogIsBounded")
 		const MeshHandle mesh = AddMesh(meshes, cube);
 		CHECK(RemoveMesh(meshes, mesh));
 	}
+
 	CHECK(meshes.m_GeometryChanges.size() == MAX_GEOMETRY_CHANGES);
 	CHECK(meshes.m_ChangeLogBaseVersion > 0); // a mirror at version 0 must upload everything
 	DestroyMeshTable(meshes);
@@ -568,8 +617,14 @@ TEST_CASE("CullMatchesTheBruteForceTest")
 {
 	StressScene scene;
 	CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT }, 1.0f);
-	const CullView view =
-		MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+	const CullView view = MakeCullView
+	(
+		scene.m_ViewProjection,
+		scene.m_CameraPosition,
+		scene.m_FarDistance,
+		PassType::FORWARD
+	);
+
 	std::vector<u32> visible;
 	CullInstances(scene.m_Instances, view, visible);
 	std::vector<u32> expected;
@@ -577,16 +632,22 @@ TEST_CASE("CullMatchesTheBruteForceTest")
 	{
 		const core::Sphere sphere =
 		{
-			{ scene.m_Instances.m_BoundsX[row], scene.m_Instances.m_BoundsY[row], scene.m_Instances.m_BoundsZ[row] },
+			{ scene.m_Instances.m_BoundsX[row],
+			  scene.m_Instances.m_BoundsY[row],
+			  scene.m_Instances.m_BoundsZ[row] },
 			scene.m_Instances.m_BoundsRadius[row],
 		};
+
 		if (IsSphereInFrustum(view.m_Frustum, sphere))
 		{
 			expected.push_back(row);
 		}
 	}
+
 	CHECK(visible == expected);
-	CHECK((!visible.empty() && visible.size() < TEST_INSTANCE_COUNT)); // the camera sees part of the scene
+	// the camera sees part of the scene
+	CHECK((!visible.empty() && visible.size() < TEST_INSTANCE_COUNT));
+
 	DestroyStressScene(scene);
 }
 
@@ -594,8 +655,14 @@ TEST_CASE("PassMaskFiltersInstances")
 {
 	StressScene scene;
 	CreateStressScene(scene, { .m_InstanceCount = 500 }, 1.0f);
-	const CullView depth =
-		MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::DEPTH);
+	const CullView depth = MakeCullView
+	(
+		scene.m_ViewProjection,
+		scene.m_CameraPosition,
+		scene.m_FarDistance,
+		PassType::DEPTH
+	);
+
 	std::vector<u32> visible;
 	CullInstances(scene.m_Instances, depth, visible);
 	CHECK(visible.empty()); // the stress scene draws in the forward pass only
@@ -611,15 +678,18 @@ TEST_CASE("SortKeyFieldsRoundTrip")
 		.m_Material = 4321,
 		.m_NormalizedDepth = 0.5f,
 	});
+
 	CHECK(SortKeyPipeline(key) == 7);
 	CHECK(SortKeyMesh(key) == 1234);
-	CHECK(
+	CHECK
+	(
 		MakeSortKey({ .m_Mesh = 1 }) > MakeSortKey({
 										   .m_Mesh = 0,
 										   .m_Material = 65535,
 										   .m_NormalizedDepth = 1.0f,
 									   })
 	); // mesh outranks material and depth
+
 	CHECK(
 		MakeSortKey({ .m_NormalizedDepth = 0.2f }) < MakeSortKey({ .m_NormalizedDepth = 0.3f })
 	); // nearer sorts first
@@ -633,10 +703,13 @@ TEST_CASE("RadixSortIsStableAndMatchesStdSort")
 	{
 		state = state * 1664525u + 1013904223u;
 		// Few distinct keys, so ties are common and stability matters; high bits set to exercise every digit.
-		items.push_back({ .m_Key = (static_cast<u64>(state >> 20) << 40) | (state & 0xff), .m_InstanceRow = i });
+		items.push_back({ .m_Key = (static_cast<u64>(state >> 20) << 40) | (state & 0xff),
+						  .m_InstanceRow = i });
 	}
+
 	std::vector<DrawItem> expected = items;
-	std::stable_sort(
+	std::stable_sort
+	(
 		expected.begin(),
 		expected.end(),
 		[](const DrawItem& a, const DrawItem& b)
@@ -644,14 +717,17 @@ TEST_CASE("RadixSortIsStableAndMatchesStdSort")
 			return a.m_Key < b.m_Key;
 		}
 	);
+
 	std::vector<DrawItem> scratch;
 	SortDrawItems(items, scratch);
 	REQUIRE(items.size() == expected.size());
 	bool same = true;
 	for (size_t i = 0; i < items.size(); ++i)
 	{
-		same = same && items[i].m_Key == expected[i].m_Key && items[i].m_InstanceRow == expected[i].m_InstanceRow;
+		same = same && items[i].m_Key == expected[i].m_Key &&
+			items[i].m_InstanceRow == expected[i].m_InstanceRow;
 	}
+
 	CHECK(same);
 }
 
@@ -659,8 +735,14 @@ TEST_CASE("DrawStreamGroupsByMeshAndIsDeltaEncoded")
 {
 	StressScene scene;
 	CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT }, 1.0f);
-	const CullView view =
-		MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+	const CullView view = MakeCullView
+	(
+		scene.m_ViewProjection,
+		scene.m_CameraPosition,
+		scene.m_FarDistance,
+		PassType::FORWARD
+	);
+
 	FrameScratch scratch;
 	DrawList stream;
 	FrameStats stats;
@@ -684,6 +766,7 @@ TEST_CASE("DrawStreamGroupsByMeshAndIsDeltaEncoded")
 			REQUIRE(scene.m_Instances.m_Mesh[row] == draw.m_Mesh);
 		}
 	}
+
 	CHECK(expectedFirst == stats.m_InstancesVisible);
 	CHECK(CountStreamTriangles(stream, scene.m_Meshes) > 0);
 	DestroyStressScene(scene);
@@ -694,7 +777,12 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 	constexpr u32 INSTANCE_COUNT = 2000;
 	constexpr u32 MESH_COUNT = 64;
 	StressScene scene;
-	CreateStressScene(scene, { .m_InstanceCount = INSTANCE_COUNT, .m_MeshCount = MESH_COUNT }, 1.0f);
+	CreateStressScene
+	(
+		scene,
+		{ .m_InstanceCount = INSTANCE_COUNT, .m_MeshCount = MESH_COUNT },
+		1.0f
+	);
 
 	std::vector<MeshRecordGpu> packedMeshes;
 	PackMeshRecordsGpu(scene.m_Meshes, packedMeshes);
@@ -707,12 +795,19 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 		CHECK(scene.m_Meshes.m_Pool.m_Items[mesh].m_IndexCount == shapeGeometry.m_Indices.size());
 	}
 
-	CullView view =
-		MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+	CullView view = MakeCullView
+	(
+		scene.m_ViewProjection,
+		scene.m_CameraPosition,
+		scene.m_FarDistance,
+		PassType::FORWARD
+	);
+
 	for (u32 plane = 0; plane < 6; ++plane)
 	{
 		view.m_Frustum.m_Planes[plane][3] = 1e9f;
 	}
+
 	FrameScratch scratch;
 	DrawList stream;
 	FrameStats stats;
@@ -722,11 +817,19 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 	DestroyStressScene(scene);
 
 	CreateStressScene(scene, { .m_InstanceCount = INSTANCE_COUNT, .m_MeshCount = 0 }, 1.0f);
-	view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+	view = MakeCullView
+	(
+		scene.m_ViewProjection,
+		scene.m_CameraPosition,
+		scene.m_FarDistance,
+		PassType::FORWARD
+	);
+
 	for (u32 plane = 0; plane < 6; ++plane)
 	{
 		view.m_Frustum.m_Planes[plane][3] = 1e9f;
 	}
+
 	PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, scratch, stream, stats);
 	CHECK(stats.m_InstancesVisible == INSTANCE_COUNT);
 	CHECK(stream.m_DrawCount == COUNT);
@@ -737,12 +840,19 @@ TEST_CASE("EmptyViewMakesAnEmptyStream")
 {
 	StressScene scene;
 	CreateStressScene(scene, { .m_InstanceCount = 100 }, 1.0f);
-	CullView view =
-		MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+	CullView view = MakeCullView
+	(
+		scene.m_ViewProjection,
+		scene.m_CameraPosition,
+		scene.m_FarDistance,
+		PassType::FORWARD
+	);
+
 	for (u32 p = 0; p < 6; ++p)
 	{
 		view.m_Frustum.m_Planes[p][3] = -1e9f; // nothing is inside
 	}
+
 	FrameScratch scratch;
 	DrawList stream;
 	FrameStats stats;
@@ -761,18 +871,23 @@ TEST_CASE("SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload")
 		item.m_InstanceRow = i;
 		first.push_back(item);
 	}
+
 	std::vector<DrawItem> second = first;
 	std::vector<DrawItem> scratch;
 	std::vector<u32> histogram;
 	SortDrawItems(first, scratch, histogram);
-	CHECK(!histogram.empty()); // the counting scratch lives in the caller's vector now, not in a thread_local
+	// the counting scratch lives in the caller's vector now, not in a thread_local
+	CHECK(!histogram.empty());
+
 	std::vector<DrawItem> scratchTwo;
 	SortDrawItems(second, scratchTwo);
 	bool same = first.size() == second.size();
 	for (size_t i = 0; same && i < first.size(); ++i)
 	{
-		same = first[i].m_Key == second[i].m_Key && first[i].m_InstanceRow == second[i].m_InstanceRow;
+		same =
+			first[i].m_Key == second[i].m_Key && first[i].m_InstanceRow == second[i].m_InstanceRow;
 	}
+
 	CHECK(same);
 }
 
@@ -796,16 +911,20 @@ namespace
 		for (const TextureUploadRegion& region : regions)
 		{
 			const u32 blockRows = (region.m_RowCount + info.m_BlockHeight - 1) / info.m_BlockHeight;
-			const bool isOk = region.m_FirstRow == nextRow && region.m_FirstRow % info.m_BlockHeight == 0 &&
-				region.m_RowCount > 0 && region.m_Bytes <= ringBytes && region.m_SourceOffset == nextOffset &&
+			const bool isOk = region.m_FirstRow == nextRow &&
+				region.m_FirstRow % info.m_BlockHeight == 0 && region.m_RowCount > 0 &&
+				region.m_Bytes <= ringBytes && region.m_SourceOffset == nextOffset &&
 				region.m_Bytes == blockRows * BlockRowBytes(format, width);
+
 			if (!isOk)
 			{
 				return false;
 			}
+
 			nextRow += region.m_RowCount;
 			nextOffset += region.m_Bytes;
 		}
+
 		return nextRow == height && nextOffset == TextureLevelBytes(format, width, height);
 	}
 } // namespace
@@ -814,7 +933,9 @@ TEST_CASE("BytesPerPixelMatchesTheFormats")
 {
 	CHECK(BytesPerPixel(TextureFormat::RGBA8) == 4);
 	CHECK(BytesPerPixel(TextureFormat::RGBA8_SRGB) == 4);
-	CHECK(BytesPerPixel(TextureFormat::RGBA16F) == 8); // SDL read back 4 bytes per RGBA16F pixel before
+	// SDL read back 4 bytes per RGBA16F pixel before
+	CHECK(BytesPerPixel(TextureFormat::RGBA16F) == 8);
+
 	CHECK(BytesPerPixel(TextureFormat::RGBA32F) == 16);
 	CHECK(BytesPerPixel(TextureFormat::R32F) == 4);
 	CHECK(BytesPerPixel(TextureFormat::RG16F) == 4);
@@ -830,12 +951,18 @@ TEST_CASE("BytesPerPixelMatchesTheFormats")
 TEST_CASE("TextureLevelBytesRoundUpToBlocksAndDoNotWrap")
 {
 	CHECK(TextureLevelBytes(TextureFormat::RGBA8, 4096, 4096) == 64ull * 1024 * 1024);
-	CHECK(TextureLevelBytes(TextureFormat::RGBA32F, 16384, 16384) == 4ull * 1024 * 1024 * 1024); // wrapped to 0 in u32
+	// wrapped to 0 in u32
+	CHECK(TextureLevelBytes(TextureFormat::RGBA32F, 16384, 16384) == 4ull * 1024 * 1024 * 1024);
+
 	CHECK(TextureLevelBytes(TextureFormat::BC7, 125, 3) == 32ull * 1 * 16); // 32 x 1 blocks
 	CHECK(TextureLevelBytes(TextureFormat::BC4, 1, 1) == 8); // a 1x1 mip is still one whole block
 	CHECK(TextureLevelBytes(TextureFormat::ASTC_4X4, 8, 8) == 4 * 16);
 	CHECK(BlockRowBytes(TextureFormat::BC5, 10) == 3 * 16);
-	CHECK((IsBlockCompressed(TextureFormat::ASTC_4X4_SRGB) && !IsBlockCompressed(TextureFormat::RGBA16F)));
+	CHECK
+	(
+		(IsBlockCompressed(TextureFormat::ASTC_4X4_SRGB) &&
+		 !IsBlockCompressed(TextureFormat::RGBA16F))
+	);
 }
 
 TEST_CASE("UploadBandsCoverA4kLevelInPiecesThatFitTheRing")
@@ -848,7 +975,8 @@ TEST_CASE("UploadBandsCoverA4kLevelInPiecesThatFitTheRing")
 	CHECK(regions.size() == 4);
 	CHECK(BandsCoverTheLevel(regions, 4096, 4096, TextureFormat::RGBA16F, TEST_RING_BYTES));
 	PlanTextureUploadRegions(16, 16, TextureFormat::RGBA8, TEST_RING_BYTES, regions);
-	CHECK((regions.size() == 1 && regions[0].m_RowCount == 16 && regions[0].m_Bytes == 16 * 16 * 4));
+	CHECK((regions.size() == 1 && regions[0].m_RowCount == 16 && regions[0].m_Bytes == 16 * 16 * 4)
+	);
 }
 
 TEST_CASE("UploadBandsKeepWholeBlockRowsAndEndAtTheEdge")
@@ -859,7 +987,9 @@ TEST_CASE("UploadBandsKeepWholeBlockRowsAndEndAtTheEdge")
 	PlanTextureUploadRegions(125, 30, TextureFormat::BC7, SMALL_RING_BYTES, regions);
 	CHECK(BandsCoverTheLevel(regions, 125, 30, TextureFormat::BC7, SMALL_RING_BYTES));
 	REQUIRE(regions.size() == 3); // 8 block rows in bands of 3, 3, 2
-	CHECK((regions[0].m_RowCount == 12 && regions[1].m_FirstRow == 12 && regions[2].m_RowCount == 6)); // 30 - 24
+	CHECK((regions[0].m_RowCount == 12 && regions[1].m_FirstRow == 12 && regions[2].m_RowCount == 6)
+	); // 30 - 24
+
 	// One block row larger than the ring: nothing can be planned.
 	PlanTextureUploadRegions(125, 30, TextureFormat::BC7, 256, regions);
 	CHECK(regions.empty());
@@ -873,7 +1003,12 @@ TEST_CASE("BufferGrowthIsIntegerAndDoesNotWrap")
 	CHECK(core::ComputeGrownCapacity(0) == core::MIN_GROWN_BUFFER_BYTES);
 	CHECK(core::ComputeGrownCapacity(1000) == 1500);
 	// 16 MiB + 1: exact in integers (a float multiply rounds above 16 Mi).
-	CHECK(core::ComputeGrownCapacity(16ull * 1024 * 1024 + 1) == 16ull * 1024 * 1024 + 1 + (16ull * 1024 * 1024 + 1) / 2);
+	CHECK
+	(
+		core::ComputeGrownCapacity(16ull * 1024 * 1024 + 1) ==
+		16ull * 1024 * 1024 + 1 + (16ull * 1024 * 1024 + 1) / 2
+	);
+
 	// 3 GiB: half again is 4.5 GiB, above a u32 buffer size: capped, but never below the request (it did wrap in u32).
 	const u64 grown = core::ComputeGrownCapacity(3 * GIB);
 	CHECK((grown >= 3 * GIB && grown <= core::MAX_GROWN_BUFFER_BYTES));
@@ -885,7 +1020,9 @@ TEST_CASE("SixteenBitIndicesStopBeforeThePrimitiveRestartValue")
 {
 	CHECK(ChooseIndexType(0) == IndexType::UINT16);
 	CHECK(ChooseIndexType(65535) == IndexType::UINT16); // last index 65534
-	CHECK(ChooseIndexType(65536) == IndexType::UINT32); // last index 65535 would be the restart value
+	// last index 65535 would be the restart value
+	CHECK(ChooseIndexType(65536) == IndexType::UINT32);
+
 	CHECK(ChooseIndexType(65537) == IndexType::UINT32);
 	CHECK(RESTART_INDEX_16_BIT == 65535u);
 	CHECK(IndexBytes(IndexType::UINT16) == 2);
@@ -927,7 +1064,8 @@ TEST_CASE("RepeatedModelInstancesStandApart")
 	ModelAsset model = MakeMaterialGridModel(2, 2);
 	const std::vector<ModelInstance> original = model.m_Instances;
 	const f32 originalRadius = model.m_BoundingSphere.m_Radius;
-	constexpr u32 COUNT_WITH_A_PARTIAL_COPY = 11; // two whole copies of the four spheres and three of a third
+	// two whole copies of the four spheres and three of a third
+	constexpr u32 COUNT_WITH_A_PARTIAL_COPY = 11;
 	RepeatModelInstances(model, COUNT_WITH_A_PARTIAL_COPY);
 	REQUIRE(model.m_Instances.size() == COUNT_WITH_A_PARTIAL_COPY);
 	for (size_t i = 0; i < model.m_Instances.size(); ++i)
@@ -947,6 +1085,7 @@ TEST_CASE("RepeatedModelInstancesStandApart")
 			CHECK(std::sqrt(squaredDistance) >= originalRadius * 2.0f);
 		}
 	}
+
 	CHECK(model.m_BoundingSphere.m_Radius > originalRadius);
 
 	RepeatModelInstances(model, 3);
@@ -961,12 +1100,22 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 		const f32 sign = (half & 0x8000u) != 0 ? -1.0f : 1.0f;
 		const int exponent = static_cast<int>((half >> 10) & 0x1fu);
 		const f32 mantissa = static_cast<f32>(half & 0x3ffu);
-		return exponent == 0 ? sign * std::ldexp(mantissa, -24) : sign * std::ldexp(1024.0f + mantissa, exponent - 25);
+
+		return exponent == 0 ? sign * std::ldexp(mantissa, -24)
+							 : sign * std::ldexp(1024.0f + mantissa, exponent - 25);
 	};
+
 	constexpr f32 HALF_RELATIVE_ERROR = 1.0f / 2048.0f; // half of the 10-bit mantissa step
-	constexpr f32 HALF_SMALLEST_NORMAL = 6.103515625e-5f; // 2^-14: FloatToHalf may flush smaller values to zero
+	// 2^-14: FloatToHalf may flush smaller values to zero
+	constexpr f32 HALF_SMALLEST_NORMAL = 6.103515625e-5f;
 	StressScene scene;
-	CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT, .m_MaterialVariantCount = 32 }, 1.0f);
+	CreateStressScene
+	(
+		scene,
+		{ .m_InstanceCount = TEST_INSTANCE_COUNT, .m_MaterialVariantCount = 32 },
+		1.0f
+	);
+
 	const u32 rowCount = InstanceRowCount(scene.m_Instances);
 	std::vector<InstancePackedGpu> packed(rowCount);
 	PackInstancesPackedGpu(scene.m_Instances, { 0, rowCount }, packed.data());
@@ -979,9 +1128,10 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 	{
 		const f32* m = scene.m_Instances.m_WorldFromLocal[row].m_Values;
 		const InstancePackedGpu& record = packed[row];
-		isTranslationExact = isTranslationExact && record.m_Translation[0] == m[3] && record.m_Translation[1] == m[7] &&
-			record.m_Translation[2] == m[11];
-		isMaterialKept = isMaterialKept && (record.m_LastLinearAndMaterial >> 16) == scene.m_Instances.m_Material[row];
+		isTranslationExact = isTranslationExact && record.m_Translation[0] == m[3] &&
+			record.m_Translation[1] == m[7] && record.m_Translation[2] == m[11];
+		isMaterialKept = isMaterialKept &&
+			(record.m_LastLinearAndMaterial >> 16) == scene.m_Instances.m_Material[row];
 		for (u32 e = 0; e < 9; ++e)
 		{
 			const u32 word = e < 8 ? record.m_LinearHalves[e / 2] : record.m_LastLinearAndMaterial;
@@ -992,6 +1142,7 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 					std::fabs(expected) * HALF_RELATIVE_ERROR + HALF_SMALLEST_NORMAL;
 		}
 	}
+
 	CHECK(isTranslationExact);
 	CHECK(isMaterialKept);
 	CHECK(isLinearClose);

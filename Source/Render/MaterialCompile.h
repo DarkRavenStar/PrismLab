@@ -18,6 +18,7 @@
 //       }
 //   }
 //   compile.m_State, compile.m_Error, compile.m_Parameters     // what to show and what to bind
+
 #pragma once
 
 #include <span>
@@ -56,7 +57,8 @@ namespace render
 		u64 m_Material = 0; // the requester's material number (material::ShaderKey)
 		u32 m_PartCount = 0;
 		MaterialProgramState m_State = MaterialProgramState::EMPTY;
-		std::string m_Error; // of the latest failure: the compiler's message, or the text given for a failed build
+		// of the latest failure: the compiler's message, or the text given for a failed build
+		std::string m_Error;
 		// shader result m_Error was last copied from, so a poll copies the text once (0 = none)
 		u64 m_ErrorRevision = 0;
 		// Content hash (material::ShaderResult::m_Hash) of every part: of the set in use, and of the last set that could not
@@ -66,10 +68,13 @@ namespace render
 		bool m_HasBuilt = false;
 		bool m_HasFailedBuild = false;
 		std::string m_BuildError; // of the set in m_FailedHashes
-		u64 m_PolledRevisions[MAX_MATERIAL_COMPILE_PARTS] = {}; // of the results the last poll reported as new
+		// of the results the last poll reported as new
+		u64 m_PolledRevisions[MAX_MATERIAL_COMPILE_PARTS] = {};
 		std::vector<f32> m_Parameters; // the packed constant block that matches the shaders in use
-		std::vector<material::ParameterPlace> m_ParameterPlaces; // where each slot sits in m_Parameters
-		std::vector<f32> m_PendingParameters; // the block of the newest submit, taken over when its shaders are in use
+		std::vector<material::ParameterPlace>
+			m_ParameterPlaces; // where each slot sits in m_Parameters
+		std::vector<f32>
+			m_PendingParameters; // the block of the newest submit, taken over when its shaders are in use
 		std::vector<material::ParameterPlace> m_PendingParameterPlaces; // of m_PendingParameters
 		bool m_HasPendingParameters = false; // the newest submit's block has not been taken over
 	};
@@ -89,23 +94,38 @@ namespace render
 		std::span<const material::ParameterPlace> parameterPlaces,
 		core::Allocator allocator = core::HeapAllocator()
 	);
+
 	// The caller could not put together the text to submit: FAILED with this message, what is in use stays. Results of an
 	// earlier submit are no longer taken; the next submit is followed again.
 	void SetMaterialCompileFailure(MaterialCompile& compile, const char* error);
+
 	// Updates the state from the service without blocking. True when every part has compiled to something that is neither in
 	// use nor known to fail: the caller then copies the results, builds from them and calls FinishMaterialCompile.
 	bool PollMaterialCompile(MaterialCompile& compile);
+
 	// The results of all parts, in the order they were submitted (`results` holds at least m_PartCount). False when one of
 	// them changed since the poll: the next poll starts over.
-	bool CopyMaterialCompileResults(const MaterialCompile& compile, std::span<material::ShaderResult> results);
+	bool CopyMaterialCompileResults
+	(
+		const MaterialCompile& compile,
+		std::span<material::ShaderResult> results
+	);
+
 	// Records how building from `results` went. Built: they are what is in use now, with the parameters of the newest submit.
 	// Not built: FAILED with `buildError`, and the same shaders are not offered again.
-	void FinishMaterialCompile(
+	void FinishMaterialCompile
+	(
 		MaterialCompile& compile,
 		std::span<const material::ShaderResult> results,
 		bool isBuilt,
 		const char* buildError
 	);
+
 	// A value edit, no recompile: written into the block in use and into the pending one, each at its own places.
-	void SetMaterialCompileParameter(MaterialCompile& compile, u32 slot, const material::Vec4& value);
+	void SetMaterialCompileParameter
+	(
+		MaterialCompile& compile,
+		u32 slot,
+		const material::Vec4& value
+	);
 } // namespace render

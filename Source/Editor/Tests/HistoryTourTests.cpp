@@ -37,7 +37,12 @@ using namespace editor;
 
 namespace
 {
-	constexpr bool BACKENDS[] = { true, false }; // GraphDocument (engine::graph), MockDocument (plain arrays)
+	// GraphDocument (engine::graph), MockDocument (plain arrays)
+	constexpr bool BACKENDS[] =
+	{
+		true,
+		false,
+	};
 	constexpr u32 BASICS_STEP_COUNT = 13;
 	constexpr u32 BASICS_NODE_COUNT = 4;
 	constexpr u32 BASICS_LINK_COUNT = 3;
@@ -52,8 +57,10 @@ namespace
 	constexpr f32 DISPLAY_WIDTH = 1600.0f;
 	constexpr f32 DISPLAY_HEIGHT = 900.0f;
 	constexpr f32 FRAMES_PER_SECOND = 60.0f;
-	constexpr u32 SETTLE_FRAMES = 6; // the dock layout and the tour window take some frames to appear
-	constexpr u32 MISSING_LINK = 1000; // a link index far past the links of the documents of these tests
+	// the dock layout and the tour window take some frames to appear
+	constexpr u32 SETTLE_FRAMES = 6;
+	// a link index far past the links of the documents of these tests
+	constexpr u32 MISSING_LINK = 1000;
 
 	const reflect::Registry& Registry()
 	{
@@ -64,8 +71,10 @@ namespace
 			material::RegisterNodeRecords(created);
 			std::string errors;
 			reflect::FinalizeRegistry(created, &errors);
+
 			return created;
 		}();
+
 		return registry;
 	}
 
@@ -83,8 +92,11 @@ namespace
 			unsigned char* pixels = nullptr;
 			int width = 0;
 			int height = 0;
-			io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves
-			ui::SetCurrentContext(&m_Ui); // the font pointers end with this ImGui context, not in the built-in one
+			// headless: build the atlas ourselves
+			io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+
+			// the font pointers end with this ImGui context, not in the built-in one
+			ui::SetCurrentContext(&m_Ui);
 		}
 
 		~HeadlessUi()
@@ -112,11 +124,13 @@ namespace
 	{
 		TourFile file;
 		std::string error;
-		const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
+		const std::string path =
+			std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
 		if (!ReadTourFile(Registry(), path.c_str(), file, &error))
 		{
 			std::fprintf(stderr, "tour: %s\n", error.c_str());
 		}
+
 		return file;
 	}
 
@@ -134,6 +148,7 @@ namespace
 				return view.m_Sockets[i].m_Value;
 			}
 		}
+
 		return -1.0f;
 	}
 
@@ -146,6 +161,7 @@ namespace
 				return i;
 			}
 		}
+
 		return ui::INVALID_INDEX;
 	}
 
@@ -157,6 +173,7 @@ namespace
 		{
 			positions.push_back(row.m_Position);
 		}
+
 		return positions;
 	}
 
@@ -179,6 +196,7 @@ namespace
 		{
 			return false;
 		}
+
 		for (std::size_t i = 0; i < a.size(); ++i)
 		{
 			if (a[i].x != b[i].x || a[i].y != b[i].y)
@@ -186,6 +204,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -193,7 +212,8 @@ namespace
 	struct PathItemFrame
 	{
 		bool m_IsChosen = false;
-		int m_AddedVertexCount = 0; // drawn by the item: four per visible character while nothing highlights it
+		// drawn by the item: four per visible character while nothing highlights it
+		int m_AddedVertexCount = 0;
 		ImVec2 m_ItemCorner;
 	};
 
@@ -210,6 +230,7 @@ namespace
 		frame.m_ItemCorner = ImGui::GetItemRectMin();
 		ImGui::End();
 		ImGui::Render();
+
 		return frame;
 	}
 
@@ -223,6 +244,7 @@ namespace
 		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override
 		{
 			MoveSelection(std::span<const u32>(&insert.m_Node, 1), {}, delta);
+
 			return false;
 		}
 	};
@@ -241,6 +263,7 @@ namespace
 			.m_InputSocket = 0,
 			.m_OutputSocket = 0,
 		};
+
 		return events;
 	}
 } // namespace
@@ -279,7 +302,13 @@ TEST_CASE("ADoubleClickOnTheViewportReachesThePreviewInput")
 {
 	const HeadlessUi headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_Scene = "material", .m_IsScripted = true },
+		{ .m_Registry = &Registry() }
+	);
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
@@ -337,8 +366,9 @@ TEST_CASE("DocumentsKeepTheUndoneBranchAndJumpAcrossIt")
 		const std::vector<ui::Vec2> movedPositions = Positions(*document);
 		REQUIRE(document->Undo());
 		CHECK(document->History()->m_Current == twoNodes);
-		document
-			->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 80.0f }); // a second branch from "two nodes"
+		// a second branch from "two nodes"
+		document->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 80.0f });
+
 		const u32 branch = document->History()->m_Current;
 		const std::vector<ui::Vec2> branchPositions = Positions(*document);
 		CHECK(branch != moved);
@@ -368,7 +398,9 @@ TEST_CASE("TheViewNamesTheDocumentRevision")
 		const u32 edited = document->View().m_Revision;
 		CHECK(edited == document->Revision());
 		REQUIRE(document->Undo());
-		REQUIRE(document->Redo()); // the same rows and counts, but an index kept across this may not be trusted
+		// the same rows and counts, but an index kept across this may not be trusted
+		REQUIRE(document->Redo());
+
 		CHECK(document->View().m_Revision != edited);
 		CHECK(document->View().m_Revision == document->Revision());
 	}
@@ -407,14 +439,17 @@ TEST_CASE("PuttingANodeIntoALinkIsOneUndoStep")
 		const u32 inserted = document->AddNode(math, { 300.0f, 300.0f });
 		const ui::GraphView added = document->View();
 		const u32 sourceOutput = added.m_Nodes[source].m_FirstSocket;
-		const u32 targetInput = added.m_Nodes[target].m_FirstSocket + added.m_Nodes[target].m_OutputCount;
+		const u32 targetInput =
+			added.m_Nodes[target].m_FirstSocket + added.m_Nodes[target].m_OutputCount;
 		const ui::LinkInsert insert =
 		{
 			.m_Link = 0,
 			.m_Node = inserted,
-			.m_InputSocket = added.m_Nodes[inserted].m_FirstSocket + added.m_Nodes[inserted].m_OutputCount,
+			.m_InputSocket =
+				added.m_Nodes[inserted].m_FirstSocket + added.m_Nodes[inserted].m_OutputCount,
 			.m_OutputSocket = added.m_Nodes[inserted].m_FirstSocket,
 		};
+
 		REQUIRE(document->Connect(sourceOutput, targetInput));
 		const std::vector<ui::Vec2> before = Positions(*document);
 
@@ -448,15 +483,18 @@ TEST_CASE("ARefusedNodeInsertChangesNothing")
 		const u32 inserted = document->AddNode(emission, { 300.0f, 300.0f });
 		const ui::GraphView added = document->View();
 		const u32 sourceOutput = added.m_Nodes[source].m_FirstSocket;
-		const u32 targetInput = added.m_Nodes[target].m_FirstSocket + added.m_Nodes[target].m_OutputCount;
+		const u32 targetInput =
+			added.m_Nodes[target].m_FirstSocket + added.m_Nodes[target].m_OutputCount;
 		// The float link can feed Strength, but the shader output cannot feed the float input after it.
 		const ui::LinkInsert insert =
 		{
 			.m_Link = 0,
 			.m_Node = inserted,
-			.m_InputSocket = added.m_Nodes[inserted].m_FirstSocket + added.m_Nodes[inserted].m_OutputCount + 1,
+			.m_InputSocket =
+				added.m_Nodes[inserted].m_FirstSocket + added.m_Nodes[inserted].m_OutputCount + 1,
 			.m_OutputSocket = added.m_Nodes[inserted].m_FirstSocket,
 		};
+
 		REQUIRE(document->Connect(sourceOutput, targetInput));
 		const std::vector<ui::Vec2> before = Positions(*document);
 
@@ -493,10 +531,12 @@ TEST_CASE("TourFileReadsAndChecksItsSteps")
 	REQUIRE(file.m_Steps.size() == BASICS_STEP_COUNT);
 	CHECK(file.m_Scene == "material_empty");
 	CHECK(file.m_Steps[1].m_Command == TourCommand::ADD_NODE);
-	CHECK(
+	CHECK
+	(
 		(file.m_Steps[STEP_JUMP].m_Command == TourCommand::JUMP_TO_STEP &&
 		 file.m_Steps[STEP_JUMP].m_TourStep == static_cast<i32>(STEP_GLOSSY))
 	);
+
 	// A step that names a node no earlier step added is refused with the step in the message.
 	TourFile broken = file;
 	broken.m_Steps[3].m_ToNode = 9;
@@ -506,7 +546,8 @@ TEST_CASE("TourFileReadsAndChecksItsSteps")
 	// The writer and the reader agree: the text written from the file reads back into the same steps.
 	TourFile again;
 	REQUIRE(ReadTourText(Registry(), WriteTourText(Registry(), file), again, &error));
-	CHECK((again.m_Steps.size() == file.m_Steps.size() && again.m_Steps[5].m_Input == "base_color"));
+	CHECK((again.m_Steps.size() == file.m_Steps.size() && again.m_Steps[5].m_Input == "base_color")
+	);
 }
 
 TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
@@ -526,6 +567,7 @@ TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 		REQUIRE(TourNext(run, *document));
 		CHECK(run.m_ShownStep == step);
 	}
+
 	CHECK(document->View().m_Nodes.size() == BASICS_NODE_COUNT);
 	CHECK(document->View().m_Links.size() == BASICS_LINK_COUNT);
 	document->Update();
@@ -556,11 +598,13 @@ TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 	while (TourBack(run, *document))
 	{
 	}
+
 	CHECK((ShownTourStep(run) == nullptr && document->View().m_Nodes.empty()));
 	for (u32 step = 0; step < BASICS_STEP_COUNT; ++step)
 	{
 		REQUIRE(TourNext(run, *document));
 	}
+
 	CHECK(undo::StepCount(history) == stepCount);
 	const u32 replayedSurface = TourNodeViewIndex(run, *document, static_cast<i32>(SURFACE_NODE));
 	REQUIRE(replayedSurface != NO_TOUR_INDEX);
@@ -581,7 +625,9 @@ TEST_CASE("TourAsksBeforeReplacingUnsavedWork")
 	document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
 	REQUIRE(document->IsModified());
 	CHECK(StartTour(run, file, document->IsModified()) == TourStatus::NEEDS_SAVE_DECISION);
-	CHECK(AnswerSaveDecision(run, false) == TourStatus::IDLE); // cancel: no tour, the document untouched
+	// cancel: no tour, the document untouched
+	CHECK(AnswerSaveDecision(run, false) == TourStatus::IDLE);
+
 	CHECK(document->IsModified());
 	CHECK(StartTour(run, file, document->IsModified()) == TourStatus::NEEDS_SAVE_DECISION);
 	document->MarkSaved(); // what a successful save does
@@ -594,7 +640,8 @@ TEST_CASE("ATourWaitingForASaveStartsOnlyOnThatSave")
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	workspace->m_Engine.m_Registry = &Registry();
 	REQUIRE(LoadScene(*workspace, "showcase"));
-	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
+	const std::string path =
+		std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
 	workspace->m_Document->MarkSaved();
@@ -643,7 +690,9 @@ TEST_CASE("CancellingASecondTourKeepsTheFirst")
 	REQUIRE(TourNext(run, *document));
 
 	REQUIRE(StartTour(run, second, true) == TourStatus::NEEDS_SAVE_DECISION);
-	REQUIRE(StartTour(run, second, true) == TourStatus::NEEDS_SAVE_DECISION); // asked for again before an answer
+	// asked for again before an answer
+	REQUIRE(StartTour(run, second, true) == TourStatus::NEEDS_SAVE_DECISION);
+
 	CHECK(AnswerSaveDecision(run, false) == TourStatus::RUNNING);
 	CHECK(run.m_File.m_Name == file.m_Name);
 	CHECK(run.m_ShownStep == 1);
@@ -659,7 +708,11 @@ TEST_CASE("ReplacingTheDocumentStopsABegunTour")
 {
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	LoadScene(*workspace, "empty");
-	constexpr TourStatus BEGUN[] = { TourStatus::RUNNING, TourStatus::FINISHED, TourStatus::NEEDS_SAVE_DECISION };
+	constexpr TourStatus BEGUN[] =
+	{ TourStatus::RUNNING,
+									 TourStatus::FINISHED,
+									 TourStatus::NEEDS_SAVE_DECISION };
+
 	for (const TourStatus status : BEGUN)
 	{
 		workspace->m_Tour.m_Status = status;
@@ -668,7 +721,9 @@ TEST_CASE("ReplacingTheDocumentStopsABegunTour")
 		CHECK(workspace->m_Tour.m_Status == TourStatus::IDLE);
 		CHECK(!workspace->m_IsTourWaitingForSave);
 	}
-	workspace->m_Tour.m_Status = TourStatus::READY; // not begun: the load is the tour's own fresh document
+
+	// not begun: the load is the tour's own fresh document
+	workspace->m_Tour.m_Status = TourStatus::READY;
 	LoadScene(*workspace, "empty");
 	CHECK(workspace->m_Tour.m_Status == TourStatus::READY);
 }
@@ -679,8 +734,15 @@ TEST_CASE("TheFrameThatClosesATourOnItsLastStepDrawsNoHighlight")
 	const HeadlessUi headless;
 	REQUIRE(IsMaterialSceneAvailable());
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
-	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_Scene = "empty", .m_IsScripted = true },
+		{ .m_Registry = &Registry() }
+	);
+
+	const std::string path =
+		std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
 	REQUIRE(StartTourFromPath(*workspace, path.c_str()));
 	DrawEditorFrame(*workspace); // begins the tour on its fresh document
 	REQUIRE(workspace->m_Tour.m_Status == TourStatus::RUNNING);
@@ -689,10 +751,12 @@ TEST_CASE("TheFrameThatClosesATourOnItsLastStepDrawsNoHighlight")
 	{
 		REQUIRE(TourNext(workspace->m_Tour, *workspace->m_Document));
 	}
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
+
 	// the last step outlines the canvas
 	REQUIRE(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.Size > 0);
 
@@ -711,13 +775,15 @@ TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 	InitializeWorkspace(*workspace, { .m_Scene = "material" }, { .m_Registry = &Registry() });
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
-	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
+	const std::string path =
+		std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
 	REQUIRE(StartTourFromPath(*workspace, path.c_str()));
 	SaveBeforeTour(*workspace);
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
+
 	ImGuiWindow* tourWindow = ImGui::FindWindowByName("Tour");
 	REQUIRE(tourWindow != nullptr);
 	ImGui::ActivateItemByID(tourWindow->GetID("#CLOSE"));
@@ -731,7 +797,13 @@ TEST_CASE("TheMenuHighlightOutlinesTheMenuBar")
 {
 	const HeadlessUi headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_Scene = "empty", .m_IsScripted = true },
+		{ .m_Registry = &Registry() }
+	);
+
 	TourFile file;
 	file.m_Scene = "empty";
 	file.m_Steps.resize(1);
@@ -744,6 +816,7 @@ TEST_CASE("TheMenuHighlightOutlinesTheMenuBar")
 	{
 		DrawEditorFrame(*workspace);
 	}
+
 	CHECK(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.Size > 0);
 }
 
@@ -751,11 +824,18 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 {
 	const HeadlessUi headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_Scene = "material", .m_IsScripted = true },
+		{ .m_Registry = &Registry() }
+	);
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
+
 	char text[16] = "";
 	bool shouldFocus = true;
 	// An editor frame beside a text field that has the keyboard, as the hex field of a colour picker does.
@@ -768,15 +848,18 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 			ImGui::SetKeyboardFocusHere();
 			shouldFocus = false;
 		}
+
 		ImGui::InputText("hex", text, sizeof(text));
 		ImGui::End();
 		DrawWorkspace(*workspace, FRAMES_PER_SECOND);
 		ImGui::Render();
 	};
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		drawTypingFrame();
 	}
+
 	REQUIRE(ImGui::GetIO().WantTextInput);
 
 	IDocument& document = *workspace->m_Document;
@@ -792,6 +875,7 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 	{
 		DrawEditorFrame(*workspace); // the field is gone
 	}
+
 	REQUIRE(!ImGui::GetIO().WantTextInput);
 	document.SetSocketColor(0, { 0.5f, 0.2f, 0.3f, 1.0f });
 	DrawEditorFrame(*workspace);
@@ -804,7 +888,13 @@ TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
 {
 	const HeadlessUi headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_Scene = "empty", .m_IsScripted = true },
+		{ .m_Registry = &Registry() }
+	);
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
@@ -840,6 +930,7 @@ TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
 			vectorButtonHeight = height;
 		}
 	}
+
 	REQUIRE(rowHeight > 0.0f);
 	CHECK(vectorButtonHeight >= static_cast<f32>(ui::MAX_VECTOR_COMPONENTS) * rowHeight);
 }
@@ -873,7 +964,12 @@ TEST_CASE("ModifiedDocumentAsksBeforeItIsDiscarded")
 	// A showcase scene cannot be saved: Save does nothing and the question stays.
 	CHECK(!RequestDiscard(*workspace, DiscardAction::NEW_SCENE, "empty"));
 	AnswerDiscardQuestion(*workspace, DiscardAnswer::SAVE);
-	CHECK((workspace->m_PendingDiscard == DiscardAction::NEW_SCENE && !workspace->m_IsDiscardWaitingForSave));
+	CHECK
+	(
+		(workspace->m_PendingDiscard == DiscardAction::NEW_SCENE &&
+		 !workspace->m_IsDiscardWaitingForSave)
+	);
+
 	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
 	CHECK(workspace->m_PendingScene == "empty");
 	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
@@ -901,6 +997,7 @@ TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 	{
 		DrawEditorFrame(*workspace);
 	}
+
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
 	ImGuiIO& io = ImGui::GetIO();
@@ -919,11 +1016,18 @@ TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
 {
 	const HeadlessUi headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = NEW_DOCUMENT_SCENE }, { .m_Registry = &Registry() });
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_Scene = NEW_DOCUMENT_SCENE },
+		{ .m_Registry = &Registry() }
+	);
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
+
 	REQUIRE(CanSaveDocument(*workspace));
 	workspace->m_DocumentPath = "save_as_tests.prismdoc"; // Save would write here without asking
 	ImGuiIO& io = ImGui::GetIO();
@@ -943,11 +1047,18 @@ TEST_CASE("F1OpensTheKeyboardShortcutsWindow")
 {
 	const HeadlessUi headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_Scene = "material", .m_IsScripted = true },
+		{ .m_Registry = &Registry() }
+	);
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
+
 	REQUIRE(!workspace->m_IsShortcutsWindowOpen);
 	ImGuiIO& io = ImGui::GetIO();
 	io.AddKeyEvent(ImGuiKey_F1, true);
@@ -972,13 +1083,17 @@ TEST_CASE("EveryCommandWithAShortcutIsInTheKeyboardShortcutRows")
 		++shortcutCount;
 		const auto isSameRow = [&command](const ShortcutRow& row)
 		{
-			return row.m_Area == command.m_Area && row.m_Keys == command.m_Keys && row.m_Action == command.m_Action;
+			return row.m_Area == command.m_Area && row.m_Keys == command.m_Keys &&
+				row.m_Action == command.m_Action;
 		};
+
 		INFO(std::string(command.m_Action));
 		CHECK(std::ranges::any_of(listed, isSameRow));
 	}
+
 	CHECK(shortcutCount > 0);
-	CHECK(std::ranges::is_sorted(listed, {}, &ShortcutRow::m_Area)); // the rows of one area stand together
+	// the rows of one area stand together
+	CHECK(std::ranges::is_sorted(listed, {}, &ShortcutRow::m_Area));
 }
 
 TEST_CASE("QuitAsksAboutUnsavedOutlinerEdits")
@@ -1131,7 +1246,9 @@ TEST_CASE("TheContextMenuGoesStaleWhenTheDocumentChanges")
 	REQUIRE(LoadScene(*workspace, "showcase"));
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
-	workspace->m_ContextMenuRevision = workspace->m_Document->Revision(); // what opening the menu stores
+	// what opening the menu stores
+	workspace->m_ContextMenuRevision = workspace->m_Document->Revision();
+
 	CHECK(IsContextMenuCurrent(*workspace));
 	REQUIRE(workspace->m_Document->Undo());
 	CHECK(!IsContextMenuCurrent(*workspace));
@@ -1144,19 +1261,28 @@ TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 	{
 		const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 		InitializeWorkspace(*workspace, options, { .m_Registry = &Registry() });
+
 		return workspace->m_StartupFailure;
 	};
+
 	CHECK(!startupFailure({ .m_OpenPanel = "stressx" }).empty()); // only whole names count
 	CHECK(!startupFailure({ .m_OpenPanel = "model-viewer-" }).empty());
 	CHECK(!startupFailure({ .m_OpenPanel = "schedule-nothing" }).empty());
 
 	// A run of three frames, the shortest headless one, applies what was asked for.
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_OpenPanel = "search", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_OpenPanel = "search", .m_IsScripted = true },
+		{ .m_Registry = &Registry() }
+	);
+
 	for (u32 frame = 0; frame < 3; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
+
 	CHECK(workspace->m_IsStartupApplied);
 	CHECK(std::strcmp(workspace->m_SearchQuery, "tex") == 0);
 }
@@ -1169,8 +1295,15 @@ TEST_CASE("UnknownStartupSceneFallsBackToMaterial")
 	REQUIRE(workspace->m_Document != nullptr);
 	const std::unique_ptr<Workspace> expected = std::make_unique<Workspace>();
 	REQUIRE(LoadScene(*expected, "material"));
-	CHECK(workspace->m_Document->View().m_Nodes.size() == expected->m_Document->View().m_Nodes.size());
-	CHECK(workspace->m_Document->View().m_Links.size() == expected->m_Document->View().m_Links.size());
+	CHECK
+	(
+		workspace->m_Document->View().m_Nodes.size() == expected->m_Document->View().m_Nodes.size()
+	);
+
+	CHECK
+	(
+		workspace->m_Document->View().m_Links.size() == expected->m_Document->View().m_Links.size()
+	);
 }
 
 TEST_CASE("LoadingAnUnknownSceneKeepsTheDocument")
@@ -1208,7 +1341,9 @@ TEST_CASE("ATourStepFindsNoNodeThatWasUndone")
 		REQUIRE(TourNext(run, *document));
 		CHECK(TourNodeViewIndex(run, *document, 0) == NO_TOUR_INDEX);
 		REQUIRE(TourNext(run, *document));
-		CHECK(TourNodeViewIndex(run, *document, 0) == NO_TOUR_INDEX); // the new node took its view index, not its place
+		// the new node took its view index, not its place
+		CHECK(TourNodeViewIndex(run, *document, 0) == NO_TOUR_INDEX);
+
 		CHECK(TourNodeViewIndex(run, *document, 1) == 0);
 		const std::vector<ui::Vec2> before = Positions(*document);
 		CHECK(!TourNext(run, *document));
@@ -1229,12 +1364,19 @@ TEST_CASE("EditsBetweenTourStepsStayAsABranch")
 	REQUIRE(TourNext(run, *document)); // one node added
 	CHECK(!IsTourOffPath(run, *document));
 	const u32 node = TourNodeViewIndex(run, *document, 0);
-	document->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 120.0f }); // the user plays with the graph
+	// the user plays with the graph
+	document->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 120.0f });
+
 	const u32 userState = document->History()->m_Current;
 	CHECK(IsTourOffPath(run, *document));
 	REQUIRE(ReturnToTour(run, *document));
 	CHECK(!IsTourOffPath(run, *document));
-	CHECK((document->History()->m_Current != userState && userState < undo::StepCount(*document->History()))); // kept
+	CHECK
+	(
+		(document->History()->m_Current != userState &&
+		 userState < undo::StepCount(*document->History()))
+	); // kept
+
 	REQUIRE(TourNext(run, *document));
 	CHECK(document->View().m_Nodes.size() == 2);
 }
@@ -1243,11 +1385,18 @@ TEST_CASE("ControlPOpensAndEscapeClosesTheCommandPalette")
 {
 	const HeadlessUi headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_Scene = "material", .m_IsScripted = true },
+		{ .m_Registry = &Registry() }
+	);
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
+
 	REQUIRE(!workspace->m_IsPaletteOpen);
 	ImGuiIO& io = ImGui::GetIO();
 	io.AddKeyEvent(ImGuiMod_Ctrl, true);
@@ -1269,11 +1418,18 @@ TEST_CASE("ControlYRedoesAGraphEdit")
 {
 	const HeadlessUi headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_Scene = "material", .m_IsScripted = true },
+		{ .m_Registry = &Registry() }
+	);
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
+
 	REQUIRE(!workspace->m_Document->View().m_Nodes.empty());
 	const u32 node = 0;
 	const ui::Vec2 original = workspace->m_Document->View().m_Nodes[node].m_Position;

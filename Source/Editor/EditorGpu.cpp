@@ -24,12 +24,17 @@ namespace editor
 			if (!gpu.m_IsReady && gpu.m_ExternalSdlGpuDevice != nullptr)
 			{
 				// The renderer's device cannot take the shaders: a device of its own, and the panels read back as before.
-				CORE_LOG_INFO("editor gpu: the SDL renderer's GPU device was not adopted; using a device of its own");
+				CORE_LOG_INFO
+				(
+					"editor gpu: the SDL renderer's GPU device was not adopted; using a device of its own"
+				);
+
 				gpu.m_ExternalSdlGpuDevice = nullptr;
 				++gpu.m_DeviceCreateCount;
 				gpu.m_IsReady = render::CreateDevice(gpu.m_Device, {});
 			}
 		}
+
 		return gpu.m_IsReady;
 	}
 
@@ -45,9 +50,14 @@ namespace editor
 			gpu.m_HasTriedShaderBlobs = true;
 			char shaderDirectory[512];
 			render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-			gpu.m_HasShaderBlobs =
-				render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(gpu.m_Device), gpu.m_ShaderBlobs);
+			gpu.m_HasShaderBlobs = render::LoadShaderBlobs
+			(
+				shaderDirectory,
+				render::UsesSpirvShaders(gpu.m_Device),
+				gpu.m_ShaderBlobs
+			);
 		}
+
 		return gpu.m_HasShaderBlobs;
 	}
 
@@ -55,12 +65,20 @@ namespace editor
 	{
 		if (gpu.m_ShaderService == nullptr)
 		{
-			gpu.m_ShaderService =
-				material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, gpu.m_Context.m_Jobs);
+			gpu.m_ShaderService = material::ShaderServiceCreate
+			(
+				{ .m_DxilFolder = material::FindDxilFolder() },
+				gpu.m_Context.m_Jobs
+			);
 #if defined(__ANDROID__) || defined(__OHOS__)
-			material::SetPackagedShaderReader(*gpu.m_ShaderService, render::ReadPackagedPreviewShader);
+			material::SetPackagedShaderReader
+			(
+				*gpu.m_ShaderService,
+				render::ReadPackagedPreviewShader
+			);
 #endif
 		}
+
 		return *gpu.m_ShaderService;
 	}
 
@@ -73,7 +91,8 @@ namespace editor
 		std::string& error
 	)
 	{
-		if (!preview.m_HasTriedCreate && render::BeginEditorPreviewCreate(preview) && EnsureEditorShaderBlobs(gpu))
+		if (!preview.m_HasTriedCreate && render::BeginEditorPreviewCreate(preview) &&
+			EnsureEditorShaderBlobs(gpu))
 		{
 			render::CreateEditorPreview
 			(
@@ -84,9 +103,11 @@ namespace editor
 				gpu.m_Context
 			);
 		}
+
 		SDL_Texture* texture = render::UpdateEditorPreview(preview, renderer, input);
 		state = preview.m_Program.m_Compile.m_State;
 		error = preview.m_Program.m_Compile.m_Error;
+
 		return texture;
 	}
 
@@ -101,6 +122,7 @@ namespace editor
 		{
 			render::DestroyDevice(gpu.m_Device);
 		}
+
 		gpu = EditorGpu{};
 	}
 } // namespace editor

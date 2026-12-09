@@ -4,6 +4,7 @@
 // (Source/Render/Shaders/MsdfText.hlsl, entry PSMsdfTextSdl) through SDL_GPURenderState and back.
 // Only the renderer named "gpu" can do this; every other renderer keeps ImGui's bitmap glyphs (InitMsdfTextHost returns false).
 // The editor starts the GPU renderer with `--renderer gpu`.
+
 #pragma once
 
 #include "UI/MsdfCanvasText.h"
@@ -58,6 +59,7 @@ namespace editor
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs
 	);
+
 	void ShutdownMsdfTextHost(MsdfTextHost& host);
 
 	// The backend of font `index` (0 regular, 1 bold, 2 monospace), or nullptr when the host is not active.

@@ -1,5 +1,6 @@
 // Source/Core/Assert.h
 // CORE_ASSERT: checks that are on in debug builds, off (not evaluated) when NDEBUG; failures reach a replaceable handler.
+
 #pragma once
 
 #ifndef CORE_ASSERTS_ENABLED
@@ -13,13 +14,20 @@
 namespace core
 {
 	// Called on a failed assert. Return to continue (tests use this); the default handler logs and aborts.
-	using AssertHandler = void (*)(const char* expression, const char* message, const char* file, int line);
+	using AssertHandler =
+		void (*)(const char* expression, const char* message, const char* file, int line);
 
 	// Replaces the handler and returns the previous one. Pass nullptr to restore the default (log + abort).
 	AssertHandler SetAssertHandler(AssertHandler handler);
 
 	// Used by the macros; reports through the current handler.
-	void ReportAssertFailure(const char* expression, const char* message, const char* file, int line);
+	void ReportAssertFailure
+	(
+		const char* expression,
+		const char* message,
+		const char* file,
+		int line
+	);
 } // namespace core
 
 #if CORE_ASSERTS_ENABLED

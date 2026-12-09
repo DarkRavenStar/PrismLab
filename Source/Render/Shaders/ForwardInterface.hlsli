@@ -2,6 +2,7 @@
 // What the fixed forward vertex shaders (Forward.hlsl VSMain with the 64-byte InstanceGpu, ForwardPacked.hlsl VSMainPacked with
 // the 32-byte InstancePackedGpu) share with the pixel shader PSMain: the frame constants, the vertex input and the
 // interpolants. Both vertex shaders pair with the same PSMain.
+
 #pragma once
 
 struct FrameConstants

@@ -1,6 +1,7 @@
 // Source/Render/Ui/StatsPanel.h
 // ImGui stats panel for the renderer: instances, visibility, draw calls, state changes, uploads and the CPU timing split
 // (cull / sort / stream), with a short frame-time history. The editor shows it as a dock tab; it only reads FrameStats.
+
 #pragma once
 
 #include <vector>
@@ -41,12 +42,14 @@ namespace render
 	bool BindStatsRows(StatsRows& rows, const reflect::Registry& registry);
 
 	// The panel's contents (no Begin/End: the host picks the window). `caps` may be null.
-	void DrawStatsContents(
+	void DrawStatsContents
+	(
 		const FrameStats& stats,
 		const Capabilities* capabilities,
 		const StatsHistory* history,
 		const StatsRows* rows = nullptr
 	);
+
 	// A floating window around DrawStatsContents.
 	void DrawStatsWindow
 	(

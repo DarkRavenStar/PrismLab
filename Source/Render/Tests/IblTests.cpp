@@ -23,6 +23,7 @@ namespace
 		EnvironmentCube cube;
 		cube.m_Size = size;
 		cube.m_Rgba.assign(static_cast<size_t>(CUBE_FACE_COUNT) * size * size * 4, value);
+
 		return cube;
 	}
 
@@ -35,6 +36,7 @@ namespace
 		{
 			sum += ibl.m_ShIrradiance[i][channel] * basis[i];
 		}
+
 		return sum;
 	}
 
@@ -60,6 +62,7 @@ TEST_CASE("CubeTexelAndDirectionAreInverse")
 	{
 		cube.m_Rgba[index * 4] = static_cast<f32>(index);
 	}
+
 	u32 wrong = 0;
 	for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
 	{
@@ -72,6 +75,7 @@ TEST_CASE("CubeTexelAndDirectionAreInverse")
 			}
 		}
 	}
+
 	CHECK(wrong == 0);
 	// The face order is +X -X +Y -Y +Z -Z.
 	CHECK(CubeDirection(0, SIZE / 2, SIZE / 2, SIZE).x > 0.9f);
@@ -83,17 +87,24 @@ TEST_CASE("ConstantEnvironmentGivesConstantIrradianceAndSpecular")
 {
 	BakedIBL ibl;
 	BuildIBL(MakeConstantCube(16, 1.0f), MakeSmallIBLDesc(), ibl);
-	for (const core::Vec3 normal :
-		 { core::Vec3{ 0, 1, 0 }, core::Vec3{ 0, -1, 0 }, core::Vec3{ 1, 0, 0 }, core::Normalize({ 1, 2, -3 }) })
+	for (const core::Vec3 normal : { core::Vec3{ 0, 1, 0 },
+									 core::Vec3{ 0, -1, 0 },
+									 core::Vec3{ 1, 0, 0 },
+									 core::Normalize({ 1, 2, -3 }) })
 	{
 		CHECK(std::fabs(EvaluateSh(ibl, normal, 0) - 1.0f) < 0.02f); // radiance 1: albedo * 1
 	}
-	CHECK((ibl.m_SpecularMipCount == 4 && ibl.m_PrefilteredSpecular.size() == SpecularMipOffset(ibl, 4)));
+
+	CHECK((
+		ibl.m_SpecularMipCount == 4 && ibl.m_PrefilteredSpecular.size() == SpecularMipOffset(ibl, 4)
+	));
+
 	u32 notOne = 0;
 	for (size_t i = 0; i < ibl.m_PrefilteredSpecular.size(); i += 4)
 	{
 		notOne += std::fabs(ibl.m_PrefilteredSpecular[i] - 1.0f) < 1e-3f ? 0u : 1u;
 	}
+
 	CHECK(notOne == 0);
 }
 
@@ -108,10 +119,15 @@ TEST_CASE("BrdfTableIsAnEnergyBoundedSplitSum")
 		const f32 bias = ibl.m_BrdfLut[i * 2 + 1];
 		CHECK((scale >= 0.0f && bias >= 0.0f && scale + bias <= 1.05f));
 	}
+
 	// Smooth surface seen head-on: almost all reflected energy goes through the scale term.
 	CHECK(ibl.m_BrdfLut[((size - 1) * size + 0) * 2] > 0.9f);
 	// A rough surface seen at a grazing angle gains much more through the bias term than a smooth one head-on.
-	CHECK(ibl.m_BrdfLut[(0 * size + (size - 1)) * 2 + 1] > ibl.m_BrdfLut[((size - 1) * size + 0) * 2 + 1]);
+	CHECK
+	(
+		ibl.m_BrdfLut[(0 * size + (size - 1)) * 2 + 1] >
+		ibl.m_BrdfLut[((size - 1) * size + 0) * 2 + 1]
+	);
 }
 
 TEST_CASE("SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround")
@@ -120,7 +136,9 @@ TEST_CASE("SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround")
 	RenderSkyToCube({}, 32, cube);
 	BakedIBL ibl;
 	BuildIBL(cube, MakeSmallIBLDesc(), ibl);
-	CHECK(EvaluateSh(ibl, { 0, 1, 0 }, 2) > EvaluateSh(ibl, { 0, -1, 0 }, 2)); // blue channel: sky versus ground
+	// blue channel: sky versus ground
+	CHECK(EvaluateSh(ibl, { 0, 1, 0 }, 2) > EvaluateSh(ibl, { 0, -1, 0 }, 2));
+
 	// The prefiltered mirror mip reproduces the sky: straight up equals the sky colour there.
 	const core::Vec3 sky = EvaluateSky({}, { 0, 1, 0 });
 	u32 face = 2; // +Y
@@ -131,13 +149,15 @@ TEST_CASE("SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround")
 	for (u32 mip = 0; mip < 4; ++mip)
 	{
 		const f32* texels = ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip);
-		const size_t count =
-			static_cast<size_t>(CUBE_FACE_COUNT) * SpecularMipSize(ibl, mip) * SpecularMipSize(ibl, mip);
+		const size_t count = static_cast<size_t>(CUBE_FACE_COUNT) * SpecularMipSize(ibl, mip) *
+			SpecularMipSize(ibl, mip);
+
 		for (size_t i = 0; i < count; ++i)
 		{
 			peak[mip] = std::fmax(peak[mip], texels[i * 4]);
 		}
 	}
+
 	CHECK((peak[0] > peak[1] && peak[1] > peak[2] && peak[2] > peak[3]));
 }
 
@@ -155,6 +175,7 @@ TEST_CASE("EquirectangularImageBecomesACubeThatSeesTheSameDirections")
 			rgb[(y * width + x) * 3 + channel] = 1.0f;
 		}
 	}
+
 	EnvironmentCube cube;
 	ConvertEquirectangularToCube(rgb.data(), width, height, 0.0f, 16, cube);
 	const core::Vec3 up = SampleCube(cube, { 0, 1, 0 });
@@ -171,7 +192,8 @@ TEST_CASE("SmoothEquirectangularConversionStaysInsideItsSourceAndKeepsAConstant"
 	constexpr u32 HEIGHT = 8;
 	constexpr u32 SIZE = 24;
 	constexpr f32 CONSTANT = 0.37f;
-	constexpr f32 SUN = 5000.0f; // far brighter than its dark neighbours: a cubic filter overshoots around it
+	// far brighter than its dark neighbours: a cubic filter overshoots around it
+	constexpr f32 SUN = 5000.0f;
 	std::vector<f32> flat(static_cast<size_t>(WIDTH) * HEIGHT * 3, CONSTANT);
 	EnvironmentCube smooth;
 	ConvertEquirectangularToCube(flat.data(), WIDTH, HEIGHT, 0.0f, SIZE, smooth, true);
@@ -185,6 +207,7 @@ TEST_CASE("SmoothEquirectangularConversionStaysInsideItsSourceAndKeepsAConstant"
 	{
 		speck[((HEIGHT / 2) * WIDTH + WIDTH / 2) * 3 + channel] = SUN;
 	}
+
 	ConvertEquirectangularToCube(speck.data(), WIDTH, HEIGHT, 0.0f, SIZE, smooth, true);
 	for (size_t i = 0; i < smooth.m_Rgba.size(); i += 4)
 	{
@@ -245,7 +268,12 @@ TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
 	// A header alone: the attributes every OpenEXR file must have, with one half channel and no pixel data.
 	const auto makeHeader = [](i32 width, i32 height)
 	{
-		std::vector<u8> bytes = { 0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0 }; // magic number, version 2, no flags
+		// magic number, version 2, no flags
+		std::vector<u8> bytes =
+		{
+			0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0,
+		};
+
 		const auto addText = [&bytes](const char* text)
 		{
 			do
@@ -253,6 +281,7 @@ TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
 				bytes.push_back(static_cast<u8>(*text));
 			} while (*text++ != '\0');
 		};
+
 		const auto addInt = [&bytes](i32 value)
 		{
 			for (u32 shift = 0; shift < 32; shift += 8)
@@ -260,12 +289,14 @@ TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
 				bytes.push_back(static_cast<u8>(static_cast<u32>(value) >> shift)); // little endian
 			}
 		};
+
 		const auto addAttribute = [&](const char* name, const char* type, i32 size)
 		{
 			addText(name);
 			addText(type);
 			addInt(size);
 		};
+
 		addAttribute("channels", "chlist", 19);
 		addText("R");
 		addInt(1); // half
@@ -283,6 +314,7 @@ TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
 			addInt(width - 1);
 			addInt(height - 1);
 		}
+
 		addAttribute("lineOrder", "lineOrder", 1);
 		bytes.push_back(0);
 		constexpr i32 ONE_AS_FLOAT_BITS = 0x3f800000;
@@ -294,6 +326,7 @@ TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
 		addAttribute("screenWindowWidth", "float", 4);
 		addInt(ONE_AS_FLOAT_BITS);
 		bytes.push_back(0); // end of the header
+
 		return bytes;
 	};
 
@@ -332,7 +365,16 @@ TEST_CASE("BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread")
 		BuildIBL(cube, desc, parallel, &jobSystem);
 		CHECK(serial.m_PrefilteredSpecular == parallel.m_PrefilteredSpecular);
 		CHECK(serial.m_BrdfLut == parallel.m_BrdfLut);
-		CHECK(std::memcmp(serial.m_ShIrradiance, parallel.m_ShIrradiance, sizeof serial.m_ShIrradiance) == 0);
+		CHECK
+		(
+			std::memcmp
+			(
+				serial.m_ShIrradiance,
+				parallel.m_ShIrradiance,
+				sizeof serial.m_ShIrradiance
+			) == 0
+		);
+
 		// And a job system with no workers (inline mode) is the serial path.
 		jobs::JobSystem inlineSystem(0);
 		BakedIBL inlined;
@@ -349,10 +391,12 @@ TEST_CASE("ABrightTexelDoesNotMakeSingleSamplesFlashInARoughMip")
 	constexpr f32 BACKGROUND = 0.01f;
 	constexpr f32 SPECK = 1000.0f;
 	EnvironmentCube cube = MakeConstantCube(SIZE, BACKGROUND);
-	const size_t speck = (static_cast<size_t>(2) * SIZE + SIZE / 2) * SIZE + SIZE / 2; // the centre of +Y
+	// the centre of +Y
+	const size_t speck = (static_cast<size_t>(2) * SIZE + SIZE / 2) * SIZE + SIZE / 2;
 	cube.m_Rgba[speck * 4] = cube.m_Rgba[speck * 4 + 1] = cube.m_Rgba[speck * 4 + 2] = SPECK;
 	BakedIBL ibl;
-	BuildIBL(
+	BuildIBL
+	(
 		cube,
 		{ .m_SpecularSize = 16,
 		  .m_SpecularMipCount = 3,
@@ -361,14 +405,18 @@ TEST_CASE("ABrightTexelDoesNotMakeSingleSamplesFlashInARoughMip")
 		  .m_BrdfLutSampleCount = 8 },
 		ibl
 	);
+
 	const u32 mip = 2; // roughness 1: a lobe that covers the hemisphere
 	const f32* texels = ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip);
-	const size_t count = static_cast<size_t>(CUBE_FACE_COUNT) * SpecularMipSize(ibl, mip) * SpecularMipSize(ibl, mip);
+	const size_t count = static_cast<size_t>(CUBE_FACE_COUNT) * SpecularMipSize(ibl, mip) *
+		SpecularMipSize(ibl, mip);
+
 	f32 largest = 0.0f;
 	for (size_t i = 0; i < count; ++i)
 	{
 		largest = std::fmax(largest, texels[i * 4]);
 	}
+
 	// The speck's energy spread over the lobe is far below its own value; one sample hitting it unfiltered would give 1000 / 64.
 	CHECK(largest < SPECK / 64.0f);
 	CHECK(largest > BACKGROUND); // but it is there: the mip is not just the background
@@ -377,7 +425,12 @@ TEST_CASE("ABrightTexelDoesNotMakeSingleSamplesFlashInARoughMip")
 TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 {
 	std::string path;
-	REQUIRE_MESSAGE(FindStudioEnvironment(path), "no studio environment file from the current directory up");
+	REQUIRE_MESSAGE
+	(
+		FindStudioEnvironment(path),
+		"no studio environment file from the current directory up"
+	);
+
 	constexpr u32 SIZE = 64;
 	EnvironmentCube cube;
 	REQUIRE(LoadEnvironmentCube(path.c_str(), 0.0f, SIZE, cube));
@@ -396,6 +449,7 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 			sum += value;
 		}
 	}
+
 	CHECK(areAllFinite);
 	// A studio HDRI: soft boxes far above 1 (the light a bloom pass picks up) over a dim room.
 	CHECK(brightest > 5.0f);
@@ -407,11 +461,14 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 	BakedIBL ibl;
 	BuildIBL(cube, MakeSmallIBLDesc(), ibl);
 	f32 irradiance = 0.0f;
-	for (const core::Vec3 normal :
-		 { core::Vec3{ 0, 1, 0 }, core::Vec3{ 0, -1, 0 }, core::Vec3{ 1, 0, 0 }, core::Vec3{ -1, 0, 0 } })
+	for (const core::Vec3 normal : { core::Vec3{ 0, 1, 0 },
+									 core::Vec3{ 0, -1, 0 },
+									 core::Vec3{ 1, 0, 0 },
+									 core::Vec3{ -1, 0, 0 } })
 	{
 		irradiance = std::fmax(irradiance, EvaluateSh(ibl, normal, 1));
 	}
+
 	CHECK(irradiance > 0.05f);
 	CHECK(ibl.m_PrefilteredSpecular[0] >= 0.0f);
 
@@ -422,7 +479,11 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 	CHECK(turned.m_Rgba != cube.m_Rgba);
 	BakedIBL turnedIBL;
 	BuildIBL(turned, MakeSmallIBLDesc(), turnedIBL);
-	CHECK(std::fabs(turnedIBL.m_ShIrradiance[0][1] - ibl.m_ShIrradiance[0][1]) < ibl.m_ShIrradiance[0][1] * 0.05f);
+	CHECK
+	(
+		std::fabs(turnedIBL.m_ShIrradiance[0][1] - ibl.m_ShIrradiance[0][1]) <
+		ibl.m_ShIrradiance[0][1] * 0.05f
+	);
 }
 
 TEST_CASE("AnEnvironmentFileThatIsNotThereOrNotAnImageIsRefused")

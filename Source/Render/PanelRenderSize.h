@@ -2,6 +2,7 @@
 // The size of a render target that follows a UI panel: clamped to a sane range, aligned, and changed only when the panel
 // has moved far enough (hysteresis) and then stayed there (settle frames), so a splitter drag does not recreate targets
 // every frame. Host-free: no SDL, no ImGui, no device. The caller compares the tracked size with its target's and resizes.
+
 #pragma once
 
 #include <algorithm>
@@ -11,7 +12,8 @@
 namespace render
 {
 	constexpr u32 PANEL_RENDER_MIN_SIZE = 64; // pixels per side
-	constexpr u32 PANEL_RENDER_MAX_SIZE = 2048; // pixels per side: caps the memory and fill cost of a large panel
+	// pixels per side: caps the memory and fill cost of a large panel
+	constexpr u32 PANEL_RENDER_MAX_SIZE = 2048;
 	constexpr u32 PANEL_RENDER_ALIGNMENT = 8; // sides are rounded to the nearest multiple of this
 	// A change smaller than this on both sides is ignored.
 	constexpr u32 PANEL_RENDER_HYSTERESIS_PIXELS = 32;
@@ -35,7 +37,9 @@ namespace render
 	inline u32 FitPanelRenderSide(const PanelRenderSizeTracker& tracker, u32 requested)
 	{
 		const u32 clamped = std::clamp(requested, tracker.m_MinSize, tracker.m_MaxSize);
-		const u32 aligned = (clamped + PANEL_RENDER_ALIGNMENT / 2) / PANEL_RENDER_ALIGNMENT * PANEL_RENDER_ALIGNMENT;
+		const u32 aligned = (clamped + PANEL_RENDER_ALIGNMENT / 2) / PANEL_RENDER_ALIGNMENT *
+			PANEL_RENDER_ALIGNMENT;
+
 		return std::clamp(aligned, tracker.m_MinSize, tracker.m_MaxSize);
 	}
 
@@ -64,24 +68,33 @@ namespace render
 			{
 				return false;
 			}
+
 			tracker.m_CurrentWidth = defaultWidth;
 			tracker.m_CurrentHeight = defaultHeight;
+
 			return true;
 		}
+
 		const u32 width = FitPanelRenderSide(tracker, requestedWidth);
 		const u32 height = FitPanelRenderSide(tracker, requestedHeight);
 		if (!isUninitialized)
 		{
-			const u32 widthChange = std::max(width, tracker.m_CurrentWidth) - std::min(width, tracker.m_CurrentWidth);
-			const u32 heightChange =
-				std::max(height, tracker.m_CurrentHeight) - std::min(height, tracker.m_CurrentHeight);
+			const u32 widthChange =
+				std::max(width, tracker.m_CurrentWidth) - std::min(width, tracker.m_CurrentWidth);
+
+			const u32 heightChange = std::max(height, tracker.m_CurrentHeight) -
+				std::min(height, tracker.m_CurrentHeight);
+
 			const bool isUnchanged = widthChange == 0 && heightChange == 0;
 			if (isUnchanged ||
-				(widthChange < tracker.m_HysteresisPixels && heightChange < tracker.m_HysteresisPixels))
+				(widthChange < tracker.m_HysteresisPixels &&
+				 heightChange < tracker.m_HysteresisPixels))
 			{
 				ClearPendingPanelRenderSize(tracker);
+
 				return false;
 			}
+
 			if (width == tracker.m_PendingWidth && height == tracker.m_PendingHeight)
 			{
 				++tracker.m_StableFrames;
@@ -92,14 +105,17 @@ namespace render
 				tracker.m_PendingHeight = height;
 				tracker.m_StableFrames = 1;
 			}
+
 			if (tracker.m_StableFrames < tracker.m_SettleFrames)
 			{
 				return false;
 			}
 		}
+
 		tracker.m_CurrentWidth = width;
 		tracker.m_CurrentHeight = height;
 		ClearPendingPanelRenderSize(tracker);
+
 		return true;
 	}
 } // namespace render

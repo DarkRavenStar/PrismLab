@@ -16,6 +16,7 @@
 // rectangle they span and their smallest depth. The sphere is hidden when that smallest depth lies behind the farthest depth
 // stored for every pixel of the rectangle, plus a small bias. Anything the projection cannot bound (a corner at or behind the
 // camera plane) counts as visible.
+
 #pragma once
 
 #include <vector>
@@ -31,9 +32,11 @@ namespace jobs
 
 namespace render
 {
-	constexpr u32 HIZ_MAX_LEVELS = 12; // levels the shaders bind (one texture each); 12 reach 1x1 for sizes up to 8192
+	// levels the shaders bind (one texture each); 12 reach 1x1 for sizes up to 8192
+	constexpr u32 HIZ_MAX_LEVELS = 12;
 	constexpr u32 HIZ_BASE_SHIFT = 1; // level 0 texel = 2 x 2 depth pixels
-	constexpr f32 HIZ_DEPTH_BIAS = 1e-5f; // slack against depth rounding: hidden only when behind by more than this
+	// slack against depth rounding: hidden only when behind by more than this
+	constexpr f32 HIZ_DEPTH_BIAS = 1e-5f;
 	// Maximum pyramid texels read per axis for one sphere.
 	// When "Most pyramid levels" cuts the pyramid short, a sphere needing more samples counts as visible.
 	// This bounds work per thread without culling wrongly.
@@ -68,13 +71,15 @@ namespace render
 
 	// Texels per side of `level` for a depth buffer `fullSize` pixels wide (or high).
 	u32 HizLevelExtent(u32 fullSize, u32 level);
+
 	// Levels needed to reach a 1x1 level for a depth buffer of this size, at most `maxLevels` (and HIZ_MAX_LEVELS).
 	u32 HizLevelCount(u32 width, u32 height, u32 maxLevels = HIZ_MAX_LEVELS);
 
 	// A sphere as the depth buffer sees it.
 	struct SphereScreenBounds
 	{
-		bool m_IsValid = false; // false: a corner is at or behind the camera plane, the sphere cannot be tested
+		// false: a corner is at or behind the camera plane, the sphere cannot be tested
+		bool m_IsValid = false;
 		i32 m_MinX = 0; // pixel rectangle, inclusive, clamped to the depth buffer
 		i32 m_MinY = 0;
 		i32 m_MaxX = 0;
@@ -82,7 +87,8 @@ namespace render
 		f32 m_NearestDepth = 0.0f; // smallest depth of the box corners, never below 0
 	};
 
-	SphereScreenBounds ProjectSphere(
+	SphereScreenBounds ProjectSphere
+	(
 		const core::Mat4& viewProjection,
 		const core::Sphere& sphere,
 		u32 width,
@@ -103,9 +109,18 @@ namespace render
 	};
 
 	// Every level is a parallel loop over its rows on `jobs` (the app's job system; null = on the calling thread).
-	void BuildHizPyramid(const f32* depth, u32 width, u32 height, HizPyramid& pyramid, jobs::JobSystem* jobs = nullptr);
+	void BuildHizPyramid
+	(
+		const f32* depth,
+		u32 width,
+		u32 height,
+		HizPyramid& pyramid,
+		jobs::JobSystem* jobs = nullptr
+	);
+
 	// The farthest depth over the pyramid texels that cover `bounds` at `level`.
 	f32 HizFarthestDepth(const HizPyramid& pyramid, const SphereScreenBounds& bounds, u32 level);
+
 	bool IsSphereOccluded
 	(
 		const HizPyramid& pyramid,

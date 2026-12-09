@@ -7,6 +7,7 @@
 //        declarations, emit <stem>.meta.cpp, write only when the bytes changed. One serial step writes the registry.
 // CALLED BY: Main.cpp (command line), Tests/TestMain.cpp (golden, malformed, fuzz), Bench/Bench.cpp.
 // EXTENDING: a new tag is a new branch in ParseHeader (ParseHeader.cpp) and a new emitter case (Emit.cpp).
+
 #pragma once
 
 #include <cstdint>
@@ -19,7 +20,8 @@
 namespace metagen
 {
 	// Bump when the generated output changes for the same input: it is part of every cache key.
-	constexpr std::string_view TOOL_VERSION = "metagen 1.8.0"; // 1.8.0: table-only generated reflection
+	// 1.8.0: table-only generated reflection
+	constexpr std::string_view TOOL_VERSION = "metagen 1.8.0";
 	// 1.7.0: typed record tables (@schema, TypedRecords.cpp)
 	// 1.6.0: --hlsl-header (every .Hlsl struct as one shader include), .HlslStructured, the cache keeps HlslSource
 	// 1.3.0: reflect::TypeKind -> TypeCode, ContainerKind -> ContainerType, ValueKind -> MetaValueType
@@ -105,7 +107,8 @@ namespace metagen
 	{
 		MetaValueType m_Type = MetaValueType::WORD;
 		std::string m_Key; // "" for positional list items
-		std::string m_Text; // WORD and STRING; for `name: type = default` items: m_Key=name, m_Text=type, m_Default
+		// WORD and STRING; for `name: type = default` items: m_Key=name, m_Text=type, m_Default
+		std::string m_Text;
 		std::string m_Default;
 		std::vector<TableValue> m_Items; // LIST and OBJECT
 	};
@@ -142,8 +145,11 @@ namespace metagen
 	FileModel ParseTable(std::string_view text);
 
 	// Typed record tables (TypedRecords.cpp): `@schema <kind> { ... }` makes the records of that kind rows of a C++ struct.
-	void ValidateRecordSchemas(FileModel& model); // raises a diagnostic per record that does not fit its schema
-	bool IsTypedRecord(const FileModel& model, const RecordDeclaration& record); // schemas and records with a schema
+	// raises a diagnostic per record that does not fit its schema
+	void ValidateRecordSchemas(FileModel& model);
+
+	// schemas and records with a schema
+	bool IsTypedRecord(const FileModel& model, const RecordDeclaration& record);
 
 	struct TypedTableRegistration
 	{
@@ -159,7 +165,12 @@ namespace metagen
 		std::string m_Tables; // list arrays and row arrays, for the anonymous namespace
 		std::vector<TypedTableRegistration> m_Registrations;
 	};
-	TypedRecordEmit EmitTypedRecords(const FileModel& model, const std::string& stem, const std::string& sourcePath);
+	TypedRecordEmit EmitTypedRecords
+	(
+		const FileModel& model,
+		const std::string& stem,
+		const std::string& sourcePath
+	);
 
 	struct EmitOptions
 	{
@@ -194,6 +205,7 @@ namespace metagen
 		{
 			hash = (hash ^ static_cast<uint8_t>(c)) * 0x00000100000001b3ull;
 		}
+
 		return hash;
 	}
 
@@ -206,9 +218,11 @@ namespace metagen
 		std::vector<std::string> m_Inputs; // headers (.h/.hpp/...) and .meta files
 		std::string m_OutputDirectory;
 		std::string m_Target = "Metagen";
-		std::string m_IncludeRoot; // inputs under this folder are included relative to it; others by absolute path
+		// inputs under this folder are included relative to it; others by absolute path
+		std::string m_IncludeRoot;
 		std::string m_Depfile; // written when set: "<stamp>: inputs..."
-		std::string m_Stamp; // touched on every successful run (CMake OUTPUT; the .meta.cpp files are BYPRODUCTS)
+		// touched on every successful run (CMake OUTPUT; the .meta.cpp files are BYPRODUCTS)
+		std::string m_Stamp;
 		unsigned m_JobCount = 0; // 0 = hardware threads
 		bool m_UseCache = true;
 		bool m_IsCheckOnly = false; // write nothing; exit code 1 when an output would change

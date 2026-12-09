@@ -16,6 +16,7 @@ namespace
 		desc.m_NodeCapacity = 8;
 		graph::Graph g = graph::CreateGraph(desc);
 		undo::SetStepLimit(g.m_History, stepLimit);
+
 		return g;
 	}
 
@@ -23,6 +24,7 @@ namespace
 	{
 		NodeHandle node;
 		REQUIRE(graph::AddNode(g, graph::NodeDesc{}, &node) == Error::NONE);
+
 		return node;
 	}
 } // namespace
@@ -48,11 +50,13 @@ TEST_CASE("PruningWaitsForSomeStepsPastTheLimit")
 		{
 			CHECK(undo::StepCount(g.m_History) - 1 == MOST_STEPS); // past the limit, not pruned yet
 		}
+
 		if (edit == MOST_STEPS + 1)
 		{
 			CHECK(undo::StepCount(g.m_History) - 1 == LIMIT); // pruned down to the limit
 		}
 	}
+
 	graph::DestroyGraph(g);
 }
 
@@ -60,18 +64,22 @@ TEST_CASE("GraphHistoryIsPrunedPastItsByteLimit")
 {
 	constexpr u32 EDITS_BELOW_THE_LIMIT = 8;
 	constexpr u32 EDIT_COUNT = 40;
-	graph::Graph g = MakeLimitedGraph(undo::DEFAULT_STEP_LIMIT); // far more steps than this test makes
+	// far more steps than this test makes
+	graph::Graph g = MakeLimitedGraph(undo::DEFAULT_STEP_LIMIT);
+
 	const NodeHandle node = Add(g); // edit 1
 	for (u32 edit = 2; edit <= EDITS_BELOW_THE_LIMIT; ++edit)
 	{
 		REQUIRE(graph::SetNodeParameter(g, node, static_cast<f32>(edit)) == Error::NONE);
 	}
+
 	undo::SetByteLimit(g.m_History, undo::HistoryBytes(g.m_History));
 	for (u32 edit = EDITS_BELOW_THE_LIMIT + 1; edit <= EDIT_COUNT; ++edit)
 	{
 		REQUIRE(graph::SetNodeParameter(g, node, static_cast<f32>(edit)) == Error::NONE);
 		CHECK(undo::HistoryBytes(g.m_History) <= g.m_History.m_ByteLimit);
 	}
+
 	CHECK(undo::StepCount(g.m_History) - 1 < EDIT_COUNT);
 	CHECK(graph::Undo(g) == Error::NONE);
 	graph::DestroyGraph(g);
@@ -111,7 +119,9 @@ TEST_CASE("PruningABranchKeepsTheRowTheCurrentBranchRemoved")
 	REQUIRE(graph::Undo(g) == Error::NONE);
 	REQUIRE(graph::SetNodeParameter(g, kept, 1.0f) == Error::NONE); // second branch
 	undo::SetStepLimit(g.m_History, 1);
-	REQUIRE(graph::RemoveNode(g, node) == Error::NONE); // drops the first branch, keeps this removal
+	// drops the first branch, keeps this removal
+	REQUIRE(graph::RemoveNode(g, node) == Error::NONE);
+
 	REQUIRE(graph::Undo(g) == Error::NONE);
 	CHECK(graph::IsValid(g, node));
 	graph::DestroyGraph(g);

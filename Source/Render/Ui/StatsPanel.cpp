@@ -22,7 +22,9 @@ namespace render
 		{
 			return false;
 		}
+
 		ui::BuildInspectorRows(*rows.m_Type, rows.m_Rows);
+
 		return true;
 	}
 
@@ -32,38 +34,58 @@ namespace render
 		void DrawStatsText(const FrameStats& stats)
 		{
 			ImGui::SeparatorText("Scene");
-			ImGui::Text("Instances: %u total, %u visible", stats.m_InstancesTotal, stats.m_InstancesVisible);
+			ImGui::Text
+			(
+				"Instances: %u total, %u visible",
+				stats.m_InstancesTotal,
+				stats.m_InstancesVisible
+			);
+
 			if (stats.m_InstancesOccluded != 0)
 			{
-				ImGui::Text(
+				ImGui::Text
+				(
 					"Occluded (Hi-Z): %u inside the frustum, hidden by this frame's depth",
 					stats.m_InstancesOccluded
 				);
 			}
-			ImGui::Text(
+
+			ImGui::Text
+			(
 				"Draw calls: %u (%u mesh changes, %u pipeline changes)",
 				stats.m_DrawCalls,
 				stats.m_MeshChanges,
 				stats.m_PipelineChanges
 			);
+
 			ImGui::Text("Draw stream: %u words", stats.m_StreamWords);
-			ImGui::Text(
+			ImGui::Text
+			(
 				"Passes: %u render + %u compute (frame graph), attachment traffic %.1f KiB",
 				stats.m_RenderPasses,
 				stats.m_ComputePasses,
 				static_cast<double>(stats.m_AttachmentBytes) / 1024.0
 			);
-			ImGui::Text("Triangles: %llu", static_cast<unsigned long long>(stats.m_TrianglesSubmitted));
+
+			ImGui::Text
+			(
+				"Triangles: %llu",
+				static_cast<unsigned long long>(stats.m_TrianglesSubmitted)
+			);
+
 			ImGui::SeparatorText("CPU");
-			ImGui::Text(
+			ImGui::Text
+			(
 				"Cull %.3f ms | keys + sort %.3f ms | stream %.3f ms",
 				stats.m_CullMs,
 				stats.m_SortMs,
 				stats.m_StreamMs
 			);
+
 			ImGui::Text("Total %.3f ms", stats.m_CpuMs);
 			ImGui::SeparatorText("Upload");
-			ImGui::Text(
+			ImGui::Text
+			(
 				"%u dirty rows, %.1f KiB this frame, %.3f ms",
 				stats.m_DirtyRowsUploaded,
 				static_cast<double>(stats.m_BytesUploaded) / 1024.0,
@@ -83,15 +105,17 @@ namespace render
 		{
 			ImGui::Text("GPU backend: %s", caps->m_Driver);
 		}
+
 		if (rows != nullptr && rows->m_Type != nullptr)
 		{
-			std::vector<ui::FieldEdit> edits;  // the stats rows are read-only, so this stays empty
+			std::vector<ui::FieldEdit> edits; // the stats rows are read-only, so this stays empty
 			ui::DrawInspector(rows->m_Rows, &stats, rows->m_Type->m_Id, edits);
 		}
 		else
 		{
 			DrawStatsText(stats);
 		}
+
 		if (stats.m_FrameDataSlotCount != 0)
 		{
 			ImGui::SeparatorText("Vulkan frame data");
@@ -106,13 +130,16 @@ namespace render
 					stats.m_FrameDataRollovers[slot]
 				);
 			}
-			ImGui::Text(
+
+			ImGui::Text
+			(
 				"Lifetime peaks: %u bytes used, %u bytes capacity, %u rollovers",
 				stats.m_FrameDataLifetimePeakBytes,
 				stats.m_FrameDataLifetimePeakCapacityBytes,
 				stats.m_FrameDataLifetimePeakRollovers
 			);
 		}
+
 		if (history != nullptr)
 		{
 			ImGui::PlotLines
@@ -142,6 +169,7 @@ namespace render
 		{
 			DrawStatsContents(stats, caps, history, rows);
 		}
+
 		ImGui::End();
 	}
-}  // namespace render
+} // namespace render

@@ -4,6 +4,7 @@
 // template over the pool's item type T, so no .cpp is needed.
 // The state changes themselves are core::SlotTable functions (RetireSlot, ReviveSlot, ReleaseSlot).
 // Used by Graph.cpp.
+
 #pragma once
 
 #include <cstring>
@@ -30,7 +31,10 @@ namespace graph
 
 	// Allocates, growing by doubling when full. Null handle only when out of memory.
 	template <typename T>
-	[[nodiscard]] core::Handle<T> AllocateHandleWithGrowth(core::HandlePool<T>& pool, const T& value = T{})
+	[[nodiscard]] core::Handle<T> AllocateHandleWithGrowth(
+		core::HandlePool<T>& pool,
+		const T& value = T{}
+	)
 	{
 		if (pool.m_Slots.m_FreeHead == core::SLOT_INDEX_NONE)
 		{
@@ -41,6 +45,7 @@ namespace graph
 				return core::Handle<T>{};
 			}
 		}
+
 		return core::AllocateHandle(pool, value);
 	}
 
@@ -55,14 +60,21 @@ namespace graph
 		{
 			++freeCount;
 		}
+
 		if (freeCount >= count)
 		{
 			return true;
 		}
+
 		const u32 capacity = pool.m_Slots.m_Capacity;
 		const u32 doubledCapacity = capacity < 16 ? 16 : capacity * 2;
 		const u32 neededCapacity = capacity + (count - freeCount);
-		return GrowHandlePool(pool, doubledCapacity > neededCapacity ? doubledCapacity : neededCapacity);
+
+		return GrowHandlePool
+		(
+			pool,
+			doubledCapacity > neededCapacity ? doubledCapacity : neededCapacity
+		);
 	}
 
 	// In use -> retired: handles read as stale, the slot is kept. False for a stale handle.
@@ -81,8 +93,11 @@ namespace graph
 		{
 			return false;
 		}
+
 		const core::SlotRow& row = pool.m_Slots.m_Rows[handle.m_Index];
-		return row.m_NextFreeOrState == core::SLOT_STATE_RETIRED && row.m_Generation == handle.m_Generation;
+
+		return row.m_NextFreeOrState == core::SLOT_STATE_RETIRED &&
+			row.m_Generation == handle.m_Generation;
 	}
 
 	// Retired -> in use, same handle. False for a slot that is not retired; the generation check catches a handle from an

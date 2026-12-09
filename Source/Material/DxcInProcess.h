@@ -9,6 +9,7 @@
 //   objects are not thread-safe and are meant to be used on the thread that created them
 //   (https://github.com/microsoft/DirectXShaderCompiler/wiki/Using-dxc.exe-and-dxcompiler.dll). No thread is created here.
 // CANCELLATION: a running compile cannot be interrupted; the caller checks its flag before and after.
+
 #pragma once
 
 #include <string>
@@ -27,7 +28,13 @@ namespace material
 	// Loads dxcompiler(.dll) from the folder of `dxcPath` (the dxc executable). `dxilFolder` (may be empty) is the folder of the
 	// signing dxil.dll: it is loaded first by full path, so dxcompiler finds it by name without any change to PATH.
 	// Null with `error` set when dxcompiler cannot be loaded.
-	DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error);
+	DxcLibrary* DxcLibraryLoad
+	(
+		const std::string& dxcPath,
+		const std::string& dxilFolder,
+		std::string* error
+	);
+
 	void DxcLibraryUnload(DxcLibrary* library);
 
 	struct DxcCompileOutput

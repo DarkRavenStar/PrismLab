@@ -17,6 +17,7 @@
 // Who calls it: the application owns one (editor main) and passes it down; the render systems (RenderSystems.h), the
 // material and asset systems and the graph evaluation take it through their context structs. The list is kept true by
 // the item-count tests of each system; `git grep "jobs::"` shows the callers.
+
 #pragma once
 
 #include <atomic>
@@ -65,11 +66,15 @@ namespace jobs
 		// How many of the pending jobs are background jobs (SubmitBackground): while it is not 0, a Wait on this counter
 		// may run jobs of the background lane. Beside m_PendingCount on purpose: it fills the padding before the pointer, so the record stays 16 bytes.
 		std::atomic<i32> m_BackgroundPendingCount{ 0 };
+		// JobSystem.cpp's SuspendedFiber record, set while the flag is in
 		std::atomic<void*> m_SuspendedWaiter{
 			nullptr,
-		}; // JobSystem.cpp's SuspendedFiber record, set while the flag is in
+		};
 	};
-	static_assert(sizeof(void*) != 8 || sizeof(Counter) == 16, "a counter stays two words: many are made per frame");
+	static_assert(
+		sizeof(void*) != 8 || sizeof(Counter) == 16,
+		"a counter stays two words: many are made per frame"
+	);
 	// Far above any real job count, so the flag never mixes with the count of jobs.
 	constexpr i32 COUNTER_WAITER_BIT = 1 << 30;
 	// JobWaitType::SUSPEND_FIBER only: set beside COUNTER_WAITER_BIT while one job resumes the parked waiter. Jobs added
@@ -110,7 +115,8 @@ namespace jobs
 	enum class JobWakeType : u8
 	{
 #if JOBS_ENABLE_VARIANTS
-		CONDITION_VARIABLE = 0, // mutex + condition variable with a 2 ms timeout as a backstop (the original design)
+		CONDITION_VARIABLE =
+			0, // mutex + condition variable with a 2 ms timeout as a backstop (the original design)
 #endif
 		WAIT_ON_ADDRESS =
 			1, // std::atomic wait / notify on a wake epoch (WaitOnAddress on Windows, futex on Linux), no mutex
@@ -120,7 +126,8 @@ namespace jobs
 	enum class ParallelForType : u8
 	{
 #if JOBS_ENABLE_VARIANTS
-		ONE_JOB_PER_CHUNK = 0, // the caller submits one job per chunk, then waits (the original design)
+		ONE_JOB_PER_CHUNK =
+			0, // the caller submits one job per chunk, then waits (the original design)
 #endif
 		LAZY_BINARY_SPLITTING =
 			1, // lazy binary splitting: a range gives away its upper half whenever its thread's queue is empty
@@ -185,7 +192,8 @@ namespace jobs
 		JobWakeType m_WakeType = JobWakeType::WAIT_ON_ADDRESS;
 		ParallelForType m_ParallelForType = ParallelForType::LAZY_BINARY_SPLITTING;
 		JobWaitType m_WaitType = JobWaitType::HELP;
-		u32 m_BlockingThreadCount = DEFAULT_BLOCKING_THREAD_COUNT; // 0 = SubmitBlocking runs the job on the caller
+		// 0 = SubmitBlocking runs the job on the caller
+		u32 m_BlockingThreadCount = DEFAULT_BLOCKING_THREAD_COUNT;
 		// 0 = SubmitBackground runs the job on the caller
 		u32 m_BackgroundQueueCapacity = DEFAULT_BACKGROUND_QUEUE_CAPACITY;
 	};
@@ -193,16 +201,22 @@ namespace jobs
 	// The process-wide default policy, read when a JobSystemDesc is made. Set it before creating job systems and from one
 	// thread: it is a plain record, not an atomic. The first read applies PRISMLAB_JOB_POLICY when that variable is set.
 	const JobPolicy& DefaultJobPolicy();
+
 	void SetDefaultJobPolicy(const JobPolicy& policy);
+
 	// Parses "key=value,key=value" over `base`. Keys: queue, wake, pfor, wait, blocking, background. A method value is the
 	// lower-case name the Name functions below return; blocking and background are plain numbers. Returns false and leaves
 	// `policy` unchanged when a key or value is unknown, empty, above MAXIMUM_BLOCKING_THREAD_COUNT or MAXIMUM_LANE_QUEUE_CAPACITY,
 	// or not available in this build.
 	bool ParseJobPolicy(const char* text, const JobPolicy& base, JobPolicy& policy);
+
 	// Short lower-case names (the ones ParseJobPolicy reads and test names use); "unknown" for a value this build lacks.
 	const char* JobQueueTypeName(JobQueueType type);
+
 	const char* JobWakeTypeName(JobWakeType type);
+
 	const char* ParallelForTypeName(ParallelForType type);
+
 	const char* JobWaitTypeName(JobWaitType type);
 	// Writes "queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024" (the inverse of ParseJobPolicy) into
 	// `buffer` (at most `capacity` bytes, always terminated when capacity is above 0) and returns buffer. A plain char buffer
@@ -281,7 +295,8 @@ namespace jobs
 		// the system loops on its own instead of using the job system.
 		u64 m_ParallelForCallCount = 0;
 		u64 m_ParallelForItemCount = 0;
-		u64 m_BlockingExecutedCount = 0; // SubmitBlocking jobs run by the blocking threads (also in m_ExecutedCount)
+		// SubmitBlocking jobs run by the blocking threads (also in m_ExecutedCount)
+		u64 m_BlockingExecutedCount = 0;
 		u64 m_BackgroundExecutedCount = 0; // SubmitBackground jobs (also in m_ExecutedCount)
 	};
 
@@ -319,13 +334,18 @@ namespace jobs
 	struct JobSystem
 	{
 		JobSystem() = default;
+
 		// CreateJobSystem(*this, desc): the constructing thread is thread index 0 ("main"); workers are 1..N.
 		explicit JobSystem(const JobSystemDesc& desc);
+
 		// JobSystem(8): 8 workers with the other JobSystemDesc defaults.
 		explicit JobSystem(u32 workerThreadCount);
+
 		// DestroyJobSystem(*this).
 		~JobSystem();
+
 		JobSystem(const JobSystem&) = delete;
+
 		JobSystem& operator=(const JobSystem&) = delete;
 
 #if defined(_WIN32)
@@ -337,11 +357,13 @@ namespace jobs
 		u32 m_WorkerThreadCount = 0;
 		// m_Queues and m_ThreadStats hold m_QueueCount + 1 rows each: the main thread, every worker, and one extra queue that
 		// only CHASE_LEV_DEQUE mode uses (for threads that are neither the creator nor a worker).
-		JobQueue* m_Queues = nullptr; // [0] = main, [i] = worker i; allocated aligned, see JobSystem.cpp
+		// [0] = main, [i] = worker i; allocated aligned, see JobSystem.cpp
+		JobQueue* m_Queues = nullptr;
 		JobThreadStats* m_ThreadStats = nullptr;
 		SharedRingBuffer* m_SharedRing = nullptr; // SHARED_RING_BUFFER mode only
 		u32 m_QueueCount = 0; // main thread + workers; 0 = not created (or destroyed)
-		u32 m_ScannedQueueCount = 0; // queues a thief or an idle check scans: m_QueueCount, + 1 in CHASE_LEV_DEQUE mode
+		// queues a thief or an idle check scans: m_QueueCount, + 1 in CHASE_LEV_DEQUE mode
+		u32 m_ScannedQueueCount = 0;
 		u32 m_StealSeed = 1;
 		// Copied from JobSystemDesc by CreateJobSystem; the defaults here are the desc's, so the two never disagree.
 		JobQueueType m_QueueType = JobQueueType::CHASE_LEV_DEQUE;
@@ -350,19 +372,32 @@ namespace jobs
 		JobWaitType m_WaitType = JobWaitType::HELP;
 		u32 m_FiberStackSize = DEFAULT_FIBER_STACK_SIZE;
 		u32 m_FibersPerThread = DEFAULT_FIBERS_PER_THREAD;
-		FiberThread* m_FiberThreads = nullptr; // SUSPEND_FIBER with workers only: one per queue (creator + workers)
-		u64 m_SystemId = 0; // unique per JobSystem ever made: the thread-local slot names its system by this
+		// SUSPEND_FIBER with workers only: one per queue (creator + workers)
+		FiberThread* m_FiberThreads = nullptr;
+		// unique per JobSystem ever made: the thread-local slot names its system by this
+		u64 m_SystemId = 0;
 		std::thread::id m_CreatorThreadId; // owns Chase-Lev deque 0
-		std::atomic<bool> m_ShouldQuit{ false }; // set by DestroyJobSystem; workers leave their loop when they see it
+		// set by DestroyJobSystem; workers leave their loop when they see it
+		std::atomic<bool> m_ShouldQuit{
+			false,
+		};
 		std::atomic<u32> m_SleeperCount{ 0 }; // workers asleep or about to sleep; a submit reads it
-		std::atomic<bool> m_IsWakePending{ false }; // a sleeper was notified and has not started looking for work yet
-		std::atomic<u32> m_WakeCounter{ 0 }; // WAIT_ON_ADDRESS: bumped by every wake; sleepers wait for it to change
+		// a sleeper was notified and has not started looking for work yet
+		std::atomic<bool> m_IsWakePending{
+			false,
+		};
+		// WAIT_ON_ADDRESS: bumped by every wake; sleepers wait for it to change
+		std::atomic<u32> m_WakeCounter{
+			0,
+		};
 		SleepState* m_SleepState = nullptr;
-		BlockingJobQueue* m_BlockingLane = nullptr; // null in inline mode and with 0 blocking threads
+		// null in inline mode and with 0 blocking threads
+		BlockingJobQueue* m_BlockingLane = nullptr;
 		std::thread* m_BlockingThreads = nullptr; // [m_BlockingThreadCount] blocking thread rows
 		u32 m_BlockingThreadCount = 0;
 		core::Allocator m_Allocator{}; // set by CreateJobSystem from the desc
-		BackgroundJobQueue* m_BackgroundLane = nullptr; // null in inline mode and with a capacity of 0
+		// null in inline mode and with a capacity of 0
+		BackgroundJobQueue* m_BackgroundLane = nullptr;
 		OverflowLane* m_OverflowLane = nullptr; // null in inline mode (which has no rings)
 		bool m_ShouldRecordJobZones = true;
 	};
@@ -370,6 +405,7 @@ namespace jobs
 	// Starts the system on the calling thread, which becomes thread 0 (it gets queue 0 but no std::thread: it is the caller
 	// itself). `system` must be empty (default-constructed, or destroyed).
 	void CreateJobSystem(JobSystem& system, const JobSystemDesc& desc);
+
 	// Joins the workers, then the blocking threads, and frees every row. Queued jobs are dropped: Wait() on your counters
 	// first. Dropped blocking jobs still count their counters down. A SubmitBlocking that runs during destruction asserts
 	// and runs the job on the caller. An empty system is left as it is.
@@ -378,10 +414,13 @@ namespace jobs
 	// The type-erased submit paths the templates below end in. `job` is copied.
 	// Inline mode: run now. Otherwise: count, push on the caller's own queue (ring full: the overflow list), wake a sleeper.
 	void SubmitJob(JobSystem& system, const Job& job);
+
 	// SubmitBlocking: count, queue for the blocking threads (full, inline mode or none: run now), wake one.
 	void SubmitBlockingJob(JobSystem& system, const Job& job);
+
 	// SubmitBackground: count, queue in the lane (see SubmitBackground for when it runs here instead), wake one.
 	void SubmitBackgroundJob(JobSystem& system, const Job& job);
+
 	// SubmitBackgroundJob that never runs the job on the caller: false (not run, counter untouched) where that would.
 	bool TrySubmitBackgroundJob(JobSystem& system, const Job& job);
 
@@ -395,13 +434,17 @@ namespace jobs
 			"job captures too much: capture a pointer to a struct instead"
 		);
 		static_assert(alignof(Function) <= alignof(void*), "job state is over-aligned");
-		static_assert(std::is_trivially_copyable_v<Function>, "job state is moved with memcpy between queues");
+		static_assert(
+			std::is_trivially_copyable_v<Function>,
+			"job state is moved with memcpy between queues"
+		);
 		job.m_Name = name;
 		job.m_Counter = counter;
 		job.m_RunFunction = [](void* payload)
 		{
 			(*static_cast<Function*>(payload))();
 		};
+
 		::new (static_cast<void*>(job.m_CapturedData)) Function(function);
 	}
 
@@ -411,6 +454,7 @@ namespace jobs
 	{
 		Job job;
 		FillJob(job, name, counter, function);
+
 		return job;
 	}
 
@@ -459,10 +503,16 @@ namespace jobs
 	}
 
 	template <typename Function>
-	bool TrySubmitBackground(JobSystem& system, const char* name, Counter* counter, Function function)
+	bool TrySubmitBackground(
+		JobSystem& system,
+		const char* name,
+		Counter* counter,
+		Function function
+	)
 	{
 		Job job;
 		FillJob(job, name, counter, function);
+
 		return TrySubmitBackgroundJob(system, job);
 	}
 
@@ -511,7 +561,13 @@ namespace jobs
 	// The pointer form is for modules whose context may carry no job system (tools, unit tests): they call it with that
 	// pointer and need no null check of their own.
 	template <typename Function>
-	void ParallelFor(JobSystem* system, const char* name, u32 count, u32 minimumItemsPerJob, Function&& function)
+	void ParallelFor(
+		JobSystem* system,
+		const char* name,
+		u32 count,
+		u32 minimumItemsPerJob,
+		Function&& function
+	)
 	{
 		ParallelForErased
 		(
@@ -528,7 +584,13 @@ namespace jobs
 	}
 
 	template <typename Function>
-	void ParallelFor(JobSystem& system, const char* name, u32 count, u32 minimumItemsPerJob, Function&& function)
+	void ParallelFor(
+		JobSystem& system,
+		const char* name,
+		u32 count,
+		u32 minimumItemsPerJob,
+		Function&& function
+	)
 	{
 		ParallelFor(&system, name, count, minimumItemsPerJob, static_cast<Function&&>(function));
 	}
@@ -571,6 +633,7 @@ namespace jobs
 	// IsolationScope's two halves: EnterIsolation makes this thread enter a region of `system` and returns the region it was
 	// in before; LeaveIsolation restores that region.
 	IsolationRegion EnterIsolation(JobSystem& system);
+
 	void LeaveIsolation(const IsolationRegion& previousRegion);
 
 	// A scope in which this thread's Wait runs only jobs submitted inside the scope. For a job that holds a lock and then
@@ -602,6 +665,7 @@ namespace jobs
 		}
 
 		IsolationScope(const IsolationScope&) = delete;
+
 		IsolationScope& operator=(const IsolationScope&) = delete;
 
 		IsolationRegion m_PreviousRegion;

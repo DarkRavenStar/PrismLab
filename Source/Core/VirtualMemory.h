@@ -9,6 +9,7 @@
 //   core::GuardedMapping stack;
 //   if (core::MapGuardedMemory(64 * 1024, 1, stack)) { ... core::UnmapGuardedMemory(stack); }  // 1 guard page below
 // Sizes and addresses are multiples of GetPageSize() (Allocator.h); the functions round sizes up.
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -17,11 +18,14 @@ namespace core
 {
 	// nullptr when the address space is not available.
 	[[nodiscard]] void* ReserveVirtualMemory(u64 size);
+
 	// Makes [memory, memory + size) readable and writable; false when the system is out of memory.
 	[[nodiscard]] bool CommitVirtualMemory(void* memory, u64 size);
+
 	// Returns the pages of [memory, memory + size) to the system; the range stays reserved (contents are lost). False
 	// when the system refuses, and the pages then count as still committed.
 	[[nodiscard]] bool DecommitVirtualMemory(void* memory, u64 size);
+
 	// Releases a whole reservation made by ReserveVirtualMemory with the same size. False when the system refuses
 	// (a wrong address or size); there is nothing to retry.
 	bool ReleaseVirtualMemory(void* memory, u64 size);
@@ -38,7 +42,13 @@ namespace core
 
 	// `usableSize` rounded up to whole pages above `guardPageCount` guard pages. On POSIX the usable pages are backed
 	// on first touch; on Windows they are committed at once. False (and an empty mapping) when the system refuses.
-	[[nodiscard]] bool MapGuardedMemory(u64 usableSize, u32 guardPageCount, GuardedMapping& mapping);
+	[[nodiscard]] bool MapGuardedMemory
+	(
+		u64 usableSize,
+		u32 guardPageCount,
+		GuardedMapping& mapping
+	);
+
 	// Releases the mapping and empties the struct; an empty one is ignored.
 	void UnmapGuardedMemory(GuardedMapping& mapping);
 } // namespace core

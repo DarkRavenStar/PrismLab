@@ -5,6 +5,7 @@
 // name (a user name with an accent) could be written (wide API) but never read back. One reader opens through the wide API
 // and checks `ferror`, which replaces the same fopen/fread loop that was hand-written in eight places.
 // Who calls it: document, MaterialX, scene and settings loading, the CLI, the shader cache, glTF and texture-cache readers.
+
 #pragma once
 
 #include <string>
@@ -30,5 +31,6 @@ namespace platform
 
 	// The same for callers that hold the content as std::vector or std::string (text files).
 	[[nodiscard]] PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes);
+
 	[[nodiscard]] PlatformStatus ReadWholeFile(const char* path, std::string& text);
 } // namespace platform

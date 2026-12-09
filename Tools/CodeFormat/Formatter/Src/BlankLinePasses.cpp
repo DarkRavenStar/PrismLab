@@ -27,7 +27,7 @@ namespace codeformat
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
 			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
-															  : NO_PUNCTUATION;
+															   : NO_PUNCTUATION;
 		}
 
 		std::string_view WordAt(const SourceText& source, const TokenTable& tokens, u32 i)
@@ -43,6 +43,7 @@ namespace codeformat
 			{
 				--offset;
 			}
+
 			return offset;
 		}
 
@@ -64,10 +65,12 @@ namespace codeformat
 		{
 			u32 first = statement;
 			while (first > 0 && IsComment(tokens.m_Types[first - 1]) &&
-				   tokens.m_EndLines[first - 1] + 1 == tokens.m_Lines[first] && StartsLine(tokens, first - 1))
+				   tokens.m_EndLines[first - 1] + 1 == tokens.m_Lines[first] &&
+				   StartsLine(tokens, first - 1))
 			{
 				--first;
 			}
+
 			return first;
 		}
 
@@ -79,7 +82,8 @@ namespace codeformat
 			EditTable& edits
 		)
 		{
-			edits.Add(
+			edits.Add
+			(
 				LineStartOffset(source, tokens.m_Offsets[first]),
 				0,
 				tokens.m_Lines[first],
@@ -101,12 +105,14 @@ namespace codeformat
 			{
 				return;
 			}
+
 			AddBlankLineBefore(source, tokens, first, edits);
 		}
 
 		u32 EndOfScope(const TokenRange& scope, const TokenTable& tokens)
 		{
-			return scope.last == INVALID_INDEX ? tokens.Count() : std::min(scope.last, tokens.Count());
+			return scope.last == INVALID_INDEX ? tokens.Count()
+											   : std::min(scope.last, tokens.Count());
 		}
 	} // namespace
 
@@ -115,33 +121,32 @@ namespace codeformat
 	// ---------------------------------------------------------------------------------------------------------------------
 
 	// `// Path/File.h` and its description, directly followed by `#pragma once`: a blank line goes between them.
-	void BlankAfterFileHeaderPass(
-		const SourceText& source,
-		const TokenTable& tokens,
-		const StructureQuery&,
-		TokenRange,
-		EditTable& edits,
-		const FormatOptions&
-	)
+	void
+	BlankAfterFileHeaderPass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange, EditTable& edits, const FormatOptions&)
 	{
 		if (tokens.Count() < 2 || !IsComment(tokens.m_Types[0]) || tokens.m_Lines[0] != 1)
 		{
 			return;
 		}
+
 		u32 last = 0;
 		while (last + 1 < tokens.Count() && IsComment(tokens.m_Types[last + 1]) &&
 			   tokens.m_Lines[last + 1] == tokens.m_EndLines[last] + 1)
 		{
 			++last;
 		}
+
 		const u32 next = last + 1;
 		if (next >= tokens.Count() || tokens.m_Types[next] != TokenType::PREPROCESSOR ||
 			tokens.m_Lines[next] != tokens.m_EndLines[last] + 1)
 		{
 			return;
 		}
+
 		// `#pragma once`, with any spacing around the words.
-		std::string_view directive = source.m_Text.substr(tokens.m_Offsets[next], tokens.m_Lengths[next]);
+		std::string_view directive =
+			source.m_Text.substr(tokens.m_Offsets[next], tokens.m_Lengths[next]);
+
 		const auto skipSpaces = [&]()
 		{
 			while (!directive.empty() && (directive.front() == ' ' || directive.front() == '\t'))
@@ -149,30 +154,37 @@ namespace codeformat
 				directive.remove_prefix(1);
 			}
 		};
+
 		const auto skipWord = [&](std::string_view word)
 		{
 			if (directive.substr(0, word.size()) != word)
 			{
 				return false;
 			}
+
 			directive.remove_prefix(word.size());
+
 			return true;
 		};
+
 		skipSpaces();
 		if (!skipWord("#"))
 		{
 			return;
 		}
+
 		skipSpaces();
 		if (!skipWord("pragma"))
 		{
 			return;
 		}
+
 		skipSpaces();
 		if (!skipWord("once"))
 		{
 			return;
 		}
+
 		AddBlankLineBefore(source, tokens, next, edits);
 	}
 
@@ -182,14 +194,8 @@ namespace codeformat
 
 	// `META_PROPERTY(...)` followed by its member, then the next `META_PROPERTY(...)` and its member: a blank line (above
 	// the comment lines that belong to the second pair) goes between two pairs. The first pair of a struct stays where it is.
-	void BlankBetweenMetaPropertiesPass(
-		const SourceText& source,
-		const TokenTable& tokens,
-		const StructureQuery&,
-		TokenRange scope,
-		EditTable& edits,
-		const FormatOptions&
-	)
+	void
+	BlankBetweenMetaPropertiesPass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
 	{
 		const u32 count = EndOfScope(scope, tokens);
 		for (u32 i = std::max(1u, scope.first); i < count; ++i)
@@ -199,16 +205,19 @@ namespace codeformat
 			{
 				continue;
 			}
+
 			// The pair before ends with `;` (comments in between belong to one of the two pairs).
 			u32 before = i;
 			while (before > 0 && IsComment(tokens.m_Types[before - 1]))
 			{
 				--before;
 			}
+
 			if (before == 0 || PunctuationAt(source, tokens, before - 1) != ';')
 			{
 				continue;
 			}
+
 			SeparateStatement(source, tokens, i, edits);
 		}
 	}
@@ -220,9 +229,11 @@ namespace codeformat
 	{
 		struct DeclarationLevel
 		{
-			bool m_IsScope = false; // a namespace, class or struct body (or the file): its statements are declarations
+			// a namespace, class or struct body (or the file): its statements are declarations
+			bool m_IsScope = false;
 			u32 m_StatementStart = 0; // first token of the statement being read
-			u32 m_PreviousDeclarationEnd = INVALID_INDEX; // the `;` of the statement before, when it declared a function
+			// the `;` of the statement before, when it declared a function
+			u32 m_PreviousDeclarationEnd = INVALID_INDEX;
 		};
 
 		bool IsConstantName(std::string_view word)
@@ -231,6 +242,7 @@ namespace codeformat
 			{
 				return false;
 			}
+
 			for (const char c : word)
 			{
 				if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
@@ -238,6 +250,7 @@ namespace codeformat
 					return false;
 				}
 			}
+
 			return true;
 		}
 
@@ -261,11 +274,14 @@ namespace codeformat
 					{
 						return false;
 					}
+
 					i = match;
 					continue;
 				}
+
 				const std::string_view word = WordAt(source, tokens, i);
-				if (word == "template" && i + 1 < open && PunctuationAt(source, tokens, i + 1) == '<')
+				if (word == "template" && i + 1 < open &&
+					PunctuationAt(source, tokens, i + 1) == '<')
 				{
 					u32 depth = 0;
 					for (++i; i < open; ++i)
@@ -277,14 +293,17 @@ namespace codeformat
 							break;
 						}
 					}
+
 					continue;
 				}
+
 				if (word == "namespace" || word == "class" || word == "struct" || word == "union" ||
 					word == "extern")
 				{
 					return true;
 				}
 			}
+
 			return false;
 		}
 
@@ -299,15 +318,18 @@ namespace codeformat
 		)
 		{
 			const std::string_view first = WordAt(source, tokens, head);
-			if (first == "using" || first == "typedef" || first == "static_assert" || first == "return" ||
-				first == "namespace")
+			if (first == "using" || first == "typedef" || first == "static_assert" ||
+				first == "return" || first == "namespace")
 			{
 				return false;
 			}
-			if (IsConstantName(first) && head + 1 < semicolon && PunctuationAt(source, tokens, head + 1) == '(')
+
+			if (IsConstantName(first) && head + 1 < semicolon &&
+				PunctuationAt(source, tokens, head + 1) == '(')
 			{
 				return false; // a macro call such as `PROFILE_ZONE(name);`
 			}
+
 			bool hasOperator = false;
 			u32 open = INVALID_INDEX;
 			for (u32 i = head; i < semicolon; ++i)
@@ -318,16 +340,19 @@ namespace codeformat
 				{
 					return false;
 				}
+
 				hasOperator = hasOperator || word == "operator";
 				if (c == '(')
 				{
 					open = i;
 					break;
 				}
+
 				if (c == '=' && !hasOperator)
 				{
 					return false; // an initializer: a variable
 				}
+
 				if (c == '[')
 				{
 					const u32 match = query.FindPartnerBracket(i);
@@ -335,23 +360,28 @@ namespace codeformat
 					{
 						return false;
 					}
+
 					i = match; // `[[nodiscard]]`
 					continue;
 				}
+
 				if (c == '{')
 				{
 					return false;
 				}
 			}
+
 			if (open == INVALID_INDEX || open == head)
 			{
 				return false;
 			}
+
 			const u32 close = query.FindPartnerBracket(open);
 			if (close == INVALID_INDEX || close >= semicolon)
 			{
 				return false;
 			}
+
 			// What may follow the parameter list.
 			for (u32 i = close + 1; i < semicolon; ++i)
 			{
@@ -364,21 +394,26 @@ namespace codeformat
 					{
 						return false;
 					}
+
 					i = match; // `noexcept(...)`
 					continue;
 				}
+
 				if (c == '-')
 				{
 					return true; // `-> type`: the rest is the return type
 				}
-				const bool isQualifier = word == "const" || word == "volatile" || word == "noexcept" ||
-					word == "override" || word == "final" || word == "default" || word == "delete";
+
+				const bool isQualifier = word == "const" || word == "volatile" ||
+					word == "noexcept" || word == "override" || word == "final" ||
+					word == "default" || word == "delete";
 				const bool isPure = c == '=' || c == '&' || tokens.m_Types[i] == TokenType::NUMBER;
 				if (!isQualifier && !isPure)
 				{
 					return false;
 				}
 			}
+
 			return true;
 		}
 	} // namespace
@@ -399,6 +434,7 @@ namespace codeformat
 		{
 			return;
 		}
+
 		std::vector<DeclarationLevel> levels;
 		levels.push_back({ true, 0, INVALID_INDEX });
 		for (u32 i = 0; i < tokens.Count(); ++i)
@@ -410,6 +446,7 @@ namespace codeformat
 				level.m_PreviousDeclarationEnd = INVALID_INDEX;
 				continue;
 			}
+
 			const char c = PunctuationAt(source, tokens, i);
 			if (c == '(' || c == '[')
 			{
@@ -418,26 +455,32 @@ namespace codeformat
 				{
 					i = match;
 				}
+
 				continue;
 			}
+
 			if (c == '{')
 			{
 				const bool isScope = query.GetBraceType(i) == StructureTable::BRACE_BLOCK &&
 					IsScopeHead(source, tokens, query, level.m_StatementStart, i);
+
 				level.m_PreviousDeclarationEnd = INVALID_INDEX;
 				levels.push_back({ isScope, i + 1, INVALID_INDEX });
 				continue;
 			}
+
 			if (c == '}')
 			{
 				if (levels.size() > 1)
 				{
 					levels.pop_back();
 				}
+
 				levels.back().m_StatementStart = i + 1;
 				levels.back().m_PreviousDeclarationEnd = INVALID_INDEX;
 				continue;
 			}
+
 			if (c == ':' && i > 0)
 			{
 				const std::string_view label = WordAt(source, tokens, i - 1);
@@ -446,12 +489,15 @@ namespace codeformat
 					level.m_StatementStart = i + 1;
 					level.m_PreviousDeclarationEnd = INVALID_INDEX;
 				}
+
 				continue;
 			}
+
 			if (c != ';')
 			{
 				continue;
 			}
+
 			const u32 start = level.m_StatementStart;
 			level.m_StatementStart = i + 1;
 			// Comments that trail the previous statement's line are not part of this one.
@@ -461,22 +507,28 @@ namespace codeformat
 			{
 				++first;
 			}
+
 			u32 head = first;
 			while (head < i && IsComment(tokens.m_Types[head]))
 			{
 				++head;
 			}
-			if (!level.m_IsScope || head >= i || !IsFunctionDeclaration(source, tokens, query, head, i))
+
+			if (!level.m_IsScope || head >= i ||
+				!IsFunctionDeclaration(source, tokens, query, head, i))
 			{
 				level.m_PreviousDeclarationEnd = INVALID_INDEX;
 				continue;
 			}
+
 			const u32 previous = level.m_PreviousDeclarationEnd;
 			level.m_PreviousDeclarationEnd = i;
-			if (previous == INVALID_INDEX || tokens.m_Lines[first] > tokens.m_EndLines[previous] + 1)
+			if (previous == INVALID_INDEX ||
+				tokens.m_Lines[first] > tokens.m_EndLines[previous] + 1)
 			{
 				continue;
 			}
+
 			if (StartsLine(tokens, first) && !HasBlankLineBefore(tokens, first))
 			{
 				AddBlankLineBefore(source, tokens, first, edits);
@@ -501,24 +553,29 @@ namespace codeformat
 			{
 				return false;
 			}
+
 			const u32 before = open - 1;
 			const std::string_view word = WordAt(source, tokens, before);
 			if (!word.empty())
 			{
 				return word == "else" || word == "do" || word == "try";
 			}
+
 			if (PunctuationAt(source, tokens, before) != ')')
 			{
 				return false;
 			}
+
 			const u32 paren = query.FindPartnerBracket(before);
 			if (paren == INVALID_INDEX || paren == 0)
 			{
 				return false;
 			}
+
 			const std::string_view keyword = WordAt(source, tokens, paren - 1);
-			return keyword == "if" || keyword == "for" || keyword == "while" || keyword == "switch" ||
-				keyword == "catch";
+
+			return keyword == "if" || keyword == "for" || keyword == "while" ||
+				keyword == "switch" || keyword == "catch";
 		}
 	} // namespace
 
@@ -541,20 +598,24 @@ namespace codeformat
 			{
 				continue;
 			}
+
 			u32 before = i;
 			while (before > 0 && IsComment(tokens.m_Types[before - 1]))
 			{
 				--before;
 			}
+
 			if (before == 0)
 			{
 				continue;
 			}
+
 			const char previous = PunctuationAt(source, tokens, before - 1);
 			if (previous != ';' && previous != '}')
 			{
 				continue; // the first statement of the block, a case label, a braceless body
 			}
+
 			u32 semicolon = i + 1;
 			while (semicolon < tokens.Count() && PunctuationAt(source, tokens, semicolon) != ';')
 			{
@@ -566,37 +627,46 @@ namespace codeformat
 					{
 						break;
 					}
+
 					semicolon = match;
 				}
+
 				++semicolon;
 			}
+
 			if (semicolon >= tokens.Count())
 			{
 				continue;
 			}
+
 			u32 next = semicolon + 1;
 			while (next < tokens.Count() && IsComment(tokens.m_Types[next]) &&
 				   tokens.m_Lines[next] == tokens.m_EndLines[semicolon])
 			{
 				++next;
 			}
+
 			if (next >= tokens.Count() || PunctuationAt(source, tokens, next) != '}')
 			{
 				continue;
 			}
+
 			const u32 open = query.FindPartnerBracket(next);
 			if (open == INVALID_INDEX || query.GetBraceType(open) != StructureTable::BRACE_BLOCK)
 			{
 				continue;
 			}
+
 			if (previous == '}' && options.m_BlankBetweenBlocks)
 			{
 				const u32 previousOpen = query.FindPartnerBracket(before - 1);
-				if (previousOpen != INVALID_INDEX && IsControlBlock(source, tokens, query, previousOpen))
+				if (previousOpen != INVALID_INDEX &&
+					IsControlBlock(source, tokens, query, previousOpen))
 				{
 					continue;
 				}
 			}
+
 			SeparateStatement(source, tokens, i, edits);
 		}
 	}

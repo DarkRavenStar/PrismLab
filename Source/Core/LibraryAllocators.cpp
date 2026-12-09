@@ -13,8 +13,8 @@ namespace
 	struct UnsizedHeader
 	{
 		u64 m_Size;
-		u32 m_PrefixSize;  // bytes from the raw block to the user pointer
-		u32 m_Alignment;  // the parent allocation's alignment
+		u32 m_PrefixSize; // bytes from the raw block to the user pointer
+		u32 m_Alignment; // the parent allocation's alignment
 	};
 	static_assert(sizeof(UnsizedHeader) == 16);
 
@@ -32,15 +32,19 @@ namespace
 
 	const UnsizedHeader* HeaderOf(const void* memory)
 	{
-		return reinterpret_cast<const UnsizedHeader*>(static_cast<const u8*>(memory) - sizeof(UnsizedHeader));
+		return reinterpret_cast<const UnsizedHeader*>
+		(
+			static_cast<const u8*>(memory) - sizeof(UnsizedHeader)
+		);
 	}
 
 	core::Allocator AllocatorOf(void* user)
 	{
 		CORE_ASSERT_MESSAGE(user, "library callback without the LibraryAllocator user pointer");
+
 		return static_cast<core::LibraryAllocator*>(user)->m_Allocator;
 	}
-}  // namespace
+} // namespace
 
 namespace core
 {
@@ -53,17 +57,20 @@ namespace core
 		{
 			return nullptr;
 		}
+
 		u8* raw = static_cast<u8*>(Allocate(allocator, prefix + size, blockAlignment));
 		if (!raw)
 		{
 			return nullptr;
 		}
+
 		u8* user = raw + prefix;
 		*HeaderOf(user) = UnsizedHeader{
 			.m_Size = size,
 			.m_PrefixSize = static_cast<u32>(prefix),
 			.m_Alignment = static_cast<u32>(blockAlignment),
 		};
+
 		return user;
 	}
 
@@ -73,8 +80,10 @@ namespace core
 		{
 			return;
 		}
+
 		const UnsizedHeader header = *HeaderOf(memory);
-		Free(
+		Free
+		(
 			allocator,
 			static_cast<u8*>(memory) - header.m_PrefixSize,
 			header.m_PrefixSize + header.m_Size,
@@ -88,13 +97,21 @@ namespace core
 		{
 			return AllocateUnsized(allocator, newSize, alignment);
 		}
+
 		if (newSize == 0)
 		{
 			FreeUnsized(allocator, memory);
+
 			return nullptr;
 		}
+
 		UnsizedHeader* header = HeaderOf(memory);
-		CORE_ASSERT_MESSAGE(header->m_Alignment == BlockAlignment(alignment), "realloc with another alignment");
+		CORE_ASSERT_MESSAGE
+		(
+			header->m_Alignment == BlockAlignment(alignment),
+			"realloc with another alignment"
+		);
+
 		u8* raw = static_cast<u8*>(memory) - header->m_PrefixSize;
 		if (newSize <= ~0ull - header->m_PrefixSize &&
 			Resize
@@ -107,15 +124,25 @@ namespace core
 			))
 		{
 			header->m_Size = newSize;
+
 			return memory;
 		}
+
 		void* moved = AllocateUnsized(allocator, newSize, alignment);
 		if (!moved)
 		{
 			return nullptr;
 		}
-		std::memcpy(moved, memory, static_cast<size_t>(header->m_Size < newSize ? header->m_Size : newSize));
+
+		std::memcpy
+		(
+			moved,
+			memory,
+			static_cast<size_t>(header->m_Size < newSize ? header->m_Size : newSize)
+		);
+
 		FreeUnsized(allocator, memory);
+
 		return moved;
 	}
 
@@ -150,6 +177,7 @@ namespace core
 		{
 			return nullptr;
 		}
+
 		return AllocateUnsized(AllocatorOf(user), static_cast<u64>(itemCount) * itemSize);
 	}
 
@@ -164,6 +192,7 @@ namespace core
 		{
 			return nullptr;
 		}
+
 		return ReallocateUnsized(AllocatorOf(user), memory, static_cast<u64>(itemCount) * itemSize);
 	}
 
@@ -191,4 +220,4 @@ namespace core
 	{
 		FreeUnsized(AllocatorOf(user), memory);
 	}
-}  // namespace core
+} // namespace core

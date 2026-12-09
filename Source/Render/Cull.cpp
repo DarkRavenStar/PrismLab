@@ -20,10 +20,16 @@ namespace render
 	f64 GetTimeInSeconds()
 	{
 		using Clock = std::chrono::steady_clock;
+
 		return std::chrono::duration<f64>(Clock::now().time_since_epoch()).count();
 	}
 
-	CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassType pass)
+	CullView MakeCullView(
+		const core::Mat4& viewProjection,
+		core::Vec3 cameraPosition,
+		f32 farDistance,
+		PassType pass
+	)
 	{
 		return
 		{ .m_Frustum = ExtractFrustum(viewProjection),
@@ -43,17 +49,23 @@ namespace render
 		constexpr u32 DEPTH_MAX = (1u << KEY_BITS_DEPTH) - 1u;
 		const f32 depth = std::clamp(parts.m_NormalizedDepth, 0.0f, 1.0f);
 		const u64 depthBits = static_cast<u64>(depth * static_cast<f32>(DEPTH_MAX));
+
 		return (static_cast<u64>(parts.m_Pass) << KEY_SHIFT_PASS) |
 			(static_cast<u64>(parts.m_Pipeline) << KEY_SHIFT_PIPELINE) |
 			(static_cast<u64>(parts.m_Mesh) << KEY_SHIFT_MESH) |
-			(static_cast<u64>(parts.m_Material) << KEY_SHIFT_MATERIAL) | (depthBits << KEY_SHIFT_DEPTH);
+			(static_cast<u64>(parts.m_Material) << KEY_SHIFT_MATERIAL) |
+			(depthBits << KEY_SHIFT_DEPTH);
 	}
 
 	// What: writes the table rows whose bounding sphere is inside all six frustum planes and whose pass mask has this pass.
 	// Where: called once per pass by PrepareDrawStream; reads only the five arrays it needs (x, y, z, radius, mask).
 	// The struct-of-arrays layout lets the loop read 20 bytes per row instead of whole instances.
 	// The result is in row order (stable), which the CPU/GPU equality test (GpuCullTest.cpp) relies on.
-	void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows)
+	void CullInstances(
+		const InstanceTable& table,
+		const CullView& view,
+		std::vector<u32>& visibleRows
+	)
 	{
 		PROFILE_ZONE("render::CullInstances");
 		const u32 count = InstanceRowCount(table);
@@ -72,6 +84,7 @@ namespace render
 			count,
 			visibleRows.data()
 		);
+
 		visibleRows.resize(visibleCount);
 	}
 
@@ -97,13 +110,16 @@ namespace render
 			{ table.m_BoundsX[row] - view.m_CameraPosition.x,
 									   table.m_BoundsY[row] - view.m_CameraPosition.y,
 									   table.m_BoundsZ[row] - view.m_CameraPosition.z };
+
 			const u32 materialIndex = table.m_Material[row];
 			items[i] =
-			{ .m_Key = MakeSortKey({ .m_Pass = pass,
-												.m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
-												.m_Mesh = table.m_Mesh[row],
-												.m_Material = materialIndex,
-												.m_NormalizedDepth = Length(delta) * inverseFar }),
+			{ .m_Key =
+							 MakeSortKey({ .m_Pass = pass,
+										   .m_Pipeline =
+											   materials.m_Pool.m_Items[materialIndex].m_Pipeline,
+										   .m_Mesh = table.m_Mesh[row],
+										   .m_Material = materialIndex,
+										   .m_NormalizedDepth = Length(delta) * inverseFar }),
 						 .m_InstanceRow = row };
 		}
 	}
@@ -118,7 +134,11 @@ namespace render
 		SortDrawItems(items, scratch, histogram);
 	}
 
-	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram)
+	void SortDrawItems(
+		std::vector<DrawItem>& items,
+		std::vector<DrawItem>& scratch,
+		std::vector<u32>& histogram
+	)
 	{
 		PROFILE_ZONE("render::SortDrawItems");
 		constexpr u32 DIGIT_BITS = 11;
@@ -129,6 +149,7 @@ namespace render
 		{
 			return;
 		}
+
 		scratch.resize(n);
 		// All histograms in one scan.
 		histogram.assign(static_cast<size_t>(RADIX_PASS_COUNT) * DIGIT_COUNT, 0);
@@ -138,19 +159,28 @@ namespace render
 			{
 				++histogram
 					[radixPass * DIGIT_COUNT +
-					 static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1))];
+					 static_cast<u32>
+					 (
+						 (item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1)
+					 )];
 			}
 		}
+
 		std::vector<DrawItem>* from = &items;
 		std::vector<DrawItem>* to = &scratch;
 		for (u32 radixPass = 0; radixPass < RADIX_PASS_COUNT; ++radixPass)
 		{
 			u32* counts = &histogram[radixPass * DIGIT_COUNT];
-			const u32 firstDigit = static_cast<u32>(((*from)[0].m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1));
+			const u32 firstDigit = static_cast<u32>
+			(
+				((*from)[0].m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1)
+			);
+
 			if (counts[firstDigit] == n)
 			{
 				continue; // every key has the same digit here: the pass would not move anything
 			}
+
 			u32 sum = 0;
 			for (u32 d = 0; d < DIGIT_COUNT; ++d)
 			{
@@ -158,13 +188,18 @@ namespace render
 				counts[d] = sum;
 				sum += c;
 			}
+
 			for (const DrawItem& item : *from)
 			{
-				const u32 digit = static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1));
+				const u32 digit =
+					static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1));
+
 				(*to)[counts[digit]++] = item;
 			}
+
 			std::swap(from, to);
 		}
+
 		if (from != &items)
 		{
 			items.swap(scratch);
@@ -198,6 +233,7 @@ namespace render
 				runCount = 0;
 			}
 		};
+
 		for (const DrawItem& item : sortedItems)
 		{
 			const u64 group = SortKeyGroup(item.m_Key);
@@ -205,6 +241,7 @@ namespace render
 			{
 				flushRun();
 			}
+
 			if (runCount == 0)
 			{
 				runGroup = group;
@@ -212,10 +249,13 @@ namespace render
 				const u32 itemMesh = SortKeyMesh(item.m_Key);
 				if (itemPipeline != pipeline)
 				{
-					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline));
+					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline)
+					);
+
 					pipeline = itemPipeline;
 					++stream.m_PipelineChanges;
 				}
+
 				if (itemMesh != mesh)
 				{
 					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_MESH, itemMesh));
@@ -223,9 +263,11 @@ namespace render
 					++stream.m_MeshChanges;
 				}
 			}
+
 			++runCount;
 			stream.m_InstanceRows.push_back(item.m_InstanceRow);
 		}
+
 		flushRun();
 	}
 
@@ -278,7 +320,8 @@ namespace render
 			}
 			void Draw(u32, u32 instanceCount)
 			{
-				m_Triangles += static_cast<u64>(m_Meshes->m_Pool.m_Items[m_Mesh].m_IndexCount / 3) * instanceCount;
+				m_Triangles += static_cast<u64>(m_Meshes->m_Pool.m_Items[m_Mesh].m_IndexCount / 3) *
+					instanceCount;
 			}
 		};
 	} // namespace
@@ -287,6 +330,7 @@ namespace render
 	{
 		TriangleCounter counter{ .m_Meshes = &meshes };
 		RunDrawList(stream, counter);
+
 		return counter.m_Triangles;
 	}
 } // namespace render

@@ -24,7 +24,8 @@ using namespace render;
 namespace
 {
 	constexpr const char* ENVIRONMENT_ENABLED = "1";
-	constexpr const char* SYNC_VALIDATION_FEATURE = "VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT";
+	constexpr const char* SYNC_VALIDATION_FEATURE =
+		"VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT";
 	constexpr VkDeviceSize PROBE_BUFFER_BYTES = 256;
 	constexpr u32 FILL_VALUE_FIRST = 0x11111111u;
 	constexpr u32 FILL_VALUE_SECOND = 0x22222222u;
@@ -56,11 +57,13 @@ namespace
 			.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 			.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
 		};
+
 		VkBuffer buffer = VK_NULL_HANDLE;
 		if (vkCreateBuffer(vk.m_Device, &info, vk.m_AllocationCallbacks, &buffer) == VK_SUCCESS)
 		{
 			vkDestroyBuffer(vk.m_Device, buffer, vk.m_AllocationCallbacks);
 		}
+
 		return GetValidationMessageCount(device) - before;
 	}
 
@@ -71,19 +74,29 @@ namespace
 		vulkan::VulkanDevice& vk = *device.m_Vulkan;
 		VkBuffer buffer = VK_NULL_HANDLE;
 		VmaAllocation allocation = nullptr;
-		if (!vulkan::CreateDeviceBuffer(vk, PROBE_BUFFER_BYTES, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &buffer, &allocation))
+		if (!vulkan::CreateDeviceBuffer
+			(
+				vk,
+				PROBE_BUFFER_BYTES,
+				VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+				&buffer,
+				&allocation
+			))
 		{
 			return ~0u;
 		}
+
 		const VkCommandPoolCreateInfo poolInfo =
 		{
 			.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
 			.queueFamilyIndex = vk.m_Graphics.m_Family,
 		};
+
 		VkCommandPool pool = VK_NULL_HANDLE;
 		VkCommandBuffer commands = VK_NULL_HANDLE;
 		u32 messages = ~0u;
-		if (vkCreateCommandPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &pool) == VK_SUCCESS)
+		if (vkCreateCommandPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &pool) ==
+			VK_SUCCESS)
 		{
 			const VkCommandBufferAllocateInfo allocate =
 			{
@@ -92,11 +105,13 @@ namespace
 				.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
 				.commandBufferCount = 1,
 			};
+
 			const VkCommandBufferBeginInfo begin =
 			{
 				.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
 				.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
 			};
+
 			if (vkAllocateCommandBuffers(vk.m_Device, &allocate, &commands) == VK_SUCCESS &&
 				vkBeginCommandBuffer(commands, &begin) == VK_SUCCESS)
 			{
@@ -117,21 +132,27 @@ namespace
 						.offset = 0,
 						.size = PROBE_BUFFER_BYTES,
 					};
+
 					const VkDependencyInfo dependency =
 					{
 						.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
 						.bufferMemoryBarrierCount = 1,
 						.pBufferMemoryBarriers = &barrier,
 					};
+
 					vkCmdPipelineBarrier2(commands, &dependency);
 				}
+
 				vkCmdFillBuffer(commands, buffer, 0, PROBE_BUFFER_BYTES, FILL_VALUE_SECOND);
 				messages = GetValidationMessageCount(device) - before;
 				vkEndCommandBuffer(commands);
 			}
+
 			vkDestroyCommandPool(vk.m_Device, pool, vk.m_AllocationCallbacks);
 		}
+
 		vulkan::DestroyMappedBuffer(vk, buffer, allocation);
+
 		return messages;
 	}
 } // namespace
@@ -140,7 +161,8 @@ int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	gputest::CommonOptions options;
-	bool isEnvironmentGiven = false; // --use-environment: the caller's environment alone (CTest's), nothing set here
+	// --use-environment: the caller's environment alone (CTest's), nothing set here
+	bool isEnvironmentGiven = false;
 	for (int i = 1; i < argc; ++i)
 	{
 		if (std::strcmp(argv[i], "--use-environment") == 0)
@@ -148,13 +170,17 @@ int main(int argc, char** argv)
 			isEnvironmentGiven = true;
 			continue;
 		}
+
 		gputest::ParseCommonOption(argc, argv, i, options);
 	}
+
 	if (options.m_Backend == nullptr || std::strcmp(options.m_Backend, "vulkan") != 0)
 	{
 		std::printf("SKIP: the validation layer belongs to native Vulkan (--backend vulkan)\n");
+
 		return gputest::EXIT_SKIPPED;
 	}
+
 	// Synchronization validation: the loader-wide feature list (VK_LAYER_ENABLES) and the layer's own setting.
 	if (!isEnvironmentGiven &&
 		(!SetEnvironment("PRISMLAB_VULKAN_VALIDATION", ENVIRONMENT_ENABLED) ||
@@ -162,19 +188,28 @@ int main(int argc, char** argv)
 		 !SetEnvironment("VK_KHRONOS_VALIDATION_VALIDATE_SYNC", "true")))
 	{
 		std::printf("FAIL: cannot set the validation environment: %s\n", SDL_GetError());
+
 		return 1;
 	}
+
 	Device device;
 	if (!gputest::CreateTestDevice(device, options))
 	{
 		return gputest::EXIT_SKIPPED;
 	}
+
 	if (!IsValidationActive(device))
 	{
-		std::printf("SKIP: the Khronos validation layer is not installed or has no message callback\n");
+		std::printf
+		(
+			"SKIP: the Khronos validation layer is not installed or has no message callback\n"
+		);
+
 		DestroyDevice(device);
+
 		return gputest::EXIT_SKIPPED;
 	}
+
 	Check(true, "validation layer loaded with its message callback");
 
 	// Controls first: correct use adds nothing, so a growing count below is the layer's reaction to the fault.
@@ -188,11 +223,13 @@ int main(int argc, char** argv)
 
 	const u32 hazardMessages = MessagesFromTwoWrites(device, false);
 	std::printf("  two writes, no barrier: %u message(s)\n", hazardMessages);
-	Check(
+	Check
+	(
 		hazardMessages >= 1 && hazardMessages != ~0u,
 		"synchronization validation reports a write-after-write hazard"
 	);
 
 	DestroyDevice(device);
+
 	return gputest::FinishTest(g_FailureCount);
 }

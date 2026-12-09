@@ -1,6 +1,7 @@
 // Source/Render/BufferGrowth.h
 // GrowBuffer: the device side of buffer growth. The capacity rule and the result enum are device-free and live in
 // Core/BufferGrowth.h (core::BufferGrowth, core::ComputeGrownCapacity); this header only adds the call that creates the buffer.
+
 #pragma once
 
 #include "Device.h"

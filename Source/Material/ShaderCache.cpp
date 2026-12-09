@@ -27,6 +27,7 @@ namespace
 		{
 			value |= static_cast<u64>(data[offset + i]) << (i * 8);
 		}
+
 		return value;
 	}
 }
@@ -41,62 +42,99 @@ namespace material
 		hash = core::Fnv1a64Number(static_cast<u64>(request.m_Target), hash);
 		hash = core::HashBytes64(request.m_Profile.data(), request.m_Profile.size(), hash);
 		hash = core::HashBytes64(request.m_EntryPoint.data(), request.m_EntryPoint.size(), hash);
+
 		return core::HashBytes64(request.m_Hlsl.data(), request.m_Hlsl.size(), hash);
 	}
 
 	std::string PortableShaderCacheName(const ShaderRequest& request)
 	{
 		char name[32];
-		std::snprintf(name, sizeof name, "%016llx.bin", static_cast<unsigned long long>(PortableShaderHash(request)));
+		std::snprintf
+		(
+			name,
+			sizeof name,
+			"%016llx.bin",
+			static_cast<unsigned long long>(PortableShaderHash(request))
+		);
+
 		return name;
 	}
 
-	bool EncodePortableShader(const ShaderRequest& request, std::span<const u8> blob, std::vector<u8>& data)
+	bool EncodePortableShader(
+		const ShaderRequest& request,
+		std::span<const u8> blob,
+		std::vector<u8>& data
+	)
 	{
 		data.clear();
 		if (blob.empty())
 		{
 			return false;
 		}
+
 		Put64(data, CACHE_VERSION);
 		Put64(data, PortableShaderHash(request));
 		Put64(data, blob.size());
 		Put64(data, core::HashBytes64(blob.data(), blob.size()));
 		data.insert(data.end(), blob.begin(), blob.end());
+
 		return true;
 	}
 
-	bool DecodePortableShader(const ShaderRequest& request, std::span<const u8> data, std::vector<u8>& blob)
+	bool DecodePortableShader(
+		const ShaderRequest& request,
+		std::span<const u8> data,
+		std::vector<u8>& blob
+	)
 	{
 		blob.clear();
 		if (data.size() <= HEADER_SIZE || Get64(data, 0) != CACHE_VERSION ||
-			Get64(data, 8) != PortableShaderHash(request) || Get64(data, 16) != data.size() - HEADER_SIZE ||
-			Get64(data, 24) != core::HashBytes64(data.data() + HEADER_SIZE, data.size() - HEADER_SIZE))
+			Get64(data, 8) != PortableShaderHash(request) ||
+			Get64(data, 16) != data.size() - HEADER_SIZE ||
+			Get64(data, 24) !=
+				core::HashBytes64(data.data() + HEADER_SIZE, data.size() - HEADER_SIZE))
 		{
 			return false;
 		}
+
 		blob.assign(data.begin() + HEADER_SIZE, data.end());
+
 		return true;
 	}
 
-	bool StorePortableShader(const char* directory, const ShaderRequest& request, std::span<const u8> blob)
+	bool StorePortableShader(
+		const char* directory,
+		const ShaderRequest& request,
+		std::span<const u8> blob
+	)
 	{
 		std::vector<u8> data;
 		const std::string path = std::string(directory) + "/" + PortableShaderCacheName(request);
+
 		return EncodePortableShader(request, blob, data) &&
-			platform::WriteFileAtomically(path.c_str(), data, platform::FailedReplaceOp::REMOVE_TEMPORARY) ==
-			platform::PlatformStatus::OK;
+			platform::WriteFileAtomically
+			(
+				path.c_str(),
+				data,
+				platform::FailedReplaceOp::REMOVE_TEMPORARY
+			) == platform::PlatformStatus::OK;
 	}
 
-	bool LoadPortableShader(const char* directory, const ShaderRequest& request, std::vector<u8>& blob)
+	bool LoadPortableShader(
+		const char* directory,
+		const ShaderRequest& request,
+		std::vector<u8>& blob
+	)
 	{
 		std::vector<u8> data;
 		const std::string path = std::string(directory) + "/" + PortableShaderCacheName(request);
 		if (platform::ReadWholeFile(path.c_str(), data) != platform::PlatformStatus::OK)
 		{
 			blob.clear();
+
 			return false;
 		}
+
 		return DecodePortableShader(request, data, blob);
 	}
 }

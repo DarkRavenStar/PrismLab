@@ -27,6 +27,7 @@
 // are one pointer away (m_Domain->m_Name, m_ValueType->m_Name). Source/Undo/undo.natvis (linked into the PDB) and
 // Source/Undo/Gdb/undo_printers.py show the tree as rows with typed old and new values.
 // Who calls it: Source/Graph (graph::Graph::m_History), the editor documents, scene editing, the inspector.
+
 #pragma once
 
 #include <span>
@@ -46,11 +47,14 @@ namespace undo
 	constexpr u32 ROOT_STEP = 0; // the state when the history was created or cleared
 	constexpr u64 NO_COALESCE_KEY = 0; // every BeginStep with this key makes a new step
 	constexpr u32 NO_STEP_LIMIT = 0; // UndoHistory::m_StepLimit: keep every step
-	constexpr u32 DEFAULT_STEP_LIMIT = 1000; // what the editor documents use (Vim default undolevels)
-	constexpr u64 DEFAULT_BYTE_LIMIT = 256ull * 1024ull * 1024ull; // UndoHistory::m_ByteLimit: 256 MiB
+	// what the editor documents use (Vim default undolevels)
+	constexpr u32 DEFAULT_STEP_LIMIT = 1000;
+	// UndoHistory::m_ByteLimit: 256 MiB
+	constexpr u64 DEFAULT_BYTE_LIMIT = 256ull * 1024ull * 1024ull;
 	// A history above its byte limit is pruned to the limit less this fraction of it, so one rebuild pays for many edits.
 	constexpr u64 BYTE_PRUNE_SLACK_DIVISOR = 4;
-	constexpr u32 LABEL_CAPACITY = 48; // bytes of UndoStep::m_Label, terminator included (longer labels are cut)
+	// bytes of UndoStep::m_Label, terminator included (longer labels are cut)
+	constexpr u32 LABEL_CAPACITY = 48;
 	constexpr u32 PATH_CAPACITY = 40; // bytes of UndoChange::m_Path, terminator included
 
 	enum class UndoError : u8
@@ -86,8 +90,12 @@ namespace undo
 	struct UndoChange;
 
 	// Writes one side of `change` into the data of the domain. `context` is the pointer bound to the domain for this call.
-	using ApplyChangeFunction =
-		UndoError (*)(void* context, const UndoHistory& history, const UndoChange& change, ApplyDirection direction);
+	using ApplyChangeFunction = UndoError (*)(
+		void* context,
+		const UndoHistory& history,
+		const UndoChange& change,
+		ApplyDirection direction
+	);
 	// The object a generic patch may write. Nothing outside its m_Size bytes is written.
 	struct PatchTarget
 	{
@@ -103,16 +111,19 @@ namespace undo
 	// Called for every change the history forgets (ClearHistory, CancelStep), after it was reverted when it was applied,
 	// and for the changes of a step DropUnchangedStep takes out, whose two sides are equal: the place to release what
 	// only the history kept alive (the graph frees retired rows here). Optional.
-	using ReleaseChangeFunction = void (*)(void* context, const UndoHistory& history, const UndoChange& change);
+	using ReleaseChangeFunction =
+		void (*)(void* context, const UndoHistory& history, const UndoChange& change);
 
 	// A kind of data that can be undone, as a static constant (`constexpr undo::ChangeDomain GRAPH_CHANGES = {...}`).
 	// Rows point at it, so the debugger shows m_Domain->m_Name and the op name.
 	struct ChangeDomain
 	{
 		const char* m_Name = "";
-		const char* const* m_OpNames = nullptr; // m_OpNames[change.m_Op], m_OpCount entries; null = ops are unnamed
+		// m_OpNames[change.m_Op], m_OpCount entries; null = ops are unnamed
+		const char* const* m_OpNames = nullptr;
 		u32 m_OpCount = 0;
-		ApplyChangeFunction m_Apply = nullptr; // null: the generic byte patch (ApplyFieldChange) on the resolved target
+		// null: the generic byte patch (ApplyFieldChange) on the resolved target
+		ApplyChangeFunction m_Apply = nullptr;
 		ResolveTargetFunction m_Resolve = nullptr;
 		ReleaseChangeFunction m_Release = nullptr;
 	};
@@ -129,7 +140,11 @@ namespace undo
 
 	// The binding of such a domain to `object`; `type` is its reflected type, needed for string and vector changes.
 	template <typename T>
-	DomainBinding BindObject(const ChangeDomain* domain, T& object, const reflect::TypeInfo* type = nullptr)
+	DomainBinding BindObject(
+		const ChangeDomain* domain,
+		T& object,
+		const reflect::TypeInfo* type = nullptr
+	)
 	{
 		return
 		{
@@ -147,13 +162,17 @@ namespace undo
 		u32 m_Parent = NO_STEP; // the state this edit was made on; NO_STEP for the root
 		u32 m_FirstChild = NO_STEP; // newest branch made from this state
 		u32 m_NextSibling = NO_STEP; // next older branch made from the same parent
-		u32 m_RedoChild = NO_STEP; // the child Redo follows: the one undone most recently, else the newest
+		// the child Redo follows: the one undone most recently, else the newest
+		u32 m_RedoChild = NO_STEP;
 		u32 m_Depth = 0; // edges from the root
-		u32 m_FirstChange = 0; // the step's changes: m_Changes[m_FirstChange, m_FirstChange + m_ChangeCount)
+		// the step's changes: m_Changes[m_FirstChange, m_FirstChange + m_ChangeCount)
+		u32 m_FirstChange = 0;
 		u32 m_ChangeCount = 0;
 		u64 m_TimeMs = 0; // milliseconds since CreateHistory when the step was recorded
-		u64 m_CoalesceKey = NO_COALESCE_KEY; // equal nonzero keys on consecutive edits merge into this step
-		u32 m_Id = 0; // names the state while pruning renumbers the rows (FindStepById); rises with the row index
+		// equal nonzero keys on consecutive edits merge into this step
+		u64 m_CoalesceKey = NO_COALESCE_KEY;
+		// names the state while pruning renumbers the rows (FindStepById); rises with the row index
+		u32 m_Id = 0;
 	};
 
 	// One change of one step: what it touched, who applies it, and where its old and new bytes are.
@@ -164,9 +183,12 @@ namespace undo
 		PayloadEncoding m_Encoding = PayloadEncoding::BYTES;
 		u32 m_TargetIndex = 0; // slot, row or handle index: the domain's own meaning
 		u32 m_TargetGeneration = 0; // handle generation, 0 when the target is not a handle
-		const reflect::TypeInfo* m_ValueType = nullptr; // type of the payload when known (f32, NodeSettings); else null
-		const reflect::FieldInfo* m_Field = nullptr; // the reflected field changed, when the change is one
-		char m_Path[PATH_CAPACITY] = {}; // "m_Settings.m_Roughness", "node 12": for people, never read by code
+		// type of the payload when known (f32, NodeSettings); else null
+		const reflect::TypeInfo* m_ValueType = nullptr;
+		// the reflected field changed, when the change is one
+		const reflect::FieldInfo* m_Field = nullptr;
+		// "m_Settings.m_Roughness", "node 12": for people, never read by code
+		char m_Path[PATH_CAPACITY] = {};
 		u32 m_Offset = 0; // byte offset of the patch inside the target
 		u32 m_OldBegin = 0; // old bytes: m_Bytes[m_OldBegin, m_OldBegin + m_OldSize)
 		u32 m_OldSize = 0;
@@ -180,29 +202,39 @@ namespace undo
 		u32 m_Change = 0; // row of UndoHistory::m_Changes
 		u32 m_NewBegin = 0; // where its new bytes were in m_Bytes
 		u32 m_NewSize = 0;
-		u32 m_SavedBegin = 0; // the copy of those bytes: m_ReopenedBytes[m_SavedBegin, m_SavedBegin + m_NewSize)
+		// the copy of those bytes: m_ReopenedBytes[m_SavedBegin, m_SavedBegin + m_NewSize)
+		u32 m_SavedBegin = 0;
 	};
 
 	struct UndoHistory
 	{
 		std::vector<UndoStep>
 			m_Steps; // [0] = root; appended in creation order, removed only by ClearHistory and PruneHistory
-		std::vector<UndoChange> m_Changes; // grouped by step: a step is complete before the next one starts
+		std::vector<UndoChange>
+			m_Changes; // grouped by step: a step is complete before the next one starts
 		std::vector<u8> m_Bytes; // payload arena
 		u32 m_Current = ROOT_STEP; // the state the data is in
-		u32 m_Saved = ROOT_STEP; // the state last saved (NO_STEP: never saved since a change) -> IsModified
+		// the state last saved (NO_STEP: never saved since a change) -> IsModified
+		u32 m_Saved = ROOT_STEP;
 		u32 m_OpenStep = NO_STEP; // the step being recorded between BeginStep and EndStep
 		u32 m_OpenDepth = 0; // nesting of BeginStep; the outermost pair makes the step
-		bool m_IsReopened = false; // the open step is an earlier step that coalesced (RecordChange merges into it)
-		u32 m_ReopenedChangeCount = 0; // changes the reopened step had before this edit (CancelStep keeps them)
-		u32 m_ReopenedByteCount = 0; // size of m_Bytes before this edit (CancelStep cuts back to it)
-		std::vector<ReopenedChange> m_ReopenedChanges; // the kept changes this edit wrote over, in the order it did
+		// the open step is an earlier step that coalesced (RecordChange merges into it)
+		bool m_IsReopened = false;
+		// changes the reopened step had before this edit (CancelStep keeps them)
+		u32 m_ReopenedChangeCount = 0;
+		// size of m_Bytes before this edit (CancelStep cuts back to it)
+		u32 m_ReopenedByteCount = 0;
+		std::vector<ReopenedChange>
+			m_ReopenedChanges; // the kept changes this edit wrote over, in the order it did
 		std::vector<u8> m_ReopenedBytes; // their new bytes from before this edit
-		u32 m_RedoChildBeforeOpenStep = NO_STEP; // the parent's redo child before BeginStep (restored when dropped)
+		// the parent's redo child before BeginStep (restored when dropped)
+		u32 m_RedoChildBeforeOpenStep = NO_STEP;
 		u64 m_StartTicks = 0; // steady clock at CreateHistory (milliseconds)
-		u32 m_StepLimit = NO_STEP_LIMIT; // most steps kept besides the root; PruneHistory enforces it (Vim undolevels)
+		// most steps kept besides the root; PruneHistory enforces it (Vim undolevels)
+		u32 m_StepLimit = NO_STEP_LIMIT;
 		u64 m_ByteLimit = DEFAULT_BYTE_LIMIT; // most HistoryBytes kept; PruneHistory enforces it
-		bool m_IsPruning = false; // true during PruneHistory's m_Release calls (later changes survive)
+		// true during PruneHistory's m_Release calls (later changes survive)
+		bool m_IsPruning = false;
 		u32 m_NextStepId = 1; // UndoStep::m_Id of the next new step (the first root has 0)
 	};
 
@@ -222,6 +254,7 @@ namespace undo
 
 	// ---- Life time -----------------------------------------------------------------------------------------------------
 	UndoHistory CreateHistory(u32 stepLimit = NO_STEP_LIMIT);
+
 	// Forgets every step but a new root (the current data). Each change is first passed to its domain's m_Release.
 	// Both limits stay. When steps were forgotten, the new root has an id none of them had. Modified data stays
 	// modified (IsModified) until the next MarkSaved.
@@ -229,7 +262,9 @@ namespace undo
 
 	// ---- Pruning -------------------------------------------------------------------------------------------------------
 	void SetStepLimit(UndoHistory& history, u32 limit); // NO_STEP_LIMIT: any number of steps
+
 	void SetByteLimit(UndoHistory& history, u64 limit); // in bytes, as HistoryBytes counts them
+
 	// Drops the oldest states while the tree holds more than m_StepLimit steps besides the root, or HistoryBytes is above
 	// m_ByteLimit. The oldest state goes first: the root is removed, the child on the way to the current state becomes the
 	// new root (its changes are now part of the data and are forgotten), and every other branch of the old root is dropped
@@ -247,6 +282,7 @@ namespace undo
 	// is open. Call it after EndStep (the recording functions have no bindings, so they cannot release). Returns the
 	// steps dropped.
 	u32 PruneHistory(UndoHistory& history, std::span<const DomainBinding> bindings);
+
 	// True when `change`, a row of history.m_Changes, belongs to a step between the root and the current state. For a
 	// m_Release called while m_IsPruning is set (the other callers of m_Release forget every change they pass).
 	bool IsChangeApplied(const UndoHistory& history, const UndoChange& change);
@@ -256,8 +292,10 @@ namespace undo
 	// are ignored). With a nonzero `coalesceKey` equal to the current step's key, when the current step is the newest step and
 	// has no branches and is not the saved state, the current step is reopened instead (a slider drag is one step).
 	void BeginStep(UndoHistory& history, const char* label, u64 coalesceKey = NO_COALESCE_KEY);
+
 	// Closes the step. A step without changes is dropped (the current state stays where it was). NO_OPEN_STEP when none is open.
 	UndoError EndStep(UndoHistory& history);
+
 	// Reverts the open step's changes (newest first), releases and drops them, closes every nesting level. A failed
 	// multi-part edit leaves no step behind. A reopened (coalescing) step stays as it was before this edit: changes
 	// merged into older ones are written back too. NO_OPEN_STEP when none is open. What it writes is checked first, as
@@ -268,9 +306,12 @@ namespace undo
 	// refused, and is closed, holding its changes from before this edit, when a kept change is refused as it is applied
 	// again.
 	UndoError CancelStep(UndoHistory& history, std::span<const DomainBinding> bindings);
+
 	bool IsStepOpen(const UndoHistory& history);
+
 	// Ends a drag: the current step no longer merges with the next edit of the same key (mouse release, a tour step).
 	void EndCoalescing(UndoHistory& history);
+
 	// Takes the current step out of the tree when every byte it wrote ends on the value it had before the step, as after a
 	// cancelled drag: call it before EndCoalescing. Only a step that can still merge with another edit is looked at: one
 	// with a coalescing key, the newest one, without branches and not saved. Nothing is written, as the data is as before
@@ -279,13 +320,15 @@ namespace undo
 	// bound: each change is passed to its m_Release. Redo then follows the branch it followed before the step was made.
 	// True when the step was dropped; otherwise, also while a step is open, nothing changes.
 	bool DropUnchangedStep(UndoHistory& history, std::span<const DomainBinding> bindings);
+
 	// Appends one change to the open step; with no step open, it is its own step labelled `desc.m_Path`. In a reopened
 	// (coalescing) step a change with the same domain, op, target, offset and encoding gets the new bytes instead (its old
 	// bytes stay). Byte patches (as many old bytes as new ones) may cover another range in each edit: one inside an earlier
 	// patch of the target is written into it, one that reaches outside is appended as a patch covering both (as it was
 	// recorded when the two name different fields). A change of a whole table (UndoRows.h, WHOLE_TABLE) and a change of
 	// one row of the same domain and op keep their order: nothing merges back past the other.
-	void RecordChange(
+	void RecordChange
+	(
 		UndoHistory& history,
 		const ChangeDesc& desc,
 		std::span<const u8> oldBytes,
@@ -293,41 +336,74 @@ namespace undo
 	);
 
 	// ---- Navigation (Vim's model) --------------------------------------------------------------------------------------
-	UndoError Undo(UndoHistory& history, std::span<const DomainBinding> bindings); // u: to the parent
-	UndoError Redo(UndoHistory& history, std::span<const DomainBinding> bindings); // CTRL-R: to the redo child
-	UndoError JumpToStep(UndoHistory& history, std::span<const DomainBinding> bindings, u32 step); // :undo N
-	UndoError Earlier(UndoHistory& history, std::span<const DomainBinding> bindings, u32 count); // g-, :earlier N
-	UndoError Later(UndoHistory& history, std::span<const DomainBinding> bindings, u32 count); // g+, :later N
+	// u: to the parent
+	UndoError Undo(UndoHistory& history, std::span<const DomainBinding> bindings);
+
+	// CTRL-R: to the redo child
+	UndoError Redo(UndoHistory& history, std::span<const DomainBinding> bindings);
+
+	// :undo N
+	UndoError JumpToStep(UndoHistory& history, std::span<const DomainBinding> bindings, u32 step);
+
+	// g-, :earlier N
+	UndoError Earlier(UndoHistory& history, std::span<const DomainBinding> bindings, u32 count);
+
+	// g+, :later N
+	UndoError Later(UndoHistory& history, std::span<const DomainBinding> bindings, u32 count);
+
 	// The newest step recorded at or before `timeMs` (milliseconds since CreateHistory); :earlier 10s is
 	// JumpToTime(history, bindings, TimeAgoMs(history, 10000)).
 	UndoError JumpToTime(UndoHistory& history, std::span<const DomainBinding> bindings, u64 timeMs);
+
 	// Which branch Redo follows from `step` (undotree's branch switch without moving). NO_SUCH_STEP when `child` is not a child.
 	UndoError SelectRedoChild(UndoHistory& history, u32 step, u32 child);
 
 	// ---- Queries -------------------------------------------------------------------------------------------------------
 	bool CanUndo(const UndoHistory& history);
+
 	bool CanRedo(const UndoHistory& history);
+
 	const char* UndoLabel(const UndoHistory& history); // label of the step Undo reverts, or ""
+
 	const char* RedoLabel(const UndoHistory& history); // label of the step Redo applies, or ""
+
 	u32 StepCount(const UndoHistory& history); // the root included
+
 	// The row of the step with this UndoStep::m_Id, or NO_STEP when the history no longer holds it (pruned, cleared).
 	// The id of a step that was dropped before it got a change (empty or cancelled) is given to the next new step.
 	u32 FindStepById(const UndoHistory& history, u32 id);
+
 	u32 ChildCount(const UndoHistory& history, u32 step);
+
 	u32 CommonAncestor(const UndoHistory& history, u32 first, u32 second);
+
 	std::span<const UndoChange> StepChanges(const UndoHistory& history, u32 step);
+
 	std::span<const u8> OldBytes(const UndoHistory& history, const UndoChange& change);
+
 	std::span<const u8> NewBytes(const UndoHistory& history, const UndoChange& change);
+
 	// The side `direction` writes: old bytes for REVERT, new bytes for APPLY.
-	std::span<const u8> BytesToWrite(const UndoHistory& history, const UndoChange& change, ApplyDirection direction);
+	std::span<const u8> BytesToWrite
+	(
+		const UndoHistory& history,
+		const UndoChange& change,
+		ApplyDirection direction
+	);
+
 	const char* OpName(const UndoChange& change); // the domain's name of m_Op, or ""
+
 	u64 NowMs(const UndoHistory& history); // milliseconds since CreateHistory
-	u64 TimeAgoMs(const UndoHistory& history, u64 durationMs); // NowMs less the duration; 0 for a younger history
+
+	// NowMs less the duration; 0 for a younger history
+	u64 TimeAgoMs(const UndoHistory& history, u64 durationMs);
+
 	u64 HistoryBytes(const UndoHistory& history); // memory held by the rows and the arena
 
 	// Saved state: MarkSaved after a successful save; IsModified compares the current state with it (Vim's 'modified').
 	// A change recorded, or taken back by CancelStep, in a step that was saved while open makes it modified again.
 	void MarkSaved(UndoHistory& history);
+
 	bool IsModified(const UndoHistory& history);
 
 	// ---- Generic apply -------------------------------------------------------------------------------------------------
@@ -339,7 +415,8 @@ namespace undo
 	//   in a reflected target, m_Field is where m_Offset says (nested structs and arrays of structs included),
 	//   and a byte patch without a field needs a type that is plain data as a whole;
 	//   a target without a type takes byte patches only.
-	UndoError ApplyFieldChange(
+	UndoError ApplyFieldChange
+	(
 		const PatchTarget& target,
 		const UndoHistory& history,
 		const UndoChange& change,

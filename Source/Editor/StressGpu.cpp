@@ -22,6 +22,7 @@ namespace
 		if (!EnsureEditorGpu(editorGpu))
 		{
 			CORE_LOG_INFO("stress picture: no GPU device, the panel keeps the top-down map");
+
 			return false;
 		}
 
@@ -30,9 +31,12 @@ namespace
 			char shaderDirectory[512];
 			render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 			CORE_LOG_INFO("stress picture: shaders not found in %s", shaderDirectory);
+
 			return false;
 		}
+
 		gpu.m_IsReady = true;
+
 		return true;
 	}
 
@@ -45,6 +49,7 @@ namespace
 			gpu.m_Renderer = render::Renderer{};
 			gpu.m_RendererInstanceCount = 0;
 		}
+
 		if (!render::CreateRenderer
 			(
 				gpu.m_Renderer,
@@ -57,38 +62,59 @@ namespace
 		{
 			return false;
 		}
+
 		gpu.m_RendererInstanceCount = instanceCount;
+
 		return true;
 	}
 } // namespace
 
 namespace editor
 {
-	SDL_Texture* UpdateStressGpu(StressGpu& gpu, EditorGpu& editorGpu, SDL_Renderer* renderer, StressPanel& panel)
+	SDL_Texture* UpdateStressGpu(
+		StressGpu& gpu,
+		EditorGpu& editorGpu,
+		SDL_Renderer* renderer,
+		StressPanel& panel
+	)
 	{
 		if (!gpu.m_HasTriedCreate)
 		{
 			CreateStressGpu(gpu, editorGpu);
 		}
+
 		if (!gpu.m_IsReady || panel.m_BuiltInstanceCount == 0)
 		{
 			return gpu.m_Texture;
 		}
+
 		if (gpu.m_RendererInstanceCount != panel.m_BuiltInstanceCount &&
 			!RecreateRenderer(gpu, editorGpu, panel.m_BuiltInstanceCount))
 		{
 			gpu.m_IsReady = false; // creation failed once, do not retry every frame
+
 			return gpu.m_Texture;
 		}
-		const f32 aspect = static_cast<f32>(STRESS_PICTURE_WIDTH) / static_cast<f32>(STRESS_PICTURE_HEIGHT);
-		const render::StressCameraState camera =
-			render::MakeStressCamera(panel.m_BuiltInstanceCount, STRESS_LATTICE_SPACING, aspect, panel.m_OrbitAngle);
-		const render::CullView cullView = render::MakeCullView(
+
+		const f32 aspect =
+			static_cast<f32>(STRESS_PICTURE_WIDTH) / static_cast<f32>(STRESS_PICTURE_HEIGHT);
+
+		const render::StressCameraState camera = render::MakeStressCamera
+		(
+			panel.m_BuiltInstanceCount,
+			STRESS_LATTICE_SPACING,
+			aspect,
+			panel.m_OrbitAngle
+		);
+
+		const render::CullView cullView = render::MakeCullView
+		(
 			camera.m_ViewProjection,
 			camera.m_Position,
 			camera.m_FarDistance,
 			render::PassType::FORWARD
 		);
+
 		render::ViewParameters viewParameters;
 		viewParameters.m_ViewProjection = camera.m_ViewProjection;
 		viewParameters.m_CameraPosition = camera.m_Position;
@@ -103,6 +129,7 @@ namespace editor
 			gpu.m_Stats,
 			&gpu.m_Pixels
 		);
+
 		if (drawn)
 		{
 			if (render::UploadRgbaToSdlTexture
@@ -121,6 +148,7 @@ namespace editor
 				CORE_LOG_WARNING("stress picture: texture upload failed: %s", SDL_GetError());
 			}
 		}
+
 		return gpu.m_Texture;
 	}
 
@@ -131,11 +159,13 @@ namespace editor
 		{
 			SDL_DestroyTexture(gpu.m_Texture);
 		}
+
 		if (gpu.m_RendererInstanceCount != 0)
 		{
 			CORE_ASSERT(editorGpu.m_IsReady); // the renderer's objects live on the shared device
 			render::DestroyRenderer(gpu.m_Renderer);
 		}
+
 		gpu = StressGpu{};
 	}
 } // namespace editor

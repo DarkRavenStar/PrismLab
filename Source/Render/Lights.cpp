@@ -17,8 +17,9 @@ namespace render
 // Any unit vector perpendicular to `axis` (axis is a unit vector).
 		core::Vec3 AnyPerpendicular(core::Vec3 axis)
 		{
-			const core::Vec3 helper =
-				std::fabs(axis.y) < 0.99f ? core::Vec3{ 0.0f, 1.0f, 0.0f } : core::Vec3{ 1.0f, 0.0f, 0.0f };
+			const core::Vec3 helper = std::fabs(axis.y) < 0.99f ? core::Vec3{ 0.0f, 1.0f, 0.0f }
+																: core::Vec3{ 1.0f, 0.0f, 0.0f };
+
 			return core::Normalize(core::Cross(helper, axis));
 		}
 	}  // namespace
@@ -41,6 +42,7 @@ namespace render
 		{
 			stored.m_Direction = { 0.0f, -1.0f, 0.0f };
 		}
+
 		return core::AllocateHandle(table.m_Pool, stored);
 	}
 
@@ -60,9 +62,11 @@ namespace render
 		{
 			if (core::IsSlotInUse(table.m_Pool.m_Slots, i))
 			{
-				core::FreeHandle(
+				core::FreeHandle
+				(
 					table.m_Pool,
-					{ .m_Index = i, .m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i) }
+					{ .m_Index = i,
+					  .m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i) }
 				);
 			}
 		}
@@ -80,17 +84,26 @@ namespace render
 		light.m_Direction = core::Normalize(direction);
 		light.m_Intensity = lux;
 		light.m_CastsShadow = castsShadow;
+
 		return light;
 	}
 
-	LightRecord MakeSunLight(core::Vec3 towardsSun, core::Vec3 radiance, f32 angularRadius, bool castsShadow)
+	LightRecord MakeSunLight(
+		core::Vec3 towardsSun,
+		core::Vec3 radiance,
+		f32 angularRadius,
+		bool castsShadow
+	)
 	{
 		const f32 solidAngle = 2.0f * core::PI * (1.0f - std::cos(angularRadius));
 		const f32 peak = std::max({ radiance.x, radiance.y, radiance.z, 1e-6f });
-		LightRecord light = MakeDirectionalLight(towardsSun * -1.0f, peak * solidAngle, castsShadow);
+		LightRecord light =
+			MakeDirectionalLight(towardsSun * -1.0f, peak * solidAngle, castsShadow);
+
 		light.m_Color[0] = radiance.x / peak;
 		light.m_Color[1] = radiance.y / peak;
 		light.m_Color[2] = radiance.z / peak;
+
 		return light;
 	}
 
@@ -101,6 +114,7 @@ namespace render
 		light.m_Position = position;
 		light.m_Intensity = candela;
 		light.m_Range = range;
+
 		return light;
 	}
 
@@ -121,6 +135,7 @@ namespace render
 		light.m_InnerConeAngle = innerAngle;
 		light.m_OuterConeAngle = outerAngle;
 		light.m_Range = range;
+
 		return light;
 	}
 
@@ -134,6 +149,7 @@ namespace render
 			window = Saturate(1.0f - ratio * ratio * ratio * ratio);
 			window *= window;
 		}
+
 		return window / (clamped * clamped);
 	}
 
@@ -144,6 +160,7 @@ namespace render
 		const f32 scale = 1.0f / std::max(MIN_CONE_COSINE_RANGE, cosInner - cosOuter);
 		const f32 offset = -cosOuter * scale;
 		const f32 ramp = Saturate(cosAngle * scale + offset);
+
 		return ramp * ramp;
 	}
 
@@ -154,6 +171,7 @@ namespace render
 		{
 			return false;
 		}
+
 		f32 scale = light.m_Intensity;
 		if (light.m_Type != LightType::DIRECTIONAL)
 		{
@@ -163,13 +181,16 @@ namespace render
 			if (light.m_Type == LightType::SPOT && distance > 0.0f)
 			{
 				const f32 cosAngle = core::Dot(fromLight * (1.0f / distance), light.m_Direction);
-				scale *= SpotConeAttenuation(cosAngle, light.m_InnerConeAngle, light.m_OuterConeAngle);
+				scale *=
+					SpotConeAttenuation(cosAngle, light.m_InnerConeAngle, light.m_OuterConeAngle);
 			}
 		}
+
 		for (u32 c = 0; c < 3; ++c)
 		{
 			rgb[c] = light.m_Color[c] * scale;
 		}
+
 		return scale > 0.0f;
 	}
 
@@ -182,6 +203,7 @@ namespace render
 			{
 				continue;
 			}
+
 			const LightRecord& light = table.m_Pool.m_Items[i];
 			ShaderLight& packed = out.m_Lights[out.m_Count++];
 			packed.m_PositionRange[0] = light.m_Position.x;
@@ -196,21 +218,27 @@ namespace render
 			{
 				packed.m_ColorIntensity[c] = light.m_Color[c] * light.m_Intensity;
 			}
+
 			packed.m_ColorIntensity[3] = 0.0f;
 			const f32 cosInner = std::cos(light.m_InnerConeAngle);
 			const f32 cosOuter = std::cos(light.m_OuterConeAngle);
 			const f32 scale = 1.0f / std::max(MIN_CONE_COSINE_RANGE, cosInner - cosOuter);
 			packed.m_SpotScaleOffset[0] = scale;
 			packed.m_SpotScaleOffset[1] = -cosOuter * scale;
-			const bool isShadowCaster =
-				light.m_Type == LightType::DIRECTIONAL && light.m_CastsShadow && core::IsNullHandle(out.m_ShadowCaster);
+			const bool isShadowCaster = light.m_Type == LightType::DIRECTIONAL &&
+				light.m_CastsShadow && core::IsNullHandle(out.m_ShadowCaster);
+
 			packed.m_SpotScaleOffset[2] = isShadowCaster ? 1.0f : 0.0f;
 			packed.m_SpotScaleOffset[3] = 0.0f;
 			if (isShadowCaster)
 			{
-				out.m_ShadowCaster = { .m_Index = i, .m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i) };
+				out.m_ShadowCaster =
+				{ .m_Index = i,
+									   .m_Generation =
+										   core::GetSlotGeneration(table.m_Pool.m_Slots, i) };
 			}
 		}
+
 		return out.m_Count;
 	}
 
@@ -218,10 +246,12 @@ namespace render
 	{
 		ShadowFit fit;
 		const core::Vec3 forward = core::Normalize(direction);
-		if (core::Length(forward) == 0.0f || bounds.m_Radius <= 0.0f || resolution < MIN_SHADOW_RESOLUTION)
+		if (core::Length(forward) == 0.0f || bounds.m_Radius <= 0.0f ||
+			resolution < MIN_SHADOW_RESOLUTION)
 		{
 			return fit;
 		}
+
 		// Light-space basis. The view matrix has no translation: the snapped centre below decides where the box sits.
 		const core::Vec3 right = AnyPerpendicular(forward);
 		const core::Vec3 up = core::Cross(forward, right);
@@ -229,10 +259,12 @@ namespace render
 		const f32 view[16] =
 		{ right.x,    right.y,    right.z,    0.0f, up.x, up.y, up.z, 0.0f,
 							   -forward.x, -forward.y, -forward.z, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f };
+
 		for (u32 i = 0; i < 16; ++i)
 		{
 			viewMatrix.m_Values[i] = view[i];
 		}
+
 		const f32 radius = bounds.m_Radius;
 		// Snapping moves the box up to one texel below the centre, so it is one texel wider than the sphere: the sphere then
 		// spans resolution - 1 texels and the box all of them.
@@ -253,10 +285,12 @@ namespace render
 			nearPlane,
 			farPlane
 		);
+
 		fit.m_ViewProjection = core::Multiply(projection, viewMatrix);
 		fit.m_WorldUnitsPerTexel = texel;
 		fit.m_DepthRange = farPlane - nearPlane;
 		fit.m_Resolution = resolution;
+
 		return fit;
 	}
 } // namespace render

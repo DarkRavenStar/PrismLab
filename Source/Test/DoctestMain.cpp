@@ -29,5 +29,6 @@ int main(int argc, char** argv)
 	{
 		return engine::test::EXIT_SKIPPED;
 	}
+
 	return result;
 }

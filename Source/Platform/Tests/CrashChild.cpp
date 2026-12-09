@@ -45,7 +45,8 @@ namespace
 
 	void CrashWithDivision()
 	{
-		volatile int dividend = 7; // a literal 1 here lets GCC compute 1 / x with a comparison, which does not trap
+		// a literal 1 here lets GCC compute 1 / x with a comparison, which does not trap
+		volatile int dividend = 7;
 		volatile int divisor = 0;
 		volatile int result = dividend / divisor;
 		MARK_UNUSED(result);
@@ -76,7 +77,8 @@ namespace
 		volatile u8 buffer[RECURSION_BUFFER_BYTES];
 		buffer[depth % RECURSION_BUFFER_BYTES] = 1;
 
-		if (depth == ~0ull) // keeps compilers from reporting infinite recursion; a stack never lasts this long
+		if (depth ==
+			~0ull) // keeps compilers from reporting infinite recursion; a stack never lasts this long
 		{
 			return 0;
 		}
@@ -124,7 +126,8 @@ int main(int argumentCount, char** arguments)
 	}
 	else if (std::strcmp(kind, "thread") == 0)
 	{
-		std::thread worker(
+		std::thread worker
+		(
 			[&handler]
 			{
 				// Ignored on purpose: it only matters for a stack overflow, and this thread reads a bad pointer.
@@ -132,6 +135,7 @@ int main(int argumentCount, char** arguments)
 				CrashWithBadPointer();
 			}
 		);
+
 		worker.join();
 	}
 #if !defined(_WIN32)
@@ -143,6 +147,7 @@ int main(int argumentCount, char** arguments)
 	else if (std::strcmp(kind, "exit") == 0)
 	{
 		platform::UninstallCrashHandler(handler);
+
 		return EXIT_CLEAN;
 	}
 

@@ -171,13 +171,21 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 	//   top    = row3 - row1 = (0, -1, -1, 0)     -> (0, -0.70710678, -0.70710678, 0)
 	//   near   = row2        = (0, 0, -1.5, -1.5) -> divide by 1.5: (0, 0, -1, -1)       (inside: -z - 1 >= 0, i.e. z <= -1)
 	//   far    = row3 - row2 = (0, 0, 0.5, 1.5)   -> divide by 0.5: (0, 0, 1, 3)         (inside: z + 3 >= 0, i.e. z >= -3)
-	const Frustum frustum = ExtractFrustum(
-		Multiply(Perspective(PI * 0.5f, 1.0f, 1.0f, 3.0f), LookAt({ 0, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 }))
-	);
+	const Frustum frustum = ExtractFrustum(Multiply
+	(
+		Perspective(PI * 0.5f, 1.0f, 1.0f, 3.0f),
+		LookAt({ 0, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 })
+	));
+
 	const f32 h = 0.70710678f;
 	const f32 expectedPlanes[6][4] =
-	{ { h, 0, -h, 0 },  { -h, 0, -h, 0 }, { 0, h, -h, 0 },
-									   { 0, -h, -h, 0 }, { 0, 0, -1, -1 }, { 0, 0, 1, 3 } };
+	{ { h, 0, -h, 0 },
+	{ -h, 0, -h, 0 },
+	{ 0, h, -h, 0 },
+									   { 0, -h, -h, 0 },
+									   { 0, 0, -1, -1 },
+									   { 0, 0, 1, 3 } };
+
 	for (u32 plane = 0; plane < 6; ++plane)
 	{
 		for (u32 c = 0; c < 4; ++c)
@@ -186,6 +194,7 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 			CHECK(std::fabs(frustum.m_Planes[plane][c] - expectedPlanes[plane][c]) <= TRIG);
 		}
 	}
+
 	// Sphere cases (centre, radius) -> inside? The distance to a plane is n . c + d; a sphere is kept when it is >= -radius.
 	//   (0, 0, -2) r 0.1       : inside everything (left plane: (0 + 2) * 0.7071 = 1.41 >= 0).
 	//   (-5, 0, -2) r 0.1      : left plane: (-5 + 2) * 0.7071 = -2.12 < -0.1 -> outside.
@@ -257,6 +266,7 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 							   },
 							   true,
 						   } };
+
 	for (const Case& test : cases)
 	{
 		CHECK(IsSphereInFrustum(frustum, test.m_Sphere) == test.m_IsInside);

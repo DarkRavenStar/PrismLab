@@ -10,6 +10,7 @@
 //   |    level 0     +----+---+
 //   |                | l2 |l3.|
 //   +----------------+----+---+   (levels 3 and up continue down the column)
+
 #pragma once
 
 #include <algorithm>
@@ -42,12 +43,15 @@ namespace render
 	constexpr u32 SceneColorLevelCount(u32 width, u32 height)
 	{
 		u32 count = 1;
-		while (count < SCENE_COLOR_MAX_LEVELS &&
-			   std::min(SceneColorLevelExtent(width, count), SceneColorLevelExtent(height, count)) >=
-				   SCENE_COLOR_MIN_LEVEL_EDGE)
+		while (
+			count < SCENE_COLOR_MAX_LEVELS &&
+			std::min(SceneColorLevelExtent(width, count), SceneColorLevelExtent(height, count)) >=
+				SCENE_COLOR_MIN_LEVEL_EDGE
+		)
 		{
 			++count;
 		}
+
 		return count;
 	}
 
@@ -68,11 +72,13 @@ namespace render
 		{
 			return rect;
 		}
+
 		rect.m_X = width;
 		for (u32 below = 1; below < level; ++below)
 		{
 			rect.m_Y += SceneColorLevelExtent(height, below);
 		}
+
 		return rect;
 	}
 } // namespace render

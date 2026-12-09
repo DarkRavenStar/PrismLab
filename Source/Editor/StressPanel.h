@@ -3,6 +3,7 @@
 // the CPU (render::PrepareDrawStream): the stats overlay shows instances, visible, draws and the CPU split
 // (cull / sort / stream), a short history plots the CPU time, and a top-down view of the lattice marks the instances the
 // camera sees. Nothing here needs a GPU; the panel only works while its tab is visible.
+
 #pragma once
 
 #include <memory>
@@ -34,7 +35,8 @@ namespace editor
 		bool m_IsOrbiting = true; // orbit the camera
 		bool m_IsRunning = true;
 		i32 m_DisplayMode = 0; // 0 = top-down map, 1 = the renderer's 3D picture
-		bool m_ShowsInViewport = false; // show the 3D picture (with the statistics overlay) in the Viewport panel
+		// show the 3D picture (with the statistics overlay) in the Viewport panel
+		bool m_ShowsInViewport = false;
 
 		// The 3D picture: the panel asks for it (m_WantsPicture), the host renders it (StressGpu.h) and stores the texture.
 		bool m_WantsPicture = false;
@@ -46,7 +48,8 @@ namespace editor
 		// built lazily when the panel is visible
 		u32 m_BuiltInstanceCount = 0;
 		render::StressScene m_Scene;
-		StressMapBounds m_MapBounds; // of m_Scene, measured when it is built: its instances do not move afterwards
+		// of m_Scene, measured when it is built: its instances do not move afterwards
+		StressMapBounds m_MapBounds;
 		render::FrameScratch m_Scratch;
 		render::DrawList m_DrawStream;
 		render::FrameStats m_Stats;
@@ -60,7 +63,9 @@ namespace editor
 	};
 
 	void DrawStressPanel(StressPanel& panel);
+
 	// Replaces the scene with one of the chosen instance count and clears the timing history (the draw does it when needed).
 	void RebuildStressScene(StressPanel& panel);
+
 	void DestroyStressPanel(StressPanel& panel);
 } // namespace editor

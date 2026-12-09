@@ -29,7 +29,8 @@ namespace scene
 		u64 CoalesceKey(SceneChangeOp op, NodeHandle node)
 		{
 			return ((static_cast<u64>(op) + 1) << COALESCE_OP_SHIFT) |
-				(static_cast<u64>(node.m_Generation & COALESCE_GENERATION_MASK) << COALESCE_GENERATION_SHIFT) |
+				(static_cast<u64>(node.m_Generation & COALESCE_GENERATION_MASK)
+				 << COALESCE_GENERATION_SHIFT) |
 				node.m_Index;
 		}
 
@@ -51,6 +52,7 @@ namespace scene
 			desc.m_TargetIndex = node.m_Index;
 			desc.m_TargetGeneration = node.m_Generation;
 			desc.m_Path = path;
+
 			return desc;
 		}
 
@@ -74,16 +76,23 @@ namespace scene
 			undo::RecordChange(history.m_Undo, desc, oldBytes, newBytes);
 			undo::EndStep(history.m_Undo);
 			const undo::DomainBinding bindings[] = { Binding(scene) };
-			undo::PruneHistory(history.m_Undo, bindings); // a no-op inside a group (the step is still open)
+			// a no-op inside a group (the step is still open)
+			undo::PruneHistory(history.m_Undo, bindings);
 		}
 
 		// The first edit of a drag must not merge into an older step of the same key: that step stops coalescing before the new one.
-		u64 PrepareCoalescing(SceneHistory& history, SceneChangeOp op, NodeHandle node, bool isContinuation)
+		u64 PrepareCoalescing(
+			SceneHistory& history,
+			SceneChangeOp op,
+			NodeHandle node,
+			bool isContinuation
+		)
 		{
 			if (!isContinuation)
 			{
 				undo::EndCoalescing(history.m_Undo);
 			}
+
 			return CoalesceKey(op, node);
 		}
 
@@ -97,16 +106,26 @@ namespace scene
 		)
 		{
 			SceneTables& scene = *static_cast<SceneTables*>(context);
-			const NodeHandle node = { .m_Index = change.m_TargetIndex, .m_Generation = change.m_TargetGeneration };
+			const NodeHandle node =
+			{ .m_Index = change.m_TargetIndex,
+									  .m_Generation = change.m_TargetGeneration };
+
 			if (!IsAlive(scene, node))
 			{
 				return undo::UndoError::NONE;
 			}
+
 			const std::span<const u8> bytes = undo::BytesToWrite(history, change, direction);
 			switch (static_cast<SceneChangeOp>(change.m_Op))
 			{
 			case SceneChangeOp::RENAME:
-				SetName(scene, node, std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+				SetName
+				(
+					scene,
+					node,
+					std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size())
+				);
+
 				return undo::UndoError::NONE;
 			case SceneChangeOp::REPARENT:
 			{
@@ -114,11 +133,13 @@ namespace scene
 				{
 					return undo::UndoError::APPLY_FAILED;
 				}
+
 				NodeHandle parent;
 				std::memcpy(&parent, bytes.data(), sizeof(parent));
+
 				return SetParent(scene, node, parent) == SceneResult::OK
 					? undo::UndoError::NONE
-																		 : undo::UndoError::APPLY_FAILED;
+					: undo::UndoError::APPLY_FAILED;
 			}
 			case SceneChangeOp::SET_LOCAL:
 			{
@@ -126,9 +147,11 @@ namespace scene
 				{
 					return undo::UndoError::APPLY_FAILED;
 				}
+
 				LocalTransformComponent local;
 				std::memcpy(&local, bytes.data(), sizeof(local));
 				SetLocal(scene, node, local);
+
 				return undo::UndoError::NONE;
 			}
 			case SceneChangeOp::SET_VISIBLE:
@@ -136,11 +159,12 @@ namespace scene
 				{
 					return undo::UndoError::APPLY_FAILED;
 				}
+
 				SetVisible(scene, node, bytes[0] != 0);
 				return undo::UndoError::NONE;
-			case SceneChangeOp::COUNT:
-				break;
+			case SceneChangeOp::COUNT: break;
 			}
+
 			return undo::UndoError::APPLY_FAILED;
 		}
 	} // namespace
@@ -184,6 +208,7 @@ namespace scene
 		{
 			return false;
 		}
+
 		const u64 key = PrepareCoalescing(history, SceneChangeOp::RENAME, node, isContinuation);
 		RecordEdit
 		(
@@ -195,10 +220,16 @@ namespace scene
 			BytesOf(before.m_Name.data(), before.m_Name.size()),
 			BytesOf(name.data(), name.size())
 		);
+
 		return SetName(scene, node, name);
 	}
 
-	SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle node, NodeHandle parent)
+	SceneResult EditReparent(
+		SceneTables& scene,
+		SceneHistory& history,
+		NodeHandle node,
+		NodeHandle parent
+	)
 	{
 		const NodeHandle before = ParentOf(scene, node);
 		const SceneResult result = SetParent(scene, node, parent);
@@ -215,6 +246,7 @@ namespace scene
 				BytesOf(&parent, sizeof(parent))
 			);
 		}
+
 		return result;
 	}
 
@@ -231,6 +263,7 @@ namespace scene
 		{
 			return false;
 		}
+
 		const u64 key = PrepareCoalescing(history, SceneChangeOp::SET_LOCAL, node, isContinuation);
 		RecordEdit
 		(
@@ -242,6 +275,7 @@ namespace scene
 			BytesOf(&before.m_Local, sizeof(before.m_Local)),
 			BytesOf(&local, sizeof(local))
 		);
+
 		return SetLocal(scene, node, local);
 	}
 
@@ -252,6 +286,7 @@ namespace scene
 		{
 			return false;
 		}
+
 		const u8 oldByte = before.m_IsVisible ? 1 : 0;
 		const u8 newByte = isVisible ? 1 : 0;
 		RecordEdit
@@ -264,6 +299,7 @@ namespace scene
 			BytesOf(&oldByte, 1),
 			BytesOf(&newByte, 1)
 		);
+
 		return SetVisible(scene, node, isVisible);
 	}
 
@@ -283,7 +319,9 @@ namespace scene
 		{
 			return false;
 		}
+
 		const undo::DomainBinding bindings[] = { Binding(scene) };
+
 		return undo::Undo(history.m_Undo, bindings) == undo::UndoError::NONE;
 	}
 
@@ -293,13 +331,16 @@ namespace scene
 		{
 			return false;
 		}
+
 		const undo::DomainBinding bindings[] = { Binding(scene) };
+
 		return undo::Redo(history.m_Undo, bindings) == undo::UndoError::NONE;
 	}
 
 	bool JumpToHistoryStep(SceneTables& scene, SceneHistory& history, u32 step)
 	{
 		const undo::DomainBinding bindings[] = { Binding(scene) };
+
 		return undo::JumpToStep(history.m_Undo, bindings, step) == undo::UndoError::NONE;
 	}
 } // namespace scene

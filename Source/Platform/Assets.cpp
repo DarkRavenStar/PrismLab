@@ -17,7 +17,7 @@
 namespace
 {
 	constexpr u32 MAX_ASSET_PATH_BYTES = 1024;
-	constexpr u64 MAX_WHOLE_ASSET_BYTES = 1ull << 30;  // ReadWholeAsset refuses anything above 1 GiB
+	constexpr u64 MAX_WHOLE_ASSET_BYTES = 1ull << 30; // ReadWholeAsset refuses anything above 1 GiB
 	[[maybe_unused]] constexpr u32 WIDE_PATH_CAPACITY = 1024;
 
 #if !PLATFORM_IS_ANDROID && !PLATFORM_IS_HARMONY
@@ -26,10 +26,16 @@ namespace
 	{
 #if PLATFORM_IS_WINDOWS
 		wchar_t widePath[WIDE_PATH_CAPACITY];
-		if (!platform::detail::ConvertUtf8ToWidePath(path, widePath, static_cast<int>(WIDE_PATH_CAPACITY)))
+		if (!platform::detail::ConvertUtf8ToWidePath
+			(
+				path,
+				widePath,
+				static_cast<int>(WIDE_PATH_CAPACITY)
+			))
 		{
 			return nullptr;
 		}
+
 		return _wfopen(widePath, L"rb");
 #else
 		return std::fopen(path, "rb");
@@ -64,6 +70,7 @@ namespace platform
 		{
 			return false;
 		}
+
 		u32 componentLength = 0;
 		u32 componentDots = 0; // characters of the current component that are '.'
 		u32 totalLength = 0;
@@ -79,39 +86,52 @@ namespace platform
 				{
 					return false; // "a//b", "a/", "./a", "a/../b"
 				}
+
 				if (character == '\0')
 				{
 					return true;
 				}
+
 				componentLength = 0;
 				componentDots = 0;
 				continue;
 			}
+
 			// Backslashes, drive colons and control characters would mean different things on different platforms.
-			if (character == '\\' || character == ':' || static_cast<unsigned char>(character) < 0x20)
+			if (character == '\\' || character == ':' ||
+				static_cast<unsigned char>(character) < 0x20)
 			{
 				return false;
 			}
+
 			if (++totalLength > MAX_ASSET_PATH_BYTES)
 			{
 				return false;
 			}
+
 			++componentLength;
 			componentDots += character == '.' ? 1u : 0u;
 		}
 	}
 
-	PlatformStatus JoinAssetPath(const char* root, const char* path, char* output, u32 outputCapacity)
+	PlatformStatus JoinAssetPath(
+		const char* root,
+		const char* path,
+		char* output,
+		u32 outputCapacity
+	)
 	{
 		if (!IsValidAssetPath(path) || root == nullptr || output == nullptr || outputCapacity == 0)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
+
 		std::size_t rootLength = std::strlen(root);
 		while (rootLength > 0 && (root[rootLength - 1] == '/' || root[rootLength - 1] == '\\'))
 		{
 			--rootLength; // one separator is added below
 		}
+
 		const std::size_t pathLength = std::strlen(path);
 		const bool hasRoot = rootLength > 0 || root[0] == '/' || root[0] == '\\';
 		const std::size_t needed = rootLength + (hasRoot ? 1 : 0) + pathLength + 1;
@@ -119,14 +139,19 @@ namespace platform
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
+
 		std::size_t position = 0;
 		if (hasRoot)
 		{
-			std::memcpy(output, root, rootLength); // nothing to copy when the root is the separator itself
+			// nothing to copy when the root is the separator itself
+			std::memcpy(output, root, rootLength);
+
 			position = rootLength;
 			output[position++] = '/';
 		}
+
 		std::memcpy(output + position, path, pathLength + 1);
+
 		return PlatformStatus::OK;
 	}
 
@@ -134,12 +159,15 @@ namespace platform
 	PlatformStatus OpenAsset(const PlatformContext&, const char* path, Asset& asset)
 	{
 		asset = Asset{};
-		return IsValidAssetPath(path) ? PlatformStatus::UNAVAILABLE : PlatformStatus::INVALID_ARGUMENT;
+
+		return IsValidAssetPath(path) ? PlatformStatus::UNAVAILABLE
+									  : PlatformStatus::INVALID_ARGUMENT;
 	}
 
 	PlatformStatus ReadAsset(Asset&, u64, std::span<u8>, u64& bytesRead)
 	{
 		bytesRead = 0;
+
 		return PlatformStatus::INVALID_ARGUMENT;
 	}
 
@@ -153,11 +181,14 @@ namespace platform
 	{
 		asset = Asset{};
 		char fullPath[MAX_ASSET_PATH_BYTES + ASSET_ROOT_CAPACITY + 2];
-		const PlatformStatus joined = JoinAssetPath(context.m_AssetRootDirectory, path, fullPath, sizeof(fullPath));
+		const PlatformStatus joined =
+			JoinAssetPath(context.m_AssetRootDirectory, path, fullPath, sizeof(fullPath));
+
 		if (joined != PlatformStatus::OK)
 		{
 			return joined;
 		}
+
 		std::FILE* file = OpenFileForRead(fullPath);
 		if (file == nullptr)
 		{
@@ -169,22 +200,28 @@ namespace platform
 		if (fstat(fileno(file), &fileInfo) == 0 && S_ISDIR(fileInfo.st_mode))
 		{
 			std::fclose(file);
+
 			return PlatformStatus::NOT_FOUND;
 		}
 #endif
 		if (!SeekFile(file, 0, SEEK_END))
 		{
 			std::fclose(file);
+
 			return PlatformStatus::IO_ERROR;
 		}
+
 		const i64 size = TellFile(file);
 		if (size < 0)
 		{
 			std::fclose(file);
+
 			return PlatformStatus::IO_ERROR; // a device or a pipe
 		}
+
 		asset.m_Native = file;
 		asset.m_SizeBytes = static_cast<u64>(size);
+
 		return PlatformStatus::OK;
 	}
 
@@ -195,20 +232,24 @@ namespace platform
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
+
 		std::FILE* file = static_cast<std::FILE*>(asset.m_Native);
 		if (offset >= asset.m_SizeBytes || output.empty())
 		{
 			return PlatformStatus::OK;
 		}
+
 		if (!SeekFile(file, offset, SEEK_SET))
 		{
 			return PlatformStatus::IO_ERROR;
 		}
+
 		bytesRead = std::fread(output.data(), 1, output.size(), file);
 		if (bytesRead < output.size() && std::ferror(file) != 0)
 		{
 			return PlatformStatus::IO_ERROR;
 		}
+
 		return PlatformStatus::OK;
 	}
 
@@ -218,11 +259,16 @@ namespace platform
 		{
 			std::fclose(static_cast<std::FILE*>(asset.m_Native));
 		}
+
 		asset = Asset{};
 	}
 #endif
 
-	PlatformStatus ReadWholeAsset(const PlatformContext& context, const char* path, std::vector<u8>& bytes)
+	PlatformStatus ReadWholeAsset(
+		const PlatformContext& context,
+		const char* path,
+		std::vector<u8>& bytes
+	)
 	{
 		bytes.clear();
 		Asset asset;
@@ -231,20 +277,27 @@ namespace platform
 		{
 			return opened;
 		}
+
 		if (asset.m_SizeBytes > MAX_WHOLE_ASSET_BYTES)
 		{
 			CloseAsset(asset);
+
 			return PlatformStatus::OUT_OF_MEMORY;
 		}
+
 		bytes.resize(static_cast<std::size_t>(asset.m_SizeBytes));
 		u64 bytesRead = 0;
-		const PlatformStatus read = ReadAsset(asset, 0, std::span<u8>(bytes.data(), bytes.size()), bytesRead);
+		const PlatformStatus read =
+			ReadAsset(asset, 0, std::span<u8>(bytes.data(), bytes.size()), bytesRead);
+
 		CloseAsset(asset);
 		if (read != PlatformStatus::OK || bytesRead != bytes.size())
 		{
 			bytes.clear();
+
 			return read != PlatformStatus::OK ? read : PlatformStatus::IO_ERROR;
 		}
+
 		return PlatformStatus::OK;
 	}
 } // namespace platform

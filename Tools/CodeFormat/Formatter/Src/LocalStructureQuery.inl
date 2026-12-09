@@ -13,7 +13,8 @@ namespace
 
 	bool IsPunctuationCharacter(const SourceText& source, const TokenTable& tokens, u32 i, char c)
 	{
-		return tokens.m_Types[i] == TokenType::PUNCTUATION && source.m_Text[tokens.m_Offsets[i]] == c;
+		return tokens.m_Types[i] == TokenType::PUNCTUATION &&
+			source.m_Text[tokens.m_Offsets[i]] == c;
 	}
 
 	u32 FindLocalPartnerBracket(const StructureQuery& query, u32 token)
@@ -24,6 +25,7 @@ namespace
 		{
 			return INVALID_INDEX;
 		}
+
 		const char c = source.m_Text[tokens.m_Offsets[token]];
 		char sameBracket = '\0';
 		char oppositeBracket = '\0';
@@ -48,9 +50,9 @@ namespace
 			oppositeBracket = '{';
 			direction = -1;
 			break;
-		default:
-			return INVALID_INDEX;
+		default: return INVALID_INDEX;
 		}
+
 		u32 depth = 0;
 		for (std::int64_t j = static_cast<std::int64_t>(token) + direction;
 			 j >= 0 && j < static_cast<std::int64_t>(tokens.Count());
@@ -60,6 +62,7 @@ namespace
 			{
 				continue;
 			}
+
 			const char character = source.m_Text[tokens.m_Offsets[j]];
 			if (character == sameBracket)
 			{
@@ -71,9 +74,11 @@ namespace
 				{
 					return static_cast<u32>(j);
 				}
+
 				--depth;
 			}
 		}
+
 		return INVALID_INDEX;
 	}
 
@@ -85,13 +90,19 @@ namespace
 		{
 			return StructureTable::BRACE_NONE;
 		}
+
 		return memo.m_BraceTypes[static_cast<std::size_t>(at - memo.m_OpenBraces.begin())];
 	}
 
 	void AddClassifiedBrace(LocalQueryMemo& memo, u32 open, u8 braceType)
 	{
 		const auto at = std::lower_bound(memo.m_OpenBraces.begin(), memo.m_OpenBraces.end(), open);
-		memo.m_BraceTypes.insert(memo.m_BraceTypes.begin() + (at - memo.m_OpenBraces.begin()), braceType);
+		memo.m_BraceTypes.insert
+		(
+			memo.m_BraceTypes.begin() + (at - memo.m_OpenBraces.begin()),
+			braceType
+		);
+
 		memo.m_OpenBraces.insert(at, open);
 	}
 
@@ -105,14 +116,18 @@ namespace
 		// The two significant tokens before '{'.
 		u32 prev = INVALID_INDEX;
 		u32 beforePrev = INVALID_INDEX;
-		for (std::int64_t j = static_cast<std::int64_t>(open) - 1; j >= 0 && beforePrev == INVALID_INDEX; --j)
+		for (std::int64_t j = static_cast<std::int64_t>(open) - 1;
+			 j >= 0 && beforePrev == INVALID_INDEX;
+			 --j)
 		{
 			if (IsTrivia(tokens, static_cast<u32>(j)))
 			{
 				continue;
 			}
+
 			(prev == INVALID_INDEX ? prev : beforePrev) = static_cast<u32>(j);
 		}
+
 		// Statement state: walk back to the statement start (see Annotate for the forward version).
 		u32 state = 0;
 		u32 depth = 0; // balanced ')' ... '(' crossed
@@ -125,10 +140,13 @@ namespace
 			{
 				continue;
 			}
+
 			bool isStatementBoundary = false;
 			if (tokens.m_Types[t] == TokenType::IDENTIFIER)
 			{
-				const std::string_view word = source.m_Text.substr(tokens.m_Offsets[t], tokens.m_Lengths[t]);
+				const std::string_view word =
+					source.m_Text.substr(tokens.m_Offsets[t], tokens.m_Lengths[t]);
+
 				if (IsTypeKeyword(word))
 				{
 					state |= FLAG_TYPE_KEYWORD;
@@ -147,6 +165,7 @@ namespace
 					{
 						state |= FLAG_PAREN_CLOSED;
 					}
+
 					++depth;
 					break;
 				case '(':
@@ -158,10 +177,9 @@ namespace
 					{
 						++unmatchedParenCount;
 					}
+
 					break;
-				case ';':
-					isStatementBoundary = depth == 0 && unmatchedParenCount == 0;
-					break;
+				case ';': isStatementBoundary = depth == 0 && unmatchedParenCount == 0; break;
 				case '{':
 					enclosingBrace = t;
 					isStatementBoundary = true;
@@ -174,31 +192,37 @@ namespace
 						isStatementBoundary = true;
 						break;
 					}
+
 					const u8 closedType = FindClassifiedBrace(memo, openingBrace);
 					if (closedType == StructureTable::BRACE_NONE)
 					{
 						neededBrace = openingBrace;
+
 						return StructureTable::BRACE_NONE;
 					}
+
 					if (closedType == StructureTable::BRACE_LIST)
 					{
-						j = static_cast<std::int64_t>(openingBrace); // part of this statement: skip over the list
+						// part of this statement: skip over the list
+						j = static_cast<std::int64_t>(openingBrace);
 					}
 					else
 					{
 						isStatementBoundary = true;
 					}
+
 					break;
 				}
-				default:
-					break;
+				default: break;
 				}
 			}
+
 			if (isStatementBoundary)
 			{
 				break;
 			}
 		}
+
 		u32 parent = StructureTable::BRACE_BLOCK;
 		if (enclosingBrace != INVALID_INDEX && prev != INVALID_INDEX &&
 			IsPunctuationCharacter(source, tokens, prev, '{'))
@@ -207,9 +231,11 @@ namespace
 			if (parent == StructureTable::BRACE_NONE)
 			{
 				neededBrace = enclosingBrace;
+
 				return StructureTable::BRACE_NONE;
 			}
 		}
+
 		return ClassifyBrace(source, tokens, prev, beforePrev, state, parent);
 	}
 
@@ -221,6 +247,7 @@ namespace
 		{
 			return known;
 		}
+
 		// A brace only ever depends on earlier braces, so the pending list ends.
 		memo.m_PendingBraces.assign(1, open);
 		while (!memo.m_PendingBraces.empty())
@@ -233,9 +260,11 @@ namespace
 				memo.m_PendingBraces.push_back(neededBrace);
 				continue;
 			}
+
 			AddClassifiedBrace(memo, current, braceType);
 			memo.m_PendingBraces.pop_back();
 		}
+
 		return FindClassifiedBrace(memo, open);
 	}
 
@@ -250,14 +279,27 @@ namespace
 	}
 } // namespace
 
-StructureQuery MakeFullQuery(const SourceText& source, const TokenTable& tokens, const StructureTable& annotation)
+StructureQuery MakeFullQuery(
+	const SourceText& source,
+	const TokenTable& tokens,
+	const StructureTable& annotation
+)
 {
-	return StructureQuery{ &FindFullPartnerBracket, &GetFullBraceType, &source, &tokens, &annotation, nullptr };
+	return StructureQuery{
+		&FindFullPartnerBracket, &GetFullBraceType, &source, &tokens, &annotation, nullptr,
+	};
 }
 
-StructureQuery MakeLocalQuery(const SourceText& source, const TokenTable& tokens, LocalQueryMemo& scratch)
+StructureQuery MakeLocalQuery(
+	const SourceText& source,
+	const TokenTable& tokens,
+	LocalQueryMemo& scratch
+)
 {
 	scratch.m_OpenBraces.clear();
 	scratch.m_BraceTypes.clear();
-	return StructureQuery{ &FindLocalPartnerBracket, &GetLocalBraceType, &source, &tokens, nullptr, &scratch };
+
+	return StructureQuery{
+		&FindLocalPartnerBracket, &GetLocalBraceType, &source, &tokens, nullptr, &scratch,
+	};
 }

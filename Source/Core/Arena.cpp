@@ -17,20 +17,29 @@ namespace
 		{
 			return true;
 		}
+
 		if (!arena.m_IsVirtual)
 		{
 			return false;
 		}
+
 		u64 target = core::AlignUp(requiredSize, core::ARENA_COMMIT_GRANULARITY);
 		if (target > arena.m_Capacity)
 		{
 			target = arena.m_Capacity;
 		}
-		if (!core::CommitVirtualMemory(arena.m_Base + arena.m_CommittedSize, target - arena.m_CommittedSize))
+
+		if (!core::CommitVirtualMemory
+			(
+				arena.m_Base + arena.m_CommittedSize,
+				target - arena.m_CommittedSize
+			))
 		{
 			return false;
 		}
+
 		arena.m_CommittedSize = target;
+
 		return true;
 	}
 
@@ -41,7 +50,12 @@ namespace
 
 	void* ArenaAllocate(void* context, u64 size, u64 alignment)
 	{
-		return core::AllocateFromArenaUninitialized(*static_cast<core::Arena*>(context), size, alignment);
+		return core::AllocateFromArenaUninitialized
+		(
+			*static_cast<core::Arena*>(context),
+			size,
+			alignment
+		);
 	}
 
 	bool ArenaResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
@@ -50,18 +64,22 @@ namespace
 		core::Arena& arena = *static_cast<core::Arena*>(context);
 		if (!IsTopAllocation(arena, memory, oldSize))
 		{
-			return newSize <= oldSize;  // shrinking anywhere is fine; the tail is lost until the next rewind
+			// shrinking anywhere is fine; the tail is lost until the next rewind
+			return newSize <= oldSize;
 		}
+
 		const u64 offset = static_cast<u64>(static_cast<u8*>(memory) - arena.m_Base);
 		if (newSize > arena.m_Capacity - offset || !EnsureCommitted(arena, offset + newSize))
 		{
 			return false;
 		}
+
 		arena.m_UsedSize = offset + newSize;
 		if (arena.m_UsedSize > arena.m_PeakUsedSize)
 		{
 			arena.m_PeakUsedSize = arena.m_UsedSize;
 		}
+
 		return true;
 	}
 
@@ -81,7 +99,7 @@ namespace
 		.m_Resize = ArenaResize,
 		.m_Free = ArenaFree,
 	};
-}  // namespace
+} // namespace
 
 namespace core
 {
@@ -95,9 +113,11 @@ namespace core
 		{
 			std::memset(arena.m_Base, 0, static_cast<size_t>(bytes));
 		}
+
 		arena.m_Capacity = arena.m_Base ? capacity : 0;
 		arena.m_CommittedSize = arena.m_Capacity;
 		arena.m_OwnsMemory = arena.m_Base != nullptr;
+
 		return arena;
 	}
 
@@ -107,6 +127,7 @@ namespace core
 		arena.m_Base = static_cast<u8*>(memory);
 		arena.m_Capacity = size;
 		arena.m_CommittedSize = size;
+
 		return arena;
 	}
 
@@ -120,6 +141,7 @@ namespace core
 		arena.m_Capacity = arena.m_Base ? AlignUp(requested, GetPageSize()) : 0;
 		arena.m_OwnsMemory = arena.m_Base != nullptr;
 		arena.m_IsVirtual = arena.m_Base != nullptr;
+
 		return arena;
 	}
 
@@ -133,9 +155,16 @@ namespace core
 			}
 			else
 			{
-				Free(arena.m_Backing, arena.m_Base, arena.m_Capacity ? arena.m_Capacity : 1, ARENA_DEFAULT_ALIGNMENT);
+				Free
+				(
+					arena.m_Backing,
+					arena.m_Base,
+					arena.m_Capacity ? arena.m_Capacity : 1,
+					ARENA_DEFAULT_ALIGNMENT
+				);
 			}
 		}
+
 		arena = Arena{};
 	}
 
@@ -144,21 +173,25 @@ namespace core
 		CORE_ASSERT(IsPowerOfTwo(alignment));
 		const u64 address = reinterpret_cast<u64>(arena.m_Base) + arena.m_UsedSize;
 		const u64 padding = (alignment - (address & (alignment - 1))) & (alignment - 1);
-		if (padding > arena.m_Capacity - arena.m_UsedSize || size > arena.m_Capacity - arena.m_UsedSize - padding)
+		if (padding > arena.m_Capacity - arena.m_UsedSize ||
+			size > arena.m_Capacity - arena.m_UsedSize - padding)
 		{
 			return nullptr;
 		}
+
 		const u64 newUsedSize = arena.m_UsedSize + padding + size;
 		if (!EnsureCommitted(arena, newUsedSize))
 		{
 			return nullptr;
 		}
+
 		u8* result = arena.m_Base + arena.m_UsedSize + padding;
 		arena.m_UsedSize = newUsedSize;
 		if (newUsedSize > arena.m_PeakUsedSize)
 		{
 			arena.m_PeakUsedSize = newUsedSize;
 		}
+
 		return result;
 	}
 
@@ -169,6 +202,7 @@ namespace core
 		{
 			std::memset(result, 0, static_cast<size_t>(size));
 		}
+
 		return result;
 	}
 
@@ -180,6 +214,7 @@ namespace core
 			std::memcpy(copy, text, static_cast<size_t>(length));
 			copy[length] = '\0';
 		}
+
 		return copy;
 	}
 
@@ -200,14 +235,21 @@ namespace core
 		{
 			return;
 		}
+
 		const u64 wanted = arena.m_UsedSize > keepSize ? arena.m_UsedSize : keepSize;
 		// Limited to the reservation before the round-up: a keepSize near the top of u64 would wrap to 0 and decommit
 		// every page, the used ones included.
-		u64 keep = AlignUp(wanted < arena.m_Capacity ? wanted : arena.m_Capacity, ARENA_COMMIT_GRANULARITY);
+		u64 keep = AlignUp
+		(
+			wanted < arena.m_Capacity ? wanted : arena.m_Capacity,
+			ARENA_COMMIT_GRANULARITY
+		);
+
 		if (keep > arena.m_Capacity)
 		{
 			keep = arena.m_Capacity;
 		}
+
 		// A refused decommit leaves the committed size as it was: those pages are still usable.
 		if (keep < arena.m_CommittedSize &&
 			DecommitVirtualMemory(arena.m_Base + keep, arena.m_CommittedSize - keep))

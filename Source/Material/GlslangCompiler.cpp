@@ -35,8 +35,10 @@ namespace material
 		if (request.m_Target != ShaderTarget::SPIRV)
 		{
 			output.m_Message = "glslang supports SPIR-V only";
+
 			return output;
 		}
+
 		EShLanguage stage;
 		if (request.m_Profile.starts_with("vs_"))
 		{
@@ -49,23 +51,30 @@ namespace material
 		else
 		{
 			output.m_Message = "glslang supports vertex and fragment profiles only";
+
 			return output;
 		}
+
 		if (request.m_Hlsl.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
 		{
 			output.m_Message = "HLSL source is too large";
+
 			return output;
 		}
+
 		// Keep glslang initialized for the lifetime of the process: services and concurrent calls can overlap.
 		std::call_once(
 			g_GlslangOnce,
 			[] { g_GlslangReady = glslang::InitializeProcess(); }
 		);
+
 		if (!g_GlslangReady)
 		{
 			output.m_Message = "glslang initialization failed";
+
 			return output;
 		}
+
 		glslang::TShader shader(stage);
 		const char* source = request.m_Hlsl.data();
 		const int length = static_cast<int>(request.m_Hlsl.size());
@@ -77,21 +86,27 @@ namespace material
 		shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_3);
 		// DXC's vk::combinedImageSampler pairs use one combined descriptor per texture slot.
 		shader.setTextureSamplerTransformMode(EShTexSampTransUpgradeTextureRemoveSampler);
-		const EShMessages messages = static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules | EShMsgReadHlsl);
+		const EShMessages messages =
+			static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules | EShMsgReadHlsl);
+
 		if (!shader.parse(GetDefaultResources(), 100, false, messages))
 		{
 			output.m_Message = shader.getInfoLog();
 			output.m_Message += shader.getInfoDebugLog();
+
 			return output;
 		}
+
 		glslang::TProgram program;
 		program.addShader(&shader);
 		if (!program.link(messages))
 		{
 			output.m_Message = program.getInfoLog();
 			output.m_Message += program.getInfoDebugLog();
+
 			return output;
 		}
+
 		// glslang treats a missing HLSL entry point as a warning and emits an empty shader.
 		output.m_Message = program.getInfoLog();
 		output.m_Message += program.getInfoDebugLog();
@@ -99,6 +114,7 @@ namespace material
 		{
 			return output;
 		}
+
 		std::vector<unsigned int> words;
 		spv::SpvBuildLogger logger;
 		glslang::SpvOptions options;
@@ -111,8 +127,10 @@ namespace material
 			{
 				output.m_Message = "glslang produced no SPIR-V";
 			}
+
 			return output;
 		}
+
 		output.m_Blob.resize(words.size() * sizeof(words[0]));
 		std::memcpy(output.m_Blob.data(), words.data(), output.m_Blob.size());
 		output.m_IsOk = true;

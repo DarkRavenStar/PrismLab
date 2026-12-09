@@ -2,6 +2,7 @@
 // Scripted interaction test for the editor (`prismlab_editor --selftest`): drives the canvas through ImGui's own input
 // queue (no operating-system input, no window focus needed), so pan, zoom at the cursor, node moves, link drags, box select,
 // delete and undo are exercised headless. Each step checks the document or canvas state afterwards.
+
 #pragma once
 
 #include <string>
@@ -13,7 +14,8 @@ namespace editor
 	// What a canvas test remembers between its input frames and its check.
 	struct SelfTestCaseMemory
 	{
-		ui::Vec2 m_From; // drag endpoints, fixed when the drag starts (a dragged node moves its own header)
+		// drag endpoints, fixed when the drag starts (a dragged node moves its own header)
+		ui::Vec2 m_From;
 		ui::Vec2 m_To;
 		ui::Vec2 m_WorldPoint;
 		ui::Vec2 m_Pan;
@@ -82,12 +84,14 @@ namespace editor
 
 	// Queues this frame's input; call before ImGui::NewFrame.
 	void SelfTestBeforeFrame(SelfTest& test, Workspace& workspace);
+
 	// Checks the state after DrawWorkspace; advances to the next test when the current one is finished.
 	void SelfTestAfterFrame(SelfTest& test, Workspace& workspace);
 
 	// Whether DemoBeforeFrame knows the name. The demos, like the self test, address the nodes of the material scene by
 	// index: run them on no other scene.
 	bool IsDemoName(const char* demoName);
+
 	// Holds one interaction for a screenshot (`--demo link|box|hover|menu`): input for frame `frame`, called before ImGui::NewFrame.
 	// The mouse button stays down, so the picture shows the interaction in progress.
 	void DemoBeforeFrame(const char* demoName, i32 frame, Workspace& workspace);

@@ -13,6 +13,7 @@
 // The Vulkan backend turns that into one VkImageMemoryBarrier2 (Vulkan/VulkanCommands.cpp, RecordVulkanTransitions).
 //
 // The flag enums print as "A | B" in the Visual Studio, GDB and LLDB debuggers, so a row of states reads as text.
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -100,8 +101,8 @@ namespace render
 
 	// Every access that writes memory: a later use of a resource whose last access had one of these must wait for the data.
 	inline constexpr AccessFlags WRITE_ACCESS_FLAGS = AccessFlags::SHADER_STORAGE_WRITE |
-		AccessFlags::COLOR_ATTACHMENT_WRITE | AccessFlags::DEPTH_ATTACHMENT_WRITE | AccessFlags::TRANSFER_WRITE |
-		AccessFlags::MEMORY_WRITE;
+		AccessFlags::COLOR_ATTACHMENT_WRITE | AccessFlags::DEPTH_ATTACHMENT_WRITE |
+		AccessFlags::TRANSFER_WRITE | AccessFlags::MEMORY_WRITE;
 
 	inline constexpr bool HasWriteAccess(AccessFlags access)
 	{
@@ -110,7 +111,8 @@ namespace render
 
 	inline constexpr bool operator==(const ResourceState& left, const ResourceState& right)
 	{
-		return left.m_Stages == right.m_Stages && left.m_Access == right.m_Access && left.m_Layout == right.m_Layout;
+		return left.m_Stages == right.m_Stages && left.m_Access == right.m_Access &&
+			left.m_Layout == right.m_Layout;
 	}
 
 	const char* TextureLayoutName(TextureLayout layout);

@@ -20,7 +20,8 @@ namespace
 #if PLATFORM_IS_WINDOWS
 	// Not in older MinGW headers; the value is the documented CREATE_WAITABLE_TIMER_HIGH_RESOLUTION.
 	constexpr DWORD HIGH_RESOLUTION_TIMER_FLAG = 0x00000002;
-	constexpr u64 NANOSECONDS_PER_TIMER_UNIT = 100; // SetWaitableTimer counts 100 ns steps; negative = relative
+	// SetWaitableTimer counts 100 ns steps; negative = relative
+	constexpr u64 NANOSECONDS_PER_TIMER_UNIT = 100;
 	constexpr u64 NANOSECONDS_PER_MILLISECOND = 1000000;
 
 	u64 SystemNowNanoseconds(void*)
@@ -31,6 +32,7 @@ namespace
 		QueryPerformanceCounter(&counter);
 		const u64 ticks = static_cast<u64>(counter.QuadPart);
 		const u64 ticksPerSecond = static_cast<u64>(frequency.QuadPart);
+
 		// Split in whole seconds and a remainder so a long uptime cannot overflow the multiplication.
 		return (ticks / ticksPerSecond) * platform::NANOSECONDS_PER_SECOND +
 			(ticks % ticksPerSecond) * platform::NANOSECONDS_PER_SECOND / ticksPerSecond;
@@ -46,9 +48,11 @@ namespace
 			if (SetWaitableTimer(timer, &dueTime, 0, nullptr, nullptr, FALSE))
 			{
 				WaitForSingleObject(timer, INFINITE);
+
 				return;
 			}
 		}
+
 		// coarse fallback; the spin finishes the rest
 		Sleep(static_cast<DWORD>(nanoseconds / NANOSECONDS_PER_MILLISECOND));
 	}
@@ -57,7 +61,9 @@ namespace
 	{
 		timespec now = {};
 		clock_gettime(CLOCK_MONOTONIC, &now);
-		return static_cast<u64>(now.tv_sec) * platform::NANOSECONDS_PER_SECOND + static_cast<u64>(now.tv_nsec);
+
+		return static_cast<u64>(now.tv_sec) * platform::NANOSECONDS_PER_SECOND +
+			static_cast<u64>(now.tv_nsec);
 	}
 
 	void SystemSleepNanoseconds(void*, u64 nanoseconds)
@@ -83,16 +89,21 @@ namespace platform
 		{
 			return 0;
 		}
-		return static_cast<u64>(static_cast<f64>(NANOSECONDS_PER_SECOND) / static_cast<f64>(framesPerSecond));
+
+		return static_cast<u64>
+		(
+			static_cast<f64>(NANOSECONDS_PER_SECOND) / static_cast<f64>(framesPerSecond)
+		);
 	}
 
 	bool IsThermalThrottled(const ThermalState& thermal, const FrameLimiterConfig& config)
 	{
-		const bool isHeadroomLow = thermal.m_HeadroomForecast >= config.m_ThermalPolicy.m_HeadroomSoftLimit;
+		const bool isHeadroomLow =
+			thermal.m_HeadroomForecast >= config.m_ThermalPolicy.m_HeadroomSoftLimit;
 		const bool isLevelKnown = thermal.m_Level != ThermalLevel::UNKNOWN;
-		const bool isLevelHigh =
-			isLevelKnown &&
+		const bool isLevelHigh = isLevelKnown &&
 			static_cast<u8>(thermal.m_Level) >= static_cast<u8>(config.m_ThrottleLevel);
+
 		return isHeadroomLow || isLevelHigh || thermal.m_PowerSaver;
 	}
 
@@ -106,27 +117,36 @@ namespace platform
 		{
 			return 0;
 		}
+
 		u64 target = GetFrameNanoseconds(config.m_TargetFramesPerSecond);
 		if (IsThermalThrottled(thermal, config))
 		{
 			const u64 throttled = GetFrameNanoseconds(config.m_ThrottledFramesPerSecond);
 			target = throttled > target ? throttled : target;
 		}
+
 		if (state.m_UnchangedFrameCount >= config.m_IdleAfterFrames)
 		{
 			const u64 idle = GetFrameNanoseconds(config.m_IdleFramesPerSecond);
 			target = idle > target ? idle : target;
 		}
+
 		return target;
 	}
 
-	u64 GetRestNanoseconds(u64 targetFrameNanoseconds, u64 frameStartNanoseconds, u64 nowNanoseconds)
+	u64 GetRestNanoseconds(
+		u64 targetFrameNanoseconds,
+		u64 frameStartNanoseconds,
+		u64 nowNanoseconds
+	)
 	{
 		if (nowNanoseconds < frameStartNanoseconds)
 		{
 			return 0; // the clock never goes back; no rest rather than a rest for ever
 		}
+
 		const u64 elapsed = nowNanoseconds - frameStartNanoseconds;
+
 		return elapsed >= targetFrameNanoseconds ? 0 : targetFrameNanoseconds - elapsed;
 	}
 
@@ -136,7 +156,10 @@ namespace platform
 		{
 			return { .m_SleepNanoseconds = 0, .m_SpinNanoseconds = restNanoseconds };
 		}
-		return { .m_SleepNanoseconds = restNanoseconds - spinNanoseconds, .m_SpinNanoseconds = spinNanoseconds };
+
+		return
+		{ .m_SleepNanoseconds = restNanoseconds - spinNanoseconds,
+				 .m_SpinNanoseconds = spinNanoseconds };
 	}
 
 	FrameClock GetSystemFrameClock(FrameLimiterState& state)
@@ -145,6 +168,7 @@ namespace platform
 		clock.m_NowNanoseconds = SystemNowNanoseconds;
 		clock.m_SleepNanoseconds = SystemSleepNanoseconds;
 		clock.m_UserData = state.m_NativeTimer;
+
 		return clock;
 	}
 
@@ -154,8 +178,13 @@ namespace platform
 		if (state.m_NativeTimer == nullptr)
 		{
 			// Null on a Windows older than 10 1803: the sleep then uses Sleep.
-			state.m_NativeTimer =
-				CreateWaitableTimerExW(nullptr, nullptr, HIGH_RESOLUTION_TIMER_FLAG, TIMER_ALL_ACCESS);
+			state.m_NativeTimer = CreateWaitableTimerExW
+			(
+				nullptr,
+				nullptr,
+				HIGH_RESOLUTION_TIMER_FLAG,
+				TIMER_ALL_ACCESS
+			);
 		}
 #else
 		MARK_UNUSED(state);
@@ -191,6 +220,7 @@ namespace platform
 		{
 			rest = GetRestNanoseconds(target, state.m_FrameStartNanoseconds, now);
 		}
+
 		if (rest != 0)
 		{
 			const RestPlan plan = SplitRest(rest, config.m_SpinNanoseconds);
@@ -198,19 +228,23 @@ namespace platform
 			{
 				clock.m_SleepNanoseconds(clock.m_UserData, plan.m_SleepNanoseconds);
 			}
+
 			const u64 due = now + rest;
 			now = clock.m_NowNanoseconds(clock.m_UserData);
 			while (now < due)
 			{
-				now = clock.m_NowNanoseconds(clock.m_UserData); // the last fraction of the rest is spent here
+				// the last fraction of the rest is spent here
+				now = clock.m_NowNanoseconds(clock.m_UserData);
 			}
 		}
+
 		state.m_LastRestNanoseconds = rest;
 		// After a rest the next frame is measured from the due time, not from the wake-up, so a late sleep does not slow
 		// every frame. A frame that overran has no due time to keep and starts now.
 		const u64 dueStart = state.m_FrameStartNanoseconds + target;
 		state.m_FrameStartNanoseconds = rest != 0 && dueStart <= now ? dueStart : now;
 		state.m_HasFrameStart = true;
+
 		return rest;
 	}
 } // namespace platform

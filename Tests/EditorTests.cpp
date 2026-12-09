@@ -25,15 +25,18 @@ namespace
 	{
 		for (const ui::LinkRow& link : view.m_Links)
 		{
-			if (link.m_FromSocket >= view.m_Sockets.size() || link.m_ToSocket >= view.m_Sockets.size())
+			if (link.m_FromSocket >= view.m_Sockets.size() ||
+				link.m_ToSocket >= view.m_Sockets.size())
 			{
 				return false;
 			}
+
 			if (!ui::CanConnectSockets(view, link.m_FromSocket, link.m_ToSocket))
 			{
 				return false;
 			}
 		}
+
 		for (const ui::NodeRow& node : view.m_Nodes)
 		{
 			if (node.m_FirstSocket + node.m_OutputCount + node.m_InputCount > view.m_Sockets.size())
@@ -41,6 +44,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -48,7 +52,8 @@ namespace
 	void BuildOnePassGraph(render::FrameGraph& graph, u32 size)
 	{
 		render::ResetFrameGraph(graph);
-		const render::FrameGraphTexture target = render::ImportTexture(
+		const render::FrameGraphTexture target = render::ImportTexture
+		(
 			graph,
 			{
 				.m_DebugName = "Target",
@@ -58,8 +63,10 @@ namespace
 			false,
 			0
 		);
+
 		render::MarkOutput(graph, target);
-		render::AddPass(
+		render::AddPass
+		(
 			graph,
 			"Clear",
 			[&](render::FrameGraphPassBuilder& builder)
@@ -71,7 +78,7 @@ namespace
 			}
 		);
 	}
-}  // namespace
+} // namespace
 
 // A live plan is turned into panel rows and texts once; the same plan again builds nothing.
 TEST_CASE("FrameGraphPanelRebuildsOnlyForAChangedLivePlan")
@@ -121,6 +128,7 @@ TEST_CASE("StressPanelMeasuresTheMapBoundsOfEachBuiltScene")
 			.m_MinZ = instances[0].m_WorldFromLocal.m_Values[11],
 			.m_MaxZ = instances[0].m_WorldFromLocal.m_Values[11],
 		};
+
 		for (const render::StressInstance& instance : instances)
 		{
 			expected.m_MinX = std::min(expected.m_MinX, instance.m_WorldFromLocal.m_Values[3]);
@@ -128,6 +136,7 @@ TEST_CASE("StressPanelMeasuresTheMapBoundsOfEachBuiltScene")
 			expected.m_MinZ = std::min(expected.m_MinZ, instance.m_WorldFromLocal.m_Values[11]);
 			expected.m_MaxZ = std::max(expected.m_MaxZ, instance.m_WorldFromLocal.m_Values[11]);
 		}
+
 		CHECK(panel.m_MapBounds.m_MinX == expected.m_MinX);
 		CHECK(panel.m_MapBounds.m_MaxX == expected.m_MaxX);
 		CHECK(panel.m_MapBounds.m_MinZ == expected.m_MinZ);
@@ -135,6 +144,7 @@ TEST_CASE("StressPanelMeasuresTheMapBoundsOfEachBuiltScene")
 		CHECK(expected.m_MaxX - expected.m_MinX > smallerWidth);
 		smallerWidth = expected.m_MaxX - expected.m_MinX;
 	}
+
 	editor::DestroyStressPanel(panel);
 }
 
@@ -183,6 +193,7 @@ TEST_CASE("EditorDemoScenesAreConsistent")
 		CHECK(SceneIsConsistent(doc->View()));
 		CHECK(!doc->CanUndo()); // scene building leaves no undo history
 	}
+
 	CHECK(editor::MakeScene("nonsense") == nullptr);
 }
 
@@ -200,6 +211,7 @@ TEST_CASE("EditorStressSceneHasTwoHundredNodes")
 	{
 		seen[static_cast<u32>(s.m_Type)] = true;
 	}
+
 	for (u32 t = 0; t < static_cast<u32>(ui::SocketType::UNKNOWN); ++t)
 	{
 		CHECK(seen[t]);
@@ -215,7 +227,8 @@ TEST_CASE("EditorMockDocumentConnectDeleteUndo")
 	ui::GraphView view = doc->View();
 	REQUIRE(view.m_Nodes.size() == 2);
 	const u32 uv = view.m_Nodes[coord].m_FirstSocket; // output 0: UV (vector)
-	const u32 vectorInput = view.m_Nodes[noise].m_FirstSocket + view.m_Nodes[noise].m_OutputCount; // input 0: Vector
+	// input 0: Vector
+	const u32 vectorInput = view.m_Nodes[noise].m_FirstSocket + view.m_Nodes[noise].m_OutputCount;
 	CHECK(doc->Connect(uv, vectorInput));
 	CHECK(doc->View().m_Links.size() == 1);
 	CHECK(doc->Connect(uv, vectorInput)); // replaces the link feeding the input, never duplicates
@@ -276,10 +289,12 @@ TEST_CASE("EditorMockDocumentMoveFrameAndFlags")
 	CHECK(doc->View().m_Frames.size() == frameCount + 1);
 	CHECK(std::string(doc->View().m_Frames.back().m_Title) == "Group");
 	doc->ToggleFlag(selection, ui::NODE_BYPASSED);
-	CHECK(
+	CHECK
+	(
 		(doc->View().m_Nodes[1].m_Flags & ui::NODE_BYPASSED) !=
 		(editor::MakeScene("showcase")->View().m_Nodes[1].m_Flags & ui::NODE_BYPASSED)
 	);
+
 	doc->Undo();
 	doc->Undo();
 	doc->Undo();
@@ -302,8 +317,9 @@ TEST_CASE("EditorGraphBackendMatchesMockBackend")
 		CHECK(mockView.m_Sockets.size() == graphView.m_Sockets.size());
 		CHECK(mockView.m_Links.size() == graphView.m_Links.size());
 		CHECK(mockView.m_Frames.size() == graphView.m_Frames.size());
-		bool same =
-			mockView.m_Nodes.size() == graphView.m_Nodes.size() && mockView.m_Links.size() == graphView.m_Links.size();
+		bool same = mockView.m_Nodes.size() == graphView.m_Nodes.size() &&
+			mockView.m_Links.size() == graphView.m_Links.size();
+
 		for (std::size_t n = 0; same && n < mockView.m_Nodes.size(); ++n)
 		{
 			same = mockView.m_Nodes[n].m_Position == graphView.m_Nodes[n].m_Position &&
@@ -311,6 +327,7 @@ TEST_CASE("EditorGraphBackendMatchesMockBackend")
 				mockView.m_Nodes[n].m_OutputCount == graphView.m_Nodes[n].m_OutputCount &&
 				mockView.m_Nodes[n].m_InputCount == graphView.m_Nodes[n].m_InputCount;
 		}
+
 		for (std::size_t l = 0; same && l < mockView.m_Links.size(); ++l)
 		{
 			// link order may differ (the graph lists links by slot); compare as a set
@@ -321,8 +338,10 @@ TEST_CASE("EditorGraphBackendMatchesMockBackend")
 					(other.m_FromSocket == mockView.m_Links[l].m_FromSocket &&
 					 other.m_ToSocket == mockView.m_Links[l].m_ToSocket);
 			}
+
 			same = found;
 		}
+
 		CHECK(same);
 	}
 }
@@ -395,14 +414,25 @@ TEST_CASE("EditorNodeSettingsApplyThroughTheDocumentWithUndo")
 			edit.m_Offset = static_cast<u32>(offset);
 			edit.m_OldBytes = { static_cast<u8>(from) };
 			edit.m_NewBytes = { static_cast<u8>(to) };
+
 			return edit;
 		};
+
 		const ui::FieldEdit edits[] =
 		{
-			flagEdit("m_ShowThumbnail", offsetof(editor::NodeSettings, m_ShowThumbnail), isOn, isOff),
+			flagEdit
+			(
+				"m_ShowThumbnail",
+				offsetof(editor::NodeSettings, m_ShowThumbnail),
+				isOn,
+				isOff
+			),
 			flagEdit("m_IsBypassed", offsetof(editor::NodeSettings, m_IsBypassed), isOff, isOn),
 		};
-		doc->EditNodeFields(node, selection, edits); // field-level edits: both flags are one undo step
+
+		// field-level edits: both flags are one undo step
+		doc->EditNodeFields(node, selection, edits);
+
 		editor::NodeSettings now = editor::ReadNodeSettings(doc->View().m_Nodes[node]);
 		CHECK((!now.m_ShowThumbnail && now.m_IsBypassed));
 		// a width drag is many calls but one undo step
@@ -410,6 +440,7 @@ TEST_CASE("EditorNodeSettingsApplyThroughTheDocumentWithUndo")
 		{
 			doc->SetNodeWidth(node, width);
 		}
+
 		CHECK(editor::ReadNodeSettings(doc->View().m_Nodes[node]).m_Width == 300.0f);
 		CHECK(doc->Undo()); // the resize
 		CHECK(editor::ReadNodeSettings(doc->View().m_Nodes[node]).m_Width == ui::NODE_WIDTH);
@@ -441,9 +472,13 @@ TEST_CASE("EditorNodeSettingsTypeTableIsGenerated")
 	REQUIRE(width != nullptr);
 	const reflect::Attribute* minAttribute =
 		reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "min");
+
 	REQUIRE(minAttribute != nullptr);
 	CHECK(std::string(minAttribute->m_Value) == "160.0f");
-	CHECK(reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "ui.drag") != nullptr);
+	CHECK
+	(
+		reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "ui.drag") != nullptr
+	);
 }
 
 // No process-wide registry: two applications (or two tests) in one process each own one and both inspectors work.
@@ -486,9 +521,13 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 	{
 		CHECK(rows[i].m_Widget == ui::InspectorWidget::CHECKBOX);
 	}
+
 	CHECK(rows[0].m_Label == "Show Thumbnail");
 	CHECK(rows[4].m_Widget == ui::InspectorWidget::DRAG_FLOAT);
-	CHECK((rows[4].m_FieldPath == "m_Width" && rows[4].m_Minimum == 160.0 && rows[4].m_Maximum == 480.0));
+	CHECK((
+		rows[4].m_FieldPath == "m_Width" && rows[4].m_Minimum == 160.0 && rows[4].m_Maximum == 480.0
+	));
+
 	CHECK(!rows[4].m_Tooltip.empty());
 
 	// Another type, another rows: the inspector code did not change.
@@ -497,9 +536,12 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 	ui::BuildInspectorRows(*shadowType, rows);
 	REQUIRE(rows.size() == 5);
 	CHECK(rows[0].m_Widget == ui::InspectorWidget::CHECKBOX);
-	CHECK(
-		(rows[1].m_Widget == ui::InspectorWidget::DRAG_INT && rows[1].m_Minimum == 64.0 && rows[1].m_Maximum == 8192.0)
+	CHECK
+	(
+		(rows[1].m_Widget == ui::InspectorWidget::DRAG_INT && rows[1].m_Minimum == 64.0 &&
+		 rows[1].m_Maximum == 8192.0)
 	);
+
 	CHECK(rows[2].m_Widget == ui::InspectorWidget::DRAG_FLOAT);
 
 	// A statistics struct is read-only.
@@ -520,14 +562,18 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 	edit.m_Offset = reflect::FindField(*nodeType, "m_Width")->m_Offset;
 	const f32 oldWidth = settings.m_Width;
 	const f32 newWidth = 300.0f;
-	edit.m_OldBytes.assign(
+	edit.m_OldBytes.assign
+	(
 		reinterpret_cast<const u8*>(&oldWidth),
 		reinterpret_cast<const u8*>(&oldWidth) + sizeof oldWidth
 	);
-	edit.m_NewBytes.assign(
+
+	edit.m_NewBytes.assign
+	(
 		reinterpret_cast<const u8*>(&newWidth),
 		reinterpret_cast<const u8*>(&newWidth) + sizeof newWidth
 	);
+
 	ui::ApplyFieldEdit(&settings, edit, true);
 	CHECK(settings.m_Width == newWidth);
 	ui::ApplyFieldEdit(&settings, edit, false);
@@ -558,7 +604,9 @@ TEST_CASE("EditorSettingsRoundTripAndTolerateChangedFiles")
 	const std::string otherText =
 		"{\"m_Version\": 7, \"m_Future\": [1, 2], \"m_Settings\": {\"m_ShowMinimap\": false, \"m_Unknown\": true}}";
 	REQUIRE(editor::ReadSettingsText(registry, otherText, fromOtherBuild, nullptr));
-	CHECK((fromOtherBuild.m_ShowGrid && !fromOtherBuild.m_ShowMinimap && fromOtherBuild.m_ShowOverlays));
+	CHECK((
+		fromOtherBuild.m_ShowGrid && !fromOtherBuild.m_ShowMinimap && fromOtherBuild.m_ShowOverlays
+	));
 
 	// A broken file is an error and changes nothing.
 	editor::UserSettings untouched;
@@ -599,6 +647,7 @@ TEST_CASE("EditorMaterialSceneCompilesAndShowsThumbnails")
 		sphereCount += (n.m_Flags & ui::NODE_PREVIEW_SPHERE) != 0 ? 1u : 0u;
 		CHECK((n.m_Flags & ui::NODE_ERROR) == 0);
 	}
+
 	CHECK(thumbnailCount >= 5); // every value-producing node has a swatch
 	CHECK(sphereCount == 1); // the surface node shows a sphere
 }
@@ -650,9 +699,11 @@ TEST_CASE("EditorMaterialDiagnosticsShowOnTheOffendingNode")
 		{
 			++flagged;
 			CHECK(doc->NodeDiagnostic(i) != nullptr);
-			CHECK(std::string(view.m_Nodes[i].m_Title) == "MaterialOutput"); // the unlinked surface input
+			// the unlinked surface input
+			CHECK(std::string(view.m_Nodes[i].m_Title) == "MaterialOutput");
 		}
 	}
+
 	CHECK(flagged == 1);
 	// Connecting the surface fixes it.
 	const u32 surfaceNode = 6;
@@ -685,6 +736,7 @@ TEST_CASE("EditorMaterialXExportImportReplacesTheDocument")
 	REQUIRE(editor::CanExportMaterialX(workspace));
 	const material::MaterialDescription before =
 		static_cast<editor::MaterialDocument&>(*workspace.m_Document).Describe();
+
 	std::string text;
 	REQUIRE(editor::ExportMaterialXText(workspace, text));
 	CHECK(text.find("<open_pbr_surface") != std::string::npos);
@@ -701,16 +753,24 @@ TEST_CASE("EditorMaterialXExportImportReplacesTheDocument")
 	CHECK((result && result->m_IsOk && result->m_BaseColor[0] > result->m_BaseColor[2]));
 	const material::MaterialDescription after =
 		static_cast<editor::MaterialDocument&>(*workspace.m_Document).Describe();
+
 	std::string difference;
-	CHECK_MESSAGE(
+	CHECK_MESSAGE
+	(
 		material::AreEquivalent(before, after, editor::MaterialCatalogue(), 1e-5f, &difference),
 		difference.c_str()
 	);
+
 	// xpos is stored divided by 200
 	CHECK(std::fabs(after.m_Nodes[6].m_Position.x - before.m_Nodes[6].m_Position.x) < 0.01f);
 
 	// A file that is not MaterialX leaves the document alone and logs an error.
 	const editor::IDocument* current = workspace.m_Document.get();
-	CHECK((!editor::ImportMaterialXText(workspace, "<html/>", "bad") && workspace.m_Document.get() == current));
+	CHECK
+	(
+		(!editor::ImportMaterialXText(workspace, "<html/>", "bad") &&
+		 workspace.m_Document.get() == current)
+	);
+
 	CHECK(workspace.m_Log.back().m_Level == editor::LogLevel::ERR);
 }

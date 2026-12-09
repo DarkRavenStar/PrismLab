@@ -7,7 +7,8 @@
 // fully asleep workers. It produced the "before / after" numbers of the m_WakePending fix, recorded in
 // Source/Jobs/README.md ("Wake-up cost: burst latency and its fix").
 #if !JOBS_ENABLE_VARIANTS
-#error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
+#error \
+	"This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
 #endif
 
 #include <algorithm>
@@ -43,6 +44,7 @@ namespace
 		{
 			return;
 		}
+
 		const auto start = Clock::now();
 		while (MicrosecondsSince(start) < static_cast<double>(microseconds))
 		{
@@ -52,6 +54,7 @@ namespace
 	double Percentile(std::vector<double>& sorted, double fraction)
 	{
 		const size_t index = static_cast<size_t>(fraction * static_cast<double>(sorted.size() - 1));
+
 		return sorted[index];
 	}
 } // namespace
@@ -59,18 +62,24 @@ namespace
 int main(int argc, char** argv)
 {
 	const u32 workerCount = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : DEFAULT_WORKER_COUNT;
-	const int requestedRoundCount = argc > 2 ? std::atoi(argv[2]) : static_cast<int>(DEFAULT_ROUND_COUNT);
+	const int requestedRoundCount =
+		argc > 2 ? std::atoi(argv[2]) : static_cast<int>(DEFAULT_ROUND_COUNT);
+
 	if (requestedRoundCount <= 0)
 	{
 		std::printf("usage: engine_jobs_burst_bench [workers] [rounds above 0]\n");
+
 		return 1;
 	}
+
 	const u32 roundCount = static_cast<u32>(requestedRoundCount);
-	std::printf(
+	std::printf
+	(
 		"engine_jobs_burst_bench workers=%u rounds=%u (round = submit N tiny jobs + Wait, us)\n",
 		workerCount,
 		roundCount
 	);
+
 	std::printf("%6s %8s %9s %9s %9s %9s\n", "jobs", "gap_us", "p50", "p90", "p99", "max");
 	jobs::JobSystem system(workerCount);
 	std::atomic<u64> sink{ 0 };
@@ -86,7 +95,8 @@ int main(int argc, char** argv)
 				jobs::Counter counter;
 				for (u32 i = 0; i < burstJobCount; ++i)
 				{
-					jobs::Submit(
+					jobs::Submit
+					(
 						system,
 						"tiny",
 						&counter,
@@ -97,18 +107,22 @@ int main(int argc, char** argv)
 							{
 								state = state * 6364136223846793005ull + 1442695040888963407ull;
 							}
+
 							sink.fetch_add(state, std::memory_order_relaxed);
 						}
 					);
 				}
+
 				jobs::Wait(system, counter);
 				const double roundMicroseconds = MicrosecondsSince(start);
 				if (roundIndex >= WARMUP_ROUND_COUNT)
 				{
 					samples.push_back(roundMicroseconds);
 				}
+
 				SpinForMicroseconds(gapMicroseconds);
 			}
+
 			std::sort(samples.begin(), samples.end());
 			std::printf
 			(
@@ -122,5 +136,6 @@ int main(int argc, char** argv)
 			);
 		}
 	}
+
 	return sink.load() == 0 ? 1 : 0;
 }

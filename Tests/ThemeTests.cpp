@@ -10,7 +10,7 @@ TEST_CASE("ThemeSetsAccentAndDarkBackground")
 	ImGuiStyle style;
 	editor::ApplyTheme(style);
 	const ImVec4 checkMarkColor = style.Colors[ImGuiCol_CheckMark];
-	CHECK(checkMarkColor.z > checkMarkColor.x);  // blue accent: blue channel above red
+	CHECK(checkMarkColor.z > checkMarkColor.x); // blue accent: blue channel above red
 	const ImVec4 windowBackground = style.Colors[ImGuiCol_WindowBg];
 	CHECK((windowBackground.x < 0.2f && windowBackground.y < 0.2f && windowBackground.z < 0.2f));
 	CHECK(style.FrameRounding > 0.0f);

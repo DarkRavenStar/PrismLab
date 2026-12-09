@@ -27,7 +27,8 @@ using namespace render;
 namespace
 {
 	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
-	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED; // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 TEST_WORKER_COUNT = 2; // workers of the test's own job system
 	constexpr u32 TARGET_SIZE = 64;
 	constexpr u32 STRESS_INSTANCE_COUNT = 2000;
@@ -59,20 +60,24 @@ namespace
 	{
 		std::printf("ExecuteFrameGraph\n");
 		const RenderContext context = { .m_Jobs = &jobSystem };
-		const TextureHandle firstTarget = CreateTexture(
+		const TextureHandle firstTarget = CreateTexture
+		(
 			device,
 			{ .m_DebugName = "PrepareTestA",
 			  .m_Width = TARGET_SIZE,
 			  .m_Height = TARGET_SIZE,
 			  .m_Format = TextureFormat::RGBA8 }
 		);
-		const TextureHandle secondTarget = CreateTexture(
+
+		const TextureHandle secondTarget = CreateTexture
+		(
 			device,
 			{ .m_DebugName = "PrepareTestB",
 			  .m_Width = TARGET_SIZE,
 			  .m_Height = TARGET_SIZE,
 			  .m_Format = TextureFormat::RGBA8 }
 		);
+
 		FrameGraph graph;
 		FrameGraphPool pool;
 		FrameGraphGpuPool gpuPool;
@@ -81,11 +86,17 @@ namespace
 											 .m_Width = TARGET_SIZE,
 											 .m_Height = TARGET_SIZE,
 											 .m_Format = TextureFormat::RGBA8 };
-		const FrameGraphTexture first = ImportTexture(graph, desc, false, PackTextureHandle(firstTarget));
-		const FrameGraphTexture second = ImportTexture(graph, desc, false, PackTextureHandle(secondTarget));
+
+		const FrameGraphTexture first =
+			ImportTexture(graph, desc, false, PackTextureHandle(firstTarget));
+
+		const FrameGraphTexture second =
+			ImportTexture(graph, desc, false, PackTextureHandle(secondTarget));
+
 		MarkOutput(graph, first);
 		MarkOutput(graph, second);
-		const FrameGraphTexture culled = ImportTexture(graph, desc, false, PackTextureHandle(secondTarget));
+		const FrameGraphTexture culled =
+			ImportTexture(graph, desc, false, PackTextureHandle(secondTarget));
 
 		constexpr u32 PREPARED_VALUE = 77;
 		// CurrentThreadIndex of the thread that created the job system (it owns the device here)
@@ -101,10 +112,11 @@ namespace
 		const auto noteRecord = [&](u32 passIndex)
 		{
 			recordOrder.push_back(passIndex);
-			recordedOnDeviceThread =
-				recordedOnDeviceThread && jobs::CurrentThreadIndex(jobSystem) == DEVICE_THREAD_INDEX;
+			recordedOnDeviceThread = recordedOnDeviceThread &&
+				jobs::CurrentThreadIndex(jobSystem) == DEVICE_THREAD_INDEX;
 			preparesDoneBeforeRecording = preparesDoneBeforeRecording && preparedPasses.load() == 2;
 		};
+
 		AddPass
 		(
 			graph,
@@ -121,9 +133,14 @@ namespace
 			[&](const FrameGraphPassContext&)
 			{
 				noteRecord(0);
-				Check(firstValue == PREPARED_VALUE, "the first pass records what its prepare wrote");
+				Check
+				(
+					firstValue == PREPARED_VALUE,
+					"the first pass records what its prepare wrote"
+				);
 			}
 		);
+
 		AddPass
 		(
 			graph,
@@ -141,6 +158,7 @@ namespace
 				++culledRecords;
 			}
 		);
+
 		AddPass
 		(
 			graph,
@@ -157,13 +175,20 @@ namespace
 			[&](const FrameGraphPassContext&)
 			{
 				noteRecord(1);
-				Check(secondValue == PREPARED_VALUE + 1, "the second pass records what its prepare wrote");
+				Check
+				(
+					secondValue == PREPARED_VALUE + 1,
+					"the second pass records what its prepare wrote"
+				);
 			}
 		);
+
 		Check(CompileFrameGraph(graph, pool), "graph compiled");
 		Check(BeginFrame(device), "frame begun");
 		const u64 executedBefore = jobs::GetJobStats(jobSystem).m_ExecutedCount;
-		const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device, context);
+		const FrameGraphExecuteResult result =
+			ExecuteFrameGraph(graph, pool, gpuPool, device, context);
+
 		const u64 executed = jobs::GetJobStats(jobSystem).m_ExecutedCount - executedBefore;
 		Check(EndFrame(device, {}, nullptr) && result.m_Ok, "frame executed and submitted");
 		Check(result.m_PreparedPassCount == 2, "two prepares reported");
@@ -183,7 +208,8 @@ namespace
 	{
 		std::printf("Every readback of a frame\n");
 		const RenderContext context = { .m_Jobs = &jobSystem };
-		const TextureHandle importedTarget = CreateTexture(
+		const TextureHandle importedTarget = CreateTexture
+		(
 			device,
 			{
 				.m_DebugName = "ReadbackTestImported",
@@ -192,6 +218,7 @@ namespace
 				.m_Format = TextureFormat::RGBA8,
 			}
 		);
+
 		const FrameGraphTextureDesc desc =
 		{
 			.m_DebugName = "ReadbackTarget",
@@ -199,32 +226,43 @@ namespace
 			.m_Height = TARGET_SIZE,
 			.m_Format = TextureFormat::RGBA8,
 		};
+
 		// Clear colours that RGBA8 stores exactly (0 and 1 per channel).
 		constexpr FrameGraphClearValue FIRST_CLEAR =
 		{
 			.m_Value = { 1.0f, 0.0f, 0.0f, 1.0f },
 		};
+
 		constexpr FrameGraphClearValue SECOND_CLEAR =
 		{
 			.m_Value = { 0.0f, 0.0f, 1.0f, 1.0f },
 		};
+
 		FrameGraph graph;
 		FrameGraphPool pool;
 		FrameGraphGpuPool gpuPool;
 		FrameGraphTexture first = {};
-		AddPass(
+		AddPass
+		(
 			graph,
 			"ClearFirst",
 			[&](FrameGraphPassBuilder& builder)
 			{
 				first = CreateTransientTexture(builder, desc);
-				WriteColorAttachment(builder, first, { .m_HasClear = true, .m_ClearValue = FIRST_CLEAR });
+				WriteColorAttachment
+				(
+					builder,
+					first,
+					{ .m_HasClear = true, .m_ClearValue = FIRST_CLEAR }
+				);
 			},
 			[](const FrameGraphPassContext&)
 			{
 			}
 		);
-		AddPass(
+
+		AddPass
+		(
 			graph,
 			"ReadFirst",
 			[&](FrameGraphPassBuilder& builder)
@@ -235,19 +273,30 @@ namespace
 			{
 			}
 		);
-		const FrameGraphTexture second = ImportTexture(graph, desc, false, PackTextureHandle(importedTarget));
-		AddPass(
+
+		const FrameGraphTexture second =
+			ImportTexture(graph, desc, false, PackTextureHandle(importedTarget));
+
+		AddPass
+		(
 			graph,
 			"ClearSecond",
 			[&](FrameGraphPassBuilder& builder)
 			{
-				WriteColorAttachment(builder, second, { .m_HasClear = true, .m_ClearValue = SECOND_CLEAR });
+				WriteColorAttachment
+				(
+					builder,
+					second,
+					{ .m_HasClear = true, .m_ClearValue = SECOND_CLEAR }
+				);
 			},
 			[](const FrameGraphPassContext&)
 			{
 			}
 		);
-		AddPass(
+
+		AddPass
+		(
 			graph,
 			"ReadSecond",
 			[&](FrameGraphPassBuilder& builder)
@@ -258,9 +307,12 @@ namespace
 			{
 			}
 		);
+
 		Check(CompileFrameGraph(graph, pool), "graph compiled");
 		Check(BeginFrame(device), "frame begun");
-		const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device, context);
+		const FrameGraphExecuteResult result =
+			ExecuteFrameGraph(graph, pool, gpuPool, device, context);
+
 		std::vector<std::vector<u8>> pixels;
 		QueueFrameGraphReadbacks(device, result, pixels);
 		Check(EndFrame(device, {}, nullptr) && result.m_Ok, "frame executed and submitted");
@@ -271,6 +323,7 @@ namespace
 			{
 				return false;
 			}
+
 			for (size_t i = 0; i < rgba.size(); i += 4)
 			{
 				if (rgba[i] != red || rgba[i + 1] != 0 || rgba[i + 2] != blue || rgba[i + 3] != 255)
@@ -278,14 +331,28 @@ namespace
 					return false;
 				}
 			}
+
 			return true;
 		};
-		Check(result.m_ReadbackTextures.size() == 2 && pixels.size() == 2, "two readbacks reported");
-		Check(pixels.size() == 2 && isFilledWith(pixels[0], 255, 0), "the first readback (pool texture) arrived, red");
-		Check(
+
+		Check
+		(
+			result.m_ReadbackTextures.size() == 2 && pixels.size() == 2,
+			"two readbacks reported"
+		);
+
+		Check
+		(
+			pixels.size() == 2 && isFilledWith(pixels[0], 255, 0),
+			"the first readback (pool texture) arrived, red"
+		);
+
+		Check
+		(
 			pixels.size() == 2 && isFilledWith(pixels[1], 0, 255),
 			"the second readback (imported texture) arrived, blue"
 		);
+
 		Check(device.m_TextureReadbacks.empty(), "EndFrame emptied the texture readback queue");
 		DestroyGpuPool(gpuPool, device);
 		DestroyTexture(device, importedTarget);
@@ -300,37 +367,68 @@ namespace
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs))
 		{
 			ReportMissingShaderBlobs();
+
 			return;
 		}
 
 		if (!CreateRenderer(renderer, device, SIZE, SIZE, blobs, { .m_Jobs = &jobSystem }))
 		{
 			Check(false, "renderer created");
+
 			return;
 		}
+
 		StressScene scene;
 		CreateStressScene(scene, { .m_InstanceCount = STRESS_INSTANCE_COUNT }, 1.0f);
-		const CullView cullView =
-			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+		const CullView cullView = MakeCullView
+		(
+			scene.m_ViewProjection,
+			scene.m_CameraPosition,
+			scene.m_FarDistance,
+			PassType::FORWARD
+		);
+
 		ViewParameters view;
 		view.m_ViewProjection = scene.m_ViewProjection;
 		view.m_CameraPosition = scene.m_CameraPosition;
 		FrameStats stats;
 		renderer.m_CullMode = CullMode::CPU;
 		const u64 itemsBefore = jobs::GetJobStats(jobSystem).m_ParallelForItemCount;
-		Check(
-			RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, nullptr),
+		Check
+		(
+			RenderScene
+			(
+				renderer,
+				scene.m_Meshes,
+				scene.m_Materials,
+				scene.m_Instances,
+				cullView,
+				view,
+				stats,
+				nullptr
+			),
 			"CPU path renders"
 		);
-		Check(renderer.m_LastPreparedPassCount == 1, "the draw stream was built in the Forward pass's prepare job");
-		Check(
+
+		Check
+		(
+			renderer.m_LastPreparedPassCount == 1,
+			"the draw stream was built in the Forward pass's prepare job"
+		);
+
+		Check
+		(
 			stats.m_InstancesVisible != 0 && stats.m_DrawCalls != 0,
 			"the prepare produced visible instances and draws"
 		);
-		Check(
-			jobs::GetJobStats(jobSystem).m_ParallelForItemCount - itemsBefore >= STRESS_INSTANCE_COUNT,
+
+		Check
+		(
+			jobs::GetJobStats(jobSystem).m_ParallelForItemCount - itemsBefore >=
+				STRESS_INSTANCE_COUNT,
 			"the cull went through the job system (one item per row)"
 		);
+
 		DestroyStressScene(scene);
 		DestroyRenderer(renderer);
 	}
@@ -344,11 +442,13 @@ int main(int argc, char** argv)
 	{
 		render::gputest::ParseCommonOption(argc, argv, i, options);
 	}
+
 	Device device;
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
 	}
+
 	std::printf("Frame graph prepare jobs on %s\n", GetBackendName(device));
 	char shaderDirectory[512];
 	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
@@ -363,7 +463,9 @@ int main(int argc, char** argv)
 	if (exitCode == 0 && g_HasSkippedSection)
 	{
 		std::printf("SKIP: at least one section did not run\n");
+
 		return EXIT_SKIPPED;
 	}
+
 	return exitCode;
 }

@@ -5,6 +5,7 @@
 // The rows come from undo::RefreshHistoryRows (a pure function over the history tables, kept until they
 // change); this file only draws the visible ones with ImGui and reports what was clicked.
 // Who calls it: Workspace.cpp (the "History" window).
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -35,5 +36,9 @@ namespace editor
 
 	// Draws the panel's content inside the current ImGui window. `layout` keeps the rows between frames (it belongs to
 	// this panel; it follows whatever history it is given).
-	HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history, undo::HistoryLayout& layout);
+	HistoryPanelResult DrawHistoryPanel
+	(
+		const undo::UndoHistory& history,
+		undo::HistoryLayout& layout
+	);
 } // namespace editor

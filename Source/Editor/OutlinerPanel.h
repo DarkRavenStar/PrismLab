@@ -8,6 +8,7 @@
 //
 // Interaction is written as plain functions over OutlinerPanel so the headless selftest (SelfTest.cpp) can drive the same code the
 // mouse reaches: OutlinerSelect, OutlinerBeginRename / OutlinerCommitRename, OutlinerReparent, OutlinerDeleteSelection, OutlinerUndo.
+
 #pragma once
 
 #include <string>
@@ -54,11 +55,13 @@ namespace editor
 	{
 		u32 m_Row = scene::NO_ROW;
 		u32 m_Depth = 0;
-		u32 m_OpenStateId = 0; // the ImGuiID the open state is stored under, made from the path of the node
+		// the ImGuiID the open state is stored under, made from the path of the node
+		u32 m_OpenStateId = 0;
 		bool m_IsOpen = false; // it has children and they are listed after it
 	};
 
-	constexpr u64 OUTLINER_VERSION_NONE = ~0ull; // matches no version of the scene: not computed yet
+	// matches no version of the scene: not computed yet
+	constexpr u64 OUTLINER_VERSION_NONE = ~0ull;
 	// OutlinerPanel::m_ModelKey of a scene filled from no model yet; no path and not the built-in model's "".
 	constexpr const char* OUTLINER_MODEL_KEY_NONE = "\x01";
 
@@ -70,7 +73,8 @@ namespace editor
 		std::vector<u32> m_NextSibling; // per scene row
 		std::vector<OutlinerTreeLine> m_Lines; // top to bottom
 		u32 m_FirstRoot = scene::NO_ROW;
-		u64 m_StructureVersion = OUTLINER_VERSION_NONE; // SceneRuntime::m_StructureVersion of the links
+		// SceneRuntime::m_StructureVersion of the links
+		u64 m_StructureVersion = OUTLINER_VERSION_NONE;
 		scene::NodeHandle m_Renaming; // the lines were listed while this node was renamed
 		bool m_AreLinesOutOfDate = true; // a node was opened or closed
 		u32 m_LineBuildCount = 0; // how often the lines were listed (tests)
@@ -83,11 +87,13 @@ namespace editor
 		bool m_IsHistoryKeyConsumed = false;
 		scene::SceneTables m_Scene;
 		scene::SceneHistory m_History;
-		jobs::JobSystem* m_Jobs = nullptr; // propagation job system, owned by the host; null = the serial path
+		// propagation job system, owned by the host; null = the serial path
+		jobs::JobSystem* m_Jobs = nullptr;
 		// the application's finalized registry (scene file, node inspector); null = none
 		const reflect::Registry* m_Registry = nullptr;
 		const reflect::TypeInfo* m_NodeRecordType = nullptr; // scene::NodeRecord in that registry
-		std::vector<ui::InspectorRow> m_NodeRecordRows; // the inspector rows of that type, built once (UI/Inspector.h)
+		std::vector<ui::InspectorRow>
+			m_NodeRecordRows; // the inspector rows of that type, built once (UI/Inspector.h)
 
 		scene::NodeHandle m_Active; // the node the inspector section shows (the last one clicked)
 		scene::NodeHandle m_Renaming;
@@ -95,21 +101,28 @@ namespace editor
 		bool m_ShouldFocusRename = false;
 		char m_ScenePath[OUTLINER_PATH_CAPACITY] = "scene.json";
 		std::string m_Status;
-		std::vector<std::string> m_OwnScenePaths; // the scene files this panel loaded or saved for the model it shows
+		std::vector<std::string>
+			m_OwnScenePaths; // the scene files this panel loaded or saved for the model it shows
 		bool m_IsSaveConfirmPending = false; // Save would replace another file: the toolbar asks
 		// The scene differs from the one last filled, saved or loaded: kept up to date by the editing functions, from
 		// the saved step of m_History and from m_HasEditsOutsideHistory. Undo back to the saved step clears it.
 		bool m_HasUnsavedEdits = false;
-		bool m_HasEditsOutsideHistory = false; // unsaved edits no history step holds: nodes added or deleted
-		bool m_IsLoadConfirmPending = false; // Load was pressed over unsaved edits: the toolbar asks
-		bool m_IsModelChangeWaiting = false; // another model would drop unsaved edits: the toolbar offers it
-		bool m_IsModelChangeAllowed = false; // that offer was taken: the next load may replace the scene
+		// unsaved edits no history step holds: nodes added or deleted
+		bool m_HasEditsOutsideHistory = false;
+		// Load was pressed over unsaved edits: the toolbar asks
+		bool m_IsLoadConfirmPending = false;
+		// another model would drop unsaved edits: the toolbar offers it
+		bool m_IsModelChangeWaiting = false;
+		// that offer was taken: the next load may replace the scene
+		bool m_IsModelChangeAllowed = false;
 		// What the scene was filled from: "" is the built-in model, otherwise the glTF path.
 		std::string m_ModelKey = OUTLINER_MODEL_KEY_NONE;
 		// an inspector edit with the button still down: the next change continues the same undo step
 		bool m_IsInspectorDragging = false;
-		u64 m_TransformVersionSent = 0; // m_Scene.m_Runtime.m_TransformVersion when the viewer last got the matrices
-		u32 m_ModelInstanceCount = 0; // ModelAsset::m_Instances.size() of the model the scene links to
+		// m_Scene.m_Runtime.m_TransformVersion when the viewer last got the matrices
+		u64 m_TransformVersionSent = 0;
+		// ModelAsset::m_Instances.size() of the model the scene links to
+		u32 m_ModelInstanceCount = 0;
 		OutlinerTree m_Tree;
 		scene::NodeHandle m_ContextNode; // the node whose context menu was open last frame
 		u32 m_SelectionCount = 0; // selected rows, as of m_SelectionCountVersion
@@ -125,7 +138,12 @@ namespace editor
 
 	// Replaces the scene with the nodes of `model` and clears the history and selection. `key` names the model (its path); the call is
 	// a no-op when the scene was already filled from the same key, so an edited scene survives the viewer re-reading the same file.
-	bool SetOutlinerModel(OutlinerPanel& panel, const render::ModelAsset& model, const std::string& key);
+	bool SetOutlinerModel
+	(
+		OutlinerPanel& panel,
+		const render::ModelAsset& model,
+		const std::string& key
+	);
 
 	// The host asks every frame before it loads the model `key`; `isLoadDue` says that it has not tried that key yet.
 	// True: load it now. False when no load is due, and while the load would drop unsaved edits: the toolbar then
@@ -137,22 +155,45 @@ namespace editor
 
 	// Editing operations (the mouse and keyboard paths of the panel call these).
 	void OutlinerSelect(OutlinerPanel& panel, scene::NodeHandle node, bool isAdditive);
+
 	void OutlinerBeginRename(OutlinerPanel& panel, scene::NodeHandle node);
+
 	// applies m_RenameBuffer through the history; false when nothing changed
 	bool OutlinerCommitRename(OutlinerPanel& panel);
-	scene::SceneResult OutlinerReparent(OutlinerPanel& panel, scene::NodeHandle node, scene::NodeHandle newParent);
-	scene::NodeHandle OutlinerAddNode(OutlinerPanel& panel, scene::NodeHandle parent, const std::string& name);
+
+	scene::SceneResult OutlinerReparent
+	(
+		OutlinerPanel& panel,
+		scene::NodeHandle node,
+		scene::NodeHandle newParent
+	);
+
+	scene::NodeHandle OutlinerAddNode
+	(
+		OutlinerPanel& panel,
+		scene::NodeHandle parent,
+		const std::string& name
+	);
+
 	// destroys the selected subtrees; the history is cleared (handles die)
 	void OutlinerDeleteSelection(OutlinerPanel& panel);
+
 	bool OutlinerUndo(OutlinerPanel& panel);
+
 	bool OutlinerRedo(OutlinerPanel& panel);
+
 	bool OutlinerSave(OutlinerPanel& panel); // m_ScenePath, through reflection, without asking
+
 	// True when a file is at m_ScenePath that this panel neither loaded nor saved: a save would lose its content.
 	bool OutlinerWouldReplaceForeignFile(const OutlinerPanel& panel);
+
 	// The Save button: saves at once unless that would replace such a file, else only sets m_IsSaveConfirmPending and
 	// returns false.
 	bool OutlinerRequestSave(OutlinerPanel& panel);
-	bool OutlinerLoad(OutlinerPanel& panel); // replaces the scene and clears the history, without asking
+
+	// replaces the scene and clears the history, without asking
+	bool OutlinerLoad(OutlinerPanel& panel);
+
 	// The Load button: loads at once when nothing is unsaved, else only sets m_IsLoadConfirmPending and returns false.
 	bool OutlinerRequestLoad(OutlinerPanel& panel);
 

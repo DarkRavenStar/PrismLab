@@ -4,6 +4,7 @@
 // recover. Paths are UTF-8.
 // Plain structs and free functions, no state of its own.
 // Who calls it: the workspace (Workspace.cpp, DocumentFile.cpp), tests.
+
 #pragma once
 
 #include <string>
@@ -46,19 +47,24 @@ namespace editor
 	// Whether two paths are spelled as the same file. On Windows both separators are one and ASCII letters have no case;
 	// elsewhere the text must be equal. Links and relative steps are not resolved.
 	bool IsSameFilePath(std::string_view first, std::string_view second);
+
 	// Puts `path` first (newest), drops its older entry and cuts the list to RECENT_FILE_CAPACITY. An empty path changes
 	// nothing. `path` may be an entry of the list.
 	void AddRecentFile(std::vector<std::string>& recentFiles, std::string_view path);
+
 	void RemoveRecentFile(std::vector<std::string>& recentFiles, std::string_view path);
+
 	// A list as a settings file gave it: without empty and repeated entries, cut to the capacity, in the same order.
 	void CleanRecentFiles(std::vector<std::string>& recentFiles);
+
 	// True when there is no file at `path`. A file that cannot be read for another reason is not missing.
 	bool IsFileMissing(const char* path);
 
 	// ---- Save backup --------------------------------------------------------------------------------------------------------
 	// A save over a file keeps the previous content beside it. The backup of the save before waits under another name until
 	// the new backup and the new file are both written, so a save that fails can put it back.
-	constexpr const char* BACKUP_FILE_SUFFIX = ".bak"; // appended to the document path: "wall.prismdoc.bak"
+	// appended to the document path: "wall.prismdoc.bak"
+	constexpr const char* BACKUP_FILE_SUFFIX = ".bak";
 	// Appended to the document path while a save runs, followed by "." and the number of the saving process.
 	constexpr const char* SET_ASIDE_BACKUP_SUFFIX = ".bak.previous";
 
@@ -78,15 +84,19 @@ namespace editor
 	constexpr u32 AUTOSAVE_OFF = 0; // an interval: write none
 	constexpr u32 DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 2 * 60; // Blender's default
 	constexpr u32 MINIMUM_AUTOSAVE_INTERVAL_SECONDS = 10;
-	constexpr const char* AUTOSAVE_NAME_SUFFIX = "_autosave"; // ends the file name, before the extension
-	constexpr u32 AUTOSAVE_NAME_ATTEMPTS = 1000; // names FreeAutosaveFilePath tries before it gives up
-	constexpr const char* RECOVERY_RECORD_SUFFIX = ".recovery"; // appended to the path of an autosave file
+	// ends the file name, before the extension
+	constexpr const char* AUTOSAVE_NAME_SUFFIX = "_autosave";
+	// names FreeAutosaveFilePath tries before it gives up
+	constexpr u32 AUTOSAVE_NAME_ATTEMPTS = 1000;
+	// appended to the path of an autosave file
+	constexpr const char* RECOVERY_RECORD_SUFFIX = ".recovery";
 
 	// An autosave that a run left without closing cleanly, as the editor offers it.
 	struct RecoveryOffer
 	{
 		std::string m_AutosavePath;
-		std::string m_DocumentPath; // the file the autosave holds changes of; empty: a document that was never saved
+		// the file the autosave holds changes of; empty: a document that was never saved
+		std::string m_DocumentPath;
 		i64 m_AutosaveTime = 0; // its last write, in the file system's clock
 	};
 
@@ -98,8 +108,10 @@ namespace editor
 		u32 m_WrittenRevision = 0; // its revision in the autosave file
 		bool m_HasWritten = false; // m_WrittenRevision is on disk
 		f32 m_WaitedSeconds = 0.0f; // time with changes that no file holds
-		std::string m_WrittenPath; // the autosave file of this document; empty: there is none to remove
-		std::vector<std::string> m_RecordedAutosaves; // autosave files this run wrote a recovery record for
+		// the autosave file of this document; empty: there is none to remove
+		std::string m_WrittenPath;
+		std::vector<std::string>
+			m_RecordedAutosaves; // autosave files this run wrote a recovery record for
 		std::vector<RecoveryOffer> m_RecoveryOffers; // not answered yet, newest first
 	};
 
@@ -113,16 +125,25 @@ namespace editor
 
 	// An interval as a settings file gave it: off stays off, anything shorter than the minimum becomes the minimum.
 	u32 ValidAutosaveInterval(u32 seconds);
+
 	// Adds `elapsedSeconds` and returns true when an autosave is due: the interval has passed while the document had
 	// unsaved changes that the autosave file does not hold. The wait then starts again.
-	bool AdvanceAutosaveTimer(
+	bool AdvanceAutosaveTimer
+	(
 		AutosaveState& state,
 		const AutosaveDocument& document,
 		u32 intervalSeconds,
 		f32 elapsedSeconds
 	);
+
 	// What a successful autosave leaves behind.
-	void RecordAutosave(AutosaveState& state, const AutosaveDocument& document, std::string_view path);
+	void RecordAutosave
+	(
+		AutosaveState& state,
+		const AutosaveDocument& document,
+		std::string_view path
+	);
+
 	// "<folder>/<document name or untitled>_<session>-<serial>_autosave.prismdoc", and with a `repeat` above 0
 	// "..._<session>-<serial>-<repeat>_autosave.prismdoc".
 	std::string AutosaveFilePath
@@ -133,17 +154,25 @@ namespace editor
 		u32 documentSerial,
 		u32 repeat = 0
 	);
+
 	// The first of those paths, `repeat` counting up, where there is no file: an autosave never takes the place of a file
 	// that is there already, such as one of an earlier run. Empty when all AUTOSAVE_NAME_ATTEMPTS are taken.
-	std::string FreeAutosaveFilePath(
+	std::string FreeAutosaveFilePath
+	(
 		std::string_view folder,
 		std::string_view documentPath,
 		u64 sessionId,
 		u32 documentSerial
 	);
+
 	// After a save of the document `documentSerial` to `savedPath`: the autosave file to remove, which the state then
 	// forgets. Empty when that document has none, or when the save went to the autosave file itself.
-	std::string TakeAutosaveToRemove(AutosaveState& state, u32 documentSerial, std::string_view savedPath);
+	std::string TakeAutosaveToRemove
+	(
+		AutosaveState& state,
+		u32 documentSerial,
+		std::string_view savedPath
+	);
 
 	// ---- Recovery -----------------------------------------------------------------------------------------------------------
 	// Each autosave file has a record beside it that says which document it is of and which run wrote it. A save of that
@@ -163,21 +192,28 @@ namespace editor
 
 	// True for an autosave of a run that is gone, when it is newer than its document or has no document file.
 	bool ShouldOfferRecovery(const RecoveryFacts& facts);
+
 	std::string RecoveryRecordPath(std::string_view autosavePath);
+
 	// The autosave file a record path belongs to: a part of `recordPath`. Empty when that is not the path of a record.
 	std::string_view AutosavePathOfRecord(std::string_view recordPath);
+
 	// The autosave file of the document `documentSerial`; empty: it has none.
 	std::string FindWrittenAutosave(const AutosaveState& state, u32 documentSerial);
+
 	// Notes that this run wrote the record of `autosavePath`.
 	void RememberRecoveryRecord(AutosaveState& state, std::string_view autosavePath);
+
 	// Drops that note and returns whether there was one: only then is the record this run's to remove.
 	bool ForgetRecoveryRecord(AutosaveState& state, std::string_view autosavePath);
 
 	// The number the system knows this process by.
 	u32 CurrentProcessNumber();
+
 	// When the process under `processNumber` started, in the system's own units (Windows: its creation time; Linux and
 	// Android: clock ticks since the boot), so only equal or not means anything. 0 when it cannot be read.
 	u64 ProcessStartTime(u32 processNumber);
+
 	// Whether a process other than this one runs under `processNumber`. The system gives the number of a process that is
 	// gone to later ones: when `recordedStartTime` (ProcessStartTime of the process meant; 0: unknown) and the start time of
 	// the one there now are both known and differ, the answer is false. Otherwise whatever runs under the number counts.

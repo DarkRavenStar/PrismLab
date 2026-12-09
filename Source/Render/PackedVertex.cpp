@@ -30,6 +30,7 @@ namespace
 		{
 			point[0] = x;
 			point[1] = y;
+
 			return;
 		}
 
@@ -61,6 +62,7 @@ namespace
 				code += 2;
 			}
 		}
+
 		return static_cast<i16>(code);
 	}
 
@@ -91,6 +93,7 @@ namespace render
 		const f32 fold = std::clamp(-direction.z, 0.0f, 1.0f);
 		direction.x += direction.x >= 0.0f ? -fold : fold;
 		direction.y += direction.y >= 0.0f ? -fold : fold;
+
 		return Normalize(direction);
 	}
 
@@ -98,7 +101,12 @@ namespace render
 	{
 		PackedVertex packed;
 		std::memcpy(packed.m_Position, vertex.m_Position, sizeof packed.m_Position);
-		EncodeOctahedral({ vertex.m_Normal[0], vertex.m_Normal[1], vertex.m_Normal[2] }, packed.m_Normal);
+		EncodeOctahedral
+		(
+			{ vertex.m_Normal[0], vertex.m_Normal[1], vertex.m_Normal[2] },
+			packed.m_Normal
+		);
+
 		PackUv(vertex.m_Uv, packed.m_Uv0);
 		if (secondUv != nullptr)
 		{
@@ -109,6 +117,7 @@ namespace render
 		{
 			return packed;
 		}
+
 		const core::Vec3 direction = { tangent[0], tangent[1], tangent[2] };
 		if (!(Dot(direction, direction) > MIN_TANGENT_LENGTH_SQUARED))
 		{
@@ -125,6 +134,7 @@ namespace render
 		{
 			packed.m_Tangent[0] = SNORM16_MAX;
 		}
+
 		return packed;
 	}
 
@@ -139,30 +149,40 @@ namespace render
 		{
 			vertexCount += primitive.m_Mesh.m_Vertices.size();
 		}
-		if (!core::Reserve(packedVertices, vertexCount) || !core::Reserve(baseVertices, model.m_Primitives.size()))
+
+		if (!core::Reserve(packedVertices, vertexCount) ||
+			!core::Reserve(baseVertices, model.m_Primitives.size()))
 		{
 			return false;
 		}
+
 		core::Clear(packedVertices);
 		core::Clear(baseVertices);
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{
 			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
-			const bool hasSecondUv = primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
-			const bool hasTangents = primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
+			const bool hasSecondUv =
+				primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
+			const bool hasTangents =
+				primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
 			core::PushReserved(baseVertices, static_cast<u32>(packedVertices.m_Count));
 			for (size_t vertex = 0; vertex < vertices.size(); ++vertex)
 			{
-				core::PushReserved(
+				core::PushReserved
+				(
 					packedVertices,
-					PackVertex(
+					PackVertex
+					(
 						vertices[vertex],
-						hasSecondUv ? primitive.m_SecondUv.data() + vertex * MODEL_SECOND_UV_FLOATS : nullptr,
-						hasTangents ? primitive.m_Tangents.data() + vertex * MODEL_TANGENT_FLOATS : nullptr
+						hasSecondUv ? primitive.m_SecondUv.data() + vertex * MODEL_SECOND_UV_FLOATS
+									: nullptr,
+						hasTangents ? primitive.m_Tangents.data() + vertex * MODEL_TANGENT_FLOATS
+									: nullptr
 					)
 				);
 			}
 		}
+
 		return true;
 	}
 
@@ -174,24 +194,30 @@ namespace render
 		{
 			vertexCount += primitive.m_Mesh.m_Vertices.size();
 		}
+
 		packed.m_Vertices.reserve(vertexCount);
 		packed.m_BaseVertices.reserve(model.m_Primitives.size());
 
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{
 			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
-			const bool hasSecondUv = primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
-			const bool hasTangents = primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
+			const bool hasSecondUv =
+				primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
+			const bool hasTangents =
+				primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
 			packed.m_BaseVertices.push_back(static_cast<u32>(packed.m_Vertices.size()));
 			for (size_t v = 0; v < vertices.size(); ++v)
 			{
-				packed.m_Vertices.push_back(PackVertex(
+				packed.m_Vertices.push_back(PackVertex
+				(
 					vertices[v],
-					hasSecondUv ? primitive.m_SecondUv.data() + v * MODEL_SECOND_UV_FLOATS : nullptr,
+					hasSecondUv ? primitive.m_SecondUv.data() + v * MODEL_SECOND_UV_FLOATS
+								: nullptr,
 					hasTangents ? primitive.m_Tangents.data() + v * MODEL_TANGENT_FLOATS : nullptr
 				));
 			}
 		}
+
 		return packed;
 	}
 } // namespace render

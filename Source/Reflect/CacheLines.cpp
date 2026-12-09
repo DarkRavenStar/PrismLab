@@ -43,6 +43,7 @@ namespace
 				firstLine,
 				lastLine
 			);
+
 			if (field.m_Container != reflect::ContainerType::NONE && field.m_ElementSize != 0)
 			{
 				AppendLine
@@ -64,12 +65,11 @@ namespace reflect
 	{
 		switch (field.m_Container)
 		{
-		case ContainerType::ARRAY:
-			return field.m_ElementSize * field.m_Count;
+		case ContainerType::ARRAY: return field.m_ElementSize * field.m_Count;
 		case ContainerType::VECTOR:
-			return static_cast<u32>(sizeof(std::vector<u8>)); // the same for every element type but bool
-		case ContainerType::NONE:
-			break;
+			// the same for every element type but bool
+			return static_cast<u32>(sizeof(std::vector<u8>));
+		case ContainerType::NONE: break;
 		}
 
 		return field.m_ElementSize;
@@ -97,7 +97,10 @@ namespace reflect
 		{
 			use.m_ReflectedBytes += FieldBytes(field);
 		}
-		use.m_OtherBytes = type.m_Size > use.m_ReflectedBytes ? type.m_Size - use.m_ReflectedBytes : 0;
+
+		use.m_OtherBytes =
+			type.m_Size > use.m_ReflectedBytes ? type.m_Size - use.m_ReflectedBytes : 0;
+
 		return use;
 	}
 
@@ -112,7 +115,8 @@ namespace reflect
 		std::vector<const TypeInfo*> types;
 		for (const TypeInfo* type : registry.m_Types)
 		{
-			const bool isNamed = isEveryType || std::string_view(type->m_Name).find(filter) != std::string_view::npos;
+			const bool isNamed = isEveryType ||
+				std::string_view(type->m_Name).find(filter) != std::string_view::npos;
 			if (type->m_Type == TypeCode::STRUCT && type->m_Size != 0 && isNamed)
 			{
 				types.push_back(type);
@@ -124,7 +128,8 @@ namespace reflect
 			return {};
 		}
 
-		std::sort(
+		std::sort
+		(
 			types.begin(),
 			types.end(),
 			[](const TypeInfo* left, const TypeInfo* right)
@@ -134,7 +139,13 @@ namespace reflect
 		);
 
 		std::string out;
-		AppendLine(out, "cache lines of %u B; rows back to back in an array that starts on a line boundary", lineBytes);
+		AppendLine
+		(
+			out,
+			"cache lines of %u B; rows back to back in an array that starts on a line boundary",
+			lineBytes
+		);
+
 		AppendLine
 		(
 			out,
@@ -146,6 +157,7 @@ namespace reflect
 			"straddling (%)",
 			"other (B)"
 		);
+
 		for (const TypeInfo* type : types)
 		{
 			const CacheLineUse use = AnalyzeCacheLines(*type, lineBytes);
@@ -157,14 +169,17 @@ namespace reflect
 				use.m_RowBytes,
 				use.m_LinesPerRow,
 				static_cast<double>(lineBytes) / static_cast<double>(use.m_RowBytes),
-				100.0 * static_cast<double>(use.m_StraddlingRows) / static_cast<double>(use.m_PeriodRows),
+				100.0 * static_cast<double>(use.m_StraddlingRows) /
+					static_cast<double>(use.m_PeriodRows),
 				use.m_OtherBytes
 			);
+
 			if (!isEveryType)
 			{
 				AppendFields(out, *type, lineBytes);
 			}
 		}
+
 		return out;
 	}
 } // namespace reflect

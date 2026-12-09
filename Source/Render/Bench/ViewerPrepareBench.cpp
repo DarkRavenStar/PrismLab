@@ -28,7 +28,10 @@ namespace
 			draw.m_Material = index % MATERIAL_COUNT;
 			// Deterministic, unsorted positions and repeated distances exercise the stable sorts.
 			const u32 position = (index * 7919u) % 10007u;
-			draw.m_WorldCenter = { static_cast<f32>(position % 101u), static_cast<f32>(position / 101u), 0.0f };
+			draw.m_WorldCenter =
+			{ static_cast<f32>(position % 101u),
+								   static_cast<f32>(position / 101u),
+								   0.0f };
 		}
 
 		render::ViewerDrawLists lists;
@@ -43,9 +46,11 @@ namespace
 			{
 				render::BuildViewerDrawListsSystem(lists, draws, materials, false, eye);
 			}
+
 			const auto elapsed = std::chrono::steady_clock::now() - start;
 			samples[sample] = std::chrono::duration<f64, std::micro>(elapsed).count() / iterations;
 		}
+
 		std::sort(samples, samples + SAMPLE_COUNT);
 		std::printf
 		(
@@ -66,5 +71,6 @@ int main()
 	{
 		MeasureDrawLists(drawCount);
 	}
+
 	return 0;
 }

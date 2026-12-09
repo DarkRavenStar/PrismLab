@@ -19,7 +19,11 @@ namespace
 		QuietCrashDialogs()
 		{
 			// No Windows Error Reporting box after a crash and no "insert a disk" box; child processes inherit the mode.
-			SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+			SetErrorMode
+			(
+				GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX |
+				SEM_NOOPENFILEERRORBOX
+			);
 
 #if defined(_MSC_VER)
 			// abort() still prints its message and exits with code 3, but does not call Windows Error Reporting.

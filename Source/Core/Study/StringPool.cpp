@@ -13,8 +13,9 @@ namespace core
 	{
 		constexpr u32 INITIAL_SLOT_COUNT = 64;
 		constexpr u32 MIN_CHARACTER_CAPACITY = 16;
-		constexpr u64 MAX_CHARACTER_BUFFER_SIZE = 0xffffffffull;  // offsets and capacities are 32 bits
-		constexpr u32 MAX_SLOT_COUNT = 0x80000000u;               // the largest power of two a u32 holds
+		// offsets and capacities are 32 bits
+		constexpr u64 MAX_CHARACTER_BUFFER_SIZE = 0xffffffffull;
+		constexpr u32 MAX_SLOT_COUNT = 0x80000000u; // the largest power of two a u32 holds
 
 		// Each string is stored as [u32 length][characters][NUL]; its id is the offset of the characters. The length is what
 		// tells "a\0b" from "a" (the NUL terminator alone cannot), and the terminator keeps GetString usable as a C string.
@@ -28,6 +29,7 @@ namespace core
 		{
 			u32 length = 0;
 			std::memcpy(&length, pool.m_Characters + offset - LENGTH_PREFIX_SIZE, sizeof(length));
+
 			return std::string_view(pool.m_Characters + offset, length);
 		}
 
@@ -42,8 +44,10 @@ namespace core
 				{
 					break;
 				}
+
 				slot = (slot + 1) & mask;
 			}
+
 			return slot;
 		}
 
@@ -54,12 +58,14 @@ namespace core
 			{
 				return false;
 			}
+
 			const u32 newSlotCount = pool.m_SlotCount * 2;
 			u32* newSlots = AllocateZeroedArray<u32>(pool.m_Allocator, newSlotCount);
 			if (!newSlots)
 			{
 				return false;
 			}
+
 			u32* oldSlots = pool.m_Slots;
 			const u32 oldSlotCount = pool.m_SlotCount;
 			pool.m_Slots = newSlots;
@@ -71,7 +77,9 @@ namespace core
 					pool.m_Slots[FindSlot(pool, StoredText(pool, oldSlots[i]))] = oldSlots[i];
 				}
 			}
+
 			FreeArray(pool.m_Allocator, oldSlots, oldSlotCount);
+
 			return true;
 		}
 	} // namespace
@@ -80,8 +88,9 @@ namespace core
 	{
 		StringPool pool;
 		pool.m_Allocator = allocator;
-		pool.m_CharacterCapacity =
-			initialCharacterCapacity < MIN_CHARACTER_CAPACITY ? MIN_CHARACTER_CAPACITY : initialCharacterCapacity;
+		pool.m_CharacterCapacity = initialCharacterCapacity < MIN_CHARACTER_CAPACITY
+			? MIN_CHARACTER_CAPACITY
+			: initialCharacterCapacity;
 		pool.m_Characters = AllocateZeroedArray<char>(allocator, pool.m_CharacterCapacity);
 		pool.m_UsedCharacterCount = 1; // byte 0 is the empty string
 		pool.m_SlotCount = INITIAL_SLOT_COUNT;
@@ -91,6 +100,7 @@ namespace core
 			// out of memory: an empty pool, which InternString and FindString answer with a null id
 			DestroyStringPool(pool);
 		}
+
 		return pool;
 	}
 
@@ -101,6 +111,7 @@ namespace core
 			FreeArray(pool.m_Allocator, pool.m_Characters, pool.m_CharacterCapacity);
 			FreeArray(pool.m_Allocator, pool.m_Slots, pool.m_SlotCount);
 		}
+
 		pool = StringPool{};
 	}
 
@@ -110,6 +121,7 @@ namespace core
 		{
 			return StringId{};
 		}
+
 		return StringId{ .m_Value = pool.m_Slots[FindSlot(pool, text)] };
 	}
 
@@ -117,27 +129,34 @@ namespace core
 	{
 		if (text.empty() || text.size() > MAX_TEXT_SIZE || !pool.m_Slots)
 		{
-			return StringId{}; // nothing to store, too long for 32-bit offsets, or the pool failed to allocate
+			// nothing to store, too long for 32-bit offsets, or the pool failed to allocate
+			return StringId{};
 		}
+
 		u32 slot = FindSlot(pool, text);
 		if (pool.m_Slots[slot] != 0)
 		{
 			return StringId{ .m_Value = pool.m_Slots[slot] };
 		}
+
 		if ((pool.m_StringCount + 1) * 10 > pool.m_SlotCount * 7) // keep load factor under 0.7
 		{
 			if (!GrowSlots(pool))
 			{
 				return StringId{};
 			}
+
 			slot = FindSlot(pool, text);
 		}
 		// 64-bit sum: the 32-bit one could wrap and pass the capacity test with a buffer that is far too small.
-		const u64 neededCharacterCount = pool.m_UsedCharacterCount + STRING_OVERHEAD_SIZE + text.size();
+		const u64 neededCharacterCount =
+			pool.m_UsedCharacterCount + STRING_OVERHEAD_SIZE + text.size();
+
 		if (neededCharacterCount > MAX_CHARACTER_BUFFER_SIZE)
 		{
 			return StringId{};
 		}
+
 		if (neededCharacterCount > pool.m_CharacterCapacity)
 		{
 			u64 capacity = pool.m_CharacterCapacity;
@@ -145,28 +164,40 @@ namespace core
 			{
 				capacity *= 2;
 			}
+
 			if (capacity > MAX_CHARACTER_BUFFER_SIZE)
 			{
 				capacity = MAX_CHARACTER_BUFFER_SIZE;
 			}
+
 			// `text` may be a view into this buffer, which growing can move: keep its place and point at it again.
 			const uintptr_t bufferStart = reinterpret_cast<uintptr_t>(pool.m_Characters);
 			const uintptr_t textStart = reinterpret_cast<uintptr_t>(text.data());
-			const bool isTextInBuffer = textStart >= bufferStart && textStart - bufferStart < pool.m_CharacterCapacity;
-			char* grown = static_cast<char*>(
-				Reallocate(pool.m_Allocator, pool.m_Characters, pool.m_CharacterCapacity, capacity, 1)
-			);
+			const bool isTextInBuffer =
+				textStart >= bufferStart && textStart - bufferStart < pool.m_CharacterCapacity;
+			char* grown = static_cast<char*>(Reallocate
+			(
+				pool.m_Allocator,
+				pool.m_Characters,
+				pool.m_CharacterCapacity,
+				capacity,
+				1
+			));
+
 			if (!grown)
 			{
 				return StringId{}; // the old buffer is still valid and still owned by the pool
 			}
+
 			if (isTextInBuffer)
 			{
 				text = std::string_view(grown + (textStart - bufferStart), text.size());
 			}
+
 			pool.m_Characters = grown;
 			pool.m_CharacterCapacity = static_cast<u32>(capacity);
 		}
+
 		const u32 length = static_cast<u32>(text.size());
 		std::memcpy(pool.m_Characters + pool.m_UsedCharacterCount, &length, sizeof(length));
 		const u32 offset = pool.m_UsedCharacterCount + static_cast<u32>(LENGTH_PREFIX_SIZE);
@@ -175,6 +206,7 @@ namespace core
 		pool.m_UsedCharacterCount = static_cast<u32>(neededCharacterCount);
 		pool.m_Slots[slot] = offset;
 		++pool.m_StringCount;
+
 		return StringId{ .m_Value = offset };
 	}
 

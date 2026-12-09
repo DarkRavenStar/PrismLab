@@ -16,12 +16,14 @@ namespace scene
 				local.m_Position[i] = node.m_Translation[i];
 				local.m_Scale[i] = node.m_Scale[i];
 			}
+
 			for (u32 i = 0; i < 4; ++i)
 			{
 				local.m_Rotation[i] = node.m_Rotation[i];
 			}
 
 			RepairRotation(local.m_Rotation);
+
 			return local;
 		}
 
@@ -29,27 +31,38 @@ namespace scene
 		{
 			LocalTransformComponent local;
 			render::DecomposeAffine(matrix, local.m_Position, local.m_Rotation, local.m_Scale);
+
 			return local;
 		}
 
-		render::MaterialHandle MaterialOf(const ModelBinding& binding, const render::ModelInstance& instance)
+		render::MaterialHandle MaterialOf(
+			const ModelBinding& binding,
+			const render::ModelInstance& instance
+		)
 		{
 			const render::ModelAsset& model = *binding.m_Model;
 			const u32 index = instance.m_Material != render::NO_INDEX
 				? instance.m_Material
 				: model.m_Primitives[instance.m_Primitive].m_Material;
-			return index != render::NO_INDEX && index < binding.m_Materials.size() ? binding.m_Materials[index]
-																				   : binding.m_DefaultMaterial;
+
+			return index != render::NO_INDEX && index < binding.m_Materials.size()
+				? binding.m_Materials[index]
+				: binding.m_DefaultMaterial;
 		}
 	}  // namespace
 
-	u32 FillSceneFromModel(SceneTables& scene, const render::ModelAsset& model, std::vector<NodeHandle>* handles)
+	u32 FillSceneFromModel(
+		SceneTables& scene,
+		const render::ModelAsset& model,
+		std::vector<NodeHandle>* handles
+	)
 	{
 		const u32 firstRow = static_cast<u32>(scene.m_Parents.size());
 		std::vector<NodeHandle> nodeHandles(model.m_Nodes.size());
 		if (model.m_Nodes.empty())
 		{
-			const NodeHandle root = CreateNode(
+			const NodeHandle root = CreateNode
+			(
 				scene,
 				{
 					.m_Parent = {},
@@ -57,9 +70,11 @@ namespace scene
 					.m_Local = {},
 				}
 			);
+
 			for (u32 i = 0; i < model.m_Instances.size(); ++i)
 			{
-				CreateNode(
+				CreateNode
+				(
 					scene,
 					{ .m_Parent = root,
 					  .m_Name = "Instance " + std::to_string(i),
@@ -80,6 +95,7 @@ namespace scene
 					instancesOfNode[node].push_back(i);
 				}
 			}
+
 			for (u32 n = 0; n < model.m_Nodes.size(); ++n)
 			{
 				const render::ModelNode& source = model.m_Nodes[n];
@@ -105,7 +121,8 @@ namespace scene
 
 				for (size_t k = 1; k < carried.size(); ++k)
 				{
-					CreateNode(
+					CreateNode
+					(
 						scene,
 						{ .m_Parent = nodeHandles[n],
 						  .m_Name = desc.m_Name + " primitive " + std::to_string(k),
@@ -116,10 +133,12 @@ namespace scene
 				}
 			}
 		}
+
 		if (handles != nullptr)
 		{
 			*handles = nodeHandles;
 		}
+
 		return static_cast<u32>(scene.m_Parents.size()) - firstRow;
 	}
 
@@ -138,6 +157,7 @@ namespace scene
 			render::RemoveInstance(instances, renderRow);
 			++stats.m_Removed;
 		}
+
 		runtime.m_RemovedRenderRows.clear();
 		const render::ModelAsset& model = *binding.m_Model;
 		for (u32 row = 0; row < scene.m_Parents.size(); ++row)
@@ -153,8 +173,10 @@ namespace scene
 					runtime.m_RenderLinks[row] = NO_LINK;
 					++stats.m_Removed;
 				}
+
 				continue;
 			}
+
 			if (renderRow != NO_LINK && runtime.m_RenderLinks[row] != link)
 			{
 				render::RemoveInstance(instances, renderRow);
@@ -162,6 +184,7 @@ namespace scene
 				runtime.m_RenderLinks[row] = NO_LINK;
 				++stats.m_Removed;
 			}
+
 			const bool isShown = runtime.m_IsShown[row] != 0;
 			if (renderRow == NO_LINK)
 			{
@@ -169,14 +192,17 @@ namespace scene
 				{
 					continue;
 				}
+
 				const render::ModelInstance& instance = model.m_Instances[link];
-				renderRow = render::AddInstance(
+				renderRow = render::AddInstance
+				(
 					instances,
 					meshes,
 					{ .m_Mesh = binding.m_PrimitiveMeshes[instance.m_Primitive],
 					  .m_Material = MaterialOf(binding, instance),
 					  .m_WorldFromLocal = runtime.m_Worlds[row] }
 				);
+
 				++stats.m_Added;
 				runtime.m_RenderLinks[row] = link;
 			}
@@ -193,6 +219,7 @@ namespace scene
 				runtime.m_MovedWorlds.push_back(runtime.m_Worlds[row]);
 			}
 		}
+
 		// Applied after the walk: each moved row belongs to one node, so no add or remove above touches it.
 		stats.m_Updated = static_cast<u32>(runtime.m_MovedRenderRows.size());
 		render::SetTransforms
@@ -203,8 +230,10 @@ namespace scene
 			runtime.m_MovedWorlds.data(),
 			stats.m_Updated
 		);
+
 		runtime.m_MovedRenderRows.clear();
 		runtime.m_MovedWorlds.clear();
+
 		return stats;
 	}
 
@@ -228,4 +257,4 @@ namespace scene
 			}
 		}
 	}
-}  // namespace scene
+} // namespace scene

@@ -50,26 +50,33 @@ namespace ui
 			{
 				return 0.0f;
 			}
-			const auto it = std::lower_bound(
+
+			const auto it = std::lower_bound
+			(
 				atlas.m_Kerning.begin(),
 				atlas.m_Kerning.end(),
 				KerningPair{ left, right, 0.0f },
 				[](const KerningPair& a, const KerningPair& b)
 				{
-					return a.m_LeftCodepoint != b.m_LeftCodepoint ? a.m_LeftCodepoint < b.m_LeftCodepoint
-																  : a.m_RightCodepoint < b.m_RightCodepoint;
+					return a.m_LeftCodepoint != b.m_LeftCodepoint
+						? a.m_LeftCodepoint < b.m_LeftCodepoint
+						: a.m_RightCodepoint < b.m_RightCodepoint;
 				}
 			);
-			if (it != atlas.m_Kerning.end() && it->m_LeftCodepoint == left && it->m_RightCodepoint == right)
+
+			if (it != atlas.m_Kerning.end() && it->m_LeftCodepoint == left &&
+				it->m_RightCodepoint == right)
 			{
 				return it->m_AdvanceEm;
 			}
+
 			return 0.0f;
 		}
 
 		const GlyphRecord* FindGlyphOrFallback(const MsdfAtlas& atlas, u32 codepoint)
 		{
 			const GlyphRecord* glyph = FindGlyph(atlas, codepoint);
+
 			return glyph != nullptr ? glyph : FindGlyph(atlas, FALLBACK_CODEPOINT);
 		}
 	} // namespace
@@ -81,8 +88,10 @@ namespace ui
 		if (lead < 0x80)
 		{
 			text += 1;
+
 			return lead;
 		}
+
 		u32 length = 0;
 		u32 codepoint = 0;
 		if ((lead & 0xe0) == 0xc0)
@@ -103,28 +112,35 @@ namespace ui
 		else
 		{
 			text += 1;
+
 			return REPLACEMENT_CHARACTER;
 		}
+
 		for (u32 i = 1; i < length; ++i)
 		{
 			if ((bytes[i] & 0xc0) != 0x80) // also stops at the terminating zero
 			{
 				text += i;
+
 				return REPLACEMENT_CHARACTER;
 			}
 			codepoint = (codepoint << 6) | (bytes[i] & 0x3f);
 		}
+
 		text += length;
 		// Well-formed in shape but no character: an overlong form (the zero among them), half of a surrogate pair, or
 		// past the end of Unicode.
 		const bool isOverlong = codepoint < SMALLEST_CODEPOINT_OF_LENGTH[length];
 		const bool isSurrogate = codepoint >= FIRST_SURROGATE && codepoint <= LAST_SURROGATE;
-		return isOverlong || isSurrogate || codepoint > LAST_CODEPOINT ? REPLACEMENT_CHARACTER : codepoint;
+
+		return isOverlong || isSurrogate || codepoint > LAST_CODEPOINT ? REPLACEMENT_CHARACTER
+																	   : codepoint;
 	}
 
 	const GlyphRecord* FindGlyph(const MsdfAtlas& atlas, u32 codepoint)
 	{
-		const auto it = std::lower_bound(
+		const auto it = std::lower_bound
+		(
 			atlas.m_Glyphs.begin(),
 			atlas.m_Glyphs.end(),
 			codepoint,
@@ -133,6 +149,7 @@ namespace ui
 				return glyph.m_Codepoint < value;
 			}
 		);
+
 		return it != atlas.m_Glyphs.end() && it->m_Codepoint == codepoint ? &*it : nullptr;
 	}
 
@@ -148,13 +165,16 @@ namespace ui
 			{
 				continue;
 			}
+
 			if (previous != NO_CODEPOINT)
 			{
 				widthEm += KerningBetween(atlas, previous, glyph->m_Codepoint);
 			}
+
 			widthEm += glyph->m_AdvanceEm;
 			previous = glyph->m_Codepoint;
 		}
+
 		return widthEm * pixelsPerEm;
 	}
 
@@ -173,7 +193,8 @@ namespace ui
 		f32 penEm = 0.0f;
 		u32 previous = NO_CODEPOINT;
 		const f32 inverseWidth = atlas.m_Width > 0 ? 1.0f / static_cast<f32>(atlas.m_Width) : 0.0f;
-		const f32 inverseHeight = atlas.m_Height > 0 ? 1.0f / static_cast<f32>(atlas.m_Height) : 0.0f;
+		const f32 inverseHeight =
+			atlas.m_Height > 0 ? 1.0f / static_cast<f32>(atlas.m_Height) : 0.0f;
 		const f32 expandTexels = expandEm * atlas.m_PixelsPerEm;
 		while (utf8 != nullptr && *utf8 != '\0')
 		{
@@ -183,10 +204,12 @@ namespace ui
 			{
 				continue;
 			}
+
 			if (previous != NO_CODEPOINT)
 			{
 				penEm += KerningBetween(atlas, previous, glyph->m_Codepoint);
 			}
+
 			if (glyph->m_AtlasWidth > 0 && glyph->m_AtlasHeight > 0)
 			{
 				const f32 left = x + (penEm + glyph->m_LeftEm - expandEm) * pixelsPerEm;
@@ -194,25 +217,31 @@ namespace ui
 				const f32 top = baselineY - (glyph->m_TopEm + expandEm) * pixelsPerEm;
 				const f32 bottom = baselineY - (glyph->m_BottomEm - expandEm) * pixelsPerEm;
 				const f32 u0 = (static_cast<f32>(glyph->m_AtlasX) - expandTexels) * inverseWidth;
-				const f32 u1 = (static_cast<f32>(glyph->m_AtlasX + glyph->m_AtlasWidth) + expandTexels) * inverseWidth;
+				const f32 u1 =
+					(static_cast<f32>(glyph->m_AtlasX + glyph->m_AtlasWidth) + expandTexels) *
+					inverseWidth;
 				const f32 v0 = (static_cast<f32>(glyph->m_AtlasY) - expandTexels) * inverseHeight;
 				const f32 v1 =
-					(static_cast<f32>(glyph->m_AtlasY + glyph->m_AtlasHeight) + expandTexels) * inverseHeight;
+					(static_cast<f32>(glyph->m_AtlasY + glyph->m_AtlasHeight) + expandTexels) *
+					inverseHeight;
 				vertices.push_back({ left, top, u0, v0, color });
 				vertices.push_back({ right, top, u1, v0, color });
 				vertices.push_back({ right, bottom, u1, v1, color });
 				vertices.push_back({ left, bottom, u0, v1, color });
 				++quadCount;
 			}
+
 			penEm += glyph->m_AdvanceEm;
 			previous = glyph->m_Codepoint;
 		}
+
 		return quadCount;
 	}
 
 	f32 MaxStyleReachEm(const MsdfAtlas& atlas)
 	{
-		return atlas.m_PixelsPerEm > 0.0f ? HALF * atlas.m_FieldRangePixels / atlas.m_PixelsPerEm : 0.0f;
+		return atlas.m_PixelsPerEm > 0.0f ? HALF * atlas.m_FieldRangePixels / atlas.m_PixelsPerEm
+										  : 0.0f;
 	}
 
 	f32 StyleReachEm(const TextStyle& style)
@@ -221,9 +250,16 @@ namespace ui
 		f32 reach = std::max(AbsoluteValue(style.m_Weight), style.m_OutlineWidth + boldReach);
 		if (style.m_ShadowColor[3] > 0.0f)
 		{
-			const f32 offset = std::max(AbsoluteValue(style.m_ShadowOffsetX), AbsoluteValue(style.m_ShadowOffsetY));
-			reach = std::max(reach, offset + style.m_ShadowSoftness + style.m_OutlineWidth + boldReach);
+			const f32 offset = std::max
+			(
+				AbsoluteValue(style.m_ShadowOffsetX),
+				AbsoluteValue(style.m_ShadowOffsetY)
+			);
+
+			reach =
+				std::max(reach, offset + style.m_ShadowSoftness + style.m_OutlineWidth + boldReach);
 		}
+
 		return reach;
 	}
 
@@ -237,10 +273,13 @@ namespace ui
 		const f32 used = result.m_OutlineWidth + boldReach;
 		result.m_ShadowSoftness = std::clamp(style.m_ShadowSoftness, 0.0f, limit - used);
 		const f32 offsetLimit = limit - used - result.m_ShadowSoftness;
-		const f32 offset = std::max(AbsoluteValue(style.m_ShadowOffsetX), AbsoluteValue(style.m_ShadowOffsetY));
+		const f32 offset =
+			std::max(AbsoluteValue(style.m_ShadowOffsetX), AbsoluteValue(style.m_ShadowOffsetY));
+
 		const f32 factor = offset > offsetLimit && offset > 0.0f ? offsetLimit / offset : 1.0f;
 		result.m_ShadowOffsetX = style.m_ShadowOffsetX * factor;
 		result.m_ShadowOffsetY = style.m_ShadowOffsetY * factor;
+
 		return result;
 	}
 
@@ -255,17 +294,26 @@ namespace ui
 		uniforms.m_Weight = clamped.m_Weight * uniforms.m_EmToField;
 		uniforms.m_OutlineWidth = clamped.m_OutlineWidth * uniforms.m_EmToField;
 		uniforms.m_ShadowSoftness = clamped.m_ShadowSoftness * uniforms.m_EmToField;
-		uniforms.m_ShadowOffsetU =
-			atlas.m_Width > 0 ? clamped.m_ShadowOffsetX * atlas.m_PixelsPerEm / uniforms.m_AtlasWidth : 0.0f;
-		uniforms.m_ShadowOffsetV =
-			atlas.m_Height > 0 ? clamped.m_ShadowOffsetY * atlas.m_PixelsPerEm / uniforms.m_AtlasHeight : 0.0f;
-		std::memcpy(uniforms.m_OutlineColor, clamped.m_OutlineColor, sizeof uniforms.m_OutlineColor);
+		uniforms.m_ShadowOffsetU = atlas.m_Width > 0
+			? clamped.m_ShadowOffsetX * atlas.m_PixelsPerEm / uniforms.m_AtlasWidth
+			: 0.0f;
+		uniforms.m_ShadowOffsetV = atlas.m_Height > 0
+			? clamped.m_ShadowOffsetY * atlas.m_PixelsPerEm / uniforms.m_AtlasHeight
+			: 0.0f;
+		std::memcpy
+		(
+			uniforms.m_OutlineColor,
+			clamped.m_OutlineColor,
+			sizeof uniforms.m_OutlineColor
+		);
+
 		std::memcpy(uniforms.m_ShadowColor, clamped.m_ShadowColor, sizeof uniforms.m_ShadowColor);
 		// No outline colour alpha or shadow alpha means the effect is off: zero width / alpha keeps the shader branch-free.
 		if (clamped.m_OutlineWidth <= 0.0f)
 		{
 			uniforms.m_OutlineColor[3] = 0.0f;
 		}
+
 		return uniforms;
 	}
 
@@ -274,7 +322,9 @@ namespace ui
 		// unitRange = range / atlas size; screenTexSize = 1 / fwidth(uv); screenPxRange = 0.5 * dot(unitRange, screenTexSize)
 		const f32 ranged = HALF *
 			(uniforms.m_FieldRangePixels / uniforms.m_AtlasWidth / std::max(uvPerPixelX, 1.0e-12f) +
-			 uniforms.m_FieldRangePixels / uniforms.m_AtlasHeight / std::max(uvPerPixelY, 1.0e-12f));
+			 uniforms.m_FieldRangePixels / uniforms.m_AtlasHeight / std::max(uvPerPixelY, 1.0e-12f)
+			);
+
 		return std::max(ranged, MIN_SCREEN_PIXEL_RANGE);
 	}
 
@@ -295,8 +345,11 @@ namespace ui
 			const u32 dy = corner >> 1;
 			const i32 texelX = std::clamp(static_cast<i32>(baseX) + static_cast<i32>(dx), 0, maxX);
 			const i32 texelY = std::clamp(static_cast<i32>(baseY) + static_cast<i32>(dy), 0, maxY);
-			const f32 weight = (dx != 0 ? fractionX : 1.0f - fractionX) * (dy != 0 ? fractionY : 1.0f - fractionY);
-			const u8* texel = &atlas.m_Pixels[(static_cast<size_t>(texelY) * atlas.m_Width + texelX) * 4];
+			const f32 weight =
+				(dx != 0 ? fractionX : 1.0f - fractionX) * (dy != 0 ? fractionY : 1.0f - fractionY);
+
+			const u8* texel =
+				&atlas.m_Pixels[(static_cast<size_t>(texelY) * atlas.m_Width + texelX) * 4];
 			for (u32 c = 0; c < 3; ++c)
 			{
 				rgb[c] += weight * static_cast<f32>(texel[c]) / BYTE_MAX;
@@ -323,26 +376,41 @@ namespace ui
 		f32 premultiplied[3] = { fill[0] * fillAlpha, fill[1] * fillAlpha, fill[2] * fillAlpha };
 		f32 alpha = fillAlpha;
 		const f32 outlineAlpha =
-			EdgeCoverage(distance + uniforms.m_OutlineWidth, antiAliasHalfWidth) * uniforms.m_OutlineColor[3];
+			EdgeCoverage(distance + uniforms.m_OutlineWidth, antiAliasHalfWidth) *
+			uniforms.m_OutlineColor[3];
 		for (u32 c = 0; c < 3; ++c)
 		{
 			premultiplied[c] += uniforms.m_OutlineColor[c] * outlineAlpha * (1.0f - alpha);
 		}
+
 		alpha += outlineAlpha * (1.0f - alpha);
 		if (uniforms.m_ShadowColor[3] > 0.0f)
 		{
 			f32 shadowRgb[3];
-			SampleAtlas(atlas, u - uniforms.m_ShadowOffsetU, v - uniforms.m_ShadowOffsetV, shadowRgb);
-			const f32 shadowDistance = Median(shadowRgb[0], shadowRgb[1], shadowRgb[2]) - HALF + uniforms.m_Weight;
-			const f32 shadowHalfWidth = std::max(uniforms.m_ShadowSoftness, std::max(antiAliasHalfWidth, MIN_SOFTNESS));
+			SampleAtlas
+			(
+				atlas,
+				u - uniforms.m_ShadowOffsetU,
+				v - uniforms.m_ShadowOffsetV,
+				shadowRgb
+			);
+
+			const f32 shadowDistance =
+				Median(shadowRgb[0], shadowRgb[1], shadowRgb[2]) - HALF + uniforms.m_Weight;
+			const f32 shadowHalfWidth =
+				std::max(uniforms.m_ShadowSoftness, std::max(antiAliasHalfWidth, MIN_SOFTNESS));
+
 			const f32 shadowAlpha =
-				EdgeCoverage(shadowDistance + uniforms.m_OutlineWidth, shadowHalfWidth) * uniforms.m_ShadowColor[3];
+				EdgeCoverage(shadowDistance + uniforms.m_OutlineWidth, shadowHalfWidth) *
+				uniforms.m_ShadowColor[3];
 			for (u32 c = 0; c < 3; ++c)
 			{
 				premultiplied[c] += uniforms.m_ShadowColor[c] * shadowAlpha * (1.0f - alpha);
 			}
+
 			alpha += shadowAlpha * (1.0f - alpha);
 		}
+
 		const f32 inverseAlpha = alpha > MIN_ALPHA ? 1.0f / alpha : 0.0f;
 		out[0] = premultiplied[0] * inverseAlpha;
 		out[1] = premultiplied[1] * inverseAlpha;
@@ -360,7 +428,8 @@ namespace ui
 	)
 	{
 		const TextUniforms uniforms = BuildTextUniforms(atlas, style);
-		for (size_t quad = 0; quad + VERTICES_PER_GLYPH <= vertices.size(); quad += VERTICES_PER_GLYPH)
+		for (size_t quad = 0; quad + VERTICES_PER_GLYPH <= vertices.size();
+			 quad += VERTICES_PER_GLYPH)
 		{
 			const TextVertex& topLeft = vertices[quad];
 			const TextVertex& bottomRight = vertices[quad + 2];
@@ -370,6 +439,7 @@ namespace ui
 			{
 				continue;
 			}
+
 			const f32 uvPerPixelX = (bottomRight.m_U - topLeft.m_U) / quadWidth;
 			const f32 uvPerPixelY = (bottomRight.m_V - topLeft.m_V) / quadHeight;
 			const f32 screenRange = ScreenPixelRange(uniforms, uvPerPixelX, uvPerPixelY);
@@ -378,32 +448,48 @@ namespace ui
 								  static_cast<f32>((topLeft.m_Color >> 8) & 0xff) / BYTE_MAX,
 								  static_cast<f32>((topLeft.m_Color >> 16) & 0xff) / BYTE_MAX,
 								  static_cast<f32>((topLeft.m_Color >> 24) & 0xff) / BYTE_MAX };
+
 			const i32 firstX = std::max(static_cast<i32>(std::ceil(topLeft.x - HALF)), 0);
-			const i32 lastX =
-				std::min(static_cast<i32>(std::ceil(bottomRight.x - HALF)) - 1, static_cast<i32>(width) - 1);
+			const i32 lastX = std::min
+			(
+				static_cast<i32>(std::ceil(bottomRight.x - HALF)) - 1,
+				static_cast<i32>(width) - 1
+			);
+
 			const i32 firstY = std::max(static_cast<i32>(std::ceil(topLeft.y - HALF)), 0);
-			const i32 lastY =
-				std::min(static_cast<i32>(std::ceil(bottomRight.y - HALF)) - 1, static_cast<i32>(height) - 1);
+			const i32 lastY = std::min
+			(
+				static_cast<i32>(std::ceil(bottomRight.y - HALF)) - 1,
+				static_cast<i32>(height) - 1
+			);
+
 			for (i32 y = firstY; y <= lastY; ++y)
 			{
 				for (i32 x = firstX; x <= lastX; ++x)
 				{
-					const f32 u = topLeft.m_U + (static_cast<f32>(x) + HALF - topLeft.x) * uvPerPixelX;
-					const f32 v = topLeft.m_V + (static_cast<f32>(y) + HALF - topLeft.y) * uvPerPixelY;
+					const f32 u =
+						topLeft.m_U + (static_cast<f32>(x) + HALF - topLeft.x) * uvPerPixelX;
+					const f32 v =
+						topLeft.m_V + (static_cast<f32>(y) + HALF - topLeft.y) * uvPerPixelY;
 					f32 source[4];
 					ShadeMsdfPixel(atlas, uniforms, u, v, screenRange, fill, source);
-					u8* target = rgba + (static_cast<size_t>(y) * width + static_cast<size_t>(x)) * 4;
+					u8* target =
+						rgba + (static_cast<size_t>(y) * width + static_cast<size_t>(x)) * 4;
 					for (u32 c = 0; c < 3; ++c)
 					{
 						const f32 destination = static_cast<f32>(target[c]) / BYTE_MAX;
-						target[c] = static_cast<u8>(
-							std::lround(Saturate(source[c] * source[3] + destination * (1.0f - source[3])) * BYTE_MAX)
-						);
+						target[c] = static_cast<u8>(std::lround
+						(
+							Saturate(source[c] * source[3] + destination * (1.0f - source[3])) *
+							BYTE_MAX
+						));
 					}
+
 					const f32 destinationAlpha = static_cast<f32>(target[3]) / BYTE_MAX;
-					target[3] = static_cast<u8>(
-						std::lround(Saturate(source[3] + destinationAlpha * (1.0f - source[3])) * BYTE_MAX)
-					);
+					target[3] = static_cast<u8>(std::lround
+					(
+						Saturate(source[3] + destinationAlpha * (1.0f - source[3])) * BYTE_MAX
+					));
 				}
 			}
 		}

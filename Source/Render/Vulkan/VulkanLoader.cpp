@@ -23,7 +23,8 @@ namespace render
 			// Process-wide by nature: volk's entry points are global pointers, and so is the library SDL opened for them.
 			struct LoaderState
 			{
-				u32 m_UserCount = 0; // successful LoadGlobalFunctions calls not yet matched by UnloadFunctions
+				// successful LoadGlobalFunctions calls not yet matched by UnloadFunctions
+				u32 m_UserCount = 0;
 				std::string m_DirectDriver;
 				SDL_SharedObject* m_Library = nullptr;
 				bool m_UsesDirectDriver = false;
@@ -40,6 +41,7 @@ namespace render
 			{
 				return;
 			}
+
 			g_Loader.m_DirectDriver = libraryName ? libraryName : "";
 		}
 
@@ -60,13 +62,16 @@ namespace render
 				{
 					return false;
 				}
+
 				g_Loader.m_UsesDirectDriver = direct;
 				// The plain entry point: SwiftShader refuses Vulkan above 1.0 through vk_icd* without the loader's version handshake.
 				SDL_FunctionPointer getInstanceProcAddrSymbol = direct
 					? SDL_LoadFunction(g_Loader.m_Library, "vkGetInstanceProcAddr")
 					: SDL_Vulkan_GetVkGetInstanceProcAddr();
+
 				const PFN_vkGetInstanceProcAddr getInstanceProcAddr =
 					reinterpret_cast<PFN_vkGetInstanceProcAddr>(getInstanceProcAddrSymbol);
+
 				if (getInstanceProcAddr == nullptr)
 				{
 					if (direct)
@@ -77,9 +82,12 @@ namespace render
 					{
 						SDL_Vulkan_UnloadLibrary();
 					}
+
 					g_Loader.m_Library = nullptr;
+
 					return false;
 				}
+
 				volkInitializeCustom(getInstanceProcAddr);
 				if (vkCreateInstance == nullptr)
 				{
@@ -92,11 +100,15 @@ namespace render
 					{
 						SDL_Vulkan_UnloadLibrary();
 					}
+
 					g_Loader.m_Library = nullptr;
+
 					return false;
 				}
 			}
+
 			++g_Loader.m_UserCount;
+
 			return true;
 		}
 
@@ -108,8 +120,13 @@ namespace render
 			}
 			else
 			{
-				CORE_LOG_WARNING("render: more than %u Vulkan instances at once", MAX_LIVE_INSTANCES);
+				CORE_LOG_WARNING
+				(
+					"render: more than %u Vulkan instances at once",
+					MAX_LIVE_INSTANCES
+				);
 			}
+
 			volkLoadInstance(instance);
 		}
 
@@ -123,6 +140,7 @@ namespace render
 					break;
 				}
 			}
+
 			// The pointers may have come from the instance about to be destroyed: reload them from one that lives on.
 			if (g_Loader.m_InstanceCount > 0)
 			{
@@ -136,6 +154,7 @@ namespace render
 			{
 				return;
 			}
+
 			--g_Loader.m_UserCount;
 			if (g_Loader.m_UserCount == 0)
 			{
@@ -150,6 +169,7 @@ namespace render
 				{
 					SDL_Vulkan_UnloadLibrary();
 				}
+
 				g_Loader.m_InstanceCount = 0;
 			}
 		}

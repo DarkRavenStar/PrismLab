@@ -11,7 +11,12 @@ namespace
 {
 	constexpr u32 LINE_BYTES = 64;
 
-	reflect::TypeInfo RowType(const char* name, u32 size, reflect::FieldInfo* fields, u32 fieldCount)
+	reflect::TypeInfo RowType(
+		const char* name,
+		u32 size,
+		reflect::FieldInfo* fields,
+		u32 fieldCount
+	)
 	{
 		reflect::TypeInfo type = {};
 		type.m_Name = name;
@@ -20,6 +25,7 @@ namespace
 		type.m_Size = size;
 		type.m_Fields = fields;
 		type.m_FieldCount = fieldCount;
+
 		return type;
 	}
 }  // namespace
@@ -27,18 +33,24 @@ namespace
 TEST_CASE("CacheLinesCountTheRowsThatStraddleALine")
 {
 	// 48 B rows start at 0, 48, 96 and 144 of every 192 B: the second and the third cross a line boundary.
-	const reflect::CacheLineUse use = reflect::AnalyzeCacheLines(RowType("Row48", 48, nullptr, 0), LINE_BYTES);
+	const reflect::CacheLineUse use =
+		reflect::AnalyzeCacheLines(RowType("Row48", 48, nullptr, 0), LINE_BYTES);
+
 	CHECK(use.m_LinesPerRow == 1);
 	CHECK(use.m_PeriodRows == 4);
 	CHECK(use.m_StraddlingRows == 2);
 
 	// 12 B rows: of 16 starts in 192 B only those at 56 B and 60 B within a line cross it.
-	const reflect::CacheLineUse small = reflect::AnalyzeCacheLines(RowType("Row12", 12, nullptr, 0), LINE_BYTES);
+	const reflect::CacheLineUse small =
+		reflect::AnalyzeCacheLines(RowType("Row12", 12, nullptr, 0), LINE_BYTES);
+
 	CHECK(small.m_PeriodRows == 16);
 	CHECK(small.m_StraddlingRows == 2);
 
 	// A multiple of the line never straddles.
-	const reflect::CacheLineUse wide = reflect::AnalyzeCacheLines(RowType("Row128", 128, nullptr, 0), LINE_BYTES);
+	const reflect::CacheLineUse wide =
+		reflect::AnalyzeCacheLines(RowType("Row128", 128, nullptr, 0), LINE_BYTES);
+
 	CHECK(wide.m_LinesPerRow == 2);
 	CHECK(wide.m_StraddlingRows == 0);
 }
@@ -54,7 +66,9 @@ TEST_CASE("CacheLinesSeparateReflectedBytesFromTheRest")
 	fields[1].m_ElementSize = 4;
 	fields[1].m_Count = 3;
 	fields[1].m_Container = reflect::ContainerType::ARRAY;
-	const reflect::CacheLineUse use = reflect::AnalyzeCacheLines(RowType("Row", 16, fields, 2), LINE_BYTES);
+	const reflect::CacheLineUse use =
+		reflect::AnalyzeCacheLines(RowType("Row", 16, fields, 2), LINE_BYTES);
+
 	CHECK(use.m_ReflectedBytes == 13);
 	CHECK(use.m_OtherBytes == 3);
 }
@@ -79,7 +93,9 @@ TEST_CASE("CacheLineReportFiltersByNameAndListsTheFields")
 	CHECK(one.find("lines 0-1") != std::string::npos);
 	CHECK(one.find("16.00 elements per line") != std::string::npos);
 
-	const std::string all = reflect::CacheLineReport(registry, reflect::CACHE_LINE_ALL_TYPES, LINE_BYTES);
+	const std::string all =
+		reflect::CacheLineReport(registry, reflect::CACHE_LINE_ALL_TYPES, LINE_BYTES);
+
 	CHECK(all.find("test::Other") < all.find("test::Wanted"));
 	CHECK(all.find("m_Values") == std::string::npos);
 

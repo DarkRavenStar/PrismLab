@@ -6,6 +6,7 @@
 //
 // The swap decision is a pure function over handles (no device calls), so it is tested without a GPU; ModelViewer.cpp
 // creates the candidate objects and destroys whatever the swap retires.
+
 #pragma once
 
 #include "Device.h"
@@ -28,7 +29,8 @@ namespace render
 	// Settles a freshly built `candidate`. Complete: it becomes `current` and the previous set goes to `retired`;
 	// returns true. Incomplete: `current` stays and the candidate's partial objects go to `retired`; returns false. The
 	// caller destroys every valid handle in `retired`.
-	bool SwapGraphMaterialPipelines(
+	bool SwapGraphMaterialPipelines
+	(
 		GraphMaterialPipelines& current,
 		const GraphMaterialPipelines& candidate,
 		GraphMaterialPipelines& retired

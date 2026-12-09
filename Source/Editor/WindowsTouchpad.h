@@ -1,5 +1,6 @@
 // Source/Editor/WindowsTouchpad.h
 // Reads the Windows wheel messages before SDL does and records what sent them (Windows only).
+
 #pragma once
 
 #include "Editor/TouchpadWheel.h"

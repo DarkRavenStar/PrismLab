@@ -38,6 +38,7 @@ namespace
 		{
 			return nullptr; // would be truncated to a short block below
 		}
+
 		const size_t bytes = static_cast<size_t>(size ? size : 1);
 		if (alignment <= CRT_MALLOC_ALIGNMENT)
 		{
@@ -47,7 +48,8 @@ namespace
 		return _aligned_malloc(bytes, static_cast<size_t>(alignment));
 #else
 		void* memory = nullptr;
-		return posix_memalign(&memory, static_cast<size_t>(alignment), bytes) == 0 ? memory : nullptr;
+		return posix_memalign(&memory, static_cast<size_t>(alignment), bytes) == 0 ? memory
+																				   : nullptr;
 #endif
 	}
 
@@ -58,17 +60,20 @@ namespace
 		{
 			return nullptr;
 		}
+
 		if (alignment <= CRT_MALLOC_ALIGNMENT)
 		{
 			// calloc takes fresh pages from the operating system for a large block and skips the clear.
 			return std::calloc(1, static_cast<size_t>(size ? size : 1));
 		}
+
 		// No portable aligned calloc: take the aligned block and clear it.
 		void* memory = CrtHeapAllocate(context, size, alignment);
 		if (memory)
 		{
 			std::memset(memory, 0, static_cast<size_t>(size ? size : 1));
 		}
+
 		return memory;
 	}
 
@@ -77,6 +82,7 @@ namespace
 		MARK_UNUSED(context);
 		MARK_UNUSED(memory);
 		MARK_UNUSED(alignment);
+
 		// Shrinking keeps the block (free ignores the size); growing in place is not portable, so callers copy.
 		return newSize <= oldSize;
 	}
@@ -88,6 +94,7 @@ namespace
 		if (alignment <= CRT_MALLOC_ALIGNMENT)
 		{
 			std::free(memory);
+
 			return;
 		}
 #if defined(_WIN32)
@@ -114,6 +121,7 @@ namespace
 	[[maybe_unused]] const bool IS_ANDROID_NUMA_NODE_COUNT_SET = []
 	{
 		mi_option_set(mi_option_use_numa_nodes, ANDROID_NUMA_NODE_COUNT);
+
 		return true;
 	}();
 #endif
@@ -128,7 +136,12 @@ namespace
 		{
 			return nullptr;
 		}
-		return mi_malloc_aligned(static_cast<size_t>(size ? size : 1), static_cast<size_t>(alignment));
+
+		return mi_malloc_aligned
+		(
+			static_cast<size_t>(size ? size : 1),
+			static_cast<size_t>(alignment)
+		);
 	}
 
 	void* MimallocAllocateZeroed(void* context, u64 size, u64 alignment)
@@ -140,7 +153,12 @@ namespace
 		{
 			return nullptr;
 		}
-		return mi_zalloc_aligned(static_cast<size_t>(size ? size : 1), static_cast<size_t>(alignment));
+
+		return mi_zalloc_aligned
+		(
+			static_cast<size_t>(size ? size : 1),
+			static_cast<size_t>(alignment)
+		);
 	}
 
 	bool MimallocResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
@@ -151,10 +169,13 @@ namespace
 		{
 			return false; // would be truncated to a smaller size below
 		}
+
 		if (newSize <= oldSize)
 		{
-			return true; // the block keeps its size class; mi_free_size_aligned accepts the smaller size
+			// the block keeps its size class; mi_free_size_aligned accepts the smaller size
+			return true;
 		}
+
 		// Grows only within the block's size class (mi_expand never moves); otherwise the caller copies.
 		return mi_expand(memory, static_cast<size_t>(newSize)) != nullptr;
 	}
@@ -209,8 +230,10 @@ namespace
 		if (memory && !core::CommitVirtualMemory(memory, bytes))
 		{
 			core::ReleaseVirtualMemory(memory, bytes);
+
 			return nullptr;
 		}
+
 		return memory;
 	}
 
@@ -220,10 +243,12 @@ namespace
 		MARK_UNUSED(memory);
 		MARK_UNUSED(alignment);
 		const u64 pageSize = core::GetPageSize();
+
 		// Only an unchanged page count may keep the block. Shrinking by whole pages must fail: PageFree unmaps the size
 		// it is given (POSIX munmap), so a block that kept its old extent would leak the pages beyond the new size.
 		// Growing past the mapped pages would need the next pages to be free, so that fails too and callers copy.
-		return core::AlignUp(newSize ? newSize : 1, pageSize) == core::AlignUp(oldSize ? oldSize : 1, pageSize);
+		return core::AlignUp(newSize ? newSize : 1, pageSize) ==
+			core::AlignUp(oldSize ? oldSize : 1, pageSize);
 	}
 
 	void PageFree(void* context, void* memory, u64 size, u64 alignment)
@@ -248,11 +273,10 @@ namespace core
 	{
 		switch (mode)
 		{
-		case AllocatorMode::PASSED:
-			return "passed";
-		case AllocatorMode::GLOBAL:
-			return "global";
+		case AllocatorMode::PASSED: return "passed";
+		case AllocatorMode::GLOBAL: return "global";
 		}
+
 		return "?";
 	}
 
@@ -304,23 +328,32 @@ namespace core
 		{
 			return Allocate(allocator, newSize, alignment);
 		}
+
 		if (Resize(allocator, memory, oldSize, newSize, alignment))
 		{
 			return memory;
 		}
+
 		void* moved = Allocate(allocator, newSize, alignment);
 		if (!moved)
 		{
 			return nullptr;
 		}
+
 		std::memcpy(moved, memory, static_cast<size_t>(oldSize < newSize ? oldSize : newSize));
 		Free(allocator, memory, oldSize, alignment);
+
 		return moved;
 	}
 
 	void ReportStdAllocatorOutOfMemory(u64 size)
 	{
-		CORE_LOG_ERROR("StdAllocator: out of memory for %llu bytes", static_cast<unsigned long long>(size));
+		CORE_LOG_ERROR
+		(
+			"StdAllocator: out of memory for %llu bytes",
+			static_cast<unsigned long long>(size)
+		);
+
 		std::abort();
 	}
 
@@ -332,6 +365,7 @@ namespace core
 			std::memcpy(copy, text, static_cast<size_t>(length));
 			copy[length] = '\0';
 		}
+
 		return copy;
 	}
 } // namespace core

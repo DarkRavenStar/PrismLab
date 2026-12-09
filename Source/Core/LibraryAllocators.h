@@ -14,6 +14,7 @@
 // Libraries without runtime allocation callbacks (libktx, basis_universal, astcenc, SDL's global
 // SDL_SetMemoryFunctions) cannot take a per-call allocator; feed them caller-owned buffers where their API allows.
 // The adaptor (and the allocator behind it) must outlive every block the library still holds.
+
 #pragma once
 
 #include <cstddef>
@@ -26,16 +27,25 @@ namespace core
 	// ---- Blocks that remember their own size and alignment (for callbacks without a size on free or realloc).
 
 	// nullptr when out of memory. The block is aligned to max(alignment, 16).
-	[[nodiscard]] void* AllocateUnsized(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT);
+	[[nodiscard]] void* AllocateUnsized
+	(
+		Allocator allocator,
+		u64 size,
+		u64 alignment = MALLOC_ALIGNMENT
+	);
+
 	// memory == nullptr allocates; newSize == 0 frees and returns nullptr; on failure returns nullptr and `memory` stays
 	// valid (C realloc semantics). The alignment must be the one the block was allocated with.
-	[[nodiscard]] void* ReallocateUnsized(
+	[[nodiscard]] void* ReallocateUnsized
+	(
 		Allocator allocator,
 		void* memory,
 		u64 newSize,
 		u64 alignment = MALLOC_ALIGNMENT
 	);
+
 	void FreeUnsized(Allocator allocator, void* memory); // nullptr is ignored
+
 	u64 GetUnsizedAllocationSize(const void* memory);
 
 	// The user pointer every callback below receives.
@@ -46,21 +56,29 @@ namespace core
 
 	// cgltf (cgltf_options::memory): void* (*)(void* user, cgltf_size size), void (*)(void* user, void* ptr).
 	void* CgltfAllocate(void* user, size_t size);
+
 	void CgltfFree(void* user, void* memory);
 
 	// Dear ImGui (ImGui::SetAllocatorFunctions): ImGuiMemAllocFunc, ImGuiMemFreeFunc.
 	void* ImGuiAllocate(size_t size, void* user);
+
 	void ImGuiFree(void* memory, void* user);
 
 	// miniz (mz_stream zalloc / zfree, tdefl / tinfl): mz_alloc_func, mz_free_func, mz_realloc_func.
 	void* MinizAllocate(void* user, size_t itemCount, size_t itemSize);
+
 	void MinizFree(void* user, void* memory);
+
 	void* MinizReallocate(void* user, void* memory, size_t itemCount, size_t itemSize);
 
 	// malloc / realloc / free shapes with a user pointer first (many C libraries).
 	void* CallbackMalloc(void* user, size_t size);
+
 	void* CallbackAlignedMalloc(void* user, size_t size, size_t alignment);
+
 	void* CallbackRealloc(void* user, void* memory, size_t size);
+
 	void* CallbackAlignedRealloc(void* user, void* memory, size_t size, size_t alignment);
+
 	void CallbackFree(void* user, void* memory);
 } // namespace core

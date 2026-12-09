@@ -32,7 +32,8 @@ namespace
 
 	double NowSeconds()
 	{
-		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+			.count();
 	}
 
 	template <typename Body>
@@ -45,6 +46,7 @@ namespace
 			body();
 			best = std::min(best, NowSeconds() - startSeconds);
 		}
+
 		return best;
 	}
 
@@ -54,16 +56,11 @@ namespace
 	{
 		switch (type.m_Type)
 		{
-		case reflect::TypeCode::F32:
-			return *reinterpret_cast<const f32*>(address);
-		case reflect::TypeCode::I32:
-			return *reinterpret_cast<const i32*>(address);
-		case reflect::TypeCode::U32:
-			return *reinterpret_cast<const u32*>(address);
-		case reflect::TypeCode::BOOL:
-			return *reinterpret_cast<const bool*>(address) ? 1.0 : 0.0;
-		default:
-			return 0.0;
+		case reflect::TypeCode::F32: return *reinterpret_cast<const f32*>(address);
+		case reflect::TypeCode::I32: return *reinterpret_cast<const i32*>(address);
+		case reflect::TypeCode::U32: return *reinterpret_cast<const u32*>(address);
+		case reflect::TypeCode::BOOL: return *reinterpret_cast<const bool*>(address) ? 1.0 : 0.0;
+		default: return 0.0;
 		}
 	}
 } // namespace
@@ -72,7 +69,8 @@ int main()
 {
 	reflect::Registry registry = reflect::MakeRegistry();
 	std::string errors;
-	const double registerSeconds = MeasureBestSeconds(
+	const double registerSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
 			registry = reflect::MakeRegistry();
@@ -83,11 +81,13 @@ int main()
 			}
 		}
 	);
+
 	const reflect::TypeInfo* itemType = reflect::TypeOf<fixture::F7>(registry);
 	const reflect::TypeInfo* worldType = reflect::TypeOf<bench::World>(registry);
 	if (!itemType || !worldType)
 	{
 		std::printf("types missing\n");
+
 		return 1;
 	}
 
@@ -107,7 +107,8 @@ int main()
 		item.m_J = { i, i + 1 };
 	}
 
-	const double iterateSeconds = MeasureBestSeconds(
+	const double iterateSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
 			f64 sum = 0;
@@ -122,12 +123,17 @@ int main()
 					}
 				}
 			}
+
 			g_Sink = sum;
 		}
 	);
 
-	const char* const names[] = { "m_A", "m_B", "m_C", "m_D", "m_E", "m_F", "m_G", "m_H", "m_I", "m_J" };
-	const double lookupSeconds = MeasureBestSeconds(
+	const char* const names[] =
+	{ "m_A", "m_B", "m_C", "m_D", "m_E",
+								  "m_F", "m_G", "m_H", "m_I", "m_J" };
+
+	const double lookupSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
 			u64 hits = 0;
@@ -135,52 +141,65 @@ int main()
 			{
 				hits += reflect::FindField(*itemType, names[i % 10]) != nullptr;
 			}
+
 			g_Sink = static_cast<f64>(hits);
 		}
 	);
 
 	std::string text;
 	reflect::JsonOptions jsonOptions;
-	const double writeSeconds = MeasureBestSeconds(
+	const double writeSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
 			reflect::WriteJson(text, &world, *worldType, jsonOptions);
 		}
 	);
+
 	const size_t jsonSize = text.size();
 	bench::World readBack;
 	bool isReadOk = true;
-	const double readSeconds = MeasureBestSeconds(
+	const double readSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
 			readBack.m_Items.clear();
 			isReadOk &= reflect::ReadJson(text, &readBack, *worldType, jsonOptions).m_IsOk;
 		}
 	);
-	const bool isRoundTripEqual =
-		readBack.m_Items.size() == world.m_Items.size() &&
+
+	const bool isRoundTripEqual = readBack.m_Items.size() == world.m_Items.size() &&
 		readBack.m_Items[9999].m_F == "item 9999";
 
 	core::Allocator allocator = core::HeapAllocator();
 	core::Array<u8> binaryBytes(allocator);
 	bool isBinaryOk = true;
-	const double binaryWriteSeconds = MeasureBestSeconds(
+	const double binaryWriteSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
-			isBinaryOk &=
-				reflect::WriteBinary(binaryBytes, &world, *worldType, {}, allocator) == reflect::BinaryStatus::OK;
+			isBinaryOk &= reflect::WriteBinary(binaryBytes, &world, *worldType, {}, allocator) ==
+				reflect::BinaryStatus::OK;
 		}
 	);
+
 	bench::World binaryReadBack;
-	const double binaryReadSeconds = MeasureBestSeconds(
+	const double binaryReadSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
 			binaryReadBack.m_Items.clear();
-			isBinaryOk &=
-				reflect::ReadBinary(core::AsSpan(std::as_const(binaryBytes)), &binaryReadBack, *worldType, allocator)
-					.m_Status == reflect::BinaryStatus::OK;
+			isBinaryOk &= reflect::ReadBinary
+						  (
+							  core::AsSpan(std::as_const(binaryBytes)),
+							  &binaryReadBack,
+							  *worldType,
+							  allocator
+						  )
+							  .m_Status == reflect::BinaryStatus::OK;
 		}
 	);
+
 	isBinaryOk = isBinaryOk && binaryReadBack.m_Items.size() == world.m_Items.size() &&
 		binaryReadBack.m_Items[9999].m_F == "item 9999";
 
@@ -188,6 +207,7 @@ int main()
 	if (!bulkType)
 	{
 		std::printf("bulk type missing\n");
+
 		return 1;
 	}
 
@@ -196,43 +216,63 @@ int main()
 	for (int i = 0; i < BULK_POINT_COUNT; ++i)
 	{
 		const f32 value = static_cast<f32>(i) * 0.25f;
-		bulk.m_Points[static_cast<size_t>(i)] = { value, value + 1.5f, value * 3.0f, static_cast<u32>(i) };
+		bulk.m_Points[static_cast<size_t>(i)] =
+		{ value,
+												  value + 1.5f,
+												  value * 3.0f,
+												  static_cast<u32>(i) };
 	}
 
 	std::string bulkText;
-	const double bulkJsonWriteSeconds = MeasureBestSeconds(
+	const double bulkJsonWriteSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
 			reflect::WriteJson(bulkText, &bulk, *bulkType, jsonOptions);
 		}
 	);
+
 	bench::BulkWorld bulkJsonReadBack;
-	const double bulkJsonReadSeconds = MeasureBestSeconds(
+	const double bulkJsonReadSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
 			bulkJsonReadBack.m_Points.clear();
-			isBinaryOk &= reflect::ReadJson(bulkText, &bulkJsonReadBack, *bulkType, jsonOptions).m_IsOk;
+			isBinaryOk &=
+				reflect::ReadJson(bulkText, &bulkJsonReadBack, *bulkType, jsonOptions).m_IsOk;
 		}
 	);
+
 	core::Array<u8> bulkBytes(allocator);
-	const double bulkBinaryWriteSeconds = MeasureBestSeconds(
+	const double bulkBinaryWriteSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
-			isBinaryOk &= reflect::WriteBinary(bulkBytes, &bulk, *bulkType, {}, allocator) == reflect::BinaryStatus::OK;
+			isBinaryOk &= reflect::WriteBinary(bulkBytes, &bulk, *bulkType, {}, allocator) ==
+				reflect::BinaryStatus::OK;
 		}
 	);
+
 	bench::BulkWorld bulkBinaryReadBack;
-	const double bulkBinaryReadSeconds = MeasureBestSeconds(
+	const double bulkBinaryReadSeconds = MeasureBestSeconds
+	(
 		[&]
 		{
 			bulkBinaryReadBack.m_Points.clear();
-			isBinaryOk &=
-				reflect::ReadBinary(core::AsSpan(std::as_const(bulkBytes)), &bulkBinaryReadBack, *bulkType, allocator)
-					.m_Status == reflect::BinaryStatus::OK;
+			isBinaryOk &= reflect::ReadBinary
+						  (
+							  core::AsSpan(std::as_const(bulkBytes)),
+							  &bulkBinaryReadBack,
+							  *bulkType,
+							  allocator
+						  )
+							  .m_Status == reflect::BinaryStatus::OK;
 		}
 	);
+
 	isBinaryOk = isBinaryOk && bulkBinaryReadBack.m_Points.size() == bulk.m_Points.size() &&
-		std::memcmp(
+		std::memcmp
+		(
 			bulkBinaryReadBack.m_Points.data(),
 			bulk.m_Points.data(),
 			bulk.m_Points.size() * sizeof(bench::BulkPoint)
@@ -255,5 +295,6 @@ int main()
 	std::printf("bulk_binary_read %.3f ms\n", bulkBinaryReadSeconds * 1000.0);
 	std::printf("bulk_binary_bytes %llu\n", static_cast<unsigned long long>(bulkBytes.m_Count));
 	std::printf("roundtrip %s\n", isReadOk && isRoundTripEqual && isBinaryOk ? "ok" : "FAILED");
+
 	return isReadOk && isRoundTripEqual && isBinaryOk ? 0 : 1;
 }

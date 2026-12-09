@@ -69,8 +69,10 @@ namespace
 	constexpr u32 SWITCH_FRAME_SLOT_COUNT = 8;
 	constexpr u32 FRAME_SLOT_RBX = 5;
 	constexpr u32 FRAME_SLOT_RETURN_ADDRESS = 7;
-	constexpr u32 DEFAULT_MXCSR = 0x1F80; // all SSE exceptions masked, round to nearest: the power-on value
-	constexpr u32 DEFAULT_X87_CONTROL_WORD = 0x037F; // all x87 exceptions masked, 64-bit precision, round to nearest
+	// all SSE exceptions masked, round to nearest: the power-on value
+	constexpr u32 DEFAULT_MXCSR = 0x1F80;
+	// all x87 exceptions masked, 64-bit precision, round to nearest
+	constexpr u32 DEFAULT_X87_CONTROL_WORD = 0x037F;
 #else
 	// AArch64: x19-x28, x29 (frame pointer), x30 (link register), d8-d15; 20 slots of 8 bytes, plus 16 bytes so the frame
 	// stays a multiple of 16 (176 bytes, the immediate in the asm below).
@@ -87,14 +89,19 @@ namespace jobs::fiber
 	{
 		core::Allocator m_Allocator{}; // the record came from it and goes back to it
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
-		void* m_Handle = nullptr; // fiber handle from ConvertThreadToFiber / CreateFiberEx / GetCurrentFiber
-		bool m_IsConvertedThread = false; // AcquireThreadFiber converted the thread: release converts it back
+		// fiber handle from ConvertThreadToFiber / CreateFiberEx / GetCurrentFiber
+		void* m_Handle = nullptr;
+		// AcquireThreadFiber converted the thread: release converts it back
+		bool m_IsConvertedThread = false;
 #elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
-		void* m_StackPointer = nullptr;  // where the switch frame of this fiber sits while it is suspended
-		core::GuardedMapping m_StackMapping;  // empty for a thread fiber, which runs on the thread's own stack
+		// where the switch frame of this fiber sits while it is suspended
+		void* m_StackPointer = nullptr;
+		// empty for a thread fiber, which runs on the thread's own stack
+		core::GuardedMapping m_StackMapping;
 #else
 		ucontext_t m_Context{};
-		core::GuardedMapping m_StackMapping;  // empty for a thread fiber, which runs on the thread's own stack
+		// empty for a thread fiber, which runs on the thread's own stack
+		core::GuardedMapping m_StackMapping;
 #endif
 		FiberEntry m_Entry = nullptr;
 		void* m_Argument = nullptr;
@@ -120,7 +127,12 @@ namespace jobs::fiber
 	void FinishSanitizerSwitch(void* fakeStack)
 	{
 		FiberContext* previous = g_PreviousFiber;
-		__sanitizer_finish_switch_fiber(fakeStack, &previous->m_StackBottom, &previous->m_StackSize);
+		__sanitizer_finish_switch_fiber
+		(
+			fakeStack,
+			&previous->m_StackBottom,
+			&previous->m_StackSize
+		);
 	}
 #endif
 
@@ -139,7 +151,8 @@ namespace jobs::fiber
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 		if (IsThreadAFiber())
 		{
-			context->m_Handle = GetCurrentFiber(); // the caller made it a fiber: use it, leave it as it is
+			// the caller made it a fiber: use it, leave it as it is
+			context->m_Handle = GetCurrentFiber();
 		}
 		else
 		{
@@ -147,9 +160,11 @@ namespace jobs::fiber
 			context->m_Handle = ConvertThreadToFiberEx(nullptr, FIBER_FLAG_FLOAT_SWITCH);
 			context->m_IsConvertedThread = true;
 		}
+
 		if (context->m_Handle == nullptr)
 		{
 			core::Destroy(context->m_Allocator, context);
+
 			return nullptr;
 		}
 #endif
@@ -173,7 +188,12 @@ namespace jobs::fiber
 		core::Destroy(context->m_Allocator, context);
 	}
 
-	FiberContext* CreateFiberContext(core::Allocator allocator, u32 stackSize, FiberEntry entry, void* argument)
+	FiberContext* CreateFiberContext(
+		core::Allocator allocator,
+		u32 stackSize,
+		FiberEntry entry,
+		void* argument
+	)
 	{
 		FiberContext* context = core::Create<FiberContext>(allocator);
 		if (context == nullptr)
@@ -186,23 +206,30 @@ namespace jobs::fiber
 		context->m_Argument = argument;
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 		// Commit 0 = the executable's default first commit; the rest of `stackSize` is only reserved address space.
-		context->m_Handle = CreateFiberEx(0, stackSize, FIBER_FLAG_FLOAT_SWITCH, RunFiberEntry, context);
+		context->m_Handle =
+			CreateFiberEx(0, stackSize, FIBER_FLAG_FLOAT_SWITCH, RunFiberEntry, context);
+
 		if (context->m_Handle == nullptr)
 		{
 			core::Destroy(context->m_Allocator, context);
+
 			return nullptr;
 		}
 #elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
 		if (!core::MapGuardedMemory(stackSize, STACK_GUARD_PAGE_COUNT, context->m_StackMapping))
 		{
 			core::Destroy(context->m_Allocator, context);
+
 			return nullptr;
 		}
+
 		// Build the frame JobsFiberSwitch pops, so that the first switch to this fiber "returns" into the trampoline
 		// with the context in a callee-saved register. The top keeps 16 spare bytes and stays 16-byte aligned, so the
 		// trampoline starts with an aligned stack (it calls JobsFiberStart without pushing anything first).
-		const std::uintptr_t usableEnd = reinterpret_cast<std::uintptr_t>(context->m_StackMapping.m_Usable) +
+		const std::uintptr_t usableEnd =
+			reinterpret_cast<std::uintptr_t>(context->m_StackMapping.m_Usable) +
 			static_cast<std::uintptr_t>(context->m_StackMapping.m_UsableSize);
+
 		const std::uintptr_t top = (usableEnd - STACK_ALIGNMENT) & ~(STACK_ALIGNMENT - 1);
 		u64* frame = reinterpret_cast<u64*>(top) - SWITCH_FRAME_SLOT_COUNT;
 		for (u32 i = 0; i < SWITCH_FRAME_SLOT_COUNT; ++i)
@@ -210,7 +237,9 @@ namespace jobs::fiber
 			frame[i] = 0;
 		}
 #if defined(__x86_64__)
-		frame[0] = static_cast<u64>(DEFAULT_MXCSR) | (static_cast<u64>(DEFAULT_X87_CONTROL_WORD) << 32);
+		frame[0] =
+			static_cast<u64>(DEFAULT_MXCSR) | (static_cast<u64>(DEFAULT_X87_CONTROL_WORD) << 32);
+
 		frame[FRAME_SLOT_RBX] = reinterpret_cast<std::uintptr_t>(context);
 		frame[FRAME_SLOT_RETURN_ADDRESS] = reinterpret_cast<std::uintptr_t>(&JobsFiberTrampoline);
 #else
@@ -222,16 +251,22 @@ namespace jobs::fiber
 		if (!core::MapGuardedMemory(stackSize, STACK_GUARD_PAGE_COUNT, context->m_StackMapping))
 		{
 			core::Destroy(context->m_Allocator, context);
+
 			return nullptr;
 		}
+
 		if (getcontext(&context->m_Context) != 0)
 		{
 			core::UnmapGuardedMemory(context->m_StackMapping);
 			core::Destroy(context->m_Allocator, context);
+
 			return nullptr;
 		}
+
 		context->m_Context.uc_stack.ss_sp = context->m_StackMapping.m_Usable;
-		context->m_Context.uc_stack.ss_size = static_cast<std::size_t>(context->m_StackMapping.m_UsableSize);
+		context->m_Context.uc_stack.ss_size =
+			static_cast<std::size_t>(context->m_StackMapping.m_UsableSize);
+
 		context->m_Context.uc_link = nullptr;  // the entry never returns (see FiberEntry)
 		const auto address = reinterpret_cast<std::uintptr_t>(context);
 		makecontext
@@ -304,6 +339,7 @@ namespace jobs::fiber
 	StackOverflowGuard GetFiberStackGuard(const FiberContext* context)
 	{
 		unsigned char* const begin = context->m_StackMapping.m_Base;
+
 		return StackOverflowGuard{
 			.m_Begin = begin,
 			.m_End = begin + context->m_StackMapping.m_GuardSize,
@@ -317,7 +353,9 @@ namespace
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 	VOID WINAPI RunFiberEntry(LPVOID parameter)
 	{
-		const jobs::fiber::FiberContext* context = static_cast<const jobs::fiber::FiberContext*>(parameter);
+		const jobs::fiber::FiberContext* context =
+			static_cast<const jobs::fiber::FiberContext*>(parameter);
+
 		context->m_Entry(context->m_Argument);
 	}
 #elif JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT
@@ -326,10 +364,14 @@ namespace
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
 		jobs::fiber::FinishSanitizerSwitch(nullptr); // a first run: no fake stack yet
 #endif
-		const std::uintptr_t address = static_cast<std::uintptr_t>(
+		const std::uintptr_t address = static_cast<std::uintptr_t>
+		(
 			(static_cast<u64>(static_cast<u32>(highBits)) << 32) | static_cast<u32>(lowBits)
 		);
-		const jobs::fiber::FiberContext* context = reinterpret_cast<const jobs::fiber::FiberContext*>(address);
+
+		const jobs::fiber::FiberContext* context =
+			reinterpret_cast<const jobs::fiber::FiberContext*>(address);
+
 		context->m_Entry(context->m_Argument);
 	}
 #endif
@@ -343,7 +385,9 @@ extern "C" void JobsFiberStart(void* context)
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
 	jobs::fiber::FinishSanitizerSwitch(nullptr); // a first run: no fake stack yet
 #endif
-	const jobs::fiber::FiberContext* fiberContext = static_cast<const jobs::fiber::FiberContext*>(context);
+	const jobs::fiber::FiberContext* fiberContext =
+		static_cast<const jobs::fiber::FiberContext*>(context);
+
 	fiberContext->m_Entry(fiberContext->m_Argument);
 	std::abort();
 }

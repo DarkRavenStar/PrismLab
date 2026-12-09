@@ -32,7 +32,9 @@ namespace
 		{
 			fake.m_Now += SPIN_STEP_NANOSECONDS;
 		}
+
 		fake.m_LastReadNanoseconds = fake.m_Now;
+
 		return fake.m_Now;
 	}
 
@@ -65,10 +67,12 @@ TEST_CASE("frame limiter: frame time of a rate")
 
 TEST_CASE("frame limiter: rest is the target minus the frame time, never negative")
 {
-	CHECK(
+	CHECK
+	(
 		platform::GetRestNanoseconds(FRAME_60_NANOSECONDS, 1000, 1000 + 4 * MILLISECOND) ==
 		FRAME_60_NANOSECONDS - 4 * MILLISECOND
 	);
+
 	CHECK(platform::GetRestNanoseconds(FRAME_60_NANOSECONDS, 0, FRAME_60_NANOSECONDS) == 0);
 	CHECK(platform::GetRestNanoseconds(FRAME_60_NANOSECONDS, 0, 3 * FRAME_60_NANOSECONDS) == 0);
 	CHECK(platform::GetRestNanoseconds(FRAME_60_NANOSECONDS, 500, 100) == 0); // the clock went back
@@ -111,10 +115,12 @@ TEST_CASE("frame limiter: the slowest applicable rate wins (thermal, idle, disab
 	CHECK(platform::GetTargetFrameNanoseconds(config, state, saver) == FRAME_30_NANOSECONDS);
 
 	state.m_UnchangedFrameCount = config.m_IdleAfterFrames;
-	CHECK(
+	CHECK
+	(
 		platform::GetTargetFrameNanoseconds(config, state, cool) ==
 		platform::GetFrameNanoseconds(config.m_IdleFramesPerSecond)
 	);
+
 	state.m_UnchangedFrameCount = config.m_IdleAfterFrames - 1;
 	CHECK(platform::GetTargetFrameNanoseconds(config, state, cool) == FRAME_60_NANOSECONDS);
 
@@ -131,7 +137,9 @@ TEST_CASE("frame limiter: EndFrame rests the rest of the frame on a fake clock")
 	const platform::FrameClock clock = MakeClock(fake);
 	const platform::ThermalState cool;
 
-	CHECK(platform::EndFrame(config, state, clock, cool, true) == 0); // the first call only starts the measurement
+	// the first call only starts the measurement
+	CHECK(platform::EndFrame(config, state, clock, cool, true) == 0);
+
 	CHECK(fake.m_SleepCount == 0);
 
 	fake.m_Now += 4 * MILLISECOND; // the frame's work
@@ -173,6 +181,7 @@ TEST_CASE("frame limiter: a late wake-up does not slow the following frames")
 		fake.m_Now += 2 * MILLISECOND;
 		MARK_UNUSED(platform::EndFrame(config, state, clock, cool, true));
 	}
+
 	// 30 frames at 60 fps are 0.5 s; late wake-ups must not add up to a visible drift.
 	CHECK(fake.m_Now >= FRAME_COUNT * FRAME_60_NANOSECONDS);
 	CHECK(fake.m_Now <= FRAME_COUNT * FRAME_60_NANOSECONDS + 2 * MILLISECOND);
@@ -192,6 +201,7 @@ TEST_CASE("frame limiter: idle frames rest longer, a change returns to the full 
 		fake.m_Now += MILLISECOND;
 		rest = platform::EndFrame(config, state, clock, cool, false);
 	}
+
 	CHECK(rest > FRAME_60_NANOSECONDS); // idle rate: the frame time is longer than 1/60 s
 	CHECK(rest == platform::GetFrameNanoseconds(config.m_IdleFramesPerSecond) - MILLISECOND);
 
@@ -211,7 +221,11 @@ TEST_CASE("frame limiter: thermal headroom lowers the rate from 60 to 30")
 	thermal.m_HeadroomForecast = 1.0f;
 	MARK_UNUSED(platform::EndFrame(config, state, clock, thermal, true));
 	fake.m_Now += 2 * MILLISECOND;
-	CHECK(platform::EndFrame(config, state, clock, thermal, true) == FRAME_30_NANOSECONDS - 2 * MILLISECOND);
+	CHECK
+	(
+		platform::EndFrame(config, state, clock, thermal, true) ==
+		FRAME_30_NANOSECONDS - 2 * MILLISECOND
+	);
 }
 
 TEST_CASE("frame limiter: disabled never rests")
@@ -243,6 +257,7 @@ TEST_CASE("frame limiter: the real clock rests at least the asked time")
 	{
 		MARK_UNUSED(platform::EndFrame(config, state, clock, cool, true));
 	}
+
 	const u64 elapsed = clock.m_NowNanoseconds(clock.m_UserData) - before;
 	// 1 ms for the first partial frame; no upper bound, CI is slow
 	CHECK(elapsed >= FRAME_COUNT * 10 * MILLISECOND - MILLISECOND);

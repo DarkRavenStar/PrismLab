@@ -3,6 +3,7 @@
 // The file is a versioned top-level object: {"m_Version": 1, "m_Settings": {...}}. Reading skips unknown fields and keeps
 // the defaults of missing ones, so a file written by an older or newer build still loads. Adding a setting is adding a field.
 // Who calls it: Source/Editor/main.cpp (load at start-up, save at exit; headless runs never touch the file).
+
 #pragma once
 
 #include <string>
@@ -38,7 +39,10 @@ namespace editor
 		META_PROPERTY(tooltip = "Documents opened or saved, newest first (File > Open recent)")
 		std::vector<std::string> m_RecentFiles;
 
-		META_PROPERTY(tooltip = "Seconds between autosaves of unsaved changes (at least 10); 0 turns autosave off")
+		META_PROPERTY(
+			tooltip =
+				"Seconds between autosaves of unsaved changes (at least 10); 0 turns autosave off"
+		)
 		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
 	};
 
@@ -51,8 +55,10 @@ namespace editor
 
 	// Text of the settings file (pretty-printed). Empty when the registry has no editor::SettingsFile.
 	std::string WriteSettingsText(const reflect::Registry& registry, const UserSettings& settings);
+
 	// Parses `text` into `settings`. False with `error` set when the text is not valid JSON of this shape.
-	bool ReadSettingsText(
+	bool ReadSettingsText
+	(
 		const reflect::Registry& registry,
 		std::string_view text,
 		UserSettings& settings,
@@ -66,9 +72,16 @@ namespace editor
 		UNREADABLE, // there is a file that cannot be read or parsed: the caller leaves it as it is
 	};
 
-	bool SaveSettingsFile(const reflect::Registry& registry, const char* path, const UserSettings& settings);
+	bool SaveSettingsFile
+	(
+		const reflect::Registry& registry,
+		const char* path,
+		const UserSettings& settings
+	);
+
 	// `settings` is changed only on LOADED.
-	[[nodiscard]] SettingsLoadStatus LoadSettingsFile(
+	[[nodiscard]] SettingsLoadStatus LoadSettingsFile
+	(
 		const reflect::Registry& registry,
 		const char* path,
 		UserSettings& settings
@@ -76,5 +89,6 @@ namespace editor
 
 	// The settings as the workspace holds them now, and the loaded ones put into it.
 	UserSettings ReadUserSettings(const Workspace& workspace);
+
 	void ApplyUserSettings(const UserSettings& settings, Workspace& workspace);
 } // namespace editor

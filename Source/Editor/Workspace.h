@@ -1,6 +1,7 @@
 // Source/Editor/Workspace.h
 // The PrismLab editor workspace: docking layout (Library left, Graph centre, Inspector right, Preview and Log bottom),
 // menu and status bars, add-node search popup, command palette, canvas event handling against an IDocument.
+
 #pragma once
 
 #include <memory>
@@ -41,21 +42,25 @@ namespace editor
 	// Start-up choices from the command line (screenshots and checks drive the editor without input).
 	struct WorkspaceOptions
 	{
-		const char* m_Scene = "pbr";  // falls back to "material" when the build has no material catalogue
-		const char* m_OpenPanel = "";        // "palette" or "search": open that popup on the first frames
-		const char* m_SelectNodes = "";      // comma separated node indices to select on the first frame
-		bool m_HasZoom = false;        // frame the view at this zoom (around m_FocusNode, or the middle of the graph)
+		// falls back to "material" when the build has no material catalogue
+		const char* m_Scene = "pbr";
+		const char* m_OpenPanel = ""; // "palette" or "search": open that popup on the first frames
+		const char* m_SelectNodes = ""; // comma separated node indices to select on the first frame
+		// frame the view at this zoom (around m_FocusNode, or the middle of the graph)
+		bool m_HasZoom = false;
 		f32 m_Zoom = 1.0f;
 		i32 m_FocusNode = -1;
-		bool m_ShouldResetLayout = false;     // rebuild the default dock layout even if imgui.ini has one
-		const char* m_TourFolder = "";        // folder of the bundled tours (<exe folder>/tours/), for Help > Tours
-		const char* m_TourPath = "";          // start this tour on the first frames (screenshots, demos)
-		i32 m_TourStepCount = 0;              // with m_TourPath: press Next this many times at start
+		// rebuild the default dock layout even if imgui.ini has one
+		bool m_ShouldResetLayout = false;
+		// folder of the bundled tours (<exe folder>/tours/), for Help > Tours
+		const char* m_TourFolder = "";
+		const char* m_TourPath = ""; // start this tour on the first frames (screenshots, demos)
+		i32 m_TourStepCount = 0; // with m_TourPath: press Next this many times at start
 		// The command line drives the run: nothing asks, so nothing waits for an answer.
 		bool m_IsScripted = false;
 	};
 
-// What the File menu asked the window host to do (it opens the file dialog and clears the request).
+	// What the File menu asked the window host to do (it opens the file dialog and clears the request).
 	enum class FileRequest : u8
 	{
 		NONE,
@@ -118,17 +123,22 @@ namespace editor
 	struct Workspace
 	{
 		std::unique_ptr<IDocument> m_Document;
-		u32 m_DocumentSerial = 0; // ReplaceDocument adds one: tells documents apart, which revisions do not
-		std::string m_DocumentPath; // the file Save writes without asking; empty until a save or an open names one
-		std::vector<std::string> m_RecentFiles; // opened or saved, newest first (FileHandling.h); a user setting
-		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS; // AUTOSAVE_OFF: none; a user setting
+		// ReplaceDocument adds one: tells documents apart, which revisions do not
+		u32 m_DocumentSerial = 0;
+		// the file Save writes without asking; empty until a save or an open names one
+		std::string m_DocumentPath;
+		std::vector<std::string>
+			m_RecentFiles; // opened or saved, newest first (FileHandling.h); a user setting
+		// AUTOSAVE_OFF: none; a user setting
+		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
 		bool m_ShowTooltips = true; // every tooltip of the editor (View > Tooltips); a user setting
 		AutosaveState m_Autosave; // writes nothing until EnableAutosave names a folder
 		ui::CanvasState m_Canvas;
 		ui::CanvasEvents m_Events;
 		ui::CanvasOptions m_CanvasOptions;
 		WorkspaceOptions m_Options;
-		app::EngineContext m_Engine; // the application's job system and reflection registry (not owned)
+		// the application's job system and reflection registry (not owned)
+		app::EngineContext m_Engine;
 		NodeSettingsInspector m_NodeSettingsInspector; // bound to m_Engine.m_Registry at start-up
 
 		std::vector<LogLine> m_Log;
@@ -138,15 +148,22 @@ namespace editor
 
 		bool m_ShouldResetLayout = true;
 		bool m_IsStartupApplied = false;
-		std::string m_StartupFailure; // what the command line asked for and did not get; a scripted run fails on it
+		// what the command line asked for and did not get; a scripted run fails on it
+		std::string m_StartupFailure;
 		std::string m_PendingScene;
-		std::string m_PendingOpenPath; // an allowed recent file, opened at the start of the next frame
+		// an allowed recent file, opened at the start of the next frame
+		std::string m_PendingOpenPath;
 
-		DiscardAction m_PendingDiscard = DiscardAction::NONE; // the request the "Unsaved changes" popup asks about
-		std::string m_PendingDiscardTarget; // the scene of a pending NEW_SCENE, the file of OPEN_RECENT_DOCUMENT
-		bool m_IsDiscardWaitingForSave = false; // "Save" was chosen: the request runs once the document is saved
-		u32 m_DiscardAllowedRevision = 0; // document revision when the last request was allowed to run
-		u32 m_DiscardAllowedSerial = 0; // m_DocumentSerial of that moment: another document may reach the same revision
+		// the request the "Unsaved changes" popup asks about
+		DiscardAction m_PendingDiscard = DiscardAction::NONE;
+		// the scene of a pending NEW_SCENE, the file of OPEN_RECENT_DOCUMENT
+		std::string m_PendingDiscardTarget;
+		// "Save" was chosen: the request runs once the document is saved
+		bool m_IsDiscardWaitingForSave = false;
+		// document revision when the last request was allowed to run
+		u32 m_DiscardAllowedRevision = 0;
+		// m_DocumentSerial of that moment: another document may reach the same revision
+		u32 m_DiscardAllowedSerial = 0;
 
 		// add-node search popup
 		bool m_IsSearchOpen = false;
@@ -154,7 +171,8 @@ namespace editor
 		char m_SearchQuery[64] = "";
 		i32 m_SearchIndex = 0;
 		ui::Vec2 m_SearchWorldPosition;
-		u32 m_SearchFromSocket = ui::INVALID_INDEX; // socket a dragged link started at, NONE for a plain add
+		// socket a dragged link started at, NONE for a plain add
+		u32 m_SearchFromSocket = ui::INVALID_INDEX;
 
 		// command palette
 		bool m_IsPaletteOpen = false;
@@ -166,26 +184,36 @@ namespace editor
 
 		bool m_IsContextMenuOpen = false;
 		u32 m_ContextMenuNode = ui::INVALID_INDEX;
-		u32 m_ContextMenuSocket = ui::INVALID_INDEX; // input whose value field the menu was opened on
+		// input whose value field the menu was opened on
+		u32 m_ContextMenuSocket = ui::INVALID_INDEX;
 		u32 m_ContextMenuComponent = 0; // and which field of a vector input
-		u32 m_ContextMenuRevision = 0; // document revision m_ContextMenuNode and m_ContextMenuSocket belong to
+		// document revision m_ContextMenuNode and m_ContextMenuSocket belong to
+		u32 m_ContextMenuRevision = 0;
 		ui::Vec2 m_ContextMenuWorldPosition;
 		WidgetProbe* m_Probe = nullptr; // not owned; null: widget rectangles are not recorded
 
-		ui::Vec2 m_GraphCenterWorld; // world point at the middle of the canvas, where library clicks add nodes
+		// world point at the middle of the canvas, where library clicks add nodes
+		ui::Vec2 m_GraphCenterWorld;
 		ViewportSlot m_Viewport; // see ViewportSlot.h
 		StressPanel m_StressPanel; // the renderer stress scene culled live
 		// glTF + PBR + IBL viewer controls; the picture comes from the renderer (ModelViewerGpu.h)
 		ModelViewerPanel m_ModelViewerPanel;
-		OutlinerPanel m_OutlinerPanel; // the editor scene as a tree: select, rename, reparent, undo, save / load
-		FrameGraphPanel m_FrameGraphPanel; // the renderer's frame graph plan (demo until a live renderer feeds it)
-		undo::HistoryLayout m_HistoryLayout; // the History panel's rows, built again when the shown history changes
+		// the editor scene as a tree: select, rename, reparent, undo, save / load
+		OutlinerPanel m_OutlinerPanel;
+		// the renderer's frame graph plan (demo until a live renderer feeds it)
+		FrameGraphPanel m_FrameGraphPanel;
+		// the History panel's rows, built again when the shown history changes
+		undo::HistoryLayout m_HistoryLayout;
 		TourRun m_Tour; // the guided tour being played (Tour.h); m_Status IDLE when none
-		bool m_IsTourStartPending = false; // a READY tour gets its fresh document at the start of the next frame
-		bool m_IsTourWaitingForSave = false; // "Save first" was chosen: the tour starts once the document is saved
+		// a READY tour gets its fresh document at the start of the next frame
+		bool m_IsTourStartPending = false;
+		// "Save first" was chosen: the tour starts once the document is saved
+		bool m_IsTourWaitingForSave = false;
 		bool m_ShouldOpenTourQuestion = false; // open the save / discard / cancel popup this frame
-		u32 m_TourSaveState = NO_TOUR_INDEX; // while waiting for the save: the id of the undo-tree state to be saved
-		u32 m_TourFocusedStep = NO_TOUR_INDEX; // the step whose highlighted panel was brought to the front
+		// while waiting for the save: the id of the undo-tree state to be saved
+		u32 m_TourSaveState = NO_TOUR_INDEX;
+		// the step whose highlighted panel was brought to the front
+		u32 m_TourFocusedStep = NO_TOUR_INDEX;
 		u64 m_LastCompileVersion = 0;
 		u32 m_LastErrorCount = 0;
 		bool m_IsQuitRequested = false;
@@ -195,13 +223,22 @@ namespace editor
 	};
 
 	// `engine` must outlive the workspace; its registry must be finalized with the editor module registered.
-	void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine);
+	void InitializeWorkspace
+	(
+		Workspace& workspace,
+		const WorkspaceOptions& options,
+		const app::EngineContext& engine
+	);
+
 	// Submits every panel for one ImGui frame. `framesPerSecond` is shown in the status bar.
 	void DrawWorkspace(Workspace& workspace, f32 framesPerSecond);
+
 	// Cancel a touch drag before its synthesized release reaches either canvas.
 	void RequestWorkspaceDragCancel(Workspace& workspace);
+
 	// False (and the open document stays) when no scene has that name.
 	bool LoadScene(Workspace& workspace, const char* name);
+
 	// Puts `document` in place of the open one and drops everything that refers to the old one by index (selection,
 	// drag, popups, a begun tour, a save or export that still waits for its dialog, the file path of Save). Every path
 	// that opens a document goes through here.
@@ -212,20 +249,26 @@ namespace editor
 		return workspace.m_Viewport;
 	}
 	void LogToWorkspace(Workspace& workspace, LogLevel level, const char* format, ...);
+
 	// Applies the move a canvas gesture reports (m_MovedNodes, m_MovedFrames, m_NodeInsert). A node dropped on a link
 	// moves and goes into it in one undo step. A refused insert writes a warning to the log and is an ordinary move,
 	// unless the document has moved the node already: it is never moved twice.
 	void ApplyNodeMove(Workspace& workspace, const ui::CanvasEvents& events);
+
 	// The commands of the command palette as shortcut rows: area and action are the two halves of the name "Area: Action",
 	// the keys are "" for a command without a shortcut.
 	std::vector<ShortcutRow> CommandShortcutRows();
+
 	// Every binding the "Keyboard shortcuts" window lists: the commands that have a shortcut and GestureShortcutRows,
 	// the rows of one area together.
 	std::vector<ShortcutRow> KeyboardShortcutRows();
+
 	// A menu item that shows `path` as it is written, "##" included. Returns whether it was chosen in this frame.
 	bool DrawPathMenuItem(const char* path);
+
 	// True when "Delete selection" has something to remove: a selected node or a selected frame.
 	bool CanDeleteSelection(const Workspace& workspace);
+
 	// False once the document changed under the open canvas context menu; the menu then closes.
 	bool IsContextMenuCurrent(const Workspace& workspace);
 
@@ -234,12 +277,15 @@ namespace editor
 	// keeps the request pending, changes nothing and returns false. `target` is the scene name of NEW_SCENE and the file
 	// of OPEN_RECENT_DOCUMENT; the other requests do not read it.
 	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* target);
+
 	// The popup's buttons. SAVE keeps the request pending: for a quit it writes an unsaved Outliner scene to its path, and
 	// it saves an unsaved document as SaveOpenDocument does: to its file, else through the host's save dialog (not for a
 	// document that cannot be saved). DISCARD runs the request, CANCEL drops it.
 	void AnswerDiscardQuestion(Workspace& workspace, DiscardAnswer answer);
+
 	// Runs a request that waits for a save once nothing it would lose is unsaved. Called every frame.
 	void FinishDiscardAfterSave(Workspace& workspace);
+
 	// For the path chosen in an open or import dialog: false (and the question comes back) when the document got
 	// unsaved changes after the request was allowed, or another document with unsaved changes replaced it, because the
 	// dialog does not block the editor on every platform. Also false while the editor asks whether to quit.
@@ -248,6 +294,7 @@ namespace editor
 	// The request the host opens a file dialog for now, taken from m_FileRequest. NONE while a dialog is open or its
 	// answer is unread (`isDialogBusy`): the request then waits.
 	FileRequest TakeFileRequest(Workspace& workspace, bool isDialogBusy);
+
 	// For the path chosen in a save or export dialog: false (with a warning in the log) when another document replaced
 	// the one that was open when the dialog was shown. `documentSerial` is m_DocumentSerial of that moment.
 	bool IsSaveStillAllowed(Workspace& workspace, u32 documentSerial);
@@ -255,10 +302,13 @@ namespace editor
 	// Reads a tour file and starts it: asks to save first when the open document has unsaved changes (popup), then opens a
 	// fresh document of the tour's scene. False when the file cannot be read (reason in the log).
 	bool StartTourFromPath(Workspace& workspace, const char* path);
+
 	// The bundled tour "Node editor basics" (<m_TourFolder>/node_editor_basics.tour.json).
 	bool StartDefaultTour(Workspace& workspace);
+
 	// "Save first" on the tour question: saves the document as SaveOpenDocument does; the tour then waits for that save.
 	void SaveBeforeTour(Workspace& workspace);
+
 	// Runs a tour that waits for a save once the document is saved. When undo, redo or a history jump brought the
 	// document to a state saved earlier instead, the tour is dropped: starting it would replace the document, and with it
 	// the changes that can still be redone. Called every frame.

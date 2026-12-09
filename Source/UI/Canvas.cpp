@@ -9,7 +9,8 @@ namespace
 {
 	using namespace ui;
 
-	constexpr u32 INSERT_CURVE_SEGMENTS = 32; // pieces a link is cut into to meet it with a dropped node
+	// pieces a link is cut into to meet it with a dropped node
+	constexpr u32 INSERT_CURVE_SEGMENTS = 32;
 
 	// The card's rectangle at its stored position. `height` is NodeCardHeight of the node.
 	NodeLayout ComputeNodeLayout(const NodeRow& node, f32 height)
@@ -18,11 +19,14 @@ namespace
 		if (node.m_Flags & NODE_REROUTE)
 		{
 			layout.m_Rect = MakeRect(node.m_Position, { REROUTE_SIZE, height });
+
 			return layout;
 		}
+
 		const f32 width = node.m_Width > 0.0f ? node.m_Width : NODE_WIDTH;
 		layout.m_HeaderHeight = NODE_HEADER_HEIGHT;
 		layout.m_Rect = MakeRect(node.m_Position, { width, height });
+
 		return layout;
 	}
 } // namespace
@@ -72,8 +76,11 @@ namespace ui
 		if (from < graph.m_TypeCount && to < graph.m_TypeCount)
 		{
 			const u64 index = static_cast<u64>(from) * graph.m_TypeCount + to;
-			return index < graph.m_TypeCompatibility.size() && graph.m_TypeCompatibility[index] != 0;
+
+			return index < graph.m_TypeCompatibility.size() &&
+				graph.m_TypeCompatibility[index] != 0;
 		}
+
 		return from == to && from != NO_TYPE_ID; // no table entry: only a type with itself
 	}
 
@@ -83,7 +90,9 @@ namespace ui
 		{
 			return false;
 		}
-		return AreTypeIdsCompatible(
+
+		return AreTypeIdsCompatible
+		(
 			graph,
 			SocketTypeIdOf(graph.m_Sockets[outputSocket]),
 			SocketTypeIdOf(graph.m_Sockets[inputSocket])
@@ -96,6 +105,7 @@ namespace ui
 		{
 			return 1;
 		}
+
 		return std::clamp<u32>(socket.m_ComponentCount, 1, MAX_VECTOR_COMPONENTS);
 	}
 
@@ -105,6 +115,7 @@ namespace ui
 		{
 			return socket.m_Value;
 		}
+
 		return component < ComponentCountOf(socket) ? socket.m_Vector[component] : 0.0f;
 	}
 
@@ -135,16 +146,22 @@ namespace ui
 		std::vector<u8> isSocketLinked(graph.m_Sockets.size(), 0);
 		for (const LinkRow& link : graph.m_Links)
 		{
-			if (link.m_FromSocket < isSocketLinked.size() && link.m_ToSocket < isSocketLinked.size())
+			if (link.m_FromSocket < isSocketLinked.size() &&
+				link.m_ToSocket < isSocketLinked.size())
 			{
 				isSocketLinked[link.m_FromSocket] = 1;
 				isSocketLinked[link.m_ToSocket] = 1;
 			}
 		}
+
 		return isSocketLinked;
 	}
 
-	f32 NodeCardHeight(const GraphView& graph, const NodeRow& node, std::span<const u8> isSocketLinked)
+	f32 NodeCardHeight(
+		const GraphView& graph,
+		const NodeRow& node,
+		std::span<const u8> isSocketLinked
+	)
 	{
 		if (node.m_Flags & NODE_REROUTE)
 		{
@@ -172,12 +189,13 @@ namespace ui
 			rowCount += SocketRowCount(graph.m_Sockets[socket], isOutput, isLinked);
 		}
 
-		f32 height =
-			NODE_HEADER_HEIGHT + NODE_PADDING + static_cast<f32>(rowCount) * NODE_ROW_HEIGHT + NODE_PADDING * 0.5f;
+		f32 height = NODE_HEADER_HEIGHT + NODE_PADDING +
+			static_cast<f32>(rowCount) * NODE_ROW_HEIGHT + NODE_PADDING * 0.5f;
 		if (node.m_Flags & NODE_SHOW_PREVIEW)
 		{
 			height += NODE_PREVIEW_HEIGHT + NODE_PADDING * 0.5f;
 		}
+
 		return height;
 	}
 
@@ -206,6 +224,7 @@ namespace ui
 				{
 					break;
 				}
+
 				state.m_SocketOwnerNodes[socket] = i;
 			}
 		}
@@ -228,12 +247,15 @@ namespace ui
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			const NodeRow& node = graph.m_Nodes[i];
-			NodeLayout layout = ComputeNodeLayout(node, NodeCardHeight(graph, node, state.m_IsSocketLinked));
+			NodeLayout layout =
+				ComputeNodeLayout(node, NodeCardHeight(graph, node, state.m_IsSocketLinked));
+
 			if (isMoving && state.m_IsNodeSelected[i])
 			{
 				layout.m_Rect.min = layout.m_Rect.min + state.m_DragDelta;
 				layout.m_Rect.max = layout.m_Rect.max + state.m_DragDelta;
 			}
+
 			state.m_NodeLayouts[i] = layout;
 			bounds = hasBounds ? RectUnion(bounds, layout.m_Rect) : layout.m_Rect;
 			hasBounds = true;
@@ -248,6 +270,7 @@ namespace ui
 				{
 					break;
 				}
+
 				Vec2 position;
 				if (node.m_Flags & NODE_REROUTE)
 				{
@@ -266,28 +289,40 @@ namespace ui
 					const f32 y = nodeRect.min.y + NODE_HEADER_HEIGHT + NODE_PADDING +
 						(static_cast<f32>(rowOffset) + 0.5f) * NODE_ROW_HEIGHT;
 					position = { isOutput ? nodeRect.max.x : nodeRect.min.x, y };
-					rowOffset += SocketRowCount(graph.m_Sockets[socket], isOutput, state.m_IsSocketLinked[socket] != 0);
+					rowOffset += SocketRowCount
+					(
+						graph.m_Sockets[socket],
+						isOutput,
+						state.m_IsSocketLinked[socket] != 0
+					);
 				}
+
 				state.m_SocketPositions[socket] = position;
 			}
 		}
+
 		for (u32 frameIndex = 0; frameIndex < graph.m_Frames.size(); ++frameIndex)
 		{
-			Rect nodeRect = MakeRect(graph.m_Frames[frameIndex].m_Position, graph.m_Frames[frameIndex].m_Size);
+			Rect nodeRect =
+				MakeRect(graph.m_Frames[frameIndex].m_Position, graph.m_Frames[frameIndex].m_Size);
+
 			if (isMoving && state.m_IsFrameSelected[frameIndex])
 			{
 				nodeRect.min = nodeRect.min + state.m_DragDelta;
 				nodeRect.max = nodeRect.max + state.m_DragDelta;
 			}
+
 			bounds = hasBounds ? RectUnion(bounds, nodeRect) : nodeRect;
 			hasBounds = true;
 		}
+
 		state.m_Bounds = bounds;
 	}
 
 	bool HasOwnedEnds(const CanvasState& state, const LinkRow& link)
 	{
 		const std::size_t socketCount = state.m_SocketOwnerNodes.size();
+
 		return link.m_FromSocket < socketCount && link.m_ToSocket < socketCount &&
 			state.m_SocketOwnerNodes[link.m_FromSocket] != INVALID_INDEX &&
 			state.m_SocketOwnerNodes[link.m_ToSocket] != INVALID_INDEX;
@@ -302,6 +337,7 @@ namespace ui
 				return i;
 			}
 		}
+
 		return INVALID_INDEX;
 	}
 
@@ -315,10 +351,11 @@ namespace ui
 			{
 				continue;
 			}
+
 			const NodeRow& node = graph.m_Nodes[i];
 			const u32 total = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
-			const bool isTwoSidedReroute =
-				(node.m_Flags & NODE_REROUTE) != 0 && node.m_OutputCount > 0 && node.m_InputCount > 0;
+			const bool isTwoSidedReroute = (node.m_Flags & NODE_REROUTE) != 0 &&
+				node.m_OutputCount > 0 && node.m_InputCount > 0;
 			const bool isInputHalf = world.x < RectCenter(state.m_NodeLayouts[i].m_Rect).x;
 			for (u32 s = 0; s < total; ++s)
 			{
@@ -343,12 +380,19 @@ namespace ui
 				}
 			}
 		}
+
 		return bestSocket;
 	}
 
-	u32 LinkTargetSocket(const CanvasState& state, const GraphView& graph, u32 hitSocket, u32 sourceSocket)
+	u32 LinkTargetSocket(
+		const CanvasState& state,
+		const GraphView& graph,
+		u32 hitSocket,
+		u32 sourceSocket
+	)
 	{
-		if (hitSocket >= state.m_SocketOwnerNodes.size() || sourceSocket >= state.m_SocketOwnerNodes.size())
+		if (hitSocket >= state.m_SocketOwnerNodes.size() ||
+			sourceSocket >= state.m_SocketOwnerNodes.size())
 		{
 			return hitSocket;
 		}
@@ -361,7 +405,8 @@ namespace ui
 		}
 
 		const NodeRow& reroute = graph.m_Nodes[hitNode];
-		if ((reroute.m_Flags & NODE_REROUTE) == 0 || reroute.m_OutputCount == 0 || reroute.m_InputCount == 0)
+		if ((reroute.m_Flags & NODE_REROUTE) == 0 || reroute.m_OutputCount == 0 ||
+			reroute.m_InputCount == 0)
 		{
 			return hitSocket;
 		}
@@ -370,6 +415,7 @@ namespace ui
 		const bool isFromOutput = sourceSocket - source.m_FirstSocket < source.m_OutputCount;
 		// Outputs come first in a node's socket rows.
 		const u32 socket = reroute.m_FirstSocket + (isFromOutput ? reroute.m_OutputCount : 0u);
+
 		return socket < state.m_SocketOwnerNodes.size() ? socket : hitSocket;
 	}
 
@@ -395,8 +441,10 @@ namespace ui
 		for (u32 socket = first; socket < end && socket < state.m_SocketOwnerNodes.size(); ++socket)
 		{
 			const bool isFitting = isFromOutput
-				? state.m_SocketInputLinks[socket] == INVALID_INDEX && CanConnectSockets(graph, sourceSocket, socket)
+				? state.m_SocketInputLinks[socket] == INVALID_INDEX &&
+					CanConnectSockets(graph, sourceSocket, socket)
 				: CanConnectSockets(graph, socket, sourceSocket);
+
 			if (isFitting)
 			{
 				return socket;
@@ -423,7 +471,12 @@ namespace ui
 		const NodeRow& row = graph.m_Nodes[node];
 		// Outputs come first in a node's socket rows.
 		const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
-		const u32 end = std::min(firstInput + row.m_InputCount, static_cast<u32>(state.m_SocketOwnerNodes.size()));
+		const u32 end = std::min
+		(
+			firstInput + row.m_InputCount,
+			static_cast<u32>(state.m_SocketOwnerNodes.size())
+		);
+
 		for (u32 socket = row.m_FirstSocket; socket < end; ++socket)
 		{
 			if (state.m_IsSocketLinked[socket])
@@ -441,8 +494,12 @@ namespace ui
 				continue;
 			}
 
-			const Bezier curve =
-				MakeLinkCurve(state.m_SocketPositions[link.m_FromSocket], state.m_SocketPositions[link.m_ToSocket]);
+			const Bezier curve = MakeLinkCurve
+			(
+				state.m_SocketPositions[link.m_FromSocket],
+				state.m_SocketPositions[link.m_ToSocket]
+			);
+
 			if (!DoRectsOverlap(BezierBounds(curve), nodeRect) ||
 				!DoesBezierCrossRect(curve, nodeRect, INSERT_CURVE_SEGMENTS))
 			{
@@ -460,7 +517,9 @@ namespace ui
 				.m_Link = linkIndex,
 				.m_Node = node,
 			};
-			for (u32 socket = firstInput; socket < end && insert.m_InputSocket == INVALID_INDEX; ++socket)
+
+			for (u32 socket = firstInput; socket < end && insert.m_InputSocket == INVALID_INDEX;
+				 ++socket)
 			{
 				if (CanConnectSockets(graph, link.m_FromSocket, socket))
 				{
@@ -493,11 +552,16 @@ namespace ui
 		for (u32 f = static_cast<u32>(graph.m_Frames.size()); f-- > 0;)
 		{
 			const FrameRow& frame = graph.m_Frames[f];
-			if (ContainsPoint(MakeRect(frame.m_Position, { frame.m_Size.x, FRAME_HEADER_HEIGHT }), world))
+			if (ContainsPoint
+				(
+					MakeRect(frame.m_Position, { frame.m_Size.x, FRAME_HEADER_HEIGHT }),
+					world
+				))
 			{
 				return f;
 			}
 		}
+
 		return INVALID_INDEX;
 	}
 
@@ -524,13 +588,18 @@ namespace ui
 	{
 		const LinkSelection& selection = state.m_LinkSelection;
 		const bool isSameView = selection.m_Revision == graph.m_Revision &&
-			selection.m_SocketCount == graph.m_Sockets.size() && selection.m_LinkCount == graph.m_Links.size();
+			selection.m_SocketCount == graph.m_Sockets.size() &&
+			selection.m_LinkCount == graph.m_Links.size();
+
 		const auto isSet = [](u8 isSelected) { return isSelected != 0; };
+
 		if (!isSameView || selection.m_Link >= graph.m_Links.size() ||
-			std::ranges::any_of(state.m_IsNodeSelected, isSet) || std::ranges::any_of(state.m_IsFrameSelected, isSet))
+			std::ranges::any_of(state.m_IsNodeSelected, isSet) ||
+			std::ranges::any_of(state.m_IsFrameSelected, isSet))
 		{
 			return INVALID_INDEX;
 		}
+
 		return selection.m_Link;
 	}
 
@@ -542,7 +611,10 @@ namespace ui
 
 	u32 SelectedNodeCount(const CanvasState& state)
 	{
-		return static_cast<u32>(std::count(state.m_IsNodeSelected.begin(), state.m_IsNodeSelected.end(), u8(1)));
+		return static_cast<u32>
+		(
+			std::count(state.m_IsNodeSelected.begin(), state.m_IsNodeSelected.end(), u8(1))
+		);
 	}
 
 	void CancelStaleDrag(CanvasState& state, const GraphView& graph)
@@ -556,9 +628,11 @@ namespace ui
 			state.m_DragType == DragType::BOX_SELECT)
 		{
 			// The counts also protect a view that never sets its revision from an index past its rows.
-			const bool isSameShape =
-				state.m_DragSocketCount == graph.m_Sockets.size() && state.m_DragLinkCount == graph.m_Links.size();
-			const bool isExpectedRevision = state.m_DragRevision == graph.m_Revision || state.m_IsDragChangeExpected;
+			const bool isSameShape = state.m_DragSocketCount == graph.m_Sockets.size() &&
+				state.m_DragLinkCount == graph.m_Links.size();
+
+			const bool isExpectedRevision =
+				state.m_DragRevision == graph.m_Revision || state.m_IsDragChangeExpected;
 			state.m_IsDragChangeExpected = false;
 			if (!isSameShape || !isExpectedRevision)
 			{
@@ -573,10 +647,12 @@ namespace ui
 		ValueFieldEdit& edit = state.m_ValueEdit;
 		if (edit.m_Type != ValueEditType::NONE)
 		{
-			const bool isSameShape =
-				edit.m_SocketCount == graph.m_Sockets.size() && edit.m_LinkCount == graph.m_Links.size();
+			const bool isSameShape = edit.m_SocketCount == graph.m_Sockets.size() &&
+				edit.m_LinkCount == graph.m_Links.size();
+
 			// A document applies a reported value as one revision step; any other step is a change from elsewhere.
-			const bool isOwnChange = edit.m_IsOwnChangePending && graph.m_Revision == edit.m_Revision + 1;
+			const bool isOwnChange =
+				edit.m_IsOwnChangePending && graph.m_Revision == edit.m_Revision + 1;
 			const bool isExpectedRevision = edit.m_Revision == graph.m_Revision || isOwnChange;
 			if (!isSameShape || !isExpectedRevision || edit.m_Socket >= graph.m_Sockets.size())
 			{
@@ -603,7 +679,13 @@ namespace ui
 		state.m_BreakSocket = INVALID_INDEX;
 	}
 
-	void BeginValueEdit(CanvasState& state, const GraphView& graph, u32 socket, ValueEditType type, u32 component)
+	void BeginValueEdit(
+		CanvasState& state,
+		const GraphView& graph,
+		u32 socket,
+		ValueEditType type,
+		u32 component
+	)
 	{
 		ValueFieldEdit& edit = state.m_ValueEdit;
 		edit = {};
@@ -613,7 +695,8 @@ namespace ui
 		edit.m_Revision = graph.m_Revision;
 		edit.m_SocketCount = static_cast<u32>(graph.m_Sockets.size());
 		edit.m_LinkCount = static_cast<u32>(graph.m_Links.size());
-		edit.m_IsPopupOpenRequested = type == ValueEditType::TEXT_INPUT || type == ValueEditType::COLOR_PICKER;
+		edit.m_IsPopupOpenRequested =
+			type == ValueEditType::TEXT_INPUT || type == ValueEditType::COLOR_PICKER;
 		if (socket < graph.m_Sockets.size())
 		{
 			edit.m_StartValue = SocketComponent(graph.m_Sockets[socket], component);
@@ -635,28 +718,36 @@ namespace ui
 		{
 			return false;
 		}
+
 		const u32 nodeIndex = state.m_SocketOwnerNodes[socket];
 		if (nodeIndex >= graph.m_Nodes.size())
 		{
 			return false;
 		}
+
 		const NodeRow& node = graph.m_Nodes[nodeIndex];
 		const bool isOutput = socket - node.m_FirstSocket < node.m_OutputCount;
-		if (isOutput || (node.m_Flags & (NODE_REROUTE | NODE_COLLAPSED)) != 0 || state.m_IsSocketLinked[socket] != 0)
+		if (isOutput || (node.m_Flags & (NODE_REROUTE | NODE_COLLAPSED)) != 0 ||
+			state.m_IsSocketLinked[socket] != 0)
 		{
 			return false;
 		}
+
 		const SocketRow& row = graph.m_Sockets[socket];
-		return row.m_HasValue && row.m_Type != SocketType::SHADER && row.m_Type != SocketType::TEXTURE &&
-			row.m_Type != SocketType::STRING && row.m_Type != SocketType::UNKNOWN;
+
+		return row.m_HasValue && row.m_Type != SocketType::SHADER &&
+			row.m_Type != SocketType::TEXTURE && row.m_Type != SocketType::STRING &&
+			row.m_Type != SocketType::UNKNOWN;
 	}
 
 	Rect ValueFieldRect(const CanvasState& state, u32 socket, u32 component)
 	{
 		const Rect& card = state.m_NodeLayouts[state.m_SocketOwnerNodes[socket]].m_Rect;
 		const f32 width = card.max.x - card.min.x;
-		const f32 centerY = state.m_SocketPositions[socket].y + static_cast<f32>(component) * NODE_ROW_HEIGHT;
+		const f32 centerY =
+			state.m_SocketPositions[socket].y + static_cast<f32>(component) * NODE_ROW_HEIGHT;
 		const f32 halfHeight = NODE_ROW_HEIGHT * VALUE_FIELD_HALF_HEIGHT_FRACTION;
+
 		return
 		{
 			.min = { card.min.x + width * VALUE_FIELD_LEFT_FRACTION, centerY - halfHeight },
@@ -670,13 +761,19 @@ namespace ui
 			type == SocketType::COLOR || type == SocketType::VECTOR;
 	}
 
-	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, Vec2 world, u32* component)
+	u32 HitTestValueField(
+		const CanvasState& state,
+		const GraphView& graph,
+		Vec2 world,
+		u32* component
+	)
 	{
 		const u32 nodeIndex = HitTestNode(state, graph, world);
 		if (nodeIndex == INVALID_INDEX)
 		{
 			return INVALID_INDEX;
 		}
+
 		const NodeRow& node = graph.m_Nodes[nodeIndex];
 		for (u32 inputOffset = 0; inputOffset < node.m_InputCount; ++inputOffset)
 		{
@@ -697,9 +794,11 @@ namespace ui
 				{
 					*component = field;
 				}
+
 				return socket;
 			}
 		}
+
 		return INVALID_INDEX;
 	}
 
@@ -714,17 +813,19 @@ namespace ui
 			{
 				if (state.m_IsNodeSelected[i])
 				{
-					fitBounds =
-						hasBox ? RectUnion(fitBounds, state.m_NodeLayouts[i].m_Rect) : state.m_NodeLayouts[i].m_Rect;
+					fitBounds = hasBox ? RectUnion(fitBounds, state.m_NodeLayouts[i].m_Rect)
+									   : state.m_NodeLayouts[i].m_Rect;
 					hasBox = true;
 				}
 			}
 		}
+
 		if (!hasBox)
 		{
 			fitBounds = state.m_Bounds;
 			hasBox = !graph.m_Nodes.empty() || !graph.m_Frames.empty();
 		}
+
 		if (hasBox && state.m_ScreenSize.x > 1.0f)
 		{
 			state.m_View = FitViewToRect(fitBounds, state.m_ScreenSize, FIT_MARGIN, 1.0f);

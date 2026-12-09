@@ -3,6 +3,7 @@
 // from TopologicalLevels (Graph.h). Nodes of one level never depend on each other, so each level is one ParallelFor; the next
 // level starts after the previous one is complete, which is the dependency order. The function reads what earlier levels wrote
 // and writes only data owned by its node, so no locks are needed and the result does not depend on the worker count.
+
 #pragma once
 
 #include "Graph/Graph.h"

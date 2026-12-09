@@ -2,6 +2,7 @@
 // Material preview: one shaded shape (sphere, plane, cube, torus, cylinder) rendered offscreen with the forward
 // renderer. The editor's Viewport / Preview panel calls RenderPreview when the material changes and uploads the RGBA8 pixels
 // into whatever texture its UI uses; nothing here needs a window.
+
 #pragma once
 
 #include <vector>
@@ -30,7 +31,8 @@ namespace render
 		ViewParameters m_View;
 		CullView m_CullView;
 		FrameStats m_Stats;
-		const MaterialProgram* m_Program = nullptr; // compiled material graph; null = the fixed shader with m_Material
+		// compiled material graph; null = the fixed shader with m_Material
+		const MaterialProgram* m_Program = nullptr;
 	};
 
 	// The preview shows `shape` with `material`; the camera frames the shape (planes are seen at an angle).
@@ -42,12 +44,18 @@ namespace render
 		u32 size,
 		const RenderContext& context
 	);
+
 	void DestroyMaterialPreview(MaterialPreview& preview);
+
 	// ResizeRenderer, and the camera takes the new aspect ratio. False leaves the old size.
 	bool ResizeMaterialPreview(MaterialPreview& preview, u32 width, u32 height);
+
 	void SetPreviewShape(MaterialPreview& preview, MeshShape shape);
+
 	void SetPreviewMaterial(MaterialPreview& preview, const MaterialRecord& material);
+
 	void SetPreviewYaw(MaterialPreview& preview, f32 yaw);
+
 	// Tilt, zoom and pan from the shape's resting view (CameraControls.h).
 	void SetPreviewCamera(MaterialPreview& preview, const PreviewCamera& camera);
 
@@ -58,6 +66,7 @@ namespace render
 	// Renders one frame into m_Renderer.m_ColorTarget; `rgba` (optional) receives width x height x 4 bytes (m_Renderer's size),
 	// top row first. Without it nothing is read back: the picture stays on the GPU (zero readback, Ui/SdlTextureUpload.h).
 	bool RenderPreview(MaterialPreview& preview, std::vector<u8>* rgba);
+
 	// The same, always read back into `rgba`.
 	bool RenderPreview(MaterialPreview& preview, std::vector<u8>& rgba);
 } // namespace render

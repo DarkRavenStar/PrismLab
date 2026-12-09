@@ -17,7 +17,8 @@ namespace ui
 	{
 		std::vector<u32> order(count);
 		std::iota(order.begin(), order.end(), 0u);
-		std::stable_sort(
+		std::stable_sort
+		(
 			order.begin(),
 			order.end(),
 			[rects](u32 a, u32 b)
@@ -25,6 +26,7 @@ namespace ui
 				return rects[a].m_Height > rects[b].m_Height;
 			}
 		);
+
 		u32 cursorX = 0;
 		u32 cursorY = 0;
 		u32 shelfHeight = 0;
@@ -40,6 +42,7 @@ namespace ui
 				rect.m_IsPacked = true;
 				continue;
 			}
+
 			// The spacing counts at the right and bottom edges too: a sample just outside a cell stays in the atlas.
 			if (cursorX + rect.m_Width + spacing > atlasWidth)
 			{
@@ -47,21 +50,32 @@ namespace ui
 				cursorY += shelfHeight + spacing;
 				shelfHeight = 0;
 			}
-			if (cursorX + rect.m_Width + spacing > atlasWidth || cursorY + rect.m_Height + spacing > atlasHeight)
+
+			if (cursorX + rect.m_Width + spacing > atlasWidth ||
+				cursorY + rect.m_Height + spacing > atlasHeight)
 			{
 				allFit = false;
 				continue;
 			}
+
 			rect.x = static_cast<u16>(cursorX);
 			rect.y = static_cast<u16>(cursorY);
 			rect.m_IsPacked = true;
 			cursorX += rect.m_Width + spacing;
 			shelfHeight = std::max(shelfHeight, static_cast<u32>(rect.m_Height));
 		}
+
 		return allFit;
 	}
 
-	bool PackRectsGrowing(PackRect* rects, u32 count, u32 spacing, u32 maxSize, u32& atlasWidth, u32& atlasHeight)
+	bool PackRectsGrowing(
+		PackRect* rects,
+		u32 count,
+		u32 spacing,
+		u32 maxSize,
+		u32& atlasWidth,
+		u32& atlasHeight
+	)
 	{
 		u32 width = FIRST_ATLAS_SIZE;
 		u32 height = FIRST_ATLAS_SIZE;
@@ -71,8 +85,10 @@ namespace ui
 			{
 				atlasWidth = width;
 				atlasHeight = height;
+
 				return true;
 			}
+
 			if (width == height)
 			{
 				width *= 2;
@@ -82,6 +98,7 @@ namespace ui
 				height *= 2;
 			}
 		}
+
 		return false;
 	}
 } // namespace ui

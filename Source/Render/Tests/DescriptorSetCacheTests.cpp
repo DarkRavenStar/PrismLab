@@ -27,6 +27,7 @@ namespace
 		key.m_SetLayout = setLayout;
 		key.m_ResourceCount = 1;
 		key.m_Resources[0] = resource;
+
 		return key;
 	}
 
@@ -35,6 +36,7 @@ namespace
 		DescriptorSetKey key = MakeKey(0, first);
 		key.m_ResourceCount = 2;
 		key.m_Resources[1] = second;
+
 		return key;
 	}
 
@@ -47,6 +49,7 @@ namespace
 	u32 NextRandom(u32& state)
 	{
 		state = state * RANDOM_MULTIPLIER + RANDOM_INCREMENT;
+
 		return state >> 16; // the high bits are the better ones
 	}
 } // namespace
@@ -75,7 +78,8 @@ TEST_CASE("DescriptorSetCacheStaysAtItsCapacityOverManyDistinctSets")
 		const u32 row = AddCachedSet(cache, key, frame);
 		REQUIRE(row < CAPACITY);
 		REQUIRE(FindCachedSet(cache, key, frame) == row);
-		largestCount = GetCachedSetCount(cache) > largestCount ? GetCachedSetCount(cache) : largestCount;
+		largestCount =
+			GetCachedSetCount(cache) > largestCount ? GetCachedSetCount(cache) : largestCount;
 	}
 
 	CHECK(largestCount == CAPACITY);
@@ -98,6 +102,7 @@ TEST_CASE("DescriptorSetCacheGivesUpTheSetUnusedLongestButNoneOfTheOpenFrame")
 	{
 		rows[i] = AddCachedSet(cache, MakeKey(0, i), 1);
 	}
+
 	CHECK(EvictOldestCachedSet(cache, 1) == NO_CACHED_SET);
 	CHECK(AddCachedSet(cache, MakeKey(0, SMALL_CAPACITY), 1) == NO_CACHED_SET);
 	CHECK(GetCachedSetCount(cache) == SMALL_CAPACITY);
@@ -176,7 +181,8 @@ TEST_CASE("DescriptorSetCacheAgreesWithAPlainListThroughAddsAndRemovals")
 				for (u32 other = 0; other < MODEL_KEY_COUNT; ++other)
 				{
 					if (rowOfKey[other] != NO_CACHED_SET &&
-						(oldestKey == MODEL_KEY_COUNT || lastUseOfKey[other] < lastUseOfKey[oldestKey]))
+						(oldestKey == MODEL_KEY_COUNT ||
+						 lastUseOfKey[other] < lastUseOfKey[oldestKey]))
 					{
 						oldestKey = other;
 					}
@@ -244,7 +250,9 @@ TEST_CASE("DescriptorSetCacheNeverFindsTheSetOfADestroyedResourceAgain")
 	DescriptorSetCache cache;
 	CreateDescriptorSetCache(cache, SMALL_CAPACITY);
 	const DescriptorSetKey old = MakeKey(0, PackedHandle(7, 1));
-	const DescriptorSetKey reused = MakeKey(0, PackedHandle(7, 2)); // the same slot, the next resource
+	// the same slot, the next resource
+	const DescriptorSetKey reused = MakeKey(0, PackedHandle(7, 2));
+
 	AddCachedSet(cache, old, 1);
 	CHECK(FindCachedSet(cache, reused, 1) == NO_CACHED_SET);
 

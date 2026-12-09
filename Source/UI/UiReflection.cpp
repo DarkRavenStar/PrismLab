@@ -10,6 +10,7 @@ namespace ui
 	{
 		REFLECT_MODULE_FUNCTION(engine_ui)(registry);
 		REFLECT_MODULE_FUNCTION(engine_ui_text)(registry);
+
 		return true;
 	}
 }  // namespace ui

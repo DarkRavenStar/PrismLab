@@ -16,6 +16,7 @@
 //   editor::SaveDocumentFile(*registry, *materialDocument, "wall.prismdoc", &error);
 //   std::unique_ptr<editor::MaterialDocument> document = editor::LoadDocumentFile(*registry, "wall.prismdoc", &error);
 // Who calls it: the editor's File menu (Workspace.cpp, main.cpp file dialog), tests.
+
 #pragma once
 
 #include <memory>
@@ -34,7 +35,8 @@ namespace editor
 {
 	// 2 adds m_Frames: a build that reads only 1 refuses the file instead of dropping them
 	constexpr u32 DOCUMENT_FILE_VERSION = 2;
-	constexpr const char* DOCUMENT_TYPE_MATERIAL = "material"; // DocumentFile::m_Type of a material graph
+	// DocumentFile::m_Type of a material graph
+	constexpr const char* DOCUMENT_TYPE_MATERIAL = "material";
 	constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc";
 
 	META_STRUCT(document)
@@ -92,8 +94,10 @@ namespace editor
 		u32 m_Version = RECOVERY_RECORD_VERSION;
 		std::string m_DocumentPath; // absolute; empty: a document that was never saved
 		u64 m_SessionId = 0; // AutosaveState::m_SessionId of the run that wrote it
-		u32 m_ProcessNumber = 0; // of that run: while it is open, its autosave files are not offered
-		u64 m_ProcessStartTime = 0; // ProcessStartTime of it: a later process with its number is another; 0: unknown
+		// of that run: while it is open, its autosave files are not offered
+		u32 m_ProcessNumber = 0;
+		// ProcessStartTime of it: a later process with its number is another; 0: unknown
+		u64 m_ProcessStartTime = 0;
 	};
 
 	// A node width read from text, as the editor can show it: 0 (the default width) stays, any other number goes into the
@@ -102,13 +106,16 @@ namespace editor
 
 	// The content of an open material document (nodes in view order, so m_Nodes[i] is canvas node i).
 	DocumentFile DescribeDocumentFile(const MaterialDocument& document);
+
 	// Checks `file` against the catalogue (kinds exist, indices and socket positions are in range, no two links feed one input, the
 	// links form no cycle, version is not newer than this build, frames are finite with no negative size); false with
 	// the first problem in `error`.
 	bool ValidateDocumentFile(const DocumentFile& file, std::string* error);
+
 	// A new document from `file` (validated first); null with `error` set when it cannot be built. `name` must outlive the document.
 	// `skippedLinkCount` (optional) receives the links the graph refused after validation (a type rule): they are not in the document.
-	std::unique_ptr<MaterialDocument> BuildDocumentFromFile(
+	std::unique_ptr<MaterialDocument> BuildDocumentFromFile
+	(
 		const DocumentFile& file,
 		const char* name,
 		std::string* error,
@@ -117,7 +124,9 @@ namespace editor
 
 	// Pretty-printed JSON text; empty when the registry has no editor::DocumentFile.
 	std::string WriteDocumentText(const reflect::Registry& registry, const DocumentFile& file);
-	bool ReadDocumentText(
+
+	bool ReadDocumentText
+	(
 		const reflect::Registry& registry,
 		std::string_view text,
 		DocumentFile& file,
@@ -127,14 +136,17 @@ namespace editor
 	// Writes a temporary file and renames it over `path`. A file that is there already is first kept as the backup
 	// `path` + BACKUP_FILE_SUFFIX (FileHandling.h), in place of the backup before. A failed save leaves the old file and the
 	// old backup as they were; should the old backup not take its name again, `error` says where it is.
-	bool SaveDocumentFile(
+	bool SaveDocumentFile
+	(
 		const reflect::Registry& registry,
 		const MaterialDocument& document,
 		const char* path,
 		std::string* error
 	);
+
 	// Null with `error` set when the file cannot be read (a read error counts), parsed or built. `skippedLinkCount` as above.
-	std::unique_ptr<MaterialDocument> LoadDocumentFile(
+	std::unique_ptr<MaterialDocument> LoadDocumentFile
+	(
 		const reflect::Registry& registry,
 		const char* path,
 		std::string* error,
@@ -142,26 +154,32 @@ namespace editor
 	);
 
 	// ---- Undo file ----------------------------------------------------------------------------------------------------------
-	constexpr const char* UNDO_FILE_SUFFIX = ".undo"; // appended to the document path: "wall.prismdoc.undo"
+	// appended to the document path: "wall.prismdoc.undo"
+	constexpr const char* UNDO_FILE_SUFFIX = ".undo";
 
 	// The path of the undo file that belongs to the document at `documentPath`.
 	std::string UndoFilePath(const char* documentPath);
+
 	// A hash of the document's saved state for UndoFileContext::m_DocumentHash: the JSON text the file holds, so the history loads
 	// only beside the exact content it was saved with (an edit made outside the editor makes the history stale and it is refused).
 	u64 HashDocumentState(const reflect::Registry& registry, const DocumentFile& file);
+
 	// Writes `history` next to the document (temporary file, then rename, like SaveDocumentFile). A history only fits data whose
 	// targets mean the same thing after loading: row and table targets (MockDocument, scene order) do; graph::GRAPH_CHANGES targets
 	// slots and generations of a live graph, which a graph rebuilt from the file does not have, so the material document is not
 	// saved this way until its load can restore them.
-	bool SaveUndoFile(
+	bool SaveUndoFile
+	(
 		const undo::UndoHistory& history,
 		const undo::UndoFileContext& context,
 		const char* documentPath,
 		std::string* error
 	);
+
 	// Replaces `history` with the saved one. False with `error` set (history untouched) when the file is missing, damaged, from a
 	// newer build, or saved with another document state; the caller then keeps the empty history it has.
-	bool LoadUndoFile(
+	bool LoadUndoFile
+	(
 		undo::UndoHistory& history,
 		const undo::UndoFileContext& context,
 		const char* documentPath,
@@ -174,22 +192,30 @@ namespace editor
 	// workspace's document and clears the selection; a file that cannot be read leaves it as it was. Both put `path` first
 	// in the recent files and make it the file of Save (Workspace::m_DocumentPath), except an open that left links out.
 	bool CanSaveDocument(const Workspace& workspace);
+
 	bool SaveDocumentToPath(Workspace& workspace, const char* path);
+
 	bool OpenDocumentFromPath(Workspace& workspace, const char* path);
+
 	// File > Save: writes the document to its file. Without one, or when that write fails, asks the host for the save
 	// dialog (Workspace::m_FileRequest).
 	void SaveOpenDocument(Workspace& workspace);
+
 	// File > Open recent: asks about unsaved changes, then OpenRecentDocument runs at the start of the next frame. A file
 	// that is not there is not asked about: it leaves the recent list, with a message in the log.
 	void RequestOpenRecentDocument(Workspace& workspace, const char* path);
+
 	// OpenDocumentFromPath for an entry of the recent list, with the same check for a file that is gone.
 	bool OpenRecentDocument(Workspace& workspace, const char* path);
+
 	// Timed autosave (FileHandling.h). EnableAutosave names the folder of the autosave files, which must exist, and logs
 	// it; without that call nothing is written. UpdateAutosave runs every frame: when an autosave is due it writes the open
 	// material graph there, atomically and on the calling thread. The document's file stays as it is and the document
 	// stays modified. A successful save removes the autosave file. Scripted runs write nothing.
 	void EnableAutosave(Workspace& workspace, const char* folder, u64 sessionId);
+
 	void UpdateAutosave(Workspace& workspace, f32 elapsedSeconds);
+
 	// Recovery of the work of a run that did not close cleanly (FileHandling.h). FindRecoveryOffers, called once after
 	// EnableAutosave, fills AutosaveState::m_RecoveryOffers from the records in the autosave folder; scripted runs find
 	// none. RecoverAutosave and DiscardRecoveryOffer answer the first offer. RecoverAutosave opens the autosave file as an
@@ -199,9 +225,13 @@ namespace editor
 	// editor took it): the open document stays. DiscardRecoveryOffer removes the record and keeps the autosave file.
 	// RemoveRecoveryRecords is for a clean exit: it removes the records this run wrote.
 	void FindRecoveryOffers(Workspace& workspace);
+
 	bool RecoverAutosave(Workspace& workspace);
+
 	void DiscardRecoveryOffer(Workspace& workspace);
+
 	void RemoveRecoveryRecords(Workspace& workspace);
+
 	// For changes that are not to be offered any more, because they were saved, discarded or undone: removes the record of
 	// the autosave file at `autosavePath` when this run wrote it, and does nothing otherwise. The autosave file stays.
 	void RemoveOwnRecoveryRecord(Workspace& workspace, const std::string& autosavePath);

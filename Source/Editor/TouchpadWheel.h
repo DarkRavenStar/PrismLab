@@ -1,6 +1,7 @@
 // Source/Editor/TouchpadWheel.h
 // Tells a touchpad's two-finger scroll and pinch from a mouse wheel. Windows sends all three as wheel messages: the
 // canvas pans for the first and zooms for the other two.
+
 #pragma once
 
 #include <vector>
@@ -38,8 +39,8 @@ namespace editor
 		WheelMessage m_Message = WheelMessage::VERTICAL;
 		WheelDevice m_Device = WheelDevice::UNKNOWN;
 		i32 m_Delta = 0;
-		bool m_HasControlFlag = false;     // the message says Ctrl is down
-		bool m_IsControlKeyDown = false;   // the key itself is down
+		bool m_HasControlFlag = false; // the message says Ctrl is down
+		bool m_IsControlKeyDown = false; // the key itself is down
 		u64 m_Milliseconds = 0;
 	};
 
@@ -63,14 +64,17 @@ namespace editor
 
 	// Record the ID only when ImGui accepted the corresponding pan event.
 	void RecordWheelPan(WheelInput& input, u32 eventId);
+
 	// Read the events consumed by the current ImGui frame, retaining IDs of deferred events.
 	WheelFrameTotals ReadWheelFrame(WheelInput& input);
 
 	// One message on its own. A Ctrl flag without the key is how a pinch arrives; with the key down the wheel does
 	// what Ctrl and the wheel always do. Without a device type, a horizontal or part-notch message is a touchpad.
 	WheelGesture ClassifyWheel(const WheelEvent& event);
+
 	// Classifies the message and keeps a running touchpad pan through messages that look like a mouse wheel.
 	void AddWheelEvent(WheelGestureHold& hold, const WheelEvent& event);
+
 	// Whether the wheel input of this moment pans the canvas.
 	bool DoesWheelPan(const WheelGestureHold& hold, u64 milliseconds);
-}  // namespace editor
+} // namespace editor

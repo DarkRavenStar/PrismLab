@@ -5,6 +5,7 @@
 // built from it) to the code that needs them. Forward declarations only: including this header links nothing.
 // Built in Source/Editor/main.cpp; read by editor::Workspace and the render, asset and material systems
 // (Docs/ARCHITECTURE.md lists which layer takes which part).
+
 #pragma once
 
 namespace jobs
@@ -27,7 +28,8 @@ namespace app
 	struct EngineContext
 	{
 		jobs::JobSystem* m_Jobs = nullptr; // shared worker pool; never null in the editor
-		const reflect::Registry* m_Registry = nullptr; // finalized; null when the caller has no registry (some tests)
+		// finalized; null when the caller has no registry (some tests)
+		const reflect::Registry* m_Registry = nullptr;
 		// persistent heap and per-thread scratch arenas; null = heap only
 		const core::MemoryContext* m_Memory = nullptr;
 	};

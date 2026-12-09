@@ -1,5 +1,6 @@
 // Source/Material/Bench/ChainMaterial.h
 // Shared by the material benchmarks: a wall-clock helper and a generated material of N nodes.
+
 #pragma once
 
 #include <chrono>
@@ -10,7 +11,8 @@ namespace material::bench
 {
 	inline double NowSeconds()
 	{
-		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+			.count();
 	}
 
 	// A chain: uv -> texture -> (Multiply colour, MixColor, ...) repeated, plus float math on a side chain, into a surface.
@@ -20,17 +22,21 @@ namespace material::bench
 		{
 			graph::NodeHandle n;
 			AddMaterialNode(g, catalog, FindNodeType(catalog, kind), &n);
+
 			return n;
 		};
+
 		auto linkSockets = [&](graph::NodeHandle a, u32 out, graph::NodeHandle b, u32 in)
 		{
-			graph::AddLink(
+			graph::AddLink
+			(
 				g,
 				graph::FindSocket(g, a, graph::Direction::OUTPUT, out),
 				graph::FindSocket(g, b, graph::Direction::INPUT, in),
 				nullptr
 			);
 		};
+
 		const graph::NodeHandle uv = add("TextureCoordinate");
 		graph::NodeHandle color = add("ImageTexture");
 		linkSockets(uv, 0, color, 0);
@@ -45,6 +51,7 @@ namespace material::bench
 			linkSockets(scalar, 0, math, 0);
 			scalar = math;
 		}
+
 		const graph::NodeHandle clamp = add("Clamp");
 		linkSockets(scalar, 0, clamp, 0);
 		const graph::NodeHandle surface = add("OpenPbrSurface");

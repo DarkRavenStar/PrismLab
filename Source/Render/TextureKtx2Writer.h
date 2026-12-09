@@ -3,6 +3,7 @@
 // writer1.c / writer2.c), so the container is serialised by this small function; the data format descriptor and the key/value
 // block still come from libktx (vk2dfd, ktxHashList_Serialize), and the file is read back by libktx's reader
 // (ktxTexture2_CreateFromMemory), which checks it. Compiled with the libktx target because it needs its private headers.
+
 #pragma once
 
 #include <vector>

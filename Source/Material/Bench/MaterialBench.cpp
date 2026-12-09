@@ -29,8 +29,10 @@ int main(int argc, char** argv)
 		if (std::strcmp(argv[i], "--repeat") != 0 || i + 1 >= argc)
 		{
 			std::printf("Usage: prismlab_material_bench [--repeat N]\n");
+
 			return 1;
 		}
+
 		const char* const value = argv[++i];
 		const char* const valueEnd = value + std::strlen(value);
 		int parsedRepeat = 0;
@@ -38,10 +40,13 @@ int main(int argc, char** argv)
 		if (error != std::errc{} || end != valueEnd || parsedRepeat <= 0)
 		{
 			std::printf("Usage: prismlab_material_bench [--repeat N]\n");
+
 			return 1;
 		}
+
 		repeat = parsedRepeat;
 	}
+
 	reflect::Registry registry = reflect::MakeRegistry();
 	RegisterNodeRecords(registry);
 	NodeCatalog catalogue;
@@ -49,8 +54,10 @@ int main(int argc, char** argv)
 	if (!BuildNodeCatalog(registry, catalogue, &errors))
 	{
 		std::printf("%s", errors.c_str());
+
 		return 1;
 	}
+
 	std::string hlsl200;
 	std::printf
 	(
@@ -63,9 +70,12 @@ int main(int argc, char** argv)
 		"instrs",
 		"hlsl KB"
 	);
+
 	for (u32 nodes : { 20u, 200u, 2000u })
 	{
-		graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
+		graph::Graph g =
+			graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
+
 		BuildChain(g, catalogue, nodes);
 		double lower = 1e9;
 		double optimizeSeconds = 1e9;
@@ -79,9 +89,15 @@ int main(int argc, char** argv)
 			double t0 = NowSeconds();
 			if (!Lower(g, catalogue, {}, {}, ir, diagnostics))
 			{
-				std::printf("lower failed: %s\n", diagnostics.empty() ? "?" : diagnostics[0].m_Message.c_str());
+				std::printf
+				(
+					"lower failed: %s\n",
+					diagnostics.empty() ? "?" : diagnostics[0].m_Message.c_str()
+				);
+
 				return 1;
 			}
+
 			double t1 = NowSeconds();
 			Optimize(ir);
 			double t2 = NowSeconds();
@@ -97,6 +113,7 @@ int main(int argc, char** argv)
 				hlsl200 = text;
 			}
 		}
+
 		std::printf
 		(
 			"%-8u %-10.3f %-10.3f %-10.3f %-10.3f %-8u %-8.1f\n",
@@ -108,53 +125,69 @@ int main(int argc, char** argv)
 			instructions,
 			static_cast<double>(bytes) / 1024.0
 		);
+
 		graph::DestroyGraph(g);
 	}
+
 	if (FindDxc().empty())
 	{
 		std::printf("DXC not found: no shader compile timing\n");
+
 		return 0;
 	}
+
 	jobs::JobSystem compileJobs({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 1 });
 	ShaderService* service = ShaderServiceCreate({}, &compileJobs);
 	// The default options compile in this process where dxcompiler loads: the label says which path was timed.
-	const char* compilePath = IsInProcess(*service) ? "in-process dxcompiler" : "process start included";
+	const char* compilePath =
+		IsInProcess(*service) ? "in-process dxcompiler" : "process start included";
 	for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 	{
 		double best = 1e9;
 		for (int r = 0; r < 3; ++r)
 		{
 			const double t0 = NowSeconds();
-			SubmitShader(
+			SubmitShader
+			(
 				*service,
 				{ .m_Key = { .m_Material = static_cast<u64>(r + 1) },
 				  .m_Hlsl = hlsl200 + "\n// run " + std::to_string(r) + "\n",
 				  .m_Target = target }
 			);
+
 			WaitIdle(*service);
-			const double seconds = NowSeconds() - t0; // taken before the result is looked at, which is not timed
+			// taken before the result is looked at, which is not timed
+			const double seconds = NowSeconds() - t0;
 			ShaderResult result;
 			QueryShader(*service, { .m_Material = static_cast<u64>(r + 1) }, target, &result);
 			if (result.m_State != ShaderState::READY)
 			{
-				std::printf(
+				std::printf
+				(
 					"dxc %s compile %d failed: %s\n",
 					target == ShaderTarget::DXIL ? "DXIL" : "SPIR-V",
 					r + 1,
 					result.m_Error.c_str()
 				);
+
 				ShaderServiceDestroy(service);
+
 				return 1;
 			}
+
 			best = std::min(best, seconds);
 		}
-		std::printf(
+
+		std::printf
+		(
 			"dxc %s, 200-node material: %.1f ms (best of 3, %s)\n",
 			target == ShaderTarget::DXIL ? "DXIL " : "SPIR-V",
 			best * 1e3,
 			compilePath
 		);
 	}
+
 	ShaderServiceDestroy(service);
+
 	return 0;
 }

@@ -7,6 +7,7 @@
 // show a JobQueue's live range as Job rows, because the Chase-Lev slots are atomic words and unreadable raw.
 // Kept apart from JobSystem.h because the lanes hold a std::mutex, a std::condition_variable and a std::deque, and every
 // module that submits a job includes JobSystem.h.
+
 #pragma once
 
 #include <atomic>
@@ -26,7 +27,8 @@ namespace jobs
 
 #if defined(_MSC_VER)
 #pragma warning(push)
-#pragma warning(disable : 4324) // "structure was padded due to alignment specifier": the padding is intentional
+#pragma warning(disable : 4324 \
+) // "structure was padded due to alignment specifier": the padding is intentional
 #endif
 
 	// The lock of a spin-locked queue (JobQueueType::SPIN_LOCKED_DEQUE, and the foreign-thread queue in CHASE_LEV_DEQUE
@@ -67,9 +69,11 @@ namespace jobs
 	struct alignas(CACHE_LINE_BYTES) JobQueue
 	{
 		QueueLock m_Lock;
+		// approximate count, read without the lock by idle workers deciding whether to sleep
 		std::atomic<u32> m_JobCount{
 			0,
-		}; // approximate count, read without the lock by idle workers deciding whether to sleep
+		};
+
 		u32 m_Head = 0; // grows on steal; slot = index & m_IndexMask
 		u32 m_Tail = 0; // grows on push
 		u32 m_IndexMask = 0;
@@ -78,7 +82,8 @@ namespace jobs
 		// Signed so that the owner's tentative m_Bottom - 1 may drop below m_Top while it races a thief for the last job.
 		alignas(CACHE_LINE_BYTES) std::atomic<i64> m_Top{ 0 };
 		alignas(CACHE_LINE_BYTES) std::atomic<i64> m_Bottom{ 0 };
-		i64 m_OwnerTop = 0; // the owner's last reading of m_Top (see ChaseLevPush); same line as m_Bottom
+		// the owner's last reading of m_Top (see ChaseLevPush); same line as m_Bottom
+		i64 m_OwnerTop = 0;
 		JobSlot* m_Slots = nullptr; // Chase-Lev layout only
 	};
 
@@ -143,18 +148,22 @@ namespace jobs
 	{
 		JobSystem* m_System = nullptr;
 		u32 m_ThreadIndex = 0;
-		SuspendedFiber m_ThreadFiber; // the thread's own context: the creator's caller, or the worker loop
-		SuspendedFiber* m_RunningFiber = nullptr; // null until the thread is a fiber (then fiber waits are possible)
+		// the thread's own context: the creator's caller, or the worker loop
+		SuspendedFiber m_ThreadFiber;
+		// null until the thread is a fiber (then fiber waits are possible)
+		SuspendedFiber* m_RunningFiber = nullptr;
 		SuspendedFiber* m_PooledFibers = nullptr; // m_FibersPerThread records, created on demand
 		u32 m_CreatedFiberCount = 0;
 		// stack of fibers ready to run the loop (a worker's own fiber can be one)
 		SuspendedFiber** m_FreeFibers = nullptr;
 		u32 m_FreeFiberCount = 0;
-		u32 m_ParkedFiberCount = 0; // parked and not yet resumed; a worker with any never sleeps (nobody would wake it)
+		// parked and not yet resumed; a worker with any never sleeps (nobody would wake it)
+		u32 m_ParkedFiberCount = 0;
 		SuspendedFiber* m_FiberToRelease = nullptr;
 		SuspendedFiber* m_FiberToPark = nullptr;
 		Counter* m_CounterToPark = nullptr;
-		SuspendedFiber* m_ReadyList = nullptr; // owner only: ready fibers taken from m_ReadyStack, resumed one by one
+		// owner only: ready fibers taken from m_ReadyStack, resumed one by one
+		SuspendedFiber* m_ReadyList = nullptr;
 		// Parked fibers whose counter is done, pushed by the job that finished the counter (any thread).
 		alignas(CACHE_LINE_BYTES) std::atomic<SuspendedFiber*> m_ReadyStack{ nullptr };
 	};
@@ -190,7 +199,10 @@ namespace jobs
 		u32 m_Capacity = 0;
 		u32 m_Head = 0; // oldest queued job; under m_Mutex
 		u32 m_WorkerLimit = 1;
-		std::atomic<u32> m_QueuedCount{ 0 }; // written under m_Mutex; idle workers read it without the lock
+		// written under m_Mutex; idle workers read it without the lock
+		std::atomic<u32> m_QueuedCount{
+			0,
+		};
 		std::atomic<u32> m_RunningCount{ 0 }; // workers inside TryRunBackgroundJob
 		std::atomic<u64> m_ExecutedCount{ 0 };
 	};
@@ -207,7 +219,10 @@ namespace jobs
 
 		std::mutex m_Mutex;
 		std::deque<Job, core::StdAllocator<Job>> m_Jobs; // FIFO; under m_Mutex
-		std::atomic<u32> m_QueuedCount{ 0 }; // written under m_Mutex; read without the lock to skip an empty list
+		// written under m_Mutex; read without the lock to skip an empty list
+		std::atomic<u32> m_QueuedCount{
+			0,
+		};
 	};
 
 	// Idle workers wait here (JobWakeType::CONDITION_VARIABLE). Shared by all workers; only touched when a worker goes to

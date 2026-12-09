@@ -9,6 +9,7 @@
 //   DrawMsdfText(text, target, clearColor, vertices, style, width, height);   // one pass: clear, then the glyph quads
 //   EndFrame(device, target, &pixels);
 //   DestroyMsdfTextRenderer(text);
+
 #pragma once
 
 #include <vector>
@@ -45,6 +46,7 @@ namespace render
 		TextureFormat targetFormat,
 		MsdfTextRenderer& renderer
 	);
+
 	void DestroyMsdfTextRenderer(MsdfTextRenderer& renderer);
 
 	// Records one render pass into the device's current frame: clears `target` to `clearColor` (straight RGBA, 0..1), then draws

@@ -5,7 +5,7 @@
 #include <cstring>
 #include <limits>
 #include <new>
-#include <ostream>  // doctest prints std::string_view operands through std::ostream
+#include <ostream> // doctest prints std::string_view operands through std::ostream
 #include <string>
 #include <vector>
 
@@ -39,8 +39,10 @@ namespace
 			std::string errors;
 			const bool isFinalized = reflect::FinalizeRegistry(newRegistry, &errors);
 			REQUIRE_MESSAGE(isFinalized, errors);
+
 			return newRegistry;
 		}();
+
 		return registry;
 	}
 
@@ -49,6 +51,7 @@ namespace
 	{
 		const reflect::TypeInfo* type = reflect::TypeOf<T>(TestRegistry());
 		REQUIRE(type != nullptr);
+
 		return *type;
 	}
 
@@ -64,7 +67,9 @@ namespace
 			{ .m_DocumentVersion = documentVersion },
 			core::HeapAllocator()
 		);
+
 		REQUIRE(status == reflect::BinaryStatus::OK);
+
 		return std::vector<u8>(output.begin(), output.end());
 	}
 
@@ -90,6 +95,7 @@ namespace
 			{ 1, 2, 3 },
 			{ 4, 5, 6 },
 		};
+
 		node.m_Channels = { reflect_test::Channel::GREEN, reflect_test::Channel::RED };
 		node.m_IsVisible = false;
 		node.m_LargeSigned = -9007199254740993LL;
@@ -97,6 +103,7 @@ namespace
 		node.m_Precise = 0.1 + 0.2;
 		node.m_SmallSigned = -128;
 		node.m_SmallUnsigned = 65535;
+
 		return node;
 	}
 
@@ -105,6 +112,7 @@ namespace
 	{
 		std::string text;
 		reflect::WriteJson(text, &object, TypeInfoOf<T>());
+
 		return text;
 	}
 
@@ -122,6 +130,7 @@ namespace
 			{ 1.5f, 11 },
 			{ 2.5f, 22 },
 		};
+
 		document.m_Single = { 3.5f, 33 };
 		document.m_ShrinkingArray = { 1, 2, 3, 4 };
 		document.m_GrowingArray = { 5, 6 };
@@ -129,6 +138,7 @@ namespace
 		document.m_ArrayToVector = { 7, 8, 9 };
 		document.m_Mode = binary::ModeBefore::AUTO;
 		document.m_Cache = 555;
+
 		return document;
 	}
 
@@ -166,6 +176,7 @@ namespace
 		std::memcpy(bytes.data() + 24, &payloadBytes, sizeof(payloadBytes));
 		bytes.insert(bytes.end(), schema.begin(), schema.end());
 		bytes.insert(bytes.end(), payload.begin(), payload.end());
+
 		return bytes;
 	}
 
@@ -179,10 +190,10 @@ namespace
 	{
 		std::vector<u8> schema;
 		schema.push_back(TYPE_STRUCT);
-		AppendVarint(schema, 0);  // root is type 0
-		AppendVarint(schema, 1);  // one type
+		AppendVarint(schema, 0); // root is type 0
+		AppendVarint(schema, 1); // one type
 		schema.push_back(TYPE_STRUCT);
-		AppendVarint(schema, 1);  // one field
+		AppendVarint(schema, 1); // one field
 		AppendU64(schema, nameHash);
 		schema.push_back(container);
 		schema.push_back(kind);
@@ -210,6 +221,7 @@ namespace
 		AppendVarint(schema, 1); // of type 1
 		schema.push_back(TYPE_STRUCT);
 		AppendVarint(schema, 0); // no fields
+
 		return schema;
 	}
 
@@ -234,6 +246,7 @@ namespace
 
 		schema.push_back(TYPE_STRUCT);
 		AppendVarint(schema, 0); // no fields
+
 		return schema;
 	}
 
@@ -253,6 +266,7 @@ namespace
 		AppendVarint(schema, memberType);
 		schema.push_back(TYPE_STRUCT);
 		AppendVarint(schema, 0); // no fields
+
 		return schema;
 	}
 
@@ -334,11 +348,15 @@ TEST_CASE("binary: the header carries the document version and the root type")
 	CHECK(header.m_FormatVersion == reflect::BINARY_FORMAT_VERSION);
 	CHECK(header.m_DocumentVersion == 1234);
 	CHECK(header.m_RootTypeId == TypeInfoOf<binary::Mixed>().m_Id);
-	CHECK(reflect::BINARY_HEADER_BYTES + header.m_SchemaBytes + header.m_PayloadBytes == bytes.size());
+	CHECK
+	(
+		reflect::BINARY_HEADER_BYTES + header.m_SchemaBytes + header.m_PayloadBytes == bytes.size()
+	);
 
 	binary::Mixed readBack;
 	const reflect::BinaryReadResult result =
 		reflect::ReadBinary(bytes, &readBack, TypeInfoOf<binary::Mixed>(), core::HeapAllocator());
+
 	CHECK(result.m_Status == reflect::BinaryStatus::OK);
 	CHECK(result.m_DocumentVersion == 1234);
 	CHECK(result.m_Offset == bytes.size());
@@ -569,7 +587,16 @@ TEST_CASE("binary: runs of packed structs round trip and fall back when a field 
 		binary::PointCloud readBack;
 		REQUIRE(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::OK);
 		REQUIRE(readBack.m_Points.size() == 100);
-		CHECK(std::memcmp(readBack.m_Points.data(), source.m_Points.data(), 100 * sizeof(binary::PackedPoint)) == 0);
+		CHECK
+		(
+			std::memcmp
+			(
+				readBack.m_Points.data(),
+				source.m_Points.data(),
+				100 * sizeof(binary::PackedPoint)
+			) == 0
+		);
+
 		CHECK(readBack.m_Weights == source.m_Weights);
 		CHECK(readBack.m_Flags == source.m_Flags);
 	}
@@ -632,7 +659,8 @@ TEST_CASE("binary: recursive types and structs with no fields")
 	{
 		binary::HoldsEmpty source;
 		binary::HoldsStringItems readBack;
-		CHECK(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::OK); // nothing to convert
+		// nothing to convert
+		CHECK(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::OK);
 
 		source.m_Items.resize(7);
 		CHECK(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::TYPE_MISMATCH);
@@ -663,7 +691,12 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 	{
 		for (size_t length = 0; length < good.size(); ++length)
 		{
-			std::vector<u8> shortened(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(length));
+			std::vector<u8> shortened
+			(
+				good.begin(),
+				good.begin() + static_cast<std::ptrdiff_t>(length)
+			);
+
 			reflect_test::scene::Scene readBack;
 			CHECK(FromBytes(shortened, readBack) != reflect::BinaryStatus::OK);
 		}
@@ -730,6 +763,7 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 		goodPayload.insert(goodPayload.end(), { 5, 0, 0, 0 });
 		const std::vector<u8> goodBytes =
 			MakeFile(MakeOneFieldSchema(nameHash, CONTAINER_VECTOR, TYPE_U32, false), goodPayload);
+
 		REQUIRE(FromBytes(goodBytes, readBack) == reflect::BinaryStatus::OK);
 		CHECK(readBack.m_Value == std::vector<i32>{ 5 });
 	}
@@ -743,17 +777,22 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 		AppendVarint(payload, ZERO_WIRE_ELEMENT_LIMIT);
 
 		binary::HoldsKilobytes readBack;
-		CHECK(
+		CHECK
+		(
 			FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), payload), readBack) ==
 			reflect::BinaryStatus::MALFORMED
 		);
+
 		CHECK(readBack.m_Items.empty());
 
 		std::vector<u8> goodPayload;
 		AppendVarint(goodPayload, 3);
-		REQUIRE(
-			FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), goodPayload), readBack) == reflect::BinaryStatus::OK
+		REQUIRE
+		(
+			FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), goodPayload), readBack) ==
+			reflect::BinaryStatus::OK
 		);
+
 		CHECK(readBack.m_Items.size() == 3);
 	}
 
@@ -787,7 +826,16 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 	SUBCASE("a struct containing itself by value")
 	{
 		binary::ListValue readBack;
-		CHECK(FromBytes(MakeFile(MakeStructMemberSchema(0), {}), readBack) == reflect::BinaryStatus::MALFORMED);
-		CHECK(FromBytes(MakeFile(MakeStructMemberSchema(1), {}), readBack) == reflect::BinaryStatus::OK);
+		CHECK
+		(
+			FromBytes(MakeFile(MakeStructMemberSchema(0), {}), readBack) ==
+			reflect::BinaryStatus::MALFORMED
+		);
+
+		CHECK
+		(
+			FromBytes(MakeFile(MakeStructMemberSchema(1), {}), readBack) ==
+			reflect::BinaryStatus::OK
+		);
 	}
 }

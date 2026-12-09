@@ -2,6 +2,7 @@
 // Renderer: the CPU-driven forward renderer (SDL GPU and Vulkan backends). Owns the GPU mirror of the tables (geometry registry, instance
 // records, materials), uploads only what changed, culls and sorts on the CPU (Cull.h), and executes the draw stream into an
 // offscreen colour texture that can be read back (material preview, screenshots, golden tests).
+
 #pragma once
 
 #include <vector>
@@ -41,15 +42,18 @@ namespace render
 	// bindless variants exist as SPIR-V only and may be missing. Replaces the contents of `blobs`; false when a forward
 	// shader cannot be read.
 	bool LoadShaderBlobs(const char* directory, bool usesSpirv, ShaderBlobs& blobs);
+
 	// <folder of the executable>/shaders
 	void DefaultShaderDirectory(char* out, u32 size);
 
-	constexpr u32 NO_GEOMETRY_VERSION = 0xffffffffu; // a renderer that has uploaded no mesh geometry yet
+	// a renderer that has uploaded no mesh geometry yet
+	constexpr u32 NO_GEOMETRY_VERSION = 0xffffffffu;
 	constexpr u32 NO_MATERIAL_VERSION = 0xffffffffu; // the same for the material table
 
 	// Replaces the fixed forward pixel shader with a compiled material (MaterialProgram.h): the pipeline, and the bytes of the
 	// material parameter block that go to fragment uniform slot 0 (the frame constants then move to slot 1).
-	constexpr u32 MATERIAL_TEXTURE_SLOT_COUNT = 4; // texture + sampler pairs per material, fragment set 2
+	// texture + sampler pairs per material, fragment set 2
+	constexpr u32 MATERIAL_TEXTURE_SLOT_COUNT = 4;
 
 	struct MaterialBinding
 	{
@@ -85,7 +89,8 @@ namespace render
 	struct Renderer
 	{
 		Device* m_Device = nullptr;
-		RenderContext m_Context; // the application's job system, set by CreateRenderer; RenderScene needs it
+		// the application's job system, set by CreateRenderer; RenderScene needs it
+		RenderContext m_Context;
 		u32 m_Width = 0;
 		u32 m_Height = 0;
 		TextureHandle m_ColorTarget;
@@ -97,7 +102,8 @@ namespace render
 		ShaderHandle m_BindlessVertexShader;
 		ShaderHandle m_BindlessFragmentShader;
 		GraphicsPipelineHandle m_BindlessPipeline;
-		bool m_UsesBufferAddresses = false; // the bindless pipeline reads the tables through buffer addresses
+		// the bindless pipeline reads the tables through buffer addresses
+		bool m_UsesBufferAddresses = false;
 		BufferHandle m_FrameData; // the frame constants as a storage buffer (bindless pipeline)
 		// Experiment switch, off by default: upload the 32-byte InstancePackedGpu instead of the 64-byte InstanceGpu and draw
 		// with ForwardPacked.VSMainPacked. Used only by the fixed-shader pipeline (m_Pipeline): the bindless pipeline and a
@@ -106,13 +112,15 @@ namespace render
 		ShaderHandle m_PackedVertexShader;
 		// m_Pipeline with the packed vertex shader (null when its blob is missing)
 		GraphicsPipelineHandle m_PackedPipeline;
-		bool m_AreInstancesPacked = false; // the record m_Instances holds now: a change of record uploads every row
+		// the record m_Instances holds now: a change of record uploads every row
+		bool m_AreInstancesPacked = false;
 		// GPU mirror of the CPU tables.
 		BufferHandle m_Vertices;
 		BufferHandle m_Indices;
 		BufferHandle m_Instances;
 		BufferHandle m_Materials;
-		BufferHandle m_InstanceRows; // per-draw-order list of instance rows (instance-rate vertex attribute)
+		// per-draw-order list of instance rows (instance-rate vertex attribute)
+		BufferHandle m_InstanceRows;
 		u32 m_VertexBytes = 0;
 		u32 m_IndexBytes = 0;
 		// of m_Instances (the rows it holds depend on the record, see m_AreInstancesPacked)
@@ -122,7 +130,8 @@ namespace render
 		// MeshTable::m_GeometryVersion the GPU buffers hold; later changes come from its log
 		u32 m_GeometryVersion = NO_GEOMETRY_VERSION;
 		u32 m_MaterialVersion = NO_MATERIAL_VERSION;
-		u64 m_MeshTableId = 0; // MeshTable::m_TableId that m_GeometryVersion counts for (0 = none yet)
+		// MeshTable::m_TableId that m_GeometryVersion counts for (0 = none yet)
+		u64 m_MeshTableId = 0;
 		u64 m_MaterialTableId = 0; // the same for MaterialTable and m_MaterialVersion
 		FrameGraph m_FrameGraph; // rebuilt every frame
 		FrameGraphPool m_FrameGraphPool; // transient texture slots, persists across frames
@@ -137,11 +146,15 @@ namespace render
 		// GPU culling only: two-phase Hi-Z occlusion (GpuCuller.h) when m_Occlusion.m_IsEnabled
 		OcclusionSettings m_Occlusion;
 		std::vector<u8> m_SecondStateReadback; // counters of the occlusion phase 2
-		bool m_AreInstancesStale = false; // an upload failed part way: the next frame uploads every instance row
-		DirtyRowsReader m_InstanceReader; // the instance-table changes this renderer's GPU copy already holds
-		bool m_IsGpuCullerStale = true; // the culler's tables are behind the instance table (CPU frames do not feed it)
+		// an upload failed part way: the next frame uploads every instance row
+		bool m_AreInstancesStale = false;
+		// the instance-table changes this renderer's GPU copy already holds
+		DirtyRowsReader m_InstanceReader;
+		// the culler's tables are behind the instance table (CPU frames do not feed it)
+		bool m_IsGpuCullerStale = true;
 		std::vector<u8> m_StateReadback;
-		MaterialBinding m_MaterialBinding; // set by the material preview; a null pipeline means the fixed shader
+		// set by the material preview; a null pipeline means the fixed shader
+		MaterialBinding m_MaterialBinding;
 		// With an environment attached (and no compiled material) the forward passes draw the backdrop and light the instances
 		// with it, through their own pipeline instead of m_Pipeline, m_PackedPipeline or m_BindlessPipeline.
 		RendererEnvironment m_Environment;
@@ -161,7 +174,8 @@ namespace render
 		core::Vec3 m_LightColor = { 3.0f, 2.9f, 2.7f };
 		core::Vec3 m_AmbientColor = { 0.18f, 0.2f, 0.24f };
 		f32 m_ClearColor[4] = { 0.07f, 0.075f, 0.09f, 1.0f };
-		core::Vec3 m_CameraRight = { 1.0f, 0.0f, 0.0f }; // camera axes in world space, for particle billboards
+		// camera axes in world space, for particle billboards
+		core::Vec3 m_CameraRight = { 1.0f, 0.0f, 0.0f };
 		core::Vec3 m_CameraUp = { 0.0f, 1.0f, 0.0f };
 		f32 m_ParticleTimeStep = 1.0f / 60.0f; // time step of the particle simulation of this frame
 	};
@@ -175,10 +189,13 @@ namespace render
 		const ShaderBlobs& blobs,
 		const RenderContext& context
 	);
+
 	// Creates the GPU culling pipelines (Cull.CS*.spv / .dxil in `shaderDir`); false when they are not available. Then
 	// renderer.m_CullMode = CullMode::GPU or AUTO selects the GPU-driven path.
 	bool EnableGpuCulling(Renderer& renderer, const char* shaderDirectory);
+
 	void DestroyRenderer(Renderer& renderer);
+
 	// Changes the size of the colour target (outside BeginFrame/EndFrame); no-op when unchanged. False when the size is zero
 	// or the new target cannot be created: the renderer then keeps the old size.
 	bool ResizeRenderer(Renderer& renderer, u32 width, u32 height);
@@ -186,17 +203,30 @@ namespace render
 	// Attaches `ibl` (replacing an earlier one): the lit pipelines from ForwardEnvironment.*.spv / .dxil in `shaderDirectory`
 	// and the environment textures. Call outside BeginFrame/EndFrame. False when the shaders or textures are not available;
 	// the renderer then has no environment.
-	bool SetRendererEnvironment(Renderer& renderer, const BakedIBL& ibl, const char* shaderDirectory);
+	bool SetRendererEnvironment
+	(
+		Renderer& renderer,
+		const BakedIBL& ibl,
+		const char* shaderDirectory
+	);
+
 	// Back to the single directional light; nothing to do without an environment.
 	void ClearRendererEnvironment(Renderer& renderer);
+
 	bool HasRendererEnvironment(const Renderer& renderer);
 
 	// Parts of RenderScene, inside its forward pass. The sky binds its own pipeline and draws; the surface call binds the
 	// fragment resources of m_Environment.m_SurfacePipeline, which the caller has bound.
 	void RecordEnvironmentSky(Renderer& renderer, const ViewParameters& view);
+
 	void BindEnvironmentSurface(Renderer& renderer, const ViewParameters& view);
+
 	// The vertex layout and state of the forward pipelines.
-	GraphicsPipelineDesc MakeForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader);
+	GraphicsPipelineDesc MakeForwardPipelineDesc
+	(
+		ShaderHandle vertexShader,
+		ShaderHandle fragmentShader
+	);
 
 	// Snapshot the native Vulkan frame-data rings; other backends report zero slots and peaks.
 	void CopyFrameDataStats(const Device& device, FrameStats& stats);

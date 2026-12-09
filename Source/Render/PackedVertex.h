@@ -4,6 +4,7 @@
 // the directions (OctahedralDecode, DecodeTangent). Host-free, tested on every compiler.
 // Precision: a decoded direction is within 0.01 degrees of the original. A half float has 11 significant bits, so the step
 // between two texture coordinates doubles with their size: 1/2048 just below 1, 1/32 between 32 and 64.
+
 #pragma once
 
 #include <vector>
@@ -34,6 +35,7 @@ namespace render
 	// The octahedral code of a direction of any length: it is projected onto the octahedron |x| + |y| + |z| = 1, whose lower half
 	// is folded out into the corners of the square [-1, 1]^2. A direction without length gets the code of +Z.
 	void EncodeOctahedral(core::Vec3 direction, i16 (&code)[2]);
+
 	// The unit direction of an octahedral code, as the vertex shader computes it.
 	core::Vec3 DecodeOctahedral(const i16 (&code)[2]);
 
@@ -49,11 +51,13 @@ namespace render
 			m_BaseVertices; // per ModelAsset::m_Primitives element: its first vertex; its indices count from there
 	};
 	// Fills caller-owned arrays; false if either allocation fails.
-	[[nodiscard]] bool PackModelVertices(
+	[[nodiscard]] bool PackModelVertices
+	(
 		const ModelAsset& model,
 		core::Array<PackedVertex>& vertices,
 		core::Array<u32>& baseVertices
 	);
+
 	// An attribute array of the wrong size counts as absent.
 	PackedModelVertices PackModelVertices(const ModelAsset& model);
 } // namespace render

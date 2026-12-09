@@ -30,7 +30,8 @@ struct BindlessPushConstants
 
 float4 LoadHeap(uint buffer, uint offset)
 {
-	return asfloat(g_Buffers[buffer].Load4(offset)); // the index comes from push constants: dynamically uniform
+	// the index comes from push constants: dynamically uniform
+	return asfloat(g_Buffers[buffer].Load4(offset));
 }
 
 uint LoadHeapUint(uint buffer, uint offset)
@@ -75,12 +76,19 @@ VertexOutput TransformVertex(
 {
 	const float4 local = float4(input.position, 1.0);
 	const float3 world = float3(dot(row0, local), dot(row1, local), dot(row2, local));
-	const float3 normal = float3(dot(row0.xyz, input.normal), dot(row1.xyz, input.normal), dot(row2.xyz, input.normal));
+	const float3 normal = float3
+	(
+		dot(row0.xyz, input.normal),
+		dot(row1.xyz, input.normal),
+		dot(row2.xyz, input.normal)
+	);
+
 	VertexOutput output;
 	output.clip = mul(viewProjection, float4(world, 1.0));
 	output.worldPosition = world;
 	output.worldNormal = normal;
 	output.material = material;
+
 	return output;
 }
 
@@ -93,12 +101,26 @@ uint MaterialOffset(uint material)
 VertexOutput VSBindlessHeap(VertexInput input)
 {
 	const uint instance = input.instanceRow * BINDLESS_INSTANCE_BYTES;
-	const float4x4 viewProjection = float4x4(
+	const float4x4 viewProjection = float4x4
+	(
 		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET),
-		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES),
-		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES),
-		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES)
+		LoadHeap
+		(
+			g_Push.frameBuffer,
+			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES
+		),
+		LoadHeap
+		(
+			g_Push.frameBuffer,
+			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES
+		),
+		LoadHeap
+		(
+			g_Push.frameBuffer,
+			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES
+		)
 	);
+
 	return TransformVertex
 	(
 		input,
@@ -113,12 +135,26 @@ VertexOutput VSBindlessHeap(VertexInput input)
 VertexOutput VSBindlessAddress(VertexInput input)
 {
 	const uint instance = input.instanceRow * BINDLESS_INSTANCE_BYTES;
-	const float4x4 viewProjection = float4x4(
+	const float4x4 viewProjection = float4x4
+	(
 		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET),
-		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES),
-		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES),
-		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES)
+		LoadAddress
+		(
+			g_Push.frame,
+			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES
+		),
+		LoadAddress
+		(
+			g_Push.frame,
+			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES
+		),
+		LoadAddress
+		(
+			g_Push.frame,
+			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES
+		)
 	);
+
 	return TransformVertex
 	(
 		input,
@@ -136,7 +172,10 @@ float4 PSBindlessHeap(VertexOutput input)
 	const uint material = MaterialOffset(input.material);
 	const float4 baseColorMetallic =
 		LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
-	const float4 roughnessPadding = LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+
+	const float4 roughnessPadding =
+		LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+
 	return ShadeForward
 	(
 		baseColorMetallic.rgb,
@@ -157,7 +196,10 @@ float4 PSBindlessAddress(VertexOutput input)
 	const uint material = MaterialOffset(input.material);
 	const float4 baseColorMetallic =
 		LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
-	const float4 roughnessPadding = LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+
+	const float4 roughnessPadding =
+		LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+
 	return ShadeForward
 	(
 		baseColorMetallic.rgb,

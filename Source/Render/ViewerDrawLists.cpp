@@ -11,12 +11,14 @@ namespace render
 		// How far outside the sphere a draw may reach, as a part of the model's radius, and still count as inside: the model's
 		// sphere and a draw's sphere come from separate float calculations, so an unmoved draw can miss by a rounding error.
 		constexpr f32 BOUNDS_RELATIVE_TOLERANCE = 1e-5f;
-		constexpr u32 SHADOW_KEY_MASKED = 1; // ViewerBatchItem::m_KeyFlags of a shadow caster drawn with the alpha test
+		// ViewerBatchItem::m_KeyFlags of a shadow caster drawn with the alpha test
+		constexpr u32 SHADOW_KEY_MASKED = 1;
 
 		bool HasSameKey(const ViewerBatchItem& a, const ViewerBatchItem& b)
 		{
-			return a.m_KeyFlags == b.m_KeyFlags && a.m_Material == b.m_Material && a.m_FirstIndex == b.m_FirstIndex &&
-				a.m_IndexCount == b.m_IndexCount && a.m_BaseVertex == b.m_BaseVertex;
+			return a.m_KeyFlags == b.m_KeyFlags && a.m_Material == b.m_Material &&
+				a.m_FirstIndex == b.m_FirstIndex && a.m_IndexCount == b.m_IndexCount &&
+				a.m_BaseVertex == b.m_BaseVertex;
 		}
 
 		// Key first, then the position in the list: a total order, so std::sort (which takes no memory) gives the same result as
@@ -27,22 +29,27 @@ namespace render
 			{
 				return a.m_KeyFlags < b.m_KeyFlags;
 			}
+
 			if (a.m_Material != b.m_Material)
 			{
 				return a.m_Material < b.m_Material;
 			}
+
 			if (a.m_FirstIndex != b.m_FirstIndex)
 			{
 				return a.m_FirstIndex < b.m_FirstIndex;
 			}
+
 			if (a.m_IndexCount != b.m_IndexCount)
 			{
 				return a.m_IndexCount < b.m_IndexCount;
 			}
+
 			if (a.m_BaseVertex != b.m_BaseVertex)
 			{
 				return a.m_BaseVertex < b.m_BaseVertex;
 			}
+
 			return a.m_Position < b.m_Position;
 		}
 
@@ -57,8 +64,10 @@ namespace render
 			{
 				return ViewerPipelineVariant::DOUBLE_SIDED;
 			}
-			return core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f ? ViewerPipelineVariant::MIRRORED
-																		 : ViewerPipelineVariant::SINGLE_SIDED;
+
+			return core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f
+				? ViewerPipelineVariant::MIRRORED
+				: ViewerPipelineVariant::SINGLE_SIDED;
 		}
 
 		// The camera passes' item of a listed draw, at `position` in its list.
@@ -74,9 +83,10 @@ namespace render
 			const ViewerDraw& draw = draws[drawIndex];
 			const ViewerMaterial& material = materials[draw.m_Material];
 			const bool hasRanges = lists.m_DrawRanges.size() == draws.size();
-			const ViewerIndexRange range =
-				hasRanges ? lists.m_DrawRanges[drawIndex]
+			const ViewerIndexRange range = hasRanges
+				? lists.m_DrawRanges[drawIndex]
 				: ViewerIndexRange{ draw.m_FirstIndex, draw.m_IndexCount };
+
 			return
 			{
 				.m_KeyFlags = static_cast<u32>(ChooseVariant(draw, material, usesGraphMaterial)),
@@ -98,8 +108,10 @@ namespace render
 			bool isShadow
 		)
 		{
-			const ViewerPipelineVariant variant =
-				isShadow ? ViewerPipelineVariant::SINGLE_SIDED : static_cast<ViewerPipelineVariant>(item.m_KeyFlags);
+			const ViewerPipelineVariant variant = isShadow
+				? ViewerPipelineVariant::SINGLE_SIDED
+				: static_cast<ViewerPipelineVariant>(item.m_KeyFlags);
+
 			return
 			{
 				.m_FirstIndex = item.m_FirstIndex,
@@ -130,6 +142,7 @@ namespace render
 					++batches.back().m_InstanceCount;
 					continue;
 				}
+
 				batches.push_back(StartBatch(items[i], draws, i, isShadow));
 			}
 		}
@@ -164,21 +177,34 @@ namespace render
 			lists.m_BatchScratch.clear();
 			for (u32 position = 0; position < order.size(); ++position)
 			{
-				const ViewerBatchItem item =
-					MakeCameraItem(lists, draws, materials, usesGraphMaterial, order[position], position);
+				const ViewerBatchItem item = MakeCameraItem
+				(
+					lists,
+					draws,
+					materials,
+					usesGraphMaterial,
+					order[position],
+					position
+				);
+
 				lists.m_BatchScratch.push_back(item);
 				if (position > 0 && HasSameKey(lists.m_BatchScratch[position - 1], item))
 				{
 					++batches.back().m_InstanceCount;
 					continue;
 				}
+
 				batches.push_back(StartBatch(item, draws, position, false));
 			}
+
 			WriteBatchInstances(lists, batches);
 		}
 	} // namespace
 
-	core::Sphere GrowViewerBoundingSphere(core::Sphere modelSphere, std::span<const ViewerDraw> draws)
+	core::Sphere GrowViewerBoundingSphere(
+		core::Sphere modelSphere,
+		std::span<const ViewerDraw> draws
+	)
 	{
 		const f32 tolerance = modelSphere.m_Radius * BOUNDS_RELATIVE_TOLERANCE;
 		core::Sphere grownSphere = modelSphere;
@@ -206,9 +232,12 @@ namespace render
 
 			// Neither holds the other, so the centres are apart (distance > 0): the smallest sphere around both.
 			const f32 newRadius = (grownSphere.m_Radius + distance + drawRadius) * 0.5f;
-			grownSphere.m_Center = grownSphere.m_Center + offset * ((newRadius - grownSphere.m_Radius) / distance);
+			grownSphere.m_Center =
+				grownSphere.m_Center + offset * ((newRadius - grownSphere.m_Radius) / distance);
+
 			grownSphere.m_Radius = newRadius;
 		}
+
 		return grownSphere;
 	}
 
@@ -239,15 +268,21 @@ namespace render
 			{
 				continue;
 			}
+
 			if (frustum != nullptr &&
-				!core::IsSphereInFrustum(*frustum, { draw.m_WorldCenter, draw.m_LocalRadius * draw.m_WorldScale }))
+				!core::IsSphereInFrustum
+				(
+					*frustum,
+					{ draw.m_WorldCenter, draw.m_LocalRadius * draw.m_WorldScale }
+				))
 			{
 				continue;
 			}
 
 			const ViewerMaterial& material = materials[draw.m_Material];
 			const bool isTransmissive = !usesGraphMaterial && material.m_IsTransmissive;
-			const bool isBlended = !usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND;
+			const bool isBlended =
+				!usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND;
 			std::vector<u32>& target = isBlended ? lists.m_BlendDraws : lists.m_OpaqueDraws;
 			(isTransmissive ? lists.m_TransmissionDraws : target).push_back(i);
 		}
@@ -274,6 +309,7 @@ namespace render
 				}
 			}
 		}
+
 		lists.m_OpaqueDraws.swap(lists.m_SortScratch);
 	}
 
@@ -311,11 +347,13 @@ namespace render
 				{
 					continue;
 				}
+
 				const AlphaMode alphaMode = materials[draw.m_Material].m_AlphaMode;
 				if (alphaMode == AlphaMode::BLEND || materials[draw.m_Material].m_IsTransmissive)
 				{
 					continue;
 				}
+
 				const bool isMasked = alphaMode == AlphaMode::MASK;
 				lists.m_BatchScratch.push_back({
 					.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
@@ -327,6 +365,7 @@ namespace render
 					.m_Draw = i,
 				});
 			}
+
 			BatchSortedItems(lists.m_BatchScratch, draws, true, lists.m_ShadowBatches);
 			WriteBatchInstances(lists, lists.m_ShadowBatches);
 		}
@@ -336,12 +375,20 @@ namespace render
 		lists.m_BatchScratch.clear();
 		for (u32 position = 0; position < lists.m_OpaqueDraws.size(); ++position)
 		{
-			lists.m_BatchScratch.push_back(
-				MakeCameraItem(lists, draws, materials, usesGraphMaterial, lists.m_OpaqueDraws[position], position)
-			);
+			lists.m_BatchScratch.push_back(MakeCameraItem
+			(
+				lists,
+				draws,
+				materials,
+				usesGraphMaterial,
+				lists.m_OpaqueDraws[position],
+				position
+			));
 		}
+
 		BatchSortedItems(lists.m_BatchScratch, draws, false, lists.m_OpaqueBatches);
-		std::sort(
+		std::sort
+		(
 			lists.m_OpaqueBatches.begin(),
 			lists.m_OpaqueBatches.end(),
 			[](const ViewerDrawBatch& a, const ViewerDrawBatch& b)
@@ -349,6 +396,7 @@ namespace render
 				return a.m_Order < b.m_Order; // distinct: every position belongs to one batch
 			}
 		);
+
 		WriteBatchInstances(lists, lists.m_OpaqueBatches);
 
 		// Transmissive, then blended: back to front as listed; a draw joins the batch before it only when it has the same key.
@@ -361,6 +409,15 @@ namespace render
 			lists.m_TransmissionDraws,
 			lists.m_TransmissionBatches
 		);
-		BatchBackToFront(lists, draws, materials, usesGraphMaterial, lists.m_BlendDraws, lists.m_BlendBatches);
+
+		BatchBackToFront
+		(
+			lists,
+			draws,
+			materials,
+			usesGraphMaterial,
+			lists.m_BlendDraws,
+			lists.m_BlendBatches
+		);
 	}
 } // namespace render

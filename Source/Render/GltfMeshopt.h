@@ -7,6 +7,7 @@
 //   - Jobs: one task per compressed view on the caller's job system, inline without one; the result is the same.
 //   - The file is untrusted: ranges, sizes and sparse indices read from decoded bytes are checked, and the decoded total is
 //     limited, because a small file can declare any size.
+
 #pragma once
 
 #include "Core/Allocator.h"
@@ -36,7 +37,8 @@ namespace render
 	const char* MeshoptDecodeStatusText(MeshoptDecodeStatus status);
 
 	// `gltf` must have its buffers loaded and have passed cgltf_validate (it checks each view's mode, filter and stride).
-	[[nodiscard]] MeshoptDecodeStatus DecodeMeshoptViews(
+	[[nodiscard]] MeshoptDecodeStatus DecodeMeshoptViews
+	(
 		cgltf_data& gltf,
 		core::Allocator allocator,
 		jobs::JobSystem* jobSystem

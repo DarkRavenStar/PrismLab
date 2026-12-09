@@ -14,6 +14,7 @@
 //   scene::EndHistoryGroup(scene, history);
 //   scene::UndoEdit(scene, history);   scene::RedoEdit(scene, history);
 //   // the tree itself (step rows, changes, payload bytes) is history.m_Undo: undo::JumpToStep, HistoryPanel, the debugger view.
+
 #pragma once
 
 #include "Scene.h"
@@ -43,7 +44,10 @@ namespace scene
 
 	// A group makes the edits between Begin and End one step (nesting is allowed; the outermost pair counts).
 	void BeginHistoryGroup(SceneHistory& history);
-	void EndHistoryGroup(SceneTables& scene, SceneHistory& history); // prunes the oldest steps past the limit
+
+	// prunes the oldest steps past the limit
+	void EndHistoryGroup(SceneTables& scene, SceneHistory& history);
+
 	// Forgets every step; the scene is the new root. Call it after the scene was cleared, loaded or had nodes created or destroyed.
 	void ClearHistory(SceneTables& scene, SceneHistory& history);
 
@@ -58,7 +62,15 @@ namespace scene
 		const std::string& name,
 		bool isContinuation = false
 	);
-	SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle node, NodeHandle parent);
+
+	SceneResult EditReparent
+	(
+		SceneTables& scene,
+		SceneHistory& history,
+		NodeHandle node,
+		NodeHandle parent
+	);
+
 	bool EditSetLocal
 	(
 		SceneTables& scene,
@@ -67,13 +79,18 @@ namespace scene
 		const LocalTransformComponent& local,
 		bool isContinuation = false
 	);
+
 	bool EditSetVisible(SceneTables& scene, SceneHistory& history, NodeHandle node, bool isVisible);
 
 	bool CanUndo(const SceneHistory& history);
+
 	bool CanRedo(const SceneHistory& history);
+
 	// Undo / redo one step (a whole group at once). False when there is nothing to do; an edit whose node died is skipped.
 	bool UndoEdit(SceneTables& scene, SceneHistory& history);
+
 	bool RedoEdit(SceneTables& scene, SceneHistory& history);
+
 	// Moves to any step of the tree (the History panel's click, :undo N). False when the step does not exist or a step is open.
 	bool JumpToHistoryStep(SceneTables& scene, SceneHistory& history, u32 step);
 } // namespace scene

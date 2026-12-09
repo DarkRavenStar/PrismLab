@@ -82,12 +82,14 @@ namespace material
 			MaterialDescription& m_Description;
 			Report& m_Report;
 			Document m_File; // the .mtlx file as the plain element table (MaterialXDocument.h)
-			std::vector<u8> m_IsInputRead; // by element: an <input> some import step looked up; the rest is reported
+			std::vector<u8>
+				m_IsInputRead; // by element: an <input> some import step looked up; the rest is reported
 			std::vector<Node> m_Nodes;
 			std::unordered_map<std::string, u32> m_NodeByKey; // prefix + name -> index in m_Nodes
 			std::vector<u8> m_HasPosition; // by description node
 			std::unordered_map<std::string, u32> m_TextureSlots; // foreign file names -> slot
-			u8 m_IsSlotTaken[TEXTURE_SLOT_LIMIT] = {}; // by slot: named by a file or given to a foreign file name
+			// by slot: named by a file or given to a foreign file name
+			u8 m_IsSlotTaken[TEXTURE_SLOT_LIMIT] = {};
 			u32 m_MultiplyColorKind = INVALID_TYPE;
 			u32 m_SeparateKind = INVALID_TYPE;
 		};
@@ -117,9 +119,11 @@ namespace material
 				if (candidate.m_Category == "input" && candidate.m_Name == name)
 				{
 					importer.m_IsInputRead[child] = 1;
+
 					return child;
 				}
 			}
+
 			return NONE;
 		}
 
@@ -129,29 +133,35 @@ namespace material
 			{
 				return 1;
 			}
+
 			if (type == "vector2")
 			{
 				return 2;
 			}
+
 			if (type == "vector3" || type == "color3")
 			{
 				return 3;
 			}
+
 			return 0;
 		}
 
 		bool IsNodeElement(const Element& element)
 		{
 			static const char* const NON_NODES[] =
-			{ "nodedef",     "nodegraph",    "output",         "implementation",
-													 "typedef",     "look",         "materialassign", "variantassign",
-													 "variantset",  "collection",   "geominfo",       "unitdef",
-													 "unittypedef", "attributedef", "targetdef",      "visibility",
-													 "property",    "propertyset",  "input",          "token" };
+			{
+				"nodedef",    "nodegraph",      "output",        "implementation", "typedef",
+				"look",       "materialassign", "variantassign", "variantset",     "collection",
+				"geominfo",   "unitdef",        "unittypedef",   "attributedef",   "targetdef",
+				"visibility", "property",       "propertyset",   "input",          "token",
+			};
+
 			if (!FindAttribute(element, "type"))
 			{
 				return false;
 			}
+
 			for (const char* name : NON_NODES)
 			{
 				if (element.m_Category == name)
@@ -159,6 +169,7 @@ namespace material
 					return false;
 				}
 			}
+
 			return true;
 		}
 
@@ -172,29 +183,35 @@ namespace material
 			if (category == "convert")
 			{
 				node.m_Role = Role::CONVERT;
+
 				return;
 			}
+
 			if (isHelperName && node.m_Name.find("attr_") != std::string::npos &&
-				(category == "texcoord" || category == "normal" || category == "viewdirection" || category == "position"
-				))
+				(category == "texcoord" || category == "normal" || category == "viewdirection" ||
+				 category == "position"))
 			{
 				node.m_Role = Role::ATTRIBUTE_HELPER;
+
 				return;
 			}
+
 			if (category == "multiply" && type == "vector2")
 			{
 				const u32 second = FindInputElement(importer, node.m_Element, "in2");
 				if (second != NONE && AttributeOr(ElementOf(importer, second), "type") == "float")
 				{
 					node.m_Role = Role::UV_SCALE;
+
 					return;
 				}
 			}
+
 			const u32 surfaceKind = FindKindByForm(importer.m_Catalogue, Form::SURFACE);
 			const u32 outputKind = FindKindByForm(importer.m_Catalogue, Form::OUTPUT);
 			// The catalogue's own surface and output categories, plus the other shaders that map onto the surface kind.
-			const bool isOwnSurface =
-				surfaceKind != INVALID_TYPE && category == importer.m_Catalogue.m_MaterialXCategory[surfaceKind];
+			const bool isOwnSurface = surfaceKind != INVALID_TYPE &&
+				category == importer.m_Catalogue.m_MaterialXCategory[surfaceKind];
 			if (surfaceKind != INVALID_TYPE &&
 				(isOwnSurface || category == "standard_surface" || category == "gltf_pbr"))
 			{
@@ -203,29 +220,37 @@ namespace material
 					: category == "standard_surface" ? SurfaceVariant::STANDARD
 													 : SurfaceVariant::GLTF;
 				node.m_Type = surfaceKind;
+
 				return;
 			}
-			if (outputKind != INVALID_TYPE && category == importer.m_Catalogue.m_MaterialXCategory[outputKind])
+
+			if (outputKind != INVALID_TYPE &&
+				category == importer.m_Catalogue.m_MaterialXCategory[outputKind])
 			{
 				node.m_Role = Role::MATERIAL;
 				node.m_Type = outputKind;
+
 				return;
 			}
+
 			for (u32 kind = 0; kind < importer.m_Catalogue.Count(); ++kind)
 			{
 				const KindMapping mapping = MappingFor(importer.m_Catalogue, kind);
-				if (mapping.m_Form == Form::NONE || mapping.m_Form == Form::SURFACE || mapping.m_Form == Form::OUTPUT ||
-					category != mapping.m_Category)
+				if (mapping.m_Form == Form::NONE || mapping.m_Form == Form::SURFACE ||
+					mapping.m_Form == Form::OUTPUT || category != mapping.m_Category)
 				{
 					continue;
 				}
+
 				if (type == mapping.m_Type)
 				{
 					node.m_Role = Role::MAPPED;
 					node.m_Type = kind;
+
 					return;
 				}
 			}
+
 			node.m_Role = Role::UNSUPPORTED;
 		}
 
@@ -246,9 +271,12 @@ namespace material
 				node.m_Category = source.m_Category;
 				node.m_Prefix = prefix;
 				Classify(importer, node);
-				importer.m_NodeByKey[prefix + node.m_Name] = static_cast<u32>(importer.m_Nodes.size());
+				importer.m_NodeByKey[prefix + node.m_Name] =
+					static_cast<u32>(importer.m_Nodes.size());
+
 				importer.m_Nodes.push_back(std::move(node));
 			};
+
 			for (const u32 child : root.m_Children)
 			{
 				const Element& element = ElementOf(importer, child);
@@ -263,7 +291,8 @@ namespace material
 						}
 					}
 				}
-				else if (IsNodeElement(element)) // (xi:include never reaches the table: ReadDocument reports it)
+				else if (IsNodeElement(element
+						 )) // (xi:include never reaches the table: ReadDocument reports it)
 				{
 					addNode(child, "");
 				}
@@ -274,15 +303,22 @@ namespace material
 
 		// The node a connection of input element `inputElement` (a child of `consumer`'s element) points to, or NONE.
 		// `outputName` receives the "output" attribute (separate3). Handles `nodename` and `nodegraph` + `output`.
-		u32 ResolveConnection(const Importer& importer, const Node& consumer, u32 inputElement, std::string& outputName)
+		u32 ResolveConnection(
+			const Importer& importer,
+			const Node& consumer,
+			u32 inputElement,
+			std::string& outputName
+		)
 		{
 			const Element& input = ElementOf(importer, inputElement);
 			outputName = std::string(AttributeOr(input, "output"));
 			if (const std::string* nodeName = FindAttribute(input, "nodename"))
 			{
 				const auto found = importer.m_NodeByKey.find(consumer.m_Prefix + *nodeName);
+
 				return found == importer.m_NodeByKey.end() ? NONE : found->second;
 			}
+
 			if (const std::string* graphName = FindAttribute(input, "nodegraph"))
 			{
 				const Element& root = ElementOf(importer, importer.m_File.m_Root);
@@ -293,19 +329,25 @@ namespace material
 					{
 						continue;
 					}
+
 					for (const u32 outputChild : graphElement.m_Children)
 					{
 						const Element& output = ElementOf(importer, outputChild);
-						if (output.m_Category == "output" && (outputName.empty() || output.m_Name == outputName))
+						if (output.m_Category == "output" &&
+							(outputName.empty() || output.m_Name == outputName))
 						{
 							const std::string_view target = AttributeOr(output, "nodename");
-							const auto found = importer.m_NodeByKey.find(*graphName + "/" + std::string(target));
+							const auto found =
+								importer.m_NodeByKey.find(*graphName + "/" + std::string(target));
+
 							outputName = std::string(AttributeOr(output, "output"));
+
 							return found == importer.m_NodeByKey.end() ? NONE : found->second;
 						}
 					}
 				}
 			}
+
 			return NONE;
 		}
 
@@ -317,37 +359,51 @@ namespace material
 			{
 				return 0;
 			}
-			for (u32 index = 0; index < mapping.m_Catalogue->m_OutputCount[mapping.m_NodeType]; ++index)
+
+			for (u32 index = 0; index < mapping.m_Catalogue->m_OutputCount[mapping.m_NodeType];
+				 ++index)
 			{
 				if (name == mapping.OutputName(index))
 				{
 					return index;
 				}
 			}
+
 			return NONE;
 		}
 
-		Source ReadValue(Importer& importer, const Node& consumer, std::string_view inputName, const Element& input)
+		Source ReadValue(
+			Importer& importer,
+			const Node& consumer,
+			std::string_view inputName,
+			const Element& input
+		)
 		{
 			Source source;
 			const std::string_view type = AttributeOr(input, "type");
 			const u32 count = ComponentsOfTypeName(type);
 			Vec4 value;
 			const std::string_view valueText = AttributeOr(input, "value");
-			const bool isRead =
-				type == "boolean" ? ParseBoolean(valueText, value.x) : ParseValue(valueText, count, value);
+			const bool isRead = type == "boolean" ? ParseBoolean(valueText, value.x)
+												  : ParseValue(valueText, count, value);
+
 			if (count == 0 || !isRead)
 			{
-				Warn(
+				Warn
+				(
 					importer,
-					Label(importer, consumer) + ": input '" + std::string(inputName) + "' has a value of type '" +
-						std::string(type) + "' that cannot be read (" + std::string(AttributeOr(input, "value")) + ")"
+					Label(importer, consumer) + ": input '" + std::string(inputName) +
+						"' has a value of type '" + std::string(type) + "' that cannot be read (" +
+						std::string(AttributeOr(input, "value")) + ")"
 				);
+
 				return source;
 			}
+
 			source.m_Type = Source::Kind::VALUE;
 			source.m_Value = value;
 			source.m_Count = count;
+
 			return source;
 		}
 
@@ -376,11 +432,14 @@ namespace material
 			{
 			case Role::MATERIAL:
 				// A surfacematerial has no output socket in PrismLab's graph, so nothing can be linked from it.
-				Warn(
+				Warn
+				(
 					importer,
-					Label(importer, consumer) + ": input '" + std::string(inputName) + "' is connected to " +
-						Label(importer, target) + ", which has no output (left at its default)"
+					Label(importer, consumer) + ": input '" + std::string(inputName) +
+						"' is connected to " + Label(importer, target) +
+						", which has no output (left at its default)"
 				);
+
 				return source;
 			case Role::MAPPED:
 			case Role::SURFACE:
@@ -391,23 +450,29 @@ namespace material
 					: 0;
 				if (source.m_Output == NONE)
 				{
-					Warn(
+					Warn
+					(
 						importer,
-						Label(importer, consumer) + ": input '" + std::string(inputName) + "' reads output '" +
-							outputName + "' of " + Label(importer, target) +
+						Label(importer, consumer) + ": input '" + std::string(inputName) +
+							"' reads output '" + outputName + "' of " + Label(importer, target) +
 							", which has no such output (left at its default)"
 					);
+
 					return Source{};
 				}
+
 				if (target.m_Description == NONE)
 				{
 					source = Source{};
-					Warn(
+					Warn
+					(
 						importer,
-						Label(importer, consumer) + ": input '" + std::string(inputName) + "' is connected to " +
-							Label(importer, target) + ", which is not part of the imported material"
+						Label(importer, consumer) + ": input '" + std::string(inputName) +
+							"' is connected to " + Label(importer, target) +
+							", which is not part of the imported material"
 					);
 				}
+
 				return source;
 			case Role::CONVERT:
 			{
@@ -416,24 +481,31 @@ namespace material
 				{
 					return source;
 				}
+
 				return ReadInputFromElement(importer, target, inner, "in", depth + 1);
 			}
 			case Role::ATTRIBUTE_HELPER:
-				return source; // the unlinked default of the consumer's input already is this attribute
+				// the unlinked default of the consumer's input already is this attribute
+				return source;
 			case Role::FLIP_SOURCE: // only the multiplies by -1 read it, and they do not come here
 			case Role::UV_SCALE:
 			case Role::UNSUPPORTED:
 			default:
 				if (!target.m_IsReported || target.m_Role == Role::UV_SCALE)
 				{
-					Warn(
+					Warn
+					(
 						importer,
 						"unsupported node " + Label(importer, target) + " (type " +
-							std::string(AttributeOr(ElementOf(importer, target.m_Element), "type")) + "): " +
-							Label(importer, consumer) + " input '" + std::string(inputName) + "' is left at its default"
+							std::string(AttributeOr(ElementOf(importer, target.m_Element), "type")
+							) +
+							"): " + Label(importer, consumer) + " input '" +
+							std::string(inputName) + "' is left at its default"
 					);
+
 					target.m_IsReported = true;
 				}
+
 				return source;
 			}
 		}
@@ -449,41 +521,54 @@ namespace material
 			const Element& input = ElementOf(importer, inputElement);
 			if (FindAttribute(input, "interfacename"))
 			{
-				Warn(
+				Warn
+				(
 					importer,
-					Label(importer, consumer) + ": input '" + std::string(inputName) + "' uses interfacename '" +
+					Label(importer, consumer) + ": input '" + std::string(inputName) +
+						"' uses interfacename '" +
 						std::string(AttributeOr(input, "interfacename")) +
 						"', which is not supported (left at its default)"
 				);
+
 				return Source{};
 			}
+
 			if (FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph"))
 			{
 				std::string outputName;
-				const u32 sourceIndex = ResolveConnection(importer, consumer, inputElement, outputName);
+				const u32 sourceIndex =
+					ResolveConnection(importer, consumer, inputElement, outputName);
+
 				if (sourceIndex == NONE)
 				{
-					Warn(
+					Warn
+					(
 						importer,
 						Label(importer, consumer) + ": input '" + std::string(inputName) +
 							"' refers to a node that does not exist (left at its default)"
 					);
+
 					return Source{};
 				}
+
 				return SourceOfNode(importer, consumer, inputName, sourceIndex, outputName, depth);
 			}
+
 			if (FindAttribute(input, "value"))
 			{
 				return ReadValue(importer, consumer, inputName, input);
 			}
+
 			return Source{};
 		}
 
 		Source ReadInput(Importer& importer, const Node& consumer, std::string_view inputName)
 		{
 			const u32 inputElement = FindInputElement(importer, consumer.m_Element, inputName);
-			return inputElement == NONE ? Source{}
-										: ReadInputFromElement(importer, consumer, inputElement, inputName, 0);
+
+			return inputElement == NONE
+				? Source{}
+				: ReadInputFromElement(importer, consumer, inputElement, inputName, 0);
 		}
 
 		Source ValueSource(f32 x, f32 y = 0.0f, f32 z = 0.0f, u32 count = 1)
@@ -492,6 +577,7 @@ namespace material
 			source.m_Type = Source::Kind::VALUE;
 			source.m_Value = { x, y, z, 0.0f };
 			source.m_Count = count;
+
 			return source;
 		}
 
@@ -502,36 +588,55 @@ namespace material
 			if (source.m_Count == wanted)
 			{
 				out = source.m_Value;
+
 				return true;
 			}
+
 			if (source.m_Count == 1 && wanted > 1)
 			{
 				out = { source.m_Value.x, source.m_Value.x, source.m_Value.x, source.m_Value.x };
+
 				return true;
 			}
+
 			return false;
 		}
 
 		SocketType OutputTypeOf(const Importer& importer, u32 descriptionNode, u32 output)
 		{
 			const u32 kind = importer.m_Description.m_Nodes[descriptionNode].m_Type;
-			return importer.m_Catalogue.m_Sockets.m_Type[importer.m_Catalogue.m_OutputBegin[kind] + output];
+
+			return importer.m_Catalogue.m_Sockets
+				.m_Type[importer.m_Catalogue.m_OutputBegin[kind] + output];
 		}
 
 		u32 AddDescriptionNode(Importer& importer, u32 kind, Vec2 position, bool hasPosition)
 		{
 			importer.m_Description.m_Nodes.push_back({ kind, position });
 			importer.m_HasPosition.push_back(hasPosition ? 1 : 0);
+
 			return static_cast<u32>(importer.m_Description.m_Nodes.size() - 1);
 		}
 
-		void AddLinkDescription(Importer& importer, u32 fromNode, u32 fromOutput, u32 toNode, u32 toInput)
+		void AddLinkDescription(
+			Importer& importer,
+			u32 fromNode,
+			u32 fromOutput,
+			u32 toNode,
+			u32 toInput
+		)
 		{
 			importer.m_Description.m_Links.push_back({ fromNode, fromOutput, toNode, toInput });
 		}
 
 		// Connects or sets input `input` of description node `toNode` from `source`. `consumerLabel` names the place in messages.
-		void Apply(Importer& importer, u32 toNode, u32 input, const Source& source, const std::string& consumerLabel)
+		void Apply(
+			Importer& importer,
+			u32 toNode,
+			u32 input,
+			const Source& source,
+			const std::string& consumerLabel
+		)
 		{
 			const NodeCatalog& catalogue = importer.m_Catalogue;
 			const u32 kind = importer.m_Description.m_Nodes[toNode].m_Type;
@@ -542,38 +647,49 @@ namespace material
 				Vec4 value;
 				if (!FitValue(source, type, value))
 				{
-					Warn(
+					Warn
+					(
 						importer,
 						consumerLabel + ": a value with " + std::to_string(source.m_Count) +
-							" components does not fit input '" + catalogue.m_Sockets.m_Name[socket] +
-							"' (left at its default)"
+							" components does not fit input '" +
+							catalogue.m_Sockets.m_Name[socket] + "' (left at its default)"
 					);
+
 					return;
 				}
+
 				importer.m_Description.m_Values.push_back({ toNode, input, value });
+
 				return;
 			}
+
 			if (source.m_Type != Source::Kind::LINK)
 			{
 				return;
 			}
+
 			const SocketType from = OutputTypeOf(importer, source.m_Node, source.m_Output);
 			const bool isBroadcast = from == SocketType::FLOAT &&
 				(type == SocketType::VEC2 || type == SocketType::VEC3 || type == SocketType::COLOR);
+
 			const bool isVectorColor = (from == SocketType::COLOR && type == SocketType::VEC3) ||
 				(from == SocketType::VEC3 && type == SocketType::COLOR);
+
 			if (from == type || isBroadcast || isVectorColor)
 			{
 				AddLinkDescription(importer, source.m_Node, source.m_Output, toNode, input);
 			}
-			else if ((from == SocketType::COLOR || from == SocketType::VEC3) && type == SocketType::FLOAT &&
-					 importer.m_SeparateKind != INVALID_TYPE)
+			else if ((from == SocketType::COLOR || from == SocketType::VEC3) &&
+					 type == SocketType::FLOAT && importer.m_SeparateKind != INVALID_TYPE)
 			{
 				// PrismLab has no implicit colour -> float conversion: take the first channel through SeparateXyz.
-				const u32 separate = AddDescriptionNode(importer, importer.m_SeparateKind, {}, false);
+				const u32 separate =
+					AddDescriptionNode(importer, importer.m_SeparateKind, {}, false);
+
 				AddLinkDescription(importer, source.m_Node, source.m_Output, separate, 0);
 				AddLinkDescription(importer, separate, 0, toNode, input);
-				Warn(
+				Warn
+				(
 					importer,
 					consumerLabel + ": input '" + catalogue.m_Sockets.m_Name[socket] +
 						"' is a float but is fed by a colour or vector: its first channel is used"
@@ -581,10 +697,12 @@ namespace material
 			}
 			else
 			{
-				Warn(
+				Warn
+				(
 					importer,
 					consumerLabel + ": a " + TypeName(from) + " cannot feed input '" +
-						catalogue.m_Sockets.m_Name[socket] + "' (" + TypeName(type) + "), left at its default"
+						catalogue.m_Sockets.m_Name[socket] + "' (" + TypeName(type) +
+						"), left at its default"
 				);
 			}
 		}
@@ -606,6 +724,7 @@ namespace material
 					missing += (missing.empty() ? "" : ", ") + std::string(name);
 					continue;
 				}
+
 				Apply
 				(
 					importer,
@@ -615,11 +734,14 @@ namespace material
 					Label(importer, node)
 				);
 			}
+
 			if (!missing.empty())
 			{
-				importer.m_Report.Add(
+				importer.m_Report.Add
+				(
 					Severity::INFO,
-					Label(importer, node) + ": no value for " + missing + " in the file, PrismLab's default is used"
+					Label(importer, node) + ": no value for " + missing +
+						" in the file, PrismLab's default is used"
 				);
 			}
 		}
@@ -627,7 +749,8 @@ namespace material
 		// True when `value` is the grey `grey` in all three components.
 		bool IsGrey(const Vec4& value, f32 grey)
 		{
-			return std::fabs(value.x - grey) < VALUE_TOLERANCE && std::fabs(value.y - grey) < VALUE_TOLERANCE &&
+			return std::fabs(value.x - grey) < VALUE_TOLERANCE &&
+				std::fabs(value.y - grey) < VALUE_TOLERANCE &&
 				std::fabs(value.z - grey) < VALUE_TOLERANCE;
 		}
 
@@ -639,29 +762,42 @@ namespace material
 			{
 				return false;
 			}
+
 			const Element& element = ElementOf(importer, input);
+
 			return FindAttribute(element, "value") || FindAttribute(element, "nodename") ||
 				FindAttribute(element, "nodegraph") || FindAttribute(element, "interfacename");
 		}
 
 		// A checkerboard without a texcoord reads UV set 0 in MaterialX (defaultgeomprop UV0). PrismLab's CheckerTexture has
 		// the constant (0, 0) as its default, so a TextureCoordinate node is added and linked.
-		void LinkDefaultTexcoord(Importer& importer, u32 toNode, u32 input, const std::string& label)
+		void LinkDefaultTexcoord(
+			Importer& importer,
+			u32 toNode,
+			u32 input,
+			const std::string& label
+		)
 		{
 			const u32 texcoordType = FindKindByForm(importer.m_Catalogue, Form::TEXCOORD);
 			if (texcoordType == INVALID_TYPE)
 			{
-				Warn(
+				Warn
+				(
 					importer,
-					label + ": no texcoord, and the catalogue has no texture coordinate node to read UV set 0"
+					label +
+						": no texcoord, and the catalogue has no texture coordinate node to read UV set 0"
 				);
+
 				return;
 			}
+
 			const u32 texcoord = AddDescriptionNode(importer, texcoordType, {}, false);
 			AddLinkDescription(importer, texcoord, 0, toNode, input);
-			importer.m_Report.Add(
+			importer.m_Report.Add
+			(
 				Severity::INFO,
-				label + ": no texcoord in the file, a TextureCoordinate node was added (MaterialX reads UV set 0)"
+				label +
+					": no texcoord in the file, a TextureCoordinate node was added (MaterialX reads UV set 0)"
 			);
 		}
 
@@ -671,7 +807,14 @@ namespace material
 			const std::string label = Label(importer, node);
 			if (IsInputSet(importer, node, mapping.InputName(0)))
 			{
-				Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
+				Apply
+				(
+					importer,
+					node.m_Description,
+					0,
+					ReadInput(importer, node, mapping.InputName(0)),
+					label
+				);
 			}
 			else
 			{
@@ -683,31 +826,39 @@ namespace material
 			{
 				if (std::fabs(tiling.m_Value.x - tiling.m_Value.y) > VALUE_TOLERANCE)
 				{
-					Warn(
+					Warn
+					(
 						importer,
-						label + ": uvtiling has different u and v tiling, PrismLab's checker has one scale (u used)"
+						label +
+							": uvtiling has different u and v tiling, PrismLab's checker has one scale (u used)"
 					);
 				}
+
 				Apply(importer, node.m_Description, 1, ValueSource(tiling.m_Value.x), label);
 			}
 			else
 			{
 				Apply(importer, node.m_Description, 1, tiling, label);
 			}
+
 			// Absent colours are MaterialX's own defaults (white and black), which are not PrismLab's either.
 			const Source first = ReadInput(importer, node, "color1");
 			const Source second = ReadInput(importer, node, "color2");
-			const bool isFixedColors = first.m_Type == Source::Kind::VALUE && second.m_Type == Source::Kind::VALUE &&
-				IsGrey(first.m_Value, CHECKER_LIGHT) && IsGrey(second.m_Value, CHECKER_DARK);
+			const bool isFixedColors = first.m_Type == Source::Kind::VALUE &&
+				second.m_Type == Source::Kind::VALUE && IsGrey(first.m_Value, CHECKER_LIGHT) &&
+				IsGrey(second.m_Value, CHECKER_DARK);
+
 			if (!isFixedColors)
 			{
-				Warn(
+				Warn
+				(
 					importer,
 					label +
 						": color1 and color2 (1 and 0 when absent) are not PrismLab's fixed 0.8 / 0.2 grey: "
 						"the checker colours are ignored"
 				);
 			}
+
 			const Source offset = ReadInput(importer, node, "uvoffset");
 			if (offset.m_Type != Source::Kind::NONE &&
 				!(offset.m_Type == Source::Kind::VALUE &&
@@ -722,18 +873,20 @@ namespace material
 		bool ParseNamedSlot(std::string_view file, u32& slot)
 		{
 			const std::string_view prefix = TEXTURE_FILE_PREFIX;
-			if (file.substr(0, prefix.size()) != prefix || file.size() <= prefix.size() || file[prefix.size()] < '0' ||
-				file[prefix.size()] > '9')
+			if (file.substr(0, prefix.size()) != prefix || file.size() <= prefix.size() ||
+				file[prefix.size()] < '0' || file[prefix.size()] > '9')
 			{
 				return false;
 			}
+
 			slot = 0;
-			for (size_t at = prefix.size();
-				 at < file.size() && file[at] >= '0' && file[at] <= '9' && slot < TEXTURE_SLOT_LIMIT;
+			for (size_t at = prefix.size(); at < file.size() && file[at] >= '0' &&
+				 file[at] <= '9' && slot < TEXTURE_SLOT_LIMIT;
 				 ++at)
 			{
 				slot = slot * 10 + static_cast<u32>(file[at] - '0');
 			}
+
 			return true;
 		}
 
@@ -741,7 +894,9 @@ namespace material
 		std::string_view FileOfImage(Importer& importer, const Node& node)
 		{
 			const u32 element = FindInputElement(importer, node.m_Element, "file");
-			return element == NONE ? std::string_view() : AttributeOr(ElementOf(importer, element), "value");
+
+			return element == NONE ? std::string_view()
+								   : AttributeOr(ElementOf(importer, element), "value");
 		}
 
 		// Marks the slots that "prismlab-slot-<n>" files of the imported images name, before any foreign file name gets a
@@ -755,6 +910,7 @@ namespace material
 				{
 					continue;
 				}
+
 				u32 slot = 0;
 				if (ParseNamedSlot(FileOfImage(importer, node), slot))
 				{
@@ -771,51 +927,65 @@ namespace material
 				// A slot past the last one is said, not clamped quietly.
 				if (namedSlot >= TEXTURE_SLOT_LIMIT)
 				{
-					Warn(
+					Warn
+					(
 						importer,
 						Label(importer, node) + ": file '" + std::string(file) +
-							"' names a texture slot past the last one (" + std::to_string(TEXTURE_SLOT_LIMIT - 1) +
-							"): slot " + std::to_string(TEXTURE_SLOT_LIMIT - 1) + " is used"
+							"' names a texture slot past the last one (" +
+							std::to_string(TEXTURE_SLOT_LIMIT - 1) + "): slot " +
+							std::to_string(TEXTURE_SLOT_LIMIT - 1) + " is used"
 					);
 				}
+
 				return std::min(namedSlot, TEXTURE_SLOT_LIMIT - 1);
 			}
+
 			if (file.empty())
 			{
 				// No image to bind: the node needs a slot, but must not take one away from a file that has a name.
 				Warn(importer, Label(importer, node) + ": no file name, it reads texture slot 0");
+
 				return 0;
 			}
+
 			const std::string key(file);
 			const auto found = importer.m_TextureSlots.find(key);
 			if (found != importer.m_TextureSlots.end())
 			{
 				return found->second;
 			}
+
 			u32 slot = 0;
 			while (slot < TEXTURE_SLOT_LIMIT && importer.m_IsSlotTaken[slot])
 			{
 				++slot;
 			}
+
 			if (slot == TEXTURE_SLOT_LIMIT)
 			{
 				slot = TEXTURE_SLOT_LIMIT - 1;
-				Warn(
+				Warn
+				(
 					importer,
-					Label(importer, node) + ": file '" + key + "' finds no free texture slot (PrismLab has " +
-						std::to_string(TEXTURE_SLOT_LIMIT) + "): it shares slot " + std::to_string(slot)
+					Label(importer, node) + ": file '" + key +
+						"' finds no free texture slot (PrismLab has " +
+						std::to_string(TEXTURE_SLOT_LIMIT) + "): it shares slot " +
+						std::to_string(slot)
 				);
 			}
 			else
 			{
 				importer.m_IsSlotTaken[slot] = 1;
-				importer.m_Report.Add(
+				importer.m_Report.Add
+				(
 					Severity::INFO,
-					Label(importer, node) + ": file '" + key + "' uses texture slot " + std::to_string(slot) +
-						"; bind the image to that slot in the renderer"
+					Label(importer, node) + ": file '" + key + "' uses texture slot " +
+						std::to_string(slot) + "; bind the image to that slot in the renderer"
 				);
 			}
+
 			importer.m_TextureSlots[key] = slot;
+
 			return slot;
 		}
 
@@ -824,7 +994,13 @@ namespace material
 			const std::string label = Label(importer, node);
 			const u32 slot = TextureSlotOf(importer, node, FileOfImage(importer, node));
 			Apply(importer, node.m_Description, 2, ValueSource(static_cast<f32>(slot)), label);
-			const u32 texcoord = FindInputElement(importer, node.m_Element, MappingOfNode(importer, node).InputName(0));
+			const u32 texcoord = FindInputElement
+			(
+				importer,
+				node.m_Element,
+				MappingOfNode(importer, node).InputName(0)
+			);
+
 			if (texcoord != NONE)
 			{
 				std::string outputName;
@@ -832,8 +1008,23 @@ namespace material
 				if (sourceIndex != NONE && importer.m_Nodes[sourceIndex].m_Role == Role::UV_SCALE)
 				{
 					const Node& scale = importer.m_Nodes[sourceIndex];
-					Apply(importer, node.m_Description, 0, ReadInput(importer, scale, "in1"), label);
-					Apply(importer, node.m_Description, 1, ReadInput(importer, scale, "in2"), label);
+					Apply
+					(
+						importer,
+						node.m_Description,
+						0,
+						ReadInput(importer, scale, "in1"),
+						label
+					);
+
+					Apply
+					(
+						importer,
+						node.m_Description,
+						1,
+						ReadInput(importer, scale, "in2"),
+						label
+					);
 				}
 				else
 				{
@@ -842,31 +1033,46 @@ namespace material
 						importer,
 						node.m_Description,
 						0,
-						ReadInputFromElement(importer, node, texcoord, MappingOfNode(importer, node).InputName(0), 0),
+						ReadInputFromElement
+						(
+							importer,
+							node,
+							texcoord,
+							MappingOfNode(importer, node).InputName(0),
+							0
+						),
 						label
 					);
 				}
 			}
+
 			for (const char* mode : { "uaddressmode", "vaddressmode" })
 			{
 				const u32 element = FindInputElement(importer, node.m_Element, mode);
-				const std::string_view value =
-					element == NONE ? std::string_view() : AttributeOr(ElementOf(importer, element), "value");
+				const std::string_view value = element == NONE
+					? std::string_view()
+					: AttributeOr(ElementOf(importer, element), "value");
+
 				if (!value.empty() && value != "periodic")
 				{
-					Warn(
+					Warn
+					(
 						importer,
 						label + ": " + mode + " '" + std::string(value) +
 							"' is not supported, PrismLab's textures repeat"
 					);
 				}
 			}
+
 			const u32 filter = FindInputElement(importer, node.m_Element, "filtertype");
-			const std::string_view filterValue =
-				filter == NONE ? std::string_view() : AttributeOr(ElementOf(importer, filter), "value");
+			const std::string_view filterValue = filter == NONE
+				? std::string_view()
+				: AttributeOr(ElementOf(importer, filter), "value");
+
 			if (!filterValue.empty() && filterValue != "linear")
 			{
-				Warn(
+				Warn
+				(
 					importer,
 					label + ": filtertype '" + std::string(filterValue) +
 						"' is not supported, PrismLab's textures are bilinear"
@@ -875,16 +1081,25 @@ namespace material
 		}
 
 		// color * weight as a Source: folded when both are values or the weight is 0 or 1, else a MultiplyColor node.
-		Source Weighted(Importer& importer, const Source& color, const Source& weight, const std::string& label)
+		Source Weighted(
+			Importer& importer,
+			const Source& color,
+			const Source& weight,
+			const std::string& label
+		)
 		{
-			if (weight.m_Type == Source::Kind::VALUE && std::fabs(weight.m_Value.x - 1.0f) < VALUE_TOLERANCE)
+			if (weight.m_Type == Source::Kind::VALUE &&
+				std::fabs(weight.m_Value.x - 1.0f) < VALUE_TOLERANCE)
 			{
 				return color;
 			}
-			if (weight.m_Type == Source::Kind::VALUE && std::fabs(weight.m_Value.x) < VALUE_TOLERANCE)
+
+			if (weight.m_Type == Source::Kind::VALUE &&
+				std::fabs(weight.m_Value.x) < VALUE_TOLERANCE)
 			{
 				return ValueSource(0.0f, 0.0f, 0.0f, 3);
 			}
+
 			if (color.m_Type == Source::Kind::VALUE && weight.m_Type == Source::Kind::VALUE)
 			{
 				Vec4 base;
@@ -892,35 +1107,57 @@ namespace material
 				{
 					return color; // not a colour: Apply says so and leaves the input at its default
 				}
+
 				const f32 factor = weight.m_Value.x;
+
 				return ValueSource(base.x * factor, base.y * factor, base.z * factor, 3);
 			}
+
 			if (importer.m_MultiplyColorKind == INVALID_TYPE)
 			{
-				Warn(importer, label + ": weight input ignored (the catalogue has no MultiplyColor node)");
+				Warn
+				(
+					importer,
+					label + ": weight input ignored (the catalogue has no MultiplyColor node)"
+				);
+
 				return color;
 			}
-			const u32 multiply = AddDescriptionNode(importer, importer.m_MultiplyColorKind, {}, false);
+
+			const u32 multiply =
+				AddDescriptionNode(importer, importer.m_MultiplyColorKind, {}, false);
+
 			Apply(importer, multiply, 0, color, label);
 			Apply(importer, multiply, 1, weight, label);
 			Source result;
 			result.m_Type = Source::Kind::LINK;
 			result.m_Node = multiply;
+
 			return result;
 		}
 
 		// An opacity read as a colour (standard_surface): equal channels become the float, unequal ones their mean with a warning.
-		Source OpacityFromColor(Importer& importer, const Source& colorSource, const std::string& label)
+		Source OpacityFromColor(
+			Importer& importer,
+			const Source& colorSource,
+			const std::string& label
+		)
 		{
 			if (colorSource.m_Type != Source::Kind::VALUE || colorSource.m_Count != 3)
 			{
 				return colorSource;
 			}
+
 			const Vec4& v = colorSource.m_Value;
 			if (std::fabs(v.x - v.y) > VALUE_TOLERANCE || std::fabs(v.x - v.z) > VALUE_TOLERANCE)
 			{
-				Warn(importer, label + ": coloured opacity has different channels, their mean is used");
+				Warn
+				(
+					importer,
+					label + ": coloured opacity has different channels, their mean is used"
+				);
 			}
+
 			return ValueSource((v.x + v.y + v.z) / 3.0f);
 		}
 
@@ -942,30 +1179,39 @@ namespace material
 			const bool isModeKnown = mode.m_Type == Source::Kind::VALUE;
 			if (isModeKnown && std::fabs(mode.m_Value.x - GLTF_ALPHA_OPAQUE) < VALUE_TOLERANCE)
 			{
-				const bool isOne =
-					alpha.m_Type == Source::Kind::VALUE &&
+				const bool isOne = alpha.m_Type == Source::Kind::VALUE &&
 					std::fabs(alpha.m_Value.x - 1.0f) < VALUE_TOLERANCE;
 				if (!isOne)
 				{
-					importer.m_Report.Add(
+					importer.m_Report.Add
+					(
 						Severity::INFO,
 						label + ": alpha is ignored, alpha_mode is OPAQUE (the default of gltf_pbr)"
 					);
 				}
+
 				return ValueSource(1.0f);
 			}
+
 			if (isModeKnown && std::fabs(mode.m_Value.x - GLTF_ALPHA_MASK) < VALUE_TOLERANCE)
 			{
 				if (alpha.m_Type == Source::Kind::VALUE && cutoff.m_Type == Source::Kind::VALUE)
 				{
 					return ValueSource(alpha.m_Value.x >= cutoff.m_Value.x ? 1.0f : 0.0f);
 				}
-				Warn(importer, label + ": alpha_mode MASK has no equivalent for a linked alpha, alpha is the opacity");
+
+				Warn
+				(
+					importer,
+					label +
+						": alpha_mode MASK has no equivalent for a linked alpha, alpha is the opacity"
+				);
 			}
 			else if (!isModeKnown)
 			{
 				Warn(importer, label + ": alpha_mode is not a constant, alpha is the opacity");
 			}
+
 			return alpha;
 		}
 
@@ -1048,6 +1294,7 @@ namespace material
 				  "alpha",
 				  false },
 			};
+
 			Plan plan = PLANS[static_cast<u32>(node.m_Variant)];
 			if (node.m_Variant == SurfaceVariant::OPEN_PBR)
 			{
@@ -1061,12 +1308,15 @@ namespace material
 				plan.m_Normal = mapping.InputName(5);
 				plan.m_Opacity = mapping.InputName(6);
 			}
+
 			std::vector<std::string> used;
 			auto read = [&](const char* name, const Source& fallback)
 			{
 				used.push_back(name);
+
 				return OrDefault(ReadInput(importer, node, name), fallback);
 			};
+
 			auto colorDefault = [](const Vec4& value)
 			{
 				return ValueSource(value.x, value.y, value.z, 3);
@@ -1075,16 +1325,34 @@ namespace material
 			Source baseColor = read(plan.m_Color, colorDefault(plan.m_ColorDefault));
 			if (plan.m_ColorWeight)
 			{
-				baseColor = Weighted(
+				baseColor = Weighted
+				(
 					importer,
 					baseColor,
 					read(plan.m_ColorWeight, ValueSource(plan.m_ColorWeightDefault)),
 					label
 				);
 			}
+
 			Apply(importer, target, 0, baseColor, label);
-			Apply(importer, target, 1, read(plan.m_Metalness, ValueSource(plan.m_MetalnessDefault)), label);
-			Apply(importer, target, 2, read(plan.m_Roughness, ValueSource(plan.m_RoughnessDefault)), label);
+			Apply
+			(
+				importer,
+				target,
+				1,
+				read(plan.m_Metalness, ValueSource(plan.m_MetalnessDefault)),
+				label
+			);
+
+			Apply
+			(
+				importer,
+				target,
+				2,
+				read(plan.m_Roughness, ValueSource(plan.m_RoughnessDefault)),
+				label
+			);
+
 			Apply(importer, target, 3, read(plan.m_Ior, ValueSource(plan.m_IorDefault)), label);
 			const Source emission = read(plan.m_Emission, colorDefault(plan.m_EmissionDefault));
 			Apply
@@ -1092,7 +1360,8 @@ namespace material
 				importer,
 				target,
 				4,
-				Weighted(
+				Weighted
+				(
 					importer,
 					emission,
 					read(plan.m_EmissionWeight, ValueSource(plan.m_EmissionWeightDefault)),
@@ -1100,15 +1369,21 @@ namespace material
 				),
 				label
 			);
+
 			Apply(importer, target, 5, read(plan.m_Normal, Source{}), label);
-			Source opacity =
-				read(plan.m_Opacity, plan.m_IsOpacityColor ? colorDefault({ 1, 1, 1, 0 }) : ValueSource(1.0f));
+			Source opacity = read
+			(
+				plan.m_Opacity,
+				plan.m_IsOpacityColor ? colorDefault({ 1, 1, 1, 0 }) : ValueSource(1.0f)
+			);
+
 			if (node.m_Variant == SurfaceVariant::GLTF)
 			{
 				const Source mode = read("alpha_mode", ValueSource(GLTF_ALPHA_OPAQUE));
 				const Source cutoff = read("alpha_cutoff", ValueSource(GLTF_ALPHA_CUTOFF));
 				opacity = GltfOpacity(importer, opacity, mode, cutoff, label);
 			}
+
 			Apply
 			(
 				importer,
@@ -1123,19 +1398,27 @@ namespace material
 			{
 				const Element& input = ElementOf(importer, child);
 				const std::string& name = input.m_Name;
-				if (input.m_Category != "input" || std::find(used.begin(), used.end(), name) != used.end())
+				if (input.m_Category != "input" ||
+					std::find(used.begin(), used.end(), name) != used.end())
 				{
 					continue;
 				}
+
 				const std::string_view value = AttributeOr(input, "value");
-				const bool isConnected = FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph");
+				const bool isConnected =
+					FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph");
+
 				const bool isOff = !isConnected && name.size() > 7 &&
-					name.compare(name.size() - 7, 7, "_weight") == 0 && (value == "0" || value == "0.0");
+					name.compare(name.size() - 7, 7, "_weight") == 0 &&
+					(value == "0" || value == "0.0");
+
 				if (!isOff && (isConnected || !value.empty()))
 				{
-					Warn(
+					Warn
+					(
 						importer,
-						label + ": input '" + name + "' is not part of PrismLab's OpenPBR subset and is ignored"
+						label + ": input '" + name +
+							"' is not part of PrismLab's OpenPBR subset and is ignored"
 					);
 				}
 			}
@@ -1146,11 +1429,14 @@ namespace material
 		void WarnUnsupportedSpace(Importer& importer, const Node& node)
 		{
 			const u32 space = FindInputElement(importer, node.m_Element, "space");
-			const std::string_view value =
-				space == NONE ? std::string_view() : AttributeOr(ElementOf(importer, space), "value");
+			const std::string_view value = space == NONE
+				? std::string_view()
+				: AttributeOr(ElementOf(importer, space), "value");
+
 			if (value.empty() && node.m_Category == "normal")
 			{
-				Warn(
+				Warn
+				(
 					importer,
 					Label(importer, node) +
 						": no space input, MaterialX's default 'object' is not supported, the world space vector is used"
@@ -1158,7 +1444,8 @@ namespace material
 			}
 			else if (!value.empty() && value != "world")
 			{
-				Warn(
+				Warn
+				(
 					importer,
 					Label(importer, node) + ": space '" + std::string(value) +
 						"' is not supported, the world space vector is used"
@@ -1173,71 +1460,122 @@ namespace material
 			if (node.m_Role == Role::SURFACE)
 			{
 				ImportSurface(importer, node);
+
 				return;
 			}
+
 			if (node.m_Role == Role::MATERIAL)
 			{
-				Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
+				Apply
+				(
+					importer,
+					node.m_Description,
+					0,
+					ReadInput(importer, node, mapping.InputName(0)),
+					label
+				);
+
 				return;
 			}
+
 			const Form form = mapping.m_Form;
 			switch (form)
 			{
 			case Form::CONSTANT:
-				Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
+				Apply
+				(
+					importer,
+					node.m_Description,
+					0,
+					ReadInput(importer, node, mapping.InputName(0)),
+					label
+				);
+
 				break;
 			case Form::TEXCOORD:
 			{
 				const u32 index = FindInputElement(importer, node.m_Element, "index");
 				if (index != NONE && AttributeOr(ElementOf(importer, index), "value") != "0")
 				{
-					Warn(
+					Warn
+					(
 						importer,
 						label + ": only UV set 0 is available, index " +
-							std::string(AttributeOr(ElementOf(importer, index), "value")) + " reads set 0"
+							std::string(AttributeOr(ElementOf(importer, index), "value")) +
+							" reads set 0"
 					);
 				}
+
 				break;
 			}
-			case Form::GEOMETRY:
-				WarnUnsupportedSpace(importer, node);
-				break;
+			case Form::GEOMETRY: WarnUnsupportedSpace(importer, node); break;
 			case Form::DIRECT:
-			case Form::SEPARATE:
-				ImportDirect(importer, node);
-				break;
+			case Form::SEPARATE: ImportDirect(importer, node); break;
 			case Form::CLAMP:
 			{
-				Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
+				Apply
+				(
+					importer,
+					node.m_Description,
+					0,
+					ReadInput(importer, node, mapping.InputName(0)),
+					label
+				);
+
 				const Source low = ReadInput(importer, node, "low");
 				const Source high = ReadInput(importer, node, "high");
-				const bool isUnit = low.m_Type == Source::Kind::VALUE && high.m_Type == Source::Kind::VALUE &&
-					std::fabs(low.m_Value.x) < VALUE_TOLERANCE && std::fabs(high.m_Value.x - 1.0f) < VALUE_TOLERANCE;
-				if (!isUnit && (low.m_Type != Source::Kind::NONE || high.m_Type != Source::Kind::NONE))
+				const bool isUnit = low.m_Type == Source::Kind::VALUE &&
+					high.m_Type == Source::Kind::VALUE &&
+					std::fabs(low.m_Value.x) < VALUE_TOLERANCE &&
+					std::fabs(high.m_Value.x - 1.0f) < VALUE_TOLERANCE;
+				if (!isUnit &&
+					(low.m_Type != Source::Kind::NONE || high.m_Type != Source::Kind::NONE))
 				{
-					Warn(
+					Warn
+					(
 						importer,
-						label + ": PrismLab's Clamp only clamps to [0, 1], the low and high inputs are ignored"
+						label +
+							": PrismLab's Clamp only clamps to [0, 1], the low and high inputs are ignored"
 					);
 				}
+
 				break;
 			}
-			case Form::IMAGE:
-				ImportImage(importer, node);
-				break;
-			case Form::CHECKER:
-				ImportChecker(importer, node);
-				break;
+			case Form::IMAGE: ImportImage(importer, node); break;
+			case Form::CHECKER: ImportChecker(importer, node); break;
 			case Form::FRESNEL:
-				Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
-				Apply(importer, node.m_Description, 1, ReadInput(importer, node, mapping.InputName(1)), label);
-				Apply(importer, node.m_Description, 2, ReadInput(importer, node, mapping.InputName(2)), label);
+				Apply
+				(
+					importer,
+					node.m_Description,
+					0,
+					ReadInput(importer, node, mapping.InputName(0)),
+					label
+				);
+
+				Apply
+				(
+					importer,
+					node.m_Description,
+					1,
+					ReadInput(importer, node, mapping.InputName(1)),
+					label
+				);
+
+				Apply
+				(
+					importer,
+					node.m_Description,
+					2,
+					ReadInput(importer, node, mapping.InputName(2)),
+					label
+				);
+
 				break;
 			case Form::SURFACE:
 			case Form::OUTPUT:
 			case Form::NONE:
-			default:
-				break;
+			default: break;
 			}
 		}
 
@@ -1255,6 +1593,7 @@ namespace material
 				{
 					continue;
 				}
+
 				importer.m_Nodes[index].m_IsIncluded = true;
 				const Node& node = importer.m_Nodes[index];
 				for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
@@ -1263,6 +1602,7 @@ namespace material
 					{
 						continue;
 					}
+
 					std::string outputName;
 					const u32 source = ResolveConnection(importer, node, child, outputName);
 					if (source != NONE)
@@ -1284,26 +1624,30 @@ namespace material
 				bool isChanged = false;
 				for (const DescriptionLink& link : description.m_Links)
 				{
-					if (depth[link.m_ToNode] < depth[link.m_FromNode] + 1 && depth[link.m_FromNode] + 1 <= count)
+					if (depth[link.m_ToNode] < depth[link.m_FromNode] + 1 &&
+						depth[link.m_FromNode] + 1 <= count)
 					{
 						depth[link.m_ToNode] = depth[link.m_FromNode] + 1;
 						isChanged = true;
 					}
 				}
+
 				if (!isChanged)
 				{
 					break;
 				}
 			}
+
 			std::vector<u32> rowOfColumn(count + 1, 0);
 			for (u32 node = 0; node < count; ++node)
 			{
 				if (!importer.m_HasPosition[node])
 				{
 					description.m_Nodes[node].m_Position =
-					{ static_cast<f32>(depth[node]) * LAYOUT_COLUMN_WIDTH,
-															 static_cast<f32>(rowOfColumn[depth[node]]++) *
-																 LAYOUT_ROW_HEIGHT };
+					{
+						static_cast<f32>(depth[node]) * LAYOUT_COLUMN_WIDTH,
+						static_cast<f32>(rowOfColumn[depth[node]]++) * LAYOUT_ROW_HEIGHT,
+					};
 				}
 			}
 		}
@@ -1320,16 +1664,21 @@ namespace material
 				{
 					continue;
 				}
+
 				for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
 				{
 					const Element& input = ElementOf(importer, child);
-					const bool isSet = FindAttribute(input, "value") || FindAttribute(input, "nodename") ||
-						FindAttribute(input, "nodegraph") || FindAttribute(input, "interfacename");
+					const bool isSet = FindAttribute(input, "value") ||
+						FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph") ||
+						FindAttribute(input, "interfacename");
+
 					if (input.m_Category != "input" || importer.m_IsInputRead[child] || !isSet)
 					{
 						continue;
 					}
-					Warn(
+
+					Warn
+					(
 						importer,
 						Label(importer, node) + ": input '" + input.m_Name +
 							"' has no equivalent in PrismLab and is ignored"
@@ -1345,7 +1694,9 @@ namespace material
 			{
 				return false;
 			}
+
 			out = value.x;
+
 			return true;
 		}
 
@@ -1362,23 +1713,31 @@ namespace material
 			{
 				return NONE;
 			}
+
 			const u32 first = FindInputElement(importer, node.m_Element, "in1");
 			const u32 second = FindInputElement(importer, node.m_Element, "in2");
 			if (first == NONE || second == NONE)
 			{
 				return NONE;
 			}
+
 			const Element& factor = ElementOf(importer, second);
 			const u32 count = ComponentsOfTypeName(AttributeOr(factor, "type"));
 			Vec4 value;
-			if ((count != 1 && count != 3) || !ParseValue(AttributeOr(factor, "value"), count, value) ||
-				!(count == 1 ? std::fabs(value.x - VIEW_FLIP) < VALUE_TOLERANCE : IsGrey(value, VIEW_FLIP)))
+			if ((count != 1 && count != 3) ||
+				!ParseValue(AttributeOr(factor, "value"), count, value) ||
+				!(count == 1 ? std::fabs(value.x - VIEW_FLIP) < VALUE_TOLERANCE
+							 : IsGrey(value, VIEW_FLIP)))
 			{
 				return NONE;
 			}
+
 			std::string outputName;
 			const u32 source = ResolveConnection(importer, node, first, outputName);
-			return source != NONE && importer.m_Nodes[source].m_Category == VIEW_DIRECTION_CATEGORY ? source : NONE;
+
+			return source != NONE && importer.m_Nodes[source].m_Category == VIEW_DIRECTION_CATEGORY
+				? source
+				: NONE;
 		}
 
 		// The catalogue row mapped to MaterialX's viewdirection, or INVALID_TYPE.
@@ -1386,11 +1745,13 @@ namespace material
 		{
 			for (u32 type = 0; type < catalogue.Count(); ++type)
 			{
-				if (std::string_view(MappingFor(catalogue, type).m_Category) == VIEW_DIRECTION_CATEGORY)
+				if (std::string_view(MappingFor(catalogue, type).m_Category) ==
+					VIEW_DIRECTION_CATEGORY)
 				{
 					return type;
 				}
 			}
+
 			return INVALID_TYPE;
 		}
 
@@ -1403,6 +1764,7 @@ namespace material
 			{
 				return;
 			}
+
 			std::vector<u8> isFlipSource(importer.m_Nodes.size(), 0);
 			std::vector<u8> isReadAsItIs(importer.m_Nodes.size(), 0);
 			for (Node& node : importer.m_Nodes)
@@ -1411,6 +1773,7 @@ namespace material
 				{
 					continue;
 				}
+
 				const u32 source = FlippedViewSource(importer, node);
 				if (source != NONE)
 				{
@@ -1421,12 +1784,14 @@ namespace material
 					isFlipSource[source] = 1;
 					continue;
 				}
+
 				for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
 				{
 					if (ElementOf(importer, child).m_Category != "input")
 					{
 						continue;
 					}
+
 					std::string outputName;
 					const u32 read = ResolveConnection(importer, node, child, outputName);
 					if (read != NONE)
@@ -1435,6 +1800,7 @@ namespace material
 					}
 				}
 			}
+
 			for (u32 i = 0; i < importer.m_Nodes.size(); ++i)
 			{
 				Node& node = importer.m_Nodes[i];
@@ -1452,21 +1818,35 @@ namespace material
 		{
 			if (importer.m_MultiplyColorKind == INVALID_TYPE)
 			{
-				Warn(
+				Warn
+				(
 					importer,
-					Label(importer, node) + ": the direction stays reversed (the catalogue has no MultiplyColor node)"
+					Label(importer, node) +
+						": the direction stays reversed (the catalogue has no MultiplyColor node)"
 				);
+
 				return view;
 			}
+
 			const u32 flip = AddDescriptionNode(importer, importer.m_MultiplyColorKind, {}, false);
 			AddLinkDescription(importer, view, 0, flip, 0);
-			Apply(importer, flip, 1, ValueSource(VIEW_FLIP, VIEW_FLIP, VIEW_FLIP, 3), Label(importer, node));
-			importer.m_Report.Add(
+			Apply
+			(
+				importer,
+				flip,
+				1,
+				ValueSource(VIEW_FLIP, VIEW_FLIP, VIEW_FLIP, 3),
+				Label(importer, node)
+			);
+
+			importer.m_Report.Add
+			(
 				Severity::INFO,
 				Label(importer, node) +
 					": MaterialX points it from the eye to the surface and PrismLab's ViewDirection "
 					"from the surface to the camera, a MultiplyColor by -1 was added"
 			);
+
 			return flip;
 		}
 
@@ -1486,6 +1866,7 @@ namespace material
 					return true;
 				}
 			}
+
 			return false;
 		}
 	} // namespace
@@ -1502,12 +1883,14 @@ namespace material
 		Importer importer{
 			catalogue, description, report, {}, {}, {}, {}, {}, {}, {}, INVALID_TYPE, INVALID_TYPE,
 		};
+
 		// The MaterialX library parses, upgrades older versions to 1.39 and validates; it reports a non-XML file, a root
 		// other than <materialx> and what it skips (MaterialXDocument.h).
 		if (!ReadDocument(text, importer.m_File, report))
 		{
 			return false;
 		}
+
 		importer.m_IsInputRead.assign(importer.m_File.m_Elements.size(), 0);
 		const Element& root = ElementOf(importer, importer.m_File.m_Root);
 		const std::string_view version = AttributeOr(root, "version");
@@ -1517,11 +1900,14 @@ namespace material
 		}
 		else if (version.substr(0, 2) != "1.")
 		{
-			Warn(
+			Warn
+			(
 				importer,
-				"MaterialX version " + std::string(version) + " is not 1.x: the file may not read correctly"
+				"MaterialX version " + std::string(version) +
+					" is not 1.x: the file may not read correctly"
 			);
 		}
+
 		// the one kind the weights and conversions insert
 		importer.m_MultiplyColorKind = FindNodeType(catalogue, "MultiplyColor");
 		importer.m_SeparateKind = FindKindByForm(catalogue, Form::SEPARATE);
@@ -1541,30 +1927,42 @@ namespace material
 				shaders.push_back(i);
 			}
 		}
+
 		if (materials.empty() && shaders.empty())
 		{
-			report.Add(
+			report.Add
+			(
 				Severity::ERROR,
 				"MaterialX import: the file has no surface shader (open_pbr_surface, standard_surface or gltf_pbr) and no "
 				"surfacematerial"
 			);
+
 			return false;
 		}
+
 		// The material to import: the named one, else the first. A file without a surfacematerial offers its shaders.
 		const std::vector<u32>& candidates = materials.empty() ? shaders : materials;
 		u32 chosen = options.m_MaterialName.empty() ? candidates[0] : NONE;
 		for (const u32 candidate : candidates)
 		{
-			if (!options.m_MaterialName.empty() && importer.m_Nodes[candidate].m_Name == options.m_MaterialName)
+			if (!options.m_MaterialName.empty() &&
+				importer.m_Nodes[candidate].m_Name == options.m_MaterialName)
 			{
 				chosen = candidate;
 			}
 		}
+
 		if (chosen == NONE)
 		{
-			report.Add(Severity::ERROR, "MaterialX import: no material named '" + options.m_MaterialName + "'");
+			report.Add
+			(
+				Severity::ERROR,
+				"MaterialX import: no material named '" + options.m_MaterialName + "'"
+			);
+
 			return false;
 		}
+
 		if (candidates.size() > 1)
 		{
 			IncludeReachable(importer, chosen);
@@ -1576,7 +1974,9 @@ namespace material
 					others += (others.empty() ? "" : ", ") + importer.m_Nodes[candidate].m_Name;
 				}
 			}
-			importer.m_Report.Add(
+
+			importer.m_Report.Add
+			(
 				Severity::INFO,
 				"the file has " + std::to_string(candidates.size()) + " materials: '" +
 					importer.m_Nodes[chosen].m_Name + "' imported, not imported: " + others
@@ -1599,22 +1999,32 @@ namespace material
 			// Another material that a (faulty) connection reaches must not add a second MaterialOutput.
 			const bool isImported = node.m_Role == Role::MAPPED || node.m_Role == Role::SURFACE ||
 				(node.m_Role == Role::MATERIAL && index == chosen);
+
 			if (!node.m_IsIncluded || !isImported)
 			{
 				continue;
 			}
+
 			const Element& element = ElementOf(importer, node.m_Element);
 			f32 x = 0.0f;
 			f32 y = 0.0f;
-			const bool hasPosition =
-				ParseFloat(AttributeOr(element, "xpos"), x) && ParseFloat(AttributeOr(element, "ypos"), y);
-			node.m_Description =
-				AddDescriptionNode(importer, node.m_Type, { x * POSITION_UNIT, y * POSITION_UNIT }, hasPosition);
+			const bool hasPosition = ParseFloat(AttributeOr(element, "xpos"), x) &&
+				ParseFloat(AttributeOr(element, "ypos"), y);
+
+			node.m_Description = AddDescriptionNode
+			(
+				importer,
+				node.m_Type,
+				{ x * POSITION_UNIT, y * POSITION_UNIT },
+				hasPosition
+			);
+
 			if (node.m_Category == VIEW_DIRECTION_CATEGORY)
 			{
 				node.m_Description = AddViewFlip(importer, node, node.m_Description);
 			}
 		}
+
 		ReserveNamedTextureSlots(importer);
 		for (const Node& node : importer.m_Nodes)
 		{
@@ -1623,6 +2033,7 @@ namespace material
 				ImportNodeLinks(importer, node);
 			}
 		}
+
 		// A shader without a material gets an output node.
 		if (materials.empty())
 		{
@@ -1632,37 +2043,49 @@ namespace material
 			{
 				const u32 output = AddDescriptionNode(importer, outputKind, {}, false);
 				AddLinkDescription(importer, shader.m_Description, 0, output, 0);
-				importer.m_Report.Add(
+				importer.m_Report.Add
+				(
 					Severity::INFO,
-					"the file has no surfacematerial: a MaterialOutput was added for " + Label(importer, shader)
+					"the file has no surfacematerial: a MaterialOutput was added for " +
+						Label(importer, shader)
 				);
 			}
 		}
+
 		// Unsupported nodes that nothing reached are still listed, so the report covers the whole file.
 		for (Node& node : importer.m_Nodes)
 		{
 			if (node.m_IsIncluded && node.m_Role == Role::UNSUPPORTED && !node.m_IsReported)
 			{
-				Warn(
+				Warn
+				(
 					importer,
 					"unsupported node " + Label(importer, node) + " (type " +
-						std::string(AttributeOr(ElementOf(importer, node.m_Element), "type")) + ") is not imported"
+						std::string(AttributeOr(ElementOf(importer, node.m_Element), "type")) +
+						") is not imported"
 				);
+
 				node.m_IsReported = true;
 			}
 		}
+
 		ReportUnreadInputs(importer);
 		if (!IsSurfaceConnected(importer))
 		{
-			report.Add(
+			report.Add
+			(
 				Severity::ERROR,
 				"MaterialX import: no surface shader could be mapped, the material's surfaceshader input must be fed by "
 				"open_pbr_surface, standard_surface or gltf_pbr"
 			);
+
 			description = MaterialDescription{};
+
 			return false;
 		}
+
 		LayoutUnpositioned(importer);
+
 		return true;
 	}
 } // namespace material

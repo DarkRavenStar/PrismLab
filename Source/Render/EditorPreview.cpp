@@ -24,24 +24,44 @@ namespace render
 			{
 				return;
 			}
+
 			char shaderDirectory[512];
 			DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-			if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(preview.m_OwnDevice), preview.m_OwnBlobs))
+			if (!LoadShaderBlobs
+				(
+					shaderDirectory,
+					UsesSpirvShaders(preview.m_OwnDevice),
+					preview.m_OwnBlobs
+				))
 			{
 				DestroyDevice(preview.m_OwnDevice);
+
 				return;
 			}
-			material::ShaderService* service =
-				material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, preview.m_Context.m_Jobs);
+
+			material::ShaderService* service = material::ShaderServiceCreate
+			(
+				{ .m_DxilFolder = material::FindDxilFolder() },
+				preview.m_Context.m_Jobs
+			);
 #if defined(__ANDROID__) || defined(__OHOS__)
 			material::SetPackagedShaderReader(*service, ReadPackagedPreviewShader);
 #endif
-			if (!CreateEditorPreview(preview, preview.m_OwnDevice, preview.m_OwnBlobs, *service, preview.m_Context))
+			if (!CreateEditorPreview
+				(
+					preview,
+					preview.m_OwnDevice,
+					preview.m_OwnBlobs,
+					*service,
+					preview.m_Context
+				))
 			{
 				material::ShaderServiceDestroy(service);
 				DestroyDevice(preview.m_OwnDevice);
+
 				return;
 			}
+
 			preview.m_OwnsGpu = true;
 		}
 	} // namespace
@@ -49,6 +69,7 @@ namespace render
 	bool BeginEditorPreviewCreate(EditorPreview& preview)
 	{
 		preview.m_HasTriedCreate = true;
+
 		return true;
 	}
 
@@ -62,28 +83,43 @@ namespace render
 	{
 		preview.m_HasTriedCreate = true;
 		preview.m_Context = context;
-		if (!CreateMaterialPreview(preview.m_Preview, device, blobs, EDITOR_PREVIEW_SIZE, preview.m_Context))
+		if (!CreateMaterialPreview
+			(
+				preview.m_Preview,
+				device,
+				blobs,
+				EDITOR_PREVIEW_SIZE,
+				preview.m_Context
+			))
 		{
 			return false;
 		}
+
 		preview.m_Device = &device;
 		preview.m_Service = &service;
 		SetPreviewProgram(preview.m_Preview, &preview.m_Program);
 		preview.m_IsReady = true;
+
 		return true;
 	}
 
-	SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer, const EditorPreviewInput& input)
+	SDL_Texture* UpdateEditorPreview(
+		EditorPreview& preview,
+		SDL_Renderer* renderer,
+		const EditorPreviewInput& input
+	)
 	{
 		if (!preview.m_HasTriedCreate)
 		{
 			CreateStandaloneEditorPreview(preview);
 		}
+
 		if (!preview.m_IsReady || input.m_Hlsl == nullptr || input.m_Parameters == nullptr ||
 			input.m_ParameterPlaces == nullptr || input.m_Hlsl->empty())
 		{
 			return preview.m_Texture; // whatever was last good (nullptr at first)
 		}
+
 		// Counted every frame, so a panel size settles even while nothing else changes.
 		UpdatePanelRenderSize
 		(
@@ -93,6 +129,7 @@ namespace render
 			EDITOR_PREVIEW_SIZE,
 			EDITOR_PREVIEW_SIZE
 		);
+
 		SyncMaterial
 		(
 			preview.m_Program,
@@ -105,23 +142,29 @@ namespace render
 			*input.m_Parameters,
 			*input.m_ParameterPlaces
 		);
-		if (preview.m_Program.m_Compile.m_State == MaterialProgramState::FAILED && preview.m_Texture != nullptr)
+
+		if (preview.m_Program.m_Compile.m_State == MaterialProgramState::FAILED &&
+			preview.m_Texture != nullptr)
 		{
 			return preview.m_Texture;
 		}
+
 		if (core::IsNullHandle(preview.m_Program.m_Pipelines.m_LitPipeline))
 		{
 			return preview.m_Texture; // first compile still running: nothing to draw with yet
 		}
+
 		if (input.m_Shape != preview.m_Preview.m_Shape)
 		{
 			SetPreviewShape(preview.m_Preview, input.m_Shape);
 		}
+
 		// The window renderer can draw the preview's colour target itself (same SDL_GPUDevice): no readback, no upload.
 		SDL_GPUDevice* const rendererDevice = GetSdlRendererGpuDevice(renderer);
 		const bool canZeroReadback =
 			rendererDevice != nullptr && GetNativeSdlGpuDevice(*preview.m_Device) == rendererDevice;
-		const bool isResizeDue = preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
+		const bool isResizeDue =
+			preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
 			preview.m_SizeTracker.m_CurrentHeight != preview.m_Preview.m_Renderer.m_Height;
 		if (isResizeDue && preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
 		{
@@ -129,26 +172,31 @@ namespace render
 			SDL_DestroyTexture(preview.m_Texture);
 			preview.m_Texture = nullptr;
 		}
+
 		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
-		ResizeMaterialPreview(
+		ResizeMaterialPreview
+		(
 			preview.m_Preview,
 			preview.m_SizeTracker.m_CurrentWidth,
 			preview.m_SizeTracker.m_CurrentHeight
 		);
+
 		const u32 width = preview.m_Preview.m_Renderer.m_Width;
 		const u32 height = preview.m_Preview.m_Renderer.m_Height;
 		// The pipeline stamp changes when a compile finished (the new pipelines read the new parameter layout).
 		const u32 stamp = preview.m_Program.m_Pipelines.m_LitPipeline.m_Index * 4096u +
 			preview.m_Program.m_Pipelines.m_LitPipeline.m_Generation;
-		const bool changed = preview.m_RenderedVersion != input.m_Version || stamp != preview.m_RenderedPipelineStamp ||
+		const bool changed = preview.m_RenderedVersion != input.m_Version ||
+			stamp != preview.m_RenderedPipelineStamp ||
 			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters ||
 			preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedCamera != input.m_Camera ||
-			preview.m_RenderedShape != input.m_Shape || preview.m_Width != width || preview.m_Height != height ||
-			preview.m_Texture == nullptr;
+			preview.m_RenderedShape != input.m_Shape || preview.m_Width != width ||
+			preview.m_Height != height || preview.m_Texture == nullptr;
 		if (!changed)
 		{
 			return preview.m_Texture;
 		}
+
 		SetPreviewYaw(preview.m_Preview, input.m_Yaw);
 		SetPreviewCamera(preview.m_Preview, input.m_Camera);
 		bool isShown = false;
@@ -156,31 +204,52 @@ namespace render
 		{
 			if (!preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
 			{
-				SDL_DestroyTexture(preview.m_Texture); // a copy from the readback path: replaced by the wrapper
+				// a copy from the readback path: replaced by the wrapper
+				SDL_DestroyTexture(preview.m_Texture);
+
 				preview.m_Texture = nullptr;
 			}
+
 			isShown = RenderPreview(preview.m_Preview, nullptr) &&
 				WrapSdlGpuTexture
 				(
 						  renderer,
 						  preview.m_Texture,
-						  GetNativeSdlGpuTexture(*preview.m_Device, preview.m_Preview.m_Renderer.m_ColorTarget),
+						  GetNativeSdlGpuTexture
+						  (
+							  *preview.m_Device,
+							  preview.m_Preview.m_Renderer.m_ColorTarget
+						  ),
 						  width,
 						  height
 				);
-			preview.m_UsesZeroReadback = true; // m_Texture is a wrapper or nothing, also after a failed render
+
+			// m_Texture is a wrapper or nothing, also after a failed render
+			preview.m_UsesZeroReadback = true;
 		}
 		else
 		{
 			if (preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
 			{
-				SDL_DestroyTexture(preview.m_Texture); // a wrapper: the readback path needs a texture of its own
+				// a wrapper: the readback path needs a texture of its own
+				SDL_DestroyTexture(preview.m_Texture);
+
 				preview.m_Texture = nullptr;
 			}
+
 			isShown = RenderPreview(preview.m_Preview, &preview.m_Pixels) &&
-				UploadRgbaToSdlTexture(renderer, preview.m_Texture, preview.m_Pixels.data(), width, height);
+				UploadRgbaToSdlTexture
+				(
+						  renderer,
+						  preview.m_Texture,
+						  preview.m_Pixels.data(),
+						  width,
+						  height
+				);
+
 			preview.m_UsesZeroReadback = false;
 		}
+
 		if (isShown)
 		{
 			preview.m_Width = width;
@@ -193,6 +262,7 @@ namespace render
 			preview.m_RenderedPipelineStamp = stamp;
 			++preview.m_RenderCount;
 		}
+
 		return preview.m_Texture;
 	}
 
@@ -200,8 +270,10 @@ namespace render
 	{
 		if (preview.m_Texture != nullptr)
 		{
-			SDL_DestroyTexture(preview.m_Texture); // first: under zero readback it wraps the preview's colour target
+			// first: under zero readback it wraps the preview's colour target
+			SDL_DestroyTexture(preview.m_Texture);
 		}
+
 		if (preview.m_IsReady)
 		{
 			DestroyMaterial(preview.m_Program);
@@ -212,6 +284,7 @@ namespace render
 				DestroyDevice(preview.m_OwnDevice);
 			}
 		}
+
 		preview = EditorPreview{};
 	}
 } // namespace render

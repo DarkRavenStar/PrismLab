@@ -8,8 +8,8 @@ namespace
 	// True when layout.m_Rows show `history`.
 	bool IsLayoutCurrent(const undo::UndoHistory& history, const undo::HistoryLayout& layout)
 	{
-		if (layout.m_Parents.size() != history.m_Steps.size() || layout.m_Current != history.m_Current ||
-			layout.m_Saved != history.m_Saved)
+		if (layout.m_Parents.size() != history.m_Steps.size() ||
+			layout.m_Current != history.m_Current || layout.m_Saved != history.m_Saved)
 		{
 			return false;
 		}
@@ -21,6 +21,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 }  // namespace
@@ -56,6 +57,7 @@ namespace undo
 		{
 			rows[stepCount - 1 - step].m_IsOnCurrentPath = true;
 		}
+
 		return columnCount;
 	}
 
@@ -72,8 +74,10 @@ namespace undo
 		{
 			layout.m_Parents.push_back(step.m_Parent);
 		}
+
 		layout.m_Current = history.m_Current;
 		layout.m_Saved = history.m_Saved;
+
 		return true;
 	}
 } // namespace undo

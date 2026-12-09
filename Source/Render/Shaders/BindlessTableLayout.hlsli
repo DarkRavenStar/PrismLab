@@ -2,6 +2,7 @@
 // The byte offsets at which ForwardBindless.hlsl reads the tables, which it sees as raw bytes. Renderer.cpp includes this
 // file too and checks every offset against the C++ struct it belongs to, so a field that moves fails the build instead of
 // drawing wrong data. Preprocessor definitions only: both languages read it.
+
 #pragma once
 
 // InstanceGpu (RenderTables.h)

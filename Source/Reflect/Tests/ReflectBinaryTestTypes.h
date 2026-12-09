@@ -2,6 +2,7 @@
 // Tagged types for the binary format tests. The *Before / *After pairs model one document at two points in its
 // history: a file written from a Before type is read into its After type, so fields can differ without changing a
 // header between two builds. The reader matches fields by name, so the two struct names may differ.
+
 #pragma once
 
 #include <array>

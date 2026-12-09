@@ -22,7 +22,9 @@ TEST_CASE("UiWorldScreenRoundTrip")
 	view.m_Zoom = 1.7f;
 	const ui::Vec2 origin = { 300.0f, 80.0f };
 	const ui::Vec2 world = { 55.5f, 210.25f };
-	const ui::Vec2 roundTrip = ui::ScreenToWorld(view, origin, ui::WorldToScreen(view, origin, world));
+	const ui::Vec2 roundTrip =
+		ui::ScreenToWorld(view, origin, ui::WorldToScreen(view, origin, world));
+
 	CHECK(IsNear(roundTrip.x, world.x));
 	CHECK(IsNear(roundTrip.y, world.y));
 }
@@ -77,8 +79,14 @@ TEST_CASE("UiFitRectShowsEverything")
 
 TEST_CASE("UiFitSmallContentDoesNotZoomPastMax")
 {
-	const ui::View view =
-		ui::FitViewToRect(ui::MakeRect({ 0.0f, 0.0f }, { 10.0f, 10.0f }), { 800.0f, 600.0f }, 20.0f, 1.0f);
+	const ui::View view = ui::FitViewToRect
+	(
+		ui::MakeRect({ 0.0f, 0.0f }, { 10.0f, 10.0f }),
+		{ 800.0f, 600.0f },
+		20.0f,
+		1.0f
+	);
+
 	CHECK(IsNear(view.m_Zoom, 1.0f));
 }
 

@@ -35,6 +35,7 @@ namespace
 			m_State ^= m_State << 13;
 			m_State ^= m_State >> 17;
 			m_State ^= m_State << 5;
+
 			return m_State;
 		}
 	};
@@ -57,6 +58,7 @@ namespace
 											   .m_Parameter = 0.0f,
 											   .m_InputTypes = TWO_FLOATS,
 											   .m_OutputTypes = ONE_FLOAT };
+
 			REQUIRE(graph::AddNode(g, nodeDesc, &node) == Error::NONE);
 			nodes.push_back(node);
 			for (u32 slot = 0; slot < INPUTS_PER_NODE && i > 0; ++slot)
@@ -64,8 +66,10 @@ namespace
 				if (rng.Next() % LINK_ONE_IN_N != 0)
 				{
 					const NodeHandle from = nodes[rng.Next() % i];
-					REQUIRE(
-						graph::AddLink(
+					REQUIRE
+					(
+						graph::AddLink
+						(
 							g,
 							graph::FindSocket(g, from, Direction::OUTPUT, 0),
 							graph::FindSocket(g, node, Direction::INPUT, slot),
@@ -75,6 +79,7 @@ namespace
 				}
 			}
 		}
+
 		return g;
 	}
 
@@ -94,6 +99,7 @@ namespace
 			graph::GetSocket(g, record.m_ToSocket, &to);
 			edges.push_back({ from.m_Node.m_Index, to.m_Node.m_Index });
 		}
+
 		return edges;
 	}
 
@@ -114,6 +120,7 @@ namespace
 				}
 			}
 		}
+
 		return level;
 	}
 } // namespace
@@ -140,6 +147,7 @@ TEST_CASE("TopologicalLevelsEqualASerialReferenceOnRandomGraphs")
 				}
 			}
 		}
+
 		graph::DestroyGraph(g);
 	}
 }
@@ -156,13 +164,15 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
 	{
 		predecessors[to].push_back(from);
 	}
+
 	for (const u32 workers : WORKER_COUNTS)
 	{
 		jobs::JobSystem jobSystem(workers);
 		// Each node computes its level from the values its predecessors wrote: right only if a level runs after the one before.
 		std::vector<u32> value(reference.size(), 0);
 		const jobs::JobStats before = jobs::GetJobStats(jobSystem);
-		graph::ForEachNodeByLevel(
+		graph::ForEachNodeByLevel
+		(
 			jobSystem,
 			levels,
 			NODE_ITEMS_PER_JOB,
@@ -173,16 +183,24 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
 				{
 					best = std::max(best, value[predecessor] + 1);
 				}
+
 				value[node.m_Index] = best;
 			}
 		);
+
 		const jobs::JobStats after = jobs::GetJobStats(jobSystem);
 		CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == nodes.size());
-		CHECK(after.m_ParallelForCallCount - before.m_ParallelForCallCount == graph::LevelCount(levels));
+		CHECK
+		(
+			after.m_ParallelForCallCount - before.m_ParallelForCallCount ==
+			graph::LevelCount(levels)
+		);
+
 		for (const NodeHandle node : nodes)
 		{
 			CHECK(value[node.m_Index] == reference[node.m_Index]);
 		}
 	}
+
 	graph::DestroyGraph(g);
 }

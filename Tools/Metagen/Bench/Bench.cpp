@@ -40,7 +40,8 @@ namespace
 
 	double Now()
 	{
-		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+			.count();
 	}
 
 	std::string ReadFileContents(const fs::path& path)
@@ -51,13 +52,16 @@ namespace
 		{
 			return text;
 		}
+
 		char buffer[65536];
 		size_t got = 0;
 		while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
 		{
 			text.append(buffer, got);
 		}
+
 		std::fclose(file);
+
 		return text;
 	}
 
@@ -75,11 +79,13 @@ namespace
 				const std::string name = "S" + std::to_string(i) + "_" + std::to_string(s);
 				text += "META_STRUCT(component)\nstruct " + name + "\n{\n";
 				text += "    META_PROPERTY(ui.drag, min = 0.0f)\n    f32 m_A = 0.0f;\n";
-				text += "    f32 m_B = 1.0f;\n    i32 m_C = 0;\n    u32 m_D[4] = {};\n    std::vector<f32> m_E;\n";
+				text +=
+					"    f32 m_B = 1.0f;\n    i32 m_C = 0;\n    u32 m_D[4] = {};\n    std::vector<f32> m_E;\n";
 				text +=
 					"    // a comment line that the scanner skips with memchr\n    bool m_F = false;\n    u64 m_G = 0;\n";
 				text += "    f64 m_H = 0.0;\n\n    f32 Sum() const { return m_A + m_B; }\n};\n\n";
 			}
+
 			text += "} // namespace bench\n";
 			const fs::path path = dir / ("synthetic_" + std::to_string(i) + ".h");
 			std::FILE* file = std::fopen(path.string().c_str(), "wb");
@@ -88,8 +94,10 @@ namespace
 				std::fwrite(text.data(), 1, text.size(), file);
 				std::fclose(file);
 			}
+
 			files.push_back(path.string());
 		}
+
 		return files;
 	}
 
@@ -113,8 +121,10 @@ namespace
 		if (metagen::Run(options, cold) != 0)
 		{
 			std::printf("cold run failed\n");
+
 			return 1;
 		}
+
 		const double coldMs = (Now() - t0) * 1000.0;
 
 		std::vector<double> warm;
@@ -125,6 +135,7 @@ namespace
 			metagen::Run(options, stats);
 			warm.push_back((Now() - t0) * 1000.0);
 		}
+
 		std::sort(warm.begin(), warm.end());
 
 		// Touch every input: stat misses, content hash hits.
@@ -132,6 +143,7 @@ namespace
 		{
 			fs::last_write_time(f, fs::last_write_time(f, ec) + std::chrono::seconds(1), ec);
 		}
+
 		metagen::RunStats touched;
 		t0 = Now();
 		metagen::Run(options, touched);
@@ -149,7 +161,9 @@ namespace
 			for (int r = 0; r < PARSE_REPEATS; ++r)
 			{
 				t0 = Now();
-				const metagen::FileModel model = table ? metagen::ParseTable(text) : metagen::ParseHeader(text);
+				const metagen::FileModel model =
+					table ? metagen::ParseTable(text) : metagen::ParseHeader(text);
+
 				metagen::EmitOptions emit;
 				emit.m_Target = "bench";
 				emit.m_Stem = "x";
@@ -160,6 +174,7 @@ namespace
 					return 1;
 				}
 			}
+
 			perFile.push_back(best);
 			if (text.size() > largest)
 			{
@@ -167,22 +182,27 @@ namespace
 				largestMs = best;
 			}
 		}
+
 		std::sort(perFile.begin(), perFile.end());
 		const double median = perFile.empty() ? 0.0 : perFile[perFile.size() / 2];
 		const double worst = perFile.empty() ? 0.0 : perFile.back();
 
-		std::printf(
+		std::printf
+		(
 			"inputs           %zu files, %.1f KB, %u files parsed cold\n",
 			inputs.size(),
 			static_cast<double>(bytes) / 1024.0,
 			cold.m_ParsedCount
 		);
-		std::printf(
+
+		std::printf
+		(
 			"cold run         %8.3f ms   (budget < 100 ms)  parsed %u, written %u\n",
 			coldMs,
 			cold.m_ParsedCount,
 			cold.m_WrittenCount
 		);
+
 		std::printf
 		(
 			"warm run         %8.3f ms   median of %d (min %.3f, max %.3f)  (budget < 10 ms)\n",
@@ -191,12 +211,15 @@ namespace
 			warm.front(),
 			warm.back()
 		);
-		std::printf(
+
+		std::printf
+		(
 			"touched run      %8.3f ms   (stat miss, hash hit: %u hits, %u parsed)\n",
 			touchedMs,
 			touched.m_CacheHits,
 			touched.m_ParsedCount
 		);
+
 		std::printf
 		(
 			"parse+emit/file  %8.3f ms   median, worst %.3f ms, largest file (%.1f KB) %.3f ms  (budget < 1 ms)\n",
@@ -205,6 +228,7 @@ namespace
 			static_cast<double>(largest) / 1024.0,
 			largestMs
 		);
+
 		return 0;
 	}
 
@@ -214,7 +238,9 @@ namespace
 		{
 			return 0.0;
 		}
+
 		std::sort(values.begin(), values.end());
+
 		return values[static_cast<size_t>(fraction * static_cast<double>(values.size() - 1) + 0.5)];
 	}
 
@@ -225,6 +251,7 @@ namespace
 		{
 			total += value;
 		}
+
 		return total;
 	}
 
@@ -251,7 +278,9 @@ namespace
 				const metagen::LexResult lex = metagen::Tokenize(text, table);
 				bestLex = std::min(bestLex, (Now() - start) * 1000.0);
 				start = Now();
-				const metagen::FileModel model = table ? metagen::ParseTable(text) : metagen::ParseHeader(text);
+				const metagen::FileModel model =
+					table ? metagen::ParseTable(text) : metagen::ParseHeader(text);
+
 				bestParse = std::min(bestParse, (Now() - start) * 1000.0);
 				metagen::EmitOptions emit;
 				emit.m_Target = "bench";
@@ -264,18 +293,22 @@ namespace
 					std::printf("stage split: empty result for %s\n", input.c_str());
 				}
 			}
+
 			lexMs.push_back(bestLex);
 			parseMs.push_back(std::max(0.0, bestParse - bestLex));
 			emitMs.push_back(bestEmit);
 			totalMs.push_back(bestParse + bestEmit);
 		}
+
 		const double total = Sum(totalMs);
-		std::printf(
+		std::printf
+		(
 			"stage split, %zu files, %.1f KB, one thread, in memory (best of %d per file):\n",
 			inputs.size(),
 			static_cast<double>(bytes) / 1024.0,
 			SPLIT_REPEATS
 		);
+
 		std::printf("  stage   sum ms     share   median ms  p90 ms   max ms\n");
 		const char* names[] = { "lex", "parse", "emit" };
 		const std::vector<double>* stages[] = { &lexMs, &parseMs, &emitMs };
@@ -293,7 +326,9 @@ namespace
 				Percentile(values, 1.0)
 			);
 		}
-		std::printf(
+
+		std::printf
+		(
 			"  total  %8.2f ms: %.0f files/s, %.1f MB/s (lex + parse + emit, one thread)\n",
 			total,
 			1000.0 * static_cast<double>(inputs.size()) / total,
@@ -305,7 +340,12 @@ namespace
 	// writes = true: empty output folder and no cache (everything is read, parsed, emitted and written).
 	// writes = false: outputs present and equal, no cache (everything is read, parsed, emitted and compared; nothing
 	// written): the CPU part without file creation.
-	double TimedRun(const fs::path& outputDirectory, const std::vector<std::string>& inputs, unsigned jobs, bool writes)
+	double TimedRun(
+		const fs::path& outputDirectory,
+		const std::vector<std::string>& inputs,
+		unsigned jobs,
+		bool writes
+	)
 	{
 		metagen::RunOptions options;
 		options.m_Inputs = inputs;
@@ -321,11 +361,13 @@ namespace
 			{
 				fs::remove_all(options.m_OutputDirectory, ec);
 			}
+
 			metagen::RunStats stats;
 			const double start = Now();
 			metagen::Run(options, stats);
 			best = std::min(best, (Now() - start) * 1000.0);
 		}
+
 		return best;
 	}
 
@@ -333,7 +375,8 @@ namespace
 	{
 		const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
 		std::vector<unsigned> counts = { 1, 2, 4, 8, 16 };
-		counts.erase(
+		counts.erase
+		(
 			std::remove_if(
 				counts.begin(),
 				counts.end(),
@@ -344,24 +387,34 @@ namespace
 			),
 			counts.end()
 		);
+
 		if (counts.back() != hardware)
 		{
 			counts.push_back(hardware);
 		}
-		TimedRun(outputDirectory, inputs, hardware, true); // outputs exist for the compare-only runs
-		std::printf(
+
+		// outputs exist for the compare-only runs
+		TimedRun(outputDirectory, inputs, hardware, true);
+
+		std::printf
+		(
 			"thread scaling, %zu files (best of %d; hardware threads %u):\n",
 			inputs.size(),
 			SCALING_REPEATS,
 			hardware
 		);
+
 		std::printf("  threads  compare ms  files/s   speedup | write ms   files/s   speedup\n");
 		const double compareOne = TimedRun(outputDirectory, inputs, 1, false);
 		const double writeOne = TimedRun(outputDirectory, inputs, 1, true);
 		for (unsigned jobs : counts)
 		{
-			const double compare = jobs == 1 ? compareOne : TimedRun(outputDirectory, inputs, jobs, false);
-			const double write = jobs == 1 ? writeOne : TimedRun(outputDirectory, inputs, jobs, true);
+			const double compare =
+				jobs == 1 ? compareOne : TimedRun(outputDirectory, inputs, jobs, false);
+
+			const double write =
+				jobs == 1 ? writeOne : TimedRun(outputDirectory, inputs, jobs, true);
+
 			const double files = static_cast<double>(inputs.size());
 			std::printf
 			(
@@ -402,24 +455,34 @@ namespace
 				stats.m_WrittenCount
 			);
 		};
+
 		std::printf("cache cases, %zu files:\n", inputs.size());
 		timed("cold: no cache, no outputs");
 		timed("warm: size + time hit");
 		for (const std::string& input : inputs)
 		{
-			fs::last_write_time(input, fs::last_write_time(input, ec) + std::chrono::seconds(1), ec);
+			fs::last_write_time
+			(
+				input,
+				fs::last_write_time(input, ec) + std::chrono::seconds(1),
+				ec
+			);
 		}
+
 		timed("touched: time changed, content hash hit");
 		timed("warm again (cache file rewritten)");
 		fs::remove(fs::path(options.m_OutputDirectory) / "bench.metagen-cache", ec);
 		timed("cache file deleted: parse + compare, no write");
-		for (const fs::directory_entry& entry : fs::directory_iterator(options.m_OutputDirectory, ec))
+		for (const fs::directory_entry& entry :
+			 fs::directory_iterator(options.m_OutputDirectory, ec))
 		{
 			if (entry.path().string().find("synthetic_1") != std::string::npos)
 			{
-				fs::remove(entry.path(), ec); // outputs of synthetic_1, synthetic_1x, synthetic_1xx: about 11 %
+				// outputs of synthetic_1, synthetic_1x, synthetic_1xx: about 11 %
+				fs::remove(entry.path(), ec);
 			}
 		}
+
 		timed("about 11 % of outputs deleted");
 	}
 
@@ -440,7 +503,8 @@ namespace
 			const bool isWritten = profile::WriteZoneSummary(zoneSummaryPath);
 			const u32 droppedZoneCount = profile::DroppedZoneCount();
 			profile::EndZoneStatistics();
-			std::printf(
+			std::printf
+			(
 				"zone summary %s: %s (dropped zones %u)\n",
 				isWritten ? "written" : "NOT written",
 				zoneSummaryPath,
@@ -479,12 +543,15 @@ namespace
 			{
 				fs::create_directories(dir / std::to_string(folder), ec);
 			}
+
 			std::atomic<int> next{ 0 };
 			auto worker = [&]
 			{
 				for (int i = next++; i < count; i = next++)
 				{
-					const fs::path path = dir / std::to_string(i % folders) / ("f" + std::to_string(i) + extension);
+					const fs::path path =
+						dir / std::to_string(i % folders) / ("f" + std::to_string(i) + extension);
+
 					std::FILE* file = std::fopen(path.string().c_str(), "wb");
 					if (file)
 					{
@@ -493,30 +560,46 @@ namespace
 					}
 				}
 			};
+
 			const double start = Now();
 			std::vector<std::thread> pool;
 			for (unsigned t = 0; t < threads; ++t)
 			{
 				pool.emplace_back(worker);
 			}
+
 			for (std::thread& thread : pool)
 			{
 				thread.join();
 			}
+
 			best = std::min(best, (Now() - start) * 1000.0);
 		}
+
 		return best;
 	}
 
 	int CreateTable(const fs::path& root, int count)
 	{
 		const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
-		std::printf(
+		std::printf
+		(
 			"file creation, %d files per round (best of %d), fopen + fwrite + fclose:\n",
 			count,
 			CREATE_REPEATS
 		);
-		std::printf("  %-9s %-6s %8s %8s %10s %11s\n", "extension", "bytes", "threads", "folders", "ms", "us per file");
+
+		std::printf
+		(
+			"  %-9s %-6s %8s %8s %10s %11s\n",
+			"extension",
+			"bytes",
+			"threads",
+			"folders",
+			"ms",
+			"us per file"
+		);
+
 		struct Case
 		{
 			const char* m_Extension;
@@ -526,14 +609,25 @@ namespace
 		};
 		const Case cases[] =
 		{
-			{ ".cpp", 3500, 1, 1 },        { ".cpp", 3500, 4, 1 },  { ".cpp", 3500, 8, 1 },
-			{ ".cpp", 3500, hardware, 1 }, { ".cpp", 3500, 8, 8 },  { ".cpp", 3500, hardware, 28 },
-			{ ".cpp", 0, 1, 1 },           { ".cpp", 3500, 1, 1 },  { ".dat", 3500, 1, 1 },
-			{ ".txt", 3500, 1, 1 },        { ".cpp", 35000, 1, 1 }, { ".dat", 3500, 8, 1 },
+			{ ".cpp", 3500, 1, 1 },
+			{ ".cpp", 3500, 4, 1 },
+			{ ".cpp", 3500, 8, 1 },
+			{ ".cpp", 3500, hardware, 1 },
+			{ ".cpp", 3500, 8, 8 },
+			{ ".cpp", 3500, hardware, 28 },
+			{ ".cpp", 0, 1, 1 },
+			{ ".cpp", 3500, 1, 1 },
+			{ ".dat", 3500, 1, 1 },
+			{ ".txt", 3500, 1, 1 },
+			{ ".cpp", 35000, 1, 1 },
+			{ ".dat", 3500, 8, 1 },
 		};
+
 		for (const Case& c : cases)
 		{
-			const double ms = CreateFiles(root, count, c.m_Threads, c.m_Extension, c.m_Bytes, c.m_Folders);
+			const double ms =
+				CreateFiles(root, count, c.m_Threads, c.m_Extension, c.m_Bytes, c.m_Folders);
+
 			std::printf
 			(
 				"  %-9s %-6zu %8u %8d %10.1f %11.1f\n",
@@ -545,6 +639,7 @@ namespace
 				1000.0 * ms / count
 			);
 		}
+
 		return 0;
 	}
 
@@ -559,6 +654,7 @@ namespace
 			texts.push_back(ReadFileContents(input));
 			bytes += texts.back().size();
 		}
+
 		auto best = [&](bool (*scan)(std::string_view), int& hits)
 		{
 			double fastest = 1e9;
@@ -570,32 +666,41 @@ namespace
 				{
 					hits += scan(text) ? 1 : 0;
 				}
+
 				fastest = std::min(fastest, (Now() - start) * 1000.0);
 			}
+
 			return fastest;
 		};
+
 		int metaHits = 0;
 		int commentHits = 0;
 		const double meta = best(metagen::HasHeaderTags, metaHits);
 		const double comment = best(metagen::HasCommentTags, commentHits);
-		std::printf(
+		std::printf
+		(
 			"pre-scan over %zu files, %.1f KB (best of %d):\n",
 			texts.size(),
 			static_cast<double>(bytes) / 1024.0,
 			PRESCAN_REPEATS
 		);
-		std::printf(
+
+		std::printf
+		(
 			"  HasHeaderTags  (META_)  %8.3f ms  %.2f GB/s  %d files with a hit\n",
 			meta,
 			static_cast<double>(bytes) / (meta / 1000.0) / 1e9,
 			metaHits
 		);
-		std::printf(
+
+		std::printf
+		(
 			"  HasCommentTags (//[[)   %8.3f ms  %.2f GB/s  %d files with a hit\n",
 			comment,
 			static_cast<double>(bytes) / (comment / 1000.0) / 1e9,
 			commentHits
 		);
+
 		return 0;
 	}
 } // namespace
@@ -612,6 +717,7 @@ int main(int argc, char** argv)
 				inputs.emplace_back(argv[i]);
 				continue;
 			}
+
 			const std::string list = ReadFileContents(argv[i] + 1); // one path per line
 			size_t position = 0;
 			while (position < list.size())
@@ -622,31 +728,43 @@ int main(int argc, char** argv)
 				{
 					inputs.push_back(list.substr(position, end - position));
 				}
+
 				position = end + 1;
 			}
 		}
+
 		return Prescan(inputs);
 	}
+
 	if (argc >= 4 && std::strcmp(argv[1], "--create") == 0)
 	{
 		return CreateTable(argv[2], std::atoi(argv[3]));
 	}
+
 	if (argc >= 4 && std::strcmp(argv[1], "--synthetic") == 0)
 	{
 		const fs::path out = argv[2];
 		const int count = std::atoi(argv[3]);
+
 		return Bench(out, WriteSynthetic(out / "src", count));
 	}
+
 	if (argc >= 4 && std::strcmp(argv[1], "--scaling") == 0)
 	{
 		return Scaling(argv[2], std::atoi(argv[3]), argc >= 5 ? argv[4] : nullptr);
 	}
+
 	if (argc < 3)
 	{
-		std::printf("usage: metagen_bench <out-dir> <inputs...> [@response-file] | --synthetic <out-dir> <count>\n"
-					"       metagen_bench --scaling <out-dir> <count> [trace.json]\n");
+		std::printf
+		(
+			"usage: metagen_bench <out-dir> <inputs...> [@response-file] | --synthetic <out-dir> <count>\n"
+			"       metagen_bench --scaling <out-dir> <count> [trace.json]\n"
+		);
+
 		return 2;
 	}
+
 	std::vector<std::string> inputs;
 	for (int i = 2; i < argc; ++i)
 	{
@@ -661,10 +779,12 @@ int main(int argc, char** argv)
 				{
 					end = list.size();
 				}
+
 				if (end > pos)
 				{
 					inputs.push_back(list.substr(pos, end - pos));
 				}
+
 				pos = end + 1;
 			}
 		}
@@ -673,5 +793,6 @@ int main(int argc, char** argv)
 			inputs.emplace_back(argv[i]);
 		}
 	}
+
 	return Bench(argv[1], inputs);
 }

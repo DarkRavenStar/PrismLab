@@ -1,6 +1,7 @@
 // Source/Reflect/Tests/ReflectTestTypes.h
 // Tagged types for the reflection tests: nested structs, enums, fixed arrays, std::array, vectors (of structs too),
 // strings, namespaces, attributes, skip and transient members.
+
 #pragma once
 
 #include <array>
@@ -43,13 +44,14 @@ namespace reflect_test
 		{
 			META_PROPERTY(ui.drag, min = 0.01f)
 			f32 m_Scale = 1.0f;
-			Vec3 m_Position{};          // resolved from reflect_test::scene outwards: reflect_test::Vec3
+			Vec3 m_Position{}; // resolved from reflect_test::scene outwards: reflect_test::Vec3
 			std::array<Vec3, 2> m_Bounds{};
 			Channel m_Channel = Channel::RED;
 			Offset m_Offset = Offset::NONE;
 
 			META_PROPERTY(transient)
 			u32 m_CacheKey = 0;
+
 			META_PROPERTY(skip)
 			void* m_UserData = nullptr;
 		};
@@ -76,11 +78,14 @@ namespace reflect_test
 		{
 			META_PROPERTY(plot)
 			u32 m_Count = 0;
+
 			META_PROPERTY(plot)
 			f32 m_Milliseconds = 0.0f;
+
 			META_PROPERTY(plot)
 			bool m_IsBusy = false;
 			u32 m_NotPlotted = 5;
+
 			META_PROPERTY(plot) // tagged, but text is no series
 			std::string m_Label;
 		};

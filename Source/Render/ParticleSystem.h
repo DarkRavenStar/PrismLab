@@ -10,6 +10,7 @@
 // What SDL GPU cannot do here (BENCHMARKS.md): the draw count comes from a CPU-side constant (one command), there is no
 // DrawIndirectCount, so the live count is only the instance count of that one command; the particle pipeline does not enable
 // blending, so particles are opaque discs.
+
 #pragma once
 
 #include "Device.h"
@@ -37,15 +38,25 @@ namespace render
 		BufferHandle m_Counter;
 		BufferHandle m_DrawArguments;
 		BufferHandle m_QuadIndices;
-		bool m_IsInitialized = false; // a RecordParticles recorded the quad upload and every kernel: the draw may run
-		bool m_IsFirstStepSubmitted = false; // the frame that recorded the tick 0 clear reached the GPU
+		// a RecordParticles recorded the quad upload and every kernel: the draw may run
+		bool m_IsInitialized = false;
+		// the frame that recorded the tick 0 clear reached the GPU
+		bool m_IsFirstStepSubmitted = false;
 		u32 m_Tick = 0; // steps recorded in full: the simulation clears the particles at tick 0
-		std::vector<u8> m_CounterReadback; // the live count of the last submitted frame (4 bytes) once EndFrame has run
+		std::vector<u8>
+			m_CounterReadback; // the live count of the last submitted frame (4 bytes) once EndFrame has run
 	};
 
 	// Loads Particles.{CSReset,CSSimulate,CSDrawArguments,VSParticle,PSParticle}.{spv,dxil} from `shaderDirectory`; false when missing.
 	// With the wave-ops tier (native Vulkan) CSSimulateWave.spv takes CSSimulate's place.
-	bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc& desc, const char* shaderDirectory);
+	bool CreateParticles
+	(
+		ParticleSystem& system,
+		Device& device,
+		const ParticleDesc& desc,
+		const char* shaderDirectory
+	);
+
 	void DestroyParticles(ParticleSystem& system);
 
 	// Records the three compute passes for a step of `seconds`; needs BeginFrame and must run outside a render pass. Also uploads
@@ -72,5 +83,11 @@ namespace render
 	u32 ParticleLiveCount(const ParticleSystem& system);
 
 	// Camera axes for a camera at `position` looking at `target` with +Y up: for the billboards.
-	void ComputeCameraAxes(core::Vec3 position, core::Vec3 target, core::Vec3& right, core::Vec3& up);
+	void ComputeCameraAxes
+	(
+		core::Vec3 position,
+		core::Vec3 target,
+		core::Vec3& right,
+		core::Vec3& up
+	);
 } // namespace render

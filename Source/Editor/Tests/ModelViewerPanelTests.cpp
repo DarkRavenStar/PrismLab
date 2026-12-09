@@ -15,9 +15,11 @@ namespace
 	constexpr f32 DISPLAY_SIZE = 800.0f;
 	constexpr f32 WINDOW_WIDTH = 800.0f;
 	constexpr f32 WINDOW_HEIGHT = 600.0f;
-	constexpr f32 CONTENT_BELOW_HEIGHT = 2000.0f; // added under the picture so that the window can scroll
+	// added under the picture so that the window can scroll
+	constexpr f32 CONTENT_BELOW_HEIGHT = 2000.0f;
 	constexpr f32 SECONDS_PER_FRAME = 1.0f; // longer than the double-click time
-	constexpr f32 DOUBLE_CLICK_SECONDS_PER_FRAME = 1.0f / 60.0f; // two clicks on following frames are a double click
+	// two clicks on following frames are a double click
+	constexpr f32 DOUBLE_CLICK_SECONDS_PER_FRAME = 1.0f / 60.0f;
 	constexpr u32 PICTURE_SIZE = 512;
 	constexpr f32 PICTURE_X = 200.0f; // a point on the picture
 	constexpr f32 PICTURE_Y = 200.0f;
@@ -42,21 +44,27 @@ namespace
 		editor::DrawModelViewerPanel(panel);
 		ImGui::Begin("Model Viewer");
 		ImGui::Dummy(ImVec2(1.0f, CONTENT_BELOW_HEIGHT));
-		const WindowState state = { .m_Position = ImGui::GetWindowPos(), .m_ScrollY = ImGui::GetScrollY() };
+		const WindowState state =
+		{ .m_Position = ImGui::GetWindowPos(),
+									.m_ScrollY = ImGui::GetScrollY() };
+
 		ImGui::End();
 		ImGui::Render();
+
 		return state;
 	}
 
 	WindowState MoveTo(editor::ModelViewerPanel& panel, f32 x, f32 y)
 	{
 		ImGui::GetIO().AddMousePosEvent(x, y);
+
 		return DrawFrame(panel);
 	}
 
 	WindowState SetLeftButton(editor::ModelViewerPanel& panel, bool isDown)
 	{
 		ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, isDown);
+
 		return DrawFrame(panel);
 	}
 
@@ -65,6 +73,7 @@ namespace
 	{
 		ImGui::GetIO().AddMouseWheelEvent(0.0f, notches);
 		DrawFrame(panel);
+
 		return DrawFrame(panel);
 	}
 
@@ -89,6 +98,7 @@ namespace
 		{
 			DrawFrame(panel);
 		}
+
 		return context;
 	}
 } // namespace
@@ -157,6 +167,7 @@ TEST_CASE("ModelViewerPictureDoubleClickGoesBackToTheFirstView")
 		.m_Pitch = 1.0f,
 		.m_DistanceScale = 2.0f,
 	};
+
 	MoveTo(panel, PICTURE_X, PICTURE_Y);
 	DrawFrame(panel);
 
@@ -186,6 +197,7 @@ TEST_CASE("APreviewDoubleClickGoesBackToTheRestingView")
 		.m_PanRight = 0.1f,
 		.m_PanUp = 0.1f,
 	};
+
 	editor::ViewportInput input;
 	input.m_IsHovered = true;
 	input.m_WasDoubleClicked = true;

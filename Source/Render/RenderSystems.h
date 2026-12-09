@@ -9,6 +9,7 @@
 // functions of Cull.h (CullInstances, BuildDrawItems, SortDrawItems), which stay as the reference the tests compare with.
 // Who calls it: render::RenderScene (Renderer.cpp), the stress panel (Editor/StressPanel.cpp), the render tool and the
 // benchmark Source/Render/Bench/DodParallelBench.cpp.
+
 #pragma once
 
 #include <vector>
@@ -32,8 +33,10 @@ namespace render
 	// Minimum items per job: rows (or items) per job. Below the minimum a job costs more than the rows it carries (measured in
 	// Source/Render/README.md, "Parallel frame preparation").
 	constexpr u32 CULL_MINIMUM_ITEMS_PER_JOB = 2048;
-	constexpr u32 CULL_CHUNKS_PER_THREAD = 4; // a few chunks per thread so one slow chunk does not stall the join
-	constexpr u32 CULL_COUNTER_STRIDE = 16; // u32 per padded per-chunk counter (one 64-byte cache line)
+	// a few chunks per thread so one slow chunk does not stall the join
+	constexpr u32 CULL_CHUNKS_PER_THREAD = 4;
+	// u32 per padded per-chunk counter (one 64-byte cache line)
+	constexpr u32 CULL_COUNTER_STRIDE = 16;
 	constexpr u32 ITEM_MINIMUM_ITEMS_PER_JOB = 2048;
 	constexpr u32 ITEM_CHUNKS_PER_THREAD = 4;
 	// the radix sort uses one chunk per thread, at least this many items each
@@ -71,7 +74,12 @@ namespace render
 
 	// Same result as SortDrawItems (stable LSD radix sort, same digits, same skipped passes): per-chunk histograms in
 	// parallel, a serial prefix over digit x chunk, a stable parallel scatter. Zone: render::SortSystem.
-	void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, FrameScratch& scratch);
+	void SortSystem
+	(
+		const RenderContext& context,
+		std::vector<DrawItem>& items,
+		FrameScratch& scratch
+	);
 
 	// cull -> keys -> sort (systems) -> stream (serial run-length encoding), filling the CPU part of `stats` like
 	// PrepareDrawStream. Zone: render::PrepareDrawStreamSystem.

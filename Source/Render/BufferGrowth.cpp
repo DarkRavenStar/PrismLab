@@ -19,31 +19,43 @@ namespace render
 		{
 			return core::BufferGrowth::KEPT;
 		}
+
 		const u64 capacity = core::ComputeGrownCapacity(bytes);
 		if (capacity > core::MAX_GROWN_BUFFER_BYTES)
 		{
-			CORE_LOG_ERROR(
+			CORE_LOG_ERROR
+			(
 				"render: buffer '%s' would need %llu bytes, more than a buffer can hold",
 				name,
 				static_cast<unsigned long long>(bytes)
 			);
+
 			return core::BufferGrowth::FAILED;
 		}
+
 		// The new buffer first: when it cannot be created, the old one (and the data in it) is still there.
-		const BufferHandle grown =
-			CreateBuffer(device, { .m_DebugName = name, .m_Size = static_cast<u32>(capacity), .m_Usage = usage });
+		const BufferHandle grown = CreateBuffer
+		(
+			device,
+			{ .m_DebugName = name, .m_Size = static_cast<u32>(capacity), .m_Usage = usage }
+		);
+
 		if (core::FindHandlePoolItem(device.m_Buffers, grown) == nullptr)
 		{
-			CORE_LOG_ERROR(
+			CORE_LOG_ERROR
+			(
 				"render: buffer '%s' of %llu bytes could not be created",
 				name,
 				static_cast<unsigned long long>(capacity)
 			);
+
 			return core::BufferGrowth::FAILED;
 		}
+
 		DestroyBuffer(device, handle);
 		handle = grown;
 		capacityBytes = static_cast<u32>(capacity);
+
 		return core::BufferGrowth::RECREATED;
 	}
-}  // namespace render
+} // namespace render

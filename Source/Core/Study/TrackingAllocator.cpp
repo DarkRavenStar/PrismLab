@@ -22,9 +22,9 @@ namespace core
 		u64 m_Size;
 		u64 m_Alignment;
 		u64 m_Serial;
-		u64 m_Padding;  // keeps the header a multiple of 16 bytes
+		u64 m_Padding; // keeps the header a multiple of 16 bytes
 	};
-}  // namespace core
+} // namespace core
 
 namespace
 {
@@ -63,7 +63,11 @@ namespace
 
 	u64 PrefixSize(const core::AllocationTracker& tracker, u64 alignment)
 	{
-		return core::AlignUp(sizeof(core::TrackingHeader) + tracker.m_GuardSize, BlockAlignment(alignment));
+		return core::AlignUp
+		(
+			sizeof(core::TrackingHeader) + tracker.m_GuardSize,
+			BlockAlignment(alignment)
+		);
 	}
 
 	u64 RawSize(const core::AllocationTracker& tracker, u64 size, u64 alignment)
@@ -79,18 +83,23 @@ namespace
 
 	core::TrackingHeader* HeaderOf(void* memory)
 	{
-		return reinterpret_cast<core::TrackingHeader*>(static_cast<u8*>(memory) - sizeof(core::TrackingHeader));
+		return reinterpret_cast<core::TrackingHeader*>
+		(
+			static_cast<u8*>(memory) - sizeof(core::TrackingHeader)
+		);
 	}
 
 	void WriteGuards(const core::AllocationTracker& tracker, u8* user, u64 size)
 	{
 		if (tracker.m_GuardSize)
 		{
-			std::memset(
+			std::memset
+			(
 				user - sizeof(core::TrackingHeader) - tracker.m_GuardSize,
 				core::TRACKING_GUARD_BYTE,
 				tracker.m_GuardSize
 			);
+
 			std::memset(user + size, core::TRACKING_GUARD_BYTE, tracker.m_GuardSize);
 		}
 	}
@@ -106,6 +115,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -119,6 +129,7 @@ namespace
 		{
 			tracker.m_LiveList = header->m_Next;
 		}
+
 		if (header->m_Next)
 		{
 			header->m_Next->m_Previous = header->m_Previous;
@@ -131,16 +142,22 @@ namespace
 		u8* raw = nullptr;
 		if (DoesRawSizeFit(tracker, size, alignment))
 		{
-			raw = static_cast<u8*>(
-				core::Allocate(tracker.m_Parent, RawSize(tracker, size, alignment), BlockAlignment(alignment))
-			);
+			raw = static_cast<u8*>(core::Allocate
+			(
+				tracker.m_Parent,
+				RawSize(tracker, size, alignment),
+				BlockAlignment(alignment)
+			));
 		}
+
 		LockGuard lock(tracker);
 		if (!raw)
 		{
 			++tracker.m_Stats.m_FailedCount;
+
 			return nullptr;
 		}
+
 		u8* user = raw + PrefixSize(tracker, alignment);
 		core::TrackingHeader* header = HeaderOf(user);
 		*header = core::TrackingHeader{
@@ -151,10 +168,12 @@ namespace
 			.m_Serial = tracker.m_NextSerial++,
 			.m_Padding = 0,
 		};
+
 		if (tracker.m_LiveList)
 		{
 			tracker.m_LiveList->m_Previous = header;
 		}
+
 		tracker.m_LiveList = header;
 		WriteGuards(tracker, user, size);
 		core::AllocationStats& stats = tracker.m_Stats;
@@ -166,6 +185,7 @@ namespace
 		{
 			stats.m_PeakBytes = stats.m_LiveBytes;
 		}
+
 		return user;
 	}
 
@@ -186,6 +206,7 @@ namespace
 		{
 			return false;
 		}
+
 		LockGuard lock(tracker);
 		core::TrackingHeader* header = HeaderOf(user);
 		CORE_ASSERT(header->m_Size == oldSize);
@@ -194,6 +215,7 @@ namespace
 		{
 			std::memset(user + newSize, core::TRACKING_GUARD_BYTE, tracker.m_GuardSize);
 		}
+
 		core::AllocationStats& stats = tracker.m_Stats;
 		++stats.m_ResizeCount;
 		stats.m_LiveBytes = stats.m_LiveBytes - oldSize + newSize;
@@ -201,10 +223,12 @@ namespace
 		{
 			stats.m_TotalBytes += newSize - oldSize;
 		}
+
 		if (stats.m_LiveBytes > stats.m_PeakBytes)
 		{
 			stats.m_PeakBytes = stats.m_LiveBytes;
 		}
+
 		return true;
 	}
 
@@ -215,27 +239,37 @@ namespace
 		{
 			LockGuard lock(tracker);
 			core::TrackingHeader* header = HeaderOf(user);
-			CORE_ASSERT_MESSAGE(header->m_Size == size, "Free with a different size than the allocation");
-			CORE_ASSERT_MESSAGE(
+			CORE_ASSERT_MESSAGE
+			(
+				header->m_Size == size,
+				"Free with a different size than the allocation"
+			);
+
+			CORE_ASSERT_MESSAGE
+			(
 				header->m_Alignment == alignment,
 				"Free with a different alignment than the allocation"
 			);
+
 			if (!AreGuardsIntact(tracker, user, header->m_Size))
 			{
 				++tracker.m_Stats.m_GuardFailureCount;
-				CORE_LOG_ERROR(
+				CORE_LOG_ERROR
+				(
 					"%s: guard bytes of allocation #%llu (%llu bytes) were overwritten",
 					tracker.m_Name,
 					static_cast<unsigned long long>(header->m_Serial),
 					static_cast<unsigned long long>(header->m_Size)
 				);
 			}
+
 			Unlink(tracker, header);
 			++tracker.m_Stats.m_FreeCount;
 			--tracker.m_Stats.m_LiveCount;
 			tracker.m_Stats.m_LiveBytes -= header->m_Size;
 		}
-		core::Free(
+		core::Free
+		(
 			tracker.m_Parent,
 			user - PrefixSize(tracker, alignment),
 			RawSize(tracker, size, alignment),
@@ -249,19 +283,25 @@ namespace
 		.m_Resize = TrackingResize,
 		.m_Free = TrackingFree,
 	};
-}  // namespace
+} // namespace
 
 namespace core
 {
 	Allocator TrackingAllocator(AllocationTracker& tracker)
 	{
-		CORE_ASSERT_MESSAGE(IsValid(tracker.m_Parent), "AllocationTracker needs a parent allocator");
+		CORE_ASSERT_MESSAGE
+		(
+			IsValid(tracker.m_Parent),
+			"AllocationTracker needs a parent allocator"
+		);
+
 		return Allocator{ .m_Context = &tracker, .m_Functions = &TRACKING_FUNCTIONS };
 	}
 
 	AllocationStats GetAllocationStats(const AllocationTracker& tracker)
 	{
 		const LockGuard lock(tracker);
+
 		return tracker.m_Stats;
 	}
 
@@ -282,8 +322,10 @@ namespace core
 					static_cast<unsigned long long>(header->m_Alignment)
 				);
 			}
+
 			++count;
 		}
+
 		return count;
 	}
 
@@ -299,7 +341,9 @@ namespace core
 				++broken;
 			}
 		}
+
 		tracker.m_Stats.m_GuardFailureCount += broken;
+
 		return broken;
 	}
 
@@ -309,4 +353,4 @@ namespace core
 		tracker.m_LiveList = nullptr;
 		tracker.m_Stats = AllocationStats{};
 	}
-}  // namespace core
+} // namespace core

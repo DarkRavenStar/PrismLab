@@ -9,6 +9,7 @@
 //   "PrismLabRole"  1 byte, a TextureRole (0 COLOR, 1 DATA, 2 NORMAL, 3 SINGLE_CHANNEL)
 //   "PrismLabKey"   8 bytes little endian, MakeTextureCacheKey of the source pixels and settings (a stale file has another key)
 // Any KTX2 viewer opens these files; BC7/BC5/BC4/ASTC data is the plain block data of the format.
+
 #pragma once
 
 #include <string>
@@ -37,6 +38,7 @@ namespace render
 
 	// The KTX2 file bytes of `texture` carrying `key`; empty when libktx refuses the texture.
 	std::vector<u8> SerializeCompressedTexture(const CompressedTexture& texture, u64 key);
+
 	// Parses with libktx and validates; false for any damaged, truncated or unsupported file (supercompressed, array, cube,
 	// 3D, or a format PrismLab does not use). `key` receives the stored key.
 	bool ParseCompressedTexture(const u8* bytes, u64 size, CompressedTexture& texture, u64& key);
@@ -45,6 +47,7 @@ namespace render
 	std::string TextureCacheFilePath(const std::string& directory, u64 key);
 
 	bool WriteTextureCacheFile(const std::string& path, const CompressedTexture& texture, u64 key);
+
 	// false when the file is missing, damaged, or carries another key than `expectedKey`.
 	bool ReadTextureCacheFile(const std::string& path, u64 expectedKey, CompressedTexture& texture);
 
@@ -68,7 +71,8 @@ namespace render
 	struct PreparedModelImage
 	{
 		CompressedTexture m_Compressed; // without levels: upload m_MipChain
-		ImageMipChain m_MipChain; // built only when m_Compressed has no levels: no block format, or it failed
+		// built only when m_Compressed has no levels: no block format, or it failed
+		ImageMipChain m_MipChain;
 	};
 
 	// What an uploader needs for one image on a device with `support`. Where ChooseTextureFormat names a block format, the

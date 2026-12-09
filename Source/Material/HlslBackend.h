@@ -8,6 +8,7 @@
 //   float4 prism_texture(uint slot, float2 uv);   // TEXTURE op; Texture2D g_Texture0..3 : register(t0..t3, space2) +
 //                                                 // SamplerState g_Sampler0..3 : register(s0..s3, space2)
 //   float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry (simple lighting), for compile tests
+
 #pragma once
 
 #include <string>
@@ -20,7 +21,8 @@ namespace material
 
 	struct HlslOptions
 	{
-		bool m_HasSwatchEntry = true; // emit PrismSwatchPS; false: only the functions (the renderer includes the text)
+		// emit PrismSwatchPS; false: only the functions (the renderer includes the text)
+		bool m_HasSwatchEntry = true;
 		// Emit the texture slot declarations and prism_texture (guarded by PRISMLAB_TEXTURE_SLOTS_DECLARED). Off by default:
 		// the renderer puts its own copy ahead of the text (MaterialProgram.cpp, TEXTURE_DECLARATIONS_HLSL). On for a self-contained text.
 		bool m_DeclareTextures = false;

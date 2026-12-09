@@ -17,23 +17,16 @@ namespace platform
 	{
 		switch (status)
 		{
-		case PlatformStatus::OK:
-			return "OK";
-		case PlatformStatus::NOT_SUPPORTED:
-			return "NOT_SUPPORTED";
-		case PlatformStatus::UNAVAILABLE:
-			return "UNAVAILABLE";
-		case PlatformStatus::NOT_FOUND:
-			return "NOT_FOUND";
-		case PlatformStatus::INVALID_ARGUMENT:
-			return "INVALID_ARGUMENT";
-		case PlatformStatus::OUT_OF_MEMORY:
-			return "OUT_OF_MEMORY";
-		case PlatformStatus::PERMISSION_DENIED:
-			return "PERMISSION_DENIED";
-		case PlatformStatus::IO_ERROR:
-			return "IO_ERROR";
+		case PlatformStatus::OK: return "OK";
+		case PlatformStatus::NOT_SUPPORTED: return "NOT_SUPPORTED";
+		case PlatformStatus::UNAVAILABLE: return "UNAVAILABLE";
+		case PlatformStatus::NOT_FOUND: return "NOT_FOUND";
+		case PlatformStatus::INVALID_ARGUMENT: return "INVALID_ARGUMENT";
+		case PlatformStatus::OUT_OF_MEMORY: return "OUT_OF_MEMORY";
+		case PlatformStatus::PERMISSION_DENIED: return "PERMISSION_DENIED";
+		case PlatformStatus::IO_ERROR: return "IO_ERROR";
 		}
+
 		return "UNKNOWN_STATUS";
 	}
 
@@ -41,28 +34,26 @@ namespace platform
 	{
 		switch (kind)
 		{
-		case PlatformType::WINDOWS:
-			return "Windows";
-		case PlatformType::LINUX:
-			return "Linux";
-		case PlatformType::ANDROID_OS:
-			return "Android";
-		case PlatformType::HARMONY_OS:
-			return "HarmonyOS";
-		case PlatformType::OTHER:
-			return "Other";
+		case PlatformType::WINDOWS: return "Windows";
+		case PlatformType::LINUX: return "Linux";
+		case PlatformType::ANDROID_OS: return "Android";
+		case PlatformType::HARMONY_OS: return "HarmonyOS";
+		case PlatformType::OTHER: return "Other";
 		}
+
 		return "Unknown";
 	}
 
 	PlatformStatus CreatePlatformContext(const PlatformDesc& desc, PlatformContext& context)
 	{
-		const char* assetRoot = desc.m_AssetRootDirectory != nullptr ? desc.m_AssetRootDirectory : "";
+		const char* assetRoot =
+			desc.m_AssetRootDirectory != nullptr ? desc.m_AssetRootDirectory : "";
 		const std::size_t assetRootLength = std::strlen(assetRoot);
 		if (assetRootLength >= ASSET_ROOT_CAPACITY)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
+
 		context.m_Type = GetPlatformType();
 		std::memcpy(context.m_AssetRootDirectory, assetRoot, assetRootLength + 1);
 		context.m_PinPerformanceRoles = desc.m_PinPerformanceRoles;
@@ -83,6 +74,7 @@ namespace platform
 		{
 			context.m_PerformanceHintManager = APerformanceHint_getManager();
 		}
+
 		if (__builtin_available(android 30, *))
 		{
 			context.m_ThermalManager = AThermal_acquireManager();
@@ -98,9 +90,13 @@ namespace platform
 		{
 			if (__builtin_available(android 33, *))
 			{
-				APerformanceHint_closeSession(static_cast<APerformanceHintSession*>(context.m_PerformanceHintSession));
+				APerformanceHint_closeSession
+				(
+					static_cast<APerformanceHintSession*>(context.m_PerformanceHintSession)
+				);
 			}
 		}
+
 		if (context.m_ThermalManager != nullptr)
 		{
 			if (__builtin_available(android 30, *))
@@ -108,10 +104,11 @@ namespace platform
 				AThermal_releaseManager(static_cast<AThermalManager*>(context.m_ThermalManager));
 			}
 		}
+
 		// The hint manager is owned by the system; there is nothing to release.
 #endif
 		context.m_PerformanceHintSession = nullptr;
 		context.m_PerformanceHintManager = nullptr;
 		context.m_ThermalManager = nullptr;
 	}
-}  // namespace platform
+} // namespace platform

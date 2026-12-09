@@ -4,6 +4,7 @@
 // Nothing parses record text at start-up; an unknown op, socket type, attribute, builtin or MaterialX form is a C++ compile error.
 // EXTENDING: a new record key is a member here (in the schema's order, designated initializers need it) and a `key: [type, member, ...]`
 //   line in the schema of Nodes/material_nodes.meta; Tools/Metagen/Src/TypedRecords.cpp lists the field types.
+
 #pragma once
 
 #include <span>
@@ -46,7 +47,8 @@ namespace material
 		const char* m_Name = "";
 		SocketType m_Type = SocketType::COUNT;
 		f32 m_DefaultValue = 0.0f; // repeated over the components
-		Attribute m_DefaultAttribute = Attribute::COUNT; // `= attr.uv`: the shader input itself; COUNT = none
+		// `= attr.uv`: the shader input itself; COUNT = none
+		Attribute m_DefaultAttribute = Attribute::COUNT;
 	};
 
 	// One `socket: name` item of `mtlx_inputs` / `mtlx_outputs`.

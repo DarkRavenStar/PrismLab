@@ -58,6 +58,7 @@ TEST_CASE("PanelRenderSizeIgnoresJitterBelowTheHysteresis")
 		const u32 width = frame % 2 == 0 ? START_WIDTH + JITTER : START_WIDTH - JITTER;
 		CHECK_FALSE(Update(tracker, width, START_HEIGHT + JITTER));
 	}
+
 	CHECK(tracker.m_CurrentWidth == START_WIDTH);
 	CHECK(tracker.m_CurrentHeight == START_HEIGHT);
 	CHECK(tracker.m_StableFrames == 0);
@@ -73,12 +74,14 @@ TEST_CASE("PanelRenderSizeWaitsForADragToStop")
 		width += PANEL_RENDER_HYSTERESIS_PIXELS; // another aligned size every frame
 		CHECK_FALSE(Update(tracker, width, START_HEIGHT));
 	}
+
 	CHECK(tracker.m_CurrentWidth == START_WIDTH);
 	// The last drag frame was the first one at `width`.
 	for (u32 frame = 2; frame < PANEL_RENDER_SETTLE_FRAMES; ++frame)
 	{
 		CHECK_FALSE(Update(tracker, width, START_HEIGHT));
 	}
+
 	CHECK(Update(tracker, width, START_HEIGHT));
 	CHECK(tracker.m_CurrentWidth == width);
 }
@@ -87,11 +90,13 @@ TEST_CASE("PanelRenderSizeCommitsASettledSizeOnce")
 {
 	PanelRenderSizeTracker tracker;
 	REQUIRE(Update(tracker, START_WIDTH, START_HEIGHT));
-	constexpr u32 NEW_HEIGHT = START_HEIGHT + PANEL_RENDER_HYSTERESIS_PIXELS; // exactly the threshold counts
+	// exactly the threshold counts
+	constexpr u32 NEW_HEIGHT = START_HEIGHT + PANEL_RENDER_HYSTERESIS_PIXELS;
 	for (u32 frame = 1; frame < PANEL_RENDER_SETTLE_FRAMES; ++frame)
 	{
 		CHECK_FALSE(Update(tracker, START_WIDTH, NEW_HEIGHT));
 	}
+
 	CHECK(Update(tracker, START_WIDTH, NEW_HEIGHT));
 	CHECK(tracker.m_CurrentHeight == NEW_HEIGHT);
 	CHECK(tracker.m_PendingWidth == 0);

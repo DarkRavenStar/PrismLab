@@ -30,6 +30,7 @@
 // a value of the wrong type fails to compile in the generated file. Tags reach the type tables as the same string
 // attributes as the macro form (`Serialize = true` stores key `Serialize`, value `true`); Skip, Transient and
 // Type = "Alias" map onto the macro flags `skip`, `transient` and `type = Alias`. Grammar and rules: Tools/Metagen/README.md.
+
 #pragma once
 
 #define META_STRUCT(...)
@@ -66,9 +67,11 @@ namespace meta
 		const char* Type = ""; // the real type of an alias the registry cannot see, e.g. "Vec4"
 		const char* Tooltip = "";
 		const char* Label = ""; // editor label; empty: the member name
-		float Min = 0.0f; // editor range, step and the slider/drag widget choice are read from the attributes
+		// editor range, step and the slider/drag widget choice are read from the attributes
+		float Min = 0.0f;
 		float Max = 0.0f;
 		float Step = 0.0f;
-		const char* Widget = ""; // "slider", "drag", "color", ...: a hint, the editor decides what it knows
+		// "slider", "drag", "color", ...: a hint, the editor decides what it knows
+		const char* Widget = "";
 	};
 } // namespace meta

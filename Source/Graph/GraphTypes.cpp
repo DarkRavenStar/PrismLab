@@ -9,37 +9,25 @@ namespace graph
 	{
 		switch (error)
 		{
-		case Error::NONE:
-			return "NONE";
-		case Error::STALE_HANDLE:
-			return "STALE_HANDLE";
-		case Error::INVALID_ARGUMENT:
-			return "INVALID_ARGUMENT";
-		case Error::DIRECTION_MISMATCH:
-			return "DIRECTION_MISMATCH";
-		case Error::TYPE_MISMATCH:
-			return "TYPE_MISMATCH";
-		case Error::INPUT_OCCUPIED:
-			return "INPUT_OCCUPIED";
-		case Error::LINK_EXISTS:
-			return "LINK_EXISTS";
-		case Error::CYCLE:
-			return "CYCLE";
-		case Error::DANGLING_LINK:
-			return "DANGLING_LINK";
-		case Error::OUT_OF_MEMORY:
-			return "OUT_OF_MEMORY";
-		case Error::NOTHING_TO_UNDO:
-			return "NOTHING_TO_UNDO";
-		case Error::NOTHING_TO_REDO:
-			return "NOTHING_TO_REDO";
-		case Error::NO_HISTORY:
-			return "NO_HISTORY";
+		case Error::NONE: return "NONE";
+		case Error::STALE_HANDLE: return "STALE_HANDLE";
+		case Error::INVALID_ARGUMENT: return "INVALID_ARGUMENT";
+		case Error::DIRECTION_MISMATCH: return "DIRECTION_MISMATCH";
+		case Error::TYPE_MISMATCH: return "TYPE_MISMATCH";
+		case Error::INPUT_OCCUPIED: return "INPUT_OCCUPIED";
+		case Error::LINK_EXISTS: return "LINK_EXISTS";
+		case Error::CYCLE: return "CYCLE";
+		case Error::DANGLING_LINK: return "DANGLING_LINK";
+		case Error::OUT_OF_MEMORY: return "OUT_OF_MEMORY";
+		case Error::NOTHING_TO_UNDO: return "NOTHING_TO_UNDO";
+		case Error::NOTHING_TO_REDO: return "NOTHING_TO_REDO";
+		case Error::NO_HISTORY: return "NO_HISTORY";
 		}
+
 		return "UNKNOWN";
 	}
 
-// Each type accepts itself: bit `type` of accepts[type]. The table holds MAX_SOCKET_TYPES entries of one u64 each.
+	// Each type accepts itself: bit `type` of accepts[type]. The table holds MAX_SOCKET_TYPES entries of one u64 each.
 	TypeRules MakeTypeRules(u32 typeCount, bool oneLinkPerInput)
 	{
 		TypeRules rules;
@@ -49,6 +37,7 @@ namespace graph
 		{
 			rules.m_AcceptedTypeMasks[type] = u64{ 1 } << type;
 		}
+
 		return rules;
 	}
 
@@ -58,14 +47,17 @@ namespace graph
 		{
 			return Error::INVALID_ARGUMENT;
 		}
+
 		rules.m_AcceptedTypeMasks[to] |= u64{ 1 } << from;
+
 		return Error::NONE;
 	}
 
-// One shift and one AND per query; unknown types never connect.
+	// One shift and one AND per query; unknown types never connect.
 	bool CanConnectTypes(const TypeRules& rules, SocketTypeId from, SocketTypeId to)
 	{
-		return from < rules.m_TypeCount && to < rules.m_TypeCount && (rules.m_AcceptedTypeMasks[to] >> from & 1u) != 0;
+		return from < rules.m_TypeCount && to < rules.m_TypeCount &&
+			(rules.m_AcceptedTypeMasks[to] >> from & 1u) != 0;
 	}
 
-}  // namespace graph
+} // namespace graph

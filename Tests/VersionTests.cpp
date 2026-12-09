@@ -14,6 +14,7 @@ TEST_CASE("VersionIsDottedTriple")
 	{
 		dotCount += *c == '.';
 	}
+
 	CHECK(dotCount == 2);
 	CHECK(std::strlen(version) >= 5);
 }

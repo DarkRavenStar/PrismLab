@@ -26,7 +26,8 @@ namespace
 {
 	constexpr const char* TEST_CONTENT_URI = "content://prismlab.test/document/1";
 	constexpr u64 MOCK_CHUNK_BYTES = 7;
-	constexpr size_t MOCK_CONTENT_BYTES = 100; // not a multiple of the chunk, so the last piece is short
+	// not a multiple of the chunk, so the last piece is short
+	constexpr size_t MOCK_CONTENT_BYTES = 100;
 
 	// Puts the previous content:// handler back at the end of a test.
 	struct ReadHandlerRestore
@@ -101,13 +102,15 @@ namespace
 		std::string FileUtf8(const char* name) const
 		{
 			const std::u8string path = (m_Path / name).u8string();
+
 			return std::string(path.begin(), path.end());
 		}
 	};
 
 #if PLATFORM_HAS_LINUX_KERNEL
 	constexpr size_t PIPE_TEST_BYTES = 1024 * 1024; // 64 read chunks
-	constexpr u32 MOST_PIPE_ALLOCATIONS = 16; // doubling needs fewer, one growth per chunk needs about 64
+	// doubling needs fewer, one growth per chunk needs about 64
+	constexpr u32 MOST_PIPE_ALLOCATIONS = 16;
 
 	// The heap, counting its allocations and never resizing in place, so that every growth of an array shows.
 	struct CountedHeap
@@ -120,6 +123,7 @@ namespace
 	{
 		CountedHeap& counted = *static_cast<CountedHeap*>(context);
 		++counted.m_AllocationCount;
+
 		return core::Allocate(counted.m_Heap, size, alignment);
 	}
 
@@ -147,7 +151,11 @@ TEST_CASE("ReadWholeFile reads back what WriteFileAtomically wrote under a non-A
 	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
 	const std::string path = folder.FileUtf8("round_trip.txt");
 	const std::string text = "line one\nline two\n";
-	REQUIRE(platform::WriteFileAtomically(path.c_str(), std::string_view(text)) == platform::PlatformStatus::OK);
+	REQUIRE
+	(
+		platform::WriteFileAtomically(path.c_str(), std::string_view(text)) ==
+		platform::PlatformStatus::OK
+	);
 
 	std::string readText;
 	CHECK(platform::ReadWholeFile(path.c_str(), readText) == platform::PlatformStatus::OK);
@@ -166,7 +174,12 @@ TEST_CASE("ReadWholeFile reads an empty file and a file larger than one read chu
 {
 	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
 	const std::string emptyPath = folder.FileUtf8("empty.bin");
-	REQUIRE(platform::WriteFileAtomically(emptyPath.c_str(), std::string_view()) == platform::PlatformStatus::OK);
+	REQUIRE
+	(
+		platform::WriteFileAtomically(emptyPath.c_str(), std::string_view()) ==
+		platform::PlatformStatus::OK
+	);
+
 	std::vector<u8> bytes = { 1, 2, 3 };
 	CHECK(platform::ReadWholeFile(emptyPath.c_str(), bytes) == platform::PlatformStatus::OK);
 	CHECK(bytes.empty());
@@ -176,6 +189,7 @@ TEST_CASE("ReadWholeFile reads an empty file and a file larger than one read chu
 	{
 		big[i] = static_cast<u8>(i * 31u);
 	}
+
 	const std::string bigPath = folder.FileUtf8("big.bin");
 	REQUIRE(platform::WriteFileAtomically(bigPath.c_str(), big) == platform::PlatformStatus::OK);
 	std::vector<u8> readBack;
@@ -183,20 +197,32 @@ TEST_CASE("ReadWholeFile reads an empty file and a file larger than one read chu
 	CHECK(readBack == big);
 }
 
-TEST_CASE("ReadWholeFile reports a missing file, a folder and a bad path, and leaves the buffer empty")
+TEST_CASE(
+	"ReadWholeFile reports a missing file, a folder and a bad path, and leaves the buffer empty"
+)
 {
 	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
 	std::string text = "stale";
-	CHECK(platform::ReadWholeFile(folder.FileUtf8("missing.txt").c_str(), text) == platform::PlatformStatus::NOT_FOUND);
+	CHECK
+	(
+		platform::ReadWholeFile(folder.FileUtf8("missing.txt").c_str(), text) ==
+		platform::PlatformStatus::NOT_FOUND
+	);
+
 	CHECK(text.empty());
-	CHECK(
+	CHECK
+	(
 		platform::ReadWholeFile(folder.FileUtf8("no_folder/missing.txt").c_str(), text) ==
 		platform::PlatformStatus::NOT_FOUND
 	);
+
 	CHECK(platform::ReadWholeFile("", text) == platform::PlatformStatus::INVALID_ARGUMENT);
 	CHECK(platform::ReadWholeFile(nullptr, text) == platform::PlatformStatus::INVALID_ARGUMENT);
 	// A folder opens on some platforms and fails on others; it must never report OK with a bogus file.
-	CHECK(platform::ReadWholeFile(folder.FileUtf8("").c_str(), text) != platform::PlatformStatus::OK);
+	CHECK
+	(
+		platform::ReadWholeFile(folder.FileUtf8("").c_str(), text) != platform::PlatformStatus::OK
+	);
 }
 
 #if PLATFORM_HAS_LINUX_KERNEL
@@ -208,7 +234,8 @@ TEST_CASE("ReadWholeFile grows an array geometrically while reading a pipe (Linu
 	const std::vector<u8> sent(PIPE_TEST_BYTES, u8{ 7 });
 
 	// Opening either end of a pipe waits for the other one, so the writer runs beside the read.
-	std::thread writer(
+	std::thread writer
+	(
 		[&path, &sent]
 		{
 			std::FILE* file = std::fopen(path.c_str(), "wb");
@@ -220,6 +247,7 @@ TEST_CASE("ReadWholeFile grows an array geometrically while reading a pipe (Linu
 			}
 		}
 	);
+
 	CountedHeap counted{ .m_Heap = core::HeapAllocator() };
 	core::Array<u8> received(core::Allocator{ &counted, &COUNTED_HEAP_FUNCTIONS });
 	const platform::PlatformStatus status = platform::ReadWholeFile(path.c_str(), received);
@@ -235,7 +263,11 @@ TEST_CASE("ReadWholeFile grows an array geometrically while reading a pipe (Linu
 TEST_CASE("ReadWholeFile rejects a path that is not valid UTF-8 (Windows)")
 {
 	std::string text;
-	CHECK(platform::ReadWholeFile("bad_\xFF_name.txt", text) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK
+	(
+		platform::ReadWholeFile("bad_\xFF_name.txt", text) ==
+		platform::PlatformStatus::INVALID_ARGUMENT
+	);
 }
 #endif
 
@@ -257,13 +289,25 @@ TEST_CASE("ReadWholeFile on a content:// URI without a handler is not supported"
 	platform::SetContentUriHandler({});
 
 	std::string text = "stale";
-	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::NOT_SUPPORTED);
+	CHECK
+	(
+		platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::NOT_SUPPORTED
+	);
+
 	CHECK(text.empty());
 	std::vector<u8> bytes = { 1 };
-	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::NOT_SUPPORTED);
+	CHECK
+	(
+		platform::ReadWholeFile(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::NOT_SUPPORTED
+	);
+
 	CHECK(bytes.empty());
 	core::Array<u8> array(core::HeapAllocator());
-	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, array) == platform::PlatformStatus::NOT_SUPPORTED);
+	CHECK
+	(
+		platform::ReadWholeFile(TEST_CONTENT_URI, array) == platform::PlatformStatus::NOT_SUPPORTED
+	);
+
 	CHECK(array.m_Count == 0);
 }
 

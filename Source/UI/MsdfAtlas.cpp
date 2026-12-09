@@ -39,31 +39,46 @@ namespace ui
 		constexpr u8 OPAQUE_ALPHA = 255;
 		constexpr f32 BYTE_MAX = 255.0f;
 		constexpr f32 MIN_PIXELS_PER_EM = 4.0f;
-		constexpr f32 MIN_FIELD_RANGE = 2.0f; // msdfgen README: the range must be at least 2 pixels for anti-aliasing
-		constexpr u32 MAXIMUM_ATLAS_SIDE = 0xffffu; // glyph rectangles are 16-bit (PackRect, GlyphRecord)
+		// msdfgen README: the range must be at least 2 pixels for anti-aliasing
+		constexpr f32 MIN_FIELD_RANGE = 2.0f;
+		// glyph rectangles are 16-bit (PackRect, GlyphRecord)
+		constexpr u32 MAXIMUM_ATLAS_SIDE = 0xffffu;
 
 		// Settings the builder can work with: sizes that are numbers and fit the atlas, ranges of code points that
 		// exist, and an atlas whose texels the 16-bit glyph rectangles can name.
 		bool AreSettingsUsable(const FontSettings& settings)
 		{
-			if (settings.m_MaxAtlasSize > MAXIMUM_ATLAS_SIDE || !std::isfinite(settings.m_PixelsPerEm) ||
+			if (settings.m_MaxAtlasSize > MAXIMUM_ATLAS_SIDE ||
+				!std::isfinite(settings.m_PixelsPerEm) ||
 				!std::isfinite(settings.m_FieldRangePixels))
 			{
 				return false;
 			}
-			return settings.m_PixelsPerEm >= MIN_PIXELS_PER_EM && settings.m_FieldRangePixels >= MIN_FIELD_RANGE &&
+
+			return settings.m_PixelsPerEm >= MIN_PIXELS_PER_EM &&
+				settings.m_FieldRangePixels >= MIN_FIELD_RANGE &&
 				settings.m_FieldRangePixels <= static_cast<f32>(settings.m_MaxAtlasSize) &&
-				settings.m_LastCodepoint >= settings.m_FirstCodepoint && settings.m_LastCodepoint <= MAX_CODEPOINT &&
+				settings.m_LastCodepoint >= settings.m_FirstCodepoint &&
+				settings.m_LastCodepoint <= MAX_CODEPOINT &&
 				settings.m_ExtraLastCodepoint <= MAX_CODEPOINT;
 		}
 
 		msdfgen::Point2 ToPoint(f32 x, f32 y, f32 emScale)
 		{
-			return msdfgen::Point2(static_cast<double>(x) * emScale, static_cast<double>(y) * emScale);
+			return msdfgen::Point2
+			(
+				static_cast<double>(x) * emScale,
+				static_cast<double>(y) * emScale
+			);
 		}
 
 		// Copies a glyph outline (lines, quadratic and cubic curves) into an msdfgen shape in em units.
-		void BuildShape(const stbtt_vertex* vertices, int vertexCount, f32 emScale, msdfgen::Shape& shape)
+		void BuildShape(
+			const stbtt_vertex* vertices,
+			int vertexCount,
+			f32 emScale,
+			msdfgen::Shape& shape
+		)
 		{
 			msdfgen::Contour* contour = nullptr;
 			msdfgen::Point2 current;
@@ -73,35 +88,40 @@ namespace ui
 				const msdfgen::Point2 target = ToPoint(v.x, v.y, emScale);
 				switch (v.type)
 				{
-				case STBTT_vmove:
-					contour = &shape.addContour();
-					break;
+				case STBTT_vmove: contour = &shape.addContour(); break;
 				case STBTT_vline:
 					if (contour != nullptr && !(target == current))
 					{
 						contour->addEdge(msdfgen::EdgeHolder(current, target));
 					}
+
 					break;
 				case STBTT_vcurve:
 					if (contour != nullptr)
 					{
-						contour->addEdge(msdfgen::EdgeHolder(current, ToPoint(v.cx, v.cy, emScale), target));
+						contour->addEdge
+						(
+							msdfgen::EdgeHolder(current, ToPoint(v.cx, v.cy, emScale), target)
+						);
 					}
+
 					break;
 				case STBTT_vcubic:
 					if (contour != nullptr)
 					{
-						contour->addEdge(msdfgen::EdgeHolder(
+						contour->addEdge(msdfgen::EdgeHolder
+						(
 							current,
 							ToPoint(v.cx, v.cy, emScale),
 							ToPoint(v.cx1, v.cy1, emScale),
 							target
 						));
 					}
+
 					break;
-				default:
-					break;
+				default: break;
 				}
+
 				current = target;
 			}
 		}
@@ -123,7 +143,12 @@ namespace ui
 			const GlyphRecord& record = work.m_Record;
 			msdfgen::Shape& shape = work.m_Shape;
 			shape.normalize();
-			msdfgen::edgeColoringSimple(shape, static_cast<double>(settings.m_CornerAngleDegrees) * DEGREES_TO_RADIANS);
+			msdfgen::edgeColoringSimple
+			(
+				shape,
+				static_cast<double>(settings.m_CornerAngleDegrees) * DEGREES_TO_RADIANS
+			);
+
 			msdfgen::Bitmap<float, 3> field(record.m_AtlasWidth, record.m_AtlasHeight);
 			const f64 scale = settings.m_PixelsPerEm;
 			const f64 offsetEm = marginTexels / scale;
@@ -132,20 +157,25 @@ namespace ui
 			(
 				field,
 				shape,
-				msdfgen::Projection(
+				msdfgen::Projection
+				(
 					msdfgen::Vector2(scale, scale),
 					msdfgen::Vector2(-work.m_BoxLeftEm + offsetEm, -work.m_BoxBottomEm + offsetEm)
 				),
 				msdfgen::Range(static_cast<double>(settings.m_FieldRangePixels) / scale),
 				config
 			);
+
 			for (u32 y = 0; y < record.m_AtlasHeight; ++y)
 			{
 				const u32 atlasRow = record.m_AtlasY + (record.m_AtlasHeight - 1 - y);
 				for (u32 x = 0; x < record.m_AtlasWidth; ++x)
 				{
 					const float* source = field(static_cast<int>(x), static_cast<int>(y));
-					u8* target = &pixels[(static_cast<size_t>(atlasRow) * atlasWidth + record.m_AtlasX + x) * 4];
+					u8* target =
+						&pixels
+							[(static_cast<size_t>(atlasRow) * atlasWidth + record.m_AtlasX + x) *
+							 4];
 					target[0] = FieldToByte(source[0]);
 					target[1] = FieldToByte(source[1]);
 					target[2] = FieldToByte(source[2]);
@@ -157,9 +187,12 @@ namespace ui
 
 	bool CodepointInRanges(u32 codepoint, const FontSettings& settings)
 	{
-		const bool inFirst = codepoint >= settings.m_FirstCodepoint && codepoint <= settings.m_LastCodepoint;
-		const bool inExtra = settings.m_ExtraFirstCodepoint != 0 && codepoint >= settings.m_ExtraFirstCodepoint &&
+		const bool inFirst =
+			codepoint >= settings.m_FirstCodepoint && codepoint <= settings.m_LastCodepoint;
+		const bool inExtra = settings.m_ExtraFirstCodepoint != 0 &&
+			codepoint >= settings.m_ExtraFirstCodepoint &&
 			codepoint <= settings.m_ExtraLastCodepoint;
+
 		return inFirst || inExtra;
 	}
 
@@ -174,17 +207,24 @@ namespace ui
 		{
 			return;
 		}
+
 		const f32 emScale = stbtt_ScaleForMappingEmToPixels(&font, 1.0f);
 		std::vector<int> glyphIndices;
 		for (const GlyphWork& work : loaded.m_Works)
 		{
-			glyphIndices.push_back(stbtt_FindGlyphIndex(&font, static_cast<int>(work.m_Record.m_Codepoint)));
+			glyphIndices.push_back
+			(
+				stbtt_FindGlyphIndex(&font, static_cast<int>(work.m_Record.m_Codepoint))
+			);
 		}
+
 		for (size_t left = 0; left < loaded.m_Works.size(); ++left)
 		{
 			for (size_t right = 0; right < loaded.m_Works.size(); ++right)
 			{
-				const int kern = stbtt_GetGlyphKernAdvance(&font, glyphIndices[left], glyphIndices[right]);
+				const int kern =
+					stbtt_GetGlyphKernAdvance(&font, glyphIndices[left], glyphIndices[right]);
+
 				if (kern != 0)
 				{
 					loaded.m_Kerning.push_back({ loaded.m_Works[left].m_Record.m_Codepoint,
@@ -213,6 +253,7 @@ namespace ui
 		{
 			return false;
 		}
+
 		const f32 emScale = stbtt_ScaleForMappingEmToPixels(&font, 1.0f);
 		int ascent = 0;
 		int descent = 0;
@@ -233,11 +274,13 @@ namespace ui
 			{
 				continue;
 			}
+
 			const int glyph = stbtt_FindGlyphIndex(&font, static_cast<int>(codepoint));
 			if (glyph == 0)
 			{
 				continue; // not in the font
 			}
+
 			GlyphWork& work = loaded.m_Works.emplace_back();
 			int advance = 0;
 			int leftBearing = 0;
@@ -256,10 +299,12 @@ namespace ui
 				BuildShape(vertices, vertexCount, emScale, work.m_Shape);
 				work.m_HasOutline = !work.m_Shape.contours.empty();
 			}
+
 			if (vertices != nullptr)
 			{
 				stbtt_FreeShape(&font, vertices);
 			}
+
 			if (work.m_HasOutline)
 			{
 				work.m_BoxLeftEm = static_cast<f32>(x0) * emScale;
@@ -268,6 +313,7 @@ namespace ui
 				work.m_BoxHeightEm = static_cast<f32>(y1 - y0) * emScale;
 			}
 		}
+
 		return true;
 	}
 
@@ -285,14 +331,17 @@ namespace ui
 		{
 			return false;
 		}
+
 		LoadedFont loaded;
 		const bool isLoaded = settings.m_OutlineBackend == GlyphOutlineBackend::FREETYPE
 			? LoadFontWithFreeType(fontData, fontSize, settings, allocator, loaded)
 			: LoadFontWithStb(fontData, fontSize, settings, allocator, loaded);
+
 		if (!isLoaded || loaded.m_Works.empty())
 		{
 			return false;
 		}
+
 		ReadKerningWithStb(fontData, allocator, loaded);
 		atlas.m_PixelsPerEm = settings.m_PixelsPerEm;
 		atlas.m_FieldRangePixels = settings.m_FieldRangePixels;
@@ -307,13 +356,16 @@ namespace ui
 		{
 			if (work.m_HasOutline)
 			{
-				const f32 cellWidth = std::ceil(work.m_BoxWidthEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
-				const f32 cellHeight = std::ceil(work.m_BoxHeightEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
+				const f32 cellWidth =
+					std::ceil(work.m_BoxWidthEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
+				const f32 cellHeight =
+					std::ceil(work.m_BoxHeightEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
 				const f32 largestCell = static_cast<f32>(settings.m_MaxAtlasSize);
 				if (!(cellWidth <= largestCell && cellHeight <= largestCell))
 				{
 					return false; // checked before the casts: a larger cell would be cut to 16 bits
 				}
+
 				work.m_Record.m_AtlasWidth = static_cast<u16>(cellWidth);
 				work.m_Record.m_AtlasHeight = static_cast<u16>(cellHeight);
 			}
@@ -326,6 +378,7 @@ namespace ui
 			rects[i].m_Width = works[i].m_Record.m_AtlasWidth;
 			rects[i].m_Height = works[i].m_Record.m_AtlasHeight;
 		}
+
 		u32 atlasWidth = 0;
 		u32 atlasHeight = 0;
 		if (!PackRectsGrowing
@@ -340,6 +393,7 @@ namespace ui
 		{
 			return false;
 		}
+
 		atlas.m_Width = atlasWidth;
 		atlas.m_Height = atlasHeight;
 		atlas.m_Pixels.assign(static_cast<size_t>(atlasWidth) * atlasHeight * 4, 0);
@@ -348,6 +402,7 @@ namespace ui
 		{
 			atlas.m_Pixels[i] = OPAQUE_ALPHA;
 		}
+
 		for (size_t i = 0; i < works.size(); ++i)
 		{
 			GlyphRecord& record = works[i].m_Record;
@@ -358,8 +413,10 @@ namespace ui
 				const f32 inverseScale = 1.0f / settings.m_PixelsPerEm;
 				record.m_LeftEm = works[i].m_BoxLeftEm - marginTexels * inverseScale;
 				record.m_BottomEm = works[i].m_BoxBottomEm - marginTexels * inverseScale;
-				record.m_RightEm = record.m_LeftEm + static_cast<f32>(record.m_AtlasWidth) * inverseScale;
-				record.m_TopEm = record.m_BottomEm + static_cast<f32>(record.m_AtlasHeight) * inverseScale;
+				record.m_RightEm =
+					record.m_LeftEm + static_cast<f32>(record.m_AtlasWidth) * inverseScale;
+				record.m_TopEm =
+					record.m_BottomEm + static_cast<f32>(record.m_AtlasHeight) * inverseScale;
 			}
 		}
 
@@ -372,10 +429,18 @@ namespace ui
 			{
 				if (works[i].m_HasOutline)
 				{
-					GenerateGlyphField(works[i], settings, marginTexels, atlasWidth, atlas.m_Pixels);
+					GenerateGlyphField
+					(
+						works[i],
+						settings,
+						marginTexels,
+						atlasWidth,
+						atlas.m_Pixels
+					);
 				}
 			}
 		};
+
 		jobs::ParallelFor(jobs, "ui.msdf_atlas", glyphCount, 1, generateRange);
 
 		atlas.m_Glyphs.reserve(works.size());
@@ -383,7 +448,9 @@ namespace ui
 		{
 			atlas.m_Glyphs.push_back(work.m_Record);
 		}
+
 		atlas.m_Kerning = std::move(loaded.m_Kerning);
+
 		return true;
 	}
 } // namespace ui

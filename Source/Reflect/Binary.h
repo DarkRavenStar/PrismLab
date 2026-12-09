@@ -15,6 +15,7 @@
 // Compatible number types convert with a range check, enums match by value name, and a fixed array and a vector can
 // replace each other. A change JSON would also refuse (a string that became a number) is TYPE_MISMATCH.
 // The object may be partly modified when reading fails.
+
 #pragma once
 
 #include <span>
@@ -53,13 +54,15 @@ namespace reflect
 		u16 m_FormatVersion = 0;
 		u32 m_DocumentVersion = 0;
 		u32 m_SchemaBytes = 0;
-		u64 m_RootTypeId = 0; // TypeInfo::m_Id of the written root; informational, a renamed root still reads
+		// TypeInfo::m_Id of the written root; informational, a renamed root still reads
+		u64 m_RootTypeId = 0;
 		u64 m_PayloadBytes = 0;
 	};
 
 	struct BinaryWriteOptions
 	{
-		u32 m_DocumentVersion = 0; // stored in the header; the application's own version number for its documents
+		// stored in the header; the application's own version number for its documents
+		u32 m_DocumentVersion = 0;
 	};
 
 	struct BinaryReadResult
@@ -83,7 +86,8 @@ namespace reflect
 	[[nodiscard]] BinaryStatus ReadBinaryHeader(std::span<const u8> bytes, BinaryHeader& header);
 
 	// Reads into `object`, which must be a constructed object of `type`. `scratch` holds the parsed schema.
-	[[nodiscard]] BinaryReadResult ReadBinary(
+	[[nodiscard]] BinaryReadResult ReadBinary
+	(
 		std::span<const u8> bytes,
 		void* object,
 		const TypeInfo& type,

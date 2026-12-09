@@ -10,6 +10,7 @@ namespace
 	u32 NextGeneration(u32 generation)
 	{
 		const u32 next = generation + 1;
+
 		return next == 0 ? 1 : next;
 	}
 
@@ -19,7 +20,7 @@ namespace
 		table.m_Rows[slot].m_NextFreeOrState = table.m_FreeHead;
 		table.m_FreeHead = slot;
 	}
-}  // namespace
+} // namespace
 
 namespace core
 {
@@ -30,19 +31,25 @@ namespace core
 		{
 			return table;
 		}
-		const u32 rowCount = capacity ? capacity : 1;  // always one row, so DestroySlotTable frees by the same count
+
+		// always one row, so DestroySlotTable frees by the same count
+		const u32 rowCount = capacity ? capacity : 1;
 		table.m_Rows = AllocateZeroedArray<SlotRow>(allocator, rowCount);
 		if (!table.m_Rows)
 		{
 			return table;
 		}
+
 		table.m_Allocator = allocator;
 		table.m_Capacity = capacity;
 		for (u32 i = capacity; i > 0; --i)
 		{
-			table.m_Rows[i - 1] = SlotRow{ .m_Generation = 1, .m_NextFreeOrState = table.m_FreeHead };
+			table.m_Rows[i - 1] =
+				SlotRow{ .m_Generation = 1, .m_NextFreeOrState = table.m_FreeHead };
+
 			table.m_FreeHead = i - 1;
 		}
+
 		return table;
 	}
 
@@ -52,6 +59,7 @@ namespace core
 		{
 			FreeArray(table.m_Allocator, table.m_Rows, table.m_Capacity ? table.m_Capacity : 1);
 		}
+
 		table = SlotTable{};
 	}
 
@@ -61,29 +69,37 @@ namespace core
 		{
 			return true;
 		}
+
 		// A table whose creation failed has no allocator to grow with.
 		if (newCapacity > SLOT_MAXIMUM_CAPACITY || !IsValid(table.m_Allocator))
 		{
 			return false;
 		}
+
 		SlotRow* rows = AllocateZeroedArray<SlotRow>(table.m_Allocator, newCapacity);
 		if (!rows)
 		{
 			return false;
 		}
+
 		if (table.m_Capacity)
 		{
 			std::memcpy(rows, table.m_Rows, sizeof(SlotRow) * table.m_Capacity);
 		}
+
 		// New slots go first on the free list (lowest index first), then the old free list.
 		for (u32 i = table.m_Capacity; i < newCapacity; ++i)
 		{
-			rows[i] = SlotRow{ .m_Generation = 1, .m_NextFreeOrState = i + 1 < newCapacity ? i + 1 : table.m_FreeHead };
+			rows[i] =
+				SlotRow{ .m_Generation = 1,
+						 .m_NextFreeOrState = i + 1 < newCapacity ? i + 1 : table.m_FreeHead };
 		}
+
 		FreeArray(table.m_Allocator, table.m_Rows, table.m_Capacity ? table.m_Capacity : 1);
 		table.m_Rows = rows;
 		table.m_FreeHead = table.m_Capacity;
 		table.m_Capacity = newCapacity;
+
 		return true;
 	}
 
@@ -94,9 +110,11 @@ namespace core
 		{
 			return SLOT_INDEX_NONE;
 		}
+
 		table.m_FreeHead = table.m_Rows[slot].m_NextFreeOrState;
 		table.m_Rows[slot].m_NextFreeOrState = SLOT_STATE_IN_USE;
 		++table.m_Count;
+
 		return slot;
 	}
 
@@ -106,9 +124,11 @@ namespace core
 		{
 			return false;
 		}
+
 		table.m_Rows[slot].m_Generation = NextGeneration(generation);
 		PushFree(table, slot);
 		--table.m_Count;
+
 		return true;
 	}
 
@@ -118,32 +138,40 @@ namespace core
 		{
 			return false;
 		}
+
 		table.m_Rows[slot].m_NextFreeOrState = SLOT_STATE_RETIRED;
 		--table.m_Count;
+
 		return true;
 	}
 
 	bool ReviveSlot(SlotTable& table, u32 slot, u32 generation)
 	{
-		if (slot >= table.m_Capacity || table.m_Rows[slot].m_NextFreeOrState != SLOT_STATE_RETIRED ||
+		if (slot >= table.m_Capacity ||
+			table.m_Rows[slot].m_NextFreeOrState != SLOT_STATE_RETIRED ||
 			table.m_Rows[slot].m_Generation != generation)
 		{
 			return false;
 		}
+
 		table.m_Rows[slot].m_NextFreeOrState = SLOT_STATE_IN_USE;
 		++table.m_Count;
+
 		return true;
 	}
 
 	bool ReleaseSlot(SlotTable& table, u32 slot, u32 generation)
 	{
-		if (slot >= table.m_Capacity || table.m_Rows[slot].m_NextFreeOrState != SLOT_STATE_RETIRED ||
+		if (slot >= table.m_Capacity ||
+			table.m_Rows[slot].m_NextFreeOrState != SLOT_STATE_RETIRED ||
 			table.m_Rows[slot].m_Generation != generation)
 		{
 			return false;
 		}
+
 		table.m_Rows[slot].m_Generation = NextGeneration(generation);
 		PushFree(table, slot);
+
 		return true;
 	}
-}  // namespace core
+} // namespace core

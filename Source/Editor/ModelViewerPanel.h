@@ -8,6 +8,7 @@
 //
 // Asset folders are never committed: they come from the environment variables PRISMLAB_MODELS and PRISMLAB_ENVIRONMENTS
 // (a folder each; models .gltf/.glb, environments Radiance .hdr), or from the folder fields in the panel.
+
 #pragma once
 
 #include <string>
@@ -43,7 +44,8 @@ namespace editor
 		PanelLightType m_Type = PanelLightType::DIRECTIONAL;
 		bool m_CastsShadow = true; // directional lights only
 		f32 m_Color[4] = { 1.0f, 0.96f, 0.9f, 1.0f }; // linear RGBA, alpha unused
-		f32 m_Intensity = 3.0f; // lux (directional) or candela per squared model radius (point, spot)
+		// lux (directional) or candela per squared model radius (point, spot)
+		f32 m_Intensity = 3.0f;
 		f32 m_AzimuthDegrees = 45.0f; // around the up axis, 0 = towards +Z
 		f32 m_ElevationDegrees = 45.0f; // above the horizon
 		f32 m_DistanceRadii = 2.0f; // point, spot: distance from the model centre in bounding radii
@@ -55,7 +57,8 @@ namespace editor
 	{
 		char m_ModelPath[ASSET_PATH_CAPACITY] = {}; // empty = the built-in sphere
 		char m_EnvironmentPath[ASSET_PATH_CAPACITY] = {}; // empty = the procedural sky
-		bool m_UsesGraphMaterial = false; // false = the model's own materials, true = the open material graph
+		// false = the model's own materials, true = the open material graph
+		bool m_UsesGraphMaterial = false;
 		f32 m_Exposure = 1.0f;
 		f32 m_EnvironmentRotation = 0.0f; // degrees around the up axis
 		bool m_IsOrbiting = true;
@@ -85,16 +88,19 @@ namespace editor
 		u64 m_Texture = 0; // ImTextureID written by the host, 0 = none
 		u32 m_TextureWidth = 0;
 		u32 m_TextureHeight = 0;
-		u32 m_PanelWidth = 0; // room for the picture in framebuffer pixels, written by the panel; 0 = not drawn yet
+		// room for the picture in framebuffer pixels, written by the panel; 0 = not drawn yet
+		u32 m_PanelWidth = 0;
 		u32 m_PanelHeight = 0;
 		bool m_IsRendererAvailable = false; // written by the host once the renderer's viewer exists
 		std::string m_Status; // last load problem or warning, written by the host
-		bool m_HasGraphMaterial = false; // written by the workspace: the open document has a compiled material
+		// written by the workspace: the open document has a compiled material
+		bool m_HasGraphMaterial = false;
 		ui::Rect* m_ModelFolderRect = nullptr; // optional location of the folder field
 	};
 
 	// Lists `folder` into `names`: files whose extension is one of `extensions` (lower case, with the dot), sorted by name.
-	void ScanAssetFolder(
+	void ScanAssetFolder
+	(
 		const char* folder,
 		const std::vector<std::string>& extensions,
 		std::vector<std::string>& names

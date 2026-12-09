@@ -25,14 +25,11 @@ namespace
 		switch (error)
 		{
 		case ENOENT:
-		case ENOTDIR:
-			return PlatformStatus::NOT_FOUND;
+		case ENOTDIR: return PlatformStatus::NOT_FOUND;
 		case EACCES:
 		case EPERM:
-		case EISDIR:
-			return PlatformStatus::PERMISSION_DENIED;
-		default:
-			return PlatformStatus::IO_ERROR;
+		case EISDIR: return PlatformStatus::PERMISSION_DENIED;
+		default: return PlatformStatus::IO_ERROR;
 		}
 	}
 
@@ -44,8 +41,10 @@ namespace
 		if (!platform::detail::ConvertUtf8ToWidePath(path, widePath))
 		{
 			errno = EINVAL;
+
 			return nullptr;
 		}
+
 		return _wfopen(widePath.c_str(), L"rb");
 #else
 		return std::fopen(path, "rb");
@@ -60,6 +59,7 @@ namespace
 		{
 			return false;
 		}
+
 		const long long end = _ftelli64(file);
 		if (end < 0 || _fseeki64(file, 0, SEEK_SET) != 0)
 		{
@@ -70,6 +70,7 @@ namespace
 		{
 			return false;
 		}
+
 		const off_t end = ftello(file);
 		if (end < 0 || fseeko(file, 0, SEEK_SET) != 0)
 		{
@@ -77,6 +78,7 @@ namespace
 		}
 #endif
 		size = static_cast<u64>(end);
+
 		return true;
 	}
 
@@ -109,6 +111,7 @@ namespace
 			.m_Resize = &Resize,
 			.m_Data = &Data,
 		};
+
 		const platform::ContentUriAppendFn append = [](void* opaque, const u8* bytes, u64 count)
 		{
 			AppendContext& target = *static_cast<AppendContext*>(opaque);
@@ -126,11 +129,19 @@ namespace
 			if (!(*target.m_Resize)(*target.m_Destination, target.m_Total + count))
 			{
 				target.m_IsOutOfMemory = true;
+
 				return false;
 			}
 
-			std::memcpy((*target.m_Data)(*target.m_Destination) + target.m_Total, bytes, static_cast<size_t>(count));
+			std::memcpy
+			(
+				(*target.m_Data)(*target.m_Destination) + target.m_Total,
+				bytes,
+				static_cast<size_t>(count)
+			);
+
 			target.m_Total += count;
+
 			return true;
 		};
 
@@ -153,7 +164,12 @@ namespace
 	// `Resize(destination, count)` makes the destination hold `count` bytes (false when it cannot); `Data(destination)` is
 	// its storage. One body for the three destination types, so the read loop exists once.
 	template <typename Destination, typename ResizeFunction, typename DataFunction>
-	PlatformStatus ReadInto(const char* path, Destination& destination, ResizeFunction Resize, DataFunction Data)
+	PlatformStatus ReadInto(
+		const char* path,
+		Destination& destination,
+		ResizeFunction Resize,
+		DataFunction Data
+	)
 	{
 		Resize(destination, 0);
 		if (path == nullptr || path[0] == '\0')
@@ -178,6 +194,7 @@ namespace
 		if (fstat(fileno(file), &fileInfo) == 0 && S_ISDIR(fileInfo.st_mode))
 		{
 			std::fclose(file);
+
 			return PlatformStatus::PERMISSION_DENIED;
 		}
 #endif
@@ -189,7 +206,8 @@ namespace
 			{
 				status = PlatformStatus::OUT_OF_MEMORY;
 			}
-			else if (size > 0 && std::fread(Data(destination), 1, static_cast<size_t>(size), file) != size)
+			else if (size > 0 &&
+					 std::fread(Data(destination), 1, static_cast<size_t>(size), file) != size)
 			{
 				status = PlatformStatus::IO_ERROR; // a short read is not a whole file
 			}
@@ -207,19 +225,23 @@ namespace
 					status = PlatformStatus::OUT_OF_MEMORY;
 					break;
 				}
+
 				std::memcpy(Data(destination) + total, chunk, count);
 				total += count;
 			}
+
 			if (status == PlatformStatus::OK && std::ferror(file) != 0)
 			{
 				status = PlatformStatus::IO_ERROR;
 			}
 		}
+
 		std::fclose(file);
 		if (status != PlatformStatus::OK)
 		{
 			Resize(destination, 0);
 		}
+
 		return status;
 	}
 } // namespace
@@ -228,7 +250,8 @@ namespace platform
 {
 	PlatformStatus ReadWholeFile(const char* path, core::Array<u8>& bytes)
 	{
-		return ReadInto(
+		return ReadInto
+		(
 			path,
 			bytes,
 			[](core::Array<u8>& array, u64 count)
@@ -256,7 +279,8 @@ namespace platform
 
 	PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes)
 	{
-		return ReadInto(
+		return ReadInto
+		(
 			path,
 			bytes,
 			[](std::vector<u8>& vector, u64 count)
@@ -265,7 +289,9 @@ namespace platform
 				{
 					return false;
 				}
+
 				vector.resize(static_cast<size_t>(count));
+
 				return true;
 			},
 			[](std::vector<u8>& vector)
@@ -277,7 +303,8 @@ namespace platform
 
 	PlatformStatus ReadWholeFile(const char* path, std::string& text)
 	{
-		return ReadInto(
+		return ReadInto
+		(
 			path,
 			text,
 			[](std::string& string, u64 count)
@@ -286,7 +313,9 @@ namespace platform
 				{
 					return false;
 				}
+
 				string.resize(static_cast<size_t>(count));
+
 				return true;
 			},
 			[](std::string& string)

@@ -1,6 +1,7 @@
 // Source/Reflect/Tests/ReflectCommentTagTypes.h
 // Types tagged with //[[meta::...]] comment tags (and one macro-tagged type beside them): the generated file compiles
 // the designators against the structs in Reflect/MetaTags.h, so building this test is the type check.
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -8,18 +9,18 @@
 
 namespace reflect_test::comment
 {
-//[[meta::enum[.Flags = true]]]
+	//[[meta::enum[.Flags = true]]]
 	enum class Mode : u8
 	{
 		OFF,
 		ON,
 	};
 
-//[[meta::struct[.Inspect = true, .DebugName = "Light settings"]]]
+	//[[meta::struct[.Inspect = true, .DebugName = "Light settings"]]]
 	struct Light
 	{
-    //[[meta::property[.Serialize = true]]]
-    //[[meta::property[.DebugName = "Intensity"]]]
+		//[[meta::property[.Serialize = true]]]
+		//[[meta::property[.DebugName = "Intensity"]]]
 		f32 m_Intensity = 1.0f;
 		//[[meta::property[.Label = "Radius", .Widget = "slider", .Step = 0.5f, .Min = 0.0f, .Max = 10.0f, .Tooltip = "Radius, in metres, with a comma"]]]
 		f32 m_Radius = 2.0f;

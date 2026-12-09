@@ -19,7 +19,7 @@ namespace
 		"NODES", "NODE_TYPES", "SOCKETS", "LINKS", "FRAMES", "FRAME_TITLES",
 	};
 
-// Every title followed by a zero byte.
+	// Every title followed by a zero byte.
 	std::vector<u8> JoinTitles(const std::vector<std::string>& titles)
 	{
 		std::vector<u8> bytes;
@@ -28,6 +28,7 @@ namespace
 			bytes.insert(bytes.end(), title.begin(), title.end());
 			bytes.push_back(0);
 		}
+
 		return bytes;
 	}
 
@@ -87,13 +88,15 @@ namespace
 				}
 			}
 		}
+
 		return false;
 	}
 
 	// The link rule of the document, as engine::graph applies it: the types fit and the link closes no cycle.
 	bool CanAddLink(const ui::GraphView& view, u32 outputSocket, u32 inputSocket)
 	{
-		return ui::CanConnectSockets(view, outputSocket, inputSocket) && !ClosesCycle(view, outputSocket, inputSocket);
+		return ui::CanConnectSockets(view, outputSocket, inputSocket) &&
+			!ClosesCycle(view, outputSocket, inputSocket);
 	}
 
 	template <typename T>
@@ -176,9 +179,9 @@ namespace editor
 		case MockDocumentOp::FRAME_TITLES:
 			SplitTitles(undo::BytesToWrite(history, change, direction), rows.m_FrameTitles);
 			return undo::UndoError::NONE;
-		case MockDocumentOp::COUNT:
-			break;
+		case MockDocumentOp::COUNT: break;
 		}
+
 		return undo::UndoError::APPLY_FAILED;
 	}
 
@@ -195,7 +198,15 @@ namespace editor
 		const MockGraphRows& after = m_Document.m_Rows;
 		undo::UndoHistory& history = m_Document.m_History;
 		RecordTable(history, MockDocumentOp::NODES, "nodes", before.m_Nodes, after.m_Nodes);
-		RecordTable(history, MockDocumentOp::NODE_TYPES, "node types", before.m_NodeTypes, after.m_NodeTypes);
+		RecordTable
+		(
+			history,
+			MockDocumentOp::NODE_TYPES,
+			"node types",
+			before.m_NodeTypes,
+			after.m_NodeTypes
+		);
+
 		RecordTable(history, MockDocumentOp::SOCKETS, "sockets", before.m_Sockets, after.m_Sockets);
 		RecordTable(history, MockDocumentOp::LINKS, "links", before.m_Links, after.m_Links);
 		RecordTable(history, MockDocumentOp::FRAMES, "frames", before.m_Frames, after.m_Frames);
@@ -205,8 +216,15 @@ namespace editor
 			desc.m_Domain = &MOCK_DOCUMENT_CHANGES;
 			desc.m_Op = static_cast<u16>(MockDocumentOp::FRAME_TITLES);
 			desc.m_Path = "frame titles";
-			undo::RecordChange(history, desc, JoinTitles(before.m_FrameTitles), JoinTitles(after.m_FrameTitles));
+			undo::RecordChange
+			(
+				history,
+				desc,
+				JoinTitles(before.m_FrameTitles),
+				JoinTitles(after.m_FrameTitles)
+			);
 		}
+
 		undo::EndStep(history);
 		const undo::DomainBinding bindings[] = { m_Document.Binding() };
 		undo::PruneHistory(history, bindings); // past DEFAULT_STEP_LIMIT the oldest states go
@@ -226,6 +244,7 @@ namespace editor
 				m_LastNodeKey = std::max(m_LastNodeKey, row.m_Key);
 			}
 		}
+
 		const undo::DomainBinding bindings[] = { Binding() };
 		undo::ClearHistory(m_History, bindings);
 		undo::MarkSaved(m_History);
@@ -237,12 +256,14 @@ namespace editor
 	{
 		RebindFrameTitles();
 		++m_Revision;
+
 		return error == undo::UndoError::NONE;
 	}
 
 	bool MockDocument::JumpToStep(u32 step)
 	{
 		const undo::DomainBinding bindings[] = { Binding() };
+
 		return FinishNavigation(undo::JumpToStep(m_History, bindings, step));
 	}
 
@@ -259,7 +280,9 @@ namespace editor
 		{
 			return false;
 		}
+
 		const undo::DomainBinding bindings[] = { Binding() };
+
 		return FinishNavigation(undo::Undo(m_History, bindings));
 	}
 
@@ -269,7 +292,9 @@ namespace editor
 		{
 			return false;
 		}
+
 		const undo::DomainBinding bindings[] = { Binding() };
+
 		return FinishNavigation(undo::Redo(m_History, bindings));
 	}
 
@@ -280,7 +305,9 @@ namespace editor
 			// an unknown kind name gives an invalid kind index (FindNodeType): refuse it, as GraphDocument does
 			return ui::INVALID_INDEX;
 		}
+
 		const EditScope edit(*this, "Add node");
+
 		return AppendNode(kindIndex, pos);
 	}
 
@@ -298,6 +325,7 @@ namespace editor
 		{
 			ReplaceInputLink(link.m_FromSocket, link.m_ToSocket);
 		}
+
 		return node;
 	}
 
@@ -311,16 +339,20 @@ namespace editor
 		ui::NodeRow node = rows.m_Node;
 		node.m_FirstSocket = static_cast<u32>(m_Rows.m_Sockets.size());
 		node.m_Key = ++m_LastNodeKey;
-		m_Rows.m_Sockets.insert(m_Rows.m_Sockets.end(), rows.m_Outputs.begin(), rows.m_Outputs.end());
+		m_Rows.m_Sockets
+			.insert(m_Rows.m_Sockets.end(), rows.m_Outputs.begin(), rows.m_Outputs.end());
+
 		m_Rows.m_Sockets.insert(m_Rows.m_Sockets.end(), rows.m_Inputs.begin(), rows.m_Inputs.end());
 		m_Rows.m_Nodes.push_back(node);
 		m_Rows.m_NodeTypes.push_back(typeIndex);
+
 		return static_cast<u32>(m_Rows.m_Nodes.size() - 1);
 	}
 
 	u32 MockDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)
 	{
 		const EditScope edit(*this, "Add reroute");
+
 		return AppendRows(BuildRerouteRows(pos, type), ui::INVALID_INDEX);
 	}
 
@@ -337,9 +369,11 @@ namespace editor
 		for (u32 node = 0; node < insertion.m_Nodes.size(); ++node)
 		{
 			const InsertedNode& inserted = insertion.m_Nodes[node];
-			result.m_Nodes.push_back(
-				AppendRows(rows[node], inserted.m_IsReroute ? ui::INVALID_INDEX : inserted.m_NodeTypeIndex)
-			);
+			result.m_Nodes.push_back(AppendRows
+			(
+				rows[node],
+				inserted.m_IsReroute ? ui::INVALID_INDEX : inserted.m_NodeTypeIndex
+			));
 		}
 
 		for (const InsertedLink& link : insertion.m_Links)
@@ -364,6 +398,7 @@ namespace editor
 				++result.m_RefusedLinkCount;
 			}
 		}
+
 		return result;
 	}
 
@@ -376,20 +411,27 @@ namespace editor
 		frame.m_NestingDepth = level;
 		m_Rows.m_Frames.push_back(frame);
 		RebindFrameTitles();
+
 		return static_cast<u32>(m_Rows.m_Frames.size() - 1);
 	}
 
-	void MockDocument::MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta)
+	void MockDocument::MoveSelection(
+		std::span<const u32> nodes,
+		std::span<const u32> frames,
+		ui::Vec2 delta
+	)
 	{
 		if (nodes.empty() && frames.empty())
 		{
 			return;
 		}
+
 		const EditScope edit(*this, "Move");
 		for (u32 node : nodes)
 		{
 			m_Rows.m_Nodes[node].m_Position = m_Rows.m_Nodes[node].m_Position + delta;
 		}
+
 		for (u32 f : frames)
 		{
 			m_Rows.m_Frames[f].m_Position = m_Rows.m_Frames[f].m_Position + delta;
@@ -414,13 +456,15 @@ namespace editor
 			return false; // nothing changed: the node stays and no undo step is pushed
 		}
 
-		std::erase_if(
+		std::erase_if
+		(
 			links,
 			[&](const ui::LinkRow& link)
 			{
 				return link.m_ToSocket == insert.m_InputSocket;
 			}
 		);
+
 		links.push_back({ replaced.m_FromSocket, insert.m_InputSocket });
 		view.m_Links = links;
 		if (!CanAddLink(view, insert.m_OutputSocket, replaced.m_ToSocket))
@@ -433,6 +477,7 @@ namespace editor
 		m_Rows.m_Links.erase(m_Rows.m_Links.begin() + insert.m_Link);
 		ReplaceInputLink(replaced.m_FromSocket, insert.m_InputSocket);
 		ReplaceInputLink(insert.m_OutputSocket, replaced.m_ToSocket);
+
 		return true;
 	}
 
@@ -442,24 +487,29 @@ namespace editor
 		{
 			return false;
 		}
+
 		if (!CanAddLink(View(), outputSocket, inputSocket))
 		{
 			return false;
 		}
+
 		const EditScope edit(*this, "Connect");
 		ReplaceInputLink(outputSocket, inputSocket);
+
 		return true;
 	}
 
 	void MockDocument::ReplaceInputLink(u32 outputSocket, u32 inputSocket)
 	{
-		std::erase_if(
+		std::erase_if
+		(
 			m_Rows.m_Links,
 			[&](const ui::LinkRow& l)
 			{
 				return l.m_ToSocket == inputSocket;
 			}
 		);
+
 		m_Rows.m_Links.push_back({ outputSocket, inputSocket });
 	}
 
@@ -483,14 +533,17 @@ namespace editor
 
 		const EditScope edit(*this, "Move link");
 		m_Rows.m_Links.erase(m_Rows.m_Links.begin() + link);
-		std::erase_if(
+		std::erase_if
+		(
 			m_Rows.m_Links,
 			[&](const ui::LinkRow& other)
 			{
 				return other.m_ToSocket == inputSocket;
 			}
 		);
+
 		m_Rows.m_Links.push_back({ outputSocket, inputSocket });
+
 		return true;
 	}
 
@@ -525,9 +578,14 @@ namespace editor
 		m_Rows.m_Links = std::move(keptLinks);
 	}
 
-	void MockDocument::RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel)
+	void MockDocument::RemoveSelection(
+		std::span<const u8> nodes,
+		std::span<const u8> frames,
+		const char* undoLabel
+	)
 	{
-		const bool hasSelectedNode = std::any_of(
+		const bool hasSelectedNode = std::any_of
+		(
 			nodes.begin(),
 			nodes.end(),
 			[](u8 v)
@@ -535,7 +593,9 @@ namespace editor
 				return v != 0;
 			}
 		);
-		const bool hasSelectedFrame = std::any_of(
+
+		const bool hasSelectedFrame = std::any_of
+		(
 			frames.begin(),
 			frames.end(),
 			[](u8 v)
@@ -543,17 +603,20 @@ namespace editor
 				return v != 0;
 			}
 		);
+
 		if (!hasSelectedNode && !hasSelectedFrame)
 		{
 			return;
 		}
+
 		const EditScope edit(*this, undoLabel);
 		RemoveRows(nodes, frames);
 	}
 
 	void MockDocument::DeleteAndReconnect(std::span<const u8> nodes)
 	{
-		const bool hasSelectedNode = std::any_of(
+		const bool hasSelectedNode = std::any_of
+		(
 			nodes.begin(),
 			nodes.end(),
 			[](u8 v)
@@ -561,6 +624,7 @@ namespace editor
 				return v != 0;
 			}
 		);
+
 		if (!hasSelectedNode)
 		{
 			return;
@@ -587,6 +651,7 @@ namespace editor
 			{
 				continue;
 			}
+
 			ui::NodeRow node = m_Rows.m_Nodes[i];
 			const u32 socketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
 			const u32 firstSocket = static_cast<u32>(remaining.m_Sockets.size());
@@ -595,10 +660,12 @@ namespace editor
 				socketMap[node.m_FirstSocket + s] = firstSocket + s;
 				remaining.m_Sockets.push_back(m_Rows.m_Sockets[node.m_FirstSocket + s]);
 			}
+
 			node.m_FirstSocket = firstSocket;
 			remaining.m_Nodes.push_back(node);
 			remaining.m_NodeTypes.push_back(m_Rows.m_NodeTypes[i]);
 		}
+
 		for (const ui::LinkRow& link : m_Rows.m_Links)
 		{
 			const u32 from = socketMap[link.m_FromSocket];
@@ -608,15 +675,18 @@ namespace editor
 				remaining.m_Links.push_back({ from, to });
 			}
 		}
+
 		for (u32 f = 0; f < m_Rows.m_Frames.size(); ++f)
 		{
 			if (f < frames.size() && frames[f])
 			{
 				continue;
 			}
+
 			remaining.m_Frames.push_back(m_Rows.m_Frames[f]);
 			remaining.m_FrameTitles.push_back(m_Rows.m_FrameTitles[f]);
 		}
+
 		m_Rows = std::move(remaining);
 		RebindFrameTitles();
 	}
@@ -640,6 +710,7 @@ namespace editor
 		{
 			row.m_Flags &= ~ui::NODE_ACTIVE;
 		}
+
 		if (node < m_Rows.m_Nodes.size())
 		{
 			m_Rows.m_Nodes[node].m_Flags |= ui::NODE_ACTIVE;
@@ -652,16 +723,24 @@ namespace editor
 		{
 			return;
 		}
-		const EditScope edit(*this, "Resize", COALESCE_NODE_WIDTH | node); // one undo step per drag of the width
+
+		// one undo step per drag of the width
+		const EditScope edit(*this, "Resize", COALESCE_NODE_WIDTH | node);
+
 		m_Rows.m_Nodes[node].m_Width = width;
 	}
 
-	void MockDocument::EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits)
+	void MockDocument::EditNodeFields(
+		u32 node,
+		std::span<const u8> selection,
+		std::span<const ui::FieldEdit> edits
+	)
 	{
 		if (node >= m_Rows.m_Nodes.size())
 		{
 			return;
 		}
+
 		std::vector<u32> liveNodes(m_Rows.m_Nodes.size());
 		std::vector<u32> selectedNodes;
 		for (u32 i = 0; i < liveNodes.size(); ++i)
@@ -672,7 +751,10 @@ namespace editor
 				selectedNodes.push_back(i);
 			}
 		}
-		const NodeFieldChanges changes = PlanNodeFieldChanges(m_Rows.m_Nodes, liveNodes, node, selectedNodes, edits);
+
+		const NodeFieldChanges changes =
+			PlanNodeFieldChanges(m_Rows.m_Nodes, liveNodes, node, selectedNodes, edits);
+
 		if (!changes.m_Changes.empty())
 		{
 			const EditScope edit(*this, changes.m_Label.c_str(), changes.m_CoalesceKey);
@@ -682,19 +764,21 @@ namespace editor
 
 	void MockDocument::SetSocketComponent(u32 socket, u32 component, f32 value)
 	{
-		if (socket >= m_Rows.m_Sockets.size() || component >= ui::ComponentCountOf(m_Rows.m_Sockets[socket]) ||
-			!std::isfinite(value))
+		if (socket >= m_Rows.m_Sockets.size() ||
+			component >= ui::ComponentCountOf(m_Rows.m_Sockets[socket]) || !std::isfinite(value))
 		{
 			return;
 		}
 
 		if (ui::SocketComponent(m_Rows.m_Sockets[socket], component) != value)
 		{
-			const EditScope edit(
+			const EditScope edit
+			(
 				*this,
 				"Edit value",
 				COALESCE_SOCKET_VALUE | (socket * ui::MAX_VECTOR_COMPONENTS + component)
 			); // one undo step per drag of a field
+
 			ui::SetRowComponent(m_Rows.m_Sockets[socket], component, value);
 		}
 	}
@@ -703,7 +787,9 @@ namespace editor
 	{
 		if (socket < m_Rows.m_Sockets.size() && m_Rows.m_Sockets[socket].m_Color != color)
 		{
-			const EditScope edit(*this, "Edit colour", COALESCE_SOCKET_COLOR | socket); // one undo step per drag
+			// one undo step per drag
+			const EditScope edit(*this, "Edit colour", COALESCE_SOCKET_COLOR | socket);
+
 			m_Rows.m_Sockets[socket].m_Color = color;
 		}
 	}
@@ -719,16 +805,19 @@ namespace editor
 				changedSockets.push_back(socket);
 			}
 		}
+
 		if (changedSockets.empty())
 		{
 			return;
 		}
+
 		// The defaults are read before the edit begins: it changes the rows the view shows.
 		std::vector<const SocketDeclaration*> declarations;
 		for (u32 socket : changedSockets)
 		{
 			declarations.push_back(FindInputDefault(*this, view, socket));
 		}
+
 		const EditScope edit(*this, "Reset to default");
 		for (std::size_t i = 0; i < changedSockets.size(); ++i)
 		{
@@ -743,6 +832,7 @@ namespace editor
 		{
 			return;
 		}
+
 		// The default is read before the edit begins: it changes the rows the view shows.
 		const SocketDeclaration& declaration = *FindInputDefault(*this, view, socket);
 		const EditScope edit(*this, "Reset to default");
@@ -761,6 +851,7 @@ namespace editor
 			{
 				continue;
 			}
+
 			const ui::NodeRow& node = m_Rows.m_Nodes[i];
 			const f32 w = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
 			const f32 h = ui::NodeCardHeight(view, node, isSocketLinked);
@@ -768,13 +859,21 @@ namespace editor
 			bounds = hasBounds ? ui::RectUnion(bounds, nodeRect) : nodeRect;
 			hasBounds = true;
 		}
+
 		if (!hasBounds)
 		{
 			return;
 		}
+
 		const EditScope edit(*this, "Frame");
 		bounds = ui::ExpandRect(bounds, FRAME_PADDING);
 		bounds.min.y -= ui::FRAME_HEADER_HEIGHT;
-		AddFrame(title, bounds.min, ui::RectSize(bounds), static_cast<u8>(m_Rows.m_Frames.size() % 3));
+		AddFrame
+		(
+			title,
+			bounds.min,
+			ui::RectSize(bounds),
+			static_cast<u8>(m_Rows.m_Frames.size() % 3)
+		);
 	}
 } // namespace editor

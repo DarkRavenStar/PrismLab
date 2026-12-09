@@ -14,9 +14,10 @@
 //     JobWaitType::SUSPEND_FIBER as JobWaitType::HELP.
 // A fiber here never moves to another thread: JobSystem resumes a parked fiber only on the thread that parked it, so
 // thread-local storage read on a fiber always belongs to the thread it runs on.
+
 #pragma once
 
-#include <climits>  // any C library header: defines __GLIBC__ on glibc, which the choice below reads
+#include <climits> // any C library header: defines __GLIBC__ on glibc, which the choice below reads
 
 #include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
@@ -31,7 +32,8 @@
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_NONE
 #elif defined(_WIN32)
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_WINDOWS
-#elif (defined(__linux__) || defined(__ANDROID__) || defined(__OHOS__)) && (defined(__x86_64__) || defined(__aarch64__))
+#elif (defined(__linux__) || defined(__ANDROID__) || defined(__OHOS__)) && \
+	(defined(__x86_64__) || defined(__aarch64__))
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_ASSEMBLY
 #elif defined(__linux__) && defined(__GLIBC__)
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_UCONTEXT
@@ -41,8 +43,9 @@
 #define JOBS_HAS_FIBERS (JOBS_FIBER_BACKEND != JOBS_FIBER_BACKEND_NONE)
 // The backends that allocate fiber stacks themselves map an inaccessible page below each one. Windows does the same
 // inside CreateFiberEx, so an overflow faults on every backend instead of overwriting the memory below the stack.
-#define JOBS_FIBER_HAS_STACK_GUARD \
-	(JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY || JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT)
+#define JOBS_FIBER_HAS_STACK_GUARD                        \
+	(JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY || \
+	 JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT)
 
 namespace jobs::fiber
 {
@@ -58,23 +61,29 @@ namespace jobs::fiber
 	// Pair with ReleaseThreadFiber on the same thread. Null when the thread cannot become a fiber or the record cannot
 	// be allocated.
 	[[nodiscard]] FiberContext* AcquireThreadFiber(core::Allocator allocator);
+
 	// Turns the thread back into a plain thread if AcquireThreadFiber converted it, and gives the record back to its
 	// allocator.
 	void ReleaseThreadFiber(FiberContext* context);
+
 	// For the context of a thread that is not the caller: gives the record back to its allocator and leaves that thread
 	// as it is (on Windows it stays a fiber, which needs nothing from the record).
 	void FreeThreadFiberRecord(FiberContext* context);
+
 	// A new fiber with `stackSize` bytes of stack (address space; pages are committed as the stack grows). It first
 	// runs when something switches to it. The record comes from `allocator`, the stack from the operating system.
 	// Returns null when either cannot be allocated.
-	[[nodiscard]] FiberContext* CreateFiberContext(
+	[[nodiscard]] FiberContext* CreateFiberContext
+	(
 		core::Allocator allocator,
 		u32 stackSize,
 		FiberEntry entry,
 		void* argument
 	);
+
 	// Frees a fiber that is not running.
 	void DestroyFiberContext(FiberContext* context);
+
 	// Suspends `from` (the fiber running on this thread) and runs `to` on this thread; returns when something switches
 	// back to `from`.
 	void SwitchFiber(FiberContext* from, FiberContext* to);

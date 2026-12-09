@@ -15,6 +15,7 @@
 // (--editor.is-smoke) or true/false/1/0. Both "--flag=value" and "--flag value" are accepted. Enums take a value name
 // (case-insensitive) or a number. Arrays and vectors are not supported (the parse reports it).
 // Who calls it: Source/Editor/main.cpp and Source/Cli/main.cpp (their option structs), tests.
+
 #pragma once
 
 #include <span>
@@ -27,7 +28,7 @@
 
 namespace reflect
 {
-// One option group: flags starting with `m_Prefix` + '.' write into `m_Object`, which is a `m_TypeName` struct.
+	// One option group: flags starting with `m_Prefix` + '.' write into `m_Object`, which is a `m_TypeName` struct.
 	struct CommandLineTarget
 	{
 		std::string_view m_Prefix;
@@ -35,7 +36,7 @@ namespace reflect
 		void* m_Object = nullptr;
 	};
 
-// An older flag spelling kept working: "--<m_Flag>" means "--<m_Target>" ("jobs" -> "jobs.worker-thread-count").
+	// An older flag spelling kept working: "--<m_Flag>" means "--<m_Target>" ("jobs" -> "jobs.worker-thread-count").
 	struct CommandLineAlias
 	{
 		std::string_view m_Flag;
@@ -45,12 +46,12 @@ namespace reflect
 	struct CommandLineResult
 	{
 		bool m_IsOk = true;
-		bool m_WantsHelp = false;  // --help was seen
-		std::string m_Error;  // first problem, one line, when !m_IsOk
-		std::vector<std::string> m_Positional;  // arguments that do not start with "--"
+		bool m_WantsHelp = false; // --help was seen
+		std::string m_Error; // first problem, one line, when !m_IsOk
+		std::vector<std::string> m_Positional; // arguments that do not start with "--"
 	};
 
-// argv[0] is skipped. Stops at the first error; fields set before it keep their values.
+	// argv[0] is skipped. Stops at the first error; fields set before it keep their values.
 	[[nodiscard]] CommandLineResult ParseCommandLine
 	(
 		const Registry& registry,
@@ -60,9 +61,13 @@ namespace reflect
 		std::span<const CommandLineAlias> aliases = {}
 	);
 
-// One line per settable flag: "--prefix.name=<type>  tooltip [min..max]", recursing into nested structs.
-	std::string CommandLineHelp(const Registry& registry, std::span<const CommandLineTarget> targets);
+	// One line per settable flag: "--prefix.name=<type>  tooltip [min..max]", recursing into nested structs.
+	std::string CommandLineHelp
+	(
+		const Registry& registry,
+		std::span<const CommandLineTarget> targets
+	);
 
-// "m_WorkerThreadCount" -> "worker-thread-count".
+	// "m_WorkerThreadCount" -> "worker-thread-count".
 	std::string FlagNameOfField(std::string_view fieldName);
-}  // namespace reflect
+} // namespace reflect

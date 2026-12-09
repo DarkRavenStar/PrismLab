@@ -10,6 +10,7 @@
 // USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_StressPanel.m_WantsPicture)` call UpdateStressGpu with the
 // EditorGpu, the panel and the SDL_Renderer, then store the texture in the panel (m_TextureId) or in the Viewport slot;
 // DestroyStressGpu at exit, before DestroyEditorGpu.
+
 #pragma once
 
 #include <vector>
@@ -29,18 +30,28 @@ namespace editor
 
 	struct StressGpu
 	{
-		bool m_HasTriedCreate = false; // creation was attempted (a failure is not retried every frame)
+		// creation was attempted (a failure is not retried every frame)
+		bool m_HasTriedCreate = false;
 		bool m_IsReady = false;
 		render::Renderer m_Renderer;
-		u32 m_RendererInstanceCount = 0; // the instance count the renderer's GPU tables were built for
+		// the instance count the renderer's GPU tables were built for
+		u32 m_RendererInstanceCount = 0;
 		SDL_Texture* m_Texture = nullptr;
 		std::vector<u8> m_Pixels;
-		render::FrameStats m_Stats; // the renderer's own numbers for the last picture (draws, GPU time)
+		// the renderer's own numbers for the last picture (draws, GPU time)
+		render::FrameStats m_Stats;
 		u32 m_PictureCount = 0;
 	};
 
 	// Renders one picture of `panel`'s scene and returns the texture (nullptr without a GPU, or while the panel has no scene).
-	SDL_Texture* UpdateStressGpu(StressGpu& gpu, EditorGpu& editorGpu, SDL_Renderer* renderer, StressPanel& panel);
+	SDL_Texture* UpdateStressGpu
+	(
+		StressGpu& gpu,
+		EditorGpu& editorGpu,
+		SDL_Renderer* renderer,
+		StressPanel& panel
+	);
+
 	// `editorGpu` must still hold the device the renderer was made on.
 	void DestroyStressGpu(StressGpu& gpu, EditorGpu& editorGpu);
 } // namespace editor

@@ -47,8 +47,10 @@ namespace
 			material::RegisterNodeRecords(created);
 			std::string errors;
 			reflect::FinalizeRegistry(created, &errors);
+
 			return created;
 		}();
+
 		return registry;
 	}
 
@@ -57,7 +59,9 @@ namespace
 	{
 		TestFolder()
 		{
-			const u64 ticks = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+			const u64 ticks =
+				static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+
 			m_Path = "file_handling_tests_" + std::to_string(ticks);
 			std::error_code error;
 			std::filesystem::create_directory(m_Path, error);
@@ -86,6 +90,7 @@ namespace
 		std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 		workspace->m_Engine.m_Registry = &FileTestRegistry();
 		LoadScene(*workspace, NEW_DOCUMENT_SCENE);
+
 		return workspace;
 	}
 
@@ -103,6 +108,7 @@ namespace
 		workspace.m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
 		MoveFirstNode(workspace);
 		UpdateAutosave(workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
+
 		return workspace.m_Autosave.m_WrittenPath;
 	}
 
@@ -112,13 +118,22 @@ namespace
 		std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
 		EnableAutosave(*workspace, folder.c_str(), sessionId);
 		FindRecoveryOffers(*workspace);
+
 		return workspace;
 	}
 
 	// Gives `path` a last write that is `offset` away from that of `reference`, whatever the file system's resolution.
-	void SetWriteTimeFrom(const std::string& path, const std::string& reference, std::chrono::hours offset)
+	void SetWriteTimeFrom(
+		const std::string& path,
+		const std::string& reference,
+		std::chrono::hours offset
+	)
 	{
-		std::filesystem::last_write_time(path, std::filesystem::last_write_time(reference) + offset);
+		std::filesystem::last_write_time
+		(
+			path,
+			std::filesystem::last_write_time(reference) + offset
+		);
 	}
 
 	// A second process that stays until the end of the scope and does nothing.
@@ -193,23 +208,31 @@ namespace
 	RecoveryRecord ReadTestRecord(const std::string& autosavePath)
 	{
 		RecoveryRecord record;
-		const reflect::TypeInfo* recordType = reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
+		const reflect::TypeInfo* recordType =
+			reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
+
 		REQUIRE(recordType != nullptr);
 		std::string text;
 		const std::string recordPath = RecoveryRecordPath(autosavePath);
 		REQUIRE(platform::ReadWholeFile(recordPath.c_str(), text) == platform::PlatformStatus::OK);
 		REQUIRE(reflect::ReadJson(text, &record, *recordType).m_IsOk);
+
 		return record;
 	}
 
 	void WriteTestRecord(const std::string& autosavePath, const RecoveryRecord& record)
 	{
-		const reflect::TypeInfo* recordType = reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
+		const reflect::TypeInfo* recordType =
+			reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
+
 		REQUIRE(recordType != nullptr);
 		std::string text;
 		reflect::WriteJson(text, &record, *recordType, { .m_UsePrettyPrint = true });
 		const std::string recordPath = RecoveryRecordPath(autosavePath);
-		REQUIRE(platform::WriteFileAtomically(recordPath.c_str(), text) == platform::PlatformStatus::OK);
+		REQUIRE
+		(
+			platform::WriteFileAtomically(recordPath.c_str(), text) == platform::PlatformStatus::OK
+		);
 	}
 } // namespace
 
@@ -243,6 +266,7 @@ TEST_CASE("TheRecentListDropsItsOldestEntryAtTheCapacity")
 	{
 		AddRecentFile(recentFiles, "file" + std::to_string(i));
 	}
+
 	REQUIRE(recentFiles.size() == RECENT_FILE_CAPACITY);
 	CHECK(recentFiles.front() == "file" + std::to_string(RECENT_FILE_CAPACITY));
 	CHECK(recentFiles.back() == "file1");
@@ -255,6 +279,7 @@ TEST_CASE("ALoadedRecentListIsCleanedInItsOrder")
 	{
 		recentFiles.push_back("file" + std::to_string(i));
 	}
+
 	CleanRecentFiles(recentFiles);
 	REQUIRE(recentFiles.size() == RECENT_FILE_CAPACITY);
 	CHECK(recentFiles[0] == "b");
@@ -344,7 +369,11 @@ TEST_CASE("TheRecentListGoesThroughTheSettingsFile")
 
 	// A settings file without the field gives an empty list.
 	UserSettings older;
-	REQUIRE(ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
+	REQUIRE
+	(
+		ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error)
+	);
+
 	CHECK(older.m_RecentFiles.empty());
 }
 
@@ -356,6 +385,7 @@ TEST_CASE("AnAutosaveIsDueOnceTheIntervalPassedWithChangesNoFileHolds")
 		.m_Revision = 5,
 		.m_IsModified = true,
 	};
+
 	CHECK(!AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
 	CHECK(AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 1.0f));
 	RecordAutosave(state, document, "folder/file");
@@ -374,11 +404,13 @@ TEST_CASE("NoAutosaveIsDueWhenItIsOffOrNothingIsUnsaved")
 		.m_Revision = 5,
 		.m_IsModified = true,
 	};
+
 	const AutosaveDocument saved{
 		.m_Serial = 1,
 		.m_Revision = 5,
 		.m_IsModified = false,
 	};
+
 	CHECK(!AdvanceAutosaveTimer(state, modified, AUTOSAVE_OFF, 1000.0f));
 	CHECK(!AdvanceAutosaveTimer(state, saved, TEST_INTERVAL_SECONDS, 1000.0f));
 	// A saved moment starts the wait again.
@@ -395,6 +427,7 @@ TEST_CASE("AnotherDocumentStartsItsOwnAutosaveWait")
 		.m_Revision = 5,
 		.m_IsModified = true,
 	};
+
 	CHECK(!AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
 	RecordAutosave(state, document, "folder/file");
 	document.m_Serial = 2;
@@ -412,7 +445,12 @@ TEST_CASE("AShortAutosaveIntervalBecomesTheMinimum")
 
 TEST_CASE("TheAutosaveFileIsNamedAfterTheDocumentTheRunAndItsNumber")
 {
-	CHECK(AutosaveFilePath("folder/", "work/wall.prismdoc", 7, 3) == "folder/wall_7-3_autosave.prismdoc");
+	CHECK
+	(
+		AutosaveFilePath("folder/", "work/wall.prismdoc", 7, 3) ==
+		"folder/wall_7-3_autosave.prismdoc"
+	);
+
 	CHECK(AutosaveFilePath("folder", "", 7, 3) == "folder/untitled_7-3_autosave.prismdoc");
 	CHECK(AutosaveFilePath("folder", "", 7, 3, 2) == "folder/untitled_7-3-2_autosave.prismdoc");
 }
@@ -425,6 +463,7 @@ TEST_CASE("OnlyASaveOfItsDocumentGivesUpAnAutosaveFile")
 		.m_Revision = 5,
 		.m_IsModified = true,
 	};
+
 	RecordAutosave(state, document, "folder/copy");
 	CHECK(TakeAutosaveToRemove(state, 3, "work/wall").empty());
 	CHECK(TakeAutosaveToRemove(state, 2, "work/wall") == "folder/copy");
@@ -457,7 +496,11 @@ TEST_CASE("AnAutosaveLeavesTheDocumentAndItsFileAloneAndGoesWithTheNextSave")
 	REQUIRE(platform::ReadWholeFile(path.c_str(), textAfter) == platform::PlatformStatus::OK);
 	CHECK(textAfter == savedText);
 	std::string autosaveText;
-	REQUIRE(platform::ReadWholeFile(autosavePath.c_str(), autosaveText) == platform::PlatformStatus::OK);
+	REQUIRE
+	(
+		platform::ReadWholeFile(autosavePath.c_str(), autosaveText) == platform::PlatformStatus::OK
+	);
+
 	CHECK(autosaveText != savedText);
 
 	SaveOpenDocument(*workspace);
@@ -476,7 +519,10 @@ TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")
 	UpdateAutosave(*earlier, 30.0f);
 	const std::string earlierPath = earlier->m_Autosave.m_WrittenPath;
 	std::string earlierText;
-	REQUIRE(platform::ReadWholeFile(earlierPath.c_str(), earlierText) == platform::PlatformStatus::OK);
+	REQUIRE
+	(
+		platform::ReadWholeFile(earlierPath.c_str(), earlierText) == platform::PlatformStatus::OK
+	);
 
 	const std::unique_ptr<Workspace> later = MakeFileWorkspace();
 	EnableAutosave(*later, folder.m_Path.c_str(), 0);
@@ -488,7 +534,11 @@ TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")
 	REQUIRE(!laterPath.empty());
 	CHECK(laterPath != earlierPath);
 	std::string textAfter;
-	REQUIRE(platform::ReadWholeFile(earlierPath.c_str(), textAfter) == platform::PlatformStatus::OK);
+	REQUIRE
+	(
+		platform::ReadWholeFile(earlierPath.c_str(), textAfter) == platform::PlatformStatus::OK
+	);
+
 	CHECK(textAfter == earlierText);
 
 	// The next autosave of the later run goes to its own file again.
@@ -520,6 +570,7 @@ TEST_CASE("RecoveryIsOfferedForANewerAutosaveOfARunThatIsGone")
 		.m_AutosaveTime = 2,
 		.m_DocumentTime = 1,
 	};
+
 	CHECK(ShouldOfferRecovery(facts));
 	facts.m_DocumentTime = 2; // not newer than the document
 	CHECK(!ShouldOfferRecovery(facts));
@@ -609,7 +660,10 @@ TEST_CASE("AnAutosaveLeftBehindIsRecoveredAsAnUnsavedChangeOfItsFile")
 	REQUIRE(!autosavePath.empty());
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
 	std::string autosaveText;
-	REQUIRE(platform::ReadWholeFile(autosavePath.c_str(), autosaveText) == platform::PlatformStatus::OK);
+	REQUIRE
+	(
+		platform::ReadWholeFile(autosavePath.c_str(), autosaveText) == platform::PlatformStatus::OK
+	);
 
 	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
@@ -617,7 +671,9 @@ TEST_CASE("AnAutosaveLeftBehindIsRecoveredAsAnUnsavedChangeOfItsFile")
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
 	CHECK(next->m_Document->IsModified());
 	CHECK(std::filesystem::equivalent(next->m_DocumentPath, path));
-	const MaterialDocument* recovered = dynamic_cast<const MaterialDocument*>(next->m_Document.get());
+	const MaterialDocument* recovered =
+		dynamic_cast<const MaterialDocument*>(next->m_Document.get());
+
 	REQUIRE(recovered != nullptr);
 	CHECK(WriteDocumentText(FileTestRegistry(), DescribeDocumentFile(*recovered)) == autosaveText);
 
@@ -819,7 +875,9 @@ TEST_CASE("ARecoveryRecordThatCannotBeWrittenIsTriedAgain")
 {
 	const TestFolder folder;
 	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-	const std::string autosavePath = AutosaveFilePath(folder.m_Path, "", 1, workspace->m_DocumentSerial);
+	const std::string autosavePath =
+		AutosaveFilePath(folder.m_Path, "", 1, workspace->m_DocumentSerial);
+
 	const std::string recordPath = RecoveryRecordPath(autosavePath);
 	// A folder with something in it has the record's name.
 	REQUIRE(std::filesystem::create_directories(recordPath + "/taken"));
@@ -847,7 +905,11 @@ TEST_CASE("TheAutosaveIntervalGoesThroughTheSettingsFile")
 
 	// A settings file without the field gives the default.
 	UserSettings older;
-	REQUIRE(ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
+	REQUIRE
+	(
+		ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error)
+	);
+
 	CHECK(older.m_AutosaveIntervalSeconds == DEFAULT_AUTOSAVE_INTERVAL_SECONDS);
 }
 
@@ -865,15 +927,34 @@ TEST_CASE("TheTooltipSwitchGoesThroughTheSettingsFile")
 
 	// A settings file without the field leaves tooltips on.
 	UserSettings older;
-	REQUIRE(ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
+	REQUIRE
+	(
+		ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error)
+	);
+
 	CHECK(older.m_ShowTooltips);
 }
 
 TEST_CASE("ControlWithNOrOOrSNamesAFileCommand")
 {
-	CHECK(ChooseFileShortcut({ .m_IsControlDown = true, .m_WasNewPressed = true }) == FileShortcut::NEW_DOCUMENT);
-	CHECK(ChooseFileShortcut({ .m_IsControlDown = true, .m_WasOpenPressed = true }) == FileShortcut::OPEN_DOCUMENT);
-	CHECK(ChooseFileShortcut({ .m_IsControlDown = true, .m_WasSavePressed = true }) == FileShortcut::SAVE_DOCUMENT);
+	CHECK
+	(
+		ChooseFileShortcut({ .m_IsControlDown = true, .m_WasNewPressed = true }) ==
+		FileShortcut::NEW_DOCUMENT
+	);
+
+	CHECK
+	(
+		ChooseFileShortcut({ .m_IsControlDown = true, .m_WasOpenPressed = true }) ==
+		FileShortcut::OPEN_DOCUMENT
+	);
+
+	CHECK
+	(
+		ChooseFileShortcut({ .m_IsControlDown = true, .m_WasSavePressed = true }) ==
+		FileShortcut::SAVE_DOCUMENT
+	);
+
 	CHECK(ChooseFileShortcut({ .m_IsControlDown = true }) == FileShortcut::NONE);
 	CHECK(ChooseFileShortcut({ .m_WasSavePressed = true }) == FileShortcut::NONE);
 	const FileShortcutKeys withShift{
@@ -881,12 +962,14 @@ TEST_CASE("ControlWithNOrOOrSNamesAFileCommand")
 		.m_IsShiftDown = true,
 		.m_WasSavePressed = true,
 	};
+
 	CHECK(ChooseFileShortcut(withShift) == FileShortcut::NONE);
 	const FileShortcutKeys withAlt{
 		.m_IsControlDown = true,
 		.m_IsAltDown = true,
 		.m_WasOpenPressed = true,
 	};
+
 	CHECK(ChooseFileShortcut(withAlt) == FileShortcut::NONE);
 }
 
@@ -897,6 +980,7 @@ TEST_CASE("NoFileShortcutActsInATextFieldOrOverAQuestion")
 		.m_WasSavePressed = true,
 		.m_IsTextInputActive = true,
 	};
+
 	CHECK(ChooseFileShortcut(keys) == FileShortcut::NONE);
 	keys.m_IsTextInputActive = false;
 	keys.m_IsQuestionOpen = true;

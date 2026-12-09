@@ -56,6 +56,7 @@ namespace render
 			info.vulkanApiVersion = VK_API_VERSION_1_3;
 			info.pVulkanFunctions = &functions;
 			info.pAllocationCallbacks = vk.m_AllocationCallbacks;
+
 			return vmaCreateAllocator(&info, &vk.m_Allocator) == VK_SUCCESS;
 		}
 
@@ -78,16 +79,27 @@ namespace render
 		{
 			const bool isShared = vk.m_QueueFamilyCount > 1;
 			const VkBufferCreateInfo info =
-			{ .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-											  .size = size,
-											  .usage = usage,
-											  .sharingMode =
-												  isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
-											  .queueFamilyIndexCount = isShared ? vk.m_QueueFamilyCount : 0u,
-											  .pQueueFamilyIndices = isShared ? vk.m_QueueFamilies : nullptr };
+			{
+				.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+				.size = size,
+				.usage = usage,
+				.sharingMode = isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
+				.queueFamilyIndexCount = isShared ? vk.m_QueueFamilyCount : 0u,
+				.pQueueFamilyIndices = isShared ? vk.m_QueueFamilies : nullptr,
+			};
+
 			VmaAllocationCreateInfo allocationInfo = {};
 			allocationInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
-			return vmaCreateBuffer(vk.m_Allocator, &info, &allocationInfo, buffer, allocation, nullptr) == VK_SUCCESS;
+
+			return vmaCreateBuffer
+				   (
+					   vk.m_Allocator,
+					   &info,
+					   &allocationInfo,
+					   buffer,
+					   allocation,
+					   nullptr
+				   ) == VK_SUCCESS;
 		}
 
 		VkBuffer CreateMappedBuffer(
@@ -103,26 +115,39 @@ namespace render
 			// Concurrent when the async compute queue exists: the frame-data ring is read by both queues.
 			const bool isShared = vk.m_QueueFamilyCount > 1;
 			const VkBufferCreateInfo info =
-			{ .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-											  .size = size,
-											  .usage = usage,
-											  .sharingMode =
-												  isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
-											  .queueFamilyIndexCount = isShared ? vk.m_QueueFamilyCount : 0u,
-											  .pQueueFamilyIndices = isShared ? vk.m_QueueFamilies : nullptr };
+			{
+				.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+				.size = size,
+				.usage = usage,
+				.sharingMode = isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
+				.queueFamilyIndexCount = isShared ? vk.m_QueueFamilyCount : 0u,
+				.pQueueFamilyIndices = isShared ? vk.m_QueueFamilies : nullptr,
+			};
+
 			VmaAllocationCreateInfo allocationInfo = {};
 			allocationInfo.usage = VMA_MEMORY_USAGE_AUTO;
 			allocationInfo.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
 				(isReadback ? VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT
 							: VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+
 			VkBuffer buffer = VK_NULL_HANDLE;
 			VmaAllocationInfo result = {};
-			if (vmaCreateBuffer(vk.m_Allocator, &info, &allocationInfo, &buffer, allocation, &result) != VK_SUCCESS)
+			if (vmaCreateBuffer
+				(
+					vk.m_Allocator,
+					&info,
+					&allocationInfo,
+					&buffer,
+					allocation,
+					&result
+				) != VK_SUCCESS)
 			{
 				return VK_NULL_HANDLE;
 			}
+
 			*mapped = result.pMappedData;
 			SetObjectName(vk, VK_OBJECT_TYPE_BUFFER, reinterpret_cast<u64>(buffer), name);
+
 			return buffer;
 		}
 
@@ -153,17 +178,37 @@ namespace render
 		)
 		{
 			VmaAllocationCreateInfo allocationInfo = {};
-			allocationInfo.usage = isLazy ? VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED : VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
-			if (vmaCreateImage(vk.m_Allocator, &info, &allocationInfo, image, allocation, nullptr) == VK_SUCCESS)
+			allocationInfo.usage = isLazy ? VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED
+										  : VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+			if (vmaCreateImage
+				(
+					vk.m_Allocator,
+					&info,
+					&allocationInfo,
+					image,
+					allocation,
+					nullptr
+				) == VK_SUCCESS)
 			{
 				return true;
 			}
+
 			if (!isLazy)
 			{
 				return false;
 			}
+
 			allocationInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
-			return vmaCreateImage(vk.m_Allocator, &info, &allocationInfo, image, allocation, nullptr) == VK_SUCCESS;
+
+			return vmaCreateImage
+				   (
+					   vk.m_Allocator,
+					   &info,
+					   &allocationInfo,
+					   image,
+					   allocation,
+					   nullptr
+				   ) == VK_SUCCESS;
 		}
 
 		void DestroyImage(VulkanDevice& vk, VkImage image, VmaAllocation allocation)
@@ -179,27 +224,48 @@ namespace render
 			}
 		}
 
-		VkMemoryRequirements GetImageMemoryRequirements(VulkanDevice& vk, const VkImageCreateInfo& info)
+		VkMemoryRequirements GetImageMemoryRequirements(
+			VulkanDevice& vk,
+			const VkImageCreateInfo& info
+		)
 		{
 			const VkDeviceImageMemoryRequirements query =
-			{ .sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS,
-															.pCreateInfo = &info };
-			VkMemoryRequirements2 requirements = { .sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2 };
+			{
+				.sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS,
+				.pCreateInfo = &info,
+			};
+
+			VkMemoryRequirements2 requirements =
+			{ .sType =
+													   VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2 };
+
 			// maintenance4 (Vulkan 1.3 core): no image needed for the query
 			vkGetDeviceImageMemoryRequirements(vk.m_Device, &query, &requirements);
+
 			return requirements.memoryRequirements;
 		}
 
-		VmaAllocation AllocateAliasingBlock(VulkanDevice& vk, const VkMemoryRequirements& requirements)
+		VmaAllocation AllocateAliasingBlock(
+			VulkanDevice& vk,
+			const VkMemoryRequirements& requirements
+		)
 		{
 			VmaAllocationCreateInfo allocationInfo = {};
 			allocationInfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
 			allocationInfo.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
 			VmaAllocation allocation = nullptr;
-			if (vmaAllocateMemory(vk.m_Allocator, &requirements, &allocationInfo, &allocation, nullptr) != VK_SUCCESS)
+			if (vmaAllocateMemory
+				(
+					vk.m_Allocator,
+					&requirements,
+					&allocationInfo,
+					&allocation,
+					nullptr
+				) != VK_SUCCESS)
 			{
 				return nullptr;
 			}
+
 			return allocation;
 		}
 
@@ -219,7 +285,8 @@ namespace render
 			VkImage* image
 		)
 		{
-			return vmaCreateAliasingImage2(vk.m_Allocator, block, offset, &info, image) == VK_SUCCESS;
+			return vmaCreateAliasingImage2(vk.m_Allocator, block, offset, &info, image) ==
+				VK_SUCCESS;
 		}
 	} // namespace vulkan
 } // namespace render

@@ -1,6 +1,7 @@
 // Source/Render/ViewerDrawLists.h
 // The model viewer's draws and materials as plain data, and the lists that give one frame its draw order: opaque draws front to
 // back, blended draws back to front. Host-free, so the list building is tested without a GPU; ModelViewer.cpp records the draws.
+
 #pragma once
 
 #include <span>
@@ -21,8 +22,10 @@ namespace render
 		u32 m_IndexCount = 0;
 		u32 m_FirstLod = 0; // into ModelViewer::m_LodRanges
 		u32 m_LodCount = 0; // 0 = no simplified levels
-		f32 m_WorldScale = 1.0f; // largest axis scale of the instance: turns a level's local error into world units
-		i32 m_BaseVertex = 0; // the primitive's first vertex in the vertex buffer; indices count from there
+		// largest axis scale of the instance: turns a level's local error into world units
+		f32 m_WorldScale = 1.0f;
+		// the primitive's first vertex in the vertex buffer; indices count from there
+		i32 m_BaseVertex = 0;
 		u32 m_Material = 0; // index into ModelViewer::m_Materials
 		core::Vec3 m_LocalCenter; // centre of the primitive's bounding sphere in model space
 		f32 m_LocalRadius = 0.0f; // radius of the primitive's bounding sphere in model space
@@ -35,7 +38,8 @@ namespace render
 	struct ViewerMaterial
 	{
 		PbrMaterialConstants m_Constants; // what the shader reads (PackPbrMaterial)
-		TextureHandle m_Textures[PBR_TEXTURE_SLOT_COUNT]; // per slot; the defaults when the model has none
+		// per slot; the defaults when the model has none
+		TextureHandle m_Textures[PBR_TEXTURE_SLOT_COUNT];
 		u32 m_Samplers[PBR_TEXTURE_SLOT_COUNT] = {}; // per slot: index into ModelViewer::m_Samplers
 		AlphaMode m_AlphaMode = AlphaMode::OPAQUE_SURFACE;
 		bool m_IsDoubleSided = false;
@@ -69,7 +73,8 @@ namespace render
 		u32 m_FirstIndex = 0;
 		u32 m_IndexCount = 0;
 		i32 m_BaseVertex = 0;
-		u32 m_Material = 0; // of the first instance; every instance has it unless the pass ignores the material
+		// of the first instance; every instance has it unless the pass ignores the material
+		u32 m_Material = 0;
 		u32 m_FirstInstance = 0; // into ViewerDrawLists::m_InstanceIndices
 		u32 m_InstanceCount = 0;
 		// position of the batch's first instance in its pass's draw list: what the opaque batches are sorted by
@@ -95,11 +100,15 @@ namespace render
 	// place, so only a frame with more draws than any before it takes memory from the heap.
 	struct ViewerDrawLists
 	{
-		std::vector<u32> m_OpaqueDraws; // opaque and alpha-masked: single-sided then double-sided, each front to back
+		std::vector<u32>
+			m_OpaqueDraws; // opaque and alpha-masked: single-sided then double-sided, each front to back
 		std::vector<u32> m_BlendDraws; // alpha-blended, back to front
-		std::vector<u32> m_TransmissionDraws; // transmissive (KHR_materials_transmission), back to front
-		std::vector<core::Vec3> m_DrawCenters; // world centre of every draw: what both lists are sorted by
-		std::vector<u32> m_SortScratch; // working storage of the sorts; its contents mean nothing between frames
+		std::vector<u32>
+			m_TransmissionDraws; // transmissive (KHR_materials_transmission), back to front
+		std::vector<core::Vec3>
+			m_DrawCenters; // world centre of every draw: what both lists are sorted by
+		std::vector<u32>
+			m_SortScratch; // working storage of the sorts; its contents mean nothing between frames
 		// Per draw, the index range the camera passes draw (the level of detail the frame chose); filled by the owner before
 		// BuildViewerDrawBatchesSystem. Unused when it does not hold one range per draw: every draw then draws its full mesh.
 		std::vector<ViewerIndexRange> m_DrawRanges;
@@ -155,5 +164,9 @@ namespace render
 	);
 
 	// Encloses visible draw spheres while preserving the original sphere exactly when it already contains them.
-	core::Sphere GrowViewerBoundingSphere(core::Sphere modelSphere, std::span<const ViewerDraw> draws);
+	core::Sphere GrowViewerBoundingSphere
+	(
+		core::Sphere modelSphere,
+		std::span<const ViewerDraw> draws
+	);
 } // namespace render

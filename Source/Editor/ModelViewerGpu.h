@@ -9,6 +9,7 @@
 // USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_ModelViewerPanel.m_WantsPicture)` call
 // UpdateModelViewerGpu with the EditorGpu, the panel and the SDL_Renderer and store the texture in the panel;
 // DestroyModelViewerGpu at exit, before DestroyEditorGpu.
+
 #pragma once
 
 #include <memory>
@@ -30,29 +31,37 @@ struct SDL_Texture;
 
 namespace editor
 {
-	constexpr u32 MODEL_VIEWER_PICTURE_SIZE = 512; // each side of the picture while the panel's size is unknown
+	// each side of the picture while the panel's size is unknown
+	constexpr u32 MODEL_VIEWER_PICTURE_SIZE = 512;
 
 	struct ModelViewerGpu
 	{
-		bool m_HasTriedCreate = false; // creation was attempted (a failure is not retried every frame)
+		// creation was attempted (a failure is not retried every frame)
+		bool m_HasTriedCreate = false;
 		bool m_IsReady = false;
 		bool m_IsLoaded = false; // the first model and environment were uploaded
 		render::ModelViewer m_Viewer;
 		core::Allocator m_Allocator{};
 		u64 m_GraphVersion = 0; // MaterialResult::m_Version last submitted to the viewer
-		std::vector<f32> m_GraphParameters; // MaterialResult::m_Parameters last sent, to find value edits
+		std::vector<f32>
+			m_GraphParameters; // MaterialResult::m_Parameters last sent, to find value edits
 		SDL_Texture* m_Texture = nullptr;
 		std::vector<u8> m_Pixels; // the readback path's picture (empty under zero readback)
 		// m_Texture wraps the viewer's colour target (render::WrapSdlGpuTexture) instead of holding a copy: it must go before
 		// that target is replaced (resize) or destroyed.
 		bool m_UsesZeroReadback = false;
-		render::PanelRenderSizeTracker m_SizeTracker; // follows the panel's m_PanelWidth / m_PanelHeight
-		u32 m_Width = MODEL_VIEWER_PICTURE_SIZE; // the size of the picture in m_Texture and m_Pixels
+		// follows the panel's m_PanelWidth / m_PanelHeight
+		render::PanelRenderSizeTracker m_SizeTracker;
+		// the size of the picture in m_Texture and m_Pixels
+		u32 m_Width = MODEL_VIEWER_PICTURE_SIZE;
 		u32 m_Height = MODEL_VIEWER_PICTURE_SIZE;
-		std::vector<render::LightHandle> m_PanelLights; // the lights made from the panel's list, replaced every frame
-		std::string m_LoadedModelPath; // the request's path the viewer currently holds ("" = the material grid)
+		std::vector<render::LightHandle>
+			m_PanelLights; // the lights made from the panel's list, replaced every frame
+		// the request's path the viewer currently holds ("" = the material grid)
+		std::string m_LoadedModelPath;
 		std::string m_LoadedEnvironmentPath;
-		std::vector<core::Affine> m_SceneWorlds; // scratch: the scene's world matrix per model instance
+		std::vector<core::Affine>
+			m_SceneWorlds; // scratch: the scene's world matrix per model instance
 		std::vector<u8> m_SceneShown;
 		u64 m_LastTicks = 0;
 		// The picture m_Texture holds: render::HashViewerPicture of the render that made it. While m_HasPicture and the
@@ -62,7 +71,8 @@ namespace editor
 		u64 m_RenderCount = 0; // pictures rendered and uploaded so far
 		// The background load in flight (ModelLoad.h): jobs write into it, so it stays at one address.
 		std::unique_ptr<ModelLoad> m_ModelLoad;
-		std::string m_TextureCacheDirectory; // compressed textures of background loads are kept here; empty = no cache
+		// compressed textures of background loads are kept here; empty = no cache
+		std::string m_TextureCacheDirectory;
 	};
 
 	// Renders a picture for `panel`'s request when it would differ from the one the texture holds, and returns the texture
@@ -80,10 +90,17 @@ namespace editor
 		// With jobs, a model file loads in the background and the old picture stays meanwhile; nullptr loads inside this call.
 		jobs::JobSystem* loadJobs = nullptr
 	);
+
 	// The window renderer lost what its textures held (SDL_EVENT_RENDER_TARGETS_RESET or _DEVICE_RESET): the next update
 	// renders and uploads again.
 	void InvalidateModelViewerPicture(ModelViewerGpu& gpu);
+
 	// `editorGpu` must still hold the device the viewer was made on.
 	// `loadJobs` is the one given to UpdateModelViewerGpu: a load still in flight is canceled and waited for.
-	void DestroyModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu, jobs::JobSystem* loadJobs = nullptr);
+	void DestroyModelViewerGpu
+	(
+		ModelViewerGpu& gpu,
+		EditorGpu& editorGpu,
+		jobs::JobSystem* loadJobs = nullptr
+	);
 } // namespace editor

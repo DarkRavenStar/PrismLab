@@ -6,6 +6,7 @@
 // place for textured models); SDL GPU has no bindless texture tables, see BENCHMARKS.md. A textured material gets the mean of its
 // base colour and metallic-roughness textures as its factors; each image is reduced once and shared by every material, tint variant
 // and copy that reads it.
+
 #pragma once
 
 #include <vector>

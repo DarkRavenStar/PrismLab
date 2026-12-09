@@ -1,5 +1,6 @@
 // Source/App/Version.h
 // Version string of the PrismLab build (from the CMake project version).
+
 #pragma once
 
 namespace app

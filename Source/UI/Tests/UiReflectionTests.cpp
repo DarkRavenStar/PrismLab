@@ -78,10 +78,12 @@ TEST_CASE("InspectorRangeWithOneDeclaredSideIsOpenOnTheOther")
 	{
 		{ .m_Key = "max", .m_Value = "10" },
 	};
+
 	constexpr reflect::Attribute MINIMUM_ONLY[] =
 	{
 		{ .m_Key = "min", .m_Value = "2" },
 	};
+
 	reflect::TypeInfo floatType{};
 	floatType.m_Name = "f32";
 	floatType.m_Type = reflect::TypeCode::F32;

@@ -18,7 +18,8 @@ static const float PI = 3.14159265;
 struct PunctualLight
 {
 	float4 positionRange; // xyz position, w range (0 = unlimited)
-	float4 directionType; // xyz unit direction the light travels, w type: 0 directional, 1 point, 2 spot
+	// xyz unit direction the light travels, w type: 0 directional, 1 point, 2 spot
+	float4 directionType;
 	float4 colorIntensity; // rgb colour x intensity
 	// x, y: cone ramp saturate(cos * x + y)^2 (KHR_lights_punctual); z: 1 = this light uses the shadow map
 	float4 spotScaleOffset;
@@ -32,7 +33,8 @@ struct FrameConstantsFragment
 	float4 sh[9]; // irradiance / pi, rgb in xyz (Ibl.h BuildIBL)
 	// x exposure (applied by the post pass, Post.hlsl), y highest specular mip, z environment yaw, w backdrop peak radiance (0 = none)
 	float4 exposureAndSpecularMip;
-	row_major float4x4 shadowViewProjection; // world to the shadow map clip space (depth 0 near, 1 far)
+	// world to the shadow map clip space (depth 0 near, 1 far)
+	row_major float4x4 shadowViewProjection;
 	// x depth bias (clip depth), y normal offset (world units), z 1 / resolution, w 1 = shadow map valid
 	float4 shadowParameters;
 	float4 lightInfo; // x light count, y PCF radius in texels
@@ -43,15 +45,23 @@ struct FrameConstantsFragment
 	: register(PRISMLAB_PBR_FRAME_REGISTER, space3);
 #ifdef PRISMLAB_PBR_IBL_ONLY
 [[vk::combinedImageSampler]] TextureCube<float4> g_Specular : register(t0, space2);
+
 [[vk::combinedImageSampler]] SamplerState g_SpecularSampler : register(s0, space2);
+
 [[vk::combinedImageSampler]] Texture2D g_BrdfLut : register(t1, space2);
+
 [[vk::combinedImageSampler]] SamplerState g_BrdfLutSampler : register(s1, space2);
 #else
 [[vk::combinedImageSampler]] TextureCube<float4> g_Specular : register(t5, space2);
+
 [[vk::combinedImageSampler]] SamplerState g_SpecularSampler : register(s5, space2);
+
 [[vk::combinedImageSampler]] Texture2D g_BrdfLut : register(t6, space2);
+
 [[vk::combinedImageSampler]] SamplerState g_BrdfLutSampler : register(s6, space2);
+
 [[vk::combinedImageSampler]] Texture2D<float> g_ShadowMap : register(t7, space2);
+
 // Nearest, clamped, less or equal (SamplerDesc::m_IsComparison).
 [[vk::combinedImageSampler]] SamplerComparisonState g_ShadowMapSampler : register(s7, space2);
 #endif
@@ -70,6 +80,7 @@ float3 IrradianceFromSh(float3 n)
 	result += g_Frame.sh[6].xyz * (0.315392 * (3.0 * n.z * n.z - 1.0));
 	result += g_Frame.sh[7].xyz * (1.092548 * n.x * n.z);
 	result += g_Frame.sh[8].xyz * (0.546274 * (n.x * n.x - n.y * n.y));
+
 	return max(result, 0.0);
 }
 
@@ -77,7 +88,13 @@ float3 EnvironmentDirection(float3 direction)
 {
 	const float sine = sin(g_Frame.exposureAndSpecularMip.z);
 	const float cosine = cos(g_Frame.exposureAndSpecularMip.z);
-	return float3(cosine * direction.x - sine * direction.z, direction.y, sine * direction.x + cosine * direction.z);
+
+	return float3
+	(
+		cosine * direction.x - sine * direction.z,
+		direction.y,
+		sine * direction.x + cosine * direction.z
+	);
 }
 
 // The environment seen along a view ray. A peak above zero keeps a very bright part of the backdrop (a sunlit wall, the sun)
@@ -85,7 +102,9 @@ float3 EnvironmentDirection(float3 direction)
 // uncompressed environment.
 float3 BackdropRadiance(float3 direction)
 {
-	float3 radiance = g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(normalize(direction)), 0).rgb;
+	float3 radiance =
+		g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(normalize(direction)), 0)
+			.rgb;
 	const float peak = g_Frame.exposureAndSpecularMip.w;
 	if (peak > 0.0)
 	{
@@ -96,6 +115,7 @@ float3 BackdropRadiance(float3 direction)
 			radiance *= (peak + excess / (1.0 + excess / peak)) / luminance;
 		}
 	}
+
 	return radiance;
 }
 
@@ -109,8 +129,11 @@ float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
 	{
 		return 1.0;
 	}
+
 	const float normalDotLight = saturate(dot(normal, toLight));
-	const float3 offsetPosition = worldPosition + normal * (g_Frame.shadowParameters.y * (1.0 - normalDotLight));
+	const float3 offsetPosition =
+		worldPosition + normal * (g_Frame.shadowParameters.y * (1.0 - normalDotLight));
+
 	const float4 clip = mul(g_Frame.shadowViewProjection, float4(offsetPosition, 1.0));
 	const float2 uv = clip.xy * float2(0.5, -0.5) + 0.5;
 	const float receiverDepth = clip.z - g_Frame.shadowParameters.x;
@@ -118,6 +141,7 @@ float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
 	{
 		return 1.0;
 	}
+
 	const int radius = (int)g_Frame.lightInfo.y;
 	// The texel the receiver falls into, in whole texels: the box is centred on it.
 	const float2 centerTexel = floor(uv / g_Frame.shadowParameters.z);
@@ -132,12 +156,21 @@ float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
 			const float hasSecondColumn = x < radius ? 1.0 : 0.0;
 			// The corner the four texels share: half a texel from each of their centres, so rounding cannot pick others.
 			const float2 corner = (centerTexel + float2(x, y) + 1.0) * g_Frame.shadowParameters.z;
-			const float4 passed = g_ShadowMap.GatherCmpRed(g_ShadowMapSampler, corner, receiverDepth);
+			const float4 passed =
+				g_ShadowMap.GatherCmpRed(g_ShadowMapSampler, corner, receiverDepth);
+
 			// Gather order as (column, row) of the block: x (0, 1), y (1, 1), z (1, 0), w (0, 0).
-			lit += dot(passed, float4(hasSecondRow, hasSecondColumn * hasSecondRow, hasSecondColumn, 1.0));
+			lit +=
+				dot
+				(
+					passed,
+					float4(hasSecondRow, hasSecondColumn * hasSecondRow, hasSecondColumn, 1.0)
+				);
 		}
 	}
+
 	const float texelCount = (float)((2 * radius + 1) * (2 * radius + 1));
+
 	return lit / texelCount;
 }
 #endif
@@ -178,10 +211,13 @@ float3 DirectSpecular(
 	const float distribution = alphaSquared / (PI * denominator * denominator);
 	const float visibilityView =
 		normalDotLight * sqrt(normalDotView * normalDotView * (1.0 - alphaSquared) + alphaSquared);
+
 	const float visibilityLight =
 		normalDotView * sqrt(normalDotLight * normalDotLight * (1.0 - alphaSquared) + alphaSquared);
+
 	const float visibility = 0.5 / max(visibilityView + visibilityLight, 1e-5);
 	const float3 fresnel = f0 + (f90 - f0) * pow(1.0 - viewDotHalf, 5.0);
+
 	return distribution * visibility * fresnel;
 }
 
@@ -205,6 +241,7 @@ DirectLighting ShadeDirectLights(
 	DirectLighting result;
 	result.base = float3(0.0, 0.0, 0.0);
 	result.coat = float3(0.0, 0.0, 0.0);
+
 	return result;
 }
 #else
@@ -249,14 +286,19 @@ DirectLighting ShadeDirectLights(
 				const float window = saturate(1.0 - ratio * ratio * ratio * ratio);
 				attenuation *= window * window;
 			}
+
 			if (type == 2)
 			{
-				const float cone = saturate(
-					dot(-toLight, light.directionType.xyz) * light.spotScaleOffset.x + light.spotScaleOffset.y
+				const float cone = saturate
+				(
+					dot(-toLight, light.directionType.xyz) * light.spotScaleOffset.x +
+					light.spotScaleOffset.y
 				);
+
 				attenuation *= cone * cone;
 			}
 		}
+
 		const float normalDotLight = saturate(dot(normal, toLight));
 		const float coatNormalDotLight =
 			surface.clearcoat > 0.0 ? saturate(dot(surface.clearcoatNormal, toLight)) : 0.0;
@@ -264,21 +306,33 @@ DirectLighting ShadeDirectLights(
 		{
 			continue;
 		}
+
 		float visibility = 1.0;
 		if (light.spotScaleOffset.z > 0.5)
 		{
 			visibility = ShadowVisibility(worldPosition, normal, toLight);
 		}
+
 		const float3 halfVector = normalize(view + toLight);
 		const float viewDotHalf = saturate(dot(view, halfVector));
 		const float3 lightColor = light.colorIntensity.rgb * (attenuation * visibility);
 		if (normalDotLight > 0.0)
 		{
 			const float normalDotHalf = saturate(dot(normal, halfVector));
-			const float3 specular =
-				DirectSpecular(f0, f90, surface.roughness, normalDotView, normalDotLight, normalDotHalf, viewDotHalf);
+			const float3 specular = DirectSpecular
+			(
+				f0,
+				f90,
+				surface.roughness,
+				normalDotView,
+				normalDotLight,
+				normalDotHalf,
+				viewDotHalf
+			);
+
 			result.base += (diffuseColor / PI + specular) * lightColor * normalDotLight;
 		}
+
 		if (coatNormalDotLight > 0.0)
 		{
 			const float coatNormalDotHalf = saturate(dot(surface.clearcoatNormal, halfVector));
@@ -292,9 +346,11 @@ DirectLighting ShadeDirectLights(
 				coatNormalDotHalf,
 				viewDotHalf
 			);
+
 			result.coat += coatSpecular * lightColor * (coatNormalDotLight * surface.clearcoat);
 		}
 	}
+
 	return result;
 }
 #endif
@@ -313,44 +369,58 @@ float3 ShadePbrSurfaceWeighted(
 {
 	const float normalDotView = max(dot(normal, view), 1e-4);
 	const float3 f0 = lerp(surface.dielectricF0, surface.baseColor, surface.metallic);
-	const float3 f90 = lerp(
+	const float3 f90 = lerp
+	(
 		float3(surface.dielectricF90, surface.dielectricF90, surface.dielectricF90),
 		float3(1.0, 1.0, 1.0),
 		surface.metallic
 	);
+
 	const float3 diffuseColor = surface.baseColor * ((1.0 - surface.metallic) * diffuseWeight);
 	const float3 irradiance = IrradianceFromSh(normal);
 	const float3 reflection = reflect(-view, normal);
 	const float3 prefiltered = g_Specular
-								   .SampleLevel(
+								   .SampleLevel
+								   (
 									   g_SpecularSampler,
 									   EnvironmentDirection(reflection),
 									   surface.roughness * g_Frame.exposureAndSpecularMip.y
 								   )
 								   .rgb;
-	const float2 brdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.roughness, normalDotView), 0).rg;
+	const float2 brdf =
+		g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.roughness, normalDotView), 0).rg;
 	const float3 specular = prefiltered * (f0 * brdf.x + f90 * brdf.y);
-	const DirectLighting direct = ShadeDirectLights(surface, diffuseColor, f0, f90, worldPosition, normal, view);
+	const DirectLighting direct =
+		ShadeDirectLights(surface, diffuseColor, f0, f90, worldPosition, normal, view);
+
 	const float3 baseLayer =
 		(diffuseColor * irradiance + specular) * surface.occlusion + direct.base + surface.emissive;
 	if (surface.clearcoat <= 0.0)
 	{
 		return baseLayer;
 	}
+
 	const float coatNormalDotView = max(dot(surface.clearcoatNormal, view), 1e-4);
 	const float3 coatReflection = reflect(-view, surface.clearcoatNormal);
-	const float3 coatPrefiltered = g_Specular
-									   .SampleLevel(
-										   g_SpecularSampler,
-										   EnvironmentDirection(coatReflection),
-										   surface.clearcoatRoughness * g_Frame.exposureAndSpecularMip.y
-									   )
-									   .rgb;
+	const float3 coatPrefiltered =
+		g_Specular
+			.SampleLevel
+			(
+				g_SpecularSampler,
+				EnvironmentDirection(coatReflection),
+				surface.clearcoatRoughness * g_Frame.exposureAndSpecularMip.y
+			)
+			.rgb;
 	const float2 coatBrdf =
-		g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.clearcoatRoughness, coatNormalDotView), 0).rg;
-	const float3 coatSpecular =
-		coatPrefiltered * (CLEARCOAT_F0 * coatBrdf.x + coatBrdf.y) * (surface.clearcoat * surface.occlusion);
-	const float coatFresnel = CLEARCOAT_F0 + (1.0 - CLEARCOAT_F0) * pow(1.0 - saturate(coatNormalDotView), 5.0);
+		g_BrdfLut
+			.SampleLevel(g_BrdfLutSampler, float2(surface.clearcoatRoughness, coatNormalDotView), 0)
+			.rg;
+	const float3 coatSpecular = coatPrefiltered * (CLEARCOAT_F0 * coatBrdf.x + coatBrdf.y) *
+		(surface.clearcoat * surface.occlusion);
+
+	const float coatFresnel =
+		CLEARCOAT_F0 + (1.0 - CLEARCOAT_F0) * pow(1.0 - saturate(coatNormalDotView), 5.0);
+
 	return baseLayer * (1.0 - surface.clearcoat * coatFresnel) + coatSpecular + direct.coat;
 }
 
@@ -386,5 +456,6 @@ float3 ShadePbr(
 	surface.clearcoat = 0.0;
 	surface.clearcoatRoughness = 0.0;
 	surface.clearcoatNormal = normal;
+
 	return ShadePbrSurface(surface, worldPosition, normal, view);
 }

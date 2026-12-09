@@ -21,11 +21,14 @@ namespace
 		{
 			return editor::WheelDevice::UNKNOWN;
 		}
+
 		if (static_cast<int>(source.deviceType) == TOUCHPAD_MESSAGE_DEVICE)
 		{
 			return editor::WheelDevice::TOUCHPAD;
 		}
-		return source.deviceType == IMDT_MOUSE ? editor::WheelDevice::MOUSE : editor::WheelDevice::UNKNOWN;
+
+		return source.deviceType == IMDT_MOUSE ? editor::WheelDevice::MOUSE
+											   : editor::WheelDevice::UNKNOWN;
 	}
 
 	bool SDLCALL ReadWheelMessage(void* userData, MSG* message)
@@ -41,18 +44,22 @@ namespace
 				.m_IsControlKeyDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0,
 				.m_Milliseconds = SDL_GetTicks(),
 			};
+
 			editor::WheelGestureHold& hold = *static_cast<editor::WheelGestureHold*>(userData);
 			editor::AddWheelEvent(hold, event);
 			// SDL pumps several messages at once; a marker preserves this classification in its event queue.
 			if (wheelMarkerEvent != 0 && event.m_Delta != 0)
 			{
 				SDL_Event marker = {};
-				marker.type = wheelMarkerEvent + (hold.m_Gesture == editor::WheelGesture::TOUCHPAD_PAN ? 1u : 0u) +
+				marker.type = wheelMarkerEvent +
+					(hold.m_Gesture == editor::WheelGesture::TOUCHPAD_PAN ? 1u : 0u) +
 					(event.m_Message == editor::WheelMessage::HORIZONTAL ? 2u : 0u);
+
 				marker.user.code = event.m_Delta;
 				SDL_PushEvent(&marker);
 			}
 		}
+
 		return true; // SDL goes on to handle the message
 	}
 } // namespace
@@ -63,6 +70,7 @@ namespace editor
 	{
 		wheelMarkerEvent = SDL_RegisterEvents(4);
 		SDL_SetWindowsMessageHook(ReadWheelMessage, &hold);
+
 		return wheelMarkerEvent;
 	}
 } // namespace editor

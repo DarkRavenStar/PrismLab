@@ -1,6 +1,7 @@
 // Source/Core/SrgbConversion.h
 // The sRGB transfer function for 8-bit channels, shared by the two mip filters (BuildImageMipChain in ModelAsset.h and
 // BuildMipChain in TextureCompression.h), so both average colour in linear light and round it the same way.
+
 #pragma once
 
 #include <array>

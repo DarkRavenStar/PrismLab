@@ -32,12 +32,23 @@ namespace
 			for (size_t corner = 0; corner < 3; ++corner)
 			{
 				const Vertex& vertex = mesh.m_Vertices[mesh.m_Indices[i + corner]];
-				triangle[corner] = { vertex.m_Position[0], vertex.m_Position[1], vertex.m_Position[2] };
+				triangle[corner] =
+				{ vertex.m_Position[0],
+									 vertex.m_Position[1],
+									 vertex.m_Position[2] };
 			}
+
 			// Rotate so the smallest corner comes first: a triangle keeps its winding, only the starting corner is free.
-			std::rotate(triangle.begin(), std::min_element(triangle.begin(), triangle.end()), triangle.end());
+			std::rotate
+			(
+				triangle.begin(),
+				std::min_element(triangle.begin(), triangle.end()),
+				triangle.end()
+			);
+
 			triangles.insert(triangle);
 		}
+
 		return triangles;
 	}
 
@@ -54,27 +65,33 @@ namespace
 			state ^= state << 13;
 			state ^= state >> 17;
 			state ^= state << 5;
+
 			return state;
 		};
+
 		const size_t vertexCount = mesh.m_Vertices.size();
 		std::vector<u32> permutation(vertexCount);
 		for (u32 i = 0; i < vertexCount; ++i)
 		{
 			permutation[i] = i;
 		}
+
 		for (size_t i = vertexCount - 1; i > 0; --i)
 		{
 			std::swap(permutation[i], permutation[next() % (i + 1)]);
 		}
+
 		std::vector<Vertex> shuffled(vertexCount);
 		for (size_t i = 0; i < vertexCount; ++i)
 		{
 			shuffled[permutation[i]] = mesh.m_Vertices[i];
 		}
+
 		for (u32& index : mesh.m_Indices)
 		{
 			index = permutation[index];
 		}
+
 		mesh.m_Vertices.swap(shuffled);
 		const size_t triangleCount = mesh.m_Indices.size() / 3;
 		for (size_t i = triangleCount - 1; i > 0; --i)
@@ -85,12 +102,14 @@ namespace
 				std::swap(mesh.m_Indices[i * 3 + corner], mesh.m_Indices[other * 3 + corner]);
 			}
 		}
+
 		// A second UV stream that depends only on the position, so a wrong reordering of it is visible.
 		for (const Vertex& vertex : mesh.m_Vertices)
 		{
 			primitive.m_SecondUv.push_back(vertex.m_Position[0] * 0.5f + 0.5f);
 			primitive.m_SecondUv.push_back(vertex.m_Position[1] * 0.25f);
 		}
+
 		return primitive;
 	}
 } // namespace
@@ -131,6 +150,7 @@ TEST_CASE("SecondUvStreamFollowsTheVertexReordering")
 			std::fabs(primitive.m_SecondUv[i * 2] - (vertex.m_Position[0] * 0.5f + 0.5f)) < 1e-6f &&
 			std::fabs(primitive.m_SecondUv[i * 2 + 1] - vertex.m_Position[1] * 0.25f) < 1e-6f;
 	}
+
 	CHECK(isConsistent);
 }
 
@@ -151,16 +171,22 @@ TEST_CASE("LodLevelsShrinkAndStayValid")
 		REQUIRE(lod.m_FirstIndex + lod.m_IndexCount <= primitive.m_LodIndices.size());
 		for (u32 i = 0; i < lod.m_IndexCount; ++i)
 		{
-			CHECK(primitive.m_LodIndices[lod.m_FirstIndex + i] < primitive.m_Mesh.m_Vertices.size());
+			CHECK
+			(
+				primitive.m_LodIndices[lod.m_FirstIndex + i] < primitive.m_Mesh.m_Vertices.size()
+			);
 		}
+
 		previousCount = lod.m_IndexCount;
 		previousError = lod.m_Error;
 	}
+
 	std::printf("sphere LODs: %zu indices, levels:", primitive.m_Mesh.m_Indices.size());
 	for (const MeshLod& lod : primitive.m_Lods)
 	{
 		std::printf(" %u (error %.3f)", lod.m_IndexCount, lod.m_Error);
 	}
+
 	std::printf("\n");
 }
 
@@ -197,13 +223,21 @@ TEST_CASE("SelectLodUsesTheCoarsestLevelUnderThePixelError")
 							 .m_IndexCount = 60,
 							 .m_Error = 0.2f,
 						 } };
+
 	const f32 pixelsPerUnit = 1000.0f; // a 1080-line view with a 55 degree field of view
 	// near: even the first level shows an error of 10 pixels
 	CHECK(SelectLod(primitive, 1.0f, 1.0f, pixelsPerUnit) == 0);
-	CHECK(SelectLod(primitive, 1.0f, 12.0f, pixelsPerUnit) == 1); // 0.01 * 1000 / 12 = 0.8 px, 0.05 -> 4 px
+	// 0.01 * 1000 / 12 = 0.8 px, 0.05 -> 4 px
+	CHECK(SelectLod(primitive, 1.0f, 12.0f, pixelsPerUnit) == 1);
+
 	CHECK(SelectLod(primitive, 1.0f, 60.0f, pixelsPerUnit) == 2);
 	CHECK(SelectLod(primitive, 1.0f, 1000.0f, pixelsPerUnit) == 3); // far: the coarsest
-	CHECK(SelectLod(primitive, 4.0f, 60.0f, pixelsPerUnit) < SelectLod(primitive, 1.0f, 60.0f, pixelsPerUnit) + 1);
+	CHECK
+	(
+		SelectLod(primitive, 4.0f, 60.0f, pixelsPerUnit) <
+		SelectLod(primitive, 1.0f, 60.0f, pixelsPerUnit) + 1
+	);
+
 	ModelPrimitive none;
 	CHECK(SelectLod(none, 1.0f, 100.0f, pixelsPerUnit) == 0);
 }
@@ -217,8 +251,10 @@ TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")
 		{
 			model.m_Primitives.push_back(MakeShuffledSphere(detail));
 		}
+
 		return model;
 	};
+
 	ModelAsset serial = makeModel();
 	ModelAsset parallel = makeModel();
 	MeshOptimizeOptions options;
@@ -234,9 +270,17 @@ TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")
 		CHECK(serial.m_Primitives[i].m_LodIndices == parallel.m_Primitives[i].m_LodIndices);
 		CHECK(serial.m_Primitives[i].m_SecondUv == parallel.m_Primitives[i].m_SecondUv);
 	}
-	CHECK(serialReport.m_After.m_AverageCacheMissRatio == parallelReport.m_After.m_AverageCacheMissRatio);
-	CHECK(
-		(serialReport.m_Before.m_AverageCacheMissRatio > serialReport.m_After.m_AverageCacheMissRatio &&
+
+	CHECK
+	(
+		serialReport.m_After.m_AverageCacheMissRatio ==
+		parallelReport.m_After.m_AverageCacheMissRatio
+	);
+
+	CHECK
+	(
+		(serialReport.m_Before.m_AverageCacheMissRatio >
+			 serialReport.m_After.m_AverageCacheMissRatio &&
 		 serialReport.m_LodLevelCount > 0)
 	);
 }
@@ -245,18 +289,21 @@ namespace
 {
 	std::string Base64(const std::vector<u8>& bytes)
 	{
-		static const char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		static const char ALPHABET[] =
+			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		std::string text;
 		for (size_t i = 0; i < bytes.size(); i += 3)
 		{
 			const u32 chunk = (static_cast<u32>(bytes[i]) << 16) |
 				(i + 1 < bytes.size() ? static_cast<u32>(bytes[i + 1]) << 8 : 0u) |
 				(i + 2 < bytes.size() ? static_cast<u32>(bytes[i + 2]) : 0u);
+
 			text += ALPHABET[(chunk >> 18) & 63];
 			text += ALPHABET[(chunk >> 12) & 63];
 			text += i + 1 < bytes.size() ? ALPHABET[(chunk >> 6) & 63] : '=';
 			text += i + 2 < bytes.size() ? ALPHABET[chunk & 63] : '=';
 		}
+
 		return text;
 	}
 } // namespace
@@ -284,8 +331,16 @@ TEST_CASE("ImporterOptimizesMeshesUnlessAskedNot")
 	GltfReport plainReport;
 	const u8* bytes = reinterpret_cast<const u8*>(quad.data());
 	REQUIRE(ImportGltfMemory(bytes, quad.size(), "", optimized, optimizedReport));
-	REQUIRE(ImportGltfMemory(bytes, quad.size(), "", plain, plainReport, { .m_IsMeshOptimized = false }));
-	CHECK(TriangleSet(optimized.m_Primitives[0].m_Mesh) == TriangleSet(plain.m_Primitives[0].m_Mesh));
+	REQUIRE
+	(
+		ImportGltfMemory(bytes, quad.size(), "", plain, plainReport, { .m_IsMeshOptimized = false })
+	);
+
+	CHECK
+	(
+		TriangleSet(optimized.m_Primitives[0].m_Mesh) == TriangleSet(plain.m_Primitives[0].m_Mesh)
+	);
+
 	CHECK(optimizedReport.m_MeshOptimization.m_PrimitiveCount == 1);
 	CHECK(plainReport.m_MeshOptimization.m_PrimitiveCount == 0); // not run
 }

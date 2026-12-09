@@ -41,7 +41,8 @@ namespace
 	constexpr u32 WORKER_COUNTS[] = { 0, 2, 4, 8, 16 };
 	// flat loops: a few chunks per thread so one slow chunk does not stall the join
 	constexpr u32 CHUNKS_PER_THREAD = 4;
-	constexpr u32 MINIMUM_ITEMS_PER_JOB = 2048; // rows per chunk below which a job costs more than it saves
+	// rows per chunk below which a job costs more than it saves
+	constexpr u32 MINIMUM_ITEMS_PER_JOB = 2048;
 	constexpr f32 STRESS_ASPECT = 960.0f / 540.0f;
 
 	using Clock = std::chrono::steady_clock;
@@ -54,6 +55,7 @@ namespace
 	u32 ChooseMinimumItemsPerJob(u32 count, u32 threadCount)
 	{
 		const u32 chunks = threadCount * CHUNKS_PER_THREAD;
+
 		return std::max(MINIMUM_ITEMS_PER_JOB, (count + chunks - 1) / chunks);
 	}
 
@@ -68,6 +70,7 @@ namespace
 			body();
 			best = std::min(best, MillisecondsSince(start));
 		}
+
 		return best;
 	}
 
@@ -103,7 +106,11 @@ namespace
 	}
 
 	// The ping-pong buffer is scratch.m_SortScratch.
-	void SortDrawItemsParallel(jobs::JobSystem& jobSystem, std::vector<DrawItem>& items, FrameScratch& scratch)
+	void SortDrawItemsParallel(
+		jobs::JobSystem& jobSystem,
+		std::vector<DrawItem>& items,
+		FrameScratch& scratch
+	)
 	{
 		SortSystem({ .m_Jobs = &jobSystem }, items, scratch);
 	}
@@ -116,7 +123,11 @@ namespace
 	};
 
 	// The same rows AddInstance would write for the stress instances, filled by chunks into a table resized once.
-	void FillTableParallel(jobs::JobSystem& jobSystem, const StressScene& scene, InstanceTable& table)
+	void FillTableParallel(
+		jobs::JobSystem& jobSystem,
+		const StressScene& scene,
+		InstanceTable& table
+	)
 	{
 		const u32 count = static_cast<u32>(scene.m_SourceInstances.size());
 		table.m_BoundsX.resize(count);
@@ -140,10 +151,12 @@ namespace
 				{
 					const StressInstance& source = scene.m_SourceInstances[row];
 					const MeshHandle mesh = scene.m_Shapes[source.m_Shape];
-					const core::Sphere bounds = TransformSphere(
+					const core::Sphere bounds = TransformSphere
+					(
 						scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere,
 						source.m_WorldFromLocal
 					);
+
 					table.m_BoundsX[row] = bounds.m_Center.x;
 					table.m_BoundsY[row] = bounds.m_Center.y;
 					table.m_BoundsZ[row] = bounds.m_Center.z;
@@ -156,6 +169,7 @@ namespace
 				}
 			}
 		);
+
 		// Every block changed at the table's current version: one store per block, set serially after the parallel fill.
 		const u32 blockCount = (count + DIRTY_BLOCK_ROWS - 1) / DIRTY_BLOCK_ROWS;
 		table.m_DirtyRows.m_BlockVersions.assign(blockCount, table.m_DirtyRows.m_Version);
@@ -163,10 +177,12 @@ namespace
 
 	bool SameColumns(const InstanceTable& a, const InstanceTable& b)
 	{
-		return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY && a.m_BoundsZ == b.m_BoundsZ &&
-			a.m_BoundsRadius == b.m_BoundsRadius && a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
+		return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY &&
+			a.m_BoundsZ == b.m_BoundsZ && a.m_BoundsRadius == b.m_BoundsRadius &&
+			a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
 			a.m_MeshGeneration == b.m_MeshGeneration && a.m_Material == b.m_Material &&
-			std::memcmp(
+			std::memcmp
+			(
 				a.m_WorldFromLocal.data(),
 				b.m_WorldFromLocal.data(),
 				a.m_WorldFromLocal.size() * sizeof(core::Affine)
@@ -179,6 +195,7 @@ namespace
 		{
 			return false;
 		}
+
 		for (size_t i = 0; i < a.size(); ++i)
 		{
 			if (a[i].m_Key != b[i].m_Key || a[i].m_InstanceRow != b[i].m_InstanceRow)
@@ -186,6 +203,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -195,7 +213,8 @@ namespace
 		table.m_BoundsX.reserve(scene.m_SourceInstances.size());
 		for (const StressInstance& source : scene.m_SourceInstances)
 		{
-			AddInstance(
+			AddInstance
+			(
 				table,
 				scene.m_Meshes,
 				{ .m_Mesh = scene.m_Shapes[source.m_Shape],
@@ -221,13 +240,22 @@ int main(int argc, char** argv)
 			instanceCount = static_cast<u32>(std::atoi(argv[++i]));
 		}
 	}
+
 	StressDesc desc;
 	desc.m_InstanceCount = instanceCount;
 	StressScene scene;
 	CreateStressScene(scene, desc, STRESS_ASPECT);
-	const StressCameraState camera = MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, STRESS_ASPECT, 0.0f);
-	const CullView view =
-		MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassType::FORWARD);
+	const StressCameraState camera =
+		MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, STRESS_ASPECT, 0.0f);
+
+	const CullView view = MakeCullView
+	(
+		camera.m_ViewProjection,
+		camera.m_Position,
+		camera.m_FarDistance,
+		PassType::FORWARD
+	);
+
 	const auto none = []()
 	{
 	};
@@ -248,11 +276,14 @@ int main(int argc, char** argv)
 			BuildTableSerial(scene, builtTable);
 		}
 	);
+
 	if (!SameColumns(builtTable, scene.m_Instances))
 	{
 		Fail("serial table build");
 	}
-	const f64 cullSerialMs = BestOf(
+
+	const f64 cullSerialMs = BestOf
+	(
 		repeat,
 		none,
 		[&]()
@@ -260,15 +291,26 @@ int main(int argc, char** argv)
 			CullInstances(scene.m_Instances, view, referenceRows);
 		}
 	);
-	const f64 itemsSerialMs = BestOf(
+
+	const f64 itemsSerialMs = BestOf
+	(
 		repeat,
 		none,
 		[&]()
 		{
-			BuildDrawItems(scene.m_Instances, scene.m_Materials, view, referenceRows, pristineItems);
+			BuildDrawItems
+			(
+				scene.m_Instances,
+				scene.m_Materials,
+				view,
+				referenceRows,
+				pristineItems
+			);
 		}
 	);
-	const f64 sortSerialMs = BestOf(
+
+	const f64 sortSerialMs = BestOf
+	(
 		repeat,
 		[&]()
 		{
@@ -279,8 +321,10 @@ int main(int argc, char** argv)
 			SortDrawItems(items, scratchItems);
 		}
 	);
+
 	referenceSorted = items;
-	const f64 streamSerialMs = BestOf(
+	const f64 streamSerialMs = BestOf
+	(
 		repeat,
 		none,
 		[&]()
@@ -288,6 +332,7 @@ int main(int argc, char** argv)
 			BuildDrawStream(referenceSorted, stream);
 		}
 	);
+
 	const f64 serialTotalMs = cullSerialMs + itemsSerialMs + sortSerialMs + streamSerialMs;
 	std::printf
 	(
@@ -305,18 +350,25 @@ int main(int argc, char** argv)
 		serialTotalMs,
 		buildSerialMs
 	);
-	std::printf("workers | empty PFor | cull | x | items | x | sort | x | frame CPU (par steps + serial stream) | x | "
-				"table fill | x\n");
+
+	std::printf
+	(
+		"workers | empty PFor | cull | x | items | x | sort | x | frame CPU (par steps + serial stream) | x | "
+		"table fill | x\n"
+	);
+
 	for (const u32 workers : WORKER_COUNTS)
 	{
 		jobs::JobSystem jobSystem(workers);
 		// The floor of one ParallelFor call: one tiny chunk per thread, no work in it.
-		const f64 emptyMs = BestOf(
+		const f64 emptyMs = BestOf
+		(
 			repeat * 20,
 			none,
 			[&]()
 			{
-				jobs::ParallelFor(
+				jobs::ParallelFor
+				(
 					jobSystem,
 					"render.empty",
 					jobs::ThreadCount(jobSystem),
@@ -327,9 +379,11 @@ int main(int argc, char** argv)
 				);
 			}
 		);
+
 		FrameScratch cullScratch;
 		std::vector<u32> rows;
-		const f64 cullMs = BestOf(
+		const f64 cullMs = BestOf
+		(
 			repeat,
 			none,
 			[&]()
@@ -337,12 +391,15 @@ int main(int argc, char** argv)
 				CullParallel(jobSystem, scene.m_Instances, view, cullScratch, rows);
 			}
 		);
+
 		if (rows != referenceRows)
 		{
 			Fail("parallel cull");
 		}
+
 		std::vector<DrawItem> parallelItems;
-		const f64 itemsMs = BestOf(
+		const f64 itemsMs = BestOf
+		(
 			repeat,
 			none,
 			[&]()
@@ -358,12 +415,15 @@ int main(int argc, char** argv)
 				);
 			}
 		);
+
 		if (!SameItems(parallelItems, pristineItems))
 		{
 			Fail("parallel items");
 		}
+
 		FrameScratch sortScratch;
-		const f64 sortMs = BestOf(
+		const f64 sortMs = BestOf
+		(
 			repeat,
 			[&]()
 			{
@@ -374,29 +434,45 @@ int main(int argc, char** argv)
 				SortDrawItemsParallel(jobSystem, items, sortScratch);
 			}
 		);
+
 		if (!SameItems(items, referenceSorted))
 		{
 			Fail("parallel sort");
 		}
+
 		// The whole frame: parallel cull, items and sort; the stream stays the library's serial function.
 		DrawList parallelStream;
-		const f64 frameMs = BestOf(
+		const f64 frameMs = BestOf
+		(
 			repeat,
 			none,
 			[&]()
 			{
 				CullParallel(jobSystem, scene.m_Instances, view, cullScratch, rows);
-				BuildDrawItemsParallel(jobSystem, scene.m_Instances, scene.m_Materials, view, rows, items);
+				BuildDrawItemsParallel
+				(
+					jobSystem,
+					scene.m_Instances,
+					scene.m_Materials,
+					view,
+					rows,
+					items
+				);
+
 				SortDrawItemsParallel(jobSystem, items, sortScratch);
 				BuildDrawStream(items, parallelStream);
 			}
 		);
-		if (parallelStream.m_Words != stream.m_Words || parallelStream.m_InstanceRows != stream.m_InstanceRows)
+
+		if (parallelStream.m_Words != stream.m_Words ||
+			parallelStream.m_InstanceRows != stream.m_InstanceRows)
 		{
 			Fail("parallel frame stream");
 		}
+
 		InstanceTable filled;
-		const f64 fillMs = BestOf(
+		const f64 fillMs = BestOf
+		(
 			repeat,
 			[&]()
 			{
@@ -407,10 +483,12 @@ int main(int argc, char** argv)
 				FillTableParallel(jobSystem, scene, filled);
 			}
 		);
+
 		if (!SameColumns(filled, scene.m_Instances))
 		{
 			Fail("parallel table fill");
 		}
+
 		std::printf
 		(
 			"%7u | %10.4f | %.4f | %5.2f | %.4f | %5.2f | %.4f | %5.2f | %37.4f | %5.2f | %10.3f | %5.2f\n",
@@ -428,6 +506,8 @@ int main(int argc, char** argv)
 			buildSerialMs / fillMs
 		);
 	}
+
 	DestroyStressScene(scene);
+
 	return 0;
 }

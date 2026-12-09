@@ -46,21 +46,22 @@ namespace
 	{
 		switch (shape)
 		{
-		case Shape::FLAT:
-			return "flat";
-		case Shape::WIDE:
-			return "wide (x16)";
-		case Shape::NARROW:
-			return "narrow (x2)";
-		case Shape::CHAINS:
-			return "1000 chains";
+		case Shape::FLAT: return "flat";
+		case Shape::WIDE: return "wide (x16)";
+		case Shape::NARROW: return "narrow (x2)";
+		case Shape::CHAINS: return "1000 chains";
 		}
+
 		return "?";
 	}
 
 	f64 NowMs()
 	{
-		return std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		return std::chrono::duration<f64, std::milli>
+		(
+				   std::chrono::steady_clock::now().time_since_epoch()
+		)
+			.count();
 	}
 
 	struct Rng
@@ -72,6 +73,7 @@ namespace
 			m_State ^= m_State << 13;
 			m_State ^= m_State >> 17;
 			m_State ^= m_State << 5;
+
 			return m_State;
 		}
 
@@ -88,6 +90,7 @@ namespace
 		local.m_Position[1] = rng.Unit() - 0.5f;
 		local.m_Position[2] = rng.Unit() - 0.5f;
 		QuaternionFromAxisAngle({ 0.0f, 1.0f, 0.0f }, rng.Unit() * 0.5f, local.m_Rotation);
+
 		return local;
 	}
 
@@ -96,15 +99,12 @@ namespace
 	{
 		switch (shape)
 		{
-		case Shape::FLAT:
-			break;
-		case Shape::WIDE:
-			return i == 0 ? NO_ROW : (i - 1) / 16;
-		case Shape::NARROW:
-			return i == 0 ? NO_ROW : (i - 1) / 2;
-		case Shape::CHAINS:
-			return i < CHAIN_COUNT ? NO_ROW : i - CHAIN_COUNT;
+		case Shape::FLAT: break;
+		case Shape::WIDE: return i == 0 ? NO_ROW : (i - 1) / 16;
+		case Shape::NARROW: return i == 0 ? NO_ROW : (i - 1) / 2;
+		case Shape::CHAINS: return i < CHAIN_COUNT ? NO_ROW : i - CHAIN_COUNT;
 		}
+
 		return NO_ROW;
 	}
 
@@ -123,7 +123,9 @@ namespace
 			desc.m_Parent = parent == NO_ROW ? NodeHandle{} : handles[parent];
 			handles.push_back(CreateNode(scene, desc));
 		}
+
 		FlushStructure(scene);
+
 		return handles;
 	}
 
@@ -137,6 +139,7 @@ namespace
 			function();
 			best = std::min(best, NowMs() - start);
 		}
+
 		return best;
 	}
 
@@ -149,6 +152,7 @@ namespace
 		{
 			pick = rng.Next() % count;
 		}
+
 		return picks;
 	}
 
@@ -175,10 +179,12 @@ namespace
 				}
 			)
 		);
+
 		for (u32 workers : workerCounts)
 		{
 			jobs::JobSystem jobs({ .m_WorkerThreadCount = workers });
-			const f64 full = BestOf(
+			const f64 full = BestOf
+			(
 				repeat,
 				[&]()
 				{
@@ -186,8 +192,10 @@ namespace
 					UpdateTransforms(scene, jobs);
 				}
 			);
+
 			const std::vector<u32> picks = SparsePicks(count);
-			const f64 sparse = BestOf(
+			const f64 sparse = BestOf
+			(
 				repeat,
 				[&]()
 				{
@@ -195,9 +203,11 @@ namespace
 					{
 						SetLocal(scene, handles[pick], scene.m_Locals[RowOf(scene, handles[pick])]);
 					}
+
 					UpdateTransforms(scene, jobs);
 				}
 			);
+
 			const f64 idle = BestOf(
 				repeat,
 				[&]()
@@ -205,8 +215,10 @@ namespace
 					UpdateTransforms(scene, jobs);
 				}
 			);
+
 			std::printf(" %uw full %8.3f sparse %8.3f idle %6.4f |", workers, full, sparse, idle);
 		}
+
 		MarkAllDirty(scene);
 		UpdateTransformsSerial(scene);
 		std::printf(" %s\n", SceneChecksum(scene) == checksum ? "same" : "DIFFERENT");
@@ -220,16 +232,20 @@ namespace
 		const std::vector<NodeHandle> handles = BuildScene(scene, shape, count);
 		jobs::JobSystem jobs({ .m_WorkerThreadCount = workers });
 		UpdateTransforms(scene, jobs);
-		const f64 edit = BestOf(
+		const f64 edit = BestOf
+		(
 			repeat,
 			[&]()
 			{
-				const NodeHandle added = CreateNode(scene, { .m_Parent = handles[0], .m_Name = "added" });
+				const NodeHandle added =
+					CreateNode(scene, { .m_Parent = handles[0], .m_Name = "added" });
+
 				UpdateTransforms(scene, jobs);
 				DestroyNode(scene, added);
 				UpdateTransforms(scene, jobs);
 			}
 		);
+
 		std::printf
 		(
 			"%-12s %8u nodes | %uw create+propagate+destroy+propagate %9.3f ms\n",
@@ -283,17 +299,23 @@ namespace
 			else
 			{
 				const ParentHandle handle = c.m_ParentHandles[row];
-				parent = handle.m_Slot != NO_ROW && c.m_SlotGenerations[handle.m_Slot] == handle.m_Generation
+				parent = handle.m_Slot != NO_ROW &&
+						c.m_SlotGenerations[handle.m_Slot] == handle.m_Generation
 					? c.m_SlotRows[handle.m_Slot]
 					: NO_ROW;
 			}
+
 			const core::Affine local = LocalMatrix(c.m_Locals[row]);
 			c.m_Worlds[row] = parent == NO_ROW ? local : MultiplyAffine(c.m_Worlds[parent], local);
 		}
 	}
 
 	template <Lookup LOOKUP>
-	void RunLevels(const VariantColumns& columns, const std::vector<u32>& starts, jobs::JobSystem* jobs)
+	void RunLevels(
+		const VariantColumns& columns,
+		const std::vector<u32>& starts,
+		jobs::JobSystem* jobs
+	)
 	{
 		for (size_t level = 0; level + 1 < starts.size(); ++level)
 		{
@@ -331,11 +353,13 @@ namespace
 			{
 				chain.push_back(up);
 			}
+
 			core::Affine world = LocalMatrix(c.m_Locals[chain.back()]);
 			for (size_t i = chain.size() - 1; i-- > 0;)
 			{
 				world = MultiplyAffine(world, LocalMatrix(c.m_Locals[chain[i]]));
 			}
+
 			c.m_Worlds[row] = world;
 		}
 	}
@@ -351,6 +375,7 @@ namespace
 				hash = (hash ^ bytes[i]) * 1099511628211ull;
 			}
 		}
+
 		return hash;
 	}
 
@@ -367,9 +392,12 @@ namespace
 			{
 				const u32 slot = runtime.m_Slots[scene.m_Parents[row]];
 				parentSlots[row] = slot;
-				parentHandles[row] = { .m_Slot = slot, .m_Generation = runtime.m_SlotGenerations[slot] };
+				parentHandles[row] =
+				{ .m_Slot = slot,
+									   .m_Generation = runtime.m_SlotGenerations[slot] };
 			}
 		}
+
 		std::vector<core::Affine> worlds(count);
 		const VariantColumns columns =
 		{ .m_ParentRows = scene.m_Parents.data(),
@@ -379,58 +407,72 @@ namespace
 										 .m_SlotGenerations = runtime.m_SlotGenerations.data(),
 										 .m_Locals = scene.m_Locals.data(),
 										 .m_Worlds = worlds.data() };
+
 		jobs::JobSystem jobs({ .m_WorkerThreadCount = workerCount });
 		const std::vector<u32>& starts = runtime.m_LevelStarts;
-		const f64 rowSerial = BestOf(
+		const f64 rowSerial = BestOf
+		(
 			repeat,
 			[&]()
 			{
 				RunLevels<Lookup::ROW>(columns, starts, nullptr);
 			}
 		);
+
 		const u64 checksum = Checksum(worlds);
-		const f64 slotSerial = BestOf(
+		const f64 slotSerial = BestOf
+		(
 			repeat,
 			[&]()
 			{
 				RunLevels<Lookup::SLOT>(columns, starts, nullptr);
 			}
 		);
+
 		const bool slotSame = Checksum(worlds) == checksum;
-		const f64 handleSerial = BestOf(
+		const f64 handleSerial = BestOf
+		(
 			repeat,
 			[&]()
 			{
 				RunLevels<Lookup::HANDLE>(columns, starts, nullptr);
 			}
 		);
+
 		const bool handleSame = Checksum(worlds) == checksum;
-		const f64 rowParallel = BestOf(
+		const f64 rowParallel = BestOf
+		(
 			repeat,
 			[&]()
 			{
 				RunLevels<Lookup::ROW>(columns, starts, &jobs);
 			}
 		);
-		const f64 slotParallel = BestOf(
+
+		const f64 slotParallel = BestOf
+		(
 			repeat,
 			[&]()
 			{
 				RunLevels<Lookup::SLOT>(columns, starts, &jobs);
 			}
 		);
-		const f64 handleParallel = BestOf(
+
+		const f64 handleParallel = BestOf
+		(
 			repeat,
 			[&]()
 			{
 				RunLevels<Lookup::HANDLE>(columns, starts, &jobs);
 			}
 		);
+
 		char walk[32] = "n/a";
 		bool walkSame = true;
 		if (count <= NAIVE_WALK_MAX_NODES && (shape != Shape::CHAINS || count <= 100000))
 		{
-			std::snprintf(
+			std::snprintf
+			(
 				walk,
 				sizeof(walk),
 				"%8.3f",
@@ -442,8 +484,10 @@ namespace
 					}
 				)
 			);
+
 			walkSame = Checksum(worlds) == checksum;
 		}
+
 		std::printf
 		(
 			"%-12s %8u nodes | 1 thread: row %8.3f slot %8.3f handle %8.3f walk %8s | %uw: row %8.3f slot %8.3f handle %8.3f | %s\n",
@@ -472,6 +516,7 @@ namespace
 			{
 				return {};
 			}
+
 			values.push_back(static_cast<u32>(value));
 			p = end;
 			if (*p == ',')
@@ -483,6 +528,7 @@ namespace
 				}
 			}
 		}
+
 		return values;
 	}
 } // namespace
@@ -504,6 +550,7 @@ int main(int argc, char** argv)
 			if (sizes.empty())
 			{
 				std::printf("invalid --sizes list\n");
+
 				return 1;
 			}
 		}
@@ -513,16 +560,20 @@ int main(int argc, char** argv)
 			if (workers.empty())
 			{
 				std::printf("invalid --workers list\n");
+
 				return 1;
 			}
 		}
 	}
+
 	const Shape shapes[] = { Shape::FLAT, Shape::WIDE, Shape::NARROW, Shape::CHAINS };
-	std::printf(
+	std::printf
+	(
 		"Part 1: UpdateTransforms (best of %u, ms). full = all rows dirty, sparse = %u%% edited, idle = nothing edited\n",
 		repeat,
 		SPARSE_PERCENT
 	);
+
 	for (u32 size : sizes)
 	{
 		for (Shape shape : shapes)
@@ -530,6 +581,7 @@ int main(int argc, char** argv)
 			RunShipped(shape, size, repeat, workers);
 		}
 	}
+
 	std::printf("\nPart 2: how the parent matrix is found, full recompute, ms\n");
 	const u32 lookupWorkers = workers.empty() ? 0 : workers.back();
 	for (u32 size : sizes)
@@ -539,6 +591,7 @@ int main(int argc, char** argv)
 			RunLookupVariants(shape, size, repeat, lookupWorkers);
 		}
 	}
+
 	std::printf("\nPart 3: structural edit (best of %u, ms)\n", repeat);
 	for (u32 size : sizes)
 	{
@@ -547,5 +600,6 @@ int main(int argc, char** argv)
 			RunStructural(shape, size, repeat, lookupWorkers);
 		}
 	}
+
 	return 0;
 }

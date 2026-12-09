@@ -2,6 +2,7 @@
 // MockDocument: plain arrays behind IDocument, with an undo tree (Source/Undo) that records what each edit changed in the
 // row tables (undo::RecordRowsDiff against a copy taken before the edit). Used by the demo scenes (DemoScenes.cpp) and as
 // the comparison backend of the document tests.
+
 #pragma once
 
 #include <string>
@@ -61,24 +62,54 @@ namespace editor
 		}
 
 		u32 AddNode(u32 kind, ui::Vec2 position) override;
+
 		u32 AddLinkedNode(u32 kind, ui::Vec2 position, u32 fromSocket) override;
+
 		u32 AddReroute(ui::Vec2 position, ui::SocketType type) override;
+
 		InsertionResult InsertNodes(const NodeInsertion& insertion, const char* undoLabel) override;
-		void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) override;
+
+		void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta)
+			override;
+
 		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override;
+
 		bool Connect(u32 outputSocket, u32 inputSocket) override;
+
 		void DisconnectLinks(std::span<const u32> links) override;
+
 		bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
-		void RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel) override;
+
+		void RemoveSelection
+		(
+			std::span<const u8> nodes,
+			std::span<const u8> frames,
+			const char* undoLabel
+		) override;
+
 		void DeleteAndReconnect(std::span<const u8> nodes) override;
+
 		void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
+
 		void SetActiveNode(u32 node) override;
+
 		void SetNodeWidth(u32 node, f32 width) override;
-		void EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits) override;
+
+		void EditNodeFields
+		(
+			u32 node,
+			std::span<const u8> selection,
+			std::span<const ui::FieldEdit> edits
+		) override;
+
 		void SetSocketComponent(u32 socket, u32 component, f32 value) override;
+
 		void SetSocketColor(u32 socket, const ui::ColorRgba& color) override;
+
 		void ResetSocketsToDefault(std::span<const u32> sockets) override;
+
 		void ResetSocketComponent(u32 socket, u32 component) override;
+
 		void WrapInFrame(std::span<const u8> nodes, const char* title) override;
 
 		bool CanUndo() const override
@@ -98,12 +129,14 @@ namespace editor
 			return undo::RedoLabel(m_History);
 		}
 		bool Undo() override;
+
 		bool Redo() override;
 		const undo::UndoHistory* History() const override
 		{
 			return &m_History;
 		}
 		bool JumpToStep(u32 step) override;
+
 		void EndCoalescing() override; // a drag that ended where it began leaves no step
 
 		bool IsModified() const override
@@ -116,7 +149,8 @@ namespace editor
 		}
 
 		// MOCK_DOCUMENT_CHANGES's m_Apply: writes one side of a change into the row tables of the bound document.
-		static undo::UndoError ApplyMockChange(
+		static undo::UndoError ApplyMockChange
+		(
 			void* context,
 			const undo::UndoHistory& history,
 			const undo::UndoChange& change,
@@ -129,6 +163,7 @@ namespace editor
 
 		// Scene building (no undo entry, no revision bump semantics beyond the bump).
 		u32 AddFrame(const char* title, ui::Vec2 position, ui::Vec2 size, u8 level);
+
 		void ResetHistory(); // forget undo history after building a scene
 		MockGraphRows& Rows()
 		{
@@ -141,20 +176,33 @@ namespace editor
 		struct EditScope
 		{
 			MockDocument& m_Document;
-			EditScope(MockDocument& document, const char* label, u64 coalesceKey = undo::NO_COALESCE_KEY);
+			EditScope
+			(
+				MockDocument& document,
+				const char* label,
+				u64 coalesceKey = undo::NO_COALESCE_KEY
+			);
+
 			~EditScope();
+
 			EditScope(const EditScope&) = delete;
+
 			EditScope& operator=(const EditScope&) = delete;
 		};
 
 		// The row changes of an edit, called inside its EditScope. `kindIndex` is a valid index of MockNodeTypes().
 		u32 AppendNode(u32 kindIndex, ui::Vec2 position);
+
 		// Appends the sockets and the node of `rows`; `typeIndex` is ui::INVALID_INDEX for a reroute. Returns the node.
 		u32 AppendRows(const NodeRows& rows, u32 typeIndex);
+
 		void ReplaceInputLink(u32 outputSocket, u32 inputSocket);
+
 		// Drops the marked nodes with their sockets and links, and the marked frames.
 		void RemoveRows(std::span<const u8> nodes, std::span<const u8> frames);
+
 		void RebindFrameTitles(); // FrameRow titles point into m_FrameTitles; fix them after copies
+
 		bool FinishNavigation(undo::UndoError error);
 		undo::DomainBinding Binding()
 		{

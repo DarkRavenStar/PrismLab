@@ -13,6 +13,7 @@
 // A newer Submit with the same key and target cancels the older request: a queued one is skipped, a running dxc process is
 // terminated, a running in-process compile finishes and its result is discarded.
 // The blob of the last successful compile stays available while a newer one compiles or after it failed.
+
 #pragma once
 
 #include <memory>
@@ -95,13 +96,17 @@ namespace material
 	{
 		META_PROPERTY(tooltip = "Folder of the on-disk shader cache, empty = memory cache only")
 		std::string m_CacheDirectory{}; // empty: memory cache only
+
 		META_PROPERTY(tooltip = "Path of dxc, empty = search for it")
 		std::string m_DxcPath{}; // empty: FindDxc()
+
 		META_PROPERTY(
-			tooltip = "Compile inside this process with dxcompiler (about twice as fast as starting dxc, "
-					  "Source/Material/BENCHMARKS.md); falls back to the dxc process when the library is not available"
+			tooltip =
+				"Compile inside this process with dxcompiler (about twice as fast as starting dxc, "
+				"Source/Material/BENCHMARKS.md); falls back to the dxc process when the library is not available"
 		)
 		bool m_UseInProcessCompiler = true;
+
 		META_PROPERTY(
 			tooltip =
 				"Folder holding Microsoft's signing dxil.dll (FindDxilFolder()); empty = whatever the compiler finds itself"
@@ -124,19 +129,25 @@ namespace material
 	// Compiles run on the blocking lane of `jobSystem` (jobs::SubmitBlocking; its m_BlockingThreadCount is the number of
 	// compiles at the same time). The system must outlive the service. Null: each compile runs on the thread that submits it.
 	ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem);
+
 	void ShaderServiceDestroy(ShaderService* service);
 	// Optional read-only packaged cache reader. Set before submitting requests.
 	using PackagedShaderReader = bool (*)(const char* name, std::vector<u8>& data);
 	void SetPackagedShaderReader(ShaderService& service, PackagedShaderReader reader);
+
 	const std::string& DxcPath(const ShaderService& service);
+
 	// True when this service compiles in this process (m_UseInProcessCompiler was set and the library loaded); an explanation
 	// in `reason` (optional) when it was asked for and could not be loaded.
 	bool IsInProcess(const ShaderService& service, std::string* reason = nullptr);
+
 	// Compiler instances the in-process path created: one per thread that has compiled, kept until the service is destroyed
 	// (with a job system at most its blocking threads; without one, one per calling thread).
 	u32 InProcessInstanceCount(const ShaderService& service);
+
 	// True when this build can compile in process (DXC API header found at configure time).
 	bool IsInProcessBuilt();
+
 	// Wall time of `dxc -?` (process start, library load, print help, exit) in milliseconds; negative when it cannot run.
 	// Splits a child-process compile into start-up cost and compile time (benchmark).
 	double MeasureDxcStartup(const std::string& dxcPath);
@@ -147,10 +158,24 @@ namespace material
 
 	// Queues a compile (returns at once). A cache hit completes immediately.
 	void SubmitShader(ShaderService& service, const ShaderRequest& request);
+
 	// Copies the whole result, blob and error text included; false (and an empty result) for a key never submitted.
-	bool QueryShader(const ShaderService& service, const ShaderKey& key, ShaderTarget target, ShaderResult* out);
+	bool QueryShader
+	(
+		const ShaderService& service,
+		const ShaderKey& key,
+		ShaderTarget target,
+		ShaderResult* out
+	);
+
 	// The same lookup under the same lock, copying only the state, hash and revision (no allocation): for per-frame polls.
-	ShaderStatus QueryShaderStatus(const ShaderService& service, const ShaderKey& key, ShaderTarget target);
+	ShaderStatus QueryShaderStatus
+	(
+		const ShaderService& service,
+		const ShaderKey& key,
+		ShaderTarget target
+	);
+
 	// Blocks until no request is queued or running (tests, tools).
 	void WaitIdle(ShaderService& service);
 

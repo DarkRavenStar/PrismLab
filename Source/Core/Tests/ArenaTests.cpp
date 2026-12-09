@@ -63,6 +63,6 @@ TEST_CASE("AllocateArrayFromArenaRefusesOverflowingCount")
 	// Without the overflow check the caller would get 16 bytes for 2^61 + 2 elements.
 	const u64 wrappingCount = (~0ull / sizeof(u64)) + 2;
 	CHECK(AllocateArrayFromArena<u64>(arena, wrappingCount) == nullptr);
-	CHECK(arena.m_UsedSize == 0);  // the refused request took nothing
+	CHECK(arena.m_UsedSize == 0); // the refused request took nothing
 	DestroyArena(arena);
 }

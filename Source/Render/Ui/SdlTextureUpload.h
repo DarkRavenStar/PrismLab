@@ -4,6 +4,7 @@
 // Zero readback: when the SDL_Renderer is SDL's "gpu" renderer and the render::Device adopted its SDL_GPUDevice
 // (DeviceDesc::m_ExternalSdlGpuDevice), WrapSdlGpuTexture hands the device's colour target itself to the renderer instead:
 // no download, no staging copy, no SDL_UpdateTexture.
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -17,7 +18,14 @@ namespace render
 {
 	// Creates `texture` on first use and recreates it when the size changes, then uploads `rgba` (width x height x 4, top row
 	// first). Returns false when SDL fails. The caller destroys the texture with SDL_DestroyTexture.
-	bool UploadRgbaToSdlTexture(SDL_Renderer* renderer, SDL_Texture*& texture, const u8* rgba, u32 width, u32 height);
+	bool UploadRgbaToSdlTexture
+	(
+		SDL_Renderer* renderer,
+		SDL_Texture*& texture,
+		const u8* rgba,
+		u32 width,
+		u32 height
+	);
 
 	// Makes `texture` an SDL_Texture of `renderer` that shows `gpuTexture` (RGBA8 colour target with sampler usage, width x
 	// height, on the renderer's own SDL_GPUDevice): no copy. Keeps `texture` when it already wraps that GPU texture at that size,

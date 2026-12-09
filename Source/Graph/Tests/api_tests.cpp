@@ -36,6 +36,7 @@ namespace
 		graph::TypeRules rules = graph::MakeTypeRules(TYPE_COUNT, oneLinkPerInput);
 		graph::AllowTypeConversion(rules, FLOAT, VEC3); // broadcast a scalar
 		graph::AllowTypeConversion(rules, COLOR, VEC3);
+
 		return rules;
 	}
 
@@ -47,6 +48,7 @@ namespace
 		desc.m_LinkCapacity = capacity;
 		desc.m_TypeRules = MakeTypeRules(oneLinkPerInput);
 		desc.m_ShouldRecordHistory = recordHistory;
+
 		return graph::CreateGraph(desc);
 	}
 
@@ -59,6 +61,7 @@ namespace
 									   .m_Parameter = param,
 									   .m_InputTypes = TWO_FLOATS,
 									   .m_OutputTypes = ONE_FLOAT };
+
 		return graph::AddNode(g, desc, &node) == Error::NONE ? node : NodeHandle{};
 	}
 
@@ -72,7 +75,13 @@ namespace
 		return graph::FindSocket(g, node, Direction::INPUT, slot);
 	}
 
-	Error Link(graph::Graph& g, NodeHandle from, NodeHandle to, u32 inputSlot = 0, LinkHandle* out = nullptr)
+	Error Link(
+		graph::Graph& g,
+		NodeHandle from,
+		NodeHandle to,
+		u32 inputSlot = 0,
+		LinkHandle* out = nullptr
+	)
 	{
 		return graph::AddLink(g, Out(g, from), In(g, to, inputSlot), out);
 	}
@@ -99,14 +108,17 @@ namespace
 		{
 			graph::GetNode(g, node, &snapshot.nodes.emplace_back());
 		}
+
 		for (SocketHandle socket : sockets)
 		{
 			graph::GetSocket(g, socket, &snapshot.sockets.emplace_back());
 		}
+
 		for (LinkHandle link : links)
 		{
 			graph::GetLink(g, link, &snapshot.links.emplace_back());
 		}
+
 		return snapshot;
 	}
 
@@ -117,6 +129,7 @@ namespace
 		{
 			return false;
 		}
+
 		for (size_t i = 0; i < a.nodes.size(); ++i)
 		{
 			const graph::NodeRecord& x = a.nodes[i];
@@ -126,6 +139,7 @@ namespace
 				return false;
 			}
 		}
+
 		for (size_t i = 0; i < a.sockets.size(); ++i)
 		{
 			const graph::SocketRecord& x = a.sockets[i];
@@ -136,15 +150,18 @@ namespace
 				return false;
 			}
 		}
+
 		for (size_t i = 0; i < a.links.size(); ++i)
 		{
 			const graph::LinkRecord& x = a.links[i];
 			const graph::LinkRecord& y = b.links[i];
-			if (x.m_Link != y.m_Link || x.m_FromSocket != y.m_FromSocket || x.m_ToSocket != y.m_ToSocket)
+			if (x.m_Link != y.m_Link || x.m_FromSocket != y.m_FromSocket ||
+				x.m_ToSocket != y.m_ToSocket)
 			{
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -155,6 +172,7 @@ namespace
 		{
 			return false;
 		}
+
 		std::vector<NodeHandle> nodes(order.begin(), order.end());
 		// With the right length, live handles that never repeat are every live node once.
 		for (auto at = nodes.begin(); at != nodes.end(); ++at)
@@ -164,6 +182,7 @@ namespace
 				return false;
 			}
 		}
+
 		std::vector<LinkHandle> links;
 		graph::ListLinks(g, links);
 		for (LinkHandle link : links)
@@ -177,6 +196,7 @@ namespace
 			{
 				return false;
 			}
+
 			const auto fromAt = std::find(nodes.begin(), nodes.end(), from.m_Node);
 			const auto toAt = std::find(nodes.begin(), nodes.end(), to.m_Node);
 			if (fromAt == nodes.end() || toAt == nodes.end() || fromAt >= toAt)
@@ -184,6 +204,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -198,6 +219,7 @@ namespace
 		rng.state ^= rng.state << 13;
 		rng.state ^= rng.state >> 17;
 		rng.state ^= rng.state << 5;
+
 		return rng.state;
 	}
 
@@ -217,6 +239,7 @@ namespace
 				}
 			}
 		}
+
 		return nodes;
 	}
 
@@ -240,12 +263,15 @@ namespace
 		AppendSlotRows(g.m_Sockets.m_Pool, tables);
 		AppendSlotRows(g.m_Links.m_Pool, tables);
 		tables.insert(tables.end(), g.m_Nodes.m_FirstSocket.begin(), g.m_Nodes.m_FirstSocket.end());
-		tables.insert(tables.end(), g.m_Sockets.m_NextSocket.begin(), g.m_Sockets.m_NextSocket.end());
+		tables
+			.insert(tables.end(), g.m_Sockets.m_NextSocket.begin(), g.m_Sockets.m_NextSocket.end());
+
 		for (const NodeHandle node : g.m_Sockets.m_Node)
 		{
 			tables.push_back(node.m_Index);
 			tables.push_back(node.m_Generation);
 		}
+
 		return tables;
 	}
 
@@ -259,7 +285,8 @@ namespace
 	)
 	{
 		const undo::UndoChange change = g.m_History.m_Changes.back();
-		const u32 payloadBegin = direction == undo::ApplyDirection::APPLY ? change.m_NewBegin : change.m_OldBegin;
+		const u32 payloadBegin =
+			direction == undo::ApplyDirection::APPLY ? change.m_NewBegin : change.m_OldBegin;
 		const size_t firstOffset = payloadBegin + sizeof(graph::NodeRecord);
 		const size_t secondOffset = firstOffset + sizeof(graph::SocketRecord);
 		graph::SocketRecord first;
@@ -276,12 +303,19 @@ namespace
 		socketOfAnotherNode.m_Socket = foreignSocket;
 
 		const std::vector<u32> tables = TakeTables(g);
-		for (const graph::SocketRecord& damaged : { staleHandle, namedTwice, wrongNode, socketOfAnotherNode })
+		for (const graph::SocketRecord& damaged :
+			 { staleHandle, namedTwice, wrongNode, socketOfAnotherNode })
 		{
 			std::memcpy(g.m_History.m_Bytes.data() + secondOffset, &damaged, sizeof(damaged));
-			CHECK(graph::GRAPH_CHANGES.m_Apply(&g, g.m_History, change, direction) == undo::UndoError::APPLY_FAILED);
+			CHECK
+			(
+				graph::GRAPH_CHANGES.m_Apply(&g, g.m_History, change, direction) ==
+				undo::UndoError::APPLY_FAILED
+			);
+
 			REQUIRE(TakeTables(g) == tables);
 		}
+
 		std::memcpy(g.m_History.m_Bytes.data() + secondOffset, &intact, sizeof(intact));
 	}
 } // namespace
@@ -292,8 +326,10 @@ TEST_CASE("AddNodeAndQuery")
 	const SocketTypeId inputs[] = { FLOAT, VEC3 };
 	const SocketTypeId outputs[] = { COLOR };
 	NodeHandle node;
-	REQUIRE(
-		graph::AddNode(
+	REQUIRE
+	(
+		graph::AddNode
+		(
 			g,
 			{
 				.m_Type = 7,
@@ -304,6 +340,7 @@ TEST_CASE("AddNodeAndQuery")
 			&node
 		) == Error::NONE
 	);
+
 	CHECK(graph::IsValid(g, node));
 	CHECK((graph::NodeCount(g) == 1 && graph::SocketCount(g) == 3 && graph::LinkCount(g) == 0));
 	graph::NodeRecord record;
@@ -311,12 +348,17 @@ TEST_CASE("AddNodeAndQuery")
 	CHECK((record.m_Type == 7 && record.m_Parameter == 0.5f));
 	graph::SocketRecord socket;
 	REQUIRE(graph::GetSocket(g, In(g, node, 1), &socket) == Error::NONE);
-	CHECK(
+	CHECK
+	(
 		(socket.m_Node == node && socket.m_Type == VEC3 && socket.m_Direction == Direction::INPUT &&
 		 socket.m_Position == 1)
 	);
+
 	REQUIRE(graph::GetSocket(g, Out(g, node), &socket) == Error::NONE);
-	CHECK((socket.m_Type == COLOR && socket.m_Direction == Direction::OUTPUT && socket.m_Position == 0));
+	CHECK((
+		socket.m_Type == COLOR && socket.m_Direction == Direction::OUTPUT && socket.m_Position == 0
+	));
+
 	CHECK(core::IsNullHandle(In(g, node, 2)));
 	// An unknown socket type is rejected up front.
 	const SocketTypeId bad[] = { 9 };
@@ -353,11 +395,13 @@ TEST_CASE("StaleHandlesAreDetected")
 	{
 		added.push_back(AddMath(g));
 	}
+
 	CHECK(!graph::IsValid(g, a));
 	for (NodeHandle node : added)
 	{
 		CHECK((node != a && graph::IsValid(g, node)));
 	}
+
 	graph::DestroyGraph(g);
 }
 
@@ -387,10 +431,19 @@ TEST_CASE("TypeRulesAndInputRule")
 	graph::AddNode(g, { .m_OutputTypes = vec3Out }, &v);
 	graph::AddNode(g, { .m_InputTypes = vec3In }, &sinkVec);
 	graph::AddNode(g, { .m_InputTypes = floatIn }, &sinkFloat);
-	CHECK((graph::CanConnectTypes(g.m_TypeRules, FLOAT, VEC3) && !graph::CanConnectTypes(g.m_TypeRules, VEC3, FLOAT)));
-	CHECK(graph::AddLink(g, Out(g, v), In(g, sinkFloat), nullptr) == Error::TYPE_MISMATCH); // no narrowing
+	CHECK
+	(
+		(graph::CanConnectTypes(g.m_TypeRules, FLOAT, VEC3) &&
+		 !graph::CanConnectTypes(g.m_TypeRules, VEC3, FLOAT))
+	);
+
+	// no narrowing
+	CHECK(graph::AddLink(g, Out(g, v), In(g, sinkFloat), nullptr) == Error::TYPE_MISMATCH);
+
 	CHECK(graph::AddLink(g, In(g, sinkFloat), Out(g, f), nullptr) == Error::DIRECTION_MISMATCH);
-	CHECK(graph::AddLink(g, Out(g, f), In(g, sinkVec), nullptr) == Error::NONE); // allowed conversion
+	// allowed conversion
+	CHECK(graph::AddLink(g, Out(g, f), In(g, sinkVec), nullptr) == Error::NONE);
+
 	CHECK(graph::AddLink(g, Out(g, v), In(g, sinkVec), nullptr) == Error::INPUT_OCCUPIED);
 	CHECK(graph::LinkCount(g) == 1);
 	graph::DestroyGraph(g);
@@ -420,7 +473,9 @@ TEST_CASE("CyclesAreRejected")
 	CHECK(Link(g, b, b, 1) == Error::CYCLE); // self loop
 	CHECK(Link(g, a, c, 1) == Error::NONE); // a shortcut is still acyclic
 	CHECK(graph::CanLink(g, Out(g, c), In(g, a, 1)) == Error::CYCLE);
-	CHECK((graph::LinkCount(g) == 3 && graph::StructureVersion(g) == version + 1)); // rejected links changed nothing
+	// rejected links changed nothing
+	CHECK((graph::LinkCount(g) == 3 && graph::StructureVersion(g) == version + 1));
+
 	graph::DestroyGraph(g);
 }
 
@@ -526,12 +581,14 @@ TEST_CASE("UndoRedoRestoresExactState")
 		REQUIRE(graph::Undo(g) == Error::NONE);
 		CHECK_MESSAGE(Same(Take(g), states[i - 1]), "undo must restore the previous state exactly");
 	}
+
 	CHECK(g.m_History.m_Current == baseStep);
 	for (size_t i = base; i < states.size(); ++i)
 	{
 		REQUIRE(graph::Redo(g) == Error::NONE);
 		CHECK_MESSAGE(Same(Take(g), states[i]), "redo must restore the next state exactly");
 	}
+
 	CHECK(graph::Redo(g) == Error::NOTHING_TO_REDO);
 	CHECK(graph::Validate(g, nullptr, 0) == 0);
 
@@ -540,12 +597,14 @@ TEST_CASE("UndoRedoRestoresExactState")
 	{
 		graph::Undo(g);
 	}
+
 	CHECK((graph::NodeCount(g) == 0 && graph::SocketCount(g) == 0 && graph::LinkCount(g) == 0));
 	CHECK(graph::Undo(g) == Error::NOTHING_TO_UNDO);
 	while (graph::CanRedo(g))
 	{
 		graph::Redo(g);
 	}
+
 	CHECK(Same(Take(g), states.back()));
 	graph::DestroyGraph(g);
 }
@@ -583,6 +642,7 @@ TEST_CASE("BranchSwitchRestoresTheSameHandles")
 	{
 		{ &graph::GRAPH_CHANGES, &g },
 	};
+
 	REQUIRE(undo::JumpToStep(g.m_History, bindings, linkedStep) == undo::UndoError::NONE);
 	CHECK(Same(Take(g), linked));
 	CHECK((graph::IsValid(g, ab) && !graph::IsValid(g, c)));
@@ -607,7 +667,12 @@ TEST_CASE("ClearHistoryReleasesTheRowsOfEveryBranch")
 	const NodeHandle d = AddMath(g);
 	const NodeHandle e = AddMath(g);
 	CHECK((!graph::IsValid(g, a) && !graph::IsValid(g, b) && graph::IsValid(g, c)));
-	CHECK(((d.m_Index == a.m_Index || d.m_Index == b.m_Index) && (e.m_Index == a.m_Index || e.m_Index == b.m_Index)));
+	CHECK
+	(
+		((d.m_Index == a.m_Index || d.m_Index == b.m_Index) &&
+		 (e.m_Index == a.m_Index || e.m_Index == b.m_Index))
+	);
+
 	CHECK(g.m_Nodes.m_Pool.m_Slots.m_Capacity - g.m_Nodes.m_Pool.m_Slots.m_Count == freeBefore - 2);
 	graph::DestroyGraph(g);
 }
@@ -667,16 +732,20 @@ TEST_CASE("CancelCommandGroupRevertsAddsAndRemovesAndFreesTheRows")
 	CHECK((d.m_Index == c.m_Index && d.m_Generation == c.m_Generation + 1));
 	for (const SocketHandle socket : { In(g, d, 0), In(g, d, 1), Out(g, d) })
 	{
-		const auto freedAt = std::find_if(
+		const auto freedAt = std::find_if
+		(
 			std::begin(cSockets),
 			std::end(cSockets),
 			[socket](SocketHandle freed)
 			{
-				return freed.m_Index == socket.m_Index && freed.m_Generation + 1 == socket.m_Generation;
+				return freed.m_Index == socket.m_Index &&
+					freed.m_Generation + 1 == socket.m_Generation;
 			}
 		);
+
 		CHECK(freedAt != std::end(cSockets));
 	}
+
 	LinkHandle again;
 	REQUIRE(Link(g, a, d, 0, &again) == Error::NONE);
 	CHECK((again.m_Index == added.m_Index && again.m_Generation == added.m_Generation + 1));
@@ -710,12 +779,14 @@ TEST_CASE("CancelCommandGroupThatCannotRevertClosesTheGroupAsAStep")
 	graph::BeginCommandGroup(g);
 	graph::BeginCommandGroup(g); // nested: both levels close
 	const NodeHandle a = AddMath(g);
-	undo::RecordChange(
+	undo::RecordChange
+	(
 		g.m_History,
 		desc,
 		{ reinterpret_cast<const u8*>(&oldValue), sizeof(u32) },
 		{ reinterpret_cast<const u8*>(&documentValue), sizeof(u32) }
 	);
+
 	CHECK(graph::CancelCommandGroup(g) == Error::INVALID_ARGUMENT);
 	CHECK(!undo::IsStepOpen(g.m_History));
 	CHECK(graph::IsValid(g, a)); // nothing was reverted
@@ -725,6 +796,7 @@ TEST_CASE("CancelCommandGroupThatCannotRevertClosesTheGroupAsAStep")
 		{ .m_Domain = &graph::GRAPH_CHANGES, .m_Context = &g },
 		undo::BindObject(&undo::OBJECT_FIELDS, documentValue),
 	};
+
 	REQUIRE(undo::Undo(g.m_History, bindings) == undo::UndoError::NONE);
 	CHECK(!graph::IsValid(g, a));
 	CHECK(documentValue == 0u);
@@ -768,9 +840,12 @@ TEST_CASE("DamagedGraphChangesAreRefused")
 	// A payload shorter than one record: the socket count would wrap to a huge number.
 	history.m_Bytes.assign(1, 0);
 	change.m_NewSize = 1;
-	CHECK(
-		graph::GRAPH_CHANGES.m_Apply(&g, history, change, undo::ApplyDirection::APPLY) == undo::UndoError::APPLY_FAILED
+	CHECK
+	(
+		graph::GRAPH_CHANGES.m_Apply(&g, history, change, undo::ApplyDirection::APPLY) ==
+		undo::UndoError::APPLY_FAILED
 	);
+
 	graph::GRAPH_CHANGES.m_Release(&g, history, change);
 	// A whole record whose handle names a slot the table does not have.
 	graph::NodeRecord record{};
@@ -783,11 +858,17 @@ TEST_CASE("DamagedGraphChangesAreRefused")
 	{
 		change.m_Op = static_cast<u16>(op);
 		change.m_OldSize = op == graph::GraphOp::SET_NODE_DATA ? change.m_NewSize : 0;
-		for (const undo::ApplyDirection direction : { undo::ApplyDirection::APPLY, undo::ApplyDirection::REVERT })
+		for (const undo::ApplyDirection direction :
+			 { undo::ApplyDirection::APPLY, undo::ApplyDirection::REVERT })
 		{
-			CHECK(graph::GRAPH_CHANGES.m_Apply(&g, history, change, direction) == undo::UndoError::APPLY_FAILED);
+			CHECK
+			(
+				graph::GRAPH_CHANGES.m_Apply(&g, history, change, direction) ==
+				undo::UndoError::APPLY_FAILED
+			);
 		}
 	}
+
 	CHECK(g.m_Nodes.m_Pool.m_Slots.m_Count == nodeCount);
 	graph::DestroyGraph(g);
 }
@@ -852,7 +933,9 @@ TEST_CASE("ValidateReportsEachError")
 	// The loader path skips the checks; Validate finds what it let through.
 	graph::ValidationIssue issues[8];
 	LinkHandle back;
-	REQUIRE(graph::AddLinkUnchecked(g, Out(g, b), In(g, a), &back) == Error::NONE); // b -> a closes a cycle
+	// b -> a closes a cycle
+	REQUIRE(graph::AddLinkUnchecked(g, Out(g, b), In(g, a), &back) == Error::NONE);
+
 	std::span<const NodeHandle> order;
 	CHECK((graph::TopologicalOrder(g, &order) == Error::CYCLE && order.empty()));
 	u32 count = graph::Validate(g, issues, 8);
@@ -878,9 +961,11 @@ TEST_CASE("ValidateReportsEachError")
 	for (u32 i = 0; i < count; ++i)
 	{
 		sawDangling |= issues[i].m_Error == Error::DANGLING_LINK && issues[i].m_Link == dangling;
-		sawReversed |= issues[i].m_Error == Error::DIRECTION_MISMATCH && issues[i].m_Link == reversed;
+		sawReversed |=
+			issues[i].m_Error == Error::DIRECTION_MISMATCH && issues[i].m_Link == reversed;
 		sawOccupied |= issues[i].m_Error == Error::INPUT_OCCUPIED && issues[i].m_Node == b;
 	}
+
 	CHECK((sawDangling && sawReversed && sawOccupied));
 	// Capacity smaller than the issue count: the count is still the total.
 	CHECK(graph::Validate(g, issues, 1) == 3);
@@ -926,6 +1011,7 @@ TEST_CASE("TablesGrowAndKeepHandles")
 		graph::NodeRecord record;
 		CHECK((graph::GetNode(g, nodes[i], &record) == Error::NONE && record.m_Type == i));
 	}
+
 	std::span<const NodeHandle> order;
 	REQUIRE(graph::TopologicalOrder(g, &order) == Error::NONE);
 	CHECK(IsTopologicalOrder(g, order));

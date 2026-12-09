@@ -12,6 +12,7 @@
 // HarmonyOS, PIX on Windows when enabled); on desktop without PIX those calls are empty inline functions.
 // ENGINE_PROFILER=native builds no Tracy (the system tracer and the statistics remain; default on HarmonyOS).
 // ENGINE_PROFILER=off defines PROFILE_DISABLE: every macro compiles to nothing and Tracy is not built.
+
 #pragma once
 
 #include <atomic>
@@ -35,10 +36,10 @@ namespace profile
 
 	namespace detail
 	{
-    // Read by every zone, so they live in the header: a zone with nothing recording costs two relaxed loads.
+		// Read by every zone, so they live in the header: a zone with nothing recording costs two relaxed loads.
 		inline std::atomic<bool> g_IsProfilerRunning{ false };
 		inline std::atomic<bool> g_IsCollectingZoneStatistics{ false };
-	}  // namespace detail
+	} // namespace detail
 
 	// ---- Tracy -----------------------------------------------------------------------------------------------------------
 
@@ -77,6 +78,7 @@ namespace profile
 		}
 
 		ProfilerLifetime(const ProfilerLifetime&) = delete;
+
 		ProfilerLifetime& operator=(const ProfilerLifetime&) = delete;
 
 	private:
@@ -148,11 +150,17 @@ namespace profile
 			platform::TraceEnd();
 			if (m_StartMicroseconds != 0)
 			{
-				RecordZone(m_Name, m_StartMicroseconds, CurrentTimeMicroseconds() - m_StartMicroseconds);
+				RecordZone
+				(
+					m_Name,
+					m_StartMicroseconds,
+					CurrentTimeMicroseconds() - m_StartMicroseconds
+				);
 			}
 		}
 
 		StatisticsZone(const StatisticsZone&) = delete;
+
 		StatisticsZone& operator=(const StatisticsZone&) = delete;
 
 	private:
@@ -188,6 +196,7 @@ namespace profile
 		}
 
 		TracyZone(const TracyZone&) = delete;
+
 		TracyZone& operator=(const TracyZone&) = delete;
 
 	private:
@@ -208,6 +217,7 @@ namespace profile
 		}
 
 		Zone(const Zone&) = delete;
+
 		Zone& operator=(const Zone&) = delete;
 
 	private:
@@ -245,19 +255,19 @@ namespace profile
 #define PROFILE_TRACY_PLOT(name, value)
 #endif
 
-	// Times the rest of the enclosing scope. `name` is a string literal.
+// Times the rest of the enclosing scope. `name` is a string literal.
 #define PROFILE_ZONE(name)    \
 	PROFILE_TRACY_ZONE(name); \
 	::profile::StatisticsZone PROFILE_CONCAT(profileZone_, __LINE__)(name)
 
-	// Marks the end of a frame (Tracy's frame bar; zone statistics have no frames).
+// Marks the end of a frame (Tracy's frame bar; zone statistics have no frames).
 #define PROFILE_FRAME()        \
 	do                         \
 	{                          \
 		PROFILE_TRACY_FRAME(); \
 	} while (false)
 
-	// Records a numeric series (draw calls, bytes, ...) in Tracy and the system tracer. `name` is a string literal.
+// Records a numeric series (draw calls, bytes, ...) in Tracy and the system tracer. `name` is a string literal.
 #define PROFILE_PLOT(name, value)                                  \
 	do                                                             \
 	{                                                              \

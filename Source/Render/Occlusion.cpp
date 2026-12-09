@@ -11,15 +11,17 @@ namespace render
 {
 	namespace
 	{
-		constexpr f32 MIN_CLIP_W = 1e-6f;  // a corner closer to the camera plane than this cannot be projected
+		// a corner closer to the camera plane than this cannot be projected
+		constexpr f32 MIN_CLIP_W = 1e-6f;
 		constexpr u32 BOX_CORNER_COUNT = 8;
 		// rows one job reduces (a few thousand texels: well above the cost of a job)
 		constexpr u32 HIZ_ROWS_PER_JOB = 32;
-	}  // namespace
+	} // namespace
 
 	u32 HizLevelExtent(u32 fullSize, u32 level)
 	{
 		const u32 block = 1u << (level + HIZ_BASE_SHIFT);
+
 		return std::max(1u, (fullSize + block - 1u) / block);
 	}
 
@@ -27,10 +29,12 @@ namespace render
 	{
 		const u32 limit = std::clamp(maxLevels, 1u, HIZ_MAX_LEVELS);
 		u32 levels = 1;
-		while (levels < limit && (HizLevelExtent(width, levels - 1) > 1 || HizLevelExtent(height, levels - 1) > 1))
+		while (levels < limit &&
+			   (HizLevelExtent(width, levels - 1) > 1 || HizLevelExtent(height, levels - 1) > 1))
 		{
 			++levels;
 		}
+
 		return levels;
 	}
 
@@ -59,17 +63,21 @@ namespace render
 			const f32 clipW = m[12] * x + m[13] * y + m[14] * z + m[15];
 			if (clipW <= MIN_CLIP_W)
 			{
-				return bounds;  // not valid: the box reaches the camera plane
+				return bounds; // not valid: the box reaches the camera plane
 			}
+
 			const f32 inverseW = 1.0f / clipW;
 			const f32 pixelX = (clipX * inverseW * 0.5f + 0.5f) * static_cast<f32>(width);
-			const f32 pixelY = (0.5f - clipY * inverseW * 0.5f) * static_cast<f32>(height);  // row 0 is the top
+			// row 0 is the top
+			const f32 pixelY = (0.5f - clipY * inverseW * 0.5f) * static_cast<f32>(height);
+
 			minX = std::min(minX, pixelX);
 			maxX = std::max(maxX, pixelX);
 			minY = std::min(minY, pixelY);
 			maxY = std::max(maxY, pixelY);
 			nearest = std::min(nearest, clipZ * inverseW);
 		}
+
 		const i32 lastX = static_cast<i32>(width) - 1;
 		const i32 lastY = static_cast<i32>(height) - 1;
 		bounds.m_MinX = std::clamp(static_cast<i32>(std::floor(minX)), 0, lastX);
@@ -78,6 +86,7 @@ namespace render
 		bounds.m_MaxY = std::clamp(static_cast<i32>(std::floor(maxY)), 0, lastY);
 		bounds.m_NearestDepth = std::max(nearest, 0.0f);
 		bounds.m_IsValid = true;
+
 		return bounds;
 	}
 
@@ -93,12 +102,20 @@ namespace render
 			{
 				break;
 			}
+
 			++level;
 		}
+
 		return level;
 	}
 
-	void BuildHizPyramid(const f32* depth, u32 width, u32 height, HizPyramid& pyramid, jobs::JobSystem* jobs)
+	void BuildHizPyramid(
+		const f32* depth,
+		u32 width,
+		u32 height,
+		HizPyramid& pyramid,
+		jobs::JobSystem* jobs
+	)
 	{
 		pyramid = HizPyramid{};
 		pyramid.m_LevelCount = HizLevelCount(width, height);
@@ -129,13 +146,19 @@ namespace render
 							{
 								const u32 sx = std::min(2 * x + dx, sourceWidth - 1);
 								const u32 sy = std::min(2 * y + dy, sourceHeight - 1);
-								farthest = std::max(farthest, source[static_cast<size_t>(sy) * sourceWidth + sx]);
+								farthest = std::max
+								(
+									farthest,
+									source[static_cast<size_t>(sy) * sourceWidth + sx]
+								);
 							}
 						}
+
 						destination[static_cast<size_t>(y) * levelWidth + x] = farthest;
 					}
 				}
 			};
+
 			jobs::ParallelFor(jobs, "HizLevelRows", levelHeight, HIZ_ROWS_PER_JOB, reduceRows);
 		}
 	}
@@ -150,10 +173,14 @@ namespace render
 			{
 				const u32 cx = std::min(static_cast<u32>(x), pyramid.m_Width[level] - 1);
 				const u32 cy = std::min(static_cast<u32>(y), pyramid.m_Height[level] - 1);
-				farthest =
-					std::max(farthest, pyramid.m_Levels[level][static_cast<size_t>(cy) * pyramid.m_Width[level] + cx]);
+				farthest = std::max
+				(
+					farthest,
+					pyramid.m_Levels[level][static_cast<size_t>(cy) * pyramid.m_Width[level] + cx]
+				);
 			}
 		}
+
 		return farthest;
 	}
 
@@ -171,6 +198,7 @@ namespace render
 		{
 			return false;
 		}
+
 		const u32 level = SelectHizLevel(bounds, pyramid.m_LevelCount);
 		const u32 shift = level + HIZ_BASE_SHIFT;
 		const i32 texelsX = (bounds.m_MaxX >> shift) - (bounds.m_MinX >> shift) + 1;
@@ -180,6 +208,7 @@ namespace render
 		{
 			return false; // too many texels at the coarsest level there is: counts as visible
 		}
+
 		return bounds.m_NearestDepth > HizFarthestDepth(pyramid, bounds, level) + depthBias;
 	}
 } // namespace render

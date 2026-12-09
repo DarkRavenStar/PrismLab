@@ -42,7 +42,8 @@ using namespace render;
 
 namespace
 {
-	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED; // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 GRID_SIZE = 32;
 	// The interpreter and the GPU use the same formulas; the differences left are rounding of pow / normalize / interpolation.
 	constexpr f32 TOLERANCE_ABSOLUTE = 2e-4f;
@@ -60,8 +61,10 @@ namespace
 			{
 				std::printf("catalogue errors:\n%s", errors.c_str());
 			}
+
 			return builtCatalog;
 		}();
+
 		return catalog;
 	}
 
@@ -82,22 +85,37 @@ namespace
 		graph::NodeHandle AddNode(const char* kind)
 		{
 			graph::NodeHandle n;
-			m_IsValid &= material::AddMaterialNode(m_Graph, Catalog(), material::FindNodeType(Catalog(), kind), &n) ==
-				graph::Error::NONE;
+			m_IsValid &= material::AddMaterialNode
+						 (
+							 m_Graph,
+							 Catalog(),
+							 material::FindNodeType(Catalog(), kind),
+							 &n
+						 ) == graph::Error::NONE;
+
 			return n;
 		}
 		void AddLink(graph::NodeHandle from, u32 outputIndex, graph::NodeHandle to, u32 in)
 		{
-			m_IsValid &= graph::AddLink(
-							 m_Graph,
-							 graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputIndex),
-							 graph::FindSocket(m_Graph, to, graph::Direction::INPUT, in),
-							 nullptr
-						 ) == graph::Error::NONE;
+			m_IsValid &=
+				graph::AddLink
+				(
+					m_Graph,
+					graph::FindSocket(m_Graph, from, graph::Direction::OUTPUT, outputIndex),
+					graph::FindSocket(m_Graph, to, graph::Direction::INPUT, in),
+					nullptr
+				) == graph::Error::NONE;
 		}
-		void SetInputDefault(graph::NodeHandle node, u32 inputIndex, f32 x, f32 y = 0.0f, f32 z = 0.0f)
+		void SetInputDefault(
+			graph::NodeHandle node,
+			u32 inputIndex,
+			f32 x,
+			f32 y = 0.0f,
+			f32 z = 0.0f
+		)
 		{
-			material::SetDefault(
+			material::SetDefault
+			(
 				m_Defaults,
 				graph::FindSocket(m_Graph, node, graph::Direction::INPUT, inputIndex),
 				{ x, y, z, 0.0f }
@@ -118,6 +136,7 @@ namespace
 			AddLink(emission, 0, surface, 4);
 			const graph::NodeHandle output = AddNode("MaterialOutput");
 			AddLink(surface, 0, output, 0);
+
 			return surface;
 		}
 	};
@@ -278,24 +297,34 @@ namespace
 				fixture.SetInputDefault(nodes[i], input, value.x, value.y, value.z);
 			}
 		}
+
 		auto node = [&](MathNode which)
 		{
 			return nodes[static_cast<u32>(which)];
 		};
+
 		auto combine = [&](MathNode x, MathNode y, MathNode z)
 		{
 			const graph::NodeHandle combined = fixture.AddNode("CombineXyz");
 			fixture.AddLink(node(x), 0, combined, 0);
 			fixture.AddLink(node(y), 0, combined, 1);
 			fixture.AddLink(node(z), 0, combined, 2);
+
 			return combined;
 		};
-		const graph::NodeHandle base = combine(MathNode::ABSOLUTE, MathNode::MAXIMUM, MathNode::SQUARE_ROOT);
-		const graph::NodeHandle emission = combine(MathNode::FRACTION, MathNode::SMOOTH_STEP, MathNode::REMAP);
+
+		const graph::NodeHandle base =
+			combine(MathNode::ABSOLUTE, MathNode::MAXIMUM, MathNode::SQUARE_ROOT);
+
+		const graph::NodeHandle emission =
+			combine(MathNode::FRACTION, MathNode::SMOOTH_STEP, MathNode::REMAP);
+
 		const graph::NodeHandle normal = fixture.AddNode("CombineXyz");
 		fixture.AddLink(node(MathNode::LENGTH), 0, normal, 0);
 		const graph::NodeHandle surface =
-			fixture.AddSurfaceAndOutput(base, node(MathNode::MINIMUM), node(MathNode::SINE), emission);
+			fixture
+				.AddSurfaceAndOutput(base, node(MathNode::MINIMUM), node(MathNode::SINE), emission);
+
 		fixture.AddLink(node(MathNode::COSINE), 0, surface, 3);
 		fixture.AddLink(normal, 0, surface, 5);
 		fixture.AddLink(node(MathNode::FLOOR), 0, surface, 6);
@@ -392,6 +421,7 @@ namespace
 				},
 			},
 		};
+
 		BuildMathGraph(fixture, rows);
 	}
 
@@ -467,6 +497,7 @@ namespace
 				{},
 			},
 		};
+
 		BuildMathGraph(fixture, rows);
 	}
 
@@ -488,14 +519,23 @@ namespace
 		const char* m_FirstField = "";
 	};
 
-	void CompareField(Comparison& comparison, const char* field, f32 gpu, f32 cpu, u32 pixel, bool report)
+	void CompareField(
+		Comparison& comparison,
+		const char* field,
+		f32 gpu,
+		f32 cpu,
+		u32 pixel,
+		bool report
+	)
 	{
 		const f32 error = std::fabs(gpu - cpu);
 		if (!std::isfinite(gpu) || !std::isfinite(cpu))
 		{
 			++comparison.m_MismatchCount;
+
 			return;
 		}
+
 		comparison.m_MaxError = std::fmax(comparison.m_MaxError, error);
 		if (!IsClose(gpu, cpu))
 		{
@@ -503,8 +543,16 @@ namespace
 			{
 				comparison.m_FirstPixel = pixel;
 				comparison.m_FirstField = field;
-				std::printf("    first mismatch: pixel %u field %s gpu %.6f cpu %.6f\n", pixel, field, gpu, cpu);
+				std::printf
+				(
+					"    first mismatch: pixel %u field %s gpu %.6f cpu %.6f\n",
+					pixel,
+					field,
+					gpu,
+					cpu
+				);
 			}
+
 			++comparison.m_MismatchCount;
 		}
 	}
@@ -524,6 +572,7 @@ namespace
 		{
 			params[i] = material::ReadParameter(gpuParameters, places[i]);
 		}
+
 		Comparison c;
 		std::vector<material::Vec4> values;
 		for (u32 y = 0; y < GRID_SIZE; ++y)
@@ -533,33 +582,152 @@ namespace
 				const DumpInputs dumpInputs = MakeDumpInputs(x, y, GRID_SIZE);
 				material::MaterialInputs shading;
 				shading.m_Uv = { dumpInputs.m_Uv[0], dumpInputs.m_Uv[1], 0.0f, 0.0f };
-				shading.m_Normal = { dumpInputs.m_Normal[0], dumpInputs.m_Normal[1], dumpInputs.m_Normal[2], 0.0f };
+				shading.m_Normal =
+				{ dumpInputs.m_Normal[0],
+									 dumpInputs.m_Normal[1],
+									 dumpInputs.m_Normal[2],
+									 0.0f };
+
 				shading.m_Position =
 				{ dumpInputs.m_Position[0],
 									   dumpInputs.m_Position[1],
 									   dumpInputs.m_Position[2],
 									   0.0f };
-				shading.m_ViewDirection = { dumpInputs.m_View[0], dumpInputs.m_View[1], dumpInputs.m_View[2], 0.0f };
+
+				shading.m_ViewDirection =
+				{ dumpInputs.m_View[0],
+											dumpInputs.m_View[1],
+											dumpInputs.m_View[2],
+											0.0f };
+
 				shading.m_Textures = textures;
 				material::MaterialSurface cpuSurface;
 				material::Interpret(ir, shading, params, values, &cpuSurface);
 				const SurfaceSample& gpuSample = gpu[y * GRID_SIZE + x];
 				const u32 pixel = y * GRID_SIZE + x;
-				CompareField(c, "base_color.r", gpuSample.m_BaseColor[0], cpuSurface.m_BaseColor.x, pixel, report);
-				CompareField(c, "base_color.g", gpuSample.m_BaseColor[1], cpuSurface.m_BaseColor.y, pixel, report);
-				CompareField(c, "base_color.b", gpuSample.m_BaseColor[2], cpuSurface.m_BaseColor.z, pixel, report);
-				CompareField(c, "metalness", gpuSample.m_Metalness, cpuSurface.m_BaseMetalness, pixel, report);
-				CompareField(c, "roughness", gpuSample.m_Roughness, cpuSurface.m_SpecularRoughness, pixel, report);
+				CompareField
+				(
+					c,
+					"base_color.r",
+					gpuSample.m_BaseColor[0],
+					cpuSurface.m_BaseColor.x,
+					pixel,
+					report
+				);
+
+				CompareField
+				(
+					c,
+					"base_color.g",
+					gpuSample.m_BaseColor[1],
+					cpuSurface.m_BaseColor.y,
+					pixel,
+					report
+				);
+
+				CompareField
+				(
+					c,
+					"base_color.b",
+					gpuSample.m_BaseColor[2],
+					cpuSurface.m_BaseColor.z,
+					pixel,
+					report
+				);
+
+				CompareField
+				(
+					c,
+					"metalness",
+					gpuSample.m_Metalness,
+					cpuSurface.m_BaseMetalness,
+					pixel,
+					report
+				);
+
+				CompareField
+				(
+					c,
+					"roughness",
+					gpuSample.m_Roughness,
+					cpuSurface.m_SpecularRoughness,
+					pixel,
+					report
+				);
+
 				CompareField(c, "ior", gpuSample.m_Ior, cpuSurface.m_SpecularIor, pixel, report);
-				CompareField(c, "opacity", gpuSample.m_Opacity, cpuSurface.m_GeometryOpacity, pixel, report);
-				CompareField(c, "emission.r", gpuSample.m_Emission[0], cpuSurface.m_EmissionColor.x, pixel, report);
-				CompareField(c, "emission.g", gpuSample.m_Emission[1], cpuSurface.m_EmissionColor.y, pixel, report);
-				CompareField(c, "emission.b", gpuSample.m_Emission[2], cpuSurface.m_EmissionColor.z, pixel, report);
-				CompareField(c, "normal.x", gpuSample.m_Normal[0], cpuSurface.m_GeometryNormal.x, pixel, report);
-				CompareField(c, "normal.y", gpuSample.m_Normal[1], cpuSurface.m_GeometryNormal.y, pixel, report);
-				CompareField(c, "normal.z", gpuSample.m_Normal[2], cpuSurface.m_GeometryNormal.z, pixel, report);
+				CompareField
+				(
+					c,
+					"opacity",
+					gpuSample.m_Opacity,
+					cpuSurface.m_GeometryOpacity,
+					pixel,
+					report
+				);
+
+				CompareField
+				(
+					c,
+					"emission.r",
+					gpuSample.m_Emission[0],
+					cpuSurface.m_EmissionColor.x,
+					pixel,
+					report
+				);
+
+				CompareField
+				(
+					c,
+					"emission.g",
+					gpuSample.m_Emission[1],
+					cpuSurface.m_EmissionColor.y,
+					pixel,
+					report
+				);
+
+				CompareField
+				(
+					c,
+					"emission.b",
+					gpuSample.m_Emission[2],
+					cpuSurface.m_EmissionColor.z,
+					pixel,
+					report
+				);
+
+				CompareField
+				(
+					c,
+					"normal.x",
+					gpuSample.m_Normal[0],
+					cpuSurface.m_GeometryNormal.x,
+					pixel,
+					report
+				);
+
+				CompareField
+				(
+					c,
+					"normal.y",
+					gpuSample.m_Normal[1],
+					cpuSurface.m_GeometryNormal.y,
+					pixel,
+					report
+				);
+
+				CompareField
+				(
+					c,
+					"normal.z",
+					gpuSample.m_Normal[2],
+					cpuSurface.m_GeometryNormal.z,
+					pixel,
+					report
+				);
 			}
 		}
+
 		return c;
 	}
 
@@ -574,7 +742,8 @@ namespace
 		u64 m_NextKey = 1;
 		TextureHandle m_Texture; // bound to slot 0 of every program
 		std::vector<u8> m_TexturePixels; // its 4 x 4 RGBA8 contents
-		material::Rgba8Image m_CpuTextures[material::TEXTURE_SLOT_COUNT] = {}; // the same image for the interpreter
+		// the same image for the interpreter
+		material::Rgba8Image m_CpuTextures[material::TEXTURE_SLOT_COUNT] = {};
 		u32 m_FailureCount = 0;
 	};
 
@@ -588,12 +757,15 @@ namespace
 	{
 		Fixture fixture;
 		build(fixture);
-		std::printf(
+		std::printf
+		(
 			"%s (%s)\n",
 			fixture.m_Name,
 			bakeDefaults ? "defaults baked into constants" : "defaults as parameter slots"
 		);
-		g_AbsoluteTolerance = fixture.m_SamplesTexture ? TOLERANCE_ABSOLUTE_TEXTURE : TOLERANCE_ABSOLUTE;
+
+		g_AbsoluteTolerance =
+			fixture.m_SamplesTexture ? TOLERANCE_ABSOLUTE_TEXTURE : TOLERANCE_ABSOLUTE;
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		const bool lowered = fixture.m_IsValid &&
@@ -606,6 +778,7 @@ namespace
 				ir,
 				diagnostics
 			);
+
 		Check(context, lowered, "lowered");
 		if (!lowered)
 		{
@@ -613,12 +786,16 @@ namespace
 			{
 				std::printf("    diagnostic: %s\n", d.m_Message.c_str());
 			}
+
 			return;
 		}
+
 		material::Optimize(ir);
 
 		MaterialProgram program;
-		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "material packing" };
+		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
+										 .m_Name = "material packing" };
+
 		SubmitMaterial
 		(
 			program,
@@ -629,15 +806,35 @@ namespace
 			true,
 			core::TrackingAllocator(tracker)
 		);
-		Check(context, core::GetAllocationStats(tracker).m_AllocationCount >= 1, "material packing uses the allocator");
-		Check(context, core::ReportLeaks(tracker, false) == 0, "material packing releases temporary allocations");
+
+		Check
+		(
+			context,
+			core::GetAllocationStats(tracker).m_AllocationCount >= 1,
+			"material packing uses the allocator"
+		);
+
+		Check
+		(
+			context,
+			core::ReportLeaks(tracker, false) == 0,
+			"material packing releases temporary allocations"
+		);
+
 		SetMaterialTexture(program, 0, context.m_Texture);
 		const MaterialProgramState state = WaitMaterial(program);
-		Check(context, state == MaterialProgramState::READY, "compiled by DXC and pipelines created");
+		Check
+		(
+			context,
+			state == MaterialProgramState::READY,
+			"compiled by DXC and pipelines created"
+		);
+
 		if (state != MaterialProgramState::READY)
 		{
 			std::printf("    %s\n", program.m_Compile.m_Error.c_str());
 			DestroyMaterial(program);
+
 			return;
 		}
 
@@ -646,12 +843,21 @@ namespace
 		Check(context, dumped, "surface dump on the GPU");
 		if (dumped)
 		{
-			const Comparison c = CompareWithInterpreter(ir, program.m_Compile.m_Parameters, gpu, context.m_CpuTextures);
-			std::printf(
+			const Comparison c = CompareWithInterpreter
+			(
+				ir,
+				program.m_Compile.m_Parameters,
+				gpu,
+				context.m_CpuTextures
+			);
+
+			std::printf
+			(
 				"    %u values compared per field set, max error %.2e\n",
 				GRID_SIZE * GRID_SIZE,
 				static_cast<double>(c.m_MaxError)
 			);
+
 			Check(context, c.m_MismatchCount == 0, "GPU equals the CPU interpreter");
 		}
 
@@ -668,15 +874,35 @@ namespace
 
 			if (isDumpedAgain)
 			{
-				const Comparison c =
-					CompareWithInterpreter(ir, program.m_Compile.m_Parameters, after, context.m_CpuTextures);
-				Check(context, c.m_MismatchCount == 0, "parameter edit without recompile matches the interpreter");
+				const Comparison c = CompareWithInterpreter
+				(
+					ir,
+					program.m_Compile.m_Parameters,
+					after,
+					context.m_CpuTextures
+				);
+
+				Check
+				(
+					context,
+					c.m_MismatchCount == 0,
+					"parameter edit without recompile matches the interpreter"
+				);
+
 				// Negative control: against the unedited parameters the same GPU samples must differ, or the comparison proves nothing.
 				std::vector<f32> originalParameters(program.m_Compile.m_Parameters);
 				originalParameters[0] = ir.m_Parameters[0].x;
-				const Comparison control =
-					CompareWithInterpreter(ir, originalParameters, after, context.m_CpuTextures, false);
-				Check(
+				const Comparison control = CompareWithInterpreter
+				(
+					ir,
+					originalParameters,
+					after,
+					context.m_CpuTextures,
+					false
+				);
+
+				Check
+				(
 					context,
 					control.m_MismatchCount > 0,
 					"negative control: the edit is visible against the old parameters"
@@ -696,32 +922,39 @@ namespace
 			u32 coveredPixelCount = 0;
 			for (size_t p = 0; p + 3 < rgba.size(); p += 4)
 			{
-				coveredPixelCount +=
-					(std::abs(static_cast<int>(rgba[p]) - 18) > 8 || std::abs(static_cast<int>(rgba[p + 1]) - 19) > 8)
+				coveredPixelCount += (std::abs(static_cast<int>(rgba[p]) - 18) > 8 ||
+									  std::abs(static_cast<int>(rgba[p + 1]) - 19) > 8)
 					? 1u
 					: 0u;
 			}
-			Check(
+
+			Check
+			(
 				context,
 				drew && coveredPixelCount > 128u * 128u / 8u,
 				"lit preview with the compiled material covers the sphere"
 			);
+
 			if (!context.m_OutputDirectory.empty())
 			{
-				render::gputest::SavePng(
-					context.m_OutputDirectory + "/material_" + fixture.m_Name + (bakeDefaults ? "_baked" : "") + "_" +
-						GetBackendName(*context.m_Device) + ".png",
+				render::gputest::SavePng
+				(
+					context.m_OutputDirectory + "/material_" + fixture.m_Name +
+						(bakeDefaults ? "_baked" : "") + "_" + GetBackendName(*context.m_Device) +
+						".png",
 					rgba,
 					128,
 					128
 				);
 			}
+
 			DestroyMaterialPreview(preview);
 		}
 		else
 		{
 			Check(context, false, "preview created");
 		}
+
 		DestroyMaterial(program);
 	}
 
@@ -748,18 +981,33 @@ namespace
 			))
 		{
 			Check(context, false, "lowered");
+
 			return;
 		}
+
 		material::Optimize(ir);
 		std::string hlsl = material::EmitHlsl(ir, { .m_HasSwatchEntry = false });
 		const std::string marker = "MaterialSurface EvaluateMaterial(MaterialInputs input)";
 		const size_t markerOffset = hlsl.find(marker);
-		Check(context, markerOffset != std::string::npos, "found EvaluateMaterial in the generated text");
+		Check
+		(
+			context,
+			markerOffset != std::string::npos,
+			"found EvaluateMaterial in the generated text"
+		);
+
 		if (markerOffset == std::string::npos)
 		{
 			return;
 		}
-		hlsl.replace(markerOffset, marker.size(), "MaterialSurface EvaluateMaterialConstants(MaterialInputs input)");
+
+		hlsl.replace
+		(
+			markerOffset,
+			marker.size(),
+			"MaterialSurface EvaluateMaterialConstants(MaterialInputs input)"
+		);
+
 		hlsl += "\nMaterialSurface EvaluateMaterial(MaterialInputs input)\n{\n"
 				"    MaterialSurface s = EvaluateMaterialConstants(input);\n"
 				"    s.base_color = prism_texture(0, input.uv).rgb;\n"
@@ -776,16 +1024,29 @@ namespace
 			material::PlaceParameters(ir),
 			true
 		);
+
 		const MaterialProgramState state = WaitMaterial(program);
-		Check(context, state == MaterialProgramState::READY, "compiled with the texture declarations");
+		Check
+		(
+			context,
+			state == MaterialProgramState::READY,
+			"compiled with the texture declarations"
+		);
+
 		if (state != MaterialProgramState::READY)
 		{
 			std::printf("    %s\n", program.m_Compile.m_Error.c_str());
 			DestroyMaterial(program);
+
 			return;
 		}
-		const u8 texels[2 * 2 * 4] = { 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255 };
-		const TextureHandle texture = CreateTexture(
+
+		const u8 texels[2 * 2 * 4] =
+		{ 255, 0, 0,   255, 0,   255, 0, 255,
+									   0,   0, 255, 255, 255, 255, 0, 255 };
+
+		const TextureHandle texture = CreateTexture
+		(
 			*context.m_Device,
 			{
 				.m_DebugName = "TestTexture",
@@ -794,12 +1055,14 @@ namespace
 				.m_Format = TextureFormat::RGBA8,
 			}
 		);
+
 		bool uploaded = false;
 		if (BeginFrame(*context.m_Device))
 		{
 			uploaded = UploadToTexture(*context.m_Device, texture, texels, 2, 2);
 			EndFrame(*context.m_Device, {}, nullptr);
 		}
+
 		Check(context, uploaded, "texture uploaded through the ring");
 		SetMaterialTexture(program, 0, texture);
 		std::vector<SurfaceSample> gpu;
@@ -820,26 +1083,46 @@ namespace
 				f32 expected[3] = {};
 				for (u32 corner = 0; corner < 4; ++corner)
 				{
-					const u32 cx = static_cast<u32>(static_cast<int>(iu) + static_cast<int>(corner & 1) + 2) % 2;
-					const u32 cy = static_cast<u32>(static_cast<int>(iv) + static_cast<int>(corner >> 1) + 2) % 2;
-					const f32 weight = ((corner & 1) ? fu : 1.0f - fu) * ((corner >> 1) ? fv : 1.0f - fv);
+					const u32 cx =
+						static_cast<u32>(static_cast<int>(iu) + static_cast<int>(corner & 1) + 2) %
+						2;
+					const u32 cy =
+						static_cast<u32>(static_cast<int>(iv) + static_cast<int>(corner >> 1) + 2) %
+						2;
+					const f32 weight =
+						((corner & 1) ? fu : 1.0f - fu) * ((corner >> 1) ? fv : 1.0f - fv);
+
 					for (u32 c = 0; c < 3; ++c)
 					{
-						expected[c] += weight * static_cast<f32>(texels[(cy * 2 + cx) * 4 + c]) / 255.0f;
+						expected[c] +=
+							weight * static_cast<f32>(texels[(cy * 2 + cx) * 4 + c]) / 255.0f;
 					}
 				}
+
 				for (u32 c = 0; c < 3; ++c)
 				{
-					worst = std::fmax(worst, std::fabs(expected[c] - gpu[y * GRID_SIZE + x].m_BaseColor[c]));
+					worst = std::fmax
+					(
+						worst,
+						std::fabs(expected[c] - gpu[y * GRID_SIZE + x].m_BaseColor[c])
+					);
 				}
 			}
 		}
-		std::printf("    max difference to the CPU bilinear sample %.4f\n", static_cast<double>(worst));
-		Check(
+
+		std::printf
+		(
+			"    max difference to the CPU bilinear sample %.4f\n",
+			static_cast<double>(worst)
+		);
+
+		Check
+		(
 			context,
 			gpu.size() == GRID_SIZE * GRID_SIZE && worst < 0.01f,
 			"GPU texture sample equals the CPU bilinear sample"
 		);
+
 		DestroyTexture(*context.m_Device, texture);
 		DestroyMaterial(program);
 	}
@@ -865,23 +1148,30 @@ namespace
 			))
 		{
 			Check(context, false, "lowered");
+
 			return;
 		}
+
 		material::Optimize(ir);
-		const std::string hlsl = material::EmitHlsl(ir); // with the swatch entry, as the editor publishes it
+		// with the swatch entry, as the editor publishes it
+		const std::string hlsl = material::EmitHlsl(ir);
+
 		std::vector<f32> params;
 		for (const material::Vec4& p : ir.m_Parameters)
 		{
 			params.insert(params.end(), { p.x, p.y, p.z, p.w });
 		}
+
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		const RenderContext renderContext{ .m_Jobs = &jobSystem };
 		MaterialPreview preview;
 		if (!CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, 128, renderContext))
 		{
 			Check(context, false, "preview created");
+
 			return;
 		}
+
 		const std::vector<material::ParameterPlace> places = material::PlaceParameters(ir);
 		MaterialProgram program;
 		MaterialFeed feed;
@@ -890,17 +1180,43 @@ namespace
 			std::vector<u8> rgba;
 			RenderPreview(preview, rgba);
 			const size_t at = (64 * 128 + 64) * 4;
+
 			return std::array<int, 3>{ rgba[at], rgba[at + 1], rgba[at + 2] };
 		};
+
 		constexpr u64 KEY = 900;
-		SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params, places);
+		SyncMaterial
+		(
+			program,
+			feed,
+			*context.m_Device,
+			*context.m_ShaderService,
+			KEY,
+			1,
+			hlsl,
+			params,
+			places
+		);
+
 		material::WaitIdle(*context.m_ShaderService);
-		Check(
+		Check
+		(
 			context,
-			SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params, places) ==
-				MaterialProgramState::READY,
+			SyncMaterial
+			(
+				program,
+				feed,
+				*context.m_Device,
+				*context.m_ShaderService,
+				KEY,
+				1,
+				hlsl,
+				params,
+				places
+			) == MaterialProgramState::READY,
 			"version 1 compiled and ready"
 		);
+
 		SetPreviewProgram(preview, &program);
 		const std::array<int, 3> firstPicture = renderCenterPixel();
 		const u32 compiledBefore = material::Stats(*context.m_ShaderService).m_Compiled;
@@ -910,10 +1226,24 @@ namespace
 		{
 			v = 0.15f;
 		}
-		SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, edited, places);
+
+		SyncMaterial
+		(
+			program,
+			feed,
+			*context.m_Device,
+			*context.m_ShaderService,
+			KEY,
+			1,
+			hlsl,
+			edited,
+			places
+		);
+
 		const std::array<int, 3> second = renderCenterPixel();
 		Check(context, second != firstPicture, "same version, other values: the picture changes");
-		Check(
+		Check
+		(
 			context,
 			material::Stats(*context.m_ShaderService).m_Compiled == compiledBefore,
 			"same version: no compile started"
@@ -931,6 +1261,7 @@ namespace
 			edited,
 			places
 		);
+
 		material::WaitIdle(*context.m_ShaderService);
 		const MaterialProgramState failedState = SyncMaterial
 		(
@@ -944,21 +1275,53 @@ namespace
 			edited,
 			places
 		);
-		Check(
+
+		Check
+		(
 			context,
 			failedState == MaterialProgramState::FAILED && !program.m_Compile.m_Error.empty(),
 			"a broken text fails with the compiler's message"
 		);
-		Check(context, renderCenterPixel() == second, "the last good pipeline keeps drawing after the failure");
 
-		SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 3, hlsl, params, places);
-		material::WaitIdle(*context.m_ShaderService);
-		Check(
+		Check
+		(
 			context,
-			SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 3, hlsl, params, places) ==
-				MaterialProgramState::READY,
+			renderCenterPixel() == second,
+			"the last good pipeline keeps drawing after the failure"
+		);
+
+		SyncMaterial
+		(
+			program,
+			feed,
+			*context.m_Device,
+			*context.m_ShaderService,
+			KEY,
+			3,
+			hlsl,
+			params,
+			places
+		);
+
+		material::WaitIdle(*context.m_ShaderService);
+		Check
+		(
+			context,
+			SyncMaterial
+			(
+				program,
+				feed,
+				*context.m_Device,
+				*context.m_ShaderService,
+				KEY,
+				3,
+				hlsl,
+				params,
+				places
+			) == MaterialProgramState::READY,
 			"version 3 recovers"
 		);
+
 		Check(context, renderCenterPixel() == firstPicture, "and draws the original picture again");
 		DestroyMaterialPreview(preview);
 		DestroyMaterial(program);
@@ -985,8 +1348,10 @@ namespace
 			))
 		{
 			Check(context, false, "lowered");
+
 			return;
 		}
+
 		material::Optimize(ir);
 		const std::string hlsl = material::EmitHlsl(ir);
 		std::vector<f32> params;
@@ -994,6 +1359,7 @@ namespace
 		{
 			params.insert(params.end(), { p.x, p.y, p.z, p.w });
 		}
+
 		SDL_Surface* surface = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
 		SDL_Renderer* renderer = surface ? SDL_CreateSoftwareRenderer(surface) : nullptr;
 		Check(context, renderer != nullptr, "software renderer on a surface (no window)");
@@ -1001,6 +1367,7 @@ namespace
 		{
 			return;
 		}
+
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		EditorPreview preview;
 		preview.m_Context = { .m_Jobs = &jobSystem };
@@ -1012,8 +1379,10 @@ namespace
 			.m_Parameters = &params,
 			.m_ParameterPlaces = &places,
 		};
+
 		SDL_Texture* texture = nullptr;
-		for (int attempt = 0; attempt < 400 && texture == nullptr; ++attempt) // the compile runs in the background
+		for (int attempt = 0; attempt < 400 && texture == nullptr;
+			 ++attempt) // the compile runs in the background
 		{
 			texture = UpdateEditorPreview(preview, renderer, input);
 			SDL_Delay(10);
@@ -1024,22 +1393,33 @@ namespace
 			float width = 0.0f;
 			float height = 0.0f;
 			SDL_GetTextureSize(texture, &width, &height);
-			Check(
+			Check
+			(
 				context,
-				width == static_cast<float>(EDITOR_PREVIEW_SIZE) && height == static_cast<float>(EDITOR_PREVIEW_SIZE),
+				width == static_cast<float>(EDITOR_PREVIEW_SIZE) &&
+					height == static_cast<float>(EDITOR_PREVIEW_SIZE),
 				"texture has the preview size"
 			);
+
 			const u32 renders = preview.m_RenderCount;
 			for (int i = 0; i < 5; ++i)
 			{
 				UpdateEditorPreview(preview, renderer, input);
 			}
-			Check(context, preview.m_RenderCount == renders, "unchanged inputs do not render again");
+
+			Check
+			(
+				context,
+				preview.m_RenderCount == renders,
+				"unchanged inputs do not render again"
+			);
+
 			std::vector<f32> edited = params;
 			for (f32& v : edited)
 			{
 				v = 0.3f;
 			}
+
 			input.m_Parameters = &edited;
 			UpdateEditorPreview(preview, renderer, input);
 			Check(context, preview.m_RenderCount == renders + 1, "changed values render once");
@@ -1051,6 +1431,7 @@ namespace
 			UpdateEditorPreview(preview, renderer, input);
 			Check(context, preview.m_RenderCount == renders + 3, "a moved camera renders once");
 		}
+
 		DestroyEditorPreview(preview);
 		SDL_DestroyRenderer(renderer);
 		SDL_DestroySurface(surface);
@@ -1061,7 +1442,8 @@ namespace
 		EnvironmentCube cube;
 		RenderSkyToCube({}, 64, cube);
 		BakedIBL ibl;
-		BuildIBL(
+		BuildIBL
+		(
 			cube,
 			{ .m_SpecularSize = 32,
 			  .m_SpecularMipCount = 4,
@@ -1070,6 +1452,7 @@ namespace
 			  .m_BrdfLutSampleCount = 32 },
 			ibl
 		);
+
 		return ibl;
 	}
 
@@ -1079,6 +1462,7 @@ namespace
 		world.m_Values[0] = -world.m_Values[0];
 		world.m_Values[4] = -world.m_Values[4];
 		world.m_Values[8] = -world.m_Values[8];
+
 		return world;
 	}
 
@@ -1104,48 +1488,78 @@ namespace
 			))
 		{
 			Check(context, false, "lowered");
+
 			return;
 		}
+
 		material::Optimize(ir);
 		char shaderDir[512];
 		DefaultShaderDirectory(shaderDir, sizeof shaderDir);
 		constexpr u32 SIZE = 128;
-		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "model viewer" };
+		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
+										 .m_Name = "model viewer" };
+
 		const core::Allocator allocator = core::TrackingAllocator(tracker);
 		ModelViewer viewer;
 		if (!CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDir, allocator))
 		{
 			Check(context, false, "viewer created (pbr shaders compiled?)");
+
 			return;
 		}
-		Check(context, core::GetAllocationStats(tracker).m_LiveCount > 0, "viewer light table tracked");
-		Check(context, viewer.m_Lights.m_Pool.m_Slots.m_Allocator.m_Context == &tracker, "viewer allocator passed");
+
+		Check
+		(
+			context,
+			core::GetAllocationStats(tracker).m_LiveCount > 0,
+			"viewer light table tracked"
+		);
+
+		Check
+		(
+			context,
+			viewer.m_Lights.m_Pool.m_Slots.m_Allocator.m_Context == &tracker,
+			"viewer allocator passed"
+		);
+
 		const BakedIBL ibl = BuildViewerEnvironment();
 		const ModelAsset grid = MakeMaterialGridModel(3, 3);
-		Check(
+		Check
+		(
 			context,
 			ViewerSetModel(viewer, grid) && ViewerSetEnvironment(viewer, ibl),
 			"model and environment uploaded"
 		);
+
 		ViewerCamera view;
 		std::vector<u8> ownMaterialsImage;
 		std::vector<u8> graphMaterialImage;
 		std::vector<u8> edited;
-		Check(context, ViewerRender(viewer, view, &ownMaterialsImage), "renders with the model's own materials");
+		Check
+		(
+			context,
+			ViewerRender(viewer, view, &ownMaterialsImage),
+			"renders with the model's own materials"
+		);
+
 		// This model casts no shadow and has nothing blended: one camera push; the instance transforms are in the viewer's
 		// instance buffer. Every sphere of the grid has its own material, so each is a batch of one instance.
 		constexpr u64 VIEW_CONSTANT_BYTES = 128; // ViewConstantsVertex of Shaders/Pbr.hlsl
 		const u64 instances = grid.m_Instances.size();
-		Check(
+		Check
+		(
 			context,
 			viewer.m_FrameCost.m_DrawCalls == instances + 1,
 			"one draw per material batch and one for the background"
 		);
-		Check(
+
+		Check
+		(
 			context,
 			viewer.m_FrameCost.m_VertexUniformBytes == VIEW_CONSTANT_BYTES,
 			"the camera's constants are pushed once, and no transform is pushed per draw"
 		);
+
 		ViewerSetGraphMaterial
 		(
 			viewer,
@@ -1155,37 +1569,64 @@ namespace
 			ir.m_Parameters,
 			material::PlaceParameters(ir)
 		);
+
 		const MaterialProgramState state = ViewerWaitGraphMaterial(viewer);
-		Check(
+		Check
+		(
 			context,
 			state == MaterialProgramState::READY,
 			("graph material compiled: " + viewer.m_GraphCompile.m_Error).c_str()
 		);
+
 		ViewerUseGraphMaterial(viewer, true);
-		Check(context, ViewerRender(viewer, view, &graphMaterialImage), "renders with the graph material");
+		Check
+		(
+			context,
+			ViewerRender(viewer, view, &graphMaterialImage),
+			"renders with the graph material"
+		);
+
 		u64 difference = 0;
 		u64 brightness = 0;
 		for (size_t i = 0; i < ownMaterialsImage.size() && i < graphMaterialImage.size(); ++i)
 		{
-			difference += static_cast<u64>(
-				std::abs(static_cast<int>(ownMaterialsImage[i]) - static_cast<int>(graphMaterialImage[i]))
-			);
+			difference += static_cast<u64>(std::abs
+			(
+				static_cast<int>(ownMaterialsImage[i]) - static_cast<int>(graphMaterialImage[i])
+			));
+
 			brightness += graphMaterialImage[i];
 		}
-		Check(
+
+		Check
+		(
 			context,
 			difference > static_cast<u64>(ownMaterialsImage.size()),
 			"the graph picture differs from the model's own materials"
 		);
-		Check(context, brightness > static_cast<u64>(graphMaterialImage.size()) * 20, "and is lit by the environment");
+
+		Check
+		(
+			context,
+			brightness > static_cast<u64>(graphMaterialImage.size()) * 20,
+			"and is lit by the environment"
+		);
+
 		// A value edit: every parameter slot to 0.3 changes the picture; the pipeline stays (no recompile).
 		for (u32 slot = 0; slot < ir.m_Parameters.size(); ++slot)
 		{
 			ViewerSetGraphParameter(viewer, slot, { 0.3f, 0.3f, 0.3f, 0.3f });
 		}
+
 		const u64 hashBefore = viewer.m_GraphPipelines.m_BlobHash;
 		Check(context, ViewerRender(viewer, view, &edited), "renders after a parameter edit");
-		Check(context, viewer.m_GraphPipelines.m_BlobHash == hashBefore, "the edit did not recompile");
+		Check
+		(
+			context,
+			viewer.m_GraphPipelines.m_BlobHash == hashBefore,
+			"the edit did not recompile"
+		);
+
 		Check(context, edited != graphMaterialImage, "the edit changed the picture");
 
 		// Every sphere mirrored in place: the graph material still shows their front faces.
@@ -1200,14 +1641,27 @@ namespace
 		Check(context, ViewerRender(viewer, view, &mirroredImage), "renders the mirrored spheres");
 		const render::gputest::PictureDifference mirroredDifference =
 			render::gputest::ComparePictures(edited, mirroredImage, 8);
-		std::printf("    mirrored graph spheres differ by %.3f on average\n", mirroredDifference.m_Mean);
-		Check(
+
+		std::printf
+		(
+			"    mirrored graph spheres differ by %.3f on average\n",
+			mirroredDifference.m_Mean
+		);
+
+		Check
+		(
 			context,
 			mirroredImage.size() == edited.size() && mirroredDifference.m_Mean < 1.0,
 			"mirrored spheres look like the spheres"
 		);
+
 		DestroyModelViewer(viewer);
-		Check(context, core::GetAllocationStats(tracker).m_LiveCount == 0, "viewer light table freed");
+		Check
+		(
+			context,
+			core::GetAllocationStats(tracker).m_LiveCount == 0,
+			"viewer light table freed"
+		);
 	}
 
 	// A mirrored instance (negative determinant) draws like the same shape mirrored in its vertices: the front faces stay,
@@ -1222,10 +1676,17 @@ namespace
 		if (!CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDirectory))
 		{
 			Check(context, false, "viewer created (pbr shaders compiled?)");
+
 			return;
 		}
 
-		Check(context, ViewerSetEnvironment(viewer, BuildViewerEnvironment()), "environment uploaded");
+		Check
+		(
+			context,
+			ViewerSetEnvironment(viewer, BuildViewerEnvironment()),
+			"environment uploaded"
+		);
+
 		const ViewerCamera view;
 		struct MirrorCase
 		{
@@ -1248,16 +1709,23 @@ namespace
 			{
 				.m_AlphaMode = AlphaMode::OPAQUE_SURFACE,
 				.m_HasVertexTangents = true,
-				.m_Description = "a mirrored instance with vertex tangents matches the mirrored vertices",
+				.m_Description =
+					"a mirrored instance with vertex tangents matches the mirrored vertices",
 			},
 		};
+
 		for (const MirrorCase& mirrorCase : cases)
 		{
 			ModelAsset original = MakeNormalMapModel();
 			original.m_Materials[0].m_AlphaMode = mirrorCase.m_AlphaMode;
 			if (mirrorCase.m_HasVertexTangents)
 			{
-				Check(context, GenerateModelTangents(original, nullptr).m_GeneratedCount == 1, "tangents generated");
+				Check
+				(
+					context,
+					GenerateModelTangents(original, nullptr).m_GeneratedCount == 1,
+					"tangents generated"
+				);
 			}
 
 			// The reference has the mirroring in its vertices, so its transform stays the identity.
@@ -1276,7 +1744,8 @@ namespace
 
 			// A mirrored tangent frame: the tangent mirrors like the positions, and the bitangent sign turns around.
 			std::vector<f32>& tangents = reference.m_Primitives[0].m_Tangents;
-			for (size_t i = 0; i + MODEL_TANGENT_FLOATS <= tangents.size(); i += MODEL_TANGENT_FLOATS)
+			for (size_t i = 0; i + MODEL_TANGENT_FLOATS <= tangents.size();
+				 i += MODEL_TANGENT_FLOATS)
 			{
 				tangents[i] = -tangents[i];
 				tangents[i + 3] = -tangents[i + 3];
@@ -1284,21 +1753,38 @@ namespace
 
 			mesh.m_BoundingSphere.m_Center.x = -mesh.m_BoundingSphere.m_Center.x;
 			std::vector<u8> referenceImage;
-			Check(
+			Check
+			(
 				context,
 				ViewerSetModel(viewer, reference) && ViewerRender(viewer, view, &referenceImage),
 				"renders the mirrored vertices"
 			);
 
-			const core::Affine mirroredWorld = MirrorInLocalX(original.m_Instances[0].m_WorldFromLocal);
+			const core::Affine mirroredWorld =
+				MirrorInLocalX(original.m_Instances[0].m_WorldFromLocal);
+
 			std::vector<u8> transformImage;
 			Check(context, ViewerSetModel(viewer, original), "model uploaded");
 			ViewerSetInstanceTransforms(viewer, { &mirroredWorld, 1 }, {});
-			Check(context, ViewerRender(viewer, view, &transformImage), "renders the mirrored transform");
+			Check
+			(
+				context,
+				ViewerRender(viewer, view, &transformImage),
+				"renders the mirrored transform"
+			);
+
 			const render::gputest::PictureDifference difference =
 				render::gputest::ComparePictures(referenceImage, transformImage, 8);
-			std::printf("    mean difference %.3f, bad pixels %.5f\n", difference.m_Mean, difference.m_BadFraction);
-			Check(
+
+			std::printf
+			(
+				"    mean difference %.3f, bad pixels %.5f\n",
+				difference.m_Mean,
+				difference.m_BadFraction
+			);
+
+			Check
+			(
 				context,
 				transformImage.size() == referenceImage.size() && difference.m_Mean < 0.5 &&
 					difference.m_BadFraction < 0.001,
@@ -1316,7 +1802,8 @@ namespace
 		std::vector<TextureHandle> textures;
 		for (u32 i = 0; i < MAX_TEXTURES; ++i)
 		{
-			const TextureHandle texture = CreateTexture(
+			const TextureHandle texture = CreateTexture
+			(
 				device,
 				{
 					.m_DebugName = "Filler",
@@ -1325,6 +1812,7 @@ namespace
 					.m_Format = TextureFormat::D32F,
 				}
 			);
+
 			if (core::IsNullHandle(texture))
 			{
 				break;
@@ -1339,7 +1827,12 @@ namespace
 	// A frame without work: what was destroyed before it has given its places back when it returns.
 	void RunEmptyFrame(TestContext& context)
 	{
-		Check(context, BeginFrame(*context.m_Device) && EndFrame(*context.m_Device, {}, nullptr), "empty frame");
+		Check
+		(
+			context,
+			BeginFrame(*context.m_Device) && EndFrame(*context.m_Device, {}, nullptr),
+			"empty frame"
+		);
 	}
 
 	// What the viewer cannot create or upload is reported, and nothing half made is kept. The failures come from full
@@ -1358,6 +1851,7 @@ namespace
 		if (textures.size() < 2)
 		{
 			Check(context, false, "texture pool filled");
+
 			return;
 		}
 
@@ -1368,11 +1862,13 @@ namespace
 		}
 
 		RunEmptyFrame(context);
-		Check(
+		Check
+		(
 			context,
 			!CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory),
 			"a viewer without its default textures is not created"
 		);
+
 		for (const TextureHandle texture : textures)
 		{
 			DestroyTexture(device, texture);
@@ -1382,6 +1878,7 @@ namespace
 		if (!CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory))
 		{
 			Check(context, false, "viewer created (pbr shaders compiled?)");
+
 			return;
 		}
 
@@ -1391,7 +1888,8 @@ namespace
 		{
 			while (buffers.size() < count)
 			{
-				const BufferHandle buffer = CreateBuffer(
+				const BufferHandle buffer = CreateBuffer
+				(
 					device,
 					{
 						.m_DebugName = "Filler",
@@ -1399,6 +1897,7 @@ namespace
 						.m_Usage = BUFFER_USAGE_VERTEX,
 					}
 				);
+
 				if (core::IsNullHandle(buffer))
 				{
 					break;
@@ -1407,6 +1906,7 @@ namespace
 				buffers.push_back(buffer);
 			}
 		};
+
 		fillBufferTable(MAX_BUFFERS);
 
 		if (!buffers.empty())
@@ -1417,10 +1917,17 @@ namespace
 
 		RunEmptyFrame(context);
 		const ModelAsset grid = MakeMaterialGridModel(2, 2);
-		Check(context, !ViewerSetModel(viewer, grid), "a model without its index buffer is refused");
+		Check
+		(
+			context,
+			!ViewerSetModel(viewer, grid),
+			"a model without its index buffer is refused"
+		);
+
 		Check(context, viewer.m_Draws.empty(), "no draws of the refused model are left");
 		RunEmptyFrame(context);
-		const BufferHandle released = CreateBuffer(
+		const BufferHandle released = CreateBuffer
+		(
 			device,
 			{
 				.m_DebugName = "Filler",
@@ -1428,35 +1935,53 @@ namespace
 				.m_Usage = BUFFER_USAGE_VERTEX,
 			}
 		);
-		Check(context, !core::IsNullHandle(released), "the refused model's vertex buffer is released");
+
+		Check
+		(
+			context,
+			!core::IsNullHandle(released),
+			"the refused model's vertex buffer is released"
+		);
+
 		DestroyBuffer(device, released);
 		for (const BufferHandle buffer : buffers)
 		{
 			DestroyBuffer(device, buffer);
 		}
+
 		buffers.clear();
 
 		RunEmptyFrame(context);
 		Check(context, ViewerSetModel(viewer, grid), "the model is set once there is room");
 		// ViewerRender draws nothing without an environment.
-		Check(context, ViewerSetEnvironment(viewer, BuildViewerEnvironment()), "environment for the kept model");
+		Check
+		(
+			context,
+			ViewerSetEnvironment(viewer, BuildViewerEnvironment()),
+			"environment for the kept model"
+		);
+
 		const size_t previousDrawCount = viewer.m_Draws.size();
 		const BufferHandle previousVertices = viewer.m_Vertices;
 		const BufferHandle previousIndices = viewer.m_Indices;
 		const u64 previousRevision = viewer.m_ContentRevision;
 		alignas(16) u8 memory[4] = {};
 		core::Arena arena = core::CreateArenaFromBuffer(memory, sizeof memory);
-		Check(
+		Check
+		(
 			context,
 			!ViewerSetModel(viewer, grid, nullptr, nullptr, core::ArenaAllocator(arena)),
 			"model packing reports allocation failure"
 		);
-		Check(
+
+		Check
+		(
 			context,
 			viewer.m_Draws.size() == previousDrawCount && viewer.m_Vertices == previousVertices &&
 				viewer.m_Indices == previousIndices && viewer.m_ContentRevision == previousRevision,
 			"a packing failure keeps the previous model"
 		);
+
 		fillBufferTable(MAX_BUFFERS);
 		if (!buffers.empty())
 		{
@@ -1467,15 +1992,23 @@ namespace
 		RunEmptyFrame(context);
 		const ModelAsset largerGrid = MakeMaterialGridModel(3, 3);
 		Check(context, !ViewerSetModel(viewer, largerGrid), "a failed replacement is refused");
-		Check(
+		Check
+		(
 			context,
 			viewer.m_Draws.size() == previousDrawCount && viewer.m_Vertices == previousVertices &&
 				viewer.m_Indices == previousIndices && viewer.m_ContentRevision == previousRevision,
 			"a failed replacement keeps the previous model"
 		);
+
 		ViewerCamera defaultView;
 		std::vector<u8> pixels;
-		Check(context, ViewerRender(viewer, defaultView, &pixels), "the previous model still renders");
+		Check
+		(
+			context,
+			ViewerRender(viewer, defaultView, &pixels),
+			"the previous model still renders"
+		);
+
 		for (const BufferHandle buffer : buffers)
 		{
 			DestroyBuffer(device, buffer);
@@ -1483,18 +2016,37 @@ namespace
 
 		buffers.clear();
 		RunEmptyFrame(context);
-		Check(context, ViewerSetModel(viewer, largerGrid), "the 3 x 3 model is set once there is room");
-		Check(context, viewer.m_Draws.size() != previousDrawCount, "the replacement model has a different draw count");
+		Check
+		(
+			context,
+			ViewerSetModel(viewer, largerGrid),
+			"the 3 x 3 model is set once there is room"
+		);
+
+		Check
+		(
+			context,
+			viewer.m_Draws.size() != previousDrawCount,
+			"the replacement model has a different draw count"
+		);
 
 		const BakedIBL ibl = BuildViewerEnvironment();
 		BakedIBL shortTable = ibl;
 		shortTable.m_BrdfLut.resize(shortTable.m_BrdfLut.size() / 2);
-		Check(context, !ViewerSetEnvironment(viewer, shortTable), "an environment that cannot be uploaded is refused");
-		Check(
+		Check
+		(
+			context,
+			!ViewerSetEnvironment(viewer, shortTable),
+			"an environment that cannot be uploaded is refused"
+		);
+
+		Check
+		(
 			context,
 			core::IsNullHandle(viewer.m_SpecularCube) && core::IsNullHandle(viewer.m_BrdfLut),
 			"no texture of the refused environment is left"
 		);
+
 		Check(context, ViewerSetEnvironment(viewer, ibl), "the whole environment is accepted");
 		DestroyModelViewer(viewer);
 	}
@@ -1506,7 +2058,8 @@ namespace
 		std::printf("frame graph on the GPU\n");
 		Device& device = *context.m_Device;
 		constexpr u32 SIZE = 64;
-		const TextureHandle target = CreateTexture(
+		const TextureHandle target = CreateTexture
+		(
 			device,
 			{
 				.m_DebugName = "FgTarget",
@@ -1515,6 +2068,7 @@ namespace
 				.m_Format = TextureFormat::RGBA8,
 			}
 		);
+
 		FrameGraph graph;
 		FrameGraphPool pool;
 		FrameGraphGpuPool gpuPool;
@@ -1523,11 +2077,13 @@ namespace
 											 .m_Width = SIZE,
 											 .m_Height = SIZE,
 											 .m_Format = TextureFormat::RGBA8 };
+
 		std::vector<TextureHandle> firstFrameTextures;
 		for (int frame = 0; frame < 2; ++frame)
 		{
 			ResetFrameGraph(graph);
-			const FrameGraphTexture outputTexture = ImportTexture(
+			const FrameGraphTexture outputTexture = ImportTexture
+			(
 				graph,
 				{
 					.m_DebugName = "Target",
@@ -1538,18 +2094,21 @@ namespace
 				false,
 				PackTextureHandle(target)
 			);
+
 			MarkOutput(graph, outputTexture);
 			FrameGraphTexture a;
 			FrameGraphTexture b;
 			FrameGraphTexture c;
 			u32 executedPassCount = 0;
-			AddPass(
+			AddPass
+			(
 				graph,
 				"P1",
 				[&](FrameGraphPassBuilder& builder)
 				{
 					a = CreateTransientTexture(builder, desc);
-					WriteColorAttachment(
+					WriteColorAttachment
+					(
 						builder,
 						a,
 						{
@@ -1566,14 +2125,17 @@ namespace
 					++executedPassCount;
 				}
 			);
-			AddPass(
+
+			AddPass
+			(
 				graph,
 				"P2",
 				[&](FrameGraphPassBuilder& builder)
 				{
 					SampleTexture(builder, a);
 					b = CreateTransientTexture(builder, desc);
-					WriteColorAttachment(
+					WriteColorAttachment
+					(
 						builder,
 						b,
 						{
@@ -1590,14 +2152,17 @@ namespace
 					++executedPassCount;
 				}
 			);
-			AddPass(
+
+			AddPass
+			(
 				graph,
 				"P3",
 				[&](FrameGraphPassBuilder& builder)
 				{
 					SampleTexture(builder, b);
 					c = CreateTransientTexture(builder, desc);
-					WriteColorAttachment(
+					WriteColorAttachment
+					(
 						builder,
 						c,
 						{
@@ -1614,13 +2179,16 @@ namespace
 					++executedPassCount;
 				}
 			);
-			AddPass(
+
+			AddPass
+			(
 				graph,
 				"P4",
 				[&](FrameGraphPassBuilder& builder)
 				{
 					SampleTexture(builder, c);
-					WriteColorAttachment(
+					WriteColorAttachment
+					(
 						builder,
 						outputTexture,
 						{
@@ -1637,7 +2205,9 @@ namespace
 					++executedPassCount;
 				}
 			);
-			AddPass(
+
+			AddPass
+			(
 				graph,
 				"Readback",
 				[&](FrameGraphPassBuilder& builder)
@@ -1648,6 +2218,7 @@ namespace
 				{
 				}
 			);
+
 			const bool compiled = CompileFrameGraph(graph, pool);
 			Check(context, compiled, "graph compiles");
 			const bool frameBegan = BeginFrame(device);
@@ -1658,27 +2229,36 @@ namespace
 				{
 					EndFrame(device, {}, nullptr);
 				}
+
 				DestroyGpuPool(gpuPool, device);
 				DestroyTexture(device, target);
+
 				return;
 			}
-			const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device, RenderContext{});
+
+			const FrameGraphExecuteResult result =
+				ExecuteFrameGraph(graph, pool, gpuPool, device, RenderContext{});
+
 			std::vector<u8> pixels;
 			const bool submitted = EndFrame(device, result.m_ReadbackTexture, &pixels);
-			Check(
+			Check
+			(
 				context,
 				result.m_Ok && submitted && executedPassCount == 4,
 				"four render passes recorded and submitted"
 			);
-			Check(
+
+			Check
+			(
 				context,
 				graph.m_Stats.m_RenderPassCount == 4 && graph.m_Stats.m_UsedPoolSlotCount == 2 &&
 					graph.m_Stats.m_TransientTextureCount == 3,
 				"four render passes, three transients in two pool slots"
 			);
+
 			// Each pass clears its target and nobody draws; only the last store (the output) matters, and it is green.
-			const bool green = pixels.size() == SIZE * SIZE * 4 && pixels[0] == 0 && pixels[1] == 255 &&
-				pixels[2] == 0 && pixels[3] == 255;
+			const bool green = pixels.size() == SIZE * SIZE * 4 && pixels[0] == 0 &&
+				pixels[1] == 255 && pixels[2] == 0 && pixels[3] == 255;
 			Check(context, green, "the readback of the target is the colour the last pass cleared");
 			if (frame == 0)
 			{
@@ -1686,13 +2266,15 @@ namespace
 			}
 			else
 			{
-				Check(
+				Check
+				(
 					context,
 					gpuPool.m_Textures == firstFrameTextures,
 					"the second frame reuses the same GPU textures"
 				);
 			}
 		}
+
 		DestroyGpuPool(gpuPool, device);
 		DestroyTexture(device, target);
 	}
@@ -1709,21 +2291,26 @@ int main(int argc, char** argv)
 		{
 			continue;
 		}
+
 		if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
 		{
 			context.m_OutputDirectory = argv[++i];
 		}
 	}
+
 	if (material::FindDxc().empty())
 	{
 		std::printf("SKIP: DXC not found\n");
+
 		return EXIT_SKIPPED;
 	}
+
 	Device device;
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
 	}
+
 	char shaderDir[512];
 	DefaultShaderDirectory(shaderDir, sizeof shaderDir);
 	if (!LoadShaderBlobs(shaderDir, UsesSpirvShaders(device), context.m_Blobs) ||
@@ -1731,23 +2318,31 @@ int main(int argc, char** argv)
 	{
 		std::printf("SKIP: fixed shaders not compiled or no RGBA32F colour target\n");
 		DestroyDevice(device);
+
 		return EXIT_SKIPPED;
 	}
+
 	context.m_Device = &device;
 	// A private work and cache folder per run: the service's default folder is shared by every process, and two test runs
 	// compiling the same text at the same time would overwrite each other's temporary files.
-	const std::filesystem::path privateDirectory =
-		std::filesystem::temp_directory_path() / ("prismlab_material_test_" + std::to_string(SDL_GetTicksNS()));
+	const std::filesystem::path privateDirectory = std::filesystem::temp_directory_path() /
+		("prismlab_material_test_" + std::to_string(SDL_GetTicksNS()));
+
 	jobs::JobSystem compileJobs(TEST_WORKER_COUNT);
-	context.m_ShaderService = material::ShaderServiceCreate(
-		{ .m_CacheDirectory = privateDirectory.string(), .m_DxilFolder = material::FindDxilFolder() },
+	context.m_ShaderService = material::ShaderServiceCreate
+	(
+		{ .m_CacheDirectory = privateDirectory.string(),
+		  .m_DxilFolder = material::FindDxilFolder() },
 		&compileJobs
 	);
-	std::printf(
+
+	std::printf
+	(
 		"material golden on %s, DXC %s\n",
 		GetBackendName(device),
 		material::DxcPath(*context.m_ShaderService).c_str()
 	);
+
 	// A 4 x 4 image with distinct texels, bound to slot 0 of every program (the interpreter gets the same pixels).
 	context.m_TexturePixels.resize(4 * 4 * 4);
 	for (u32 i = 0; i < 16; ++i)
@@ -1757,7 +2352,9 @@ int main(int argc, char** argv)
 		context.m_TexturePixels[i * 4 + 2] = static_cast<u8>((i * 53 + 140) % 256);
 		context.m_TexturePixels[i * 4 + 3] = 255;
 	}
-	context.m_Texture = CreateTexture(
+
+	context.m_Texture = CreateTexture
+	(
 		device,
 		{
 			.m_DebugName = "FixtureImage",
@@ -1766,17 +2363,20 @@ int main(int argc, char** argv)
 			.m_Format = TextureFormat::RGBA8,
 		}
 	);
+
 	if (BeginFrame(device))
 	{
 		UploadToTexture(device, context.m_Texture, context.m_TexturePixels.data(), 4, 4);
 		EndFrame(device, {}, nullptr);
 	}
+
 	context.m_CpuTextures[0] =
 	{
 		.m_Rgba8 = context.m_TexturePixels.data(),
 		.m_Width = 4,
 		.m_Height = 4,
 	};
+
 	void (*const fixtures[])(Fixture&) =
 	{
 		BuildOrangeMetal,
@@ -1786,11 +2386,13 @@ int main(int argc, char** argv)
 		BuildMathNegative,
 		BuildMathZero,
 	};
+
 	for (void (*build)(Fixture&) : fixtures)
 	{
 		RunFixture(context, build, false);
 		RunFixture(context, build, true);
 	}
+
 	RunTextureSlot(context);
 	RunEditorFeed(context);
 	RunEditorPreview(context);
@@ -1803,5 +2405,6 @@ int main(int argc, char** argv)
 	std::error_code ignored;
 	std::filesystem::remove_all(privateDirectory, ignored);
 	DestroyDevice(device);
+
 	return render::gputest::FinishTest(context.m_FailureCount);
 }

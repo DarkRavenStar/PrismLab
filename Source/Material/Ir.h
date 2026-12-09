@@ -2,6 +2,7 @@
 // Material IR: SSA in SOA tables. Instruction i defines value i; operands are earlier values (indices into the same
 // table) listed in m_Arguments. Every instruction keeps the graph node and socket it came from (diagnostics, term inspector).
 // USAGE: produced by Lower (Compiler.h), rewritten by Optimize, read by Interpret, EmitHlsl and DumpIR.
+
 #pragma once
 
 #include <span>
@@ -123,7 +124,8 @@ namespace material
 	struct SourceRef
 	{
 		graph::NodeHandle m_Node{};
-		u8 m_IsOutput = 1; // 1: m_Slot is an output slot, 0: an input slot (an unlinked input's default)
+		// 1: m_Slot is an output slot, 0: an input slot (an unlinked input's default)
+		u8 m_IsOutput = 1;
 		u8 m_Slot = 0;
 	};
 
@@ -134,12 +136,14 @@ namespace material
 		std::vector<ValueType> m_Type;
 		std::vector<u32> m_ArgumentBegin; // into m_Arguments
 		std::vector<u8> m_ArgumentCount;
-		std::vector<u32> m_Immediate; // CONST index, PARAM slot, ATTR, EXTRACT component, CALL builtin, TEXTURE slot
+		std::vector<u32>
+			m_Immediate; // CONST index, PARAM slot, ATTR, EXTRACT component, CALL builtin, TEXTURE slot
 		std::vector<SourceRef> m_Source;
 
 		std::vector<u32> m_Arguments; // operand value ids
 		std::vector<Vec4> m_Constants; // CONST values
-		std::vector<Vec4> m_Parameters; // PARAM defaults (the initial constant-buffer contents), by slot
+		std::vector<Vec4>
+			m_Parameters; // PARAM defaults (the initial constant-buffer contents), by slot
 		std::vector<SourceRef> m_ParameterSource; // which node input each slot edits
 
 		u32 Count() const
@@ -164,23 +168,39 @@ namespace material
 	// One place per slot of ir.m_Parameters, in slot order. A value never crosses a row (the constant-buffer rule), so it
 	// starts a new row when the rest of the current one is too small. A slot no instruction reads keeps a whole row.
 	[[nodiscard]] bool PlaceParameters(const IR& ir, core::Array<ParameterPlace>& places);
+
 	std::vector<ParameterPlace> PlaceParameters(const IR& ir);
-	u32 ParameterRowCount(std::span<const ParameterPlace> places); // at least 1: HLSL has no zero-size arrays
+
+	// at least 1: HLSL has no zero-size arrays
+	u32 ParameterRowCount(std::span<const ParameterPlace> places);
+
 	// Copies the components the slot has into the block; the neighbours in the row stay. A block too small for the place is
 	// left alone.
 	void WriteParameter(std::span<f32> block, ParameterPlace place, const Vec4& value);
-	Vec4 ReadParameter(std::span<const f32> block, ParameterPlace place); // components the slot does not have read 0
+
+	// components the slot does not have read 0
+	Vec4 ReadParameter(std::span<const f32> block, ParameterPlace place);
+
 	// The whole block, ParameterRowCount rows; `values` holds one entry per place.
-	[[nodiscard]] bool PackParameterBlock(
+	[[nodiscard]] bool PackParameterBlock
+	(
 		std::span<const ParameterPlace> places,
 		std::span<const Vec4> values,
 		core::Array<f32>& block
 	);
-	std::vector<f32> PackParameterBlock(const std::vector<ParameterPlace>& places, const std::vector<Vec4>& values);
+
+	std::vector<f32> PackParameterBlock
+	(
+		const std::vector<ParameterPlace>& places,
+		const std::vector<Vec4>& values
+	);
 
 	u32 Argument(const IR& ir, u32 value, u32 index);
+
 	u32 ComponentCount(ValueType type); // F1..F4 -> 1..4, SURFACE -> 0
+
 	const char* OpKeyword(Op op);
+
 	const char* ValueTypeName(ValueType type);
 
 	// Appends one instruction; returns its value id.
@@ -193,6 +213,7 @@ namespace material
 		u32 immediate,
 		SourceRef source
 	);
+
 	u32 EmitArgs
 	(
 		IR& ir,

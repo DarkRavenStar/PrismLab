@@ -9,6 +9,7 @@
 // Format: structs are objects keyed by field name, enums are value-name strings (numbers when no name matches),
 // arrays and vectors are arrays, floats use the shortest round-trip form. Reading ignores unknown keys and keeps
 // the current value of missing ones. TRANSIENT fields are neither written nor read.
+
 #pragma once
 
 #include <string>
@@ -40,8 +41,16 @@ namespace reflect
 		std::string m_Message;
 	};
 
-	void WriteJson(std::string& out, const void* object, const TypeInfo& type, const JsonOptions& options = {});
-	[[nodiscard]] JsonResult ReadJson(
+	void WriteJson
+	(
+		std::string& out,
+		const void* object,
+		const TypeInfo& type,
+		const JsonOptions& options = {}
+	);
+
+	[[nodiscard]] JsonResult ReadJson
+	(
 		std::string_view text,
 		void* object,
 		const TypeInfo& type,
@@ -49,8 +58,13 @@ namespace reflect
 	);
 
 	bool ExpectJsonCharacter(JsonReader& reader, char character);
-	bool PeekJsonCharacter(JsonReader& reader, char c); // skips space; true when the next character is c (not consumed)
+
+	// skips space; true when the next character is c (not consumed)
+	bool PeekJsonCharacter(JsonReader& reader, char c);
+
 	bool ReadJsonKey(JsonReader& reader, std::string& key); // "key" ':'
+
 	bool SkipJsonValue(JsonReader& reader);
+
 	bool AdvanceToNextJsonMember(JsonReader& reader, bool isFirstMember);
 } // namespace reflect

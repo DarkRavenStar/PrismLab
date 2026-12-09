@@ -1,4 +1,5 @@
 // In-process HLSL to Vulkan SPIR-V. No threads are started; the caller owns scheduling.
+
 #pragma once
 
 #include <string>
@@ -17,5 +18,6 @@ namespace material
 	};
 
 	bool IsGlslangBuilt();
+
 	GlslangCompileOutput CompileGlslang(const ShaderRequest& request);
 } // namespace material

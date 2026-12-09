@@ -2,6 +2,7 @@
 // The renderer's data tables (DOD version): a mesh registry, a material table and the instance table. The instance
 // table is a struct of arrays whose row index is a stable id that is also the row in the GPU instance buffer;
 // dirty blocks say which rows must be uploaded again.
+
 #pragma once
 
 #include <vector>
@@ -14,16 +15,16 @@
 
 namespace render
 {
-// ------------------------------------------------------------------------------------------------ named values
+	// ------------------------------------------------------------------------------------------------ named values
 	constexpr u32 INVALID_ROW = 0xffffffffu;
 	// upload granularity: the instance table is mirrored in blocks of this many rows
 	constexpr u32 DIRTY_BLOCK_ROWS = 256;
-	constexpr u32 INSTANCE_PAGE_ROWS = 16384;  // GPU page size of the later GPU-driven tier
-	constexpr u32 MAX_MESHES = 4096;  // 12 bits of the sort key
-	constexpr u32 MAX_MATERIALS = 65536;  // 16 bits of the sort key
+	constexpr u32 INSTANCE_PAGE_ROWS = 16384; // GPU page size of the later GPU-driven tier
+	constexpr u32 MAX_MESHES = 4096; // 12 bits of the sort key
+	constexpr u32 MAX_MATERIALS = 65536; // 16 bits of the sort key
 	constexpr u32 PIPELINE_OPAQUE = 0;
 
-// ------------------------------------------------------------------------------------------------ table identity
+	// ------------------------------------------------------------------------------------------------ table identity
 	// A number no table had before, from one counter shared by all tables. A GPU mirror remembers it beside the version
 	// it copied: versions count the changes of one table and say nothing about another.
 	u64 NextTableId();
@@ -56,7 +57,8 @@ namespace render
 		u32 m_FirstIndex = 0;
 		u32 m_IndexCount = 0;
 		i32 m_BaseVertex = 0;
-		u32 m_VertexCount = 0; // rows of MeshTable::m_Vertices the mesh owns from m_BaseVertex: what RemoveMesh frees
+		// rows of MeshTable::m_Vertices the mesh owns from m_BaseVertex: what RemoveMesh frees
+		u32 m_VertexCount = 0;
 		core::Sphere m_BoundingSphere;
 	};
 
@@ -80,7 +82,8 @@ namespace render
 		std::vector<Vertex>
 			m_Vertices; // all meshes, back to back; ranges of removed meshes are holes listed in m_FreeVertices
 		std::vector<u32> m_Indices;
-		std::vector<RowRange> m_FreeVertices; // holes in m_Vertices, sorted by first row, neighbours merged
+		std::vector<RowRange>
+			m_FreeVertices; // holes in m_Vertices, sorted by first row, neighbours merged
 		std::vector<RowRange> m_FreeIndices; // holes in m_Indices, same rules
 		// bumped when geometry was added or removed: the GPU copy (and the cull records) must follow
 		u32 m_GeometryVersion = 0;
@@ -93,10 +96,17 @@ namespace render
 		u64 m_RemovalCount = 0;
 	};
 
-	MeshTable CreateMeshTable(u32 capacity = MAX_MESHES, core::Allocator allocator = core::HeapAllocator());
+	MeshTable CreateMeshTable
+	(
+		u32 capacity = MAX_MESHES,
+		core::Allocator allocator = core::HeapAllocator()
+	);
+
 	void DestroyMeshTable(MeshTable& table);
+
 	// Reuses a hole left by RemoveMesh when one is big enough (first fit), else appends.
 	MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data);
+
 	// Frees the slot and returns the vertex and index ranges to the free lists. Instances still using the handle are
 	// rejected by AddInstance/SetTransform from then on (stale handle) and hidden by HideInstancesOfRemovedMeshes;
 	// removing them is the caller's job. False for a stale handle.
@@ -118,12 +128,20 @@ namespace render
 	{
 		u64 m_TableId = NextTableId();
 		core::HandlePool<MaterialRecord> m_Pool;
-		u32 m_Version = 0; // bumped on every add / change: the GPU copy is re-uploaded whole (materials are few)
+		// bumped on every add / change: the GPU copy is re-uploaded whole (materials are few)
+		u32 m_Version = 0;
 	};
 
-	MaterialTable CreateMaterialTable(u32 capacity = MAX_MATERIALS, core::Allocator allocator = core::HeapAllocator());
+	MaterialTable CreateMaterialTable
+	(
+		u32 capacity = MAX_MATERIALS,
+		core::Allocator allocator = core::HeapAllocator()
+	);
+
 	void DestroyMaterialTable(MaterialTable& table);
+
 	MaterialHandle AddMaterial(MaterialTable& table, const MaterialRecord& rec);
+
 	void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRecord& record);
 
 	// ------------------------------------------------------------------------------------------------ dirty rows
@@ -153,19 +171,24 @@ namespace render
 	};
 
 	void MarkDirty(DirtyRows& dirty, u32 row);
+
 	// True when `reader` has not read this table yet, or read another one: it needs every row, not only the changed ones.
 	bool IsNewDirtyRowsReader(const DirtyRows& dirty, const DirtyRowsReader& reader);
+
 	// The blocks `reader` has not seen yet, neighbours merged into runs of rows, clipped to `rowCount` (every row for a new
 	// reader, see IsNewDirtyRowsReader). Reads only.
-	void CollectDirtyRanges(
+	void CollectDirtyRanges
+	(
 		const DirtyRows& dirty,
 		const DirtyRowsReader& reader,
 		u32 rowCount,
 		std::vector<RowRange>& ranges
 	);
+
 	// `reader` has copied every change so far: its next CollectDirtyRanges returns only what changes after this call. Other
 	// readers are not affected. Skip it when the copy failed, so the next read returns the same rows again.
 	void MarkDirtyRowsSeen(DirtyRows& dirty, DirtyRowsReader& reader);
+
 	// Drops every pending change for every reader (a table built in one go, tests, CPU-only benchmarks).
 	void ClearDirty(DirtyRows& dirty);
 
@@ -186,7 +209,8 @@ namespace render
 		std::vector<u32> m_Material; // index into MaterialTable::m_Pool
 		std::vector<u32> m_FreeRows;
 		DirtyRows m_DirtyRows;
-		u64 m_SeenMeshRemovalCount = 0; // MeshTable::m_RemovalCount at the last HideInstancesOfRemovedMeshes
+		// MeshTable::m_RemovalCount at the last HideInstancesOfRemovedMeshes
+		u64 m_SeenMeshRemovalCount = 0;
 	};
 
 	struct InstanceDesc
@@ -204,11 +228,20 @@ namespace render
 
 	// Returns the row, or INVALID_ROW when the mesh handle is stale. Rows stay put until RemoveInstance frees them.
 	u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc);
+
 	void RemoveInstance(InstanceTable& table, u32 row);
+
 	// Skips a row that is out of range or free, and a row whose mesh was removed (stale handle): the row keeps its old
 	// transform and bounds. A hidden row (pass mask 0) is written, so it is in place when it is shown again. A row index
 	// carries no generation, so a row that was freed and handed out again is written.
-	void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal);
+	void SetTransform
+	(
+		InstanceTable& table,
+		const MeshTable& meshes,
+		u32 row,
+		const core::Affine& worldFromLocal
+	);
+
 	// The same for `count` rows at once: rows[i] gets worldFromLocal[i]. Same result as `count` SetTransform calls (the same
 	// rows are skipped); the bounds of up to 64 rows are computed together with core::TransformSpheres.
 	void SetTransforms
@@ -219,11 +252,13 @@ namespace render
 		const core::Affine* worldFromLocal,
 		u32 count
 	);
+
 	// Clears the pass mask of every row whose mesh was removed and marks those rows dirty, so that no cull (CPU or GPU)
 	// draws them with the mesh that takes the slot next. The rows stay the caller's until RemoveInstance. Call it after
 	// RemoveMesh and before culling or uploading the table (RenderScene does); it returns at once when no mesh was
 	// removed since the last call. A table follows one MeshTable.
 	void HideInstancesOfRemovedMeshes(InstanceTable& table, const MeshTable& meshes);
+
 	u32 LiveInstanceCount(const InstanceTable& table);
 
 	// ------------------------------------------------------------------------------------------------ GPU records
@@ -286,10 +321,14 @@ namespace render
 	static_assert(sizeof(MeshRecordGpu) == 16);
 
 	void PackInstancesGpu(const InstanceTable& table, RowRange range, InstanceGpu* out);
+
 	void PackInstancesPackedGpu(const InstanceTable& table, RowRange range, InstancePackedGpu* out);
+
 	void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* out);
+
 	// One MeshRecordGpu per pool slot up to the highest slot in use.
 	void PackMeshRecordsGpu(const MeshTable& meshes, std::vector<MeshRecordGpu>& out);
+
 	// Packs the material slots in pool order up to the highest one in use (free slots stay zero), so that a material id is its
 	// pool index.
 	void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out);

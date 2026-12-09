@@ -40,10 +40,12 @@ namespace
 	constexpr f32 WALL_DEPTH = -3.0f; // the backdrop, behind the sphere
 	constexpr f32 WALL_HALF_SIZE = 3.0f; // each half is this wide, twice as tall
 	constexpr f32 SPHERE_RADIUS = 0.5f; // MakeMesh(SPHERE) has a diameter of 1
-	constexpr f32 ZOOM = 0.45f; // ViewerCamera::m_DistanceScale: the sphere fills about a third of the picture
+	// ViewerCamera::m_DistanceScale: the sphere fills about a third of the picture
+	constexpr f32 ZOOM = 0.45f;
 	// share of the pixels: the five glass objects cover a few percent of the picture
 	constexpr f64 MIN_SCENE_DIFFERENCE = 0.01;
-	constexpr int SEPARATION_MARGIN = 15; // channel levels of difference that count as "this colour dominates"
+	// channel levels of difference that count as "this colour dominates"
+	constexpr int SEPARATION_MARGIN = 15;
 	// --save DIR: every picture the test renders is written there as a PNG (for looking at a failure)
 	std::string g_SaveDirectory;
 	u32 g_SavedCount = 0;
@@ -75,6 +77,7 @@ namespace
 		affine.m_Values[7] = position.y;
 		affine.m_Values[10] = size.z;
 		affine.m_Values[11] = position.z;
+
 		return affine;
 	}
 
@@ -84,13 +87,18 @@ namespace
 	{
 		ModelAsset model;
 		model.m_Name = "transmission probe";
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX });
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 3), .m_Material = NO_INDEX });
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX }
+		);
+
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 3),
+									   .m_Material = NO_INDEX });
+
 		const f32 wallColors[2][3] =
 		{
 			{ 0.9f, 0.1f, 0.1f },
 			{ 0.1f, 0.1f, 0.9f },
 		};
+
 		for (u32 half = 0; half < 2; ++half)
 		{
 			ModelMaterial wall;
@@ -99,16 +107,18 @@ namespace
 			{
 				wall.m_BaseColor[c] = wallColors[half][c];
 			}
+
 			wall.m_Metallic = 0.0f;
 			wall.m_Roughness = 0.9f;
 			model.m_Materials.push_back(wall);
 			const f32 x = (half == 0 ? -0.5f : 0.5f) * WALL_HALF_SIZE;
-			model.m_Instances.push_back(
-				{ .m_Primitive = 0,
-				  .m_Material = half,
-				  .m_WorldFromLocal =
-					  MakeBox({ x, 0.0f, WALL_DEPTH }, { WALL_HALF_SIZE, WALL_HALF_SIZE * 1.5f, 0.1f }) }
-			);
+			model.m_Instances.push_back({ .m_Primitive = 0,
+										  .m_Material = half,
+										  .m_WorldFromLocal = MakeBox
+										  (
+											  { x, 0.0f, WALL_DEPTH },
+											  { WALL_HALF_SIZE, WALL_HALF_SIZE * 1.5f, 0.1f }
+										  ) });
 		}
 
 		ModelMaterial sphere;
@@ -126,8 +136,11 @@ namespace
 		model.m_Materials.push_back(sphere);
 		model.m_Instances.push_back({ .m_Primitive = 1,
 									  .m_Material = 2,
-									  .m_WorldFromLocal = core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f) });
+									  .m_WorldFromLocal =
+										  core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f) });
+
 		ComputeModelBounds(model);
+
 		return model;
 	}
 
@@ -135,7 +148,8 @@ namespace
 	{
 		if (!g_SaveDirectory.empty())
 		{
-			render::gputest::SavePng(
+			render::gputest::SavePng
+			(
 				g_SaveDirectory + "/transmission_" + std::to_string(g_SavedCount++) + ".png",
 				pixels,
 				width,
@@ -161,16 +175,19 @@ namespace
 		// ModelViewer.cpp FIT_MARGIN: the room a model gets around its bounding sphere
 		constexpr f32 FIT_MARGIN = 1.08f;
 		const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);
-		const f32 distance = radius / std::sin(camera.m_FieldOfView * 0.5f) * FIT_MARGIN * camera.m_DistanceScale;
+		const f32 distance =
+			radius / std::sin(camera.m_FieldOfView * 0.5f) * FIT_MARGIN * camera.m_DistanceScale;
 		const core::Vec3 center = viewer.m_BoundingSphere.m_Center;
 		const f32 depth = center.z + distance; // from the eye to the sphere's centre at the origin
-		const f32 pixelsPerUnit =
-			0.5f * static_cast<f32>(viewer.m_Height) / (depth * std::tan(camera.m_FieldOfView * 0.5f));
+		const f32 pixelsPerUnit = 0.5f * static_cast<f32>(viewer.m_Height) /
+			(depth * std::tan(camera.m_FieldOfView * 0.5f));
+
 		Probe probe;
 		probe.m_IsFound = true;
 		probe.m_CenterX = 0.5f * static_cast<f32>(viewer.m_Width) - center.x * pixelsPerUnit;
 		probe.m_CenterY = 0.5f * static_cast<f32>(viewer.m_Height) + center.y * pixelsPerUnit;
 		probe.m_Radius = SPHERE_RADIUS * pixelsPerUnit;
+
 		return probe;
 	}
 
@@ -184,9 +201,12 @@ namespace
 	// The colour of the picture at the sphere's centre row, `fraction` of the radius right (positive) or left (negative) of its centre.
 	Rgb PixelAt(const std::vector<u8>& pixels, u32 width, const Probe& probe, f32 fraction)
 	{
-		const u32 x = static_cast<u32>(std::lround(probe.m_CenterX + fraction * probe.m_Radius - 0.5f));
+		const u32 x =
+			static_cast<u32>(std::lround(probe.m_CenterX + fraction * probe.m_Radius - 0.5f));
+
 		const u32 y = static_cast<u32>(std::lround(probe.m_CenterY - 0.5f));
 		const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+
 		return { pixels[i], pixels[i + 1], pixels[i + 2] };
 	}
 
@@ -224,7 +244,8 @@ namespace
 		EnvironmentCube cube;
 		RenderSkyToCube({}, 64, cube);
 		BakedIBL ibl;
-		BuildIBL(
+		BuildIBL
+		(
 			cube,
 			{
 				.m_SpecularSize = 32,
@@ -235,6 +256,7 @@ namespace
 			},
 			ibl
 		);
+
 		return ibl;
 	}
 
@@ -244,10 +266,16 @@ namespace
 		Probe m_Sphere;
 	};
 
-	bool RenderPictures(ModelViewer& viewer, const Glass& glass, jobs::JobSystem& jobSystem, Pictures& pictures)
+	bool RenderPictures(
+		ModelViewer& viewer,
+		const Glass& glass,
+		jobs::JobSystem& jobSystem,
+		Pictures& pictures
+	)
 	{
 		ViewerCamera camera;
-		camera.m_Yaw = 0.0f; // straight at the wall: its border is the vertical line through the sphere's centre
+		// straight at the wall: its border is the vertical line through the sphere's centre
+		camera.m_Yaw = 0.0f;
 		camera.m_Pitch = 0.0f;
 		camera.m_DistanceScale = ZOOM;
 		const size_t bytes = size_t{ viewer.m_Width } * viewer.m_Height * 4;
@@ -259,12 +287,14 @@ namespace
 
 		SavePicture(pictures.m_With, viewer.m_Width, viewer.m_Height);
 		pictures.m_Sphere = LocateSphere(viewer, camera);
-		std::printf(
+		std::printf
+		(
 			"  sphere at (%.1f, %.1f) radius %.1f texels\n",
 			pictures.m_Sphere.m_CenterX,
 			pictures.m_Sphere.m_CenterY,
 			pictures.m_Sphere.m_Radius
 		);
+
 		return true;
 	}
 
@@ -275,6 +305,7 @@ namespace
 		if (!CreateModelViewer(viewer, device, PICTURE_SIZE, PICTURE_SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
+
 			return;
 		}
 
@@ -282,7 +313,12 @@ namespace
 		ShadowSettings shadow;
 		shadow.m_IsEnabled = false;
 		const BakedIBL ibl = MakeSmallEnvironment();
-		Check(ViewerSetEnvironment(viewer, ibl) && ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
+		Check
+		(
+			ViewerSetEnvironment(viewer, ibl) && ViewerSetShadowSettings(viewer, shadow),
+			"viewer prepared"
+		);
+
 		ViewerClearLights(viewer);
 
 		Glass thin; // transmission 1, no thickness: the backdrop shows through unbent
@@ -292,11 +328,16 @@ namespace
 		Pictures opaquePictures;
 		const bool areRendered = RenderPictures(viewer, thin, jobSystem, thinPictures) &&
 			RenderPictures(viewer, opaque, jobSystem, opaquePictures);
+
 		Check(areRendered, "the thin glass sphere and the opaque sphere render");
 		if (areRendered)
 		{
-			const Rgb thinLeft = PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, -0.5f);
-			const Rgb thinRight = PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.5f);
+			const Rgb thinLeft =
+				PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, -0.5f);
+
+			const Rgb thinRight =
+				PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.5f);
+
 			std::printf
 			(
 				"  thin glass: left (%d %d %d) right (%d %d %d)\n",
@@ -307,12 +348,19 @@ namespace
 				thinRight.m_G,
 				thinRight.m_B
 			);
-			Check(
+
+			Check
+			(
 				IsRedder(thinLeft) && IsBluer(thinRight),
 				"a thin glass sphere shows the red half left and the blue half right"
 			);
-			const Rgb solidLeft = PixelAt(opaquePictures.m_With, PICTURE_SIZE, opaquePictures.m_Sphere, -0.5f);
-			const Rgb solidRight = PixelAt(opaquePictures.m_With, PICTURE_SIZE, opaquePictures.m_Sphere, 0.5f);
+
+			const Rgb solidLeft =
+				PixelAt(opaquePictures.m_With, PICTURE_SIZE, opaquePictures.m_Sphere, -0.5f);
+
+			const Rgb solidRight =
+				PixelAt(opaquePictures.m_With, PICTURE_SIZE, opaquePictures.m_Sphere, 0.5f);
+
 			std::printf
 			(
 				"  opaque: left (%d %d %d) right (%d %d %d)\n",
@@ -323,7 +371,12 @@ namespace
 				solidRight.m_G,
 				solidRight.m_B
 			);
-			Check(!(IsRedder(solidLeft) && IsBluer(solidRight)), "the opaque sphere does not show the backdrop split");
+
+			Check
+			(
+				!(IsRedder(solidLeft) && IsBluer(solidRight)),
+				"the opaque sphere does not show the backdrop split"
+			);
 		}
 
 		// Refraction: thickness bends the rays towards the inside, so the right side of the sphere reads from further left, the red half.
@@ -332,8 +385,12 @@ namespace
 		Pictures thickPictures;
 		if (RenderPictures(viewer, thick, jobSystem, thickPictures))
 		{
-			const Rgb right = PixelAt(thickPictures.m_With, PICTURE_SIZE, thickPictures.m_Sphere, 0.7f);
-			const Rgb thinRight = PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.7f);
+			const Rgb right =
+				PixelAt(thickPictures.m_With, PICTURE_SIZE, thickPictures.m_Sphere, 0.7f);
+
+			const Rgb thinRight =
+				PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.7f);
+
 			std::printf
 			(
 				"  at 0.7 of the radius: thin (%d %d %d) thick (%d %d %d)\n",
@@ -344,7 +401,9 @@ namespace
 				right.m_G,
 				right.m_B
 			);
-			Check(
+
+			Check
+			(
 				IsBluer(thinRight) && IsRedder(right),
 				"a thick sphere bends the ray: the right side reads the red half"
 			);
@@ -367,8 +426,12 @@ namespace
 		if (RenderPictures(viewer, clear, jobSystem, clearPictures) &&
 			RenderPictures(viewer, tinted, jobSystem, tintedPictures))
 		{
-			const Rgb plain = PixelAt(clearPictures.m_With, PICTURE_SIZE, clearPictures.m_Sphere, 0.3f);
-			const Rgb absorbed = PixelAt(tintedPictures.m_With, PICTURE_SIZE, tintedPictures.m_Sphere, 0.3f);
+			const Rgb plain =
+				PixelAt(clearPictures.m_With, PICTURE_SIZE, clearPictures.m_Sphere, 0.3f);
+
+			const Rgb absorbed =
+				PixelAt(tintedPictures.m_With, PICTURE_SIZE, tintedPictures.m_Sphere, 0.3f);
+
 			std::printf
 			(
 				"  at 0.3 right: clear (%d %d %d) tinted (%d %d %d)\n",
@@ -379,7 +442,12 @@ namespace
 				absorbed.m_G,
 				absorbed.m_B
 			);
-			Check(absorbed.m_B * 10 < plain.m_B * 7, "a volume that absorbs blue darkens the blue backdrop");
+
+			Check
+			(
+				absorbed.m_B * 10 < plain.m_B * 7,
+				"a volume that absorbs blue darkens the blue backdrop"
+			);
 		}
 		else
 		{
@@ -392,8 +460,12 @@ namespace
 		Pictures frostedPictures;
 		if (RenderPictures(viewer, frosted, jobSystem, frostedPictures))
 		{
-			const Rgb sharp = PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.1f);
-			const Rgb blurred = PixelAt(frostedPictures.m_With, PICTURE_SIZE, frostedPictures.m_Sphere, 0.1f);
+			const Rgb sharp =
+				PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.1f);
+
+			const Rgb blurred =
+				PixelAt(frostedPictures.m_With, PICTURE_SIZE, frostedPictures.m_Sphere, 0.1f);
+
 			std::printf
 			(
 				"  next to the border: sharp (%d %d %d) frosted (%d %d %d)\n",
@@ -404,7 +476,9 @@ namespace
 				blurred.m_G,
 				blurred.m_B
 			);
-			Check(
+
+			Check
+			(
 				std::abs(blurred.m_B - blurred.m_R) * 10 < std::abs(sharp.m_B - sharp.m_R) * 7,
 				"a rough sphere blurs the border of the backdrop"
 			);
@@ -414,18 +488,28 @@ namespace
 			Check(false, "the frosted sphere renders");
 		}
 
-		Check(GetValidationMessageCount(device) == 0, "no validation messages from the transmission pass");
+		Check
+		(
+			GetValidationMessageCount(device) == 0,
+			"no validation messages from the transmission pass"
+		);
+
 		DestroyModelViewer(viewer);
 	}
 
 	// The built-in transmission scene against the same scene with transmission off, and after a resize and back.
-	void CheckSceneAndResize(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	void CheckSceneAndResize(
+		Device& device,
+		const char* shaderDirectory,
+		jobs::JobSystem& jobSystem
+	)
 	{
 		std::printf("Transmission scene and resize\n");
 		ModelViewer viewer;
 		if (!CreateModelViewer(viewer, device, PICTURE_SIZE, PICTURE_SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
+
 			return;
 		}
 
@@ -443,36 +527,56 @@ namespace
 		}
 
 		const size_t bytes = size_t{ PICTURE_SIZE } * PICTURE_SIZE * 4;
-		Check(
-			ViewerSetModel(viewer, scene, &jobSystem) && ViewerRender(viewer, {}, &glass) && glass.size() == bytes,
+		Check
+		(
+			ViewerSetModel(viewer, scene, &jobSystem) && ViewerRender(viewer, {}, &glass) &&
+				glass.size() == bytes,
 			"the transmission scene renders"
 		);
-		Check(
-			ViewerSetModel(viewer, solidScene, &jobSystem) && ViewerRender(viewer, {}, &solid) && solid.size() == bytes,
+
+		Check
+		(
+			ViewerSetModel(viewer, solidScene, &jobSystem) && ViewerRender(viewer, {}, &solid) &&
+				solid.size() == bytes,
 			"the same scene without transmission renders"
 		);
+
 		SavePicture(glass, PICTURE_SIZE, PICTURE_SIZE);
 		SavePicture(solid, PICTURE_SIZE, PICTURE_SIZE);
 		const gputest::PictureDifference difference = gputest::ComparePictures(glass, solid, 2);
-		std::printf("  glass against solid: %.1f%% of the pixels differ\n", difference.m_BadFraction * 100.0);
+		std::printf
+		(
+			"  glass against solid: %.1f%% of the pixels differ\n",
+			difference.m_BadFraction * 100.0
+		);
+
 		Check(difference.m_BadFraction > MIN_SCENE_DIFFERENCE, "transmission changes the picture");
 
 		// A resize reallocates every picture-sized transient of the passes (the scene chain and the atlas).
 		std::vector<u8> otherSize;
-		Check(
+		Check
+		(
 			ViewerSetModel(viewer, scene, &jobSystem) &&
 				ResizeModelViewer(viewer, OTHER_PICTURE_WIDTH, OTHER_PICTURE_HEIGHT) &&
 				ViewerRender(viewer, {}, &otherSize) &&
 				otherSize.size() == size_t{ OTHER_PICTURE_WIDTH } * OTHER_PICTURE_HEIGHT * 4,
 			"renders after a resize to a non-square picture"
 		);
-		Check(
-			ResizeModelViewer(viewer, PICTURE_SIZE, PICTURE_SIZE) && ViewerRender(viewer, {}, &glassAgain) &&
-				glassAgain.size() == bytes,
+
+		Check
+		(
+			ResizeModelViewer(viewer, PICTURE_SIZE, PICTURE_SIZE) &&
+				ViewerRender(viewer, {}, &glassAgain) && glassAgain.size() == bytes,
 			"renders after the resize back"
 		);
+
 		Check(glassAgain == glass, "the picture after the resize back is the picture before it");
-		Check(GetValidationMessageCount(device) == 0, "no validation messages from the transmission scene");
+		Check
+		(
+			GetValidationMessageCount(device) == 0,
+			"no validation messages from the transmission scene"
+		);
+
 		DestroyModelViewer(viewer);
 	}
 } // namespace
@@ -513,6 +617,7 @@ int main(int argc, char** argv)
 	if (exitCode == 0 && g_HasSkippedSection)
 	{
 		std::printf("SKIP: at least one section did not run\n");
+
 		return EXIT_SKIPPED;
 	}
 

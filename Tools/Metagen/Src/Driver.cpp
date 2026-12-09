@@ -28,7 +28,8 @@ namespace metagen
 	namespace
 	{
 		constexpr std::string_view CACHE_MAGIC = "metagen-cache 5";
-		constexpr size_t PARALLEL_MIN_FILES = 4; // below this, thread start-up costs more than it saves
+		// below this, thread start-up costs more than it saves
+		constexpr size_t PARALLEL_MIN_FILES = 4;
 
 		uint64_t Mix(uint64_t hash)
 		{
@@ -37,6 +38,7 @@ namespace metagen
 			hash ^= hash >> 33;
 			hash *= 0xc4ceb9fe1a85ec53ull;
 			hash ^= hash >> 33;
+
 			return hash;
 		}
 
@@ -47,6 +49,7 @@ namespace metagen
 		std::string NormalizePath(const fs::path& p)
 		{
 			std::string s = p.lexically_normal().generic_string();
+
 			return s;
 		}
 
@@ -74,6 +77,7 @@ namespace metagen
 					return attribute.m_Value;
 				}
 			}
+
 			return {};
 		}
 
@@ -111,6 +115,7 @@ namespace metagen
 			key += options.m_Target;
 			key += '|';
 			key += options.m_IncludeRoot;
+
 			return Fnv1a64(key);
 		}
 
@@ -132,8 +137,10 @@ namespace metagen
 			{
 				job.m_Succeeded = false;
 				job.m_Messages = job.m_Input + ": error: cannot read file\n";
+
 				return;
 			}
+
 			{
 				METAGEN_ZONE("hash");
 				job.m_NewEntry.m_Hash = HashBytes(text.data(), text.size(), seed);
@@ -141,12 +148,15 @@ namespace metagen
 			job.m_NewEntry.m_Size = job.m_Size;
 			job.m_NewEntry.m_LastWriteTime = job.m_Time;
 			auto found = cache.find(job.m_Input);
-			if (found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash && job.m_OutputExists)
+			if (found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash &&
+				job.m_OutputExists)
 			{
 				job.m_IsCacheHit = true; // touched, not changed
 				job.m_NewEntry.m_Types = found->second.m_Types;
+
 				return;
 			}
+
 			job.m_WasParsed = true;
 			FileModel model = job.m_IsTable ? ParseTable(text) : ParseHeader(text);
 			if (!model.m_Diagnostics.empty())
@@ -154,15 +164,21 @@ namespace metagen
 				job.m_Succeeded = false;
 				for (const Diagnostic& d : model.m_Diagnostics)
 				{
-					job.m_Messages += job.m_Input + ":" + std::to_string(d.m_Line) + ":" + std::to_string(d.m_Column) +
-						": error: " + d.m_Message + "\n";
+					job.m_Messages += job.m_Input + ":" + std::to_string(d.m_Line) + ":" +
+						std::to_string(d.m_Column) + ": error: " + d.m_Message + "\n";
 				}
+
 				return;
 			}
+
 			for (const TypeDeclaration& type : model.m_Types)
 			{
-				job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line, HlslSourceOf(type) });
+				job.m_NewEntry.m_Types.push_back
+				(
+					{ type.QualifiedName(), type.m_Line, HlslSourceOf(type) }
+				);
 			}
+
 			EmitOptions emit;
 			emit.m_Target = options.m_Target;
 			emit.m_IncludePath = job.m_IncludePath;
@@ -193,6 +209,7 @@ namespace metagen
 			{
 				return cache;
 			}
+
 			size_t pos = 0;
 			auto nextLine = [&](std::string_view& line)
 			{
@@ -200,15 +217,19 @@ namespace metagen
 				{
 					return false;
 				}
+
 				size_t end = text.find('\n', pos);
 				if (end == std::string::npos)
 				{
 					end = text.size();
 				}
+
 				line = std::string_view(text).substr(pos, end - pos);
 				pos = end + 1;
+
 				return true;
 			};
+
 			std::string_view line;
 			char header[64];
 			std::snprintf
@@ -219,15 +240,17 @@ namespace metagen
 				CACHE_MAGIC.data(),
 				static_cast<unsigned long long>(seed)
 			);
+
 			if (!nextLine(line) || line != header)
 			{
 				return cache; // other tool version or options: everything is a miss
 			}
+
 			CacheEntry* lastEntry = nullptr;
 			while (nextLine(line))
 			{
-				if (line.substr(0, CACHE_HLSL_PREFIX.size()) == CACHE_HLSL_PREFIX && lastEntry != nullptr &&
-					!lastEntry->m_Types.empty())
+				if (line.substr(0, CACHE_HLSL_PREFIX.size()) == CACHE_HLSL_PREFIX &&
+					lastEntry != nullptr && !lastEntry->m_Types.empty())
 				{
 					// \t\t<hlsl text>: the generated HLSL of the type above
 					std::string source(line.substr(CACHE_HLSL_PREFIX.size()));
@@ -235,13 +258,15 @@ namespace metagen
 					lastEntry->m_Types.back().m_HlslSource = std::move(source);
 					continue;
 				}
+
 				if (!line.empty() && line[0] == '\t' && lastEntry != nullptr)
 				{
 					// \t<line> <qualified name>: a tagged type of the entry above
 					const std::string typeText(line.substr(1));
 					unsigned declaredLine = 0;
 					int typeConsumed = 0;
-					if (std::sscanf(typeText.c_str(), "%u %n", &declaredLine, &typeConsumed) == 1 && typeConsumed > 0)
+					if (std::sscanf(typeText.c_str(), "%u %n", &declaredLine, &typeConsumed) == 1 &&
+						typeConsumed > 0)
 					{
 						std::string name = typeText.substr(static_cast<size_t>(typeConsumed));
 						lastEntry->m_Types.push_back({
@@ -250,15 +275,26 @@ namespace metagen
 							{},
 						});
 					}
+
 					continue;
 				}
+
 				// <hash hex> <size> <time> <path>
 				unsigned long long hash = 0;
 				unsigned long long size = 0;
 				long long time = 0;
 				int consumed = 0;
 				const std::string copy(line);
-				if (std::sscanf(copy.c_str(), "%llx %llu %lld %n", &hash, &size, &time, &consumed) == 3 && consumed > 0)
+				if (std::sscanf
+					(
+						copy.c_str(),
+						"%llx %llu %lld %n",
+						&hash,
+						&size,
+						&time,
+						&consumed
+					) == 3 &&
+					consumed > 0)
 				{
 					CacheEntry e;
 					e.m_Hash = hash;
@@ -267,6 +303,7 @@ namespace metagen
 					lastEntry = &(cache[copy.substr(static_cast<size_t>(consumed))] = e);
 				}
 			}
+
 			return cache;
 		}
 
@@ -283,8 +320,10 @@ namespace metagen
 				{
 					out.push_back('$');
 				}
+
 				out.push_back(c);
 			}
+
 			return out;
 		}
 		// Serial: names. Every input gets its output files here, and nothing is read or written, so `--list-outputs` can print the same
@@ -295,8 +334,9 @@ namespace metagen
 		std::vector<Job> NameJobs(const RunOptions& options, int& exitCode)
 		{
 			std::error_code ec;
-			const fs::path includeRoot =
-				options.m_IncludeRoot.empty() ? fs::path() : fs::absolute(options.m_IncludeRoot, ec).lexically_normal();
+			const fs::path includeRoot = options.m_IncludeRoot.empty()
+				? fs::path()
+				: fs::absolute(options.m_IncludeRoot, ec).lexically_normal();
 
 			std::vector<Job> jobs;
 			jobs.reserve(options.m_Inputs.size());
@@ -317,11 +357,13 @@ namespace metagen
 						include = relativePath.generic_string();
 					}
 				}
+
 				job.m_IncludePath = include;
 				job.m_Source = include;
 				++stemCount[job.m_Stem];
 				jobs.push_back(std::move(job));
 			}
+
 			std::map<std::string, std::string> nameOwner;
 			for (Job& job : jobs)
 			{
@@ -329,9 +371,15 @@ namespace metagen
 				{
 					const size_t dot = job.m_IncludePath.find_last_of('.');
 					const size_t slash = job.m_IncludePath.find_last_of('/');
-					const bool hasExtension = dot != std::string::npos && (slash == std::string::npos || dot > slash);
-					job.m_Stem = MakeIdentifier(hasExtension ? job.m_IncludePath.substr(0, dot) : job.m_IncludePath);
+					const bool hasExtension =
+						dot != std::string::npos && (slash == std::string::npos || dot > slash);
+
+					job.m_Stem = MakeIdentifier
+					(
+						hasExtension ? job.m_IncludePath.substr(0, dot) : job.m_IncludePath
+					);
 				}
+
 				auto [it, inserted] = nameOwner.emplace(job.m_Stem, job.m_Input);
 				if (!inserted)
 				{
@@ -343,12 +391,16 @@ namespace metagen
 						job.m_Stem.c_str(),
 						it->second.c_str()
 					);
+
 					job.m_Succeeded = false;
 					exitCode = 2;
 					continue;
 				}
-				job.m_Output = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".meta.cpp"));
+
+				job.m_Output =
+					NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".meta.cpp"));
 			}
+
 			return jobs;
 		}
 
@@ -359,7 +411,9 @@ namespace metagen
 			bool isMatching = true;
 			for (const auto& [expectedInput, expectedOutput] : options.m_ExpectedOutputs)
 			{
-				const std::string input = NormalizePath(fs::absolute(expectedInput, ec).lexically_normal());
+				const std::string input =
+					NormalizePath(fs::absolute(expectedInput, ec).lexically_normal());
+
 				const std::string output = NormalizePath(fs::path(expectedOutput));
 				const Job* owner = nullptr;
 				for (const Job& job : jobs)
@@ -369,6 +423,7 @@ namespace metagen
 						owner = &job;
 					}
 				}
+
 				const bool isNamed = owner != nullptr && owner->m_Output == output;
 				if (!isNamed)
 				{
@@ -379,11 +434,14 @@ namespace metagen
 						"Tools/Metagen/Src/Driver.cpp differ)\n",
 						input.c_str(),
 						output.c_str(),
-						owner == nullptr ? "no output for this input" : ("'" + owner->m_Output + "'").c_str()
+						owner == nullptr ? "no output for this input"
+										 : ("'" + owner->m_Output + "'").c_str()
 					);
+
 					isMatching = false;
 				}
 			}
+
 			return isMatching;
 		}
 	} // namespace
@@ -401,9 +459,11 @@ namespace metagen
 			p += 8;
 			size -= 8;
 		}
+
 		uint64_t tail = 0;
 		std::memcpy(&tail, p, size);
 		h = (h ^ Mix(tail ^ size)) * 0x9e3779b97f4a7c15ull;
+
 		return Mix(h);
 	}
 
@@ -412,8 +472,10 @@ namespace metagen
 		if (options.m_OutputDirectory.empty())
 		{
 			std::fprintf(stderr, "metagen: error: --out-dir is required\n");
+
 			return 2;
 		}
+
 		int exitCode = 0;
 		for (const Job& job : NameJobs(options, exitCode))
 		{
@@ -421,8 +483,10 @@ namespace metagen
 			{
 				continue;
 			}
+
 			std::fprintf(to, "%s\t%s\n", job.m_Input.c_str(), job.m_Output.c_str());
 		}
+
 		return exitCode;
 	}
 
@@ -435,29 +499,37 @@ namespace metagen
 		if (options.m_OutputDirectory.empty())
 		{
 			std::fprintf(stderr, "metagen: error: --out-dir is required\n");
+
 			return 2;
 		}
+
 		if (!options.m_IsCheckOnly)
 		{
 			fs::create_directories(options.m_OutputDirectory, ec);
 		}
+
 		const uint64_t seed = OptionsSeed(options);
 		const std::string targetId = MakeIdentifier(options.m_Target);
 		const std::string cachePath =
 			NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".metagen-cache"));
+
 		std::map<std::string, CacheEntry> cache;
 		if (options.m_UseCache)
 		{
 			METAGEN_ZONE("load cache");
 			cache = LoadCache(cachePath, seed);
 		}
+
 		std::vector<Job> jobs = NameJobs(options, exitCode);
 		if (!CheckExpectedOutputs(options, jobs))
 		{
 			return 2;
 		}
-		jobs.erase(
-			std::remove_if(
+
+		jobs.erase
+		(
+			std::remove_if
+			(
 				jobs.begin(),
 				jobs.end(),
 				[](const Job& job)
@@ -470,10 +542,12 @@ namespace metagen
 
 		// Outputs that exist: one listing of the output folder instead of one query per output.
 		std::set<std::string> existingOutputs;
-		for (const fs::directory_entry& entry : fs::directory_iterator(options.m_OutputDirectory, ec))
+		for (const fs::directory_entry& entry :
+			 fs::directory_iterator(options.m_OutputDirectory, ec))
 		{
 			existingOutputs.insert(NormalizePath(entry.path()));
 		}
+
 		ec.clear();
 
 		// Serial: stat-based hits, one attribute query per input (directory_entry caches size and time).
@@ -488,6 +562,7 @@ namespace metagen
 				ec.clear();
 				continue;
 			}
+
 			job.m_Size = static_cast<uint64_t>(entry.file_size(ec));
 			job.m_Time = static_cast<int64_t>(entry.last_write_time(ec).time_since_epoch().count());
 			job.m_OutputExists = existingOutputs.count(job.m_Output) != 0;
@@ -500,8 +575,11 @@ namespace metagen
 				job.m_NewEntry = found->second;
 			}
 		}
-		jobs.erase(
-			std::remove_if(
+
+		jobs.erase
+		(
+			std::remove_if
+			(
 				jobs.begin(),
 				jobs.end(),
 				[](const Job& job)
@@ -511,6 +589,7 @@ namespace metagen
 			),
 			jobs.end()
 		);
+
 		stats.m_FileCount = static_cast<uint32_t>(jobs.size());
 
 		// Parallel: everything that was not a stat hit.
@@ -522,6 +601,7 @@ namespace metagen
 				pendingJobs.push_back(&job);
 			}
 		}
+
 		if (pendingJobs.size() < PARALLEL_MIN_FILES)
 		{
 			for (Job* job : pendingJobs)
@@ -531,8 +611,11 @@ namespace metagen
 		}
 		else
 		{
-			const unsigned workers = toolscommon::ResolveWorkerCount(options.m_JobCount, pendingJobs.size());
-			toolscommon::ParallelFor(
+			const unsigned workers =
+				toolscommon::ResolveWorkerCount(options.m_JobCount, pendingJobs.size());
+
+			toolscommon::ParallelFor
+			(
 				pendingJobs.size(),
 				workers,
 				[&](std::size_t index, unsigned)
@@ -553,9 +636,12 @@ namespace metagen
 				{
 					continue;
 				}
+
 				for (const CachedType& type : job.m_NewEntry.m_Types)
 				{
-					auto [place, isFirst] = definedAt.emplace(type.m_QualifiedName, std::make_pair(&job, type.m_Line));
+					auto [place, isFirst] =
+						definedAt.emplace(type.m_QualifiedName, std::make_pair(&job, type.m_Line));
+
 					if (!isFirst)
 					{
 						std::fprintf
@@ -568,6 +654,7 @@ namespace metagen
 							place->second.first->m_Input.c_str(),
 							place->second.second
 						);
+
 						++stats.m_Errors;
 						exitCode = 2;
 					}
@@ -590,28 +677,44 @@ namespace metagen
 				exitCode = 2;
 				continue;
 			}
+
 			if (job.m_WriteResult == 1)
 			{
 				++stats.m_WrittenCount;
 				if (options.m_IsVerbose || options.m_IsCheckOnly)
 				{
-					std::printf("%s %s\n", options.m_IsCheckOnly ? "stale" : "wrote", job.m_Output.c_str());
+					std::printf
+					(
+						"%s %s\n",
+						options.m_IsCheckOnly ? "stale" : "wrote",
+						job.m_Output.c_str()
+					);
 				}
 			}
+
 			auto found = cache.find(job.m_Input);
 			cacheChanged |= found == cache.end() || found->second.m_Hash != job.m_NewEntry.m_Hash ||
 				found->second.m_Size != job.m_NewEntry.m_Size ||
 				found->second.m_LastWriteTime != job.m_NewEntry.m_LastWriteTime;
 		}
+
 		cacheChanged |= cache.size() != jobs.size();
 		std::sort(stems.begin(), stems.end());
 		const std::string registryPath =
 			NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".registry.meta.cpp"));
+
 		const int registryWrite = [&]
 		{
 			METAGEN_ZONE("registry");
-			return WriteIfChanged(registryPath, EmitRegistry(options.m_Target, stems), options.m_IsCheckOnly);
+
+			return WriteIfChanged
+			(
+				registryPath,
+				EmitRegistry(options.m_Target, stems),
+				options.m_IsCheckOnly
+			);
 		}();
+
 		if (!options.m_HlslHeader.empty() && registryWrite >= 0)
 		{
 			// Every .Hlsl struct of this target (parsed this run or cached), one shader include. Written only when the bytes change.
@@ -626,7 +729,9 @@ namespace metagen
 					}
 				}
 			}
-			std::sort(
+
+			std::sort
+			(
 				structs.begin(),
 				structs.end(),
 				[](const HlslStruct& a, const HlslStruct& b)
@@ -634,11 +739,23 @@ namespace metagen
 					return a.m_QualifiedName < b.m_QualifiedName;
 				}
 			);
-			const int hlslWrite =
-				WriteIfChanged(options.m_HlslHeader, EmitHlslHeader(options.m_Target, structs), options.m_IsCheckOnly);
+
+			const int hlslWrite = WriteIfChanged
+			(
+				options.m_HlslHeader,
+				EmitHlslHeader(options.m_Target, structs),
+				options.m_IsCheckOnly
+			);
+
 			if (hlslWrite < 0)
 			{
-				std::fprintf(stderr, "%s: error: cannot write file\n", options.m_HlslHeader.c_str());
+				std::fprintf
+				(
+					stderr,
+					"%s: error: cannot write file\n",
+					options.m_HlslHeader.c_str()
+				);
+
 				exitCode = 2;
 			}
 			else if (hlslWrite == 1)
@@ -646,6 +763,7 @@ namespace metagen
 				++stats.m_WrittenCount;
 			}
 		}
+
 		if (registryWrite < 0)
 		{
 			std::fprintf(stderr, "%s: error: cannot write file\n", registryPath.c_str());
@@ -656,15 +774,23 @@ namespace metagen
 			++stats.m_WrittenCount;
 			if (options.m_IsVerbose || options.m_IsCheckOnly)
 			{
-				std::printf("%s %s\n", options.m_IsCheckOnly ? "stale" : "wrote", registryPath.c_str());
+				std::printf
+				(
+					"%s %s\n",
+					options.m_IsCheckOnly ? "stale" : "wrote",
+					registryPath.c_str()
+				);
 			}
 		}
 
 		if (options.m_IsCheckOnly)
 		{
-			stats.m_Seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+			stats.m_Seconds =
+				std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
 			return exitCode ? exitCode : (stats.m_WrittenCount ? 1 : 0);
 		}
+
 		if (cacheChanged && options.m_UseCache)
 		{
 			std::string text;
@@ -677,6 +803,7 @@ namespace metagen
 				CACHE_MAGIC.data(),
 				static_cast<unsigned long long>(seed)
 			);
+
 			text += line;
 			for (const Job& job : jobs)
 			{
@@ -684,6 +811,7 @@ namespace metagen
 				{
 					continue; // retried next run
 				}
+
 				std::snprintf
 				(
 					line,
@@ -693,6 +821,7 @@ namespace metagen
 					static_cast<unsigned long long>(job.m_NewEntry.m_Size),
 					static_cast<long long>(job.m_NewEntry.m_LastWriteTime)
 				);
+
 				text += line;
 				text += job.m_Input;
 				text += '\n';
@@ -707,27 +836,36 @@ namespace metagen
 					}
 				}
 			}
+
 			WriteFileContents(cachePath, text);
 		}
+
 		if (!options.m_Depfile.empty())
 		{
 			std::string text =
-				EscapeDepfilePath(
-					options.m_Stamp.empty() ? registryPath : NormalizePath(fs::absolute(options.m_Stamp, ec))
+				EscapeDepfilePath
+				(
+					options.m_Stamp.empty() ? registryPath
+											: NormalizePath(fs::absolute(options.m_Stamp, ec))
 				) +
 				":";
 			for (const Job& job : jobs)
 			{
 				text += " \\\n  " + EscapeDepfilePath(job.m_Input);
 			}
+
 			text += "\n";
 			WriteIfChanged(options.m_Depfile, text, false);
 		}
+
 		if (!options.m_Stamp.empty() && exitCode == 0)
 		{
 			WriteFileContents(options.m_Stamp, ""); // touched on every successful run
 		}
-		stats.m_Seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
+		stats.m_Seconds =
+			std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
 		return exitCode;
 	}
 } // namespace metagen

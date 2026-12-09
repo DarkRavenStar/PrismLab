@@ -20,6 +20,7 @@
 //                                                                         .m_ParameterPlaces = &m->m_ParameterPlaces });
 //       slot.m_TextureId = reinterpret_cast<u64>(t); slot.m_Width = preview.m_Width; slot.m_Height = preview.m_Height;
 //   }
+
 #pragma once
 
 #include <memory>
@@ -38,24 +39,30 @@ struct SDL_Texture;
 
 namespace render
 {
-	constexpr u32 EDITOR_PREVIEW_SIZE = 256; // each side of the picture while the panel's size is unknown
+	// each side of the picture while the panel's size is unknown
+	constexpr u32 EDITOR_PREVIEW_SIZE = 256;
 
 	struct EditorPreviewInput
 	{
 		u64 m_Version = 0; // editor::MaterialResult::m_Version
-		const std::string* m_Hlsl = nullptr; // MaterialResult::m_Hlsl (EmitHlsl text, swatch entry included)
-		const std::vector<f32>* m_Parameters = nullptr; // MaterialResult::m_Parameters, 4 floats per slot
-		const std::vector<material::ParameterPlace>* m_ParameterPlaces = nullptr; // MaterialResult::m_ParameterPlaces
+		// MaterialResult::m_Hlsl (EmitHlsl text, swatch entry included)
+		const std::string* m_Hlsl = nullptr;
+		// MaterialResult::m_Parameters, 4 floats per slot
+		const std::vector<f32>* m_Parameters = nullptr;
+		// MaterialResult::m_ParameterPlaces
+		const std::vector<material::ParameterPlace>* m_ParameterPlaces = nullptr;
 		MeshShape m_Shape = MeshShape::SPHERE;
 		f32 m_Yaw = 0.0f; // radians, e.g. driven by the panel's mouse drag
-		PreviewCamera m_Camera = {}; // tilt, zoom and pan from the shape's resting view (CameraControls.h)
+		// tilt, zoom and pan from the shape's resting view (CameraControls.h)
+		PreviewCamera m_Camera = {};
 		u32 m_TargetWidth = 0; // the panel's size in pixels; 0 = unknown (PanelRenderSize.h)
 		u32 m_TargetHeight = 0;
 	};
 
 	struct EditorPreview
 	{
-		bool m_HasTriedCreate = false; // creation was attempted (a failure is not retried every frame)
+		// creation was attempted (a failure is not retried every frame)
+		bool m_HasTriedCreate = false;
 		bool m_IsReady = false;
 		// Given to CreateEditorPreview, or set by the application before the first UpdateEditorPreview of a preview that
 		// creates its own device.
@@ -91,6 +98,7 @@ namespace render
 	// The first step of creating a preview, before it needs a GPU: marks the one attempt (m_HasTriedCreate) and looks for DXC.
 	// False (logged) without DXC: the preview keeps its placeholder, so create no device for it.
 	bool BeginEditorPreviewCreate(EditorPreview& preview);
+
 	// Creates the preview on the caller's device, with the fixed shaders loaded for it and the caller's shader service. All
 	// three, and the job system of `context`, must outlive the preview. False when the preview cannot be made.
 	bool CreateEditorPreview
@@ -101,8 +109,15 @@ namespace render
 		material::ShaderService& service,
 		const RenderContext& context
 	);
+
 	// Returns the texture to show (nullptr when there is no GPU, no result yet, or nothing compiled yet). Safe to call every frame.
 	// A preview whose creation nobody has begun is created here, on a device and shader service of its own.
-	SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer, const EditorPreviewInput& input);
+	SDL_Texture* UpdateEditorPreview
+	(
+		EditorPreview& preview,
+		SDL_Renderer* renderer,
+		const EditorPreviewInput& input
+	);
+
 	void DestroyEditorPreview(EditorPreview& preview);
 } // namespace render

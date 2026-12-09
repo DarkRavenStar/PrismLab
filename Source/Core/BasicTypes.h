@@ -1,5 +1,6 @@
 // Source/Core/BasicTypes.h
 // Fixed-width integer and float aliases used across the engine and PrismLab.
+
 #pragma once
 
 #include <cstdint>

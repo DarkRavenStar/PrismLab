@@ -3,6 +3,7 @@
 // the file dialog (SDL) and calls these with the chosen path; tests call the text versions directly.
 // Results are reported in the workspace log: one line per warning, so nothing the file lost is silent.
 // USAGE: editor::ImportMaterialXFile(workspace, "wall.mtlx");  editor::ExportMaterialXFile(workspace, "out.mtlx");
+
 #pragma once
 
 #include <string_view>
@@ -22,17 +23,21 @@ namespace editor
 	// Replaces the workspace's document with the material in `text`. False (document unchanged, reason in the log) when the
 	// text cannot be read as MaterialX or the build has no material catalogue. `label` names the source in log lines.
 	bool ImportMaterialXText(Workspace& workspace, std::string_view text, const char* label);
+
 	// The second half of an import: opens the document of `description`. A link the graph refuses (type rule, cycle) is
 	// left out, warned about and not counted in the success line. `warningCount` is the importer's own.
-	bool OpenImportedMaterial(
+	bool OpenImportedMaterial
+	(
 		Workspace& workspace,
 		const material::MaterialDescription& description,
 		const char* label,
 		u32 warningCount
 	);
+
 	// The open material document as MaterialX text. False (reason in the log) when the document is not a material graph.
 	bool ExportMaterialXText(Workspace& workspace, std::string& text);
 
 	bool ImportMaterialXFile(Workspace& workspace, const char* path);
+
 	bool ExportMaterialXFile(Workspace& workspace, const char* path);
 } // namespace editor

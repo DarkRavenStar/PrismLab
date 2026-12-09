@@ -34,24 +34,37 @@ namespace render
 		};
 		static_assert(sizeof(FrameConstants) == 128);
 
-// ForwardBindless.hlsl reads the three tables as raw bytes at the offsets of BindlessTableLayout.hlsli.
+		// ForwardBindless.hlsl reads the three tables as raw bytes at the offsets of BindlessTableLayout.hlsli.
 		static_assert(sizeof(InstanceGpu) == BINDLESS_INSTANCE_BYTES);
 		static_assert(offsetof(InstanceGpu, m_Row0) == BINDLESS_INSTANCE_ROW0_OFFSET);
 		static_assert(offsetof(InstanceGpu, m_Row1) == BINDLESS_INSTANCE_ROW1_OFFSET);
 		static_assert(offsetof(InstanceGpu, m_Row2) == BINDLESS_INSTANCE_ROW2_OFFSET);
 		static_assert(offsetof(InstanceGpu, m_Material) == BINDLESS_INSTANCE_MATERIAL_OFFSET);
 		static_assert(sizeof(MaterialGpu) == BINDLESS_MATERIAL_BYTES);
-		static_assert(offsetof(MaterialGpu, m_BaseColorMetallic) == BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
-		static_assert(offsetof(MaterialGpu, m_RoughnessPadding) == BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+		static_assert(
+			offsetof(MaterialGpu, m_BaseColorMetallic) ==
+			BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET
+		);
+		static_assert(
+			offsetof(MaterialGpu, m_RoughnessPadding) == BINDLESS_MATERIAL_ROUGHNESS_OFFSET
+		);
 		static_assert(sizeof(FrameConstants) == BINDLESS_FRAME_BYTES);
-		static_assert(offsetof(FrameConstants, m_ViewProjection) == BINDLESS_FRAME_VIEW_PROJECTION_OFFSET);
+		static_assert(
+			offsetof(FrameConstants, m_ViewProjection) == BINDLESS_FRAME_VIEW_PROJECTION_OFFSET
+		);
 		static_assert(sizeof(core::Mat4) == 4 * BINDLESS_MATRIX_ROW_BYTES);
-		static_assert(offsetof(FrameConstants, m_CameraPosition) == BINDLESS_FRAME_CAMERA_POSITION_OFFSET);
-		static_assert(offsetof(FrameConstants, m_LightDirection) == BINDLESS_FRAME_LIGHT_DIRECTION_OFFSET);
+		static_assert(
+			offsetof(FrameConstants, m_CameraPosition) == BINDLESS_FRAME_CAMERA_POSITION_OFFSET
+		);
+		static_assert(
+			offsetof(FrameConstants, m_LightDirection) == BINDLESS_FRAME_LIGHT_DIRECTION_OFFSET
+		);
 		static_assert(offsetof(FrameConstants, m_LightColor) == BINDLESS_FRAME_LIGHT_COLOR_OFFSET);
-		static_assert(offsetof(FrameConstants, m_AmbientColor) == BINDLESS_FRAME_AMBIENT_COLOR_OFFSET);
+		static_assert(
+			offsetof(FrameConstants, m_AmbientColor) == BINDLESS_FRAME_AMBIENT_COLOR_OFFSET
+		);
 
-		constexpr u32 MIN_BUFFER_BYTES = 256;  // SDL does not accept empty buffers
+		constexpr u32 MIN_BUFFER_BYTES = 256; // SDL does not accept empty buffers
 		constexpr u32 VERTEX_STRIDE = sizeof(Vertex);
 		constexpr u32 INSTANCE_ROW_STRIDE = sizeof(u32);
 
@@ -71,10 +84,11 @@ namespace render
 			CopyToFloat4(constants.m_LightDirection, view.m_LightDirection);
 			CopyToFloat4(constants.m_LightColor, view.m_LightColor);
 			CopyToFloat4(constants.m_AmbientColor, view.m_AmbientColor);
+
 			return constants;
 		}
 
-// Push constants of ForwardBindless.hlsl (BindlessPushConstants): where this frame's tables are.
+		// Push constants of ForwardBindless.hlsl (BindlessPushConstants): where this frame's tables are.
 		struct BindlessPushConstants
 		{
 			u64 m_Instances = 0;
@@ -83,30 +97,42 @@ namespace render
 			u32 m_InstanceBuffer = 0;
 			u32 m_MaterialBuffer = 0;
 			u32 m_FrameBuffer = 0;
-			u32 m_MaterialCount = 1; // rows of the material table, at least 1: the pixel shader clamps the id to it
+			// rows of the material table, at least 1: the pixel shader clamps the id to it
+			u32 m_MaterialCount = 1;
 		};
 		static_assert(sizeof(BindlessPushConstants) == 40);
 
 		// Creates the bindless forward pipeline when the device has the tier and the blobs exist; the compat pipeline stays the
 		// fallback. Not an error when it is unavailable.
-		void CreateBindlessPipeline(Renderer& renderer, const ShaderBlobs& blobs, const GraphicsPipelineDesc& compat)
+		void CreateBindlessPipeline(
+			Renderer& renderer,
+			const ShaderBlobs& blobs,
+			const GraphicsPipelineDesc& compat
+		)
 		{
 			Device& device = *renderer.m_Device;
 			if (!HasTier(device.m_Capabilities, DEVICE_TIER_BINDLESS))
 			{
 				return;
 			}
+
 			const bool usesAddresses = HasTier(device.m_Capabilities, DEVICE_TIER_BUFFER_ADDRESS);
-			const std::vector<u8>& vertex =
-				usesAddresses ? blobs.m_BindlessAddressVertexSpirv : blobs.m_BindlessHeapVertexSpirv;
-			const std::vector<u8>& fragment =
-				usesAddresses ? blobs.m_BindlessAddressFragmentSpirv : blobs.m_BindlessHeapFragmentSpirv;
+			const std::vector<u8>& vertex = usesAddresses ? blobs.m_BindlessAddressVertexSpirv
+														  : blobs.m_BindlessHeapVertexSpirv;
+			const std::vector<u8>& fragment = usesAddresses ? blobs.m_BindlessAddressFragmentSpirv
+															: blobs.m_BindlessHeapFragmentSpirv;
 			if (vertex.empty() || fragment.empty())
 			{
-				CORE_LOG_WARNING("render: bindless forward shaders not found; the compat pipeline is used");
+				CORE_LOG_WARNING
+				(
+					"render: bindless forward shaders not found; the compat pipeline is used"
+				);
+
 				return;
 			}
-			renderer.m_BindlessVertexShader = CreateShader(
+
+			renderer.m_BindlessVertexShader = CreateShader
+			(
 				device,
 				{ .m_DebugName = "ForwardBindless.VS",
 				  .m_Stage = ShaderStage::VERTEX,
@@ -114,7 +140,9 @@ namespace render
 				  .m_Spirv = vertex.data(),
 				  .m_SpirvSize = static_cast<u32>(vertex.size()) }
 			);
-			renderer.m_BindlessFragmentShader = CreateShader(
+
+			renderer.m_BindlessFragmentShader = CreateShader
+			(
 				device,
 				{ .m_DebugName = "ForwardBindless.PS",
 				  .m_Stage = ShaderStage::FRAGMENT,
@@ -122,13 +150,15 @@ namespace render
 				  .m_Spirv = fragment.data(),
 				  .m_SpirvSize = static_cast<u32>(fragment.size()) }
 			);
+
 			GraphicsPipelineDesc pipeline = compat;
 			pipeline.m_DebugName = usesAddresses ? "ForwardBindlessAddress" : "ForwardBindlessHeap";
 			pipeline.m_VertexShader = renderer.m_BindlessVertexShader;
 			pipeline.m_FragmentShader = renderer.m_BindlessFragmentShader;
 			pipeline.m_IsBindless = true;
 			renderer.m_BindlessPipeline = CreateGraphicsPipeline(device, pipeline);
-			renderer.m_FrameData = CreateBuffer(
+			renderer.m_FrameData = CreateBuffer
+			(
 				device,
 				{
 					.m_DebugName = "FrameConstants",
@@ -136,6 +166,7 @@ namespace render
 					.m_Usage = BUFFER_USAGE_STORAGE_READ,
 				}
 			);
+
 			renderer.m_UsesBufferAddresses = usesAddresses;
 		}
 
@@ -144,6 +175,7 @@ namespace render
 		bool AbandonFrame(Device& device)
 		{
 			EndFrame(device, {}, nullptr);
+
 			return false;
 		}
 
@@ -154,7 +186,8 @@ namespace render
 			const MeshTable* m_Meshes = nullptr;
 			const MeshRecord* m_Mesh = nullptr;
 
-			void SetPipeline(u32) {} // one pipeline; the pipeline switch is a no-op until materials bring permutations
+			void SetPipeline(u32) {
+			} // one pipeline; the pipeline switch is a no-op until materials bring permutations
 			void SetMesh(u32 meshIndex)
 			{
 				m_Mesh = &m_Meshes->m_Pool.m_Items[meshIndex];
@@ -175,7 +208,8 @@ namespace render
 
 		TextureHandle CreatePreviewColorTarget(Device& device, u32 width, u32 height)
 		{
-			return CreateTexture(
+			return CreateTexture
+			(
 				device,
 				{
 					.m_DebugName = "PreviewColor",
@@ -214,6 +248,7 @@ namespace render
 							blobs.m_FragmentSpirv,
 							blobs.m_FragmentDxil
 			);
+
 		// Optional: the packed instance record experiment (Renderer::m_UsesPackedInstances).
 		ReadShaderBlobForBackend
 		(
@@ -224,25 +259,55 @@ namespace render
 			blobs.m_PackedVertexSpirv,
 			blobs.m_PackedVertexDxil
 		);
+
 		// Optional: only the native Vulkan backend with the bindless tier uses them.
 		if (usesSpirv)
 		{
-			ReadShaderBlob(directory, "ForwardBindless.VSBindlessHeap.spv", blobs.m_BindlessHeapVertexSpirv);
-			ReadShaderBlob(directory, "ForwardBindless.PSBindlessHeap.spv", blobs.m_BindlessHeapFragmentSpirv);
-			ReadShaderBlob(directory, "ForwardBindless.VSBindlessAddress.spv", blobs.m_BindlessAddressVertexSpirv);
-			ReadShaderBlob(directory, "ForwardBindless.PSBindlessAddress.spv", blobs.m_BindlessAddressFragmentSpirv);
+			ReadShaderBlob
+			(
+				directory,
+				"ForwardBindless.VSBindlessHeap.spv",
+				blobs.m_BindlessHeapVertexSpirv
+			);
+
+			ReadShaderBlob
+			(
+				directory,
+				"ForwardBindless.PSBindlessHeap.spv",
+				blobs.m_BindlessHeapFragmentSpirv
+			);
+
+			ReadShaderBlob
+			(
+				directory,
+				"ForwardBindless.VSBindlessAddress.spv",
+				blobs.m_BindlessAddressVertexSpirv
+			);
+
+			ReadShaderBlob
+			(
+				directory,
+				"ForwardBindless.PSBindlessAddress.spv",
+				blobs.m_BindlessAddressFragmentSpirv
+			);
 		}
+
 		if (!ok)
 		{
-			CORE_LOG_WARNING(
+			CORE_LOG_WARNING
+			(
 				"render: shader blobs not found in %s (run Tools/compile_shaders.py; needs DXC from the Vulkan SDK)",
 				directory
 			);
 		}
+
 		return ok;
 	}
 
-	GraphicsPipelineDesc MakeForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader)
+	GraphicsPipelineDesc MakeForwardPipelineDesc(
+		ShaderHandle vertexShader,
+		ShaderHandle fragmentShader
+	)
 	{
 		GraphicsPipelineDesc pipeline;
 		pipeline.m_DebugName = "forward";
@@ -256,16 +321,19 @@ namespace render
 									 .m_Slot = 0,
 									 .m_Format = VertexFormat::FLOAT3,
 									 .m_Offset = offsetof(Vertex, m_Position) };
+
 		pipeline.m_Attributes[1] =
 		{ .m_Location = 1,
 									 .m_Slot = 0,
 									 .m_Format = VertexFormat::FLOAT3,
 									 .m_Offset = offsetof(Vertex, m_Normal) };
+
 		pipeline.m_Attributes[2] =
 		{ .m_Location = 2,
 									 .m_Slot = 0,
 									 .m_Format = VertexFormat::FLOAT2,
 									 .m_Offset = offsetof(Vertex, m_Uv) };
+
 		pipeline.m_Attributes[3] =
 		{
 			.m_Location = 3,
@@ -273,7 +341,9 @@ namespace render
 			.m_Format = VertexFormat::UINT1,
 			.m_Offset = 0,
 		};
+
 		pipeline.m_AttributeCount = 4;
+
 		return pipeline;
 	}
 
@@ -292,7 +362,8 @@ namespace render
 		renderer.m_Width = width;
 		renderer.m_Height = height;
 		renderer.m_ColorTarget = CreatePreviewColorTarget(device, width, height);
-		renderer.m_VertexShader = CreateShader(
+		renderer.m_VertexShader = CreateShader
+		(
 			device,
 			{ .m_DebugName = "forward.VSMain",
 			  .m_Stage = ShaderStage::VERTEX,
@@ -304,7 +375,9 @@ namespace render
 			  .m_StorageBufferCount = 1,
 			  .m_UniformBufferCount = 1 }
 		);
-		renderer.m_FragmentShader = CreateShader(
+
+		renderer.m_FragmentShader = CreateShader
+		(
 			device,
 			{ .m_DebugName = "forward.PSMain",
 			  .m_Stage = ShaderStage::FRAGMENT,
@@ -316,13 +389,16 @@ namespace render
 			  .m_StorageBufferCount = 1,
 			  .m_UniformBufferCount = 1 }
 		);
+
 		const GraphicsPipelineDesc pipeline =
 			MakeForwardPipelineDesc(renderer.m_VertexShader, renderer.m_FragmentShader);
+
 		renderer.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
 		CreateBindlessPipeline(renderer, blobs, pipeline);
 		if (!blobs.m_PackedVertexSpirv.empty() || !blobs.m_PackedVertexDxil.empty())
 		{
-			renderer.m_PackedVertexShader = CreateShader(
+			renderer.m_PackedVertexShader = CreateShader
+			(
 				device,
 				{ .m_DebugName = "forward.VSMainPacked",
 				  .m_Stage = ShaderStage::VERTEX,
@@ -334,22 +410,29 @@ namespace render
 				  .m_StorageBufferCount = 1,
 				  .m_UniformBufferCount = 1 }
 			);
+
 			GraphicsPipelineDesc packed = pipeline;
 			packed.m_DebugName = "forwardPacked";
 			packed.m_VertexShader = renderer.m_PackedVertexShader;
 			renderer.m_PackedPipeline = CreateGraphicsPipeline(device, packed);
 		}
-		const bool ok = !core::IsNullHandle(renderer.m_ColorTarget) && !core::IsNullHandle(renderer.m_Pipeline);
+
+		const bool ok =
+			!core::IsNullHandle(renderer.m_ColorTarget) && !core::IsNullHandle(renderer.m_Pipeline);
+
 		if (!ok)
 		{
 			DestroyRenderer(renderer);
 		}
+
 		return ok;
 	}
 
 	bool EnableGpuCulling(Renderer& renderer, const char* shaderDir)
 	{
-		renderer.m_IsGpuCullingReady = CreateGpuCuller(renderer.m_GpuCuller, *renderer.m_Device, shaderDir);
+		renderer.m_IsGpuCullingReady =
+			CreateGpuCuller(renderer.m_GpuCuller, *renderer.m_Device, shaderDir);
+
 		return renderer.m_IsGpuCullingReady;
 	}
 
@@ -377,6 +460,7 @@ namespace render
 			DestroyGpuPool(renderer.m_FrameGraphGpuPool, device);
 			DestroyGpuCuller(renderer.m_GpuCuller);
 		}
+
 		renderer = Renderer{};
 	}
 
@@ -386,10 +470,12 @@ namespace render
 		{
 			return true;
 		}
+
 		if (renderer.m_Device == nullptr || width == 0 || height == 0)
 		{
 			return false;
 		}
+
 		// The colour target is the only kept resource of the picture's size: depth and the Hi-Z levels are transients of the
 		// frame graph, declared from m_Width and m_Height every frame, and the culler's buffers follow the instance count.
 		const TextureHandle resized = CreatePreviewColorTarget(*renderer.m_Device, width, height);
@@ -397,10 +483,12 @@ namespace render
 		{
 			return false;
 		}
+
 		DestroyTexture(*renderer.m_Device, renderer.m_ColorTarget);
 		renderer.m_ColorTarget = resized;
 		renderer.m_Width = width;
 		renderer.m_Height = height;
+
 		return true;
 	}
 
@@ -409,6 +497,7 @@ namespace render
 		if (device.m_Backend == DeviceBackend::VULKAN)
 		{
 			vulkan::CopyFrameDataStats(*device.m_Vulkan, stats);
+
 			return;
 		}
 
@@ -419,6 +508,7 @@ namespace render
 			stats.m_FrameDataCapacityBytes[slot] = 0;
 			stats.m_FrameDataRollovers[slot] = 0;
 		}
+
 		stats.m_FrameDataLifetimePeakBytes = 0;
 		stats.m_FrameDataLifetimePeakCapacityBytes = 0;
 		stats.m_FrameDataLifetimePeakRollovers = 0;
@@ -448,9 +538,14 @@ namespace render
 		PROFILE_ZONE("render::RenderScene");
 		if (renderer.m_Context.m_Jobs == nullptr)
 		{
-			CORE_LOG_ERROR("RenderScene: the renderer has no job system (pass a RenderContext to CreateRenderer)");
+			CORE_LOG_ERROR
+			(
+				"RenderScene: the renderer has no job system (pass a RenderContext to CreateRenderer)"
+			);
+
 			return false;
 		}
+
 		Device& device = *renderer.m_Device;
 		const f64 frameStart = GetTimeInSeconds();
 		if (!BeginFrame(device))
@@ -464,17 +559,22 @@ namespace render
 		// The culling path of this frame: GPU when asked for (and available), or when AUTO and the scene is big enough.
 		// AUTO's threshold is the measured crossover (BENCHMARKS.md); the CPU (DOD) path wins below it and is the only path on mobile.
 		// More rows than one dispatch covers (MAX_CULL_ROWS) take the CPU path whatever was asked for.
-		const bool usesGpuCulling = renderer.m_IsGpuCullingReady && InstanceRowCount(instances) <= MAX_CULL_ROWS &&
+		const bool usesGpuCulling = renderer.m_IsGpuCullingReady &&
+			InstanceRowCount(instances) <= MAX_CULL_ROWS &&
 			(renderer.m_CullMode == CullMode::GPU ||
-			 (renderer.m_CullMode == CullMode::AUTO && InstanceRowCount(instances) >= GPU_CULL_MIN_INSTANCES));
+			 (renderer.m_CullMode == CullMode::AUTO &&
+			  InstanceRowCount(instances) >= GPU_CULL_MIN_INSTANCES));
+
 		const bool usesOcclusion = usesGpuCulling && renderer.m_Occlusion.m_IsEnabled;
 		// A compiled material brings its own lighting; otherwise an attached environment replaces the directional light.
-		const bool usesEnvironment =
-			HasRendererEnvironment(renderer) && core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
+		const bool usesEnvironment = HasRendererEnvironment(renderer) &&
+			core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
+
 		// The packed instance record only where the fixed-shader pipeline draws: the bindless pipeline, the environment's
 		// pipeline and a compiled material read the 64-byte InstanceGpu.
 		const bool usesPackedInstances = renderer.m_UsesPackedInstances && !usesEnvironment &&
-			!core::IsNullHandle(renderer.m_PackedPipeline) && core::IsNullHandle(renderer.m_BindlessPipeline) &&
+			!core::IsNullHandle(renderer.m_PackedPipeline) &&
+			core::IsNullHandle(renderer.m_BindlessPipeline) &&
 			core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
 
 		// --- sync the GPU mirror of the tables: only what changed
@@ -515,23 +615,29 @@ namespace render
 					BUFFER_USAGE_VERTEX,
 					"Vertices"
 				);
-				const core::BufferGrowth indexGrowth = vertexGrowth == core::BufferGrowth::FAILED ? core::BufferGrowth::FAILED
-																					  : GrowBuffer
-																						(
-																							device,
-																							renderer.m_Indices,
-																							renderer.m_IndexBytes,
-																							indexCount * sizeof(u32),
-																							BUFFER_USAGE_INDEX,
-																							"Indices"
-																						);
-				if (vertexGrowth == core::BufferGrowth::FAILED || indexGrowth == core::BufferGrowth::FAILED)
+
+				const core::BufferGrowth indexGrowth = vertexGrowth == core::BufferGrowth::FAILED
+					? core::BufferGrowth::FAILED
+					: GrowBuffer
+					  (
+						  device,
+						  renderer.m_Indices,
+						  renderer.m_IndexBytes,
+						  indexCount * sizeof(u32),
+						  BUFFER_USAGE_INDEX,
+						  "Indices"
+					  );
+
+				if (vertexGrowth == core::BufferGrowth::FAILED ||
+					indexGrowth == core::BufferGrowth::FAILED)
 				{
 					// One buffer may be new and empty already (vertices RECREATED, indices FAILED). Next frame it reads as KEPT,
 					// and following the change log would upload only the tail into it: forget the version so it uploads whole.
 					renderer.m_GeometryVersion = NO_GEOMETRY_VERSION;
+
 					return AbandonFrame(device);
 				}
+
 				bool isGeometryUploaded = true;
 				// Only the rows written since the version this renderer holds: streaming N meshes in uploads each once, not the whole
 				// table N times, and a mesh that reuses a hole uploads just that hole. A recreated buffer holds nothing, and a
@@ -549,6 +655,7 @@ namespace render
 						static_cast<u32>(vertexCount * sizeof(Vertex))
 					);
 				}
+
 				if (indexGrowth == core::BufferGrowth::RECREATED || !canFollowLog)
 				{
 					isGeometryUploaded &= UploadToBuffer
@@ -560,6 +667,7 @@ namespace render
 						static_cast<u32>(indexCount * sizeof(u32))
 					);
 				}
+
 				if (canFollowLog)
 				{
 					for (const GeometryChange& change : meshes.m_GeometryChanges)
@@ -568,7 +676,9 @@ namespace render
 						{
 							continue;
 						}
-						if (vertexGrowth != core::BufferGrowth::RECREATED && change.m_Vertices.m_Count > 0)
+
+						if (vertexGrowth != core::BufferGrowth::RECREATED &&
+							change.m_Vertices.m_Count > 0)
 						{
 							isGeometryUploaded &= UploadToBuffer
 							(
@@ -579,7 +689,9 @@ namespace render
 								change.m_Vertices.m_Count * static_cast<u32>(sizeof(Vertex))
 							);
 						}
-						if (indexGrowth != core::BufferGrowth::RECREATED && change.m_Indices.m_Count > 0)
+
+						if (indexGrowth != core::BufferGrowth::RECREATED &&
+							change.m_Indices.m_Count > 0)
 						{
 							isGeometryUploaded &= UploadToBuffer
 							(
@@ -592,19 +704,25 @@ namespace render
 						}
 					}
 				}
+
 				if (!isGeometryUploaded)
 				{
 					// A ring recycle failed part way: the buffers are partly stale. The version stays behind, and from scratch
 					// (the log cannot say which copies landed when a buffer was just recreated), so the next frame uploads whole.
 					renderer.m_GeometryVersion = NO_GEOMETRY_VERSION;
+
 					return AbandonFrame(device);
 				}
+
 				renderer.m_GeometryVersion = meshes.m_GeometryVersion;
 			}
+
 			if (renderer.m_MaterialVersion != materials.m_Version)
 			{
 				PackMaterialsGpu(materials, renderer.m_MaterialStaging);
-				const u64 bytes = static_cast<u64>(renderer.m_MaterialStaging.size()) * sizeof(MaterialGpu);
+				const u64 bytes =
+					static_cast<u64>(renderer.m_MaterialStaging.size()) * sizeof(MaterialGpu);
+
 				const core::BufferGrowth growth = GrowBuffer
 				(
 					device,
@@ -614,10 +732,12 @@ namespace render
 					BUFFER_USAGE_STORAGE_READ,
 					"Materials"
 				);
+
 				if (growth == core::BufferGrowth::FAILED)
 				{
 					return AbandonFrame(device);
 				}
+
 				if (!UploadToBuffer
 					(
 						device,
@@ -627,13 +747,19 @@ namespace render
 						static_cast<u32>(bytes)
 					))
 				{
-					return AbandonFrame(device); // the version stays: the whole table uploads again next frame
+					// the version stays: the whole table uploads again next frame
+					return AbandonFrame(device);
 				}
+
 				renderer.m_MaterialVersion = materials.m_Version;
 			}
+
 			const u32 rowCount = InstanceRowCount(instances);
-			const u32 recordBytes =
-				static_cast<u32>(usesPackedInstances ? sizeof(InstancePackedGpu) : sizeof(InstanceGpu));
+			const u32 recordBytes = static_cast<u32>
+			(
+				usesPackedInstances ? sizeof(InstancePackedGpu) : sizeof(InstanceGpu)
+			);
+
 			const u64 needBytes = static_cast<u64>(rowCount) * recordBytes;
 			const core::BufferGrowth instanceGrowth = GrowBuffer
 			(
@@ -644,56 +770,81 @@ namespace render
 				BUFFER_USAGE_STORAGE_READ,
 				"Instances"
 			);
+
 			if (instanceGrowth == core::BufferGrowth::FAILED)
 			{
 				return AbandonFrame(device);
 			}
+
 			// A renderer that never read this table (or read another one) has no version to compare: it uploads every row. So does
 			// a switch between the 64-byte and the packed record: every row the buffer holds has the other layout.
-			const bool recreated = instanceGrowth == core::BufferGrowth::RECREATED || renderer.m_AreInstancesStale ||
+			const bool recreated = instanceGrowth == core::BufferGrowth::RECREATED ||
+				renderer.m_AreInstancesStale ||
 				IsNewDirtyRowsReader(instances.m_DirtyRows, renderer.m_InstanceReader) ||
 				renderer.m_AreInstancesPacked != usesPackedInstances;
 			renderer.m_AreInstancesStale = false;
 			renderer.m_AreInstancesPacked = usesPackedInstances;
 			if (recreated)
 			{
-				renderer.m_RowRanges.assign(1, { 0, rowCount }); // a new buffer holds nothing: upload every row
+				// a new buffer holds nothing: upload every row
+				renderer.m_RowRanges.assign(1, { 0, rowCount });
 			}
 			else
 			{
-				CollectDirtyRanges(instances.m_DirtyRows, renderer.m_InstanceReader, rowCount, renderer.m_RowRanges);
+				CollectDirtyRanges
+				(
+					instances.m_DirtyRows,
+					renderer.m_InstanceReader,
+					rowCount,
+					renderer.m_RowRanges
+				);
 			}
+
 			for (const RowRange& range : renderer.m_RowRanges)
 			{
 				// Pack straight into the upload ring, in pieces that fit it.
 				const u32 pieceRows = UPLOAD_RING_BYTES / recordBytes / 2;
 				for (u32 done = 0; done < range.m_Count; done += pieceRows)
 				{
-					const RowRange piece = { range.m_First + done, std::min(pieceRows, range.m_Count - done) };
-					void* target = BeginUploadToBuffer(
+					const RowRange piece =
+					{ range.m_First + done,
+											 std::min(pieceRows, range.m_Count - done) };
+
+					void* target = BeginUploadToBuffer
+					(
 						device,
 						renderer.m_Instances,
 						piece.m_First * recordBytes,
 						piece.m_Count * recordBytes
 					);
+
 					if (target == nullptr)
 					{
 						// The ring could not be recycled (device lost, submit failed): nothing to write into. The dirty rows stay
 						// dirty, and the buffer may hold only part of the rows, so the next frame uploads every row.
 						renderer.m_AreInstancesStale = true;
+
 						return AbandonFrame(device);
 					}
+
 					if (usesPackedInstances)
 					{
-						PackInstancesPackedGpu(instances, piece, static_cast<InstancePackedGpu*>(target));
+						PackInstancesPackedGpu
+						(
+							instances,
+							piece,
+							static_cast<InstancePackedGpu*>(target)
+						);
 					}
 					else
 					{
 						PackInstancesGpu(instances, piece, static_cast<InstanceGpu*>(target));
 					}
 				}
+
 				dirtyRows += range.m_Count;
 			}
+
 			if (usesGpuCulling)
 			{
 				const bool areCullTablesUploaded = UploadCullTables
@@ -705,12 +856,16 @@ namespace render
 					renderer.m_RowRanges,
 					usesOcclusion
 				);
+
 				if (!areCullTablesUploaded)
 				{
-					renderer.m_IsGpuCullerStale = true; // upload every row once a buffer can be grown again
+					// upload every row once a buffer can be grown again
+					renderer.m_IsGpuCullerStale = true;
+
 					return AbandonFrame(device);
 				}
 			}
+
 			// a CPU frame leaves the culler behind
 			renderer.m_IsGpuCullerStale = !usesGpuCulling ? renderer.m_IsGpuCullingReady : false;
 			// This renderer's copy is current; other renderers mirroring the same table still see these changes.
@@ -731,26 +886,39 @@ namespace render
 				BUFFER_USAGE_VERTEX,
 				"InstanceRows"
 			);
+
 			if (growth == core::BufferGrowth::FAILED)
 			{
 				return AbandonFrame(device);
 			}
 		}
+
 		const FrameConstants frameConstants = MakeFrameConstants(view);
-		const bool usesBindless = !usesEnvironment && !core::IsNullHandle(renderer.m_BindlessPipeline) &&
+		const bool usesBindless = !usesEnvironment &&
+			!core::IsNullHandle(renderer.m_BindlessPipeline) &&
 			core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
+
 		if (usesBindless)
 		{
-			if (!UploadToBuffer(device, renderer.m_FrameData, 0, &frameConstants, sizeof frameConstants))
+			if (!UploadToBuffer
+				(
+					device,
+					renderer.m_FrameData,
+					0,
+					&frameConstants,
+					sizeof frameConstants
+				))
 			{
 				return AbandonFrame(device);
 			}
 		}
+
 		if (usesGpuCulling)
 		{
 			// the culling passes add their recording time
 			stats.m_CullMs = stats.m_CpuMs = stats.m_SortMs = stats.m_StreamMs = 0.0f;
 		}
+
 		stats.m_DirtyRowsUploaded = dirtyRows;
 		// the Uploads pass adds the row list
 		stats.m_UploadMs = static_cast<f32>((GetTimeInSeconds() - syncStart) * 1000.0);
@@ -769,26 +937,36 @@ namespace render
 		//     never leaves tile memory; with occlusion it is stored once, because the pyramid reads it.
 		FrameGraph& graph = renderer.m_FrameGraph;
 		ResetFrameGraph(graph);
-		const auto importBuffer = [&](const char* name, BufferHandle handle, bool hasContent) -> FrameGraphBuffer
+		const auto importBuffer = [&](const char* name, BufferHandle handle, bool hasContent
+								  ) -> FrameGraphBuffer
 		{
 			const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, handle);
 			if (resource == nullptr)
 			{
 				return {};
 			}
-			return ImportBuffer(
+
+			return ImportBuffer
+			(
 				graph,
 				{ .m_DebugName = name, .m_Size = resource->m_Size },
 				hasContent,
 				PackBufferHandle(handle)
 			);
 		};
-		const FrameGraphBuffer instancesBuffer = importBuffer("Instances", renderer.m_Instances, true);
-		const FrameGraphBuffer materialsBuffer = importBuffer("Materials", renderer.m_Materials, true);
+
+		const FrameGraphBuffer instancesBuffer =
+			importBuffer("Instances", renderer.m_Instances, true);
+
+		const FrameGraphBuffer materialsBuffer =
+			importBuffer("Materials", renderer.m_Materials, true);
+
 		const FrameGraphBuffer verticesBuffer = importBuffer("Vertices", renderer.m_Vertices, true);
 		const FrameGraphBuffer indicesBuffer = importBuffer("Indices", renderer.m_Indices, true);
-		const FrameGraphBuffer frameDataBuffer =
-			usesBindless ? importBuffer("FrameConstants", renderer.m_FrameData, true) : FrameGraphBuffer{};
+		const FrameGraphBuffer frameDataBuffer = usesBindless
+			? importBuffer("FrameConstants", renderer.m_FrameData, true)
+			: FrameGraphBuffer{};
+
 		FrameGraphBuffer instanceRowsBuffer;
 		FrameGraphBuffer cullRecordsBuffer;
 		FrameGraphBuffer meshRecordsBuffer;
@@ -807,23 +985,31 @@ namespace render
 			cullRecordsBuffer = importBuffer("CullRecords", culler.m_CullRecords, true);
 			meshRecordsBuffer = importBuffer("CullMeshes", culler.m_MeshRecords, true);
 			historyBuffer = importBuffer("CullHistory", culler.m_History, true);
-			bucketPositionsBuffer = importBuffer("CullBucketPositions", culler.m_BucketPositions, false);
+			bucketPositionsBuffer =
+				importBuffer("CullBucketPositions", culler.m_BucketPositions, false);
+
 			for (u32 set = 0; set < (usesOcclusion ? CULL_OUTPUT_SET_COUNT : 1u); ++set)
 			{
 				const char* const suffix = set == 0 ? "" : "Phase2";
 				char name[48];
 				std::snprintf(name, sizeof name, "CullState%s", suffix);
-				outputBuffers[set].m_State = importBuffer(name, culler.m_Outputs[set].m_State, false);
+				outputBuffers[set].m_State =
+					importBuffer(name, culler.m_Outputs[set].m_State, false);
+
 				std::snprintf(name, sizeof name, "CullVisible%s", suffix);
-				outputBuffers[set].m_VisibleRows = importBuffer(name, culler.m_Outputs[set].m_VisibleRows, false);
+				outputBuffers[set].m_VisibleRows =
+					importBuffer(name, culler.m_Outputs[set].m_VisibleRows, false);
+
 				std::snprintf(name, sizeof name, "CullArgs%s", suffix);
-				outputBuffers[set].m_DrawArguments = importBuffer(name, culler.m_Outputs[set].m_DrawArguments, false);
+				outputBuffers[set].m_DrawArguments =
+					importBuffer(name, culler.m_Outputs[set].m_DrawArguments, false);
 			}
 		}
 		else
 		{
 			instanceRowsBuffer = importBuffer("InstanceRows", renderer.m_InstanceRows, true);
 		}
+
 		const auto readIf = [](FrameGraphPassBuilder& builder, FrameGraphBuffer buffer)
 		{
 			if (IsValid(buffer))
@@ -831,6 +1017,7 @@ namespace render
 				ReadBuffer(builder, buffer);
 			}
 		};
+
 		const auto writeIf = [](FrameGraphPassBuilder& builder, FrameGraphBuffer buffer)
 		{
 			if (IsValid(buffer))
@@ -839,7 +1026,8 @@ namespace render
 			}
 		};
 
-		AddPass(
+		AddPass
+		(
 			graph,
 			"Uploads",
 			[&](FrameGraphPassBuilder& builder)
@@ -862,8 +1050,10 @@ namespace render
 			{
 				// Device thread, after the prepare jobs: the row list the Forward prepare built goes into the upload ring here.
 				const f64 rowUploadStart = GetTimeInSeconds();
-				const u32 rowBytes =
-					usesGpuCulling ? 0u : static_cast<u32>(renderer.m_DrawStream.m_InstanceRows.size() * sizeof(u32));
+				const u32 rowBytes = usesGpuCulling
+					? 0u
+					: static_cast<u32>(renderer.m_DrawStream.m_InstanceRows.size() * sizeof(u32));
+
 				if (rowBytes != 0)
 				{
 					// Inside the graph, too late to abandon the frame: the row list is rebuilt every frame, so a failed upload costs
@@ -877,16 +1067,24 @@ namespace render
 							rowBytes
 						))
 					{
-						CORE_LOG_ERROR(
+						CORE_LOG_ERROR
+						(
 							"RenderScene: the instance row list could not be uploaded, this frame draws stale rows"
 						);
 					}
 				}
-				stats.m_UploadMs += static_cast<f32>((GetTimeInSeconds() - rowUploadStart) * 1000.0);
-				stats.m_BytesUploaded = static_cast<u32>(std::min<u64>(device.m_BytesUploadedThisFrame, 0xffffffffu));
-				FlushUploads(device); // the tables must be on the GPU before the passes below read them
+
+				stats.m_UploadMs +=
+					static_cast<f32>((GetTimeInSeconds() - rowUploadStart) * 1000.0);
+
+				stats.m_BytesUploaded =
+					static_cast<u32>(std::min<u64>(device.m_BytesUploadedThisFrame, 0xffffffffu));
+
+				// the tables must be on the GPU before the passes below read them
+				FlushUploads(device);
 			}
 		);
+
 		// The particle system owns these buffers. The graph knows them so that it orders the simulation's writes before the
 		// forward pass's draw reads them. The quad indices are not listed: their upload brings its own barriers.
 		FrameGraphBuffer particlesBuffer;
@@ -899,19 +1097,26 @@ namespace render
 			particlesBuffer = importBuffer("Particles", particles.m_Particles, true);
 			particleIndicesBuffer = importBuffer("ParticlesAlive", particles.m_LiveIndices, true);
 			particleCounterBuffer = importBuffer("ParticlesCounter", particles.m_Counter, true);
-			particleArgumentsBuffer = importBuffer("ParticlesArgs", particles.m_DrawArguments, true);
-			AddPass(
+			particleArgumentsBuffer =
+				importBuffer("ParticlesArgs", particles.m_DrawArguments, true);
+
+			AddPass
+			(
 				graph,
 				"Particles",
 				[&](FrameGraphPassBuilder& builder)
 				{
 					SetPassType(builder, FrameGraphPassType::COMPUTE);
-					for (const FrameGraphBuffer output :
-						 { particlesBuffer, particleIndicesBuffer, particleCounterBuffer, particleArgumentsBuffer })
+					for (const FrameGraphBuffer output : { particlesBuffer,
+														   particleIndicesBuffer,
+														   particleCounterBuffer,
+														   particleArgumentsBuffer })
 					{
 						writeIf(builder, output);
 					}
-					MarkSideEffect(builder); // the counter is read back even when no pass draws the particles
+
+					// the counter is read back even when no pass draws the particles
+					MarkSideEffect(builder);
 				},
 				[&](const FrameGraphPassContext&)
 				{
@@ -921,7 +1126,8 @@ namespace render
 			);
 		}
 
-		const FrameGraphTexture target = ImportTexture(
+		const FrameGraphTexture target = ImportTexture
+		(
 			graph,
 			{ .m_DebugName = "Preview",
 			  .m_Width = renderer.m_Width,
@@ -930,11 +1136,13 @@ namespace render
 			false,
 			PackTextureHandle(renderer.m_ColorTarget)
 		);
+
 		MarkOutput(graph, target);
 		FrameGraphTexture depth;
 
 		// The forward body: binds the tables and draws, from the CPU stream or from one phase's indirect draws.
-		const auto recordForward = [&](const GpuCullOutputs* gpuOutputs, bool isFirst, bool drawsParticles)
+		const auto recordForward =
+			[&](const GpuCullOutputs* gpuOutputs, bool isFirst, bool drawsParticles)
 		{
 			PROFILE_ZONE("render::ForwardPass");
 			// Behind everything, so only in the pass that clears the target; a later phase draws over it.
@@ -942,7 +1150,10 @@ namespace render
 			{
 				RecordEnvironmentSky(renderer, view);
 			}
-			const bool hasMaterialBinding = !core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
+
+			const bool hasMaterialBinding =
+				!core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
+
 			const FrameConstants& constants = frameConstants;
 			if (usesBindless)
 			{
@@ -955,10 +1166,13 @@ namespace render
 					push.m_Materials = GetBufferAddress(device, renderer.m_Materials);
 					push.m_Frame = GetBufferAddress(device, renderer.m_FrameData);
 				}
+
 				push.m_InstanceBuffer = GetBindlessIndex(device, renderer.m_Instances);
 				push.m_MaterialBuffer = GetBindlessIndex(device, renderer.m_Materials);
 				push.m_FrameBuffer = GetBindlessIndex(device, renderer.m_FrameData);
-				push.m_MaterialCount = static_cast<u32>(std::max<size_t>(renderer.m_MaterialStaging.size(), 1));
+				push.m_MaterialCount =
+					static_cast<u32>(std::max<size_t>(renderer.m_MaterialStaging.size(), 1));
+
 				PushConstants(device, &push, sizeof push);
 			}
 			else
@@ -969,23 +1183,35 @@ namespace render
 				{
 					fixedPipeline = renderer.m_Environment.m_SurfacePipeline;
 				}
-				BindGraphicsPipeline(
+
+				BindGraphicsPipeline
+				(
 					device,
 					hasMaterialBinding ? renderer.m_MaterialBinding.m_Pipeline : fixedPipeline
 				);
+
 				PushVertexUniforms(device, 0, &constants, sizeof constants);
 			}
+
 			if (hasMaterialBinding)
 			{
 				// Compiled material: slot 0 = its parameter block (the contract of Source/Material), slot 1 = frame constants.
-				PushFragmentUniforms(
+				PushFragmentUniforms
+				(
 					device,
 					0,
 					renderer.m_MaterialBinding.m_Parameters,
 					renderer.m_MaterialBinding.m_ParameterBytes
 				);
+
 				PushFragmentUniforms(device, 1, &constants, sizeof constants);
-				BindFragmentTextures(device, 0, renderer.m_MaterialBinding.m_Textures, MATERIAL_TEXTURE_SLOT_COUNT);
+				BindFragmentTextures
+				(
+					device,
+					0,
+					renderer.m_MaterialBinding.m_Textures,
+					MATERIAL_TEXTURE_SLOT_COUNT
+				);
 			}
 			else if (usesEnvironment)
 			{
@@ -995,19 +1221,23 @@ namespace render
 			{
 				PushFragmentUniforms(device, 0, &constants, sizeof constants);
 			}
+
 			if (!usesBindless)
 			{
 				BindVertexStorageBuffers(device, 0, &renderer.m_Instances, 1);
 			}
+
 			if (!hasMaterialBinding && !usesBindless && !usesEnvironment)
 			{
 				BindFragmentStorageBuffers(device, 0, &renderer.m_Materials, 1);
 			}
+
 			const BufferHandle vertexBuffers[2] =
 			{
 				renderer.m_Vertices,
 				gpuOutputs != nullptr ? gpuOutputs->m_VisibleRows : renderer.m_InstanceRows,
 			};
+
 			BindVertexBuffers(device, 0, vertexBuffers, 2);
 			// The scene tables' shared index buffer is 32-bit: one indirect draw list spans all its meshes.
 			BindIndexBuffer(device, renderer.m_Indices, IndexType::UINT32);
@@ -1030,6 +1260,7 @@ namespace render
 				GpuDrawSink sink = { .m_Device = &device, .m_Meshes = &meshes };
 				RunDrawList(renderer.m_DrawStream, sink);
 			}
+
 			if (drawsParticles && renderer.m_Particles != nullptr)
 			{
 				DrawParticles
@@ -1042,25 +1273,33 @@ namespace render
 				);
 			}
 		};
+
 		// `phaseSet` -1 = the CPU stream, otherwise the output set of the GPU culling phase this pass draws.
-		const auto addForwardPass = [&](const char* name, bool isFirst, i32 phaseSet, bool drawsParticles)
+		const auto addForwardPass =
+			[&](const char* name, bool isFirst, i32 phaseSet, bool drawsParticles)
 		{
 			// CPU path: cull, sort and stream are this pass's prepare job; it writes the scratch, the stream and these stats, which
 			// only this pass's recording reads. A GPU phase has nothing to prepare (its cull is a compute pass).
-			AddPass(
+			AddPass
+			(
 				graph,
 				name,
 				[&](FrameGraphPassBuilder& builder)
 				{
-					FrameGraphAttachmentDesc colorAttachment = { .m_KeepsContents = !isFirst, .m_HasClear = isFirst };
+					FrameGraphAttachmentDesc colorAttachment =
+					{ .m_KeepsContents = !isFirst,
+																 .m_HasClear = isFirst };
+
 					for (u32 c = 0; c < 4; ++c)
 					{
 						colorAttachment.m_ClearValue.m_Value[c] = view.m_ClearColor[c];
 					}
+
 					WriteColorAttachment(builder, target, colorAttachment);
 					if (isFirst)
 					{
-						depth = CreateTransientTexture(
+						depth = CreateTransientTexture
+						(
 							builder,
 							{ .m_DebugName = "Depth",
 							  .m_Width = renderer.m_Width,
@@ -1068,14 +1307,22 @@ namespace render
 							  .m_Format = TextureFormat::D32F }
 						);
 					}
-					FrameGraphAttachmentDesc depthAttachment = { .m_KeepsContents = !isFirst, .m_HasClear = isFirst };
+
+					FrameGraphAttachmentDesc depthAttachment =
+					{ .m_KeepsContents = !isFirst,
+																 .m_HasClear = isFirst };
+
 					depthAttachment.m_ClearValue.m_Value[0] = 1.0f;
 					WriteDepthAttachment(builder, depth, depthAttachment);
-					for (const FrameGraphBuffer input :
-						 { instancesBuffer, materialsBuffer, verticesBuffer, indicesBuffer, frameDataBuffer })
+					for (const FrameGraphBuffer input : { instancesBuffer,
+														  materialsBuffer,
+														  verticesBuffer,
+														  indicesBuffer,
+														  frameDataBuffer })
 					{
 						readIf(builder, input);
 					}
+
 					if (drawsParticles)
 					{
 						for (const FrameGraphBuffer input :
@@ -1084,6 +1331,7 @@ namespace render
 							readIf(builder, input);
 						}
 					}
+
 					if (phaseSet >= 0)
 					{
 						readIf(builder, outputBuffers[phaseSet].m_VisibleRows);
@@ -1092,7 +1340,8 @@ namespace render
 					else
 					{
 						readIf(builder, instanceRowsBuffer);
-						SetPassPrepare(
+						SetPassPrepare
+						(
 							builder,
 							[&]()
 							{
@@ -1106,14 +1355,17 @@ namespace render
 									renderer.m_DrawStream,
 									stats
 								);
-								stats.m_TrianglesSubmitted = CountStreamTriangles(renderer.m_DrawStream, meshes);
+
+								stats.m_TrianglesSubmitted =
+									CountStreamTriangles(renderer.m_DrawStream, meshes);
 							}
 						);
 					}
 				},
 				[&, isFirst, phaseSet, drawsParticles](const FrameGraphPassContext&)
 				{
-					const GpuCullOutputs* outputs = phaseSet >= 0 ? &renderer.m_GpuCuller.m_Outputs[phaseSet] : nullptr;
+					const GpuCullOutputs* outputs =
+						phaseSet >= 0 ? &renderer.m_GpuCuller.m_Outputs[phaseSet] : nullptr;
 					recordForward(outputs, isFirst, drawsParticles);
 				}
 			);
@@ -1128,12 +1380,18 @@ namespace render
 			stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - cullStart) * 1000.0);
 			stats.m_CpuMs = stats.m_CullMs;
 		};
+
 		// The pyramid of this frame as the culling kernels bind it (the levels are pool textures, resolved at execution).
 		const auto resolvePyramid = [&](const FrameGraphPassContext& context)
 		{
 			GpuCullPyramid resolved;
-			resolved.m_LevelCount =
-				HizLevelCount(renderer.m_Width, renderer.m_Height, renderer.m_Occlusion.m_MaxPyramidLevels);
+			resolved.m_LevelCount = HizLevelCount
+			(
+				renderer.m_Width,
+				renderer.m_Height,
+				renderer.m_Occlusion.m_MaxPyramidLevels
+			);
+
 			resolved.m_DepthWidth = renderer.m_Width;
 			resolved.m_DepthHeight = renderer.m_Height;
 			resolved.m_DepthBias = renderer.m_Occlusion.m_DepthBias;
@@ -1141,6 +1399,7 @@ namespace render
 			{
 				resolved.m_Levels[level] = ResolveGraphTexture(context, hizLevels[level]);
 			}
+
 			return resolved;
 		};
 
@@ -1150,7 +1409,8 @@ namespace render
 		}
 		else if (!usesOcclusion)
 		{
-			AddPass(
+			AddPass
+			(
 				graph,
 				"Cull",
 				[&](FrameGraphPassBuilder& builder)
@@ -1168,11 +1428,13 @@ namespace render
 					recordCull(GpuCullPhase::FRUSTUM_ONLY, nullptr);
 				}
 			);
+
 			addForwardPass("Forward", true, 0, true);
 		}
 		else
 		{
-			AddPass(
+			AddPass
+			(
 				graph,
 				"CullPhase1",
 				[&](FrameGraphPassBuilder& builder)
@@ -1191,27 +1453,36 @@ namespace render
 					recordCull(GpuCullPhase::OCCLUSION_PHASE_1, nullptr);
 				}
 			);
+
 			addForwardPass("Forward", true, 0, false);
-			const u32 levelCount =
-				HizLevelCount(renderer.m_Width, renderer.m_Height, renderer.m_Occlusion.m_MaxPyramidLevels);
+			const u32 levelCount = HizLevelCount
+			(
+				renderer.m_Width,
+				renderer.m_Height,
+				renderer.m_Occlusion.m_MaxPyramidLevels
+			);
+
 			for (u32 level = 0; level < levelCount; ++level)
 			{
 				char name[32];
 				std::snprintf(name, sizeof name, "HizLevel%u", level);
-				AddPass(
+				AddPass
+				(
 					graph,
 					name,
 					[&, level, levelName = std::string(name)](FrameGraphPassBuilder& builder)
 					{
 						SetPassType(builder, FrameGraphPassType::COMPUTE);
 						SampleTexture(builder, level == 0 ? depth : hizLevels[level - 1]);
-						hizLevels[level] = CreateTransientTexture(
+						hizLevels[level] = CreateTransientTexture
+						(
 							builder,
 							{ .m_DebugName = levelName.c_str(),
 							  .m_Width = HizLevelExtent(renderer.m_Width, level),
 							  .m_Height = HizLevelExtent(renderer.m_Height, level),
 							  .m_Format = TextureFormat::R32F }
 						);
+
 						WriteStorageTexture(builder, hizLevels[level]);
 					},
 					[&, level](const FrameGraphPassContext& context)
@@ -1221,18 +1492,23 @@ namespace render
 						(
 							renderer.m_GpuCuller,
 							ResolveGraphTexture(context, level == 0 ? depth : hizLevels[level - 1]),
-							level == 0 ? renderer.m_Width : HizLevelExtent(renderer.m_Width, level - 1),
-							level == 0 ? renderer.m_Height : HizLevelExtent(renderer.m_Height, level - 1),
+							level == 0 ? renderer.m_Width
+									   : HizLevelExtent(renderer.m_Width, level - 1),
+							level == 0 ? renderer.m_Height
+									   : HizLevelExtent(renderer.m_Height, level - 1),
 							ResolveGraphTexture(context, hizLevels[level]),
 							HizLevelExtent(renderer.m_Width, level),
 							HizLevelExtent(renderer.m_Height, level)
 						);
+
 						stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - start) * 1000.0);
 						stats.m_CpuMs = stats.m_CullMs;
 					}
 				);
 			}
-			AddPass(
+
+			AddPass
+			(
 				graph,
 				"CullPhase2",
 				[&](FrameGraphPassBuilder& builder)
@@ -1245,6 +1521,7 @@ namespace render
 					{
 						SampleTexture(builder, hizLevels[level]);
 					}
+
 					WriteBuffer(builder, bucketPositionsBuffer);
 					WriteBuffer(builder, outputBuffers[1].m_State);
 					WriteBuffer(builder, outputBuffers[1].m_VisibleRows);
@@ -1256,7 +1533,9 @@ namespace render
 					recordCull(GpuCullPhase::OCCLUSION_PHASE_2, &resolved);
 				}
 			);
-			AddPass(
+
+			AddPass
+			(
 				graph,
 				"UpdateHistory",
 				[&](FrameGraphPassBuilder& builder)
@@ -1267,8 +1546,10 @@ namespace render
 					{
 						SampleTexture(builder, hizLevels[level]);
 					}
+
 					WriteBuffer(builder, historyBuffer);
-					WriteBuffer(builder, outputBuffers[1].m_State); // the frustum / not-occluded counters
+					// the frustum / not-occluded counters
+					WriteBuffer(builder, outputBuffers[1].m_State);
 				},
 				[&](const FrameGraphPassContext& context)
 				{
@@ -1279,11 +1560,14 @@ namespace render
 					stats.m_CpuMs = stats.m_CullMs;
 				}
 			);
+
 			addForwardPass("ForwardPhase2", false, 1, true);
 		}
+
 		if (readback != nullptr)
 		{
-			AddPass(
+			AddPass
+			(
 				graph,
 				"Readback",
 				[&](FrameGraphPassBuilder& builder)
@@ -1295,6 +1579,7 @@ namespace render
 				}
 			);
 		}
+
 		FrameGraphExecuteResult executed;
 		if (CompileFrameGraph(graph, renderer.m_FrameGraphPool))
 		{
@@ -1306,6 +1591,7 @@ namespace render
 				device,
 				renderer.m_Context
 			);
+
 			renderer.m_LastPreparedPassCount = executed.m_PreparedPassCount;
 			TrimGpuPool(renderer.m_FrameGraphPool, renderer.m_FrameGraphGpuPool, device);
 		}
@@ -1313,20 +1599,26 @@ namespace render
 		{
 			CORE_LOG_ERROR("render: frame graph invalid: %s", DescribeFrameGraph(graph).c_str());
 		}
-		const u32 stateBytes = GpuCullStateExtraWord(renderer.m_GpuCuller.m_MeshSlotCount, CULL_STATE_EXTRA_WORDS) *
+
+		const u32 stateBytes =
+			GpuCullStateExtraWord(renderer.m_GpuCuller.m_MeshSlotCount, CULL_STATE_EXTRA_WORDS) *
 			static_cast<u32>(sizeof(u32));
+
 		if (usesGpuCulling)
 		{
 			// The counters come back with the frame (a few hundred bytes) for the statistics.
-			QueueBufferReadback(
+			QueueBufferReadback
+			(
 				device,
 				renderer.m_GpuCuller.m_Outputs[0].m_State,
 				stateBytes,
 				&renderer.m_StateReadback
 			);
+
 			if (usesOcclusion)
 			{
-				QueueBufferReadback(
+				QueueBufferReadback
+				(
 					device,
 					renderer.m_GpuCuller.m_Outputs[1].m_State,
 					stateBytes,
@@ -1334,6 +1626,7 @@ namespace render
 				);
 			}
 		}
+
 		stats.m_RenderPasses = graph.m_Stats.m_RenderPassCount;
 		stats.m_ComputePasses = graph.m_Stats.m_ComputePassCount;
 		stats.m_AttachmentBytes = graph.m_Stats.m_AttachmentBytes;
@@ -1355,14 +1648,18 @@ namespace render
 			stats.m_DrawCalls = 0;
 			stats.m_TrianglesSubmitted = 0;
 			const std::vector<u8>* readbacks[CULL_OUTPUT_SET_COUNT] =
-			{ &renderer.m_StateReadback,
-																		&renderer.m_SecondStateReadback };
+			{
+				&renderer.m_StateReadback,
+				&renderer.m_SecondStateReadback,
+			};
+
 			for (u32 set = 0; set < (usesOcclusion ? CULL_OUTPUT_SET_COUNT : 1u); ++set)
 			{
 				if (readbacks[set]->size() < stateBytes)
 				{
 					continue;
 				}
+
 				const u32* state = reinterpret_cast<const u32*>(readbacks[set]->data());
 				stats.m_InstancesVisible += state[GpuCullStateExtraWord(slots, CULL_STATE_TOTAL)];
 				for (u32 m = 0; m < slots; ++m)
@@ -1371,16 +1668,20 @@ namespace render
 					stats.m_TrianglesSubmitted +=
 						static_cast<u64>(meshes.m_Pool.m_Items[m].m_IndexCount / 3) * state[m];
 				}
+
 				if (set == 1)
 				{
-					stats.m_InstancesOccluded = state[GpuCullStateExtraWord(slots, CULL_STATE_FRUSTUM_COUNT)] -
+					stats.m_InstancesOccluded =
+						state[GpuCullStateExtraWord(slots, CULL_STATE_FRUSTUM_COUNT)] -
 						state[GpuCullStateExtraWord(slots, CULL_STATE_NOT_OCCLUDED_COUNT)];
 				}
 			}
 		}
+
 		stats.m_GpuTimestampMs = static_cast<f32>(device.m_LastFrameGpuMilliseconds);
 		// wall time of the whole frame incl. the GPU wait
 		stats.m_GpuMs = static_cast<f32>((GetTimeInSeconds() - frameStart) * 1000.0);
+
 		return ok;
 	}
 } // namespace render

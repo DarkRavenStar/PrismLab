@@ -47,7 +47,8 @@ static const uint MODE_FRUSTUM = 0;
 static const uint MODE_PHASE_1 = 1;
 static const uint MODE_PHASE_2 = 2;
 static const uint HIZ_BASE_SHIFT = 1;
-static const int HIZ_MAX_SAMPLES_PER_AXIS = 4; // Occlusion.h: a sphere needing more texels per axis counts as visible
+// Occlusion.h: a sphere needing more texels per axis counts as visible
+static const int HIZ_MAX_SAMPLES_PER_AXIS = 4;
 // The state buffer: one count and one offset per mesh slot, then the extra words (GpuCuller.h holds the same numbers).
 static const uint STATE_WORDS_PER_SLOT = 2;
 static const uint STATE_EXTRA_WORDS = 4;
@@ -79,7 +80,8 @@ HIZ_LEVEL(11);
 // buffer of the indirect-count draw).
 [[vk::binding(0, 1)]] RWStructuredBuffer<uint> g_State : register(u0, space1);
 [[vk::binding(1, 1)]] RWStructuredBuffer<uint> g_VisibleRows : register(u1, space1);
-[[vk::binding(2, 1)]] RWStructuredBuffer<DrawIndexedArguments> g_DrawArguments : register(u2, space1);
+[[vk::binding(2, 1)]] RWStructuredBuffer<DrawIndexedArguments> g_DrawArguments
+	: register(u2, space1);
 // per instance row: 1 = drawn / visible last frame
 [[vk::binding(3, 1)]] RWStructuredBuffer<uint> g_History : register(u3, space1);
 // Per instance row, written by CSCount and read by CSScatter of the same phase: the row's position inside its mesh's bucket.
@@ -98,12 +100,15 @@ bool IsInFrustum(CullRecord record)
 	{
 		return false;
 	}
+
 	bool inside = true;
 	for (uint p = 0; p < 6; ++p)
 	{
 		const float4 plane = g_CullParameters.planes[p];
-		inside = inside && (dot(plane.xyz, record.m_Sphere.xyz) + plane.w + record.m_Sphere.w >= 0.0);
+		inside =
+			inside && (dot(plane.xyz, record.m_Sphere.xyz) + plane.w + record.m_Sphere.w >= 0.0);
 	}
+
 	return inside;
 }
 
@@ -112,38 +117,28 @@ float HizTexel(uint level, uint x, uint y)
 {
 	const uint shift = level + HIZ_BASE_SHIFT;
 	const uint block = 1u << shift;
-	const uint2 extent = uint2(
+	const uint2 extent = uint2
+	(
 		max(1u, (g_CullParameters.depthWidth + block - 1) >> shift),
 		max(1u, (g_CullParameters.depthHeight + block - 1) >> shift)
 	);
+
 	const uint2 texel = min(uint2(x, y), extent - 1);
 	const float2 uv = (float2(texel) + 0.5) / float2(extent);
 	switch (level)
 	{
-	case 0:
-		return g_HizLevel0.SampleLevel(g_HizSampler0, uv, 0);
-	case 1:
-		return g_HizLevel1.SampleLevel(g_HizSampler1, uv, 0);
-	case 2:
-		return g_HizLevel2.SampleLevel(g_HizSampler2, uv, 0);
-	case 3:
-		return g_HizLevel3.SampleLevel(g_HizSampler3, uv, 0);
-	case 4:
-		return g_HizLevel4.SampleLevel(g_HizSampler4, uv, 0);
-	case 5:
-		return g_HizLevel5.SampleLevel(g_HizSampler5, uv, 0);
-	case 6:
-		return g_HizLevel6.SampleLevel(g_HizSampler6, uv, 0);
-	case 7:
-		return g_HizLevel7.SampleLevel(g_HizSampler7, uv, 0);
-	case 8:
-		return g_HizLevel8.SampleLevel(g_HizSampler8, uv, 0);
-	case 9:
-		return g_HizLevel9.SampleLevel(g_HizSampler9, uv, 0);
-	case 10:
-		return g_HizLevel10.SampleLevel(g_HizSampler10, uv, 0);
-	default:
-		return g_HizLevel11.SampleLevel(g_HizSampler11, uv, 0);
+	case 0: return g_HizLevel0.SampleLevel(g_HizSampler0, uv, 0);
+	case 1: return g_HizLevel1.SampleLevel(g_HizSampler1, uv, 0);
+	case 2: return g_HizLevel2.SampleLevel(g_HizSampler2, uv, 0);
+	case 3: return g_HizLevel3.SampleLevel(g_HizSampler3, uv, 0);
+	case 4: return g_HizLevel4.SampleLevel(g_HizSampler4, uv, 0);
+	case 5: return g_HizLevel5.SampleLevel(g_HizSampler5, uv, 0);
+	case 6: return g_HizLevel6.SampleLevel(g_HizSampler6, uv, 0);
+	case 7: return g_HizLevel7.SampleLevel(g_HizSampler7, uv, 0);
+	case 8: return g_HizLevel8.SampleLevel(g_HizSampler8, uv, 0);
+	case 9: return g_HizLevel9.SampleLevel(g_HizSampler9, uv, 0);
+	case 10: return g_HizLevel10.SampleLevel(g_HizSampler10, uv, 0);
+	default: return g_HizLevel11.SampleLevel(g_HizSampler11, uv, 0);
 	}
 }
 
@@ -155,35 +150,46 @@ bool IsOccluded(float4 sphere)
 		// no pyramid: nothing can hide the sphere, and the bound level slots hold nothing that was ever written
 		return false;
 	}
+
 	float2 minPixel = float2(1e30, 1e30);
 	float2 maxPixel = float2(-1e30, -1e30);
 	float nearest = 1e30;
 	const float2 depthSize = float2(g_CullParameters.depthWidth, g_CullParameters.depthHeight);
 	for (uint corner = 0; corner < 8; ++corner)
 	{
-		const float4 position = float4(
+		const float4 position = float4
+		(
 			sphere.x + ((corner & 1) != 0 ? sphere.w : -sphere.w),
 			sphere.y + ((corner & 2) != 0 ? sphere.w : -sphere.w),
 			sphere.z + ((corner & 4) != 0 ? sphere.w : -sphere.w),
 			1.0
 		);
-		const float4 clip = float4(
+
+		const float4 clip = float4
+		(
 			dot(g_CullParameters.viewProjectionRows[0], position),
 			dot(g_CullParameters.viewProjectionRows[1], position),
 			dot(g_CullParameters.viewProjectionRows[2], position),
 			dot(g_CullParameters.viewProjectionRows[3], position)
 		);
+
 		if (clip.w <= 1e-6)
 		{
 			return false; // reaches the camera plane: cannot be tested, counts as visible
 		}
+
 		const float inverseW = 1.0 / clip.w;
-		const float2 pixel =
-			float2((clip.x * inverseW * 0.5 + 0.5) * depthSize.x, (0.5 - clip.y * inverseW * 0.5) * depthSize.y);
+		const float2 pixel = float2
+		(
+			(clip.x * inverseW * 0.5 + 0.5) * depthSize.x,
+			(0.5 - clip.y * inverseW * 0.5) * depthSize.y
+		);
+
 		minPixel = min(minPixel, pixel);
 		maxPixel = max(maxPixel, pixel);
 		nearest = min(nearest, clip.z * inverseW);
 	}
+
 	nearest = max(nearest, 0.0);
 	const int2 lastPixel = int2(g_CullParameters.depthWidth, g_CullParameters.depthHeight) - 1;
 	const int2 minTexel = clamp(int2(floor(minPixel)), int2(0, 0), lastPixel);
@@ -197,14 +203,17 @@ bool IsOccluded(float4 sphere)
 		{
 			break;
 		}
+
 		++level;
 	}
+
 	const uint shift = level + HIZ_BASE_SHIFT;
 	const int2 texels = (maxTexel >> shift) - (minTexel >> shift) + 1;
 	if (texels.x > HIZ_MAX_SAMPLES_PER_AXIS || texels.y > HIZ_MAX_SAMPLES_PER_AXIS)
 	{
 		return false; // the pyramid was cut short (fewer levels): bounded work, counted as visible
 	}
+
 	float farthest = 0.0;
 	for (int y = minTexel.y >> shift; y <= (maxTexel.y >> shift); ++y)
 	{
@@ -213,6 +222,7 @@ bool IsOccluded(float4 sphere)
 			farthest = max(farthest, HizTexel(level, uint(x), uint(y)));
 		}
 	}
+
 	return nearest > farthest + g_CullParameters.depthBias;
 }
 
@@ -222,14 +232,17 @@ bool IsVisible(CullRecord record, uint row)
 	{
 		return false;
 	}
+
 	if (g_CullParameters.mode == MODE_PHASE_1)
 	{
 		return g_History[row] != 0;
 	}
+
 	if (g_CullParameters.mode == MODE_PHASE_2)
 	{
 		return g_History[row] == 0 && !IsOccluded(record.m_Sphere);
 	}
+
 	return true;
 }
 
@@ -247,12 +260,14 @@ bool IsVisible(CullRecord record, uint row)
 	{
 		return;
 	}
+
 	const CullRecord record = g_CullRecords[id.x];
 	uint position = NOT_IN_BUCKET;
 	if (IsVisible(record, id.x))
 	{
 		InterlockedAdd(g_State[record.m_Mesh], 1, position);
 	}
+
 	// Written for every row, so nothing of an earlier phase or frame is left for CSScatter.
 	g_BucketPositions[id.x] = position;
 }
@@ -278,8 +293,10 @@ bool IsVisible(CullRecord record, uint row)
 			g_DrawArguments[drawCount] = args;
 			drawCount += 1;
 		}
+
 		running += count;
 	}
+
 	// Without a count buffer every slot is drawn: the tail draws nothing.
 	for (uint d = drawCount; d < slots; ++d)
 	{
@@ -291,6 +308,7 @@ bool IsVisible(CullRecord record, uint row)
 		empty.m_FirstInstance = 0;
 		g_DrawArguments[d] = empty;
 	}
+
 	g_State[StateExtraWord(STATE_TOTAL)] = running;
 	g_State[StateExtraWord(STATE_DRAW_COUNT)] = drawCount;
 }
@@ -302,6 +320,7 @@ bool IsVisible(CullRecord record, uint row)
 	{
 		return;
 	}
+
 	const uint position = g_BucketPositions[id.x];
 	if (position != NOT_IN_BUCKET)
 	{
@@ -319,6 +338,7 @@ bool IsVisible(CullRecord record, uint row)
 	{
 		return;
 	}
+
 	const CullRecord record = g_CullRecords[id.x];
 	uint remembered = 0;
 	if (IsInFrustum(record))
@@ -331,5 +351,6 @@ bool IsVisible(CullRecord record, uint row)
 			InterlockedAdd(g_State[StateExtraWord(STATE_NOT_OCCLUDED_COUNT)], 1, previous);
 		}
 	}
+
 	g_History[id.x] = remembered;
 }

@@ -15,13 +15,15 @@
 //   render::IsDepthFormat(format), render::IsSrgbFormat(format), render::TextureFormatName(format)
 // Adding a format: one enumerator here and one row in TEXTURE_FORMAT_INFO (the static_asserts fail until both exist), then
 // the backends' native mappings (ToSdlFormat in Device.cpp, ToVulkanFormat in Vulkan/VulkanDevice.cpp).
+
 #pragma once
 
 #include "Core/BasicTypes.h"
 
 namespace render
 {
-	constexpr u32 MAX_COLOR_ATTACHMENTS = 4; // colour targets of one render pass (frame graph and Device alike)
+	// colour targets of one render pass (frame graph and Device alike)
+	constexpr u32 MAX_COLOR_ATTACHMENTS = 4;
 
 	enum class TextureFormat : u8
 	{
@@ -64,7 +66,8 @@ namespace render
 
 	struct TextureFormatInfo
 	{
-		TextureFormat m_Format = TextureFormat::NONE; // the row's own format: the table is checked to be in enum order
+		// the row's own format: the table is checked to be in enum order
+		TextureFormat m_Format = TextureFormat::NONE;
 		const char* m_Name = "";
 		u32 m_BlockWidth = 1; // pixels per block, across
 		u32 m_BlockHeight = 1; // pixels per block, down
@@ -79,7 +82,11 @@ namespace render
 		constexpr u32 BC4_BYTES_PER_BLOCK = 8; // one channel, 64 bits per block
 		constexpr u32 BC_ASTC_BYTES_PER_BLOCK = 16; // BC5, BC7 and ASTC: 128 bits per block
 
-		constexpr TextureFormatInfo Uncompressed(TextureFormat format, const char* name, u32 bytesPerPixel)
+		constexpr TextureFormatInfo Uncompressed(
+			TextureFormat format,
+			const char* name,
+			u32 bytesPerPixel
+		)
 		{
 			return
 			{
@@ -89,7 +96,12 @@ namespace render
 			};
 		}
 
-		constexpr TextureFormatInfo Compressed(TextureFormat format, const char* name, u32 bytesPerBlock, bool isSrgb)
+		constexpr TextureFormatInfo Compressed(
+			TextureFormat format,
+			const char* name,
+			u32 bytesPerBlock,
+			bool isSrgb
+		)
 		{
 			return
 			{ .m_Format = format,
@@ -122,11 +134,29 @@ namespace render
 		},
 		detail::Uncompressed(TextureFormat::R32F, "R32F", 4),
 		detail::Compressed(TextureFormat::BC7, "BC7", detail::BC_ASTC_BYTES_PER_BLOCK, false),
-		detail::Compressed(TextureFormat::BC7_SRGB, "BC7_SRGB", detail::BC_ASTC_BYTES_PER_BLOCK, true),
+		detail::Compressed
+		(
+			TextureFormat::BC7_SRGB,
+			"BC7_SRGB",
+			detail::BC_ASTC_BYTES_PER_BLOCK,
+			true
+		),
 		detail::Compressed(TextureFormat::BC5, "BC5", detail::BC_ASTC_BYTES_PER_BLOCK, false),
 		detail::Compressed(TextureFormat::BC4, "BC4", detail::BC4_BYTES_PER_BLOCK, false),
-		detail::Compressed(TextureFormat::ASTC_4X4, "ASTC_4X4", detail::BC_ASTC_BYTES_PER_BLOCK, false),
-		detail::Compressed(TextureFormat::ASTC_4X4_SRGB, "ASTC_4X4_SRGB", detail::BC_ASTC_BYTES_PER_BLOCK, true),
+		detail::Compressed
+		(
+			TextureFormat::ASTC_4X4,
+			"ASTC_4X4",
+			detail::BC_ASTC_BYTES_PER_BLOCK,
+			false
+		),
+		detail::Compressed
+		(
+			TextureFormat::ASTC_4X4_SRGB,
+			"ASTC_4X4_SRGB",
+			detail::BC_ASTC_BYTES_PER_BLOCK,
+			true
+		),
 		detail::Uncompressed(TextureFormat::RG16F, "RG16F", 4),
 		detail::Uncompressed(TextureFormat::RG11B10F, "RG11B10F", 4),
 		{
@@ -152,6 +182,7 @@ namespace render
 					return false;
 				}
 			}
+
 			return true;
 		}
 
@@ -160,12 +191,16 @@ namespace render
 			return value / divisor + (value % divisor != 0 ? 1u : 0u);
 		}
 	} // namespace detail
-	static_assert(detail::IsTextureFormatInfoInEnumOrder(), "TEXTURE_FORMAT_INFO rows are in TextureFormat order");
+	static_assert(
+		detail::IsTextureFormatInfoInEnumOrder(),
+		"TEXTURE_FORMAT_INFO rows are in TextureFormat order"
+	);
 
 	// The row of `format`; the NONE row for a value outside the enum.
 	constexpr const TextureFormatInfo& GetTextureFormatInfo(TextureFormat format)
 	{
 		const u32 index = static_cast<u32>(format);
+
 		return TEXTURE_FORMAT_INFO[index < TEXTURE_FORMAT_COUNT ? index : 0];
 	}
 
@@ -194,6 +229,7 @@ namespace render
 	constexpr u32 BytesPerPixel(TextureFormat format)
 	{
 		const TextureFormatInfo& info = GetTextureFormatInfo(format);
+
 		return info.m_BlockWidth == 1 && info.m_BlockHeight == 1 ? info.m_BytesPerBlock : 0;
 	}
 
@@ -201,7 +237,9 @@ namespace render
 	constexpr u64 BlockRowBytes(TextureFormat format, u32 width)
 	{
 		const TextureFormatInfo& info = GetTextureFormatInfo(format);
-		return static_cast<u64>(detail::DivideRoundingUp(width, info.m_BlockWidth)) * info.m_BytesPerBlock;
+
+		return static_cast<u64>(detail::DivideRoundingUp(width, info.m_BlockWidth)) *
+			info.m_BytesPerBlock;
 	}
 
 	// Bytes of one tightly packed level of `width` x `height` pixels. In u64: a 16384x16384 RGBA32F level is 4 GiB.
@@ -212,6 +250,7 @@ namespace render
 		{
 			return 0;
 		}
+
 		return BlockRowBytes(format, width) * detail::DivideRoundingUp(height, info.m_BlockHeight);
 	}
 } // namespace render

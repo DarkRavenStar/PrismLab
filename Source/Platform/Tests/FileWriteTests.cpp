@@ -50,11 +50,16 @@ namespace
 		platform::PlatformStatus m_Status = platform::PlatformStatus::OK;
 	};
 
-	platform::PlatformStatus WriteMockTarget(const char* uri, std::span<const u8> bytes, void* userData)
+	platform::PlatformStatus WriteMockTarget(
+		const char* uri,
+		std::span<const u8> bytes,
+		void* userData
+	)
 	{
 		MockTarget& mock = *static_cast<MockTarget*>(userData);
 		mock.m_Uri = uri;
 		mock.m_Received.assign(bytes.begin(), bytes.end());
+
 		return mock.m_Status;
 	}
 
@@ -67,7 +72,13 @@ namespace
 		{
 			m_Path = platform_test::MakeUniqueTemporaryFolder(name);
 			std::error_code ignored;
-			std::filesystem::permissions(m_Path / "readonly.txt", std::filesystem::perms::all, ignored);
+			std::filesystem::permissions
+			(
+				m_Path / "readonly.txt",
+				std::filesystem::perms::all,
+				ignored
+			);
+
 			std::filesystem::remove_all(m_Path, ignored);
 			std::filesystem::create_directories(m_Path);
 		}
@@ -75,7 +86,13 @@ namespace
 		~WriteTestFolder()
 		{
 			std::error_code ignored;
-			std::filesystem::permissions(m_Path / "readonly.txt", std::filesystem::perms::all, ignored);
+			std::filesystem::permissions
+			(
+				m_Path / "readonly.txt",
+				std::filesystem::perms::all,
+				ignored
+			);
+
 			std::filesystem::remove_all(m_Path, ignored);
 		}
 
@@ -86,7 +103,12 @@ namespace
 	std::string ReadText(const std::filesystem::path& path)
 	{
 		std::ifstream stream(path, std::ios::binary);
-		return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+
+		return std::string
+		(
+			std::istreambuf_iterator<char>(stream),
+			std::istreambuf_iterator<char>()
+		);
 	}
 
 	void WriteText(const std::filesystem::path& path, const std::string& text)
@@ -99,6 +121,7 @@ namespace
 	{
 		const std::string utf8Path = path.generic_string();
 		const std::vector<u8> bytes(text.begin(), text.end());
+
 		return platform::WriteFileAtomically(utf8Path.c_str(), bytes);
 	}
 
@@ -107,7 +130,8 @@ namespace
 	{
 		u32 count = 0;
 
-		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
+		for (const std::filesystem::directory_entry& entry :
+			 std::filesystem::directory_iterator(folder))
 		{
 			static_cast<void>(entry);
 			++count;
@@ -119,7 +143,8 @@ namespace
 	constexpr u32 SAVES_PER_THREAD = 100;
 	constexpr size_t LONG_CONTENT_BYTES = 256 * 1024;
 	constexpr size_t SHORT_CONTENT_BYTES = 64 * 1024;
-	constexpr u32 OCCUPIED_SEQUENCE_LIMIT = 4096; // above the number of saves this test program makes
+	// above the number of saves this test program makes
+	constexpr u32 OCCUPIED_SEQUENCE_LIMIT = 4096;
 
 	u32 CurrentProcessNumber()
 	{
@@ -210,13 +235,23 @@ TEST_CASE("WriteFileAtomically replaces an existing file, also with an empty con
 TEST_CASE("WriteFileAtomically reports a missing folder and an empty path")
 {
 	WriteTestFolder folder("prismlab_filewrite_missing");
-	CHECK(Save(folder.m_Path / "no_such_folder" / "file.txt", "x") == platform::PlatformStatus::NOT_FOUND);
+	CHECK
+	(
+		Save(folder.m_Path / "no_such_folder" / "file.txt", "x") ==
+		platform::PlatformStatus::NOT_FOUND
+	);
+
 	const std::vector<u8> none;
 	CHECK(platform::WriteFileAtomically("", none) == platform::PlatformStatus::INVALID_ARGUMENT);
-	CHECK(platform::WriteFileAtomically(nullptr, none) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK
+	(
+		platform::WriteFileAtomically(nullptr, none) == platform::PlatformStatus::INVALID_ARGUMENT
+	);
 }
 
-TEST_CASE("WriteFileAtomically onto a target that cannot be replaced keeps the old file and reports an error")
+TEST_CASE(
+	"WriteFileAtomically onto a target that cannot be replaced keeps the old file and reports an error"
+)
 {
 	WriteTestFolder folder("prismlab_filewrite_blocked");
 	// A non-empty folder at the target path cannot be replaced by a file on any platform.
@@ -229,10 +264,16 @@ TEST_CASE("WriteFileAtomically onto a target that cannot be replaced keeps the o
 
 	const std::string utf8Path = blocked.generic_string();
 	const std::vector<u8> bytes = { 'n' };
-	CHECK(
-		platform::WriteFileAtomically(utf8Path.c_str(), bytes, platform::FailedReplaceOp::REMOVE_TEMPORARY) !=
-		platform::PlatformStatus::OK
+	CHECK
+	(
+		platform::WriteFileAtomically
+		(
+			utf8Path.c_str(),
+			bytes,
+			platform::FailedReplaceOp::REMOVE_TEMPORARY
+		) != platform::PlatformStatus::OK
 	);
+
 	CHECK(CountEntries(folder.m_Path) == 2); // this attempt left nothing behind
 }
 
@@ -242,7 +283,8 @@ TEST_CASE("WriteFileAtomically keeps the target's permissions (POSIX)")
 	WriteTestFolder folder("prismlab_filewrite_permissions");
 	const std::filesystem::path target = folder.m_Path / "private.txt";
 	WriteText(target, "old");
-	const std::filesystem::perms ownerOnly = std::filesystem::perms::owner_read | std::filesystem::perms::owner_write;
+	const std::filesystem::perms ownerOnly =
+		std::filesystem::perms::owner_read | std::filesystem::perms::owner_write;
 	std::filesystem::permissions(target, ownerOnly);
 	CHECK(Save(target, "new") == platform::PlatformStatus::OK);
 	CHECK(ReadText(target) == "new");
@@ -254,7 +296,11 @@ TEST_CASE("WriteFileAtomically keeps the target's permissions (POSIX)")
 TEST_CASE("WriteFileAtomically refuses a path that is not valid UTF-8 (Windows)")
 {
 	const std::vector<u8> none;
-	CHECK(platform::WriteFileAtomically("\xff.txt", none) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK
+	(
+		platform::WriteFileAtomically("\xff.txt", none) ==
+		platform::PlatformStatus::INVALID_ARGUMENT
+	);
 }
 
 TEST_CASE("WriteFileAtomically onto a read-only file keeps the old content (Windows)")
@@ -262,10 +308,13 @@ TEST_CASE("WriteFileAtomically onto a read-only file keeps the old content (Wind
 	WriteTestFolder folder("prismlab_filewrite_readonly");
 	const std::filesystem::path target = folder.m_Path / "readonly.txt";
 	WriteText(target, "old");
-	std::filesystem::permissions(
+	std::filesystem::permissions
+	(
 		target,
-		std::filesystem::perms::owner_read | std::filesystem::perms::group_read | std::filesystem::perms::others_read
+		std::filesystem::perms::owner_read | std::filesystem::perms::group_read |
+			std::filesystem::perms::others_read
 	);
+
 	CHECK(Save(target, "new") == platform::PlatformStatus::PERMISSION_DENIED);
 	CHECK(ReadText(target) == "old");
 }
@@ -276,8 +325,14 @@ TEST_CASE("WriteFileAtomically on a content:// URI without a handler is not supp
 	const WriteHandlerRestore restore;
 	platform::SetContentUriHandler({});
 	const std::vector<u8> bytes = { 'x' };
-	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::NOT_SUPPORTED);
-	CHECK(
+	CHECK
+	(
+		platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) ==
+		platform::PlatformStatus::NOT_SUPPORTED
+	);
+
+	CHECK
+	(
 		platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("x")) ==
 		platform::PlatformStatus::NOT_SUPPORTED
 	);
@@ -296,7 +351,12 @@ TEST_CASE("WriteFileAtomically hands a content:// URI to the handler and passes 
 	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::OK);
 	CHECK(mock.m_Uri == TEST_CONTENT_URI);
 	CHECK(mock.m_Received == std::string(bytes.begin(), bytes.end()));
-	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("text")) == platform::PlatformStatus::OK);
+	CHECK
+	(
+		platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("text")) ==
+		platform::PlatformStatus::OK
+	);
+
 	CHECK(mock.m_Received == "text");
 
 	for (const platform::PlatformStatus status : {

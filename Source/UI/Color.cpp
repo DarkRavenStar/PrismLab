@@ -15,6 +15,7 @@ namespace ui
 			const f32 channelB = static_cast<f32>((b >> shift) & 0xffu);
 			result |= static_cast<u32>(channelA + (channelB - channelA) * t + 0.5f) << shift;
 		}
+
 		return result;
 	}
 
@@ -26,6 +27,7 @@ namespace ui
 			const f32 channel = static_cast<f32>((packed >> shift) & 0xffu) * factor;
 			out |= static_cast<u32>(std::clamp(channel, 0.0f, 255.0f) + 0.5f) << shift;
 		}
+
 		return out;
 	}
 }  // namespace ui

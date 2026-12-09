@@ -15,13 +15,19 @@ namespace render
 				 .m_Astc4x4 = capabilities.m_SupportsAstc4x4 };
 	}
 
-	TextureHandle CreateTextureFromCompressed(Device& device, const CompressedTexture& texture, const char* debugName)
+	TextureHandle CreateTextureFromCompressed(
+		Device& device,
+		const CompressedTexture& texture,
+		const char* debugName
+	)
 	{
 		if (texture.m_Levels.empty())
 		{
 			return {};
 		}
-		const TextureHandle handle = CreateTexture(
+
+		const TextureHandle handle = CreateTexture
+		(
 			device,
 			{ .m_DebugName = debugName,
 			  .m_Width = texture.m_Width,
@@ -30,10 +36,12 @@ namespace render
 			  .m_MipLevels = static_cast<u32>(texture.m_Levels.size()),
 			  .m_IsSampledOnly = true }
 		);
+
 		if (core::IsNullHandle(handle))
 		{
 			return handle;
 		}
+
 		for (size_t level = 0; level < texture.m_Levels.size(); ++level)
 		{
 			const CompressedLevel& info = texture.m_Levels[level];
@@ -49,13 +57,22 @@ namespace render
 				static_cast<u32>(level),
 				0
 			);
+
 			if (!uploaded)
 			{
-				CORE_LOG_ERROR("render: upload of level %u of '%s' failed", static_cast<u32>(level), debugName);
+				CORE_LOG_ERROR
+				(
+					"render: upload of level %u of '%s' failed",
+					static_cast<u32>(level),
+					debugName
+				);
+
 				DestroyTexture(device, handle);
+
 				return {};
 			}
 		}
+
 		return handle;
 	}
 } // namespace render

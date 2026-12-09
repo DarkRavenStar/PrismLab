@@ -17,9 +17,14 @@ namespace
 			for (u32 to = 0; to < count; ++to)
 			{
 				if (from != to &&
-					AreMockSocketTypesCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to)))
+					AreMockSocketTypesCompatible
+					(
+						static_cast<ui::SocketType>(from),
+						static_cast<ui::SocketType>(to)
+					))
 				{
-					graph::AllowTypeConversion(
+					graph::AllowTypeConversion
+					(
 						rules,
 						static_cast<graph::SocketTypeId>(from),
 						static_cast<graph::SocketTypeId>(to)
@@ -27,6 +32,7 @@ namespace
 				}
 			}
 		}
+
 		return rules;
 	}
 
@@ -35,6 +41,7 @@ namespace
 		graph::GraphDesc desc;
 		desc.m_Allocator = allocator;
 		desc.m_TypeRules = rules ? *rules : MakeTypeRules();
+
 		return graph::CreateGraph(desc);
 	}
 }  // namespace
@@ -56,45 +63,59 @@ namespace editor
 
 	GraphDocument::~GraphDocument() = default;
 
-	GraphDocument::GraphDocument(const char* name, const MockGraphRows& source, core::Allocator allocator)
+	GraphDocument::GraphDocument(
+		const char* name,
+		const MockGraphRows& source,
+		core::Allocator allocator
+	)
 		: GraphDocument(name, nullptr, nullptr, allocator)
 	{
 		std::vector<graph::SocketHandle> socketHandles(source.m_Sockets.size());
 		for (u32 i = 0; i < source.m_Nodes.size(); ++i)
 		{
 			const ui::NodeRow& row = source.m_Nodes[i];
-			std::vector<ui::SocketRow> outputs(
+			std::vector<ui::SocketRow> outputs
+			(
 				source.m_Sockets.begin() + row.m_FirstSocket,
 				source.m_Sockets.begin() + row.m_FirstSocket + row.m_OutputCount
 			);
-			std::vector<ui::SocketRow> inputs(
+
+			std::vector<ui::SocketRow> inputs
+			(
 				source.m_Sockets.begin() + row.m_FirstSocket + row.m_OutputCount,
 				source.m_Sockets.begin() + row.m_FirstSocket + row.m_OutputCount + row.m_InputCount
 			);
+
 			const u32 slot = CreateNode(m_Tables, row, source.m_NodeTypes[i], outputs, inputs);
 			graph::NodeHandle handle;
 			handle.m_Index = slot;
-			handle.m_Generation = core::GetSlotGeneration(m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots, slot);
+			handle.m_Generation =
+				core::GetSlotGeneration(m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots, slot);
+
 			for (u32 s = 0; s < row.m_OutputCount; ++s)
 			{
 				socketHandles[row.m_FirstSocket + s] =
 					graph::FindSocket(m_Tables.m_Graph, handle, graph::Direction::OUTPUT, s);
 			}
+
 			for (u32 s = 0; s < row.m_InputCount; ++s)
 			{
 				socketHandles[row.m_FirstSocket + row.m_OutputCount + s] =
 					graph::FindSocket(m_Tables.m_Graph, handle, graph::Direction::INPUT, s);
 			}
 		}
+
 		for (const ui::LinkRow& link : source.m_Links)
 		{
-			graph::AddLinkUnchecked(
+			graph::AddLinkUnchecked
+			(
 				m_Tables.m_Graph,
 				socketHandles[link.m_FromSocket],
 				socketHandles[link.m_ToSocket],
 				nullptr
 			);
 		}
+
 		m_Tables.m_Sidecar.m_Frames.assign(source.m_Frames.begin(), source.m_Frames.end());
 		m_Tables.m_Sidecar.m_FrameTitles = source.m_FrameTitles;
 		RebindFrameTitles(m_Tables);
@@ -136,14 +157,22 @@ namespace editor
 		return editor::AddReroute(m_Tables, pos, type);
 	}
 
-	InsertionResult GraphDocument::InsertNodes(const NodeInsertion& insertion, const char* undoLabel)
+	InsertionResult GraphDocument::InsertNodes(
+		const NodeInsertion& insertion,
+		const char* undoLabel
+	)
 	{
 		// CanInsertNodes asks the document (CanAddReroute may be overridden), so it stays here.
-		return CanInsertNodes(*this, insertion) ? editor::InsertNodes(m_Tables, insertion, undoLabel)
-												: InsertionResult{};
+		return CanInsertNodes(*this, insertion)
+			? editor::InsertNodes(m_Tables, insertion, undoLabel)
+			: InsertionResult{};
 	}
 
-	void GraphDocument::MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta)
+	void GraphDocument::MoveSelection(
+		std::span<const u32> nodes,
+		std::span<const u32> frames,
+		ui::Vec2 delta
+	)
 	{
 		editor::MoveSelection(m_Tables, nodes, frames, delta);
 	}
@@ -168,7 +197,11 @@ namespace editor
 		return editor::MoveLink(m_Tables, link, outputSocket, inputSocket);
 	}
 
-	void GraphDocument::RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel)
+	void GraphDocument::RemoveSelection(
+		std::span<const u8> nodes,
+		std::span<const u8> frames,
+		const char* undoLabel
+	)
 	{
 		editor::RemoveSelection(m_Tables, nodes, frames, undoLabel);
 	}
@@ -193,7 +226,11 @@ namespace editor
 		editor::SetNodeWidth(m_Tables, node, width);
 	}
 
-	void GraphDocument::EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits)
+	void GraphDocument::EditNodeFields(
+		u32 node,
+		std::span<const u8> selection,
+		std::span<const ui::FieldEdit> edits
+	)
 	{
 		editor::EditNodeFields(m_Tables, node, selection, edits);
 	}
@@ -216,15 +253,19 @@ namespace editor
 	void GraphDocument::ResetSocketsToDefault(std::span<const u32> sockets)
 	{
 		// CanResetSocket and FindInputDefault ask the document, so they stay here; the edit gets the declarations.
-		const ui::GraphView view = View(); // stays valid below: the view is rebuilt only after BumpRevision
+		// stays valid below: the view is rebuilt only after BumpRevision
+		const ui::GraphView view = View();
+
 		std::vector<SocketReset> resets;
 		for (u32 socket : sockets)
 		{
 			if (CanResetSocket(*this, view, socket))
 			{
-				resets.push_back({ .m_Socket = socket, .m_Declaration = FindInputDefault(*this, view, socket) });
+				resets.push_back({ .m_Socket = socket,
+								   .m_Declaration = FindInputDefault(*this, view, socket) });
 			}
 		}
+
 		editor::ResetSocketsToDefault(m_Tables, resets);
 	}
 
@@ -233,7 +274,8 @@ namespace editor
 		const ui::GraphView view = View();
 		if (CanResetSocketComponent(*this, view, socket, component))
 		{
-			editor::ResetSocketComponent(
+			editor::ResetSocketComponent
+			(
 				m_Tables,
 				{ .m_Socket = socket, .m_Declaration = FindInputDefault(*this, view, socket) },
 				component

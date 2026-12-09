@@ -1,4 +1,5 @@
 // Source/Reflect/Bench/BenchWorld.h - the container the JSON benchmark writes and reads: 10k fixture objects.
+
 #pragma once
 
 #include "Fixture200.h"
@@ -11,7 +12,7 @@ namespace bench
 		std::vector<fixture::F7> m_Items;
 	};
 
-// Bulk data: the case the binary format is for (vertex streams, caches). Memory equals the stored form.
+	// Bulk data: the case the binary format is for (vertex streams, caches). Memory equals the stored form.
 	META_STRUCT()
 	struct BulkPoint
 	{

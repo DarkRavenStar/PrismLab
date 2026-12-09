@@ -55,18 +55,22 @@ namespace metagen
 			{
 				return 0;
 			}
+
 			if (fieldType == "enum" || fieldType == "names")
 			{
 				return 1;
 			}
+
 			if (fieldType == "op" || fieldType == "ops")
 			{
 				return 2;
 			}
+
 			if (fieldType == "sockets")
 			{
 				return 3;
 			}
+
 			return UNKNOWN_FIELD_TYPE;
 		}
 
@@ -102,34 +106,49 @@ namespace metagen
 					{
 						field.m_Parameters.push_back(entry.m_Items[i].m_Text);
 					}
+
 					if (field.m_Parameters.size() != ParameterCount(field.m_FieldType))
 					{
-						AddError(
+						AddError
+						(
 							model,
 							record.m_Line,
-							"@schema " + record.m_Name + ": field '" + entry.m_Key + "' of type '" + field.m_FieldType +
+							"@schema " + record.m_Name + ": field '" + entry.m_Key + "' of type '" +
+								field.m_FieldType +
 								"' is unknown or has the wrong number of parameters (see TypedRecords.cpp)"
 						);
+
 						return false;
 					}
+
 					schema.m_Fields.push_back(std::move(field));
 				}
 				else
 				{
-					AddError(
+					AddError
+					(
 						model,
 						record.m_Line,
 						"@schema " + record.m_Name + ": '" + entry.m_Key +
 							"' is neither header, row nor `key: [type, member, ...]`"
 					);
+
 					return false;
 				}
 			}
+
 			if (schema.m_Row.empty())
 			{
-				AddError(model, record.m_Line, "@schema " + record.m_Name + " needs `row: <struct>`");
+				AddError
+				(
+					model,
+					record.m_Line,
+					"@schema " + record.m_Name + " needs `row: <struct>`"
+				);
+
 				return false;
 			}
+
 			return true;
 		}
 
@@ -147,6 +166,7 @@ namespace metagen
 					}
 				}
 			}
+
 			return schemas;
 		}
 
@@ -159,6 +179,7 @@ namespace metagen
 					return &schema;
 				}
 			}
+
 			return nullptr;
 		}
 
@@ -171,6 +192,7 @@ namespace metagen
 					return &field;
 				}
 			}
+
 			return nullptr;
 		}
 
@@ -178,6 +200,7 @@ namespace metagen
 		{
 			char* end = nullptr;
 			std::strtod(text.c_str(), &end);
+
 			return !text.empty() && *end == '\0';
 		}
 
@@ -187,15 +210,18 @@ namespace metagen
 			{
 				return false;
 			}
+
 			for (char c : text)
 			{
-				const bool isPart =
-					c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+				const bool isPart = c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+					(c >= 'A' && c <= 'Z');
+
 				if (!isPart)
 				{
 					return false;
 				}
 			}
+
 			return true;
 		}
 
@@ -208,6 +234,7 @@ namespace metagen
 					c = static_cast<char>(c - 'a' + 'A');
 				}
 			}
+
 			return text;
 		}
 
@@ -218,9 +245,11 @@ namespace metagen
 			{
 				return false;
 			}
+
 			const size_t dot = value.m_Text.find('.');
 			name = value.m_Text.substr(0, dot);
 			immediate = dot == std::string::npos ? "0" : value.m_Text.substr(dot + 1);
+
 			return IsIdentifier(name) && !immediate.empty() &&
 				immediate.find_first_not_of("0123456789") == std::string::npos;
 		}
@@ -237,43 +266,57 @@ namespace metagen
 					? ""
 					: "needs a word or a string";
 			}
+
 			if (type == "enum")
 			{
-				return value.m_Type == MetaValueType::WORD && IsIdentifier(value.m_Text) ? "" : "needs one name";
+				return value.m_Type == MetaValueType::WORD && IsIdentifier(value.m_Text)
+					? ""
+					: "needs one name";
 			}
+
 			if (type == "op")
 			{
 				return SplitOpWord(value, name, immediate) ? "" : "needs `name` or `name.N`";
 			}
+
 			if (value.m_Type != MetaValueType::LIST)
 			{
 				return "needs a [list]";
 			}
+
 			for (const TableValue& item : value.m_Items)
 			{
 				if (type == "ops" && !SplitOpWord(item, name, immediate))
 				{
 					return "items need `name` or `name.N`";
 				}
+
 				if (type == "names" &&
-					(item.m_Key.empty() || item.m_Type == MetaValueType::LIST || item.m_Type == MetaValueType::OBJECT))
+					(item.m_Key.empty() || item.m_Type == MetaValueType::LIST ||
+					 item.m_Type == MetaValueType::OBJECT))
 				{
 					return "items need `name: word`";
 				}
+
 				if (type == "sockets")
 				{
-					if (item.m_Key.empty() || item.m_Type != MetaValueType::WORD || !IsIdentifier(item.m_Text))
+					if (item.m_Key.empty() || item.m_Type != MetaValueType::WORD ||
+						!IsIdentifier(item.m_Text))
 					{
 						return "items need `name: type`";
 					}
+
 					const std::string& defaultText = item.m_Default;
-					const bool isAttribute = defaultText.rfind("attr.", 0) == 0 && IsIdentifier(defaultText.substr(5));
+					const bool isAttribute =
+						defaultText.rfind("attr.", 0) == 0 && IsIdentifier(defaultText.substr(5));
+
 					if (!defaultText.empty() && !isAttribute && !IsNumber(defaultText))
 					{
 						return "bad default '" + defaultText + "' (a number or attr.<name>)";
 					}
 				}
 			}
+
 			return "";
 		}
 
@@ -288,6 +331,7 @@ namespace metagen
 			{
 				return "\"" + value.m_Text + "\""; // escapes kept as written, like EmitValues
 			}
+
 			std::string out = "\"";
 			for (char c : value.m_Text)
 			{
@@ -295,8 +339,10 @@ namespace metagen
 				{
 					out += '\\';
 				}
+
 				out += c;
 			}
+
 			return out + "\"";
 		}
 
@@ -304,6 +350,7 @@ namespace metagen
 		{
 			TableValue value;
 			value.m_Text = text;
+
 			return QuoteText(value);
 		}
 
@@ -312,6 +359,7 @@ namespace metagen
 			std::string name;
 			std::string immediate;
 			SplitOpWord(value, name, immediate);
+
 			return "{ " + field.m_Parameters[1] + "::" + Upper(name) + ", " + immediate + " }";
 		}
 
@@ -329,6 +377,7 @@ namespace metagen
 			{
 				return "{}";
 			}
+
 			const std::string name = out.m_Prefix + "LIST_" + std::to_string(out.m_Counter++);
 			const std::string& rowType = field.m_Parameters[0];
 			out.m_Text += "const " + rowType + " " + name + "[] = {\n";
@@ -340,26 +389,30 @@ namespace metagen
 				}
 				else if (field.m_FieldType == "names")
 				{
-					out.m_Text +=
-						"    { .m_Name = " + QuoteWord(item.m_Key) + ", .m_Text = " + QuoteText(item) + " },\n";
+					out.m_Text += "    { .m_Name = " + QuoteWord(item.m_Key) +
+						", .m_Text = " + QuoteText(item) + " },\n";
 				}
 				else
 				{
 					std::string row = "    { .m_Name = " + QuoteWord(item.m_Key) +
 						", .m_Type = " + field.m_Parameters[1] + "::" + Upper(item.m_Text);
+
 					if (item.m_Default.rfind("attr.", 0) == 0)
 					{
-						row +=
-							", .m_DefaultAttribute = " + field.m_Parameters[2] + "::" + Upper(item.m_Default.substr(5));
+						row += ", .m_DefaultAttribute = " + field.m_Parameters[2] +
+							"::" + Upper(item.m_Default.substr(5));
 					}
 					else if (!item.m_Default.empty())
 					{
 						row += ", .m_DefaultValue = " + NumberLiteral(item.m_Default);
 					}
+
 					out.m_Text += row + " },\n";
 				}
 			}
+
 			out.m_Text += "};\n";
+
 			return "{ " + name + ", " + std::to_string(value.m_Items.size()) + " }";
 		}
 	} // namespace
@@ -369,11 +422,14 @@ namespace metagen
 		const std::vector<Schema> schemas = ReadSchemas(model);
 		for (const RecordDeclaration& record : model.m_Records)
 		{
-			const Schema* schema = record.m_Type == SCHEMA_TYPE ? nullptr : FindSchemaFor(schemas, record.m_Type);
+			const Schema* schema =
+				record.m_Type == SCHEMA_TYPE ? nullptr : FindSchemaFor(schemas, record.m_Type);
+
 			if (!schema)
 			{
 				continue;
 			}
+
 			std::vector<std::string> seen;
 			for (const TableValue& entry : record.m_Entries)
 			{
@@ -381,7 +437,8 @@ namespace metagen
 				std::string problem;
 				if (!field)
 				{
-					problem = "key '" + entry.m_Key + "' is not in the schema of @" + schema->m_Kind;
+					problem =
+						"key '" + entry.m_Key + "' is not in the schema of @" + schema->m_Kind;
 				}
 				else if (std::find(seen.begin(), seen.end(), entry.m_Key) != seen.end())
 				{
@@ -395,10 +452,16 @@ namespace metagen
 						problem = "'" + entry.m_Key + "' " + why;
 					}
 				}
+
 				seen.push_back(entry.m_Key);
 				if (!problem.empty())
 				{
-					AddError(model, record.m_Line, "@" + record.m_Type + " " + record.m_Name + ": " + problem);
+					AddError
+					(
+						model,
+						record.m_Line,
+						"@" + record.m_Type + " " + record.m_Name + ": " + problem
+					);
 				}
 			}
 		}
@@ -410,6 +473,7 @@ namespace metagen
 		{
 			return true; // a schema is never a runtime record
 		}
+
 		for (const RecordDeclaration& other : model.m_Records)
 		{
 			if (other.m_Type == SCHEMA_TYPE && other.m_Name == record.m_Type)
@@ -417,10 +481,15 @@ namespace metagen
 				return true;
 			}
 		}
+
 		return false;
 	}
 
-	TypedRecordEmit EmitTypedRecords(const FileModel& model, const std::string& stem, const std::string& sourcePath)
+	TypedRecordEmit EmitTypedRecords(
+		const FileModel& model,
+		const std::string& stem,
+		const std::string& sourcePath
+	)
 	{
 		TypedRecordEmit result;
 		// ReadSchemas reports to a model; the diagnostics were already raised by ValidateRecordSchemas
@@ -434,6 +503,7 @@ namespace metagen
 			{
 				result.m_Includes += "#include " + QuoteWord(schema.m_Header) + "\n";
 			}
+
 			const std::string prefix = stem + "_" + schema.m_Kind + "_";
 			std::string rows;
 			uint32_t rowCount = 0;
@@ -443,9 +513,12 @@ namespace metagen
 				{
 					continue;
 				}
+
 				ListWriter lists{ result.m_Tables, prefix, counter };
 				std::string row = "    { .m_Name = " + QuoteWord(record.m_Name) +
-					", .m_SourceFile = " + QuoteWord(sourcePath) + ", .m_Line = " + std::to_string(record.m_Line);
+					", .m_SourceFile = " + QuoteWord(sourcePath) +
+					", .m_Line = " + std::to_string(record.m_Line);
+
 				for (const SchemaField& field : schema.m_Fields)
 				{
 					for (const TableValue& entry : record.m_Entries)
@@ -454,6 +527,7 @@ namespace metagen
 						{
 							continue;
 						}
+
 						row += ", ." + field.m_Member + " = ";
 						if (field.m_FieldType == "string")
 						{
@@ -473,20 +547,24 @@ namespace metagen
 						}
 					}
 				}
+
 				rows += row + " },\n";
 				++rowCount;
 			}
+
 			const std::string table = "TYPED_" + prefix + "ROWS";
 			// Rows name only the members a record sets: the omitted ones keep the struct's defaults on purpose.
-			result.m_Tables += "#if defined(__clang__)\n#pragma clang diagnostic push\n"
-							   "#pragma clang diagnostic ignored \"-Wmissing-field-initializers\"\n"
-							   "#elif defined(__GNUC__)\n#pragma GCC diagnostic push\n"
-							   "#pragma GCC diagnostic ignored \"-Wmissing-field-initializers\"\n#endif\n";
+			result.m_Tables +=
+				"#if defined(__clang__)\n#pragma clang diagnostic push\n"
+				"#pragma clang diagnostic ignored \"-Wmissing-field-initializers\"\n"
+				"#elif defined(__GNUC__)\n#pragma GCC diagnostic push\n"
+				"#pragma GCC diagnostic ignored \"-Wmissing-field-initializers\"\n#endif\n";
 			result.m_Tables += "const " + schema.m_Row + " " + table + "[] = {\n" + rows + "};\n";
 			result.m_Tables +=
 				"#if defined(__clang__)\n#pragma clang diagnostic pop\n#elif defined(__GNUC__)\n#pragma GCC diagnostic pop\n#endif\n";
 			result.m_Registrations.push_back({ schema.m_Kind, table, rowCount, schema.m_Row });
 		}
+
 		return result;
 	}
 } // namespace metagen

@@ -1,4 +1,5 @@
 // Docs/Style/StyleExampleTypes.h - small shared types for the coding standard examples (also shows a real project header)
+
 #pragma once
 
 #include <cstdint>

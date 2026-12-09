@@ -14,6 +14,7 @@
 //   platform::CrashHandler crashHandler;
 //   platform::InstallCrashHandler({ .m_OutputDirectory = logFolder, .m_Allocator = allocator }, crashHandler);
 //   platform::RegisterThreadForCrashHandling(crashHandler);  // on every other thread that can crash
+
 #pragma once
 
 #include "Core/Allocator.h"
@@ -27,9 +28,11 @@ namespace platform
 	{
 		const char* m_OutputDirectory = nullptr; // must exist; UTF-8
 		const char* m_FilePrefix = "crash";
-		u32 m_MaxThreads = CRASH_HANDLER_DEFAULT_MAX_THREADS; // POSIX: how many alternate signal stacks are reserved
+		// POSIX: how many alternate signal stacks are reserved
+		u32 m_MaxThreads = CRASH_HANDLER_DEFAULT_MAX_THREADS;
 		bool m_WithFullMemory = false; // Windows: include all of the process memory in the minidump
-		core::Allocator m_Allocator = core::HeapAllocator(); // owns everything needed at crash time, up front
+		// owns everything needed at crash time, up front
+		core::Allocator m_Allocator = core::HeapAllocator();
 	};
 
 	struct CrashHandlerState;
@@ -41,7 +44,11 @@ namespace platform
 
 	// Registers the calling thread too. UNAVAILABLE when a handler is already installed in this process, NOT_FOUND when
 	// the output directory does not exist, NOT_SUPPORTED on a platform without a back end.
-	[[nodiscard]] PlatformStatus InstallCrashHandler(const CrashHandlerDesc& desc, CrashHandler& handler);
+	[[nodiscard]] PlatformStatus InstallCrashHandler
+	(
+		const CrashHandlerDesc& desc,
+		CrashHandler& handler
+	);
 
 	// Restores the previous handlers. Other registered threads must have unregistered or ended first: POSIX signal
 	// stacks are freed here.

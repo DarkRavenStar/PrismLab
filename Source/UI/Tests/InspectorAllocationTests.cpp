@@ -25,7 +25,8 @@ namespace
 	constexpr u32 COUNTED_FRAMES = 3;
 	constexpr u32 ARRAY_ELEMENTS = 6; // two more than one line of drag fields holds
 	constexpr u32 FIRST_ELEMENT_OF_SECOND_LINE = 4;
-	constexpr f32 FIRST_FIELD_INSET_PIXELS = 8.0f; // from the left edge of a drag row: inside its first field
+	// from the left edge of a drag row: inside its first field
+	constexpr f32 FIRST_FIELD_INSET_PIXELS = 8.0f;
 	constexpr f32 DRAG_DISTANCE_PIXELS = 40.0f;
 	constexpr int LEFT_MOUSE_BUTTON = 0;
 
@@ -45,16 +46,22 @@ namespace
 		{
 			g_HeapCounter.m_Count.fetch_add(1, std::memory_order_relaxed);
 		}
+
 		void* memory = nullptr;
 #if defined(_WIN32)
 		memory = _aligned_malloc(size == 0 ? 1 : size, alignment);
 #else
-		memory = std::aligned_alloc(alignment, ((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment);
+		memory = std::aligned_alloc
+		(
+			alignment,
+			((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment
+		);
 #endif
 		if (memory == nullptr)
 		{
 			throw std::bad_alloc();
 		}
+
 		return memory;
 	}
 
@@ -97,6 +104,7 @@ namespace
 		type.m_Name = name;
 		type.m_Type = code;
 		type.m_Size = size;
+
 		return type;
 	}
 
@@ -109,10 +117,16 @@ namespace
 		types.m_Mode = MakeType("Mode", reflect::TypeCode::ENUM, sizeof(u32));
 		types.m_Mode.m_EnumValues = MODE_VALUES;
 		types.m_Mode.m_EnumValueCount = static_cast<u32>(std::size(MODE_VALUES));
+
 		return types;
 	}
 
-	ui::InspectorRow MakeRow(ui::InspectorWidget widget, const char* name, const reflect::TypeInfo& type, size_t offset)
+	ui::InspectorRow MakeRow(
+		ui::InspectorWidget widget,
+		const char* name,
+		const reflect::TypeInfo& type,
+		size_t offset
+	)
 	{
 		ui::InspectorRow row;
 		row.m_Widget = widget;
@@ -121,6 +135,7 @@ namespace
 		row.m_FieldType = &type;
 		row.m_Offset = static_cast<u32>(offset);
 		row.m_Step = 1.0;
+
 		return row;
 	}
 
@@ -130,12 +145,32 @@ namespace
 		std::vector<ui::InspectorRow> rows =
 		{
 			MakeRow(ui::InspectorWidget::CHECKBOX, "m_IsOn", types.m_Bool, offsetof(Probe, m_IsOn)),
-			MakeRow(ui::InspectorWidget::DRAG_FLOAT, "m_Ratio", types.m_Float, offsetof(Probe, m_Ratio)),
-			MakeRow(ui::InspectorWidget::DRAG_INT, "m_Count", types.m_Integer, offsetof(Probe, m_Count)),
+			MakeRow
+			(
+				ui::InspectorWidget::DRAG_FLOAT,
+				"m_Ratio",
+				types.m_Float,
+				offsetof(Probe, m_Ratio)
+			),
+			MakeRow
+			(
+				ui::InspectorWidget::DRAG_INT,
+				"m_Count",
+				types.m_Integer,
+				offsetof(Probe, m_Count)
+			),
 			MakeRow(ui::InspectorWidget::COMBO, "m_Mode", types.m_Mode, offsetof(Probe, m_Mode)),
-			MakeRow(ui::InspectorWidget::DRAG_FLOAT_ARRAY, "m_Values", types.m_Float, offsetof(Probe, m_Values)),
+			MakeRow
+			(
+				ui::InspectorWidget::DRAG_FLOAT_ARRAY,
+				"m_Values",
+				types.m_Float,
+				offsetof(Probe, m_Values)
+			),
 		};
+
 		rows.back().m_ElementCount = ARRAY_ELEMENTS;
+
 		return rows;
 	}
 
@@ -148,7 +183,9 @@ namespace
 		unsigned char* pixels = nullptr;
 		int width = 0;
 		int height = 0;
-		io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // no renderer backend: the atlas is built here
+		// no renderer backend: the atlas is built here
+		io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+
 		return context;
 	}
 
@@ -181,6 +218,7 @@ namespace
 		frame.m_LastItemMaximum = ImGui::GetItemRectMax();
 		ImGui::End();
 		ImGui::Render();
+
 		return frame;
 	}
 
@@ -199,10 +237,12 @@ namespace
 		{
 			drawn = DrawProbeFrame(rows, probe, edits);
 		}
+
 		ImGuiIO& io = ImGui::GetIO();
 		const f32 x = drawn.m_LastItemMinimum.x + FIRST_FIELD_INSET_PIXELS;
 		const f32 lineSpacing = drawn.m_LineHeight + ImGui::GetStyle().ItemSpacing.y;
-		const f32 y = drawn.m_LastItemMinimum.y + static_cast<f32>(line) * lineSpacing + drawn.m_LineHeight * 0.5f;
+		const f32 y = drawn.m_LastItemMinimum.y + static_cast<f32>(line) * lineSpacing +
+			drawn.m_LineHeight * 0.5f;
 		io.AddMousePosEvent(x, y);
 		DrawProbeFrame(rows, probe, edits);
 		io.AddMouseButtonEvent(LEFT_MOUSE_BUTTON, true);
@@ -212,6 +252,7 @@ namespace
 		DrawProbeFrame(rows, probe, edits);
 		io.AddMouseButtonEvent(LEFT_MOUSE_BUTTON, false);
 		DrawProbeFrame(rows, probe, edits);
+
 		return edits;
 	}
 } // namespace
@@ -295,6 +336,7 @@ TEST_CASE("InspectorFrameWithoutAnEditDoesNotAllocate")
 	{
 		CHECK(DrawProbeFrame(rows, &probe, edits).m_AllocationCount == 0);
 	}
+
 	CHECK(edits.empty());
 	ImGui::DestroyContext(context);
 }
@@ -304,27 +346,54 @@ TEST_CASE("InspectorReadOnlyRowsDoNotAllocate")
 {
 	struct ReadOnlyProbe
 	{
-		std::string m_Path = "a string long enough to live on the heap, so a copy of it would allocate";
+		std::string m_Path =
+			"a string long enough to live on the heap, so a copy of it would allocate";
 		std::vector<std::string> m_Names = { "first name of the list", "second name of the list" };
 		u32 m_Other = 0;
 	};
 
 	ImGuiContext* context = CreateHeadlessContext();
-	const reflect::TypeInfo stringType = MakeType("std::string", reflect::TypeCode::STRING, sizeof(std::string));
+	const reflect::TypeInfo stringType =
+		MakeType("std::string", reflect::TypeCode::STRING, sizeof(std::string));
+
 	const reflect::TypeInfo otherType =
 		MakeType("probe::ATypeWithALongNameAndNoTextForm", reflect::TypeCode::STRUCT, sizeof(u32));
+
 	const ReadOnlyProbe probe;
 	// The containers can make the probe a non-standard-layout type, which offsetof does not take: offsets are measured.
 	const auto offsetInProbe = [&probe](const void* member)
 	{
-		return static_cast<size_t>(static_cast<const u8*>(member) - reinterpret_cast<const u8*>(&probe));
+		return static_cast<size_t>
+		(
+			static_cast<const u8*>(member) - reinterpret_cast<const u8*>(&probe)
+		);
 	};
+
 	std::vector<ui::InspectorRow> rows =
 	{
-		MakeRow(ui::InspectorWidget::READ_ONLY_TEXT, "m_Path", stringType, offsetInProbe(&probe.m_Path)),
-		MakeRow(ui::InspectorWidget::READ_ONLY_TEXT, "m_Names", stringType, offsetInProbe(&probe.m_Names)),
-		MakeRow(ui::InspectorWidget::READ_ONLY_TEXT, "m_Other", otherType, offsetInProbe(&probe.m_Other)),
+		MakeRow
+		(
+			ui::InspectorWidget::READ_ONLY_TEXT,
+			"m_Path",
+			stringType,
+			offsetInProbe(&probe.m_Path)
+		),
+		MakeRow
+		(
+			ui::InspectorWidget::READ_ONLY_TEXT,
+			"m_Names",
+			stringType,
+			offsetInProbe(&probe.m_Names)
+		),
+		MakeRow
+		(
+			ui::InspectorWidget::READ_ONLY_TEXT,
+			"m_Other",
+			otherType,
+			offsetInProbe(&probe.m_Other)
+		),
 	};
+
 	rows[1].m_Container = reflect::ContainerType::VECTOR;
 	rows[1].m_VectorOperations = reflect::VectorOperationsFor<std::vector<std::string>>();
 	std::vector<ui::FieldEdit> edits;
@@ -338,6 +407,7 @@ TEST_CASE("InspectorReadOnlyRowsDoNotAllocate")
 	{
 		CHECK(DrawProbeFrame(rows, &probe, edits).m_AllocationCount == 0);
 	}
+
 	ImGui::DestroyContext(context);
 }
 
@@ -366,6 +436,7 @@ TEST_CASE("InspectorEditCarriesTheWholeField")
 	{
 		CHECK(edited[i] == probe.m_Values[i]);
 	}
+
 	ImGui::DestroyContext(context);
 }
 
@@ -394,6 +465,7 @@ TEST_CASE("InspectorEditsTheElementsOfTheSecondLine")
 			CHECK(edited[i] == probe.m_Values[i]);
 		}
 	}
+
 	ImGui::DestroyContext(context);
 }
 
@@ -424,6 +496,7 @@ TEST_CASE("InspectorDragsAnUnsignedFieldAsUnsigned")
 	{
 		MakeRow(ui::InspectorWidget::DRAG_INT, "m_Mode", unsignedType, offsetof(Probe, m_Mode)),
 	};
+
 	const Probe probe;
 
 	const std::vector<ui::FieldEdit> edits = DragLastRow(rows, &probe, 0, -DRAG_DISTANCE_PIXELS);

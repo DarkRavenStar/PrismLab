@@ -13,6 +13,7 @@
 // The choice is made in one function (ChooseTextureFormat); the native Vulkan backend only has to fill TextureCodecSupport.
 // Mip chains are built here (sRGB-correct box filter) and each level is compressed on its own.
 // Compressed results are stored in a small cache file (TextureCache.h). See README.md in this folder.
+
 #pragma once
 
 #include <atomic>
@@ -60,6 +61,7 @@ namespace render
 
 	// Number of mip levels of a full chain down to 1 x 1.
 	u32 FullMipCount(u32 width, u32 height);
+
 	// Block codecs need whole blocks: width and height are multiples of 4 (and at least 4). Others use RGBA8.
 	bool CanBlockCompress(u32 width, u32 height);
 
@@ -89,7 +91,14 @@ namespace render
 
 	// Full chain, level 0 first (a copy of the input). sRGB images are averaged in linear light; normals are renormalised;
 	// alpha is averaged as is.
-	std::vector<MipImage> BuildMipChain(const u8* rgba, u32 width, u32 height, TextureRole role, bool isSrgb);
+	std::vector<MipImage> BuildMipChain
+	(
+		const u8* rgba,
+		u32 width,
+		u32 height,
+		TextureRole role,
+		bool isSrgb
+	);
 
 	struct CompressedLevel
 	{

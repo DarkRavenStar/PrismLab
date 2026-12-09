@@ -17,6 +17,7 @@
 //   core::FreeSlot(slots, slot, generation);                               // in use -> free, generation + 1
 //   core::GrowSlotTable(slots, 2048);                                      // the handles stay valid
 //   core::DestroySlotTable(slots);
+
 #pragma once
 
 #include "Core/Allocator.h"
@@ -27,11 +28,13 @@ namespace core
 	constexpr u32 SLOT_INDEX_NONE = 0xffffffffu; // end of the free list, or "no slot"
 	constexpr u32 SLOT_STATE_IN_USE = 0xfffffffeu;
 	constexpr u32 SLOT_STATE_RETIRED = 0xfffffffdu;
-	constexpr u32 SLOT_MAXIMUM_CAPACITY = SLOT_STATE_RETIRED; // slot indices stay below the state values
+	// slot indices stay below the state values
+	constexpr u32 SLOT_MAXIMUM_CAPACITY = SLOT_STATE_RETIRED;
 
 	struct SlotRow
 	{
-		u32 m_Generation = 1; // 1 or more; 0 is never issued, so a default handle (generation 0) is always null
+		// 1 or more; 0 is never issued, so a default handle (generation 0) is always null
+		u32 m_Generation = 1;
 		u32 m_NextFreeOrState = SLOT_INDEX_NONE;
 	};
 
@@ -47,6 +50,7 @@ namespace core
 	// An empty table (m_Rows == nullptr, m_Capacity == 0) that behaves as full when the allocation fails or the capacity is
 	// above SLOT_MAXIMUM_CAPACITY. The lowest slot is handed out first.
 	[[nodiscard]] SlotTable CreateSlotTable(u32 capacity, Allocator allocator);
+
 	void DestroySlotTable(SlotTable& table);
 
 	// Grows to `newCapacity` slots, keeping every row (and so every handle). The new slots go first on the free list, lowest

@@ -1,5 +1,6 @@
 // Source/UI/Theme.h
 // Palette with semantic roles (panels ask for a meaning, never raw RGB), socket and category colours, fonts, ImGui style.
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -45,11 +46,16 @@ namespace ui
 	};
 
 	u32 ThemeColor(ColorRole role);
+
 	u32 SocketColor(SocketType type);
+
 	u32 NodeCategoryColor(NodeCategory category);
+
 	// Frame hue by nesting level: violet, teal, amber.
 	u32 FrameColor(u8 level);
+
 	const char* SocketTypeName(SocketType type);
+
 	const char* NodeCategoryName(NodeCategory category);
 
 	struct MsdfTextBackend;
@@ -75,6 +81,7 @@ namespace ui
 
 	// The context the calls without a `Context&` parameter use; never null. Until SetCurrentContext is called it is a built-in one.
 	Context& GetCurrentContext();
+
 	// Makes `context` current; nullptr goes back to the built-in one. The caller keeps `context` alive while it is current.
 	void SetCurrentContext(Context* context);
 
@@ -97,13 +104,24 @@ namespace ui
 
 	// Same, with bundled fonts (ThirdParty/fonts) read by the host, so every platform renders the same.
 	void LoadFonts(const FontSources& sources); // into the current context
+
 	void LoadFonts(Context& context, const FontSources& sources);
+
 	const Fonts& GetFonts(); // of the current context
+
 	const Fonts& GetFonts(Context& context);
+
 	// Gives the canvas MSDF text backends (UI/MsdfCanvasText.h) for the regular, bold and monospace font; nullptr keeps ImGui's bitmap glyphs for that font.
 	// current context
-	void SetMsdfText(const MsdfTextBackend* regular, const MsdfTextBackend* bold, const MsdfTextBackend* monospace);
-	void SetMsdfText(
+	void SetMsdfText
+	(
+		const MsdfTextBackend* regular,
+		const MsdfTextBackend* bold,
+		const MsdfTextBackend* monospace
+	);
+
+	void SetMsdfText
+	(
 		Context& context,
 		const MsdfTextBackend* regular,
 		const MsdfTextBackend* bold,

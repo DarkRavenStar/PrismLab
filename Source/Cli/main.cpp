@@ -53,7 +53,8 @@ namespace
 	// Atomic, like the editor's saves: a failed export never leaves half a file where a good one was.
 	bool WriteFile(const char* path, const std::string& text)
 	{
-		return platform::WriteFileAtomically(path, std::string_view(text)) == platform::PlatformStatus::OK;
+		return platform::WriteFileAtomically(path, std::string_view(text)) ==
+			platform::PlatformStatus::OK;
 	}
 
 	void PrintReport(const material::Report& report)
@@ -61,7 +62,8 @@ namespace
 		static const char* const SEVERITY_NAMES[] = { "info", "warning", "error" };
 		for (const material::Message& message : report.m_Messages)
 		{
-			std::fprintf(
+			std::fprintf
+			(
 				stderr,
 				"%s: %s\n",
 				SEVERITY_NAMES[static_cast<unsigned>(message.m_Severity)],
@@ -80,14 +82,17 @@ namespace
 		graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });
 		material::SocketDefaults defaults;
 		u32 failedLink = material::NO_FAILED_LINK;
-		const graph::Error buildError = material::BuildGraph(description, catalogue, g, defaults, &failedLink);
+		const graph::Error buildError =
+			material::BuildGraph(description, catalogue, g, defaults, &failedLink);
+
 		bool isOk = buildError == graph::Error::NONE;
 		if (!isOk)
 		{
 			// Without this message the user would read "compile: failed (see messages above)" and find none.
 			if (failedLink != material::NO_FAILED_LINK)
 			{
-				std::fprintf(
+				std::fprintf
+				(
 					stderr,
 					"error: link %u of the material cannot be built: %s\n",
 					failedLink,
@@ -96,32 +101,45 @@ namespace
 			}
 			else
 			{
-				std::fprintf(stderr, "error: the material graph cannot be built: %s\n", graph::ErrorName(buildError));
+				std::fprintf
+				(
+					stderr,
+					"error: the material graph cannot be built: %s\n",
+					graph::ErrorName(buildError)
+				);
 			}
 		}
+
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
-		isOk = isOk && material::Lower(g, catalogue, defaults, { .m_BakeDefaults = true }, ir, diagnostics);
+		isOk = isOk &&
+			material::Lower(g, catalogue, defaults, { .m_BakeDefaults = true }, ir, diagnostics);
+
 		if (isOk)
 		{
 			material::Optimize(ir);
 			// After folding: 0 ^ -1 is infinite only once it is folded to a constant.
 			isOk = material::CheckFiniteConstants(ir, diagnostics);
 		}
+
 		for (const material::Diagnostic& diagnostic : diagnostics)
 		{
-			std::fprintf(
+			std::fprintf
+			(
 				stderr,
 				"compile: %s: %s\n",
 				material::DiagnosticCodeName(diagnostic.m_Code),
 				diagnostic.m_Message.c_str()
 			);
 		}
+
 		if (isOk)
 		{
 			hlsl = material::EmitHlsl(ir);
 		}
+
 		graph::DestroyGraph(g);
+
 		return isOk;
 	}
 
@@ -130,11 +148,19 @@ namespace
 		reflect::Registry registry = reflect::MakeRegistry();
 		material::NodeCatalog catalogue;
 		std::string errors;
-		if (!material::RegisterNodeRecords(registry) || !material::BuildNodeCatalog(registry, catalogue, &errors))
+		if (!material::RegisterNodeRecords(registry) ||
+			!material::BuildNodeCatalog(registry, catalogue, &errors))
 		{
-			std::fprintf(stderr, "error: this build has no material node catalogue\n%s", errors.c_str());
+			std::fprintf
+			(
+				stderr,
+				"error: this build has no material node catalogue\n%s",
+				errors.c_str()
+			);
+
 			return EXIT_FAILED;
 		}
+
 		material::MaterialDescription description;
 		if (arguments.m_ImportPath)
 		{
@@ -142,8 +168,10 @@ namespace
 			if (!ReadFile(arguments.m_ImportPath, text))
 			{
 				std::fprintf(stderr, "error: cannot read %s\n", arguments.m_ImportPath);
+
 				return EXIT_FAILED;
 			}
+
 			material::Report report;
 			const bool isImported = material::ImportMaterialX
 			(
@@ -153,11 +181,13 @@ namespace
 				description,
 				report
 			);
+
 			PrintReport(report);
 			if (!isImported)
 			{
 				return EXIT_FAILED;
 			}
+
 			std::printf
 			(
 				"imported %s: %zu nodes, %zu links, %u warnings\n",
@@ -166,16 +196,20 @@ namespace
 				description.m_Links.size(),
 				report.Count(material::Severity::WARNING)
 			);
+
 			std::string hlsl;
 			const bool isCompiled = Compile(description, catalogue, hlsl);
 			std::printf("compile: %s\n", isCompiled ? "ok" : "failed (see messages above)");
 			if (!isCompiled)
 			{
-				return EXIT_FAILED; // scripts and CI read the exit code: the header promises 1 for a failed operation
+				// scripts and CI read the exit code: the header promises 1 for a failed operation
+				return EXIT_FAILED;
 			}
+
 			if (arguments.m_HlslPath && !WriteFile(arguments.m_HlslPath, hlsl))
 			{
 				std::fprintf(stderr, "error: cannot write %s\n", arguments.m_HlslPath);
+
 				return EXIT_FAILED;
 			}
 		}
@@ -184,23 +218,35 @@ namespace
 			description = material::MakeSampleDescription(catalogue, arguments.m_Sample);
 			if (description.m_Nodes.empty())
 			{
-				std::fprintf(stderr, "error: unknown sample %s (known: copper)\n", arguments.m_Sample);
+				std::fprintf
+				(
+					stderr,
+					"error: unknown sample %s (known: copper)\n",
+					arguments.m_Sample
+				);
+
 				return EXIT_FAILED;
 			}
 		}
+
 		if (arguments.m_ExportPath)
 		{
 			std::string text;
 			material::Report exportReport;
-			const bool isExported = material::ExportMaterialX(description, catalogue, text, exportReport);
+			const bool isExported =
+				material::ExportMaterialX(description, catalogue, text, exportReport);
+
 			PrintReport(exportReport);
 			if (!isExported || !WriteFile(arguments.m_ExportPath, text))
 			{
 				std::fprintf(stderr, "error: cannot write %s\n", arguments.m_ExportPath);
+
 				return EXIT_FAILED;
 			}
+
 			std::printf("exported %s\n", arguments.m_ExportPath);
 		}
+
 		return EXIT_OK;
 	}
 	// The report over every module this program links; the editor's own types are not among them.
@@ -210,20 +256,29 @@ namespace
 		std::string errors;
 		scene::RegisterSceneReflection(registry);
 		if (!cli::RegisterCliReflection(registry) || !material::RegisterNodeRecords(registry) ||
-			!render::RegisterRenderReflection(registry) || !reflect::FinalizeRegistry(registry, &errors))
+			!render::RegisterRenderReflection(registry) ||
+			!reflect::FinalizeRegistry(registry, &errors))
 		{
 			std::fprintf(stderr, "error: reflection registry: %s\n", errors.c_str());
+
 			return EXIT_FAILED;
 		}
 
 		const std::string report = reflect::CacheLineReport(registry, filter, lineBytes);
 		if (report.empty())
 		{
-			std::fprintf(stderr, "error: no reflected struct matches %s, or the line size is 0\n", filter.c_str());
+			std::fprintf
+			(
+				stderr,
+				"error: no reflected struct matches %s, or the line size is 0\n",
+				filter.c_str()
+			);
+
 			return EXIT_FAILED;
 		}
 
 		std::fputs(report.c_str(), stdout);
+
 		return EXIT_OK;
 	}
 	// Flags generated from cli::CliOptions (Source/Reflect/CommandLine.h); the spellings of the usage text stay as aliases.
@@ -234,40 +289,61 @@ namespace
 		if (!cli::RegisterCliReflection(registry) || !reflect::FinalizeRegistry(registry, &errors))
 		{
 			std::fprintf(stderr, "error: reflection registry: %s\n", errors.c_str());
+
 			return EXIT_FAILED;
 		}
+
 		const reflect::CommandLineTarget targets[] =
 		{
 			{ "cli", "cli::CliOptions", &storage },
 		};
+
 		const reflect::CommandLineAlias aliases[] =
 		{
-			{ "version", "cli.shows-version" },   { "import-mtlx", "cli.import-mtlx" },
-			{ "export-mtlx", "cli.export-mtlx" }, { "hlsl", "cli.hlsl" },
-			{ "material", "cli.material" },       { "sample", "cli.sample" },
-			{ "cache-lines", "cli.cache-lines" }, { "cache-line-bytes", "cli.cache-line-bytes" },
+			{ "version", "cli.shows-version" },
+			{ "import-mtlx", "cli.import-mtlx" },
+			{ "export-mtlx", "cli.export-mtlx" },
+			{ "hlsl", "cli.hlsl" },
+			{ "material", "cli.material" },
+			{ "sample", "cli.sample" },
+			{ "cache-lines", "cli.cache-lines" },
+			{ "cache-line-bytes", "cli.cache-line-bytes" },
 		};
-		const reflect::CommandLineResult result = reflect::ParseCommandLine(registry, argc, argv, targets, aliases);
+
+		const reflect::CommandLineResult result =
+			reflect::ParseCommandLine(registry, argc, argv, targets, aliases);
+
 		if (result.m_WantsHelp)
 		{
 			std::printf("%s\n%s", USAGE, reflect::CommandLineHelp(registry, targets).c_str());
+
 			return EXIT_OK;
 		}
+
 		if (!result.m_IsOk)
 		{
 			std::fprintf(stderr, "error: %s\n%s", result.m_Error.c_str(), USAGE);
+
 			return EXIT_USAGE;
 		}
+
 		if (storage.m_ShowsVersion)
 		{
 			std::printf("prismlab %s\n", app::Version());
+
 			return EXIT_OK;
 		}
-		arguments.m_ImportPath = storage.m_ImportMtlx.empty() ? nullptr : storage.m_ImportMtlx.c_str();
-		arguments.m_ExportPath = storage.m_ExportMtlx.empty() ? nullptr : storage.m_ExportMtlx.c_str();
+
+		arguments.m_ImportPath =
+			storage.m_ImportMtlx.empty() ? nullptr : storage.m_ImportMtlx.c_str();
+
+		arguments.m_ExportPath =
+			storage.m_ExportMtlx.empty() ? nullptr : storage.m_ExportMtlx.c_str();
+
 		arguments.m_HlslPath = storage.m_Hlsl.empty() ? nullptr : storage.m_Hlsl.c_str();
 		arguments.m_Material = storage.m_Material.c_str();
 		arguments.m_Sample = storage.m_Sample.c_str();
+
 		return -1;
 	}
 } // namespace
@@ -281,6 +357,7 @@ int main(int argc, char** argv)
 	{
 		return parseResult;
 	}
+
 	if (!storage.m_CacheLines.empty())
 	{
 		return RunCacheLineReport(storage.m_CacheLines, storage.m_CacheLineBytes);
@@ -289,12 +366,16 @@ int main(int argc, char** argv)
 	if (arguments.m_HlslPath && !arguments.m_ImportPath)
 	{
 		std::fprintf(stderr, "error: --hlsl needs --import-mtlx\n%s", USAGE);
+
 		return EXIT_USAGE;
 	}
+
 	if (!arguments.m_ImportPath && !arguments.m_ExportPath)
 	{
 		std::printf("%s", USAGE);
+
 		return argc >= 2 ? EXIT_USAGE : EXIT_OK;
 	}
+
 	return RunMaterialX(arguments);
 }

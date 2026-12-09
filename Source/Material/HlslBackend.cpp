@@ -126,18 +126,12 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		{
 			switch (type)
 			{
-			case ValueType::F1:
-				return "float";
-			case ValueType::F2:
-				return "float2";
-			case ValueType::F3:
-				return "float3";
-			case ValueType::F4:
-				return "float4";
-			case ValueType::SURFACE:
-				return "MaterialSurface";
-			default:
-				return "void";
+			case ValueType::F1: return "float";
+			case ValueType::F2: return "float2";
+			case ValueType::F3: return "float3";
+			case ValueType::F4: return "float4";
+			case ValueType::SURFACE: return "MaterialSurface";
+			default: return "void";
 			}
 		}
 
@@ -145,14 +139,10 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		{
 			switch (type)
 			{
-			case ValueType::F1:
-				return ".x";
-			case ValueType::F2:
-				return ".xy";
-			case ValueType::F3:
-				return ".xyz";
-			default:
-				return "";
+			case ValueType::F1: return ".x";
+			case ValueType::F2: return ".xy";
+			case ValueType::F3: return ".xyz";
+			default: return "";
 			}
 		}
 
@@ -165,6 +155,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 			{
 				s += ".0";
 			}
+
 			return s;
 		}
 
@@ -172,15 +163,15 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		{
 			switch (type)
 			{
-			case ValueType::F1:
-				return FloatLiteral(c.x);
+			case ValueType::F1: return FloatLiteral(c.x);
 			case ValueType::F2:
 				return "float2(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ")";
 			case ValueType::F3:
-				return "float3(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ", " + FloatLiteral(c.z) + ")";
+				return "float3(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ", " +
+					FloatLiteral(c.z) + ")";
 			default:
-				return "float4(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ", " + FloatLiteral(c.z) + ", " +
-					FloatLiteral(c.w) + ")";
+				return "float4(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ", " +
+					FloatLiteral(c.z) + ", " + FloatLiteral(c.w) + ")";
 			}
 		}
 
@@ -192,14 +183,18 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		// The slot's components inside its row of the constant block; a whole row needs no swizzle.
 		std::string ParameterExpression(ParameterPlace place)
 		{
-			std::string expression =
-				"g_MaterialParams[" + std::to_string(place.m_FirstFloat / PARAMETER_ROW_FLOATS) + "]";
+			std::string expression = "g_MaterialParams[" +
+				std::to_string(place.m_FirstFloat / PARAMETER_ROW_FLOATS) + "]";
 			if (place.m_ComponentCount < PARAMETER_ROW_FLOATS)
 			{
-				expression +=
-					"." +
-					std::string("xyzw").substr(place.m_FirstFloat % PARAMETER_ROW_FLOATS, place.m_ComponentCount);
+				expression += "." +
+					std::string("xyzw").substr
+					(
+						place.m_FirstFloat % PARAMETER_ROW_FLOATS,
+						place.m_ComponentCount
+					);
 			}
+
 			return expression;
 		}
 	} // namespace
@@ -211,16 +206,25 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		{
 			out += TEXTURE_DECLARATIONS_HLSL;
 		}
+
 		const std::vector<ParameterPlace> places = PlaceParameters(ir);
 		out += "\ncbuffer MaterialParams : register(b0, space3)\n{\n    float4 g_MaterialParams[" +
 			std::to_string(ParameterRowCount(places)) + "];\n};\n\n";
 		out += "MaterialSurface EvaluateMaterial(MaterialInputs input)\n{\n";
-		static const char* const ATTRIBUTES[] = { "input.uv", "input.normal", "input.position", "input.view" };
+		static const char* const ATTRIBUTES[] =
+		{ "input.uv",
+												  "input.normal",
+												  "input.position",
+												  "input.view" };
+
 		static const char* const BUILTINS[] = { "prism_checker", "prism_fresnel_schlick" };
 		static const char* const SURFACE_FIELD_NAMES[] =
-		{ "base_color",      "base_metalness", "specular_roughness",
-														   "specular_ior",    "emission_color", "geometry_normal",
+		{ "base_color",         "base_metalness",
+														   "specular_roughness",
+			"specular_ior",
+														   "emission_color",     "geometry_normal",
 														   "geometry_opacity" };
+
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
 			const Op op = ir.m_Op[i];
@@ -229,129 +233,102 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 			{
 				return ValueName(Argument(ir, i, index));
 			};
+
 			std::string expression;
 			switch (op)
 			{
 			case Op::CONSTANT:
 				expression = ConstantLiteral(ir.m_Constants[ir.m_Immediate[i]], type);
 				break;
-			case Op::PARAMETER:
-				expression = ParameterExpression(places[ir.m_Immediate[i]]);
-				break;
-			case Op::ATTRIBUTE:
-				expression = ATTRIBUTES[ir.m_Immediate[i]];
-				break;
+			case Op::PARAMETER: expression = ParameterExpression(places[ir.m_Immediate[i]]); break;
+			case Op::ATTRIBUTE: expression = ATTRIBUTES[ir.m_Immediate[i]]; break;
 			case Op::SPLAT:
 				expression = std::string(HlslType(type)) + "(" + argument(0) + ", " + argument(0) +
 					(type == ValueType::F2 ? "" : ", " + argument(0)) +
 					(type == ValueType::F4 ? ", " + argument(0) : "") + ")";
 				break;
-			case Op::ADD:
-				expression = argument(0) + " + " + argument(1);
-				break;
-			case Op::SUBTRACT:
-				expression = argument(0) + " - " + argument(1);
-				break;
-			case Op::MULTIPLY:
-				expression = argument(0) + " * " + argument(1);
-				break;
+			case Op::ADD: expression = argument(0) + " + " + argument(1); break;
+			case Op::SUBTRACT: expression = argument(0) + " - " + argument(1); break;
+			case Op::MULTIPLY: expression = argument(0) + " * " + argument(1); break;
 			case Op::DIVIDE:
 				expression = "prism_div(" + argument(0) + ", " + argument(1) + ")";
 				break;
 			case Op::POWER:
 				expression = "prism_pow(" + argument(0) + ", " + argument(1) + ")";
 				break;
-			case Op::SATURATE:
-				expression = "saturate(" + argument(0) + ")";
-				break;
-			case Op::ABSOLUTE:
-				expression = "abs(" + argument(0) + ")";
-				break;
-			case Op::SQUARE_ROOT:
-				expression = "sqrt(max(" + argument(0) + ", 0.0))";
-				break;
-			case Op::MINIMUM:
-				expression = "min(" + argument(0) + ", " + argument(1) + ")";
-				break;
-			case Op::MAXIMUM:
-				expression = "max(" + argument(0) + ", " + argument(1) + ")";
-				break;
-			case Op::SINE:
-				expression = "sin(" + argument(0) + ")";
-				break;
-			case Op::COSINE:
-				expression = "cos(" + argument(0) + ")";
-				break;
-			case Op::FLOOR:
-				expression = "floor(" + argument(0) + ")";
-				break;
-			case Op::FRACTION:
-				expression = "frac(" + argument(0) + ")";
-				break;
+			case Op::SATURATE: expression = "saturate(" + argument(0) + ")"; break;
+			case Op::ABSOLUTE: expression = "abs(" + argument(0) + ")"; break;
+			case Op::SQUARE_ROOT: expression = "sqrt(max(" + argument(0) + ", 0.0))"; break;
+			case Op::MINIMUM: expression = "min(" + argument(0) + ", " + argument(1) + ")"; break;
+			case Op::MAXIMUM: expression = "max(" + argument(0) + ", " + argument(1) + ")"; break;
+			case Op::SINE: expression = "sin(" + argument(0) + ")"; break;
+			case Op::COSINE: expression = "cos(" + argument(0) + ")"; break;
+			case Op::FLOOR: expression = "floor(" + argument(0) + ")"; break;
+			case Op::FRACTION: expression = "frac(" + argument(0) + ")"; break;
 			case Op::SMOOTH_STEP:
 			{
 				// The CPU's order: the upper edge, then the lower edge, then the ramp between them.
 				const std::string position = ValueName(i) + "_position";
-				out += "    " + std::string(HlslType(type)) + " " + position + " = prism_div(" + argument(0) + " - " +
-					argument(1) + ", " + argument(2) + " - " + argument(1) + ");\n";
-				expression =
-					"prism_smooth(" + argument(0) + ", " + argument(1) + ", " + argument(2) + ", " + position + ")";
+				out += "    " + std::string(HlslType(type)) + " " + position + " = prism_div(" +
+					argument(0) + " - " + argument(1) + ", " + argument(2) + " - " + argument(1) +
+					");\n";
+				expression = "prism_smooth(" + argument(0) + ", " + argument(1) + ", " +
+					argument(2) + ", " + position + ")";
 				break;
 			}
 			case Op::REMAP:
-				expression = argument(3) + " + prism_div(" + argument(0) + " - " + argument(1) + ", " + argument(2) +
-					" - " + argument(1) + ") * (" + argument(4) + " - " + argument(3) + ")";
+				expression = argument(3) + " + prism_div(" + argument(0) + " - " + argument(1) +
+					", " + argument(2) + " - " + argument(1) + ") * (" + argument(4) + " - " +
+					argument(3) + ")";
 				break;
 			case Op::MIX:
 				expression = "lerp(" + argument(1) + ", " + argument(2) + ", " + argument(0) + ")";
 				break;
-			case Op::DOT:
-				expression = "dot(" + argument(0) + ", " + argument(1) + ")";
-				break;
-			case Op::LENGTH:
-				expression = "length(" + argument(0) + ")";
-				break;
-			case Op::NORMALIZE:
-				expression = "prism_normalize(" + argument(0) + ")";
-				break;
+			case Op::DOT: expression = "dot(" + argument(0) + ", " + argument(1) + ")"; break;
+			case Op::LENGTH: expression = "length(" + argument(0) + ")"; break;
+			case Op::NORMALIZE: expression = "prism_normalize(" + argument(0) + ")"; break;
 			case Op::COMBINE_XYZ:
-				expression = "float3(" + argument(0) + ", " + argument(1) + ", " + argument(2) + ")";
+				expression =
+					"float3(" + argument(0) + ", " + argument(1) + ", " + argument(2) + ")";
 				break;
-			case Op::EXTRACT:
-				expression = argument(0) + "." + "xyzw"[ir.m_Immediate[i]];
-				break;
+			case Op::EXTRACT: expression = argument(0) + "." + "xyzw"[ir.m_Immediate[i]]; break;
 			case Op::CALL:
 				expression = std::string(BUILTINS[ir.m_Immediate[i]]) + "(";
 				for (u32 k = 0; k < ir.m_ArgumentCount[i]; ++k)
 				{
 					expression += (k ? ", " : "") + argument(k);
 				}
+
 				expression += ")";
 				break;
 			case Op::TEXTURE:
-				expression =
-					"prism_texture(" + std::to_string(ir.m_Immediate[i]) + ", " + argument(0) + ")" + Swizzle(type);
+				expression = "prism_texture(" + std::to_string(ir.m_Immediate[i]) + ", " +
+					argument(0) + ")" + Swizzle(type);
+
 				break;
 			case Op::SURFACE:
 				out += "    MaterialSurface " + ValueName(i) + ";\n";
 				for (u32 f = 0; f < SURFACE_FIELD_COUNT; ++f)
 				{
-					out += "    " + ValueName(i) + "." + SURFACE_FIELD_NAMES[f] + " = " + argument(f) + ";\n";
+					out += "    " + ValueName(i) + "." + SURFACE_FIELD_NAMES[f] + " = " +
+						argument(f) + ";\n";
 				}
+
 				continue;
-			case Op::OUTPUT:
-				out += "    return " + argument(0) + ";\n";
-				continue;
-			default:
-				continue;
+			case Op::OUTPUT: out += "    return " + argument(0) + ";\n"; continue;
+			default: continue;
 			}
-			out += "    " + std::string(HlslType(type)) + " " + ValueName(i) + " = " + expression + ";\n";
+
+			out += "    " + std::string(HlslType(type)) + " " + ValueName(i) + " = " + expression +
+				";\n";
 		}
+
 		out += "}\n";
 		if (options.m_HasSwatchEntry)
 		{
 			out += SWATCH_ENTRY_SOURCE;
 		}
+
 		return out;
 	}
 } // namespace material

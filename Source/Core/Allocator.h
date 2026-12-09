@@ -9,6 +9,7 @@
 //   StackBackAllocator (StackAllocator.h); BlockPoolAllocator (BlockPool.h); TrackingAllocator (TrackingAllocator.h);
 //   frame and per-thread scratch allocators (MemoryContext.h).
 // Allocators are not thread-safe unless their header says so; every thread uses its own (see ScratchArenas).
+
 #pragma once
 
 #include <cstring>
@@ -27,7 +28,8 @@ namespace core
 	// Returns `size` bytes aligned to `alignment` (a power of two), or nullptr. The memory is not initialised.
 	using AllocateFunction = void* (*)(void* context, u64 size, u64 alignment);
 	// Grows or shrinks `memory` in place; returns false (and changes nothing) when it cannot. Never moves the block.
-	using ResizeFunction = bool (*)(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment);
+	using ResizeFunction =
+		bool (*)(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment);
 	// Releases a block from this allocator; `size` and `alignment` are the ones it was allocated (or last resized) with.
 	using FreeFunction = void (*)(void* context, void* memory, u64 size, u64 alignment);
 
@@ -78,6 +80,7 @@ namespace core
 
 	// mimalloc directly, whatever HeapAllocator is (for comparisons); the C runtime heap when mimalloc is not built in.
 	Allocator MimallocHeapAllocator();
+
 	bool HasMimalloc();
 
 	// "mimalloc", "binned" or "crt": what HeapAllocator uses in this build.
@@ -86,6 +89,7 @@ namespace core
 	// Whole pages straight from the operating system (VirtualAlloc, mmap). Thread-safe. For large, long-lived blocks:
 	// arena backing stores, big tables. Sizes round up to the page size; alignment up to the page size is free.
 	Allocator PageAllocator();
+
 	u64 GetPageSize();
 
 	inline bool IsValid(Allocator allocator)
@@ -103,23 +107,33 @@ namespace core
 		return (value + alignment - 1) & ~(alignment - 1);
 	}
 
-	[[nodiscard]] inline void* Allocate(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
+	[[nodiscard]] inline void* Allocate(
+		Allocator allocator,
+		u64 size,
+		u64 alignment = MALLOC_ALIGNMENT
+	)
 	{
 		return allocator.m_Functions->m_Allocate(allocator.m_Context, size, alignment);
 	}
 
 	// Like Allocate, but every byte is zero. Uses the allocator's zeroed entry when it has one, otherwise memsets.
-	[[nodiscard]] inline void* AllocateZeroed(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
+	[[nodiscard]] inline void* AllocateZeroed(
+		Allocator allocator,
+		u64 size,
+		u64 alignment = MALLOC_ALIGNMENT
+	)
 	{
 		if (allocator.m_Functions->m_AllocateZeroed)
 		{
 			return allocator.m_Functions->m_AllocateZeroed(allocator.m_Context, size, alignment);
 		}
+
 		void* memory = allocator.m_Functions->m_Allocate(allocator.m_Context, size, alignment);
 		if (memory)
 		{
 			std::memset(memory, 0, static_cast<size_t>(size));
 		}
+
 		return memory;
 	}
 
@@ -131,7 +145,8 @@ namespace core
 		u64 alignment = MALLOC_ALIGNMENT
 	)
 	{
-		return allocator.m_Functions->m_Resize(allocator.m_Context, memory, oldSize, newSize, alignment);
+		return allocator.m_Functions
+			->m_Resize(allocator.m_Context, memory, oldSize, newSize, alignment);
 	}
 
 	inline void Free(Allocator allocator, void* memory, u64 size, u64 alignment = MALLOC_ALIGNMENT)
@@ -170,17 +185,22 @@ namespace core
 		{
 			return nullptr;
 		}
+
 		return static_cast<T*>(Allocate(allocator, sizeof(T) * count, alignof(T)));
 	}
 
 	template <typename T>
 	[[nodiscard]] T* AllocateArray(Allocator allocator, u64 count)
 	{
-		static_assert(std::is_trivially_destructible_v<T>, "FreeArray runs no destructors; use Create/Destroy");
+		static_assert(
+			std::is_trivially_destructible_v<T>,
+			"FreeArray runs no destructors; use Create/Destroy"
+		);
 		if (count > MAX_ALLOCATION_BYTES / sizeof(T))
 		{
 			return nullptr;
 		}
+
 		T* items = static_cast<T*>(Allocate(allocator, sizeof(T) * count, alignof(T)));
 		if (items)
 		{
@@ -189,6 +209,7 @@ namespace core
 				new (items + i) T{};
 			}
 		}
+
 		return items;
 	}
 
@@ -202,6 +223,7 @@ namespace core
 		{
 			return nullptr;
 		}
+
 		return static_cast<T*>(AllocateZeroed(allocator, sizeof(T) * count, alignof(T)));
 	}
 
@@ -216,6 +238,7 @@ namespace core
 	[[nodiscard]] T* Create(Allocator allocator, Arguments&&... arguments)
 	{
 		void* memory = Allocate(allocator, sizeof(T), alignof(T));
+
 		return memory ? new (memory) T(std::forward<Arguments>(arguments)...) : nullptr;
 	}
 

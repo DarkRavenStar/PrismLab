@@ -94,6 +94,7 @@ struct Camera
 gfx::Texture CreateTexture(Device& device, const TextureDesc& desc)
 {
     MARK_UNUSED(device);
+
     return { .m_Id = 1, .m_Width = desc.m_Width };
 }
 void SetStages(Schedule& schedule, std::initializer_list<StageDesc> stages)
@@ -147,6 +148,7 @@ Color GradientSource::Sample(float position) const
 u32 AddNode(NodeTable& nodes, u32 kindIndex)
 {
     nodes.m_Types.push_back(kindIndex);
+
     return static_cast<u32>(nodes.m_Types.size() - 1);
 }
 
@@ -170,6 +172,7 @@ Color BlendColorsInLinearSpace
     MARK_UNUSED(premultipliedAlpha);
     MARK_UNUSED(gammaExponent);
     MARK_UNUSED(clampToUnitRange);
+
     return BlendColors(sourceColor, destinationColor, blendAmount);
 }
 
@@ -225,6 +228,7 @@ namespace layout
     u32 CallsThatFit(Device& device)
     {
         gfx::Texture icon = CreateTexture(device, { .m_DebugName = "Icon", .m_Width = 32 });
+
         return icon.m_Width;
     }
 
@@ -248,6 +252,8 @@ namespace layout
                 .m_IsRenderTarget = true,
             }
         );
+
+
         return shadowMap.m_Width;
     }
 
@@ -268,6 +274,8 @@ namespace layout
                 .m_Height = 2048,
             }
         );
+
+
         return shadowMap.m_Width;
     }
 
@@ -294,6 +302,8 @@ namespace layout
                 },
             }
         );
+
+
         return schedule.m_StageCount;
     }
     // BAD ->  SetStages(schedule, { { 0, true, "Structure" }, { 1, false, "Simulation" } });      (positional, packed)
@@ -321,6 +331,7 @@ namespace layout
     u32 ShortInitializers()
     {
         Cursor origin = { .m_Row = 0, .m_Column = 0 };
+
         return origin.m_Row;
     }
     // BAD ->  Cursor origin = {.m_Row = 0, .m_Column = 0};
@@ -339,7 +350,9 @@ namespace layout
             .m_Filter = Filter::NEAREST,
             .m_IsRenderTarget = true,
         };
+
         gfx::Texture shadowMap = CreateTexture(device, shadowDesc);
+
         return shadowMap.m_Width;
     }
 
@@ -368,6 +381,8 @@ namespace layout
                 { 0.0f, 0.0f, 0.0f, 1.0f },
             },
         };
+
+
         return rotateZ.m_Rows[0][1];
     }
 
@@ -447,6 +462,7 @@ namespace layout
         {
             return true;
         }
+
         return false;
     }
 
@@ -459,6 +475,7 @@ namespace layout
         const u32 longForm = isVisible && shown > MAX_TOKENS_PER_LINE && hidden > MAX_TOKENS_PER_LINE
             ? shown + hidden
             : shown - hidden;
+
         return shortForm + longForm;
     }
 
@@ -497,10 +514,12 @@ namespace layout
         {
             total += kind;
         }
+
         for (u32 nodeIndex = 0; nodeIndex < nodes.m_Types.size(); ++nodeIndex)
         {
             total += nodeIndex;
         }
+
         return total;
     }
     // BAD ->  for (int i = 0; i < (int)nodes.m_Types.size(); i++) total += nodes.m_Types[i];
@@ -518,15 +537,18 @@ namespace layout
         {
             return value % 2 == 0;
         };
+
         u32 count = 0;
         const auto addIfEven = [&count, &isEven](u32 kind)
         {
             count += isEven(kind) ? 1 : 0;
         };
+
         for (u32 kind : nodes.m_Types)
         {
             addIfEven(kind);
         }
+
         return count;
     }
     // BAD ->  auto addIfEven = [&](u32 kind) { count += isEven(kind); };      (default capture, body joined)
@@ -538,6 +560,7 @@ namespace layout
     {
         const u32 values[3] = { 1, 2, 3 };
         const Span span(values, values + 3);
+
         return span.Size();
     }
 
@@ -547,6 +570,7 @@ namespace layout
     u32 TemplateCall()
     {
         naming::NodeList<u32> list;
+
         return list.m_Count + naming::NodeList<u32>().m_Count;
     }
     // BAD ->  naming::NodeList< u32 > list;
@@ -584,6 +608,7 @@ namespace layout
     {
         const u32 first = 1;  // two spaces before a trailing comment
         const u32 second = 22;  // the formatter does not align this one with the line above
+
         return first + second;
     }
 }  // namespace layout
@@ -600,6 +625,7 @@ int RunStyleExamples()
             ++failures;
         }
     };
+
     Device device;
     Schedule schedule;
     NodeTable nodes;
@@ -642,5 +668,6 @@ int RunStyleExamples()
     std::string emitted;
     layout::EmitStruct(emitted, "Light");
     expect(emitted == "struct Light\n{\n    u32 m_Command = 0;\n};\n", "EmitStruct");
+
     return failures;
 }

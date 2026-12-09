@@ -1,6 +1,7 @@
 // Source/Render/FrameSlots.h
 // Frames in flight as plain numbers: how many slots a device keeps, which slot a frame uses. No SDL or Vulkan header, so the
 // host-free tests check the rules. Device.h keeps the rows (FrameSlot).
+
 #pragma once
 
 #include "Core/BasicTypes.h"

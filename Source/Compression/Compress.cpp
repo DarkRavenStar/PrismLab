@@ -18,7 +18,8 @@ namespace compress
 {
 	namespace
 	{
-		constexpr u64 HEADER_FIXED_SIZE = 4 + 8 + 4 + 4;  // magic, uncompressed size, block size, block count
+		// magic, uncompressed size, block size, block count
+		constexpr u64 HEADER_FIXED_SIZE = 4 + 8 + 4 + 4;
 		constexpr u32 MAX_BLOCK_COUNT = 1u
 			<< 24;  // 4 TiB at the smallest block size: a sanity limit for corrupt headers
 
@@ -42,6 +43,7 @@ namespace compress
 		{
 			u32 value = 0;
 			std::memcpy(&value, bytes, sizeof value);
+
 			return value;
 		}
 
@@ -49,10 +51,11 @@ namespace compress
 		{
 			u64 value = 0;
 			std::memcpy(&value, bytes, sizeof value);
+
 			return value;
 		}
 
-// Runs `body(begin, end)` over [0, count): on the job system as tasks of one block each, or here in order.
+		// Runs `body(begin, end)` over [0, count): on the job system as tasks of one block each, or here in order.
 		template <typename Body>
 		void ForEachBlock(jobs::JobSystem* jobSystem, u32 count, Body&& body)
 		{
@@ -69,10 +72,10 @@ namespace compress
 			);
 		}
 
-// What a valid frame header says, after CheckFrame has compared it with the frame.
+		// What a valid frame header says, after CheckFrame has compared it with the frame.
 		struct FrameLayout
 		{
-			u64 m_Size = 0;  // plain bytes
+			u64 m_Size = 0; // plain bytes
 			u32 m_BlockSize = 0;
 			u32 m_BlockCount = 0;
 		};
@@ -101,25 +104,36 @@ namespace compress
 				{
 					return false;
 				}
+
 				const u64 offset = static_cast<u64>(block) * layout.m_BlockSize;
 				const u64 length = std::min<u64>(layout.m_BlockSize, layout.m_Size - offset);
-				if (ZSTD_getFrameContentSize(bytes + blockStart, static_cast<size_t>(blockBytes)) != length)
+				if (ZSTD_getFrameContentSize(bytes + blockStart, static_cast<size_t>(blockBytes)) !=
+					length)
 				{
 					return false;
 				}
+
 				blockStart += blockBytes;
 			}
+
 			return blockStart == frameSize;
 		}
 
 		// The header must describe exactly this many blocks of this size, the table and the blocks must fill the frame, and
 		// the plain size must be within the caller's maximum. Nothing is allocated here.
-		Status CheckFrame(const void* frame, u64 frameSize, const CompressOptions& options, FrameLayout& layout)
+		Status CheckFrame(
+			const void* frame,
+			u64 frameSize,
+			const CompressOptions& options,
+			FrameLayout& layout
+		)
 		{
-			if (const Status status = GetDecompressedSize(frame, frameSize, layout.m_Size); status != Status::OK)
+			if (const Status status = GetDecompressedSize(frame, frameSize, layout.m_Size);
+				status != Status::OK)
 			{
 				return status;
 			}
+
 			const u8* bytes = static_cast<const u8*>(frame);
 			layout.m_BlockSize = ReadU32(bytes + 12);
 			layout.m_BlockCount = ReadU32(bytes + 16);
@@ -131,15 +145,22 @@ namespace compress
 			{
 				return Status::CORRUPT;
 			}
+
 			if (layout.m_Size > options.m_MaximumOutputBytes)
 			{
 				return Status::OUTPUT_TOO_LARGE;
 			}
+
 			return Status::OK;
 		}
 
 		// Decodes every block of a checked frame into `destination`, which holds layout.m_Size bytes.
-		Status DecodeBlocks(const u8* bytes, const FrameLayout& layout, const CompressOptions& options, u8* destination)
+		Status DecodeBlocks(
+			const u8* bytes,
+			const FrameLayout& layout,
+			const CompressOptions& options,
+			u8* destination
+		)
 		{
 			const u32 blockCount = layout.m_BlockCount;
 			const u32 blockSize = layout.m_BlockSize;
@@ -150,15 +171,18 @@ namespace compress
 			{
 				return Status::OUT_OF_MEMORY;
 			}
+
 			blockOffsets[0] = HEADER_FIXED_SIZE + static_cast<u64>(blockCount) * 4;
 			for (u32 block = 0; block < blockCount; ++block)
 			{
 				blockOffsets[block + 1] = blockOffsets[block] + ReadBlockBytes(bytes, block);
 			}
+
 			std::atomic<bool> isOutOfMemory{ false };
 			std::atomic<bool> isCorrupt{ false };
 			core::LibraryAllocator adaptor{ .m_Allocator = options.m_Allocator };
-			ForEachBlock(
+			ForEachBlock
+			(
 				options.m_Jobs,
 				blockCount,
 				[&](u32 begin, u32 end)
@@ -167,8 +191,10 @@ namespace compress
 					if (context == nullptr)
 					{
 						isOutOfMemory.store(true, std::memory_order_relaxed);
+
 						return;
 					}
+
 					for (u32 block = begin; block < end; ++block)
 					{
 						const u64 offset = static_cast<u64>(block) * blockSize;
@@ -181,7 +207,9 @@ namespace compress
 							bytes + blockOffsets[block],
 							static_cast<size_t>(blockOffsets[block + 1] - blockOffsets[block])
 						);
-						if (ZSTD_isError(written) && ZSTD_getErrorCode(written) == ZSTD_error_memory_allocation)
+
+						if (ZSTD_isError(written) &&
+							ZSTD_getErrorCode(written) == ZSTD_error_memory_allocation)
 						{
 							isOutOfMemory.store(true, std::memory_order_relaxed);
 						}
@@ -190,14 +218,17 @@ namespace compress
 							isCorrupt.store(true, std::memory_order_relaxed);
 						}
 					}
+
 					ZSTD_freeDCtx(context);
 				}
 			);
+
 			// The jobs have finished, so their stores are visible here.
 			if (isOutOfMemory.load(std::memory_order_relaxed))
 			{
 				return Status::OUT_OF_MEMORY;
 			}
+
 			return isCorrupt.load(std::memory_order_relaxed) ? Status::CORRUPT : Status::OK;
 		}
 	} // namespace
@@ -206,17 +237,13 @@ namespace compress
 	{
 		switch (status)
 		{
-		case Status::OK:
-			return "ok";
-		case Status::OUT_OF_MEMORY:
-			return "out of memory";
-		case Status::NOT_A_FRAME:
-			return "not a compressed frame";
-		case Status::CORRUPT:
-			return "corrupt frame";
-		case Status::OUTPUT_TOO_LARGE:
-			return "output larger than the caller allows";
+		case Status::OK: return "ok";
+		case Status::OUT_OF_MEMORY: return "out of memory";
+		case Status::NOT_A_FRAME: return "not a compressed frame";
+		case Status::CORRUPT: return "corrupt frame";
+		case Status::OUTPUT_TOO_LARGE: return "output larger than the caller allows";
 		}
+
 		return "?";
 	}
 
@@ -232,15 +259,22 @@ namespace compress
 		// Per block: its table entry plus the worst case of its compressed bytes. A size near 2^64 would wrap the sum, so the
 		// bound saturates (no frame can be that large, and callers comparing against the bound stay safe).
 		const u64 perBlockBytes = 4 + static_cast<u64>(ZSTD_compressBound(blockSize));
-		const u64 maximumBlockCount = (std::numeric_limits<u64>::max() - HEADER_FIXED_SIZE) / perBlockBytes;
+		const u64 maximumBlockCount =
+			(std::numeric_limits<u64>::max() - HEADER_FIXED_SIZE) / perBlockBytes;
 		if (blockCount > maximumBlockCount)
 		{
 			return std::numeric_limits<u64>::max();
 		}
+
 		return HEADER_FIXED_SIZE + blockCount * perBlockBytes;
 	}
 
-	Status Compress(const void* data, u64 size, const CompressOptions& options, std::vector<u8>& out)
+	Status Compress(
+		const void* data,
+		u64 size,
+		const CompressOptions& options,
+		std::vector<u8>& out
+	)
 	{
 		const u32 blockSize = std::clamp(options.m_BlockSize, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE);
 		const u64 blockCount64 = BlockCountFor(size, blockSize);
@@ -248,15 +282,18 @@ namespace compress
 		{
 			return Status::CORRUPT; // would not be readable back; pick a larger block size
 		}
+
 		const u32 blockCount = static_cast<u32>(blockCount64);
 		const i32 level = std::clamp(options.m_Level, ZSTD_minCLevel(), ZSTD_maxCLevel());
 		// One slot per block in one buffer, and each block's compressed size. Both are allocated here: the jobs allocate
 		// only zstd contexts, so running out of memory is a status.
 		const u64 slotBytes = ZSTD_compressBound(blockSize);
-		const u64 lastLength = blockCount > 0 ? size - static_cast<u64>(blockCount - 1) * blockSize : 0;
+		const u64 lastLength =
+			blockCount > 0 ? size - static_cast<u64>(blockCount - 1) * blockSize : 0;
 		const u64 scratchBytes = blockCount > 0
-			? static_cast<u64>(blockCount - 1) * slotBytes + ZSTD_compressBound(static_cast<size_t>(lastLength))
-			: 0;
+			? static_cast<u64>(blockCount - 1) * slotBytes +
+				ZSTD_compressBound(static_cast<size_t>(lastLength))
+												: 0;
 		core::Array<u8> scratch(options.m_Allocator);
 		core::Array<u32> compressedSizes(options.m_Allocator);
 		if (!core::Reserve(scratch, scratchBytes) ||
@@ -264,10 +301,12 @@ namespace compress
 		{
 			return Status::OUT_OF_MEMORY;
 		}
+
 		std::atomic<bool> hasFailed{ false };
 		core::LibraryAllocator adaptor{ .m_Allocator = options.m_Allocator };
 		const u8* input = static_cast<const u8*>(data);
-		ForEachBlock(
+		ForEachBlock
+		(
 			options.m_Jobs,
 			blockCount,
 			[&](u32 begin, u32 end)
@@ -277,8 +316,10 @@ namespace compress
 				// Each block ends with a checksum of its plain bytes: without it a changed byte can decode to the right
 				// length with the wrong content.
 				const bool isContextReady = context != nullptr &&
-					!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_compressionLevel, level)) &&
+					!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_compressionLevel, level)
+					) &&
 					!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_checksumFlag, 1));
+
 				for (u32 block = begin; block < end; ++block)
 				{
 					const u64 offset = static_cast<u64>(block) * blockSize;
@@ -288,6 +329,7 @@ namespace compress
 						hasFailed.store(true, std::memory_order_relaxed);
 						break;
 					}
+
 					const size_t written = ZSTD_compress2
 					(
 						context,
@@ -296,30 +338,37 @@ namespace compress
 						input + offset,
 						static_cast<size_t>(length)
 					);
+
 					if (ZSTD_isError(written))
 					{
 						hasFailed.store(true, std::memory_order_relaxed);
 						continue;
 					}
+
 					compressedSizes[block] = static_cast<u32>(written);
 				}
+
 				ZSTD_freeCCtx(context);
 			}
 		);
+
 		// With room for the bound of every block, running out of memory is what is left to fail.
 		if (hasFailed.load(std::memory_order_relaxed))
 		{
 			return Status::OUT_OF_MEMORY;
 		}
+
 		u64 total = HEADER_FIXED_SIZE + static_cast<u64>(blockCount) * 4;
 		for (u32 compressedSize : compressedSizes)
 		{
 			total += compressedSize;
 		}
+
 		if (total > out.max_size())
 		{
 			return Status::OUT_OF_MEMORY; // a 32-bit host
 		}
+
 		out.assign(static_cast<size_t>(total), 0);
 		WriteU32(out, 0, FRAME_MAGIC);
 		std::memcpy(out.data() + 4, &size, sizeof size);
@@ -330,9 +379,16 @@ namespace compress
 		{
 			const u32 compressedSize = compressedSizes[block];
 			WriteU32(out, HEADER_FIXED_SIZE + static_cast<size_t>(block) * 4, compressedSize);
-			std::memcpy(out.data() + cursor, scratch.m_Items + static_cast<u64>(block) * slotBytes, compressedSize);
+			std::memcpy
+			(
+				out.data() + cursor,
+				scratch.m_Items + static_cast<u64>(block) * slotBytes,
+				compressedSize
+			);
+
 			cursor += compressedSize;
 		}
+
 		return Status::OK;
 	}
 
@@ -343,49 +399,73 @@ namespace compress
 		{
 			return Status::NOT_A_FRAME;
 		}
+
 		size = ReadU64(bytes + 4);
+
 		return Status::OK;
 	}
 
-	Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, std::vector<u8>& out)
+	Status Decompress(
+		const void* frame,
+		u64 frameSize,
+		const CompressOptions& options,
+		std::vector<u8>& out
+	)
 	{
 		out.clear();
 		FrameLayout layout;
-		if (const Status status = CheckFrame(frame, frameSize, options, layout); status != Status::OK)
+		if (const Status status = CheckFrame(frame, frameSize, options, layout);
+			status != Status::OK)
 		{
 			return status;
 		}
+
 		if (layout.m_Size > out.max_size())
 		{
 			return Status::OUT_OF_MEMORY; // a 32-bit host and a raised maximum
 		}
+
 		out.resize(static_cast<size_t>(layout.m_Size));
-		const Status status = DecodeBlocks(static_cast<const u8*>(frame), layout, options, out.data());
+		const Status status =
+			DecodeBlocks(static_cast<const u8*>(frame), layout, options, out.data());
+
 		if (status != Status::OK)
 		{
 			out.clear();
 		}
+
 		return status;
 	}
 
-	Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, core::Array<u8>& out)
+	Status Decompress(
+		const void* frame,
+		u64 frameSize,
+		const CompressOptions& options,
+		core::Array<u8>& out
+	)
 	{
 		core::Clear(out);
 		FrameLayout layout;
-		if (const Status status = CheckFrame(frame, frameSize, options, layout); status != Status::OK)
+		if (const Status status = CheckFrame(frame, frameSize, options, layout);
+			status != Status::OK)
 		{
 			return status;
 		}
+
 		if (layout.m_Size > SIZE_MAX || !core::Reserve(out, layout.m_Size))
 		{
 			return Status::OUT_OF_MEMORY;
 		}
+
 		out.m_Count = layout.m_Size; // DecodeBlocks writes every byte, so there is no fill pass
-		const Status status = DecodeBlocks(static_cast<const u8*>(frame), layout, options, out.m_Items);
+		const Status status =
+			DecodeBlocks(static_cast<const u8*>(frame), layout, options, out.m_Items);
+
 		if (status != Status::OK)
 		{
 			core::Clear(out);
 		}
+
 		return status;
 	}
 } // namespace compress

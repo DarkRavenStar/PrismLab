@@ -13,6 +13,7 @@
 //   undo::RecordRowsDiff(history, &MY_ROWS, LINK_TABLE, "links", std::span<const LinkRow>(before), std::span<const LinkRow>(rows.m_Links));
 //   // in m_Apply:  case LINK_TABLE: return undo::ApplyRowsChange(rows.m_Links, history, change, direction);
 // Who calls it: editor::MockDocument (tables), editor::GraphDocument (rows by slot).
+
 #pragma once
 
 #include <cstdio>
@@ -41,7 +42,10 @@ namespace undo
 		const T& after
 	)
 	{
-		static_assert(std::is_trivially_copyable_v<T>, "rows recorded as bytes must be trivially copyable");
+		static_assert(
+			std::is_trivially_copyable_v<T>,
+			"rows recorded as bytes must be trivially copyable"
+		);
 		const u8* const oldBytes = reinterpret_cast<const u8*>(&before);
 		const u8* const newBytes = reinterpret_cast<const u8*>(&after);
 		u32 first = 0;
@@ -49,36 +53,56 @@ namespace undo
 		{
 			++first;
 		}
+
 		if (first == sizeof(T))
 		{
 			return false;
 		}
+
 		u32 end = sizeof(T);
 		while (end > first && oldBytes[end - 1] == newBytes[end - 1])
 		{
 			--end;
 		}
+
 		ChangeDesc desc;
 		desc.m_Domain = domain;
 		desc.m_Op = op;
 		desc.m_TargetIndex = rowIndex;
 		desc.m_Offset = first;
 		desc.m_Path = path;
-		RecordChange(history, desc, { oldBytes + first, end - first }, { newBytes + first, end - first });
+		RecordChange
+		(
+			history,
+			desc,
+			{ oldBytes + first, end - first },
+			{ newBytes + first, end - first }
+		);
+
 		return true;
 	}
 
 	// Writes one side of a RecordRowDiff change into `row`.
 	template <typename T>
-	UndoError ApplyRowChange(T& row, const UndoHistory& history, const UndoChange& change, ApplyDirection direction)
+	UndoError ApplyRowChange(
+		T& row,
+		const UndoHistory& history,
+		const UndoChange& change,
+		ApplyDirection direction
+	)
 	{
-		static_assert(std::is_trivially_copyable_v<T>, "rows recorded as bytes must be trivially copyable");
+		static_assert(
+			std::is_trivially_copyable_v<T>,
+			"rows recorded as bytes must be trivially copyable"
+		);
 		const std::span<const u8> bytes = BytesToWrite(history, change, direction);
 		if (change.m_Offset + bytes.size() > sizeof(T))
 		{
 			return UndoError::APPLY_FAILED;
 		}
+
 		std::memcpy(reinterpret_cast<u8*>(&row) + change.m_Offset, bytes.data(), bytes.size());
+
 		return UndoError::NONE;
 	}
 
@@ -95,7 +119,10 @@ namespace undo
 		std::span<const T> after
 	)
 	{
-		static_assert(std::is_trivially_copyable_v<T>, "rows recorded as bytes must be trivially copyable");
+		static_assert(
+			std::is_trivially_copyable_v<T>,
+			"rows recorded as bytes must be trivially copyable"
+		);
 		ChangeDesc desc;
 		desc.m_Domain = domain;
 		desc.m_Op = op;
@@ -105,20 +132,35 @@ namespace undo
 			std::snprintf(path, sizeof(path), "%s (all %zu rows)", tableName, after.size());
 			desc.m_TargetIndex = WHOLE_TABLE;
 			desc.m_Path = path;
-			RecordChange(
+			RecordChange
+			(
 				history,
 				desc,
 				{ reinterpret_cast<const u8*>(before.data()), before.size_bytes() },
 				{ reinterpret_cast<const u8*>(after.data()), after.size_bytes() }
 			);
+
 			return 1;
 		}
+
 		u32 count = 0;
 		for (std::size_t row = 0; row < after.size(); ++row)
 		{
 			std::snprintf(path, sizeof(path), "%s[%zu]", tableName, row);
-			count += RecordRowDiff(history, domain, op, static_cast<u32>(row), path, before[row], after[row]) ? 1 : 0;
+			count += RecordRowDiff
+					 (
+						 history,
+						 domain,
+						 op,
+						 static_cast<u32>(row),
+						 path,
+						 before[row],
+						 after[row]
+					 )
+				? 1
+				: 0;
 		}
+
 		return count;
 	}
 
@@ -131,7 +173,10 @@ namespace undo
 		ApplyDirection direction
 	)
 	{
-		static_assert(std::is_trivially_copyable_v<T>, "rows recorded as bytes must be trivially copyable");
+		static_assert(
+			std::is_trivially_copyable_v<T>,
+			"rows recorded as bytes must be trivially copyable"
+		);
 		const std::span<const u8> bytes = BytesToWrite(history, change, direction);
 		if (change.m_TargetIndex == WHOLE_TABLE)
 		{
@@ -139,17 +184,21 @@ namespace undo
 			{
 				return UndoError::APPLY_FAILED; // part of a row would be written past the end
 			}
+
 			rows.resize(bytes.size() / sizeof(T));
 			if (!bytes.empty())
 			{
 				std::memcpy(static_cast<void*>(rows.data()), bytes.data(), bytes.size());
 			}
+
 			return UndoError::NONE;
 		}
+
 		if (change.m_TargetIndex >= rows.size())
 		{
 			return UndoError::APPLY_FAILED;
 		}
+
 		return ApplyRowChange(rows[change.m_TargetIndex], history, change, direction);
 	}
 } // namespace undo

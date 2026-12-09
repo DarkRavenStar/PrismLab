@@ -14,6 +14,7 @@ namespace reflect
 		{
 			T value;
 			std::memcpy(&value, address, sizeof value);
+
 			return static_cast<f64>(value);
 		}
 
@@ -22,41 +23,18 @@ namespace reflect
 		{
 			switch (kind)
 			{
-			case TypeCode::BOOL:
-				*out = ReadAs<u8>(address) != 0 ? 1.0 : 0.0;
-				return true;
-			case TypeCode::I8:
-				*out = ReadAs<i8>(address);
-				return true;
-			case TypeCode::I16:
-				*out = ReadAs<i16>(address);
-				return true;
-			case TypeCode::I32:
-				*out = ReadAs<i32>(address);
-				return true;
-			case TypeCode::I64:
-				*out = ReadAs<i64>(address);
-				return true;
-			case TypeCode::U8:
-				*out = ReadAs<u8>(address);
-				return true;
-			case TypeCode::U16:
-				*out = ReadAs<u16>(address);
-				return true;
-			case TypeCode::U32:
-				*out = ReadAs<u32>(address);
-				return true;
-			case TypeCode::U64:
-				*out = ReadAs<u64>(address);
-				return true;
-			case TypeCode::F32:
-				*out = ReadAs<f32>(address);
-				return true;
-			case TypeCode::F64:
-				*out = ReadAs<f64>(address);
-				return true;
-			default:
-				return false;
+			case TypeCode::BOOL: *out = ReadAs<u8>(address) != 0 ? 1.0 : 0.0; return true;
+			case TypeCode::I8: *out = ReadAs<i8>(address); return true;
+			case TypeCode::I16: *out = ReadAs<i16>(address); return true;
+			case TypeCode::I32: *out = ReadAs<i32>(address); return true;
+			case TypeCode::I64: *out = ReadAs<i64>(address); return true;
+			case TypeCode::U8: *out = ReadAs<u8>(address); return true;
+			case TypeCode::U16: *out = ReadAs<u16>(address); return true;
+			case TypeCode::U32: *out = ReadAs<u32>(address); return true;
+			case TypeCode::U64: *out = ReadAs<u64>(address); return true;
+			case TypeCode::F32: *out = ReadAs<f32>(address); return true;
+			case TypeCode::F64: *out = ReadAs<f64>(address); return true;
+			default: return false;
 			}
 		}
 
@@ -64,6 +42,7 @@ namespace reflect
 		{
 			const u64 zero = 0; // as wide as the widest number
 			f64 ignored = 0.0;
+
 			return ReadNumber(&zero, valueType, &ignored);
 		}
 
@@ -82,9 +61,13 @@ namespace reflect
 				{
 					continue;
 				}
-				names.m_Series.push_back({ .m_Offset = field.m_Offset, .m_ValueType = field.m_Type->m_Type });
+
+				names.m_Series.push_back({ .m_Offset = field.m_Offset,
+										   .m_ValueType = field.m_Type->m_Type });
+
 				names.m_Names.push_back(std::string(type.m_Name) + "." + field.m_Name);
 			}
+
 			list.m_SeriesCount = static_cast<u32>(names.m_Series.size()) - list.m_FirstSeries;
 		}
 
@@ -99,11 +82,14 @@ namespace reflect
 					{
 						AppendSeries(names, type, list);
 					}
+
 					return list;
 				}
 			}
+
 			names.m_Types.push_back({ .m_Type = &type });
 			AppendSeries(names, type, names.m_Types.back());
+
 			return names.m_Types.back();
 		}
 	} // namespace
@@ -115,12 +101,19 @@ namespace reflect
 		{
 			const PlotSeries& series = names.m_Series[i];
 			f64 value = 0.0;
-			ReadNumber(static_cast<const unsigned char*>(object) + series.m_Offset, series.m_ValueType, &value);
+			ReadNumber
+			(
+				static_cast<const unsigned char*>(object) + series.m_Offset,
+				series.m_ValueType,
+				&value
+			);
+
 			const char* name = names.m_Names[i].c_str();
 			PROFILE_PLOT(name, value);
 			MARK_UNUSED(name);
 			MARK_UNUSED(value);
 		}
+
 		return list.m_SeriesCount;
 	}
 } // namespace reflect

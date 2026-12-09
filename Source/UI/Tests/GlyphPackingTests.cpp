@@ -22,13 +22,14 @@ namespace
 			state = state * 1664525u + 1013904223u;
 			rect.m_Height = static_cast<u16>(8 + (state >> 16) % 33);
 		}
+
 		return rects;
 	}
 
 	bool Overlap(const ui::PackRect& a, const ui::PackRect& b, u32 spacing)
 	{
-		return a.x < b.x + b.m_Width + spacing && b.x < a.x + a.m_Width + spacing && a.y < b.y + b.m_Height + spacing &&
-			b.y < a.y + a.m_Height + spacing;
+		return a.x < b.x + b.m_Width + spacing && b.x < a.x + a.m_Width + spacing &&
+			a.y < b.y + b.m_Height + spacing && b.y < a.y + a.m_Height + spacing;
 	}
 
 	bool IsValidPacking(const std::vector<ui::PackRect>& rects, u32 width, u32 height, u32 spacing)
@@ -40,6 +41,7 @@ namespace
 			{
 				return false;
 			}
+
 			for (size_t j = i + 1; j < rects.size(); ++j)
 			{
 				if (Overlap(rects[i], rects[j], spacing))
@@ -48,6 +50,7 @@ namespace
 				}
 			}
 		}
+
 		return true;
 	}
 } // namespace
@@ -80,6 +83,7 @@ TEST_CASE("PackRectsReportsAnAtlasThatIsTooSmall")
 	{
 		unpacked += rect.m_IsPacked ? 0u : 1u;
 	}
+
 	CHECK(unpacked > 0);
 	// The ones that were placed still do not overlap.
 	std::vector<ui::PackRect> placed;
@@ -90,6 +94,7 @@ TEST_CASE("PackRectsReportsAnAtlasThatIsTooSmall")
 			placed.push_back(rect);
 		}
 	}
+
 	CHECK(IsValidPacking(placed, 128, 128, SPACING));
 }
 
@@ -120,7 +125,16 @@ TEST_CASE("PackRectsGrowingPicksTheSmallestAtlas")
 	std::vector<ui::PackRect> rects = MakeRects(190);
 	u32 width = 0;
 	u32 height = 0;
-	CHECK(ui::PackRectsGrowing(rects.data(), static_cast<u32>(rects.size()), SPACING, 2048, width, height));
+	CHECK(ui::PackRectsGrowing
+	(
+		rects.data(),
+		static_cast<u32>(rects.size()),
+		SPACING,
+		2048,
+		width,
+		height
+	));
+
 	CHECK(IsValidPacking(rects, width, height, SPACING));
 	// One step smaller must not have fitted (the ladder doubles width first).
 	const u32 smallerWidth = width == height ? width : width / 2;
@@ -130,11 +144,13 @@ TEST_CASE("PackRectsGrowingPicksTheSmallestAtlas")
 		std::vector<ui::PackRect> again = MakeRects(190);
 		CHECK(!ui::PackRects(again.data(), 190, smallerWidth, smallerHeight, SPACING));
 	}
+
 	std::vector<ui::PackRect> huge(4);
 	for (ui::PackRect& rect : huge)
 	{
 		rect.m_Width = 1500;
 		rect.m_Height = 1500;
 	}
+
 	CHECK(!ui::PackRectsGrowing(huge.data(), 4, 0, 2048, width, height));
 }

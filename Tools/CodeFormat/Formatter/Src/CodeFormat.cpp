@@ -63,6 +63,7 @@ namespace codeformat
 				{
 					m_Tokens.Reserve(m_Tokens.m_Types.m_Capacity * 2);
 				}
+
 				const u32 i = m_Tokens.m_Count++;
 				m_Tokens.m_Types[i] = kind;
 				m_Tokens.m_Offsets[i] = static_cast<u32>(start - m_Begin);
@@ -82,6 +83,7 @@ namespace codeformat
 					{
 						return;
 					}
+
 					m_Position = next + 1;
 					++line;
 				}
@@ -101,14 +103,18 @@ namespace codeformat
 					{
 						return; // unterminated: ends before the newline
 					}
+
 					const char c = *m_Position++;
 					if (c == quote)
 					{
 						return;
 					}
+
 					if (c == '\\')
 					{
-						SkipSplices(); // `"a\\` + newline: the splice comes before the escaped character
+						// `"a\\` + newline: the splice comes before the escaped character
+						SkipSplices();
+
 						m_Position += m_Position < m_End && *m_Position != '\n' ? 1 : 0;
 					}
 				}
@@ -135,7 +141,8 @@ namespace codeformat
 				{
 					if (*m_Position == '\\' && m_Position + 1 < m_End &&
 						(m_Position[1] == '\n' ||
-						 (m_Position[1] == '\r' && m_Position + 2 < m_End && m_Position[2] == '\n')))
+						 (m_Position[1] == '\r' && m_Position + 2 < m_End && m_Position[2] == '\n')
+						))
 					{
 						m_Position += m_Position[1] == '\n' ? 2 : 3;
 						++line;
@@ -169,10 +176,12 @@ namespace codeformat
 
 			TokenType LexWord(const char* start)
 			{
-				while (m_Position < m_End && IsIdentifierCharacter(static_cast<unsigned char>(*m_Position)))
+				while (m_Position < m_End &&
+					   IsIdentifierCharacter(static_cast<unsigned char>(*m_Position)))
 				{
 					++m_Position;
 				}
+
 				bool raw = false;
 				const std::size_t n = static_cast<std::size_t>(m_Position - start);
 				if (m_Position < m_End && *m_Position == '"' && IsStringPrefix(start, n, raw))
@@ -185,13 +194,18 @@ namespace codeformat
 					{
 						SkipQuoted();
 					}
+
 					return TokenType::STRING;
 				}
-				if (m_Position < m_End && *m_Position == '\'' && IsStringPrefix(start, n, raw) && !raw)
+
+				if (m_Position < m_End && *m_Position == '\'' && IsStringPrefix(start, n, raw) &&
+					!raw)
 				{
 					SkipQuoted();
+
 					return TokenType::CHARACTER;
 				}
+
 				return TokenType::IDENTIFIER;
 			}
 
@@ -201,9 +215,12 @@ namespace codeformat
 				if (m_Position == m_Begin)
 				{
 					// Skipped, not lexed: the first line still starts here, so a `#` after the mark opens a directive.
-					m_Position +=
-						toolscommon::ByteOrderMarkLength({ m_Begin, static_cast<std::size_t>(m_End - m_Begin) });
+					m_Position += toolscommon::ByteOrderMarkLength
+					(
+						{ m_Begin, static_cast<std::size_t>(m_End - m_Begin) }
+					);
 				}
+
 				while (m_Position < m_End)
 				{
 					const unsigned char c = static_cast<unsigned char>(*m_Position);
@@ -214,11 +231,13 @@ namespace codeformat
 						m_IsAtLineStart = true;
 						continue;
 					}
+
 					if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v')
 					{
 						++m_Position;
 						continue;
 					}
+
 					const char* start = m_Position;
 					const u32 startLine = line;
 					TokenType kind = TokenType::PUNCTUATION;
@@ -233,6 +252,7 @@ namespace codeformat
 						{
 							++m_Position;
 						}
+
 						kind = TokenType::LINE_COMMENT;
 					}
 					else if (c == '/' && m_Position + 1 < m_End && m_Position[1] == '*')
@@ -255,7 +275,8 @@ namespace codeformat
 						kind = TokenType::CHARACTER;
 					}
 					else if (IsDigit(c) ||
-							 (c == '.' && m_Position + 1 < m_End && IsDigit(static_cast<unsigned char>(m_Position[1]))))
+							 (c == '.' && m_Position + 1 < m_End &&
+							  IsDigit(static_cast<unsigned char>(m_Position[1]))))
 					{
 						SkipNumber();
 						kind = TokenType::NUMBER;
@@ -264,10 +285,13 @@ namespace codeformat
 					{
 						++m_Position;
 					}
+
 					PushToken(kind, start, startLine);
 					m_IsAtLineStart = false;
+
 					return true;
 				}
+
 				return false;
 			}
 
@@ -299,6 +323,7 @@ namespace codeformat
 				return true;
 			}
 		}
+
 		return false;
 	}
 
@@ -317,18 +342,20 @@ namespace codeformat
 	{
 		// Statement state packed into a frame word: kind(8) | flags(8) | parenDepth(16).
 		constexpr u32 BRACE_TYPE_MASK = 0xFF;
-		constexpr u32 FLAG_TYPE_KEYWORD = 1u << 8; // struct/class/union/enum/namespace/extern seen in this statement
+		constexpr u32 FLAG_TYPE_KEYWORD = 1u
+			<< 8; // struct/class/union/enum/namespace/extern seen in this statement
 		constexpr u32 FLAG_ENUM_KEYWORD = 1u << 9;
-		constexpr u32 FLAG_PAREN_CLOSED = 1u << 10; // a ( ... ) at depth 0 closed in this statement (function-like)
+		constexpr u32 FLAG_PAREN_CLOSED = 1u
+			<< 10; // a ( ... ) at depth 0 closed in this statement (function-like)
 		constexpr u32 DEPTH_SHIFT = 16;
 		constexpr u32 PAREN_DEPTH_UNIT = 1u << DEPTH_SHIFT;
 		constexpr u32 DEPTH_MAX = 0xFFFF;
 
 		bool IsBlockLeadKeyword(std::string_view s)
 		{
-			return s == "else" || s == "do" || s == "try" || s == "const" || s == "override" || s == "final" ||
-				s == "noexcept" || s == "mutable" || s == "volatile" || s == "consteval" || s == "__try" ||
-				s == "__finally";
+			return s == "else" || s == "do" || s == "try" || s == "const" || s == "override" ||
+				s == "final" || s == "noexcept" || s == "mutable" || s == "volatile" ||
+				s == "consteval" || s == "__try" || s == "__finally";
 		}
 
 		// Called for every identifier, so it dispatches on the length before comparing.
@@ -336,20 +363,17 @@ namespace codeformat
 		{
 			switch (s.size())
 			{
-			case 5:
-				return s == "class" || s == "union";
-			case 6:
-				return s == "struct" || s == "extern";
-			case 9:
-				return s == "namespace";
-			default:
-				return false;
+			case 5: return s == "class" || s == "union";
+			case 6: return s == "struct" || s == "extern";
+			case 9: return s == "namespace";
+			default: return false;
 			}
 		}
 
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
-			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]] : '\0';
+			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
+															   : '\0';
 		}
 
 		bool IsCommentType(TokenType kind)
@@ -368,7 +392,9 @@ namespace codeformat
 				{
 					return false;
 				}
-				if (c == '>' && !(i > 0 && PunctuationAt(source, tokens, i - 1) == '-')) // not the '>' of `->`
+
+				if (c == '>' &&
+					!(i > 0 && PunctuationAt(source, tokens, i - 1) == '-')) // not the '>' of `->`
 				{
 					++depth;
 				}
@@ -381,9 +407,11 @@ namespace codeformat
 					{
 						--before;
 					}
+
 					return before > 0 && PunctuationAt(source, tokens, before - 1) == ']';
 				}
 			}
+
 			return false;
 		}
 
@@ -405,40 +433,52 @@ namespace codeformat
 				if (tokens.m_Types[previousToken] == TokenType::IDENTIFIER)
 				{
 					isIdentifierLike = true;
-					previousWord =
-						source.m_Text.substr(tokens.m_Offsets[previousToken], tokens.m_Lengths[previousToken]);
+					previousWord = source.m_Text.substr
+					(
+						tokens.m_Offsets[previousToken],
+						tokens.m_Lengths[previousToken]
+					);
 				}
 				else if (previousPunctuation == '>')
 				{
 					isIdentifierLike = true;
 				}
 			}
-			if (previousPunctuation == '=' || previousPunctuation == '(' || previousPunctuation == ',')
+
+			if (previousPunctuation == '=' || previousPunctuation == '(' ||
+				previousPunctuation == ',')
 			{
 				return StructureTable::BRACE_LIST;
 			}
+
 			if (previousPunctuation == '{')
 			{
 				return parentBraceType == StructureTable::BRACE_LIST ? StructureTable::BRACE_LIST
 																	 : StructureTable::BRACE_BLOCK;
 			}
+
 			if (!isIdentifierLike)
 			{
 				return StructureTable::BRACE_BLOCK;
 			}
+
 			if (previousWord == "return")
 			{
 				return StructureTable::BRACE_LIST;
 			}
+
 			if (IsBlockLeadKeyword(previousWord) ||
-				(previousPunctuation == '>' && EndsLambdaTemplateList(source, tokens, previousToken)))
+				(previousPunctuation == '>' && EndsLambdaTemplateList(source, tokens, previousToken)
+				))
 			{
 				return StructureTable::BRACE_BLOCK;
 			}
+
 			if (statementState & FLAG_ENUM_KEYWORD)
 			{
 				return StructureTable::BRACE_ENUM;
 			}
+
 			if (!(statementState & FLAG_TYPE_KEYWORD) && (statementState & FLAG_PAREN_CLOSED) &&
 				previousWord.size() > 0 && tokenBeforePrevious != INVALID_INDEX)
 			{
@@ -449,15 +489,22 @@ namespace codeformat
 					return StructureTable::BRACE_LIST;
 				}
 			}
+
 			if (statementState & (FLAG_TYPE_KEYWORD | FLAG_PAREN_CLOSED))
 			{
 				return StructureTable::BRACE_BLOCK;
 			}
+
 			return StructureTable::BRACE_LIST;
 		}
 	} // namespace
 
-	void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, StructureTable& out, Workspace& work)
+	void AnalyzeStructure(
+		const SourceText& source,
+		const TokenTable& tokens,
+		StructureTable& out,
+		Workspace& work
+	)
 	{
 		const u32 count = tokens.Count();
 		out.m_PartnerTokens.assign(count, INVALID_INDEX);
@@ -475,9 +522,12 @@ namespace codeformat
 			{
 				continue;
 			}
+
 			if (kind == TokenType::IDENTIFIER)
 			{
-				const std::string_view word = source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i]);
+				const std::string_view word =
+					source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i]);
+
 				if (IsTypeKeyword(word))
 				{
 					state |= FLAG_TYPE_KEYWORD;
@@ -500,6 +550,7 @@ namespace codeformat
 					{
 						state += PAREN_DEPTH_UNIT;
 					}
+
 					break;
 				case ')':
 				case ']':
@@ -512,6 +563,7 @@ namespace codeformat
 						out.m_PartnerTokens[work.m_BracketStack.back()] = i;
 						work.m_BracketStack.pop_back();
 					}
+
 					if (c == ')' && depth > 0)
 					{
 						state -= PAREN_DEPTH_UNIT;
@@ -520,6 +572,7 @@ namespace codeformat
 							state |= FLAG_PAREN_CLOSED;
 						}
 					}
+
 					break;
 				}
 				case ';':
@@ -527,11 +580,14 @@ namespace codeformat
 					{
 						state = 0;
 					}
+
 					break;
 				case '{':
 				{
-					const u32 parent = work.m_BraceFrames.empty() ? u32(StructureTable::BRACE_BLOCK)
-																  : (work.m_BraceFrames.back() & BRACE_TYPE_MASK);
+					const u32 parent = work.m_BraceFrames.empty()
+						? u32(StructureTable::BRACE_BLOCK)
+						: (work.m_BraceFrames.back() & BRACE_TYPE_MASK);
+
 					const u8 brace = ClassifyBrace(source, tokens, prev, beforePrev, state, parent);
 					out.m_BraceTypes[i] = brace;
 					work.m_BracketStack.push_back(i);
@@ -551,14 +607,17 @@ namespace codeformat
 						const u32 frame = work.m_BraceFrames.back();
 						work.m_BraceFrames.pop_back();
 						// A list is part of the statement around it; blocks and enum bodies end the statement.
-						state = (out.m_BraceTypes[open] == StructureTable::BRACE_LIST) ? (frame & ~BRACE_TYPE_MASK) : 0;
+						state = (out.m_BraceTypes[open] == StructureTable::BRACE_LIST)
+							? (frame & ~BRACE_TYPE_MASK)
+							: 0;
 					}
+
 					break;
 				}
-				default:
-					break;
+				default: break;
 				}
 			}
+
 			beforePrev = prev;
 			prev = i;
 		}
@@ -674,12 +733,15 @@ namespace codeformat
 			{
 				inRange = inRange || (edits.line[e] >= range.first && edits.line[e] <= range.last);
 			}
+
 			if (inRange)
 			{
 				order.push_back(e);
 			}
 		}
-		std::stable_sort(
+
+		std::stable_sort
+		(
 			order.begin(),
 			order.end(),
 			[&](u32 a, u32 b)
@@ -699,11 +761,14 @@ namespace codeformat
 				hasSkippedEdits = true; // overlaps an earlier edit: the next round makes it again
 				continue;
 			}
+
 			out.append(source.m_Text.data() + cursor, edits.offset[e] - cursor);
 			out.append(edits.m_TextPool, edits.m_TextOffsets[e], edits.m_TextLengths[e]);
 			cursor = edits.offset[e] + edits.m_RemoveLengths[e];
 		}
+
 		out.append(source.m_Text.data() + cursor, source.m_Text.size() - cursor);
+
 		return hasSkippedEdits;
 	}
 
@@ -723,6 +788,7 @@ namespace codeformat
 		{
 			return scope;
 		}
+
 		u32 firstLine = INVALID_INDEX;
 		u32 lastLine = 0;
 		for (const LineRange& range : options.ranges)
@@ -730,25 +796,38 @@ namespace codeformat
 			firstLine = std::min(firstLine, range.first);
 			// A range end close to the largest line number stays "to the end": adding the slack must not wrap around.
 			const bool reachesTheEnd = range.last >= INVALID_INDEX - RANGE_SLACK_LINES;
-			lastLine = std::max(lastLine, reachesTheEnd ? INVALID_INDEX : range.last + RANGE_SLACK_LINES);
+			lastLine =
+				std::max(lastLine, reachesTheEnd ? INVALID_INDEX : range.last + RANGE_SLACK_LINES);
 		}
+
 		const u32* lines = tokens.m_Lines.begin();
-		scope.first = static_cast<u32>(std::lower_bound(lines, lines + tokens.Count(), firstLine) - lines);
-		scope.last = static_cast<u32>(std::upper_bound(lines, lines + tokens.Count(), lastLine) - lines);
+		scope.first =
+			static_cast<u32>(std::lower_bound(lines, lines + tokens.Count(), firstLine) - lines);
+
+		scope.last =
+			static_cast<u32>(std::upper_bound(lines, lines + tokens.Count(), lastLine) - lines);
+
 		return scope;
 	}
 
 	namespace
 	{
 		// Lexes `text` and lets every enabled pass append its edits to `edits`; returns the text with its line ending.
-		SourceText CollectEdits(std::string_view text, const FormatOptions& options, Workspace& work, EditTable& edits)
+		SourceText CollectEdits(
+			std::string_view text,
+			const FormatOptions& options,
+			Workspace& work,
+			EditTable& edits
+		)
 		{
 			SourceText source{ text, "\n" };
 			const std::size_t firstBreak = text.find('\n');
-			if (firstBreak != std::string_view::npos && firstBreak > 0 && text[firstBreak - 1] == '\r')
+			if (firstBreak != std::string_view::npos && firstBreak > 0 &&
+				text[firstBreak - 1] == '\r')
 			{
 				source.m_LineEnding = "\r\n";
 			}
+
 			Tokenize(text, work.tokens);
 			edits.Clear();
 			const TokenRange scope = TokenRangeForLines(work.tokens, options);
@@ -758,8 +837,11 @@ namespace codeformat
 			{
 				AnalyzeStructure(source, work.tokens, work.m_Structure, work);
 			}
-			const StructureQuery query = local ? MakeLocalQuery(source, work.tokens, work.m_LocalMemo)
-											   : MakeFullQuery(source, work.tokens, work.m_Structure);
+
+			const StructureQuery query = local
+				? MakeLocalQuery(source, work.tokens, work.m_LocalMemo)
+				: MakeFullQuery(source, work.tokens, work.m_Structure);
+
 			for (std::size_t i = 0; i < PassCount(); ++i)
 			{
 				const PassInfo& pass = PassAt(i);
@@ -768,26 +850,37 @@ namespace codeformat
 					pass.run(source, work.tokens, query, scope, edits, options);
 				}
 			}
+
 			return source;
 		}
 	} // namespace
 
-	bool Format(std::string_view text, const FormatOptions& options, Workspace& work, std::string& out)
+	bool Format(
+		std::string_view text,
+		const FormatOptions& options,
+		Workspace& work,
+		std::string& out
+	)
 	{
 		const SourceText source = CollectEdits(text, options, work, work.m_Edits);
 		if (work.m_Edits.Count() == 0)
 		{
 			return false;
 		}
+
 		bool hasSkippedEdits = ApplyEdits(source, work.m_Edits, options, work, out);
 		// An edit that overlapped another one is made again from the new text, so one call leaves nothing for a second run.
 		// Only for whole files: ranges are line numbers of the input. m_Edits keeps the first round (--report counts it).
-		for (u32 round = 1; hasSkippedEdits && options.ranges.empty() && round < MAX_OVERLAP_ROUNDS; ++round)
+		for (u32 round = 1; hasSkippedEdits && options.ranges.empty() && round < MAX_OVERLAP_ROUNDS;
+			 ++round)
 		{
 			work.m_RoundText = out;
-			const SourceText roundSource = CollectEdits(work.m_RoundText, options, work, work.m_RoundEdits);
+			const SourceText roundSource =
+				CollectEdits(work.m_RoundText, options, work, work.m_RoundEdits);
+
 			hasSkippedEdits = ApplyEdits(roundSource, work.m_RoundEdits, options, work, out);
 		}
+
 		return out != text;
 	}
 } // namespace codeformat

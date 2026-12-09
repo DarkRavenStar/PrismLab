@@ -1,6 +1,7 @@
 // Tools/Metagen/Src/Lexer.h
 // Tiny C++-ish tokenizer shared by the header and table parsers: no preprocessor, no keywords, only what the parsers
 // need (identifiers, numbers, string and char literals, punctuation, whole preprocessor lines). Comments are skipped.
+
 #pragma once
 
 #include <cstdint>
@@ -14,7 +15,7 @@ namespace metagen
 		IDENTIFIER,
 		NUMBER,
 		STRING, // "..." 'x' R"(...)" with the quotes and any prefix
-		PUNCTUATION,  // one character, or "::"
+		PUNCTUATION, // one character, or "::"
 		PREPROCESSOR, // a whole directive line, continuations included
 		COMMENT_TAG, // Tokenize(..., commentTags = true): a `//[[ ... ]]` line; m_Text is what stands between `//[[` and `]]`
 		END_OF_TEXT,
@@ -34,14 +35,16 @@ namespace metagen
 		// A word or multi-character punctuation ("::"); never matches inside string literals.
 		bool Is(std::string_view word) const
 		{
-			return m_Type != TokenType::STRING && m_Type != TokenType::COMMENT_TAG && m_Text == word;
+			return m_Type != TokenType::STRING && m_Type != TokenType::COMMENT_TAG &&
+				m_Text == word;
 		}
 	};
 
 	struct LexResult
 	{
 		std::vector<Token> m_Tokens; // always ends with an END token
-		uint32_t m_ErrorLine = 0; // 0 = no error; else an unterminated comment or literal starts here
+		// 0 = no error; else an unterminated comment or literal starts here
+		uint32_t m_ErrorLine = 0;
 		const char* m_ErrorMessage = nullptr;
 	};
 

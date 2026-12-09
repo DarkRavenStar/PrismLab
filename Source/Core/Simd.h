@@ -3,6 +3,7 @@
 // ARM64 (Android, HarmonyOS, Apple silicon, Windows on ARM), or plain scalar code anywhere else. Math.h builds its
 // matrix, point, sphere and frustum functions on it. The operations are deliberately the small common subset: no fused
 // multiply-add, so every backend rounds exactly like the scalar code and the results match it (see Source/Core/README.md).
+
 #pragma once
 
 #include <cmath>
@@ -52,14 +53,16 @@ namespace core::simd
 	constexpr Level ACTIVE_LEVEL = static_cast<Level>(PRISMLAB_SIMD_LEVEL_VALUE);
 
 #ifdef PRISMLAB_SIMD_HAS_AVX
-	constexpr u32 STREAM_WIDTH = 8; // lanes the streaming batch loops (CullSpheres) process per step
+	// lanes the streaming batch loops (CullSpheres) process per step
+	constexpr u32 STREAM_WIDTH = 8;
 #else
 	constexpr u32 STREAM_WIDTH = 4;
 #endif
 
 // True when a multiply-add written as `a * b + c` may be fused by the compiler for the scalar reference (then results can
 // differ from the vector code by an ULP or two; otherwise they are bit-identical). x86 without FMA never fuses.
-#if defined(PRISMLAB_SIMD_X86) && !defined(__FMA__) && !(defined(_MSC_VER) && !defined(__clang__) && defined(__AVX2__))
+#if defined(PRISMLAB_SIMD_X86) && !defined(__FMA__) && \
+	!(defined(_MSC_VER) && !defined(__clang__) && defined(__AVX2__))
 	constexpr bool IS_BITWISE_EXACT = true;
 #else
 	constexpr bool IS_BITWISE_EXACT = false;
@@ -69,17 +72,13 @@ namespace core::simd
 	{
 		switch (level)
 		{
-		case Level::SSE2:
-			return "SSE2";
-		case Level::SSE4_1:
-			return "SSE4.1";
-		case Level::AVX2:
-			return "AVX2";
-		case Level::NEON:
-			return "NEON";
-		case Level::SCALAR:
-			break;
+		case Level::SSE2: return "SSE2";
+		case Level::SSE4_1: return "SSE4.1";
+		case Level::AVX2: return "AVX2";
+		case Level::NEON: return "NEON";
+		case Level::SCALAR: break;
 		}
+
 		return "scalar";
 	}
 
@@ -160,7 +159,11 @@ namespace core::simd
 #else
 		return
 		{
-			_mm_or_ps(_mm_and_ps(mask.m_Native, whenTrue.m_Native), _mm_andnot_ps(mask.m_Native, whenFalse.m_Native)),
+			_mm_or_ps
+			(
+				_mm_and_ps(mask.m_Native, whenTrue.m_Native),
+				_mm_andnot_ps(mask.m_Native, whenFalse.m_Native)
+			),
 		};
 #endif
 	}
@@ -196,6 +199,7 @@ namespace core::simd
 	inline Float4 Set(f32 a, f32 b, f32 c, f32 d)
 	{
 		const f32 lanes[4] = { a, b, c, d };
+
 		return { vld1q_f32(lanes) };
 	}
 	inline Float4 Add(Float4 a, Float4 b)
@@ -210,7 +214,7 @@ namespace core::simd
 	{
 		return { vmulq_f32(a.m_Native, b.m_Native) };
 	}
-// The x86 min/max return the second operand when either is NaN; vminq/vmaxq propagate NaN. Inputs here are finite.
+	// The x86 min/max return the second operand when either is NaN; vminq/vmaxq propagate NaN. Inputs here are finite.
 	inline Float4 Min(Float4 a, Float4 b)
 	{
 		return { vminq_f32(a.m_Native, b.m_Native) };
@@ -234,20 +238,28 @@ namespace core::simd
 	inline Float4 And(Float4 a, Float4 b)
 	{
 		return
-		{ vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(a.m_Native), vreinterpretq_u32_f32(b.m_Native))
+		{ vreinterpretq_f32_u32
+		(
+			vandq_u32(vreinterpretq_u32_f32(a.m_Native), vreinterpretq_u32_f32(b.m_Native))
 		) };
 	}
 	inline u32 MoveMask(Float4 mask)
 	{
-		const uint32x4_t bits = vshrq_n_u32(vreinterpretq_u32_f32(mask.m_Native), 31); // 1 where the lane is all ones
+		// 1 where the lane is all ones
+		const uint32x4_t bits = vshrq_n_u32(vreinterpretq_u32_f32(mask.m_Native), 31);
+
 		// Loaded from an array: MSVC declares the NEON vector types as unions, so a brace list of lanes does not compile.
 		const u32 weightLanes[4] = { 1u, 2u, 4u, 8u };
 		const uint32x4_t weights = vld1q_u32(weightLanes);
+
 		return vaddvq_u32(vmulq_u32(bits, weights));
 	}
 	inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
 	{
-		return { vbslq_f32(vreinterpretq_u32_f32(mask.m_Native), whenTrue.m_Native, whenFalse.m_Native) };
+		return
+		{
+			vbslq_f32(vreinterpretq_u32_f32(mask.m_Native), whenTrue.m_Native, whenFalse.m_Native),
+		};
 	}
 	inline void Transpose4x4(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 	{
@@ -255,10 +267,17 @@ namespace core::simd
 		const float32x4_t t1 = vtrn2q_f32(r0.m_Native, r1.m_Native); // r0[1] r1[1] r0[3] r1[3]
 		const float32x4_t t2 = vtrn1q_f32(r2.m_Native, r3.m_Native);
 		const float32x4_t t3 = vtrn2q_f32(r2.m_Native, r3.m_Native);
-		r0.m_Native = vreinterpretq_f32_f64(vzip1q_f64(vreinterpretq_f64_f32(t0), vreinterpretq_f64_f32(t2)));
-		r1.m_Native = vreinterpretq_f32_f64(vzip1q_f64(vreinterpretq_f64_f32(t1), vreinterpretq_f64_f32(t3)));
-		r2.m_Native = vreinterpretq_f32_f64(vzip2q_f64(vreinterpretq_f64_f32(t0), vreinterpretq_f64_f32(t2)));
-		r3.m_Native = vreinterpretq_f32_f64(vzip2q_f64(vreinterpretq_f64_f32(t1), vreinterpretq_f64_f32(t3)));
+		r0.m_Native =
+			vreinterpretq_f32_f64(vzip1q_f64(vreinterpretq_f64_f32(t0), vreinterpretq_f64_f32(t2)));
+
+		r1.m_Native =
+			vreinterpretq_f32_f64(vzip1q_f64(vreinterpretq_f64_f32(t1), vreinterpretq_f64_f32(t3)));
+
+		r2.m_Native =
+			vreinterpretq_f32_f64(vzip2q_f64(vreinterpretq_f64_f32(t0), vreinterpretq_f64_f32(t2)));
+
+		r3.m_Native =
+			vreinterpretq_f32_f64(vzip2q_f64(vreinterpretq_f64_f32(t1), vreinterpretq_f64_f32(t3)));
 	}
 
 #else // scalar backend
@@ -311,6 +330,7 @@ namespace core::simd
 			{
 				out.m_Lanes[i] = operation(a.m_Lanes[i], b.m_Lanes[i]);
 			}
+
 			return out;
 		}
 	}  // namespace scalar_backend
@@ -383,7 +403,8 @@ namespace core::simd
 	}
 	inline Float4 Abs(Float4 a)
 	{
-		return scalar_backend::PerLane(
+		return scalar_backend::PerLane
+		(
 			a,
 			a,
 			[](f32 x, f32)
@@ -406,7 +427,8 @@ namespace core::simd
 	}
 	inline Float4 And(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane(
+		return scalar_backend::PerLane
+		(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -422,6 +444,7 @@ namespace core::simd
 		{
 			bits |= (mask.m_Lanes[i] != 0.0f ? 1u : 0u) << i;
 		}
+
 		return bits;
 	}
 	inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
@@ -431,6 +454,7 @@ namespace core::simd
 		{
 			out.m_Lanes[i] = mask.m_Lanes[i] != 0.0f ? whenTrue.m_Lanes[i] : whenFalse.m_Lanes[i];
 		}
+
 		return out;
 	}
 	inline void Transpose4x4(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
@@ -441,9 +465,11 @@ namespace core::simd
 		{
 			Store(values[row], *rows[row]);
 		}
+
 		for (u32 column = 0; column < 4; ++column)
 		{
-			*rows[column] = Set(values[0][column], values[1][column], values[2][column], values[3][column]);
+			*rows[column] =
+				Set(values[0][column], values[1][column], values[2][column], values[3][column]);
 		}
 	}
 
@@ -455,12 +481,22 @@ namespace core::simd
 	{
 		f32 lanes[4];
 		Store(lanes, v);
+
 		return lanes[index];
 	}
 
 	// out[i] = ((c0[i] * s0 + c1[i] * s1) + c2[i] * s2) + c3[i] * s3, with the columns given as vectors: the matrix-times-vector
 	// product of a matrix stored as rows after Transpose4x4. The fixed summation order is the scalar code's order.
-	inline Float4 DotColumns(Float4 c0, Float4 c1, Float4 c2, Float4 c3, Float4 s0, Float4 s1, Float4 s2, Float4 s3)
+	inline Float4 DotColumns(
+		Float4 c0,
+		Float4 c1,
+		Float4 c2,
+		Float4 c3,
+		Float4 s0,
+		Float4 s1,
+		Float4 s2,
+		Float4 s3
+	)
 	{
 		return Add(Add(Add(Mul(c0, s0), Mul(c1, s1)), Mul(c2, s2)), Mul(c3, s3));
 	}

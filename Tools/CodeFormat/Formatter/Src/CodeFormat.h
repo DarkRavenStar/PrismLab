@@ -3,6 +3,7 @@
 // Data flow (all arrays, no per-token objects):
 //   source text -> Lex -> TokenArray -> Annotate -> Annotation -> passes append to EditTable -> Emit -> new text
 // A pass reads SourceText/TokenTable/StructureTable and appends edits; passes never modify text, so they cannot disturb each other.
+
 #pragma once
 
 #include <algorithm>
@@ -132,15 +133,18 @@ namespace codeformat
 			return static_cast<u32>(offset.size());
 		}
 		void Add(u32 at, u32 removeBytes, u32 atLine, std::string_view text);
+
 		void Clear();
 	};
 
 	// Reusable scratch so repeated formatting (editor on-type) allocates nothing after the first call.
 	struct LocalQueryMemo
 	{
-		std::vector<u32> m_OpenBraces; // '{' token indexes already classified in this run, ascending
+		std::vector<u32>
+			m_OpenBraces; // '{' token indexes already classified in this run, ascending
 		std::vector<u8> m_BraceTypes;
-		std::vector<u32> m_PendingBraces; // scratch: braces that wait for the type of an earlier one
+		std::vector<u32>
+			m_PendingBraces; // scratch: braces that wait for the type of an earlier one
 	};
 
 	struct Workspace
@@ -186,18 +190,24 @@ namespace codeformat
 		bool m_BraceOwnLine = false;
 		bool m_ExpandInitializer = false;
 		bool m_BlankBetweenBlocks = false;
-		bool m_BlankAfterFileHeader = false; // a blank line between the file's header comment and `#pragma once`
-		bool m_BlankBetweenMetaProperties = false; // a blank line between two META_PROPERTY(...) + member pairs
-		bool m_BlankBetweenDeclarations = false; // a blank line between adjacent function declarations (headers only)
-		bool m_BlankBeforeFinalReturn = false; // a blank line above the return that ends a multi-statement block
-		bool m_IsHeaderFile = false; // the text is a header (.h, .hpp, .hlsli, ...): set by the caller from the file name
+		// a blank line between the file's header comment and `#pragma once`
+		bool m_BlankAfterFileHeader = false;
+		// a blank line between two META_PROPERTY(...) + member pairs
+		bool m_BlankBetweenMetaProperties = false;
+		// a blank line between adjacent function declarations (headers only)
+		bool m_BlankBetweenDeclarations = false;
+		// a blank line above the return that ends a multi-statement block
+		bool m_BlankBeforeFinalReturn = false;
+		// the text is a header (.h, .hpp, .hlsli, ...): set by the caller from the file name
+		bool m_IsHeaderFile = false;
 		bool m_MoveAnonymousNamespace = false;
 		// Parsed now so the configuration is forward-compatible with the later layout passes.
 		bool m_RequiresBraceOwnLine = false;
 		std::vector<std::string> m_OneOperandPerLine;
 		// `Exclude:` in .codeformat: path segments (relative to the .codeformat folder) whose files are left untouched.
 		std::vector<std::string> m_Exclude;
-		std::string m_ConfigFolder; // the folder of the .codeformat these options came from; empty without one
+		// the folder of the .codeformat these options came from; empty without one
+		std::string m_ConfigFolder;
 		bool m_AssignmentRhsOwnLine = false;
 		bool m_TemplateArgsOwnLine = false;
 		bool m_BlankLineGroupsAroundMultiLineStatements = false;
@@ -206,7 +216,8 @@ namespace codeformat
 		bool m_TrailingCommentAbove = false;
 		u32 m_ColumnLimit = DEFAULT_COLUMN_LIMIT;
 		u32 m_TabWidth = DEFAULT_TAB_WIDTH;
-		bool m_TokenPasteSpaces = false; // R9: exactly one space on each side of `##` in a preprocessor line
+		// R9: exactly one space on each side of `##` in a preprocessor line
+		bool m_TokenPasteSpaces = false;
 		// R2: `{` and `}` on two lines after two or more initializers, ` {}` after one
 		bool m_ConstructorEmptyBody = false;
 		// R6: a braced list with at least one braced list as an element expands too (`{ { a, 1 }, { b, 2 } }`); the inner lists stay on one line.
@@ -233,6 +244,7 @@ namespace codeformat
 	struct StructureQuery
 	{
 		u32 (*match)(const StructureQuery&, u32 token);
+
 		u8 (*braceType)(const StructureQuery&, u32 open);
 		const SourceText* source = nullptr;
 		const TokenTable* tokens = nullptr;
@@ -249,8 +261,19 @@ namespace codeformat
 		}
 	};
 
-	StructureQuery MakeFullQuery(const SourceText& source, const TokenTable& tokens, const StructureTable& annotation);
-	StructureQuery MakeLocalQuery(const SourceText& source, const TokenTable& tokens, LocalQueryMemo& scratch);
+	StructureQuery MakeFullQuery
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureTable& annotation
+	);
+
+	StructureQuery MakeLocalQuery
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		LocalQueryMemo& scratch
+	);
 
 	struct PassInfo
 	{
@@ -261,9 +284,11 @@ namespace codeformat
 	};
 
 	std::size_t PassCount();
+
 	const PassInfo& PassAt(std::size_t index);
 
 	void Tokenize(std::string_view text, TokenTable& out);
+
 	// Lexes from `startOffset` (a token boundary) appending to `out`; after each token `stop` may end the run (returns true).
 	bool TokenizeFrom
 	(
@@ -275,12 +300,15 @@ namespace codeformat
 		bool (*stop)(void* context, const TokenTable& tokens, u32 index),
 		void* context
 	);
-	void AnalyzeStructure(
+
+	void AnalyzeStructure
+	(
 		const SourceText& source,
 		const TokenTable& tokens,
 		StructureTable& out,
 		Workspace& workspace
 	);
+
 	// Writes the source with the edits (those on the requested lines) applied; true when one overlapped another and was left.
 	bool ApplyEdits
 	(
@@ -299,7 +327,9 @@ namespace codeformat
 	// multiple of tabWidth; every other code point counts once), columns of an indent, and the gap that replaces a line break
 	// when two tokens are joined onto one line ("" after `(` `[` `.` and before `)` `]` `,` `;` `.`).
 	u32 AdvanceColumns(u32 column, std::string_view text, u32 tabWidth);
+
 	u32 IndentColumns(std::string_view indent, u32 tabWidth);
+
 	std::string_view JoinedGap(char before, char after);
 
 	// Passes (pass.cpp-style free functions, registered in the table in CodeFormat.cpp).
@@ -312,6 +342,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void TrailingCommaPass
 	(
 		const SourceText& source,
@@ -321,6 +352,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void BraceOwnLinePass
 	(
 		const SourceText& source,
@@ -330,6 +362,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void RequiresBraceOwnLinePass
 	(
 		const SourceText& source,
@@ -339,6 +372,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void AssignmentRhsOwnLinePass
 	(
 		const SourceText& source,
@@ -348,6 +382,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void BlankLineGroupsPass
 	(
 		const SourceText& source,
@@ -357,6 +392,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void TemplateArgsOwnLinePass
 	(
 		const SourceText& source,
@@ -366,6 +402,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void ExpandInitializerPass
 	(
 		const SourceText& source,
@@ -375,6 +412,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void BlankBetweenBlocksPass
 	(
 		const SourceText& source,
@@ -428,6 +466,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void BlankBetweenMetaPropertiesPass
 	(
 		const SourceText& source,
@@ -437,6 +476,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void BlankBetweenDeclarationsPass
 	(
 		const SourceText& source,
@@ -446,6 +486,7 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
 	void BlankBeforeFinalReturnPass
 	(
 		const SourceText& source,
@@ -485,7 +526,8 @@ namespace codeformat
 		std::vector<u32>
 			m_Gaps; // chains: gap k (between token k and k + 1) holds a line break; empty: the author wrote none
 		std::vector<std::string> m_GapTexts; // lambda: the author's whitespace in every gap
-		u32 m_FirstOperand = 0; // chains: token (counted in the record) where the first operand starts, the indent base
+		// chains: token (counted in the record) where the first operand starts, the indent base
+		u32 m_FirstOperand = 0;
 		bool m_IsConflict = false; // the same tokens were laid out two ways; ignored
 		// Chains: the token before and the token after the construct in the original (empty at the start or end of the file).
 		// The construct is restored only where both match again, so the same tokens inside another statement stay as they are.
@@ -502,9 +544,20 @@ namespace codeformat
 	};
 
 	// Notes the author's layout of `original` (options.m_OneOperandPerLine lists the chain operators besides `|`).
-	void RecordAuthorBreaks(std::string_view original, const FormatOptions& options, AuthorBreaks& out);
+	void RecordAuthorBreaks
+	(
+		std::string_view original,
+		const FormatOptions& options,
+		AuthorBreaks& out
+	);
+
 	// Puts the recorded breaks into `formatted` wherever the same tokens appear; true when `out` differs from `formatted`.
-	bool RestoreAuthorBreaks(std::string_view formatted, const AuthorBreaks& breaks, std::string& out);
+	bool RestoreAuthorBreaks
+	(
+		std::string_view formatted,
+		const AuthorBreaks& breaks,
+		std::string& out
+	);
 
 	// A document kept between requests (editor server): tokens survive edits, so a small edit re-lexes only the damaged
 	// tokens, and range formatting scans only around the requested lines. Text offsets are bytes.
@@ -516,8 +569,10 @@ namespace codeformat
 		u32 m_Version = 0;
 
 		void SetText(std::string newText);
+
 		// Replaces [offset, offset + removeLength) with `insert` and repairs the tokens.
 		void ApplyEdit(u32 offset, u32 removeLength, std::string_view insert);
+
 		// Edits (against the current text) that formatting lines [options.ranges] would make; uses the local query.
 		void FormatRange(const FormatOptions& options, Workspace& work, EditTable& edits) const;
 	};
@@ -525,6 +580,12 @@ namespace codeformat
 	TokenRange TokenRangeForLines(const TokenTable& tokens, const FormatOptions& options);
 
 	// Formats text; returns true when the output differs from the input. `out` is overwritten.
-	bool Format(std::string_view text, const FormatOptions& options, Workspace& work, std::string& out);
+	bool Format
+	(
+		std::string_view text,
+		const FormatOptions& options,
+		Workspace& work,
+		std::string& out
+	);
 
 } // namespace codeformat

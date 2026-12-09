@@ -5,6 +5,7 @@
 // Android: ATrace_* (Perfetto, systrace). HarmonyOS: OH_HiTrace_* (HiTrace, DevEco Profiler).
 // Windows: PIX events when PLATFORM_USE_PIX is defined at build time, otherwise nothing. Linux: nothing.
 // Where there is no native tracer the functions are empty inline functions, so a desktop zone costs nothing here.
+
 #pragma once
 
 #include "Platform/PlatformConfig.h"
@@ -20,10 +21,12 @@ namespace platform
 #if PLATFORM_TRACE_NATIVE
 	// Names are copied by the system tracer; string literals are cheapest. End matches the last Begin of this thread.
 	void TraceBegin(const char* name);
+
 	void TraceEnd();
 
 	// Sections that start and end on different threads: begin and end share name and cookie.
 	void TraceBeginAsync(const char* name, i32 cookie);
+
 	void TraceEndAsync(const char* name, i32 cookie);
 
 	// A numeric series shown as a track.

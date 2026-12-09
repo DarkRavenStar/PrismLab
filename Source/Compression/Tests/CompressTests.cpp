@@ -25,12 +25,14 @@ namespace
 		u32 counter = 0;
 		while (text.size() < size)
 		{
-			text += "float4 value" + std::to_string(counter % 97) + " = prism_texture(" + std::to_string(counter % 4) +
-				", uv * float2(" + std::to_string(counter % 13) + ".0, 2.0)) * g_Params[" +
-				std::to_string(counter % 31) + "];\n";
+			text += "float4 value" + std::to_string(counter % 97) + " = prism_texture(" +
+				std::to_string(counter % 4) + ", uv * float2(" + std::to_string(counter % 13) +
+				".0, 2.0)) * g_Params[" + std::to_string(counter % 31) + "];\n";
 			++counter;
 		}
+
 		text.resize(size);
+
 		return std::vector<u8>(text.begin(), text.end());
 	}
 
@@ -43,6 +45,7 @@ namespace
 			state = state * 1664525u + 1013904223u;
 			byte = static_cast<u8>(state >> 24);
 		}
+
 		return bytes;
 	}
 
@@ -76,7 +79,9 @@ namespace
 		{
 			return nullptr;
 		}
+
 		--budget.m_AllocationsLeft;
+
 		return core::Allocate(core::HeapAllocator(), size, alignment);
 	}
 
@@ -109,17 +114,23 @@ namespace
 		std::memcpy(frame.data() + 12, &blockSize, sizeof blockSize);
 		std::memcpy(frame.data() + 16, &ONE_BLOCK, sizeof ONE_BLOCK);
 		std::memcpy(frame.data() + 20, &recordedBlockBytes, sizeof recordedBlockBytes);
+
 		return frame;
 	}
 } // namespace
 
 TEST_CASE("RoundTripWithoutJobs")
 {
-	for (const size_t size : { size_t(0), size_t(1), size_t(4095), size_t(4096), size_t(100000), size_t(1000000) })
+	for (const size_t size :
+		 { size_t(0), size_t(1), size_t(4095), size_t(4096), size_t(100000), size_t(1000000) })
 	{
 		const std::vector<u8> input = MakeShaderLikeBytes(size);
 		std::vector<u8> packed;
-		REQUIRE(Compress(input.data(), input.size(), { .m_BlockSize = 16384 }, packed) == Status::OK);
+		REQUIRE
+		(
+			Compress(input.data(), input.size(), { .m_BlockSize = 16384 }, packed) == Status::OK
+		);
+
 		CHECK(packed.size() <= CompressedSizeBound(size, 16384));
 		u64 recorded = 0;
 		REQUIRE(GetDecompressedSize(packed.data(), packed.size(), recorded) == Status::OK);
@@ -145,12 +156,25 @@ TEST_CASE("JobsGiveTheSameFrameAndTheSameBytes")
 	std::vector<u8> serial;
 	std::vector<u8> parallel;
 	REQUIRE(Compress(input.data(), input.size(), { .m_BlockSize = 65536 }, serial) == Status::OK);
-	REQUIRE(
-		Compress(input.data(), input.size(), { .m_BlockSize = 65536, .m_Jobs = &jobSystem }, parallel) == Status::OK
+	REQUIRE
+	(
+		Compress
+		(
+			input.data(),
+			input.size(),
+			{ .m_BlockSize = 65536, .m_Jobs = &jobSystem },
+			parallel
+		) == Status::OK
 	);
+
 	CHECK(serial == parallel); // blocks are independent: the frame does not depend on the schedule
 	std::vector<u8> restored;
-	REQUIRE(Decompress(parallel.data(), parallel.size(), { .m_Jobs = &jobSystem }, restored) == Status::OK);
+	REQUIRE
+	(
+		Decompress(parallel.data(), parallel.size(), { .m_Jobs = &jobSystem }, restored) ==
+		Status::OK
+	);
+
 	CHECK(restored == input);
 }
 
@@ -182,6 +206,7 @@ TEST_CASE("BadFramesAreRejectedWithoutCrashing")
 	{
 		damaged[i] ^= 0xFFu;
 	}
+
 	std::vector<u8> decoded;
 	const Status status = Decompress(damaged.data(), damaged.size(), {}, decoded);
 	CHECK((status == Status::CORRUPT && decoded.empty()));
@@ -231,7 +256,11 @@ TEST_CASE("HugeBlockSizeIsLowered")
 	constexpr u32 BLOCK_SIZE_OFFSET = 12; // magic, then the u64 plain size
 	const std::vector<u8> input = MakeNoise(100);
 	std::vector<u8> packed;
-	REQUIRE(Compress(input.data(), input.size(), { .m_BlockSize = 0xffffffffu }, packed) == Status::OK);
+	REQUIRE
+	(
+		Compress(input.data(), input.size(), { .m_BlockSize = 0xffffffffu }, packed) == Status::OK
+	);
+
 	u32 blockSize = 0;
 	std::memcpy(&blockSize, packed.data() + BLOCK_SIZE_OFFSET, sizeof(blockSize));
 	CHECK(blockSize == MAX_BLOCK_SIZE);
@@ -248,12 +277,19 @@ TEST_CASE("OutputAboveTheCallersMaximumIsRefused")
 	std::vector<u8> packed;
 	REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
 	std::vector<u8> out;
-	CHECK(
+	CHECK
+	(
 		Decompress(packed.data(), packed.size(), { .m_MaximumOutputBytes = SMALL_MAXIMUM }, out) ==
 		Status::OUTPUT_TOO_LARGE
 	);
+
 	CHECK(out.empty());
-	CHECK(Decompress(packed.data(), packed.size(), { .m_MaximumOutputBytes = input.size() }, out) == Status::OK);
+	CHECK
+	(
+		Decompress(packed.data(), packed.size(), { .m_MaximumOutputBytes = input.size() }, out) ==
+		Status::OK
+	);
+
 	CHECK(out == input);
 }
 
@@ -263,12 +299,18 @@ TEST_CASE("DecompressIntoAnArrayReportsOutOfMemory")
 	const std::vector<u8> input = MakeShaderLikeBytes(100000);
 	std::vector<u8> packed;
 	REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
-	core::Array<u8> refused(core::Allocator{ .m_Context = nullptr, .m_Functions = &REFUSING_FUNCTIONS });
+	core::Array<u8> refused(core::Allocator{ .m_Context = nullptr,
+											 .m_Functions = &REFUSING_FUNCTIONS });
+
 	CHECK(Decompress(packed.data(), packed.size(), {}, refused) == Status::OUT_OF_MEMORY);
 	CHECK(refused.m_Count == 0);
 	core::Array<u8> restored(core::HeapAllocator());
 	REQUIRE(Decompress(packed.data(), packed.size(), {}, restored) == Status::OK);
-	CHECK((restored.m_Count == input.size() && std::memcmp(restored.m_Items, input.data(), input.size()) == 0));
+	CHECK
+	(
+		(restored.m_Count == input.size() &&
+		 std::memcmp(restored.m_Items, input.data(), input.size()) == 0)
+	);
 }
 
 // A frame whose table or blocks do not match its length is refused before the output is allocated: the refusing array
@@ -278,13 +320,20 @@ TEST_CASE("AFrameWithMissingBlocksIsCorruptBeforeAnyAllocation")
 	constexpr u32 LARGE = MAX_BLOCK_SIZE;
 	const std::vector<u8> frames[] =
 	{
-		MakeFrameWithoutBlockBytes(LARGE, LARGE, 100), // the table promises bytes the frame does not hold
+		MakeFrameWithoutBlockBytes(
+			LARGE,
+			LARGE,
+			100
+		), // the table promises bytes the frame does not hold
 		MakeFrameWithoutBlockBytes(LARGE, LARGE, 0), // an empty block is no zstd frame
 		MakeFrameWithoutBlockBytes(LARGE, LARGE * 2u, 0), // a block size Compress never writes
 	};
+
 	for (const std::vector<u8>& frame : frames)
 	{
-		core::Array<u8> refused(core::Allocator{ .m_Context = nullptr, .m_Functions = &REFUSING_FUNCTIONS });
+		core::Array<u8> refused(core::Allocator{ .m_Context = nullptr,
+												 .m_Functions = &REFUSING_FUNCTIONS });
+
 		CHECK(Decompress(frame.data(), frame.size(), {}, refused) == Status::CORRUPT);
 		CHECK(refused.m_Capacity == 0);
 	}
@@ -325,10 +374,17 @@ TEST_CASE("DecompressReportsOutOfMemoryNotCorrupt")
 	{
 		AllocationBudget budget{ .m_AllocationsLeft = allocationCount };
 		core::Array<u8> restored(core::HeapAllocator());
-		CHECK(
-			Decompress(packed.data(), packed.size(), { .m_Allocator = BudgetAllocator(budget) }, restored) ==
-			Status::OUT_OF_MEMORY
+		CHECK
+		(
+			Decompress
+			(
+				packed.data(),
+				packed.size(),
+				{ .m_Allocator = BudgetAllocator(budget) },
+				restored
+			) == Status::OUT_OF_MEMORY
 		);
+
 		CHECK(restored.m_Count == 0);
 	}
 }
@@ -339,12 +395,21 @@ TEST_CASE("ZstdAllocatesThroughThePassedAllocator")
 	const core::Allocator allocator = core::TrackingAllocator(tracker);
 	const std::vector<u8> input = MakeShaderLikeBytes(200000);
 	std::vector<u8> packed;
-	REQUIRE(Compress(input.data(), input.size(), { .m_Allocator = allocator }, packed) == Status::OK);
+	REQUIRE
+	(
+		Compress(input.data(), input.size(), { .m_Allocator = allocator }, packed) == Status::OK
+	);
+
 	core::AllocationStats stats = core::GetAllocationStats(tracker);
 	CHECK(stats.m_AllocationCount > 0); // the compression context came from our allocator
 	CHECK(stats.m_LiveCount == 0); // and was given back
 	std::vector<u8> restored;
-	REQUIRE(Decompress(packed.data(), packed.size(), { .m_Allocator = allocator }, restored) == Status::OK);
+	REQUIRE
+	(
+		Decompress(packed.data(), packed.size(), { .m_Allocator = allocator }, restored) ==
+		Status::OK
+	);
+
 	stats = core::GetAllocationStats(tracker);
 	CHECK((restored == input && stats.m_LiveCount == 0 && core::CheckGuards(tracker) == 0));
 }
@@ -364,5 +429,6 @@ TEST_CASE("ReportsCompressionRatio")
 		packed.size(),
 		static_cast<double>(text.size()) / static_cast<double>(packed.size())
 	);
+
 	CHECK(packed.size() * 4 < text.size());
 }

@@ -46,16 +46,22 @@ namespace
 		{
 			g_HeapCounter.m_Count.fetch_add(1, std::memory_order_relaxed);
 		}
+
 		void* memory = nullptr;
 #if defined(_WIN32)
 		memory = _aligned_malloc(size == 0 ? 1 : size, alignment);
 #else
-		memory = std::aligned_alloc(alignment, ((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment);
+		memory = std::aligned_alloc
+		(
+			alignment,
+			((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment
+		);
 #endif
 		if (memory == nullptr)
 		{
 			throw std::bad_alloc();
 		}
+
 		return memory;
 	}
 
@@ -82,6 +88,7 @@ namespace
 		g_HeapCounter.m_IsCounting.store(true);
 		BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye, frustum);
 		g_HeapCounter.m_IsCounting.store(false);
+
 		return g_HeapCounter.m_Count.load();
 	}
 
@@ -99,6 +106,7 @@ namespace
 		BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye);
 		BuildViewerDrawBatchesSystem(lists, draws, materials, usesGraphMaterial, true);
 		g_HeapCounter.m_IsCounting.store(false);
+
 		return g_HeapCounter.m_Count.load();
 	}
 
@@ -118,7 +126,8 @@ namespace
 	// The draw indices of a batch's instances, in instance order.
 	std::vector<u32> InstancesOf(const ViewerDrawLists& lists, const ViewerDrawBatch& batch)
 	{
-		return std::vector<u32>(
+		return std::vector<u32>
+		(
 			lists.m_InstanceIndices.begin() + batch.m_FirstInstance,
 			lists.m_InstanceIndices.begin() + batch.m_FirstInstance + batch.m_InstanceCount
 		);
@@ -129,6 +138,7 @@ namespace
 	{
 		core::Affine mirrored;
 		mirrored.m_Values[0] = -1.0f;
+
 		return mirrored;
 	}
 
@@ -137,6 +147,7 @@ namespace
 		std::vector<ViewerMaterial> materials(MATERIAL_COUNT);
 		materials[MASKED_MATERIAL].m_AlphaMode = AlphaMode::MASK;
 		materials[BLEND_MATERIAL].m_AlphaMode = AlphaMode::BLEND;
+
 		return materials;
 	}
 
@@ -147,6 +158,7 @@ namespace
 		draw.m_IndexCount = 3;
 		draw.m_Material = material;
 		draw.m_WorldCenter = { 0.0f, 0.0f, depth };
+
 		return draw;
 	}
 
@@ -162,16 +174,19 @@ namespace
 			}
 		}
 
-		std::stable_sort(
+		std::stable_sort
+		(
 			order.begin(),
 			order.end(),
 			[&](u32 a, u32 b)
 			{
 				const core::Vec3 offsetA = draws[a].m_WorldCenter - eye;
 				const core::Vec3 offsetB = draws[b].m_WorldCenter - eye;
+
 				return Dot(offsetA, offsetA) > Dot(offsetB, offsetB);
 			}
 		);
+
 		return order;
 	}
 } // namespace
@@ -253,6 +268,7 @@ TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 		MakeDraw(BLEND_MATERIAL, 3.0f), // 7
 		MakeDraw(BLEND_MATERIAL, 7.0f), // 8: the farthest
 	};
+
 	draws[5].m_IsVisible = false;
 	draws[6].m_IndexCount = 0;
 
@@ -311,6 +327,7 @@ TEST_CASE("ViewerDrawListsCullCameraSpheresWithoutAffectingShadowVisibility")
 		MakeDraw(MASKED_MATERIAL, -12.0f),
 		MakeDraw(BLEND_MATERIAL, 11.0f),
 	};
+
 	draws[2].m_LocalRadius = 1.0f;
 	draws[2].m_WorldScale = 3.0f;
 	draws[3].m_LocalRadius = 1.0f;
@@ -344,10 +361,13 @@ TEST_CASE("ViewerBoundsKeepAnUnmovedSceneExactly")
 		{ 1.0f, 2.0f, 3.0f },
 		5.0f,
 	};
+
 	ViewerDraw draw;
 	draw.m_WorldCenter = { 1.0f, 2.0f, 3.0f };
 	draw.m_LocalRadius = 2.0f;
-	const core::Sphere grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	const core::Sphere grownSphere =
+		GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+
 	CHECK(grownSphere.m_Center.x == modelSphere.m_Center.x);
 	CHECK(grownSphere.m_Center.y == modelSphere.m_Center.y);
 	CHECK(grownSphere.m_Center.z == modelSphere.m_Center.z);
@@ -361,20 +381,30 @@ TEST_CASE("ViewerBoundsEncloseScaledMovedAndVisibleDraws")
 		{ 0.0f, 0.0f, 0.0f },
 		1.0f,
 	};
+
 	ViewerDraw draw;
 	draw.m_LocalRadius = 1.0f;
 	draw.m_WorldScale = 10.0f;
-	core::Sphere grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	core::Sphere grownSphere =
+		GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+
 	CHECK(grownSphere.m_Radius >= 10.0f);
-	CHECK(
-		core::Length(grownSphere.m_Center - draw.m_WorldCenter) + draw.m_LocalRadius * draw.m_WorldScale <=
+	CHECK
+	(
+		core::Length(grownSphere.m_Center - draw.m_WorldCenter) +
+			draw.m_LocalRadius * draw.m_WorldScale <=
 		grownSphere.m_Radius
 	);
 
 	draw.m_WorldCenter = { 100.0f, 0.0f, 0.0f };
 	draw.m_WorldScale = 1.0f;
 	grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
-	CHECK(core::Length(grownSphere.m_Center - draw.m_WorldCenter) + draw.m_LocalRadius <= grownSphere.m_Radius);
+	CHECK
+	(
+		core::Length(grownSphere.m_Center - draw.m_WorldCenter) + draw.m_LocalRadius <=
+		grownSphere.m_Radius
+	);
+
 	CHECK(grownSphere.m_Radius > modelSphere.m_Radius);
 
 	// A large draw off centre holds the whole model sphere: a sphere between the two would cut the draw.
@@ -465,7 +495,8 @@ TEST_CASE("ViewerBatchesCollapseOneMeshAndMaterialIntoOneInstancedDraw")
 
 TEST_CASE("ViewerBatchesShareShadowCastersAcrossMaterialsButNotTheOpaquePass")
 {
-	constexpr u32 GRID_MATERIALS = 25; // a 5 x 5 material grid: one sphere mesh, a material per sphere
+	// a 5 x 5 material grid: one sphere mesh, a material per sphere
+	constexpr u32 GRID_MATERIALS = 25;
 	const std::vector<ViewerMaterial> materials(GRID_MATERIALS);
 	std::vector<ViewerDraw> draws;
 	for (u32 i = 0; i < GRID_MATERIALS; ++i)
@@ -483,7 +514,12 @@ TEST_CASE("ViewerBatchesShareShadowCastersAcrossMaterialsButNotTheOpaquePass")
 	for (u32 i = 0; i < lists.m_OpaqueBatches.size(); ++i)
 	{
 		CHECK(lists.m_OpaqueBatches[i].m_InstanceCount == 1);
-		CHECK((InstancesOf(lists, lists.m_OpaqueBatches[i]) == std::vector<u32>{ lists.m_OpaqueDraws[i] }));
+		CHECK
+		(
+			(InstancesOf(lists, lists.m_OpaqueBatches[i]) ==
+			 std::vector<u32>{ lists.m_OpaqueDraws[i] })
+		);
+
 		CHECK(lists.m_OpaqueBatches[i].m_Material == lists.m_OpaqueDraws[i]);
 	}
 
@@ -537,8 +573,12 @@ TEST_CASE("ViewerOpaqueBatchesKeepMirroredAndDoubleSidedDrawsApart")
 		MakeDraw(OPAQUE_MATERIAL, 3.0f), // 2
 		MakeDraw(OPAQUE_MATERIAL, 4.0f), // 3: mirrored
 		MakeDraw(doubleSidedMaterial, 0.5f), // 4: the nearest, but double sided
-		MakeDraw(doubleSidedMaterial, 5.0f), // 5: double sided and mirrored: the winding does not matter
+		MakeDraw(
+			doubleSidedMaterial,
+			5.0f
+		), // 5: double sided and mirrored: the winding does not matter
 	};
+
 	draws[1].m_WorldFromLocal = MakeMirroredAffine();
 	draws[3].m_WorldFromLocal = MakeMirroredAffine();
 	draws[5].m_WorldFromLocal = MakeMirroredAffine();
@@ -576,6 +616,7 @@ TEST_CASE("ViewerOpaqueBatchesUseTheChosenLevelOfDetail")
 		{ 30, 6 },
 		{ 30, 6 },
 	}; // the far two drew a simplified level
+
 	BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
 	REQUIRE(lists.m_OpaqueBatches.size() == 2);
 	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[0]) == std::vector<u32>{ 0 }));
@@ -629,6 +670,7 @@ TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
 		{
 			draw.m_WorldFromLocal = MakeMirroredAffine();
 		}
+
 		draws.push_back(draw);
 	}
 
@@ -649,13 +691,16 @@ TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
 		{
 			cameraInstances += batch.m_InstanceCount;
 		}
+
 		for (const ViewerDrawBatch& batch : lists.m_BlendBatches)
 		{
 			cameraInstances += batch.m_InstanceCount;
 		}
+
 		CHECK(cameraInstances == lists.m_OpaqueDraws.size() + lists.m_BlendDraws.size());
 		CHECK(lists.m_OpaqueBatches.size() == opaqueBatchCount);
 	}
+
 	CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, true, eye) == 0);
 	CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, false, eye) == 0);
 }

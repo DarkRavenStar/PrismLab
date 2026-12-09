@@ -14,6 +14,7 @@
 //      cancelled group, or pruning past the step limit, undo::DEFAULT_STEP_LIMIT by default).
 // Who calls it: the prismlab editor (Source/Editor/GraphDocument.h) and the material code
 // (Source/Material/NodeCatalog.h, Compiler.h), plus the tests and the benchmark in Source/Graph.
+
 #pragma once
 
 #include <span>
@@ -83,7 +84,8 @@ namespace graph
 		Error m_Error = Error::NONE;
 		u32 m_RebuildCount = 0;
 		std::vector<u32> m_InDegree; // scratch, per node slot
-		std::vector<u32> m_ReadyHeap; // scratch: ready node slots, smallest index first (deterministic order)
+		std::vector<u32>
+			m_ReadyHeap; // scratch: ready node slots, smallest index first (deterministic order)
 	};
 
 	// The graph's undo operations: UndoChange::m_Op of the GRAPH_CHANGES domain. Their payloads are the record structs of
@@ -119,8 +121,10 @@ namespace graph
 		undo::UndoHistory m_History = // may also hold changes of other domains (a document's own)
 			undo::CreateHistory(undo::DEFAULT_STEP_LIMIT);
 		bool m_ShouldRecordHistory = true;
-		u64 m_StructureVersion = 0; // bumps on add/remove of nodes, sockets, links (topology may have changed)
-		u64 m_DataVersion = 0; // bumps on SetNodeType/SetNodeParameter (values changed, topology did not)
+		// bumps on add/remove of nodes, sockets, links (topology may have changed)
+		u64 m_StructureVersion = 0;
+		// bumps on SetNodeType/SetNodeParameter (values changed, topology did not)
+		u64 m_DataVersion = 0;
 		TopologicalOrderCache m_TopologicalOrderCache;
 		u32 m_VisitEpoch = 0;
 		std::vector<u32> m_DepthFirstStack; // scratch for the cycle check
@@ -128,34 +132,58 @@ namespace graph
 
 	// ---- Life time -----------------------------------------------------------------------------------------------------
 	Graph CreateGraph(const GraphDesc& desc);
+
 	void DestroyGraph(Graph& graph);
-	void SetTypeRules(Graph& graph, const TypeRules& rules); // existing links are re-checked by Validate, not here
+
+	// existing links are re-checked by Validate, not here
+	void SetTypeRules(Graph& graph, const TypeRules& rules);
 
 	// ---- Edits (each one is an undo step, or part of the open one; a new edit after an undo starts a new branch) --------
 	Error AddNode(Graph& graph, const NodeDesc& desc, NodeHandle* outNode);
-	Error AddSocket(Graph& graph, NodeHandle node, Direction direction, SocketTypeId type, SocketHandle* outSocket);
+
+	Error AddSocket
+	(
+		Graph& graph,
+		NodeHandle node,
+		Direction direction,
+		SocketTypeId type,
+		SocketHandle* outSocket
+	);
+
 	Error RemoveNode(Graph& graph, NodeHandle node); // also removes every link attached to the node
+
 	Error SetNodeType(Graph& graph, NodeHandle node, u32 kind);
+
 	Error SetNodeParameter(Graph& graph, NodeHandle node, f32 parameter);
 
 	// Checks handles, direction, types, the one-link-per-input rule, duplicates and cycles (in that order).
 	Error CanLink(Graph& graph, SocketHandle from, SocketHandle to);
+
 	Error AddLink(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* outLink);
+
 	// Loader path: inserts without any check (stale ends become dangling links). Run Validate afterwards.
 	Error AddLinkUnchecked(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* outLink);
+
 	Error RemoveLink(Graph& graph, LinkHandle link);
 
 	// ---- History -------------------------------------------------------------------------------------------------------
 	// For a graph used on its own (tests, tools): these bind only GRAPH_CHANGES. A document that records changes of its own
 	// domains into m_History navigates it with undo:: calls and all its bindings instead.
 	Error Undo(Graph& graph);
+
 	Error Redo(Graph& graph);
+
 	bool CanUndo(const Graph& graph);
+
 	bool CanRedo(const Graph& graph);
+
 	void ClearHistory(Graph& graph); // releases retired rows; old handles stay stale forever
+
 	// Everything edited between the outermost Begin / End is one undo step named `label`.
 	void BeginCommandGroup(Graph& graph, const char* label = "Edit graph");
+
 	Error EndCommandGroup(Graph& graph);
+
 	// Abandons the open group: its edits are reverted and leave no undo step (a failed multi-step edit). Closes the group.
 	// INVALID_ARGUMENT when no group is open, and when undo::CancelStep cannot revert the edits (the group also holds
 	// changes of a document's own domain, which is not bound here, or a change is refused): the group is then closed all
@@ -165,22 +193,40 @@ namespace graph
 
 	// ---- Queries -------------------------------------------------------------------------------------------------------
 	bool IsValid(const Graph& graph, NodeHandle node);
+
 	bool IsValid(const Graph& graph, SocketHandle socket);
+
 	bool IsValid(const Graph& graph, LinkHandle link);
+
 	u32 NodeCount(const Graph& graph);
+
 	u32 SocketCount(const Graph& graph);
+
 	u32 LinkCount(const Graph& graph);
+
 	Error GetNode(const Graph& graph, NodeHandle node, NodeRecord* out);
+
 	Error GetSocket(const Graph& graph, SocketHandle socket, SocketRecord* out);
+
 	Error GetLink(const Graph& graph, LinkHandle link, LinkRecord* out);
-	SocketHandle FindSocket(const Graph& graph, NodeHandle node, Direction direction, u32 position); // null if none
-	void ListNodes(const Graph& graph, std::vector<NodeHandle>& out); // live handles, ascending slot index
+
+	// null if none
+	SocketHandle FindSocket(const Graph& graph, NodeHandle node, Direction direction, u32 position);
+
+	// live handles, ascending slot index
+	void ListNodes(const Graph& graph, std::vector<NodeHandle>& out);
+
 	void ListSockets(const Graph& graph, std::vector<SocketHandle>& out);
+
 	void ListLinks(const Graph& graph, std::vector<LinkHandle>& out);
+
 	// Same, into an array on the caller's allocator (scratch); false when it is out of memory.
 	bool ListLinks(const Graph& graph, core::Array<LinkHandle>& out);
+
 	u64 StructureVersion(const Graph& graph);
+
 	u64 DataVersion(const Graph& graph);
+
 	u32 TopologicalOrderRebuildCount(const Graph& graph);
 
 	// Nodes in dependency order (every link goes from an earlier to a later node; ties broken by smallest slot index).

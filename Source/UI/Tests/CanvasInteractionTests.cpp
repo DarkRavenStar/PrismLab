@@ -25,7 +25,8 @@ namespace
 	constexpr f32 DRAG_PIXELS = 60.0f;
 	constexpr f32 WHEEL_NOTCHES = 5.0f;
 	constexpr f32 WORLD_TOLERANCE = 0.5f; // world units
-	constexpr ui::Vec2 HEADER_OFFSET = { 40.0f, 12.0f }; // from a card's corner to a point in its header
+	// from a card's corner to a point in its header
+	constexpr ui::Vec2 HEADER_OFFSET = { 40.0f, 12.0f };
 	constexpr int LEFT_BUTTON = 0;
 	constexpr int RIGHT_BUTTON = 1;
 
@@ -34,12 +35,17 @@ namespace
 	constexpr f32 MINIMAP_MARGIN = 12.0f;
 	constexpr f32 MINIMAP_CORNER_INSET = 10.0f;
 	constexpr u32 HELD_FRAMES = 60;
-	constexpr f32 TEST_FRAME_SECONDS = 1.0f / 60.0f; // Dear ImGui's frame time while a test sets none
+	// Dear ImGui's frame time while a test sets none
+	constexpr f32 TEST_FRAME_SECONDS = 1.0f / 60.0f;
 	// Frames that end well before, and well after, the stay in an edge zone after which the view pans.
-	constexpr u32 FRAMES_BEFORE_EDGE_PAN = static_cast<u32>(ui::EDGE_PAN_DELAY_SECONDS * 0.5f / TEST_FRAME_SECONDS);
-	constexpr u32 FRAMES_PAST_EDGE_PAN_DELAY = static_cast<u32>(ui::EDGE_PAN_DELAY_SECONDS * 2.0f / TEST_FRAME_SECONDS);
-	constexpr f32 BEYOND_EDGE = -DRAG_PIXELS; // an inset from a canvas edge that lies outside the canvas
-	constexpr u32 POPUP_FRAMES = 3; // the popup opens, appears and gives its text input the keyboard
+	constexpr u32 FRAMES_BEFORE_EDGE_PAN =
+		static_cast<u32>(ui::EDGE_PAN_DELAY_SECONDS * 0.5f / TEST_FRAME_SECONDS);
+	constexpr u32 FRAMES_PAST_EDGE_PAN_DELAY =
+		static_cast<u32>(ui::EDGE_PAN_DELAY_SECONDS * 2.0f / TEST_FRAME_SECONDS);
+	// an inset from a canvas edge that lies outside the canvas
+	constexpr f32 BEYOND_EDGE = -DRAG_PIXELS;
+	// the popup opens, appears and gives its text input the keyboard
+	constexpr u32 POPUP_FRAMES = 3;
 	constexpr f32 TYPED_VALUE = 9.0f;
 	constexpr f32 NEAR_GRAPH_PAN = 5000.0f; // a few times the size of the graph and the view
 	constexpr f32 LARGEST_PAN = 1.0e6f;
@@ -71,8 +77,11 @@ namespace
 			unsigned char* pixels = nullptr;
 			int width = 0;
 			int height = 0;
-			io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // no renderer backend: the atlas is built here
-			ui::SetCurrentContext(&m_Ui); // the font pointers end with this ImGui context, not in the built-in one
+			// no renderer backend: the atlas is built here
+			io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+
+			// the font pointers end with this ImGui context, not in the built-in one
+			ui::SetCurrentContext(&m_Ui);
 
 			m_Nodes.resize(2);
 			m_Sockets.resize(3);
@@ -84,6 +93,7 @@ namespace
 				.m_Type = ui::SocketType::FLOAT,
 				.m_Value = FREE_FLOAT_START,
 			};
+
 			m_Nodes[SOURCE_NODE] =
 			{
 				.m_Title = "Source",
@@ -91,6 +101,7 @@ namespace
 				.m_FirstSocket = 0,
 				.m_OutputCount = 1,
 			};
+
 			m_Nodes[TARGET_NODE] =
 			{
 				.m_Title = "Target",
@@ -98,6 +109,7 @@ namespace
 				.m_FirstSocket = 1,
 				.m_InputCount = 2,
 			};
+
 			m_Links.push_back({ .m_FromSocket = 0, .m_ToSocket = LINKED_SOCKET });
 
 			m_Options.m_Context = &m_Ui;
@@ -109,6 +121,7 @@ namespace
 				.m_Pan = { -VIEW_MARGIN, -VIEW_MARGIN },
 				.m_Zoom = 1.0f,
 			};
+
 			for (u32 frame = 0; frame < WARM_UP_FRAMES; ++frame)
 			{
 				DrawFrame();
@@ -128,6 +141,7 @@ namespace
 			view.m_Sockets = m_Sockets;
 			view.m_Links = m_Links;
 			view.m_Revision = m_Revision;
+
 			return view;
 		}
 
@@ -136,7 +150,13 @@ namespace
 			ImGui::NewFrame();
 			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 			ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
-			ImGui::Begin("Canvas", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
+			ImGui::Begin
+			(
+				"Canvas",
+				nullptr,
+				ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+			);
+
 			ui::DrawCanvas(m_State, View(), m_Options, m_Events);
 			ImGui::End();
 			ImGui::Render();
@@ -155,9 +175,12 @@ namespace
 				m_ContextMenuComponent = m_Events.m_ContextMenuComponent;
 			}
 
-			m_ChangedLinkCount += static_cast<u32>(
-				m_Events.m_AddedLinks.size() + m_Events.m_RemovedLinks.size() + m_Events.m_MovedLinks.size()
+			m_ChangedLinkCount += static_cast<u32>
+			(
+				m_Events.m_AddedLinks.size() + m_Events.m_RemovedLinks.size() +
+				m_Events.m_MovedLinks.size()
 			);
+
 			m_EmptyDropCount += m_Events.m_WasLinkDroppedOnEmpty ? 1 : 0;
 			m_DeleteRequestCount += m_Events.m_IsDeleteRequested ? 1 : 0;
 			m_DeleteAndReconnectRequestCount += m_Events.m_IsDeleteAndReconnectRequested ? 1 : 0;
@@ -172,14 +195,22 @@ namespace
 				m_PastePosition = m_Events.m_ClickWorldPosition;
 			}
 
-			m_RemovedLinks.insert(m_RemovedLinks.end(), m_Events.m_RemovedLinks.begin(), m_Events.m_RemovedLinks.end());
+			m_RemovedLinks.insert
+			(
+				m_RemovedLinks.end(),
+				m_Events.m_RemovedLinks.begin(),
+				m_Events.m_RemovedLinks.end()
+			);
+
 			if (m_Events.m_EditedValueSocket != ui::INVALID_INDEX)
 			{
-				ui::SetRowComponent(
+				ui::SetRowComponent
+				(
 					m_Sockets[m_Events.m_EditedValueSocket],
 					m_Events.m_EditedValueComponent,
 					m_Events.m_EditedValue
 				);
+
 				++m_Revision;
 			}
 		}
@@ -268,7 +299,13 @@ namespace
 			ImGui::NewFrame();
 			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 			ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
-			ImGui::Begin("Widget", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
+			ImGui::Begin
+			(
+				"Widget",
+				nullptr,
+				ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+			);
+
 			const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 			ImGui::DragFloat("##value", &value, 1.0f);
 			ui::EndValueDragWidget(dragInput);
@@ -278,10 +315,12 @@ namespace
 			ImGui::End();
 			ImGui::Render();
 		};
+
 		for (u32 frame = 0; frame < WARM_UP_FRAMES; ++frame)
 		{
 			drawFrame();
 		}
+
 		io.AddKeyEvent(ImGuiMod_Shift, isShiftDown);
 		drawFrame();
 		io.AddMousePosEvent(center.x, center.y);
@@ -293,6 +332,7 @@ namespace
 		io.AddMouseButtonEvent(LEFT_BUTTON, false);
 		io.AddKeyEvent(ImGuiMod_Shift, false);
 		drawFrame();
+
 		return value;
 	}
 
@@ -302,6 +342,7 @@ namespace
 		const ui::Vec2 input = canvas.ScreenPoint(canvas.m_State.m_SocketPositions[LINKED_SOCKET]);
 		canvas.MoveMouse(input);
 		canvas.SetButton(LEFT_BUTTON, true);
+
 		return input;
 	}
 
@@ -313,6 +354,7 @@ namespace
 		canvas.MoveMouse(start);
 		canvas.SetButton(LEFT_BUTTON, true);
 		canvas.MoveMouse(end);
+
 		return end;
 	}
 
@@ -324,9 +366,12 @@ namespace
 		canvas.m_Options.m_ShowGrid = false;
 		canvas.DrawFrame();
 		const ui::Vec2 corner = canvas.m_State.m_ScreenOrigin + canvas.m_State.m_ScreenSize -
-			ui::Vec2{ MINIMAP_MARGIN + MINIMAP_CORNER_INSET, MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
+			ui::Vec2{ MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
+					  MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
+
 		canvas.MoveMouse(corner);
 		canvas.SetButton(LEFT_BUTTON, true);
+
 		return corner;
 	}
 
@@ -335,6 +380,7 @@ namespace
 	{
 		const ui::Vec2 from = canvas.m_State.m_SocketPositions[canvas.m_Links[0].m_FromSocket];
 		const ui::Vec2 to = canvas.m_State.m_SocketPositions[canvas.m_Links[0].m_ToSocket];
+
 		return canvas.ScreenPoint((from + to) * 0.5f);
 	}
 
@@ -357,6 +403,7 @@ namespace
 			.m_OutputCount = 1,
 			.m_InputCount = 1,
 		});
+
 		canvas.DrawFrame();
 	}
 
@@ -374,6 +421,7 @@ namespace
 	{
 		const ui::Vec2 origin = canvas.m_State.m_ScreenOrigin;
 		const ui::Vec2 size = canvas.m_State.m_ScreenSize;
+
 		return { origin.x + size.x - inset, origin.y + size.y * 0.5f };
 	}
 
@@ -393,13 +441,16 @@ namespace
 	f32 HeldPanDistance(HeadlessCanvas& canvas, ui::Vec2 screen)
 	{
 		canvas.MoveMouse(screen);
+
 		return PanDuringFrames(canvas, HELD_FRAMES);
 	}
 
 	bool IsPanWithin(const HeadlessCanvas& canvas, f32 limit)
 	{
 		const ui::Vec2 pan = canvas.m_State.m_View.m_Pan;
-		return std::isfinite(pan.x) && std::isfinite(pan.y) && std::fabs(pan.x) <= limit && std::fabs(pan.y) <= limit;
+
+		return std::isfinite(pan.x) && std::isfinite(pan.y) && std::fabs(pan.x) <= limit &&
+			std::fabs(pan.y) <= limit;
 	}
 
 	// Turns the free input of TARGET_NODE into a vector whose components all start at FREE_FLOAT_START.
@@ -422,7 +473,11 @@ TEST_CASE("UiEscapeCancelsANodeDrag")
 	canvas.TapKey(ImGuiKey_Escape);
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_MovedNodeCount == 0);
-	CHECK(canvas.m_State.m_NodeLayouts[SOURCE_NODE].m_Rect.min == canvas.m_Nodes[SOURCE_NODE].m_Position);
+	CHECK
+	(
+		canvas.m_State.m_NodeLayouts[SOURCE_NODE].m_Rect.min ==
+		canvas.m_Nodes[SOURCE_NODE].m_Position
+	);
 }
 
 TEST_CASE("UiARequestedCancelDropsANodeDrag")
@@ -430,7 +485,9 @@ TEST_CASE("UiARequestedCancelDropsANodeDrag")
 	HeadlessCanvas canvas;
 	StartNodeDrag(canvas);
 
-	ui::RequestDragCancel(canvas.m_State); // a second finger: the release that follows is not the user's
+	// a second finger: the release that follows is not the user's
+	ui::RequestDragCancel(canvas.m_State);
+
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_MovedNodeCount == 0);
 	CHECK(canvas.m_State.m_DragType == ui::DragType::NONE);
@@ -551,7 +608,9 @@ TEST_CASE("UiZoomingDuringANodeDragKeepsTheNodeUnderTheCursor")
 	canvas.DrawFrame();
 	canvas.DrawFrame();
 	REQUIRE(canvas.m_State.m_View.m_Zoom < 1.0f);
-	const ui::Vec2 endWorld = ui::ScreenToWorld(canvas.m_State.m_View, canvas.m_State.m_ScreenOrigin, end);
+	const ui::Vec2 endWorld =
+		ui::ScreenToWorld(canvas.m_State.m_View, canvas.m_State.m_ScreenOrigin, end);
+
 	canvas.SetButton(LEFT_BUTTON, false);
 
 	CHECK(std::fabs(canvas.m_MoveDelta.x - (endWorld.x - startWorld.x)) < WORLD_TOLERANCE);
@@ -599,6 +658,7 @@ TEST_CASE("UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu")
 	{
 		canvas.SetKey(ImGuiKey_Space, true);
 	}
+
 	const ui::View before = canvas.m_State.m_View;
 	canvas.SetButton(button, true);
 	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, DRAG_PIXELS });
@@ -609,8 +669,16 @@ TEST_CASE("UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu")
 	}
 
 	CHECK(canvas.m_State.m_View.m_Zoom == before.m_Zoom);
-	CHECK(std::fabs(canvas.m_State.m_View.m_Pan.x - (before.m_Pan.x - DRAG_PIXELS)) < WORLD_TOLERANCE);
-	CHECK(std::fabs(canvas.m_State.m_View.m_Pan.y - (before.m_Pan.y - DRAG_PIXELS)) < WORLD_TOLERANCE);
+	CHECK
+	(
+		std::fabs(canvas.m_State.m_View.m_Pan.x - (before.m_Pan.x - DRAG_PIXELS)) < WORLD_TOLERANCE
+	);
+
+	CHECK
+	(
+		std::fabs(canvas.m_State.m_View.m_Pan.y - (before.m_Pan.y - DRAG_PIXELS)) < WORLD_TOLERANCE
+	);
+
 	CHECK(canvas.m_State.m_DragType == ui::DragType::NONE);
 	CHECK(canvas.m_ContextMenuCount == 0);
 	CHECK(canvas.m_MovedNodeCount == 0);
@@ -699,7 +767,9 @@ TEST_CASE("UiMakingAnUnselectedNodeActiveDragsNothing")
 TEST_CASE("UiEscapeDuringAValueDragReportsTheStartValue")
 {
 	HeadlessCanvas canvas;
-	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	const ui::Vec2 start =
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
 	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, 0.0f });
@@ -713,7 +783,9 @@ TEST_CASE("UiEscapeDuringAValueDragReportsTheStartValue")
 TEST_CASE("UiShiftMakesACardValueDragTenTimesFiner")
 {
 	HeadlessCanvas canvas;
-	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	const ui::Vec2 start =
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+
 	canvas.SetKey(ImGuiMod_Shift, true);
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
@@ -724,19 +796,25 @@ TEST_CASE("UiShiftMakesACardValueDragTenTimesFiner")
 
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, false);
-	CHECK(std::fabs(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value - FREE_FLOAT_START) < VALUE_TOLERANCE);
+	CHECK
+	(
+		std::fabs(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value - FREE_FLOAT_START) < VALUE_TOLERANCE
+	);
 }
 
 TEST_CASE("UiACardValueDraggedBackEndsOnExactlyItsStart")
 {
 	HeadlessCanvas canvas;
-	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	const ui::Vec2 start =
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
 	for (const f32 offset : { 7.0f, 23.0f, DRAG_PIXELS, 11.0f, 0.0f })
 	{
 		canvas.MoveMouse(start + ui::Vec2{ offset, 0.0f });
 	}
+
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value == FREE_FLOAT_START);
 }
@@ -760,7 +838,10 @@ TEST_CASE("UiAVectorComponentDragsOnItsOwnAndEscapeRestoresIt")
 	HeadlessCanvas canvas;
 	MakeFreeSocketVector(canvas);
 	const ui::SocketRow& socket = canvas.m_Sockets[FREE_FLOAT_SOCKET];
-	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 2)));
+	const ui::Vec2 start =
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 2))
+		);
+
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
 	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, 0.0f });
@@ -777,7 +858,11 @@ TEST_CASE("UiATypedValueGoesIntoTheVectorComponentThatWasDoubleClicked")
 {
 	HeadlessCanvas canvas;
 	MakeFreeSocketVector(canvas);
-	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1))));
+	canvas.MoveMouse
+	(
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1)))
+	);
+
 	for (u32 click = 0; click < 2; ++click) // a double click opens the typed input
 	{
 		canvas.SetButton(LEFT_BUTTON, true);
@@ -787,6 +872,7 @@ TEST_CASE("UiATypedValueGoesIntoTheVectorComponentThatWasDoubleClicked")
 	{
 		canvas.DrawFrame();
 	}
+
 	REQUIRE(canvas.m_State.m_ValueEdit.m_Type == ui::ValueEditType::TEXT_INPUT);
 	ImGui::GetIO().AddInputCharactersUTF8("9");
 	canvas.DrawFrame();
@@ -803,7 +889,11 @@ TEST_CASE("UiARightClickOnAVectorFieldNamesItsComponent")
 {
 	HeadlessCanvas canvas;
 	MakeFreeSocketVector(canvas);
-	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1))));
+	canvas.MoveMouse
+	(
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1)))
+	);
+
 	canvas.SetButton(RIGHT_BUTTON, true);
 	canvas.SetButton(RIGHT_BUTTON, false);
 
@@ -842,8 +932,9 @@ TEST_CASE("UiAPickedUpLinkDroppedOnAnOverlayOrOutsideTheCanvasStays")
 	canvas.m_Options.m_ShowMinimap = true;
 	canvas.DrawFrame();
 	const ui::Vec2 canvasEnd = canvas.m_State.m_ScreenOrigin + canvas.m_State.m_ScreenSize;
-	const ui::Vec2 onMinimap =
-		canvasEnd - ui::Vec2{ MINIMAP_MARGIN + MINIMAP_CORNER_INSET, MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
+	const ui::Vec2 onMinimap = canvasEnd -
+		ui::Vec2{ MINIMAP_MARGIN + MINIMAP_CORNER_INSET, MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
+
 	const ui::Vec2 outside = canvasEnd + ui::Vec2{ DRAG_PIXELS, DRAG_PIXELS };
 	for (const ui::Vec2 release : { onMinimap, outside })
 	{
@@ -1021,7 +1112,11 @@ TEST_CASE("UiNoClipboardKeyActsDuringANodeDrag")
 TEST_CASE("UiNoClipboardKeyActsWhileAValueIsTyped")
 {
 	HeadlessCanvas canvas;
-	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET))));
+	canvas.MoveMouse
+	(
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)))
+	);
+
 	for (u32 click = 0; click < 2; ++click) // a double click opens the typed input
 	{
 		canvas.SetButton(LEFT_BUTTON, true);
@@ -1031,6 +1126,7 @@ TEST_CASE("UiNoClipboardKeyActsWhileAValueIsTyped")
 	{
 		canvas.DrawFrame();
 	}
+
 	REQUIRE(canvas.m_State.m_ValueEdit.m_Type == ui::ValueEditType::TEXT_INPUT);
 
 	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_C);
@@ -1131,7 +1227,8 @@ TEST_CASE("UiALinkDroppedOnANodeBodyConnectsItsFirstFreeInput")
 	canvas.MoveMouse(canvas.ScreenPoint(canvas.m_State.m_SocketPositions[0]));
 	canvas.SetButton(LEFT_BUTTON, true);
 	canvas.MoveMouse(canvas.HeaderPoint(TARGET_NODE));
-	CHECK(canvas.m_State.m_HoveredSocket == FREE_FLOAT_SOCKET); // the live link shows where it will go
+	// the live link shows where it will go
+	CHECK(canvas.m_State.m_HoveredSocket == FREE_FLOAT_SOCKET);
 
 	canvas.SetButton(LEFT_BUTTON, false);
 	REQUIRE(canvas.m_Events.m_AddedLinks.size() == 1);
@@ -1342,6 +1439,7 @@ TEST_CASE("UiACursorHeldOnTheMinimapHoldsTheViewStill")
 	{
 		canvas.DrawFrame();
 	}
+
 	CHECK(canvas.m_State.m_View.m_Pan == pan);
 }
 
@@ -1356,6 +1454,7 @@ TEST_CASE("UiAMinimapDragFarOutsideTheMinimapKeepsTheViewNearTheGraph")
 	{
 		canvas.DrawFrame();
 	}
+
 	REQUIRE(IsPanWithin(canvas, NEAR_GRAPH_PAN));
 	canvas.SetButton(LEFT_BUTTON, false);
 	canvas.m_Options.m_ShowGrid = true;
@@ -1380,7 +1479,11 @@ TEST_CASE("UiClickingAwayFromATypedValueCommitsItAndKeepsTheSelection")
 {
 	HeadlessCanvas canvas;
 	canvas.m_State.m_IsNodeSelected = { 1, 1 };
-	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET))));
+	canvas.MoveMouse
+	(
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)))
+	);
+
 	for (u32 click = 0; click < 2; ++click) // a double click opens the typed input
 	{
 		canvas.SetButton(LEFT_BUTTON, true);
@@ -1390,6 +1493,7 @@ TEST_CASE("UiClickingAwayFromATypedValueCommitsItAndKeepsTheSelection")
 	{
 		canvas.DrawFrame();
 	}
+
 	REQUIRE(canvas.m_State.m_ValueEdit.m_Type == ui::ValueEditType::TEXT_INPUT);
 	ImGui::GetIO().AddInputCharactersUTF8("9");
 	canvas.DrawFrame();
@@ -1408,7 +1512,10 @@ TEST_CASE("UiAPressOnACardValueSelectsItsNode")
 {
 	HeadlessCanvas canvas;
 	canvas.m_State.m_IsNodeSelected = { 1, 0 };
-	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET))));
+	canvas.MoveMouse
+	(
+		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)))
+	);
 
 	canvas.SetButton(LEFT_BUTTON, true);
 	CHECK(canvas.m_State.m_DragType == ui::DragType::VALUE);
@@ -1442,6 +1549,7 @@ TEST_CASE("CanvasDrawsTextAndPreviewsAtEveryZoom")
 		{
 			socket.m_Name = "";
 		}
+
 		canvas.DrawFrame();
 		const int verticesWithoutLabels = ImGui::GetDrawData()->TotalVtxCount;
 		CHECK(verticesWithText > verticesWithoutLabels);
@@ -1459,7 +1567,8 @@ TEST_CASE("CanvasDrawsTextAndPreviewsAtEveryZoom")
 
 TEST_CASE("TooltipSwitchHidesTheTooltipOfAHoveredItem")
 {
-	constexpr u32 HOVER_FRAMES = 120; // two seconds at the default frame time, past Dear ImGui's hover delay
+	// two seconds at the default frame time, past Dear ImGui's hover delay
+	constexpr u32 HOVER_FRAMES = 120;
 	HeadlessCanvas canvas; // only for its Dear ImGui context
 	auto isTooltipDrawn = [](bool areShown)
 	{
@@ -1473,10 +1582,12 @@ TEST_CASE("TooltipSwitchHidesTheTooltipOfAHoveredItem")
 			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 			ImGui::Begin("Tooltip test");
 			ImGui::Button("Fit");
-			centre = ImVec2(
+			centre = ImVec2
+			(
 				(ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
 				(ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f
 			);
+
 			ui::ItemTooltip("Show the whole graph.");
 			// Dear ImGui names its first tooltip window so.
 			const ImGuiWindow* tooltip = ImGui::FindWindowByName("##Tooltip_00");
@@ -1486,6 +1597,7 @@ TEST_CASE("TooltipSwitchHidesTheTooltipOfAHoveredItem")
 		}
 
 		ui::SetTooltipsShown(true);
+
 		return isDrawn;
 	};
 
@@ -1512,12 +1624,14 @@ TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks"
 		.m_AtlasWidth = 20,
 		.m_AtlasHeight = 20,
 	});
+
 	ui::MsdfTextBackend backend;
 	backend.m_Atlas = &atlas;
 	backend.m_AtlasTexture = static_cast<ImTextureID>(1);
 	backend.m_BeginCallback = [](const ImDrawList*, const ImDrawCmd*)
 	{
 	};
+
 	backend.m_EndCallback = [](const ImDrawList*, const ImDrawCmd*)
 	{
 	};
@@ -1546,6 +1660,7 @@ TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks"
 			sawBegin = true;
 			CHECK(drawCommand.UserCallbackData == &backend);
 		}
+
 		if (drawCommand.UserCallback == backend.m_EndCallback)
 		{
 			CHECK(sawBegin);
@@ -1553,6 +1668,7 @@ TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks"
 			CHECK(drawCommand.UserCallbackData == &backend);
 		}
 	}
+
 	CHECK(sawBegin);
 	CHECK(sawEnd);
 	ImGui::End();

@@ -12,7 +12,10 @@
 
 namespace
 {
-	constexpr u8 IDENTIFIER[12] = { 0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, '\r', '\n', 0x1A, '\n' };
+	constexpr u8 IDENTIFIER[12] =
+	{
+		0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, '\r', '\n', 0x1A, '\n',
+	};
 	constexpr u32 IDENTIFIER_BYTES = 12;
 	// identifier + header + the index of the descriptor, key/value and supercompression blocks
 	constexpr u32 HEADER_BYTES = 80;
@@ -58,39 +61,49 @@ namespace render
 		{
 			return false;
 		}
+
 		uint32_t* descriptor = vk2dfd(static_cast<enum VkFormat>(vkFormat));
 		if (descriptor == nullptr)
 		{
 			return false;
 		}
-		const u32 descriptorBytes = descriptor[0]; // the first word is the total size, itself included
+
+		// the first word is the total size, itself included
+		const u32 descriptorBytes = descriptor[0];
 
 		ktxHashList list;
 		ktxHashList_Construct(&list);
 		bool ok = true;
 		for (const Ktx2KeyValue& pair : keyValues)
 		{
-			ok = ok && ktxHashList_AddKVPair(&list, pair.m_Key, pair.m_ValueSize, pair.m_Value) == KTX_SUCCESS;
+			ok = ok &&
+				ktxHashList_AddKVPair(&list, pair.m_Key, pair.m_ValueSize, pair.m_Value) ==
+					KTX_SUCCESS;
 		}
+
 		unsigned int keyValueBytes = 0;
 		unsigned char* keyValueData = nullptr;
 		if (ok && !keyValues.empty())
 		{
 			ok = ktxHashList_Serialize(&list, &keyValueBytes, &keyValueData) == KTX_SUCCESS;
 		}
+
 		ktxHashList_Destruct(&list);
 		if (!ok)
 		{
 			std::free(descriptor);
 			std::free(keyValueData);
+
 			return false;
 		}
 
 		const u32 levelCount = static_cast<u32>(levels.size());
-		const u64 descriptorOffset = HEADER_BYTES + static_cast<u64>(levelCount) * LEVEL_INDEX_ENTRY_BYTES;
+		const u64 descriptorOffset =
+			HEADER_BYTES + static_cast<u64>(levelCount) * LEVEL_INDEX_ENTRY_BYTES;
 		const u64 keyValueOffset = descriptorOffset + descriptorBytes;
-		const u64 levelAlignment =
-			AlignUp(blockBytes, WORD_ALIGNMENT) == blockBytes ? blockBytes : blockBytes * WORD_ALIGNMENT;
+		const u64 levelAlignment = AlignUp(blockBytes, WORD_ALIGNMENT) == blockBytes
+			? blockBytes
+			: blockBytes * WORD_ALIGNMENT;
 		std::vector<u64> levelOffsets(levelCount);
 		u64 cursor = AlignUp(keyValueOffset + keyValueBytes, levelAlignment);
 		for (u32 level = levelCount; level-- > 0;) // the smallest level comes first in the file
@@ -119,23 +132,30 @@ namespace render
 		Put64(bytes, 72, 0); // and length
 		for (u32 level = 0; level < levelCount; ++level)
 		{
-			const size_t entry = HEADER_BYTES + static_cast<size_t>(level) * LEVEL_INDEX_ENTRY_BYTES;
+			const size_t entry =
+				HEADER_BYTES + static_cast<size_t>(level) * LEVEL_INDEX_ENTRY_BYTES;
 			Put64(bytes, entry, levelOffsets[level]);
 			Put64(bytes, entry + 8, levels[level].m_Size);
-			Put64(bytes, entry + 16, levels[level].m_Size); // uncompressed size: the same without supercompression
-			std::memcpy(
+			// uncompressed size: the same without supercompression
+			Put64(bytes, entry + 16, levels[level].m_Size);
+
+			std::memcpy
+			(
 				bytes.data() + levelOffsets[level],
 				levels[level].m_Data,
 				static_cast<size_t>(levels[level].m_Size)
 			);
 		}
+
 		std::memcpy(bytes.data() + descriptorOffset, descriptor, descriptorBytes);
 		if (keyValueBytes != 0)
 		{
 			std::memcpy(bytes.data() + keyValueOffset, keyValueData, keyValueBytes);
 		}
+
 		std::free(descriptor);
 		std::free(keyValueData);
+
 		return true;
 	}
 } // namespace render

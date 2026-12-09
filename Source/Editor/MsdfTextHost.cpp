@@ -33,17 +33,29 @@ namespace editor
 			{
 				return nullptr;
 			}
+
 			std::vector<u8> code;
 			char blobName[128];
-			std::snprintf(blobName, sizeof blobName, "MsdfText.%s.%s", FRAGMENT_ENTRY, useSpirv ? "spv" : "dxil");
+			std::snprintf
+			(
+				blobName,
+				sizeof blobName,
+				"MsdfText.%s.%s",
+				FRAGMENT_ENTRY,
+				useSpirv ? "spv" : "dxil"
+			);
+
 			if (!render::ReadShaderBlob(directory, blobName, code))
 			{
-				CORE_LOG_WARNING(
+				CORE_LOG_WARNING
+				(
 					"MSDF text: shader blob not found in %s (build the prismlab_render_shaders target)",
 					directory
 				);
+
 				return nullptr;
 			}
+
 			SDL_GPUShaderCreateInfo info = {};
 			info.code = code.data();
 			info.code_size = code.size();
@@ -52,12 +64,14 @@ namespace editor
 			info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
 			info.num_samplers = 1;
 			info.num_uniform_buffers = 1;
+
 			return SDL_CreateGPUShader(device, &info);
 		}
 
 		const MsdfHostFont* HostFont(const ImDrawCmd* command)
 		{
-			return static_cast<const MsdfHostFont*>(
+			return static_cast<const MsdfHostFont*>
+			(
 				static_cast<const ui::MsdfTextBackend*>(command->UserCallbackData)->m_HostData
 			);
 		}
@@ -110,15 +124,22 @@ namespace editor
 		{
 			return false;
 		}
-		host.m_Device = static_cast<SDL_GPUDevice*>(
-			SDL_GetPointerProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_GPU_DEVICE_POINTER, nullptr)
-		);
+
+		host.m_Device = static_cast<SDL_GPUDevice*>(SDL_GetPointerProperty
+		(
+			SDL_GetRendererProperties(renderer),
+			SDL_PROP_RENDERER_GPU_DEVICE_POINTER,
+			nullptr
+		));
+
 		host.m_Shader = host.m_Device != nullptr ? CreateFragmentShader(host.m_Device) : nullptr;
 		if (host.m_Shader == nullptr)
 		{
 			ShutdownMsdfTextHost(host);
+
 			return false;
 		}
+
 		for (u32 i = 0; i < MSDF_FONT_COUNT; ++i)
 		{
 			MsdfHostFont& font = host.m_Fonts[i];
@@ -137,6 +158,7 @@ namespace editor
 				ReleaseFont(font); // this font stays on ImGui's bitmap glyphs
 				continue;
 			}
+
 			font.m_Texture = SDL_CreateTexture
 			(
 				renderer,
@@ -145,8 +167,10 @@ namespace editor
 				static_cast<int>(font.m_Atlas.m_Width),
 				static_cast<int>(font.m_Atlas.m_Height)
 			);
+
 			if (font.m_Texture == nullptr ||
-				!SDL_UpdateTexture(
+				!SDL_UpdateTexture
+				(
 					font.m_Texture,
 					nullptr,
 					font.m_Atlas.m_Pixels.data(),
@@ -156,6 +180,7 @@ namespace editor
 				ReleaseFont(font);
 				continue;
 			}
+
 			SDL_SetTextureScaleMode(font.m_Texture, SDL_SCALEMODE_LINEAR);
 			SDL_SetTextureBlendMode(font.m_Texture, SDL_BLENDMODE_BLEND);
 			SDL_GPURenderStateCreateInfo stateInfo = {};
@@ -166,8 +191,16 @@ namespace editor
 				ReleaseFont(font);
 				continue;
 			}
+
 			const ui::TextUniforms uniforms = ui::BuildTextUniforms(font.m_Atlas, style);
-			SDL_SetGPURenderStateFragmentUniforms(font.m_State, UNIFORM_SLOT, &uniforms, sizeof uniforms);
+			SDL_SetGPURenderStateFragmentUniforms
+			(
+				font.m_State,
+				UNIFORM_SLOT,
+				&uniforms,
+				sizeof uniforms
+			);
+
 			font.m_Backend.m_Atlas = &font.m_Atlas;
 			font.m_Backend.m_AtlasTexture = reinterpret_cast<ImTextureID>(font.m_Texture);
 			font.m_Backend.m_BeginCallback = BeginMsdf;
@@ -176,10 +209,12 @@ namespace editor
 			font.m_Backend.m_HostData = &font;
 			host.m_IsActive = true;
 		}
+
 		if (!host.m_IsActive)
 		{
 			ShutdownMsdfTextHost(host);
 		}
+
 		return host.m_IsActive;
 	}
 
@@ -189,20 +224,24 @@ namespace editor
 		{
 			ReleaseFont(font);
 		}
+
 		if (host.m_Shader != nullptr && host.m_Device != nullptr)
 		{
 			SDL_ReleaseGPUShader(host.m_Device, host.m_Shader);
 		}
+
 		host.m_Shader = nullptr;
 		host.m_IsActive = false;
 	}
 
 	const ui::MsdfTextBackend* MsdfBackend(const MsdfTextHost& host, u32 index)
 	{
-		if (!host.m_IsActive || index >= MSDF_FONT_COUNT || host.m_Fonts[index].m_Backend.m_BeginCallback == nullptr)
+		if (!host.m_IsActive || index >= MSDF_FONT_COUNT ||
+			host.m_Fonts[index].m_Backend.m_BeginCallback == nullptr)
 		{
 			return nullptr;
 		}
+
 		return &host.m_Fonts[index].m_Backend;
 	}
 } // namespace editor

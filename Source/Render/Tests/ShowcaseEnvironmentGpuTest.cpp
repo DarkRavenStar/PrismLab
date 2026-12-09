@@ -36,7 +36,8 @@ namespace
 	constexpr u32 HEIGHT = 180;
 	constexpr size_t PICTURE_BYTES = size_t{ WIDTH } * HEIGHT * 4;
 	constexpr u32 INSTANCE_COUNT = 1500;
-	constexpr u32 PICTURE_THRESHOLD = 2; // channel levels two pictures may differ by and still count as the same pixel
+	// channel levels two pictures may differ by and still count as the same pixel
+	constexpr u32 PICTURE_THRESHOLD = 2;
 	constexpr f64 SAME_PICTURE_BAD_FRACTION = 0.001;
 	constexpr f64 OTHER_PICTURE_BAD_FRACTION = 0.05;
 	// frames before a picture is taken: occlusion culling draws from the last frame's history
@@ -54,7 +55,8 @@ namespace
 		EnvironmentCube cube;
 		RenderSkyToCube({}, 64, cube);
 		BakedIBL ibl;
-		BuildIBL(
+		BuildIBL
+		(
 			cube,
 			{
 				.m_SpecularSize = 32,
@@ -65,13 +67,20 @@ namespace
 			},
 			ibl
 		);
+
 		return ibl;
 	}
 
 	bool Render(Renderer& renderer, StressScene& scene, FrameStats& stats, std::vector<u8>& pixels)
 	{
-		const CullView cullView =
-			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+		const CullView cullView = MakeCullView
+		(
+			scene.m_ViewProjection,
+			scene.m_CameraPosition,
+			scene.m_FarDistance,
+			PassType::FORWARD
+		);
+
 		ViewParameters view;
 		view.m_ViewProjection = scene.m_ViewProjection;
 		view.m_CameraPosition = scene.m_CameraPosition;
@@ -90,6 +99,7 @@ namespace
 				frame + 1 == SETTLE_FRAME_COUNT ? &pixels : nullptr
 			);
 		}
+
 		return ok && pixels.size() == PICTURE_BYTES;
 	}
 
@@ -100,17 +110,20 @@ namespace
 		{
 			sum += pixels[p] + pixels[p + 1] + pixels[p + 2];
 		}
+
 		return pixels.empty() ? 0.0 : sum / (static_cast<f64>(pixels.size() / 4) * 3.0);
 	}
 
 	bool IsSame(const std::vector<u8>& a, const std::vector<u8>& b)
 	{
-		return gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction <= SAME_PICTURE_BAD_FRACTION;
+		return gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction <=
+			SAME_PICTURE_BAD_FRACTION;
 	}
 
 	bool IsOther(const std::vector<u8>& a, const std::vector<u8>& b)
 	{
-		return gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION;
+		return gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction >
+			OTHER_PICTURE_BAD_FRACTION;
 	}
 
 	void CheckShowcase(Renderer& renderer, StressScene& scene, const char* shaderDirectory)
@@ -120,7 +133,12 @@ namespace
 		Check(Render(renderer, scene, plainStats, plain), "renders without an environment");
 		Check(!HasRendererEnvironment(renderer), "no environment by default");
 
-		Check(SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory), "the environment attaches");
+		Check
+		(
+			SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory),
+			"the environment attaches"
+		);
+
 		FrameStats stats;
 		std::vector<u8> lit;
 		Check(Render(renderer, scene, stats, lit), "renders with the environment");
@@ -132,9 +150,12 @@ namespace
 			stats.m_InstancesOccluded,
 			stats.m_DrawCalls
 		);
+
 		Check(IsOther(plain, lit), "the lit picture differs");
-		Check(
-			stats.m_InstancesVisible > 0 && stats.m_InstancesVisible == plainStats.m_InstancesVisible &&
+		Check
+		(
+			stats.m_InstancesVisible > 0 &&
+				stats.m_InstancesVisible == plainStats.m_InstancesVisible &&
 				stats.m_InstancesOccluded == plainStats.m_InstancesOccluded &&
 				stats.m_DrawCalls == plainStats.m_DrawCalls,
 			"culling and draws are the same with and without it"
@@ -149,10 +170,12 @@ namespace
 
 		renderer.m_UsesPackedInstances = true;
 		std::vector<u8> packed;
-		Check(
+		Check
+		(
 			Render(renderer, scene, stats, packed) && IsSame(lit, packed),
 			"the packed record switch changes nothing"
 		);
+
 		renderer.m_UsesPackedInstances = false;
 
 		// A scene with every instance far outside the view shows the backdrop alone.
@@ -164,40 +187,63 @@ namespace
 		std::vector<u8> backdrop;
 		Check(Render(renderer, empty, stats, backdrop), "renders the backdrop alone");
 		const size_t lastPixel = PICTURE_BYTES - 4;
-		Check(
+		Check
+		(
 			std::memcmp(backdrop.data(), &backdrop[lastPixel], 3) != 0,
 			"the backdrop is a picture, not a clear colour"
 		);
+
 		renderer.m_EnvironmentSettings.m_BackgroundPeak = 0.05f;
 		std::vector<u8> limited;
-		Check(
-			Render(renderer, empty, stats, limited) && MeanBrightness(limited) < MeanBrightness(backdrop),
+		Check
+		(
+			Render(renderer, empty, stats, limited) &&
+				MeanBrightness(limited) < MeanBrightness(backdrop),
 			"a backdrop peak darkens the backdrop"
 		);
+
 		renderer.m_EnvironmentSettings = {};
 		DestroyStressScene(empty);
 
 		renderer.m_EnvironmentSettings.m_Exposure = 0.25f;
 		std::vector<u8> dim;
-		Check(
+		Check
+		(
 			Render(renderer, scene, stats, dim) && MeanBrightness(dim) < MeanBrightness(lit),
 			"a lower exposure darkens the picture"
 		);
+
 		renderer.m_EnvironmentSettings = { .m_Yaw = 2.0f };
 		std::vector<u8> turned;
-		Check(Render(renderer, scene, stats, turned) && IsOther(lit, turned), "the yaw turns the environment");
+		Check
+		(
+			Render(renderer, scene, stats, turned) && IsOther(lit, turned),
+			"the yaw turns the environment"
+		);
+
 		renderer.m_EnvironmentSettings = {};
 
-		Check(
+		Check
+		(
 			SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory),
 			"a second environment attaches"
 		);
+
 		std::vector<u8> again;
-		Check(Render(renderer, scene, stats, again) && IsSame(lit, again), "and draws the same picture");
+		Check
+		(
+			Render(renderer, scene, stats, again) && IsSame(lit, again),
+			"and draws the same picture"
+		);
 
 		ClearRendererEnvironment(renderer);
 		std::vector<u8> restored;
-		Check(Render(renderer, scene, stats, restored), "renders after the environment is detached");
+		Check
+		(
+			Render(renderer, scene, stats, restored),
+			"renders after the environment is detached"
+		);
+
 		Check(restored == plain, "the picture without an environment is back, pixel for pixel");
 	}
 } // namespace
@@ -213,7 +259,8 @@ int main(int argc, char** argv)
 
 	// Debug mode: SDL GPU loads the Vulkan validation layer or the Direct3D 12 debug layer.
 	Device device;
-	if (!CreateDevice(
+	if (!CreateDevice
+		(
 			device,
 			{
 				.m_Backend = options.m_Backend,
@@ -224,6 +271,7 @@ int main(int argc, char** argv)
 		))
 	{
 		std::printf("SKIP: no GPU device\n");
+
 		return gputest::EXIT_SKIPPED;
 	}
 
@@ -238,14 +286,17 @@ int main(int argc, char** argv)
 		hasShaders = LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) &&
 			CreateRenderer(renderer, device, WIDTH, HEIGHT, blobs, { .m_Jobs = &jobSystem }) &&
 			EnableGpuCulling(renderer, shaderDirectory);
+
 		if (hasShaders)
 		{
 			renderer.m_CullMode = CullMode::GPU;
 			renderer.m_Occlusion.m_IsEnabled = true;
 			const ModelAsset model = MakeMaterialGridModel(3, 3);
 			StressScene scene;
-			Check(
-				CreateModelShowcase(
+			Check
+			(
+				CreateModelShowcase
+				(
 					scene,
 					{ &model },
 					{ .m_InstanceCount = INSTANCE_COUNT },
@@ -253,9 +304,11 @@ int main(int argc, char** argv)
 				),
 				"the showcase is built"
 			);
+
 			CheckShowcase(renderer, scene, shaderDirectory);
 			DestroyStressScene(scene);
 		}
+
 		DestroyRenderer(renderer);
 	}
 
@@ -265,22 +318,27 @@ int main(int argc, char** argv)
 		if constexpr (PRISMLAB_HAS_SHADER_BLOBS != 0)
 		{
 			Check(false, "shader blobs of this build");
+
 			return gputest::FinishTest(g_FailureCount);
 		}
 		else
 		{
 			std::printf("SKIP: shader blobs not built here (they need DXC)\n");
+
 			return gputest::EXIT_SKIPPED;
 		}
 	}
 
 	const char* const validation = std::getenv("PRISMLAB_VULKAN_VALIDATION");
-	if (device.m_Backend == DeviceBackend::VULKAN && validation != nullptr && std::strcmp(validation, "1") == 0)
+	if (device.m_Backend == DeviceBackend::VULKAN && validation != nullptr &&
+		std::strcmp(validation, "1") == 0)
 	{
 		std::printf("  validation layer active: %d\n", IsValidationActive(device) ? 1 : 0);
 	}
+
 	std::printf("  validation messages: %u\n", GetValidationMessageCount(device));
 	Check(GetValidationMessageCount(device) == 0, "no validation messages");
 	DestroyDevice(device);
+
 	return gputest::FinishTest(g_FailureCount);
 }

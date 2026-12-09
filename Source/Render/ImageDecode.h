@@ -1,5 +1,6 @@
 // Source/Render/ImageDecode.h
 // Image decoding on stb_image (PNG, JPEG, Radiance .hdr), the one place that compiles it. Host-free.
+
 #pragma once
 
 #include <vector>

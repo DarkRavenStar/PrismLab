@@ -8,6 +8,7 @@
 //   core::Allocator temporary = core::StackBackAllocator(stack);
 //   const core::StackMark mark = core::GetStackMark(stack, core::StackEnd::BACK);  /* temporaries */  core::RewindStack(stack, mark);
 //   core::DestroyStackAllocator(stack);
+
 #pragma once
 
 #include "Core/Allocator.h"
@@ -28,7 +29,8 @@ namespace core
 	struct StackBackBlock
 	{
 		u64 m_Start = 0; // offset of the block from m_Base
-		u64 m_PreviousBackSize = 0; // m_BackSize before the block was allocated: what a free restores
+		// m_BackSize before the block was allocated: what a free restores
+		u64 m_PreviousBackSize = 0;
 	};
 
 	struct StackAllocator
@@ -36,11 +38,13 @@ namespace core
 		u8* m_Base = nullptr;
 		u64 m_Capacity = 0;
 		u64 m_FrontSize = 0; // bytes used at the front: [m_Base, m_Base + m_FrontSize)
-		u64 m_BackSize = 0; // bytes used at the back: [m_Base + m_Capacity - m_BackSize, m_Base + m_Capacity)
+		// bytes used at the back: [m_Base + m_Capacity - m_BackSize, m_Base + m_Capacity)
+		u64 m_BackSize = 0;
 		u64 m_PeakSize = 0; // highest m_FrontSize + m_BackSize seen
 		StackBackBlock m_BackBlocks[STACK_BACK_BLOCK_HISTORY]; // newest back blocks, oldest first
 		u32 m_BackBlockCount = 0;
-		Allocator m_Backing{}; // where m_Base came from; m_Functions == nullptr when the caller owns the buffer
+		// where m_Base came from; m_Functions == nullptr when the caller owns the buffer
+		Allocator m_Backing{};
 	};
 
 	struct StackMark
@@ -51,11 +55,14 @@ namespace core
 
 	// Takes `capacity` bytes from `backing` (default: the heap). Empty stack (m_Base == nullptr) when that fails.
 	[[nodiscard]] StackAllocator CreateStackAllocator(u64 capacity, Allocator backing);
+
 	[[nodiscard]] StackAllocator CreateStackAllocatorFromBuffer(void* memory, u64 size);
+
 	void DestroyStackAllocator(StackAllocator& stack);
 
 	// Not zeroed. nullptr when the two ends would overlap.
-	[[nodiscard]] void* AllocateFromStack(
+	[[nodiscard]] void* AllocateFromStack
+	(
 		StackAllocator& stack,
 		StackEnd end,
 		u64 size,
@@ -64,7 +71,8 @@ namespace core
 
 	inline StackMark GetStackMark(const StackAllocator& stack, StackEnd end)
 	{
-		return StackMark{ .m_End = end, .m_Size = end == StackEnd::FRONT ? stack.m_FrontSize : stack.m_BackSize };
+		return StackMark{ .m_End = end,
+						  .m_Size = end == StackEnd::FRONT ? stack.m_FrontSize : stack.m_BackSize };
 	}
 
 	void RewindStack(StackAllocator& stack, StackMark mark);
@@ -78,5 +86,6 @@ namespace core
 	// Back end: exact for the newest STACK_BACK_BLOCK_HISTORY blocks; a block pushed after that many has no record, so its
 	// free also waits for a rewind.
 	Allocator StackFrontAllocator(StackAllocator& stack);
+
 	Allocator StackBackAllocator(StackAllocator& stack);
 } // namespace core

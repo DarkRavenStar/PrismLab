@@ -59,6 +59,7 @@ namespace material
 			{
 				SetComponent(v, i, 0.0f);
 			}
+
 			return v;
 		}
 
@@ -106,7 +107,9 @@ namespace material
 			{
 				return 0.0f;
 			}
+
 			const f32 position = (value - low) / (high - low);
+
 			return position * position * (3.0f - 2.0f * position);
 		}
 
@@ -115,12 +118,14 @@ namespace material
 		{
 			const f32 range = fromHigh - fromLow;
 			const f32 position = range != 0.0f ? (value - fromLow) / range : 0.0f;
+
 			return toLow + position * (toHigh - toLow);
 		}
 
 		struct LinkIndex
 		{
-			core::Array<graph::SocketHandle> m_From; // by input socket slot: the output feeding it, or a null handle
+			core::Array<graph::SocketHandle>
+				m_From; // by input socket slot: the output feeding it, or a null handle
 		};
 
 		// False when the scratch allocator (the one `index.m_From` uses) is out of memory.
@@ -131,6 +136,7 @@ namespace material
 			{
 				return false;
 			}
+
 			for (graph::LinkHandle link : links)
 			{
 				graph::LinkRecord linkRecord;
@@ -140,8 +146,10 @@ namespace material
 				{
 					return false;
 				}
+
 				index.m_From[linkRecord.m_ToSocket.m_Index] = linkRecord.m_FromSocket;
 			}
+
 			return true;
 		}
 
@@ -159,11 +167,24 @@ namespace material
 	{
 		static const char* const NAMES[] =
 		{
-			"UNKNOWN_TYPE",        "SOCKET_MISMATCH", "NO_OUTPUT",  "MULTIPLE_OUTPUTS", "UNLINKED_REQUIRED",
-			"TYPE_MISMATCH",       "CYCLE",           "INVALID_IR", "NOT_CONSTANT",     "OUT_OF_MEMORY",
+			"UNKNOWN_TYPE",
+			"SOCKET_MISMATCH",
+			"NO_OUTPUT",
+			"MULTIPLE_OUTPUTS",
+			"UNLINKED_REQUIRED",
+			"TYPE_MISMATCH",
+			"CYCLE",
+			"INVALID_IR",
+			"NOT_CONSTANT",
+			"OUT_OF_MEMORY",
 			"NON_FINITE_CONSTANT",
 		};
-		static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(DiagnosticCode::NON_FINITE_CONSTANT) + 1);
+
+		static_assert(
+			sizeof(NAMES) / sizeof(NAMES[0]) ==
+			static_cast<size_t>(DiagnosticCode::NON_FINITE_CONSTANT) + 1
+		);
+
 		return NAMES[static_cast<u32>(code)];
 	}
 
@@ -174,6 +195,7 @@ namespace material
 			defaults.m_Value.resize(socket.m_Index + 1);
 			defaults.m_IsSet.resize(socket.m_Index + 1, 0);
 		}
+
 		defaults.m_Value[socket.m_Index] = value;
 		defaults.m_IsSet[socket.m_Index] = 1;
 	}
@@ -194,8 +216,10 @@ namespace material
 		if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
 		{
 			AddDiagnostic(diagnostics, DiagnosticCode::CYCLE, {}, 0, "the graph has a cycle");
+
 			return false;
 		}
+
 		// Temporaries on `scratch`; the per-node arrays are reused for every node (SetCount per node).
 		LinkIndex links{ .m_From = core::Array<graph::SocketHandle>(scratch) };
 		core::Array<u32> valueOfOutput(scratch); // by output socket slot
@@ -205,13 +229,23 @@ namespace material
 		core::Array<u32> arguments(scratch);
 		const auto outOfMemory = [&]()
 		{
-			AddDiagnostic(diagnostics, DiagnosticCode::OUT_OF_MEMORY, {}, 0, "out of scratch memory while lowering");
+			AddDiagnostic
+			(
+				diagnostics,
+				DiagnosticCode::OUT_OF_MEMORY,
+				{},
+				0,
+				"out of scratch memory while lowering"
+			);
+
 			return false;
 		};
+
 		if (!BuildLinkIndex(g, links))
 		{
 			return outOfMemory();
 		}
+
 		u32 outputNodeCount = 0;
 
 		for (graph::NodeHandle node : order)
@@ -228,8 +262,10 @@ namespace material
 					0,
 					"node kind " + std::to_string(nodeRecord.m_Type) + " is not in the catalogue"
 				);
+
 				continue;
 			}
+
 			const u32 kind = nodeRecord.m_Type;
 			const std::string& name = catalog.m_Name[kind];
 			const u32 inputBegin = catalog.m_InputBegin[kind];
@@ -238,30 +274,49 @@ namespace material
 			const u32 outputCount = catalog.m_OutputCount[kind];
 
 			// Sockets must match the kind: count and types, slot by slot.
-			bool isShapeValid = !graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::INPUT, inputCount)) &&
-				!graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::OUTPUT, outputCount));
+			bool isShapeValid = !graph::IsValid
+								(
+									g,
+									graph::FindSocket(g, node, graph::Direction::INPUT, inputCount)
+								) &&
+				!graph::IsValid
+				(
+					g,
+					graph::FindSocket(g, node, graph::Direction::OUTPUT, outputCount)
+				);
+
 			core::Clear(inputSockets);
 			core::Clear(outputSockets);
-			if (!core::SetCount(inputSockets, inputCount) || !core::SetCount(outputSockets, outputCount))
+			if (!core::SetCount(inputSockets, inputCount) ||
+				!core::SetCount(outputSockets, outputCount))
 			{
 				return outOfMemory();
 			}
+
 			for (u32 slot = 0; slot < inputCount && isShapeValid; ++slot)
 			{
 				inputSockets[slot] = graph::FindSocket(g, node, graph::Direction::INPUT, slot);
 				graph::SocketRecord socketRecord;
-				isShapeValid = graph::GetSocket(g, inputSockets[slot], &socketRecord) == graph::Error::NONE &&
+				isShapeValid =
+					graph::GetSocket(g, inputSockets[slot], &socketRecord) == graph::Error::NONE &&
 					socketRecord.m_Type ==
-						static_cast<graph::SocketTypeId>(catalog.m_Sockets.m_Type[inputBegin + slot]);
+						static_cast<graph::SocketTypeId>(catalog.m_Sockets.m_Type[inputBegin + slot]
+						);
 			}
+
 			for (u32 slot = 0; slot < outputCount && isShapeValid; ++slot)
 			{
 				outputSockets[slot] = graph::FindSocket(g, node, graph::Direction::OUTPUT, slot);
 				graph::SocketRecord socketRecord;
-				isShapeValid = graph::GetSocket(g, outputSockets[slot], &socketRecord) == graph::Error::NONE &&
+				isShapeValid =
+					graph::GetSocket(g, outputSockets[slot], &socketRecord) == graph::Error::NONE &&
 					socketRecord.m_Type ==
-						static_cast<graph::SocketTypeId>(catalog.m_Sockets.m_Type[outputBegin + slot]);
+						static_cast<graph::SocketTypeId>
+						(
+							catalog.m_Sockets.m_Type[outputBegin + slot]
+						);
 			}
+
 			if (!isShapeValid)
 			{
 				AddDiagnostic
@@ -272,6 +327,7 @@ namespace material
 					0,
 					"the sockets of this node do not match its kind " + name
 				);
+
 				continue;
 			}
 
@@ -281,6 +337,7 @@ namespace material
 			{
 				return outOfMemory();
 			}
+
 			bool areInputsValid = true;
 			u32 textureSlot = 0;
 			for (u32 slot = 0; slot < inputCount; ++slot)
@@ -291,6 +348,7 @@ namespace material
 				const graph::SocketHandle from = inputSockets[slot].m_Index < links.m_From.m_Count
 					? links.m_From[inputSockets[slot].m_Index]
 					: graph::SocketHandle{};
+
 				if (catalog.m_NodeOp[kind] == Op::TEXTURE && slot == TEXTURE_SLOT_INPUT)
 				{
 					// The slot picks a binding, so it is part of the shader text: a typed value, never a parameter or a link.
@@ -302,16 +360,19 @@ namespace material
 							DiagnosticCode::NOT_CONSTANT,
 							node,
 							slot,
-							std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " + name +
+							std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " +
+								name +
 								" is read when compiling; type a number instead of linking it"
 						);
+
 						areInputsValid = false;
 						continue;
 					}
+
 					const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() &&
 						defaults.m_IsSet[inputSockets[slot].m_Index];
-					const f32 typed =
-						isSet ? defaults.m_Value[inputSockets[slot].m_Index].x : catalog.m_Sockets.m_Default[row].x;
+					const f32 typed = isSet ? defaults.m_Value[inputSockets[slot].m_Index].x
+											: catalog.m_Sockets.m_Default[row].x;
 					if (!std::isfinite(typed))
 					{
 						// NaN passes both range tests below, and converting it to an integer is undefined.
@@ -321,27 +382,33 @@ namespace material
 							DiagnosticCode::NON_FINITE_CONSTANT,
 							node,
 							slot,
-							std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " + name +
-								" is infinite or NaN; type a slot number"
+							std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " +
+								name + " is infinite or NaN; type a slot number"
 						);
+
 						areInputsValid = false;
 						continue;
 					}
+
 					const f32 value = std::round(typed);
 					textureSlot = value <= 0.0f           ? 0u
 						: value >= TEXTURE_SLOT_COUNT - 1 ? TEXTURE_SLOT_COUNT - 1
 														  : static_cast<u32>(value);
+
 					continue;
 				}
+
 				if (graph::IsValid(g, from))
 				{
-					const u32 linkedValue =
-						from.m_Index < valueOfOutput.m_Count ? valueOfOutput[from.m_Index] : INVALID_VALUE;
+					const u32 linkedValue = from.m_Index < valueOfOutput.m_Count
+						? valueOfOutput[from.m_Index]
+						: INVALID_VALUE;
 					if (linkedValue == INVALID_VALUE)
 					{
 						areInputsValid = false; // the source node failed; it has its own diagnostic
 						continue;
 					}
+
 					const ValueType linkedType = ValueTypeOf(typeOfOutput[from.m_Index]);
 					const ValueType neededType = ValueTypeOf(wantedType);
 					if (linkedType == neededType)
@@ -350,7 +417,15 @@ namespace material
 					}
 					else if (linkedType == ValueType::F1 && ComponentCount(neededType) > 1)
 					{
-						arguments[slot] = AppendInstruction(ir, Op::SPLAT, neededType, { linkedValue }, 0, source);
+						arguments[slot] = AppendInstruction
+						(
+							ir,
+							Op::SPLAT,
+							neededType,
+							{ linkedValue },
+							0,
+							source
+						);
 					}
 					else
 					{
@@ -360,13 +435,17 @@ namespace material
 							DiagnosticCode::TYPE_MISMATCH,
 							node,
 							slot,
-							std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " + name +
-								" cannot take a " + SocketTypeName(typeOfOutput[from.m_Index])
+							std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " +
+								name + " cannot take a " +
+								SocketTypeName(typeOfOutput[from.m_Index])
 						);
+
 						areInputsValid = false;
 					}
+
 					continue;
 				}
+
 				switch (catalog.m_Sockets.m_DefaultType[row])
 				{
 				case DefaultType::LINK_REQUIRED:
@@ -376,8 +455,10 @@ namespace material
 						DiagnosticCode::REQUIRED_INPUT_UNLINKED,
 						node,
 						slot,
-						std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " + name + " must be connected"
+						std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " + name +
+							" must be connected"
 					);
+
 					areInputsValid = false;
 					break;
 				case DefaultType::ATTRIBUTE:
@@ -390,15 +471,19 @@ namespace material
 						static_cast<u32>(catalog.m_Sockets.m_Attribute[row]),
 						source
 					);
+
 					break;
 				case DefaultType::VALUE:
 				{
 					const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() &&
 						defaults.m_IsSet[inputSockets[slot].m_Index];
-					const Vec4 value = MaskToType(
-						isSet ? defaults.m_Value[inputSockets[slot].m_Index] : catalog.m_Sockets.m_Default[row],
+					const Vec4 value = MaskToType
+					(
+						isSet ? defaults.m_Value[inputSockets[slot].m_Index]
+							  : catalog.m_Sockets.m_Default[row],
 						ValueTypeOf(wantedType)
 					);
+
 					if (options.m_BakeDefaults)
 					{
 						ir.m_Constants.push_back(value);
@@ -426,10 +511,12 @@ namespace material
 							source
 						);
 					}
+
 					break;
 				}
 				}
 			}
+
 			if (!areInputsValid)
 			{
 				continue;
@@ -439,7 +526,15 @@ namespace material
 			{
 				if (outputNodeCount++ == 0)
 				{
-					AppendInstruction(ir, Op::OUTPUT, ValueType::NONE, { arguments[0] }, 0, { node, 0, 0 });
+					AppendInstruction
+					(
+						ir,
+						Op::OUTPUT,
+						ValueType::NONE,
+						{ arguments[0] },
+						0,
+						{ node, 0, 0 }
+					);
 				}
 				else
 				{
@@ -452,10 +547,12 @@ namespace material
 						"more than one MaterialOutput node"
 					);
 				}
+
 				continue;
 			}
-			const bool isNodeBypassed =
-				node.m_Index < options.m_IsBypassed.size() && options.m_IsBypassed[node.m_Index] != 0;
+
+			const bool isNodeBypassed = node.m_Index < options.m_IsBypassed.size() &&
+				options.m_IsBypassed[node.m_Index] != 0;
 			for (u32 slot = 0; slot < outputCount; ++slot)
 			{
 				const u32 row = outputBegin + slot;
@@ -474,28 +571,35 @@ namespace material
 						{
 							continue;
 						}
+
 						if (ValueTypeOf(catalog.m_Sockets.m_Type[inputBegin + inputSlot]) != type)
 						{
 							continue;
 						}
-						const graph::SocketHandle from = inputSockets[inputSlot].m_Index < links.m_From.m_Count
+
+						const graph::SocketHandle from =
+							inputSockets[inputSlot].m_Index < links.m_From.m_Count
 							? links.m_From[inputSockets[inputSlot].m_Index]
 							: graph::SocketHandle{};
+
 						if (graph::IsValid(g, from))
 						{
 							linkedValue = arguments[inputSlot];
 							break;
 						}
+
 						if (fallbackInput == INVALID_VALUE)
 						{
 							fallbackInput = arguments[inputSlot];
 						}
 					}
+
 					if (linkedValue == INVALID_VALUE)
 					{
 						linkedValue = fallbackInput;
 					}
 				}
+
 				if (linkedValue != INVALID_VALUE)
 				{
 					// bypassed: pass the matching input straight through
@@ -506,8 +610,16 @@ namespace material
 				}
 				else if (op == Op::TEXTURE)
 				{
-					const u32 scale =
-						AppendInstruction(ir, Op::SPLAT, ValueType::F2, { arguments[TEXTURE_SCALE_INPUT] }, 0, source);
+					const u32 scale = AppendInstruction
+					(
+						ir,
+						Op::SPLAT,
+						ValueType::F2,
+						{ arguments[TEXTURE_SCALE_INPUT] },
+						0,
+						source
+					);
+
 					const u32 uv = AppendInstruction
 					(
 						ir,
@@ -517,21 +629,30 @@ namespace material
 						0,
 						source
 					);
-					linkedValue = AppendInstruction(ir, Op::TEXTURE, type, { uv }, textureSlot, source);
+
+					linkedValue =
+						AppendInstruction(ir, Op::TEXTURE, type, { uv }, textureSlot, source);
 				}
 				else if (op == Op::ATTRIBUTE || op == Op::EXTRACT)
 				{
 					linkedValue = op == Op::ATTRIBUTE
-						? AppendInstruction(ir, Op::ATTRIBUTE, type, {}, catalog.m_Sockets.m_Immediate[row], source)
-						: AppendInstruction
-						  (
-							  ir,
-							  Op::EXTRACT,
-							  type,
-							  { arguments[0] },
-							  catalog.m_Sockets.m_Immediate[row],
-							  source
-						  );
+						? AppendInstruction(
+															ir,
+															Op::ATTRIBUTE,
+															type,
+															{},
+															catalog.m_Sockets.m_Immediate[row],
+															source
+														)
+													  : AppendInstruction
+														(
+															ir,
+															Op::EXTRACT,
+															type,
+															{ arguments[0] },
+															catalog.m_Sockets.m_Immediate[row],
+															source
+														);
 				}
 				else
 				{
@@ -546,20 +667,41 @@ namespace material
 						source
 					);
 				}
+
 				if (valueOfOutput.m_Count <= outputSockets[slot].m_Index &&
-					(!core::SetCount(valueOfOutput, outputSockets[slot].m_Index + 1, INVALID_VALUE) ||
-					 !core::SetCount(typeOfOutput, outputSockets[slot].m_Index + 1, SocketType::FLOAT)))
+					(!core::SetCount
+					 (
+						 valueOfOutput,
+						 outputSockets[slot].m_Index + 1,
+						 INVALID_VALUE
+					 ) ||
+					 !core::SetCount
+					 (
+						 typeOfOutput,
+						 outputSockets[slot].m_Index + 1,
+						 SocketType::FLOAT
+					 )))
 				{
 					return outOfMemory();
 				}
+
 				valueOfOutput[outputSockets[slot].m_Index] = linkedValue;
 				typeOfOutput[outputSockets[slot].m_Index] = catalog.m_Sockets.m_Type[row];
 			}
 		}
+
 		if (outputNodeCount == 0)
 		{
-			AddDiagnostic(diagnostics, DiagnosticCode::NO_OUTPUT, {}, 0, "the material has no MaterialOutput node");
+			AddDiagnostic
+			(
+				diagnostics,
+				DiagnosticCode::NO_OUTPUT,
+				{},
+				0,
+				"the material has no MaterialOutput node"
+			);
 		}
+
 		if (diagnostics.size() == errorsBefore)
 		{
 			std::string error;
@@ -568,6 +710,7 @@ namespace material
 				AddDiagnostic(diagnostics, DiagnosticCode::INVALID_IR, {}, 0, error);
 			}
 		}
+
 		return diagnostics.size() == errorsBefore;
 	}
 
@@ -583,8 +726,7 @@ namespace material
 			{
 			case Op::CONSTANT:
 			case Op::PARAMETER:
-			case Op::ATTRIBUTE:
-				return 0;
+			case Op::ATTRIBUTE: return 0;
 			case Op::SPLAT:
 			case Op::SATURATE:
 			case Op::ABSOLUTE:
@@ -597,8 +739,7 @@ namespace material
 			case Op::NORMALIZE:
 			case Op::EXTRACT:
 			case Op::OUTPUT:
-			case Op::TEXTURE:
-				return 1;
+			case Op::TEXTURE: return 1;
 			case Op::ADD:
 			case Op::SUBTRACT:
 			case Op::MULTIPLY:
@@ -606,20 +747,16 @@ namespace material
 			case Op::POWER:
 			case Op::MINIMUM:
 			case Op::MAXIMUM:
-			case Op::DOT:
-				return 2;
+			case Op::DOT: return 2;
 			case Op::SMOOTH_STEP:
 			case Op::MIX:
-			case Op::COMBINE_XYZ:
-				return 3;
-			case Op::REMAP:
-				return REMAP_ARGUMENT_COUNT;
-			case Op::SURFACE:
-				return SURFACE_FIELD_COUNT;
+			case Op::COMBINE_XYZ: return 3;
+			case Op::REMAP: return REMAP_ARGUMENT_COUNT;
+			case Op::SURFACE: return SURFACE_FIELD_COUNT;
 			case Op::CALL:
-				return immediate == static_cast<u32>(Builtin::CHECKER) ? 2 : 3; // FRESNEL_SCHLICK: ior, normal, view
-			default:
-				return NO_ARGUMENT_COUNT;
+				// FRESNEL_SCHLICK: ior, normal, view
+				return immediate == static_cast<u32>(Builtin::CHECKER) ? 2 : 3;
+			default: return NO_ARGUMENT_COUNT;
 			}
 		}
 	} // namespace
@@ -630,10 +767,13 @@ namespace material
 		{
 			if (error)
 			{
-				*error = "instruction %" + std::to_string(i) + " (" + OpKeyword(ir.m_Op[i]) + "): " + what;
+				*error = "instruction %" + std::to_string(i) + " (" + OpKeyword(ir.m_Op[i]) +
+					"): " + what;
 			}
+
 			return false;
 		};
+
 		u32 outputCount = 0;
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
@@ -646,32 +786,39 @@ namespace material
 					return fail(i, "argument not defined before use");
 				}
 			}
+
 			auto argType = [&](u32 a)
 			{
 				return ir.m_Type[Argument(ir, i, a)];
 			};
+
 			auto hasArgumentCount = [&](u32 n)
 			{
 				return ir.m_ArgumentCount[i] == n;
 			};
+
 			// The immediate of a call selects its arity, so it is checked before the arity.
 			if (op == Op::CALL && ir.m_Immediate[i] >= static_cast<u32>(Builtin::COUNT))
 			{
 				return fail(i, "builtin index out of range");
 			}
-			const bool isArithmetic = op == Op::ADD || op == Op::SUBTRACT || op == Op::MULTIPLY || op == Op::DIVIDE ||
-				op == Op::POWER || op == Op::MINIMUM || op == Op::MAXIMUM || op == Op::ABSOLUTE ||
-				op == Op::SQUARE_ROOT || op == Op::SINE || op == Op::COSINE || op == Op::FLOOR || op == Op::FRACTION ||
-				op == Op::SMOOTH_STEP || op == Op::REMAP;
+
+			const bool isArithmetic = op == Op::ADD || op == Op::SUBTRACT || op == Op::MULTIPLY ||
+				op == Op::DIVIDE || op == Op::POWER || op == Op::MINIMUM || op == Op::MAXIMUM ||
+				op == Op::ABSOLUTE || op == Op::SQUARE_ROOT || op == Op::SINE || op == Op::COSINE ||
+				op == Op::FLOOR || op == Op::FRACTION || op == Op::SMOOTH_STEP || op == Op::REMAP;
 			if (isArithmetic && type == ValueType::SURFACE)
 			{
 				return fail(i, "arithmetic operations cannot produce a surface");
 			}
+
 			const u32 expectedArgumentCount = ExpectedArgumentCount(op, ir.m_Immediate[i]);
-			if (expectedArgumentCount != NO_ARGUMENT_COUNT && !hasArgumentCount(expectedArgumentCount))
+			if (expectedArgumentCount != NO_ARGUMENT_COUNT &&
+				!hasArgumentCount(expectedArgumentCount))
 			{
 				return fail(i, "wrong number of arguments for this operation");
 			}
+
 			switch (op)
 			{
 			case Op::ATTRIBUTE:
@@ -679,24 +826,28 @@ namespace material
 				{
 					return fail(i, "attribute index out of range");
 				}
+
 				break;
 			case Op::EXTRACT:
 				if (ir.m_Immediate[i] >= ComponentCount(argType(0)))
 				{
 					return fail(i, "component outside the argument's vector");
 				}
+
 				break;
 			case Op::CONSTANT:
 				if (ir.m_Immediate[i] >= ir.m_Constants.size())
 				{
 					return fail(i, "constant index out of range");
 				}
+
 				break;
 			case Op::PARAMETER:
 				if (ir.m_Immediate[i] >= ir.m_Parameters.size())
 				{
 					return fail(i, "parameter slot out of range");
 				}
+
 				break;
 			case Op::ADD:
 			case Op::SUBTRACT:
@@ -709,6 +860,7 @@ namespace material
 				{
 					return fail(i, "needs two arguments of the result type");
 				}
+
 				break;
 			case Op::ABSOLUTE:
 			case Op::SQUARE_ROOT:
@@ -720,6 +872,7 @@ namespace material
 				{
 					return fail(i, "needs one argument of the result type");
 				}
+
 				break;
 			case Op::SMOOTH_STEP:
 			case Op::REMAP:
@@ -730,64 +883,81 @@ namespace material
 						return fail(i, "needs arguments of the result type");
 					}
 				}
+
 				break;
 			case Op::LENGTH:
-				if (!hasArgumentCount(1) || type != ValueType::F1 || argType(0) == ValueType::SURFACE)
+				if (!hasArgumentCount(1) || type != ValueType::F1 ||
+					argType(0) == ValueType::SURFACE)
 				{
 					return fail(i, "needs one vector argument and an f1 result");
 				}
+
 				break;
 			case Op::MIX:
-				if (!hasArgumentCount(3) || argType(0) != ValueType::F1 || argType(1) != type || argType(2) != type)
+				if (!hasArgumentCount(3) || argType(0) != ValueType::F1 || argType(1) != type ||
+					argType(2) != type)
 				{
 					return fail(i, "needs (f1 factor, a, b) of the result type");
 				}
+
 				break;
 			case Op::DOT:
-				if (!hasArgumentCount(2) || type != ValueType::F1 || argType(0) == ValueType::SURFACE ||
-					argType(0) != argType(1))
+				if (!hasArgumentCount(2) || type != ValueType::F1 ||
+					argType(0) == ValueType::SURFACE || argType(0) != argType(1))
 				{
 					return fail(i, "needs two equal vector arguments and an f1 result");
 				}
+
 				break;
 			case Op::SPLAT:
 				if (!hasArgumentCount(1) || argType(0) != ValueType::F1)
 				{
 					return fail(i, "needs one f1 argument");
 				}
+
 				break;
 			case Op::SURFACE:
 				if (!hasArgumentCount(SURFACE_FIELD_COUNT) || type != ValueType::SURFACE)
 				{
 					return fail(i, "needs the surface fields");
 				}
+
 				break;
 			case Op::TEXTURE:
-				if (!hasArgumentCount(1) || argType(0) != ValueType::F2 || ir.m_Immediate[i] >= TEXTURE_SLOT_COUNT ||
+				if (!hasArgumentCount(1) || argType(0) != ValueType::F2 ||
+					ir.m_Immediate[i] >= TEXTURE_SLOT_COUNT ||
 					(type != ValueType::F3 && type != ValueType::F4))
 				{
-					return fail(i, "needs one f2 uv, a slot below TEXTURE_SLOT_COUNT and an f3 / f4 result");
+					return fail
+					(
+						i,
+						"needs one f2 uv, a slot below TEXTURE_SLOT_COUNT and an f3 / f4 result"
+					);
 				}
+
 				break;
 			case Op::OUTPUT:
 				if (!hasArgumentCount(1) || argType(0) != ValueType::SURFACE)
 				{
 					return fail(i, "needs one surface argument");
 				}
+
 				++outputCount;
 				break;
-			default:
-				break;
+			default: break;
 			}
 		}
+
 		if (outputCount != 1)
 		{
 			if (error)
 			{
 				*error = "the IR needs exactly one output, has " + std::to_string(outputCount);
 			}
+
 			return false;
 		}
+
 		return true;
 	}
 
@@ -795,8 +965,10 @@ namespace material
 	{
 		const auto isFinite = [](const Vec4& value)
 		{
-			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) && std::isfinite(value.w);
+			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) &&
+				std::isfinite(value.w);
 		};
+
 		const size_t errorsBefore = diagnostics.size();
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
@@ -813,6 +985,7 @@ namespace material
 				);
 			}
 		}
+
 		for (u32 p = 0; p < ir.m_Parameters.size(); ++p)
 		{
 			if (!isFinite(ir.m_Parameters[p]))
@@ -827,6 +1000,7 @@ namespace material
 				);
 			}
 		}
+
 		return diagnostics.size() == errorsBefore;
 	}
 
@@ -844,12 +1018,15 @@ namespace material
 		{
 			return stats; // out of scratch memory: the IR is left unoptimised (still valid)
 		}
-		core::StdUnorderedMap<core::StdString, u32, ByteKeyHash> seen(
+
+		core::StdUnorderedMap<core::StdString, u32, ByteKeyHash> seen
+		(
 			count,
 			ByteKeyHash{},
 			std::equal_to<core::StdString>{},
 			core::StdAllocator<std::pair<const core::StdString, u32>>(scratch)
 		);
+
 		core::StdString key{ core::StdAllocator<char>(scratch) };
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -859,15 +1036,18 @@ namespace material
 				u32& arg = ir.m_Arguments[ir.m_ArgumentBegin[i] + a];
 				arg = remap[arg];
 			}
+
 			const Op op = ir.m_Op[i];
 			// Fold: every argument is a constant and the op is pure arithmetic.
-			const bool isFoldable = op != Op::CONSTANT && op != Op::PARAMETER && op != Op::ATTRIBUTE &&
-				op != Op::SURFACE && op != Op::OUTPUT && op != Op::TEXTURE && ir.m_ArgumentCount[i] > 0;
+			const bool isFoldable = op != Op::CONSTANT && op != Op::PARAMETER &&
+				op != Op::ATTRIBUTE && op != Op::SURFACE && op != Op::OUTPUT && op != Op::TEXTURE &&
+				ir.m_ArgumentCount[i] > 0;
 			bool areArgumentsConstant = isFoldable;
 			for (u32 a = 0; a < ir.m_ArgumentCount[i] && areArgumentsConstant; ++a)
 			{
 				areArgumentsConstant = ir.m_Op[Argument(ir, i, a)] == Op::CONSTANT;
 			}
+
 			if (areArgumentsConstant)
 			{
 				Vec4 args[SURFACE_FIELD_COUNT];
@@ -875,32 +1055,45 @@ namespace material
 				{
 					args[a] = ir.m_Constants[ir.m_Immediate[Argument(ir, i, a)]];
 				}
-				ir.m_Constants.push_back(EvaluateOp(op, ir.m_Type[i], ir.m_Immediate[i], args, ir.m_ArgumentCount[i]));
+
+				ir.m_Constants.push_back
+				(
+					EvaluateOp(op, ir.m_Type[i], ir.m_Immediate[i], args, ir.m_ArgumentCount[i])
+				);
+
 				ir.m_Op[i] = Op::CONSTANT;
 				ir.m_Immediate[i] = static_cast<u32>(ir.m_Constants.size() - 1);
 				ir.m_ArgumentCount[i] = 0;
 				++stats.m_Folded;
 			}
+
 			// CSE: same op, type, immediate (constant value for CONST) and arguments.
 			if (ir.m_Op[i] == Op::OUTPUT || ir.m_Op[i] == Op::PARAMETER)
 			{
 				continue; // parameters are separate edit slots even with equal values
 			}
+
 			key.assign(reinterpret_cast<const char*>(&ir.m_Op[i]), 1);
 			key.append(reinterpret_cast<const char*>(&ir.m_Type[i]), 1);
 			if (ir.m_Op[i] == Op::CONSTANT)
 			{
-				key.append(reinterpret_cast<const char*>(&ir.m_Constants[ir.m_Immediate[i]]), sizeof(Vec4));
+				key.append
+				(
+					reinterpret_cast<const char*>(&ir.m_Constants[ir.m_Immediate[i]]),
+					sizeof(Vec4)
+				);
 			}
 			else
 			{
 				key.append(reinterpret_cast<const char*>(&ir.m_Immediate[i]), sizeof(u32));
 			}
+
 			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 			{
 				const u32 arg = Argument(ir, i, a);
 				key.append(reinterpret_cast<const char*>(&arg), sizeof(u32));
 			}
+
 			auto [it, inserted] = seen.emplace(key, i);
 			if (!inserted)
 			{
@@ -916,6 +1109,7 @@ namespace material
 			{
 				live[i] = 1;
 			}
+
 			if (live[i])
 			{
 				for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
@@ -924,6 +1118,7 @@ namespace material
 				}
 			}
 		}
+
 		IR out;
 		out.m_Op.reserve(count);
 		for (u32 i = 0; i < count; ++i)
@@ -933,6 +1128,7 @@ namespace material
 				++stats.m_Removed;
 				continue;
 			}
+
 			u32 immediate = ir.m_Immediate[i];
 			if (ir.m_Op[i] == Op::CONSTANT)
 			{
@@ -947,22 +1143,43 @@ namespace material
 					out.m_Parameters.push_back(ir.m_Parameters[immediate]);
 					out.m_ParameterSource.push_back(ir.m_ParameterSource[immediate]);
 				}
+
 				immediate = newParameterSlot[immediate];
 			}
+
 			u32 args[SURFACE_FIELD_COUNT];
 			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 			{
 				args[a] = newId[Argument(ir, i, a)];
 			}
-			newId[i] = EmitArgs(out, ir.m_Op[i], ir.m_Type[i], args, ir.m_ArgumentCount[i], immediate, ir.m_Source[i]);
+
+			newId[i] = EmitArgs
+			(
+				out,
+				ir.m_Op[i],
+				ir.m_Type[i],
+				args,
+				ir.m_ArgumentCount[i],
+				immediate,
+				ir.m_Source[i]
+			);
 		}
-		stats.m_ParametersRemoved = static_cast<u32>(ir.m_Parameters.size() - out.m_Parameters.size());
+
+		stats.m_ParametersRemoved =
+			static_cast<u32>(ir.m_Parameters.size() - out.m_Parameters.size());
+
 		ir = std::move(out);
+
 		return stats;
 	}
 
-	Vec4
-	EvaluateOp(Op op, ValueType type, u32 immediate, const Vec4* arguments, u32 /*argCount: each op knows its arity*/)
+	Vec4 EvaluateOp(
+		Op op,
+		ValueType type,
+		u32 immediate,
+		const Vec4* arguments,
+		u32 /*argCount: each op knows its arity*/
+	)
 	{
 		Vec4 result;
 		switch (op)
@@ -979,6 +1196,7 @@ namespace material
 					return x + y;
 				}
 			);
+
 			break;
 		case Op::SUBTRACT:
 			result = PerComponent(
@@ -989,6 +1207,7 @@ namespace material
 					return x - y;
 				}
 			);
+
 			break;
 		case Op::MULTIPLY:
 			result = PerComponent(
@@ -999,9 +1218,11 @@ namespace material
 					return x * y;
 				}
 			);
+
 			break;
 		case Op::DIVIDE:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1009,9 +1230,11 @@ namespace material
 					return y != 0.0f ? x / y : 0.0f;
 				}
 			);
+
 			break;
 		case Op::POWER:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1019,6 +1242,7 @@ namespace material
 					return x > 0.0f ? std::pow(x, y) : (y == 0.0f ? 1.0f : 0.0f);
 				}
 			);
+
 			break;
 		case Op::SATURATE:
 			result =
@@ -1026,6 +1250,7 @@ namespace material
 					   Saturate(arguments[0].y),
 					   Saturate(arguments[0].z),
 					   Saturate(arguments[0].w) };
+
 			break;
 		case Op::ABSOLUTE:
 			result = PerComponent(
@@ -1035,10 +1260,9 @@ namespace material
 					return std::fabs(x);
 				}
 			);
+
 			break;
-		case Op::SQUARE_ROOT:
-			result = PerComponent(arguments[0], SquareRootOrZero);
-			break;
+		case Op::SQUARE_ROOT: result = PerComponent(arguments[0], SquareRootOrZero); break;
 		case Op::SINE:
 			result = PerComponent(
 				arguments[0],
@@ -1047,6 +1271,7 @@ namespace material
 					return std::sin(x);
 				}
 			);
+
 			break;
 		case Op::COSINE:
 			result = PerComponent(
@@ -1056,6 +1281,7 @@ namespace material
 					return std::cos(x);
 				}
 			);
+
 			break;
 		case Op::FLOOR:
 			result = PerComponent(
@@ -1065,12 +1291,12 @@ namespace material
 					return std::floor(x);
 				}
 			);
+
 			break;
-		case Op::FRACTION:
-			result = PerComponent(arguments[0], Fraction);
-			break;
+		case Op::FRACTION: result = PerComponent(arguments[0], Fraction); break;
 		case Op::MINIMUM:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1078,9 +1304,11 @@ namespace material
 					return std::fmin(x, y);
 				}
 			);
+
 			break;
 		case Op::MAXIMUM:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1088,6 +1316,7 @@ namespace material
 					return std::fmax(x, y);
 				}
 			);
+
 			break;
 		case Op::SMOOTH_STEP:
 			for (u32 i = 0; i < 4; ++i)
@@ -1097,6 +1326,7 @@ namespace material
 				const f32 high = Component(arguments[2], i);
 				SetComponent(result, i, SmoothStep(value, low, high));
 			}
+
 			break;
 		case Op::REMAP:
 			for (u32 i = 0; i < 4; ++i)
@@ -1108,11 +1338,13 @@ namespace material
 				const f32 toHigh = Component(arguments[4], i);
 				SetComponent(result, i, Remap(value, fromLow, fromHigh, toLow, toHigh));
 			}
+
 			break;
 		case Op::MIX:
 		{
 			const f32 t = arguments[0].x;
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[1],
 				arguments[2],
 				[t](f32 x, f32 y)
@@ -1120,11 +1352,10 @@ namespace material
 					return x + (y - x) * t;
 				}
 			);
+
 			break;
 		}
-		case Op::DOT:
-			result = { Dot4(arguments[0], arguments[1]), 0.0f, 0.0f, 0.0f };
-			break;
+		case Op::DOT: result = { Dot4(arguments[0], arguments[1]), 0.0f, 0.0f, 0.0f }; break;
 		case Op::LENGTH:
 			result = { std::sqrt(Dot4(arguments[0], arguments[0])), 0.0f, 0.0f, 0.0f };
 			break;
@@ -1141,31 +1372,38 @@ namespace material
 		case Op::COMBINE_XYZ:
 			result = { arguments[0].x, arguments[1].x, arguments[2].x, 0.0f };
 			break;
-		case Op::EXTRACT:
-			result = { Component(arguments[0], immediate), 0.0f, 0.0f, 0.0f };
-			break;
+		case Op::EXTRACT: result = { Component(arguments[0], immediate), 0.0f, 0.0f, 0.0f }; break;
 		case Op::CALL:
 			if (immediate == static_cast<u32>(Builtin::CHECKER))
 			{
 				const f32 scale = arguments[1].x;
-				const f32 sum = std::floor(arguments[0].x * scale) + std::floor(arguments[0].y * scale);
-				const f32 c = (sum - 2.0f * std::floor(sum * 0.5f)) > 0.5f ? CHECKER_LIGHT : CHECKER_DARK;
+				const f32 sum =
+					std::floor(arguments[0].x * scale) + std::floor(arguments[0].y * scale);
+
+				const f32 c =
+					(sum - 2.0f * std::floor(sum * 0.5f)) > 0.5f ? CHECKER_LIGHT : CHECKER_DARK;
 				result = { c, c, c, 0.0f };
 			}
 			else
 			{
-				const f32 ior = std::isfinite(arguments[0].x) ? std::max(arguments[0].x, 0.0f) : 1.0f;
+				const f32 ior =
+					std::isfinite(arguments[0].x) ? std::max(arguments[0].x, 0.0f) : 1.0f;
 				const f32 f = (ior - 1.0f) / (ior + 1.0f);
 				const f32 f0 = f * f;
 				const f32 cosTheta = Saturate(Dot4(arguments[1], arguments[2]));
 				const f32 oneMinusCos = 1.0f - cosTheta;
 				const f32 oneMinusCos2 = oneMinusCos * oneMinusCos;
-				result = { f0 + (1.0f - f0) * (oneMinusCos2 * oneMinusCos2 * oneMinusCos), 0.0f, 0.0f, 0.0f };
+				result =
+				{ f0 + (1.0f - f0) * (oneMinusCos2 * oneMinusCos2 * oneMinusCos),
+						   0.0f,
+						   0.0f,
+						   0.0f };
 			}
+
 			break;
-		default:
-			break;
+		default: break;
 		}
+
 		return MaskToType(result, type);
 	}
 
@@ -1175,6 +1413,7 @@ namespace material
 		{
 			return { 1.0f, 1.0f, 1.0f, 1.0f };
 		}
+
 		const i64 w = texture.m_Width;
 		const i64 h = texture.m_Height;
 		const f32 tu = u * static_cast<f32>(w) - TEXEL_CENTER;
@@ -1186,8 +1425,10 @@ namespace material
 		auto wrap = [](i64 i, i64 n)
 		{
 			const i64 m = i % n;
+
 			return m < 0 ? m + n : m;
 		};
+
 		const i64 x0 = wrap(static_cast<i64>(fu), w);
 		const i64 x1 = wrap(static_cast<i64>(fu) + 1, w);
 		const i64 y0 = wrap(static_cast<i64>(fv), h);
@@ -1196,6 +1437,7 @@ namespace material
 		{
 			return static_cast<f32>(texture.m_Rgba8[(y * w + x) * 4 + c]) / BYTE_MAX;
 		};
+
 		f32 out[4];
 		for (u32 c = 0; c < 4; ++c)
 		{
@@ -1203,6 +1445,7 @@ namespace material
 			const f32 bottom = texel(x0, y1, c) + (texel(x1, y1, c) - texel(x0, y1, c)) * au;
 			out[c] = top + (bottom - top) * av;
 		}
+
 		return { out[0], out[1], out[2], out[3] };
 	}
 
@@ -1223,14 +1466,15 @@ namespace material
 			const ValueType type = ir.m_Type[i];
 			switch (op)
 			{
-			case Op::CONSTANT:
-				values[i] = ir.m_Constants[ir.m_Immediate[i]];
-				break;
+			case Op::CONSTANT: values[i] = ir.m_Constants[ir.m_Immediate[i]]; break;
 			case Op::PARAMETER:
-				values[i] = MaskToType(
-					ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]] : Vec4{},
+				values[i] = MaskToType
+				(
+					ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]]
+															   : Vec4{},
 					type
 				);
+
 				break;
 			case Op::ATTRIBUTE:
 			{
@@ -1246,21 +1490,23 @@ namespace material
 			{
 				const Vec4& uv = values[Argument(ir, i, 0)];
 				const Rgba8Image white{};
-				const Rgba8Image& texture = inputs.m_Textures ? inputs.m_Textures[ir.m_Immediate[i]] : white;
+				const Rgba8Image& texture =
+					inputs.m_Textures ? inputs.m_Textures[ir.m_Immediate[i]] : white;
 				values[i] = MaskToType(SampleTexture(texture, uv.x, uv.y), type);
 				break;
 			}
 			case Op::SURFACE:
-			case Op::OUTPUT:
-				break; // records, not values
+			case Op::OUTPUT: break; // records, not values
 			default:
 				for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 				{
 					args[a] = values[Argument(ir, i, a)];
 				}
+
 				values[i] = EvaluateOp(op, type, ir.m_Immediate[i], args, ir.m_ArgumentCount[i]);
 				break;
 			}
+
 			if (op == Op::OUTPUT && surface)
 			{
 				const u32 surfaceValue = Argument(ir, i, 0);
@@ -1268,6 +1514,7 @@ namespace material
 				{
 					return values[Argument(ir, surfaceValue, static_cast<u32>(f))];
 				};
+
 				surface->m_BaseColor = field(SurfaceField::BASE_COLOR);
 				surface->m_BaseMetalness = field(SurfaceField::BASE_METALNESS).x;
 				surface->m_SpecularRoughness = field(SurfaceField::SPECULAR_ROUGHNESS).x;

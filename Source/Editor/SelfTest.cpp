@@ -23,7 +23,8 @@ namespace
 {
 	using namespace editor;
 
-	constexpr i32 WARMUP_FRAMES = 6; // the dock layout settles and the canvas fits during the first frames
+	// the dock layout settles and the canvas fits during the first frames
+	constexpr i32 WARMUP_FRAMES = 6;
 	constexpr i32 DRAG_STEPS = 6;
 	constexpr i32 DRAG_FRAMES = DRAG_STEPS + 4;
 	constexpr f32 TOLERANCE_PIXELS = 1.5f;
@@ -56,7 +57,8 @@ namespace
 
 	ui::Vec2 ToScreen(const TestContext& context, ui::Vec2 world)
 	{
-		return ui::WorldToScreen(
+		return ui::WorldToScreen
+		(
 			context.m_Workspace.m_Canvas.m_View,
 			context.m_Workspace.m_Canvas.m_ScreenOrigin,
 			world
@@ -66,7 +68,12 @@ namespace
 	ui::Vec2 NodeHeaderPoint(const TestContext& context, u32 node)
 	{
 		const ui::Rect& nodeRect = context.m_Workspace.m_Canvas.m_NodeLayouts[node].m_Rect;
-		return ToScreen(context, { nodeRect.min.x + 70.0f, nodeRect.min.y + ui::NODE_HEADER_HEIGHT * 0.5f });
+
+		return ToScreen
+		(
+			context,
+			{ nodeRect.min.x + 70.0f, nodeRect.min.y + ui::NODE_HEADER_HEIGHT * 0.5f }
+		);
 	}
 
 	ui::Vec2 SocketPoint(const TestContext& context, u32 socket)
@@ -81,7 +88,8 @@ namespace
 
 	ui::Vec2 CanvasCenter(const TestContext& context)
 	{
-		return context.m_Workspace.m_Canvas.m_ScreenOrigin + context.m_Workspace.m_Canvas.m_ScreenSize * 0.5f;
+		return context.m_Workspace.m_Canvas.m_ScreenOrigin +
+			context.m_Workspace.m_Canvas.m_ScreenSize * 0.5f;
 	}
 
 	void MoveMouse(TestContext& context, ui::Vec2 point)
@@ -120,9 +128,12 @@ namespace
 		{
 			for (f32 fx = 0.1f; fx < 0.7f; fx += 0.05f)
 			{
-				const ui::Vec2 screenPoint =
-					canvas.m_ScreenOrigin + ui::Vec2{ canvas.m_ScreenSize.x * fx, canvas.m_ScreenSize.y * fy };
-				const ui::Vec2 worldPoint = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, screenPoint);
+				const ui::Vec2 screenPoint = canvas.m_ScreenOrigin +
+					ui::Vec2{ canvas.m_ScreenSize.x * fx, canvas.m_ScreenSize.y * fy };
+
+				const ui::Vec2 worldPoint =
+					ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, screenPoint);
+
 				if (ui::HitTestNode(canvas, view, worldPoint) == ui::INVALID_INDEX &&
 					ui::HitTestFrameHeader(view, worldPoint) == ui::INVALID_INDEX &&
 					ui::HitTestSocket(canvas, view, worldPoint, 40.0f) == ui::INVALID_INDEX)
@@ -130,9 +141,10 @@ namespace
 					bool insideFrame = false;
 					for (const ui::FrameRow& f : view.m_Frames)
 					{
-						insideFrame =
-							insideFrame || ui::ContainsPoint(ui::MakeRect(f.m_Position, f.m_Size), worldPoint);
+						insideFrame = insideFrame ||
+							ui::ContainsPoint(ui::MakeRect(f.m_Position, f.m_Size), worldPoint);
 					}
+
 					if (!insideFrame)
 					{
 						return screenPoint;
@@ -140,6 +152,7 @@ namespace
 				}
 			}
 		}
+
 		return CanvasCenter(context);
 	}
 
@@ -169,7 +182,13 @@ namespace
 	{
 		if (caseFrame == 0)
 		{
-			ui::FitView(context.m_Workspace.m_Canvas, context.m_Workspace.m_Document->View(), false);
+			ui::FitView
+			(
+				context.m_Workspace.m_Canvas,
+				context.m_Workspace.m_Document->View(),
+				false
+			);
+
 			ui::ClearSelection(context.m_Workspace.m_Canvas);
 		}
 	}
@@ -181,7 +200,9 @@ namespace
 		{
 			ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 			canvas.m_View.m_Zoom = 0.8f;
-			canvas.m_View = ui::CenterViewOn(canvas.m_View, canvas.m_ScreenSize, { 1560.0f, 200.0f });
+			canvas.m_View =
+				ui::CenterViewOn(canvas.m_View, canvas.m_ScreenSize, { 1560.0f, 200.0f });
+
 			ui::ClearSelection(canvas);
 		}
 	}
@@ -196,19 +217,23 @@ namespace
 		{
 			ImGui::SetWindowFocus("Model Viewer");
 		}
+
 		if (caseFrame == 3)
 		{
 			context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_ModelFolderRect);
 		}
+
 		if (caseFrame >= 3 && caseFrame < 6)
 		{
 			Click(context, caseFrame - 3, ImGuiMouseButton_Left, context.m_Case.m_From);
 		}
+
 		if (caseFrame == 7)
 		{
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 			context.m_Io.AddKeyEvent(ImGuiKey_A, true);
 		}
+
 		if (caseFrame == 8)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_A, false);
@@ -221,9 +246,11 @@ namespace
 	{
 		ModelViewerPanel& panel = context.m_Workspace.m_ModelViewerPanel;
 		const bool isChanged = std::strcmp(panel.m_ModelFolder, "?invalid-model-folder?") == 0 &&
-			panel.m_ModelFileNames.empty() && panel.m_ModelIndex == -1 && panel.m_Request.m_ModelPath[0] == '\0';
+			panel.m_ModelFileNames.empty() && panel.m_ModelIndex == -1 &&
+			panel.m_Request.m_ModelPath[0] == '\0';
 		panel.m_IsScanned = false;
 		ImGui::SetWindowFocus("Log");
+
 		return isChanged;
 	}
 
@@ -234,14 +261,17 @@ namespace
 			context.m_Case.m_IsStartRight = context.m_Workspace.m_CanvasOptions.m_ShowGrid;
 			context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_ViewMenuRect);
 		}
+
 		if (caseFrame < 3)
 		{
 			Click(context, caseFrame, ImGuiMouseButton_Left, context.m_Case.m_From);
 		}
+
 		if (caseFrame == 5)
 		{
 			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ViewGridRect);
 		}
+
 		if (caseFrame >= 5 && caseFrame < 8)
 		{
 			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_To);
@@ -253,6 +283,7 @@ namespace
 		bool& isGridShown = context.m_Workspace.m_CanvasOptions.m_ShowGrid;
 		const bool isChanged = isGridShown != context.m_Case.m_IsStartRight;
 		isGridShown = context.m_Case.m_IsStartRight;
+
 		return isChanged;
 	}
 
@@ -288,10 +319,12 @@ namespace
 			context.m_Case.m_IsStartRight = ViewToggleValue<TOGGLE>(context.m_Workspace);
 			context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_ViewMenuRect);
 		}
+
 		if (caseFrame < 3)
 		{
 			Click(context, caseFrame, ImGuiMouseButton_Left, context.m_Case.m_From);
 		}
+
 		if (caseFrame == 5)
 		{
 			if constexpr (TOGGLE == ViewToggle::MINIMAP)
@@ -307,6 +340,7 @@ namespace
 				context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ViewTooltipsRect);
 			}
 		}
+
 		if (caseFrame >= 5 && caseFrame < 8)
 		{
 			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_To);
@@ -319,6 +353,7 @@ namespace
 		bool& value = ViewToggleValue<TOGGLE>(context.m_Workspace);
 		const bool isChanged = value != context.m_Case.m_IsStartRight;
 		value = context.m_Case.m_IsStartRight;
+
 		return isChanged;
 	}
 
@@ -329,10 +364,13 @@ namespace
 		{
 			MoveMouse(context, CanvasCenter(context) + ui::Vec2{ 120.0f, 60.0f });
 		}
+
 		if (caseFrame == 2)
 		{
 			const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-			context.m_Case.m_WorldPoint = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, MousePoint(context));
+			context.m_Case.m_WorldPoint =
+				ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, MousePoint(context));
+
 			context.m_Case.m_Zoom = canvas.m_View.m_Zoom;
 			context.m_Io.AddMouseWheelEvent(0.0f, 3.0f);
 		}
@@ -341,9 +379,13 @@ namespace
 	bool PostWheel(TestContext& context)
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-		const ui::Vec2 after = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, MousePoint(context));
+		const ui::Vec2 after =
+			ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, MousePoint(context));
+
 		const SelfTestCaseMemory& before = context.m_Case;
-		return IsNear(after.x, before.m_WorldPoint.x, 0.05f) && IsNear(after.y, before.m_WorldPoint.y, 0.05f) &&
+
+		return IsNear(after.x, before.m_WorldPoint.x, 0.05f) &&
+			IsNear(after.y, before.m_WorldPoint.y, 0.05f) &&
 			canvas.m_View.m_Zoom > before.m_Zoom * 1.2f;
 	}
 
@@ -354,14 +396,23 @@ namespace
 		{
 			context.m_Case.m_Pan = context.m_Workspace.m_Canvas.m_View.m_Pan;
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Case.m_From = FindEmptyPoint(context);
 			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 90.0f, 45.0f };
 		}
+
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Middle, context.m_Case.m_From, context.m_Case.m_To);
+			Drag
+			(
+				context,
+				caseFrame - 1,
+				ImGuiMouseButton_Middle,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
@@ -369,8 +420,15 @@ namespace
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 		const f32 zoom = canvas.m_View.m_Zoom;
-		return IsNear(canvas.m_View.m_Pan.x, context.m_Case.m_Pan.x - 90.0f / zoom, 1.0f / zoom + 0.5f) &&
-			IsNear(canvas.m_View.m_Pan.y, context.m_Case.m_Pan.y - 45.0f / zoom, 1.0f / zoom + 0.5f);
+
+		return IsNear
+			   (
+				   canvas.m_View.m_Pan.x,
+				   context.m_Case.m_Pan.x - 90.0f / zoom,
+				   1.0f / zoom + 0.5f
+			   ) &&
+			IsNear(canvas.m_View.m_Pan.y, context.m_Case.m_Pan.y - 45.0f / zoom, 1.0f / zoom + 0.5f
+			);
 	}
 
 	void PreMoveNode(TestContext& context, i32 caseFrame)
@@ -378,27 +436,46 @@ namespace
 		ZoomViewOnFirstFrame(context, caseFrame);
 		if (caseFrame == 1)
 		{
-			context.m_Case.m_NodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+			context.m_Case.m_NodePosition =
+				context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
 			context.m_Case.m_Zoom = context.m_Workspace.m_Canvas.m_View.m_Zoom;
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
 			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 60.0f, 36.0f };
 		}
+
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+			Drag
+			(
+				context,
+				caseFrame - 1,
+				ImGuiMouseButton_Left,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
 	bool PostMoveNode(TestContext& context)
 	{
-		const ui::Vec2 nodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+		const ui::Vec2 nodePosition =
+			context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
 		const f32 z = context.m_Case.m_Zoom;
-		const bool moved = IsNear(nodePosition.x - context.m_Case.m_NodePosition.x, 60.0f / z, TOLERANCE_PIXELS / z) &&
-			IsNear(nodePosition.y - context.m_Case.m_NodePosition.y, 36.0f / z, TOLERANCE_PIXELS / z);
+		const bool moved = IsNear
+						   (
+							   nodePosition.x - context.m_Case.m_NodePosition.x,
+							   60.0f / z,
+							   TOLERANCE_PIXELS / z
+						   ) &&
+			IsNear(nodePosition.y - context.m_Case.m_NodePosition.y, 36.0f / z, TOLERANCE_PIXELS / z
+			);
+
 		const bool oneUndoStep = context.m_Workspace.m_Document->CanUndo() &&
 			std::string(context.m_Workspace.m_Document->UndoLabel()) == "Move";
 		context.m_Workspace.m_Document->Undo();
-		const ui::Vec2 undone = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+		const ui::Vec2 undone =
+			context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+
 		return moved && oneUndoStep && undone == context.m_Case.m_NodePosition;
 	}
 
@@ -411,13 +488,22 @@ namespace
 			const ui::GraphView view = context.m_Workspace.m_Document->View();
 			const u32 from = view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket; // Value output (float)
 			const ui::NodeRow& principled = view.m_Nodes[SCENE_PRINCIPLED_NODE];
-			const u32 to = principled.m_FirstSocket + principled.m_OutputCount + 1; // Metallic input (float)
+			// Metallic input (float)
+			const u32 to = principled.m_FirstSocket + principled.m_OutputCount + 1;
 			context.m_Case.m_From = SocketPoint(context, from);
 			context.m_Case.m_To = SocketPoint(context, to);
 		}
+
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+			Drag
+			(
+				context,
+				caseFrame - 1,
+				ImGuiMouseButton_Left,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
@@ -429,9 +515,11 @@ namespace
 		bool found = false;
 		for (const ui::LinkRow& l : view.m_Links)
 		{
-			found =
-				found || (l.m_ToSocket == metallic && l.m_FromSocket == view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket);
+			found = found ||
+				(l.m_ToSocket == metallic &&
+				 l.m_FromSocket == view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket);
 		}
+
 		return found && view.m_Links.size() == context.m_Case.m_LinkCount + 1;
 	}
 
@@ -448,10 +536,19 @@ namespace
 			context.m_Case.m_From = SocketPoint(context, from);
 			context.m_Case.m_To = SocketPoint(context, shaderInput);
 		}
+
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+			Drag
+			(
+				context,
+				caseFrame - 1,
+				ImGuiMouseButton_Left,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
+
 		// Nothing changing proves a refusal only when a link was being dragged.
 		if (context.m_Workspace.m_Canvas.m_DragType == ui::DragType::LINK)
 		{
@@ -464,7 +561,8 @@ namespace
 		// An accepted link would replace the one into Volume and leave the count: the two ends are looked at too.
 		const ui::GraphView view = context.m_Workspace.m_Document->View();
 		const u32 volume = view.m_Nodes[SCENE_OUTPUT_NODE].m_FirstSocket + 1;
-		const bool isValueLinked = std::any_of(
+		const bool isValueLinked = std::any_of
+		(
 			view.m_Links.begin(),
 			view.m_Links.end(),
 			[&](const ui::LinkRow& link)
@@ -473,8 +571,10 @@ namespace
 					link.m_FromSocket == view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket;
 			}
 		);
-		return context.m_Case.m_HasLinkDragStarted && LinkCount(context) == context.m_Case.m_LinkCount &&
-			!isValueLinked && !context.m_Workspace.m_IsSearchOpen;
+
+		return context.m_Case.m_HasLinkDragStarted &&
+			LinkCount(context) == context.m_Case.m_LinkCount && !isValueLinked &&
+			!context.m_Workspace.m_IsSearchOpen;
 	}
 
 	void PreDropOnEmpty(TestContext& context, i32 caseFrame)
@@ -490,16 +590,25 @@ namespace
 			context.m_Case.m_From = SocketPoint(context, baseColor);
 			context.m_Case.m_To = FindEmptyPoint(context);
 		}
+
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+			Drag
+			(
+				context,
+				caseFrame - 1,
+				ImGuiMouseButton_Left,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
 	bool PostDropOnEmpty(TestContext& context)
 	{
 		// The picked-up link is removed and nothing else happens.
-		return LinkCount(context) == context.m_Case.m_LinkCount - 1 && !context.m_Workspace.m_IsSearchOpen;
+		return LinkCount(context) == context.m_Case.m_LinkCount - 1 &&
+			!context.m_Workspace.m_IsSearchOpen;
 	}
 
 	void PreDropNewLinkOnEmpty(TestContext& context, i32 caseFrame)
@@ -509,20 +618,30 @@ namespace
 		{
 			context.m_Case.m_LinkCount = LinkCount(context);
 			const ui::GraphView view = context.m_Workspace.m_Document->View();
-			context.m_Case.m_Socket = view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket; // Value output (float)
+			// Value output (float)
+			context.m_Case.m_Socket = view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket;
 			context.m_Case.m_From = SocketPoint(context, context.m_Case.m_Socket);
 			context.m_Case.m_To = FindEmptyPoint(context);
 		}
+
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+			Drag
+			(
+				context,
+				caseFrame - 1,
+				ImGuiMouseButton_Left,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
 	bool PostDropNewLinkOnEmpty(TestContext& context)
 	{
 		// The add-node search opens, filtered by the dragged float link; no link changes.
-		return LinkCount(context) == context.m_Case.m_LinkCount && context.m_Workspace.m_IsSearchOpen &&
+		return LinkCount(context) == context.m_Case.m_LinkCount &&
+			context.m_Workspace.m_IsSearchOpen &&
 			context.m_Workspace.m_SearchFromSocket == context.m_Case.m_Socket;
 	}
 
@@ -532,6 +651,7 @@ namespace
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Escape, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Escape, false);
@@ -549,13 +669,23 @@ namespace
 		if (caseFrame == 1)
 		{
 			const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-			const ui::Rect both = ui::RectUnion(canvas.m_NodeLayouts[0].m_Rect, canvas.m_NodeLayouts[1].m_Rect);
+			const ui::Rect both =
+				ui::RectUnion(canvas.m_NodeLayouts[0].m_Rect, canvas.m_NodeLayouts[1].m_Rect);
+
 			context.m_Case.m_From = ToScreen(context, { both.min.x - 14.0f, both.min.y - 14.0f });
 			context.m_Case.m_To = ToScreen(context, { both.max.x + 6.0f, both.max.y + 6.0f });
 		}
+
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+			Drag
+			(
+				context,
+				caseFrame - 1,
+				ImGuiMouseButton_Left,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
@@ -564,7 +694,9 @@ namespace
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 		context.m_Case.m_SelectedCount = ui::SelectedNodeCount(canvas);
 		context.m_Case.m_NodeCount = NodeCount(context);
-		return canvas.m_IsNodeSelected[0] && canvas.m_IsNodeSelected[1] && context.m_Case.m_SelectedCount >= 2 &&
+
+		return canvas.m_IsNodeSelected[0] && canvas.m_IsNodeSelected[1] &&
+			context.m_Case.m_SelectedCount >= 2 &&
 			context.m_Case.m_SelectedCount < context.m_Case.m_NodeCount;
 	}
 
@@ -574,6 +706,7 @@ namespace
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_X, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_X, false);
@@ -593,6 +726,7 @@ namespace
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 			context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Z, false);
@@ -602,7 +736,8 @@ namespace
 
 	bool PostUndoKey(TestContext& context)
 	{
-		return NodeCount(context) == context.m_Case.m_NodeCount && context.m_Workspace.m_Document->CanRedo();
+		return NodeCount(context) == context.m_Case.m_NodeCount &&
+			context.m_Workspace.m_Document->CanRedo();
 	}
 
 	void PreShiftA(TestContext& context, i32 caseFrame)
@@ -611,11 +746,13 @@ namespace
 		{
 			MoveMouse(context, CanvasCenter(context));
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Io.AddKeyEvent(ImGuiMod_Shift, true);
 			context.m_Io.AddKeyEvent(ImGuiKey_A, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_A, false);
@@ -625,7 +762,8 @@ namespace
 
 	bool PostShiftA(TestContext& context)
 	{
-		return context.m_Workspace.m_IsSearchOpen && context.m_Workspace.m_SearchFromSocket == ui::INVALID_INDEX;
+		return context.m_Workspace.m_IsSearchOpen &&
+			context.m_Workspace.m_SearchFromSocket == ui::INVALID_INDEX;
 	}
 
 	void PreViewportHover(TestContext& context, i32 caseFrame)
@@ -635,6 +773,7 @@ namespace
 			const ViewportSlot& slot = context.m_Workspace.m_Viewport;
 			MoveMouse(context, slot.m_PanelOrigin + ui::Vec2{ 120.0f, 80.0f });
 		}
+
 		if (caseFrame == 3)
 		{
 			context.m_Io.AddMouseWheelEvent(0.0f, 2.0f);
@@ -644,8 +783,10 @@ namespace
 	bool PostViewportHover(TestContext& context)
 	{
 		const ViewportSlot& slot = context.m_Workspace.m_Viewport;
+
 		return slot.m_PanelWidth > 100 && slot.m_PanelHeight > 50 && slot.m_Input.m_IsHovered &&
-			IsNear(slot.m_Input.m_MousePosition.x, 120.0f, 1.0f) && IsNear(slot.m_Input.m_MousePosition.y, 80.0f, 1.0f);
+			IsNear(slot.m_Input.m_MousePosition.x, 120.0f, 1.0f) &&
+			IsNear(slot.m_Input.m_MousePosition.y, 80.0f, 1.0f);
 	}
 
 	// ------------------------------------------------------------------------------- right button and values on cards
@@ -656,10 +797,12 @@ namespace
 		{
 			MoveMouse(context, point);
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Io.AddMouseButtonEvent(button, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddMouseButtonEvent(button, false);
@@ -672,6 +815,7 @@ namespace
 		{
 			context.m_Io.AddKeyEvent(key, true);
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Io.AddKeyEvent(key, false);
@@ -681,6 +825,7 @@ namespace
 	u32 InputSocket(const TestContext& context, u32 node, u32 inputOffset)
 	{
 		const ui::NodeRow row = context.m_Workspace.m_Document->View().m_Nodes[node];
+
 		return row.m_FirstSocket + row.m_OutputCount + inputOffset;
 	}
 
@@ -690,12 +835,22 @@ namespace
 	}
 
 	// A screen point on the value field of an input; `widthFraction` is measured across the card.
-	ui::Vec2 ValueFieldPoint(const TestContext& context, u32 node, u32 inputOffset, f32 widthFraction)
+	ui::Vec2 ValueFieldPoint(
+		const TestContext& context,
+		u32 node,
+		u32 inputOffset,
+		f32 widthFraction
+	)
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 		const ui::Rect& card = canvas.m_NodeLayouts[node].m_Rect;
 		const ui::Vec2 socket = canvas.m_SocketPositions[InputSocket(context, node, inputOffset)];
-		return ToScreen(context, { card.min.x + (card.max.x - card.min.x) * widthFraction, socket.y });
+
+		return ToScreen
+		(
+			context,
+			{ card.min.x + (card.max.x - card.min.x) * widthFraction, socket.y }
+		);
 	}
 
 	bool IsAnyPopupOpen()
@@ -721,6 +876,7 @@ namespace
 		{
 			areAllSelected = areAllSelected && canvas.m_IsNodeSelected[node] != 0;
 		}
+
 		return areAllSelected && ui::SelectedNodeCount(canvas) == nodes.size();
 	}
 
@@ -731,23 +887,34 @@ namespace
 		{
 			context.m_Workspace.m_IsContextMenuOpen = false;
 			context.m_Case.m_Pan = context.m_Workspace.m_Canvas.m_View.m_Pan;
-			context.m_Case.m_NodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+			context.m_Case.m_NodePosition =
+				context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
 			// Starting over a node: the right button pans there too and moves nothing.
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
 			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 90.0f, 45.0f };
 		}
+
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Right, context.m_Case.m_From, context.m_Case.m_To);
+			Drag
+			(
+				context,
+				caseFrame - 1,
+				ImGuiMouseButton_Right,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
 	bool PostRightPan(TestContext& context)
 	{
 		const bool isPanned = PostPan(context);
-		const ui::Vec2 nodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
-		return isPanned && nodePosition == context.m_Case.m_NodePosition && !context.m_Workspace.m_IsContextMenuOpen &&
-			!IsAnyPopupOpen();
+		const ui::Vec2 nodePosition =
+			context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+
+		return isPanned && nodePosition == context.m_Case.m_NodePosition &&
+			!context.m_Workspace.m_IsContextMenuOpen && !IsAnyPopupOpen();
 	}
 
 	void PreRightClick(TestContext& context, i32 caseFrame)
@@ -758,6 +925,7 @@ namespace
 			context.m_Workspace.m_IsContextMenuOpen = false;
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
 		}
+
 		if (caseFrame >= 1)
 		{
 			Click(context, caseFrame - 1, ImGuiMouseButton_Right, context.m_Case.m_From);
@@ -766,8 +934,8 @@ namespace
 
 	bool PostRightClick(TestContext& context)
 	{
-		return context.m_Workspace.m_IsContextMenuOpen && context.m_Workspace.m_ContextMenuNode == SCENE_MIX_NODE &&
-			IsAnyPopupOpen();
+		return context.m_Workspace.m_IsContextMenuOpen &&
+			context.m_Workspace.m_ContextMenuNode == SCENE_MIX_NODE && IsAnyPopupOpen();
 	}
 
 	bool PostNoPopup(TestContext&)
@@ -781,11 +949,13 @@ namespace
 		{
 			PreRightClick(context, caseFrame);
 		}
+
 		if (caseFrame == 8)
 		{
 			context.m_Case.m_HasSeenPopup = context.m_Workspace.m_IsContextMenuOpen;
 			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ContextAddRect);
 		}
+
 		if (caseFrame >= 8 && caseFrame < 11)
 		{
 			Click(context, caseFrame - 8, ImGuiMouseButton_Left, context.m_Case.m_To);
@@ -865,14 +1035,17 @@ namespace
 			context.m_Case.m_NodeCount = NodeCount(context);
 			context.m_Case.m_LinkCount = document.View().m_Frames.size();
 			context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
-			context.m_Case.m_IsStartRight = (document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0;
+			context.m_Case.m_IsStartRight =
+				(document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0;
 			if constexpr (COMMAND == ContextCommand::DELETE_AND_RECONNECT)
 			{
 				const ui::GraphView view = document.View();
-				context.m_Case.m_IsStartRight = document.Connect(
+				context.m_Case.m_IsStartRight = document.Connect
+				(
 					view.m_Nodes[SCENE_MIX_NODE].m_FirstSocket,
 					InputSocket(context, SCENE_PRINCIPLED_NODE, 0)
 				);
+
 				context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
 			}
 			context.m_Case.m_Node = ui::INVALID_INDEX;
@@ -883,6 +1056,7 @@ namespace
 					context.m_Case.m_Node = node;
 				}
 			}
+
 			if constexpr (COMMAND == ContextCommand::PREVIEW)
 			{
 				if (context.m_Case.m_Node == SCENE_MIX_NODE)
@@ -907,19 +1081,23 @@ namespace
 			workspace.m_Probe->m_ContextItemLabel = ContextCommandLabel<COMMAND>();
 			workspace.m_Probe->m_ContextItemRect = {};
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
 		}
+
 		if (caseFrame >= 1 && caseFrame < 4)
 		{
 			Click(context, caseFrame - 1, ImGuiMouseButton_Right, context.m_Case.m_From);
 		}
+
 		if (caseFrame == 8)
 		{
 			context.m_Case.m_HasSeenPopup = workspace.m_IsContextMenuOpen && IsAnyPopupOpen();
 			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ContextItemRect);
 		}
+
 		if (caseFrame >= 8 && caseFrame < 11)
 		{
 			Click(context, caseFrame - 8, ImGuiMouseButton_Left, context.m_Case.m_To);
@@ -934,8 +1112,8 @@ namespace
 		bool hasEffect = false;
 		if constexpr (COMMAND == ContextCommand::BYPASS)
 		{
-			hasEffect = ((document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0) !=
-				context.m_Case.m_IsStartRight;
+			hasEffect = ((document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0
+						) != context.m_Case.m_IsStartRight;
 		}
 		else if constexpr (COMMAND == ContextCommand::FRAME)
 		{
@@ -948,6 +1126,7 @@ namespace
 			{
 				document.Undo();
 			}
+
 			if (context.m_Case.m_Node == SCENE_MIX_NODE)
 			{
 				document.Undo();
@@ -959,7 +1138,14 @@ namespace
 			DocumentFile copied;
 			std::string error;
 			hasEffect = clipboard != nullptr && workspace.m_Engine.m_Registry != nullptr &&
-				ReadClipboardText(*workspace.m_Engine.m_Registry, clipboard, ClipboardType(document), copied, &error) &&
+				ReadClipboardText
+				(
+							*workspace.m_Engine.m_Registry,
+							clipboard,
+							ClipboardType(document),
+							copied,
+							&error
+				) &&
 				copied.m_Nodes.size() == 1 && NodeCount(context) == context.m_Case.m_NodeCount;
 		}
 		else if constexpr (COMMAND == ContextCommand::PASTE || COMMAND == ContextCommand::DUPLICATE)
@@ -974,7 +1160,8 @@ namespace
 				const char* clipboard = ImGui::GetClipboardText();
 				DocumentFile copied;
 				std::string error;
-				hasEffect = hasEffect && clipboard != nullptr && workspace.m_Engine.m_Registry != nullptr &&
+				hasEffect = hasEffect && clipboard != nullptr &&
+					workspace.m_Engine.m_Registry != nullptr &&
 					ReadClipboardText
 					(
 								*workspace.m_Engine.m_Registry,
@@ -994,7 +1181,8 @@ namespace
 					const ui::GraphView view = document.View();
 					const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE - 1, 0);
 					const u32 source = view.m_Nodes[4].m_FirstSocket;
-					hasEffect = std::any_of(
+					hasEffect = std::any_of
+					(
 						view.m_Links.begin(),
 						view.m_Links.end(),
 						[source, destination](const ui::LinkRow& link)
@@ -1005,6 +1193,7 @@ namespace
 				}
 			}
 		}
+
 		if constexpr (COMMAND != ContextCommand::COPY && COMMAND != ContextCommand::PREVIEW)
 		{
 			if ((hasEffect ||
@@ -1025,6 +1214,7 @@ namespace
 			{
 				document.Undo();
 			}
+
 			hasEffect = hasEffect && context.m_Case.m_IsStartRight;
 		}
 		if constexpr (COMMAND == ContextCommand::COPY || COMMAND == ContextCommand::CUT ||
@@ -1033,6 +1223,7 @@ namespace
 			ImGui::SetClipboardText(g_SavedClipboard.c_str());
 		}
 		workspace.m_Probe->m_ContextItemLabel = nullptr;
+
 		return context.m_Case.m_HasSeenPopup && hasEffect;
 	}
 
@@ -1041,7 +1232,8 @@ namespace
 	{
 		context.m_Case.m_Socket = InputSocket(context, SCENE_MIX_NODE, 0);
 		context.m_Case.m_Value = SocketValue(context, context.m_Case.m_Socket);
-		context.m_Case.m_NodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
+		context.m_Case.m_NodePosition =
+			context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
 		context.m_Case.m_From = ValueFieldPoint(context, SCENE_MIX_NODE, 0, widthFraction);
 	}
 
@@ -1053,9 +1245,17 @@ namespace
 			RememberMixFactor(context, 0.75f);
 			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 100.0f, 0.0f };
 		}
+
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+			Drag
+			(
+				context,
+				caseFrame - 1,
+				ImGuiMouseButton_Left,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
@@ -1064,14 +1264,19 @@ namespace
 	{
 		IDocument& document = *context.m_Workspace.m_Document;
 		const SelfTestCaseMemory& before = context.m_Case;
-		const bool isChanged = IsNear(SocketValue(context, before.m_Socket), before.m_Value + change, 0.011f * change);
-		const bool isNodeStill = document.View().m_Nodes[SCENE_MIX_NODE].m_Position == before.m_NodePosition;
+		const bool isChanged =
+			IsNear(SocketValue(context, before.m_Socket), before.m_Value + change, 0.011f * change);
+
+		const bool isNodeStill =
+			document.View().m_Nodes[SCENE_MIX_NODE].m_Position == before.m_NodePosition;
 		const bool isLabelled = std::string(document.UndoLabel()) == "Edit value";
 		if (!isLabelled)
 		{
 			return false;
 		}
+
 		document.Undo();
+
 		return isChanged && isNodeStill && SocketValue(context, before.m_Socket) == before.m_Value;
 	}
 
@@ -1091,10 +1296,19 @@ namespace
 			context.m_Workspace.m_Canvas.m_IsNodeSelected[SCENE_PRINCIPLED_NODE] = 1;
 			context.m_Io.AddKeyEvent(ImGuiMod_Shift, true);
 		}
+
 		if (caseFrame >= 1)
 		{
-			Drag(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+			Drag
+			(
+				context,
+				caseFrame - 1,
+				ImGuiMouseButton_Left,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
+
 		if (caseFrame == 2 + DRAG_FRAMES)
 		{
 			context.m_Io.AddKeyEvent(ImGuiMod_Shift, false);
@@ -1106,7 +1320,9 @@ namespace
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 		// The press selects the node whose value it changes; with Shift it joins the selection instead of replacing it.
 		const bool isNodeAdded = ui::SelectedNodeCount(canvas) == 2 &&
-			canvas.m_IsNodeSelected[SCENE_PRINCIPLED_NODE] != 0 && canvas.m_IsNodeSelected[SCENE_MIX_NODE] != 0;
+			canvas.m_IsNodeSelected[SCENE_PRINCIPLED_NODE] != 0 &&
+			canvas.m_IsNodeSelected[SCENE_MIX_NODE] != 0;
+
 		return IsOneFieldDrag(context, 100.0f * 0.0005f) && isNodeAdded;
 	}
 
@@ -1115,7 +1331,13 @@ namespace
 	constexpr i32 TYPED_CASE_FRAMES = TYPING_FRAME + 8;
 
 	// Double-click the factor field, type `text`, then press `lastKey`.
-	void TypeIntoMixFactor(TestContext& context, i32 caseFrame, f32 widthFraction, const char* text, ImGuiKey lastKey)
+	void TypeIntoMixFactor(
+		TestContext& context,
+		i32 caseFrame,
+		f32 widthFraction,
+		const char* text,
+		ImGuiKey lastKey
+	)
 	{
 		ZoomViewOnFirstFrame(context, caseFrame);
 		if (caseFrame == 1)
@@ -1123,15 +1345,18 @@ namespace
 			RememberMixFactor(context, widthFraction);
 			MoveMouse(context, context.m_Case.m_From);
 		}
+
 		const i32 clickFrame = caseFrame - DOUBLE_CLICK_FRAME;
 		if (clickFrame >= 0 && clickFrame < 4)
 		{
 			context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, clickFrame % 2 == 0);
 		}
+
 		if (caseFrame == TYPING_FRAME)
 		{
 			context.m_Io.AddInputCharactersUTF8(text);
 		}
+
 		if (caseFrame >= TYPING_FRAME + 2)
 		{
 			TapKey(context, caseFrame - (TYPING_FRAME + 2), lastKey);
@@ -1150,8 +1375,11 @@ namespace
 		{
 			return false;
 		}
+
 		document.Undo();
-		return SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value && !IsAnyPopupOpen();
+
+		return SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value &&
+			!IsAnyPopupOpen();
 	}
 
 	void PreBoolClick(TestContext& context, i32 caseFrame)
@@ -1160,18 +1388,23 @@ namespace
 		if (caseFrame == 1)
 		{
 			const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-			const ui::Vec2 center = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, CanvasCenter(context));
-			context.m_Case.m_Node = context.m_Workspace.m_Document->AddNode(
+			const ui::Vec2 center =
+				ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, CanvasCenter(context));
+
+			context.m_Case.m_Node = context.m_Workspace.m_Document->AddNode
+			(
 				FindNodeType("Boolean Math"),
 				center - ui::Vec2{ 120.0f, 40.0f }
 			);
 		}
+
 		if (caseFrame == 3)
 		{
 			context.m_Case.m_Socket = InputSocket(context, context.m_Case.m_Node, 0);
 			context.m_Case.m_Value = SocketValue(context, context.m_Case.m_Socket);
 			context.m_Case.m_From = ValueFieldPoint(context, context.m_Case.m_Node, 0, 0.7f);
 		}
+
 		if (caseFrame >= 3)
 		{
 			Click(context, caseFrame - 3, ImGuiMouseButton_Left, context.m_Case.m_From);
@@ -1187,8 +1420,11 @@ namespace
 		{
 			document.Undo();
 		}
-		const bool isRestored = SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value;
+
+		const bool isRestored =
+			SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value;
 		document.Undo(); // the added node
+
 		return isToggled && isRestored;
 	}
 
@@ -1198,7 +1434,8 @@ namespace
 		if (caseFrame == TYPING_FRAME)
 		{
 			context.m_Case.m_HasSeenPopup =
-				context.m_Workspace.m_Canvas.m_ValueEdit.m_Type == ui::ValueEditType::TEXT_INPUT && IsAnyPopupOpen();
+				context.m_Workspace.m_Canvas.m_ValueEdit.m_Type == ui::ValueEditType::TEXT_INPUT &&
+				IsAnyPopupOpen();
 		}
 	}
 
@@ -1219,27 +1456,37 @@ namespace
 		ZoomViewOnFirstFrame(context, caseFrame);
 		if (caseFrame == 1)
 		{
-			context.m_Case.m_Socket = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT);
-			context.m_Case.m_Color = context.m_Workspace.m_Document->View().m_Sockets[context.m_Case.m_Socket].m_Color;
-			context.m_Case.m_From = ValueFieldPoint(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT, 0.55f);
+			context.m_Case.m_Socket =
+				InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT);
+
+			context.m_Case.m_Color =
+				context.m_Workspace.m_Document->View().m_Sockets[context.m_Case.m_Socket].m_Color;
+			context.m_Case.m_From =
+				ValueFieldPoint(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT, 0.55f);
 		}
+
 		if (caseFrame >= 1)
 		{
 			Click(context, caseFrame - 1, ImGuiMouseButton_Left, context.m_Case.m_From);
 		}
+
 		if (caseFrame == 7)
 		{
 			const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 			context.m_Case.m_HasSeenPopup =
 				canvas.m_ValueEdit.m_Type == ui::ValueEditType::COLOR_PICKER && IsAnyPopupOpen();
+
 			const ui::Rect field = ui::ValueFieldRect(canvas, context.m_Case.m_Socket);
 			// Inside the saturation and value square of the picker, which opens under the field.
-			context.m_Case.m_To = ToScreen(context, { field.min.x, field.max.y }) + ui::Vec2{ 90.0f, 60.0f };
+			context.m_Case.m_To =
+				ToScreen(context, { field.min.x, field.max.y }) + ui::Vec2{ 90.0f, 60.0f };
 		}
+
 		if (caseFrame >= 7)
 		{
 			Click(context, caseFrame - 7, ImGuiMouseButton_Left, context.m_Case.m_To);
 		}
+
 		if (caseFrame >= 12)
 		{
 			TapKey(context, caseFrame - 12, ImGuiKey_Escape);
@@ -1255,6 +1502,7 @@ namespace
 		{
 			document.Undo();
 		}
+
 		return context.m_Case.m_HasSeenPopup && isPicked && !IsAnyPopupOpen() &&
 			document.View().m_Sockets[socket].m_Color == context.m_Case.m_Color;
 	}
@@ -1301,16 +1549,21 @@ namespace
 				const char* type = CASE == InspectorInputCase::INTEGER ? "Integer"
 					: CASE == InspectorInputCase::BOOLEAN              ? "Boolean Math"
 																	   : "Vector Math";
-				context.m_Case.m_Node = workspace.m_Document->AddNode(FindNodeType(type), { 800.0f, 800.0f });
+				context.m_Case.m_Node =
+					workspace.m_Document->AddNode(FindNodeType(type), { 800.0f, 800.0f });
 			}
+
 			ImGui::SetWindowFocus("Inspector");
 		}
+
 		if (caseFrame == 2)
 		{
 			SelectNodes(context, { context.m_Case.m_Node });
 			context.m_Case.m_Socket = InputSocket(context, context.m_Case.m_Node, 0);
-			const ui::SocketRow socket = workspace.m_Document->View().m_Sockets[context.m_Case.m_Socket];
-			if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
+			const ui::SocketRow socket =
+				workspace.m_Document->View().m_Sockets[context.m_Case.m_Socket];
+			if constexpr (CASE == InspectorInputCase::VECTOR_X ||
+						  CASE == InspectorInputCase::VECTOR_Y ||
 						  CASE == InspectorInputCase::VECTOR_Z)
 			{
 				context.m_Case.m_Value = socket.m_Vector[InspectorComponent<CASE>()];
@@ -1319,15 +1572,18 @@ namespace
 			{
 				context.m_Case.m_Value = socket.m_Value;
 			}
+
 			workspace.m_Probe->m_InspectorSocket = context.m_Case.m_Socket;
 			workspace.m_Probe->m_InspectorComponent = InspectorComponent<CASE>();
 			workspace.m_Probe->m_InspectorSocketRect = {};
 		}
+
 		if (caseFrame == 6)
 		{
 			context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_InspectorSocketRect);
 			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 80.0f, 0.0f };
 		}
+
 		if (caseFrame >= 6)
 		{
 			if constexpr (CASE == InspectorInputCase::BOOLEAN)
@@ -1336,7 +1592,14 @@ namespace
 			}
 			else
 			{
-				Drag(context, caseFrame - 6, ImGuiMouseButton_Left, context.m_Case.m_From, context.m_Case.m_To);
+				Drag
+				(
+					context,
+					caseFrame - 6,
+					ImGuiMouseButton_Left,
+					context.m_Case.m_From,
+					context.m_Case.m_To
+				);
 			}
 		}
 	}
@@ -1347,8 +1610,8 @@ namespace
 		IDocument& document = *context.m_Workspace.m_Document;
 		const ui::SocketRow socket = document.View().m_Sockets[context.m_Case.m_Socket];
 		f32 value = socket.m_Value;
-		if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
-					  CASE == InspectorInputCase::VECTOR_Z)
+		if constexpr (CASE == InspectorInputCase::VECTOR_X ||
+					  CASE == InspectorInputCase::VECTOR_Y || CASE == InspectorInputCase::VECTOR_Z)
 		{
 			value = socket.m_Vector[InspectorComponent<CASE>()];
 		}
@@ -1357,10 +1620,11 @@ namespace
 		{
 			document.Undo();
 		}
+
 		const ui::SocketRow restored = document.View().m_Sockets[context.m_Case.m_Socket];
 		f32 restoredValue = restored.m_Value;
-		if constexpr (CASE == InspectorInputCase::VECTOR_X || CASE == InspectorInputCase::VECTOR_Y ||
-					  CASE == InspectorInputCase::VECTOR_Z)
+		if constexpr (CASE == InspectorInputCase::VECTOR_X ||
+					  CASE == InspectorInputCase::VECTOR_Y || CASE == InspectorInputCase::VECTOR_Z)
 		{
 			restoredValue = restored.m_Vector[InspectorComponent<CASE>()];
 		}
@@ -1371,6 +1635,7 @@ namespace
 		}
 		context.m_Workspace.m_Probe->m_InspectorSocket = ui::INVALID_INDEX;
 		ImGui::SetWindowFocus("Graph");
+
 		return isChanged && isRestored;
 	}
 
@@ -1383,6 +1648,7 @@ namespace
 				return &button;
 			}
 		}
+
 		return nullptr;
 	}
 
@@ -1401,16 +1667,17 @@ namespace
 	{
 		IDocument& document = *context.m_Workspace.m_Document;
 		const u32 socket = context.m_Case.m_Socket;
-		const bool isDefault =
-			SocketValue(context, socket) == 0.5f &&
+		const bool isDefault = SocketValue(context, socket) == 0.5f &&
 			std::string(document.UndoLabel()) == "Reset to default";
 		if (!isDefault)
 		{
 			return false;
 		}
+
 		document.Undo();
 		const bool isUndone = SocketValue(context, socket) == CHANGED_FACTOR;
 		document.Undo(); // the change the case made
+
 		return isUndone && SocketValue(context, socket) == context.m_Case.m_Value;
 	}
 
@@ -1422,11 +1689,13 @@ namespace
 			ChangeMixFactor(context);
 			SelectNodes(context, { SCENE_MIX_NODE });
 		}
+
 		if (caseFrame == 5)
 		{
 			const ResetButtonRect* button = FindResetButton(context, context.m_Case.m_Socket);
 			context.m_Case.m_From = button ? ui::RectCenter(button->m_Rect) : ui::Vec2{};
 		}
+
 		if (caseFrame >= 5)
 		{
 			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_From);
@@ -1446,7 +1715,9 @@ namespace
 		{
 			IDocument& document = *context.m_Workspace.m_Document;
 			const u32 ior = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_IOR_INPUT);
-			const u32 emission = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT);
+			const u32 emission =
+				InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT);
+
 			context.m_Case.m_Value = SocketValue(context, ior);
 			context.m_Case.m_Color = document.View().m_Sockets[emission].m_Color;
 			document.SetSocketValue(ior, 2.0f);
@@ -1455,11 +1726,13 @@ namespace
 			document.EndCoalescing();
 			SelectNodes(context, { SCENE_PRINCIPLED_NODE });
 		}
+
 		if (caseFrame == 5)
 		{
 			const ResetButtonRect* button = FindResetButton(context, ui::INVALID_INDEX);
 			context.m_Case.m_From = button ? ui::RectCenter(button->m_Rect) : ui::Vec2{};
 		}
+
 		if (caseFrame >= 5)
 		{
 			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_From);
@@ -1472,17 +1745,20 @@ namespace
 		const u32 ior = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_IOR_INPUT);
 		const u32 emission = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT);
 		const bool isDefault = SocketValue(context, ior) == 1.45f &&
-			document.View().m_Sockets[emission].m_Color == ui::ColorRgba{ 0.0f, 0.0f, 0.0f, 1.0f } &&
+			document.View().m_Sockets[emission].m_Color ==
+				ui::ColorRgba{ 0.0f, 0.0f, 0.0f, 1.0f } &&
 			std::string(document.UndoLabel()) == "Reset to default";
 		if (!isDefault)
 		{
 			return false;
 		}
+
 		document.Undo(); // one step brings both back
-		const bool isUndone =
-			SocketValue(context, ior) == 2.0f && document.View().m_Sockets[emission].m_Color == CHANGED_EMISSION;
+		const bool isUndone = SocketValue(context, ior) == 2.0f &&
+			document.View().m_Sockets[emission].m_Color == CHANGED_EMISSION;
 		document.Undo();
 		document.Undo();
+
 		return isUndone && SocketValue(context, ior) == context.m_Case.m_Value &&
 			document.View().m_Sockets[emission].m_Color == context.m_Case.m_Color;
 	}
@@ -1495,18 +1771,22 @@ namespace
 		{
 			ChangeMixFactor(context);
 		}
+
 		if (caseFrame == 3)
 		{
 			context.m_Case.m_From = ValueFieldPoint(context, SCENE_MIX_NODE, 0, 0.75f);
 		}
+
 		if (caseFrame >= 3 && caseFrame < 6)
 		{
 			Click(context, caseFrame - 3, ImGuiMouseButton_Right, context.m_Case.m_From);
 		}
+
 		if (caseFrame == 10)
 		{
 			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ContextResetRect);
 		}
+
 		if (caseFrame >= 10)
 		{
 			Click(context, caseFrame - 10, ImGuiMouseButton_Left, context.m_Case.m_To);
@@ -1525,15 +1805,18 @@ namespace
 			context.m_Workspace.m_Probe->m_ContextItemLabel = "Reset all inputs";
 			context.m_Workspace.m_Probe->m_ContextItemRect = {};
 		}
+
 		if (caseFrame < 10)
 		{
 			PreMenuReset(context, caseFrame);
 		}
+
 		if (caseFrame == 10)
 		{
 			context.m_Case.m_HasSeenPopup = IsAnyPopupOpen();
 			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_ContextItemRect);
 		}
+
 		if (caseFrame >= 10 && caseFrame < 13)
 		{
 			Click(context, caseFrame - 10, ImGuiMouseButton_Left, context.m_Case.m_To);
@@ -1543,6 +1826,7 @@ namespace
 	bool PostMenuResetAll(TestContext& context)
 	{
 		context.m_Workspace.m_Probe->m_ContextItemLabel = nullptr;
+
 		return context.m_Case.m_HasSeenPopup && !IsAnyPopupOpen() && IsFactorReset(context);
 	}
 
@@ -1550,15 +1834,23 @@ namespace
 	constexpr u32 SCENE_IMAGE_NODE = 3;
 	constexpr u32 SCENE_NORMAL_MAP_NODE = 5;
 	constexpr u32 SCENE_DETAIL_FRAME = 1; // "Surface detail", around the image and the normal map
-	constexpr u32 SCENE_REROUTE_NODE = 11; // between Value and Principled, inside the box over Mix Color and Value
+	// between Value and Principled, inside the box over Mix Color and Value
+	constexpr u32 SCENE_REROUTE_NODE = 11;
 
 	// A left drag with a modifier key held (ImGuiMod_None: no key).
-	void ModifiedDrag(TestContext& context, i32 caseFrame, ImGuiKey modifier, ui::Vec2 from, ui::Vec2 to)
+	void ModifiedDrag(
+		TestContext& context,
+		i32 caseFrame,
+		ImGuiKey modifier,
+		ui::Vec2 from,
+		ui::Vec2 to
+	)
 	{
 		if (modifier != ImGuiMod_None && (caseFrame == 0 || caseFrame == DRAG_FRAMES - 1))
 		{
 			context.m_Io.AddKeyEvent(modifier, caseFrame == 0);
 		}
+
 		Drag(context, caseFrame, ImGuiMouseButton_Left, from, to);
 	}
 
@@ -1571,6 +1863,7 @@ namespace
 		{
 			context.m_Io.AddKeyEvent(modifier, caseFrame == 0);
 		}
+
 		Click(context, caseFrame, ImGuiMouseButton_Left, point);
 	}
 
@@ -1580,6 +1873,7 @@ namespace
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 		const ui::GraphView view = context.m_Workspace.m_Document->View();
 		const ui::Vec2 world = ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, screen);
+
 		return ui::HitTestNode(canvas, view, world) == ui::INVALID_INDEX &&
 			ui::HitTestFrameHeader(view, world) == ui::INVALID_INDEX;
 	}
@@ -1588,14 +1882,23 @@ namespace
 	void AimBoxOverMixAndValue(TestContext& context)
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-		const ui::Rect both =
-			ui::RectUnion(canvas.m_NodeLayouts[SCENE_MIX_NODE].m_Rect, canvas.m_NodeLayouts[SCENE_VALUE_NODE].m_Rect);
+		const ui::Rect both = ui::RectUnion
+		(
+			canvas.m_NodeLayouts[SCENE_MIX_NODE].m_Rect,
+			canvas.m_NodeLayouts[SCENE_VALUE_NODE].m_Rect
+		);
+
 		context.m_Case.m_From = ToScreen(context, { both.min.x - 20.0f, both.min.y - 30.0f });
 		context.m_Case.m_To = ToScreen(context, { both.max.x + 5.0f, both.max.y + 5.0f });
 		context.m_Case.m_IsStartRight = IsEmptyCanvas(context, context.m_Case.m_From);
 	}
 
-	void BoxOverMixAndValue(TestContext& context, i32 caseFrame, ImGuiKey modifier, std::initializer_list<u32> before)
+	void BoxOverMixAndValue(
+		TestContext& context,
+		i32 caseFrame,
+		ImGuiKey modifier,
+		std::initializer_list<u32> before
+	)
 	{
 		FitViewOnFirstFrame(context, caseFrame);
 		if (caseFrame == 1)
@@ -1603,9 +1906,17 @@ namespace
 			SelectNodes(context, before);
 			AimBoxOverMixAndValue(context);
 		}
+
 		if (caseFrame >= 2)
 		{
-			ModifiedDrag(context, caseFrame - 2, modifier, context.m_Case.m_From, context.m_Case.m_To);
+			ModifiedDrag
+			(
+				context,
+				caseFrame - 2,
+				modifier,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
@@ -1622,7 +1933,8 @@ namespace
 	bool PostBoxReplace(TestContext& context)
 	{
 		return context.m_Case.m_IsStartRight && IsBoxSelected(context, SCENE_MIX_NODE) &&
-			IsBoxSelected(context, SCENE_VALUE_NODE) && !IsBoxSelected(context, SCENE_PRINCIPLED_NODE) &&
+			IsBoxSelected(context, SCENE_VALUE_NODE) &&
+			!IsBoxSelected(context, SCENE_PRINCIPLED_NODE) &&
 			!IsBoxSelected(context, SCENE_IMAGE_NODE);
 	}
 
@@ -1634,7 +1946,9 @@ namespace
 			const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
 			const ui::GraphView view = context.m_Workspace.m_Document->View();
 			const ui::Rect& image = canvas.m_NodeLayouts[SCENE_IMAGE_NODE].m_Rect;
-			const ui::Rect both = ui::RectUnion(image, canvas.m_NodeLayouts[SCENE_NORMAL_MAP_NODE].m_Rect);
+			const ui::Rect both =
+				ui::RectUnion(image, canvas.m_NodeLayouts[SCENE_NORMAL_MAP_NODE].m_Rect);
+
 			const ui::Vec2 start = { image.min.x - 15.0f, image.min.y - 20.0f };
 			const ui::FrameRow& frame = view.m_Frames[SCENE_DETAIL_FRAME];
 			SelectNodes(context, { SCENE_PRINCIPLED_NODE });
@@ -1644,17 +1958,27 @@ namespace
 			context.m_Case.m_IsStartRight = IsEmptyCanvas(context, context.m_Case.m_From) &&
 				ui::ContainsPoint(ui::MakeRect(frame.m_Position, frame.m_Size), start);
 		}
+
 		if (caseFrame >= 2)
 		{
-			ModifiedDrag(context, caseFrame - 2, ImGuiMod_None, context.m_Case.m_From, context.m_Case.m_To);
+			ModifiedDrag
+			(
+				context,
+				caseFrame - 2,
+				ImGuiMod_None,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
 	bool PostBoxInFrame(TestContext& context)
 	{
 		const ui::GraphView view = context.m_Workspace.m_Document->View();
+
 		return context.m_Case.m_IsStartRight && IsBoxSelected(context, SCENE_IMAGE_NODE) &&
-			IsBoxSelected(context, SCENE_NORMAL_MAP_NODE) && !IsBoxSelected(context, SCENE_PRINCIPLED_NODE) &&
+			IsBoxSelected(context, SCENE_NORMAL_MAP_NODE) &&
+			!IsBoxSelected(context, SCENE_PRINCIPLED_NODE) &&
 			!IsBoxSelected(context, SCENE_MIX_NODE) &&
 			view.m_Frames[SCENE_DETAIL_FRAME].m_Position == context.m_Case.m_NodePosition;
 	}
@@ -1667,7 +1991,8 @@ namespace
 	bool PostShiftBox(TestContext& context)
 	{
 		return context.m_Case.m_IsStartRight &&
-			IsSelectionExactly(
+			IsSelectionExactly
+			(
 				   context,
 				   { SCENE_MIX_NODE, SCENE_VALUE_NODE, SCENE_PRINCIPLED_NODE, SCENE_REROUTE_NODE }
 			);
@@ -1676,18 +2001,26 @@ namespace
 	// Ctrl inverts what the box covers against the selection at the press: Mix Color leaves, Value joins.
 	void PreCtrlBox(TestContext& context, i32 caseFrame)
 	{
-		BoxOverMixAndValue(context, caseFrame, ImGuiMod_Ctrl, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+		BoxOverMixAndValue
+		(
+			context,
+			caseFrame,
+			ImGuiMod_Ctrl,
+			{ SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE }
+		);
 	}
 
 	bool PostCtrlBox(TestContext& context)
 	{
 		return context.m_Case.m_IsStartRight && !IsBoxSelected(context, SCENE_MIX_NODE) &&
-			IsBoxSelected(context, SCENE_VALUE_NODE) && IsBoxSelected(context, SCENE_PRINCIPLED_NODE);
+			IsBoxSelected(context, SCENE_VALUE_NODE) &&
+			IsBoxSelected(context, SCENE_PRINCIPLED_NODE);
 	}
 
 	void PreAltBox(TestContext& context, i32 caseFrame)
 	{
-		BoxOverMixAndValue(
+		BoxOverMixAndValue
+		(
 			context,
 			caseFrame,
 			ImGuiMod_Alt,
@@ -1697,7 +2030,8 @@ namespace
 
 	bool PostAltBox(TestContext& context)
 	{
-		return context.m_Case.m_IsStartRight && IsSelectionExactly(context, { SCENE_PRINCIPLED_NODE });
+		return context.m_Case.m_IsStartRight &&
+			IsSelectionExactly(context, { SCENE_PRINCIPLED_NODE });
 	}
 
 	void PreEmptyClick(TestContext& context, i32 caseFrame)
@@ -1708,6 +2042,7 @@ namespace
 			SelectNodes(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
 			AimBoxOverMixAndValue(context);
 		}
+
 		if (caseFrame >= 2)
 		{
 			ModifiedClick(context, caseFrame - 2, ImGuiMod_None, context.m_Case.m_From);
@@ -1716,7 +2051,8 @@ namespace
 
 	bool PostEmptyClick(TestContext& context)
 	{
-		return context.m_Case.m_IsStartRight && ui::SelectedNodeCount(context.m_Workspace.m_Canvas) == 0;
+		return context.m_Case.m_IsStartRight &&
+			ui::SelectedNodeCount(context.m_Workspace.m_Canvas) == 0;
 	}
 
 	void PreShiftClick(TestContext& context, i32 caseFrame)
@@ -1727,11 +2063,13 @@ namespace
 			SelectNodes(context, { SCENE_MIX_NODE });
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_PRINCIPLED_NODE);
 		}
+
 		// Twice: the second click must not take the node out again.
 		if (caseFrame >= 2 && caseFrame < 2 + CLICK_FRAMES)
 		{
 			ModifiedClick(context, caseFrame - 2, ImGuiMod_Shift, context.m_Case.m_From);
 		}
+
 		if (caseFrame >= 30)
 		{
 			ModifiedClick(context, caseFrame - 30, ImGuiMod_Shift, context.m_Case.m_From);
@@ -1752,14 +2090,18 @@ namespace
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_PRINCIPLED_NODE);
 			context.m_Case.m_To = NodeHeaderPoint(context, SCENE_MIX_NODE);
 		}
+
 		if (caseFrame >= 2 && caseFrame < 2 + CLICK_FRAMES)
 		{
 			ModifiedClick(context, caseFrame - 2, ImGuiMod_Ctrl, context.m_Case.m_From);
 		}
+
 		if (caseFrame == 2 + CLICK_FRAMES)
 		{
-			context.m_Case.m_IsStartRight = IsSelectionExactly(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+			context.m_Case.m_IsStartRight =
+				IsSelectionExactly(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
 		}
+
 		if (caseFrame >= 30)
 		{
 			ModifiedClick(context, caseFrame - 30, ImGuiMod_Ctrl, context.m_Case.m_To);
@@ -1768,7 +2110,8 @@ namespace
 
 	bool PostCtrlClick(TestContext& context)
 	{
-		return context.m_Case.m_IsStartRight && IsSelectionExactly(context, { SCENE_PRINCIPLED_NODE });
+		return context.m_Case.m_IsStartRight &&
+			IsSelectionExactly(context, { SCENE_PRINCIPLED_NODE });
 	}
 
 	// Mix Color and Principled BSDF are dragged by the header of `dragged`, with `before` selected at the press.
@@ -1791,9 +2134,17 @@ namespace
 			context.m_Case.m_From = NodeHeaderPoint(context, dragged);
 			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ 64.0f, 32.0f };
 		}
+
 		if (caseFrame >= 2)
 		{
-			ModifiedDrag(context, caseFrame - 2, modifier, context.m_Case.m_From, context.m_Case.m_To);
+			ModifiedDrag
+			(
+				context,
+				caseFrame - 2,
+				modifier,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
@@ -1802,18 +2153,25 @@ namespace
 	{
 		IDocument& document = *context.m_Workspace.m_Document;
 		const SelfTestCaseMemory& before = context.m_Case;
-		const ui::Vec2 mix = document.View().m_Nodes[SCENE_MIX_NODE].m_Position - before.m_NodePosition;
-		const ui::Vec2 principled = document.View().m_Nodes[SCENE_PRINCIPLED_NODE].m_Position - before.m_OtherPosition;
+		const ui::Vec2 mix =
+			document.View().m_Nodes[SCENE_MIX_NODE].m_Position - before.m_NodePosition;
+		const ui::Vec2 principled =
+			document.View().m_Nodes[SCENE_PRINCIPLED_NODE].m_Position - before.m_OtherPosition;
 		// With Ctrl held the distance snaps to the grid: the expectation is only roughly the mouse distance.
 		const bool isMoved = IsNear(mix.x, 64.0f / before.m_Zoom, ui::GRID_SPACING) &&
-			IsNear(mix.y, 32.0f / before.m_Zoom, ui::GRID_SPACING) && IsNear(mix.x, principled.x, 0.01f) &&
-			IsNear(mix.y, principled.y, 0.01f);
-		const bool isBothSelected = IsSelectionExactly(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+			IsNear(mix.y, 32.0f / before.m_Zoom, ui::GRID_SPACING) &&
+			IsNear(mix.x, principled.x, 0.01f) && IsNear(mix.y, principled.y, 0.01f);
+
+		const bool isBothSelected =
+			IsSelectionExactly(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+
 		if (std::string(document.UndoLabel()) != "Move")
 		{
 			return false;
 		}
+
 		document.Undo();
+
 		return isMoved && isBothSelected &&
 			document.View().m_Nodes[SCENE_MIX_NODE].m_Position == before.m_NodePosition &&
 			document.View().m_Nodes[SCENE_PRINCIPLED_NODE].m_Position == before.m_OtherPosition;
@@ -1821,7 +2179,14 @@ namespace
 
 	void PreMoveSelection(TestContext& context, i32 caseFrame)
 	{
-		DragTwoNodes(context, caseFrame, ImGuiMod_None, SCENE_MIX_NODE, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
+		DragTwoNodes
+		(
+			context,
+			caseFrame,
+			ImGuiMod_None,
+			SCENE_MIX_NODE,
+			{ SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE }
+		);
 	}
 
 	void PreCtrlMoveSelected(TestContext& context, i32 caseFrame)
@@ -1863,8 +2228,11 @@ namespace
 		{
 			return false;
 		}
+
 		document.Undo();
-		return isOnlyDragged && document.View().m_Nodes[SCENE_MIX_NODE].m_Position == before.m_NodePosition;
+
+		return isOnlyDragged &&
+			document.View().m_Nodes[SCENE_MIX_NODE].m_Position == before.m_NodePosition;
 	}
 
 	void PreClickOneOfSelected(TestContext& context, i32 caseFrame)
@@ -1875,6 +2243,7 @@ namespace
 			SelectNodes(context, { SCENE_MIX_NODE, SCENE_PRINCIPLED_NODE });
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
 		}
+
 		if (caseFrame >= 2)
 		{
 			ModifiedClick(context, caseFrame - 2, ImGuiMod_None, context.m_Case.m_From);
@@ -1895,10 +2264,12 @@ namespace
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
 			context.m_Io.AddKeyEvent(ImGuiMod_Shift, true);
 		}
+
 		if (caseFrame >= 2)
 		{
 			ModifiedClick(context, caseFrame - 2, ImGuiMod_Ctrl, context.m_Case.m_From);
 		}
+
 		if (caseFrame == 2 + CLICK_FRAMES)
 		{
 			context.m_Io.AddKeyEvent(ImGuiMod_Shift, false);
@@ -1908,9 +2279,11 @@ namespace
 	bool PostMakeActive(TestContext& context)
 	{
 		IDocument& document = *context.m_Workspace.m_Document;
-		const bool isActive = (document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_ACTIVE) != 0;
+		const bool isActive =
+			(document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_ACTIVE) != 0;
 		const bool isSelectionKept = IsSelectionExactly(context, { SCENE_PRINCIPLED_NODE });
 		document.SetActiveNode(SCENE_PRINCIPLED_NODE);
+
 		return isActive && isSelectionKept;
 	}
 
@@ -1921,20 +2294,26 @@ namespace
 		{
 			MoveMouse(context, FindEmptyPoint(context));
 		}
+
 		if (caseFrame >= 3)
 		{
 			TapKey(context, caseFrame - 3, ImGuiKey_A);
 		}
+
 		if (caseFrame == 8)
 		{
-			context.m_Case.m_IsStartRight = ui::SelectedNodeCount(context.m_Workspace.m_Canvas) == NodeCount(context);
+			context.m_Case.m_IsStartRight =
+				ui::SelectedNodeCount(context.m_Workspace.m_Canvas) == NodeCount(context);
+
 			ui::ClearSelection(context.m_Workspace.m_Canvas);
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 		}
+
 		if (caseFrame >= 10)
 		{
 			TapKey(context, caseFrame - 10, ImGuiKey_A);
 		}
+
 		if (caseFrame == 13)
 		{
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
@@ -1955,24 +2334,35 @@ namespace
 		{
 			AimBoxOverMixAndValue(context);
 		}
+
 		if (caseFrame >= 2 && caseFrame < 2 + CLICK_FRAMES)
 		{
 			Click(context, caseFrame - 2, ImGuiMouseButton_Right, context.m_Case.m_To);
 		}
+
 		if (caseFrame == 12)
 		{
 			context.m_Case.m_HasSeenPopup = IsAnyPopupOpen();
 		}
+
 		if (caseFrame >= 12)
 		{
-			ModifiedDrag(context, caseFrame - 12, ImGuiMod_None, context.m_Case.m_From, context.m_Case.m_To);
+			ModifiedDrag
+			(
+				context,
+				caseFrame - 12,
+				ImGuiMod_None,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
 	bool PostBoxUnderMenu(TestContext& context)
 	{
-		return context.m_Case.m_IsStartRight && context.m_Case.m_HasSeenPopup && !IsAnyPopupOpen() &&
-			IsBoxSelected(context, SCENE_MIX_NODE) && IsBoxSelected(context, SCENE_VALUE_NODE);
+		return context.m_Case.m_IsStartRight && context.m_Case.m_HasSeenPopup &&
+			!IsAnyPopupOpen() && IsBoxSelected(context, SCENE_MIX_NODE) &&
+			IsBoxSelected(context, SCENE_VALUE_NODE);
 	}
 
 	// A number in the Inspector is being typed into (it holds ImGui's active item) when the drag starts.
@@ -1981,31 +2371,46 @@ namespace
 		FitViewOnFirstFrame(context, caseFrame);
 		if (caseFrame == 1)
 		{
-			ChangeMixFactor(context); // shows the reset button, which marks where the number widget is
+			// shows the reset button, which marks where the number widget is
+			ChangeMixFactor(context);
+
 			SelectNodes(context, { SCENE_MIX_NODE });
 			AimBoxOverMixAndValue(context);
 		}
+
 		if (caseFrame == 5)
 		{
 			const ResetButtonRect* button = FindResetButton(context, context.m_Case.m_Socket);
-			context.m_Case.m_WorldPoint =
-				button ? ui::Vec2{ button->m_Rect.min.x - 30.0f, ui::RectCenter(button->m_Rect).y } : ui::Vec2{};
+			context.m_Case.m_WorldPoint = button
+				? ui::Vec2{ button->m_Rect.min.x - 30.0f, ui::RectCenter(button->m_Rect).y }
+				: ui::Vec2{};
 		}
+
 		if (caseFrame >= 5 && caseFrame < 8)
 		{
 			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_WorldPoint);
 		}
+
 		if (caseFrame >= 8 && caseFrame < 11)
 		{
 			Click(context, caseFrame - 8, ImGuiMouseButton_Left, context.m_Case.m_WorldPoint);
 		}
+
 		if (caseFrame == 14)
 		{
 			context.m_Case.m_HasSeenPopup = context.m_Io.WantTextInput;
 		}
+
 		if (caseFrame >= 14)
 		{
-			ModifiedDrag(context, caseFrame - 14, ImGuiMod_None, context.m_Case.m_From, context.m_Case.m_To);
+			ModifiedDrag
+			(
+				context,
+				caseFrame - 14,
+				ImGuiMod_None,
+				context.m_Case.m_From,
+				context.m_Case.m_To
+			);
 		}
 	}
 
@@ -2014,6 +2419,7 @@ namespace
 		IDocument& document = *context.m_Workspace.m_Document;
 		const bool isSelected = IsBoxSelected(context, SCENE_VALUE_NODE);
 		document.Undo(); // the change the case made
+
 		return context.m_Case.m_IsStartRight && context.m_Case.m_HasSeenPopup && isSelected &&
 			SocketValue(context, context.m_Case.m_Socket) == context.m_Case.m_Value;
 	}
@@ -2023,29 +2429,36 @@ namespace
 		if (caseFrame == 0)
 		{
 			ChangeMixFactor(context);
-			MoveMouse(
+			MoveMouse
+			(
 				context,
 				context.m_Workspace.m_Canvas.m_ScreenOrigin +
 					ui::Vec2{ context.m_Workspace.m_Canvas.m_ScreenSize.x - 12.0f, 12.0f }
 			);
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 		}
+
 		if (caseFrame == 3)
 		{
-			SelectNodes(context, { SCENE_VALUE_NODE }); // after the click: its release still sets the selection
+			// after the click: its release still sets the selection
+			SelectNodes(context, { SCENE_VALUE_NODE });
 		}
+
 		if (caseFrame == 4)
 		{
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 			context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
 		}
+
 		if (caseFrame == 5)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Z, false);
@@ -2075,6 +2488,7 @@ namespace
 			context.m_Io.WantTextInput ? 1 : 0,
 			context.m_Workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed ? 1 : 0
 		);
+
 		for (u32 node = 0; node < canvas.m_IsNodeSelected.size(); ++node)
 		{
 			if (canvas.m_IsNodeSelected[node] != 0)
@@ -2088,31 +2502,39 @@ namespace
 	{
 		if (caseFrame == 0)
 		{
-			MoveMouse(
+			MoveMouse
+			(
 				context,
 				context.m_Workspace.m_Canvas.m_ScreenOrigin +
 					ui::Vec2{ context.m_Workspace.m_Canvas.m_ScreenSize.x - 12.0f, 12.0f }
 			);
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 		}
+
 		if (caseFrame == 3)
 		{
-			SelectNodes(context, { SCENE_MIX_NODE }); // after the click: its release still sets the selection
+			// after the click: its release still sets the selection
+			SelectNodes(context, { SCENE_MIX_NODE });
+
 			context.m_Case.m_NodeCount = NodeCount(context);
 			context.m_Workspace.m_Document->AddNode(0, { 800.0f, 800.0f });
 		}
+
 		if (caseFrame == 4)
 		{
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 			context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
 		}
+
 		if (caseFrame == 5)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Z, false);
@@ -2122,12 +2544,14 @@ namespace
 
 	bool PostUndoAddedNodeSelection(TestContext& context)
 	{
-		const bool isPassed =
-			NodeCount(context) == context.m_Case.m_NodeCount && IsSelectionExactly(context, { SCENE_MIX_NODE });
+		const bool isPassed = NodeCount(context) == context.m_Case.m_NodeCount &&
+			IsSelectionExactly(context, { SCENE_MIX_NODE });
+
 		if (!isPassed)
 		{
 			ReportHistoryState(context);
 		}
+
 		return isPassed;
 	}
 
@@ -2141,6 +2565,7 @@ namespace
 				return &rect;
 			}
 		}
+
 		return nullptr;
 	}
 
@@ -2152,14 +2577,18 @@ namespace
 		{
 			return false;
 		}
+
 		point = { rect->m_MinX + 60.0f, (rect->m_MinY + rect->m_MaxY) * 0.5f };
+
 		return true;
 	}
 
 	std::string OutlinerNameOf(OutlinerPanel& panel, scene::NodeHandle node)
 	{
 		scene::NodeRecord record;
-		return scene::GetNodeRecord(panel.m_Scene, node, record) ? record.m_Name : std::string("<dead>");
+
+		return scene::GetNodeRecord(panel.m_Scene, node, record) ? record.m_Name
+																 : std::string("<dead>");
 	}
 
 	void PreOutlinerSetup(TestContext& context, i32 caseFrame)
@@ -2168,6 +2597,7 @@ namespace
 		{
 			return;
 		}
+
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
 		scene::ClearScene(panel.m_Scene);
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
@@ -2176,9 +2606,15 @@ namespace
 		panel.m_Active = {};
 		SelfTestOutlinerNodes& nodes = context.m_Outliner;
 		nodes.m_Rig = scene::CreateNode(panel.m_Scene, { .m_Name = "Rig" });
-		nodes.m_Arm = scene::CreateNode(panel.m_Scene, { .m_Parent = nodes.m_Rig, .m_Name = "Arm" });
-		nodes.m_Hand = scene::CreateNode(panel.m_Scene, { .m_Parent = nodes.m_Arm, .m_Name = "Hand" });
-		nodes.m_Leg = scene::CreateNode(panel.m_Scene, { .m_Parent = nodes.m_Rig, .m_Name = "Leg" });
+		nodes.m_Arm =
+			scene::CreateNode(panel.m_Scene, { .m_Parent = nodes.m_Rig, .m_Name = "Arm" });
+
+		nodes.m_Hand =
+			scene::CreateNode(panel.m_Scene, { .m_Parent = nodes.m_Arm, .m_Name = "Hand" });
+
+		nodes.m_Leg =
+			scene::CreateNode(panel.m_Scene, { .m_Parent = nodes.m_Rig, .m_Name = "Leg" });
+
 		nodes.m_Prop = scene::CreateNode(panel.m_Scene, { .m_Name = "Prop" });
 	}
 
@@ -2189,8 +2625,15 @@ namespace
 		{
 			return false;
 		}
+
 		const SelfTestOutlinerNodes& nodes = context.m_Outliner;
-		const scene::NodeHandle expected[] = { nodes.m_Rig, nodes.m_Arm, nodes.m_Hand, nodes.m_Leg, nodes.m_Prop };
+		const scene::NodeHandle expected[] =
+		{ nodes.m_Rig,
+											   nodes.m_Arm,
+											   nodes.m_Hand,
+											   nodes.m_Leg,
+											   nodes.m_Prop };
+
 		const u32 depths[] = { 0, 1, 2, 1, 0 };
 		for (u32 index = 0; index < 5; ++index)
 		{
@@ -2200,6 +2643,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -2221,7 +2665,14 @@ namespace
 			OutlinerSelect(panel, context.m_Outliner.m_Arm, false);
 			if constexpr (CASE == OutlinerToolbarCase::UNDO || CASE == OutlinerToolbarCase::REDO)
 			{
-				scene::EditSetVisible(panel.m_Scene, panel.m_History, context.m_Outliner.m_Arm, false);
+				scene::EditSetVisible
+				(
+					panel.m_Scene,
+					panel.m_History,
+					context.m_Outliner.m_Arm,
+					false
+				);
+
 				if constexpr (CASE == OutlinerToolbarCase::REDO)
 				{
 					OutlinerUndo(panel);
@@ -2229,11 +2680,15 @@ namespace
 			}
 			ImGui::SetWindowFocus("Outliner");
 		}
+
 		if (caseFrame == 3)
 		{
 			constexpr u32 index = static_cast<u32>(CASE);
-			context.m_Case.m_From = { panel.m_ToolbarButtonCenters[index][0], panel.m_ToolbarButtonCenters[index][1] };
+			context.m_Case.m_From =
+			{ panel.m_ToolbarButtonCenters[index][0],
+									  panel.m_ToolbarButtonCenters[index][1] };
 		}
+
 		if (caseFrame >= 3 && caseFrame < 6)
 		{
 			Click(context, caseFrame - 3, ImGuiMouseButton_Left, context.m_Case.m_From);
@@ -2247,18 +2702,22 @@ namespace
 		if constexpr (CASE == OutlinerToolbarCase::UNDO || CASE == OutlinerToolbarCase::REDO)
 		{
 			scene::NodeRecord record;
+
 			return scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
 				record.m_IsVisible == (CASE == OutlinerToolbarCase::UNDO) &&
-				(CASE == OutlinerToolbarCase::UNDO ? scene::CanRedo(panel.m_History) : scene::CanUndo(panel.m_History));
+				(CASE == OutlinerToolbarCase::UNDO ? scene::CanRedo(panel.m_History)
+												   : scene::CanUndo(panel.m_History));
 		}
 		else if constexpr (CASE == OutlinerToolbarCase::ADD)
 		{
-			return scene::NodeCount(panel.m_Scene) == 6 && OutlinerNameOf(panel, panel.m_Active) == "New node" &&
+			return scene::NodeCount(panel.m_Scene) == 6 &&
+				OutlinerNameOf(panel, panel.m_Active) == "New node" &&
 				scene::ParentOf(panel.m_Scene, panel.m_Active) == context.m_Outliner.m_Arm;
 		}
 		else
 		{
-			return scene::NodeCount(panel.m_Scene) == 3 && !scene::IsAlive(panel.m_Scene, context.m_Outliner.m_Arm) &&
+			return scene::NodeCount(panel.m_Scene) == 3 &&
+				!scene::IsAlive(panel.m_Scene, context.m_Outliner.m_Arm) &&
 				!scene::IsAlive(panel.m_Scene, context.m_Outliner.m_Hand);
 		}
 	}
@@ -2269,6 +2728,7 @@ namespace
 		{
 			PreOutlinerSetup(context, caseFrame);
 		}
+
 		if (caseFrame == 3)
 		{
 			for (const OutlinerRowRect& row : context.m_Workspace.m_OutlinerPanel.m_RowRects)
@@ -2280,6 +2740,7 @@ namespace
 				}
 			}
 		}
+
 		if (caseFrame >= 3)
 		{
 			Click(context, caseFrame - 3, ImGuiMouseButton_Left, context.m_Case.m_From);
@@ -2290,13 +2751,16 @@ namespace
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
 		scene::NodeRecord record;
-		const bool isHidden = scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
+		const bool isHidden =
+			scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
 			!record.m_IsVisible && scene::CanUndo(panel.m_History);
+
 		const bool isUndone = OutlinerUndo(panel);
 		const bool isRestored =
 			scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
 			record.m_IsVisible;
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
+
 		return isHidden && isUndone && isRestored;
 	}
 
@@ -2307,10 +2771,12 @@ namespace
 		{
 			MoveMouse(context, point);
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Io.AddMouseButtonEvent(0, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddMouseButtonEvent(0, false);
@@ -2321,6 +2787,7 @@ namespace
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
 		const scene::NodeHandle arm = context.m_Outliner.m_Arm;
+
 		return scene::SelectionCount(panel.m_Scene) == 1 && scene::IsSelected(panel.m_Scene, arm) &&
 			panel.m_Active == arm;
 	}
@@ -2332,11 +2799,13 @@ namespace
 		{
 			MoveMouse(context, point);
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 			context.m_Io.AddMouseButtonEvent(0, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddMouseButtonEvent(0, false);
@@ -2348,7 +2817,9 @@ namespace
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
 		const SelfTestOutlinerNodes& nodes = context.m_Outliner;
-		return scene::SelectionCount(panel.m_Scene) == 2 && scene::IsSelected(panel.m_Scene, nodes.m_Arm) &&
+
+		return scene::SelectionCount(panel.m_Scene) == 2 &&
+			scene::IsSelected(panel.m_Scene, nodes.m_Arm) &&
 			scene::IsSelected(panel.m_Scene, nodes.m_Leg);
 	}
 
@@ -2359,18 +2830,22 @@ namespace
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_F2, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_F2, false);
 		}
+
 		if (caseFrame == 4)
 		{
 			context.m_Io.AddInputCharactersUTF8("Foot");
 		}
+
 		if (caseFrame == 6)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Enter, true);
 		}
+
 		if (caseFrame == 7)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Enter, false);
@@ -2380,8 +2855,9 @@ namespace
 	bool PostOutlinerRename(TestContext& context)
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-		return OutlinerNameOf(panel, context.m_Outliner.m_Leg) == "Foot" && panel.m_History.m_Undo.m_Current == 1 &&
-			panel.m_Renaming.m_Generation == 0;
+
+		return OutlinerNameOf(panel, context.m_Outliner.m_Leg) == "Foot" &&
+			panel.m_History.m_Undo.m_Current == 1 && panel.m_Renaming.m_Generation == 0;
 	}
 
 	void PreOutlinerDrag(TestContext& context, i32 caseFrame)
@@ -2391,14 +2867,18 @@ namespace
 			OutlinerRowPoint(context, context.m_Outliner.m_Hand, context.m_Outliner.m_DragFrom);
 			OutlinerRowPoint(context, context.m_Outliner.m_Prop, context.m_Outliner.m_DragTo);
 		}
+
 		Drag(context, caseFrame, 0, context.m_Outliner.m_DragFrom, context.m_Outliner.m_DragTo);
 	}
 
 	bool PostOutlinerDrag(TestContext& context)
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-		return scene::ParentOf(panel.m_Scene, context.m_Outliner.m_Hand) == context.m_Outliner.m_Prop &&
-			panel.m_History.m_Undo.m_Current == 2 && scene::CheckInvariants(panel.m_Scene).m_IsValid;
+
+		return scene::ParentOf(panel.m_Scene, context.m_Outliner.m_Hand) ==
+			context.m_Outliner.m_Prop &&
+			panel.m_History.m_Undo.m_Current == 2 &&
+			scene::CheckInvariants(panel.m_Scene).m_IsValid;
 	}
 
 	void PreOutlinerUndo(TestContext& context, i32 caseFrame)
@@ -2412,8 +2892,11 @@ namespace
 	bool PostOutlinerUndo(TestContext& context)
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
-		return scene::ParentOf(panel.m_Scene, context.m_Outliner.m_Hand) == context.m_Outliner.m_Arm &&
-			scene::CanRedo(panel.m_History) && OutlinerNameOf(panel, context.m_Outliner.m_Leg) == "Foot";
+
+		return scene::ParentOf(panel.m_Scene, context.m_Outliner.m_Hand) ==
+			context.m_Outliner.m_Arm &&
+			scene::CanRedo(panel.m_History) &&
+			OutlinerNameOf(panel, context.m_Outliner.m_Leg) == "Foot";
 	}
 
 	// Ctrl+Z with the Outliner focused undoes the scene edit and nothing in the material graph (one key press, one document).
@@ -2424,24 +2907,30 @@ namespace
 		{
 			MoveMouse(context, point);
 		}
+
 		if (caseFrame == 1)
 		{
-			context.m_Io.AddMouseButtonEvent(0, true); // click a row: the Outliner window takes the focus
+			// click a row: the Outliner window takes the focus
+			context.m_Io.AddMouseButtonEvent(0, true);
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddMouseButtonEvent(0, false);
 		}
+
 		if (caseFrame == 4)
 		{
 			const IDocument& document = *context.m_Workspace.m_Document;
 			context.m_HistoryRouting.m_UndoLabel = document.UndoLabel();
 			context.m_HistoryRouting.m_CanRedo = document.CanRedo();
 			context.m_HistoryRouting.m_Revision = document.Revision();
-			context.m_HistoryRouting.m_SceneUndoCount = context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current;
+			context.m_HistoryRouting.m_SceneUndoCount =
+				context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current;
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 			context.m_Io.AddKeyEvent(ImGuiKey_Z, true);
 		}
+
 		if (caseFrame == 5)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Z, false);
@@ -2454,6 +2943,7 @@ namespace
 		const IDocument& document = *context.m_Workspace.m_Document;
 		const SelfTestHistoryRouting& before = context.m_HistoryRouting;
 		const u32 sceneUndoCount = context.m_Workspace.m_OutlinerPanel.m_History.m_Undo.m_Current;
+
 		return before.m_SceneUndoCount > 0 && sceneUndoCount == before.m_SceneUndoCount - 1 &&
 			before.m_UndoLabel == document.UndoLabel() && before.m_CanRedo == document.CanRedo() &&
 			before.m_Revision == document.Revision();
@@ -2470,8 +2960,10 @@ namespace
 			}
 			context.m_HistoryRouting.m_Revision = context.m_Workspace.m_Document->Revision();
 			context.m_Case.m_IsStartRight =
-				OutlinerNameOf(context.m_Workspace.m_OutlinerPanel, context.m_Outliner.m_Leg) == "Leg";
+				OutlinerNameOf(context.m_Workspace.m_OutlinerPanel, context.m_Outliner.m_Leg) ==
+				"Leg";
 		}
+
 		if (caseFrame == 2)
 		{
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
@@ -2485,6 +2977,7 @@ namespace
 				context.m_Io.AddKeyEvent(ImGuiKey_Y, true);
 			}
 		}
+
 		if (caseFrame == 3)
 		{
 			if constexpr (USE_SHIFT_Z)
@@ -2496,6 +2989,7 @@ namespace
 			{
 				context.m_Io.AddKeyEvent(ImGuiKey_Y, false);
 			}
+
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
 		}
 	}
@@ -2503,7 +2997,8 @@ namespace
 	bool PostOutlinerRedoKey(TestContext& context)
 	{
 		return context.m_Case.m_IsStartRight &&
-			OutlinerNameOf(context.m_Workspace.m_OutlinerPanel, context.m_Outliner.m_Leg) == "Foot" &&
+			OutlinerNameOf(context.m_Workspace.m_OutlinerPanel, context.m_Outliner.m_Leg) ==
+			"Foot" &&
 			context.m_Workspace.m_Document->Revision() == context.m_HistoryRouting.m_Revision;
 	}
 
@@ -2525,6 +3020,7 @@ namespace
 	{
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
 		const core::Affine& world = scene::WorldOf(panel.m_Scene, context.m_Outliner.m_Hand);
+
 		return IsNear(world.m_Values[3], 10.0f, 1e-4f) && IsNear(world.m_Values[7], 2.0f, 1e-4f);
 	}
 
@@ -2535,6 +3031,7 @@ namespace
 		{
 			return;
 		}
+
 		OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
 		scene::UpdateTransformsSerial(panel.m_Scene);
 		const u32 nodeCount = scene::NodeCount(panel.m_Scene);
@@ -2542,14 +3039,16 @@ namespace
 		if (panel.m_Registry == nullptr)
 		{
 			context.m_Case.m_LinkCount = 0;
+
 			return;
 		}
+
 		const std::string text = scene::SceneToJson(panel.m_Scene, *panel.m_Registry);
 		scene::SceneTables loaded;
 		const scene::SceneCheck result = scene::SceneFromJson(loaded, text, *panel.m_Registry);
 		scene::UpdateTransformsSerial(loaded);
-		context.m_Case.m_LinkCount = !text.empty() && result.m_IsValid && scene::NodeCount(loaded) == nodeCount &&
-				scene::SceneChecksum(loaded) == checksum
+		context.m_Case.m_LinkCount = !text.empty() && result.m_IsValid &&
+				scene::NodeCount(loaded) == nodeCount && scene::SceneChecksum(loaded) == checksum
 			? 1
 			: 0;
 	}
@@ -2567,16 +3066,19 @@ namespace
 		{
 			context.m_Case.m_NodeCount = NodeCount(context);
 		}
+
 		if (caseFrame == 5)
 		{
 			context.m_Io.AddInputCharactersUTF8("A constant number");
 		}
+
 		if (caseFrame == 8)
 		{
 			context.m_Case.m_IsStartRight = context.m_Workspace.m_IsSearchOpen &&
 				std::strcmp(context.m_Workspace.m_SearchQuery, "A constant number") == 0;
 			context.m_Io.AddKeyEvent(ImGuiKey_Enter, true);
 		}
+
 		if (caseFrame == 9)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Enter, false);
@@ -2596,9 +3098,11 @@ namespace
 				isValueSelected = true;
 			}
 		}
+
 		return context.m_Case.m_IsStartRight && !context.m_Workspace.m_IsSearchOpen &&
-			view.m_Nodes.size() == context.m_Case.m_NodeCount + 1 && ui::SelectedNodeCount(canvas) == 1 &&
-			isValueSelected && context.m_Workspace.m_Document->CanUndo();
+			view.m_Nodes.size() == context.m_Case.m_NodeCount + 1 &&
+			ui::SelectedNodeCount(canvas) == 1 && isValueSelected &&
+			context.m_Workspace.m_Document->CanUndo();
 	}
 
 	void PrePaletteToggleGrid(TestContext& context, i32 caseFrame)
@@ -2609,21 +3113,25 @@ namespace
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 			context.m_Io.AddKeyEvent(ImGuiKey_P, true);
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_P, false);
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
 		}
+
 		if (caseFrame == 4)
 		{
 			context.m_Io.AddInputCharactersUTF8("View: Toggle grid");
 		}
+
 		if (caseFrame == 7)
 		{
 			context.m_Case.m_HasSeenPopup = context.m_Workspace.m_IsPaletteOpen &&
 				std::strcmp(context.m_Workspace.m_PaletteQuery, "View: Toggle grid") == 0;
 			context.m_Io.AddKeyEvent(ImGuiKey_Enter, true);
 		}
+
 		if (caseFrame == 8)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Enter, false);
@@ -2632,8 +3140,10 @@ namespace
 
 	bool PostPaletteToggleGrid(TestContext& context)
 	{
-		const bool isChanged = context.m_Workspace.m_CanvasOptions.m_ShowGrid != context.m_Case.m_IsStartRight;
+		const bool isChanged =
+			context.m_Workspace.m_CanvasOptions.m_ShowGrid != context.m_Case.m_IsStartRight;
 		context.m_Workspace.m_CanvasOptions.m_ShowGrid = context.m_Case.m_IsStartRight;
+
 		return context.m_Case.m_HasSeenPopup && !context.m_Workspace.m_IsPaletteOpen && isChanged;
 	}
 
@@ -2761,7 +3271,8 @@ namespace
 				}
 				context.m_Case.m_Socket = document.History()->m_Current;
 			}
-			if constexpr (CASE == PaletteCase::COPY || CASE == PaletteCase::CUT || CASE == PaletteCase::PASTE)
+			if constexpr (CASE == PaletteCase::COPY || CASE == PaletteCase::CUT ||
+						  CASE == PaletteCase::PASTE)
 			{
 				const char* clipboard = ImGui::GetClipboardText();
 				g_SavedClipboard = clipboard != nullptr ? clipboard : "";
@@ -2773,10 +3284,12 @@ namespace
 			if constexpr (CASE == PaletteCase::DELETE_RECONNECT)
 			{
 				const ui::GraphView view = document.View();
-				context.m_Case.m_IsStartRight = document.Connect(
+				context.m_Case.m_IsStartRight = document.Connect
+				(
 					view.m_Nodes[SCENE_MIX_NODE].m_FirstSocket,
 					InputSocket(context, SCENE_PRINCIPLED_NODE, 0)
 				);
+
 				context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
 			}
 			if constexpr (CASE == PaletteCase::PASTE)
@@ -2790,21 +3303,25 @@ namespace
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
 			context.m_Io.AddKeyEvent(ImGuiKey_P, true);
 		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_P, false);
 			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
 		}
+
 		if (caseFrame == 4)
 		{
 			context.m_Io.AddInputCharactersUTF8(PaletteQuery<CASE>());
 		}
+
 		if (caseFrame == 7)
 		{
-			context.m_Case.m_HasSeenPopup =
-				workspace.m_IsPaletteOpen && std::strcmp(workspace.m_PaletteQuery, PaletteQuery<CASE>()) == 0;
+			context.m_Case.m_HasSeenPopup = workspace.m_IsPaletteOpen &&
+				std::strcmp(workspace.m_PaletteQuery, PaletteQuery<CASE>()) == 0;
 			context.m_Io.AddKeyEvent(ImGuiKey_Enter, true);
 		}
+
 		if (caseFrame == 8)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_Enter, false);
@@ -2851,8 +3368,8 @@ namespace
 		}
 		if constexpr (CASE == PaletteCase::BYPASS)
 		{
-			hasEffect = ((document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0) !=
-				context.m_Case.m_IsStartRight;
+			hasEffect = ((document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0
+						) != context.m_Case.m_IsStartRight;
 			if (hasEffect)
 			{
 				document.Undo();
@@ -2860,7 +3377,9 @@ namespace
 		}
 		if constexpr (CASE == PaletteCase::FRAME)
 		{
-			hasEffect = document.View().m_Frames.size() == context.m_Case.m_LinkCount + 1 && document.CanUndo();
+			hasEffect = document.View().m_Frames.size() == context.m_Case.m_LinkCount + 1 &&
+				document.CanUndo();
+
 			if (hasEffect)
 			{
 				document.Undo();
@@ -2878,8 +3397,8 @@ namespace
 		}
 		if constexpr (CASE == PaletteCase::EARLIER || CASE == PaletteCase::LATER)
 		{
-			const u32 expectedStep =
-				CASE == PaletteCase::EARLIER ? context.m_Case.m_Socket - 1 :
+			const u32 expectedStep = CASE == PaletteCase::EARLIER ? context.m_Case.m_Socket - 1
+																  :
 				context.m_Case.m_Socket + 1;
 			hasEffect = document.History()->m_Current == expectedStep;
 			MARK_UNUSED(document.JumpToStep(context.m_Case.m_Node));
@@ -2892,7 +3411,8 @@ namespace
 				const char* clipboard = ImGui::GetClipboardText();
 				DocumentFile copied;
 				std::string error;
-				hasEffect = hasEffect && clipboard != nullptr && workspace.m_Engine.m_Registry != nullptr &&
+				hasEffect = hasEffect && clipboard != nullptr &&
+					workspace.m_Engine.m_Registry != nullptr &&
 					ReadClipboardText
 					(
 								*workspace.m_Engine.m_Registry,
@@ -2912,7 +3432,8 @@ namespace
 					const ui::GraphView view = document.View();
 					const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE - 1, 0);
 					const u32 source = view.m_Nodes[4].m_FirstSocket;
-					hasEffect = std::any_of(
+					hasEffect = std::any_of
+					(
 						view.m_Links.begin(),
 						view.m_Links.end(),
 						[source, destination](const ui::LinkRow& link)
@@ -2926,12 +3447,14 @@ namespace
 			{
 				document.Undo();
 			}
+
 			if constexpr (CASE == PaletteCase::DELETE_RECONNECT)
 			{
 				if (context.m_Case.m_IsStartRight)
 				{
 					document.Undo();
 				}
+
 				hasEffect = hasEffect && context.m_Case.m_IsStartRight;
 			}
 		}
@@ -2942,13 +3465,21 @@ namespace
 			std::string error;
 			hasEffect = NodeCount(context) == context.m_Case.m_NodeCount && clipboard != nullptr &&
 				workspace.m_Engine.m_Registry != nullptr &&
-				ReadClipboardText(*workspace.m_Engine.m_Registry, clipboard, ClipboardType(document), copied, &error) &&
+				ReadClipboardText
+				(
+							*workspace.m_Engine.m_Registry,
+							clipboard,
+							ClipboardType(document),
+							copied,
+							&error
+				) &&
 				copied.m_Nodes.size() == 1;
 		}
 		if constexpr (CASE == PaletteCase::PASTE)
 		{
-			hasEffect = context.m_Case.m_IsStartRight && NodeCount(context) == context.m_Case.m_NodeCount + 1 &&
-				document.CanUndo();
+			hasEffect = context.m_Case.m_IsStartRight &&
+				NodeCount(context) == context.m_Case.m_NodeCount + 1 && document.CanUndo();
+
 			if (hasEffect)
 			{
 				document.Undo();
@@ -2959,10 +3490,12 @@ namespace
 			hasEffect = workspace.m_IsShortcutsWindowOpen;
 			workspace.m_IsShortcutsWindowOpen = false;
 		}
-		if constexpr (CASE == PaletteCase::COPY || CASE == PaletteCase::CUT || CASE == PaletteCase::PASTE)
+		if constexpr (CASE == PaletteCase::COPY || CASE == PaletteCase::CUT ||
+					  CASE == PaletteCase::PASTE)
 		{
 			ImGui::SetClipboardText(g_SavedClipboard.c_str());
 		}
+
 		return context.m_Case.m_HasSeenPopup && !workspace.m_IsPaletteOpen && hasEffect;
 	}
 
@@ -3028,7 +3561,8 @@ namespace
 			}
 			workspace.m_Probe->m_CommandMenuItemLabel = MainMenuItemLabel<CASE>();
 			workspace.m_Probe->m_CommandMenuItemRect = {};
-			if constexpr (CASE == PaletteCase::BYPASS || CASE == PaletteCase::FRAME || CASE == PaletteCase::ADD_NODE)
+			if constexpr (CASE == PaletteCase::BYPASS || CASE == PaletteCase::FRAME ||
+						  CASE == PaletteCase::ADD_NODE)
 			{
 				context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_NodeMenuRect);
 			}
@@ -3037,15 +3571,18 @@ namespace
 				context.m_Case.m_From = ui::RectCenter(context.m_Probe.m_EditMenuRect);
 			}
 		}
+
 		if (caseFrame < 3)
 		{
 			Click(context, caseFrame, ImGuiMouseButton_Left, context.m_Case.m_From);
 		}
+
 		if (caseFrame == 5)
 		{
 			context.m_Case.m_To = ui::RectCenter(context.m_Probe.m_CommandMenuItemRect);
 			context.m_Case.m_HasSeenPopup = IsAnyPopupOpen();
 		}
+
 		if (caseFrame >= 5 && caseFrame < 8)
 		{
 			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_To);
@@ -3056,6 +3593,7 @@ namespace
 	bool PostMainMenuCommand(TestContext& context)
 	{
 		context.m_Workspace.m_Probe->m_CommandMenuItemLabel = nullptr;
+
 		return PostPaletteCommand<CASE>(context);
 	}
 
@@ -3076,6 +3614,7 @@ namespace
 			context.m_Case.m_NodeCount = NodeCount(context);
 			MoveMouse(context, FindEmptyPoint(context));
 		}
+
 		if (caseFrame == 2)
 		{
 			if constexpr (CASE == GraphKeyCase::CLEAR_SELECTION)
@@ -3093,6 +3632,7 @@ namespace
 				context.m_Io.AddKeyEvent(ImGuiKey_D, true);
 			}
 		}
+
 		if (caseFrame == 3)
 		{
 			if constexpr (CASE == GraphKeyCase::CLEAR_SELECTION)
@@ -3121,21 +3661,31 @@ namespace
 		}
 		else
 		{
-			const size_t expected =
-				CASE == GraphKeyCase::DELETE_NODE ? context.m_Case.m_NodeCount - 1 : context.m_Case.m_NodeCount + 1;
-			const bool hasEffect = NodeCount(context) == expected && context.m_Workspace.m_Document->CanUndo();
+			const size_t expected = CASE == GraphKeyCase::DELETE_NODE
+				? context.m_Case.m_NodeCount - 1
+				: context.m_Case.m_NodeCount + 1;
+			const bool hasEffect =
+				NodeCount(context) == expected && context.m_Workspace.m_Document->CanUndo();
+
 			if (hasEffect)
 			{
 				context.m_Workspace.m_Document->Undo();
 			}
+
 			return hasEffect;
 		}
 	}
 
 	const SelfTestCase CASES[] =
 	{
-		{ "model viewer: editing the model folder rescans the choices", 12, PreModelFolder, PostModelFolder },
-		{ "outliner: visibility toggles and undo restores it", 9, PreOutlinerVisibility, PostOutlinerVisibility },
+		{ "model viewer: editing the model folder rescans the choices",
+		  12,
+		  PreModelFolder,
+		  PostModelFolder },
+		{ "outliner: visibility toggles and undo restores it",
+		  9,
+		  PreOutlinerVisibility,
+		  PostOutlinerVisibility },
 		{ "outliner toolbar: undo restores visibility",
 		  9,
 		  PreOutlinerToolbar<OutlinerToolbarCase::UNDO>,
@@ -3153,10 +3703,14 @@ namespace
 		  PreOutlinerToolbar<OutlinerToolbarCase::DELETE_NODE>,
 		  PostOutlinerToolbar<OutlinerToolbarCase::DELETE_NODE> },
 		{ "view menu: grid changes the canvas option", 11, PreViewGridMenu, PostViewGridMenu },
-		{ "main menu: undo", 11, PreMainMenuCommand<PaletteCase::UNDO>,
-			PostMainMenuCommand<PaletteCase::UNDO> },
-		{ "main menu: redo", 11, PreMainMenuCommand<PaletteCase::REDO>,
-			PostMainMenuCommand<PaletteCase::REDO> },
+		{ "main menu: undo",
+		  11,
+		  PreMainMenuCommand<PaletteCase::UNDO>,
+		  PostMainMenuCommand<PaletteCase::UNDO> },
+		{ "main menu: redo",
+		  11,
+		  PreMainMenuCommand<PaletteCase::REDO>,
+		  PostMainMenuCommand<PaletteCase::REDO> },
 		{ "main menu: select all",
 		  11,
 		  PreMainMenuCommand<PaletteCase::SELECT_ALL>,
@@ -3169,8 +3723,10 @@ namespace
 		  11,
 		  PreMainMenuCommand<PaletteCase::DUPLICATE>,
 		  PostMainMenuCommand<PaletteCase::DUPLICATE> },
-		{ "main menu: bypass", 11, PreMainMenuCommand<PaletteCase::BYPASS>,
-		  	PostMainMenuCommand<PaletteCase::BYPASS> },
+		{ "main menu: bypass",
+		  11,
+		  PreMainMenuCommand<PaletteCase::BYPASS>,
+		  PostMainMenuCommand<PaletteCase::BYPASS> },
 		{ "main menu: frame selection",
 		  11,
 		  PreMainMenuCommand<PaletteCase::FRAME>,
@@ -3191,13 +3747,19 @@ namespace
 		  11,
 		  PreViewToggle<ViewToggle::TOOLTIPS>,
 		  PostViewToggle<ViewToggle::TOOLTIPS> },
-		{ "wheel zooms at the cursor (the world point under it stays put)", 6, PreWheel, PostWheel },
+		{ "wheel zooms at the cursor (the world point under it stays put)",
+		  6,
+		  PreWheel,
+		  PostWheel },
 		{ "middle-drag pans by the mouse delta", 4 + DRAG_FRAMES, PrePan, PostPan },
 		{ "dragging a node moves it by the mouse delta, one undo step, undo restores",
 		  4 + DRAG_FRAMES,
 		  PreMoveNode,
 		  PostMoveNode },
-		{ "dragging output to input connects compatible sockets", 4 + DRAG_FRAMES, PreConnect, PostConnect },
+		{ "dragging output to input connects compatible sockets",
+		  4 + DRAG_FRAMES,
+		  PreConnect,
+		  PostConnect },
 		{ "dragging to an incompatible socket makes no link",
 		  4 + DRAG_FRAMES,
 		  PreRejectIncompatible,
@@ -3220,7 +3782,10 @@ namespace
 		  4 + DRAG_FRAMES,
 		  PreRightPan,
 		  PostRightPan },
-		{ "right click without movement opens the context menu on the node", 8, PreRightClick, PostRightClick },
+		{ "right click without movement opens the context menu on the node",
+		  8,
+		  PreRightClick,
+		  PostRightClick },
 		{ "escape closes the context menu", 6, PreEscape, PostNoPopup },
 		{ "graph context menu: add node opens search", 14, PreContextAdd, PostContextAdd },
 		{ "escape closes the context search", 6, PreEscape, PostEscape },
@@ -3274,7 +3839,10 @@ namespace
 		  PostTypedValue },
 		{ "clicking a bool field toggles it, undo restores", 10, PreBoolClick, PostBoolClick },
 		{ "Escape drops a typed value", TYPED_CASE_FRAMES, PreTypedEscape, PostTypedEscape },
-		{ "clicking a colour field opens the picker that changes the colour", 18, PreColorPick, PostColorPick },
+		{ "clicking a colour field opens the picker that changes the colour",
+		  18,
+		  PreColorPick,
+		  PostColorPick },
 		{ "Inspector: edit float input",
 		  20,
 		  PreInspectorInput<InspectorInputCase::FLOAT>,
@@ -3303,19 +3871,28 @@ namespace
 		  12,
 		  PreInspectorReset,
 		  PostInspectorReset },
-		{ "Reset all inputs restores every changed input as one undo step", 12, PreResetAll, PostResetAll },
+		{ "Reset all inputs restores every changed input as one undo step",
+		  12,
+		  PreResetAll,
+		  PostResetAll },
 		{ "right-click on a field resets it from the menu", 17, PreMenuReset, PostMenuReset },
 		{ "graph context menu: reset all inputs", 17, PreMenuResetAll, PostMenuResetAll },
 		{ "a left drag on empty canvas box-selects the nodes it covers, replacing the selection",
 		  14,
 		  PreBoxReplace,
 		  PostBoxReplace },
-		{ "a left drag from inside a frame body box-selects the nodes", 14, PreBoxInFrame, PostBoxInFrame },
+		{ "a left drag from inside a frame body box-selects the nodes",
+		  14,
+		  PreBoxInFrame,
+		  PostBoxInFrame },
 		{ "Shift+drag adds the box to the selection", 14, PreShiftBox, PostShiftBox },
 		{ "Ctrl+drag inverts the selection of what the box covers", 14, PreCtrlBox, PostCtrlBox },
 		{ "Alt+drag removes the box from the selection", 14, PreAltBox, PostAltBox },
 		{ "a click on empty canvas clears the selection", 9, PreEmptyClick, PostEmptyClick },
-		{ "Shift+click adds a node to the selection and never removes it", 37, PreShiftClick, PostShiftClick },
+		{ "Shift+click adds a node to the selection and never removes it",
+		  37,
+		  PreShiftClick,
+		  PostShiftClick },
 		{ "Ctrl+click adds a node and takes a selected one out", 37, PreCtrlClick, PostCtrlClick },
 		{ "dragging one of the selected nodes moves them all as one undo step",
 		  14,
@@ -3346,7 +3923,10 @@ namespace
 		  PreMakeActive,
 		  PostMakeActive },
 		{ "A and Ctrl+A select every node", 16, PreSelectAllKeys, PostSelectAllKeys },
-		{ "a left drag that starts with the context menu open box-selects", 24, PreBoxUnderMenu, PostBoxUnderMenu },
+		{ "a left drag that starts with the context menu open box-selects",
+		  24,
+		  PreBoxUnderMenu,
+		  PostBoxUnderMenu },
 		{ "a left drag that starts while an Inspector number is typed into box-selects",
 		  26,
 		  PreBoxWhileTyping,
@@ -3355,15 +3935,30 @@ namespace
 		  6,
 		  PreViewportHover,
 		  PostViewportHover },
-		{ "Ctrl+Z of a value edit selects the node that changed", 6, PreUndoValueSelection, PostUndoValueSelection },
-		{ "Ctrl+Z of an added node keeps the selection", 6, PreUndoAddedNodeSelection, PostUndoAddedNodeSelection },
-		{ "search: type a query and press Enter to add a node", 12, PreSearchAddNode, PostSearchAddNode },
+		{ "Ctrl+Z of a value edit selects the node that changed",
+		  6,
+		  PreUndoValueSelection,
+		  PostUndoValueSelection },
+		{ "Ctrl+Z of an added node keeps the selection",
+		  6,
+		  PreUndoAddedNodeSelection,
+		  PostUndoAddedNodeSelection },
+		{ "search: type a query and press Enter to add a node",
+		  12,
+		  PreSearchAddNode,
+		  PostSearchAddNode },
 		{ "palette: type Toggle grid and press Enter to change the grid",
 		  12,
 		  PrePaletteToggleGrid,
 		  PostPaletteToggleGrid },
-		{ "palette: Edit: Undo", 12, PrePaletteCommand<PaletteCase::UNDO>, PostPaletteCommand<PaletteCase::UNDO> },
-		{ "palette: Edit: Redo", 12, PrePaletteCommand<PaletteCase::REDO>, PostPaletteCommand<PaletteCase::REDO> },
+		{ "palette: Edit: Undo",
+		  12,
+		  PrePaletteCommand<PaletteCase::UNDO>,
+		  PostPaletteCommand<PaletteCase::UNDO> },
+		{ "palette: Edit: Redo",
+		  12,
+		  PrePaletteCommand<PaletteCase::REDO>,
+		  PostPaletteCommand<PaletteCase::REDO> },
 		{ "palette: Select: All",
 		  12,
 		  PrePaletteCommand<PaletteCase::SELECT_ALL>,
@@ -3409,7 +4004,10 @@ namespace
 		  12,
 		  PrePaletteCommand<PaletteCase::DELETE_RECONNECT>,
 		  PostPaletteCommand<PaletteCase::DELETE_RECONNECT> },
-		{ "palette: Edit: Cut nodes", 12, PrePaletteCommand<PaletteCase::CUT>, PostPaletteCommand<PaletteCase::CUT> },
+		{ "palette: Edit: Cut nodes",
+		  12,
+		  PrePaletteCommand<PaletteCase::CUT>,
+		  PostPaletteCommand<PaletteCase::CUT> },
 		{ "palette: Edit: Copy nodes",
 		  12,
 		  PrePaletteCommand<PaletteCase::COPY>,
@@ -3432,7 +4030,10 @@ namespace
 		  PostGraphKey<GraphKeyCase::DUPLICATE> },
 		{ "outliner: the scene is drawn as a tree", 4, PreOutlinerSetup, PostOutlinerSetup },
 		{ "outliner: clicking a row selects it", 6, PreOutlinerClick, PostOutlinerClick },
-		{ "outliner: ctrl-click adds a row to the selection", 6, PreOutlinerCtrlClick, PostOutlinerCtrlClick },
+		{ "outliner: ctrl-click adds a row to the selection",
+		  6,
+		  PreOutlinerCtrlClick,
+		  PostOutlinerCtrlClick },
 		{ "outliner: F2, typing and Enter rename the active node (one undo step)",
 		  12,
 		  PreOutlinerRename,
@@ -3441,18 +4042,30 @@ namespace
 		  4 + DRAG_FRAMES,
 		  PreOutlinerDrag,
 		  PostOutlinerDrag },
-		{ "outliner: undo puts the dragged row back under its old parent", 5, PreOutlinerUndo, PostOutlinerUndo },
+		{ "outliner: undo puts the dragged row back under its old parent",
+		  5,
+		  PreOutlinerUndo,
+		  PostOutlinerUndo },
 		{ "outliner: Ctrl+Z with the outliner focused undoes the scene only, not the material graph",
 		  8,
 		  PreOutlinerUndoKey,
 		  PostOutlinerUndoKey },
-		{ "outliner: Ctrl+Y redoes the scene rename", 7, PreOutlinerRedoKey<false>, PostOutlinerRedoKey },
-		{ "outliner: Ctrl+Shift+Z redoes the scene rename", 7, PreOutlinerRedoKey<true>, PostOutlinerRedoKey },
+		{ "outliner: Ctrl+Y redoes the scene rename",
+		  7,
+		  PreOutlinerRedoKey<false>,
+		  PostOutlinerRedoKey },
+		{ "outliner: Ctrl+Shift+Z redoes the scene rename",
+		  7,
+		  PreOutlinerRedoKey<true>,
+		  PostOutlinerRedoKey },
 		{ "outliner: moving a node moves its children's world matrices",
 		  5,
 		  PreOutlinerPropagate,
 		  PostOutlinerPropagate },
-		{ "outliner: the scene round-trips through reflected JSON", 4, PreOutlinerJson, PostOutlinerJson },
+		{ "outliner: the scene round-trips through reflected JSON",
+		  4,
+		  PreOutlinerJson,
+		  PostOutlinerJson },
 	};
 	constexpr u32 CASE_COUNT = static_cast<u32>(sizeof(CASES) / sizeof(CASES[0]));
 } // namespace
@@ -3469,6 +4082,7 @@ namespace editor
 				return true;
 			}
 		}
+
 		return false;
 	}
 
@@ -3483,32 +4097,47 @@ namespace editor
 		{
 			return;
 		}
+
 		const i32 caseFrame = frame - DEMO_START_FRAME;
 		if (caseFrame == 0)
 		{
 			ZoomViewOnFirstFrame(context, 0);
 		}
+
 		const ui::GraphView view = workspace.m_Document->View();
 		if (view.m_Nodes.size() <= SCENE_PRINCIPLED_NODE)
 		{
-			return; // another document was opened during a demo in a window: the node numbers mean nothing there
+			// another document was opened during a demo in a window: the node numbers mean nothing there
+			return;
 		}
-		if (std::string(demo) == "link") // drag a float link from Value toward Metallic, stopped half way
+
+		if (std::string(demo) ==
+			"link") // drag a float link from Value toward Metallic, stopped half way
 		{
 			const ui::NodeRow& p = view.m_Nodes[SCENE_PRINCIPLED_NODE];
-			const ui::Vec2 from = SocketPoint(context, view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket);
-			const ui::Vec2 to = SocketPoint(context, p.m_FirstSocket + p.m_OutputCount + 2) + ui::Vec2{ -40.0f, 14.0f };
+			const ui::Vec2 from =
+				SocketPoint(context, view.m_Nodes[SCENE_VALUE_NODE].m_FirstSocket);
+
+			const ui::Vec2 to = SocketPoint(context, p.m_FirstSocket + p.m_OutputCount + 2) +
+				ui::Vec2{ -40.0f, 14.0f };
+
 			if (caseFrame == 1)
 			{
 				MoveMouse(context, from);
 			}
+
 			if (caseFrame == 2)
 			{
 				context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
 			}
+
 			if (caseFrame >= 3)
 			{
-				MoveMouse(context, from + (to - from) * std::min(static_cast<f32>(caseFrame - 2) / 4.0f, 1.0f));
+				MoveMouse
+				(
+					context,
+					from + (to - from) * std::min(static_cast<f32>(caseFrame - 2) / 4.0f, 1.0f)
+				);
 			}
 		}
 		else if (std::string(demo) == "box") // box select held over the middle nodes
@@ -3519,16 +4148,23 @@ namespace editor
 			{
 				MoveMouse(context, from);
 			}
+
 			if (caseFrame == 2)
 			{
 				context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
 			}
+
 			if (caseFrame >= 3)
 			{
-				MoveMouse(context, from + (to - from) * std::min(static_cast<f32>(caseFrame - 2) / 4.0f, 1.0f));
+				MoveMouse
+				(
+					context,
+					from + (to - from) * std::min(static_cast<f32>(caseFrame - 2) / 4.0f, 1.0f)
+				);
 			}
 		}
-		else if (std::string(demo) == "hover") // the cursor rests on a socket: tooltip and enlarged socket
+		else if (std::string(demo) ==
+				 "hover") // the cursor rests on a socket: tooltip and enlarged socket
 		{
 			const ui::NodeRow& p = view.m_Nodes[SCENE_PRINCIPLED_NODE];
 			MoveMouse(context, SocketPoint(context, p.m_FirstSocket + p.m_OutputCount + 4));
@@ -3539,10 +4175,12 @@ namespace editor
 			{
 				MoveMouse(context, NodeHeaderPoint(context, SCENE_MIX_NODE));
 			}
+
 			if (caseFrame == 2)
 			{
 				context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
 			}
+
 			if (caseFrame == 3)
 			{
 				context.m_Io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
@@ -3556,23 +4194,30 @@ namespace editor
 		{
 			return {};
 		}
-		return { CASES[test.m_CaseIndex].m_Name, test.m_FrameInTest, CASES[test.m_CaseIndex].m_FrameCount };
+
+		return
+		{ CASES[test.m_CaseIndex].m_Name,
+				 test.m_FrameInTest,
+				 CASES[test.m_CaseIndex].m_FrameCount };
 	}
 
 	void SelfTestBeforeFrame(SelfTest& test, Workspace& workspace)
 	{
 		ImGuiIO& io = ImGui::GetIO();
-		io.ConfigInputTrickleEventQueue = false; // apply a frame's events together, not one per frame
+		// apply a frame's events together, not one per frame
+		io.ConfigInputTrickleEventQueue = false;
 		if (test.m_IsDone)
 		{
 			return;
 		}
+
 		workspace.m_Probe = &test.m_Probe;
 
 		if (test.m_WarmupFrames < WARMUP_FRAMES)
 		{
 			return;
 		}
+
 		if (test.m_FrameInTest == 0)
 		{
 			// Cases run back to back: without this, a click where the previous case last clicked counts as a double click
@@ -3582,6 +4227,7 @@ namespace editor
 				clickedTime = -DBL_MAX;
 			}
 		}
+
 		TestContext context = MakeTestContext(test, workspace, io);
 		CASES[test.m_CaseIndex].m_Pre(context, test.m_FrameInTest);
 	}
@@ -3592,17 +4238,21 @@ namespace editor
 		{
 			return;
 		}
+
 		if (test.m_WarmupFrames < WARMUP_FRAMES)
 		{
 			++test.m_WarmupFrames;
+
 			return;
 		}
+
 		++test.m_FrameInTest;
 		const SelfTestCase& current = CASES[test.m_CaseIndex];
 		if (test.m_FrameInTest < current.m_FrameCount)
 		{
 			return;
 		}
+
 		TestContext context = MakeTestContext(test, workspace, ImGui::GetIO());
 		const bool isPassed = current.m_Post(context);
 		std::printf("  [%s] %s\n", isPassed ? "PASS" : "FAIL", current.m_Name);

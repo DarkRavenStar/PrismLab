@@ -36,6 +36,7 @@
 //   undo::UndoHistory loaded;
 //   if (undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK) { document.m_History = std::move(loaded); }
 // Who calls it: Editor/DocumentFile (the .undo file beside a document), the tests.
+
 #pragma once
 
 #include <span>
@@ -54,7 +55,8 @@ namespace undo
 	constexpr u32 UNDO_FILE_MAGIC = 0x4F445550;
 	constexpr u32 UNDO_FILE_VERSION = 2;
 	constexpr u32 UNDO_FILE_CHECKSUM_BYTES = sizeof(u64); // the checksum at the end of a file
-	constexpr u32 UNDO_FILE_NAME_LIMIT = 256; // longest domain name a file may hold (a larger length is a damaged file)
+	// longest domain name a file may hold (a larger length is a damaged file)
+	constexpr u32 UNDO_FILE_NAME_LIMIT = 256;
 
 	enum class UndoFileStatus : u8
 	{
@@ -79,21 +81,27 @@ namespace undo
 
 	struct UndoFileContext
 	{
-		std::span<const ChangeDomain* const> m_Domains; // every domain this build can load, looked up by m_Name
-		const reflect::Registry* m_Registry = nullptr; // finalized; needed only when a change has a value type or field
-		u64 m_DocumentHash = 0; // hash of the saved document state; the reader refuses a file with another one
+		std::span<const ChangeDomain* const>
+			m_Domains; // every domain this build can load, looked up by m_Name
+		// finalized; needed only when a change has a value type or field
+		const reflect::Registry* m_Registry = nullptr;
+		// hash of the saved document state; the reader refuses a file with another one
+		u64 m_DocumentHash = 0;
 	};
 
 	// Appends nothing on failure: `bytes` is replaced by the file only when OK is returned.
-	[[nodiscard]] UndoFileStatus WriteHistory(
+	[[nodiscard]] UndoFileStatus WriteHistory
+	(
 		const UndoHistory& history,
 		const UndoFileContext& context,
 		std::vector<u8>& bytes
 	);
+
 	// `history` is replaced only when OK is returned. The loaded history is at its saved current state and has no open step; its
 	// clock continues after the last saved step, so new edits sort after the old ones in JumpToTime. No loaded step
 	// coalesces with a later edit. The file holds no byte limit: `history` keeps the one it had.
-	[[nodiscard]] UndoFileStatus ReadHistory(
+	[[nodiscard]] UndoFileStatus ReadHistory
+	(
 		std::span<const u8> bytes,
 		const UndoFileContext& context,
 		UndoHistory& history

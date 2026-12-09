@@ -4,6 +4,7 @@
 // ANSI code page, so a folder named with a non-ASCII character is only reachable through the wide API. Five files used to
 // convert on their own with slightly different flags; this is the single copy.
 // Windows only; other platforms open UTF-8 paths directly.
+
 #pragma once
 
 #include "Platform/PlatformConfig.h"
@@ -23,6 +24,7 @@ namespace platform::detail
 		{
 			return false;
 		}
+
 		return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, capacity) > 0;
 	}
 
@@ -33,14 +35,17 @@ namespace platform::detail
 		{
 			return false;
 		}
+
 		const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
 		if (length <= 0)
 		{
 			return false;
 		}
+
 		wide.assign(static_cast<size_t>(length), L'\0');
 		MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide.data(), length);
 		wide.resize(static_cast<size_t>(length) - 1); // drop the terminator the conversion wrote
+
 		return true;
 	}
 } // namespace platform::detail

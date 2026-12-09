@@ -12,6 +12,7 @@
 //
 // Rule: the oldest child of a step continues the step's column; every later branch opens the next free column.
 // Who calls it: the editor's History panel (Source/Editor/HistoryPanel.cpp), the tests.
+
 #pragma once
 
 #include <vector>
@@ -27,15 +28,18 @@ namespace undo
 		u32 m_ParentColumn = 0; // column of m_Steps[m_Step].m_Parent (the root has its own column)
 		bool m_IsCurrent = false;
 		bool m_IsSaved = false;
-		bool m_IsOnCurrentPath = false; // the step is the current state or one of its ancestors (applied)
-		bool m_IsColumnContinued = false; // a child of the step (its oldest) is drawn in the same column
+		// the step is the current state or one of its ancestors (applied)
+		bool m_IsOnCurrentPath = false;
+		// a child of the step (its oldest) is drawn in the same column
+		bool m_IsColumnContinued = false;
 	};
 
 	// The rows of a history kept from call to call, with what they were built from (RefreshHistoryRows).
 	struct HistoryLayout
 	{
 		std::vector<HistoryRow> m_Rows; // newest step first: step s is row m_Rows.size() - 1 - s
-		std::vector<u32> m_Parents; // m_Parents[s]: UndoStep::m_Parent of step s when the rows were built
+		std::vector<u32>
+			m_Parents; // m_Parents[s]: UndoStep::m_Parent of step s when the rows were built
 		u32 m_Current = NO_STEP;
 		u32 m_Saved = NO_STEP;
 		u32 m_ColumnCount = 0;

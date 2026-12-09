@@ -12,6 +12,7 @@
 //   for (const reflect::FieldInfo& f : reflect::Fields(*t)) { ... f.m_Name, f.m_Offset, f.m_Type ... }
 // CALLED BY: generated *.meta.cpp files, Reflect/Json.h, tests and tools.
 // EXTENDING: a new builtin type is a TypeCode value plus a row in Registry.cpp BUILTINS (and the JSON and binary switches).
+
 #pragma once
 
 #include <span>
@@ -68,7 +69,9 @@ namespace reflect
 	struct VectorOperations
 	{
 		u64 (*m_ElementCount)(const void* vector);
+
 		void* (*m_Data)(void* vector);
+
 		void (*m_Resize)(void* vector, u64 count);
 		u32 m_ElementSize;
 	};
@@ -150,14 +153,16 @@ namespace reflect
 		const char* m_Kind; // "node"
 		const void* m_Rows;
 		u32 m_RowCount;
-		u32 m_RowSize; // sizeof the row struct: FindTypedRecords refuses a reader that was built for another layout
+		// sizeof the row struct: FindTypedRecords refuses a reader that was built for another layout
+		u32 m_RowSize;
 	};
 
 	struct Registry
 	{
 		std::vector<TypeInfo*> m_Types; // registration order
 		std::unordered_map<u64, const TypeInfo*> m_TypesById; // id -> type (builtins included)
-		std::unordered_map<std::string, u64> m_BuiltinIdsByAlias; // "float", "uint32_t", ... -> builtin id
+		std::unordered_map<std::string, u64>
+			m_BuiltinIdsByAlias; // "float", "uint32_t", ... -> builtin id
 		std::vector<const Record*> m_Records;
 		std::vector<TypedRecords> m_TypedRecords; // one table per file and kind
 		bool m_IsFinalized = false;
@@ -169,9 +174,18 @@ namespace reflect
 
 	// Adds or replaces (same id: hot reload) a type. Marks the registry as not finalized.
 	void AddType(Registry& registry, TypeInfo* type);
+
 	void AddRecords(Registry& registry, const Record* records, u32 count);
+
 	// Adds one typed table; a table with the same rows pointer is replaced (hot reload re-runs the registration).
-	void AddTypedRecords(Registry& registry, const char* kind, const void* rows, u32 count, u32 rowSize);
+	void AddTypedRecords
+	(
+		Registry& registry,
+		const char* kind,
+		const void* rows,
+		u32 count,
+		u32 rowSize
+	);
 
 	// Resolves every field's element type (by id, else by spelled name searched from the owner's namespace outwards,
 	// like C++ lookup) and checks element sizes against the resolved types. Returns false and appends one line per
@@ -183,26 +197,43 @@ namespace reflect
 	// The layout hash of a reflected struct (core::LayoutHashBegin / LayoutHashField over size, alignment and each field's name,
 	// spelled type and offset).
 	u64 LayoutHashOf(const TypeInfo& type);
+
 	const TypeInfo* FindTypeById(const Registry& registry, u64 id);
+
 	const FieldInfo* FindField(const TypeInfo& type, std::string_view name);
+
 	const EnumValue* FindEnumValue(const TypeInfo& type, std::string_view name);
+
 	const EnumValue* FindEnumValue(const TypeInfo& type, i64 value);
+
 	// Keys compare ASCII case-insensitively: "tooltip" finds the comment tag form's .Tooltip as well as META_PROPERTY(tooltip).
 	const Attribute* FindAttribute(const Attribute* attributes, u32 count, std::string_view key);
+
 	std::vector<const Record*> FindRecords(const Registry& registry, std::string_view kind);
+
 	const MetaValue* FindEntry(const Record& record, std::string_view key);
 
 	// Every typed table of `kind`, in registration order. The row type must be the one the generated code was built with:
 	// a row size mismatch returns no tables (the layout hash would be overkill for a struct compiled from the same header).
-	std::vector<TypedRecords> FindTypedTables(const Registry& registry, std::string_view kind, u32 rowSize);
+	std::vector<TypedRecords> FindTypedTables
+	(
+		const Registry& registry,
+		std::string_view kind,
+		u32 rowSize
+	);
 	template <typename Row>
-	std::vector<std::span<const Row>> FindTypedRecords(const Registry& registry, std::string_view kind)
+	std::vector<std::span<const Row>> FindTypedRecords(
+		const Registry& registry,
+		std::string_view kind
+	)
 	{
 		std::vector<std::span<const Row>> spans;
-		for (const TypedRecords& table : FindTypedTables(registry, kind, static_cast<u32>(sizeof(Row))))
+		for (const TypedRecords& table :
+			 FindTypedTables(registry, kind, static_cast<u32>(sizeof(Row))))
 		{
 			spans.emplace_back(static_cast<const Row*>(table.m_Rows), table.m_RowCount);
 		}
+
 		return spans;
 	}
 
@@ -227,12 +258,14 @@ namespace reflect
 
 	// Enum values as i64 (sign-extended from the stored size).
 	i64 ReadEnum(const void* value, const TypeInfo& type);
+
 	void WriteEnum(void* value, const TypeInfo& type, i64 number);
 
 	// Range checks the loaders run before they store a number, so that loading never changes a value silently.
 	// An enum number is given as ReadEnum returns it; an 8-byte enum holds every bit pattern (unsigned values above the
 	// i64 range are negative there). WriteEnum itself keeps the low bytes and checks nothing.
 	bool DoesNumberFitEnum(const TypeInfo& type, i64 number);
+
 	// False for a finite number that an f32 would turn into infinity; infinity and NaN pass as they are.
 	bool DoesNumberFitF32(f64 number);
 
@@ -261,14 +294,16 @@ namespace reflect
 
 		constexpr std::string_view StripKeyword(std::string_view name)
 		{
-			for (std::string_view keyword :
-				 { std::string_view("struct "), std::string_view("class "), std::string_view("enum ") })
+			for (std::string_view keyword : { std::string_view("struct "),
+											  std::string_view("class "),
+											  std::string_view("enum ") })
 			{
 				if (name.substr(0, keyword.size()) == keyword)
 				{
 					return name.substr(keyword.size());
 				}
 			}
+
 			return name;
 		}
 	} // namespace detail
@@ -278,7 +313,9 @@ namespace reflect
 	constexpr std::string_view TypeNameOf()
 	{
 		constexpr std::string_view signature = detail::RawSignature<T>();
-		return detail::StripKeyword(signature.substr(
+
+		return detail::StripKeyword(signature.substr
+		(
 			detail::PROBE_PREFIX_LENGTH,
 			signature.size() - detail::PROBE_PREFIX_LENGTH - detail::PROBE_SUFFIX_LENGTH
 		));
@@ -317,4 +354,5 @@ template <> constexpr std::string_view TypeNameOf<std::string>() { return "std::
 #define REFLECT_DETAIL_CONCAT_INNER(a, b) a ## b
 #define REFLECT_DETAIL_CONCAT(a, b) REFLECT_DETAIL_CONCAT_INNER(a, b)
 #define REFLECT_MODULE_FUNCTION(name) REFLECT_DETAIL_CONCAT(MetaRegister_, name)
-#define REFLECT_DECLARE_MODULE(name) void REFLECT_MODULE_FUNCTION(name)(::reflect::Registry & registry)
+#define REFLECT_DECLARE_MODULE(name) \
+	void REFLECT_MODULE_FUNCTION(name)(::reflect::Registry & registry)

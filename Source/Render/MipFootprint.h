@@ -4,6 +4,7 @@
 // down. An even size gives each destination texel two source texels with equal weights. An odd size 2n + 1 leaves a bit
 // more than two for each of the n destination texels: each then reads three, weighted by how much of them its share of the
 // level covers, so every source texel counts the same in total and the last row and column are not dropped.
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -16,7 +17,13 @@ namespace render
 	{
 		u32 m_First = 0; // the first source texel read; the others follow it
 		u32 m_Count = 1; // source texels read
-		u32 m_Weights[MIP_FOOTPRINT_MAX_TEXELS] = { 1, 0, 0 }; // whole numbers that add up to m_TotalWeight
+		// whole numbers that add up to m_TotalWeight
+		u32 m_Weights[MIP_FOOTPRINT_MAX_TEXELS] =
+		{
+			1,
+			0,
+			0,
+		};
 		u32 m_TotalWeight = 1;
 	};
 

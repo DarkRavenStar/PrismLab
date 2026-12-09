@@ -23,7 +23,9 @@ TEST_CASE("StatsPanelDrawsAFrame")
 	unsigned char* pixels = nullptr;
 	int width = 0;
 	int height = 0;
-	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves, no renderer backend
+	// headless: build the atlas ourselves, no renderer backend
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+
 	FrameStats stats;
 	stats.m_InstancesTotal = 1000;
 	stats.m_InstancesVisible = 250;
@@ -32,7 +34,8 @@ TEST_CASE("StatsPanelDrawsAFrame")
 	StatsHistory history;
 	PushStats(history, stats);
 	Capabilities capabilities;
-	for (int frame = 0; frame < 3; ++frame) // a new window draws nothing on its first frame (it sizes itself first)
+	for (int frame = 0; frame < 3;
+		 ++frame) // a new window draws nothing on its first frame (it sizes itself first)
 	{
 		ImGui::NewFrame();
 		DrawStatsWindow("Renderer stats", nullptr, stats, &capabilities, &history);
@@ -56,12 +59,14 @@ TEST_CASE("StatsPanelListsFrameStatsFromTheRegistry")
 	size_t fieldRowCount = 0;
 	for (const ui::InspectorRow& row : rows.m_Rows)
 	{
-		if (row.m_Widget != ui::InspectorWidget::GROUP_BEGIN && row.m_Widget != ui::InspectorWidget::GROUP_END)
+		if (row.m_Widget != ui::InspectorWidget::GROUP_BEGIN &&
+			row.m_Widget != ui::InspectorWidget::GROUP_END)
 		{
 			++fieldRowCount;
 			CHECK((row.m_IsReadOnly || row.m_Widget == ui::InspectorWidget::READ_ONLY_TEXT));
 		}
 	}
+
 	CHECK(fieldRowCount == rows.m_Type->m_FieldCount);
 
 	ImGuiContext* context = ImGui::CreateContext();
@@ -80,6 +85,7 @@ TEST_CASE("StatsPanelListsFrameStatsFromTheRegistry")
 		DrawStatsWindow("Renderer stats", nullptr, stats, nullptr, nullptr, &rows);
 		ImGui::Render();
 	}
+
 	CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
 	ImGui::DestroyContext(context);
 }
@@ -100,7 +106,9 @@ TEST_CASE("PreviewPixelsUploadToAnSdlTexture")
 	SDL_GetTextureSize(texture, &width, &height);
 	CHECK((width == 4.0f && height == 4.0f));
 	rgba.assign(8 * 2 * 4, 10);
-	CHECK(UploadRgbaToSdlTexture(renderer, texture, rgba.data(), 8, 2)); // a new size recreates the texture
+	// a new size recreates the texture
+	CHECK(UploadRgbaToSdlTexture(renderer, texture, rgba.data(), 8, 2));
+
 	SDL_GetTextureSize(texture, &width, &height);
 	CHECK((width == 8.0f && height == 2.0f));
 	SDL_DestroyTexture(texture);

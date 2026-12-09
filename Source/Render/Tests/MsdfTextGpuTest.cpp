@@ -27,7 +27,8 @@ using namespace render;
 
 namespace
 {
-	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED; // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 ATLAS_WORKERS = 3;
 	constexpr f32 UI_FONT_SIZE = 16.0f; // world size of node text; the zoom scales it
 	// GPU against golden / CPU: D3D12 and Vulkan filter the atlas with 8-bit weights and derive fwidth from 2x2 quads, so statistics.
@@ -75,24 +76,30 @@ namespace
 		{
 			return false;
 		}
+
 		SDL_Surface* converted = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
 		SDL_DestroySurface(loaded);
 		if (converted == nullptr)
 		{
 			return false;
 		}
+
 		width = static_cast<u32>(converted->w);
 		height = static_cast<u32>(converted->h);
 		rgba.resize(static_cast<size_t>(width) * height * 4);
 		for (u32 y = 0; y < height; ++y)
 		{
-			std::memcpy(
+			std::memcpy
+			(
 				rgba.data() + static_cast<size_t>(y) * width * 4,
-				static_cast<const u8*>(converted->pixels) + static_cast<size_t>(y) * converted->pitch,
+				static_cast<const u8*>(converted->pixels) +
+					static_cast<size_t>(y) * converted->pitch,
 				static_cast<size_t>(width) * 4
 			);
 		}
+
 		SDL_DestroySurface(converted);
+
 		return true;
 	}
 
@@ -104,8 +111,10 @@ namespace
 		{
 			return false;
 		}
+
 		bytes.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
 		SDL_free(data);
+
 		return true;
 	}
 
@@ -122,10 +131,15 @@ namespace
 			style.m_ShadowOffsetY = 0.05f;
 			style.m_ShadowSoftness = 0.02f;
 		}
+
 		return style;
 	}
 
-	std::vector<ui::TextVertex> LayoutScene(const ui::MsdfAtlas& atlas, const Scene& scene, const ui::TextStyle& style)
+	std::vector<ui::TextVertex> LayoutScene(
+		const ui::MsdfAtlas& atlas,
+		const Scene& scene,
+		const ui::TextStyle& style
+	)
 	{
 		std::vector<ui::TextVertex> vertices;
 		const f32 pixelsPerEm = UI_FONT_SIZE * scene.m_Zoom;
@@ -141,6 +155,7 @@ namespace
 			ui::StyleReachEm(ui::ClampTextStyle(atlas, style)),
 			vertices
 		);
+
 		return vertices;
 	}
 
@@ -155,6 +170,7 @@ namespace
 				image[p * 4 + c] = static_cast<u8>(std::lround(BACKGROUND[c] * 255.0f));
 			}
 		}
+
 		ui::RasterizeTextQuads
 		(
 			atlas,
@@ -164,6 +180,7 @@ namespace
 			scene.m_Height,
 			image.data()
 		);
+
 		return image;
 	}
 
@@ -175,17 +192,20 @@ namespace
 		std::vector<u8>& pixels
 	)
 	{
-		const TextureHandle target = CreateTexture(
+		const TextureHandle target = CreateTexture
+		(
 			device,
 			{ .m_DebugName = "TextTarget",
 			  .m_Width = scene.m_Width,
 			  .m_Height = scene.m_Height,
 			  .m_Format = TextureFormat::RGBA8 }
 		);
+
 		if (core::IsNullHandle(target) || !BeginFrame(device))
 		{
 			return false;
 		}
+
 		const ui::TextStyle style = StyleOf(scene);
 		const bool drawn = DrawMsdfText
 		(
@@ -197,14 +217,23 @@ namespace
 			scene.m_Width,
 			scene.m_Height
 		);
+
 		const bool ended = EndFrame(device, target, &pixels);
 		DestroyTexture(device, target);
-		return drawn && ended && pixels.size() == static_cast<size_t>(scene.m_Width) * scene.m_Height * 4;
+
+		return drawn && ended &&
+			pixels.size() == static_cast<size_t>(scene.m_Width) * scene.m_Height * 4;
 	}
 
 	using Difference = render::gputest::PictureDifference;
 
-	bool Check(const char* what, const Scene& scene, const Difference& difference, f64 maxMean, f64 maxBad)
+	bool Check(
+		const char* what,
+		const Scene& scene,
+		const Difference& difference,
+		f64 maxMean,
+		f64 maxBad
+	)
 	{
 		const bool ok = difference.m_Mean <= maxMean && difference.m_BadFraction <= maxBad;
 		std::printf
@@ -219,6 +248,7 @@ namespace
 			difference.m_MaxDifference,
 			ok ? "PASS" : "FAIL"
 		);
+
 		return ok;
 	}
 } // namespace
@@ -257,12 +287,15 @@ int main(int argc, char** argv)
 			options.m_ShouldWrite = true;
 		}
 	}
+
 	std::vector<u8> fontBytes;
 	if (!LoadFile(options.m_FontPath, fontBytes))
 	{
 		std::printf("FAIL: font %s not readable\n", options.m_FontPath.c_str());
+
 		return 1;
 	}
+
 	ui::MsdfAtlas atlas;
 	{
 		jobs::JobSystem jobSystem(ATLAS_WORKERS);
@@ -277,6 +310,7 @@ int main(int argc, char** argv)
 			))
 		{
 			std::printf("FAIL: atlas generation\n");
+
 			return 1;
 		}
 	}
@@ -290,19 +324,36 @@ int main(int argc, char** argv)
 		const std::string goldenPath = options.m_GoldenDir + "/" + scene.m_Name + ".png";
 		if (options.m_ShouldWrite)
 		{
-			ok &= render::gputest::SavePng(goldenPath, cpuImages.back(), scene.m_Width, scene.m_Height);
+			ok &= render::gputest::SavePng
+			(
+				goldenPath,
+				cpuImages.back(),
+				scene.m_Width,
+				scene.m_Height
+			);
+
 			std::printf("golden written to %s\n", goldenPath.c_str());
 			continue;
 		}
+
 		std::vector<u8> golden;
 		u32 width = 0;
 		u32 height = 0;
-		if (!LoadPng(goldenPath, golden, width, height) || width != scene.m_Width || height != scene.m_Height)
+		if (!LoadPng(goldenPath, golden, width, height) || width != scene.m_Width ||
+			height != scene.m_Height)
 		{
-			std::printf("FAIL: golden %s missing or not %ux%u\n", goldenPath.c_str(), scene.m_Width, scene.m_Height);
+			std::printf
+			(
+				"FAIL: golden %s missing or not %ux%u\n",
+				goldenPath.c_str(),
+				scene.m_Width,
+				scene.m_Height
+			);
+
 			ok = false;
 			continue;
 		}
+
 		ok &= Check
 		(
 			"CPU reference vs golden",
@@ -312,6 +363,7 @@ int main(int argc, char** argv)
 			CPU_MAX_BAD_FRACTION
 		);
 	}
+
 	if (options.m_ShouldWrite)
 	{
 		return ok ? 0 : 1;
@@ -322,6 +374,7 @@ int main(int argc, char** argv)
 	{
 		return ok ? EXIT_SKIPPED : 1;
 	}
+
 	char shaderDirectory[512];
 	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 	MsdfTextRenderer renderer;
@@ -329,8 +382,10 @@ int main(int argc, char** argv)
 	{
 		std::printf("SKIP: MSDF text shaders missing (no DXC) or pipeline not available\n");
 		DestroyDevice(device);
+
 		return ok ? EXIT_SKIPPED : 1;
 	}
+
 	std::printf("MSDF text on %s\n", GetBackendName(device));
 	for (size_t s = 0; s < std::size(SCENES); ++s)
 	{
@@ -342,20 +397,24 @@ int main(int argc, char** argv)
 			ok = false;
 			continue;
 		}
+
 		if (!options.m_OutDirectory.empty())
 		{
-			render::gputest::SavePng(
+			render::gputest::SavePng
+			(
 				options.m_OutDirectory + "/" + scene.m_Name + "." + GetBackendName(device) + ".png",
 				gpu,
 				scene.m_Width,
 				scene.m_Height
 			);
 		}
+
 		std::vector<u8> golden;
 		u32 width = 0;
 		u32 height = 0;
 		const std::string goldenPath = options.m_GoldenDir + "/" + scene.m_Name + ".png";
-		if (LoadPng(goldenPath, golden, width, height) && width == scene.m_Width && height == scene.m_Height)
+		if (LoadPng(goldenPath, golden, width, height) && width == scene.m_Width &&
+			height == scene.m_Height)
 		{
 			ok &= Check
 			(
@@ -366,6 +425,7 @@ int main(int argc, char** argv)
 				GPU_MAX_BAD_FRACTION
 			);
 		}
+
 		ok &= Check
 		(
 			"GPU vs CPU reference",
@@ -375,8 +435,10 @@ int main(int argc, char** argv)
 			GPU_MAX_BAD_FRACTION
 		);
 	}
+
 	DestroyMsdfTextRenderer(renderer);
 	DestroyDevice(device);
 	std::printf("%s\n", ok ? "PASS" : "FAIL");
+
 	return ok ? 0 : 1;
 }

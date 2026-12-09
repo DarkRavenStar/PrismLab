@@ -54,6 +54,7 @@ inline u32 ClampToColumnLimit(u32 column)
     {
         return COLUMN_LIMIT;
     }
+
     return column;
 }
 
@@ -178,6 +179,7 @@ namespace naming                                  // namespace: lowercase
     inline bool CanMerge(u32 nodeCount, bool isVisible)   // function: PascalCase; parameters camelCase; bools read as questions
     {
         const bool hasRoom = nodeCount < MAX_NODES;       // local: camelCase
+
         return hasRoom && isVisible;
     }
 }  // namespace naming
@@ -197,7 +199,8 @@ struct Cursor
 };
 inline u32 CursorOffset(const Cursor& cursor, u32 columnsPerRow)
 {
-    return cursor.m_Row * columnsPerRow + cursor.m_Column;   // a member is recognisable inside a function body
+    // a member is recognisable inside a function body
+    return cursor.m_Row * columnsPerRow + cursor.m_Column;
 }
 // BAD ->  struct Cursor { u32 row; u32 col; };
 
@@ -207,6 +210,7 @@ struct ParticleTable;
 namespace render
 {
     void AgeSystem(ParticleTable& particles, float deltaSeconds);
+
     void ClearSystem(ParticleTable& particles);
 }  // namespace render
 // BAD ->  void Age(ParticleTable& particles, float deltaSeconds);      void ParticleClear(ParticleTable&);
@@ -250,6 +254,7 @@ namespace render
     inline u32 SquaredBatchCount()
     {
         using detail::MAX_BATCHES;   // GOOD: function scope
+
         return MAX_BATCHES * MAX_BATCHES;
     }
 }  // namespace render
@@ -356,7 +361,9 @@ class HandlePool
 {
 public:
     u32 Create();
+
     void Destroy(u32 handle);
+
     u32 Count() const;
 
 private:
@@ -373,6 +380,7 @@ public:
     u32 Next()                       // GOOD: logic (wrap-around) worth containing
     {
         m_Value = (m_Value + 1) % m_Size;
+
         return m_Value;
     }
 
@@ -414,6 +422,7 @@ class ColorSource
 {
 public:
     virtual ~ColorSource() = default;
+
     virtual Color Sample(float position) const = 0;
 };
 class GradientSource final : public ColorSource
@@ -430,9 +439,13 @@ class OwnedBuffer
 {
 public:
     OwnedBuffer() = default;
+
     OwnedBuffer(const OwnedBuffer&) = delete;
+
     OwnedBuffer& operator=(const OwnedBuffer&) = delete;
+
     OwnedBuffer(OwnedBuffer&&) noexcept = default;
+
     OwnedBuffer& operator=(OwnedBuffer&&) noexcept = default;
 
     bool IsEmpty() const
@@ -473,6 +486,7 @@ inline float ToLinear(float encoded)
     {
         linear *= encoded;   // GOOD: named constants, typed literals
     }
+
     return linear * GAMMA_EXPONENT / GAMMA_EXPONENT;
 }
 // BAD ->  return pow(encoded, 2.2) / 16;
@@ -524,6 +538,7 @@ Color BlendColorsInLinearSpace
     float gammaExponent = 2.2f,
     bool shouldClampToUnitRange = true
 );
+
 Color BlendColors(const Color& from, const Color& to, float amount);   // fits: one line
 
 // [func.unused] An unused parameter or variable is marked with MARK_UNUSED(x) in the body.
@@ -536,6 +551,7 @@ inline u32 NoOpHandler(u32 eventId, void* userData)
 {
     MARK_UNUSED(eventId);
     MARK_UNUSED(userData);
+
     return 0;
 }
 // BAD ->  (void)eventId;

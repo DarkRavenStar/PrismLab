@@ -13,7 +13,8 @@
 // Built with ENGINE_JOBS_MUTEX_QUEUES=ON the spin queue uses std::mutex (README "Measurements").
 // It also checks the results, so a scheduling bug prints WRONG RESULT instead of a fast but meaningless number.
 #if !JOBS_ENABLE_VARIANTS
-#error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
+#error \
+	"This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
 #endif
 
 #include <algorithm>
@@ -32,7 +33,8 @@ namespace
 // Per-thread counters for tiny-own, one cache line each so the job body touches no shared line.
 #if defined(_MSC_VER)
 #pragma warning(push)
-#pragma warning(disable : 4324)  // "structure was padded due to alignment specifier": the padding is intentional
+#pragma warning(disable : 4324 \
+) // "structure was padded due to alignment specifier": the padding is intentional
 #endif
 	struct alignas(jobs::CACHE_LINE_BYTES) PaddedJobCounter
 	{
@@ -42,7 +44,8 @@ namespace
 #pragma warning(pop)
 #endif
 	constexpr u32 MAX_WORKER_COUNT = 64;
-	PaddedJobCounter g_ThreadJobCounts[MAX_WORKER_COUNT + 1];  // index = jobs::CurrentThreadIndex() (0..workers)
+	// index = jobs::CurrentThreadIndex() (0..workers)
+	PaddedJobCounter g_ThreadJobCounts[MAX_WORKER_COUNT + 1];
 
 	// About 1 us of arithmetic (a dependent LCG chain the compiler cannot shorten): the fan test needs real job bodies so
 	// that it measures fork / join latency rather than queue contention.
@@ -53,6 +56,7 @@ namespace
 		{
 			seed = seed * 6364136223846793005ull + 1442695040888963407ull;
 		}
+
 		return seed;
 	}
 
@@ -69,6 +73,7 @@ namespace
 		{
 			return n;
 		}
+
 		u64 a = 0;
 		u64 b = 0;
 		jobs::Counter counter;
@@ -81,6 +86,7 @@ namespace
 				a = Fibonacci(system, n - 1);
 			}
 		);
+
 		jobs::Submit(
 			system,
 			"fib",
@@ -90,7 +96,9 @@ namespace
 				b = Fibonacci(system, n - 2);
 			}
 		);
+
 		jobs::Wait(system, counter);
+
 		return a + b;
 	}
 } // namespace
@@ -145,14 +153,18 @@ int main(int argc, char** argv)
 		else
 		{
 			std::printf("unknown variant '%s'\n", argument);
+
 			return 2;
 		}
 	}
+
 	if (workerCount > MAX_WORKER_COUNT)
 	{
 		std::printf("at most %u workers\n", MAX_WORKER_COUNT);
+
 		return 2;
 	}
+
 	constexpr u32 JOB_COUNT = 1u << 20;
 	constexpr u32 BATCH_JOB_COUNT = 256;
 	constexpr u32 CHUNK_ITEMS_PER_JOB = 16;
@@ -160,7 +172,8 @@ int main(int argc, char** argv)
 	constexpr u32 FAN_JOB_COUNT = 64;
 	constexpr u32 FIBONACCI_INDEX = 27;
 	constexpr u64 FIBONACCI_RESULT = 196418;
-	constexpr double FIBONACCI_JOB_COUNT = 635621.0; // 2 * fib(28) - 1 jobs are submitted for fib(27)
+	// 2 * fib(28) - 1 jobs are submitted for fib(27)
+	constexpr double FIBONACCI_JOB_COUNT = 635621.0;
 	constexpr int REPEAT_COUNT = 5;
 	const char* queueNames[] = { "spin", "chaselev", "ring" };
 	const char* wakeNames[] = { "condvar", "futex" };
@@ -186,6 +199,7 @@ int main(int argc, char** argv)
 		waitName,
 		REPEAT_COUNT
 	);
+
 	jobs::JobSystem system(desc);
 	jobs::JobSystem* systemPointer = &system;
 	// SharedRingBuffer cannot run recursive fork-join (see JobQueueType::SHARED_RING_BUFFER): its fib result is reported as -1.
@@ -206,7 +220,8 @@ int main(int argc, char** argv)
 			jobs::Counter counter;
 			for (u32 i = 0; i < JOB_COUNT; ++i)
 			{
-				jobs::Submit(
+				jobs::Submit
+				(
 					system,
 					"tiny",
 					&counter,
@@ -216,6 +231,7 @@ int main(int argc, char** argv)
 					}
 				);
 			}
+
 			jobs::Wait(system, counter);
 		}
 		bestTiny = std::min(bestTiny, SecondsSince(start));
@@ -224,12 +240,14 @@ int main(int argc, char** argv)
 		{
 			paddedCount.m_Value = 0;
 		}
+
 		start = Clock::now();
 		{
 			jobs::Counter counter;
 			for (u32 i = 0; i < JOB_COUNT; ++i)
 			{
-				jobs::Submit(
+				jobs::Submit
+				(
 					system,
 					"tiny-own",
 					&counter,
@@ -239,6 +257,7 @@ int main(int argc, char** argv)
 					}
 				);
 			}
+
 			jobs::Wait(system, counter);
 		}
 		bestOwn = std::min(bestOwn, SecondsSince(start));
@@ -250,7 +269,8 @@ int main(int argc, char** argv)
 			{
 				for (u32 k = 0; k < BATCH_JOB_COUNT; ++k)
 				{
-					batch[k] = jobs::MakeJob(
+					batch[k] = jobs::MakeJob
+					(
 						"tiny-batch",
 						&counter,
 						[systemPointer]()
@@ -259,8 +279,10 @@ int main(int argc, char** argv)
 						}
 					);
 				}
+
 				jobs::SubmitBatch(system, batch, BATCH_JOB_COUNT);
 			}
+
 			jobs::Wait(system, counter);
 		}
 		bestBatch = std::min(bestBatch, SecondsSince(start));
@@ -282,6 +304,7 @@ int main(int argc, char** argv)
 				sum.fetch_add(end - begin, std::memory_order_relaxed);
 			}
 		);
+
 		bestParallelFor = std::min(bestParallelFor, SecondsSince(start));
 
 		std::atomic<u64> fanSink{ 0 };
@@ -291,18 +314,25 @@ int main(int argc, char** argv)
 			jobs::Counter counter;
 			for (u32 j = 0; j < FAN_JOB_COUNT; ++j)
 			{
-				jobs::Submit(
+				jobs::Submit
+				(
 					system,
 					"fan",
 					&counter,
 					[&fanSink, round, j]()
 					{
-						fanSink.fetch_add(BusyWork(round * FAN_JOB_COUNT + j) & 1, std::memory_order_relaxed);
+						fanSink.fetch_add
+						(
+							BusyWork(round * FAN_JOB_COUNT + j) & 1,
+							std::memory_order_relaxed
+						);
 					}
 				);
 			}
+
 			jobs::Wait(system, counter);
 		}
+
 		bestFan = std::min(bestFan, SecondsSince(start));
 
 		u64 fibonacciResult = FIBONACCI_RESULT;
@@ -312,24 +342,43 @@ int main(int argc, char** argv)
 			fibonacciResult = Fibonacci(system, FIBONACCI_INDEX);
 			bestFibonacci = std::min(bestFibonacci, SecondsSince(start));
 		}
-		if (fibonacciResult != FIBONACCI_RESULT || sum.load() != 2ull * JOB_COUNT || ownTotal != 2ull * JOB_COUNT)
+
+		if (fibonacciResult != FIBONACCI_RESULT || sum.load() != 2ull * JOB_COUNT ||
+			ownTotal != 2ull * JOB_COUNT)
 		{
 			std::printf("WRONG RESULT\n");
+
 			return 1;
 		}
 	}
+
 	const double chunkCount = JOB_COUNT / CHUNK_ITEMS_PER_JOB;
 	const double tiny = bestTiny * 1e9 / JOB_COUNT;
 	const double own = bestOwn * 1e9 / JOB_COUNT;
 	const double batched = bestBatch * 1e9 / JOB_COUNT;
 	const double perChunk = bestParallelFor * 1e9 / chunkCount;
 	const double fan = bestFan * 1e6 / FAN_ROUND_COUNT;
-	const double fibonacciNanosecondsPerJob = shouldRunFibonacci ? bestFibonacci * 1e9 / FIBONACCI_JOB_COUNT : -1.0;
+	const double fibonacciNanosecondsPerJob =
+		shouldRunFibonacci ? bestFibonacci * 1e9 / FIBONACCI_JOB_COUNT : -1.0;
 	const double fibonacciMilliseconds = shouldRunFibonacci ? bestFibonacci * 1e3 : -1.0;
 	std::printf("tiny        %u jobs : %8.2f ms  %7.1f ns/job\n", JOB_COUNT, bestTiny * 1e3, tiny);
 	std::printf("tiny-own    %u jobs : %8.2f ms  %7.1f ns/job\n", JOB_COUNT, bestOwn * 1e3, own);
-	std::printf("tiny-batch  %u jobs : %8.2f ms  %7.1f ns/job\n", JOB_COUNT, bestBatch * 1e3, batched);
-	std::printf("ParallelFor %.0f chunks : %8.2f ms  %7.1f ns/chunk\n", chunkCount, bestParallelFor * 1e3, perChunk);
+	std::printf
+	(
+		"tiny-batch  %u jobs : %8.2f ms  %7.1f ns/job\n",
+		JOB_COUNT,
+		bestBatch * 1e3,
+		batched
+	);
+
+	std::printf
+	(
+		"ParallelFor %.0f chunks : %8.2f ms  %7.1f ns/chunk\n",
+		chunkCount,
+		bestParallelFor * 1e3,
+		perChunk
+	);
+
 	std::printf
 	(
 		"fan-out/in  %u x %u jobs : %8.2f ms  %7.2f us/round\n",
@@ -338,9 +387,11 @@ int main(int argc, char** argv)
 		bestFan * 1e3,
 		fan
 	);
+
 	if (shouldRunFibonacci)
 	{
-		std::printf(
+		std::printf
+		(
 			"fork-join fib(%u) : %8.2f ms  %7.1f ns/job\n",
 			FIBONACCI_INDEX,
 			fibonacciMilliseconds,
@@ -349,11 +400,13 @@ int main(int argc, char** argv)
 	}
 	else
 	{
-		std::printf(
+		std::printf
+		(
 			"fork-join fib(%u) : skipped (SharedCircularQueue cannot run recursive fork-join)\n",
 			FIBONACCI_INDEX
 		);
 	}
+
 	const jobs::JobStats stats = jobs::GetJobStats(system);
 	std::printf
 	(
@@ -363,6 +416,7 @@ int main(int argc, char** argv)
 		static_cast<unsigned long long>(stats.m_FailedStealCount),
 		static_cast<unsigned long long>(stats.m_OverflowQueuedCount)
 	);
+
 	// threads, queue, wake, pfor, tiny ns/job, tiny-own ns/job, tiny-batch ns/job, pfor ns/chunk, fan us/round,
 	// fib ns/job, fib ms, wait
 	std::printf
@@ -381,5 +435,6 @@ int main(int argc, char** argv)
 		fibonacciMilliseconds,
 		waitName
 	);
+
 	return 0;
 }

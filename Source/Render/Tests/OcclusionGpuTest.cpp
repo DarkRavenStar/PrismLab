@@ -35,10 +35,12 @@ using namespace render;
 
 namespace
 {
-	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED; // CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 TEST_WORKER_COUNT = 2; // workers of the test's own job system
 	constexpr u32 IMAGE_SIZE = 192;
-	constexpr u32 CLEAR_DIFFERENCE = 24; // a pixel whose worst channel differs by more than this is "off"
+	// a pixel whose worst channel differs by more than this is "off"
+	constexpr u32 CLEAR_DIFFERENCE = 24;
 	constexpr f32 FIELD_OF_VIEW = 1.0f;
 	constexpr f32 NEAR_PLANE = 0.1f;
 	constexpr f32 FAR_PLANE = 100.0f;
@@ -61,6 +63,7 @@ namespace
 		a.m_Values[7] = y;
 		a.m_Values[10] = sz;
 		a.m_Values[11] = z;
+
 		return a;
 	}
 
@@ -93,8 +96,10 @@ namespace
 			state ^= state << 13;
 			state ^= state >> 17;
 			state ^= state << 5;
-			value = static_cast<f32>(state >> 8) / 16777216.0f; // 24 bits: every value is exact in a float
+			// 24 bits: every value is exact in a float
+			value = static_cast<f32>(state >> 8) / 16777216.0f;
 		}
+
 		return depth;
 	}
 
@@ -105,7 +110,8 @@ namespace
 		HizPyramid reference;
 		BuildHizPyramid(depth.data(), size.m_Width, size.m_Height, reference);
 		// The source stands in for the depth buffer: it has the same nearest, clamping sampler and, unlike it, takes an upload.
-		const TextureHandle source = CreateTexture(
+		const TextureHandle source = CreateTexture
+		(
 			device,
 			{ .m_DebugName = "HizTestDepth",
 			  .m_Width = size.m_Width,
@@ -113,11 +119,13 @@ namespace
 			  .m_Format = TextureFormat::R32F,
 			  .m_IsComputeWritable = true }
 		);
+
 		TextureHandle levels[HIZ_MAX_LEVELS];
 		bool isOk = !core::IsNullHandle(source);
 		for (u32 level = 0; level < reference.m_LevelCount; ++level)
 		{
-			levels[level] = CreateTexture(
+			levels[level] = CreateTexture
+			(
 				device,
 				{ .m_DebugName = "HizTestLevel",
 				  .m_Width = reference.m_Width[level],
@@ -125,8 +133,10 @@ namespace
 				  .m_Format = TextureFormat::R32F,
 				  .m_IsComputeWritable = true }
 			);
+
 			isOk = isOk && !core::IsNullHandle(levels[level]);
 		}
+
 		if (isOk && BeginFrame(device))
 		{
 			isOk = UploadToTextureLevel
@@ -140,6 +150,7 @@ namespace
 				0,
 				0
 			);
+
 			FlushUploads(device);
 			for (u32 level = 0; level < reference.m_LevelCount && isOk; ++level)
 			{
@@ -154,12 +165,14 @@ namespace
 					reference.m_Height[level]
 				);
 			}
+
 			isOk = EndFrame(device, {}, nullptr) && isOk;
 		}
 		else
 		{
 			isOk = false;
 		}
+
 		// One frame per level: a frame reads back one texture.
 		for (u32 level = 0; level < reference.m_LevelCount && isOk; ++level)
 		{
@@ -170,14 +183,23 @@ namespace
 				std::memcmp(bytes.data(), reference.m_Levels[level].data(), expectedSize) == 0;
 			if (!isOk)
 			{
-				std::printf("    depth %u x %u: level %u differs\n", size.m_Width, size.m_Height, level);
+				std::printf
+				(
+					"    depth %u x %u: level %u differs\n",
+					size.m_Width,
+					size.m_Height,
+					level
+				);
 			}
 		}
+
 		for (TextureHandle& level : levels)
 		{
 			DestroyTexture(device, level);
 		}
+
 		DestroyTexture(device, source);
+
 		return isOk;
 	}
 
@@ -187,13 +209,16 @@ namespace
 		if (!CreateGpuCuller(culler, device, shaderDirectory))
 		{
 			Check(false, "culler for the pyramid comparison created");
+
 			return;
 		}
+
 		bool areAllEqual = true;
 		for (const DepthSize& size : PYRAMID_TEST_SIZES)
 		{
 			areAllEqual &= IsGpuPyramidEqualToCpu(device, culler, size);
 		}
+
 		Check(areAllEqual, "every GPU pyramid level equals the CPU's, at odd and even depth sizes");
 		DestroyGpuCuller(culler);
 	}
@@ -234,16 +259,27 @@ namespace
 		{
 			for (i32 row = -4; row < 4; ++row)
 			{
-				AddInstance(
+				AddInstance
+				(
 					scene.m_Instances,
 					scene.m_Meshes,
 					{ .m_Mesh = cube,
 					  .m_Material = wall,
-					  .m_WorldFromLocal = MakeBox(column * 3.0f, row * 3.0f + 1.5f, -WALL_DISTANCE, 3.0f, 3.0f, 1.0f) }
+					  .m_WorldFromLocal = MakeBox
+					  (
+						  column * 3.0f,
+						  row * 3.0f + 1.5f,
+						  -WALL_DISTANCE,
+						  3.0f,
+						  3.0f,
+						  1.0f
+					  ) }
 				);
+
 				++scene.m_WallCount;
 			}
 		}
+
 		// Behind the wall: two layers of a wide field of spheres. The ones past the wall's edges are visible once the camera turns.
 		for (i32 column = -10; column <= 10; ++column)
 		{
@@ -251,28 +287,48 @@ namespace
 			{
 				for (u32 layer = 0; layer < 2; ++layer)
 				{
-					AddInstance(
+					AddInstance
+					(
 						scene.m_Instances,
 						scene.m_Meshes,
 						{ .m_Mesh = sphere,
 						  .m_Material = red,
 						  .m_WorldFromLocal =
-							  MakeBox(column * 7.0f, row * 6.0f, -22.0f - 12.0f * layer, 2.0f, 2.0f, 2.0f) }
+							MakeBox
+						  (
+							  column * 7.0f,
+							  row * 6.0f,
+							  -22.0f - 12.0f * layer,
+							  2.0f,
+							  2.0f,
+							  2.0f
+						  ) }
 					);
+
 					++scene.m_HiddenCount;
 				}
 			}
 		}
+
 		// In front of the wall: always visible, and they cover part of the wall.
 		for (u32 i = 0; i < 12; ++i)
 		{
 			const f32 angle = 0.5f * static_cast<f32>(i);
-			AddInstance(
+			AddInstance
+			(
 				scene.m_Instances,
 				scene.m_Meshes,
 				{ .m_Mesh = sphere,
 				  .m_Material = green,
-				  .m_WorldFromLocal = MakeBox(2.5f * std::cos(angle), 2.0f * std::sin(angle), -5.0f, 1.0f, 1.0f, 1.0f) }
+				  .m_WorldFromLocal = MakeBox
+				  (
+					  2.5f * std::cos(angle),
+					  2.0f * std::sin(angle),
+					  -5.0f,
+					  1.0f,
+					  1.0f,
+					  1.0f
+				  ) }
 			);
 		}
 	}
@@ -281,7 +337,9 @@ namespace
 	{
 		const core::Vec3 eye = { 0.0f, 0.0f, 0.0f };
 		const core::Vec3 target = { std::sin(yaw) * 10.0f, 0.0f, -std::cos(yaw) * 10.0f };
-		return core::Multiply(
+
+		return core::Multiply
+		(
 			core::Perspective(FIELD_OF_VIEW, 1.0f, NEAR_PLANE, FAR_PLANE),
 			core::LookAt(eye, target, { 0.0f, 1.0f, 0.0f })
 		);
@@ -302,8 +360,10 @@ namespace
 		{
 			return false;
 		}
+
 		renderer.m_CullMode = CullMode::GPU;
 		renderer.m_Occlusion.m_IsEnabled = usesOcclusion;
+
 		return true;
 	}
 
@@ -319,7 +379,9 @@ namespace
 	{
 		FrameResult result;
 		const core::Mat4 camera = MakeCamera(yaw);
-		const CullView cullView = MakeCullView(camera, { 0.0f, 0.0f, 0.0f }, FAR_PLANE, PassType::FORWARD);
+		const CullView cullView =
+			MakeCullView(camera, { 0.0f, 0.0f, 0.0f }, FAR_PLANE, PassType::FORWARD);
+
 		std::vector<u32> frustumRows;
 		CullInstances(scene.m_Instances, cullView, frustumRows);
 		result.m_FrustumCount = static_cast<u32>(frustumRows.size());
@@ -337,6 +399,7 @@ namespace
 			result.m_Stats,
 			&result.m_Image
 		);
+
 		return result;
 	}
 } // namespace
@@ -352,11 +415,13 @@ int main(int argc, char** argv)
 			continue;
 		}
 	}
+
 	Device device;
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
 	}
+
 	char shaderDirectory[512];
 	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 	jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
@@ -367,12 +432,16 @@ int main(int argc, char** argv)
 	{
 		std::printf("SKIP: shaders missing or compute pipelines not available\n");
 		DestroyDevice(device);
+
 		return EXIT_SKIPPED;
 	}
-	Check(
+
+	Check
+	(
 		MakeRenderer(occluding, device, shaderDirectory, true, renderContext),
 		"renderer with occlusion culling created"
 	);
+
 	std::printf("Hi-Z occlusion on %s\n", GetBackendName(device));
 	CheckGpuPyramids(device, shaderDirectory);
 	OcclusionScene scene;
@@ -390,10 +459,12 @@ int main(int argc, char** argv)
 		{ 0.0f, true },
 		{ 0.0f, true },
 	};
+
 	for (u32 i = 1; i <= TURN_FRAME_COUNT; ++i)
 	{
 		steps.push_back({ 0.14f * static_cast<f32>(i), false });
 	}
+
 	steps.push_back({ 0.14f * TURN_FRAME_COUNT, true });
 	bool isEveryPictureEqual = true;
 	bool isEveryFrameCulling = true;
@@ -413,6 +484,7 @@ int main(int argc, char** argv)
 		// The two paths order a mesh's instances differently (atomics), so exact depth ties may resolve differently on a few edge pixels.
 		const render::gputest::PictureDifference difference =
 			render::gputest::ComparePictures(reference.m_Image, test.m_Image, CLEAR_DIFFERENCE);
+
 		const f64 mean = difference.m_Mean;
 		const f64 offShare = difference.m_BadFraction;
 		worstMean = std::max(worstMean, mean);
@@ -432,51 +504,91 @@ int main(int argc, char** argv)
 			mean,
 			offShare * 100.0
 		);
+
 		isEveryPictureEqual &= mean < 0.5 && offShare < 0.001;
 		isEveryFrameCulling &= frame == 0 || s.m_InstancesOccluded > 0;
 		areCountsConsistent &= reference.m_Stats.m_InstancesVisible == test.m_FrustumCount;
-		areCountsConsistent &= s.m_InstancesVisible + s.m_InstancesOccluded >= test.m_FrustumCount &&
+		areCountsConsistent &=
+			s.m_InstancesVisible + s.m_InstancesOccluded >= test.m_FrustumCount &&
 			s.m_InstancesVisible <= test.m_FrustumCount;
 		if (frame == 0)
 		{
-			isFirstFrameDrawingAll &= s.m_InstancesVisible == test.m_FrustumCount && s.m_InstancesOccluded == 0;
+			isFirstFrameDrawingAll &=
+				s.m_InstancesVisible == test.m_FrustumCount && s.m_InstancesOccluded == 0;
 		}
 		else if (steps[frame].m_IsRepeat && frame >= 2)
 		{
 			isIdentityExact &= s.m_InstancesVisible + s.m_InstancesOccluded == test.m_FrustumCount;
 		}
+
 		totalOccluded += s.m_InstancesOccluded;
 		totalDrawn += s.m_InstancesVisible;
 		totalFrustum += test.m_FrustumCount;
 	}
-	Check(isEveryPictureEqual, "every picture equals the frustum-only picture (nothing visible was culled)");
-	std::printf(
+
+	Check
+	(
+		isEveryPictureEqual,
+		"every picture equals the frustum-only picture (nothing visible was culled)"
+	);
+
+	std::printf
+	(
 		"    worst mean difference %.3f, worst share of clearly different pixels %.4f %%\n",
 		worstMean,
 		worstOffShare * 100.0
 	);
-	Check(
+
+	Check
+	(
 		areCountsConsistent,
 		"drawn instances lie between 'frustum - occluded' and 'frustum', and match the CPU's frustum count"
 	);
-	Check(
+
+	Check
+	(
 		isFirstFrameDrawingAll,
 		"frame 0 (no history, no depth yet) draws everything in the frustum and hides nothing"
 	);
-	Check(
+
+	Check
+	(
 		isIdentityExact,
 		"repeated frames from the third of a static view: drawn + occluded equals the frustum-visible count exactly"
 	);
-	Check(isEveryFrameCulling, "the test culls: every frame after the first has occluded instances");
-	std::printf("    over all frames: frustum %u, drawn %u, occluded %u\n", totalFrustum, totalDrawn, totalOccluded);
-	Check(totalDrawn < totalFrustum, "with occlusion fewer instances are drawn than the frustum alone passes");
+
+	Check
+	(
+		isEveryFrameCulling,
+		"the test culls: every frame after the first has occluded instances"
+	);
+
+	std::printf
+	(
+		"    over all frames: frustum %u, drawn %u, occluded %u\n",
+		totalFrustum,
+		totalDrawn,
+		totalOccluded
+	);
+
+	Check
+	(
+		totalDrawn < totalFrustum,
+		"with occlusion fewer instances are drawn than the frustum alone passes"
+	);
+
 	// PRISMLAB_PLANNED_BARRIERS=1 (the *_planned test): every planned layout agreed with the backend's own tracking.
-	Check(device.m_PlannedLayoutMismatchCount == 0, "planned transitions agree with the backend's texture layouts");
+	Check
+	(
+		device.m_PlannedLayoutMismatchCount == 0,
+		"planned transitions agree with the backend's texture layouts"
+	);
 
 	DestroyRenderer(occluding);
 	DestroyRenderer(plain);
 	DestroyMeshTable(scene.m_Meshes);
 	DestroyMaterialTable(scene.m_Materials);
 	DestroyDevice(device);
+
 	return render::gputest::FinishTest(g_FailureCount);
 }

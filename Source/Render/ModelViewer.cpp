@@ -29,7 +29,8 @@ namespace render
 	namespace
 	{
 		constexpr f32 VIEWER_CLEAR_COLOR[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-		constexpr u32 BLOOM_MIN_LEVEL_EDGE = 8; // texels on the short side of the smallest bloom level
+		// texels on the short side of the smallest bloom level
+		constexpr u32 BLOOM_MIN_LEVEL_EDGE = 8;
 		constexpr f32 BLOOM_MAX_INTENSITY = 4.0f;
 		constexpr f32 BLOOM_MAX_THRESHOLD = 64.0f;
 		constexpr f32 BLOOM_MIN_KNEE = 0.01f; // the soft threshold divides by the knee
@@ -40,7 +41,8 @@ namespace render
 		{
 			f32 m_ExposureBloom[4]; // exposure, bloom intensity, scatter, unused
 			f32 m_Threshold[4]; // bright-pass threshold, knee, unused, unused
-			f32 m_Texel[4]; // 1 / width and 1 / height of the first texture the pass reads, unused, unused
+			// 1 / width and 1 / height of the first texture the pass reads, unused, unused
+			f32 m_Texel[4];
 		};
 		static_assert(sizeof(ViewerPostConstants) == 48);
 
@@ -50,21 +52,25 @@ namespace render
 			return std::max(1u, edge >> (level + 1));
 		}
 
-		constexpr f32 FIT_MARGIN = 1.08f;  // how much room the model gets around its bounding sphere
+		constexpr f32 FIT_MARGIN = 1.08f; // how much room the model gets around its bounding sphere
 		constexpr u32 VERTEX_UNIFORM_SLOT_VIEW = 0;
 		// view constants; the instance transforms are in the instance buffer
 		constexpr u32 VERTEX_UNIFORM_COUNT_MODEL = 1;
 		constexpr u32 VERTEX_STORAGE_SLOT_INSTANCES = 0; // g_Instances of Shaders/Pbr.hlsl
 		constexpr u32 VERTEX_STORAGE_COUNT_MODEL = 1;
-		constexpr u32 VERTEX_SLOT_INSTANCE_INDEX = 1; // the per-instance stream of rows of the instance buffer
-		constexpr u32 VERTEX_LOCATION_INSTANCE_INDEX = 5; // VertexInput.instanceIndex (TEXCOORD5) of Shaders/Pbr.hlsl
+		// the per-instance stream of rows of the instance buffer
+		constexpr u32 VERTEX_SLOT_INSTANCE_INDEX = 1;
+		// VertexInput.instanceIndex (TEXCOORD5) of Shaders/Pbr.hlsl
+		constexpr u32 VERTEX_LOCATION_INSTANCE_INDEX = 5;
 		constexpr u32 INSTANCE_INDEX_STRIDE = sizeof(u32);
 		// Instance indices of one frame at most: every draw once as a shadow caster and once in the opaque or blended pass.
 		constexpr u32 INSTANCE_INDICES_PER_DRAW = 2;
 		constexpr u32 FRAGMENT_UNIFORM_SLOT_FRAME = 0;
 		constexpr u32 FRAGMENT_UNIFORM_SLOT_MATERIAL = 1;
-		constexpr u32 GRAPH_UNIFORM_SLOT_FRAME = 1; // the generated material's parameter block owns slot 0
-		constexpr u32 NO_BOUND_MATERIAL = ~0u; // a pass that has put no material's constants and textures in place
+		// the generated material's parameter block owns slot 0
+		constexpr u32 GRAPH_UNIFORM_SLOT_FRAME = 1;
+		// a pass that has put no material's constants and textures in place
+		constexpr u32 NO_BOUND_MATERIAL = ~0u;
 		constexpr u32 SAMPLER_SLOT_SPECULAR = 5;
 		constexpr u32 SAMPLER_SLOT_BRDF = 6;
 
@@ -84,14 +90,17 @@ namespace render
 		};
 		static_assert(sizeof(DrawConstantsVertex) == 96);
 		// Rows packed into the upload ring per piece: a quarter of the ring, so a large model never asks for more than it holds.
-		constexpr u32 INSTANCE_UPLOAD_CHUNK_ROWS = UPLOAD_RING_BYTES / 4 / sizeof(DrawConstantsVertex);
+		constexpr u32 INSTANCE_UPLOAD_CHUNK_ROWS =
+			UPLOAD_RING_BYTES / 4 / sizeof(DrawConstantsVertex);
 
 		// t8
-		constexpr u32 SAMPLER_SLOT_FIRST_EXTENSION = PBR_ENVIRONMENT_FIRST_REGISTER + PBR_ENVIRONMENT_REGISTER_COUNT;
+		constexpr u32 SAMPLER_SLOT_FIRST_EXTENSION =
+			PBR_ENVIRONMENT_FIRST_REGISTER + PBR_ENVIRONMENT_REGISTER_COUNT;
 		static_assert(PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == SAMPLER_SLOT_FIRST_EXTENSION);
 		static_assert(PbrRegisterOfSlot(PBR_SLOT_THICKNESS) + 1 == PBR_MODEL_SAMPLER_COUNT);
 		constexpr u32 FRAGMENT_UNIFORM_COUNT_MODEL = 2; // frame constants, material constants
-		constexpr u32 FRAGMENT_UNIFORM_SLOT_TRANSMISSION = 2; // the transmission pass's own constants
+		// the transmission pass's own constants
+		constexpr u32 FRAGMENT_UNIFORM_SLOT_TRANSMISSION = 2;
 		constexpr u32 FRAGMENT_UNIFORM_COUNT_TRANSMISSION = 3;
 		// Fragment samplers of the pass that blurs and packs the opaque scene: the scene, an unused second slot (Post.hlsl g_Second) and
 		// the chain's levels 1 to SCENE_COLOR_MAX_LEVELS - 1.
@@ -102,7 +111,8 @@ namespace render
 		struct TransmissionConstants
 		{
 			core::Mat4 m_ViewProjection;
-			f32 m_Picture[4]; // width and height of the opaque scene, number of levels of its chain, unused
+			// width and height of the opaque scene, number of levels of its chain, unused
+			f32 m_Picture[4];
 		};
 		static_assert(sizeof(TransmissionConstants) == 80);
 		constexpr u32 VERTEX_LOCATION_SECOND_UV = 3;
@@ -121,38 +131,47 @@ namespace render
 		void FillModelVertexLayout(GraphicsPipelineDesc& desc)
 		{
 			desc.m_Slots[0] = { .m_Stride = sizeof(PackedVertex), .m_IsPerInstance = false };
-			desc.m_Slots[VERTEX_SLOT_INSTANCE_INDEX] = { .m_Stride = INSTANCE_INDEX_STRIDE, .m_IsPerInstance = true };
+			desc.m_Slots[VERTEX_SLOT_INSTANCE_INDEX] =
+			{ .m_Stride = INSTANCE_INDEX_STRIDE,
+														 .m_IsPerInstance = true };
+
 			desc.m_SlotCount = 2;
 			desc.m_Attributes[0] =
 			{ .m_Location = 0,
 									 .m_Slot = 0,
 									 .m_Format = VertexFormat::FLOAT3,
 									 .m_Offset = offsetof(PackedVertex, m_Position) };
+
 			desc.m_Attributes[1] =
 			{ .m_Location = 1,
 									 .m_Slot = 0,
 									 .m_Format = VertexFormat::SHORT2_NORM,
 									 .m_Offset = offsetof(PackedVertex, m_Normal) };
+
 			desc.m_Attributes[2] =
 			{ .m_Location = 2,
 									 .m_Slot = 0,
 									 .m_Format = VertexFormat::HALF2,
 									 .m_Offset = offsetof(PackedVertex, m_Uv0) };
+
 			desc.m_Attributes[3] =
 			{ .m_Location = VERTEX_LOCATION_SECOND_UV,
 									 .m_Slot = 0,
 									 .m_Format = VertexFormat::HALF2,
 									 .m_Offset = offsetof(PackedVertex, m_Uv1) };
+
 			desc.m_Attributes[4] =
 			{ .m_Location = VERTEX_LOCATION_TANGENT,
 									 .m_Slot = 0,
 									 .m_Format = VertexFormat::SHORT2_NORM,
 									 .m_Offset = offsetof(PackedVertex, m_Tangent) };
+
 			desc.m_Attributes[5] =
 			{ .m_Location = VERTEX_LOCATION_INSTANCE_INDEX,
 									 .m_Slot = VERTEX_SLOT_INSTANCE_INDEX,
 									 .m_Format = VertexFormat::UINT1,
 									 .m_Offset = 0 };
+
 			desc.m_AttributeCount = 6;
 		}
 
@@ -160,25 +179,24 @@ namespace render
 		{
 			switch (wrap)
 			{
-			case SamplerWrap::MIRRORED_REPEAT:
-				return SamplerAddressMode::MIRRORED_REPEAT;
-			case SamplerWrap::CLAMP_TO_EDGE:
-				return SamplerAddressMode::CLAMP_TO_EDGE;
-			default:
-				return SamplerAddressMode::REPEAT;
+			case SamplerWrap::MIRRORED_REPEAT: return SamplerAddressMode::MIRRORED_REPEAT;
+			case SamplerWrap::CLAMP_TO_EDGE: return SamplerAddressMode::CLAMP_TO_EDGE;
+			default: return SamplerAddressMode::REPEAT;
 			}
 		}
 
 		SamplerFilterMode ToDevice(SamplerFilter filter)
 		{
-			return filter == SamplerFilter::NEAREST ? SamplerFilterMode::NEAREST : SamplerFilterMode::LINEAR;
+			return filter == SamplerFilter::NEAREST ? SamplerFilterMode::NEAREST
+													: SamplerFilterMode::LINEAR;
 		}
 
 		// A device sampler for a glTF sampler: wrap per axis, min / mag filter, mip filter, and no mip reads when the glTF
 		// minification filter has no mipmap part. Invalid on failure (the binding then keeps the texture's own sampler).
 		SamplerHandle CreateViewerSampler(Device& device, const ModelSampler& sampler)
 		{
-			return CreateSampler(
+			return CreateSampler
+			(
 				device,
 				{ .m_DebugName = "ModelSampler",
 				  .m_MinFilter = ToDevice(sampler.m_MinFilter),
@@ -204,11 +222,21 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
-			if (!ReadShaderBlobForBackend(directory, shaderFile, entry, UsesSpirvShaders(device), spirv, dxil))
+			if (!ReadShaderBlobForBackend
+				(
+					directory,
+					shaderFile,
+					entry,
+					UsesSpirvShaders(device),
+					spirv,
+					dxil
+				))
 			{
 				return {};
 			}
-			return CreateShader(
+
+			return CreateShader
+			(
 				device,
 				{ .m_DebugName = entry,
 				  .m_Stage = stage,
@@ -247,36 +275,60 @@ namespace render
 
 		// Packs the instance buffer row of every draw straight into the upload ring (no staging copy), in pieces the ring holds.
 		// False when the ring refused a piece; the rows before it are queued.
-		bool UploadInstanceRows(Device& device, BufferHandle buffer, std::span<const ViewerDraw> draws)
+		bool UploadInstanceRows(
+			Device& device,
+			BufferHandle buffer,
+			std::span<const ViewerDraw> draws
+		)
 		{
 			for (size_t first = 0; first < draws.size(); first += INSTANCE_UPLOAD_CHUNK_ROWS)
 			{
-				const u32 count = static_cast<u32>(std::min<size_t>(INSTANCE_UPLOAD_CHUNK_ROWS, draws.size() - first));
-				void* const memory = BeginUploadToBuffer(
+				const u32 count = static_cast<u32>
+				(
+					std::min<size_t>(INSTANCE_UPLOAD_CHUNK_ROWS, draws.size() - first)
+				);
+
+				void* const memory = BeginUploadToBuffer
+				(
 					device,
 					buffer,
 					static_cast<u32>(first * sizeof(DrawConstantsVertex)),
 					count * static_cast<u32>(sizeof(DrawConstantsVertex))
 				);
+
 				if (memory == nullptr)
 				{
 					return false;
 				}
+
 				DrawConstantsVertex* const rows = static_cast<DrawConstantsVertex*>(memory);
 				for (u32 i = 0; i < count; ++i)
 				{
 					const ViewerDraw& draw = draws[first + i];
-					std::memcpy(rows[i].m_WorldRows, draw.m_WorldFromLocal.m_Values, sizeof rows[i].m_WorldRows);
-					std::memcpy(rows[i].m_NormalRows, draw.m_NormalRows, sizeof rows[i].m_NormalRows);
+					std::memcpy
+					(
+						rows[i].m_WorldRows,
+						draw.m_WorldFromLocal.m_Values,
+						sizeof rows[i].m_WorldRows
+					);
+
+					std::memcpy
+					(
+						rows[i].m_NormalRows,
+						draw.m_NormalRows,
+						sizeof rows[i].m_NormalRows
+					);
 				}
 			}
+
 			return true;
 		}
 
 		// A 1 x 1 texture of one colour; its pixel is uploaded by ViewerSetModel (uploads need a frame, creation does not have one).
 		TextureHandle CreateSolidTexture(ModelViewer& viewer, const char* name)
 		{
-			return CreateTexture(
+			return CreateTexture
+			(
 				*viewer.m_Device,
 				{ .m_DebugName = name,
 				  .m_Width = 1,
@@ -289,8 +341,9 @@ namespace render
 		// The codecs the viewer may compress model images to: none when compression is off.
 		TextureCodecSupport ViewerCodecSupport(const ModelViewer& viewer)
 		{
-			return viewer.m_IsTextureCompressionEnabled ? QueryTextureCodecSupport(viewer.m_Device->m_Capabilities)
-														: TextureCodecSupport{};
+			return viewer.m_IsTextureCompressionEnabled
+				? QueryTextureCodecSupport(viewer.m_Device->m_Capabilities)
+				: TextureCodecSupport{};
 		}
 
 		// A model image with a full mip chain, compressed to the best format the device samples (BC7/BC5/BC4, ASTC 4x4;
@@ -304,8 +357,9 @@ namespace render
 			const PreparedModelImage* ready = nullptr
 		)
 		{
-			const bool isReady =
-				ready != nullptr && (!ready->m_Compressed.m_Levels.empty() || !ready->m_MipChain.m_Levels.empty());
+			const bool isReady = ready != nullptr &&
+				(!ready->m_Compressed.m_Levels.empty() || !ready->m_MipChain.m_Levels.empty());
+
 			PreparedModelImage made;
 			if (!isReady)
 			{
@@ -318,13 +372,21 @@ namespace render
 					{ .m_Quality = viewer.m_TextureQuality, .m_Jobs = jobs }
 				);
 			}
+
 			const PreparedModelImage& prepared = isReady ? *ready : made;
 			if (!prepared.m_Compressed.m_Levels.empty())
 			{
-				return CreateTextureFromCompressed(*viewer.m_Device, prepared.m_Compressed, "ModelImage");
+				return CreateTextureFromCompressed
+				(
+					*viewer.m_Device,
+					prepared.m_Compressed,
+					"ModelImage"
+				);
 			}
+
 			const ImageMipChain& chain = prepared.m_MipChain;
-			const TextureHandle texture = CreateTexture(
+			const TextureHandle texture = CreateTexture
+			(
 				*viewer.m_Device,
 				{ .m_DebugName = "ModelImage",
 				  .m_Width = image.m_Width,
@@ -333,10 +395,12 @@ namespace render
 				  .m_MipLevels = static_cast<u32>(chain.m_Levels.size()),
 				  .m_IsSampledOnly = true }
 			);
+
 			if (core::IsNullHandle(texture))
 			{
 				return texture;
 			}
+
 			for (u32 level = 0; level < chain.m_Levels.size(); ++level)
 			{
 				const u32 width = chain.m_Widths[level];
@@ -355,11 +419,20 @@ namespace render
 					))
 				{
 					// A texture with a level missing would sample undefined memory: drop it, the material then reads its default.
-					CORE_LOG_ERROR("render: upload of level %u (%ux%u) of a model image failed", level, width, height);
+					CORE_LOG_ERROR
+					(
+						"render: upload of level %u (%ux%u) of a model image failed",
+						level,
+						width,
+						height
+					);
+
 					DestroyTexture(*viewer.m_Device, texture);
+
 					return {};
 				}
 			}
+
 			return texture;
 		}
 
@@ -425,6 +498,7 @@ namespace render
 			{
 				DestroyTexture(device, texture);
 			}
+
 			DestroyBuffer(device, model.m_Vertices);
 			DestroyBuffer(device, model.m_Indices);
 			DestroyBuffer(device, model.m_InstanceBuffer);
@@ -442,6 +516,7 @@ namespace render
 			{
 				DestroyTexture(device, texture);
 			}
+
 			viewer.m_ModelTextures.clear();
 			DestroyBuffer(device, viewer.m_Vertices);
 			DestroyBuffer(device, viewer.m_Indices);
@@ -456,6 +531,7 @@ namespace render
 			{
 				DestroySampler(device, sampler);
 			}
+
 			viewer.m_Samplers.clear();
 			viewer.m_Draws.clear();
 			viewer.m_LodRanges.clear();
@@ -465,6 +541,7 @@ namespace render
 			{
 				RemoveLight(viewer.m_Lights, light);
 			}
+
 			viewer.m_ModelLights.clear();
 		}
 
@@ -482,7 +559,8 @@ namespace render
 
 		TextureHandle CreateViewerColorTarget(Device& device, u32 width, u32 height)
 		{
-			return CreateTexture(
+			return CreateTexture
+			(
 				device,
 				{
 					.m_DebugName = "ViewerColor",
@@ -518,6 +596,7 @@ namespace render
 			0,
 			VERTEX_STORAGE_COUNT_MODEL
 		);
+
 		viewer.m_ModelFragment = LoadShader
 		(
 			device,
@@ -527,6 +606,7 @@ namespace render
 			FRAGMENT_UNIFORM_COUNT_MODEL,
 			PBR_MODEL_SAMPLER_COUNT
 		);
+
 		viewer.m_TransmissionFragment = LoadShader
 		(
 			device,
@@ -536,6 +616,7 @@ namespace render
 			FRAGMENT_UNIFORM_COUNT_TRANSMISSION,
 			PBR_TRANSMISSION_SAMPLER_COUNT
 		);
+
 		viewer.m_Lights = CreateLightTable(MAX_LIGHTS, allocator);
 		viewer.m_ShadowVertexShader = LoadShader
 		(
@@ -547,7 +628,10 @@ namespace render
 			0,
 			VERTEX_STORAGE_COUNT_MODEL
 		);
-		viewer.m_ShadowFragmentShader = LoadShader(device, shaderDirectory, "PSShadow", ShaderStage::FRAGMENT, 0, 0);
+
+		viewer.m_ShadowFragmentShader =
+			LoadShader(device, shaderDirectory, "PSShadow", ShaderStage::FRAGMENT, 0, 0);
+
 		viewer.m_ShadowMaskVertexShader = LoadShader
 		(
 			device,
@@ -558,23 +642,94 @@ namespace render
 			0,
 			VERTEX_STORAGE_COUNT_MODEL
 		);
-		viewer.m_ShadowMaskFragmentShader =
-			LoadShader(device, shaderDirectory, "PSShadowMask", ShaderStage::FRAGMENT, FRAGMENT_UNIFORM_COUNT_MODEL, 1);
-		viewer.m_BackgroundVertex = LoadShader(device, shaderDirectory, "VSBackground", ShaderStage::VERTEX, 1, 0);
-		viewer.m_BackgroundFragment =
-			LoadShader(device, shaderDirectory, "PSBackground", ShaderStage::FRAGMENT, 1, VIEWER_TEXTURE_SLOT_COUNT);
+
+		viewer.m_ShadowMaskFragmentShader = LoadShader
+		(
+			device,
+			shaderDirectory,
+			"PSShadowMask",
+			ShaderStage::FRAGMENT,
+			FRAGMENT_UNIFORM_COUNT_MODEL,
+			1
+		);
+
+		viewer.m_BackgroundVertex =
+			LoadShader(device, shaderDirectory, "VSBackground", ShaderStage::VERTEX, 1, 0);
+
+		viewer.m_BackgroundFragment = LoadShader
+		(
+			device,
+			shaderDirectory,
+			"PSBackground",
+			ShaderStage::FRAGMENT,
+			1,
+			VIEWER_TEXTURE_SLOT_COUNT
+		);
+
 		viewer.m_ColorTarget = CreateViewerColorTarget(device, width, height);
-		viewer.m_PostVertexShader = LoadShader(device, shaderDirectory, "VSPost", ShaderStage::VERTEX, 0, 0, 0, "Post");
-		viewer.m_BloomBrightFragment =
-			LoadShader(device, shaderDirectory, "PSBloomBright", ShaderStage::FRAGMENT, 1, 1, 0, "Post");
-		viewer.m_BloomDownFragment =
-			LoadShader(device, shaderDirectory, "PSBloomDown", ShaderStage::FRAGMENT, 1, 1, 0, "Post");
-		viewer.m_BloomUpFragment =
-			LoadShader(device, shaderDirectory, "PSBloomUp", ShaderStage::FRAGMENT, 1, 2, 0, "Post");
-		viewer.m_CompositeFragment =
-			LoadShader(device, shaderDirectory, "PSComposite", ShaderStage::FRAGMENT, 1, 2, 0, "Post");
-		viewer.m_SceneDownFragment =
-			LoadShader(device, shaderDirectory, "PSSceneDown", ShaderStage::FRAGMENT, 1, 1, 0, "Post");
+		viewer.m_PostVertexShader =
+			LoadShader(device, shaderDirectory, "VSPost", ShaderStage::VERTEX, 0, 0, 0, "Post");
+
+		viewer.m_BloomBrightFragment = LoadShader
+		(
+			device,
+			shaderDirectory,
+			"PSBloomBright",
+			ShaderStage::FRAGMENT,
+			1,
+			1,
+			0,
+			"Post"
+		);
+
+		viewer.m_BloomDownFragment = LoadShader
+		(
+			device,
+			shaderDirectory,
+			"PSBloomDown",
+			ShaderStage::FRAGMENT,
+			1,
+			1,
+			0,
+			"Post"
+		);
+
+		viewer.m_BloomUpFragment = LoadShader
+		(
+			device,
+			shaderDirectory,
+			"PSBloomUp",
+			ShaderStage::FRAGMENT,
+			1,
+			2,
+			0,
+			"Post"
+		);
+
+		viewer.m_CompositeFragment = LoadShader
+		(
+			device,
+			shaderDirectory,
+			"PSComposite",
+			ShaderStage::FRAGMENT,
+			1,
+			2,
+			0,
+			"Post"
+		);
+
+		viewer.m_SceneDownFragment = LoadShader
+		(
+			device,
+			shaderDirectory,
+			"PSSceneDown",
+			ShaderStage::FRAGMENT,
+			1,
+			1,
+			0,
+			"Post"
+		);
+
 		viewer.m_SceneAtlasFragment = LoadShader
 		(
 			device,
@@ -586,7 +741,9 @@ namespace render
 			0,
 			"Post"
 		);
-		viewer.m_PostSampler = CreateSampler(
+
+		viewer.m_PostSampler = CreateSampler
+		(
 			device,
 			{ .m_DebugName = "ViewerPostLinear",
 			  .m_AddressU = SamplerAddressMode::CLAMP_TO_EDGE,
@@ -594,10 +751,12 @@ namespace render
 			  .m_AddressW = SamplerAddressMode::CLAMP_TO_EDGE,
 			  .m_UsesMips = false }
 		);
+
 		GraphicsPipelineDesc postPipeline;
 		postPipeline.m_VertexShader = viewer.m_PostVertexShader;
 		postPipeline.m_ColorFormat = VIEWER_HDR_FORMAT;
-		postPipeline.m_DepthFormat = TextureFormat::NONE; // the post passes have no depth attachment
+		// the post passes have no depth attachment
+		postPipeline.m_DepthFormat = TextureFormat::NONE;
 		postPipeline.m_IsDepthTestEnabled = false;
 		postPipeline.m_IsDepthWriteEnabled = false;
 		postPipeline.m_IsBackFaceCullingEnabled = false;
@@ -622,7 +781,8 @@ namespace render
 		viewer.m_CompositePipeline = CreateGraphicsPipeline(device, postPipeline);
 		GraphicsPipelineDesc modelPipeline;
 		modelPipeline.m_DebugName = "pbr model";
-		modelPipeline.m_ColorFormat = VIEWER_HDR_FORMAT; // linear light; Post.hlsl makes the picture
+		// linear light; Post.hlsl makes the picture
+		modelPipeline.m_ColorFormat = VIEWER_HDR_FORMAT;
 		modelPipeline.m_VertexShader = viewer.m_ModelVertexShader;
 		modelPipeline.m_FragmentShader = viewer.m_ModelFragment;
 		FillModelVertexLayout(modelPipeline);
@@ -639,7 +799,8 @@ namespace render
 		shadowPipeline.m_VertexShader = viewer.m_ShadowMaskVertexShader;
 		shadowPipeline.m_FragmentShader = viewer.m_ShadowMaskFragmentShader;
 		viewer.m_ShadowMaskPipeline = CreateGraphicsPipeline(device, shadowPipeline);
-		viewer.m_ShadowMap = CreateTexture(
+		viewer.m_ShadowMap = CreateTexture
+		(
 			device,
 			{ .m_DebugName = "ViewerShadowMap",
 			  .m_Width = viewer.m_Shadow.m_Resolution,
@@ -647,7 +808,9 @@ namespace render
 			  .m_Format = TextureFormat::D16,
 			  .m_IsSampledDepth = true }
 		);
-		viewer.m_ShadowSampler = CreateSampler(
+
+		viewer.m_ShadowSampler = CreateSampler
+		(
 			device,
 			{ .m_DebugName = "ViewerShadowCompare",
 			  .m_MinFilter = SamplerFilterMode::NEAREST,
@@ -659,6 +822,7 @@ namespace render
 			  .m_UsesMips = false,
 			  .m_IsComparison = true }
 		);
+
 		viewer.m_ModelPipeline = CreateGraphicsPipeline(device, modelPipeline);
 		modelPipeline.m_DebugName = "pbr model mirrored";
 		modelPipeline.m_IsFrontFaceClockwise = true;
@@ -705,26 +869,39 @@ namespace render
 		viewer.m_DefaultNormal = CreateSolidTexture(viewer, "ViewerFlatNormal");
 		// The pixels of the default textures are uploaded by ViewerSetModel.
 		const bool ok = !core::IsNullHandle(viewer.m_ModelVertexShader) &&
-			!core::IsNullHandle(viewer.m_ModelFragment) && !core::IsNullHandle(viewer.m_BackgroundVertex) &&
-			!core::IsNullHandle(viewer.m_BackgroundFragment) && !core::IsNullHandle(viewer.m_ModelPipeline) &&
+			!core::IsNullHandle(viewer.m_ModelFragment) &&
+			!core::IsNullHandle(viewer.m_BackgroundVertex) &&
+			!core::IsNullHandle(viewer.m_BackgroundFragment) &&
+			!core::IsNullHandle(viewer.m_ModelPipeline) &&
 			!core::IsNullHandle(viewer.m_ModelPipelineDoubleSided) &&
-			!core::IsNullHandle(viewer.m_BackgroundPipeline) && !core::IsNullHandle(viewer.m_ColorTarget) &&
-			!core::IsNullHandle(viewer.m_ShadowPipeline) && !core::IsNullHandle(viewer.m_ShadowMap) &&
-			!core::IsNullHandle(viewer.m_ShadowSampler) && !core::IsNullHandle(viewer.m_ShadowMaskPipeline) &&
-			!core::IsNullHandle(viewer.m_BlendPipeline) && !core::IsNullHandle(viewer.m_BlendPipelineDoubleSided) &&
+			!core::IsNullHandle(viewer.m_BackgroundPipeline) &&
+			!core::IsNullHandle(viewer.m_ColorTarget) &&
+			!core::IsNullHandle(viewer.m_ShadowPipeline) &&
+			!core::IsNullHandle(viewer.m_ShadowMap) &&
+			!core::IsNullHandle(viewer.m_ShadowSampler) &&
+			!core::IsNullHandle(viewer.m_ShadowMaskPipeline) &&
+			!core::IsNullHandle(viewer.m_BlendPipeline) &&
+			!core::IsNullHandle(viewer.m_BlendPipelineDoubleSided) &&
 			!core::IsNullHandle(viewer.m_ModelPipelineMirrored) &&
-			!core::IsNullHandle(viewer.m_BlendPipelineMirrored) && !core::IsNullHandle(viewer.m_DefaultWhite) &&
-			!core::IsNullHandle(viewer.m_DefaultNormal) && !core::IsNullHandle(viewer.m_BloomBrightPipeline) &&
-			!core::IsNullHandle(viewer.m_BloomDownPipeline) && !core::IsNullHandle(viewer.m_BloomUpPipeline) &&
-			!core::IsNullHandle(viewer.m_CompositePipeline) && !core::IsNullHandle(viewer.m_PostSampler) &&
+			!core::IsNullHandle(viewer.m_BlendPipelineMirrored) &&
+			!core::IsNullHandle(viewer.m_DefaultWhite) &&
+			!core::IsNullHandle(viewer.m_DefaultNormal) &&
+			!core::IsNullHandle(viewer.m_BloomBrightPipeline) &&
+			!core::IsNullHandle(viewer.m_BloomDownPipeline) &&
+			!core::IsNullHandle(viewer.m_BloomUpPipeline) &&
+			!core::IsNullHandle(viewer.m_CompositePipeline) &&
+			!core::IsNullHandle(viewer.m_PostSampler) &&
 			!core::IsNullHandle(viewer.m_TransmissionPipeline) &&
 			!core::IsNullHandle(viewer.m_TransmissionPipelineDoubleSided) &&
 			!core::IsNullHandle(viewer.m_TransmissionPipelineMirrored) &&
-			!core::IsNullHandle(viewer.m_SceneDownPipeline) && !core::IsNullHandle(viewer.m_SceneAtlasPipeline);
+			!core::IsNullHandle(viewer.m_SceneDownPipeline) &&
+			!core::IsNullHandle(viewer.m_SceneAtlasPipeline);
+
 		if (!ok)
 		{
 			DestroyModelViewer(viewer);
 		}
+
 		return ok;
 	}
 
@@ -734,21 +911,25 @@ namespace render
 		{
 			return true;
 		}
+
 		if (viewer.m_Device == nullptr || width == 0 || height == 0)
 		{
 			return false;
 		}
+
 		// The colour target is the only kept resource of the picture's size: depth is a transient of the frame graph.
 		const TextureHandle resized = CreateViewerColorTarget(*viewer.m_Device, width, height);
 		if (core::IsNullHandle(resized))
 		{
 			return false;
 		}
+
 		DestroyTexture(*viewer.m_Device, viewer.m_ColorTarget);
 		viewer.m_ColorTarget = resized;
 		viewer.m_Width = width;
 		viewer.m_Height = height;
 		++viewer.m_ContentRevision;
+
 		return true;
 	}
 
@@ -779,12 +960,15 @@ namespace render
 			DestroyGraphicsPipeline(device, viewer.m_ModelPipeline);
 			DestroyGraphicsPipeline(device, viewer.m_ModelPipelineDoubleSided);
 			DestroyGraphicsPipeline(device, viewer.m_ModelPipelineMirrored);
-			DestroyGraphicsPipeline(device, viewer.m_GraphPipelineMirrored); // before the set's fragment shader
+			// before the set's fragment shader
+			DestroyGraphicsPipeline(device, viewer.m_GraphPipelineMirrored);
+
 			DestroyGraphMaterialPipelines(device, viewer.m_GraphPipelines);
 			for (const TextureHandle texture : viewer.m_GraphTextures)
 			{
 				DestroyTexture(device, texture);
 			}
+
 			DestroyGraphicsPipeline(device, viewer.m_BackgroundPipeline);
 			DestroyShader(device, viewer.m_ModelVertexShader);
 			DestroyShader(device, viewer.m_ModelFragment);
@@ -810,6 +994,7 @@ namespace render
 			DestroyShader(device, viewer.m_CompositeFragment);
 			DestroyGpuPool(viewer.m_FrameGraphGpuPool, device);
 		}
+
 		viewer = ModelViewer{};
 	}
 
@@ -831,7 +1016,9 @@ namespace render
 			draw.m_WorldCenter = core::TransformPoint(worlds[i], draw.m_LocalCenter);
 			draw.m_IsVisible = i >= shown.size() || shown[i] != 0;
 		}
-		viewer.m_GrownBoundingSphere = GrowViewerBoundingSphere(viewer.m_BoundingSphere, viewer.m_Draws);
+
+		viewer.m_GrownBoundingSphere =
+			GrowViewerBoundingSphere(viewer.m_BoundingSphere, viewer.m_Draws);
 	}
 
 	bool ViewerSetModel(
@@ -848,13 +1035,16 @@ namespace render
 		{
 			return false;
 		}
+
 		LoadedModel oldModel = MoveModel(viewer);
 		const auto fail = [&]()
 		{
 			ReleaseModel(viewer);
 			RestoreModel(viewer, std::move(oldModel));
+
 			return false;
 		};
+
 		// One index buffer and one vertex buffer for all primitives; each primitive remembers its first index and vertex.
 		core::Array<PackedVertex> packedVertices(allocator);
 		core::Array<u32> baseVertices(allocator);
@@ -862,6 +1052,7 @@ namespace render
 		{
 			return fail();
 		}
+
 		std::vector<u32> indices;
 		std::vector<ViewerDraw> primitiveSlices(model.m_Primitives.size());
 		// Indices count from their primitive's first vertex: the largest primitive decides the whole buffer's type.
@@ -885,51 +1076,71 @@ namespace render
 				viewer.m_LodRanges.push_back({ .m_FirstIndex = lodBase + lod.m_FirstIndex,
 											   .m_IndexCount = lod.m_IndexCount,
 											   .m_Error = lod.m_Error });
+
 				viewer.m_LodErrors.push_back(lod.m_Error);
 			}
 		}
+
 		viewer.m_IndexType = ChooseIndexType(largestVertexCount);
 		// A buffer size is a u32: a model past 4 GiB of vertices or indices is refused, not truncated.
 		const u64 vertexBytes = static_cast<u64>(packedVertices.m_Count) * sizeof(PackedVertex);
-		const u64 instanceBytes = static_cast<u64>(model.m_Instances.size()) * sizeof(DrawConstantsVertex);
-		const u64 instanceIndexBytes =
-			static_cast<u64>(model.m_Instances.size()) * INSTANCE_INDICES_PER_DRAW * INSTANCE_INDEX_STRIDE;
-		const u64 indexBytesTotal = static_cast<u64>(indices.size()) * IndexBytes(viewer.m_IndexType);
-		const u64 largestBufferBytes = std::max({ vertexBytes, indexBytesTotal, instanceBytes, instanceIndexBytes });
+		const u64 instanceBytes =
+			static_cast<u64>(model.m_Instances.size()) * sizeof(DrawConstantsVertex);
+
+		const u64 instanceIndexBytes = static_cast<u64>(model.m_Instances.size()) *
+			INSTANCE_INDICES_PER_DRAW * INSTANCE_INDEX_STRIDE;
+		const u64 indexBytesTotal =
+			static_cast<u64>(indices.size()) * IndexBytes(viewer.m_IndexType);
+
+		const u64 largestBufferBytes =
+			std::max({ vertexBytes, indexBytesTotal, instanceBytes, instanceIndexBytes });
+
 		if (largestBufferBytes > UINT32_MAX)
 		{
-			CORE_LOG_ERROR(
+			CORE_LOG_ERROR
+			(
 				"render: the model needs a %llu-byte buffer, more than a buffer can hold",
 				static_cast<unsigned long long>(largestBufferBytes)
 			);
+
 			return fail();
 		}
-		viewer.m_Vertices = CreateBuffer(
+
+		viewer.m_Vertices = CreateBuffer
+		(
 			device,
 			{ .m_DebugName = "ViewerVertices",
-			.m_Size = static_cast<u32>(vertexBytes),
-			.m_Usage = BUFFER_USAGE_VERTEX }
+			  .m_Size = static_cast<u32>(vertexBytes),
+			  .m_Usage = BUFFER_USAGE_VERTEX }
 		);
-		viewer.m_Indices = CreateBuffer(
+
+		viewer.m_Indices = CreateBuffer
+		(
 			device,
 			{ .m_DebugName = "ViewerIndices",
 			  .m_Size = static_cast<u32>(indices.size() * IndexBytes(viewer.m_IndexType)),
 			  .m_Usage = BUFFER_USAGE_INDEX }
 		);
-		viewer.m_InstanceBuffer = CreateBuffer(
+
+		viewer.m_InstanceBuffer = CreateBuffer
+		(
 			device,
 			{ .m_DebugName = "ViewerInstances",
 			  .m_Size = static_cast<u32>(instanceBytes),
 			  .m_Usage = BUFFER_USAGE_STORAGE_READ }
 		);
-		viewer.m_InstanceIndexBuffer = CreateBuffer(
+
+		viewer.m_InstanceIndexBuffer = CreateBuffer
+		(
 			device,
 			{ .m_DebugName = "ViewerInstanceIndices",
 			  .m_Size = static_cast<u32>(instanceIndexBytes),
 			  .m_Usage = BUFFER_USAGE_VERTEX }
 		);
+
 		if (core::IsNullHandle(viewer.m_Vertices) || core::IsNullHandle(viewer.m_Indices) ||
-			core::IsNullHandle(viewer.m_InstanceBuffer) || core::IsNullHandle(viewer.m_InstanceIndexBuffer))
+			core::IsNullHandle(viewer.m_InstanceBuffer) ||
+			core::IsNullHandle(viewer.m_InstanceIndexBuffer))
 		{
 			return fail();
 		}
@@ -940,11 +1151,24 @@ namespace render
 			return fail();
 		}
 
-		bool isUploaded =
-			UploadToBuffer(device, viewer.m_Vertices, 0, packedVertices.m_Items, static_cast<u32>(vertexBytes));
+		bool isUploaded = UploadToBuffer
+		(
+			device,
+			viewer.m_Vertices,
+			0,
+			packedVertices.m_Items,
+			static_cast<u32>(vertexBytes)
+		);
+
 		const std::vector<u8> indexBytes = PackIndices(indices, viewer.m_IndexType);
-		isUploaded =
-			UploadToBuffer(device, viewer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size())) &&
+		isUploaded = UploadToBuffer
+					 (
+						 device,
+						 viewer.m_Indices,
+						 0,
+						 indexBytes.data(),
+						 static_cast<u32>(indexBytes.size())
+					 ) &&
 			isUploaded;
 		// The default textures are uploaded again here (cheap) so they are on the GPU before the first draw.
 		const u8 white[4] = { 255, 255, 255, 255 };
@@ -963,11 +1187,13 @@ namespace render
 				viewer.m_ModelTextures.push_back(imageTextures[i]);
 			}
 		}
+
 		// Samplers: one per glTF sampler of the file, then the default (repeat, linear, mips) for textures without one.
 		for (const ModelSampler& source : model.m_Samplers)
 		{
 			viewer.m_Samplers.push_back(CreateViewerSampler(device, source));
 		}
+
 		const u32 defaultSampler = static_cast<u32>(viewer.m_Samplers.size());
 		viewer.m_Samplers.push_back(CreateViewerSampler(device, ModelSampler{}));
 		// Textures that a slot does not fill read a neutral texture: flat for normal maps, white for everything else.
@@ -977,14 +1203,20 @@ namespace render
 			{
 				const ModelTextureSlot& texture = PbrSlotOf(source, slot);
 				const bool isNormal = slot == PBR_SLOT_NORMAL || slot == PBR_SLOT_CLEARCOAT_NORMAL;
-				const bool hasImage = texture.m_Image != NO_INDEX && texture.m_Image < imageTextures.size() &&
+				const bool hasImage = texture.m_Image != NO_INDEX &&
+					texture.m_Image < imageTextures.size() &&
 					!core::IsNullHandle(imageTextures[texture.m_Image]);
-				const auto fallbackTexture = isNormal ? viewer.m_DefaultNormal : viewer.m_DefaultWhite;
-				target.m_Textures[slot] = hasImage ? imageTextures[texture.m_Image] : fallbackTexture;
-				target.m_Samplers[slot] =
-					texture.m_Sampler < model.m_Samplers.size() ? texture.m_Sampler : defaultSampler;
+
+				const auto fallbackTexture =
+					isNormal ? viewer.m_DefaultNormal : viewer.m_DefaultWhite;
+				target.m_Textures[slot] =
+					hasImage ? imageTextures[texture.m_Image] : fallbackTexture;
+				target.m_Samplers[slot] = texture.m_Sampler < model.m_Samplers.size()
+					? texture.m_Sampler
+					: defaultSampler;
 			}
 		};
+
 		viewer.m_Materials.reserve(model.m_Materials.size() + 1);
 		for (const ModelMaterial& source : model.m_Materials)
 		{
@@ -996,6 +1228,7 @@ namespace render
 			material.m_IsTransmissive = source.m_TransmissionFactor > 0.0f;
 			viewer.m_Materials.push_back(material);
 		}
+
 		// The material for primitives that name none: a neutral dielectric, so a file without materials looks reasonable (the glTF
 		// default, white and fully metallic and rough, would be harsh).
 		ModelMaterial neutral;
@@ -1014,28 +1247,38 @@ namespace render
 			const u32 materialIndex = instance.m_Material != NO_INDEX
 				? instance.m_Material
 				: model.m_Primitives[instance.m_Primitive].m_Material;
-			draw.m_Material =
-				materialIndex != NO_INDEX && materialIndex < fallbackIndex ? materialIndex : fallbackIndex;
+			draw.m_Material = materialIndex != NO_INDEX && materialIndex < fallbackIndex
+				? materialIndex
+				: fallbackIndex;
 			draw.m_WorldFromLocal = instance.m_WorldFromLocal;
 			draw.m_WorldScale = core::MaxAxisScale(instance.m_WorldFromLocal);
-			draw.m_LocalCenter = model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Center;
-			draw.m_LocalRadius = model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Radius;
-			draw.m_WorldCenter = core::TransformPoint(instance.m_WorldFromLocal, draw.m_LocalCenter);
+			draw.m_LocalCenter =
+				model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Center;
+			draw.m_LocalRadius =
+				model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Radius;
+			draw.m_WorldCenter =
+				core::TransformPoint(instance.m_WorldFromLocal, draw.m_LocalCenter);
+
 			ComputeNormalRows(instance.m_WorldFromLocal, draw.m_NormalRows);
 			viewer.m_Draws.push_back(draw);
 		}
-		isUploaded = UploadInstanceRows(device, viewer.m_InstanceBuffer, viewer.m_Draws) && isUploaded;
+
+		isUploaded =
+			UploadInstanceRows(device, viewer.m_InstanceBuffer, viewer.m_Draws) && isUploaded;
 		viewer.m_IsInstanceBufferDirty = false;
 		const bool isSubmitted = EndFrame(device, {}, nullptr);
 		if (!isUploaded || !isSubmitted)
 		{
 			CORE_LOG_ERROR("render: the model's data did not reach the GPU");
+
 			return fail();
 		}
+
 		for (const LightHandle light : oldModel.m_ModelLights)
 		{
 			RemoveLight(viewer.m_Lights, light);
 		}
+
 		for (const LightRecord& light : model.m_Lights)
 		{
 			const LightHandle handle = AddLight(viewer.m_Lights, light);
@@ -1044,6 +1287,7 @@ namespace render
 				viewer.m_ModelLights.push_back(handle);
 			}
 		}
+
 		viewer.m_BoundingSphere = model.m_BoundingSphere;
 		viewer.m_GrownBoundingSphere = viewer.m_BoundingSphere;
 		++viewer.m_ContentRevision;
@@ -1068,6 +1312,7 @@ namespace render
 		viewer.m_BrdfLut = textures.m_BrdfLut;
 		std::memcpy(viewer.m_ShIrradiance, ibl.m_ShIrradiance, sizeof viewer.m_ShIrradiance);
 		viewer.m_SpecularMipCount = ibl.m_SpecularMipCount;
+
 		return true;
 	}
 
@@ -1111,14 +1356,26 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		}
 
 		// Every uniform push of ViewerRender goes through these three, so ViewerFrameCost counts all of them.
-		void PushVertexConstants(Device& device, ViewerFrameCost& cost, u32 slot, const void* data, u32 size)
+		void PushVertexConstants(
+			Device& device,
+			ViewerFrameCost& cost,
+			u32 slot,
+			const void* data,
+			u32 size
+		)
 		{
 			PushVertexUniforms(device, slot, data, size);
 			++cost.m_UniformPushes;
 			cost.m_VertexUniformBytes += size;
 		}
 
-		void PushFragmentConstants(Device& device, ViewerFrameCost& cost, u32 slot, const void* data, u32 size)
+		void PushFragmentConstants(
+			Device& device,
+			ViewerFrameCost& cost,
+			u32 slot,
+			const void* data,
+			u32 size
+		)
 		{
 			PushFragmentUniforms(device, slot, data, size);
 			++cost.m_UniformPushes;
@@ -1144,12 +1401,15 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					Length(draw.m_WorldCenter - eye),
 					lodPixelsPerWorldUnit
 				);
+
 				if (level > 0)
 				{
 					const ViewerLodRange& range = viewer.m_LodRanges[draw.m_FirstLod + level - 1];
+
 					return { range.m_FirstIndex, range.m_IndexCount };
 				}
 			}
+
 			return { draw.m_FirstIndex, draw.m_IndexCount };
 		}
 
@@ -1178,16 +1438,25 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		if (viewer.m_Device == nullptr)
 		{
 			SetMaterialCompileFailure(viewer.m_GraphCompile, "viewer has no render device");
+
 			return;
 		}
+
 		std::string lighting;
 		if (!ReadTextFile(viewer.m_ShaderDirectory + "/PbrLighting.hlsli", lighting))
 		{
-			SetMaterialCompileFailure(viewer.m_GraphCompile, "PbrLighting.hlsli not found in the shader directory");
+			SetMaterialCompileFailure
+			(
+				viewer.m_GraphCompile,
+				"PbrLighting.hlsli not found in the shader directory"
+			);
+
 			return;
 		}
+
 		// The frame constants of the viewer take fragment slot 1 here: slot 0 belongs to the generated MaterialParams block.
-		const std::string text = "#define PRISMLAB_PBR_FRAME_REGISTER b1\n#define PRISMLAB_PBR_FRAME_BINDING 1\n" +
+		const std::string text =
+			"#define PRISMLAB_PBR_FRAME_REGISTER b1\n#define PRISMLAB_PBR_FRAME_BINDING 1\n" +
 			lighting + MaterialTextureDeclarations() + materialHlsl + GRAPH_MATERIAL_WRAPPER_HLSL;
 		const MaterialCompilePart part = { .m_EntryPoint = "PSGraph", .m_Profile = "ps_6_0" };
 		SubmitMaterialCompile
@@ -1221,10 +1490,12 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			return false;
 		}
+
 		Device& device = *viewer.m_Device;
 		++viewer.m_ContentRevision;
 		DestroyTexture(device, viewer.m_GraphTextures[slot]);
-		viewer.m_GraphTextures[slot] = CreateTexture(
+		viewer.m_GraphTextures[slot] = CreateTexture
+		(
 			device,
 			{
 				.m_DebugName = "GraphTexture",
@@ -1233,12 +1504,17 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				.m_Format = TextureFormat::RGBA8,
 			}
 		);
+
 		if (core::IsNullHandle(viewer.m_GraphTextures[slot]) || !BeginFrame(device))
 		{
 			return false;
 		}
-		const bool isUploaded = UploadToTexture(device, viewer.m_GraphTextures[slot], rgba, width, height);
+
+		const bool isUploaded =
+			UploadToTexture(device, viewer.m_GraphTextures[slot], rgba, width, height);
+
 		const bool isEnded = EndFrame(device, {}, nullptr);
+
 		return isUploaded && isEnded;
 	}
 
@@ -1248,18 +1524,22 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			return viewer.m_GraphCompile.m_State;
 		}
+
 		// Something new to build from: now the blob is copied.
 		material::ShaderResult result;
 		if (!CopyMaterialCompileResults(viewer.m_GraphCompile, { &result, 1 }))
 		{
-			return viewer.m_GraphCompile.m_State; // changed since the poll: the next one starts over
+			// changed since the poll: the next one starts over
+			return viewer.m_GraphCompile.m_State;
 		}
+
 		Device& device = *viewer.m_Device;
 		// Built beside the set in use, which stays until every new object exists (SwapGraphMaterialPipelines).
 		GraphMaterialPipelines candidate;
 		candidate.m_BlobHash = result.m_Hash;
 		// The blob is already for this device backend, so it goes into both slots; CreateShader picks one.
-		candidate.m_FragmentShader = CreateShader(
+		candidate.m_FragmentShader = CreateShader
+		(
 			device,
 			{ .m_DebugName = "PSGraph",
 			  .m_Stage = ShaderStage::FRAGMENT,
@@ -1271,6 +1551,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			  .m_UniformBufferCount = 2,
 			  .m_SamplerCount = VIEWER_TEXTURE_SLOT_COUNT }
 		);
+
 		GraphicsPipelineDesc model;
 		model.m_DebugName = "pbr graph";
 		model.m_ColorFormat = VIEWER_HDR_FORMAT;
@@ -1296,20 +1577,26 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		}
 
 		GraphMaterialPipelines retired;
-		const bool isSwapped = SwapGraphMaterialPipelines(viewer.m_GraphPipelines, candidate, retired);
+		const bool isSwapped =
+			SwapGraphMaterialPipelines(viewer.m_GraphPipelines, candidate, retired);
+
 		if (isSwapped)
 		{
 			std::swap(viewer.m_GraphPipelineMirrored, mirrored);
 		}
 
 		DestroyGraphicsPipeline(device, mirrored); // the replaced one, or the candidate's
-		DestroyGraphMaterialPipelines(device, retired); // the replaced set, or the candidate's partial objects
-		FinishMaterialCompile(
+		// the replaced set, or the candidate's partial objects
+		DestroyGraphMaterialPipelines(device, retired);
+
+		FinishMaterialCompile
+		(
 			viewer.m_GraphCompile,
 			{ &result, 1 },
 			isSwapped,
 			"pipeline creation failed (the previous material stays)"
 		);
+
 		return viewer.m_GraphCompile.m_State;
 	}
 
@@ -1321,6 +1608,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 	bool ViewerRemoveLight(ModelViewer& viewer, LightHandle handle)
 	{
 		std::erase(viewer.m_ModelLights, handle);
+
 		return RemoveLight(viewer.m_Lights, handle);
 	}
 
@@ -1349,7 +1637,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		if (clamped.m_Resolution != viewer.m_Shadow.m_Resolution)
 		{
 			Device& device = *viewer.m_Device;
-			const TextureHandle resized = CreateTexture(
+			const TextureHandle resized = CreateTexture
+			(
 				device,
 				{ .m_DebugName = "ViewerShadowMap",
 				  .m_Width = clamped.m_Resolution,
@@ -1357,14 +1646,18 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				  .m_Format = TextureFormat::D16,
 				  .m_IsSampledDepth = true }
 			);
+
 			if (core::IsNullHandle(resized))
 			{
 				return false;
 			}
+
 			DestroyTexture(device, viewer.m_ShadowMap);
 			viewer.m_ShadowMap = resized;
 		}
+
 		viewer.m_Shadow = clamped;
+
 		return true;
 	}
 
@@ -1374,6 +1667,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			material::WaitIdle(*viewer.m_GraphCompile.m_Service);
 		}
+
 		return ViewerPollGraphMaterial(viewer);
 	}
 
@@ -1398,6 +1692,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			++count;
 		}
+
 		return count;
 	}
 
@@ -1408,7 +1703,10 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			return (static_cast<u64>(handle.m_Index) << 32) | handle.m_Generation;
 		};
-		const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && IsComplete(viewer.m_GraphPipelines);
+
+		const bool usesGraphMaterial =
+			viewer.m_UsesGraphMaterial && IsComplete(viewer.m_GraphPipelines);
+
 		const u64 numbers[] =
 		{
 			viewer.m_Width,
@@ -1436,6 +1734,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			viewer.m_Bloom.m_LevelCount,
 			handleNumber(viewer.m_PostSampler),
 		};
+
 		u64 hash = core::HashBytes64(numbers, sizeof numbers);
 		for (const TextureHandle texture : viewer.m_GraphTextures)
 		{
@@ -1463,15 +1762,18 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			viewer.m_BoundingSphere.m_Center.z,
 			viewer.m_BoundingSphere.m_Radius,
 		};
+
 		hash = core::HashBytes64(values, sizeof values, hash);
 		const std::vector<f32>& graphParameters = viewer.m_GraphCompile.m_Parameters;
-		hash = core::HashBytes64(graphParameters.data(), graphParameters.size() * sizeof(f32), hash);
+		hash =
+			core::HashBytes64(graphParameters.data(), graphParameters.size() * sizeof(f32), hash);
 
 		// The rows are rows of floats without padding, and PackLights zeroes the unused ones.
 		ShaderLights lights;
 		PackLights(viewer.m_Lights, lights);
 		const u64 lightCount[] = { lights.m_Count };
 		hash = core::HashBytes64(lightCount, sizeof lightCount, hash);
+
 		return core::HashBytes64(lights.m_Lights, sizeof lights.m_Lights, hash);
 	}
 
@@ -1483,14 +1785,17 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			return false;
 		}
+
 		ViewerFrameCost& cost = viewer.m_FrameCost;
 		cost = {};
 		const f64 setupStart = GetTimeInSeconds();
 		// Orbit camera: looks at the centre of the model's bounding sphere from a distance that fits it.
 		const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);
-		const f32 grownExtent = core::Length(viewer.m_GrownBoundingSphere.m_Center - viewer.m_BoundingSphere.m_Center) +
+		const f32 grownExtent =
+			core::Length(viewer.m_GrownBoundingSphere.m_Center - viewer.m_BoundingSphere.m_Center) +
 			viewer.m_GrownBoundingSphere.m_Radius;
-		const f32 distance = radius / std::sin(view.m_FieldOfView * 0.5f) * FIT_MARGIN * view.m_DistanceScale;
+		const f32 distance =
+			radius / std::sin(view.m_FieldOfView * 0.5f) * FIT_MARGIN * view.m_DistanceScale;
 		const core::Vec3 orbitCenter = viewer.m_BoundingSphere.m_Center;
 		const core::Vec3 eye = orbitCenter +
 			core::Vec3{ std::cos(view.m_Pitch) * std::sin(view.m_Yaw),
@@ -1498,8 +1803,10 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 						std::cos(view.m_Pitch) * std::cos(view.m_Yaw) } *
 				distance;
 		const f32 aspect = static_cast<f32>(viewer.m_Width) / static_cast<f32>(viewer.m_Height);
-		const core::Mat4 viewProjection = Multiply(
-			core::Perspective(
+		const core::Mat4 viewProjection = Multiply
+		(
+			core::Perspective
+			(
 				view.m_FieldOfView,
 				aspect,
 				std::fmax(distance - std::fmax(radius * 2.0f, grownExtent), radius * 0.05f),
@@ -1507,6 +1814,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			),
 			LookAt(eye, orbitCenter, { 0.0f, 1.0f, 0.0f })
 		);
+
 		ViewConstantsVertex viewConstants = {};
 		viewConstants.m_ViewProjection = viewProjection;
 		viewConstants.m_InverseViewProjection = InvertMatrix(viewProjection);
@@ -1516,7 +1824,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		frameConstants.m_CameraPosition[2] = eye.z;
 		std::memcpy(frameConstants.m_Sh, viewer.m_ShIrradiance, sizeof frameConstants.m_Sh);
 		frameConstants.m_ExposureAndSpecularMip[0] = view.m_Exposure;
-		frameConstants.m_ExposureAndSpecularMip[1] = static_cast<f32>(viewer.m_SpecularMipCount - 1);
+		frameConstants.m_ExposureAndSpecularMip[1] =
+			static_cast<f32>(viewer.m_SpecularMipCount - 1);
+
 		frameConstants.m_ExposureAndSpecularMip[2] = view.m_EnvironmentRotation;
 		frameConstants.m_ExposureAndSpecularMip[3] = view.m_BackgroundPeak;
 		// Direct lights and the shadow map of the first shadow-casting directional light.
@@ -1530,36 +1840,45 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		{
 			if (const LightRecord* caster = FindLight(viewer.m_Lights, lights.m_ShadowCaster))
 			{
-				shadowFit = FitDirectionalShadow(
+				shadowFit = FitDirectionalShadow
+				(
 					caster->m_Direction,
 					viewer.m_GrownBoundingSphere,
 					viewer.m_Shadow.m_Resolution
 				);
 			}
 		}
+
 		const bool hasShadow = shadowFit.m_Resolution != 0;
 		if (hasShadow)
 		{
 			frameConstants.m_ShadowViewProjection = shadowFit.m_ViewProjection;
-			frameConstants.m_ShadowParameters[0] = ShadowDepthBias(viewer.m_Shadow.m_DepthBiasTexels, shadowFit);
-			frameConstants.m_ShadowParameters[1] = viewer.m_Shadow.m_NormalBiasTexels * shadowFit.m_WorldUnitsPerTexel;
+			frameConstants.m_ShadowParameters[0] =
+				ShadowDepthBias(viewer.m_Shadow.m_DepthBiasTexels, shadowFit);
+
+			frameConstants.m_ShadowParameters[1] =
+				viewer.m_Shadow.m_NormalBiasTexels * shadowFit.m_WorldUnitsPerTexel;
 			frameConstants.m_ShadowParameters[2] = 1.0f / static_cast<f32>(shadowFit.m_Resolution);
 			frameConstants.m_ShadowParameters[3] = 1.0f;
 		}
 
 		ViewerPollGraphMaterial(viewer);
-		const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && IsComplete(viewer.m_GraphPipelines);
+		const bool usesGraphMaterial =
+			viewer.m_UsesGraphMaterial && IsComplete(viewer.m_GraphPipelines);
+
 		const f64 beginFrameStart = GetTimeInSeconds();
 		cost.m_SetupMs = GetMilliseconds(setupStart, beginFrameStart);
 		if (!BeginFrame(device))
 		{
 			return false;
 		}
+
 		const f64 graphStart = GetTimeInSeconds();
 		cost.m_BeginFrameMs = GetMilliseconds(beginFrameStart, graphStart);
 		FrameGraph& graph = viewer.m_FrameGraph;
 		ResetFrameGraph(graph);
-		const FrameGraphTexture target = ImportTexture(
+		const FrameGraphTexture target = ImportTexture
+		(
 			graph,
 			{ .m_DebugName = "ViewerColor",
 			  .m_Width = viewer.m_Width,
@@ -1568,13 +1887,15 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			false,
 			PackTextureHandle(viewer.m_ColorTarget)
 		);
+
 		MarkOutput(graph, target);
 		// created by the Viewer pass: the forward passes' linear light, input of the post passes
 		FrameGraphTexture hdrColor;
 		FrameGraphTexture shadowTexture;
 		if (hasShadow)
 		{
-			shadowTexture = ImportTexture(
+			shadowTexture = ImportTexture
+			(
 				graph,
 				{ .m_DebugName = "ViewerShadowMap",
 				  .m_Width = shadowFit.m_Resolution,
@@ -1583,7 +1904,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				false,
 				PackTextureHandle(viewer.m_ShadowMap)
 			);
-			AddPass(
+
+			AddPass
+			(
 				graph,
 				"Shadow",
 				[&](FrameGraphPassBuilder& builder)
@@ -1597,7 +1920,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
 					BindModelVertexStreams(device, viewer);
 					ViewConstantsVertex shadowView = {};
-					shadowView.m_ViewProjection = shadowFit.m_ViewProjection; // the light is the camera of this pass
+					// the light is the camera of this pass
+					shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
 					bool isMaskPipelineBound = false;
 					bool isAnyPipelineBound = false;
 					u32 boundMaterial = NO_BOUND_MATERIAL; // of the masked batches
@@ -1607,10 +1931,12 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 						const bool isMasked = batch.m_IsMasked;
 						if (!isAnyPipelineBound || isMasked != isMaskPipelineBound)
 						{
-							BindGraphicsPipeline(
+							BindGraphicsPipeline
+							(
 								device,
 								isMasked ? viewer.m_ShadowMaskPipeline : viewer.m_ShadowPipeline
 							);
+
 							if (!isAnyPipelineBound)
 							{
 								// Once for the pass: a push or binding lasts until the pass ends (Device.h), also across
@@ -1623,13 +1949,16 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 									&shadowView,
 									sizeof shadowView
 								);
-								BindVertexStorageBuffers(
+
+								BindVertexStorageBuffers
+								(
 									device,
 									VERTEX_STORAGE_SLOT_INSTANCES,
 									&viewer.m_InstanceBuffer,
 									1
 								);
 							}
+
 							isMaskPipelineBound = isMasked;
 							isAnyPipelineBound = true;
 							if (isMasked)
@@ -1646,6 +1975,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 								);
 							}
 						}
+
 						if (isMasked && batch.m_Material != boundMaterial)
 						{
 							// The alpha test reads the material's base colour texture, alpha factor and cutoff.
@@ -1659,10 +1989,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 								&material.m_Constants,
 								sizeof material.m_Constants
 							);
+
 							const TextureHandle base = material.m_Textures[PBR_SLOT_BASE_COLOR];
-							const SamplerHandle sampler = viewer.m_Samplers[material.m_Samplers[PBR_SLOT_BASE_COLOR]];
+							const SamplerHandle sampler =
+								viewer.m_Samplers[material.m_Samplers[PBR_SLOT_BASE_COLOR]];
 							BindFragmentTextures(device, 0, &base, &sampler, 1);
 						}
+
 						DrawIndexed
 						(
 							device,
@@ -1672,6 +2005,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							batch.m_BaseVertex,
 							batch.m_FirstInstance
 						);
+
 						++cost.m_DrawCalls;
 					}
 				}
@@ -1694,6 +2028,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			eye,
 			&cameraFrustum
 		);
+
 		// The level of detail of every listed draw, then the instanced batches of the three passes.
 		drawLists.m_DrawRanges.resize(viewer.m_Draws.size());
 		for (const std::vector<u32>* order :
@@ -1705,7 +2040,16 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					ChooseDrawRange(viewer, viewer.m_Draws[drawIndex], eye, lodPixelsPerWorldUnit);
 			}
 		}
-		BuildViewerDrawBatchesSystem(drawLists, viewer.m_Draws, viewer.m_Materials, usesGraphMaterial, hasShadow);
+
+		BuildViewerDrawBatchesSystem
+		(
+			drawLists,
+			viewer.m_Draws,
+			viewer.m_Materials,
+			usesGraphMaterial,
+			hasShadow
+		);
+
 		cost.m_DrawListMs = GetMilliseconds(drawListStart, GetTimeInSeconds());
 
 		// The frame's instance rows go into the upload ring now and reach the GPU in one copy pass before the graph runs
@@ -1718,10 +2062,16 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			}
 			else
 			{
-				CORE_LOG_ERROR("render: the instance transforms could not be uploaded, this frame draws stale ones");
+				CORE_LOG_ERROR
+				(
+					"render: the instance transforms could not be uploaded, this frame draws stale ones"
+				);
 			}
 		}
-		const u32 instanceIndexBytes = static_cast<u32>(drawLists.m_InstanceIndices.size() * sizeof(u32));
+
+		const u32 instanceIndexBytes =
+			static_cast<u32>(drawLists.m_InstanceIndices.size() * sizeof(u32));
+
 		if (instanceIndexBytes != 0 &&
 			!UploadToBuffer
 			(
@@ -1732,7 +2082,10 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				instanceIndexBytes
 			))
 		{
-			CORE_LOG_ERROR("render: the instance index list could not be uploaded, this frame draws stale instances");
+			CORE_LOG_ERROR
+			(
+				"render: the instance index list could not be uploaded, this frame draws stale instances"
+			);
 		}
 
 		// The shadow map alone needs a sampler of the viewer; the other slots keep what `samplers` holds.
@@ -1743,6 +2096,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			bindings[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowMap;
 			samplers[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowSampler;
 		};
+
 		// Records the batches of a camera pass: model materials (constants, 13 textures with their own samplers) or the graph
 		// material. The camera goes in once per pass (the background's push serves the opaque draws), the frame data once per
 		// pipeline bind, a model material only when a batch has another one than the batch before, the graph material's
@@ -1761,8 +2115,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		transmissionConstants.m_Picture[0] = static_cast<f32>(viewer.m_Width);
 		transmissionConstants.m_Picture[1] = static_cast<f32>(viewer.m_Height);
 		transmissionConstants.m_Picture[2] = static_cast<f32>(sceneLevelCount);
-		const auto recordDraws =
-			[&](const std::vector<ViewerDrawBatch>& batches, DrawPass drawPass, TextureHandle sceneAtlas = {})
+		const auto recordDraws = [&](const std::vector<ViewerDrawBatch>& batches,
+									 DrawPass drawPass,
+									 TextureHandle sceneAtlas = {})
 		{
 			// the camera is pushed again: the pass stands alone
 			const bool isBlendPass = drawPass != DrawPass::OPAQUE_PASS;
@@ -1772,35 +2127,40 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			// With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
 			// in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
 			const bool graphDraw = usesGraphMaterial;
-			const auto pickPipeline = [&](
-				GraphicsPipelineHandle graph,
-				GraphicsPipelineHandle transmission,
-				GraphicsPipelineHandle blend,
-				GraphicsPipelineHandle opaque
-			)
+			const auto pickPipeline = [&](GraphicsPipelineHandle graph,
+										  GraphicsPipelineHandle transmission,
+										  GraphicsPipelineHandle blend,
+										  GraphicsPipelineHandle opaque)
 			{
 				if (graphDraw)
 				{
 					return graph;
 				}
+
 				if (isTransmissionPass)
 				{
 					return transmission;
 				}
+
 				return isBlendPass ? blend : opaque;
 			};
-			const GraphicsPipelineHandle singleSided = pickPipeline(
+
+			const GraphicsPipelineHandle singleSided = pickPipeline
+			(
 				viewer.m_GraphPipelines.m_Pipeline,
 				viewer.m_TransmissionPipeline,
 				viewer.m_BlendPipeline,
 				viewer.m_ModelPipeline
 			);
-			const GraphicsPipelineHandle mirrored = pickPipeline(
+
+			const GraphicsPipelineHandle mirrored = pickPipeline
+			(
 				viewer.m_GraphPipelineMirrored,
 				viewer.m_TransmissionPipelineMirrored,
 				viewer.m_BlendPipelineMirrored,
 				viewer.m_ModelPipelineMirrored
 			);
+
 			GraphicsPipelineHandle doubleSided = viewer.m_ModelPipelineDoubleSided;
 			if (isTransmissionPass)
 			{
@@ -1810,7 +2170,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			{
 				doubleSided = viewer.m_BlendPipelineDoubleSided;
 			}
-			const u32 frameSlot = graphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
+
+			const u32 frameSlot =
+				graphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
 			GraphicsPipelineHandle boundPipeline = singleSided;
 			bool pipelineChanged = true;
 			u32 boundMaterial = NO_BOUND_MATERIAL;
@@ -1822,19 +2184,37 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				for (u32 slot = 0; slot < PBR_CORE_TEXTURE_COUNT; ++slot)
 				{
 					const bool hasTexture = slot < MATERIAL_TEXTURE_SLOT_COUNT &&
-						core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot]) != nullptr;
-					graphBindings[slot] = hasTexture ? viewer.m_GraphTextures[slot] : viewer.m_DefaultWhite;
+						core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot]) !=
+							nullptr;
+					graphBindings[slot] =
+						hasTexture ? viewer.m_GraphTextures[slot] : viewer.m_DefaultWhite;
 				}
+
 				fillEnvironment(graphBindings, graphSamplers);
 			}
 
 			BindGraphicsPipeline(device, singleSided);
-			BindVertexStorageBuffers(device, VERTEX_STORAGE_SLOT_INSTANCES, &viewer.m_InstanceBuffer, 1);
+			BindVertexStorageBuffers
+			(
+				device,
+				VERTEX_STORAGE_SLOT_INSTANCES,
+				&viewer.m_InstanceBuffer,
+				1
+			);
+
 			if (isBlendPass)
 			{
 				// The background pushed the camera for the opaque draws; this pass does not count on being merged with theirs.
-				PushVertexConstants(device, cost, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
+				PushVertexConstants
+				(
+					device,
+					cost,
+					VERTEX_UNIFORM_SLOT_VIEW,
+					&viewConstants,
+					sizeof viewConstants
+				);
 			}
+
 			for (const ViewerDrawBatch& batch : batches)
 			{
 				const ViewerMaterial& material = viewer.m_Materials[batch.m_Material];
@@ -1857,7 +2237,15 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 
 				if (pipelineChanged)
 				{
-					PushFragmentConstants(device, cost, frameSlot, &frameConstants, sizeof frameConstants);
+					PushFragmentConstants
+					(
+						device,
+						cost,
+						frameSlot,
+						&frameConstants,
+						sizeof frameConstants
+					);
+
 					if (isTransmissionPass)
 					{
 						PushFragmentConstants
@@ -1869,6 +2257,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							sizeof transmissionConstants
 						);
 					}
+
 					if (graphDraw)
 					{
 						PushFragmentConstants
@@ -1877,12 +2266,25 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 							cost,
 							0,
 							viewer.m_GraphCompile.m_Parameters.data(),
-							static_cast<u32>(viewer.m_GraphCompile.m_Parameters.size() * sizeof(f32))
+							static_cast<u32>
+							(
+								viewer.m_GraphCompile.m_Parameters.size() * sizeof(f32)
+							)
 						);
-						BindFragmentTextures(device, 0, graphBindings, graphSamplers, VIEWER_TEXTURE_SLOT_COUNT);
+
+						BindFragmentTextures
+						(
+							device,
+							0,
+							graphBindings,
+							graphSamplers,
+							VIEWER_TEXTURE_SLOT_COUNT
+						);
 					}
+
 					pipelineChanged = false;
 				}
+
 				if (!graphDraw && batch.m_Material != boundMaterial)
 				{
 					boundMaterial = batch.m_Material;
@@ -1894,29 +2296,36 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 						&material.m_Constants,
 						sizeof material.m_Constants
 					);
+
 					TextureHandle bindings[PBR_TRANSMISSION_SAMPLER_COUNT];
-					SamplerHandle
-						samplers[PBR_TRANSMISSION_SAMPLER_COUNT] = {}; // an empty one: the texture's own sampler
+					// an empty one: the texture's own sampler
+					SamplerHandle samplers[PBR_TRANSMISSION_SAMPLER_COUNT] = {};
+
 					for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 					{
 						bindings[PbrRegisterOfSlot(slot)] = material.m_Textures[slot];
-						samplers[PbrRegisterOfSlot(slot)] = viewer.m_Samplers[material.m_Samplers[slot]];
+						samplers[PbrRegisterOfSlot(slot)] =
+							viewer.m_Samplers[material.m_Samplers[slot]];
 					}
+
 					fillEnvironment(bindings, samplers);
 					if (isTransmissionPass)
 					{
 						bindings[PBR_SCENE_COLOR_REGISTER] = sceneAtlas;
 						samplers[PBR_SCENE_COLOR_REGISTER] = viewer.m_PostSampler;
 					}
+
 					BindFragmentTextures
 					(
 						device,
 						0,
 						bindings,
 						samplers,
-						isTransmissionPass ? PBR_TRANSMISSION_SAMPLER_COUNT : PBR_MODEL_SAMPLER_COUNT
+						isTransmissionPass ? PBR_TRANSMISSION_SAMPLER_COUNT
+										   : PBR_MODEL_SAMPLER_COUNT
 					);
 				}
+
 				DrawIndexed
 				(
 					device,
@@ -1926,13 +2335,15 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					batch.m_BaseVertex,
 					batch.m_FirstInstance
 				);
+
 				++cost.m_DrawCalls;
 			}
 		};
 
 		// created by the Viewer pass, loaded and tested (not written) by the Transparent pass
 		FrameGraphTexture viewerDepth;
-		AddPass(
+		AddPass
+		(
 			graph,
 			"Viewer",
 			[&](FrameGraphPassBuilder& builder)
@@ -1941,26 +2352,32 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				{
 					SampleTexture(builder, shadowTexture);
 				}
+
 				FrameGraphAttachmentDesc colorDecl = { .m_HasClear = true };
 				for (u32 c = 0; c < 4; ++c)
 				{
 					colorDecl.m_ClearValue.m_Value[c] = VIEWER_CLEAR_COLOR[c];
 				}
-				hdrColor = CreateTransientTexture(
+
+				hdrColor = CreateTransientTexture
+				(
 					builder,
 					{ .m_DebugName = "ViewerHdr",
 					  .m_Width = viewer.m_Width,
 					  .m_Height = viewer.m_Height,
 					  .m_Format = VIEWER_HDR_FORMAT }
 				);
+
 				WriteColorAttachment(builder, hdrColor, colorDecl);
-				viewerDepth = CreateTransientTexture(
+				viewerDepth = CreateTransientTexture
+				(
 					builder,
 					{ .m_DebugName = "ViewerDepth",
 					  .m_Width = viewer.m_Width,
 					  .m_Height = viewer.m_Height,
 					  .m_Format = TextureFormat::D32F }
 				);
+
 				FrameGraphAttachmentDesc depthDecl = { .m_HasClear = true };
 				depthDecl.m_ClearValue.m_Value[0] = 1.0f;
 				WriteDepthAttachment(builder, viewerDepth, depthDecl);
@@ -1974,6 +2391,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					{
 						bindings[slot] = viewer.m_DefaultWhite;
 					}
+
 					SamplerHandle samplers[VIEWER_TEXTURE_SLOT_COUNT] = {};
 					fillEnvironment(bindings, samplers);
 					if (!core::IsNullHandle(viewer.m_BackgroundCube))
@@ -1981,9 +2399,18 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 						// the backdrop's own, larger, unfiltered cube
 						bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_BackgroundCube;
 					}
+
 					BindGraphicsPipeline(device, viewer.m_BackgroundPipeline);
 					// Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
-					PushVertexConstants(device, cost, VERTEX_UNIFORM_SLOT_VIEW, &viewConstants, sizeof viewConstants);
+					PushVertexConstants
+					(
+						device,
+						cost,
+						VERTEX_UNIFORM_SLOT_VIEW,
+						&viewConstants,
+						sizeof viewConstants
+					);
+
 					PushFragmentConstants
 					(
 						device,
@@ -1992,6 +2419,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 						&frameConstants,
 						sizeof frameConstants
 					);
+
 					BindFragmentTextures(device, 0, bindings, samplers, VIEWER_TEXTURE_SLOT_COUNT);
 					Draw(device, 3, 1, 0, 0);
 					++cost.m_DrawCalls;
@@ -2000,6 +2428,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				recordDraws(drawLists.m_OpaqueBatches, DrawPass::OPAQUE_PASS);
 			}
 		);
+
 		// These outlive the `if` below: the passes added inside it run later, in ExecuteFrameGraph, and capture them by reference.
 		// Declared inside the block they would be dead stack by then (a Release-only crash: Debug keeps the slots intact).
 		// The blurred chain of the opaque scene: level 1 is a 13-tap downsample of the scene, each next level one of the level
@@ -2020,37 +2449,54 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			{
 				sampler = viewer.m_PostSampler;
 			}
+
 			BindGraphicsPipeline(device, pipeline);
 			PushFragmentConstants(device, cost, 0, &constants, sizeof constants);
 			BindFragmentTextures(device, 0, textures, samplers, textureCount);
 			Draw(device, 3, 1, 0, 0);
 			++cost.m_PostPasses;
 		};
+
 		FrameGraphTexture sceneAtlas;
 		if (!drawLists.m_TransmissionBatches.empty())
 		{
 			for (u32 level = 1; level < sceneLevelCount; ++level)
 			{
-				AddPass(
+				AddPass
+				(
 					graph,
 					"SceneDown",
 					[&, level](FrameGraphPassBuilder& builder)
 					{
 						SampleTexture(builder, level == 1 ? hdrColor : sceneLevels[level - 1]);
-						std::snprintf(sceneNames[level], sizeof sceneNames[level], "ViewerSceneLevel%u", level);
-						sceneLevels[level] = CreateTransientTexture(
+						std::snprintf
+						(
+							sceneNames[level],
+							sizeof sceneNames[level],
+							"ViewerSceneLevel%u",
+							level
+						);
+
+						sceneLevels[level] = CreateTransientTexture
+						(
 							builder,
 							{ .m_DebugName = sceneNames[level],
 							  .m_Width = SceneColorLevelExtent(viewer.m_Width, level),
 							  .m_Height = SceneColorLevelExtent(viewer.m_Height, level),
 							  .m_Format = VIEWER_HDR_FORMAT }
 						);
+
 						WriteColorAttachment(builder, sceneLevels[level], {});
 					},
 					[&, level](const FrameGraphPassContext& context)
 					{
 						TextureHandle textures[SCENE_ATLAS_SAMPLER_COUNT] = {};
-						textures[0] = ResolveGraphTexture(context, level == 1 ? hdrColor : sceneLevels[level - 1]);
+						textures[0] = ResolveGraphTexture
+						(
+							context,
+							level == 1 ? hdrColor : sceneLevels[level - 1]
+						);
+
 						recordSceneCopy
 						(
 							viewer.m_SceneDownPipeline,
@@ -2063,7 +2509,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					}
 				);
 			}
-			AddPass(
+
+			AddPass
+			(
 				graph,
 				"SceneAtlas",
 				[&](FrameGraphPassBuilder& builder)
@@ -2073,13 +2521,16 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					{
 						SampleTexture(builder, sceneLevels[level]);
 					}
-					sceneAtlas = CreateTransientTexture(
+
+					sceneAtlas = CreateTransientTexture
+					(
 						builder,
 						{ .m_DebugName = "ViewerSceneAtlas",
 						  .m_Width = SceneColorAtlasWidth(viewer.m_Width),
 						  .m_Height = viewer.m_Height,
 						  .m_Format = VIEWER_HDR_FORMAT }
 					);
+
 					WriteColorAttachment(builder, sceneAtlas, {});
 				},
 				[&](const FrameGraphPassContext& context)
@@ -2091,11 +2542,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					{
 						textures[slot] = scene;
 					}
+
 					for (u32 level = 1; level < sceneLevelCount; ++level)
 					{
 						textures[SCENE_ATLAS_FIRST_LEVEL_SLOT + level - 1] =
 							ResolveGraphTexture(context, sceneLevels[level]);
 					}
+
 					ViewerPostConstants constants = {};
 					constants.m_Threshold[0] = static_cast<f32>(viewer.m_Width);
 					constants.m_Threshold[1] = static_cast<f32>(viewer.m_Height);
@@ -2111,8 +2564,10 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					);
 				}
 			);
+
 			// The transmission pass: same colour and depth attachments, loaded; the surfaces refract the atlas of the opaque scene.
-			AddPass(
+			AddPass
+			(
 				graph,
 				"Transmission",
 				[&](FrameGraphPassBuilder& builder)
@@ -2121,13 +2576,15 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					{
 						SampleTexture(builder, shadowTexture);
 					}
+
 					SampleTexture(builder, sceneAtlas);
 					WriteColorAttachment(builder, hdrColor, { .m_KeepsContents = true });
 					WriteDepthAttachment(builder, viewerDepth, { .m_KeepsContents = true });
 				},
 				[&](const FrameGraphPassContext& context)
 				{
-					recordDraws(
+					recordDraws
+					(
 						drawLists.m_TransmissionBatches,
 						DrawPass::TRANSMISSION,
 						ResolveGraphTexture(context, sceneAtlas)
@@ -2135,11 +2592,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				}
 			);
 		}
+
 		if (!drawLists.m_BlendBatches.empty())
 		{
 			// The transparent pass: same colour and depth attachments, loaded; it only reads the depth the opaque pass wrote
 			// (the blend pipelines have depth writes off). The compiler merges it into the Viewer render pass.
-			AddPass(
+			AddPass
+			(
 				graph,
 				"Transparent",
 				[&](FrameGraphPassBuilder& builder)
@@ -2148,6 +2607,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					{
 						SampleTexture(builder, shadowTexture);
 					}
+
 					WriteColorAttachment(builder, hdrColor, { .m_KeepsContents = true });
 					WriteDepthAttachment(builder, viewerDepth, { .m_KeepsContents = true });
 				},
@@ -2157,6 +2617,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				}
 			);
 		}
+
 		// Post-processing: bloom levels (each half the size of the one before, the first half the picture), then the composite that
 		// adds the bloom to the scene, applies exposure and the tone curve and writes the RGBA8 picture.
 		const ViewerBloomSettings& bloom = viewer.m_Bloom;
@@ -2187,6 +2648,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			Draw(device, 3, 1, 0, 0);
 			++cost.m_PostPasses;
 		};
+
 		char bloomNames[2][VIEWER_MAX_BLOOM_LEVELS][24];
 		FrameGraphTexture bloomDown[VIEWER_MAX_BLOOM_LEVELS];
 		// the last level is its own down level: nothing coarser to add
@@ -2194,20 +2656,31 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		const auto declareLevel = [&](FrameGraphPassBuilder& builder, u32 level, bool isUp)
 		{
 			char* name = bloomNames[isUp ? 1 : 0][level];
-			std::snprintf(name, sizeof bloomNames[0][0], isUp ? "ViewerBloomUp%u" : "ViewerBloomDown%u", level);
+			std::snprintf
+			(
+				name,
+				sizeof bloomNames[0][0],
+				isUp ? "ViewerBloomUp%u" : "ViewerBloomDown%u",
+				level
+			);
+
 			FrameGraphTexture& texture = isUp ? bloomUp[level] : bloomDown[level];
-			texture = CreateTransientTexture(
+			texture = CreateTransientTexture
+			(
 				builder,
 				{ .m_DebugName = name,
 				  .m_Width = BloomLevelExtent(viewer.m_Width, level),
 				  .m_Height = BloomLevelExtent(viewer.m_Height, level),
 				  .m_Format = VIEWER_HDR_FORMAT }
 			);
+
 			WriteColorAttachment(builder, texture, {});
 		};
+
 		for (u32 level = 0; level < bloomLevels; ++level)
 		{
-			AddPass(
+			AddPass
+			(
 				graph,
 				level == 0 ? "BloomBright" : "BloomDown",
 				[&, level](FrameGraphPassBuilder& builder)
@@ -2229,14 +2702,18 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				}
 			);
 		}
+
 		if (bloomLevels != 0)
 		{
 			bloomUp[bloomLevels - 1] = bloomDown[bloomLevels - 1];
 		}
+
 		for (u32 step = 1; step < bloomLevels; ++step)
 		{
-			const u32 level = bloomLevels - 1 - step; // from the second coarsest level up to the first
-			AddPass(
+			// from the second coarsest level up to the first
+			const u32 level = bloomLevels - 1 - step;
+			AddPass
+			(
 				graph,
 				"BloomUp",
 				[&, level](FrameGraphPassBuilder& builder)
@@ -2259,7 +2736,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				}
 			);
 		}
-		AddPass(
+
+		AddPass
+		(
 			graph,
 			"Composite",
 			[&](FrameGraphPassBuilder& builder)
@@ -2269,6 +2748,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				{
 					SampleTexture(builder, bloomUp[0]);
 				}
+
 				WriteColorAttachment(builder, target, {});
 			},
 			[&](const FrameGraphPassContext& context)
@@ -2285,9 +2765,11 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				);
 			}
 		);
+
 		if (pixels != nullptr)
 		{
-			AddPass(
+			AddPass
+			(
 				graph,
 				"Readback",
 				[&](FrameGraphPassBuilder& builder)
@@ -2299,28 +2781,44 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				}
 			);
 		}
+
 		FrameGraphExecuteResult executed;
 		const bool isGraphValid = CompileFrameGraph(graph, viewer.m_FrameGraphPool);
 		const f64 recordStart = GetTimeInSeconds();
 		cost.m_GraphMs = GetMilliseconds(graphStart, recordStart) - cost.m_DrawListMs;
 		if (isGraphValid)
 		{
-			FlushUploads(device); // the instance rows and indices must be on the GPU before the passes read them
+			// the instance rows and indices must be on the GPU before the passes read them
+			FlushUploads(device);
+
 			// The viewer's passes have no prepare step and it holds no job system.
-			executed =
-				ExecuteFrameGraph(graph, viewer.m_FrameGraphPool, viewer.m_FrameGraphGpuPool, device, RenderContext{});
+			executed = ExecuteFrameGraph
+			(
+				graph,
+				viewer.m_FrameGraphPool,
+				viewer.m_FrameGraphGpuPool,
+				device,
+				RenderContext{}
+			);
+
 			TrimGpuPool(viewer.m_FrameGraphPool, viewer.m_FrameGraphGpuPool, device);
 		}
 		else
 		{
-			CORE_LOG_ERROR("render: viewer frame graph invalid: %s", DescribeFrameGraph(graph).c_str());
+			CORE_LOG_ERROR
+			(
+				"render: viewer frame graph invalid: %s",
+				DescribeFrameGraph(graph).c_str()
+			);
 		}
+
 		const f64 submitStart = GetTimeInSeconds();
 		cost.m_RecordMs = GetMilliseconds(recordStart, submitStart);
 		const bool isSubmitted = EndFrame(device, executed.m_ReadbackTexture, pixels);
 		const f64 frameEnd = GetTimeInSeconds();
 		cost.m_SubmitMs = GetMilliseconds(submitStart, frameEnd);
 		cost.m_TotalMs = GetMilliseconds(setupStart, frameEnd);
+
 		return isSubmitted && executed.m_Ok;
 	}
 } // namespace render

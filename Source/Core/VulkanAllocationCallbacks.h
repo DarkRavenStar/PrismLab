@@ -10,6 +10,7 @@
 //   vkCreateInstance(&info, &callbacks, &instance);   allocatorInfo.pAllocationCallbacks = &callbacks;
 // Vulkan frees without a size, so blocks carry the 16-byte header of AllocateUnsized (LibraryAllocators.h).
 // The allocation scope is ignored: route scopes to different allocators here if a measurement asks for it.
+
 #pragma once
 
 #include "Core/LibraryAllocators.h"
@@ -22,17 +23,26 @@ namespace core
 {
 	namespace vulkan_detail
 	{
-		inline void* VKAPI_PTR Allocate(void* user, size_t size, size_t alignment, VkSystemAllocationScope scope)
+		inline void* VKAPI_PTR
+		Allocate(void* user, size_t size, size_t alignment, VkSystemAllocationScope scope)
 		{
 			MARK_UNUSED(scope);
+
 			return CallbackAlignedMalloc(user, size, alignment);
 		}
 
-		inline void* VKAPI_PTR
-		Reallocate(void* user, void* original, size_t size, size_t alignment, VkSystemAllocationScope scope)
+		inline void* VKAPI_PTR Reallocate(
+			void* user,
+			void* original,
+			size_t size,
+			size_t alignment,
+			VkSystemAllocationScope scope
+		)
 		{
 			MARK_UNUSED(scope);
-			return CallbackAlignedRealloc(user, original, size, alignment); // size 0 frees, as the spec asks
+
+			// size 0 frees, as the spec asks
+			return CallbackAlignedRealloc(user, original, size, alignment);
 		}
 
 		inline void VKAPI_PTR Free(void* user, void* memory)
@@ -48,6 +58,7 @@ namespace core
 		callbacks.pfnAllocation = vulkan_detail::Allocate;
 		callbacks.pfnReallocation = vulkan_detail::Reallocate;
 		callbacks.pfnFree = vulkan_detail::Free;
+
 		return callbacks;
 	}
 } // namespace core

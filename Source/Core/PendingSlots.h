@@ -2,6 +2,7 @@
 // The slots of a resource table that still await some work, as plain rows: ascending and each slot once, so walking the list
 // visits slots in the order a scan of the table would, and it never has more rows than the table. With the table's size
 // reserved, adding takes nothing from the heap. Host-free, so it is tested without a GPU.
+
 #pragma once
 
 #include <algorithm>

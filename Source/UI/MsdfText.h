@@ -16,6 +16,7 @@
 //   std::vector<ui::TextVertex> vertices;
 //   ui::AppendTextQuads(atlas, "Base Color", 16.0f * zoom, x, baselineY, 0xffffffff, 0.0f, vertices);
 //   // upload atlas.m_Pixels (RGBA8, linear values, not sRGB) once; draw 6 indices per 4 vertices with the MSDF shader.
+
 #pragma once
 
 #include <vector>
@@ -36,7 +37,8 @@ namespace ui
 	constexpr f32 DEFAULT_GLYPH_PIXELS_PER_EM = 32.0f;
 	// distance range in atlas texels (3 texels outside and 3 inside the outline)
 	constexpr f32 DEFAULT_FIELD_RANGE_PIXELS = 6.0f;
-	constexpr f32 DEFAULT_CORNER_ANGLE_DEGREES = 3.0f; // msdfgen: an outline turning more than this is a corner
+	// msdfgen: an outline turning more than this is a corner
+	constexpr f32 DEFAULT_CORNER_ANGLE_DEGREES = 3.0f;
 	constexpr u32 DEFAULT_MAX_ATLAS_SIZE = 2048;
 	constexpr u32 VERTICES_PER_GLYPH = 4;
 	constexpr u32 INDICES_PER_GLYPH = 6;
@@ -68,7 +70,8 @@ namespace ui
 		u32 m_LastCodepoint = 126;
 		u32 m_ExtraFirstCodepoint = 160; // second range: Latin-1 supplement (0 = none)
 		u32 m_ExtraLastCodepoint = 255;
-		u32 m_MaxAtlasSize = DEFAULT_MAX_ATLAS_SIZE; // the atlas grows by doubling up to this width and height
+		// the atlas grows by doubling up to this width and height
+		u32 m_MaxAtlasSize = DEFAULT_MAX_ATLAS_SIZE;
 	};
 
 	// How text looks. Lengths are in em (1 = the font size) so the same style scales with the zoom. The fill colour is per vertex.
@@ -106,7 +109,8 @@ namespace ui
 	{
 		u32 m_LeftCodepoint = NO_CODEPOINT;
 		u32 m_RightCodepoint = NO_CODEPOINT;
-		f32 m_AdvanceEm = 0.0f; // added to the left glyph's advance ('kern' table or GPOS pairs, read by stb)
+		// added to the left glyph's advance ('kern' table or GPOS pairs, read by stb)
+		f32 m_AdvanceEm = 0.0f;
 	};
 
 	// The generated atlas. Plain data: build it once, upload m_Pixels to a texture, keep it for the layout.
@@ -114,7 +118,8 @@ namespace ui
 	{
 		u32 m_Width = 0;
 		u32 m_Height = 0;
-		std::vector<u8> m_Pixels; // RGBA8, m_Width x m_Height, row 0 on top; RGB = the three distance channels, A = 255
+		std::vector<u8>
+			m_Pixels; // RGBA8, m_Width x m_Height, row 0 on top; RGB = the three distance channels, A = 255
 		std::vector<GlyphRecord> m_Glyphs; // sorted by code point
 		std::vector<KerningPair> m_Kerning; // sorted by (left, right)
 		f32 m_PixelsPerEm = DEFAULT_GLYPH_PIXELS_PER_EM;
@@ -141,8 +146,10 @@ namespace ui
 
 	// Half of the field range in em: the farthest an outline, shadow offset or weight can reach without leaving the glyph margin.
 	f32 MaxStyleReachEm(const MsdfAtlas& atlas);
+
 	// How far the style reaches in em (the larger of weight, outline and shadow offset plus softness), after clamping.
 	f32 StyleReachEm(const TextStyle& style);
+
 	// The style with every length limited to MaxStyleReachEm.
 	TextStyle ClampTextStyle(const MsdfAtlas& atlas, const TextStyle& style);
 
@@ -200,7 +207,10 @@ namespace ui
 		f32 m_OutlineColor[4] = {};
 		f32 m_ShadowColor[4] = {};
 	};
-	static_assert(sizeof(TextUniforms) == 80, "TextUniforms mirrors the HLSL constant buffer: five rows of 16 bytes");
+	static_assert(
+		sizeof(TextUniforms) == 80,
+		"TextUniforms mirrors the HLSL constant buffer: five rows of 16 bytes"
+	);
 
 	TextUniforms BuildTextUniforms(const MsdfAtlas& atlas, const TextStyle& style);
 

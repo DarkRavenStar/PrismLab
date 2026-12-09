@@ -23,9 +23,11 @@ namespace
 		const u32 node = document.AddNode(kindIndex, { x, y });
 		if (node == ui::INVALID_INDEX)
 		{
-			return node;  // a misspelt kind name adds nothing
+			return node; // a misspelt kind name adds nothing
 		}
+
 		document.Rows().m_Nodes[node].m_Flags |= flags;
+
 		return node;
 	}
 
@@ -34,11 +36,13 @@ namespace
 		for (u32 i = 0; i < data.m_Nodes.size(); ++i)
 		{
 			const ui::NodeRow& node = data.m_Nodes[i];
-			if (socket >= node.m_FirstSocket && socket < node.m_FirstSocket + node.m_OutputCount + node.m_InputCount)
+			if (socket >= node.m_FirstSocket &&
+				socket < node.m_FirstSocket + node.m_OutputCount + node.m_InputCount)
 			{
 				return i;
 			}
 		}
+
 		return 0;
 	}
 
@@ -46,7 +50,8 @@ namespace
 	{
 		const ui::NodeRow& node = data.m_Nodes[nodeIndex];
 		const u32 begin = output ? 0u : node.m_OutputCount;
-		const u32 end = output ? node.m_OutputCount : static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+		const u32 end =
+			output ? node.m_OutputCount : static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
 		for (u32 socketOffset = begin; socketOffset < end; ++socketOffset)
 		{
 			if (std::strcmp(data.m_Sockets[node.m_FirstSocket + socketOffset].m_Name, name) == 0)
@@ -54,10 +59,17 @@ namespace
 				return node.m_FirstSocket + socketOffset;
 			}
 		}
+
 		return ui::INVALID_INDEX;
 	}
 
-	void Link(MockDocument& document, u32 fromNode, const char* outputName, u32 toNode, const char* inputName)
+	void Link(
+		MockDocument& document,
+		u32 fromNode,
+		const char* outputName,
+		u32 toNode,
+		const char* inputName
+	)
 	{
 		const u32 outputSocket = FindSocket(document.Rows(), fromNode, outputName, true);
 		const u32 inputSocket = FindSocket(document.Rows(), toNode, inputName, false);
@@ -78,7 +90,9 @@ namespace
 		const u32 normalMap = AddSceneNode(*document, "Normal Map", 970, 420);
 		const u32 mix = AddSceneNode(*document, "Mix Color", 1300, 40);
 		const u32 value = AddSceneNode(*document, "Value", 1300, 400);
-		const u32 principled = AddSceneNode(*document, "Principled BSDF", 1640, -20, ui::NODE_ACTIVE);
+		const u32 principled =
+			AddSceneNode(*document, "Principled BSDF", 1640, -20, ui::NODE_ACTIVE);
+
 		const u32 emission = AddSceneNode(*document, "Emission", 1640, 410, ui::NODE_BYPASSED);
 		const u32 output = AddSceneNode(*document, "Material Output", 1980, 110);
 		const u32 reroute = document->AddReroute({ 1530, 452 }, ui::SocketType::FLOAT);
@@ -100,6 +114,7 @@ namespace
 		document->AddFrame("Procedural colour", { 612.0f, -96.0f }, { 632.0f, 366.0f }, 0);
 		document->AddFrame("Surface detail", { 612.0f, 356.0f }, { 632.0f, 330.0f }, 1);
 		document->ResetHistory();
+
 		return document;
 	}
 
@@ -110,6 +125,7 @@ namespace
 		u32 Next()
 		{
 			m_State = m_State * 1664525u + 1013904223u;
+
 			return m_State >> 8;
 		}
 	};
@@ -121,7 +137,9 @@ namespace
 		constexpr u32 REROUTE_COUNT = 10;
 		constexpr f32 COLUMN_SPACING = 310.0f;
 		constexpr f32 ROW_SPACING = 340.0f;
-		auto document = std::make_unique<MockDocument>("Stress: 200 nodes (190 cards, 10 reroutes)");
+		auto document =
+			std::make_unique<MockDocument>("Stress: 200 nodes (190 cards, 10 reroutes)");
+
 		const std::vector<NodeType>& kinds = MockNodeTypes();
 		Lcg random;
 		std::vector<u32> grid(COLUMNS * ROWS, ui::INVALID_INDEX);
@@ -145,15 +163,20 @@ namespace
 				{
 					flags = ui::NODE_COLLAPSED;
 				}
-				const u32 node = document->AddNode(
+
+				const u32 node = document->AddNode
+				(
 					kind,
-					{ static_cast<f32>(c) * COLUMN_SPACING, static_cast<f32>(r) * ROW_SPACING + jitterY }
+					{ static_cast<f32>(c) * COLUMN_SPACING,
+					  static_cast<f32>(r) * ROW_SPACING + jitterY }
 				);
+
 				document->Rows().m_Nodes[node].m_Flags |= flags;
 				grid[r * COLUMNS + c] = node;
 			}
 		}
-    // Links: every node after the first column takes up to two inputs from the previous column.
+
+		// Links: every node after the first column takes up to two inputs from the previous column.
 		MockGraphRows& rows = document->Rows();
 		for (u32 c = 1; c < COLUMNS; ++c)
 		{
@@ -169,7 +192,8 @@ namespace
 					for (u32 o = 0; o < from.m_OutputCount; ++o)
 					{
 						const u32 outSocket = from.m_FirstSocket + o;
-						if (AreMockSocketTypesCompatible(
+						if (AreMockSocketTypesCompatible
+							(
 								rows.m_Sockets[outSocket].m_Type,
 								rows.m_Sockets[inSocket].m_Type
 							))
@@ -182,23 +206,31 @@ namespace
 				}
 			}
 		}
-    // Reroutes sit on a few links: remove the link and route it through a dot.
+
+		// Reroutes sit on a few links: remove the link and route it through a dot.
 		for (u32 k = 0; k < REROUTE_COUNT && rows.m_Links.size() > 8; ++k)
 		{
 			const u32 linkIndex = random.Next() % static_cast<u32>(rows.m_Links.size());
 			const ui::LinkRow link = rows.m_Links[linkIndex];
 			const u32 fromNode = OwnerNode(rows, link.m_FromSocket);
-			const ui::Vec2 reroutePosition =
-				rows.m_Nodes[fromNode].m_Position + ui::Vec2{ COLUMN_SPACING * 0.5f + 60.0f, 30.0f };
-			const u32 reroute = document->AddReroute(reroutePosition, rows.m_Sockets[link.m_FromSocket].m_Type);
+			const ui::Vec2 reroutePosition = rows.m_Nodes[fromNode].m_Position +
+				ui::Vec2{ COLUMN_SPACING * 0.5f + 60.0f, 30.0f };
+
+			const u32 reroute =
+				document->AddReroute(reroutePosition, rows.m_Sockets[link.m_FromSocket].m_Type);
+
 			const u32 rerouteInput = rows.m_Nodes[reroute].m_FirstSocket + 1;
 			const u32 rerouteOutput = rows.m_Nodes[reroute].m_FirstSocket;
 			rows.m_Links[linkIndex].m_ToSocket = rerouteInput;
 			rows.m_Links.push_back({ rerouteOutput, link.m_ToSocket });
 		}
+
 		rows.m_Nodes[grid[3 * COLUMNS + 6]].m_Flags |= ui::NODE_ACTIVE;
-    // Six frames over blocks of cells; levels 0..2 cycle through the three hues.
-		static const char* const FRAME_TITLES[] = { "Albedo", "Normals", "Roughness", "Detail", "Mask", "Emission" };
+		// Six frames over blocks of cells; levels 0..2 cycle through the three hues.
+		static const char* const FRAME_TITLES[] =
+		{ "Albedo", "Normals", "Roughness",
+													"Detail", "Mask",    "Emission" };
+
 		for (u32 f = 0; f < 6; ++f)
 		{
 			const u32 firstColumn = 1 + (f % 3) * 6;
@@ -206,14 +238,18 @@ namespace
 			const ui::Vec2 position =
 			{ static_cast<f32>(firstColumn) * COLUMN_SPACING - 30.0f,
 										static_cast<f32>(firstRow) * ROW_SPACING - 60.0f };
-			document->AddFrame(
+
+			document->AddFrame
+			(
 				FRAME_TITLES[f],
 				position,
 				{ COLUMN_SPACING * 2.0f + 250.0f, ROW_SPACING * 2.0f + 40.0f },
 				static_cast<u8>(f % 3)
 			);
 		}
+
 		document->ResetHistory();
+
 		return document;
 	}
 
@@ -230,24 +266,48 @@ namespace
 		AddSceneNode(*document, "Boolean Math", 0 * COLUMN_SPACING, ROW_SPACING);
 		AddSceneNode(*document, "Integer", 1 * COLUMN_SPACING, ROW_SPACING);
 		AddSceneNode(*document, "Sampler", 2 * COLUMN_SPACING, ROW_SPACING);
-		AddSceneNode(*document, "Threshold", 3 * COLUMN_SPACING, ROW_SPACING, ui::NODE_SEARCH_MATCH);
+		AddSceneNode
+		(
+			*document,
+			"Threshold",
+			3 * COLUMN_SPACING,
+			ROW_SPACING,
+			ui::NODE_SEARCH_MATCH
+		);
+
 		AddSceneNode(*document, "Mapping", 4 * COLUMN_SPACING, ROW_SPACING);
 		const u32 textureCoordinate =
 			AddSceneNode(*document, "Texture Coordinate", 0 * COLUMN_SPACING, 2 * ROW_SPACING);
-		const u32 imageTexture = AddSceneNode(*document, "Image Texture", 1 * COLUMN_SPACING, 2 * ROW_SPACING);
-		const u32 checkerTexture = AddSceneNode(*document, "Checker Texture", 2 * COLUMN_SPACING, 2 * ROW_SPACING);
-		const u32 diffuse = AddSceneNode(*document, "Diffuse BSDF", 3 * COLUMN_SPACING, 2 * ROW_SPACING);
-		const u32 output = AddSceneNode(*document, "Material Output", 4 * COLUMN_SPACING, 2 * ROW_SPACING);
+
+		const u32 imageTexture =
+			AddSceneNode(*document, "Image Texture", 1 * COLUMN_SPACING, 2 * ROW_SPACING);
+
+		const u32 checkerTexture =
+			AddSceneNode(*document, "Checker Texture", 2 * COLUMN_SPACING, 2 * ROW_SPACING);
+
+		const u32 diffuse =
+			AddSceneNode(*document, "Diffuse BSDF", 3 * COLUMN_SPACING, 2 * ROW_SPACING);
+
+		const u32 output =
+			AddSceneNode(*document, "Material Output", 4 * COLUMN_SPACING, 2 * ROW_SPACING);
+
 		Link(*document, textureCoordinate, "UV", imageTexture, "Vector");
 		Link(*document, textureCoordinate, "Object", checkerTexture, "Vector");
 		Link(*document, checkerTexture, "Color", diffuse, "Color");
 		Link(*document, diffuse, "BSDF", output, "Surface");
-		document
-			->AddFrame("Card states", { -30.0f, -70.0f }, { COLUMN_SPACING * 5.0f - 20.0f, ROW_SPACING - 20.0f }, 0);
+		document->AddFrame
+		(
+			"Card states",
+			{ -30.0f, -70.0f },
+			{ COLUMN_SPACING * 5.0f - 20.0f, ROW_SPACING - 20.0f },
+			0
+		);
+
 		document->ResetHistory();
+
 		return document;
 	}
-}  // namespace
+} // namespace
 
 namespace editor
 {
@@ -256,12 +316,19 @@ namespace editor
 		static const char* const SCENE_NAMES_WITH_MATERIAL[] =
 		{ "pbr",    "pbr_error", "material",
 																 "stress", "showcase",  "empty" };
+
 		if (IsMaterialSceneAvailable())
 		{
-			count = static_cast<u32>(sizeof(SCENE_NAMES_WITH_MATERIAL) / sizeof(SCENE_NAMES_WITH_MATERIAL[0]));
+			count = static_cast<u32>
+			(
+				sizeof(SCENE_NAMES_WITH_MATERIAL) / sizeof(SCENE_NAMES_WITH_MATERIAL[0])
+			);
+
 			return SCENE_NAMES_WITH_MATERIAL;
 		}
+
 		count = static_cast<u32>(sizeof(MOCK_SCENE_NAMES) / sizeof(MOCK_SCENE_NAMES[0]));
+
 		return MOCK_SCENE_NAMES;
 	}
 
@@ -271,12 +338,14 @@ namespace editor
 		{
 			return MakeMaterialScene(name);
 		}
+
 		const bool isNewDocument = std::strcmp(name, NEW_DOCUMENT_SCENE) == 0;
 		const bool isEmptyMaterial = std::strcmp(name, "material_empty") == 0;
 		if (isEmptyMaterial && useGraph && IsMaterialSceneAvailable())
 		{
 			return MakeEmptyMaterialDocument();
 		}
+
 		if (isNewDocument && useGraph && IsMaterialSceneAvailable())
 		{
 			return MakeNewMaterialDocument();
@@ -303,10 +372,12 @@ namespace editor
 		{
 			return nullptr;
 		}
+
 		if (!useGraph)
 		{
 			return mock;
 		}
+
 		return std::make_unique<GraphDocument>(mock->Name(), mock->Rows());
 	}
 
@@ -314,4 +385,4 @@ namespace editor
 	{
 		return MakeSceneWithBackend(name, true);
 	}
-}  // namespace editor
+} // namespace editor

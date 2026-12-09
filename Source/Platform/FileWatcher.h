@@ -18,6 +18,7 @@
 //       for (u32 i = 0; i < batch.m_Count; ++i) { Reload(batch.m_Changes[i].m_RelativePath); }
 //   }
 //   platform::DestroyFileWatcher(watcher);
+
 #pragma once
 
 #include "Core/Allocator.h"
@@ -32,14 +33,15 @@ namespace platform
 		ADDED,
 		REMOVED,
 		MODIFIED,
-		RENAMED_FROM,  // the old name; RENAMED_TO follows when the new name is inside the watched folder
+		RENAMED_FROM, // the old name; RENAMED_TO follows when the new name is inside the watched folder
 		RENAMED_TO,
-		OVERFLOWED,  // the system dropped changes: treat every file as changed. m_RelativePath is empty.
+		OVERFLOWED, // the system dropped changes: treat every file as changed. m_RelativePath is empty.
 	};
 
 	struct FileChange
 	{
-		const char* m_RelativePath = "";  // UTF-8, '/' separated, relative to the root, zero terminated
+		// UTF-8, '/' separated, relative to the root, zero terminated
+		const char* m_RelativePath = "";
 		u32 m_PathLength = 0;
 		FileChangeType m_Type = FileChangeType::MODIFIED;
 	};
@@ -55,8 +57,10 @@ namespace platform
 	{
 		const char* m_RootDirectory = nullptr; // must exist; UTF-8
 		bool m_IsRecursive = true;
-		u32 m_EventBufferBytes = FILE_WATCHER_DEFAULT_BUFFER_BYTES; // larger = fewer OVERFLOWED events in bursts
-		core::Allocator m_Allocator = core::HeapAllocator(); // owns all the watcher's memory until destroyed
+		// larger = fewer OVERFLOWED events in bursts
+		u32 m_EventBufferBytes = FILE_WATCHER_DEFAULT_BUFFER_BYTES;
+		// owns all the watcher's memory until destroyed
+		core::Allocator m_Allocator = core::HeapAllocator();
 	};
 
 	struct FileWatcherNative;
@@ -67,7 +71,11 @@ namespace platform
 	};
 
 	// NOT_FOUND when the root does not exist; NOT_SUPPORTED on a platform with no watcher.
-	[[nodiscard]] PlatformStatus CreateFileWatcher(const FileWatcherDesc& desc, FileWatcher& watcher);
+	[[nodiscard]] PlatformStatus CreateFileWatcher
+	(
+		const FileWatcherDesc& desc,
+		FileWatcher& watcher
+	);
 
 	void DestroyFileWatcher(FileWatcher& watcher);
 

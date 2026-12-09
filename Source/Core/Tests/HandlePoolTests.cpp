@@ -13,7 +13,7 @@ namespace
 	{
 		i32 m_Id = 0;
 	};
-}  // namespace
+} // namespace
 
 TEST_CASE("HandleLifecycle")
 {
@@ -22,11 +22,21 @@ TEST_CASE("HandleLifecycle")
 	REQUIRE(!IsNullHandle(firstHandle));
 	CHECK(FindHandlePoolItem(pool, firstHandle)->m_Id == 11);
 	CHECK(FreeHandle(pool, firstHandle));
-	CHECK(FindHandlePoolItem(pool, firstHandle) == nullptr);  // stale
+	CHECK(FindHandlePoolItem(pool, firstHandle) == nullptr); // stale
 	CHECK(!FreeHandle(pool, firstHandle));
 	Handle<Thing> secondHandle = AllocateHandle(pool, Thing{ .m_Id = 22 });
-	CHECK((secondHandle.m_Index == firstHandle.m_Index && secondHandle.m_Generation == firstHandle.m_Generation + 1));
-	CHECK((FindHandlePoolItem(pool, firstHandle) == nullptr && FindHandlePoolItem(pool, secondHandle)->m_Id == 22));
+	CHECK
+	(
+		(secondHandle.m_Index == firstHandle.m_Index &&
+		 secondHandle.m_Generation == firstHandle.m_Generation + 1)
+	);
+
+	CHECK
+	(
+		(FindHandlePoolItem(pool, firstHandle) == nullptr &&
+		 FindHandlePoolItem(pool, secondHandle)->m_Id == 22)
+	);
+
 	DestroyHandlePool(pool);
 }
 
@@ -48,7 +58,7 @@ TEST_CASE("HandleGenerationWrapSkipsZero")
 	pool.m_Slots.m_Rows[0].m_Generation = 0xffffffffu;
 	Handle<Thing> a = AllocateHandle(pool);
 	CHECK(FreeHandle(pool, a));
-	CHECK(pool.m_Slots.m_Rows[0].m_Generation == 1);  // wrapped past 0, which means "null"
+	CHECK(pool.m_Slots.m_Rows[0].m_Generation == 1); // wrapped past 0, which means "null"
 	DestroyHandlePool(pool);
 }
 
@@ -87,7 +97,9 @@ TEST_CASE("HandlePoolGrowRefusesCapacityAboveTheLimitBeforeAllocating")
 	HandlePool<Small> pool = CreateHandlePool<Small>(4, TrackingAllocator(tracker));
 	const u64 allocationsBefore = GetAllocationStats(tracker).m_AllocationCount;
 	CHECK_FALSE(GrowHandlePoolCapacity(pool, 0xffffffffu));
-	CHECK(GetAllocationStats(tracker).m_AllocationCount == allocationsBefore); // no 4 GiB request reached the allocator
+	// no 4 GiB request reached the allocator
+	CHECK(GetAllocationStats(tracker).m_AllocationCount == allocationsBefore);
+
 	CHECK(pool.m_Slots.m_Capacity == 4);
 	DestroyHandlePool(pool);
 }

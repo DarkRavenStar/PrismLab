@@ -17,7 +17,8 @@ namespace
 
 	void* FrontAllocate(void* context, u64 size, u64 alignment)
 	{
-		return core::AllocateFromStack(
+		return core::AllocateFromStack
+		(
 			*static_cast<core::StackAllocator*>(context),
 			core::StackEnd::FRONT,
 			size,
@@ -27,7 +28,8 @@ namespace
 
 	void* BackAllocate(void* context, u64 size, u64 alignment)
 	{
-		return core::AllocateFromStack(
+		return core::AllocateFromStack
+		(
 			*static_cast<core::StackAllocator*>(context),
 			core::StackEnd::BACK,
 			size,
@@ -44,12 +46,15 @@ namespace
 		{
 			return newSize <= oldSize;
 		}
+
 		if (newSize > stack.m_Capacity - stack.m_BackSize - offset)
 		{
 			return false;
 		}
+
 		stack.m_FrontSize = offset + newSize;
 		UpdatePeak(stack);
+
 		return true;
 	}
 
@@ -59,6 +64,7 @@ namespace
 		MARK_UNUSED(context);
 		MARK_UNUSED(memory);
 		MARK_UNUSED(alignment);
+
 		return newSize <= oldSize;
 	}
 
@@ -83,6 +89,7 @@ namespace
 		{
 			return; // not the top block: it is released by a rewind
 		}
+
 		// The top of the back stack is its lowest address. The block ends where the previous block started minus the
 		// padding that aligning it down left, and only the record knows that padding, so it restores the old size.
 		const core::StackBackBlock& newest = stack.m_BackBlocks[stack.m_BackBlockCount - 1];
@@ -113,9 +120,12 @@ namespace core
 	StackAllocator CreateStackAllocator(u64 capacity, Allocator backing)
 	{
 		StackAllocator stack;
-		stack.m_Base = static_cast<u8*>(Allocate(backing, capacity ? capacity : 1, MALLOC_ALIGNMENT));
+		stack.m_Base =
+			static_cast<u8*>(Allocate(backing, capacity ? capacity : 1, MALLOC_ALIGNMENT));
+
 		stack.m_Capacity = stack.m_Base ? capacity : 0;
 		stack.m_Backing = stack.m_Base ? backing : Allocator{};
+
 		return stack;
 	}
 
@@ -124,6 +134,7 @@ namespace core
 		StackAllocator stack;
 		stack.m_Base = static_cast<u8*>(memory);
 		stack.m_Capacity = size;
+
 		return stack;
 	}
 
@@ -131,8 +142,15 @@ namespace core
 	{
 		if (IsValid(stack.m_Backing))
 		{
-			Free(stack.m_Backing, stack.m_Base, stack.m_Capacity ? stack.m_Capacity : 1, MALLOC_ALIGNMENT);
+			Free
+			(
+				stack.m_Backing,
+				stack.m_Base,
+				stack.m_Capacity ? stack.m_Capacity : 1,
+				MALLOC_ALIGNMENT
+			);
 		}
+
 		stack = StackAllocator{};
 	}
 
@@ -148,28 +166,38 @@ namespace core
 			{
 				return nullptr;
 			}
+
 			stack.m_FrontSize = start + size;
 			UpdatePeak(stack);
+
 			return stack.m_Base + start;
 		}
-		const u64 top = stack.m_Capacity - stack.m_BackSize; // offset of the current lowest back byte
+
+		// offset of the current lowest back byte
+		const u64 top = stack.m_Capacity - stack.m_BackSize;
 		if (size > top)
 		{
 			return nullptr;
 		}
-		const u64 alignedAddress = (base + top - size) & ~(alignment - 1); // the back grows down: align down
+
+		// the back grows down: align down
+		const u64 alignedAddress = (base + top - size) & ~(alignment - 1);
+
 		if (alignedAddress < base || alignedAddress - base < stack.m_FrontSize)
 		{
 			return nullptr;
 		}
+
 		const u64 start = alignedAddress - base;
 		if (stack.m_BackBlockCount < STACK_BACK_BLOCK_HISTORY)
 		{
 			stack.m_BackBlocks[stack.m_BackBlockCount++] =
 				StackBackBlock{ .m_Start = start, .m_PreviousBackSize = stack.m_BackSize };
 		}
+
 		stack.m_BackSize = stack.m_Capacity - start;
 		UpdatePeak(stack);
+
 		return stack.m_Base + start;
 	}
 

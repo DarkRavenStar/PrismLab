@@ -1,6 +1,7 @@
 // Source/Reflect/Tests/Extra/ReflectTestTypes.h
 // Same file name as ../ReflectTestTypes.h on purpose: metagen and metagen_target name both outputs after their
 // include path (reflect_test_types.meta.cpp, extra_reflect_test_types.meta.cpp) instead of failing.
+
 #pragma once
 
 #include "Core/BasicTypes.h"

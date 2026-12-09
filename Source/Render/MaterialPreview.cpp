@@ -14,27 +14,30 @@ namespace render
 		{
 			switch (shape)
 			{
-			case MeshShape::PLANE:
-				return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.3f);
-			case MeshShape::TORUS:
-				return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.5f);
-			default:
-				return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.3f);
+			case MeshShape::PLANE: return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.3f);
+			case MeshShape::TORUS: return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.5f);
+			default: return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.3f);
 			}
 		}
 
 		void UpdateCamera(MaterialPreview& preview)
 		{
-			const CameraPlacement camera = PlacePreviewCamera(PreviewRestingEye(preview.m_Shape), preview.m_Camera);
-			const f32 aspect =
-				static_cast<f32>(preview.m_Renderer.m_Width) / static_cast<f32>(preview.m_Renderer.m_Height);
-			const core::Mat4 viewProjection = Multiply(
+			const CameraPlacement camera =
+				PlacePreviewCamera(PreviewRestingEye(preview.m_Shape), preview.m_Camera);
+
+			const f32 aspect = static_cast<f32>(preview.m_Renderer.m_Width) /
+				static_cast<f32>(preview.m_Renderer.m_Height);
+
+			const core::Mat4 viewProjection = Multiply
+			(
 				core::Perspective(PREVIEW_FIELD_OF_VIEW_Y, aspect, PREVIEW_NEAR, PREVIEW_FAR),
 				LookAt(camera.m_Eye, camera.m_Target, { 0.0f, 1.0f, 0.0f })
 			);
+
 			preview.m_View.m_ViewProjection = viewProjection;
 			preview.m_View.m_CameraPosition = camera.m_Eye;
-			preview.m_CullView = MakeCullView(viewProjection, camera.m_Eye, PREVIEW_FAR, PassType::FORWARD);
+			preview.m_CullView =
+				MakeCullView(viewProjection, camera.m_Eye, PREVIEW_FAR, PassType::FORWARD);
 		}
 
 		void PlaceShape(MaterialPreview& preview)
@@ -43,13 +46,16 @@ namespace render
 			{
 				RemoveInstance(preview.m_Instances, preview.m_InstanceRow);
 			}
-			preview.m_InstanceRow = AddInstance(
+
+			preview.m_InstanceRow = AddInstance
+			(
 				preview.m_Instances,
 				preview.m_Meshes,
 				{ .m_Mesh = preview.m_Shapes[static_cast<u32>(preview.m_Shape)],
 				  .m_Material = preview.m_Material,
 				  .m_WorldFromLocal = ShapeTransform(preview.m_Shape, preview.m_Yaw) }
 			);
+
 			UpdateCamera(preview);
 		}
 	}  // namespace
@@ -67,14 +73,18 @@ namespace render
 		{
 			return false;
 		}
+
 		preview.m_Meshes = CreateMeshTable(MAX_MESHES, context.m_Allocator);
 		preview.m_Materials = CreateMaterialTable(MAX_MATERIALS, context.m_Allocator);
 		for (u32 shape = 0; shape < COUNT; ++shape)
 		{
-			preview.m_Shapes[shape] = AddMesh(preview.m_Meshes, MakeMesh(static_cast<MeshShape>(shape), 2));
+			preview.m_Shapes[shape] =
+				AddMesh(preview.m_Meshes, MakeMesh(static_cast<MeshShape>(shape), 2));
 		}
+
 		preview.m_Material = AddMaterial(preview.m_Materials, MaterialRecord{});
 		PlaceShape(preview);
+
 		return true;
 	}
 
@@ -92,7 +102,9 @@ namespace render
 		{
 			return false;
 		}
+
 		UpdateCamera(preview);
+
 		return true;
 	}
 
@@ -115,7 +127,8 @@ namespace render
 	void SetPreviewYaw(MaterialPreview& preview, f32 yaw)
 	{
 		preview.m_Yaw = yaw;
-		SetTransform(
+		SetTransform
+		(
 			preview.m_Instances,
 			preview.m_Meshes,
 			preview.m_InstanceRow,
@@ -137,9 +150,12 @@ namespace render
 	bool RenderPreview(MaterialPreview& preview, std::vector<u8>* rgba)
 	{
 		// The override is refreshed every frame: the program's parameter block may have been reallocated or edited.
-		const bool useProgram =
-			preview.m_Program != nullptr && !core::IsNullHandle(preview.m_Program->m_Pipelines.m_LitPipeline);
-		preview.m_Renderer.m_MaterialBinding = useProgram ? MakeMaterialBinding(*preview.m_Program) : MaterialBinding{};
+		const bool useProgram = preview.m_Program != nullptr &&
+			!core::IsNullHandle(preview.m_Program->m_Pipelines.m_LitPipeline);
+
+		preview.m_Renderer.m_MaterialBinding =
+			useProgram ? MakeMaterialBinding(*preview.m_Program) : MaterialBinding{};
+
 		return RenderScene
 		(
 			preview.m_Renderer,

@@ -34,16 +34,22 @@ namespace
 		{
 			g_HeapCounter.m_Count.fetch_add(1, std::memory_order_relaxed);
 		}
+
 		void* memory = nullptr;
 #if defined(_WIN32)
 		memory = _aligned_malloc(size == 0 ? 1 : size, alignment);
 #else
-		memory = std::aligned_alloc(alignment, ((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment);
+		memory = std::aligned_alloc
+		(
+			alignment,
+			((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment
+		);
 #endif
 		if (memory == nullptr)
 		{
 			throw std::bad_alloc();
 		}
+
 		return memory;
 	}
 
@@ -62,7 +68,10 @@ namespace
 	constexpr u64 RGBA8_BYTES = static_cast<u64>(TEXTURE_WIDTH) * TEXTURE_HEIGHT * 4;
 	constexpr u64 RGBA16F_BYTES = static_cast<u64>(TEXTURE_WIDTH) * TEXTURE_HEIGHT * 8;
 
-	FrameGraphTextureDesc MakeTextureDesc(const char* name, TextureFormat format = TextureFormat::RGBA8)
+	FrameGraphTextureDesc MakeTextureDesc(
+		const char* name,
+		TextureFormat format = TextureFormat::RGBA8
+	)
 	{
 		return
 		{
@@ -73,7 +82,10 @@ namespace
 		};
 	}
 
-	const FrameGraphDiagnostic* FindDiagnostic(const FrameGraph& graph, FrameGraphDiagnostic::Code code)
+	const FrameGraphDiagnostic* FindDiagnostic(
+		const FrameGraph& graph,
+		FrameGraphDiagnostic::Code code
+	)
 	{
 		for (const FrameGraphDiagnostic& d : graph.m_Diagnostics)
 		{
@@ -82,6 +94,7 @@ namespace
 				return &d;
 			}
 		}
+
 		return nullptr;
 	}
 
@@ -91,7 +104,8 @@ namespace
 		ResetFrameGraph(graph);
 		const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Preview"), false, 7);
 		MarkOutput(graph, target);
-		AddPass(
+		AddPass
+		(
 			graph,
 			"Forward",
 			[&](FrameGraphPassBuilder& builder)
@@ -99,7 +113,9 @@ namespace
 				WriteColorAttachment(builder, target, { .m_HasClear = true });
 				const FrameGraphTexture depth =
 					CreateTransientTexture(builder, MakeTextureDesc("Depth", TextureFormat::D32F));
-				WriteDepthAttachment(
+
+				WriteDepthAttachment
+				(
 					builder,
 					depth,
 					{
@@ -115,9 +131,11 @@ namespace
 			{
 			}
 		);
+
 		if (hasReadback)
 		{
-			AddPass(
+			AddPass
+			(
 				graph,
 				"Readback",
 				[&](FrameGraphPassBuilder& builder)
@@ -210,12 +228,20 @@ TEST_CASE("PreviewIsOneRenderPassAndStoresOnlyTheColour")
 	CHECK(stats.m_AttachmentBytes == RGBA8_BYTES);
 	const FrameGraphCompiledPass& group = graph.m_CompiledPasses[0];
 	REQUIRE((group.m_ColorAttachments.m_Count == 1 && group.m_HasDepth));
-	CHECK(
-		(graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_LoadOp == LoadOp::CLEAR &&
-		 graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_StoreOp == StoreOp::STORE)
+	CHECK
+	(
+		(graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_LoadOp ==
+			 LoadOp::CLEAR &&
+		 graph.m_CompiledColorAttachments[group.m_ColorAttachments.m_First].m_StoreOp ==
+			 StoreOp::STORE)
 	);
-	CHECK((group.m_DepthAttachment.m_LoadOp == LoadOp::CLEAR && group.m_DepthAttachment.m_StoreOp == StoreOp::DONT_CARE)
+
+	CHECK
+	(
+		(group.m_DepthAttachment.m_LoadOp == LoadOp::CLEAR &&
+		 group.m_DepthAttachment.m_StoreOp == StoreOp::DONT_CARE)
 	);
+
 	CHECK((group.m_Width == TEXTURE_WIDTH && group.m_Height == TEXTURE_HEIGHT));
 	CHECK((stats.m_TransientTextureCount == 1 && stats.m_UsedPoolSlotCount == 1));
 }
@@ -229,12 +255,14 @@ TEST_CASE("UnusedPassesAndTheirProducersAreCulled")
 	MarkOutput(graph, target);
 	FrameGraphTexture ao;
 	FrameGraphTexture debug;
-	AddPass(
+	AddPass
+	(
 		graph,
 		"Depth",
 		[&](FrameGraphPassBuilder& builder)
 		{
-			WriteColorAttachment(
+			WriteColorAttachment
+			(
 				builder,
 				CreateTransientTexture(builder, MakeTextureDesc("DepthColour")),
 				{ .m_HasClear = true }
@@ -244,7 +272,9 @@ TEST_CASE("UnusedPassesAndTheirProducersAreCulled")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Ssao",
 		[&](FrameGraphPassBuilder& builder)
@@ -256,7 +286,9 @@ TEST_CASE("UnusedPassesAndTheirProducersAreCulled")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"DebugView",
 		[&](FrameGraphPassBuilder& builder)
@@ -269,7 +301,9 @@ TEST_CASE("UnusedPassesAndTheirProducersAreCulled")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Main",
 		[&](FrameGraphPassBuilder& builder)
@@ -280,9 +314,13 @@ TEST_CASE("UnusedPassesAndTheirProducersAreCulled")
 		{
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
-	CHECK((graph.m_Stats.m_DeclaredPassCount == 4 && graph.m_Stats.m_CulledPassCount == 3)); // only Main contributes
-	CHECK(
+	// only Main contributes
+	CHECK((graph.m_Stats.m_DeclaredPassCount == 4 && graph.m_Stats.m_CulledPassCount == 3));
+
+	CHECK
+	(
 		(graph.m_Stats.m_RenderPassCount == 1 && graph.m_Stats.m_TransientTextureCount == 0 &&
 		 graph.m_Stats.m_UsedPoolSlotCount == 0)
 	);
@@ -296,7 +334,8 @@ TEST_CASE("AProducerOfAnOutputsInputSurvives")
 	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
 	MarkOutput(graph, target);
 	FrameGraphTexture hdr;
-	AddPass(
+	AddPass
+	(
 		graph,
 		"Scene",
 		[&](FrameGraphPassBuilder& builder)
@@ -308,7 +347,9 @@ TEST_CASE("AProducerOfAnOutputsInputSurvives")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Tonemap",
 		[&](FrameGraphPassBuilder& builder)
@@ -320,17 +361,21 @@ TEST_CASE("AProducerOfAnOutputsInputSurvives")
 		{
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK((graph.m_Stats.m_CulledPassCount == 0 && graph.m_Stats.m_RenderPassCount == 2));
 	// Scene: hdr cleared and stored (Tonemap samples it). Tonemap: target overwritten (no load), stored (output).
 	CHECK(graph.m_Stats.m_AttachmentBytes == RGBA16F_BYTES + RGBA8_BYTES);
-	CHECK(
-		GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[0].m_ColorAttachments)[0].m_StoreOp ==
-		StoreOp::STORE
+	CHECK
+	(
+		GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[0].m_ColorAttachments)[0]
+			.m_StoreOp == StoreOp::STORE
 	);
-	CHECK(
-		GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[1].m_ColorAttachments)[0].m_LoadOp ==
-		LoadOp::DONT_CARE
+
+	CHECK
+	(
+		GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[1].m_ColorAttachments)[0]
+			.m_LoadOp == LoadOp::DONT_CARE
 	);
 }
 
@@ -343,7 +388,8 @@ TEST_CASE("ReadBeforeWriteIsAnError")
 	MarkOutput(graph, target);
 	FrameGraphTexture blur;
 	// The reader is declared before the writer: declaration order is the timeline, so this reads nothing.
-	AddPass(
+	AddPass
+	(
 		graph,
 		"Compose",
 		[&](FrameGraphPassBuilder& builder)
@@ -356,7 +402,9 @@ TEST_CASE("ReadBeforeWriteIsAnError")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Blur",
 		[&](FrameGraphPassBuilder& builder)
@@ -367,10 +415,18 @@ TEST_CASE("ReadBeforeWriteIsAnError")
 		{
 		}
 	);
+
 	CHECK(!CompileFrameGraph(graph, pool));
-	const FrameGraphDiagnostic* diagnostic = FindDiagnostic(graph, FrameGraphDiagnostic::Code::READ_BEFORE_WRITE);
+	const FrameGraphDiagnostic* diagnostic =
+		FindDiagnostic(graph, FrameGraphDiagnostic::Code::READ_BEFORE_WRITE);
+
 	REQUIRE(diagnostic != nullptr);
-	CHECK((std::strcmp(diagnostic->m_PassName, "Compose") == 0 && std::strcmp(diagnostic->m_TextureName, "Blur") == 0));
+	CHECK
+	(
+		(std::strcmp(diagnostic->m_PassName, "Compose") == 0 &&
+		 std::strcmp(diagnostic->m_TextureName, "Blur") == 0)
+	);
+
 	CHECK(graph.m_Stats.m_ErrorCount >= 1);
 }
 
@@ -382,7 +438,8 @@ TEST_CASE("LoadingATextureNobodyWroteIsAnError")
 	// no content before the frame
 	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
 	MarkOutput(graph, target);
-	AddPass(
+	AddPass
+	(
 		graph,
 		"Overlay",
 		[&](FrameGraphPassBuilder& builder)
@@ -393,6 +450,7 @@ TEST_CASE("LoadingATextureNobodyWroteIsAnError")
 		{
 		}
 	);
+
 	CHECK(!CompileFrameGraph(graph, pool));
 	CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::READ_BEFORE_WRITE) != nullptr);
 
@@ -400,7 +458,8 @@ TEST_CASE("LoadingATextureNobodyWroteIsAnError")
 	// a persistent target that keeps its pixels
 	const FrameGraphTexture persistent = ImportTexture(graph, MakeTextureDesc("Target"), true, 0);
 	MarkOutput(graph, persistent);
-	AddPass(
+	AddPass
+	(
 		graph,
 		"Overlay",
 		[&](FrameGraphPassBuilder& builder)
@@ -411,11 +470,14 @@ TEST_CASE("LoadingATextureNobodyWroteIsAnError")
 		{
 		}
 	);
+
 	CHECK(CompileFrameGraph(graph, pool));
-	CHECK(
-		GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[0].m_ColorAttachments)[0].m_LoadOp ==
-		LoadOp::LOAD
+	CHECK
+	(
+		GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[0].m_ColorAttachments)[0]
+			.m_LoadOp == LoadOp::LOAD
 	);
+
 	CHECK(graph.m_Stats.m_AttachmentBytes == 2 * RGBA8_BYTES); // loaded and stored
 }
 
@@ -426,7 +488,8 @@ TEST_CASE("SamplingWhatThePassWritesIsAFeedbackLoop")
 	ResetFrameGraph(graph);
 	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), true, 0);
 	MarkOutput(graph, target);
-	AddPass(
+	AddPass
+	(
 		graph,
 		"Smear",
 		[&](FrameGraphPassBuilder& builder)
@@ -438,6 +501,7 @@ TEST_CASE("SamplingWhatThePassWritesIsAFeedbackLoop")
 		{
 		}
 	);
+
 	CHECK(!CompileFrameGraph(graph, pool));
 	CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::FEEDBACK_LOOP) != nullptr);
 }
@@ -450,25 +514,36 @@ TEST_CASE("AdjacentPassesWithTheSameAttachmentsMerge")
 		const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
 		MarkOutput(graph, target);
 		FrameGraphTexture depth;
-		AddPass(
+		AddPass
+		(
 			graph,
 			"Opaque",
 			[&](FrameGraphPassBuilder& builder)
 			{
 				WriteColorAttachment(builder, target, { .m_HasClear = true });
-				depth = CreateTransientTexture(builder, MakeTextureDesc("Depth", TextureFormat::D32F));
+				depth =
+					CreateTransientTexture(builder, MakeTextureDesc("Depth", TextureFormat::D32F));
+
 				WriteDepthAttachment(builder, depth, { .m_HasClear = true });
 			},
 			[](const FrameGraphPassContext&)
 			{
 			}
 		);
-		AddPass(
+
+		AddPass
+		(
 			graph,
 			"Overlay",
 			[&](FrameGraphPassBuilder& builder)
 			{
-				WriteColorAttachment(builder, target, { .m_KeepsContents = !secondClears, .m_HasClear = secondClears });
+				WriteColorAttachment
+				(
+					builder,
+					target,
+					{ .m_KeepsContents = !secondClears, .m_HasClear = secondClears }
+				);
+
 				WriteDepthAttachment(builder, depth, { .m_KeepsContents = true });
 				if (secondSamples)
 				{
@@ -480,6 +555,7 @@ TEST_CASE("AdjacentPassesWithTheSameAttachmentsMerge")
 			}
 		);
 	};
+
 	FrameGraph graph;
 	FrameGraphPool pool;
 	build(graph, false, false);
@@ -493,7 +569,9 @@ TEST_CASE("AdjacentPassesWithTheSameAttachmentsMerge")
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK((graph.m_Stats.m_RenderPassCount == 2 && graph.m_Stats.m_MergedPassCount == 0));
 
-	build(graph, false, true); // the second pass samples the attachment: the first must be finished and stored
+	// the second pass samples the attachment: the first must be finished and stored
+	build(graph, false, true);
+
 	CHECK(!CompileFrameGraph(graph, pool)); // sampling and writing one texture is a feedback loop
 	CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::FEEDBACK_LOOP) != nullptr);
 }
@@ -508,7 +586,8 @@ TEST_CASE("TransientsWithDisjointLifetimesShareAPoolSlot")
 	FrameGraphTexture a;
 	FrameGraphTexture b;
 	FrameGraphTexture c;
-	AddPass(
+	AddPass
+	(
 		graph,
 		"P1",
 		[&](FrameGraphPassBuilder& builder)
@@ -520,7 +599,9 @@ TEST_CASE("TransientsWithDisjointLifetimesShareAPoolSlot")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P2",
 		[&](FrameGraphPassBuilder& builder)
@@ -533,7 +614,9 @@ TEST_CASE("TransientsWithDisjointLifetimesShareAPoolSlot")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P3",
 		[&](FrameGraphPassBuilder& builder)
@@ -546,7 +629,9 @@ TEST_CASE("TransientsWithDisjointLifetimesShareAPoolSlot")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P4",
 		[&](FrameGraphPassBuilder& builder)
@@ -558,10 +643,16 @@ TEST_CASE("TransientsWithDisjointLifetimesShareAPoolSlot")
 		{
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK(graph.m_Stats.m_TransientTextureCount == 3);
 	CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2); // A and C never live at the same time
-	CHECK((graph.m_Stats.m_PoolBytesUsed == 2 * RGBA8_BYTES && graph.m_Stats.m_TransientBytes == 3 * RGBA8_BYTES));
+	CHECK
+	(
+		(graph.m_Stats.m_PoolBytesUsed == 2 * RGBA8_BYTES &&
+		 graph.m_Stats.m_TransientBytes == 3 * RGBA8_BYTES)
+	);
+
 	CHECK(graph.m_Textures[a.m_Index].m_PoolSlot == graph.m_Textures[c.m_Index].m_PoolSlot);
 	CHECK(graph.m_Textures[a.m_Index].m_PoolSlot != graph.m_Textures[b.m_Index].m_PoolSlot);
 }
@@ -577,7 +668,8 @@ TEST_CASE("AReadbackSourceIsNeverAliasedByALaterPass")
 	MarkOutput(graph, target);
 	FrameGraphTexture readBack;
 	FrameGraphTexture later;
-	AddPass(
+	AddPass
+	(
 		graph,
 		"Draw",
 		[&](FrameGraphPassBuilder& builder)
@@ -589,7 +681,9 @@ TEST_CASE("AReadbackSourceIsNeverAliasedByALaterPass")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Readback",
 		[&](FrameGraphPassBuilder& builder)
@@ -600,7 +694,9 @@ TEST_CASE("AReadbackSourceIsNeverAliasedByALaterPass")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Later",
 		[&](FrameGraphPassBuilder& builder)
@@ -612,7 +708,9 @@ TEST_CASE("AReadbackSourceIsNeverAliasedByALaterPass")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Final",
 		[&](FrameGraphPassBuilder& builder)
@@ -624,6 +722,7 @@ TEST_CASE("AReadbackSourceIsNeverAliasedByALaterPass")
 		{
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	const FrameGraphTextureRecord& readBackRecord = graph.m_Textures[readBack.m_Index];
 	CHECK(readBackRecord.m_LastCompiledPass == static_cast<i32>(graph.m_CompiledPasses.size()) - 1);
@@ -641,7 +740,8 @@ TEST_CASE("AnOutputTransientIsNeverAliasedByALaterPass")
 	MarkOutput(graph, target);
 	FrameGraphTexture kept;
 	FrameGraphTexture later;
-	AddPass(
+	AddPass
+	(
 		graph,
 		"Draw",
 		[&](FrameGraphPassBuilder& builder)
@@ -653,8 +753,10 @@ TEST_CASE("AnOutputTransientIsNeverAliasedByALaterPass")
 		{
 		}
 	);
+
 	MarkOutput(graph, kept);
-	AddPass(
+	AddPass
+	(
 		graph,
 		"Later",
 		[&](FrameGraphPassBuilder& builder)
@@ -666,7 +768,9 @@ TEST_CASE("AnOutputTransientIsNeverAliasedByALaterPass")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Final",
 		[&](FrameGraphPassBuilder& builder)
@@ -678,6 +782,7 @@ TEST_CASE("AnOutputTransientIsNeverAliasedByALaterPass")
 		{
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	const FrameGraphTextureRecord& keptRecord = graph.m_Textures[kept.m_Index];
 	CHECK(keptRecord.m_LastCompiledPass == static_cast<i32>(graph.m_CompiledPasses.size()) - 1);
@@ -690,7 +795,8 @@ TEST_CASE("ACopyPassWithoutASourceFailsCompile")
 	FrameGraph graph;
 	FrameGraphPool pool;
 	ResetFrameGraph(graph);
-	AddPass(
+	AddPass
+	(
 		graph,
 		"Readback",
 		[](FrameGraphPassBuilder& builder)
@@ -701,6 +807,7 @@ TEST_CASE("ACopyPassWithoutASourceFailsCompile")
 		{
 		}
 	);
+
 	CHECK_FALSE(CompileFrameGraph(graph, pool));
 	CHECK(FindDiagnostic(graph, FrameGraphDiagnostic::Code::INVALID_TEXTURE_HANDLE) != nullptr);
 }
@@ -720,6 +827,7 @@ TEST_CASE("ADeclarationAfterTheNextPassBeganFailsCompile")
 	CHECK_FALSE(CompileFrameGraph(graph, pool));
 	const FrameGraphDiagnostic* diagnostic =
 		FindDiagnostic(graph, FrameGraphDiagnostic::Code::DECLARATION_OUTSIDE_SETUP);
+
 	REQUIRE(diagnostic != nullptr);
 	CHECK(std::strcmp(diagnostic->m_PassName, "First") == 0);
 }
@@ -733,7 +841,8 @@ TEST_CASE("DifferentFormatsOrSizesDoNotShareASlot")
 	MarkOutput(graph, target);
 	FrameGraphTexture a;
 	FrameGraphTexture b;
-	AddPass(
+	AddPass
+	(
 		graph,
 		"P1",
 		[&](FrameGraphPassBuilder& builder)
@@ -745,7 +854,9 @@ TEST_CASE("DifferentFormatsOrSizesDoNotShareASlot")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P2",
 		[&](FrameGraphPassBuilder& builder)
@@ -758,7 +869,9 @@ TEST_CASE("DifferentFormatsOrSizesDoNotShareASlot")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P3",
 		[&](FrameGraphPassBuilder& builder)
@@ -770,6 +883,7 @@ TEST_CASE("DifferentFormatsOrSizesDoNotShareASlot")
 		{
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
 }
@@ -786,7 +900,8 @@ TEST_CASE("AliasingSharesMemoryBetweenDisjointLifetimesOnly")
 	FrameGraphTexture a;
 	FrameGraphTexture b;
 	FrameGraphTexture c;
-	AddPass(
+	AddPass
+	(
 		graph,
 		"P1",
 		[&](FrameGraphPassBuilder& builder)
@@ -798,7 +913,9 @@ TEST_CASE("AliasingSharesMemoryBetweenDisjointLifetimesOnly")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P2",
 		[&](FrameGraphPassBuilder& builder)
@@ -811,7 +928,9 @@ TEST_CASE("AliasingSharesMemoryBetweenDisjointLifetimesOnly")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P3",
 		[&](FrameGraphPassBuilder& builder)
@@ -824,7 +943,9 @@ TEST_CASE("AliasingSharesMemoryBetweenDisjointLifetimesOnly")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P4",
 		[&](FrameGraphPassBuilder& builder)
@@ -836,27 +957,34 @@ TEST_CASE("AliasingSharesMemoryBetweenDisjointLifetimesOnly")
 		{
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	REQUIRE(pool.m_Slots.size() == 3);
 	const auto slotOf = [&](FrameGraphTexture texture)
 	{
 		return static_cast<size_t>(graph.m_Textures[texture.m_Index].m_PoolSlot);
 	};
+
 	std::vector<u64> bytes(pool.m_Slots.size());
 	for (size_t slot = 0; slot < pool.m_Slots.size(); ++slot)
 	{
 		bytes[slot] = TextureBytes(pool.m_Slots[slot].m_Desc);
 	}
+
 	const std::vector<u64> alignments(pool.m_Slots.size(), 256);
 	const FrameGraphAliasingPlan plan = PlanAliasing(graph, bytes, alignments);
 	const auto overlaps = [&](size_t x, size_t y)
 	{
-		return plan.m_Offsets[x] < plan.m_Offsets[y] + bytes[y] && plan.m_Offsets[y] < plan.m_Offsets[x] + bytes[x];
+		return plan.m_Offsets[x] < plan.m_Offsets[y] + bytes[y] &&
+			plan.m_Offsets[y] < plan.m_Offsets[x] + bytes[x];
 	};
+
 	CHECK((plan.m_IsPlaced[slotOf(a)] && plan.m_IsPlaced[slotOf(b)] && plan.m_IsPlaced[slotOf(c)]));
 	CHECK(!overlaps(slotOf(a), slotOf(b)));
 	CHECK(!overlaps(slotOf(b), slotOf(c)));
-	CHECK(overlaps(slotOf(a), slotOf(c))); // disjoint lifetimes: the smaller one sits inside the larger one's bytes
+	// disjoint lifetimes: the smaller one sits inside the larger one's bytes
+	CHECK(overlaps(slotOf(a), slotOf(c)));
+
 	CHECK(plan.m_TotalBytes < plan.m_UnaliasedBytes);
 	CHECK(plan.m_TotalBytes == bytes[slotOf(c)] + bytes[slotOf(b)]);
 	for (size_t slot = 0; slot < pool.m_Slots.size(); ++slot)
@@ -879,13 +1007,15 @@ TEST_CASE("ThePoolPersistsAcrossFramesAndTrimsIdleSlots")
 		// the same slot every frame: no growth
 		CHECK((pool.m_Slots.size() == 1 && graph.m_Textures[1].m_PoolSlot == 0));
 	}
+
 	// A frame without the depth (its pass culled) leaves the slot idle; it is released after FRAME_GRAPH_POOL_IDLE_FRAMES.
 	for (u32 frame = 0; frame <= FRAME_GRAPH_POOL_IDLE_FRAMES + 1; ++frame)
 	{
 		ResetFrameGraph(graph);
 		const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Preview"), false, 0);
 		MarkOutput(graph, target);
-		AddPass(
+		AddPass
+		(
 			graph,
 			"Clear",
 			[&](FrameGraphPassBuilder& builder)
@@ -896,8 +1026,10 @@ TEST_CASE("ThePoolPersistsAcrossFramesAndTrimsIdleSlots")
 			{
 			}
 		);
+
 		REQUIRE(CompileFrameGraph(graph, pool));
 	}
+
 	const std::vector<u32> released = TrimPool(pool);
 	REQUIRE(released.size() == 1);
 	CHECK((released[0] == 0 && !pool.m_Slots[0].m_IsAlive));
@@ -917,7 +1049,8 @@ TEST_CASE("TheDebugViewListsPassesResourcesAndLifetimes")
 	FrameGraphTexture a;
 	FrameGraphTexture b;
 	FrameGraphTexture c;
-	AddPass(
+	AddPass
+	(
 		graph,
 		"P1",
 		[&](FrameGraphPassBuilder& builder)
@@ -929,7 +1062,9 @@ TEST_CASE("TheDebugViewListsPassesResourcesAndLifetimes")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P2",
 		[&](FrameGraphPassBuilder& builder)
@@ -942,7 +1077,9 @@ TEST_CASE("TheDebugViewListsPassesResourcesAndLifetimes")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P3",
 		[&](FrameGraphPassBuilder& builder)
@@ -955,7 +1092,9 @@ TEST_CASE("TheDebugViewListsPassesResourcesAndLifetimes")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"P4",
 		[&](FrameGraphPassBuilder& builder)
@@ -967,12 +1106,15 @@ TEST_CASE("TheDebugViewListsPassesResourcesAndLifetimes")
 		{
 		}
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Unused",
 		[&](FrameGraphPassBuilder& builder)
 		{
-			WriteColorAttachment(
+			WriteColorAttachment
+			(
 				builder,
 				CreateTransientTexture(builder, MakeTextureDesc("Nothing")),
 				{ .m_HasClear = true }
@@ -982,19 +1124,29 @@ TEST_CASE("TheDebugViewListsPassesResourcesAndLifetimes")
 		{
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	const FrameGraphDebugView view = BuildDebugView(graph);
-	REQUIRE((view.m_Passes.size() == 5 && view.m_Textures.size() == 5 && view.m_CompiledPasses.size() == 4));
+	REQUIRE
+	(
+		(view.m_Passes.size() == 5 && view.m_Textures.size() == 5 &&
+		 view.m_CompiledPasses.size() == 4)
+	);
+
 	CHECK((view.m_Passes[4].m_Name == "Unused" && view.m_Passes[4].m_IsCulled));
-	CHECK(
+	CHECK
+	(
 		(view.m_Passes[1].m_Reads.size() == 1 && view.m_Passes[1].m_Reads[0] == "A" &&
 		 view.m_Passes[1].m_Writes[0] == "B")
 	);
+
 	const FrameGraphDebugTexture& textureA = view.m_Textures[1];
-	CHECK(
-		(textureA.m_Name == "A" && textureA.m_FirstCompiledPass == 0 && textureA.m_LastCompiledPass == 1 &&
-		 !textureA.m_IsImported)
+	CHECK
+	(
+		(textureA.m_Name == "A" && textureA.m_FirstCompiledPass == 0 &&
+		 textureA.m_LastCompiledPass == 1 && !textureA.m_IsImported)
 	);
+
 	REQUIRE(textureA.m_SharesSlotWith.size() == 1);
 	CHECK(textureA.m_SharesSlotWith[0] == "C");
 	CHECK((view.m_Textures[0].m_IsImported && view.m_Textures[0].m_IsOutput));
@@ -1042,8 +1194,14 @@ namespace
 	using Layout = TextureLayout;
 
 	// Hand-written states, spelled out (not read from the usage table) so the tests check the table as well as the walk.
-	constexpr ResourceState ENTRY_DISCARDED = { Stage::ALL_COMMANDS, Access::MEMORY_WRITE, Layout::UNDEFINED };
-	constexpr ResourceState IMPORTED_ENTRY = { Stage::ALL_COMMANDS, Access::MEMORY_WRITE, Layout::EXTERNAL };
+	constexpr ResourceState ENTRY_DISCARDED =
+	{ Stage::ALL_COMMANDS,
+												Access::MEMORY_WRITE,
+												Layout::UNDEFINED };
+	constexpr ResourceState IMPORTED_ENTRY =
+	{ Stage::ALL_COMMANDS,
+											   Access::MEMORY_WRITE,
+											   Layout::EXTERNAL };
 	constexpr ResourceState EXIT =
 	{ Stage::ALL_COMMANDS,
 									 Access::MEMORY_READ | Access::MEMORY_WRITE,
@@ -1054,7 +1212,8 @@ namespace
 											Layout::UNDEFINED };
 	constexpr ResourceState DEPTH_TEST =
 	{ Stage::EARLY_FRAGMENT_TESTS | Stage::LATE_FRAGMENT_TESTS,
-										   Access::DEPTH_ATTACHMENT_READ | Access::DEPTH_ATTACHMENT_WRITE,
+										   Access::DEPTH_ATTACHMENT_READ |
+											   Access::DEPTH_ATTACHMENT_WRITE,
 										   Layout::DEPTH_ATTACHMENT };
 	constexpr ResourceState COLOR_WRITE =
 	{ Stage::COLOR_ATTACHMENT_OUTPUT,
@@ -1068,15 +1227,22 @@ namespace
 	{ Stage::VERTEX_SHADER | Stage::FRAGMENT_SHADER,
 												Access::SHADER_SAMPLED_READ,
 												Layout::SHADER_READ };
-	constexpr ResourceState STORAGE_WRITTEN = { Stage::COMPUTE_SHADER, Access::SHADER_STORAGE_WRITE, Layout::STORAGE };
+	constexpr ResourceState STORAGE_WRITTEN =
+	{ Stage::COMPUTE_SHADER,
+												Access::SHADER_STORAGE_WRITE,
+												Layout::STORAGE };
 	constexpr Stage DRAW_READ_STAGES =
 		Stage::DRAW_INDIRECT | Stage::VERTEX_INPUT | Stage::VERTEX_SHADER | Stage::FRAGMENT_SHADER;
 	constexpr Access DRAW_READ_ACCESS = Access::INDIRECT_COMMAND_READ | Access::INDEX_READ |
 		Access::VERTEX_ATTRIBUTE_READ | Access::UNIFORM_READ | Access::SHADER_STORAGE_READ;
-	constexpr ResourceState BUFFER_READ_BY_DRAW = { DRAW_READ_STAGES, DRAW_READ_ACCESS, Layout::UNDEFINED };
+	constexpr ResourceState BUFFER_READ_BY_DRAW =
+	{ DRAW_READ_STAGES,
+													DRAW_READ_ACCESS,
+													Layout::UNDEFINED };
 	constexpr ResourceState BUFFER_WRITTEN_BY_COMPUTE =
 	{ Stage::COMPUTE_SHADER,
-														  Access::SHADER_STORAGE_READ | Access::SHADER_STORAGE_WRITE,
+														  Access::SHADER_STORAGE_READ |
+															  Access::SHADER_STORAGE_WRITE,
 														  Layout::UNDEFINED };
 
 	struct ExpectedTransition
@@ -1100,24 +1266,33 @@ namespace
 				return static_cast<i32>(g);
 			}
 		}
+
 		return -1;
 	}
 
-	void CheckTransitions(const FrameGraph& graph, const ExpectedTransition* expected, u32 expectedCount)
+	void CheckTransitions(
+		const FrameGraph& graph,
+		const ExpectedTransition* expected,
+		u32 expectedCount
+	)
 	{
 		REQUIRE(graph.m_Transitions.size() == expectedCount);
 		for (u32 row = 0; row < expectedCount; ++row)
 		{
 			const FrameGraphTransition& have = graph.m_Transitions[row];
 			const ExpectedTransition& want = expected[row];
-			CHECK_MESSAGE(
+			CHECK_MESSAGE
+			(
 				CompiledPassOfRow(graph, row) == want.m_CompiledPass,
 				"transition row in the wrong compiled pass"
 			);
-			CHECK_MESSAGE(
+
+			CHECK_MESSAGE
+			(
 				(have.m_IsBuffer == want.m_IsBuffer && have.m_Resource == want.m_Resource),
 				"transition of the wrong resource"
 			);
+
 			CHECK_MESSAGE(have.m_Before == want.m_Before, "transition 'before' state");
 			CHECK_MESSAGE(have.m_After == want.m_After, "transition 'after' state");
 		}
@@ -1133,6 +1308,7 @@ TEST_CASE("TheUsageTableHasOneRowPerUsage")
 		CHECK((state.m_Stages != PipelineStageFlags::NONE && state.m_Access != AccessFlags::NONE));
 		CHECK(std::string(UsageName(usage)) != "?");
 	}
+
 	CHECK(GetUsageState(FrameGraphUsage::DEPTH_ATTACHMENT) == DEPTH_TEST);
 	CHECK(GetUsageState(FrameGraphUsage::COLOR_ATTACHMENT_WRITE) == COLOR_WRITE);
 	CHECK(GetUsageState(FrameGraphUsage::SAMPLED_IN_COMPUTE) == SAMPLED_BY_COMPUTE);
@@ -1141,7 +1317,12 @@ TEST_CASE("TheUsageTableHasOneRowPerUsage")
 	CHECK(GetUsageState(FrameGraphUsage::BUFFER_READ_IN_RENDER) == BUFFER_READ_BY_DRAW);
 	CHECK(GetUsageState(FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE) == BUFFER_WRITTEN_BY_COMPUTE);
 	const ResourceState readback = GetUsageState(FrameGraphUsage::READBACK);
-	CHECK((readback.m_Stages == PipelineStageFlags::COPY && readback.m_Access == AccessFlags::TRANSFER_READ));
+	CHECK
+	(
+		(readback.m_Stages == PipelineStageFlags::COPY &&
+		 readback.m_Access == AccessFlags::TRANSFER_READ)
+	);
+
 	CHECK(readback.m_Layout == TextureLayout::TRANSFER_SOURCE);
 }
 
@@ -1153,8 +1334,12 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 	FrameGraphPool pool;
 	ResetFrameGraph(graph);
 	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 1);
-	const FrameGraphTexture shadow = ImportTexture(graph, MakeTextureDesc("Shadow", TextureFormat::D16), true, 2);
-	const FrameGraphBuffer arguments = ImportBuffer(graph, { .m_DebugName = "DrawArguments", .m_Size = 256 }, true, 3);
+	const FrameGraphTexture shadow =
+		ImportTexture(graph, MakeTextureDesc("Shadow", TextureFormat::D16), true, 2);
+
+	const FrameGraphBuffer arguments =
+		ImportBuffer(graph, { .m_DebugName = "DrawArguments", .m_Size = 256 }, true, 3);
+
 	MarkOutput(graph, target);
 	FrameGraphTexture depth;
 	FrameGraphTexture hiz0;
@@ -1162,13 +1347,16 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 	const auto noExecute = [](const FrameGraphPassContext&)
 	{
 	};
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"DepthPrepass",
 		[&](FrameGraphPassBuilder& builder)
 		{
 			depth = CreateTransientTexture(builder, MakeTextureDesc("Depth", TextureFormat::D32F));
-			WriteDepthAttachment(
+			WriteDepthAttachment
+			(
 				builder,
 				depth,
 				{
@@ -1179,11 +1367,14 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 					},
 				}
 			);
+
 			ReadBuffer(builder, arguments);
 		},
 		noExecute
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"HizLevel0",
 		[&](FrameGraphPassBuilder& builder)
@@ -1195,7 +1386,9 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 		},
 		noExecute
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"HizLevel1",
 		[&](FrameGraphPassBuilder& builder)
@@ -1207,7 +1400,9 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 		},
 		noExecute
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"OcclusionCull",
 		[&](FrameGraphPassBuilder& builder)
@@ -1218,7 +1413,9 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 		},
 		noExecute
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Lighting",
 		[&](FrameGraphPassBuilder& builder)
@@ -1230,6 +1427,7 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 		},
 		noExecute
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	REQUIRE(graph.m_CompiledPasses.size() == 5);
 	const u32 t = target.m_Index;
@@ -1255,7 +1453,9 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 		{ 3,
 		  true,
 		  a,
-		  { Stage::ALL_COMMANDS | DRAW_READ_STAGES, Access::MEMORY_WRITE | DRAW_READ_ACCESS, Layout::UNDEFINED },
+		  { Stage::ALL_COMMANDS | DRAW_READ_STAGES,
+			Access::MEMORY_WRITE | DRAW_READ_ACCESS,
+			Layout::UNDEFINED },
 		  BUFFER_WRITTEN_BY_COMPUTE },
 		// 4 Lighting: the target is cleared, the depth goes back to an attachment (write after the Hi-Z read), the shadow map
 		//   leaves its outside layout, the draw reads the arguments the cull wrote.
@@ -1264,7 +1464,8 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 		  false,
 		  d,
 		  { Stage::EARLY_FRAGMENT_TESTS | Stage::LATE_FRAGMENT_TESTS | Stage::COMPUTE_SHADER,
-			Access::DEPTH_ATTACHMENT_READ | Access::DEPTH_ATTACHMENT_WRITE | Access::SHADER_SAMPLED_READ,
+			Access::DEPTH_ATTACHMENT_READ | Access::DEPTH_ATTACHMENT_WRITE |
+				Access::SHADER_SAMPLED_READ,
 			Layout::SHADER_READ },
 		  DEPTH_TEST },
 		{ 4, false, s, IMPORTED_ENTRY, SAMPLED_BY_DRAW },
@@ -1286,6 +1487,7 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 			Layout::UNDEFINED },
 		  BUFFER_EXIT },
 	};
+
 	CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);
 	CHECK(graph.m_FirstExitTransition == 12);
 	CHECK(graph.m_Stats.m_TransitionCount == sizeof expected / sizeof expected[0]);
@@ -1306,13 +1508,17 @@ TEST_CASE("AReadAlreadyCoveredRecordsNoTransition")
 	FrameGraphPool pool;
 	ResetFrameGraph(graph);
 	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 1);
-	const FrameGraphBuffer result = ImportBuffer(graph, { .m_DebugName = "Result", .m_Size = 64 }, false, 2);
+	const FrameGraphBuffer result =
+		ImportBuffer(graph, { .m_DebugName = "Result", .m_Size = 64 }, false, 2);
+
 	MarkOutput(graph, target);
 	FrameGraphTexture color;
 	const auto noExecute = [](const FrameGraphPassContext&)
 	{
 	};
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Draw",
 		[&](FrameGraphPassBuilder& builder)
@@ -1322,9 +1528,11 @@ TEST_CASE("AReadAlreadyCoveredRecordsNoTransition")
 		},
 		noExecute
 	);
+
 	for (const char* name : { "ReduceA", "ReduceB" })
 	{
-		AddPass(
+		AddPass
+		(
 			graph,
 			name,
 			[&](FrameGraphPassBuilder& builder)
@@ -1336,7 +1544,9 @@ TEST_CASE("AReadAlreadyCoveredRecordsNoTransition")
 			noExecute
 		);
 	}
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Compose",
 		[&](FrameGraphPassBuilder& builder)
@@ -1346,6 +1556,7 @@ TEST_CASE("AReadAlreadyCoveredRecordsNoTransition")
 		},
 		noExecute
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	REQUIRE(graph.m_CompiledPasses.size() == 4);
 	const u32 c = color.m_Index;
@@ -1376,6 +1587,7 @@ TEST_CASE("AReadAlreadyCoveredRecordsNoTransition")
 		{ -1, false, t, COLOR_WRITE, EXIT },
 		{ -1, true, r, BUFFER_WRITTEN_BY_COMPUTE, BUFFER_EXIT },
 	};
+
 	CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);
 	CHECK(graph.m_CompiledPasses[2].m_TransitionCount == 1);
 }
@@ -1392,7 +1604,9 @@ TEST_CASE("MergedPassesShareOneSetOfTransitions")
 	const auto noExecute = [](const FrameGraphPassContext&)
 	{
 	};
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Opaque",
 		[&](FrameGraphPassBuilder& builder)
@@ -1401,7 +1615,9 @@ TEST_CASE("MergedPassesShareOneSetOfTransitions")
 		},
 		noExecute
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Transparent",
 		[&](FrameGraphPassBuilder& builder)
@@ -1410,12 +1626,15 @@ TEST_CASE("MergedPassesShareOneSetOfTransitions")
 		},
 		noExecute
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	REQUIRE(graph.m_CompiledPasses.size() == 1);
 	const ResourceState colorReadWrite =
 	{ Stage::COLOR_ATTACHMENT_OUTPUT,
-										   Access::COLOR_ATTACHMENT_READ | Access::COLOR_ATTACHMENT_WRITE,
+										   Access::COLOR_ATTACHMENT_READ |
+											   Access::COLOR_ATTACHMENT_WRITE,
 										   Layout::COLOR_ATTACHMENT };
+
 	const ExpectedTransition expected[] =
 	{
 		{ 0,
@@ -1425,6 +1644,7 @@ TEST_CASE("MergedPassesShareOneSetOfTransitions")
 		  colorReadWrite }, // loaded: the outside layout is kept, not discarded
 		{ -1, false, target.m_Index, colorReadWrite, EXIT },
 	};
+
 	CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);
 }
 
@@ -1441,7 +1661,9 @@ TEST_CASE("EveryEarlierWriterOfAReadTextureSurvives")
 	const auto noExecute = [](const FrameGraphPassContext&)
 	{
 	};
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"First",
 		[&](FrameGraphPassBuilder& builder)
@@ -1451,7 +1673,9 @@ TEST_CASE("EveryEarlierWriterOfAReadTextureSurvives")
 		},
 		noExecute
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Second",
 		[&](FrameGraphPassBuilder& builder)
@@ -1460,7 +1684,9 @@ TEST_CASE("EveryEarlierWriterOfAReadTextureSurvives")
 		},
 		noExecute
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Compose",
 		[&](FrameGraphPassBuilder& builder)
@@ -1470,7 +1696,9 @@ TEST_CASE("EveryEarlierWriterOfAReadTextureSurvives")
 		},
 		noExecute
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"TooLate",
 		[&](FrameGraphPassBuilder& builder)
@@ -1479,6 +1707,7 @@ TEST_CASE("EveryEarlierWriterOfAReadTextureSurvives")
 		},
 		noExecute
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK(!graph.m_Passes[0].m_IsCulled);
 	CHECK(!graph.m_Passes[1].m_IsCulled);
@@ -1501,7 +1730,8 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 	FrameGraphTexture together[3];
 	for (FrameGraphTexture& texture : together)
 	{
-		AddPass(
+		AddPass
+		(
 			graph,
 			"Draw",
 			[&](FrameGraphPassBuilder& builder)
@@ -1512,7 +1742,9 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 			noExecute
 		);
 	}
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Compose",
 		[&](FrameGraphPassBuilder& builder)
@@ -1521,10 +1753,12 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 			{
 				SampleTexture(builder, texture);
 			}
+
 			WriteColorAttachment(builder, firstTarget, {});
 		},
 		noExecute
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	REQUIRE(pool.m_Slots.size() == 3);
 	for (u32 i = 0; i < 3; ++i)
@@ -1541,7 +1775,8 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 	FrameGraphTexture wide;
 	for (u32 i = 0; i < 4; ++i)
 	{
-		AddPass(
+		AddPass
+		(
 			graph,
 			"Chain",
 			[&](FrameGraphPassBuilder& builder)
@@ -1550,13 +1785,16 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 				{
 					SampleTexture(builder, chain[i - 1]);
 				}
+
 				chain[i] = CreateTransientTexture(builder, MakeTextureDesc("Link"));
 				WriteColorAttachment(builder, chain[i], { .m_HasClear = true });
 			},
 			noExecute
 		);
 	}
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Widen",
 		[&](FrameGraphPassBuilder& builder)
@@ -1567,7 +1805,9 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 		},
 		noExecute
 	);
-	AddPass(
+
+	AddPass
+	(
 		graph,
 		"Present",
 		[&](FrameGraphPassBuilder& builder)
@@ -1577,6 +1817,7 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 		},
 		noExecute
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK(graph.m_Textures[chain[0].m_Index].m_PoolSlot == 0);
 	CHECK(graph.m_Textures[chain[1].m_Index].m_PoolSlot == 1);
@@ -1589,7 +1830,8 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 namespace
 {
 	constexpr u32 SCALE_PASS_COUNT = 500;
-	constexpr u32 SCALE_TRANSIENT_COUNT = SCALE_PASS_COUNT - 1; // plus the imported target: 500 textures
+	// plus the imported target: 500 textures
+	constexpr u32 SCALE_TRANSIENT_COUNT = SCALE_PASS_COUNT - 1;
 	constexpr u32 SCALE_BUFFER_COUNT = 500;
 	// The graph below declares about 2,000 resource rows over 1,000 resources, and compile counts about 16,000 operations.
 	// A compile that searches the earlier passes for each read counts more than 100,000 while culling alone, and one that
@@ -1609,12 +1851,15 @@ namespace
 		{
 			buffer = ImportBuffer(graph, { .m_DebugName = "Table", .m_Size = 64 }, true, 0);
 		}
+
 		const auto noExecute = [](const FrameGraphPassContext&)
 		{
 		};
+
 		for (u32 i = 0; i < SCALE_TRANSIENT_COUNT; ++i)
 		{
-			AddPass(
+			AddPass
+			(
 				graph,
 				"Link",
 				[&](FrameGraphPassBuilder& builder)
@@ -1623,6 +1868,7 @@ namespace
 					{
 						SampleTexture(builder, transients[i - 1]);
 					}
+
 					ReadBuffer(builder, buffers[i]);
 					transients[i] = CreateTransientTexture(builder, MakeTextureDesc("Link"));
 					WriteColorAttachment(builder, transients[i], { .m_HasClear = true });
@@ -1630,7 +1876,9 @@ namespace
 				noExecute
 			);
 		}
-		AddPass(
+
+		AddPass
+		(
 			graph,
 			"Gather",
 			[&](FrameGraphPassBuilder& builder)
@@ -1639,6 +1887,7 @@ namespace
 				{
 					SampleTexture(builder, texture);
 				}
+
 				ReadBuffer(builder, buffers[SCALE_BUFFER_COUNT - 1]);
 				WriteColorAttachment(builder, target, {});
 			},
@@ -1666,6 +1915,7 @@ TEST_CASE("CompileWorkGrowsWithTheDeclarationsNotTheirSquare")
 		{
 			CHECK(graph.m_Textures[transients[i].m_Index].m_PoolSlot == static_cast<i32>(i));
 		}
+
 		CHECK(graph.m_Stats.m_CompileOperationCount >= SCALE_PASS_COUNT); // it counts
 		CHECK(graph.m_Stats.m_CompileOperationCount <= SCALE_OPERATION_CEILING);
 	}

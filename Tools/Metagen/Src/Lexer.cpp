@@ -23,20 +23,24 @@ namespace metagen
 			const char* m_LineStart;
 			uint32_t m_Line = 1;
 
-    // Advances to `to`, counting newlines on the way (memchr per line, not per byte).
+			// Advances to `to`, counting newlines on the way (memchr per line, not per byte).
 			void SkipTo(const char* to)
 			{
 				while (true)
 				{
-					const void* newline = std::memchr(m_Position, '\n', static_cast<size_t>(to - m_Position));
+					const void* newline =
+						std::memchr(m_Position, '\n', static_cast<size_t>(to - m_Position));
+
 					if (!newline)
 					{
 						break;
 					}
+
 					m_Position = static_cast<const char*>(newline) + 1;
 					m_LineStart = m_Position;
 					++m_Line;
 				}
+
 				m_Position = to;
 			}
 		};
@@ -55,14 +59,17 @@ namespace metagen
 			{
 				return false;
 			}
+
 			const char* bracket = static_cast<const char*>(found);
-			if (bracket - begin >= 2 && bracket[-1] == '/' && bracket[-2] == '/' && bracket + 1 < end &&
-				bracket[1] == '[')
+			if (bracket - begin >= 2 && bracket[-1] == '/' && bracket[-2] == '/' &&
+				bracket + 1 < end && bracket[1] == '[')
 			{
 				return true;
 			}
+
 			from = bracket + 1;
 		}
+
 		return false;
 	}
 
@@ -83,6 +90,7 @@ namespace metagen
 			result.m_Tokens.push_back(token);
 			hasTokenOnLine = true;
 		};
+
 		auto fail = [&](const char* message)
 		{
 			result.m_ErrorMessage = message;
@@ -100,52 +108,68 @@ namespace metagen
 				hasTokenOnLine = false;
 				continue;
 			}
+
 			if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v')
 			{
 				++cursor.m_Position;
 				continue;
 			}
+
 			if (c == '/' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == '/')
 			{
-				const void* nl =
-					std::memchr(cursor.m_Position, '\n', static_cast<size_t>(cursor.m_End - cursor.m_Position));
+				const void* nl = std::memchr
+				(
+					cursor.m_Position,
+					'\n',
+					static_cast<size_t>(cursor.m_End - cursor.m_Position)
+				);
+
 				const char* lineEnd = nl ? static_cast<const char*>(nl) : cursor.m_End;
-				const bool isCommentTagStart = commentTags && !hasTokenOnLine && lineEnd - cursor.m_Position >= 4 &&
-					cursor.m_Position[2] == '[' && cursor.m_Position[3] == '[';
+				const bool isCommentTagStart = commentTags && !hasTokenOnLine &&
+					lineEnd - cursor.m_Position >= 4 && cursor.m_Position[2] == '[' &&
+					cursor.m_Position[3] == '[';
 				if (isCommentTagStart)
 				{
 					const char* last = lineEnd;
-					while (last > cursor.m_Position && (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t'))
+					while (last > cursor.m_Position &&
+						   (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t'))
 					{
 						--last;
 					}
+
 					if (last - cursor.m_Position < 6 || last[-1] != ']' || last[-2] != ']')
 					{
 						fail("comment tag without a closing ]] on its line");
 						break;
 					}
+
 					pushToken(TokenType::COMMENT_TAG, cursor.m_Position + 4, last - 2);
 					// the tag is a comment: a declaration may still start this line's successors
 					hasTokenOnLine = false;
 				}
+
 				cursor.m_Position = lineEnd;
 				continue;
 			}
+
 			if (c == '/' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == '*')
 			{
 				const toolscommon::ScanResult comment =
 					toolscommon::ScanBlockComment(cursor.m_Position + 2, cursor.m_End);
+
 				if (!comment.m_IsTerminated)
 				{
 					fail("unterminated /* comment");
 					break;
 				}
+
 				cursor.SkipTo(comment.m_End);
 				continue;
 			}
+
 			if (c == '#' && !hashIsPunctuation && !hasTokenOnLine)
 			{
-            // Preprocessor directive: to the end of the line, following backslash continuations.
+				// Preprocessor directive: to the end of the line, following backslash continuations.
 				const char* begin = cursor.m_Position;
 				const char* p = begin;
 				while (true)
@@ -157,17 +181,21 @@ namespace metagen
 					{
 						--last;
 					}
+
 					if (nl && last > p && last[-1] == '\\')
 					{
 						p = lineEnd + 1;
 						continue;
 					}
+
 					pushToken(TokenType::PREPROCESSOR, begin, last);
 					cursor.SkipTo(lineEnd);
 					break;
 				}
+
 				continue;
 			}
+
 			const char* begin = cursor.m_Position;
 			if (IsIdentifierStart(c))
 			{
@@ -176,71 +204,95 @@ namespace metagen
 				{
 					++p;
 				}
-            // Literal prefixes: R"..." raw strings, u8"..", L'x' and friends.
+
+				// Literal prefixes: R"..." raw strings, u8"..", L'x' and friends.
 				if (p < cursor.m_End && (*p == '"' || *p == '\''))
 				{
 					// Only the five raw-string prefixes of C++ open a raw string; any other identifier that ends in R
 					// (BAR"x") is an identifier followed by an ordinary string.
 					bool isRawPrefix = false;
-					const bool isPrefix =
-						toolscommon::IsStringPrefix(begin, static_cast<size_t>(p - begin), isRawPrefix);
+					const bool isPrefix = toolscommon::IsStringPrefix
+					(
+						begin,
+						static_cast<size_t>(p - begin),
+						isRawPrefix
+					);
+
 					if (isPrefix && isRawPrefix && *p == '"')
 					{
-						const toolscommon::ScanResult rawString = toolscommon::ScanRawString(p, cursor.m_End);
+						const toolscommon::ScanResult rawString =
+							toolscommon::ScanRawString(p, cursor.m_End);
+
 						if (!rawString.m_IsTerminated)
 						{
-							fail(
+							fail
+							(
 								rawString.m_IsMalformed ? "malformed raw string literal"
 														: "unterminated raw string literal"
 							);
+
 							break;
 						}
+
 						pushToken(TokenType::STRING, begin, rawString.m_End);
 						cursor.SkipTo(rawString.m_End);
 						continue;
 					}
+
 					if (isPrefix && !isRawPrefix)
 					{
-						const toolscommon::ScanResult literal = toolscommon::ScanQuoted(p, cursor.m_End);
+						const toolscommon::ScanResult literal =
+							toolscommon::ScanQuoted(p, cursor.m_End);
+
 						if (!literal.m_IsTerminated)
 						{
 							fail("unterminated literal");
 							break;
 						}
+
 						pushToken(TokenType::STRING, begin, literal.m_End);
 						cursor.m_Position = literal.m_End;
 						continue;
 					}
 				}
+
 				pushToken(TokenType::IDENTIFIER, begin, p);
 				cursor.m_Position = p;
 				continue;
 			}
-			if (IsDigit(c) || (c == '.' && cursor.m_Position + 1 < cursor.m_End && IsDigit(cursor.m_Position[1])))
+
+			if (IsDigit(c) ||
+				(c == '.' && cursor.m_Position + 1 < cursor.m_End && IsDigit(cursor.m_Position[1])))
 			{
 				const char* p = toolscommon::ScanNumber(begin, cursor.m_End);
 				pushToken(TokenType::NUMBER, begin, p);
 				cursor.m_Position = p;
 				continue;
 			}
+
 			if (c == '"' || c == '\'')
 			{
-				const toolscommon::ScanResult literal = toolscommon::ScanQuoted(begin, cursor.m_End);
+				const toolscommon::ScanResult literal =
+					toolscommon::ScanQuoted(begin, cursor.m_End);
+
 				if (!literal.m_IsTerminated)
 				{
 					fail("unterminated literal");
 					break;
 				}
+
 				pushToken(TokenType::STRING, begin, literal.m_End);
 				cursor.m_Position = literal.m_End;
 				continue;
 			}
+
 			if (c == ':' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == ':')
 			{
 				pushToken(TokenType::PUNCTUATION, begin, begin + 2);
 				cursor.m_Position += 2;
 				continue;
 			}
+
 			pushToken(TokenType::PUNCTUATION, begin, begin + 1);
 			++cursor.m_Position;
 		}
@@ -250,6 +302,7 @@ namespace metagen
 		end.m_Line = cursor.m_Line;
 		end.m_Text = std::string_view(cursor.m_End, 0);
 		result.m_Tokens.push_back(end);
+
 		return result;
 	}
 } // namespace metagen

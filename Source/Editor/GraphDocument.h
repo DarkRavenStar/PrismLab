@@ -7,6 +7,7 @@
 // Sidecar rows are recorded as targeted byte ranges by slot (no copy of the sidecar per step). A slot is not reused while
 // the history can bring its row back (removed graph rows stay retired until the history forgets them), so the first write
 // of a new node's row needs no record: undoing the add hides the node, and its row is still there for the redo.
+
 #pragma once
 
 #include <string>
@@ -29,16 +30,26 @@ namespace editor
 		// (default: every pair editor::AreMockSocketTypesCompatible allows, type id = ui::SocketType). `allocator` holds the
 		// graph's slot pools and the sidecar and view rows, and must outlive the document; the graph columns, the undo
 		// history and the frame titles stay on the global heap.
-		explicit GraphDocument(
+		explicit GraphDocument
+		(
 			const char* name,
 			const std::vector<NodeType>* kinds = nullptr,
 			const graph::TypeRules* rules = nullptr,
 			core::Allocator allocator = core::HeapAllocator()
 		);
+
 		// Builds the graph from the rows of a mock scene (same indices), then forgets the history.
-		GraphDocument(const char* name, const MockGraphRows& source, core::Allocator allocator = core::HeapAllocator());
+		GraphDocument
+		(
+			const char* name,
+			const MockGraphRows& source,
+			core::Allocator allocator = core::HeapAllocator()
+		);
+
 		~GraphDocument() override;
+
 		GraphDocument(const GraphDocument&) = delete;
+
 		GraphDocument& operator=(const GraphDocument&) = delete;
 
 		ui::GraphView View() const override;
@@ -53,24 +64,54 @@ namespace editor
 		}
 
 		u32 AddNode(u32 kind, ui::Vec2 pos) override;
+
 		u32 AddLinkedNode(u32 kind, ui::Vec2 pos, u32 fromSocket) override;
+
 		u32 AddReroute(ui::Vec2 pos, ui::SocketType type) override;
+
 		InsertionResult InsertNodes(const NodeInsertion& insertion, const char* undoLabel) override;
-		void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) override;
+
+		void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta)
+			override;
+
 		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override;
+
 		bool Connect(u32 outputSocket, u32 inputSocket) override;
+
 		void DisconnectLinks(std::span<const u32> links) override;
+
 		bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
-		void RemoveSelection(std::span<const u8> nodes, std::span<const u8> frames, const char* undoLabel) override;
+
+		void RemoveSelection
+		(
+			std::span<const u8> nodes,
+			std::span<const u8> frames,
+			const char* undoLabel
+		) override;
+
 		void DeleteAndReconnect(std::span<const u8> nodes) override;
+
 		void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
+
 		void SetActiveNode(u32 node) override;
+
 		void SetNodeWidth(u32 node, f32 width) override;
-		void EditNodeFields(u32 node, std::span<const u8> selection, std::span<const ui::FieldEdit> edits) override;
+
+		void EditNodeFields
+		(
+			u32 node,
+			std::span<const u8> selection,
+			std::span<const ui::FieldEdit> edits
+		) override;
+
 		void SetSocketComponent(u32 socket, u32 component, f32 value) override;
+
 		void SetSocketColor(u32 socket, const ui::ColorRgba& color) override;
+
 		void ResetSocketsToDefault(std::span<const u32> sockets) override;
+
 		void ResetSocketComponent(u32 socket, u32 component) override;
+
 		void WrapInFrame(std::span<const u8> nodes, const char* title) override;
 
 		bool CanUndo() const override
@@ -90,12 +131,14 @@ namespace editor
 			return undo::RedoLabel(m_Tables.m_Graph.m_History);
 		}
 		bool Undo() override;
+
 		bool Redo() override;
 		const undo::UndoHistory* History() const override
 		{
 			return &m_Tables.m_Graph.m_History;
 		}
 		bool JumpToStep(u32 step) override;
+
 		void EndCoalescing() override; // a drag that ended where it began leaves no step
 
 		bool IsModified() const override
@@ -119,11 +162,14 @@ namespace editor
 
 		// Settings of the node at view index `node` as stored (not the decorated row the canvas draws), for saving a document.
 		NodeSettings StoredNodeSettings(u32 node) const;
+
 		// By node slot (the handle index of the graph node), which does not move when the view list has nodes the
 		// description skips (a reroute has no catalogue kind). A default width stays 0 here, for the file.
 		NodeSettings StoredNodeSettingsOfSlot(u32 slot) const;
+
 		// Writes the settings of a node without an undo entry (loading a document; follow with ResetHistory).
 		void SetStoredNodeSettings(u32 node, const NodeSettings& settings);
+
 		// Appends a frame without an undo entry (loading a document; follow with ResetHistory). `title` is copied and
 		// replaces frame.m_Title.
 		void AddStoredFrame(const ui::FrameRow& frame, const std::string& title);
@@ -142,13 +188,15 @@ namespace editor
 
 	protected:
 		// Subclass hook: adjust the row the canvas sees (thumbnail, error flag) without touching the stored sidecar.
-		virtual void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const;
+		virtual void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row)
+			const;
 
 		// The tables: never copied or moved (GraphDocument is neither), so the addresses the undo bindings hold stay valid.
 		DocumentTables m_Tables;
 
 	private:
-		static void DecorateThroughDocument(
+		static void DecorateThroughDocument
+		(
 			const void* context,
 			u32 viewIndex,
 			graph::NodeHandle node,

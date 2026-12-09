@@ -8,6 +8,7 @@
 //   static reflect::PlotNames names;                      // keeps the series names alive: Tracy reads them by pointer
 //   reflect::PlotStats(names, *reflect::TypeOf<render::FrameStats>(registry), &stats);
 // Who calls it: Source/Editor/main.cpp, once per frame for each statistics struct.
+
 #pragma once
 
 #include <deque>

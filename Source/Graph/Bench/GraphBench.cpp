@@ -55,6 +55,7 @@ namespace
 		state ^= state << 13;
 		state ^= state >> 17;
 		state ^= state << 5;
+
 		return state;
 	}
 
@@ -66,6 +67,7 @@ namespace
 		{
 			positions[i] = i;
 		}
+
 		u32 state = SEED;
 		for (u32 i = nodeCount; i > 1; --i)
 		{
@@ -74,7 +76,9 @@ namespace
 			positions[i - 1] = positions[j];
 			positions[j] = swapped;
 		}
+
 		positions.resize(count);
+
 		return positions;
 	}
 
@@ -100,7 +104,8 @@ namespace
 		Clock::time_point start = Clock::now();
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
-			graph::AddNode(
+			graph::AddNode
+			(
 				g,
 				{
 					.m_Type = i,
@@ -109,16 +114,31 @@ namespace
 				},
 				&nodes[i]
 			);
+
 			if (i >= LAYER_WIDTH)
 			{
 				const u32 layerStart = i - i % LAYER_WIDTH;
 				const u32 column = i % LAYER_WIDTH;
 				const u32 firstSource = layerStart - LAYER_WIDTH + column;
 				const u32 secondSource = layerStart - LAYER_WIDTH + (column * 7 + 3) % LAYER_WIDTH;
-				graph::AddLink(g, OutputSocket(g, nodes[firstSource]), InputSocket(g, nodes[i], 0), nullptr);
-				graph::AddLink(g, OutputSocket(g, nodes[secondSource]), InputSocket(g, nodes[i], 1), nullptr);
+				graph::AddLink
+				(
+					g,
+					OutputSocket(g, nodes[firstSource]),
+					InputSocket(g, nodes[i], 0),
+					nullptr
+				);
+
+				graph::AddLink
+				(
+					g,
+					OutputSocket(g, nodes[secondSource]),
+					InputSocket(g, nodes[i], 1),
+					nullptr
+				);
 			}
 		}
+
 		ms[static_cast<u32>(Operation::INSERT)] = MillisecondsSince(start);
 
 		// Topo first: a cold rebuild of the cache. Then one isolated node bumps the structure version, so Validate pays
@@ -144,15 +164,19 @@ namespace
 				orderedCount,
 				nodeCount
 			);
+
 			std::exit(1);
 		}
 
-		const std::vector<u32> removedPositions = PickNodesToRemove(nodeCount, nodeCount * DELETE_PERCENT / 100);
+		const std::vector<u32> removedPositions =
+			PickNodesToRemove(nodeCount, nodeCount * DELETE_PERCENT / 100);
+
 		start = Clock::now();
 		for (u32 position : removedPositions)
 		{
 			graph::RemoveNode(g, nodes[position]);
 		}
+
 		ms[static_cast<u32>(Operation::DELETE)] = MillisecondsSince(start);
 		graph::DestroyGraph(g);
 	}
@@ -164,6 +188,7 @@ namespace
 		{
 			cell = 1e30;
 		}
+
 		for (u32 run = 0; run < repeat; ++run)
 		{
 			f64 ms[static_cast<u32>(Operation::COUNT)] = {};
@@ -196,12 +221,20 @@ int main(int argc, char** argv)
 		{
 			repeat = static_cast<u32>(std::strtoul(argv[i + 1], nullptr, 10));
 		}
-		else if (std::strcmp(argv[i], "--sizes") == 0 && !graph::bench::ParseCountList(argv[i + 1], sizes))
+		else if (std::strcmp(argv[i], "--sizes") == 0 &&
+				 !graph::bench::ParseCountList(argv[i + 1], sizes))
 		{
-			std::fprintf(stderr, "engine_graph_bench: --sizes takes counts above 0 like 1000,10000: %s\n", argv[i + 1]);
+			std::fprintf
+			(
+				stderr,
+				"engine_graph_bench: --sizes takes counts above 0 like 1000,10000: %s\n",
+				argv[i + 1]
+			);
+
 			return 1;
 		}
 	}
+
 	repeat = repeat ? repeat : 1;
 	std::printf
 	(
@@ -211,6 +244,7 @@ int main(int argc, char** argv)
 		LAYER_WIDTH,
 		DELETE_PERCENT
 	);
+
 	std::printf("%-9s %8s | %10s %10s\n", "op", "nodes", "ms", "ns/n");
 	for (u32 nodeCount : sizes)
 	{
@@ -219,11 +253,20 @@ int main(int argc, char** argv)
 		for (u32 op = 0; op < static_cast<u32>(Operation::COUNT); ++op)
 		{
 			// ns per node of the graph; delete: per removed node (each removal also takes its links)
-			const u32 perCount =
-				op == static_cast<u32>(Operation::DELETE) ? nodeCount * DELETE_PERCENT / 100 : nodeCount;
+			const u32 perCount = op == static_cast<u32>(Operation::DELETE)
+				? nodeCount * DELETE_PERCENT / 100
+				: nodeCount;
 			const f64 toNs = 1e6 / (perCount ? perCount : 1);
-			std::printf("%-9s %8u | %10.3f %10.1f\n", OPERATION_NAMES[op], nodeCount, best[op], best[op] * toNs);
+			std::printf
+			(
+				"%-9s %8u | %10.3f %10.1f\n",
+				OPERATION_NAMES[op],
+				nodeCount,
+				best[op],
+				best[op] * toNs
+			);
 		}
 	}
+
 	return 0;
 }

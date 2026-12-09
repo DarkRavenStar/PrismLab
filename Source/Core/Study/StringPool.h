@@ -1,5 +1,6 @@
 // Source/Core/StringPool.h
 // StringPool: interns strings so equal text gets one StringId; ids are stable, text is NUL-terminated.
+
 #pragma once
 
 #include <string_view>
@@ -23,14 +24,15 @@ namespace core
 		char* m_Characters = nullptr;
 		u32 m_UsedCharacterCount = 0;
 		u32 m_CharacterCapacity = 0;
-		u32* m_Slots = nullptr;  // open-addressing table of offsets into chars (0 = empty slot)
-		u32 m_SlotCount = 0;     // power of two
+		u32* m_Slots = nullptr; // open-addressing table of offsets into chars (0 = empty slot)
+		u32 m_SlotCount = 0; // power of two
 		u32 m_StringCount = 0;
-		Allocator m_Allocator{};  // both buffers come from it and go back to it
+		Allocator m_Allocator{}; // both buffers come from it and go back to it
 	};
 
 	// Out of memory gives an empty pool (m_Characters == nullptr); InternString and FindString then return the null id.
 	[[nodiscard]] StringPool CreateStringPool(u32 initialCharacterCapacity, Allocator allocator);
+
 	void DestroyStringPool(StringPool& pool);
 
 	// Interns `text` (copying it on first sight) and returns its id. Text may contain NUL characters; GetStringView keeps
@@ -40,6 +42,7 @@ namespace core
 
 	// The interned text. The pointer is invalidated by the next InternString call (the buffer may grow); keep the id.
 	const char* GetString(const StringPool& pool, StringId id);
+
 	std::string_view GetStringView(const StringPool& pool, StringId id);
 
 	// Id of already interned text, or a null id; never adds.

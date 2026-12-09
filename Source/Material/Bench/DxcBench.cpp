@@ -37,6 +37,7 @@ namespace
 	double Median(std::vector<double> values)
 	{
 		std::sort(values.begin(), values.end());
+
 		return values.empty() ? 0.0 : values[values.size() / 2];
 	}
 
@@ -48,18 +49,26 @@ namespace
 	};
 
 	// Compiles `count` distinct texts at the same time (as many as the service's blocking threads allow).
-	BatchTiming CompileBatch(ShaderService& service, const std::string& hlsl, ShaderTarget target, u32 count, u32 seed)
+	BatchTiming CompileBatch(
+		ShaderService& service,
+		const std::string& hlsl,
+		ShaderTarget target,
+		u32 count,
+		u32 seed
+	)
 	{
 		const double start = NowSeconds();
 		for (u32 i = 0; i < count; ++i)
 		{
-			SubmitShader(
+			SubmitShader
+			(
 				service,
 				{ .m_Key = { .m_Material = seed + i },
 				  .m_Hlsl = hlsl + "\n// batch " + std::to_string(seed + i) + "\n",
 				  .m_Target = target }
 			);
 		}
+
 		WaitIdle(service);
 		BatchTiming timing;
 		timing.m_WallMilliseconds = (NowSeconds() - start) * MILLISECONDS;
@@ -72,6 +81,7 @@ namespace
 			timing.m_IsOk = timing.m_IsOk && result.m_State == ShaderState::READY;
 			sum += static_cast<double>(result.m_CompileMilliseconds);
 		}
+
 		timing.m_MeanCompileMilliseconds = sum / count;
 		if (!timing.m_IsOk)
 		{
@@ -79,6 +89,7 @@ namespace
 			QueryShader(service, { .m_Material = seed }, target, &failed);
 			std::printf("compile failed: %s\n", failed.m_Error.c_str());
 		}
+
 		return timing;
 	}
 } // namespace
@@ -99,12 +110,15 @@ int main(int argc, char** argv)
 			batch = static_cast<u32>(std::atoi(argv[i + 1]));
 		}
 	}
+
 	const std::string dxc = FindDxc();
 	if (dxc.empty())
 	{
 		std::printf("DXC not found: nothing to measure\n");
+
 		return 0;
 	}
+
 	reflect::Registry registry = reflect::MakeRegistry();
 	RegisterNodeRecords(registry);
 	NodeCatalog catalogue;
@@ -112,28 +126,37 @@ int main(int argc, char** argv)
 	if (!BuildNodeCatalog(registry, catalogue, &errors))
 	{
 		std::printf("%s", errors.c_str());
+
 		return 1;
 	}
-	graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
+
+	graph::Graph g =
+		graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
+
 	BuildChain(g, catalogue, NODE_COUNT);
 	IR ir;
 	std::vector<Diagnostic> diagnostics;
 	if (!Lower(g, catalogue, {}, {}, ir, diagnostics))
 	{
 		std::printf("lower failed\n");
+
 		return 1;
 	}
+
 	Optimize(ir);
 	HlslOptions options;
-	options.m_DeclareTextures = true; // self-contained text: the renderer's own declarations are not here
+	// self-contained text: the renderer's own declarations are not here
+	options.m_DeclareTextures = true;
 	const std::string hlsl = EmitHlsl(ir, options);
 	graph::DestroyGraph(g);
-	std::printf(
+	std::printf
+	(
 		"material: %u nodes, %u instructions, %.1f KB of HLSL\n",
 		NODE_COUNT,
 		ir.Count(),
 		static_cast<double>(hlsl.size()) / 1024.0
 	);
+
 	std::printf("dxc: %s\n", dxc.c_str());
 	std::printf("in-process DXC built: %s\n\n", IsInProcessBuilt() ? "yes" : "no");
 
@@ -144,6 +167,7 @@ int main(int argc, char** argv)
 	{
 		startups.push_back(MeasureDxcStartup(dxc));
 	}
+
 	std::printf
 	(
 		"dxc process start-up (dxc -?): first %.1f ms, warm median %.1f ms, min %.1f ms (%u runs)\n\n",
@@ -165,19 +189,25 @@ int main(int argc, char** argv)
 		"ms/compile",
 		"mean call"
 	);
+
 	for (const bool isInProcess : { false, true })
 	{
 		if (isInProcess && !IsInProcessBuilt())
 		{
 			continue;
 		}
+
 		for (const ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 		{
 			for (const u32 workers : WORKER_COUNTS)
 			{
-				jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = workers });
+				jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 1,
+											.m_BlockingThreadCount = workers });
+
 				const double createStart = NowSeconds();
-				ShaderService* service = ShaderServiceCreate({ .m_UseInProcessCompiler = isInProcess }, &jobSystem);
+				ShaderService* service =
+					ShaderServiceCreate({ .m_UseInProcessCompiler = isInProcess }, &jobSystem);
+
 				std::string reason;
 				if (isInProcess && !IsInProcess(*service, &reason))
 				{
@@ -185,6 +215,7 @@ int main(int argc, char** argv)
 					ShaderServiceDestroy(service);
 					break;
 				}
+
 				// Cold: the first compile of this service (the library load of the in-process path counts).
 				const BatchTiming cold = CompileBatch(*service, hlsl, target, 1, 1000);
 				const double coldMilliseconds = (NowSeconds() - createStart) * MILLISECONDS;
@@ -204,6 +235,7 @@ int main(int argc, char** argv)
 						best = timing;
 					}
 				}
+
 				std::printf
 				(
 					"%-10s %-7s %-7u %9.1f %12.1f %12.1f %12.2f %10.1f%s\n",
@@ -217,20 +249,29 @@ int main(int argc, char** argv)
 					best.m_MeanCompileMilliseconds,
 					cold.m_IsOk && first.m_IsOk && best.m_IsOk ? "" : "  FAILED"
 				);
+
 				if (isInProcess)
 				{
-					std::printf("           (compiler instances created: %u)\n", InProcessInstanceCount(*service));
+					std::printf
+					(
+						"           (compiler instances created: %u)\n",
+						InProcessInstanceCount(*service)
+					);
 				}
+
 				ShaderServiceDestroy(service);
 			}
 		}
 	}
-	std::printf(
+
+	std::printf
+	(
 		"\ncold = service creation to the end of its first compile; warm 1st = first batch of %u; warm wall = best of "
 		"%u batches of %u; mean call = mean time inside the compile call.\n",
 		batch,
 		repeat,
 		batch
 	);
+
 	return anyFailed ? 1 : 0;
 }

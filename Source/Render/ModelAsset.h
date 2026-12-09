@@ -4,6 +4,7 @@
 // produces it. The model viewer (ViewerSetModel) uploads it into its own buffers, textures and draw list, and
 // CreateModelShowcase copies it into the renderer's mesh, material and instance tables. Nothing here knows about glTF
 // or the GPU.
+
 #pragma once
 
 #include <span>
@@ -40,12 +41,14 @@ namespace render
 	struct ModelPrimitive
 	{
 		MeshGeometry m_Mesh;
-		u32 m_Material = NO_INDEX; // index into ModelAsset::m_Materials; NO_INDEX = the default material
+		// index into ModelAsset::m_Materials; NO_INDEX = the default material
+		u32 m_Material = NO_INDEX;
 		std::vector<f32>
 			m_SecondUv = {}; // TEXCOORD_1 as (u, v) pairs, one per vertex; empty when the primitive has none
 		std::vector<f32>
 			m_Tangents = {}; // four floats per vertex (xyz, bitangent sign): from the file or MikkTSpace (Tangents.h); empty = none
-		std::vector<MeshLod> m_Lods = {}; // simplified levels, finest first (empty = the full mesh only)
+		std::vector<MeshLod>
+			m_Lods = {}; // simplified levels, finest first (empty = the full mesh only)
 		std::vector<u32> m_LodIndices = {}; // the indices of every level, back to back
 	};
 
@@ -66,7 +69,8 @@ namespace render
 		u32 m_Primitive = 0;
 		// index into ModelAsset::m_Nodes of the node that carries the mesh, NO_INDEX for built-in models
 		u32 m_Node = NO_INDEX;
-		u32 m_Material = NO_INDEX; // overrides the primitive's material when set (one mesh, many looks)
+		// overrides the primitive's material when set (one mesh, many looks)
+		u32 m_Material = NO_INDEX;
 		core::Affine m_WorldFromLocal;
 		// The world transform mirrors space (negative determinant), which turns every triangle's winding around: the draw then
 		// needs clockwise front faces, as the glTF specification asks. Set by the importer from m_WorldFromLocal.
@@ -76,7 +80,8 @@ namespace render
 	struct ModelAsset
 	{
 		std::string m_Name;
-		std::string m_Copyright; // the file's own asset.copyright, for the licence list next to test assets
+		// the file's own asset.copyright, for the licence list next to test assets
+		std::string m_Copyright;
 		std::vector<ModelPrimitive> m_Primitives;
 		std::vector<ModelMaterial> m_Materials;
 		std::vector<ModelImage> m_Images;
@@ -109,7 +114,8 @@ namespace render
 	// Orders `drawOrder` (indices into `centers`) back to front: farthest from `eye` first, so nearer surfaces blend over farther
 	// ones. Stable, so equal distances keep their order. Used by the transparent pass of the viewer. `mergeScratch` is working
 	// storage the caller keeps; the two vectors may trade buffers, and nothing is allocated once both can hold the whole order.
-	void SortBackToFront(
+	void SortBackToFront
+	(
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
 		core::Vec3 eye,
@@ -118,7 +124,8 @@ namespace render
 
 	// Orders `drawOrder` front to back: nearest to `eye` first, so the depth test can reject the pixels of farther opaque
 	// surfaces before they are shaded. Stable, with the same working storage as SortBackToFront.
-	void SortFrontToBack(
+	void SortFrontToBack
+	(
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
 		core::Vec3 eye,
@@ -128,7 +135,13 @@ namespace render
 	// Splits the rotation / scale / translation out of an affine matrix (no shear: scale is the length of each column). `rotation` is a unit
 	// quaternion x y z w. The inverse of composing translation * rotation * scale. A mirroring matrix (negative determinant) gets
 	// a negative x scale, so the rotation stays a proper rotation.
-	void DecomposeAffine(const core::Affine& matrix, f32 (&translation)[3], f32 (&rotation)[4], f32 (&scale)[3]);
+	void DecomposeAffine
+	(
+		const core::Affine& matrix,
+		f32 (&translation)[3],
+		f32 (&rotation)[4],
+		f32 (&scale)[3]
+	);
 
 	// Fills m_Bounds from the instances' primitive bounds.
 	void ComputeModelBounds(ModelAsset& model);

@@ -1,4 +1,5 @@
 // ConfigFile.h - the deliberately small .codeformat syntax shared by the command line and tests.
+
 #pragma once
 
 #include <string>
@@ -24,7 +25,7 @@ namespace codeformat
 		std::vector<std::string> list;
 	};
 
-// A child key is empty for a root-level scalar. Legacy `key = value` entries always have a string value.
+	// A child key is empty for a root-level scalar. Legacy `key = value` entries always have a string value.
 	struct ConfigEntry
 	{
 		std::string key;
@@ -39,8 +40,8 @@ namespace codeformat
 		std::vector<ConfigEntry> entries;
 	};
 
-// Parses the .codeformat YAML subset, or the legacy `key = value` form selected by its first non-comment line.
-// `error` is empty on success; otherwise it starts with the 1-based source line that caused the rejection.
+	// Parses the .codeformat YAML subset, or the legacy `key = value` form selected by its first non-comment line.
+	// `error` is empty on success; otherwise it starts with the 1-based source line that caused the rejection.
 	bool ParseConfigFile(std::string_view text, ParsedConfigFile& out, std::string& error);
 
 	// True when `relativePath` (relative to the .codeformat folder, `/` or `\` separated) has an `Exclude` entry as a run of

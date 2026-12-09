@@ -51,13 +51,16 @@ static const uint PBR_FEATURE_TRANSMISSION = 16;
 struct MaterialConstants
 {
 	float4 baseColor;
-	float4 metallicRoughnessNormalOcclusion; // x metallic, y roughness, z normal scale, w occlusion strength
-	float4 emissiveCutoff; // rgb emissive factor x strength, w alpha cutoff (negative = no alpha test)
+	// x metallic, y roughness, z normal scale, w occlusion strength
+	float4 metallicRoughnessNormalOcclusion;
+	// rgb emissive factor x strength, w alpha cutoff (negative = no alpha test)
+	float4 emissiveCutoff;
 	// x reflectance at normal incidence (from the IOR), y specular factor, z 1 = BLEND (write alpha), w feature bits (a uint)
 	float4 dielectric;
 	float4 specularColor; // rgb
 	float4 clearcoat; // x factor, y roughness, z normal scale, w UV set bits (a uint)
-	float4 transmission; // x transmission factor, y thickness factor, z attenuation distance, w index of refraction
+	// x transmission factor, y thickness factor, z attenuation distance, w index of refraction
+	float4 transmission;
 	float4 attenuation; // rgb attenuation colour (KHR_materials_volume)
 	float4 uvMatrix[PBR_TEXTURE_SLOT_COUNT]; // per slot: (m0, m1, m3, m4)
 	float4 uvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2]; // two (tx, ty) pairs per float4
@@ -99,7 +102,8 @@ struct TransmissionConstants
 	row_major float4x4 viewProjection;
 	float4 picture; // x width, y height of the opaque scene (level 0), z number of levels, w unused
 };
-[[vk::binding(2, 3)]] ConstantBuffer<TransmissionConstants> g_Transmission_Constants : register(b2, space3);
+[[vk::binding(2, 3)]] ConstantBuffer<TransmissionConstants> g_Transmission_Constants
+	: register(b2, space3);
 [[vk::combinedImageSampler]] Texture2D g_SceneColor : register(t15, space2);
 [[vk::combinedImageSampler]] SamplerState g_SceneColorSampler : register(s15, space2);
 
@@ -129,7 +133,8 @@ struct VertexOutput
 	float2 uv1 : TEXCOORD3;
 	// xyz world-space tangent (unit, or zero without vertex tangents), w bitangent sign
 	float4 worldTangent : TEXCOORD4;
-	float worldScale : TEXCOORD5; // length of the instance's x axis: turns a thickness in model units into world units
+	// length of the instance's x axis: turns a thickness in model units into world units
+	float worldScale : TEXCOORD5;
 };
 
 // UV of a material texture slot: the slot's UV set, then its KHR_texture_transform (a 2 x 3 matrix, identity by default).
@@ -139,6 +144,7 @@ float2 SlotUv(uint slot, float2 uv0, float2 uv1)
 	const float4 translations = g_Material.uvTranslation[slot / 2];
 	const float2 translation = (slot & 1) == 0 ? translations.xy : translations.zw;
 	const float2 uv = (asuint(g_Material.clearcoat.w) & (1u << slot)) != 0 ? uv1 : uv0;
+
 	return float2(dot(matrixRows.xy, uv), dot(matrixRows.zw, uv)) + translation;
 }
 
@@ -150,6 +156,7 @@ float3 OctahedralDecode(float2 code)
 	const float fold = saturate(-direction.z);
 	direction.x += direction.x >= 0.0 ? -fold : fold;
 	direction.y += direction.y >= 0.0 ? -fold : fold;
+
 	return normalize(direction);
 }
 
@@ -161,6 +168,7 @@ float4 DecodeTangent(float2 code)
 	{
 		return float4(0.0, 0.0, 0.0, 0.0);
 	}
+
 	return float4(OctahedralDecode(code), (bits.y & 1) != 0 ? -1.0 : 1.0);
 }
 
@@ -168,29 +176,40 @@ VertexOutput VSModel(VertexInput input)
 {
 	const DrawConstantsVertex draw = g_Instances[input.instanceIndex];
 	const float4 local = float4(input.position, 1.0);
-	const float3 world = float3(dot(draw.worldRow0, local), dot(draw.worldRow1, local), dot(draw.worldRow2, local));
+	const float3 world =
+		float3(dot(draw.worldRow0, local), dot(draw.worldRow1, local), dot(draw.worldRow2, local));
+
 	const float3 localNormal = OctahedralDecode(input.normal);
 	const float4 localTangent = DecodeTangent(input.tangent);
-	const float3 normal = float3(
+	const float3 normal = float3
+	(
 		dot(draw.normalRow0.xyz, localNormal),
 		dot(draw.normalRow1.xyz, localNormal),
 		dot(draw.normalRow2.xyz, localNormal)
 	);
+
 	VertexOutput output;
 	output.clip = mul(g_View.viewProjection, float4(world, 1.0));
 	output.worldPosition = world;
 	output.worldNormal = normal;
 	output.uv = input.uv;
 	output.uv1 = input.uv1;
-	const float3 worldTangent = float3(
+	const float3 worldTangent = float3
+	(
 		dot(draw.worldRow0.xyz, localTangent.xyz),
 		dot(draw.worldRow1.xyz, localTangent.xyz),
 		dot(draw.worldRow2.xyz, localTangent.xyz)
 	);
+
 	// A mirroring transform (negative determinant) turns the handedness of the tangent frame, and the bitangent sign with it.
-	const float worldDeterminant = dot(draw.worldRow0.xyz, cross(draw.worldRow1.xyz, draw.worldRow2.xyz));
-	output.worldTangent = float4(worldTangent, worldDeterminant < 0.0 ? -localTangent.w : localTangent.w);
+	const float worldDeterminant =
+		dot(draw.worldRow0.xyz, cross(draw.worldRow1.xyz, draw.worldRow2.xyz));
+
+	output.worldTangent =
+		float4(worldTangent, worldDeterminant < 0.0 ? -localTangent.w : localTangent.w);
+
 	output.worldScale = length(float3(draw.worldRow0.x, draw.worldRow1.x, draw.worldRow2.x));
+
 	return output;
 }
 
@@ -199,6 +218,7 @@ VertexOutput VSModel(VertexInput input)
 float3 TangentSpaceNormal(float2 tangentSample, float scale)
 {
 	const float z = sqrt(saturate(1.0 - dot(tangentSample, tangentSample)));
+
 	return float3(tangentSample * scale, z);
 }
 
@@ -221,7 +241,8 @@ float3 PerturbedNormal(
 	const float safeDeterminant = abs(determinant) > 1e-12 ? determinant : 1e-12;
 	float3 tangent = (uvDy.y * positionDx - uvDx.y * positionDy) / safeDeterminant;
 	// The direction of growing v on the surface. glTF's v grows down the image, the normal map's green points up the image.
-	const float3 towardsDecreasingV = -(uvDx.x * positionDy - uvDy.x * positionDx) / safeDeterminant;
+	const float3 towardsDecreasingV =
+		-(uvDx.x * positionDy - uvDy.x * positionDx) / safeDeterminant;
 	tangent = normalize(tangent - geometricNormal * dot(geometricNormal, tangent));
 	float3 bitangent = cross(geometricNormal, tangent);
 	// Mirrored UVs (an island flipped in the texture) turn the frame the other way: the sign is what MikkTSpace stores in tangent.w.
@@ -233,7 +254,9 @@ float3 PerturbedNormal(
 		tangent = -tangent;
 		bitangent = -bitangent;
 	}
+
 	const float3 local = TangentSpaceNormal(tangentSample, scale);
+
 	return normalize(tangent * local.x + bitangent * local.y + geometricNormal * local.z);
 }
 
@@ -248,10 +271,13 @@ float3 PerturbedNormalFromTangent(
 	float scale
 )
 {
-	const float3 tangent = normalize(worldTangent.xyz - geometricNormal * dot(geometricNormal, worldTangent.xyz));
+	const float3 tangent =
+		normalize(worldTangent.xyz - geometricNormal * dot(geometricNormal, worldTangent.xyz));
+
 	const float3 bitangent = cross(geometricNormal, tangent) * worldTangent.w;
 	const float3 frameTangent = isBackFacing ? -tangent : tangent;
 	const float3 local = TangentSpaceNormal(tangentSample, scale);
+
 	return normalize(frameTangent * local.x + bitangent * local.y + geometricNormal * local.z);
 }
 
@@ -260,8 +286,10 @@ float3 PerturbedNormalFromTangent(
 bool CanUseVertexTangent(uint slot, float4 worldTangent)
 {
 	const float4 matrixRows = g_Material.uvMatrix[slot];
-	const bool isPlain = (asuint(g_Material.clearcoat.w) & (1u << slot)) == 0 && abs(matrixRows.x - 1.0) < 1e-4 &&
-		abs(matrixRows.w - 1.0) < 1e-4 && abs(matrixRows.y) < 1e-4 && abs(matrixRows.z) < 1e-4;
+	const bool isPlain = (asuint(g_Material.clearcoat.w) & (1u << slot)) == 0 &&
+		abs(matrixRows.x - 1.0) < 1e-4 && abs(matrixRows.w - 1.0) < 1e-4 &&
+		abs(matrixRows.y) < 1e-4 && abs(matrixRows.z) < 1e-4;
+
 	return isPlain && dot(worldTangent.xyz, worldTangent.xyz) > 0.25;
 }
 
@@ -289,11 +317,16 @@ float3 SampleSceneColor(float2 uv, float lod)
 				origin.y += max(1.0, floor(picture.y / (float)(1u << k)));
 			}
 		}
-		const float2 size = level == 0 ? picture : max(float2(1.0, 1.0), floor(picture / (float)(1u << level)));
+
+		const float2 size =
+			level == 0 ? picture : max(float2(1.0, 1.0), floor(picture / (float)(1u << level)));
+
 		const float2 texel = clamp(uv * size, 0.5, size - 0.5);
-		const float3 color = g_SceneColor.SampleLevel(g_SceneColorSampler, (origin + texel) / atlasSize, 0).rgb;
+		const float3 color =
+			g_SceneColor.SampleLevel(g_SceneColorSampler, (origin + texel) / atlasSize, 0).rgb;
 		result += color * (tap == 0 ? 1.0 - blend : blend);
 	}
+
 	return result;
 }
 
@@ -302,31 +335,44 @@ float3 SampleSceneColor(float2 uv, float lod)
 float4 ShadeModel(VertexOutput input, bool isTransmissive)
 {
 	// base colour, emissive and specular colour textures are sRGB formats: the sampler already returns linear values
-	const float4 baseSample = g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1));
+	const float4 baseSample =
+		g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1));
+
 	const float4 baseColor = baseSample * g_Material.baseColor;
 	if (g_Material.emissiveCutoff.w >= 0.0 && baseColor.a < g_Material.emissiveCutoff.w)
 	{
 		discard;
 	}
+
 	const float4 metalRoughSample =
 		g_MetallicRoughness.Sample(g_MetallicRoughnessSampler, SlotUv(1, input.uv, input.uv1));
-	const float metallic = saturate(metalRoughSample.b * g_Material.metallicRoughnessNormalOcclusion.x);
-	const float roughness = clamp(metalRoughSample.g * g_Material.metallicRoughnessNormalOcclusion.y, 0.04, 1.0);
-	const float occlusion = lerp(
+
+	const float metallic =
+		saturate(metalRoughSample.b * g_Material.metallicRoughnessNormalOcclusion.x);
+
+	const float roughness =
+		clamp(metalRoughSample.g * g_Material.metallicRoughnessNormalOcclusion.y, 0.04, 1.0);
+
+	const float occlusion = lerp
+	(
 		1.0,
 		g_Occlusion.Sample(g_OcclusionSampler, SlotUv(3, input.uv, input.uv1)).r,
 		g_Material.metallicRoughnessNormalOcclusion.w
 	);
+
 	const float3 emissive =
-		g_Emissive.Sample(g_EmissiveSampler, SlotUv(4, input.uv, input.uv1)).rgb * g_Material.emissiveCutoff.rgb;
+		g_Emissive.Sample(g_EmissiveSampler, SlotUv(4, input.uv, input.uv1)).rgb *
+		g_Material.emissiveCutoff.rgb;
 
 	float3 geometricNormal = normalize(input.worldNormal);
 	const float3 view = normalize(g_Frame.cameraPosition.xyz - input.worldPosition);
 	const bool isBackFacing = dot(geometricNormal, view) < 0.0;
 	if (isBackFacing)
 	{
-		geometricNormal = -geometricNormal; // double-sided surfaces: shade the side that faces the camera
+		// double-sided surfaces: shade the side that faces the camera
+		geometricNormal = -geometricNormal;
 	}
+
 	// The feature bits come from the material's constants, so every pixel of a draw takes the same side of the branches below
 	// and the samples inside them keep their screen-space derivatives.
 	const uint features = asuint(g_Material.dielectric.w);
@@ -365,8 +411,10 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 	float3 specularColor = g_Material.specularColor.rgb;
 	if ((features & PBR_FEATURE_SPECULAR) != 0)
 	{
-		specularStrength *= g_SpecularStrength.Sample(g_SpecularStrengthSampler, SlotUv(5, input.uv, input.uv1)).a;
-		specularColor *= g_SpecularColor.Sample(g_SpecularColorSampler, SlotUv(6, input.uv, input.uv1)).rgb;
+		specularStrength *=
+			g_SpecularStrength.Sample(g_SpecularStrengthSampler, SlotUv(5, input.uv, input.uv1)).a;
+		specularColor *=
+			g_SpecularColor.Sample(g_SpecularColorSampler, SlotUv(6, input.uv, input.uv1)).rgb;
 	}
 
 	PbrSurface surface;
@@ -383,19 +431,29 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 	surface.clearcoatNormal = normal;
 	if ((features & PBR_FEATURE_CLEARCOAT) != 0)
 	{
-		surface.clearcoat =
-			saturate(g_Material.clearcoat.x * g_Clearcoat.Sample(g_ClearcoatSampler, SlotUv(7, input.uv, input.uv1)).r);
-		surface.clearcoatRoughness = clamp(
+		surface.clearcoat = saturate
+		(
+			g_Material.clearcoat.x *
+			g_Clearcoat.Sample(g_ClearcoatSampler, SlotUv(7, input.uv, input.uv1)).r
+		);
+
+		surface.clearcoatRoughness = clamp
+		(
 			g_Material.clearcoat.y *
-				g_ClearcoatRoughness.Sample(g_ClearcoatRoughnessSampler, SlotUv(8, input.uv, input.uv1)).g,
+				g_ClearcoatRoughness
+					.Sample(g_ClearcoatRoughnessSampler, SlotUv(8, input.uv, input.uv1))
+					.g,
 			0.04,
 			1.0
 		);
-		surface.clearcoatNormal = geometricNormal; // a coat without its own normal map lies flat on the surface
+
+		// a coat without its own normal map lies flat on the surface
+		surface.clearcoatNormal = geometricNormal;
 		if ((features & PBR_FEATURE_CLEARCOAT_NORMAL) != 0)
 		{
 			const float2 coatUv = SlotUv(9, input.uv, input.uv1);
-			const float2 coatNormalSample = g_ClearcoatNormal.Sample(g_ClearcoatNormalSampler, coatUv).xy * 2.0 - 1.0;
+			const float2 coatNormalSample =
+				g_ClearcoatNormal.Sample(g_ClearcoatNormalSampler, coatUv).xy * 2.0 - 1.0;
 			surface.clearcoatNormal = PerturbedNormal
 			(
 				geometricNormal,
@@ -412,38 +470,56 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 	{
 		// KHR_materials_transmission: the dielectric part passes (transmission) of its light instead of diffusing it; the rest of the
 		// surface (specular reflection, metal, clear coat) is lit as usual.
-		const float transmission = saturate(
-			g_Material.transmission.x * g_Transmission.Sample(g_TransmissionSampler, SlotUv(10, input.uv, input.uv1)).r
+		const float transmission = saturate
+		(
+			g_Material.transmission.x *
+			g_Transmission.Sample(g_TransmissionSampler, SlotUv(10, input.uv, input.uv1)).r
 		);
-		float3 color = ShadePbrSurfaceWeighted(surface, input.worldPosition, normal, view, 1.0 - transmission);
+
+		float3 color =
+			ShadePbrSurfaceWeighted(surface, input.worldPosition, normal, view, 1.0 - transmission);
+
 		// KHR_materials_volume: the thickness (model units, scaled to the world) sets how far the ray goes through the object.
 		const float thickness = g_Material.transmission.y *
-			g_Thickness.Sample(g_ThicknessSampler, SlotUv(11, input.uv, input.uv1)).g * input.worldScale;
+			g_Thickness.Sample(g_ThicknessSampler, SlotUv(11, input.uv, input.uv1)).g *
+			input.worldScale;
 		const float ior = max(g_Material.transmission.w, 1.0);
 		const float3 refracted = refract(-view, normal, 1.0 / ior);
 		// Total internal reflection leaves no refracted direction: the ray goes straight on.
-		const float3 ray = dot(refracted, refracted) > 1e-8 ? normalize(refracted) * thickness : -view * thickness;
-		const float4 exitClip = mul(g_Transmission_Constants.viewProjection, float4(input.worldPosition + ray, 1.0));
+		const float3 ray =
+			dot(refracted, refracted) > 1e-8 ? normalize(refracted) * thickness : -view * thickness;
+		const float4 exitClip =
+			mul(g_Transmission_Constants.viewProjection, float4(input.worldPosition + ray, 1.0));
+
 		const float2 exitUv = exitClip.xy / exitClip.w * float2(0.5, -0.5) + 0.5;
 		// Rough surfaces scatter the refracted rays: a blur level of the scene, more with the IOR (glTF sample viewer's rule).
-		const float lod = roughness * saturate(ior * 2.0 - 2.0) * (g_Transmission_Constants.picture.z - 1.0);
+		const float lod =
+			roughness * saturate(ior * 2.0 - 2.0) * (g_Transmission_Constants.picture.z - 1.0);
+
 		float3 transmitted = SampleSceneColor(saturate(exitUv), lod) * baseColor.rgb;
 		// Beer-Lambert: light dims along the ray by the attenuation colour per attenuation distance.
 		if (g_Material.transmission.z < 1e30)
 		{
 			const float3 coefficient =
 				-log(max(g_Material.attenuation.rgb, 1e-4)) / max(g_Material.transmission.z, 1e-6);
+
 			transmitted *= exp(-coefficient * length(ray));
 		}
+
 		// What the specular layer reflects is not transmitted.
 		const float normalDotView = max(dot(normal, view), 1e-4);
-		const float2 brdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(roughness, normalDotView), 0).rg;
+		const float2 brdf =
+			g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(roughness, normalDotView), 0).rg;
 		const float3 reflected = lerp(surface.dielectricF0, baseColor.rgb, metallic) * brdf.x +
-			lerp(float3(1.0, 1.0, 1.0) * surface.dielectricF90, float3(1.0, 1.0, 1.0), metallic) * brdf.y;
+			lerp(float3(1.0, 1.0, 1.0) * surface.dielectricF90, float3(1.0, 1.0, 1.0), metallic) *
+				brdf.y;
 		color += transmitted * transmission * (1.0 - metallic) * saturate(1.0 - reflected);
+
 		return float4(color, 1.0);
 	}
+
 	const float3 color = ShadePbrSurface(surface, input.worldPosition, normal, view);
+
 	// Alpha only matters to the blended pipeline; the opaque ones have blending off and the target keeps alpha 1.
 	return float4(color, g_Material.dielectric.z > 0.5 ? baseColor.a : 1.0);
 }
@@ -466,7 +542,9 @@ float4 VSShadow(VertexInput input)
 {
 	const DrawConstantsVertex draw = g_Instances[input.instanceIndex];
 	const float4 local = float4(input.position, 1.0);
-	const float3 world = float3(dot(draw.worldRow0, local), dot(draw.worldRow1, local), dot(draw.worldRow2, local));
+	const float3 world =
+		float3(dot(draw.worldRow0, local), dot(draw.worldRow1, local), dot(draw.worldRow2, local));
+
 	return mul(g_View.viewProjection, float4(world, 1.0));
 }
 
@@ -486,18 +564,21 @@ ShadowMaskOutput VSShadowMask(VertexInput input)
 {
 	const DrawConstantsVertex draw = g_Instances[input.instanceIndex];
 	const float4 local = float4(input.position, 1.0);
-	const float3 world = float3(dot(draw.worldRow0, local), dot(draw.worldRow1, local), dot(draw.worldRow2, local));
+	const float3 world =
+		float3(dot(draw.worldRow0, local), dot(draw.worldRow1, local), dot(draw.worldRow2, local));
+
 	ShadowMaskOutput output;
 	output.clip = mul(g_View.viewProjection, float4(world, 1.0));
 	output.uv = input.uv;
 	output.uv1 = input.uv1;
+
 	return output;
 }
 
 void PSShadowMask(ShadowMaskOutput input)
 {
-	const float alpha =
-		g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1)).a * g_Material.baseColor.a;
+	const float alpha = g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1)).a *
+		g_Material.baseColor.a;
 	if (alpha < g_Material.emissiveCutoff.w)
 	{
 		discard;
@@ -521,6 +602,7 @@ BackgroundOutput VSBackground(uint vertexIndex : SV_VertexID)
 	BackgroundOutput output;
 	output.clip = float4(ndc, 1.0, 1.0);
 	output.direction = far.xyz / far.w - near.xyz / near.w;
+
 	return output;
 }
 

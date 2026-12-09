@@ -45,6 +45,7 @@ namespace core
 			return static_cast<u64>(sysconf(_SC_PAGESIZE));
 #endif
 		}();
+
 		return pageSize;
 	}
 
@@ -59,7 +60,16 @@ namespace core
 #if defined(_WIN32)
 		return VirtualAlloc(nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE, PAGE_NOACCESS);
 #else
-		void* memory = mmap(nullptr, static_cast<size_t>(bytes), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+		void* memory = mmap
+		(
+			nullptr,
+			static_cast<size_t>(bytes),
+			PROT_NONE,
+			MAP_PRIVATE | MAP_ANONYMOUS,
+			-1,
+			0
+		);
+
 		return memory == MAP_FAILED ? nullptr : memory;
 #endif
 	}
@@ -73,7 +83,8 @@ namespace core
 
 		const u64 bytes = AlignUp(size, GetPageSize());
 #if defined(_WIN32)
-		return VirtualAlloc(memory, static_cast<SIZE_T>(bytes), MEM_COMMIT, PAGE_READWRITE) != nullptr;
+		return VirtualAlloc(memory, static_cast<SIZE_T>(bytes), MEM_COMMIT, PAGE_READWRITE) !=
+			nullptr;
 #else
 		return mprotect(memory, static_cast<size_t>(bytes), PROT_READ | PROT_WRITE) == 0;
 #endif
@@ -143,6 +154,7 @@ namespace core
 		if (!CommitVirtualMemory(base + guardSize, usableBytes))
 		{
 			ReleaseVirtualMemory(base, totalSize);
+
 			return false;
 		}
 #else
@@ -154,7 +166,16 @@ namespace core
 #else
 		constexpr int GUARDED_MAP_FLAGS = MAP_PRIVATE | MAP_ANONYMOUS;
 #endif
-		void* memory = mmap(nullptr, static_cast<size_t>(totalSize), PROT_READ | PROT_WRITE, GUARDED_MAP_FLAGS, -1, 0);
+		void* memory = mmap
+		(
+			nullptr,
+			static_cast<size_t>(totalSize),
+			PROT_READ | PROT_WRITE,
+			GUARDED_MAP_FLAGS,
+			-1,
+			0
+		);
+
 		if (memory == MAP_FAILED)
 		{
 			return false;
@@ -163,8 +184,10 @@ namespace core
 		if (mprotect(memory, static_cast<size_t>(guardSize), PROT_NONE) != 0)
 		{
 			munmap(memory, static_cast<size_t>(totalSize));
+
 			return false;
 		}
+
 		u8* base = static_cast<u8*>(memory);
 #endif
 		mapping = GuardedMapping{
@@ -174,6 +197,7 @@ namespace core
 			.m_Usable = base + guardSize,
 			.m_UsableSize = usableBytes,
 		};
+
 		return true;
 	}
 
@@ -183,6 +207,7 @@ namespace core
 		{
 			ReleaseVirtualMemory(mapping.m_Base, mapping.m_SizeBytes);
 		}
+
 		mapping = GuardedMapping{};
 	}
 } // namespace core

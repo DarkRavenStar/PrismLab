@@ -6,6 +6,7 @@
 //   core::StdVector<Diagnostic> diagnostics{ core::StdAllocator<Diagnostic>(scratch) };
 //   core::StdString key{ core::StdAllocator<char>(scratch) };
 // Out of memory: logs and aborts (core code has no exceptions, and std containers have no other failure channel).
+
 #pragma once
 
 #include <cstddef>
@@ -31,11 +32,12 @@ namespace core
 		using propagate_on_container_swap = std::true_type;
 		using is_always_equal = std::false_type;
 
-		StdAllocator() = delete;  // the allocator is always passed: no hidden heap
+		StdAllocator() = delete; // the allocator is always passed: no hidden heap
 		explicit StdAllocator(Allocator allocator)
 			: m_Allocator(allocator) {}
 		template <typename Other>
-		StdAllocator(const StdAllocator<Other>& other)  // NOLINT(google-explicit-constructor): rebinding is implicit
+		StdAllocator(const StdAllocator<Other>& other
+		) // NOLINT(google-explicit-constructor): rebinding is implicit
 			: m_Allocator(other.m_Allocator)
 		{}
 
@@ -46,6 +48,7 @@ namespace core
 			{
 				ReportStdAllocatorOutOfMemory(sizeof(T) * count);
 			}
+
 			return static_cast<T*>(memory);
 		}
 
@@ -75,6 +78,17 @@ namespace core
 
 	using StdString = std::basic_string<char, std::char_traits<char>, StdAllocator<char>>;
 
-	template <typename Key, typename Value, typename Hasher = std::hash<Key>, typename Equal = std::equal_to<Key>>
-	using StdUnorderedMap = std::unordered_map<Key, Value, Hasher, Equal, StdAllocator<std::pair<const Key, Value>>>;
-}  // namespace core
+	template <
+		typename Key,
+		typename Value,
+		typename Hasher = std::hash<Key>,
+		typename Equal = std::equal_to<Key>>
+	using StdUnorderedMap = std::unordered_map
+			<
+				Key,
+				Value,
+				Hasher,
+				Equal,
+				StdAllocator<std::pair<const Key, Value>>
+			>;
+} // namespace core

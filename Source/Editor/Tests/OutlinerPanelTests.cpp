@@ -24,10 +24,13 @@ namespace
 	constexpr u32 FIRST_FRAMES = 3; // a new window sizes itself before it draws
 	constexpr f32 DISPLAY_SIZE = 800.0f;
 	constexpr f32 WINDOW_SIZE = 600.0f;
-	constexpr f32 ARROW_OFFSET = 6.0f; // pixels from the left edge of a row to its open / close arrow
+	// pixels from the left edge of a row to its open / close arrow
+	constexpr f32 ARROW_OFFSET = 6.0f;
 	constexpr f32 VISIBILITY_COLUMN = 28.0f; // VISIBILITY_COLUMN_WIDTH of OutlinerPanel.cpp
-	constexpr f32 SECONDS_PER_FRAME = 1.0f; // longer than the double-click time: two clicks stay two clicks
-	constexpr f32 DRAG_START_X = 400.0f; // in the value column of the inspector, right of the labels
+	// longer than the double-click time: two clicks stay two clicks
+	constexpr f32 SECONDS_PER_FRAME = 1.0f;
+	// in the value column of the inspector, right of the labels
+	constexpr f32 DRAG_START_X = 400.0f;
 	constexpr f32 DRAG_DISTANCE = 20.0f; // pixels, past the drag threshold
 	constexpr f32 DRAG_SCAN_TOP = 100.0f; // below the toolbar and the first rows of the tree
 	constexpr f32 DRAG_SCAN_STEP = 6.0f; // smaller than a widget's height
@@ -70,13 +73,19 @@ namespace
 				return true;
 			}
 		}
+
 		return false;
 	}
 
 	std::string ReadTextFile(const char* path)
 	{
 		std::ifstream stream(path, std::ios::binary);
-		return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+
+		return std::string
+		(
+			std::istreambuf_iterator<char>(stream),
+			std::istreambuf_iterator<char>()
+		);
 	}
 } // namespace
 
@@ -90,7 +99,8 @@ TEST_CASE("OutlinerDrawsTheRowsInViewFromAKeptTree")
 	unsigned char* pixels = nullptr;
 	int width = 0;
 	int height = 0;
-	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves, no renderer backend
+	// headless: build the atlas ourselves, no renderer backend
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
 
 	editor::OutlinerPanel panel;
 	const scene::NodeHandle root = scene::CreateNode(panel.m_Scene, { .m_Name = "root" });
@@ -99,10 +109,12 @@ TEST_CASE("OutlinerDrawsTheRowsInViewFromAKeptTree")
 	{
 		last = scene::CreateNode(panel.m_Scene, { .m_Parent = root, .m_Name = "child" });
 	}
+
 	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
 	{
 		DrawFrame(panel);
 	}
+
 	CHECK(panel.m_Tree.m_Lines.size() == CHILD_COUNT + 1);
 	CHECK(panel.m_DrawnRowCount > 0);
 	CHECK(panel.m_DrawnRowCount < CHILD_COUNT / 4);
@@ -150,7 +162,8 @@ TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
 	unsigned char* pixels = nullptr;
 	int width = 0;
 	int height = 0;
-	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves, no renderer backend
+	// headless: build the atlas ourselves, no renderer backend
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
 
 	editor::OutlinerPanel panel;
 	const scene::NodeHandle node = scene::CreateNode(panel.m_Scene, { .m_Name = "box" });
@@ -158,19 +171,22 @@ TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
 	{
 		DrawFrame(panel);
 	}
+
 	REQUIRE(panel.m_RowRects.size() == 1);
 
 	// The panel draws the checkbox VISIBILITY_COLUMN and one scrollbar width left of the tree window's right edge.
 	const editor::OutlinerRowRect rect = panel.m_RowRects.front();
 	const ImGuiStyle& style = ImGui::GetStyle();
 	const f32 checkboxHalfSize = (ImGui::GetFontSize() + style.FramePadding.y * 2.0f) * 0.5f;
-	const f32 checkboxLeft = rect.m_MaxX + style.WindowPadding.x - VISIBILITY_COLUMN - style.ScrollbarSize;
+	const f32 checkboxLeft =
+		rect.m_MaxX + style.WindowPadding.x - VISIBILITY_COLUMN - style.ScrollbarSize;
 	ClickAt(panel, ImVec2(checkboxLeft + checkboxHalfSize, (rect.m_MinY + rect.m_MaxY) * 0.5f));
 
 	scene::NodeRecord record;
 	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
 	CHECK(!record.m_IsVisible);
-	CHECK(!scene::IsSelected(panel.m_Scene, node)); // the row under the checkbox did not take the click
+	// the row under the checkbox did not take the click
+	CHECK(!scene::IsSelected(panel.m_Scene, node));
 
 	ImGui::DestroyContext(context);
 }
@@ -186,7 +202,8 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 	unsigned char* pixels = nullptr;
 	int width = 0;
 	int height = 0;
-	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves, no renderer backend
+	// headless: build the atlas ourselves, no renderer backend
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
 
 	reflect::Registry registry = reflect::MakeRegistry();
 	editor::RegisterEditorReflection(registry);
@@ -201,15 +218,18 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 	{
 		DrawFrame(panel);
 	}
+
 	const auto stepCount = [&]()
 	{
 		return undo::StepCount(panel.m_History.m_Undo);
 	};
+
 	const auto moveTo = [&](f32 x, f32 y)
 	{
 		io.AddMousePosEvent(x, y);
 		DrawFrame(panel);
 	};
+
 	const auto setButton = [&](bool isDown)
 	{
 		io.AddMouseButtonEvent(ImGuiMouseButton_Left, isDown);
@@ -231,6 +251,7 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 			fieldY = y;
 		}
 	}
+
 	REQUIRE(fieldY >= 0.0f);
 
 	const u32 before = stepCount();
@@ -269,6 +290,7 @@ TEST_CASE("EveryInspectorFieldHasATooltip")
 		reflect::FindType(registry, "editor::NodeSettings"),
 		scene::NodeRecordType(registry),
 	};
+
 	for (const reflect::TypeInfo* type : types)
 	{
 		REQUIRE(type != nullptr);
@@ -321,7 +343,9 @@ TEST_CASE("OutlinerNewPanelShowsTheBuiltInModel")
 	const render::ModelAsset model = render::MakeMaterialGridModel(3, 2);
 	editor::OutlinerPanel panel;
 	CHECK(editor::SetOutlinerModel(panel, model, ""));
-	CHECK(scene::NodeCount(panel.m_Scene) == 1 + model.m_Instances.size()); // a root and one node per instance
+	// a root and one node per instance
+	CHECK(scene::NodeCount(panel.m_Scene) == 1 + model.m_Instances.size());
+
 	CHECK(!panel.m_HasUnsavedEdits);
 	CHECK(!editor::SetOutlinerModel(panel, model, "")); // the same model again keeps the scene
 }
@@ -383,7 +407,8 @@ TEST_CASE("OutlinerShowsImportLinksReadOnly")
 	u32 linkRowCount = 0;
 	for (const ui::InspectorRow& row : panel.m_NodeRecordRows)
 	{
-		const bool isLink = row.m_FieldPath == "m_ModelInstance" || row.m_FieldPath == "m_SourceNode";
+		const bool isLink =
+			row.m_FieldPath == "m_ModelInstance" || row.m_FieldPath == "m_SourceNode";
 		linkRowCount += isLink ? 1 : 0;
 		if (row.m_Widget != ui::InspectorWidget::GROUP_END)
 		{
@@ -391,6 +416,7 @@ TEST_CASE("OutlinerShowsImportLinksReadOnly")
 			CHECK(row.m_IsReadOnly == isLink);
 		}
 	}
+
 	CHECK(linkRowCount == 2);
 }
 
@@ -405,7 +431,8 @@ TEST_CASE("OutlinerLeavesAltHistoryKeysToTheWorkspace")
 	unsigned char* pixels = nullptr;
 	int width = 0;
 	int height = 0;
-	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves, no renderer backend
+	// headless: build the atlas ourselves, no renderer backend
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
 
 	editor::OutlinerPanel panel;
 	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, "first");
@@ -416,6 +443,7 @@ TEST_CASE("OutlinerLeavesAltHistoryKeysToTheWorkspace")
 	{
 		DrawFrame(panel);
 	}
+
 	const auto pressZ = [&](bool isAltDown)
 	{
 		io.AddKeyEvent(ImGuiMod_Ctrl, true);
@@ -429,6 +457,7 @@ TEST_CASE("OutlinerLeavesAltHistoryKeysToTheWorkspace")
 		DrawFrame(panel);
 		DrawFrame(panel);
 	};
+
 	scene::NodeRecord record;
 
 	pressZ(true);
@@ -454,7 +483,8 @@ TEST_CASE("OutlinerDeleteWithCtrlOrAltDeletesNothing")
 	unsigned char* pixels = nullptr;
 	int width = 0;
 	int height = 0;
-	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height); // headless: build the atlas ourselves, no renderer backend
+	// headless: build the atlas ourselves, no renderer backend
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
 
 	editor::OutlinerPanel panel;
 	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, "first");
@@ -463,12 +493,14 @@ TEST_CASE("OutlinerDeleteWithCtrlOrAltDeletesNothing")
 	{
 		DrawFrame(panel);
 	}
+
 	const auto setKey = [&](ImGuiKey key, bool isDown)
 	{
 		io.AddKeyEvent(key, isDown);
 		DrawFrame(panel);
 		DrawFrame(panel); // an event ImGui holds back for a frame arrives here
 	};
+
 	const auto pressDeleteWith = [&](ImGuiKey modifier)
 	{
 		setKey(modifier, true);
@@ -476,6 +508,7 @@ TEST_CASE("OutlinerDeleteWithCtrlOrAltDeletesNothing")
 		setKey(ImGuiKey_Delete, false);
 		setKey(modifier, false);
 	};
+
 	scene::NodeRecord record;
 
 	pressDeleteWith(ImGuiMod_Ctrl);
@@ -506,7 +539,9 @@ TEST_CASE("OutlinerRefusesModelOverUnsavedEdits")
 	editor::OutlinerAddNode(panel, {}, "unsaved");
 	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
 	CHECK(panel.m_IsModelChangeWaiting);
-	CHECK(editor::OutlinerMayTakeModel(panel, "first.gltf", true)); // the model of the scene keeps the edits
+	// the model of the scene keeps the edits
+	CHECK(editor::OutlinerMayTakeModel(panel, "first.gltf", true));
+
 	CHECK(!panel.m_IsModelChangeWaiting);
 	// Choosing the loaded model again withdraws the offer.
 	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));

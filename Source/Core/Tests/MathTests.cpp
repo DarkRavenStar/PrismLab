@@ -23,6 +23,7 @@ TEST_CASE("MultiplyIdentityAndAffineRoundTrip")
 	{
 		CHECK(product.m_Values[i] == ToMat4(a).m_Values[i]);
 	}
+
 	const Vec3 p = TransformPoint(ToAffine(product), { 0, 0, 0 });
 	CHECK((p.x == 1.0f && p.y == 2.0f && p.z == 3.0f));
 	CHECK(MaxAxisScale(a) == doctest::Approx(2.0f));
@@ -41,8 +42,11 @@ TEST_CASE("LinearDeterminantIsTheVolumeScaleAndNegativeWhenMirrored")
 TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 {
 	const Vec3 eye = { 0, 0, 10 };
-	const Frustum frustum =
-		ExtractFrustum(Multiply(Perspective(PI * 0.5f, 1.0f, 0.1f, 100.0f), LookAt(eye, { 0, 0, 0 }, { 0, 1, 0 })));
+	const Frustum frustum = ExtractFrustum
+	(
+		Multiply(Perspective(PI * 0.5f, 1.0f, 0.1f, 100.0f), LookAt(eye, { 0, 0, 0 }, { 0, 1, 0 }))
+	);
+
 	CHECK(IsSphereInFrustum(
 		frustum,
 		{
@@ -50,6 +54,7 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 			1.0f,
 		}
 	));
+
 	CHECK_FALSE(IsSphereInFrustum(
 		frustum,
 		{
@@ -57,6 +62,7 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 			1.0f,
 		}
 	));
+
 	CHECK_FALSE(IsSphereInFrustum(
 		frustum,
 		{
@@ -64,7 +70,9 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 			1.0f,
 		}
 	));
-	CHECK(IsSphereInFrustum(
+
+	CHECK(IsSphereInFrustum
+	(
 		frustum,
 		TransformSphere(
 			{

@@ -1,6 +1,7 @@
 // Source/Graph/Bench/BenchSupport.h
 // What the graph benchmarks share: the number lists of their command lines and a cold start for the topological order.
 // Used by GraphBench.cpp, GraphParallelBench.cpp and Tests/SupportTests.cpp.
+
 #pragma once
 
 #include <charconv>
@@ -27,18 +28,23 @@ namespace graph::bench
 			{
 				break;
 			}
+
 			out.push_back(count);
 			if (result.ptr == end)
 			{
 				return true;
 			}
+
 			if (*result.ptr != ',')
 			{
 				break;
 			}
+
 			cursor = result.ptr + 1;
 		}
+
 		out.clear();
+
 		return false;
 	}
 

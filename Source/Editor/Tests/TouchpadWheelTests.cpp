@@ -9,7 +9,11 @@
 
 namespace
 {
-	editor::WheelEvent MakeWheelEvent(editor::WheelDevice device, i32 delta, u64 milliseconds = 1000)
+	editor::WheelEvent MakeWheelEvent(
+		editor::WheelDevice device,
+		i32 delta,
+		u64 milliseconds = 1000
+	)
 	{
 		return
 		{

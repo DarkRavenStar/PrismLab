@@ -21,7 +21,8 @@ namespace
 	constexpr u32 ITEMS_PER_CHUNK = 13;
 	constexpr u32 LEVEL_WIDTH = 24;
 	constexpr u32 LEVEL_COUNT = 40;
-	constexpr u32 FORK_JOIN_DEPTH = 14; // fib(14) = 377: shallow enough for the FIFO queues' stack growth
+	// fib(14) = 377: shallow enough for the FIFO queues' stack growth
+	constexpr u32 FORK_JOIN_DEPTH = 14;
 	constexpr u32 FOREIGN_THREAD_COUNT = 3;
 
 	// The value item i contributes: a cheap mix, so a lost or doubled item changes the total.
@@ -47,6 +48,7 @@ namespace
 		{
 			return n;
 		}
+
 		u64 a = 0;
 		u64 b = 0;
 		jobs::Counter counter;
@@ -59,6 +61,7 @@ namespace
 				a = Fibonacci(system, n - 1);
 			}
 		);
+
 		jobs::Submit(
 			system,
 			"fib",
@@ -68,7 +71,9 @@ namespace
 				b = Fibonacci(system, n - 2);
 			}
 		);
+
 		jobs::Wait(system, counter);
+
 		return a + b;
 	}
 } // namespace
@@ -84,7 +89,8 @@ TEST_CASE("StressManyTinyJobsSumToTheSerialTotal")
 		for (u32 i = 0; i < TINY_JOB_COUNT; ++i)
 		{
 			expected += ItemValue(i);
-			jobs::Submit(
+			jobs::Submit
+			(
 				system,
 				"tiny",
 				&counter,
@@ -94,6 +100,7 @@ TEST_CASE("StressManyTinyJobsSumToTheSerialTotal")
 				}
 			);
 		}
+
 		jobs::Wait(system, counter);
 		CHECK(sum.load() == expected);
 		CHECK(jobs::IsCounterDone(counter));
@@ -118,24 +125,30 @@ TEST_CASE("StressParallelForVisitsEveryItemOnceWithTheSerialChunkBounds")
 			ITEMS_PER_CHUNK,
 			[&](u32 begin, u32 end, u32 chunk)
 			{
-				const u32 expectedEnd = begin + ITEMS_PER_CHUNK < ITEM_COUNT ? begin + ITEMS_PER_CHUNK : ITEM_COUNT;
+				const u32 expectedEnd =
+					begin + ITEMS_PER_CHUNK < ITEM_COUNT ? begin + ITEMS_PER_CHUNK : ITEM_COUNT;
 				if (begin != chunk * ITEMS_PER_CHUNK || end != expectedEnd)
 				{
 					badBounds.fetch_add(1);
 				}
-				chunkRuns[chunk].fetch_add(1, std::memory_order_relaxed); // a doubled chunk shows as 2
+
+				// a doubled chunk shows as 2
+				chunkRuns[chunk].fetch_add(1, std::memory_order_relaxed);
+
 				for (u32 i = begin; i < end; ++i)
 				{
 					out[i].fetch_add(ItemValue(i), std::memory_order_relaxed);
 				}
 			}
 		);
+
 		CHECK(badBounds.load() == 0);
 		u32 wrong = 0;
 		for (u32 i = 0; i < ITEM_COUNT; ++i)
 		{
 			wrong += out[i].load() != ItemValue(i);
 		}
+
 		CHECK(wrong == 0);
 		for (const std::atomic<u32>& runs : chunkRuns)
 		{
@@ -157,6 +170,7 @@ TEST_CASE("StressDependentLevelsEqualTheSerialFold")
 		{
 			current[i] = serial[i] = ItemValue(i);
 		}
+
 		for (u32 level = 0; level < LEVEL_COUNT; ++level)
 		{
 			std::vector<u64> next(LEVEL_WIDTH);
@@ -174,14 +188,17 @@ TEST_CASE("StressDependentLevelsEqualTheSerialFold")
 					}
 				}
 			);
+
 			current.swap(next);
 			std::vector<u64> serialNext(LEVEL_WIDTH);
 			for (u32 i = 0; i < LEVEL_WIDTH; ++i)
 			{
 				serialNext[i] = serial[i] * 31 + serial[(i + 1) % LEVEL_WIDTH] + level;
 			}
+
 			serial.swap(serialNext);
 		}
+
 		CHECK(current == serial);
 	}
 }
@@ -213,6 +230,7 @@ TEST_CASE("StressNestedParallelForAndForkJoinFinish")
 				);
 			}
 		);
+
 		CHECK(total.load() == 40u * 90u);
 		// Recursive fork-join needs a LIFO queue: the shared FIFO queues are not run on it (see IsSharedQueue).
 		if (!IsSharedQueue(system))
@@ -232,7 +250,8 @@ TEST_CASE("StressForeignThreadsShareTheSystem")
 		std::vector<std::thread> threads;
 		for (u32 t = 0; t < FOREIGN_THREAD_COUNT; ++t)
 		{
-			threads.emplace_back(
+			threads.emplace_back
+			(
 				[&system, &failures, t]()
 				{
 					for (u32 round = 0; round < 60; ++round)
@@ -244,7 +263,8 @@ TEST_CASE("StressForeignThreadsShareTheSystem")
 						{
 							const u32 value = t * 1000 + round * 40 + i;
 							expected += ItemValue(value);
-							jobs::Submit(
+							jobs::Submit
+							(
 								system,
 								"foreign",
 								&counter,
@@ -254,16 +274,19 @@ TEST_CASE("StressForeignThreadsShareTheSystem")
 								}
 							);
 						}
+
 						jobs::Wait(system, counter);
 						failures.fetch_add(sum.load() != expected ? 1u : 0u);
 					}
 				}
 			);
 		}
+
 		for (std::thread& thread : threads)
 		{
 			thread.join();
 		}
+
 		CHECK(failures.load() == 0);
 	}
 }
@@ -282,7 +305,8 @@ TEST_CASE("StressLanesRunTheirJobsWhateverThePolicy")
 		for (u32 i = 0; i < 30; ++i)
 		{
 			expected += 3 * ItemValue(i);
-			jobs::Submit(
+			jobs::Submit
+			(
 				system,
 				"frame",
 				&counter,
@@ -291,7 +315,9 @@ TEST_CASE("StressLanesRunTheirJobsWhateverThePolicy")
 					sum.fetch_add(ItemValue(i), std::memory_order_relaxed);
 				}
 			);
-			jobs::SubmitBlocking(
+
+			jobs::SubmitBlocking
+			(
 				system,
 				"blocking",
 				&counter,
@@ -301,7 +327,9 @@ TEST_CASE("StressLanesRunTheirJobsWhateverThePolicy")
 					sum.fetch_add(ItemValue(i), std::memory_order_relaxed);
 				}
 			);
-			jobs::SubmitBackground(
+
+			jobs::SubmitBackground
+			(
 				system,
 				"background",
 				&counter,
@@ -311,6 +339,7 @@ TEST_CASE("StressLanesRunTheirJobsWhateverThePolicy")
 				}
 			);
 		}
+
 		jobs::Wait(system, counter);
 		CHECK(sum.load() == expected);
 		CHECK(jobs::IsCounterDone(counter));

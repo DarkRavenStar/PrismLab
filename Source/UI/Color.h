@@ -1,6 +1,7 @@
 // Source/UI/Color.h
 // Colours as float RGBA (0 to 1 per channel), the form every palette entry is written in, plus the packed form Dear ImGui's
 // draw lists take (ImU32: R in the low byte, A in the high byte) and the few operations the canvas needs on either form.
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -27,6 +28,7 @@ namespace ui
 	constexpr u32 PackChannel(f32 channel)
 	{
 		const f32 clamped = channel < 0.0f ? 0.0f : (channel > 1.0f ? 1.0f : channel);
+
 		return static_cast<u32>(clamped * static_cast<f32>(COLOR_CHANNEL_MAX) + 0.5f);
 	}
 
@@ -41,6 +43,7 @@ namespace ui
 	constexpr ColorRgba UnpackColor(u32 packed)
 	{
 		constexpr f32 INVERSE_CHANNEL_MAX = 1.0f / static_cast<f32>(COLOR_CHANNEL_MAX);
+
 		return
 		{ static_cast<f32>(packed & 0xffu) * INVERSE_CHANNEL_MAX,
 				 static_cast<f32>((packed >> 8) & 0xffu) * INVERSE_CHANNEL_MAX,
@@ -64,6 +67,7 @@ namespace ui
 
 	// Blends two packed colours (t = 0 gives a, t = 1 gives b); alpha follows a.
 	u32 MixColors(u32 a, u32 b, f32 t);
+
 	// Scales rgb by `factor` (below 1 darkens, above 1 lightens, clamped).
 	u32 ScaleBrightness(u32 packed, f32 factor);
 } // namespace ui

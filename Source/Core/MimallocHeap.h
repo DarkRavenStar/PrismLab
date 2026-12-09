@@ -9,6 +9,7 @@
 // Rules (mimalloc's): only the thread that created a heap allocates from it or destroys it; any thread may free a
 // block. Without mimalloc in the build (HasMimalloc() false) the heap is empty and the scope falls back to the C
 // runtime heap, whose blocks then must be freed by their owners (core::Array and StdAllocator containers do).
+
 #pragma once
 
 #include "Core/Allocator.h"
@@ -18,12 +19,14 @@ namespace core
 {
 	struct MimallocHeap
 	{
-		void* m_Heap = nullptr;  // mi_heap_t*; nullptr without mimalloc
+		void* m_Heap = nullptr; // mi_heap_t*; nullptr without mimalloc
 	};
 
 	[[nodiscard]] MimallocHeap CreateMimallocHeap();
+
 	// mi_heap_destroy: frees every block still in the heap without visiting them one by one.
 	void DestroyMimallocHeap(MimallocHeap& heap);
+
 	// The Allocator over one heap (invalid, m_Functions == nullptr, for an empty heap).
 	Allocator MimallocLocalHeapAllocator(MimallocHeap& heap);
 
@@ -41,6 +44,7 @@ namespace core
 			DestroyMimallocHeap(m_Heap);
 		}
 		MimallocScratchScope(const MimallocScratchScope&) = delete;
+
 		MimallocScratchScope& operator=(const MimallocScratchScope&) = delete;
 
 		MimallocHeap m_Heap;

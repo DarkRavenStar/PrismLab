@@ -10,7 +10,12 @@ namespace core
 {
 	namespace
 	{
-		void DefaultAssertHandler(const char* expression, const char* message, const char* file, int line)
+		void DefaultAssertHandler(
+			const char* expression,
+			const char* message,
+			const char* file,
+			int line
+		)
 		{
 			CORE_LOG_ERROR
 			(
@@ -21,6 +26,7 @@ namespace core
 				message ? " - " : "",
 				message ? message : ""
 			);
+
 			std::abort();
 		}
 
@@ -34,10 +40,16 @@ namespace core
 	{
 		AssertHandler previous = g_AssertHandler;
 		g_AssertHandler = handler ? handler : DefaultAssertHandler;
+
 		return previous;
 	}
 
-	void ReportAssertFailure(const char* expression, const char* message, const char* file, int line)
+	void ReportAssertFailure(
+		const char* expression,
+		const char* message,
+		const char* file,
+		int line
+	)
 	{
 		g_AssertHandler(expression, message, file, line);
 	}

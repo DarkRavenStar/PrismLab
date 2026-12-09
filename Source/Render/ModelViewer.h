@@ -10,6 +10,7 @@
 //   ViewerRender(viewer, { .m_Yaw = 0.5f }, &pixels);          // RGBA8, top row first
 //   DestroyModelViewer(viewer);
 // ViewerSetModel and ViewerSetEnvironment run their own short GPU frame (they upload); call them outside BeginFrame/EndFrame.
+
 #pragma once
 
 #include <span>
@@ -56,7 +57,8 @@ namespace render
 		f32 m_DistanceScale = 1.0f; // multiple of the distance that fits the model
 		f32 m_FieldOfView = 0.7f; // vertical, radians
 		f32 m_Exposure = 1.0f;
-		f32 m_EnvironmentRotation = 0.0f; // radians around +Y; model view and direct lights stay fixed
+		// radians around +Y; model view and direct lights stay fixed
+		f32 m_EnvironmentRotation = 0.0f;
 		// Brightest radiance the visible backdrop shows (0 = no limit): above it the backdrop is compressed towards twice this value, so
 		// a sunlit wall does not blow out the frame or feed the bloom, while the lighting of the model still uses the full range.
 		f32 m_BackgroundPeak = 0.0f;
@@ -74,19 +76,22 @@ namespace render
 	// inside the graph stage and is not counted in m_GraphMs).
 	struct ViewerFrameCost
 	{
-		u32 m_DrawCalls = 0; // the background triangle included; one per instanced batch (ViewerDrawBatch)
+		// the background triangle included; one per instanced batch (ViewerDrawBatch)
+		u32 m_DrawCalls = 0;
 		// per pass and per material, none per draw: instance transforms come from m_InstanceBuffer
 		u32 m_UniformPushes = 0;
 		u64 m_VertexUniformBytes = 0; // payload of the pushes, without the device's alignment
 		u64 m_FragmentUniformBytes = 0;
-		u32 m_PostPasses = 0; // fullscreen draws after the forward passes: the bloom levels and the composite
+		// fullscreen draws after the forward passes: the bloom levels and the composite
+		u32 m_PostPasses = 0;
 		f32 m_SetupMs = 0.0f; // camera, lights, shadow fit, graph material poll
 		f32 m_BeginFrameMs = 0.0f;
 		// BuildViewerDrawListsSystem, the level of detail choice and BuildViewerDrawBatchesSystem
 		f32 m_DrawListMs = 0.0f;
 		f32 m_GraphMs = 0.0f; // declaring and compiling the frame graph
 		f32 m_RecordMs = 0.0f; // the passes' commands (ExecuteFrameGraph)
-		f32 m_SubmitMs = 0.0f; // EndFrame: submit, the wait for the GPU and the readback when pixels are asked for
+		// EndFrame: submit, the wait for the GPU and the readback when pixels are asked for
+		f32 m_SubmitMs = 0.0f;
 		f32 m_TotalMs = 0.0f; // the whole call
 	};
 
@@ -101,7 +106,8 @@ namespace render
 		ShaderHandle m_BackgroundFragment;
 		GraphicsPipelineHandle m_ModelPipeline;
 		GraphicsPipelineHandle m_ModelPipelineDoubleSided;
-		GraphicsPipelineHandle m_BlendPipeline; // alpha blending, depth test without depth write (the transparent pass)
+		// alpha blending, depth test without depth write (the transparent pass)
+		GraphicsPipelineHandle m_BlendPipeline;
 		GraphicsPipelineHandle m_BlendPipelineDoubleSided;
 		// A transform that mirrors (negative determinant) turns the winding of the triangles around: single-sided draws of such
 		// an instance cull with the opposite front face.
@@ -129,7 +135,8 @@ namespace render
 		GraphicsPipelineHandle m_BloomDownPipeline;
 		GraphicsPipelineHandle m_BloomUpPipeline;
 		GraphicsPipelineHandle m_CompositePipeline; // scene + bloom -> m_ColorTarget, RGBA8
-		SamplerHandle m_PostSampler; // bilinear, clamped: the post passes read float targets through it
+		// bilinear, clamped: the post passes read float targets through it
+		SamplerHandle m_PostSampler;
 		ViewerBloomSettings m_Bloom;
 		// Direct lights: the table, the model's own lights (glTF) among them, and the shadow pass.
 		LightTable m_Lights;
@@ -137,7 +144,8 @@ namespace render
 			m_ModelLights; // the table entries that came from the model; replaced with the next model
 		ShadowSettings m_Shadow;
 		TextureHandle m_ShadowMap; // D16 depth target, sampled by the forward pass
-		SamplerHandle m_ShadowSampler; // compares with the shadow map's depths (PbrLighting.hlsli, ShadowVisibility)
+		// compares with the shadow map's depths (PbrLighting.hlsli, ShadowVisibility)
+		SamplerHandle m_ShadowSampler;
 		ShaderHandle m_ShadowVertexShader;
 		ShaderHandle m_ShadowFragmentShader;
 		GraphicsPipelineHandle m_ShadowPipeline;
@@ -161,28 +169,36 @@ namespace render
 		// and in one camera pass.
 		BufferHandle m_InstanceIndexBuffer;
 		bool m_IsInstanceBufferDirty = false;
-		IndexType m_IndexType = IndexType::UINT32; // of m_Indices: 16-bit when every primitive of the model fits
+		// of m_Indices: 16-bit when every primitive of the model fits
+		IndexType m_IndexType = IndexType::UINT32;
 		std::vector<SamplerHandle>
 			m_Samplers; // one per ModelAsset sampler, then the default; owned, destroyed with the model
 		std::vector<ViewerLodRange> m_LodRanges; // the levels of every primitive, back to back
-		std::vector<f32> m_LodErrors; // m_Error of each range, in the same order (SelectLodByErrors)
-		bool m_UsesLods = true; // pick a level per draw by its screen-space error; false always draws the full mesh
+		std::vector<f32>
+			m_LodErrors; // m_Error of each range, in the same order (SelectLodByErrors)
+		// pick a level per draw by its screen-space error; false always draws the full mesh
+		bool m_UsesLods = true;
 		std::vector<ViewerDraw> m_Draws;
 		std::vector<ViewerMaterial> m_Materials;
 		// refilled by every ViewerRender; kept so that a steady frame allocates nothing for it
 		ViewerDrawLists m_DrawLists;
-		std::vector<TextureHandle> m_ModelTextures; // everything ViewerSetModel created, destroyed with the model
+		std::vector<TextureHandle>
+			m_ModelTextures; // everything ViewerSetModel created, destroyed with the model
 		// Texture compression of model images (TextureCompression.h). Set before ViewerSetModel; the job system is its argument.
 		bool m_IsTextureCompressionEnabled = true; // false: RGBA8 only (golden images, comparisons)
 		CompressionQuality m_TextureQuality = CompressionQuality::BALANCED;
-		std::string m_TextureCacheDirectory; // compressed files are kept here (TextureCache.h); empty = no cache
+		// compressed files are kept here (TextureCache.h); empty = no cache
+		std::string m_TextureCacheDirectory;
 		TextureHandle m_DefaultWhite; // base colour, metal-rough, occlusion, emissive
 		TextureHandle m_DefaultNormal;
-		core::Sphere m_BoundingSphere; // of the model as loaded: the orbit centre and the camera distance
-		core::Sphere m_GrownBoundingSphere; // grown to hold every shown draw: the clip planes and the shadow
+		// of the model as loaded: the orbit centre and the camera distance
+		core::Sphere m_BoundingSphere;
+		// grown to hold every shown draw: the clip planes and the shadow
+		core::Sphere m_GrownBoundingSphere;
 		// Environment.
 		TextureHandle m_SpecularCube;
-		TextureHandle m_BackgroundCube; // the backdrop alone (BakedIBL::m_Background); null = drawn from m_SpecularCube
+		// the backdrop alone (BakedIBL::m_Background); null = drawn from m_SpecularCube
+		TextureHandle m_BackgroundCube;
 		TextureHandle m_BrdfLut;
 		f32 m_ShIrradiance[SH_COEFFICIENT_COUNT][4] = {};
 		u32 m_SpecularMipCount = 1;
@@ -191,10 +207,12 @@ namespace render
 		// The submits of the graph material: state, error and parameter block (MaterialCompile.h).
 		MaterialCompile m_GraphCompile;
 		bool m_UsesGraphMaterial = false;
-		GraphMaterialPipelines m_GraphPipelines; // the last good set; a failed rebuild leaves it in place
+		// the last good set; a failed rebuild leaves it in place
+		GraphMaterialPipelines m_GraphPipelines;
 		// For mirrored instances: built from that set's shader and replaced together with the set.
 		GraphicsPipelineHandle m_GraphPipelineMirrored;
-		TextureHandle m_GraphTextures[MATERIAL_TEXTURE_SLOT_COUNT]; // the viewer owns them; empty slots read white
+		// the viewer owns them; empty slots read white
+		TextureHandle m_GraphTextures[MATERIAL_TEXTURE_SLOT_COUNT];
 		// Moved by every Viewer* call that replaces or edits data of the picture that HashViewerPicture does not read itself:
 		// the model, the environment, the instance transforms and visibility, a graph texture. Code that writes that data
 		// (m_Draws, m_Materials, m_Samplers, the LOD tables, the buffers and textures) another way moves it too.
@@ -212,7 +230,9 @@ namespace render
 		const char* shaderDirectory,
 		core::Allocator allocator = core::HeapAllocator()
 	);
+
 	void DestroyModelViewer(ModelViewer& viewer);
+
 	// Changes the picture size (outside BeginFrame/EndFrame); no-op when unchanged. False when the size is zero or the new
 	// colour target cannot be created: the viewer then keeps the old size.
 	bool ResizeModelViewer(ModelViewer& viewer, u32 width, u32 height);
@@ -232,14 +252,17 @@ namespace render
 		const std::vector<PreparedModelImage>* prepared = nullptr,
 		core::Allocator allocator = core::HeapAllocator()
 	);
+
 	// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
 	// draws whose `shown` byte is 0. Shorter spans leave the remaining draws as they are. Cheap: no GPU work, the next ViewerRender uses them.
 	// The editor scene (Source/Scene, ExportInstanceWorlds) feeds this.
-	void ViewerSetInstanceTransforms(
+	void ViewerSetInstanceTransforms
+	(
 		ModelViewer& viewer,
 		std::span<const core::Affine> worlds,
 		std::span<const u8> shown
 	);
+
 	// Uploads the lighting built by BuildIBL and the source for the background. Replaces the previous environment. False
 	// when a texture could not be created or filled: the viewer then holds no environment and ViewerRender draws nothing.
 	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIBL& ibl);
@@ -258,23 +281,40 @@ namespace render
 		const std::vector<material::Vec4>& parameters,
 		const std::vector<material::ParameterPlace>& parameterPlaces
 	);
+
 	// Binds an RGBA8 image to the graph texture slot 0..MATERIAL_TEXTURE_SLOT_COUNT-1 (prism_texture); runs its own short frame.
-	bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const u8* rgba, u32 width, u32 height);
+	bool ViewerSetGraphTexture
+	(
+		ModelViewer& viewer,
+		u32 slot,
+		const u8* rgba,
+		u32 width,
+		u32 height
+	);
+
 	// A value edit of the graph's parameter block: no recompile.
 	void ViewerSetGraphParameter(ModelViewer& viewer, u32 slot, const material::Vec4& value);
+
 	// true = draw with the graph material (once its pipeline is ready), false = the model's own materials.
 	void ViewerUseGraphMaterial(ModelViewer& viewer, bool isUsed);
+
 	// Creates the pipelines when a compile finished (ViewerRender calls it every frame; no blocking).
 	MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer);
+
 	// Blocks until the service is idle, then polls (tests, tools).
 	MaterialProgramState ViewerWaitGraphMaterial(ModelViewer& viewer);
 
 	// ---- direct lights. The viewer always has the image based lighting; lights add to it. The model's own KHR_lights_punctual
 	// lights are added by ViewerSetModel. Up to MAX_SHADER_LIGHTS enabled lights are used, in table order.
 	LightHandle ViewerAddLight(ModelViewer& viewer, const LightRecord& light);
+
 	bool ViewerRemoveLight(ModelViewer& viewer, LightHandle handle);
+
 	void ViewerClearLights(ModelViewer& viewer); // all lights, the model's too
-	void ViewerSetModelLightsEnabled(ModelViewer& viewer, bool isEnabled); // the glTF file's own lights on or off
+
+	// the glTF file's own lights on or off
+	void ViewerSetModelLightsEnabled(ModelViewer& viewer, bool isEnabled);
+
 	// Biases, filter and resolution of the shadow map (a new resolution recreates the map; call outside BeginFrame/EndFrame).
 	bool ViewerSetShadowSettings(ModelViewer& viewer, const ShadowSettings& settings);
 

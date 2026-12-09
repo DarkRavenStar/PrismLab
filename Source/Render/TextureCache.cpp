@@ -38,23 +38,15 @@ namespace
 	{
 		switch (format)
 		{
-		case render::TextureFormat::RGBA8:
-			return VK_FORMAT_RGBA8_UNORM;
-		case render::TextureFormat::RGBA8_SRGB:
-			return VK_FORMAT_RGBA8_SRGB;
-		case render::TextureFormat::BC7:
-			return VK_FORMAT_BC7_UNORM;
-		case render::TextureFormat::BC7_SRGB:
-			return VK_FORMAT_BC7_SRGB;
-		case render::TextureFormat::BC5:
-			return VK_FORMAT_BC5_UNORM;
-		case render::TextureFormat::BC4:
-			return VK_FORMAT_BC4_UNORM;
-		case render::TextureFormat::ASTC_4X4:
-			return VK_FORMAT_ASTC_4X4_UNORM;
-		case render::TextureFormat::ASTC_4X4_SRGB:
-			return VK_FORMAT_ASTC_4X4_SRGB;
-		default:  // formats the cache never holds (HDR targets, depth)
+		case render::TextureFormat::RGBA8: return VK_FORMAT_RGBA8_UNORM;
+		case render::TextureFormat::RGBA8_SRGB: return VK_FORMAT_RGBA8_SRGB;
+		case render::TextureFormat::BC7: return VK_FORMAT_BC7_UNORM;
+		case render::TextureFormat::BC7_SRGB: return VK_FORMAT_BC7_SRGB;
+		case render::TextureFormat::BC5: return VK_FORMAT_BC5_UNORM;
+		case render::TextureFormat::BC4: return VK_FORMAT_BC4_UNORM;
+		case render::TextureFormat::ASTC_4X4: return VK_FORMAT_ASTC_4X4_UNORM;
+		case render::TextureFormat::ASTC_4X4_SRGB: return VK_FORMAT_ASTC_4X4_SRGB;
+		default: // formats the cache never holds (HDR targets, depth)
 			return 0;
 		}
 	}
@@ -64,32 +56,15 @@ namespace
 	{
 		switch (vkFormat)
 		{
-		case VK_FORMAT_RGBA8_UNORM:
-			format = render::TextureFormat::RGBA8;
-			return true;
-		case VK_FORMAT_RGBA8_SRGB:
-			format = render::TextureFormat::RGBA8_SRGB;
-			return true;
-		case VK_FORMAT_BC7_UNORM:
-			format = render::TextureFormat::BC7;
-			return true;
-		case VK_FORMAT_BC7_SRGB:
-			format = render::TextureFormat::BC7_SRGB;
-			return true;
-		case VK_FORMAT_BC5_UNORM:
-			format = render::TextureFormat::BC5;
-			return true;
-		case VK_FORMAT_BC4_UNORM:
-			format = render::TextureFormat::BC4;
-			return true;
-		case VK_FORMAT_ASTC_4X4_UNORM:
-			format = render::TextureFormat::ASTC_4X4;
-			return true;
-		case VK_FORMAT_ASTC_4X4_SRGB:
-			format = render::TextureFormat::ASTC_4X4_SRGB;
-			return true;
-		default:
-			return false;
+		case VK_FORMAT_RGBA8_UNORM: format = render::TextureFormat::RGBA8; return true;
+		case VK_FORMAT_RGBA8_SRGB: format = render::TextureFormat::RGBA8_SRGB; return true;
+		case VK_FORMAT_BC7_UNORM: format = render::TextureFormat::BC7; return true;
+		case VK_FORMAT_BC7_SRGB: format = render::TextureFormat::BC7_SRGB; return true;
+		case VK_FORMAT_BC5_UNORM: format = render::TextureFormat::BC5; return true;
+		case VK_FORMAT_BC4_UNORM: format = render::TextureFormat::BC4; return true;
+		case VK_FORMAT_ASTC_4X4_UNORM: format = render::TextureFormat::ASTC_4X4; return true;
+		case VK_FORMAT_ASTC_4X4_SRGB: format = render::TextureFormat::ASTC_4X4_SRGB; return true;
+		default: return false;
 		}
 	}
 
@@ -106,7 +81,7 @@ namespace
 	{
 		HashBytes(hash, &value, sizeof value);
 	}
-}  // namespace
+} // namespace
 
 namespace render
 {
@@ -127,6 +102,7 @@ namespace render
 		HashValue(hash, static_cast<u64>(format));
 		HashValue(hash, static_cast<u64>(quality));
 		HashBytes(hash, rgba, static_cast<size_t>(width) * height * 4);
+
 		return hash;
 	}
 
@@ -135,14 +111,17 @@ namespace render
 		std::vector<Ktx2Level> levels;
 		for (const CompressedLevel& source : texture.m_Levels)
 		{
-			levels.push_back({ .m_Data = texture.m_Data.data() + source.m_Offset, .m_Size = source.m_Size });
+			levels.push_back({ .m_Data = texture.m_Data.data() + source.m_Offset,
+							   .m_Size = source.m_Size });
 		}
+
 		const u8 role = static_cast<u8>(texture.m_Role);
 		u8 keyBytes[KEY_BYTES];
 		for (u32 i = 0; i < KEY_BYTES; ++i)
 		{
 			keyBytes[i] = static_cast<u8>(key >> (8 * i));
 		}
+
 		const std::vector<Ktx2KeyValue> keyValues =
 		{
 			{
@@ -156,6 +135,7 @@ namespace render
 				.m_ValueSize = KEY_BYTES,
 			},
 		};
+
 		std::vector<u8> bytes;
 		if (!WriteKtx2
 			(
@@ -170,6 +150,7 @@ namespace render
 		{
 			bytes.clear();
 		}
+
 		return bytes;
 	}
 
@@ -180,30 +161,40 @@ namespace render
 		{
 			return false;
 		}
+
 		ktxTexture2* ktx = nullptr;
-		const ktx_error_code_e created = ktxTexture2_CreateFromMemory(
+		const ktx_error_code_e created = ktxTexture2_CreateFromMemory
+		(
 			bytes,
 			static_cast<ktx_size_t>(size),
 			KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT,
 			&ktx
 		);
+
 		if (created != KTX_SUCCESS)
 		{
 			return false;
 		}
+
 		bool ok = ktx->supercompressionScheme == KTX_SS_NONE && !ktx->isArray && !ktx->isCubemap &&
-			ktx->numDimensions == 2 && ktx->numLayers == 1 && ktx->numFaces == 1 && ktx->baseWidth > 0 &&
-			ktx->baseHeight > 0 && ktx->numLevels == FullMipCount(ktx->baseWidth, ktx->baseHeight) &&
+			ktx->numDimensions == 2 && ktx->numLayers == 1 && ktx->numFaces == 1 &&
+			ktx->baseWidth > 0 && ktx->baseHeight > 0 &&
+			ktx->numLevels == FullMipCount(ktx->baseWidth, ktx->baseHeight) &&
 			FromVkFormat(ktx->vkFormat, texture.m_Format);
+
 		void* value = nullptr;
 		u32 valueSize = 0;
-		ok = ok && ktxHashList_FindValue(&ktx->kvDataHead, ROLE_ENTRY, &valueSize, &value) == KTX_SUCCESS &&
+		ok = ok &&
+			ktxHashList_FindValue(&ktx->kvDataHead, ROLE_ENTRY, &valueSize, &value) ==
+				KTX_SUCCESS &&
 			valueSize == 1 && static_cast<const u8*>(value)[0] <= ROLE_LAST;
 		if (ok)
 		{
 			texture.m_Role = static_cast<TextureRole>(static_cast<const u8*>(value)[0]);
 		}
-		ok = ok && ktxHashList_FindValue(&ktx->kvDataHead, KEY_ENTRY, &valueSize, &value) == KTX_SUCCESS &&
+
+		ok = ok &&
+			ktxHashList_FindValue(&ktx->kvDataHead, KEY_ENTRY, &valueSize, &value) == KTX_SUCCESS &&
 			valueSize == KEY_BYTES;
 		if (ok)
 		{
@@ -212,9 +203,11 @@ namespace render
 			{
 				key |= static_cast<u64>(static_cast<const u8*>(value)[i]) << (8 * i);
 			}
+
 			texture.m_Width = ktx->baseWidth;
 			texture.m_Height = ktx->baseHeight;
 		}
+
 		// Every level must have exactly the size this codec needs and lie inside the data libktx loaded.
 		for (u32 level = 0; ok && level < ktx->numLevels; ++level)
 		{
@@ -224,20 +217,28 @@ namespace render
 			info.m_Size = TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
 			ktx_size_t offset = 0;
 			ok = ktxTexture_GetImageOffset(ktxTexture(ktx), level, 0, 0, &offset) == KTX_SUCCESS &&
-				ktxTexture_GetImageSize(ktxTexture(ktx), level) == info.m_Size && offset <= ktx->dataSize &&
-				info.m_Size <= ktx->dataSize - offset;
+				ktxTexture_GetImageSize(ktxTexture(ktx), level) == info.m_Size &&
+				offset <= ktx->dataSize && info.m_Size <= ktx->dataSize - offset;
 			if (ok)
 			{
 				info.m_Offset = texture.m_Data.size();
-				texture.m_Data.insert(texture.m_Data.end(), ktx->pData + offset, ktx->pData + offset + info.m_Size);
+				texture.m_Data.insert
+				(
+					texture.m_Data.end(),
+					ktx->pData + offset,
+					ktx->pData + offset + info.m_Size
+				);
+
 				texture.m_Levels.push_back(info);
 			}
 		}
+
 		ktxTexture_Destroy(ktxTexture(ktx));
 		if (!ok)
 		{
 			texture = {};
 		}
+
 		return ok;
 	}
 
@@ -249,7 +250,9 @@ namespace render
 		{
 			return name;
 		}
+
 		const char last = directory.back();
+
 		return directory + ((last == '/' || last == '\\') ? "" : "/") + name;
 	}
 
@@ -260,9 +263,14 @@ namespace render
 		{
 			return false;
 		}
+
 		// Atomic: a crash while saving never leaves a half-written entry that the cache would then trust.
-		return platform::WriteFileAtomically(path.c_str(), bytes, platform::FailedReplaceOp::REMOVE_TEMPORARY) ==
-			platform::PlatformStatus::OK;
+		return platform::WriteFileAtomically
+			   (
+				   path.c_str(),
+				   bytes,
+				   platform::FailedReplaceOp::REMOVE_TEMPORARY
+			   ) == platform::PlatformStatus::OK;
 	}
 
 	bool ReadTextureCacheFile(const std::string& path, u64 expectedKey, CompressedTexture& texture)
@@ -272,12 +280,16 @@ namespace render
 		{
 			return false;
 		}
+
 		u64 storedKey = 0;
-		if (!ParseCompressedTexture(bytes.data(), bytes.size(), texture, storedKey) || storedKey != expectedKey)
+		if (!ParseCompressedTexture(bytes.data(), bytes.size(), texture, storedKey) ||
+			storedKey != expectedKey)
 		{
 			texture = {};
+
 			return false;
 		}
+
 		return true;
 	}
 
@@ -297,6 +309,7 @@ namespace render
 		{
 			*wasCached = false;
 		}
+
 		// RGBA8 is the uncompressed fallback: reading it back from disk would be no faster than rebuilding it.
 		const bool usesCache = !cacheDirectory.empty() && IsBlockCompressed(format);
 		u64 key = 0;
@@ -311,22 +324,29 @@ namespace render
 				{
 					*wasCached = true;
 				}
+
 				return true;
 			}
 		}
+
 		if (!CompressTexture(rgba, width, height, role, format, options, texture))
 		{
 			return false;
 		}
+
 		if (options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed))
 		{
 			texture = {};
+
 			return false;
 		}
+
 		if (usesCache)
 		{
-			WriteTextureCacheFile(path, texture, key); // a failed write only costs the next start another compression
+			// a failed write only costs the next start another compression
+			WriteTextureCacheFile(path, texture, key);
 		}
+
 		return true;
 	}
 
@@ -343,7 +363,10 @@ namespace render
 		{
 			return prepared;
 		}
-		const TextureFormat format = ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
+
+		const TextureFormat format =
+			ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
+
 		if (IsBlockCompressed(format) &&
 			LoadOrCompressTexture
 			(
@@ -360,12 +383,15 @@ namespace render
 		{
 			return prepared;
 		}
+
 		if (options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed))
 		{
 			return prepared;
 		}
+
 		prepared.m_Compressed = {};
 		prepared.m_MipChain = BuildImageMipChain(image, options.m_Jobs);
+
 		return prepared;
 	}
 } // namespace render

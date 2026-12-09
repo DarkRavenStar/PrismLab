@@ -12,6 +12,7 @@
 //   core::ScratchScope scratch(memory, jobs::CurrentScratchSlot(jobs));   // rewound when the scope ends
 //   Compile(graph, core::GetPersistentAllocator(memory), scratch.m_Allocator);
 // AllocatorMode::GLOBAL turns every getter into CrtHeapAllocator, so the same code runs with plain malloc / free.
+
 #pragma once
 
 #include "Core/Allocator.h"
@@ -35,9 +36,12 @@ namespace core
 
 	// Virtual arenas (Arena.h): `reservePerFrame` is address space, memory is committed as frames use it.
 	[[nodiscard]] FrameArenas CreateFrameArenas(u64 reservePerFrame);
+
 	void DestroyFrameArenas(FrameArenas& frames);
+
 	// Advances to the next slot and resets it. Call after the GPU finished the frame that last used that slot.
 	void BeginFrame(FrameArenas& frames);
+
 	// Always allocates from the current slot (the allocator holds &frames, not the arena), so it may be kept across frames.
 	Allocator FrameAllocator(FrameArenas& frames);
 	inline Arena& GetCurrentFrameArena(FrameArenas& frames)
@@ -60,29 +64,41 @@ namespace core
 	struct ScratchArenas
 	{
 		Arena* m_Arenas = nullptr; // m_SlotCount * SCRATCH_ARENAS_PER_THREAD, thread-major
-		ScratchSlotOwner* m_SlotOwners = nullptr; // m_SlotCount records, used only while asserts are on
+		// m_SlotCount records, used only while asserts are on
+		ScratchSlotOwner* m_SlotOwners = nullptr;
 		u32 m_SlotCount = 0;
-		Allocator m_Allocator{}; // owns the two tables above (the arenas themselves are reserved address space)
+		// owns the two tables above (the arenas themselves are reserved address space)
+		Allocator m_Allocator{};
 	};
 
 	// Fills `scratch`: the two tables come from `tables`, every arena reserves `reservePerArena` bytes of address space.
 	// Returns false (and leaves `scratch` empty, everything released) when a table or a reservation fails.
-	[[nodiscard]] bool CreateScratchArenas(
+	[[nodiscard]] bool CreateScratchArenas
+	(
 		ScratchArenas& scratch,
 		Allocator tables,
 		u32 slotCount,
 		u64 reservePerArena
 	);
+
 	void DestroyScratchArenas(ScratchArenas& scratch);
+
 	// The calling thread's scratch arena that is not `conflict` (pass the arena behind the scratch allocator you were
 	// given, or nullptr). Only the thread `threadIndex` may use the result: with asserts on, it asserts that the slot
 	// is in the table and that no other thread has a ScratchScope open on it.
-	Arena& GetScratchArena(ScratchArenas& scratch, u32 threadIndex, const Arena* conflict = nullptr);
+	Arena& GetScratchArena
+	(
+		ScratchArenas& scratch,
+		u32 threadIndex,
+		const Arena* conflict = nullptr
+	);
 
 	// Scope counts are tracked in every build; the slot ownership check is a no-op when asserts are off. The first
 	// scope on a slot claims it for the thread until its last scope ends; GetScratchArena catches other threads.
 	void BeginScratchSlotUse(ScratchArenas& scratch, u32 threadIndex);
+
 	void EndScratchSlotUse(ScratchArenas& scratch, u32 threadIndex);
+
 	// ScratchScopes open on the calling thread, in every build. JobWaitType::SUSPEND_FIBER never parks a job
 	// while it is not 0 (and asserts): parked jobs resume in any order, which breaks the stack order a scope relies on.
 	u32 OpenScratchScopeCount();
@@ -90,8 +106,10 @@ namespace core
 	struct MemoryContext
 	{
 		AllocatorMode m_Mode = DEFAULT_ALLOCATOR_MODE;
-		Allocator m_Persistent{}; // required; thread-safe; long-lived tables, assets, documents (mimalloc)
-		FrameArenas* m_Frames = nullptr; // nullptr = no frame memory (tools, tests): frame requests use m_Persistent
+		// required; thread-safe; long-lived tables, assets, documents (mimalloc)
+		Allocator m_Persistent{};
+		// nullptr = no frame memory (tools, tests): frame requests use m_Persistent
+		FrameArenas* m_Frames = nullptr;
 		ScratchArenas* m_Scratch = nullptr; // nullptr = scratch requests use m_Persistent
 	};
 
@@ -106,6 +124,7 @@ namespace core
 		{
 			return GetPersistentAllocator(memory);
 		}
+
 		return FrameAllocator(*memory.m_Frames);
 	}
 
@@ -117,11 +136,14 @@ namespace core
 	{
 		ScratchScope(const MemoryContext& memory, u32 threadIndex, const Arena* conflict = nullptr)
 		{
-			if (memory.m_Mode == AllocatorMode::GLOBAL || !memory.m_Scratch || threadIndex == NO_SCRATCH_SLOT)
+			if (memory.m_Mode == AllocatorMode::GLOBAL || !memory.m_Scratch ||
+				threadIndex == NO_SCRATCH_SLOT)
 			{
 				m_Allocator = GetPersistentAllocator(memory);
+
 				return;
 			}
+
 			BeginScratchSlotUse(*memory.m_Scratch, threadIndex);
 			m_Scratch = memory.m_Scratch;
 			m_Slot = threadIndex;
@@ -135,18 +157,21 @@ namespace core
 			{
 				RewindArena(*m_Arena, m_Mark);
 			}
+
 			if (m_Scratch)
 			{
 				EndScratchSlotUse(*m_Scratch, m_Slot);
 			}
 		}
 		ScratchScope(const ScratchScope&) = delete;
+
 		ScratchScope& operator=(const ScratchScope&) = delete;
 
 		Allocator m_Allocator{};
 		Arena* m_Arena = nullptr; // nullptr in GLOBAL mode and without a slot
 		u64 m_Mark = 0;
-		ScratchArenas* m_Scratch = nullptr; // the table whose slot this scope holds (EndScratchSlotUse)
+		// the table whose slot this scope holds (EndScratchSlotUse)
+		ScratchArenas* m_Scratch = nullptr;
 		u32 m_Slot = 0;
 	};
 } // namespace core

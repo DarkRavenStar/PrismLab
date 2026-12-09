@@ -24,6 +24,7 @@ TEST_CASE("frame numbers select slots")
 		CHECK(render::GetFrameSlotIndex(frame, 2) == TWO_SLOTS[frame - 1]);
 		CHECK(render::GetFrameSlotIndex(frame, 1) == 0);
 	}
+
 	CHECK(render::GetFrameSlotIndex(0, 2) == 0);
 }
 
@@ -35,6 +36,10 @@ TEST_CASE("finished deferred rows form a prefix")
 	CHECK(render::CountFinishedRows(ROW_FRAMES.data(), ROW_COUNT, 1) == 2);
 	CHECK(render::CountFinishedRows(ROW_FRAMES.data(), ROW_COUNT, 2) == 3);
 	CHECK(render::CountFinishedRows(ROW_FRAMES.data(), ROW_COUNT, 3) == 4);
-	CHECK(render::CountFinishedRows(ROW_FRAMES.data(), ROW_COUNT, render::EVERY_FRAME_FINISHED) == 4);
+	CHECK
+	(
+		render::CountFinishedRows(ROW_FRAMES.data(), ROW_COUNT, render::EVERY_FRAME_FINISHED) == 4
+	);
+
 	CHECK(render::CountFinishedRows(nullptr, 0, 0) == 0);
 }

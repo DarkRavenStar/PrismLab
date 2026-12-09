@@ -39,6 +39,7 @@ namespace ui
 		void* ReallocateBlock(FT_Memory memory, long currentSize, long newSize, void* block)
 		{
 			MARK_UNUSED(currentSize);
+
 			return core::ReallocateUnsized(AllocatorOf(memory), block, static_cast<u64>(newSize));
 		}
 
@@ -52,7 +53,11 @@ namespace ui
 
 		msdfgen::Point2 ToPoint(const FT_Vector* vector, f64 emScale)
 		{
-			return msdfgen::Point2(static_cast<double>(vector->x) * emScale, static_cast<double>(vector->y) * emScale);
+			return msdfgen::Point2
+			(
+				static_cast<double>(vector->x) * emScale,
+				static_cast<double>(vector->y) * emScale
+			);
 		}
 
 		int MoveTo(const FT_Vector* to, void* user)
@@ -60,6 +65,7 @@ namespace ui
 			ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
 			builder.m_Contour = &builder.m_Shape->addContour();
 			builder.m_Position = ToPoint(to, builder.m_EmScale);
+
 			return 0;
 		}
 
@@ -71,7 +77,9 @@ namespace ui
 			{
 				builder.m_Contour->addEdge(msdfgen::EdgeHolder(builder.m_Position, target));
 			}
+
 			builder.m_Position = target;
+
 			return 0;
 		}
 
@@ -81,28 +89,41 @@ namespace ui
 			const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
 			if (builder.m_Contour != nullptr)
 			{
-				builder.m_Contour->addEdge(
-					msdfgen::EdgeHolder(builder.m_Position, ToPoint(control, builder.m_EmScale), target)
-				);
+				builder.m_Contour->addEdge(msdfgen::EdgeHolder
+				(
+					builder.m_Position,
+					ToPoint(control, builder.m_EmScale),
+					target
+				));
 			}
+
 			builder.m_Position = target;
+
 			return 0;
 		}
 
-		int CubicTo(const FT_Vector* control1, const FT_Vector* control2, const FT_Vector* to, void* user)
+		int CubicTo(
+			const FT_Vector* control1,
+			const FT_Vector* control2,
+			const FT_Vector* to,
+			void* user
+		)
 		{
 			ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
 			const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
 			if (builder.m_Contour != nullptr)
 			{
-				builder.m_Contour->addEdge(msdfgen::EdgeHolder(
+				builder.m_Contour->addEdge(msdfgen::EdgeHolder
+				(
 					builder.m_Position,
 					ToPoint(control1, builder.m_EmScale),
 					ToPoint(control2, builder.m_EmScale),
 					target
 				));
 			}
+
 			builder.m_Position = target;
+
 			return 0;
 		}
 	} // namespace
@@ -125,6 +146,7 @@ namespace ui
 		{
 			return false;
 		}
+
 		FT_Add_Default_Modules(library);
 		FT_Face face = nullptr;
 		if (FT_New_Memory_Face
@@ -141,9 +163,12 @@ namespace ui
 			{
 				FT_Done_Face(face);
 			}
+
 			FT_Done_Library(library);
+
 			return false;
 		}
+
 		const f32 emScale = 1.0f / static_cast<f32>(face->units_per_EM);
 		font.m_AscentEm = static_cast<f32>(face->ascender) * emScale;
 		font.m_DescentEm = static_cast<f32>(face->descender) * emScale;
@@ -161,26 +186,38 @@ namespace ui
 			{
 				continue;
 			}
+
 			const FT_UInt glyphIndex = FT_Get_Char_Index(face, codepoint);
 			if (glyphIndex == 0 ||
-				FT_Load_Glyph(face, glyphIndex, FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0)
+				FT_Load_Glyph
+				(
+					face,
+					glyphIndex,
+					FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP
+				) != 0)
 			{
 				continue; // not in the font
 			}
+
 			GlyphWork& work = font.m_Works.emplace_back();
 			work.m_Record.m_Codepoint = codepoint;
-			work.m_Record.m_AdvanceEm = static_cast<f32>(face->glyph->metrics.horiAdvance) * emScale;
+			work.m_Record.m_AdvanceEm =
+				static_cast<f32>(face->glyph->metrics.horiAdvance) * emScale;
 			FT_Outline& outline = face->glyph->outline;
 			if (face->glyph->format != FT_GLYPH_FORMAT_OUTLINE || outline.n_points == 0)
 			{
 				continue; // a space: advance only
 			}
+
 			FT_BBox box = {};
-			FT_Outline_Get_BBox(&outline, &box); // exact bounds of the curves, not of their control points
+			// exact bounds of the curves, not of their control points
+			FT_Outline_Get_BBox(&outline, &box);
+
 			if (box.xMax <= box.xMin || box.yMax <= box.yMin)
 			{
 				continue;
 			}
+
 			ShapeBuilder builder;
 			builder.m_Shape = &work.m_Shape;
 			builder.m_EmScale = emScale;
@@ -194,14 +231,17 @@ namespace ui
 				work.m_Shape = msdfgen::Shape();
 				continue;
 			}
+
 			work.m_HasOutline = !work.m_Shape.contours.empty();
 			work.m_BoxLeftEm = static_cast<f32>(box.xMin) * emScale;
 			work.m_BoxBottomEm = static_cast<f32>(box.yMin) * emScale;
 			work.m_BoxWidthEm = static_cast<f32>(box.xMax - box.xMin) * emScale;
 			work.m_BoxHeightEm = static_cast<f32>(box.yMax - box.yMin) * emScale;
 		}
+
 		FT_Done_Face(face);
 		FT_Done_Library(library);
+
 		return true;
 	}
 } // namespace ui

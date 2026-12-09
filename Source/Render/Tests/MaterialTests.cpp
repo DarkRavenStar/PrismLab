@@ -42,25 +42,30 @@ namespace
 			first[2] * second[0] - first[0] * second[2],
 			first[0] * second[1] - first[1] * second[0],
 		};
+
 		const f64 sine = std::sqrt(cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]);
 		const f64 cosine = first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
+
 		return std::atan2(sine, cosine) * (180.0 / std::numbers::pi);
 	}
 
 	std::string Base64(const std::vector<u8>& bytes)
 	{
-		static const char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		static const char ALPHABET[] =
+			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		std::string text;
 		for (size_t i = 0; i < bytes.size(); i += 3)
 		{
 			const u32 chunk = (static_cast<u32>(bytes[i]) << 16) |
 				(i + 1 < bytes.size() ? static_cast<u32>(bytes[i + 1]) << 8 : 0u) |
 				(i + 2 < bytes.size() ? static_cast<u32>(bytes[i + 2]) : 0u);
+
 			text += ALPHABET[(chunk >> 18) & 63];
 			text += ALPHABET[(chunk >> 12) & 63];
 			text += i + 1 < bytes.size() ? ALPHABET[(chunk >> 6) & 63] : '=';
 			text += i + 2 < bytes.size() ? ALPHABET[chunk & 63] : '=';
 		}
+
 		return text;
 	}
 
@@ -80,6 +85,7 @@ namespace
 		std::memcpy(bytes.data() + 36, uv0, 24);
 		std::memcpy(bytes.data() + 60, uv1, 24);
 		std::memcpy(bytes.data() + 84, indices, 8);
+
 		return "data:application/octet-stream;base64," + Base64(bytes);
 	}
 
@@ -134,6 +140,7 @@ namespace
     { "bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2" },
     { "bufferView": 3, "componentType": 5123, "count": 3, "type": "SCALAR" } ]
 })";
+
 		return text;
 	}
 
@@ -144,7 +151,15 @@ namespace
 		const GltfImportOptions& options = {}
 	)
 	{
-		return ImportGltfMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options);
+		return ImportGltfMemory
+		(
+			reinterpret_cast<const u8*>(text.data()),
+			text.size(),
+			"",
+			model,
+			report,
+			options
+		);
 	}
 
 	bool HasWarning(const GltfReport& report, const char* part)
@@ -156,6 +171,7 @@ namespace
 				return true;
 			}
 		}
+
 		return false;
 	}
 } // namespace
@@ -167,8 +183,18 @@ TEST_CASE("ImportReadsAlphaModes")
 	REQUIRE(ImportText(MaterialsGltf(), model, report));
 	REQUIRE(model.m_Materials.size() == 3);
 	CHECK(model.m_Materials[0].m_AlphaMode == AlphaMode::OPAQUE_SURFACE);
-	CHECK((model.m_Materials[1].m_AlphaMode == AlphaMode::MASK && Near(model.m_Materials[1].m_AlphaCutoff, 0.3f)));
-	CHECK((model.m_Materials[2].m_AlphaMode == AlphaMode::BLEND && Near(model.m_Materials[2].m_BaseColor[3], 0.4f)));
+	CHECK
+	(
+		(model.m_Materials[1].m_AlphaMode == AlphaMode::MASK &&
+		 Near(model.m_Materials[1].m_AlphaCutoff, 0.3f))
+	);
+
+	CHECK
+	(
+		(model.m_Materials[2].m_AlphaMode == AlphaMode::BLEND &&
+		 Near(model.m_Materials[2].m_BaseColor[3], 0.4f))
+	);
+
 	CHECK((model.m_Materials[1].m_IsDoubleSided && !model.m_Materials[0].m_IsDoubleSided));
 }
 
@@ -180,23 +206,44 @@ TEST_CASE("ImportReadsTextureTransformSamplersAndSecondUvSet")
 	const ModelTextureSlot& slot = model.m_Materials[1].m_BaseColorTexture;
 	CHECK((slot.m_Image == 0 && slot.m_Sampler == 0));
 	CHECK(slot.m_TexCoord == 1); // the transform's texCoord overrides the material's texCoord 0
-	CHECK((Near(slot.m_Offset[0], 0.1f) && Near(slot.m_Offset[1], 0.2f) && Near(slot.m_Rotation, 0.5f)));
+	CHECK((
+		Near(slot.m_Offset[0], 0.1f) && Near(slot.m_Offset[1], 0.2f) && Near(slot.m_Rotation, 0.5f)
+	));
+
 	CHECK((Near(slot.m_Scale[0], 2.0f) && Near(slot.m_Scale[1], 3.0f)));
 	CHECK(model.m_Images[0].m_IsSrgb); // used as base colour
 
 	REQUIRE(model.m_Samplers.size() == 2);
 	const ModelSampler& mirrored = model.m_Samplers[0];
-	CHECK((mirrored.m_WrapU == SamplerWrap::MIRRORED_REPEAT && mirrored.m_WrapV == SamplerWrap::CLAMP_TO_EDGE));
-	CHECK((mirrored.m_MagFilter == SamplerFilter::NEAREST && mirrored.m_MinFilter == SamplerFilter::LINEAR));
-	CHECK((mirrored.m_MipFilter == SamplerFilter::NEAREST && mirrored.m_UsesMips)); // LINEAR_MIPMAP_NEAREST
+	CHECK
+	(
+		(mirrored.m_WrapU == SamplerWrap::MIRRORED_REPEAT &&
+		 mirrored.m_WrapV == SamplerWrap::CLAMP_TO_EDGE)
+	);
+
+	CHECK
+	(
+		(mirrored.m_MagFilter == SamplerFilter::NEAREST &&
+		 mirrored.m_MinFilter == SamplerFilter::LINEAR)
+	);
+
+	// LINEAR_MIPMAP_NEAREST
+	CHECK((mirrored.m_MipFilter == SamplerFilter::NEAREST && mirrored.m_UsesMips));
+
 	const ModelSampler& plain = model.m_Samplers[1];
 	CHECK((plain.m_WrapU == SamplerWrap::REPEAT && plain.m_WrapV == SamplerWrap::MIRRORED_REPEAT));
-	CHECK((plain.m_MinFilter == SamplerFilter::NEAREST && !plain.m_UsesMips)); // NEAREST: level 0 only
+	// NEAREST: level 0 only
+	CHECK((plain.m_MinFilter == SamplerFilter::NEAREST && !plain.m_UsesMips));
 
 	// TEXCOORD_1 arrives on the primitives that have it, empty on the one that does not.
 	REQUIRE(model.m_Primitives.size() == 3);
 	REQUIRE(model.m_Primitives[0].m_SecondUv.size() == 6);
-	CHECK((Near(model.m_Primitives[0].m_SecondUv[0], 0.25f) && Near(model.m_Primitives[0].m_SecondUv[5], 1.0f)));
+	CHECK
+	(
+		(Near(model.m_Primitives[0].m_SecondUv[0], 0.25f) &&
+		 Near(model.m_Primitives[0].m_SecondUv[5], 1.0f))
+	);
+
 	CHECK(model.m_Primitives[2].m_SecondUv.empty());
 }
 
@@ -218,7 +265,8 @@ TEST_CASE("TextureTransformMatrixFollowsTheSpecification")
 	const f32 u = 1.0f;
 	const f32 v = 0.0f;
 	CHECK(Near(matrix[0] * u + matrix[1] * v + matrix[2], 0.5f, 1e-4f));
-	CHECK(Near(matrix[3] * u + matrix[4] * v + matrix[5], 0.25f - 2.0f, 1e-4f)); // scaled to (2, 0), rotated to (0, -2)
+	// scaled to (2, 0), rotated to (0, -2)
+	CHECK(Near(matrix[3] * u + matrix[4] * v + matrix[5], 0.25f - 2.0f, 1e-4f));
 }
 
 TEST_CASE("ImportReadsMaterialExtensions")
@@ -231,10 +279,17 @@ TEST_CASE("ImportReadsMaterialExtensions")
 	CHECK((Near(glass.m_SpecularFactor, 0.5f) && Near(glass.m_SpecularColor[1], 0.8f)));
 	CHECK(glass.m_SpecularTexture.m_Image == 1);
 	CHECK((Near(glass.m_ClearcoatFactor, 0.8f) && Near(glass.m_ClearcoatRoughness, 0.1f)));
-	CHECK((glass.m_ClearcoatNormalTexture.m_Image == 1 && Near(glass.m_ClearcoatNormalScale, 0.7f)));
+	CHECK((glass.m_ClearcoatNormalTexture.m_Image == 1 && Near(glass.m_ClearcoatNormalScale, 0.7f))
+	);
+
 	// Defaults of a material without the extensions.
 	const ModelMaterial& plain = model.m_Materials[0];
-	CHECK((Near(plain.m_Ior, DEFAULT_IOR) && Near(plain.m_EmissiveStrength, 1.0f) && plain.m_ClearcoatFactor == 0.0f));
+	CHECK
+	(
+		(Near(plain.m_Ior, DEFAULT_IOR) && Near(plain.m_EmissiveStrength, 1.0f) &&
+		 plain.m_ClearcoatFactor == 0.0f)
+	);
+
 	CHECK((Near(plain.m_SpecularFactor, 1.0f) && Near(plain.m_SpecularColor[0], 1.0f)));
 	// Transmission and volume are imported, so the importer has nothing to warn about for them.
 	CHECK((Near(glass.m_TransmissionFactor, 0.5f) && glass.m_TransmissionTexture.m_Image == 1));
@@ -245,7 +300,11 @@ TEST_CASE("ImportReadsMaterialExtensions")
 	CHECK(!HasWarning(report, "KHR_materials_volume"));
 	// A material without the extensions: nothing passes light, nothing absorbs it.
 	CHECK((plain.m_TransmissionFactor == 0.0f && plain.m_ThicknessFactor == 0.0f));
-	CHECK((plain.m_AttenuationDistance == NO_ATTENUATION_DISTANCE && plain.m_AttenuationColor[2] == 1.0f));
+	CHECK
+	(
+		(plain.m_AttenuationDistance == NO_ATTENUATION_DISTANCE &&
+		 plain.m_AttenuationColor[2] == 1.0f)
+	);
 }
 
 TEST_CASE("PackedConstantsCarryTheMaterial")
@@ -259,31 +318,51 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	const PbrMaterialConstants cutout = PackPbrMaterial(model.m_Materials[1]);
 	CHECK((Near(cutout.m_EmissiveCutoff[3], 0.3f) && cutout.m_Dielectric[2] == 0.0f));
 	// Slot 0 is the base colour: matrix rows, then translation and the UV set flag.
-	CHECK((Near(cutout.m_UvMatrix[0][0], std::cos(0.5f) * 2.0f) &&
-		Near(cutout.m_UvMatrix[0][1], std::sin(0.5f) * 3.0f))
+	CHECK
+	(
+		(Near(cutout.m_UvMatrix[0][0], std::cos(0.5f) * 2.0f) &&
+		 Near(cutout.m_UvMatrix[0][1], std::sin(0.5f) * 3.0f))
 	);
-	CHECK(
+
+	CHECK
+	(
 		(Near(cutout.m_UvTranslation[0][0], 0.1f) && Near(cutout.m_UvTranslation[0][1], 0.2f) &&
 		 (std::bit_cast<u32>(cutout.m_Clearcoat[3]) & 1u) != 0)
 	);
+
 	CHECK((std::bit_cast<u32>(plain.m_Clearcoat[3]) & 1u) == 0); // UV set 0
 	const PbrMaterialConstants glass = PackPbrMaterial(model.m_Materials[2]);
-	CHECK((Near(glass.m_Dielectric[0], DielectricF0FromIor(1.33f)) && Near(glass.m_Dielectric[1], 0.5f)));
-	CHECK((glass.m_Dielectric[2] == 1.0f && glass.m_EmissiveCutoff[3] == NO_ALPHA_TEST)); // blended, not tested
-	CHECK((Near(glass.m_EmissiveCutoff[0], 1.5f) && Near(glass.m_EmissiveCutoff[1], 0.75f))); // factor x strength 3
-	CHECK((Near(glass.m_SpecularColor[2], 0.7f) && Near(glass.m_Clearcoat[0], 0.8f) && Near(glass.m_Clearcoat[2], 0.7f))
+	CHECK((
+		Near(glass.m_Dielectric[0], DielectricF0FromIor(1.33f)) && Near(glass.m_Dielectric[1], 0.5f)
+	));
+
+	// blended, not tested
+	CHECK((glass.m_Dielectric[2] == 1.0f && glass.m_EmissiveCutoff[3] == NO_ALPHA_TEST));
+
+	// factor x strength 3
+	CHECK((Near(glass.m_EmissiveCutoff[0], 1.5f) && Near(glass.m_EmissiveCutoff[1], 0.75f)));
+
+	CHECK
+	(
+		(Near(glass.m_SpecularColor[2], 0.7f) && Near(glass.m_Clearcoat[0], 0.8f) &&
+		 Near(glass.m_Clearcoat[2], 0.7f))
 	);
+
 	// The feature bits: what the pixel shader may skip. A base colour texture asks for none of them.
 	const auto featuresOf = [](const PbrMaterialConstants& constants)
 	{
 		return std::bit_cast<u32>(constants.m_Dielectric[3]);
 	};
+
 	CHECK(featuresOf(plain) == 0);
 	CHECK(featuresOf(cutout) == 0);
-	CHECK(
+	CHECK
+	(
 		featuresOf(glass) ==
-		(PBR_FEATURE_SPECULAR | PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL | PBR_FEATURE_TRANSMISSION)
+		(PBR_FEATURE_SPECULAR | PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL |
+		 PBR_FEATURE_TRANSMISSION)
 	);
+
 	// Transmission and volume travel as factors: transmission, thickness, attenuation distance, IOR, then the attenuation colour.
 	CHECK((Near(glass.m_Transmission[0], 0.5f) && Near(glass.m_Transmission[1], 0.4f)));
 	CHECK((Near(glass.m_Transmission[2], 2.0f) && Near(glass.m_Transmission[3], 1.33f)));
@@ -304,14 +383,28 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	single.m_ClearcoatNormalTexture.m_Image = 0;
 	CHECK(featuresOf(PackPbrMaterial(single)) == 0);
 	single.m_ClearcoatFactor = 0.5f;
-	CHECK(featuresOf(PackPbrMaterial(single)) == (PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL));
+	CHECK
+	(
+		featuresOf(PackPbrMaterial(single)) ==
+		(PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL)
+	);
+
 	single.m_ClearcoatNormalTexture.m_Image = NO_INDEX;
 	CHECK(featuresOf(PackPbrMaterial(single)) == PBR_FEATURE_CLEARCOAT);
 	// The register of each texture slot: core slots keep t0..t4, the environment owns t5..t7, extensions follow.
 	CHECK((PbrRegisterOfSlot(PBR_SLOT_EMISSIVE) == 4 && PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == 8));
-	CHECK((PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 && PbrRegisterOfSlot(PBR_SLOT_THICKNESS) == 14));
+	CHECK
+	(
+		(PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 &&
+		 PbrRegisterOfSlot(PBR_SLOT_THICKNESS) == 14)
+	);
+
 	// The transmission shader reads the scene atlas at the register after the model's last.
-	CHECK((PBR_MODEL_SAMPLER_COUNT == 15 && PBR_SCENE_COLOR_REGISTER == 15 && PBR_TRANSMISSION_SAMPLER_COUNT == 16));
+	CHECK
+	(
+		(PBR_MODEL_SAMPLER_COUNT == 15 && PBR_SCENE_COLOR_REGISTER == 15 &&
+		 PBR_TRANSMISSION_SAMPLER_COUNT == 16)
+	);
 }
 
 TEST_CASE("PackedTextureTransformsCoverEverySlot")
@@ -327,6 +420,7 @@ TEST_CASE("PackedTextureTransformsCoverEverySlot")
 		texture.m_Rotation = 0.2f * static_cast<f32>(slot);
 		texture.m_TexCoord = slot % 2;
 	}
+
 	const PbrMaterialConstants constants = PackPbrMaterial(material);
 	const u32 uvSetBits = std::bit_cast<u32>(constants.m_Clearcoat[3]);
 	for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
@@ -366,6 +460,7 @@ TEST_CASE("ParallelImageDecodingGivesTheSameModel")
 		CHECK(serial.m_Images[i].m_Rgba == parallel.m_Images[i].m_Rgba);
 		CHECK(serial.m_Images[i].m_IsSrgb == parallel.m_Images[i].m_IsSrgb);
 	}
+
 	CHECK(serialReport.m_Warnings == parallelReport.m_Warnings);
 	// The decoded pixels are the PNG's: red, green / blue, half-transparent white.
 	CHECK((serial.m_Images[0].m_Rgba[0] == 255 && serial.m_Images[0].m_Rgba[1] == 0));
@@ -415,7 +510,8 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	const std::vector<u8>& level1 = serial.m_Levels[1];
 	const u32 expectedLast = (2u * level1[0] + 2u * level1[4] + 2) / 4;
 	CHECK(serial.m_Levels[2][0] == expectedLast);
-	CHECK(BuildImageMipChain(ModelImage{}).m_Levels.empty()); // an image that did not decode has an empty chain
+	// an image that did not decode has an empty chain
+	CHECK(BuildImageMipChain(ModelImage{}).m_Levels.empty());
 
 	// Tall enough that level 1 is filtered by several jobs, with an odd width and height.
 	ModelImage tall;
@@ -426,6 +522,7 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	{
 		tall.m_Rgba[i] = static_cast<u8>(i * 7 + i / 31);
 	}
+
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 2 });
 	const ImageMipChain tallSerial = BuildImageMipChain(tall);
 	const ImageMipChain tallParallel = BuildImageMipChain(tall, &jobSystem);
@@ -447,7 +544,8 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 			const u32 sourceX = tall.m_Width - 3 + dx;
 			const u32 sourceY = tall.m_Height - 3 + dy;
 			const size_t source = (static_cast<size_t>(sourceY) * tall.m_Width + sourceX) * 4;
-			weightedSum += static_cast<u64>(tall.m_Rgba[source]) * columnWeights[dx] * rowWeights[dy];
+			weightedSum +=
+				static_cast<u64>(tall.m_Rgba[source]) * columnWeights[dx] * rowWeights[dy];
 		}
 	}
 
@@ -477,16 +575,20 @@ TEST_CASE("MipChainsOfOddSizesKeepTheLastRowAndColumn")
 TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 {
 	constexpr u32 SPHERE_DIRECTIONS = 10000;
-	constexpr f32 GOLDEN_ANGLE = 2.39996323f; // radians; spreads the points of the spiral evenly over the sphere
+	// radians; spreads the points of the spiral evenly over the sphere
+	constexpr f32 GOLDEN_ANGLE = 2.39996323f;
 	constexpr f64 LARGEST_ALLOWED_ERROR_DEGREES = 0.01;
 	std::vector<core::Vec3> directions;
 	for (u32 i = 0; i < SPHERE_DIRECTIONS; ++i)
 	{
-		const f32 z = 1.0f - 2.0f * (static_cast<f32>(i) + 0.5f) / static_cast<f32>(SPHERE_DIRECTIONS);
+		const f32 z =
+			1.0f - 2.0f * (static_cast<f32>(i) + 0.5f) / static_cast<f32>(SPHERE_DIRECTIONS);
+
 		const f32 radius = std::sqrt(1.0f - z * z);
 		const f32 angle = static_cast<f32>(i) * GOLDEN_ANGLE;
 		directions.push_back({ radius * std::cos(angle), radius * std::sin(angle), z });
 	}
+
 	// The axes, and directions next to -Z in all four quadrants: they land on the corners of the octahedral square, one of
 	// which is the code for "no tangent".
 	for (const f32 sign : { 1.0f, -1.0f })
@@ -509,15 +611,33 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 			vertex.m_Normal[0] = direction.x;
 			vertex.m_Normal[1] = direction.y;
 			vertex.m_Normal[2] = direction.z;
-			const f32 tangent[MODEL_TANGENT_FLOATS] = { direction.x, direction.y, direction.z, bitangentSign };
+			const f32 tangent[MODEL_TANGENT_FLOATS] =
+			{ direction.x,
+														direction.y,
+														direction.z,
+														bitangentSign };
+
 			const PackedVertex packed = PackVertex(vertex, nullptr, tangent);
-			largestError = std::max(largestError, AngleInDegrees(direction, DecodeOctahedral(packed.m_Normal)));
-			largestError = std::max(largestError, AngleInDegrees(direction, DecodeOctahedral(packed.m_Tangent)));
+			largestError = std::max
+			(
+				largestError,
+				AngleInDegrees(direction, DecodeOctahedral(packed.m_Normal))
+			);
+
+			largestError = std::max
+			(
+				largestError,
+				AngleInDegrees(direction, DecodeOctahedral(packed.m_Tangent))
+			);
+
 			wrongSigns += ((packed.m_Tangent[1] & 1) != 0) == (bitangentSign < 0.0f) ? 0u : 1u;
 			lostTangents +=
-				packed.m_Tangent[0] == PACKED_NO_TANGENT && packed.m_Tangent[1] == PACKED_NO_TANGENT ? 1u : 0u;
+				packed.m_Tangent[0] == PACKED_NO_TANGENT && packed.m_Tangent[1] == PACKED_NO_TANGENT
+				? 1u
+				: 0u;
 		}
 	}
+
 	CHECK(largestError < LARGEST_ALLOWED_ERROR_DEGREES);
 	CHECK(wrongSigns == 0);
 	CHECK(lostTangents == 0);
@@ -544,8 +664,10 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 			vertex.m_Uv[0] = value++;
 			vertex.m_Uv[1] = -value++;
 		}
+
 		model.m_Primitives.push_back(primitive);
 	}
+
 	for (u32 p = 1; p < PRIMITIVE_COUNT; ++p)
 	{
 		for (u32 i = 0; i < vertexCounts[p] * MODEL_SECOND_UV_FLOATS; ++i)
@@ -553,13 +675,19 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 			model.m_Primitives[p].m_SecondUv.push_back(value++);
 		}
 	}
+
 	model.m_Primitives[1].m_Tangents.assign(MODEL_TANGENT_FLOATS, 1.0f);
 	for (u32 v = 0; v < vertexCounts[2]; ++v)
 	{
 		const f32 tangent[MODEL_TANGENT_FLOATS] = { 1.0f, 0.0f, 0.0f, -1.0f };
-		model.m_Primitives[2]
-			.m_Tangents.insert(model.m_Primitives[2].m_Tangents.end(), tangent, tangent + MODEL_TANGENT_FLOATS);
+		model.m_Primitives[2].m_Tangents.insert
+		(
+			model.m_Primitives[2].m_Tangents.end(),
+			tangent,
+			tangent + MODEL_TANGENT_FLOATS
+		);
 	}
+
 	// A tangent without a length is none.
 	model.m_Primitives[2].m_Tangents[0] = 0.0f;
 
@@ -575,25 +703,33 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 			const PackedVertex& vertex = packed.m_Vertices[packed.m_BaseVertices[p] + v];
 			CHECK(std::memcmp(vertex.m_Position, source.m_Position, sizeof vertex.m_Position) == 0);
 			CHECK(AngleInDegrees(DecodeOctahedral(vertex.m_Normal), { 0.0f, 1.0f, 0.0f }) < 0.01);
-			CHECK(
+			CHECK
+			(
 				(vertex.m_Uv0[0] == core::FloatToHalf(source.m_Uv[0]) &&
 				 vertex.m_Uv0[1] == core::FloatToHalf(source.m_Uv[1]))
 			);
+
 			const bool hasSecondUv = !primitive.m_SecondUv.empty();
 			for (u32 axis = 0; axis < MODEL_SECOND_UV_FLOATS; ++axis)
 			{
-				const u16 expected =
-					hasSecondUv ? core::FloatToHalf(primitive.m_SecondUv[v * MODEL_SECOND_UV_FLOATS + axis]) : u16{ 0 };
+				const u16 expected = hasSecondUv
+					? core::FloatToHalf(primitive.m_SecondUv[v * MODEL_SECOND_UV_FLOATS + axis])
+					: u16{ 0 };
+
 				CHECK(vertex.m_Uv1[axis] == expected);
 			}
 
 			const bool hasTangent = p == 2 && v > 0;
-			const bool isMarkedAsNone =
-				vertex.m_Tangent[0] == PACKED_NO_TANGENT && vertex.m_Tangent[1] == PACKED_NO_TANGENT;
+			const bool isMarkedAsNone = vertex.m_Tangent[0] == PACKED_NO_TANGENT &&
+				vertex.m_Tangent[1] == PACKED_NO_TANGENT;
 			CHECK(isMarkedAsNone != hasTangent);
 			if (hasTangent)
 			{
-				CHECK(AngleInDegrees(DecodeOctahedral(vertex.m_Tangent), { 1.0f, 0.0f, 0.0f }) < 0.01);
+				CHECK
+				(
+					AngleInDegrees(DecodeOctahedral(vertex.m_Tangent), { 1.0f, 0.0f, 0.0f }) < 0.01
+				);
+
 				CHECK((vertex.m_Tangent[1] & 1) != 0);
 			}
 		}
@@ -610,6 +746,7 @@ TEST_CASE("BlendedDrawsSortBackToFront")
 		{ 0, 0, 3 },
 		{ 0, 0, -3 },
 	};
+
 	std::vector<u32> order = { 1, 3, 2, 0 };
 	std::vector<u32> mergeScratch;
 	SortBackToFront(order, centers, { 0, 0, 0 }, mergeScratch);
@@ -631,6 +768,7 @@ TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
 		blended += mode == AlphaMode::BLEND ? 1u : 0u;
 		masked += mode == AlphaMode::MASK ? 1u : 0u;
 	}
+
 	CHECK((blended == 3 && masked == 1));
 	const ModelAsset coat = MakeClearcoatTransformModel();
 	u32 coated = 0;
@@ -640,6 +778,7 @@ TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
 		coated += material.m_ClearcoatFactor > 0.0f ? 1u : 0u;
 		usingSecondSet += material.m_BaseColorTexture.m_TexCoord == 1 ? 1u : 0u;
 	}
+
 	CHECK((coated == 4 && usingSecondSet == 1));
 }
 
@@ -678,7 +817,8 @@ TEST_CASE("MaterialStructsAreReflectedAndSerialise")
 	REQUIRE(reflect::ReadJson(text, &back, *materialType).m_IsOk);
 	CHECK((back.m_Name == "coated" && back.m_AlphaMode == AlphaMode::BLEND));
 	CHECK((back.m_ClearcoatFactor == 0.6f && back.m_Ior == 1.7f));
-	CHECK(
+	CHECK
+	(
 		(back.m_BaseColorTexture.m_Image == 3 && back.m_BaseColorTexture.m_Rotation == 0.25f &&
 		 back.m_BaseColorTexture.m_Scale[1] == 4.0f)
 	);
@@ -699,7 +839,9 @@ TEST_CASE("PackedModelVerticesUseThePassedAllocator")
 	model.m_Primitives[0].m_Mesh.m_Vertices.resize(2);
 	model.m_Primitives[1].m_Mesh.m_Vertices.resize(1);
 	model.m_Primitives[1].m_Mesh.m_Vertices[0].m_Position[0] = 7.0f;
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "packed vertices" };
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
+									 .m_Name = "packed vertices" };
+
 	{
 		core::Array<PackedVertex> vertices(core::TrackingAllocator(tracker));
 		core::Array<u32> baseVertices(core::TrackingAllocator(tracker));

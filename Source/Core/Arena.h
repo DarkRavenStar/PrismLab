@@ -3,6 +3,7 @@
 // Three backings: a heap block (CreateArena), memory you own (CreateArenaFromBuffer), or reserved address space that is
 // committed as it fills (CreateVirtualArena: one contiguous block that can grow to gigabytes, so marks stay plain offsets).
 // ArenaAllocator(arena) exposes it through the Allocator interface (Allocator.h); ArenaScope rewinds at scope end.
+
 #pragma once
 
 #include <type_traits>
@@ -22,9 +23,10 @@ namespace core
 		u64 m_Capacity = 0; // usable bytes (for a virtual arena: the reservation)
 		u64 m_UsedSize = 0;
 		u64 m_CommittedSize = 0; // bytes backed by memory; equal to m_Capacity unless m_IsVirtual
-		u64 m_PeakUsedSize = 0; // highest m_UsedSize since creation (ResetArena keeps it): sizing information
-		Allocator
-			m_Backing{}; // where an arena made by CreateArena gets and returns its memory; unused by the other two
+		// highest m_UsedSize since creation (ResetArena keeps it): sizing information
+		u64 m_PeakUsedSize = 0;
+		// where an arena made by CreateArena gets and returns its memory; unused by the other two
+		Allocator m_Backing{};
 		bool m_OwnsMemory = false;
 		bool m_IsVirtual = false;
 	};
@@ -43,10 +45,20 @@ namespace core
 	void DestroyArena(Arena& arena);
 
 	// Returns `size` zeroed bytes aligned to `alignment` (power of two), or nullptr when the arena is full.
-	[[nodiscard]] void* AllocateFromArena(Arena& arena, u64 size, u64 alignment = ARENA_DEFAULT_ALIGNMENT);
+	[[nodiscard]] void* AllocateFromArena
+	(
+		Arena& arena,
+		u64 size,
+		u64 alignment = ARENA_DEFAULT_ALIGNMENT
+	);
 
 	// Same without zeroing (what the Allocator interface returns).
-	[[nodiscard]] void* AllocateFromArenaUninitialized(Arena& arena, u64 size, u64 alignment = ARENA_DEFAULT_ALIGNMENT);
+	[[nodiscard]] void* AllocateFromArenaUninitialized
+	(
+		Arena& arena,
+		u64 size,
+		u64 alignment = ARENA_DEFAULT_ALIGNMENT
+	);
 
 	// Typed array of `count` zeroed elements; T must be trivially destructible (the arena never runs destructors).
 	// nullptr when the arena is full or sizeof(T) * count does not fit in 64 bits.
@@ -59,6 +71,7 @@ namespace core
 		{
 			return nullptr;
 		}
+
 		return static_cast<T*>(AllocateFromArena(arena, sizeof(T) * count, alignof(T)));
 	}
 
@@ -70,6 +83,7 @@ namespace core
 		return arena.m_UsedSize;
 	}
 	void RewindArena(Arena& arena, u64 mark);
+
 	void ResetArena(Arena& arena);
 	inline u64 GetArenaRemainingSize(const Arena& arena)
 	{
@@ -96,6 +110,7 @@ namespace core
 			RewindArena(*m_Arena, m_Mark);
 		}
 		ArenaScope(const ArenaScope&) = delete;
+
 		ArenaScope& operator=(const ArenaScope&) = delete;
 
 		Arena* m_Arena = nullptr;

@@ -21,21 +21,26 @@ namespace
 	using reflect::TypeCode;
 	using reflect::TypeInfo;
 
-	static_assert(std::endian::native == std::endian::little, "the format stores values as they are in memory");
+	static_assert(
+		std::endian::native == std::endian::little,
+		"the format stores values as they are in memory"
+	);
 
 	// TypeCode and ContainerType numbers are stored in files: new values may only be appended.
 	static_assert(static_cast<u8>(TypeCode::STRING) == 12 && static_cast<u8>(TypeCode::ENUM) == 13);
 	static_assert(static_cast<u8>(TypeCode::STRUCT) == 14);
-	static_assert(static_cast<u8>(ContainerType::ARRAY) == 1 && static_cast<u8>(ContainerType::VECTOR) == 2);
+	static_assert(
+		static_cast<u8>(ContainerType::ARRAY) == 1 && static_cast<u8>(ContainerType::VECTOR) == 2
+	);
 
-	constexpr u32 MAX_NESTING_DEPTH = 256;  // the same guard as the JSON reader
-	constexpr u32 MAX_VARINT_BYTES = 10;  // a u64 in 7-bit groups
+	constexpr u32 MAX_NESTING_DEPTH = 256; // the same guard as the JSON reader
+	constexpr u32 MAX_VARINT_BYTES = 10; // a u64 in 7-bit groups
 	constexpr u32 VARINT_PAYLOAD_BITS = 7;
 	constexpr u8 VARINT_PAYLOAD_MASK = 0x7F;
 	constexpr u8 VARINT_CONTINUE_BIT = 0x80;
 	constexpr u64 MINIMUM_OUTPUT_CAPACITY = 256;
 	constexpr u64 MAX_ZERO_WIRE_ELEMENTS = 1ull
-		<< 24;  // elements of an empty struct cost no bytes, so nothing else bounds them
+		<< 24; // elements of an empty struct cost no bytes, so nothing else bounds them
 	// All vectors of one read together never allocate more local bytes than this. The wire bounds above count wire
 	// elements and wire bytes; a small or empty wire element can stand for a large local one (a 1 KiB struct times 2^24
 	// is 16 GiB from a file of a few dozen bytes), and nested vectors repeat that, so the local sum needs its own
@@ -73,21 +78,16 @@ namespace
 		{
 		case TypeCode::BOOL:
 		case TypeCode::I8:
-		case TypeCode::U8:
-			return 1;
+		case TypeCode::U8: return 1;
 		case TypeCode::I16:
-		case TypeCode::U16:
-			return 2;
+		case TypeCode::U16: return 2;
 		case TypeCode::I32:
 		case TypeCode::U32:
-		case TypeCode::F32:
-			return 4;
+		case TypeCode::F32: return 4;
 		case TypeCode::I64:
 		case TypeCode::U64:
-		case TypeCode::F64:
-			return 8;
-		default:
-			return 0;
+		case TypeCode::F64: return 8;
+		default: return 0;
 		}
 	}
 
@@ -96,7 +96,8 @@ namespace
 	struct WriteState
 	{
 		core::Array<u8>* m_Output = nullptr;
-		core::Array<const TypeInfo*>* m_PackedStructs = nullptr; // structs whose memory equals their stored form
+		// structs whose memory equals their stored form
+		core::Array<const TypeInfo*>* m_PackedStructs = nullptr;
 		bool m_IsOutOfMemory = false;
 	};
 
@@ -115,12 +116,14 @@ namespace
 			if (!core::Reserve(output, capacity))
 			{
 				writer.m_IsOutOfMemory = true;
+
 				return nullptr;
 			}
 		}
 
 		u8* target = output.m_Items + output.m_Count;
 		output.m_Count = newCount;
+
 		return target;
 	}
 
@@ -149,7 +152,9 @@ namespace
 
 		while (value > VARINT_PAYLOAD_MASK)
 		{
-			encoded[length++] = static_cast<u8>((value & VARINT_PAYLOAD_MASK) | VARINT_CONTINUE_BIT);
+			encoded[length++] =
+				static_cast<u8>((value & VARINT_PAYLOAD_MASK) | VARINT_CONTINUE_BIT);
+
 			value >>= VARINT_PAYLOAD_BITS;
 		}
 
@@ -174,7 +179,8 @@ namespace
 			const FieldInfo& field = type.m_Fields[i];
 			const bool isTransient = (field.m_Flags & reflect::field_flags::TRANSIENT) != 0;
 
-			if (isTransient || field.m_Container == ContainerType::VECTOR || field.m_Offset != expectedOffset)
+			if (isTransient || field.m_Container == ContainerType::VECTOR ||
+				field.m_Offset != expectedOffset)
 			{
 				return false;
 			}
@@ -184,7 +190,8 @@ namespace
 				return false;
 			}
 
-			expectedOffset += field.m_ElementSize * (field.m_Container == ContainerType::ARRAY ? field.m_Count : 1);
+			expectedOffset += field.m_ElementSize *
+				(field.m_Container == ContainerType::ARRAY ? field.m_Count : 1);
 		}
 
 		return expectedOffset == type.m_Size;
@@ -195,12 +202,9 @@ namespace
 		switch (type.m_Type)
 		{
 		case TypeCode::NONE:
-		case TypeCode::STRING:
-			return false;
-		case TypeCode::STRUCT:
-			return IsPackedStruct(type);
-		default:
-			return true;
+		case TypeCode::STRING: return false;
+		case TypeCode::STRUCT: return IsPackedStruct(type);
+		default: return true;
 		}
 	}
 
@@ -275,7 +279,11 @@ namespace
 		return true;
 	}
 
-	void AppendTypeAndTypeIndex(WriteState& writer, const core::Array<const TypeInfo*>& types, const TypeInfo& type)
+	void AppendTypeAndTypeIndex(
+		WriteState& writer,
+		const core::Array<const TypeInfo*>& types,
+		const TypeInfo& type
+	)
 	{
 		AppendU8(writer, static_cast<u8>(type.m_Type));
 
@@ -285,7 +293,11 @@ namespace
 		}
 	}
 
-	void AppendSchema(WriteState& writer, const core::Array<const TypeInfo*>& types, const TypeInfo& root)
+	void AppendSchema(
+		WriteState& writer,
+		const core::Array<const TypeInfo*>& types,
+		const TypeInfo& root
+	)
 	{
 		AppendTypeAndTypeIndex(writer, types, root);
 		AppendVarint(writer, types.m_Count);
@@ -314,7 +326,8 @@ namespace
 
 			for (u32 i = 0; i < type->m_FieldCount; ++i)
 			{
-				storedFieldCount += (type->m_Fields[i].m_Flags & reflect::field_flags::TRANSIENT) == 0 ? 1 : 0;
+				storedFieldCount +=
+					(type->m_Fields[i].m_Flags & reflect::field_flags::TRANSIENT) == 0 ? 1 : 0;
 			}
 
 			AppendVarint(writer, storedFieldCount);
@@ -347,14 +360,14 @@ namespace
 	{
 		switch (type.m_Type)
 		{
-		case TypeCode::NONE:
-			return;
+		case TypeCode::NONE: return;
 
 		case TypeCode::STRING:
 		{
 			const std::string& text = *reinterpret_cast<const std::string*>(value);
 			AppendVarint(writer, text.size());
 			AppendBytes(writer, text.data(), text.size());
+
 			return;
 		}
 
@@ -368,10 +381,13 @@ namespace
 					WriteField(writer, value, field);
 				}
 			}
+
 			return;
 
 		default:
-			AppendBytes(writer, value, type.m_Size); // numbers, bools and enums are stored as they are in memory
+			// numbers, bools and enums are stored as they are in memory
+			AppendBytes(writer, value, type.m_Size);
+
 			return;
 		}
 	}
@@ -400,6 +416,7 @@ namespace
 		if (field.m_Container == ContainerType::NONE)
 		{
 			WriteValue(writer, address, *field.m_Type);
+
 			return;
 		}
 
@@ -408,7 +425,9 @@ namespace
 
 		if (field.m_Container == ContainerType::VECTOR)
 		{
-			void* vector = const_cast<char*>(address); // m_Data needs a non-const vector; nothing is modified
+			// m_Data needs a non-const vector; nothing is modified
+			void* vector = const_cast<char*>(address);
+
 			count = field.m_VectorOperations->m_ElementCount(vector);
 			elements = static_cast<const char*>(field.m_VectorOperations->m_Data(vector));
 			AppendVarint(writer, count);
@@ -422,6 +441,7 @@ namespace
 		if (CanCopyElements(writer, field))
 		{
 			AppendBytes(writer, elements, count * field.m_ElementSize);
+
 			return;
 		}
 
@@ -459,7 +479,8 @@ namespace
 	struct WireType
 	{
 		u64 m_MinimumBytes = 0; // the least one value occupies; exact when m_IsFixedSize
-		const TypeInfo* m_BoundLocalType = nullptr; // the current type the rows of m_LocalFields were bound to
+		// the current type the rows of m_LocalFields were bound to
+		const TypeInfo* m_BoundLocalType = nullptr;
 		u32 m_FirstItem = 0;
 		u32 m_ItemCount = 0;
 		TypeCode m_Type = TypeCode::NONE;
@@ -507,7 +528,8 @@ namespace
 		core::Array<WireType> m_Types;
 		core::Array<WireField> m_Fields;
 		core::Array<WireEnumValue> m_EnumValues;
-		core::Array<const FieldInfo*> m_LocalFields; // parallel to m_Fields; nullptr = skip the stored field
+		core::Array<const FieldInfo*>
+			m_LocalFields; // parallel to m_Fields; nullptr = skip the stored field
 		core::Array<i64> m_LocalEnumValues; // parallel to m_EnumValues
 		core::Array<u8> m_HasLocalEnumValue; // parallel to m_EnumValues
 	};
@@ -536,6 +558,7 @@ namespace
 
 		data = reader.m_Data + reader.m_Position;
 		reader.m_Position += bytes;
+
 		return true;
 	}
 
@@ -549,6 +572,7 @@ namespace
 		}
 
 		value = *data;
+
 		return true;
 	}
 
@@ -562,6 +586,7 @@ namespace
 		}
 
 		std::memcpy(&value, data, sizeof(value));
+
 		return true;
 	}
 
@@ -612,6 +637,7 @@ namespace
 		}
 
 		value = static_cast<u32>(wide);
+
 		return true;
 	}
 
@@ -630,6 +656,7 @@ namespace
 		}
 
 		kind = static_cast<TypeCode>(raw);
+
 		return true;
 	}
 
@@ -641,6 +668,7 @@ namespace
 		}
 
 		typeIndex = 0;
+
 		return !HasTypeIndex(kind) || ReadVarintU32(reader, typeIndex);
 	}
 
@@ -648,13 +676,14 @@ namespace
 	{
 		u8 isSigned = 0;
 
-		if (!ReadU8(reader, type.m_EnumBytes) || !ReadU8(reader, isSigned) || !ReadVarintU32(reader, type.m_ItemCount))
+		if (!ReadU8(reader, type.m_EnumBytes) || !ReadU8(reader, isSigned) ||
+			!ReadVarintU32(reader, type.m_ItemCount))
 		{
 			return false;
 		}
 
-		const bool isValidSize =
-			type.m_EnumBytes == 1 || type.m_EnumBytes == 2 || type.m_EnumBytes == 4 || type.m_EnumBytes == 8;
+		const bool isValidSize = type.m_EnumBytes == 1 || type.m_EnumBytes == 2 ||
+			type.m_EnumBytes == 4 || type.m_EnumBytes == 8;
 
 		if (!isValidSize)
 		{
@@ -735,7 +764,8 @@ namespace
 	bool IsValidTypeReference(const ReadState& reader, TypeCode kind, u32 typeIndex)
 	{
 		return !HasTypeIndex(kind) ||
-			(typeIndex < reader.m_Types.m_Count && reader.m_Types.m_Items[typeIndex].m_Type == kind);
+			(typeIndex < reader.m_Types.m_Count && reader.m_Types.m_Items[typeIndex].m_Type == kind
+			);
 	}
 
 	u64 MultiplySaturated(u64 a, u64 b)
@@ -752,15 +782,11 @@ namespace
 	{
 		switch (kind)
 		{
-		case TypeCode::NONE:
-			return 0;
-		case TypeCode::STRING:
-			return 1; // the length
+		case TypeCode::NONE: return 0;
+		case TypeCode::STRING: return 1; // the length
 		case TypeCode::ENUM:
-		case TypeCode::STRUCT:
-			return reader.m_Types.m_Items[typeIndex].m_MinimumBytes;
-		default:
-			return GetScalarBytes(kind);
+		case TypeCode::STRUCT: return reader.m_Types.m_Items[typeIndex].m_MinimumBytes;
+		default: return GetScalarBytes(kind);
 		}
 	}
 
@@ -810,19 +836,26 @@ namespace
 				continue;
 			}
 
-			if (field.m_Type == TypeCode::STRUCT && !ComputeStructSizes(reader, field.m_TypeIndex, depth + 1))
+			if (field.m_Type == TypeCode::STRUCT &&
+				!ComputeStructSizes(reader, field.m_TypeIndex, depth + 1))
 			{
 				return false;
 			}
 
-			const u64 elementBytes = GetElementMinimumBytes(reader, field.m_Type, field.m_TypeIndex);
-			minimumBytes = AddSaturated(minimumBytes, MultiplySaturated(elementBytes, field.m_Count));
-			isFixedSize = isFixedSize && IsElementFixedSize(reader, field.m_Type, field.m_TypeIndex);
+			const u64 elementBytes =
+				GetElementMinimumBytes(reader, field.m_Type, field.m_TypeIndex);
+
+			minimumBytes =
+				AddSaturated(minimumBytes, MultiplySaturated(elementBytes, field.m_Count));
+
+			isFixedSize =
+				isFixedSize && IsElementFixedSize(reader, field.m_Type, field.m_TypeIndex);
 		}
 
 		type.m_MinimumBytes = minimumBytes;
 		type.m_IsFixedSize = isFixedSize;
 		type.m_SizeState = SizeState::DONE;
+
 		return true;
 	}
 
@@ -864,8 +897,8 @@ namespace
 				return Fail(reader, BinaryStatus::MALFORMED);
 			}
 
-			const bool isParsed =
-				type.m_Type == TypeCode::ENUM ? ParseEnumType(reader, type) : ParseStructType(reader, type);
+			const bool isParsed = type.m_Type == TypeCode::ENUM ? ParseEnumType(reader, type)
+																: ParseStructType(reader, type);
 
 			if (!isParsed)
 			{
@@ -873,7 +906,8 @@ namespace
 			}
 		}
 
-		if (GetRemainingBytes(reader) != 0 || !IsValidTypeReference(reader, rootType, rootTypeIndex))
+		if (GetRemainingBytes(reader) != 0 ||
+			!IsValidTypeReference(reader, rootType, rootTypeIndex))
 		{
 			return Fail(reader, BinaryStatus::MALFORMED);
 		}
@@ -894,9 +928,11 @@ namespace
 			}
 		}
 
-		const bool isTableAllocated = core::SetCount(reader.m_LocalFields, reader.m_Fields.m_Count) &&
+		const bool isTableAllocated =
+			core::SetCount(reader.m_LocalFields, reader.m_Fields.m_Count) &&
 			core::SetCount(reader.m_LocalEnumValues, reader.m_EnumValues.m_Count) &&
 			core::SetCount(reader.m_HasLocalEnumValue, reader.m_EnumValues.m_Count);
+
 		return isTableAllocated || Fail(reader, BinaryStatus::OUT_OF_MEMORY);
 	}
 
@@ -910,6 +946,7 @@ namespace
 			if (field.m_NameHash == nameHash)
 			{
 				searchStart = index + 1;
+
 				return (field.m_Flags & reflect::field_flags::TRANSIENT) != 0 ? nullptr : &field;
 			}
 		}
@@ -920,12 +957,18 @@ namespace
 	void BindStruct(ReadState& reader, u32 wireTypeIndex, const TypeInfo& local);
 
 	// True when one stored field is, byte for byte, the current field at `expectedOffset`.
-	bool IsCopyableField(ReadState& reader, const WireField& wire, const FieldInfo& local, u32 expectedOffset)
+	bool IsCopyableField(
+		ReadState& reader,
+		const WireField& wire,
+		const FieldInfo& local,
+		u32 expectedOffset
+	)
 	{
 		const TypeInfo& element = *local.m_Type;
-		const bool isSameShape = wire.m_Type == element.m_Type && wire.m_Container == local.m_Container &&
-			wire.m_Container != ContainerType::VECTOR && wire.m_Count == local.m_Count &&
-			local.m_Offset == expectedOffset && local.m_ElementSize == element.m_Size;
+		const bool isSameShape = wire.m_Type == element.m_Type &&
+			wire.m_Container == local.m_Container && wire.m_Container != ContainerType::VECTOR &&
+			wire.m_Count == local.m_Count && local.m_Offset == expectedOffset &&
+			local.m_ElementSize == element.m_Size;
 
 		if (!isSameShape)
 		{
@@ -934,10 +977,12 @@ namespace
 
 		if (element.m_Type != TypeCode::STRUCT)
 		{
-			return IsNumberType(element.m_Type); // bools are normalised and enums remapped one at a time
+			// bools are normalised and enums remapped one at a time
+			return IsNumberType(element.m_Type);
 		}
 
 		BindStruct(reader, wire.m_TypeIndex, element);
+
 		return reader.m_Types.m_Items[wire.m_TypeIndex].m_CanCopyWhole;
 	}
 
@@ -951,7 +996,8 @@ namespace
 		}
 
 		type.m_BoundLocalType = &local;
-		bool canCopyWhole = type.m_IsFixedSize && type.m_ItemCount == local.m_FieldCount && type.m_ItemCount > 0;
+		bool canCopyWhole =
+			type.m_IsFixedSize && type.m_ItemCount == local.m_FieldCount && type.m_ItemCount > 0;
 		u32 expectedOffset = 0;
 		u32 searchStart = 0;
 
@@ -963,13 +1009,14 @@ namespace
 
 			if (canCopyWhole)
 			{
-				canCopyWhole = field == &local.m_Fields[i] && IsCopyableField(reader, wire, *field, expectedOffset);
+				canCopyWhole = field == &local.m_Fields[i] &&
+					IsCopyableField(reader, wire, *field, expectedOffset);
 			}
 
 			if (canCopyWhole)
 			{
-				expectedOffset +=
-					field->m_ElementSize * (field->m_Container == ContainerType::ARRAY ? field->m_Count : 1);
+				expectedOffset += field->m_ElementSize *
+					(field->m_Container == ContainerType::ARRAY ? field->m_Count : 1);
 			}
 		}
 
@@ -996,7 +1043,8 @@ namespace
 
 			for (u32 k = 0; k < local.m_EnumValueCount && !isFound; ++k)
 			{
-				if (core::Fnv1a64(std::string_view(local.m_EnumValues[k].m_Name)) == wire.m_NameHash)
+				if (core::Fnv1a64(std::string_view(local.m_EnumValues[k].m_Name)) ==
+					wire.m_NameHash)
 				{
 					reader.m_LocalEnumValues.m_Items[row] = local.m_EnumValues[k].m_Value;
 					isFound = true;
@@ -1004,8 +1052,8 @@ namespace
 			}
 
 			reader.m_HasLocalEnumValue.m_Items[row] = static_cast<u8>(isFound);
-			type.m_IsEnumIdentity =
-				type.m_IsEnumIdentity && isFound && reader.m_LocalEnumValues.m_Items[row] == wire.m_Value;
+			type.m_IsEnumIdentity = type.m_IsEnumIdentity && isFound &&
+				reader.m_LocalEnumValues.m_Items[row] == wire.m_Value;
 		}
 	}
 
@@ -1070,18 +1118,22 @@ namespace
 
 			isNegative = number.m_Float < 0.0;
 			magnitude = static_cast<u64>(absolute);
+
 			return true;
 		}
 
 		if (number.m_IsSigned)
 		{
 			isNegative = number.m_Signed < 0;
-			magnitude = isNegative ? 0ull - static_cast<u64>(number.m_Signed) : static_cast<u64>(number.m_Signed);
+			magnitude = isNegative ? 0ull - static_cast<u64>(number.m_Signed)
+								   : static_cast<u64>(number.m_Signed);
+
 			return true;
 		}
 
 		isNegative = false;
 		magnitude = number.m_Unsigned;
+
 		return true;
 	}
 
@@ -1093,7 +1145,8 @@ namespace
 
 			if (!number.m_IsFloat)
 			{
-				value = number.m_IsSigned ? static_cast<f64>(number.m_Signed) : static_cast<f64>(number.m_Unsigned);
+				value = number.m_IsSigned ? static_cast<f64>(number.m_Signed)
+										  : static_cast<f64>(number.m_Unsigned);
 			}
 
 			if (kind == TypeCode::F64)
@@ -1137,6 +1190,7 @@ namespace
 
 		const u64 stored = isNegative ? 0ull - magnitude : magnitude;
 		std::memcpy(target, &stored, bytes); // little-endian: the low bytes come first
+
 		return true;
 	}
 
@@ -1172,6 +1226,7 @@ namespace
 		if (IsElementFixedSize(reader, kind, typeIndex))
 		{
 			reader.m_Position += count * elementBytes;
+
 			return true;
 		}
 
@@ -1210,6 +1265,7 @@ namespace
 		}
 
 		--reader.m_Depth;
+
 		return true;
 	}
 
@@ -1218,18 +1274,20 @@ namespace
 	{
 		switch (type.m_Size)
 		{
-		case 1:
-			return type.m_IsEnumSigned ? TypeCode::I8 : TypeCode::U8;
-		case 2:
-			return type.m_IsEnumSigned ? TypeCode::I16 : TypeCode::U16;
-		case 4:
-			return type.m_IsEnumSigned ? TypeCode::I32 : TypeCode::U32;
-		default:
-			return type.m_IsEnumSigned ? TypeCode::I64 : TypeCode::U64;
+		case 1: return type.m_IsEnumSigned ? TypeCode::I8 : TypeCode::U8;
+		case 2: return type.m_IsEnumSigned ? TypeCode::I16 : TypeCode::U16;
+		case 4: return type.m_IsEnumSigned ? TypeCode::I32 : TypeCode::U32;
+		default: return type.m_IsEnumSigned ? TypeCode::I64 : TypeCode::U64;
 		}
 	}
 
-	bool ReadEnumValue(ReadState& reader, TypeCode wireType, u32 wireTypeIndex, void* target, const TypeInfo& local)
+	bool ReadEnumValue(
+		ReadState& reader,
+		TypeCode wireType,
+		u32 wireTypeIndex,
+		void* target,
+		const TypeInfo& local
+	)
 	{
 		if (IsIntegerType(wireType))
 		{
@@ -1240,7 +1298,13 @@ namespace
 				return false;
 			}
 
-			return StoreNumber(reader, DecodeNumber(wireType, data), GetEnumStorageType(local), target);
+			return StoreNumber
+			(
+				reader,
+				DecodeNumber(wireType, data),
+				GetEnumStorageType(local),
+				target
+			);
 		}
 
 		if (wireType != TypeCode::ENUM)
@@ -1292,6 +1356,7 @@ namespace
 		if (isRenumbered)
 		{
 			reflect::WriteEnum(target, local, value); // one of the current type's own values
+
 			return true;
 		}
 
@@ -1301,6 +1366,7 @@ namespace
 			.m_Unsigned = raw,
 			.m_IsSigned = type.m_IsEnumSigned,
 		};
+
 		return StoreNumber(reader, number, GetEnumStorageType(local), target);
 	}
 
@@ -1320,7 +1386,8 @@ namespace
 			const u32 row = type.m_FirstItem + i;
 			const WireField& wire = reader.m_Fields.m_Items[row];
 			const FieldInfo* field = reader.m_LocalFields.m_Items[row];
-			const bool isRead = field ? ReadField(reader, wire, object, *field) : SkipField(reader, wire);
+			const bool isRead =
+				field ? ReadField(reader, wire, object, *field) : SkipField(reader, wire);
 
 			if (!isRead)
 			{
@@ -1329,15 +1396,21 @@ namespace
 		}
 
 		--reader.m_Depth;
+
 		return true;
 	}
 
-	bool ReadValue(ReadState& reader, TypeCode wireType, u32 wireTypeIndex, char* target, const TypeInfo& local)
+	bool ReadValue(
+		ReadState& reader,
+		TypeCode wireType,
+		u32 wireTypeIndex,
+		char* target,
+		const TypeInfo& local
+	)
 	{
 		switch (local.m_Type)
 		{
-		case TypeCode::NONE:
-			return SkipElements(reader, wireType, wireTypeIndex, 1);
+		case TypeCode::NONE: return SkipElements(reader, wireType, wireTypeIndex, 1);
 
 		case TypeCode::STRUCT:
 			if (wireType != TypeCode::STRUCT)
@@ -1362,10 +1435,12 @@ namespace
 				return false;
 			}
 
-			reinterpret_cast<std::string*>(target)->assign(
+			reinterpret_cast<std::string*>(target)->assign
+			(
 				reinterpret_cast<const char*>(data),
 				static_cast<size_t>(length)
 			);
+
 			return true;
 		}
 
@@ -1384,14 +1459,13 @@ namespace
 			}
 
 			*reinterpret_cast<bool*>(target) = value != 0;
+
 			return true;
 		}
 
-		case TypeCode::ENUM:
-			return ReadEnumValue(reader, wireType, wireTypeIndex, target, local);
+		case TypeCode::ENUM: return ReadEnumValue(reader, wireType, wireTypeIndex, target, local);
 
-		default:
-			break;
+		default: break;
 		}
 
 		if (!IsNumberType(wireType))
@@ -1409,6 +1483,7 @@ namespace
 		if (wireType == local.m_Type)
 		{
 			std::memcpy(target, data, GetScalarBytes(wireType));
+
 			return true;
 		}
 
@@ -1430,6 +1505,7 @@ namespace
 		}
 
 		BindStruct(reader, wire.m_TypeIndex, element);
+
 		return reader.m_Types.m_Items[wire.m_TypeIndex].m_CanCopyWhole;
 	}
 
@@ -1495,8 +1571,7 @@ namespace
 			// Elements without bytes (empty structs) are not visited, so the type check ReadValue makes happens here:
 			// only a struct can come from them.
 			const TypeCode localType = local.m_Type->m_Type;
-			const bool isConvertible =
-				localType == TypeCode::NONE ||
+			const bool isConvertible = localType == TypeCode::NONE ||
 				(localType == TypeCode::STRUCT && wire.m_Type == TypeCode::STRUCT);
 
 			if (readCount > 0 && !isConvertible)
@@ -1543,6 +1618,7 @@ namespace
 	{
 		u32 value = 0;
 		std::memcpy(&value, data, sizeof(value));
+
 		return value;
 	}
 
@@ -1550,6 +1626,7 @@ namespace
 	{
 		u16 value = 0;
 		std::memcpy(&value, data, sizeof(value));
+
 		return value;
 	}
 
@@ -1557,6 +1634,7 @@ namespace
 	{
 		u64 value = 0;
 		std::memcpy(&value, data, sizeof(value));
+
 		return value;
 	}
 } // namespace
@@ -1567,26 +1645,16 @@ namespace reflect
 	{
 		switch (status)
 		{
-		case BinaryStatus::OK:
-			return "OK";
-		case BinaryStatus::OUT_OF_MEMORY:
-			return "OUT_OF_MEMORY";
-		case BinaryStatus::BAD_MAGIC:
-			return "BAD_MAGIC";
-		case BinaryStatus::UNSUPPORTED_FORMAT_VERSION:
-			return "UNSUPPORTED_FORMAT_VERSION";
-		case BinaryStatus::TRUNCATED:
-			return "TRUNCATED";
-		case BinaryStatus::MALFORMED:
-			return "MALFORMED";
-		case BinaryStatus::TYPE_MISMATCH:
-			return "TYPE_MISMATCH";
-		case BinaryStatus::VALUE_OUT_OF_RANGE:
-			return "VALUE_OUT_OF_RANGE";
-		case BinaryStatus::UNKNOWN_ENUM_VALUE:
-			return "UNKNOWN_ENUM_VALUE";
-		case BinaryStatus::NESTING_TOO_DEEP:
-			return "NESTING_TOO_DEEP";
+		case BinaryStatus::OK: return "OK";
+		case BinaryStatus::OUT_OF_MEMORY: return "OUT_OF_MEMORY";
+		case BinaryStatus::BAD_MAGIC: return "BAD_MAGIC";
+		case BinaryStatus::UNSUPPORTED_FORMAT_VERSION: return "UNSUPPORTED_FORMAT_VERSION";
+		case BinaryStatus::TRUNCATED: return "TRUNCATED";
+		case BinaryStatus::MALFORMED: return "MALFORMED";
+		case BinaryStatus::TYPE_MISMATCH: return "TYPE_MISMATCH";
+		case BinaryStatus::VALUE_OUT_OF_RANGE: return "VALUE_OUT_OF_RANGE";
+		case BinaryStatus::UNKNOWN_ENUM_VALUE: return "UNKNOWN_ENUM_VALUE";
+		case BinaryStatus::NESTING_TOO_DEEP: return "NESTING_TOO_DEEP";
 		}
 
 		return "UNKNOWN";
@@ -1636,6 +1704,7 @@ namespace reflect
 		PutU32(header + HEADER_OFFSET_SCHEMA_BYTES, static_cast<u32>(schemaBytes));
 		PutU64(header + HEADER_OFFSET_ROOT_TYPE_ID, type.m_Id);
 		PutU64(header + HEADER_OFFSET_PAYLOAD_BYTES, output.m_Count - schemaEnd);
+
 		return BinaryStatus::OK;
 	}
 
@@ -1643,8 +1712,9 @@ namespace reflect
 	{
 		if (bytes.size() < BINARY_HEADER_BYTES)
 		{
-			return bytes.size() >= sizeof(u32) && GetU32(bytes.data()) != BINARY_MAGIC ? BinaryStatus::BAD_MAGIC
-																					   : BinaryStatus::TRUNCATED;
+			return bytes.size() >= sizeof(u32) && GetU32(bytes.data()) != BINARY_MAGIC
+				? BinaryStatus::BAD_MAGIC
+				: BinaryStatus::TRUNCATED;
 		}
 
 		const u8* data = bytes.data();
@@ -1659,11 +1729,18 @@ namespace reflect
 		header.m_SchemaBytes = GetU32(data + HEADER_OFFSET_SCHEMA_BYTES);
 		header.m_RootTypeId = GetU64(data + HEADER_OFFSET_ROOT_TYPE_ID);
 		header.m_PayloadBytes = GetU64(data + HEADER_OFFSET_PAYLOAD_BYTES);
-		return header.m_FormatVersion > BINARY_FORMAT_VERSION ? BinaryStatus::UNSUPPORTED_FORMAT_VERSION
-															  : BinaryStatus::OK;
+
+		return header.m_FormatVersion > BINARY_FORMAT_VERSION
+			? BinaryStatus::UNSUPPORTED_FORMAT_VERSION
+			: BinaryStatus::OK;
 	}
 
-	BinaryReadResult ReadBinary(std::span<const u8> bytes, void* object, const TypeInfo& type, core::Allocator scratch)
+	BinaryReadResult ReadBinary(
+		std::span<const u8> bytes,
+		void* object,
+		const TypeInfo& type,
+		core::Allocator scratch
+	)
 	{
 		BinaryReadResult result;
 		BinaryHeader header;
@@ -1677,9 +1754,11 @@ namespace reflect
 		result.m_DocumentVersion = header.m_DocumentVersion;
 		const u64 schemaEnd = BINARY_HEADER_BYTES + static_cast<u64>(header.m_SchemaBytes);
 
-		if (header.m_PayloadBytes > SATURATED_BYTES - schemaEnd || schemaEnd + header.m_PayloadBytes > bytes.size())
+		if (header.m_PayloadBytes > SATURATED_BYTES - schemaEnd ||
+			schemaEnd + header.m_PayloadBytes > bytes.size())
 		{
 			result.m_Status = BinaryStatus::TRUNCATED;
+
 			return result;
 		}
 
@@ -1689,6 +1768,7 @@ namespace reflect
 		{
 			result.m_Status = BinaryStatus::MALFORMED;
 			result.m_Offset = fileEnd;
+
 			return result;
 		}
 
@@ -1712,6 +1792,7 @@ namespace reflect
 
 		result.m_Status = reader.m_Status;
 		result.m_Offset = reader.m_Position;
+
 		return result;
 	}
 } // namespace reflect

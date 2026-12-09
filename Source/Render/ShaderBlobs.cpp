@@ -22,14 +22,17 @@ namespace render
 		{
 			return false;
 		}
+
 		size_t size = 0;
 		void* data = SDL_LoadFile(path, &size);
 		if (data == nullptr)
 		{
 			return false;
 		}
+
 		out.assign(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
 		SDL_free(data);
+
 		return true;
 	}
 
@@ -51,6 +54,7 @@ namespace render
 		dxil.clear();
 		char name[MAX_BLOB_PATH_LENGTH];
 		std::snprintf(name, sizeof name, "%s.%s.%s", shader, entry, usesSpirv ? "spv" : "dxil");
+
 		return ReadShaderBlob(directory, name, usesSpirv ? spirv : dxil);
 	}
 }  // namespace render

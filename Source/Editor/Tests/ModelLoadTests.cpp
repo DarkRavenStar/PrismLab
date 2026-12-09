@@ -24,6 +24,7 @@ namespace
 		{
 			std::this_thread::yield();
 		}
+
 		return gate.m_ShouldSucceed.load(std::memory_order_acquire);
 	}
 
@@ -38,7 +39,8 @@ namespace
 	void UpdateUntilTerminal(editor::ModelLoad& load, jobs::JobSystem& system)
 	{
 		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-		while (load.m_Stage != editor::ModelLoadStage::READY && load.m_Stage != editor::ModelLoadStage::FAILED &&
+		while (load.m_Stage != editor::ModelLoadStage::READY &&
+			   load.m_Stage != editor::ModelLoadStage::FAILED &&
 			   std::chrono::steady_clock::now() < deadline)
 		{
 			editor::UpdateModelLoad(load, system);
@@ -95,12 +97,14 @@ TEST_CASE("model load shutdown waits for its held import")
 	// The other worker opens the gate while shutdown waits for the held import.
 	jobs::Counter opened;
 	ImportGate* const held = &gate;
-	jobs::Submit(
+	jobs::Submit
+	(
 		system,
 		"open the gate",
 		&opened,
 		[held] { held->m_IsOpen.store(true, std::memory_order_release); }
 	);
+
 	editor::ShutdownModelLoad(load, system);
 	jobs::Wait(system, opened);
 	CHECK(load.m_Stage == editor::ModelLoadStage::IDLE);

@@ -53,7 +53,8 @@ namespace material
 
 	namespace
 	{
-		constexpr u32 POLL_MS = 2; // how often a running DXC is checked for completion or cancellation
+		// how often a running DXC is checked for completion or cancellation
+		constexpr u32 POLL_MS = 2;
 
 		struct ProcessResult
 		{
@@ -74,6 +75,7 @@ namespace material
 			{
 				return block;
 			}
+
 			bool isPathWritten = false;
 			for (const char* entry = strings; *entry; entry += std::strlen(entry) + 1)
 			{
@@ -84,17 +86,21 @@ namespace material
 					text = "PATH=" + folder + ";" + (entry + 5);
 					isPathWritten = true;
 				}
+
 				block.insert(block.end(), text.begin(), text.end());
 				block.push_back('\0');
 			}
+
 			if (!isPathWritten)
 			{
 				const std::string text = "PATH=" + folder;
 				block.insert(block.end(), text.begin(), text.end());
 				block.push_back('\0');
 			}
+
 			block.push_back('\0');
 			FreeEnvironmentStringsA(strings);
+
 			return block;
 		}
 #endif
@@ -115,9 +121,19 @@ namespace material
 			{
 				commandLine += (commandLine.empty() ? "\"" : " \"") + a + "\"";
 			}
+
 			SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
-			HANDLE nullDevice =
-				CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
+			HANDLE nullDevice = CreateFileA
+			(
+				"NUL",
+				GENERIC_WRITE,
+				FILE_SHARE_WRITE,
+				&inherit,
+				OPEN_EXISTING,
+				0,
+				nullptr
+			);
+
 			const DWORD shareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 			HANDLE output = CreateFileA
 			(
@@ -129,10 +145,12 @@ namespace material
 				FILE_ATTRIBUTE_NORMAL,
 				nullptr
 			);
+
 			if (output == INVALID_HANDLE_VALUE)
 			{
 				output = nullDevice;
 			}
+
 			// The child inherits only these handles. With plain bInheritHandles = TRUE it would inherit every inheritable
 			// handle of this process, including a file another compile thread has open for writing at that moment (CRT fopen
 			// handles are inheritable): that thread's DXC then fails to open its own source with a sharing violation for as
@@ -144,8 +162,10 @@ namespace material
 			std::vector<char> listStorage(listSize);
 			LPPROC_THREAD_ATTRIBUTE_LIST attributeList =
 				reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(listStorage.data());
+
 			const DWORD inheritedBytes = inheritedCount * sizeof(HANDLE);
-			bool isAttributeListReady = InitializeProcThreadAttributeList(attributeList, 1, 0, &listSize) != FALSE;
+			bool isAttributeListReady =
+				InitializeProcThreadAttributeList(attributeList, 1, 0, &listSize) != FALSE;
 			if (isAttributeListReady)
 			{
 				const DWORD_PTR attribute = PROC_THREAD_ATTRIBUTE_HANDLE_LIST;
@@ -160,6 +180,7 @@ namespace material
 										   nullptr
 									   ) != FALSE;
 			}
+
 			STARTUPINFOEXA startup{};
 			startup.StartupInfo.cb = sizeof(startup);
 			startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -173,6 +194,7 @@ namespace material
 			{
 				environment = EnvironmentBlockWithPathFirst(dxilFolder);
 			}
+
 			const DWORD flags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
 			bool created = false;
 			if (isAttributeListReady)
@@ -192,19 +214,24 @@ namespace material
 							  &process
 						  ) != FALSE;
 			}
+
 			if (isAttributeListReady)
 			{
 				DeleteProcThreadAttributeList(attributeList);
 			}
+
 			if (!created)
 			{
 				if (output != nullDevice)
 				{
 					CloseHandle(output);
 				}
+
 				CloseHandle(nullDevice);
+
 				return result;
 			}
+
 			result.m_HasStarted = true;
 			while (WaitForSingleObject(process.hProcess, POLL_MS) == WAIT_TIMEOUT)
 			{
@@ -216,6 +243,7 @@ namespace material
 					break;
 				}
 			}
+
 			DWORD code = 1;
 			GetExitCodeProcess(process.hProcess, &code);
 			result.m_ExitCode = static_cast<int>(code);
@@ -225,6 +253,7 @@ namespace material
 			{
 				CloseHandle(output);
 			}
+
 			CloseHandle(nullDevice);
 #else
 			MARK_UNUSED(dxilFolder);  // only the Windows path builds an environment block
@@ -233,19 +262,31 @@ namespace material
 			{
 				argv.push_back(const_cast<char*>(a.c_str()));
 			}
+
 			argv.push_back(nullptr);
 			posix_spawn_file_actions_t actions;
 			posix_spawn_file_actions_init(&actions);
 			const std::string outputName = outputPath.string();
-			posix_spawn_file_actions_addopen(&actions, 1, outputName.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+			posix_spawn_file_actions_addopen
+			(
+				&actions,
+				1,
+				outputName.c_str(),
+				O_WRONLY | O_CREAT | O_TRUNC,
+				0644
+			);
+
 			posix_spawn_file_actions_adddup2(&actions, 1, 2);
 			pid_t pid = 0;
-			const int spawned = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
+			const int spawned =
+				posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
+
 			posix_spawn_file_actions_destroy(&actions);
 			if (spawned != 0)
 			{
 				return result;
 			}
+
 			result.m_HasStarted = true;
 			int status = 0;
 			bool isWaitFailed = false;
@@ -256,12 +297,14 @@ namespace material
 				{
 					break;  // the child ended; `status` describes how
 				}
+
 				if (waited < 0 && errno != EINTR)
 				{
 					// Not a result: `status` was never written, and zero would read as "exited with code 0".
 					isWaitFailed = true;
 					break;
 				}
+
 				if (isCancelRequested.load())
 				{
 					kill(pid, SIGKILL);
@@ -269,9 +312,11 @@ namespace material
 					result.m_WasCanceled = true;
 					break;
 				}
+
 				const timespec pause{ 0, static_cast<long>(POLL_MS) * 1000000L };
 				nanosleep(&pause, nullptr);
 			}
+
 			result.m_ExitCode = !isWaitFailed && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
 			return result;
@@ -284,7 +329,8 @@ namespace material
 		fs::path MakePrivateDirectory(const char* prefix)
 		{
 			fs::path parent;
-			if (const char* cacheHome = std::getenv("XDG_CACHE_HOME"); cacheHome != nullptr && cacheHome[0] == '/')
+			if (const char* cacheHome = std::getenv("XDG_CACHE_HOME");
+				cacheHome != nullptr && cacheHome[0] == '/')
 			{
 				parent = fs::path(cacheHome) / "prismlab";
 			}
@@ -292,29 +338,35 @@ namespace material
 			{
 				parent = fs::path(home) / ".cache" / "prismlab";
 			}
+
 			std::error_code ec;
 			if (!parent.empty())
 			{
 				fs::create_directories(parent, ec);
 			}
+
 			if (parent.empty() || ec)
 			{
 				// mkdtemp keeps the new folder private even in a shared temp folder
 				parent = fs::temp_directory_path(ec);
 			}
+
 			std::string pattern = (parent / (std::string(prefix) + "XXXXXX")).string();
+
 			return mkdtemp(pattern.data()) != nullptr ? fs::path(pattern) : fs::path();
 		}
 #endif
 
 		bool ReadFileContents(const fs::path& path, std::string& out)
 		{
-			return platform::ReadWholeFile(path.string().c_str(), out) == platform::PlatformStatus::OK;
+			return platform::ReadWholeFile(path.string().c_str(), out) ==
+				platform::PlatformStatus::OK;
 		}
 
 		bool WriteFileContents(const fs::path& path, const void* data, size_t size)
 		{
-			return platform::WriteFileAtomically(
+			return platform::WriteFileAtomically
+				   (
 					   path.string().c_str(),
 					   std::span<const u8>(static_cast<const u8*>(data), size)
 				   ) == platform::PlatformStatus::OK;
@@ -324,6 +376,7 @@ namespace material
 		{
 			char buffer[20];
 			std::snprintf(buffer, sizeof(buffer), "%016llx", static_cast<unsigned long long>(v));
+
 			return buffer;
 		}
 
@@ -364,9 +417,11 @@ namespace material
 		DxcLibrary* m_Library = nullptr; // in-process DXC, null = child processes
 		std::string m_LibraryError; // why m_Library is null when it was requested
 		std::string m_DxcIdentity; // size and time of the DXC binary: part of every cache key
-		std::string m_SignerIdentity; // size and time of the dxil.dll that signs, empty = none: part of every DXIL key
+		// size and time of the dxil.dll that signs, empty = none: part of every DXIL key
+		std::string m_SignerIdentity;
 		fs::path m_WorkDirectory;
-		bool m_OwnsWorkDirectory = false; // made by this service with mkdtemp: removed again in ShaderServiceDestroy
+		// made by this service with mkdtemp: removed again in ShaderServiceDestroy
+		bool m_OwnsWorkDirectory = false;
 		mutable std::mutex m_Mutex;
 		std::map<ResultKey, ResultSlot> m_Slots;
 		std::unordered_map<u64, std::vector<u8>> m_MemoryCache;
@@ -375,7 +430,8 @@ namespace material
 		jobs::Counter m_Pending; // compiles submitted and not finished
 		ShaderServiceStats m_Stats;
 		u64 m_NextTicket = 1;
-		u64 m_NextRevision = 1; // one count for all slots: a ShaderResult::m_Revision names one result of one key
+		// one count for all slots: a ShaderResult::m_Revision names one result of one key
+		u64 m_NextRevision = 1;
 		// random per service: temporary file names must differ between processes sharing the work folder
 		u64 m_InstanceId = 0;
 	};
@@ -387,12 +443,15 @@ namespace material
 			const ShaderRequest& request = job.m_Request;
 			// Hash + instance + ticket: the ticket restarts at 1 in every process, so without the instance id two processes
 			// compiling the same text would write, read and delete the same files.
-			const std::string stem =
-				Hex(job.m_Hash) + "_" + Hex(service.m_InstanceId) + "_" + std::to_string(job.m_Ticket);
+			const std::string stem = Hex(job.m_Hash) + "_" + Hex(service.m_InstanceId) + "_" +
+				std::to_string(job.m_Ticket);
+
 			const fs::path source = service.m_WorkDirectory / (stem + ".hlsl");
 			const fs::path output = service.m_WorkDirectory / (stem + Extension(request.m_Target));
 			const fs::path errorLogPath = service.m_WorkDirectory / (stem + ".log");
-			const fs::path consoleLogPath = service.m_WorkDirectory / (stem + ".out"); // DXC's stdout and stderr
+			// DXC's stdout and stderr
+			const fs::path consoleLogPath = service.m_WorkDirectory / (stem + ".out");
+
 			bool ok = false;
 			bool cancelled = false;
 			std::string message;
@@ -403,7 +462,8 @@ namespace material
 			{
 				if (job.m_Cancel->load())
 				{
-					cancelled = true; // a running in-process compile cannot be stopped; one not started yet is skipped
+					// a running in-process compile cannot be stopped; one not started yet is skipped
+					cancelled = true;
 				}
 				else
 				{
@@ -413,10 +473,15 @@ namespace material
 					message = std::move(compiled.m_Message);
 					cancelled = job.m_Cancel->load();
 				}
-				compileMilliseconds =
-					std::chrono::duration<f32, std::milli>(std::chrono::steady_clock::now() - compileStart).count();
+
+				compileMilliseconds = std::chrono::duration<f32, std::milli>
+				(
+										  std::chrono::steady_clock::now() - compileStart
+				)
+										  .count();
 			}
-			else if (service.m_DxcPath.empty() && request.m_Target == ShaderTarget::SPIRV && IsGlslangBuilt())
+			else if (service.m_DxcPath.empty() && request.m_Target == ShaderTarget::SPIRV &&
+					 IsGlslangBuilt())
 			{
 				if (!job.m_Cancel->load())
 				{
@@ -425,9 +490,13 @@ namespace material
 					blob = std::move(compiled.m_Blob);
 					message = std::move(compiled.m_Message);
 				}
+
 				cancelled = job.m_Cancel->load();
-				compileMilliseconds =
-					std::chrono::duration<f32, std::milli>(std::chrono::steady_clock::now() - compileStart).count();
+				compileMilliseconds = std::chrono::duration<f32, std::milli>
+				(
+										  std::chrono::steady_clock::now() - compileStart
+				)
+										  .count();
 			}
 			else if (service.m_DxcPath.empty())
 			{
@@ -454,16 +523,23 @@ namespace material
 												  output.string(),
 												  "-Fe",
 												  errorLogPath.string() };
+
 				if (request.m_Target == ShaderTarget::SPIRV)
 				{
 					args.push_back("-spirv");
 					args.push_back("-fspv-target-env=vulkan1.1");
 				}
+
 				args.push_back(source.string());
 				const ProcessResult processResult =
 					RunProcess(args, *job.m_Cancel, consoleLogPath, service.m_Desc.m_DxilFolder);
-				compileMilliseconds =
-					std::chrono::duration<f32, std::milli>(std::chrono::steady_clock::now() - compileStart).count();
+
+				compileMilliseconds = std::chrono::duration<f32, std::milli>
+				(
+										  std::chrono::steady_clock::now() - compileStart
+				)
+										  .count();
+
 				std::string text;
 				cancelled = processResult.m_WasCanceled;
 				if (!processResult.m_HasStarted)
@@ -481,15 +557,19 @@ namespace material
 					ReadFileContents(errorLogPath, message);
 					if (message.empty())
 					{
-						message = "dxc exited with code " + std::to_string(processResult.m_ExitCode);
+						message =
+							"dxc exited with code " + std::to_string(processResult.m_ExitCode);
 					}
+
 					std::string consoleText;
 					if (ReadFileContents(consoleLogPath, consoleText) && !consoleText.empty())
 					{
-						message += "\n" + consoleText; // what DXC printed (file errors go here, not to -Fe)
+						// what DXC printed (file errors go here, not to -Fe)
+						message += "\n" + consoleText;
 					}
 				}
 			}
+
 			std::error_code ec;
 			fs::remove(source, ec);
 			fs::remove(output, ec);
@@ -502,16 +582,19 @@ namespace material
 				// useful even when superseded: the user may go back to this graph
 				service.m_MemoryCache[job.m_Hash] = blob;
 			}
+
 			if (ok && !service.m_Desc.m_CacheDirectory.empty())
 			{
 				// Written under this job's own name, then renamed into place: another process sharing the cache folder reads
 				// either no file or a whole one, never a half-written blob.
-				const fs::path cached =
-					fs::path(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(request.m_Target));
+				const fs::path cached = fs::path(service.m_Desc.m_CacheDirectory) /
+					(Hex(job.m_Hash) + Extension(request.m_Target));
+
 				const fs::path partial = service.m_WorkDirectory / (stem + ".cache");
 				// The disk copy is a compressed frame (Source/Compression, zstd); the memory cache keeps the plain blob.
 				std::vector<u8> packed;
-				if (compress::Compress(blob.data(), blob.size(), {}, packed) == compress::Status::OK &&
+				if (compress::Compress(blob.data(), blob.size(), {}, packed) ==
+						compress::Status::OK &&
 					WriteFileContents(partial, packed.data(), packed.size()))
 				{
 					fs::rename(partial, cached, ec);
@@ -525,9 +608,12 @@ namespace material
 			if (cancelled || slot.m_Ticket != job.m_Ticket)
 			{
 				++service.m_Stats.m_Cancelled;
+
 				return;
 			}
-			slot.m_Result.m_Revision = service.m_NextRevision++; // both outcomes below change the result
+
+			// both outcomes below change the result
+			slot.m_Result.m_Revision = service.m_NextRevision++;
 			if (ok)
 			{
 				++service.m_Stats.m_Compiled;
@@ -558,18 +644,21 @@ namespace material
 			{
 				RunCompileJob(*service, *job);
 			}
+
 			delete job;
 		}
 
 		std::string EnvironmentVariable(const char* name)
 		{
 			const char* v = std::getenv(name);
+
 			return v ? v : "";
 		}
 
 		bool IsFile(const fs::path& p)
 		{
 			std::error_code ec;
+
 			return fs::is_regular_file(p, ec);
 		}
 
@@ -581,9 +670,14 @@ namespace material
 			{
 				return {};
 			}
+
 			std::error_code ec;
+
 			return std::to_string(fs::file_size(path, ec)) + ":" +
-				std::to_string(static_cast<long long>(fs::last_write_time(path, ec).time_since_epoch().count()));
+				std::to_string(static_cast<long long>
+				(
+					fs::last_write_time(path, ec).time_since_epoch().count()
+				));
 		}
 	} // namespace
 
@@ -592,10 +686,12 @@ namespace material
 #ifdef _WIN32
 		constexpr const char* DXIL_SUBFOLDER = "Redist/D3D/x64"; // inside a Windows Kits 10 root
 		std::vector<fs::path> roots;
-		if (const std::string sdkDirectory = EnvironmentVariable("WindowsSdkDir"); !sdkDirectory.empty())
+		if (const std::string sdkDirectory = EnvironmentVariable("WindowsSdkDir");
+			!sdkDirectory.empty())
 		{
 			roots.emplace_back(sdkDirectory);
 		}
+
 		char registryRoot[MAX_PATH] = {};
 		DWORD registryRootSize = sizeof(registryRoot);
 		if (RegGetValueA
@@ -611,16 +707,20 @@ namespace material
 		{
 			roots.emplace_back(registryRoot);
 		}
-		if (const std::string programFiles = EnvironmentVariable("ProgramFiles(x86)"); !programFiles.empty())
+
+		if (const std::string programFiles = EnvironmentVariable("ProgramFiles(x86)");
+			!programFiles.empty())
 		{
 			roots.emplace_back(fs::path(programFiles) / "Windows Kits" / "10");
 		}
+
 		// PRISMLAB_DXIL_DIR names the folder holding dxil.dll itself (for a Windows SDK in a non-standard place); it wins.
 		if (const std::string explicitFolder = EnvironmentVariable("PRISMLAB_DXIL_DIR");
 			!explicitFolder.empty() && IsFile(fs::path(explicitFolder) / "dxil.dll"))
 		{
 			return explicitFolder;
 		}
+
 		for (const fs::path& root : roots)
 		{
 			const fs::path folder = root / DXIL_SUBFOLDER;
@@ -647,6 +747,7 @@ namespace material
 		{
 			return fs::path(explicitPath).generic_string();
 		}
+
 		if (const std::string sdk = EnvironmentVariable("VULKAN_SDK"); !sdk.empty())
 		{
 			for (const char* bin : { "Bin", "bin" })
@@ -658,6 +759,7 @@ namespace material
 				}
 			}
 		}
+
 		const std::string path = EnvironmentVariable("PATH");
 		size_t begin = 0;
 		while (begin <= path.size())
@@ -667,6 +769,7 @@ namespace material
 			{
 				end = path.size();
 			}
+
 			if (end > begin)
 			{
 				const fs::path candidate = fs::path(path.substr(begin, end - begin)) / exe;
@@ -675,8 +778,10 @@ namespace material
 					return candidate.generic_string();
 				}
 			}
+
 			begin = end + 1;
 		}
+
 		return "";
 	}
 
@@ -692,24 +797,30 @@ namespace material
 		service->m_DxcPath = desc.m_DxcPath.empty() ? FindDxc() : desc.m_DxcPath;
 		if (desc.m_UseInProcessCompiler && !service->m_DxcPath.empty())
 		{
-			service->m_Library = DxcLibraryLoad(service->m_DxcPath, desc.m_DxilFolder, &service->m_LibraryError);
+			service->m_Library =
+				DxcLibraryLoad(service->m_DxcPath, desc.m_DxilFolder, &service->m_LibraryError);
 		}
 		else if (desc.m_UseInProcessCompiler)
 		{
 			service->m_LibraryError = "DXC not found";
 		}
+
 		std::error_code ec;
 		if (!service->m_DxcPath.empty())
 		{
 			service->m_DxcIdentity = FileIdentity(service->m_DxcPath);
 		}
+
 		// The signer: dxil.dll of the folder handed to the compiler, else the one beside dxc.
-		const fs::path signerFolder =
-			desc.m_DxilFolder.empty() ? fs::path(service->m_DxcPath).parent_path() : fs::path(desc.m_DxilFolder);
+		const fs::path signerFolder = desc.m_DxilFolder.empty()
+			? fs::path(service->m_DxcPath).parent_path()
+			: fs::path(desc.m_DxilFolder);
+
 		if (!signerFolder.empty())
 		{
 			service->m_SignerIdentity = FileIdentity(signerFolder / "dxil.dll");
 		}
+
 		if (!desc.m_CacheDirectory.empty())
 		{
 			fs::create_directories(desc.m_CacheDirectory, ec);
@@ -718,13 +829,16 @@ namespace material
 		else
 		{
 #ifdef _WIN32
-			service->m_WorkDirectory = fs::temp_directory_path(ec) / "prismlab_shaders"; // %TEMP% is per user
+			// %TEMP% is per user
+			service->m_WorkDirectory = fs::temp_directory_path(ec) / "prismlab_shaders";
 #else
 			service->m_WorkDirectory = MakePrivateDirectory("prismlab_shaders_");
 			service->m_OwnsWorkDirectory = true;
 #endif
 		}
+
 		fs::create_directories(service->m_WorkDirectory, ec);
+
 		return service;
 	}
 
@@ -734,6 +848,7 @@ namespace material
 		{
 			return;
 		}
+
 		{
 			std::lock_guard<std::mutex> lock(service->m_Mutex);
 			for (auto& [key, slot] : service->m_Slots)
@@ -747,14 +862,17 @@ namespace material
 		}
 		if (service->m_Jobs != nullptr)
 		{
-			jobs::Wait(*service->m_Jobs, service->m_Pending); // every submitted job holds a pointer to the service
+			// every submitted job holds a pointer to the service
+			jobs::Wait(*service->m_Jobs, service->m_Pending);
 		}
+
 		DxcLibraryUnload(service->m_Library);
 		if (service->m_OwnsWorkDirectory && !service->m_WorkDirectory.empty())
 		{
 			std::error_code ec;
 			fs::remove_all(service->m_WorkDirectory, ec);
 		}
+
 		delete service;
 	}
 
@@ -769,6 +887,7 @@ namespace material
 		{
 			*reason = service.m_LibraryError;
 		}
+
 		return service.m_Library != nullptr;
 	}
 
@@ -788,6 +907,7 @@ namespace material
 		{
 			return -1.0;
 		}
+
 		std::error_code ec;
 #ifdef _WIN32
 		const fs::path sink = fs::temp_directory_path(ec) / "prismlab_dxc_startup.txt";
@@ -797,13 +917,16 @@ namespace material
 		{
 			return -1.0;
 		}
+
 		const fs::path sink = sinkDirectory / "output.txt";
 #endif
 		const std::atomic<bool> neverCancel{ false };
 		const auto start = std::chrono::steady_clock::now();
 		const ProcessResult result = RunProcess({ dxcPath, "-?" }, neverCancel, sink);
 		const double milliseconds =
-			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+				.count();
+
 		fs::remove(sink, ec);
 #ifndef _WIN32
 		fs::remove(sinkDirectory, ec);
@@ -824,14 +947,22 @@ namespace material
 			constexpr char identity[] = "glslang-15.4.0-vulkan1.1-combined-v1";
 			hash = core::HashBytes64(identity, sizeof(identity) - 1, hash);
 		}
+
 		const u8 target = static_cast<u8>(r.m_Target);
 		hash = core::HashBytes64(&target, 1, hash);
 		if (r.m_Target == ShaderTarget::DXIL)
 		{
-			hash = core::HashBytes64(service.m_SignerIdentity.data(), service.m_SignerIdentity.size(), hash);
+			hash = core::HashBytes64
+			(
+				service.m_SignerIdentity.data(),
+				service.m_SignerIdentity.size(),
+				hash
+			);
 		}
+
 		hash = core::HashBytes64(r.m_Profile.data(), r.m_Profile.size(), hash);
 		hash = core::HashBytes64(r.m_EntryPoint.data(), r.m_EntryPoint.size(), hash);
+
 		return core::HashBytes64(r.m_Hlsl.data(), r.m_Hlsl.size(), hash);
 	}
 
@@ -851,21 +982,25 @@ namespace material
 		{
 			DecodePortableShader(request, packagedData, packagedBlob);
 		}
+
 		const fs::path diskPath = service.m_Desc.m_CacheDirectory.empty()
 			? fs::path()
 			: fs::path(service.m_Desc.m_CacheDirectory) / (Hex(hash) + Extension(request.m_Target));
+
 		{
 			std::lock_guard<std::mutex> lock(service.m_Mutex);
 			if (!packagedBlob.empty())
 			{
 				service.m_MemoryCache[hash] = std::move(packagedBlob);
 			}
+
 			const bool inMemory = service.m_MemoryCache.count(hash) != 0;
 			if (!inMemory && !diskPath.empty() && ReadFileContents(diskPath, diskBlob))
 			{
 				// A file that is not a valid frame (an old uncompressed cache entry, a damaged file) counts as a miss and is rebuilt.
 				std::vector<u8> plain;
-				if (compress::Decompress(diskBlob.data(), diskBlob.size(), {}, plain) == compress::Status::OK)
+				if (compress::Decompress(diskBlob.data(), diskBlob.size(), {}, plain) ==
+					compress::Status::OK)
 				{
 					service.m_MemoryCache[hash].assign(plain.begin(), plain.end());
 				}
@@ -879,6 +1014,7 @@ namespace material
 			{
 				slot.m_IsCancelRequested->store(true); // supersede the previous request
 			}
+
 			slot.m_Ticket = service.m_NextTicket++;
 			slot.m_IsCancelRequested = std::make_shared<std::atomic<bool>>(false);
 			// a cache hit or COMPILING: the result changes either way
@@ -892,8 +1028,10 @@ namespace material
 				slot.m_Result.m_Hash = hash;
 				slot.m_Result.m_Error.clear();
 				slot.m_Result.m_IsFromCache = true;
+
 				return;
 			}
+
 			slot.m_Result.m_State = ShaderState::COMPILING;
 			job = new CompileJob();
 			job->m_Ticket = slot.m_Ticket;
@@ -905,7 +1043,8 @@ namespace material
 		ShaderService* const servicePointer = &service;
 		if (service.m_Jobs != nullptr)
 		{
-			jobs::SubmitBlocking(
+			jobs::SubmitBlocking
+			(
 				*service.m_Jobs,
 				"shader.compile",
 				&service.m_Pending,
@@ -921,20 +1060,32 @@ namespace material
 		}
 	}
 
-	bool QueryShader(const ShaderService& service, const ShaderKey& key, ShaderTarget target, ShaderResult* out)
+	bool QueryShader(
+		const ShaderService& service,
+		const ShaderKey& key,
+		ShaderTarget target,
+		ShaderResult* out
+	)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
 		auto found = service.m_Slots.find(MakeResultKey(key, target));
 		if (found == service.m_Slots.end())
 		{
 			*out = ShaderResult{};
+
 			return false;
 		}
+
 		*out = found->second.m_Result;
+
 		return true;
 	}
 
-	ShaderStatus QueryShaderStatus(const ShaderService& service, const ShaderKey& key, ShaderTarget target)
+	ShaderStatus QueryShaderStatus(
+		const ShaderService& service,
+		const ShaderKey& key,
+		ShaderTarget target
+	)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
 		auto found = service.m_Slots.find(MakeResultKey(key, target));
@@ -942,7 +1093,9 @@ namespace material
 		{
 			return {};
 		}
+
 		const ShaderResult& result = found->second.m_Result;
+
 		return
 		{
 			.m_State = result.m_State,
@@ -962,6 +1115,7 @@ namespace material
 	ShaderServiceStats Stats(const ShaderService& service)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
+
 		return service.m_Stats;
 	}
 } // namespace material

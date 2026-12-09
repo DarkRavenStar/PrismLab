@@ -10,6 +10,7 @@ namespace cli
 	bool RegisterCliReflection(reflect::Registry& registry)
 	{
 		REFLECT_MODULE_FUNCTION(prismlab_cli_options)(registry);
+
 		return true;
 	}
 }  // namespace cli

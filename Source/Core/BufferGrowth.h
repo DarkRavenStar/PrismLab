@@ -13,6 +13,7 @@
 //     const core::BufferGrowth growth = render::GrowBuffer(device, vertices, capacity, vertexBytes, BUFFER_USAGE_VERTEX, "Vertices");
 //     if (growth == core::BufferGrowth::FAILED) { ...skip this table's upload... }
 //     if (growth == core::BufferGrowth::RECREATED) { ...the new buffer holds nothing: upload every row... }
+
 #pragma once
 
 #include <algorithm>
@@ -37,6 +38,7 @@ namespace core
 	inline u64 ComputeGrownCapacity(u64 bytes)
 	{
 		const u64 grown = std::max<u64>(MIN_GROWN_BUFFER_BYTES, bytes + bytes / 2);
+
 		return std::max(bytes, std::min(grown, MAX_GROWN_BUFFER_BYTES));
 	}
 } // namespace core

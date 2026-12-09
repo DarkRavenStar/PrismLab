@@ -8,7 +8,8 @@
 namespace
 {
 	constexpr const char CONTENT_URI_PREFIX[] = "content://";
-	constexpr size_t CONTENT_URI_PREFIX_LENGTH = sizeof CONTENT_URI_PREFIX - 1; // without the terminator
+	// without the terminator
+	constexpr size_t CONTENT_URI_PREFIX_LENGTH = sizeof CONTENT_URI_PREFIX - 1;
 
 	std::mutex s_HandlerMutex;
 	platform::ContentUriHandler s_Handler; // guarded by s_HandlerMutex
@@ -18,7 +19,8 @@ namespace platform
 {
 	bool IsContentUri(const char* path)
 	{
-		return path != nullptr && std::strncmp(path, CONTENT_URI_PREFIX, CONTENT_URI_PREFIX_LENGTH) == 0;
+		return path != nullptr &&
+			std::strncmp(path, CONTENT_URI_PREFIX, CONTENT_URI_PREFIX_LENGTH) == 0;
 	}
 
 	void SetContentUriHandler(const ContentUriHandler& handler)
@@ -30,6 +32,7 @@ namespace platform
 	ContentUriHandler GetContentUriHandler()
 	{
 		const std::lock_guard<std::mutex> lock(s_HandlerMutex);
+
 		return s_Handler;
 	}
 } // namespace platform

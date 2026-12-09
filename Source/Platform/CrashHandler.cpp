@@ -57,7 +57,8 @@ namespace
 		PMINIDUMP_CALLBACK_INFORMATION
 	);
 
-	constexpr DWORD ABORT_EXCEPTION_CODE = 0xE0000A01; // raised from the SIGABRT and C runtime error callbacks
+	// raised from the SIGABRT and C runtime error callbacks
+	constexpr DWORD ABORT_EXCEPTION_CODE = 0xE0000A01;
 	constexpr DWORD DUMP_THREAD_STACK_BYTES = 256 * 1024;
 	constexpr DWORD DUMP_TIMEOUT_MILLISECONDS = 60 * 1000;
 	constexpr DWORD SECOND_CRASH_WAIT_MILLISECONDS = 60 * 1000;
@@ -65,16 +66,21 @@ namespace
 	constexpr u32 WIDE_PATH_CAPACITY = PATH_PREFIX_CAPACITY + 64;
 	constexpr u64 FILETIME_TICKS_PER_SECOND = 10000000;
 	constexpr u64 FILETIME_TICKS_TO_UNIX_EPOCH = 116444736000000000;
-	constexpr MINIDUMP_TYPE MINIMAL_DUMP_TYPE = static_cast<MINIDUMP_TYPE>(
-		MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules | MiniDumpWithIndirectlyReferencedMemory
+	constexpr MINIDUMP_TYPE MINIMAL_DUMP_TYPE = static_cast<MINIDUMP_TYPE>
+	(
+		MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules |
+		MiniDumpWithIndirectlyReferencedMemory
 	);
-	constexpr MINIDUMP_TYPE FULL_DUMP_TYPE = static_cast<MINIDUMP_TYPE>(
-		MiniDumpWithFullMemory | MiniDumpWithHandleData | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules
+	constexpr MINIDUMP_TYPE FULL_DUMP_TYPE = static_cast<MINIDUMP_TYPE>
+	(
+		MiniDumpWithFullMemory | MiniDumpWithHandleData | MiniDumpWithThreadInfo |
+		MiniDumpWithUnloadedModules
 	);
 #elif PLATFORM_HAS_LINUX_KERNEL
 	constexpr int FATAL_SIGNALS[] = { SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGTRAP };
 	constexpr u32 FATAL_SIGNAL_COUNT = sizeof(FATAL_SIGNALS) / sizeof(FATAL_SIGNALS[0]);
-	constexpr u32 ALTERNATE_STACK_BYTES = 64 * 1024;  // larger than MINSIGSTKSZ with big vector state saved on it
+	// larger than MINSIGSTKSZ with big vector state saved on it
+	constexpr u32 ALTERNATE_STACK_BYTES = 64 * 1024;
 	constexpr u32 MAX_MODULES = 512;
 	constexpr u32 MODULE_PATH_CAPACITY = 256;
 	constexpr u32 BUILD_ID_CAPACITY = 32;  // SHA-1 ids are 20 bytes
@@ -86,7 +92,8 @@ namespace
 	constexpr u32 MAX_STACK_WORDS_SCANNED = 2048;
 	constexpr u32 MAX_STACK_CANDIDATES = 96;
 	constexpr u64 STACK_WORD_ALIGNMENT_MASK = sizeof(u64) - 1;
-	constexpr u64 PAGE_OFFSET_MASK_MINIMUM = 4096 - 1;  // the bias only needs the first segment's page start
+	// the bias only needs the first segment's page start
+	constexpr u64 PAGE_OFFSET_MASK_MINIMUM = 4096 - 1;
 	constexpr unsigned int SECOND_CRASH_WAIT_SECONDS = 5;
 	constexpr const char* REPORT_MAGIC = "PRISMLAB_CRASH_REPORT 1\n";
 
@@ -183,6 +190,7 @@ namespace
 		}
 
 		buffer[position] = L'\0';
+
 		return position;
 	}
 
@@ -216,7 +224,16 @@ namespace
 		position = AppendWideDecimal(path, position, GetCurrentProcessId());
 		AppendWideText(path, position, L".dmp");
 
-		HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+		HANDLE file = CreateFileW
+		(
+			path,
+			GENERIC_WRITE,
+			0,
+			nullptr,
+			CREATE_ALWAYS,
+			FILE_ATTRIBUTE_NORMAL,
+			nullptr
+		);
 
 		if (file == INVALID_HANDLE_VALUE)
 		{
@@ -237,12 +254,14 @@ namespace
 			nullptr,
 			nullptr
 		);
+
 		CloseHandle(file);
 	}
 
 	DWORD WINAPI DumpThreadMain(void* parameter)
 	{
 		WriteDumpFile(*static_cast<CrashHandlerState*>(parameter));
+
 		return 0;
 	}
 
@@ -259,7 +278,9 @@ namespace
 
 		if (InterlockedExchange(&state->m_IsHandling, 1) != 0)
 		{
-			Sleep(SECOND_CRASH_WAIT_MILLISECONDS); // another thread is writing; the process ends with its dump
+			// another thread is writing; the process ends with its dump
+			Sleep(SECOND_CRASH_WAIT_MILLISECONDS);
+
 			return EXCEPTION_EXECUTE_HANDLER;
 		}
 
@@ -285,7 +306,8 @@ namespace
 			WriteDumpFile(*state);
 		}
 
-		return EXCEPTION_EXECUTE_HANDLER; // ends the process quietly, with the exception code as its exit code
+		// ends the process quietly, with the exception code as its exit code
+		return EXCEPTION_EXECUTE_HANDLER;
 	}
 
 	[[noreturn]] void RaiseAbortException()
@@ -320,8 +342,18 @@ namespace
 		WCHAR directory[PATH_PREFIX_CAPACITY];
 		WCHAR prefix[PATH_PREFIX_CAPACITY];
 
-		if (!platform::detail::ConvertUtf8ToWidePath(desc.m_OutputDirectory, directory, PATH_PREFIX_CAPACITY) ||
-			!platform::detail::ConvertUtf8ToWidePath(desc.m_FilePrefix, prefix, PATH_PREFIX_CAPACITY))
+		if (!platform::detail::ConvertUtf8ToWidePath
+			(
+				desc.m_OutputDirectory,
+				directory,
+				PATH_PREFIX_CAPACITY
+			) ||
+			!platform::detail::ConvertUtf8ToWidePath
+			(
+				desc.m_FilePrefix,
+				prefix,
+				PATH_PREFIX_CAPACITY
+			))
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
@@ -345,7 +377,8 @@ namespace
 			return PlatformStatus::NOT_SUPPORTED;
 		}
 
-		void* writeDump = reinterpret_cast<void*>(GetProcAddress(state.m_DbgHelp, "MiniDumpWriteDump"));
+		void* writeDump =
+			reinterpret_cast<void*>(GetProcAddress(state.m_DbgHelp, "MiniDumpWriteDump"));
 
 		if (writeDump == nullptr)
 		{
@@ -360,7 +393,9 @@ namespace
 			SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 #if defined(_MSC_VER)
 		_set_error_mode(_OUT_TO_STDERR);
-		state.m_PreviousAbortBehavior = _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+		state.m_PreviousAbortBehavior =
+			_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+
 		_CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_DEBUG);
 		_CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_DEBUG);
 		state.m_PreviousInvalidParameter = _set_invalid_parameter_handler(&OnInvalidParameter);
@@ -368,6 +403,7 @@ namespace
 #endif
 		state.m_PreviousAbortSignal = signal(SIGABRT, &OnAbortSignal);
 		state.m_PreviousFilter = SetUnhandledExceptionFilter(&OnUnhandledException);
+
 		return PlatformStatus::OK;
 	}
 
@@ -381,7 +417,11 @@ namespace
 #if defined(_MSC_VER)
 			_set_invalid_parameter_handler(state.m_PreviousInvalidParameter);
 			_set_purecall_handler(state.m_PreviousPureCall);
-			_set_abort_behavior(state.m_PreviousAbortBehavior, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+			_set_abort_behavior
+			(
+				state.m_PreviousAbortBehavior,
+				_WRITE_ABORT_MSG | _CALL_REPORTFAULT
+			);
 #endif
 		}
 
@@ -394,6 +434,7 @@ namespace
 	PlatformStatus RegisterThreadNative(CrashHandlerState&)
 	{
 		ULONG guarantee = STACK_GUARANTEE_BYTES;
+
 		return SetThreadStackGuarantee(&guarantee) ? PlatformStatus::OK : PlatformStatus::IO_ERROR;
 	}
 
@@ -408,6 +449,7 @@ namespace
 		local.iov_len = static_cast<size_t>(bytes);
 		remote.iov_base = reinterpret_cast<void*>(static_cast<uintptr_t>(address));
 		remote.iov_len = static_cast<size_t>(bytes);
+
 		return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(bytes);
 	}
 
@@ -417,8 +459,12 @@ namespace
 
 		while (written < state.m_ReportBytesUsed)
 		{
-			const ssize_t result =
-				write(state.m_ReportFile, state.m_ReportBuffer + written, state.m_ReportBytesUsed - written);
+			const ssize_t result = write
+			(
+				state.m_ReportFile,
+				state.m_ReportBuffer + written,
+				state.m_ReportBytesUsed - written
+			);
 
 			if (result <= 0)
 			{
@@ -497,20 +543,13 @@ namespace
 	{
 		switch (signalNumber)
 		{
-		case SIGSEGV:
-			return "SIGSEGV";
-		case SIGBUS:
-			return "SIGBUS";
-		case SIGFPE:
-			return "SIGFPE";
-		case SIGILL:
-			return "SIGILL";
-		case SIGABRT:
-			return "SIGABRT";
-		case SIGTRAP:
-			return "SIGTRAP";
-		default:
-			return "UNKNOWN";
+		case SIGSEGV: return "SIGSEGV";
+		case SIGBUS: return "SIGBUS";
+		case SIGFPE: return "SIGFPE";
+		case SIGILL: return "SIGILL";
+		case SIGABRT: return "SIGABRT";
+		case SIGTRAP: return "SIGTRAP";
+		default: return "UNKNOWN";
 		}
 	}
 
@@ -557,7 +596,8 @@ namespace
 		{
 			Elf64_Phdr programHeader;
 
-			if (!ReadMemorySafely(
+			if (!ReadMemorySafely
+				(
 					module.m_Base + header.e_phoff + static_cast<u64>(i) * sizeof(programHeader),
 					&programHeader,
 					sizeof(programHeader)
@@ -568,7 +608,9 @@ namespace
 
 			if (programHeader.p_type == PT_LOAD && !hasFirstLoad)
 			{
-				module.m_LoadBias = module.m_Base - (programHeader.p_vaddr & ~PAGE_OFFSET_MASK_MINIMUM);
+				module.m_LoadBias =
+					module.m_Base - (programHeader.p_vaddr & ~PAGE_OFFSET_MASK_MINIMUM);
+
 				hasFirstLoad = true;
 			}
 		}
@@ -577,7 +619,8 @@ namespace
 		{
 			Elf64_Phdr programHeader;
 
-			if (!ReadMemorySafely(
+			if (!ReadMemorySafely
+				(
 					module.m_Base + header.e_phoff + static_cast<u64>(i) * sizeof(programHeader),
 					&programHeader,
 					sizeof(programHeader)
@@ -604,15 +647,20 @@ namespace
 				}
 
 				const u64 nameAddress = noteAddress + sizeof(note);
-				const u64 descriptionAddress = nameAddress + ((static_cast<u64>(note.n_namesz) + 3) & ~3ull);
+				const u64 descriptionAddress =
+					nameAddress + ((static_cast<u64>(note.n_namesz) + 3) & ~3ull);
+
 				char name[4] = {};
-				const bool isBuildId = note.n_type == NT_GNU_BUILD_ID && note.n_namesz == sizeof(name) &&
-					ReadMemorySafely(nameAddress, name, sizeof(name)) && std::memcmp(name, "GNU", sizeof(name)) == 0;
+				const bool isBuildId = note.n_type == NT_GNU_BUILD_ID &&
+					note.n_namesz == sizeof(name) &&
+					ReadMemorySafely(nameAddress, name, sizeof(name)) &&
+					std::memcmp(name, "GNU", sizeof(name)) == 0;
 
 				if (isBuildId && note.n_descsz > 0 && note.n_descsz <= BUILD_ID_CAPACITY &&
 					ReadMemorySafely(descriptionAddress, module.m_BuildId, note.n_descsz))
 				{
 					module.m_BuildIdBytes = note.n_descsz;
+
 					return;
 				}
 
@@ -653,14 +701,16 @@ namespace
 		}
 
 		u8 magic[SELFMAG];
-		const bool isElfStart =
-			ReadMemorySafely(start, magic, sizeof(magic)) && std::memcmp(magic, ELFMAG, SELFMAG) == 0;
+		const bool isElfStart = ReadMemorySafely(start, magic, sizeof(magic)) &&
+			std::memcmp(magic, ELFMAG, SELFMAG) == 0;
 
 		if (!isElfStart)
 		{
-			if (state.m_ModuleCount > 0 && std::strcmp(state.m_Modules[state.m_ModuleCount - 1].m_Path, path) == 0)
+			if (state.m_ModuleCount > 0 &&
+				std::strcmp(state.m_Modules[state.m_ModuleCount - 1].m_Path, path) == 0)
 			{
-				state.m_Modules[state.m_ModuleCount - 1].m_End = end; // a later segment of the same file
+				// a later segment of the same file
+				state.m_Modules[state.m_ModuleCount - 1].m_End = end;
 			}
 
 			return;
@@ -736,6 +786,7 @@ namespace
 			if (address >= state.m_Modules[i].m_Base && address < state.m_Modules[i].m_End)
 			{
 				moduleIndex = i;
+
 				return &state.m_Modules[i];
 			}
 		}
@@ -768,9 +819,14 @@ namespace
 		RegisterSet registers;
 		const ucontext_t* userContext = static_cast<const ucontext_t*>(context);
 #if defined(__x86_64__)
-		registers.m_ProgramCounter = static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RIP]);
-		registers.m_StackPointer = static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RSP]);
-		registers.m_FramePointer = static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RBP]);
+		registers.m_ProgramCounter =
+			static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RIP]);
+
+		registers.m_StackPointer =
+			static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RSP]);
+
+		registers.m_FramePointer =
+			static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RBP]);
 #elif defined(__aarch64__)
 		registers.m_ProgramCounter = userContext->uc_mcontext.pc;
 		registers.m_StackPointer = userContext->uc_mcontext.sp;
@@ -789,23 +845,27 @@ namespace
 
 		if (registers.m_LinkRegister != 0)
 		{
-			state.m_Frames[frameCount++] = registers.m_LinkRegister; // a leaf function has not saved it yet
+			// a leaf function has not saved it yet
+			state.m_Frames[frameCount++] = registers.m_LinkRegister;
 		}
 
 		u64 framePointer = registers.m_FramePointer;
 
-		while (frameCount < MAX_FRAMES && framePointer != 0 && (framePointer & STACK_WORD_ALIGNMENT_MASK) == 0)
+		while (frameCount < MAX_FRAMES && framePointer != 0 &&
+			   (framePointer & STACK_WORD_ALIGNMENT_MASK) == 0)
 		{
 			u64 frameRecord[2] = {};
 
-			if (!ReadMemorySafely(framePointer, frameRecord, sizeof(frameRecord)) || frameRecord[1] == 0)
+			if (!ReadMemorySafely(framePointer, frameRecord, sizeof(frameRecord)) ||
+				frameRecord[1] == 0)
 			{
 				break;
 			}
 
 			state.m_Frames[frameCount++] = frameRecord[1];
 
-			if (frameRecord[0] <= framePointer) // stacks grow down, so the saved frame must be higher
+			if (frameRecord[0] <=
+				framePointer) // stacks grow down, so the saved frame must be higher
 			{
 				break;
 			}
@@ -824,7 +884,12 @@ namespace
 		{
 			u64 word = 0;
 
-			if (!ReadMemorySafely(registers.m_StackPointer + static_cast<u64>(i) * sizeof(u64), &word, sizeof(word)))
+			if (!ReadMemorySafely
+				(
+					registers.m_StackPointer + static_cast<u64>(i) * sizeof(u64),
+					&word,
+					sizeof(word)
+				))
 			{
 				break;
 			}
@@ -838,7 +903,12 @@ namespace
 		}
 	}
 
-	void WriteReport(CrashHandlerState& state, int signalNumber, const siginfo_t* information, const void* context)
+	void WriteReport(
+		CrashHandlerState& state,
+		int signalNumber,
+		const siginfo_t* information,
+		const void* context
+	)
 	{
 		timespec now = {};
 		clock_gettime(CLOCK_REALTIME, &now);
@@ -861,11 +931,13 @@ namespace
 			std::memcpy(path + position, digits + index, DECIMAL_DIGITS_U64 - index);
 			position += DECIMAL_DIGITS_U64 - index;
 		};
+
 		appendDecimal(static_cast<u64>(now.tv_sec));
 		appendDecimal(static_cast<u64>(getpid()));
 		std::memcpy(path + position, ".txt", 5);
 
-		state.m_ReportFile = open(path, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, S_IRUSR | S_IWUSR | S_IRGRP);
+		state.m_ReportFile =
+			open(path, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, S_IRUSR | S_IWUSR | S_IRGRP);
 
 		if (state.m_ReportFile < 0)
 		{
@@ -884,7 +956,13 @@ namespace
 		ReportText(state, GetSignalName(signalNumber));
 		ReportText(state, "\n");
 		ReportDecimalLine(state, "code", static_cast<u64>(static_cast<i64>(information->si_code)));
-		ReportHexLine(state, "fault_address", static_cast<u64>(reinterpret_cast<uintptr_t>(information->si_addr)));
+		ReportHexLine
+		(
+			state,
+			"fault_address",
+			static_cast<u64>(reinterpret_cast<uintptr_t>(information->si_addr))
+		);
+
 		ReportHexLine(state, "pc", registers.m_ProgramCounter);
 		ReportHexLine(state, "sp", registers.m_StackPointer);
 		ReportHexLine(state, "fp", registers.m_FramePointer);
@@ -916,6 +994,7 @@ namespace
 				{ HEX_DIGITS[module.m_BuildId[k] >> 4],
 									   HEX_DIGITS[module.m_BuildId[k] & 0xF],
 									   '\0' };
+
 				ReportText(state, text);
 			}
 
@@ -949,6 +1028,7 @@ namespace
 		{
 			sigaction(FATAL_SIGNALS[i], &state.m_PreviousActions[i], nullptr);
 		}
+
 		state.m_InstalledSignalCount = 0;
 	}
 
@@ -964,7 +1044,8 @@ namespace
 			}
 			else
 			{
-				sleep(SECOND_CRASH_WAIT_SECONDS); // another thread is writing; the process ends with its report
+				// another thread is writing; the process ends with its report
+				sleep(SECOND_CRASH_WAIT_SECONDS);
 			}
 
 			RestorePreviousHandlers(*state);
@@ -988,7 +1069,8 @@ namespace
 			const u8* address = static_cast<const u8*>(current.ss_sp);
 
 			if (address >= state.m_AlternateStacks &&
-				address < state.m_AlternateStacks + static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
+				address < state.m_AlternateStacks +
+						static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
 			{
 				return PlatformStatus::OK; // already registered
 			}
@@ -998,7 +1080,8 @@ namespace
 		{
 			u32 expected = 0;
 
-			if (!state.m_SlotInUse[i].compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
+			if (!state.m_SlotInUse[i]
+					 .compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
 			{
 				continue;
 			}
@@ -1007,8 +1090,10 @@ namespace
 			if (sigaltstack(nullptr, &previous) != 0)
 			{
 				state.m_SlotInUse[i].store(0, std::memory_order_release);
+
 				return PlatformStatus::IO_ERROR;
 			}
+
 			stack_t alternate = {};
 			alternate.ss_sp = state.m_AlternateStacks + static_cast<u64>(i) * ALTERNATE_STACK_BYTES;
 			alternate.ss_size = ALTERNATE_STACK_BYTES;
@@ -1016,8 +1101,10 @@ namespace
 			if (sigaltstack(&alternate, nullptr) != 0)
 			{
 				state.m_SlotInUse[i].store(0, std::memory_order_release);
+
 				return PlatformStatus::IO_ERROR;
 			}
+
 			state.m_PreviousAlternateStacks[i] = previous;
 
 			return PlatformStatus::OK;
@@ -1038,12 +1125,14 @@ namespace
 		const u8* address = static_cast<const u8*>(current.ss_sp);
 
 		if (address < state.m_AlternateStacks ||
-			address >= state.m_AlternateStacks + static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
+			address >= state.m_AlternateStacks +
+					static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
 		{
 			return;
 		}
 
-		const u64 slot = static_cast<u64>(address - state.m_AlternateStacks) / ALTERNATE_STACK_BYTES;
+		const u64 slot =
+			static_cast<u64>(address - state.m_AlternateStacks) / ALTERNATE_STACK_BYTES;
 		sigaltstack(&state.m_PreviousAlternateStacks[slot], nullptr);
 		state.m_SlotInUse[slot].store(0, std::memory_order_release);
 	}
@@ -1071,11 +1160,17 @@ namespace
 		state.m_PathPrefixLength = static_cast<u32>(directoryLength + 1 + prefixLength);
 
 		state.m_MaxThreads = desc.m_MaxThreads == 0 ? 1 : desc.m_MaxThreads;
-		state.m_AlternateStacks = static_cast<u8*>(
-			core::Allocate(desc.m_Allocator, static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
-		);
-		state.m_SlotInUse = core::AllocateArray<std::atomic<u32>>(desc.m_Allocator, state.m_MaxThreads);
-		state.m_PreviousAlternateStacks = core::AllocateArray<stack_t>(desc.m_Allocator, state.m_MaxThreads);
+		state.m_AlternateStacks = static_cast<u8*>(core::Allocate
+		(
+			desc.m_Allocator,
+			static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES
+		));
+
+		state.m_SlotInUse =
+			core::AllocateArray<std::atomic<u32>>(desc.m_Allocator, state.m_MaxThreads);
+
+		state.m_PreviousAlternateStacks =
+			core::AllocateArray<stack_t>(desc.m_Allocator, state.m_MaxThreads);
 
 		if (state.m_AlternateStacks == nullptr || state.m_SlotInUse == nullptr ||
 			state.m_PreviousAlternateStacks == nullptr)
@@ -1092,8 +1187,10 @@ namespace
 		{
 			if (sigaction(FATAL_SIGNALS[i], &action, &state.m_PreviousActions[i]) != 0)
 			{
-				return PlatformStatus::IO_ERROR; // the caller uninstalls: it restores the i signals saved so far
+				// the caller uninstalls: it restores the i signals saved so far
+				return PlatformStatus::IO_ERROR;
 			}
+
 			state.m_InstalledSignalCount = i + 1;
 		}
 
@@ -1118,13 +1215,15 @@ namespace
 		{
 			for (u32 i = 0; i < state.m_MaxThreads; ++i)
 			{
-				areStacksFree = areStacksFree && state.m_SlotInUse[i].load(std::memory_order_acquire) == 0;
+				areStacksFree =
+					areStacksFree && state.m_SlotInUse[i].load(std::memory_order_acquire) == 0;
 			}
 		}
 
 		if (areStacksFree)
 		{
-			core::Free(
+			core::Free
+			(
 				state.m_Allocator,
 				state.m_AlternateStacks,
 				static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES
@@ -1155,12 +1254,14 @@ namespace platform
 {
 	PlatformStatus InstallCrashHandler(const CrashHandlerDesc& desc, CrashHandler& handler)
 	{
-		if (desc.m_OutputDirectory == nullptr || desc.m_FilePrefix == nullptr || !core::IsValid(desc.m_Allocator))
+		if (desc.m_OutputDirectory == nullptr || desc.m_FilePrefix == nullptr ||
+			!core::IsValid(desc.m_Allocator))
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		void* memory = core::Allocate(desc.m_Allocator, sizeof(CrashHandlerState), alignof(CrashHandlerState));
+		void* memory =
+			core::Allocate(desc.m_Allocator, sizeof(CrashHandlerState), alignof(CrashHandlerState));
 
 		if (memory == nullptr)
 		{
@@ -1174,7 +1275,14 @@ namespace platform
 		if (!g_ActiveState.compare_exchange_strong(expected, state, std::memory_order_acq_rel))
 		{
 			state->~CrashHandlerState();
-			core::Free(desc.m_Allocator, state, sizeof(CrashHandlerState), alignof(CrashHandlerState));
+			core::Free
+			(
+				desc.m_Allocator,
+				state,
+				sizeof(CrashHandlerState),
+				alignof(CrashHandlerState)
+			);
+
 			return PlatformStatus::UNAVAILABLE;
 		}
 
@@ -1213,7 +1321,8 @@ namespace platform
 
 	PlatformStatus RegisterThreadForCrashHandling(CrashHandler& handler)
 	{
-		return handler.m_State != nullptr ? RegisterThreadNative(*handler.m_State) : PlatformStatus::INVALID_ARGUMENT;
+		return handler.m_State != nullptr ? RegisterThreadNative(*handler.m_State)
+										  : PlatformStatus::INVALID_ARGUMENT;
 	}
 
 	void UnregisterThreadFromCrashHandling(CrashHandler& handler)

@@ -6,6 +6,7 @@
 // PlanTextureUploadRegions splits one level into bands of whole block rows that each fit the upload ring, so a level larger
 // than the ring (a 4096x4096 RGBA8 level is 64 MiB, the ring is 32 MiB) is uploaded band by band, the ring recycled between
 // them.
+
 #pragma once
 
 #include <vector>

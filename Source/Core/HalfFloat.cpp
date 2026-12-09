@@ -21,24 +21,32 @@ namespace core
 		{
 			return static_cast<u16>(sign | 0x7c00u);
 		}
+
 		if (exponent <= 0)
 		{
 			if (exponent < -10)
 			{
 				return static_cast<u16>(sign);
 			}
+
 			mantissa |= 0x800000u; // a subnormal half: shift the implicit one in
 			const u32 shift = static_cast<u32>(14 - exponent);
 			const u32 half = mantissa >> shift;
 			const u32 remainder = mantissa & ((1u << shift) - 1u);
 			const u32 halfway = 1u << (shift - 1u);
-			return static_cast<u16>(
-				sign | (half + ((remainder > halfway || (remainder == halfway && (half & 1u))) ? 1u : 0u))
+
+			return static_cast<u16>
+			(
+				sign |
+				(half + ((remainder > halfway || (remainder == halfway && (half & 1u))) ? 1u : 0u))
 			);
 		}
+
 		u32 half = sign | (static_cast<u32>(exponent) << 10) | (mantissa >> 13);
 		const u32 remainder = mantissa & 0x1fffu;
-		half += (remainder > 0x1000u || (remainder == 0x1000u && (half & 1u))) ? 1u : 0u; // may carry into the exponent
+		// may carry into the exponent
+		half += (remainder > 0x1000u || (remainder == 0x1000u && (half & 1u))) ? 1u : 0u;
+
 		return static_cast<u16>(half);
 	}
 } // namespace core

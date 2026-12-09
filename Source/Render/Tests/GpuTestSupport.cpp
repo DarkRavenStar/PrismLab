@@ -17,27 +17,35 @@ namespace render::gputest
 		{
 			return false;
 		}
+
 		if (std::strcmp(argv[i], "--backend") == 0)
 		{
 			options.m_Backend = argv[++i];
+
 			return true;
 		}
+
 		if (std::strcmp(argv[i], "--frame-slots") == 0)
 		{
 			options.m_FrameSlotCount = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
+
 			return true;
 		}
+
 		if (std::strcmp(argv[i], "--disable-tier") == 0)
 		{
 			options.m_DisabledTiers |= ParseTierList(argv[++i]);
+
 			return true;
 		}
+
 		return false;
 	}
 
 	bool CreateTestDevice(Device& device, const CommonOptions& options)
 	{
-		if (!CreateDevice(
+		if (!CreateDevice
+			(
 				device,
 				{
 					.m_Backend = options.m_Backend,
@@ -47,19 +55,23 @@ namespace render::gputest
 				}
 			))
 		{
-			std::printf(
+			std::printf
+			(
 				"SKIP: no GPU device%s%s\n",
 				options.m_Backend ? " for backend " : "",
 				options.m_Backend ? options.m_Backend : ""
 			);
+
 			return false;
 		}
+
 		return true;
 	}
 
 	int FinishTest(u32 failureCount)
 	{
 		std::printf("%s (%u failed checks)\n", failureCount == 0 ? "PASS" : "FAIL", failureCount);
+
 		return failureCount == 0 ? 0 : 1;
 	}
 
@@ -73,20 +85,27 @@ namespace render::gputest
 			const_cast<u8*>(rgba.data()),
 			static_cast<int>(width * 4)
 		);
+
 		if (surface == nullptr)
 		{
 			return false;
 		}
+
 		const bool ok = SDL_SavePNG(surface, path.c_str());
 		SDL_DestroySurface(surface);
 		if (!ok)
 		{
 			std::fprintf(stderr, "cannot write %s: %s\n", path.c_str(), SDL_GetError());
 		}
+
 		return ok;
 	}
 
-	PictureDifference ComparePictures(const std::vector<u8>& a, const std::vector<u8>& b, u32 badThreshold)
+	PictureDifference ComparePictures(
+		const std::vector<u8>& a,
+		const std::vector<u8>& b,
+		u32 badThreshold
+	)
 	{
 		PictureDifference result;
 		const size_t pixels = std::min(a.size(), b.size()) / 4;
@@ -94,6 +113,7 @@ namespace render::gputest
 		{
 			return result;
 		}
+
 		f64 sum = 0.0;
 		u32 badCount = 0;
 		for (size_t p = 0; p < pixels; ++p)
@@ -101,16 +121,21 @@ namespace render::gputest
 			u32 worst = 0;
 			for (u32 c = 0; c < 3; ++c)  // alpha is always 255
 			{
-				const u32 d =
-					static_cast<u32>(std::abs(static_cast<int>(a[p * 4 + c]) - static_cast<int>(b[p * 4 + c])));
+				const u32 d = static_cast<u32>
+				(
+					std::abs(static_cast<int>(a[p * 4 + c]) - static_cast<int>(b[p * 4 + c]))
+				);
+
 				sum += d;
 				worst = std::max(worst, d);
 			}
 			result.m_MaxDifference = std::max(result.m_MaxDifference, worst);
 			badCount += worst > badThreshold ? 1u : 0u;
 		}
+
 		result.m_Mean = sum / (static_cast<f64>(pixels) * 3.0);
 		result.m_BadFraction = static_cast<f64>(badCount) / static_cast<f64>(pixels);
+
 		return result;
 	}
 }  // namespace render::gputest

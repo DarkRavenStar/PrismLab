@@ -12,7 +12,7 @@ namespace render
 	{
 		// a level that keeps more than this fraction of the previous indices is not worth a level
 		constexpr f32 LOD_MIN_REDUCTION = 0.95f;
-		constexpr size_t MIN_LOD_INDICES = 12;  // below this (four triangles) a level is not made
+		constexpr size_t MIN_LOD_INDICES = 12; // below this (four triangles) a level is not made
 		constexpr u32 SECOND_UV_COMPONENTS = 2;
 		constexpr u32 TANGENT_FLOATS = 4;
 
@@ -29,6 +29,7 @@ namespace render
 			{
 				return; // the primitive has no such stream
 			}
+
 			std::vector<f32> reordered(newVertexCount * components);
 			meshopt_remapVertexBuffer
 			(
@@ -38,6 +39,7 @@ namespace render
 				components * sizeof(f32),
 				remap.data()
 			);
+
 			stream.swap(reordered);
 		}
 
@@ -52,10 +54,16 @@ namespace render
 			f32 accumulatedError = 0.0f;
 			for (u32 level = 0; level < levelCount; ++level)
 			{
-				const size_t target = std::max<size_t>(
+				const size_t target = std::max<size_t>
+				(
 					MIN_LOD_INDICES,
-					static_cast<size_t>(static_cast<f32>(current.size()) * options.m_LodIndexRatio) / 3 * 3
+					static_cast<size_t>
+					(
+						static_cast<f32>(current.size()) * options.m_LodIndexRatio
+					) / 3 *
+						3
 				);
+
 				std::vector<u32> simplified(current.size());
 				f32 stepError = 0.0f;
 				const size_t kept = meshopt_simplify
@@ -71,18 +79,32 @@ namespace render
 					meshopt_SimplifyLockBorder,
 					&stepError
 				);
+
 				if (kept < MIN_LOD_INDICES ||
 					static_cast<f32>(kept) > static_cast<f32>(current.size()) * LOD_MIN_REDUCTION)
 				{
 					break; // the mesh cannot be reduced further within the error limit
 				}
+
 				simplified.resize(kept);
-				meshopt_optimizeVertexCache(simplified.data(), simplified.data(), kept, vertexCount);
-				accumulatedError += stepError * scale; // an upper bound: the error of each step adds to the one before
-				primitive.m_Lods.push_back({ .m_FirstIndex = static_cast<u32>(primitive.m_LodIndices.size()),
+				meshopt_optimizeVertexCache
+				(
+					simplified.data(),
+					simplified.data(),
+					kept,
+					vertexCount
+				);
+
+				// an upper bound: the error of each step adds to the one before
+				accumulatedError += stepError * scale;
+				primitive.m_Lods.push_back({ .m_FirstIndex =
+												 static_cast<u32>(primitive.m_LodIndices.size()),
 											 .m_IndexCount = static_cast<u32>(kept),
 											 .m_Error = accumulatedError });
-				primitive.m_LodIndices.insert(primitive.m_LodIndices.end(), simplified.begin(), simplified.end());
+
+				primitive.m_LodIndices
+					.insert(primitive.m_LodIndices.end(), simplified.begin(), simplified.end());
+
 				current.swap(simplified);
 			}
 		}
@@ -97,6 +119,7 @@ namespace render
 		{
 			return quality;
 		}
+
 		const meshopt_VertexCacheStatistics cache = meshopt_analyzeVertexCache
 		(
 			mesh.m_Indices.data(),
@@ -106,14 +129,18 @@ namespace render
 			0,
 			0
 		);
-		const meshopt_VertexFetchStatistics fetch = meshopt_analyzeVertexFetch(
+
+		const meshopt_VertexFetchStatistics fetch = meshopt_analyzeVertexFetch
+		(
 			mesh.m_Indices.data(),
 			mesh.m_Indices.size(),
 			mesh.m_Vertices.size(),
 			sizeof(Vertex)
 		);
+
 		quality.m_AverageCacheMissRatio = cache.acmr;
 		quality.m_Overfetch = fetch.overfetch;
+
 		return quality;
 	}
 
@@ -132,25 +159,36 @@ namespace render
 
 		if (options.m_IsCacheOptimized)
 		{
-			meshopt_optimizeVertexCache(
+			meshopt_optimizeVertexCache
+			(
 				mesh.m_Indices.data(),
 				mesh.m_Indices.data(),
 				mesh.m_Indices.size(),
 				vertexCount
 			);
 		}
+
 		if (options.m_IsFetchOptimized)
 		{
 			// The remap lists every vertex in the order the (cache optimised) triangles first use it; unused vertices are dropped.
 			std::vector<u32> remap(vertexCount);
-			const size_t newVertexCount = meshopt_optimizeVertexFetchRemap(
+			const size_t newVertexCount = meshopt_optimizeVertexFetchRemap
+			(
 				remap.data(),
 				mesh.m_Indices.data(),
 				mesh.m_Indices.size(),
 				vertexCount
 			);
+
 			std::vector<u32> newIndices(mesh.m_Indices.size());
-			meshopt_remapIndexBuffer(newIndices.data(), mesh.m_Indices.data(), mesh.m_Indices.size(), remap.data());
+			meshopt_remapIndexBuffer
+			(
+				newIndices.data(),
+				mesh.m_Indices.data(),
+				mesh.m_Indices.size(),
+				remap.data()
+			);
+
 			std::vector<Vertex> newVertices(newVertexCount);
 			meshopt_remapVertexBuffer
 			(
@@ -160,11 +198,29 @@ namespace render
 				sizeof(Vertex),
 				remap.data()
 			);
-			RemapFloatStream(primitive.m_SecondUv, vertexCount, SECOND_UV_COMPONENTS, remap, newVertexCount);
-			RemapFloatStream(primitive.m_Tangents, vertexCount, TANGENT_FLOATS, remap, newVertexCount);
+
+			RemapFloatStream
+			(
+				primitive.m_SecondUv,
+				vertexCount,
+				SECOND_UV_COMPONENTS,
+				remap,
+				newVertexCount
+			);
+
+			RemapFloatStream
+			(
+				primitive.m_Tangents,
+				vertexCount,
+				TANGENT_FLOATS,
+				remap,
+				newVertexCount
+			);
+
 			mesh.m_Indices.swap(newIndices);
 			mesh.m_Vertices.swap(newVertices);
 		}
+
 		ComputeBoundingSphere(mesh);
 		if (options.m_LodCount > 0 && !mesh.m_Vertices.empty())
 		{
@@ -172,20 +228,26 @@ namespace render
 		}
 	}
 
-	OptimizeReport OptimizeModel(ModelAsset& model, const MeshOptimizeOptions& options, jobs::JobSystem* jobSystem)
+	OptimizeReport OptimizeModel(
+		ModelAsset& model,
+		const MeshOptimizeOptions& options,
+		jobs::JobSystem* jobSystem
+	)
 	{
 		const u32 count = static_cast<u32>(model.m_Primitives.size());
 		std::vector<MeshQuality> before(count);
 		std::vector<MeshQuality> after(count);
 		const auto optimizeRange = [&](u32 begin, u32 end, u32)
 		{
-			for (u32 i = begin; i < end; ++i) // each task touches only its own primitive and its own report slots
+			for (u32 i = begin; i < end;
+				 ++i) // each task touches only its own primitive and its own report slots
 			{
 				before[i] = AnalyzeMeshQuality(model.m_Primitives[i].m_Mesh);
 				OptimizePrimitive(model.m_Primitives[i], options);
 				after[i] = AnalyzeMeshQuality(model.m_Primitives[i].m_Mesh);
 			}
 		};
+
 		jobs::ParallelFor(jobSystem, "optimize meshes", count, 1, optimizeRange);
 		OptimizeReport report;
 		report.m_PrimitiveCount = count;
@@ -207,26 +269,41 @@ namespace render
 			report.m_After.m_IndexCount += after[i].m_IndexCount;
 			report.m_LodLevelCount += static_cast<u32>(model.m_Primitives[i].m_Lods.size());
 		}
+
 		if (report.m_Before.m_IndexCount > 0)
 		{
-			report.m_Before.m_AverageCacheMissRatio = static_cast<f32>(beforeAcmr / report.m_Before.m_IndexCount);
-			report.m_Before.m_Overfetch = static_cast<f32>(beforeOverfetch / report.m_Before.m_IndexCount);
+			report.m_Before.m_AverageCacheMissRatio =
+				static_cast<f32>(beforeAcmr / report.m_Before.m_IndexCount);
+
+			report.m_Before.m_Overfetch =
+				static_cast<f32>(beforeOverfetch / report.m_Before.m_IndexCount);
 		}
+
 		if (report.m_After.m_IndexCount > 0)
 		{
-			report.m_After.m_AverageCacheMissRatio = static_cast<f32>(afterAcmr / report.m_After.m_IndexCount);
-			report.m_After.m_Overfetch = static_cast<f32>(afterOverfetch / report.m_After.m_IndexCount);
+			report.m_After.m_AverageCacheMissRatio =
+				static_cast<f32>(afterAcmr / report.m_After.m_IndexCount);
+
+			report.m_After.m_Overfetch =
+				static_cast<f32>(afterOverfetch / report.m_After.m_IndexCount);
 		}
+
 		return report;
 	}
 
-	u32 SelectLod(const ModelPrimitive& primitive, f32 worldScale, f32 distance, f32 pixelsPerWorldUnit)
+	u32 SelectLod(
+		const ModelPrimitive& primitive,
+		f32 worldScale,
+		f32 distance,
+		f32 pixelsPerWorldUnit
+	)
 	{
 		std::vector<f32> errors;
 		for (const MeshLod& lod : primitive.m_Lods)
 		{
 			errors.push_back(lod.m_Error);
 		}
+
 		return SelectLodByErrors
 		(
 			errors.data(),
@@ -237,7 +314,13 @@ namespace render
 		);
 	}
 
-	u32 SelectLodByErrors(const f32* errors, u32 levelCount, f32 worldScale, f32 distance, f32 pixelsPerWorldUnit)
+	u32 SelectLodByErrors(
+		const f32* errors,
+		u32 levelCount,
+		f32 worldScale,
+		f32 distance,
+		f32 pixelsPerWorldUnit
+	)
 	{
 		u32 chosen = 0;
 		const f32 safeDistance = std::fmax(distance, 1e-4f);
@@ -248,8 +331,10 @@ namespace render
 			{
 				break; // coarser levels have larger errors
 			}
+
 			chosen = level + 1;
 		}
+
 		return chosen;
 	}
 } // namespace render

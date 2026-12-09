@@ -2,6 +2,7 @@
 // Types of the graph: handles, errors, type rules, descriptors.
 // Plain records, enums and one bit-mask table (TypeRules); no classes, no behaviour in the types.
 // Who uses it: Graph.h, Graph.cpp, GraphTypes.cpp, the tests and the benchmark.
+
 #pragma once
 
 #include <span>
@@ -28,7 +29,8 @@ namespace graph
 	// Plain u8 on purpose (a DOD column element): a socket's type costs one byte per row.
 	// Socket type id: an index into the TypeRules table (float, vec3, colour, closure ... are defined by the user).
 	using SocketTypeId = u8;
-	constexpr u32 MAX_SOCKET_TYPES = 64; // one u64 bit mask per target type; raise by widening TypeRules::accepts
+	// one u64 bit mask per target type; raise by widening TypeRules::accepts
+	constexpr u32 MAX_SOCKET_TYPES = 64;
 
 	enum class Direction : u8
 	{
@@ -64,7 +66,8 @@ namespace graph
 	{
 		u64 m_AcceptedTypeMasks[MAX_SOCKET_TYPES] = {};
 		u32 m_TypeCount = 0;
-		bool m_UsesOneLinkPerInput = true; // the usual node-editor rule; turn off for "multi-input" sockets
+		// the usual node-editor rule; turn off for "multi-input" sockets
+		bool m_UsesOneLinkPerInput = true;
 	};
 
 	// Value type: a Graph keeps its own copy (GraphDesc::rules, SetTypeRules), so rules can be built outside the graph.

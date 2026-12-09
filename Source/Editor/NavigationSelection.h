@@ -1,5 +1,6 @@
 // Source/Editor/NavigationSelection.h
 // Copies the visible graph state and selection so history navigation can select the rows it changed.
+
 #pragma once
 
 #include <array>
@@ -47,10 +48,17 @@ namespace editor
 		std::vector<NavigationFrameSnapshot> m_Frames;
 	};
 
-	void CaptureNavigationSnapshot(
+	void CaptureNavigationSnapshot
+	(
 		NavigationSnapshot& snapshot,
 		const ui::GraphView& view,
 		const ui::CanvasState& canvas
 	);
-	void SelectNavigationChanges(const NavigationSnapshot& before, const ui::GraphView& after, ui::CanvasState& canvas);
+
+	void SelectNavigationChanges
+	(
+		const NavigationSnapshot& before,
+		const ui::GraphView& after,
+		ui::CanvasState& canvas
+	);
 } // namespace editor

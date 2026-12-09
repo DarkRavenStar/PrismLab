@@ -18,8 +18,14 @@ namespace material
 		static const core::MemoryContext HEAP_ONLY{
 			.m_Persistent = core::HeapAllocator(),
 		};  // no scratch arenas: ScratchScope falls back to the persistent heap
-    // Scratch memory of this thread for the lowering tables; rewound when the material is done.
-		core::ScratchScope scratch(context.m_Memory != nullptr ? *context.m_Memory : HEAP_ONLY, threadIndex);
+
+		// Scratch memory of this thread for the lowering tables; rewound when the material is done.
+		core::ScratchScope scratch
+		(
+			context.m_Memory != nullptr ? *context.m_Memory : HEAP_ONLY,
+			threadIndex
+		);
+
 		result = CompileResult{};
 		result.m_IsOk = Lower
 		(
@@ -31,23 +37,30 @@ namespace material
 			result.m_Diagnostics,
 			scratch.m_Allocator
 		);
+
 		if (!result.m_IsOk)
 		{
 			return;
 		}
+
 		Optimize(result.m_IR, scratch.m_Allocator);
 		std::string error;
 		if (!ValidateIR(result.m_IR, &error))
 		{
 			result.m_IsOk = false;
-			result.m_Diagnostics.push_back({ .m_Code = DiagnosticCode::INVALID_IR, .m_Message = error });
+			result.m_Diagnostics.push_back({ .m_Code = DiagnosticCode::INVALID_IR,
+											 .m_Message = error });
+
 			return;
 		}
+
 		if (!CheckFiniteConstants(result.m_IR, result.m_Diagnostics))
 		{
 			result.m_IsOk = false;
+
 			return;
 		}
+
 		result.m_Hlsl = EmitHlsl(result.m_IR);
 	}
 
@@ -60,7 +73,9 @@ namespace material
 	{
 		PROFILE_ZONE("material::CompileMaterials");
 		jobs::JobSystem& jobSystem = *context.m_Jobs;
-		const u32 count = static_cast<u32>(requests.size() < results.size() ? requests.size() : results.size());
+		const u32 count =
+			static_cast<u32>(requests.size() < results.size() ? requests.size() : results.size());
+
 		jobs::ParallelFor
 		(
 			jobSystem,
@@ -89,6 +104,7 @@ namespace material
 		inputs.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
 		inputs.m_Position = { u, v, 0.0f, 0.0f };
 		inputs.m_ViewDirection = { 0.0f, 0.0f, 1.0f, 0.0f };
+
 		return inputs;
 	}
 
@@ -113,7 +129,15 @@ namespace material
 			{
 				for (u32 x = 0; x < width; ++x)
 				{
-					Interpret(ir, ImagePixelInputs(x, y, width, height), parameters, values, &surface);
+					Interpret
+					(
+						ir,
+						ImagePixelInputs(x, y, width, height),
+						parameters,
+						values,
+						&surface
+					);
+
 					Vec4* out = &colors[(static_cast<size_t>(y) * width + x) * perPixel];
 					for (size_t k = 0; k < perPixel; ++k)
 					{
@@ -122,6 +146,7 @@ namespace material
 				}
 			}
 		};
+
 		jobs::ParallelFor(context.m_Jobs, "material.interpret", height, 1, interpretRows);
 	}
 } // namespace material

@@ -10,6 +10,7 @@
 //   core::ScratchScope, or the heap in AllocatorMode::GLOBAL); the results (IR, diagnostics) use the heap as before.
 //   The overloads without `scratch` use core::HeapAllocator().
 // CALLED BY: tests, the shader service user (editor preview, renderer), the material benchmark.
+
 #pragma once
 
 #include <span>
@@ -124,7 +125,8 @@ namespace material
 	// An RGBA8 image for the interpreter's TEXTURE op: rows top to bottom, uv (0, 0) = first texel (as on the GPU).
 	struct Rgba8Image
 	{
-		const u8* m_Rgba8 = nullptr; // m_Width * m_Height * 4 bytes; nullptr = the renderer's 1 x 1 white
+		// m_Width * m_Height * 4 bytes; nullptr = the renderer's 1 x 1 white
+		const u8* m_Rgba8 = nullptr;
 		u32 m_Width = 0;
 		u32 m_Height = 0;
 	};

@@ -12,6 +12,7 @@
 // m_Texture is the active ImGui backend's ImTextureID: an SDL_Texture* with the SDL_Renderer backend; the SDL GPU backend's
 // binding replaces it when the renderer moves there (the slot only carries the 64-bit value and does not own it).
 // OWNER: editor workspace (this file, Workspace.cpp). The renderer owns the texture behind m_Texture.
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -32,10 +33,12 @@ namespace editor
 		ui::Vec2 m_MousePosition; // cursor position inside the panel
 		ui::Vec2 m_MouseDelta; // cursor movement since the last frame
 		f32 m_WheelNotches = 0.0f; // wheel notches this frame (positive = away from the user)
-		bool m_IsButtonDown[3] = {}; // left, right, middle button held, and the press began inside the panel
+		// left, right, middle button held, and the press began inside the panel
+		bool m_IsButtonDown[3] = {};
 		bool m_WasButtonPressed[3] = {}; // went down this frame inside the panel
 		bool m_WasButtonReleased[3] = {}; // went up this frame
-		bool m_WasDoubleClicked = false; // the left button was pressed twice in quick succession inside the panel
+		// the left button was pressed twice in quick succession inside the panel
+		bool m_WasDoubleClicked = false;
 	};
 
 	struct ViewportSlot
@@ -78,7 +81,12 @@ namespace editor
 		if (input.m_IsButtonDown[0] && !input.m_WasButtonPressed[0])
 		{
 			view.m_Yaw += input.m_MouseDelta.x * PREVIEW_YAW_PER_PIXEL;
-			render::TiltPreviewCamera(view.m_Camera, render::PreviewRestingEye(shape), input.m_MouseDelta.y);
+			render::TiltPreviewCamera
+			(
+				view.m_Camera,
+				render::PreviewRestingEye(shape),
+				input.m_MouseDelta.y
+			);
 		}
 
 		render::ZoomPreviewCamera(view.m_Camera, input.m_WheelNotches); // zero while not hovered

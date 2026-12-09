@@ -2,6 +2,7 @@
 // Guide: Docs/Learn/01-dod-tables-and-handles.md
 // HandlePool<T>: a SlotTable (Core/SlotTable.h: generations, free list, in-use state) plus one array of T items.
 // Its Handle<T> (32-bit index + 32-bit generation) detects use after free. Fixed capacity unless the owner grows it.
+
 #pragma once
 
 #include <cstring>
@@ -35,8 +36,10 @@ namespace core
 	template <typename T>
 	struct HandlePool
 	{
-		T* m_Items = nullptr;  // m_Slots.m_Capacity items (at least one is allocated), indexed by slot
-		SlotTable m_Slots;  // generations, free list and in-use state; its allocator owns m_Items too
+		// m_Slots.m_Capacity items (at least one is allocated), indexed by slot
+		T* m_Items = nullptr;
+		// generations, free list and in-use state; its allocator owns m_Items too
+		SlotTable m_Slots;
 	};
 
 	template <typename T>
@@ -48,6 +51,7 @@ namespace core
 			const u64 itemCount = pool.m_Slots.m_Capacity ? pool.m_Slots.m_Capacity : 1;
 			FreeArray(pool.m_Slots.m_Allocator, pool.m_Items, itemCount);
 		}
+
 		DestroySlotTable(pool.m_Slots);
 		pool = HandlePool<T>{};
 	}
@@ -66,6 +70,7 @@ namespace core
 		{
 			return {};
 		}
+
 		// Stop at the first failed allocation: allocating the other arrays after one failed would commit memory for nothing
 		// (a 4 TiB pool whose item array failed still committed 16-36 GB on Windows and grew the pagefile).
 		pool.m_Items = AllocateZeroedArray<T>(allocator, capacity ? capacity : 1);
@@ -73,12 +78,15 @@ namespace core
 		{
 			return {};
 		}
+
 		pool.m_Slots = CreateSlotTable(capacity, allocator);
 		if (!pool.m_Slots.m_Rows)
 		{
 			FreeArray(allocator, pool.m_Items, capacity ? capacity : 1);
+
 			return {};
 		}
+
 		return pool;
 	}
 
@@ -92,6 +100,7 @@ namespace core
 		{
 			return true;
 		}
+
 		// Refused before the item array is allocated, as CreateHandlePool does: GrowSlotTable would refuse it later, after the
 		// allocator had already committed up to 4 Gi items.
 		// A pool whose creation failed has no allocator to grow with.
@@ -99,19 +108,24 @@ namespace core
 		{
 			return false;
 		}
+
 		T* items = AllocateZeroedArray<T>(pool.m_Slots.m_Allocator, newCapacity);
 		if (!items)
 		{
 			return false;
 		}
+
 		if (!GrowSlotTable(pool.m_Slots, newCapacity))
 		{
 			FreeArray(pool.m_Slots.m_Allocator, items, newCapacity);
+
 			return false;
 		}
+
 		std::memcpy(items, pool.m_Items, sizeof(T) * oldCapacity);
 		FreeArray(pool.m_Slots.m_Allocator, pool.m_Items, oldCapacity ? oldCapacity : 1);
 		pool.m_Items = items;
+
 		return true;
 	}
 
@@ -124,7 +138,9 @@ namespace core
 		{
 			return Handle<T>{};
 		}
+
 		pool.m_Items[slot] = value;
+
 		return Handle<T>{ .m_Index = slot, .m_Generation = GetSlotGeneration(pool.m_Slots, slot) };
 	}
 

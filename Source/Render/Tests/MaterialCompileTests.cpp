@@ -39,13 +39,16 @@ namespace
 		CachedShaders()
 		{
 			std::random_device entropy;
-			m_Folder = fs::temp_directory_path() / ("prismlab_material_compile_tests_" + std::to_string(entropy()));
+			m_Folder = fs::temp_directory_path() /
+				("prismlab_material_compile_tests_" + std::to_string(entropy()));
+
 			const material::ShaderServiceDesc desc =
 			{
 				.m_CacheDirectory = m_Folder.string(),
 				.m_DxcPath = "prismlab_no_such_dxc",
 				.m_UseInProcessCompiler = false,
 			};
+
 			m_Service = material::ShaderServiceCreate(desc, nullptr);
 		}
 
@@ -69,27 +72,41 @@ namespace
 				.m_EntryPoint = PARTS[part].m_EntryPoint,
 				.m_Profile = PARTS[part].m_Profile,
 			};
+
 			char fileName[32] = {};
-			std::snprintf(
+			std::snprintf
+			(
 				fileName,
 				sizeof fileName,
 				"%016llx.spv",
 				static_cast<unsigned long long>(material::ShaderHash(*m_Service, request))
 			);
+
 			const std::vector<u8> blob = { 1, 2, 3, static_cast<u8>(part) };
 			std::vector<u8> packed;
 			if (compress::Compress(blob.data(), blob.size(), {}, packed) != compress::Status::OK)
 			{
 				return false;
 			}
+
 			std::ofstream file(m_Folder / fileName, std::ios::binary);
-			file.write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+			file.write
+			(
+				reinterpret_cast<const char*>(packed.data()),
+				static_cast<std::streamsize>(packed.size())
+			);
+
 			return file.good();
 		}
 	};
 
 	// Submits both parts of `hlsl` with one parameter slot that holds `value`.
-	void Submit(MaterialCompile& compile, CachedShaders& shaders, const std::string& hlsl, f32 value)
+	void Submit(
+		MaterialCompile& compile,
+		CachedShaders& shaders,
+		const std::string& hlsl,
+		f32 value
+	)
 	{
 		const material::ParameterPlace place{};
 		SubmitMaterialCompile
@@ -113,10 +130,15 @@ namespace
 		{
 			return false;
 		}
+
 		material::ShaderResult results[2];
 		REQUIRE(CopyMaterialCompileResults(compile, results));
-		CHECK((results[0].m_Blob.size() == 4 && results[0].m_Blob[3] == 0 && results[1].m_Blob[3] == 1));
+		CHECK((
+			results[0].m_Blob.size() == 4 && results[0].m_Blob[3] == 0 && results[1].m_Blob[3] == 1
+		));
+
 		FinishMaterialCompile(compile, results, isBuilt, "the build failed");
+
 		return true;
 	}
 } // namespace
@@ -147,7 +169,9 @@ TEST_CASE("TheSameTextWithOtherValuesNeedsNoBuildAndTakesTheValues")
 	REQUIRE(PollAndBuild(compile, true));
 
 	Submit(compile, shaders, "first", SECOND_VALUE);
-	CHECK(compile.m_Parameters[0] == FIRST_VALUE); // until the poll says the shaders are the ones in use
+	// until the poll says the shaders are the ones in use
+	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
+
 	CHECK(!PollAndBuild(compile, true));
 	CHECK(compile.m_State == MaterialProgramState::READY);
 	CHECK(compile.m_Parameters[0] == SECOND_VALUE);
@@ -237,7 +261,9 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 {
 	CachedShaders shaders;
 	MaterialCompile compile;
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "material block" };
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
+									 .m_Name = "material block" };
+
 	const std::vector<material::Vec4> values = { material::Vec4{ FIRST_VALUE } };
 	const std::vector<material::ParameterPlace> places = { material::ParameterPlace{} };
 	SubmitMaterialCompile
@@ -253,6 +279,7 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 		places,
 		core::TrackingAllocator(tracker)
 	);
+
 	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == 1);
 	CHECK(core::ReportLeaks(tracker, false) == 0);
 	REQUIRE(!compile.m_Parameters.empty());
@@ -273,6 +300,7 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 		places,
 		core::ArenaAllocator(arena)
 	);
+
 	CHECK(compile.m_State == MaterialProgramState::FAILED);
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
 }

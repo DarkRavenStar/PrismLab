@@ -35,6 +35,7 @@ namespace
 			{
 				continue;
 			}
+
 			const u32 expectedSlot = expectedSlots == 2 ? TWO_SLOT_SEQUENCE[frameNumber - 1] : 0;
 			Check(GetCurrentFrameSlot(device) == expectedSlot, "current frame slot");
 			const bool ended = EndFrame(device, {}, nullptr);
@@ -46,7 +47,11 @@ namespace
 	void CheckRowsMatch(const Device& device)
 	{
 		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		Check(vk.m_DeferredDestroys.size() == vk.m_DeferredDestroyFrames.size(), "deferred destroy rows match");
+		Check
+		(
+			vk.m_DeferredDestroys.size() == vk.m_DeferredDestroyFrames.size(),
+			"deferred destroy rows match"
+		);
 	}
 
 	// A destroy inside an open frame waits for that frame; one between frames goes at once. Native Vulkan only.
@@ -63,6 +68,7 @@ namespace
 			.m_Size = BUFFER_BYTES,
 			.m_Usage = BUFFER_USAGE_STORAGE_READ,
 		};
+
 		const BufferHandle inFrame = CreateBuffer(device, desc);
 		const bool hasOpenFrame = !core::IsNullHandle(inFrame) && BeginFrame(device);
 		Check(hasOpenFrame, "buffer created and frame begun");
@@ -82,16 +88,26 @@ namespace
 		{
 			DestroyBuffer(device, betweenFrames);
 			CheckRowsMatch(device);
-			Check(device.m_Vulkan->m_DeferredDestroys.empty(), "between-frame destroy completes at once");
+			Check
+			(
+				device.m_Vulkan->m_DeferredDestroys.empty(),
+				"between-frame destroy completes at once"
+			);
 		}
 	}
 
-	constexpr u32 FRAME_QUERY_COUNT = 2; // the begin and end timestamps every frame writes first in its range
-	constexpr u32 TIMED_UPLOAD_BYTES = 4u * 1024u * 1024u; // GPU work of a frame, so its GPU time is above 0 ms
+	// the begin and end timestamps every frame writes first in its range
+	constexpr u32 FRAME_QUERY_COUNT = 2;
+	// GPU work of a frame, so its GPU time is above 0 ms
+	constexpr u32 TIMED_UPLOAD_BYTES = 4u * 1024u * 1024u;
 
 	// The frame begin and end timestamps in the query range of `slot`, read without waiting; false when they are not both
 	// there.
-	bool ReadFrameTimestamps(const vulkan::VulkanDevice& vk, u32 slot, std::array<u64, FRAME_QUERY_COUNT>& ticks)
+	bool ReadFrameTimestamps(
+		const vulkan::VulkanDevice& vk,
+		u32 slot,
+		std::array<u64, FRAME_QUERY_COUNT>& ticks
+	)
 	{
 		const VkResult read = vkGetQueryPoolResults
 		(
@@ -104,6 +120,7 @@ namespace
 			sizeof(u64),
 			VK_QUERY_RESULT_64_BIT
 		);
+
 		return read == VK_SUCCESS;
 	}
 
@@ -115,8 +132,11 @@ namespace
 			return false;
 		}
 
-		const bool isQueued = UploadToBuffer(device, destination, 0, data.data(), static_cast<u32>(data.size()));
+		const bool isQueued =
+			UploadToBuffer(device, destination, 0, data.data(), static_cast<u32>(data.size()));
+
 		FlushUploads(device);
+
 		return isQueued;
 	}
 
@@ -127,21 +147,26 @@ namespace
 		const vulkan::VulkanFrameSlot& second = vk.m_FrameSlots[1];
 		const VkCommandPool firstPool = first.m_GraphicsCommands.m_Pool;
 		const VkCommandPool secondPool = second.m_GraphicsCommands.m_Pool;
-		Check(
+		Check
+		(
 			firstPool != VK_NULL_HANDLE && secondPool != VK_NULL_HANDLE && firstPool != secondPool,
 			"each slot has its own graphics command pool"
 		);
+
 		if (vk.m_Compute.m_Queue != VK_NULL_HANDLE)
 		{
 			const VkCommandPool firstCompute = first.m_ComputeCommands.m_Pool;
 			const VkCommandPool secondCompute = second.m_ComputeCommands.m_Pool;
-			Check(
-				firstCompute != VK_NULL_HANDLE && secondCompute != VK_NULL_HANDLE && firstCompute != secondCompute,
+			Check
+			(
+				firstCompute != VK_NULL_HANDLE && secondCompute != VK_NULL_HANDLE &&
+					firstCompute != secondCompute,
 				"each slot has its own compute command pool"
 			);
 		}
 
-		Check(
+		Check
+		(
 			!first.m_FramePools.empty() && !second.m_FramePools.empty() &&
 				first.m_FramePools.front() != second.m_FramePools.front(),
 			"each slot has its own frame descriptor pools"
@@ -158,7 +183,8 @@ namespace
 		}
 
 		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		const BufferHandle buffer = CreateBuffer(
+		const BufferHandle buffer = CreateBuffer
+		(
 			device,
 			{
 				.m_DebugName = "frame slot upload",
@@ -166,6 +192,7 @@ namespace
 				.m_Usage = BUFFER_USAGE_STORAGE_READ,
 			}
 		);
+
 		const std::vector<u8> data(TIMED_UPLOAD_BYTES, 0);
 		const bool hasTimestamps = vk.m_TimestampPool != VK_NULL_HANDLE;
 		std::array<u64, FRAME_QUERY_COUNT> firstTicks = {};
@@ -173,23 +200,45 @@ namespace
 		CheckSlotsOwnTheirPools(vk);
 
 		// Frame 1, slot 0.
-		Check(!core::IsNullHandle(buffer) && BeginFrameWithUpload(device, buffer, data), "frame 1 begins");
+		Check
+		(
+			!core::IsNullHandle(buffer) && BeginFrameWithUpload(device, buffer, data),
+			"frame 1 begins"
+		);
+
 		const VkCommandBuffer firstCommandBuffer = vk.m_CommandBuffer;
 		Check(EndFrame(device, {}, nullptr), "frame 1 ends");
 		const u32 firstUsedBuffers = vk.m_FrameSlots[0].m_GraphicsCommands.m_UsedCommandBuffers;
 		if (hasTimestamps)
 		{
-			Check(ReadFrameTimestamps(vk, 0, firstTicks), "frame 1 writes its timestamps to the range of slot 0");
-			Check(device.m_LastFrameGpuMilliseconds > 0.0, "frame 1 takes more than 0 ms on the GPU");
+			Check
+			(
+				ReadFrameTimestamps(vk, 0, firstTicks),
+				"frame 1 writes its timestamps to the range of slot 0"
+			);
+
+			Check
+			(
+				device.m_LastFrameGpuMilliseconds > 0.0,
+				"frame 1 takes more than 0 ms on the GPU"
+			);
 		}
 
 		// Frame 2, slot 1.
 		Check(BeginFrameWithUpload(device, buffer, data), "frame 2 begins");
-		Check(vk.m_CommandBuffer != firstCommandBuffer, "frame 2 records into another command buffer than frame 1");
-		Check(
-			firstUsedBuffers > 0 && vk.m_FrameSlots[0].m_GraphicsCommands.m_UsedCommandBuffers == firstUsedBuffers,
+		Check
+		(
+			vk.m_CommandBuffer != firstCommandBuffer,
+			"frame 2 records into another command buffer than frame 1"
+		);
+
+		Check
+		(
+			firstUsedBuffers > 0 &&
+				vk.m_FrameSlots[0].m_GraphicsCommands.m_UsedCommandBuffers == firstUsedBuffers,
 			"frame 2 does not reset the command pool of frame 1"
 		);
+
 		Check(EndFrame(device, {}, nullptr), "frame 2 ends");
 		if (hasTimestamps)
 		{
@@ -200,11 +249,20 @@ namespace
 		// Frame 3: slot 0 comes back. The reset of its queries is recorded and not yet submitted, so frame 1's results are
 		// still there.
 		Check(BeginFrameWithUpload(device, buffer, data), "frame 3 begins");
-		Check(vk.m_CommandBuffer == firstCommandBuffer, "frame 3 records into the command buffer of slot 0 again");
+		Check
+		(
+			vk.m_CommandBuffer == firstCommandBuffer,
+			"frame 3 records into the command buffer of slot 0 again"
+		);
+
 		if (hasTimestamps)
 		{
 			const bool isRead = ReadFrameTimestamps(vk, 0, ticks) && ticks == firstTicks;
-			Check(isRead && ticks[1] > ticks[0], "frame 1's GPU time is above 0 ms at its slot's return");
+			Check
+			(
+				isRead && ticks[1] > ticks[0],
+				"frame 1's GPU time is above 0 ms at its slot's return"
+			);
 		}
 
 		Check(EndFrame(device, {}, nullptr), "frame 3 ends");
@@ -220,20 +278,29 @@ int main(int argc, char** argv)
 	// requested count: it drops the variable from its own environment.
 	if (!SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), FRAME_SLOTS_ENVIRONMENT))
 	{
-		std::printf("FAIL: cannot drop %s from the environment: %s\n", FRAME_SLOTS_ENVIRONMENT, SDL_GetError());
+		std::printf
+		(
+			"FAIL: cannot drop %s from the environment: %s\n",
+			FRAME_SLOTS_ENVIRONMENT,
+			SDL_GetError()
+		);
+
 		return 1;
 	}
+
 	gputest::CommonOptions options;
 	for (int i = 1; i < argc; ++i)
 	{
 		gputest::ParseCommonOption(argc, argv, i, options);
 	}
+
 	Device requestedDevice;
 	options.m_FrameSlotCount = 2;
 	if (!gputest::CreateTestDevice(requestedDevice, options))
 	{
 		return gputest::EXIT_SKIPPED;
 	}
+
 	const u32 requestedSlots = requestedDevice.m_Backend == DeviceBackend::VULKAN ? 2 : 1;
 	CheckFrames(requestedDevice, requestedSlots, "requested frame slot count");
 	CheckDeferredDestroys(requestedDevice);
@@ -245,6 +312,7 @@ int main(int argc, char** argv)
 	{
 		return g_FailureCount == 0 ? gputest::EXIT_SKIPPED : gputest::FinishTest(g_FailureCount);
 	}
+
 	CheckSlotsKeepTheirFrame(slotDevice);
 	DestroyDevice(slotDevice);
 
@@ -254,7 +322,9 @@ int main(int argc, char** argv)
 	{
 		return g_FailureCount == 0 ? gputest::EXIT_SKIPPED : gputest::FinishTest(g_FailureCount);
 	}
+
 	CheckFrames(defaultDevice, 1, "default frame slot count");
 	DestroyDevice(defaultDevice);
+
 	return gputest::FinishTest(g_FailureCount);
 }

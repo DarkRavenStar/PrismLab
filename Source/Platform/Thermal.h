@@ -5,6 +5,7 @@
 // HarmonyOS: the SDK 5.1.1 headers have no native thermal call; the level arrives as the common event
 //   usual.event.THERMAL_LEVEL_CHANGED, which the app's ArkTS or NAPI glue forwards with SubmitHarmonyThermalLevel.
 // Windows: GetSystemPowerStatus (battery, battery saver); the thermal level stays UNKNOWN.
+
 #pragma once
 
 #include "Platform/PlatformConfig.h"
@@ -26,7 +27,8 @@ namespace platform
 		UNKNOWN = 255,
 	};
 
-	constexpr u32 THERMAL_LEVEL_TABLE_SIZE = 7; // NONE .. SHUTDOWN: the size of ThermalPolicy::m_LevelScale
+	// NONE .. SHUTDOWN: the size of ThermalPolicy::m_LevelScale
+	constexpr u32 THERMAL_LEVEL_TABLE_SIZE = 7;
 	constexpr f32 THERMAL_HEADROOM_UNKNOWN = -1.0f;
 
 	struct ThermalState

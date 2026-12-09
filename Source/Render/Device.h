@@ -14,6 +14,7 @@
 //
 // Frame model: BeginFrame (selects a frame slot) -> Upload* (into a temporary upload ring, copied by one copy pass) ->
 // record passes -> EndFrame (submit, wait). EndFrame waits for the GPU with any slot count.
+
 #pragma once
 
 #include <vector>
@@ -54,15 +55,18 @@ namespace render
 	// Memory: the caps size CPU arrays only, allocated once per device: per texture a handle-pool row (about 48 bytes) plus
 	// VulkanTexture (88), per buffer a row (about 24) plus VulkanBuffer (32), per pipeline a few hundred bytes; about 0.7 MiB in
 	// all for the values below. GPU memory is used only by resources that exist.
-	constexpr u32 BINDLESS_TEXTURE_CAPACITY = 4096; // descriptors in the native Vulkan heap's texture binding
+	// descriptors in the native Vulkan heap's texture binding
+	constexpr u32 BINDLESS_TEXTURE_CAPACITY = 4096;
 	constexpr u32 BINDLESS_BUFFER_CAPACITY = 4096; // descriptors in its storage-buffer binding
 	constexpr u32 MAX_BUFFERS = BINDLESS_BUFFER_CAPACITY;
 	constexpr u32 MAX_TEXTURES = BINDLESS_TEXTURE_CAPACITY;
-	constexpr u32 MAX_GRAPHICS_PIPELINES = 256; // compiled materials, plus the renderer's own passes
+	// compiled materials, plus the renderer's own passes
+	constexpr u32 MAX_GRAPHICS_PIPELINES = 256;
 	constexpr u32 MAX_COMPUTE_PIPELINES = 64;
 	// a vertex and a fragment shader per pipeline
 	constexpr u32 MAX_SHADERS = 2 * MAX_GRAPHICS_PIPELINES + MAX_COMPUTE_PIPELINES;
-	constexpr u32 MAX_SAMPLERS = 64; // explicit samplers (glTF wrap and filter modes); textures also carry their own
+	// explicit samplers (glTF wrap and filter modes); textures also carry their own
+	constexpr u32 MAX_SAMPLERS = 64;
 	constexpr u32 UPLOAD_RING_BYTES = 32u * 1024u * 1024u;
 	constexpr u32 UPLOAD_ALIGNMENT = 16;
 	constexpr u32 MAX_VERTEX_SLOTS = 4;
@@ -71,7 +75,8 @@ namespace render
 	constexpr u32 MAX_BOUND_TEXTURES = 16; // texture + sampler pairs per stage
 	constexpr u32 MAX_BOUND_STORAGE_TEXTURES = 4; // read-write storage textures of a compute pass
 	constexpr u32 MAX_UNIFORM_SLOTS = 4; // per stage
-	constexpr u32 PUSH_CONSTANT_BYTES = 128; // bindless pipelines: the minimum maxPushConstantsSize Vulkan guarantees
+	// bindless pipelines: the minimum maxPushConstantsSize Vulkan guarantees
+	constexpr u32 PUSH_CONSTANT_BYTES = 128;
 	constexpr u32 INVALID_BINDLESS_INDEX = 0xffffffffu;
 	constexpr u32 MAX_GPU_TIMERS = 32; // named GPU time scopes per frame
 
@@ -88,7 +93,8 @@ namespace render
 
 	struct BufferResource
 	{
-		SDL_GPUBuffer* m_Native = nullptr; // SDL GPU backend only; native Vulkan keeps its objects in VulkanDevice
+		// SDL GPU backend only; native Vulkan keeps its objects in VulkanDevice
+		SDL_GPUBuffer* m_Native = nullptr;
 		u32 m_Size = 0;
 		u32 m_Usage = 0;
 	};
@@ -156,7 +162,8 @@ namespace render
 		SamplerAddressMode m_AddressU = SamplerAddressMode::REPEAT;
 		SamplerAddressMode m_AddressV = SamplerAddressMode::REPEAT;
 		SamplerAddressMode m_AddressW = SamplerAddressMode::REPEAT;
-		bool m_UsesMips = true; // false: only mip 0 is read (a glTF minification filter without a mipmap part)
+		// false: only mip 0 is read (a glTF minification filter without a mipmap part)
+		bool m_UsesMips = true;
 		// A comparison sampler (HLSL SamplerComparisonState) for a sampled depth texture: SampleCmp and GatherCmp give 1 for
 		// a texel when their reference value is less than or equal to it, else 0.
 		bool m_IsComparison = false;
@@ -189,7 +196,8 @@ namespace render
 		TextureFormat m_Format = TextureFormat::RGBA8;
 		TextureType m_Type = TextureType::TEXTURE_2D;
 		u32 m_MipLevels = 1;
-		bool m_IsSampledOnly = false; // filled by uploads and only sampled (model images, environment cube, BRDF table)
+		// filled by uploads and only sampled (model images, environment cube, BRDF table)
+		bool m_IsSampledOnly = false;
 		// depth target that shaders also read, graphics or compute, with point taps (shadow maps, Hi-Z build); nearest filtering
 		bool m_IsSampledDepth = false;
 		// a storage texture written by compute and then sampled (the R32F Hi-Z levels); nearest filtering
@@ -253,7 +261,8 @@ namespace render
 		u32 m_ReadWriteStorageBufferCount = 0;
 		// texture + sampler pairs (t / s, space0; they come first in the SPIR-V set 0 numbering)
 		u32 m_SamplerCount = 0;
-		u32 m_ReadWriteStorageTextureCount = 0; // u, space1 (they come before the read-write buffers in set 1)
+		// u, space1 (they come before the read-write buffers in set 1)
+		u32 m_ReadWriteStorageTextureCount = 0;
 		u32 m_UniformBufferCount = 0;
 		u32 m_ThreadCountX = 1;
 		u32 m_ThreadCountY = 1;
@@ -297,28 +306,36 @@ namespace render
 	// fallback (tests run every golden with each tier off). The SDL GPU backend has none of them.
 	enum DeviceFeature : u32
 	{
-		DEVICE_TIER_BINDLESS =
-			1u << 0, // descriptor indexing: one global heap of textures, samplers and storage buffers
-		DEVICE_TIER_BUFFER_ADDRESS = 1u << 1, // buffer device address: shaders read tables through 64-bit pointers
-		DEVICE_TIER_INDIRECT_COUNT = 1u << 2, // vkCmdDrawIndexedIndirectCount: the GPU writes the draw count
-		DEVICE_TIER_LOCAL_READ =
-			1u << 3, // VK_KHR_dynamic_rendering_local_read: merged passes read attachments in tile memory
-		DEVICE_TIER_TRANSIENT = 1u << 4, // lazily allocated memory for attachments that never leave a render pass
-		DEVICE_TIER_ALIASING = 1u << 5, // frame-graph textures with disjoint lifetimes placed in one memory block
-		DEVICE_TIER_ASYNC_COMPUTE =
-			1u << 6, // a compute-only queue family: culling submitted on it, joined by timeline semaphores
+		DEVICE_TIER_BINDLESS = 1u
+			<< 0, // descriptor indexing: one global heap of textures, samplers and storage buffers
+		DEVICE_TIER_BUFFER_ADDRESS = 1u
+			<< 1, // buffer device address: shaders read tables through 64-bit pointers
+		DEVICE_TIER_INDIRECT_COUNT = 1u
+			<< 2, // vkCmdDrawIndexedIndirectCount: the GPU writes the draw count
+		DEVICE_TIER_LOCAL_READ = 1u
+			<< 3, // VK_KHR_dynamic_rendering_local_read: merged passes read attachments in tile memory
+		DEVICE_TIER_TRANSIENT = 1u
+			<< 4, // lazily allocated memory for attachments that never leave a render pass
+		DEVICE_TIER_ALIASING =
+			1u << 5, // frame-graph textures with disjoint lifetimes placed in one memory block
+		DEVICE_TIER_ASYNC_COMPUTE = 1u
+			<< 6, // a compute-only queue family: culling submitted on it, joined by timeline semaphores
 		DEVICE_TIER_TIMESTAMPS = 1u << 7, // GPU timestamps: frame and scope times
 		DEVICE_TIER_PIPELINE_CACHE = 1u << 8, // VkPipelineCache loaded from and saved to disk
 		DEVICE_TIER_DEBUG_LABELS = 1u << 9, // VK_EXT_debug_utils object names and command labels
-		DEVICE_TIER_WAVE_OPS =
-			1u << 10, // basic and ballot subgroup operations in compute shaders (HLSL wave functions)
+		DEVICE_TIER_WAVE_OPS = 1u
+			<< 10, // basic and ballot subgroup operations in compute shaders (HLSL wave functions)
 		DEVICE_TIER_COUNT = 11,
 	};
 
-	const char* GetTierName(u32 tierBit); // "bindless", "buffer-address", ...; nullptr for an unknown bit
+	// "bindless", "buffer-address", ...; nullptr for an unknown bit
+	const char* GetTierName(u32 tierBit);
+
 	u32 ParseTierName(const char* name); // the bit, 0 when unknown
+
 	// "vulkan", "sdlgpu-direct3d12", "sdlgpu-vulkan"
 	const char* GetBackendName(DeviceBackend backend, const char* driver);
+
 	// Parses "bindless,indirect-count" (a --disable-tier argument) into tier bits; unknown names are logged and skipped.
 	u32 ParseTierList(const char* list);
 
@@ -331,14 +348,17 @@ namespace render
 		char m_FallbackReason[128] = {}; // why native Vulkan was not used when no backend was named
 		u32 m_ApiVersion = 0; // native Vulkan: the device's VkPhysicalDeviceProperties::apiVersion
 		u32 m_Tiers = 0; // DeviceFeature bits that are on (probed and not disabled)
-		u32 m_ProbedTiers = 0; // DeviceFeature bits the device supports, before DeviceDesc::m_DisabledTiers
+		// DeviceFeature bits the device supports, before DeviceDesc::m_DisabledTiers
+		u32 m_ProbedTiers = 0;
 		float m_TimestampPeriodNs = 0.0f; // nanoseconds per timestamp tick (timestamps tier)
 		bool m_SupportsSpirv = false;
 		bool m_SupportsDxil = false;
-		bool m_SupportsRgba8Color = false; // R8G8B8A8_UNORM as a colour target and a sampled texture
+		// R8G8B8A8_UNORM as a colour target and a sampled texture
+		bool m_SupportsRgba8Color = false;
 		bool m_SupportsD32FDepth = false; // D32_FLOAT as a depth target
 		bool m_SupportsRgba32FColor = false; // R32G32B32A32_FLOAT as a colour target
-		bool m_SupportsRgba16FColor = false; // R16G16B16A16_FLOAT as a colour target (HDR targets, later stages)
+		// R16G16B16A16_FLOAT as a colour target (HDR targets, later stages)
+		bool m_SupportsRgba16FColor = false;
 		bool m_SupportsBC7 = false; // BC7 unorm and sRGB as sampled 2D textures
 		bool m_SupportsBC5 = false; // BC5 unorm
 		bool m_SupportsBC4 = false; // BC4 unorm
@@ -356,7 +376,8 @@ namespace render
 	// One frame slot: the frame recorded into it.
 	struct FrameSlot
 	{
-		u64 m_FrameNumber = 0; // Device::m_FrameNumber at the BeginFrame that used this slot; 0 = never used
+		// Device::m_FrameNumber at the BeginFrame that used this slot; 0 = never used
+		u64 m_FrameNumber = 0;
 	};
 
 	struct UploadCopy
@@ -365,10 +386,12 @@ namespace render
 		BufferHandle m_DestinationBuffer;
 		u32 m_DestinationOffset = 0;
 		u32 m_Size = 0;
-		TextureHandle m_DestinationTexture; // when set, the copy goes to this texture: a band of rows of one level
+		// when set, the copy goes to this texture: a band of rows of one level
+		TextureHandle m_DestinationTexture;
 		u32 m_TextureWidth = 0; // the level's width (a band always covers whole rows)
 		u32 m_TextureHeight = 0; // rows in this band
-		u32 m_TextureFirstRow = 0; // the band's first row in the level (a multiple of the format's block height)
+		// the band's first row in the level (a multiple of the format's block height)
+		u32 m_TextureFirstRow = 0;
 		u32 m_TextureMip = 0;
 		u32 m_TextureLayer = 0; // cube face / array layer
 	};
@@ -391,7 +414,8 @@ namespace render
 	// One named GPU time scope of the last finished frame (timestamps tier).
 	struct GpuTiming
 	{
-		const char* m_Name = ""; // the string given to BeginGpuTimer (must outlive the frame: a literal)
+		// the string given to BeginGpuTimer (must outlive the frame: a literal)
+		const char* m_Name = "";
 		double m_Milliseconds = 0.0;
 	};
 
@@ -410,8 +434,10 @@ namespace render
 		core::HandlePool<GraphicsPipelineResource> m_GraphicsPipelines;
 		core::HandlePool<ComputePipelineResource> m_ComputePipelines;
 		core::HandlePool<SamplerResource> m_Samplers;
-		std::vector<BufferReadback> m_BufferReadbacks; // queued by QueueBufferReadback, executed by EndFrame
-		std::vector<TextureReadback> m_TextureReadbacks; // queued by QueueTextureReadback (and EndFrame's own argument)
+		std::vector<BufferReadback>
+			m_BufferReadbacks; // queued by QueueBufferReadback, executed by EndFrame
+		std::vector<TextureReadback>
+			m_TextureReadbacks; // queued by QueueTextureReadback (and EndFrame's own argument)
 		// Frames in flight (FrameSlots.h): the slots, the slot of the open frame and the newest frames begun and completed.
 		u32 m_FrameSlotCount = DEFAULT_FRAME_SLOT_COUNT;
 		u32 m_CurrentFrameSlot = 0; // slot of the open (or last) frame
@@ -474,34 +500,61 @@ namespace render
 
 	// Returns false (and logs) when no GPU device could be created.
 	bool CreateDevice(Device& device, const DeviceDesc& desc);
+
 	void DestroyDevice(Device& device);
+
 	const char* GetBackendName(const Device& device);
+
 	u32 GetFrameSlotCount(const Device& device);
+
 	u32 GetCurrentFrameSlot(const Device& device);
+
 	u64 GetCompletedFrameNumber(const Device& device);
+
 	// True when CreateShader and CreateComputePipeline take the SPIR-V blob of a description (both Vulkan paths), false when
 	// they take the DXIL blob (SDL GPU on Direct3D 12).
 	bool UsesSpirvShaders(const Device& device);
+
 	// The SDL GPU device behind `device` (owned or adopted); nullptr on native Vulkan or without a device.
 	SDL_GPUDevice* GetNativeSdlGpuDevice(const Device& device);
 
 	BufferHandle CreateBuffer(Device& device, const BufferDesc& desc);
+
 	void DestroyBuffer(Device& device, BufferHandle handle);
+
 	TextureHandle CreateTexture(Device& device, const TextureDesc& desc);
+
 	void DestroyTexture(Device& device, TextureHandle handle);
+
 	// The SDL GPU texture of `handle` (SDL GPU backend only): valid until DestroyTexture of the handle. nullptr on native Vulkan
 	// or for a handle that holds no texture.
 	SDL_GPUTexture* GetNativeSdlGpuTexture(const Device& device, TextureHandle handle);
+
 	ShaderHandle CreateShader(Device& device, const ShaderDesc& desc);
+
 	void DestroyShader(Device& device, ShaderHandle handle);
+
 	GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipelineDesc& desc);
+
 	void DestroyGraphicsPipeline(Device& device, GraphicsPipelineHandle handle);
+
 	ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelineDesc& desc);
+
 	void DestroyComputePipeline(Device& device, ComputePipelineHandle handle);
+
 	SamplerHandle CreateSampler(Device& device, const SamplerDesc& desc);
+
 	void DestroySampler(Device& device, SamplerHandle handle);
+
 	// Copies the first `size` bytes of `source` into `*out` when EndFrame has waited for the GPU (the frame's work is done by then).
-	void QueueBufferReadback(Device& device, BufferHandle source, u32 size, std::vector<u8>* destination);
+	void QueueBufferReadback
+	(
+		Device& device,
+		BufferHandle source,
+		u32 size,
+		std::vector<u8>* destination
+	);
+
 	// Copies the tightly packed pixels of mip 0 of `source` (the layout of EndFrame's colour readback) into `*destination` when
 	// EndFrame has waited for the GPU. Every queued texture is copied after the frame's passes, in queue order, so a frame may
 	// read back several textures (a frame graph's readback passes: QueueFrameGraphReadbacks). Refused (logged) for a texture
@@ -512,7 +565,9 @@ namespace render
 	// Textures: index into the sampled-image array, and the same index into the sampler array (the texture's own sampler).
 	// Buffers with storage usage: index into the storage-buffer array.
 	u32 GetBindlessIndex(const Device& device, TextureHandle handle);
+
 	u32 GetBindlessIndex(const Device& device, BufferHandle handle);
+
 	// Buffer-address tier: the buffer's GPU address (0 without the tier).
 	u64 GetBufferAddress(const Device& device, BufferHandle handle);
 
@@ -533,22 +588,56 @@ namespace render
 
 	// Zero size without the tier.
 	TextureMemoryRequirements GetTextureMemoryRequirements(Device& device, const TextureDesc& desc);
-	bool CreateAliasingBlock(Device& device, u64 size, u64 alignment, u32 memoryTypeBits, AliasingBlock& block);
+
+	bool CreateAliasingBlock
+	(
+		Device& device,
+		u64 size,
+		u64 alignment,
+		u32 memoryTypeBits,
+		AliasingBlock& block
+	);
+
 	// Freed after the GPU is done with the frame (like every destroy inside a frame). Destroy the textures placed in it first.
 	void DestroyAliasingBlock(Device& device, AliasingBlock& block);
-	TextureHandle CreateAliasedTexture(Device& device, const TextureDesc& desc, const AliasingBlock& block, u64 offset);
+
+	TextureHandle CreateAliasedTexture
+	(
+		Device& device,
+		const TextureDesc& desc,
+		const AliasingBlock& block,
+		u64 offset
+	);
 
 	// ------------------------------------------------------------------------------------------------ frame
 	bool BeginFrame(Device& device);
+
 	// On native Vulkan, a frame that loses recorded work delivers no readbacks.
 	// Copies `size` bytes into `destination` at `offset`, through the upload ring. When the ring is full the pending copies are
 	// executed first (one extra copy pass) and the ring starts over.
-	bool UploadToBuffer(Device& device, BufferHandle destination, u32 offset, const void* data, u32 size);
+	bool UploadToBuffer
+	(
+		Device& device,
+		BufferHandle destination,
+		u32 offset,
+		const void* data,
+		u32 size
+	);
+
 	// Gives the caller `size` bytes of the ring to fill in place (pack straight into it, no staging vector), recorded as a copy
 	// to `destination`. Returns nullptr when `size` exceeds the whole ring.
 	void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, u32 size);
+
 	// Copies tightly packed RGBA8 pixels into mip 0 of an RGBA8 texture through the ring (UploadToTextureLevel).
-	bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, u32 width, u32 height);
+	bool UploadToTexture
+	(
+		Device& device,
+		TextureHandle destination,
+		const u8* rgba,
+		u32 width,
+		u32 height
+	);
+
 	// One mip level of one layer (cube face): `size` bytes of tightly packed pixels (or blocks) of the texture's format, at least
 	// TextureLevelBytes (TextureFormatInfo.h). A level larger than the ring goes in bands of rows, the ring recycled between them.
 	// False (and nothing queued) for a stale texture, a short `size`, or a block row larger than the ring. Uploads are recorded
@@ -564,8 +653,10 @@ namespace render
 		u32 mip,
 		u32 layer
 	);
+
 	// Runs the pending copies as one copy pass.
 	void FlushUploads(Device& device);
+
 	// Submits the frame's command buffer and waits for the GPU. `colorReadback` (optional) is filled with the tightly packed
 	// pixels of mip 0 of `readTexture` after the frame's passes (TextureLevelBytes of its format: RGBA8 4, RGBA16F 8, RGBA32F 16
 	// bytes per pixel; whole blocks for a block-compressed format). It is queued after the textures of QueueTextureReadback.
@@ -615,8 +706,11 @@ namespace render
 
 	// Render pass: viewport and scissor cover the first attachment. Bindings and uniform pushes last until the pass ends.
 	bool BeginRenderPass(Device& device, const RenderPassDesc& desc);
+
 	void EndRenderPass(Device& device);
+
 	void BindGraphicsPipeline(Device& device, GraphicsPipelineHandle pipeline);
+
 	// `byteOffsets` (one per buffer) is where each binding starts; nullptr starts every buffer at 0.
 	void BindVertexBuffers
 	(
@@ -626,11 +720,34 @@ namespace render
 		u32 count,
 		const u32* byteOffsets = nullptr
 	);
+
 	void BindIndexBuffer(Device& device, BufferHandle buffer, IndexType indexType);
-	void BindVertexStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
-	void BindFragmentStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
+
+	void BindVertexStorageBuffers
+	(
+		Device& device,
+		u32 firstSlot,
+		const BufferHandle* buffers,
+		u32 count
+	);
+
+	void BindFragmentStorageBuffers
+	(
+		Device& device,
+		u32 firstSlot,
+		const BufferHandle* buffers,
+		u32 count
+	);
+
 	// Each texture with its own sampler (TextureResource::m_Sampler on SDL GPU; the same sampler kinds on Vulkan).
-	void BindFragmentTextures(Device& device, u32 firstSlot, const TextureHandle* textures, u32 count);
+	void BindFragmentTextures
+	(
+		Device& device,
+		u32 firstSlot,
+		const TextureHandle* textures,
+		u32 count
+	);
+
 	// The same with explicit samplers: `samplers[i]` samples `textures[i]`; an invalid handle keeps the texture's own sampler.
 	void BindFragmentTextures
 	(
@@ -640,13 +757,26 @@ namespace render
 		const SamplerHandle* samplers,
 		u32 count
 	);
+
 	// Uniform data for slot `slot` of a stage; it stays bound for the following draws until the next push to that slot.
 	void PushVertexUniforms(Device& device, u32 slot, const void* data, u32 size);
+
 	void PushFragmentUniforms(Device& device, u32 slot, const void* data, u32 size);
+
 	void PushComputeUniforms(Device& device, u32 slot, const void* data, u32 size);
+
 	// Bindless pipelines only: up to PUSH_CONSTANT_BYTES for every stage.
 	void PushConstants(Device& device, const void* data, u32 size);
-	void Draw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance);
+
+	void Draw
+	(
+		Device& device,
+		u32 vertexCount,
+		u32 instanceCount,
+		u32 firstVertex,
+		u32 firstInstance
+	);
+
 	void DrawIndexed
 	(
 		Device& device,
@@ -656,8 +786,10 @@ namespace render
 		i32 vertexOffset,
 		u32 firstInstance
 	);
+
 	// `drawCount` tightly packed indexed draws (index count, instance count, first index, vertex offset, first instance).
 	void DrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount);
+
 	// The GPU-written draw count at `countBuffer` + `countOffset` (a u32), at most `maxDrawCount` draws. Without the
 	// indirect-count tier (and on SDL GPU) this draws `maxDrawCount` commands; the caller fills unused ones with zero instances.
 	void DrawIndexedIndirectCount
@@ -680,30 +812,53 @@ namespace render
 		const BufferHandle* readWriteBuffers,
 		u32 readWriteBufferCount
 	);
-	inline bool BeginComputePass(Device& device, const BufferHandle* readWriteBuffers, u32 readWriteBufferCount)
+	inline bool BeginComputePass(
+		Device& device,
+		const BufferHandle* readWriteBuffers,
+		u32 readWriteBufferCount
+	)
 	{
 		return BeginComputePass(device, nullptr, 0, readWriteBuffers, readWriteBufferCount);
 	}
 	void BindComputePipeline(Device& device, ComputePipelineHandle pipeline);
+
 	// Sampled textures of a compute shader (set 0, before the read-only buffers), each with its own sampler.
-	void BindComputeTextures(Device& device, u32 firstSlot, const TextureHandle* textures, u32 count);
-	void BindComputeStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* readOnly, u32 count);
+	void BindComputeTextures
+	(
+		Device& device,
+		u32 firstSlot,
+		const TextureHandle* textures,
+		u32 count
+	);
+
+	void BindComputeStorageBuffers
+	(
+		Device& device,
+		u32 firstSlot,
+		const BufferHandle* readOnly,
+		u32 count
+	);
+
 	void Dispatch(Device& device, u32 groupCountX, u32 groupCountY, u32 groupCountZ);
+
 	void EndComputePass(Device& device);
 
 	// Async-compute tier: the compute passes recorded between these two calls go to the compute queue; the work recorded before
 	// is submitted first, and the work recorded after waits for the compute queue (timeline semaphores). Without the tier both
 	// calls do nothing and the passes stay in the frame's command buffer.
 	void BeginAsyncCompute(Device& device);
+
 	void EndAsyncCompute(Device& device);
 
 	// Debug labels (shown by RenderDoc, PIX and the validation layer); outside render and compute passes or inside them.
 	void PushDebugGroup(Device& device, const char* name);
+
 	void PopDebugGroup(Device& device);
 
 	// Errors and warnings the native Vulkan validation layer reported since the device was created (0 on SDL GPU, which has no
 	// counter, and without the layer: DeviceDesc::m_IsDebugMode or PRISMLAB_VULKAN_VALIDATION=1). Tests fail when it is above 0.
 	u32 GetValidationMessageCount(const Device& device);
+
 	// True when the validation layer is loaded and its message callback is installed on this native Vulkan device. A count of 0
 	// from GetValidationMessageCount proves "nothing reported" only when this is true (ValidationProbeGpuTest.cpp shows that the
 	// layer reports a deliberate fault).
@@ -721,17 +876,21 @@ namespace render
 
 	// True on native Vulkan with DeviceDesc::m_ShouldUsePlannedBarriers (the default; PRISMLAB_PLANNED_BARRIERS=0 turns it off).
 	bool IsUsingPlannedBarriers(const Device& device);
+
 	// Between these two calls (the frame graph executor brackets its passes), render and compute passes leave the synchronization
 	// at pass boundaries to RecordTransitions: BeginRenderPass and the first BeginComputePass after a RecordTransitions record no
 	// full barrier, attachments stay in their attachment layout after EndRenderPass, and EndComputePass records none. A second
 	// compute pass inside one graph pass still gets a full barrier (its dispatches may read what the first one wrote). Outside
 	// the bracket, and on SDL GPU, nothing changes.
 	void BeginPlannedBarriers(Device& device);
+
 	void EndPlannedBarriers(Device& device);
+
 	// Records the transitions as one barrier (outside render and compute passes). Does nothing on SDL GPU.
 	void RecordTransitions(Device& device, const ResourceTransition* transitions, u32 count);
 
 	// Timestamps tier: a named GPU time scope (outside passes). Results are in Device::m_LastFrameGpuTimings after EndFrame.
 	void BeginGpuTimer(Device& device, const char* name);
+
 	void EndGpuTimer(Device& device);
 } // namespace render

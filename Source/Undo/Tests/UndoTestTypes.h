@@ -1,6 +1,7 @@
 // Source/Undo/Tests/UndoTestTypes.h
 // Reflected types for the undo tests: every kind of field RecordReflectedDiff handles (builtin, bool, enum, nested struct,
 // fixed array, string, vector of plain data) and one it must skip (vector of strings).
+
 #pragma once
 
 #include <string>

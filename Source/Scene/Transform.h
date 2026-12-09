@@ -2,6 +2,7 @@
 // The local transform of a scene node (translation, rotation quaternion, scale) and the two operations propagation needs:
 // local matrix and affine multiply. Plain data, reflected (the inspector shows it, the scene file stores it). The matrix type
 // is core::Affine from Source/Core Math.h; the TRS helpers live here until Math.h grows a quaternion.
+
 #pragma once
 
 #include <cmath>
@@ -79,6 +80,7 @@ namespace scene
 			rotation[1] = 0.0f;
 			rotation[2] = 0.0f;
 			rotation[3] = 1.0f;
+
 			return;
 		}
 
@@ -128,6 +130,7 @@ namespace scene
 		v[9] = (2.0f * (yz + wx)) * sy;
 		v[10] = (1.0f - 2.0f * (xx + yy)) * sz;
 		v[11] = local.m_Position[2];
+
 		return m;
 	}
 
@@ -141,14 +144,17 @@ namespace scene
 			const f32* r = a.m_Values + row * 4;
 			for (u32 column = 0; column < 4; ++column)
 			{
-				f32 sum = r[0] * b.m_Values[column] + r[1] * b.m_Values[4 + column] + r[2] * b.m_Values[8 + column];
+				f32 sum = r[0] * b.m_Values[column] + r[1] * b.m_Values[4 + column] +
+					r[2] * b.m_Values[8 + column];
 				if (column == 3)
 				{
 					sum += r[3];
 				}
+
 				out.m_Values[row * 4 + column] = sum;
 			}
 		}
+
 		return out;
 	}
 } // namespace scene

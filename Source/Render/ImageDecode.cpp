@@ -79,8 +79,10 @@ namespace render
 		{
 			return false;
 		}
+
 		width = static_cast<u32>(w);
 		height = static_cast<u32>(h);
+
 		return true;
 	}
 
@@ -100,6 +102,7 @@ namespace render
 		{
 			return false;
 		}
+
 		StbiAllocatorScope scope(allocator);
 		int w = 0;
 		int h = 0;
@@ -109,10 +112,12 @@ namespace render
 		{
 			return false;
 		}
+
 		width = static_cast<u32>(w);
 		height = static_cast<u32>(h);
 		rgba.assign(pixels, pixels + static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
 		stbi_image_free(pixels);
+
 		return true;
 	}
 
@@ -134,6 +139,7 @@ namespace render
 		{
 			return false;
 		}
+
 		int w = 0;
 		int h = 0;
 		int channels = 0;
@@ -142,10 +148,12 @@ namespace render
 		{
 			return false;
 		}
+
 		width = static_cast<u32>(w);
 		height = static_cast<u32>(h);
 		rgb.assign(pixels, pixels + static_cast<size_t>(w) * static_cast<size_t>(h) * 3);
 		stbi_image_free(pixels);
+
 		return true;
 	}
 } // namespace render

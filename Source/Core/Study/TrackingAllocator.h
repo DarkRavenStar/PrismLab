@@ -10,6 +10,7 @@
 //   core::CheckGuards(tracker);                 // scans every live block's guards, returns how many are broken
 // Cost per block: a 48-byte header (rounded up to the block alignment) plus two guards. Set m_IsThreadSafe for a
 // tracker shared by threads (a spin lock around the bookkeeping); the parent must then be thread-safe too.
+
 #pragma once
 
 #include <atomic>

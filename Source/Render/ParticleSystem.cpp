@@ -18,8 +18,11 @@ namespace render
 {
 	namespace
 	{
-		constexpr u32 READ_WRITE_BUFFER_COUNT = 4;  // particles, alive list, counter, draw arguments
-		const char* const KERNEL_NAMES[PARTICLE_KERNEL_COUNT] = { "CSReset", "CSSimulate", "CSDrawArguments" };
+		constexpr u32 READ_WRITE_BUFFER_COUNT = 4; // particles, alive list, counter, draw arguments
+		const char* const KERNEL_NAMES[PARTICLE_KERNEL_COUNT] =
+		{ "CSReset",
+																  "CSSimulate",
+																  "CSDrawArguments" };
 		// the simulate kernel's place in KERNEL_NAMES: the one that runs a thread per particle
 		constexpr u32 SIMULATE_KERNEL = 1;
 		// Loaded in that place instead when the device has the wave-ops tier: the same step, one atomic add per wave.
@@ -59,11 +62,21 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
-			if (!ReadShaderBlobForBackend(directory, "Particles", entry, UsesSpirvShaders(device), spirv, dxil))
+			if (!ReadShaderBlobForBackend
+				(
+					directory,
+					"Particles",
+					entry,
+					UsesSpirvShaders(device),
+					spirv,
+					dxil
+				))
 			{
 				return {};
 			}
-			return CreateShader(
+
+			return CreateShader
+			(
 				device,
 				{ .m_DebugName = entry,
 				  .m_Stage = stage,
@@ -78,7 +91,12 @@ namespace render
 		}
 	} // namespace
 
-	bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc& desc, const char* shaderDirectory)
+	bool CreateParticles(
+		ParticleSystem& system,
+		Device& device,
+		const ParticleDesc& desc,
+		const char* shaderDirectory
+	)
 	{
 		system = ParticleSystem{};
 		system.m_Device = &device;
@@ -87,22 +105,42 @@ namespace render
 		// would then write past a small buffer.
 		if (desc.m_Capacity > MAX_PARTICLES)
 		{
-			CORE_LOG_ERROR("render: %u particles asked for, at most %u are possible", desc.m_Capacity, MAX_PARTICLES);
+			CORE_LOG_ERROR
+			(
+				"render: %u particles asked for, at most %u are possible",
+				desc.m_Capacity,
+				MAX_PARTICLES
+			);
+
 			DestroyParticles(system);
+
 			return false;
 		}
+
 		const bool usesWaveOps = HasTier(device.m_Capabilities, DEVICE_TIER_WAVE_OPS);
 		for (u32 k = 0; k < PARTICLE_KERNEL_COUNT; ++k)
 		{
-			const char* const entry = k == SIMULATE_KERNEL && usesWaveOps ? WAVE_SIMULATE_KERNEL_NAME : KERNEL_NAMES[k];
+			const char* const entry =
+				k == SIMULATE_KERNEL && usesWaveOps ? WAVE_SIMULATE_KERNEL_NAME : KERNEL_NAMES[k];
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
-			if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", entry, UsesSpirvShaders(device), spirv, dxil))
+			if (!ReadShaderBlobForBackend
+				(
+					shaderDirectory,
+					"Particles",
+					entry,
+					UsesSpirvShaders(device),
+					spirv,
+					dxil
+				))
 			{
 				DestroyParticles(system);
+
 				return false;
 			}
-			system.m_Kernels[k] = CreateComputePipeline(
+
+			system.m_Kernels[k] = CreateComputePipeline
+			(
 				device,
 				{ .m_DebugName = entry,
 				  .m_EntryPoint = entry,
@@ -117,14 +155,21 @@ namespace render
 				  .m_ThreadCountY = 1,
 				  .m_ThreadCountZ = 1 }
 			);
+
 			if (core::IsNullHandle(system.m_Kernels[k]))
 			{
 				DestroyParticles(system);
+
 				return false;
 			}
 		}
-		system.m_VertexShader = LoadShader(device, shaderDirectory, "VSParticle", ShaderStage::VERTEX, 2, 1);
-		system.m_FragmentShader = LoadShader(device, shaderDirectory, "PSParticle", ShaderStage::FRAGMENT, 0, 0);
+
+		system.m_VertexShader =
+			LoadShader(device, shaderDirectory, "VSParticle", ShaderStage::VERTEX, 2, 1);
+
+		system.m_FragmentShader =
+			LoadShader(device, shaderDirectory, "PSParticle", ShaderStage::FRAGMENT, 0, 0);
+
 		GraphicsPipelineDesc pipeline;
 		pipeline.m_DebugName = "particles";
 		pipeline.m_VertexShader = system.m_VertexShader;
@@ -133,7 +178,8 @@ namespace render
 		system.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
 		const u32 capacity = std::max(desc.m_Capacity, 1u);
 		const u32 bothUsages = BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_STORAGE_READ;
-		system.m_Particles = CreateBuffer(
+		system.m_Particles = CreateBuffer
+		(
 			device,
 			{
 				.m_DebugName = "Particles",
@@ -141,7 +187,9 @@ namespace render
 				.m_Usage = bothUsages,
 			}
 		);
-		system.m_LiveIndices = CreateBuffer(
+
+		system.m_LiveIndices = CreateBuffer
+		(
 			device,
 			{
 				.m_DebugName = "ParticlesAlive",
@@ -149,7 +197,9 @@ namespace render
 				.m_Usage = bothUsages,
 			}
 		);
-		system.m_Counter = CreateBuffer(
+
+		system.m_Counter = CreateBuffer
+		(
 			device,
 			{
 				.m_DebugName = "ParticlesCounter",
@@ -157,13 +207,17 @@ namespace render
 				.m_Usage = BUFFER_USAGE_COMPUTE_WRITE,
 			}
 		);
-		system.m_DrawArguments = CreateBuffer(
+
+		system.m_DrawArguments = CreateBuffer
+		(
 			device,
 			{ .m_DebugName = "ParticlesArgs",
 			  .m_Size = 256,
 			  .m_Usage = BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT }
 		);
-		system.m_QuadIndices = CreateBuffer(
+
+		system.m_QuadIndices = CreateBuffer
+		(
 			device,
 			{
 				.m_DebugName = "ParticlesQuad",
@@ -171,14 +225,19 @@ namespace render
 				.m_Usage = BUFFER_USAGE_INDEX,
 			}
 		);
-		const bool ok = !core::IsNullHandle(system.m_VertexShader) && !core::IsNullHandle(system.m_FragmentShader) &&
+
+		const bool ok = !core::IsNullHandle(system.m_VertexShader) &&
+			!core::IsNullHandle(system.m_FragmentShader) &&
 			!core::IsNullHandle(system.m_Pipeline) && !core::IsNullHandle(system.m_Particles) &&
 			!core::IsNullHandle(system.m_LiveIndices) && !core::IsNullHandle(system.m_Counter) &&
-			!core::IsNullHandle(system.m_DrawArguments) && !core::IsNullHandle(system.m_QuadIndices);
+			!core::IsNullHandle(system.m_DrawArguments) &&
+			!core::IsNullHandle(system.m_QuadIndices);
+
 		if (!ok)
 		{
 			DestroyParticles(system);
 		}
+
 		return ok;
 	}
 
@@ -191,6 +250,7 @@ namespace render
 			{
 				DestroyComputePipeline(device, kernel);
 			}
+
 			DestroyGraphicsPipeline(device, system.m_Pipeline);
 			DestroyShader(device, system.m_VertexShader);
 			DestroyShader(device, system.m_FragmentShader);
@@ -200,6 +260,7 @@ namespace render
 			DestroyBuffer(device, system.m_DrawArguments);
 			DestroyBuffer(device, system.m_QuadIndices);
 		}
+
 		system = ParticleSystem{};
 	}
 
@@ -211,8 +272,10 @@ namespace render
 		if (!system.m_IsInitialized)
 		{
 			const u16 quad[6] = { 0, 1, 2, 2, 1, 3 };
-			areQuadIndicesQueued = UploadToBuffer(device, system.m_QuadIndices, 0, quad, sizeof quad);
+			areQuadIndicesQueued =
+				UploadToBuffer(device, system.m_QuadIndices, 0, quad, sizeof quad);
 		}
+
 		// Without a command buffer (native Vulkan outside a frame) the copy stays pending and the step fails below. That
 		// is safe: nothing records the copy before the next BeginFrame, which drops it and rewinds the ring, and the
 		// system stays uninitialized, so the next step uploads the indices again.
@@ -240,22 +303,27 @@ namespace render
 			system.m_Counter,
 			system.m_DrawArguments,
 		};
+
 		const u32 groups[PARTICLE_KERNEL_COUNT] =
-		{ 1,
-													(params.m_ParticleCount + PARTICLE_THREADS_PER_GROUP - 1) /
-														PARTICLE_THREADS_PER_GROUP,
-													1 };
+		{
+			1,
+			(params.m_ParticleCount + PARTICLE_THREADS_PER_GROUP - 1) / PARTICLE_THREADS_PER_GROUP,
+			1,
+		};
+
 		for (u32 k = 0; k < PARTICLE_KERNEL_COUNT; ++k)
 		{
 			if (!BeginComputePass(device, readWrite, READ_WRITE_BUFFER_COUNT))
 			{
 				return false;
 			}
+
 			BindComputePipeline(device, system.m_Kernels[k]);
 			PushComputeUniforms(device, 0, &params, sizeof params);
 			Dispatch(device, groups[k], 1, 1);
 			EndComputePass(device);
 		}
+
 		// Only after every kernel was recorded: the draw reads arguments the last one writes, and the simulation clears
 		// the particles at tick 0. A step that failed, or whose quad upload failed, is made up by the next one.
 		++system.m_Tick;
@@ -264,6 +332,7 @@ namespace render
 		{
 			QueueBufferReadback(device, system.m_Counter, 4, &system.m_CounterReadback);
 		}
+
 		return true;
 	}
 
@@ -277,6 +346,7 @@ namespace render
 		if (isSubmitted)
 		{
 			system.m_IsFirstStepSubmitted = true;
+
 			return;
 		}
 
@@ -295,7 +365,8 @@ namespace render
 		PROFILE_ZONE("render::DrawParticles");
 		if (!system.m_IsInitialized)
 		{
-			return; // no step was recorded in full yet (quad indices, particles, draw arguments); recording tries again
+			// no step was recorded in full yet (quad indices, particles, draw arguments); recording tries again
+			return;
 		}
 
 		DrawConstants constants = {};
@@ -322,10 +393,16 @@ namespace render
 		{
 			std::memcpy(&count, system.m_CounterReadback.data(), 4);
 		}
+
 		return count;
 	}
 
-	void ComputeCameraAxes(core::Vec3 position, core::Vec3 target, core::Vec3& right, core::Vec3& up)
+	void ComputeCameraAxes(
+		core::Vec3 position,
+		core::Vec3 target,
+		core::Vec3& right,
+		core::Vec3& up
+	)
 	{
 		const core::Vec3 forward = Normalize(target - position);
 		right = Normalize(Cross(forward, { 0.0f, 1.0f, 0.0f }));

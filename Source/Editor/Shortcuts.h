@@ -4,6 +4,7 @@
 // A constant table of rows and free functions.
 //
 // A new key or gesture gets its row in Shortcuts.cpp; a new command with a shortcut appears by itself.
+
 #pragma once
 
 #include <span>
@@ -21,6 +22,7 @@ namespace editor
 
 	// The bindings that are no command's shortcut.
 	std::span<const ShortcutRow> GestureShortcutRows();
+
 	// The window; call it while `isOpen`, which turns false when it is closed (its button, or Escape while it has the
 	// focus). Rows of one area must stand next to each other.
 	void DrawShortcutsWindow(bool& isOpen, std::span<const ShortcutRow> rows);

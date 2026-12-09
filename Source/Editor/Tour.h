@@ -16,6 +16,7 @@
 //   editor::TourNext(run, *freshDocument);  editor::TourBack(run, *freshDocument);
 // Who calls it: Workspace.cpp (Help: Tour menu, the overlay), main.cpp (--app.tour-path), the tests.
 // Writing a tour: Docs/WRITING_TOURS.md.
+
 #pragma once
 
 #include <string>
@@ -96,10 +97,12 @@ namespace editor
 	{
 		TourFile m_File;
 		TourStatus m_Status = TourStatus::IDLE;
-		u32 m_ShownStep = NO_TOUR_INDEX; // the step whose text is on screen (applied); NO_TOUR_INDEX = the introduction
+		// the step whose text is on screen (applied); NO_TOUR_INDEX = the introduction
+		u32 m_ShownStep = NO_TOUR_INDEX;
 		// Undo-tree states are held by id (undo::UndoStep::m_Id): pruning renumbers the steps.
 		std::vector<u32> m_StateBefore; // per tour step: the id of the state before Next applied it
-		std::vector<u32> m_StateAfter; // per tour step: the id of the state after it (NO_TOUR_INDEX until applied)
+		std::vector<u32>
+			m_StateAfter; // per tour step: the id of the state after it (NO_TOUR_INDEX until applied)
 		// Per tour node: the key of the node the tour added (ui::NodeRow::m_Key), 0 until added. View indices are not
 		// kept: they move or name another node after an undo or a delete (TourNodeViewIndex looks the node up).
 		std::vector<u32> m_NodeKeys;
@@ -112,31 +115,54 @@ namespace editor
 	};
 
 	// Reads and checks a tour file (version, command arguments). False with `error` set when it cannot be used.
-	bool ReadTourText(const reflect::Registry& registry, std::string_view text, TourFile& file, std::string* error);
-	bool ReadTourFile(const reflect::Registry& registry, const char* path, TourFile& file, std::string* error);
+	bool ReadTourText
+	(
+		const reflect::Registry& registry,
+		std::string_view text,
+		TourFile& file,
+		std::string* error
+	);
+
+	bool ReadTourFile
+	(
+		const reflect::Registry& registry,
+		const char* path,
+		TourFile& file,
+		std::string* error
+	);
+
 	std::string WriteTourText(const reflect::Registry& registry, const TourFile& file);
 
 	// First call of a tour: NEEDS_SAVE_DECISION when `isDocumentModified`, else READY. The run holds a copy of `file`.
 	// A run that is playing is replaced only when the new tour is READY: until then it is kept.
 	TourStatus StartTour(TourRun& run, const TourFile& file, bool isDocumentModified);
+
 	// The save question answered: true (saved or discarded) makes the new tour READY. False (cancel) drops it and goes
 	// back to the run that was playing, or to IDLE when there was none.
 	TourStatus AnswerSaveDecision(TourRun& run, bool shouldStart);
+
 	// The caller made a fresh document for the tour: the run starts on its current state, showing the introduction.
 	void BeginTour(TourRun& run, IDocument& document);
+
 	// Applies the next step's command and shows its text. False (with m_Error) when the command could not be applied; the
 	// document is then as before. FINISHED after the last step.
 	bool TourNext(TourRun& run, IDocument& document);
+
 	// Returns to the state the shown step started from and shows the previous step. False at the introduction.
 	bool TourBack(TourRun& run, IDocument& document);
+
 	// The user edited the document between steps: its state is not the one the tour left. Next would apply the step to a
 	// document the step does not expect, so the overlay offers ReturnToTour first (the user's edits stay as a branch).
 	bool IsTourOffPath(const TourRun& run, const IDocument& document);
+
 	bool ReturnToTour(TourRun& run, IDocument& document);
+
 	void StopTour(TourRun& run);
+
 	// Index in the document view of tour node `node`; NO_TOUR_INDEX when the document does not hold it (not added yet,
 	// undone, deleted).
 	u32 TourNodeViewIndex(const TourRun& run, const IDocument& document, i32 node);
+
 	// The step on screen, or null at the introduction.
 	const TourStep* ShownTourStep(const TourRun& run);
 } // namespace editor

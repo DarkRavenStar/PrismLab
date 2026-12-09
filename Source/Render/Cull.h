@@ -1,6 +1,7 @@
 // Source/Render/Cull.h
 // CPU frame preparation: frustum cull over the SOA bounds, 64-bit sort keys, a stable radix sort and the
 // delta-encoded draw stream.
+
 #pragma once
 
 #include <vector>
@@ -14,7 +15,7 @@
 
 namespace render
 {
-// ------------------------------------------------------------------------------------------------ view
+	// ------------------------------------------------------------------------------------------------ view
 	struct CullView
 	{
 		core::Frustum m_Frustum;
@@ -25,7 +26,13 @@ namespace render
 		PassType m_Pass = PassType::FORWARD;
 	};
 
-	CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassType pass);
+	CullView MakeCullView
+	(
+		const core::Mat4& viewProjection,
+		core::Vec3 cameraPosition,
+		f32 farDistance,
+		PassType pass
+	);
 
 	// ------------------------------------------------------------------------------------------------ sort key
 	// 64-bit key, most significant first: pass | pipeline | mesh | material | depth (front to back).
@@ -34,7 +41,9 @@ namespace render
 	constexpr u32 KEY_BITS_MESH = 12;
 	constexpr u32 KEY_BITS_MATERIAL = 16;
 	constexpr u32 KEY_BITS_DEPTH = 24;
-	static_assert(KEY_BITS_PASS + KEY_BITS_PIPELINE + KEY_BITS_MESH + KEY_BITS_MATERIAL + KEY_BITS_DEPTH == 64);
+	static_assert(
+		KEY_BITS_PASS + KEY_BITS_PIPELINE + KEY_BITS_MESH + KEY_BITS_MATERIAL + KEY_BITS_DEPTH == 64
+	);
 	constexpr u32 KEY_SHIFT_DEPTH = 0;
 	constexpr u32 KEY_SHIFT_MATERIAL = KEY_BITS_DEPTH;
 	constexpr u32 KEY_SHIFT_MESH = KEY_SHIFT_MATERIAL + KEY_BITS_MATERIAL;
@@ -88,7 +97,8 @@ namespace render
 
 	inline u32 EncodeDrawListEntry(DrawOp op, u32 argument)
 	{
-		return (static_cast<u32>(op) << DRAW_LIST_ARGUMENT_BITS) | (argument & STREAM_ARGUMENT_MASK);
+		return (static_cast<u32>(op) << DRAW_LIST_ARGUMENT_BITS) |
+			(argument & STREAM_ARGUMENT_MASK);
 	}
 
 	struct DrawList
@@ -111,12 +121,8 @@ namespace render
 			const u32 arg = word & STREAM_ARGUMENT_MASK;
 			switch (static_cast<DrawOp>(word >> DRAW_LIST_ARGUMENT_BITS))
 			{
-			case DrawOp::SET_PIPELINE:
-				sink.SetPipeline(arg);
-				break;
-			case DrawOp::SET_MESH:
-				sink.SetMesh(arg);
-				break;
+			case DrawOp::SET_PIPELINE: sink.SetPipeline(arg); break;
+			case DrawOp::SET_MESH: sink.SetMesh(arg); break;
 			case DrawOp::DRAW:
 				sink.Draw(firstInstance, arg);
 				firstInstance += arg;
@@ -127,7 +133,12 @@ namespace render
 
 	// ------------------------------------------------------------------------------------------------ steps
 	// Row indices of the instances that draw in the view's pass and are inside the frustum, in row order.
-	void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows);
+	void CullInstances
+	(
+		const InstanceTable& table,
+		const CullView& view,
+		std::vector<u32>& visibleRows
+	);
 
 	// One DrawItem per visible row, with its sort key.
 	void BuildDrawItems
@@ -141,7 +152,13 @@ namespace render
 
 	// Stable LSD radix sort by key (ties keep their input order, so the result is deterministic).
 	// `histogram` is the counting scratch (resized here, kept by the caller so a frame allocates nothing once warm; FrameScratch::m_SortHistogram).
-	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram);
+	void SortDrawItems
+	(
+		std::vector<DrawItem>& items,
+		std::vector<DrawItem>& scratch,
+		std::vector<u32>& histogram
+	);
+
 	// Same with a histogram of its own (one allocation per call): for tests and tools.
 	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch);
 
@@ -159,10 +176,12 @@ namespace render
 		u32 m_FrameDataLifetimePeakCapacityBytes = 0;
 		u32 m_FrameDataLifetimePeakRollovers = 0;
 		u32 m_InstancesTotal = 0;
+
 		META_PROPERTY(plot)
 		u32 m_InstancesVisible = 0; // drawn (with GPU occlusion: both phases together)
 		// GPU Hi-Z only: in the frustum but hidden behind the depth of this frame (0 otherwise)
 		u32 m_InstancesOccluded = 0;
+
 		META_PROPERTY(plot)
 		u32 m_DrawCalls = 0;
 		u32 m_PipelineChanges = 0;
@@ -174,11 +193,13 @@ namespace render
 		f32 m_CullMs = 0.0f;
 		f32 m_SortMs = 0.0f; // key build + radix sort
 		f32 m_StreamMs = 0.0f;
+
 		META_PROPERTY(plot)
 		f32 m_CpuMs = 0.0f; // cull + sort + stream (what the benchmark reports)
 		f32 m_UploadMs = 0.0f;
 		f32 m_GpuMs = 0.0f; // 0 when not measured
-		f32 m_GpuTimestampMs = 0.0f; // GPU time from timestamps (native Vulkan, timestamps tier); 0 when not measured
+		// GPU time from timestamps (native Vulkan, timestamps tier); 0 when not measured
+		f32 m_GpuTimestampMs = 0.0f;
 		u32 m_RenderPasses = 0; // after the frame graph merged passes
 		// compute passes of the frame graph (culling phases, pyramid levels, visibility history)
 		u32 m_ComputePasses = 0;
@@ -190,7 +211,8 @@ namespace render
 		std::vector<u32> m_VisibleRows;
 		std::vector<DrawItem> m_Items;
 		std::vector<DrawItem> m_SortScratch;
-		std::vector<u32> m_SortHistogram; // counting scratch of the serial SortDrawItems (was a thread_local inside it)
+		std::vector<u32>
+			m_SortHistogram; // counting scratch of the serial SortDrawItems (was a thread_local inside it)
 		// Buffers of the parallel systems (RenderSystems.h); unused by the serial reference functions.
 		std::vector<u32>
 			m_CullSlices; // phase 1 output: chunk c keeps its rows at [c * minimumItemsPerJob, c * minimumItemsPerJob + count[c])

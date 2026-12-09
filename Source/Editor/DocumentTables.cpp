@@ -55,7 +55,8 @@ namespace editor
 
 	void CancelEditStep(DocumentTables& tables)
 	{
-		if (undo::CancelStep(tables.m_Graph.m_History, MakeBindings(tables)) != undo::UndoError::NONE)
+		if (undo::CancelStep(tables.m_Graph.m_History, MakeBindings(tables)) !=
+			undo::UndoError::NONE)
 		{
 			// A step that cannot be reverted stays open: closed here, it is an ordinary step and undo keeps working.
 			EndEditStep(tables);
@@ -69,6 +70,7 @@ namespace editor
 			tables.m_Sidecar.m_Nodes.resize(nodeSlots);
 			tables.m_Sidecar.m_NodeTypes.resize(nodeSlots, ui::INVALID_INDEX);
 		}
+
 		if (tables.m_Sidecar.m_Sockets.size() < socketSlots)
 		{
 			tables.m_Sidecar.m_Sockets.resize(socketSlots);
@@ -92,18 +94,22 @@ namespace editor
 		{
 			resolvedOutputTypes.push_back(TypeOf(s));
 		}
+
 		for (const ui::SocketRow& s : inputs)
 		{
 			resolvedInputTypes.push_back(TypeOf(s));
 		}
+
 		if (outputTypes)
 		{
 			resolvedOutputTypes = *outputTypes;
 		}
+
 		if (inputTypes)
 		{
 			resolvedInputTypes = *inputTypes;
 		}
+
 		graph::NodeDesc desc;
 		desc.m_Type = kind;
 		desc.m_InputTypes = resolvedInputTypes;
@@ -113,21 +119,26 @@ namespace editor
 		{
 			return ui::INVALID_INDEX;
 		}
+
 		u32 socketSlotCount = 0;
 		for (u32 slot = 0; slot < outputs.size(); ++slot)
 		{
-			socketSlotCount = std::max(
+			socketSlotCount = std::max
+			(
 				socketSlotCount,
 				graph::FindSocket(tables.m_Graph, node, graph::Direction::OUTPUT, slot).m_Index + 1
 			);
 		}
+
 		for (u32 slot = 0; slot < inputs.size(); ++slot)
 		{
-			socketSlotCount = std::max(
+			socketSlotCount = std::max
+			(
 				socketSlotCount,
 				graph::FindSocket(tables.m_Graph, node, graph::Direction::INPUT, slot).m_Index + 1
 			);
 		}
+
 		GrowSidecar(tables, node.m_Index + 1, socketSlotCount);
 		tables.m_Sidecar.m_Nodes[node.m_Index] = row;
 		// A slot comes back once the history forgets its node, so the key counts up instead of naming the slot.
@@ -138,20 +149,25 @@ namespace editor
 		for (u32 slot = 0; slot < outputs.size(); ++slot)
 		{
 			tables.m_Sidecar
-				.m_Sockets[graph::FindSocket(tables.m_Graph, node, graph::Direction::OUTPUT, slot).m_Index] =
-				outputs[slot];
+				.m_Sockets[graph::FindSocket(tables.m_Graph, node, graph::Direction::OUTPUT, slot)
+							   .m_Index] = outputs[slot];
 		}
+
 		for (u32 slot = 0; slot < inputs.size(); ++slot)
 		{
-			tables.m_Sidecar.m_Sockets[graph::FindSocket(tables.m_Graph, node, graph::Direction::INPUT, slot).m_Index] =
-				inputs[slot];
+			tables.m_Sidecar
+				.m_Sockets[graph::FindSocket(tables.m_Graph, node, graph::Direction::INPUT, slot)
+							   .m_Index] = inputs[slot];
 		}
+
 		return node.m_Index;
 	}
 
 	void RebindFrameTitles(DocumentTables& tables)
 	{
-		for (std::size_t i = 0; i < tables.m_Sidecar.m_Frames.size() && i < tables.m_Sidecar.m_FrameTitles.size(); ++i)
+		for (std::size_t i = 0;
+			 i < tables.m_Sidecar.m_Frames.size() && i < tables.m_Sidecar.m_FrameTitles.size();
+			 ++i)
 		{
 			tables.m_Sidecar.m_Frames[i].m_Title = tables.m_Sidecar.m_FrameTitles[i].c_str();
 		}
@@ -166,6 +182,7 @@ namespace editor
 		{
 			row.m_TypeId = record.m_Type;
 		}
+
 		return row;
 	}
 
@@ -175,6 +192,7 @@ namespace editor
 		{
 			return;
 		}
+
 		tables.m_View.m_BuiltRevision = tables.m_Revision;
 		tables.m_View.m_Nodes.clear();
 		tables.m_View.m_Sockets.clear();
@@ -189,16 +207,25 @@ namespace editor
 		{
 			for (u32 to = 0; to < typeCount; ++to)
 			{
-				const bool isAllowed = graph::CanConnectTypes(
+				const bool isAllowed = graph::CanConnectTypes
+				(
 					tables.m_Graph.m_TypeRules,
 					static_cast<graph::SocketTypeId>(from),
 					static_cast<graph::SocketTypeId>(to)
 				);
-				tables.m_View.m_TypeCompatibility[static_cast<size_t>(from) * typeCount + to] = isAllowed ? 1 : 0;
+
+				tables.m_View.m_TypeCompatibility[static_cast<size_t>(from) * typeCount + to] =
+					isAllowed ? 1 : 0;
 			}
 		}
+
 		graph::ListNodes(tables.m_Graph, tables.m_View.m_NodeHandles);
-		std::vector<u32> socketToView(tables.m_Graph.m_Sockets.m_Pool.m_Slots.m_Capacity, ui::INVALID_INDEX);
+		std::vector<u32> socketToView
+		(
+			tables.m_Graph.m_Sockets.m_Pool.m_Slots.m_Capacity,
+			ui::INVALID_INDEX
+		);
+
 		for (graph::NodeHandle handle : tables.m_View.m_NodeHandles)
 		{
 			ui::NodeRow row = tables.m_Sidecar.m_Nodes[handle.m_Index];
@@ -207,30 +234,37 @@ namespace editor
 			{
 				const graph::SocketHandle socket =
 					graph::FindSocket(tables.m_Graph, handle, graph::Direction::OUTPUT, s);
+
 				socketToView[socket.m_Index] = static_cast<u32>(tables.m_View.m_Sockets.size());
 				tables.m_View.m_Sockets.push_back(ViewSocketRow(tables, socket));
 				tables.m_View.m_SocketHandles.push_back(socket);
 			}
+
 			for (u32 s = 0; s < row.m_InputCount; ++s)
 			{
 				const graph::SocketHandle socket =
 					graph::FindSocket(tables.m_Graph, handle, graph::Direction::INPUT, s);
+
 				socketToView[socket.m_Index] = static_cast<u32>(tables.m_View.m_Sockets.size());
 				tables.m_View.m_Sockets.push_back(ViewSocketRow(tables, socket));
 				tables.m_View.m_SocketHandles.push_back(socket);
 			}
+
 			if (tables.m_ViewDecorator.m_Decorate != nullptr)
 			{
-				tables.m_ViewDecorator.m_Decorate(
+				tables.m_ViewDecorator.m_Decorate
+				(
 					tables.m_ViewDecorator.m_Context,
 					static_cast<u32>(tables.m_View.m_Nodes.size()),
 					handle,
 					row
 				);
 			}
+
 			tables.m_View.m_Nodes.push_back(row);
 			tables.m_View.m_NodeTypes.push_back(tables.m_Sidecar.m_NodeTypes[handle.m_Index]);
 		}
+
 		std::vector<graph::LinkHandle> links;
 		graph::ListLinks(tables.m_Graph, links);
 		for (graph::LinkHandle handle : links)
@@ -240,6 +274,7 @@ namespace editor
 			{
 				tables.m_View.m_Links.push_back({ socketToView[record.m_FromSocket.m_Index],
 												  socketToView[record.m_ToSocket.m_Index] });
+
 				tables.m_View.m_LinkHandles.push_back(handle);
 			}
 		}
@@ -248,6 +283,7 @@ namespace editor
 	ui::GraphView MakeGraphView(const DocumentTables& tables)
 	{
 		EnsureView(tables);
+
 		return
 		{ std::span<const ui::NodeRow>(tables.m_View.m_Nodes),
 				 std::span<const ui::SocketRow>(tables.m_View.m_Sockets),
@@ -261,24 +297,35 @@ namespace editor
 	u32 NodeTypeIndex(const DocumentTables& tables, u32 node)
 	{
 		EnsureView(tables);
-		return node < tables.m_View.m_NodeTypes.size() ? tables.m_View.m_NodeTypes[node] : ui::INVALID_INDEX;
+
+		return node < tables.m_View.m_NodeTypes.size() ? tables.m_View.m_NodeTypes[node]
+													   : ui::INVALID_INDEX;
 	}
 
 	graph::NodeHandle NodeAt(const DocumentTables& tables, u32 viewIndex)
 	{
 		EnsureView(tables);
-		return viewIndex < tables.m_View.m_NodeHandles.size() ? tables.m_View.m_NodeHandles[viewIndex]
-															  : graph::NodeHandle{};
+
+		return viewIndex < tables.m_View.m_NodeHandles.size()
+			? tables.m_View.m_NodeHandles[viewIndex]
+			: graph::NodeHandle{};
 	}
 
 	// ---- Undo: the document's own domain ------------------------------------------------------------------------------
 
 	namespace
 	{
-		const char* const GRAPH_DOCUMENT_OP_NAMES[] = { "NODE_ROW", "SOCKET_ROW", "NODE_SETTINGS", "FRAMES" };
+		const char* const GRAPH_DOCUMENT_OP_NAMES[] =
+		{ "NODE_ROW",
+														"SOCKET_ROW",
+														"NODE_SETTINGS",
+														"FRAMES" };
 
 		// FRAMES payload: u32 count, then per frame the FrameRow (title pointer cleared), then per frame u32 length + the title.
-		std::vector<u8> EncodeFrames(std::span<const ui::FrameRow> frames, const std::vector<std::string>& titles)
+		std::vector<u8> EncodeFrames(
+			std::span<const ui::FrameRow> frames,
+			const std::vector<std::string>& titles
+		)
 		{
 			std::vector<u8> bytes;
 			auto append = [&bytes](const void* data, std::size_t size)
@@ -286,6 +333,7 @@ namespace editor
 				const u8* const begin = static_cast<const u8*>(data);
 				bytes.insert(bytes.end(), begin, begin + size);
 			};
+
 			const u32 count = static_cast<u32>(frames.size());
 			append(&count, sizeof(count));
 			for (ui::FrameRow frame : frames)
@@ -293,6 +341,7 @@ namespace editor
 				frame.m_Title = nullptr; // points into the document's strings: never stored
 				append(&frame, sizeof(frame));
 			}
+
 			for (u32 i = 0; i < count; ++i)
 			{
 				const std::string& title = i < titles.size() ? titles[i] : std::string();
@@ -300,6 +349,7 @@ namespace editor
 				append(&length, sizeof(length));
 				append(title.data(), length);
 			}
+
 			return bytes;
 		}
 
@@ -316,10 +366,13 @@ namespace editor
 				{
 					return false;
 				}
+
 				std::memcpy(data, bytes.data() + at, size);
 				at += size;
+
 				return true;
 			};
+
 			u32 count = 0;
 			if (!read(&count, sizeof(count)))
 			{
@@ -331,6 +384,7 @@ namespace editor
 			{
 				return false;
 			}
+
 			core::StdVector<ui::FrameRow> decodedFrames(count, frames.get_allocator());
 			std::vector<std::string> decodedTitles(count);
 			for (ui::FrameRow& frame : decodedFrames)
@@ -348,11 +402,14 @@ namespace editor
 				{
 					return false;
 				}
+
 				title.assign(reinterpret_cast<const char*>(bytes.data() + at), length);
 				at += length;
 			}
+
 			frames = std::move(decodedFrames);
 			titles = std::move(decodedTitles);
+
 			return true;
 		}
 	} // namespace
@@ -377,11 +434,21 @@ namespace editor
 		{
 		case GraphDocumentOp::NODE_ROW:
 			return change.m_TargetIndex < sidecar.m_Nodes.size()
-				? undo::ApplyRowChange(sidecar.m_Nodes[change.m_TargetIndex], history, change, direction)
+				? undo::ApplyRowChange(
+					  sidecar.m_Nodes[change.m_TargetIndex],
+					  history,
+					  change,
+					  direction
+				  )
 				: undo::UndoError::APPLY_FAILED;
 		case GraphDocumentOp::SOCKET_ROW:
 			return change.m_TargetIndex < sidecar.m_Sockets.size()
-				? undo::ApplyRowChange(sidecar.m_Sockets[change.m_TargetIndex], history, change, direction)
+				? undo::ApplyRowChange(
+					  sidecar.m_Sockets[change.m_TargetIndex],
+					  history,
+					  change,
+					  direction
+				  )
 				: undo::UndoError::APPLY_FAILED;
 		case GraphDocumentOp::NODE_SETTINGS:
 		{
@@ -390,6 +457,7 @@ namespace editor
 			{
 				return undo::UndoError::APPLY_FAILED;
 			}
+
 			ui::NodeRow& row = sidecar.m_Nodes[change.m_TargetIndex];
 			NodeSettings settings = ReadStoredNodeSettings(row);
 			const undo::PatchTarget target =
@@ -397,20 +465,29 @@ namespace editor
 				.m_Object = &settings,
 				.m_Size = sizeof(NodeSettings),
 			};
-			const undo::UndoError error = undo::ApplyFieldChange(target, history, change, direction);
+
+			const undo::UndoError error =
+				undo::ApplyFieldChange(target, history, change, direction);
+
 			if (error == undo::UndoError::NONE)
 			{
 				WriteNodeSettings(row, settings);
 			}
+
 			return error;
 		}
 		case GraphDocumentOp::FRAMES:
-			return DecodeFrames(undo::BytesToWrite(history, change, direction), sidecar.m_Frames, sidecar.m_FrameTitles)
+			return DecodeFrames
+				   (
+					   undo::BytesToWrite(history, change, direction),
+					   sidecar.m_Frames,
+					   sidecar.m_FrameTitles
+				   )
 				? undo::UndoError::NONE
 				: undo::UndoError::APPLY_FAILED;
-		case GraphDocumentOp::COUNT:
-			break;
+		case GraphDocumentOp::COUNT: break;
 		}
+
 		return undo::UndoError::APPLY_FAILED;
 	}
 
@@ -425,6 +502,7 @@ namespace editor
 	{
 		RebindFrameTitles(tables);
 		BumpRevision(tables);
+
 		return error == undo::UndoError::NONE;
 	}
 
@@ -467,11 +545,14 @@ namespace editor
 	)
 	{
 		const std::vector<u8> before = EncodeFrames(beforeFrames, beforeTitles);
-		const std::vector<u8> after = EncodeFrames(tables.m_Sidecar.m_Frames, tables.m_Sidecar.m_FrameTitles);
+		const std::vector<u8> after =
+			EncodeFrames(tables.m_Sidecar.m_Frames, tables.m_Sidecar.m_FrameTitles);
+
 		if (before == after)
 		{
 			return;
 		}
+
 		undo::ChangeDesc desc;
 		desc.m_Domain = &GRAPH_DOCUMENT_CHANGES;
 		desc.m_Op = static_cast<u16>(GraphDocumentOp::FRAMES);
@@ -489,11 +570,13 @@ namespace editor
 			// an unknown kind name gives an invalid kind index: refuse it, do not read past the table
 			return ui::INVALID_INDEX;
 		}
+
 		const NodeRows rows = BuildNodeRows((*tables.m_Types)[kindIndex], pos);
 		undo::BeginStep(tables.m_Graph.m_History, "Add node");
 		const u32 slot = CreateNodeFromRows(tables, rows, kindIndex);
 		EndEditStep(tables);
 		BumpRevision(tables);
+
 		return FindViewNode(tables, slot);
 	}
 
@@ -501,7 +584,14 @@ namespace editor
 	{
 		if (typeIndex >= tables.m_Types->size())
 		{
-			return CreateNode(tables, rows.m_Node, ui::INVALID_INDEX, rows.m_Outputs, rows.m_Inputs);
+			return CreateNode
+			(
+				tables,
+				rows.m_Node,
+				ui::INVALID_INDEX,
+				rows.m_Outputs,
+				rows.m_Inputs
+			);
 		}
 
 		auto toTypes = [](const std::vector<SocketDeclaration>& declarations)
@@ -509,17 +599,31 @@ namespace editor
 			std::vector<graph::SocketTypeId> ids;
 			for (const SocketDeclaration& declaration : declarations)
 			{
-				ids.push_back(
-					declaration.m_TypeId != 0xff ? declaration.m_TypeId
-												 : static_cast<graph::SocketTypeId>(declaration.m_Type)
+				ids.push_back
+				(
+					declaration.m_TypeId != 0xff
+						? declaration.m_TypeId
+						: static_cast<graph::SocketTypeId>(declaration.m_Type)
 				);
 			}
+
 			return ids;
 		};
+
 		const NodeType& nodeType = (*tables.m_Types)[typeIndex];
 		const std::vector<graph::SocketTypeId> outputTypes = toTypes(nodeType.m_Outputs);
 		const std::vector<graph::SocketTypeId> inputTypes = toTypes(nodeType.m_Inputs);
-		return CreateNode(tables, rows.m_Node, typeIndex, rows.m_Outputs, rows.m_Inputs, &outputTypes, &inputTypes);
+
+		return CreateNode
+		(
+			tables,
+			rows.m_Node,
+			typeIndex,
+			rows.m_Outputs,
+			rows.m_Inputs,
+			&outputTypes,
+			&inputTypes
+		);
 	}
 
 	u32 FindViewNode(const DocumentTables& tables, u32 slot)
@@ -532,10 +636,15 @@ namespace editor
 				return i;
 			}
 		}
+
 		return ui::INVALID_INDEX;
 	}
 
-	InsertionResult InsertNodes(DocumentTables& tables, const NodeInsertion& insertion, const char* undoLabel)
+	InsertionResult InsertNodes(
+		DocumentTables& tables,
+		const NodeInsertion& insertion,
+		const char* undoLabel
+	)
 	{
 		InsertionResult result;
 		if (insertion.m_Nodes.empty())
@@ -549,17 +658,21 @@ namespace editor
 		for (u32 node = 0; node < insertion.m_Nodes.size(); ++node)
 		{
 			const InsertedNode& inserted = insertion.m_Nodes[node];
-			const u32 slot = CreateNodeFromRows(
+			const u32 slot = CreateNodeFromRows
+			(
 				tables,
 				rows[node],
 				inserted.m_IsReroute ? ui::INVALID_INDEX : inserted.m_NodeTypeIndex
 			);
+
 			if (slot == ui::INVALID_INDEX)
 			{
 				CancelEditStep(tables); // the graph is full: no part of the insertion stays
 				BumpRevision(tables);
+
 				return result;
 			}
+
 			slots.push_back(slot);
 		}
 
@@ -581,8 +694,10 @@ namespace editor
 					const graph::SocketHandle output =
 						tables.m_View.m_SocketHandles[from.m_FirstSocket + link.m_FromOutput];
 					const graph::SocketHandle input =
-						tables.m_View.m_SocketHandles[to.m_FirstSocket + to.m_OutputCount + link.m_ToInput];
-					isAdded = graph::AddLink(tables.m_Graph, output, input, nullptr) == graph::Error::NONE;
+						tables.m_View
+							.m_SocketHandles[to.m_FirstSocket + to.m_OutputCount + link.m_ToInput];
+					isAdded = graph::AddLink(tables.m_Graph, output, input, nullptr) ==
+						graph::Error::NONE;
 				}
 			}
 
@@ -594,20 +709,24 @@ namespace editor
 
 		EndEditStep(tables);
 		BumpRevision(tables);
+
 		return result;
 	}
 
 	u32 AddLinkedNode(DocumentTables& tables, u32 kindIndex, ui::Vec2 pos, u32 fromSocket)
 	{
 		EnsureView(tables);
-		if (kindIndex >= tables.m_Types->size() || fromSocket >= tables.m_View.m_SocketHandles.size())
+		if (kindIndex >= tables.m_Types->size() ||
+			fromSocket >= tables.m_View.m_SocketHandles.size())
 		{
 			return AddNode(tables, kindIndex, pos);
 		}
 
 		// Adding the node rebuilds the view: the dragged socket is found again by its handle.
 		const graph::SocketHandle dragged = tables.m_View.m_SocketHandles[fromSocket];
-		undo::BeginStep(tables.m_Graph.m_History, "Add node"); // the steps of AddNode and Connect join this one
+		// the steps of AddNode and Connect join this one
+		undo::BeginStep(tables.m_Graph.m_History, "Add node");
+
 		const u32 node = AddNode(tables, kindIndex, pos);
 		const ui::GraphView view = MakeGraphView(tables);
 		u32 draggedSocket = ui::INVALID_INDEX;
@@ -621,8 +740,9 @@ namespace editor
 		}
 
 		ui::LinkRow link;
-		const bool isRefused =
-			FindLinkToNode(view, node, draggedSocket, link) && !Connect(tables, link.m_FromSocket, link.m_ToSocket);
+		const bool isRefused = FindLinkToNode(view, node, draggedSocket, link) &&
+			!Connect(tables, link.m_FromSocket, link.m_ToSocket);
+
 		if (isRefused && !undo::IsStepOpen(tables.m_Graph.m_History))
 		{
 			// A refused link cancels the whole open step, the node with it: add the node alone.
@@ -631,6 +751,7 @@ namespace editor
 
 		// A step that could not be cancelled is still open and holds the node: it is closed like any other.
 		EndEditStep(tables);
+
 		return node;
 	}
 
@@ -640,15 +761,22 @@ namespace editor
 		const u32 slot = CreateNodeFromRows(tables, BuildRerouteRows(pos, type), ui::INVALID_INDEX);
 		EndEditStep(tables);
 		BumpRevision(tables);
+
 		return FindViewNode(tables, slot);
 	}
 
-	void MoveSelection(DocumentTables& tables, std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta)
+	void MoveSelection(
+		DocumentTables& tables,
+		std::span<const u32> nodes,
+		std::span<const u32> frames,
+		ui::Vec2 delta
+	)
 	{
 		if (nodes.empty() && frames.empty())
 		{
 			return;
 		}
+
 		undo::BeginStep(tables.m_Graph.m_History, "Move");
 		for (u32 node : nodes)
 		{
@@ -660,16 +788,20 @@ namespace editor
 				RecordNodeRow(tables, handle.m_Index, before);
 			}
 		}
+
 		if (!frames.empty())
 		{
 			const core::StdVector<ui::FrameRow> beforeFrames = tables.m_Sidecar.m_Frames;
 			const std::vector<std::string> beforeTitles = tables.m_Sidecar.m_FrameTitles;
 			for (u32 f : frames)
 			{
-				tables.m_Sidecar.m_Frames[f].m_Position = tables.m_Sidecar.m_Frames[f].m_Position + delta;
+				tables.m_Sidecar.m_Frames[f].m_Position =
+					tables.m_Sidecar.m_Frames[f].m_Position + delta;
 			}
+
 			RecordFrames(tables, beforeFrames, beforeTitles);
 		}
+
 		EndEditStep(tables);
 		BumpRevision(tables);
 	}
@@ -706,11 +838,13 @@ namespace editor
 		{
 			CancelEditStep(tables); // the node and the link are back where they were
 			BumpRevision(tables);
+
 			return false;
 		}
 
 		EndEditStep(tables);
 		BumpRevision(tables);
+
 		return true;
 	}
 
@@ -726,16 +860,25 @@ namespace editor
 		{
 			return false;
 		}
+
 		return ConnectReplacing(tables, outputSocket, inputSocket, link, "Move link");
 	}
 
-	bool ConnectReplacing(DocumentTables& tables, u32 outputSocket, u32 inputSocket, u32 movedLink, const char* label)
+	bool ConnectReplacing(
+		DocumentTables& tables,
+		u32 outputSocket,
+		u32 inputSocket,
+		u32 movedLink,
+		const char* label
+	)
 	{
 		EnsureView(tables);
-		if (outputSocket >= tables.m_View.m_SocketHandles.size() || inputSocket >= tables.m_View.m_SocketHandles.size())
+		if (outputSocket >= tables.m_View.m_SocketHandles.size() ||
+			inputSocket >= tables.m_View.m_SocketHandles.size())
 		{
 			return false;
 		}
+
 		const graph::SocketHandle from = tables.m_View.m_SocketHandles[outputSocket];
 		const graph::SocketHandle to = tables.m_View.m_SocketHandles[inputSocket];
 		u32 replacedLink = ui::INVALID_INDEX;
@@ -746,24 +889,30 @@ namespace editor
 				replacedLink = l;
 			}
 		}
+
 		undo::BeginStep(tables.m_Graph.m_History, label);
 		if (movedLink != ui::INVALID_INDEX)
 		{
 			graph::RemoveLink(tables.m_Graph, tables.m_View.m_LinkHandles[movedLink]);
 		}
+
 		if (replacedLink != ui::INVALID_INDEX)
 		{
 			graph::RemoveLink(tables.m_Graph, tables.m_View.m_LinkHandles[replacedLink]);
 		}
+
 		const graph::Error error = graph::AddLink(tables.m_Graph, from, to, nullptr);
 		if (error != graph::Error::NONE)
 		{
 			CancelEditStep(tables); // the moved and the replaced link are back
 			BumpRevision(tables);
+
 			return false;
 		}
+
 		EndEditStep(tables);
 		BumpRevision(tables);
+
 		return true;
 	}
 
@@ -787,7 +936,8 @@ namespace editor
 		undo::BeginStep(tables.m_Graph.m_History, "Disconnect");
 		for (graph::LinkHandle handle : removedLinks)
 		{
-			graph::RemoveLink(tables.m_Graph, handle); // a handle named twice is stale the second time: nothing happens
+			// a handle named twice is stale the second time: nothing happens
+			graph::RemoveLink(tables.m_Graph, handle);
 		}
 
 		EndEditStep(tables);
@@ -810,7 +960,9 @@ namespace editor
 				removedNodes.push_back(tables.m_View.m_NodeHandles[i]);
 			}
 		}
-		const bool hasSelectedFrame = std::any_of(
+
+		const bool hasSelectedFrame = std::any_of
+		(
 			frames.begin(),
 			frames.end(),
 			[](u8 v)
@@ -818,15 +970,18 @@ namespace editor
 				return v != 0;
 			}
 		);
+
 		if (removedNodes.empty() && !hasSelectedFrame)
 		{
 			return;
 		}
+
 		undo::BeginStep(tables.m_Graph.m_History, undoLabel);
 		for (graph::NodeHandle handle : removedNodes)
 		{
 			graph::RemoveNode(tables.m_Graph, handle);
 		}
+
 		if (hasSelectedFrame)
 		{
 			const core::StdVector<ui::FrameRow> beforeFrames = tables.m_Sidecar.m_Frames;
@@ -839,14 +994,17 @@ namespace editor
 				{
 					continue;
 				}
+
 				keptFrames.push_back(tables.m_Sidecar.m_Frames[f]);
 				keptFrameTitles.push_back(tables.m_Sidecar.m_FrameTitles[f]);
 			}
+
 			tables.m_Sidecar.m_Frames = std::move(keptFrames);
 			tables.m_Sidecar.m_FrameTitles = std::move(keptFrameTitles);
 			RebindFrameTitles(tables);
 			RecordFrames(tables, beforeFrames, beforeTitles);
 		}
+
 		EndEditStep(tables);
 		BumpRevision(tables);
 	}
@@ -854,7 +1012,9 @@ namespace editor
 	void DeleteAndReconnect(DocumentTables& tables, std::span<const u8> nodes)
 	{
 		EnsureView(tables);
-		const std::vector<ui::LinkRow> reconnections = PlanReconnections(MakeGraphView(tables), nodes);
+		const std::vector<ui::LinkRow> reconnections =
+			PlanReconnections(MakeGraphView(tables), nodes);
+
 		std::vector<graph::NodeHandle> removedNodes;
 		for (u32 node = 0; node < tables.m_View.m_NodeHandles.size() && node < nodes.size(); ++node)
 		{
@@ -879,7 +1039,8 @@ namespace editor
 		// The view is rebuilt only after BumpRevision, so its socket indices still name the sockets of the plan.
 		for (const ui::LinkRow& link : reconnections)
 		{
-			graph::AddLink(
+			graph::AddLink
+			(
 				tables.m_Graph,
 				tables.m_View.m_SocketHandles[link.m_FromSocket],
 				tables.m_View.m_SocketHandles[link.m_ToSocket],
@@ -905,6 +1066,7 @@ namespace editor
 				RecordNodeRow(tables, slot, before);
 			}
 		}
+
 		EndEditStep(tables);
 		BumpRevision(tables);
 	}
@@ -925,8 +1087,10 @@ namespace editor
 			{
 				tables.m_Sidecar.m_Nodes[handle.m_Index].m_Flags &= ~ui::NODE_ACTIVE;
 			}
+
 			RecordNodeRow(tables, handle.m_Index, before);
 		}
+
 		EndEditStep(tables);
 		BumpRevision(tables);
 	}
@@ -938,7 +1102,9 @@ namespace editor
 		{
 			return;
 		}
-		const u64 dragKey = COALESCE_NODE_WIDTH | handle.m_Index; // one undo step per drag of the width
+
+		// one undo step per drag of the width
+		const u64 dragKey = COALESCE_NODE_WIDTH | handle.m_Index;
 		undo::BeginStep(tables.m_Graph.m_History, "Resize", dragKey);
 		const ui::NodeRow before = tables.m_Sidecar.m_Nodes[handle.m_Index];
 		tables.m_Sidecar.m_Nodes[handle.m_Index].m_Width = width;
@@ -959,6 +1125,7 @@ namespace editor
 		{
 			return;
 		}
+
 		// The plan works on view indices over the sidecar rows by slot, so translate through the handles.
 		std::vector<u32> liveSlots;
 		std::vector<u32> selectedSlots;
@@ -970,6 +1137,7 @@ namespace editor
 				selectedSlots.push_back(tables.m_View.m_NodeHandles[i].m_Index);
 			}
 		}
+
 		const NodeFieldChanges changes = PlanNodeFieldChanges
 		(
 			tables.m_Sidecar.m_Nodes,
@@ -978,17 +1146,27 @@ namespace editor
 			selectedSlots,
 			edits
 		);
+
 		if (changes.m_Changes.empty())
 		{
 			return;
 		}
+
 		ApplyNodeFieldChanges(tables.m_Sidecar.m_Nodes, changes, true);
 		// One change per field of each node it reached; one drag of a field (same coalesce key) stays one undo step.
 		undo::BeginStep(tables.m_Graph.m_History, changes.m_Label.c_str(), changes.m_CoalesceKey);
 		for (const NodeFieldChange& change : changes.m_Changes)
 		{
 			char path[undo::PATH_CAPACITY];
-			std::snprintf(path, sizeof(path), "node %u settings +%u", change.m_Node, change.m_Offset);
+			std::snprintf
+			(
+				path,
+				sizeof(path),
+				"node %u settings +%u",
+				change.m_Node,
+				change.m_Offset
+			);
+
 			undo::ChangeDesc desc;
 			desc.m_Domain = &GRAPH_DOCUMENT_CHANGES;
 			desc.m_Op = static_cast<u16>(GraphDocumentOp::NODE_SETTINGS);
@@ -996,13 +1174,15 @@ namespace editor
 			desc.m_Offset = change.m_Offset;
 			desc.m_Path = path;
 			const u8* const bytes = changes.m_Bytes.data() + change.m_ByteBegin;
-			undo::RecordChange(
+			undo::RecordChange
+			(
 				tables.m_Graph.m_History,
 				desc,
 				{ bytes, change.m_Size },
 				{ bytes + change.m_Size, change.m_Size }
 			);
 		}
+
 		EndEditStep(tables);
 		BumpRevision(tables);
 	}
@@ -1014,6 +1194,7 @@ namespace editor
 		{
 			return;
 		}
+
 		const u32 slot = tables.m_View.m_SocketHandles[socket].m_Index;
 		const ui::SocketRow before = tables.m_Sidecar.m_Sockets[slot];
 		if (component >= ui::ComponentCountOf(before) || !std::isfinite(value) ||
@@ -1021,11 +1202,14 @@ namespace editor
 		{
 			return;
 		}
-		undo::BeginStep(
+
+		undo::BeginStep
+		(
 			tables.m_Graph.m_History,
 			"Edit value",
 			COALESCE_SOCKET_VALUE | (slot * ui::MAX_VECTOR_COMPONENTS + component)
 		); // one undo step per drag of a field
+
 		ui::SetRowComponent(tables.m_Sidecar.m_Sockets[slot], component, value);
 		RecordSocketRow(tables, slot, before);
 		EndEditStep(tables);
@@ -1036,10 +1220,12 @@ namespace editor
 	{
 		EnsureView(tables);
 		if (socket >= tables.m_View.m_SocketHandles.size() ||
-			tables.m_Sidecar.m_Sockets[tables.m_View.m_SocketHandles[socket].m_Index].m_Color == color)
+			tables.m_Sidecar.m_Sockets[tables.m_View.m_SocketHandles[socket].m_Index].m_Color ==
+				color)
 		{
 			return;
 		}
+
 		const u32 slot = tables.m_View.m_SocketHandles[socket].m_Index;
 		// One undo step per drag in the colour picker.
 		undo::BeginStep(tables.m_Graph.m_History, "Edit colour", COALESCE_SOCKET_COLOR | slot);
@@ -1062,6 +1248,7 @@ namespace editor
 			{
 				continue;
 			}
+
 			const ui::NodeRow& node = tables.m_View.m_Nodes[i];
 			const f32 w = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
 			const f32 h = ui::NodeCardHeight(view, node, isSocketLinked);
@@ -1069,10 +1256,12 @@ namespace editor
 			box = have ? ui::RectUnion(box, r) : r;
 			have = true;
 		}
+
 		if (!have)
 		{
 			return;
 		}
+
 		const core::StdVector<ui::FrameRow> beforeFrames = tables.m_Sidecar.m_Frames;
 		const std::vector<std::string> beforeTitles = tables.m_Sidecar.m_FrameTitles;
 		box = ui::ExpandRect(box, FRAME_PADDING);
@@ -1096,6 +1285,7 @@ namespace editor
 		{
 			return;
 		}
+
 		EnsureView(tables);
 		undo::BeginStep(tables.m_Graph.m_History, "Reset to default");
 		for (const SocketReset& reset : resets)
@@ -1105,6 +1295,7 @@ namespace editor
 			ApplyDefaultValue(*reset.m_Declaration, tables.m_Sidecar.m_Sockets[slot]);
 			RecordSocketRow(tables, slot, before);
 		}
+
 		EndEditStep(tables);
 		BumpRevision(tables);
 	}
@@ -1129,6 +1320,7 @@ namespace editor
 		{
 			return false;
 		}
+
 		return FinishNavigation(tables, undo::Undo(tables.m_Graph.m_History, MakeBindings(tables)));
 	}
 
@@ -1138,12 +1330,17 @@ namespace editor
 		{
 			return false;
 		}
+
 		return FinishNavigation(tables, undo::Redo(tables.m_Graph.m_History, MakeBindings(tables)));
 	}
 
 	bool JumpToStep(DocumentTables& tables, u32 step)
 	{
-		return FinishNavigation(tables, undo::JumpToStep(tables.m_Graph.m_History, MakeBindings(tables), step));
+		return FinishNavigation
+		(
+			tables,
+			undo::JumpToStep(tables.m_Graph.m_History, MakeBindings(tables), step)
+		);
 	}
 
 	void EndCoalescing(DocumentTables& tables)
@@ -1156,13 +1353,17 @@ namespace editor
 	NodeSettings StoredNodeSettings(const DocumentTables& tables, u32 node)
 	{
 		const graph::NodeHandle handle = NodeAt(tables, node);
-		return handle.m_Generation == 0 ? NodeSettings{} : ReadNodeSettings(tables.m_Sidecar.m_Nodes[handle.m_Index]);
+
+		return handle.m_Generation == 0
+			? NodeSettings{}
+			: ReadNodeSettings(tables.m_Sidecar.m_Nodes[handle.m_Index]);
 	}
 
 	NodeSettings StoredNodeSettingsOfSlot(const DocumentTables& tables, u32 slot)
 	{
-		return slot < tables.m_Sidecar.m_Nodes.size() ? ReadStoredNodeSettings(tables.m_Sidecar.m_Nodes[slot])
-													  : NodeSettings{};
+		return slot < tables.m_Sidecar.m_Nodes.size()
+			? ReadStoredNodeSettings(tables.m_Sidecar.m_Nodes[slot])
+			: NodeSettings{};
 	}
 
 	void AddStoredFrame(DocumentTables& tables, const ui::FrameRow& frame, const std::string& title)

@@ -1,5 +1,6 @@
 // Source/Render/Mesh.h
 // Procedural meshes (cube, sphere, torus, cylinder, plane): vertex/index data on the CPU, with a bounding sphere.
+
 #pragma once
 
 #include <vector>
@@ -9,7 +10,7 @@
 
 namespace render
 {
-// 32 bytes; the GPU vertex layout of the forward shader (position, normal, uv).
+	// 32 bytes; the GPU vertex layout of the forward shader (position, normal, uv).
 	struct Vertex
 	{
 		f32 m_Position[3] = {};
@@ -35,11 +36,12 @@ namespace render
 
 	constexpr u32 COUNT = 5;
 
-// Unit-sized shapes centred on the origin: cube edge 1, sphere / cylinder diameter 1, torus outer diameter 1,
-// plane 1 x 1 in XZ facing +Y. `detail` multiplies the tessellation (1 = default).
+	// Unit-sized shapes centred on the origin: cube edge 1, sphere / cylinder diameter 1, torus outer diameter 1,
+	// plane 1 x 1 in XZ facing +Y. `detail` multiplies the tessellation (1 = default).
 	MeshGeometry MakeMesh(MeshShape shape, u32 detail = 1);
+
 	const char* MeshShapeName(MeshShape shape);
 
-// Sets m_Bounds to the bounding box centre and the farthest vertex distance from it.
+	// Sets m_Bounds to the bounding box centre and the farthest vertex distance from it.
 	void ComputeBoundingSphere(MeshGeometry& mesh);
-}  // namespace render
+} // namespace render

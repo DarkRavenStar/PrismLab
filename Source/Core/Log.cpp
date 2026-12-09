@@ -4,7 +4,7 @@
 #include <cstdio>
 
 #ifdef __ANDROID__
-#include <android/log.h>  // lower case: the NDK header; Windows hosts ignore case, the Android build machine does not
+#include <android/log.h> // lower case: the NDK header; Windows hosts ignore case, the Android build machine does not
 #endif
 #ifdef __OHOS__
 #include <hilog/log.h>
@@ -32,12 +32,19 @@ namespace core
 												   ANDROID_LOG_INFO,
 												   ANDROID_LOG_WARN,
 												   ANDROID_LOG_ERROR };
+
 			__android_log_write(ANDROID_PRIORITIES[static_cast<int>(level)], "engine", message);
 #else
 			std::fprintf(stderr, "[%s] %s\n", LogLevelName(level), message);
 #ifdef __OHOS__
 			// An app's stderr is not shown by hilog, so the line goes there too; "%{public}s" keeps it readable.
-			constexpr ::LogLevel OHOS_PRIORITIES[] = { ::LOG_DEBUG, ::LOG_DEBUG, ::LOG_INFO, ::LOG_WARN, ::LOG_ERROR };
+			constexpr ::LogLevel OHOS_PRIORITIES[] =
+			{ ::LOG_DEBUG,
+													   ::LOG_DEBUG,
+													   ::LOG_INFO,
+													   ::LOG_WARN,
+													   ::LOG_ERROR };
+
 			constexpr unsigned int OHOS_LOG_DOMAIN = 0x0001;
 			const ::LogLevel priority = OHOS_PRIORITIES[static_cast<int>(level)];
 			OH_LOG_Print(LOG_APP, priority, OHOS_LOG_DOMAIN, "engine", "%{public}s", message);
@@ -80,17 +87,13 @@ namespace core
 	{
 		switch (level)
 		{
-		case LogLevel::TRACE:
-			return "TRACE";
-		case LogLevel::DEBUG:
-			return "DEBUG";
-		case LogLevel::INFO:
-			return "INFO";
-		case LogLevel::WARNING:
-			return "WARN";
-		case LogLevel::ERR:
-			return "ERROR";
+		case LogLevel::TRACE: return "TRACE";
+		case LogLevel::DEBUG: return "DEBUG";
+		case LogLevel::INFO: return "INFO";
+		case LogLevel::WARNING: return "WARN";
+		case LogLevel::ERR: return "ERROR";
 		}
+
 		return "?";
 	}
 
@@ -100,6 +103,7 @@ namespace core
 		{
 			return;
 		}
+
 		char line[LOG_LINE_CAPACITY];
 		va_list args;
 		va_start(args, format);
@@ -114,11 +118,13 @@ namespace core
 		{
 			return;
 		}
+
 		char line[LOG_LINE_CAPACITY];
 		va_list args;
 		va_start(args, format);
 		std::vsnprintf(line, sizeof(line), format, args);
 		va_end(args);
-		(g_DefaultContext.m_Sink ? g_DefaultContext.m_Sink : DefaultSink)(g_DefaultContext.m_SinkUserData, level, line);
+		(g_DefaultContext.m_Sink ? g_DefaultContext.m_Sink
+								 : DefaultSink)(g_DefaultContext.m_SinkUserData, level, line);
 	}
 } // namespace core

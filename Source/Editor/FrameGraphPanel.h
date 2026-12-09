@@ -10,6 +10,7 @@
 // `editor::DrawFrameGraphPanel(panel);` once per frame between NewFrame and Render. `MakeDemoFrameGraph()` builds a
 // representative frame (shadow map, forward with a merged overlay, bloom, tonemap, a culled debug pass, a readback) for
 // builds without a GPU.
+
 #pragma once
 
 #include <deque>
@@ -39,8 +40,10 @@ namespace editor
 
 		// Text formatted from m_View when it is set, so a drawn frame formats and joins nothing.
 		std::string m_SummaryText; // the counts and sizes of the header line
-		std::vector<FrameGraphTextureText> m_TextureTexts; // m_TextureTexts[i] belongs to m_View.m_Textures[i]
-		std::vector<std::string> m_BufferSizeTexts; // m_BufferSizeTexts[i] belongs to m_View.m_Buffers[i]
+		std::vector<FrameGraphTextureText>
+			m_TextureTexts; // m_TextureTexts[i] belongs to m_View.m_Textures[i]
+		std::vector<std::string>
+			m_BufferSizeTexts; // m_BufferSizeTexts[i] belongs to m_View.m_Buffers[i]
 
 		// Canvas rows built from m_View (names must stay at stable addresses: deque).
 		std::vector<ui::NodeRow> m_Nodes;
@@ -51,11 +54,19 @@ namespace editor
 	};
 
 	// Replaces the plan and rebuilds the canvas rows and texts; the view is fitted again.
-	void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& view, bool isLive);
+	void SetFrameGraph
+	(
+		FrameGraphPanel& panel,
+		const render::FrameGraphDebugView& view,
+		bool isLive
+	);
+
 	// Shows the compiled plan of a running renderer. Builds nothing when that plan is the live one already shown, or when
 	// `graph` has no pass. True when the panel was rebuilt.
 	bool RefreshLiveFrameGraph(FrameGraphPanel& panel, const render::FrameGraph& graph);
+
 	void DrawFrameGraphPanel(FrameGraphPanel& panel);
+
 	// A representative frame compiled with the real planner (no GPU needed).
 	render::FrameGraphDebugView MakeDemoFrameGraph();
 } // namespace editor

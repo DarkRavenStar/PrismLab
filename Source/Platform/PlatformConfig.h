@@ -1,6 +1,7 @@
 // Source/Platform/PlatformConfig.h
 // Compile-time platform selection, the platform kind and the one error enum every platform call returns.
 // Macros and plain enums only; this header includes no platform header.
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -66,8 +67,8 @@ namespace platform
 	enum class PlatformStatus : u8
 	{
 		OK,
-		NOT_SUPPORTED,  // this platform (or this OS version) has no such facility
-		UNAVAILABLE,  // supported in principle, but the facility is not set up (no handle in the context, no session)
+		NOT_SUPPORTED, // this platform (or this OS version) has no such facility
+		UNAVAILABLE, // supported in principle, but the facility is not set up (no handle in the context, no session)
 		NOT_FOUND,
 		INVALID_ARGUMENT,
 		OUT_OF_MEMORY,
@@ -76,5 +77,6 @@ namespace platform
 	};
 
 	const char* GetPlatformStatusName(PlatformStatus status);
+
 	const char* GetPlatformTypeName(PlatformType kind);
-}  // namespace platform
+} // namespace platform

@@ -16,6 +16,7 @@ namespace render
 			normalizingTransform.m_Values[3] = -model.m_BoundingSphere.m_Center.x * scale;
 			normalizingTransform.m_Values[7] = -model.m_BoundingSphere.m_Center.y * scale;
 			normalizingTransform.m_Values[11] = -model.m_BoundingSphere.m_Center.z * scale;
+
 			return normalizingTransform;
 		}
 
@@ -23,9 +24,15 @@ namespace render
 		void TintFor(u32 variant, f32 (&tint)[3])
 		{
 			static const f32 PATTERN[8][3] =
-			{ { 1.0f, 1.0f, 1.0f },   { 1.0f, 0.55f, 0.45f }, { 0.5f, 0.85f, 0.5f },
-											   { 0.5f, 0.6f, 1.0f },   { 1.0f, 0.9f, 0.4f },   { 0.9f, 0.5f, 0.9f },
-											   { 0.5f, 0.95f, 0.95f }, { 0.7f, 0.7f, 0.7f } };
+			{ { 1.0f, 1.0f, 1.0f },
+			{ 1.0f, 0.55f, 0.45f },
+											   { 0.5f, 0.85f, 0.5f },
+											   { 0.5f, 0.6f, 1.0f },
+											   { 1.0f, 0.9f, 0.4f },
+											   { 0.9f, 0.5f, 0.9f },
+											   { 0.5f, 0.95f, 0.95f },
+											   { 0.7f, 0.7f, 0.7f } };
+
 			for (u32 c = 0; c < 3; ++c)
 			{
 				tint[c] = PATTERN[variant % 8][c];
@@ -39,7 +46,8 @@ namespace render
 			f32 m_Rgb[3] = { 1.0f, 1.0f, 1.0f };
 		};
 		constexpr u64 MEAN_SAMPLE_COUNT = 1u << 16;
-		constexpr f64 SRGB_LINEAR_SEGMENT_END = 0.04045; // below it the sRGB curve is a straight line
+		// below it the sRGB curve is a straight line
+		constexpr f64 SRGB_LINEAR_SEGMENT_END = 0.04045;
 
 		ImageMean MeanOfImage(const ModelImage& image)
 		{
@@ -47,8 +55,10 @@ namespace render
 			const u64 texelCount = static_cast<u64>(image.m_Width) * image.m_Height;
 			if (texelCount == 0 || image.m_Rgba.size() < texelCount * 4)
 			{
-				return mean; // an image that did not decode stays neutral white: the factor alone colours the surface
+				// an image that did not decode stays neutral white: the factor alone colours the surface
+				return mean;
 			}
+
 			const u64 stride = std::max<u64>(texelCount / MEAN_SAMPLE_COUNT, 1);
 			f64 sum[3] = {};
 			u64 count = 0;
@@ -60,15 +70,20 @@ namespace render
 					f64 linear = value;
 					if (image.m_IsSrgb)
 					{
-						linear = value <= SRGB_LINEAR_SEGMENT_END ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+						linear = value <= SRGB_LINEAR_SEGMENT_END
+							? value / 12.92
+							: std::pow((value + 0.055) / 1.055, 2.4);
 					}
+
 					sum[c] += linear;
 				}
 			}
+
 			for (u32 c = 0; c < 3; ++c)
 			{
 				mean.m_Rgb[c] = static_cast<f32>(sum[c] / static_cast<f64>(count));
 			}
+
 			return mean;
 		}
 
@@ -85,11 +100,13 @@ namespace render
 			{
 				return {};
 			}
+
 			if (isCached[slot.m_Image] == 0)
 			{
 				cache[slot.m_Image] = MeanOfImage(model.m_Images[slot.m_Image]);
 				isCached[slot.m_Image] = 1;
 			}
+
 			return cache[slot.m_Image];
 		}
 	} // namespace
@@ -107,6 +124,7 @@ namespace render
 		{
 			return false;
 		}
+
 		scene.m_Meshes = CreateMeshTable(MAX_MESHES, allocator);
 		scene.m_Materials = CreateMaterialTable(MAX_MATERIALS, allocator);
 		const u32 variants = std::max(desc.m_MaterialVariantCount, 1u);
@@ -134,8 +152,10 @@ namespace render
 				{
 					return false;
 				}
+
 				handles[m].m_Meshes.push_back(mesh);
 			}
+
 			for (size_t material = 0; material <= model.m_Materials.size(); ++material)
 			{
 				for (u32 variant = 0; variant < variants; ++variant)
@@ -148,24 +168,38 @@ namespace render
 						TintFor(variant, tint);
 						const ImageMean baseMean =
 							SharedMean(model, imageMeans, isMeanCached, source.m_BaseColorTexture);
-						const ImageMean metalRoughMean =
-							SharedMean(model, imageMeans, isMeanCached, source.m_MetallicRoughnessTexture);
+
+						const ImageMean metalRoughMean = SharedMean
+						(
+							model,
+							imageMeans,
+							isMeanCached,
+							source.m_MetallicRoughnessTexture
+						);
+
 						for (u32 c = 0; c < 3; ++c)
 						{
-							record.m_BaseColor[c] = source.m_BaseColor[c] * baseMean.m_Rgb[c] * tint[c];
+							record.m_BaseColor[c] =
+								source.m_BaseColor[c] * baseMean.m_Rgb[c] * tint[c];
 						}
-						record.m_Metallic = source.m_Metallic * metalRoughMean.m_Rgb[2]; // blue = metallic
-						record.m_Roughness = source.m_Roughness * metalRoughMean.m_Rgb[1]; // green = roughness
+
+						// blue = metallic
+						record.m_Metallic = source.m_Metallic * metalRoughMean.m_Rgb[2];
+						// green = roughness
+						record.m_Roughness = source.m_Roughness * metalRoughMean.m_Rgb[1];
 					}
+
 					const MaterialHandle handle = AddMaterial(scene.m_Materials, record);
 					if (core::IsNullHandle(handle))
 					{
 						return false;
 					}
+
 					handles[m].m_Materials.push_back(handle);
 				}
 			}
 		}
+
 		scene.m_SourceInstances = GenerateStressInstances(desc);
 		scene.m_Instances = {};
 		std::vector<core::Affine> composed;
@@ -176,24 +210,37 @@ namespace render
 			const ModelAsset& model = *models[modelIndex];
 			const ModelHandles& modelHandles = handles[modelIndex];
 			const u32 variant = placement.m_Material % variants;
-			const core::Affine outer = core::Compose(placement.m_WorldFromLocal, modelHandles.m_NormalizingTransform);
+			const core::Affine outer =
+				core::Compose(placement.m_WorldFromLocal, modelHandles.m_NormalizingTransform);
+
 			// Scene transform propagation: the placement (parent) applied to every node transform of the model in one batch.
 			composed.resize(model.m_Instances.size());
 			for (size_t n = 0; n < model.m_Instances.size(); ++n)
 			{
 				composed[n] = model.m_Instances[n].m_WorldFromLocal;
 			}
-			core::ComposeAffines(outer, composed.data(), static_cast<u32>(composed.size()), composed.data());
+
+			core::ComposeAffines
+			(
+				outer,
+				composed.data(),
+				static_cast<u32>(composed.size()),
+				composed.data()
+			);
+
 			size_t nodeIndex = 0;
 			for (const ModelInstance& instance : model.m_Instances)
 			{
 				const u32 materialIndex = instance.m_Material != NO_INDEX
 					? instance.m_Material
 					: model.m_Primitives[instance.m_Primitive].m_Material;
-				const u32 block = materialIndex != NO_INDEX && materialIndex < model.m_Materials.size()
+				const u32 block =
+					materialIndex != NO_INDEX && materialIndex < model.m_Materials.size()
 					? materialIndex
 					: static_cast<u32>(model.m_Materials.size());
-				AddInstance(
+
+				AddInstance
+				(
 					scene.m_Instances,
 					scene.m_Meshes,
 					{ .m_Mesh = modelHandles.m_Meshes[instance.m_Primitive],
@@ -202,10 +249,14 @@ namespace render
 				);
 			}
 		}
-		const StressCameraState camera = MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, aspect, 0.0f);
+
+		const StressCameraState camera =
+			MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, aspect, 0.0f);
+
 		scene.m_ViewProjection = camera.m_ViewProjection;
 		scene.m_CameraPosition = camera.m_Position;
 		scene.m_FarDistance = camera.m_FarDistance;
+
 		return true;
 	}
 } // namespace render

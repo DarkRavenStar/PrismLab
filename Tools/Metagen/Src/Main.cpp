@@ -36,6 +36,7 @@ namespace
 		{
 			return false;
 		}
+
 		std::string text;
 		char buffer[4096];
 		size_t got = 0;
@@ -43,6 +44,7 @@ namespace
 		{
 			text.append(buffer, got);
 		}
+
 		std::fclose(file);
     // One argument per line or separated by spaces; "quoted" arguments may contain spaces.
 		std::string current;
@@ -61,6 +63,7 @@ namespace
 				{
 					args.push_back(current);
 				}
+
 				current.clear();
 				any = false;
 			}
@@ -70,10 +73,12 @@ namespace
 				any = true;
 			}
 		}
+
 		if (any)
 		{
 			args.push_back(current);
 		}
+
 		return true;
 	}
 } // namespace
@@ -88,6 +93,7 @@ int main(int argc, char** argv)
 			if (!ReadResponseFile(argv[i] + 1, args))
 			{
 				std::fprintf(stderr, "metagen: error: cannot read response file %s\n", argv[i] + 1);
+
 				return EXIT_USAGE;
 			}
 		}
@@ -96,6 +102,7 @@ int main(int argc, char** argv)
 			args.emplace_back(argv[i]);
 		}
 	}
+
 	metagen::RunOptions options;
 	bool printTime = false;
 	bool isListOutputs = false;
@@ -107,18 +114,22 @@ int main(int argc, char** argv)
 			if (i + 1 >= args.size())
 			{
 				std::fprintf(stderr, "metagen: error: %s needs a value\n", name);
+
 				return nullptr;
 			}
+
 			return &args[++i];
 		};
-		if (a == "--out-dir" || a == "--target" || a == "--include-root" || a == "--depfile" || a == "--stamp" ||
-			a == "--jobs" || a == "--hlsl-header")
+
+		if (a == "--out-dir" || a == "--target" || a == "--include-root" || a == "--depfile" ||
+			a == "--stamp" || a == "--jobs" || a == "--hlsl-header")
 		{
 			const std::string* v = value(a.c_str());
 			if (!v)
 			{
 				return EXIT_USAGE;
 			}
+
 			if (a == "--out-dir")
 			{
 				options.m_OutputDirectory = *v;
@@ -153,8 +164,10 @@ int main(int argc, char** argv)
 			if (i + 2 >= args.size())
 			{
 				std::fprintf(stderr, "metagen: error: --expect-output needs an input and a file\n");
+
 				return EXIT_USAGE;
 			}
+
 			options.m_ExpectedOutputs.emplace_back(args[i + 1], args[i + 2]);
 			i += 2;
 		}
@@ -180,17 +193,25 @@ int main(int argc, char** argv)
 		}
 		else if (a == "--version")
 		{
-			std::printf("%.*s\n", static_cast<int>(metagen::TOOL_VERSION.size()), metagen::TOOL_VERSION.data());
+			std::printf
+			(
+				"%.*s\n",
+				static_cast<int>(metagen::TOOL_VERSION.size()),
+				metagen::TOOL_VERSION.data()
+			);
+
 			return 0;
 		}
 		else if (a == "-h" || a == "--help")
 		{
 			std::fputs(USAGE, stdout);
+
 			return 0;
 		}
 		else if (!a.empty() && a[0] == '-')
 		{
 			std::fprintf(stderr, "metagen: error: unknown option %s\n%s", a.c_str(), USAGE);
+
 			return EXIT_USAGE;
 		}
 		else
@@ -198,9 +219,11 @@ int main(int argc, char** argv)
 			options.m_Inputs.push_back(a);
 		}
 	}
+
 	if (options.m_OutputDirectory.empty())
 	{
 		std::fputs(USAGE, stderr);
+
 		return EXIT_USAGE;
 	}
 
@@ -208,6 +231,7 @@ int main(int argc, char** argv)
 	{
 		return metagen::ListOutputs(options, stdout);
 	}
+
 	metagen::RunStats stats;
 	const int code = metagen::Run(options, stats);
 	if (printTime)
@@ -223,5 +247,6 @@ int main(int argc, char** argv)
 			stats.m_Seconds * 1000.0
 		);
 	}
+
 	return code;
 }

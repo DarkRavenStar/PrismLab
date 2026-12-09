@@ -28,6 +28,7 @@ namespace
 		g_Seed ^= g_Seed << 13;
 		g_Seed ^= g_Seed >> 17;
 		g_Seed ^= g_Seed << 5;
+
 		return low + (high - low) * (static_cast<f32>(g_Seed >> 8) / static_cast<f32>(1u << 24));
 	}
 
@@ -43,12 +44,20 @@ namespace
 			const f64 seconds = std::chrono::duration<f64>(Clock::now() - start).count();
 			best = std::min(best, seconds);
 		}
+
 		return best * 1e9 / static_cast<f64>(elements);
 	}
 
 	void Report(const char* name, f64 scalarNs, f64 simdNs)
 	{
-		std::printf("%-28s scalar %8.3f ns   simd %8.3f ns   x%.2f\n", name, scalarNs, simdNs, scalarNs / simdNs);
+		std::printf
+		(
+			"%-28s scalar %8.3f ns   simd %8.3f ns   x%.2f\n",
+			name,
+			scalarNs,
+			simdNs,
+			scalarNs / simdNs
+		);
 	}
 
 	Affine RandomAffine()
@@ -58,6 +67,7 @@ namespace
 		{
 			v = Random(-2.0f, 2.0f);
 		}
+
 		return a;
 	}
 } // namespace
@@ -69,11 +79,19 @@ int main(int argc, char** argv)
 	if (requestedElements <= 0 || requestedRepeats <= 0)
 	{
 		std::printf("usage: engine_core_simd_math_bench [elements above 0] [repeats above 0]\n");
+
 		return 1;
 	}
+
 	const u32 elements = static_cast<u32>(requestedElements);
 	const u32 repeats = static_cast<u32>(requestedRepeats);
-	std::printf("backend %s, %u elements, best of %u\n", simd::LevelName(simd::ACTIVE_LEVEL), elements, repeats);
+	std::printf
+	(
+		"backend %s, %u elements, best of %u\n",
+		simd::LevelName(simd::ACTIVE_LEVEL),
+		elements,
+		repeats
+	);
 
 	std::vector<f32> x(elements), y(elements), z(elements), radius(elements);
 	std::vector<f32> outX(elements), outY(elements), outZ(elements);
@@ -91,16 +109,20 @@ int main(int argc, char** argv)
 		affines[i] = RandomAffine();
 		spheres[i] = { points[i], radius[i] };
 	}
+
 	const Affine transform = RandomAffine();
-	const Frustum frustum = ExtractFrustum(
-		Multiply(Perspective(PI * 0.4f, 1.6f, 0.5f, 150.0f), LookAt({ 0, 0, 120 }, { 0, 0, 0 }, { 0, 1, 0 }))
-	);
+	const Frustum frustum = ExtractFrustum(Multiply
+	(
+		Perspective(PI * 0.4f, 1.6f, 0.5f, 150.0f),
+		LookAt({ 0, 0, 120 }, { 0, 0, 0 }, { 0, 1, 0 })
+	));
 
 	{ // 4x4 product chain: each result feeds the next, so the multiply latency counts
 		Mat4 start;
 		// A rotation: the chain stays of unit size for any length, where other factors decay to zeros and denormals.
 		const Mat4 b = QuatToMat4(QuatFromAxisAngle(Normalize(Vec3{ 1.0f, 2.0f, 3.0f }), 0.3f));
-		const f64 scalarNs = Measure(
+		const f64 scalarNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -110,10 +132,13 @@ int main(int argc, char** argv)
 				{
 					m = scalar::Multiply(m, b);
 				}
+
 				g_Sink += m.m_Values[5];
 			}
 		);
-		const f64 simdNs = Measure(
+
+		const f64 simdNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -123,14 +148,17 @@ int main(int argc, char** argv)
 				{
 					m = Multiply(m, b);
 				}
+
 				g_Sink += m.m_Values[5];
 			}
 		);
+
 		Report("Mat4 x Mat4 (chain)", scalarNs, simdNs);
 	}
 	{
 		const Mat4 m = Perspective(PI * 0.4f, 1.6f, 0.5f, 150.0f);
-		const f64 scalarNs = Measure(
+		const f64 scalarNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -141,10 +169,13 @@ int main(int argc, char** argv)
 					const Vec4 r = scalar::Multiply(m, Vec4{ x[i], y[i], z[i], 1.0f });
 					sum += r.x + r.w;
 				}
+
 				g_Sink += sum;
 			}
 		);
-		const f64 simdNs = Measure(
+
+		const f64 simdNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -155,9 +186,11 @@ int main(int argc, char** argv)
 					const Vec4 r = Multiply(m, Vec4{ x[i], y[i], z[i], 1.0f });
 					sum += r.x + r.w;
 				}
+
 				g_Sink += sum;
 			}
 		);
+
 		Report("Mat4 x Vec4 (single call)", scalarNs, simdNs);
 	}
 	{ // many vectors, one matrix: the batch form transposes the matrix once
@@ -167,7 +200,9 @@ int main(int argc, char** argv)
 		{
 			in[i] = { x[i], y[i], z[i], 1.0f };
 		}
-		const f64 scalarNs = Measure(
+
+		const f64 scalarNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -176,7 +211,9 @@ int main(int argc, char** argv)
 				g_Sink += out[elements / 2].x;
 			}
 		);
-		const f64 simdNs = Measure(
+
+		const f64 simdNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -185,10 +222,12 @@ int main(int argc, char** argv)
 				g_Sink += out[elements / 2].x;
 			}
 		);
+
 		Report("TransformVec4s (Vec4[])", scalarNs, simdNs);
 	}
 	{
-		const f64 scalarNs = Measure(
+		const f64 scalarNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -204,10 +243,13 @@ int main(int argc, char** argv)
 					outY.data(),
 					outZ.data()
 				);
+
 				g_Sink += outX[elements / 2];
 			}
 		);
-		const f64 simdNs = Measure(
+
+		const f64 simdNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -223,13 +265,16 @@ int main(int argc, char** argv)
 					outY.data(),
 					outZ.data()
 				);
+
 				g_Sink += outX[elements / 2];
 			}
 		);
+
 		Report("TransformPoints (SOA)", scalarNs, simdNs);
 	}
 	{
-		const f64 scalarNs = Measure(
+		const f64 scalarNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -238,10 +283,13 @@ int main(int argc, char** argv)
 				{
 					outPoints[i] = TransformPoint(transform, points[i]);
 				}
+
 				g_Sink += outPoints[elements / 2].x;
 			}
 		);
-		const f64 simdNs = Measure(
+
+		const f64 simdNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -250,10 +298,12 @@ int main(int argc, char** argv)
 				g_Sink += outPoints[elements / 2].x;
 			}
 		);
+
 		Report("TransformPoints (Vec3[])", scalarNs, simdNs);
 	}
 	{
-		const f64 scalarNs = Measure(
+		const f64 scalarNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -262,10 +312,13 @@ int main(int argc, char** argv)
 				{
 					sphereOut[i] = scalar::TransformSphere(spheres[i], affines[i]);
 				}
+
 				g_Sink += sphereOut[elements / 2].m_Radius;
 			}
 		);
-		const f64 simdNs = Measure(
+
+		const f64 simdNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -274,10 +327,12 @@ int main(int argc, char** argv)
 				g_Sink += sphereOut[elements / 2].m_Radius;
 			}
 		);
+
 		Report("TransformSpheres", scalarNs, simdNs);
 	}
 	{
-		const f64 scalarNs = Measure(
+		const f64 scalarNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -286,10 +341,13 @@ int main(int argc, char** argv)
 				{
 					composed[i] = scalar::Compose(transform, affines[i]);
 				}
+
 				g_Sink += composed[elements / 2].m_Values[3];
 			}
 		);
-		const f64 simdNs = Measure(
+
+		const f64 simdNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -298,6 +356,7 @@ int main(int argc, char** argv)
 				g_Sink += composed[elements / 2].m_Values[3];
 			}
 		);
+
 		Report("ComposeAffines", scalarNs, simdNs);
 	}
 	{
@@ -306,7 +365,9 @@ int main(int argc, char** argv)
 			{ -1, -2, -3 },
 			{ 2, 1, 4 },
 		};
-		const f64 scalarNs = Measure(
+
+		const f64 scalarNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -316,10 +377,13 @@ int main(int argc, char** argv)
 				{
 					sum += scalar::TransformAabb(affines[i], box).m_Max.x;
 				}
+
 				g_Sink += sum;
 			}
 		);
-		const f64 simdNs = Measure(
+
+		const f64 simdNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -329,15 +393,18 @@ int main(int argc, char** argv)
 				{
 					sum += TransformAabb(affines[i], box).m_Max.x;
 				}
+
 				g_Sink += sum;
 			}
 		);
+
 		Report("TransformAabb", scalarNs, simdNs);
 	}
 	{
 		u32 visibleScalar = 0;
 		u32 visibleSimd = 0;
-		const f64 scalarNs = Measure(
+		const f64 scalarNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -354,10 +421,13 @@ int main(int argc, char** argv)
 					elements,
 					rows.data()
 				);
+
 				g_Sink += static_cast<f32>(visibleScalar);
 			}
 		);
-		const f64 simdNs = Measure(
+
+		const f64 simdNs = Measure
+		(
 			repeats,
 			elements,
 			[&]
@@ -374,12 +444,15 @@ int main(int argc, char** argv)
 					elements,
 					rows.data()
 				);
+
 				g_Sink += static_cast<f32>(visibleSimd);
 			}
 		);
+
 		Report("CullSpheres", scalarNs, simdNs);
 		const bool isMismatch = simd::IS_BITWISE_EXACT && visibleScalar != visibleSimd;
-		std::printf(
+		std::printf
+		(
 			"  visible: scalar %u, simd %u%s\n",
 			visibleScalar,
 			visibleSimd,
@@ -387,5 +460,6 @@ int main(int argc, char** argv)
 		);
 	}
 	std::printf("(sink %g)\n", static_cast<f64>(g_Sink));
+
 	return 0;
 }

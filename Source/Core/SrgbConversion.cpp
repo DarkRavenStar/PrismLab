@@ -16,7 +16,8 @@ namespace
 
 	f32 LinearToSrgb(f32 linear)
 	{
-		return linear <= 0.0031308f ? linear * 12.92f : 1.055f * std::pow(linear, 1.0f / 2.4f) - 0.055f;
+		return linear <= 0.0031308f ? linear * 12.92f
+									: 1.055f * std::pow(linear, 1.0f / 2.4f) - 0.055f;
 	}
 } // namespace
 
@@ -31,8 +32,10 @@ namespace core
 			{
 				values[i] = SrgbToLinear(static_cast<f32>(i) / SRGB_CHANNEL_MAX);
 			}
+
 			return values;
 		}();
+
 		return table;
 	}
 
@@ -43,12 +46,22 @@ namespace core
 			std::array<u8, SRGB_ENCODE_TABLE_SIZE + 1> values = {};
 			for (u32 i = 0; i < values.size(); ++i)
 			{
-				const f32 encoded = LinearToSrgb(static_cast<f32>(i) / static_cast<f32>(SRGB_ENCODE_TABLE_SIZE));
-				values[i] = static_cast<u8>(std::lround(std::clamp(encoded, 0.0f, 1.0f) * SRGB_CHANNEL_MAX));
+				const f32 encoded =
+					LinearToSrgb(static_cast<f32>(i) / static_cast<f32>(SRGB_ENCODE_TABLE_SIZE));
+
+				values[i] =
+					static_cast<u8>(std::lround(std::clamp(encoded, 0.0f, 1.0f) * SRGB_CHANNEL_MAX)
+					);
 			}
+
 			return values;
 		}();
+
 		const f32 clamped = std::clamp(linear, 0.0f, 1.0f);
-		return table[static_cast<size_t>(std::lround(clamped * static_cast<f32>(SRGB_ENCODE_TABLE_SIZE)))];
+
+		return table[static_cast<size_t>
+		(
+			std::lround(clamped * static_cast<f32>(SRGB_ENCODE_TABLE_SIZE))
+		)];
 	}
 } // namespace core

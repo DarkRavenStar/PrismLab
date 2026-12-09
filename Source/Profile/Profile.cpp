@@ -46,13 +46,16 @@ namespace profile
 		// One per process, not passed down: PROFILE_ZONE and the job system record from any thread with no context at hand.
 		ZoneRecorder g_ZoneRecorder;
 
-		const std::chrono::steady_clock::time_point g_ClockOrigin = std::chrono::steady_clock::now();
+		const std::chrono::steady_clock::time_point g_ClockOrigin =
+			std::chrono::steady_clock::now();
 
 		// Zones written so far, capped at the capacity (claimed slots beyond it were dropped).
 		u32 RecordedZoneCount(const ZoneRecorder& recorder)
 		{
 			const u64 count = recorder.m_ZoneCount.load(std::memory_order_acquire);
-			return count < recorder.m_ZoneCapacity ? static_cast<u32>(count) : recorder.m_ZoneCapacity;
+
+			return count < recorder.m_ZoneCapacity ? static_cast<u32>(count)
+												   : recorder.m_ZoneCapacity;
 		}
 
 		// Numerator of the percentile SummarizeZones reports beside the median, over 100.
@@ -72,6 +75,7 @@ namespace profile
 		u64 DurationAtPercentile(const ZoneDuration* sortedGroup, u32 count, u64 percent)
 		{
 			const u64 rank = (count * percent + PERCENT_DENOMINATOR - 1) / PERCENT_DENOMINATOR;
+
 			return sortedGroup[rank - 1].m_DurationMicroseconds;
 		}
 	} // namespace
@@ -85,6 +89,7 @@ namespace profile
 		{
 			return false;
 		}
+
 		tracy::StartupProfiler();
 		// Zones look at the switch before they touch Tracy, so it turns on only once the client exists.
 		detail::g_IsProfilerRunning.store(true, std::memory_order_release);
@@ -101,6 +106,7 @@ namespace profile
 		{
 			return;
 		}
+
 		tracy::ShutdownProfiler();
 #endif
 	}
@@ -123,7 +129,8 @@ namespace profile
 	{
 		// +1 so a zone that starts at the origin never reads as "not started" (0) in StatisticsZone.
 		return 1 +
-			static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>(
+			static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>
+			(
 								 std::chrono::steady_clock::now() - g_ClockOrigin
 			)
 								 .count());
@@ -140,16 +147,19 @@ namespace profile
 		{
 			return false;
 		}
+
 		ZoneRecorder& recorder = g_ZoneRecorder;
 		recorder.m_Zones = new (std::nothrow) RecordedZone[zoneCapacity ? zoneCapacity : 1];
 		if (recorder.m_Zones == nullptr)
 		{
 			return false;
 		}
+
 		recorder.m_ZoneCapacity = zoneCapacity;
 		recorder.m_ZoneCount.store(0);
 		recorder.m_DroppedZoneCount.store(0);
 		detail::g_IsCollectingZoneStatistics.store(true, std::memory_order_seq_cst);
+
 		return true;
 	}
 
@@ -159,6 +169,7 @@ namespace profile
 		{
 			return false;
 		}
+
 		// A recorder that read "on" before the exchange is counted in m_ActiveRecorderCount (it counts itself before it
 		// reads the switch, both seq_cst), so once the count is zero no thread can still write into m_Zones.
 		ZoneRecorder& recorder = g_ZoneRecorder;
@@ -166,9 +177,11 @@ namespace profile
 		{
 			std::this_thread::yield();
 		}
+
 		delete[] recorder.m_Zones;
 		recorder.m_Zones = nullptr;
 		recorder.m_ZoneCapacity = 0;
+
 		return true;
 	}
 
@@ -178,6 +191,7 @@ namespace profile
 		{
 			return 0;
 		}
+
 		const ZoneRecorder& recorder = g_ZoneRecorder;
 		const u32 eventCount = RecordedZoneCount(recorder);
 		std::vector<ZoneDuration> durations;
@@ -189,44 +203,56 @@ namespace profile
 			if (name != nullptr) // a slot taken but not written yet holds no name
 			{
 				durations.push_back(ZoneDuration{ .m_Name = name,
-												  .m_DurationMicroseconds = zone.m_DurationMicroseconds });
+												  .m_DurationMicroseconds =
+													  zone.m_DurationMicroseconds });
 			}
 		}
-		std::sort(
+
+		std::sort
+		(
 			durations.begin(),
 			durations.end(),
 			[](const ZoneDuration& a, const ZoneDuration& b)
 			{
 				const int order = std::strcmp(a.m_Name, b.m_Name);
+
 				return order != 0 ? order < 0 : a.m_DurationMicroseconds < b.m_DurationMicroseconds;
 			}
 		);
+
 		std::vector<ZoneSummary> lines;
 		for (std::size_t begin = 0; begin < durations.size();)
 		{
 			std::size_t end = begin + 1;
-			while (end < durations.size() && std::strcmp(durations[begin].m_Name, durations[end].m_Name) == 0)
+			while (end < durations.size() &&
+				   std::strcmp(durations[begin].m_Name, durations[end].m_Name) == 0)
 			{
 				++end;
 			}
+
 			const u32 count = static_cast<u32>(end - begin);
 			u64 total = 0;
 			for (std::size_t i = begin; i < end; ++i)
 			{
 				total += durations[i].m_DurationMicroseconds;
 			}
+
 			lines.push_back(ZoneSummary{
 				.m_Name = durations[begin].m_Name,
 				.m_Count = count,
 				.m_TotalMicroseconds = total,
 				.m_MinMicroseconds = durations[begin].m_DurationMicroseconds,
 				.m_MedianMicroseconds = durations[begin + (count - 1) / 2].m_DurationMicroseconds,
-				.m_P99Microseconds = DurationAtPercentile(&durations[begin], count, ZONE_SUMMARY_PERCENTILE),
+				.m_P99Microseconds =
+					DurationAtPercentile(&durations[begin], count, ZONE_SUMMARY_PERCENTILE),
 				.m_MaxMicroseconds = durations[end - 1].m_DurationMicroseconds,
 			});
+
 			begin = end;
 		}
-		std::sort(
+
+		std::sort
+		(
 			lines.begin(),
 			lines.end(),
 			[](const ZoneSummary& a, const ZoneSummary& b)
@@ -235,14 +261,17 @@ namespace profile
 				{
 					return a.m_TotalMicroseconds > b.m_TotalMicroseconds;
 				}
+
 				return std::strcmp(a.m_Name, b.m_Name) < 0;
 			}
 		);
+
 		const u32 filledCount = std::min(capacity, static_cast<u32>(lines.size()));
 		for (u32 i = 0; i < filledCount; ++i)
 		{
 			summaries[i] = lines[i];
 		}
+
 		return static_cast<u32>(lines.size());
 	}
 
@@ -252,6 +281,7 @@ namespace profile
 		{
 			return false;
 		}
+
 		std::vector<ZoneSummary> lines(SummarizeZones(nullptr, NO_ZONE_SUMMARY_LINES));
 		SummarizeZones(lines.data(), static_cast<u32>(lines.size()));
 		std::FILE* file = std::fopen(outputPath, "wb");
@@ -259,6 +289,7 @@ namespace profile
 		{
 			return false;
 		}
+
 		std::fputs("name\tcount\ttotal_us\tmin_us\tmedian_us\tp99_us\tmax_us\n", file);
 		for (const ZoneSummary& line : lines)
 		{
@@ -275,6 +306,7 @@ namespace profile
 				static_cast<unsigned long long>(line.m_MaxMicroseconds)
 			);
 		}
+
 		return std::fclose(file) == 0;
 	}
 
@@ -297,6 +329,7 @@ namespace profile
 				recorder.m_DroppedZoneCount.fetch_add(1, std::memory_order_relaxed);
 			}
 		}
+
 		recorder.m_ActiveRecorderCount.fetch_sub(1, std::memory_order_release);
 	}
 } // namespace profile

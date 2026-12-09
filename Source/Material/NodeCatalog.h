@@ -8,6 +8,7 @@
 //   graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });
 // EXTENDING: a node that lowers to existing ops is a new record in Nodes/*.meta; a new op needs Ir.h, the lowering
 //   switch, the interpreter and the HLSL emitter (the .meta names it by its enumerator, no table here).
+
 #pragma once
 
 #include <string>
@@ -58,8 +59,10 @@ namespace material
 		std::vector<u32> m_InputCount;
 		std::vector<u32> m_OutputBegin;
 		std::vector<u32> m_OutputCount;
-		std::vector<std::string> m_MaterialXCategory; // `mtlx`: MaterialX node category, "" = no mapping
-		std::vector<std::string> m_MaterialXType; // `mtlx_type`: MaterialX type of the node's output
+		std::vector<std::string>
+			m_MaterialXCategory; // `mtlx`: MaterialX node category, "" = no mapping
+		std::vector<std::string>
+			m_MaterialXType; // `mtlx_type`: MaterialX type of the node's output
 		std::vector<MaterialXForm> m_MaterialXForm; // `mtlx_form`
 		std::vector<Op> m_NodeOp; // the node's op (Value, Rgb use Op::PASS_THROUGH)
 		SocketTable m_Sockets;
@@ -72,13 +75,23 @@ namespace material
 
 	// Adds the generated typed @node rows of Nodes/*.meta to `registry`. Always true: the generated records are part of every build.
 	bool RegisterNodeRecords(reflect::Registry& registry);
-	bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& catalog, std::string* errors);
+
+	bool BuildNodeCatalog
+	(
+		const reflect::Registry& registry,
+		NodeCatalog& catalog,
+		std::string* errors
+	);
+
 	u32 FindNodeType(const NodeCatalog& catalogue, std::string_view name);
+
 	ValueType ValueTypeOf(SocketType type);
+
 	const char* SocketTypeName(SocketType type);
 
 	// Adds a node of catalogue row `kind` with its sockets in catalogue order (the shape Lower expects).
-	graph::Error AddMaterialNode(
+	graph::Error AddMaterialNode
+	(
 		graph::Graph& graph,
 		const NodeCatalog& catalogue,
 		u32 kind,

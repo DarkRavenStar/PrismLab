@@ -7,6 +7,7 @@
 //   const reflect::CacheLineUse use = reflect::AnalyzeCacheLines(*reflect::TypeOf<Row>(registry), 64);
 //   std::string text = reflect::CacheLineReport(registry, "render::", 64);
 // CALLED BY: prismlab_cli --cache-lines (Source/Cli/main.cpp) and the reflection tests.
+
 #pragma once
 
 #include <string>
@@ -21,7 +22,8 @@ namespace reflect
 	struct FieldInfo;
 
 	constexpr u32 DEFAULT_CACHE_LINE_BYTES = 64;
-	constexpr std::string_view CACHE_LINE_ALL_TYPES = "all"; // CacheLineReport filter: every struct, no field lines
+	// CacheLineReport filter: every struct, no field lines
+	constexpr std::string_view CACHE_LINE_ALL_TYPES = "all";
 
 	struct CacheLineUse
 	{

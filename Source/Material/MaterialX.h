@@ -14,6 +14,7 @@
 //   if (material::ImportMaterialX(text, catalogue, {}, description, report)) { material::BuildGraph(description, catalogue, graph, defaults); }
 //   std::string text; material::ExportMaterialX(description, catalogue, text, report);
 //   for (const material::Message& message : report.m_Messages) { ... message.m_Severity, message.m_Text ... }
+
 #pragma once
 
 #include <span>
@@ -33,8 +34,8 @@ namespace material
 	struct DescriptionNode
 	{
 		u32 m_Type = INVALID_TYPE; // catalogue row
-		Vec2
-			m_Position{}; // canvas position; carried as xpos / ypos in the file (units of the MaterialX node graph editors)
+		// canvas position; carried as xpos / ypos in the file (units of the MaterialX node graph editors)
+		Vec2 m_Position{};
 	};
 
 	struct DescriptionLink
@@ -78,6 +79,7 @@ namespace material
 		std::vector<Message> m_Messages;
 
 		void Add(Severity severity, std::string text);
+
 		u32 Count(Severity severity) const;
 	};
 
@@ -89,7 +91,8 @@ namespace material
 	};
 
 	// Writes `description` as a MaterialX 1.39 document. False only when nothing usable can be written (no catalogue).
-	bool ExportMaterialX(
+	bool ExportMaterialX
+	(
 		const MaterialDescription& description,
 		const NodeCatalog& catalogue,
 		std::string& text,
@@ -109,7 +112,13 @@ namespace material
 	);
 
 	// The value of input `input` of node `node` in `description`: the stored value, else the catalogue default.
-	Vec4 EffectiveValue(const MaterialDescription& description, const NodeCatalog& catalogue, u32 node, u32 input);
+	Vec4 EffectiveValue
+	(
+		const MaterialDescription& description,
+		const NodeCatalog& catalogue,
+		u32 node,
+		u32 input
+	);
 
 	// True when both describe the same graph: same node kinds in the same order, same links, same effective values in every
 	// unlinked input (positions are ignored, values compare the components that matter for the socket type, within `tolerance`).
@@ -133,7 +142,12 @@ namespace material
 		Report m_Report; // output
 		bool m_IsOk = false; // output
 	};
-	void ImportMaterialXBatch(std::span<ImportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs);
+	void ImportMaterialXBatch
+	(
+		std::span<ImportBatchItem> items,
+		const NodeCatalog& catalogue,
+		jobs::JobSystem* jobs
+	);
 
 	struct ExportBatchItem
 	{
@@ -142,10 +156,16 @@ namespace material
 		Report m_Report; // output
 		bool m_IsOk = false; // output
 	};
-	void ExportMaterialXBatch(std::span<ExportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs);
+	void ExportMaterialXBatch
+	(
+		std::span<ExportBatchItem> items,
+		const NodeCatalog& catalogue,
+		jobs::JobSystem* jobs
+	);
 
 	// Graph <-> description. `positions` (by node slot, optional) become DescriptionNode::m_Position.
-	MaterialDescription DescribeGraph(
+	MaterialDescription DescribeGraph
+	(
 		const graph::Graph& graph,
 		const NodeCatalog& catalogue,
 		const SocketDefaults& defaults,

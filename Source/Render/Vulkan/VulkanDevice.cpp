@@ -39,7 +39,8 @@ namespace render
 			constexpr u32 BINDLESS_BINDING_TEXTURES = 0;
 			constexpr u32 BINDLESS_BINDING_SAMPLERS = 1;
 			constexpr u32 BINDLESS_BINDING_BUFFERS = 2;
-			constexpr float NO_MIP_CLAMP = 1000.0f; // max LOD of the linear samplers (SDL GPU's value)
+			// max LOD of the linear samplers (SDL GPU's value)
+			constexpr float NO_MIP_CLAMP = 1000.0f;
 			constexpr u32 NO_SET_LAYOUT = ~0u; // FindOrCreateSetLayout failed
 			// What the wave-ops tier needs in compute shaders: electing one lane is a basic subgroup operation, counting and
 			// ranking lanes and reading the first lane's value are ballot operations.
@@ -65,7 +66,10 @@ namespace render
 				}
 			}
 
-			bool HasExtension(const std::vector<VkExtensionProperties>& extensions, const char* name)
+			bool HasExtension(
+				const std::vector<VkExtensionProperties>& extensions,
+				const char* name
+			)
 			{
 				for (const VkExtensionProperties& extension : extensions)
 				{
@@ -74,6 +78,7 @@ namespace render
 						return true;
 					}
 				}
+
 				return false;
 			}
 
@@ -95,6 +100,7 @@ namespace render
 				{
 					CORE_LOG_WARNING("vulkan: %s", data->pMessage);
 				}
+
 				return VK_FALSE;
 			}
 
@@ -116,25 +122,31 @@ namespace render
 				for (u32 i = 0; i < count; ++i)
 				{
 					const VkQueueFlags flags = families[i].queueFlags;
-					const bool isGraphics = (flags & VK_QUEUE_GRAPHICS_BIT) != 0 && (flags & VK_QUEUE_COMPUTE_BIT) != 0;
+					const bool isGraphics =
+						(flags & VK_QUEUE_GRAPHICS_BIT) != 0 && (flags & VK_QUEUE_COMPUTE_BIT) != 0;
 					if (isGraphics && choice.m_Graphics == ~0u)
 					{
 						choice.m_Graphics = i;
 						choice.m_GraphicsTimestampBits = families[i].timestampValidBits;
 					}
-					if ((flags & VK_QUEUE_COMPUTE_BIT) != 0 && (flags & VK_QUEUE_GRAPHICS_BIT) == 0 &&
-						choice.m_AsyncCompute == ~0u)
+
+					if ((flags & VK_QUEUE_COMPUTE_BIT) != 0 &&
+						(flags & VK_QUEUE_GRAPHICS_BIT) == 0 && choice.m_AsyncCompute == ~0u)
 					{
 						choice.m_AsyncCompute = i;
 					}
 				}
+
 				return choice;
 			}
 
 			// Every feature structure the probe reads and the device creation enables, chained once.
 			struct FeatureChain
 			{
-				VkPhysicalDeviceFeatures2 m_Features2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+				VkPhysicalDeviceFeatures2 m_Features2 =
+				{
+					.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+				};
 				VkPhysicalDeviceVulkan11Features m_Vulkan11 =
 				{
 					.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
@@ -149,7 +161,8 @@ namespace render
 				};
 				VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR m_LocalRead =
 				{
-					.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_LOCAL_READ_FEATURES_KHR,
+					.sType =
+						VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_LOCAL_READ_FEATURES_KHR,
 				};
 			};
 
@@ -162,10 +175,15 @@ namespace render
 				chain.m_LocalRead.pNext = nullptr;
 			}
 
-			bool SupportsFormat(VkPhysicalDevice physicalDevice, VkFormat format, VkFormatFeatureFlags wanted)
+			bool SupportsFormat(
+				VkPhysicalDevice physicalDevice,
+				VkFormat format,
+				VkFormatFeatureFlags wanted
+			)
 			{
 				VkFormatProperties properties = {};
 				vkGetPhysicalDeviceFormatProperties(physicalDevice, format, &properties);
+
 				return (properties.optimalTilingFeatures & wanted) == wanted;
 			}
 
@@ -173,11 +191,13 @@ namespace render
 			{
 				for (u32 i = 0; i < memory.memoryTypeCount; ++i)
 				{
-					if ((memory.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) != 0)
+					if ((memory.memoryTypes[i].propertyFlags &
+						 VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) != 0)
 					{
 						return true;
 					}
 				}
+
 				return false;
 			}
 
@@ -195,6 +215,7 @@ namespace render
 					{ VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, CACHED_DESCRIPTOR_SETS },
 					{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, CACHED_DESCRIPTOR_SETS * 4 },
 				};
+
 				const VkDescriptorPoolCreateInfo info =
 				{
 					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -203,13 +224,15 @@ namespace render
 					.poolSizeCount = static_cast<u32>(sizeof poolSizes / sizeof poolSizes[0]),
 					.pPoolSizes = poolSizes,
 				};
-				return vkCreateDescriptorPool(vk.m_Device, &info, vk.m_AllocationCallbacks, pool) == VK_SUCCESS;
+
+				return vkCreateDescriptorPool(vk.m_Device, &info, vk.m_AllocationCallbacks, pool) ==
+					VK_SUCCESS;
 			}
 
 			bool IsUniformOnly(const SetLayoutKey& key)
 			{
-				return key.m_UniformCount > 0 && key.m_SamplerCount == 0 && key.m_StorageImageCount == 0 &&
-					key.m_StorageBufferCount == 0;
+				return key.m_UniformCount > 0 && key.m_SamplerCount == 0 &&
+					key.m_StorageImageCount == 0 && key.m_StorageBufferCount == 0;
 			}
 
 			void DestroyFrameDataRing(VulkanDevice& vk, FrameDataRing& ring)
@@ -235,6 +258,7 @@ namespace render
 					reinterpret_cast<void**>(&ring.m_Memory),
 					"FrameData"
 				);
+
 				if (ring.m_Buffer == VK_NULL_HANDLE)
 				{
 					return false;
@@ -245,6 +269,7 @@ namespace render
 					.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
 					.descriptorCount = UNIFORM_ONLY_SET_CAPACITY * MAX_UNIFORM_SLOTS,
 				};
+
 				const VkDescriptorPoolCreateInfo info =
 				{
 					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -254,14 +279,23 @@ namespace render
 					.poolSizeCount = 1,
 					.pPoolSizes = &poolSize,
 				};
-				if (vkCreateDescriptorPool(vk.m_Device, &info, vk.m_AllocationCallbacks, &ring.m_SetPool) != VK_SUCCESS)
+
+				if (vkCreateDescriptorPool
+					(
+						vk.m_Device,
+						&info,
+						vk.m_AllocationCallbacks,
+						&ring.m_SetPool
+					) != VK_SUCCESS)
 				{
 					ring.m_SetPool = VK_NULL_HANDLE;
 					DestroyFrameDataRing(vk, ring);
+
 					return false;
 				}
 
 				ring.m_Capacity = capacity;
+
 				return true;
 			}
 
@@ -280,6 +314,7 @@ namespace render
 					.descriptorSetCount = 1,
 					.pSetLayouts = &layout,
 				};
+
 				VkDescriptorSet set = VK_NULL_HANDLE;
 				if (vkAllocateDescriptorSets(vk.m_Device, &allocate, &set) != VK_SUCCESS)
 				{
@@ -296,6 +331,7 @@ namespace render
 						.offset = 0,
 						.range = UNIFORM_SECTION_BYTES,
 					};
+
 					writes[i] =
 					{
 						.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -308,6 +344,7 @@ namespace render
 				}
 
 				vkUpdateDescriptorSets(vk.m_Device, uniformCount, writes, 0, nullptr);
+
 				return set;
 			}
 
@@ -324,9 +361,11 @@ namespace render
 						return i;
 					}
 				}
+
 				VkDescriptorSetLayoutBinding bindings
 					[MAX_BOUND_TEXTURES + MAX_BOUND_STORAGE_TEXTURES + MAX_BOUND_STORAGE_BUFFERS +
 					 MAX_UNIFORM_SLOTS] = {};
+
 				u32 bindingCount = 0;
 				const auto add = [&](VkDescriptorType type, u32 count)
 				{
@@ -338,26 +377,40 @@ namespace render
 												   .descriptorCount = 1,
 												   .stageFlags = key.m_Stages,
 												   .pImmutableSamplers = nullptr };
+
 						++bindingCount;
 					}
 				};
+
 				add(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, key.m_SamplerCount);
 				add(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, key.m_StorageImageCount);
 				add(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, key.m_StorageBufferCount);
 				add(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, key.m_UniformCount);
 				const VkDescriptorSetLayoutCreateInfo info =
-				{ .sType =
-																   VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-															   .bindingCount = bindingCount,
-															   .pBindings = bindings };
+				{
+					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+					.bindingCount = bindingCount,
+					.pBindings = bindings,
+				};
+
 				SetLayoutEntry entry;
 				entry.m_Key = key;
 				// Only a complete entry is kept: a later request for the same key tries again.
 				if (std::exchange(vk.m_Faults.m_ShouldFailSetLayout, false) ||
-					vkCreateDescriptorSetLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &entry.m_Layout) !=
-						VK_SUCCESS)
+					vkCreateDescriptorSetLayout
+					(
+						vk.m_Device,
+						&info,
+						vk.m_AllocationCallbacks,
+						&entry.m_Layout
+					) != VK_SUCCESS)
 				{
-					CORE_LOG_ERROR("render: a Vulkan descriptor set layout of %u bindings failed", bindingCount);
+					CORE_LOG_ERROR
+					(
+						"render: a Vulkan descriptor set layout of %u bindings failed",
+						bindingCount
+					);
+
 					return NO_SET_LAYOUT;
 				}
 
@@ -374,15 +427,22 @@ namespace render
 
 						entry.m_UniformSet[slotIndex] =
 							AllocateUniformSet(vk, ring, entry.m_Layout, key.m_UniformCount);
+
 						if (entry.m_UniformSet[slotIndex] == VK_NULL_HANDLE)
 						{
-							CORE_LOG_ERROR("render: no Vulkan descriptor set for %u uniform slots", key.m_UniformCount);
+							CORE_LOG_ERROR
+							(
+								"render: no Vulkan descriptor set for %u uniform slots",
+								key.m_UniformCount
+							);
+
 							// The sets of the earlier slots go back to their pools: a later try finds the same room.
 							for (u32 earlier = 0; earlier < slotIndex; ++earlier)
 							{
 								if (entry.m_UniformSet[earlier] != VK_NULL_HANDLE)
 								{
-									vkFreeDescriptorSets(
+									vkFreeDescriptorSets
+									(
 										vk.m_Device,
 										vk.m_FrameSlots[earlier].m_FrameData.m_SetPool,
 										1,
@@ -391,20 +451,27 @@ namespace render
 								}
 							}
 
-							vkDestroyDescriptorSetLayout(vk.m_Device, entry.m_Layout, vk.m_AllocationCallbacks);
+							vkDestroyDescriptorSetLayout
+							(
+								vk.m_Device,
+								entry.m_Layout,
+								vk.m_AllocationCallbacks
+							);
+
 							return NO_SET_LAYOUT;
 						}
 					}
 				}
 
 				vk.m_SetLayouts.push_back(entry);
+
 				return static_cast<u32>(vk.m_SetLayouts.size() - 1);
 			}
 
 			bool CreateBindlessHeap(VulkanDevice& vk)
 			{
-				const VkDescriptorBindingFlags flags =
-					VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+				const VkDescriptorBindingFlags flags = VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
+					VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
 				const VkDescriptorBindingFlags bindingFlags[3] = { flags, flags, flags };
 				const VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo =
 				{
@@ -412,6 +479,7 @@ namespace render
 					.bindingCount = 3,
 					.pBindingFlags = bindingFlags,
 				};
+
 				const VkDescriptorSetLayoutBinding bindings[3] =
 				{
 					{ .binding = BINDLESS_BINDING_TEXTURES,
@@ -427,6 +495,7 @@ namespace render
 					  .descriptorCount = BINDLESS_BUFFER_CAPACITY,
 					  .stageFlags = VK_SHADER_STAGE_ALL },
 				};
+
 				const VkDescriptorSetLayoutCreateInfo layoutInfo =
 				{
 					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
@@ -435,41 +504,63 @@ namespace render
 					.bindingCount = 3,
 					.pBindings = bindings,
 				};
-				if (vkCreateDescriptorSetLayout(vk.m_Device, &layoutInfo, vk.m_AllocationCallbacks, &vk.m_HeapLayout) !=
-					VK_SUCCESS)
+
+				if (vkCreateDescriptorSetLayout
+					(
+						vk.m_Device,
+						&layoutInfo,
+						vk.m_AllocationCallbacks,
+						&vk.m_HeapLayout
+					) != VK_SUCCESS)
 				{
 					return false;
 				}
+
 				const VkDescriptorPoolSize sizes[3] =
 				{
 					{ VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, BINDLESS_TEXTURE_CAPACITY },
 					{ VK_DESCRIPTOR_TYPE_SAMPLER, BINDLESS_TEXTURE_CAPACITY },
 					{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, BINDLESS_BUFFER_CAPACITY },
 				};
+
 				const VkDescriptorPoolCreateInfo poolInfo =
-				{ .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-															  .flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
-															  .maxSets = 1,
-															  .poolSizeCount = 3,
-															  .pPoolSizes = sizes };
-				if (vkCreateDescriptorPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &vk.m_HeapPool) !=
-					VK_SUCCESS)
+				{
+					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+					.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
+					.maxSets = 1,
+					.poolSizeCount = 3,
+					.pPoolSizes = sizes,
+				};
+
+				if (vkCreateDescriptorPool
+					(
+						vk.m_Device,
+						&poolInfo,
+						vk.m_AllocationCallbacks,
+						&vk.m_HeapPool
+					) != VK_SUCCESS)
 				{
 					return false;
 				}
+
 				const VkDescriptorSetAllocateInfo allocate =
-				{ .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-															   .descriptorPool = vk.m_HeapPool,
-															   .descriptorSetCount = 1,
-															   .pSetLayouts = &vk.m_HeapLayout };
+				{
+					.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+					.descriptorPool = vk.m_HeapPool,
+					.descriptorSetCount = 1,
+					.pSetLayouts = &vk.m_HeapLayout,
+				};
+
 				if (vkAllocateDescriptorSets(vk.m_Device, &allocate, &vk.m_HeapSet) != VK_SUCCESS)
 				{
 					return false;
 				}
+
 				const VkPushConstantRange pushRange =
 				{ .stageFlags = VK_SHADER_STAGE_ALL,
 														.offset = 0,
 														.size = PUSH_CONSTANT_BYTES };
+
 				const VkPipelineLayoutCreateInfo pipelineLayoutInfo =
 				{
 					.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
@@ -478,7 +569,9 @@ namespace render
 					.pushConstantRangeCount = 1,
 					.pPushConstantRanges = &pushRange,
 				};
-				if (vkCreatePipelineLayout(
+
+				if (vkCreatePipelineLayout
+					(
 						vk.m_Device,
 						&pipelineLayoutInfo,
 						vk.m_AllocationCallbacks,
@@ -487,28 +580,42 @@ namespace render
 				{
 					return false;
 				}
+
 				// Heap slots: OffsetAllocator over the slot range, its nodes in our allocator (the local patch in THIRD_PARTY_NOTICES.md).
 				const OffsetAllocator::MemoryCallbacks memory =
 				{ .allocate = AllocateFromCore,
 																  .free = FreeToCore,
 																  .user = &vk.m_CpuAllocator };
-				vk.m_TextureIndices = core::Create<OffsetAllocator::Allocator>(
+
+				vk.m_TextureIndices = core::Create<OffsetAllocator::Allocator>
+				(
 					vk.m_CpuAllocator,
 					BINDLESS_TEXTURE_CAPACITY,
 					BINDLESS_TEXTURE_CAPACITY,
 					memory
 				);
-				vk.m_BufferIndices = core::Create<OffsetAllocator::Allocator>(
+
+				vk.m_BufferIndices = core::Create<OffsetAllocator::Allocator>
+				(
 					vk.m_CpuAllocator,
 					BINDLESS_BUFFER_CAPACITY,
 					BINDLESS_BUFFER_CAPACITY,
 					memory
 				);
+
 				if (vk.m_TextureIndices == nullptr || vk.m_BufferIndices == nullptr)
 				{
 					return false;
 				}
-				SetObjectName(vk, VK_OBJECT_TYPE_DESCRIPTOR_SET, reinterpret_cast<u64>(vk.m_HeapSet), "BindlessHeap");
+
+				SetObjectName
+				(
+					vk,
+					VK_OBJECT_TYPE_DESCRIPTOR_SET,
+					reinterpret_cast<u64>(vk.m_HeapSet),
+					"BindlessHeap"
+				);
+
 				return true;
 			}
 
@@ -517,18 +624,37 @@ namespace render
 				queue.m_Family = family;
 				vkGetDeviceQueue(vk.m_Device, family, 0, &queue.m_Queue);
 				const VkSemaphoreTypeCreateInfo timelineInfo =
-				{ .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
-																 .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
-																 .initialValue = 0 };
+				{
+					.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
+					.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
+					.initialValue = 0,
+				};
+
 				const VkSemaphoreCreateInfo semaphoreInfo =
-				{ .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
-															  .pNext = &timelineInfo };
-				if (vkCreateSemaphore(vk.m_Device, &semaphoreInfo, vk.m_AllocationCallbacks, &queue.m_Timeline) !=
-					VK_SUCCESS)
+				{
+					.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
+					.pNext = &timelineInfo,
+				};
+
+				if (vkCreateSemaphore
+					(
+						vk.m_Device,
+						&semaphoreInfo,
+						vk.m_AllocationCallbacks,
+						&queue.m_Timeline
+					) != VK_SUCCESS)
 				{
 					return false;
 				}
-				SetObjectName(vk, VK_OBJECT_TYPE_SEMAPHORE, reinterpret_cast<u64>(queue.m_Timeline), name);
+
+				SetObjectName
+				(
+					vk,
+					VK_OBJECT_TYPE_SEMAPHORE,
+					reinterpret_cast<u64>(queue.m_Timeline),
+					name
+				);
+
 				return true;
 			}
 
@@ -538,6 +664,7 @@ namespace render
 				{
 					vkDestroySemaphore(vk.m_Device, queue.m_Timeline, vk.m_AllocationCallbacks);
 				}
+
 				queue = CommandQueue{};
 			}
 
@@ -549,8 +676,14 @@ namespace render
 					.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
 					.queueFamilyIndex = family,
 				};
-				if (vkCreateCommandPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &commands.m_Pool) !=
-					VK_SUCCESS)
+
+				if (vkCreateCommandPool
+					(
+						vk.m_Device,
+						&poolInfo,
+						vk.m_AllocationCallbacks,
+						&commands.m_Pool
+					) != VK_SUCCESS)
 				{
 					return false;
 				}
@@ -562,7 +695,13 @@ namespace render
 					.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
 					.commandBufferCount = MAX_COMMAND_BUFFERS_PER_FRAME,
 				};
-				return vkAllocateCommandBuffers(vk.m_Device, &allocate, commands.m_CommandBuffers) == VK_SUCCESS;
+
+				return vkAllocateCommandBuffers
+					   (
+						   vk.m_Device,
+						   &allocate,
+						   commands.m_CommandBuffers
+					   ) == VK_SUCCESS;
 			}
 
 			// The upload ring and the frame-data ring of a slot, persistently mapped and written by the CPU; false when one cannot
@@ -576,6 +715,7 @@ namespace render
 
 				vk.m_FrameDataLifetimePeakCapacityBytes =
 					std::max(vk.m_FrameDataLifetimePeakCapacityBytes, slot.m_FrameData.m_Capacity);
+
 				slot.m_UploadRing = CreateMappedBuffer
 				(
 					vk,
@@ -585,6 +725,7 @@ namespace render
 					reinterpret_cast<void**>(&slot.m_UploadRingMemory),
 					"UploadRing"
 				);
+
 				return slot.m_UploadRing != VK_NULL_HANDLE;
 			}
 
@@ -593,12 +734,22 @@ namespace render
 			{
 				if (slot.m_GraphicsCommands.m_Pool != VK_NULL_HANDLE)
 				{
-					vkDestroyCommandPool(vk.m_Device, slot.m_GraphicsCommands.m_Pool, vk.m_AllocationCallbacks);
+					vkDestroyCommandPool
+					(
+						vk.m_Device,
+						slot.m_GraphicsCommands.m_Pool,
+						vk.m_AllocationCallbacks
+					);
 				}
 
 				if (slot.m_ComputeCommands.m_Pool != VK_NULL_HANDLE)
 				{
-					vkDestroyCommandPool(vk.m_Device, slot.m_ComputeCommands.m_Pool, vk.m_AllocationCallbacks);
+					vkDestroyCommandPool
+					(
+						vk.m_Device,
+						slot.m_ComputeCommands.m_Pool,
+						vk.m_AllocationCallbacks
+					);
 				}
 
 				for (VkDescriptorPool pool : slot.m_FramePools)
@@ -628,8 +779,10 @@ namespace render
 												   .addressModeV = address,
 												   .addressModeW = address,
 												   .maxLod = maxLod };
+
 				VkSampler sampler = VK_NULL_HANDLE;
 				vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler);
+
 				return sampler;
 			}
 
@@ -640,8 +793,10 @@ namespace render
 				{
 					return {};
 				}
+
 				std::string path = std::string(folder) + "vulkan_pipeline_cache.bin";
 				SDL_free(folder);
+
 				return path;
 			}
 
@@ -653,27 +808,48 @@ namespace render
 				{
 					vk.m_PipelineCachePath = PipelineCachePath();
 					size_t size = 0;
-					void* file =
-						vk.m_PipelineCachePath.empty() ? nullptr : SDL_LoadFile(vk.m_PipelineCachePath.c_str(), &size);
+					void* file = vk.m_PipelineCachePath.empty()
+						? nullptr
+						: SDL_LoadFile(vk.m_PipelineCachePath.c_str(), &size);
+
 					if (file != nullptr && size >= sizeof(VkPipelineCacheHeaderVersionOne))
 					{
 						VkPipelineCacheHeaderVersionOne header = {};
 						std::memcpy(&header, file, sizeof header);
 						if (header.vendorID == vk.m_Properties.vendorID &&
 							header.deviceID == vk.m_Properties.deviceID &&
-							std::memcmp(header.pipelineCacheUUID, vk.m_Properties.pipelineCacheUUID, VK_UUID_SIZE) == 0)
+							std::memcmp
+							(
+								header.pipelineCacheUUID,
+								vk.m_Properties.pipelineCacheUUID,
+								VK_UUID_SIZE
+							) == 0)
 						{
-							data.assign(static_cast<const u8*>(file), static_cast<const u8*>(file) + size);
+							data.assign
+							(
+								static_cast<const u8*>(file),
+								static_cast<const u8*>(file) + size
+							);
 						}
 					}
+
 					SDL_free(file);
 				}
+
 				const VkPipelineCacheCreateInfo info =
-				{ .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
-														 .initialDataSize = data.size(),
-														 .pInitialData = data.empty() ? nullptr : data.data() };
-				if (vkCreatePipelineCache(vk.m_Device, &info, vk.m_AllocationCallbacks, &vk.m_PipelineCache) !=
-					VK_SUCCESS)
+				{
+					.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+					.initialDataSize = data.size(),
+					.pInitialData = data.empty() ? nullptr : data.data(),
+				};
+
+				if (vkCreatePipelineCache
+					(
+						vk.m_Device,
+						&info,
+						vk.m_AllocationCallbacks,
+						&vk.m_PipelineCache
+					) != VK_SUCCESS)
 				{
 					vk.m_PipelineCache = VK_NULL_HANDLE;
 				}
@@ -685,17 +861,23 @@ namespace render
 				{
 					return;
 				}
+
 				size_t size = 0;
-				if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, nullptr) != VK_SUCCESS || size == 0)
+				if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, nullptr) !=
+						VK_SUCCESS ||
+					size == 0)
 				{
 					return;
 				}
+
 				std::vector<u8> data(size);
-				if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, data.data()) == VK_SUCCESS)
+				if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, data.data()) ==
+					VK_SUCCESS)
 				{
 					// Atomic: a cut file would still pass the header check at the next start and reach the driver.
 					data.resize(size);
-					const platform::PlatformStatus saved = platform::WriteFileAtomically(
+					const platform::PlatformStatus saved = platform::WriteFileAtomically
+					(
 						vk.m_PipelineCachePath.c_str(),
 						data,
 						platform::FailedReplaceOp::REMOVE_TEMPORARY
@@ -712,21 +894,15 @@ namespace render
 			{
 				switch (format)
 				{
-				case VertexFormat::FLOAT2:
-					return VK_FORMAT_R32G32_SFLOAT;
-				case VertexFormat::FLOAT3:
-					return VK_FORMAT_R32G32B32_SFLOAT;
-				case VertexFormat::FLOAT4:
-					return VK_FORMAT_R32G32B32A32_SFLOAT;
-				case VertexFormat::UINT1:
-					return VK_FORMAT_R32_UINT;
-				case VertexFormat::SHORT2_NORM:
-					return VK_FORMAT_R16G16_SNORM;
-				case VertexFormat::HALF2:
-					return VK_FORMAT_R16G16_SFLOAT;
-				case VertexFormat::UBYTE4_NORM:
-					return VK_FORMAT_R8G8B8A8_UNORM;
+				case VertexFormat::FLOAT2: return VK_FORMAT_R32G32_SFLOAT;
+				case VertexFormat::FLOAT3: return VK_FORMAT_R32G32B32_SFLOAT;
+				case VertexFormat::FLOAT4: return VK_FORMAT_R32G32B32A32_SFLOAT;
+				case VertexFormat::UINT1: return VK_FORMAT_R32_UINT;
+				case VertexFormat::SHORT2_NORM: return VK_FORMAT_R16G16_SNORM;
+				case VertexFormat::HALF2: return VK_FORMAT_R16G16_SFLOAT;
+				case VertexFormat::UBYTE4_NORM: return VK_FORMAT_R8G8B8A8_UNORM;
 				}
+
 				return VK_FORMAT_UNDEFINED;
 			}
 
@@ -735,9 +911,12 @@ namespace render
 				const VkDescriptorImageInfo image =
 				{ .imageView = texture.m_View,
 													  .imageLayout = texture.m_RestingLayout };
+
 				const VkDescriptorImageInfo sampler =
-				{ .sampler =
-															vk.m_Samplers[static_cast<u32>(texture.m_SamplerType)] };
+				{
+					.sampler = vk.m_Samplers[static_cast<u32>(texture.m_SamplerType)],
+				};
+
 				const VkWriteDescriptorSet writes[2] =
 				{
 					{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -755,12 +934,14 @@ namespace render
 					  .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
 					  .pImageInfo = &sampler },
 				};
+
 				vkUpdateDescriptorSets(vk.m_Device, 2, writes, 0, nullptr);
 			}
 
 			u64 PackTexture(TextureHandle handle)
 			{
-				return (u64{ 1 } << 63) | (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
+				return (u64{ 1 } << 63) | (static_cast<u64>(handle.m_Generation) << 32) |
+					handle.m_Index;
 			}
 
 			u64 PackBuffer(BufferHandle handle)
@@ -769,7 +950,12 @@ namespace render
 			}
 
 			// Finishes a texture whose image exists: views, sampler kind, resting layout, bindless slot.
-			bool FinishTexture(Device& device, TextureHandle handle, const TextureDesc& desc, VulkanTexture& texture)
+			bool FinishTexture(
+				Device& device,
+				TextureHandle handle,
+				const TextureDesc& desc,
+				VulkanTexture& texture
+			)
 			{
 				VulkanDevice& vk = *device.m_Vulkan;
 				const bool isDepth = IsDepthFormat(desc.m_Format);
@@ -780,8 +966,9 @@ namespace render
 				texture.m_LayerCount = isCube ? 6u : 1u;
 				texture.m_Layout = VK_IMAGE_LAYOUT_UNDEFINED;
 				const bool isSampled = !desc.m_IsTransient &&
-					(desc.m_IsSampledOnly || (isDepth ? desc.m_IsSampledDepth : desc.m_Format != TextureFormat::RGBA32F)
-					);
+					(desc.m_IsSampledOnly ||
+					 (isDepth ? desc.m_IsSampledDepth : desc.m_Format != TextureFormat::RGBA32F));
+
 				if (desc.m_IsComputeWritable)
 				{
 					// written by compute and sampled, with no transition between
@@ -793,9 +980,10 @@ namespace render
 				}
 				else
 				{
-					texture.m_RestingLayout =
-						isDepth ? VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+					texture.m_RestingLayout = isDepth ? VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL
+													  : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 				}
+
 				// The same sampler choice as the SDL GPU backend (Device.cpp), plus clamp-linear for targets SDL leaves without one.
 				const bool hasMips = mips > 1;
 				if (isDepth || desc.m_IsComputeWritable)
@@ -804,35 +992,48 @@ namespace render
 				}
 				else if (desc.m_Format == TextureFormat::RGBA8 && !isCube)
 				{
-					texture.m_SamplerType = hasMips ? SamplerType::LINEAR_REPEAT_MIPS : SamplerType::LINEAR_REPEAT;
+					texture.m_SamplerType =
+						hasMips ? SamplerType::LINEAR_REPEAT_MIPS : SamplerType::LINEAR_REPEAT;
 				}
 				else
 				{
-					texture.m_SamplerType = hasMips ? SamplerType::LINEAR_CLAMP_MIPS : SamplerType::LINEAR_CLAMP;
+					texture.m_SamplerType =
+						hasMips ? SamplerType::LINEAR_CLAMP_MIPS : SamplerType::LINEAR_CLAMP;
 				}
+
 				const VkImageViewCreateInfo viewInfo =
-				{ .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-														 .image = texture.m_Image,
-														 .viewType =
-															 isCube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D,
-														 .format = texture.m_Format,
-														 .subresourceRange =
-														 { .aspectMask = texture.m_Aspect,
-																			   .baseMipLevel = 0,
-																			   .levelCount = mips,
-																			   .baseArrayLayer = 0,
-																			   .layerCount = texture.m_LayerCount } };
-				if (vkCreateImageView(vk.m_Device, &viewInfo, vk.m_AllocationCallbacks, &texture.m_View) != VK_SUCCESS)
+				{
+					.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+					.image = texture.m_Image,
+					.viewType = isCube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D,
+					.format = texture.m_Format,
+					.subresourceRange =
+					{ .aspectMask = texture.m_Aspect,
+										  .baseMipLevel = 0,
+										  .levelCount = mips,
+										  .baseArrayLayer = 0,
+										  .layerCount = texture.m_LayerCount },
+				};
+
+				if (vkCreateImageView
+					(
+						vk.m_Device,
+						&viewInfo,
+						vk.m_AllocationCallbacks,
+						&texture.m_View
+					) != VK_SUCCESS)
 				{
 					return false;
 				}
+
 				if (isCube || mips > 1)
 				{
 					VkImageViewCreateInfo attachmentInfo = viewInfo;
 					attachmentInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
 					attachmentInfo.subresourceRange.levelCount = 1;
 					attachmentInfo.subresourceRange.layerCount = 1;
-					if (vkCreateImageView(
+					if (vkCreateImageView
+						(
 							vk.m_Device,
 							&attachmentInfo,
 							vk.m_AllocationCallbacks,
@@ -846,7 +1047,15 @@ namespace render
 				{
 					texture.m_AttachmentView = texture.m_View;
 				}
-				SetObjectName(vk, VK_OBJECT_TYPE_IMAGE, reinterpret_cast<u64>(texture.m_Image), desc.m_DebugName);
+
+				SetObjectName
+				(
+					vk,
+					VK_OBJECT_TYPE_IMAGE,
+					reinterpret_cast<u64>(texture.m_Image),
+					desc.m_DebugName
+				);
+
 				if (isSampled && vk.m_TextureIndices != nullptr)
 				{
 					const OffsetAllocator::Allocation slot = vk.m_TextureIndices->allocate(1);
@@ -857,7 +1066,9 @@ namespace render
 						WriteBindlessTexture(vk, texture);
 					}
 				}
+
 				AddPendingLayoutTexture(vk, handle.m_Index);
+
 				return true;
 			}
 		} // namespace
@@ -866,83 +1077,92 @@ namespace render
 		{
 			switch (format)
 			{
-			case TextureFormat::RGBA8:
-				return VK_FORMAT_R8G8B8A8_UNORM;
-			case TextureFormat::RGBA8_SRGB:
-				return VK_FORMAT_R8G8B8A8_SRGB;
-			case TextureFormat::RGBA16F:
-				return VK_FORMAT_R16G16B16A16_SFLOAT;
-			case TextureFormat::RGBA32F:
-				return VK_FORMAT_R32G32B32A32_SFLOAT;
-			case TextureFormat::D32F:
-				return VK_FORMAT_D32_SFLOAT;
-			case TextureFormat::D16:
-				return VK_FORMAT_D16_UNORM;
-			case TextureFormat::R32F:
-				return VK_FORMAT_R32_SFLOAT;
-			case TextureFormat::BC7:
-				return VK_FORMAT_BC7_UNORM_BLOCK;
-			case TextureFormat::BC7_SRGB:
-				return VK_FORMAT_BC7_SRGB_BLOCK;
-			case TextureFormat::BC5:
-				return VK_FORMAT_BC5_UNORM_BLOCK;
-			case TextureFormat::BC4:
-				return VK_FORMAT_BC4_UNORM_BLOCK;
-			case TextureFormat::ASTC_4X4:
-				return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
-			case TextureFormat::ASTC_4X4_SRGB:
-				return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
-			case TextureFormat::RG16F:
-				return VK_FORMAT_R16G16_SFLOAT;
-			case TextureFormat::RG11B10F:
-				return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
-			case TextureFormat::NONE:
-				break;
+			case TextureFormat::RGBA8: return VK_FORMAT_R8G8B8A8_UNORM;
+			case TextureFormat::RGBA8_SRGB: return VK_FORMAT_R8G8B8A8_SRGB;
+			case TextureFormat::RGBA16F: return VK_FORMAT_R16G16B16A16_SFLOAT;
+			case TextureFormat::RGBA32F: return VK_FORMAT_R32G32B32A32_SFLOAT;
+			case TextureFormat::D32F: return VK_FORMAT_D32_SFLOAT;
+			case TextureFormat::D16: return VK_FORMAT_D16_UNORM;
+			case TextureFormat::R32F: return VK_FORMAT_R32_SFLOAT;
+			case TextureFormat::BC7: return VK_FORMAT_BC7_UNORM_BLOCK;
+			case TextureFormat::BC7_SRGB: return VK_FORMAT_BC7_SRGB_BLOCK;
+			case TextureFormat::BC5: return VK_FORMAT_BC5_UNORM_BLOCK;
+			case TextureFormat::BC4: return VK_FORMAT_BC4_UNORM_BLOCK;
+			case TextureFormat::ASTC_4X4: return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
+			case TextureFormat::ASTC_4X4_SRGB: return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
+			case TextureFormat::RG16F: return VK_FORMAT_R16G16_SFLOAT;
+			case TextureFormat::RG11B10F: return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+			case TextureFormat::NONE: break;
 			}
+
 			return VK_FORMAT_UNDEFINED;
 		}
 
 		void SetObjectName(const VulkanDevice& vk, VkObjectType type, u64 object, const char* name)
 		{
-			if (!vk.m_HasDebugUtils || name == nullptr || name[0] == 0 || vk.m_Device == VK_NULL_HANDLE)
+			if (!vk.m_HasDebugUtils || name == nullptr || name[0] == 0 ||
+				vk.m_Device == VK_NULL_HANDLE)
 			{
 				return;
 			}
+
 			const VkDebugUtilsObjectNameInfoEXT info =
-			{ .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
-														 .objectType = type,
-														 .objectHandle = object,
-														 .pObjectName = name };
+			{
+				.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
+				.objectType = type,
+				.objectHandle = object,
+				.pObjectName = name,
+			};
+
 			vkSetDebugUtilsObjectNameEXT(vk.m_Device, &info);
 		}
 
 		// ------------------------------------------------------------------------------------------------ device
-		bool CreateVulkanDevice(Device& device, const DeviceDesc& desc, char* reason, u32 reasonSize)
+		bool CreateVulkanDevice(
+			Device& device,
+			const DeviceDesc& desc,
+			char* reason,
+			u32 reasonSize
+		)
 		{
 			if (!LoadGlobalFunctions())
 			{
 				WriteReason(reason, reasonSize, "no Vulkan loader on this system");
+
 				return false;
 			}
+
 			u32 instanceVersion = VK_API_VERSION_1_0;
 			if (vkEnumerateInstanceVersion != nullptr)
 			{
 				vkEnumerateInstanceVersion(&instanceVersion);
 			}
+
 			if (instanceVersion < REQUIRED_API_VERSION)
 			{
 				WriteReason(reason, reasonSize, "the Vulkan loader is older than 1.3");
 				UnloadFunctions();
+
 				return false;
 			}
+
 			u32 extensionCount = 0;
 			vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, nullptr);
 			std::vector<VkExtensionProperties> instanceExtensions(extensionCount);
-			vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, instanceExtensions.data());
-			const bool hasDebugUtils = HasExtension(instanceExtensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+			vkEnumerateInstanceExtensionProperties
+			(
+				nullptr,
+				&extensionCount,
+				instanceExtensions.data()
+			);
+
+			const bool hasDebugUtils =
+				HasExtension(instanceExtensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+
 			const char* validationEnvironment = SDL_getenv(VALIDATION_ENVIRONMENT);
 			const bool wantsValidation = desc.m_IsDebugMode ||
 				(validationEnvironment != nullptr && std::strcmp(validationEnvironment, "1") == 0);
+
 			bool hasValidation = false;
 			VkLayerProperties validationProperties = {};
 			if (wantsValidation)
@@ -959,13 +1179,21 @@ namespace render
 						validationProperties = layer;
 					}
 				}
+
 				if (!hasValidation)
 				{
-					CORE_LOG_WARNING("render: Vulkan validation requested but %s is not installed", VALIDATION_LAYER);
+					CORE_LOG_WARNING
+					(
+						"render: Vulkan validation requested but %s is not installed",
+						VALIDATION_LAYER
+					);
 				}
 			}
-			const bool useDebugUtils = hasDebugUtils && (desc.m_DisabledTiers & DEVICE_TIER_DEBUG_LABELS) == 0 &&
+
+			const bool useDebugUtils = hasDebugUtils &&
+				(desc.m_DisabledTiers & DEVICE_TIER_DEBUG_LABELS) == 0 &&
 				(USE_DEBUG_UTILS_WITHOUT_VALIDATION || wantsValidation);
+
 			const char* enabledInstanceExtensions[1] = { VK_EXT_DEBUG_UTILS_EXTENSION_NAME };
 			const VkApplicationInfo application =
 			{ .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
@@ -974,20 +1202,26 @@ namespace render
 													.pEngineName = "PrismLab",
 													.engineVersion = 1,
 													.apiVersion = REQUIRED_API_VERSION };
+
 			const VkInstanceCreateInfo instanceInfo =
-			{ .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-														.pApplicationInfo = &application,
-														.enabledLayerCount = hasValidation ? 1u : 0u,
-														.ppEnabledLayerNames = &VALIDATION_LAYER,
-														.enabledExtensionCount = useDebugUtils ? 1u : 0u,
-														.ppEnabledExtensionNames = enabledInstanceExtensions };
+			{
+				.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+				.pApplicationInfo = &application,
+				.enabledLayerCount = hasValidation ? 1u : 0u,
+				.ppEnabledLayerNames = &VALIDATION_LAYER,
+				.enabledExtensionCount = useDebugUtils ? 1u : 0u,
+				.ppEnabledExtensionNames = enabledInstanceExtensions,
+			};
+
 			VulkanDevice* vk = core::Create<VulkanDevice>(desc.m_Allocator);
 			if (vk == nullptr)
 			{
 				WriteReason(reason, reasonSize, "out of memory for the Vulkan device state");
 				UnloadFunctions();
+
 				return false;
 			}
+
 			device.m_Vulkan = vk;
 			vk->m_CpuAllocator = desc.m_Allocator;
 			vk->m_LibraryAllocator.m_Allocator = desc.m_Allocator;
@@ -997,14 +1231,24 @@ namespace render
 			{
 				WriteReason(reason, reasonSize, why);
 				DestroyVulkanDevice(device);
+
 				return false;
 			};
-			const VkResult instanceResult = vkCreateInstance(&instanceInfo, vk->m_AllocationCallbacks, &vk->m_Instance);
+
+			const VkResult instanceResult =
+				vkCreateInstance(&instanceInfo, vk->m_AllocationCallbacks, &vk->m_Instance);
+
 			if (instanceResult != VK_SUCCESS)
 			{
-				CORE_LOG_INFO("render: vkCreateInstance returned %d", static_cast<int>(instanceResult));
+				CORE_LOG_INFO
+				(
+					"render: vkCreateInstance returned %d",
+					static_cast<int>(instanceResult)
+				);
+
 				return fail("vkCreateInstance failed for Vulkan 1.3");
 			}
+
 			LoadInstanceFunctions(vk->m_Instance);
 			vk->m_HasDebugUtils = useDebugUtils && vkSetDebugUtilsObjectNameEXT != nullptr &&
 				vkCmdBeginDebugUtilsLabelEXT != nullptr && vkCmdEndDebugUtilsLabelEXT != nullptr;
@@ -1014,18 +1258,23 @@ namespace render
 				{
 					.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
 					.messageSeverity =
-						VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+					VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+						VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
 					.messageType =
-						VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT,
+					VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+						VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT,
 					.pfnUserCallback = OnValidationMessage,
 					.pUserData = vk,
 				};
-				const VkResult messengerResult = vkCreateDebugUtilsMessengerEXT(
+
+				const VkResult messengerResult = vkCreateDebugUtilsMessengerEXT
+				(
 					vk->m_Instance,
 					&messengerInfo,
 					vk->m_AllocationCallbacks,
 					&vk->m_Messenger
 				);
+
 				vk->m_IsValidationActive = messengerResult == VK_SUCCESS;
 				if (vk->m_IsValidationActive)
 				{
@@ -1040,11 +1289,14 @@ namespace render
 					);
 				}
 			}
+
 			if (wantsValidation && !vk->m_IsValidationActive)
 			{
-				CORE_LOG_WARNING(
+				CORE_LOG_WARNING
+				(
 					"render: Vulkan validation requested but not active (%s)",
-					hasValidation ? "no message callback: VK_EXT_debug_utils is missing" : "the layer is not installed"
+					hasValidation ? "no message callback: VK_EXT_debug_utils is missing"
+								  : "the layer is not installed"
 				);
 			}
 
@@ -1065,6 +1317,7 @@ namespace render
 					rejection = "no device reports Vulkan 1.3";
 					continue;
 				}
+
 				FeatureChain chain;
 				LinkFeatureChain(chain, false);
 				vkGetPhysicalDeviceFeatures2(candidate, &chain.m_Features2);
@@ -1078,22 +1331,27 @@ namespace render
 						"multi-draw indirect";
 					continue;
 				}
+
 				if (ChooseQueues(candidate).m_Graphics == ~0u)
 				{
 					rejection = "no device has a graphics and compute queue";
 					continue;
 				}
-				const bool isDiscrete = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+
+				const bool isDiscrete =
+					properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
 				if (chosen == VK_NULL_HANDLE || (isDiscrete && !isChosenDiscrete))
 				{
 					chosen = candidate;
 					isChosenDiscrete = isDiscrete;
 				}
 			}
+
 			if (chosen == VK_NULL_HANDLE)
 			{
 				return fail(rejection);
 			}
+
 			vk->m_PhysicalDevice = chosen;
 			vkGetPhysicalDeviceProperties(chosen, &vk->m_Properties);
 			vkGetPhysicalDeviceMemoryProperties(chosen, &vk->m_MemoryProperties);
@@ -1102,9 +1360,17 @@ namespace render
 			u32 deviceExtensionCount = 0;
 			vkEnumerateDeviceExtensionProperties(chosen, nullptr, &deviceExtensionCount, nullptr);
 			std::vector<VkExtensionProperties> deviceExtensions(deviceExtensionCount);
-			vkEnumerateDeviceExtensionProperties(chosen, nullptr, &deviceExtensionCount, deviceExtensions.data());
+			vkEnumerateDeviceExtensionProperties
+			(
+				chosen,
+				nullptr,
+				&deviceExtensionCount,
+				deviceExtensions.data()
+			);
+
 			const bool hasLocalReadExtension =
 				HasExtension(deviceExtensions, VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME);
+
 			FeatureChain supported;
 			LinkFeatureChain(supported, hasLocalReadExtension);
 			vkGetPhysicalDeviceFeatures2(chosen, &supported.m_Features2);
@@ -1112,64 +1378,84 @@ namespace render
 			{
 				.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES,
 			};
+
 			VkPhysicalDeviceVulkan12Properties properties12 =
 			{
 				.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES,
 				.pNext = &subgroupProperties,
 			};
+
 			VkPhysicalDeviceProperties2 properties2 =
-			{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
-														.pNext = &properties12 };
+			{
+				.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+				.pNext = &properties12,
+			};
+
 			vkGetPhysicalDeviceProperties2(chosen, &properties2);
 			const QueueChoice queues = ChooseQueues(chosen);
 			const VkPhysicalDeviceVulkan12Features& f12 = supported.m_Vulkan12;
 			u32 probed = DEVICE_TIER_ALIASING | DEVICE_TIER_PIPELINE_CACHE;
-			if (f12.descriptorIndexing && f12.runtimeDescriptorArray && f12.descriptorBindingPartiallyBound &&
-				f12.descriptorBindingSampledImageUpdateAfterBind && f12.descriptorBindingStorageBufferUpdateAfterBind &&
-				properties12.maxDescriptorSetUpdateAfterBindSampledImages >= BINDLESS_TEXTURE_CAPACITY &&
+			if (f12.descriptorIndexing && f12.runtimeDescriptorArray &&
+				f12.descriptorBindingPartiallyBound &&
+				f12.descriptorBindingSampledImageUpdateAfterBind &&
+				f12.descriptorBindingStorageBufferUpdateAfterBind &&
+				properties12.maxDescriptorSetUpdateAfterBindSampledImages >=
+					BINDLESS_TEXTURE_CAPACITY &&
 				properties12.maxDescriptorSetUpdateAfterBindSamplers >= BINDLESS_TEXTURE_CAPACITY &&
-				properties12.maxDescriptorSetUpdateAfterBindStorageBuffers >= BINDLESS_BUFFER_CAPACITY &&
+				properties12.maxDescriptorSetUpdateAfterBindStorageBuffers >=
+					BINDLESS_BUFFER_CAPACITY &&
 				vk->m_Properties.limits.maxPushConstantsSize >= PUSH_CONSTANT_BYTES &&
 				supported.m_Features2.features.shaderStorageBufferArrayDynamicIndexing &&
 				supported.m_Features2.features.shaderSampledImageArrayDynamicIndexing)
 			{
 				probed |= DEVICE_TIER_BINDLESS;
 			}
+
 			if (f12.bufferDeviceAddress && supported.m_Features2.features.shaderInt64 &&
 				(probed & DEVICE_TIER_BINDLESS) != 0)
 			{
 				probed |= DEVICE_TIER_BUFFER_ADDRESS;
 			}
+
 			if (f12.drawIndirectCount)
 			{
 				probed |= DEVICE_TIER_INDIRECT_COUNT;
 			}
+
 			if (hasLocalReadExtension && supported.m_LocalRead.dynamicRenderingLocalRead)
 			{
 				probed |= DEVICE_TIER_LOCAL_READ;
 			}
+
 			if (HasLazyMemory(vk->m_MemoryProperties))
 			{
 				probed |= DEVICE_TIER_TRANSIENT;
 			}
+
 			if (queues.m_AsyncCompute != ~0u)
 			{
 				probed |= DEVICE_TIER_ASYNC_COMPUTE;
 			}
-			if (vk->m_Properties.limits.timestampComputeAndGraphics && vk->m_Properties.limits.timestampPeriod > 0.0f &&
+
+			if (vk->m_Properties.limits.timestampComputeAndGraphics &&
+				vk->m_Properties.limits.timestampPeriod > 0.0f &&
 				queues.m_GraphicsTimestampBits > 0)
 			{
 				probed |= DEVICE_TIER_TIMESTAMPS;
 			}
+
 			if (useDebugUtils)
 			{
 				probed |= DEVICE_TIER_DEBUG_LABELS;
 			}
+
 			if ((subgroupProperties.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0 &&
-				(subgroupProperties.supportedOperations & WAVE_OPS_SUBGROUP_OPERATIONS) == WAVE_OPS_SUBGROUP_OPERATIONS)
+				(subgroupProperties.supportedOperations & WAVE_OPS_SUBGROUP_OPERATIONS) ==
+					WAVE_OPS_SUBGROUP_OPERATIONS)
 			{
 				probed |= DEVICE_TIER_WAVE_OPS;
 			}
+
 			Capabilities& capabilities = device.m_Capabilities;
 			capabilities.m_ProbedTiers = probed;
 			capabilities.m_Tiers = probed & ~desc.m_DisabledTiers;
@@ -1178,6 +1464,7 @@ namespace render
 			{
 				capabilities.m_Tiers &= ~DEVICE_TIER_BUFFER_ADDRESS;
 			}
+
 			const u32 tiers = capabilities.m_Tiers;
 
 			// Device: the baseline plus the features of the tiers that are on (a disabled tier behaves like a device without it).
@@ -1211,8 +1498,11 @@ namespace render
 				enabled.m_Vulkan12.shaderStorageBufferArrayNonUniformIndexing =
 					f12.shaderStorageBufferArrayNonUniformIndexing;
 			}
-			enabled.m_Vulkan12.bufferDeviceAddress = (tiers & DEVICE_TIER_BUFFER_ADDRESS) ? VK_TRUE : VK_FALSE;
-			enabled.m_Vulkan12.drawIndirectCount = (tiers & DEVICE_TIER_INDIRECT_COUNT) ? VK_TRUE : VK_FALSE;
+
+			enabled.m_Vulkan12.bufferDeviceAddress =
+				(tiers & DEVICE_TIER_BUFFER_ADDRESS) ? VK_TRUE : VK_FALSE;
+			enabled.m_Vulkan12.drawIndirectCount =
+				(tiers & DEVICE_TIER_INDIRECT_COUNT) ? VK_TRUE : VK_FALSE;
 			enabled.m_Vulkan13.dynamicRendering = VK_TRUE;
 			enabled.m_Vulkan13.synchronization2 = VK_TRUE;
 			enabled.m_Vulkan13.maintenance4 = VK_TRUE;
@@ -1231,22 +1521,33 @@ namespace render
 				  .queueCount = 1,
 				  .pQueuePriorities = &priority },
 			};
-			const char* enabledDeviceExtensions[1] = { VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME };
+
+			const char* enabledDeviceExtensions[1] =
+			{
+				VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME,
+			};
+
 			const VkDeviceCreateInfo deviceInfo =
-			{ .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-													.pNext = &enabled.m_Features2,
-													.queueCreateInfoCount = useAsyncCompute ? 2u : 1u,
-													.pQueueCreateInfos = queueInfos,
-													.enabledExtensionCount = enableLocalRead ? 1u : 0u,
-													.ppEnabledExtensionNames = enabledDeviceExtensions };
-			if (vkCreateDevice(chosen, &deviceInfo, vk->m_AllocationCallbacks, &vk->m_Device) != VK_SUCCESS)
+			{
+				.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+				.pNext = &enabled.m_Features2,
+				.queueCreateInfoCount = useAsyncCompute ? 2u : 1u,
+				.pQueueCreateInfos = queueInfos,
+				.enabledExtensionCount = enableLocalRead ? 1u : 0u,
+				.ppEnabledExtensionNames = enabledDeviceExtensions,
+			};
+
+			if (vkCreateDevice(chosen, &deviceInfo, vk->m_AllocationCallbacks, &vk->m_Device) !=
+				VK_SUCCESS)
 			{
 				return fail("vkCreateDevice failed");
 			}
+
 			if (!CreateQueue(*vk, vk->m_Graphics, queues.m_Graphics, "GraphicsTimeline"))
 			{
 				return fail("graphics queue setup failed");
 			}
+
 			vk->m_QueueFamilies[0] = queues.m_Graphics;
 			if (useAsyncCompute)
 			{
@@ -1254,16 +1555,19 @@ namespace render
 				{
 					return fail("compute queue setup failed");
 				}
+
 				vk->m_QueueFamilies[1] = queues.m_AsyncCompute;
 				vk->m_QueueFamilyCount = 2;
 			}
+
 			if (!CreateAllocator(*vk, (tiers & DEVICE_TIER_BUFFER_ADDRESS) != 0))
 			{
 				return fail("VulkanMemoryAllocator setup failed");
 			}
 
 			// Descriptor pools: cached sets (freed one by one) here, per-frame sets (reset every frame) with the frame slots.
-			if (!CreateDescriptorPool(
+			if (!CreateDescriptorPool
+				(
 					*vk,
 					CACHED_DESCRIPTOR_SETS,
 					VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
@@ -1278,7 +1582,8 @@ namespace render
 				VulkanFrameSlot& slot = vk->m_FrameSlots[slotIndex];
 				slot.m_TimestampFirstQuery = slotIndex * TIMESTAMP_QUERY_COUNT;
 				if (!CreateFrameCommands(*vk, queues.m_Graphics, slot.m_GraphicsCommands) ||
-					(useAsyncCompute && !CreateFrameCommands(*vk, queues.m_AsyncCompute, slot.m_ComputeCommands)))
+					(useAsyncCompute &&
+					 !CreateFrameCommands(*vk, queues.m_AsyncCompute, slot.m_ComputeCommands)))
 				{
 					return fail("command pool setup failed");
 				}
@@ -1300,8 +1605,12 @@ namespace render
 			CreateDescriptorSetCache(vk->m_DescriptorSetCache, CACHED_DESCRIPTOR_SETS);
 			vk->m_CachedSets.assign(CACHED_DESCRIPTOR_SETS, VK_NULL_HANDLE);
 
-			vk->m_UniformAlignment =
-				std::max<u32>(16u, static_cast<u32>(vk->m_Properties.limits.minUniformBufferOffsetAlignment));
+			vk->m_UniformAlignment = std::max<u32>
+			(
+				16u,
+				static_cast<u32>(vk->m_Properties.limits.minUniformBufferOffsetAlignment)
+			);
+
 			vk->m_EmptySetLayout = FindOrCreateSetLayout(*vk, {});
 			if (vk->m_EmptySetLayout == NO_SET_LAYOUT)
 			{
@@ -1312,14 +1621,25 @@ namespace render
 			{
 				return fail("bindless heap creation failed");
 			}
+
 			if ((tiers & DEVICE_TIER_TIMESTAMPS) != 0)
 			{
 				const VkQueryPoolCreateInfo queryInfo =
-				{ .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
-														  .queryType = VK_QUERY_TYPE_TIMESTAMP,
-														  .queryCount = FRAME_SLOT_COUNT * TIMESTAMP_QUERY_COUNT };
-				vkCreateQueryPool(vk->m_Device, &queryInfo, vk->m_AllocationCallbacks, &vk->m_TimestampPool);
+				{
+					.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+					.queryType = VK_QUERY_TYPE_TIMESTAMP,
+					.queryCount = FRAME_SLOT_COUNT * TIMESTAMP_QUERY_COUNT,
+				};
+
+				vkCreateQueryPool
+				(
+					vk->m_Device,
+					&queryInfo,
+					vk->m_AllocationCallbacks,
+					&vk->m_TimestampPool
+				);
 			}
+
 			vk->m_Samplers[static_cast<u32>(SamplerType::NEAREST_CLAMP)] = CreateSampler
 			(
 				*vk,
@@ -1328,6 +1648,7 @@ namespace render
 				VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
 				0.0f
 			);
+
 			vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_REPEAT)] = CreateSampler
 			(
 				*vk,
@@ -1336,6 +1657,7 @@ namespace render
 				VK_SAMPLER_ADDRESS_MODE_REPEAT,
 				NO_MIP_CLAMP
 			);
+
 			vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_REPEAT_MIPS)] = CreateSampler
 			(
 				*vk,
@@ -1344,6 +1666,7 @@ namespace render
 				VK_SAMPLER_ADDRESS_MODE_REPEAT,
 				NO_MIP_CLAMP
 			);
+
 			vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_CLAMP)] = CreateSampler
 			(
 				*vk,
@@ -1352,6 +1675,7 @@ namespace render
 				VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
 				NO_MIP_CLAMP
 			);
+
 			vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_CLAMP_MIPS)] = CreateSampler
 			(
 				*vk,
@@ -1360,6 +1684,7 @@ namespace render
 				VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
 				NO_MIP_CLAMP
 			);
+
 			CreatePipelineCache(*vk, (tiers & DEVICE_TIER_PIPELINE_CACHE) != 0);
 			vk->m_Buffers.resize(MAX_BUFFERS);
 			vk->m_Textures.resize(MAX_TEXTURES);
@@ -1372,29 +1697,57 @@ namespace render
 
 			std::snprintf(capabilities.m_Driver, sizeof capabilities.m_Driver, "vulkan");
 			// Cut to the capability field (the driver may report up to VK_MAX_PHYSICAL_DEVICE_NAME_SIZE bytes).
-			SDL_strlcpy(capabilities.m_DeviceName, vk->m_Properties.deviceName, sizeof capabilities.m_DeviceName);
+			SDL_strlcpy
+			(
+				capabilities.m_DeviceName,
+				vk->m_Properties.deviceName,
+				sizeof capabilities.m_DeviceName
+			);
+
 			capabilities.m_ApiVersion = vk->m_Properties.apiVersion;
 			capabilities.m_TimestampPeriodNs = vk->m_Properties.limits.timestampPeriod;
 			capabilities.m_SupportsSpirv = true;
 			capabilities.m_SupportsDxil = false;
 			constexpr VkFormatFeatureFlags COLOR_FEATURES =
 				VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
-			capabilities.m_SupportsRgba8Color = SupportsFormat(chosen, VK_FORMAT_R8G8B8A8_UNORM, COLOR_FEATURES);
-			capabilities.m_SupportsD32FDepth =
-				SupportsFormat(chosen, VK_FORMAT_D32_SFLOAT, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT);
-			capabilities.m_SupportsRgba32FColor =
-				SupportsFormat(chosen, VK_FORMAT_R32G32B32A32_SFLOAT, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT);
-			capabilities.m_SupportsRgba16FColor = SupportsFormat(chosen, VK_FORMAT_R16G16B16A16_SFLOAT, COLOR_FEATURES);
+			capabilities.m_SupportsRgba8Color =
+				SupportsFormat(chosen, VK_FORMAT_R8G8B8A8_UNORM, COLOR_FEATURES);
+
+			capabilities.m_SupportsD32FDepth = SupportsFormat
+			(
+				chosen,
+				VK_FORMAT_D32_SFLOAT,
+				VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT
+			);
+
+			capabilities.m_SupportsRgba32FColor = SupportsFormat
+			(
+				chosen,
+				VK_FORMAT_R32G32B32A32_SFLOAT,
+				VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT
+			);
+
+			capabilities.m_SupportsRgba16FColor =
+				SupportsFormat(chosen, VK_FORMAT_R16G16B16A16_SFLOAT, COLOR_FEATURES);
+
 			capabilities.m_SupportsIndirectDraw = true;
 			// Compressed texture formats (sampled 2D, linear filtering): the whole probe, ChooseTextureFormat reads only these flags.
-			constexpr VkFormatFeatureFlags SAMPLED_FEATURES =
-				VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-			capabilities.m_SupportsBC7 = SupportsFormat(chosen, VK_FORMAT_BC7_UNORM_BLOCK, SAMPLED_FEATURES) &&
+			constexpr VkFormatFeatureFlags SAMPLED_FEATURES = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+				VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+			capabilities.m_SupportsBC7 =
+				SupportsFormat(chosen, VK_FORMAT_BC7_UNORM_BLOCK, SAMPLED_FEATURES) &&
 				SupportsFormat(chosen, VK_FORMAT_BC7_SRGB_BLOCK, SAMPLED_FEATURES);
-			capabilities.m_SupportsBC5 = SupportsFormat(chosen, VK_FORMAT_BC5_UNORM_BLOCK, SAMPLED_FEATURES);
-			capabilities.m_SupportsBC4 = SupportsFormat(chosen, VK_FORMAT_BC4_UNORM_BLOCK, SAMPLED_FEATURES);
-			capabilities.m_SupportsAstc4x4 = SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_UNORM_BLOCK, SAMPLED_FEATURES) &&
+
+			capabilities.m_SupportsBC5 =
+				SupportsFormat(chosen, VK_FORMAT_BC5_UNORM_BLOCK, SAMPLED_FEATURES);
+
+			capabilities.m_SupportsBC4 =
+				SupportsFormat(chosen, VK_FORMAT_BC4_UNORM_BLOCK, SAMPLED_FEATURES);
+
+			capabilities.m_SupportsAstc4x4 =
+				SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_UNORM_BLOCK, SAMPLED_FEATURES) &&
 				SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_SRGB_BLOCK, SAMPLED_FEATURES);
+
 			return true;
 		}
 
@@ -1405,6 +1758,7 @@ namespace render
 			{
 				return;
 			}
+
 			if (vk->m_Device != VK_NULL_HANDLE)
 			{
 				vkDeviceWaitIdle(vk->m_Device);
@@ -1420,6 +1774,7 @@ namespace render
 						DestroyVulkanGraphicsPipeline(device, { .m_Index = i, .m_Generation = 0 });
 					}
 				}
+
 				for (u32 i = 0; i < vk->m_ComputePipelines.size(); ++i)
 				{
 					if (vk->m_ComputePipelines[i].m_Pipeline != VK_NULL_HANDLE)
@@ -1427,6 +1782,7 @@ namespace render
 						DestroyVulkanComputePipeline(device, { .m_Index = i, .m_Generation = 0 });
 					}
 				}
+
 				for (u32 i = 0; i < vk->m_Shaders.size(); ++i)
 				{
 					if (vk->m_Shaders[i].m_Module != VK_NULL_HANDLE)
@@ -1434,6 +1790,7 @@ namespace render
 						DestroyVulkanShader(device, { .m_Index = i, .m_Generation = 0 });
 					}
 				}
+
 				for (u32 i = 0; i < vk->m_ExplicitSamplers.size(); ++i)
 				{
 					if (vk->m_ExplicitSamplers[i] != VK_NULL_HANDLE)
@@ -1441,6 +1798,7 @@ namespace render
 						DestroyVulkanSampler(device, { .m_Index = i, .m_Generation = 0 });
 					}
 				}
+
 				for (u32 i = 0; i < vk->m_Textures.size(); ++i)
 				{
 					if (vk->m_Textures[i].m_Image != VK_NULL_HANDLE)
@@ -1448,6 +1806,7 @@ namespace render
 						DestroyVulkanTexture(device, { .m_Index = i, .m_Generation = 0 });
 					}
 				}
+
 				for (u32 i = 0; i < vk->m_Buffers.size(); ++i)
 				{
 					if (vk->m_Buffers[i].m_Buffer != VK_NULL_HANDLE)
@@ -1455,6 +1814,7 @@ namespace render
 						DestroyVulkanBuffer(device, { .m_Index = i, .m_Generation = 0 });
 					}
 				}
+
 				RunDeferredDestroys(*vk, EVERY_FRAME_FINISHED);
 				for (VkSampler sampler : vk->m_Samplers)
 				{
@@ -1463,61 +1823,115 @@ namespace render
 						vkDestroySampler(vk->m_Device, sampler, vk->m_AllocationCallbacks);
 					}
 				}
+
 				if (vk->m_TimestampPool != VK_NULL_HANDLE)
 				{
-					vkDestroyQueryPool(vk->m_Device, vk->m_TimestampPool, vk->m_AllocationCallbacks);
+					vkDestroyQueryPool
+					(
+						vk->m_Device,
+						vk->m_TimestampPool,
+						vk->m_AllocationCallbacks
+					);
 				}
+
 				if (vk->m_PipelineCache != VK_NULL_HANDLE)
 				{
-					vkDestroyPipelineCache(vk->m_Device, vk->m_PipelineCache, vk->m_AllocationCallbacks);
+					vkDestroyPipelineCache
+					(
+						vk->m_Device,
+						vk->m_PipelineCache,
+						vk->m_AllocationCallbacks
+					);
 				}
+
 				if (vk->m_BindlessPipelineLayout != VK_NULL_HANDLE)
 				{
-					vkDestroyPipelineLayout(vk->m_Device, vk->m_BindlessPipelineLayout, vk->m_AllocationCallbacks);
+					vkDestroyPipelineLayout
+					(
+						vk->m_Device,
+						vk->m_BindlessPipelineLayout,
+						vk->m_AllocationCallbacks
+					);
 				}
+
 				core::Destroy(vk->m_CpuAllocator, vk->m_TextureIndices);
 				core::Destroy(vk->m_CpuAllocator, vk->m_BufferIndices);
 				if (vk->m_HeapPool != VK_NULL_HANDLE)
 				{
-					vkDestroyDescriptorPool(vk->m_Device, vk->m_HeapPool, vk->m_AllocationCallbacks);
+					vkDestroyDescriptorPool
+					(
+						vk->m_Device,
+						vk->m_HeapPool,
+						vk->m_AllocationCallbacks
+					);
 				}
+
 				if (vk->m_HeapLayout != VK_NULL_HANDLE)
 				{
-					vkDestroyDescriptorSetLayout(vk->m_Device, vk->m_HeapLayout, vk->m_AllocationCallbacks);
+					vkDestroyDescriptorSetLayout
+					(
+						vk->m_Device,
+						vk->m_HeapLayout,
+						vk->m_AllocationCallbacks
+					);
 				}
+
 				for (const SetLayoutEntry& entry : vk->m_SetLayouts)
 				{
-					vkDestroyDescriptorSetLayout(vk->m_Device, entry.m_Layout, vk->m_AllocationCallbacks);
+					vkDestroyDescriptorSetLayout
+					(
+						vk->m_Device,
+						entry.m_Layout,
+						vk->m_AllocationCallbacks
+					);
 				}
+
 				if (vk->m_CachePool != VK_NULL_HANDLE)
 				{
-					vkDestroyDescriptorPool(vk->m_Device, vk->m_CachePool, vk->m_AllocationCallbacks);
+					vkDestroyDescriptorPool
+					(
+						vk->m_Device,
+						vk->m_CachePool,
+						vk->m_AllocationCallbacks
+					);
 				}
+
 				for (VulkanFrameSlot& slot : vk->m_FrameSlots)
 				{
 					DestroyFrameSlotObjects(*vk, slot);
 				}
+
 				DestroyAllocator(*vk);
 				DestroyQueue(*vk, vk->m_Graphics);
 				DestroyQueue(*vk, vk->m_Compute);
 				vkDestroyDevice(vk->m_Device, vk->m_AllocationCallbacks);
 			}
+
 			if (vk->m_Messenger != VK_NULL_HANDLE && vkDestroyDebugUtilsMessengerEXT != nullptr)
 			{
-				vkDestroyDebugUtilsMessengerEXT(vk->m_Instance, vk->m_Messenger, vk->m_AllocationCallbacks);
+				vkDestroyDebugUtilsMessengerEXT
+				(
+					vk->m_Instance,
+					vk->m_Messenger,
+					vk->m_AllocationCallbacks
+				);
 			}
+
 			if (vk->m_Instance != VK_NULL_HANDLE)
 			{
 				ForgetInstance(vk->m_Instance);
 				vkDestroyInstance(vk->m_Instance, vk->m_AllocationCallbacks);
 			}
+
 			if (vk->m_ValidationMessages > 0)
 			{
-				CORE_LOG_WARNING(
+				CORE_LOG_WARNING
+				(
 					"render: the Vulkan validation layer reported %u messages",
 					vk->m_ValidationMessages.load()
 				);
 			}
+
 			const core::Allocator allocator = vk->m_CpuAllocator;
 			core::Destroy(allocator, vk);
 			device.m_Vulkan = nullptr;
@@ -1527,7 +1941,12 @@ namespace render
 
 		void QueueDeferredDestroy(VulkanDevice& vk, const DeferredDestroy& item)
 		{
-			CORE_ASSERT(vk.m_DeferredDestroyFrames.empty() || vk.m_DeferredDestroyFrames.back() <= vk.m_FrameIndex);
+			CORE_ASSERT
+			(
+				vk.m_DeferredDestroyFrames.empty() ||
+				vk.m_DeferredDestroyFrames.back() <= vk.m_FrameIndex
+			);
+
 			vk.m_DeferredDestroys.push_back(item);
 			vk.m_DeferredDestroyFrames.push_back(vk.m_FrameIndex);
 		}
@@ -1536,10 +1955,14 @@ namespace render
 		{
 			if (vk.m_IsDeviceLost)
 			{
-				return; // the GPU may still use them; DestroyVulkanDevice runs them after vkDeviceWaitIdle
+				// the GPU may still use them; DestroyVulkanDevice runs them after vkDeviceWaitIdle
+				return;
 			}
+
 			const u32 rowCount = static_cast<u32>(vk.m_DeferredDestroyFrames.size());
-			const u32 count = CountFinishedRows(vk.m_DeferredDestroyFrames.data(), rowCount, completedFrame);
+			const u32 count =
+				CountFinishedRows(vk.m_DeferredDestroyFrames.data(), rowCount, completedFrame);
+
 			for (u32 row = 0; row < count; ++row)
 			{
 				const DeferredDestroy& item = vk.m_DeferredDestroys[row];
@@ -1547,26 +1970,42 @@ namespace render
 				{
 					vkDestroyPipeline(vk.m_Device, item.m_Pipeline, vk.m_AllocationCallbacks);
 				}
+
 				if (item.m_PipelineLayout != VK_NULL_HANDLE)
 				{
-					vkDestroyPipelineLayout(vk.m_Device, item.m_PipelineLayout, vk.m_AllocationCallbacks);
+					vkDestroyPipelineLayout
+					(
+						vk.m_Device,
+						item.m_PipelineLayout,
+						vk.m_AllocationCallbacks
+					);
 				}
+
 				if (item.m_Module != VK_NULL_HANDLE)
 				{
 					vkDestroyShaderModule(vk.m_Device, item.m_Module, vk.m_AllocationCallbacks);
 				}
+
 				if (item.m_CachedSet != VK_NULL_HANDLE)
 				{
 					vkFreeDescriptorSets(vk.m_Device, vk.m_CachePool, 1, &item.m_CachedSet);
 				}
+
 				if (item.m_DescriptorPool != VK_NULL_HANDLE)
 				{
-					vkDestroyDescriptorPool(vk.m_Device, item.m_DescriptorPool, vk.m_AllocationCallbacks);
+					vkDestroyDescriptorPool
+					(
+						vk.m_Device,
+						item.m_DescriptorPool,
+						vk.m_AllocationCallbacks
+					);
 				}
+
 				if (item.m_Sampler != VK_NULL_HANDLE)
 				{
 					vkDestroySampler(vk.m_Device, item.m_Sampler, vk.m_AllocationCallbacks);
 				}
+
 				for (VkImageView view : item.m_Views)
 				{
 					if (view != VK_NULL_HANDLE)
@@ -1574,6 +2013,7 @@ namespace render
 						vkDestroyImageView(vk.m_Device, view, vk.m_AllocationCallbacks);
 					}
 				}
+
 				if (item.m_Image != VK_NULL_HANDLE)
 				{
 					DestroyImage(vk, item.m_Image, item.m_Allocation);
@@ -1591,15 +2031,25 @@ namespace render
 				FreeAliasingBlock(vk, item.m_AliasingBlock);
 				if (item.m_TextureSlot != INVALID_BINDLESS_INDEX && vk.m_TextureIndices != nullptr)
 				{
-					vk.m_TextureIndices->free({ .offset = item.m_TextureSlot, .metadata = item.m_TextureSlotMetadata });
+					vk.m_TextureIndices->free({ .offset = item.m_TextureSlot,
+												.metadata = item.m_TextureSlotMetadata });
 				}
+
 				if (item.m_BufferSlot != INVALID_BINDLESS_INDEX && vk.m_BufferIndices != nullptr)
 				{
-					vk.m_BufferIndices->free({ .offset = item.m_BufferSlot, .metadata = item.m_BufferSlotMetadata });
+					vk.m_BufferIndices->free({ .offset = item.m_BufferSlot,
+											   .metadata = item.m_BufferSlotMetadata });
 				}
 			}
-			vk.m_DeferredDestroys.erase(vk.m_DeferredDestroys.begin(), vk.m_DeferredDestroys.begin() + count);
-			vk.m_DeferredDestroyFrames.erase(
+
+			vk.m_DeferredDestroys.erase
+			(
+				vk.m_DeferredDestroys.begin(),
+				vk.m_DeferredDestroys.begin() + count
+			);
+
+			vk.m_DeferredDestroyFrames.erase
+			(
 				vk.m_DeferredDestroyFrames.begin(),
 				vk.m_DeferredDestroyFrames.begin() + count
 			);
@@ -1625,6 +2075,7 @@ namespace render
 			}
 
 			slot.m_FramePools.push_back(pool);
+
 			return true;
 		}
 
@@ -1657,6 +2108,7 @@ namespace render
 					if (set == VK_NULL_HANDLE)
 					{
 						DestroyFrameDataRing(vk, grown);
+
 						return false;
 					}
 
@@ -1680,14 +2132,18 @@ namespace render
 							if (cursor + UNIFORM_SECTION_BYTES > capacity)
 							{
 								DestroyFrameDataRing(vk, grown);
+
 								return false;
 							}
+
 							packedOffsets[stageIndex][slot] = static_cast<u32>(cursor);
-							std::memcpy(
+							std::memcpy
+							(
 								grown.m_Memory + cursor,
 								ring.m_Memory + vk.m_Stages[stageIndex].m_UniformOffsets[slot],
 								UNIFORM_SECTION_BYTES
 							);
+
 							cursor += UNIFORM_SECTION_BYTES;
 						}
 					}
@@ -1706,7 +2162,9 @@ namespace render
 
 				grown.m_PeakBytesThisFrame = ring.m_PeakBytesThisFrame;
 				grown.m_RolloversThisFrame = ring.m_RolloversThisFrame;
-				vk.m_FrameDataLifetimePeakCapacityBytes = std::max(vk.m_FrameDataLifetimePeakCapacityBytes, capacity);
+				vk.m_FrameDataLifetimePeakCapacityBytes =
+					std::max(vk.m_FrameDataLifetimePeakCapacityBytes, capacity);
+
 				DeferredDestroy old;
 				old.m_Buffer = ring.m_Buffer;
 				old.m_Allocation = ring.m_Allocation;
@@ -1718,11 +2176,14 @@ namespace render
 					{
 						for (u32 slot = 0; slot < MAX_UNIFORM_SLOTS; ++slot)
 						{
-							vk.m_Stages[stageIndex].m_UniformOffsets[slot] = packedOffsets[stageIndex][slot];
+							vk.m_Stages[stageIndex].m_UniformOffsets[slot] =
+								packedOffsets[stageIndex][slot];
 						}
 					}
+
 					vk.m_FrameDataOffset = static_cast<u32>(cursor);
 				}
+
 				u32 nextSet = 0;
 				for (SetLayoutEntry& entry : vk.m_SetLayouts)
 				{
@@ -1731,28 +2192,34 @@ namespace render
 						entry.m_UniformSet[vk.m_CurrentFrameSlot] = sets[nextSet++];
 					}
 				}
+
 				for (StageBindings& stage : vk.m_Stages)
 				{
 					stage.m_AreUniformsDirty = true;
 				}
+
 				DestroyOrDefer(vk, old);
+
 				return true;
 			}
 		} // namespace
 
 		bool GrowFrameDataRing(VulkanDevice& vk, u64 requiredBytes)
 		{
-			const u32 capacity = ComputeFrameDataCapacity(
+			const u32 capacity = ComputeFrameDataCapacity
+			(
 				GetCurrentFrameDataRing(vk).m_Capacity,
 				requiredBytes,
 				MAX_FRAME_DATA_RING_BYTES
 			);
+
 			if (capacity == 0 || !ReplaceFrameDataRing(vk, capacity, false))
 			{
 				return false;
 			}
 
 			CORE_LOG_INFO("render: the frame-data ring grew to %u bytes", capacity);
+
 			return true;
 		}
 
@@ -1774,7 +2241,9 @@ namespace render
 			++ring.m_RolloversThisFrame;
 			vk.m_FrameDataLifetimePeakRollovers =
 				std::max(vk.m_FrameDataLifetimePeakRollovers, ring.m_RolloversThisFrame);
+
 			CORE_LOG_INFO("render: the frame-data ring rolled over at %u bytes", capacity);
+
 			return true;
 		}
 
@@ -1782,35 +2251,57 @@ namespace render
 		bool CreateVulkanBuffer(Device& device, BufferHandle handle, const BufferDesc& desc)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
-			VkBufferUsageFlags usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+			VkBufferUsageFlags usage =
+				VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 			usage |= (desc.m_Usage & BUFFER_USAGE_VERTEX) ? VK_BUFFER_USAGE_VERTEX_BUFFER_BIT : 0;
 			usage |= (desc.m_Usage & BUFFER_USAGE_INDEX) ? VK_BUFFER_USAGE_INDEX_BUFFER_BIT : 0;
-			const bool isStorage =
-				(desc.m_Usage & (BUFFER_USAGE_STORAGE_READ | BUFFER_USAGE_COMPUTE_READ | BUFFER_USAGE_COMPUTE_WRITE)) !=
-				0;
+			const bool isStorage = (desc.m_Usage &
+									(BUFFER_USAGE_STORAGE_READ | BUFFER_USAGE_COMPUTE_READ |
+									 BUFFER_USAGE_COMPUTE_WRITE)) != 0;
 			usage |= isStorage ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT : 0;
-			usage |= (desc.m_Usage & BUFFER_USAGE_INDIRECT) ? VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT : 0;
+			usage |=
+				(desc.m_Usage & BUFFER_USAGE_INDIRECT) ? VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT : 0;
 			const bool hasAddress = HasTier(device.m_Capabilities, DEVICE_TIER_BUFFER_ADDRESS);
 			usage |= hasAddress ? VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT : 0;
 			VulkanBuffer& buffer = vk.m_Buffers[handle.m_Index];
 			buffer = VulkanBuffer{};
 			if (!CreateDeviceBuffer(vk, desc.m_Size, usage, &buffer.m_Buffer, &buffer.m_Allocation))
 			{
-				CORE_LOG_ERROR("render: Vulkan buffer '%s' (%u bytes) failed", desc.m_DebugName, desc.m_Size);
+				CORE_LOG_ERROR
+				(
+					"render: Vulkan buffer '%s' (%u bytes) failed",
+					desc.m_DebugName,
+					desc.m_Size
+				);
+
 				return false;
 			}
-			SetObjectName(vk, VK_OBJECT_TYPE_BUFFER, reinterpret_cast<u64>(buffer.m_Buffer), desc.m_DebugName);
+
+			SetObjectName
+			(
+				vk,
+				VK_OBJECT_TYPE_BUFFER,
+				reinterpret_cast<u64>(buffer.m_Buffer),
+				desc.m_DebugName
+			);
+
 			if (hasAddress)
 			{
 				const VkBufferDeviceAddressInfo info =
-				{ .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
-														 .buffer = buffer.m_Buffer };
+				{
+					.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
+					.buffer = buffer.m_Buffer,
+				};
+
 				buffer.m_Address = vkGetBufferDeviceAddress(vk.m_Device, &info);
 			}
+
 			const OffsetAllocator::Allocation slot = (isStorage && vk.m_BufferIndices != nullptr)
 				? vk.m_BufferIndices->allocate(1)
 				: OffsetAllocator::Allocation{};
-			if (vk.m_BufferIndices != nullptr && isStorage && slot.offset != OffsetAllocator::Allocation::NO_SPACE)
+
+			if (vk.m_BufferIndices != nullptr && isStorage &&
+				slot.offset != OffsetAllocator::Allocation::NO_SPACE)
 			{
 				buffer.m_BindlessIndex = slot.offset;
 				buffer.m_BindlessMetadata = slot.metadata;
@@ -1820,16 +2311,21 @@ namespace render
 					.offset = 0,
 					.range = VK_WHOLE_SIZE,
 				};
+
 				const VkWriteDescriptorSet write =
-				{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+				{ .sType =
+														 VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
 													 .dstSet = vk.m_HeapSet,
 													 .dstBinding = BINDLESS_BINDING_BUFFERS,
 													 .dstArrayElement = buffer.m_BindlessIndex,
 													 .descriptorCount = 1,
-													 .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+													 .descriptorType =
+														 VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
 													 .pBufferInfo = &info };
+
 				vkUpdateDescriptorSets(vk.m_Device, 1, &write, 0, nullptr);
 			}
+
 			return true;
 		}
 
@@ -1841,10 +2337,12 @@ namespace render
 			{
 				return;
 			}
+
 			if (handle.m_Generation != 0)
 			{
 				ForgetCachedSets(vk, PackBuffer(handle));
 			}
+
 			DeferredDestroy item;
 			item.m_Buffer = buffer.m_Buffer;
 			item.m_Allocation = buffer.m_Allocation;
@@ -1863,22 +2361,26 @@ namespace render
 			VkImageUsageFlags usage = 0;
 			if (desc.m_IsTransient)
 			{
-				usage = isDepth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-				usage |= VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
+				usage = isDepth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
+								: VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+				usage |=
+					VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
 			}
 			else if (desc.m_IsSampledOnly)
 			{
-				usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+				usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+					VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 			}
 			else if (desc.m_IsComputeWritable)
 			{
 				// Compute writes it; uploads (tests give a kernel known input) and readbacks copy to and from it.
-				usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-					VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+				usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+					VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 			}
 			else if (isDepth)
 			{
-				usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+				usage =
+					VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 				usage |= desc.m_IsSampledDepth ? VK_IMAGE_USAGE_SAMPLED_BIT : 0;
 			}
 			else
@@ -1889,12 +2391,16 @@ namespace render
 					? (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT)
 					: 0;
 			}
+
 			// Compute storage textures may be bound on the async compute queue (the cull kernels bind the Hi-Z level slots in every
 			// phase): concurrent sharing, like the buffers, instead of queue family ownership transfers.
 			const bool isShared = desc.m_IsComputeWritable && vk.m_QueueFamilyCount > 1;
+
 			return
 			{ .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-					 .flags = isCube ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) : 0u,
+					 .flags = isCube
+						 ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT)
+						 : 0u,
 					 .imageType = VK_IMAGE_TYPE_2D,
 					 .format = ToVulkanFormat(desc.m_Format),
 					 .extent = { desc.m_Width, desc.m_Height, 1 },
@@ -1903,7 +2409,8 @@ namespace render
 					 .samples = VK_SAMPLE_COUNT_1_BIT,
 					 .tiling = VK_IMAGE_TILING_OPTIMAL,
 					 .usage = usage,
-					 .sharingMode = isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
+					 .sharingMode =
+						 isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
 					 .queueFamilyIndexCount = isShared ? vk.m_QueueFamilyCount : 0u,
 					 .pQueueFamilyIndices = isShared ? vk.m_QueueFamilies : nullptr,
 					 .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED };
@@ -1914,7 +2421,8 @@ namespace render
 			// Both facts are fixed at creation. A transition of an aliased image could clobber the memory it shares, and a
 			// texture that rests in an attachment layout is only ever written first.
 			const VulkanTexture& texture = vk.m_Textures[slot];
-			const bool isReadAtRest = texture.m_RestingLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+			const bool isReadAtRest =
+				texture.m_RestingLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
 				texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL;
 			if (!texture.m_IsAliased && isReadAtRest)
 			{
@@ -1929,24 +2437,31 @@ namespace render
 			texture = VulkanTexture{};
 			TextureDesc effective = desc;
 			// Without the transient tier a transient attachment is an ordinary one (still never sampled).
-			const bool isLazy = desc.m_IsTransient && HasTier(device.m_Capabilities, DEVICE_TIER_TRANSIENT);
+			const bool isLazy =
+				desc.m_IsTransient && HasTier(device.m_Capabilities, DEVICE_TIER_TRANSIENT);
+
 			effective.m_IsTransient = isLazy;
 			const VkImageCreateInfo info = MakeImageInfo(vk, effective);
 			if (!CreateImage(vk, info, isLazy, &texture.m_Image, &texture.m_Allocation))
 			{
-				CORE_LOG_ERROR(
+				CORE_LOG_ERROR
+				(
 					"render: Vulkan texture '%s' (%ux%u) failed",
 					desc.m_DebugName,
 					desc.m_Width,
 					desc.m_Height
 				);
+
 				return false;
 			}
+
 			if (!FinishTexture(device, handle, effective, texture))
 			{
 				DestroyVulkanTexture(device, handle);
+
 				return false;
 			}
+
 			return true;
 		}
 
@@ -1965,14 +2480,18 @@ namespace render
 			if (!CreateAliasedImage(vk, info, allocation, offset, &texture.m_Image))
 			{
 				CORE_LOG_ERROR("render: aliased Vulkan texture '%s' failed", desc.m_DebugName);
+
 				return false;
 			}
+
 			texture.m_IsAliased = true;
 			if (!FinishTexture(device, handle, desc, texture))
 			{
 				DestroyVulkanTexture(device, handle);
+
 				return false;
 			}
+
 			return true;
 		}
 
@@ -1984,17 +2503,21 @@ namespace render
 			{
 				return;
 			}
+
 			if (handle.m_Generation != 0)
 			{
 				ForgetCachedSets(vk, PackTexture(handle));
 			}
+
 			DeferredDestroy item;
 			item.m_Image = texture.m_Image;
-			item.m_TextureSlot = texture.m_BindlessIndex; // back with the image, after the frame's wait
+			// back with the image, after the frame's wait
+			item.m_TextureSlot = texture.m_BindlessIndex;
 			item.m_TextureSlotMetadata = texture.m_BindlessMetadata;
 			item.m_Allocation = texture.m_IsAliased ? nullptr : texture.m_Allocation;
 			item.m_Views[0] = texture.m_View;
-			item.m_Views[1] = texture.m_AttachmentView != texture.m_View ? texture.m_AttachmentView : VK_NULL_HANDLE;
+			item.m_Views[1] = texture.m_AttachmentView != texture.m_View ? texture.m_AttachmentView
+																		 : VK_NULL_HANDLE;
 			DestroyOrDefer(vk, item);
 			core::RemovePendingSlot(vk.m_PendingLayoutTextureSlots, handle.m_Index);
 			texture = VulkanTexture{};
@@ -2005,25 +2528,50 @@ namespace render
 			VulkanDevice& vk = *device.m_Vulkan;
 			if (desc.m_Spirv == nullptr || desc.m_SpirvSize == 0)
 			{
-				CORE_LOG_ERROR("render: shader '%s' has no SPIR-V blob for the Vulkan backend", desc.m_DebugName);
+				CORE_LOG_ERROR
+				(
+					"render: shader '%s' has no SPIR-V blob for the Vulkan backend",
+					desc.m_DebugName
+				);
+
 				return false;
 			}
+
 			VulkanShader& shader = vk.m_Shaders[handle.m_Index];
 			shader = VulkanShader{};
 			const VkShaderModuleCreateInfo info =
-			{ .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-													.codeSize = desc.m_SpirvSize,
-													.pCode = reinterpret_cast<const u32*>(desc.m_Spirv) };
-			if (vkCreateShaderModule(vk.m_Device, &info, vk.m_AllocationCallbacks, &shader.m_Module) != VK_SUCCESS)
+			{
+				.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+				.codeSize = desc.m_SpirvSize,
+				.pCode = reinterpret_cast<const u32*>(desc.m_Spirv),
+			};
+
+			if (vkCreateShaderModule
+				(
+					vk.m_Device,
+					&info,
+					vk.m_AllocationCallbacks,
+					&shader.m_Module
+				) != VK_SUCCESS)
 			{
 				CORE_LOG_ERROR("render: shader module '%s' failed", desc.m_DebugName);
+
 				return false;
 			}
-			SetObjectName(vk, VK_OBJECT_TYPE_SHADER_MODULE, reinterpret_cast<u64>(shader.m_Module), desc.m_DebugName);
+
+			SetObjectName
+			(
+				vk,
+				VK_OBJECT_TYPE_SHADER_MODULE,
+				reinterpret_cast<u64>(shader.m_Module),
+				desc.m_DebugName
+			);
+
 			std::snprintf(shader.m_EntryPoint, sizeof shader.m_EntryPoint, "%s", desc.m_EntryPoint);
 			shader.m_SamplerCount = desc.m_SamplerCount;
 			shader.m_StorageBufferCount = desc.m_StorageBufferCount;
 			shader.m_UniformBufferCount = desc.m_UniformBufferCount;
+
 			return true;
 		}
 
@@ -2037,24 +2585,34 @@ namespace render
 				item.m_Module = shader.m_Module;
 				DestroyOrDefer(vk, item);
 			}
+
 			shader = VulkanShader{};
 		}
 
 		namespace
 		{
-			VkPipelineLayout CreateCompatLayout(VulkanDevice& vk, const u32* setLayouts, u32 setCount)
+			VkPipelineLayout CreateCompatLayout(
+				VulkanDevice& vk,
+				const u32* setLayouts,
+				u32 setCount
+			)
 			{
 				VkDescriptorSetLayout layouts[COMPAT_SET_COUNT] = {};
 				for (u32 i = 0; i < setCount; ++i)
 				{
 					layouts[i] = vk.m_SetLayouts[setLayouts[i]].m_Layout;
 				}
+
 				const VkPipelineLayoutCreateInfo info =
-				{ .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-														  .setLayoutCount = setCount,
-														  .pSetLayouts = layouts };
+				{
+					.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+					.setLayoutCount = setCount,
+					.pSetLayouts = layouts,
+				};
+
 				VkPipelineLayout layout = VK_NULL_HANDLE;
-				if (vkCreatePipelineLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &layout) != VK_SUCCESS)
+				if (vkCreatePipelineLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &layout) !=
+					VK_SUCCESS)
 				{
 					return VK_NULL_HANDLE;
 				}
@@ -2092,19 +2650,29 @@ namespace render
 			VulkanDevice& vk = *device.m_Vulkan;
 			if (desc.m_IsBindless && !HasTier(device.m_Capabilities, DEVICE_TIER_BINDLESS))
 			{
-				CORE_LOG_ERROR("render: pipeline '%s' is bindless but the bindless tier is off", desc.m_DebugName);
+				CORE_LOG_ERROR
+				(
+					"render: pipeline '%s' is bindless but the bindless tier is off",
+					desc.m_DebugName
+				);
+
 				return false;
 			}
+
 			const VulkanShader& vertex = vk.m_Shaders[desc.m_VertexShader.m_Index];
 			const bool isDepthOnly = desc.m_ColorFormat == TextureFormat::NONE;
 			const bool hasFragment = !core::IsNullHandle(desc.m_FragmentShader);
-			const VulkanShader& fragment = vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
-			if (vertex.m_Module == VK_NULL_HANDLE || (hasFragment && fragment.m_Module == VK_NULL_HANDLE) ||
+			const VulkanShader& fragment =
+				vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
+			if (vertex.m_Module == VK_NULL_HANDLE ||
+				(hasFragment && fragment.m_Module == VK_NULL_HANDLE) ||
 				(!hasFragment && !isDepthOnly))
 			{
 				CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
+
 				return false;
 			}
+
 			VulkanGraphicsPipeline& pipeline = vk.m_GraphicsPipelines[handle.m_Index];
 			pipeline = VulkanGraphicsPipeline{};
 			pipeline.m_IsBindless = desc.m_IsBindless;
@@ -2115,34 +2683,56 @@ namespace render
 			else
 			{
 				pipeline.m_SetKeys[COMPAT_SET_VERTEX_RESOURCES] =
-				{ .m_SamplerCount = vertex.m_SamplerCount,
-																	.m_StorageBufferCount = vertex.m_StorageBufferCount,
-																	.m_Stages = VK_SHADER_STAGE_VERTEX_BIT };
+				{
+					.m_SamplerCount = vertex.m_SamplerCount,
+					.m_StorageBufferCount = vertex.m_StorageBufferCount,
+					.m_Stages = VK_SHADER_STAGE_VERTEX_BIT,
+				};
+
 				pipeline.m_SetKeys[COMPAT_SET_VERTEX_UNIFORMS] =
-				{ .m_UniformCount = vertex.m_UniformBufferCount,
-																   .m_Stages = VK_SHADER_STAGE_VERTEX_BIT };
+				{ .m_UniformCount =
+																	   vertex.m_UniformBufferCount,
+																   .m_Stages =
+																	   VK_SHADER_STAGE_VERTEX_BIT };
+
 				if (hasFragment)
 				{
 					pipeline.m_SetKeys[COMPAT_SET_FRAGMENT_RESOURCES] =
-					{ .m_SamplerCount = fragment.m_SamplerCount,
-																		  .m_StorageBufferCount =
-																			  fragment.m_StorageBufferCount,
-																		  .m_Stages = VK_SHADER_STAGE_FRAGMENT_BIT };
+					{
+						.m_SamplerCount = fragment.m_SamplerCount,
+						.m_StorageBufferCount = fragment.m_StorageBufferCount,
+						.m_Stages = VK_SHADER_STAGE_FRAGMENT_BIT,
+					};
+
 					pipeline.m_SetKeys[COMPAT_SET_FRAGMENT_UNIFORMS] =
-					{ .m_UniformCount =
-																			 fragment.m_UniformBufferCount,
-																		 .m_Stages = VK_SHADER_STAGE_FRAGMENT_BIT };
+					{
+						.m_UniformCount = fragment.m_UniformBufferCount,
+						.m_Stages = VK_SHADER_STAGE_FRAGMENT_BIT,
+					};
 				}
-				pipeline.m_Layout =
-					CreatePipelineSetLayouts(vk, pipeline.m_SetKeys, pipeline.m_SetLayouts, COMPAT_SET_COUNT);
+
+				pipeline.m_Layout = CreatePipelineSetLayouts
+				(
+					vk,
+					pipeline.m_SetKeys,
+					pipeline.m_SetLayouts,
+					COMPAT_SET_COUNT
+				);
 
 				if (pipeline.m_Layout == VK_NULL_HANDLE)
 				{
-					CORE_LOG_ERROR("render: pipeline '%s' failed to make its layouts", desc.m_DebugName);
+					CORE_LOG_ERROR
+					(
+						"render: pipeline '%s' failed to make its layouts",
+						desc.m_DebugName
+					);
+
 					pipeline = VulkanGraphicsPipeline{};
+
 					return false;
 				}
 			}
+
 			VkPipelineShaderStageCreateInfo stages[2] =
 			{
 				{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -2154,6 +2744,7 @@ namespace render
 				  .module = fragment.m_Module,
 				  .pName = fragment.m_EntryPoint },
 			};
+
 			VkVertexInputBindingDescription bindings[MAX_VERTEX_SLOTS] = {};
 			for (u32 i = 0; i < desc.m_SlotCount; ++i)
 			{
@@ -2161,9 +2752,11 @@ namespace render
 				bindings[i] =
 				{ .binding = i,
 								.stride = desc.m_Slots[i].m_Stride,
-								.inputRate = desc.m_Slots[i].m_IsPerInstance ? VK_VERTEX_INPUT_RATE_INSTANCE
-																			 : VK_VERTEX_INPUT_RATE_VERTEX };
+								.inputRate = desc.m_Slots[i].m_IsPerInstance
+									? VK_VERTEX_INPUT_RATE_INSTANCE
+									: VK_VERTEX_INPUT_RATE_VERTEX };
 			}
+
 			VkVertexInputAttributeDescription attributes[MAX_VERTEX_ATTRIBUTES] = {};
 			for (u32 i = 0; i < desc.m_AttributeCount; ++i)
 			{
@@ -2173,6 +2766,7 @@ namespace render
 								  .format = ToVulkanVertexFormat(desc.m_Attributes[i].m_Format),
 								  .offset = desc.m_Attributes[i].m_Offset };
 			}
+
 			const VkPipelineVertexInputStateCreateInfo vertexInput =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
@@ -2181,32 +2775,39 @@ namespace render
 				.vertexAttributeDescriptionCount = desc.m_AttributeCount,
 				.pVertexAttributeDescriptions = attributes,
 			};
+
 			const VkPipelineInputAssemblyStateCreateInfo inputAssembly =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
 				.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
 			};
+
 			const VkPipelineViewportStateCreateInfo viewport =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
 				.viewportCount = 1,
 				.scissorCount = 1,
 			};
+
 			// SDL GPU's Vulkan driver: depth clip on (no clamp), the front face as given; the viewport is flipped at bind time.
 			const VkPipelineRasterizationStateCreateInfo rasterization =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
 				.polygonMode = VK_POLYGON_MODE_FILL,
-				.cullMode = desc.m_IsBackFaceCullingEnabled ? static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT)
-															: static_cast<VkCullModeFlags>(VK_CULL_MODE_NONE),
-				.frontFace = desc.m_IsFrontFaceClockwise ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE,
+				.cullMode = desc.m_IsBackFaceCullingEnabled
+					? static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT)
+					: static_cast<VkCullModeFlags>(VK_CULL_MODE_NONE),
+				.frontFace = desc.m_IsFrontFaceClockwise ? VK_FRONT_FACE_CLOCKWISE
+														 : VK_FRONT_FACE_COUNTER_CLOCKWISE,
 				.lineWidth = 1.0f,
 			};
+
 			const VkPipelineMultisampleStateCreateInfo multisample =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
 				.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
 			};
+
 			const VkPipelineDepthStencilStateCreateInfo depthStencil =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
@@ -2214,6 +2815,7 @@ namespace render
 				.depthWriteEnable = desc.m_IsDepthWriteEnabled ? VK_TRUE : VK_FALSE,
 				.depthCompareOp = VK_COMPARE_OP_LESS,
 			};
+
 			// Straight alpha blending, the same factors as the SDL GPU backend (Device.cpp).
 			const VkPipelineColorBlendAttachmentState blendAttachment =
 			{
@@ -2224,42 +2826,55 @@ namespace render
 				.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
 				.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
 				.alphaBlendOp = VK_BLEND_OP_ADD,
-				.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-					VK_COLOR_COMPONENT_A_BIT,
+				.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+					VK_COLOR_COMPONENT_B_BIT |
+				VK_COLOR_COMPONENT_A_BIT,
 			};
+
 			const VkPipelineColorBlendStateCreateInfo blend =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
 				.attachmentCount = isDepthOnly ? 0u : 1u,
 				.pAttachments = &blendAttachment,
 			};
-			const VkDynamicState dynamicStates[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+
+			const VkDynamicState dynamicStates[2] =
+			{ VK_DYNAMIC_STATE_VIEWPORT,
+													  VK_DYNAMIC_STATE_SCISSOR };
+
 			const VkPipelineDynamicStateCreateInfo dynamic =
-			{ .sType =
-																   VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-															   .dynamicStateCount = 2,
-															   .pDynamicStates = dynamicStates };
+			{
+				.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+				.dynamicStateCount = 2,
+				.pDynamicStates = dynamicStates,
+			};
+
 			const VkFormat colorFormat = ToVulkanFormat(desc.m_ColorFormat);
 			const VkPipelineRenderingCreateInfo rendering =
-			{ .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
-															  .colorAttachmentCount = isDepthOnly ? 0u : 1u,
-															  .pColorAttachmentFormats = &colorFormat,
-															  .depthAttachmentFormat =
-																  ToVulkanFormat(desc.m_DepthFormat) };
+			{
+				.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
+				.colorAttachmentCount = isDepthOnly ? 0u : 1u,
+				.pColorAttachmentFormats = &colorFormat,
+				.depthAttachmentFormat = ToVulkanFormat(desc.m_DepthFormat),
+			};
+
 			const VkGraphicsPipelineCreateInfo info =
-			{ .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-														.pNext = &rendering,
-														.stageCount = hasFragment ? 2u : 1u,
-														.pStages = stages,
-														.pVertexInputState = &vertexInput,
-														.pInputAssemblyState = &inputAssembly,
-														.pViewportState = &viewport,
-														.pRasterizationState = &rasterization,
-														.pMultisampleState = &multisample,
-														.pDepthStencilState = &depthStencil,
-														.pColorBlendState = &blend,
-														.pDynamicState = &dynamic,
-														.layout = pipeline.m_Layout };
+			{
+				.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+				.pNext = &rendering,
+				.stageCount = hasFragment ? 2u : 1u,
+				.pStages = stages,
+				.pVertexInputState = &vertexInput,
+				.pInputAssemblyState = &inputAssembly,
+				.pViewportState = &viewport,
+				.pRasterizationState = &rasterization,
+				.pMultisampleState = &multisample,
+				.pDepthStencilState = &depthStencil,
+				.pColorBlendState = &blend,
+				.pDynamicState = &dynamic,
+				.layout = pipeline.m_Layout,
+			};
+
 			const VkResult result = vkCreateGraphicsPipelines
 			(
 				vk.m_Device,
@@ -2269,17 +2884,29 @@ namespace render
 				vk.m_AllocationCallbacks,
 				&pipeline.m_Pipeline
 			);
+
 			if (result != VK_SUCCESS)
 			{
-				CORE_LOG_ERROR(
+				CORE_LOG_ERROR
+				(
 					"render: Vulkan pipeline '%s' failed (VkResult %d)",
 					desc.m_DebugName,
 					static_cast<int>(result)
 				);
+
 				DestroyVulkanGraphicsPipeline(device, handle);
+
 				return false;
 			}
-			SetObjectName(vk, VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<u64>(pipeline.m_Pipeline), desc.m_DebugName);
+
+			SetObjectName
+			(
+				vk,
+				VK_OBJECT_TYPE_PIPELINE,
+				reinterpret_cast<u64>(pipeline.m_Pipeline),
+				desc.m_DebugName
+			);
+
 			return true;
 		}
 
@@ -2300,47 +2927,81 @@ namespace render
 			}
 		}
 
-		bool CreateVulkanComputePipeline(Device& device, ComputePipelineHandle handle, const ComputePipelineDesc& desc)
+		bool CreateVulkanComputePipeline(
+			Device& device,
+			ComputePipelineHandle handle,
+			const ComputePipelineDesc& desc
+		)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 			if (desc.m_Spirv == nullptr || desc.m_SpirvSize == 0)
 			{
-				CORE_LOG_ERROR("render: compute pipeline '%s' has no SPIR-V blob", desc.m_DebugName);
+				CORE_LOG_ERROR
+				(
+					"render: compute pipeline '%s' has no SPIR-V blob",
+					desc.m_DebugName
+				);
+
 				return false;
 			}
+
 			VulkanComputePipeline& pipeline = vk.m_ComputePipelines[handle.m_Index];
 			pipeline = VulkanComputePipeline{};
 			pipeline.m_SetKeys[COMPUTE_SET_READ_ONLY] =
 			{ .m_SamplerCount = desc.m_SamplerCount,
-														  .m_StorageBufferCount = desc.m_ReadOnlyStorageBufferCount,
+														  .m_StorageBufferCount =
+															  desc.m_ReadOnlyStorageBufferCount,
 														  .m_Stages = VK_SHADER_STAGE_COMPUTE_BIT };
+
 			pipeline.m_SetKeys[COMPUTE_SET_READ_WRITE] =
-			{ .m_StorageImageCount = desc.m_ReadWriteStorageTextureCount,
-														   .m_StorageBufferCount = desc.m_ReadWriteStorageBufferCount,
-														   .m_Stages = VK_SHADER_STAGE_COMPUTE_BIT };
+			{
+				.m_StorageImageCount = desc.m_ReadWriteStorageTextureCount,
+				.m_StorageBufferCount = desc.m_ReadWriteStorageBufferCount,
+				.m_Stages = VK_SHADER_STAGE_COMPUTE_BIT,
+			};
+
 			pipeline.m_SetKeys[COMPUTE_SET_UNIFORMS] =
-			{ .m_UniformCount = desc.m_UniformBufferCount,
+			{ .m_UniformCount =
+															 desc.m_UniformBufferCount,
 														 .m_Stages = VK_SHADER_STAGE_COMPUTE_BIT };
-			pipeline.m_Layout =
-				CreatePipelineSetLayouts(vk, pipeline.m_SetKeys, pipeline.m_SetLayouts, COMPUTE_SET_COUNT);
+
+			pipeline.m_Layout = CreatePipelineSetLayouts
+			(
+				vk,
+				pipeline.m_SetKeys,
+				pipeline.m_SetLayouts,
+				COMPUTE_SET_COUNT
+			);
 
 			if (pipeline.m_Layout == VK_NULL_HANDLE)
 			{
-				CORE_LOG_ERROR("render: compute pipeline '%s' failed to make its layouts", desc.m_DebugName);
+				CORE_LOG_ERROR
+				(
+					"render: compute pipeline '%s' failed to make its layouts",
+					desc.m_DebugName
+				);
+
 				pipeline = VulkanComputePipeline{};
+
 				return false;
 			}
 
 			VkShaderModule module = VK_NULL_HANDLE;
 			const VkShaderModuleCreateInfo moduleInfo =
-			{ .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-														  .codeSize = desc.m_SpirvSize,
-														  .pCode = reinterpret_cast<const u32*>(desc.m_Spirv) };
-			if (vkCreateShaderModule(vk.m_Device, &moduleInfo, vk.m_AllocationCallbacks, &module) != VK_SUCCESS)
+			{
+				.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+				.codeSize = desc.m_SpirvSize,
+				.pCode = reinterpret_cast<const u32*>(desc.m_Spirv),
+			};
+
+			if (vkCreateShaderModule(vk.m_Device, &moduleInfo, vk.m_AllocationCallbacks, &module) !=
+				VK_SUCCESS)
 			{
 				DestroyVulkanComputePipeline(device, handle);
+
 				return false;
 			}
+
 			const VkComputePipelineCreateInfo info =
 			{
 				.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
@@ -2351,6 +3012,7 @@ namespace render
 						   .pName = desc.m_EntryPoint },
 				.layout = pipeline.m_Layout,
 			};
+
 			const VkResult result = vkCreateComputePipelines
 			(
 				vk.m_Device,
@@ -2360,18 +3022,30 @@ namespace render
 				vk.m_AllocationCallbacks,
 				&pipeline.m_Pipeline
 			);
+
 			vkDestroyShaderModule(vk.m_Device, module, vk.m_AllocationCallbacks);
 			if (result != VK_SUCCESS)
 			{
-				CORE_LOG_ERROR(
+				CORE_LOG_ERROR
+				(
 					"render: Vulkan compute pipeline '%s' failed (VkResult %d)",
 					desc.m_DebugName,
 					static_cast<int>(result)
 				);
+
 				DestroyVulkanComputePipeline(device, handle);
+
 				return false;
 			}
-			SetObjectName(vk, VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<u64>(pipeline.m_Pipeline), desc.m_DebugName);
+
+			SetObjectName
+			(
+				vk,
+				VK_OBJECT_TYPE_PIPELINE,
+				reinterpret_cast<u64>(pipeline.m_Pipeline),
+				desc.m_DebugName
+			);
+
 			return true;
 		}
 
@@ -2382,6 +3056,7 @@ namespace render
 			{
 				return filter == SamplerFilterMode::NEAREST ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
 			};
+
 			const auto toAddress = [](SamplerAddressMode address)
 			{
 				switch (address)
@@ -2390,33 +3065,49 @@ namespace render
 					return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
 				case SamplerAddressMode::CLAMP_TO_EDGE:
 					return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-				case SamplerAddressMode::REPEAT:
-					break;
+				case SamplerAddressMode::REPEAT: break;
 				}
+
 				return VK_SAMPLER_ADDRESS_MODE_REPEAT;
 			};
+
 			const VkSamplerCreateInfo info =
-			{ .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-											   .magFilter = toFilter(desc.m_MagFilter),
-											   .minFilter = toFilter(desc.m_MinFilter),
-											   .mipmapMode = desc.m_MipFilter == SamplerFilterMode::NEAREST
-												   ? VK_SAMPLER_MIPMAP_MODE_NEAREST
-												   : VK_SAMPLER_MIPMAP_MODE_LINEAR,
-											   .addressModeU = toAddress(desc.m_AddressU),
-											   .addressModeV = toAddress(desc.m_AddressV),
-											   .addressModeW = toAddress(desc.m_AddressW),
-											   .compareEnable = desc.m_IsComparison ? VK_TRUE : VK_FALSE,
-											   .compareOp = desc.m_IsComparison ? VK_COMPARE_OP_LESS_OR_EQUAL
-																				: VK_COMPARE_OP_NEVER,
-											   .maxLod = desc.m_UsesMips ? VK_LOD_CLAMP_NONE : 0.0f };
+			{
+				.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+				.magFilter = toFilter(desc.m_MagFilter),
+				.minFilter = toFilter(desc.m_MinFilter),
+				.mipmapMode = desc.m_MipFilter == SamplerFilterMode::NEAREST
+					? VK_SAMPLER_MIPMAP_MODE_NEAREST
+					: VK_SAMPLER_MIPMAP_MODE_LINEAR,
+				.addressModeU = toAddress(desc.m_AddressU),
+				.addressModeV = toAddress(desc.m_AddressV),
+				.addressModeW = toAddress(desc.m_AddressW),
+				.compareEnable = desc.m_IsComparison ? VK_TRUE : VK_FALSE,
+				.compareOp =
+					desc.m_IsComparison ? VK_COMPARE_OP_LESS_OR_EQUAL
+				: VK_COMPARE_OP_NEVER,
+				.maxLod = desc.m_UsesMips ? VK_LOD_CLAMP_NONE : 0.0f,
+			};
+
 			VkSampler sampler = VK_NULL_HANDLE;
-			if (vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler) != VK_SUCCESS)
+			if (vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler) !=
+				VK_SUCCESS)
 			{
 				CORE_LOG_ERROR("render: Vulkan sampler '%s' failed", desc.m_DebugName);
+
 				return false;
 			}
-			SetObjectName(vk, VK_OBJECT_TYPE_SAMPLER, reinterpret_cast<u64>(sampler), desc.m_DebugName);
+
+			SetObjectName
+			(
+				vk,
+				VK_OBJECT_TYPE_SAMPLER,
+				reinterpret_cast<u64>(sampler),
+				desc.m_DebugName
+			);
+
 			vk.m_ExplicitSamplers[handle.m_Index] = sampler;
+
 			return true;
 		}
 
@@ -2428,10 +3119,12 @@ namespace render
 			{
 				return;
 			}
+
 			if (handle.m_Generation != 0)
 			{
 				ForgetCachedSets(vk, PackSampler(handle));
 			}
+
 			DeferredDestroy item;
 			item.m_Sampler = sampler;
 			DestroyOrDefer(vk, item);

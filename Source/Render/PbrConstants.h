@@ -3,6 +3,7 @@
 // packing from a ModelMaterial (host-free, tested on every compiler). This struct is the one definition on the C++ side; the HLSL
 // mirror in Pbr.hlsl lists the same members in the same order, and the static_asserts below pin every offset and the size to what
 // DXC lays out for it (float4 members, 16-byte aligned).
+
 #pragma once
 
 #include <cstddef>
@@ -32,7 +33,8 @@ namespace render
 		PBR_TEXTURE_SLOT_COUNT,
 	};
 
-	constexpr u32 PBR_ENVIRONMENT_FIRST_REGISTER = 5; // t5 specular cube, t6 BRDF table, t7 shadow map
+	// t5 specular cube, t6 BRDF table, t7 shadow map
+	constexpr u32 PBR_ENVIRONMENT_FIRST_REGISTER = 5;
 	constexpr u32 PBR_ENVIRONMENT_REGISTER_COUNT = 3;
 	constexpr u32 PBR_CORE_TEXTURE_COUNT = 5;
 	// Fragment sampler count of the model pixel shader: registers t0..t14.
@@ -51,22 +53,27 @@ namespace render
 	// The parts of a material the pixel shader has to work for, one bit each, stored in PbrMaterialConstants::m_Dielectric[3].
 	// With a bit clear Pbr.hlsl (which declares the same constants) skips the texture samples and the tangent frame of that part.
 	constexpr u32 PBR_FEATURE_NORMAL_MAP = 1; // the normal slot names an image
-	constexpr u32 PBR_FEATURE_SPECULAR = 2; // the specular strength or the specular colour slot names an image
+	// the specular strength or the specular colour slot names an image
+	constexpr u32 PBR_FEATURE_SPECULAR = 2;
 	constexpr u32 PBR_FEATURE_CLEARCOAT = 4; // the clearcoat factor is above 0
-	constexpr u32 PBR_FEATURE_CLEARCOAT_NORMAL = 8; // clearcoat, and the clearcoat normal slot names an image
-	constexpr u32 PBR_FEATURE_TRANSMISSION = 16; // the transmission factor is above 0: drawn by the transmission pass
+	// clearcoat, and the clearcoat normal slot names an image
+	constexpr u32 PBR_FEATURE_CLEARCOAT_NORMAL = 8;
+	// the transmission factor is above 0: drawn by the transmission pass
+	constexpr u32 PBR_FEATURE_TRANSMISSION = 16;
 
 	struct PbrMaterialConstants
 	{
 		f32 m_BaseColor[4];
 		f32 m_MetalRoughNormalOcclusion[4]; // metallic, roughness, normal scale, occlusion strength
-		f32 m_EmissiveCutoff[4]; // rgb emissive factor x emissive strength, alpha cutoff (NO_ALPHA_TEST = none)
+		// rgb emissive factor x emissive strength, alpha cutoff (NO_ALPHA_TEST = none)
+		f32 m_EmissiveCutoff[4];
 		// reflectance at normal incidence from the IOR, specular factor, 1 = BLEND (alpha is written), feature bits (u32
 		// stored in the float)
 		f32 m_Dielectric[4];
 		f32 m_SpecularColor[4]; // rgb
 		f32 m_Clearcoat[4]; // factor, roughness, normal scale, UV set bits stored as a float
-		f32 m_Transmission[4]; // transmission factor, thickness factor, attenuation distance, index of refraction
+		// transmission factor, thickness factor, attenuation distance, index of refraction
+		f32 m_Transmission[4];
 		f32 m_Attenuation[4]; // rgb attenuation colour (KHR_materials_volume), unused
 		f32 m_UvMatrix[PBR_TEXTURE_SLOT_COUNT][4]; // per slot: (m0, m1, m3, m4)
 		f32 m_UvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2][4]; // two (tx, ty) pairs per float4
@@ -79,9 +86,12 @@ namespace render
 	static_assert(offsetof(PbrMaterialConstants, m_Transmission) == 96);
 	static_assert(offsetof(PbrMaterialConstants, m_Attenuation) == 112);
 	static_assert(offsetof(PbrMaterialConstants, m_UvMatrix) == 128);
-	static_assert(offsetof(PbrMaterialConstants, m_UvTranslation) == 128 + PBR_TEXTURE_SLOT_COUNT * 16);
 	static_assert(
-		sizeof(PbrMaterialConstants) == 128 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16
+		offsetof(PbrMaterialConstants, m_UvTranslation) == 128 + PBR_TEXTURE_SLOT_COUNT * 16
+	);
+	static_assert(
+		sizeof(PbrMaterialConstants) ==
+		128 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16
 	);
 
 	// The texture of `slot` in `material`.

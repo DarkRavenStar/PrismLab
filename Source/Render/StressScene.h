@@ -1,5 +1,6 @@
 // Source/Render/StressScene.h
 // The stress scene: N instances of the five procedural shapes on a jittered lattice, with material variants.
+
 #pragma once
 
 #include <vector>
@@ -18,24 +19,29 @@ namespace render
 	{
 		META_PROPERTY(min = 1, max = 1000000, tooltip = "Instances in the stress scene")
 		u32 m_InstanceCount = 10000;
+
 		META_PROPERTY(min = 0, max = 4096, tooltip = "0 means one mesh per primitive shape")
 		u32 m_MeshCount = 0;
+
 		META_PROPERTY(min = 1, max = 256, tooltip = "Distinct material variants")
 		u32 m_MaterialVariantCount = 32;
+
 		META_PROPERTY(tooltip = "Seed of the deterministic placement")
 		u32 m_Seed = 1;
+
 		// lattice spacing in world units
-		META_PROPERTY(min = 0.5f, max = 100.0f, tooltip = "Lattice spacing in world units") f32 m_Spacing = 2.0f;
+		META_PROPERTY(min = 0.5f, max = 100.0f, tooltip = "Lattice spacing in world units")
+		f32 m_Spacing = 2.0f;
 	};
 
 	struct StressInstance
 	{
-		u32 m_Shape = 0;  // MeshShape
-		u32 m_Material = 0;  // index into StressScene::m_Materials
+		u32 m_Shape = 0; // MeshShape
+		u32 m_Material = 0; // index into StressScene::m_Materials
 		core::Affine m_WorldFromLocal;
 	};
 
-// Deterministic (xorshift on m_Seed): same desc, same instances, on every platform.
+	// Deterministic (xorshift on m_Seed): same desc, same instances, on every platform.
 	std::vector<StressInstance> GenerateStressInstances(const StressDesc& desc);
 
 	struct StressScene
@@ -46,25 +52,29 @@ namespace render
 		MeshHandle m_Shapes[COUNT];
 		std::vector<MeshHandle> m_MeshSlots;
 		std::vector<MaterialHandle> m_MaterialHandles;
-		std::vector<StressInstance> m_SourceInstances;  // what the scene was built from
+		std::vector<StressInstance> m_SourceInstances; // what the scene was built from
 		core::Mat4 m_ViewProjection;
 		core::Vec3 m_CameraPosition;
 		f32 m_FarDistance = 400.0f;
 	};
 
-// Meshes + materials only (shared by both fills).
-	void CreateStressAssets(
+	// Meshes + materials only (shared by both fills).
+	void CreateStressAssets
+	(
 		StressScene& scene,
 		u32 materialVariants,
 		u32 meshCount = 0,
 		core::Allocator allocator = core::HeapAllocator()
 	);
-	void CreateStressScene(
+
+	void CreateStressScene
+	(
 		StressScene& scene,
 		const StressDesc& desc,
 		f32 aspect,
 		core::Allocator allocator = core::HeapAllocator()
 	);
+
 	void DestroyStressScene(StressScene& scene);
 
 	// Moves `percent` of the instances a little (deterministic from `frame`), marking their rows dirty. Returns rows moved.

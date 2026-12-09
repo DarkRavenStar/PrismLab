@@ -12,7 +12,9 @@ using namespace render;
 
 TEST_CASE("SceneColorLevelCountStopsAtTheMinimumEdge")
 {
-	CHECK(SceneColorLevelCount(1024, 1024) == SCENE_COLOR_MAX_LEVELS); // 1024 .. 16, capped at seven levels
+	// 1024 .. 16, capped at seven levels
+	CHECK(SceneColorLevelCount(1024, 1024) == SCENE_COLOR_MAX_LEVELS);
+
 	CHECK(SceneColorLevelCount(128, 128) == 5); // 128, 64, 32, 16, 8
 	CHECK(SceneColorLevelCount(96, 96) == 4); // 96, 48, 24, 12; the next, 6, is under the minimum
 	CHECK(SceneColorLevelCount(1920, 40) == 3); // the short side decides: 40, 20, 10
@@ -25,8 +27,13 @@ TEST_CASE("SceneColorLevelRectsTileTheAtlasWithoutOverlap")
 {
 	const u32 sizes[][2] =
 	{
-		{ 96, 96 }, { 128, 72 }, { 1920, 1080 }, { 257, 129 }, { 64, 1000 },
+		{ 96, 96 },
+		{ 128, 72 },
+		{ 1920, 1080 },
+		{ 257, 129 },
+		{ 64, 1000 },
 	};
+
 	for (const auto& size : sizes)
 	{
 		const u32 width = size[0];
@@ -41,20 +48,24 @@ TEST_CASE("SceneColorLevelRectsTileTheAtlasWithoutOverlap")
 		for (u32 level = 0; level < levels; ++level)
 		{
 			const SceneColorRect rect = SceneColorLevelRect(width, height, level);
-			isInside = isInside && rect.m_X + rect.m_Width <= atlasWidth && rect.m_Y + rect.m_Height <= height;
+			isInside = isInside && rect.m_X + rect.m_Width <= atlasWidth &&
+				rect.m_Y + rect.m_Height <= height;
 			if (!isInside)
 			{
 				break;
 			}
+
 			for (u32 y = rect.m_Y; y < rect.m_Y + rect.m_Height; ++y)
 			{
 				for (u32 x = rect.m_X; x < rect.m_X + rect.m_Width; ++x)
 				{
-					isOverlapping = isOverlapping || covered[static_cast<size_t>(y) * atlasWidth + x] != 0;
+					isOverlapping =
+						isOverlapping || covered[static_cast<size_t>(y) * atlasWidth + x] != 0;
 					covered[static_cast<size_t>(y) * atlasWidth + x] = 1;
 				}
 			}
 		}
+
 		CHECK(isInside);
 		CHECK(!isOverlapping);
 	}

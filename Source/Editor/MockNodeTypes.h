@@ -1,6 +1,7 @@
 // Source/Editor/MockNodeTypes.h
 // Node catalogue: the node kinds the editor can add (name, category, sockets). A mock until the real node registry
 // (Source/Graph + reflection) exists; the library panel, the search popup and the demo scenes read it.
+
 #pragma once
 
 #include <array>
@@ -20,7 +21,8 @@ namespace editor
 		ui::ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f };
 		ui::SocketShape m_Shape = ui::SocketShape::CIRCLE;
 		bool m_HasValue = true;
-		u8 m_TypeId = 0xff;  // document type id (graph::SocketTypeId); 0xff = the numeric value of m_Type
+		// document type id (graph::SocketTypeId); 0xff = the numeric value of m_Type
+		u8 m_TypeId = 0xff;
 		// VECTOR default: x, y and z, of which the first m_ComponentCount exist (ui::SocketRow).
 		std::array<f32, ui::MAX_VECTOR_COMPONENTS> m_Vector{};
 		u8 m_ComponentCount = ui::MAX_VECTOR_COMPONENTS;
@@ -48,8 +50,14 @@ namespace editor
 
 	// True when the kind has a socket on the opposite side that a link from `type` could end on.
 	// fromOutput: the dragged link starts at an output, so the new node needs a compatible input.
-// `view` carries the document's type compatibility table; `typeId` is the dragged socket's type id.
-	bool TypeAcceptsLink(const NodeType& kind, u32 typeId, bool fromOutput, const ui::GraphView& view);
+	// `view` carries the document's type compatibility table; `typeId` is the dragged socket's type id.
+	bool TypeAcceptsLink
+	(
+		const NodeType& kind,
+		u32 typeId,
+		bool fromOutput,
+		const ui::GraphView& view
+	);
 
 	// The mock documents' rule, kept here (not in Source/UI): same type, number to number, vector to colour, scalar to
 	// vector or colour, texture to colour. Documents over Source/Graph use their graph::TypeRules instead.
@@ -61,6 +69,7 @@ namespace editor
 
 	// Case-insensitive substring test; an empty needle matches everything.
 	bool ContainsIgnoreCase(const char* haystack, const char* needle);
+
 	// Case-insensitive substring match on name, category and description.
 	bool TypeMatches(const NodeType& kind, const char* query);
 } // namespace editor

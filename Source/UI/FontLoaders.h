@@ -4,6 +4,7 @@
 // beside it). Both give outlines in em units (1 = the font size, y up), advances and boxes. Pair kerning is read afterwards by
 // ReadKerningWithStb for both: FreeType cannot read the GPOS table (that is HarfBuzz's job), stb_truetype reads the legacy 'kern' table
 // and GPOS pair adjustments.
+
 #pragma once
 
 #include <cstddef>
@@ -20,7 +21,8 @@ namespace ui
 	// One glyph on its way into the atlas: its outline, its box in em and its place in the cell list.
 	struct GlyphWork
 	{
-		GlyphRecord m_Record; // code point and advance are set by the loader, the atlas cell by the builder
+		// code point and advance are set by the loader, the atlas cell by the builder
+		GlyphRecord m_Record;
 		msdfgen::Shape m_Shape;
 		f32 m_BoxLeftEm = 0.0f;
 		f32 m_BoxBottomEm = 0.0f;

@@ -10,6 +10,7 @@
 //   std::span<const u32> view = core::AsSpan(order);
 // Push / Reserve / SetCount return false when the allocator is out of memory and leave the array unchanged.
 // After a successful Reserve, PushReserved adds elements up to that capacity with nothing to check.
+
 #pragma once
 
 #include <cstring>
@@ -30,7 +31,7 @@ namespace core
 	{
 		static_assert(std::is_trivially_copyable_v<T>, "core::Array moves elements with memcpy");
 
-		Array() = delete;  // the allocator is always passed: no hidden heap
+		Array() = delete; // the allocator is always passed: no hidden heap
 		explicit Array(Allocator allocator)
 			: m_Allocator(allocator) {}
 		~Array()
@@ -38,6 +39,7 @@ namespace core
 			FreeArray(m_Allocator, m_Items, m_Capacity);
 		}
 		Array(const Array&) = delete;
+
 		Array& operator=(const Array&) = delete;
 		Array(Array&& other) noexcept
 			: m_Items(other.m_Items)
@@ -62,17 +64,20 @@ namespace core
 				other.m_Count = 0;
 				other.m_Capacity = 0;
 			}
+
 			return *this;
 		}
 
 		T& operator[](u64 index)
 		{
 			CORE_ASSERT(index < m_Count);
+
 			return m_Items[index];
 		}
 		const T& operator[](u64 index) const
 		{
 			CORE_ASSERT(index < m_Count);
+
 			return m_Items[index];
 		}
 		T* begin()
@@ -105,10 +110,12 @@ namespace core
 		{
 			return true;
 		}
+
 		if (capacity > ~0ull / sizeof(T))
 		{
 			return false;
 		}
+
 		void* items = Reallocate
 		(
 			array.m_Allocator,
@@ -117,12 +124,15 @@ namespace core
 			sizeof(T) * capacity,
 			alignof(T)
 		);
+
 		if (!items)
 		{
 			return false;
 		}
+
 		array.m_Items = static_cast<T*>(items);
 		array.m_Capacity = capacity;
+
 		return true;
 	}
 
@@ -138,27 +148,38 @@ namespace core
 			{
 				return false;
 			}
+
 			array.m_Items[array.m_Count++] = copy;
+
 			return true;
 		}
+
 		array.m_Items[array.m_Count++] = value;
+
 		return true;
 	}
 
 	// Grows with value-initialised elements (`fill` when given) or shrinks (capacity is kept).
 	template <typename T>
-	[[nodiscard]] bool SetCount(Array<T>& array, u64 count, const std::type_identity_t<T>& fill = T{})
+	[[nodiscard]] bool SetCount(
+		Array<T>& array,
+		u64 count,
+		const std::type_identity_t<T>& fill = T{}
+	)
 	{
 		const T copy = fill; // `fill` may live in the block that Reserve moves
 		if (!Reserve(array, count))
 		{
 			return false;
 		}
+
 		for (u64 i = array.m_Count; i < count; ++i)
 		{
 			array.m_Items[i] = copy;
 		}
+
 		array.m_Count = count;
+
 		return true;
 	}
 

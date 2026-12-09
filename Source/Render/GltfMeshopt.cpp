@@ -13,8 +13,8 @@ namespace
 	// True for a view this importer has to decode: compressed, with the compressed bytes loaded and no uncompressed ones.
 	bool IsDecodeNeeded(const cgltf_buffer_view& view)
 	{
-		return view.has_meshopt_compression && view.data == nullptr && view.buffer->data == nullptr &&
-			view.meshopt_compression.buffer->data != nullptr;
+		return view.has_meshopt_compression && view.data == nullptr &&
+			view.buffer->data == nullptr && view.meshopt_compression.buffer->data != nullptr;
 	}
 
 	// The compressed bytes lie inside their buffer and the view's size is count * stride. cgltf_validate tests the same with
@@ -23,8 +23,10 @@ namespace
 	{
 		const cgltf_meshopt_compression& compression = view.meshopt_compression;
 		const cgltf_size totalBytes = compression.buffer->size;
-		return compression.offset <= totalBytes && compression.size <= totalBytes - compression.offset &&
-			compression.stride != 0 && compression.count != 0 && view.size % compression.stride == 0 &&
+
+		return compression.offset <= totalBytes &&
+			compression.size <= totalBytes - compression.offset && compression.stride != 0 &&
+			compression.count != 0 && view.size % compression.stride == 0 &&
 			view.size / compression.stride == compression.count;
 	}
 
@@ -32,23 +34,18 @@ namespace
 	bool DecodeView(cgltf_buffer_view& view)
 	{
 		const cgltf_meshopt_compression& compression = view.meshopt_compression;
-		const unsigned char* source = static_cast<const unsigned char*>(compression.buffer->data) + compression.offset;
+		const unsigned char* source =
+			static_cast<const unsigned char*>(compression.buffer->data) + compression.offset;
 		using Decoder = int (*)(void*, size_t, size_t, const unsigned char*, size_t);
 		Decoder decode = nullptr;
 		switch (compression.mode)
 		{
-		case cgltf_meshopt_compression_mode_attributes:
-			decode = meshopt_decodeVertexBuffer;
-			break;
-		case cgltf_meshopt_compression_mode_triangles:
-			decode = meshopt_decodeIndexBuffer;
-			break;
-		case cgltf_meshopt_compression_mode_indices:
-			decode = meshopt_decodeIndexSequence;
-			break;
-		default:
-			return false;
+		case cgltf_meshopt_compression_mode_attributes: decode = meshopt_decodeVertexBuffer; break;
+		case cgltf_meshopt_compression_mode_triangles: decode = meshopt_decodeIndexBuffer; break;
+		case cgltf_meshopt_compression_mode_indices: decode = meshopt_decodeIndexSequence; break;
+		default: return false;
 		}
+
 		if (decode(view.data, compression.count, compression.stride, source, compression.size) != 0)
 		{
 			return false;
@@ -67,6 +64,7 @@ namespace
 		{
 			meshopt_decodeFilterExp(view.data, compression.count, compression.stride);
 		}
+
 		return true;
 	}
 
@@ -84,7 +82,8 @@ namespace
 
 			const cgltf_accessor_sparse& sparse = accessor.sparse;
 			const cgltf_size indexBytes = cgltf_component_size(sparse.indices_component_type);
-			const u8* indices = static_cast<const u8*>(sparse.indices_buffer_view->data) + sparse.indices_byte_offset;
+			const u8* indices = static_cast<const u8*>(sparse.indices_buffer_view->data) +
+				sparse.indices_byte_offset;
 			for (cgltf_size k = 0; k < sparse.count; ++k)
 			{
 				u32 index = 0; // glTF data is little-endian, as every target of this project is
@@ -95,6 +94,7 @@ namespace
 				}
 			}
 		}
+
 		return true;
 	}
 } // namespace
@@ -105,23 +105,26 @@ namespace render
 	{
 		switch (status)
 		{
-		case MeshoptDecodeStatus::OK:
-			return "no error";
+		case MeshoptDecodeStatus::OK: return "no error";
 		case MeshoptDecodeStatus::INVALID_VIEW:
 			return "a compressed buffer view has a range or size that does not fit";
 		case MeshoptDecodeStatus::TOO_LARGE:
 			return "the compressed buffer views decode to more bytes than the importer accepts";
-		case MeshoptDecodeStatus::OUT_OF_MEMORY:
-			return "out of memory";
+		case MeshoptDecodeStatus::OUT_OF_MEMORY: return "out of memory";
 		case MeshoptDecodeStatus::CORRUPT_STREAM:
 			return "a compressed stream is damaged or of an unknown version";
 		case MeshoptDecodeStatus::SPARSE_INDEX_OUT_OF_RANGE:
 			return "a sparse accessor has an index outside the accessor";
 		}
+
 		return "unknown error";
 	}
 
-	MeshoptDecodeStatus DecodeMeshoptViews(cgltf_data& gltf, core::Allocator allocator, jobs::JobSystem* jobSystem)
+	MeshoptDecodeStatus DecodeMeshoptViews(
+		cgltf_data& gltf,
+		core::Allocator allocator,
+		jobs::JobSystem* jobSystem
+	)
 	{
 		core::Array<cgltf_buffer_view*> views(allocator);
 		u64 decodedBytes = 0;
@@ -142,6 +145,7 @@ namespace render
 			{
 				return MeshoptDecodeStatus::TOO_LARGE;
 			}
+
 			decodedBytes += view.size;
 			if (!core::Push(views, &view))
 			{
@@ -164,6 +168,7 @@ namespace render
 				return MeshoptDecodeStatus::OUT_OF_MEMORY;
 			}
 		}
+
 		const auto decodeRange = [&](u32 begin, u32 end, u32)
 		{
 			for (u32 i = begin; i < end; ++i)
@@ -171,7 +176,16 @@ namespace render
 				isDecoded[i] = DecodeView(*views[i]) ? 1 : 0;
 			}
 		};
-		jobs::ParallelFor(jobSystem, "gltf meshopt decode", static_cast<u32>(views.m_Count), 1, decodeRange);
+
+		jobs::ParallelFor
+		(
+			jobSystem,
+			"gltf meshopt decode",
+			static_cast<u32>(views.m_Count),
+			1,
+			decodeRange
+		);
+
 		for (const u8 ok : isDecoded)
 		{
 			if (ok == 0)
@@ -179,10 +193,12 @@ namespace render
 				return MeshoptDecodeStatus::CORRUPT_STREAM;
 			}
 		}
+
 		if (!IsEveryDecodedSparseIndexInRange(gltf))
 		{
 			return MeshoptDecodeStatus::SPARSE_INDEX_OUT_OF_RANGE;
 		}
+
 		return MeshoptDecodeStatus::OK;
 	}
 } // namespace render

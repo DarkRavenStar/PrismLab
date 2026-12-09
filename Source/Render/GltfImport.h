@@ -36,6 +36,7 @@
 //
 // Parallel decoding: images are decoded one task each on the job system the caller passes in GltfImportOptions (the importer
 // never creates threads or reads a global); without one they decode one after the other. The result is identical either way.
+
 #pragma once
 
 #include <string>
@@ -54,7 +55,8 @@ namespace render
 	struct GltfReport
 	{
 		std::string m_Error; // empty on success
-		TangentReport m_Tangents; // tangents made with MikkTSpace for normal-mapped primitives that had none
+		// tangents made with MikkTSpace for normal-mapped primitives that had none
+		TangentReport m_Tangents;
 		// vertex cache and fetch figures before and after, LOD levels made (when optimised)
 		OptimizeReport m_MeshOptimization;
 		std::vector<std::string> m_Warnings;
@@ -71,14 +73,20 @@ namespace render
 		bool m_AreTangentsGenerated = true;
 		// reorder triangles and vertices with meshoptimizer after the import (MeshOptimize.h)
 		bool m_IsMeshOptimized = true;
-		MeshOptimizeOptions
-			m_MeshOptions = {}; // what the optimisation does; set m_LodCount to also build simplified levels
+		// what the optimisation does; set m_LodCount to also build simplified levels
+		MeshOptimizeOptions m_MeshOptions = {};
 		// EXT_meshopt_compression (GltfMeshopt.h); false refuses a file that requires it
 		bool m_AreMeshoptViewsDecoded = true;
 	};
 
 	// Reads `path` (a .gltf or .glb); external files are looked up next to it.
-	bool ImportGltfFile(const char* path, ModelAsset& model, GltfReport& report, const GltfImportOptions& options = {});
+	bool ImportGltfFile
+	(
+		const char* path,
+		ModelAsset& model,
+		GltfReport& report,
+		const GltfImportOptions& options = {}
+	);
 
 	// Reads a .glb or .gltf held in memory; `baseDirectory` resolves external files (may be empty when everything is embedded).
 	bool ImportGltfMemory

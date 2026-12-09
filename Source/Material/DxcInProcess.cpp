@@ -8,7 +8,7 @@
 #include <utility>
 
 #include <windows.h>
-#include <objbase.h>  // IUnknown, IStream: the DXC header needs them and WIN32_LEAN_AND_MEAN drops them
+#include <objbase.h> // IUnknown, IStream: the DXC header needs them and WIN32_LEAN_AND_MEAN drops them
 
 // clang-format off: must stay after objbase.h
 #ifndef _Maybenull_
@@ -24,25 +24,33 @@ namespace material
 		// Interface ids written out (values from dxc/dxcapi.h CROSS_PLATFORM_UUIDOF): __uuidof is an MSVC extension that gcc and
 		// the clang of the mingw toolchains reject or leave undefined.
 		constexpr GUID INTERFACE_ID_IDXCCOMPILER3 =
-		{ 0x228B4687,
-													  0x5A6A,
-													  0x4730,
-													  { 0x90, 0x0C, 0x97, 0x02, 0xB2, 0x20, 0x3F, 0x54 } };
+		{
+			0x228B4687,
+			0x5A6A,
+			0x4730,
+			{ 0x90, 0x0C, 0x97, 0x02, 0xB2, 0x20, 0x3F, 0x54 },
+		};
 		constexpr GUID INTERFACE_ID_IDXCRESULT =
-		{ 0x58346CDA,
-												   0xDDE7,
-												   0x4497,
-												   { 0x94, 0x61, 0x6F, 0x87, 0xAF, 0x5E, 0x06, 0x59 } };
+		{
+			0x58346CDA,
+			0xDDE7,
+			0x4497,
+			{ 0x94, 0x61, 0x6F, 0x87, 0xAF, 0x5E, 0x06, 0x59 },
+		};
 		constexpr GUID INTERFACE_ID_IDXCBLOBUTF8 =
-		{ 0x3DA636C9,
-													 0xBA71,
-													 0x4024,
-													 { 0xA3, 0x01, 0x30, 0xCB, 0xF1, 0x25, 0x30, 0x5B } };
+		{
+			0x3DA636C9,
+			0xBA71,
+			0x4024,
+			{ 0xA3, 0x01, 0x30, 0xCB, 0xF1, 0x25, 0x30, 0x5B },
+		};
 		constexpr GUID INTERFACE_ID_IDXCBLOB =
-		{ 0x8BA5FB08,
-												 0x5195,
-												 0x40E2,
-												 { 0xAC, 0x58, 0x0D, 0x98, 0x9C, 0x3A, 0x01, 0x02 } };
+		{
+			0x8BA5FB08,
+			0x5195,
+			0x40E2,
+			{ 0xAC, 0x58, 0x0D, 0x98, 0x9C, 0x3A, 0x01, 0x02 },
+		};
 
 		using DxcCreateInstanceFunction = HRESULT(__stdcall*)(REFCLSID, REFIID, LPVOID*);
 
@@ -77,6 +85,7 @@ namespace material
 				// options and entry names are ASCII
 				wide.push_back(static_cast<wchar_t>(static_cast<unsigned char>(c)));
 			}
+
 			return wide;
 		}
 	} // namespace
@@ -97,7 +106,11 @@ namespace material
 		return true;
 	}
 
-	DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error)
+	DxcLibrary* DxcLibraryLoad(
+		const std::string& dxcPath,
+		const std::string& dxilFolder,
+		std::string* error
+	)
 	{
 		HMODULE dxilModule = nullptr;
 		if (!dxilFolder.empty())
@@ -106,22 +119,30 @@ namespace material
 			// stays loaded: dxcompiler resolves "dxil.dll" to it
 			dxilModule = LoadLibraryExA(dxilPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
 		}
+
 		const size_t slash = dxcPath.find_last_of("/\\");
-		const std::string folder = slash == std::string::npos ? std::string() : dxcPath.substr(0, slash + 1);
+		const std::string folder =
+			slash == std::string::npos ? std::string() : dxcPath.substr(0, slash + 1);
+
 		const std::string libraryPath = folder + "dxcompiler.dll";
-		HMODULE module = LoadLibraryExA(libraryPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+		HMODULE module =
+			LoadLibraryExA(libraryPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+
 		if (!module)
 		{
 			if (dxilModule)
 			{
 				FreeLibrary(dxilModule);
 			}
+
 			if (error)
 			{
 				*error = "cannot load " + libraryPath;
 			}
+
 			return nullptr;
 		}
+
 		const FARPROC create = GetProcAddress(module, "DxcCreateInstance");
 		if (!create)
 		{
@@ -130,16 +151,21 @@ namespace material
 			{
 				FreeLibrary(dxilModule);
 			}
+
 			if (error)
 			{
 				*error = libraryPath + " has no DxcCreateInstance";
 			}
+
 			return nullptr;
 		}
+
 		DxcLibrary* library = new DxcLibrary();
 		library->m_Module = module;
 		library->m_DxilModule = dxilModule;
-		library->m_CreateInstance = reinterpret_cast<DxcCreateInstanceFunction>(reinterpret_cast<void*>(create));
+		library->m_CreateInstance =
+			reinterpret_cast<DxcCreateInstanceFunction>(reinterpret_cast<void*>(create));
+
 		return library;
 	}
 
@@ -149,15 +175,18 @@ namespace material
 		{
 			return;
 		}
+
 		for (const auto& entry : library->m_Compilers)
 		{
 			entry.second->Release();
 		}
+
 		FreeLibrary(library->m_Module);
 		if (library->m_DxilModule)
 		{
 			FreeLibrary(library->m_DxilModule);
 		}
+
 		delete library;
 	}
 
@@ -186,15 +215,18 @@ namespace material
 		}
 		if (!compiler)
 		{
-			if (FAILED(library.m_CreateInstance(
+			if (FAILED(library.m_CreateInstance
+				(
 					CLSID_DxcCompiler,
 					INTERFACE_ID_IDXCCOMPILER3,
 					reinterpret_cast<void**>(&compiler)
 				)))
 			{
 				output.m_Message = "DxcCreateInstance(IDxcCompiler3) failed";
+
 				return output;
 			}
+
 			std::lock_guard<std::mutex> lock(library.m_Mutex);
 			library.m_Compilers.emplace_back(threadId, compiler);
 			++library.m_InstanceCount;
@@ -204,16 +236,19 @@ namespace material
 		{ L"-E",  Widen(request.m_EntryPoint),
 												   L"-T",  Widen(request.m_Profile),
 												   L"-HV", L"2021" };
+
 		if (request.m_Target == ShaderTarget::SPIRV)
 		{
 			argumentText.push_back(L"-spirv");
 			argumentText.push_back(L"-fspv-target-env=vulkan1.1");
 		}
+
 		std::vector<LPCWSTR> arguments;
 		for (const std::wstring& text : argumentText)
 		{
 			arguments.push_back(text.c_str());
 		}
+
 		DxcBuffer source{ request.m_Hlsl.data(), request.m_Hlsl.size(), DXC_CP_UTF8 };
 		ComReference<IDxcResult> result;
 		const HRESULT compileCall = compiler->Compile
@@ -225,6 +260,7 @@ namespace material
 			INTERFACE_ID_IDXCRESULT,
 			result.Receive()
 		);
+
 		if (FAILED(compileCall) || !result.m_Pointer)
 		{
 			output.m_Message = "IDxcCompiler3::Compile failed";
@@ -232,18 +268,30 @@ namespace material
 		else
 		{
 			ComReference<IDxcBlobUtf8> errors;
-			if (SUCCEEDED(
-					result.m_Pointer->GetOutput(DXC_OUT_ERRORS, INTERFACE_ID_IDXCBLOBUTF8, errors.Receive(), nullptr)
-				) &&
+			if (SUCCEEDED(result.m_Pointer->GetOutput
+				(
+					DXC_OUT_ERRORS,
+					INTERFACE_ID_IDXCBLOBUTF8,
+					errors.Receive(),
+					nullptr
+				)) &&
 				errors.m_Pointer && errors.m_Pointer->GetStringLength() > 0)
 			{
-				output.m_Message.assign(errors.m_Pointer->GetStringPointer(), errors.m_Pointer->GetStringLength());
+				output.m_Message.assign
+				(
+					errors.m_Pointer->GetStringPointer(),
+					errors.m_Pointer->GetStringLength()
+				);
 			}
+
 			HRESULT status = E_FAIL;
 			result.m_Pointer->GetStatus(&status);
 			ComReference<IDxcBlob> blob;
 			if (SUCCEEDED(status) &&
-				SUCCEEDED(result.m_Pointer->GetOutput(DXC_OUT_OBJECT, INTERFACE_ID_IDXCBLOB, blob.Receive(), nullptr)
+				SUCCEEDED
+				(
+					result.m_Pointer
+						->GetOutput(DXC_OUT_OBJECT, INTERFACE_ID_IDXCBLOB, blob.Receive(), nullptr)
 				) &&
 				blob.m_Pointer && blob.m_Pointer->GetBufferSize() > 0)
 			{
@@ -256,6 +304,7 @@ namespace material
 				output.m_Message = "dxcompiler produced no output";
 			}
 		}
+
 		return output;
 	}
 } // namespace material
@@ -276,8 +325,10 @@ namespace material
 	{
 		if (error)
 		{
-			*error = "this build has no in-process DXC (dxc/dxcapi.h not found at configure time, or not Windows)";
+			*error =
+				"this build has no in-process DXC (dxc/dxcapi.h not found at configure time, or not Windows)";
 		}
+
 		return nullptr;
 	}
 
@@ -287,6 +338,7 @@ namespace material
 	{
 		DxcCompileOutput output;
 		output.m_Message = "this build has no in-process DXC";
+
 		return output;
 	}
 

@@ -18,6 +18,7 @@
 // std::vector of trivially copyable elements as its elements; nested structs field by field. A std::vector whose
 // elements hold strings or vectors cannot be copied as bytes and is skipped (counted in RecordedDiff::m_SkippedCount).
 // Who calls it: the inspector panels, documents with reflected rows, the tests.
+
 #pragma once
 
 #include "Undo/UndoHistory.h"
@@ -34,7 +35,8 @@ namespace undo
 	struct RecordedDiff
 	{
 		u32 m_ChangeCount = 0; // fields recorded
-		u32 m_SkippedCount = 0; // changed fields that could not be recorded (vectors of non-trivial elements)
+		// changed fields that could not be recorded (vectors of non-trivial elements)
+		u32 m_SkippedCount = 0;
 	};
 
 	// True when values of `type` can be copied as bytes (no std::string or std::vector inside, at any depth).
@@ -42,7 +44,12 @@ namespace undo
 
 	// True when `size` payload bytes in `encoding` can be written into `field`: any text into a std::string,
 	// whole elements into a std::vector of plain data, at most the field's own bytes into a field of plain data.
-	bool IsPayloadValidForField(const reflect::FieldInfo& field, PayloadEncoding encoding, u64 size);
+	bool IsPayloadValidForField
+	(
+		const reflect::FieldInfo& field,
+		PayloadEncoding encoding,
+		u64 size
+	);
 
 	// Compares `before` and `after` (both of `type`) field by field and records one change per changed field.
 	// `pathPrefix` starts every m_Path ("m_Settings." gives "m_Settings.m_Roughness"); `baseOffset` is added to every

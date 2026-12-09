@@ -60,6 +60,7 @@ namespace
 				std::fwrite(contents.data(), 1, contents.size(), file);
 				std::fclose(file);
 			}
+
 			return full.generic_string();
 		}
 	};
@@ -72,6 +73,7 @@ namespace
 		{
 			text[i] = static_cast<char>('a' + (i % 26));
 		}
+
 		return text;
 	}
 #endif // !PLATFORM_IS_MOBILE
@@ -100,19 +102,37 @@ TEST_CASE("asset paths: accepted and rejected forms")
 TEST_CASE("asset paths: join adds exactly one separator and checks the capacity")
 {
 	char output[32];
-	CHECK(platform::JoinAssetPath("root", "a/b.txt", output, sizeof(output)) == platform::PlatformStatus::OK);
+	CHECK
+	(
+		platform::JoinAssetPath("root", "a/b.txt", output, sizeof(output)) ==
+		platform::PlatformStatus::OK
+	);
+
 	CHECK(std::strcmp(output, "root/a/b.txt") == 0);
-	CHECK(platform::JoinAssetPath("root/", "a.txt", output, sizeof(output)) == platform::PlatformStatus::OK);
+	CHECK
+	(
+		platform::JoinAssetPath("root/", "a.txt", output, sizeof(output)) ==
+		platform::PlatformStatus::OK
+	);
+
 	CHECK(std::strcmp(output, "root/a.txt") == 0);
-	CHECK(platform::JoinAssetPath("", "a.txt", output, sizeof(output)) == platform::PlatformStatus::OK);
+	CHECK
+	(
+		platform::JoinAssetPath("", "a.txt", output, sizeof(output)) == platform::PlatformStatus::OK
+	);
+
 	CHECK(std::strcmp(output, "a.txt") == 0);
-	CHECK(
+	CHECK
+	(
 		platform::JoinAssetPath("root", "../a.txt", output, sizeof(output)) ==
 		platform::PlatformStatus::INVALID_ARGUMENT
 	);
+
 	char small[8];
-	CHECK(
-		platform::JoinAssetPath("root", "a/b.txt", small, sizeof(small)) == platform::PlatformStatus::INVALID_ARGUMENT
+	CHECK
+	(
+		platform::JoinAssetPath("root", "a/b.txt", small, sizeof(small)) ==
+		platform::PlatformStatus::INVALID_ARGUMENT
 	);
 }
 
@@ -121,8 +141,16 @@ TEST_CASE("core classification: big.LITTLE splits at three quarters of the best 
 	// Prime 3000, three gold 2500, four silver 1800 (megahertz-like scores): silver is below 2250.
 	const platform::CpuCoreScore cores[] =
 	{
-		{ 0, 1800 }, { 1, 1800 }, { 2, 1800 }, { 3, 1800 }, { 4, 2500 }, { 5, 2500 }, { 6, 2500 }, { 7, 3000 },
+		{ 0, 1800 },
+		{ 1, 1800 },
+		{ 2, 1800 },
+		{ 3, 1800 },
+		{ 4, 2500 },
+		{ 5, 2500 },
+		{ 6, 2500 },
+		{ 7, 3000 },
 	};
+
 	const platform::CpuTopology topology = platform::ClassifyCores(cores);
 	CHECK(topology.m_CoreCount == 8);
 	CHECK(topology.m_EfficiencyMask == 0x0Full);
@@ -130,7 +158,9 @@ TEST_CASE("core classification: big.LITTLE splits at three quarters of the best 
 	CHECK((topology.m_EfficiencyMask & topology.m_PerformanceMask) == 0);
 }
 
-TEST_CASE("core classification: equal cores, one core, no cores, Windows efficiency classes, cores beyond 64")
+TEST_CASE(
+	"core classification: equal cores, one core, no cores, Windows efficiency classes, cores beyond 64"
+)
 {
 	const platform::CpuCoreScore equalCores[] =
 	{
@@ -138,6 +168,7 @@ TEST_CASE("core classification: equal cores, one core, no cores, Windows efficie
 		{ 1, 2000 },
 		{ 2, 2000 },
 	};
+
 	platform::CpuTopology topology = platform::ClassifyCores(equalCores);
 	CHECK(topology.m_EfficiencyMask == 0);
 	CHECK(topology.m_PerformanceMask == 0x7ull);
@@ -146,6 +177,7 @@ TEST_CASE("core classification: equal cores, one core, no cores, Windows efficie
 	{
 		{ 0, 100 },
 	};
+
 	topology = platform::ClassifyCores(oneCore);
 	CHECK(topology.m_EfficiencyMask == 0);
 	CHECK(topology.m_PerformanceMask == 0x1ull);
@@ -162,6 +194,7 @@ TEST_CASE("core classification: equal cores, one core, no cores, Windows efficie
 		{ 2, 100 },
 		{ 3, 100 },
 	};
+
 	topology = platform::ClassifyCores(hybrid);
 	CHECK(topology.m_PerformanceMask == 0x3ull);
 	CHECK(topology.m_EfficiencyMask == 0xCull);
@@ -172,6 +205,7 @@ TEST_CASE("core classification: equal cores, one core, no cores, Windows efficie
 		{ 0, 100 },
 		{ 64, 100 },
 	};
+
 	topology = platform::ClassifyCores(wide);
 	CHECK(topology.m_CoreCount == 2);
 	CHECK(topology.m_PerformanceMask == 0x1ull);
@@ -200,15 +234,44 @@ TEST_CASE("thread role policy: every role has a row and the order of importance 
 {
 	using platform::ThreadPriority;
 	using platform::ThreadRole;
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::MAIN).m_Priority == ThreadPriority::USER_INTERACTIVE);
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::RENDER).m_Priority == ThreadPriority::USER_INTERACTIVE);
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::JOB_WORKER).m_Priority == ThreadPriority::USER_INITIATED);
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_Priority == ThreadPriority::BACKGROUND);
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_CoreClass == platform::CoreClass::EFFICIENCY);
+	CHECK
+	(
+		platform::GetThreadRolePolicy(ThreadRole::MAIN).m_Priority ==
+		ThreadPriority::USER_INTERACTIVE
+	);
+
+	CHECK
+	(
+		platform::GetThreadRolePolicy(ThreadRole::RENDER).m_Priority ==
+		ThreadPriority::USER_INTERACTIVE
+	);
+
+	CHECK
+	(
+		platform::GetThreadRolePolicy(ThreadRole::JOB_WORKER).m_Priority ==
+		ThreadPriority::USER_INITIATED
+	);
+
+	CHECK
+	(
+		platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_Priority ==
+		ThreadPriority::BACKGROUND
+	);
+
+	CHECK
+	(
+		platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_CoreClass ==
+		platform::CoreClass::EFFICIENCY
+	);
+
 	CHECK(platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_AllowPowerThrottling);
 	CHECK_FALSE(platform::GetThreadRolePolicy(ThreadRole::RENDER).m_AllowPowerThrottling);
 	// A value outside the enum gives the default row instead of reading past the table.
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::THREAD_ROLE_COUNT).m_Priority == ThreadPriority::DEFAULT);
+	CHECK
+	(
+		platform::GetThreadRolePolicy(ThreadRole::THREAD_ROLE_COUNT).m_Priority ==
+		ThreadPriority::DEFAULT
+	);
 }
 
 TEST_CASE("frame target from refresh rate")
@@ -225,7 +288,9 @@ TEST_CASE("thermal level mapping")
 	CHECK(platform::GetThermalLevelFromAndroidStatus(0) == ThermalLevel::NONE);
 	CHECK(platform::GetThermalLevelFromAndroidStatus(3) == ThermalLevel::SEVERE);
 	CHECK(platform::GetThermalLevelFromAndroidStatus(6) == ThermalLevel::SHUTDOWN);
-	CHECK(platform::GetThermalLevelFromAndroidStatus(-1) == ThermalLevel::UNKNOWN); // ATHERMAL_STATUS_ERROR
+	// ATHERMAL_STATUS_ERROR
+	CHECK(platform::GetThermalLevelFromAndroidStatus(-1) == ThermalLevel::UNKNOWN);
+
 	CHECK(platform::GetThermalLevelFromAndroidStatus(7) == ThermalLevel::UNKNOWN);
 	CHECK(platform::GetThermalLevelFromHarmonyLevel(0) == ThermalLevel::NONE);
 	CHECK(platform::GetThermalLevelFromHarmonyLevel(1) == ThermalLevel::NONE);
@@ -241,7 +306,8 @@ TEST_CASE("render scale policy: cooler is never smaller, headroom ramps, power s
 	platform::ThermalState state;
 
 	state.m_Level = platform::ThermalLevel::UNKNOWN;
-	CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(1.0f)); // unknown means no limit
+	// unknown means no limit
+	CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(1.0f));
 
 	f32 previousScale = 2.0f;
 	for (u32 level = 0; level < platform::THERMAL_LEVEL_TABLE_SIZE; ++level)
@@ -299,12 +365,22 @@ TEST_CASE("alignment helpers")
 TEST_CASE("status and kind names")
 {
 	CHECK(std::strcmp(platform::GetPlatformStatusName(platform::PlatformStatus::OK), "OK") == 0);
-	CHECK(std::strcmp(platform::GetPlatformStatusName(platform::PlatformStatus::NOT_FOUND), "NOT_FOUND") == 0);
+	CHECK
+	(
+		std::strcmp
+		(
+			platform::GetPlatformStatusName(platform::PlatformStatus::NOT_FOUND),
+			"NOT_FOUND"
+		) == 0
+	);
+
 	CHECK(platform::GetPlatformType() == platform::GetPlatformType());
 	CHECK(platform::GetPlatformTypeName(platform::GetPlatformType())[0] != '\0');
 }
 
-TEST_CASE("context: create copies the asset root, rejects a root that does not fit, destroy clears handles")
+TEST_CASE(
+	"context: create copies the asset root, rejects a root that does not fit, destroy clears handles"
+)
 {
 	platform::PlatformContext context;
 	platform::PlatformDesc desc;
@@ -317,7 +393,10 @@ TEST_CASE("context: create copies the asset root, rejects a root that does not f
 
 	const std::string tooLong(platform::ASSET_ROOT_CAPACITY, 'x');
 	desc.m_AssetRootDirectory = tooLong.c_str();
-	CHECK(platform::CreatePlatformContext(desc, context) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK
+	(
+		platform::CreatePlatformContext(desc, context) == platform::PlatformStatus::INVALID_ARGUMENT
+	);
 }
 
 #if PLATFORM_IS_MOBILE
@@ -326,12 +405,20 @@ TEST_CASE("assets (mobile): unavailable with valid paths")
 	platform::PlatformContext context;
 	platform::Asset asset;
 	CHECK(platform::OpenAsset(context, "font.ttf", asset) == platform::PlatformStatus::UNAVAILABLE);
-	CHECK(platform::OpenAsset(context, "../font.ttf", asset) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK
+	(
+		platform::OpenAsset(context, "../font.ttf", asset) ==
+		platform::PlatformStatus::INVALID_ARGUMENT
+	);
+
 	u8 buffer[1] = {};
 	u64 bytesRead = 1;
-	CHECK(
-		platform::ReadAsset(asset, 0, std::span<u8>(buffer), bytesRead) == platform::PlatformStatus::INVALID_ARGUMENT
+	CHECK
+	(
+		platform::ReadAsset(asset, 0, std::span<u8>(buffer), bytesRead) ==
+		platform::PlatformStatus::INVALID_ARGUMENT
 	);
+
 	CHECK(bytesRead == 0);
 	platform::CloseAsset(asset);
 }
@@ -358,45 +445,89 @@ TEST_CASE("assets (desktop): open, read ranges, size, missing file, bad path")
 
 	u8 buffer[64] = {};
 	u64 bytesRead = 0;
-	CHECK(platform::ReadAsset(asset, 10, std::span<u8>(buffer, 20), bytesRead) == platform::PlatformStatus::OK);
+	CHECK
+	(
+		platform::ReadAsset(asset, 10, std::span<u8>(buffer, 20), bytesRead) ==
+		platform::PlatformStatus::OK
+	);
+
 	CHECK(bytesRead == 20);
 	CHECK(std::memcmp(buffer, text.data() + 10, 20) == 0);
 
 	// A read that crosses the end returns the part that exists.
-	CHECK(platform::ReadAsset(asset, 990, std::span<u8>(buffer, 64), bytesRead) == platform::PlatformStatus::OK);
+	CHECK
+	(
+		platform::ReadAsset(asset, 990, std::span<u8>(buffer, 64), bytesRead) ==
+		platform::PlatformStatus::OK
+	);
+
 	CHECK(bytesRead == 10);
 	CHECK(std::memcmp(buffer, text.data() + 990, 10) == 0);
 
 	// A read at or past the end returns zero bytes and no error.
-	CHECK(platform::ReadAsset(asset, 1000, std::span<u8>(buffer, 64), bytesRead) == platform::PlatformStatus::OK);
+	CHECK
+	(
+		platform::ReadAsset(asset, 1000, std::span<u8>(buffer, 64), bytesRead) ==
+		platform::PlatformStatus::OK
+	);
+
 	CHECK(bytesRead == 0);
 
 	// Reading backwards works (random access, no hidden position).
-	CHECK(platform::ReadAsset(asset, 0, std::span<u8>(buffer, 5), bytesRead) == platform::PlatformStatus::OK);
+	CHECK
+	(
+		platform::ReadAsset(asset, 0, std::span<u8>(buffer, 5), bytesRead) ==
+		platform::PlatformStatus::OK
+	);
+
 	CHECK(bytesRead == 5);
 	CHECK(std::memcmp(buffer, text.data(), 5) == 0);
 	platform::CloseAsset(asset);
 	CHECK(asset.m_Native == nullptr);
 
-	CHECK(platform::OpenAsset(context, "data/missing.bin", asset) == platform::PlatformStatus::NOT_FOUND);
-	CHECK(platform::OpenAsset(context, "data", asset) == platform::PlatformStatus::NOT_FOUND); // a folder
-	CHECK(platform::OpenAsset(context, "../escape.bin", asset) == platform::PlatformStatus::INVALID_ARGUMENT);
-	CHECK(
-		platform::ReadAsset(asset, 0, std::span<u8>(buffer, 4), bytesRead) == platform::PlatformStatus::INVALID_ARGUMENT
+	CHECK
+	(
+		platform::OpenAsset(context, "data/missing.bin", asset) ==
+		platform::PlatformStatus::NOT_FOUND
+	);
+
+	// a folder
+	CHECK(platform::OpenAsset(context, "data", asset) == platform::PlatformStatus::NOT_FOUND);
+
+	CHECK
+	(
+		platform::OpenAsset(context, "../escape.bin", asset) ==
+		platform::PlatformStatus::INVALID_ARGUMENT
+	);
+
+	CHECK
+	(
+		platform::ReadAsset(asset, 0, std::span<u8>(buffer, 4), bytesRead) ==
+		platform::PlatformStatus::INVALID_ARGUMENT
 	);
 
 	std::vector<u8> bytes;
-	CHECK(platform::ReadWholeAsset(context, "data/blob.bin", bytes) == platform::PlatformStatus::OK);
+	CHECK
+	(
+		platform::ReadWholeAsset(context, "data/blob.bin", bytes) == platform::PlatformStatus::OK
+	);
+
 	REQUIRE(bytes.size() == 1000);
 	CHECK(std::memcmp(bytes.data(), text.data(), 1000) == 0);
 	CHECK(platform::ReadWholeAsset(context, "empty.bin", bytes) == platform::PlatformStatus::OK);
 	CHECK(bytes.empty());
-	CHECK(platform::ReadWholeAsset(context, "nothing.bin", bytes) == platform::PlatformStatus::NOT_FOUND);
+	CHECK
+	(
+		platform::ReadWholeAsset(context, "nothing.bin", bytes) ==
+		platform::PlatformStatus::NOT_FOUND
+	);
+
 	CHECK(bytes.empty());
 	platform::DestroyPlatformContext(context);
 }
 
-TEST_CASE("virtual memory (desktop): reserve, commit, write, decommit, recommit reads zero, release")
+TEST_CASE("virtual memory (desktop): reserve, commit, write, decommit, recommit reads zero, release"
+)
 {
 	const u64 pageSize = platform::GetPageSize();
 	REQUIRE(pageSize >= 4096);
@@ -410,9 +541,17 @@ TEST_CASE("virtual memory (desktop): reserve, commit, write, decommit, recommit 
 
 	// Invalid ranges are refused without touching the system.
 	CHECK(platform::CommitPages(region, 1, pageSize) == platform::PlatformStatus::INVALID_ARGUMENT);
-	CHECK(platform::CommitPages(region, 0, pageSize + 1) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK
+	(
+		platform::CommitPages(region, 0, pageSize + 1) == platform::PlatformStatus::INVALID_ARGUMENT
+	);
+
 	CHECK(platform::CommitPages(region, 0, 0) == platform::PlatformStatus::INVALID_ARGUMENT);
-	CHECK(platform::CommitPages(region, region.m_SizeBytes, pageSize) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK
+	(
+		platform::CommitPages(region, region.m_SizeBytes, pageSize) ==
+		platform::PlatformStatus::INVALID_ARGUMENT
+	);
 
 	REQUIRE(platform::CommitPages(region, 0, 4 * pageSize) == platform::PlatformStatus::OK);
 	auto* bytes = static_cast<unsigned char*>(region.m_Base);
@@ -421,6 +560,7 @@ TEST_CASE("virtual memory (desktop): reserve, commit, write, decommit, recommit 
 		CHECK(bytes[i] == 0); // committed memory starts as zero
 		bytes[i] = static_cast<unsigned char>(i / 512 + 1);
 	}
+
 	CHECK(bytes[4 * pageSize - 512] != 0);
 
 	// Commit is idempotent for pages that are already committed.
@@ -461,36 +601,55 @@ TEST_CASE("memory-mapped file (desktop): contents, empty file, missing file, dir
 	CHECK(platform::MapFileReadOnly(nullptr, file) == platform::PlatformStatus::INVALID_ARGUMENT);
 }
 
-TEST_CASE("thread roles (desktop): applying a role never crashes and never reports a wrong-argument error")
+TEST_CASE(
+	"thread roles (desktop): applying a role never crashes and never reports a wrong-argument error"
+)
 {
 	platform::PlatformContext context;
-	REQUIRE(platform::CreatePlatformContext(platform::PlatformDesc{}, context) == platform::PlatformStatus::OK);
+	REQUIRE
+	(
+		platform::CreatePlatformContext(platform::PlatformDesc{}, context) ==
+		platform::PlatformStatus::OK
+	);
 
 	// Run on a fresh thread so the test runner's own thread keeps its priority.
 	std::vector<platform::PlatformStatus> results;
 	platform::PlatformStatus nameStatus = platform::PlatformStatus::OK;
-	std::thread worker(
+	std::thread worker
+	(
 		[&]()
 		{
-			for (u32 role = 0; role < static_cast<u32>(platform::ThreadRole::THREAD_ROLE_COUNT); ++role)
+			for (u32 role = 0; role < static_cast<u32>(platform::ThreadRole::THREAD_ROLE_COUNT);
+				 ++role)
 			{
-				results.push_back(platform::ApplyThreadRole(context, static_cast<platform::ThreadRole>(role)));
+				results.push_back
+				(
+					platform::ApplyThreadRole(context, static_cast<platform::ThreadRole>(role))
+				);
 			}
+
 			platform::ApplyJobWorkerRoleCallback(&context, 0);
 			// A name longer than the platform keeps is cut, not refused.
 			const std::string longName(100, 'n');
 			nameStatus = platform::SetCurrentThreadName(longName.c_str());
 		}
 	);
+
 	worker.join();
 	CHECK(nameStatus != platform::PlatformStatus::INVALID_ARGUMENT);
 	REQUIRE(results.size() == static_cast<std::size_t>(platform::ThreadRole::THREAD_ROLE_COUNT));
 	for (const platform::PlatformStatus status : results)
 	{
 		// OK, or PERMISSION_DENIED where the system refuses a raised priority (Linux without privileges).
-		CHECK((status == platform::PlatformStatus::OK || status == platform::PlatformStatus::PERMISSION_DENIED));
+		CHECK
+		(
+			(status == platform::PlatformStatus::OK ||
+			 status == platform::PlatformStatus::PERMISSION_DENIED)
+		);
 	}
-	CHECK(
+
+	CHECK
+	(
 		platform::ApplyThreadRole(context, platform::ThreadRole::THREAD_ROLE_COUNT) ==
 		platform::PlatformStatus::INVALID_ARGUMENT
 	);
@@ -498,11 +657,17 @@ TEST_CASE("thread roles (desktop): applying a role never crashes and never repor
 	// The callback registered the worker thread for the hint session (the thread id is non-zero on desktop).
 	CHECK(context.m_HintThreadCount.load() == 1);
 	// No hint session outside Android.
-	CHECK(
+	CHECK
+	(
 		platform::CreateFrameHintSession(context, platform::GetFrameTargetNanoseconds(60.0f)) ==
 		platform::PlatformStatus::NOT_SUPPORTED
 	);
-	CHECK(platform::ReportFrameDuration(context, 16000000) == platform::PlatformStatus::NOT_SUPPORTED);
+
+	CHECK
+	(
+		platform::ReportFrameDuration(context, 16000000) == platform::PlatformStatus::NOT_SUPPORTED
+	);
+
 	platform::DestroyPlatformContext(context);
 }
 
@@ -519,7 +684,8 @@ TEST_CASE("hint thread registry: the same thread twice counts once; the table ha
 	std::vector<std::thread> threads;
 	for (u32 i = 0; i < THREAD_COUNT; ++i)
 	{
-		threads.emplace_back(
+		threads.emplace_back
+		(
 			[&context, &arrivedCount]()
 			{
 				arrivedCount.fetch_add(1);
@@ -527,15 +693,18 @@ TEST_CASE("hint thread registry: the same thread twice counts once; the table ha
 				{
 					std::this_thread::yield();
 				}
+
 				// Ignored on purpose: the threads past the capacity are refused; the count below checks the outcome.
 				MARK_UNUSED(platform::RegisterHintThread(context));
 			}
 		);
 	}
+
 	for (std::thread& thread : threads)
 	{
 		thread.join();
 	}
+
 	CHECK(context.m_HintThreadCount.load() == platform::HINT_THREAD_CAPACITY);
 }
 
@@ -543,7 +712,10 @@ TEST_CASE("CPU topology (desktop): either not supported or a consistent split")
 {
 	platform::CpuTopology topology;
 	const platform::PlatformStatus status = platform::QueryCpuTopology(topology);
-	CHECK((status == platform::PlatformStatus::OK || status == platform::PlatformStatus::NOT_SUPPORTED));
+	CHECK((
+		status == platform::PlatformStatus::OK || status == platform::PlatformStatus::NOT_SUPPORTED
+	));
+
 	if (status == platform::PlatformStatus::OK)
 	{
 		CHECK(topology.m_CoreCount >= 1);
@@ -568,7 +740,9 @@ namespace
 	}
 } // namespace
 
-TEST_CASE("thermal poll (desktop): fills the power fields; the callback fires on the first poll only")
+TEST_CASE(
+	"thermal poll (desktop): fills the power fields; the callback fires on the first poll only"
+)
 {
 	ThermalCallbackCounter counter;
 	platform::PlatformDesc desc;
@@ -590,7 +764,9 @@ TEST_CASE("thermal poll (desktop): fills the power fields; the callback fires on
 	CHECK(platform::PollThermalState(context, state) == platform::PlatformStatus::OK);
 	CHECK(counter.m_CallCount == callsAfterFirstPoll); // nothing changed between two polls
 #else
-	CHECK((status == platform::PlatformStatus::OK || status == platform::PlatformStatus::NOT_SUPPORTED));
+	CHECK((
+		status == platform::PlatformStatus::OK || status == platform::PlatformStatus::NOT_SUPPORTED
+	));
 #endif
 	platform::DestroyPlatformContext(context);
 }
@@ -599,20 +775,24 @@ TEST_CASE("thermal poll (desktop): fills the power fields; the callback fires on
 TEST_CASE("thread names (Windows): a long name is cut between characters")
 {
 	using GetThreadDescriptionFunction = HRESULT(WINAPI*)(HANDLE, PWSTR*);
-	const GetThreadDescriptionFunction getThreadDescription = reinterpret_cast<GetThreadDescriptionFunction>(
-		reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription"))
-	);
+	const GetThreadDescriptionFunction getThreadDescription =
+		reinterpret_cast<GetThreadDescriptionFunction>(reinterpret_cast<void*>
+		(
+			GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription")
+		));
 
 	if (getThreadDescription == nullptr)
 	{
 		MESSAGE("skipped: this Windows has no thread descriptions");
+
 		return;
 	}
 
 	// 62 letters, then a character of two UTF-16 units: only its first half would fit in the 63 units kept.
 	const std::string name = std::string(62, 'n') + "\xF0\x9F\x98\x80" + std::string(37, 'n');
 	std::wstring readBack;
-	std::thread worker(
+	std::thread worker
+	(
 		[&name, &readBack, getThreadDescription]
 		{
 			if (platform::SetCurrentThreadName(name.c_str()) == platform::PlatformStatus::OK)
@@ -627,6 +807,7 @@ TEST_CASE("thread names (Windows): a long name is cut between characters")
 			}
 		}
 	);
+
 	worker.join();
 	CHECK(readBack == std::wstring(62, L'n'));
 }

@@ -20,6 +20,7 @@
 //   while (render::PollMaterial(program) == render::MaterialProgramState::COMPILING) { /* draw with the last good one */ }
 //   renderer.m_MaterialBinding = render::MakeMaterialBinding(program);             // draws with it
 //   render::SetMaterialParameter(program, slot, { 0.5f });                  // a value edit: no recompile
+
 #pragma once
 
 #include <string>
@@ -56,19 +57,23 @@ namespace render
 		Device* m_Device = nullptr;
 		// The submits of this material: state, compiler or pipeline error, and the parameter block (MaterialCompile.h).
 		MaterialCompile m_Compile;
-		MaterialPipelines m_Pipelines; // the last good set; a failed compile or build leaves it in place
-		TextureHandle m_Textures[TEXTURE_SLOT_COUNT]; // bound to the material's texture slots; empty ones read white
+		// the last good set; a failed compile or build leaves it in place
+		MaterialPipelines m_Pipelines;
+		// bound to the material's texture slots; empty ones read white
+		TextureHandle m_Textures[TEXTURE_SLOT_COUNT];
 		TextureHandle m_WhiteTexture; // 1 x 1 white, made by SubmitMaterial
 	};
 
 	// The texture slot declarations that precede generated material HLSL (g_Texture0..3, prism_texture); exposed so other
 	// pipelines (the model viewer's PBR shader) can compile the same material text.
 	const char* MaterialTextureDeclarations();
+
 	// The shader target for the device's backend (SPIR-V for Vulkan, DXIL otherwise).
 	material::ShaderTarget MaterialShaderTarget(const Device& device);
 
 	// The HLSL text the service compiles: generated material text plus the renderer's wrapper (exposed for tests and tools).
 	std::string BuildMaterialHlsl(const material::IR& ir);
+
 	// Wrap already generated material HLSL exactly as the preview does.
 	std::string WrapMaterialHlsl(const std::string& materialHlsl);
 
@@ -99,13 +104,18 @@ namespace render
 		bool wantsSurfaceDump,
 		core::Allocator allocator = core::HeapAllocator()
 	);
+
 	// Call every frame (no blocking): when new blobs are ready it creates the pipelines.
 	MaterialProgramState PollMaterial(MaterialProgram& program);
+
 	// Blocks until the service is idle, then polls.
 	MaterialProgramState WaitMaterial(MaterialProgram& program);
+
 	void SetMaterialParameter(MaterialProgram& program, u32 slot, const material::Vec4& value);
+
 	// Binds an RGBA8 texture (CreateTexture, UploadToTexture) to slot 0..TEXTURE_SLOT_COUNT-1; the program does not own it.
 	void SetMaterialTexture(MaterialProgram& program, u32 slot, TextureHandle texture);
+
 	void DestroyMaterial(MaterialProgram& program);
 
 	MaterialBinding MakeMaterialBinding(const MaterialProgram& program);

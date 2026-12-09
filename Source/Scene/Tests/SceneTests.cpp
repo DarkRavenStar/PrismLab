@@ -44,6 +44,7 @@ namespace
 			m_State ^= m_State << 13;
 			m_State ^= m_State >> 17;
 			m_State ^= m_State << 5;
+
 			return m_State;
 		}
 
@@ -64,11 +65,14 @@ namespace
 		local.m_Position[0] = random.Unit() * 4.0f - 2.0f;
 		local.m_Position[1] = random.Unit() * 4.0f - 2.0f;
 		local.m_Position[2] = random.Unit() * 4.0f - 2.0f;
-		const core::Vec3 axis = core::Normalize({ random.Unit() + 0.1f, random.Unit(), random.Unit() });
+		const core::Vec3 axis =
+			core::Normalize({ random.Unit() + 0.1f, random.Unit(), random.Unit() });
+
 		QuaternionFromAxisAngle(axis, random.Unit() * 6.0f, local.m_Rotation);
 		local.m_Scale[0] = 0.5f + random.Unit();
 		local.m_Scale[1] = 0.5f + random.Unit();
 		local.m_Scale[2] = 0.5f + random.Unit();
+
 		return local;
 	}
 
@@ -85,8 +89,10 @@ namespace
 			{
 				desc.m_Parent = nodes[random.Below(static_cast<u32>(nodes.size()))];
 			}
+
 			nodes.push_back(CreateNode(scene, desc));
 		}
+
 		return nodes;
 	}
 
@@ -99,11 +105,13 @@ namespace
 		{
 			chain.push_back(up);
 		}
+
 		core::Affine world = LocalMatrix(scene.m_Locals[chain.back()]);
 		for (size_t i = chain.size() - 1; i-- > 0;)
 		{
 			world = MultiplyAffine(world, LocalMatrix(scene.m_Locals[chain[i]]));
 		}
+
 		return world;
 	}
 
@@ -121,6 +129,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -134,6 +143,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -164,6 +174,7 @@ namespace
 	bool ImportHierarchy(render::ModelAsset& model)
 	{
 		render::GltfReport report;
+
 		return render::ImportGltfMemory
 		(
 			reinterpret_cast<const u8*>(HIERARCHY_GLTF),
@@ -190,17 +201,20 @@ TEST_CASE("RandomScenesKeepTheHierarchyInvariants")
 	for (u32 step = 0; step < 300; ++step)
 	{
 		const NodeHandle child = nodes[random.Below(static_cast<u32>(nodes.size()))];
-		const NodeHandle parent =
-			random.Below(8) == 0 ? NodeHandle{} : nodes[random.Below(static_cast<u32>(nodes.size()))];
+		const NodeHandle parent = random.Below(8) == 0
+			? NodeHandle{}
+			: nodes[random.Below(static_cast<u32>(nodes.size()))];
 		okCount += SetParent(scene, child, parent) == SceneResult::OK ? 1 : 0;
 		if (step % 25 == 0)
 		{
 			DestroyNode(scene, nodes[random.Below(static_cast<u32>(nodes.size()))]);
 		}
+
 		FlushStructure(scene);
 		check = CheckInvariants(scene);
 		REQUIRE(check.m_IsValid);
 	}
+
 	CHECK(okCount > 100);
 
 	// Handles of surviving nodes still find their rows; dead ones are stale.
@@ -217,6 +231,7 @@ TEST_CASE("RandomScenesKeepTheHierarchyInvariants")
 			CHECK(RowOf(scene, node) == NO_ROW);
 		}
 	}
+
 	CHECK(aliveCount == NodeCount(scene));
 }
 
@@ -244,6 +259,7 @@ TEST_CASE("SetParentRefusesSelfCycleStaleAndTooDeep")
 		tip = CreateNode(chain, { .m_Parent = tip });
 		REQUIRE(tip.m_Generation != 0);
 	}
+
 	CHECK(CreateNode(chain, { .m_Parent = tip }).m_Generation == 0);
 	const NodeHandle loose = CreateNode(chain, { .m_Name = "loose" });
 	CHECK(SetParent(chain, loose, tip) == SceneResult::TOO_DEEP);
@@ -273,8 +289,10 @@ TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 	FlushStructure(batch);
 	for (u32 row = 0; row < batch.m_Parents.size(); ++row)
 	{
-		batch.m_Runtime.m_RenderRows[row] = row; // stand-ins for extracted rows: the removal list records them
+		// stand-ins for extracted rows: the removal list records them
+		batch.m_Runtime.m_RenderRows[row] = row;
 	}
+
 	SceneTables oneByOne = batch; // the same rows and handles
 
 	// Unordered picks, so descendants come before ancestors too; then a repeated and a null handle.
@@ -283,6 +301,7 @@ TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 	{
 		doomed.push_back(nodes[random.Below(static_cast<u32>(nodes.size()))]);
 	}
+
 	doomed.push_back(doomed.front());
 	doomed.push_back({});
 
@@ -293,6 +312,7 @@ TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 	{
 		DestroyNode(oneByOne, node);
 	}
+
 	FlushStructure(oneByOne);
 
 	CHECK(batch.m_Runtime.m_StructureVersion == structureVersion + 1);
@@ -327,8 +347,10 @@ TEST_CASE("PropagationMatchesTheSerialReferenceInlineAndWithWorkers")
 		{
 			desc.m_Parent = nodes[random.Below(i < 3000 ? i : 3000)];
 		}
+
 		nodes.push_back(CreateNode(scene, desc));
 	}
+
 	jobs::JobSystem inlineJobs({ .m_WorkerThreadCount = 0 });
 	UpdateTransforms(scene, inlineJobs);
 	CHECK(AllWorldsMatchReference(scene));
@@ -372,6 +394,7 @@ TEST_CASE("OnlyTheSubtreeOfAnEditedNodeIsRecomputed")
 		{
 			isInSubtree = isInSubtree || up == editedRow;
 		}
+
 		REQUIRE((scene.m_Runtime.m_WorldChanged[row] != 0) == isInSubtree);
 	}
 
@@ -413,9 +436,12 @@ TEST_CASE("SelectionFollowsRowsThroughReorders")
 	std::vector<NodeHandle> selected;
 	CollectSelection(scene, selected);
 	REQUIRE(selected.size() == 2);
-	CHECK((
-		(selected[0] == nodes[3] && selected[1] == nodes[150]) || (selected[0] == nodes[150] && selected[1] == nodes[3])
-	));
+	CHECK
+	(
+		((selected[0] == nodes[3] && selected[1] == nodes[150]) ||
+		 (selected[0] == nodes[150] && selected[1] == nodes[3]))
+	);
+
 	CHECK(IsSelected(scene, nodes[3]));
 	ClearSelection(scene);
 	CHECK(SelectionCount(scene) == 0);
@@ -446,8 +472,10 @@ TEST_CASE("TransformVersionIgnoresSelectionAndNames")
 		const bool isEditCounted = runtime.m_Version > version;
 		version = runtime.m_Version;
 		transformVersion = runtime.m_TransformVersion;
+
 		return isTransformCounted && isEditCounted;
 	};
+
 	isCounted(); // takes the current numbers
 	CHECK(SetLocal(scene, child, {}));
 	CHECK(isCounted());
@@ -521,14 +549,17 @@ TEST_CASE("SceneRoundTripsThroughReflectedJson")
 	CHECK(loaded.m_Names == scene.m_Names);
 	CHECK(loaded.m_Parents == scene.m_Parents);
 	CHECK(loaded.m_IsVisible == scene.m_IsVisible);
-	CHECK(SceneChecksum(loaded) == checksum); // names, parents and the recomputed world matrices, bit for bit
+	// names, parents and the recomputed world matrices, bit for bit
+	CHECK(SceneChecksum(loaded) == checksum);
+
 	CHECK(CheckInvariants(loaded).m_IsValid);
 	CHECK(SceneToJson(loaded, registry.m_Registry) == text);
 
 	// Loading into a scene that already has nodes: its old handles go stale.
 	const NodeHandle oldHandle = nodes[0];
 	CHECK(SceneFromJson(scene, text, registry.m_Registry).m_IsValid);
-	CHECK(
+	CHECK
+	(
 		(!IsAlive(scene, oldHandle) || RowOf(scene, oldHandle) == NO_ROW ||
 		 scene.m_Runtime.m_SlotGenerations[oldHandle.m_Index] != oldHandle.m_Generation)
 	);
@@ -543,7 +574,11 @@ TEST_CASE("SceneFileRecordsItsTransformLayout")
 	SceneTables scene;
 	CreateNode(scene, { .m_Name = "a" });
 	const std::string text = SceneToJson(scene, registry.m_Registry);
-	const u64 layout = reflect::LayoutHashOf(*reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent"));
+	const u64 layout = reflect::LayoutHashOf
+	(
+		*reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent")
+	);
+
 	CHECK(scene.m_LocalsLayoutHash == layout);
 	const std::string written = "\"m_LocalsLayoutHash\":" + std::to_string(layout);
 	REQUIRE(text.find(written) != std::string::npos);
@@ -584,6 +619,7 @@ TEST_CASE("BadSceneFilesAreRefusedAndLeaveTheSceneAlone")
 		"{ \"m_FileVersion\": 1, \"m_Names\": [ \"a\", \"b\" ], \"m_Parents\": [ 1, 0 ], \"m_Locals\": [ {}, {} ], \"m_IsVisible\": [ 1, 1 ], "
 		"\"m_ModelInstances\": [ 4294967295, 4294967295 ], \"m_SourceNodes\": [ 4294967295, 4294967295 ] }", // a cycle
 	};
+
 	for (const char* text : badFiles)
 	{
 		const SceneCheck result = SceneFromJson(scene, text, registry.m_Registry);
@@ -649,7 +685,12 @@ TEST_CASE("NodeRecordRoundTripsThroughJson")
 	reflect::WriteJson(text, &record, *type);
 	NodeRecord back;
 	REQUIRE(reflect::ReadJson(text, &back, *type).m_IsOk);
-	CHECK((back.m_Name == "wheel" && back.m_Local.m_Position[1] == 2.5f && back.m_Local.m_Rotation[2] == 0.5f));
+	CHECK
+	(
+		(back.m_Name == "wheel" && back.m_Local.m_Position[1] == 2.5f &&
+		 back.m_Local.m_Rotation[2] == 0.5f)
+	);
+
 	CHECK((!back.m_IsVisible && back.m_ModelInstance == 3 && back.m_SourceNode == NO_LINK));
 }
 
@@ -667,7 +708,8 @@ namespace
 		const std::filesystem::perms writeBits = std::filesystem::perms::owner_write |
 			std::filesystem::perms::group_write | std::filesystem::perms::others_write;
 		std::error_code ignored; // nothing to unlock before the first save
-		std::filesystem::permissions(
+		std::filesystem::permissions
+		(
 			locked,
 			writeBits,
 			isBlocked ? std::filesystem::perm_options::remove : std::filesystem::perm_options::add,
@@ -689,7 +731,8 @@ namespace
 	{
 		std::vector<std::filesystem::path> temporaryFiles;
 
-		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
+		for (const std::filesystem::directory_entry& entry :
+			 std::filesystem::directory_iterator(folder))
 		{
 			if (entry.path().extension() == ".tmp")
 			{
@@ -707,7 +750,8 @@ namespace
 	{
 		u32 count = 0;
 
-		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
+		for (const std::filesystem::directory_entry& entry :
+			 std::filesystem::directory_iterator(folder))
 		{
 			static_cast<void>(entry);
 			++count;
@@ -747,6 +791,7 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 		{
 			saved.append(buffer, count);
 		}
+
 		std::fclose(file);
 	}
 	CreateNode(scene, { .m_Name = "second" });
@@ -754,6 +799,7 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 	if (!CanBlockSaves())
 	{
 		std::filesystem::remove_all(folder);
+
 		return;
 	}
 
@@ -769,6 +815,7 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 		{
 			after.append(buffer, count);
 		}
+
 		std::fclose(file);
 	}
 	CHECK(after == saved);
@@ -919,12 +966,14 @@ TEST_CASE("SceneHistoryPrunesTheOldestStepsPastTheLimit")
 	{
 		CHECK(EditRename(scene, history, a, "name" + std::to_string(i)));
 	}
+
 	CHECK(undo::StepCount(history.m_Undo) == 6); // the root and the five newest edits
 	u32 undone = 0;
 	while (UndoEdit(scene, history))
 	{
 		++undone;
 	}
+
 	CHECK(undone == 5);
 	NodeRecord record;
 	GetNodeRecord(scene, a, record);
@@ -975,9 +1024,13 @@ TEST_CASE("GltfNodesFillTheSceneAndMatchTheImportedWorlds")
 		const NodeHandle node = handles[instance.m_Node];
 		CHECK(NearlyEqual(WorldOf(scene, node), instance.m_WorldFromLocal));
 	}
+
 	NodeRecord record;
 	GetNodeRecord(scene, handles[2], record);
-	CHECK((record.m_Name == "spinner" && record.m_SourceNode == 2 && record.m_ModelInstance == NO_LINK));
+	CHECK((
+		record.m_Name == "spinner" && record.m_SourceNode == 2 && record.m_ModelInstance == NO_LINK
+	));
+
 	CHECK(std::fabs(record.m_Local.m_Rotation[1] - 0.7071068f) < MATRIX_TOLERANCE);
 }
 
@@ -993,6 +1046,7 @@ TEST_CASE("ModelNodesPastTheDepthLimitAreLeftOutWithTheirDescendantsOnly")
 	{
 		model.m_Nodes[node].m_Parent = node - 1;
 	}
+
 	model.m_Nodes[LATER_CHILD].m_Parent = LATER_ROOT;
 	// The first node past the limit carries two instances: neither it nor a node for the second one may appear.
 	model.m_Instances.resize(2);
@@ -1012,6 +1066,7 @@ TEST_CASE("ModelNodesPastTheDepthLimitAreLeftOutWithTheirDescendantsOnly")
 	{
 		rootCount += parent == NO_ROW ? 1u : 0u;
 	}
+
 	CHECK(rootCount == 2);
 }
 
@@ -1043,11 +1098,13 @@ TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
 	{
 		primitiveMeshes.push_back(render::AddMesh(meshes, primitive.m_Mesh));
 	}
+
 	const render::MaterialHandle material = render::AddMaterial(materials, {});
 	const ModelBinding binding =
 	{ .m_Model = &model,
 								   .m_PrimitiveMeshes = primitiveMeshes,
 								   .m_DefaultMaterial = material };
+
 	render::InstanceTable instances;
 
 	SceneTables scene;

@@ -7,6 +7,7 @@
 //   const bool isChanged = ImGui::DragFloat("Intensity", &intensity, 0.05f);
 //   ui::EndValueDragWidget(dragInput);
 //   ui::ValueDragTooltip("Brightness of the light.");
+
 #pragma once
 
 #include "Core/BasicTypes.h"
@@ -14,7 +15,8 @@
 namespace ui
 {
 	constexpr f32 FINE_VALUE_DRAG_SCALE = 0.1f;
-	constexpr const char* VALUE_DRAG_HINT = "Shift: finer"; // the line a draggable number's tooltip ends with
+	// the line a draggable number's tooltip ends with
+	constexpr const char* VALUE_DRAG_HINT = "Shift: finer";
 
 	// What the movement of a number drag is multiplied by while these modifiers are held.
 	f32 ValueDragSpeedFactor(bool isShiftDown);
@@ -31,5 +33,6 @@ namespace ui
 	// see the key and gets the mouse movement scaled by ValueDragSpeedFactor instead. Typed input keeps the key (it
 	// selects text), and keyboard tweaking of a widget is left to the library.
 	ValueDragInput BeginValueDragWidget();
+
 	void EndValueDragWidget(const ValueDragInput& input);
 } // namespace ui

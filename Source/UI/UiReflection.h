@@ -3,6 +3,7 @@
 // Call once at start-up, before FinalizeRegistry, like the other modules' Register functions.
 //
 // USAGE:   reflect::Registry registry = reflect::MakeRegistry();  ui::RegisterUiReflection(registry);  reflect::FinalizeRegistry(registry, &errors);
+
 #pragma once
 
 #include "Reflect/Registry.h"

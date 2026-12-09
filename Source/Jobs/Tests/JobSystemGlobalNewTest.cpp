@@ -49,6 +49,7 @@ namespace
 		if (alignment > alignof(std::max_align_t))
 		{
 			_aligned_free(memory);
+
 			return;
 		}
 #else
@@ -69,6 +70,7 @@ namespace
 		{
 			std::abort();
 		}
+
 		return memory;
 	}
 
@@ -103,6 +105,7 @@ namespace
 	u64 StopCounting()
 	{
 		g_IsCountingGlobalNew = false;
+
 		return g_GlobalNewCount.load(std::memory_order_relaxed);
 	}
 
@@ -115,12 +118,18 @@ namespace
 			{
 			}
 		);
+
 		const u64 count = StopCounting();
 		thread.join();
+
 		return count;
 	}
 
-	bool IsEveryRowFromTheAllocator(jobs::JobWaitType waitType, const char* waitName, u64 allocationsPerThread)
+	bool IsEveryRowFromTheAllocator(
+		jobs::JobWaitType waitType,
+		const char* waitName,
+		u64 allocationsPerThread
+	)
 	{
 		jobs::JobSystem system;
 		jobs::JobSystemDesc desc;
@@ -150,8 +159,10 @@ namespace
 				static_cast<unsigned long long>(expected),
 				threadCount
 			);
+
 			return false;
 		}
+
 		return true;
 	}
 } // namespace
@@ -259,8 +270,15 @@ void operator delete[](void* memory, std::align_val_t alignment, const std::noth
 int main()
 {
 	const u64 allocationsPerThread = CountThreadStartAllocations();
-	const bool isHelpClean = IsEveryRowFromTheAllocator(jobs::JobWaitType::HELP, "help", allocationsPerThread);
-	const bool isFiberClean =
-		IsEveryRowFromTheAllocator(jobs::JobWaitType::SUSPEND_FIBER, "suspend fiber", allocationsPerThread);
+	const bool isHelpClean =
+		IsEveryRowFromTheAllocator(jobs::JobWaitType::HELP, "help", allocationsPerThread);
+
+	const bool isFiberClean = IsEveryRowFromTheAllocator
+	(
+		jobs::JobWaitType::SUSPEND_FIBER,
+		"suspend fiber",
+		allocationsPerThread
+	);
+
 	return isHelpClean && isFiberClean ? 0 : 1;
 }

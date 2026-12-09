@@ -4,6 +4,7 @@
 // Each material is independent (its own graph, its own IR), so the jobs share only the read-only catalogue. The result of
 // a material is the same for any worker count and steal seed (Tests/MaterialTests.cpp compares with the serial pipeline).
 // Who calls it: the editor's material document (several open materials), the MaterialX batch import and the benchmarks.
+
 #pragma once
 
 #include <span>
@@ -57,7 +58,8 @@ namespace material
 	);
 
 	// results.size() must be requests.size(). One ParallelFor item per request; zone material::CompileMaterials.
-	void CompileMaterials(
+	void CompileMaterials
+	(
 		const MaterialContext& context,
 		const NodeCatalog& catalogue,
 		std::span<const CompileRequest> requests,

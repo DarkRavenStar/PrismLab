@@ -10,6 +10,7 @@
 //
 // Zero readback: with SDL's "gpu" renderer the device adopts that renderer's SDL_GPUDevice, so the panels hand their colour
 // targets straight to ImGui (render::WrapSdlGpuTexture). Any other renderer keeps a device of its own and the readback path.
+
 #pragma once
 
 #include <string>
@@ -29,13 +30,16 @@ namespace editor
 {
 	struct EditorGpu
 	{
-		render::RenderContext m_Context; // set by the application before the first panel update (its job system)
+		// set by the application before the first panel update (its job system)
+		render::RenderContext m_Context;
 		// The SDL renderer's own GPU device when it is the "gpu" renderer (AttachEditorGpuRenderer), adopted by m_Device on
 		// creation; nullptr = m_Device creates (and owns) a device of its own. Not owned.
 		SDL_GPUDevice* m_ExternalSdlGpuDevice = nullptr;
 		render::Device m_Device;
-		material::ShaderService* m_ShaderService = nullptr; // compiles material HLSL on the job system's blocking lane
-		render::ShaderBlobs m_ShaderBlobs; // the fixed forward shaders, in the format the device takes
+		// compiles material HLSL on the job system's blocking lane
+		material::ShaderService* m_ShaderService = nullptr;
+		// the fixed forward shaders, in the format the device takes
+		render::ShaderBlobs m_ShaderBlobs;
 		u32 m_DeviceCreateCount = 0; // render::CreateDevice calls so far
 		bool m_HasTriedCreate = false; // device creation was attempted (a failure is not retried)
 		bool m_IsReady = false; // m_Device exists
@@ -46,12 +50,16 @@ namespace editor
 	// Remembers the GPU device of `renderer` when it is SDL's "gpu" renderer, for the device to adopt when the first panel asks
 	// for it (nothing is created here). The renderer must outlive the EditorGpu (DestroyEditorGpu first).
 	void AttachEditorGpuRenderer(EditorGpu& gpu, SDL_Renderer* renderer);
+
 	// Creates the device on the first call; false when it could not be created.
 	bool EnsureEditorGpu(EditorGpu& gpu);
+
 	// Reads the fixed shaders on the first call; false without a device or when they cannot be read.
 	bool EnsureEditorShaderBlobs(EditorGpu& gpu);
+
 	// The shader service, created on the first call.
 	material::ShaderService& EnsureEditorShaderService(EditorGpu& gpu);
+
 	// render::UpdateEditorPreview with `preview` on the shared device and shader service: the first call creates it on them.
 	// A preview that cannot compile (no DXC) asks for no device.
 	SDL_Texture* UpdateEditorPreviewGpu
@@ -63,6 +71,7 @@ namespace editor
 		render::MaterialProgramState& state,
 		std::string& error
 	);
+
 	// The shader service, then the device. Destroy every panel's GPU state before this.
 	void DestroyEditorGpu(EditorGpu& gpu);
 } // namespace editor

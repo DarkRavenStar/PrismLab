@@ -18,8 +18,8 @@
 
 namespace
 {
-	constexpr u32 USE_COLOR = 1u << 0;  // base colour or emissive
-	constexpr u32 USE_DATA = 1u << 1;  // metallic-roughness
+	constexpr u32 USE_COLOR = 1u << 0; // base colour or emissive
+	constexpr u32 USE_DATA = 1u << 1; // metallic-roughness
 	constexpr u32 USE_NORMAL = 1u << 2;
 	constexpr u32 USE_OCCLUSION = 1u << 3;
 
@@ -34,7 +34,11 @@ namespace
 
 	// One level down: a box filter over each texel's footprint (MipFootprint.h), in linear light for sRGB colour,
 	// renormalised for normals.
-	render::MipImage Downsample(const render::MipImage& source, render::TextureRole role, bool isSrgb)
+	render::MipImage Downsample(
+		const render::MipImage& source,
+		render::TextureRole role,
+		bool isSrgb
+	)
 	{
 		render::MipImage next;
 		next.m_Width = std::max(1u, source.m_Width / 2);
@@ -55,24 +59,32 @@ namespace
 					{
 						const u32 sourceX = columns.m_First + dx;
 						const u32 sourceY = rows.m_First + dy;
-						const f32 weight = static_cast<f32>(rows.m_Weights[dy] * columns.m_Weights[dx]);
-						const u8* texel = &source.m_Rgba[(static_cast<size_t>(sourceY) * source.m_Width + sourceX) * 4];
+						const f32 weight =
+							static_cast<f32>(rows.m_Weights[dy] * columns.m_Weights[dx]);
+
+						const u8* texel =
+							&source.m_Rgba
+								 [(static_cast<size_t>(sourceY) * source.m_Width + sourceX) * 4];
 						for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 						{
 							const bool decodeChannel = linearLight && c < 3;
-							sum[c] +=
-								weight * (decodeChannel ? decode[texel[c]] : static_cast<f32>(texel[c]) / CHANNEL_MAX);
+							sum[c] += weight *
+								(decodeChannel ? decode[texel[c]]
+											   : static_cast<f32>(texel[c]) / CHANNEL_MAX);
 						}
 					}
 				}
 
-				const f32 totalWeight = static_cast<f32>(rows.m_TotalWeight * columns.m_TotalWeight);
+				const f32 totalWeight =
+					static_cast<f32>(rows.m_TotalWeight * columns.m_TotalWeight);
+
 				u8* destination = &next.m_Rgba[(static_cast<size_t>(y) * next.m_Width + x) * 4];
 				f32 average[CHANNEL_COUNT];
 				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 				{
 					average[c] = sum[c] / totalWeight;
-					destination[c] = (linearLight && c < 3) ? core::LinearToSrgb8(average[c]) : ToByte(average[c]);
+					destination[c] = (linearLight && c < 3) ? core::LinearToSrgb8(average[c])
+															: ToByte(average[c]);
 				}
 
 				if (role == render::TextureRole::NORMAL)
@@ -80,9 +92,15 @@ namespace
 					f32 vector[3];
 					for (u32 c = 0; c < 3; ++c)
 					{
-						vector[c] = average[c] * 2.0f - 1.0f; // the mean of the stored values -> [-1, 1]
+						// the mean of the stored values -> [-1, 1]
+						vector[c] = average[c] * 2.0f - 1.0f;
 					}
-					const f32 length = std::sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
+
+					const f32 length = std::sqrt
+					(
+						vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]
+					);
+
 					if (length > 1e-6f)
 					{
 						for (u32 c = 0; c < 3; ++c)
@@ -93,6 +111,7 @@ namespace
 				}
 			}
 		}
+
 		return next;
 	}
 
@@ -104,7 +123,9 @@ namespace
 		{
 			return 0;
 		}
+
 		const u32 slot = jobs::CurrentScratchSlot(*jobs);
+
 		return slot < slotCount - 1 ? slot : slotCount - 1;
 	}
 } // namespace
@@ -118,13 +139,14 @@ namespace render
 		{
 			++levels;
 		}
+
 		return levels;
 	}
 
 	bool CanBlockCompress(u32 width, u32 height)
 	{
-		return width >= BLOCK_DIMENSION && height >= BLOCK_DIMENSION && width % BLOCK_DIMENSION == 0 &&
-			height % BLOCK_DIMENSION == 0;
+		return width >= BLOCK_DIMENSION && height >= BLOCK_DIMENSION &&
+			width % BLOCK_DIMENSION == 0 && height % BLOCK_DIMENSION == 0;
 	}
 
 	TextureFormat ChooseTextureFormat(
@@ -144,6 +166,7 @@ namespace render
 		{
 			return rgba8;
 		}
+
 		switch (role)
 		{
 		case TextureRole::NORMAL:
@@ -151,20 +174,24 @@ namespace render
 			{
 				return TextureFormat::BC5;
 			}
+
 			if (support.m_Astc4x4)
 			{
 				return astc;
 			}
+
 			return support.m_HasBC7 ? bc7 : rgba8;
 		case TextureRole::SINGLE_CHANNEL:
 			if (support.m_HasBC4)
 			{
 				return TextureFormat::BC4;
 			}
+
 			if (support.m_Astc4x4)
 			{
 				return astc;
 			}
+
 			return support.m_HasBC7 ? bc7 : rgba8;
 		case TextureRole::COLOR:
 		case TextureRole::DATA:
@@ -172,8 +199,10 @@ namespace render
 			{
 				return bc7;
 			}
+
 			return support.m_Astc4x4 ? astc : rgba8;
 		}
+
 		return rgba8;
 	}
 
@@ -187,12 +216,15 @@ namespace render
 				usage[image] |= bit;
 			}
 		};
+
 		for (const ModelMaterial& material : model.m_Materials)
 		{
 			for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 			{
-				u32 use = USE_DATA; // metallic-roughness, specular, clearcoat and roughness stay four-channel data
-				if (slot == PBR_SLOT_BASE_COLOR || slot == PBR_SLOT_EMISSIVE || slot == PBR_SLOT_SPECULAR_COLOR)
+				// metallic-roughness, specular, clearcoat and roughness stay four-channel data
+				u32 use = USE_DATA;
+				if (slot == PBR_SLOT_BASE_COLOR || slot == PBR_SLOT_EMISSIVE ||
+					slot == PBR_SLOT_SPECULAR_COLOR)
 				{
 					use = USE_COLOR;
 				}
@@ -204,9 +236,11 @@ namespace render
 				{
 					use = USE_OCCLUSION;
 				}
+
 				mark(PbrSlotOf(material, slot).m_Image, use);
 			}
 		}
+
 		std::vector<TextureRole> roles(model.m_Images.size(), TextureRole::DATA);
 		for (size_t i = 0; i < roles.size(); ++i)
 		{
@@ -223,16 +257,24 @@ namespace render
 				roles[i] = model.m_Images[i].m_IsSrgb ? TextureRole::COLOR : TextureRole::DATA;
 			}
 		}
+
 		return roles;
 	}
 
-	std::vector<MipImage> BuildMipChain(const u8* rgba, u32 width, u32 height, TextureRole role, bool isSrgb)
+	std::vector<MipImage> BuildMipChain(
+		const u8* rgba,
+		u32 width,
+		u32 height,
+		TextureRole role,
+		bool isSrgb
+	)
 	{
 		std::vector<MipImage> chain;
 		if (rgba == nullptr || width == 0 || height == 0)
 		{
 			return chain;
 		}
+
 		const u32 levels = FullMipCount(width, height);
 		chain.reserve(levels);
 		MipImage base;
@@ -244,6 +286,7 @@ namespace render
 		{
 			chain.push_back(Downsample(chain.back(), role, isSrgb));
 		}
+
 		return chain;
 	}
 
@@ -262,27 +305,41 @@ namespace render
 		{
 			return options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed);
 		};
+
 		if (isCanceled())
 		{
 			return false;
 		}
+
 		if (rgba == nullptr || width == 0 || height == 0)
 		{
 			return false;
 		}
-		const bool isUncompressed = format == TextureFormat::RGBA8 || format == TextureFormat::RGBA8_SRGB;
+
+		const bool isUncompressed =
+			format == TextureFormat::RGBA8 || format == TextureFormat::RGBA8_SRGB;
 		if (!isUncompressed && (!IsBlockCompressed(format) || !CanBlockCompress(width, height)))
 		{
 			return false;
 		}
+
 		result.m_Format = format;
 		result.m_Role = role;
 		result.m_Width = width;
 		result.m_Height = height;
 		// Encoder state for this call only: one slot per job-system thread, plus one for a calling thread outside the system.
-		const u32 encoderSlotCount = options.m_Jobs != nullptr ? jobs::ScratchSlotCount(*options.m_Jobs) + 1 : 1;
+		const u32 encoderSlotCount =
+			options.m_Jobs != nullptr ? jobs::ScratchSlotCount(*options.m_Jobs) + 1 : 1;
 		TextureEncoderContexts encoderContexts;
-		PrepareTextureEncoderContexts(encoderContexts, format, role, options.m_Quality, encoderSlotCount);
+		PrepareTextureEncoderContexts
+		(
+			encoderContexts,
+			format,
+			role,
+			options.m_Quality,
+			encoderSlotCount
+		);
+
 		u64 totalBytes = 0;
 		u32 mipWidth = width;
 		u32 mipHeight = height;
@@ -299,6 +356,7 @@ namespace render
 			mipWidth = std::max(1u, mipWidth / 2);
 			mipHeight = std::max(1u, mipHeight / 2);
 		}
+
 		result.m_Data.resize(static_cast<size_t>(totalBytes));
 		MipImage mip;
 		mip.m_Width = width;
@@ -309,8 +367,10 @@ namespace render
 			if (isCanceled())
 			{
 				result = {};
+
 				return false;
 			}
+
 			u8* destination = result.m_Data.data() + result.m_Levels[index].m_Offset;
 			if (!IsBlockCompressed(format))
 			{
@@ -320,8 +380,8 @@ namespace render
 			{
 				const u32 blockRows = (mip.m_Height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
 				const u32 blocksPerRow = (mip.m_Width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-				const size_t rowBytes =
-					static_cast<size_t>(blocksPerRow) * GetTextureFormatInfo(format).m_BytesPerBlock;
+				const size_t rowBytes = static_cast<size_t>(blocksPerRow) *
+					GetTextureFormatInfo(format).m_BytesPerBlock;
 				std::atomic<bool> allSucceeded{ true };
 				const auto encodeRows = [&](u32 begin, u32 end, u32 chunk)
 				{
@@ -339,29 +399,44 @@ namespace render
 							1,
 							destination + row * rowBytes
 						);
+
 						if (!ok)
 						{
 							allSucceeded.store(false);
 						}
 					}
 				};
-				jobs::ParallelFor(options.m_Jobs, "CompressTextureLevel", blockRows, BLOCK_ROWS_PER_JOB, encodeRows);
+
+				jobs::ParallelFor
+				(
+					options.m_Jobs,
+					"CompressTextureLevel",
+					blockRows,
+					BLOCK_ROWS_PER_JOB,
+					encodeRows
+				);
+
 				if (!allSucceeded.load())
 				{
 					result = {};
+
 					return false;
 				}
+
 				if (isCanceled())
 				{
 					result = {};
+
 					return false;
 				}
 			}
+
 			if (index + 1 < mipCount)
 			{
 				mip = Downsample(mip, role, IsSrgbFormat(format));
 			}
 		}
+
 		return true;
 	}
 
@@ -371,23 +446,29 @@ namespace render
 		{
 			return false;
 		}
+
 		const CompressedLevel& info = texture.m_Levels[level];
 		if (info.m_Width == 0 || info.m_Height == 0 || info.m_Offset > texture.m_Data.size() ||
 			info.m_Size > texture.m_Data.size() - info.m_Offset)
 		{
 			return false;
 		}
+
 		const u64 pixelCount = static_cast<u64>(info.m_Width) * info.m_Height;
 		if (pixelCount > std::numeric_limits<size_t>::max() / CHANNEL_COUNT)
 		{
 			return false;
 		}
+
 		const size_t rgbaBytes = static_cast<size_t>(pixelCount * CHANNEL_COUNT);
-		const u64 expectedEncodedBytes = TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
+		const u64 expectedEncodedBytes =
+			TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
+
 		if (expectedEncodedBytes == 0 || info.m_Size != expectedEncodedBytes)
 		{
 			return false;
 		}
+
 		rgba.assign(rgbaBytes, 0);
 		const u8* source = texture.m_Data.data() + info.m_Offset;
 		if (!IsBlockCompressed(texture.m_Format))
@@ -396,9 +477,12 @@ namespace render
 			{
 				return false;
 			}
+
 			std::memcpy(rgba.data(), source, rgba.size());
+
 			return true;
 		}
+
 		return DecodeLevel
 		(
 			texture.m_Format,
@@ -421,18 +505,22 @@ namespace render
 			{
 				if ((channelMask & (1u << c)) != 0)
 				{
-					const f64 difference =
-						static_cast<f64>(expected[pixel * 4 + c]) - static_cast<f64>(actual[pixel * 4 + c]);
+					const f64 difference = static_cast<f64>(expected[pixel * 4 + c]) -
+						static_cast<f64>(actual[pixel * 4 + c]);
+
 					squaredError += difference * difference;
 					++samples;
 				}
 			}
 		}
+
 		if (samples == 0 || squaredError == 0.0)
 		{
 			return IDENTICAL_PSNR;
 		}
+
 		const f64 meanSquaredError = squaredError / static_cast<f64>(samples);
+
 		return 10.0 * std::log10(static_cast<f64>(CHANNEL_MAX) * CHANNEL_MAX / meanSquaredError);
 	}
 } // namespace render

@@ -17,6 +17,7 @@ namespace
 	std::string ReadText(const std::string& path)
 	{
 		std::ifstream stream(path, std::ios::binary);
+
 		return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
 	}
 
@@ -34,12 +35,14 @@ namespace
 		{
 			return {};
 		}
+
 		std::vector<unsigned> words(blob.size() / 4);
 		std::memcpy(words.data(), blob.data(), blob.size());
 		if (words[0] != 0x07230203)
 		{
 			return {};
 		}
+
 		std::map<unsigned, Descriptor> decorations;
 		std::map<unsigned, unsigned> pointers, variables;
 		std::set<unsigned> sampledImages;
@@ -50,28 +53,35 @@ namespace
 			{
 				return {};
 			}
+
 			if (op == 71 && count >= 4 && words[i + 2] == 34)
 			{
 				decorations[words[i + 1]].m_Set = words[i + 3];
 			}
+
 			if (op == 71 && count >= 4 && words[i + 2] == 33)
 			{
 				decorations[words[i + 1]].m_Binding = words[i + 3];
 			}
+
 			if (op == 27 && count >= 3)
 			{
 				sampledImages.insert(words[i + 1]);
 			}
+
 			if (op == 32 && count >= 4)
 			{
 				pointers[words[i + 1]] = words[i + 3];
 			}
+
 			if (op == 59 && count >= 4)
 			{
 				variables[words[i + 2]] = words[i + 1];
 			}
+
 			i += count;
 		}
+
 		std::vector<Descriptor> result;
 		for (const auto& [id, decoration] : decorations)
 		{
@@ -79,15 +89,19 @@ namespace
 			{
 				continue;
 			}
+
 			Descriptor d = decoration;
 			auto variable = variables.find(id);
 			if (variable != variables.end())
 			{
 				auto pointer = pointers.find(variable->second);
-				d.m_Combined = pointer != pointers.end() && sampledImages.count(pointer->second) != 0;
+				d.m_Combined =
+					pointer != pointers.end() && sampledImages.count(pointer->second) != 0;
 			}
+
 			result.push_back(d);
 		}
+
 		return result;
 	}
 
@@ -97,6 +111,7 @@ namespace
 		{
 			return false;
 		}
+
 		std::vector<unsigned> words(blob.size() / 4);
 		std::memcpy(words.data(), blob.data(), blob.size());
 		for (size_t i = 5; i < words.size();)
@@ -106,16 +121,24 @@ namespace
 			{
 				return false;
 			}
+
 			if (op == 72 && count >= 4 && words[i + 3] == 5)
 			{
 				return true; // OpMemberDecorate ColMajor
 			}
+
 			i += count;
 		}
+
 		return false;
 	}
 
-	bool HasDescriptor(const std::vector<Descriptor>& ds, unsigned set, unsigned binding, bool combined = false)
+	bool HasDescriptor(
+		const std::vector<Descriptor>& ds,
+		unsigned set,
+		unsigned binding,
+		bool combined = false
+	)
 	{
 		for (const Descriptor& d : ds)
 		{
@@ -124,6 +147,7 @@ namespace
 				return true;
 			}
 		}
+
 		return false;
 	}
 } // namespace
@@ -134,6 +158,7 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 	{
 		return;
 	}
+
 	const std::string directory = PRISMLAB_MATERIAL_TEST_DIRECTORY;
 	const std::string renderer = ReadText(directory + "/../../Render/MaterialProgram.cpp");
 	const std::string start = "const char* const MATERIAL_WRAPPER_HLSL = R\"(";
@@ -182,6 +207,7 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 			}
 		}
 	}
+
 	material::ShaderRequest invalid;
 	invalid.m_Hlsl = "float4 Existing() : SV_Target0 { return 1; }";
 	invalid.m_EntryPoint = "Missing";

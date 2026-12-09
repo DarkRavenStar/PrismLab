@@ -25,6 +25,7 @@ namespace editor
 		settings.m_IsCollapsed = (row.m_Flags & ui::NODE_COLLAPSED) != 0;
 		settings.m_IsActive = (row.m_Flags & ui::NODE_ACTIVE) != 0;
 		settings.m_Width = row.m_Width > 0.0f ? row.m_Width : ui::NODE_WIDTH;
+
 		return settings;
 	}
 
@@ -32,6 +33,7 @@ namespace editor
 	{
 		NodeSettings settings = ReadNodeSettings(row);
 		settings.m_Width = row.m_Width;
+
 		return settings;
 	}
 
@@ -41,6 +43,7 @@ namespace editor
 		{
 			row.m_Flags = isOn ? (row.m_Flags | flag) : (row.m_Flags & ~flag);
 		};
+
 		setFlag(ui::NODE_SHOW_PREVIEW, settings.m_ShowThumbnail);
 		setFlag(ui::NODE_BYPASSED, settings.m_IsBypassed);
 		setFlag(ui::NODE_COLLAPSED, settings.m_IsCollapsed);
@@ -51,13 +54,19 @@ namespace editor
 	bool RegisterEditorReflection(reflect::Registry& registry)
 	{
 		MetaRegister_prismlab_editor_lib(registry);
-		ui::RegisterUiReflection(registry); // CanvasStats (plotted in the trace), FontSettings, TextStyle
+		// CanvasStats (plotted in the trace), FontSettings, TextStyle
+		ui::RegisterUiReflection(registry);
+
 		// NodeRecord, LocalTransform, SceneTables: the outliner inspector and the scene file
 		scene::RegisterSceneReflection(registry);
+
 		return true;
 	}
 
-	bool BindNodeSettingsInspector(NodeSettingsInspector& inspector, const reflect::Registry& registry)
+	bool BindNodeSettingsInspector(
+		NodeSettingsInspector& inspector,
+		const reflect::Registry& registry
+	)
 	{
 		inspector.m_Type = reflect::FindType(registry, "editor::NodeSettings");
 		inspector.m_Rows.clear();
@@ -65,6 +74,7 @@ namespace editor
 		{
 			ui::BuildInspectorRows(*inspector.m_Type, inspector.m_Rows);
 		}
+
 		return inspector.m_Type != nullptr;
 	}
 
@@ -83,6 +93,7 @@ namespace editor
 		{
 			return false;
 		}
+
 		// The generic inspector (UI/Inspector.h) returns the edits; this panel applies them to its copy at once and the
 		// workspace hands them to the document as field-level undo steps (NodeFieldEdit.h).
 		const size_t firstEdit = edits.size();
@@ -91,6 +102,7 @@ namespace editor
 		{
 			ui::ApplyFieldEdit(&settings, edits[i], true);
 		}
+
 		return edits.size() > firstEdit;
 	}
 } // namespace editor

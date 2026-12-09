@@ -24,9 +24,13 @@ namespace
 {
 	constexpr std::chrono::milliseconds POLL_INTERVAL{ 5 };
 	constexpr std::chrono::seconds EVENT_TIMEOUT{ 10 };
-	constexpr std::chrono::milliseconds QUIET_PERIOD{ 200 }; // for tests that check something does NOT arrive
+	// for tests that check something does NOT arrive
+	constexpr std::chrono::milliseconds QUIET_PERIOD{
+		200,
+	};
 #if PLATFORM_HAS_LINUX_KERNEL
-	constexpr u32 MAXIMUM_TESTED_QUEUE_LIMIT = 100000; // the overflow test creates one file per queue slot
+	// the overflow test creates one file per queue slot
+	constexpr u32 MAXIMUM_TESTED_QUEUE_LIMIT = 100000;
 #endif
 
 	struct RecordedChange
@@ -80,9 +84,12 @@ namespace
 
 			for (u32 i = 0; i < batch.m_Count; ++i)
 			{
-				CHECK(
-					batch.m_Changes[i].m_PathLength == std::char_traits<char>::length(batch.m_Changes[i].m_RelativePath)
+				CHECK
+				(
+					batch.m_Changes[i].m_PathLength ==
+					std::char_traits<char>::length(batch.m_Changes[i].m_RelativePath)
 				);
+
 				m_Seen.push_back({ batch.m_Changes[i].m_Type, batch.m_Changes[i].m_RelativePath });
 			}
 		}
@@ -159,6 +166,7 @@ namespace
 		if (queueLimit == 0 || queueLimit > MAXIMUM_TESTED_QUEUE_LIMIT)
 		{
 			MESSAGE("skipped: the inotify queue limit is unknown or too large to fill");
+
 			return false;
 		}
 
@@ -179,7 +187,9 @@ TEST_CASE("file watcher: bad roots are reported")
 	CHECK(platform::CreateFileWatcher(desc, watcher) == platform::PlatformStatus::INVALID_ARGUMENT);
 
 	const std::string missing =
-		(std::filesystem::temp_directory_path() / "prismlab_watcher_no_such_folder").generic_string();
+		(std::filesystem::temp_directory_path() / "prismlab_watcher_no_such_folder")
+			.generic_string();
+
 	desc.m_RootDirectory = missing.c_str();
 	CHECK(platform::CreateFileWatcher(desc, watcher) == platform::PlatformStatus::NOT_FOUND);
 	CHECK(watcher.m_Native == nullptr);
@@ -286,10 +296,13 @@ TEST_CASE("file watcher: folders created during a queue overflow are watched")
 	CHECK(folder.WaitFor(platform::FileChangeType::ADDED, "late/inside.txt"));
 }
 
-TEST_CASE("file watcher: a folder moved out of the root during a queue overflow is no longer watched")
+TEST_CASE(
+	"file watcher: a folder moved out of the root during a queue overflow is no longer watched"
+)
 {
 	const std::filesystem::path outside =
 		platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_overflow_moved_out");
+
 	std::error_code ignored;
 	std::filesystem::remove_all(outside, ignored); // left by an interrupted run
 	WatchedFolder folder("prismlab_watcher_overflow_moved", true);
@@ -302,7 +315,9 @@ TEST_CASE("file watcher: a folder moved out of the root during a queue overflow 
 		return;
 	}
 
-	std::filesystem::rename(folder.m_Path / "moved", outside); // its event is dropped: the queue is full
+	// its event is dropped: the queue is full
+	std::filesystem::rename(folder.m_Path / "moved", outside);
+
 	REQUIRE(folder.WaitFor(platform::FileChangeType::OVERFLOWED, ""));
 	folder.PollQuietly();
 	folder.m_Seen.clear();
@@ -320,6 +335,7 @@ TEST_CASE("file watcher: a queue overflow survives a root that may no longer be 
 	if (geteuid() == 0)
 	{
 		MESSAGE("skipped: the root user may read every folder");
+
 		return;
 	}
 
@@ -343,6 +359,7 @@ TEST_CASE("file watcher: a folder that becomes readable is watched")
 	if (geteuid() == 0)
 	{
 		MESSAGE("skipped: the root user may read every folder");
+
 		return;
 	}
 
@@ -368,13 +385,18 @@ TEST_CASE("file watcher: an unreadable folder is skipped")
 	if (geteuid() == 0)
 	{
 		MESSAGE("skipped: the root user may read every folder");
+
 		return;
 	}
 
-	const std::filesystem::path root = platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_unreadable");
+	const std::filesystem::path root =
+		platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_unreadable");
+
 	const std::filesystem::path locked = root / "locked";
 	std::error_code ignored;
-	std::filesystem::permissions(locked, std::filesystem::perms::owner_all, ignored); // left by an interrupted run
+	// left by an interrupted run
+	std::filesystem::permissions(locked, std::filesystem::perms::owner_all, ignored);
+
 	std::filesystem::remove_all(root, ignored);
 	std::filesystem::create_directories(locked);
 	std::filesystem::permissions(locked, std::filesystem::perms::none);
@@ -402,7 +424,9 @@ TEST_CASE("file watcher: an unreadable folder is skipped")
 #if PLATFORM_HAS_LINUX_KERNEL
 TEST_CASE("file watcher: recursive setup handles a deep directory tree")
 {
-	const std::filesystem::path root = platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_deep");
+	const std::filesystem::path root =
+		platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_deep");
+
 	std::filesystem::create_directories(root);
 	std::filesystem::path nested = root;
 	std::string relative;
@@ -411,13 +435,16 @@ TEST_CASE("file watcher: recursive setup handles a deep directory tree")
 		nested /= "d";
 		relative += relative.empty() ? "d" : "/d";
 	}
+
 	std::error_code error;
 	std::filesystem::create_directories(nested, error);
 	if (error)
 	{
 		MESSAGE("skipped: this filesystem does not allow the nested path");
+
 		return;
 	}
+
 	platform::FileWatcher watcher;
 	platform::FileWatcherDesc desc;
 	const std::string rootText = root.generic_string();
@@ -434,10 +461,13 @@ TEST_CASE("file watcher: recursive setup handles a deep directory tree")
 		REQUIRE(platform::PollFileWatcher(watcher, batch) == platform::PlatformStatus::OK);
 		for (u32 index = 0; index < batch.m_Count; ++index)
 		{
-			found = found || std::string(batch.m_Changes[index].m_RelativePath) == relative + "/deep.txt";
+			found = found ||
+				std::string(batch.m_Changes[index].m_RelativePath) == relative + "/deep.txt";
 		}
+
 		std::this_thread::sleep_for(POLL_INTERVAL);
 	}
+
 	CHECK(found);
 	platform::DestroyFileWatcher(watcher);
 	std::error_code ignored;
@@ -483,6 +513,7 @@ TEST_CASE("file watcher: polled from a job, with no thread of its own")
 				watched->PollOnce();
 			}
 		);
+
 		jobs::Wait(jobSystem, counter);
 		std::this_thread::sleep_for(POLL_INTERVAL);
 	}
@@ -522,6 +553,7 @@ TEST_CASE("file watcher: collapsing keeps the first of each path and kind, in or
 			.m_Type = FileChangeType::MODIFIED,
 		},
 	};
+
 	platform::FileChangeBatch batch{ changes, 5 };
 	platform::CollapseFileChanges(batch);
 	REQUIRE(batch.m_Count == 4);

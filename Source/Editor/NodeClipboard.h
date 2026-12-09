@@ -17,6 +17,7 @@
 //   editor::MoveInsertion(insertion, editor::ChoosePasteDelta(insertion, nullptr, target.View().m_Nodes));
 //   target.InsertNodes(insertion, editor::PASTE_STEP_LABEL);
 // Who calls it: the editor's commands (Workspace.cpp) through the functions on the workspace below, and tests.
+
 #pragma once
 
 #include <cstddef>
@@ -66,7 +67,8 @@ namespace editor
 	// The nodes of `file` that a document with `nodeTypes` can add, at the positions of the file, with their values and
 	// the links among them. `file` is a result of CopyNodes or ReadClipboardText. `skippedTypes` receives each node type
 	// the document does not have, once; those nodes and their links are left out. A copy is never the active node.
-	NodeInsertion PlanNodeInsertion(
+	NodeInsertion PlanNodeInsertion
+	(
 		const DocumentFile& file,
 		const std::vector<NodeType>& nodeTypes,
 		bool canAddReroute,
@@ -76,7 +78,8 @@ namespace editor
 	// How far to move `insertion`. With `cursorWorld`, the top left corner of its nodes goes there. Without, it moves
 	// PASTE_OFFSET down and right, and further in the same steps (at most MAXIMUM_PASTE_STEP_COUNT of them) while a node
 	// would land exactly on one of `existingNodes`.
-	ui::Vec2 ChoosePasteDelta(
+	ui::Vec2 ChoosePasteDelta
+	(
 		const NodeInsertion& insertion,
 		const ui::Vec2* cursorWorld,
 		std::span<const ui::NodeRow> existingNodes
@@ -92,10 +95,13 @@ namespace editor
 	// False, with the clipboard unchanged, when nothing is selected or the selection cannot be written so that a paste
 	// reads it.
 	bool CopySelectedNodes(Workspace& workspace);
+
 	// Removes the selected nodes only after CopySelectedNodes succeeded. Selected frames stay.
 	void CutSelectedNodes(Workspace& workspace);
+
 	// `cursorWorld`: the world position under the pointer when it is over the canvas, else null.
 	void PasteClipboardNodes(Workspace& workspace, const ui::Vec2* cursorWorld);
+
 	// Leaves the clipboard as it is.
 	void DuplicateSelectedNodes(Workspace& workspace);
 } // namespace editor

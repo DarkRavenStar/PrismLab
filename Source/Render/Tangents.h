@@ -13,6 +13,7 @@
 //   // or per primitive:  GenerateTangents(primitive, /*uvSet*/ 0);
 // Generating tangents splits vertices where the tangent frame differs (a UV seam, a mirrored island), so the vertex and index
 // arrays change; the triangles themselves stay the same.
+
 #pragma once
 
 #include "ModelAsset.h"
@@ -28,7 +29,8 @@ namespace render
 	{
 		u32 m_PrimitiveCount = 0; // primitives considered
 		u32 m_GeneratedCount = 0; // primitives that now have tangents made here
-		u32 m_ImportedCount = 0; // primitives that already had tangents (from the file) and were left alone
+		// primitives that already had tangents (from the file) and were left alone
+		u32 m_ImportedCount = 0;
 		u32 m_VertexCountBefore = 0;
 		u32 m_VertexCountAfter = 0; // after splitting at seams
 	};

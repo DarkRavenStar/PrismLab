@@ -48,13 +48,16 @@ namespace
 		{
 			return text;
 		}
+
 		char buffer[4096];
 		size_t got = 0;
 		while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
 		{
 			text.append(buffer, got);
 		}
+
 		std::fclose(file);
+
 		return text;
 	}
 
@@ -82,6 +85,7 @@ namespace
 			{
 				continue;
 			}
+
 			const std::string text = ReadFileContents(input);
 			const metagen::FileModel model = Parse(input, text);
 			CHECK_FMT
@@ -92,6 +96,7 @@ namespace
 				model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str(),
 				model.m_Diagnostics.empty() ? 0u : model.m_Diagnostics[0].m_Line
 			);
+
 			metagen::EmitOptions options;
 			options.m_Target = "golden";
 			options.m_IncludePath = input.filename().string();
@@ -104,8 +109,10 @@ namespace
 				WriteFileContents(expected, out);
 				continue;
 			}
+
 			const std::string want = ReadFileContents(expected);
-			CHECK_FMT(
+			CHECK_FMT
+			(
 				out == want,
 				"%s differs from %s (run with --update and review the diff)",
 				input.filename().string().c_str(),
@@ -117,55 +124,99 @@ namespace
 	void TestGoldenModel(const fs::path& dir)
 	{
 		// Spot checks on the parsed model, independent of the emitter's text.
-		const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(dir / "components.h"));
+		const metagen::FileModel model =
+			metagen::ParseHeader(ReadFileContents(dir / "components.h"));
+
 		CHECK_FMT(model.m_Types.size() == 4, "types: %zu", model.m_Types.size());
 		if (model.m_Types.size() != 4)
 		{
 			return;
 		}
-		CHECK_FMT(
-			model.m_Types[0].QualifiedName() == "geo::SocketType" && model.m_Types[0].m_Enumerators.size() == 3,
+
+		CHECK_FMT
+		(
+			model.m_Types[0].QualifiedName() == "geo::SocketType" &&
+				model.m_Types[0].m_Enumerators.size() == 3,
 			"%s",
 			model.m_Types[0].QualifiedName().c_str()
 		);
-		CHECK_FMT(model.m_Types[0].m_UnderlyingType == "u8", "%s", model.m_Types[0].m_UnderlyingType.c_str());
+
+		CHECK_FMT
+		(
+			model.m_Types[0].m_UnderlyingType == "u8",
+			"%s",
+			model.m_Types[0].m_UnderlyingType.c_str()
+		);
+
 		const metagen::TypeDeclaration& type = model.m_Types[2];
-		CHECK_FMT(type.QualifiedName() == "scene::nodes::Transform", "%s", type.QualifiedName().c_str());
-		CHECK_FMT(
+		CHECK_FMT
+		(
+			type.QualifiedName() == "scene::nodes::Transform",
+			"%s",
+			type.QualifiedName().c_str()
+		);
+
+		CHECK_FMT
+		(
 			type.m_Attributes.size() == 3 && type.m_Attributes[2].m_Key == "category" &&
 				type.m_Attributes[2].m_Value == "\"Scene\"",
 			"attrs"
 		);
+
 		// m_Scale m_Position m_Bounds m_Layer m_Weights m_Sockets m_Name m_CacheKey (m_UserData skipped)
 		CHECK_FMT(type.m_Fields.size() == 8, "fields: %zu", type.m_Fields.size());
 		if (type.m_Fields.size() == 8)
 		{
-			CHECK_FMT(
-				type.m_Fields[0].m_Attributes.size() == 3 && type.m_Fields[0].m_Attributes[0].m_Key == "ui.drag",
+			CHECK_FMT
+			(
+				type.m_Fields[0].m_Attributes.size() == 3 &&
+					type.m_Fields[0].m_Attributes[0].m_Key == "ui.drag",
 				"m_Scale attrs"
 			);
-			CHECK_FMT(
+
+			CHECK_FMT
+			(
 				type.m_Fields[2].m_ContainerType == metagen::ContainerType::ARRAY &&
-					type.m_Fields[2].m_Type == "geo::Vec3" && type.m_Fields[2].m_CountExpression == "2",
+					type.m_Fields[2].m_Type == "geo::Vec3" &&
+					type.m_Fields[2].m_CountExpression == "2",
 				"m_Bounds: %s [%s]",
 				type.m_Fields[2].m_Type.c_str(),
 				type.m_Fields[2].m_CountExpression.c_str()
 			);
-			CHECK_FMT(
+
+			CHECK_FMT
+			(
 				type.m_Fields[4].m_ContainerType == metagen::ContainerType::ARRAY &&
 					type.m_Fields[4].m_CountExpression == "4",
 				"m_Weights"
 			);
-			CHECK_FMT(
+
+			CHECK_FMT
+			(
 				type.m_Fields[5].m_ContainerType == metagen::ContainerType::VECTOR &&
 					type.m_Fields[5].m_Type == "geo::SocketType",
 				"m_Sockets"
 			);
-			CHECK_FMT(type.m_Fields[6].m_Type == "std::string", "m_Name: %s", type.m_Fields[6].m_Type.c_str());
-			CHECK_FMT(type.m_Fields[7].m_Name == "m_CacheKey", "%s", type.m_Fields[7].m_Name.c_str());
+
+			CHECK_FMT
+			(
+				type.m_Fields[6].m_Type == "std::string",
+				"m_Name: %s",
+				type.m_Fields[6].m_Type.c_str()
+			);
+
+			CHECK_FMT
+			(
+				type.m_Fields[7].m_Name == "m_CacheKey",
+				"%s",
+				type.m_Fields[7].m_Name.c_str()
+			);
 		}
-		CHECK_FMT(
-			model.m_Types[3].QualifiedName() == "scene::nodes::Legacy" && model.m_Types[3].m_Enumerators.size() == 2,
+
+		CHECK_FMT
+		(
+			model.m_Types[3].QualifiedName() == "scene::nodes::Legacy" &&
+				model.m_Types[3].m_Enumerators.size() == 2,
 			"Legacy"
 		);
 
@@ -174,20 +225,36 @@ namespace
 		if (n.m_Records.size() == 2)
 		{
 			const metagen::RecordDeclaration& mix = n.m_Records[0];
-			CHECK_FMT(mix.m_Type == "node" && mix.m_Name == "Mix" && mix.m_Entries.size() == 5, "Mix");
-			CHECK_FMT(
+			CHECK_FMT
+			(
+				mix.m_Type == "node" && mix.m_Name == "Mix" && mix.m_Entries.size() == 5,
+				"Mix"
+			);
+
+			CHECK_FMT
+			(
 				mix.m_Entries[1].m_Key == "inputs" && mix.m_Entries[1].m_Items.size() == 3 &&
-					mix.m_Entries[1].m_Items[0].m_Key == "factor" && mix.m_Entries[1].m_Items[0].m_Text == "float" &&
+					mix.m_Entries[1].m_Items[0].m_Key == "factor" &&
+					mix.m_Entries[1].m_Items[0].m_Text == "float" &&
 					mix.m_Entries[1].m_Items[0].m_Default == "0.5",
 				"Mix inputs"
 			);
-			CHECK_FMT(
+
+			CHECK_FMT
+			(
 				mix.m_Entries[3].m_Type == metagen::MetaValueType::STRING &&
 					mix.m_Entries[3].m_Text == "lerp(a, b, factor)",
 				"hlsl"
 			);
-			CHECK_FMT(n.m_Records[1].m_Entries[3].m_Type == metagen::MetaValueType::OBJECT, "Clamp ui");
-			CHECK_FMT(
+
+			CHECK_FMT
+			(
+				n.m_Records[1].m_Entries[3].m_Type == metagen::MetaValueType::OBJECT,
+				"Clamp ui"
+			);
+
+			CHECK_FMT
+			(
 				n.m_Records[1].m_Entries[4].m_Items.size() == 3 &&
 					n.m_Records[1].m_Entries[4].m_Items[1].m_Text == "-1",
 				"tags"
@@ -207,8 +274,21 @@ namespace
 			{
 				all += d.m_Message + "\n";
 			}
-			CHECK_FMT(!model.m_Diagnostics.empty(), "%s: no error reported", input.filename().string().c_str());
-			CHECK_FMT(model.m_Types.empty() || model.m_Diagnostics.size() > 0, "%s", input.filename().string().c_str());
+
+			CHECK_FMT
+			(
+				!model.m_Diagnostics.empty(),
+				"%s: no error reported",
+				input.filename().string().c_str()
+			);
+
+			CHECK_FMT
+			(
+				model.m_Types.empty() || model.m_Diagnostics.size() > 0,
+				"%s",
+				input.filename().string().c_str()
+			);
+
 			size_t pos = 0;
 			int expects = 0;
 			while ((pos = text.find("// expect: ", pos)) != std::string::npos)
@@ -226,10 +306,12 @@ namespace
 					all.c_str()
 				);
 			}
+
 			CHECK_FMT(expects > 0, "%s has no // expect: line", input.filename().string().c_str());
 			for (const metagen::Diagnostic& d : model.m_Diagnostics)
 			{
-				CHECK_FMT(
+				CHECK_FMT
+				(
 					d.m_Line > 0,
 					"%s: error without a line: %s",
 					input.filename().string().c_str(),
@@ -246,41 +328,65 @@ namespace
 		{
 			return toolscommon::ScanQuoted(text.data(), text.data() + text.size());
 		};
+
 		const std::string_view escaped = "\"a\\\"b\" tail";
 		toolscommon::ScanResult result = scanQuoted(escaped);
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			result.m_IsTerminated && result.m_End == escaped.data() + 6,
 			"escaped quote: ends after the closing quote"
 		);
+
 		const std::string_view openLiteral = "'x\ny";
 		result = scanQuoted(openLiteral);
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			!result.m_IsTerminated && result.m_End == openLiteral.data() + 2,
 			"a literal stops before its newline"
 		);
 
 		const std::string_view raw = "\"d(a)\" b)d\" tail";
 		result = toolscommon::ScanRawString(raw.data(), raw.data() + raw.size());
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			result.m_IsTerminated && result.m_End == raw.data() + 11,
 			"raw string: the closing sequence needs its delimiter"
 		);
+
 		const std::string_view openRaw = "\"d(never closed";
 		result = toolscommon::ScanRawString(openRaw.data(), openRaw.data() + openRaw.size());
-		CHECK_FMT(
-			!result.m_IsTerminated && !result.m_IsMalformed && result.m_End == openRaw.data() + openRaw.size(),
+		CHECK_FMT
+		(
+			!result.m_IsTerminated && !result.m_IsMalformed &&
+				result.m_End == openRaw.data() + openRaw.size(),
 			"unterminated raw string"
 		);
+
 		const std::string_view badRaw = "\"0123456789abcdefg(x)0123456789abcdefg\"";
 		result = toolscommon::ScanRawString(badRaw.data(), badRaw.data() + badRaw.size());
-		CHECK_FMT(!result.m_IsTerminated && result.m_IsMalformed, "a delimiter over 16 characters is malformed");
+		CHECK_FMT
+		(
+			!result.m_IsTerminated && result.m_IsMalformed,
+			"a delimiter over 16 characters is malformed"
+		);
 
 		const std::string_view comment = " a * b */ tail";
 		result = toolscommon::ScanBlockComment(comment.data(), comment.data() + comment.size());
-		CHECK_FMT(result.m_IsTerminated && result.m_End == comment.data() + 9, "block comment ends after */");
+		CHECK_FMT
+		(
+			result.m_IsTerminated && result.m_End == comment.data() + 9,
+			"block comment ends after */"
+		);
+
 		const std::string_view openComment = " a * b";
-		result = toolscommon::ScanBlockComment(openComment.data(), openComment.data() + openComment.size());
-		CHECK_FMT(
+		result = toolscommon::ScanBlockComment
+		(
+			openComment.data(),
+			openComment.data() + openComment.size()
+		);
+
+		CHECK_FMT
+		(
 			!result.m_IsTerminated && result.m_End == openComment.data() + openComment.size(),
 			"unterminated block comment"
 		);
@@ -289,24 +395,41 @@ namespace
 		{
 			return toolscommon::ScanNumber(text.data(), text.data() + text.size()) - text.data();
 		};
-		CHECK_FMT(
-			numberLength("0x1F;") == 4 && numberLength("1'000'000+1") == 9 && numberLength("1.5e+3f,") == 7,
+
+		CHECK_FMT
+		(
+			numberLength("0x1F;") == 4 && numberLength("1'000'000+1") == 9 &&
+				numberLength("1.5e+3f,") == 7,
 			"number lengths"
 		);
-		CHECK_FMT(numberLength("1'(") == 1, "a digit separator needs an identifier character after it");
+
+		CHECK_FMT
+		(
+			numberLength("1'(") == 1,
+			"a digit separator needs an identifier character after it"
+		);
 
 		bool isRaw = false;
-		CHECK_FMT(
-			toolscommon::IsStringPrefix("u8", 2, isRaw) && !isRaw && toolscommon::IsStringPrefix("LR", 2, isRaw) &&
-				isRaw,
+		CHECK_FMT
+		(
+			toolscommon::IsStringPrefix("u8", 2, isRaw) && !isRaw &&
+				toolscommon::IsStringPrefix("LR", 2, isRaw) && isRaw,
 			"literal prefixes"
 		);
-		CHECK_FMT(
-			!toolscommon::IsStringPrefix("BAR", 3, isRaw) && !toolscommon::IsStringPrefix("x", 1, isRaw),
+
+		CHECK_FMT
+		(
+			!toolscommon::IsStringPrefix("BAR", 3, isRaw) &&
+				!toolscommon::IsStringPrefix("x", 1, isRaw),
 			"not a literal prefix"
 		);
+
 		const std::string_view lines = "a\nb\n\nc";
-		CHECK_FMT(toolscommon::CountNewlines(lines.data(), lines.data() + lines.size()) == 3, "newline count");
+		CHECK_FMT
+		(
+			toolscommon::CountNewlines(lines.data(), lines.data() + lines.size()) == 3,
+			"newline count"
+		);
 	}
 
 	void TestScanner()
@@ -315,47 +438,71 @@ namespace
 		CHECK_FMT(metagen::HasHeaderTags("META_STRUCT()"), "tag at start");
 		CHECK_FMT(!metagen::HasHeaderTags("META"), "short");
 		// A tag-like word inside comments and strings yields no type and no error.
-		const metagen::FileModel m =
-			metagen::ParseHeader("// META_STRUCT()\nconst char* s = \"META_ENUM()\";\n/* META_STRUCT() */\n");
-		CHECK_FMT(
+		const metagen::FileModel m = metagen::ParseHeader
+		(
+			"// META_STRUCT()\nconst char* s = \"META_ENUM()\";\n/* META_STRUCT() */\n"
+		);
+
+		CHECK_FMT
+		(
 			m.m_Types.empty() && m.m_Diagnostics.empty(),
 			"comments and strings: %zu types %zu errors",
 			m.m_Types.size(),
 			m.m_Diagnostics.size()
 		);
+
 		// Struct body with only functions: zero fields, no error.
 		const metagen::FileModel f =
 			metagen::ParseHeader("META_STRUCT()\nstruct A\n{\n    void F() {}\n    int G();\n};\n");
-		CHECK_FMT(f.m_Diagnostics.empty() && f.m_Types.size() == 1 && f.m_Types[0].m_Fields.empty(), "functions only");
+
+		CHECK_FMT
+		(
+			f.m_Diagnostics.empty() && f.m_Types.size() == 1 && f.m_Types[0].m_Fields.empty(),
+			"functions only"
+		);
+
 		// An Hlsl struct maps a C array of 2 to 4 scalars to the vector of that width, laid out like a constant buffer:
 		// float4 at 0, uint at 16, uint3 at 20 (ends the row), float2 at 32; 40 bytes round up to 48.
-		const metagen::FileModel v = metagen::ParseHeader(
+		const metagen::FileModel v = metagen::ParseHeader
+		(
 			"//[[meta::struct[.Hlsl = true]]]\nstruct G\n{\n    float m_A[4];\n    unsigned m_B;\n    unsigned m_C[3];\n    float m_D[2];\n};\n"
 		);
-		CHECK_FMT(
+
+		CHECK_FMT
+		(
 			v.m_Diagnostics.empty() && v.m_Types.size() == 1,
 			"hlsl vector arrays: %zu errors",
 			v.m_Diagnostics.size()
 		);
+
 		if (v.m_Types.size() == 1)
 		{
 			const metagen::TypeDeclaration& g = v.m_Types[0];
-			CHECK_FMT(
-				g.m_Fields.size() == 4 && g.m_Fields[0].m_HlslOffset == 0 && g.m_Fields[1].m_HlslOffset == 16,
+			CHECK_FMT
+			(
+				g.m_Fields.size() == 4 && g.m_Fields[0].m_HlslOffset == 0 &&
+					g.m_Fields[1].m_HlslOffset == 16,
 				"array offsets a b"
 			);
-			CHECK_FMT(
-				g.m_Fields[2].m_HlslOffset == 20 && g.m_Fields[3].m_HlslOffset == 32 && g.m_HlslSize == 48,
+
+			CHECK_FMT
+			(
+				g.m_Fields[2].m_HlslOffset == 20 && g.m_Fields[3].m_HlslOffset == 32 &&
+					g.m_HlslSize == 48,
 				"array offsets c d size %u",
 				g.m_HlslSize
 			);
+
 			const std::string& text = g.m_Attributes.back().m_Value;
-			CHECK_FMT(
-				text.find("float4 m_A;") != std::string::npos && text.find("uint3 m_C;") != std::string::npos &&
+			CHECK_FMT
+			(
+				text.find("float4 m_A;") != std::string::npos &&
+					text.find("uint3 m_C;") != std::string::npos &&
 					text.find("float2 m_D;") != std::string::npos,
 				"vector type names"
 			);
 		}
+
 		// .HlslStructured = true (an element of a StructuredBuffer): 4-byte packing without the 16-byte row rule and no round-up of the
 		// size: five uints are 20 bytes (a constant buffer would be 32), and a float2 after a uint starts at 4, not at a new row.
 		const metagen::FileModel structured =
@@ -366,33 +513,52 @@ namespace
 								 "    float m_B[3];\n"
 								 "    float m_C[2];\n"
 								 "};\n");
-		CHECK_FMT(
+
+		CHECK_FMT
+		(
 			structured.m_Diagnostics.empty() && structured.m_Types.size() == 1,
 			"hlsl structured: %zu errors",
 			structured.m_Diagnostics.size()
 		);
+
 		if (structured.m_Types.size() == 1)
 		{
 			const metagen::TypeDeclaration& s = structured.m_Types[0];
-			CHECK_FMT(
-				s.m_Fields.size() == 3 && s.m_Fields[1].m_HlslOffset == 4 && s.m_Fields[2].m_HlslOffset == 16 &&
-					s.m_HlslSize == 24,
+			CHECK_FMT
+			(
+				s.m_Fields.size() == 3 && s.m_Fields[1].m_HlslOffset == 4 &&
+					s.m_Fields[2].m_HlslOffset == 16 && s.m_HlslSize == 24,
 				"structured offsets, size %u",
 				s.m_HlslSize
 			);
 		}
+
 		// Hash: same bytes same hash; one byte differs: different hash; seed matters.
 		const std::string a(1000, 'x');
 		std::string b = a;
 		b[999] = 'y';
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			metagen::HashBytes(a.data(), a.size(), 1) == metagen::HashBytes(a.data(), a.size(), 1),
 			"hash stable"
 		);
-		CHECK_FMT(metagen::HashBytes(a.data(), a.size(), 1) != metagen::HashBytes(b.data(), b.size(), 1), "hash tail");
-		CHECK_FMT(metagen::HashBytes(a.data(), a.size(), 1) != metagen::HashBytes(a.data(), a.size(), 2), "hash seed");
-		CHECK_FMT(
-			metagen::MakeIdentifier("my-file.v2") == "my_file_v2" && metagen::MakeIdentifier("2d") == "_2d",
+
+		CHECK_FMT
+		(
+			metagen::HashBytes(a.data(), a.size(), 1) != metagen::HashBytes(b.data(), b.size(), 1),
+			"hash tail"
+		);
+
+		CHECK_FMT
+		(
+			metagen::HashBytes(a.data(), a.size(), 1) != metagen::HashBytes(a.data(), a.size(), 2),
+			"hash seed"
+		);
+
+		CHECK_FMT
+		(
+			metagen::MakeIdentifier("my-file.v2") == "my_file_v2" &&
+				metagen::MakeIdentifier("2d") == "_2d",
 			"identifier"
 		);
 	}
@@ -400,8 +566,18 @@ namespace
 	// Comment tags: `//[[...]]` lines, behind Tokenize's commentTags flag (ParseHeader turns the flag on when HasCommentTags).
 	void TestCommentTagLexer()
 	{
-		CHECK_FMT(!metagen::HasCommentTags("// plain comment\nint a[4];\n"), "no tag: one '[' and no //[[");
-		CHECK_FMT(metagen::HasCommentTags("struct A\n{\n    //[[meta::Property{ .Serialize = true }]]\n"), "tag found");
+		CHECK_FMT
+		(
+			!metagen::HasCommentTags("// plain comment\nint a[4];\n"),
+			"no tag: one '[' and no //[["
+		);
+
+		CHECK_FMT
+		(
+			metagen::HasCommentTags("struct A\n{\n    //[[meta::Property{ .Serialize = true }]]\n"),
+			"tag found"
+		);
+
 		CHECK_FMT(!metagen::HasCommentTags("x[[y]]"), "attribute-like brackets without //");
 
 		const char* text = "//[[meta::Struct{}]]\n"
@@ -419,7 +595,13 @@ namespace
 		{
 			offTags += token.m_Type == metagen::TokenType::COMMENT_TAG ? 1 : 0;
 		}
-		CHECK_FMT(offTags == 0 && !off.m_ErrorMessage, "flag off: tags are comments (%d tags)", offTags);
+
+		CHECK_FMT
+		(
+			offTags == 0 && !off.m_ErrorMessage,
+			"flag off: tags are comments (%d tags)",
+			offTags
+		);
 
 		const metagen::LexResult on = metagen::Tokenize(text, false, true);
 		std::vector<const metagen::Token*> tags;
@@ -430,27 +612,48 @@ namespace
 				tags.push_back(&token);
 			}
 		}
-		CHECK_FMT(
+
+		CHECK_FMT
+		(
 			!on.m_ErrorMessage && tags.size() == 2,
 			"flag on: two tags (%zu), error %s",
 			tags.size(),
 			on.m_ErrorMessage ? on.m_ErrorMessage : "none"
 		);
+
 		if (tags.size() == 2)
 		{
-			CHECK_FMT(tags[0]->m_Text == "meta::Struct{}" && tags[0]->m_Line == 1, "brace form text and line");
-			CHECK_FMT(
-				tags[1]->m_Text == "meta::property[.Serialize = true, .DebugName = \"x\"]" && tags[1]->m_Line == 4,
+			CHECK_FMT
+			(
+				tags[0]->m_Text == "meta::Struct{}" && tags[0]->m_Line == 1,
+				"brace form text and line"
+			);
+
+			CHECK_FMT
+			(
+				tags[1]->m_Text == "meta::property[.Serialize = true, .DebugName = \"x\"]" &&
+					tags[1]->m_Line == 4,
 				"bracket form keeps its inner ] and drops trailing spaces and \\r"
 			);
+
 			CHECK_FMT(!tags[0]->Is("meta::Struct{}"), "a tag never matches a word");
 		}
+
 		// The tokens after the tags are the same as with the flag off (the parsers see the same code).
-		CHECK_FMT(on.m_Tokens.size() == off.m_Tokens.size() + tags.size(), "only TAG tokens are added");
+		CHECK_FMT
+		(
+			on.m_Tokens.size() == off.m_Tokens.size() + tags.size(),
+			"only TAG tokens are added"
+		);
 
 		const metagen::LexResult open =
 			metagen::Tokenize("int a;\n//[[meta::Property{ .Serialize = true }\n", false, true);
-		CHECK_FMT(open.m_ErrorMessage != nullptr && open.m_ErrorLine == 2, "unclosed tag is an error on its line");
+
+		CHECK_FMT
+		(
+			open.m_ErrorMessage != nullptr && open.m_ErrorLine == 2,
+			"unclosed tag is an error on its line"
+		);
 	}
 
 	// Only R, u8R, uR, UR and LR open a raw string. An identifier that merely ends in R (BAR"x") is an identifier followed
@@ -458,14 +661,19 @@ namespace
 	void TestRawStringPrefixes()
 	{
 		const metagen::LexResult plain = metagen::Tokenize("int BAR\"x\"; int y;", false);
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			!plain.m_ErrorMessage,
 			"BAR\"x\" lexes without error: %s",
 			plain.m_ErrorMessage ? plain.m_ErrorMessage : "none"
 		);
-		CHECK_FMT(
-			plain.m_Tokens.size() > 2 && plain.m_Tokens[1].m_Type == metagen::TokenType::IDENTIFIER &&
-				plain.m_Tokens[1].m_Text == "BAR" && plain.m_Tokens[2].m_Type == metagen::TokenType::STRING &&
+
+		CHECK_FMT
+		(
+			plain.m_Tokens.size() > 2 &&
+				plain.m_Tokens[1].m_Type == metagen::TokenType::IDENTIFIER &&
+				plain.m_Tokens[1].m_Text == "BAR" &&
+				plain.m_Tokens[2].m_Type == metagen::TokenType::STRING &&
 				plain.m_Tokens[2].m_Text == "\"x\"",
 			"BAR is an identifier and \"x\" a string"
 		);
@@ -473,93 +681,159 @@ namespace
 		const char* const rawPrefixes[] = { "R", "u8R", "uR", "UR", "LR" };
 		for (const char* prefix : rawPrefixes)
 		{
-			const std::string text = std::string("auto s = ") + prefix + "\"tag(a \"quoted\" )tag\";";
+			const std::string text =
+				std::string("auto s = ") + prefix + "\"tag(a \"quoted\" )tag\";";
 			const metagen::LexResult raw = metagen::Tokenize(text, false);
 			bool isOneRawToken = false;
 			for (const metagen::Token& token : raw.m_Tokens)
 			{
 				isOneRawToken = isOneRawToken ||
-					(token.m_Type == metagen::TokenType::STRING && token.m_Text == text.substr(9, text.size() - 10));
+					(token.m_Type == metagen::TokenType::STRING &&
+					 token.m_Text == text.substr(9, text.size() - 10));
 			}
-			CHECK_FMT(!raw.m_ErrorMessage && isOneRawToken, "%s\"...\" is one raw string token", prefix);
+
+			CHECK_FMT
+			(
+				!raw.m_ErrorMessage && isOneRawToken,
+				"%s\"...\" is one raw string token",
+				prefix
+			);
 		}
 	}
 
 	// The //[[meta::...]] tags end up as the same model as the macro tags, plus the type check for the generator.
 	void TestCommentTagModel(const fs::path& dir)
 	{
-		const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(dir / "comment_tags.h"));
-		CHECK_FMT(
+		const metagen::FileModel model =
+			metagen::ParseHeader(ReadFileContents(dir / "comment_tags.h"));
+
+		CHECK_FMT
+		(
 			model.m_Diagnostics.empty(),
 			"comment_tags.h: %s",
 			model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str()
 		);
+
 		CHECK_FMT(model.m_Types.size() == 4, "types: %zu", model.m_Types.size());
 		if (model.m_Types.size() != 4)
 		{
 			return;
 		}
+
 		const metagen::TypeDeclaration& channel = model.m_Types[0];
-		CHECK_FMT(
-			channel.m_RecordType == metagen::DeclarationType::ENUM && channel.m_TagChecks.size() == 1,
+		CHECK_FMT
+		(
+			channel.m_RecordType == metagen::DeclarationType::ENUM &&
+				channel.m_TagChecks.size() == 1,
 			"enum tag"
 		);
-		CHECK_FMT(channel.m_TagChecks[0].m_Type == "Enum" && channel.m_Enumerators.size() == 2, "enum check type");
+
+		CHECK_FMT
+		(
+			channel.m_TagChecks[0].m_Type == "Enum" && channel.m_Enumerators.size() == 2,
+			"enum check type"
+		);
+
 		const metagen::TypeDeclaration& light = model.m_Types[1];
 		CHECK_FMT(light.m_Namespace == "tagged" && light.m_Name == "Light", "struct name");
-		CHECK_FMT(light.m_Attributes.size() == 2 && light.m_Attributes[1].m_Key == "DebugName", "struct designators");
-		CHECK_FMT(
+		CHECK_FMT
+		(
+			light.m_Attributes.size() == 2 && light.m_Attributes[1].m_Key == "DebugName",
+			"struct designators"
+		);
+
+		CHECK_FMT
+		(
 			light.m_Attributes[1].m_Value == "\"Light, with a comma\"",
 			"a comma inside a string stays in the value"
 		);
+
 		// m_UserData is skipped; the other seven members are reflected, in declaration order.
 		CHECK_FMT(light.m_Fields.size() == 7, "fields: %zu", light.m_Fields.size());
 		if (light.m_Fields.size() != 7)
 		{
 			return;
 		}
+
 		const metagen::FieldDeclaration& intensity = light.m_Fields[0];
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			intensity.m_Name == "m_Intensity" && intensity.m_Attributes.size() == 3,
 			"one property per line adds up"
 		);
-		CHECK_FMT(
+
+		CHECK_FMT
+		(
 			intensity.m_TagChecks.size() == 3 && intensity.m_TagChecks[2].m_Type == "Property",
 			"one check per tag"
 		);
-		CHECK_FMT(
-			intensity.m_Attributes[1].m_Key == "Serialize" && intensity.m_Attributes[1].m_Value == "true",
+
+		CHECK_FMT
+		(
+			intensity.m_Attributes[1].m_Key == "Serialize" &&
+				intensity.m_Attributes[1].m_Value == "true",
 			"designator"
 		);
-		CHECK_FMT(
+
+		CHECK_FMT
+		(
 			light.m_Fields[1].m_Attributes.size() == 3 && light.m_Fields[1].m_TagChecks.size() == 1,
 			"combined tag"
 		);
-		CHECK_FMT(light.m_Fields[2].m_Attributes.empty() && light.m_Fields[2].m_TagChecks.size() == 1, "bare tag");
-		CHECK_FMT(
-			light.m_Fields[3].m_Attributes.size() == 1 && light.m_Fields[3].m_Attributes[0].m_Key == "transient",
+
+		CHECK_FMT
+		(
+			light.m_Fields[2].m_Attributes.empty() && light.m_Fields[2].m_TagChecks.size() == 1,
+			"bare tag"
+		);
+
+		CHECK_FMT
+		(
+			light.m_Fields[3].m_Attributes.size() == 1 &&
+				light.m_Fields[3].m_Attributes[0].m_Key == "transient",
 			"Transient"
 		);
-		CHECK_FMT(light.m_Fields[4].m_Name == "m_Alias" && light.m_Fields[4].m_Type == "float", "Type designator");
+
+		CHECK_FMT
+		(
+			light.m_Fields[4].m_Name == "m_Alias" && light.m_Fields[4].m_Type == "float",
+			"Type designator"
+		);
+
 		// Hlsl struct: Vec3 at 0, float packs into the row (12), Vec3 starts a new row (16), uint 28, Mat4 on a row (32): 96 bytes.
 		const metagen::TypeDeclaration& constants = model.m_Types[2];
-		CHECK_FMT(constants.m_Name == "Constants" && constants.m_HlslSize == 96, "hlsl size %u", constants.m_HlslSize);
-		CHECK_FMT(
+		CHECK_FMT
+		(
+			constants.m_Name == "Constants" && constants.m_HlslSize == 96,
+			"hlsl size %u",
+			constants.m_HlslSize
+		);
+
+		CHECK_FMT
+		(
 			constants.m_Fields.size() == 5 && constants.m_Fields[1].m_HlslOffset == 12 &&
 				constants.m_Fields[2].m_HlslOffset == 16,
 			"hlsl packing"
 		);
-		CHECK_FMT(
+
+		CHECK_FMT
+		(
 			constants.m_Fields[3].m_HlslOffset == 28 && constants.m_Fields[4].m_HlslOffset == 32,
 			"hlsl offsets after the vector"
 		);
-		CHECK_FMT(
+
+		CHECK_FMT
+		(
 			constants.m_Attributes.back().m_Key == "HlslSource" &&
-				constants.m_Attributes.back().m_Value.find("float4x4 m_Transform;") != std::string::npos,
+				constants.m_Attributes.back().m_Value.find("float4x4 m_Transform;") !=
+					std::string::npos,
 			"hlsl text"
 		);
-		CHECK_FMT(
-			model.m_Types[3].m_Name == "MacroBeside" && model.m_Types[3].m_Fields[0].m_Attributes[0].m_Key == "ui.drag",
+
+		CHECK_FMT
+		(
+			model.m_Types[3].m_Name == "MacroBeside" &&
+				model.m_Types[3].m_Fields[0].m_Attributes[0].m_Key == "ui.drag",
 			"macro form still works"
 		);
 
@@ -568,9 +842,23 @@ namespace
 		options.m_IncludePath = "comment_tags.h";
 		options.m_Stem = "comment_tags";
 		const std::string generated = metagen::EmitFile(model, options);
-		CHECK_FMT(generated.find("#include <Reflect/MetaTags.h>") != std::string::npos, "MetaTags.h included");
-		CHECK_FMT(generated.find("meta::Property tag{};") != std::string::npos, "property check emitted");
-		CHECK_FMT(generated.find("tag.DebugName = \"Test\";") != std::string::npos, "designator assigned");
+		CHECK_FMT
+		(
+			generated.find("#include <Reflect/MetaTags.h>") != std::string::npos,
+			"MetaTags.h included"
+		);
+
+		CHECK_FMT
+		(
+			generated.find("meta::Property tag{};") != std::string::npos,
+			"property check emitted"
+		);
+
+		CHECK_FMT
+		(
+			generated.find("tag.DebugName = \"Test\";") != std::string::npos,
+			"designator assigned"
+		);
 	}
 
 	// Random inputs: must terminate quickly and never crash, whatever they contain.
@@ -580,6 +868,7 @@ namespace
 		std::vector<std::string> seeds =
 		{ ReadFileContents(goldenDirectory / "components.h"),
 										   ReadFileContents(goldenDirectory / "nodes.meta") };
+
 		const char* const pieces[] =
 		{ "META_STRUCT(",
 									   "META_ENUM(",
@@ -615,8 +904,10 @@ namespace
 									   "namespace",
 									   " ",
 									   "R\"(" };
+
 		const auto start = std::chrono::steady_clock::now();
-		int emptyOutputs = 0; // every parsed model, even an erroneous one, still emits its file header
+		// every parsed model, even an erroneous one, still emits its file header
+		int emptyOutputs = 0;
 		constexpr int ITERATIONS = 3000;
 		for (int i = 0; i < ITERATIONS; ++i)
 		{
@@ -639,31 +930,31 @@ namespace
 					const size_t at = rng() % text.size();
 					switch (rng() % 4)
 					{
-					case 0:
-						text.erase(at, 1 + rng() % 16);
-						break;
+					case 0: text.erase(at, 1 + rng() % 16); break;
 					case 1:
 						text.insert(at, pieces[rng() % (sizeof(pieces) / sizeof(pieces[0]))]);
 						break;
-					case 2:
-						text[at] = static_cast<char>(rng() % 256);
-						break;
-					default:
-						text = text.substr(0, at);
-						break;
+					case 2: text[at] = static_cast<char>(rng() % 256); break;
+					default: text = text.substr(0, at); break;
 					}
 				}
 			}
+
 			for (bool table : { false, true })
 			{
-				const metagen::FileModel model = table ? metagen::ParseTable(text) : metagen::ParseHeader(text);
+				const metagen::FileModel model =
+					table ? metagen::ParseTable(text) : metagen::ParseHeader(text);
+
 				metagen::EmitOptions options;
 				options.m_Stem = "fuzz";
 				options.m_Target = "fuzz";
 				emptyOutputs += metagen::EmitFile(model, options).empty() ? 1 : 0;
 			}
 		}
-		const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
+		const double seconds =
+			std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
 		CHECK_FMT(seconds < 30.0, "fuzz took %.1f s", seconds);
 		CHECK_FMT(emptyOutputs == 0, "%d fuzz inputs emitted nothing", emptyOutputs);
 		std::printf("fuzz: %d inputs x 2 parsers in %.0f ms\n", ITERATIONS, seconds * 1000.0);
@@ -672,7 +963,9 @@ namespace
 	void TestDriver(const fs::path& goldenDirectory)
 	{
 		const fs::path root = fs::temp_directory_path() /
-			("metagen_tests_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+			("metagen_tests_" +
+			 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+
 		const fs::path src = root / "src";
 		const fs::path out = root / "out";
 		fs::create_directories(src);
@@ -685,6 +978,7 @@ namespace
 		{ (src / "components.h").string(),
 							 (src / "nodes.meta").string(),
 							 (src / "empty.h").string() };
+
 		options.m_OutputDirectory = out.string();
 		options.m_Target = "drv";
 		options.m_IncludeRoot = src.string();
@@ -693,23 +987,33 @@ namespace
 
 		metagen::RunStats cold;
 		CHECK_FMT(metagen::Run(options, cold) == 0, "cold run failed");
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			cold.m_ParsedCount == 3 && cold.m_WrittenCount == 4,
 			"cold: parsed %u written %u",
 			cold.m_ParsedCount,
 			cold.m_WrittenCount
 		);
-		CHECK_FMT(
+
+		CHECK_FMT
+		(
 			fs::exists(out / "components.meta.cpp") && fs::exists(out / "drv.registry.meta.cpp") &&
 				fs::exists(out / "drv.stamp"),
 			"outputs"
 		);
+
 		const std::string generated = ReadFileContents(out / "components.meta.cpp");
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			generated.find("#include \"components.h\"") != std::string::npos,
 			"include relative to the include root"
 		);
-		CHECK_FMT(ReadFileContents(out / "drv.d").find("components.h") != std::string::npos, "depfile lists inputs");
+
+		CHECK_FMT
+		(
+			ReadFileContents(out / "drv.d").find("components.h") != std::string::npos,
+			"depfile lists inputs"
+		);
 
 		metagen::RunStats warm;
 		CHECK_FMT(metagen::Run(options, warm) == 0, "warm run failed");
@@ -723,11 +1027,17 @@ namespace
 		);
 
 		// Touch without change: the content hash still hits; nothing written.
-		fs::last_write_time(src / "components.h", fs::last_write_time(src / "components.h") + std::chrono::seconds(5));
+		fs::last_write_time
+		(
+			src / "components.h",
+			fs::last_write_time(src / "components.h") + std::chrono::seconds(5)
+		);
+
 		metagen::RunStats touched;
-		CHECK_FMT(
-			metagen::Run(options, touched) == 0 && touched.m_ParsedCount == 0 && touched.m_WrittenCount == 0 &&
-				touched.m_CacheHits == 3,
+		CHECK_FMT
+		(
+			metagen::Run(options, touched) == 0 && touched.m_ParsedCount == 0 &&
+				touched.m_WrittenCount == 0 && touched.m_CacheHits == 3,
 			"touched: parsed %u written %u",
 			touched.m_ParsedCount,
 			touched.m_WrittenCount
@@ -737,8 +1047,10 @@ namespace
 		std::string text = ReadFileContents(src / "empty.h");
 		WriteFileContents(src / "empty.h", text + "// trailing comment\n");
 		metagen::RunStats edited;
-		CHECK_FMT(
-			metagen::Run(options, edited) == 0 && edited.m_ParsedCount == 1 && edited.m_WrittenCount == 0,
+		CHECK_FMT
+		(
+			metagen::Run(options, edited) == 0 && edited.m_ParsedCount == 1 &&
+				edited.m_WrittenCount == 0,
 			"edit: parsed %u written %u",
 			edited.m_ParsedCount,
 			edited.m_WrittenCount
@@ -749,21 +1061,33 @@ namespace
 		const size_t at = text.find("f32 z = 0.0f;");
 		text.insert(at, "f32 w = 0.0f;\n    ");
 		WriteFileContents(src / "components.h", text);
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			metagen::Run(options, edited) == 0 && edited.m_WrittenCount == 1,
 			"change: written %u",
 			edited.m_WrittenCount
 		);
-		CHECK_FMT(ReadFileContents(out / "components.meta.cpp").find("w") != std::string::npos, "new field generated");
+
+		CHECK_FMT
+		(
+			ReadFileContents(out / "components.meta.cpp").find("w") != std::string::npos,
+			"new field generated"
+		);
 
 		// --check: nothing stale now; then stale after another change, and nothing written by the check.
 		metagen::RunOptions check = options;
 		check.m_IsCheckOnly = true;
 		metagen::RunStats checked;
 		CHECK_FMT(metagen::Run(check, checked) == 0, "check on fresh outputs");
-		WriteFileContents(src / "components.h", text + "META_ENUM()\nenum class Late : u8 { A, };\n");
+		WriteFileContents
+		(
+			src / "components.h",
+			text + "META_ENUM()\nenum class Late : u8 { A, };\n"
+		);
+
 		CHECK_FMT(metagen::Run(check, checked) == 1, "check on stale outputs");
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			ReadFileContents(out / "components.meta.cpp").find("Late") == std::string::npos,
 			"check wrote nothing"
 		);
@@ -781,8 +1105,10 @@ namespace
 		options.m_Inputs.push_back((src / "extra.h").string());
 		metagen::RunStats added;
 		CHECK_FMT(metagen::Run(options, added) == 0, "add run");
-		CHECK_FMT(
-			ReadFileContents(out / "drv.registry.meta.cpp").find("MetaRegisterFile_drv_extra") != std::string::npos,
+		CHECK_FMT
+		(
+			ReadFileContents(out / "drv.registry.meta.cpp").find("MetaRegisterFile_drv_extra") !=
+				std::string::npos,
 			"registry lists the new file"
 		);
 
@@ -792,13 +1118,16 @@ namespace
 		options.m_Inputs.push_back((src / "other" / "extra.h").string());
 		metagen::RunStats dup;
 		CHECK_FMT(metagen::Run(options, dup) == 0, "same stems in two folders");
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			fs::exists(out / "extra.meta.cpp") && fs::exists(out / "other_extra.meta.cpp"),
 			"include-path output names"
 		);
-		CHECK_FMT(
-			ReadFileContents(out / "drv.registry.meta.cpp").find("MetaRegisterFile_drv_other_extra") !=
-				std::string::npos,
+
+		CHECK_FMT
+		(
+			ReadFileContents(out / "drv.registry.meta.cpp")
+					.find("MetaRegisterFile_drv_other_extra") != std::string::npos,
 			"registry uses them"
 		);
 
@@ -810,7 +1139,8 @@ namespace
 		options.m_Inputs.pop_back();
 		fs::remove(out / "components.meta.cpp");
 		metagen::RunStats regenerated;
-		CHECK_FMT(
+		CHECK_FMT
+		(
 			metagen::Run(options, regenerated) == 0 && fs::exists(out / "components.meta.cpp"),
 			"deleted output regenerated"
 		);
@@ -819,9 +1149,19 @@ namespace
 		// run takes both files from the cache (the names are cached with the entries).
 		WriteFileContents(src / "other" / "extra.h", "META_STRUCT()\nstruct Fine { int m_Q; };\n");
 		metagen::RunStats sameName;
-		CHECK_FMT(metagen::Run(options, sameName) == 2 && sameName.m_Errors >= 1, "two types with one name: error run");
+		CHECK_FMT
+		(
+			metagen::Run(options, sameName) == 2 && sameName.m_Errors >= 1,
+			"two types with one name: error run"
+		);
+
 		metagen::RunStats sameNameCached;
-		CHECK_FMT(metagen::Run(options, sameNameCached) == 2, "the duplicate is found from the cache too");
+		CHECK_FMT
+		(
+			metagen::Run(options, sameNameCached) == 2,
+			"the duplicate is found from the cache too"
+		);
+
 		WriteFileContents(src / "other" / "extra.h", "META_STRUCT()\nstruct Other { int m_Q; };\n");
 		metagen::RunStats sameNameFixed;
 		CHECK_FMT(metagen::Run(options, sameNameFixed) == 0, "renamed: the run succeeds");
@@ -834,7 +1174,9 @@ namespace
 	void TestOutputNames()
 	{
 		const fs::path root = fs::temp_directory_path() /
-			("metagen_names_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+			("metagen_names_" +
+			 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+
 		const fs::path src = root / "src";
 		const fs::path out = root / "out";
 		fs::create_directories(src / "core");
@@ -848,6 +1190,7 @@ namespace
 		{ (src / "core" / "Types.h").string(),
 							 (src / "graph" / "Types.h").string(),
 							 (src / "Solo.h").string() };
+
 		options.m_OutputDirectory = out.string();
 		options.m_Target = "names";
 		options.m_IncludeRoot = src.string();
@@ -862,17 +1205,20 @@ namespace
 		{
 			text += buffer;
 		}
+
 		std::fclose(listing);
 		const std::string outText = fs::path(out).lexically_normal().generic_string();
 		for (const char* name : { "core_Types.meta.cpp", "graph_Types.meta.cpp", "Solo.meta.cpp" })
 		{
-			CHECK_FMT(
+			CHECK_FMT
+			(
 				text.find(outText + "/" + name + "\n") != std::string::npos,
 				"the listing names %s:\n%s",
 				name,
 				text.c_str()
 			);
 		}
+
 		CHECK_FMT(!fs::exists(out), "listing the outputs creates nothing");
 
 		// The names the build system declared agree: the run goes on. A wrong one (the plain stem for a colliding stem) is an error
@@ -881,16 +1227,25 @@ namespace
 		{
 			{ (src / "core" / "Types.h").string(), (out / "core_Types.meta.cpp").string() },
 		};
+
 		metagen::RunStats agreed;
-		CHECK_FMT(metagen::Run(options, agreed) == 0 && fs::exists(out / "core_Types.meta.cpp"), "agreeing names");
+		CHECK_FMT
+		(
+			metagen::Run(options, agreed) == 0 && fs::exists(out / "core_Types.meta.cpp"),
+			"agreeing names"
+		);
+
 		options.m_ExpectedOutputs =
 		{
 			{ (src / "graph" / "Types.h").string(), (out / "Types.meta.cpp").string() },
 		};
+
 		options.m_OutputDirectory = (root / "out_wrong").string();
 		metagen::RunStats disagreed;
-		CHECK_FMT(
-			metagen::Run(options, disagreed) == 2 && !fs::exists(root / "out_wrong" / "graph_Types.meta.cpp"),
+		CHECK_FMT
+		(
+			metagen::Run(options, disagreed) == 2 &&
+				!fs::exists(root / "out_wrong" / "graph_Types.meta.cpp"),
 			"wrong name"
 		);
 
@@ -909,6 +1264,7 @@ fs::path TestsDirectory()
 bool ShouldUpdateGolden()
 {
 	const char* value = std::getenv("METAGEN_UPDATE_GOLDEN");
+
 	return value != nullptr && std::strcmp(value, "1") == 0;
 }
 

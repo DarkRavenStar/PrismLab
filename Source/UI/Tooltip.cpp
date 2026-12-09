@@ -8,7 +8,8 @@
 
 namespace
 {
-	constexpr f32 WRAP_WIDTH_IN_FONT_HEIGHTS = 28.0f; // line width of a tooltip, in heights of the current font
+	// line width of a tooltip, in heights of the current font
+	constexpr f32 WRAP_WIDTH_IN_FONT_HEIGHTS = 28.0f;
 
 	bool g_AreTooltipsShown = true; // ui::SetTooltipsShown
 
@@ -17,17 +18,21 @@ namespace
 	{
 		const bool hasText = text != nullptr && text[0] != '\0';
 		const bool hasLastLine = lastLine != nullptr && lastLine[0] != '\0';
-		if (!g_AreTooltipsShown || (!hasText && !hasLastLine) || ImGui::GetDragDropPayload() != nullptr)
+		if (!g_AreTooltipsShown || (!hasText && !hasLastLine) ||
+			ImGui::GetDragDropPayload() != nullptr)
 		{
 			return;
 		}
 
 		// The pointer only: a search field that takes the keyboard focus would otherwise cover its own results.
-		const bool isPointedAt = ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_NoNavOverride);
+		const bool isPointedAt =
+			ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_NoNavOverride);
+
 		if (!isPointedAt || !ImGui::BeginTooltip())
 		{
 			return;
 		}
+
 		ImGui::PushTextWrapPos(ImGui::GetFontSize() * WRAP_WIDTH_IN_FONT_HEIGHTS);
 		if (hasText)
 		{
@@ -38,10 +43,11 @@ namespace
 		{
 			ImGui::TextUnformatted(lastLine);
 		}
+
 		ImGui::PopTextWrapPos();
 		ImGui::EndTooltip();
 	}
-}  // namespace
+} // namespace
 
 namespace ui
 {

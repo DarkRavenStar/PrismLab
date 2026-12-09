@@ -12,12 +12,13 @@ using namespace core;
 
 namespace
 {
-// Compiles only without -Wunused-parameter / -Wunused-variable errors (warnings are errors in every preset).
+	// Compiles only without -Wunused-parameter / -Wunused-variable errors (warnings are errors in every preset).
 	u32 MarkUnusedAndReturnValue(u32 value, u32 spare)
 	{
 		MARK_UNUSED(spare);
 		const u32 local = 3;
 		MARK_UNUSED(local);
+
 		return value;
 	}
 
@@ -42,7 +43,7 @@ namespace
 	{
 		++g_FailedAssertCount;
 	}
-}  // namespace
+} // namespace
 
 TEST_CASE("LogFiltersByLevelAndFormats")
 {
@@ -101,11 +102,13 @@ TEST_CASE("LogContextsFilterAndDeliverIndependently")
 		.m_Sink = CaptureSink,
 		.m_SinkUserData = &quiet,
 	};
+
 	LogContext loudContext{
 		.m_MinimumLevel = LogLevel::TRACE,
 		.m_Sink = CaptureSink,
 		.m_SinkUserData = &loud,
 	};
+
 	LogTo(quietContext, LogLevel::INFO, "info %d", 1);
 	LogTo(loudContext, LogLevel::INFO, "info %d", 1);
 	LogTo(quietContext, LogLevel::ERR, "error");

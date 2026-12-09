@@ -26,14 +26,18 @@ namespace
 #else
 	constexpr std::string_view PATH_SEPARATORS = "/";
 #endif
-	constexpr std::string_view UNNAMED_DOCUMENT = "untitled"; // in the autosave name of a document without a file
+	// in the autosave name of a document without a file
+	constexpr std::string_view UNNAMED_DOCUMENT = "untitled";
 
 	// The file name of `path` without its folder and extension.
 	std::string_view FileStem(std::string_view path)
 	{
 		const std::size_t separator = path.find_last_of(PATH_SEPARATORS);
-		const std::string_view name = separator == std::string_view::npos ? path : path.substr(separator + 1);
+		const std::string_view name =
+			separator == std::string_view::npos ? path : path.substr(separator + 1);
+
 		const std::size_t dot = name.find_last_of('.');
+
 		return dot == std::string_view::npos || dot == 0 ? name : name.substr(0, dot);
 	}
 
@@ -58,7 +62,8 @@ namespace
 	// /proc/<number>/stat holds the process number, the program's name in brackets and then one field after another.
 	constexpr u32 FIRST_FIELD_AFTER_NAME = 3; // as the fields are numbered, from 1
 	constexpr u32 START_TIME_FIELD = 22;
-	constexpr std::size_t PROCESS_STAT_CAPACITY = 1024; // bytes: more than the fields up to the start time take
+	// bytes: more than the fields up to the start time take
+	constexpr std::size_t PROCESS_STAT_CAPACITY = 1024;
 
 	// The start time field of that file; 0 when there is none to read.
 	u64 ReadProcessStatStartTime(u32 processNumber)
@@ -77,7 +82,9 @@ namespace
 
 		// The name may hold spaces and brackets itself: the fields are counted from the last ')'.
 		std::size_t space = line.rfind(')');
-		for (u32 field = FIRST_FIELD_AFTER_NAME; field <= START_TIME_FIELD && space != std::string_view::npos; ++field)
+		for (u32 field = FIRST_FIELD_AFTER_NAME;
+			 field <= START_TIME_FIELD && space != std::string_view::npos;
+			 ++field)
 		{
 			space = line.find(' ', space + 1);
 		}
@@ -90,6 +97,7 @@ namespace
 		u64 startTime = 0;
 		const std::from_chars_result result =
 			std::from_chars(line.data() + space + 1, line.data() + line.size(), startTime);
+
 		return result.ec == std::errc() ? startTime : 0;
 	}
 #endif
@@ -124,7 +132,14 @@ namespace editor
 
 	bool IsSameFilePath(std::string_view first, std::string_view second)
 	{
-		return std::ranges::equal(first, second, {}, ComparablePathCharacter, ComparablePathCharacter);
+		return std::ranges::equal
+		(
+			first,
+			second,
+			{},
+			ComparablePathCharacter,
+			ComparablePathCharacter
+		);
 	}
 
 	void AddRecentFile(std::vector<std::string>& recentFiles, std::string_view path)
@@ -147,7 +162,8 @@ namespace editor
 	void RemoveRecentFile(std::vector<std::string>& recentFiles, std::string_view path)
 	{
 		const std::string removed(path); // `path` may be an entry of the list
-		std::erase_if(
+		std::erase_if
+		(
 			recentFiles,
 			[&removed](const std::string& entry) { return IsSameFilePath(entry, removed); }
 		);
@@ -158,10 +174,12 @@ namespace editor
 		std::vector<std::string> cleaned;
 		for (const std::string& entry : recentFiles)
 		{
-			const bool isKnown = std::ranges::any_of(
+			const bool isKnown = std::ranges::any_of
+			(
 				cleaned,
 				[&entry](const std::string& kept) { return IsSameFilePath(kept, entry); }
 			);
+
 			if (!entry.empty() && !isKnown && cleaned.size() < RECENT_FILE_CAPACITY)
 			{
 				cleaned.push_back(entry);
@@ -174,6 +192,7 @@ namespace editor
 	bool IsFileMissing(const char* path)
 	{
 		std::vector<u8> bytes;
+
 		return platform::ReadWholeFile(path, bytes) == platform::PlatformStatus::NOT_FOUND;
 	}
 
@@ -189,7 +208,8 @@ namespace editor
 
 	u32 ValidAutosaveInterval(u32 seconds)
 	{
-		return seconds == AUTOSAVE_OFF ? AUTOSAVE_OFF : std::max(seconds, MINIMUM_AUTOSAVE_INTERVAL_SECONDS);
+		return seconds == AUTOSAVE_OFF ? AUTOSAVE_OFF
+									   : std::max(seconds, MINIMUM_AUTOSAVE_INTERVAL_SECONDS);
 	}
 
 	bool AdvanceAutosaveTimer(
@@ -213,6 +233,7 @@ namespace editor
 		if (intervalSeconds == AUTOSAVE_OFF || !document.m_IsModified || isOnDisk)
 		{
 			state.m_WaitedSeconds = 0.0f;
+
 			return false;
 		}
 
@@ -223,10 +244,15 @@ namespace editor
 		}
 
 		state.m_WaitedSeconds = 0.0f;
+
 		return true;
 	}
 
-	void RecordAutosave(AutosaveState& state, const AutosaveDocument& document, std::string_view path)
+	void RecordAutosave(
+		AutosaveState& state,
+		const AutosaveDocument& document,
+		std::string_view path
+	)
 	{
 		state.m_DocumentSerial = document.m_Serial;
 		state.m_WrittenRevision = document.m_Revision;
@@ -259,6 +285,7 @@ namespace editor
 		path += AUTOSAVE_NAME_SUFFIX;
 		path += '.';
 		path += DOCUMENT_FILE_EXTENSION;
+
 		return path;
 	}
 
@@ -271,7 +298,9 @@ namespace editor
 	{
 		for (u32 repeat = 0; repeat < AUTOSAVE_NAME_ATTEMPTS; ++repeat)
 		{
-			std::string path = AutosaveFilePath(folder, documentPath, sessionId, documentSerial, repeat);
+			std::string path =
+				AutosaveFilePath(folder, documentPath, sessionId, documentSerial, repeat);
+
 			if (IsFileMissing(path.c_str()))
 			{
 				return path;
@@ -281,7 +310,11 @@ namespace editor
 		return "";
 	}
 
-	std::string TakeAutosaveToRemove(AutosaveState& state, u32 documentSerial, std::string_view savedPath)
+	std::string TakeAutosaveToRemove(
+		AutosaveState& state,
+		u32 documentSerial,
+		std::string_view savedPath
+	)
 	{
 		if (documentSerial != state.m_DocumentSerial || state.m_WrittenPath.empty())
 		{
@@ -339,10 +372,12 @@ namespace editor
 	bool ForgetRecoveryRecord(AutosaveState& state, std::string_view autosavePath)
 	{
 		const std::string forgotten(autosavePath); // `autosavePath` may be an entry of the list
-		const std::size_t erasedCount = std::erase_if(
+		const std::size_t erasedCount = std::erase_if
+		(
 			state.m_RecordedAutosaves,
 			[&forgotten](const std::string& recorded) { return IsSameFilePath(recorded, forgotten); }
 		);
+
 		return erasedCount > 0;
 	}
 
@@ -368,7 +403,9 @@ namespace editor
 		FILETIME exitTime = {};
 		FILETIME kernelTime = {};
 		FILETIME userTime = {};
-		const BOOL isRead = GetProcessTimes(process, &creationTime, &exitTime, &kernelTime, &userTime);
+		const BOOL isRead =
+			GetProcessTimes(process, &creationTime, &exitTime, &kernelTime, &userTime);
+
 		CloseHandle(process);
 		if (isRead == FALSE)
 		{
@@ -398,7 +435,8 @@ namespace editor
 		const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, processNumber);
 		if (process == nullptr)
 		{
-			return GetLastError() == ERROR_ACCESS_DENIED; // it is there, but belongs to someone else
+			// it is there, but belongs to someone else
+			return GetLastError() == ERROR_ACCESS_DENIED;
 		}
 
 		const bool isRunning = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;

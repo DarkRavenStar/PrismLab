@@ -35,13 +35,19 @@ namespace
 	void DoNotRecord(const FrameGraphPassContext&) {}
 
 	// A pass drawing to its own imported target, which is marked as an output when `isOutput` (otherwise nothing reads the pass and it is culled).
-	void AddTargetPass(FrameGraph& graph, const char* name, bool isOutput, const std::function<void()>& prepare)
+	void AddTargetPass(
+		FrameGraph& graph,
+		const char* name,
+		bool isOutput,
+		const std::function<void()>& prepare
+	)
 	{
 		const FrameGraphTexture target = ImportTexture(graph, MakeTargetDesc(name), false, 1);
 		if (isOutput)
 		{
 			MarkOutput(graph, target);
 		}
+
 		FrameGraphPassBuilder builder = BeginPass(graph, name);
 		WriteColorAttachment(builder, target, { .m_HasClear = true });
 		if (prepare) // an empty function: a pass without CPU work
@@ -61,8 +67,10 @@ namespace
 			{
 				return false;
 			}
+
 			std::this_thread::yield();
 		}
+
 		return true;
 	}
 } // namespace
@@ -87,6 +95,7 @@ TEST_CASE("PrepareOfACulledPassNeverRuns")
 				keptRuns.fetch_add(1);
 			}
 		);
+
 		AddTargetPass(
 			graph,
 			"Culled",
@@ -96,6 +105,7 @@ TEST_CASE("PrepareOfACulledPassNeverRuns")
 				culledRuns.fetch_add(1);
 			}
 		);
+
 		REQUIRE(CompileFrameGraph(graph, pool));
 		CHECK(graph.m_Stats.m_CulledPassCount == 1);
 		const u64 executedBefore = jobs::GetJobStats(jobSystem).m_ExecutedCount;
@@ -119,7 +129,8 @@ TEST_CASE("PreparesOfIndependentPassesOverlapOnTheJobSystem")
 	std::atomic<bool> secondStarted{ false };
 	std::atomic<bool> firstSawSecond{ false };
 	std::atomic<bool> secondSawFirst{ false };
-	AddTargetPass(
+	AddTargetPass
+	(
 		graph,
 		"First",
 		true,
@@ -129,7 +140,9 @@ TEST_CASE("PreparesOfIndependentPassesOverlapOnTheJobSystem")
 			firstSawSecond.store(WaitForOther(secondStarted));
 		}
 	);
-	AddTargetPass(
+
+	AddTargetPass
+	(
 		graph,
 		"Second",
 		true,
@@ -139,6 +152,7 @@ TEST_CASE("PreparesOfIndependentPassesOverlapOnTheJobSystem")
 			secondSawFirst.store(WaitForOther(firstStarted));
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK(RunFrameGraphPrepares(graph, context) == 2);
 	CHECK(firstSawSecond.load());
@@ -168,6 +182,7 @@ TEST_CASE("OneJobPerSurvivingPrepareAndNoneWithoutPrepare")
 			}
 		);
 	}
+
 	AddTargetPass(graph, "NoPrepare", true, std::function<void()>{});
 	REQUIRE(CompileFrameGraph(graph, pool));
 	const u64 executedBefore = jobs::GetJobStats(jobSystem).m_ExecutedCount;
@@ -201,6 +216,7 @@ TEST_CASE("EveryPassMergedIntoARenderPassIsPrepared")
 		},
 		DoNotRecord
 	);
+
 	AddPass
 	(
 		graph,
@@ -215,6 +231,7 @@ TEST_CASE("EveryPassMergedIntoARenderPassIsPrepared")
 		},
 		DoNotRecord
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK(graph.m_Stats.m_RenderPassCount == 1);
 	CHECK(graph.m_Stats.m_MergedPassCount == 1);
@@ -236,6 +253,7 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 		order.push_back(index);
 		isOnCaller = isOnCaller && jobs::CurrentThreadIndex(threadIdentity) == 0;
 	};
+
 	AddTargetPass(
 		graph,
 		"A",
@@ -245,6 +263,7 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 			record(0);
 		}
 	);
+
 	AddTargetPass(
 		graph,
 		"B",
@@ -254,6 +273,7 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 			record(1);
 		}
 	);
+
 	AddTargetPass(
 		graph,
 		"C",
@@ -263,6 +283,7 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 			record(2);
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK(RunFrameGraphPrepares(graph, RenderContext{}) == 3);
 	CHECK((order == std::vector<u32>{ 0, 1, 2 }));
@@ -277,7 +298,8 @@ TEST_CASE("ARecordCallbackSeesWhatItsOwnPrepareWrote")
 	FrameGraphPool pool;
 	ResetFrameGraph(graph);
 	constexpr u32 PREPARED_VALUE = 1234;
-	u32 written = 0; // not atomic: the counter wait inside RunFrameGraphPrepares is what makes this visible
+	// not atomic: the counter wait inside RunFrameGraphPrepares is what makes this visible
+	u32 written = 0;
 	u32 seen = 0;
 	const FrameGraphTexture target = ImportTexture(graph, MakeTargetDesc("Target"), false, 1);
 	MarkOutput(graph, target);
@@ -298,6 +320,7 @@ TEST_CASE("ARecordCallbackSeesWhatItsOwnPrepareWrote")
 			seen = written;
 		}
 	);
+
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK(RunFrameGraphPrepares(graph, context) == 1);
 	const FrameGraphPassContext passContext =
@@ -306,6 +329,7 @@ TEST_CASE("ARecordCallbackSeesWhatItsOwnPrepareWrote")
 		.m_PassIndex = 0,
 		.m_GpuPool = nullptr,
 	};
+
 	graph.m_Passes[0].m_Execute(passContext, graph.m_Passes[0].m_ExecuteData);
 	CHECK(seen == PREPARED_VALUE);
 }
@@ -325,6 +349,7 @@ TEST_CASE("AGraphThatIsNotCompiledPreparesNothing")
 			++runs;
 		}
 	);
+
 	CHECK(RunFrameGraphPrepares(graph, { .m_Jobs = &jobSystem }) == 0);
 	CHECK(runs == 0);
 }

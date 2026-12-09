@@ -1,7 +1,7 @@
 // Source/Core/Tests/StringPoolTests.cpp
 // StringPool: dedupe, stable ids across growth, find without insert, empty string.
 #include <cstring>
-#include <ostream>  // doctest prints a string_view operand through std::ostream; MSVC needs the full type
+#include <ostream> // doctest prints a string_view operand through std::ostream; MSVC needs the full type
 #include <string>
 #include <vector>
 
@@ -75,12 +75,14 @@ TEST_CASE("StringPoolGrowsAndKeepsIds")
 	{
 		ids.push_back(InternString(pool, "name_" + std::to_string(i)));
 	}
+
 	bool allMatch = true;
 	for (int i = 0; i < STRING_COUNT; ++i)
 	{
 		allMatch = allMatch && GetStringView(pool, ids[i]) == "name_" + std::to_string(i);
 		allMatch = allMatch && InternString(pool, "name_" + std::to_string(i)) == ids[i];
 	}
+
 	CHECK(allMatch);
 	CHECK(pool.m_StringCount == STRING_COUNT);
 	DestroyStringPool(pool);
@@ -104,7 +106,9 @@ TEST_CASE("StringPoolInternsTextWithEmbeddedNulOnce")
 
 TEST_CASE("StringPoolInternsAViewOfItsOwnTextWhileGrowing")
 {
-	StringPool pool = CreateStringPool(16, Allocator{ .m_Context = nullptr, .m_Functions = &MOVING_FUNCTIONS });
+	StringPool pool =
+		CreateStringPool(16, Allocator{ .m_Context = nullptr, .m_Functions = &MOVING_FUNCTIONS });
+
 	const StringId whole = InternString(pool, "abcdefghij"); // fills the 16 bytes exactly
 	REQUIRE(pool.m_UsedCharacterCount == pool.m_CharacterCapacity);
 	const StringId tail = InternString(pool, GetStringView(pool, whole).substr(1));
@@ -139,7 +143,9 @@ TEST_CASE("StringPoolGrowsAndFreesThroughItsAllocator")
 		CHECK(InternString(pool, text).m_Value != 0);
 	}
 	CHECK(pool.m_StringCount == 500);
-	CHECK(GetAllocationStats(tracker).m_LiveCount == 2); // one character buffer, one slot table, nothing else
+	// one character buffer, one slot table, nothing else
+	CHECK(GetAllocationStats(tracker).m_LiveCount == 2);
+
 	DestroyStringPool(pool);
 	CHECK(GetAllocationStats(tracker).m_LiveBytes == 0);
 	CHECK(ReportLeaks(tracker, false) == 0);

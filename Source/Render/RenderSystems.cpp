@@ -13,15 +13,27 @@ namespace render
 {
 	namespace
 	{
-		u32 ChooseMinimumItemsPerJob(u32 count, u32 threadCount, u32 minimumItemsPerJobFloor, u32 chunksPerThread)
+		u32 ChooseMinimumItemsPerJob(
+			u32 count,
+			u32 threadCount,
+			u32 minimumItemsPerJobFloor,
+			u32 chunksPerThread
+		)
 		{
 			const u32 chunks = std::max(1u, threadCount) * chunksPerThread;
+
 			return std::max(minimumItemsPerJobFloor, (count + chunks - 1) / chunks);
 		}
 
 		// Phase 1 of the cull for rows [begin, end): core::CullSpheres (SIMD, the same test as the serial CullInstances),
 		// writing the kept rows to slices[begin + k]. Returns k.
-		u32 CullChunk(const InstanceTable& table, const CullView& view, u32 begin, u32 end, u32* slices)
+		u32 CullChunk(
+			const InstanceTable& table,
+			const CullView& view,
+			u32 begin,
+			u32 end,
+			u32* slices
+		)
 		{
 			// CullSpheres numbers the rows from the start of the arrays it is given, so it gets the columns offset to `begin`
 			// and the rows are shifted back to table rows afterwards. It writes only inside the chunk's own slice (it needs
@@ -39,10 +51,12 @@ namespace render
 				end - begin,
 				slice
 			);
+
 			for (u32 k = 0; k < kept; ++k)
 			{
 				slice[k] += begin;
 			}
+
 			return kept;
 		}
 
@@ -54,11 +68,18 @@ namespace render
 
 	u32 CullMinimumItemsPerJob(u32 count, u32 threadCount)
 	{
-		const u32 rows =
-			ChooseMinimumItemsPerJob(count, threadCount, CULL_MINIMUM_ITEMS_PER_JOB, CULL_CHUNKS_PER_THREAD);
+		const u32 rows = ChooseMinimumItemsPerJob
+		(
+			count,
+			threadCount,
+			CULL_MINIMUM_ITEMS_PER_JOB,
+			CULL_CHUNKS_PER_THREAD
+		);
+
 		// Whole SIMD steps: every chunk then starts where the serial CullSpheres call starts a step, so a row goes through
 		// the vector lanes or the scalar tail in both alike (they may round differently where multiply-add is fused).
-		return (rows + core::simd::STREAM_WIDTH - 1) / core::simd::STREAM_WIDTH * core::simd::STREAM_WIDTH;
+		return (rows + core::simd::STREAM_WIDTH - 1) / core::simd::STREAM_WIDTH *
+			core::simd::STREAM_WIDTH;
 	}
 
 	void CullSystem(
@@ -74,8 +95,10 @@ namespace render
 		if (count == 0)
 		{
 			visibleRows.clear();
+
 			return;
 		}
+
 		jobs::JobSystem& jobs = *context.m_Jobs;
 		const u32 minimumItemsPerJob = CullMinimumItemsPerJob(count, jobs::ThreadCount(jobs));
 		const u32 chunkCount = (count + minimumItemsPerJob - 1) / minimumItemsPerJob;
@@ -95,12 +118,14 @@ namespace render
 				counts[chunk * CULL_COUNTER_STRIDE] = CullChunk(table, view, begin, end, slices);
 			}
 		);
+
 		u32 total = 0;
 		for (u32 chunk = 0; chunk < chunkCount; ++chunk)
 		{
 			scratch.m_CullOffsets[chunk] = total; // serial prefix over at most a few dozen numbers
 			total += counts[chunk * CULL_COUNTER_STRIDE];
 		}
+
 		visibleRows.resize(total);
 		u32* out = visibleRows.data();
 		const u32* offsets = scratch.m_CullOffsets.data();
@@ -114,7 +139,8 @@ namespace render
 			{
 				for (u32 chunk = beginChunk; chunk < endChunk; ++chunk)
 				{
-					std::memcpy(
+					std::memcpy
+					(
 						out + offsets[chunk],
 						slices + chunk * minimumItemsPerJob,
 						counts[chunk * CULL_COUNTER_STRIDE] * sizeof(u32)
@@ -144,7 +170,8 @@ namespace render
 			jobs,
 			"render.items",
 			count,
-			ChooseMinimumItemsPerJob(
+			ChooseMinimumItemsPerJob
+			(
 				count,
 				jobs::ThreadCount(jobs),
 				ITEM_MINIMUM_ITEMS_PER_JOB,
@@ -159,21 +186,29 @@ namespace render
 					{ table.m_BoundsX[row] - view.m_CameraPosition.x,
 											   table.m_BoundsY[row] - view.m_CameraPosition.y,
 											   table.m_BoundsZ[row] - view.m_CameraPosition.z };
+
 					const u32 materialIndex = table.m_Material[row];
 					items[i] =
-					{ .m_Key =
-									 MakeSortKey({ .m_Pass = pass,
-												   .m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
-												   .m_Mesh = table.m_Mesh[row],
-												   .m_Material = materialIndex,
-												   .m_NormalizedDepth = Length(delta) * inverseFar }),
+					{ .m_Key = MakeSortKey
+								 (
+									 { .m_Pass = pass,
+									   .m_Pipeline =
+										   materials.m_Pool.m_Items[materialIndex].m_Pipeline,
+									   .m_Mesh = table.m_Mesh[row],
+									   .m_Material = materialIndex,
+									   .m_NormalizedDepth = Length(delta) * inverseFar }
+								 ),
 								 .m_InstanceRow = row };
 				}
 			}
 		);
 	}
 
-	void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, FrameScratch& scratch)
+	void SortSystem(
+		const RenderContext& context,
+		std::vector<DrawItem>& items,
+		FrameScratch& scratch
+	)
 	{
 		PROFILE_ZONE("render::SortSystem");
 		const u32 itemCount = static_cast<u32>(items.size());
@@ -181,14 +216,17 @@ namespace render
 		{
 			return;
 		}
+
 		jobs::JobSystem& jobs = *context.m_Jobs;
 		std::vector<DrawItem>& scratchItems = scratch.m_SortScratch;
 		scratchItems.resize(itemCount);
-		const u32 chunkTarget = std::clamp(
+		const u32 chunkTarget = std::clamp
+		(
 			jobs::ThreadCount(jobs),
 			1u,
 			std::min(SORT_MAX_CHUNKS, std::max(1u, itemCount / SORT_MINIMUM_CHUNK_ITEMS))
 		);
+
 		const u32 minimumItemsPerJob = (itemCount + chunkTarget - 1) / chunkTarget;
 		const u32 chunkCount = (itemCount + minimumItemsPerJob - 1) / minimumItemsPerJob;
 		constexpr u32 CHUNK_HISTOGRAM_SIZE = SORT_PASS_COUNT * SORT_DIGIT_COUNT;
@@ -218,6 +256,7 @@ namespace render
 				}
 			}
 		);
+
 		// Until a scatter has run, `from` holds the items in the order of the first scan, so its per-chunk counts still fit.
 		bool hasMovedItems = false;
 		for (u32 pass = 0; pass < SORT_PASS_COUNT; ++pass)
@@ -227,24 +266,31 @@ namespace render
 			for (u32 chunk = 0; chunk < chunkCount; ++chunk)
 			{
 				firstDigitTotal += histograms
-					[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT + firstDigit];
+					[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT +
+					 firstDigit];
 			}
+
 			if (firstDigitTotal == itemCount)
 			{
 				continue; // every key has the same digit here
 			}
+
 			if (hasMovedItems)
 			{
 				// A scatter changed which keys each chunk of `from` holds, so this pass's per-chunk histogram is counted
 				// again on the current order (parallel, one digit only).
 				for (u32 chunk = 0; chunk < chunkCount; ++chunk)
 				{
-					std::memset(
-						&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT],
+					std::memset
+					(
+						&histograms
+							[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
+							 pass * SORT_DIGIT_COUNT],
 						0,
 						SORT_DIGIT_COUNT * sizeof(u32)
 					);
 				}
+
 				jobs::ParallelFor
 				(
 					jobs,
@@ -253,8 +299,9 @@ namespace render
 					minimumItemsPerJob,
 					[&](u32 begin, u32 end, u32 chunk)
 					{
-						u32* histogram =
-							&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT];
+						u32* histogram = &histograms
+											 [static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
+											  pass * SORT_DIGIT_COUNT];
 						for (u32 i = begin; i < end; ++i)
 						{
 							++histogram[DigitOf((*from)[i].m_Key, pass)];
@@ -262,6 +309,7 @@ namespace render
 					}
 				);
 			}
+
 			// Serial prefix over digit x chunk: the part that does not shrink with more workers.
 			u32 running = 0;
 			for (u32 digit = 0; digit < SORT_DIGIT_COUNT; ++digit)
@@ -269,10 +317,12 @@ namespace render
 				for (u32 chunk = 0; chunk < chunkCount; ++chunk)
 				{
 					offsets[static_cast<size_t>(chunk) * SORT_DIGIT_COUNT + digit] = running;
-					running +=
-						histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT + digit];
+					running += histograms
+						[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
+						 pass * SORT_DIGIT_COUNT + digit];
 				}
 			}
+
 			const std::vector<DrawItem>& source = *from;
 			std::vector<DrawItem>& target = *to;
 			jobs::ParallelFor
@@ -290,9 +340,11 @@ namespace render
 					}
 				}
 			);
+
 			std::swap(from, to);
 			hasMovedItems = true;
 		}
+
 		if (from != &items)
 		{
 			items.swap(scratchItems);

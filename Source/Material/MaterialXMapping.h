@@ -1,6 +1,7 @@
 // Source/Material/MaterialXMapping.h
 // Internal to the MaterialX reader and writer: the view of the node catalogue's `mtlx*` metadata (Nodes/*.meta) and small
 // helpers for value text. The mapping is documented for users in Source/Material/README.md ("MaterialX").
+
 #pragma once
 
 #include <array>
@@ -26,18 +27,22 @@ namespace material::mtlx
 
 		// MaterialX name of input / output `index` ("" when the record names none).
 		const char* InputName(u32 index) const;
+
 		const char* OutputName(u32 index) const;
 	};
 
 	KindMapping MappingFor(const NodeCatalog& catalogue, u32 kind);
+
 	// First kind with this code path, INVALID_TYPE when the catalogue has none.
 	u32 FindKindByForm(const NodeCatalog& catalogue, Form form);
 
 	// Names that tie a PrismLab convention to a MaterialX construct (documented in the README).
-	constexpr const char* HELPER_MARK = "__"; // helper nodes written beside a node carry this in their name
+	// helper nodes written beside a node carry this in their name
+	constexpr const char* HELPER_MARK = "__";
 	constexpr const char* FRESNEL_NODEDEF = "ND_prism_fresnel_float";
 	constexpr const char* FRESNEL_NODEGRAPH = "NG_prism_fresnel_float";
-	constexpr const char* TEXTURE_FILE_PREFIX = "prismlab-slot-"; // image file "prismlab-slot-<n>.png" = texture slot n
+	// image file "prismlab-slot-<n>.png" = texture slot n
+	constexpr const char* TEXTURE_FILE_PREFIX = "prismlab-slot-";
 	constexpr const char* TEXTURE_FILE_SUFFIX = ".png";
 	// MaterialX category of the view direction. It points from the eye to the surface (libraries/nprlib: the shading
 	// languages' view vector), so PrismLab's ViewDirection (surface to camera) is that node multiplied by -1.
@@ -51,15 +56,21 @@ namespace material::mtlx
 
 	// MaterialX type name of a socket type ("float", "vector2", "vector3", "color3", "surfaceshader").
 	const char* TypeName(SocketType type);
+
 	// Number of numeric components of a socket type's value (0 for SURFACE).
 	u32 ComponentCount(SocketType type);
+
 	// "x" / "x, y" / "x, y, z" with enough digits to read back the same float.
 	std::string FormatValue(const Vec4& value, u32 componentCount);
+
 	std::string FormatFloat(f32 value);
+
 	// Parses a MaterialX value of `componentCount` numbers (comma or space separated). False when the count is wrong.
 	// Numbers are read locale-independently and must be finite: "nan", "inf", hex floats and a number that overflows are refused.
 	bool ParseValue(std::string_view text, u32 componentCount, Vec4& value);
+
 	bool ParseFiniteFloat(std::string_view token, f32& number);
+
 	// MaterialX booleans are exactly "true" and "false"; the number is 1 or 0.
 	bool ParseBoolean(std::string_view text, f32& number);
 

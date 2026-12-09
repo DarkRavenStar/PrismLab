@@ -10,7 +10,12 @@ namespace ui
 	{
 		// Cuts an axis-aligned glyph quad (vertices 0 top-left, 2 bottom-right) at a clip rectangle and gives the cut quad's uv with it.
 		// Returns false when nothing is left.
-		bool ClipQuad(const TextVertex* quad, const ImVec4& clip, ImVec2 positions[4], ImVec2 uvs[4])
+		bool ClipQuad(
+			const TextVertex* quad,
+			const ImVec4& clip,
+			ImVec2 positions[4],
+			ImVec2 uvs[4]
+		)
 		{
 			const f32 left = std::max(quad[0].x, clip.x);
 			const f32 right = std::min(quad[2].x, clip.z);
@@ -20,12 +25,14 @@ namespace ui
 			{
 				return false;
 			}
+
 			const f32 width = quad[2].x - quad[0].x;
 			const f32 height = quad[2].y - quad[0].y;
 			const f32 u0 = quad[0].m_U + (quad[2].m_U - quad[0].m_U) * (left - quad[0].x) / width;
 			const f32 u1 = quad[0].m_U + (quad[2].m_U - quad[0].m_U) * (right - quad[0].x) / width;
 			const f32 v0 = quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (top - quad[0].y) / height;
-			const f32 v1 = quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (bottom - quad[0].y) / height;
+			const f32 v1 =
+				quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (bottom - quad[0].y) / height;
 			positions[0] = ImVec2(left, top);
 			positions[1] = ImVec2(right, top);
 			positions[2] = ImVec2(right, bottom);
@@ -34,6 +41,7 @@ namespace ui
 			uvs[1] = ImVec2(u1, v0);
 			uvs[2] = ImVec2(u1, v1);
 			uvs[3] = ImVec2(u0, v1);
+
 			return true;
 		}
 	} // namespace
@@ -41,12 +49,18 @@ namespace ui
 	f32 PixelsPerEmForLineHeight(const MsdfAtlas& atlas, f32 lineHeight)
 	{
 		const f32 heightEm = atlas.m_AscentEm - atlas.m_DescentEm;
+
 		return heightEm > 0.0f ? lineHeight / heightEm : lineHeight;
 	}
 
 	f32 MsdfTextWidth(const MsdfTextBackend& backend, f32 lineHeight, const char* text)
 	{
-		return MeasureTextWidth(*backend.m_Atlas, text, PixelsPerEmForLineHeight(*backend.m_Atlas, lineHeight));
+		return MeasureTextWidth
+		(
+			*backend.m_Atlas,
+			text,
+			PixelsPerEmForLineHeight(*backend.m_Atlas, lineHeight)
+		);
 	}
 
 	void AddMsdfText(
@@ -63,6 +77,7 @@ namespace ui
 		{
 			return;
 		}
+
 		const MsdfAtlas& atlas = *backend.m_Atlas;
 		const f32 pixelsPerEm = PixelsPerEmForLineHeight(atlas, lineHeight);
 		const f32 baseline = position.y + atlas.m_AscentEm * pixelsPerEm;
@@ -79,17 +94,22 @@ namespace ui
 			StyleReachEm(ClampTextStyle(atlas, backend.m_Style)),
 			quads
 		);
+
 		if (quads.empty())
 		{
 			return;
 		}
+
 		drawList->AddCallback(backend.m_BeginCallback, const_cast<MsdfTextBackend*>(&backend));
 		drawList->PushTexture(ImTextureRef(backend.m_AtlasTexture));
-		drawList->PrimReserve(
+		drawList->PrimReserve
+		(
 			static_cast<int>(quads.size() / VERTICES_PER_GLYPH * INDICES_PER_GLYPH),
 			static_cast<int>(quads.size())
 		);
-		for (size_t first = 0; first + VERTICES_PER_GLYPH <= quads.size(); first += VERTICES_PER_GLYPH)
+
+		for (size_t first = 0; first + VERTICES_PER_GLYPH <= quads.size();
+			 first += VERTICES_PER_GLYPH)
 		{
 			const TextVertex* quad = &quads[first];
 			ImVec2 positions[4];
@@ -112,6 +132,7 @@ namespace ui
 						ImVec2(0, 0),
 						color
 					);
+
 					continue;
 				}
 			}
@@ -123,6 +144,7 @@ namespace ui
 					uvs[i] = ImVec2(quad[i].m_U, quad[i].m_V);
 				}
 			}
+
 			drawList->PrimQuadUV
 			(
 				positions[0],
@@ -136,6 +158,7 @@ namespace ui
 				color
 			);
 		}
+
 		drawList->PopTexture();
 		drawList->AddCallback(backend.m_EndCallback, const_cast<MsdfTextBackend*>(&backend));
 	}

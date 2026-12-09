@@ -28,7 +28,13 @@ namespace render
 		// A grid of (columns x rows) quads over a surface; `at` maps (u, v) in 0..1 to a position and writes the normal.
 		// `flip` swaps the winding so the front face (counter-clockwise) points outwards for the surface's parametrisation.
 		template <typename SurfaceFunction>
-		void AddGrid(MeshGeometry& mesh, u32 columns, u32 rows, SurfaceFunction surface, bool isWindingFlipped)
+		void AddGrid(
+			MeshGeometry& mesh,
+			u32 columns,
+			u32 rows,
+			SurfaceFunction surface,
+			bool isWindingFlipped
+		)
 		{
 			const u32 first = static_cast<u32>(mesh.m_Vertices.size());
 			for (u32 row = 0; row <= rows; ++row)
@@ -42,6 +48,7 @@ namespace render
 					mesh.m_Vertices.push_back(MakeVertex(position, normal, u, v));
 				}
 			}
+
 			const u32 stride = columns + 1;
 			for (u32 row = 0; row < rows; ++row)
 			{
@@ -99,6 +106,7 @@ namespace render
 					{ 0, 1, 0 },
 				},
 			};
+
 			for (const auto& face : faces)
 			{
 				const u32 first = static_cast<u32>(mesh.m_Vertices.size());
@@ -109,7 +117,9 @@ namespace render
 					const core::Vec3 p = face[0] * 0.5f + face[1] * u + face[2] * v;
 					mesh.m_Vertices.push_back(MakeVertex(p, face[0], u + 0.5f, v + 0.5f));
 				}
-				mesh.m_Indices.insert(
+
+				mesh.m_Indices.insert
+				(
 					mesh.m_Indices.end(),
 					{ first, first + 1, first + 3, first, first + 3, first + 2 }
 				);
@@ -127,7 +137,11 @@ namespace render
 				{
 					const f32 phi = v * core::PI;
 					const f32 theta = u * 2.0f * core::PI;
-					normal = { std::sin(phi) * std::cos(theta), std::cos(phi), std::sin(phi) * std::sin(theta) };
+					normal =
+					{ std::sin(phi) * std::cos(theta),
+							   std::cos(phi),
+							   std::sin(phi) * std::sin(theta) };
+
 					return normal * 0.5f;
 				},
 				true
@@ -147,6 +161,7 @@ namespace render
 					const f32 phi = v * 2.0f * core::PI;
 					const core::Vec3 ring = { std::cos(theta), 0.0f, std::sin(theta) };
 					normal = ring * std::cos(phi) + core::Vec3{ 0.0f, std::sin(phi), 0.0f };
+
 					return ring * TORUS_MAJOR_RADIUS + normal * TORUS_MINOR_RADIUS;
 				},
 				false
@@ -165,10 +180,12 @@ namespace render
 				{
 					const f32 theta = u * 2.0f * core::PI;
 					normal = { std::cos(theta), 0.0f, std::sin(theta) };
+
 					return core::Vec3{ normal.x * 0.5f, v - 0.5f, normal.z * 0.5f };
 				},
 				false
 			);
+
 			for (u32 cap = 0; cap < 2; ++cap)
 			{
 				const f32 y = cap == 0 ? 0.5f : -0.5f;
@@ -177,13 +194,19 @@ namespace render
 				mesh.m_Vertices.push_back(MakeVertex({ 0.0f, y, 0.0f }, normal, 0.5f, 0.5f));
 				for (u32 i = 0; i <= segments; ++i)
 				{
-					const f32 theta = static_cast<f32>(i) / static_cast<f32>(segments) * 2.0f * core::PI;
+					const f32 theta =
+						static_cast<f32>(i) / static_cast<f32>(segments) * 2.0f * core::PI;
 					const f32 c = std::cos(theta);
 					const f32 s = std::sin(theta);
-					mesh.m_Vertices.push_back(
-						MakeVertex({ c * 0.5f, y, s * 0.5f }, normal, c * 0.5f + 0.5f, s * 0.5f + 0.5f)
-					);
+					mesh.m_Vertices.push_back(MakeVertex
+					(
+						{ c * 0.5f, y, s * 0.5f },
+						normal,
+						c * 0.5f + 0.5f,
+						s * 0.5f + 0.5f
+					));
 				}
+
 				for (u32 i = 0; i < segments; ++i)
 				{
 					const u32 a = center + 1 + i;
@@ -215,8 +238,10 @@ namespace render
 		if (mesh.m_Vertices.empty())
 		{
 			mesh.m_BoundingSphere = {};
+
 			return;
 		}
+
 		core::Vec3 low = { 1e30f, 1e30f, 1e30f };
 		core::Vec3 high = { -1e30f, -1e30f, -1e30f };
 		for (const Vertex& v : mesh.m_Vertices)
@@ -225,18 +250,24 @@ namespace render
 			{ std::fmin(low.x, v.m_Position[0]),
 					std::fmin(low.y, v.m_Position[1]),
 					std::fmin(low.z, v.m_Position[2]) };
+
 			high =
 			{ std::fmax(high.x, v.m_Position[0]),
 					 std::fmax(high.y, v.m_Position[1]),
 					 std::fmax(high.z, v.m_Position[2]) };
 		}
+
 		const core::Vec3 center = (low + high) * 0.5f;
 		f32 radius = 0.0f;
 		for (const Vertex& v : mesh.m_Vertices)
 		{
-			radius =
-				std::fmax(radius, Length(core::Vec3{ v.m_Position[0], v.m_Position[1], v.m_Position[2] } - center));
+			radius = std::fmax
+			(
+				radius,
+				Length(core::Vec3{ v.m_Position[0], v.m_Position[1], v.m_Position[2] } - center)
+			);
 		}
+
 		mesh.m_BoundingSphere = { center, radius };
 	}
 
@@ -246,23 +277,15 @@ namespace render
 		MeshGeometry mesh;
 		switch (shape)
 		{
-		case MeshShape::CUBE:
-			MakeCube(mesh);
-			break;
-		case MeshShape::SPHERE:
-			MakeSphere(mesh, d);
-			break;
-		case MeshShape::TORUS:
-			MakeTorus(mesh, d);
-			break;
-		case MeshShape::CYLINDER:
-			MakeCylinder(mesh, d);
-			break;
-		case MeshShape::PLANE:
-			MakePlane(mesh);
-			break;
+		case MeshShape::CUBE: MakeCube(mesh); break;
+		case MeshShape::SPHERE: MakeSphere(mesh, d); break;
+		case MeshShape::TORUS: MakeTorus(mesh, d); break;
+		case MeshShape::CYLINDER: MakeCylinder(mesh, d); break;
+		case MeshShape::PLANE: MakePlane(mesh); break;
 		}
+
 		ComputeBoundingSphere(mesh);
+
 		return mesh;
 	}
 
@@ -270,17 +293,13 @@ namespace render
 	{
 		switch (shape)
 		{
-		case MeshShape::CUBE:
-			return "cube";
-		case MeshShape::SPHERE:
-			return "sphere";
-		case MeshShape::TORUS:
-			return "torus";
-		case MeshShape::CYLINDER:
-			return "cylinder";
-		case MeshShape::PLANE:
-			return "plane";
+		case MeshShape::CUBE: return "cube";
+		case MeshShape::SPHERE: return "sphere";
+		case MeshShape::TORUS: return "torus";
+		case MeshShape::CYLINDER: return "cylinder";
+		case MeshShape::PLANE: return "plane";
 		}
+
 		return "?";
 	}
 } // namespace render

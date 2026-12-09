@@ -41,6 +41,7 @@ float4 ShadeForward(
 	const float hemisphere = 0.5 + 0.5 * n.y;
 	float3 color = (diffuse + specular) * lightColor * nl;
 	color += ambientColor * baseColor * hemisphere * (1.0 - 0.5 * metallic);
+
 	return float4(pow(saturate(color), 1.0 / 2.2), 1.0);
 }
 

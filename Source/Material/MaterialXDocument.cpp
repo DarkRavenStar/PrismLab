@@ -22,13 +22,20 @@ namespace
 {
 	namespace mx = MaterialX;
 
-	constexpr u32 VALIDATION_LINE_LIMIT = 32; // a broken file can produce one line per element; the rest is counted
+	// a broken file can produce one line per element; the rest is counted
+	constexpr u32 VALIDATION_LINE_LIMIT = 32;
 
 	// 1-based line of a byte offset, for parse errors.
 	u32 LineOfOffset(std::string_view text, ptrdiff_t offset)
 	{
-		const size_t end = std::min(text.size(), static_cast<size_t>(std::max<ptrdiff_t>(offset, 0)));
-		return 1 + static_cast<u32>(std::count(text.begin(), text.begin() + static_cast<ptrdiff_t>(end), '\n'));
+		const size_t end =
+			std::min(text.size(), static_cast<size_t>(std::max<ptrdiff_t>(offset, 0)));
+
+		return 1 +
+			static_cast<u32>
+			(
+				   std::count(text.begin(), text.begin() + static_cast<ptrdiff_t>(end), '\n')
+			);
 	}
 
 	// The library skips some elements without a message (MaterialXFormat/XmlIo.cpp, elementFromXml): a child whose name an
@@ -47,26 +54,33 @@ namespace
 				{
 					continue;
 				}
+
 				const std::string_view category = child.name();
 				const std::string_view name = child.attribute("name").value();
 				if (category == "xi:include")
 				{
-					report.Add(
+					report.Add
+					(
 						material::Severity::WARNING,
 						"xi:include '" + std::string(child.attribute("href").value()) +
 							"' is not followed (files are not read on behalf of a document): its nodes are missing"
 					);
+
 					continue;
 				}
+
 				if (!name.empty() && !names.insert(name).second)
 				{
-					report.Add(
+					report.Add
+					(
 						material::Severity::WARNING,
 						std::string(category) + " '" + std::string(name) + "' in <" + node.name() +
 							"> has the name of an earlier element there: the second one is not imported"
 					);
+
 					continue;
 				}
+
 				stack.push_back(child);
 			}
 		}
@@ -92,15 +106,20 @@ namespace
 				{
 					report.Add(severity, std::string(prefix) + message.substr(begin, end - begin));
 				}
+
 				++lineCount;
 			}
+
 			begin = end + 1;
 		}
+
 		if (lineCount > VALIDATION_LINE_LIMIT)
 		{
-			report.Add(
+			report.Add
+			(
 				severity,
-				std::string(prefix) + std::to_string(lineCount - VALIDATION_LINE_LIMIT) + " more validation messages"
+				std::string(prefix) + std::to_string(lineCount - VALIDATION_LINE_LIMIT) +
+					" more validation messages"
 			);
 		}
 	}
@@ -119,12 +138,14 @@ namespace
 		const mx::DocumentPtr definitions = mx::createDocument();
 		mx::XmlReadOptions options;
 		options.readXIncludeFunction = nullptr;
-		mx::readFromXmlBuffer(
+		mx::readFromXmlBuffer
+		(
 			definitions,
 			reinterpret_cast<const char*>(MATERIALX_STANDARD_DEFINITIONS),
 			mx::FileSearchPath(),
 			&options
 		);
+
 		const mx::DocumentPtr checked = document->copy();
 		checked->importLibrary(definitions);
 		std::string message;
@@ -142,6 +163,7 @@ namespace
 		std::vector<std::pair<mx::ConstElementPtr, u32>> stack{
 			{ source, material::mtlx::NO_ELEMENT },
 		};
+
 		while (!stack.empty())
 		{
 			const auto [element, parent] = stack.back();
@@ -155,6 +177,7 @@ namespace
 			{
 				row.m_Attributes.push_back({ name, element->getAttribute(name) });
 			}
+
 			document.m_Elements.push_back(std::move(row));
 			if (parent == material::mtlx::NO_ELEMENT)
 			{
@@ -164,6 +187,7 @@ namespace
 			{
 				document.m_Elements[parent].m_Children.push_back(index);
 			}
+
 			const std::vector<mx::ElementPtr>& children = element->getChildren();
 			for (auto child = children.rbegin(); child != children.rend();
 				 ++child) // reversed: popped in document order
@@ -182,9 +206,11 @@ namespace
 		{
 			target->setAttribute(attribute.m_Name, attribute.m_Value);
 		}
+
 		std::vector<std::pair<u32, mx::ElementPtr>> stack{
 			{ document.m_Root, target },
 		};
+
 		while (!stack.empty())
 		{
 			const auto [index, element] = stack.back();
@@ -192,14 +218,18 @@ namespace
 			for (const u32 childIndex : document.m_Elements[index].m_Children)
 			{
 				const material::mtlx::Element& child = document.m_Elements[childIndex];
-				mx::ElementPtr created = element->addChildOfCategory(child.m_Category, child.m_Name);
+				mx::ElementPtr created =
+					element->addChildOfCategory(child.m_Category, child.m_Name);
+
 				for (const material::mtlx::ElementAttribute& attribute : child.m_Attributes)
 				{
 					created->setAttribute(attribute.m_Name, attribute.m_Value);
 				}
+
 				stack.emplace_back(childIndex, created);
 			}
 		}
+
 		return target;
 	}
 } // namespace
@@ -213,25 +243,35 @@ namespace material::mtlx
 		{
 			// pugixml first: its error names the line, and the walk finds what the library would skip silently.
 			pugi::xml_document xml;
-			const pugi::xml_parse_result parsed = xml.load_buffer(text.data(), text.size(), pugi::parse_default);
+			const pugi::xml_parse_result parsed =
+				xml.load_buffer(text.data(), text.size(), pugi::parse_default);
+
 			if (!parsed)
 			{
-				report.Add(
+				report.Add
+				(
 					Severity::ERROR,
-					"MaterialX import: the file is not valid XML (" + std::string(parsed.description()) + " at line " +
+					"MaterialX import: the file is not valid XML (" +
+						std::string(parsed.description()) + " at line " +
 						std::to_string(LineOfOffset(text, parsed.offset)) + ")"
 				);
+
 				return false;
 			}
+
 			const pugi::xml_node root = xml.document_element();
 			if (std::string_view(root.name()) != "materialx")
 			{
-				report.Add(
+				report.Add
+				(
 					Severity::ERROR,
-					"MaterialX import: the root element is <" + std::string(root.name()) + ">, not <materialx>"
+					"MaterialX import: the root element is <" + std::string(root.name()) +
+						">, not <materialx>"
 				);
+
 				return false;
 			}
+
 			ReportSkippedElements(root, report);
 
 			mx::DocumentPtr library = mx::createDocument();
@@ -241,20 +281,29 @@ namespace material::mtlx
 			mx::readFromXmlBuffer(library, terminated.c_str(), mx::FileSearchPath(), &options);
 			Validate(library, Severity::INFO, "MaterialX validation: ", report);
 			CopyFromLibrary(library, document);
+
 			return true;
 		}
 		catch (const std::exception& exception)
 		{
-			report.Add(
+			report.Add
+			(
 				Severity::ERROR,
-				std::string("MaterialX import: the MaterialX library rejected the file (") + exception.what() + ")"
+				std::string("MaterialX import: the MaterialX library rejected the file (") +
+					exception.what() + ")"
 			);
 		}
 		catch (...)
 		{
-			report.Add(Severity::ERROR, "MaterialX import: the MaterialX library rejected the file");
+			report.Add
+			(
+				Severity::ERROR,
+				"MaterialX import: the MaterialX library rejected the file"
+			);
 		}
+
 		document = Document{};
+
 		return false;
 	}
 
@@ -264,27 +313,38 @@ namespace material::mtlx
 		if (document.m_Root >= document.m_Elements.size())
 		{
 			report.Add(Severity::ERROR, "MaterialX export: the document has no root element");
+
 			return false;
 		}
+
 		try
 		{
 			const mx::DocumentPtr library = CopyToLibrary(document);
 			Validate(library, Severity::WARNING, "MaterialX export does not validate: ", report);
 			text = mx::writeToXmlString(library);
+
 			return true;
 		}
 		catch (const std::exception& exception)
 		{
-			report.Add(
+			report.Add
+			(
 				Severity::ERROR,
-				std::string("MaterialX export: the MaterialX library refused the document (") + exception.what() + ")"
+				std::string("MaterialX export: the MaterialX library refused the document (") +
+					exception.what() + ")"
 			);
 		}
 		catch (...)
 		{
-			report.Add(Severity::ERROR, "MaterialX export: the MaterialX library refused the document");
+			report.Add
+			(
+				Severity::ERROR,
+				"MaterialX export: the MaterialX library refused the document"
+			);
 		}
+
 		text.clear();
+
 		return false;
 	}
 
@@ -293,11 +353,13 @@ namespace material::mtlx
 		Document document;
 		Element root;
 		root.m_Category = "materialx";
-		root.m_Attributes.push_back(
-			{ "version", std::to_string(MATERIALX_MAJOR_VERSION) + "." + std::to_string(MATERIALX_MINOR_VERSION) }
-		);
+		root.m_Attributes.push_back({ "version",
+									  std::to_string(MATERIALX_MAJOR_VERSION) + "." +
+										  std::to_string(MATERIALX_MINOR_VERSION) });
+
 		document.m_Elements.push_back(std::move(root));
 		document.m_Root = 0;
+
 		return document;
 	}
 
@@ -310,10 +372,16 @@ namespace material::mtlx
 		element.m_Parent = parent;
 		document.m_Elements.push_back(std::move(element));
 		document.m_Elements[parent].m_Children.push_back(index);
+
 		return index;
 	}
 
-	void SetAttribute(Document& document, u32 element, std::string_view name, std::string_view value)
+	void SetAttribute(
+		Document& document,
+		u32 element,
+		std::string_view name,
+		std::string_view value
+	)
 	{
 		std::vector<ElementAttribute>& attributes = document.m_Elements[element].m_Attributes;
 		for (ElementAttribute& attribute : attributes)
@@ -321,9 +389,11 @@ namespace material::mtlx
 			if (attribute.m_Name == name)
 			{
 				attribute.m_Value = std::string(value);
+
 				return;
 			}
 		}
+
 		attributes.push_back({ std::string(name), std::string(value) });
 	}
 
@@ -336,24 +406,37 @@ namespace material::mtlx
 				return &attribute.m_Value;
 			}
 		}
+
 		return nullptr;
 	}
 
-	std::string_view AttributeOr(const Element& element, std::string_view name, std::string_view fallback)
+	std::string_view AttributeOr(
+		const Element& element,
+		std::string_view name,
+		std::string_view fallback
+	)
 	{
 		const std::string* value = FindAttribute(element, name);
+
 		return value ? std::string_view(*value) : fallback;
 	}
 
-	u32 FindChild(const Document& document, u32 element, std::string_view category, std::string_view name)
+	u32 FindChild(
+		const Document& document,
+		u32 element,
+		std::string_view category,
+		std::string_view name
+	)
 	{
 		for (const u32 child : document.m_Elements[element].m_Children)
 		{
-			if (document.m_Elements[child].m_Category == category && document.m_Elements[child].m_Name == name)
+			if (document.m_Elements[child].m_Category == category &&
+				document.m_Elements[child].m_Name == name)
 			{
 				return child;
 			}
 		}
+
 		return NO_ELEMENT;
 	}
 } // namespace material::mtlx

@@ -4,6 +4,7 @@
 // Why: opening the target with "wb" truncates it at once, so a crash, a full disk or a power cut in the middle of a save
 // leaves the user with half a file and no old one. With a temporary file the target is either the old or the new content.
 // Who calls it: document, settings, MaterialX and scene saving in Source/Editor and Source/Scene.
+
 #pragma once
 
 #include <span>
@@ -40,7 +41,8 @@ namespace platform
 	// Elsewhere than Windows the new file keeps the permissions of the file it replaces, where the file system allows it,
 	// and the folder is flushed after the rename so the replacement itself survives a power cut (also as far as the file
 	// system allows: a refused folder flush is not reported).
-	[[nodiscard]] PlatformStatus WriteFileAtomically(
+	[[nodiscard]] PlatformStatus WriteFileAtomically
+	(
 		const char* path,
 		std::span<const u8> bytes,
 		FailedReplaceOp failedReplace = FailedReplaceOp::KEEP_TEMPORARY

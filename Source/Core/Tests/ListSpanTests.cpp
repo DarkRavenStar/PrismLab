@@ -17,6 +17,7 @@ namespace
 		{
 			total += value;
 		}
+
 		return total;
 	}
 }  // namespace

@@ -9,6 +9,7 @@
 // CPU work first: the prepare callback of every surviving pass runs as one job on context.m_Jobs (RunFrameGraphPrepares) and
 // the executor waits for all of them; only then does it record, in plan order, on the calling thread (the one that owns the
 // device). Recording stays there because Device keeps one command buffer and one set of binding state per frame.
+
 #pragma once
 
 #include <vector>
@@ -24,14 +25,16 @@ namespace render
 	// Working arrays of ExecuteFrameGraph, kept across frames so a steady frame allocates nothing (cleared, never freed).
 	struct FrameGraphExecutorScratch
 	{
-		std::vector<u8> m_NeedsMemory; // per pool slot: loaded, stored, sampled or read back this frame
+		std::vector<u8>
+			m_NeedsMemory; // per pool slot: loaded, stored, sampled or read back this frame
 		std::vector<u64> m_SlotBytes; // aliasing tier: per pool slot, the memory requirements
 		std::vector<u64> m_SlotAlignments;
 		std::vector<TextureDesc> m_SlotDescs;
 		std::vector<u64> m_SlotOffsets; // aliasing tier: per pool slot, its offset in the block
 		std::vector<ResourceTransition>
 			m_Transitions; // planned barriers: one compiled pass's rows, resolved to device handles
-		FrameGraphAliasingPlan m_AliasingPlan; // aliasing tier: PlanAliasing's output, reused each frame
+		// aliasing tier: PlanAliasing's output, reused each frame
+		FrameGraphAliasingPlan m_AliasingPlan;
 		FrameGraphAliasingScratch m_AliasingScratch; // and its working arrays
 		std::vector<u32> m_ReleasedSlots; // TrimGpuPool: the pool slots TrimPool released
 	};
@@ -41,7 +44,8 @@ namespace render
 	{
 		std::vector<TextureHandle> m_Textures;
 		std::vector<FrameGraphTextureDesc> m_Descs; // what each texture was created for
-		std::vector<u8> m_IsTransient; // created as a transient attachment (never leaves the render pass)
+		std::vector<u8>
+			m_IsTransient; // created as a transient attachment (never leaves the render pass)
 		// Aliasing tier: the slots that need memory share one block (offsets from PlanAliasing); rebuilt when the plan changes.
 		AliasingBlock m_Block;
 		std::vector<u64> m_BlockOffsets; // per slot, the placement the textures were created at
@@ -58,17 +62,27 @@ namespace render
 		// one texture may still pass m_ReadbackTexture (the last) to EndFrame.
 		std::vector<TextureHandle> m_ReadbackTextures;
 		TextureHandle m_ReadbackTexture; // the last of m_ReadbackTextures, null when there was none
-		u32 m_PreparedPassCount = 0; // prepare callbacks that ran this frame (one job each when there is a job system)
+		// prepare callbacks that ran this frame (one job each when there is a job system)
+		u32 m_PreparedPassCount = 0;
 	};
 
 	// Imported textures carry their handle in FrameGraphTextureRecord::m_ExternalHandle.
 	u64 PackTextureHandle(TextureHandle handle);
+
 	TextureHandle UnpackTextureHandle(u64 userData);
+
 	// The same for imported buffers (ImportBuffer's `externalHandle`).
 	u64 PackBufferHandle(BufferHandle handle);
+
 	BufferHandle UnpackBufferHandle(u64 userData);
+
 	// Inside a pass callback: the GPU object behind a graph handle (a pool slot's texture, an imported texture or buffer).
-	TextureHandle ResolveGraphTexture(const FrameGraphPassContext& context, FrameGraphTexture texture);
+	TextureHandle ResolveGraphTexture
+	(
+		const FrameGraphPassContext& context,
+		FrameGraphTexture texture
+	);
+
 	BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer);
 
 	FrameGraphExecuteResult ExecuteFrameGraph
@@ -79,15 +93,19 @@ namespace render
 		Device& device,
 		const RenderContext& context
 	);
+
 	// Queues every readback texture of `result` (QueueTextureReadback) in plan order: after EndFrame, `pixels[i]` holds the tightly
 	// packed mip 0 of result.m_ReadbackTextures[i]. `pixels` is resized first and must not change size until EndFrame (the device
 	// keeps pointers to its rows). Call between ExecuteFrameGraph and EndFrame.
-	void QueueFrameGraphReadbacks(
+	void QueueFrameGraphReadbacks
+	(
 		Device& device,
 		const FrameGraphExecuteResult& result,
 		std::vector<std::vector<u8>>& pixels
 	);
+
 	// TrimPool, then destroys the GPU textures of the released slots.
 	void TrimGpuPool(FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device);
+
 	void DestroyGpuPool(FrameGraphGpuPool& gpuPool, Device& device);
 } // namespace render

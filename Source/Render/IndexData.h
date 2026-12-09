@@ -1,6 +1,7 @@
 // Source/Render/IndexData.h
 // The element type of an index buffer: which vertex counts fit 16-bit indices, and the bytes of an index list in either
 // layout. Host-free.
+
 #pragma once
 
 #include <cstring>
@@ -30,7 +31,8 @@ namespace render
 
 	constexpr u32 IndexBytes(IndexType type)
 	{
-		return type == IndexType::UINT16 ? static_cast<u32>(sizeof(u16)) : static_cast<u32>(sizeof(u32));
+		return type == IndexType::UINT16 ? static_cast<u32>(sizeof(u16))
+										 : static_cast<u32>(sizeof(u32));
 	}
 
 	// The buffer contents of `indices` in the layout of `type`. For UINT16 every index must be below the restart value;
@@ -44,14 +46,17 @@ namespace render
 			{
 				std::memcpy(bytes.data(), indices.data(), bytes.size());
 			}
+
 			return bytes;
 		}
+
 		for (size_t i = 0; i < indices.size(); ++i)
 		{
 			CORE_ASSERT(indices[i] < RESTART_INDEX_16_BIT);
 			const u16 narrowIndex = static_cast<u16>(indices[i]);
 			std::memcpy(bytes.data() + i * sizeof(u16), &narrowIndex, sizeof(u16));
 		}
+
 		return bytes;
 	}
 } // namespace render

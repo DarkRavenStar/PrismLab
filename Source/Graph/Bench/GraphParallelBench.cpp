@@ -62,6 +62,7 @@ namespace
 	u32 ChooseMinimumItemsPerJob(u32 count, u32 threadCount, u32 minimumItemsPerJobFloor)
 	{
 		const u32 chunks = threadCount * CHUNKS_PER_THREAD;
+
 		return std::max(minimumItemsPerJobFloor, (count + chunks - 1) / chunks);
 	}
 
@@ -76,13 +77,15 @@ namespace
 	{
 		graph::GraphDesc desc;
 		desc.m_TypeRules = graph::MakeTypeRules(1);
-		desc.m_ShouldRecordHistory = false; // the passes under test never read the history; keeps the build cheap
+		// the passes under test never read the history; keeps the build cheap
+		desc.m_ShouldRecordHistory = false;
 		BuiltGraph built;
 		built.m_Graph = graph::CreateGraph(desc);
 		built.m_Nodes.resize(nodeCount);
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
-			graph::AddNode(
+			graph::AddNode
+			(
 				built.m_Graph,
 				{
 					.m_Type = i,
@@ -91,19 +94,23 @@ namespace
 				},
 				&built.m_Nodes[i]
 			);
+
 			if (i >= width)
 			{
 				const u32 layerStart = i - i % width;
 				const u32 column = i % width;
 				const u32 a = layerStart - width + column;
 				const u32 b = layerStart - width + (column * 7 + 3) % width;
-				graph::AddLink(
+				graph::AddLink
+				(
 					built.m_Graph,
 					graph::FindSocket(built.m_Graph, built.m_Nodes[a], graph::Direction::OUTPUT, 0),
 					graph::FindSocket(built.m_Graph, built.m_Nodes[i], graph::Direction::INPUT, 0),
 					nullptr
 				);
-				graph::AddLink(
+
+				graph::AddLink
+				(
 					built.m_Graph,
 					graph::FindSocket(built.m_Graph, built.m_Nodes[b], graph::Direction::OUTPUT, 0),
 					graph::FindSocket(built.m_Graph, built.m_Nodes[i], graph::Direction::INPUT, 1),
@@ -111,6 +118,7 @@ namespace
 				);
 			}
 		}
+
 		return built;
 	}
 
@@ -128,9 +136,11 @@ namespace
 			{
 				continue;
 			}
+
 			const graph::SocketHandle from = g.m_Links.m_FromSocket[l];
 			const graph::SocketHandle to = g.m_Links.m_ToSocket[l];
-			if (!core::IsHandleValid(g.m_Sockets.m_Pool, from) || !core::IsHandleValid(g.m_Sockets.m_Pool, to))
+			if (!core::IsHandleValid(g.m_Sockets.m_Pool, from) ||
+				!core::IsHandleValid(g.m_Sockets.m_Pool, to))
 			{
 				++issues;
 			}
@@ -139,7 +149,8 @@ namespace
 			{
 				++issues;
 			}
-			else if (!graph::CanConnectTypes(
+			else if (!graph::CanConnectTypes
+					 (
 						 g.m_TypeRules,
 						 g.m_Sockets.m_Type[from.m_Index],
 						 g.m_Sockets.m_Type[to.m_Index]
@@ -148,6 +159,7 @@ namespace
 				++issues;
 			}
 		}
+
 		return issues;
 	}
 
@@ -159,15 +171,18 @@ namespace
 		{
 			return 0;
 		}
+
 		for (u32 s = begin; s < end; ++s)
 		{
 			const u32 first = g.m_Sockets.m_FirstToLink[s];
-			if (core::IsSlotInUse(g.m_Sockets.m_Pool.m_Slots, s) && first != graph::INVALID_SLOT_INDEX &&
+			if (core::IsSlotInUse(g.m_Sockets.m_Pool.m_Slots, s) &&
+				first != graph::INVALID_SLOT_INDEX &&
 				g.m_Links.m_NextToLink[first] != graph::INVALID_SLOT_INDEX)
 			{
 				++issues;
 			}
 		}
+
 		return issues;
 	}
 
@@ -186,33 +201,47 @@ namespace
 			system,
 			"graph.scan.links",
 			g.m_Links.m_Pool.m_Slots.m_Capacity,
-			ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Slots.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
+			ChooseMinimumItemsPerJob
+			(
+				g.m_Links.m_Pool.m_Slots.m_Capacity,
+				threadCount,
+				MINIMUM_ITEMS_PER_JOB
+			),
 			[&](u32 begin, u32 end, u32 chunk)
 			{
 				chunkIssueCounts[chunk * COUNTER_STRIDE] = CountLinkIssues(g, begin, end);
 			}
 		);
+
 		u32 total = 0;
 		for (u32 c = 0; c < MAX_CHUNKS; ++c)
 		{
 			total += chunkIssueCounts[c * COUNTER_STRIDE];
 			chunkIssueCounts[c * COUNTER_STRIDE] = 0;
 		}
+
 		jobs::ParallelFor
 		(
 			system,
 			"graph.scan.sockets",
 			g.m_Sockets.m_Pool.m_Slots.m_Capacity,
-			ChooseMinimumItemsPerJob(g.m_Sockets.m_Pool.m_Slots.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
+			ChooseMinimumItemsPerJob
+			(
+				g.m_Sockets.m_Pool.m_Slots.m_Capacity,
+				threadCount,
+				MINIMUM_ITEMS_PER_JOB
+			),
 			[&](u32 begin, u32 end, u32 chunk)
 			{
 				chunkIssueCounts[chunk * COUNTER_STRIDE] = CountSocketIssues(g, begin, end);
 			}
 		);
+
 		for (u32 c = 0; c < MAX_CHUNKS; ++c)
 		{
 			total += chunkIssueCounts[c * COUNTER_STRIDE];
 		}
+
 		return total;
 	}
 
@@ -224,6 +253,7 @@ namespace
 	u32 LinkTargetNode(const graph::Graph& g, u32 link)
 	{
 		const graph::SocketHandle to = g.m_Links.m_ToSocket[link];
+
 		return core::IsHandleValid(g.m_Sockets.m_Pool, to) ? g.m_Sockets.m_Node[to.m_Index].m_Index
 														   : graph::INVALID_SLOT_INDEX;
 	}
@@ -268,7 +298,11 @@ namespace
 
 	// Many links point at one node, so two chunks can hit the same counter: the increment is atomic (relaxed: only the final
 	// value after the join matters, and the join is an acquire/release fence).
-	void ComputeInDegreeParallel(jobs::JobSystem& system, const graph::Graph& g, std::vector<u32>& inDegree)
+	void ComputeInDegreeParallel(
+		jobs::JobSystem& system,
+		const graph::Graph& g,
+		std::vector<u32>& inDegree
+	)
 	{
 		inDegree.assign(g.m_Nodes.m_Pool.m_Slots.m_Capacity, 0);
 		jobs::ParallelFor
@@ -276,7 +310,8 @@ namespace
 			system,
 			"graph.indegree",
 			g.m_Links.m_Pool.m_Slots.m_Capacity,
-			ChooseMinimumItemsPerJob(
+			ChooseMinimumItemsPerJob
+			(
 				g.m_Links.m_Pool.m_Slots.m_Capacity,
 				jobs::ThreadCount(system),
 				MINIMUM_ITEMS_PER_JOB
@@ -311,7 +346,11 @@ namespace
 	};
 
 	// Node slots whose in-degree is zero and that are alive, ascending.
-	void CollectSources(const graph::Graph& g, const std::vector<u32>& inDegree, std::vector<u32>& out)
+	void CollectSources(
+		const graph::Graph& g,
+		const std::vector<u32>& inDegree,
+		std::vector<u32>& out
+	)
 	{
 		out.clear();
 		for (u32 n = 0; n < g.m_Nodes.m_Pool.m_Slots.m_Capacity; ++n)
@@ -342,6 +381,7 @@ namespace
 		{
 			ComputeInDegreeSerial(g, scratch.m_InDegree);
 		}
+
 		scratch.m_Order.clear();
 		scratch.m_LevelCount = 0;
 		CollectSources(g, scratch.m_InDegree, scratch.m_Frontier);
@@ -349,18 +389,28 @@ namespace
 		{
 			scratch.m_ChunkNextFrontiers.resize(MAX_CHUNKS);
 		}
+
 		const u32 threads = jobs::ThreadCount(system);
 		while (!scratch.m_Frontier.empty())
 		{
 			++scratch.m_LevelCount;
-			scratch.m_Order.insert(scratch.m_Order.end(), scratch.m_Frontier.begin(), scratch.m_Frontier.end());
+			scratch.m_Order.insert
+			(
+				scratch.m_Order.end(),
+				scratch.m_Frontier.begin(),
+				scratch.m_Frontier.end()
+			);
+
 			const u32 frontierCount = static_cast<u32>(scratch.m_Frontier.size());
-			const u32 minimumItemsPerJob = ChooseMinimumItemsPerJob(frontierCount, threads, minimumFrontierItemsPerJob);
+			const u32 minimumItemsPerJob =
+				ChooseMinimumItemsPerJob(frontierCount, threads, minimumFrontierItemsPerJob);
+
 			const u32 chunkCount = (frontierCount + minimumItemsPerJob - 1) / minimumItemsPerJob;
 			for (u32 c = 0; c < chunkCount; ++c)
 			{
 				scratch.m_ChunkNextFrontiers[c].clear();
 			}
+
 			jobs::ParallelFor
 			(
 				system,
@@ -376,7 +426,8 @@ namespace
 						for (u32 s = g.m_Nodes.m_FirstSocket[node]; s != graph::INVALID_SLOT_INDEX;
 							 s = g.m_Sockets.m_NextSocket[s])
 						{
-							for (u32 l = g.m_Sockets.m_FirstFromLink[s]; l != graph::INVALID_SLOT_INDEX;
+							for (u32 l = g.m_Sockets.m_FirstFromLink[s];
+								 l != graph::INVALID_SLOT_INDEX;
 								 l = g.m_Links.m_NextFromLink[l])
 							{
 								const u32 target = LinkTargetNode(g, l);
@@ -390,15 +441,18 @@ namespace
 					}
 				}
 			);
+
 			scratch.m_NextFrontier.clear();
 			for (u32 c = 0; c < chunkCount; ++c)
 			{
-				scratch.m_NextFrontier.insert(
+				scratch.m_NextFrontier.insert
+				(
 					scratch.m_NextFrontier.end(),
 					scratch.m_ChunkNextFrontiers[c].begin(),
 					scratch.m_ChunkNextFrontiers[c].end()
 				);
 			}
+
 			scratch.m_Frontier.swap(scratch.m_NextFrontier);
 		}
 	}
@@ -410,17 +464,20 @@ namespace
 		{
 			return false;
 		}
+
 		std::vector<u32> position(g.m_Nodes.m_Pool.m_Slots.m_Capacity, graph::INVALID_SLOT_INDEX);
 		for (u32 i = 0; i < order.size(); ++i)
 		{
 			position[order[i]] = i;
 		}
+
 		for (u32 l = 0; l < g.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
 		{
 			if (!core::IsSlotInUse(g.m_Links.m_Pool.m_Slots, l))
 			{
 				continue;
 			}
+
 			const graph::SocketHandle from = g.m_Links.m_FromSocket[l];
 			const u32 target = LinkTargetNode(g, l);
 			if (target != graph::INVALID_SLOT_INDEX &&
@@ -429,6 +486,7 @@ namespace
 				return false;
 			}
 		}
+
 		return true;
 	}
 
@@ -448,6 +506,7 @@ namespace
 			body();
 			best = std::min(best, MillisecondsSince(start));
 		}
+
 		return best;
 	}
 
@@ -466,6 +525,7 @@ namespace
 		{
 			graph::bench::InvalidateTopologicalOrder(g);
 		};
+
 		const auto doNothing = []()
 		{
 		};
@@ -481,19 +541,23 @@ namespace
 		);
 
 		// ---- serial library functions (the baseline) ----
-		const f64 libraryTopo = BestOf(
+		const f64 libraryTopo = BestOf
+		(
 			repeat,
 			invalidate,
 			[&]()
 			{
 				std::span<const graph::NodeHandle> order;
-				if (graph::TopologicalOrder(g, &order) != graph::Error::NONE || order.size() != graph::NodeCount(g))
+				if (graph::TopologicalOrder(g, &order) != graph::Error::NONE ||
+					order.size() != graph::NodeCount(g))
 				{
 					Fail("library topo");
 				}
 			}
 		);
-		const f64 libraryValidate = BestOf(
+
+		const f64 libraryValidate = BestOf
+		(
 			repeat,
 			invalidate,
 			[&]()
@@ -504,8 +568,10 @@ namespace
 				}
 			}
 		);
+
 		u32 scanIssues = 0;
-		const f64 scanSerialMs = BestOf(
+		const f64 scanSerialMs = BestOf
+		(
 			repeat,
 			doNothing,
 			[&]()
@@ -513,12 +579,15 @@ namespace
 				scanIssues = CountIssuesSerial(g);
 			}
 		);
+
 		if (scanIssues != 0)
 		{
 			Fail("serial scan");
 		}
+
 		std::vector<u32> inDegree;
-		const f64 inDegreeSerialMs = BestOf(
+		const f64 inDegreeSerialMs = BestOf
+		(
 			repeat,
 			doNothing,
 			[&]()
@@ -526,6 +595,7 @@ namespace
 				ComputeInDegreeSerial(g, inDegree);
 			}
 		);
+
 		std::printf
 		(
 			"library (serial)   validate %8.3f   topo %8.3f   | validate scan only %8.3f   in-degree pass only %8.3f\n",
@@ -534,21 +604,26 @@ namespace
 			scanSerialMs,
 			inDegreeSerialMs
 		);
-		std::printf(
+
+		std::printf
+		(
 			"so Kahn without the in-degree pass = topo - in-degree = %.3f ms; validate - scan = %.3f ms (the Kahn part)\n",
 			libraryTopo - inDegreeSerialMs,
 			libraryValidate - scanSerialMs
 		);
 
 		// ---- parallel variants ----
-		std::printf(
+		std::printf
+		(
 			"\nworkers | scan (A) | validate = scan(A)+Kahn | speed-up | in-degree | speed-up | Kahn levels (par "
 			"indeg) | vs serial | levels\n"
 		);
+
 		for (const u32 workerCount : WORKER_COUNTS)
 		{
 			jobs::JobSystem system(workerCount);
-			const f64 scanMs = BestOf(
+			const f64 scanMs = BestOf
+			(
 				repeat,
 				doNothing,
 				[&]()
@@ -559,8 +634,10 @@ namespace
 					}
 				}
 			);
+
 			// Validate with a parallel scan + the library's cold TopologicalOrder (the Kahn part cannot be split cheaply).
-			const f64 validateMs = BestOf(
+			const f64 validateMs = BestOf
+			(
 				repeat,
 				invalidate,
 				[&]()
@@ -569,6 +646,7 @@ namespace
 					{
 						Fail("parallel validate scan");
 					}
+
 					std::span<const graph::NodeHandle> order;
 					if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
 					{
@@ -576,7 +654,9 @@ namespace
 					}
 				}
 			);
-			const f64 inDegreeMs = BestOf(
+
+			const f64 inDegreeMs = BestOf
+			(
 				repeat,
 				doNothing,
 				[&]()
@@ -584,6 +664,7 @@ namespace
 					ComputeInDegreeParallel(system, g, inDegree);
 				}
 			);
+
 			// Check the in-degree pass against the serial one.
 			std::vector<u32> reference;
 			ComputeInDegreeSerial(g, reference);
@@ -591,8 +672,10 @@ namespace
 			{
 				Fail("parallel in-degree");
 			}
+
 			LevelScratch scratch;
-			const f64 levelsMs = BestOf(
+			const f64 levelsMs = BestOf
+			(
 				repeat,
 				doNothing,
 				[&]()
@@ -600,10 +683,12 @@ namespace
 					SortKahnByLevels(system, g, scratch, true, MINIMUM_ITEMS_PER_JOB);
 				}
 			);
+
 			if (!IsTopologicalOrder(g, scratch.m_Order))
 			{
 				Fail("level Kahn order");
 			}
+
 			std::printf
 			(
 				"%7u | %8.3f | %23.3f | %8.2f | %9.3f | %8.2f | %23.3f | %9.2f | %u\n",
@@ -618,6 +703,7 @@ namespace
 				scratch.m_LevelCount
 			);
 		}
+
 		graph::DestroyGraph(g);
 	}
 } // namespace
@@ -642,18 +728,22 @@ int main(int argc, char** argv)
 			// A width of 0 would be divided by: the list holds counts above 0 only.
 			if (!graph::bench::ParseCountList(argv[++i], widths))
 			{
-				std::fprintf(
+				std::fprintf
+				(
 					stderr,
 					"engine_graph_dod_parallel_bench: --width takes counts above 0 like 100,10000: %s\n",
 					argv[i]
 				);
+
 				return 1;
 			}
 		}
 	}
+
 	for (const u32 width : widths)
 	{
 		RunShape(nodeCount, width, repeat);
 	}
+
 	return 0;
 }

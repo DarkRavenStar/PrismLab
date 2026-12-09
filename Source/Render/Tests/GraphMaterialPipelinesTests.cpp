@@ -15,9 +15,11 @@ namespace
 		GraphMaterialPipelines set;
 		set.m_FragmentShader = { .m_Index = firstIndex, .m_Generation = 1 };
 		set.m_Pipeline = { .m_Index = firstIndex + 1, .m_Generation = 1 };
-		set.m_PipelineBothSides = hasBothSides ? GraphicsPipelineHandle{ .m_Index = firstIndex + 2, .m_Generation = 1 }
-											   : GraphicsPipelineHandle{};
+		set.m_PipelineBothSides = hasBothSides
+			? GraphicsPipelineHandle{ .m_Index = firstIndex + 2, .m_Generation = 1 }
+			: GraphicsPipelineHandle{};
 		set.m_BlobHash = blobHash;
+
 		return set;
 	}
 
@@ -40,13 +42,26 @@ TEST_CASE("FailedGraphPipelineRebuildKeepsTheLastGoodSet")
 	// An edit compiles, but the double-sided pipeline cannot be made: the good set stays, the partial one is retired.
 	const GraphMaterialPipelines partial = MakeSet(20, BAD_BLOB, false);
 	CHECK(!SwapGraphMaterialPipelines(current, partial, retired));
-	CHECK((current.m_Pipeline == good.m_Pipeline && current.m_PipelineBothSides == good.m_PipelineBothSides));
+	CHECK
+	(
+		(current.m_Pipeline == good.m_Pipeline &&
+		 current.m_PipelineBothSides == good.m_PipelineBothSides)
+	);
+
 	CHECK((current.m_FragmentShader == good.m_FragmentShader && current.m_BlobHash == GOOD_BLOB));
-	CHECK((retired.m_Pipeline == partial.m_Pipeline && retired.m_FragmentShader == partial.m_FragmentShader));
+	CHECK
+	(
+		(retired.m_Pipeline == partial.m_Pipeline &&
+		 retired.m_FragmentShader == partial.m_FragmentShader)
+	);
 
 	// A later good edit replaces the set and hands the old one back for destruction.
 	const GraphMaterialPipelines next = MakeSet(30, NEXT_GOOD_BLOB);
 	CHECK(SwapGraphMaterialPipelines(current, next, retired));
 	CHECK((current.m_Pipeline == next.m_Pipeline && current.m_BlobHash == NEXT_GOOD_BLOB));
-	CHECK((retired.m_Pipeline == good.m_Pipeline && retired.m_PipelineBothSides == good.m_PipelineBothSides));
+	CHECK
+	(
+		(retired.m_Pipeline == good.m_Pipeline &&
+		 retired.m_PipelineBothSides == good.m_PipelineBothSides)
+	);
 }
