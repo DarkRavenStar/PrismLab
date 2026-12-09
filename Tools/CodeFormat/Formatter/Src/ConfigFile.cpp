@@ -1,6 +1,7 @@
 // ConfigFile.cpp - strict parser for the intentionally small .codeformat YAML subset.
 #include "ConfigFile.h"
 
+#include <algorithm>
 #include <cctype>
 #include <limits>
 
@@ -406,5 +407,47 @@ namespace codeformat
 			return Fail(parentLine, "expected an indented key after `" + parentKey + ":`", error);
 		}
 		return true;
+	}
+
+	namespace
+	{
+		std::vector<std::string_view> SplitSegments(std::string_view path)
+		{
+			std::vector<std::string_view> segments;
+			std::size_t start = 0;
+			for (std::size_t i = 0; i <= path.size(); ++i)
+			{
+				if (i == path.size() || path[i] == '/' || path[i] == '\\')
+				{
+					if (i > start && path.substr(start, i - start) != ".")
+					{
+						segments.push_back(path.substr(start, i - start));
+					}
+					start = i + 1;
+				}
+			}
+			return segments;
+		}
+	} // namespace
+
+	bool IsExcludedPath(std::string_view relativePath, const std::vector<std::string>& excludes)
+	{
+		const std::vector<std::string_view> path = SplitSegments(relativePath);
+		for (const std::string& exclude : excludes)
+		{
+			const std::vector<std::string_view> wanted = SplitSegments(exclude);
+			if (wanted.empty() || wanted.size() > path.size())
+			{
+				continue;
+			}
+			for (std::size_t at = 0; at + wanted.size() <= path.size(); ++at)
+			{
+				if (std::equal(wanted.begin(), wanted.end(), path.begin() + static_cast<std::ptrdiff_t>(at)))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 } // namespace codeformat

@@ -1,0 +1,32 @@
+{
+    "scopeName": "codeformat.layout.injection",
+    "injectionSelector": "L:source.cpp -comment -string",
+    "patterns": [
+        {
+            "include": "#template-arguments-own-line"
+        }
+    ],
+    "repository": {
+        "template-arguments-own-line": {
+            "comment": "A wrapped template argument list puts '<' alone on its own line and '>' first on a later line. A line-based grammar sees a lone '<' as a comparison and every type inside as a variable; this rule opens a template argument range instead and reuses the C++ grammar's own template-argument patterns inside it (better-cpp-syntax: template_call_context). A lone '<' is never a comparison in this style, because a wrapped operator chain keeps its operator at the end of the line.",
+            "begin": "^\\s*(<)\\s*$",
+            "end": "^\\s*(>)",
+            "beginCaptures": {
+                "1": {
+                    "name": "punctuation.section.angle-brackets.begin.template.call.cpp"
+                }
+            },
+            "endCaptures": {
+                "1": {
+                    "name": "punctuation.section.angle-brackets.end.template.call.cpp"
+                }
+            },
+            "name": "meta.template.call.cpp",
+            "patterns": [
+                {
+                    "include": "source.cpp#template_call_context"
+                }
+            ]
+        }
+    }
+}

@@ -661,6 +661,26 @@ namespace
 			options.m_OneOperandPerLine = entry.value.list;
 			return true;
 		}
+		if (entry.key == "Exclude")
+		{
+			if (!entry.childKey.empty())
+			{
+				error = "expects a flow list";
+				return false;
+			}
+			if (entry.value.kind == codeformat::ConfigValueKind::LIST)
+			{
+				options.m_Exclude = entry.value.list;
+				return true;
+			}
+			if (entry.value.kind == codeformat::ConfigValueKind::STRING)
+			{
+				options.m_Exclude = { entry.value.text }; // a single folder may be written without brackets
+				return true;
+			}
+			error = "expects a flow list of folder names";
+			return false;
+		}
 		if (entry.key == "AssignmentRhsOwnLine")
 		{
 			return entry.childKey.empty() && ReadConfigBoolean(entry, options.m_AssignmentRhsOwnLine, error);
@@ -872,7 +892,30 @@ namespace
 			SelectPasses(passList, options); // the names were checked when the command line was read
 		}
 		options.ranges = config.m_Ranges;
+		if (!path.empty())
+		{
+			std::error_code ignored;
+			options.m_ConfigFolder = std::filesystem::absolute(path, ignored).lexically_normal().parent_path().string();
+		}
 		return true;
+	}
+
+	// True when `name` lies below the .codeformat folder in a path segment listed under `Exclude:`; such files are never
+	// changed. A path outside that folder, or options without a .codeformat, never match.
+	bool IsFileExcluded(const codeformat::FormatOptions& options, const std::string& name)
+	{
+		if (options.m_Exclude.empty() || options.m_ConfigFolder.empty())
+		{
+			return false;
+		}
+		std::error_code ignored;
+		const std::filesystem::path relative =
+			std::filesystem::absolute(name, ignored).lexically_normal().lexically_relative(options.m_ConfigFolder);
+		if (relative.empty() || *relative.begin() == "..")
+		{
+			return false;
+		}
+		return codeformat::IsExcludedPath(relative.generic_string(), options.m_Exclude);
 	}
 
 	// The folder of `file` as an absolute path: the search for its .codeformat starts there.
@@ -1032,6 +1075,12 @@ namespace
 		bool& changedFlags
 	)
 	{
+		if (IsFileExcluded(options, name))
+		{
+			out = text;
+			changedFlags = false;
+			return true;
+		}
 		// KeepAuthorBreaks: note the author's layout before anything changes the text, put it back after the last round.
 		const bool keepBreaks = options.m_KeepAuthorBreaks && options.ranges.empty();
 		codeformat::AuthorBreaks authorBreaks;
@@ -1168,6 +1217,11 @@ namespace
 			Reply("K", "");
 			return true;
 		}
+		if (IsFileExcluded(serverOptions, id))
+		{
+			Reply("X", ""); // excluded: no edits
+			return true;
+		}
 		codeformat::FormatOptions options = serverOptions;
 		options.ranges.clear();
 		options.ranges.push_back({ static_cast<codeformat::u32>(a), static_cast<codeformat::u32>(b) });
@@ -1237,6 +1291,13 @@ namespace
 			{
 				return EXIT_ERROR;
 			}
+			if (IsFileExcluded(serverOptions, name))
+			{
+				std::printf("R %zu 0\n", text.size()); // excluded: the text comes back unchanged
+				std::fwrite(text.data(), 1, text.size(), stdout);
+				std::fflush(stdout);
+				continue;
+			}
 			codeformat::FormatOptions options = serverOptions;
 			options.ranges.clear();
 			if (first != 0 || last != 0)
@@ -1299,6 +1360,10 @@ int RunReport(const Config& config)
 	{
 		const std::string& path = config.m_Files[file];
 		codeformat::FormatOptions options = fileOptions.m_Options[fileOptions.m_OptionIndexes[file]];
+		if (IsFileExcluded(options, path))
+		{
+			continue;
+		}
 		if (!ReadFileContents(path, text))
 		{
 			std::fprintf(stderr, "codeformat: cannot read %s\n", path.c_str());

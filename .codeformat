@@ -28,3 +28,4 @@ TrailingCommentAbove: true          # an over-long trailing '//' comment moves a
 BlankLineGroups:
   AroundMultiLineStatements: false
 BlankBetweenBlocks: false           # off on purpose: where blank lines go between steps is the author's choice
+Exclude: [ "ThirdParty", "build", "Golden", "Malformed" ]  # path segments (below this folder) whose files are never formatted

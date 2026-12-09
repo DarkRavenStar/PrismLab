@@ -140,6 +140,7 @@ The rules are written one per key beside `.clang-format`; see [../templates/.cod
 `ParenOwnLine` is `Calls`, `CallsAndDeclarations`, or `Off`; `ExpandInitializer` holds `MinFields` and `MatrixSize`, and giving either switches the pass on; `Enabled: false` in that section switches it off whichever line comes first.
 A key the file leaves out keeps its default: `ParenOwnLine` and `TrailingComma` stay on, every other pass stays off (the old form is the other way round: a pass missing from `passes =` is off).
 The reader is strict: an unknown key, a repeated key, a bad value or a tab in the indentation stops the run with exit code 2 and the line number; a UTF-8 byte order mark at the start is ignored.
+`Exclude: [ "ThirdParty", "build" ]` lists path segments: a file whose path below the `.codeformat` folder contains one of them as whole segments (a `A/B` entry must match as a run) is never changed, from the command line (`-i`, `--check`, `--stdin` with `--assume-filename`) and from `--server` (the text comes back unchanged, range requests give no edits). One entry may be written without brackets.
 `ClangFormat` and `Version` are checked but not used: clang-format finds its `.clang-format` the usual way (or `--clang-format-style=FILE`).
 `ParenOwnLine: Calls` moves `(` only for calls: a wrapped declaration keeps `Name(`, unless one of its parameters itself spans lines (a lambda default argument), then it is laid out like a call.
 `CallsAndDeclarations` keeps the older behaviour for both.

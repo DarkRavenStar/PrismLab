@@ -397,4 +397,29 @@ with tempfile.TemporaryDirectory() as tmp:
     both = CheckFrom(tmp, off / "a.cpp", on / "a.cpp")
     Expect("one run reads a .codeformat per folder", both.returncode == 1 and both.stdout.decode().splitlines() == [str(on / "a.cpp")])
     Expect("--stdin looks above --assume-filename", CheckFrom(on, "--stdin", "--assume-filename=" + str(off / "x.cpp"), stdin=src).returncode == 0 and CheckFrom(off, "--stdin", "--assume-filename=" + str(on / "x.cpp"), stdin=src).returncode == 1)
+# Exclude: files below a listed folder are left untouched (CLI and --server); other files are still formatted.
+with tempfile.TemporaryDirectory() as tmp:
+    root = pathlib.Path(tmp)
+    (root / ".codeformat").write_text('Exclude: [ "ThirdParty", "Golden" ]\nParenOwnLine: Calls\n', encoding="utf-8")
+    for folder in ("ThirdParty/lib", "Source/ThirdParty", "Source/Render"):
+        (root / folder).mkdir(parents=True)
+    targets = [root / "ThirdParty/lib/a.cpp", root / "Source/ThirdParty/b.cpp", root / "Source/Render/c.cpp"]
+    for t in targets:
+        t.write_bytes(src)
+    r = Run(["--check", *map(str, targets)])
+    Expect("Exclude skips ThirdParty files and still checks the others", r.returncode == 1 and r.stdout.decode().splitlines() == [str(targets[2])])
+    r = Run(["-i", *map(str, targets)])
+    Expect("-i leaves excluded files untouched", r.returncode == 0 and targets[0].read_bytes() == src and targets[1].read_bytes() == src and targets[2].read_bytes() != src)
+    Expect("--stdin honours Exclude", Run(["--stdin", "--assume-filename=" + str(targets[0])], src).stdout == src)
+    server = subprocess.Popen([CODEFORMAT, "--server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=root)
+    answers = []
+    for target in (targets[0], targets[2]):
+        name = str(target).encode()
+        server.stdin.write(b"F %d %d 0 0\n" % (len(name), len(src)) + name + src)
+        server.stdin.flush()
+        header = server.stdout.readline().split()
+        answers.append((header[2], server.stdout.read(int(header[1]))))
+    server.stdin.close()
+    server.wait(timeout=10)
+    Expect("--server returns an excluded file unchanged", answers[0] == (b"0", src) and answers[1][0] == b"1")
 sys.exit(1 if failures else 0)

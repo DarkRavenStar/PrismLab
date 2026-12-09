@@ -42,4 +42,8 @@ namespace codeformat
 // Parses the .codeformat YAML subset, or the legacy `key = value` form selected by its first non-comment line.
 // `error` is empty on success; otherwise it starts with the 1-based source line that caused the rejection.
 	bool ParseConfigFile(std::string_view text, ParsedConfigFile& out, std::string& error);
-}  // namespace codeformat
+
+	// True when `relativePath` (relative to the .codeformat folder, `/` or `\` separated) has an `Exclude` entry as a run of
+	// whole path segments anywhere in it: "ThirdParty" matches ThirdParty/a.cpp and Source/ThirdParty/a.cpp, not ThirdPartyX/a.cpp.
+	bool IsExcludedPath(std::string_view relativePath, const std::vector<std::string>& excludes);
+} // namespace codeformat

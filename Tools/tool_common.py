@@ -13,7 +13,10 @@ import json
 import os
 import shutil
 import struct
+import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent

@@ -77,6 +77,49 @@ The program is `Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe`; i
 `codeformat --server` keeps one process alive for editors.
 Read: [Tools/CodeFormat/Formatter/README.md](../Tools/CodeFormat/Formatter/README.md), [Tools/Style/README.md](../Tools/Style/README.md).
 
+## The VS Code extension
+
+The formatting rules come from two files at the repository root: `.clang-format` and `.codeformat`.
+Raw `clang-format` cannot lay out what `codeformat` adds (for example an open parenthesis on its own line), so formatting a file with the C/C++ extension's built-in formatter gives text that `check.py` then flags.
+Use one of the three workflows below; all of them run `clang-format` and then `codeformat`.
+
+`Exclude: [ "ThirdParty", "build", "Golden", "Malformed" ]` in `.codeformat` lists folders whose files are never formatted.
+A file with one of those names as a path segment, such as `ThirdParty/foo/bar.cpp`, is left untouched by the command line, `--server`, `Tools/format.py` and the extension; `Source/Render/Foo.cpp` is formatted as usual.
+The extension makes no edits to an excluded file, unless a `.clang-format` of its own sits below the excluded folder: then plain `clang-format` with that style is used.
+
+### 1. Format on save with codeformat-cpp.vsix
+
+1. Get `codeformat-cpp.vsix`: download it from the GitHub Release of the repository, or build it: `cd Tools/CodeFormat/vscode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `dist/codeformat-cpp.vsix`; `node_modules`, `out` and `dist` are not committed).
+2. Install it: `code --install-extension codeformat-cpp.vsix`, then reload VS Code.
+3. Build `codeformat` once (`python -IB Tools/format.py --all --check` does it) and put `Tools/CodeFormat/Formatter/build/msvc/Release` on `PATH`, or set `codeformat.codeformatPath`; `clang-format` must be on `PATH` or set in `codeformat.clangFormatPath`.
+4. In `.vscode/settings.json` replace `"editor.formatOnSave": false` in `[cpp]` (and `[c]`) with the two commented-out lines beside it: `"editor.defaultFormatter": "codeformat.codeformat-cpp"` and `"editor.formatOnSave": true`.
+
+### 2. Run on save with any editor that has a run-on-save extension
+
+With the `pucelle.run-on-save` extension, add this to your user settings (or `.vscode/settings.json`):
+
+```jsonc
+"runOnSave.commands": [
+    {
+        "match": "\\.(h|cpp|inl|hlsl|hlsli)$",
+        "command": "python -IB ${workspaceFolder}/Tools/format.py --file ${file}",
+        "runIn": "backend"
+    }
+]
+```
+
+### 3. Command line, any IDE
+
+```
+python -IB Tools/format.py --file Source/Render/Foo.cpp   # one or more files (repeat --file)
+python -IB Tools/format.py --staged                       # staged first-party files; stage them again afterwards
+python -IB Tools/format.py --all                          # every file the check.py format step covers
+python -IB Tools/format.py --all --check                  # change nothing; exit 1 when a file needs formatting
+```
+
+The VS Code tasks `prismlab: format active file` and `prismlab: format all` run the first and third command.
+`Tools/format.py` finds `clang-format` and builds `codeformat` the way `check.py` does; `python -IB Tools/format.py --selftest` checks the script itself.
+
 ## VS Code tasks and clangd
 
 The repository includes VS Code tasks and launch configurations in `.vscode/` (configure, build, test, run, debug with gdb or the Visual Studio debugger); [MANUAL_TESTING.md](MANUAL_TESTING.md#2-vs-code-extensions-tasks-and-debugging) lists them.

@@ -654,3 +654,30 @@ TEST_CASE("DetectIndentUnitSkipsNonCode")
     // Prefixed character literals stay literals, and a `/*` after them still opens a comment.
     CHECK(unitAfter("char c = L'x'; char d = u8'y'; /* open\n  more */\n") == "\t");
 }
+
+TEST_CASE("CodeFormatExcludeKey")
+{
+    codeformat::ParsedConfigFile parsed;
+    std::string error;
+    REQUIRE(codeformat::ParseConfigFile("Version: 1\nExclude: [ \"ThirdParty\", \"build\", \"Golden\", \"Malformed\" ]\n", parsed, error));
+    REQUIRE(parsed.entries.size() == 2);
+    CHECK(parsed.entries[1].key == "Exclude");
+    CHECK(parsed.entries[1].value.kind == codeformat::ConfigValueKind::LIST);
+    const std::vector<std::string>& excludes = parsed.entries[1].value.list;
+    REQUIRE(excludes.size() == 4);
+    CHECK(excludes[0] == "ThirdParty");
+    CHECK(excludes[3] == "Malformed");
+}
+
+TEST_CASE("CodeFormatExcludeMatching")
+{
+    const std::vector<std::string> excludes = { "ThirdParty", "build", "Tests/Golden" };
+    CHECK(codeformat::IsExcludedPath("ThirdParty/foo/bar.cpp", excludes));
+    CHECK(codeformat::IsExcludedPath("Source/ThirdParty/bar.cpp", excludes));
+    CHECK(codeformat::IsExcludedPath("Source\\build\\x.cpp", excludes));
+    CHECK(codeformat::IsExcludedPath("Tools/Tests/Golden/a.in.cpp", excludes));
+    CHECK_FALSE(codeformat::IsExcludedPath("Source/Render/Foo.cpp", excludes));
+    CHECK_FALSE(codeformat::IsExcludedPath("Source/ThirdPartyX/Foo.cpp", excludes)); // whole segments only
+    CHECK_FALSE(codeformat::IsExcludedPath("Tests/Render/Golden/a.cpp", excludes));  // multi-segment entry stays contiguous
+    CHECK_FALSE(codeformat::IsExcludedPath("Source/Foo.cpp", {}));
+}

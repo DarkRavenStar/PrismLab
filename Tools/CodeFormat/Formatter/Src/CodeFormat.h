@@ -190,6 +190,9 @@ namespace codeformat
 		// Parsed now so the configuration is forward-compatible with the later layout passes.
 		bool m_RequiresBraceOwnLine = false;
 		std::vector<std::string> m_OneOperandPerLine;
+		// `Exclude:` in .codeformat: path segments (relative to the .codeformat folder) whose files are left untouched.
+		std::vector<std::string> m_Exclude;
+		std::string m_ConfigFolder; // the folder of the .codeformat these options came from; empty without one
 		bool m_AssignmentRhsOwnLine = false;
 		bool m_TemplateArgsOwnLine = false;
 		bool m_BlankLineGroupsAroundMultiLineStatements = false;

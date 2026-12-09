@@ -6,25 +6,25 @@
         {
             "label": "prismlab: deps init",
             "type": "shell",
-            "command": "python -I Tools/deps.py init",
+            "command": "python -IB Tools/deps.py init",
             "problemMatcher": []
         },
         {
             "label": "prismlab: toolchains",
             "type": "shell",
-            "command": "python -I Tools/toolchains.py list",
+            "command": "python -IB Tools/toolchains.py list",
             "problemMatcher": []
         },
         {
             "label": "window: configure",
             "type": "shell",
-            "command": "python -I Tools/toolchains.py run window -- cmake --preset window",
+            "command": "python -IB Tools/toolchains.py run window -- cmake --preset window",
             "problemMatcher": []
         },
         {
             "label": "window: build",
             "type": "shell",
-            "command": "python -I Tools/toolchains.py run window -- cmake --build --preset window",
+            "command": "python -IB Tools/toolchains.py run window -- cmake --build --preset window",
             "group": {
                 "kind": "build",
                 "isDefault": true
@@ -36,7 +36,7 @@
         {
             "label": "window: test",
             "type": "shell",
-            "command": "python -I Tools/toolchains.py run window -- ctest --preset window",
+            "command": "python -IB Tools/toolchains.py run window -- ctest --preset window",
             "group": {
                 "kind": "test",
                 "isDefault": true
@@ -54,13 +54,13 @@
         {
             "label": "msvc: configure",
             "type": "shell",
-            "command": "python -I Tools/toolchains.py run msvc -- cmake --preset msvc",
+            "command": "python -IB Tools/toolchains.py run msvc -- cmake --preset msvc",
             "problemMatcher": []
         },
         {
             "label": "msvc: build",
             "type": "shell",
-            "command": "python -I Tools/toolchains.py run msvc -- cmake --build --preset msvc",
+            "command": "python -IB Tools/toolchains.py run msvc -- cmake --build --preset msvc",
             "problemMatcher": [
                 "$msCompile"
             ]
@@ -68,63 +68,76 @@
         {
             "label": "msvc: test",
             "type": "shell",
-            "command": "python -I Tools/toolchains.py run msvc -- ctest --preset msvc",
+            "command": "python -IB Tools/toolchains.py run msvc -- ctest --preset msvc",
             "dependsOn": "msvc: build",
             "problemMatcher": []
         },
         {
             "label": "prismlab: check (window)",
             "type": "shell",
-            "command": "python -I Tools/check.py",
+            "command": "python -IB Tools/check.py",
             "problemMatcher": []
         },
         {
             "label": "prismlab: check (all compilers)",
             "type": "shell",
-            "command": "python -I Tools/check.py --compilers all",
+            "command": "python -IB Tools/check.py --compilers all",
+            "problemMatcher": []
+        },
+        // Formatting: clang-format, then codeformat (Docs/TOOLS.md). Files under ThirdParty/ are never changed.
+        {
+            "label": "prismlab: format active file",
+            "type": "shell",
+            "command": "python -IB Tools/format.py --file ${file}",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: format all",
+            "type": "shell",
+            "command": "python -IB Tools/format.py --all",
             "problemMatcher": []
         },
         // Android: Tools/android.py finds the SDK, NDK, JDK and emulator images. `show` leaves the emulator open until `stop`.
         {
             "label": "android: doctor",
             "type": "shell",
-            "command": "python -I Tools/android.py doctor",
+            "command": "python -IB Tools/android.py doctor",
             "problemMatcher": []
         },
         {
             "label": "android: build (x86_64)",
             "type": "shell",
-            "command": "python -I Tools/android.py build --abi x86_64",
+            "command": "python -IB Tools/android.py build --abi x86_64",
             "problemMatcher": []
         },
         {
             "label": "android: build (arm64-v8a)",
             "type": "shell",
-            "command": "python -I Tools/android.py build --abi arm64-v8a",
+            "command": "python -IB Tools/android.py build --abi arm64-v8a",
             "problemMatcher": []
         },
         {
             "label": "android: run headless",
             "type": "shell",
-            "command": "python -I Tools/android.py run",
+            "command": "python -IB Tools/android.py run",
             "problemMatcher": []
         },
         {
             "label": "android: render checks",
             "type": "shell",
-            "command": "python -I Tools/android.py render --gpu host",
+            "command": "python -IB Tools/android.py render --gpu host",
             "problemMatcher": []
         },
         {
             "label": "android: show emulator",
             "type": "shell",
-            "command": "python -I Tools/android.py show",
+            "command": "python -IB Tools/android.py show",
             "problemMatcher": []
         },
         {
             "label": "android: stop emulator",
             "type": "shell",
-            "command": "python -I Tools/android.py stop",
+            "command": "python -IB Tools/android.py stop",
             "problemMatcher": []
         }
     ]

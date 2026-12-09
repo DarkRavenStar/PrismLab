@@ -1,0 +1,74 @@
+{
+    // Portable workspace settings: no machine specific path lives here. Put machine specific values in your user settings.
+    // clangd is the language server (completion, hover, diagnostics); the C/C++ extension's IntelliSense stays off so the two
+    // do not fight. clangd reads build/window/compile_commands.json through .clangd (run "window: configure" once).
+    "clangd.enable": true,
+    "clangd.enableHover": true,
+    "clangd.arguments": [
+        "--background-index",
+        "--clang-tidy",
+        "--header-insertion=never",
+        "--completion-style=detailed",
+        "--pch-storage=memory",
+        "--query-driver=**"
+    ],
+    "C_Cpp.intelliSenseEngine": "disabled",
+    "C_Cpp.clang_format_style": "file",
+    "C_Cpp.clang_format_fallbackStyle": "none",
+    "C_Cpp.default.cppStandard": "c++20",
+    "C_Cpp.default.cStandard": "c17",
+    "C_Cpp.default.compileCommands": "${workspaceFolder}/build/window/compile_commands.json",
+    "cmake.configureOnOpen": false,
+    "C_Cpp.files.exclude": {
+        "**/.git": true,
+        "**/build/**": true,
+        "**/ThirdParty/**": true,
+        "**/node_modules/**": true
+    },
+    "search.exclude": {
+        "**/build": true,
+        "**/ThirdParty": true,
+        "**/node_modules": true,
+        "**/out": true,
+        "**/dist": true
+    },
+    "files.watcherExclude": {
+        "**/.git/objects/**": true,
+        "**/.git/subtree-cache/**": true,
+        "**/build/**": true,
+        "**/ThirdParty/**": true,
+        "**/node_modules/**": true
+    },
+    "python.analysis.exclude": [
+        "**/build",
+        "**/ThirdParty",
+        "**/node_modules"
+    ],
+    "editor.folding": true,
+    "editor.foldingStrategy": "auto",
+    "editor.foldingImportsByDefault": false,
+    "files.associations": {
+        "*.hlsl": "hlsl",
+        "*.hlsli": "hlsl",
+        "*.mtlx": "xml"
+    },
+
+    // Formatting. The repository style is clang-format (.clang-format) followed by codeformat (.codeformat), see Docs/TOOLS.md.
+    // Raw clang-format alone (what the C/C++ extension runs on save) cannot lay out the rules codeformat adds, for example
+    // an open parenthesis on its own line, so a plain Format Document would produce text that check.py then flags.
+    // Format on save is therefore off here. Pick one of the three ways in Docs/TOOLS.md:
+    //   1. install codeformat-cpp.vsix and use the commented-out block below (it never touches files under ThirdParty/);
+    //   2. a run-on-save extension that calls: python -IB Tools/format.py --file ${file};
+    //   3. run the task "prismlab: format active file" (or `python -IB Tools/format.py --staged` before committing).
+    "[cpp]": {
+        "editor.formatOnSave": false
+        // After installing codeformat-cpp.vsix, replace the line above with these two:
+        // "editor.defaultFormatter": "codeformat.codeformat-cpp",
+        // "editor.formatOnSave": true
+    },
+    "[c]": {
+        "editor.formatOnSave": false
+        // "editor.defaultFormatter": "codeformat.codeformat-cpp",
+        // "editor.formatOnSave": true
+    }
+}
