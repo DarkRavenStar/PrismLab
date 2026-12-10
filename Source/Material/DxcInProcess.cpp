@@ -96,8 +96,8 @@ namespace material
 		HMODULE m_DxilModule = nullptr; // the signing dxil.dll preloaded by path, or null
 		DxcCreateInstanceFunction m_CreateInstance = nullptr;
 		std::mutex m_Mutex;
-		std::vector<std::pair<DWORD, IDxcCompiler3*>>
-			m_Compilers; // one per calling thread: DXC objects are created and used on one thread
+		// one per calling thread: DXC objects are created and used on one thread
+		std::vector<std::pair<DWORD, IDxcCompiler3*>> m_Compilers;
 		u32 m_InstanceCount = 0;
 	};
 
@@ -249,7 +249,10 @@ namespace material
 			arguments.push_back(text.c_str());
 		}
 
-		DxcBuffer source{ request.m_Hlsl.data(), request.m_Hlsl.size(), DXC_CP_UTF8 };
+		DxcBuffer source{ .Ptr = request.m_Hlsl.data(),
+						  .Size = request.m_Hlsl.size(),
+						  .Encoding = DXC_CP_UTF8 };
+
 		ComReference<IDxcResult> result;
 		const HRESULT compileCall = compiler->Compile
 		(

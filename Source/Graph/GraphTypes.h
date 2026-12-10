@@ -30,7 +30,7 @@ namespace graph
 	// Socket type id: an index into the TypeRules table (float, vec3, colour, closure ... are defined by the user).
 	using SocketTypeId = u8;
 	// one u64 bit mask per target type; raise by widening TypeRules::accepts
-	constexpr u32 MAX_SOCKET_TYPES = 64;
+	inline constexpr u32 MAX_SOCKET_TYPES = 64;
 
 	enum class Direction : u8
 	{

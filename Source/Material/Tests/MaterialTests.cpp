@@ -114,7 +114,12 @@ namespace
 			(
 				m_Defaults,
 				graph::FindSocket(m_Graph, node, graph::Direction::INPUT, inputSlot),
-				{ x, y, z, 0.0f }
+				{
+					.x = x,
+					.y = y,
+					.z = z,
+					.w = 0.0f,
+				}
 			);
 		}
 	};
@@ -183,9 +188,29 @@ namespace
 	MaterialInputs FullInputs()
 	{
 		MaterialInputs inputSlot;
-		inputSlot.m_Uv = { 0.3f, 0.6f, 0.0f, 0.0f };
-		inputSlot.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
-		inputSlot.m_ViewDirection = { 0.0f, 0.6f, 0.8f, 0.0f };
+		inputSlot.m_Uv =
+		{
+			.x = 0.3f,
+			.y = 0.6f,
+			.z = 0.0f,
+			.w = 0.0f,
+		};
+
+		inputSlot.m_Normal =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 1.0f,
+			.w = 0.0f,
+		};
+
+		inputSlot.m_ViewDirection =
+		{
+			.x = 0.0f,
+			.y = 0.6f,
+			.z = 0.8f,
+			.w = 0.0f,
+		};
 
 		return inputSlot;
 	}
@@ -340,12 +365,18 @@ TEST_CASE("CatalogueRejectsBadRecords")
 	// Typed rows: an unknown op or socket type cannot be written (a compile error); what is left are missing ones and shapes.
 	static const SocketRecord untypedInput[] =
 	{
-		{ "a", SocketType::COUNT, 0.0f, Attribute::COUNT },
+		{ .m_Name = "a",
+		  .m_Type = SocketType::COUNT,
+		  .m_DefaultValue = 0.0f,
+		  .m_DefaultAttribute = Attribute::COUNT },
 	};
 
 	static const SocketRecord floatOutput[] =
 	{
-		{ "r", SocketType::FLOAT, 0.0f, Attribute::COUNT },
+		{ .m_Name = "r",
+		  .m_Type = SocketType::FLOAT,
+		  .m_DefaultValue = 0.0f,
+		  .m_DefaultAttribute = Attribute::COUNT },
 	};
 
 	// Rows are filled by assignment: designated initializers that skip a member warn under clang (-Werror).
@@ -354,7 +385,7 @@ TEST_CASE("CatalogueRejectsBadRecords")
 	records[0].m_SourceFile = "test.meta";
 	records[0].m_Line = 1;
 	records[0].m_Inputs = untypedInput;
-	records[0].m_Op = { Op::ADD, 0 };
+	records[0].m_Op = { .m_Op = Op::ADD, .m_Immediate = 0 };
 	records[1].m_Name = "NoOp";
 	records[1].m_SourceFile = "test.meta";
 	records[1].m_Line = 2;
@@ -363,7 +394,7 @@ TEST_CASE("CatalogueRejectsBadRecords")
 	records[2].m_SourceFile = "test.meta";
 	records[2].m_Line = 3;
 	records[2].m_Outputs = floatOutput;
-	records[2].m_Op = { Op::MIX, 0 };
+	records[2].m_Op = { .m_Op = Op::MIX, .m_Immediate = 0 };
 	reflect::Registry registry = reflect::MakeRegistry();
 	reflect::AddTypedRecords(registry, "node", records, 3, sizeof(NodeRecord));
 	NodeCatalog c;
@@ -423,326 +454,370 @@ TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
 	const Case cases[] =
 	{
 		{
-			"Absolute",
-			1,
+			.m_Node="Absolute",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ -0.75f },
+				{ .x=-0.75f },
 			},
-			0.75f,
+			.m_Expected=0.75f,
 		},
 		{
-			"Absolute",
-			1,
+			.m_Node="Absolute",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 0.0f },
+				{ .x=0.0f },
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 		{
-			"Absolute",
-			1,
+			.m_Node="Absolute",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 2.0f },
+				{ .x=2.0f },
 			},
-			2.0f,
+			.m_Expected=2.0f,
 		},
 		{
-			"Minimum",
-			2,
+			.m_Node="Minimum",
+			.m_InputCount=2,
+			.m_Inputs=
 			{
-				{ -0.5f },
-				{ 0.25f },
+				{ .x=-0.5f },
+				{ .x=0.25f },
 			},
-			-0.5f,
+			.m_Expected=-0.5f,
 		},
 		{
-			"Minimum",
-			2,
+			.m_Node="Minimum",
+			.m_InputCount=2,
+			.m_Inputs=
 			{
-				{ 0.0f },
-				{ -2.0f },
+				{ .x=0.0f },
+				{ .x=-2.0f },
 			},
-			-2.0f,
+			.m_Expected=-2.0f,
 		},
 		{
-			"Minimum",
-			2,
+			.m_Node="Minimum",
+			.m_InputCount=2,
+			.m_Inputs=
 			{
-				{ 0.0f },
-				{ 0.0f },
+				{ .x=0.0f },
+				{ .x=0.0f },
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 		{
-			"Maximum",
-			2,
+			.m_Node="Maximum",
+			.m_InputCount=2,
+			.m_Inputs=
 			{
-				{ -0.5f },
-				{ 0.25f },
+				{ .x=-0.5f },
+				{ .x=0.25f },
 			},
-			0.25f,
+			.m_Expected=0.25f,
 		},
 		{
-			"Maximum",
-			2,
+			.m_Node="Maximum",
+			.m_InputCount=2,
+			.m_Inputs=
 			{
-				{ -3.0f },
-				{ -2.0f },
+				{ .x=-3.0f },
+				{ .x=-2.0f },
 			},
-			-2.0f,
+			.m_Expected=-2.0f,
 		},
 		{
-			"Maximum",
-			2,
+			.m_Node="Maximum",
+			.m_InputCount=2,
+			.m_Inputs=
 			{
-				{ 0.0f },
-				{ 0.0f },
+				{ .x=0.0f },
+				{ .x=0.0f },
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 		{
-			"SquareRoot",
-			1,
+			.m_Node="SquareRoot",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 4.0f },
+				{ .x=4.0f },
 			},
-			2.0f,
+			.m_Expected=2.0f,
 		},
 		{
-			"SquareRoot",
-			1,
+			.m_Node="SquareRoot",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 0.0f },
+				{ .x=0.0f },
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 		{
-			"SquareRoot",
-			1,
+			.m_Node="SquareRoot",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ -4.0f },
+				{ .x=-4.0f },
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 		{
-			"Sine",
-			1,
+			.m_Node="Sine",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 0.0f },
+				{ .x=0.0f },
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 		{
-			"Sine",
-			1,
+			.m_Node="Sine",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ -1.0f },
+				{ .x=-1.0f },
 			},
-			-0.84147098f,
+			.m_Expected=-0.84147098f,
 		},
 		{
-			"Sine",
-			1,
+			.m_Node="Sine",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 1.5707964f },
+				{ .x=1.5707964f },
 			},
-			1.0f,
+			.m_Expected=1.0f,
 		},
 		{
-			"Cosine",
-			1,
+			.m_Node="Cosine",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 0.0f },
+				{ .x=0.0f },
 			},
-			1.0f,
+			.m_Expected=1.0f,
 		},
 		{
-			"Cosine",
-			1,
+			.m_Node="Cosine",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ -1.0f },
+				{ .x=-1.0f },
 			},
-			0.54030231f,
+			.m_Expected=0.54030231f,
 		},
 		{
-			"Cosine",
-			1,
+			.m_Node="Cosine",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 3.1415927f },
+				{ .x=3.1415927f },
 			},
-			-1.0f,
+			.m_Expected=-1.0f,
 		},
 		{
-			"Floor",
-			1,
+			.m_Node="Floor",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 1.5f },
+				{ .x=1.5f },
 			},
-			1.0f,
+			.m_Expected=1.0f,
 		},
 		{
-			"Floor",
-			1,
+			.m_Node="Floor",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 0.0f },
+				{ .x=0.0f },
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 		{
-			"Floor",
-			1,
+			.m_Node="Floor",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ -1.5f },
+				{ .x=-1.5f },
 			},
-			-2.0f,
+			.m_Expected=-2.0f,
 		},
 		{
-			"Fraction",
-			1,
+			.m_Node="Fraction",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 1.25f },
+				{ .x=1.25f },
 			},
-			0.25f,
+			.m_Expected=0.25f,
 		},
 		{
-			"Fraction",
-			1,
+			.m_Node="Fraction",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 0.0f },
+				{ .x=0.0f },
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 		{
-			"Fraction",
-			1,
+			.m_Node="Fraction",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ -1.25f },
+				{ .x=-1.25f },
 			},
-			0.75f,
+			.m_Expected=0.75f,
 		},
 		{
-			"SmoothStep",
-			3,
+			.m_Node="SmoothStep",
+			.m_InputCount=3,
+			.m_Inputs=
 			{
-				{ 0.5f },
-				{ 0.0f },
-				{ 1.0f },
+				{ .x=0.5f },
+				{ .x=0.0f },
+				{ .x=1.0f },
 			},
-			0.5f,
+			.m_Expected=0.5f,
 		},
 		{
-			"SmoothStep",
-			3,
+			.m_Node="SmoothStep",
+			.m_InputCount=3,
+			.m_Inputs=
 			{
-				{ -0.5f },
-				{ -1.0f },
-				{ 1.0f },
+				{ .x=-0.5f },
+				{ .x=-1.0f },
+				{ .x=1.0f },
 			},
-			0.15625f,
+			.m_Expected=0.15625f,
 		},
 		{
-			"SmoothStep",
-			3,
+			.m_Node="SmoothStep",
+			.m_InputCount=3,
+			.m_Inputs=
 			{
-				{ -2.0f },
-				{ -1.0f },
-				{ 1.0f },
+				{ .x=-2.0f },
+				{ .x=-1.0f },
+				{ .x=1.0f },
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 		{
-			"SmoothStep",
-			3,
+			.m_Node="SmoothStep",
+			.m_InputCount=3,
+			.m_Inputs=
 			{
-				{ 0.0f },
-				{ 0.0f },
-				{ 0.0f },
+				{ .x=0.0f },
+				{ .x=0.0f },
+				{ .x=0.0f },
 			},
-			1.0f,
+			.m_Expected=1.0f,
 		}, // equal edges: a step
 		{
-			"SmoothStep",
-			3,
+			.m_Node="SmoothStep",
+			.m_InputCount=3,
+			.m_Inputs=
 			{
-				{ 0.0f },
-				{ 1.0f },
-				{ -1.0f },
+				{ .x=0.0f },
+				{ .x=1.0f },
+				{ .x=-1.0f },
 			},
-			1.0f,
+			.m_Expected=1.0f,
 		}, // reversed edges: the upper edge wins
 		{
-			"SmoothStep",
-			3,
+			.m_Node="SmoothStep",
+			.m_InputCount=3,
+			.m_Inputs=
 			{
-				{ -2.0f },
-				{ 1.0f },
-				{ -1.0f },
+				{ .x=-2.0f },
+				{ .x=1.0f },
+				{ .x=-1.0f },
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 		{
-			"Remap",
-			5,
+			.m_Node="Remap",
+			.m_InputCount=5,
+			.m_Inputs=
 			{
-				{ 0.5f },
-				{ 0.0f },
-				{ 1.0f },
-				{ 2.0f },
-				{ 4.0f },
+				{ .x=0.5f },
+				{ .x=0.0f },
+				{ .x=1.0f },
+				{ .x=2.0f },
+				{ .x=4.0f },
 			},
-			3.0f,
+			.m_Expected=3.0f,
 		},
 		{
-			"Remap",
-			5,
+			.m_Node="Remap",
+			.m_InputCount=5,
+			.m_Inputs=
 			{
-				{ -0.5f },
-				{ -1.0f },
-				{ 1.0f },
-				{ 0.0f },
-				{ 1.0f },
+				{ .x=-0.5f },
+				{ .x=-1.0f },
+				{ .x=1.0f },
+				{ .x=0.0f },
+				{ .x=1.0f },
 			},
-			0.25f,
+			.m_Expected=0.25f,
 		},
 		{
-			"Remap",
-			5,
+			.m_Node="Remap",
+			.m_InputCount=5,
+			.m_Inputs=
 			{
-				{ 0.0f },
-				{ 0.0f },
-				{ 0.0f },
-				{ 0.25f },
-				{ 0.75f },
+				{ .x=0.0f },
+				{ .x=0.0f },
+				{ .x=0.0f },
+				{ .x=0.25f },
+				{ .x=0.75f },
 			},
-			0.25f,
+			.m_Expected=0.25f,
 		}, // empty source range
 		{
-			"Remap",
-			5,
+			.m_Node="Remap",
+			.m_InputCount=5,
+			.m_Inputs=
 			{
-				{ -1.0f },
-				{ 0.0f },
-				{ 1.0f },
-				{ 0.0f },
-				{ 2.0f },
+				{ .x=-1.0f },
+				{ .x=0.0f },
+				{ .x=1.0f },
+				{ .x=0.0f },
+				{ .x=2.0f },
 			},
-			-2.0f,
+			.m_Expected=-2.0f,
 		}, // not clamped
 		{
-			"Length",
-			1,
+			.m_Node="Length",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ -3.0f, 0.0f, -4.0f },
+				{
+				    .x=-3.0f,
+				    .y=0.0f,
+				    .z=-4.0f,
+				},
 			},
-			5.0f,
+			.m_Expected=5.0f,
 		},
 		{
-			"Length",
-			1,
+			.m_Node="Length",
+			.m_InputCount=1,
+			.m_Inputs=
 			{
-				{ 0.0f, 0.0f, 0.0f },
+				{
+				    .x=0.0f,
+				    .y=0.0f,
+				    .z=0.0f,
+				},
 			},
-			0.0f,
+			.m_Expected=0.0f,
 		},
 	};
 
@@ -849,7 +924,14 @@ TEST_CASE("ParameterEditNeedsNoRecompile")
 	{
 		if (ir.m_ParameterSource[p].m_Node.m_Index == red.m_Index)
 		{
-			params[p] = { 0.0f, 1.0f, 0.0f, 0.0f };
+			params[p] =
+			{
+				.x = 0.0f,
+				.y = 1.0f,
+				.z = 0.0f,
+				.w = 0.0f,
+			};
+
 			found = true;
 		}
 	}
@@ -880,9 +962,41 @@ TEST_CASE("ParametersPackByConstantBufferRows")
 	};
 
 	IR ir;
-	appendParameter(ir, ValueType::F1, { 1.0f, 0.0f, 0.0f, 0.0f });
-	appendParameter(ir, ValueType::F3, { 2.0f, 3.0f, 4.0f, 0.0f });
-	appendParameter(ir, ValueType::F1, { 5.0f, 0.0f, 0.0f, 0.0f });
+	appendParameter
+	(
+		ir,
+		ValueType::F1,
+		{
+			.x = 1.0f,
+			.y = 0.0f,
+			.z = 0.0f,
+			.w = 0.0f,
+		}
+	);
+
+	appendParameter
+	(
+		ir,
+		ValueType::F3,
+		{
+			.x = 2.0f,
+			.y = 3.0f,
+			.z = 4.0f,
+			.w = 0.0f,
+		}
+	);
+
+	appendParameter
+	(
+		ir,
+		ValueType::F1,
+		{
+			.x = 5.0f,
+			.y = 0.0f,
+			.z = 0.0f,
+			.w = 0.0f,
+		}
+	);
 
 	const std::vector<ParameterPlace> places = PlaceParameters(ir);
 	REQUIRE(places.size() == 3);
@@ -900,7 +1014,18 @@ TEST_CASE("ParametersPackByConstantBufferRows")
 	CHECK(hlsl.find("float v2 = g_MaterialParams[1].x;") != std::string::npos);
 
 	// An edit stays inside the slot's own components, whatever the value holds beyond them.
-	WriteParameter(block, places[0], { 9.0f, 9.0f, 9.0f, 9.0f });
+	WriteParameter
+	(
+		block,
+		places[0],
+		{
+			.x = 9.0f,
+			.y = 9.0f,
+			.z = 9.0f,
+			.w = 9.0f,
+		}
+	);
+
 	const std::vector<f32> edited = { 9.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.0f, 0.0f, 0.0f };
 	CHECK(block == edited);
 	const Vec4 middle = ReadParameter(block, places[1]);
@@ -930,7 +1055,13 @@ TEST_CASE("ParameterPackingUsesThePassedAllocator")
 	for (const ValueType type : types)
 	{
 		const u32 slot = static_cast<u32>(ir.m_Parameters.size());
-		ir.m_Parameters.push_back({ 1.0f, 2.0f, 3.0f, 4.0f });
+		ir.m_Parameters.push_back({
+			.x = 1.0f,
+			.y = 2.0f,
+			.z = 3.0f,
+			.w = 4.0f,
+		});
+
 		AppendInstruction(ir, Op::PARAMETER, type, {}, slot, {});
 	}
 
@@ -1114,31 +1245,73 @@ TEST_CASE("ValidateIRRejectsBadImmediatesAndArity")
 	};
 	const Case cases[] =
 	{
-		{ "attribute past the table",
-		  Op::ATTRIBUTE,
-		  ValueType::F2,
-		  static_cast<u32>(Attribute::COUNT),
-		  0 },
-		{ "extract component 4", Op::EXTRACT, ValueType::F1, 4, 1 },
-		{ "extract past the argument (f2 has x, y)", Op::EXTRACT, ValueType::F1, 2, 1 },
-		{ "builtin past the table", Op::CALL, ValueType::F3, static_cast<u32>(Builtin::COUNT), 2 },
-		{ "checker with one argument",
-		  Op::CALL,
-		  ValueType::F3,
-		  static_cast<u32>(Builtin::CHECKER),
-		  1 },
-		{ "saturate with two arguments", Op::SATURATE, ValueType::F1, 0, 2 },
-		{ "normalize with no argument", Op::NORMALIZE, ValueType::F2, 0, 0 },
-		{ "combine with one argument", Op::COMBINE_XYZ, ValueType::F3, 0, 1 },
-		{ "smooth step with two arguments", Op::SMOOTH_STEP, ValueType::F1, 0, 2 },
-		{ "length with a vector result", Op::LENGTH, ValueType::F2, 0, 1 },
-		{ "absolute value with a result of another type", Op::ABSOLUTE, ValueType::F1, 0, 1 },
+		{ .m_Name = "attribute past the table",
+		  .m_Op = Op::ATTRIBUTE,
+		  .m_Type = ValueType::F2,
+		  .m_Immediate = static_cast<u32>(Attribute::COUNT),
+		  .m_ArgumentCount = 0 },
+		{ .m_Name = "extract component 4",
+		  .m_Op = Op::EXTRACT,
+		  .m_Type = ValueType::F1,
+		  .m_Immediate = 4,
+		  .m_ArgumentCount = 1 },
+		{ .m_Name = "extract past the argument (f2 has x, y)",
+		  .m_Op = Op::EXTRACT,
+		  .m_Type = ValueType::F1,
+		  .m_Immediate = 2,
+		  .m_ArgumentCount = 1 },
+		{ .m_Name = "builtin past the table",
+		  .m_Op = Op::CALL,
+		  .m_Type = ValueType::F3,
+		  .m_Immediate = static_cast<u32>(Builtin::COUNT),
+		  .m_ArgumentCount = 2 },
+		{ .m_Name = "checker with one argument",
+		  .m_Op = Op::CALL,
+		  .m_Type = ValueType::F3,
+		  .m_Immediate = static_cast<u32>(Builtin::CHECKER),
+		  .m_ArgumentCount = 1 },
+		{ .m_Name = "saturate with two arguments",
+		  .m_Op = Op::SATURATE,
+		  .m_Type = ValueType::F1,
+		  .m_Immediate = 0,
+		  .m_ArgumentCount = 2 },
+		{ .m_Name = "normalize with no argument",
+		  .m_Op = Op::NORMALIZE,
+		  .m_Type = ValueType::F2,
+		  .m_Immediate = 0,
+		  .m_ArgumentCount = 0 },
+		{ .m_Name = "combine with one argument",
+		  .m_Op = Op::COMBINE_XYZ,
+		  .m_Type = ValueType::F3,
+		  .m_Immediate = 0,
+		  .m_ArgumentCount = 1 },
+		{ .m_Name = "smooth step with two arguments",
+		  .m_Op = Op::SMOOTH_STEP,
+		  .m_Type = ValueType::F1,
+		  .m_Immediate = 0,
+		  .m_ArgumentCount = 2 },
+		{ .m_Name = "length with a vector result",
+		  .m_Op = Op::LENGTH,
+		  .m_Type = ValueType::F2,
+		  .m_Immediate = 0,
+		  .m_ArgumentCount = 1 },
+		{ .m_Name = "absolute value with a result of another type",
+		  .m_Op = Op::ABSOLUTE,
+		  .m_Type = ValueType::F1,
+		  .m_Immediate = 0,
+		  .m_ArgumentCount = 1 },
 	};
 
 	for (const Case& testCase : cases)
 	{
 		IR ir;
-		ir.m_Constants.push_back({ 1.0f, 2.0f, 0.0f, 0.0f });
+		ir.m_Constants.push_back({
+			.x = 1.0f,
+			.y = 2.0f,
+			.z = 0.0f,
+			.w = 0.0f,
+		});
+
 		AppendInstruction(ir, Op::CONSTANT, ValueType::F2, {}, 0, {});
 		AppendInstruction(ir, Op::CONSTANT, ValueType::F1, {}, 0, {});
 		const u32 arguments[] = { 0, 1 };
@@ -1279,8 +1452,22 @@ TEST_CASE("PowerAndFresnelStayFiniteOnSingularInputs")
 		Optimize(ir);
 		CHECK(CheckFiniteConstants(ir, diagnostics));
 		MaterialInputs inputs;
-		inputs.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
-		inputs.m_ViewDirection = { 0.0f, 0.0f, 1.0f, 0.0f };
+		inputs.m_Normal =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 1.0f,
+			.w = 0.0f,
+		};
+
+		inputs.m_ViewDirection =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 1.0f,
+			.w = 0.0f,
+		};
+
 		std::vector<Vec4> values;
 		MaterialSurface evaluated;
 		Interpret(ir, inputs, {}, values, &evaluated);
@@ -1375,7 +1562,12 @@ TEST_CASE("TextureOpSamplesItsSlot")
 {
 	// Sampler by hand: texel centres at 0.25 / 0.75; (0.5, 0.25) lies halfway between red and green on the top row;
 	// (0.5, 0.5) is the average of all four; (1.25, -0.75) wraps to (0.25, 0.25) = red; empty texture = white.
-	const Rgba8Image texture{ TEXELS, 2, 2 };
+	const Rgba8Image texture{
+		.m_Rgba8 = TEXELS,
+		.m_Width = 2,
+		.m_Height = 2,
+	};
+
 	const Vec4 top = SampleTexture(texture, 0.5f, 0.25f);
 	CHECK
 	(
@@ -1438,8 +1630,22 @@ TEST_CASE("TextureOpSamplesItsSlot")
 		Rgba8Image slots[TEXTURE_SLOT_COUNT] = {};
 		slots[2] = texture;
 		MaterialInputs inputSlot;
-		inputSlot.m_Uv = { 0.25f, 0.125f, 0.0f, 0.0f };
-		inputSlot.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
+		inputSlot.m_Uv =
+		{
+			.x = 0.25f,
+			.y = 0.125f,
+			.z = 0.0f,
+			.w = 0.0f,
+		};
+
+		inputSlot.m_Normal =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 1.0f,
+			.w = 0.0f,
+		};
+
 		inputSlot.m_Textures = slots;
 		std::vector<Vec4> values;
 		MaterialSurface surface;

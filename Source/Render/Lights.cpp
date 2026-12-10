@@ -17,8 +17,17 @@ namespace render
 // Any unit vector perpendicular to `axis` (axis is a unit vector).
 		core::Vec3 AnyPerpendicular(core::Vec3 axis)
 		{
-			const core::Vec3 helper = std::fabs(axis.y) < 0.99f ? core::Vec3{ 0.0f, 1.0f, 0.0f }
-																: core::Vec3{ 1.0f, 0.0f, 0.0f };
+			const core::Vec3 helper = std::fabs(axis.y) < 0.99f
+				? core::Vec3{
+				    .x = 0.0f,
+				    .y = 1.0f,
+				    .z = 0.0f,
+				}
+				: core::Vec3{
+				    .x = 1.0f,
+				    .y = 0.0f,
+				    .z = 0.0f,
+				};
 
 			return core::Normalize(core::Cross(helper, axis));
 		}
@@ -40,7 +49,12 @@ namespace render
 		stored.m_Direction = core::Normalize(stored.m_Direction);
 		if (core::Length(stored.m_Direction) == 0.0f)
 		{
-			stored.m_Direction = { 0.0f, -1.0f, 0.0f };
+			stored.m_Direction =
+			{
+				.x = 0.0f,
+				.y = -1.0f,
+				.z = 0.0f,
+			};
 		}
 
 		return core::AllocateHandle(table.m_Pool, stored);

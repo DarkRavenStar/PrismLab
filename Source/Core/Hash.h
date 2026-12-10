@@ -16,10 +16,10 @@
 
 namespace core
 {
-	constexpr u32 FNV1A_32_OFFSET_BASIS = 0x811c9dc5u;
-	constexpr u32 FNV1A_32_PRIME = 0x01000193u;
-	constexpr u64 FNV1A_64_OFFSET_BASIS = 0xcbf29ce484222325ull;
-	constexpr u64 FNV1A_64_PRIME = 0x00000100000001b3ull;
+	inline constexpr u32 FNV1A_32_OFFSET_BASIS = 0x811c9dc5u;
+	inline constexpr u32 FNV1A_32_PRIME = 0x01000193u;
+	inline constexpr u64 FNV1A_64_OFFSET_BASIS = 0xcbf29ce484222325ull;
+	inline constexpr u64 FNV1A_64_PRIME = 0x00000100000001b3ull;
 
 	constexpr u32 Fnv1a32(std::string_view text, u32 seed = FNV1A_32_OFFSET_BASIS)
 	{

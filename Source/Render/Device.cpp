@@ -129,17 +129,17 @@ namespace render
 
 		constexpr TierName TIER_NAMES[DEVICE_TIER_COUNT] =
 		{
-			{ DEVICE_TIER_BINDLESS, "bindless" },
-			{ DEVICE_TIER_BUFFER_ADDRESS, "buffer-address" },
-			{ DEVICE_TIER_INDIRECT_COUNT, "indirect-count" },
-			{ DEVICE_TIER_LOCAL_READ, "local-read" },
-			{ DEVICE_TIER_TRANSIENT, "transient" },
-			{ DEVICE_TIER_ALIASING, "aliasing" },
-			{ DEVICE_TIER_ASYNC_COMPUTE, "async-compute" },
-			{ DEVICE_TIER_TIMESTAMPS, "timestamps" },
-			{ DEVICE_TIER_PIPELINE_CACHE, "pipeline-cache" },
-			{ DEVICE_TIER_DEBUG_LABELS, "debug-labels" },
-			{ DEVICE_TIER_WAVE_OPS, "wave-ops" },
+			{ .m_Bit = DEVICE_TIER_BINDLESS, .m_Name = "bindless" },
+			{ .m_Bit = DEVICE_TIER_BUFFER_ADDRESS, .m_Name = "buffer-address" },
+			{ .m_Bit = DEVICE_TIER_INDIRECT_COUNT, .m_Name = "indirect-count" },
+			{ .m_Bit = DEVICE_TIER_LOCAL_READ, .m_Name = "local-read" },
+			{ .m_Bit = DEVICE_TIER_TRANSIENT, .m_Name = "transient" },
+			{ .m_Bit = DEVICE_TIER_ALIASING, .m_Name = "aliasing" },
+			{ .m_Bit = DEVICE_TIER_ASYNC_COMPUTE, .m_Name = "async-compute" },
+			{ .m_Bit = DEVICE_TIER_TIMESTAMPS, .m_Name = "timestamps" },
+			{ .m_Bit = DEVICE_TIER_PIPELINE_CACHE, .m_Name = "pipeline-cache" },
+			{ .m_Bit = DEVICE_TIER_DEBUG_LABELS, .m_Name = "debug-labels" },
+			{ .m_Bit = DEVICE_TIER_WAVE_OPS, .m_Name = "wave-ops" },
 		};
 
 		void UnmapRing(Device& device)
@@ -1415,7 +1415,11 @@ namespace render
 			return;
 		}
 
-		device.m_BufferReadbacks.push_back({ source, size, out });
+		device.m_BufferReadbacks.push_back({
+			.m_Source = source,
+			.m_Size = size,
+			.m_Destination = out,
+		});
 	}
 
 	void QueueTextureReadback(Device& device, TextureHandle source, std::vector<u8>* destination)
@@ -1438,7 +1442,7 @@ namespace render
 			return;
 		}
 
-		device.m_TextureReadbacks.push_back({ source, destination });
+		device.m_TextureReadbacks.push_back({ .m_Source = source, .m_Destination = destination });
 	}
 
 	u32 GetBindlessIndex(const Device& device, TextureHandle handle)
@@ -2278,10 +2282,10 @@ namespace render
 			const ColorAttachment& attachment = desc.m_Colors[c];
 			colors[c].texture = GetNative(device, attachment.m_Texture);
 			colors[c].clear_color =
-			{ attachment.m_ClearColor[0],
-									  attachment.m_ClearColor[1],
-									  attachment.m_ClearColor[2],
-									  attachment.m_ClearColor[3] };
+			{ .r = attachment.m_ClearColor[0],
+									  .g = attachment.m_ClearColor[1],
+									  .b = attachment.m_ClearColor[2],
+									  .a = attachment.m_ClearColor[3] };
 
 			colors[c].load_op = ToSdl(attachment.m_LoadOp);
 			colors[c].store_op = ToSdl(attachment.m_StoreOp);

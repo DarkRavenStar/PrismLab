@@ -59,7 +59,7 @@ namespace
 	}
 	Vec2 FromImVec2(ImVec2 v)
 	{
-		return Vec2{ v.x, v.y };
+		return Vec2{ .x = v.x, .y = v.y };
 	}
 
 	// Pixel font size for a world size at the current zoom, rounded to half pixels so glyph bakes stay bounded.
@@ -228,8 +228,21 @@ namespace
 		const Vec2 p012 = midpoint(p01, p12);
 		const Vec2 p123 = midpoint(p12, p23);
 		const Vec2 center = midpoint(p012, p123);
-		left = { curve.p0, p01, p012, center };
-		right = { center, p123, p23, curve.p3 };
+		left =
+		{
+			.p0 = curve.p0,
+			.p1 = p01,
+			.p2 = p012,
+			.p3 = center,
+		};
+
+		right =
+		{
+			.p0 = center,
+			.p1 = p123,
+			.p2 = p23,
+			.p3 = curve.p3,
+		};
 	}
 
 	void StrokeBezier(const Painter& painter, const Bezier& c, u32 color, f32 width)
@@ -291,7 +304,7 @@ namespace
 				const i32 gridX = static_cast<i32>(std::lround(x / spacing));
 				const bool isMajor = gridX % static_cast<i32>(majorEvery) == 0 &&
 					gridY % static_cast<i32>(majorEvery) == 0;
-				ImVec2 screen = painter.ToScreen({ x, y });
+				ImVec2 screen = painter.ToScreen({ .x = x, .y = y });
 				screen.x = std::floor(screen.x) + 0.5f;
 				screen.y = std::floor(screen.y) + 0.5f;
 				const f32 halfSize = isMajor ? majorDotHalfSize : minorDotHalfSize;
@@ -1284,7 +1297,8 @@ namespace
 		const GraphView& graphView = *painter.m_Graph;
 		const Rect screenRect = ExpandRect
 		(
-			{ FromImVec2(ToImVec2(painter.m_Origin)), painter.m_Origin + canvasState.m_ScreenSize },
+			{ .min = FromImVec2(ToImVec2(painter.m_Origin)),
+			  .max = painter.m_Origin + canvasState.m_ScreenSize },
 			40.0f
 		);
 
@@ -1321,8 +1335,8 @@ namespace
 				MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
 			);
 
-			curve.p1 = { from.x + handleLength, from.y };
-			curve.p2 = { to.x - handleLength, to.y };
+			curve.p1 = { .x = from.x + handleLength, .y = from.y };
+			curve.p2 = { .x = to.x - handleLength, .y = to.y };
 			if (!DoRectsOverlap(BezierBounds(curve), screenRect))
 			{
 				continue;
@@ -1425,8 +1439,8 @@ namespace
 				MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
 			);
 
-			curve.p1 = { from.x + handle, from.y };
-			curve.p2 = { to.x - handle, to.y };
+			curve.p1 = { .x = from.x + handle, .y = from.y };
+			curve.p2 = { .x = to.x - handle, .y = to.y };
 			if (!ContainsPoint(ExpandRect(BezierBounds(curve), LINK_HOVER_DISTANCE), mousePosition))
 			{
 				continue;
@@ -1459,17 +1473,17 @@ namespace
 		{
 			rects.m_Minimap = MakeRect
 			(
-				{ bottomRight.x - OVERLAY_MARGIN - MINIMAP_WIDTH,
-				  bottomRight.y - OVERLAY_MARGIN - MINIMAP_HEIGHT },
-				{ MINIMAP_WIDTH, MINIMAP_HEIGHT }
+				{ .x = bottomRight.x - OVERLAY_MARGIN - MINIMAP_WIDTH,
+				  .y = bottomRight.y - OVERLAY_MARGIN - MINIMAP_HEIGHT },
+				{ .x = MINIMAP_WIDTH, .y = MINIMAP_HEIGHT }
 			);
 		}
 		else
 		{
 			rects.m_Minimap = MakeRect
 			(
-				{ bottomRight.x - OVERLAY_MARGIN, bottomRight.y - OVERLAY_MARGIN },
-				{ 0.0f, 0.0f }
+				{ .x = bottomRight.x - OVERLAY_MARGIN, .y = bottomRight.y - OVERLAY_MARGIN },
+				{ .x = 0.0f, .y = 0.0f }
 			);
 		}
 
@@ -1477,19 +1491,22 @@ namespace
 		{
 			const f32 x = rects.m_Minimap.min.x - 8.0f - ZOOM_BUTTON_SIZE;
 			const f32 bottom = bottomRight.y - OVERLAY_MARGIN;
-			rects.m_FitButton =
-				MakeRect({ x, bottom - ZOOM_BUTTON_SIZE }, { ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE });
+			rects.m_FitButton = MakeRect
+			(
+				{ .x = x, .y = bottom - ZOOM_BUTTON_SIZE },
+				{ .x = ZOOM_BUTTON_SIZE, .y = ZOOM_BUTTON_SIZE }
+			);
 
 			rects.m_ZoomOutButton = MakeRect
 			(
-				{ x, bottom - ZOOM_BUTTON_SIZE * 2.0f - 4.0f },
-				{ ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE }
+				{ .x = x, .y = bottom - ZOOM_BUTTON_SIZE * 2.0f - 4.0f },
+				{ .x = ZOOM_BUTTON_SIZE, .y = ZOOM_BUTTON_SIZE }
 			);
 
 			rects.m_ZoomInButton = MakeRect
 			(
-				{ x, bottom - ZOOM_BUTTON_SIZE * 3.0f - 8.0f },
-				{ ZOOM_BUTTON_SIZE, ZOOM_BUTTON_SIZE }
+				{ .x = x, .y = bottom - ZOOM_BUTTON_SIZE * 3.0f - 8.0f },
+				{ .x = ZOOM_BUTTON_SIZE, .y = ZOOM_BUTTON_SIZE }
 			);
 		}
 
@@ -1530,8 +1547,10 @@ namespace
 		);
 
 		map.m_Origin =
-		{ minimapRect.min.x + (minimapSize.x - worldSize.x * map.m_Scale) * 0.5f,
-						 minimapRect.min.y + (minimapSize.y - worldSize.y * map.m_Scale) * 0.5f };
+		{
+			.x = minimapRect.min.x + (minimapSize.x - worldSize.x * map.m_Scale) * 0.5f,
+			.y = minimapRect.min.y + (minimapSize.y - worldSize.y * map.m_Scale) * 0.5f,
+		};
 
 		return map;
 	}
@@ -1819,14 +1838,14 @@ namespace
 		{
 			if (canvasState.m_DetachedLink != INVALID_INDEX)
 			{
-				events.m_MovedLinks.push_back
-				(
-					{ canvasState.m_DetachedLink, outputSocket, inputSocket }
-				);
+				events.m_MovedLinks.push_back({ .m_Link = canvasState.m_DetachedLink,
+												.m_FromSocket = outputSocket,
+												.m_ToSocket = inputSocket });
 			}
 			else
 			{
-				events.m_AddedLinks.push_back({ outputSocket, inputSocket });
+				events.m_AddedLinks.push_back({ .m_FromSocket = outputSocket,
+												.m_ToSocket = inputSocket });
 			}
 		}
 	}
@@ -1955,8 +1974,8 @@ namespace
 		Vec2& zoneSeconds = canvasState.m_EdgeZoneSeconds;
 		const Vec2 depth =
 		{
-			EdgePanDepth(mouseScreen.x, low.x, high.x, seconds, zoneSeconds.x),
-			EdgePanDepth(mouseScreen.y, low.y, high.y, seconds, zoneSeconds.y),
+			.x = EdgePanDepth(mouseScreen.x, low.x, high.x, seconds, zoneSeconds.x),
+			.y = EdgePanDepth(mouseScreen.y, low.y, high.y, seconds, zoneSeconds.y),
 		};
 
 		// The graph moves away from the edge, so that the view moves toward it.
@@ -2320,7 +2339,12 @@ namespace
 		if (isPicked)
 		{
 			events.m_EditedColorSocket = canvasState.m_ValueEdit.m_Socket;
-			events.m_EditedColor = { channels[0], channels[1], channels[2], socket.m_Color.a };
+			events.m_EditedColor =
+			{ .r = channels[0],
+									 .g = channels[1],
+									 .b = channels[2],
+									 .a = socket.m_Color.a };
+
 			canvasState.m_ValueEdit.m_IsOwnChangePending = true;
 		}
 	}
@@ -2351,7 +2375,7 @@ namespace
 			(
 				canvasState.m_View,
 				canvasState.m_ScreenOrigin,
-				{ field.min.x, field.max.y }
+				{ .x = field.min.x, .y = field.max.y }
 			)));
 
 			ImGui::OpenPopup(VALUE_POPUP_NAME);
@@ -2504,7 +2528,8 @@ namespace ui
 		f32 wheelZoom = canvasState.m_WheelZoom;
 		if (!canvasState.m_HasWheelFrameTotals)
 		{
-			wheelPan = canvasState.m_DoesWheelPan ? Vec2{ io.MouseWheelH, io.MouseWheel } : Vec2{};
+			wheelPan = canvasState.m_DoesWheelPan ? Vec2{ .x = io.MouseWheelH, .y = io.MouseWheel }
+												  : Vec2{};
 			wheelZoom = canvasState.m_DoesWheelPan ? 0.0f : io.MouseWheel;
 		}
 
@@ -2860,8 +2885,8 @@ namespace ui
 				if (io.KeyCtrl)
 				{
 					delta =
-					{ std::round(delta.x / SNAP_STEP) * SNAP_STEP,
-							  std::round(delta.y / SNAP_STEP) * SNAP_STEP };
+					{ .x = std::round(delta.x / SNAP_STEP) * SNAP_STEP,
+							  .y = std::round(delta.y / SNAP_STEP) * SNAP_STEP };
 				}
 
 				const Vec2 layoutShift = delta - canvasState.m_DragDelta;
@@ -3007,8 +3032,18 @@ namespace ui
 				// A cursor outside the minimap stands for its nearest edge.
 				const Vec2 cursor =
 				{
-					std::clamp(mouseScreen.x, overlays.m_Minimap.min.x, overlays.m_Minimap.max.x),
-					std::clamp(mouseScreen.y, overlays.m_Minimap.min.y, overlays.m_Minimap.max.y),
+					.x = std::clamp
+					(
+						mouseScreen.x,
+						overlays.m_Minimap.min.x,
+						overlays.m_Minimap.max.x
+					),
+					.y = std::clamp
+					(
+						mouseScreen.y,
+						overlays.m_Minimap.min.y,
+						overlays.m_Minimap.max.y
+					),
 				};
 
 				canvasState.m_View = CenterViewOn
@@ -3221,8 +3256,8 @@ namespace ui
 				MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
 			);
 
-			curve.p1 = { outputEnd.x + handle, outputEnd.y };
-			curve.p2 = { inputEnd.x - handle, inputEnd.y };
+			curve.p1 = { .x = outputEnd.x + handle, .y = outputEnd.y };
+			curve.p2 = { .x = inputEnd.x - handle, .y = inputEnd.y };
 			const u32 color =
 				SocketColor(graphView.m_Sockets[canvasState.m_LinkSourceSocket].m_Type);
 

@@ -171,11 +171,19 @@ namespace render
 
 		meshopt_Stream streams[3] =
 		{
-			{ cornerVertices.data(), sizeof(Vertex), sizeof(Vertex) },
-			{ job.m_CornerTangents.data(),
-			  TANGENT_COMPONENTS * sizeof(f32),
-			  TANGENT_COMPONENTS * sizeof(f32) },
-			{ cornerSecondUv.data(), 2 * sizeof(f32), 2 * sizeof(f32) },
+			{
+				.data = cornerVertices.data(),
+				.size = sizeof(Vertex),
+				.stride = sizeof(Vertex),
+			},
+			{ .data = job.m_CornerTangents.data(),
+			  .size = TANGENT_COMPONENTS * sizeof(f32),
+			  .stride = TANGENT_COMPONENTS * sizeof(f32) },
+			{
+				.data = cornerSecondUv.data(),
+				.size = 2 * sizeof(f32),
+				.stride = 2 * sizeof(f32),
+			},
 		};
 
 		std::vector<u32> remap(cornerCount);

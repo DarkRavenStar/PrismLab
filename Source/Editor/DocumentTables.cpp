@@ -41,8 +41,8 @@ namespace editor
 		return
 		{
 			{
-				{ &graph::GRAPH_CHANGES, &tables.m_Graph },
-				{ &GRAPH_DOCUMENT_CHANGES, &tables },
+				{ .m_Domain = &graph::GRAPH_CHANGES, .m_Context = &tables.m_Graph },
+				{ .m_Domain = &GRAPH_DOCUMENT_CHANGES, .m_Context = &tables },
 			},
 		};
 	}
@@ -272,8 +272,11 @@ namespace editor
 			graph::LinkRecord record;
 			if (graph::GetLink(tables.m_Graph, handle, &record) == graph::Error::NONE)
 			{
-				tables.m_View.m_Links.push_back({ socketToView[record.m_FromSocket.m_Index],
-												  socketToView[record.m_ToSocket.m_Index] });
+				tables.m_View.m_Links.push_back
+				(
+					{ .m_FromSocket = socketToView[record.m_FromSocket.m_Index],
+					  .m_ToSocket = socketToView[record.m_ToSocket.m_Index] }
+				);
 
 				tables.m_View.m_LinkHandles.push_back(handle);
 			}
@@ -285,13 +288,13 @@ namespace editor
 		EnsureView(tables);
 
 		return
-		{ std::span<const ui::NodeRow>(tables.m_View.m_Nodes),
-				 std::span<const ui::SocketRow>(tables.m_View.m_Sockets),
-				 std::span<const ui::LinkRow>(tables.m_View.m_Links),
-				 std::span<const ui::FrameRow>(tables.m_Sidecar.m_Frames),
-				 std::span<const u8>(tables.m_View.m_TypeCompatibility),
-				 tables.m_Graph.m_TypeRules.m_TypeCount,
-				 tables.m_Revision };
+		{ .m_Nodes = std::span<const ui::NodeRow>(tables.m_View.m_Nodes),
+				 .m_Sockets = std::span<const ui::SocketRow>(tables.m_View.m_Sockets),
+				 .m_Links = std::span<const ui::LinkRow>(tables.m_View.m_Links),
+				 .m_Frames = std::span<const ui::FrameRow>(tables.m_Sidecar.m_Frames),
+				 .m_TypeCompatibility = std::span<const u8>(tables.m_View.m_TypeCompatibility),
+				 .m_TypeCount = tables.m_Graph.m_TypeRules.m_TypeCount,
+				 .m_Revision = tables.m_Revision };
 	}
 
 	u32 NodeTypeIndex(const DocumentTables& tables, u32 node)
@@ -1252,7 +1255,7 @@ namespace editor
 			const ui::NodeRow& node = tables.m_View.m_Nodes[i];
 			const f32 w = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
 			const f32 h = ui::NodeCardHeight(view, node, isSocketLinked);
-			const ui::Rect r = ui::MakeRect(node.m_Position, { w, h });
+			const ui::Rect r = ui::MakeRect(node.m_Position, { .x = w, .y = h });
 			box = have ? ui::RectUnion(box, r) : r;
 			have = true;
 		}

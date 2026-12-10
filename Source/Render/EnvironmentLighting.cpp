@@ -154,8 +154,8 @@ namespace render
 			isUploaded = !core::IsNullHandle(textures.m_BackgroundCube) && isUploaded;
 		}
 
-		std::vector<u32>
-			packed; // one RG11B10F word per texel of a face; the source's fourth float is not stored
+		// one RG11B10F word per texel of a face; the source's fourth float is not stored
+		std::vector<u32> packed;
 		for (u32 mip = 0; mip < ibl.m_SpecularMipCount; ++mip)
 		{
 			const u32 size = SpecularMipSize(ibl, mip);

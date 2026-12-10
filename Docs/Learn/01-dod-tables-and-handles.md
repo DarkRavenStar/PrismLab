@@ -72,7 +72,7 @@ A table is a pool plus the columns that go with it.
 Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/RenderTables.h#L76)).
 The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L196) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
-- [`AddInstance`](../../Source/Render/RenderTables.cpp#L325) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
+- [`AddInstance`](../../Source/Render/RenderTables.cpp#L333) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
 - [`CullInstances`](../../Source/Render/Cull.cpp#L64) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
   No object is ever assembled.
 

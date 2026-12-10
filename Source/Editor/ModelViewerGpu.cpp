@@ -267,9 +267,9 @@ namespace
 			const f32 azimuth = light.m_AzimuthDegrees * DEGREES_TO_RADIANS;
 			const f32 elevation = light.m_ElevationDegrees * DEGREES_TO_RADIANS;
 			const core::Vec3 towardsLight =
-			{ std::cos(elevation) * std::sin(azimuth),
-											  std::sin(elevation),
-											  std::cos(elevation) * std::cos(azimuth) };
+			{ .x = std::cos(elevation) * std::sin(azimuth),
+											  .y = std::sin(elevation),
+											  .z = std::cos(elevation) * std::cos(azimuth) };
 
 			const core::Vec3 position =
 				bounds.m_Center + towardsLight * (radius * light.m_DistanceRadii);
@@ -333,7 +333,13 @@ namespace
 			for (size_t slot = 0; slot < parameters.size(); ++slot)
 			{
 				const f32* value = &material->m_Parameters[slot * 4];
-				parameters[slot] = { value[0], value[1], value[2], value[3] };
+				parameters[slot] =
+				{
+					.x = value[0],
+					.y = value[1],
+					.z = value[2],
+					.w = value[3],
+				};
 			}
 
 			render::ViewerSetGraphMaterial
@@ -358,7 +364,12 @@ namespace
 				(
 					gpu.m_Viewer,
 					slot,
-					{ value[0], value[1], value[2], value[3] }
+					{
+						.x = value[0],
+						.y = value[1],
+						.z = value[2],
+						.w = value[3],
+					}
 				);
 			}
 

@@ -14,66 +14,308 @@ namespace
 
 	constexpr ColorRgba PALETTE[static_cast<u32>(ColorRole::COUNT)] =
 	{
-		{ 0.078f, 0.078f, 0.09f, 1.0f }, // CANVAS_BG
-		{ 0.18f, 0.18f, 0.208f, 1.0f }, // CANVAS_DOT
-		{ 0.231f, 0.231f, 0.267f, 1.0f }, // CANVAS_DOT_MAJOR
-		{ 0.11f, 0.11f, 0.125f, 1.0f }, // PANEL_BG
-		{ 0.094f, 0.094f, 0.106f, 1.0f }, // TITLE_BG
-		{ 0.137f, 0.137f, 0.157f, 0.98f }, // POPUP_BG
-		{ 0.165f, 0.165f, 0.188f, 1.0f }, // FRAME_BG
-		{ 0.2f, 0.2f, 0.227f, 1.0f }, // FRAME_BG_HOVER
-		{ 0.231f, 0.231f, 0.267f, 1.0f }, // FRAME_BG_ACTIVE
-		{ 0.173f, 0.173f, 0.2f, 1.0f }, // BUTTON
-		{ 0.216f, 0.216f, 0.247f, 1.0f }, // BUTTON_HOVER
-		{ 0.204f, 0.204f, 0.231f, 1.0f }, // BORDER
-		{ 0.149f, 0.149f, 0.169f, 0.961f }, // NODE_BODY
-		{ 0.122f, 0.122f, 0.137f, 0.784f }, // NODE_BODY_DISABLED
-		{ 0.227f, 0.227f, 0.259f, 1.0f }, // NODE_BORDER
-		{ 0.0f, 0.0f, 0.0f, 0.353f }, // NODE_SHADOW
-		{ 0.102f, 0.102f, 0.118f, 1.0f }, // NODE_FIELD
-		{ 0.902f, 0.902f, 0.918f, 1.0f }, // TEXT
-		{ 0.604f, 0.604f, 0.643f, 1.0f }, // TEXT_DIM
-		{ 0.239f, 0.545f, 0.992f, 1.0f }, // ACCENT
-		{ 0.353f, 0.616f, 1.0f, 1.0f }, // ACCENT_HOVER
-		{ 1.0f, 1.0f, 1.0f, 1.0f }, // SELECTION
-		{ 0.929f, 0.62f, 0.361f, 1.0f }, // ACTIVE_NODE
-		{ 1.0f, 0.42f, 0.42f, 1.0f }, // STATUS_ERROR
-		{ 1.0f, 0.761f, 0.278f, 1.0f }, // STATUS_WARNING
-		{ 0.22f, 0.851f, 0.663f, 1.0f }, // STATUS_OK
-		{ 0.125f, 0.125f, 0.141f, 0.922f }, // OVERLAY_BG
+		{
+			.r = 0.078f,
+			.g = 0.078f,
+			.b = 0.09f,
+			.a = 1.0f,
+		}, // CANVAS_BG
+		{
+			.r = 0.18f,
+			.g = 0.18f,
+			.b = 0.208f,
+			.a = 1.0f,
+		}, // CANVAS_DOT
+		{
+			.r = 0.231f,
+			.g = 0.231f,
+			.b = 0.267f,
+			.a = 1.0f,
+		}, // CANVAS_DOT_MAJOR
+		{
+			.r = 0.11f,
+			.g = 0.11f,
+			.b = 0.125f,
+			.a = 1.0f,
+		}, // PANEL_BG
+		{
+			.r = 0.094f,
+			.g = 0.094f,
+			.b = 0.106f,
+			.a = 1.0f,
+		}, // TITLE_BG
+		{
+			.r = 0.137f,
+			.g = 0.137f,
+			.b = 0.157f,
+			.a = 0.98f,
+		}, // POPUP_BG
+		{
+			.r = 0.165f,
+			.g = 0.165f,
+			.b = 0.188f,
+			.a = 1.0f,
+		}, // FRAME_BG
+		{
+			.r = 0.2f,
+			.g = 0.2f,
+			.b = 0.227f,
+			.a = 1.0f,
+		}, // FRAME_BG_HOVER
+		{
+			.r = 0.231f,
+			.g = 0.231f,
+			.b = 0.267f,
+			.a = 1.0f,
+		}, // FRAME_BG_ACTIVE
+		{
+			.r = 0.173f,
+			.g = 0.173f,
+			.b = 0.2f,
+			.a = 1.0f,
+		}, // BUTTON
+		{
+			.r = 0.216f,
+			.g = 0.216f,
+			.b = 0.247f,
+			.a = 1.0f,
+		}, // BUTTON_HOVER
+		{
+			.r = 0.204f,
+			.g = 0.204f,
+			.b = 0.231f,
+			.a = 1.0f,
+		}, // BORDER
+		{
+			.r = 0.149f,
+			.g = 0.149f,
+			.b = 0.169f,
+			.a = 0.961f,
+		}, // NODE_BODY
+		{
+			.r = 0.122f,
+			.g = 0.122f,
+			.b = 0.137f,
+			.a = 0.784f,
+		}, // NODE_BODY_DISABLED
+		{
+			.r = 0.227f,
+			.g = 0.227f,
+			.b = 0.259f,
+			.a = 1.0f,
+		}, // NODE_BORDER
+		{
+			.r = 0.0f,
+			.g = 0.0f,
+			.b = 0.0f,
+			.a = 0.353f,
+		}, // NODE_SHADOW
+		{
+			.r = 0.102f,
+			.g = 0.102f,
+			.b = 0.118f,
+			.a = 1.0f,
+		}, // NODE_FIELD
+		{
+			.r = 0.902f,
+			.g = 0.902f,
+			.b = 0.918f,
+			.a = 1.0f,
+		}, // TEXT
+		{
+			.r = 0.604f,
+			.g = 0.604f,
+			.b = 0.643f,
+			.a = 1.0f,
+		}, // TEXT_DIM
+		{
+			.r = 0.239f,
+			.g = 0.545f,
+			.b = 0.992f,
+			.a = 1.0f,
+		}, // ACCENT
+		{
+			.r = 0.353f,
+			.g = 0.616f,
+			.b = 1.0f,
+			.a = 1.0f,
+		}, // ACCENT_HOVER
+		{
+			.r = 1.0f,
+			.g = 1.0f,
+			.b = 1.0f,
+			.a = 1.0f,
+		}, // SELECTION
+		{
+			.r = 0.929f,
+			.g = 0.62f,
+			.b = 0.361f,
+			.a = 1.0f,
+		}, // ACTIVE_NODE
+		{
+			.r = 1.0f,
+			.g = 0.42f,
+			.b = 0.42f,
+			.a = 1.0f,
+		}, // STATUS_ERROR
+		{
+			.r = 1.0f,
+			.g = 0.761f,
+			.b = 0.278f,
+			.a = 1.0f,
+		}, // STATUS_WARNING
+		{
+			.r = 0.22f,
+			.g = 0.851f,
+			.b = 0.663f,
+			.a = 1.0f,
+		}, // STATUS_OK
+		{
+			.r = 0.125f,
+			.g = 0.125f,
+			.b = 0.141f,
+			.a = 0.922f,
+		}, // OVERLAY_BG
 	};
 
 	constexpr ColorRgba SOCKET_COLORS[static_cast<u32>(SocketType::COUNT)] =
 	{
-		{ 0.631f, 0.631f, 0.631f, 1.0f }, // FLOAT
-		{ 0.388f, 0.388f, 0.78f, 1.0f }, // VECTOR
-		{ 0.78f, 0.78f, 0.161f, 1.0f }, // COLOR
-		{ 0.349f, 0.549f, 0.361f, 1.0f }, // INT
-		{ 0.8f, 0.651f, 0.839f, 1.0f }, // BOOL
-		{ 0.388f, 0.78f, 0.388f, 1.0f }, // SHADER
-		{ 0.392f, 0.71f, 0.965f, 1.0f }, // TEXTURE
-		{ 0.506f, 0.78f, 0.518f, 1.0f }, // MASK
-		{ 0.439f, 0.698f, 1.0f, 1.0f }, // STRING
-		{ 1.0f, 0.42f, 0.42f, 1.0f }, // UNKNOWN
+		{
+			.r = 0.631f,
+			.g = 0.631f,
+			.b = 0.631f,
+			.a = 1.0f,
+		}, // FLOAT
+		{
+			.r = 0.388f,
+			.g = 0.388f,
+			.b = 0.78f,
+			.a = 1.0f,
+		}, // VECTOR
+		{
+			.r = 0.78f,
+			.g = 0.78f,
+			.b = 0.161f,
+			.a = 1.0f,
+		}, // COLOR
+		{
+			.r = 0.349f,
+			.g = 0.549f,
+			.b = 0.361f,
+			.a = 1.0f,
+		}, // INT
+		{
+			.r = 0.8f,
+			.g = 0.651f,
+			.b = 0.839f,
+			.a = 1.0f,
+		}, // BOOL
+		{
+			.r = 0.388f,
+			.g = 0.78f,
+			.b = 0.388f,
+			.a = 1.0f,
+		}, // SHADER
+		{
+			.r = 0.392f,
+			.g = 0.71f,
+			.b = 0.965f,
+			.a = 1.0f,
+		}, // TEXTURE
+		{
+			.r = 0.506f,
+			.g = 0.78f,
+			.b = 0.518f,
+			.a = 1.0f,
+		}, // MASK
+		{
+			.r = 0.439f,
+			.g = 0.698f,
+			.b = 1.0f,
+			.a = 1.0f,
+		}, // STRING
+		{
+			.r = 1.0f,
+			.g = 0.42f,
+			.b = 0.42f,
+			.a = 1.0f,
+		}, // UNKNOWN
 	};
 
 	constexpr ColorRgba CATEGORY_COLORS[static_cast<u32>(NodeCategory::COUNT)] =
 	{
-		{ 0.541f, 0.184f, 0.271f, 1.0f }, // OUTPUT
-		{ 0.184f, 0.373f, 0.561f, 1.0f }, // INPUT
-		{ 0.702f, 0.329f, 0.102f, 1.0f }, // TEXTURE
-		{ 0.431f, 0.29f, 0.651f, 1.0f }, // COLOR
-		{ 0.247f, 0.247f, 0.659f, 1.0f }, // VECTOR
-		{ 0.18f, 0.541f, 0.243f, 1.0f }, // SHADER
-		{ 0.373f, 0.478f, 0.165f, 1.0f }, // UTILITY
-		{ 0.424f, 0.412f, 0.435f, 1.0f }, // LAYOUT
+		{
+			.r = 0.541f,
+			.g = 0.184f,
+			.b = 0.271f,
+			.a = 1.0f,
+		}, // OUTPUT
+		{
+			.r = 0.184f,
+			.g = 0.373f,
+			.b = 0.561f,
+			.a = 1.0f,
+		}, // INPUT
+		{
+			.r = 0.702f,
+			.g = 0.329f,
+			.b = 0.102f,
+			.a = 1.0f,
+		}, // TEXTURE
+		{
+			.r = 0.431f,
+			.g = 0.29f,
+			.b = 0.651f,
+			.a = 1.0f,
+		}, // COLOR
+		{
+			.r = 0.247f,
+			.g = 0.247f,
+			.b = 0.659f,
+			.a = 1.0f,
+		}, // VECTOR
+		{
+			.r = 0.18f,
+			.g = 0.541f,
+			.b = 0.243f,
+			.a = 1.0f,
+		}, // SHADER
+		{
+			.r = 0.373f,
+			.g = 0.478f,
+			.b = 0.165f,
+			.a = 1.0f,
+		}, // UTILITY
+		{
+			.r = 0.424f,
+			.g = 0.412f,
+			.b = 0.435f,
+			.a = 1.0f,
+		}, // LAYOUT
 	};
 
 	constexpr u32 FRAME_COLOR_COUNT = 3;
 	constexpr ColorRgba FRAME_COLORS[FRAME_COLOR_COUNT] =
-	{ { 0.561f, 0.42f, 0.839f, 1.0f },
-															{ 0.184f, 0.71f, 0.627f, 1.0f },
-															{ 0.878f, 0.647f, 0.227f, 1.0f } };
+	{
+		{
+			.r = 0.561f,
+			.g = 0.42f,
+			.b = 0.839f,
+			.a = 1.0f,
+		},
+		{
+			.r = 0.184f,
+			.g = 0.71f,
+			.b = 0.627f,
+			.a = 1.0f,
+		},
+		{
+			.r = 0.878f,
+			.g = 0.647f,
+			.b = 0.227f,
+			.a = 1.0f,
+		},
+	};
 
 	constexpr const char* SOCKET_TYPE_NAMES[static_cast<u32>(SocketType::COUNT)] =
 	{

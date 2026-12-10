@@ -124,8 +124,8 @@ namespace material
 
 		struct LinkIndex
 		{
-			core::Array<graph::SocketHandle>
-				m_From; // by input socket slot: the output feeding it, or a null handle
+			// by input socket slot: the output feeding it, or a null handle
+			core::Array<graph::SocketHandle> m_From;
 		};
 
 		// False when the scratch allocator (the one `index.m_From` uses) is out of memory.
@@ -344,7 +344,10 @@ namespace material
 			{
 				const u32 row = inputBegin + slot;
 				const SocketType wantedType = catalog.m_Sockets.m_Type[row];
-				const SourceRef source{ node, 0, static_cast<u8>(slot) };
+				const SourceRef source{ .m_Node = node,
+										.m_IsOutput = 0,
+										.m_Slot = static_cast<u8>(slot) };
+
 				const graph::SocketHandle from = inputSockets[slot].m_Index < links.m_From.m_Count
 					? links.m_From[inputSockets[slot].m_Index]
 					: graph::SocketHandle{};
@@ -533,7 +536,11 @@ namespace material
 						ValueType::NONE,
 						{ arguments[0] },
 						0,
-						{ node, 0, 0 }
+						{
+							.m_Node = node,
+							.m_IsOutput = 0,
+							.m_Slot = 0,
+						}
 					);
 				}
 				else
@@ -558,7 +565,10 @@ namespace material
 				const u32 row = outputBegin + slot;
 				const Op op = catalog.m_Sockets.m_Op[row];
 				const ValueType type = ValueTypeOf(catalog.m_Sockets.m_Type[row]);
-				const SourceRef source{ node, 1, static_cast<u8>(slot) };
+				const SourceRef source{ .m_Node = node,
+										.m_IsOutput = 1,
+										.m_Slot = static_cast<u8>(slot) };
+
 				u32 linkedValue = INVALID_VALUE;
 				if (isNodeBypassed)
 				{
@@ -1185,7 +1195,12 @@ namespace material
 		switch (op)
 		{
 		case Op::SPLAT:
-			result = { arguments[0].x, arguments[0].x, arguments[0].x, arguments[0].x };
+			result =
+			{ .x = arguments[0].x,
+					   .y = arguments[0].x,
+					   .z = arguments[0].x,
+					   .w = arguments[0].x };
+
 			break;
 		case Op::ADD:
 			result = PerComponent
@@ -1249,10 +1264,10 @@ namespace material
 			break;
 		case Op::SATURATE:
 			result =
-			{ Saturate(arguments[0].x),
-					   Saturate(arguments[0].y),
-					   Saturate(arguments[0].z),
-					   Saturate(arguments[0].w) };
+			{ .x = Saturate(arguments[0].x),
+					   .y = Saturate(arguments[0].y),
+					   .z = Saturate(arguments[0].z),
+					   .w = Saturate(arguments[0].w) };
 
 			break;
 		case Op::ABSOLUTE:
@@ -1362,24 +1377,54 @@ namespace material
 
 			break;
 		}
-		case Op::DOT: result = { Dot4(arguments[0], arguments[1]), 0.0f, 0.0f, 0.0f }; break;
+		case Op::DOT:
+			result =
+			{
+				.x = Dot4(arguments[0], arguments[1]),
+				.y = 0.0f,
+				.z = 0.0f,
+				.w = 0.0f,
+			};
+
+			break;
 		case Op::LENGTH:
-			result = { std::sqrt(Dot4(arguments[0], arguments[0])), 0.0f, 0.0f, 0.0f };
+			result =
+			{ .x = std::sqrt(Dot4(arguments[0], arguments[0])),
+					   .y = 0.0f,
+					   .z = 0.0f,
+					   .w = 0.0f };
+
 			break;
 		case Op::NORMALIZE:
 		{
 			const f32 length = std::sqrt(Dot4(arguments[0], arguments[0]));
-			result = length > 0.0f ? Vec4{ arguments[0].x / length,
-										   arguments[0].y / length,
-										   arguments[0].z / length,
-										   arguments[0].w / length }
+			result = length > 0.0f ? Vec4{ .x = arguments[0].x / length,
+										   .y = arguments[0].y / length,
+										   .z = arguments[0].z / length,
+										   .w = arguments[0].w / length }
 								   : Vec4{};
 			break;
 		}
 		case Op::COMBINE_XYZ:
-			result = { arguments[0].x, arguments[1].x, arguments[2].x, 0.0f };
+			result =
+			{
+				.x = arguments[0].x,
+				.y = arguments[1].x,
+				.z = arguments[2].x,
+				.w = 0.0f,
+			};
+
 			break;
-		case Op::EXTRACT: result = { Component(arguments[0], immediate), 0.0f, 0.0f, 0.0f }; break;
+		case Op::EXTRACT:
+			result =
+			{
+				.x = Component(arguments[0], immediate),
+				.y = 0.0f,
+				.z = 0.0f,
+				.w = 0.0f,
+			};
+
+			break;
 		case Op::CALL:
 			if (immediate == static_cast<u32>(Builtin::CHECKER))
 			{
@@ -1389,7 +1434,13 @@ namespace material
 
 				const f32 c =
 					(sum - 2.0f * std::floor(sum * 0.5f)) > 0.5f ? CHECKER_LIGHT : CHECKER_DARK;
-				result = { c, c, c, 0.0f };
+				result =
+				{
+					.x = c,
+					.y = c,
+					.z = c,
+					.w = 0.0f,
+				};
 			}
 			else
 			{
@@ -1401,10 +1452,10 @@ namespace material
 				const f32 oneMinusCos = 1.0f - cosTheta;
 				const f32 oneMinusCos2 = oneMinusCos * oneMinusCos;
 				result =
-				{ f0 + (1.0f - f0) * (oneMinusCos2 * oneMinusCos2 * oneMinusCos),
-						   0.0f,
-						   0.0f,
-						   0.0f };
+				{ .x = f0 + (1.0f - f0) * (oneMinusCos2 * oneMinusCos2 * oneMinusCos),
+						   .y = 0.0f,
+						   .z = 0.0f,
+						   .w = 0.0f };
 			}
 
 			break;
@@ -1418,7 +1469,13 @@ namespace material
 	{
 		if (!texture.m_Rgba8 || texture.m_Width == 0 || texture.m_Height == 0)
 		{
-			return { 1.0f, 1.0f, 1.0f, 1.0f };
+			return
+			{
+				.x = 1.0f,
+				.y = 1.0f,
+				.z = 1.0f,
+				.w = 1.0f,
+			};
 		}
 
 		const i64 w = texture.m_Width;
@@ -1453,7 +1510,13 @@ namespace material
 			out[c] = top + (bottom - top) * av;
 		}
 
-		return { out[0], out[1], out[2], out[3] };
+		return
+		{
+			.x = out[0],
+			.y = out[1],
+			.z = out[2],
+			.w = out[3],
+		};
 	}
 
 	void Interpret(

@@ -34,10 +34,10 @@
 namespace editor
 {
 	// 2 adds m_Frames: a build that reads only 1 refuses the file instead of dropping them
-	constexpr u32 DOCUMENT_FILE_VERSION = 2;
+	inline constexpr u32 DOCUMENT_FILE_VERSION = 2;
 	// DocumentFile::m_Type of a material graph
-	constexpr const char* DOCUMENT_TYPE_MATERIAL = "material";
-	constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc";
+	inline constexpr const char* DOCUMENT_TYPE_MATERIAL = "material";
+	inline constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc";
 
 	META_STRUCT(document)
 	struct DocumentNode
@@ -85,7 +85,7 @@ namespace editor
 		std::vector<DocumentFrame> m_Frames; // missing in older files: no frames
 	};
 
-	constexpr u32 RECOVERY_RECORD_VERSION = 1;
+	inline constexpr u32 RECOVERY_RECORD_VERSION = 1;
 
 	// The file beside an autosave file (RecoveryRecordPath): what a later start needs to offer it.
 	META_STRUCT(document)
@@ -155,7 +155,7 @@ namespace editor
 
 	// ---- Undo file ----------------------------------------------------------------------------------------------------------
 	// appended to the document path: "wall.prismdoc.undo"
-	constexpr const char* UNDO_FILE_SUFFIX = ".undo";
+	inline constexpr const char* UNDO_FILE_SUFFIX = ".undo";
 
 	// The path of the undo file that belongs to the document at `documentPath`.
 	std::string UndoFilePath(const char* documentPath);

@@ -107,9 +107,9 @@ namespace render
 		{
 			const u32 row = visibleRows[i];
 			const core::Vec3 delta =
-			{ table.m_BoundsX[row] - view.m_CameraPosition.x,
-									   table.m_BoundsY[row] - view.m_CameraPosition.y,
-									   table.m_BoundsZ[row] - view.m_CameraPosition.z };
+			{ .x = table.m_BoundsX[row] - view.m_CameraPosition.x,
+									   .y = table.m_BoundsY[row] - view.m_CameraPosition.y,
+									   .z = table.m_BoundsZ[row] - view.m_CameraPosition.z };
 
 			const u32 materialIndex = table.m_Material[row];
 			items[i] =

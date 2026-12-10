@@ -23,7 +23,7 @@
 namespace render
 {
 	// colour targets of one render pass (frame graph and Device alike)
-	constexpr u32 MAX_COLOR_ATTACHMENTS = 4;
+	inline constexpr u32 MAX_COLOR_ATTACHMENTS = 4;
 
 	enum class TextureFormat : u8
 	{
@@ -47,7 +47,7 @@ namespace render
 		RG11B10F, // R11G11B10 unsigned float, red in the low bits: HDR colour without sign or alpha (the specular cube)
 		D16, // D16_UNORM: 16-bit normalized depth
 	};
-	constexpr u32 TEXTURE_FORMAT_COUNT = static_cast<u32>(TextureFormat::D16) + 1;
+	inline constexpr u32 TEXTURE_FORMAT_COUNT = static_cast<u32>(TextureFormat::D16) + 1;
 
 	// What happens to an attachment's contents when a render pass begins.
 	enum class LoadOp : u8
@@ -78,9 +78,10 @@ namespace render
 
 	namespace detail
 	{
-		constexpr u32 COMPRESSED_BLOCK_SIZE = 4; // BC4/5/7 and ASTC 4x4: 4x4 pixels per block
-		constexpr u32 BC4_BYTES_PER_BLOCK = 8; // one channel, 64 bits per block
-		constexpr u32 BC_ASTC_BYTES_PER_BLOCK = 16; // BC5, BC7 and ASTC: 128 bits per block
+		// BC4/5/7 and ASTC 4x4: 4x4 pixels per block
+		inline constexpr u32 COMPRESSED_BLOCK_SIZE = 4;
+		inline constexpr u32 BC4_BYTES_PER_BLOCK = 8; // one channel, 64 bits per block
+		inline constexpr u32 BC_ASTC_BYTES_PER_BLOCK = 16; // BC5, BC7 and ASTC: 128 bits per block
 
 		constexpr TextureFormatInfo Uncompressed(
 			TextureFormat format,

@@ -75,7 +75,7 @@ namespace core
 		Vec3 m_Max;
 	};
 
-	constexpr f32 PI = 3.14159265358979f;
+	inline constexpr f32 PI = 3.14159265358979f;
 
 	inline Vec3 operator+(Vec3 a, Vec3 b)
 	{
@@ -1084,7 +1084,7 @@ namespace core
 	}
 
 	// Pivots smaller than this (in the double precision elimination) make Inverse report a singular matrix.
-	constexpr f64 INVERSE_PIVOT_EPSILON = 1e-12;
+	inline constexpr f64 INVERSE_PIVOT_EPSILON = 1e-12;
 
 	// General 4x4 inverse by Gauss-Jordan elimination with partial pivoting, computed in double precision. Returns false and
 	// leaves `out` untouched when the matrix is singular (or has a non-finite element). Scalar code: it runs once per camera or

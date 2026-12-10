@@ -29,13 +29,19 @@ namespace
 			// Deterministic, unsorted positions and repeated distances exercise the stable sorts.
 			const u32 position = (index * 7919u) % 10007u;
 			draw.m_WorldCenter =
-			{ static_cast<f32>(position % 101u),
-								   static_cast<f32>(position / 101u),
-								   0.0f };
+			{ .x = static_cast<f32>(position % 101u),
+								   .y = static_cast<f32>(position / 101u),
+								   .z = 0.0f };
 		}
 
 		render::ViewerDrawLists lists;
-		const core::Vec3 eye = { 3.0f, 4.0f, 5.0f };
+		const core::Vec3 eye =
+		{
+			.x = 3.0f,
+			.y = 4.0f,
+			.z = 5.0f,
+		};
+
 		render::BuildViewerDrawListsSystem(lists, draws, materials, false, eye);
 		const u32 iterations = std::max(1u, TARGET_DRAWS_PER_SAMPLE / drawCount);
 		f64 samples[SAMPLE_COUNT] = {};

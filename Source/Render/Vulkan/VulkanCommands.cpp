@@ -843,8 +843,16 @@ namespace render
 					u32 m_UniformSet;
 				} stages[2] =
 				{
-					{ STAGE_VERTEX, COMPAT_SET_VERTEX_RESOURCES, COMPAT_SET_VERTEX_UNIFORMS },
-					{ STAGE_FRAGMENT, COMPAT_SET_FRAGMENT_RESOURCES, COMPAT_SET_FRAGMENT_UNIFORMS },
+					{
+						.m_Stage = STAGE_VERTEX,
+						.m_ResourceSet = COMPAT_SET_VERTEX_RESOURCES,
+						.m_UniformSet = COMPAT_SET_VERTEX_UNIFORMS,
+					},
+					{
+						.m_Stage = STAGE_FRAGMENT,
+						.m_ResourceSet = COMPAT_SET_FRAGMENT_RESOURCES,
+						.m_UniformSet = COMPAT_SET_FRAGMENT_UNIFORMS,
+					},
 				};
 
 				for (const auto& stageSets : stages)
@@ -2615,20 +2623,26 @@ namespace render
 				};
 				constexpr StageBit STAGE_BITS[] =
 				{
-					{ PipelineStageFlags::DRAW_INDIRECT, VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT },
-					{ PipelineStageFlags::VERTEX_INPUT, VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT },
-					{ PipelineStageFlags::VERTEX_SHADER, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT },
-					{ PipelineStageFlags::FRAGMENT_SHADER,
-					  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT },
-					{ PipelineStageFlags::EARLY_FRAGMENT_TESTS,
-					  VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT },
-					{ PipelineStageFlags::LATE_FRAGMENT_TESTS,
-					  VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT },
-					{ PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
-					  VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT },
-					{ PipelineStageFlags::COMPUTE_SHADER, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT },
-					{ PipelineStageFlags::COPY, VK_PIPELINE_STAGE_2_COPY_BIT },
-					{ PipelineStageFlags::ALL_COMMANDS, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT },
+					{ .m_Stage = PipelineStageFlags::DRAW_INDIRECT,
+					  .m_Vulkan = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT },
+					{ .m_Stage = PipelineStageFlags::VERTEX_INPUT,
+					  .m_Vulkan = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT },
+					{ .m_Stage = PipelineStageFlags::VERTEX_SHADER,
+					  .m_Vulkan = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT },
+					{ .m_Stage = PipelineStageFlags::FRAGMENT_SHADER,
+					  .m_Vulkan = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT },
+					{ .m_Stage = PipelineStageFlags::EARLY_FRAGMENT_TESTS,
+					  .m_Vulkan = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT },
+					{ .m_Stage = PipelineStageFlags::LATE_FRAGMENT_TESTS,
+					  .m_Vulkan = VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT },
+					{ .m_Stage = PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+					  .m_Vulkan = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT },
+					{ .m_Stage = PipelineStageFlags::COMPUTE_SHADER,
+					  .m_Vulkan = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT },
+					{ .m_Stage = PipelineStageFlags::COPY,
+					  .m_Vulkan = VK_PIPELINE_STAGE_2_COPY_BIT },
+					{ .m_Stage = PipelineStageFlags::ALL_COMMANDS,
+					  .m_Vulkan = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT },
 				};
 
 				VkPipelineStageFlags2 result = VK_PIPELINE_STAGE_2_NONE;
@@ -2650,23 +2664,35 @@ namespace render
 				};
 				constexpr AccessBit ACCESS_BITS[] =
 				{
-					{ AccessFlags::INDIRECT_COMMAND_READ, VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT },
-					{ AccessFlags::INDEX_READ, VK_ACCESS_2_INDEX_READ_BIT },
-					{ AccessFlags::VERTEX_ATTRIBUTE_READ, VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT },
-					{ AccessFlags::UNIFORM_READ, VK_ACCESS_2_UNIFORM_READ_BIT },
-					{ AccessFlags::SHADER_SAMPLED_READ, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT },
-					{ AccessFlags::SHADER_STORAGE_READ, VK_ACCESS_2_SHADER_STORAGE_READ_BIT },
-					{ AccessFlags::SHADER_STORAGE_WRITE, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT },
-					{ AccessFlags::COLOR_ATTACHMENT_READ, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT },
-					{ AccessFlags::COLOR_ATTACHMENT_WRITE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT },
-					{ AccessFlags::DEPTH_ATTACHMENT_READ,
-					  VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT },
-					{ AccessFlags::DEPTH_ATTACHMENT_WRITE,
-					  VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT },
-					{ AccessFlags::TRANSFER_READ, VK_ACCESS_2_TRANSFER_READ_BIT },
-					{ AccessFlags::TRANSFER_WRITE, VK_ACCESS_2_TRANSFER_WRITE_BIT },
-					{ AccessFlags::MEMORY_READ, VK_ACCESS_2_MEMORY_READ_BIT },
-					{ AccessFlags::MEMORY_WRITE, VK_ACCESS_2_MEMORY_WRITE_BIT },
+					{ .m_Access = AccessFlags::INDIRECT_COMMAND_READ,
+					  .m_Vulkan = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT },
+					{ .m_Access = AccessFlags::INDEX_READ, .m_Vulkan = VK_ACCESS_2_INDEX_READ_BIT },
+					{ .m_Access = AccessFlags::VERTEX_ATTRIBUTE_READ,
+					  .m_Vulkan = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT },
+					{ .m_Access = AccessFlags::UNIFORM_READ,
+					  .m_Vulkan = VK_ACCESS_2_UNIFORM_READ_BIT },
+					{ .m_Access = AccessFlags::SHADER_SAMPLED_READ,
+					  .m_Vulkan = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT },
+					{ .m_Access = AccessFlags::SHADER_STORAGE_READ,
+					  .m_Vulkan = VK_ACCESS_2_SHADER_STORAGE_READ_BIT },
+					{ .m_Access = AccessFlags::SHADER_STORAGE_WRITE,
+					  .m_Vulkan = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT },
+					{ .m_Access = AccessFlags::COLOR_ATTACHMENT_READ,
+					  .m_Vulkan = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT },
+					{ .m_Access = AccessFlags::COLOR_ATTACHMENT_WRITE,
+					  .m_Vulkan = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT },
+					{ .m_Access = AccessFlags::DEPTH_ATTACHMENT_READ,
+					  .m_Vulkan = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT },
+					{ .m_Access = AccessFlags::DEPTH_ATTACHMENT_WRITE,
+					  .m_Vulkan = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT },
+					{ .m_Access = AccessFlags::TRANSFER_READ,
+					  .m_Vulkan = VK_ACCESS_2_TRANSFER_READ_BIT },
+					{ .m_Access = AccessFlags::TRANSFER_WRITE,
+					  .m_Vulkan = VK_ACCESS_2_TRANSFER_WRITE_BIT },
+					{ .m_Access = AccessFlags::MEMORY_READ,
+					  .m_Vulkan = VK_ACCESS_2_MEMORY_READ_BIT },
+					{ .m_Access = AccessFlags::MEMORY_WRITE,
+					  .m_Vulkan = VK_ACCESS_2_MEMORY_WRITE_BIT },
 				};
 
 				VkAccessFlags2 result = VK_ACCESS_2_NONE;

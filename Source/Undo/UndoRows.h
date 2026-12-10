@@ -27,7 +27,7 @@
 namespace undo
 {
 	// UndoChange::m_TargetIndex of a change that replaces the whole table (the row count changed).
-	constexpr u32 WHOLE_TABLE = 0xffffffffu;
+	inline constexpr u32 WHOLE_TABLE = 0xffffffffu;
 
 	// Records the changed byte range of one row (`rowIndex` becomes the change's target) into the open step. False when the
 	// two versions are equal. RecordRowsDiff calls it per row; a document whose rows live in slots calls it per edited slot.

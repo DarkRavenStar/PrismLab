@@ -25,8 +25,8 @@ namespace scene
 	struct ModelBinding
 	{
 		const render::ModelAsset* m_Model = nullptr;
-		std::span<const render::MeshHandle>
-			m_PrimitiveMeshes = {}; // one per ModelAsset::m_Primitives
+		// one per ModelAsset::m_Primitives
+		std::span<const render::MeshHandle> m_PrimitiveMeshes = {};
 		std::span<const render::MaterialHandle> m_Materials = {}; // one per ModelAsset::m_Materials
 		// used when an instance has no (valid) material
 		render::MaterialHandle m_DefaultMaterial = {};

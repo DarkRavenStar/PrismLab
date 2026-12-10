@@ -24,7 +24,7 @@ namespace core
 
 	// The most recent back-end blocks are remembered so that freeing the newest one also gives back the alignment
 	// padding that allocating it left above it (the back grows down, so the padding sits between two blocks).
-	constexpr u32 STACK_BACK_BLOCK_HISTORY = 16;
+	inline constexpr u32 STACK_BACK_BLOCK_HISTORY = 16;
 
 	struct StackBackBlock
 	{

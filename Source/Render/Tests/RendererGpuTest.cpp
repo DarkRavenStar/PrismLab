@@ -288,7 +288,16 @@ namespace
 			{
 				.m_Mesh = mesh,
 				.m_Material = materialHandle,
-				.m_WorldFromLocal = core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.5f, 1.0f),
+				.m_WorldFromLocal = core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = 0.0f,
+						.z = 0.0f,
+					},
+					0.5f,
+					1.0f
+				),
 			}
 		);
 	}
@@ -304,12 +313,31 @@ namespace
 	{
 		constexpr f32 FIELD_OF_VIEW = 0.9f; // radians
 		constexpr f32 FAR_DISTANCE = 100.0f;
-		const core::Vec3 eye = { 0.0f, 1.0f, 2.5f };
+		const core::Vec3 eye =
+		{
+			.x = 0.0f,
+			.y = 1.0f,
+			.z = 2.5f,
+		};
+
 		ViewParameters view;
 		view.m_ViewProjection = core::Multiply
 		(
 			core::Perspective(FIELD_OF_VIEW, 1.0f, 0.1f, FAR_DISTANCE),
-			core::LookAt(eye, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
+			core::LookAt
+			(
+				eye,
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				},
+				{
+					.x = 0.0f,
+					.y = 1.0f,
+					.z = 0.0f,
+				}
+			)
 		);
 
 		view.m_CameraPosition = eye;
@@ -457,8 +485,16 @@ namespace
 		material.m_NormalTexture.m_Image = 0;
 		model.m_Materials.push_back(material);
 		model.m_Instances.push_back({ .m_Primitive = 0,
-									  .m_WorldFromLocal =
-										  core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f) });
+									  .m_WorldFromLocal = core::MakeAffine
+									  (
+										  {
+											  .x = 0.0f,
+											  .y = 0.0f,
+											  .z = 0.0f,
+										  },
+										  0.0f,
+										  1.0f
+									  ) });
 
 		if (tangentJobs != nullptr)
 		{
@@ -525,7 +561,21 @@ namespace
 		);
 
 		ViewerClearLights(viewer);
-		ViewerAddLight(viewer, MakeDirectionalLight({ -1.0f, -0.3f, -0.4f }, 3.0f, false));
+		ViewerAddLight
+		(
+			viewer,
+			MakeDirectionalLight
+			(
+				{
+					.x = -1.0f,
+					.y = -0.3f,
+					.z = -0.4f,
+				},
+				3.0f,
+				false
+			)
+		);
+
 		// Red 185 stores x = 0.451 and z = 0.893: scaled by 2, atan(0.902 / 0.893) = 45.3 degrees. Red 218 stores x = 0.710
 		// and z = 0.704: at scale 1, 45.2 degrees. A z rebuilt after the scale would tilt the first by 64 degrees.
 		constexpr u8 HALF_TILT_RED = 185;
@@ -641,7 +691,20 @@ namespace
 		);
 
 		ViewerClearLights(viewer);
-		ViewerAddLight(viewer, MakeDirectionalLight({ -0.4f, -1.0f, -0.3f }, 3.0f, true));
+		ViewerAddLight
+		(
+			viewer,
+			MakeDirectionalLight
+			(
+				{
+					.x = -0.4f,
+					.y = -1.0f,
+					.z = -0.3f,
+				},
+				3.0f,
+				true
+			)
+		);
 
 		ModelAsset grid = MakeMaterialGridModel(GRID_SIDE, GRID_SIDE);
 		RepeatModelInstances(grid, INSTANCES);
@@ -833,8 +896,8 @@ namespace
 
 	constexpr PictureSize RESIZED_PICTURES[] =
 	{
-		{ 320, 192 },
-		{ 640, 480 },
+		{ .m_Width = 320, .m_Height = 192 },
+		{ .m_Width = 640, .m_Height = 480 },
 	};
 
 	// A black, unlit sphere that only emits `emission` (linear light, times the strength): a light source far above 1.
@@ -852,8 +915,16 @@ namespace
 		material.m_EmissiveStrength = emission;
 		model.m_Materials.push_back(material);
 		model.m_Instances.push_back({ .m_Primitive = 0,
-									  .m_WorldFromLocal =
-										  core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f) });
+									  .m_WorldFromLocal = core::MakeAffine
+									  (
+										  {
+											  .x = 0.0f,
+											  .y = 0.0f,
+											  .z = 0.0f,
+										  },
+										  0.0f,
+										  1.0f
+									  ) });
 
 		ComputeModelBounds(model);
 
@@ -1153,12 +1224,12 @@ namespace
 	constexpr const char* GPU_RENDERER_NAME = "gpu"; // SDL's SDL_GPU renderer
 	// the hidden window and the renderer's backbuffer: every picture fits
 	constexpr int ZERO_READBACK_WINDOW_SIZE = 1024;
-	constexpr PictureSize ZERO_READBACK_PICTURE = { 512, 512 };
-	constexpr PictureSize ZERO_READBACK_RESIZED = { 640, 384 };
+	constexpr PictureSize ZERO_READBACK_PICTURE = { .m_Width = 512, .m_Height = 512 };
+	constexpr PictureSize ZERO_READBACK_RESIZED = { .m_Width = 640, .m_Height = 384 };
 	constexpr PictureSize ZERO_READBACK_BENCHMARK_SIZES[] =
 	{
-		{ 512, 512 },
-		{ 1024, 1024 },
+		{ .m_Width = 512, .m_Height = 512 },
+		{ .m_Width = 1024, .m_Height = 1024 },
 	};
 	constexpr u32 ZERO_READBACK_GRID_SIDE = 5; // the 5 x 5 material grid
 	// not timed: first-use pipeline and allocation work

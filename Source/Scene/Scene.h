@@ -36,14 +36,14 @@ namespace jobs
 namespace scene
 {
 	// ------------------------------------------------------------------------------------------------ named values
-	constexpr u32 NO_ROW = 0xffffffffu; // no parent, no row
-	constexpr u32 NO_LINK = 0xffffffffu; // no model instance, no source node, no render row
+	inline constexpr u32 NO_ROW = 0xffffffffu; // no parent, no row
+	inline constexpr u32 NO_LINK = 0xffffffffu; // no model instance, no source node, no render row
 	// deepest level + 1; one ParallelFor per level, so a deeper tree would only add serial work
-	constexpr u32 MAX_HIERARCHY_DEPTH = 4096;
-	constexpr u32 PROPAGATE_ROWS_PER_JOB = 2048; // rows per ParallelFor chunk of propagation
+	inline constexpr u32 MAX_HIERARCHY_DEPTH = 4096;
+	inline constexpr u32 PROPAGATE_ROWS_PER_JOB = 2048; // rows per ParallelFor chunk of propagation
 	// a level with fewer rows runs on the calling thread
-	constexpr u32 PARALLEL_LEVEL_MIN_ROWS = 4096;
-	constexpr u32 SCENE_FILE_VERSION = 1;
+	inline constexpr u32 PARALLEL_LEVEL_MIN_ROWS = 4096;
+	inline constexpr u32 SCENE_FILE_VERSION = 1;
 
 	struct NodeTag
 	{};
@@ -97,22 +97,22 @@ namespace scene
 		std::vector<core::Affine> m_Worlds; // object to world, written by propagation
 		std::vector<u32> m_Slots; // row -> handle slot
 		std::vector<u32> m_Depths; // 0 for roots
-		std::vector<u32>
-			m_RenderRows; // row in the renderer's InstanceTable, NO_LINK before extraction
+		// row in the renderer's InstanceTable, NO_LINK before extraction
+		std::vector<u32> m_RenderRows;
 		std::vector<u32> m_RenderLinks; // model-instance link represented by each render row
 		std::vector<u8> m_LocalDirty; // 1 = recompute this row's world matrix
-		std::vector<u8>
-			m_WorldChanged; // 1 = the world matrix or visibility changed in the last propagation
+		// 1 = the world matrix or visibility changed in the last propagation
+		std::vector<u8> m_WorldChanged;
 		std::vector<u8> m_IsShown; // own visibility and every ancestor's
 		std::vector<u8> m_IsSelected;
 		std::vector<u8> m_IsDead; // destroyed, removed at the next flush
-		std::vector<u32>
-			m_LevelStarts; // level L = rows [m_LevelStarts[L], m_LevelStarts[L + 1]); one extra entry at the end
+		// level L = rows [m_LevelStarts[L], m_LevelStarts[L + 1]); one extra entry at the end
+		std::vector<u32> m_LevelStarts;
 		std::vector<u32> m_SlotRows; // handle slot -> row, NO_ROW for a free slot
 		std::vector<u32> m_SlotGenerations;
 		std::vector<u32> m_FreeSlots;
-		std::vector<u32>
-			m_RemovedRenderRows; // InstanceTable rows of destroyed nodes, released by the next extraction
+		// InstanceTable rows of destroyed nodes, released by the next extraction
+		std::vector<u32> m_RemovedRenderRows;
 		// Scratch of ExtractToInstances (ModelScene.cpp): the moved InstanceTable rows and their matrices, in step, for one
 		// render::SetTransforms call. Empty between calls; the capacity is kept.
 		std::vector<u32> m_MovedRenderRows;
@@ -141,10 +141,10 @@ namespace scene
 		std::vector<u32> m_Parents; // row of the parent, NO_ROW for a root
 		std::vector<LocalTransformComponent> m_Locals;
 		std::vector<u8> m_IsVisible;
-		std::vector<u32>
-			m_ModelInstances; // index into render::ModelAsset::m_Instances, NO_LINK for none
-		std::vector<u32>
-			m_SourceNodes; // index into render::ModelAsset::m_Nodes (the glTF node), NO_LINK for none
+		// index into render::ModelAsset::m_Instances, NO_LINK for none
+		std::vector<u32> m_ModelInstances;
+		// index into render::ModelAsset::m_Nodes (the glTF node), NO_LINK for none
+		std::vector<u32> m_SourceNodes;
 
 		META_PROPERTY(skip)
 		SceneRuntime m_Runtime;

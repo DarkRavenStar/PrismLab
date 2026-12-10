@@ -41,11 +41,11 @@ namespace ui
 	// Rectangle spanned by two corners given in any order (box select).
 	Rect MakeRectFromCorners(Vec2 a, Vec2 b);
 
-	constexpr f32 MIN_ZOOM = 0.1f;
-	constexpr f32 MAX_ZOOM = 2.5f;
-	constexpr f32 ZOOM_STEP_FACTOR = 1.1f; // per wheel notch
+	inline constexpr f32 MIN_ZOOM = 0.1f;
+	inline constexpr f32 MAX_ZOOM = 2.5f;
+	inline constexpr f32 ZOOM_STEP_FACTOR = 1.1f; // per wheel notch
 	// World units on each axis: far beyond any graph, small enough that grid positions stay exact in f32.
-	constexpr f32 MAX_PAN_DISTANCE = 1.0e6f;
+	inline constexpr f32 MAX_PAN_DISTANCE = 1.0e6f;
 
 	// Screen position = origin + (world - pan) * zoom. `origin` is the top-left corner of the canvas on screen.
 	struct View
@@ -72,8 +72,8 @@ namespace ui
 	// View that shows `world` fully inside `screenSize` minus `margin` pixels; zoom clamped to [MIN_ZOOM, maxZoom].
 	View FitViewToRect(const Rect& world, Vec2 screenSize, f32 margin, f32 maxZoom);
 
-	constexpr f32 MIN_LINK_HANDLE_LENGTH = 40.0f;
-	constexpr f32 MAX_LINK_HANDLE_LENGTH = 220.0f;
+	inline constexpr f32 MIN_LINK_HANDLE_LENGTH = 40.0f;
+	inline constexpr f32 MAX_LINK_HANDLE_LENGTH = 220.0f;
 
 	struct Bezier
 	{

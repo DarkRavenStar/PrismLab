@@ -24,7 +24,7 @@
 namespace core
 {
 	// First capacity of an array that grows from empty.
-	constexpr u64 ARRAY_MINIMUM_CAPACITY = 8;
+	inline constexpr u64 ARRAY_MINIMUM_CAPACITY = 8;
 
 	template <typename T>
 	struct Array

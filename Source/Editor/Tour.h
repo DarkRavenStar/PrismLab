@@ -35,9 +35,9 @@ namespace editor
 {
 	class IDocument;
 
-	constexpr u32 TOUR_FILE_VERSION = 1;
-	constexpr const char* TOUR_FILE_EXTENSION = ".tour.json";
-	constexpr u32 NO_TOUR_INDEX = 0xffffffffu;
+	inline constexpr u32 TOUR_FILE_VERSION = 1;
+	inline constexpr const char* TOUR_FILE_EXTENSION = ".tour.json";
+	inline constexpr u32 NO_TOUR_INDEX = 0xffffffffu;
 
 	// What a step does to the document when Next reaches it. Node numbers count the nodes the tour added, from 0.
 	META_ENUM()
@@ -101,8 +101,8 @@ namespace editor
 		u32 m_ShownStep = NO_TOUR_INDEX;
 		// Undo-tree states are held by id (undo::UndoStep::m_Id): pruning renumbers the steps.
 		std::vector<u32> m_StateBefore; // per tour step: the id of the state before Next applied it
-		std::vector<u32>
-			m_StateAfter; // per tour step: the id of the state after it (NO_TOUR_INDEX until applied)
+		// per tour step: the id of the state after it (NO_TOUR_INDEX until applied)
+		std::vector<u32> m_StateAfter;
 		// Per tour node: the key of the node the tour added (ui::NodeRow::m_Key), 0 until added. View indices are not
 		// kept: they move or name another node after an undo or a delete (TourNodeViewIndex looks the node up).
 		std::vector<u32> m_NodeKeys;

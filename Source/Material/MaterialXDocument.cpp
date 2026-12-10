@@ -175,7 +175,8 @@ namespace
 			row.m_Parent = parent;
 			for (const std::string& name : element->getAttributeNames())
 			{
-				row.m_Attributes.push_back({ name, element->getAttribute(name) });
+				row.m_Attributes.push_back({ .m_Name = name,
+											 .m_Value = element->getAttribute(name) });
 			}
 
 			document.m_Elements.push_back(std::move(row));
@@ -353,8 +354,8 @@ namespace material::mtlx
 		Document document;
 		Element root;
 		root.m_Category = "materialx";
-		root.m_Attributes.push_back({ "version",
-									  std::to_string(MATERIALX_MAJOR_VERSION) + "." +
+		root.m_Attributes.push_back({ .m_Name = "version",
+									  .m_Value = std::to_string(MATERIALX_MAJOR_VERSION) + "." +
 										  std::to_string(MATERIALX_MINOR_VERSION) });
 
 		document.m_Elements.push_back(std::move(root));
@@ -394,7 +395,7 @@ namespace material::mtlx
 			}
 		}
 
-		attributes.push_back({ std::string(name), std::string(value) });
+		attributes.push_back({ .m_Name = std::string(name), .m_Value = std::string(value) });
 	}
 
 	const std::string* FindAttribute(const Element& element, std::string_view name)

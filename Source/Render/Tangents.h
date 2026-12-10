@@ -23,7 +23,7 @@
 namespace render
 {
 	// xyz and the bitangent sign (+1 or -1): bitangent = cross(normal, tangent.xyz) * sign
-	constexpr u32 TANGENT_COMPONENTS = 4;
+	inline constexpr u32 TANGENT_COMPONENTS = 4;
 
 	struct TangentReport
 	{

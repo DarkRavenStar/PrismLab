@@ -295,19 +295,23 @@ namespace
 
 		const reflect::CommandLineTarget targets[] =
 		{
-			{ "cli", "cli::CliOptions", &storage },
+			{
+				.m_Prefix = "cli",
+				.m_TypeName = "cli::CliOptions",
+				.m_Object = &storage,
+			},
 		};
 
 		const reflect::CommandLineAlias aliases[] =
 		{
-			{ "version", "cli.shows-version" },
-			{ "import-mtlx", "cli.import-mtlx" },
-			{ "export-mtlx", "cli.export-mtlx" },
-			{ "hlsl", "cli.hlsl" },
-			{ "material", "cli.material" },
-			{ "sample", "cli.sample" },
-			{ "cache-lines", "cli.cache-lines" },
-			{ "cache-line-bytes", "cli.cache-line-bytes" },
+			{ .m_Flag = "version", .m_Target = "cli.shows-version" },
+			{ .m_Flag = "import-mtlx", .m_Target = "cli.import-mtlx" },
+			{ .m_Flag = "export-mtlx", .m_Target = "cli.export-mtlx" },
+			{ .m_Flag = "hlsl", .m_Target = "cli.hlsl" },
+			{ .m_Flag = "material", .m_Target = "cli.material" },
+			{ .m_Flag = "sample", .m_Target = "cli.sample" },
+			{ .m_Flag = "cache-lines", .m_Target = "cli.cache-lines" },
+			{ .m_Flag = "cache-line-bytes", .m_Target = "cli.cache-line-bytes" },
 		};
 
 		const reflect::CommandLineResult result =

@@ -20,7 +20,7 @@ namespace
 	u32 AddSceneNode(MockDocument& document, const char* kindName, f32 x, f32 y, u32 flags = 0)
 	{
 		const u32 kindIndex = FindNodeType(kindName);
-		const u32 node = document.AddNode(kindIndex, { x, y });
+		const u32 node = document.AddNode(kindIndex, { .x = x, .y = y });
 		if (node == ui::INVALID_INDEX)
 		{
 			return node; // a misspelt kind name adds nothing
@@ -75,7 +75,8 @@ namespace
 		const u32 inputSocket = FindSocket(document.Rows(), toNode, inputName, false);
 		if (outputSocket != ui::INVALID_INDEX && inputSocket != ui::INVALID_INDEX)
 		{
-			document.Rows().m_Links.push_back({ outputSocket, inputSocket });
+			document.Rows().m_Links.push_back({ .m_FromSocket = outputSocket,
+												.m_ToSocket = inputSocket });
 		}
 	}
 
@@ -95,7 +96,7 @@ namespace
 
 		const u32 emission = AddSceneNode(*document, "Emission", 1640, 410, ui::NODE_BYPASSED);
 		const u32 output = AddSceneNode(*document, "Material Output", 1980, 110);
-		const u32 reroute = document->AddReroute({ 1530, 452 }, ui::SocketType::FLOAT);
+		const u32 reroute = document->AddReroute({ .x = 1530, .y = 452 }, ui::SocketType::FLOAT);
 		document->Rows().m_Nodes[mix].m_Width = 250.0f;
 
 		Link(*document, textureCoordinate, "UV", mapping, "Vector");
@@ -111,8 +112,22 @@ namespace
 		Link(*document, reroute, "", principled, "Roughness");
 		Link(*document, principled, "BSDF", output, "Surface");
 		Link(*document, emission, "Emission", output, "Volume");
-		document->AddFrame("Procedural colour", { 612.0f, -96.0f }, { 632.0f, 366.0f }, 0);
-		document->AddFrame("Surface detail", { 612.0f, 356.0f }, { 632.0f, 330.0f }, 1);
+		document->AddFrame
+		(
+			"Procedural colour",
+			{ .x = 612.0f, .y = -96.0f },
+			{ .x = 632.0f, .y = 366.0f },
+			0
+		);
+
+		document->AddFrame
+		(
+			"Surface detail",
+			{ .x = 612.0f, .y = 356.0f },
+			{ .x = 632.0f, .y = 330.0f },
+			1
+		);
+
 		document->ResetHistory();
 
 		return document;
@@ -167,8 +182,8 @@ namespace
 				const u32 node = document->AddNode
 				(
 					kind,
-					{ static_cast<f32>(c) * COLUMN_SPACING,
-					  static_cast<f32>(r) * ROW_SPACING + jitterY }
+					{ .x = static_cast<f32>(c) * COLUMN_SPACING,
+					  .y = static_cast<f32>(r) * ROW_SPACING + jitterY }
 				);
 
 				document->Rows().m_Nodes[node].m_Flags |= flags;
@@ -198,7 +213,9 @@ namespace
 								rows.m_Sockets[inSocket].m_Type
 							))
 						{
-							rows.m_Links.push_back({ outSocket, inSocket });
+							rows.m_Links.push_back({ .m_FromSocket = outSocket,
+													 .m_ToSocket = inSocket });
+
 							++linkedInputCount;
 							break;
 						}
@@ -214,7 +231,7 @@ namespace
 			const ui::LinkRow link = rows.m_Links[linkIndex];
 			const u32 fromNode = OwnerNode(rows, link.m_FromSocket);
 			const ui::Vec2 reroutePosition = rows.m_Nodes[fromNode].m_Position +
-				ui::Vec2{ COLUMN_SPACING * 0.5f + 60.0f, 30.0f };
+				ui::Vec2{ .x = COLUMN_SPACING * 0.5f + 60.0f, .y = 30.0f };
 
 			const u32 reroute =
 				document->AddReroute(reroutePosition, rows.m_Sockets[link.m_FromSocket].m_Type);
@@ -222,7 +239,8 @@ namespace
 			const u32 rerouteInput = rows.m_Nodes[reroute].m_FirstSocket + 1;
 			const u32 rerouteOutput = rows.m_Nodes[reroute].m_FirstSocket;
 			rows.m_Links[linkIndex].m_ToSocket = rerouteInput;
-			rows.m_Links.push_back({ rerouteOutput, link.m_ToSocket });
+			rows.m_Links.push_back({ .m_FromSocket = rerouteOutput, .m_ToSocket = link.m_ToSocket }
+			);
 		}
 
 		rows.m_Nodes[grid[3 * COLUMNS + 6]].m_Flags |= ui::NODE_ACTIVE;
@@ -236,14 +254,14 @@ namespace
 			const u32 firstColumn = 1 + (f % 3) * 6;
 			const u32 firstRow = (f / 3) * 5;
 			const ui::Vec2 position =
-			{ static_cast<f32>(firstColumn) * COLUMN_SPACING - 30.0f,
-										static_cast<f32>(firstRow) * ROW_SPACING - 60.0f };
+			{ .x = static_cast<f32>(firstColumn) * COLUMN_SPACING - 30.0f,
+										.y = static_cast<f32>(firstRow) * ROW_SPACING - 60.0f };
 
 			document->AddFrame
 			(
 				FRAME_TITLES[f],
 				position,
-				{ COLUMN_SPACING * 2.0f + 250.0f, ROW_SPACING * 2.0f + 40.0f },
+				{ .x = COLUMN_SPACING * 2.0f + 250.0f, .y = ROW_SPACING * 2.0f + 40.0f },
 				static_cast<u8>(f % 3)
 			);
 		}
@@ -298,8 +316,8 @@ namespace
 		document->AddFrame
 		(
 			"Card states",
-			{ -30.0f, -70.0f },
-			{ COLUMN_SPACING * 5.0f - 20.0f, ROW_SPACING - 20.0f },
+			{ .x = -30.0f, .y = -70.0f },
+			{ .x = COLUMN_SPACING * 5.0f - 20.0f, .y = ROW_SPACING - 20.0f },
 			0
 		);
 

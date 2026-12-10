@@ -38,11 +38,11 @@
 
 namespace render
 {
-	constexpr u32 NO_CACHED_SET = 0xffffffffu;
+	inline constexpr u32 NO_CACHED_SET = 0xffffffffu;
 	// Destroyed resources listed for one sweep; the owner sweeps at once when the list is full.
-	constexpr u32 RETIRED_RESOURCE_CAPACITY = 1024;
+	inline constexpr u32 RETIRED_RESOURCE_CAPACITY = 1024;
 	// The most resource words a key holds: every sampled texture and its sampler, the storage textures and the buffers.
-	constexpr u32 DESCRIPTOR_SET_KEY_CAPACITY =
+	inline constexpr u32 DESCRIPTOR_SET_KEY_CAPACITY =
 		2 * MAX_BOUND_TEXTURES + MAX_BOUND_STORAGE_TEXTURES + MAX_BOUND_STORAGE_BUFFERS;
 
 	// What a descriptor set was written from.
@@ -69,8 +69,8 @@ namespace render
 		std::vector<CachedSetRow> m_Rows; // the capacity
 		std::vector<u32> m_Buckets; // row numbers, NO_CACHED_SET where empty; a power of two long
 		std::vector<u32> m_FreeCachedSets; // rows that hold no set
-		std::vector<u64>
-			m_RetiredResources; // destroyed resources (packed handles) whose rows are still in the table
+		// destroyed resources (packed handles) whose rows are still in the table
+		std::vector<u64> m_RetiredResources;
 		std::vector<u32> m_SweptRows; // the rows the last sweep removed
 		u32 m_NewestRow = NO_CACHED_SET;
 		u32 m_OldestRow = NO_CACHED_SET;

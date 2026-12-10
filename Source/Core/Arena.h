@@ -13,9 +13,9 @@
 
 namespace core
 {
-	constexpr u64 ARENA_DEFAULT_ALIGNMENT = 16;
+	inline constexpr u64 ARENA_DEFAULT_ALIGNMENT = 16;
 	// A virtual arena commits at least this much at a time (fewer system calls; 16 pages of 4 KiB).
-	constexpr u64 ARENA_COMMIT_GRANULARITY = 64 * 1024;
+	inline constexpr u64 ARENA_COMMIT_GRANULARITY = 64 * 1024;
 
 	struct Arena
 	{

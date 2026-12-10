@@ -10,7 +10,7 @@
 
 namespace core
 {
-	constexpr u32 SRGB_DECODE_TABLE_SIZE = 256; // one entry per 8-bit value
+	inline constexpr u32 SRGB_DECODE_TABLE_SIZE = 256; // one entry per 8-bit value
 
 	// The linear value (0..1) of every sRGB-encoded 8-bit value.
 	const std::array<f32, SRGB_DECODE_TABLE_SIZE>& SrgbDecodeTable();

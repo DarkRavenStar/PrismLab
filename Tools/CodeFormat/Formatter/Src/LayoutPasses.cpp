@@ -1505,8 +1505,8 @@ namespace codeformat
 			BraceScope m_Scope = BraceScope::OTHER;
 			u32 m_Keyword = INVALID_INDEX; // the `namespace` token
 			bool m_IsUnscopedEnum = false;
-			std::vector<std::string_view>
-				m_HeldNames; // anonymous namespace: what it declares, visible only there if it stays
+			// anonymous namespace: what it declares, visible only there if it stays
+			std::vector<std::string_view> m_HeldNames;
 		};
 	} // namespace
 
@@ -1523,8 +1523,8 @@ namespace codeformat
 		const u32 count =
 			std::min(scope.last == INVALID_INDEX ? tokens.Count() : scope.last, tokens.Count());
 
-		std::set<std::string_view>
-			namespaceNames; // declared in a named namespace so far, and staying there
+		// declared in a named namespace so far, and staying there
+		std::set<std::string_view> namespaceNames;
 		// `using namespace` in a named namespace: any name could come from it
 		bool hasUsingDirective = false;
 		NamespaceStatement statement;
@@ -2883,8 +2883,13 @@ namespace codeformat
 					if (tokens.m_Lines[i + 1] > tokens.m_EndLines[i])
 					{
 						const char next = PunctuationAt(source, tokens, i + 1);
-						// a template list or a comparison
-						isSimple = isSimple && c != '<' && c != '>' && next != '<' && next != '>';
+						// A template type on one line (`std::vector<f32>`) wrapped before its variable name may rejoin;
+						// an own-line template angle or comparison (`<`, `>`) stays untouched.
+						const bool isTemplateTypeBreak = c == '>' && i > joinFirst &&
+							tokens.m_Lines[i - 1] == tokens.m_Lines[i] &&
+							tokens.m_Types[i + 1] == TokenType::IDENTIFIER;
+						isSimple = isSimple && c != '<' && (c != '>' || isTemplateTypeBreak) &&
+							next != '<' && next != '>';
 						statementColumns += static_cast<u32>(JoinedGap(c, next).size());
 					}
 					else

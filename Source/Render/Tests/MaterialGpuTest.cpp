@@ -118,7 +118,12 @@ namespace
 			(
 				m_Defaults,
 				graph::FindSocket(m_Graph, node, graph::Direction::INPUT, inputIndex),
-				{ x, y, z, 0.0f }
+				{
+					.x = x,
+					.y = y,
+					.z = z,
+					.w = 0.0f,
+				}
 			);
 		}
 		// OpenPbrSurface inputs: 0 base_color, 1 base_metalness, 2 specular_roughness, 3 ior, 4 emission, 5 normal, 6 opacity.
@@ -336,88 +341,103 @@ namespace
 		const MathNodeInputs rows[MATH_NODE_COUNT] =
 		{
 			{
-				"Absolute",
-				1,
+				.m_Node="Absolute",
+				.m_InputCount=1,
+				.m_Inputs=
 				{
-					{ -0.75f },
+					{ .x=-0.75f },
 				},
 			},
 			{
-				"Maximum",
-				2,
+				.m_Node="Maximum",
+				.m_InputCount=2,
+				.m_Inputs=
 				{
-					{ -0.5f },
-					{ 0.25f },
+					{ .x=-0.5f },
+					{ .x=0.25f },
 				},
 			},
 			{
-				"SquareRoot",
-				1,
+				.m_Node="SquareRoot",
+				.m_InputCount=1,
+				.m_Inputs=
 				{
-					{ -4.0f },
+					{ .x=-4.0f },
 				},
 			},
 			{
-				"Minimum",
-				2,
+				.m_Node="Minimum",
+				.m_InputCount=2,
+				.m_Inputs=
 				{
-					{ -0.5f },
-					{ 0.25f },
+					{ .x=-0.5f },
+					{ .x=0.25f },
 				},
 			},
 			{
-				"Sine",
-				1,
+				.m_Node="Sine",
+				.m_InputCount=1,
+				.m_Inputs=
 				{
-					{ -1.0f },
+					{ .x=-1.0f },
 				},
 			},
 			{
-				"Cosine",
-				1,
+				.m_Node="Cosine",
+				.m_InputCount=1,
+				.m_Inputs=
 				{
-					{ -1.0f },
+					{ .x=-1.0f },
 				},
 			},
 			{
-				"Floor",
-				1,
+				.m_Node="Floor",
+				.m_InputCount=1,
+				.m_Inputs=
 				{
-					{ -1.5f },
+					{ .x=-1.5f },
 				},
 			},
 			{
-				"Fraction",
-				1,
+				.m_Node="Fraction",
+				.m_InputCount=1,
+				.m_Inputs=
 				{
-					{ -1.25f },
+					{ .x=-1.25f },
 				},
 			},
 			{
-				"SmoothStep",
-				3,
+				.m_Node="SmoothStep",
+				.m_InputCount=3,
+				.m_Inputs=
 				{
-					{ -0.5f },
-					{ -1.0f },
-					{ 1.0f },
+					{ .x=-0.5f },
+					{ .x=-1.0f },
+					{ .x=1.0f },
 				},
 			},
 			{
-				"Remap",
-				5,
+				.m_Node="Remap",
+				.m_InputCount=5,
+				.m_Inputs=
 				{
-					{ -0.5f },
-					{ -1.0f },
-					{ 1.0f },
-					{ 0.0f },
-					{ 1.0f },
+					{ .x=-0.5f },
+					{ .x=-1.0f },
+					{ .x=1.0f },
+					{ .x=0.0f },
+					{ .x=1.0f },
 				},
 			},
 			{
-				"Length",
-				1,
+				.m_Node="Length",
+				.m_InputCount=1,
+				.m_Inputs=
 				{
-					{ -3.0f, 0.0f, -4.0f },
+					{
+					    .x=-3.0f,
+					    .y=0.0f,
+					    .z=-4.0f,
+					},
 				},
 			},
 		};
@@ -432,69 +452,71 @@ namespace
 		const MathNodeInputs rows[MATH_NODE_COUNT] =
 		{
 			{
-				"Absolute",
-				1,
-				{},
+				.m_Node="Absolute",
+				.m_InputCount=1,
+				.m_Inputs={},
 			},
 			{
-				"Maximum",
-				2,
-				{},
+				.m_Node="Maximum",
+				.m_InputCount=2,
+				.m_Inputs={},
 			},
 			{
-				"SquareRoot",
-				1,
-				{},
+				.m_Node="SquareRoot",
+				.m_InputCount=1,
+				.m_Inputs={},
 			},
 			{
-				"Minimum",
-				2,
-				{},
+				.m_Node="Minimum",
+				.m_InputCount=2,
+				.m_Inputs={},
 			},
 			{
-				"Sine",
-				1,
-				{},
+				.m_Node="Sine",
+				.m_InputCount=1,
+				.m_Inputs={},
 			},
 			{
-				"Cosine",
-				1,
-				{},
+				.m_Node="Cosine",
+				.m_InputCount=1,
+				.m_Inputs={},
 			},
 			{
-				"Floor",
-				1,
-				{},
+				.m_Node="Floor",
+				.m_InputCount=1,
+				.m_Inputs={},
 			},
 			{
-				"Fraction",
-				1,
-				{},
+				.m_Node="Fraction",
+				.m_InputCount=1,
+				.m_Inputs={},
 			},
 			{
-				"SmoothStep",
-				3,
+				.m_Node="SmoothStep",
+				.m_InputCount=3,
+				.m_Inputs=
 				{
-					{ 0.0f },
-					{ 0.0f },
-					{ 0.0f },
+					{ .x=0.0f },
+					{ .x=0.0f },
+					{ .x=0.0f },
 				},
 			},
 			{
-				"Remap",
-				5,
+				.m_Node="Remap",
+				.m_InputCount=5,
+				.m_Inputs=
 				{
-					{ 0.0f },
-					{ 0.0f },
-					{ 0.0f },
-					{ 0.25f },
-					{ 0.75f },
+					{ .x=0.0f },
+					{ .x=0.0f },
+					{ .x=0.0f },
+					{ .x=0.25f },
+					{ .x=0.75f },
 				},
 			},
 			{
-				"Length",
-				1,
-				{},
+				.m_Node="Length",
+				.m_InputCount=1,
+				.m_Inputs={},
 			},
 		};
 
@@ -581,24 +603,29 @@ namespace
 			{
 				const DumpInputs dumpInputs = MakeDumpInputs(x, y, GRID_SIZE);
 				material::MaterialInputs shading;
-				shading.m_Uv = { dumpInputs.m_Uv[0], dumpInputs.m_Uv[1], 0.0f, 0.0f };
+				shading.m_Uv =
+				{ .x = dumpInputs.m_Uv[0],
+								 .y = dumpInputs.m_Uv[1],
+								 .z = 0.0f,
+								 .w = 0.0f };
+
 				shading.m_Normal =
-				{ dumpInputs.m_Normal[0],
-									 dumpInputs.m_Normal[1],
-									 dumpInputs.m_Normal[2],
-									 0.0f };
+				{ .x = dumpInputs.m_Normal[0],
+									 .y = dumpInputs.m_Normal[1],
+									 .z = dumpInputs.m_Normal[2],
+									 .w = 0.0f };
 
 				shading.m_Position =
-				{ dumpInputs.m_Position[0],
-									   dumpInputs.m_Position[1],
-									   dumpInputs.m_Position[2],
-									   0.0f };
+				{ .x = dumpInputs.m_Position[0],
+									   .y = dumpInputs.m_Position[1],
+									   .z = dumpInputs.m_Position[2],
+									   .w = 0.0f };
 
 				shading.m_ViewDirection =
-				{ dumpInputs.m_View[0],
-											dumpInputs.m_View[1],
-											dumpInputs.m_View[2],
-											0.0f };
+				{ .x = dumpInputs.m_View[0],
+											.y = dumpInputs.m_View[1],
+											.z = dumpInputs.m_View[2],
+											.w = 0.0f };
 
 				shading.m_Textures = textures;
 				material::MaterialSurface cpuSurface;
@@ -1612,7 +1639,17 @@ namespace
 		// A value edit: every parameter slot to 0.3 changes the picture; the pipeline stays (no recompile).
 		for (u32 slot = 0; slot < ir.m_Parameters.size(); ++slot)
 		{
-			ViewerSetGraphParameter(viewer, slot, { 0.3f, 0.3f, 0.3f, 0.3f });
+			ViewerSetGraphParameter
+			(
+				viewer,
+				slot,
+				{
+					.x = 0.3f,
+					.y = 0.3f,
+					.z = 0.3f,
+					.w = 0.3f,
+				}
+			);
 		}
 
 		const u64 hashBefore = viewer.m_GraphPipelines.m_BlobHash;

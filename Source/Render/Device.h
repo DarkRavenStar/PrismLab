@@ -56,29 +56,31 @@ namespace render
 	// VulkanTexture (88), per buffer a row (about 24) plus VulkanBuffer (32), per pipeline a few hundred bytes; about 0.7 MiB in
 	// all for the values below. GPU memory is used only by resources that exist.
 	// descriptors in the native Vulkan heap's texture binding
-	constexpr u32 BINDLESS_TEXTURE_CAPACITY = 4096;
-	constexpr u32 BINDLESS_BUFFER_CAPACITY = 4096; // descriptors in its storage-buffer binding
-	constexpr u32 MAX_BUFFERS = BINDLESS_BUFFER_CAPACITY;
-	constexpr u32 MAX_TEXTURES = BINDLESS_TEXTURE_CAPACITY;
+	inline constexpr u32 BINDLESS_TEXTURE_CAPACITY = 4096;
+	// descriptors in its storage-buffer binding
+	inline constexpr u32 BINDLESS_BUFFER_CAPACITY = 4096;
+	inline constexpr u32 MAX_BUFFERS = BINDLESS_BUFFER_CAPACITY;
+	inline constexpr u32 MAX_TEXTURES = BINDLESS_TEXTURE_CAPACITY;
 	// compiled materials, plus the renderer's own passes
-	constexpr u32 MAX_GRAPHICS_PIPELINES = 256;
-	constexpr u32 MAX_COMPUTE_PIPELINES = 64;
+	inline constexpr u32 MAX_GRAPHICS_PIPELINES = 256;
+	inline constexpr u32 MAX_COMPUTE_PIPELINES = 64;
 	// a vertex and a fragment shader per pipeline
-	constexpr u32 MAX_SHADERS = 2 * MAX_GRAPHICS_PIPELINES + MAX_COMPUTE_PIPELINES;
+	inline constexpr u32 MAX_SHADERS = 2 * MAX_GRAPHICS_PIPELINES + MAX_COMPUTE_PIPELINES;
 	// explicit samplers (glTF wrap and filter modes); textures also carry their own
-	constexpr u32 MAX_SAMPLERS = 64;
-	constexpr u32 UPLOAD_RING_BYTES = 32u * 1024u * 1024u;
-	constexpr u32 UPLOAD_ALIGNMENT = 16;
-	constexpr u32 MAX_VERTEX_SLOTS = 4;
-	constexpr u32 MAX_VERTEX_ATTRIBUTES = 8;
-	constexpr u32 MAX_BOUND_STORAGE_BUFFERS = 8; // per stage (or per compute access kind)
-	constexpr u32 MAX_BOUND_TEXTURES = 16; // texture + sampler pairs per stage
-	constexpr u32 MAX_BOUND_STORAGE_TEXTURES = 4; // read-write storage textures of a compute pass
-	constexpr u32 MAX_UNIFORM_SLOTS = 4; // per stage
+	inline constexpr u32 MAX_SAMPLERS = 64;
+	inline constexpr u32 UPLOAD_RING_BYTES = 32u * 1024u * 1024u;
+	inline constexpr u32 UPLOAD_ALIGNMENT = 16;
+	inline constexpr u32 MAX_VERTEX_SLOTS = 4;
+	inline constexpr u32 MAX_VERTEX_ATTRIBUTES = 8;
+	inline constexpr u32 MAX_BOUND_STORAGE_BUFFERS = 8; // per stage (or per compute access kind)
+	inline constexpr u32 MAX_BOUND_TEXTURES = 16; // texture + sampler pairs per stage
+	// read-write storage textures of a compute pass
+	inline constexpr u32 MAX_BOUND_STORAGE_TEXTURES = 4;
+	inline constexpr u32 MAX_UNIFORM_SLOTS = 4; // per stage
 	// bindless pipelines: the minimum maxPushConstantsSize Vulkan guarantees
-	constexpr u32 PUSH_CONSTANT_BYTES = 128;
-	constexpr u32 INVALID_BINDLESS_INDEX = 0xffffffffu;
-	constexpr u32 MAX_GPU_TIMERS = 32; // named GPU time scopes per frame
+	inline constexpr u32 PUSH_CONSTANT_BYTES = 128;
+	inline constexpr u32 INVALID_BINDLESS_INDEX = 0xffffffffu;
+	inline constexpr u32 MAX_GPU_TIMERS = 32; // named GPU time scopes per frame
 
 	// ------------------------------------------------------------------------------------------------ resources
 	enum BufferUsage : u32
@@ -434,10 +436,10 @@ namespace render
 		core::HandlePool<GraphicsPipelineResource> m_GraphicsPipelines;
 		core::HandlePool<ComputePipelineResource> m_ComputePipelines;
 		core::HandlePool<SamplerResource> m_Samplers;
-		std::vector<BufferReadback>
-			m_BufferReadbacks; // queued by QueueBufferReadback, executed by EndFrame
-		std::vector<TextureReadback>
-			m_TextureReadbacks; // queued by QueueTextureReadback (and EndFrame's own argument)
+		// queued by QueueBufferReadback, executed by EndFrame
+		std::vector<BufferReadback> m_BufferReadbacks;
+		// queued by QueueTextureReadback (and EndFrame's own argument)
+		std::vector<TextureReadback> m_TextureReadbacks;
 		// Frames in flight (FrameSlots.h): the slots, the slot of the open frame and the newest frames begun and completed.
 		u32 m_FrameSlotCount = DEFAULT_FRAME_SLOT_COUNT;
 		u32 m_CurrentFrameSlot = 0; // slot of the open (or last) frame

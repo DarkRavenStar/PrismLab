@@ -150,9 +150,12 @@ namespace render
 			table.m_GeometryChanges.erase(table.m_GeometryChanges.begin());
 		}
 
-		table.m_GeometryChanges.push_back({ .m_Version = table.m_GeometryVersion,
-											.m_Vertices = { firstVertex, record.m_VertexCount },
-											.m_Indices = { firstIndex, record.m_IndexCount } });
+		table.m_GeometryChanges.push_back
+		(
+			{ .m_Version = table.m_GeometryVersion,
+			  .m_Vertices = { .m_First = firstVertex, .m_Count = record.m_VertexCount },
+			  .m_Indices = { .m_First = firstIndex, .m_Count = record.m_IndexCount } }
+		);
 
 		return handle;
 	}
@@ -170,10 +173,15 @@ namespace render
 		ReleaseRange
 		(
 			table.m_FreeVertices,
-			{ static_cast<u32>(record->m_BaseVertex), record->m_VertexCount }
+			{ .m_First = static_cast<u32>(record->m_BaseVertex), .m_Count = record->m_VertexCount }
 		);
 
-		ReleaseRange(table.m_FreeIndices, { record->m_FirstIndex, record->m_IndexCount });
+		ReleaseRange
+		(
+			table.m_FreeIndices,
+			{ .m_First = record->m_FirstIndex, .m_Count = record->m_IndexCount }
+		);
+
 		core::FreeHandle(table.m_Pool, handle);
 		++table.m_GeometryVersion;
 		++table.m_RemovalCount;
@@ -245,7 +253,7 @@ namespace render
 		{
 			if (rowCount > 0)
 			{
-				ranges.push_back({ 0, rowCount });
+				ranges.push_back({ .m_First = 0, .m_Count = rowCount });
 			}
 
 			return;
@@ -266,7 +274,7 @@ namespace render
 			{
 				const u32 first = runStart * DIRTY_BLOCK_ROWS;
 				const u32 end = std::min(block * DIRTY_BLOCK_ROWS, rowCount);
-				ranges.push_back({ first, end - first });
+				ranges.push_back({ .m_First = first, .m_Count = end - first });
 				runStart = INVALID_ROW;
 			}
 		}
@@ -544,7 +552,11 @@ namespace render
 			if (core::IsSlotInUse(meshes.m_Pool.m_Slots, i))
 			{
 				const MeshRecord& record = meshes.m_Pool.m_Items[i];
-				out[i] = { record.m_IndexCount, record.m_FirstIndex, record.m_BaseVertex, 1 };
+				out[i] =
+				{ .m_IndexCount = record.m_IndexCount,
+						   .m_FirstIndex = record.m_FirstIndex,
+						   .m_BaseVertex = record.m_BaseVertex,
+						   .m_IsValid = 1 };
 			}
 		}
 	}

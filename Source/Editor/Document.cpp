@@ -78,8 +78,8 @@ namespace
 	struct UpstreamLinks
 	{
 		std::vector<u32> m_SocketNodes; // the node of the socket, or ui::INVALID_INDEX
-		std::vector<u32>
-			m_SourceSockets; // the output of the first link into the socket, or ui::INVALID_INDEX
+		// the output of the first link into the socket, or ui::INVALID_INDEX
+		std::vector<u32> m_SourceSockets;
 	};
 
 	UpstreamLinks FindUpstreamLinks(const ui::GraphView& view)
@@ -195,7 +195,12 @@ namespace editor
 	NodeRows BuildRerouteRows(ui::Vec2 position, ui::SocketType type)
 	{
 		const ui::SocketRow socket{
-			"", type, ui::SocketShape::CIRCLE, false, 0.0f, {},
+			.m_Name = "",
+			.m_Type = type,
+			.m_Shape = ui::SocketShape::CIRCLE,
+			.m_HasValue = false,
+			.m_Value = 0.0f,
+			.m_Color = {},
 		};
 
 		NodeRows rows;
@@ -440,7 +445,7 @@ namespace editor
 
 			if (ui::CanConnectSockets(view, output, input))
 			{
-				link = { output, input };
+				link = { .m_FromSocket = output, .m_ToSocket = input };
 
 				return true;
 			}
@@ -478,7 +483,7 @@ namespace editor
 
 			if (source != ui::INVALID_INDEX)
 			{
-				reconnections.push_back({ source, link.m_ToSocket });
+				reconnections.push_back({ .m_FromSocket = source, .m_ToSocket = link.m_ToSocket });
 			}
 		}
 

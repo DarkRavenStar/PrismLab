@@ -100,15 +100,15 @@ namespace render
 	// place, so only a frame with more draws than any before it takes memory from the heap.
 	struct ViewerDrawLists
 	{
-		std::vector<u32>
-			m_OpaqueDraws; // opaque and alpha-masked: single-sided then double-sided, each front to back
+		// opaque and alpha-masked: single-sided then double-sided, each front to back
+		std::vector<u32> m_OpaqueDraws;
 		std::vector<u32> m_BlendDraws; // alpha-blended, back to front
-		std::vector<u32>
-			m_TransmissionDraws; // transmissive (KHR_materials_transmission), back to front
-		std::vector<core::Vec3>
-			m_DrawCenters; // world centre of every draw: what both lists are sorted by
-		std::vector<u32>
-			m_SortScratch; // working storage of the sorts; its contents mean nothing between frames
+		// transmissive (KHR_materials_transmission), back to front
+		std::vector<u32> m_TransmissionDraws;
+		// world centre of every draw: what both lists are sorted by
+		std::vector<core::Vec3> m_DrawCenters;
+		// working storage of the sorts; its contents mean nothing between frames
+		std::vector<u32> m_SortScratch;
 		// Per draw, the index range the camera passes draw (the level of detail the frame chose); filled by the owner before
 		// BuildViewerDrawBatchesSystem. Unused when it does not hold one range per draw: every draw then draws its full mesh.
 		std::vector<ViewerIndexRange> m_DrawRanges;
@@ -120,8 +120,8 @@ namespace render
 		std::vector<ViewerDrawBatch> m_BlendBatches;
 		std::vector<ViewerDrawBatch> m_TransmissionBatches;
 		std::vector<u32> m_InstanceIndices;
-		std::vector<ViewerBatchItem>
-			m_BatchScratch; // working storage of the grouping; its contents mean nothing between frames
+		// working storage of the grouping; its contents mean nothing between frames
+		std::vector<ViewerBatchItem> m_BatchScratch;
 	};
 
 	// Refills `lists` from the visible draws that have indices, sorted by the distance from `eye` to the centre of each

@@ -11,14 +11,15 @@
 
 namespace render
 {
-	constexpr u32 PANEL_RENDER_MIN_SIZE = 64; // pixels per side
+	inline constexpr u32 PANEL_RENDER_MIN_SIZE = 64; // pixels per side
 	// pixels per side: caps the memory and fill cost of a large panel
-	constexpr u32 PANEL_RENDER_MAX_SIZE = 2048;
-	constexpr u32 PANEL_RENDER_ALIGNMENT = 8; // sides are rounded to the nearest multiple of this
+	inline constexpr u32 PANEL_RENDER_MAX_SIZE = 2048;
+	// sides are rounded to the nearest multiple of this
+	inline constexpr u32 PANEL_RENDER_ALIGNMENT = 8;
 	// A change smaller than this on both sides is ignored.
-	constexpr u32 PANEL_RENDER_HYSTERESIS_PIXELS = 32;
+	inline constexpr u32 PANEL_RENDER_HYSTERESIS_PIXELS = 32;
 	// Updates in a row that must ask for the same (aligned) size before it is taken.
-	constexpr u32 PANEL_RENDER_SETTLE_FRAMES = 4;
+	inline constexpr u32 PANEL_RENDER_SETTLE_FRAMES = 4;
 
 	struct PanelRenderSizeTracker
 	{

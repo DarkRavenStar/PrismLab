@@ -52,9 +52,24 @@ namespace
 
 	constexpr Scene SCENES[] =
 	{
-		{ "msdf_text_zoom_0_25x", 0.25f, 192, 40, "Base Color  Roughness  Metallic", false },
-		{ "msdf_text_zoom_1x", 1.0f, 320, 56, "Base Color 0.50  Roughness", false },
-		{ "msdf_text_zoom_8x", 8.0f, 256, 192, "Ag", true },
+		{ .m_Name = "msdf_text_zoom_0_25x",
+		  .m_Zoom = 0.25f,
+		  .m_Width = 192,
+		  .m_Height = 40,
+		  .m_Text = "Base Color  Roughness  Metallic",
+		  .m_HasEffects = false },
+		{ .m_Name = "msdf_text_zoom_1x",
+		  .m_Zoom = 1.0f,
+		  .m_Width = 320,
+		  .m_Height = 56,
+		  .m_Text = "Base Color 0.50  Roughness",
+		  .m_HasEffects = false },
+		{ .m_Name = "msdf_text_zoom_8x",
+		  .m_Zoom = 8.0f,
+		  .m_Width = 256,
+		  .m_Height = 192,
+		  .m_Text = "Ag",
+		  .m_HasEffects = true },
 	};
 
 	const f32 BACKGROUND[4] = { 0.12f, 0.13f, 0.16f, 1.0f };

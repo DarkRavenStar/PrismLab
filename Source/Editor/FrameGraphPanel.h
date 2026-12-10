@@ -40,10 +40,10 @@ namespace editor
 
 		// Text formatted from m_View when it is set, so a drawn frame formats and joins nothing.
 		std::string m_SummaryText; // the counts and sizes of the header line
-		std::vector<FrameGraphTextureText>
-			m_TextureTexts; // m_TextureTexts[i] belongs to m_View.m_Textures[i]
-		std::vector<std::string>
-			m_BufferSizeTexts; // m_BufferSizeTexts[i] belongs to m_View.m_Buffers[i]
+		// m_TextureTexts[i] belongs to m_View.m_Textures[i]
+		std::vector<FrameGraphTextureText> m_TextureTexts;
+		// m_BufferSizeTexts[i] belongs to m_View.m_Buffers[i]
+		std::vector<std::string> m_BufferSizeTexts;
 
 		// Canvas rows built from m_View (names must stay at stable addresses: deque).
 		std::vector<ui::NodeRow> m_Nodes;

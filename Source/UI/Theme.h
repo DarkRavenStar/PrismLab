@@ -85,7 +85,7 @@ namespace ui
 	// Makes `context` current; nullptr goes back to the built-in one. The caller keeps `context` alive while it is current.
 	void SetCurrentContext(Context* context);
 
-	constexpr f32 UI_FONT_SIZE = 16.0f;
+	inline constexpr f32 UI_FONT_SIZE = 16.0f;
 
 	// Loads the bundled fonts (see FontSources); an entry that is missing falls back to the regular font, or to ImGui's default. Dear ImGui 1.93 bakes glyphs per size on demand, so any size passed to PushFont stays sharp.
 	// Call after ImGui::CreateContext and before the first frame.

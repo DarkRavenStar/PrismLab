@@ -20,9 +20,9 @@
 namespace render
 {
 	// Levels of the chain at most, level 0 included (Post.hlsl names six textures for levels 1 and up).
-	constexpr u32 SCENE_COLOR_MAX_LEVELS = 7;
+	inline constexpr u32 SCENE_COLOR_MAX_LEVELS = 7;
 	// The smallest edge a level may have on its short side; the chain stops before a level goes below it.
-	constexpr u32 SCENE_COLOR_MIN_LEVEL_EDGE = 8;
+	inline constexpr u32 SCENE_COLOR_MIN_LEVEL_EDGE = 8;
 
 	struct SceneColorRect
 	{

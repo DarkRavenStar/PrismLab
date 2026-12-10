@@ -98,7 +98,8 @@ namespace
 	{
 		const u32 node = 0;
 		workspace.m_Document->EndCoalescing();
-		workspace.m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+		workspace.m_Document
+			->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 	}
 
 	// Changes the document and lets the run `sessionId` autosave them into `folder`; the path of the autosave file.

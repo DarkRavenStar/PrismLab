@@ -664,7 +664,17 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 	CHECK((model.m_Instances[0].m_IsMirrored && !model.m_Instances[1].m_IsMirrored));
 
 	// DecomposeAffine then composing again gives the mirrored matrix back.
-	core::Affine mirrored = core::MakeAffine({ 1, 2, 3 }, 0.5f, 2.0f);
+	core::Affine mirrored = core::MakeAffine
+	(
+		{
+			.x = 1,
+			.y = 2,
+			.z = 3,
+		},
+		0.5f,
+		2.0f
+	);
+
 	mirrored.m_Values[1] = -mirrored.m_Values[1]; // mirror y (column 1)
 	mirrored.m_Values[5] = -mirrored.m_Values[5];
 	mirrored.m_Values[9] = -mirrored.m_Values[9];

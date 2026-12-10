@@ -31,7 +31,7 @@ namespace core
 		return handle.m_Generation == 0;
 	}
 
-	constexpr u32 INVALID_HANDLE_POOL_INDEX = SLOT_INDEX_NONE;
+	inline constexpr u32 INVALID_HANDLE_POOL_INDEX = SLOT_INDEX_NONE;
 
 	template <typename T>
 	struct HandlePool

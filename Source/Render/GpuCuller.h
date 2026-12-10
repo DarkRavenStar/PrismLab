@@ -32,22 +32,23 @@
 
 namespace render
 {
-	constexpr u32 CULL_THREADS_PER_GROUP = 64; // threads per group in Cull.hlsl
+	inline constexpr u32 CULL_THREADS_PER_GROUP = 64; // threads per group in Cull.hlsl
 	// The most instance rows the kernels take: one dispatch covers them all, and every device guarantees only 65535 groups
 	// along one axis (Vulkan maxComputeWorkGroupCount, Direct3D 12).
-	constexpr u32 MAX_CULL_ROWS = 65535u * CULL_THREADS_PER_GROUP;
-	constexpr u32 CULL_KERNEL_COUNT = 5; // reset, count, offsets, scatter, history
+	inline constexpr u32 MAX_CULL_ROWS = 65535u * CULL_THREADS_PER_GROUP;
+	inline constexpr u32 CULL_KERNEL_COUNT = 5; // reset, count, offsets, scatter, history
 	// the first four run per phase, the history kernel once after phase 2
-	constexpr u32 CULL_PHASE_KERNEL_COUNT = 4;
-	constexpr u32 CULL_OUTPUT_SET_COUNT = 2; // phase 1 (or the single phase) and phase 2
+	inline constexpr u32 CULL_PHASE_KERNEL_COUNT = 4;
+	inline constexpr u32 CULL_OUTPUT_SET_COUNT = 2; // phase 1 (or the single phase) and phase 2
 	// The state buffer of an output set, in u32 words: one count per mesh slot, one offset per mesh slot, then the extra words
 	// (the draw count is the count buffer of the indirect draw). Shaders/Cull.hlsl holds the same numbers.
-	constexpr u32 CULL_STATE_WORDS_PER_SLOT = 2; // count, offset
-	constexpr u32 CULL_STATE_EXTRA_WORDS = 4;
-	constexpr u32 CULL_STATE_TOTAL = 0; // the extra words, counted from the end of the offsets
-	constexpr u32 CULL_STATE_FRUSTUM_COUNT = 1;
-	constexpr u32 CULL_STATE_NOT_OCCLUDED_COUNT = 2;
-	constexpr u32 CULL_STATE_DRAW_COUNT = 3;
+	inline constexpr u32 CULL_STATE_WORDS_PER_SLOT = 2; // count, offset
+	inline constexpr u32 CULL_STATE_EXTRA_WORDS = 4;
+	// the extra words, counted from the end of the offsets
+	inline constexpr u32 CULL_STATE_TOTAL = 0;
+	inline constexpr u32 CULL_STATE_FRUSTUM_COUNT = 1;
+	inline constexpr u32 CULL_STATE_NOT_OCCLUDED_COUNT = 2;
+	inline constexpr u32 CULL_STATE_DRAW_COUNT = 3;
 
 	// Where the extra word `word` (CULL_STATE_TOTAL ...) is in a state buffer; with CULL_STATE_EXTRA_WORDS, the word count.
 	constexpr u32 GpuCullStateExtraWord(u32 meshSlotCount, u32 word)
@@ -64,7 +65,7 @@ namespace render
 		AUTO,
 	};
 
-	constexpr u32 GPU_CULL_MIN_INSTANCES = 30000; // measured crossover, see BENCHMARKS.md
+	inline constexpr u32 GPU_CULL_MIN_INSTANCES = 30000; // measured crossover, see BENCHMARKS.md
 
 	struct GpuCullingProbe
 	{

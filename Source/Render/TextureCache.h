@@ -23,7 +23,7 @@ namespace render
 {
 	// Part of the key: bump it when files are written differently or the key changes (1 was PLTX; 3: the key hashes one
 	// TextureFormat instead of a codec and an sRGB flag; 4: mip levels of odd sizes are filtered over three texels).
-	constexpr u32 TEXTURE_CACHE_VERSION = 4;
+	inline constexpr u32 TEXTURE_CACHE_VERSION = 4;
 
 	// A 64-bit FNV-1a hash of the source pixels, size, role, format, quality and the cache version: the file name and the stale check.
 	u64 MakeTextureCacheKey

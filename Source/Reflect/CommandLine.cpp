@@ -126,7 +126,7 @@ namespace reflect
 					return {};
 				}
 
-				return { &field, address };
+				return { .m_Field = &field, .m_Address = address };
 			}
 
 			*problem =

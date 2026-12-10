@@ -25,8 +25,8 @@ namespace render
 		TextureFormat m_Format = TextureFormat::NONE;
 		TextureRole m_Role = TextureRole::COLOR;
 		CompressionQuality m_Quality = CompressionQuality::BALANCED;
-		std::vector<astcenc_context*>
-			m_Astc; // per slot; null until that slot's thread first encodes ASTC
+		// per slot; null until that slot's thread first encodes ASTC
+		std::vector<astcenc_context*> m_Astc;
 
 		TextureEncoderContexts() = default;
 

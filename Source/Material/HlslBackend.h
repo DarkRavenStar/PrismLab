@@ -17,7 +17,7 @@
 
 namespace material
 {
-	constexpr const char* SWATCH_ENTRY = "PrismSwatchPS";
+	inline constexpr const char* SWATCH_ENTRY = "PrismSwatchPS";
 
 	struct HlslOptions
 	{

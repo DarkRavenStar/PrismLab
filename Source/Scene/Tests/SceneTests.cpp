@@ -65,8 +65,11 @@ namespace
 		local.m_Position[0] = random.Unit() * 4.0f - 2.0f;
 		local.m_Position[1] = random.Unit() * 4.0f - 2.0f;
 		local.m_Position[2] = random.Unit() * 4.0f - 2.0f;
-		const core::Vec3 axis =
-			core::Normalize({ random.Unit() + 0.1f, random.Unit(), random.Unit() });
+		const core::Vec3 axis = core::Normalize({
+			.x = random.Unit() + 0.1f,
+			.y = random.Unit(),
+			.z = random.Unit(),
+		});
 
 		QuaternionFromAxisAngle(axis, random.Unit() * 6.0f, local.m_Rotation);
 		local.m_Scale[0] = 0.5f + random.Unit();

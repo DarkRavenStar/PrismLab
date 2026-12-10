@@ -21,9 +21,9 @@
 
 namespace render
 {
-	constexpr u32 PARTICLE_BYTES = 32; // float3 position, age, float3 velocity, life
-	constexpr u32 PARTICLE_KERNEL_COUNT = 3; // reset, simulate, args
-	constexpr u32 PARTICLE_THREADS_PER_GROUP = 64;
+	inline constexpr u32 PARTICLE_BYTES = 32; // float3 position, age, float3 velocity, life
+	inline constexpr u32 PARTICLE_KERNEL_COUNT = 3; // reset, simulate, args
+	inline constexpr u32 PARTICLE_THREADS_PER_GROUP = 64;
 
 	struct ParticleSystem
 	{
@@ -43,8 +43,8 @@ namespace render
 		// the frame that recorded the tick 0 clear reached the GPU
 		bool m_IsFirstStepSubmitted = false;
 		u32 m_Tick = 0; // steps recorded in full: the simulation clears the particles at tick 0
-		std::vector<u8>
-			m_CounterReadback; // the live count of the last submitted frame (4 bytes) once EndFrame has run
+		// the live count of the last submitted frame (4 bytes) once EndFrame has run
+		std::vector<u8> m_CounterReadback;
 	};
 
 	// Loads Particles.{CSReset,CSSimulate,CSDrawArguments,VSParticle,PSParticle}.{spv,dxil} from `shaderDirectory`; false when missing.

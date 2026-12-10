@@ -42,7 +42,7 @@ namespace editor
 	FileShortcut ChooseFileShortcut(const FileShortcutKeys& keys);
 
 	// ---- Recent files -------------------------------------------------------------------------------------------------------
-	constexpr u32 RECENT_FILE_CAPACITY = 10;
+	inline constexpr u32 RECENT_FILE_CAPACITY = 10;
 
 	// Whether two paths are spelled as the same file. On Windows both separators are one and ASCII letters have no case;
 	// elsewhere the text must be equal. Links and relative steps are not resolved.
@@ -64,9 +64,9 @@ namespace editor
 	// A save over a file keeps the previous content beside it. The backup of the save before waits under another name until
 	// the new backup and the new file are both written, so a save that fails can put it back.
 	// appended to the document path: "wall.prismdoc.bak"
-	constexpr const char* BACKUP_FILE_SUFFIX = ".bak";
+	inline constexpr const char* BACKUP_FILE_SUFFIX = ".bak";
 	// Appended to the document path while a save runs, followed by "." and the number of the saving process.
-	constexpr const char* SET_ASIDE_BACKUP_SUFFIX = ".bak.previous";
+	inline constexpr const char* SET_ASIDE_BACKUP_SUFFIX = ".bak.previous";
 
 	// What a failed save does to the backup.
 	enum class BackupRestoreOp : u8
@@ -81,15 +81,15 @@ namespace editor
 	// ---- Autosave -----------------------------------------------------------------------------------------------------------
 	// A copy of the unsaved changes in a file of its own, written on a timer. It never takes the place of the document's
 	// file and does not count as a save.
-	constexpr u32 AUTOSAVE_OFF = 0; // an interval: write none
-	constexpr u32 DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 2 * 60; // Blender's default
-	constexpr u32 MINIMUM_AUTOSAVE_INTERVAL_SECONDS = 10;
+	inline constexpr u32 AUTOSAVE_OFF = 0; // an interval: write none
+	inline constexpr u32 DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 2 * 60; // Blender's default
+	inline constexpr u32 MINIMUM_AUTOSAVE_INTERVAL_SECONDS = 10;
 	// ends the file name, before the extension
-	constexpr const char* AUTOSAVE_NAME_SUFFIX = "_autosave";
+	inline constexpr const char* AUTOSAVE_NAME_SUFFIX = "_autosave";
 	// names FreeAutosaveFilePath tries before it gives up
-	constexpr u32 AUTOSAVE_NAME_ATTEMPTS = 1000;
+	inline constexpr u32 AUTOSAVE_NAME_ATTEMPTS = 1000;
 	// appended to the path of an autosave file
-	constexpr const char* RECOVERY_RECORD_SUFFIX = ".recovery";
+	inline constexpr const char* RECOVERY_RECORD_SUFFIX = ".recovery";
 
 	// An autosave that a run left without closing cleanly, as the editor offers it.
 	struct RecoveryOffer
@@ -110,8 +110,8 @@ namespace editor
 		f32 m_WaitedSeconds = 0.0f; // time with changes that no file holds
 		// the autosave file of this document; empty: there is none to remove
 		std::string m_WrittenPath;
-		std::vector<std::string>
-			m_RecordedAutosaves; // autosave files this run wrote a recovery record for
+		// autosave files this run wrote a recovery record for
+		std::vector<std::string> m_RecordedAutosaves;
 		std::vector<RecoveryOffer> m_RecoveryOffers; // not answered yet, newest first
 	};
 

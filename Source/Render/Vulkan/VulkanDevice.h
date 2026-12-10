@@ -38,24 +38,24 @@ namespace render
 	namespace vulkan
 	{
 		// Uniform pushes of one frame: a slot's frame-data ring at creation, and the size it never grows beyond.
-		constexpr u32 FRAME_DATA_RING_BYTES = 8u * 1024u * 1024u;
-		constexpr u32 MAX_FRAME_DATA_RING_BYTES = 256u * 1024u * 1024u;
+		inline constexpr u32 FRAME_DATA_RING_BYTES = 8u * 1024u * 1024u;
+		inline constexpr u32 MAX_FRAME_DATA_RING_BYTES = 256u * 1024u * 1024u;
 		// Rollovers between two waits. Each replaced ring is held until the GPU has finished with it, so this bounds what a frame
 		// holds. A pass that begins after a rollover submits the recorded work and waits, which frees the replaced rings and starts
 		// the count again (RecycleRolledOverFrameData): only one pass that needs more rollovers than this loses a push.
-		constexpr u32 MAX_FRAME_DATA_ROLLOVERS = 4;
+		inline constexpr u32 MAX_FRAME_DATA_ROLLOVERS = 4;
 		// range of each dynamic uniform descriptor (the size SDL GPU uses)
-		constexpr u32 UNIFORM_SECTION_BYTES = 4096;
-		constexpr u32 CACHED_DESCRIPTOR_SETS = 4096; // rows of the resource-set cache
+		inline constexpr u32 UNIFORM_SECTION_BYTES = 4096;
+		inline constexpr u32 CACHED_DESCRIPTOR_SETS = 4096; // rows of the resource-set cache
 		// sets of each pool for sets that live one frame
-		constexpr u32 FRAME_DESCRIPTOR_SETS = 4096;
-		constexpr u32 SHADER_STAGE_COUNT = 3; // vertex, fragment, compute (StageIndex)
+		inline constexpr u32 FRAME_DESCRIPTOR_SETS = 4096;
+		inline constexpr u32 SHADER_STAGE_COUNT = 3; // vertex, fragment, compute (StageIndex)
 		// Uniform-only set layouts that can exist (a stage and a count of uniform slots), each with one set in the pool of
 		// every frame-data ring.
-		constexpr u32 UNIFORM_ONLY_SET_CAPACITY = SHADER_STAGE_COUNT * MAX_UNIFORM_SLOTS;
-		constexpr u32 MAX_COMMAND_BUFFERS_PER_FRAME = 16;
+		inline constexpr u32 UNIFORM_ONLY_SET_CAPACITY = SHADER_STAGE_COUNT * MAX_UNIFORM_SLOTS;
+		inline constexpr u32 MAX_COMMAND_BUFFERS_PER_FRAME = 16;
 		// Timestamp queries of one frame slot: frame begin/end, then begin/end per scope.
-		constexpr u32 TIMESTAMP_QUERY_COUNT = 2 + 2 * MAX_GPU_TIMERS;
+		inline constexpr u32 TIMESTAMP_QUERY_COUNT = 2 + 2 * MAX_GPU_TIMERS;
 
 		enum class SamplerType : u8
 		{
@@ -331,8 +331,8 @@ namespace render
 			// A resource set is written once for one tuple of resources (Aaltonen: immutable bind groups) and reused every
 			// frame; it is freed, never rewritten. The table says which row holds which tuple, m_CachedSets has the row's set.
 			DescriptorSetCache m_DescriptorSetCache;
-			std::vector<VkDescriptorSet>
-				m_CachedSets; // CACHED_DESCRIPTOR_SETS rows, VK_NULL_HANDLE where empty
+			// CACHED_DESCRIPTOR_SETS rows, VK_NULL_HANDLE where empty
+			std::vector<VkDescriptorSet> m_CachedSets;
 			// the pool of the current slot's m_FramePools that sets are taken from now
 			u32 m_FramePoolIndex = 0;
 
@@ -408,8 +408,8 @@ namespace render
 			// m_IsPassEntryPlanned says the transitions for the next pass were just recorded (consumed by the next Begin*Pass).
 			bool m_IsInPlannedBarriers = false;
 			bool m_IsPassEntryPlanned = false;
-			std::vector<VkImageMemoryBarrier2>
-				m_PlannedImageBarriers; // scratch of RecordVulkanTransitions, kept to reuse its memory
+			// scratch of RecordVulkanTransitions, kept to reuse its memory
+			std::vector<VkImageMemoryBarrier2> m_PlannedImageBarriers;
 			std::vector<VkBufferMemoryBarrier2> m_PlannedBufferBarriers;
 		};
 

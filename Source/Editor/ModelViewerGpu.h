@@ -32,7 +32,7 @@ struct SDL_Texture;
 namespace editor
 {
 	// each side of the picture while the panel's size is unknown
-	constexpr u32 MODEL_VIEWER_PICTURE_SIZE = 512;
+	inline constexpr u32 MODEL_VIEWER_PICTURE_SIZE = 512;
 
 	struct ModelViewerGpu
 	{
@@ -43,8 +43,8 @@ namespace editor
 		render::ModelViewer m_Viewer;
 		core::Allocator m_Allocator{};
 		u64 m_GraphVersion = 0; // MaterialResult::m_Version last submitted to the viewer
-		std::vector<f32>
-			m_GraphParameters; // MaterialResult::m_Parameters last sent, to find value edits
+		// MaterialResult::m_Parameters last sent, to find value edits
+		std::vector<f32> m_GraphParameters;
 		SDL_Texture* m_Texture = nullptr;
 		std::vector<u8> m_Pixels; // the readback path's picture (empty under zero readback)
 		// m_Texture wraps the viewer's colour target (render::WrapSdlGpuTexture) instead of holding a copy: it must go before
@@ -55,13 +55,13 @@ namespace editor
 		// the size of the picture in m_Texture and m_Pixels
 		u32 m_Width = MODEL_VIEWER_PICTURE_SIZE;
 		u32 m_Height = MODEL_VIEWER_PICTURE_SIZE;
-		std::vector<render::LightHandle>
-			m_PanelLights; // the lights made from the panel's list, replaced every frame
+		// the lights made from the panel's list, replaced every frame
+		std::vector<render::LightHandle> m_PanelLights;
 		// the request's path the viewer currently holds ("" = the material grid)
 		std::string m_LoadedModelPath;
 		std::string m_LoadedEnvironmentPath;
-		std::vector<core::Affine>
-			m_SceneWorlds; // scratch: the scene's world matrix per model instance
+		// scratch: the scene's world matrix per model instance
+		std::vector<core::Affine> m_SceneWorlds;
 		std::vector<u8> m_SceneShown;
 		u64 m_LastTicks = 0;
 		// The picture m_Texture holds: render::HashViewerPicture of the render that made it. While m_HasPicture and the

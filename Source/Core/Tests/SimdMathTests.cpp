@@ -76,9 +76,9 @@ namespace
 	Vec3 RandomVec3(RandomSource& random, f32 extent)
 	{
 		return
-		{ random.Range(-extent, extent),
-				 random.Range(-extent, extent),
-				 random.Range(-extent, extent) };
+		{ .x = random.Range(-extent, extent),
+				 .y = random.Range(-extent, extent),
+				 .z = random.Range(-extent, extent) };
 	}
 
 	// Sum of |a * b| of the dot product of one row with a point (x, y, z, 1): the magnitude the error bound scales with.
@@ -94,7 +94,28 @@ namespace
 	{
 		const Mat4 projection = Perspective(PI * 0.4f, 1.6f, 0.5f, 60.0f);
 
-		return ExtractFrustum(Multiply(projection, LookAt({ 3, 2, 30 }, { 0, 0, 0 }, { 0, 1, 0 })));
+		return ExtractFrustum(Multiply
+		(
+			projection,
+			LookAt
+			(
+				{
+					.x = 3,
+					.y = 2,
+					.z = 30,
+				},
+				{
+					.x = 0,
+					.y = 0,
+					.z = 0,
+				},
+				{
+					.x = 0,
+					.y = 1,
+					.z = 0,
+				}
+			)
+		));
 	}
 
 	// Smallest |distance + radius| over the planes: how close a sphere is to flipping a cull decision.
@@ -202,10 +223,10 @@ TEST_CASE("SimdMat4TimesVec4MatchesScalar")
 	{
 		const Mat4 m = RandomMat4(random);
 		const Vec4 v =
-		{ random.Range(-9, 9),
-						 random.Range(-9, 9),
-						 random.Range(-9, 9),
-						 random.Range(-9, 9) };
+		{ .x = random.Range(-9, 9),
+						 .y = random.Range(-9, 9),
+						 .z = random.Range(-9, 9),
+						 .w = random.Range(-9, 9) };
 
 		const Vec4 fast = Multiply(m, v);
 		const Vec4 reference = scalar::Multiply(m, v);
@@ -335,7 +356,17 @@ TEST_CASE("TransformSphereCoversAShearedSphere")
 {
 	// A rotation of 45 degrees about Y under a parent that scales X by 2: the columns are no longer perpendicular and
 	// the longest one is 1.58, while the unit sphere reaches 2 along X.
-	Affine sheared = MakeAffine({ 0, 0, 0 }, PI * 0.25f, 1.0f);
+	Affine sheared = MakeAffine
+	(
+		{
+			.x = 0,
+			.y = 0,
+			.z = 0,
+		},
+		PI * 0.25f,
+		1.0f
+	);
+
 	for (u32 column = 0; column < 3; ++column)
 	{
 		sheared.m_Values[column] *= 2.0f;
@@ -380,7 +411,10 @@ TEST_CASE("SimdTransformSphereAndBatchMatchScalar")
 		std::vector<Affine> transforms(count);
 		for (u32 i = 0; i < count; ++i)
 		{
-			locals[i] = { RandomVec3(random, 20.0f), random.Range(0.1f, 5.0f) };
+			locals[i] =
+			{ .m_Center = RandomVec3(random, 20.0f),
+						  .m_Radius = random.Range(0.1f, 5.0f) };
+
 			transforms[i] = RandomAffine(random);
 		}
 
@@ -437,12 +471,14 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
 		const Vec3 other = RandomVec3(random, 10.0f);
 		const Aabb box =
 		{
-			{ std::fmin(corner.x, other.x),
-			  std::fmin(corner.y, other.y),
-			  std::fmin(corner.z, other.z) },
-			{ std::fmax(corner.x, other.x),
-			  std::fmax(corner.y, other.y),
-			  std::fmax(corner.z, other.z) },
+			.m_Min =
+			{ .x = std::fmin(corner.x, other.x),
+					   .y = std::fmin(corner.y, other.y),
+					   .z = std::fmin(corner.z, other.z) },
+			.m_Max =
+			{ .x = std::fmax(corner.x, other.x),
+					   .y = std::fmax(corner.y, other.y),
+					   .z = std::fmax(corner.z, other.z) },
 		};
 
 		const Aabb fast = TransformAabb(a, box);
@@ -461,9 +497,9 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
 			const Vec3 p = TransformPoint
 			(
 				a,
-				{ (corners & 1u) ? box.m_Max.x : box.m_Min.x,
-				  (corners & 2u) ? box.m_Max.y : box.m_Min.y,
-				  (corners & 4u) ? box.m_Max.z : box.m_Min.z }
+				{ .x = (corners & 1u) ? box.m_Max.x : box.m_Min.x,
+				  .y = (corners & 2u) ? box.m_Max.y : box.m_Min.y,
+				  .z = (corners & 4u) ? box.m_Max.z : box.m_Min.z }
 			);
 
 			CHECK(p.x >= fast.m_Min.x - 1e-3f);
@@ -601,14 +637,28 @@ TEST_CASE("SimdCullSpheresAgreesWithIsSphereInFrustumAwayFromPlanes")
 		(
 			frustum,
 			{
-				{ x[i], y[i], z[i] },
-				radius[i],
+				.m_Center =
+				{
+				    .x = x[i],
+				    .y = y[i],
+				    .z = z[i],
+				},
+				.m_Radius = radius[i],
 			}
 		);
 
 		const bool actual = cursor < visible && rows[cursor] == i;
 		cursor += actual ? 1u : 0u;
-		if (BoundaryMargin(frustum, { x[i], y[i], z[i] }, radius[i]) > CULL_BOUNDARY_TOLERANCE)
+		if (BoundaryMargin
+			(
+				frustum,
+				{
+					.x = x[i],
+					.y = y[i],
+					.z = z[i],
+				},
+				radius[i]
+			) > CULL_BOUNDARY_TOLERANCE)
 		{
 			CHECK(actual == expected);
 		}
@@ -629,10 +679,10 @@ TEST_CASE("SimdTransformVec4sMatchesScalarAndMayRunInPlace")
 		for (Vec4& v : in)
 		{
 			v =
-			{ random.Range(-9, 9),
-				  random.Range(-9, 9),
-				  random.Range(-9, 9),
-				  random.Range(-9, 9) };
+			{ .x = random.Range(-9, 9),
+				  .y = random.Range(-9, 9),
+				  .z = random.Range(-9, 9),
+				  .w = random.Range(-9, 9) };
 		}
 
 		std::vector<Vec4> out(count), reference(count), inPlace = in;

@@ -52,11 +52,12 @@ namespace reflect
 namespace undo
 {
 	// "PUDO" as a little-endian u32: the first four bytes of a file.
-	constexpr u32 UNDO_FILE_MAGIC = 0x4F445550;
-	constexpr u32 UNDO_FILE_VERSION = 2;
-	constexpr u32 UNDO_FILE_CHECKSUM_BYTES = sizeof(u64); // the checksum at the end of a file
+	inline constexpr u32 UNDO_FILE_MAGIC = 0x4F445550;
+	inline constexpr u32 UNDO_FILE_VERSION = 2;
+	// the checksum at the end of a file
+	inline constexpr u32 UNDO_FILE_CHECKSUM_BYTES = sizeof(u64);
 	// longest domain name a file may hold (a larger length is a damaged file)
-	constexpr u32 UNDO_FILE_NAME_LIMIT = 256;
+	inline constexpr u32 UNDO_FILE_NAME_LIMIT = 256;
 
 	enum class UndoFileStatus : u8
 	{
@@ -81,8 +82,8 @@ namespace undo
 
 	struct UndoFileContext
 	{
-		std::span<const ChangeDomain* const>
-			m_Domains; // every domain this build can load, looked up by m_Name
+		// every domain this build can load, looked up by m_Name
+		std::span<const ChangeDomain* const> m_Domains;
 		// finalized; needed only when a change has a value type or field
 		const reflect::Registry* m_Registry = nullptr;
 		// hash of the saved document state; the reader refuses a file with another one

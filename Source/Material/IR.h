@@ -75,10 +75,10 @@ namespace material
 
 	// Texture slots per material: Texture2D + SamplerState pairs in fragment set 2 (t0..t3, s0..s3, space2), the renderer's
 	// layout (Source/Render/MaterialProgram.h, MATERIAL_TEXTURE_SLOT_COUNT). An empty slot reads white.
-	constexpr u32 TEXTURE_SLOT_COUNT = 4;
+	inline constexpr u32 TEXTURE_SLOT_COUNT = 4;
 
 	// The operation with the most arguments besides SURFACE.
-	constexpr u32 REMAP_ARGUMENT_COUNT = 5;
+	inline constexpr u32 REMAP_ARGUMENT_COUNT = 5;
 
 	enum class Attribute : u8
 	{
@@ -108,9 +108,9 @@ namespace material
 		GEOMETRY_OPACITY,
 		COUNT,
 	};
-	constexpr u32 SURFACE_FIELD_COUNT = static_cast<u32>(SurfaceField::COUNT);
+	inline constexpr u32 SURFACE_FIELD_COUNT = static_cast<u32>(SurfaceField::COUNT);
 
-	constexpr u32 INVALID_VALUE = 0xffffffffu;
+	inline constexpr u32 INVALID_VALUE = 0xffffffffu;
 
 	struct Vec4
 	{
@@ -136,14 +136,14 @@ namespace material
 		std::vector<ValueType> m_Type;
 		std::vector<u32> m_ArgumentBegin; // into m_Arguments
 		std::vector<u8> m_ArgumentCount;
-		std::vector<u32>
-			m_Immediate; // CONST index, PARAM slot, ATTR, EXTRACT component, CALL builtin, TEXTURE slot
+		// CONST index, PARAM slot, ATTR, EXTRACT component, CALL builtin, TEXTURE slot
+		std::vector<u32> m_Immediate;
 		std::vector<SourceRef> m_Source;
 
 		std::vector<u32> m_Arguments; // operand value ids
 		std::vector<Vec4> m_Constants; // CONST values
-		std::vector<Vec4>
-			m_Parameters; // PARAM defaults (the initial constant-buffer contents), by slot
+		// PARAM defaults (the initial constant-buffer contents), by slot
+		std::vector<Vec4> m_Parameters;
 		std::vector<SourceRef> m_ParameterSource; // which node input each slot edits
 
 		u32 Count() const
@@ -154,7 +154,7 @@ namespace material
 
 	// ---- the material constant block: what the generated HLSL reads as float4 g_MaterialParams[rows]. Parameter values stay
 	// one Vec4 per slot on the CPU; in the block each slot takes only the components its type has.
-	constexpr u32 PARAMETER_ROW_FLOATS = 4; // one 16-byte constant-buffer row
+	inline constexpr u32 PARAMETER_ROW_FLOATS = 4; // one 16-byte constant-buffer row
 
 	struct ParameterPlace
 	{

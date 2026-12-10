@@ -25,14 +25,14 @@ namespace render
 	// Working arrays of ExecuteFrameGraph, kept across frames so a steady frame allocates nothing (cleared, never freed).
 	struct FrameGraphExecutorScratch
 	{
-		std::vector<u8>
-			m_NeedsMemory; // per pool slot: loaded, stored, sampled or read back this frame
+		// per pool slot: loaded, stored, sampled or read back this frame
+		std::vector<u8> m_NeedsMemory;
 		std::vector<u64> m_SlotBytes; // aliasing tier: per pool slot, the memory requirements
 		std::vector<u64> m_SlotAlignments;
 		std::vector<TextureDesc> m_SlotDescs;
 		std::vector<u64> m_SlotOffsets; // aliasing tier: per pool slot, its offset in the block
-		std::vector<ResourceTransition>
-			m_Transitions; // planned barriers: one compiled pass's rows, resolved to device handles
+		// planned barriers: one compiled pass's rows, resolved to device handles
+		std::vector<ResourceTransition> m_Transitions;
 		// aliasing tier: PlanAliasing's output, reused each frame
 		FrameGraphAliasingPlan m_AliasingPlan;
 		FrameGraphAliasingScratch m_AliasingScratch; // and its working arrays
@@ -44,8 +44,8 @@ namespace render
 	{
 		std::vector<TextureHandle> m_Textures;
 		std::vector<FrameGraphTextureDesc> m_Descs; // what each texture was created for
-		std::vector<u8>
-			m_IsTransient; // created as a transient attachment (never leaves the render pass)
+		// created as a transient attachment (never leaves the render pass)
+		std::vector<u8> m_IsTransient;
 		// Aliasing tier: the slots that need memory share one block (offsets from PlanAliasing); rebuilt when the plan changes.
 		AliasingBlock m_Block;
 		std::vector<u64> m_BlockOffsets; // per slot, the placement the textures were created at

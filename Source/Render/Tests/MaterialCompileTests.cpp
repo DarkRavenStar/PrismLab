@@ -118,7 +118,7 @@ namespace
 			material::ShaderTarget::SPIRV,
 			hlsl,
 			PARTS,
-			{ material::Vec4{ value } },
+			{ material::Vec4{ .x = value } },
 			{ &place, 1 }
 		);
 	}
@@ -176,7 +176,7 @@ TEST_CASE("TheSameTextWithOtherValuesNeedsNoBuildAndTakesTheValues")
 	CHECK(compile.m_State == MaterialProgramState::READY);
 	CHECK(compile.m_Parameters[0] == SECOND_VALUE);
 	// A later value edit stays: the submitted block is taken over once.
-	SetMaterialCompileParameter(compile, 0, material::Vec4{ FIRST_VALUE });
+	SetMaterialCompileParameter(compile, 0, material::Vec4{ .x = FIRST_VALUE });
 	CHECK(!PollAndBuild(compile, true));
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
 }
@@ -264,7 +264,7 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
 									 .m_Name = "material block" };
 
-	const std::vector<material::Vec4> values = { material::Vec4{ FIRST_VALUE } };
+	const std::vector<material::Vec4> values = { material::Vec4{ .x = FIRST_VALUE } };
 	const std::vector<material::ParameterPlace> places = { material::ParameterPlace{} };
 	SubmitMaterialCompile
 	(

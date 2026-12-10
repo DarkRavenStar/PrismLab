@@ -18,12 +18,12 @@ namespace ui
 		bool operator==(const ColorRgba&) const = default;
 	};
 
-	constexpr ColorRgba COLOR_BLACK = { 0.0f, 0.0f, 0.0f, 1.0f };
-	constexpr ColorRgba COLOR_WHITE = { 1.0f, 1.0f, 1.0f, 1.0f };
+	inline constexpr ColorRgba COLOR_BLACK = { 0.0f, 0.0f, 0.0f, 1.0f };
+	inline constexpr ColorRgba COLOR_WHITE = { 1.0f, 1.0f, 1.0f, 1.0f };
 
-	constexpr u32 COLOR_CHANNEL_MAX = 255;
+	inline constexpr u32 COLOR_CHANNEL_MAX = 255;
 	// Display gamma used to show linear material values on screen.
-	constexpr f32 DISPLAY_GAMMA = 2.2f;
+	inline constexpr f32 DISPLAY_GAMMA = 2.2f;
 
 	constexpr u32 PackChannel(f32 channel)
 	{
@@ -62,8 +62,8 @@ namespace ui
 		return (packed & 0x00ffffffu) | (alpha << 24);
 	}
 
-	constexpr u32 PACKED_BLACK = PackColor(COLOR_BLACK);
-	constexpr u32 PACKED_WHITE = PackColor(COLOR_WHITE);
+	inline constexpr u32 PACKED_BLACK = PackColor(COLOR_BLACK);
+	inline constexpr u32 PACKED_WHITE = PackColor(COLOR_WHITE);
 
 	// Blends two packed colours (t = 0 gives a, t = 1 gives b); alpha follows a.
 	u32 MixColors(u32 a, u32 b, f32 t);

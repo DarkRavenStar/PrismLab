@@ -37,7 +37,7 @@ namespace graph
 	//   m_FirstFromLink -> m_NextFromLink -> ...              links leaving this socket
 	//   m_FirstToLink -> m_NextToLink -> ...                  links entering this socket
 	// A hop is one array load by index.
-	constexpr u32 INVALID_SLOT_INDEX = core::INVALID_HANDLE_POOL_INDEX;
+	inline constexpr u32 INVALID_SLOT_INDEX = core::INVALID_HANDLE_POOL_INDEX;
 
 	// Nodes: one slot per node. m_FirstSocket is the head of the intrusive socket list; m_VisitStamp is scratch.
 	struct NodeTable
@@ -46,8 +46,8 @@ namespace graph
 		std::vector<u32> m_Type;
 		std::vector<f32> m_Parameter;
 		std::vector<u32> m_FirstSocket;
-		std::vector<u32>
-			m_VisitStamp; // scratch for the cycle check: "visited" = stamp == the current epoch, no clearing
+		// scratch for the cycle check: "visited" = stamp == the current epoch, no clearing
+		std::vector<u32> m_VisitStamp;
 	};
 
 	// Sockets: type and direction are the data, the three index columns are the adjacency (see the list diagram above).
@@ -84,8 +84,8 @@ namespace graph
 		Error m_Error = Error::NONE;
 		u32 m_RebuildCount = 0;
 		std::vector<u32> m_InDegree; // scratch, per node slot
-		std::vector<u32>
-			m_ReadyHeap; // scratch: ready node slots, smallest index first (deterministic order)
+		// scratch: ready node slots, smallest index first (deterministic order)
+		std::vector<u32> m_ReadyHeap;
 	};
 
 	// The graph's undo operations: UndoChange::m_Op of the GRAPH_CHANGES domain. Their payloads are the record structs of

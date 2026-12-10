@@ -56,7 +56,7 @@ namespace editor
 	)
 		: m_Tables(name, kinds ? kinds : &MockNodeTypes(), MakeGraph(rules, allocator), allocator)
 	{
-		m_Tables.m_ViewDecorator = { &DecorateThroughDocument, this };
+		m_Tables.m_ViewDecorator = { .m_Decorate = &DecorateThroughDocument, .m_Context = this };
 	}
 
 	void GraphDocument::DecorateViewNode(u32, graph::NodeHandle, ui::NodeRow&) const {}

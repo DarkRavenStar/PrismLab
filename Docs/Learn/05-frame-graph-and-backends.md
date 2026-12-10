@@ -92,7 +92,7 @@ A prepare reads only what its pass declared, writes only what its own execute re
 
 [`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L400) creates and recreates the GPU textures of the pool slots ([`FrameGraphGpuPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L40)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
 Recording happens on the calling thread, because the device has one open command buffer with one set of binding state at a time.
-Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L527) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L1782).
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L527) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L1794).
 
 ### One `Device`, two backends
 
@@ -102,7 +102,7 @@ Callers never see an SDL or Vulkan header; a `TextureHandle` is a generation-che
 
 [`CreateDevice`](../../Source/Render/Device.cpp#L302) tries native Vulkan first: [`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
 Each API function then dispatches on the tag.
-[`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L2339) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
+[`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L2346) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
 Features above the Vulkan 1.3 baseline (bindless, aliasing, transient attachments) are *tiers*, probed per device, each with a fallback path ([`DeviceFeature`](../../Source/Render/Device.h#L307)).
 
 The frame graph never touches a backend directly, so the same plan runs on both.

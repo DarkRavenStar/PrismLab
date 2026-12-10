@@ -32,11 +32,17 @@ namespace
 	constexpr const char* GRAPH_CLIPBOARD_TYPE = "graph nodes";
 	constexpr const char* UNKNOWN_TYPE_NAME = "No Such Node";
 	constexpr f32 TYPED_NUMBER = 0.75f;
-	constexpr ui::ColorRgba TYPED_COLOR = { 0.1f, 0.2f, 0.3f, 0.4f };
+	constexpr ui::ColorRgba TYPED_COLOR =
+	{
+		.r = 0.1f,
+		.g = 0.2f,
+		.b = 0.3f,
+		.a = 0.4f,
+	};
 	constexpr f32 WIDE_CARD = 320.0f;
 	constexpr f32 TOO_WIDE_CARD = 100000.0f;
 	constexpr f32 WIDEST_CARD = 480.0f; // the range of NodeSettings::m_Width
-	constexpr ui::Vec2 MIX_POSITION = { 300.0f, 0.0f };
+	constexpr ui::Vec2 MIX_POSITION = { .x = 300.0f, .y = 0.0f };
 	// Three different numbers, none a default of the vectors below.
 	constexpr std::array<f32, ui::MAX_VECTOR_COMPONENTS> TYPED_VECTOR = { 0.125f, 0.25f, 0.5f };
 	// The Scale input of the mock catalogue's Mapping node: a vector that starts at (1, 1, 1).
@@ -97,7 +103,7 @@ namespace
 	// A "Value" node (node 0) that feeds the factor of a "Mix Color" node (node 1) in an empty document.
 	void AddLinkedPair(IDocument& document)
 	{
-		const u32 value = document.AddNode(FindNodeType("Value"), { 0.0f, 0.0f });
+		const u32 value = document.AddNode(FindNodeType("Value"), { .x = 0.0f, .y = 0.0f });
 		const u32 mix = document.AddNode(FindNodeType("Mix Color"), MIX_POSITION);
 		REQUIRE(document.Connect(OutputSocket(document, value, 0), InputSocket(document, mix, 0)));
 	}
@@ -148,7 +154,12 @@ namespace
 		DocumentFile file;
 		file.m_Type = GRAPH_CLIPBOARD_TYPE;
 		file.m_Nodes = { NodeOfType("Value"), NodeOfType("Value") };
-		file.m_Links.push_back({ 0, 0, 1, 0 });
+		file.m_Links.push_back({
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		});
 
 		return file;
 	}
@@ -290,7 +301,7 @@ TEST_CASE("CopiedNodesKeepSettingsValuesAndTheLinksAmongThem")
 		std::unique_ptr<IDocument> source = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(source != nullptr);
 		AddLinkedPair(*source);
-		const u32 outside = source->AddNode(FindNodeType("Value"), { -300.0f, 0.0f });
+		const u32 outside = source->AddNode(FindNodeType("Value"), { .x = -300.0f, .y = 0.0f });
 		REQUIRE(source->Connect(OutputSocket(*source, outside, 0), InputSocket(*source, 1, 1)));
 		source->SetSocketValue(InputSocket(*source, 0, 0), TYPED_NUMBER);
 		source->SetSocketColor(InputSocket(*source, 1, 2), TYPED_COLOR);
@@ -329,8 +340,8 @@ TEST_CASE("CopiedMaterialInputsKeepColoursAndVectorComponents")
 	const u32 colorType = FindTypeWithInput(source->NodeTypes(), ui::SocketType::COLOR);
 	REQUIRE(vectorType < source->NodeTypes().size());
 	REQUIRE(colorType < source->NodeTypes().size());
-	const u32 vectorNode = source->AddNode(vectorType, { 0.0f, 600.0f });
-	const u32 colorNode = source->AddNode(colorType, { 400.0f, 600.0f });
+	const u32 vectorNode = source->AddNode(vectorType, { .x = 0.0f, .y = 600.0f });
+	const u32 colorNode = source->AddNode(colorType, { .x = 400.0f, .y = 600.0f });
 	const u32 vectorInput = FindInputOfType(*source, vectorNode, ui::SocketType::VECTOR);
 	const u32 colorInput = FindInputOfType(*source, colorNode, ui::SocketType::COLOR);
 	REQUIRE(vectorInput != ui::INVALID_INDEX);
@@ -361,7 +372,7 @@ TEST_CASE("ACopiedVectorKeepsEveryComponentInBothDocuments")
 		std::unique_ptr<IDocument> target = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(source != nullptr);
 		REQUIRE(target != nullptr);
-		const u32 mapping = source->AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
+		const u32 mapping = source->AddNode(FindNodeType("Mapping"), { .x = 0.0f, .y = 0.0f });
 		SetVector(*source, InputSocket(*source, mapping, MAPPING_SCALE_INPUT), TYPED_VECTOR);
 
 		const InsertionResult result =
@@ -385,7 +396,7 @@ TEST_CASE("PastedAndDuplicatedVectorsKeepEveryComponent")
 		TestClipboard clipboard;
 		const std::unique_ptr<Workspace> workspace = MakePairWorkspace(useGraph);
 		IDocument& document = *workspace->m_Document;
-		const u32 mapping = document.AddNode(FindNodeType("Mapping"), { 0.0f, 600.0f });
+		const u32 mapping = document.AddNode(FindNodeType("Mapping"), { .x = 0.0f, .y = 600.0f });
 		SetVector(document, InputSocket(document, mapping, MAPPING_SCALE_INPUT), TYPED_VECTOR);
 		Select(*workspace, { mapping });
 		REQUIRE(CopySelectedNodes(*workspace));
@@ -413,9 +424,9 @@ TEST_CASE("APastedTwoComponentVectorKeepsItsCountAndItsDeclaredRest")
 	file.m_Type = GRAPH_CLIPBOARD_TYPE;
 	file.m_Nodes = { NodeOfType(nodeType.m_Name) };
 	file.m_Values.push_back({
-		0,
-		MAPPING_SCALE_INPUT,
-		{ TYPED_VECTOR[0], TYPED_VECTOR[1], TYPED_VECTOR[2], 0.0f },
+		.m_Node = 0,
+		.m_Input = MAPPING_SCALE_INPUT,
+		.m_Value = { TYPED_VECTOR[0], TYPED_VECTOR[1], TYPED_VECTOR[2], 0.0f },
 	});
 
 	std::vector<std::string> skippedTypes;
@@ -459,7 +470,7 @@ TEST_CASE("ACopiedRerouteKeepsItsSocketType")
 		std::unique_ptr<IDocument> target = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(source != nullptr);
 		REQUIRE(target != nullptr);
-		const u32 reroute = source->AddReroute({ 0.0f, 0.0f }, ui::SocketType::COLOR);
+		const u32 reroute = source->AddReroute({ .x = 0.0f, .y = 0.0f }, ui::SocketType::COLOR);
 
 		const InsertionResult result =
 			CopyThroughText(*source, SelectionOf(*source, { reroute }), *target);
@@ -506,23 +517,29 @@ TEST_CASE("ClipboardTextThatIsNotCopiedNodesIsRefused")
 	CHECK(IsRefused(TextOf(danglingLink)));
 
 	DocumentFile doubleLink = valid;
-	doubleLink.m_Links.push_back({ 0, 0, 1, 0 });
+	doubleLink.m_Links.push_back({
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 1,
+		.m_ToInput = 0,
+	});
+
 	CHECK(IsRefused(TextOf(doubleLink)));
 
 	DocumentFile danglingValue = valid;
 	danglingValue.m_Values.push_back({
-		2,
-		0,
-		{ 0.0f, 0.0f, 0.0f, 0.0f },
+		.m_Node = 2,
+		.m_Input = 0,
+		.m_Value = { 0.0f, 0.0f, 0.0f, 0.0f },
 	});
 
 	CHECK(IsRefused(TextOf(danglingValue)));
 
 	DocumentFile brokenValue = valid;
 	brokenValue.m_Values.push_back({
-		0,
-		0,
-		{ std::numeric_limits<f32>::quiet_NaN(), 0.0f, 0.0f, 0.0f },
+		.m_Node = 0,
+		.m_Input = 0,
+		.m_Value = { std::numeric_limits<f32>::quiet_NaN(), 0.0f, 0.0f, 0.0f },
 	});
 
 	CHECK(IsRefused(TextOf(brokenValue)));
@@ -590,7 +607,12 @@ TEST_CASE("InsertedNodesAreOneUndoStep")
 		NodeInsertion insertion =
 			PlanNodeInsertion(TwoLinkedValues(), MockNodeTypes(), true, skippedTypes);
 
-		insertion.m_Links.push_back({ 1, 5, 0, 0 }); // a "Value" node has no sixth output
+		insertion.m_Links.push_back({
+			.m_FromNode = 1,
+			.m_FromOutput = 5,
+			.m_ToNode = 0,
+			.m_ToInput = 0,
+		}); // a "Value" node has no sixth output
 
 		const InsertionResult result = document->InsertNodes(insertion, PASTE_STEP_LABEL);
 
@@ -611,10 +633,10 @@ TEST_CASE("APasteGoesToTheCursorOrBesideTheOriginals")
 {
 	NodeInsertion insertion;
 	insertion.m_Nodes.resize(2);
-	insertion.m_Nodes[0].m_Position = { 100.0f, 200.0f };
-	insertion.m_Nodes[1].m_Position = { 50.0f, 260.0f };
+	insertion.m_Nodes[0].m_Position = { .x = 100.0f, .y = 200.0f };
+	insertion.m_Nodes[1].m_Position = { .x = 50.0f, .y = 260.0f };
 
-	const ui::Vec2 cursor = { 10.0f, 20.0f };
+	const ui::Vec2 cursor = { .x = 10.0f, .y = 20.0f };
 	const ui::Vec2 toCursor = ChoosePasteDelta(insertion, &cursor, {});
 	CHECK(toCursor.x == -40.0f);
 	CHECK(toCursor.y == -180.0f);
@@ -628,7 +650,7 @@ TEST_CASE("APasteGoesToTheCursorOrBesideTheOriginals")
 
 	// An earlier copy already sits one step away.
 	existing.push_back(existing[1]);
-	existing.back().m_Position = { 50.0f + PASTE_OFFSET, 260.0f + PASTE_OFFSET };
+	existing.back().m_Position = { .x = 50.0f + PASTE_OFFSET, .y = 260.0f + PASTE_OFFSET };
 	const ui::Vec2 further = ChoosePasteDelta(insertion, nullptr, existing);
 	CHECK(further.x == 2.0f * PASTE_OFFSET);
 	CHECK(further.y == 2.0f * PASTE_OFFSET);
@@ -688,7 +710,7 @@ TEST_CASE("APasteWithTheCursorLandsThere")
 	Select(*workspace, { 0, 1 });
 	REQUIRE(CopySelectedNodes(*workspace));
 
-	const ui::Vec2 cursor = { 1000.0f, 500.0f };
+	const ui::Vec2 cursor = { .x = 1000.0f, .y = 500.0f };
 	PasteClipboardNodes(*workspace, &cursor);
 
 	REQUIRE(NodeCount(*workspace->m_Document) == 4);
@@ -760,7 +782,13 @@ TEST_CASE("ACutWhoseCopyCannotBeReadBackRemovesNothing")
 		IDocument& document = *workspace->m_Document;
 		const u32 farNode = 0;
 		// Farther out than the position a paste takes: the copy is written, and reading it back refuses it.
-		document.MoveSelection({ &farNode, 1 }, {}, { 2.0f * MAXIMUM_CLIPBOARD_COORDINATE, 0.0f });
+		document.MoveSelection
+		(
+			{ &farNode, 1 },
+			{},
+			{ .x = 2.0f * MAXIMUM_CLIPBOARD_COORDINATE, .y = 0.0f }
+		);
+
 		Select(*workspace, { 0, 1 });
 		clipboard.m_Text = "before";
 		const u32 start = CurrentStep(*workspace);

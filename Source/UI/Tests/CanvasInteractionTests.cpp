@@ -26,12 +26,12 @@ namespace
 	constexpr f32 WHEEL_NOTCHES = 5.0f;
 	constexpr f32 WORLD_TOLERANCE = 0.5f; // world units
 	// from a card's corner to a point in its header
-	constexpr ui::Vec2 HEADER_OFFSET = { 40.0f, 12.0f };
+	constexpr ui::Vec2 HEADER_OFFSET = { .x = 40.0f, .y = 12.0f };
 	constexpr int LEFT_BUTTON = 0;
 	constexpr int RIGHT_BUTTON = 1;
 
 	// The minimap sits in the bottom right corner of the canvas (CanvasDraw.cpp).
-	constexpr ui::Vec2 MINIMAP_SIZE = { 210.0f, 140.0f };
+	constexpr ui::Vec2 MINIMAP_SIZE = { .x = 210.0f, .y = 140.0f };
 	constexpr f32 MINIMAP_MARGIN = 12.0f;
 	constexpr f32 MINIMAP_CORNER_INSET = 10.0f;
 	constexpr u32 HELD_FRAMES = 60;
@@ -62,7 +62,7 @@ namespace
 	constexpr u32 FREE_NODE = 2; // added by AddFreeNode
 	constexpr u32 FREE_NODE_OUTPUT = 3;
 	constexpr u32 FREE_NODE_INPUT = 4;
-	constexpr ui::Vec2 FREE_NODE_POSITION = { 200.0f, 300.0f };
+	constexpr ui::Vec2 FREE_NODE_POSITION = { .x = 200.0f, .y = 300.0f };
 
 	// Two cards and one link, drawn by a canvas in a full-display window. Like a document it applies reported values to
 	// its rows and moves its revision.
@@ -97,7 +97,7 @@ namespace
 			m_Nodes[SOURCE_NODE] =
 			{
 				.m_Title = "Source",
-				.m_Position = { 0.0f, 0.0f },
+				.m_Position = { .x = 0.0f, .y = 0.0f },
 				.m_FirstSocket = 0,
 				.m_OutputCount = 1,
 			};
@@ -105,7 +105,7 @@ namespace
 			m_Nodes[TARGET_NODE] =
 			{
 				.m_Title = "Target",
-				.m_Position = { 400.0f, 0.0f },
+				.m_Position = { .x = 400.0f, .y = 0.0f },
 				.m_FirstSocket = 1,
 				.m_InputCount = 2,
 			};
@@ -118,7 +118,7 @@ namespace
 			m_State.m_IsFitPending = false;
 			m_State.m_View =
 			{
-				.m_Pan = { -VIEW_MARGIN, -VIEW_MARGIN },
+				.m_Pan = { .x = -VIEW_MARGIN, .y = -VIEW_MARGIN },
 				.m_Zoom = 1.0f,
 			};
 
@@ -350,7 +350,7 @@ namespace
 	ui::Vec2 StartNodeDrag(HeadlessCanvas& canvas)
 	{
 		const ui::Vec2 start = canvas.HeaderPoint(SOURCE_NODE);
-		const ui::Vec2 end = start + ui::Vec2{ 0.0f, DRAG_PIXELS };
+		const ui::Vec2 end = start + ui::Vec2{ .x = 0.0f, .y = DRAG_PIXELS };
 		canvas.MoveMouse(start);
 		canvas.SetButton(LEFT_BUTTON, true);
 		canvas.MoveMouse(end);
@@ -366,8 +366,8 @@ namespace
 		canvas.m_Options.m_ShowGrid = false;
 		canvas.DrawFrame();
 		const ui::Vec2 corner = canvas.m_State.m_ScreenOrigin + canvas.m_State.m_ScreenSize -
-			ui::Vec2{ MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
-					  MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
+			ui::Vec2{ .x = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
+					  .y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
 
 		canvas.MoveMouse(corner);
 		canvas.SetButton(LEFT_BUTTON, true);
@@ -413,7 +413,7 @@ namespace
 		const ui::Vec2 start = canvas.HeaderPoint(FREE_NODE);
 		canvas.MoveMouse(start);
 		canvas.SetButton(LEFT_BUTTON, true);
-		canvas.MoveMouse(start - ui::Vec2{ 0.0f, FREE_NODE_POSITION.y });
+		canvas.MoveMouse(start - ui::Vec2{ .x = 0.0f, .y = FREE_NODE_POSITION.y });
 	}
 
 	// A screen point `inset` pixels inside the right edge of the canvas, half way down.
@@ -422,7 +422,7 @@ namespace
 		const ui::Vec2 origin = canvas.m_State.m_ScreenOrigin;
 		const ui::Vec2 size = canvas.m_State.m_ScreenSize;
 
-		return { origin.x + size.x - inset, origin.y + size.y * 0.5f };
+		return { .x = origin.x + size.x - inset, .y = origin.y + size.y * 0.5f };
 	}
 
 	// How far the view moves to the right during `frames` frames.
@@ -506,7 +506,7 @@ TEST_CASE("UiARequestedCancelKeepsAPickedUpLink")
 {
 	HeadlessCanvas canvas;
 	StartLinkPickUp(canvas);
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f }));
 
 	ui::RequestDragCancel(canvas.m_State);
 	canvas.SetButton(LEFT_BUTTON, false);
@@ -576,7 +576,7 @@ TEST_CASE("UiEscapeDuringABoxSelectRestoresTheSelection")
 	HeadlessCanvas canvas;
 	canvas.m_State.m_IsNodeSelected = { 0, 1 };
 	// From empty canvas above and left of SOURCE_NODE to inside it.
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f }));
 	canvas.SetButton(LEFT_BUTTON, true);
 	canvas.MoveMouse(canvas.HeaderPoint(SOURCE_NODE));
 	REQUIRE(canvas.m_State.m_IsNodeSelected[SOURCE_NODE] == 1);
@@ -620,7 +620,7 @@ TEST_CASE("UiZoomingDuringANodeDragKeepsTheNodeUnderTheCursor")
 TEST_CASE("UiATouchpadScrollPansBothAxesAndKeepsTheZoom")
 {
 	HeadlessCanvas canvas;
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f }));
 	const ui::View before = canvas.m_State.m_View;
 
 	canvas.m_State.m_DoesWheelPan = true;
@@ -652,7 +652,7 @@ TEST_CASE("UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu")
 		button = ImGuiMouseButton_Right;
 	}
 
-	const ui::Vec2 start = canvas.ScreenPoint({ -50.0f, -50.0f });
+	const ui::Vec2 start = canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f });
 	canvas.MoveMouse(start);
 	if (isSpaceHeld)
 	{
@@ -661,7 +661,7 @@ TEST_CASE("UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu")
 
 	const ui::View before = canvas.m_State.m_View;
 	canvas.SetButton(button, true);
-	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, DRAG_PIXELS });
+	canvas.MoveMouse(start + ui::Vec2{ .x = DRAG_PIXELS, .y = DRAG_PIXELS });
 	canvas.SetButton(button, false);
 	if (isSpaceHeld)
 	{
@@ -687,7 +687,7 @@ TEST_CASE("UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu")
 TEST_CASE("UiRightClickOnEmptyCanvasOpensAContextMenuWithoutPanning")
 {
 	HeadlessCanvas canvas;
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f }));
 	const ui::View before = canvas.m_State.m_View;
 	canvas.SetButton(ImGuiMouseButton_Right, true);
 	canvas.SetButton(ImGuiMouseButton_Right, false);
@@ -700,10 +700,10 @@ TEST_CASE("UiRightClickOnEmptyCanvasOpensAContextMenuWithoutPanning")
 TEST_CASE("UiMixedWheelGesturesPanAndZoomInOneFrame")
 {
 	HeadlessCanvas canvas;
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f }));
 	const ui::View before = canvas.m_State.m_View;
 	canvas.m_State.m_HasWheelFrameTotals = true;
-	canvas.m_State.m_WheelPan = { 1.0f, 2.0f };
+	canvas.m_State.m_WheelPan = { .x = 1.0f, .y = 2.0f };
 	canvas.m_State.m_WheelZoom = 1.0f;
 	canvas.DrawFrame();
 	CHECK(canvas.m_State.m_View.m_Zoom > before.m_Zoom);
@@ -715,9 +715,9 @@ TEST_CASE("UiZoomingDuringABoxSelectKeepsItsAnchor")
 {
 	HeadlessCanvas canvas;
 	// From empty canvas above and left of SOURCE_NODE to far inside TARGET_NODE: the box covers both.
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f }));
 	canvas.SetButton(LEFT_BUTTON, true);
-	canvas.MoveMouse(canvas.ScreenPoint({ 600.0f, 12.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = 600.0f, .y = 12.0f }));
 	REQUIRE(canvas.m_State.m_IsNodeSelected[SOURCE_NODE] == 1);
 
 	// Zoomed in around the cursor, the screen point of the press now lies right of SOURCE_NODE; the world point the
@@ -742,7 +742,7 @@ TEST_CASE("UiMakingANodeActiveKeepsItsDrag")
 	canvas.SetButton(LEFT_BUTTON, true);
 	++canvas.m_Revision; // the document applies the new active node
 	canvas.DrawFrame();
-	canvas.MoveMouse(start + ui::Vec2{ 0.0f, DRAG_PIXELS });
+	canvas.MoveMouse(start + ui::Vec2{ .x = 0.0f, .y = DRAG_PIXELS });
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_MovedNodeCount == 1);
 }
@@ -757,7 +757,7 @@ TEST_CASE("UiMakingAnUnselectedNodeActiveDragsNothing")
 	canvas.SetKey(ImGuiMod_Shift, true);
 	canvas.SetButton(LEFT_BUTTON, true);
 	CHECK(canvas.m_State.m_ActiveNode == SOURCE_NODE);
-	canvas.MoveMouse(start + ui::Vec2{ 0.0f, DRAG_PIXELS });
+	canvas.MoveMouse(start + ui::Vec2{ .x = 0.0f, .y = DRAG_PIXELS });
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_MovedNodeCount == 0);
 	CHECK(canvas.m_State.m_IsNodeSelected[SOURCE_NODE] == 0);
@@ -772,7 +772,7 @@ TEST_CASE("UiEscapeDuringAValueDragReportsTheStartValue")
 
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
-	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, 0.0f });
+	canvas.MoveMouse(start + ui::Vec2{ .x = DRAG_PIXELS, .y = 0.0f });
 	REQUIRE(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value != FREE_FLOAT_START);
 
 	canvas.TapKey(ImGuiKey_Escape);
@@ -789,7 +789,7 @@ TEST_CASE("UiShiftMakesACardValueDragTenTimesFiner")
 	canvas.SetKey(ImGuiMod_Shift, true);
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
-	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, 0.0f });
+	canvas.MoveMouse(start + ui::Vec2{ .x = DRAG_PIXELS, .y = 0.0f });
 	const f32 change = canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value - FREE_FLOAT_START;
 	const f32 expected = DRAG_PIXELS * ui::FLOAT_VALUE_PER_PIXEL * ui::FINE_VALUE_DRAG_SCALE;
 	CHECK(std::fabs(change - expected) < VALUE_TOLERANCE);
@@ -812,7 +812,7 @@ TEST_CASE("UiACardValueDraggedBackEndsOnExactlyItsStart")
 	canvas.SetButton(LEFT_BUTTON, true);
 	for (const f32 offset : { 7.0f, 23.0f, DRAG_PIXELS, 11.0f, 0.0f })
 	{
-		canvas.MoveMouse(start + ui::Vec2{ offset, 0.0f });
+		canvas.MoveMouse(start + ui::Vec2{ .x = offset, .y = 0.0f });
 	}
 
 	canvas.SetButton(LEFT_BUTTON, false);
@@ -844,7 +844,7 @@ TEST_CASE("UiAVectorComponentDragsOnItsOwnAndEscapeRestoresIt")
 
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
-	canvas.MoveMouse(start + ui::Vec2{ DRAG_PIXELS, 0.0f });
+	canvas.MoveMouse(start + ui::Vec2{ .x = DRAG_PIXELS, .y = 0.0f });
 	REQUIRE(socket.m_Vector[2] > FREE_FLOAT_START);
 	CHECK(socket.m_Vector[0] == FREE_FLOAT_START);
 	CHECK(socket.m_Vector[1] == FREE_FLOAT_START);
@@ -908,7 +908,7 @@ TEST_CASE("UiAPickedUpLinkDroppedOnEmptyCanvasIsRemoved")
 	StartLinkPickUp(canvas);
 	REQUIRE(canvas.m_State.m_DetachedLink == 0u);
 
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f }));
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_ChangedLinkCount == 1);
 	CHECK(canvas.m_EmptyDropCount == 0);
@@ -920,7 +920,7 @@ TEST_CASE("UiANewLinkDroppedOnEmptyCanvasAsksForANode")
 	canvas.MoveMouse(canvas.ScreenPoint(canvas.m_State.m_SocketPositions[0]));
 	canvas.SetButton(LEFT_BUTTON, true);
 
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f }));
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_ChangedLinkCount == 0);
 	CHECK(canvas.m_EmptyDropCount == 1);
@@ -933,9 +933,10 @@ TEST_CASE("UiAPickedUpLinkDroppedOnAnOverlayOrOutsideTheCanvasStays")
 	canvas.DrawFrame();
 	const ui::Vec2 canvasEnd = canvas.m_State.m_ScreenOrigin + canvas.m_State.m_ScreenSize;
 	const ui::Vec2 onMinimap = canvasEnd -
-		ui::Vec2{ MINIMAP_MARGIN + MINIMAP_CORNER_INSET, MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
+		ui::Vec2{ .x = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
+				  .y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
 
-	const ui::Vec2 outside = canvasEnd + ui::Vec2{ DRAG_PIXELS, DRAG_PIXELS };
+	const ui::Vec2 outside = canvasEnd + ui::Vec2{ .x = DRAG_PIXELS, .y = DRAG_PIXELS };
 	for (const ui::Vec2 release : { onMinimap, outside })
 	{
 		StartLinkPickUp(canvas);
@@ -1055,7 +1056,7 @@ TEST_CASE("UiShiftAAsksForANodeAndAltAClearsTheSelection")
 TEST_CASE("UiCtrlCAsksForACopy")
 {
 	HeadlessCanvas canvas;
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f })); // empty canvas
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f })); // empty canvas
 
 	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_C);
 	CHECK(canvas.m_CopyRequestCount == 1);
@@ -1065,7 +1066,7 @@ TEST_CASE("UiCtrlCAsksForACopy")
 TEST_CASE("UiCtrlVAsksForAPasteAtThePointer")
 {
 	HeadlessCanvas canvas;
-	const ui::Vec2 world = { -50.0f, -40.0f }; // empty canvas
+	const ui::Vec2 world = { .x = -50.0f, .y = -40.0f }; // empty canvas
 	canvas.MoveMouse(canvas.ScreenPoint(world));
 
 	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_V);
@@ -1078,7 +1079,7 @@ TEST_CASE("UiCtrlVAsksForAPasteAtThePointer")
 TEST_CASE("UiShiftDAndCtrlDAskForADuplicate")
 {
 	HeadlessCanvas canvas;
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f })); // empty canvas
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f })); // empty canvas
 
 	canvas.TapChord(ImGuiMod_Shift, ImGuiKey_D);
 	CHECK(canvas.m_DuplicateRequestCount == 1);
@@ -1349,7 +1350,7 @@ TEST_CASE("UiANodeDragHeldAtTheEdgePansAndTheNodeFollows")
 TEST_CASE("UiABoxSelectHeldAtTheEdgePans")
 {
 	HeadlessCanvas canvas;
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f }));
 	canvas.SetButton(LEFT_BUTTON, true);
 
 	CHECK(HeldPanDistance(canvas, RightEdgePoint(canvas, DEEP_EDGE_INSET)) > 0.0f);
@@ -1422,7 +1423,7 @@ TEST_CASE("UiAViewWithSocketsOutOfRangeIsDrawnAndItsOrphanLinkIgnored")
 
 	StartLinkPickUp(canvas);
 	CHECK(canvas.m_State.m_DetachedLink == ui::INVALID_INDEX);
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f }));
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f }));
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_ChangedLinkCount == 0);
 }
@@ -1466,7 +1467,7 @@ TEST_CASE("UiAViewFarAwayOrNotFiniteIsBoundedBeforeItIsDrawn")
 {
 	HeadlessCanvas canvas;
 	canvas.m_Options.m_ShowGrid = false;
-	canvas.m_State.m_View.m_Pan = { 1.0e30f, std::numeric_limits<f32>::quiet_NaN() };
+	canvas.m_State.m_View.m_Pan = { .x = 1.0e30f, .y = std::numeric_limits<f32>::quiet_NaN() };
 	canvas.DrawFrame();
 	REQUIRE(IsPanWithin(canvas, LARGEST_PAN));
 
@@ -1498,7 +1499,7 @@ TEST_CASE("UiClickingAwayFromATypedValueCommitsItAndKeepsTheSelection")
 	ImGui::GetIO().AddInputCharactersUTF8("9");
 	canvas.DrawFrame();
 
-	canvas.MoveMouse(canvas.ScreenPoint({ -50.0f, -50.0f })); // empty canvas
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f })); // empty canvas
 	canvas.SetButton(LEFT_BUTTON, true);
 	canvas.SetButton(LEFT_BUTTON, false);
 	canvas.DrawFrame();

@@ -24,11 +24,30 @@ namespace
 	// A view looking down -Z from z = 10 with a 90 degree vertical field of view, near 0.1, far 100.
 	CullView MakeTestView(PassType pass = PassType::FORWARD)
 	{
-		const core::Vec3 eye = { 0.0f, 0.0f, 10.0f };
+		const core::Vec3 eye =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 10.0f,
+		};
+
 		const core::Mat4 viewProjection = Multiply
 		(
 			core::Perspective(core::PI * 0.5f, 1.0f, 0.1f, 100.0f),
-			LookAt(eye, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f })
+			LookAt
+			(
+				eye,
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				},
+				{
+					.x = 0.0f,
+					.y = 1.0f,
+					.z = 0.0f,
+				}
+			)
 		);
 
 		return MakeCullView(viewProjection, eye, 100.0f, pass);
@@ -63,7 +82,12 @@ namespace
 		}
 		void Draw(u32 first, u32 count)
 		{
-			m_Draws.push_back({ m_Pipeline, m_Mesh, first, count });
+			m_Draws.push_back({
+				.m_Pipeline = m_Pipeline,
+				.m_Mesh = m_Mesh,
+				.m_First = first,
+				.m_Count = count,
+			});
 		}
 	};
 
@@ -85,9 +109,19 @@ TEST_CASE("MeshesAreWellFormed")
 
 		for (const Vertex& v : mesh.m_Vertices)
 		{
-			const core::Vec3 n = { v.m_Normal[0], v.m_Normal[1], v.m_Normal[2] };
+			const core::Vec3 n =
+			{
+				.x = v.m_Normal[0],
+				.y = v.m_Normal[1],
+				.z = v.m_Normal[2],
+			};
+
 			CHECK(std::fabs(Length(n) - 1.0f) < 1e-3f);
-			const core::Vec3 p = { v.m_Position[0], v.m_Position[1], v.m_Position[2] };
+			const core::Vec3 p =
+			{ .x = v.m_Position[0],
+								   .y = v.m_Position[1],
+								   .z = v.m_Position[2] };
+
 			CHECK
 			(
 				Length(p - mesh.m_BoundingSphere.m_Center) <= mesh.m_BoundingSphere.m_Radius + 1e-4f
@@ -107,9 +141,21 @@ TEST_CASE("MeshWindingFacesOutwards")
 			const Vertex& a = mesh.m_Vertices[mesh.m_Indices[i]];
 			const Vertex& b = mesh.m_Vertices[mesh.m_Indices[i + 1]];
 			const Vertex& c = mesh.m_Vertices[mesh.m_Indices[i + 2]];
-			const core::Vec3 pa = { a.m_Position[0], a.m_Position[1], a.m_Position[2] };
-			const core::Vec3 pb = { b.m_Position[0], b.m_Position[1], b.m_Position[2] };
-			const core::Vec3 pc = { c.m_Position[0], c.m_Position[1], c.m_Position[2] };
+			const core::Vec3 pa =
+			{ .x = a.m_Position[0],
+									.y = a.m_Position[1],
+									.z = a.m_Position[2] };
+
+			const core::Vec3 pb =
+			{ .x = b.m_Position[0],
+									.y = b.m_Position[1],
+									.z = b.m_Position[2] };
+
+			const core::Vec3 pc =
+			{ .x = c.m_Position[0],
+									.y = c.m_Position[1],
+									.z = c.m_Position[2] };
+
 			const core::Vec3 geometric = Cross(pb - pa, pc - pa);
 			if (Length(geometric) < 1e-8f)
 			{
@@ -353,7 +399,17 @@ TEST_CASE("TransformsOfARemovedMeshAreSkipped")
 	const MeshHandle replacement = AddMesh(meshes, MakeMesh(MeshShape::SPHERE));
 	REQUIRE(replacement.m_Index == removed.m_Index);
 
-	const core::Affine moved = core::MakeAffine({ MOVED_X, 0.0f, 0.0f }, 0.0f, 1.0f);
+	const core::Affine moved = core::MakeAffine
+	(
+		{
+			.x = MOVED_X,
+			.y = 0.0f,
+			.z = 0.0f,
+		},
+		0.0f,
+		1.0f
+	);
+
 	DirtyRowsReader reader;
 	MarkDirtyRowsSeen(instances.m_DirtyRows, reader);
 	SetTransform(instances, meshes, stale, moved);
@@ -402,7 +458,17 @@ TEST_CASE("AHiddenRowTakesNewTransforms")
 	const f32 boundsX = instances.m_BoundsX[rows[0]];
 
 	// One row through each of the two writers.
-	const core::Affine moved = core::MakeAffine({ MOVED_X, 0.0f, 0.0f }, 0.0f, 1.0f);
+	const core::Affine moved = core::MakeAffine
+	(
+		{
+			.x = MOVED_X,
+			.y = 0.0f,
+			.z = 0.0f,
+		},
+		0.0f,
+		1.0f
+	);
+
 	SetTransform(instances, meshes, rows[0], moved);
 	SetTransforms(instances, meshes, &rows[1], &moved, 1);
 	for (const u32 row : rows)
@@ -469,7 +535,7 @@ TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
 	CollectDirtyRanges(instances.m_DirtyRows, reader, InstanceRowCount(instances), dirtyRanges);
 	CHECK_FALSE(dirtyRanges.empty());
 	CullRecordGpu records[2] = {};
-	PackCullRecords(instances, { 0, 2 }, records);
+	PackCullRecords(instances, { .m_First = 0, .m_Count = 2 }, records);
 	CHECK(records[stale].m_PassMask == 0);
 	CHECK(records[live].m_PassMask == PassBit(PassType::FORWARD));
 
@@ -639,10 +705,11 @@ TEST_CASE("CullMatchesTheBruteForceTest")
 	{
 		const core::Sphere sphere =
 		{
-			{ scene.m_Instances.m_BoundsX[row],
-			  scene.m_Instances.m_BoundsY[row],
-			  scene.m_Instances.m_BoundsZ[row] },
-			scene.m_Instances.m_BoundsRadius[row],
+			.m_Center =
+			{ .x = scene.m_Instances.m_BoundsX[row],
+						  .y = scene.m_Instances.m_BoundsY[row],
+						  .z = scene.m_Instances.m_BoundsZ[row] },
+			.m_Radius = scene.m_Instances.m_BoundsRadius[row],
 		};
 
 		if (IsSphereInFrustum(view.m_Frustum, sphere))
@@ -1126,7 +1193,7 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 
 	const u32 rowCount = InstanceRowCount(scene.m_Instances);
 	std::vector<InstancePackedGpu> packed(rowCount);
-	PackInstancesPackedGpu(scene.m_Instances, { 0, rowCount }, packed.data());
+	PackInstancesPackedGpu(scene.m_Instances, { .m_First = 0, .m_Count = rowCount }, packed.data());
 	// Where each linear element sits: word, and 0 for the low half or 16 for the high half (RenderTables.h InstancePackedGpu).
 	constexpr u32 LINEAR_INDEX[9] = { 0, 1, 2, 4, 5, 6, 8, 9, 10 };
 	bool isTranslationExact = true;

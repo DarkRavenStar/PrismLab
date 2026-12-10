@@ -15,7 +15,7 @@
 
 namespace editor
 {
-	constexpr u32 STRESS_HISTORY_LENGTH = 120;
+	inline constexpr u32 STRESS_HISTORY_LENGTH = 120;
 
 	// The extent of the lattice in x / z, which the top-down map fits into its area.
 	struct StressMapBounds

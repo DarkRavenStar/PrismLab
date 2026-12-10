@@ -100,10 +100,37 @@ namespace material
 		const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(width);
 		const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(height);
 		MaterialInputs inputs;
-		inputs.m_Uv = { u, v, 0.0f, 0.0f };
-		inputs.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
-		inputs.m_Position = { u, v, 0.0f, 0.0f };
-		inputs.m_ViewDirection = { 0.0f, 0.0f, 1.0f, 0.0f };
+		inputs.m_Uv =
+		{
+			.x = u,
+			.y = v,
+			.z = 0.0f,
+			.w = 0.0f,
+		};
+
+		inputs.m_Normal =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 1.0f,
+			.w = 0.0f,
+		};
+
+		inputs.m_Position =
+		{
+			.x = u,
+			.y = v,
+			.z = 0.0f,
+			.w = 0.0f,
+		};
+
+		inputs.m_ViewDirection =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 1.0f,
+			.w = 0.0f,
+		};
 
 		return inputs;
 	}

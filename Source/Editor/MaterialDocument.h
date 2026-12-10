@@ -110,11 +110,11 @@ namespace editor
 		u32 m_CompiledRevision = 0;
 		MaterialResult m_Result;
 		std::vector<std::string> m_NodeDiagnostics; // by node slot
-		std::unordered_map<u64, Thumbnail>
-			m_ThumbnailCache; // content hash of a node's result -> its thumbnail
+		// content hash of a node's result -> its thumbnail
+		std::unordered_map<u64, Thumbnail> m_ThumbnailCache;
 		std::vector<const Thumbnail*> m_NodeThumbnails; // by node slot, null = none
-		std::vector<u32>
-			m_NodeSurfaceColors; // by node slot: packed surface colour + 1, 0 = not a surface node
+		// by node slot: packed surface colour + 1, 0 = not a surface node
+		std::vector<u32> m_NodeSurfaceColors;
 		u32 m_LastEvaluationCount = 0;
 		// the application's job system, set by the workspace; null = inline
 		material::MaterialContext m_Context;

@@ -86,24 +86,24 @@ namespace ui
 	{
 		return
 		{
-			{ r.min.x - amount, r.min.y - amount },
-			{ r.max.x + amount, r.max.y + amount },
+			.min = { .x = r.min.x - amount, .y = r.min.y - amount },
+			.max = { .x = r.max.x + amount, .y = r.max.y + amount },
 		};
 	}
 
 	Rect RectUnion(const Rect& a, const Rect& b)
 	{
 		return
-		{ { std::min(a.min.x, b.min.x), std::min(a.min.y, b.min.y) },
-				 { std::max(a.max.x, b.max.x), std::max(a.max.y, b.max.y) } };
+		{ .min = { .x = std::min(a.min.x, b.min.x), .y = std::min(a.min.y, b.min.y) },
+				 .max = { .x = std::max(a.max.x, b.max.x), .y = std::max(a.max.y, b.max.y) } };
 	}
 
 	Rect MakeRectFromCorners(Vec2 a, Vec2 b)
 	{
 		return
 		{
-			{ std::min(a.x, b.x), std::min(a.y, b.y) },
-			{ std::max(a.x, b.x), std::max(a.y, b.y) },
+			.min = { .x = std::min(a.x, b.x), .y = std::min(a.y, b.y) },
+			.max = { .x = std::max(a.x, b.x), .y = std::max(a.y, b.y) },
 		};
 	}
 
@@ -119,7 +119,7 @@ namespace ui
 
 	Rect VisibleWorldRect(const View& view, Vec2 screenSize)
 	{
-		return { view.m_Pan, view.m_Pan + screenSize * (1.0f / view.m_Zoom) };
+		return { .min = view.m_Pan, .max = view.m_Pan + screenSize * (1.0f / view.m_Zoom) };
 	}
 
 	View ZoomAtCursor(const View& view, Vec2 origin, Vec2 cursor, f32 steps)
@@ -146,7 +146,7 @@ namespace ui
 	View ClampViewPan(const View& view)
 	{
 		View out = view;
-		out.m_Pan = { ClampPanComponent(view.m_Pan.x), ClampPanComponent(view.m_Pan.y) };
+		out.m_Pan = { .x = ClampPanComponent(view.m_Pan.x), .y = ClampPanComponent(view.m_Pan.y) };
 
 		return out;
 	}
@@ -171,10 +171,10 @@ namespace ui
 
 		return
 		{
-			from,
-			{ from.x + handleLength, from.y },
-			{ to.x - handleLength, to.y },
-			to,
+			.p0 = from,
+			.p1 = { .x = from.x + handleLength, .y = from.y },
+			.p2 = { .x = to.x - handleLength, .y = to.y },
+			.p3 = to,
 		};
 	}
 
@@ -187,17 +187,19 @@ namespace ui
 		const f32 w3 = t * t * t;
 
 		return
-		{ w0 * curve.p0.x + w1 * curve.p1.x + w2 * curve.p2.x + w3 * curve.p3.x,
-				 w0 * curve.p0.y + w1 * curve.p1.y + w2 * curve.p2.y + w3 * curve.p3.y };
+		{ .x = w0 * curve.p0.x + w1 * curve.p1.x + w2 * curve.p2.x + w3 * curve.p3.x,
+				 .y = w0 * curve.p0.y + w1 * curve.p1.y + w2 * curve.p2.y + w3 * curve.p3.y };
 	}
 
 	Rect BezierBounds(const Bezier& c)
 	{
 		return
-		{ { std::min(std::min(c.p0.x, c.p1.x), std::min(c.p2.x, c.p3.x)),
-				   std::min(std::min(c.p0.y, c.p1.y), std::min(c.p2.y, c.p3.y)) },
-				 { std::max(std::max(c.p0.x, c.p1.x), std::max(c.p2.x, c.p3.x)),
-				   std::max(std::max(c.p0.y, c.p1.y), std::max(c.p2.y, c.p3.y)) } };
+		{ .min =
+		{ .x = std::min(std::min(c.p0.x, c.p1.x), std::min(c.p2.x, c.p3.x)),
+						  .y = std::min(std::min(c.p0.y, c.p1.y), std::min(c.p2.y, c.p3.y)) },
+				 .max =
+				 { .x = std::max(std::max(c.p0.x, c.p1.x), std::max(c.p2.x, c.p3.x)),
+						  .y = std::max(std::max(c.p0.y, c.p1.y), std::max(c.p2.y, c.p3.y)) } };
 	}
 
 	f32 DistanceToSegment(Vec2 p, Vec2 a, Vec2 b)

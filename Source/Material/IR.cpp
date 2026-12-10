@@ -125,7 +125,13 @@ namespace material
 			std::copy_n(block.begin() + place.m_FirstFloat, place.m_ComponentCount, components);
 		}
 
-		return { components[0], components[1], components[2], components[3] };
+		return
+		{
+			.x = components[0],
+			.y = components[1],
+			.z = components[2],
+			.w = components[3],
+		};
 	}
 
 	bool PackParameterBlock(

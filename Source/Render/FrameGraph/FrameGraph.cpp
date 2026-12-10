@@ -755,7 +755,9 @@ namespace render
 		const FrameGraphAttachmentDesc& desc
 	)
 	{
-		builder.m_Graph->m_Passes[builder.m_PassIndex].m_DepthAttachment = { texture, desc };
+		builder.m_Graph->m_Passes[builder.m_PassIndex].m_DepthAttachment =
+		{ .m_Texture = texture,
+																			 .m_Desc = desc };
 	}
 
 	void SampleTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture)
@@ -1031,8 +1033,8 @@ namespace render
 			{
 			}
 
-			core::Array<FreeSlotGroup>
-				m_Groups; // ordered by IsOrderedBeforeBySizeAndFormat, one per pair a transient has
+			// ordered by IsOrderedBeforeBySizeAndFormat, one per pair a transient has
+			core::Array<FreeSlotGroup> m_Groups;
 			core::Array<u32> m_FreeRows; // the heaps of all groups
 			core::Array<BusySlot> m_BusySlots; // a min-heap: the slot that is free first on top
 			core::Array<u32> m_ReleasedSlots; // slots without a texture (TrimPool), ascending
@@ -2100,10 +2102,12 @@ namespace render
 				{
 					compiledPass.m_HasDepth = true;
 					compiledPass.m_DepthAttachment =
-					{ p.m_DepthAttachment.m_Texture,
-													   DeriveLoadOp(p.m_DepthAttachment.m_Desc),
-													   StoreOp::DONT_CARE,
-													   p.m_DepthAttachment.m_Desc.m_ClearValue };
+					{
+						.m_Texture = p.m_DepthAttachment.m_Texture,
+						.m_LoadOp = DeriveLoadOp(p.m_DepthAttachment.m_Desc),
+						.m_StoreOp = StoreOp::DONT_CARE,
+						.m_ClearValue = p.m_DepthAttachment.m_Desc.m_ClearValue,
+					};
 				}
 
 				const FrameGraphTexture sizeSource = compiledPass.m_ColorAttachments.m_Count != 0
@@ -2398,11 +2402,11 @@ namespace render
 			{
 				if (from >= 0 && from != compiledPass)
 				{
-					graph.m_Barriers.push_back({ isBuffer,
-												 resource,
-												 static_cast<u32>(from),
-												 static_cast<u32>(compiledPass),
-												 hazard });
+					graph.m_Barriers.push_back({ .m_IsBuffer = isBuffer,
+												 .m_Resource = resource,
+												 .m_FromCompiledPass = static_cast<u32>(from),
+												 .m_ToCompiledPass = static_cast<u32>(compiledPass),
+												 .m_Hazard = hazard });
 				}
 			};
 
@@ -2829,11 +2833,11 @@ namespace render
 
 		for (const FrameGraphBufferRecord& bufferRecord : graph.m_Buffers)
 		{
-			view.m_Buffers.push_back({ bufferRecord.m_Desc.m_DebugName,
-									   bufferRecord.m_Desc.m_Size,
-									   bufferRecord.m_HasContent,
-									   bufferRecord.m_FirstCompiledPass,
-									   bufferRecord.m_LastCompiledPass });
+			view.m_Buffers.push_back({ .m_Name = bufferRecord.m_Desc.m_DebugName,
+									   .m_Size = bufferRecord.m_Desc.m_Size,
+									   .m_HasContent = bufferRecord.m_HasContent,
+									   .m_FirstCompiledPass = bufferRecord.m_FirstCompiledPass,
+									   .m_LastCompiledPass = bufferRecord.m_LastCompiledPass });
 		}
 
 		for (const FrameGraphBarrier& barrier : graph.m_Barriers)
@@ -2841,11 +2845,11 @@ namespace render
 			const std::string& name = barrier.m_IsBuffer
 				? graph.m_Buffers[barrier.m_Resource].m_Desc.m_DebugName
 				: graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
-			view.m_Barriers.push_back({ name,
-										barrier.m_IsBuffer,
-										barrier.m_FromCompiledPass,
-										barrier.m_ToCompiledPass,
-										barrier.m_Hazard });
+			view.m_Barriers.push_back({ .m_ResourceName = name,
+										.m_IsBuffer = barrier.m_IsBuffer,
+										.m_FromCompiledPass = barrier.m_FromCompiledPass,
+										.m_ToCompiledPass = barrier.m_ToCompiledPass,
+										.m_Hazard = barrier.m_Hazard });
 		}
 
 		for (const FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
@@ -2865,10 +2869,10 @@ namespace render
 				const u64 bytes = TextureBytes(textureRecord.m_Desc);
 				debugCompiledPass.m_Attachments.push_back
 				(
-					{ textureRecord.m_Desc.m_DebugName,
-					  a.m_LoadOp,
-					  a.m_StoreOp,
-					  (a.m_LoadOp == LoadOp::LOAD ? bytes : 0) +
+					{ .m_TextureName = textureRecord.m_Desc.m_DebugName,
+					  .m_LoadOp = a.m_LoadOp,
+					  .m_StoreOp = a.m_StoreOp,
+					  .m_Bytes = (a.m_LoadOp == LoadOp::LOAD ? bytes : 0) +
 						  (a.m_StoreOp == StoreOp::STORE ? bytes : 0) }
 				);
 			};

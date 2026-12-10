@@ -14,7 +14,7 @@
 
 namespace platform
 {
-	constexpr u64 NANOSECONDS_PER_SECOND = 1000000000ull;
+	inline constexpr u64 NANOSECONDS_PER_SECOND = 1000000000ull;
 
 	struct FrameLimiterConfig
 	{

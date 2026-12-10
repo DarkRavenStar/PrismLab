@@ -76,36 +76,41 @@ namespace reflect
 			};
 			const Alias aliases[] =
 			{
-				{ "float", "f32" },
-				{ "double", "f64" },
-				{ "string", "std::string" },
-				{ "int8_t", "i8" },
-				{ "int16_t", "i16" },
-				{ "int32_t", "i32" },
-				{ "int64_t", "i64" },
-				{ "uint8_t", "u8" },
-				{ "uint16_t", "u16" },
-				{ "uint32_t", "u32" },
-				{ "uint64_t", "u64" },
-				{ "std::int8_t", "i8" },
-				{ "std::int16_t", "i16" },
-				{ "std::int32_t", "i32" },
-				{ "std::int64_t", "i64" },
-				{ "std::uint8_t", "u8" },
-				{ "std::uint16_t", "u16" },
-				{ "std::uint32_t", "u32" },
-				{ "std::uint64_t", "u64" },
-				{ "signed char", "i8" },
-				{ "unsigned char", "u8" },
-				{ "short", IntegerTypeName(true, sizeof(short)) },
-				{ "unsigned short", IntegerTypeName(false, sizeof(short)) },
-				{ "int", IntegerTypeName(true, sizeof(int)) },
-				{ "unsigned", IntegerTypeName(false, sizeof(unsigned)) },
-				{ "unsigned int", IntegerTypeName(false, sizeof(unsigned)) },
-				{ "long", IntegerTypeName(true, sizeof(long)) },
-				{ "unsigned long", IntegerTypeName(false, sizeof(unsigned long)) },
-				{ "long long", IntegerTypeName(true, sizeof(long long)) },
-				{ "unsigned long long", IntegerTypeName(false, sizeof(unsigned long long)) },
+				{ .m_Name = "float", .m_BuiltinName = "f32" },
+				{ .m_Name = "double", .m_BuiltinName = "f64" },
+				{ .m_Name = "string", .m_BuiltinName = "std::string" },
+				{ .m_Name = "int8_t", .m_BuiltinName = "i8" },
+				{ .m_Name = "int16_t", .m_BuiltinName = "i16" },
+				{ .m_Name = "int32_t", .m_BuiltinName = "i32" },
+				{ .m_Name = "int64_t", .m_BuiltinName = "i64" },
+				{ .m_Name = "uint8_t", .m_BuiltinName = "u8" },
+				{ .m_Name = "uint16_t", .m_BuiltinName = "u16" },
+				{ .m_Name = "uint32_t", .m_BuiltinName = "u32" },
+				{ .m_Name = "uint64_t", .m_BuiltinName = "u64" },
+				{ .m_Name = "std::int8_t", .m_BuiltinName = "i8" },
+				{ .m_Name = "std::int16_t", .m_BuiltinName = "i16" },
+				{ .m_Name = "std::int32_t", .m_BuiltinName = "i32" },
+				{ .m_Name = "std::int64_t", .m_BuiltinName = "i64" },
+				{ .m_Name = "std::uint8_t", .m_BuiltinName = "u8" },
+				{ .m_Name = "std::uint16_t", .m_BuiltinName = "u16" },
+				{ .m_Name = "std::uint32_t", .m_BuiltinName = "u32" },
+				{ .m_Name = "std::uint64_t", .m_BuiltinName = "u64" },
+				{ .m_Name = "signed char", .m_BuiltinName = "i8" },
+				{ .m_Name = "unsigned char", .m_BuiltinName = "u8" },
+				{ .m_Name = "short", .m_BuiltinName = IntegerTypeName(true, sizeof(short)) },
+				{ .m_Name = "unsigned short",
+				  .m_BuiltinName = IntegerTypeName(false, sizeof(short)) },
+				{ .m_Name = "int", .m_BuiltinName = IntegerTypeName(true, sizeof(int)) },
+				{ .m_Name = "unsigned", .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned)) },
+				{ .m_Name = "unsigned int",
+				  .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned)) },
+				{ .m_Name = "long", .m_BuiltinName = IntegerTypeName(true, sizeof(long)) },
+				{ .m_Name = "unsigned long",
+				  .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long)) },
+				{ .m_Name = "long long",
+				  .m_BuiltinName = IntegerTypeName(true, sizeof(long long)) },
+				{ .m_Name = "unsigned long long",
+				  .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long long)) },
 			};
 
 			for (const Alias& alias : aliases)
@@ -241,13 +246,22 @@ namespace reflect
 		{
 			if (table.m_Rows == rows)
 			{
-				table = { kind, rows, count, rowSize };
+				table =
+				{ .m_Kind = kind,
+						  .m_Rows = rows,
+						  .m_RowCount = count,
+						  .m_RowSize = rowSize };
 
 				return;
 			}
 		}
 
-		registry.m_TypedRecords.push_back({ kind, rows, count, rowSize });
+		registry.m_TypedRecords.push_back({
+			.m_Kind = kind,
+			.m_Rows = rows,
+			.m_RowCount = count,
+			.m_RowSize = rowSize,
+		});
 	}
 
 	bool FinalizeRegistry(Registry& registry, std::string* errors)

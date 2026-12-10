@@ -378,7 +378,7 @@ namespace undo
 		UndoHistory& history
 	)
 	{
-		Reader reader{ bytes };
+		Reader reader{ .m_Bytes = bytes };
 		if (reader.Get<u32>() != UNDO_FILE_MAGIC)
 		{
 			return reader.m_IsFailed ? UndoFileStatus::TRUNCATED : UndoFileStatus::BAD_MAGIC;

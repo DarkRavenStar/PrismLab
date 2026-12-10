@@ -50,15 +50,33 @@ namespace
 
 		void AddBothLights()
 		{
-			m_Lights.push_back
+			m_Lights.push_back(ViewerAddLight
 			(
-				ViewerAddLight(m_Viewer, MakeDirectionalLight({ 0.0f, -1.0f, 0.0f }, SUN_LUX))
-			);
+				m_Viewer,
+				MakeDirectionalLight
+				(
+					{
+						.x = 0.0f,
+						.y = -1.0f,
+						.z = 0.0f,
+					},
+					SUN_LUX
+				)
+			));
 
-			m_Lights.push_back
+			m_Lights.push_back(ViewerAddLight
 			(
-				ViewerAddLight(m_Viewer, MakePointLight({ 1.0f, 1.0f, 1.0f }, LAMP_CANDELA))
-			);
+				m_Viewer,
+				MakePointLight
+				(
+					{
+						.x = 1.0f,
+						.y = 1.0f,
+						.z = 1.0f,
+					},
+					LAMP_CANDELA
+				)
+			));
 		}
 	};
 

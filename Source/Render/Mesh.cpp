@@ -76,34 +76,106 @@ namespace render
 			const core::Vec3 faces[6][3] =
 			{
 				{
-					{ 1, 0, 0 },
-					{ 0, 0, -1 },
-					{ 0, 1, 0 },
+					{
+						.x = 1,
+						.y = 0,
+						.z = 0,
+					},
+					{
+						.x = 0,
+						.y = 0,
+						.z = -1,
+					},
+					{
+						.x = 0,
+						.y = 1,
+						.z = 0,
+					},
 				},
 				{
-					{ -1, 0, 0 },
-					{ 0, 0, 1 },
-					{ 0, 1, 0 },
+					{
+						.x = -1,
+						.y = 0,
+						.z = 0,
+					},
+					{
+						.x = 0,
+						.y = 0,
+						.z = 1,
+					},
+					{
+						.x = 0,
+						.y = 1,
+						.z = 0,
+					},
 				},
 				{
-					{ 0, 1, 0 },
-					{ 1, 0, 0 },
-					{ 0, 0, -1 },
+					{
+						.x = 0,
+						.y = 1,
+						.z = 0,
+					},
+					{
+						.x = 1,
+						.y = 0,
+						.z = 0,
+					},
+					{
+						.x = 0,
+						.y = 0,
+						.z = -1,
+					},
 				},
 				{
-					{ 0, -1, 0 },
-					{ 1, 0, 0 },
-					{ 0, 0, 1 },
+					{
+						.x = 0,
+						.y = -1,
+						.z = 0,
+					},
+					{
+						.x = 1,
+						.y = 0,
+						.z = 0,
+					},
+					{
+						.x = 0,
+						.y = 0,
+						.z = 1,
+					},
 				},
 				{
-					{ 0, 0, 1 },
-					{ 1, 0, 0 },
-					{ 0, 1, 0 },
+					{
+						.x = 0,
+						.y = 0,
+						.z = 1,
+					},
+					{
+						.x = 1,
+						.y = 0,
+						.z = 0,
+					},
+					{
+						.x = 0,
+						.y = 1,
+						.z = 0,
+					},
 				},
 				{
-					{ 0, 0, -1 },
-					{ -1, 0, 0 },
-					{ 0, 1, 0 },
+					{
+						.x = 0,
+						.y = 0,
+						.z = -1,
+					},
+					{
+						.x = -1,
+						.y = 0,
+						.z = 0,
+					},
+					{
+						.x = 0,
+						.y = 1,
+						.z = 0,
+					},
 				},
 			};
 
@@ -138,9 +210,9 @@ namespace render
 					const f32 phi = v * core::PI;
 					const f32 theta = u * 2.0f * core::PI;
 					normal =
-					{ std::sin(phi) * std::cos(theta),
-							   std::cos(phi),
-							   std::sin(phi) * std::sin(theta) };
+					{ .x = std::sin(phi) * std::cos(theta),
+							   .y = std::cos(phi),
+							   .z = std::sin(phi) * std::sin(theta) };
 
 					return normal * 0.5f;
 				},
@@ -159,8 +231,17 @@ namespace render
 				{
 					const f32 theta = u * 2.0f * core::PI;
 					const f32 phi = v * 2.0f * core::PI;
-					const core::Vec3 ring = { std::cos(theta), 0.0f, std::sin(theta) };
-					normal = ring * std::cos(phi) + core::Vec3{ 0.0f, std::sin(phi), 0.0f };
+					const core::Vec3 ring =
+					{ .x = std::cos(theta),
+											  .y = 0.0f,
+											  .z = std::sin(theta) };
+
+					normal = ring * std::cos(phi) +
+						core::Vec3{
+							.x = 0.0f,
+							.y = std::sin(phi),
+							.z = 0.0f,
+						};
 
 					return ring * TORUS_MAJOR_RADIUS + normal * TORUS_MINOR_RADIUS;
 				},
@@ -179,9 +260,18 @@ namespace render
 				[](f32 u, f32 v, core::Vec3& normal)
 				{
 					const f32 theta = u * 2.0f * core::PI;
-					normal = { std::cos(theta), 0.0f, std::sin(theta) };
+					normal =
+					{
+						.x = std::cos(theta),
+						.y = 0.0f,
+						.z = std::sin(theta),
+					};
 
-					return core::Vec3{ normal.x * 0.5f, v - 0.5f, normal.z * 0.5f };
+					return core::Vec3{
+						.x = normal.x * 0.5f,
+						.y = v - 0.5f,
+						.z = normal.z * 0.5f,
+					};
 				},
 				false
 			);
@@ -189,9 +279,26 @@ namespace render
 			for (u32 cap = 0; cap < 2; ++cap)
 			{
 				const f32 y = cap == 0 ? 0.5f : -0.5f;
-				const core::Vec3 normal = { 0.0f, cap == 0 ? 1.0f : -1.0f, 0.0f };
+				const core::Vec3 normal =
+				{
+					.x = 0.0f,
+					.y = cap == 0 ? 1.0f : -1.0f,
+					.z = 0.0f,
+				};
+
 				const u32 center = static_cast<u32>(mesh.m_Vertices.size());
-				mesh.m_Vertices.push_back(MakeVertex({ 0.0f, y, 0.0f }, normal, 0.5f, 0.5f));
+				mesh.m_Vertices.push_back(MakeVertex
+				(
+					{
+						.x = 0.0f,
+						.y = y,
+						.z = 0.0f,
+					},
+					normal,
+					0.5f,
+					0.5f
+				));
+
 				for (u32 i = 0; i <= segments; ++i)
 				{
 					const f32 theta =
@@ -200,7 +307,11 @@ namespace render
 					const f32 s = std::sin(theta);
 					mesh.m_Vertices.push_back(MakeVertex
 					(
-						{ c * 0.5f, y, s * 0.5f },
+						{
+							.x = c * 0.5f,
+							.y = y,
+							.z = s * 0.5f,
+						},
 						normal,
 						c * 0.5f + 0.5f,
 						s * 0.5f + 0.5f
@@ -224,11 +335,61 @@ namespace render
 
 		void MakePlane(MeshGeometry& mesh)
 		{
-			const core::Vec3 normal = { 0.0f, 1.0f, 0.0f };
-			mesh.m_Vertices.push_back(MakeVertex({ -0.5f, 0.0f, -0.5f }, normal, 0.0f, 0.0f));
-			mesh.m_Vertices.push_back(MakeVertex({ 0.5f, 0.0f, -0.5f }, normal, 1.0f, 0.0f));
-			mesh.m_Vertices.push_back(MakeVertex({ -0.5f, 0.0f, 0.5f }, normal, 0.0f, 1.0f));
-			mesh.m_Vertices.push_back(MakeVertex({ 0.5f, 0.0f, 0.5f }, normal, 1.0f, 1.0f));
+			const core::Vec3 normal =
+			{
+				.x = 0.0f,
+				.y = 1.0f,
+				.z = 0.0f,
+			};
+
+			mesh.m_Vertices.push_back(MakeVertex
+			(
+				{
+					.x = -0.5f,
+					.y = 0.0f,
+					.z = -0.5f,
+				},
+				normal,
+				0.0f,
+				0.0f
+			));
+
+			mesh.m_Vertices.push_back(MakeVertex
+			(
+				{
+					.x = 0.5f,
+					.y = 0.0f,
+					.z = -0.5f,
+				},
+				normal,
+				1.0f,
+				0.0f
+			));
+
+			mesh.m_Vertices.push_back(MakeVertex
+			(
+				{
+					.x = -0.5f,
+					.y = 0.0f,
+					.z = 0.5f,
+				},
+				normal,
+				0.0f,
+				1.0f
+			));
+
+			mesh.m_Vertices.push_back(MakeVertex
+			(
+				{
+					.x = 0.5f,
+					.y = 0.0f,
+					.z = 0.5f,
+				},
+				normal,
+				1.0f,
+				1.0f
+			));
+
 			mesh.m_Indices = { 0, 2, 1, 1, 2, 3 };
 		}
 	} // namespace
@@ -242,19 +403,31 @@ namespace render
 			return;
 		}
 
-		core::Vec3 low = { 1e30f, 1e30f, 1e30f };
-		core::Vec3 high = { -1e30f, -1e30f, -1e30f };
+		core::Vec3 low =
+		{
+			.x = 1e30f,
+			.y = 1e30f,
+			.z = 1e30f,
+		};
+
+		core::Vec3 high =
+		{
+			.x = -1e30f,
+			.y = -1e30f,
+			.z = -1e30f,
+		};
+
 		for (const Vertex& v : mesh.m_Vertices)
 		{
 			low =
-			{ std::fmin(low.x, v.m_Position[0]),
-					std::fmin(low.y, v.m_Position[1]),
-					std::fmin(low.z, v.m_Position[2]) };
+			{ .x = std::fmin(low.x, v.m_Position[0]),
+					.y = std::fmin(low.y, v.m_Position[1]),
+					.z = std::fmin(low.z, v.m_Position[2]) };
 
 			high =
-			{ std::fmax(high.x, v.m_Position[0]),
-					 std::fmax(high.y, v.m_Position[1]),
-					 std::fmax(high.z, v.m_Position[2]) };
+			{ .x = std::fmax(high.x, v.m_Position[0]),
+					 .y = std::fmax(high.y, v.m_Position[1]),
+					 .z = std::fmax(high.z, v.m_Position[2]) };
 		}
 
 		const core::Vec3 center = (low + high) * 0.5f;
@@ -264,11 +437,19 @@ namespace render
 			radius = std::fmax
 			(
 				radius,
-				Length(core::Vec3{ v.m_Position[0], v.m_Position[1], v.m_Position[2] } - center)
+				Length
+				(
+					core::Vec3{
+						.x = v.m_Position[0],
+						.y = v.m_Position[1],
+						.z = v.m_Position[2],
+					} -
+					center
+				)
 			);
 		}
 
-		mesh.m_BoundingSphere = { center, radius };
+		mesh.m_BoundingSphere = { .m_Center = center, .m_Radius = radius };
 	}
 
 	MeshGeometry MakeMesh(MeshShape shape, u32 detail)

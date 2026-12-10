@@ -168,8 +168,8 @@ namespace codeformat
 			};
 
 			std::vector<bool> parenIsLambdaParams; // one entry per open `(`: `[](...)`
-			std::vector<bool>
-				bracketIsCapture; // one entry per open `[`: does it open a lambda's capture list?
+			// one entry per open `[`: does it open a lambda's capture list?
+			std::vector<bool> bracketIsCapture;
 			// the `]` that last closed a lambda's capture list
 			u32 lambdaCaptureClose = tokens.Count();
 
@@ -420,13 +420,13 @@ namespace codeformat
 					else if ((p0 == '(' && t > after) || p0 == '[')
 					{
 						const char open = p0;
-						const char close = p0 == '(' ? ')' : ']';
+						const char closeChar = p0 == '(' ? ')' : ']';
 						u32 depth = 0;
 						for (; t < tokens.Count(); ++t)
 						{
 							const char p = PunctuationAt(source, tokens, t);
 							depth += p == open ? 1 : 0;
-							if (p == close && --depth == 0)
+							if (p == closeChar && --depth == 0)
 							{
 								break;
 							}

@@ -18,10 +18,10 @@ struct cgltf_data;
 
 namespace render
 {
-	constexpr const char* MESHOPT_EXTENSION_NAME = "EXT_meshopt_compression";
+	inline constexpr const char* MESHOPT_EXTENSION_NAME = "EXT_meshopt_compression";
 
 	// Most bytes the compressed views of one file may decode to, all together (1 GiB).
-	constexpr u64 MAX_MESHOPT_DECODED_BYTES = u64{ 1 } << 30;
+	inline constexpr u64 MAX_MESHOPT_DECODED_BYTES = u64{ 1 } << 30;
 
 	enum class MeshoptDecodeStatus : u8
 	{

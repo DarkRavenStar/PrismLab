@@ -818,10 +818,10 @@ TEST_CASE("EveryHeapPassesTheSameTests")
 		Allocator m_Heap;
 	} heaps[] =
 	{
-		{ "crt", CrtHeapAllocator() },
-		{ "mimalloc", MimallocHeapAllocator() },
-		{ "binned", BinnedHeapAllocator(binned) },
-		{ HeapAllocatorName(), HeapAllocator() },
+		{ .m_Name = "crt", .m_Heap = CrtHeapAllocator() },
+		{ .m_Name = "mimalloc", .m_Heap = MimallocHeapAllocator() },
+		{ .m_Name = "binned", .m_Heap = BinnedHeapAllocator(binned) },
+		{ .m_Name = HeapAllocatorName(), .m_Heap = HeapAllocator() },
 	};
 
 	for (const auto& heap : heaps)

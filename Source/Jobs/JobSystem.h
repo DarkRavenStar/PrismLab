@@ -45,13 +45,13 @@ namespace jobs
 	// per job: std::function + shared_ptr would cost a heap allocation plus atomic refcount traffic (a few hundred ns) each.
 	// A lambda that needs more than JOB_CAPTURED_DATA_BYTES captures a pointer to a struct the caller keeps alive
 	// (ParallelFor does that for you).
-	constexpr u32 JOB_SIZE_BYTES = 64;
-	constexpr u32 JOB_CAPTURED_DATA_BYTES = 40;
+	inline constexpr u32 JOB_SIZE_BYTES = 64;
+	inline constexpr u32 JOB_CAPTURED_DATA_BYTES = 40;
 	// Used by JobSystem.cpp to align each queue and each stats block, so two threads never share a cache line (false sharing).
-	constexpr u32 CACHE_LINE_BYTES = 64;
+	inline constexpr u32 CACHE_LINE_BYTES = 64;
 	// Per-thread ring size (power of two). The jobs of a push that finds its ring full go to an unbounded overflow list
 	// that every thread takes from; nothing runs on the submitter before the whole batch is queued.
-	constexpr u32 DEFAULT_QUEUE_CAPACITY = 4096;
+	inline constexpr u32 DEFAULT_QUEUE_CAPACITY = 4096;
 
 	// Number of unfinished jobs in a group. The caller owns it (stack, member, pool): no shared_ptr, no allocation.
 	// It must outlive every job submitted with it, which Wait() guarantees. When several threads or jobs wait on one
@@ -76,10 +76,10 @@ namespace jobs
 		"a counter stays two words: many are made per frame"
 	);
 	// Far above any real job count, so the flag never mixes with the count of jobs.
-	constexpr i32 COUNTER_WAITER_BIT = 1 << 30;
+	inline constexpr i32 COUNTER_WAITER_BIT = 1 << 30;
 	// JobWaitType::SUSPEND_FIBER only: set beside COUNTER_WAITER_BIT while one job resumes the parked waiter. Jobs added
 	// to the counter and finished in that moment then count down to the two flags and leave the waiter alone.
-	constexpr i32 COUNTER_RESUMING_BIT = 1 << 29;
+	inline constexpr i32 COUNTER_RESUMING_BIT = 1 << 29;
 
 	inline bool IsCounterDone(const Counter& counter)
 	{
@@ -153,32 +153,32 @@ namespace jobs
 	};
 
 	// JobWaitType::SUSPEND_FIBER: stack of each pooled fiber (reserved address space; pages are committed on use).
-	constexpr u32 DEFAULT_FIBER_STACK_SIZE = 256 * 1024;
+	inline constexpr u32 DEFAULT_FIBER_STACK_SIZE = 256 * 1024;
 	// JobWaitType::SUSPEND_FIBER: fibers a thread may create; when all are parked a wait falls back to helping.
-	constexpr u32 DEFAULT_FIBERS_PER_THREAD = 128;
+	inline constexpr u32 DEFAULT_FIBERS_PER_THREAD = 128;
 
 	// SubmitBlocking: threads that run long blocking jobs (a compiler child process, file IO) outside the work-stealing
 	// pool, so they never hold a worker while short jobs wait. Two by default: enough to overlap one blocking job with
 	// another without making the machine oversubscribed when both block on CPU-heavy children.
-	constexpr u32 DEFAULT_BLOCKING_THREAD_COUNT = 2;
+	inline constexpr u32 DEFAULT_BLOCKING_THREAD_COUNT = 2;
 	// SubmitBlocking: jobs queued for the blocking threads; a submit that finds the queue full runs the job on the caller.
-	constexpr u32 DEFAULT_BLOCKING_QUEUE_CAPACITY = 256;
+	inline constexpr u32 DEFAULT_BLOCKING_QUEUE_CAPACITY = 256;
 
 	// SubmitBackground: the share of the workers that may run background jobs at once, a cap on low-priority
 	// work, so frame-critical jobs always find a thread.
-	constexpr u32 DEFAULT_BACKGROUND_WORKER_PERCENT = 75;
+	inline constexpr u32 DEFAULT_BACKGROUND_WORKER_PERCENT = 75;
 	// SubmitBackground: jobs queued for the background lane; a submit that finds the lane full runs the job on the caller.
-	constexpr u32 DEFAULT_BACKGROUND_QUEUE_CAPACITY = 1024;
+	inline constexpr u32 DEFAULT_BACKGROUND_QUEUE_CAPACITY = 1024;
 
 	// The largest values the policy and CreateJobSystem accept for the blocking thread count and the two lane
 	// capacities. A job system allocates a ring of 64-byte jobs per lane and starts one thread per blocking thread, and
 	// a failed allocation aborts: PRISMLAB_JOB_POLICY=background=999999999 asked for 64 GB. ParseJobPolicy rejects a
 	// larger value; CreateJobSystem lowers one that arrives through a JobSystemDesc.
-	constexpr u32 MAXIMUM_BLOCKING_THREAD_COUNT = 64;
-	constexpr u32 MAXIMUM_LANE_QUEUE_CAPACITY = 1u << 20;
+	inline constexpr u32 MAXIMUM_BLOCKING_THREAD_COUNT = 64;
+	inline constexpr u32 MAXIMUM_LANE_QUEUE_CAPACITY = 1u << 20;
 	// The largest per-thread queue CreateJobSystem makes (a power of two); a larger JobSystemDesc::m_QueueCapacity is
 	// lowered to it. Above 2^31 the round-up to a power of two would never end.
-	constexpr u32 MAXIMUM_QUEUE_CAPACITY = 1u << 20;
+	inline constexpr u32 MAXIMUM_QUEUE_CAPACITY = 1u << 20;
 
 	// The run-time choices that change cost and never change results, as one plain record. A JobSystemDesc takes its four
 	// method fields from the process-wide default policy (DefaultJobPolicy), which starts as the measured best mixture
@@ -221,7 +221,7 @@ namespace jobs
 	// Writes "queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024" (the inverse of ParseJobPolicy) into
 	// `buffer` (at most `capacity` bytes, always terminated when capacity is above 0) and returns buffer. A plain char buffer
 	// keeps <string> out of this header, which every file that submits a job includes; JOB_POLICY_TEXT_CAPACITY is always enough.
-	constexpr u32 JOB_POLICY_TEXT_CAPACITY = 128;
+	inline constexpr u32 JOB_POLICY_TEXT_CAPACITY = 128;
 	const char* DescribeJobPolicy(const JobPolicy& policy, char* buffer, u32 capacity);
 
 	// Called once on each worker thread, on that thread, before it takes its first job (priority, core placement, trace names).

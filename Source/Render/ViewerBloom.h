@@ -8,7 +8,8 @@
 
 namespace render
 {
-	constexpr u32 VIEWER_MAX_BLOOM_LEVELS = 6; // the half size level and up to five more halvings
+	// the half size level and up to five more halvings
+	inline constexpr u32 VIEWER_MAX_BLOOM_LEVELS = 6;
 
 	// HDR bloom, added to the scene before exposure and tone mapping: bright light (above the threshold, in exposed linear units
 	// where 1 is what the tone curve starts to compress) is blurred over a chain of halved levels and added back.

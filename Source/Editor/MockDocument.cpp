@@ -130,13 +130,13 @@ namespace editor
 	ui::GraphView MockDocument::View() const
 	{
 		return
-		{ std::span<const ui::NodeRow>(m_Rows.m_Nodes),
-				 std::span<const ui::SocketRow>(m_Rows.m_Sockets),
-				 std::span<const ui::LinkRow>(m_Rows.m_Links),
-				 std::span<const ui::FrameRow>(m_Rows.m_Frames),
-				 MockSocketCompatibilityTable(),
-				 MOCK_SOCKET_TYPE_COUNT,
-				 m_Revision };
+		{ .m_Nodes = std::span<const ui::NodeRow>(m_Rows.m_Nodes),
+				 .m_Sockets = std::span<const ui::SocketRow>(m_Rows.m_Sockets),
+				 .m_Links = std::span<const ui::LinkRow>(m_Rows.m_Links),
+				 .m_Frames = std::span<const ui::FrameRow>(m_Rows.m_Frames),
+				 .m_TypeCompatibility = MockSocketCompatibilityTable(),
+				 .m_TypeCount = MOCK_SOCKET_TYPE_COUNT,
+				 .m_Revision = m_Revision };
 	}
 
 	void MockDocument::RebindFrameTitles()
@@ -465,7 +465,9 @@ namespace editor
 			}
 		);
 
-		links.push_back({ replaced.m_FromSocket, insert.m_InputSocket });
+		links.push_back({ .m_FromSocket = replaced.m_FromSocket,
+						  .m_ToSocket = insert.m_InputSocket });
+
 		view.m_Links = links;
 		if (!CanAddLink(view, insert.m_OutputSocket, replaced.m_ToSocket))
 		{
@@ -510,7 +512,7 @@ namespace editor
 			}
 		);
 
-		m_Rows.m_Links.push_back({ outputSocket, inputSocket });
+		m_Rows.m_Links.push_back({ .m_FromSocket = outputSocket, .m_ToSocket = inputSocket });
 	}
 
 	bool MockDocument::MoveLink(u32 link, u32 outputSocket, u32 inputSocket)
@@ -542,7 +544,7 @@ namespace editor
 			}
 		);
 
-		m_Rows.m_Links.push_back({ outputSocket, inputSocket });
+		m_Rows.m_Links.push_back({ .m_FromSocket = outputSocket, .m_ToSocket = inputSocket });
 
 		return true;
 	}
@@ -672,7 +674,7 @@ namespace editor
 			const u32 to = socketMap[link.m_ToSocket];
 			if (from != ui::INVALID_INDEX && to != ui::INVALID_INDEX)
 			{
-				remaining.m_Links.push_back({ from, to });
+				remaining.m_Links.push_back({ .m_FromSocket = from, .m_ToSocket = to });
 			}
 		}
 
@@ -855,7 +857,7 @@ namespace editor
 			const ui::NodeRow& node = m_Rows.m_Nodes[i];
 			const f32 w = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
 			const f32 h = ui::NodeCardHeight(view, node, isSocketLinked);
-			const ui::Rect nodeRect = ui::MakeRect(node.m_Position, { w, h });
+			const ui::Rect nodeRect = ui::MakeRect(node.m_Position, { .x = w, .y = h });
 			bounds = hasBounds ? ui::RectUnion(bounds, nodeRect) : nodeRect;
 			hasBounds = true;
 		}

@@ -26,8 +26,16 @@ namespace render
 {
 	core::Vec3 PreviewRestingEye(MeshShape shape)
 	{
-		return shape == MeshShape::PLANE ? core::Vec3{ 0.0f, 1.5f, 2.3f }
-										 : core::Vec3{ 0.0f, 0.55f, 2.7f };
+		return shape == MeshShape::PLANE ? core::Vec3{
+		    .x = 0.0f,
+		    .y = 1.5f,
+		    .z = 2.3f,
+		}
+										 : core::Vec3{
+										     .x = 0.0f,
+										     .y = 0.55f,
+										     .z = 2.7f,
+										 };
 	}
 
 	void TiltPreviewCamera(PreviewCamera& camera, core::Vec3 restingEye, f32 dragY)
@@ -94,10 +102,22 @@ namespace render
 
 		const f32 distance = core::Length(restingEye) * camera.m_DistanceScale;
 		// From the target to the eye, in the vertical plane of the resting view: sideways drags turn the shape instead.
-		const core::Vec3 offset =
-			core::Vec3{ 0.0f, std::sin(elevation), std::cos(elevation) } * distance;
+		const core::Vec3 offset = core::Vec3{
+			.x = 0.0f,
+			.y = std::sin(elevation),
+			.z = std::cos(elevation),
+		} * distance;
 		const core::Vec3 forward = core::Normalize(offset * -1.0f);
-		const core::Vec3 right = core::Normalize(core::Cross(forward, { 0.0f, 1.0f, 0.0f }));
+		const core::Vec3 right = core::Normalize(core::Cross
+		(
+			forward,
+			{
+				.x = 0.0f,
+				.y = 1.0f,
+				.z = 0.0f,
+			}
+		));
+
 		const core::Vec3 up = core::Cross(right, forward);
 		const core::Vec3 target = right * camera.m_PanRight + up * camera.m_PanUp;
 

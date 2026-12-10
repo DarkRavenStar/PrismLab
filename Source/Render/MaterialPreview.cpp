@@ -14,9 +14,39 @@ namespace render
 		{
 			switch (shape)
 			{
-			case MeshShape::PLANE: return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.3f);
-			case MeshShape::TORUS: return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.5f);
-			default: return core::MakeAffine({ 0.0f, 0.0f, 0.0f }, yaw, 1.3f);
+			case MeshShape::PLANE:
+				return core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = 0.0f,
+						.z = 0.0f,
+					},
+					yaw,
+					1.3f
+				);
+			case MeshShape::TORUS:
+				return core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = 0.0f,
+						.z = 0.0f,
+					},
+					yaw,
+					1.5f
+				);
+			default:
+				return core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = 0.0f,
+						.z = 0.0f,
+					},
+					yaw,
+					1.3f
+				);
 			}
 		}
 
@@ -31,7 +61,16 @@ namespace render
 			const core::Mat4 viewProjection = Multiply
 			(
 				core::Perspective(PREVIEW_FIELD_OF_VIEW_Y, aspect, PREVIEW_NEAR, PREVIEW_FAR),
-				LookAt(camera.m_Eye, camera.m_Target, { 0.0f, 1.0f, 0.0f })
+				LookAt
+				(
+					camera.m_Eye,
+					camera.m_Target,
+					{
+						.x = 0.0f,
+						.y = 1.0f,
+						.z = 0.0f,
+					}
+				)
 			);
 
 			preview.m_View.m_ViewProjection = viewProjection;

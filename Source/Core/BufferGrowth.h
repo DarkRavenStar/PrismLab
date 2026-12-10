@@ -22,8 +22,8 @@
 
 namespace core
 {
-	constexpr u32 MIN_GROWN_BUFFER_BYTES = 256; // SDL GPU does not accept empty buffers
-	constexpr u64 MAX_GROWN_BUFFER_BYTES = 0xffffffffu; // BufferDesc::m_Size is a u32
+	inline constexpr u32 MIN_GROWN_BUFFER_BYTES = 256; // SDL GPU does not accept empty buffers
+	inline constexpr u64 MAX_GROWN_BUFFER_BYTES = 0xffffffffu; // BufferDesc::m_Size is a u32
 
 	enum class BufferGrowth : u8
 	{

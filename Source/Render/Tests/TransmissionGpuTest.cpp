@@ -116,8 +116,16 @@ namespace
 										  .m_Material = half,
 										  .m_WorldFromLocal = MakeBox
 										  (
-											  { x, 0.0f, WALL_DEPTH },
-											  { WALL_HALF_SIZE, WALL_HALF_SIZE * 1.5f, 0.1f }
+											  {
+												  .x = x,
+												  .y = 0.0f,
+												  .z = WALL_DEPTH,
+											  },
+											  {
+												  .x = WALL_HALF_SIZE,
+												  .y = WALL_HALF_SIZE * 1.5f,
+												  .z = 0.1f,
+											  }
 										  ) });
 		}
 
@@ -136,8 +144,16 @@ namespace
 		model.m_Materials.push_back(sphere);
 		model.m_Instances.push_back({ .m_Primitive = 1,
 									  .m_Material = 2,
-									  .m_WorldFromLocal =
-										  core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f) });
+									  .m_WorldFromLocal = core::MakeAffine
+									  (
+										  {
+											  .x = 0.0f,
+											  .y = 0.0f,
+											  .z = 0.0f,
+										  },
+										  0.0f,
+										  1.0f
+									  ) });
 
 		ComputeModelBounds(model);
 
@@ -207,7 +223,12 @@ namespace
 		const u32 y = static_cast<u32>(std::lround(probe.m_CenterY - 0.5f));
 		const size_t i = (static_cast<size_t>(y) * width + x) * 4;
 
-		return { pixels[i], pixels[i + 1], pixels[i + 2] };
+		return
+		{
+			.m_R = pixels[i],
+			.m_G = pixels[i + 1],
+			.m_B = pixels[i + 2],
+		};
 	}
 
 	// Positive: redder than blue, negative: bluer. Glass also reflects the sky, which lifts all channels alike.

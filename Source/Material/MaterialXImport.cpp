@@ -82,8 +82,8 @@ namespace material
 			MaterialDescription& m_Description;
 			Report& m_Report;
 			Document m_File; // the .mtlx file as the plain element table (MaterialXDocument.h)
-			std::vector<u8>
-				m_IsInputRead; // by element: an <input> some import step looked up; the rest is reported
+			// by element: an <input> some import step looked up; the rest is reported
+			std::vector<u8> m_IsInputRead;
 			std::vector<Node> m_Nodes;
 			std::unordered_map<std::string, u32> m_NodeByKey; // prefix + name -> index in m_Nodes
 			std::vector<u8> m_HasPosition; // by description node
@@ -575,7 +575,14 @@ namespace material
 		{
 			Source source;
 			source.m_Type = Source::Kind::VALUE;
-			source.m_Value = { x, y, z, 0.0f };
+			source.m_Value =
+			{
+				.x = x,
+				.y = y,
+				.z = z,
+				.w = 0.0f,
+			};
+
 			source.m_Count = count;
 
 			return source;
@@ -594,7 +601,11 @@ namespace material
 
 			if (source.m_Count == 1 && wanted > 1)
 			{
-				out = { source.m_Value.x, source.m_Value.x, source.m_Value.x, source.m_Value.x };
+				out =
+				{ .x = source.m_Value.x,
+						.y = source.m_Value.x,
+						.z = source.m_Value.x,
+						.w = source.m_Value.x };
 
 				return true;
 			}
@@ -612,7 +623,7 @@ namespace material
 
 		u32 AddDescriptionNode(Importer& importer, u32 kind, Vec2 position, bool hasPosition)
 		{
-			importer.m_Description.m_Nodes.push_back({ kind, position });
+			importer.m_Description.m_Nodes.push_back({ .m_Type = kind, .m_Position = position });
 			importer.m_HasPosition.push_back(hasPosition ? 1 : 0);
 
 			return static_cast<u32>(importer.m_Description.m_Nodes.size() - 1);
@@ -626,7 +637,10 @@ namespace material
 			u32 toInput
 		)
 		{
-			importer.m_Description.m_Links.push_back({ fromNode, fromOutput, toNode, toInput });
+			importer.m_Description.m_Links.push_back({ .m_FromNode = fromNode,
+													   .m_FromOutput = fromOutput,
+													   .m_ToNode = toNode,
+													   .m_ToInput = toInput });
 		}
 
 		// Connects or sets input `input` of description node `toNode` from `source`. `consumerLabel` names the place in messages.
@@ -658,7 +672,11 @@ namespace material
 					return;
 				}
 
-				importer.m_Description.m_Values.push_back({ toNode, input, value });
+				importer.m_Description.m_Values.push_back({
+					.m_Node = toNode,
+					.m_Input = input,
+					.m_Value = value,
+				});
 
 				return;
 			}
@@ -1242,57 +1260,93 @@ namespace material
 			};
 			static const Plan PLANS[] =
 			{
-				{ "base_color",
-				  { 0.8f, 0.8f, 0.8f, 0 },
-				  "base_weight",
-				  1.0f,
-				  "base_metalness",
-				  0.0f,
-				  "specular_roughness",
-				  0.3f,
-				  "specular_ior",
-				  1.5f,
-				  "emission_color",
-				  { 1, 1, 1, 0 },
-				  "emission_luminance",
-				  0.0f,
-				  "geometry_normal",
-				  "geometry_opacity",
-				  false },
-				{ "base_color",
-				  { 0.8f, 0.8f, 0.8f, 0 },
-				  "base",
-				  1.0f,
-				  "metalness",
-				  0.0f,
-				  "specular_roughness",
-				  0.2f,
-				  "specular_IOR",
-				  1.5f,
-				  "emission_color",
-				  { 1, 1, 1, 0 },
-				  "emission",
-				  0.0f,
-				  "normal",
-				  "opacity",
-				  true },
-				{ "base_color",
-				  { 1, 1, 1, 0 },
-				  nullptr,
-				  1.0f,
-				  "metallic",
-				  1.0f,
-				  "roughness",
-				  1.0f,
-				  "ior",
-				  1.5f,
-				  "emissive",
-				  { 0, 0, 0, 0 },
-				  "emissive_strength",
-				  1.0f,
-				  "normal",
-				  "alpha",
-				  false },
+				{ .m_Color = "base_color",
+				  .m_ColorDefault =
+				  {
+				      .x = 0.8f,
+				      .y = 0.8f,
+				      .z = 0.8f,
+				      .w = 0,
+				  },
+				  .m_ColorWeight = "base_weight",
+				  .m_ColorWeightDefault = 1.0f,
+				  .m_Metalness = "base_metalness",
+				  .m_MetalnessDefault = 0.0f,
+				  .m_Roughness = "specular_roughness",
+				  .m_RoughnessDefault = 0.3f,
+				  .m_Ior = "specular_ior",
+				  .m_IorDefault = 1.5f,
+				  .m_Emission = "emission_color",
+				  .m_EmissionDefault =
+				  {
+				      .x = 1,
+				      .y = 1,
+				      .z = 1,
+				      .w = 0,
+				  },
+				  .m_EmissionWeight = "emission_luminance",
+				  .m_EmissionWeightDefault = 0.0f,
+				  .m_Normal = "geometry_normal",
+				  .m_Opacity = "geometry_opacity",
+				  .m_IsOpacityColor = false },
+				{ .m_Color = "base_color",
+				  .m_ColorDefault =
+				  {
+				      .x = 0.8f,
+				      .y = 0.8f,
+				      .z = 0.8f,
+				      .w = 0,
+				  },
+				  .m_ColorWeight = "base",
+				  .m_ColorWeightDefault = 1.0f,
+				  .m_Metalness = "metalness",
+				  .m_MetalnessDefault = 0.0f,
+				  .m_Roughness = "specular_roughness",
+				  .m_RoughnessDefault = 0.2f,
+				  .m_Ior = "specular_IOR",
+				  .m_IorDefault = 1.5f,
+				  .m_Emission = "emission_color",
+				  .m_EmissionDefault =
+				  {
+				      .x = 1,
+				      .y = 1,
+				      .z = 1,
+				      .w = 0,
+				  },
+				  .m_EmissionWeight = "emission",
+				  .m_EmissionWeightDefault = 0.0f,
+				  .m_Normal = "normal",
+				  .m_Opacity = "opacity",
+				  .m_IsOpacityColor = true },
+				{ .m_Color = "base_color",
+				  .m_ColorDefault =
+				  {
+				      .x = 1,
+				      .y = 1,
+				      .z = 1,
+				      .w = 0,
+				  },
+				  .m_ColorWeight = nullptr,
+				  .m_ColorWeightDefault = 1.0f,
+				  .m_Metalness = "metallic",
+				  .m_MetalnessDefault = 1.0f,
+				  .m_Roughness = "roughness",
+				  .m_RoughnessDefault = 1.0f,
+				  .m_Ior = "ior",
+				  .m_IorDefault = 1.5f,
+				  .m_Emission = "emissive",
+				  .m_EmissionDefault =
+				  {
+				      .x = 0,
+				      .y = 0,
+				      .z = 0,
+				      .w = 0,
+				  },
+				  .m_EmissionWeight = "emissive_strength",
+				  .m_EmissionWeightDefault = 1.0f,
+				  .m_Normal = "normal",
+				  .m_Opacity = "alpha",
+				  .m_IsOpacityColor = false },
 			};
 
 			Plan plan = PLANS[static_cast<u32>(node.m_Variant)];
@@ -1374,7 +1428,13 @@ namespace material
 			Source opacity = read
 			(
 				plan.m_Opacity,
-				plan.m_IsOpacityColor ? colorDefault({ 1, 1, 1, 0 }) : ValueSource(1.0f)
+				plan.m_IsOpacityColor ? colorDefault({
+											.x = 1,
+											.y = 1,
+											.z = 1,
+											.w = 0,
+										})
+									  : ValueSource(1.0f)
 			);
 
 			if (node.m_Variant == SurfaceVariant::GLTF)
@@ -1645,8 +1705,8 @@ namespace material
 				{
 					description.m_Nodes[node].m_Position =
 					{
-						static_cast<f32>(depth[node]) * LAYOUT_COLUMN_WIDTH,
-						static_cast<f32>(rowOfColumn[depth[node]]++) * LAYOUT_ROW_HEIGHT,
+						.x = static_cast<f32>(depth[node]) * LAYOUT_COLUMN_WIDTH,
+						.y = static_cast<f32>(rowOfColumn[depth[node]]++) * LAYOUT_ROW_HEIGHT,
 					};
 				}
 			}
@@ -1881,7 +1941,18 @@ namespace material
 	{
 		description = MaterialDescription{};
 		Importer importer{
-			catalogue, description, report, {}, {}, {}, {}, {}, {}, {}, INVALID_TYPE, INVALID_TYPE,
+			.m_Catalogue = catalogue,
+			.m_Description = description,
+			.m_Report = report,
+			.m_File = {},
+			.m_IsInputRead = {},
+			.m_Nodes = {},
+			.m_NodeByKey = {},
+			.m_HasPosition = {},
+			.m_TextureSlots = {},
+			.m_IsSlotTaken = {},
+			.m_MultiplyColorKind = INVALID_TYPE,
+			.m_SeparateKind = INVALID_TYPE,
 		};
 
 		// The MaterialX library parses, upgrades older versions to 1.39 and validates; it reports a non-XML file, a root

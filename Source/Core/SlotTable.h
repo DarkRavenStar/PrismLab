@@ -25,11 +25,11 @@
 
 namespace core
 {
-	constexpr u32 SLOT_INDEX_NONE = 0xffffffffu; // end of the free list, or "no slot"
-	constexpr u32 SLOT_STATE_IN_USE = 0xfffffffeu;
-	constexpr u32 SLOT_STATE_RETIRED = 0xfffffffdu;
+	inline constexpr u32 SLOT_INDEX_NONE = 0xffffffffu; // end of the free list, or "no slot"
+	inline constexpr u32 SLOT_STATE_IN_USE = 0xfffffffeu;
+	inline constexpr u32 SLOT_STATE_RETIRED = 0xfffffffdu;
 	// slot indices stay below the state values
-	constexpr u32 SLOT_MAXIMUM_CAPACITY = SLOT_STATE_RETIRED;
+	inline constexpr u32 SLOT_MAXIMUM_CAPACITY = SLOT_STATE_RETIRED;
 
 	struct SlotRow
 	{

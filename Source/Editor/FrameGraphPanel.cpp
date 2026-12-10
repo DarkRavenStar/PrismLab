@@ -343,8 +343,8 @@ namespace editor
 			node.m_Flags = (pass.m_IsCulled ? ui::NODE_BYPASSED : 0u);
 			node.m_Position =
 			{
-				static_cast<f32>(passIndex % PASSES_PER_ROW) * PASS_COLUMN_SPACING,
-				PASS_TOP + static_cast<f32>(passIndex / PASSES_PER_ROW) * PASS_ROW_SPACING,
+				.x = static_cast<f32>(passIndex % PASSES_PER_ROW) * PASS_COLUMN_SPACING,
+				.y = PASS_TOP + static_cast<f32>(passIndex / PASSES_PER_ROW) * PASS_ROW_SPACING,
 			};
 
 			node.m_FirstSocket = static_cast<u32>(panel.m_Sockets.size());
@@ -380,10 +380,10 @@ namespace editor
 				}
 
 				row.m_HasValue = false;
-				resourceSockets.push_back
-				(
-					{ passIndex, name, output, static_cast<u32>(panel.m_Sockets.size()) }
-				);
+				resourceSockets.push_back({ .m_Pass = passIndex,
+											.m_Name = name,
+											.m_IsOutput = output,
+											.m_Socket = static_cast<u32>(panel.m_Sockets.size()) });
 
 				panel.m_Sockets.push_back(row);
 			};
@@ -427,7 +427,8 @@ namespace editor
 
 					if (!hasLaterWriter)
 					{
-						panel.m_Links.push_back({ writer.m_Socket, reader.m_Socket });
+						panel.m_Links.push_back({ .m_FromSocket = writer.m_Socket,
+												  .m_ToSocket = reader.m_Socket });
 					}
 				}
 			}
@@ -481,8 +482,8 @@ namespace editor
 			frame.m_Title =
 				StoreName(panel, "Render pass " + std::to_string(groupIndex) + " (merged)");
 
-			frame.m_Position = { minX - 24.0f, minY - 60.0f };
-			frame.m_Size = { (maxX - minX) + 48.0f, (maxY - minY) + 250.0f };
+			frame.m_Position = { .x = minX - 24.0f, .y = minY - 60.0f };
+			frame.m_Size = { .x = (maxX - minX) + 48.0f, .y = (maxY - minY) + 250.0f };
 			frame.m_NestingDepth = static_cast<u8>(groupIndex % 3);
 			panel.m_Frames.push_back(frame);
 		}
@@ -572,13 +573,13 @@ namespace editor
 			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
 		);
 
-		const ui::GraphView graph{ std::span<const ui::NodeRow>(panel.m_Nodes),
-								   std::span<const ui::SocketRow>(panel.m_Sockets),
-								   std::span<const ui::LinkRow>(panel.m_Links),
-								   std::span<const ui::FrameRow>(panel.m_Frames),
-								   {},
-								   0,
-								   0 };
+		const ui::GraphView graph{ .m_Nodes = std::span<const ui::NodeRow>(panel.m_Nodes),
+								   .m_Sockets = std::span<const ui::SocketRow>(panel.m_Sockets),
+								   .m_Links = std::span<const ui::LinkRow>(panel.m_Links),
+								   .m_Frames = std::span<const ui::FrameRow>(panel.m_Frames),
+								   .m_TypeCompatibility = {},
+								   .m_TypeCount = 0,
+								   .m_Revision = 0 };
 
 		// read only: the events are ignored
 		ui::DrawCanvas(panel.m_Canvas, graph, panel.m_Options, panel.m_Events);

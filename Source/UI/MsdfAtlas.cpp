@@ -227,9 +227,12 @@ namespace ui
 
 				if (kern != 0)
 				{
-					loaded.m_Kerning.push_back({ loaded.m_Works[left].m_Record.m_Codepoint,
-												 loaded.m_Works[right].m_Record.m_Codepoint,
-												 static_cast<f32>(kern) * emScale });
+					loaded.m_Kerning.push_back
+					(
+						{ .m_LeftCodepoint = loaded.m_Works[left].m_Record.m_Codepoint,
+						  .m_RightCodepoint = loaded.m_Works[right].m_Record.m_Codepoint,
+						  .m_AdvanceEm = static_cast<f32>(kern) * emScale }
+					);
 				}
 			}
 		}

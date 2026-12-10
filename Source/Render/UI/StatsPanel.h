@@ -18,7 +18,7 @@ namespace reflect
 
 namespace render
 {
-	constexpr u32 STATS_HISTORY_FRAMES = 120;
+	inline constexpr u32 STATS_HISTORY_FRAMES = 120;
 
 	// Rolling CPU-time history for the plot.
 	struct StatsHistory

@@ -23,7 +23,7 @@
 namespace editor
 {
 	// Radians the preview shape turns per pixel of drag in the Viewport panel.
-	constexpr f32 PREVIEW_YAW_PER_PIXEL = 0.01f;
+	inline constexpr f32 PREVIEW_YAW_PER_PIXEL = 0.01f;
 
 	// Mouse state over the panel, in panel pixels (top-left of the drawn image = (0, 0)); valid when m_IsHovered.
 	struct ViewportInput

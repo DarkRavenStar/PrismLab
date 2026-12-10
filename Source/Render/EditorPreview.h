@@ -40,7 +40,7 @@ struct SDL_Texture;
 namespace render
 {
 	// each side of the picture while the panel's size is unknown
-	constexpr u32 EDITOR_PREVIEW_SIZE = 256;
+	inline constexpr u32 EDITOR_PREVIEW_SIZE = 256;
 
 	struct EditorPreviewInput
 	{

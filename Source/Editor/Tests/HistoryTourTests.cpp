@@ -277,10 +277,10 @@ TEST_CASE("ARefusedNodeInsertIsLoggedAndTheNodeMovesOnce")
 		REQUIRE(workspace->m_Document != nullptr);
 		const u32 value = TypeIndex(*workspace->m_Document, "Value");
 		REQUIRE(value != ui::INVALID_INDEX);
-		const u32 node = workspace->m_Document->AddNode(value, { 0.0f, 0.0f });
+		const u32 node = workspace->m_Document->AddNode(value, { .x = 0.0f, .y = 0.0f });
 
-		ApplyNodeMove(*workspace, RefusedInsertEvents(node, { 40.0f, 20.0f }));
-		const ui::Vec2 expectedPosition = { 40.0f, 20.0f };
+		ApplyNodeMove(*workspace, RefusedInsertEvents(node, { .x = 40.0f, .y = 20.0f }));
+		const ui::Vec2 expectedPosition = { .x = 40.0f, .y = 20.0f };
 		CHECK(workspace->m_Document->View().m_Nodes[node].m_Position == expectedPosition);
 		REQUIRE(workspace->m_Log.size() == 1);
 		CHECK(workspace->m_Log[0].m_Level == LogLevel::WARN);
@@ -291,10 +291,10 @@ TEST_CASE("ANodeMovedByARefusedInsertIsNotMovedAgain")
 {
 	std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	workspace->m_Document = std::make_unique<HalfInsertingDocument>();
-	const u32 node = workspace->m_Document->AddNode(0, { 0.0f, 0.0f });
+	const u32 node = workspace->m_Document->AddNode(0, { .x = 0.0f, .y = 0.0f });
 
-	ApplyNodeMove(*workspace, RefusedInsertEvents(node, { 40.0f, 20.0f }));
-	const ui::Vec2 expectedPosition = { 40.0f, 20.0f };
+	ApplyNodeMove(*workspace, RefusedInsertEvents(node, { .x = 40.0f, .y = 20.0f }));
+	const ui::Vec2 expectedPosition = { .x = 40.0f, .y = 20.0f };
 	CHECK(workspace->m_Document->View().m_Nodes[node].m_Position == expectedPosition);
 }
 
@@ -315,7 +315,7 @@ TEST_CASE("ADoubleClickOnTheViewportReachesThePreviewInput")
 	}
 
 	const ViewportSlot& slot = workspace->m_Viewport;
-	const ui::Vec2 point = slot.m_PanelOrigin + ui::Vec2{ 120.0f, 80.0f };
+	const ui::Vec2 point = slot.m_PanelOrigin + ui::Vec2{ .x = 120.0f, .y = 80.0f };
 	ImGuiIO& io = ImGui::GetIO();
 	io.AddMousePosEvent(point.x, point.y);
 	DrawEditorFrame(*workspace);
@@ -357,17 +357,17 @@ TEST_CASE("DocumentsKeepTheUndoneBranchAndJumpAcrossIt")
 		REQUIRE((document != nullptr && document->History() != nullptr));
 		const u32 value = TypeIndex(*document, "Value");
 		REQUIRE(value != ui::INVALID_INDEX);
-		const u32 first = document->AddNode(value, { 0.0f, 0.0f });
-		document->AddNode(value, { 300.0f, 0.0f });
+		const u32 first = document->AddNode(value, { .x = 0.0f, .y = 0.0f });
+		document->AddNode(value, { .x = 300.0f, .y = 0.0f });
 		const u32 twoNodes = document->History()->m_Current;
 		const u32 node = first;
-		document->MoveSelection(std::span<const u32>(&node, 1), {}, { 50.0f, 0.0f });
+		document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 50.0f, .y = 0.0f });
 		const u32 moved = document->History()->m_Current;
 		const std::vector<ui::Vec2> movedPositions = Positions(*document);
 		REQUIRE(document->Undo());
 		CHECK(document->History()->m_Current == twoNodes);
 		// a second branch from "two nodes"
-		document->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 80.0f });
+		document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 0.0f, .y = 80.0f });
 
 		const u32 branch = document->History()->m_Current;
 		const std::vector<ui::Vec2> branchPositions = Positions(*document);
@@ -394,7 +394,7 @@ TEST_CASE("TheViewNamesTheDocumentRevision")
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("material", useGraph);
 		REQUIRE(document != nullptr);
 		const u32 node = 0;
-		document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+		document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 		const u32 edited = document->View().m_Revision;
 		CHECK(edited == document->Revision());
 		REQUIRE(document->Undo());
@@ -434,9 +434,9 @@ TEST_CASE("PuttingANodeIntoALinkIsOneUndoStep")
 		const u32 math = TypeIndex(*document, "Math");
 		REQUIRE(value != ui::INVALID_INDEX);
 		REQUIRE(math != ui::INVALID_INDEX);
-		const u32 source = document->AddNode(value, { 0.0f, 0.0f });
-		const u32 target = document->AddNode(value, { 600.0f, 0.0f });
-		const u32 inserted = document->AddNode(math, { 300.0f, 300.0f });
+		const u32 source = document->AddNode(value, { .x = 0.0f, .y = 0.0f });
+		const u32 target = document->AddNode(value, { .x = 600.0f, .y = 0.0f });
+		const u32 inserted = document->AddNode(math, { .x = 300.0f, .y = 300.0f });
 		const ui::GraphView added = document->View();
 		const u32 sourceOutput = added.m_Nodes[source].m_FirstSocket;
 		const u32 targetInput =
@@ -455,7 +455,7 @@ TEST_CASE("PuttingANodeIntoALinkIsOneUndoStep")
 
 		REQUIRE(document->InsertNodeInLink(insert, { 0.0f, -300.0f }));
 		const ui::GraphView view = document->View();
-		const ui::Vec2 expectedPosition = { 300.0f, 0.0f };
+		const ui::Vec2 expectedPosition = { .x = 300.0f, .y = 0.0f };
 		CHECK(view.m_Nodes[inserted].m_Position == expectedPosition);
 		CHECK(view.m_Links.size() == 2);
 		CHECK(HasLink(view, sourceOutput, insert.m_InputSocket));
@@ -478,9 +478,9 @@ TEST_CASE("ARefusedNodeInsertChangesNothing")
 		const u32 emission = TypeIndex(*document, "Emission");
 		REQUIRE(value != ui::INVALID_INDEX);
 		REQUIRE(emission != ui::INVALID_INDEX);
-		const u32 source = document->AddNode(value, { 0.0f, 0.0f });
-		const u32 target = document->AddNode(value, { 600.0f, 0.0f });
-		const u32 inserted = document->AddNode(emission, { 300.0f, 300.0f });
+		const u32 source = document->AddNode(value, { .x = 0.0f, .y = 0.0f });
+		const u32 target = document->AddNode(value, { .x = 600.0f, .y = 0.0f });
+		const u32 inserted = document->AddNode(emission, { .x = 300.0f, .y = 300.0f });
 		const ui::GraphView added = document->View();
 		const u32 sourceOutput = added.m_Nodes[source].m_FirstSocket;
 		const u32 targetInput =
@@ -514,7 +514,7 @@ TEST_CASE("SavedStateTracksTheTreeNotTheEditCount")
 		REQUIRE(document != nullptr);
 		CHECK(!document->IsModified()); // a built scene starts saved
 		const u32 node = 0;
-		document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+		document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 		CHECK(document->IsModified());
 		document->MarkSaved();
 		CHECK(!document->IsModified());
@@ -622,7 +622,7 @@ TEST_CASE("TourAsksBeforeReplacingUnsavedWork")
 	TourRun run;
 	CHECK(StartTour(run, file, document->IsModified()) == TourStatus::READY); // nothing to lose
 	const u32 node = 0;
-	document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 	REQUIRE(document->IsModified());
 	CHECK(StartTour(run, file, document->IsModified()) == TourStatus::NEEDS_SAVE_DECISION);
 	// cancel: no tour, the document untouched
@@ -643,10 +643,14 @@ TEST_CASE("ATourWaitingForASaveStartsOnlyOnThatSave")
 	const std::string path =
 		std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
 	const u32 node = 0;
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+
 	workspace->m_Document->MarkSaved();
 	workspace->m_Document->EndCoalescing();
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 10.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 0.0f, .y = 10.0f });
+
 	REQUIRE(workspace->m_Document->IsModified());
 
 	// The save dialog is cancelled, then Undo goes back to the state saved earlier: the document must stay.
@@ -774,7 +778,9 @@ TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace(*workspace, { .m_Scene = "material" }, { .m_Registry = &Registry() });
 	const u32 node = 0;
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+
 	const std::string path =
 		std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
 	REQUIRE(StartTourFromPath(*workspace, path.c_str()));
@@ -865,9 +871,29 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 	IDocument& document = *workspace->m_Document;
 	const undo::UndoHistory& history = *document.History();
 	const u32 before = undo::StepCount(history);
-	document.SetSocketColor(0, { 0.1f, 0.2f, 0.3f, 1.0f });
+	document.SetSocketColor
+	(
+		0,
+		{
+			.r = 0.1f,
+			.g = 0.2f,
+			.b = 0.3f,
+			.a = 1.0f,
+		}
+	);
+
 	drawTypingFrame();
-	document.SetSocketColor(0, { 0.4f, 0.2f, 0.3f, 1.0f });
+	document.SetSocketColor
+	(
+		0,
+		{
+			.r = 0.4f,
+			.g = 0.2f,
+			.b = 0.3f,
+			.a = 1.0f,
+		}
+	);
+
 	drawTypingFrame();
 	CHECK(undo::StepCount(history) == before + 1);
 
@@ -877,9 +903,29 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 	}
 
 	REQUIRE(!ImGui::GetIO().WantTextInput);
-	document.SetSocketColor(0, { 0.5f, 0.2f, 0.3f, 1.0f });
+	document.SetSocketColor
+	(
+		0,
+		{
+			.r = 0.5f,
+			.g = 0.2f,
+			.b = 0.3f,
+			.a = 1.0f,
+		}
+	);
+
 	DrawEditorFrame(*workspace);
-	document.SetSocketColor(0, { 0.6f, 0.2f, 0.3f, 1.0f });
+	document.SetSocketColor
+	(
+		0,
+		{
+			.r = 0.6f,
+			.g = 0.2f,
+			.b = 0.3f,
+			.a = 1.0f,
+		}
+	);
+
 	DrawEditorFrame(*workspace);
 	CHECK(undo::StepCount(history) == before + 3);
 }
@@ -901,7 +947,7 @@ TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
 	}
 
 	IDocument& document = *workspace->m_Document;
-	const u32 node = document.AddNode(TypeIndex(document, "Mapping"), { 0.0f, 0.0f });
+	const u32 node = document.AddNode(TypeIndex(document, "Mapping"), { .x = 0.0f, .y = 0.0f });
 	REQUIRE(node != ui::INVALID_INDEX);
 	const ui::NodeRow row = document.View().m_Nodes[node];
 	const u32 vectorInput = row.m_FirstSocket + row.m_OutputCount + row.m_InputCount - 1;
@@ -945,7 +991,9 @@ TEST_CASE("ModifiedDocumentAsksBeforeItIsDiscarded")
 	workspace->m_IsQuitRequested = false;
 
 	const u32 node = 0;
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+
 	const IDocument* const edited = workspace->m_Document.get();
 	const u32 editedRevision = edited->Revision();
 	// Unsaved changes: the request waits and nothing else changes, also after Cancel.
@@ -975,7 +1023,9 @@ TEST_CASE("ModifiedDocumentAsksBeforeItIsDiscarded")
 	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
 	// The allowed request holds for the state it was allowed for, not for a later edit made while a dialog is open.
 	CHECK(IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 10.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 0.0f, .y = 10.0f });
+
 	CHECK(!IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
 	CHECK(workspace->m_PendingDiscard == DiscardAction::OPEN_DOCUMENT);
 	// A saved document needs no answer any more.
@@ -999,7 +1049,9 @@ TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 	}
 
 	const u32 node = 0;
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+
 	ImGuiIO& io = ImGui::GetIO();
 	io.AddKeyEvent(ImGuiMod_Ctrl, true);
 	DrawEditorFrame(*workspace);
@@ -1124,7 +1176,9 @@ TEST_CASE("QuitAsksAboutUnsavedOutlinerEdits")
 	// With an unsaved document that cannot be saved too, Save writes the scene and the question stays.
 	OutlinerAddNode(outliner, {}, "again");
 	const u32 node = 0;
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+
 	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
 	AnswerDiscardQuestion(*workspace, DiscardAnswer::SAVE);
 	FinishDiscardAfterSave(*workspace);
@@ -1159,7 +1213,9 @@ TEST_CASE("AQuitQuestionSurvivesANewDocumentThatWasAllowedBefore")
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace(*workspace, { .m_Scene = "showcase" }, { .m_Registry = &Registry() });
 	const u32 node = 0;
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+
 	// Open was allowed, and the window is closed while its file dialog is up.
 	CHECK(!RequestDiscard(*workspace, DiscardAction::OPEN_DOCUMENT, ""));
 	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
@@ -1185,13 +1241,17 @@ TEST_CASE("AnAllowedReplacementDoesNotCoverAnotherDocument")
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	REQUIRE(LoadScene(*workspace, "showcase"));
 	const u32 node = 0;
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+
 	CHECK(!RequestDiscard(*workspace, DiscardAction::OPEN_DOCUMENT, ""));
 	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
 	CHECK(IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
 	// While the dialog is open another document arrives, and the same edit brings it to the allowed revision.
 	REQUIRE(LoadScene(*workspace, "showcase"));
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+
 	REQUIRE(workspace->m_Document->IsModified());
 	REQUIRE(workspace->m_Document->Revision() == workspace->m_DiscardAllowedRevision);
 	CHECK(!IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
@@ -1204,7 +1264,9 @@ TEST_CASE("ScriptedRunsNeverAskBeforeDiscarding")
 	workspace->m_Options.m_IsScripted = true;
 	REQUIRE(LoadScene(*workspace, "showcase"));
 	const u32 node = 0;
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+
 	REQUIRE(workspace->m_Document->IsModified());
 	CHECK(RequestDiscard(*workspace, DiscardAction::QUIT, ""));
 	CHECK(workspace->m_IsQuitRequested);
@@ -1245,7 +1307,9 @@ TEST_CASE("TheContextMenuGoesStaleWhenTheDocumentChanges")
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	REQUIRE(LoadScene(*workspace, "showcase"));
 	const u32 node = 0;
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 10.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+
 	// what opening the menu stores
 	workspace->m_ContextMenuRevision = workspace->m_Document->Revision();
 
@@ -1365,7 +1429,7 @@ TEST_CASE("EditsBetweenTourStepsStayAsABranch")
 	CHECK(!IsTourOffPath(run, *document));
 	const u32 node = TourNodeViewIndex(run, *document, 0);
 	// the user plays with the graph
-	document->MoveSelection(std::span<const u32>(&node, 1), {}, { 0.0f, 120.0f });
+	document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 0.0f, .y = 120.0f });
 
 	const u32 userState = document->History()->m_Current;
 	CHECK(IsTourOffPath(run, *document));
@@ -1433,7 +1497,9 @@ TEST_CASE("ControlYRedoesAGraphEdit")
 	REQUIRE(!workspace->m_Document->View().m_Nodes.empty());
 	const u32 node = 0;
 	const ui::Vec2 original = workspace->m_Document->View().m_Nodes[node].m_Position;
-	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { 40.0f, 0.0f });
+	workspace->m_Document
+		->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 40.0f, .y = 0.0f });
+
 	const ui::Vec2 moved = workspace->m_Document->View().m_Nodes[node].m_Position;
 	REQUIRE(moved.x != original.x);
 	REQUIRE(workspace->m_Document->Undo());

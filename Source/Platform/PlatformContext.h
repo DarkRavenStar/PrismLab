@@ -14,8 +14,8 @@
 
 namespace platform
 {
-	constexpr u32 ASSET_ROOT_CAPACITY = 512;
-	constexpr u32 HINT_THREAD_CAPACITY = 64;
+	inline constexpr u32 ASSET_ROOT_CAPACITY = 512;
+	inline constexpr u32 HINT_THREAD_CAPACITY = 64;
 
 	// What the application tells the layer at start-up.
 	struct PlatformDesc

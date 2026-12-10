@@ -16,7 +16,7 @@
 namespace platform
 {
 	// Suffix of the temporary file written next to the target.
-	constexpr const char* ATOMIC_WRITE_TEMPORARY_SUFFIX = ".tmp";
+	inline constexpr const char* ATOMIC_WRITE_TEMPORARY_SUFFIX = ".tmp";
 
 	// What happens to the temporary file when the final rename is refused.
 	enum class FailedReplaceOp : u8

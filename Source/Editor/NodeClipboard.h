@@ -33,16 +33,17 @@
 
 namespace editor
 {
-	constexpr const char* REROUTE_CLIPBOARD_NAME = "Reroute"; // DocumentNode::m_Type of a reroute
+	// DocumentNode::m_Type of a reroute
+	inline constexpr const char* REROUTE_CLIPBOARD_NAME = "Reroute";
 	// How far a paste away from the cursor, and a duplicate, go from the originals along each axis, in canvas units.
-	constexpr f32 PASTE_OFFSET = 48.0f;
+	inline constexpr f32 PASTE_OFFSET = 48.0f;
 	// The most steps of PASTE_OFFSET such a copy moves while it looks for a free place.
-	constexpr u32 MAXIMUM_PASTE_STEP_COUNT = 64;
+	inline constexpr u32 MAXIMUM_PASTE_STEP_COUNT = 64;
 	// Limits of a clipboard text: more than this is refused, so that foreign text cannot stall the editor.
-	constexpr u32 MAXIMUM_CLIPBOARD_NODE_COUNT = 4096;
-	constexpr std::size_t MAXIMUM_CLIPBOARD_BYTE_COUNT = 16u * 1024u * 1024u;
+	inline constexpr u32 MAXIMUM_CLIPBOARD_NODE_COUNT = 4096;
+	inline constexpr std::size_t MAXIMUM_CLIPBOARD_BYTE_COUNT = 16u * 1024u * 1024u;
 	// The largest distance of a pasted node from the origin along an axis, in canvas units.
-	constexpr f32 MAXIMUM_CLIPBOARD_COORDINATE = 1.0e6f;
+	inline constexpr f32 MAXIMUM_CLIPBOARD_COORDINATE = 1.0e6f;
 
 	// DocumentFile::m_Type of the clipboard text of `document`.
 	std::string ClipboardType(const IDocument& document);

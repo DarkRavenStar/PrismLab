@@ -640,7 +640,7 @@ TEST_CASE("BranchSwitchRestoresTheSameHandles")
 	const u32 otherStep = g.m_History.m_Current;
 	const undo::DomainBinding bindings[] =
 	{
-		{ &graph::GRAPH_CHANGES, &g },
+		{ .m_Domain = &graph::GRAPH_CHANGES, .m_Context = &g },
 	};
 
 	REQUIRE(undo::JumpToStep(g.m_History, bindings, linkedStep) == undo::UndoError::NONE);

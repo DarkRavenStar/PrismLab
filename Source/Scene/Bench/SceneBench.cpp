@@ -89,7 +89,16 @@ namespace
 		local.m_Position[0] = rng.Unit() - 0.5f;
 		local.m_Position[1] = rng.Unit() - 0.5f;
 		local.m_Position[2] = rng.Unit() - 0.5f;
-		QuaternionFromAxisAngle({ 0.0f, 1.0f, 0.0f }, rng.Unit() * 0.5f, local.m_Rotation);
+		QuaternionFromAxisAngle
+		(
+			{
+				.x = 0.0f,
+				.y = 1.0f,
+				.z = 0.0f,
+			},
+			rng.Unit() * 0.5f,
+			local.m_Rotation
+		);
 
 		return local;
 	}

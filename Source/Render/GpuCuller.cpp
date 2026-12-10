@@ -362,9 +362,9 @@ namespace render
 		if (!CreateGpuCuller(probe, device, shaderDir))
 		{
 			return
-			{ false,
-					 false,
-					 "compute culling shaders or compute pipelines are not available" };
+			{ .m_IsSupported = false,
+					 .m_IsRecommended = false,
+					 .m_Reason = "compute culling shaders or compute pipelines are not available" };
 		}
 
 		DestroyGpuCuller(probe);
@@ -377,13 +377,17 @@ namespace render
 		{
 			return
 			{
-				true,
-				false,
-				"supported, but the CPU path is the default on mobile (not measured on a device)",
+				.m_IsSupported = true,
+				.m_IsRecommended = false,
+				.m_Reason =
+					"supported, but the CPU path is the default on mobile (not measured on a device)",
 			};
 		}
 
-		return { true, true, "compute pipelines created; desktop-class platform" };
+		return
+		{ .m_IsSupported = true,
+				 .m_IsRecommended = true,
+				 .m_Reason = "compute pipelines created; desktop-class platform" };
 	}
 
 	void DestroyGpuCuller(GpuCuller& culler)
@@ -455,7 +459,7 @@ namespace render
 		const std::vector<RowRange>* rangesToUpload = &ranges;
 		if (recreated || allRows)
 		{
-			full.push_back({ 0, rows });
+			full.push_back({ .m_First = 0, .m_Count = rows });
 			rangesToUpload = &full;
 		}
 
@@ -465,8 +469,8 @@ namespace render
 			for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
 			{
 				const RowRange piece =
-				{ range.m_First + done,
-										 std::min(PIECE_ROWS, range.m_Count - done) };
+				{ .m_First = range.m_First + done,
+										 .m_Count = std::min(PIECE_ROWS, range.m_Count - done) };
 
 				void* target = BeginUploadToBuffer
 				(
@@ -658,10 +662,10 @@ namespace render
 		}
 
 		const LevelParameters parameters =
-		{ sourceWidth,
-											 sourceHeight,
-											 destinationWidth,
-											 destinationHeight };
+		{ .m_SourceWidth = sourceWidth,
+											 .m_SourceHeight = sourceHeight,
+											 .m_DestinationWidth = destinationWidth,
+											 .m_DestinationHeight = destinationHeight };
 
 		BindComputePipeline(device, culler.m_HizKernel);
 		BindComputeTextures(device, 0, &source, 1);

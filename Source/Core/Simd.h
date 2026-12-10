@@ -50,22 +50,22 @@ namespace core::simd
 		NEON = 4,
 	};
 
-	constexpr Level ACTIVE_LEVEL = static_cast<Level>(PRISMLAB_SIMD_LEVEL_VALUE);
+	inline constexpr Level ACTIVE_LEVEL = static_cast<Level>(PRISMLAB_SIMD_LEVEL_VALUE);
 
 #ifdef PRISMLAB_SIMD_HAS_AVX
 	// lanes the streaming batch loops (CullSpheres) process per step
-	constexpr u32 STREAM_WIDTH = 8;
+	inline constexpr u32 STREAM_WIDTH = 8;
 #else
-	constexpr u32 STREAM_WIDTH = 4;
+	inline constexpr u32 STREAM_WIDTH = 4;
 #endif
 
 // True when a multiply-add written as `a * b + c` may be fused by the compiler for the scalar reference (then results can
 // differ from the vector code by an ULP or two; otherwise they are bit-identical). x86 without FMA never fuses.
 #if defined(PRISMLAB_SIMD_X86) && !defined(__FMA__) && \
 	!(defined(_MSC_VER) && !defined(__clang__) && defined(__AVX2__))
-	constexpr bool IS_BITWISE_EXACT = true;
+	inline constexpr bool IS_BITWISE_EXACT = true;
 #else
-	constexpr bool IS_BITWISE_EXACT = false;
+	inline constexpr bool IS_BITWISE_EXACT = false;
 #endif
 
 	inline const char* LevelName(Level level)

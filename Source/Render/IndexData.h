@@ -20,7 +20,7 @@ namespace render
 
 	// With primitive restart on (D3D12 strip cut value, Vulkan primitive restart) this 16-bit value cuts a strip
 	// instead of naming a vertex. A 16-bit buffer never holds it, whatever the pipeline's topology.
-	constexpr u32 RESTART_INDEX_16_BIT = 0xFFFFu;
+	inline constexpr u32 RESTART_INDEX_16_BIT = 0xFFFFu;
 
 	// The type for indices 0 .. vertexCount - 1: 16-bit up to 65535 vertices. With 65536 vertices the last index
 	// would be the restart value.

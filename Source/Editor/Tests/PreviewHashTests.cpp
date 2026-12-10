@@ -8,7 +8,13 @@
 
 TEST_CASE("PreviewValueHashSeparatesValuesThatDifferInTwoComponents")
 {
-	const material::Vec4 first{ 0.5f, 0.25f, 0.5f, 1.0f };
+	const material::Vec4 first{
+		.x = 0.5f,
+		.y = 0.25f,
+		.z = 0.5f,
+		.w = 1.0f,
+	};
+
 	// One bit of z and one bit of x flipped: an XOR of shifted component bits maps both values to the same number.
 	material::Vec4 second = first;
 	second.z = std::bit_cast<f32>(std::bit_cast<u32>(first.z) ^ (1u << 23));

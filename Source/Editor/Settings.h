@@ -17,7 +17,7 @@
 
 namespace editor
 {
-	constexpr u32 SETTINGS_FILE_VERSION = 1;
+	inline constexpr u32 SETTINGS_FILE_VERSION = 1;
 
 	struct Workspace;
 

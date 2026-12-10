@@ -36,21 +36,21 @@ namespace render
 
 	// ------------------------------------------------------------------------------------------------ sort key
 	// 64-bit key, most significant first: pass | pipeline | mesh | material | depth (front to back).
-	constexpr u32 KEY_BITS_PASS = 4;
-	constexpr u32 KEY_BITS_PIPELINE = 8;
-	constexpr u32 KEY_BITS_MESH = 12;
-	constexpr u32 KEY_BITS_MATERIAL = 16;
-	constexpr u32 KEY_BITS_DEPTH = 24;
+	inline constexpr u32 KEY_BITS_PASS = 4;
+	inline constexpr u32 KEY_BITS_PIPELINE = 8;
+	inline constexpr u32 KEY_BITS_MESH = 12;
+	inline constexpr u32 KEY_BITS_MATERIAL = 16;
+	inline constexpr u32 KEY_BITS_DEPTH = 24;
 	static_assert(
 		KEY_BITS_PASS + KEY_BITS_PIPELINE + KEY_BITS_MESH + KEY_BITS_MATERIAL + KEY_BITS_DEPTH == 64
 	);
-	constexpr u32 KEY_SHIFT_DEPTH = 0;
-	constexpr u32 KEY_SHIFT_MATERIAL = KEY_BITS_DEPTH;
-	constexpr u32 KEY_SHIFT_MESH = KEY_SHIFT_MATERIAL + KEY_BITS_MATERIAL;
-	constexpr u32 KEY_SHIFT_PIPELINE = KEY_SHIFT_MESH + KEY_BITS_MESH;
-	constexpr u32 KEY_SHIFT_PASS = KEY_SHIFT_PIPELINE + KEY_BITS_PIPELINE;
+	inline constexpr u32 KEY_SHIFT_DEPTH = 0;
+	inline constexpr u32 KEY_SHIFT_MATERIAL = KEY_BITS_DEPTH;
+	inline constexpr u32 KEY_SHIFT_MESH = KEY_SHIFT_MATERIAL + KEY_BITS_MATERIAL;
+	inline constexpr u32 KEY_SHIFT_PIPELINE = KEY_SHIFT_MESH + KEY_BITS_MESH;
+	inline constexpr u32 KEY_SHIFT_PASS = KEY_SHIFT_PIPELINE + KEY_BITS_PIPELINE;
 	// A draw group is every item with the same pipeline and mesh: the key bits above the material.
-	constexpr u32 KEY_SHIFT_GROUP = KEY_SHIFT_MESH;
+	inline constexpr u32 KEY_SHIFT_GROUP = KEY_SHIFT_MESH;
 
 	struct SortKeyParts
 	{
@@ -92,8 +92,8 @@ namespace render
 		DRAW = 3,
 	};
 
-	constexpr u32 DRAW_LIST_ARGUMENT_BITS = 24;
-	constexpr u32 STREAM_ARGUMENT_MASK = (1u << DRAW_LIST_ARGUMENT_BITS) - 1u;
+	inline constexpr u32 DRAW_LIST_ARGUMENT_BITS = 24;
+	inline constexpr u32 STREAM_ARGUMENT_MASK = (1u << DRAW_LIST_ARGUMENT_BITS) - 1u;
 
 	inline u32 EncodeDrawListEntry(DrawOp op, u32 argument)
 	{
@@ -104,8 +104,8 @@ namespace render
 	struct DrawList
 	{
 		std::vector<u32> m_Words;
-		std::vector<u32>
-			m_InstanceRows; // instance table row of each drawn instance, in draw order (the GPU per-draw index list)
+		// instance table row of each drawn instance, in draw order (the GPU per-draw index list)
+		std::vector<u32> m_InstanceRows;
 		u32 m_DrawCount = 0;
 		u32 m_PipelineChanges = 0;
 		u32 m_MeshChanges = 0;
@@ -211,11 +211,11 @@ namespace render
 		std::vector<u32> m_VisibleRows;
 		std::vector<DrawItem> m_Items;
 		std::vector<DrawItem> m_SortScratch;
-		std::vector<u32>
-			m_SortHistogram; // counting scratch of the serial SortDrawItems (was a thread_local inside it)
+		// counting scratch of the serial SortDrawItems (was a thread_local inside it)
+		std::vector<u32> m_SortHistogram;
 		// Buffers of the parallel systems (RenderSystems.h); unused by the serial reference functions.
-		std::vector<u32>
-			m_CullSlices; // phase 1 output: chunk c keeps its rows at [c * minimumItemsPerJob, c * minimumItemsPerJob + count[c])
+		// phase 1 output: chunk c keeps its rows at [c * minimumItemsPerJob, c * minimumItemsPerJob + count[c])
+		std::vector<u32> m_CullSlices;
 		std::vector<u32> m_CullCounts; // one padded counter per chunk
 		std::vector<u32> m_CullOffsets; // prefix sum of the counts
 		std::vector<u32> m_SortHistograms; // [chunk][pass][digit]

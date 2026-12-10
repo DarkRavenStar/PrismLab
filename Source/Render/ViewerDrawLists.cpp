@@ -85,7 +85,8 @@ namespace render
 			const bool hasRanges = lists.m_DrawRanges.size() == draws.size();
 			const ViewerIndexRange range = hasRanges
 				? lists.m_DrawRanges[drawIndex]
-				: ViewerIndexRange{ draw.m_FirstIndex, draw.m_IndexCount };
+				: ViewerIndexRange{ .m_FirstIndex = draw.m_FirstIndex,
+									.m_IndexCount = draw.m_IndexCount };
 
 			return
 			{
@@ -273,7 +274,8 @@ namespace render
 				!core::IsSphereInFrustum
 				(
 					*frustum,
-					{ draw.m_WorldCenter, draw.m_LocalRadius * draw.m_WorldScale }
+					{ .m_Center = draw.m_WorldCenter,
+					  .m_Radius = draw.m_LocalRadius * draw.m_WorldScale }
 				))
 			{
 				continue;

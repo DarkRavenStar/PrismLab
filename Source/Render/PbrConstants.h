@@ -34,15 +34,17 @@ namespace render
 	};
 
 	// t5 specular cube, t6 BRDF table, t7 shadow map
-	constexpr u32 PBR_ENVIRONMENT_FIRST_REGISTER = 5;
-	constexpr u32 PBR_ENVIRONMENT_REGISTER_COUNT = 3;
-	constexpr u32 PBR_CORE_TEXTURE_COUNT = 5;
+	inline constexpr u32 PBR_ENVIRONMENT_FIRST_REGISTER = 5;
+	inline constexpr u32 PBR_ENVIRONMENT_REGISTER_COUNT = 3;
+	inline constexpr u32 PBR_CORE_TEXTURE_COUNT = 5;
 	// Fragment sampler count of the model pixel shader: registers t0..t14.
-	constexpr u32 PBR_MODEL_SAMPLER_COUNT = PBR_TEXTURE_SLOT_COUNT + PBR_ENVIRONMENT_REGISTER_COUNT;
+	inline constexpr u32 PBR_MODEL_SAMPLER_COUNT =
+		PBR_TEXTURE_SLOT_COUNT + PBR_ENVIRONMENT_REGISTER_COUNT;
 	// The transmission pixel shader reads one more texture: the mipped copy of the opaque scene, at the register after the model's own.
-	constexpr u32 PBR_TRANSMISSION_SAMPLER_COUNT = PBR_MODEL_SAMPLER_COUNT + 1;
-	constexpr u32 PBR_SCENE_COLOR_REGISTER = PBR_MODEL_SAMPLER_COUNT; // t15
-	constexpr f32 NO_ALPHA_TEST = -1.0f; // m_EmissiveCutoff[3] of a material without alpha testing
+	inline constexpr u32 PBR_TRANSMISSION_SAMPLER_COUNT = PBR_MODEL_SAMPLER_COUNT + 1;
+	inline constexpr u32 PBR_SCENE_COLOR_REGISTER = PBR_MODEL_SAMPLER_COUNT; // t15
+	// m_EmissiveCutoff[3] of a material without alpha testing
+	inline constexpr f32 NO_ALPHA_TEST = -1.0f;
 
 	// Register (and sampler binding index) of a material texture slot.
 	constexpr u32 PbrRegisterOfSlot(u32 slot)
@@ -52,14 +54,14 @@ namespace render
 
 	// The parts of a material the pixel shader has to work for, one bit each, stored in PbrMaterialConstants::m_Dielectric[3].
 	// With a bit clear Pbr.hlsl (which declares the same constants) skips the texture samples and the tangent frame of that part.
-	constexpr u32 PBR_FEATURE_NORMAL_MAP = 1; // the normal slot names an image
+	inline constexpr u32 PBR_FEATURE_NORMAL_MAP = 1; // the normal slot names an image
 	// the specular strength or the specular colour slot names an image
-	constexpr u32 PBR_FEATURE_SPECULAR = 2;
-	constexpr u32 PBR_FEATURE_CLEARCOAT = 4; // the clearcoat factor is above 0
+	inline constexpr u32 PBR_FEATURE_SPECULAR = 2;
+	inline constexpr u32 PBR_FEATURE_CLEARCOAT = 4; // the clearcoat factor is above 0
 	// clearcoat, and the clearcoat normal slot names an image
-	constexpr u32 PBR_FEATURE_CLEARCOAT_NORMAL = 8;
+	inline constexpr u32 PBR_FEATURE_CLEARCOAT_NORMAL = 8;
 	// the transmission factor is above 0: drawn by the transmission pass
-	constexpr u32 PBR_FEATURE_TRANSMISSION = 16;
+	inline constexpr u32 PBR_FEATURE_TRANSMISSION = 16;
 
 	struct PbrMaterialConstants
 	{

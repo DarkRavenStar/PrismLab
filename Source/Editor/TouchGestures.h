@@ -10,10 +10,10 @@ namespace editor
 {
 	// One wheel notch zooms the canvas by about 10 percent, so a pinch that changes the finger distance by 10 percent
 	// sends one notch.
-	constexpr f32 PINCH_NOTCH_RATIO = 1.1f;
-	constexpr u32 TOUCH_MAX_FINGERS = 2; // a third finger is ignored
-	constexpr u64 TOUCH_LONG_PRESS_MILLISECONDS = 500;
-	constexpr f32 TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD = 12.0f;
+	inline constexpr f32 PINCH_NOTCH_RATIO = 1.1f;
+	inline constexpr u32 TOUCH_MAX_FINGERS = 2; // a third finger is ignored
+	inline constexpr u64 TOUCH_LONG_PRESS_MILLISECONDS = 500;
+	inline constexpr f32 TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD = 12.0f;
 
 	enum class TouchPhase : u8
 	{

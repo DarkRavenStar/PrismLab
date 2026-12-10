@@ -10,11 +10,11 @@
 namespace render
 {
 	// Most frame slots a device keeps; the core frame arenas have as many, so frame memory and GPU frames come round together.
-	constexpr u32 FRAME_SLOT_COUNT = core::FRAMES_IN_FLIGHT;
+	inline constexpr u32 FRAME_SLOT_COUNT = core::FRAMES_IN_FLIGHT;
 	// Slots of a device created without a request: one frame, which EndFrame waits for.
-	constexpr u32 DEFAULT_FRAME_SLOT_COUNT = 1;
+	inline constexpr u32 DEFAULT_FRAME_SLOT_COUNT = 1;
 	// Environment variable that sets the slot count of every device ("1" or "2"), like PRISMLAB_PLANNED_BARRIERS.
-	constexpr const char* FRAME_SLOTS_ENVIRONMENT = "PRISMLAB_FRAME_SLOTS";
+	inline constexpr const char* FRAME_SLOTS_ENVIRONMENT = "PRISMLAB_FRAME_SLOTS";
 
 	// 0 (not asked) gives the default; anything above FRAME_SLOT_COUNT gives FRAME_SLOT_COUNT.
 	inline u32 ClampFrameSlotCount(u32 requested)
@@ -41,7 +41,7 @@ namespace render
 	}
 
 	// RunDeferredDestroys with this frees every row (after vkDeviceWaitIdle).
-	constexpr u64 EVERY_FRAME_FINISHED = ~0ull;
+	inline constexpr u64 EVERY_FRAME_FINISHED = ~0ull;
 
 	// The slot of frame `frameNumber` (1 for the first frame).
 	inline u32 GetFrameSlotIndex(u64 frameNumber, u32 slotCount)

@@ -43,12 +43,12 @@ namespace render
 		MeshGeometry m_Mesh;
 		// index into ModelAsset::m_Materials; NO_INDEX = the default material
 		u32 m_Material = NO_INDEX;
-		std::vector<f32>
-			m_SecondUv = {}; // TEXCOORD_1 as (u, v) pairs, one per vertex; empty when the primitive has none
-		std::vector<f32>
-			m_Tangents = {}; // four floats per vertex (xyz, bitangent sign): from the file or MikkTSpace (Tangents.h); empty = none
-		std::vector<MeshLod>
-			m_Lods = {}; // simplified levels, finest first (empty = the full mesh only)
+		// TEXCOORD_1 as (u, v) pairs, one per vertex; empty when the primitive has none
+		std::vector<f32> m_SecondUv = {};
+		// four floats per vertex (xyz, bitangent sign): from the file or MikkTSpace (Tangents.h); empty = none
+		std::vector<f32> m_Tangents = {};
+		// simplified levels, finest first (empty = the full mesh only)
+		std::vector<MeshLod> m_Lods = {};
 		std::vector<u32> m_LodIndices = {}; // the indices of every level, back to back
 	};
 
@@ -88,8 +88,8 @@ namespace render
 		std::vector<ModelSampler> m_Samplers;
 		std::vector<ModelNode> m_Nodes; // the file's node hierarchy; empty for built-in models
 		std::vector<ModelInstance> m_Instances;
-		std::vector<LightRecord>
-			m_Lights; // KHR_lights_punctual lights of the file, in model space (position and direction already transformed by the node)
+		// KHR_lights_punctual lights of the file, in model space (position and direction already transformed by the node)
+		std::vector<LightRecord> m_Lights;
 		core::Sphere m_BoundingSphere; // all instances together, in model space
 	};
 
@@ -103,13 +103,13 @@ namespace render
 		std::vector<u32> m_Widths;
 		std::vector<u32> m_Heights;
 	};
-	constexpr u32 MIP_ROWS_PER_JOB = 16; // rows of the level being filtered, per job
+	inline constexpr u32 MIP_ROWS_PER_JOB = 16; // rows of the level being filtered, per job
 	// An image without pixels gives an empty chain. With `jobs` the rows of each level are filtered in parallel on the job
 	// system the caller owns; without it on the calling thread. Same result either way.
 	ImageMipChain BuildImageMipChain(const ModelImage& image, jobs::JobSystem* jobs = nullptr);
 
-	constexpr u32 MODEL_SECOND_UV_FLOATS = 2; // per vertex of ModelPrimitive::m_SecondUv
-	constexpr u32 MODEL_TANGENT_FLOATS = 4; // per vertex of ModelPrimitive::m_Tangents
+	inline constexpr u32 MODEL_SECOND_UV_FLOATS = 2; // per vertex of ModelPrimitive::m_SecondUv
+	inline constexpr u32 MODEL_TANGENT_FLOATS = 4; // per vertex of ModelPrimitive::m_Tangents
 
 	// Orders `drawOrder` (indices into `centers`) back to front: farthest from `eye` first, so nearer surfaces blend over farther
 	// ones. Stable, so equal distances keep their order. Used by the transparent pass of the viewer. `mergeScratch` is working

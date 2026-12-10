@@ -42,13 +42,13 @@
 namespace render
 {
 	// graph material and background: base colour, metal-rough, normal, occlusion, emissive, specular cube, BRDF table, shadow map
-	constexpr u32 VIEWER_TEXTURE_SLOT_COUNT = 8;
+	inline constexpr u32 VIEWER_TEXTURE_SLOT_COUNT = 8;
 	// The model pixel shader (Pbr.hlsl) has PBR_MODEL_SAMPLER_COUNT (PbrConstants.h): the same first eight plus the extension textures.
-	constexpr u32 SAMPLER_SLOT_SHADOW = 7;
+	inline constexpr u32 SAMPLER_SLOT_SHADOW = 7;
 
 	// The colour format the forward passes draw into: linear HDR light, kept above 1 for bloom and exposure. The post pass
 	// (Shaders/Post.hlsl) turns it into the RGBA8 ModelViewer::m_ColorTarget.
-	constexpr TextureFormat VIEWER_HDR_FORMAT = TextureFormat::RGBA16F;
+	inline constexpr TextureFormat VIEWER_HDR_FORMAT = TextureFormat::RGBA16F;
 
 	struct ViewerCamera
 	{
@@ -140,8 +140,8 @@ namespace render
 		ViewerBloomSettings m_Bloom;
 		// Direct lights: the table, the model's own lights (glTF) among them, and the shadow pass.
 		LightTable m_Lights;
-		std::vector<LightHandle>
-			m_ModelLights; // the table entries that came from the model; replaced with the next model
+		// the table entries that came from the model; replaced with the next model
+		std::vector<LightHandle> m_ModelLights;
 		ShadowSettings m_Shadow;
 		TextureHandle m_ShadowMap; // D16 depth target, sampled by the forward pass
 		// compares with the shadow map's depths (PbrLighting.hlsli, ShadowVisibility)
@@ -171,19 +171,19 @@ namespace render
 		bool m_IsInstanceBufferDirty = false;
 		// of m_Indices: 16-bit when every primitive of the model fits
 		IndexType m_IndexType = IndexType::UINT32;
-		std::vector<SamplerHandle>
-			m_Samplers; // one per ModelAsset sampler, then the default; owned, destroyed with the model
+		// one per ModelAsset sampler, then the default; owned, destroyed with the model
+		std::vector<SamplerHandle> m_Samplers;
 		std::vector<ViewerLodRange> m_LodRanges; // the levels of every primitive, back to back
-		std::vector<f32>
-			m_LodErrors; // m_Error of each range, in the same order (SelectLodByErrors)
+		// m_Error of each range, in the same order (SelectLodByErrors)
+		std::vector<f32> m_LodErrors;
 		// pick a level per draw by its screen-space error; false always draws the full mesh
 		bool m_UsesLods = true;
 		std::vector<ViewerDraw> m_Draws;
 		std::vector<ViewerMaterial> m_Materials;
 		// refilled by every ViewerRender; kept so that a steady frame allocates nothing for it
 		ViewerDrawLists m_DrawLists;
-		std::vector<TextureHandle>
-			m_ModelTextures; // everything ViewerSetModel created, destroyed with the model
+		// everything ViewerSetModel created, destroyed with the model
+		std::vector<TextureHandle> m_ModelTextures;
 		// Texture compression of model images (TextureCompression.h). Set before ViewerSetModel; the job system is its argument.
 		bool m_IsTextureCompressionEnabled = true; // false: RGBA8 only (golden images, comparisons)
 		CompressionQuality m_TextureQuality = CompressionQuality::BALANCED;

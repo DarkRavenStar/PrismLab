@@ -458,8 +458,8 @@ namespace editor
 			const ImVec2 max = ImGui::GetItemRectMax();
 			*panel.m_ModelFolderRect =
 			{
-				{ min.x, min.y },
-				{ max.x, max.y },
+				.min = { .x = min.x, .y = min.y },
+				.max = { .x = max.x, .y = max.y },
 			};
 		}
 

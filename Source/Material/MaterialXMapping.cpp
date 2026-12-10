@@ -13,7 +13,7 @@ namespace material
 {
 	void Report::Add(Severity severity, std::string text)
 	{
-		m_Messages.push_back({ severity, std::move(text) });
+		m_Messages.push_back({ .m_Severity = severity, .m_Text = std::move(text) });
 	}
 
 	u32 Report::Count(Severity severity) const
@@ -241,7 +241,13 @@ namespace material::mtlx
 			return false;
 		}
 
-		value = { components[0], components[1], components[2], components[3] };
+		value =
+		{
+			.x = components[0],
+			.y = components[1],
+			.z = components[2],
+			.w = components[3],
+		};
 
 		return true;
 	}
@@ -430,11 +436,10 @@ namespace material
 			}
 
 			indexBySlot[handle.m_Index] = static_cast<u32>(description.m_Nodes.size());
-			description.m_Nodes.push_back
-			(
-				{ record.m_Type,
-				  handle.m_Index < positions.size() ? positions[handle.m_Index] : Vec2{} }
-			);
+			description.m_Nodes.push_back({ .m_Type = record.m_Type,
+											.m_Position = handle.m_Index < positions.size()
+												? positions[handle.m_Index]
+												: Vec2{} });
 
 			for (u32 input = 0; input < catalogue.m_InputCount[record.m_Type]; ++input)
 			{
@@ -443,10 +448,9 @@ namespace material
 
 				if (socket.m_Index < defaults.m_IsSet.size() && defaults.m_IsSet[socket.m_Index])
 				{
-					description.m_Values.push_back
-					(
-						{ indexBySlot[handle.m_Index], input, defaults.m_Value[socket.m_Index] }
-					);
+					description.m_Values.push_back({ .m_Node = indexBySlot[handle.m_Index],
+													 .m_Input = input,
+													 .m_Value = defaults.m_Value[socket.m_Index] });
 				}
 			}
 		}
@@ -469,7 +473,10 @@ namespace material
 			const u32 toNode = indexBySlot[to.m_Node.m_Index];
 			if (fromNode != 0xffffffffu && toNode != 0xffffffffu)
 			{
-				description.m_Links.push_back({ fromNode, from.m_Position, toNode, to.m_Position });
+				description.m_Links.push_back({ .m_FromNode = fromNode,
+												.m_FromOutput = from.m_Position,
+												.m_ToNode = toNode,
+												.m_ToInput = to.m_Position });
 			}
 		}
 
@@ -598,40 +605,103 @@ namespace material
 				return MaterialDescription{};
 			}
 
-			description.m_Nodes.push_back({ kind, positions[i] });
+			description.m_Nodes.push_back({ .m_Type = kind, .m_Position = positions[i] });
 		}
 
 		// uv -> checker.uv; checker -> mix.a; tint -> mix.b; fresnel -> metalness; mix -> base colour; roughness value; surface -> output.
 		description.m_Links =
-		{ { 0, 0, 1, 0 },
-		{ 1, 0, 4, 1 },
-		{ 2, 0, 4, 2 },
-		{ 3, 0, 6, 1 },
-								{ 4, 0, 6, 0 },
-								{ 5, 0, 6, 2 },
-								{ 6, 0, 7, 0 } };
+		{
+			{
+				.m_FromNode = 0,
+				.m_FromOutput = 0,
+				.m_ToNode = 1,
+				.m_ToInput = 0,
+			},
+			{
+				.m_FromNode = 1,
+				.m_FromOutput = 0,
+				.m_ToNode = 4,
+				.m_ToInput = 1,
+			},
+			{
+				.m_FromNode = 2,
+				.m_FromOutput = 0,
+				.m_ToNode = 4,
+				.m_ToInput = 2,
+			},
+			{
+				.m_FromNode = 3,
+				.m_FromOutput = 0,
+				.m_ToNode = 6,
+				.m_ToInput = 1,
+			},
+			{
+				.m_FromNode = 4,
+				.m_FromOutput = 0,
+				.m_ToNode = 6,
+				.m_ToInput = 0,
+			},
+			{
+				.m_FromNode = 5,
+				.m_FromOutput = 0,
+				.m_ToNode = 6,
+				.m_ToInput = 2,
+			},
+			{
+				.m_FromNode = 6,
+				.m_FromOutput = 0,
+				.m_ToNode = 7,
+				.m_ToInput = 0,
+			},
+		};
 
 		description.m_Values =
-		{ {
-									 1,
-									 1,
-									 { 6.0f, 0, 0, 0 },
-								 },
-								 {
-									 2,
-									 0,
-									 { 0.851f, 0.451f, 0.227f, 1.0f },
-								 },
-								 {
-									 4,
-									 0,
-									 { 0.35f, 0, 0, 0 },
-								 },
-								 {
-									 5,
-									 0,
-									 { 0.35f, 0, 0, 0 },
-								 } };
+		{
+			{
+				.m_Node = 1,
+				.m_Input = 1,
+				.m_Value =
+				{
+				    .x = 6.0f,
+				    .y = 0,
+				    .z = 0,
+				    .w = 0,
+				},
+			},
+			{
+				.m_Node = 2,
+				.m_Input = 0,
+				.m_Value =
+				{
+				    .x = 0.851f,
+				    .y = 0.451f,
+				    .z = 0.227f,
+				    .w = 1.0f,
+				},
+			},
+			{
+				.m_Node = 4,
+				.m_Input = 0,
+				.m_Value =
+				{
+				    .x = 0.35f,
+				    .y = 0,
+				    .z = 0,
+				    .w = 0,
+				},
+			},
+			{
+				.m_Node = 5,
+				.m_Input = 0,
+				.m_Value =
+				{
+				    .x = 0.35f,
+				    .y = 0,
+				    .z = 0,
+				    .w = 0,
+				},
+			},
+		};
 
 		return description;
 	}

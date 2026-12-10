@@ -20,8 +20,8 @@ namespace
 	// How the sockets of one view are joined, found once for all its nodes. Both lists are indexed by socket.
 	struct SocketConnections
 	{
-		std::vector<u32>
-			m_SourceSockets; // the output of the first link into the socket, or ui::INVALID_INDEX
+		// the output of the first link into the socket, or ui::INVALID_INDEX
+		std::vector<u32> m_SourceSockets;
 		std::vector<u32> m_OwnerNodes; // the node the socket is an output of, or ui::INVALID_INDEX
 	};
 

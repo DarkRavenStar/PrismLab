@@ -17,32 +17,48 @@ namespace
 	using ui::SocketShape;
 	using ui::SocketType;
 
-	constexpr ColorRgba DEFAULT_SOCKET_COLOR = { 0.502f, 0.502f, 0.502f, 1.0f };
+	constexpr ColorRgba DEFAULT_SOCKET_COLOR =
+	{
+		.r = 0.502f,
+		.g = 0.502f,
+		.b = 0.502f,
+		.a = 1.0f,
+	};
 
 	SocketDeclaration FloatSocket(const char* name, f32 value = 0.0f, bool varying = false)
 	{
 		return
 		{
-			name,
-			SocketType::FLOAT,
-			value,
-			DEFAULT_SOCKET_COLOR,
-			varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
-			true,
+			.m_Name = name,
+			.m_Type = SocketType::FLOAT,
+			.m_Value = value,
+			.m_Color = DEFAULT_SOCKET_COLOR,
+			.m_Shape = varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
+			.m_HasValue = true,
 		};
 	}
 
 	SocketDeclaration IntSocket(const char* name, f32 value = 0.0f)
 	{
-		return { name, SocketType::INT, value, DEFAULT_SOCKET_COLOR, SocketShape::CIRCLE, true };
+		return
+		{ .m_Name = name,
+				 .m_Type = SocketType::INT,
+				 .m_Value = value,
+				 .m_Color = DEFAULT_SOCKET_COLOR,
+				 .m_Shape = SocketShape::CIRCLE,
+				 .m_HasValue = true };
 	}
 
 	SocketDeclaration BoolSocket(const char* name, bool value = false)
 	{
 		return
 		{
-			name, SocketType::BOOL, value ? 1.0f : 0.0f, DEFAULT_SOCKET_COLOR, SocketShape::CIRCLE,
-			true,
+			.m_Name = name,
+			.m_Type = SocketType::BOOL,
+			.m_Value = value ? 1.0f : 0.0f,
+			.m_Color = DEFAULT_SOCKET_COLOR,
+			.m_Shape = SocketShape::CIRCLE,
+			.m_HasValue = true,
 		};
 	}
 
@@ -70,40 +86,57 @@ namespace
 	)
 	{
 		return
-		{ name,
-				 SocketType::COLOR,
-				 0.0f,
-				 color,
-				 varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
-				 true };
+		{ .m_Name = name,
+				 .m_Type = SocketType::COLOR,
+				 .m_Value = 0.0f,
+				 .m_Color = color,
+				 .m_Shape = varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
+				 .m_HasValue = true };
 	}
 
 	SocketDeclaration ShaderSocket(const char* name)
 	{
-		return { name, SocketType::SHADER, 0.0f, DEFAULT_SOCKET_COLOR, SocketShape::CIRCLE, false };
+		return
+		{ .m_Name = name,
+				 .m_Type = SocketType::SHADER,
+				 .m_Value = 0.0f,
+				 .m_Color = DEFAULT_SOCKET_COLOR,
+				 .m_Shape = SocketShape::CIRCLE,
+				 .m_HasValue = false };
 	}
 	SocketDeclaration MaskSocket(const char* name, bool varying = true)
 	{
 		return
 		{
-			name,
-			SocketType::MASK,
-			0.0f,
-			DEFAULT_SOCKET_COLOR,
-			varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
-			false,
+			.m_Name = name,
+			.m_Type = SocketType::MASK,
+			.m_Value = 0.0f,
+			.m_Color = DEFAULT_SOCKET_COLOR,
+			.m_Shape = varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
+			.m_HasValue = false,
 		};
 	}
 	SocketDeclaration TextureSocket(const char* name)
 	{
 		return
 		{
-			name, SocketType::TEXTURE, 0.0f, DEFAULT_SOCKET_COLOR, SocketShape::SQUARE, false,
+			.m_Name = name,
+			.m_Type = SocketType::TEXTURE,
+			.m_Value = 0.0f,
+			.m_Color = DEFAULT_SOCKET_COLOR,
+			.m_Shape = SocketShape::SQUARE,
+			.m_HasValue = false,
 		};
 	}
 	SocketDeclaration StringSocket(const char* name)
 	{
-		return { name, SocketType::STRING, 0.0f, DEFAULT_SOCKET_COLOR, SocketShape::CIRCLE, false };
+		return
+		{ .m_Name = name,
+				 .m_Type = SocketType::STRING,
+				 .m_Value = 0.0f,
+				 .m_Color = DEFAULT_SOCKET_COLOR,
+				 .m_Shape = SocketShape::CIRCLE,
+				 .m_HasValue = false };
 	}
 
 	std::vector<NodeType> BuildMockNodeTypes()
@@ -111,290 +144,587 @@ namespace
 		std::vector<NodeType> kinds;
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
     // Input
-		kinds.push_back({ "Texture Coordinate",
-						  NodeCategory::INPUT,
-						  "UV, object and camera coordinates",
+		kinds.push_back({ .m_Name = "Texture Coordinate",
+						  .m_Category = NodeCategory::INPUT,
+						  .m_Description = "UV, object and camera coordinates",
+						  .m_Outputs =
 						  { VectorSocket("UV", 0, true, false),
-							VectorSocket("Object", 0, true, false),
-							VectorSocket("Normal", 0, true, false) },
-						  {},
-						  0,
-						  { 0.184f, 0.373f, 0.561f, 1.0f } });
+										 VectorSocket("Object", 0, true, false),
+										 VectorSocket("Normal", 0, true, false) },
+						  .m_Inputs = {},
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.184f,
+							  .g = 0.373f,
+							  .b = 0.561f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Time",
-						  NodeCategory::INPUT,
-						  "Seconds since start",
-						  { FloatSocket("Seconds") },
-						  {},
-						  0,
-						  { 0.184f, 0.373f, 0.561f, 1.0f } });
+		kinds.push_back({ .m_Name = "Time",
+						  .m_Category = NodeCategory::INPUT,
+						  .m_Description = "Seconds since start",
+						  .m_Outputs = { FloatSocket("Seconds") },
+						  .m_Inputs = {},
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.184f,
+							  .g = 0.373f,
+							  .b = 0.561f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Value",
-						  NodeCategory::INPUT,
-						  "A constant number",
-						  { FloatSocket("Value") },
-						  { FloatSocket("Value", 0.5f) },
-						  0,
-						  DEFAULT_SOCKET_COLOR });
+		kinds.push_back({ .m_Name = "Value",
+						  .m_Category = NodeCategory::INPUT,
+						  .m_Description = "A constant number",
+						  .m_Outputs = { FloatSocket("Value") },
+						  .m_Inputs = { FloatSocket("Value", 0.5f) },
+						  .m_Flags = 0,
+						  .m_PreviewColor = DEFAULT_SOCKET_COLOR });
 
-		kinds.push_back({ "RGB",
-						  NodeCategory::INPUT,
-						  "A constant colour",
-						  { ColorSocket("Color") },
-						  { ColorSocket("Color", { 0.851f, 0.416f, 0.227f, 1.0f }) },
-						  previewFlag,
-						  { 0.851f, 0.416f, 0.227f, 1.0f } });
+		kinds.push_back({ .m_Name = "RGB",
+						  .m_Category = NodeCategory::INPUT,
+						  .m_Description = "A constant colour",
+						  .m_Outputs = { ColorSocket("Color") },
+						  .m_Inputs =
+						  { ColorSocket
+						  (
+							  "Color",
+							  {
+								  .r = 0.851f,
+								  .g = 0.416f,
+								  .b = 0.227f,
+								  .a = 1.0f,
+							  }
+						  ) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.851f,
+							  .g = 0.416f,
+							  .b = 0.227f,
+							  .a = 1.0f,
+						  } });
 
     // Texture
-		kinds.push_back({ "Noise Texture",
-						  NodeCategory::TEXTURE,
-						  "Fractal noise",
+		kinds.push_back({ .m_Name = "Noise Texture",
+						  .m_Category = NodeCategory::TEXTURE,
+						  .m_Description = "Fractal noise",
+						  .m_Outputs =
 						  { FloatSocket("Fac", 0, true),
-							ColorSocket("Color", DEFAULT_SOCKET_COLOR, true) },
+										 ColorSocket("Color", DEFAULT_SOCKET_COLOR, true) },
+						  .m_Inputs =
 						  { VectorSocket("Vector", 0, true, false),
-							FloatSocket("Scale", 5.0f),
-							FloatSocket("Detail", 2.0f),
-							FloatSocket("Roughness", 0.5f) },
-						  previewFlag,
-						  { 0.561f, 0.478f, 0.353f, 1.0f },
-						  "GPU" });
+										FloatSocket("Scale", 5.0f),
+										FloatSocket("Detail", 2.0f),
+										FloatSocket("Roughness", 0.5f) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+						      .r = 0.561f,
+						      .g = 0.478f,
+						      .b = 0.353f,
+						      .a = 1.0f,
+						  },
+						  .m_Badge = "GPU" });
 
-		kinds.push_back({ "Image Texture",
-						  NodeCategory::TEXTURE,
-						  "Sample an image",
+		kinds.push_back({ .m_Name = "Image Texture",
+						  .m_Category = NodeCategory::TEXTURE,
+						  .m_Description = "Sample an image",
+						  .m_Outputs =
 						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
-							FloatSocket("Alpha", 0, true) },
-						  { VectorSocket("Vector", 0, true, false), TextureSocket("Image") },
-						  previewFlag,
-						  { 0.31f, 0.498f, 0.624f, 1.0f },
-						  "GPU" });
-
-		kinds.push_back({ "Checker Texture",
-						  NodeCategory::TEXTURE,
-						  "Two-colour checker",
-						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
-							FloatSocket("Fac", 0, true) },
+										 FloatSocket("Alpha", 0, true) },
+						  .m_Inputs =
 						  { VectorSocket("Vector", 0, true, false),
-							ColorSocket("Color1", { 0.902f, 0.902f, 0.902f, 1.0f }),
-							ColorSocket("Color2", { 0.125f, 0.125f, 0.125f, 1.0f }),
-							FloatSocket("Scale", 5.0f) },
-						  previewFlag,
-						  { 0.69f, 0.69f, 0.69f, 1.0f } });
+										TextureSocket("Image") },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+						      .r = 0.31f,
+						      .g = 0.498f,
+						      .b = 0.624f,
+						      .a = 1.0f,
+						  },
+						  .m_Badge = "GPU" });
 
-		kinds.push_back({ "Gradient Texture",
-						  NodeCategory::TEXTURE,
-						  "Linear gradient",
+		kinds.push_back({ .m_Name = "Checker Texture",
+						  .m_Category = NodeCategory::TEXTURE,
+						  .m_Description = "Two-colour checker",
+						  .m_Outputs =
 						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
-							FloatSocket("Fac", 0, true) },
-						  { VectorSocket("Vector", 0, true, false) },
-						  previewFlag,
-						  { 0.416f, 0.416f, 0.627f, 1.0f } });
+										 FloatSocket("Fac", 0, true) },
+						  .m_Inputs =
+						  { VectorSocket("Vector", 0, true, false),
+										ColorSocket
+										(
+											"Color1",
+											{
+												.r = 0.902f,
+												.g = 0.902f,
+												.b = 0.902f,
+												.a = 1.0f,
+											}
+										),
+										ColorSocket
+										(
+											"Color2",
+											{
+												.r = 0.125f,
+												.g = 0.125f,
+												.b = 0.125f,
+												.a = 1.0f,
+											}
+										),
+										FloatSocket("Scale", 5.0f) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.69f,
+							  .g = 0.69f,
+							  .b = 0.69f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Voronoi Texture",
-						  NodeCategory::TEXTURE,
-						  "Cellular noise",
+		kinds.push_back({ .m_Name = "Gradient Texture",
+						  .m_Category = NodeCategory::TEXTURE,
+						  .m_Description = "Linear gradient",
+						  .m_Outputs =
+						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
+										 FloatSocket("Fac", 0, true) },
+						  .m_Inputs = { VectorSocket("Vector", 0, true, false) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.416f,
+							  .g = 0.416f,
+							  .b = 0.627f,
+							  .a = 1.0f,
+						  } });
+
+		kinds.push_back({ .m_Name = "Voronoi Texture",
+						  .m_Category = NodeCategory::TEXTURE,
+						  .m_Description = "Cellular noise",
+						  .m_Outputs =
 						  { FloatSocket("Distance", 0, true),
-							ColorSocket("Color", DEFAULT_SOCKET_COLOR, true) },
+										 ColorSocket("Color", DEFAULT_SOCKET_COLOR, true) },
+						  .m_Inputs =
 						  { VectorSocket("Vector", 0, true, false),
-							FloatSocket("Scale", 5.0f),
-							FloatSocket("Randomness", 1.0f) },
-						  previewFlag,
-						  { 0.353f, 0.604f, 0.541f, 1.0f },
-						  "GPU" });
+										FloatSocket("Scale", 5.0f),
+										FloatSocket("Randomness", 1.0f) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+						      .r = 0.353f,
+						      .g = 0.604f,
+						      .b = 0.541f,
+						      .a = 1.0f,
+						  },
+						  .m_Badge = "GPU" });
 
     // Colour
-		kinds.push_back({ "Mix Color",
-						  NodeCategory::COLOR,
-						  "Blend two colours",
-						  { ColorSocket("Result", DEFAULT_SOCKET_COLOR, true) },
+		kinds.push_back({ .m_Name = "Mix Color",
+						  .m_Category = NodeCategory::COLOR,
+						  .m_Description = "Blend two colours",
+						  .m_Outputs = { ColorSocket("Result", DEFAULT_SOCKET_COLOR, true) },
+						  .m_Inputs =
 						  { FloatSocket("Factor", 0.5f),
-							ColorSocket("A", { 0.188f, 0.188f, 0.188f, 1.0f }),
-							ColorSocket("B", { 0.784f, 0.784f, 0.784f, 1.0f }) },
-						  previewFlag,
-						  { 0.541f, 0.416f, 0.604f, 1.0f } });
+										ColorSocket
+										(
+											"A",
+											{
+												.r = 0.188f,
+												.g = 0.188f,
+												.b = 0.188f,
+												.a = 1.0f,
+											}
+										),
+										ColorSocket
+										(
+											"B",
+											{
+												.r = 0.784f,
+												.g = 0.784f,
+												.b = 0.784f,
+												.a = 1.0f,
+											}
+										) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.541f,
+							  .g = 0.416f,
+							  .b = 0.604f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Color Ramp",
-						  NodeCategory::COLOR,
-						  "Map a value to a gradient",
+		kinds.push_back({ .m_Name = "Color Ramp",
+						  .m_Category = NodeCategory::COLOR,
+						  .m_Description = "Map a value to a gradient",
+						  .m_Outputs =
 						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
-							FloatSocket("Alpha", 0, true) },
-						  { FloatSocket("Fac", 0.5f, true) },
-						  previewFlag,
-						  { 0.604f, 0.478f, 0.353f, 1.0f } });
+										 FloatSocket("Alpha", 0, true) },
+						  .m_Inputs = { FloatSocket("Fac", 0.5f, true) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.604f,
+							  .g = 0.478f,
+							  .b = 0.353f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Hue Saturation",
-						  NodeCategory::COLOR,
-						  "Adjust hue, saturation, value",
-						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true) },
+		kinds.push_back({ .m_Name = "Hue Saturation",
+						  .m_Category = NodeCategory::COLOR,
+						  .m_Description = "Adjust hue, saturation, value",
+						  .m_Outputs = { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true) },
+						  .m_Inputs =
 						  { FloatSocket("Hue", 0.5f),
-							FloatSocket("Saturation", 1.0f),
-							FloatSocket("Value", 1.0f),
-							ColorSocket("Color") },
-						  0,
-						  { 0.478f, 0.416f, 0.651f, 1.0f } });
+										FloatSocket("Saturation", 1.0f),
+										FloatSocket("Value", 1.0f),
+										ColorSocket("Color") },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.478f,
+							  .g = 0.416f,
+							  .b = 0.651f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Invert",
-						  NodeCategory::COLOR,
-						  "Invert a colour",
-						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true) },
-						  { FloatSocket("Fac", 1.0f), ColorSocket("Color") },
-						  0,
-						  { 0.478f, 0.416f, 0.651f, 1.0f } });
+		kinds.push_back({ .m_Name = "Invert",
+						  .m_Category = NodeCategory::COLOR,
+						  .m_Description = "Invert a colour",
+						  .m_Outputs = { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true) },
+						  .m_Inputs = { FloatSocket("Fac", 1.0f), ColorSocket("Color") },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.478f,
+							  .g = 0.416f,
+							  .b = 0.651f,
+							  .a = 1.0f,
+						  } });
 
     // Vector
-		kinds.push_back({ "Mapping",
-						  NodeCategory::VECTOR,
-						  "Translate, rotate and scale coordinates",
-						  { VectorSocket("Vector") },
+		kinds.push_back({ .m_Name = "Mapping",
+						  .m_Category = NodeCategory::VECTOR,
+						  .m_Description = "Translate, rotate and scale coordinates",
+						  .m_Outputs = { VectorSocket("Vector") },
+						  .m_Inputs =
 						  { VectorSocket("Vector", 0, true, false),
-							VectorSocket("Location", 0.0f, false),
-							VectorSocket("Rotation", 0.0f, false),
-							VectorSocket("Scale", 1.0f, false) },
-						  0,
-						  { 0.247f, 0.247f, 0.659f, 1.0f } });
+										VectorSocket("Location", 0.0f, false),
+										VectorSocket("Rotation", 0.0f, false),
+										VectorSocket("Scale", 1.0f, false) },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.247f,
+							  .g = 0.247f,
+							  .b = 0.659f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Normal Map",
-						  NodeCategory::VECTOR,
-						  "Convert a normal map to a normal",
-						  { VectorSocket("Normal") },
+		kinds.push_back({ .m_Name = "Normal Map",
+						  .m_Category = NodeCategory::VECTOR,
+						  .m_Description = "Convert a normal map to a normal",
+						  .m_Outputs = { VectorSocket("Normal") },
+						  .m_Inputs =
 						  { FloatSocket("Strength", 1.0f),
-							ColorSocket("Color", { 0.502f, 0.502f, 1.0f, 1.0f }, true) },
-						  0,
-						  { 0.247f, 0.247f, 0.659f, 1.0f } });
+										ColorSocket
+										(
+											"Color",
+											{
+												.r = 0.502f,
+												.g = 0.502f,
+												.b = 1.0f,
+												.a = 1.0f,
+											},
+											true
+										) },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.247f,
+							  .g = 0.247f,
+							  .b = 0.659f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Vector Math",
-						  NodeCategory::VECTOR,
-						  "Operate on vectors",
-						  { VectorSocket("Result"), FloatSocket("Value", 0, true) },
-						  { VectorSocket("A", 0.0f, true), VectorSocket("B", 1.0f, true) },
-						  0,
-						  { 0.247f, 0.247f, 0.659f, 1.0f } });
+		kinds.push_back({ .m_Name = "Vector Math",
+						  .m_Category = NodeCategory::VECTOR,
+						  .m_Description = "Operate on vectors",
+						  .m_Outputs = { VectorSocket("Result"), FloatSocket("Value", 0, true) },
+						  .m_Inputs =
+						  { VectorSocket("A", 0.0f, true),
+										VectorSocket("B", 1.0f, true) },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.247f,
+							  .g = 0.247f,
+							  .b = 0.659f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Bump",
-						  NodeCategory::VECTOR,
-						  "Perturb the normal from a height",
-						  { VectorSocket("Normal") },
+		kinds.push_back({ .m_Name = "Bump",
+						  .m_Category = NodeCategory::VECTOR,
+						  .m_Description = "Perturb the normal from a height",
+						  .m_Outputs = { VectorSocket("Normal") },
+						  .m_Inputs =
 						  { FloatSocket("Strength", 1.0f),
-							FloatSocket("Height", 0, true),
-							VectorSocket("Normal", 0, true, false) },
-						  0,
-						  { 0.247f, 0.247f, 0.659f, 1.0f } });
+										FloatSocket("Height", 0, true),
+										VectorSocket("Normal", 0, true, false) },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.247f,
+							  .g = 0.247f,
+							  .b = 0.659f,
+							  .a = 1.0f,
+						  } });
 
     // Shader
-		kinds.push_back({ "Principled BSDF",
-						  NodeCategory::SHADER,
-						  "Physically based surface",
-						  { ShaderSocket("BSDF") },
-						  { ColorSocket("Base Color", { 0.8f, 0.478f, 0.227f, 1.0f }),
-							FloatSocket("Metallic", 0.0f),
-							FloatSocket("Roughness", 0.5f),
-							FloatSocket("IOR", 1.45f),
-							VectorSocket("Normal", 0, true, false),
-							ColorSocket("Emission", { 0.0f, 0.0f, 0.0f, 1.0f }) },
-						  previewFlag,
-						  { 0.8f, 0.478f, 0.227f, 1.0f },
-						  "GPU" });
+		kinds.push_back({ .m_Name = "Principled BSDF",
+						  .m_Category = NodeCategory::SHADER,
+						  .m_Description = "Physically based surface",
+						  .m_Outputs = { ShaderSocket("BSDF") },
+						  .m_Inputs =
+						  { ColorSocket
+										(
+											"Base Color",
+											{
+											    .r = 0.8f,
+											    .g = 0.478f,
+											    .b = 0.227f,
+											    .a = 1.0f,
+											}
+										),
+										FloatSocket("Metallic", 0.0f),
+										FloatSocket("Roughness", 0.5f),
+										FloatSocket("IOR", 1.45f),
+										VectorSocket("Normal", 0, true, false),
+										ColorSocket
+										(
+											"Emission",
+											{
+											    .r = 0.0f,
+											    .g = 0.0f,
+											    .b = 0.0f,
+											    .a = 1.0f,
+											}
+										) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+						      .r = 0.8f,
+						      .g = 0.478f,
+						      .b = 0.227f,
+						      .a = 1.0f,
+						  },
+						  .m_Badge = "GPU" });
 
-		kinds.push_back({ "Diffuse BSDF",
-						  NodeCategory::SHADER,
-						  "Lambert diffuse",
-						  { ShaderSocket("BSDF") },
-						  { ColorSocket("Color", { 0.8f, 0.8f, 0.8f, 1.0f }),
-							FloatSocket("Roughness", 0.0f),
-							VectorSocket("Normal", 0, true, false) },
-						  previewFlag,
-						  { 0.69f, 0.69f, 0.69f, 1.0f } });
+		kinds.push_back({ .m_Name = "Diffuse BSDF",
+						  .m_Category = NodeCategory::SHADER,
+						  .m_Description = "Lambert diffuse",
+						  .m_Outputs = { ShaderSocket("BSDF") },
+						  .m_Inputs =
+						  { ColorSocket
+										(
+											"Color",
+											{
+												.r = 0.8f,
+												.g = 0.8f,
+												.b = 0.8f,
+												.a = 1.0f,
+											}
+										),
+										FloatSocket("Roughness", 0.0f),
+										VectorSocket("Normal", 0, true, false) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.69f,
+							  .g = 0.69f,
+							  .b = 0.69f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Emission",
-						  NodeCategory::SHADER,
-						  "Light-emitting surface",
-						  { ShaderSocket("Emission") },
-						  { ColorSocket("Color", { 1.0f, 0.851f, 0.541f, 1.0f }),
-							FloatSocket("Strength", 1.0f) },
-						  previewFlag,
-						  { 1.0f, 0.851f, 0.541f, 1.0f } });
+		kinds.push_back({ .m_Name = "Emission",
+						  .m_Category = NodeCategory::SHADER,
+						  .m_Description = "Light-emitting surface",
+						  .m_Outputs = { ShaderSocket("Emission") },
+						  .m_Inputs =
+						  { ColorSocket
+										(
+											"Color",
+											{
+												.r = 1.0f,
+												.g = 0.851f,
+												.b = 0.541f,
+												.a = 1.0f,
+											}
+										),
+										FloatSocket("Strength", 1.0f) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+							  .r = 1.0f,
+							  .g = 0.851f,
+							  .b = 0.541f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back
-		(
-			{ "Mix Shader",
-			  NodeCategory::SHADER,
-			  "Blend two shaders",
-			  { ShaderSocket("Shader") },
-			  { FloatSocket("Fac", 0.5f), ShaderSocket("Shader"), ShaderSocket("Shader") },
-			  0,
-			  { 0.18f, 0.541f, 0.243f, 1.0f } }
-		);
+		kinds.push_back({ .m_Name = "Mix Shader",
+						  .m_Category = NodeCategory::SHADER,
+						  .m_Description = "Blend two shaders",
+						  .m_Outputs = { ShaderSocket("Shader") },
+						  .m_Inputs =
+						  { FloatSocket("Fac", 0.5f),
+										ShaderSocket("Shader"),
+										ShaderSocket("Shader") },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.18f,
+							  .g = 0.541f,
+							  .b = 0.243f,
+							  .a = 1.0f,
+						  } });
 
     // Utility
-		kinds.push_back({ "Math",
-						  NodeCategory::UTILITY,
-						  "Operate on numbers",
-						  { FloatSocket("Value") },
-						  { FloatSocket("A", 0.5f), FloatSocket("B", 0.5f) },
-						  0,
-						  { 0.373f, 0.478f, 0.165f, 1.0f } });
+		kinds.push_back({ .m_Name = "Math",
+						  .m_Category = NodeCategory::UTILITY,
+						  .m_Description = "Operate on numbers",
+						  .m_Outputs = { FloatSocket("Value") },
+						  .m_Inputs = { FloatSocket("A", 0.5f), FloatSocket("B", 0.5f) },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.373f,
+							  .g = 0.478f,
+							  .b = 0.165f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Map Range",
-						  NodeCategory::UTILITY,
-						  "Remap a value between ranges",
-						  { FloatSocket("Result") },
+		kinds.push_back({ .m_Name = "Map Range",
+						  .m_Category = NodeCategory::UTILITY,
+						  .m_Description = "Remap a value between ranges",
+						  .m_Outputs = { FloatSocket("Result") },
+						  .m_Inputs =
 						  { FloatSocket("Value", 1.0f),
-							FloatSocket("From Min", 0.0f),
-							FloatSocket("From Max", 1.0f),
-							FloatSocket("To Min", 0.0f) },
-						  0,
-						  { 0.373f, 0.478f, 0.165f, 1.0f } });
+										FloatSocket("From Min", 0.0f),
+										FloatSocket("From Max", 1.0f),
+										FloatSocket("To Min", 0.0f) },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.373f,
+							  .g = 0.478f,
+							  .b = 0.165f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Integer",
-						  NodeCategory::UTILITY,
-						  "A constant integer",
-						  { IntSocket("Integer") },
-						  { IntSocket("Integer", 3) },
-						  0,
-						  { 0.349f, 0.549f, 0.361f, 1.0f } });
+		kinds.push_back({ .m_Name = "Integer",
+						  .m_Category = NodeCategory::UTILITY,
+						  .m_Description = "A constant integer",
+						  .m_Outputs = { IntSocket("Integer") },
+						  .m_Inputs = { IntSocket("Integer", 3) },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.349f,
+							  .g = 0.549f,
+							  .b = 0.361f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Boolean Math",
-						  NodeCategory::UTILITY,
-						  "Operate on booleans",
-						  { BoolSocket("Boolean") },
-						  { BoolSocket("A", true), BoolSocket("B", false) },
-						  0,
-						  { 0.373f, 0.478f, 0.165f, 1.0f } });
+		kinds.push_back({ .m_Name = "Boolean Math",
+						  .m_Category = NodeCategory::UTILITY,
+						  .m_Description = "Operate on booleans",
+						  .m_Outputs = { BoolSocket("Boolean") },
+						  .m_Inputs = { BoolSocket("A", true), BoolSocket("B", false) },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.373f,
+							  .g = 0.478f,
+							  .b = 0.165f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Threshold",
-						  NodeCategory::UTILITY,
-						  "Turn a value into a mask",
-						  { MaskSocket("Mask") },
-						  { FloatSocket("Value", 0.5f, true), FloatSocket("Threshold", 0.5f) },
-						  0,
-						  { 0.373f, 0.478f, 0.165f, 1.0f } });
+		kinds.push_back({ .m_Name = "Threshold",
+						  .m_Category = NodeCategory::UTILITY,
+						  .m_Description = "Turn a value into a mask",
+						  .m_Outputs = { MaskSocket("Mask") },
+						  .m_Inputs =
+						  { FloatSocket("Value", 0.5f, true),
+										FloatSocket("Threshold", 0.5f) },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.373f,
+							  .g = 0.478f,
+							  .b = 0.165f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Sampler",
-						  NodeCategory::UTILITY,
-						  "A texture sampler resource",
-						  { TextureSocket("Sampler") },
-						  { StringSocket("Name") },
-						  0,
-						  { 0.373f, 0.478f, 0.165f, 1.0f } });
+		kinds.push_back({ .m_Name = "Sampler",
+						  .m_Category = NodeCategory::UTILITY,
+						  .m_Description = "A texture sampler resource",
+						  .m_Outputs = { TextureSocket("Sampler") },
+						  .m_Inputs = { StringSocket("Name") },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.373f,
+							  .g = 0.478f,
+							  .b = 0.165f,
+							  .a = 1.0f,
+						  } });
 
     // Output
-		kinds.push_back({ "Material Output",
-						  NodeCategory::OUTPUT,
-						  "The material result",
-						  {},
+		kinds.push_back({ .m_Name = "Material Output",
+						  .m_Category = NodeCategory::OUTPUT,
+						  .m_Description = "The material result",
+						  .m_Outputs = {},
+						  .m_Inputs =
 						  { ShaderSocket("Surface"),
-							ShaderSocket("Volume"),
-							VectorSocket("Displacement", 0, true, false) },
-						  0,
-						  { 0.541f, 0.184f, 0.271f, 1.0f } });
+										ShaderSocket("Volume"),
+										VectorSocket("Displacement", 0, true, false) },
+						  .m_Flags = 0,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.541f,
+							  .g = 0.184f,
+							  .b = 0.271f,
+							  .a = 1.0f,
+						  } });
 
-		kinds.push_back({ "Preview",
-						  NodeCategory::OUTPUT,
-						  "Show a value in the preview",
-						  {},
-						  { ColorSocket("Color", { 0.502f, 0.502f, 0.502f, 1.0f }, true) },
-						  previewFlag,
-						  { 0.541f, 0.184f, 0.271f, 1.0f } });
+		kinds.push_back({ .m_Name = "Preview",
+						  .m_Category = NodeCategory::OUTPUT,
+						  .m_Description = "Show a value in the preview",
+						  .m_Outputs = {},
+						  .m_Inputs =
+						  { ColorSocket
+						  (
+							  "Color",
+							  {
+								  .r = 0.502f,
+								  .g = 0.502f,
+								  .b = 0.502f,
+								  .a = 1.0f,
+							  },
+							  true
+						  ) },
+						  .m_Flags = previewFlag,
+						  .m_PreviewColor =
+						  {
+							  .r = 0.541f,
+							  .g = 0.184f,
+							  .b = 0.271f,
+							  .a = 1.0f,
+						  } });
 
 		return kinds;
 	}

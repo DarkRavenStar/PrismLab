@@ -89,7 +89,13 @@ namespace render
 	{
 		const f32 x = std::max(static_cast<f32>(code[0]) / SNORM16_MAX, -1.0f);
 		const f32 y = std::max(static_cast<f32>(code[1]) / SNORM16_MAX, -1.0f);
-		core::Vec3 direction = { x, y, 1.0f - std::fabs(x) - std::fabs(y) };
+		core::Vec3 direction =
+		{
+			.x = x,
+			.y = y,
+			.z = 1.0f - std::fabs(x) - std::fabs(y),
+		};
+
 		const f32 fold = std::clamp(-direction.z, 0.0f, 1.0f);
 		direction.x += direction.x >= 0.0f ? -fold : fold;
 		direction.y += direction.y >= 0.0f ? -fold : fold;
@@ -103,7 +109,11 @@ namespace render
 		std::memcpy(packed.m_Position, vertex.m_Position, sizeof packed.m_Position);
 		EncodeOctahedral
 		(
-			{ vertex.m_Normal[0], vertex.m_Normal[1], vertex.m_Normal[2] },
+			{
+				.x = vertex.m_Normal[0],
+				.y = vertex.m_Normal[1],
+				.z = vertex.m_Normal[2],
+			},
 			packed.m_Normal
 		);
 
@@ -118,7 +128,13 @@ namespace render
 			return packed;
 		}
 
-		const core::Vec3 direction = { tangent[0], tangent[1], tangent[2] };
+		const core::Vec3 direction =
+		{
+			.x = tangent[0],
+			.y = tangent[1],
+			.z = tangent[2],
+		};
+
 		if (!(Dot(direction, direction) > MIN_TANGENT_LENGTH_SQUARED))
 		{
 			return packed;

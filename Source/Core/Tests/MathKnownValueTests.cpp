@@ -53,7 +53,16 @@ TEST_CASE("KnownProjectedPoint")
 	// With the first perspective above, the point (1, 1, -2) is at distance 2 along the view axis:
 	//   clip x = 1 * 1 = 1, clip y = 1, clip z = -1.5 * -2 - 1.5 = 1.5, clip w = -z = 2.
 	//   Divide by w: (0.5, 0.5, 0.75).
-	const Vec3 p = ProjectPoint(Perspective(PI * 0.5f, 1.0f, 1.0f, 3.0f), { 1.0f, 1.0f, -2.0f });
+	const Vec3 p = ProjectPoint
+	(
+		Perspective(PI * 0.5f, 1.0f, 1.0f, 3.0f),
+		{
+			.x = 1.0f,
+			.y = 1.0f,
+			.z = -2.0f,
+		}
+	);
+
 	CHECK(std::fabs(p.x - 0.5f) <= TRIG);
 	CHECK(std::fabs(p.y - 0.5f) <= TRIG);
 	CHECK(std::fabs(p.z - 0.75f) <= TRIG);
@@ -91,7 +100,29 @@ TEST_CASE("KnownLookAtMatrices")
 		//   rows: (s, -dot(s, eye)) = (1, 0, 0, 0);  (u, -dot(u, eye)) = (0, 1, 0, 0);  (-f, dot(f, eye)) = (0, 0, 1, -5);  (0, 0, 0, 1).
 		// The world origin lands at view z = -5 (five units in front of the camera), the eye at the view origin.
 		const f32 expected[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -5, 0, 0, 0, 1 };
-		CheckMatrix(LookAt({ 0, 0, 5 }, { 0, 0, 0 }, { 0, 1, 0 }), expected, EXACT);
+		CheckMatrix
+		(
+			LookAt
+			(
+				{
+					.x = 0,
+					.y = 0,
+					.z = 5,
+				},
+				{
+					.x = 0,
+					.y = 0,
+					.z = 0,
+				},
+				{
+					.x = 0,
+					.y = 1,
+					.z = 0,
+				}
+			),
+			expected,
+			EXACT
+		);
 	}
 	{
 		// Eye (2, 0, 0) looking at the origin, up +y: the camera looks along -x.
@@ -100,15 +131,65 @@ TEST_CASE("KnownLookAtMatrices")
 		//   rows: (0, 0, -1, -dot(s, eye) = 0);  (0, 1, 0, 0);  (-f = (1, 0, 0), dot(f, eye) = -2);  (0, 0, 0, 1).
 		// The world origin lands at view (0, 0, -2): two units in front.  World -z (to the right of the eye) lands at view +x.
 		const f32 expected[16] = { 0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, -2, 0, 0, 0, 1 };
-		const Mat4 view = LookAt({ 2, 0, 0 }, { 0, 0, 0 }, { 0, 1, 0 });
+		const Mat4 view = LookAt
+		(
+			{
+				.x = 2,
+				.y = 0,
+				.z = 0,
+			},
+			{
+				.x = 0,
+				.y = 0,
+				.z = 0,
+			},
+			{
+				.x = 0,
+				.y = 1,
+				.z = 0,
+			}
+		);
+
 		CheckMatrix(view, expected, EXACT);
-		const Vec4 origin = Multiply(view, Vec4{ 0, 0, 0, 1 });
+		const Vec4 origin = Multiply
+		(
+			view,
+			Vec4{
+				.x = 0,
+				.y = 0,
+				.z = 0,
+				.w = 1,
+			}
+		);
+
 		CHECK((origin.x == 0.0f && origin.y == 0.0f && origin.z == -2.0f && origin.w == 1.0f));
 	}
 	{
 		// Eye at the origin looking down -z: the view matrix is the identity (this is the definition of view space).
 		const f32 expected[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
-		CheckMatrix(LookAt({ 0, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 }), expected, EXACT);
+		CheckMatrix
+		(
+			LookAt
+			(
+				{
+					.x = 0,
+					.y = 0,
+					.z = 0,
+				},
+				{
+					.x = 0,
+					.y = 0,
+					.z = -1,
+				},
+				{
+					.x = 0,
+					.y = 1,
+					.z = 0,
+				}
+			),
+			expected,
+			EXACT
+		);
 	}
 }
 
@@ -131,10 +212,29 @@ TEST_CASE("KnownProductsAndTransforms")
 	scale.m_Values[0] = 2.0f;
 	scale.m_Values[5] = 3.0f;
 	scale.m_Values[10] = 4.0f;
-	const Vec4 moved = Multiply(Multiply(a, scale), Vec4{ 1, 1, 1, 1 });
+	const Vec4 moved = Multiply
+	(
+		Multiply(a, scale),
+		Vec4{
+			.x = 1,
+			.y = 1,
+			.z = 1,
+			.w = 1,
+		}
+	);
+
 	CHECK((moved.x == 3.0f && moved.y == 5.0f && moved.z == 7.0f && moved.w == 1.0f));
 	// The same through the affine form: Compose(T, S) applied to (1, 1, 1).
-	const Vec3 p = TransformPoint(Compose(ToAffine(a), ToAffine(scale)), { 1, 1, 1 });
+	const Vec3 p = TransformPoint
+	(
+		Compose(ToAffine(a), ToAffine(scale)),
+		{
+			.x = 1,
+			.y = 1,
+			.z = 1,
+		}
+	);
+
 	CHECK((p.x == 3.0f && p.y == 5.0f && p.z == 7.0f));
 }
 
@@ -142,12 +242,39 @@ TEST_CASE("KnownRotations")
 {
 	// A rotation about +y by 90 degrees (right-handed) takes +x to -z and +z to +x.
 	//   MakeAffine uses rows (c, 0, s), (0, 1, 0), (-s, 0, c) with c = cos 90 = 0 and s = sin 90 = 1; column 0 = (c, 0, -s) = (0, 0, -1).
-	const Vec3 x = TransformPoint(MakeAffine({ 0, 0, 0 }, PI * 0.5f, 1.0f), { 1, 0, 0 });
+	const Vec3 x = TransformPoint
+	(
+		MakeAffine
+		(
+			{
+				.x = 0,
+				.y = 0,
+				.z = 0,
+			},
+			PI * 0.5f,
+			1.0f
+		),
+		{
+			.x = 1,
+			.y = 0,
+			.z = 0,
+		}
+	);
+
 	CHECK(std::fabs(x.x) <= TRIG);
 	CHECK(std::fabs(x.y) <= TRIG);
 	CHECK(std::fabs(x.z + 1.0f) <= TRIG);
 	// The quaternion of that rotation: axis (0, 1, 0), half angle 45 degrees: (0, sin 45, 0, cos 45) = (0, 0.70710678, 0, 0.70710678).
-	const Quat q = QuatFromAxisAngle({ 0, 1, 0 }, PI * 0.5f);
+	const Quat q = QuatFromAxisAngle
+	(
+		{
+			.x = 0,
+			.y = 1,
+			.z = 0,
+		},
+		PI * 0.5f
+	);
+
 	CHECK(std::fabs(q.x) <= TRIG);
 	CHECK(std::fabs(q.y - 0.70710678f) <= TRIG);
 	CHECK(std::fabs(q.z) <= TRIG);
@@ -174,7 +301,24 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 	const Frustum frustum = ExtractFrustum(Multiply
 	(
 		Perspective(PI * 0.5f, 1.0f, 1.0f, 3.0f),
-		LookAt({ 0, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 })
+		LookAt
+		(
+			{
+				.x = 0,
+				.y = 0,
+				.z = 0,
+			},
+			{
+				.x = 0,
+				.y = 0,
+				.z = -1,
+			},
+			{
+				.x = 0,
+				.y = 1,
+				.z = 0,
+			}
+		)
 	));
 
 	const f32 h = 0.70710678f;
@@ -211,60 +355,108 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 	};
 	const Case cases[] =
 	{ {
+							   .m_Sphere=
 							   {
-								   { 0, 0, -2 },
-								   0.1f,
+								   .m_Center=
+								   {
+								       .x=0,
+								       .y=0,
+								       .z=-2,
+								   },
+								   .m_Radius=0.1f,
 							   },
-							   true,
+							   .m_IsInside=true,
 						   },
 						   {
+							   .m_Sphere=
 							   {
-								   { -5, 0, -2 },
-								   0.1f,
+								   .m_Center=
+								   {
+								       .x=-5,
+								       .y=0,
+								       .z=-2,
+								   },
+								   .m_Radius=0.1f,
 							   },
-							   false,
+							   .m_IsInside=false,
 						   },
 						   {
+							   .m_Sphere=
 							   {
-								   { 0, 0, -0.5f },
-								   0.1f,
+								   .m_Center=
+								   {
+								       .x=0,
+								       .y=0,
+								       .z=-0.5f,
+								   },
+								   .m_Radius=0.1f,
 							   },
-							   false,
+							   .m_IsInside=false,
 						   },
 						   {
+							   .m_Sphere=
 							   {
-								   { 0, 0, -0.95f },
-								   0.1f,
+								   .m_Center=
+								   {
+								       .x=0,
+								       .y=0,
+								       .z=-0.95f,
+								   },
+								   .m_Radius=0.1f,
 							   },
-							   true,
+							   .m_IsInside=true,
 						   },
 						   {
+							   .m_Sphere=
 							   {
-								   { 0, 0, -3.05f },
-								   0.1f,
+								   .m_Center=
+								   {
+								       .x=0,
+								       .y=0,
+								       .z=-3.05f,
+								   },
+								   .m_Radius=0.1f,
 							   },
-							   true,
+							   .m_IsInside=true,
 						   },
 						   {
+							   .m_Sphere=
 							   {
-								   { 0, 0, -3.5f },
-								   0.1f,
+								   .m_Center=
+								   {
+								       .x=0,
+								       .y=0,
+								       .z=-3.5f,
+								   },
+								   .m_Radius=0.1f,
 							   },
-							   false,
+							   .m_IsInside=false,
 						   },
 						   {
+							   .m_Sphere=
 							   {
-								   { 0, 5, -2 },
-								   0.1f,
+								   .m_Center=
+								   {
+								       .x=0,
+								       .y=5,
+								       .z=-2,
+								   },
+								   .m_Radius=0.1f,
 							   },
-							   false,
+							   .m_IsInside=false,
 						   },
 						   {
+							   .m_Sphere=
 							   {
-								   { 1.9f, 0, -2 },
-								   0.1f,
+								   .m_Center=
+								   {
+								       .x=1.9f,
+								       .y=0,
+								       .z=-2,
+								   },
+								   .m_Radius=0.1f,
 							   },
-							   true,
+							   .m_IsInside=true,
 						   } };
 
 	for (const Case& test : cases)

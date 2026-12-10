@@ -30,15 +30,17 @@
 
 namespace compress
 {
-	constexpr i32 DEFAULT_LEVEL = 3; // zstd default: fast, a few times smaller on shader blobs
-	constexpr u32 DEFAULT_BLOCK_SIZE = 256u * 1024u;
-	constexpr u32 MIN_BLOCK_SIZE = 4096u;
-	constexpr u32 MAX_BLOCK_SIZE = 1u << 30; // a compressed block must fit the u32 size table
-	constexpr u32 FRAME_MAGIC = 0x315a4c50u; // "PLZ1"
+	// zstd default: fast, a few times smaller on shader blobs
+	inline constexpr i32 DEFAULT_LEVEL = 3;
+	inline constexpr u32 DEFAULT_BLOCK_SIZE = 256u * 1024u;
+	inline constexpr u32 MIN_BLOCK_SIZE = 4096u;
+	inline constexpr u32 MAX_BLOCK_SIZE = 1u
+		<< 30; // a compressed block must fit the u32 size table
+	inline constexpr u32 FRAME_MAGIC = 0x315a4c50u; // "PLZ1"
 	// Decompress refuses a frame that records more plain bytes than this unless the caller raises it: the size field comes
 	// from the file, so without a cap a 20-byte frame could ask for terabytes. 1 GiB is far above any blob the engine stores
 	// (shader cache entries are a few KiB to a few MiB).
-	constexpr u64 DEFAULT_MAXIMUM_OUTPUT_BYTES = 1ull << 30;
+	inline constexpr u64 DEFAULT_MAXIMUM_OUTPUT_BYTES = 1ull << 30;
 
 	struct CompressOptions
 	{

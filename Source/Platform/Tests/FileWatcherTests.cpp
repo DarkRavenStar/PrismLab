@@ -90,7 +90,8 @@ namespace
 					std::char_traits<char>::length(batch.m_Changes[i].m_RelativePath)
 				);
 
-				m_Seen.push_back({ batch.m_Changes[i].m_Type, batch.m_Changes[i].m_RelativePath });
+				m_Seen.push_back({ .m_Type = batch.m_Changes[i].m_Type,
+								   .m_Path = batch.m_Changes[i].m_RelativePath });
 			}
 		}
 
@@ -555,7 +556,7 @@ TEST_CASE("file watcher: collapsing keeps the first of each path and kind, in or
 		},
 	};
 
-	platform::FileChangeBatch batch{ changes, 5 };
+	platform::FileChangeBatch batch{ .m_Changes = changes, .m_Count = 5 };
 	platform::CollapseFileChanges(batch);
 	REQUIRE(batch.m_Count == 4);
 	CHECK(std::string(batch.m_Changes[0].m_RelativePath) == "a");

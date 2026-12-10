@@ -23,11 +23,11 @@
 
 namespace render
 {
-	constexpr u32 MAX_MESH_LODS = 8;
+	inline constexpr u32 MAX_MESH_LODS = 8;
 	// the FIFO size meshoptimizer's ACMR figure is quoted for
-	constexpr u32 VERTEX_CACHE_ANALYSIS_SIZE = 16;
+	inline constexpr u32 VERTEX_CACHE_ANALYSIS_SIZE = 16;
 	// a level is used while its simplification error stays under this many pixels
-	constexpr f32 LOD_MAX_ERROR_PIXELS = 1.0f;
+	inline constexpr f32 LOD_MAX_ERROR_PIXELS = 1.0f;
 
 	META_STRUCT(inspect)
 	struct MeshOptimizeOptions

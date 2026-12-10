@@ -386,27 +386,27 @@ namespace editor
 
 		for (const material::DescriptionLink& link : description.m_Links)
 		{
-			file.m_Links.push_back
-			(
-				{ link.m_FromNode, link.m_FromOutput, link.m_ToNode, link.m_ToInput }
-			);
+			file.m_Links.push_back({ .m_FromNode = link.m_FromNode,
+									 .m_FromOutput = link.m_FromOutput,
+									 .m_ToNode = link.m_ToNode,
+									 .m_ToInput = link.m_ToInput });
 		}
 
 		for (const material::DescriptionValue& value : description.m_Values)
 		{
 			file.m_Values.push_back({
-				value.m_Node,
-				value.m_Input,
-				{ value.m_Value.x, value.m_Value.y, value.m_Value.z, value.m_Value.w },
+				.m_Node = value.m_Node,
+				.m_Input = value.m_Input,
+				.m_Value = { value.m_Value.x, value.m_Value.y, value.m_Value.z, value.m_Value.w },
 			});
 		}
 
 		for (const ui::FrameRow& frame : document.View().m_Frames)
 		{
-			file.m_Frames.push_back({ frame.m_Title,
-									  { frame.m_Position.x, frame.m_Position.y },
-									  { frame.m_Size.x, frame.m_Size.y },
-									  frame.m_NestingDepth });
+			file.m_Frames.push_back({ .m_Title = frame.m_Title,
+									  .m_Position = { frame.m_Position.x, frame.m_Position.y },
+									  .m_Size = { frame.m_Size.x, frame.m_Size.y },
+									  .m_NestingDepth = frame.m_NestingDepth });
 		}
 
 		return file;
@@ -584,26 +584,30 @@ namespace editor
 		material::MaterialDescription description;
 		for (const DocumentNode& node : file.m_Nodes)
 		{
-			description.m_Nodes.push_back({ material::FindNodeType(catalogue, node.m_Type),
-											{ node.m_Position[0], node.m_Position[1] } });
+			description.m_Nodes.push_back
+			(
+				{ .m_Type = material::FindNodeType(catalogue, node.m_Type),
+				  .m_Position = { node.m_Position[0], node.m_Position[1] } }
+			);
 		}
 
 		for (const DocumentLink& link : file.m_Links)
 		{
-			description.m_Links.push_back
-			(
-				{ link.m_FromNode, link.m_FromOutput, link.m_ToNode, link.m_ToInput }
-			);
+			description.m_Links.push_back({ .m_FromNode = link.m_FromNode,
+											.m_FromOutput = link.m_FromOutput,
+											.m_ToNode = link.m_ToNode,
+											.m_ToInput = link.m_ToInput });
 		}
 
 		for (const DocumentValue& value : file.m_Values)
 		{
-			description.m_Values.push_back
-			(
-				{ value.m_Node,
-				  value.m_Input,
-				  { value.m_Value[0], value.m_Value[1], value.m_Value[2], value.m_Value[3] } }
-			);
+			description.m_Values.push_back({ .m_Node = value.m_Node,
+											 .m_Input = value.m_Input,
+											 .m_Value =
+											 { .x = value.m_Value[0],
+														  .y = value.m_Value[1],
+														  .z = value.m_Value[2],
+														  .w = value.m_Value[3] } });
 		}
 
 		std::unique_ptr<MaterialDocument> document = MakeMaterialDocument
@@ -630,8 +634,8 @@ namespace editor
 		for (const DocumentFrame& saved : file.m_Frames)
 		{
 			ui::FrameRow frame;
-			frame.m_Position = { saved.m_Position[0], saved.m_Position[1] };
-			frame.m_Size = { saved.m_Size[0], saved.m_Size[1] };
+			frame.m_Position = { .x = saved.m_Position[0], .y = saved.m_Position[1] };
+			frame.m_Size = { .x = saved.m_Size[0], .y = saved.m_Size[1] };
 			frame.m_NestingDepth = static_cast<u8>(saved.m_NestingDepth);
 			document->AddStoredFrame(frame, saved.m_Title);
 		}

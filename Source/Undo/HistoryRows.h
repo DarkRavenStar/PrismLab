@@ -38,8 +38,8 @@ namespace undo
 	struct HistoryLayout
 	{
 		std::vector<HistoryRow> m_Rows; // newest step first: step s is row m_Rows.size() - 1 - s
-		std::vector<u32>
-			m_Parents; // m_Parents[s]: UndoStep::m_Parent of step s when the rows were built
+		// m_Parents[s]: UndoStep::m_Parent of step s when the rows were built
+		std::vector<u32> m_Parents;
 		u32 m_Current = NO_STEP;
 		u32 m_Saved = NO_STEP;
 		u32 m_ColumnCount = 0;

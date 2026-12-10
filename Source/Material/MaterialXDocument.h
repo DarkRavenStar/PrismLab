@@ -31,10 +31,10 @@
 
 namespace material::mtlx
 {
-	constexpr u32 NO_ELEMENT = 0xffffffffu;
+	inline constexpr u32 NO_ELEMENT = 0xffffffffu;
 	// Element categories that are not MaterialX elements but XML constructs the writer turns back into XML.
-	constexpr const char* COMMENT_CATEGORY = "comment"; // its text is the "doc" attribute
-	constexpr const char* COMMENT_TEXT_ATTRIBUTE = "doc";
+	inline constexpr const char* COMMENT_CATEGORY = "comment"; // its text is the "doc" attribute
+	inline constexpr const char* COMMENT_TEXT_ATTRIBUTE = "doc";
 
 	struct ElementAttribute
 	{
@@ -47,16 +47,16 @@ namespace material::mtlx
 		// the XML tag: a node category ("multiply"), "nodegraph", "input", "output", "nodedef", ...
 		std::string m_Category;
 		std::string m_Name; // the "name" attribute (empty for the root and for comments)
-		std::vector<ElementAttribute>
-			m_Attributes; // every other attribute, in the order of the file
+		// every other attribute, in the order of the file
+		std::vector<ElementAttribute> m_Attributes;
 		std::vector<u32> m_Children; // element indices, in document order
 		u32 m_Parent = NO_ELEMENT;
 	};
 
 	struct Document
 	{
-		std::vector<Element>
-			m_Elements; // parents before children; m_Elements[m_Root] is <materialx>
+		// parents before children; m_Elements[m_Root] is <materialx>
+		std::vector<Element> m_Elements;
 		u32 m_Root = NO_ELEMENT;
 	};
 

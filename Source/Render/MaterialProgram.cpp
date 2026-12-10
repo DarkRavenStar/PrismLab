@@ -251,7 +251,13 @@ float4 prism_texture(uint slot, float2 uv)
 		{
 			const f32* value = &params[slot * FLOATS_PER_SLOT];
 
-			return { value[0], value[1], value[2], value[3] };
+			return
+			{
+				.x = value[0],
+				.y = value[1],
+				.z = value[2],
+				.w = value[3],
+			};
 		}
 
 		// Writes the whole list into a block at that block's places; a list of another slot count belongs to another layout.
@@ -645,8 +651,11 @@ float4 prism_texture(uint slot, float2 uv)
 		const f32 inverse = 1.0f / static_cast<f32>(size);
 		inputs.m_Uv[0] = (static_cast<f32>(x) + 0.5f) * inverse;
 		inputs.m_Uv[1] = (static_cast<f32>(y) + 0.5f) * inverse;
-		const core::Vec3 normal =
-			core::Normalize({ inputs.m_Uv[0] - 0.5f, inputs.m_Uv[1] - 0.5f, 1.0f });
+		const core::Vec3 normal = core::Normalize({
+			.x = inputs.m_Uv[0] - 0.5f,
+			.y = inputs.m_Uv[1] - 0.5f,
+			.z = 1.0f,
+		});
 
 		inputs.m_Normal[0] = normal.x;
 		inputs.m_Normal[1] = normal.y;
@@ -654,7 +663,12 @@ float4 prism_texture(uint slot, float2 uv)
 		inputs.m_Position[0] = inputs.m_Uv[0];
 		inputs.m_Position[1] = inputs.m_Uv[1];
 		inputs.m_Position[2] = 0.0f;
-		const core::Vec3 view = core::Normalize({ 0.3f, 0.2f, 1.0f });
+		const core::Vec3 view = core::Normalize({
+			.x = 0.3f,
+			.y = 0.2f,
+			.z = 1.0f,
+		});
+
 		inputs.m_View[0] = view.x;
 		inputs.m_View[1] = view.y;
 		inputs.m_View[2] = view.z;

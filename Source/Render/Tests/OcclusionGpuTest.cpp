@@ -335,13 +335,31 @@ namespace
 
 	core::Mat4 MakeCamera(f32 yaw)
 	{
-		const core::Vec3 eye = { 0.0f, 0.0f, 0.0f };
-		const core::Vec3 target = { std::sin(yaw) * 10.0f, 0.0f, -std::cos(yaw) * 10.0f };
+		const core::Vec3 eye =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 0.0f,
+		};
+
+		const core::Vec3 target =
+		{ .x = std::sin(yaw) * 10.0f,
+									.y = 0.0f,
+									.z = -std::cos(yaw) * 10.0f };
 
 		return core::Multiply
 		(
 			core::Perspective(FIELD_OF_VIEW, 1.0f, NEAR_PLANE, FAR_PLANE),
-			core::LookAt(eye, target, { 0.0f, 1.0f, 0.0f })
+			core::LookAt
+			(
+				eye,
+				target,
+				{
+					.x = 0.0f,
+					.y = 1.0f,
+					.z = 0.0f,
+				}
+			)
 		);
 	}
 
@@ -379,15 +397,30 @@ namespace
 	{
 		FrameResult result;
 		const core::Mat4 camera = MakeCamera(yaw);
-		const CullView cullView =
-			MakeCullView(camera, { 0.0f, 0.0f, 0.0f }, FAR_PLANE, PassType::FORWARD);
+		const CullView cullView = MakeCullView
+		(
+			camera,
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = 0.0f,
+			},
+			FAR_PLANE,
+			PassType::FORWARD
+		);
 
 		std::vector<u32> frustumRows;
 		CullInstances(scene.m_Instances, cullView, frustumRows);
 		result.m_FrustumCount = static_cast<u32>(frustumRows.size());
 		ViewParameters view;
 		view.m_ViewProjection = camera;
-		view.m_CameraPosition = { 0.0f, 0.0f, 0.0f };
+		view.m_CameraPosition =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 0.0f,
+		};
+
 		result.m_Ok = RenderScene
 		(
 			renderer,
@@ -455,17 +488,17 @@ int main(int argc, char** argv)
 	};
 	std::vector<Step> steps =
 	{
-		{ 0.0f, false },
-		{ 0.0f, true },
-		{ 0.0f, true },
+		{ .m_Yaw = 0.0f, .m_IsRepeat = false },
+		{ .m_Yaw = 0.0f, .m_IsRepeat = true },
+		{ .m_Yaw = 0.0f, .m_IsRepeat = true },
 	};
 
 	for (u32 i = 1; i <= TURN_FRAME_COUNT; ++i)
 	{
-		steps.push_back({ 0.14f * static_cast<f32>(i), false });
+		steps.push_back({ .m_Yaw = 0.14f * static_cast<f32>(i), .m_IsRepeat = false });
 	}
 
-	steps.push_back({ 0.14f * TURN_FRAME_COUNT, true });
+	steps.push_back({ .m_Yaw = 0.14f * TURN_FRAME_COUNT, .m_IsRepeat = true });
 	bool isEveryPictureEqual = true;
 	bool isEveryFrameCulling = true;
 	bool areCountsConsistent = true;

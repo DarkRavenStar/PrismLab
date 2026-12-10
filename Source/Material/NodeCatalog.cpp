@@ -95,10 +95,10 @@ namespace material
 				sockets.m_Name.emplace_back(item.m_Name);
 				sockets.m_Type.push_back(item.m_Type);
 				sockets.m_DefaultType.push_back(defaultType);
-				sockets.m_Default.push_back({ item.m_DefaultValue,
-											  item.m_DefaultValue,
-											  item.m_DefaultValue,
-											  item.m_DefaultValue });
+				sockets.m_Default.push_back({ .x = item.m_DefaultValue,
+											  .y = item.m_DefaultValue,
+											  .z = item.m_DefaultValue,
+											  .w = item.m_DefaultValue });
 
 				sockets.m_Attribute.push_back
 				(

@@ -55,8 +55,8 @@ namespace editor
 		u32 m_BuiltRevision = 0;
 		core::StdVector<ui::NodeRow> m_Nodes;
 		core::StdVector<ui::SocketRow> m_Sockets;
-		core::StdVector<u8>
-			m_TypeCompatibility; // [from * type count + to], from m_Graph.m_TypeRules
+		// [from * type count + to], from m_Graph.m_TypeRules
+		core::StdVector<u8> m_TypeCompatibility;
 		core::StdVector<ui::LinkRow> m_Links;
 		std::vector<graph::NodeHandle> m_NodeHandles; // std::vector: graph::ListNodes fills it
 		core::StdVector<graph::SocketHandle> m_SocketHandles;

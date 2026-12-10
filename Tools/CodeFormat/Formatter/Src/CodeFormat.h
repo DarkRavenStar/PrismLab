@@ -71,8 +71,8 @@ namespace codeformat
 		Column<u32> m_Offsets; // byte offset in the source
 		Column<u32> m_Lengths; // bytes
 		Column<u32> m_Lines; // 1-based line of the first byte
-		Column<u32>
-			m_EndLines; // 1-based line of the last byte (differs from line for block comments, raw strings, directives)
+		// 1-based line of the last byte (differs from line for block comments, raw strings, directives)
+		Column<u32> m_EndLines;
 		u32 m_Count = 0;
 
 		u32 Count() const
@@ -140,11 +140,11 @@ namespace codeformat
 	// Reusable scratch so repeated formatting (editor on-type) allocates nothing after the first call.
 	struct LocalQueryMemo
 	{
-		std::vector<u32>
-			m_OpenBraces; // '{' token indexes already classified in this run, ascending
+		// '{' token indexes already classified in this run, ascending
+		std::vector<u32> m_OpenBraces;
 		std::vector<u8> m_BraceTypes;
-		std::vector<u32>
-			m_PendingBraces; // scratch: braces that wait for the type of an earlier one
+		// scratch: braces that wait for the type of an earlier one
+		std::vector<u32> m_PendingBraces;
 	};
 
 	struct Workspace
@@ -523,8 +523,8 @@ namespace codeformat
 	{
 		AuthorBreakKind m_Kind = AuthorBreakKind::OPERATOR_CHAIN;
 		std::vector<std::string> m_Tokens; // token texts of the construct
-		std::vector<u32>
-			m_Gaps; // chains: gap k (between token k and k + 1) holds a line break; empty: the author wrote none
+		// chains: gap k (between token k and k + 1) holds a line break; empty: the author wrote none
+		std::vector<u32> m_Gaps;
 		std::vector<std::string> m_GapTexts; // lambda: the author's whitespace in every gap
 		// chains: token (counted in the record) where the first operand starts, the indent base
 		u32 m_FirstOperand = 0;

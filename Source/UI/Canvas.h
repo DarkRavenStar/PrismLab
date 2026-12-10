@@ -14,45 +14,46 @@
 
 namespace ui
 {
-	constexpr u32 INVALID_INDEX = 0xffffffffu;
+	inline constexpr u32 INVALID_INDEX = 0xffffffffu;
 
 	// Card geometry in world units (zoom 1). Header colour, rows and sockets follow the theme (UI/Theme.h).
-	constexpr f32 NODE_WIDTH = 240.0f;
-	constexpr f32 NODE_HEADER_HEIGHT = 30.0f;
-	constexpr f32 NODE_ROW_HEIGHT = 24.0f;
-	constexpr f32 NODE_PADDING = 8.0f;
-	constexpr f32 NODE_PREVIEW_HEIGHT = 92.0f;
-	constexpr f32 NODE_ROUNDING = 8.0f;
-	constexpr f32 REROUTE_SIZE = 14.0f;
-	constexpr f32 SOCKET_RADIUS = 5.5f;
-	constexpr f32 SOCKET_HIT_RADIUS = 11.0f;
-	constexpr f32 FRAME_HEADER_HEIGHT = 28.0f;
-	constexpr f32 GRID_SPACING = 24.0f;
-	constexpr f32 FIT_MARGIN = 48.0f; // pixels kept free around the graph by FitView
+	inline constexpr f32 NODE_WIDTH = 240.0f;
+	inline constexpr f32 NODE_HEADER_HEIGHT = 30.0f;
+	inline constexpr f32 NODE_ROW_HEIGHT = 24.0f;
+	inline constexpr f32 NODE_PADDING = 8.0f;
+	inline constexpr f32 NODE_PREVIEW_HEIGHT = 92.0f;
+	inline constexpr f32 NODE_ROUNDING = 8.0f;
+	inline constexpr f32 REROUTE_SIZE = 14.0f;
+	inline constexpr f32 SOCKET_RADIUS = 5.5f;
+	inline constexpr f32 SOCKET_HIT_RADIUS = 11.0f;
+	inline constexpr f32 FRAME_HEADER_HEIGHT = 28.0f;
+	inline constexpr f32 GRID_SPACING = 24.0f;
+	inline constexpr f32 FIT_MARGIN = 48.0f; // pixels kept free around the graph by FitView
 	// A move, box select or link drag pans the view while the cursor is near an edge of the canvas, or beyond it. Beyond
 	// the edge it pans at once. Inside the zone it pans once the cursor has stayed there for EDGE_PAN_DELAY_SECONDS, so
 	// that a drop near an edge finds the view still, and the speed grows from nothing at the inner side of the zone to its
 	// full value at the edge.
-	constexpr f32 EDGE_PAN_ZONE = 32.0f; // pixels
-	constexpr f32 EDGE_PAN_DELAY_SECONDS = 0.4f;
-	constexpr f32 EDGE_PAN_SPEED = 900.0f; // pixels per second at and beyond the edge
-	constexpr f32 EDGE_PAN_MAX_FRAME_SECONDS = 0.1f; // a longer frame pans no further than this
-	constexpr i32 NO_DRAG_CANCEL = -1; // CanvasState::m_DragCancelFrame without a request
+	inline constexpr f32 EDGE_PAN_ZONE = 32.0f; // pixels
+	inline constexpr f32 EDGE_PAN_DELAY_SECONDS = 0.4f;
+	inline constexpr f32 EDGE_PAN_SPEED = 900.0f; // pixels per second at and beyond the edge
+	// a longer frame pans no further than this
+	inline constexpr f32 EDGE_PAN_MAX_FRAME_SECONDS = 0.1f;
+	inline constexpr i32 NO_DRAG_CANCEL = -1; // CanvasState::m_DragCancelFrame without a request
 	// Frames after RequestDragCancel in which queued left presses may still arrive: Dear ImGui hands a touch press out a
 	// frame after the position it was made at, and its release a frame after that.
-	constexpr i32 DRAG_CANCEL_SETTLE_FRAMES = 3;
+	inline constexpr i32 DRAG_CANCEL_SETTLE_FRAMES = 3;
 
 	// The value field on the row of an unlinked input: it starts at this fraction of the card width, ends this far from
 	// the right edge and reaches this fraction of a row above and below the middle of its row. A vector input has one
 	// field per component, on its socket's row and the rows below it.
-	constexpr f32 VALUE_FIELD_LEFT_FRACTION = 0.47f;
-	constexpr f32 VALUE_FIELD_RIGHT_MARGIN = 12.0f;
-	constexpr f32 VALUE_FIELD_HALF_HEIGHT_FRACTION = 0.36f;
+	inline constexpr f32 VALUE_FIELD_LEFT_FRACTION = 0.47f;
+	inline constexpr f32 VALUE_FIELD_RIGHT_MARGIN = 12.0f;
+	inline constexpr f32 VALUE_FIELD_HALF_HEIGHT_FRACTION = 0.36f;
 
 	// Change of a value per pixel of a horizontal drag on its field (the Inspector's steps); the modifier keys scale it
 	// (ValueDrag.h).
-	constexpr f32 FLOAT_VALUE_PER_PIXEL = 0.005f;
-	constexpr f32 INT_VALUE_PER_PIXEL = 1.0f;
+	inline constexpr f32 FLOAT_VALUE_PER_PIXEL = 0.005f;
+	inline constexpr f32 INT_VALUE_PER_PIXEL = 1.0f;
 
 	struct Context;
 

@@ -33,8 +33,8 @@ namespace ui
 		void* m_HostData = nullptr;
 		// outline and shadow of everything drawn through this backend (the host's callback reads it)
 		TextStyle m_Style;
-		mutable std::vector<TextVertex>
-			m_Scratch; // reused vertex storage, so drawing a string allocates nothing once warm
+		// reused vertex storage, so drawing a string allocates nothing once warm
+		mutable std::vector<TextVertex> m_Scratch;
 	};
 
 	// Pixels per em for a line height in pixels (ImGui's font size).

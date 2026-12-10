@@ -118,13 +118,13 @@ namespace editor
 	}
 
 	// IDocument::TypeName of a node graph that is not a material.
-	constexpr const char* NODE_GRAPH_DOCUMENT_TYPE = "graph";
+	inline constexpr const char* NODE_GRAPH_DOCUMENT_TYPE = "graph";
 	// Names of the undo steps that remove and add nodes.
-	constexpr const char* DELETE_STEP_LABEL = "Delete";
-	constexpr const char* CUT_STEP_LABEL = "Cut";
-	constexpr const char* PASTE_STEP_LABEL = "Paste";
-	constexpr const char* DUPLICATE_STEP_LABEL = "Duplicate";
-	constexpr const char* DELETE_AND_RECONNECT_STEP_LABEL = "Delete and reconnect";
+	inline constexpr const char* DELETE_STEP_LABEL = "Delete";
+	inline constexpr const char* CUT_STEP_LABEL = "Cut";
+	inline constexpr const char* PASTE_STEP_LABEL = "Paste";
+	inline constexpr const char* DUPLICATE_STEP_LABEL = "Duplicate";
+	inline constexpr const char* DELETE_AND_RECONNECT_STEP_LABEL = "Delete and reconnect";
 
 	// One new node of a NodeInsertion: a node of the document's NodeTypes() or a reroute.
 	struct InsertedNode
@@ -166,8 +166,8 @@ namespace editor
 
 	struct InsertionResult
 	{
-		std::vector<u32>
-			m_Nodes; // view indices of the new nodes, in the order of NodeInsertion::m_Nodes
+		// view indices of the new nodes, in the order of NodeInsertion::m_Nodes
+		std::vector<u32> m_Nodes;
 		// links the document did not take (a missing socket, a type rule, a cycle)
 		u32 m_RefusedLinkCount = 0;
 	};
@@ -426,7 +426,7 @@ namespace editor
 
 	// The scene of File > New document: a surface linked to the material output (MakeNewMaterialDocument), which can be
 	// saved. The plain-array backend and a build without the material catalogue give the "empty" scene.
-	constexpr const char* NEW_DOCUMENT_SCENE = "untitled";
+	inline constexpr const char* NEW_DOCUMENT_SCENE = "untitled";
 
 	// Demo scenes by name: "material", "stress", "showcase", "empty". Returns nullptr for an unknown name.
 	std::unique_ptr<IDocument> MakeScene(const char* name); // backed by engine::graph

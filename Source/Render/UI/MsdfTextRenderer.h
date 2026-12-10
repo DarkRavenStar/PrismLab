@@ -19,8 +19,8 @@
 
 namespace render
 {
-	constexpr u32 TEXT_VERTEX_STRIDE = sizeof(ui::TextVertex);
-	constexpr u32 INITIAL_GLYPH_CAPACITY = 1024;
+	inline constexpr u32 TEXT_VERTEX_STRIDE = sizeof(ui::TextVertex);
+	inline constexpr u32 INITIAL_GLYPH_CAPACITY = 1024;
 
 	struct MsdfTextRenderer
 	{

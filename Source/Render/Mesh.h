@@ -34,7 +34,7 @@ namespace render
 		PLANE,
 	};
 
-	constexpr u32 COUNT = 5;
+	inline constexpr u32 COUNT = 5;
 
 	// Unit-sized shapes centred on the origin: cube edge 1, sphere / cylinder diameter 1, torus outer diameter 1,
 	// plane 1 x 1 in XZ facing +Y. `detail` multiplies the tessellation (1 = default).

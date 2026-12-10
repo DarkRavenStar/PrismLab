@@ -256,9 +256,21 @@ namespace render
 		// and normals would point into the surface). The fourth column is 0.
 		void ComputeNormalRows(const core::Affine& world, f32 (&rows)[12])
 		{
-			const core::Vec3 r0 = { world.m_Values[0], world.m_Values[1], world.m_Values[2] };
-			const core::Vec3 r1 = { world.m_Values[4], world.m_Values[5], world.m_Values[6] };
-			const core::Vec3 r2 = { world.m_Values[8], world.m_Values[9], world.m_Values[10] };
+			const core::Vec3 r0 =
+			{ .x = world.m_Values[0],
+									.y = world.m_Values[1],
+									.z = world.m_Values[2] };
+
+			const core::Vec3 r1 =
+			{ .x = world.m_Values[4],
+									.y = world.m_Values[5],
+									.z = world.m_Values[6] };
+
+			const core::Vec3 r2 =
+			{ .x = world.m_Values[8],
+									.y = world.m_Values[9],
+									.z = world.m_Values[10] };
+
 			const core::Vec3 c0 = Cross(r1, r2);
 			const core::Vec3 c1 = Cross(r2, r0);
 			const core::Vec3 c2 = Cross(r0, r1);
@@ -1406,11 +1418,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				{
 					const ViewerLodRange& range = viewer.m_LodRanges[draw.m_FirstLod + level - 1];
 
-					return { range.m_FirstIndex, range.m_IndexCount };
+					return
+					{ .m_FirstIndex = range.m_FirstIndex,
+							 .m_IndexCount = range.m_IndexCount };
 				}
 			}
 
-			return { draw.m_FirstIndex, draw.m_IndexCount };
+			return { .m_FirstIndex = draw.m_FirstIndex, .m_IndexCount = draw.m_IndexCount };
 		}
 
 		// The model's two vertex streams: the vertices, and the instance buffer row of every instance of the frame's batches.
@@ -1798,9 +1812,9 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			radius / std::sin(view.m_FieldOfView * 0.5f) * FIT_MARGIN * view.m_DistanceScale;
 		const core::Vec3 orbitCenter = viewer.m_BoundingSphere.m_Center;
 		const core::Vec3 eye = orbitCenter +
-			core::Vec3{ std::cos(view.m_Pitch) * std::sin(view.m_Yaw),
-						std::sin(view.m_Pitch),
-						std::cos(view.m_Pitch) * std::cos(view.m_Yaw) } *
+			core::Vec3{ .x = std::cos(view.m_Pitch) * std::sin(view.m_Yaw),
+						.y = std::sin(view.m_Pitch),
+						.z = std::cos(view.m_Pitch) * std::cos(view.m_Yaw) } *
 				distance;
 		const f32 aspect = static_cast<f32>(viewer.m_Width) / static_cast<f32>(viewer.m_Height);
 		const core::Mat4 viewProjection = Multiply
@@ -1812,7 +1826,16 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 				std::fmax(distance - std::fmax(radius * 2.0f, grownExtent), radius * 0.05f),
 				distance + std::fmax(radius * 4.0f, grownExtent)
 			),
-			LookAt(eye, orbitCenter, { 0.0f, 1.0f, 0.0f })
+			LookAt
+			(
+				eye,
+				orbitCenter,
+				{
+					.x = 0.0f,
+					.y = 1.0f,
+					.z = 0.0f,
+				}
+			)
 		);
 
 		ViewConstantsVertex viewConstants = {};

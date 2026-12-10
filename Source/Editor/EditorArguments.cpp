@@ -23,34 +23,38 @@ namespace editor_host
 	{
 		const reflect::CommandLineTarget targets[] =
 		{
-			{ "app", "editor::AppOptions", &storage },
+			{
+				.m_Prefix = "app",
+				.m_TypeName = "editor::AppOptions",
+				.m_Object = &storage,
+			},
 		};
 
 		const reflect::CommandLineAlias aliases[] =
 		{
-			{ "smoke", "app.is-smoke-run" },
-			{ "selftest", "app.is-self-test" },
-			{ "selftest-frames", "app.self-test-frame-prefix" },
-			{ "profile", "app.should-start-profiler" },
-			{ "zone-summary", "app.zone-summary-path" },
-			{ "screenshot", "app.screenshot-path" },
-			{ "tour-frames", "app.tour-frame-prefix" },
-			{ "after", "app.screenshot-after-frames" },
-			{ "size", "app.size" },
-			{ "fullscreen", "app.is-fullscreen" },
-			{ "report-timing", "app.should-report-timing" },
-			{ "no-frame-limit", "app.should-disable-frame-limit" },
-			{ "scene", "app.scene" },
-			{ "renderer", "app.renderer-name" },
-			{ "demo", "app.demo-name" },
-			{ "select", "app.select-nodes" },
-			{ "open", "app.open-panel" },
-			{ "zoom", "app.zoom" },
-			{ "focus", "app.focus-node" },
-			{ "reset-layout", "app.should-reset-layout" },
-			{ "jobs", "app.worker-thread-count" },
-			{ "tour", "app.tour-path" },
-			{ "tour-steps", "app.tour-step-count" },
+			{ .m_Flag = "smoke", .m_Target = "app.is-smoke-run" },
+			{ .m_Flag = "selftest", .m_Target = "app.is-self-test" },
+			{ .m_Flag = "selftest-frames", .m_Target = "app.self-test-frame-prefix" },
+			{ .m_Flag = "profile", .m_Target = "app.should-start-profiler" },
+			{ .m_Flag = "zone-summary", .m_Target = "app.zone-summary-path" },
+			{ .m_Flag = "screenshot", .m_Target = "app.screenshot-path" },
+			{ .m_Flag = "tour-frames", .m_Target = "app.tour-frame-prefix" },
+			{ .m_Flag = "after", .m_Target = "app.screenshot-after-frames" },
+			{ .m_Flag = "size", .m_Target = "app.size" },
+			{ .m_Flag = "fullscreen", .m_Target = "app.is-fullscreen" },
+			{ .m_Flag = "report-timing", .m_Target = "app.should-report-timing" },
+			{ .m_Flag = "no-frame-limit", .m_Target = "app.should-disable-frame-limit" },
+			{ .m_Flag = "scene", .m_Target = "app.scene" },
+			{ .m_Flag = "renderer", .m_Target = "app.renderer-name" },
+			{ .m_Flag = "demo", .m_Target = "app.demo-name" },
+			{ .m_Flag = "select", .m_Target = "app.select-nodes" },
+			{ .m_Flag = "open", .m_Target = "app.open-panel" },
+			{ .m_Flag = "zoom", .m_Target = "app.zoom" },
+			{ .m_Flag = "focus", .m_Target = "app.focus-node" },
+			{ .m_Flag = "reset-layout", .m_Target = "app.should-reset-layout" },
+			{ .m_Flag = "jobs", .m_Target = "app.worker-thread-count" },
+			{ .m_Flag = "tour", .m_Target = "app.tour-path" },
+			{ .m_Flag = "tour-steps", .m_Target = "app.tour-step-count" },
 		};
 
 		const reflect::CommandLineResult result =

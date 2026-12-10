@@ -28,10 +28,10 @@
 namespace reflect
 {
 	// "PRBN" as a little-endian u32: the first four bytes of a file.
-	constexpr u32 BINARY_MAGIC = 0x4E425250;
+	inline constexpr u32 BINARY_MAGIC = 0x4E425250;
 	// Version of the container layout itself. The caller's own schema version is BinaryWriteOptions::m_DocumentVersion.
-	constexpr u16 BINARY_FORMAT_VERSION = 1;
-	constexpr u32 BINARY_HEADER_BYTES = 32;
+	inline constexpr u16 BINARY_FORMAT_VERSION = 1;
+	inline constexpr u32 BINARY_HEADER_BYTES = 32;
 
 	enum class BinaryStatus : u8
 	{

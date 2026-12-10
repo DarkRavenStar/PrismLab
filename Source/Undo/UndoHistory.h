@@ -43,19 +43,19 @@ namespace reflect
 
 namespace undo
 {
-	constexpr u32 NO_STEP = 0xffffffffu;
-	constexpr u32 ROOT_STEP = 0; // the state when the history was created or cleared
-	constexpr u64 NO_COALESCE_KEY = 0; // every BeginStep with this key makes a new step
-	constexpr u32 NO_STEP_LIMIT = 0; // UndoHistory::m_StepLimit: keep every step
+	inline constexpr u32 NO_STEP = 0xffffffffu;
+	inline constexpr u32 ROOT_STEP = 0; // the state when the history was created or cleared
+	inline constexpr u64 NO_COALESCE_KEY = 0; // every BeginStep with this key makes a new step
+	inline constexpr u32 NO_STEP_LIMIT = 0; // UndoHistory::m_StepLimit: keep every step
 	// what the editor documents use (Vim default undolevels)
-	constexpr u32 DEFAULT_STEP_LIMIT = 1000;
+	inline constexpr u32 DEFAULT_STEP_LIMIT = 1000;
 	// UndoHistory::m_ByteLimit: 256 MiB
-	constexpr u64 DEFAULT_BYTE_LIMIT = 256ull * 1024ull * 1024ull;
+	inline constexpr u64 DEFAULT_BYTE_LIMIT = 256ull * 1024ull * 1024ull;
 	// A history above its byte limit is pruned to the limit less this fraction of it, so one rebuild pays for many edits.
-	constexpr u64 BYTE_PRUNE_SLACK_DIVISOR = 4;
+	inline constexpr u64 BYTE_PRUNE_SLACK_DIVISOR = 4;
 	// bytes of UndoStep::m_Label, terminator included (longer labels are cut)
-	constexpr u32 LABEL_CAPACITY = 48;
-	constexpr u32 PATH_CAPACITY = 40; // bytes of UndoChange::m_Path, terminator included
+	inline constexpr u32 LABEL_CAPACITY = 48;
+	inline constexpr u32 PATH_CAPACITY = 40; // bytes of UndoChange::m_Path, terminator included
 
 	enum class UndoError : u8
 	{
@@ -208,10 +208,10 @@ namespace undo
 
 	struct UndoHistory
 	{
-		std::vector<UndoStep>
-			m_Steps; // [0] = root; appended in creation order, removed only by ClearHistory and PruneHistory
-		std::vector<UndoChange>
-			m_Changes; // grouped by step: a step is complete before the next one starts
+		// [0] = root; appended in creation order, removed only by ClearHistory and PruneHistory
+		std::vector<UndoStep> m_Steps;
+		// grouped by step: a step is complete before the next one starts
+		std::vector<UndoChange> m_Changes;
 		std::vector<u8> m_Bytes; // payload arena
 		u32 m_Current = ROOT_STEP; // the state the data is in
 		// the state last saved (NO_STEP: never saved since a change) -> IsModified
@@ -224,8 +224,8 @@ namespace undo
 		u32 m_ReopenedChangeCount = 0;
 		// size of m_Bytes before this edit (CancelStep cuts back to it)
 		u32 m_ReopenedByteCount = 0;
-		std::vector<ReopenedChange>
-			m_ReopenedChanges; // the kept changes this edit wrote over, in the order it did
+		// the kept changes this edit wrote over, in the order it did
+		std::vector<ReopenedChange> m_ReopenedChanges;
 		std::vector<u8> m_ReopenedBytes; // their new bytes from before this edit
 		// the parent's redo child before BeginStep (restored when dropped)
 		u32 m_RedoChildBeforeOpenStep = NO_STEP;

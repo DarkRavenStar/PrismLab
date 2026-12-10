@@ -23,7 +23,7 @@ namespace core
 {
 	// Alignment of plain malloc on every platform PrismLab targets (alignof(std::max_align_t) is 8 on 32-bit MSVC, 16
 	// elsewhere); larger alignments take the aligned path.
-	constexpr u64 MALLOC_ALIGNMENT = 16;
+	inline constexpr u64 MALLOC_ALIGNMENT = 16;
 
 	// Returns `size` bytes aligned to `alignment` (a power of two), or nullptr. The memory is not initialised.
 	using AllocateFunction = void* (*)(void* context, u64 size, u64 alignment);
@@ -62,9 +62,9 @@ namespace core
 	};
 
 #if defined(PRISMLAB_ALLOCATORS_GLOBAL) && PRISMLAB_ALLOCATORS_GLOBAL
-	constexpr AllocatorMode DEFAULT_ALLOCATOR_MODE = AllocatorMode::GLOBAL;
+	inline constexpr AllocatorMode DEFAULT_ALLOCATOR_MODE = AllocatorMode::GLOBAL;
 #else
-	constexpr AllocatorMode DEFAULT_ALLOCATOR_MODE = AllocatorMode::PASSED;
+	inline constexpr AllocatorMode DEFAULT_ALLOCATOR_MODE = AllocatorMode::PASSED;
 #endif
 
 	const char* AllocatorModeName(AllocatorMode mode);
@@ -173,7 +173,7 @@ namespace core
 
 	// The largest block any backend can address: size_t is 32 bits on 32-bit targets, so a u64 byte count above it would
 	// be truncated by the cast inside the backend, and the caller would write past the short block.
-	constexpr u64 MAX_ALLOCATION_BYTES = static_cast<u64>(~size_t{ 0 });
+	inline constexpr u64 MAX_ALLOCATION_BYTES = static_cast<u64>(~size_t{ 0 });
 
 	// ---- Typed helpers. T must be trivially relocatable in practice; arrays are value-initialised (zero for scalars).
 

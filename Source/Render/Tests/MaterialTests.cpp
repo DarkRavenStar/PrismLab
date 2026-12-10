@@ -586,18 +586,46 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 
 		const f32 radius = std::sqrt(1.0f - z * z);
 		const f32 angle = static_cast<f32>(i) * GOLDEN_ANGLE;
-		directions.push_back({ radius * std::cos(angle), radius * std::sin(angle), z });
+		directions.push_back({
+			.x = radius * std::cos(angle),
+			.y = radius * std::sin(angle),
+			.z = z,
+		});
 	}
 
 	// The axes, and directions next to -Z in all four quadrants: they land on the corners of the octahedral square, one of
 	// which is the code for "no tangent".
 	for (const f32 sign : { 1.0f, -1.0f })
 	{
-		directions.push_back({ sign, 0.0f, 0.0f });
-		directions.push_back({ 0.0f, sign, 0.0f });
-		directions.push_back({ 0.0f, 0.0f, sign });
-		directions.push_back({ sign * 1e-7f, 1e-7f, -1.0f });
-		directions.push_back({ sign * 1e-7f, -1e-7f, -1.0f });
+		directions.push_back({
+			.x = sign,
+			.y = 0.0f,
+			.z = 0.0f,
+		});
+
+		directions.push_back({
+			.x = 0.0f,
+			.y = sign,
+			.z = 0.0f,
+		});
+
+		directions.push_back({
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = sign,
+		});
+
+		directions.push_back({
+			.x = sign * 1e-7f,
+			.y = 1e-7f,
+			.z = -1.0f,
+		});
+
+		directions.push_back({
+			.x = sign * 1e-7f,
+			.y = -1e-7f,
+			.z = -1.0f,
+		});
 	}
 
 	f64 largestError = 0.0;
@@ -741,19 +769,57 @@ TEST_CASE("BlendedDrawsSortBackToFront")
 	// Centres at z = 5, 1, 3, 3 seen from the origin: farthest first, the two equal ones keep their order.
 	const std::vector<core::Vec3> centers =
 	{
-		{ 0, 0, 5 },
-		{ 0, 0, 1 },
-		{ 0, 0, 3 },
-		{ 0, 0, -3 },
+		{
+			.x = 0,
+			.y = 0,
+			.z = 5,
+		},
+		{
+			.x = 0,
+			.y = 0,
+			.z = 1,
+		},
+		{
+			.x = 0,
+			.y = 0,
+			.z = 3,
+		},
+		{
+			.x = 0,
+			.y = 0,
+			.z = -3,
+		},
 	};
 
 	std::vector<u32> order = { 1, 3, 2, 0 };
 	std::vector<u32> mergeScratch;
-	SortBackToFront(order, centers, { 0, 0, 0 }, mergeScratch);
+	SortBackToFront
+	(
+		order,
+		centers,
+		{
+			.x = 0,
+			.y = 0,
+			.z = 0,
+		},
+		mergeScratch
+	);
+
 	CHECK((order == std::vector<u32>{ 0, 3, 2, 1 }));
 	// From the other side the order flips.
 	order = { 0, 1, 2, 3 };
-	SortBackToFront(order, centers, { 0, 0, 10 }, mergeScratch);
+	SortBackToFront
+	(
+		order,
+		centers,
+		{
+			.x = 0,
+			.y = 0,
+			.z = 10,
+		},
+		mergeScratch
+	);
+
 	CHECK((order.front() == 3 && order.back() == 0));
 }
 

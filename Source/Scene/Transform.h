@@ -50,7 +50,7 @@ namespace scene
 	}
 
 	// A rotation whose squared length differs from 1 by no more than this is kept as it is.
-	constexpr f32 ROTATION_LENGTH_TOLERANCE = 1.0e-4f;
+	inline constexpr f32 ROTATION_LENGTH_TOLERANCE = 1.0e-4f;
 
 	inline f32 RotationLengthSquared(const f32 (&rotation)[4])
 	{

@@ -466,12 +466,12 @@ int main(int argc, char** argv)
 		core::InitBinnedHeap(binnedHeap);
 		const Named allocators[] =
 		{
-			{ "crt", core::CrtHeapAllocator() },
-			{ "mimalloc", core::MimallocHeapAllocator() },
-			{ "binned", core::BinnedHeapAllocator(binnedHeap) },
-			{ "arena", core::ArenaAllocator(arena) },
-			{ "stack", core::StackBackAllocator(stack) },
-			{ "pool", core::BlockPoolAllocator(pool) },
+			{ .m_Memory = "crt", .m_Allocator = core::CrtHeapAllocator() },
+			{ .m_Memory = "mimalloc", .m_Allocator = core::MimallocHeapAllocator() },
+			{ .m_Memory = "binned", .m_Allocator = core::BinnedHeapAllocator(binnedHeap) },
+			{ .m_Memory = "arena", .m_Allocator = core::ArenaAllocator(arena) },
+			{ .m_Memory = "stack", .m_Allocator = core::StackBackAllocator(stack) },
+			{ .m_Memory = "pool", .m_Allocator = core::BlockPoolAllocator(pool) },
 		};
 
 		for (const Named& named : allocators)
@@ -503,10 +503,10 @@ int main(int argc, char** argv)
 
 		const Named arrayAllocators[] =
 		{
-			{ "arena", core::ArenaAllocator(arena) },
-			{ "mimalloc", core::MimallocHeapAllocator() },
-			{ "binned", core::BinnedHeapAllocator(binnedHeap) },
-			{ "crt", core::CrtHeapAllocator() },
+			{ .m_Memory = "arena", .m_Allocator = core::ArenaAllocator(arena) },
+			{ .m_Memory = "mimalloc", .m_Allocator = core::MimallocHeapAllocator() },
+			{ .m_Memory = "binned", .m_Allocator = core::BinnedHeapAllocator(binnedHeap) },
+			{ .m_Memory = "crt", .m_Allocator = core::CrtHeapAllocator() },
 		};
 
 		for (const Named& named : arrayAllocators)

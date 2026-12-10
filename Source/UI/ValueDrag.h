@@ -14,9 +14,9 @@
 
 namespace ui
 {
-	constexpr f32 FINE_VALUE_DRAG_SCALE = 0.1f;
+	inline constexpr f32 FINE_VALUE_DRAG_SCALE = 0.1f;
 	// the line a draggable number's tooltip ends with
-	constexpr const char* VALUE_DRAG_HINT = "Shift: finer";
+	inline constexpr const char* VALUE_DRAG_HINT = "Shift: finer";
 
 	// What the movement of a number drag is multiplied by while these modifiers are held.
 	f32 ValueDragSpeedFactor(bool isShiftDown);

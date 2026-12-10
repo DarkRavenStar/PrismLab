@@ -20,14 +20,14 @@
 
 namespace editor
 {
-	constexpr u32 ASSET_PATH_CAPACITY = 260;
+	inline constexpr u32 ASSET_PATH_CAPACITY = 260;
 
 	// the built-in model (empty model path): spheres, metallic down the rows, roughness along the columns
-	constexpr u32 MATERIAL_GRID_COLUMNS = 5;
-	constexpr u32 MATERIAL_GRID_ROWS = 5;
+	inline constexpr u32 MATERIAL_GRID_COLUMNS = 5;
+	inline constexpr u32 MATERIAL_GRID_ROWS = 5;
 
 	// lights the panel can edit (the renderer's table holds more: the model's own come on top)
-	constexpr u32 PANEL_LIGHT_COUNT = 4;
+	inline constexpr u32 PANEL_LIGHT_COUNT = 4;
 
 	enum class PanelLightType : i32
 	{

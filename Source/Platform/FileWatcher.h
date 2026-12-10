@@ -26,7 +26,7 @@
 
 namespace platform
 {
-	constexpr u32 FILE_WATCHER_DEFAULT_BUFFER_BYTES = 64 * 1024;
+	inline constexpr u32 FILE_WATCHER_DEFAULT_BUFFER_BYTES = 64 * 1024;
 
 	enum class FileChangeType : u8
 	{

@@ -18,14 +18,14 @@ namespace
 		NodeLayout layout;
 		if (node.m_Flags & NODE_REROUTE)
 		{
-			layout.m_Rect = MakeRect(node.m_Position, { REROUTE_SIZE, height });
+			layout.m_Rect = MakeRect(node.m_Position, { .x = REROUTE_SIZE, .y = height });
 
 			return layout;
 		}
 
 		const f32 width = node.m_Width > 0.0f ? node.m_Width : NODE_WIDTH;
 		layout.m_HeaderHeight = NODE_HEADER_HEIGHT;
-		layout.m_Rect = MakeRect(node.m_Position, { width, height });
+		layout.m_Rect = MakeRect(node.m_Position, { .x = width, .y = height });
 
 		return layout;
 	}
@@ -280,15 +280,15 @@ namespace ui
 				{
 					const bool isOutput = socketOffset < node.m_OutputCount;
 					position =
-					{ isOutput ? nodeRect.max.x : nodeRect.min.x,
-								 nodeRect.min.y + NODE_HEADER_HEIGHT * 0.5f };
+					{ .x = isOutput ? nodeRect.max.x : nodeRect.min.x,
+								 .y = nodeRect.min.y + NODE_HEADER_HEIGHT * 0.5f };
 				}
 				else
 				{
 					const bool isOutput = socketOffset < node.m_OutputCount;
 					const f32 y = nodeRect.min.y + NODE_HEADER_HEIGHT + NODE_PADDING +
 						(static_cast<f32>(rowOffset) + 0.5f) * NODE_ROW_HEIGHT;
-					position = { isOutput ? nodeRect.max.x : nodeRect.min.x, y };
+					position = { .x = isOutput ? nodeRect.max.x : nodeRect.min.x, .y = y };
 					rowOffset += SocketRowCount
 					(
 						graph.m_Sockets[socket],
@@ -554,7 +554,7 @@ namespace ui
 			const FrameRow& frame = graph.m_Frames[f];
 			if (ContainsPoint
 				(
-					MakeRect(frame.m_Position, { frame.m_Size.x, FRAME_HEADER_HEIGHT }),
+					MakeRect(frame.m_Position, { .x = frame.m_Size.x, .y = FRAME_HEADER_HEIGHT }),
 					world
 				))
 			{
@@ -750,8 +750,10 @@ namespace ui
 
 		return
 		{
-			.min = { card.min.x + width * VALUE_FIELD_LEFT_FRACTION, centerY - halfHeight },
-			.max = { card.max.x - VALUE_FIELD_RIGHT_MARGIN, centerY + halfHeight },
+			.min =
+			{ .x = card.min.x + width * VALUE_FIELD_LEFT_FRACTION,
+					 .y = centerY - halfHeight },
+			.max = { .x = card.max.x - VALUE_FIELD_RIGHT_MARGIN, .y = centerY + halfHeight },
 		};
 	}
 

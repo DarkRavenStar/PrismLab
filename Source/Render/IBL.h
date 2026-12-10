@@ -25,8 +25,8 @@ namespace jobs
 
 namespace render
 {
-	constexpr u32 CUBE_FACE_COUNT = 6;
-	constexpr u32 SH_COEFFICIENT_COUNT = 9;
+	inline constexpr u32 CUBE_FACE_COUNT = 6;
+	inline constexpr u32 SH_COEFFICIENT_COUNT = 9;
 
 	// Linear RGB radiance of a simple sky: zenith/horizon/ground gradient plus a soft sun disc. Colours and the direction are
 	// f32[3] (not core::Vec3) so metagen can reflect them; ColorOf / DirectionOf give the core::Vec3 view.
@@ -129,7 +129,7 @@ namespace render
 	// tool; the procedural sky stays the fallback when no file can be found or read. Two paths relative to the repository root:
 	// the lossless ZIP re-encode next to the renderer (Source/Render/Environments/README.md), and the DWAB compressed original in
 	// Assets/, which the vendored tinyexr cannot read; it works once that file is re-encoded in place.
-	constexpr std::string_view STUDIO_ENVIRONMENT_PATHS[] =
+	inline constexpr std::string_view STUDIO_ENVIRONMENT_PATHS[] =
 	{
 		"Source/Render/Environments/studio.exr",
 		"Assets/studio.exr",
@@ -185,16 +185,16 @@ namespace render
 		f32 m_ShIrradiance[SH_COEFFICIENT_COUNT][4] = {};
 		u32 m_SpecularSize = 0;
 		u32 m_SpecularMipCount = 0;
-		std::vector<f32>
-			m_PrefilteredSpecular; // mips in order, each CUBE_FACE_COUNT * size * size texels of 4 floats
+		// mips in order, each CUBE_FACE_COUNT * size * size texels of 4 floats
+		std::vector<f32> m_PrefilteredSpecular;
 		// The environment as the viewer's visible backdrop, one level, CUBE_FACE_COUNT * m_BackgroundSize^2 texels of 4 floats. The
 		// specular cube's mip 0 is the source squeezed to the (small) lighting size; a backdrop is looked at directly, so a caller that
 		// shows it may bake it larger. Empty = the backdrop is drawn from the specular cube's mip 0.
 		u32 m_BackgroundSize = 0;
 		std::vector<f32> m_Background;
 		u32 m_LutSize = 0;
-		std::vector<f32>
-			m_BrdfLut; // row = NdotV (0..1), column = roughness (0..1), 2 floats: scale, bias
+		// row = NdotV (0..1), column = roughness (0..1), 2 floats: scale, bias
+		std::vector<f32> m_BrdfLut;
 	};
 
 	// Evaluates the 9 real SH basis functions for a unit direction.

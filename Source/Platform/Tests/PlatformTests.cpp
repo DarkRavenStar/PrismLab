@@ -141,14 +141,14 @@ TEST_CASE("core classification: big.LITTLE splits at three quarters of the best 
 	// Prime 3000, three gold 2500, four silver 1800 (megahertz-like scores): silver is below 2250.
 	const platform::CpuCoreScore cores[] =
 	{
-		{ 0, 1800 },
-		{ 1, 1800 },
-		{ 2, 1800 },
-		{ 3, 1800 },
-		{ 4, 2500 },
-		{ 5, 2500 },
-		{ 6, 2500 },
-		{ 7, 3000 },
+		{ .m_CoreIndex = 0, .m_Score = 1800 },
+		{ .m_CoreIndex = 1, .m_Score = 1800 },
+		{ .m_CoreIndex = 2, .m_Score = 1800 },
+		{ .m_CoreIndex = 3, .m_Score = 1800 },
+		{ .m_CoreIndex = 4, .m_Score = 2500 },
+		{ .m_CoreIndex = 5, .m_Score = 2500 },
+		{ .m_CoreIndex = 6, .m_Score = 2500 },
+		{ .m_CoreIndex = 7, .m_Score = 3000 },
 	};
 
 	const platform::CpuTopology topology = platform::ClassifyCores(cores);
@@ -164,9 +164,9 @@ TEST_CASE(
 {
 	const platform::CpuCoreScore equalCores[] =
 	{
-		{ 0, 2000 },
-		{ 1, 2000 },
-		{ 2, 2000 },
+		{ .m_CoreIndex = 0, .m_Score = 2000 },
+		{ .m_CoreIndex = 1, .m_Score = 2000 },
+		{ .m_CoreIndex = 2, .m_Score = 2000 },
 	};
 
 	platform::CpuTopology topology = platform::ClassifyCores(equalCores);
@@ -175,7 +175,7 @@ TEST_CASE(
 
 	const platform::CpuCoreScore oneCore[] =
 	{
-		{ 0, 100 },
+		{ .m_CoreIndex = 0, .m_Score = 100 },
 	};
 
 	topology = platform::ClassifyCores(oneCore);
@@ -189,10 +189,10 @@ TEST_CASE(
 	// Windows: EfficiencyClass 0 (E core) -> score 100, class 1 (P core) -> score 200.
 	const platform::CpuCoreScore hybrid[] =
 	{
-		{ 0, 200 },
-		{ 1, 200 },
-		{ 2, 100 },
-		{ 3, 100 },
+		{ .m_CoreIndex = 0, .m_Score = 200 },
+		{ .m_CoreIndex = 1, .m_Score = 200 },
+		{ .m_CoreIndex = 2, .m_Score = 100 },
+		{ .m_CoreIndex = 3, .m_Score = 100 },
 	};
 
 	topology = platform::ClassifyCores(hybrid);
@@ -202,8 +202,8 @@ TEST_CASE(
 	// A core index of 64 or more is counted but has no bit to live in.
 	const platform::CpuCoreScore wide[] =
 	{
-		{ 0, 100 },
-		{ 64, 100 },
+		{ .m_CoreIndex = 0, .m_Score = 100 },
+		{ .m_CoreIndex = 64, .m_Score = 100 },
 	};
 
 	topology = platform::ClassifyCores(wide);

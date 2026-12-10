@@ -115,7 +115,19 @@ namespace material
 
 		void AddFloatInput(Writer& writer, u32 parent, std::string_view name, f32 value)
 		{
-			AddValueInput(writer, parent, name, SocketType::FLOAT, { value, 0.0f, 0.0f, 0.0f });
+			AddValueInput
+			(
+				writer,
+				parent,
+				name,
+				SocketType::FLOAT,
+				{
+					.x = value,
+					.y = 0.0f,
+					.z = 0.0f,
+					.w = 0.0f,
+				}
+			);
 		}
 
 		// <input name type value/> for an input whose value is text ("space", "uaddressmode", "file", "index").
@@ -303,7 +315,13 @@ namespace material
 				declared != SocketType::FLOAT)
 			{
 				// PrismLab broadcasts a float into vectors and colours
-				value = { value.x, value.x, value.x, value.x };
+				value =
+				{
+					.x = value.x,
+					.y = value.x,
+					.z = value.x,
+					.w = value.x,
+				};
 			}
 
 			AddValueInput(writer, parent, name, declared, value);
@@ -488,7 +506,12 @@ namespace material
 					element,
 					"color1",
 					SocketType::COLOR,
-					{ CHECKER_LIGHT, CHECKER_LIGHT, CHECKER_LIGHT, 0.0f }
+					{
+						.x = CHECKER_LIGHT,
+						.y = CHECKER_LIGHT,
+						.z = CHECKER_LIGHT,
+						.w = 0.0f,
+					}
 				);
 
 				AddValueInput
@@ -497,7 +520,12 @@ namespace material
 					element,
 					"color2",
 					SocketType::COLOR,
-					{ CHECKER_DARK, CHECKER_DARK, CHECKER_DARK, 0.0f }
+					{
+						.x = CHECKER_DARK,
+						.y = CHECKER_DARK,
+						.z = CHECKER_DARK,
+						.w = 0.0f,
+					}
 				);
 
 				WriteInput
@@ -709,7 +737,14 @@ namespace material
 		}
 
 		Writer writer{
-			description, catalogue, report, MakeDocument(), {}, {}, {}, {},
+			.m_Description = description,
+			.m_Catalogue = catalogue,
+			.m_Report = report,
+			.m_Document = MakeDocument(),
+			.m_Names = {},
+			.m_Mapping = {},
+			.m_InputBase = {},
+			.m_IncomingLink = {},
 		};
 
 		const u32 nodeCount = static_cast<u32>(description.m_Nodes.size());

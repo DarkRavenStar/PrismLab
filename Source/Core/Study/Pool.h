@@ -12,9 +12,9 @@
 
 namespace core
 {
-	constexpr u32 INVALID_POOL_INDEX = 0xffffffffu;
+	inline constexpr u32 INVALID_POOL_INDEX = 0xffffffffu;
 	// Largest capacity a pool takes: indices stay below INVALID_POOL_INDEX. Larger requests are refused before any allocation (see CreatePool).
-	constexpr u32 POOL_MAXIMUM_CAPACITY = INVALID_POOL_INDEX - 1;
+	inline constexpr u32 POOL_MAXIMUM_CAPACITY = INVALID_POOL_INDEX - 1;
 
 	template <typename T>
 	struct Pool

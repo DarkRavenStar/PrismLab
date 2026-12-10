@@ -38,8 +38,9 @@ namespace render
 {
 	// Texture slots per material (set 2, Texture2D + sampler pairs per material; a bindless table
 	// is a later capability tier).
-	constexpr u32 TEXTURE_SLOT_COUNT = MATERIAL_TEXTURE_SLOT_COUNT;
-	constexpr u32 SURFACE_DUMP_MODE_COUNT = 4; // four RGBA32F renders carry the 13 surface fields
+	inline constexpr u32 TEXTURE_SLOT_COUNT = MATERIAL_TEXTURE_SLOT_COUNT;
+	// four RGBA32F renders carry the 13 surface fields
+	inline constexpr u32 SURFACE_DUMP_MODE_COUNT = 4;
 
 	// The device objects a material draws with: built beside the set in use, which they replace when all of them exist.
 	struct MaterialPipelines

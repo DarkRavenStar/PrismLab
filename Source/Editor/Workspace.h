@@ -127,8 +127,8 @@ namespace editor
 		u32 m_DocumentSerial = 0;
 		// the file Save writes without asking; empty until a save or an open names one
 		std::string m_DocumentPath;
-		std::vector<std::string>
-			m_RecentFiles; // opened or saved, newest first (FileHandling.h); a user setting
+		// opened or saved, newest first (FileHandling.h); a user setting
+		std::vector<std::string> m_RecentFiles;
 		// AUTOSAVE_OFF: none; a user setting
 		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
 		bool m_ShowTooltips = true; // every tooltip of the editor (View > Tooltips); a user setting

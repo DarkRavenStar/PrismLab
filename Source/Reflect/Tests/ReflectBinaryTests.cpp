@@ -84,16 +84,36 @@ namespace
 		reflect_test::scene::Node node;
 		node.m_Name = "node \"" + std::to_string(seed) + "\"\n\ttab \\ slash";
 		node.m_Transform.m_Scale = 0.1f * static_cast<f32>(seed + 1);
-		node.m_Transform.m_Position = { 1.5f, -2.25f, 1e-7f };
-		node.m_Transform.m_Bounds[1] = { 3.0f, 4.0f, 5.0f };
+		node.m_Transform.m_Position =
+		{
+			.x = 1.5f,
+			.y = -2.25f,
+			.z = 1e-7f,
+		};
+
+		node.m_Transform.m_Bounds[1] =
+		{
+			.x = 3.0f,
+			.y = 4.0f,
+			.z = 5.0f,
+		};
+
 		node.m_Transform.m_Channel = reflect_test::Channel::BLUE;
 		node.m_Transform.m_Offset = reflect_test::Offset::BACK;
 		node.m_Weights[2] = 200;
 		node.m_Ids = { -1, 0, 2147483647 };
 		node.m_Points =
 		{
-			{ 1, 2, 3 },
-			{ 4, 5, 6 },
+			{
+				.x = 1,
+				.y = 2,
+				.z = 3,
+			},
+			{
+				.x = 4,
+				.y = 5,
+				.z = 6,
+			},
 		};
 
 		node.m_Channels = { reflect_test::Channel::GREEN, reflect_test::Channel::RED };
@@ -127,11 +147,11 @@ namespace
 		document.m_RemovedList = { "a", "bb", "ccc" };
 		document.m_Items =
 		{
-			{ 1.5f, 11 },
-			{ 2.5f, 22 },
+			{ .m_Kept = 1.5f, .m_RemovedInner = 11 },
+			{ .m_Kept = 2.5f, .m_RemovedInner = 22 },
 		};
 
-		document.m_Single = { 3.5f, 33 };
+		document.m_Single = { .m_Kept = 3.5f, .m_RemovedInner = 33 };
 		document.m_ShrinkingArray = { 1, 2, 3, 4 };
 		document.m_GrowingArray = { 5, 6 };
 		document.m_VectorToArray = { 10, 20, 30, 40 };
@@ -309,7 +329,7 @@ TEST_CASE("binary: reading replaces existing vector contents")
 	target.m_Words = { "old", "older", "oldest" };
 	target.m_Inner =
 	{
-		{ 1.0f, 2 },
+		{ .m_Kept = 1.0f, .m_RemovedInner = 2 },
 	};
 
 	CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::OK);
@@ -577,7 +597,13 @@ TEST_CASE("binary: runs of packed structs round trip and fall back when a field 
 	for (u32 i = 0; i < 100; ++i)
 	{
 		const f32 value = static_cast<f32>(i);
-		source.m_Points.push_back({ value, value * 2.0f, value * 3.0f, i });
+		source.m_Points.push_back({
+			.x = value,
+			.y = value * 2.0f,
+			.z = value * 3.0f,
+			.m_Tag = i,
+		});
+
 		source.m_Weights.push_back(value * 0.5f);
 		source.m_Flags.push_back(i % 2 == 0 ? 1 : 0);
 	}

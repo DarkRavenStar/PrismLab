@@ -26,8 +26,24 @@ namespace
 
 	core::Mat4 MakeCamera(f32 aspect)
 	{
-		const core::Mat4 view =
-			core::LookAt({ 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -1.0f }, { 0.0f, 1.0f, 0.0f });
+		const core::Mat4 view = core::LookAt
+		(
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = 0.0f,
+			},
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = -1.0f,
+			},
+			{
+				.x = 0.0f,
+				.y = 1.0f,
+				.z = 0.0f,
+			}
+		);
 
 		return core::Multiply(core::Perspective(FOV_Y, aspect, NEAR_PLANE, FAR_PLANE), view);
 	}
@@ -146,8 +162,13 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	(
 		camera,
 		{
-			{ 0.0f, 0.0f, -10.0f },
-			1.0f,
+			.m_Center =
+			{
+			    .x = 0.0f,
+			    .y = 0.0f,
+			    .z = -10.0f,
+			},
+			.m_Radius = 1.0f,
 		},
 		WIDTH,
 		HEIGHT
@@ -168,8 +189,13 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	(
 		camera,
 		{
-			{ 0.0f, 3.0f, -10.0f },
-			1.0f,
+			.m_Center =
+			{
+			    .x = 0.0f,
+			    .y = 3.0f,
+			    .z = -10.0f,
+			},
+			.m_Radius = 1.0f,
 		},
 		WIDTH,
 		HEIGHT
@@ -179,8 +205,13 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	(
 		camera,
 		{
-			{ 0.0f, -3.0f, -10.0f },
-			1.0f,
+			.m_Center =
+			{
+			    .x = 0.0f,
+			    .y = -3.0f,
+			    .z = -10.0f,
+			},
+			.m_Radius = 1.0f,
 		},
 		WIDTH,
 		HEIGHT
@@ -192,8 +223,13 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	(
 		camera,
 		{
-			{ 0.0f, 0.0f, -40.0f },
-			1.0f,
+			.m_Center =
+			{
+			    .x = 0.0f,
+			    .y = 0.0f,
+			    .z = -40.0f,
+			},
+			.m_Radius = 1.0f,
 		},
 		WIDTH,
 		HEIGHT
@@ -235,8 +271,13 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	(
 		camera,
 		{
-			{ -30.0f, 0.0f, -10.0f },
-			1.0f,
+			.m_Center =
+			{
+			    .x = -30.0f,
+			    .y = 0.0f,
+			    .z = -10.0f,
+			},
+			.m_Radius = 1.0f,
 		},
 		WIDTH,
 		HEIGHT
@@ -311,8 +352,13 @@ TEST_CASE("AHoleInTheDepthKeepsTheSphereVisible")
 	std::vector<f32> depth(static_cast<size_t>(WIDTH) * HEIGHT, AxisDepth(camera, 10.0f));
 	const core::Sphere sphere =
 	{
-		{ 0.0f, 0.0f, -20.0f },
-		1.0f,
+		.m_Center =
+		{
+		    .x = 0.0f,
+		    .y = 0.0f,
+		    .z = -20.0f,
+		},
+		.m_Radius = 1.0f,
 	};
 
 	HizPyramid pyramid;
@@ -361,10 +407,11 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 		{
 			const core::Sphere sphere =
 			{
-				{ (random.Next() - 0.5f) * 40.0f,
-				  (random.Next() - 0.5f) * 24.0f,
-				  -(1.0f + random.Next() * 60.0f) },
-				0.2f + random.Next() * 4.0f,
+				.m_Center =
+				{ .x = (random.Next() - 0.5f) * 40.0f,
+							  .y = (random.Next() - 0.5f) * 24.0f,
+							  .z = -(1.0f + random.Next() * 60.0f) },
+				.m_Radius = 0.2f + random.Next() * 4.0f,
 			};
 
 			const SphereScreenBounds bounds = ProjectSphere(camera, sphere, WIDTH, HEIGHT);
@@ -437,16 +484,26 @@ TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
 	const core::Sphere sphere =
 	{
-		{ 0.0f, 0.0f, -20.0f },
-		1.0f,
+		.m_Center =
+		{
+		    .x = 0.0f,
+		    .y = 0.0f,
+		    .z = -20.0f,
+		},
+		.m_Radius = 1.0f,
 	};
 
 	CHECK(!IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
 	// A larger bias only ever hides less.
 	const core::Sphere behindWall =
 	{
-		{ 20.0f, 0.0f, -40.0f },
-		1.0f,
+		.m_Center =
+		{
+		    .x = 20.0f,
+		    .y = 0.0f,
+		    .z = -40.0f,
+		},
+		.m_Radius = 1.0f,
 	};
 
 	const bool isHiddenByDefault = IsSphereOccluded(pyramid, camera, behindWall, WIDTH, HEIGHT);
@@ -468,8 +525,13 @@ TEST_CASE("ASphereNeedingTooManyTexelsCountsAsVisible")
 	BuildHizPyramid(wall.data(), WIDTH, HEIGHT, pyramid);
 	const core::Sphere large =
 	{
-		{ 0.0f, 0.0f, -20.0f },
-		5.0f,
+		.m_Center =
+		{
+		    .x = 0.0f,
+		    .y = 0.0f,
+		    .z = -20.0f,
+		},
+		.m_Radius = 5.0f,
 	};
 
 	CHECK(IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));

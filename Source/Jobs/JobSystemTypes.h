@@ -49,7 +49,7 @@ namespace jobs
 	// whether the job is its own, so the owner may be rewriting that slot at the same moment (the ring wrapped). With plain
 	// memory that read is a data race (undefined behaviour); with relaxed atomic words it is defined, and the torn copy is
 	// thrown away when the CAS fails. On x86-64 a relaxed 8-byte load or store is a plain mov.
-	constexpr u32 JOB_WORD_COUNT = JOB_SIZE_BYTES / sizeof(u64);
+	inline constexpr u32 JOB_WORD_COUNT = JOB_SIZE_BYTES / sizeof(u64);
 	struct alignas(CACHE_LINE_BYTES) JobSlot
 	{
 		std::atomic<u64> m_Words[JOB_WORD_COUNT];

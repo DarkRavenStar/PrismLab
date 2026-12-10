@@ -741,9 +741,9 @@ int RunEditor(int argc, char** argv)
 		// The glyph atlases are built on the application's one job system.
 		const editor::MsdfFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
 		{
-			{ fonts.m_UiData, fonts.m_UiSize },
-			{ fonts.m_BoldData, fonts.m_BoldSize },
-			{ fonts.m_MonoData, fonts.m_MonoSize },
+			{ .m_Data = fonts.m_UiData, .m_Size = fonts.m_UiSize },
+			{ .m_Data = fonts.m_BoldData, .m_Size = fonts.m_BoldSize },
+			{ .m_Data = fonts.m_MonoData, .m_Size = fonts.m_MonoSize },
 		};
 
 		if (editor::InitMsdfTextHost(msdfText, renderer, msdfFonts, ui::TextStyle{}, &jobSystem))
@@ -1110,7 +1110,7 @@ int RunEditor(int argc, char** argv)
 			 { &workspace.m_Canvas, &workspace.m_FrameGraphPanel.m_Canvas })
 		{
 			canvas->m_HasWheelFrameTotals = true;
-			canvas->m_WheelPan = { wheelTotals.m_PanX, wheelTotals.m_PanY };
+			canvas->m_WheelPan = { .x = wheelTotals.m_PanX, .y = wheelTotals.m_PanY };
 			canvas->m_WheelZoom = wheelTotals.m_Zoom;
 		}
 #ifdef __ANDROID__

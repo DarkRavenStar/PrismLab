@@ -139,9 +139,11 @@ namespace
 		MathNodes nodes;
 		nodes.m_Document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(nodes.m_Document != nullptr);
-		nodes.m_First = nodes.m_Document->AddNode(FindNodeType("Math"), { 0.0f, 0.0f });
-		nodes.m_Second = nodes.m_Document->AddNode(FindNodeType("Math"), { 300.0f, 0.0f });
-		nodes.m_Third = nodes.m_Document->AddNode(FindNodeType("Math"), { 600.0f, 0.0f });
+		nodes.m_First = nodes.m_Document->AddNode(FindNodeType("Math"), { .x = 0.0f, .y = 0.0f });
+		nodes.m_Second =
+			nodes.m_Document->AddNode(FindNodeType("Math"), { .x = 300.0f, .y = 0.0f });
+
+		nodes.m_Third = nodes.m_Document->AddNode(FindNodeType("Math"), { .x = 600.0f, .y = 0.0f });
 
 		return nodes;
 	}
@@ -402,18 +404,30 @@ TEST_CASE("DocumentFileValidationRejectsWhatCannotBeBuilt")
 	CHECK(BuildDocumentFromFile(unknownType, "x", &error) == nullptr);
 
 	DocumentFile badLink = good;
-	badLink.m_Links.push_back({ 0, 0, 9999, 0 });
+	badLink.m_Links.push_back({
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 9999,
+		.m_ToInput = 0,
+	});
+
 	CHECK(!ValidateDocumentFile(badLink, &error));
 
 	DocumentFile badSocket = good;
-	badSocket.m_Links.push_back({ 0, 9999, 0, 0 });
+	badSocket.m_Links.push_back({
+		.m_FromNode = 0,
+		.m_FromOutput = 9999,
+		.m_ToNode = 0,
+		.m_ToInput = 0,
+	});
+
 	CHECK(!ValidateDocumentFile(badSocket, &error));
 
 	DocumentFile badValue = good;
 	badValue.m_Values.push_back({
-		0,
-		9999,
-		{},
+		.m_Node = 0,
+		.m_Input = 9999,
+		.m_Value = {},
 	});
 
 	CHECK(!ValidateDocumentFile(badValue, &error));
@@ -501,7 +515,16 @@ TEST_CASE("SocketColorDragIsOneUndoStep")
 	const ui::ColorRgba start = document->View().m_Sockets[0].m_Color;
 	for (const f32 red : { 0.1f, 0.25f, 0.2500001f, 0.75f })
 	{
-		document->SetSocketColor(0, { red, 0.5f, red * 0.5f, 1.0f });
+		document->SetSocketColor
+		(
+			0,
+			{
+				.r = red,
+				.g = 0.5f,
+				.b = red * 0.5f,
+				.a = 1.0f,
+			}
+		);
 	}
 
 	const ui::ColorRgba end = document->View().m_Sockets[0].m_Color;
@@ -774,7 +797,7 @@ TEST_CASE("AValueDragThatEndsOnItsStartLeavesNoUndoStepInBothDocuments")
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 node = document->AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
+		const u32 node = document->AddNode(FindNodeType("Mapping"), { .x = 0.0f, .y = 0.0f });
 		const ui::NodeRow row = document->View().m_Nodes[node];
 		const u32 scale = row.m_FirstSocket + row.m_OutputCount + MAPPING_SCALE_INPUT;
 		const auto component = [&](u32 index) { return document->View().m_Sockets[scale].m_Vector[index]; };
@@ -817,13 +840,22 @@ TEST_CASE("ResetToDefaultIsOneUndoStepInBothDocuments")
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 node = document->AddNode(FindNodeType("Principled BSDF"), { 0.0f, 0.0f });
+		const u32 node =
+			document->AddNode(FindNodeType("Principled BSDF"), { .x = 0.0f, .y = 0.0f });
+
 		const ui::NodeRow row = document->View().m_Nodes[node];
 		const u32 baseColor = row.m_FirstSocket + row.m_OutputCount;
 		const u32 metallic = baseColor + 1;
 		const u32 sockets[] = { baseColor, metallic };
 		const ui::ColorRgba declaredColor = document->View().m_Sockets[baseColor].m_Color;
-		const ui::ColorRgba red = { 1.0f, 0.0f, 0.0f, 1.0f };
+		const ui::ColorRgba red =
+		{
+			.r = 1.0f,
+			.g = 0.0f,
+			.b = 0.0f,
+			.a = 1.0f,
+		};
+
 		CHECK(!CanResetSocket(*document, document->View(), metallic));
 		CHECK(!CanResetSocket(*document, document->View(), row.m_FirstSocket)); // an output
 		document->SetSocketValue(metallic, 0.7f);
@@ -852,12 +884,16 @@ TEST_CASE("ANodeAddedForADroppedLinkIsOneUndoStepInBothDocuments")
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 value = document->AddNode(FindNodeType("Value"), { 0.0f, 0.0f });
+		const u32 value = document->AddNode(FindNodeType("Value"), { .x = 0.0f, .y = 0.0f });
 		const u32 output = document->View().m_Nodes[value].m_FirstSocket;
 		const size_t nodeCount = document->View().m_Nodes.size();
 
-		const u32 added =
-			document->AddLinkedNode(FindNodeType("Principled BSDF"), { 300.0f, 0.0f }, output);
+		const u32 added = document->AddLinkedNode
+		(
+			FindNodeType("Principled BSDF"),
+			{ .x = 300.0f, .y = 0.0f },
+			output
+		);
 
 		REQUIRE(added != ui::INVALID_INDEX);
 		REQUIRE(document->View().m_Links.size() == 1);
@@ -1186,8 +1222,20 @@ TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
 	loop.m_Nodes.resize(2);
 	loop.m_Nodes[0].m_Type = "MixColor";
 	loop.m_Nodes[1].m_Type = "MixColor";
-	loop.m_Links.push_back({ 0, 0, 1, 0 });
-	loop.m_Links.push_back({ 1, 0, 0, 0 });
+	loop.m_Links.push_back({
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 1,
+		.m_ToInput = 0,
+	});
+
+	loop.m_Links.push_back({
+		.m_FromNode = 1,
+		.m_FromOutput = 0,
+		.m_ToNode = 0,
+		.m_ToInput = 0,
+	});
+
 	CHECK(!ValidateDocumentFile(loop, &error));
 	CHECK(error.find("cycle") != std::string::npos);
 	CHECK(BuildDocumentFromFile(loop, "x", &error) == nullptr);
@@ -1217,17 +1265,29 @@ TEST_CASE("DocumentLoadCountsLinksTheGraphRefuses")
 	REQUIRE(input < catalogue.m_InputCount[mix]);
 	material::MaterialDescription description;
 	description.m_Nodes.push_back({
-		mix,
-		{ 0.0f, 0.0f },
+		.m_Type = mix,
+		.m_Position = { 0.0f, 0.0f },
 	});
 
 	description.m_Nodes.push_back({
-		mix,
-		{ 300.0f, 0.0f },
+		.m_Type = mix,
+		.m_Position = { 300.0f, 0.0f },
 	});
 
-	description.m_Links.push_back({ 0, 0, 1, input });
-	description.m_Links.push_back({ 1, 0, 0, input });
+	description.m_Links.push_back({
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 1,
+		.m_ToInput = input,
+	});
+
+	description.m_Links.push_back({
+		.m_FromNode = 1,
+		.m_FromOutput = 0,
+		.m_ToNode = 0,
+		.m_ToInput = input,
+	});
+
 	u32 skippedLinkCount = 0;
 	std::unique_ptr<MaterialDocument> document =
 		MakeMaterialDocument(description, "cycle", &skippedLinkCount);
@@ -1250,8 +1310,8 @@ TEST_CASE("NodeSettingsAreSavedBySlotNotByListPosition")
 		ui::INVALID_INDEX
 	);
 
-	const u32 value = document->AddSceneNode("Value", { 100.0f, 0.0f });
-	const u32 second = document->AddSceneNode("Value", { 200.0f, 0.0f });
+	const u32 value = document->AddSceneNode("Value", { .x = 100.0f, .y = 0.0f });
+	const u32 second = document->AddSceneNode("Value", { .x = 200.0f, .y = 0.0f });
 	REQUIRE((value != ui::INVALID_INDEX && second != ui::INVALID_INDEX));
 	NodeSettings settings;
 	settings.m_Width = WIDTH_A;
@@ -1303,12 +1363,24 @@ TEST_CASE("AVectorInputKeepsEveryComponent")
 		{
 			.m_Node = 0,
 			.m_Input = 0,
-			.m_Value = { 1.0f, 2.0f, 3.0f, 0.0f },
+			.m_Value =
+			{
+			    .x = 1.0f,
+			    .y = 2.0f,
+			    .z = 3.0f,
+			    .w = 0.0f,
+			},
 		},
 		{
 			.m_Node = 0,
 			.m_Input = 1,
-			.m_Value = { defaultX, defaultX + 4.0f, defaultX + 5.0f, 0.0f },
+			.m_Value =
+			{
+			    .x = defaultX,
+			    .y = defaultX + 4.0f,
+			    .z = defaultX + 5.0f,
+			    .w = 0.0f,
+			},
 		},
 	};
 
@@ -1362,22 +1434,34 @@ TEST_CASE("VectorComponentsSurviveAMaterialXRoundTrip")
 	REQUIRE(normalize != material::INVALID_TYPE);
 	material::MaterialDescription description;
 	description.m_Nodes.push_back({
-		surface,
-		{ 0.0f, 0.0f },
+		.m_Type = surface,
+		.m_Position = { 0.0f, 0.0f },
 	});
 
 	description.m_Nodes.push_back({
-		output,
-		{ 300.0f, 0.0f },
+		.m_Type = output,
+		.m_Position = { 300.0f, 0.0f },
 	});
 
 	description.m_Nodes.push_back({
-		normalize,
-		{ -300.0f, 0.0f },
+		.m_Type = normalize,
+		.m_Position = { -300.0f, 0.0f },
 	});
 
-	description.m_Links.push_back({ 0, 0, 1, 0 });
-	description.m_Links.push_back({ 2, 0, 0, 5 }); // into the surface's normal
+	description.m_Links.push_back({
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 1,
+		.m_ToInput = 0,
+	});
+
+	description.m_Links.push_back({
+		.m_FromNode = 2,
+		.m_FromOutput = 0,
+		.m_ToNode = 0,
+		.m_ToInput = 5,
+	}); // into the surface's normal
+
 	const std::unique_ptr<MaterialDocument> document =
 		MakeMaterialDocument(description, "exported");
 
@@ -1416,7 +1500,7 @@ TEST_CASE("AVectorComponentDragIsOneUndoStepInBothDocuments")
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 node = document->AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
+		const u32 node = document->AddNode(FindNodeType("Mapping"), { .x = 0.0f, .y = 0.0f });
 		const ui::NodeRow row = document->View().m_Nodes[node];
 		const u32 scale = row.m_FirstSocket + row.m_OutputCount + MAPPING_SCALE_INPUT;
 		const auto component = [&](u32 index) { return document->View().m_Sockets[scale].m_Vector[index]; };
@@ -1456,8 +1540,8 @@ TEST_CASE("ANumberThatIsNotFiniteIsNotStoredInEitherDocument")
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 mapping = document->AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
-		const u32 math = document->AddNode(FindNodeType("Math"), { 400.0f, 0.0f });
+		const u32 mapping = document->AddNode(FindNodeType("Mapping"), { .x = 0.0f, .y = 0.0f });
+		const u32 math = document->AddNode(FindNodeType("Math"), { .x = 400.0f, .y = 0.0f });
 		const ui::NodeRow mappingRow = document->View().m_Nodes[mapping];
 		const ui::NodeRow mathRow = document->View().m_Nodes[math];
 		const u32 scale = mappingRow.m_FirstSocket + mappingRow.m_OutputCount + MAPPING_SCALE_INPUT;
@@ -1618,8 +1702,19 @@ TEST_CASE("AnInsertedCycleLosesItsClosingLinkInBothDocuments")
 		insertion.m_Nodes.resize(2);
 		insertion.m_Nodes[0].m_NodeTypeIndex = FindNodeType("Math");
 		insertion.m_Nodes[1].m_NodeTypeIndex = FindNodeType("Math");
-		insertion.m_Links.push_back({ 0, 0, 1, 0 });
-		insertion.m_Links.push_back({ 1, 0, 0, 0 }); // closes the loop
+		insertion.m_Links.push_back({
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		});
+
+		insertion.m_Links.push_back({
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 0,
+			.m_ToInput = 0,
+		}); // closes the loop
 
 		const InsertionResult result = document->InsertNodes(insertion, PASTE_STEP_LABEL);
 
@@ -1640,7 +1735,7 @@ TEST_CASE("AVectorInputResetsOneComponentOrAllInBothDocuments")
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 node = document->AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
+		const u32 node = document->AddNode(FindNodeType("Mapping"), { .x = 0.0f, .y = 0.0f });
 		const ui::NodeRow row = document->View().m_Nodes[node];
 		const u32 scale = row.m_FirstSocket + row.m_OutputCount + MAPPING_SCALE_INPUT;
 		const auto component = [&](u32 index) { return document->View().m_Sockets[scale].m_Vector[index]; };
@@ -1674,7 +1769,7 @@ TEST_CASE("AVectorInputResetsOneComponentOrAllInBothDocuments")
 TEST_CASE("HistoryNavigationSelectsTheNodeWhoseVectorComponentChanged")
 {
 	MockDocument document("navigation vector");
-	const u32 node = document.AddNode(FindNodeType("Mapping"), { 0.0f, 0.0f });
+	const u32 node = document.AddNode(FindNodeType("Mapping"), { .x = 0.0f, .y = 0.0f });
 	REQUIRE(node != ui::INVALID_INDEX);
 	REQUIRE(document.AddNode(FindNodeType("Value"), { 400.0f, 0.0f }) != ui::INVALID_INDEX);
 	document.ResetHistory();
@@ -1698,11 +1793,33 @@ TEST_CASE("EachSurfaceNodeShowsItsOwnBaseColor")
 	REQUIRE(IsMaterialSceneAvailable());
 	std::unique_ptr<MaterialDocument> document = MakeMaterialDocument({}, "surfaces");
 	REQUIRE(document != nullptr);
-	const u32 red = document->AddSceneNode("OpenPbrSurface", { 0.0f, 0.0f });
-	const u32 green = document->AddSceneNode("OpenPbrSurface", { 0.0f, 600.0f });
-	const u32 output = document->AddSceneNode("MaterialOutput", { 400.0f, 0.0f });
-	document->SetInputColor(red, "base_color", { 1.0f, 0.0f, 0.0f, 1.0f });
-	document->SetInputColor(green, "base_color", { 0.0f, 1.0f, 0.0f, 1.0f });
+	const u32 red = document->AddSceneNode("OpenPbrSurface", { .x = 0.0f, .y = 0.0f });
+	const u32 green = document->AddSceneNode("OpenPbrSurface", { .x = 0.0f, .y = 600.0f });
+	const u32 output = document->AddSceneNode("MaterialOutput", { .x = 400.0f, .y = 0.0f });
+	document->SetInputColor
+	(
+		red,
+		"base_color",
+		{
+			.r = 1.0f,
+			.g = 0.0f,
+			.b = 0.0f,
+			.a = 1.0f,
+		}
+	);
+
+	document->SetInputColor
+	(
+		green,
+		"base_color",
+		{
+			.r = 0.0f,
+			.g = 1.0f,
+			.b = 0.0f,
+			.a = 1.0f,
+		}
+	);
+
 	REQUIRE(document->ConnectByName(red, "surface", output, "surface"));
 	document->Update();
 	REQUIRE(document->Material()->m_IsOk);
@@ -1736,7 +1853,7 @@ TEST_CASE("FailedConnectLeavesGraphAndEditorHistoryInStep")
 			std::unique_ptr<MaterialDocument> document = MakePbr();
 			REQUIRE(document != nullptr);
 			// Leave one undone-able edit on the stack so a stray history step would show.
-			const u32 added = document->AddSceneNode("Value", { 0.0f, 900.0f });
+			const u32 added = document->AddSceneNode("Value", { .x = 0.0f, .y = 900.0f });
 			REQUIRE(added != ui::INVALID_INDEX);
 			const ui::GraphView view = document->View();
 			if (view.m_Nodes[outputNode].m_OutputCount == 0)
@@ -1979,17 +2096,29 @@ TEST_CASE("MaterialXImportReportsSkippedLinks")
 	REQUIRE(mix != material::INVALID_TYPE);
 	material::MaterialDescription description;
 	description.m_Nodes.push_back({
-		mix,
-		{ 0.0f, 0.0f },
+		.m_Type = mix,
+		.m_Position = { 0.0f, 0.0f },
 	});
 
 	description.m_Nodes.push_back({
-		mix,
-		{ 300.0f, 0.0f },
+		.m_Type = mix,
+		.m_Position = { 300.0f, 0.0f },
 	});
 
-	description.m_Links.push_back({ 0, 0, 1, 1 });
-	description.m_Links.push_back({ 1, 0, 0, 1 }); // closes a cycle: the graph refuses it
+	description.m_Links.push_back({
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 1,
+		.m_ToInput = 1,
+	});
+
+	description.m_Links.push_back({
+		.m_FromNode = 1,
+		.m_FromOutput = 0,
+		.m_ToNode = 0,
+		.m_ToInput = 1,
+	}); // closes a cycle: the graph refuses it
+
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	REQUIRE(OpenImportedMaterial(*workspace, description, "cycle", 0));
 	CHECK(workspace->m_Document->View().m_Links.size() == 1);
@@ -2193,10 +2322,10 @@ TEST_CASE("ANodeInAReusedSlotGetsAKeyOfItsOwn")
 
 	for (u32 step = 0; step < undo::DEFAULT_STEP_LIMIT; ++step)
 	{
-		document.MoveSelection(moved, {}, { 1.0f, 0.0f });
+		document.MoveSelection(moved, {}, { .x = 1.0f, .y = 0.0f });
 	}
 
-	const u32 added = document.AddNode(0, { 400.0f, 0.0f });
+	const u32 added = document.AddNode(0, { .x = 400.0f, .y = 0.0f });
 	REQUIRE(added != ui::INVALID_INDEX);
 	graph::ListNodes(document.Graph(), handles);
 	bool isSlotReused = false;
@@ -2219,9 +2348,9 @@ TEST_CASE("DeleteAndReconnectKeepsAChainAcrossTheRemovedMiddleNodeInBothDocument
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 first = document->AddNode(FindNodeType("Math"), { 0.0f, 0.0f });
-		const u32 last = document->AddNode(FindNodeType("Math"), { 600.0f, 0.0f });
-		const u32 middle = document->AddNode(FindNodeType("Math"), { 300.0f, 0.0f });
+		const u32 first = document->AddNode(FindNodeType("Math"), { .x = 0.0f, .y = 0.0f });
+		const u32 last = document->AddNode(FindNodeType("Math"), { .x = 600.0f, .y = 0.0f });
+		const u32 middle = document->AddNode(FindNodeType("Math"), { .x = 300.0f, .y = 0.0f });
 		REQUIRE(document->Connect(FirstOutput(*document, first), InputAt(*document, middle, 0)));
 		REQUIRE(document->Connect(FirstOutput(*document, middle), InputAt(*document, last, 1)));
 
@@ -2240,10 +2369,10 @@ TEST_CASE("DeleteAndReconnectWalksThroughTwoRemovedNodesInARowInBothDocuments")
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 first = document->AddNode(FindNodeType("Math"), { 0.0f, 0.0f });
-		const u32 last = document->AddNode(FindNodeType("Math"), { 900.0f, 0.0f });
-		const u32 second = document->AddNode(FindNodeType("Math"), { 300.0f, 0.0f });
-		const u32 third = document->AddNode(FindNodeType("Math"), { 600.0f, 0.0f });
+		const u32 first = document->AddNode(FindNodeType("Math"), { .x = 0.0f, .y = 0.0f });
+		const u32 last = document->AddNode(FindNodeType("Math"), { .x = 900.0f, .y = 0.0f });
+		const u32 second = document->AddNode(FindNodeType("Math"), { .x = 300.0f, .y = 0.0f });
+		const u32 third = document->AddNode(FindNodeType("Math"), { .x = 600.0f, .y = 0.0f });
 		// The chain goes through the second input of the first removed node: its first input has no link.
 		REQUIRE(document->Connect(FirstOutput(*document, first), InputAt(*document, second, 1)));
 		REQUIRE(document->Connect(FirstOutput(*document, second), InputAt(*document, third, 0)));
@@ -2264,9 +2393,13 @@ TEST_CASE("DeleteAndReconnectDropsALinkWhoseDestinationRefusesEverySourceInBothD
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 value = document->AddNode(FindNodeType("Value"), { 0.0f, 0.0f });
-		const u32 output = document->AddNode(FindNodeType("Material Output"), { 600.0f, 0.0f });
-		const u32 emission = document->AddNode(FindNodeType("Emission"), { 300.0f, 0.0f });
+		const u32 value = document->AddNode(FindNodeType("Value"), { .x = 0.0f, .y = 0.0f });
+		const u32 output =
+			document->AddNode(FindNodeType("Material Output"), { .x = 600.0f, .y = 0.0f });
+
+		const u32 emission =
+			document->AddNode(FindNodeType("Emission"), { .x = 300.0f, .y = 0.0f });
+
 		// A number may feed the strength of the emission, but not the surface that the emission feeds.
 		REQUIRE(document->Connect(FirstOutput(*document, value), InputAt(*document, emission, 1)));
 		REQUIRE(document->Connect(FirstOutput(*document, emission), InputAt(*document, output, 0)));
@@ -2287,11 +2420,17 @@ TEST_CASE(
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 value = document->AddNode(FindNodeType("Value"), { 0.0f, 0.0f });
-		const u32 emission = document->AddNode(FindNodeType("Emission"), { 0.0f, 200.0f });
-		const u32 diffuse = document->AddNode(FindNodeType("Diffuse BSDF"), { 0.0f, 400.0f });
-		const u32 output = document->AddNode(FindNodeType("Material Output"), { 600.0f, 0.0f });
-		const u32 mix = document->AddNode(FindNodeType("Mix Shader"), { 300.0f, 0.0f });
+		const u32 value = document->AddNode(FindNodeType("Value"), { .x = 0.0f, .y = 0.0f });
+		const u32 emission =
+			document->AddNode(FindNodeType("Emission"), { .x = 0.0f, .y = 200.0f });
+
+		const u32 diffuse =
+			document->AddNode(FindNodeType("Diffuse BSDF"), { .x = 0.0f, .y = 400.0f });
+
+		const u32 output =
+			document->AddNode(FindNodeType("Material Output"), { .x = 600.0f, .y = 0.0f });
+
+		const u32 mix = document->AddNode(FindNodeType("Mix Shader"), { .x = 300.0f, .y = 0.0f });
 		// The links are made last input first: the order of the sockets decides, not the order of the links.
 		REQUIRE(document->Connect(FirstOutput(*document, diffuse), InputAt(*document, mix, 2)));
 		REQUIRE(document->Connect(FirstOutput(*document, emission), InputAt(*document, mix, 1)));
@@ -2312,10 +2451,12 @@ TEST_CASE("DeleteAndReconnectFeedsEveryDestinationOfARemovedNodeInBothDocuments"
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 source = document->AddNode(FindNodeType("Math"), { 0.0f, 0.0f });
-		const u32 math = document->AddNode(FindNodeType("Math"), { 600.0f, 0.0f });
-		const u32 mixColor = document->AddNode(FindNodeType("Mix Color"), { 600.0f, 200.0f });
-		const u32 middle = document->AddNode(FindNodeType("Math"), { 300.0f, 0.0f });
+		const u32 source = document->AddNode(FindNodeType("Math"), { .x = 0.0f, .y = 0.0f });
+		const u32 math = document->AddNode(FindNodeType("Math"), { .x = 600.0f, .y = 0.0f });
+		const u32 mixColor =
+			document->AddNode(FindNodeType("Mix Color"), { .x = 600.0f, .y = 200.0f });
+
+		const u32 middle = document->AddNode(FindNodeType("Math"), { .x = 300.0f, .y = 0.0f });
 		REQUIRE(document->Connect(FirstOutput(*document, source), InputAt(*document, middle, 0)));
 		REQUIRE(document->Connect(FirstOutput(*document, middle), InputAt(*document, math, 0)));
 		// A number into a colour input: the new link needs the same conversion.
@@ -2336,9 +2477,9 @@ TEST_CASE("DeleteAndReconnectIsOneUndoStepThatRedoRepeatsInBothDocuments")
 		CAPTURE(useGraph);
 		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		const u32 first = document->AddNode(FindNodeType("Math"), { 0.0f, 0.0f });
-		const u32 last = document->AddNode(FindNodeType("Math"), { 600.0f, 0.0f });
-		const u32 middle = document->AddNode(FindNodeType("Math"), { 300.0f, 0.0f });
+		const u32 first = document->AddNode(FindNodeType("Math"), { .x = 0.0f, .y = 0.0f });
+		const u32 last = document->AddNode(FindNodeType("Math"), { .x = 600.0f, .y = 0.0f });
+		const u32 middle = document->AddNode(FindNodeType("Math"), { .x = 300.0f, .y = 0.0f });
 		REQUIRE(document->Connect(FirstOutput(*document, first), InputAt(*document, middle, 0)));
 		REQUIRE(document->Connect(FirstOutput(*document, middle), InputAt(*document, last, 0)));
 		const u32 steps = undo::StepCount(*document->History());
@@ -2394,7 +2535,7 @@ TEST_CASE("TheTablesStayWhereTheUndoBindingsPointWhileTheDocumentGrows")
 
 	const std::vector<u32> moved = { 0 };
 	const ui::Vec2 start = document.View().m_Nodes[0].m_Position;
-	document.MoveSelection(moved, {}, { 5.0f, 0.0f });
+	document.MoveSelection(moved, {}, { .x = 5.0f, .y = 0.0f });
 
 	// Nothing moved: the same addresses, so bindings made before the growth are still the ones made now.
 	const DocumentBindings after = MakeBindings(*tables);
@@ -2436,7 +2577,7 @@ TEST_CASE("ADocumentOwnedByAPointerKeepsItsTablesAndTheViewStaysValidUntilTheNex
 	// Moving the owner (not the document) keeps the tables where they are.
 	std::unique_ptr<GraphDocument> moved = std::move(document);
 	CHECK(&moved->Tables() == tables);
-	moved->MoveSelection(std::vector<u32>{ 0 }, {}, { 1.0f, 0.0f });
+	moved->MoveSelection(std::vector<u32>{ 0 }, {}, { .x = 1.0f, .y = 0.0f });
 	CHECK(moved->View().m_Revision != view.m_Revision);
 	CHECK(moved->Undo());
 	CHECK(&moved->Tables() == tables);
@@ -2451,14 +2592,20 @@ TEST_CASE("ADocumentReturnsEveryBlockToItsAllocator")
 		GraphDocument document("tracked", nullptr, nullptr, core::TrackingAllocator(tracker));
 		const u64 emptyBytes = core::GetAllocationStats(tracker).m_LiveBytes;
 		CHECK(emptyBytes != 0); // the graph pools
-		const u32 node = document.AddNode(0, { 0.0f, 0.0f });
+		const u32 node = document.AddNode(0, { .x = 0.0f, .y = 0.0f });
 		REQUIRE(node != ui::INVALID_INDEX);
 		// the sidecar and view rows
 		CHECK(core::GetAllocationStats(tracker).m_LiveBytes > emptyBytes);
 
 		const std::vector<u8> selected = { 1 };
 		document.WrapInFrame(selected, "frame");
-		document.MoveSelection(std::vector<u32>{ node }, std::vector<u32>{ 0 }, { 5.0f, 0.0f });
+		document.MoveSelection
+		(
+			std::vector<u32>{ node },
+			std::vector<u32>{ 0 },
+			{ .x = 5.0f, .y = 0.0f }
+		);
+
 		document.RemoveSelection(selected, selected, "Delete");
 		while (document.CanUndo())
 		{

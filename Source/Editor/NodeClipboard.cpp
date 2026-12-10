@@ -74,10 +74,10 @@ namespace
 		if (declaration.m_Type == ui::SocketType::COLOR)
 		{
 			inserted.m_Color =
-			{ value.m_Value[0],
-								 value.m_Value[1],
-								 value.m_Value[2],
-								 value.m_Value[3] };
+			{ .r = value.m_Value[0],
+								 .g = value.m_Value[1],
+								 .b = value.m_Value[2],
+								 .a = value.m_Value[3] };
 
 			return inserted;
 		}
@@ -482,13 +482,20 @@ namespace editor
 			saved.m_Settings = ReadStoredNodeSettings(row);
 			for (u32 output = 0; output < row.m_OutputCount; ++output)
 			{
-				copiedSockets[row.m_FirstSocket + output] = { copy, output, true };
+				copiedSockets[row.m_FirstSocket + output] =
+				{ .m_Node = copy,
+															  .m_Position = output,
+															  .m_IsOutput = true };
 			}
 
 			const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
 			for (u32 input = 0; input < row.m_InputCount; ++input)
 			{
-				copiedSockets[firstInput + input] = { copy, input, false };
+				copiedSockets[firstInput + input] =
+				{ .m_Node = copy,
+													  .m_Position = input,
+													  .m_IsOutput = false };
+
 				if (!isReroute)
 				{
 					file.m_Values.push_back
@@ -502,9 +509,9 @@ namespace editor
 			{
 				const f32 socketType = static_cast<f32>(view.m_Sockets[row.m_FirstSocket].m_Type);
 				file.m_Values.push_back({
-					copy,
-					0,
-					{ socketType, 0.0f, 0.0f, 0.0f },
+					.m_Node = copy,
+					.m_Input = 0,
+					.m_Value = { socketType, 0.0f, 0.0f, 0.0f },
 				});
 			}
 		}
@@ -523,7 +530,10 @@ namespace editor
 				from.m_Node != ui::INVALID_INDEX && to.m_Node != ui::INVALID_INDEX;
 			if (isCopied && from.m_IsOutput && !to.m_IsOutput)
 			{
-				file.m_Links.push_back({ from.m_Node, from.m_Position, to.m_Node, to.m_Position });
+				file.m_Links.push_back({ .m_FromNode = from.m_Node,
+										 .m_FromOutput = from.m_Position,
+										 .m_ToNode = to.m_Node,
+										 .m_ToInput = to.m_Position });
 			}
 		}
 
@@ -627,7 +637,7 @@ namespace editor
 				continue;
 			}
 
-			node.m_Position = { saved.m_Position[0], saved.m_Position[1] };
+			node.m_Position = { .x = saved.m_Position[0], .y = saved.m_Position[1] };
 			node.m_Settings = saved.m_Settings;
 			node.m_Settings.m_Width = ClampStoredNodeWidth(saved.m_Settings.m_Width);
 			node.m_Settings.m_IsActive = false; // the preview stays on the node it shows
@@ -675,7 +685,10 @@ namespace editor
 			const u32 to = insertedNodes[link.m_ToNode];
 			if (from != ui::INVALID_INDEX && to != ui::INVALID_INDEX)
 			{
-				insertion.m_Links.push_back({ from, link.m_FromOutput, to, link.m_ToInput });
+				insertion.m_Links.push_back({ .m_FromNode = from,
+											  .m_FromOutput = link.m_FromOutput,
+											  .m_ToNode = to,
+											  .m_ToInput = link.m_ToInput });
 			}
 		}
 
@@ -717,7 +730,7 @@ namespace editor
 		for (u32 step = 1; step <= MAXIMUM_PASTE_STEP_COUNT; ++step)
 		{
 			const f32 distance = PASTE_OFFSET * static_cast<f32>(step);
-			delta = { distance, distance };
+			delta = { .x = distance, .y = distance };
 			const bool isOnNode = std::ranges::any_of
 			(
 				insertion.m_Nodes,

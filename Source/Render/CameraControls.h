@@ -21,26 +21,27 @@
 namespace render
 {
 	// Radians above or below the horizon where both cameras stop: short of a vertical view, which has no "up".
-	constexpr f32 CAMERA_ELEVATION_LIMIT = 1.45f;
-	constexpr f32 CAMERA_RADIANS_PER_PIXEL = 0.01f; // orbit and tilt per pixel of drag
+	inline constexpr f32 CAMERA_ELEVATION_LIMIT = 1.45f;
+	inline constexpr f32 CAMERA_RADIANS_PER_PIXEL = 0.01f; // orbit and tilt per pixel of drag
 	// one wheel notch changes the distance by the factor e^this
-	constexpr f32 CAMERA_ZOOM_PER_NOTCH = 0.12f;
+	inline constexpr f32 CAMERA_ZOOM_PER_NOTCH = 0.12f;
 	// closest preview camera, as a multiple of the resting distance
-	constexpr f32 PREVIEW_MIN_DISTANCE_SCALE = 0.5f;
+	inline constexpr f32 PREVIEW_MIN_DISTANCE_SCALE = 0.5f;
 	// farthest preview camera, as a multiple of the resting distance
-	constexpr f32 PREVIEW_MAX_DISTANCE_SCALE = 2.0f;
+	inline constexpr f32 PREVIEW_MAX_DISTANCE_SCALE = 2.0f;
 	// World units the preview view moves per pixel of drag at the resting distance; it grows and shrinks with the distance.
-	constexpr f32 PREVIEW_PAN_PER_PIXEL = 0.003f;
+	inline constexpr f32 PREVIEW_PAN_PER_PIXEL = 0.003f;
 	// World units the preview view moves from the resting one along each of its pan axes at most: panned this far along
 	// both, part of the preview sphere (radius 0.5) is still in a square picture at every distance.
-	constexpr f32 PREVIEW_PAN_LIMIT = 0.6f;
+	inline constexpr f32 PREVIEW_PAN_LIMIT = 0.6f;
 	// closest viewer camera: still outside the model's bounding sphere
-	constexpr f32 VIEWER_MIN_DISTANCE_SCALE = 0.5f;
+	inline constexpr f32 VIEWER_MIN_DISTANCE_SCALE = 0.5f;
 	// farthest viewer camera, as a multiple of the fitting distance
-	constexpr f32 VIEWER_MAX_DISTANCE_SCALE = 3.0f;
-	constexpr f32 VIEWER_START_YAW = 0.6f; // radians around +Y of the model viewer's first view
+	inline constexpr f32 VIEWER_MAX_DISTANCE_SCALE = 3.0f;
+	// radians around +Y of the model viewer's first view
+	inline constexpr f32 VIEWER_START_YAW = 0.6f;
 	// radians above the horizon of the model viewer's first view
-	constexpr f32 VIEWER_START_PITCH = 0.25f;
+	inline constexpr f32 VIEWER_START_PITCH = 0.25f;
 
 	// The preview camera as offsets from the resting view of the shape; the default is exactly that view.
 	struct PreviewCamera

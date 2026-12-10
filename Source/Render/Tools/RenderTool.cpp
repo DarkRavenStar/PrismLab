@@ -1052,8 +1052,12 @@ namespace
 			}
 			else if (name == "point")
 			{
-				const core::Vec3 position =
-					bounds.m_Center + core::Vec3{ -0.6f, 0.7f, 0.8f } * radius;
+				const core::Vec3 position = bounds.m_Center +
+					core::Vec3{
+						.x = -0.6f,
+						.y = 0.7f,
+						.z = 0.8f,
+					} * radius;
 				ViewerAddLight
 				(
 					viewer,
@@ -1066,8 +1070,12 @@ namespace
 			}
 			else if (name == "spot")
 			{
-				const core::Vec3 position =
-					bounds.m_Center + core::Vec3{ 0.5f, 1.2f, 1.2f } * radius;
+				const core::Vec3 position = bounds.m_Center +
+					core::Vec3{
+						.x = 0.5f,
+						.y = 1.2f,
+						.z = 1.2f,
+					} * radius;
 				const core::Vec3 direction = bounds.m_Center - position;
 				ViewerAddLight
 				(
@@ -2309,7 +2317,11 @@ namespace
 			ComputeCameraAxes
 			(
 				camera.m_Position,
-				{ 0.0f, 0.0f, 0.0f },
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				},
 				view.m_CameraRight,
 				view.m_CameraUp
 			);

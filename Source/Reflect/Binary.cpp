@@ -528,8 +528,8 @@ namespace
 		core::Array<WireType> m_Types;
 		core::Array<WireField> m_Fields;
 		core::Array<WireEnumValue> m_EnumValues;
-		core::Array<const FieldInfo*>
-			m_LocalFields; // parallel to m_Fields; nullptr = skip the stored field
+		// parallel to m_Fields; nullptr = skip the stored field
+		core::Array<const FieldInfo*> m_LocalFields;
 		core::Array<i64> m_LocalEnumValues; // parallel to m_EnumValues
 		core::Array<u8> m_HasLocalEnumValue; // parallel to m_EnumValues
 	};

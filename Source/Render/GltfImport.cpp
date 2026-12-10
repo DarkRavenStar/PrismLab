@@ -51,10 +51,10 @@ namespace render
 			jobs::JobSystem* m_Jobs = nullptr;
 			const GltfImportOptions* m_Options = nullptr;
 			core::Allocator m_Allocator = core::HeapAllocator(); // GltfImportOptions::m_Allocator
-			std::map<std::pair<const cgltf_mesh*, u32>, u32>
-				m_PrimitiveIndex; // (mesh, primitive number) -> slot in m_PendingPrimitives
-			std::vector<const cgltf_primitive*>
-				m_PendingPrimitives; // unique primitives in first-use order, converted after the walk
+			// (mesh, primitive number) -> slot in m_PendingPrimitives
+			std::map<std::pair<const cgltf_mesh*, u32>, u32> m_PrimitiveIndex;
+			// unique primitives in first-use order, converted after the walk
+			std::vector<const cgltf_primitive*> m_PendingPrimitives;
 			// For each linear copy appended to ModelAsset::m_Images after the file's own images: the image it copies.
 			std::vector<u32> m_LinearCopySources;
 		};
@@ -556,7 +556,11 @@ namespace render
 				{
 					core::LibraryAllocator adaptor{ .m_Allocator = context.m_Allocator };
 					cgltf_options options = {};
-					options.memory = { core::CgltfAllocate, core::CgltfFree, &adaptor };
+					options.memory =
+					{ .alloc_func = core::CgltfAllocate,
+									   .free_func = core::CgltfFree,
+									   .user_data = &adaptor };
+
 					if (cgltf_load_buffer_base64(&options, decodedSize, comma + 1, &allocated) ==
 						cgltf_result_success)
 					{
@@ -641,9 +645,27 @@ namespace render
 				const f32* a = mesh.m_Vertices[corners[0]].m_Position;
 				const f32* b = mesh.m_Vertices[corners[1]].m_Position;
 				const f32* c = mesh.m_Vertices[corners[2]].m_Position;
-				const core::Vec3 pa = { a[0], a[1], a[2] };
-				const core::Vec3 pb = { b[0], b[1], b[2] };
-				const core::Vec3 pc = { c[0], c[1], c[2] };
+				const core::Vec3 pa =
+				{
+					.x = a[0],
+					.y = a[1],
+					.z = a[2],
+				};
+
+				const core::Vec3 pb =
+				{
+					.x = b[0],
+					.y = b[1],
+					.z = b[2],
+				};
+
+				const core::Vec3 pc =
+				{
+					.x = c[0],
+					.y = c[1],
+					.z = c[2],
+				};
+
 				// its length is twice the triangle area: the weight
 				const core::Vec3 faceNormal = Cross(pb - pa, pc - pa);
 				const bool hasArea = Dot(faceNormal, faceNormal) > MIN_NORMAL_LENGTH_SQUARED;
@@ -657,7 +679,13 @@ namespace render
 				}
 			}
 
-			const core::Vec3 UP = { 0.0f, 1.0f, 0.0f };
+			const core::Vec3 UP =
+			{
+				.x = 0.0f,
+				.y = 1.0f,
+				.z = 0.0f,
+			};
+
 			for (size_t v = 0; v < vertexCount; ++v)
 			{
 				core::Vec3 normal = UP;
@@ -1009,11 +1037,20 @@ namespace render
 			light.m_Range = node.light->range;
 			light.m_InnerConeAngle = node.light->spot_inner_cone_angle;
 			light.m_OuterConeAngle = node.light->spot_outer_cone_angle;
-			light.m_Position = core::TransformPoint(worldFromLocal, { 0.0f, 0.0f, 0.0f });
+			light.m_Position = core::TransformPoint
+			(
+				worldFromLocal,
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				}
+			);
+
 			const core::Vec3 along =
-			{ -worldFromLocal.m_Values[2],
-									   -worldFromLocal.m_Values[6],
-									   -worldFromLocal.m_Values[10] };
+			{ .x = -worldFromLocal.m_Values[2],
+									   .y = -worldFromLocal.m_Values[6],
+									   .z = -worldFromLocal.m_Values[10] };
 
 			light.m_Direction = core::Normalize(along);
 			light.m_CastsShadow = light.m_Type == LightType::DIRECTIONAL;
@@ -1319,7 +1356,11 @@ namespace render
 		}; // outlives `parsed`: cgltf_free runs below
 
 		cgltf_options parseOptions = {};
-		parseOptions.memory = { core::CgltfAllocate, core::CgltfFree, &adaptor };
+		parseOptions.memory =
+		{ .alloc_func = core::CgltfAllocate,
+								.free_func = core::CgltfFree,
+								.user_data = &adaptor };
+
 		cgltf_data* parsed = nullptr;
 		if (cgltf_parse(&parseOptions, data, static_cast<cgltf_size>(size), &parsed) !=
 			cgltf_result_success)

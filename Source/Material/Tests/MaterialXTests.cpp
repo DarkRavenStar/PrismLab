@@ -213,9 +213,29 @@ namespace
 	MaterialInputs SampleInputs()
 	{
 		MaterialInputs inputs;
-		inputs.m_Uv = { 0.3f, 0.6f, 0.0f, 0.0f };
-		inputs.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
-		inputs.m_ViewDirection = { 0.0f, 0.6f, 0.8f, 0.0f };
+		inputs.m_Uv =
+		{
+			.x = 0.3f,
+			.y = 0.6f,
+			.z = 0.0f,
+			.w = 0.0f,
+		};
+
+		inputs.m_Normal =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 1.0f,
+			.w = 0.0f,
+		};
+
+		inputs.m_ViewDirection =
+		{
+			.x = 0.0f,
+			.y = 0.6f,
+			.z = 0.8f,
+			.w = 0.0f,
+		};
 
 		return inputs;
 	}
@@ -428,27 +448,37 @@ TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 	description.m_Nodes =
 	{
 		{
-			value,
-			{},
+			.m_Type = value,
+			.m_Position = {},
 		},
 		{
-			rgb,
-			{},
+			.m_Type = rgb,
+			.m_Position = {},
 		},
 		{
-			multiplyColor,
-			{},
+			.m_Type = multiplyColor,
+			.m_Position = {},
 		},
 		{
-			normalize,
-			{},
+			.m_Type = normalize,
+			.m_Position = {},
 		},
 	};
 
 	description.m_Links =
 	{
-		{ 0, 0, 2, 0 },
-		{ 1, 0, 3, 0 },
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 2,
+			.m_ToInput = 0,
+		},
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 3,
+			.m_ToInput = 0,
+		},
 	}; // float -> colour input, colour -> vec3 input
 
 	std::string text;
@@ -483,8 +513,8 @@ TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 	withMystery.m_Nodes =
 	{
 		{
-			extended.Count() - 1,
-			{},
+			.m_Type = extended.Count() - 1,
+			.m_Position = {},
 		},
 	};
 
@@ -496,14 +526,19 @@ TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 	broken.m_Nodes =
 	{
 		{
-			value,
-			{},
+			.m_Type = value,
+			.m_Position = {},
 		},
 	};
 
 	broken.m_Links =
 	{
-		{ 0, 0, 5, 0 },
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 5,
+			.m_ToInput = 0,
+		},
 	};
 
 	Report brokenReport;
@@ -825,46 +860,79 @@ TEST_CASE("ExportedTextureSlotsAndScaleRoundTrip")
 	MaterialDescription d;
 	d.m_Nodes =
 	{ {
-					  FindNodeType(Catalog(), "ImageTexture"),
-					  {},
+					  .m_Type = FindNodeType(Catalog(), "ImageTexture"),
+					  .m_Position = {},
 				  },
 				  {
-					  FindNodeType(Catalog(), "ImageTexture"),
-					  {},
+					  .m_Type = FindNodeType(Catalog(), "ImageTexture"),
+					  .m_Position = {},
 				  },
 				  {
-					  FindNodeType(Catalog(), "OpenPbrSurface"),
-					  {},
+					  .m_Type = FindNodeType(Catalog(), "OpenPbrSurface"),
+					  .m_Position = {},
 				  },
 				  {
-					  FindNodeType(Catalog(), "MaterialOutput"),
-					  {},
+					  .m_Type = FindNodeType(Catalog(), "MaterialOutput"),
+					  .m_Position = {},
 				  } };
 
 	d.m_Values =
 	{
 		{
-			0,
-			1,
-			{ 2.5f, 0, 0, 0 },
+			.m_Node = 0,
+			.m_Input = 1,
+			.m_Value =
+			{
+			    .x = 2.5f,
+			    .y = 0,
+			    .z = 0,
+			    .w = 0,
+			},
 		},
 		{
-			0,
-			2,
-			{ 3.0f, 0, 0, 0 },
+			.m_Node = 0,
+			.m_Input = 2,
+			.m_Value =
+			{
+			    .x = 3.0f,
+			    .y = 0,
+			    .z = 0,
+			    .w = 0,
+			},
 		},
 		{
-			1,
-			2,
-			{ 1.0f, 0, 0, 0 },
+			.m_Node = 1,
+			.m_Input = 2,
+			.m_Value =
+			{
+			    .x = 1.0f,
+			    .y = 0,
+			    .z = 0,
+			    .w = 0,
+			},
 		},
 	};
 
 	d.m_Links =
 	{
-		{ 0, 0, 2, 0 },
-		{ 1, 0, 2, 4 },
-		{ 2, 0, 3, 0 },
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 2,
+			.m_ToInput = 0,
+		},
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 2,
+			.m_ToInput = 4,
+		},
+		{
+			.m_FromNode = 2,
+			.m_FromOutput = 0,
+			.m_ToNode = 3,
+			.m_ToInput = 0,
+		},
 	};
 
 	std::string text;
@@ -1107,14 +1175,16 @@ TEST_CASE("ImportAppliesGltfAlphaModes")
 	};
 	const Case cases[] =
 	{
-		{ "", 1.0f },
-		{ "<input name=\"alpha_mode\" type=\"integer\" value=\"1\" />", 0.0f },
+		{ .m_Inputs = "", .m_Opacity = 1.0f },
+		{ .m_Inputs = "<input name=\"alpha_mode\" type=\"integer\" value=\"1\" />",
+		  .m_Opacity = 0.0f },
 		{
-			"<input name=\"alpha_mode\" type=\"integer\" value=\"1\" />"
-			"<input name=\"alpha_cutoff\" type=\"float\" value=\"0.2\" />",
-			1.0f,
+			.m_Inputs = "<input name=\"alpha_mode\" type=\"integer\" value=\"1\" />"
+						"<input name=\"alpha_cutoff\" type=\"float\" value=\"0.2\" />",
+			.m_Opacity = 1.0f,
 		},
-		{ "<input name=\"alpha_mode\" type=\"integer\" value=\"2\" />", 0.3f },
+		{ .m_Inputs = "<input name=\"alpha_mode\" type=\"integer\" value=\"2\" />",
+		  .m_Opacity = 0.3f },
 	};
 
 	for (const Case& testCase : cases)

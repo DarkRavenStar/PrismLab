@@ -43,7 +43,7 @@ namespace editor
 	};
 
 	// Reflected path of the field that is exclusive across the document (at most one node is the active one).
-	constexpr const char* ACTIVE_FIELD_PATH = "m_IsActive";
+	inline constexpr const char* ACTIVE_FIELD_PATH = "m_IsActive";
 
 	// Plans `edits` for the node `target`. A one-byte (bool) field also reaches every node of `selectedNodes`; the active field
 	// reaches `target` only and clears the flag on the other nodes of `liveNodes`. Changes that would not alter the stored bytes

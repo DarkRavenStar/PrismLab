@@ -17,13 +17,13 @@ namespace
 		ui::GraphView View() const
 		{
 			return
-			{ std::span<const ui::NodeRow>(m_Nodes),
-					 std::span<const ui::SocketRow>(m_Sockets),
-					 std::span<const ui::LinkRow>(m_Links),
-					 std::span<const ui::FrameRow>(m_Frames),
-					 {},
-					 0,
-					 0 };
+			{ .m_Nodes = std::span<const ui::NodeRow>(m_Nodes),
+					 .m_Sockets = std::span<const ui::SocketRow>(m_Sockets),
+					 .m_Links = std::span<const ui::LinkRow>(m_Links),
+					 .m_Frames = std::span<const ui::FrameRow>(m_Frames),
+					 .m_TypeCompatibility = {},
+					 .m_TypeCount = 0,
+					 .m_Revision = 0 };
 		}
 	};
 
@@ -38,14 +38,14 @@ namespace
 		graph.m_Sockets[4] = { .m_Name = "", .m_Type = ui::SocketType::FLOAT };
 		graph.m_Nodes[0] =
 		{ .m_Title = "SourceText",
-							 .m_Position = { 0.0f, 0.0f },
+							 .m_Position = { .x = 0.0f, .y = 0.0f },
 							 .m_FirstSocket = 0,
 							 .m_OutputCount = 1 };
 
 		graph.m_Nodes[1] =
 		{
 			.m_Title = "Mix",
-			.m_Position = { 400.0f, 0.0f },
+			.m_Position = { .x = 400.0f, .y = 0.0f },
 			.m_FirstSocket = 1,
 			.m_InputCount = 2,
 		};
@@ -53,7 +53,7 @@ namespace
 		graph.m_Nodes[2] =
 		{ .m_Title = "",
 							 .m_Flags = ui::NODE_REROUTE,
-							 .m_Position = { 200.0f, 300.0f },
+							 .m_Position = { .x = 200.0f, .y = 300.0f },
 							 .m_FirstSocket = 3,
 							 .m_OutputCount = 1,
 							 .m_InputCount = 1 };
@@ -62,8 +62,8 @@ namespace
 		graph.m_Frames[0] =
 		{
 			.m_Title = "Frame",
-			.m_Position = { -50.0f, -50.0f },
-			.m_Size = { 800.0f, 200.0f },
+			.m_Position = { .x = -50.0f, .y = -50.0f },
+			.m_Size = { .x = 800.0f, .y = 200.0f },
 		};
 
 		return graph;
@@ -166,7 +166,7 @@ TEST_CASE("UiDragOffsetMovesOnlySelectedNodes")
 	ui::ComputeLayout(state, g.View());
 	state.m_IsNodeSelected[0] = 1;
 	state.m_DragType = ui::DragType::MOVE;
-	state.m_DragDelta = { 30.0f, 12.0f };
+	state.m_DragDelta = { .x = 30.0f, .y = 12.0f };
 	ui::ComputeLayout(state, g.View());
 	CHECK(state.m_NodeLayouts[0].m_Rect.min == ui::Vec2{ 30.0f, 12.0f });
 	CHECK(state.m_NodeLayouts[1].m_Rect.min == ui::Vec2{ 400.0f, 0.0f });
@@ -188,7 +188,7 @@ TEST_CASE("UiFitViewContainsAllNodes")
 {
 	const TinyGraph g = MakeTinyGraph();
 	ui::CanvasState state;
-	state.m_ScreenSize = { 900.0f, 600.0f };
+	state.m_ScreenSize = { .x = 900.0f, .y = 600.0f };
 	ui::FitView(state, g.View(), false);
 	const ui::Rect visible = ui::VisibleWorldRect(state.m_View, state.m_ScreenSize);
 	CHECK(ui::ContainsRect(visible, state.m_Bounds));
@@ -266,7 +266,7 @@ TEST_CASE("UiMoveAndBoxDragsEndWhenTheGraphChangesUnderThem")
 		state.m_DragType = type;
 		state.m_DragSocketCount = 5;
 		state.m_DragLinkCount = 1;
-		state.m_DragDelta = { 30.0f, 12.0f };
+		state.m_DragDelta = { .x = 30.0f, .y = 12.0f };
 		ui::GraphView view = graph.View();
 		ui::CancelStaleDrag(state, view);
 		CHECK(state.m_DragType == type); // nothing changed: the drag goes on

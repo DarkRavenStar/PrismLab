@@ -87,10 +87,26 @@ TEST_CASE("ConstantEnvironmentGivesConstantIrradianceAndSpecular")
 {
 	BakedIBL ibl;
 	BuildIBL(MakeConstantCube(16, 1.0f), MakeSmallIBLDesc(), ibl);
-	for (const core::Vec3 normal : { core::Vec3{ 0, 1, 0 },
-									 core::Vec3{ 0, -1, 0 },
-									 core::Vec3{ 1, 0, 0 },
-									 core::Normalize({ 1, 2, -3 }) })
+	for (const core::Vec3 normal : { core::Vec3{
+										 .x = 0,
+										 .y = 1,
+										 .z = 0,
+									 },
+									 core::Vec3{
+										 .x = 0,
+										 .y = -1,
+										 .z = 0,
+									 },
+									 core::Vec3{
+										 .x = 1,
+										 .y = 0,
+										 .z = 0,
+									 },
+									 core::Normalize({
+										 .x = 1,
+										 .y = 2,
+										 .z = -3,
+									 }) })
 	{
 		CHECK(std::fabs(EvaluateSh(ibl, normal, 0) - 1.0f) < 0.02f); // radiance 1: albedo * 1
 	}
@@ -140,7 +156,16 @@ TEST_CASE("SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround")
 	CHECK(EvaluateSh(ibl, { 0, 1, 0 }, 2) > EvaluateSh(ibl, { 0, -1, 0 }, 2));
 
 	// The prefiltered mirror mip reproduces the sky: straight up equals the sky colour there.
-	const core::Vec3 sky = EvaluateSky({}, { 0, 1, 0 });
+	const core::Vec3 sky = EvaluateSky
+	(
+		{},
+		{
+			.x = 0,
+			.y = 1,
+			.z = 0,
+		}
+	);
+
 	u32 face = 2; // +Y
 	const size_t center = (static_cast<size_t>(face) * 16 + 8) * 16 + 8;
 	CHECK(std::fabs(ibl.m_PrefilteredSpecular[center * 4 + 2] - sky.z) < 0.2f);
@@ -178,9 +203,36 @@ TEST_CASE("EquirectangularImageBecomesACubeThatSeesTheSameDirections")
 
 	EnvironmentCube cube;
 	ConvertEquirectangularToCube(rgb.data(), width, height, 0.0f, 16, cube);
-	const core::Vec3 up = SampleCube(cube, { 0, 1, 0 });
-	const core::Vec3 down = SampleCube(cube, { 0, -1, 0 });
-	const core::Vec3 side = SampleCube(cube, { 0, 0, -1 });
+	const core::Vec3 up = SampleCube
+	(
+		cube,
+		{
+			.x = 0,
+			.y = 1,
+			.z = 0,
+		}
+	);
+
+	const core::Vec3 down = SampleCube
+	(
+		cube,
+		{
+			.x = 0,
+			.y = -1,
+			.z = 0,
+		}
+	);
+
+	const core::Vec3 side = SampleCube
+	(
+		cube,
+		{
+			.x = 0,
+			.y = 0,
+			.z = -1,
+		}
+	);
+
 	CHECK((up.x > 0.8f && up.z < 0.2f));
 	CHECK((down.z > 0.8f && down.x < 0.2f));
 	CHECK(side.y > 0.5f);
@@ -461,10 +513,26 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 	BakedIBL ibl;
 	BuildIBL(cube, MakeSmallIBLDesc(), ibl);
 	f32 irradiance = 0.0f;
-	for (const core::Vec3 normal : { core::Vec3{ 0, 1, 0 },
-									 core::Vec3{ 0, -1, 0 },
-									 core::Vec3{ 1, 0, 0 },
-									 core::Vec3{ -1, 0, 0 } })
+	for (const core::Vec3 normal : { core::Vec3{
+										 .x = 0,
+										 .y = 1,
+										 .z = 0,
+									 },
+									 core::Vec3{
+										 .x = 0,
+										 .y = -1,
+										 .z = 0,
+									 },
+									 core::Vec3{
+										 .x = 1,
+										 .y = 0,
+										 .z = 0,
+									 },
+									 core::Vec3{
+										 .x = -1,
+										 .y = 0,
+										 .z = 0,
+									 } })
 	{
 		irradiance = std::fmax(irradiance, EvaluateSh(ibl, normal, 1));
 	}

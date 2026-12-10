@@ -479,7 +479,7 @@ namespace reflect
 	)
 	{
 		out.clear();
-		JsonWriter writer{ &out, options };
+		JsonWriter writer{ .m_Output = &out, .m_Options = options };
 		WriteJsonValue(writer, object, type);
 	}
 

@@ -64,9 +64,9 @@
 
 namespace render
 {
-	constexpr u32 FRAME_GRAPH_INVALID_INDEX = 0xffffffffu;
+	inline constexpr u32 FRAME_GRAPH_INVALID_INDEX = 0xffffffffu;
 	// an unused pool slot is released after this many frames (TrimPool)
-	constexpr u32 FRAME_GRAPH_POOL_IDLE_FRAMES = 8;
+	inline constexpr u32 FRAME_GRAPH_POOL_IDLE_FRAMES = 8;
 
 	// ------------------------------------------------------------------------------------------------ resources
 	struct FrameGraphTextureDesc
@@ -401,7 +401,7 @@ namespace render
 	// keeps its pages, so a steady frame allocates nothing. Callables that need a destructor (a lambda that captured a
 	// std::vector by value) are listed and destroyed on reset; most capture references or pointers and need none.
 	// address space only; a frame uses a few KiB
-	constexpr u64 FRAME_GRAPH_STORAGE_RESERVE_BYTES = 64ull * 1024 * 1024;
+	inline constexpr u64 FRAME_GRAPH_STORAGE_RESERVE_BYTES = 64ull * 1024 * 1024;
 
 	struct FrameGraphStorageDestructor
 	{
@@ -685,8 +685,8 @@ namespace render
 	struct FrameGraphAliasingPlan
 	{
 		std::vector<u64> m_Offsets; // per pool slot
-		std::vector<u8>
-			m_IsPlaced; // per pool slot: 0 = not in the block (unused this frame, or 0 bytes given)
+		// per pool slot: 0 = not in the block (unused this frame, or 0 bytes given)
+		std::vector<u8> m_IsPlaced;
 		u64 m_TotalBytes = 0; // size of the block
 		// the sum of the placed slots (what separate allocations would take)
 		u64 m_UnaliasedBytes = 0;
@@ -768,8 +768,8 @@ namespace render
 		i32 m_FirstCompiledPass = -1;
 		i32 m_LastCompiledPass = -1;
 		i32 m_PoolSlot = -1;
-		std::vector<std::string>
-			m_SharesSlotWith; // other transients of this frame in the same slot
+		// other transients of this frame in the same slot
+		std::vector<std::string> m_SharesSlotWith;
 	};
 
 	struct FrameGraphDebugCompiledPass

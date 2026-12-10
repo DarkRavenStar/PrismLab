@@ -111,10 +111,10 @@ namespace
 			sockets.m_Type[socket] != material::SocketType::SURFACE;
 		declaration.m_Value = sockets.m_Default[socket].x;
 		declaration.m_Color =
-		{ sockets.m_Default[socket].x,
-								sockets.m_Default[socket].y,
-								sockets.m_Default[socket].z,
-								1.0f };
+		{ .r = sockets.m_Default[socket].x,
+								.g = sockets.m_Default[socket].y,
+								.b = sockets.m_Default[socket].z,
+								.a = 1.0f };
 
 		declaration.m_Vector =
 		{ sockets.m_Default[socket].x,
@@ -183,7 +183,14 @@ namespace
 				kind.m_Flags = 0u;
 			}
 
-			kind.m_PreviewColor = { 0.439f, 0.439f, 0.471f, 1.0f };
+			kind.m_PreviewColor =
+			{
+				.r = 0.439f,
+				.g = 0.439f,
+				.b = 0.471f,
+				.a = 1.0f,
+			};
+
 			kit.m_NodeTypes.push_back(std::move(kind));
 		}
 
@@ -216,7 +223,12 @@ namespace
 			return std::pow(std::clamp(c, 0.0f, 1.0f), 1.0f / ui::DISPLAY_GAMMA);
 		};
 
-		return ui::PackColor({ encode(r), encode(g), encode(b), 1.0f });
+		return ui::PackColor({
+			.r = encode(r),
+			.g = encode(g),
+			.b = encode(b),
+			.a = 1.0f,
+		});
 	}
 } // namespace
 
@@ -543,15 +555,27 @@ namespace editor
 					graph::FindSocket(m_Tables.m_Graph, handle, graph::Direction::INPUT, i);
 
 				const ui::SocketRow& row = m_Tables.m_Sidecar.m_Sockets[socket.m_Index];
-				material::Vec4 defaultValue{ row.m_Value, row.m_Value, row.m_Value, row.m_Value };
+				material::Vec4 defaultValue{ .x = row.m_Value,
+											 .y = row.m_Value,
+											 .z = row.m_Value,
+											 .w = row.m_Value };
+
 				const material::SocketType type = catalog.m_Sockets.m_Type[catalogSocket];
 				if (type == material::SocketType::COLOR)
 				{
-					defaultValue = { row.m_Color.r, row.m_Color.g, row.m_Color.b, 1.0f };
+					defaultValue =
+					{ .x = row.m_Color.r,
+									 .y = row.m_Color.g,
+									 .z = row.m_Color.b,
+									 .w = 1.0f };
 				}
 				else if (ComponentCountOfType(type) > 1)
 				{
-					defaultValue = { row.m_Vector[0], row.m_Vector[1], row.m_Vector[2], 0.0f };
+					defaultValue =
+					{ .x = row.m_Vector[0],
+									 .y = row.m_Vector[1],
+									 .z = row.m_Vector[2],
+									 .w = 0.0f };
 				}
 
 				material::SetDefault(defaults, socket, defaultValue);
@@ -639,9 +663,30 @@ namespace editor
 			m_Result.m_ParameterPlaces = material::PlaceParameters(ir);
 			m_Result.m_InstructionCount = ir.Count();
 			material::MaterialInputs inputs;
-			inputs.m_Uv = { 0.5f, 0.5f, 0.0f, 0.0f };
-			inputs.m_Normal = { 0.0f, 0.0f, 1.0f, 0.0f };
-			inputs.m_ViewDirection = { 0.0f, 0.0f, 1.0f, 0.0f };
+			inputs.m_Uv =
+			{
+				.x = 0.5f,
+				.y = 0.5f,
+				.z = 0.0f,
+				.w = 0.0f,
+			};
+
+			inputs.m_Normal =
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = 1.0f,
+				.w = 0.0f,
+			};
+
+			inputs.m_ViewDirection =
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = 1.0f,
+				.w = 0.0f,
+			};
+
 			std::vector<material::Vec4> values;
 			material::MaterialSurface surface;
 			material::Interpret(ir, inputs, {}, values, &surface);
@@ -682,15 +727,26 @@ namespace editor
 			&kit.m_TypeRules
 		);
 
-		const u32 uv = document->AddSceneNode("TextureCoordinate", { 0.0f, 60.0f });
-		const u32 checker = document->AddSceneNode("CheckerTexture", { 300.0f, -10.0f });
-		const u32 tint = document->AddSceneNode("Rgb", { 300.0f, 290.0f });
-		const u32 fresnel = document->AddSceneNode("Fresnel", { 300.0f, 540.0f });
-		const u32 mix = document->AddSceneNode("MixColor", { 620.0f, 40.0f });
-		const u32 roughness = document->AddSceneNode("Value", { 620.0f, 330.0f });
-		const u32 surface = document->AddSceneNode("OpenPbrSurface", { 940.0f, -30.0f });
-		const u32 output = document->AddSceneNode("MaterialOutput", { 1260.0f, 120.0f });
-		document->SetInputColor(tint, "color", { 0.851f, 0.451f, 0.227f, 1.0f });
+		const u32 uv = document->AddSceneNode("TextureCoordinate", { .x = 0.0f, .y = 60.0f });
+		const u32 checker = document->AddSceneNode("CheckerTexture", { .x = 300.0f, .y = -10.0f });
+		const u32 tint = document->AddSceneNode("Rgb", { .x = 300.0f, .y = 290.0f });
+		const u32 fresnel = document->AddSceneNode("Fresnel", { .x = 300.0f, .y = 540.0f });
+		const u32 mix = document->AddSceneNode("MixColor", { .x = 620.0f, .y = 40.0f });
+		const u32 roughness = document->AddSceneNode("Value", { .x = 620.0f, .y = 330.0f });
+		const u32 surface = document->AddSceneNode("OpenPbrSurface", { .x = 940.0f, .y = -30.0f });
+		const u32 output = document->AddSceneNode("MaterialOutput", { .x = 1260.0f, .y = 120.0f });
+		document->SetInputColor
+		(
+			tint,
+			"color",
+			{
+				.r = 0.851f,
+				.g = 0.451f,
+				.b = 0.227f,
+				.a = 1.0f,
+			}
+		);
+
 		document->SetInputValue(checker, "scale", 6.0f);
 		document->SetInputValue(roughness, "value", 0.35f);
 		document->SetInputValue(mix, "factor", 0.35f);
@@ -728,8 +784,8 @@ namespace editor
 			&kit.m_TypeRules
 		);
 
-		const u32 surface = document->AddSceneNode("OpenPbrSurface", { 0.0f, 0.0f });
-		const u32 output = document->AddSceneNode("MaterialOutput", { 320.0f, 0.0f });
+		const u32 surface = document->AddSceneNode("OpenPbrSurface", { .x = 0.0f, .y = 0.0f });
+		const u32 output = document->AddSceneNode("MaterialOutput", { .x = 320.0f, .y = 0.0f });
 		document->ConnectByName(surface, "surface", output, "surface");
 		document->SetActiveNode(output);
 		document->ResetHistory();
@@ -844,7 +900,12 @@ namespace editor
 				document->SetSocketColor
 				(
 					socket,
-					{ value.m_Value.x, value.m_Value.y, value.m_Value.z, 1.0f }
+					{
+						.r = value.m_Value.x,
+						.g = value.m_Value.y,
+						.b = value.m_Value.z,
+						.a = 1.0f,
+					}
 				);
 
 				continue;

@@ -46,7 +46,11 @@ namespace
 	{
 		for (;;)
 		{
-			const Vec3 v = { random.Range(-1, 1), random.Range(-1, 1), random.Range(-1, 1) };
+			const Vec3 v =
+			{ .x = random.Range(-1, 1),
+							 .y = random.Range(-1, 1),
+							 .z = random.Range(-1, 1) };
+
 			const f32 length = Length(v);
 			if (length > 0.1f && length <= 1.0f)
 			{
@@ -78,9 +82,23 @@ namespace
 
 	Vec3 RotateDirection(const Mat4& m, Vec3 v)
 	{
-		const Vec4 result = Multiply(m, Vec4{ v.x, v.y, v.z, 0.0f });
+		const Vec4 result = Multiply
+		(
+			m,
+			Vec4{
+				.x = v.x,
+				.y = v.y,
+				.z = v.z,
+				.w = 0.0f,
+			}
+		);
 
-		return { result.x, result.y, result.z };
+		return
+		{
+			.x = result.x,
+			.y = result.y,
+			.z = result.z,
+		};
 	}
 
 	void CheckIsIdentity(const Mat4& m, f32 tolerance)
@@ -168,8 +186,16 @@ TEST_CASE("RotationsKeepLengthsAndAngles")
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
 		const Mat4 rotation = RandomRotation(random, PI);
-		const Vec3 a = { random.Range(-9, 9), random.Range(-9, 9), random.Range(-9, 9) };
-		const Vec3 b = { random.Range(-9, 9), random.Range(-9, 9), random.Range(-9, 9) };
+		const Vec3 a =
+		{ .x = random.Range(-9, 9),
+						 .y = random.Range(-9, 9),
+						 .z = random.Range(-9, 9) };
+
+		const Vec3 b =
+		{ .x = random.Range(-9, 9),
+						 .y = random.Range(-9, 9),
+						 .z = random.Range(-9, 9) };
+
 		const Vec3 ra = RotateDirection(rotation, a);
 		const Vec3 rb = RotateDirection(rotation, b);
 		const f32 scale = Length(a) * Length(b);
@@ -188,11 +214,38 @@ TEST_CASE("RotationsKeepLengthsAndAngles")
 
 TEST_CASE("RotationAboutAxisFixesTheAxisAndTurnsRightHanded")
 {
-	const Mat4 quarterTurnAboutZ = QuatToMat4(QuatFromAxisAngle({ 0, 0, 1 }, PI * 0.5f));
-	const Vec3 x = RotateDirection(quarterTurnAboutZ, { 1, 0, 0 });
+	const Mat4 quarterTurnAboutZ = QuatToMat4(QuatFromAxisAngle
+	(
+		{
+			.x = 0,
+			.y = 0,
+			.z = 1,
+		},
+		PI * 0.5f
+	));
+
+	const Vec3 x = RotateDirection
+	(
+		quarterTurnAboutZ,
+		{
+			.x = 1,
+			.y = 0,
+			.z = 0,
+		}
+	);
+
 	CHECK(std::fabs(x.x) <= 1e-6f);
 	CHECK(std::fabs(x.y - 1.0f) <= 1e-6f); // x turns towards y: counter-clockwise seen from +z
-	const Vec3 z = RotateDirection(quarterTurnAboutZ, { 0, 0, 1 });
+	const Vec3 z = RotateDirection
+	(
+		quarterTurnAboutZ,
+		{
+			.x = 0,
+			.y = 0,
+			.z = 1,
+		}
+	);
+
 	CHECK(std::fabs(z.z - 1.0f) <= 1e-6f);
 }
 
@@ -259,15 +312,40 @@ TEST_CASE("PerspectiveMapsNearToDepthZeroAndFarToDepthOne")
 		const Mat4 projection =
 			Perspective(random.Range(0.3f, 2.2f), random.Range(0.5f, 2.5f), nearPlane, farPlane);
 
-		const Vec3 onNear = ProjectPoint(projection, { 0.0f, 0.0f, -nearPlane });
-		const Vec3 onFar = ProjectPoint(projection, { 0.0f, 0.0f, -farPlane });
+		const Vec3 onNear = ProjectPoint
+		(
+			projection,
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = -nearPlane,
+			}
+		);
+
+		const Vec3 onFar = ProjectPoint
+		(
+			projection,
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = -farPlane,
+			}
+		);
+
 		CHECK(std::fabs(onNear.z - 0.0f) <= 1e-4f);
 		CHECK(std::fabs(onFar.z - 1.0f) <= 1e-4f);
 		CHECK(std::fabs(onNear.x) <= 1e-6f); // the view axis stays in the middle of the screen
 		CHECK(std::fabs(onFar.y) <= 1e-6f);
 		// Depth grows with distance.
-		const Vec3 middle =
-			ProjectPoint(projection, { 0.0f, 0.0f, -0.5f * (nearPlane + farPlane) });
+		const Vec3 middle = ProjectPoint
+		(
+			projection,
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = -0.5f * (nearPlane + farPlane),
+			}
+		);
 
 		CHECK(middle.z > onNear.z);
 		CHECK(middle.z < onFar.z);
@@ -288,7 +366,16 @@ TEST_CASE("OrthographicMapsNearToDepthZeroAndFarToDepthOne")
 		const Mat4 projection = Orthographic(left, right, bottom, top, nearPlane, farPlane);
 		CHECK(std::fabs(ProjectPoint(projection, { left, bottom, -nearPlane }).z - 0.0f) <= 1e-4f);
 		CHECK(std::fabs(ProjectPoint(projection, { right, top, -farPlane }).z - 1.0f) <= 1e-4f);
-		const Vec3 corner = ProjectPoint(projection, { left, bottom, -nearPlane });
+		const Vec3 corner = ProjectPoint
+		(
+			projection,
+			{
+				.x = left,
+				.y = bottom,
+				.z = -nearPlane,
+			}
+		);
+
 		// the box corner lands on the corner of clip space
 		CHECK(std::fabs(corner.x + 1.0f) <= 1e-5f);
 
@@ -301,9 +388,19 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 	RandomSource random;
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Vec3 eye = { random.Range(-10, 10), random.Range(-10, 10), random.Range(-10, 10) };
+		const Vec3 eye =
+		{ .x = random.Range(-10, 10),
+						   .y = random.Range(-10, 10),
+						   .z = random.Range(-10, 10) };
+
 		const Vec3 target = eye + RandomUnitVector(random) * random.Range(1.0f, 5.0f);
-		const Vec3 up = { 0.0f, 1.0f, 0.0f };
+		const Vec3 up =
+		{
+			.x = 0.0f,
+			.y = 1.0f,
+			.z = 0.0f,
+		};
+
 		if (Length(Cross(Normalize(target - eye), up)) < 0.2f)
 		{
 			continue; // looking nearly straight up or down: the look-at basis is poorly conditioned
@@ -321,13 +418,17 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 		for (u32 corner = 0; corner < 8; ++corner)
 		{
 			const Vec4 clip =
-			{ (corner & 1u) ? 1.0f : -1.0f,
-								(corner & 2u) ? 1.0f : -1.0f,
-								(corner & 4u) ? 1.0f : 0.0f,
-								1.0f };
+			{ .x = (corner & 1u) ? 1.0f : -1.0f,
+								.y = (corner & 2u) ? 1.0f : -1.0f,
+								.z = (corner & 4u) ? 1.0f : 0.0f,
+								.w = 1.0f };
 
 			const Vec4 world = Multiply(inverse, clip);
-			const Vec3 point = { world.x / world.w, world.y / world.w, world.z / world.w };
+			const Vec3 point =
+			{ .x = world.x / world.w,
+								 .y = world.y / world.w,
+								 .z = world.z / world.w };
+
 			u32 planesThrough = 0;
 			for (const auto& plane : frustum.m_Planes)
 			{

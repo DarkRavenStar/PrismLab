@@ -263,7 +263,7 @@ namespace graph
 
 			const undo::DomainBinding bindings[] =
 			{
-				{ &GRAPH_CHANGES, &graph },
+				{ .m_Domain = &GRAPH_CHANGES, .m_Context = &graph },
 			};
 
 			undo::PruneHistory(graph.m_History, bindings);
@@ -469,9 +469,11 @@ namespace graph
 						if (shouldRecord)
 						{
 							const LinkRecord record =
-							{ link,
-														graph.m_Links.m_FromSocket[link.m_Index],
-														graph.m_Links.m_ToSocket[link.m_Index] };
+							{
+								.m_Link = link,
+								.m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
+								.m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index],
+							};
 
 							RecordGraphChange
 							(
@@ -910,7 +912,11 @@ namespace graph
 			AddLinkToSocketLists(graph, link.m_Index);
 			if (graph.m_ShouldRecordHistory)
 			{
-				const LinkRecord record = { link, from, to };
+				const LinkRecord record =
+				{ .m_Link = link,
+											.m_FromSocket = from,
+											.m_ToSocket = to };
+
 				RecordGraphChange(graph, GraphOp::ADD_LINK, link, "link", {}, BytesOf(record));
 			}
 
@@ -947,11 +953,18 @@ namespace graph
 			if (graph.m_ShouldRecordHistory)
 			{
 				const NodeRecord before =
-				{ node,
-											graph.m_Nodes.m_Type[node.m_Index],
-											graph.m_Nodes.m_Parameter[node.m_Index] };
+				{ .m_Node = node,
+											.m_Type = graph.m_Nodes.m_Type[node.m_Index],
+											.m_Parameter =
+												graph.m_Nodes.m_Parameter[node.m_Index] };
 
-				const NodeRecord after = { node, kind, param };
+				const NodeRecord after =
+				{
+					.m_Node = node,
+					.m_Type = kind,
+					.m_Parameter = param,
+				};
+
 				RecordGraphChange
 				(
 					graph,
@@ -1058,7 +1071,11 @@ namespace graph
 		std::vector<u8> payload; // NodeRecord, then the SocketRecords (GraphOp::ADD_NODE)
 		if (graph.m_ShouldRecordHistory)
 		{
-			const NodeRecord record = { node, desc.m_Type, desc.m_Parameter };
+			const NodeRecord record =
+			{ .m_Node = node,
+										.m_Type = desc.m_Type,
+										.m_Parameter = desc.m_Parameter };
+
 			AppendRecord(payload, record);
 		}
 
@@ -1184,9 +1201,9 @@ namespace graph
 		if (shouldRecord)
 		{
 			const NodeRecord record =
-			{ node,
-										graph.m_Nodes.m_Type[node.m_Index],
-										graph.m_Nodes.m_Parameter[node.m_Index] };
+			{ .m_Node = node,
+										.m_Type = graph.m_Nodes.m_Type[node.m_Index],
+										.m_Parameter = graph.m_Nodes.m_Parameter[node.m_Index] };
 
 			AppendRecord(payload, record);
 			for (u32 s = graph.m_Nodes.m_FirstSocket[node.m_Index]; s != INVALID_SLOT_INDEX;
@@ -1316,9 +1333,9 @@ namespace graph
 		if (graph.m_ShouldRecordHistory)
 		{
 			const LinkRecord record =
-			{ link,
-										graph.m_Links.m_FromSocket[link.m_Index],
-										graph.m_Links.m_ToSocket[link.m_Index] };
+			{ .m_Link = link,
+										.m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
+										.m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index] };
 
 			RecordGraphChange(graph, GraphOp::REMOVE_LINK, link, "link", BytesOf(record), {});
 		}
@@ -1367,7 +1384,7 @@ namespace graph
 	{
 		const undo::DomainBinding bindings[] =
 		{
-			{ &GRAPH_CHANGES, &graph },
+			{ .m_Domain = &GRAPH_CHANGES, .m_Context = &graph },
 		};
 
 		return ToGraphError(undo::Undo(graph.m_History, bindings));
@@ -1377,7 +1394,7 @@ namespace graph
 	{
 		const undo::DomainBinding bindings[] =
 		{
-			{ &GRAPH_CHANGES, &graph },
+			{ .m_Domain = &GRAPH_CHANGES, .m_Context = &graph },
 		};
 
 		return ToGraphError(undo::Redo(graph.m_History, bindings));
@@ -1399,7 +1416,7 @@ namespace graph
 	{
 		const undo::DomainBinding bindings[] =
 		{
-			{ &GRAPH_CHANGES, &graph },
+			{ .m_Domain = &GRAPH_CHANGES, .m_Context = &graph },
 		};
 
 		undo::ClearHistory(graph.m_History, bindings);
@@ -1426,7 +1443,7 @@ namespace graph
 	{
 		const undo::DomainBinding bindings[] =
 		{
-			{ &GRAPH_CHANGES, &graph },
+			{ .m_Domain = &GRAPH_CHANGES, .m_Context = &graph },
 		};
 
 		if (undo::CancelStep(graph.m_History, bindings) != undo::UndoError::NONE)
@@ -1484,9 +1501,9 @@ namespace graph
 		}
 
 		*out =
-		{ node,
-				 graph.m_Nodes.m_Type[node.m_Index],
-				 graph.m_Nodes.m_Parameter[node.m_Index] };
+		{ .m_Node = node,
+				 .m_Type = graph.m_Nodes.m_Type[node.m_Index],
+				 .m_Parameter = graph.m_Nodes.m_Parameter[node.m_Index] };
 
 		return Error::NONE;
 	}
@@ -1519,9 +1536,9 @@ namespace graph
 		}
 
 		*out =
-		{ link,
-				 graph.m_Links.m_FromSocket[link.m_Index],
-				 graph.m_Links.m_ToSocket[link.m_Index] };
+		{ .m_Link = link,
+				 .m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
+				 .m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index] };
 
 		return Error::NONE;
 	}
@@ -1710,7 +1727,12 @@ namespace graph
 		{
 			if (out && issueCount < capacity)
 			{
-				out[issueCount] = { error, link, node };
+				out[issueCount] =
+				{
+					.m_Error = error,
+					.m_Link = link,
+					.m_Node = node,
+				};
 			}
 
 			++issueCount;

@@ -25,8 +25,9 @@ struct SDL_Texture;
 
 namespace editor
 {
-	constexpr u32 STRESS_PICTURE_WIDTH = 640;
-	constexpr u32 STRESS_PICTURE_HEIGHT = 360; // 16:9, the aspect the panel's camera is built for
+	inline constexpr u32 STRESS_PICTURE_WIDTH = 640;
+	// 16:9, the aspect the panel's camera is built for
+	inline constexpr u32 STRESS_PICTURE_HEIGHT = 360;
 
 	struct StressGpu
 	{

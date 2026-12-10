@@ -56,8 +56,20 @@ namespace
 		reflect_test::scene::Node node;
 		node.m_Name = "node \"" + std::to_string(seed) + "\"\n\ttab \\ slash";
 		node.m_Transform.m_Scale = 0.1f * static_cast<f32>(seed + 1);
-		node.m_Transform.m_Position = { 1.5f, -2.25f, 1e-7f };
-		node.m_Transform.m_Bounds[1] = { 3.0f, 4.0f, 5.0f };
+		node.m_Transform.m_Position =
+		{
+			.x = 1.5f,
+			.y = -2.25f,
+			.z = 1e-7f,
+		};
+
+		node.m_Transform.m_Bounds[1] =
+		{
+			.x = 3.0f,
+			.y = 4.0f,
+			.z = 5.0f,
+		};
+
 		node.m_Transform.m_Channel = reflect_test::Channel::BLUE;
 		node.m_Transform.m_Offset = reflect_test::Offset::BACK;
 		node.m_Transform.m_CacheKey = 99;
@@ -65,8 +77,16 @@ namespace
 		node.m_Ids = { -1, 0, 2147483647 };
 		node.m_Points =
 		{
-			{ 1, 2, 3 },
-			{ 4, 5, 6 },
+			{
+				.x = 1,
+				.y = 2,
+				.z = 3,
+			},
+			{
+				.x = 4,
+				.y = 5,
+				.z = 6,
+			},
 		};
 
 		node.m_Channels = { reflect_test::Channel::GREEN, reflect_test::Channel::RED };
@@ -435,8 +455,8 @@ TEST_CASE("TypedRecordTables")
 	};
 	static const Row rows[] =
 	{
-		{ "a", 1 },
-		{ "b", 2 },
+		{ .m_Name = "a", .m_Value = 1 },
+		{ .m_Name = "b", .m_Value = 2 },
 	};
 
 	reflect::Registry registry = reflect::MakeRegistry();
@@ -473,16 +493,34 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 	reflect_test::scene::NarrowNumbers narrow;
 	const reflect::CommandLineTarget targets[] =
 	{
-		{ "t", "reflect_test::scene::Transform", &transform },
-		{ "n", "reflect_test::scene::Node", &node },
-		{ "s", "reflect_test::scene::Scene", &scene },
-		{ "p", "reflect_test::scene::PlotProbe", &probe },
-		{ "w", "reflect_test::scene::NarrowNumbers", &narrow },
+		{
+			.m_Prefix = "t",
+			.m_TypeName = "reflect_test::scene::Transform",
+			.m_Object = &transform,
+		},
+		{
+			.m_Prefix = "n",
+			.m_TypeName = "reflect_test::scene::Node",
+			.m_Object = &node,
+		},
+		{
+			.m_Prefix = "s",
+			.m_TypeName = "reflect_test::scene::Scene",
+			.m_Object = &scene,
+		},
+		{
+			.m_Prefix = "p",
+			.m_TypeName = "reflect_test::scene::PlotProbe",
+			.m_Object = &probe,
+		},
+		{ .m_Prefix = "w",
+		  .m_TypeName = "reflect_test::scene::NarrowNumbers",
+		  .m_Object = &narrow },
 	};
 
 	const reflect::CommandLineAlias aliases[] =
 	{
-		{ "scale", "t.scale" },
+		{ .m_Flag = "scale", .m_Target = "t.scale" },
 	};
 
 	const char* argv[] =
@@ -553,8 +591,16 @@ TEST_CASE("CommandLineReportsBadInput")
 	reflect_test::scene::Node node;
 	const reflect::CommandLineTarget targets[] =
 	{
-		{ "t", "reflect_test::scene::Transform", &transform },
-		{ "n", "reflect_test::scene::Node", &node },
+		{
+			.m_Prefix = "t",
+			.m_TypeName = "reflect_test::scene::Transform",
+			.m_Object = &transform,
+		},
+		{
+			.m_Prefix = "n",
+			.m_TypeName = "reflect_test::scene::Node",
+			.m_Object = &node,
+		},
 	};
 
 	auto parse = [&](const char* flag)
@@ -590,7 +636,11 @@ TEST_CASE("CommandLineHelpListsFlagsWithRangesAndTooltips")
 	reflect_test::scene::Transform transform;
 	const reflect::CommandLineTarget targets[] =
 	{
-		{ "t", "reflect_test::scene::Transform", &transform },
+		{
+			.m_Prefix = "t",
+			.m_TypeName = "reflect_test::scene::Transform",
+			.m_Object = &transform,
+		},
 	};
 
 	const std::string help = reflect::CommandLineHelp(TestRegistry(), targets);
@@ -656,7 +706,7 @@ TEST_CASE("PlotStatsSearchesTheFieldsOfATypeOnce")
 	REQUIRE(number != nullptr);
 	const reflect::Attribute plot[] =
 	{
-		{ "plot", "" },
+		{ .m_Key = "plot", .m_Value = "" },
 	};
 
 	reflect::FieldInfo fields[2] = {};

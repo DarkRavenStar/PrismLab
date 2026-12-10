@@ -13,12 +13,12 @@
 
 namespace render
 {
-	constexpr u32 NO_INDEX = 0xffffffffu;
-	constexpr f32 DEFAULT_IOR = 1.5f; // KHR_materials_ior default (reflectance 0.04)
-	constexpr f32 DEFAULT_ALPHA_CUTOFF = 0.5f; // glTF default
+	inline constexpr u32 NO_INDEX = 0xffffffffu;
+	inline constexpr f32 DEFAULT_IOR = 1.5f; // KHR_materials_ior default (reflectance 0.04)
+	inline constexpr f32 DEFAULT_ALPHA_CUTOFF = 0.5f; // glTF default
 	// KHR_materials_volume: attenuationDistance when the file gives none (light is never absorbed). The largest finite float, as the
 	// glTF importer library stores "infinity", so the value survives the float constants of the shader.
-	constexpr f32 NO_ATTENUATION_DISTANCE = 3.402823466e+38f;
+	inline constexpr f32 NO_ATTENUATION_DISTANCE = 3.402823466e+38f;
 
 	META_ENUM()
 	enum class AlphaMode : u8

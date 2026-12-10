@@ -2363,11 +2363,31 @@ TEST_CASE("JobsBackgroundWorkersStayWithinTheLimit")
 	};
 	const LimitCase limitCases[] =
 	{
-		{ 1, 0, 1 },
-		{ 2, 0, 1 },
-		{ 4, 0, 3 },
-		{ 8, 0, 6 },
-		{ 4, 2, 2 },
+		{
+			.m_WorkerCount = 1,
+			.m_RequestedLimit = 0,
+			.m_ExpectedLimit = 1,
+		},
+		{
+			.m_WorkerCount = 2,
+			.m_RequestedLimit = 0,
+			.m_ExpectedLimit = 1,
+		},
+		{
+			.m_WorkerCount = 4,
+			.m_RequestedLimit = 0,
+			.m_ExpectedLimit = 3,
+		},
+		{
+			.m_WorkerCount = 8,
+			.m_RequestedLimit = 0,
+			.m_ExpectedLimit = 6,
+		},
+		{
+			.m_WorkerCount = 4,
+			.m_RequestedLimit = 2,
+			.m_ExpectedLimit = 2,
+		},
 	};
 
 	constexpr u32 JOB_COUNT = 24;

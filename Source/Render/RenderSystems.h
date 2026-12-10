@@ -32,19 +32,19 @@ namespace render
 
 	// Minimum items per job: rows (or items) per job. Below the minimum a job costs more than the rows it carries (measured in
 	// Source/Render/README.md, "Parallel frame preparation").
-	constexpr u32 CULL_MINIMUM_ITEMS_PER_JOB = 2048;
+	inline constexpr u32 CULL_MINIMUM_ITEMS_PER_JOB = 2048;
 	// a few chunks per thread so one slow chunk does not stall the join
-	constexpr u32 CULL_CHUNKS_PER_THREAD = 4;
+	inline constexpr u32 CULL_CHUNKS_PER_THREAD = 4;
 	// u32 per padded per-chunk counter (one 64-byte cache line)
-	constexpr u32 CULL_COUNTER_STRIDE = 16;
-	constexpr u32 ITEM_MINIMUM_ITEMS_PER_JOB = 2048;
-	constexpr u32 ITEM_CHUNKS_PER_THREAD = 4;
+	inline constexpr u32 CULL_COUNTER_STRIDE = 16;
+	inline constexpr u32 ITEM_MINIMUM_ITEMS_PER_JOB = 2048;
+	inline constexpr u32 ITEM_CHUNKS_PER_THREAD = 4;
 	// the radix sort uses one chunk per thread, at least this many items each
-	constexpr u32 SORT_MINIMUM_CHUNK_ITEMS = 2048;
-	constexpr u32 SORT_BITS_PER_PASS = 11;
-	constexpr u32 SORT_DIGIT_COUNT = 1u << SORT_BITS_PER_PASS;
-	constexpr u32 SORT_PASS_COUNT = (64 + SORT_BITS_PER_PASS - 1) / SORT_BITS_PER_PASS;
-	constexpr u32 SORT_MAX_CHUNKS = 64;
+	inline constexpr u32 SORT_MINIMUM_CHUNK_ITEMS = 2048;
+	inline constexpr u32 SORT_BITS_PER_PASS = 11;
+	inline constexpr u32 SORT_DIGIT_COUNT = 1u << SORT_BITS_PER_PASS;
+	inline constexpr u32 SORT_PASS_COUNT = (64 + SORT_BITS_PER_PASS - 1) / SORT_BITS_PER_PASS;
+	inline constexpr u32 SORT_MAX_CHUNKS = 64;
 
 	// Rows per cull job for a table of `count` rows on `threadCount` threads, a multiple of core::simd::STREAM_WIDTH
 	// (tests use it to predict the chunk count).

@@ -47,8 +47,8 @@ namespace
 	struct Config
 	{
 		std::vector<std::string> m_Files;
-		std::vector<std::string>
-			m_PassLists;           // every --passes, in order; applied over the .codeformat
+		// every --passes, in order; applied over the .codeformat
+		std::vector<std::string> m_PassLists;
 		std::vector<codeformat::LineRange> m_Ranges;    // every --lines
 		std::string assumeFilename = "stdin.cpp";
 		std::string m_ClangFormatExecutable; // empty: do not run clang-format first

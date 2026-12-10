@@ -20,7 +20,8 @@
 
 namespace core
 {
-	constexpr u8 TRACKING_GUARD_BYTE = 0xFD; // the value MSVC's debug heap uses for "no man's land"
+	// the value MSVC's debug heap uses for "no man's land"
+	inline constexpr u8 TRACKING_GUARD_BYTE = 0xFD;
 
 	struct AllocationStats
 	{

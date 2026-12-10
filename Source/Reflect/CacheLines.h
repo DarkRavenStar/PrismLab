@@ -21,9 +21,9 @@ namespace reflect
 	struct TypeInfo;
 	struct FieldInfo;
 
-	constexpr u32 DEFAULT_CACHE_LINE_BYTES = 64;
+	inline constexpr u32 DEFAULT_CACHE_LINE_BYTES = 64;
 	// CacheLineReport filter: every struct, no field lines
-	constexpr std::string_view CACHE_LINE_ALL_TYPES = "all";
+	inline constexpr std::string_view CACHE_LINE_ALL_TYPES = "all";
 
 	struct CacheLineUse
 	{

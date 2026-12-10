@@ -787,7 +787,7 @@ namespace render
 			if (recreated)
 			{
 				// a new buffer holds nothing: upload every row
-				renderer.m_RowRanges.assign(1, { 0, rowCount });
+				renderer.m_RowRanges.assign(1, { .m_First = 0, .m_Count = rowCount });
 			}
 			else
 			{
@@ -807,8 +807,8 @@ namespace render
 				for (u32 done = 0; done < range.m_Count; done += pieceRows)
 				{
 					const RowRange piece =
-					{ range.m_First + done,
-											 std::min(pieceRows, range.m_Count - done) };
+					{ .m_First = range.m_First + done,
+											 .m_Count = std::min(pieceRows, range.m_Count - done) };
 
 					void* target = BeginUploadToBuffer
 					(

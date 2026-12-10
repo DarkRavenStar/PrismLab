@@ -264,8 +264,20 @@ namespace render
 			return;
 		}
 
-		core::Vec3 low = { 1e30f, 1e30f, 1e30f };
-		core::Vec3 high = { -1e30f, -1e30f, -1e30f };
+		core::Vec3 low =
+		{
+			.x = 1e30f,
+			.y = 1e30f,
+			.z = 1e30f,
+		};
+
+		core::Vec3 high =
+		{
+			.x = -1e30f,
+			.y = -1e30f,
+			.z = -1e30f,
+		};
+
 		for (const ModelInstance& instance : model.m_Instances)
 		{
 			const core::Sphere sphere = TransformSphere
@@ -275,14 +287,14 @@ namespace render
 			);
 
 			low =
-			{ std::fmin(low.x, sphere.m_Center.x - sphere.m_Radius),
-					std::fmin(low.y, sphere.m_Center.y - sphere.m_Radius),
-					std::fmin(low.z, sphere.m_Center.z - sphere.m_Radius) };
+			{ .x = std::fmin(low.x, sphere.m_Center.x - sphere.m_Radius),
+					.y = std::fmin(low.y, sphere.m_Center.y - sphere.m_Radius),
+					.z = std::fmin(low.z, sphere.m_Center.z - sphere.m_Radius) };
 
 			high =
-			{ std::fmax(high.x, sphere.m_Center.x + sphere.m_Radius),
-					 std::fmax(high.y, sphere.m_Center.y + sphere.m_Radius),
-					 std::fmax(high.z, sphere.m_Center.z + sphere.m_Radius) };
+			{ .x = std::fmax(high.x, sphere.m_Center.x + sphere.m_Radius),
+					 .y = std::fmax(high.y, sphere.m_Center.y + sphere.m_Radius),
+					 .z = std::fmax(high.z, sphere.m_Center.z + sphere.m_Radius) };
 		}
 
 		const core::Vec3 centre = (low + high) * 0.5f;
@@ -373,25 +385,31 @@ namespace render
 		block.m_Roughness = 0.5f;
 		const u32 blockMaterial = static_cast<u32>(model.m_Materials.size());
 		model.m_Materials.push_back(block);
-		model.m_Instances.push_back
-		(
-			{ .m_Primitive = planePrimitive,
-			  .m_Material = groundMaterial,
-			  .m_WorldFromLocal =
-				  core::MakeAffine({ 0.0f, groundHeight, 0.0f }, 0.0f, GROUND_SIZE) }
-		);
+		model.m_Instances.push_back({ .m_Primitive = planePrimitive,
+									  .m_Material = groundMaterial,
+									  .m_WorldFromLocal = core::MakeAffine
+									  (
+										  {
+											  .x = 0.0f,
+											  .y = groundHeight,
+											  .z = 0.0f,
+										  },
+										  0.0f,
+										  GROUND_SIZE
+									  ) });
 
-		model.m_Instances.push_back
-		(
-			{ .m_Primitive = cubePrimitive,
-			  .m_Material = blockMaterial,
-			  .m_WorldFromLocal = core::MakeAffine
-			  (
-				  { 0.0f, groundHeight + 0.5f * CUBE_SIZE, CUBE_FRONT_OFFSET },
-				  CUBE_YAW,
-				  CUBE_SIZE
-			  ) }
-		);
+		model.m_Instances.push_back({ .m_Primitive = cubePrimitive,
+									  .m_Material = blockMaterial,
+									  .m_WorldFromLocal = core::MakeAffine
+									  (
+										  {
+											  .x = 0.0f,
+											  .y = groundHeight + 0.5f * CUBE_SIZE,
+											  .z = CUBE_FRONT_OFFSET,
+										  },
+										  CUBE_YAW,
+										  CUBE_SIZE
+									  ) });
 
 		ComputeModelBounds(model);
 
@@ -430,9 +448,10 @@ namespace render
 				instance.m_WorldFromLocal = core::MakeAffine
 				(
 					{
-						(static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) * SPACING,
-						(0.5f * static_cast<f32>(rows - 1) - static_cast<f32>(row)) * SPACING,
-						0.0f,
+						.x = (static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) *
+							SPACING,
+						.y = (0.5f * static_cast<f32>(rows - 1) - static_cast<f32>(row)) * SPACING,
+						.z = 0.0f,
 					},
 					0.0f,
 					1.0f
@@ -565,7 +584,16 @@ namespace render
 			model,
 			plane,
 			AddMaterial(model, ground),
-			core::MakeAffine({ 0.0f, GROUND_HEIGHT, 0.0f }, 0.0f, GROUND_SIZE)
+			core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = GROUND_HEIGHT,
+					.z = 0.0f,
+				},
+				0.0f,
+				GROUND_SIZE
+			)
 		);
 
 		// Opaque spheres behind the panes.
@@ -588,7 +616,16 @@ namespace render
 				model,
 				sphere,
 				AddMaterial(model, material),
-				core::MakeAffine({ (static_cast<f32>(i) - 1.0f) * 1.2f, 0.0f, -0.4f }, 0.0f, 1.0f)
+				core::MakeAffine
+				(
+					{
+						.x = (static_cast<f32>(i) - 1.0f) * 1.2f,
+						.y = 0.0f,
+						.z = -0.4f,
+					},
+					0.0f,
+					1.0f
+				)
 			);
 		}
 
@@ -602,19 +639,19 @@ namespace render
 		};
 		const Pane panes[3] =
 		{ {
-									0.0f,
-									1.0f,
-									{ 0.15f, 0.7f, 0.25f, 0.45f },
+									.x = 0.0f,
+									.z = 1.0f,
+									.m_Color = { 0.15f, 0.7f, 0.25f, 0.45f },
 								},
 								{
-									0.6f,
-									0.7f,
-									{ 0.9f, 0.2f, 0.2f, 0.5f },
+									.x = 0.6f,
+									.z = 0.7f,
+									.m_Color = { 0.9f, 0.2f, 0.2f, 0.5f },
 								},
 								{
-									-0.6f,
-									0.4f,
-									{ 0.2f, 0.3f, 0.95f, 0.55f },
+									.x = -0.6f,
+									.z = 0.4f,
+									.m_Color = { 0.2f, 0.3f, 0.95f, 0.55f },
 								} };
 
 		for (const Pane& pane : panes)
@@ -631,7 +668,19 @@ namespace render
 				model,
 				box,
 				AddMaterial(model, material),
-				MakeBoxAffine({ pane.x, 0.1f, pane.z }, { 1.3f, 1.6f, PANE_THICKNESS })
+				MakeBoxAffine
+				(
+					{
+						.x = pane.x,
+						.y = 0.1f,
+						.z = pane.z,
+					},
+					{
+						.x = 1.3f,
+						.y = 1.6f,
+						.z = PANE_THICKNESS,
+					}
+				)
 			);
 		}
 
@@ -648,7 +697,19 @@ namespace render
 			model,
 			box,
 			AddMaterial(model, card),
-			MakeBoxAffine({ -2.4f, 0.0f, 0.3f }, { 1.2f, 1.2f, PANE_THICKNESS })
+			MakeBoxAffine
+			(
+				{
+					.x = -2.4f,
+					.y = 0.0f,
+					.z = 0.3f,
+				},
+				{
+					.x = 1.2f,
+					.y = 1.2f,
+					.z = PANE_THICKNESS,
+				}
+			)
 		);
 
 		ComputeModelBounds(model);
@@ -689,7 +750,16 @@ namespace render
 			model,
 			plane,
 			AddMaterial(model, ground),
-			core::MakeAffine({ 0.0f, GROUND_HEIGHT, 0.0f }, 0.0f, GROUND_SIZE)
+			core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = GROUND_HEIGHT,
+					.z = 0.0f,
+				},
+				0.0f,
+				GROUND_SIZE
+			)
 		);
 
 		// A backdrop of upright coloured stripes: whatever the glass shows through is easy to tell from where it comes.
@@ -717,7 +787,19 @@ namespace render
 				model,
 				box,
 				AddMaterial(model, stripe),
-				MakeBoxAffine({ x, 0.2f, BACKDROP_DEPTH }, { STRIPE_WIDTH, 2.2f, 0.1f })
+				MakeBoxAffine
+				(
+					{
+						.x = x,
+						.y = 0.2f,
+						.z = BACKDROP_DEPTH,
+					},
+					{
+						.x = STRIPE_WIDTH,
+						.y = 2.2f,
+						.z = 0.1f,
+					}
+				)
 			);
 		}
 
@@ -735,44 +817,44 @@ namespace render
 		const Glass glasses[5] =
 		{
 			{
-				1.0f,
-				0.0f,
-				1.2f,
-				NO_ATTENUATION_DISTANCE,
-				{ 1.0f, 1.0f, 1.0f },
-				{ 1.0f, 1.0f, 1.0f },
+				.m_Transmission = 1.0f,
+				.m_Roughness = 0.0f,
+				.m_Thickness = 1.2f,
+				.m_AttenuationDistance = NO_ATTENUATION_DISTANCE,
+				.m_Color = { 1.0f, 1.0f, 1.0f },
+				.m_AttenuationColor = { 1.0f, 1.0f, 1.0f },
 			},
 			{
-				1.0f,
-				0.0f,
-				1.2f,
-				0.6f,
-				{ 1.0f, 1.0f, 1.0f },
-				{ 0.2f, 0.85f, 0.3f },
+				.m_Transmission = 1.0f,
+				.m_Roughness = 0.0f,
+				.m_Thickness = 1.2f,
+				.m_AttenuationDistance = 0.6f,
+				.m_Color = { 1.0f, 1.0f, 1.0f },
+				.m_AttenuationColor = { 0.2f, 0.85f, 0.3f },
 			},
 			{
-				1.0f,
-				0.55f,
-				1.2f,
-				NO_ATTENUATION_DISTANCE,
-				{ 1.0f, 1.0f, 1.0f },
-				{ 1.0f, 1.0f, 1.0f },
+				.m_Transmission = 1.0f,
+				.m_Roughness = 0.55f,
+				.m_Thickness = 1.2f,
+				.m_AttenuationDistance = NO_ATTENUATION_DISTANCE,
+				.m_Color = { 1.0f, 1.0f, 1.0f },
+				.m_AttenuationColor = { 1.0f, 1.0f, 1.0f },
 			},
 			{
-				1.0f,
-				0.0f,
-				0.0f,
-				NO_ATTENUATION_DISTANCE,
-				{ 0.9f, 0.95f, 1.0f },
-				{ 1.0f, 1.0f, 1.0f },
+				.m_Transmission = 1.0f,
+				.m_Roughness = 0.0f,
+				.m_Thickness = 0.0f,
+				.m_AttenuationDistance = NO_ATTENUATION_DISTANCE,
+				.m_Color = { 0.9f, 0.95f, 1.0f },
+				.m_AttenuationColor = { 1.0f, 1.0f, 1.0f },
 			},
 			{
-				0.0f,
-				0.3f,
-				0.0f,
-				NO_ATTENUATION_DISTANCE,
-				{ 0.9f, 0.9f, 0.9f },
-				{ 1.0f, 1.0f, 1.0f },
+				.m_Transmission = 0.0f,
+				.m_Roughness = 0.3f,
+				.m_Thickness = 0.0f,
+				.m_AttenuationDistance = NO_ATTENUATION_DISTANCE,
+				.m_Color = { 0.9f, 0.9f, 0.9f },
+				.m_AttenuationColor = { 1.0f, 1.0f, 1.0f },
 			},
 		};
 
@@ -796,12 +878,24 @@ namespace render
 			const u32 shape = i == 3 ? box : sphere;
 			const core::Affine world = i == 3
 				? MakeBoxAffine(
-					  { (static_cast<f32>(i) - 2.0f) * SPHERE_SPACING, 0.0f, 0.0f },
-					  { 0.9f, 1.4f, 0.04f }
+					  {
+						  .x = (static_cast<f32>(i) - 2.0f) * SPHERE_SPACING,
+						  .y = 0.0f,
+						  .z = 0.0f,
+					  },
+					  {
+						  .x = 0.9f,
+						  .y = 1.4f,
+						  .z = 0.04f,
+					  }
 				  )
 				: core::MakeAffine
 				  (
-					  { (static_cast<f32>(i) - 2.0f) * SPHERE_SPACING, 0.0f, 0.0f },
+					  {
+						  .x = (static_cast<f32>(i) - 2.0f) * SPHERE_SPACING,
+						  .y = 0.0f,
+						  .z = 0.0f,
+					  },
 					  0.0f,
 					  0.55f
 				  );
@@ -865,7 +959,23 @@ namespace render
 		material.m_Roughness = 0.45f;
 		material.m_NormalTexture.m_Image = 0;
 		model.m_Materials.push_back(material);
-		AddInstance(model, 0, 0, core::MakeAffine({ 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f));
+		AddInstance
+		(
+			model,
+			0,
+			0,
+			core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				},
+				0.0f,
+				1.0f
+			)
+		);
+
 		ComputeModelBounds(model);
 
 		return model;
@@ -932,7 +1042,16 @@ namespace render
 				model,
 				primitive,
 				AddMaterial(model, material),
-				core::MakeAffine({ x, 0.6f * SPACING, 0.0f }, 0.0f, 1.0f)
+				core::MakeAffine
+				(
+					{
+						.x = x,
+						.y = 0.6f * SPACING,
+						.z = 0.0f,
+					},
+					0.0f,
+					1.0f
+				)
 			);
 		}
 
@@ -953,7 +1072,16 @@ namespace render
 				model,
 				0,
 				AddMaterial(model, material),
-				core::MakeAffine({ x, -0.6f * SPACING, 0.0f }, 0.0f, 1.0f)
+				core::MakeAffine
+				(
+					{
+						.x = x,
+						.y = -0.6f * SPACING,
+						.z = 0.0f,
+					},
+					0.0f,
+					1.0f
+				)
 			);
 		}
 

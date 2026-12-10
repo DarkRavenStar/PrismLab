@@ -17,9 +17,9 @@
 
 namespace render
 {
-	constexpr i16 SNORM16_MAX = 32767; // the value a SHORT2_NORM attribute reads as 1
+	inline constexpr i16 SNORM16_MAX = 32767; // the value a SHORT2_NORM attribute reads as 1
 	// Both values of the tangent code of a vertex without a tangent. Mirror of PACKED_NO_TANGENT in Shaders/Pbr.hlsl.
-	constexpr i16 PACKED_NO_TANGENT = -SNORM16_MAX;
+	inline constexpr i16 PACKED_NO_TANGENT = -SNORM16_MAX;
 
 	struct PackedVertex
 	{
@@ -47,8 +47,8 @@ namespace render
 	struct PackedModelVertices
 	{
 		std::vector<PackedVertex> m_Vertices;
-		std::vector<u32>
-			m_BaseVertices; // per ModelAsset::m_Primitives element: its first vertex; its indices count from there
+		// per ModelAsset::m_Primitives element: its first vertex; its indices count from there
+		std::vector<u32> m_BaseVertices;
 	};
 	// Fills caller-owned arrays; false if either allocation fails.
 	[[nodiscard]] bool PackModelVertices

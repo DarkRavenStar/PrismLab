@@ -54,7 +54,7 @@ namespace reflect
 
 	namespace field_flags
 	{
-		constexpr u32 TRANSIENT = 1u << 0; // META_PROPERTY(transient): not serialised
+		inline constexpr u32 TRANSIENT = 1u << 0; // META_PROPERTY(transient): not serialised
 	} // namespace field_flags
 
 	struct Attribute
@@ -161,8 +161,8 @@ namespace reflect
 	{
 		std::vector<TypeInfo*> m_Types; // registration order
 		std::unordered_map<u64, const TypeInfo*> m_TypesById; // id -> type (builtins included)
-		std::unordered_map<std::string, u64>
-			m_BuiltinIdsByAlias; // "float", "uint32_t", ... -> builtin id
+		// "float", "uint32_t", ... -> builtin id
+		std::unordered_map<std::string, u64> m_BuiltinIdsByAlias;
 		std::vector<const Record*> m_Records;
 		std::vector<TypedRecords> m_TypedRecords; // one table per file and kind
 		bool m_IsFinalized = false;
@@ -288,9 +288,10 @@ namespace reflect
 		}
 
 		// Offsets of the type name inside RawSignature, measured on a known type.
-		constexpr std::string_view PROBE_SIGNATURE = RawSignature<double>();
-		constexpr size_t PROBE_PREFIX_LENGTH = PROBE_SIGNATURE.find("double");
-		constexpr size_t PROBE_SUFFIX_LENGTH = PROBE_SIGNATURE.size() - PROBE_PREFIX_LENGTH - 6;
+		inline constexpr std::string_view PROBE_SIGNATURE = RawSignature<double>();
+		inline constexpr size_t PROBE_PREFIX_LENGTH = PROBE_SIGNATURE.find("double");
+		inline constexpr size_t PROBE_SUFFIX_LENGTH =
+			PROBE_SIGNATURE.size() - PROBE_PREFIX_LENGTH - 6;
 
 		constexpr std::string_view StripKeyword(std::string_view name)
 		{

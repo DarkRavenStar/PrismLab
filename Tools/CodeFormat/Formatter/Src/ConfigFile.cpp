@@ -343,8 +343,8 @@ namespace codeformat
 		std::string parentKey;
 		u32 parentLine = 0;
 		std::size_t childIndent = 0;
-		std::vector<std::string>
-			seenKeys; // `Key` or `Key.Child`: a repeated one is reported, not silently merged
+		// `Key` or `Key.Child`: a repeated one is reported, not silently merged
+		std::vector<std::string> seenKeys;
 		auto isRepeated = [&seenKeys](const std::string& name)
 		{
 			for (const std::string& seen : seenKeys)

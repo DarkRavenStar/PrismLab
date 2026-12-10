@@ -126,12 +126,30 @@ TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
 	const GpuStructCase cases[] =
 	{
-		{ "render::InstanceGpu", "InstanceGpu", "Forward.hlsl", 64 },
-		{ "render::MaterialGpu", "MaterialGpu", "Forward.hlsl", 32 },
-		{ "render::CullRecordGpu", "CullRecord", "Cull.hlsl", 32 },
-		{ "render::MeshRecordGpu", "MeshRecord", "Cull.hlsl", 16 },
-		{ "render::DrawIndexedArguments", "DrawIndexedArguments", "Cull.hlsl", 20 },
-		{ "render::DrawIndexedArguments", "DrawIndexedArguments", "Particles.hlsl", 20 },
+		{ .m_CppName = "render::InstanceGpu",
+		  .m_HlslName = "InstanceGpu",
+		  .m_ShaderFile = "Forward.hlsl",
+		  .m_ExpectedSize = 64 },
+		{ .m_CppName = "render::MaterialGpu",
+		  .m_HlslName = "MaterialGpu",
+		  .m_ShaderFile = "Forward.hlsl",
+		  .m_ExpectedSize = 32 },
+		{ .m_CppName = "render::CullRecordGpu",
+		  .m_HlslName = "CullRecord",
+		  .m_ShaderFile = "Cull.hlsl",
+		  .m_ExpectedSize = 32 },
+		{ .m_CppName = "render::MeshRecordGpu",
+		  .m_HlslName = "MeshRecord",
+		  .m_ShaderFile = "Cull.hlsl",
+		  .m_ExpectedSize = 16 },
+		{ .m_CppName = "render::DrawIndexedArguments",
+		  .m_HlslName = "DrawIndexedArguments",
+		  .m_ShaderFile = "Cull.hlsl",
+		  .m_ExpectedSize = 20 },
+		{ .m_CppName = "render::DrawIndexedArguments",
+		  .m_HlslName = "DrawIndexedArguments",
+		  .m_ShaderFile = "Particles.hlsl",
+		  .m_ExpectedSize = 20 },
 	};
 
 	for (const GpuStructCase& entry : cases)

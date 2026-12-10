@@ -47,13 +47,13 @@ namespace render
 	void DefaultShaderDirectory(char* out, u32 size);
 
 	// a renderer that has uploaded no mesh geometry yet
-	constexpr u32 NO_GEOMETRY_VERSION = 0xffffffffu;
-	constexpr u32 NO_MATERIAL_VERSION = 0xffffffffu; // the same for the material table
+	inline constexpr u32 NO_GEOMETRY_VERSION = 0xffffffffu;
+	inline constexpr u32 NO_MATERIAL_VERSION = 0xffffffffu; // the same for the material table
 
 	// Replaces the fixed forward pixel shader with a compiled material (MaterialProgram.h): the pipeline, and the bytes of the
 	// material parameter block that go to fragment uniform slot 0 (the frame constants then move to slot 1).
 	// texture + sampler pairs per material, fragment set 2
-	constexpr u32 MATERIAL_TEXTURE_SLOT_COUNT = 4;
+	inline constexpr u32 MATERIAL_TEXTURE_SLOT_COUNT = 4;
 
 	struct MaterialBinding
 	{

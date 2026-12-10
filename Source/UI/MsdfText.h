@@ -34,17 +34,17 @@ namespace ui
 {
 	// ------------------------------------------------------------------------------------------------ named values
 	// atlas resolution: one glyph is about 20 x 24 texels plus its field margin
-	constexpr f32 DEFAULT_GLYPH_PIXELS_PER_EM = 32.0f;
+	inline constexpr f32 DEFAULT_GLYPH_PIXELS_PER_EM = 32.0f;
 	// distance range in atlas texels (3 texels outside and 3 inside the outline)
-	constexpr f32 DEFAULT_FIELD_RANGE_PIXELS = 6.0f;
+	inline constexpr f32 DEFAULT_FIELD_RANGE_PIXELS = 6.0f;
 	// msdfgen: an outline turning more than this is a corner
-	constexpr f32 DEFAULT_CORNER_ANGLE_DEGREES = 3.0f;
-	constexpr u32 DEFAULT_MAX_ATLAS_SIZE = 2048;
-	constexpr u32 VERTICES_PER_GLYPH = 4;
-	constexpr u32 INDICES_PER_GLYPH = 6;
+	inline constexpr f32 DEFAULT_CORNER_ANGLE_DEGREES = 3.0f;
+	inline constexpr u32 DEFAULT_MAX_ATLAS_SIZE = 2048;
+	inline constexpr u32 VERTICES_PER_GLYPH = 4;
+	inline constexpr u32 INDICES_PER_GLYPH = 6;
 	// below one the edge ramp is wider than a pixel and text would blur (msdfgen README)
-	constexpr f32 MIN_SCREEN_PIXEL_RANGE = 1.0f;
-	constexpr u32 NO_CODEPOINT = 0;
+	inline constexpr f32 MIN_SCREEN_PIXEL_RANGE = 1.0f;
+	inline constexpr u32 NO_CODEPOINT = 0;
 
 	// Which library reads the glyph outlines and metrics of the font. Both give the same atlas for TrueType fonts (tested).
 	META_ENUM()
@@ -119,8 +119,8 @@ namespace ui
 	{
 		u32 m_Width = 0;
 		u32 m_Height = 0;
-		std::vector<u8>
-			m_Pixels; // RGBA8, m_Width x m_Height, row 0 on top; RGB = the three distance channels, A = 255
+		// RGBA8, m_Width x m_Height, row 0 on top; RGB = the three distance channels, A = 255
+		std::vector<u8> m_Pixels;
 		std::vector<GlyphRecord> m_Glyphs; // sorted by code point
 		std::vector<KerningPair> m_Kerning; // sorted by (left, right)
 		f32 m_PixelsPerEm = DEFAULT_GLYPH_PIXELS_PER_EM;

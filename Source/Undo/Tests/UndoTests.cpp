@@ -1873,7 +1873,12 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 	);
 
 	before = rows;
-	rows.push_back({ 9.0f, 9.0f, 1 });
+	rows.push_back({
+		.x = 9.0f,
+		.y = 9.0f,
+		.m_Flags = 1,
+	});
+
 	undo::BeginStep(history, "Add");
 	undo::RecordRowsDiff
 	(

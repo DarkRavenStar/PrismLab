@@ -11,7 +11,7 @@
 
 namespace render
 {
-	constexpr u32 MIP_FOOTPRINT_MAX_TEXELS = 3;
+	inline constexpr u32 MIP_FOOTPRINT_MAX_TEXELS = 3;
 
 	struct MipFootprint
 	{

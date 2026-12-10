@@ -89,7 +89,7 @@ namespace editor
 		}
 		ui::Vec2 FromImVec2(ImVec2 value)
 		{
-			return ui::Vec2{ value.x, value.y };
+			return ui::Vec2{ .x = value.x, .y = value.y };
 		}
 
 		// Small dot in front of the next item, in the given colour; advances nothing.
@@ -817,8 +817,8 @@ namespace editor
 				{
 					workspace.m_Probe->m_CommandMenuItemRect =
 					{
-						FromImVec2(ImGui::GetItemRectMin()),
-						FromImVec2(ImGui::GetItemRectMax()),
+						.min = FromImVec2(ImGui::GetItemRectMin()),
+						.max = FromImVec2(ImGui::GetItemRectMax()),
 					};
 				}
 
@@ -866,8 +866,8 @@ namespace editor
 			if (!isEditMenuOpen && workspace.m_Probe != nullptr)
 			{
 				workspace.m_Probe->m_EditMenuRect =
-				{ FromImVec2(ImGui::GetItemRectMin()),
-													  FromImVec2(ImGui::GetItemRectMax()) };
+				{ .min = FromImVec2(ImGui::GetItemRectMin()),
+													  .max = FromImVec2(ImGui::GetItemRectMax()) };
 			}
 
 			if (isEditMenuOpen)
@@ -892,8 +892,8 @@ namespace editor
 				{
 					workspace.m_Probe->m_CommandMenuItemRect =
 					{
-						FromImVec2(ImGui::GetItemRectMin()),
-						FromImVec2(ImGui::GetItemRectMax()),
+						.min = FromImVec2(ImGui::GetItemRectMin()),
+						.max = FromImVec2(ImGui::GetItemRectMax()),
 					};
 				}
 
@@ -917,8 +917,8 @@ namespace editor
 				{
 					workspace.m_Probe->m_CommandMenuItemRect =
 					{
-						FromImVec2(ImGui::GetItemRectMin()),
-						FromImVec2(ImGui::GetItemRectMax()),
+						.min = FromImVec2(ImGui::GetItemRectMin()),
+						.max = FromImVec2(ImGui::GetItemRectMax()),
 					};
 				}
 
@@ -948,8 +948,8 @@ namespace editor
 			if (!isViewMenuOpen && workspace.m_Probe != nullptr)
 			{
 				workspace.m_Probe->m_ViewMenuRect =
-				{ FromImVec2(ImGui::GetItemRectMin()),
-													  FromImVec2(ImGui::GetItemRectMax()) };
+				{ .min = FromImVec2(ImGui::GetItemRectMin()),
+													  .max = FromImVec2(ImGui::GetItemRectMax()) };
 			}
 
 			if (isViewMenuOpen)
@@ -961,8 +961,10 @@ namespace editor
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ViewMinimapRect =
-					{ FromImVec2(ImGui::GetItemRectMin()),
-															 FromImVec2(ImGui::GetItemRectMax()) };
+					{
+						.min = FromImVec2(ImGui::GetItemRectMin()),
+						.max = FromImVec2(ImGui::GetItemRectMax()),
+					};
 				}
 
 				ui::ItemTooltip(CommandTooltip(Command::TOGGLE_MINIMAP));
@@ -970,8 +972,10 @@ namespace editor
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ViewGridRect =
-					{ FromImVec2(ImGui::GetItemRectMin()),
-														  FromImVec2(ImGui::GetItemRectMax()) };
+					{ .min =
+															  FromImVec2(ImGui::GetItemRectMin()),
+														  .max =
+															  FromImVec2(ImGui::GetItemRectMax()) };
 				}
 
 				ui::ItemTooltip(CommandTooltip(Command::TOGGLE_GRID));
@@ -985,8 +989,10 @@ namespace editor
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ViewOverlaysRect =
-					{ FromImVec2(ImGui::GetItemRectMin()),
-															  FromImVec2(ImGui::GetItemRectMax()) };
+					{
+						.min = FromImVec2(ImGui::GetItemRectMin()),
+						.max = FromImVec2(ImGui::GetItemRectMax()),
+					};
 				}
 
 				ui::ItemTooltip("Show or hide the zoom buttons and the status text on the canvas.");
@@ -994,8 +1000,10 @@ namespace editor
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ViewTooltipsRect =
-					{ FromImVec2(ImGui::GetItemRectMin()),
-															  FromImVec2(ImGui::GetItemRectMax()) };
+					{
+						.min = FromImVec2(ImGui::GetItemRectMin()),
+						.max = FromImVec2(ImGui::GetItemRectMax()),
+					};
 				}
 
 				ui::ItemTooltip
@@ -1020,8 +1028,8 @@ namespace editor
 			if (!isNodeMenuOpen && workspace.m_Probe != nullptr)
 			{
 				workspace.m_Probe->m_NodeMenuRect =
-				{ FromImVec2(ImGui::GetItemRectMin()),
-													  FromImVec2(ImGui::GetItemRectMax()) };
+				{ .min = FromImVec2(ImGui::GetItemRectMin()),
+													  .max = FromImVec2(ImGui::GetItemRectMax()) };
 			}
 
 			if (isNodeMenuOpen)
@@ -1372,8 +1380,8 @@ namespace editor
 				workspace.m_Probe->m_ResetButtonRects.push_back({
 					.m_Socket = socket,
 					.m_Rect =
-					{ FromImVec2(ImGui::GetItemRectMin()),
-								FromImVec2(ImGui::GetItemRectMax()) },
+					{ .min = FromImVec2(ImGui::GetItemRectMin()),
+								.max = FromImVec2(ImGui::GetItemRectMax()) },
 				});
 			}
 		}
@@ -1384,8 +1392,10 @@ namespace editor
 				workspace.m_Probe->m_InspectorComponent == component)
 			{
 				workspace.m_Probe->m_InspectorSocketRect =
-				{ FromImVec2(ImGui::GetItemRectMin()),
-															 FromImVec2(ImGui::GetItemRectMax()) };
+				{
+					.min = FromImVec2(ImGui::GetItemRectMin()),
+					.max = FromImVec2(ImGui::GetItemRectMax()),
+				};
 			}
 		}
 
@@ -1537,7 +1547,12 @@ namespace editor
 					workspace.m_Document->SetSocketColor
 					(
 						socketIndex,
-						{ channels[0], channels[1], channels[2], 1.0f }
+						{
+							.r = channels[0],
+							.g = channels[1],
+							.b = channels[2],
+							.a = 1.0f,
+						}
 					);
 				}
 
@@ -1871,7 +1886,7 @@ namespace editor
 			ImGuiIO& io = ImGui::GetIO();
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const ImVec2 available = ImGui::GetContentRegionAvail();
-			slot.m_PanelOrigin = ui::Vec2{ origin.x, origin.y };
+			slot.m_PanelOrigin = ui::Vec2{ .x = origin.x, .y = origin.y };
 			slot.m_PanelWidth =
 				static_cast<u32>(std::max(available.x * io.DisplayFramebufferScale.x, 0.0f));
 
@@ -1934,7 +1949,14 @@ namespace editor
 			else
 			{
 				const ui::GraphView view = workspace.m_Document->View();
-				ui::ColorRgba baseColor = { 0.502f, 0.502f, 0.502f, 1.0f };
+				ui::ColorRgba baseColor =
+				{
+					.r = 0.502f,
+					.g = 0.502f,
+					.b = 0.502f,
+					.a = 1.0f,
+				};
+
 				for (const ui::NodeRow& node : view.m_Nodes)
 				{
 					if (node.m_Flags & ui::NODE_ACTIVE)
@@ -1958,10 +1980,10 @@ namespace editor
 					};
 
 					baseColor =
-					{ encode(material->m_BaseColor[0]),
-								  encode(material->m_BaseColor[1]),
-								  encode(material->m_BaseColor[2]),
-								  1.0f };
+					{ .r = encode(material->m_BaseColor[0]),
+								  .g = encode(material->m_BaseColor[1]),
+								  .b = encode(material->m_BaseColor[2]),
+								  .a = 1.0f };
 
 					title = MaterialGpuPreviewTitle
 					(
@@ -2049,8 +2071,10 @@ namespace editor
 			const bool isHovered = ImGui::IsItemHovered();
 			inputs.m_IsHovered = isHovered;
 			inputs.m_IsFocused = ImGui::IsWindowFocused();
-			inputs.m_MousePosition = ui::Vec2{ io.MousePos.x - origin.x, io.MousePos.y - origin.y };
-			inputs.m_MouseDelta = ui::Vec2{ io.MouseDelta.x, io.MouseDelta.y };
+			inputs.m_MousePosition =
+				ui::Vec2{ .x = io.MousePos.x - origin.x, .y = io.MousePos.y - origin.y };
+
+			inputs.m_MouseDelta = ui::Vec2{ .x = io.MouseDelta.x, .y = io.MouseDelta.y };
 			inputs.m_WheelNotches = isHovered ? io.MouseWheel : 0.0f;
 			inputs.m_WasDoubleClicked =
 				isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
@@ -2362,8 +2386,9 @@ namespace editor
 				std::strcmp(workspace.m_Probe->m_ContextItemLabel, label) == 0)
 			{
 				workspace.m_Probe->m_ContextItemRect =
-				{ FromImVec2(ImGui::GetItemRectMin()),
-														 FromImVec2(ImGui::GetItemRectMax()) };
+				{ .min = FromImVec2(ImGui::GetItemRectMin()),
+														 .max =
+															 FromImVec2(ImGui::GetItemRectMax()) };
 			}
 		}
 
@@ -2452,8 +2477,10 @@ namespace editor
 				if (workspace.m_Probe != nullptr)
 				{
 					workspace.m_Probe->m_ContextAddRect =
-					{ FromImVec2(ImGui::GetItemRectMin()),
-															FromImVec2(ImGui::GetItemRectMax()) };
+					{
+						.min = FromImVec2(ImGui::GetItemRectMin()),
+						.max = FromImVec2(ImGui::GetItemRectMax()),
+					};
 				}
 
 				ui::ItemTooltip(CommandTooltip(Command::ADD_NODE));
@@ -3978,7 +4005,7 @@ namespace editor
 			workspace.m_Log.erase(workspace.m_Log.begin());
 		}
 
-		workspace.m_Log.push_back({ level, text });
+		workspace.m_Log.push_back({ .m_Level = level, .m_Text = text });
 		workspace.m_ShouldScrollLogToEnd = true;
 	}
 

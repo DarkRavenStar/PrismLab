@@ -12,11 +12,11 @@ namespace render
 {
 	// Largest width or height any decode accepts (stb_image's STBI_MAX_DIMENSIONS). 16384 is the largest 2D texture desktop GPUs
 	// create (Vulkan maxImageDimension2D on current desktop drivers), so a bigger image could not be used anyway.
-	constexpr u32 MAX_DECODED_IMAGE_SIDE = 16384;
+	inline constexpr u32 MAX_DECODED_IMAGE_SIDE = 16384;
 
 	// Largest pixel count an 8-bit decode accepts: 8192 x 8192, 256 MiB of RGBA. Model textures decode in parallel, one job per
 	// image, so without a cap a few hundred bytes of PNG header can ask for gigabytes at once.
-	constexpr u64 MAX_DECODED_IMAGE_PIXELS = u64{ 8192 } * 8192;
+	inline constexpr u64 MAX_DECODED_IMAGE_PIXELS = u64{ 8192 } * 8192;
 
 	// Width and height from the header of a PNG, JPEG or Radiance .hdr file, without decoding the pixels; false when the bytes are
 	// not one of them or a side exceeds MAX_DECODED_IMAGE_SIDE.

@@ -112,8 +112,11 @@ namespace editor
 					return Fail(run, "unknown node type '%s'", step.m_NodeType.c_str());
 				}
 
-				const u32 node =
-					document.AddNode(type, ui::Vec2{ step.m_Position[0], step.m_Position[1] });
+				const u32 node = document.AddNode
+				(
+					type,
+					ui::Vec2{ .x = step.m_Position[0], .y = step.m_Position[1] }
+				);
 
 				if (node == ui::INVALID_INDEX)
 				{
@@ -200,7 +203,7 @@ namespace editor
 				(
 					std::span<const u32>(&node, 1),
 					{},
-					ui::Vec2{ step.m_Position[0], step.m_Position[1] }
+					ui::Vec2{ .x = step.m_Position[0], .y = step.m_Position[1] }
 				);
 
 				return true;

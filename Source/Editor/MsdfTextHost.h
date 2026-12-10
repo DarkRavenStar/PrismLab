@@ -22,7 +22,7 @@ namespace jobs
 
 namespace editor
 {
-	constexpr u32 MSDF_FONT_COUNT = 3; // regular, bold, monospace
+	inline constexpr u32 MSDF_FONT_COUNT = 3; // regular, bold, monospace
 
 	struct MsdfFontBytes
 	{

@@ -22,7 +22,7 @@
 
 namespace platform
 {
-	constexpr u32 CRASH_HANDLER_DEFAULT_MAX_THREADS = 64;
+	inline constexpr u32 CRASH_HANDLER_DEFAULT_MAX_THREADS = 64;
 
 	struct CrashHandlerDesc
 	{

@@ -405,7 +405,16 @@ namespace render
 	)
 	{
 		const core::Vec3 forward = Normalize(target - position);
-		right = Normalize(Cross(forward, { 0.0f, 1.0f, 0.0f }));
+		right = Normalize(Cross
+		(
+			forward,
+			{
+				.x = 0.0f,
+				.y = 1.0f,
+				.z = 0.0f,
+			}
+		));
+
 		up = Cross(right, forward);
 	}
 } // namespace render

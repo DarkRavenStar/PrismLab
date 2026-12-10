@@ -132,8 +132,8 @@ namespace render
 		struct ModelHandles
 		{
 			std::vector<MeshHandle> m_Meshes;
-			std::vector<MaterialHandle>
-				m_Materials; // [(material index) * variants + variant]; the last block is the default
+			// [(material index) * variants + variant]; the last block is the default
+			std::vector<MaterialHandle> m_Materials;
 			core::Affine m_NormalizingTransform;
 		};
 		std::vector<ModelHandles> handles(models.size());

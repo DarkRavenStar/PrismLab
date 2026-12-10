@@ -28,8 +28,8 @@ namespace platform
 	};
 
 	// NONE .. SHUTDOWN: the size of ThermalPolicy::m_LevelScale
-	constexpr u32 THERMAL_LEVEL_TABLE_SIZE = 7;
-	constexpr f32 THERMAL_HEADROOM_UNKNOWN = -1.0f;
+	inline constexpr u32 THERMAL_LEVEL_TABLE_SIZE = 7;
+	inline constexpr f32 THERMAL_HEADROOM_UNKNOWN = -1.0f;
 
 	struct ThermalState
 	{

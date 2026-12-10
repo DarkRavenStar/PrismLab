@@ -30,9 +30,9 @@ namespace editor
 		TOUCHPAD_PINCH,
 	};
 
-	constexpr i32 WHEEL_NOTCH_DELTA = 120; // the delta of one notch of a mouse wheel
+	inline constexpr i32 WHEEL_NOTCH_DELTA = 120; // the delta of one notch of a mouse wheel
 	// A gesture stays what it was for this long, so whole-notch messages in the middle of a pan do not zoom.
-	constexpr u64 TOUCHPAD_GESTURE_HOLD_MILLISECONDS = 180;
+	inline constexpr u64 TOUCHPAD_GESTURE_HOLD_MILLISECONDS = 180;
 
 	struct WheelEvent
 	{

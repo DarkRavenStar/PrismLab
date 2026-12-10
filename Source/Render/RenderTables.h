@@ -16,13 +16,13 @@
 namespace render
 {
 	// ------------------------------------------------------------------------------------------------ named values
-	constexpr u32 INVALID_ROW = 0xffffffffu;
+	inline constexpr u32 INVALID_ROW = 0xffffffffu;
 	// upload granularity: the instance table is mirrored in blocks of this many rows
-	constexpr u32 DIRTY_BLOCK_ROWS = 256;
-	constexpr u32 INSTANCE_PAGE_ROWS = 16384; // GPU page size of the later GPU-driven tier
-	constexpr u32 MAX_MESHES = 4096; // 12 bits of the sort key
-	constexpr u32 MAX_MATERIALS = 65536; // 16 bits of the sort key
-	constexpr u32 PIPELINE_OPAQUE = 0;
+	inline constexpr u32 DIRTY_BLOCK_ROWS = 256;
+	inline constexpr u32 INSTANCE_PAGE_ROWS = 16384; // GPU page size of the later GPU-driven tier
+	inline constexpr u32 MAX_MESHES = 4096; // 12 bits of the sort key
+	inline constexpr u32 MAX_MATERIALS = 65536; // 16 bits of the sort key
+	inline constexpr u32 PIPELINE_OPAQUE = 0;
 
 	// ------------------------------------------------------------------------------------------------ table identity
 	// A number no table had before, from one counter shared by all tables. A GPU mirror remembers it beside the version
@@ -73,17 +73,17 @@ namespace render
 	};
 
 	// How many changes the table remembers; a renderer further behind than this uploads the whole arrays.
-	constexpr u32 MAX_GEOMETRY_CHANGES = 64;
+	inline constexpr u32 MAX_GEOMETRY_CHANGES = 64;
 
 	struct MeshTable
 	{
 		u64 m_TableId = NextTableId(); // a table rebuilt or swapped in takes another one
 		core::HandlePool<MeshRecord> m_Pool;
-		std::vector<Vertex>
-			m_Vertices; // all meshes, back to back; ranges of removed meshes are holes listed in m_FreeVertices
+		// all meshes, back to back; ranges of removed meshes are holes listed in m_FreeVertices
+		std::vector<Vertex> m_Vertices;
 		std::vector<u32> m_Indices;
-		std::vector<RowRange>
-			m_FreeVertices; // holes in m_Vertices, sorted by first row, neighbours merged
+		// holes in m_Vertices, sorted by first row, neighbours merged
+		std::vector<RowRange> m_FreeVertices;
 		std::vector<RowRange> m_FreeIndices; // holes in m_Indices, same rules
 		// bumped when geometry was added or removed: the GPU copy (and the cull records) must follow
 		u32 m_GeometryVersion = 0;

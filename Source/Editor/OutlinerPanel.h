@@ -35,8 +35,8 @@ namespace reflect
 
 namespace editor
 {
-	constexpr u32 OUTLINER_NAME_CAPACITY = 128;
-	constexpr u32 OUTLINER_PATH_CAPACITY = 260;
+	inline constexpr u32 OUTLINER_NAME_CAPACITY = 128;
+	inline constexpr u32 OUTLINER_PATH_CAPACITY = 260;
 
 	// Where a tree row was drawn last frame (screen pixels); the selftest clicks and drags these.
 	struct OutlinerRowRect
@@ -61,9 +61,9 @@ namespace editor
 	};
 
 	// matches no version of the scene: not computed yet
-	constexpr u64 OUTLINER_VERSION_NONE = ~0ull;
+	inline constexpr u64 OUTLINER_VERSION_NONE = ~0ull;
 	// OutlinerPanel::m_ModelKey of a scene filled from no model yet; no path and not the built-in model's "".
-	constexpr const char* OUTLINER_MODEL_KEY_NONE = "\x01";
+	inline constexpr const char* OUTLINER_MODEL_KEY_NONE = "\x01";
 
 	// The tree as plain lists, kept between frames: the child links of the scene rows and the lines that are open to
 	// view. DrawOutlinerPanel rebuilds what is out of date and draws only the lines in view.
@@ -92,8 +92,8 @@ namespace editor
 		// the application's finalized registry (scene file, node inspector); null = none
 		const reflect::Registry* m_Registry = nullptr;
 		const reflect::TypeInfo* m_NodeRecordType = nullptr; // scene::NodeRecord in that registry
-		std::vector<ui::InspectorRow>
-			m_NodeRecordRows; // the inspector rows of that type, built once (UI/Inspector.h)
+		// the inspector rows of that type, built once (UI/Inspector.h)
+		std::vector<ui::InspectorRow> m_NodeRecordRows;
 
 		scene::NodeHandle m_Active; // the node the inspector section shows (the last one clicked)
 		scene::NodeHandle m_Renaming;
@@ -101,8 +101,8 @@ namespace editor
 		bool m_ShouldFocusRename = false;
 		char m_ScenePath[OUTLINER_PATH_CAPACITY] = "scene.json";
 		std::string m_Status;
-		std::vector<std::string>
-			m_OwnScenePaths; // the scene files this panel loaded or saved for the model it shows
+		// the scene files this panel loaded or saved for the model it shows
+		std::vector<std::string> m_OwnScenePaths;
 		bool m_IsSaveConfirmPending = false; // Save would replace another file: the toolbar asks
 		// The scene differs from the one last filled, saved or loaded: kept up to date by the editing functions, from
 		// the saved step of m_History and from m_HasEditsOutsideHistory. Undo back to the saved step clears it.

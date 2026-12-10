@@ -27,7 +27,7 @@ namespace reflect
 
 namespace material
 {
-	constexpr u32 INVALID_TYPE = 0xffffffffu;
+	inline constexpr u32 INVALID_TYPE = 0xffffffffu;
 
 	enum class DefaultType : u8
 	{
@@ -46,8 +46,8 @@ namespace material
 		std::vector<Attribute> m_Attribute;
 		std::vector<Op> m_Op; // outputs: the op producing this output
 		std::vector<u32> m_Immediate; // outputs: EXTRACT component, ATTR, CALL builtin
-		std::vector<std::string>
-			m_MaterialXName; // the MaterialX input / output name from `mtlx_inputs` / `mtlx_outputs`, "" = none
+		// the MaterialX input / output name from `mtlx_inputs` / `mtlx_outputs`, "" = none
+		std::vector<std::string> m_MaterialXName;
 	};
 
 	struct NodeCatalog
@@ -59,10 +59,10 @@ namespace material
 		std::vector<u32> m_InputCount;
 		std::vector<u32> m_OutputBegin;
 		std::vector<u32> m_OutputCount;
-		std::vector<std::string>
-			m_MaterialXCategory; // `mtlx`: MaterialX node category, "" = no mapping
-		std::vector<std::string>
-			m_MaterialXType; // `mtlx_type`: MaterialX type of the node's output
+		// `mtlx`: MaterialX node category, "" = no mapping
+		std::vector<std::string> m_MaterialXCategory;
+		// `mtlx_type`: MaterialX type of the node's output
+		std::vector<std::string> m_MaterialXType;
 		std::vector<MaterialXForm> m_MaterialXForm; // `mtlx_form`
 		std::vector<Op> m_NodeOp; // the node's op (Value, Rgb use Op::PASS_THROUGH)
 		SocketTable m_Sockets;

@@ -86,14 +86,28 @@ namespace
 		switch (role)
 		{
 		case render::TextureRole::NORMAL:
-			return { ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_0, ASTCENC_SWZ_1 };
+			return
+			{ .r = ASTCENC_SWZ_R,
+					 .g = ASTCENC_SWZ_G,
+					 .b = ASTCENC_SWZ_0,
+					 .a = ASTCENC_SWZ_1 };
 		case render::TextureRole::SINGLE_CHANNEL:
-			return { ASTCENC_SWZ_R, ASTCENC_SWZ_R, ASTCENC_SWZ_R, ASTCENC_SWZ_1 };
+			return
+			{ .r = ASTCENC_SWZ_R,
+					 .g = ASTCENC_SWZ_R,
+					 .b = ASTCENC_SWZ_R,
+					 .a = ASTCENC_SWZ_1 };
 		case render::TextureRole::COLOR:
 		case render::TextureRole::DATA: break;
 		}
 
-		return { ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A };
+		return
+		{
+			.r = ASTCENC_SWZ_R,
+			.g = ASTCENC_SWZ_G,
+			.b = ASTCENC_SWZ_B,
+			.a = ASTCENC_SWZ_A,
+		};
 	}
 
 	bool MakeAstcConfig(
@@ -254,10 +268,10 @@ namespace
 								.data = &slice };
 
 		const astcenc_swizzle identity =
-		{ ASTCENC_SWZ_R,
-										   ASTCENC_SWZ_G,
-										   ASTCENC_SWZ_B,
-										   ASTCENC_SWZ_A };
+		{ .r = ASTCENC_SWZ_R,
+										   .g = ASTCENC_SWZ_G,
+										   .b = ASTCENC_SWZ_B,
+										   .a = ASTCENC_SWZ_A };
 
 		const astcenc_error status = astcenc_decompress_image
 		(

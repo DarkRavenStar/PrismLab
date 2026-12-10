@@ -55,7 +55,9 @@ namespace ui
 			(
 				atlas.m_Kerning.begin(),
 				atlas.m_Kerning.end(),
-				KerningPair{ left, right, 0.0f },
+				KerningPair{ .m_LeftCodepoint = left,
+							 .m_RightCodepoint = right,
+							 .m_AdvanceEm = 0.0f },
 				[](const KerningPair& a, const KerningPair& b)
 				{
 					return a.m_LeftCodepoint != b.m_LeftCodepoint
@@ -224,10 +226,38 @@ namespace ui
 				const f32 v1 =
 					(static_cast<f32>(glyph->m_AtlasY + glyph->m_AtlasHeight) + expandTexels) *
 					inverseHeight;
-				vertices.push_back({ left, top, u0, v0, color });
-				vertices.push_back({ right, top, u1, v0, color });
-				vertices.push_back({ right, bottom, u1, v1, color });
-				vertices.push_back({ left, bottom, u0, v1, color });
+				vertices.push_back({
+					.x = left,
+					.y = top,
+					.m_U = u0,
+					.m_V = v0,
+					.m_Color = color,
+				});
+
+				vertices.push_back({
+					.x = right,
+					.y = top,
+					.m_U = u1,
+					.m_V = v0,
+					.m_Color = color,
+				});
+
+				vertices.push_back({
+					.x = right,
+					.y = bottom,
+					.m_U = u1,
+					.m_V = v1,
+					.m_Color = color,
+				});
+
+				vertices.push_back({
+					.x = left,
+					.y = bottom,
+					.m_U = u0,
+					.m_V = v1,
+					.m_Color = color,
+				});
+
 				++quadCount;
 			}
 

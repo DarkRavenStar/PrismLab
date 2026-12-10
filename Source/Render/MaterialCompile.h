@@ -39,7 +39,7 @@ namespace render
 		FAILED, // the latest submit failed; m_Error says why, the previous good pipeline stays
 	};
 
-	constexpr u32 MAX_MATERIAL_COMPILE_PARTS = 4;
+	inline constexpr u32 MAX_MATERIAL_COMPILE_PARTS = 4;
 
 	// One shader of a material: an entry point of the submitted text and the profile it compiles with.
 	struct MaterialCompilePart
@@ -71,10 +71,10 @@ namespace render
 		// of the results the last poll reported as new
 		u64 m_PolledRevisions[MAX_MATERIAL_COMPILE_PARTS] = {};
 		std::vector<f32> m_Parameters; // the packed constant block that matches the shaders in use
-		std::vector<material::ParameterPlace>
-			m_ParameterPlaces; // where each slot sits in m_Parameters
-		std::vector<f32>
-			m_PendingParameters; // the block of the newest submit, taken over when its shaders are in use
+		// where each slot sits in m_Parameters
+		std::vector<material::ParameterPlace> m_ParameterPlaces;
+		// the block of the newest submit, taken over when its shaders are in use
+		std::vector<f32> m_PendingParameters;
 		std::vector<material::ParameterPlace> m_PendingParameterPlaces; // of m_PendingParameters
 		bool m_HasPendingParameters = false; // the newest submit's block has not been taken over
 	};

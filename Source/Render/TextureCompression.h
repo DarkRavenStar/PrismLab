@@ -57,7 +57,7 @@ namespace render
 		bool m_Astc4x4 = false;
 	};
 
-	constexpr u32 BLOCK_DIMENSION = 4; // every codec here is 4 x 4 texels per block
+	inline constexpr u32 BLOCK_DIMENSION = 4; // every codec here is 4 x 4 texels per block
 
 	// Number of mip levels of a full chain down to 1 x 1.
 	u32 FullMipCount(u32 width, u32 height);
@@ -128,7 +128,7 @@ namespace render
 		const std::atomic<bool>* m_Cancel = nullptr;
 	};
 
-	constexpr u32 BLOCK_ROWS_PER_JOB = 32; // block rows per job: 128 texel rows of one level
+	inline constexpr u32 BLOCK_ROWS_PER_JOB = 32; // block rows per job: 128 texel rows of one level
 
 	// Mip chain + compression of every level. `rgba` is width x height x 4 bytes. false = unsupported size or an encoder error.
 	bool CompressTexture

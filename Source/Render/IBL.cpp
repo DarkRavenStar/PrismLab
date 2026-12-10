@@ -58,14 +58,29 @@ namespace render
 			const f32 cosTheta = std::sqrt((1.0f - u2) / (1.0f + (alpha * alpha - 1.0f) * u2));
 			const f32 sinTheta = std::sqrt(std::fmax(0.0f, 1.0f - cosTheta * cosTheta));
 
-			return { sinTheta * std::cos(phi), sinTheta * std::sin(phi), cosTheta };
+			return
+			{
+				.x = sinTheta * std::cos(phi),
+				.y = sinTheta * std::sin(phi),
+				.z = cosTheta,
+			};
 		}
 
 		// A tangent frame around `normal`: tangent and bitangent out.
 		void TangentFrame(core::Vec3 normal, core::Vec3& tangent, core::Vec3& bitangent)
 		{
-			const core::Vec3 up = std::fabs(normal.y) < 0.999f ? core::Vec3{ 0.0f, 1.0f, 0.0f }
-															   : core::Vec3{ 1.0f, 0.0f, 0.0f };
+			const core::Vec3 up = std::fabs(normal.y) < 0.999f
+				? core::Vec3{
+				    .x = 0.0f,
+				    .y = 1.0f,
+				    .z = 0.0f,
+				}
+				: core::Vec3{
+				    .x = 1.0f,
+				    .y = 0.0f,
+				    .z = 0.0f,
+				};
+
 			tangent = Normalize(Cross(up, normal));
 			bitangent = Cross(normal, tangent);
 		}
@@ -126,7 +141,10 @@ namespace render
 
 		core::Vec3 ReadTexel(const std::vector<f32>& texels, u64 index)
 		{
-			return { texels[index * 4], texels[index * 4 + 1], texels[index * 4 + 2] };
+			return
+			{ .x = texels[index * 4],
+					 .y = texels[index * 4 + 1],
+					 .z = texels[index * 4 + 2] };
 		}
 
 		// Solid angle of one texel of a cube of `size` (u, v in -1..1 on the face plane).
@@ -145,8 +163,8 @@ namespace render
 		struct SourceMips
 		{
 			const EnvironmentCube* m_Base = nullptr; // level 0: the source itself
-			std::vector<EnvironmentCube>
-				m_Smaller; // levels 1 and up, each half the edge of the one before
+			// levels 1 and up, each half the edge of the one before
+			std::vector<EnvironmentCube> m_Smaller;
 			u32 LevelCount() const
 			{
 				return 1 + static_cast<u32>(m_Smaller.size());
@@ -320,9 +338,9 @@ namespace render
 		void IntegrateBrdf(f32 normalDotView, f32 roughness, u32 sampleCount, f32& scale, f32& bias)
 		{
 			const core::Vec3 view =
-			{ std::sqrt(1.0f - normalDotView * normalDotView),
-									  0.0f,
-									  normalDotView };
+			{ .x = std::sqrt(1.0f - normalDotView * normalDotView),
+									  .y = 0.0f,
+									  .z = normalDotView };
 
 			const f32 alpha = roughness * roughness;
 			const f32 k = alpha * 0.5f; // Smith-Schlick-GGX k for image based lighting
@@ -432,12 +450,60 @@ namespace render
 		core::Vec3 d = {};
 		switch (face)
 		{
-		case 0: d = { 1.0f, -v, -u }; break;
-		case 1: d = { -1.0f, -v, u }; break;
-		case 2: d = { u, 1.0f, v }; break;
-		case 3: d = { u, -1.0f, -v }; break;
-		case 4: d = { u, -v, 1.0f }; break;
-		default: d = { -u, -v, -1.0f }; break;
+		case 0:
+			d =
+			{
+				.x = 1.0f,
+				.y = -v,
+				.z = -u,
+			};
+
+			break;
+		case 1:
+			d =
+			{
+				.x = -1.0f,
+				.y = -v,
+				.z = u,
+			};
+
+			break;
+		case 2:
+			d =
+			{
+				.x = u,
+				.y = 1.0f,
+				.z = v,
+			};
+
+			break;
+		case 3:
+			d =
+			{
+				.x = u,
+				.y = -1.0f,
+				.z = -v,
+			};
+
+			break;
+		case 4:
+			d =
+			{
+				.x = u,
+				.y = -v,
+				.z = 1.0f,
+			};
+
+			break;
+		default:
+			d =
+			{
+				.x = -u,
+				.y = -v,
+				.z = -1.0f,
+			};
+
+			break;
 		}
 
 		return Normalize(d);
@@ -514,7 +580,11 @@ namespace render
 				for (u32 column = 0; column < size; ++column)
 				{
 					core::Vec3 d = CubeDirection(face, column, row, size);
-					d = { cosYaw * d.x + sinYaw * d.z, d.y, -sinYaw * d.x + cosYaw * d.z };
+					d =
+					{ .x = cosYaw * d.x + sinYaw * d.z,
+						  .y = d.y,
+						  .z = -sinYaw * d.x + cosYaw * d.z };
+
 					const f32 u = std::atan2(d.x, -d.z) / TWO_PI + 0.5f;
 					const f32 v =
 						0.5f - std::asin(std::fmin(std::fmax(d.y, -1.0f), 1.0f)) / core::PI;
@@ -532,9 +602,9 @@ namespace render
 						// of the four nearest texels, in the compressed domain
 						core::Vec3 lowest =
 						{
-							1.0f,
-							1.0f,
-							1.0f,
+							.x = 1.0f,
+							.y = 1.0f,
+							.z = 1.0f,
 						};
 
 						core::Vec3 highest = {};
@@ -550,9 +620,9 @@ namespace render
 								// the cubic overshoot below zero next to it, a black ring, and the inverse below restores the range.
 								const f32 weight = weightsX[tapX] * weightsY[tapY];
 								const core::Vec3 compressed =
-								{ pixel[0] / (1.0f + pixel[0]),
-																pixel[1] / (1.0f + pixel[1]),
-																pixel[2] / (1.0f + pixel[2]) };
+								{ .x = pixel[0] / (1.0f + pixel[0]),
+																.y = pixel[1] / (1.0f + pixel[1]),
+																.z = pixel[2] / (1.0f + pixel[2]) };
 
 								smooth = smooth + compressed * weight;
 								if (tapX == 1 || tapX == 2)
@@ -560,14 +630,14 @@ namespace render
 									if (tapY == 1 || tapY == 2)
 									{
 										lowest =
-										{ std::fmin(lowest.x, compressed.x),
-												   std::fmin(lowest.y, compressed.y),
-												   std::fmin(lowest.z, compressed.z) };
+										{ .x = std::fmin(lowest.x, compressed.x),
+												   .y = std::fmin(lowest.y, compressed.y),
+												   .z = std::fmin(lowest.z, compressed.z) };
 
 										highest =
-										{ std::fmax(highest.x, compressed.x),
-													std::fmax(highest.y, compressed.y),
-													std::fmax(highest.z, compressed.z) };
+										{ .x = std::fmax(highest.x, compressed.x),
+													.y = std::fmax(highest.y, compressed.y),
+													.z = std::fmax(highest.z, compressed.z) };
 									}
 								}
 							}
@@ -590,9 +660,9 @@ namespace render
 						(
 							cube.m_Rgba,
 							(static_cast<u64>(face) * size + row) * size + column,
-							{ restore(smooth.x, lowest.x, highest.x),
-							  restore(smooth.y, lowest.y, highest.y),
-							  restore(smooth.z, lowest.z, highest.z) }
+							{ .x = restore(smooth.x, lowest.x, highest.x),
+							  .y = restore(smooth.y, lowest.y, highest.y),
+							  .z = restore(smooth.z, lowest.z, highest.z) }
 						);
 
 						continue;
@@ -621,7 +691,12 @@ namespace render
 
 						const f32* pixel =
 							rgb + (static_cast<size_t>(cy) * width + static_cast<size_t>(cx)) * 3;
-						value = value + core::Vec3{ pixel[0], pixel[1], pixel[2] } * weight;
+						value = value +
+							core::Vec3{
+								.x = pixel[0],
+								.y = pixel[1],
+								.z = pixel[2],
+							} * weight;
 					}
 
 					StoreTexel

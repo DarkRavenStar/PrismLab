@@ -22,10 +22,10 @@
 namespace core
 {
 	// Frame slots: data written in frame N is read by the GPU while the CPU builds frame N + 1.
-	constexpr u32 FRAMES_IN_FLIGHT = 2;
+	inline constexpr u32 FRAMES_IN_FLIGHT = 2;
 	// Scratch arenas per thread: a function that receives scratch memory from its caller takes its own temporaries from
 	// the other one, so rewinding its scope cannot free what it returns (see GetScratchArena's `conflict`).
-	constexpr u32 SCRATCH_ARENAS_PER_THREAD = 2;
+	inline constexpr u32 SCRATCH_ARENAS_PER_THREAD = 2;
 
 	struct FrameArenas
 	{
@@ -51,7 +51,7 @@ namespace core
 
 	// A thread that owns no scratch slot (jobs::CurrentScratchSlot on a thread the system did not start).
 	// A ScratchScope opened with it takes the persistent heap instead of an arena.
-	constexpr u32 NO_SCRATCH_SLOT = 0xFFFFFFFFu;
+	inline constexpr u32 NO_SCRATCH_SLOT = 0xFFFFFFFFu;
 
 	// Which thread has scopes open on one slot (debug check, MemoryContext.cpp).
 	struct ScratchSlotOwner;

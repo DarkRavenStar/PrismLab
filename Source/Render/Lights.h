@@ -23,20 +23,20 @@
 namespace render
 {
 	// ------------------------------------------------------------------------------------------------ named values
-	constexpr u32 MAX_LIGHTS = 64; // capacity of the table
+	inline constexpr u32 MAX_LIGHTS = 64; // capacity of the table
 	// lights the fragment constants carry (the first enabled ones, table order)
-	constexpr u32 MAX_SHADER_LIGHTS = 8;
-	constexpr f32 DEFAULT_SPOT_OUTER_CONE = 0.78539816f; // glTF default: pi / 4
-	constexpr f32 DEFAULT_SPOT_INNER_CONE = 0.0f; // glTF default
-	constexpr u32 DEFAULT_SHADOW_RESOLUTION = 2048;
+	inline constexpr u32 MAX_SHADER_LIGHTS = 8;
+	inline constexpr f32 DEFAULT_SPOT_OUTER_CONE = 0.78539816f; // glTF default: pi / 4
+	inline constexpr f32 DEFAULT_SPOT_INNER_CONE = 0.0f; // glTF default
+	inline constexpr u32 DEFAULT_SHADOW_RESOLUTION = 2048;
 	// one texel of the map is the room the centre snapping needs
-	constexpr u32 MIN_SHADOW_RESOLUTION = 2;
+	inline constexpr u32 MIN_SHADOW_RESOLUTION = 2;
 	// KHR_lights_punctual reference: keeps 1 / (cos inner - cos outer) finite
-	constexpr f32 MIN_CONE_COSINE_RANGE = 0.001f;
+	inline constexpr f32 MIN_CONE_COSINE_RANGE = 0.001f;
 	// distance floor of the inverse-square term, in metres (point lights are not singular)
-	constexpr f32 MIN_LIGHT_DISTANCE = 0.01f;
+	inline constexpr f32 MIN_LIGHT_DISTANCE = 0.01f;
 	// the shadow volume reaches this many radii in front of the bounding sphere
-	constexpr f32 SHADOW_DEPTH_MARGIN = 1.0f;
+	inline constexpr f32 SHADOW_DEPTH_MARGIN = 1.0f;
 
 	META_ENUM()
 	enum class LightType : u8
@@ -153,7 +153,7 @@ namespace render
 	// Packs the enabled lights (table order, at most MAX_SHADER_LIGHTS). Returns how many were packed.
 	u32 PackLights(const LightTable& table, ShaderLights& out);
 
-	constexpr u32 MAX_SHADOW_PCF_RADIUS = 3; // the filter is a (2r+1)^2 box of taps
+	inline constexpr u32 MAX_SHADOW_PCF_RADIUS = 3; // the filter is a (2r+1)^2 box of taps
 
 	// Shadow map of the first shadow-casting directional light (Lights.h FitDirectionalShadow). Biases are in shadow-map texels, so
 	// they stay right when the resolution changes: the constant bias moves the receiver's depth towards the light by that many
