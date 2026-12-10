@@ -22,7 +22,7 @@ Names: the folder, repository, runner and docs are `CodeFormat`; the program `co
 | Folder | What |
 |---|---|
 | `formatter/` | the C++ formatter (`README.md` there: passes, CLI, how to add a pass), CMake presets, golden tests |
-| `common/` | header-only helpers the formatter builds against (`FileIo.h`, `ParallelFor.h`, `CppScan.h`), a copy of PrismLab's `Tools/Common`; `formatter/CMakeLists.txt` adds it as `../Common` unless a `tools_common` target exists |
+| `common/` | header-only helpers the formatter builds against (`FileIo.h`, `ParallelFor.h`, `CppScan.h`); `CppScan.h` is the canonical copy (PrismLab's `Tools/Common/CppScan.h` forwards to it), the other two are copied into PrismLab; `formatter/CMakeLists.txt` adds it as `../Common` unless a `tools_common` target exists |
 | `vscode/` | the extension `codeformat-cpp` (format provider, designated-initializer helpers, meta-tag colouring) |
 | `templates/` | `.codeformat` (the rules, YAML), `.clang-format` (PrismLab style), `include-groups.clang-format.snippet` |
 | `CodeFormat.py`, `CodeFormat.bat` | build / init / format / check / install |

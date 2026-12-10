@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <exception>
-#include <unordered_set>
 #include <utility>
 
 #include "MaterialXCore/Document.h"
@@ -43,11 +42,13 @@ namespace
 	void ReportSkippedElements(const pugi::xml_node& root, material::Report& report)
 	{
 		std::vector<pugi::xml_node> stack{ root };
+		// the names seen among the children of the current element, sorted; reused for every element
+		std::vector<std::string_view> names;
 		while (!stack.empty())
 		{
 			const pugi::xml_node node = stack.back();
 			stack.pop_back();
-			std::unordered_set<std::string_view> names;
+			names.clear();
 			for (const pugi::xml_node& child : node.children())
 			{
 				if (child.type() != pugi::node_element)
@@ -69,7 +70,13 @@ namespace
 					continue;
 				}
 
-				if (!name.empty() && !names.insert(name).second)
+				const auto place = std::lower_bound(names.begin(), names.end(), name);
+				const bool isRepeated = place != names.end() && *place == name;
+				if (!name.empty() && !isRepeated)
+				{
+					names.insert(place, name);
+				}
+				else if (!name.empty())
 				{
 					report.Add
 					(

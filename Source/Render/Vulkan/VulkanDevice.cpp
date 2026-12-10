@@ -1323,12 +1323,11 @@ namespace render
 				vkGetPhysicalDeviceFeatures2(candidate, &chain.m_Features2);
 				if (!chain.m_Vulkan13.dynamicRendering || !chain.m_Vulkan13.synchronization2 ||
 					!chain.m_Vulkan12.timelineSemaphore || !chain.m_Vulkan13.maintenance4 ||
-					!chain.m_Features2.features.drawIndirectFirstInstance ||
-					!chain.m_Features2.features.multiDrawIndirect)
+					!chain.m_Features2.features.drawIndirectFirstInstance)
 				{
 					rejection =
 						"no device has dynamic rendering, synchronization2, timeline semaphores, maintenance4 and "
-						"multi-draw indirect";
+						"drawIndirectFirstInstance";
 					continue;
 				}
 
@@ -1471,7 +1470,8 @@ namespace render
 			FeatureChain enabled;
 			const bool enableLocalRead = (tiers & DEVICE_TIER_LOCAL_READ) != 0;
 			LinkFeatureChain(enabled, enableLocalRead);
-			enabled.m_Features2.features.multiDrawIndirect = VK_TRUE;
+			enabled.m_Features2.features.multiDrawIndirect =
+				supported.m_Features2.features.multiDrawIndirect;
 			enabled.m_Features2.features.drawIndirectFirstInstance = VK_TRUE;
 			enabled.m_Features2.features.shaderInt64 = supported.m_Features2.features.shaderInt64;
 			enabled.m_Features2.features.fragmentStoresAndAtomics =
@@ -1706,6 +1706,7 @@ namespace render
 
 			capabilities.m_ApiVersion = vk->m_Properties.apiVersion;
 			capabilities.m_TimestampPeriodNs = vk->m_Properties.limits.timestampPeriod;
+			capabilities.m_MaxDrawIndirectCount = vk->m_Properties.limits.maxDrawIndirectCount;
 			capabilities.m_SupportsSpirv = true;
 			capabilities.m_SupportsDxil = false;
 			constexpr VkFormatFeatureFlags COLOR_FEATURES =

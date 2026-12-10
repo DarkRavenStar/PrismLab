@@ -67,7 +67,7 @@ endif()
 
 if(ENGINE_BUILD_TESTS)
     engine_add_tests(engine_core_tests LIBS engine::core engine::core_study SOURCES
-        Tests/HashTests.cpp Tests/ArenaTests.cpp Tests/PoolTests.cpp Tests/HandlePoolTests.cpp Tests/SlotTableTests.cpp
+        Tests/HashTests.cpp Tests/FlatMapTests.cpp Tests/ArenaTests.cpp Tests/PoolTests.cpp Tests/HandlePoolTests.cpp Tests/SlotTableTests.cpp
         Tests/ListSpanTests.cpp Tests/StringPoolTests.cpp Tests/LogAssertTests.cpp Tests/MathTests.cpp
         Tests/SimdMathTests.cpp Tests/MathIdentityTests.cpp Tests/MathKnownValueTests.cpp Tests/AllocatorTests.cpp)
 

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <functional>
 #include <span>
+#include <utility>
 
 #include "../RenderSystems.h"
 
@@ -102,13 +103,18 @@ namespace render
 
 		std::vector<u32>& placed = scratch.m_Placed;
 		std::vector<u64>& candidates = scratch.m_Candidates;
+		// [offset, end) of the placed slots alive together with the slot being placed; reused by every call on this thread
+		thread_local std::vector<std::pair<u64, u64>> conflicts;
 		placed.clear();
 		for (const u32 slot : order)
 		{
 			const u64 alignment =
 				std::max<u64>(1, slot < slotAlignments.size() ? slotAlignments[slot] : 1);
 
-			// Candidate offsets: 0 and the end of every placed slot that is alive at the same time.
+			// Only a placed slot alive at the same time can block an offset: gather those once, then every candidate is tested
+			// against that short list instead of against every placed slot.
+			conflicts.clear();
+			// Candidate offsets: 0 and the end of every conflicting slot.
 			candidates.assign(1, 0);
 			for (const u32 other : placed)
 			{
@@ -116,7 +122,9 @@ namespace render
 					first[slot] <= last[other] && first[other] <= last[slot];
 				if (overlapsInTime)
 				{
-					candidates.push_back(plan.m_Offsets[other] + slotBytes[other]);
+					const u64 end = plan.m_Offsets[other] + slotBytes[other];
+					conflicts.push_back({ plan.m_Offsets[other], end });
+					candidates.push_back(end);
 				}
 			}
 
@@ -124,15 +132,16 @@ namespace render
 			for (u64 candidate : candidates)
 			{
 				const u64 offset = (candidate + alignment - 1) / alignment * alignment;
+				const u64 offsetEnd = offset + slotBytes[slot];
 				bool fits = true;
-				for (const u32 other : placed)
+				for (const std::pair<u64, u64>& range : conflicts)
 				{
-					const bool overlapsInTime =
-						first[slot] <= last[other] && first[other] <= last[slot];
-					const bool overlapsInMemory =
-						offset < plan.m_Offsets[other] + slotBytes[other] &&
-						plan.m_Offsets[other] < offset + slotBytes[slot];
-					fits = fits && !(overlapsInTime && overlapsInMemory);
+					if (offset < range.second && range.first < offsetEnd)
+					{
+						fits = false;
+
+						break;
+					}
 				}
 
 				if (fits)

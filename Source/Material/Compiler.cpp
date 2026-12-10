@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstring>
 #include <string>
-#include <unordered_map>
 
 #include "Core/Array.h"
 #include "Core/StdAllocator.h"

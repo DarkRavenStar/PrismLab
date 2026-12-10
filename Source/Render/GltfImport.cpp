@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <map>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -41,6 +41,8 @@ namespace render
 		// cancel out.
 		constexpr f32 MIN_NORMAL_LENGTH_SQUARED = 1e-24f;
 
+		constexpr u32 NO_PENDING_SLOT = ~0u;
+
 		struct ImportContext
 		{
 			const cgltf_data* m_Gltf = nullptr;
@@ -51,8 +53,10 @@ namespace render
 			jobs::JobSystem* m_Jobs = nullptr;
 			const GltfImportOptions* m_Options = nullptr;
 			core::Allocator m_Allocator = core::HeapAllocator(); // GltfImportOptions::m_Allocator
-			// (mesh, primitive number) -> slot in m_PendingPrimitives
-			std::map<std::pair<const cgltf_mesh*, u32>, u32> m_PrimitiveIndex;
+			// Slot in m_PendingPrimitives of each primitive, NO_PENDING_SLOT until first used; mesh i owns the run starting at
+			// m_FirstPrimitiveOfMesh[i].
+			std::vector<u32> m_PrimitiveSlots;
+			std::vector<u32> m_FirstPrimitiveOfMesh;
 			// unique primitives in first-use order, converted after the walk
 			std::vector<const cgltf_primitive*> m_PendingPrimitives;
 			// For each linear copy appended to ModelAsset::m_Images after the file's own images: the image it copies.
@@ -1106,21 +1110,15 @@ namespace render
 				const core::Affine worldFromLocal = AffineFromColumnMajor(world);
 				for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p)
 				{
-					const std::pair<const cgltf_mesh*, u32> key =
-					{ node.mesh,
-																	static_cast<u32>(p) };
+					u32& slot = context.m_PrimitiveSlots
+									[context.m_FirstPrimitiveOfMesh
+										 [static_cast<size_t>(node.mesh - context.m_Gltf->meshes)] +
+									 p];
 
-					u32 slot = 0;
-					const auto found = context.m_PrimitiveIndex.find(key);
-					if (found != context.m_PrimitiveIndex.end())
-					{
-						slot = found->second;
-					}
-					else
+					if (slot == NO_PENDING_SLOT)
 					{
 						slot = static_cast<u32>(context.m_PendingPrimitives.size());
 						context.m_PendingPrimitives.push_back(&node.mesh->primitives[p]);
-						context.m_PrimitiveIndex[key] = slot;
 					}
 
 					// Until the pending primitives are converted, m_Primitive holds the slot (ConvertPendingPrimitives remaps it).
@@ -1238,6 +1236,29 @@ namespace render
 		bool ImportParsed(ImportContext& context, const cgltf_data& data)
 		{
 			context.m_Gltf = &data;
+			context.m_FirstPrimitiveOfMesh.assign(data.meshes_count, 0);
+			u64 primitiveSum = 0;
+			for (cgltf_size i = 0; i < data.meshes_count; ++i)
+			{
+				if (primitiveSum > std::numeric_limits<u32>::max())
+				{
+					break;
+				}
+
+				context.m_FirstPrimitiveOfMesh[i] = static_cast<u32>(primitiveSum);
+				primitiveSum += static_cast<u64>(data.meshes[i].primitives_count);
+			}
+
+			if (primitiveSum > std::numeric_limits<u32>::max())
+			{
+				context.m_Report->m_Error = "the glTF file has too many primitives";
+
+				return false;
+			}
+
+			const u32 primitiveTotal = static_cast<u32>(primitiveSum);
+
+			context.m_PrimitiveSlots.assign(primitiveTotal, NO_PENDING_SLOT);
 			ModelAsset& model = *context.m_Model;
 			if (data.asset.copyright != nullptr)
 			{

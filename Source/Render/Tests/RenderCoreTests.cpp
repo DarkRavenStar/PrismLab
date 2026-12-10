@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -18,6 +19,88 @@
 #include "Render/TextureFormatInfo.h"
 
 using namespace render;
+
+TEST_CASE("LodValidationAndIntegerPacking")
+{
+	MeshTable meshes = CreateMeshTable(4);
+	const MeshGeometry cube = MakeMesh(MeshShape::CUBE);
+	const u32 indices[] = { 0, 1, 2 };
+	const std::vector<MeshLodSource> lods =
+	{
+		{
+			.m_Indices = indices,
+			.m_IndexCount = 3,
+			.m_Error = -1.0f,
+		},
+		{ .m_Indices = indices,
+		  .m_IndexCount = 3,
+		  .m_Error = std::numeric_limits<f32>::infinity() },
+		{ .m_Indices = indices,
+		  .m_IndexCount = 3,
+		  .m_Error = std::numeric_limits<f32>::quiet_NaN() },
+		{
+			.m_Indices = indices,
+			.m_IndexCount = 3,
+			.m_Error = 2.0f,
+		},
+		{
+			.m_Indices = indices,
+			.m_IndexCount = 3,
+			.m_Error = 1.0f,
+		},
+		{
+			.m_Indices = indices,
+			.m_IndexCount = 3,
+			.m_Error = 3.0f,
+		},
+	};
+
+	const MeshHandle mesh = AddMesh(meshes, cube, lods);
+	MeshRecord* record = core::FindHandlePoolItem(meshes.m_Pool, mesh);
+	REQUIRE(record != nullptr);
+	REQUIRE(record->m_LodCount == 2);
+	record->m_Lods[0].m_FirstIndex = 16777217u;
+	record->m_Lods[1].m_FirstIndex = 16777219u;
+	std::vector<MeshRecordGpu> packed;
+	PackMeshRecordsGpu(meshes, packed);
+	REQUIRE(mesh.m_Index < packed.size());
+	CHECK(packed[mesh.m_Index].m_Lod1FirstIndex == 16777217u);
+	CHECK(packed[mesh.m_Index].m_Lod2FirstIndex == 16777219u);
+	DestroyMeshTable(meshes);
+}
+
+TEST_CASE("RemovingHighMeshSlotWithHiddenRows")
+{
+	MeshTable meshes = CreateMeshTable(4);
+	const MeshGeometry cube = MakeMesh(MeshShape::CUBE);
+	const MeshHandle low = AddMesh(meshes, cube);
+	const MeshHandle high = AddMesh(meshes, cube);
+	REQUIRE(high.m_Index > low.m_Index);
+	MaterialTable materials = CreateMaterialTable(2);
+	const MaterialHandle material = AddMaterial(materials, {});
+	InstanceTable instances;
+	const u32 row = AddInstance
+	(
+		instances,
+		meshes,
+		{ .m_Mesh = high,
+		  .m_Material = material,
+		  .m_WorldFromLocal = core::Affine{},
+		  .m_PassMask = 0 }
+	);
+
+	REQUIRE(row != INVALID_ROW);
+	REQUIRE(RemoveMesh(meshes, high));
+	HideInstancesOfRemovedMeshes(instances, meshes);
+	std::vector<MeshRecordGpu> packed;
+	PackMeshRecordsGpu(meshes, packed);
+	CHECK(packed.size() == high.m_Index);
+	CHECK(instances.m_PassMask[row] == 0);
+	HideInstancesOfRemovedMeshes(instances, meshes);
+	RemoveInstance(instances, row);
+	DestroyMaterialTable(materials);
+	DestroyMeshTable(meshes);
+}
 
 namespace
 {

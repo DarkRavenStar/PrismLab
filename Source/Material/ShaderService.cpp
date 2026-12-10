@@ -11,13 +11,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <map>
+#include <memory>
 #include <mutex>
 #include <random>
 #include <tuple>
-#include <unordered_map>
 
 #include "Compression/Compress.h"
+#include "Core/FlatMap.h"
 #include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 #include "Material/DxcInProcess.h"
@@ -393,6 +393,21 @@ namespace material
 			return { key.m_Requester, key.m_Material, key.m_Part, target };
 		}
 
+		struct ResultKeyHash
+		{
+			u64 operator()(const ResultKey& key) const
+			{
+				const core::IntegerHash mix;
+				const u64 small = (static_cast<u64>(std::get<0>(key)) << 40) |
+					(static_cast<u64>(std::get<3>(key)) << 32) | std::get<2>(key);
+
+				return mix(std::get<1>(key) ^ mix(small));
+			}
+		};
+
+		// Compiled blobs are immutable once cached: a cache entry shares one allocation with whoever holds it.
+		using SharedBlob = std::shared_ptr<const std::vector<u8>>;
+
 		struct ResultSlot
 		{
 			ShaderResult m_Result;
@@ -423,8 +438,8 @@ namespace material
 		// made by this service with mkdtemp: removed again in ShaderServiceDestroy
 		bool m_OwnsWorkDirectory = false;
 		mutable std::mutex m_Mutex;
-		std::map<ResultKey, ResultSlot> m_Slots;
-		std::unordered_map<u64, std::vector<u8>> m_MemoryCache;
+		core::FlatMap<ResultKey, ResultSlot, ResultKeyHash> m_Slots;
+		core::FlatMap<u64, SharedBlob> m_MemoryCache;
 		// compiles run on its blocking lane (SubmitBlocking); null = inline on the caller
 		jobs::JobSystem* m_Jobs = nullptr;
 		jobs::Counter m_Pending; // compiles submitted and not finished
@@ -578,9 +593,11 @@ namespace material
 			if (ok)
 			{
 				// Memory first, so a Submit of the same text from now on never looks at the disk copy being written.
+				// The copy is made before the lock is taken.
+				SharedBlob shared = std::make_shared<const std::vector<u8>>(blob);
 				std::lock_guard<std::mutex> lock(service.m_Mutex);
 				// useful even when superseded: the user may go back to this graph
-				service.m_MemoryCache[job.m_Hash] = blob;
+				service.m_MemoryCache.FindOrInsert(job.m_Hash) = std::move(shared);
 			}
 
 			if (ok && !service.m_Desc.m_CacheDirectory.empty())
@@ -604,7 +621,9 @@ namespace material
 			}
 
 			std::lock_guard<std::mutex> lock(service.m_Mutex);
-			ResultSlot& slot = service.m_Slots[MakeResultKey(request.m_Key, request.m_Target)];
+			ResultSlot& slot =
+				service.m_Slots.FindOrInsert(MakeResultKey(request.m_Key, request.m_Target));
+
 			if (cancelled || slot.m_Ticket != job.m_Ticket)
 			{
 				++service.m_Stats.m_Cancelled;
@@ -851,14 +870,17 @@ namespace material
 
 		{
 			std::lock_guard<std::mutex> lock(service->m_Mutex);
-			for (auto& [key, slot] : service->m_Slots)
-			{
-				if (slot.m_IsCancelRequested)
+			service->m_Slots.ForEach
+			(
+				[](const ResultKey&, ResultSlot& slot)
 				{
-					// queued compiles are skipped, running DXC processes end at the next poll
-					slot.m_IsCancelRequested->store(true);
+					if (slot.m_IsCancelRequested)
+					{
+						// queued compiles are skipped, running DXC processes end at the next poll
+						slot.m_IsCancelRequested->store(true);
+					}
 				}
-			}
+			);
 		}
 		if (service->m_Jobs != nullptr)
 		{
@@ -983,33 +1005,53 @@ namespace material
 			DecodePortableShader(request, packagedData, packagedBlob);
 		}
 
+		const bool packagedBlobIsPresent = !packagedBlob.empty();
 		const fs::path diskPath = service.m_Desc.m_CacheDirectory.empty()
 			? fs::path()
 			: fs::path(service.m_Desc.m_CacheDirectory) / (Hex(hash) + Extension(request.m_Target));
 
+		// The memory cache is checked under the lock; the disk read and the decompression run unlocked, and the result is
+		// published only if no other thread cached the same hash meanwhile.
+		SharedBlob fresh;
+		if (!packagedBlob.empty())
 		{
-			std::lock_guard<std::mutex> lock(service.m_Mutex);
-			if (!packagedBlob.empty())
+			fresh = std::make_shared<const std::vector<u8>>(std::move(packagedBlob));
+		}
+		else
+		{
+			bool isInMemory = false;
 			{
-				service.m_MemoryCache[hash] = std::move(packagedBlob);
+				std::lock_guard<std::mutex> lock(service.m_Mutex);
+				isInMemory = service.m_MemoryCache.Contains(hash);
 			}
-
-			const bool inMemory = service.m_MemoryCache.count(hash) != 0;
-			if (!inMemory && !diskPath.empty() && ReadFileContents(diskPath, diskBlob))
+			if (!isInMemory && !diskPath.empty() && ReadFileContents(diskPath, diskBlob))
 			{
 				// A file that is not a valid frame (an old uncompressed cache entry, a damaged file) counts as a miss and is rebuilt.
 				std::vector<u8> plain;
 				if (compress::Decompress(diskBlob.data(), diskBlob.size(), {}, plain) ==
 					compress::Status::OK)
 				{
-					service.m_MemoryCache[hash].assign(plain.begin(), plain.end());
+					fresh = std::make_shared<const std::vector<u8>>(std::move(plain));
 				}
 			}
 		}
+
 		CompileJob* job = nullptr;
 		{
 			std::lock_guard<std::mutex> lock(service.m_Mutex);
-			ResultSlot& slot = service.m_Slots[MakeResultKey(request.m_Key, request.m_Target)];
+			if (fresh)
+			{
+				// a packaged blob replaces a cached one; a disk blob only fills a gap (another thread may have published first)
+				SharedBlob& entry = service.m_MemoryCache.FindOrInsert(hash);
+				if (!entry || packagedBlobIsPresent)
+				{
+					entry = std::move(fresh);
+				}
+			}
+
+			ResultSlot& slot =
+				service.m_Slots.FindOrInsert(MakeResultKey(request.m_Key, request.m_Target));
+
 			if (slot.m_IsCancelRequested)
 			{
 				slot.m_IsCancelRequested->store(true); // supersede the previous request
@@ -1019,12 +1061,12 @@ namespace material
 			slot.m_IsCancelRequested = std::make_shared<std::atomic<bool>>(false);
 			// a cache hit or COMPILING: the result changes either way
 			slot.m_Result.m_Revision = service.m_NextRevision++;
-			auto cached = service.m_MemoryCache.find(hash);
-			if (cached != service.m_MemoryCache.end())
+			const SharedBlob* cached = service.m_MemoryCache.Find(hash);
+			if (cached != nullptr && *cached)
 			{
 				++service.m_Stats.m_CacheHits;
 				slot.m_Result.m_State = ShaderState::READY;
-				slot.m_Result.m_Blob = cached->second;
+				slot.m_Result.m_Blob = **cached;
 				slot.m_Result.m_Hash = hash;
 				slot.m_Result.m_Error.clear();
 				slot.m_Result.m_IsFromCache = true;
@@ -1068,15 +1110,15 @@ namespace material
 	)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
-		auto found = service.m_Slots.find(MakeResultKey(key, target));
-		if (found == service.m_Slots.end())
+		const ResultSlot* found = service.m_Slots.Find(MakeResultKey(key, target));
+		if (found == nullptr)
 		{
 			*out = ShaderResult{};
 
 			return false;
 		}
 
-		*out = found->second.m_Result;
+		*out = found->m_Result;
 
 		return true;
 	}
@@ -1088,13 +1130,13 @@ namespace material
 	)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
-		auto found = service.m_Slots.find(MakeResultKey(key, target));
-		if (found == service.m_Slots.end())
+		const ResultSlot* found = service.m_Slots.Find(MakeResultKey(key, target));
+		if (found == nullptr)
 		{
 			return {};
 		}
 
-		const ShaderResult& result = found->second.m_Result;
+		const ShaderResult& result = found->m_Result;
 
 		return
 		{

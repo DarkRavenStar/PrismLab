@@ -161,11 +161,23 @@ namespace
 			"culling and draws are the same with and without it"
 		);
 
+		const f32 savedLodError = renderer.m_GpuCuller.m_LodMaxErrorPixels;
+		renderer.m_GpuCuller.m_LodMaxErrorPixels = 0.0f;
+		FrameStats fullDetailGpuStats;
+		std::vector<u8> fullDetailGpuLit;
+		Check
+		(
+			Render(renderer, scene, fullDetailGpuStats, fullDetailGpuLit),
+			"renders GPU full detail for CPU parity"
+		);
+
+		renderer.m_GpuCuller.m_LodMaxErrorPixels = savedLodError;
+
 		renderer.m_CullMode = CullMode::CPU;
 		FrameStats cpuStats;
 		std::vector<u8> cpuLit;
 		Check(Render(renderer, scene, cpuStats, cpuLit), "renders through the CPU path");
-		Check(IsSame(lit, cpuLit), "the indirect draws give the CPU path's picture");
+		Check(IsSame(fullDetailGpuLit, cpuLit), "the indirect draws give the CPU path's picture");
 		renderer.m_CullMode = CullMode::GPU;
 
 		renderer.m_UsesPackedInstances = true;

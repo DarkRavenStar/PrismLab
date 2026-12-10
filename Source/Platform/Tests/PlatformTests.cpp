@@ -14,9 +14,50 @@
 
 #include "TestFolders.h"
 
+#include "Platform/ContentUri.h"
+#include "Platform/FileRead.h"
+#include "Platform/FileWrite.h"
 #include "Platform/PlatformContext.h"
 #include "Platform/Trace.h"
 #include "Platform/VirtualMemory.h"
+
+TEST_CASE("ContentUriHandlersCanBeReplacedAndClearedRepeatedly")
+{
+	using namespace platform;
+	std::vector<u8> stored;
+	const ContentUriHandler handler{
+		.m_Read =
+			[](const char*, void* user, ContentUriAppendFn append, void* destination)
+		{
+			const auto& bytes = *static_cast<std::vector<u8>*>(user);
+
+			return append(destination, bytes.data(), bytes.size()) ? PlatformStatus::OK
+																   : PlatformStatus::OUT_OF_MEMORY;
+		},
+		.m_Write =
+			[](const char*, std::span<const u8> bytes, void* user)
+		{
+			auto& output = *static_cast<std::vector<u8>*>(user);
+			output.assign(bytes.begin(), bytes.end());
+
+			return PlatformStatus::OK;
+		},
+		.m_UserData = &stored,
+	};
+
+	for (u32 i = 0; i < 10000; ++i)
+	{
+		SetContentUriHandler(handler);
+		const u8 bytes[] = { static_cast<u8>(i), static_cast<u8>(i >> 8) };
+		REQUIRE(WriteFileAtomically("content://test", bytes) == PlatformStatus::OK);
+		std::vector<u8> result;
+		REQUIRE(ReadWholeFile("content://test", result) == PlatformStatus::OK);
+		REQUIRE(result == std::vector<u8>(bytes, bytes + 2));
+		SetContentUriHandler({});
+		CHECK(GetContentUriHandler().m_Read == nullptr);
+		CHECK(GetContentUriHandler().m_Write == nullptr);
+	}
+}
 
 #if PLATFORM_IS_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN

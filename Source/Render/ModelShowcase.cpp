@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "MeshOptimize.h"
+
 namespace render
 {
 	namespace
@@ -37,6 +39,53 @@ namespace render
 			{
 				tint[c] = PATTERN[variant % 8][c];
 			}
+		}
+
+		// Levels the showcase builds for a primitive that came without any: the GPU culler picks per instance by screen-space error.
+		constexpr u32 SHOWCASE_LOD_COUNT = MAX_GPU_LOD_COUNT - 1;
+		// each level keeps about this share of the indices of the one before; the error limit is MeshOptimizeOptions' default
+		constexpr f32 SHOWCASE_LOD_INDEX_RATIO = 0.25f;
+		// below this many indices a mesh is not worth simplifying
+		constexpr size_t MIN_INDICES_FOR_LODS = 3 * 2;
+
+		// The simplified levels of `primitive`: its own when the importer made them, else built here (meshoptimizer, the vertices
+		// and the full mesh stay as they are). `built` keeps the indices the returned views point into.
+		std::vector<MeshLodSource> LevelsOf(const ModelPrimitive& primitive, ModelPrimitive& built)
+		{
+			const ModelPrimitive* source = &primitive;
+			if (primitive.m_Lods.empty() &&
+				primitive.m_Mesh.m_Indices.size() >= MIN_INDICES_FOR_LODS)
+			{
+				MeshOptimizeOptions options;
+				options.m_IsCacheOptimized = false;
+				options.m_IsFetchOptimized = false;
+				options.m_LodCount = SHOWCASE_LOD_COUNT;
+				options.m_LodIndexRatio = SHOWCASE_LOD_INDEX_RATIO;
+				built.m_Mesh = primitive.m_Mesh;
+				OptimizePrimitive(built, options);
+				source = &built;
+			}
+
+			std::vector<MeshLodSource> levels;
+			const u64 lodIndexTotal = source->m_LodIndices.size();
+			f32 previousError = 0.0f;
+			for (const MeshLod& lod : source->m_Lods)
+			{
+				// whole triangles inside m_LodIndices, finite non-negative errors that do not shrink (AddMesh checks the vertices)
+				const u64 lodEnd = static_cast<u64>(lod.m_FirstIndex) + lod.m_IndexCount;
+				if (lod.m_IndexCount < 3 || lod.m_IndexCount % 3 != 0 || lodEnd > lodIndexTotal ||
+					!std::isfinite(lod.m_Error) || lod.m_Error < previousError)
+				{
+					continue;
+				}
+
+				previousError = lod.m_Error;
+				levels.push_back({ .m_Indices = source->m_LodIndices.data() + lod.m_FirstIndex,
+								   .m_IndexCount = lod.m_IndexCount,
+								   .m_Error = lod.m_Error });
+			}
+
+			return levels;
 		}
 
 		// The mean colour of an image, one value per channel, 0..1 and linear when the image is sRGB (alpha is left out). Every texel
@@ -147,7 +196,10 @@ namespace render
 			std::vector<u8> isMeanCached(model.m_Images.size(), 0);
 			for (const ModelPrimitive& primitive : model.m_Primitives)
 			{
-				const MeshHandle mesh = AddMesh(scene.m_Meshes, primitive.m_Mesh);
+				ModelPrimitive builtLevels;
+				const MeshHandle mesh =
+					AddMesh(scene.m_Meshes, primitive.m_Mesh, LevelsOf(primitive, builtLevels));
+
 				if (core::IsNullHandle(mesh))
 				{
 					return false;

@@ -65,7 +65,7 @@ namespace reflect
 		{
 			for (const TypeInfo& builtin : BUILTIN_TYPES)
 			{
-				registry.m_TypesById[builtin.m_Id] = &builtin;
+				registry.m_TypesById.FindOrInsert(builtin.m_Id) = &builtin;
 			}
 
 			// Spellings a header may use for the builtins (generated fields resolve these names).
@@ -115,7 +115,8 @@ namespace reflect
 
 			for (const Alias& alias : aliases)
 			{
-				registry.m_BuiltinIdsByAlias[alias.m_Name] = TypeIdFromName(alias.m_BuiltinName);
+				registry.m_BuiltinIdsByAlias.FindOrInsert(alias.m_Name) =
+					TypeIdFromName(alias.m_BuiltinName);
 			}
 		}
 
@@ -189,23 +190,23 @@ namespace reflect
 
 	void AddType(Registry& registry, TypeInfo* type)
 	{
-		auto found = registry.m_TypesById.find(type->m_Id);
-		if (found != registry.m_TypesById.end())
+		const TypeInfo** found = registry.m_TypesById.Find(type->m_Id);
+		if (found != nullptr)
 		{
 			for (TypeInfo*& registeredType : registry.m_Types)
 			{
-				if (registeredType == found->second)
+				if (registeredType == *found)
 				{
 					// hot reload: the new module's tables replace the old ones
 					registeredType = type;
 				}
 			}
 
-			found->second = type;
+			*found = type;
 		}
 		else
 		{
-			registry.m_TypesById.emplace(type->m_Id, type);
+			registry.m_TypesById.FindOrInsert(type->m_Id) = type;
 			registry.m_Types.push_back(type);
 		}
 
@@ -342,17 +343,16 @@ namespace reflect
 			}
 		}
 
-		auto alias = registry.m_BuiltinIdsByAlias.find(std::string(qualifiedName));
+		const u64* alias = registry.m_BuiltinIdsByAlias.Find(qualifiedName);
 
-		return alias != registry.m_BuiltinIdsByAlias.end() ? FindTypeById(registry, alias->second)
-														   : nullptr;
+		return alias != nullptr ? FindTypeById(registry, *alias) : nullptr;
 	}
 
 	const TypeInfo* FindTypeById(const Registry& registry, u64 id)
 	{
-		auto found = registry.m_TypesById.find(id);
+		const TypeInfo* const* found = registry.m_TypesById.Find(id);
 
-		return found != registry.m_TypesById.end() ? found->second : nullptr;
+		return found != nullptr ? *found : nullptr;
 	}
 
 	const FieldInfo* FindField(const TypeInfo& type, std::string_view name)

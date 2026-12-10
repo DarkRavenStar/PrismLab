@@ -6,8 +6,8 @@
 // cannot be mapped is reported (WARNING) and left at its default; inputs no step reads are listed by ReportUnreadInputs.
 #include <algorithm>
 #include <cmath>
-#include <unordered_map>
 
+#include "Core/FlatMap.h"
 #include "Material/MaterialXDocument.h"
 #include "Material/MaterialXMapping.h"
 
@@ -85,9 +85,11 @@ namespace material
 			// by element: an <input> some import step looked up; the rest is reported
 			std::vector<u8> m_IsInputRead;
 			std::vector<Node> m_Nodes;
-			std::unordered_map<std::string, u32> m_NodeByKey; // prefix + name -> index in m_Nodes
+			// prefix + name -> index in m_Nodes
+			core::FlatMap<std::string, u32, core::StringHash> m_NodeByKey;
 			std::vector<u8> m_HasPosition; // by description node
-			std::unordered_map<std::string, u32> m_TextureSlots; // foreign file names -> slot
+			// foreign file names -> slot
+			core::FlatMap<std::string, u32, core::StringHash> m_TextureSlots;
 			// by slot: named by a file or given to a foreign file name
 			u8 m_IsSlotTaken[TEXTURE_SLOT_LIMIT] = {};
 			u32 m_MultiplyColorKind = INVALID_TYPE;
@@ -271,7 +273,7 @@ namespace material
 				node.m_Category = source.m_Category;
 				node.m_Prefix = prefix;
 				Classify(importer, node);
-				importer.m_NodeByKey[prefix + node.m_Name] =
+				importer.m_NodeByKey.FindOrInsert(prefix + node.m_Name) =
 					static_cast<u32>(importer.m_Nodes.size());
 
 				importer.m_Nodes.push_back(std::move(node));
@@ -314,9 +316,9 @@ namespace material
 			outputName = std::string(AttributeOr(input, "output"));
 			if (const std::string* nodeName = FindAttribute(input, "nodename"))
 			{
-				const auto found = importer.m_NodeByKey.find(consumer.m_Prefix + *nodeName);
+				const u32* found = importer.m_NodeByKey.Find(consumer.m_Prefix + *nodeName);
 
-				return found == importer.m_NodeByKey.end() ? NONE : found->second;
+				return found == nullptr ? NONE : *found;
 			}
 
 			if (const std::string* graphName = FindAttribute(input, "nodegraph"))
@@ -337,12 +339,12 @@ namespace material
 							(outputName.empty() || output.m_Name == outputName))
 						{
 							const std::string_view target = AttributeOr(output, "nodename");
-							const auto found =
-								importer.m_NodeByKey.find(*graphName + "/" + std::string(target));
+							const u32* found =
+								importer.m_NodeByKey.Find(*graphName + "/" + std::string(target));
 
 							outputName = std::string(AttributeOr(output, "output"));
 
-							return found == importer.m_NodeByKey.end() ? NONE : found->second;
+							return found == nullptr ? NONE : *found;
 						}
 					}
 				}
@@ -967,10 +969,9 @@ namespace material
 			}
 
 			const std::string key(file);
-			const auto found = importer.m_TextureSlots.find(key);
-			if (found != importer.m_TextureSlots.end())
+			if (const u32* found = importer.m_TextureSlots.Find(key))
 			{
-				return found->second;
+				return *found;
 			}
 
 			u32 slot = 0;
@@ -1002,7 +1003,7 @@ namespace material
 				);
 			}
 
-			importer.m_TextureSlots[key] = slot;
+			importer.m_TextureSlots.FindOrInsert(key) = slot;
 
 			return slot;
 		}

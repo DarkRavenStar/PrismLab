@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 
 #include "Core/HalfFloat.h"
@@ -122,14 +123,79 @@ namespace render
 
 			return first;
 		}
+
+		// A simplified level is taken only when its indices form whole triangles of existing vertices and its error is finite, not
+		// negative and not below the error of the level before (the shader stops at the first level over the limit, so the errors
+		// must not decrease).
+		bool IsValidLodSource(const MeshLodSource& lod, size_t vertexCount, f32 previousError)
+		{
+			if (lod.m_Indices == nullptr || lod.m_IndexCount < 3 || lod.m_IndexCount % 3 != 0)
+			{
+				return false;
+			}
+
+			if (!std::isfinite(lod.m_Error) || lod.m_Error < 0.0f || lod.m_Error < previousError)
+			{
+				return false;
+			}
+
+			for (u32 i = 0; i < lod.m_IndexCount; ++i)
+			{
+				if (lod.m_Indices[i] >= vertexCount)
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
 	} // namespace
 
-	MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data)
+	MeshHandle AddMesh(
+		MeshTable& table,
+		const MeshGeometry& data,
+		const std::vector<MeshLodSource>& lods
+	)
 	{
 		MeshRecord record;
 		record.m_IndexCount = static_cast<u32>(data.m_Indices.size());
 		record.m_VertexCount = static_cast<u32>(data.m_Vertices.size());
 		record.m_BoundingSphere = data.m_BoundingSphere;
+		// The simplified levels go right behind the full mesh's indices, in one range.
+		const std::vector<u32>* indices = &data.m_Indices;
+		std::vector<u32> withLods;
+		const f32 inverseRadius = 1.0f / std::max(data.m_BoundingSphere.m_Radius, 1e-6f);
+		f32 previousError = 0.0f;
+		for (const MeshLodSource& lod : lods)
+		{
+			if (record.m_LodCount == MAX_GPU_LOD_COUNT - 1)
+			{
+				break;
+			}
+
+			if (!IsValidLodSource(lod, data.m_Vertices.size(), previousError))
+			{
+				continue;
+			}
+
+			previousError = lod.m_Error;
+
+			if (withLods.empty())
+			{
+				withLods = data.m_Indices;
+				indices = &withLods;
+			}
+
+			record.m_Lods[record.m_LodCount++] =
+			{ .m_FirstIndex =
+													   static_cast<u32>(withLods.size()),
+												   .m_IndexCount = lod.m_IndexCount,
+												   .m_RelativeError = lod.m_Error * inverseRadius };
+
+			withLods.insert(withLods.end(), lod.m_Indices, lod.m_Indices + lod.m_IndexCount);
+		}
+
+		record.m_TotalIndexCount = static_cast<u32>(indices->size());
 		const MeshHandle handle = core::AllocateHandle(table.m_Pool, record);
 		if (core::IsNullHandle(handle))
 		{
@@ -138,10 +204,16 @@ namespace render
 
 		// The geometry is placed after the slot is taken, so a full pool leaves the arrays untouched.
 		const u32 firstVertex = PlaceRows(table.m_Vertices, table.m_FreeVertices, data.m_Vertices);
-		const u32 firstIndex = PlaceRows(table.m_Indices, table.m_FreeIndices, data.m_Indices);
+		const u32 firstIndex = PlaceRows(table.m_Indices, table.m_FreeIndices, *indices);
 		MeshRecord* stored = core::FindHandlePoolItem(table.m_Pool, handle);
 		stored->m_BaseVertex = static_cast<i32>(firstVertex);
 		stored->m_FirstIndex = firstIndex;
+		for (u32 k = 0; k < stored->m_LodCount; ++k)
+		{
+			// from relative to the full mesh to the shared array
+			stored->m_Lods[k].m_FirstIndex += firstIndex;
+		}
+
 		++table.m_GeometryVersion;
 		if (table.m_GeometryChanges.size() == MAX_GEOMETRY_CHANGES)
 		{
@@ -154,7 +226,7 @@ namespace render
 		(
 			{ .m_Version = table.m_GeometryVersion,
 			  .m_Vertices = { .m_First = firstVertex, .m_Count = record.m_VertexCount },
-			  .m_Indices = { .m_First = firstIndex, .m_Count = record.m_IndexCount } }
+			  .m_Indices = { .m_First = firstIndex, .m_Count = record.m_TotalIndexCount } }
 		);
 
 		return handle;
@@ -179,7 +251,7 @@ namespace render
 		ReleaseRange
 		(
 			table.m_FreeIndices,
-			{ .m_First = record->m_FirstIndex, .m_Count = record->m_IndexCount }
+			{ .m_First = record->m_FirstIndex, .m_Count = record->m_TotalIndexCount }
 		);
 
 		core::FreeHandle(table.m_Pool, handle);
@@ -552,11 +624,34 @@ namespace render
 			if (core::IsSlotInUse(meshes.m_Pool.m_Slots, i))
 			{
 				const MeshRecord& record = meshes.m_Pool.m_Items[i];
-				out[i] =
-				{ .m_IndexCount = record.m_IndexCount,
-						   .m_FirstIndex = record.m_FirstIndex,
-						   .m_BaseVertex = record.m_BaseVertex,
-						   .m_IsValid = 1 };
+				out[i].m_IndexCount = record.m_IndexCount;
+				out[i].m_FirstIndex = record.m_FirstIndex;
+				out[i].m_BaseVertex = record.m_BaseVertex;
+				out[i].m_IsValid = 1;
+				out[i].m_LodCount = record.m_LodCount;
+
+				// the levels not in use stay zero
+				u32* lodFirst[MAX_GPU_LOD_COUNT - 1] =
+				{ &out[i].m_Lod1FirstIndex,
+														 &out[i].m_Lod2FirstIndex,
+														 &out[i].m_Lod3FirstIndex };
+
+				u32* lodCount[MAX_GPU_LOD_COUNT - 1] =
+				{ &out[i].m_Lod1IndexCount,
+														 &out[i].m_Lod2IndexCount,
+														 &out[i].m_Lod3IndexCount };
+
+				f32* lodError[MAX_GPU_LOD_COUNT - 1] =
+				{ &out[i].m_Lod1Error,
+														 &out[i].m_Lod2Error,
+														 &out[i].m_Lod3Error };
+
+				for (u32 k = 0; k < record.m_LodCount; ++k)
+				{
+					*lodFirst[k] = record.m_Lods[k].m_FirstIndex;
+					*lodCount[k] = record.m_Lods[k].m_IndexCount;
+					*lodError[k] = record.m_Lods[k].m_RelativeError;
+				}
 			}
 		}
 	}

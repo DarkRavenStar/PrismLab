@@ -1,4 +1,4 @@
-// Tools/Common/CppScan.h
+// Tools/CodeFormat/Common/CppScan.h
 // The byte-level scanning rules of C++ source that metagen's Lexer and codeformat's lexer share: which bytes start and continue an
 // identifier, where a string / character literal, a raw string, a number or a block comment ends. The two lexers keep their own
 // token models (metagen skips comments and builds an array of structs, codeformat keeps every token in columns and can resume

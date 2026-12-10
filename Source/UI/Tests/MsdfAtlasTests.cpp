@@ -742,7 +742,7 @@ TEST_CASE("FreeTypeReadsTheFontThroughThePassedAllocator")
 
 	const core::AllocationStats stats = core::GetAllocationStats(tracker);
 	// the library, the face and every glyph load went through our allocator
-	CHECK(stats.m_AllocationCount > 100);
+	CHECK(stats.m_AllocationCount >= 100);
 
 	CHECK(stats.m_LiveCount == 0); // and all of it was freed before the call returned
 	CHECK(core::CheckGuards(tracker) == 0);

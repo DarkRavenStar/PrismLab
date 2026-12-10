@@ -847,6 +847,8 @@ namespace render
 
 			if (usesGpuCulling)
 			{
+				// the level of detail is chosen for this target
+				renderer.m_GpuCuller.m_ViewportHeight = renderer.m_Height;
 				const bool areCullTablesUploaded = UploadCullTables
 				(
 					renderer.m_GpuCuller,
@@ -1245,6 +1247,7 @@ namespace render
 			{
 				// One indexed indirect draw per non-empty mesh slot; with the indirect-count tier the GPU-written count bounds the
 				// draws, otherwise every slot is drawn (empty ones carry zero instances).
+				// bounded by the device's limit on draws per indirect call
 				DrawIndexedIndirectCount
 				(
 					device,
@@ -1252,7 +1255,11 @@ namespace render
 					0,
 					gpuOutputs->m_State,
 					GpuCullDrawCountOffset(renderer.m_GpuCuller),
-					renderer.m_GpuCuller.m_MeshSlotCount
+					std::min
+					(
+						renderer.m_GpuCuller.m_BucketCount,
+						device.m_Capabilities.m_MaxDrawIndirectCount
+					)
 				);
 			}
 			else
@@ -1601,7 +1608,7 @@ namespace render
 		}
 
 		const u32 stateBytes =
-			GpuCullStateExtraWord(renderer.m_GpuCuller.m_MeshSlotCount, CULL_STATE_EXTRA_WORDS) *
+			GpuCullStateExtraWord(renderer.m_GpuCuller.m_BucketCount, CULL_STATE_EXTRA_WORDS) *
 			static_cast<u32>(sizeof(u32));
 
 		if (usesGpuCulling)
@@ -1642,6 +1649,7 @@ namespace render
 		{
 			// The counters of this frame (EndFrame has waited for the GPU): drawn instances, draw calls and triangles over the phases.
 			const u32 slots = renderer.m_GpuCuller.m_MeshSlotCount;
+			const u32 buckets = renderer.m_GpuCuller.m_BucketCount;
 			stats.m_InstancesTotal = LiveInstanceCount(instances);
 			stats.m_InstancesVisible = 0;
 			stats.m_InstancesOccluded = 0;
@@ -1661,19 +1669,28 @@ namespace render
 				}
 
 				const u32* state = reinterpret_cast<const u32*>(readbacks[set]->data());
-				stats.m_InstancesVisible += state[GpuCullStateExtraWord(slots, CULL_STATE_TOTAL)];
-				for (u32 m = 0; m < slots; ++m)
+				stats.m_InstancesVisible += state[GpuCullStateExtraWord(buckets, CULL_STATE_TOTAL)];
+				// a bucket is (level, mesh slot): level * slots + slot
+				for (u32 bucket = 0; bucket < buckets && slots > 0; ++bucket)
 				{
-					stats.m_DrawCalls += state[m] != 0 ? 1u : 0u;
-					stats.m_TrianglesSubmitted +=
-						static_cast<u64>(meshes.m_Pool.m_Items[m].m_IndexCount / 3) * state[m];
+					stats.m_DrawCalls += state[bucket] != 0 ? 1u : 0u;
+					stats.m_TrianglesSubmitted += static_cast<u64>
+												  (
+													  MeshLodIndexCount
+													  (
+														  meshes.m_Pool.m_Items[bucket % slots],
+														  bucket / slots
+													  ) /
+													  3
+												  ) *
+						state[bucket];
 				}
 
 				if (set == 1)
 				{
 					stats.m_InstancesOccluded =
-						state[GpuCullStateExtraWord(slots, CULL_STATE_FRUSTUM_COUNT)] -
-						state[GpuCullStateExtraWord(slots, CULL_STATE_NOT_OCCLUDED_COUNT)];
+						state[GpuCullStateExtraWord(buckets, CULL_STATE_FRUSTUM_COUNT)] -
+						state[GpuCullStateExtraWord(buckets, CULL_STATE_NOT_OCCLUDED_COUNT)];
 				}
 			}
 		}

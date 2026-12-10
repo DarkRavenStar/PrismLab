@@ -13,7 +13,6 @@
 #include <array>
 #include <memory>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "Editor/GraphDocument.h"
@@ -42,6 +41,8 @@ namespace editor
 	{
 	public:
 		static constexpr u32 THUMBNAIL_SIZE = 12; // samples per side
+		// distinct thumbnails kept before the cache starts again
+		static constexpr u32 THUMBNAIL_CACHE_LIMIT = 4096;
 
 		MaterialDocument
 		(
@@ -110,9 +111,33 @@ namespace editor
 		u32 m_CompiledRevision = 0;
 		MaterialResult m_Result;
 		std::vector<std::string> m_NodeDiagnostics; // by node slot
-		// content hash of a node's result -> its thumbnail
-		std::unordered_map<u64, Thumbnail> m_ThumbnailCache;
-		std::vector<const Thumbnail*> m_NodeThumbnails; // by node slot, null = none
+		// content hash of a node's result -> its thumbnail: parallel flat arrays and an open-addressing table over them
+		struct ThumbnailCache
+		{
+			std::vector<u64> m_Keys;
+			std::vector<Thumbnail> m_Pixels;
+			// power of two size, entry = index into m_Keys or ui::INVALID_INDEX
+			std::vector<u32> m_Table;
+
+			void Clear();
+
+			u32 Find(u64 key) const;
+
+			// the index of `key`, added with a blank thumbnail when it was missing
+			u32 Insert(u64 key);
+		};
+		ThumbnailCache m_Thumbnails;
+		// scratch of BuildThumbnails, kept so a recompile allocates nothing once the capacities have settled
+		std::vector<u64> m_InstructionHashes;
+		std::vector<u32> m_ResultInstruction;
+		std::vector<u8> m_IsResultPreferred;
+		std::vector<u32> m_MissingNodes;
+		std::vector<u32> m_MissingValues;
+		std::vector<material::Vec4> m_ThumbnailColors;
+		std::vector<material::Vec4> m_CenterValues;
+		std::vector<u8> m_IsBypassed; // scratch of Update, by node slot
+		// by node slot: index into m_Thumbnails.m_Pixels, ui::INVALID_INDEX = none
+		std::vector<u32> m_NodeThumbnails;
 		// by node slot: packed surface colour + 1, 0 = not a surface node
 		std::vector<u32> m_NodeSurfaceColors;
 		u32 m_LastEvaluationCount = 0;

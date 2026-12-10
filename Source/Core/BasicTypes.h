@@ -18,3 +18,11 @@ using f64 = double;
 
 // Marks a parameter or variable as deliberately unused (no -Wunused-* warning); use instead of (void)x.
 #define MARK_UNUSED(value) static_cast<void>(value)
+
+#if defined(_MSC_VER)
+#define PRISMLAB_RESTRICT __restrict
+#elif defined(__GNUC__) || defined(__clang__)
+#define PRISMLAB_RESTRICT __restrict__
+#else
+#define PRISMLAB_RESTRICT
+#endif

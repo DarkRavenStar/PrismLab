@@ -12,6 +12,7 @@
 #include "ImageDecode.h"
 
 #include "Core/Log.h"
+#include "Core/Simd.h"
 #include "Jobs/JobSystem.h"
 #include "Platform/FileRead.h"
 
@@ -147,6 +148,12 @@ namespace render
 					 .z = texels[index * 4 + 2] };
 		}
 
+		// One texel as r, g, b, a in the four lanes (alpha rides along and is never read).
+		core::simd::Float4 LoadTexel(const f32* texels, u64 index)
+		{
+			return core::simd::Load(texels + index * 4);
+		}
+
 		// Solid angle of one texel of a cube of `size` (u, v in -1..1 on the face plane).
 		f32 TexelSolidAngle(u32 column, u32 row, u32 size)
 		{
@@ -158,72 +165,133 @@ namespace render
 			return area / std::pow(1.0f + u * u + v * v, 1.5f);
 		}
 
+		// One cube level as a view: `size` x `size` RGBA texels per face, face-major.
+		struct CubeLevel
+		{
+			const f32* m_Texels = nullptr;
+			u32 m_Size = 0;
+		};
+
 		// The source cube and its box-filtered smaller levels, for filtered importance sampling: a GGX sample whose lobe covers many source
 		// texels reads a coarser level, so a few very bright texels (a window, the sun) cannot make single samples flash.
+		// Levels 1 and up live in one contiguous buffer, each half the edge of the one before.
 		struct SourceMips
 		{
-			const EnvironmentCube* m_Base = nullptr; // level 0: the source itself
-			// levels 1 and up, each half the edge of the one before
-			std::vector<EnvironmentCube> m_Smaller;
+			std::vector<f32> m_Storage;
+			std::vector<CubeLevel> m_Levels; // level 0 is the source itself
 			u32 LevelCount() const
 			{
-				return 1 + static_cast<u32>(m_Smaller.size());
+				return static_cast<u32>(m_Levels.size());
 			}
-			const EnvironmentCube& Level(u32 level) const
+			const CubeLevel& Level(u32 level) const
 			{
-				return level == 0 ? *m_Base : m_Smaller[level - 1];
+				return m_Levels[level];
 			}
 		};
 
-		void BuildSourceMips(const EnvironmentCube& source, SourceMips& mips)
+		u64 CubeFloatCount(u32 size)
 		{
-			mips.m_Base = &source;
-			mips.m_Smaller.clear();
-			const EnvironmentCube* previous = &source;
-			while (previous->m_Size > 1)
+			return static_cast<u64>(CUBE_FACE_COUNT) * size * size * 4;
+		}
+
+		// Averages 2 x 2 texels of two source rows into one row of `count` texels; alpha stays 1.
+		void DownsampleRow(
+			const f32* PRISMLAB_RESTRICT row0,
+			const f32* PRISMLAB_RESTRICT row1,
+			f32* PRISMLAB_RESTRICT destination,
+			u32 count
+		)
+		{
+			const core::simd::Float4 quarter = core::simd::Splat(0.25f);
+			for (u32 column = 0; column < count; ++column)
 			{
-				EnvironmentCube next;
-				next.m_Size = previous->m_Size / 2;
-				next.m_Rgba.assign
-				(
-					static_cast<size_t>(CUBE_FACE_COUNT) * next.m_Size * next.m_Size * 4,
-					1.0f
-				);
-
-				for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
-				{
-					for (u32 row = 0; row < next.m_Size; ++row)
-					{
-						for (u32 column = 0; column < next.m_Size; ++column)
-						{
-							core::Vec3 sum = {};
-							for (u32 corner = 0; corner < 4; ++corner)
-							{
-								const u64 sourceIndex = (static_cast<u64>(face) * previous->m_Size +
-														 row * 2 + (corner >> 1)) *
-										previous->m_Size +
-									column * 2 + (corner & 1u);
-
-								sum = sum + ReadTexel(previous->m_Rgba, sourceIndex);
-							}
-
-							StoreTexel
-							(
-								next.m_Rgba,
-								(static_cast<u64>(face) * next.m_Size + row) * next.m_Size + column,
-								sum * 0.25f
-							);
-						}
-					}
-				}
-
-				mips.m_Smaller.push_back(std::move(next));
-				previous = &mips.m_Smaller.back();
+				const u32 offset = column * 8; // two source texels of 4 floats
+				core::simd::Float4 sum = core::simd::Load(row0 + offset);
+				sum = core::simd::Add(sum, core::simd::Load(row0 + offset + 4));
+				sum = core::simd::Add(sum, core::simd::Load(row1 + offset));
+				sum = core::simd::Add(sum, core::simd::Load(row1 + offset + 4));
+				core::simd::Store(destination + column * 4, core::simd::Mul(sum, quarter));
+				destination[column * 4 + 3] = 1.0f;
 			}
 		}
 
+		// Every face of every level depends on the same face of the level before only, so one job builds the whole chain of a face.
+		void BuildSourceMips(
+			const EnvironmentCube& source,
+			SourceMips& mips,
+			jobs::JobSystem* jobSystem
+		)
+		{
+			mips.m_Levels.clear();
+			mips.m_Levels.push_back({ .m_Texels = source.m_Rgba.data(), .m_Size = source.m_Size });
+			u64 totalFloats = 0;
+			for (u32 size = source.m_Size; size > 1;)
+			{
+				size /= 2;
+				totalFloats += CubeFloatCount(size);
+			}
+
+			mips.m_Storage.assign(totalFloats, 1.0f);
+			f32* cursor = mips.m_Storage.data();
+			for (u32 size = source.m_Size; size > 1;)
+			{
+				size /= 2;
+				mips.m_Levels.push_back({ .m_Texels = cursor, .m_Size = size });
+				cursor += CubeFloatCount(size);
+			}
+
+			const auto buildFaces = [&](u32 begin, u32 end, u32 chunk)
+			{
+				MARK_UNUSED(chunk);
+				for (u32 face = begin; face < end; ++face)
+				{
+					f32* levelBase = mips.m_Storage.data();
+					for (u32 level = 1; level < mips.LevelCount(); ++level)
+					{
+						const CubeLevel& from = mips.m_Levels[level - 1];
+						const CubeLevel& to = mips.m_Levels[level];
+						const u64 fromRowFloats = static_cast<u64>(from.m_Size) * 4;
+						const u64 toRowFloats = static_cast<u64>(to.m_Size) * 4;
+						const f32* sourceRow = from.m_Texels + face * from.m_Size * fromRowFloats;
+						f32* destinationRow = levelBase + face * to.m_Size * toRowFloats;
+						levelBase += CubeFloatCount(to.m_Size);
+						for (u32 row = 0; row < to.m_Size; ++row)
+						{
+							DownsampleRow
+							(
+								sourceRow,
+								sourceRow + fromRowFloats,
+								destinationRow,
+								to.m_Size
+							);
+
+							sourceRow += fromRowFloats * 2;
+							destinationRow += toRowFloats;
+						}
+					}
+				}
+			};
+
+			jobs::ParallelFor(jobSystem, "IBLSourceMips", CUBE_FACE_COUNT, 1, buildFaces);
+		}
+
+		// Nearest texel of a level along `direction`.
+		core::simd::Float4 SampleLevel(const CubeLevel& cube, core::Vec3 direction)
+		{
+			u32 face = 0;
+			u32 column = 0;
+			u32 row = 0;
+			CubeTexelFromDirection(direction, cube.m_Size, face, column, row);
+
+			return LoadTexel
+			(
+				cube.m_Texels,
+				(static_cast<u64>(face) * cube.m_Size + row) * cube.m_Size + column
+			);
+		}
+
 		// Radiance along `direction` at fractional source level `level` (linear between the two nearest levels).
-		core::Vec3 SampleSourceMips(const SourceMips& mips, f32 level, core::Vec3 direction)
+		core::simd::Float4 SampleSourceMips(const SourceMips& mips, f32 level, core::Vec3 direction)
 		{
 			const f32 clamped =
 				std::fmin(std::fmax(level, 0.0f), static_cast<f32>(mips.LevelCount() - 1));
@@ -231,11 +299,19 @@ namespace render
 			const u32 lower = static_cast<u32>(clamped);
 			const u32 upper = std::min(lower + 1, mips.LevelCount() - 1);
 			const f32 fraction = clamped - static_cast<f32>(lower);
-			const core::Vec3 near = SampleCube(mips.Level(lower), direction);
+			const core::simd::Float4 near = SampleLevel(mips.Level(lower), direction);
+			if (!(fraction > 0.0f && upper != lower))
+			{
+				return near;
+			}
 
-			return fraction > 0.0f && upper != lower
-				? Mix(near, SampleCube(mips.Level(upper), direction), fraction)
-				: near;
+			const core::simd::Float4 far = SampleLevel(mips.Level(upper), direction);
+
+			return core::simd::Add
+			(
+				core::simd::Mul(near, core::simd::Splat(1.0f - fraction)),
+				core::simd::Mul(far, core::simd::Splat(fraction))
+			);
 		}
 
 		// Rows of a face (or of the BRDF table) one parallel job takes at least: a row of a 128 texel mip with 96 samples is some
@@ -258,8 +334,8 @@ namespace render
 			const f32 alphaSquared = alpha * alpha;
 			// Solid angle of one texel of the source: the sphere over six faces of size x size texels (a mean over the face).
 			const f32 sourceTexelSolidAngle = 4.0f * core::PI /
-				(static_cast<f32>(CUBE_FACE_COUNT) * static_cast<f32>(source.m_Base->m_Size) *
-				 static_cast<f32>(source.m_Base->m_Size));
+				(static_cast<f32>(CUBE_FACE_COUNT) * static_cast<f32>(source.Level(0).m_Size) *
+				 static_cast<f32>(source.Level(0).m_Size));
 
 			const auto filterLines = [&](u32 begin, u32 end, u32 chunk)
 			{
@@ -274,7 +350,7 @@ namespace render
 						core::Vec3 tangent;
 						core::Vec3 bitangent;
 						TangentFrame(normal, tangent, bitangent);
-						core::Vec3 sum = {};
+						core::simd::Float4 sum = core::simd::Zero();
 						f32 weight = 0.0f;
 						for (u32 i = 0; i < sampleCount; ++i)
 						{
@@ -307,18 +383,26 @@ namespace render
 										1.0f;
 								}
 
-								sum = sum + SampleSourceMips(source, level, light) * normalDotLight;
+								sum = core::simd::Add
+								(
+									sum,
+									core::simd::Mul
+									(
+										SampleSourceMips(source, level, light),
+										core::simd::Splat(normalDotLight)
+									)
+								);
+
 								weight += normalDotLight;
 							}
 						}
 
-						const core::Vec3 value = weight > 0.0f ? sum * (1.0f / weight)
-															   : SampleCube(*source.m_Base, normal);
+						const core::simd::Float4 value = weight > 0.0f
+							? core::simd::Mul(sum, core::simd::Splat(1.0f / weight))
+							: SampleLevel(source.Level(0), normal);
 
 						const u64 index = (static_cast<u64>(face) * size + row) * size + column;
-						destination[index * 4 + 0] = value.x;
-						destination[index * 4 + 1] = value.y;
-						destination[index * 4 + 2] = value.z;
+						core::simd::Store(destination + index * 4, value);
 						destination[index * 4 + 3] = 1.0f;
 					}
 				}
@@ -839,12 +923,20 @@ namespace render
 		// Diffuse: project the radiance onto the 9 SH basis functions (weighted by solid angle), then fold in the cosine lobe
 		// (A0 = pi, A1 = 2 pi / 3, A2 = pi / 4) and the Lambert 1 / pi, so the shader only evaluates sum(c_i * basis_i(n)).
 		// One partial sum per face (a job each), added in face order afterwards: the same result for any thread count.
-		f32 facePartials[CUBE_FACE_COUNT][SH_COEFFICIENT_COUNT][3] = {};
+		// r, g, b and an unused lane
+		f32 facePartials[CUBE_FACE_COUNT][SH_COEFFICIENT_COUNT][4] = {};
+
 		const auto projectFaces = [&](u32 begin, u32 end, u32 chunk)
 		{
 			MARK_UNUSED(chunk);
 			for (u32 face = begin; face < end; ++face)
 			{
+				core::simd::Float4 sums[SH_COEFFICIENT_COUNT];
+				for (core::simd::Float4& sum : sums)
+				{
+					sum = core::simd::Zero();
+				}
+
 				for (u32 row = 0; row < source.m_Size; ++row)
 				{
 					for (u32 column = 0; column < source.m_Size; ++column)
@@ -854,17 +946,28 @@ namespace render
 
 						const u64 index =
 							(static_cast<u64>(face) * source.m_Size + row) * source.m_Size + column;
-						const core::Vec3 radiance = ReadTexel(source.m_Rgba, index);
-						const f32 weight = TexelSolidAngle(column, row, source.m_Size);
+						const core::simd::Float4 radiance = LoadTexel(source.m_Rgba.data(), index);
+						const core::simd::Float4 weight =
+							core::simd::Splat(TexelSolidAngle(column, row, source.m_Size));
+
 						f32 basis[SH_COEFFICIENT_COUNT];
 						EvaluateShBasis(direction, basis);
 						for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
 						{
-							facePartials[face][i][0] += radiance.x * basis[i] * weight;
-							facePartials[face][i][1] += radiance.y * basis[i] * weight;
-							facePartials[face][i][2] += radiance.z * basis[i] * weight;
+							const core::simd::Float4 term = core::simd::Mul
+							(
+								core::simd::Mul(radiance, core::simd::Splat(basis[i])),
+								weight
+							);
+
+							sums[i] = core::simd::Add(sums[i], term);
 						}
 					}
+				}
+
+				for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
+				{
+					core::simd::Store(facePartials[face][i], sums[i]);
 				}
 			}
 		};
@@ -903,7 +1006,7 @@ namespace render
 		out.m_SpecularMipCount = std::max(1u, desc.m_SpecularMipCount);
 		out.m_PrefilteredSpecular.assign(SpecularMipOffset(out, out.m_SpecularMipCount), 0.0f);
 		SourceMips sourceMips;
-		BuildSourceMips(source, sourceMips);
+		BuildSourceMips(source, sourceMips, jobSystem);
 		for (u32 mip = 0; mip < out.m_SpecularMipCount; ++mip)
 		{
 			const f32 roughness = out.m_SpecularMipCount > 1

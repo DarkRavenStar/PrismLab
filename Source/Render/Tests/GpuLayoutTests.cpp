@@ -141,7 +141,7 @@ TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 		{ .m_CppName = "render::MeshRecordGpu",
 		  .m_HlslName = "MeshRecord",
 		  .m_ShaderFile = "Cull.hlsl",
-		  .m_ExpectedSize = 16 },
+		  .m_ExpectedSize = 64 },
 		{ .m_CppName = "render::DrawIndexedArguments",
 		  .m_HlslName = "DrawIndexedArguments",
 		  .m_ShaderFile = "Cull.hlsl",

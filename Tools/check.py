@@ -672,10 +672,108 @@ def tools_step(require=()):
     return code, summary + "\n" + output
 
 
+# Modules whose code must stay data-oriented and lock-free: no node-based or type-erased containers, no mutex.
+HOT_CONTAINER_DIRS = ("Source/Render", "Source/Core", "Source/Graph", "Source/Scene", "Source/UI", "Source/Undo", "Source/Reflect")
+HOT_CONTAINER_BANNED = re.compile(
+    r"\bstd\s*::\s*(map|multimap|unordered_map|set|multiset|unordered_set|function|shared_ptr|mutex|recursive_mutex|shared_mutex"
+    r"|shared_timed_mutex|timed_mutex|recursive_timed_mutex)\b")
+# Cold sites that still use one: the most uses allowed per (file, name), never raised; each goes when its module moves to flat
+# tables. A cap, not a file exemption, so a new banned use cannot join an allowed file.
+HOT_CONTAINER_MAX_USES = {
+    ("Source/Core/StdAllocator.h", "unordered_map"): 1,  # the allocator-aware alias itself
+}
+RAW_STRING_PREFIXES = ("R", "u8R", "uR", "UR", "LR")
+RAW_STRING_DELIMITER_MAX = 16  # the C++ limit
+
+
+def blank_comments_and_literals(text):
+    """text with comments, string literals (raw ones too) and character literals blanked to spaces, newlines kept so line numbers
+    stay. A ' between two alphanumerics (1'000, 0x'FF) is a digit separator, not the start of a character literal."""
+    out = list(text)
+    length = len(text)
+
+    def blank(start, stop):
+        for index in range(start, min(stop, length)):
+            if out[index] != "\n":
+                out[index] = " "
+
+    def quoted_end(start, quote):
+        """Index just past the closing quote of the literal opened at start (or at the newline that ends an unclosed one)."""
+        j = start + 1
+        while j < length and text[j] not in (quote, "\n"):
+            j += 2 if text[j] == "\\" else 1
+        return min(j + 1, length) if j < length and text[j] == quote else min(j, length)
+
+    i = 0
+    while i < length:
+        c = text[i]
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = length if end < 0 else end
+            blank(i, end)
+            i = end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = length if end < 0 else end + 2
+            blank(i, end)
+            i = end
+        elif c == '"':
+            start = i
+            while start > 0 and (text[start - 1].isalnum() or text[start - 1] == "_"):
+                start -= 1
+            end = None
+            if text[start:i] in RAW_STRING_PREFIXES:
+                open_paren = text.find("(", i)
+                delimiter = text[i + 1:open_paren] if open_paren >= 0 else None
+                if delimiter is not None and len(delimiter) <= RAW_STRING_DELIMITER_MAX and not any(ch in delimiter for ch in ' \n"'):
+                    close = text.find(")" + delimiter + '"', open_paren)
+                    end = length if close < 0 else close + len(delimiter) + 2
+            if end is None:
+                end = quoted_end(i, '"')
+            blank(i, end)
+            i = end
+        elif c == "'":
+            if i > 0 and text[i - 1].isalnum() and i + 1 < length and text[i + 1].isalnum():
+                i += 1  # digit separator
+                continue
+            end = quoted_end(i, "'")
+            blank(i, end)
+            i = end
+        else:
+            i += 1
+    return "".join(out)
+
+
+def hot_container_findings(relative, text):
+    """The banned container / mutex uses in one file of a hot module, as "path:line: std::name ..." lines. The first
+    HOT_CONTAINER_MAX_USES uses of an allowed (file, name) pass, every use beyond them is flagged."""
+    code = blank_comments_and_literals(text)
+    found = []
+    seen = {}
+    for match in HOT_CONTAINER_BANNED.finditer(code):
+        name = match.group(1)
+        seen[name] = seen.get(name, 0) + 1
+        if seen[name] > HOT_CONTAINER_MAX_USES.get((relative, name), 0):
+            number = code.count("\n", 0, match.start()) + 1
+            found.append(f"{relative}:{number}: std::{name} is banned in hot modules")
+    return found
+
+
+def hot_container_report():
+    """Lines for every banned container / mutex in the .h/.cpp of the hot modules; test folders are exempt."""
+    found = []
+    for directory in HOT_CONTAINER_DIRS:
+        for path in sorted((ROOT / directory).rglob("*")):
+            if path.suffix not in (".h", ".hpp", ".cpp", ".inl") or "Tests" in path.relative_to(ROOT / directory).parts:
+                continue
+            found += hot_container_findings(path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8", errors="replace"))
+    return found
+
+
 def lint_step():
     """Layer check, integration lint, reflected-type lint and comment-name lint (Tools/check_*.py), each with its selftest, the
-    include rule (Tools/include_order.py --selftest and --check), the learning-guide links (Tools/check_doc_links.py) and the
-    anonymous-namespace count. Returns (number of failed parts, output)."""
+    include rule (Tools/include_order.py --selftest and --check), the learning-guide links (Tools/check_doc_links.py), the
+    banned containers and mutexes of the hot modules and the anonymous-namespace count. Returns (number of failed parts, output)."""
     output, code = "", 0
     # Every option the documentation promises must be on the parser.
     helped = run_limited([sys.executable, "-I", str(Path(__file__).resolve()), "--help"])
@@ -695,6 +793,10 @@ def lint_step():
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "check_doc_links.py")], cwd=ROOT)
     output += result.stdout + result.stderr
     code += result.returncode != 0
+    banned = hot_container_report()
+    if banned:
+        output += "\n".join(banned) + "\n"
+        code += 1
     state, count, listing = anonymous_namespace_report()
     if state == "ok":
         write_log("lint", "anonymous-namespace", listing)
@@ -916,6 +1018,24 @@ def selftest():
         ("only tests without the launcher are named",
          uncapped_tests([{"name": "a", "command": ["py", "/t/test_memory_cap.py", "--", "x"]}, {"name": "b", "command": ["cmake", "-P", "s"]},
                          {"name": "not_built"}, {"name": "engine_jobs_natvis", "command": ["py"]}]), ["b"]),
+        ("a map in a hot module is flagged", hot_container_findings("Source/Core/X.h", "std::map<int, int> m;\n"),
+         ["Source/Core/X.h:1: std::map is banned in hot modules"]),
+        ("a mutex is flagged on its own line", len(hot_container_findings("Source/UI/X.cpp", "int a;\nstd::mutex m;\n")), 1),
+        ("a comment or a string naming one is not", hot_container_findings("Source/UI/X.cpp", '// std::function\nchar* a = "std::set";\n/* std::mutex */\n'), []),
+        ("an allowed cold site passes", hot_container_findings("Source/Core/StdAllocator.h", "std::unordered_map<int, int> m;\n"), []),
+        ("a use beyond the cap in an allowed file is flagged",
+         hot_container_findings("Source/Core/StdAllocator.h", "std::unordered_map<int, int> m;\nstd::unordered_map<int, int> n;\n"),
+         ["Source/Core/StdAllocator.h:2: std::unordered_map is banned in hot modules"]),
+        ("another container in an allowed file is flagged", len(hot_container_findings("Source/Render/GltfImport.cpp", "std::set<int> s;\n")), 1),
+        ("whitespace inside std :: mutex is seen", len(hot_container_findings("Source/UI/X.cpp", "std :: mutex m;\n")), 1),
+        ("a name split over lines is seen", hot_container_findings("Source/UI/X.cpp", "int a;\nstd\n::\nmutex m;\n"),
+         ["Source/UI/X.cpp:2: std::mutex is banned in hot modules"]),
+        ("a digit separator does not hide a mutex", len(hot_container_findings("Source/UI/X.cpp", "int a = 1'000; std::mutex x; auto b = 2'000;\n")), 1),
+        ("a char literal is still blanked", hot_container_findings("Source/UI/X.cpp", "char a = '\"'; char b = 'x'; // std::mutex\n"), []),
+        ("a raw string naming one is not flagged", hot_container_findings("Source/UI/X.cpp", 'auto a = R"x(std::mutex ")" std::set)x"; int b;\n'), []),
+        ("code after a raw string is still seen", len(hot_container_findings("Source/UI/X.cpp", 'auto a = R"(std::map)"; std::mutex m;\n')), 1),
+        ("shared_timed_mutex is flagged", len(hot_container_findings("Source/UI/X.cpp", "std::shared_timed_mutex m;\n")), 1),
+        ("recursive_timed_mutex is flagged", len(hot_container_findings("Source/UI/X.cpp", "std::recursive_timed_mutex m;\n")), 1),
         ("an unreadable test list is a failure", bool(judge_cap_coverage("msvc", None)), True),
     )
     failures = 0

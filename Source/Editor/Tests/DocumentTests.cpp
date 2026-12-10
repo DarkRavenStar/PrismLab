@@ -3,6 +3,7 @@
 // The file tests fail if the document is written or read by anything but the reflected DocumentFile type table: they compare
 // the JSON written from a document with the JSON written from the document loaded from it, and check that an unknown key and a
 // missing key behave as reflect::ReadJson defines. The undo tests fail if an edit stores more than the bytes of the field.
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -2279,6 +2280,44 @@ TEST_CASE("HistoryNavigationSelectsRestoredNodesAndKeepsSelections")
 	REQUIRE(canvas.m_IsNodeSelected.size() == 2);
 	CHECK(canvas.m_IsNodeSelected[0] == 0);
 	CHECK(canvas.m_IsNodeSelected[1] == 1);
+}
+
+TEST_CASE("NavigationMatchesDuplicateFramesAndReorderedKeys")
+{
+	constexpr u32 COUNT = 200;
+	std::vector<ui::FrameRow> frames(COUNT);
+	std::vector<ui::NodeRow> nodes(COUNT);
+	ui::CanvasState canvas;
+	canvas.m_IsFrameSelected.resize(COUNT);
+	canvas.m_IsNodeSelected.resize(COUNT);
+	for (u32 i = 0; i < COUNT; ++i)
+	{
+		frames[i].m_Title = "same";
+		nodes[i].m_Key = i + 1;
+		canvas.m_IsFrameSelected[i] = static_cast<u8>(i % 3 == 0);
+		canvas.m_IsNodeSelected[i] = static_cast<u8>(i % 5 == 0);
+	}
+
+	ui::GraphView view;
+	view.m_Nodes = nodes;
+	view.m_Frames = frames;
+	NavigationSnapshot snapshot;
+	CaptureNavigationSnapshot(snapshot, view, canvas);
+	std::reverse(nodes.begin(), nodes.end());
+	SelectNavigationChanges(snapshot, view, canvas);
+	for (u32 i = 0; i < COUNT; ++i)
+	{
+		CHECK(canvas.m_IsFrameSelected[i] == static_cast<u8>(i % 3 == 0));
+		CHECK(canvas.m_IsNodeSelected[i] == static_cast<u8>((COUNT - 1 - i) % 5 == 0));
+	}
+
+	frames.back().m_Title = "different";
+	SelectNavigationChanges(snapshot, view, canvas);
+	for (u32 i = 0; i < COUNT; ++i)
+	{
+		CHECK(canvas.m_IsFrameSelected[i] == static_cast<u8>(i == COUNT - 1));
+		CHECK(canvas.m_IsNodeSelected[i] == 0);
+	}
 }
 
 TEST_CASE("HistoryNavigationMatchesNodesWithoutAKeyByTheirPlaceAndStaysInsideTheSockets")

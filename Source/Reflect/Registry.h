@@ -18,10 +18,10 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include "Core/BasicTypes.h"
+#include "Core/FlatMap.h"
 #include "Core/Hash.h"
 
 namespace reflect
@@ -160,9 +160,9 @@ namespace reflect
 	struct Registry
 	{
 		std::vector<TypeInfo*> m_Types; // registration order
-		std::unordered_map<u64, const TypeInfo*> m_TypesById; // id -> type (builtins included)
-		// "float", "uint32_t", ... -> builtin id
-		std::unordered_map<std::string, u64> m_BuiltinIdsByAlias;
+		core::FlatMap<u64, const TypeInfo*> m_TypesById; // id -> type (builtins included)
+		// "float", "uint32_t", ... -> builtin id (the keys are string literals)
+		core::FlatMap<std::string_view, u64, core::StringHash> m_BuiltinIdsByAlias;
 		std::vector<const Record*> m_Records;
 		std::vector<TypedRecords> m_TypedRecords; // one table per file and kind
 		bool m_IsFinalized = false;

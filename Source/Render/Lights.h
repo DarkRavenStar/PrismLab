@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include <cstddef>
+
 #include "Core/BasicTypes.h"
 #include "Core/HandlePool.h"
 #include "Core/Math.h"
@@ -47,27 +49,44 @@ namespace render
 	};
 
 	// One light. A directional light has no position; a point light has no direction.
+	// Packed to 64 bytes in four 16-byte rows (no member crosses a row): colour; position + intensity; direction + range; the cone
+	// angles, the three flags and one explicit padding word. The member order is the layout: change both together.
 	META_STRUCT(inspect)
 	struct LightRecord
 	{
-		LightType m_Type = LightType::DIRECTIONAL;
-		bool m_IsEnabled = true;
-		// honoured for directional lights (the first one that asks wins)
-		bool m_CastsShadow = false;
 		f32 m_Color[4] = { 1.0f, 1.0f, 1.0f, 1.0f }; // linear RGBA, alpha unused
-		f32 m_Intensity = 1.0f; // lux (directional) or candela (point, spot)
-		f32 m_Range = 0.0f; // metres, 0 = unlimited (pure inverse square)
-		f32 m_InnerConeAngle = DEFAULT_SPOT_INNER_CONE; // radians from the axis
-		f32 m_OuterConeAngle = DEFAULT_SPOT_OUTER_CONE;
 
 		// core::Vec3 is not a reflected type yet (Source/Core has no metagen target): position and direction stay out of the tables.
 		META_PROPERTY(skip)
 		core::Vec3 m_Position;
 
+		f32 m_Intensity = 1.0f; // lux (directional) or candela (point, spot)
+
 		// the way the light travels (glTF: local -Z of the node)
 		META_PROPERTY(skip)
 		core::Vec3 m_Direction = { 0.0f, -1.0f, 0.0f };
+
+		f32 m_Range = 0.0f; // metres, 0 = unlimited (pure inverse square)
+		f32 m_InnerConeAngle = DEFAULT_SPOT_INNER_CONE; // radians from the axis
+		f32 m_OuterConeAngle = DEFAULT_SPOT_OUTER_CONE;
+		LightType m_Type = LightType::DIRECTIONAL;
+		bool m_IsEnabled = true;
+		// honoured for directional lights (the first one that asks wins)
+		bool m_CastsShadow = false;
+
+		META_PROPERTY(skip)
+		u8 m_Padding = 0; // keeps the record at 64 bytes (rows of 16)
+
+		META_PROPERTY(skip)
+		u32 m_ReservedWord = 0; // fills the fourth row
 	};
+	static_assert(sizeof(LightRecord) == 64, "four 16-byte rows");
+	static_assert(offsetof(LightRecord, m_Position) == 16, "position starts the second row");
+	static_assert(offsetof(LightRecord, m_Direction) == 32, "direction starts the third row");
+	static_assert(
+		offsetof(LightRecord, m_InnerConeAngle) == 48,
+		"cone angles and flags in the fourth row"
+	);
 
 	using LightHandle = core::Handle<LightRecord>;
 

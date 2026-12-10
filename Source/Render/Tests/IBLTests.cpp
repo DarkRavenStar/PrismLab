@@ -435,6 +435,84 @@ TEST_CASE("BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread")
 	}
 }
 
+TEST_CASE("TinyOddCubesWithBrightEdgesBakeIdentically")
+{
+	jobs::JobSystem jobs(3);
+	for (u32 size : { 1u, 2u, 3u, 5u })
+	{
+		EnvironmentCube cube = MakeConstantCube(size, 0.01f);
+		for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
+		{
+			for (u32 column = 0; column < size; ++column)
+			{
+				const size_t texel =
+					(static_cast<size_t>(face) * size * size + (size - 1) * size + column) * 4;
+				cube.m_Rgba[texel + face % 3] = 1000.0f + static_cast<f32>(column);
+			}
+		}
+
+		const IBLDesc desc{ .m_SpecularSize = size,
+							.m_SpecularMipCount = 3,
+							.m_SpecularSampleCount = 16,
+							.m_LutSize = size,
+							.m_BrdfLutSampleCount = 16 };
+
+		BakedIBL serial;
+		BakedIBL parallel;
+		BuildIBL(cube, desc, serial);
+		BuildIBL(cube, desc, parallel, &jobs);
+		REQUIRE(serial.m_PrefilteredSpecular.size() == parallel.m_PrefilteredSpecular.size());
+		REQUIRE(serial.m_BrdfLut.size() == parallel.m_BrdfLut.size());
+		CHECK
+		(
+			std::memcmp
+			(
+				serial.m_ShIrradiance,
+				parallel.m_ShIrradiance,
+				sizeof serial.m_ShIrradiance
+			) == 0
+		);
+
+		CHECK
+		(
+			std::memcmp
+			(
+				serial.m_PrefilteredSpecular.data(),
+				parallel.m_PrefilteredSpecular.data(),
+				serial.m_PrefilteredSpecular.size() * sizeof(f32)
+			) == 0
+		);
+
+		CHECK
+		(
+			std::memcmp
+			(
+				serial.m_BrdfLut.data(),
+				parallel.m_BrdfLut.data(),
+				serial.m_BrdfLut.size() * sizeof(f32)
+			) == 0
+		);
+
+		for (f32 value : serial.m_PrefilteredSpecular)
+		{
+			CHECK(std::isfinite(value));
+		}
+
+		for (f32 value : serial.m_BrdfLut)
+		{
+			CHECK(std::isfinite(value));
+		}
+
+		for (const auto& coefficient : serial.m_ShIrradiance)
+		{
+			for (f32 value : coefficient)
+			{
+				CHECK(std::isfinite(value));
+			}
+		}
+	}
+}
+
 TEST_CASE("ABrightTexelDoesNotMakeSingleSamplesFlashInARoughMip")
 {
 	// Dim environment with one texel a thousand times brighter. Without filtered importance sampling a sample either hits that

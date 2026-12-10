@@ -354,18 +354,82 @@ namespace editor
 			row.m_Flags |= ui::NODE_PREVIEW_SPHERE;
 			row.m_PreviewColor = ui::UnpackColor(m_NodeSurfaceColors[node.m_Index]);
 		}
-		else if (node.m_Index < m_NodeThumbnails.size() && m_NodeThumbnails[node.m_Index])
+		else if (node.m_Index < m_NodeThumbnails.size() &&
+				 m_NodeThumbnails[node.m_Index] != ui::INVALID_INDEX)
 		{
 			row.m_Flags &= ~ui::NODE_PREVIEW_SPHERE;
-			row.m_PreviewPixels = m_NodeThumbnails[node.m_Index]->data();
+			row.m_PreviewPixels = m_Thumbnails.m_Pixels[m_NodeThumbnails[node.m_Index]].data();
 			row.m_PreviewResolution = THUMBNAIL_SIZE;
 		}
+	}
+
+	void MaterialDocument::ThumbnailCache::Clear()
+	{
+		m_Keys.clear();
+		m_Pixels.clear();
+		std::fill(m_Table.begin(), m_Table.end(), ui::INVALID_INDEX);
+	}
+
+	u32 MaterialDocument::ThumbnailCache::Find(u64 key) const
+	{
+		if (m_Table.empty())
+		{
+			return ui::INVALID_INDEX;
+		}
+
+		const std::size_t mask = m_Table.size() - 1;
+		for (std::size_t slot = static_cast<std::size_t>(key) & mask;; slot = (slot + 1) & mask)
+		{
+			const u32 index = m_Table[slot];
+			if (index == ui::INVALID_INDEX || m_Keys[index] == key)
+			{
+				return index;
+			}
+		}
+	}
+
+	u32 MaterialDocument::ThumbnailCache::Insert(u64 key)
+	{
+		if (const u32 found = Find(key); found != ui::INVALID_INDEX)
+		{
+			return found;
+		}
+
+		// Keep the table at most half full so a probe ends quickly.
+		if (m_Table.size() < (m_Keys.size() + 1) * 2)
+		{
+			m_Table.assign(std::max<std::size_t>(64, m_Table.size() * 2), ui::INVALID_INDEX);
+			for (u32 index = 0; index < m_Keys.size(); ++index)
+			{
+				std::size_t slot = static_cast<std::size_t>(m_Keys[index]) & (m_Table.size() - 1);
+				while (m_Table[slot] != ui::INVALID_INDEX)
+				{
+					slot = (slot + 1) & (m_Table.size() - 1);
+				}
+
+				m_Table[slot] = index;
+			}
+		}
+
+		std::size_t slot = static_cast<std::size_t>(key) & (m_Table.size() - 1);
+		while (m_Table[slot] != ui::INVALID_INDEX)
+		{
+			slot = (slot + 1) & (m_Table.size() - 1);
+		}
+
+		const u32 index = static_cast<u32>(m_Keys.size());
+		m_Table[slot] = index;
+		m_Keys.push_back(key);
+		m_Pixels.emplace_back();
+
+		return index;
 	}
 
 	void MaterialDocument::BuildThumbnails(const material::IR& ir)
 	{
 		// Content hash per instruction: the op, its immediate (constants and parameter values by value) and the hashes of its operands.
-		std::vector<u64> hashes(ir.Count());
+		std::vector<u64>& hashes = m_InstructionHashes;
+		hashes.resize(ir.Count());
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
 			u64 h = HashCombine64
@@ -397,8 +461,10 @@ namespace editor
 
 		// The instruction that holds each node's result: its first output (slot 0), else its last instruction.
 		const u32 slotCount = m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
-		std::vector<u32> resultInstruction(slotCount, material::INVALID_VALUE);
-		std::vector<u8> preferred(slotCount, 0);
+		std::vector<u32>& resultInstruction = m_ResultInstruction;
+		std::vector<u8>& preferred = m_IsResultPreferred;
+		resultInstruction.assign(slotCount, material::INVALID_VALUE);
+		preferred.assign(slotCount, 0);
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
 			const material::SourceRef& source = ir.m_Source[i];
@@ -413,14 +479,15 @@ namespace editor
 				(source.m_IsOutput == 1 && source.m_Slot == 0) ? 1 : 0;
 		}
 
-		if (m_ThumbnailCache.size() > 4096)
+		if (m_Thumbnails.m_Keys.size() > THUMBNAIL_CACHE_LIMIT)
 		{
-			m_ThumbnailCache.clear();
+			m_Thumbnails.Clear();
 		}
 
-		m_NodeThumbnails.assign(slotCount, nullptr);
+		m_NodeThumbnails.assign(slotCount, ui::INVALID_INDEX);
 		m_NodeSurfaceColors.assign(slotCount, 0);
-		std::vector<u32> missingNodes;
+		std::vector<u32>& missingNodes = m_MissingNodes;
+		missingNodes.clear();
 		for (u32 nodeSlot = 0; nodeSlot < slotCount; ++nodeSlot)
 		{
 			if (resultInstruction[nodeSlot] == material::INVALID_VALUE ||
@@ -434,23 +501,24 @@ namespace editor
 				continue; // sphere, below
 			}
 
-			if (m_ThumbnailCache.find(hashes[resultInstruction[nodeSlot]]) ==
-				m_ThumbnailCache.end())
+			const u64 key = hashes[resultInstruction[nodeSlot]];
+			if (m_Thumbnails.Find(key) == ui::INVALID_INDEX)
 			{
 				missingNodes.push_back(nodeSlot);
-				m_ThumbnailCache.emplace(hashes[resultInstruction[nodeSlot]], Thumbnail{});
+				m_Thumbnails.Insert(key);
 			}
 		}
 
 		m_LastEvaluationCount = static_cast<u32>(missingNodes.size());
 		// One interpreter pass over the thumbnail grid for every node whose thumbnail is missing (rows on the job system).
-		std::vector<u32> valueIds;
+		std::vector<u32>& valueIds = m_MissingValues;
+		valueIds.clear();
 		for (u32 nodeSlot : missingNodes)
 		{
 			valueIds.push_back(resultInstruction[nodeSlot]);
 		}
 
-		std::vector<material::Vec4> colors;
+		std::vector<material::Vec4>& colors = m_ThumbnailColors;
 		if (!missingNodes.empty())
 		{
 			material::InterpretImage
@@ -467,7 +535,8 @@ namespace editor
 			for (size_t k = 0; k < missingNodes.size(); ++k)
 			{
 				const material::ValueType type = ir.m_Type[valueIds[k]];
-				Thumbnail& thumbnail = m_ThumbnailCache[hashes[valueIds[k]]];
+				Thumbnail& thumbnail =
+					m_Thumbnails.m_Pixels[m_Thumbnails.Find(hashes[valueIds[k]])];
 				for (u32 pixelIndex = 0; pixelIndex < THUMBNAIL_SIZE * THUMBNAIL_SIZE; ++pixelIndex)
 				{
 					const material::Vec4& color = colors[pixelIndex * missingNodes.size() + k];
@@ -488,7 +557,7 @@ namespace editor
 		}
 
 		// Every value at the centre of the grid: a surface node shows its own base colour there.
-		std::vector<material::Vec4> centerValues;
+		std::vector<material::Vec4>& centerValues = m_CenterValues;
 		material::Interpret
 		(
 			ir,
@@ -522,7 +591,7 @@ namespace editor
 			}
 			else if (ir.m_Type[resultInstruction[nodeSlot]] != material::ValueType::NONE)
 			{
-				m_NodeThumbnails[nodeSlot] = &m_ThumbnailCache[hashes[resultInstruction[nodeSlot]]];
+				m_NodeThumbnails[nodeSlot] = m_Thumbnails.Find(hashes[resultInstruction[nodeSlot]]);
 			}
 		}
 	}
@@ -611,7 +680,8 @@ namespace editor
 			scratchSlot
 		);
 
-		std::vector<u8> isBypassed(m_Tables.m_Sidecar.m_Nodes.size(), 0);
+		std::vector<u8>& isBypassed = m_IsBypassed;
+		isBypassed.assign(m_Tables.m_Sidecar.m_Nodes.size(), 0);
 		for (size_t i = 0; i < m_Tables.m_Sidecar.m_Nodes.size(); ++i)
 		{
 			isBypassed[i] =
@@ -648,7 +718,9 @@ namespace editor
 		m_Result.m_IsOk = isLowered;
 		if (isLowered)
 		{
-			BuildThumbnails(ir); // on the unoptimised IR: every node still has its own instructions
+			// on the unoptimised IR: every node, even an unlinked one, still has its own instructions
+			BuildThumbnails(ir);
+
 			material::Optimize(ir, scratch.m_Allocator);
 			material::HlslOptions options;
 			std::string hlsl = material::EmitHlsl(ir, options);
@@ -687,7 +759,7 @@ namespace editor
 				.w = 0.0f,
 			};
 
-			std::vector<material::Vec4> values;
+			std::vector<material::Vec4>& values = m_CenterValues;
 			material::MaterialSurface surface;
 			material::Interpret(ir, inputs, {}, values, &surface);
 			m_Result.m_BaseColor[0] = surface.m_BaseColor.x;

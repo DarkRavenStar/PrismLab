@@ -50,6 +50,27 @@ namespace render
 		u32 m_Count = 0;
 	};
 
+	// Levels of detail the GPU culler can pick from, level 0 (the full mesh) included. The cull buckets visible instances per
+	// (level, mesh slot), so Shaders/Cull.hlsl holds the same number (LOD_COUNT).
+	inline constexpr u32 MAX_GPU_LOD_COUNT = 4;
+
+	// One simplified level of a mesh: indices into the mesh's own vertices, and how far it may stray from the full mesh.
+	struct MeshLodSource
+	{
+		const u32* m_Indices = nullptr;
+		u32 m_IndexCount = 0;
+		f32 m_Error = 0.0f; // largest deviation from the full mesh, in the mesh's local units
+	};
+
+	// Where a simplified level lives in the shared index array (right after the full mesh's indices).
+	struct MeshLodRange
+	{
+		u32 m_FirstIndex = 0;
+		u32 m_IndexCount = 0;
+		// m_Error divided by the mesh's bounding radius: times an instance's world radius it is the world-space error
+		f32 m_RelativeError = 0.0f;
+	};
+
 	// A mesh is a slice of the shared vertex and index arrays (a geometry registry): switching mesh is a different slice, not a
 	// different vertex buffer binding.
 	struct MeshRecord
@@ -60,6 +81,11 @@ namespace render
 		// rows of MeshTable::m_Vertices the mesh owns from m_BaseVertex: what RemoveMesh frees
 		u32 m_VertexCount = 0;
 		core::Sphere m_BoundingSphere;
+		// Simplified levels, finest first (level k + 1 is m_Lods[k]); the full mesh is level 0. Their indices follow the full
+		// mesh's in the index array, so the mesh owns m_TotalIndexCount indices from m_FirstIndex.
+		u32 m_LodCount = 0;
+		MeshLodRange m_Lods[MAX_GPU_LOD_COUNT - 1];
+		u32 m_TotalIndexCount = 0;
 	};
 
 	using MeshHandle = core::Handle<MeshRecord>;
@@ -104,8 +130,20 @@ namespace render
 
 	void DestroyMeshTable(MeshTable& table);
 
-	// Reuses a hole left by RemoveMesh when one is big enough (first fit), else appends.
-	MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data);
+	// Level k of a mesh: 0 is the full mesh, k > 0 is m_Lods[k - 1].
+	inline u32 MeshLodIndexCount(const MeshRecord& mesh, u32 lod)
+	{
+		return lod == 0 ? mesh.m_IndexCount : mesh.m_Lods[lod - 1].m_IndexCount;
+	}
+
+	// Reuses a hole left by RemoveMesh when one is big enough (first fit), else appends. `lods` (finest first, at most
+	// MAX_GPU_LOD_COUNT - 1 used, empty ones skipped) are stored behind the full mesh for the GPU culler's level choice.
+	MeshHandle AddMesh
+	(
+		MeshTable& table,
+		const MeshGeometry& data,
+		const std::vector<MeshLodSource>& lods = {}
+	);
 
 	// Frees the slot and returns the vertex and index ranges to the free lists. Instances still using the handle are
 	// rejected by AddInstance/SetTransform from then on (stale handle) and hidden by HideInstancesOfRemovedMeshes;
@@ -309,7 +347,8 @@ namespace render
 	};
 	static_assert(sizeof(CullRecordGpu) == 32);
 
-	// 16 bytes per mesh pool slot: what the indirect draw of that mesh needs (m_IsValid 0 = free slot, drawn with 0 indices).
+	// 64 bytes per mesh pool slot: what the indirect draws of that mesh need (m_IsValid 0 = free slot, drawn with 0 indices), then
+	// the simplified levels (index range and error relative to the bounding radius; m_LodCount of them are in use).
 	//[[meta::struct[.Hlsl = true, .HlslName = "MeshRecord"]]]
 	struct MeshRecordGpu
 	{
@@ -317,8 +356,21 @@ namespace render
 		u32 m_FirstIndex;
 		i32 m_BaseVertex;
 		u32 m_IsValid;
+		u32 m_Lod1FirstIndex;
+		u32 m_Lod1IndexCount;
+		u32 m_Lod2FirstIndex;
+		u32 m_Lod2IndexCount;
+		u32 m_Lod3FirstIndex;
+		u32 m_Lod3IndexCount;
+		u32 m_LodCount;
+		u32 m_Padding;
+		f32 m_Lod1Error;
+		f32 m_Lod2Error;
+		f32 m_Lod3Error;
+		f32 m_PaddingError;
 	};
-	static_assert(sizeof(MeshRecordGpu) == 16);
+	static_assert(sizeof(MeshRecordGpu) == 64);
+	static_assert(MAX_GPU_LOD_COUNT == 4, "MeshRecordGpu holds three simplified levels");
 
 	void PackInstancesGpu(const InstanceTable& table, RowRange range, InstanceGpu* out);
 

@@ -623,7 +623,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         if code != 0:
             raise SystemExit("android.py: render output cleanup failed: " + out.strip())
         push_to_app(found, serial, shaders, "shaders")
-        push_to_app(found, serial, ROOT / "Source" / "Render" / "Tests" / "Golden", "Golden")
+        push_to_app(found, serial, ROOT / "Source" / "Render" / "Tests" / "Golden", "golden")
         base = f"--backend {backend} --shaders {INTERNAL_DIR}/shaders"
         runs = [("caps", f"--caps {base}")]
         for golden, option in RENDER_GOLDENS:

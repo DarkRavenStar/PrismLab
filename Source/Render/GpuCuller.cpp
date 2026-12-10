@@ -4,6 +4,7 @@
 #include "GpuCuller.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -40,7 +41,10 @@ namespace render
 															  "CSOffsets",
 															  "CSScatter",
 															  "CSHistory" };
-		constexpr u32 KERNEL_OFFSETS = 2; // index of CSOffsets (a single thread)
+		// the count kernel for devices with the wave-ops tier: one atomic per bucket and wave (Cull.hlsl)
+		const char* const WAVE_COUNT_KERNEL_NAME = "CSCountWave";
+		constexpr u32 KERNEL_COUNT = 1; // index of CSCount
+		constexpr u32 KERNEL_OFFSETS = 2; // index of CSOffsets (a single group)
 		constexpr u32 KERNEL_HISTORY = 4;
 
 		// Makes `handle` a buffer of at least `bytes` (grown by half, BufferGrowth.h); the culler keeps no capacity of its own, so
@@ -91,7 +95,7 @@ namespace render
 
 		u32 StateWords(const GpuCuller& culler)
 		{
-			return GpuCullStateExtraWord(culler.m_MeshSlotCount, CULL_STATE_EXTRA_WORDS);
+			return GpuCullStateExtraWord(culler.m_BucketCount, CULL_STATE_EXTRA_WORDS);
 		}
 
 		// False when one of the three could not be grown.
@@ -125,7 +129,7 @@ namespace render
 			(
 				device,
 				outputs.m_DrawArguments,
-				static_cast<u64>(std::max(culler.m_MeshSlotCount, 1u)) * DRAW_ARGUMENTS_BYTES,
+				static_cast<u64>(std::max(culler.m_BucketCount, 1u)) * DRAW_ARGUMENTS_BYTES,
 				BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT,
 				name
 			);
@@ -182,6 +186,19 @@ namespace render
 
 			parameters.m_InstanceCount = culler.m_RowCount;
 			parameters.m_MeshSlotCount = culler.m_MeshSlotCount;
+			parameters.m_CameraPosition[0] = view.m_CameraPosition.x;
+			parameters.m_CameraPosition[1] = view.m_CameraPosition.y;
+			parameters.m_CameraPosition[2] = view.m_CameraPosition.z;
+			parameters.m_LodMaxErrorPixels = culler.m_LodMaxErrorPixels;
+			{
+				// projection[1][1] is the length of the second row's xyz (the view matrix is a rotation and a translation)
+				const f32* row = parameters.m_ViewProjectionRows + 4;
+				const f32 projectionScale =
+					std::sqrt(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+
+				parameters.m_PixelsPerWorldUnit =
+					projectionScale * static_cast<f32>(culler.m_ViewportHeight) * 0.5f;
+			}
 			parameters.m_PassBit = PassBit(view.m_Pass);
 			parameters.m_Mode = static_cast<u32>(phase);
 			if (pyramid != nullptr)
@@ -253,15 +270,18 @@ namespace render
 	{
 		culler = GpuCuller{};
 		culler.m_Device = &device;
+		const bool usesWaveOps = HasTier(device.m_Capabilities, DEVICE_TIER_WAVE_OPS);
 		for (u32 k = 0; k < CULL_KERNEL_COUNT; ++k)
 		{
+			const char* const entry =
+				k == KERNEL_COUNT && usesWaveOps ? WAVE_COUNT_KERNEL_NAME : KERNEL_NAMES[k];
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
 			if (!ReadShaderBlobForBackend
 				(
 					shaderDir,
 					"Cull",
-					KERNEL_NAMES[k],
+					entry,
 					UsesSpirvShaders(device),
 					spirv,
 					dxil
@@ -272,13 +292,14 @@ namespace render
 				return false;
 			}
 
-			// CSOffsets is a single thread
-			const u32 threads = (k == KERNEL_OFFSETS) ? 1u : CULL_THREADS_PER_GROUP;
+			// CSOffsets is one group of CULL_OFFSETS_THREADS
+			const u32 threads =
+				(k == KERNEL_OFFSETS) ? CULL_OFFSETS_THREADS : CULL_THREADS_PER_GROUP;
 			culler.m_Kernels[k] = CreateComputePipeline
 			(
 				device,
-				{ .m_DebugName = KERNEL_NAMES[k],
-				  .m_EntryPoint = KERNEL_NAMES[k],
+				{ .m_DebugName = entry,
+				  .m_EntryPoint = entry,
 				  .m_Spirv = spirv.data(),
 				  .m_SpirvSize = static_cast<u32>(spirv.size()),
 				  .m_Dxil = dxil.data(),
@@ -495,6 +516,7 @@ namespace render
 		{
 			PackMeshRecordsGpu(meshes, culler.m_MeshStaging);
 			culler.m_MeshSlotCount = static_cast<u32>(culler.m_MeshStaging.size());
+			culler.m_BucketCount = GpuCullBucketCount(culler.m_MeshSlotCount);
 			const u64 meshBytes = static_cast<u64>(culler.m_MeshSlotCount) * sizeof(MeshRecordGpu);
 			if (EnsureBuffer
 				(
@@ -530,8 +552,11 @@ namespace render
 			return false;
 		}
 
-		// Not zeroed: the count kernel writes every row's word before the scatter kernel reads it.
-		const u64 bucketPositionBytes = static_cast<u64>(std::max(rows, 1u)) * sizeof(u32);
+		// Not zeroed: the count kernel writes every row's two words (bucket, position) before the scatter kernel reads them.
+		constexpr u64 BUCKET_POSITION_WORDS_PER_ROW = 2;
+		const u64 bucketPositionBytes =
+			static_cast<u64>(std::max(rows, 1u)) * BUCKET_POSITION_WORDS_PER_ROW * sizeof(u32);
+
 		if (EnsureBuffer
 			(
 				device,
@@ -693,7 +718,7 @@ namespace render
 
 	u32 GpuCullDrawCountOffset(const GpuCuller& culler)
 	{
-		return GpuCullStateExtraWord(culler.m_MeshSlotCount, CULL_STATE_DRAW_COUNT) *
+		return GpuCullStateExtraWord(culler.m_BucketCount, CULL_STATE_DRAW_COUNT) *
 			static_cast<u32>(sizeof(u32));
 	}
 
@@ -714,7 +739,7 @@ namespace render
 		(
 			device,
 			outputs.m_DrawArguments,
-			std::max(culler.m_MeshSlotCount, 1u) * DRAW_ARGUMENTS_BYTES,
+			std::max(culler.m_BucketCount, 1u) * DRAW_ARGUMENTS_BYTES,
 			&raw.m_DrawArguments
 		);
 	}
@@ -734,16 +759,19 @@ namespace render
 	{
 		GpuCullReadback out;
 		const u32 slots = culler.m_MeshSlotCount;
+		const u32 buckets = culler.m_BucketCount;
 		const u32* state = reinterpret_cast<const u32*>(raw.m_State.data());
 		if (raw.m_State.size() >= StateWords(culler) * 4)
 		{
+			// level 0 first: the slices of a scene without levels are the whole result
 			out.m_Counts.assign(state, state + slots);
-			out.m_Offsets.assign(state + slots, state + 2 * slots);
-			out.m_Total = state[GpuCullStateExtraWord(slots, CULL_STATE_TOTAL)];
-			out.m_FrustumCount = state[GpuCullStateExtraWord(slots, CULL_STATE_FRUSTUM_COUNT)];
+			out.m_Offsets.assign(state + buckets, state + buckets + slots);
+			out.m_LodCounts.assign(state, state + buckets);
+			out.m_Total = state[GpuCullStateExtraWord(buckets, CULL_STATE_TOTAL)];
+			out.m_FrustumCount = state[GpuCullStateExtraWord(buckets, CULL_STATE_FRUSTUM_COUNT)];
 			out.m_NotOccludedCount =
-				state[GpuCullStateExtraWord(slots, CULL_STATE_NOT_OCCLUDED_COUNT)];
-			out.m_DrawCount = state[GpuCullStateExtraWord(slots, CULL_STATE_DRAW_COUNT)];
+				state[GpuCullStateExtraWord(buckets, CULL_STATE_NOT_OCCLUDED_COUNT)];
+			out.m_DrawCount = state[GpuCullStateExtraWord(buckets, CULL_STATE_DRAW_COUNT)];
 		}
 
 		const u32* visible = reinterpret_cast<const u32*>(raw.m_Visible.data());
@@ -753,8 +781,9 @@ namespace render
 			visible + std::min<size_t>(out.m_Total, raw.m_Visible.size() / 4)
 		);
 
-		// The draws are compacted: the k-th draw belongs to the k-th mesh slot with visible instances; the per-slot view the
-		// tests compare is rebuilt from the counters (an empty slot draws nothing and starts at its offset).
+		// The draws are compacted: the k-th draw belongs to the k-th bucket with visible instances; the per-slot view the tests
+		// compare is rebuilt from the counters (an empty slot draws nothing and starts at its offset). Level 0 buckets come first,
+		// so their draws are the first ones.
 		const u32 drawCapacity =
 			static_cast<u32>(raw.m_DrawArguments.size() / DRAW_ARGUMENTS_BYTES);
 
@@ -785,7 +814,7 @@ namespace render
 			out.m_DrawFirstInstances.push_back(out.m_Offsets[m]);
 		}
 
-		for (u32 d = out.m_DrawCount; d < std::min(slots, drawCapacity); ++d)
+		for (u32 d = out.m_DrawCount; d < std::min(buckets, drawCapacity); ++d)
 		{
 			out.m_AreTrailingDrawsEmpty =
 				out.m_AreTrailingDrawsEmpty && drawArguments[d].m_InstanceCount == 0;

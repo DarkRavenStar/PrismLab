@@ -489,7 +489,7 @@ HOST_TOOL_TIMEOUT_SECONDS = 900  # configure plus build of metagen; a clean buil
 
 def host_metagen_path():
     """Where host_metagen() puts the executable (it may not exist yet)."""
-    return HOST_TOOLS_DIR / "Metagen" / ("metagen.exe" if os.name == "nt" else "Metagen")
+    return HOST_TOOLS_DIR / "Metagen" / ("metagen.exe" if os.name == "nt" else "metagen")
 
 
 def publish_host_tool(built, target):
@@ -517,7 +517,7 @@ def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
         log.append(f"host-metagen: {preset} configure (exit {code})\n{out}")
         if code != 0:
             continue
-        code, out = invoke(preset, ["cmake", "--build", folder.as_posix(), "--target", "Metagen"], ROOT, info, timeout)
+        code, out = invoke(preset, ["cmake", "--build", folder.as_posix(), "--target", "metagen"], ROOT, info, timeout)
         log.append(f"host-metagen: {preset} build (exit {code})\n{out}")
         built = folder / host_metagen_path().name
         if code == 0 and built.exists():

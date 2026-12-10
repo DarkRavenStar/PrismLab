@@ -36,12 +36,18 @@ namespace render
 	// The most instance rows the kernels take: one dispatch covers them all, and every device guarantees only 65535 groups
 	// along one axis (Vulkan maxComputeWorkGroupCount, Direct3D 12).
 	inline constexpr u32 MAX_CULL_ROWS = 65535u * CULL_THREADS_PER_GROUP;
+	// threads of the one CSOffsets group (the prefix scan over the buckets)
+	inline constexpr u32 CULL_OFFSETS_THREADS = 256;
+	// a level is used while its simplification error stays under this many pixels (the same limit as MeshOptimize.h)
+	inline constexpr f32 GPU_LOD_MAX_ERROR_PIXELS = 1.0f;
 	inline constexpr u32 CULL_KERNEL_COUNT = 5; // reset, count, offsets, scatter, history
 	// the first four run per phase, the history kernel once after phase 2
 	inline constexpr u32 CULL_PHASE_KERNEL_COUNT = 4;
 	inline constexpr u32 CULL_OUTPUT_SET_COUNT = 2; // phase 1 (or the single phase) and phase 2
-	// The state buffer of an output set, in u32 words: one count per mesh slot, one offset per mesh slot, then the extra words
-	// (the draw count is the count buffer of the indirect draw). Shaders/Cull.hlsl holds the same numbers.
+	// The state buffer of an output set, in u32 words: one count per bucket, one offset per bucket, then the extra words
+	// (the draw count is the count buffer of the indirect draw). A bucket is a (level of detail, mesh slot) pair, numbered
+	// level * mesh slot count + mesh slot, so level 0 comes first and a scene without levels has one bucket per slot at the
+	// start. Shaders/Cull.hlsl holds the same numbers.
 	inline constexpr u32 CULL_STATE_WORDS_PER_SLOT = 2; // count, offset
 	inline constexpr u32 CULL_STATE_EXTRA_WORDS = 4;
 	// the extra words, counted from the end of the offsets
@@ -50,10 +56,16 @@ namespace render
 	inline constexpr u32 CULL_STATE_NOT_OCCLUDED_COUNT = 2;
 	inline constexpr u32 CULL_STATE_DRAW_COUNT = 3;
 
-	// Where the extra word `word` (CULL_STATE_TOTAL ...) is in a state buffer; with CULL_STATE_EXTRA_WORDS, the word count.
-	constexpr u32 GpuCullStateExtraWord(u32 meshSlotCount, u32 word)
+	// Buckets (and indirect draws) of `meshSlotCount` mesh slots.
+	constexpr u32 GpuCullBucketCount(u32 meshSlotCount)
 	{
-		return meshSlotCount * CULL_STATE_WORDS_PER_SLOT + word;
+		return meshSlotCount * MAX_GPU_LOD_COUNT;
+	}
+
+	// Where the extra word `word` (CULL_STATE_TOTAL ...) is in a state buffer; with CULL_STATE_EXTRA_WORDS, the word count.
+	constexpr u32 GpuCullStateExtraWord(u32 bucketCount, u32 word)
+	{
+		return bucketCount * CULL_STATE_WORDS_PER_SLOT + word;
 	}
 
 	// Which culling path a frame uses. AUTO = the GPU path only when the probe recommends it and the scene is big enough to pay
@@ -96,8 +108,12 @@ namespace render
 		u32 m_DepthHeight;
 		u32 m_LevelCount;
 		f32 m_DepthBias;
+		f32 m_CameraPosition[3];
+		f32 m_PixelsPerWorldUnit; // viewport height * projection[1][1] / 2
+		f32 m_LodMaxErrorPixels; // 0 = always the full mesh
+		u32 m_Padding[3];
 	};
-	static_assert(sizeof(GpuCullParameters) == 192, "Cull.hlsl CullParameters is 192 bytes");
+	static_assert(sizeof(GpuCullParameters) == 224, "Cull.hlsl CullParameters is 224 bytes");
 	static_assert(
 		offsetof(GpuCullParameters, m_ViewProjectionRows) == 96,
 		"after six float4 planes"
@@ -108,6 +124,14 @@ namespace render
 	);
 	static_assert(offsetof(GpuCullParameters, m_DepthWidth) == 176, "second float4 of scalars");
 	static_assert(offsetof(GpuCullParameters, m_DepthBias) == 188, "last scalar");
+	static_assert(
+		offsetof(GpuCullParameters, m_CameraPosition) == 192,
+		"float3 and a scalar share a register"
+	);
+	static_assert(
+		offsetof(GpuCullParameters, m_LodMaxErrorPixels) == 208,
+		"after the projection scale"
+	);
 
 	// What one phase produces: the counters, the compacted rows and the indirect draws.
 	struct GpuCullOutputs
@@ -115,7 +139,7 @@ namespace render
 		// counts and offsets per mesh slot, then the extra words (CULL_STATE_TOTAL ...)
 		BufferHandle m_State;
 		BufferHandle m_VisibleRows; // visible instance rows, grouped per mesh
-		BufferHandle m_DrawArguments; // one SDL_GPUIndexedIndirectDrawCommand per mesh slot
+		BufferHandle m_DrawArguments; // one SDL_GPUIndexedIndirectDrawCommand per bucket
 	};
 
 	// The depth pyramid the occlusion test reads (the levels are the frame graph's transient textures of this frame).
@@ -140,13 +164,18 @@ namespace render
 		GpuCullOutputs m_Outputs[CULL_OUTPUT_SET_COUNT];
 		// one u32 per instance row: 1 = drawn / visible last frame (zeroed when created)
 		BufferHandle m_History;
-		// One u32 per instance row: the row's position in its mesh's bucket, kept by the count kernel for the scatter kernel of
+		// Two u32 per instance row: the row's bucket and its position in it, kept by the count kernel for the scatter kernel of
 		// the same phase. The phases run one after the other, so they share it.
 		BufferHandle m_BucketPositions;
 		TextureHandle m_DummyLevel; // 1x1 R32F bound to pyramid slots nobody reads
 		u32 m_RecordCapacity = 0; // rows
 		u32 m_MeshSlotCount = 0;
+		u32 m_BucketCount = 0; // GpuCullBucketCount(m_MeshSlotCount)
 		u32 m_RowCount = 0; // rows uploaded
+		// The view the level of detail is chosen for: the target height in pixels (set by the renderer each frame) and the largest
+		// error in pixels a simplified level may show (0 = always the full mesh).
+		u32 m_ViewportHeight = 1080;
+		f32 m_LodMaxErrorPixels = GPU_LOD_MAX_ERROR_PIXELS;
 		std::vector<MeshRecordGpu> m_MeshStaging;
 		u32 m_MeshVersion = 0xffffffffu;
 		// MeshTable::m_TableId the mesh records were packed from (0 = none yet)
@@ -218,8 +247,11 @@ namespace render
 	// What a readback of the result contains (tests, statistics).
 	struct GpuCullReadback
 	{
-		std::vector<u32> m_Counts; // per mesh slot
-		std::vector<u32> m_Offsets; // per mesh slot
+		// per mesh slot, level 0 (the whole count of a mesh without levels)
+		std::vector<u32> m_Counts;
+		std::vector<u32> m_Offsets; // per mesh slot, level 0
+		// per bucket (level * mesh slot count + mesh slot), every level
+		std::vector<u32> m_LodCounts;
 		u32 m_Total = 0;
 		u32 m_FrustumCount = 0; // history kernel: instances inside the frustum (output set 1 only)
 		u32 m_NotOccludedCount = 0; // ... of them not hidden by the pyramid
@@ -227,7 +259,7 @@ namespace render
 		// every draw after m_DrawCount has zero instances (the no-count fallback)
 		bool m_AreTrailingDrawsEmpty = true;
 		std::vector<u32> m_Visible; // rows, grouped per mesh at m_Offsets
-		std::vector<u32> m_DrawInstanceCounts;
+		std::vector<u32> m_DrawInstanceCounts; // per mesh slot, level 0
 		std::vector<u32> m_DrawFirstInstances;
 	};
 	// Queues the readbacks; the data arrives in `raw` after EndFrame, DecodeGpuCull turns it into a GpuCullReadback.

@@ -353,6 +353,8 @@ namespace render
 		// DeviceFeature bits the device supports, before DeviceDesc::m_DisabledTiers
 		u32 m_ProbedTiers = 0;
 		float m_TimestampPeriodNs = 0.0f; // nanoseconds per timestamp tick (timestamps tier)
+		// most draws one indirect draw call may take (VkPhysicalDeviceLimits::maxDrawIndirectCount); no limit known = unbounded
+		u32 m_MaxDrawIndirectCount = 0xffffffffu;
 		bool m_SupportsSpirv = false;
 		bool m_SupportsDxil = false;
 		// R8G8B8A8_UNORM as a colour target and a sampled texture

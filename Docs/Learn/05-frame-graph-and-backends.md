@@ -67,7 +67,7 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 ### Compiling
 
-[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1598) works in numbered steps, each marked by a comment in the function:
+[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1607) works in numbered steps, each marked by a comment in the function:
 
 1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L1796): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
 2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L1830): read before write, and feedback loops;
@@ -84,7 +84,7 @@ The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Ren
 
 ### Preparing: where the job system comes in
 
-[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L670) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
+[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L677) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
 A culled pass costs nothing: its prepare is never submitted.
 A prepare reads only what its pass declared, writes only what its own execute reads, and makes no GPU call, so prepares of one frame may overlap safely.
 

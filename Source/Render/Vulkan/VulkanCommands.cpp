@@ -1474,7 +1474,9 @@ namespace render
 				return false;
 			}
 
-			std::vector<PendingReadback> readbacks;
+			// Reused by every frame on this thread (a frame is ended by one thread at a time): no allocation once it has grown.
+			thread_local std::vector<PendingReadback> readbacks;
+			readbacks.clear();
 			// false: a queued request gets no bytes, so the frame reports failure
 			bool isEveryReadbackRecorded = true;
 			// Queued texture readbacks, in queue order, after every pass of the frame. A texture destroyed since the request is
@@ -2262,6 +2264,24 @@ namespace render
 				return false;
 			}
 
+			if (device.m_Capabilities.m_MaxDrawIndirectCount <= 1 && drawCount > 1)
+			{
+				for (u32 i = 0; i < drawCount; ++i)
+				{
+					vkCmdDrawIndexedIndirect
+					(
+						device.m_Vulkan->m_CommandBuffer,
+						buffer->m_Buffer,
+						static_cast<VkDeviceSize>(offset) +
+							static_cast<VkDeviceSize>(i) * INDEXED_INDIRECT_STRIDE,
+						1,
+						INDEXED_INDIRECT_STRIDE
+					);
+				}
+
+				return true;
+			}
+
 			vkCmdDrawIndexedIndirect
 			(
 				device.m_Vulkan->m_CommandBuffer,
@@ -2302,6 +2322,24 @@ namespace render
 					maxDrawCount,
 					INDEXED_INDIRECT_STRIDE
 				);
+
+				return true;
+			}
+
+			if (device.m_Capabilities.m_MaxDrawIndirectCount <= 1 && maxDrawCount > 1)
+			{
+				for (u32 i = 0; i < maxDrawCount; ++i)
+				{
+					vkCmdDrawIndexedIndirect
+					(
+						device.m_Vulkan->m_CommandBuffer,
+						buffer->m_Buffer,
+						static_cast<VkDeviceSize>(offset) +
+							static_cast<VkDeviceSize>(i) * INDEXED_INDIRECT_STRIDE,
+						1,
+						INDEXED_INDIRECT_STRIDE
+					);
+				}
 
 				return true;
 			}
