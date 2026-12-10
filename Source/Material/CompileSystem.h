@@ -15,7 +15,7 @@
 #include "Graph/Graph.h"
 #include "Jobs/JobSystem.h"
 #include "Material/Compiler.h"
-#include "Material/Ir.h"
+#include "Material/IR.h"
 #include "Material/NodeCatalog.h"
 
 namespace material

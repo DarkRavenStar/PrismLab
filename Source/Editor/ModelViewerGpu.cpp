@@ -11,10 +11,10 @@
 #include "Core/Assert.h"
 #include "Core/Log.h"
 #include "Render/GltfImport.h"
-#include "Render/Ibl.h"
+#include "Render/IBL.h"
 #include "Render/ImageDecode.h"
 #include "Render/TextureUpload.h"
-#include "Render/Ui/SdlTextureUpload.h"
+#include "Render/UI/SdlTextureUpload.h"
 
 namespace
 {

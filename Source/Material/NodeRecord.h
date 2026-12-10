@@ -10,7 +10,7 @@
 #include <span>
 
 #include "Core/BasicTypes.h"
-#include "Material/Ir.h"
+#include "Material/IR.h"
 
 namespace material
 {

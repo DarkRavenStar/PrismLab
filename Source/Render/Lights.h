@@ -96,7 +96,7 @@ namespace render
 
 	LightRecord MakeDirectionalLight(core::Vec3 direction, f32 lux, bool castsShadow = true);
 
-	// A directional light that matches a disc of radiance `radiance` (linear RGB, as in Ibl.h SkyDesc) seen under `angularRadius`
+	// A directional light that matches a disc of radiance `radiance` (linear RGB, as in IBL.h SkyDesc) seen under `angularRadius`
 	// radians: illuminance = radiance x solid angle of the disc. `towardsSun` points from the surface to the sun.
 	LightRecord MakeSunLight
 	(

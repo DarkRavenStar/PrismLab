@@ -11,7 +11,7 @@ Every engine module is a CMake target `engine::<module>`, a folder `Source/<Modu
 | 0 | [core](#core), [platform](#platform), [profile](#profile) | [Core](Modules/Core.md), [Platform](Modules/Platform.md), [Profile](Modules/Profile.md) |
 | 2 | [jobs](#jobs) | [Source/Jobs](Modules/Jobs.md) |
 | 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Source/Reflect](Modules/Reflect.md), [Tools/Metagen](../Tools/Metagen/README.md), [Source/Undo](Modules/Undo.md), [Source/Compression](Modules/Compress.md) |
-| 4 | [graph](#graph), [ui](#ui) | [Source/Graph](Modules/Graph.md), [Source/UI](Modules/Ui.md) |
+| 4 | [graph](#graph), [ui](#ui) | [Source/Graph](Modules/Graph.md), [Source/UI](Modules/UI.md) |
 | 5 and 6 | [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene) | [Source/Render](Modules/Render.md), [Source/Material](Modules/Material.md), [Source/Scene](Modules/Scene.md) |
 | 7 | [the applications](#the-applications) | [Source/Editor](../Source/Editor), [Source/Cli](../Source/Cli) |
 
@@ -177,7 +177,7 @@ Read: [Source/Graph/README.md](Modules/Graph.md).
 ## ui
 
 Theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and MSDF text that stays sharp at every zoom.
-Read: [Source/UI/README.md](Modules/Ui.md).
+Read: [Source/UI/README.md](Modules/UI.md).
 
 ## render: device, Vulkan and frame graph
 

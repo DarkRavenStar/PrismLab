@@ -16,7 +16,7 @@
 #include "Core/Study/TrackingAllocator.h"
 #include "Jobs/JobSystem.h"
 #include "Render/GltfImport.h"
-#include "Render/Ibl.h"
+#include "Render/IBL.h"
 #include "Render/ModelAsset.h"
 #include "Render/PackedVertex.h"
 #include "Render/PbrConstants.h"

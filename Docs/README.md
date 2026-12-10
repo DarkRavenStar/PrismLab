@@ -40,7 +40,7 @@ Each engine module and library has its documentation in `Docs/Modules/`, and the
 | `Source/Undo` | [Undo.md](Modules/Undo.md) | |
 | `Source/Compression` | [Compress.md](Modules/Compress.md) | |
 | `Source/Graph` | [Graph.md](Modules/Graph.md) | |
-| `Source/UI` | [Ui.md](Modules/Ui.md) | |
+| `Source/UI` | [UI.md](Modules/UI.md) | |
 | `Source/Test` | [Test.md](Modules/Test.md) | |
 | `Source/Material` | [Material.md](Modules/Material.md) | [BENCHMARKS](../Source/Material/BENCHMARKS.md) |
 | `Source/Render` | [README](Modules/Render.md) | [BENCHMARKS](../Source/Render/BENCHMARKS.md) |

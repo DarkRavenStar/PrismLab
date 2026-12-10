@@ -1,4 +1,4 @@
-// Source/UI/Tests/UiReflectionTests.cpp
+// Source/UI/Tests/UIReflectionTests.cpp
 // The canvas statistics and the text types are in the registry, and the canvas statistics carry the plot tags the editor reads.
 #include <limits>
 #include <string>
@@ -11,12 +11,12 @@
 #include "Reflect/VectorOperations.h"
 #include "UI/Canvas.h"
 #include "UI/Inspector.h"
-#include "UI/UiReflection.h"
+#include "UI/UIReflection.h"
 
 TEST_CASE("CanvasStatsAreReflectedAndPlotted")
 {
 	reflect::Registry registry = reflect::MakeRegistry();
-	REQUIRE(ui::RegisterUiReflection(registry));
+	REQUIRE(ui::RegisterUIReflection(registry));
 	std::string errors;
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
 	const reflect::TypeInfo* stats = reflect::FindType(registry, "ui::CanvasStats");

@@ -6,7 +6,7 @@
 //   if (!material::BuildNodeCatalog(registry, catalogue, &errors)) { ... }   // unknown op, type, builtin: one line each
 //   u32 mix = material::FindNodeType(catalogue, "MixColor");                   // graph node type = catalogue row
 //   graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });
-// EXTENDING: a node that lowers to existing ops is a new record in Nodes/*.meta; a new op needs Ir.h, the lowering
+// EXTENDING: a node that lowers to existing ops is a new record in Nodes/*.meta; a new op needs IR.h, the lowering
 //   switch, the interpreter and the HLSL emitter (the .meta names it by its enumerator, no table here).
 
 #pragma once
@@ -17,7 +17,7 @@
 
 #include "Graph/Graph.h"
 #include "Graph/GraphTypes.h"
-#include "Material/Ir.h"
+#include "Material/IR.h"
 #include "Material/NodeRecord.h"
 
 namespace reflect

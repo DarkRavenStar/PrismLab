@@ -1,6 +1,6 @@
-// Source/Render/Ibl.cpp
-// CPU construction of the image based lighting data; see Ibl.h.
-#include "Ibl.h"
+// Source/Render/IBL.cpp
+// CPU construction of the image based lighting data; see IBL.h.
+#include "IBL.h"
 
 #include <algorithm>
 #include <cmath>

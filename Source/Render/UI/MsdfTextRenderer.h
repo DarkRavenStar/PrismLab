@@ -1,4 +1,4 @@
-// Source/Render/Ui/MsdfTextRenderer.h
+// Source/Render/UI/MsdfTextRenderer.h
 // Draws text laid out by ui::AppendTextQuads with the MSDF shader (Shaders/MsdfText.hlsl) on a render::Device: the atlas texture, one
 // pipeline, a vertex and an index buffer that grow on demand. Works on every backend the device supports (Direct3D 12 and Vulkan).
 //

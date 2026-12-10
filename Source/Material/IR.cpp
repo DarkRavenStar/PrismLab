@@ -1,6 +1,6 @@
-// Source/Material/Ir.cpp
+// Source/Material/IR.cpp
 // IR helpers: append, names, the text dump used by golden tests.
-#include "Material/Ir.h"
+#include "Material/IR.h"
 
 #include <algorithm>
 #include <cstdio>

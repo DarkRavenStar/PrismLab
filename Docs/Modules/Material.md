@@ -29,7 +29,7 @@ Types:
 - OpenPbrSurface, with the inputs base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal and geometry_opacity.
 - MaterialOutput.
 
-A new node that lowers to existing ops is one record. A new op touches [Ir.h](../../Source/Material/Ir.h), [Ir.cpp](../../Source/Material/Ir.cpp) (its name), the shape check in [NodeCatalog.cpp](../../Source/Material/NodeCatalog.cpp), `ValidateIR` and `EvaluateOp` ([Compiler.cpp](../../Source/Material/Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HlslBackend.cpp](../../Source/Material/HlslBackend.cpp).
+A new node that lowers to existing ops is one record. A new op touches [IR.h](../../Source/Material/IR.h), [IR.cpp](../../Source/Material/IR.cpp) (its name), the shape check in [NodeCatalog.cpp](../../Source/Material/NodeCatalog.cpp), `ValidateIR` and `EvaluateOp` ([Compiler.cpp](../../Source/Material/Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HlslBackend.cpp](../../Source/Material/HlslBackend.cpp).
 
 ## Building a material graph
 

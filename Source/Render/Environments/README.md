@@ -7,4 +7,4 @@ It is the same picture as [Assets/studio.exr](../../../Assets/studio.exr), re-en
 The bundled asset is DWAB compressed, and the vendored tinyexr reads NONE, RLE, ZIPS, ZIP and PIZ only.
 The conversion is lossless: DWAB decodes to half floats and [convert_exr.py](convert_exr.py) checks that no texel changed.
 
-`FindStudioEnvironment` (Source/Render/Ibl.cpp) looks for this file first and for `Assets/studio.exr` second, so re-encoding the asset in place with the script makes this copy unnecessary.
+`FindStudioEnvironment` (Source/Render/IBL.cpp) looks for this file first and for `Assets/studio.exr` second, so re-encoding the asset in place with the script makes this copy unnecessary.

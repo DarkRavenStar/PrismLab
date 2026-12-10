@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstring>
 
-#include "Ibl.h"
+#include "IBL.h"
 
 namespace
 {

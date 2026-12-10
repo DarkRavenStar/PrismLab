@@ -77,7 +77,7 @@ ui::AppendTextQuads(atlas, "Roughness", 16.0f * zoom, x, baselineY, 0xfff2f2f2u,
 ```
 
 `render::MsdfTextRenderer` does this on a `render::Device` (the SDL GPU backend on Direct3D 12 or Vulkan, and the native Vulkan backend).
-It lives in `Source/Render/Ui/MsdfTextRenderer.h`.
+It lives in `Source/Render/UI/MsdfTextRenderer.h`.
 `ui::RasterizeTextQuads` draws the same quads on the CPU with the same math as the shader (`ui::ShadeMsdfPixel`), for tests and tools without a GPU.
 
 ### Style

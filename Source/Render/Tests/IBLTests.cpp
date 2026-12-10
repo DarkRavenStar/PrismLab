@@ -1,4 +1,4 @@
-// Source/Render/Tests/IblTests.cpp
+// Source/Render/Tests/IBLTests.cpp
 // Host-free tests of the image based lighting construction: cube addressing, the SH irradiance of a constant and of a sky
 // environment, the prefiltered specular mips, the BRDF table and the equirectangular conversion.
 #include <cmath>
@@ -11,7 +11,7 @@
 #include "doctest/doctest.h"
 
 #include "Jobs/JobSystem.h"
-#include "Render/Ibl.h"
+#include "Render/IBL.h"
 #include "Render/ImageDecode.h"
 
 using namespace render;

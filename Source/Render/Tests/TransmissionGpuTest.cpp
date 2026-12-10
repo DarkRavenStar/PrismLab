@@ -20,7 +20,7 @@
 
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
-#include "Render/Ibl.h"
+#include "Render/IBL.h"
 #include "Render/ModelViewer.h"
 
 using namespace render;

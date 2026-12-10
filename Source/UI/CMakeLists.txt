@@ -58,14 +58,14 @@ if(ENGINE_BUILD_UI)
     target_compile_features(engine_ui PUBLIC cxx_std_20)
     target_link_libraries(engine_ui PUBLIC engine::core engine::profile engine::reflect engine::ui_text imgui)
     engine_target_warnings(engine_ui)
-    # CanvasStats is reflected; RegisterUiReflection adds it and the text types (FontSettings, TextStyle) to the application's registry.
+    # CanvasStats is reflected; RegisterUIReflection adds it and the text types (FontSettings, TextStyle) to the application's registry.
     metagen_target(engine_ui HEADERS Canvas.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
-    target_sources(engine_ui PRIVATE UiReflection.cpp)
+    target_sources(engine_ui PRIVATE UIReflection.cpp)
 
     if(ENGINE_BUILD_TESTS)
         engine_add_tests(engine_ui_tests LIBS engine::ui SOURCES Tests/CanvasMathTests.cpp Tests/CanvasLogicTests.cpp
             Tests/CanvasInteractionTests.cpp)
-        target_sources(engine_ui_tests PRIVATE Tests/UiReflectionTests.cpp)
+        target_sources(engine_ui_tests PRIVATE Tests/UIReflectionTests.cpp)
         # Its own executable because it replaces the global operator new: an inspector frame without an edit allocates nothing.
         if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # ThreadSanitizer's runtime defines operator new itself
             engine_add_tests(engine_ui_inspector_allocation_tests LIBS engine::ui SOURCES Tests/InspectorAllocationTests.cpp)

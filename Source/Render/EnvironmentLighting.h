@@ -1,13 +1,13 @@
 // Source/Render/EnvironmentLighting.h
 // What the shaders of Shaders/PbrLighting.hlsli need from the CPU: the fragment frame constants and a baked environment
-// (Ibl.h) as GPU textures. Shared by the model viewer and by the forward renderer's image based lighting.
+// (IBL.h) as GPU textures. Shared by the model viewer and by the forward renderer's image based lighting.
 
 #pragma once
 
 #include <cstddef>
 
 #include "Device.h"
-#include "Ibl.h"
+#include "IBL.h"
 #include "Lights.h"
 
 #include "Core/BasicTypes.h"

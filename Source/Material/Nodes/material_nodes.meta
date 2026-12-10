@@ -7,7 +7,7 @@
 //   inputs    [name: type = default, ...]   types: float, vec2, vec3, color, surface; a default is a number
 //             (repeated over the components) or attr.<uv|normal|position|view_direction> (the shader input itself)
 //   outputs   [name: type, ...]
-//   op        IR operation the node lowers to (an enumerator of Material/Ir.h Op: add, subtract, multiply, ..., pass_through);
+//   op        IR operation the node lowers to (an enumerator of Material/IR.h Op: add, subtract, multiply, ..., pass_through);
 //             for multi-output nodes `ops` lists one op per output instead (`extract.1`: op extract with immediate 1); op texture: inputs (uv: vec2, scale: float, slot: float)
 //   attr      for op attribute: which shader input (uv, normal, position, view_direction)
 //   hlsl      HLSL function in the prelude (op call), cpu: the matching material::Builtin (evaluated in Material/Compiler.cpp)

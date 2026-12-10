@@ -14,7 +14,7 @@ add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
 add_library(
     prismlab_render_import STATIC
-    GltfImport.cpp GltfMeshopt.cpp ImageDecode.cpp ImageDecodeExr.cpp Tangents.cpp MeshOptimize.cpp TextureCompression.cpp TextureEncoders.cpp TextureCache.cpp Ibl.cpp PackedVertex.cpp
+    GltfImport.cpp GltfMeshopt.cpp ImageDecode.cpp ImageDecodeExr.cpp Tangents.cpp MeshOptimize.cpp TextureCompression.cpp TextureEncoders.cpp TextureCache.cpp IBL.cpp PackedVertex.cpp
 )
 add_library(prismlab::render_import ALIAS prismlab_render_import)
 target_link_libraries(prismlab_render_import PUBLIC prismlab::render_core)
@@ -33,7 +33,7 @@ engine_target_natvis(
 )
 # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables).
 # HLSL_HEADER: every struct tagged .Hlsl = true (RenderTables.h, Device.h) is also written as GpuStructs.generated.hlsli, which the shaders include.
-metagen_target(prismlab_render_core HEADERS Lights.h Ibl.h RenderTables.h Device.h Cull.h FrameGraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h ViewerBloom.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." HLSL_HEADER GpuStructs.generated.hlsli)
+metagen_target(prismlab_render_core HEADERS Lights.h IBL.h RenderTables.h Device.h Cull.h FrameGraph/FrameGraph.h StressScene.h Occlusion.h ModelMaterial.h MeshOptimize.h ParticleDesc.h ViewerBloom.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." HLSL_HEADER GpuStructs.generated.hlsli)
 engine_target_warnings(prismlab_render_core)
 engine_target_warnings(prismlab_render_import)
 
@@ -41,7 +41,7 @@ if(PRISMLAB_BUILD_APPS)
     # GPU side: Device (native Vulkan and SDL GPU backends), the forward renderer, the material preview.
     add_library(
         prismlab_render_gpu STATIC
-        Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp Ui/SdlTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp Ui/MsdfTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
+        Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SdlTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp UI/MsdfTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
         Vulkan/VulkanLoader.cpp Vulkan/VulkanDevice.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanMemory.cpp
     )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
@@ -66,7 +66,7 @@ if(PRISMLAB_BUILD_APPS)
     engine_target_warnings(prismlab_render_gpu)
 
     # ImGui stats panel (instances, draws, uploads, CPU split; the editor adds it as a dock tab) and the preview -> SDL_Texture bridge.
-    add_library(prismlab_render_ui STATIC Ui/StatsPanel.cpp)
+    add_library(prismlab_render_ui STATIC UI/StatsPanel.cpp)
     add_library(prismlab::render_ui ALIAS prismlab_render_ui)
     target_link_libraries(prismlab_render_ui PUBLIC prismlab::render_gpu engine::ui engine::reflect imgui)
     engine_target_warnings(prismlab_render_ui)

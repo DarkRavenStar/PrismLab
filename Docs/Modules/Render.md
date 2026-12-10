@@ -9,9 +9,9 @@ Numbers: [BENCHMARKS.md](../../Source/Render/BENCHMARKS.md).
 | Target | Files | Needs |
 |---|---|---|
 | `prismlab::render_core` | [Mesh.h](../../Source/Render/Mesh.h), [RenderTables.h](../../Source/Render/RenderTables.h), [Cull.h](../../Source/Render/Cull.h), [StressScene.h](../../Source/Render/StressScene.h), [CameraControls.h](../../Source/Render/CameraControls.h), [FrameGraph/FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h), [RenderFormat.h](../../Source/Render/RenderFormat.h) | no SDL, no GPU, no third-party library: builds and tests with every compiler |
-| `prismlab::render_import` | [GltfImport.h](../../Source/Render/GltfImport.h), [ImageDecode.h](../../Source/Render/ImageDecode.h), [Tangents.h](../../Source/Render/Tangents.h), [MeshOptimize.h](../../Source/Render/MeshOptimize.h), [TextureCompression.h](../../Source/Render/TextureCompression.h), [TextureCache.h](../../Source/Render/TextureCache.h), [Ibl.h](../../Source/Render/Ibl.h) | `render_core` and the vendored cgltf, stb, miniz, bc7enc, astcenc, libktx, meshoptimizer, MikkTSpace: editor-time asset work |
+| `prismlab::render_import` | [GltfImport.h](../../Source/Render/GltfImport.h), [ImageDecode.h](../../Source/Render/ImageDecode.h), [Tangents.h](../../Source/Render/Tangents.h), [MeshOptimize.h](../../Source/Render/MeshOptimize.h), [TextureCompression.h](../../Source/Render/TextureCompression.h), [TextureCache.h](../../Source/Render/TextureCache.h), [IBL.h](../../Source/Render/IBL.h) | `render_core` and the vendored cgltf, stb, miniz, bc7enc, astcenc, libktx, meshoptimizer, MikkTSpace: editor-time asset work |
 | `prismlab::render_gpu` | [Device.h](../../Source/Render/Device.h), [Vulkan/VulkanDevice.h](../../Source/Render/Vulkan/VulkanDevice.h), [Renderer.h](../../Source/Render/Renderer.h), [MaterialPreview.h](../../Source/Render/MaterialPreview.h), [MaterialProgram.h](../../Source/Render/MaterialProgram.h), [MaterialCompile.h](../../Source/Render/MaterialCompile.h), [Shaders/Forward.hlsl](../../Source/Render/Shaders/Forward.hlsl) | SDL3, `prismlab::material`, vendored Vulkan headers and VulkanMemoryAllocator (apps build) |
-| `prismlab::render_ui` | [Ui/StatsPanel.h](../../Source/Render/Ui/StatsPanel.h) | ImGui |
+| `prismlab::render_ui` | [UI/StatsPanel.h](../../Source/Render/UI/StatsPanel.h) | ImGui |
 | `prismlab_render` | [Tools/RenderTool.cpp](../../Source/Render/Tools/RenderTool.cpp) | the command-line tool |
 
 ## Use it
@@ -403,10 +403,10 @@ The models the tests use and their licences, taken from each model's own README 
 | Avocado, BoomBox, WaterBottle, FlightHelmet | CC0 1.0 |
 | DamagedHelmet | excluded: the README credits an earlier version under CC BY-NC 4.0 |
 
-## PBR model viewer ([ModelViewer.h](../../Source/Render/ModelViewer.h), [Ibl.h](../../Source/Render/Ibl.h), [Shaders/Pbr.hlsl](../../Source/Render/Shaders/Pbr.hlsl))
+## PBR model viewer ([ModelViewer.h](../../Source/Render/ModelViewer.h), [IBL.h](../../Source/Render/IBL.h), [Shaders/Pbr.hlsl](../../Source/Render/Shaders/Pbr.hlsl))
 
 A `ModelAsset` (glTF or the built-in material grid) drawn with metallic-roughness PBR and image based lighting, orbit camera, offscreen.
-`Ibl.h` builds the lighting on the CPU, deterministically, so D3D12 and Vulkan get the same bytes.
+`IBL.h` builds the lighting on the CPU, deterministically, so D3D12 and Vulkan get the same bytes.
 It makes 9 spherical-harmonics coefficients for diffuse, a GGX-prefiltered specular cube with one roughness per mip and importance sampling, and the split-sum BRDF table.
 The importance sampling is filtered (GPU Gems 3, chapter 20): each sample reads a box-filtered level of the source cube chosen from its pdf, so a bright window or sun texel cannot leave single-sample fireflies in the rough mips.
 `BuildIBL` takes an optional `jobs::JobSystem`: the SH projection runs a job per face, the specular mips by cube lines and the BRDF table by rows.
@@ -425,7 +425,7 @@ OpenEXR files load through tinyexr ([ThirdParty/tinyexr](../../ThirdParty/tinyex
 An EXR with more than `MAX_DECODED_IMAGE_PIXELS` pixels is refused from its header, and a DWAA, DWAB, B44 or PXR24 file is refused with a message that names its compression.
 The default showcase lighting is the CC0 studio environment ([Environments/](../../Source/Render/Environments/README.md), `FindStudioEnvironment`): `Assets/studio.exr` is DWAB compressed and tinyexr cannot read it, so the renderer ships a lossless ZIP re-encode of the same picture and looks for that first.
 `prismlab_render --env studio` (the default of `--viewer`) uses it and falls back to the procedural sky, with a message, when no file is found.
-The test `TheStudioEnvironmentLoadsAsHdrLight` ([Tests/IblTests.cpp](../../Source/Render/Tests/IblTests.cpp)) loads it, so the ZIP path is covered.
+The test `TheStudioEnvironmentLoadsAsHdrLight` ([Tests/IBLTests.cpp](../../Source/Render/Tests/IBLTests.cpp)) loads it, so the ZIP path is covered.
 `Pbr.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures.
 The colour ones use sRGB formats, and the mip chains are made on the CPU.
 It builds the tangent frame from the vertex tangents when it can (see Tangents), else from screen-space derivatives, and writes linear light.
@@ -704,9 +704,9 @@ The camera axes come from `ViewParameters`.
 `prismlab_render --scene stress --models ... --particles 200000 --screenshot out.png`: [Docs/Screenshots/render_showcase_particles.png](../Screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
 Numbers and limits are in [BENCHMARKS.md](../../Source/Render/BENCHMARKS.md), "GPU particles".
 
-## MSDF text ([Ui/MsdfTextRenderer.h](../../Source/Render/Ui/MsdfTextRenderer.h), [Shaders/MsdfText.hlsl](../../Source/Render/Shaders/MsdfText.hlsl))
+## MSDF text ([UI/MsdfTextRenderer.h](../../Source/Render/UI/MsdfTextRenderer.h), [Shaders/MsdfText.hlsl](../../Source/Render/Shaders/MsdfText.hlsl))
 
-Text from a multi-channel signed distance field atlas (`Source/UI`, see [its README](Ui.md)).
+Text from a multi-channel signed distance field atlas (`Source/UI`, see [its README](UI.md)).
 It uses one textured quad per glyph and one pipeline with straight alpha blending.
 A vertex carries its colour as four bytes, red in the low byte, which the vertex input reads as 0 to 1.
 Edges are exactly one screen pixel wide at any zoom.
@@ -729,7 +729,7 @@ glTF import converts its primitives one job each and decodes images one job each
 The model is the same for every worker count.
 Native Vulkan reports frame-data ring statistics in `FrameStats` and the renderer stats panel. Each slot shows the peak occupied offset (including alignment), current capacity, and successful rollovers for the latest frame using that slot. Lifetime peaks cover occupied offset, capacity, and rollovers in a single frame; rollover counts include those across intermediate submits. Other backends report no frame-data slots. The viewer benchmark prints the same snapshot, including warm-up and any screenshot frame in its lifetime peaks.
 
-The statistics structs (`FrameStats`, `FrameGraphStats`, `StressDesc`) are reflected: [Ui/StatsPanel.h](../../Source/Render/Ui/StatsPanel.h) lists `FrameStats` from the registry, and the editor plots the tagged fields in its trace.
+The statistics structs (`FrameStats`, `FrameGraphStats`, `StressDesc`) are reflected: [UI/StatsPanel.h](../../Source/Render/UI/StatsPanel.h) lists `FrameStats` from the registry, and the editor plots the tagged fields in its trace.
 The GPU record structs in [RenderTables.h](../../Source/Render/RenderTables.h) carry the HLSL layout tag.
 metagen checks their offsets and sizes at compile time.
 `Tests/GpuLayoutTests.cpp` checks that the tags exist and that each shader includes the generated structs instead of declaring its own copy.

@@ -1,4 +1,4 @@
-// Source/Render/Ibl.h
+// Source/Render/IBL.h
 // Image based lighting data, built on the CPU (host-free, deterministic, the same bytes feed Direct3D 12 and Vulkan):
 //   * a source environment as a cube map of linear radiance, from a procedural sky or an equirectangular .hdr image;
 //   * diffuse irradiance as 9 spherical-harmonics coefficients (the shader evaluates a quadratic polynomial, no texture);

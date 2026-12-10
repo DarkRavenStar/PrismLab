@@ -1,4 +1,4 @@
-// Source/Render/Ui/SdlTextureUpload.h
+// Source/Render/UI/SdlTextureUpload.h
 // Bridge from a rendered preview to the editor: copies RGBA8 pixels (RenderPreview, readback) into an SDL_Texture of the
 // SDL_Renderer that the ImGui backend draws with. The editor stores the texture pointer in ViewportSlot::m_Texture.
 // Zero readback: when the SDL_Renderer is SDL's "gpu" renderer and the render::Device adopted its SDL_GPUDevice

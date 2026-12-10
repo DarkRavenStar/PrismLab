@@ -1,4 +1,4 @@
-// Source/Render/Ui/SdlTextureUpload.cpp
+// Source/Render/UI/SdlTextureUpload.cpp
 // RGBA8 pixels to an SDL_Texture.
 #include "SdlTextureUpload.h"
 

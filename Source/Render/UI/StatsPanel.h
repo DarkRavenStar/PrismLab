@@ -1,4 +1,4 @@
-// Source/Render/Ui/StatsPanel.h
+// Source/Render/UI/StatsPanel.h
 // ImGui stats panel for the renderer: instances, visibility, draw calls, state changes, uploads and the CPU timing split
 // (cull / sort / stream), with a short frame-time history. The editor shows it as a dock tab; it only reads FrameStats.
 

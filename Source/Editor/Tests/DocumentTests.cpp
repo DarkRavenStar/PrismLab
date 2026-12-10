@@ -38,7 +38,7 @@
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Settings.h"
 #include "Graph/GraphTypes.h"
-#include "Material/Ir.h"
+#include "Material/IR.h"
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/Json.h"

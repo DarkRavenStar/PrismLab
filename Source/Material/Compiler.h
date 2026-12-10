@@ -19,7 +19,7 @@
 
 #include "Core/Allocator.h"
 #include "Graph/Graph.h"
-#include "Material/Ir.h"
+#include "Material/IR.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/MetaTags.h"
 

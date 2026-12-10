@@ -4,6 +4,6 @@
 [[rule]]
 name = "no-hand-written-property-widgets"
 pattern = 'ImGui::(DragFloat|DragInt|SliderFloat|SliderInt|InputFloat|InputInt|ColorEdit|Checkbox|Combo|BeginCombo)'
-paths = ["Source/Editor/*", "Source/Render/Ui/*"]
+paths = ["Source/Editor/*", "Source/Render/UI/*"]
 exclude = ["Source/Editor/ModelViewerPanel.cpp", "Source/Editor/StressPanel.cpp", "Source/Editor/Workspace.cpp", "Source/Editor/OutlinerPanel.cpp"]
 message = "reflect the struct and draw it with ui::DrawInspector"

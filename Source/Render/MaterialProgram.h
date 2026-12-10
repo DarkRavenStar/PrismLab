@@ -31,7 +31,7 @@
 #include "Renderer.h"
 
 #include "Core/BasicTypes.h"
-#include "Material/Ir.h"
+#include "Material/IR.h"
 #include "Material/ShaderService.h"
 
 namespace render

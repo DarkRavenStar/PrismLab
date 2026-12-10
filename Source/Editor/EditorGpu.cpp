@@ -4,7 +4,7 @@
 
 #include "Core/Log.h"
 #include "Render/ShaderBlobs.h"
-#include "Render/Ui/SdlTextureUpload.h"
+#include "Render/UI/SdlTextureUpload.h"
 
 namespace editor
 {

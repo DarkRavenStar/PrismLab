@@ -1,6 +1,6 @@
-// Source/Render/Ui/MsdfTextRenderer.cpp
+// Source/Render/UI/MsdfTextRenderer.cpp
 // GPU side of the MSDF text on the Device command API (both backends): see MsdfTextRenderer.h and Shaders/MsdfText.hlsl.
-#include "Render/Ui/MsdfTextRenderer.h"
+#include "Render/UI/MsdfTextRenderer.h"
 
 #include <cstdio>
 

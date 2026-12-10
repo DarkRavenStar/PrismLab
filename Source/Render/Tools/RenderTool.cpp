@@ -71,7 +71,7 @@
 #include "Render/FrameGraph/FrameGraph.h"
 #include "Render/GltfImport.h"
 #include "Render/GpuCuller.h"
-#include "Render/Ibl.h"
+#include "Render/IBL.h"
 #include "Render/ImageDecode.h"
 #include "Render/MaterialPreview.h"
 #include "Render/ModelShowcase.h"

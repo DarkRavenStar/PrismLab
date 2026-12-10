@@ -13,7 +13,7 @@
 
 #include <string>
 
-#include "Material/Ir.h"
+#include "Material/IR.h"
 
 namespace material
 {

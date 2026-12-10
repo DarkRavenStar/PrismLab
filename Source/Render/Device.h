@@ -102,7 +102,7 @@ namespace render
 	enum class TextureType : u8
 	{
 		TEXTURE_2D,
-		TEXTURE_CUBE, // 6 layers, +X -X +Y -Y +Z -Z (see Ibl.h)
+		TEXTURE_CUBE, // 6 layers, +X -X +Y -Y +Z -Z (see IBL.h)
 	};
 
 	struct TextureResource
@@ -494,7 +494,7 @@ namespace render
 		u32 m_FrameSlotCount = 0;
 		// Not null: the device adopts this SDL GPU device (not owned; it must outlive the Device) instead of creating one,
 		// on the SDL GPU backend whatever m_Backend says. The editor passes the device of SDL's "gpu" renderer here, so that
-		// a colour target can be drawn by that renderer with no readback (GetNativeSdlGpuTexture, Ui/SdlTextureUpload.h).
+		// a colour target can be drawn by that renderer with no readback (GetNativeSdlGpuTexture, UI/SdlTextureUpload.h).
 		SDL_GPUDevice* m_ExternalSdlGpuDevice = nullptr;
 	};
 

@@ -29,14 +29,14 @@
 #include "Render/Device.h"
 #include "Render/EditorPreview.h"
 #include "Render/FrameGraph/FrameGraphExecutor.h"
-#include "Render/Ibl.h"
+#include "Render/IBL.h"
 #include "Render/MaterialPreview.h"
 #include "Render/MaterialProgram.h"
 #include "Render/ModelAsset.h"
 #include "Render/ModelViewer.h"
 #include "Render/Renderer.h"
 #include "Render/Tangents.h"
-#include "Render/Ui/SdlTextureUpload.h"
+#include "Render/UI/SdlTextureUpload.h"
 
 using namespace render;
 

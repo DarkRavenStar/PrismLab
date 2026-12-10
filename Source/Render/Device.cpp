@@ -11,7 +11,7 @@
 #include "SDL3/SDL.h"
 #include "SDL3/SDL_gpu.h"
 
-#include "Ibl.h" // CUBE_FACE_COUNT
+#include "IBL.h" // CUBE_FACE_COUNT
 #include "TextureFormatInfo.h"
 #include "Vulkan/VulkanDevice.h"
 #include "Vulkan/VulkanMemory.h"

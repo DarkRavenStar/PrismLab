@@ -22,7 +22,7 @@ WHAT IT CHANGES
        Standard, C library, operating-system and SDK headers stay angled.
     2. A quoted-to-be include is NOT quoted when a file of that name exists next to the including file and is a different
        file than the include-root one (quoted includes look in the including file's folder first: `"UI/X.h"` in
-       Source/Render would find Source/Render/Ui/X.h instead of Source/UI/X.h). It stays angled and is counted as "shadowed".
+       Source/Render would find Source/Render/UI/X.h instead of Source/UI/X.h). It stays angled and is counted as "shadowed".
     3. Every run of include lines (blank lines inside a run allowed; a comment line, `#if`, `#define` or code ends it) is regrouped, one blank line between groups. Trailing `// comments` travel with their line.
        A line inside a block comment, a raw string or a continued `//` comment is not an include: it is never quoted or moved,
        and it ends the run. An include line that opens such a comment keeps its position and is a run of its own.
@@ -381,7 +381,7 @@ def selftest():
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for name in ("Source/Core/Hash.h", "Source/UI/Panel.h", "Source/Render/Ui/Panel.h", "Source/Render/Renderer.cpp"):
+        for name in ("Source/Core/Hash.h", "Source/UI/Panel.h", "Source/Render/UI/Panel.h", "Source/Render/Renderer.cpp"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text("", encoding="utf-8")
 
@@ -413,7 +413,7 @@ def selftest():
         expect("runs", run('#include <b>\n#include <a>\n// c\n#include <d>\n#include <c>\n#if X\n#include <f>\n#include <e>\n#endif\n',
                            "a.h"),
                '#include <a>\n#include <b>\n// c\n#include <c>\n#include <d>\n#if X\n#include <e>\n#include <f>\n#endif\n')
-        # shadow: Source/Render/Ui/Panel.h exists next to the includer, so <UI/Panel.h> stays angled; <Core/Hash.h> has no twin
+        # shadow: Source/Render/UI/Panel.h exists next to the includer, so <UI/Panel.h> stays angled; <Core/Hash.h> has no twin
         shadow_stats = Stats()
         process('#include <UI/Panel.h>\n#include <Core/Hash.h>\n', "Source/Render/Renderer.cpp", root, shadow_stats)
         if len(shadow_stats.shadowed) != 1 or shadow_stats.quoted != 1:

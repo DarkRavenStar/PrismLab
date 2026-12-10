@@ -17,7 +17,7 @@
 
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
-#include "Render/Ibl.h"
+#include "Render/IBL.h"
 #include "Render/ModelShowcase.h"
 #include "Render/ModelViewer.h"
 #include "Render/Renderer.h"

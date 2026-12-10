@@ -20,7 +20,7 @@
 #include "GpuTestSupport.h"
 
 #include "Render/Device.h"
-#include "Render/Ibl.h" // CUBE_FACE_COUNT
+#include "Render/IBL.h" // CUBE_FACE_COUNT
 #include "Render/TextureFormatInfo.h"
 
 using namespace render;

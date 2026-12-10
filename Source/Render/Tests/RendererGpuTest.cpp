@@ -25,14 +25,14 @@
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
 #include "Render/FrameGraph/FrameGraphExecutor.h"
-#include "Render/Ibl.h"
+#include "Render/IBL.h"
 #include "Render/MaterialPreview.h"
 #include "Render/ModelViewer.h"
 #include "Render/ParticleSystem.h"
 #include "Render/Renderer.h"
 #include "Render/StressScene.h"
 #include "Render/Tangents.h"
-#include "Render/Ui/SdlTextureUpload.h"
+#include "Render/UI/SdlTextureUpload.h"
 
 using namespace render;
 

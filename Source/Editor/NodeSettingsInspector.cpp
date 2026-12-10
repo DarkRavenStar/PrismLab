@@ -11,7 +11,7 @@
 #include "Scene/SceneJson.h"
 #include "UI/Canvas.h"
 #include "UI/Inspector.h"
-#include "UI/UiReflection.h"
+#include "UI/UIReflection.h"
 
 REFLECT_DECLARE_MODULE(prismlab_editor_lib);
 
@@ -55,7 +55,7 @@ namespace editor
 	{
 		MetaRegister_prismlab_editor_lib(registry);
 		// CanvasStats (plotted in the trace), FontSettings, TextStyle
-		ui::RegisterUiReflection(registry);
+		ui::RegisterUIReflection(registry);
 
 		// NodeRecord, LocalTransform, SceneTables: the outliner inspector and the scene file
 		scene::RegisterSceneReflection(registry);

@@ -1,4 +1,4 @@
-// Source/Render/Ui/StatsPanel.cpp
+// Source/Render/UI/StatsPanel.cpp
 // ImGui renderer stats panel.
 #include "StatsPanel.h"
 

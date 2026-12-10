@@ -20,7 +20,7 @@
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
 #include "Render/Renderer.h"
-#include "Render/Ui/MsdfTextRenderer.h"
+#include "Render/UI/MsdfTextRenderer.h"
 #include "UI/MsdfText.h"
 
 using namespace render;

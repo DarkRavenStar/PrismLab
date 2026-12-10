@@ -12,7 +12,7 @@
 
 #include "Core/BasicTypes.h"
 #include "Editor/NodeSettings.h"
-#include "Material/Ir.h"
+#include "Material/IR.h"
 #include "Render/MaterialCompile.h"
 #include "UI/GraphView.h"
 #include "UI/Inspector.h"

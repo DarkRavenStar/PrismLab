@@ -22,7 +22,7 @@
 #include "FrameGraph/FrameGraph.h"
 #include "FrameGraph/FrameGraphExecutor.h"
 #include "GraphMaterialPipelines.h"
-#include "Ibl.h"
+#include "IBL.h"
 #include "Lights.h"
 #include "MaterialCompile.h"
 #include "MaterialProgram.h"
@@ -36,7 +36,7 @@
 #include "ViewerDrawLists.h" // ViewerDraw, ViewerMaterial
 
 #include "Core/BasicTypes.h"
-#include "Material/Ir.h"
+#include "Material/IR.h"
 #include "Material/ShaderService.h"
 
 namespace render

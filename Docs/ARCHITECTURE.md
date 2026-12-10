@@ -184,7 +184,7 @@ They are standalone programs with no engine dependency and keep their own small 
 | glTF import: per-primitive processing, tangents, mesh optimisation | render core | one job range per primitive or mesh after the serial parse | implemented: [GltfImport.cpp](../Source/Render/GltfImport.cpp), [Tangents.cpp](../Source/Render/Tangents.cpp), [MeshOptimize.cpp](../Source/Render/MeshOptimize.cpp) |
 | Image decode, CPU mip generation, texture compression | render core | one job per image; `ParallelFor` over rows or block rows within a large mip | implemented: image decode in `GltfImport.cpp`, mip chains in [ModelAsset.cpp](../Source/Render/ModelAsset.cpp), block rows in [TextureCompression.cpp](../Source/Render/TextureCompression.cpp) |
 | Hi-Z reduction for occlusion culling | render core | `ParallelFor` over the rows of each level | implemented: [Occlusion.cpp](../Source/Render/Occlusion.cpp) |
-| IBL bake steps that run on the CPU (SH projection, sky tables) | render | `ParallelFor` over faces or samples | planned: [Ibl.cpp](../Source/Render/Ibl.cpp) runs on the calling thread |
+| IBL bake steps that run on the CPU (SH projection, sky tables) | render | `ParallelFor` over faces or samples | planned: [IBL.cpp](../Source/Render/IBL.cpp) runs on the calling thread |
 | Graph evaluation and topological work in large graphs | graph | level-by-level: nodes of one level run in parallel, levels in order | implemented as a library (`Source/Graph/GraphJobs.h`, tested in `LevelTests.cpp`); no application calls it yet |
 | Material lowering and optimisation of several materials | material | one job per material | implemented as a library (`CompileMaterials` in [CompileSystem.h](../Source/Material/CompileSystem.h), covered by tests); no application calls it yet, and the editor lowers its one material on the calling thread |
 | CPU interpreter reference images | material | `ParallelFor` over pixel rows | implemented: "material.interpret" in [CompileSystem.cpp](../Source/Material/CompileSystem.cpp) |
@@ -389,7 +389,7 @@ Two frames in flight are deferred until profiling shows that this serialisation 
 ### Viewport display without readback
 
 With `--renderer gpu`, `EditorGpu` ([EditorGpu.cpp](../Source/Editor/EditorGpu.cpp)) adopts the SDL renderer's `SDL_GPUDevice` when a panel first needs a device (`DeviceDesc::m_ExternalSdlGpuDevice`, not owned).
-The model viewer and the material preview then wrap their colour target in an `SDL_Texture` (`WrapSdlGpuTexture` in [SdlTextureUpload.cpp](../Source/Render/Ui/SdlTextureUpload.cpp), using `SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER`).
+The model viewer and the material preview then wrap their colour target in an `SDL_Texture` (`WrapSdlGpuTexture` in [SdlTextureUpload.cpp](../Source/Render/UI/SdlTextureUpload.cpp), using `SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER`).
 No pixels travel to the CPU and back.
 
 | Target size | Readback and upload | Zero readback | Speed-up |

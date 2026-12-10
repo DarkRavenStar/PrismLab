@@ -8,7 +8,7 @@
 #include "Core/Assert.h"
 #include "Core/Log.h"
 #include "Render/Cull.h"
-#include "Render/Ui/SdlTextureUpload.h"
+#include "Render/UI/SdlTextureUpload.h"
 
 namespace
 {
