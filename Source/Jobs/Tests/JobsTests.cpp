@@ -51,7 +51,8 @@ namespace
 		u64 a = 0;
 		u64 b = 0;
 		jobs::Counter counter;
-		jobs::Submit(
+		jobs::Submit
+		(
 			system,
 			"fib",
 			&counter,
@@ -61,7 +62,8 @@ namespace
 			}
 		);
 
-		jobs::Submit(
+		jobs::Submit
+		(
 			system,
 			"fib",
 			&counter,
@@ -86,7 +88,8 @@ TEST_CASE("JobsInlineModeRunsInSubmissionOrder")
 	jobs::Counter counter;
 	for (int i = 0; i < 16; ++i)
 	{
-		jobs::Submit(
+		jobs::Submit
+		(
 			system,
 			"job",
 			&counter,
@@ -180,7 +183,8 @@ TEST_CASE("JobsParallelForEdgeCases")
 {
 	jobs::JobSystem system(4u);
 	u32 callCount = 0;
-	jobs::ParallelFor(
+	jobs::ParallelFor
+	(
 		system,
 		"zero",
 		0,
@@ -911,7 +915,8 @@ TEST_CASE("JobsEveryWakeTypeRunsBurstsAfterSleep")
 			// A fire-and-forget job (nobody helps by waiting) must still be run by a sleeping worker.
 			std::this_thread::sleep_for(GAP);
 			std::atomic<bool> hasRun{ false };
-			jobs::Submit(
+			jobs::Submit
+			(
 				system,
 				"lonely",
 				nullptr,
@@ -1264,7 +1269,8 @@ namespace
 
 		REQUIRE(YieldUntil([&isBlockerStarted]() { return isBlockerStarted.load(); }));
 
-		jobs::SubmitBlocking(
+		jobs::SubmitBlocking
+		(
 			producerSystem,
 			"queue filler",
 			&blockers,
@@ -1284,7 +1290,8 @@ namespace
 				{
 					while (!shouldStopProducers.load(std::memory_order_relaxed))
 					{
-						jobs::SubmitBlocking(
+						jobs::SubmitBlocking
+						(
 							producerSystem,
 							"produced",
 							&shared,
@@ -2782,7 +2789,8 @@ TEST_CASE("JobsRecordAZonePerJob")
 		jobs::Counter counter;
 		for (u32 i = 0; i < 8; ++i)
 		{
-			jobs::Submit(
+			jobs::Submit
+			(
 				system,
 				"ZoneTestJob",
 				&counter,
@@ -2792,7 +2800,8 @@ TEST_CASE("JobsRecordAZonePerJob")
 			);
 		}
 
-		jobs::SubmitBlocking(
+		jobs::SubmitBlocking
+		(
 			system,
 			"ZoneTestBlockingJob",
 			&counter,
@@ -3414,7 +3423,8 @@ TEST_CASE("JobsScratchSlotSharedByTwoThreadsAsserts")
 		).join();
 
 		CHECK(g_ReportedAssertCount.load() == 1u);
-		std::thread(
+		std::thread
+		(
 			[&memory]()
 			{
 				core::ScratchScope ownSlotScope(memory, 1);
@@ -3549,7 +3559,8 @@ TEST_CASE("JobsQueueRowsShowQueuedJobs")
 	jobs::Counter queued;
 	for (u32 i = 0; i < QUEUED_JOB_COUNT; ++i)
 	{
-		jobs::Submit(
+		jobs::Submit
+		(
 			system,
 			"queued",
 			&queued,
@@ -3634,7 +3645,8 @@ TEST_CASE("JobSystemLowersLaneSizesFromAHandBuiltDesc")
 
 	jobs::Counter counter;
 	std::atomic<int> ran{ 0 };
-	jobs::SubmitBackground(
+	jobs::SubmitBackground
+	(
 		system,
 		"lowered lane",
 		&counter,
@@ -3742,7 +3754,8 @@ TEST_CASE("JobSystemDestroyedOffItsCreatorThreadGivesEveryByteBack")
 		core::Allocator{ .m_Context = &counts, .m_Functions = &COUNTING_ALLOCATOR_FUNCTIONS };
 
 	std::unique_ptr<jobs::JobSystem> system;
-	std::thread creator(
+	std::thread creator
+	(
 		[&system, &desc]
 		{
 			system = std::make_unique<jobs::JobSystem>(desc);
@@ -3777,7 +3790,8 @@ TEST_CASE("JobSystemDestroyedWhileItsCreatorThreadRuns")
 			jobs::Counter counter;
 			for (u32 i = 0; i < JOB_COUNT; ++i)
 			{
-				jobs::Submit(
+				jobs::Submit
+				(
 					used,
 					"counted",
 					&counter,

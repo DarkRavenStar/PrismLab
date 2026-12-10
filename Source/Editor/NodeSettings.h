@@ -16,7 +16,8 @@ namespace editor
 		META_PROPERTY(tooltip = "Show a thumbnail of the result inside the card")
 		bool m_ShowThumbnail = false;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip =
 				"Bypass the node: the card is dimmed and the compiled material passes its matching input through (M)"
 		)
@@ -25,13 +26,15 @@ namespace editor
 		META_PROPERTY(tooltip = "Show only the header of the card")
 		bool m_IsCollapsed = false;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip =
 				"Make this the preview node, one at a time (Ctrl+Shift+click). Only the plain Viewport placeholder follows it"
 		)
 		bool m_IsActive = false;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 160.0f,
 			max = 480.0f,

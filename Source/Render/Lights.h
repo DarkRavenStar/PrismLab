@@ -161,7 +161,8 @@ namespace render
 	META_STRUCT(inspect)
 	struct ShadowSettings
 	{
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip = "Render the shadow map of the first shadow-casting directional light"
 		)
 		bool m_IsEnabled = true;
@@ -169,7 +170,8 @@ namespace render
 		META_PROPERTY(min = 64, max = 8192, tooltip = "Shadow map size in texels")
 		u32 m_Resolution = DEFAULT_SHADOW_RESOLUTION;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 0.0f,
 			max = 8.0f,
@@ -178,7 +180,8 @@ namespace render
 		)
 		f32 m_DepthBiasTexels = 2.0f;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 0.0f,
 			max = 8.0f,

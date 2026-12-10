@@ -1031,7 +1031,10 @@ namespace codeformat
 				continue; // '(' not last on its line, or ')' not first on its line
 			}
 
-			if (IsDefinitionTail(source, tokens, close))
+			const bool isMetaMacro = tokens.m_Types[i - 1] == TokenType::IDENTIFIER &&
+				WordAt(source, tokens, i - 1).starts_with("META_");
+
+			if (!isMetaMacro && IsDefinitionTail(source, tokens, close))
 			{
 				continue;
 			}

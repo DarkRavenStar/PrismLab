@@ -597,7 +597,8 @@ TEST_CASE("SimdCullSpheresAgreesWithIsSphereInFrustumAwayFromPlanes")
 	u32 cursor = 0;
 	for (u32 i = 0; i < COUNT; ++i)
 	{
-		const bool expected = IsSphereInFrustum(
+		const bool expected = IsSphereInFrustum
+		(
 			frustum,
 			{
 				{ x[i], y[i], z[i] },

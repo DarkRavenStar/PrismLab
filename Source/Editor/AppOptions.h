@@ -24,7 +24,8 @@ namespace editor
 		META_PROPERTY(tooltip = "Record the self test to numbered PNG files using this path prefix")
 		std::string m_SelfTestFramePrefix;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip =
 				"Start the Tracy profiler; connect tracy-profiler or tracy-capture to 127.0.0.1"
 		)
@@ -58,7 +59,8 @@ namespace editor
 		META_PROPERTY(tooltip = "Print frame timings at exit")
 		bool m_ShouldReportTiming = false;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip =
 				"Never rest between frames (benchmarks); by default frames are limited to save power"
 		)
@@ -92,7 +94,8 @@ namespace editor
 		META_PROPERTY(tooltip = "Rebuild the default dock layout even if imgui.ini has one")
 		bool m_ShouldResetLayout = false;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip = "Job system worker threads, -1 = hardware threads minus one, 0 = inline"
 		)
 		i32 m_WorkerThreadCount = -1;

@@ -100,14 +100,16 @@ namespace material
 		META_PROPERTY(tooltip = "Path of dxc, empty = search for it")
 		std::string m_DxcPath{}; // empty: FindDxc()
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip =
 				"Compile inside this process with dxcompiler (about twice as fast as starting dxc, "
 				"Source/Material/BENCHMARKS.md); falls back to the dxc process when the library is not available"
 		)
 		bool m_UseInProcessCompiler = true;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip =
 				"Folder holding Microsoft's signing dxil.dll (FindDxilFolder()); empty = whatever the compiler finds itself"
 		)

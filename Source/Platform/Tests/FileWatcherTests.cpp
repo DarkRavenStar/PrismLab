@@ -504,7 +504,8 @@ TEST_CASE("file watcher: polled from a job, with no thread of its own")
 	{
 		jobs::Counter counter;
 		WatchedFolder* watched = &folder;
-		jobs::Submit(
+		jobs::Submit
+		(
 			jobSystem,
 			"PollFileWatcher",
 			&counter,

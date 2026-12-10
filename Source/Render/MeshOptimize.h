@@ -32,13 +32,15 @@ namespace render
 	META_STRUCT(inspect)
 	struct MeshOptimizeOptions
 	{
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip =
 				"Reorder triangles for the GPU post-transform vertex cache (meshopt_optimizeVertexCache)"
 		)
 		bool m_IsCacheOptimized = true;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip =
 				"Reorder vertices in the order they are first used, so the vertex fetch reads linearly (meshopt_optimizeVertexFetchRemap)"
 		)

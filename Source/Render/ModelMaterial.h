@@ -53,7 +53,8 @@ namespace render
 		SamplerFilter m_MinFilter = SamplerFilter::LINEAR;
 		SamplerFilter m_MipFilter = SamplerFilter::LINEAR;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip =
 				"false: the sampler never reads below mip level 0 (glTF NEAREST / LINEAR minification filters)"
 		)
@@ -95,7 +96,8 @@ namespace render
 		f32 m_Roughness = 1.0f;
 		f32 m_Emissive[3] = {};
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			min = 0.0f,
 			tooltip = "KHR_materials_emissive_strength: multiplies the emissive factor"
 		)
@@ -106,14 +108,16 @@ namespace render
 		AlphaMode m_AlphaMode = AlphaMode::OPAQUE_SURFACE;
 		bool m_IsDoubleSided = false;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			min = 1.0f,
 			max = 3.0f,
 			tooltip = "KHR_materials_ior: index of refraction, sets the reflectance of non-metals"
 		)
 		f32 m_Ior = DEFAULT_IOR;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			min = 0.0f,
 			max = 1.0f,
 			tooltip = "KHR_materials_specular: strength of the dielectric reflection"
@@ -156,7 +160,8 @@ namespace render
 		)
 		f32 m_ThicknessFactor = 0.0f;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			min = 0.0f,
 			tooltip =
 				"KHR_materials_volume: distance at which light passing through is tinted by the attenuation colour"

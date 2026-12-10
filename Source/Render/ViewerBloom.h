@@ -17,7 +17,8 @@ namespace render
 	{
 		bool m_IsEnabled = true;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 0.0f,
 			max = 64.0f,
@@ -56,7 +57,8 @@ namespace render
 		)
 		f32 m_Scatter = 0.75f;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			min = 1,
 			max = 6,
 			tooltip = "Halved levels of the blur; fewer when the picture is too small"

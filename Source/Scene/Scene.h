@@ -83,7 +83,8 @@ namespace scene
 		META_PROPERTY(tooltip = "Index of the model instance this node draws, 4294967295 for none")
 		u32 m_ModelInstance = NO_LINK;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip = "Index of the glTF node this node was imported from, 4294967295 for none"
 		)
 		u32 m_SourceNode = NO_LINK;

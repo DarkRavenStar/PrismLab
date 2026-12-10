@@ -769,15 +769,12 @@ namespace
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		const bool lowered = fixture.m_IsValid &&
-			material::Lower
-			(
-				fixture.m_Graph,
-				Catalog(),
-				fixture.m_Defaults,
-				{ .m_BakeDefaults = bakeDefaults },
-				ir,
-				diagnostics
-			);
+			material::Lower(fixture.m_Graph,
+							Catalog(),
+							fixture.m_Defaults,
+							{ .m_BakeDefaults = bakeDefaults },
+							ir,
+							diagnostics);
 
 		Check(context, lowered, "lowered");
 		if (!lowered)

@@ -161,11 +161,8 @@ float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
 
 			// Gather order as (column, row) of the block: x (0, 1), y (1, 1), z (1, 0), w (0, 0).
 			lit +=
-				dot
-				(
-					passed,
-					float4(hasSecondRow, hasSecondColumn * hasSecondRow, hasSecondColumn, 1.0)
-				);
+				dot(passed,
+					float4(hasSecondRow, hasSecondColumn * hasSecondRow, hasSecondColumn, 1.0));
 		}
 	}
 

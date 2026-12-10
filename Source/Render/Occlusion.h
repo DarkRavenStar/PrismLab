@@ -50,7 +50,8 @@ namespace render
 		META_PROPERTY(tooltip = "Two-phase Hi-Z occlusion culling (GPU culling path only)")
 		bool m_IsEnabled = false;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 0.0f,
 			max = 0.01f,
@@ -59,7 +60,8 @@ namespace render
 		)
 		f32 m_DepthBias = HIZ_DEPTH_BIAS;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			min = 1.0f,
 			max = 12.0f,
 			step = 1.0f,

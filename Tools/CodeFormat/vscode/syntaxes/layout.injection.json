@@ -4,9 +4,17 @@
     "patterns": [
         {
             "include": "#template-arguments-own-line"
+        },
+        {
+            "include": "#meta-macros"
         }
     ],
     "repository": {
+        "meta-macros": {
+            "comment": "Reflection macros (META_STRUCT, META_PROPERTY, META_ENUM, ...) keep function/macro colour even when '(' sits on the next line.",
+            "match": "\\bMETA_[A-Z0-9_]+\\b",
+            "name": "entity.name.function.cpp"
+        },
         "template-arguments-own-line": {
             "comment": "A wrapped template argument list puts '<' alone on its own line and '>' first on a later line. A line-based grammar sees a lone '<' as a comparison and every type inside as a variable; this rule opens a template argument range instead and reuses the C++ grammar's own template-argument patterns inside it (better-cpp-syntax: template_call_context). A lone '<' is never a comparison in this style, because a wrapped operator chain keeps its operator at the end of the line.",
             "begin": "^\\s*(<)\\s*$",

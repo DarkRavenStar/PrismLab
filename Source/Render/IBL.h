@@ -33,7 +33,8 @@ namespace render
 	META_STRUCT(inspect)
 	struct SkyDesc
 	{
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 0.0f,
 			step = 0.01f,
@@ -41,7 +42,8 @@ namespace render
 		)
 		f32 m_Zenith[3] = { 0.10f, 0.25f, 0.60f };
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 0.0f,
 			step = 0.01f,
@@ -49,7 +51,8 @@ namespace render
 		)
 		f32 m_Horizon[3] = { 0.65f, 0.75f, 0.90f };
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 0.0f,
 			step = 0.01f,
@@ -57,14 +60,16 @@ namespace render
 		)
 		f32 m_Ground[3] = { 0.12f, 0.10f, 0.08f };
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			step = 0.01f,
 			tooltip = "Direction towards the sun; normalised on use"
 		)
 		f32 m_SunDirection[3] = { 0.4f, 0.7f, 0.3f };
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 0.0f,
 			step = 0.5f,
@@ -155,7 +160,8 @@ namespace render
 		u32 m_SpecularSize = 128;
 
 		// mip i is prefiltered for roughness i / (m_SpecularMipCount - 1); 8 reaches 1 texel from 128
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			min = 1,
 			max = 12,
 			tooltip = "Mip i is prefiltered for roughness i / (count - 1)"

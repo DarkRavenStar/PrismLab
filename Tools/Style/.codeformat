@@ -9,7 +9,7 @@ MaxRounds: 4                        # at most this many clang-format + codeforma
 ColumnLimit: 100                    # measures lines for TrailingCommentAbove; keep equal to .clang-format
 TabWidth: 4                         # columns a tab counts for when measuring; keep equal to .clang-format
 ParenOwnLine: CallsAndDeclarations  # '(' of a wrapped call or declaration on its own line (Calls | CallsAndDeclarations | Off)
-ParenOwnLineMinArguments: 1         # a call or declaration that wraps past the column limit puts its '(' on its own line, one argument or more
+ParenOwnLineMinArguments: 0         # every multi-line call, declaration, or macro puts its '(' on its own line
 TrailingComma: true
 BraceOwnLine: true
 ExpandInitializer:

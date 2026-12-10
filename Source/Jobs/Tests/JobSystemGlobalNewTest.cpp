@@ -113,7 +113,8 @@ namespace
 	u64 CountThreadStartAllocations()
 	{
 		StartCounting();
-		std::thread thread(
+		std::thread thread
+		(
 			[]
 			{
 			}

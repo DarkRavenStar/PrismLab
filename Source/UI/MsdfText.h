@@ -58,7 +58,8 @@ namespace ui
 	META_STRUCT(inspect)
 	struct FontSettings
 	{
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			tooltip =
 				"Where glyph outlines come from: FreeType (default), or stb_truetype kept as the small alternative"
 		)

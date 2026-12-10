@@ -377,7 +377,8 @@ namespace
 		std::vector<unsigned> counts = { 1, 2, 4, 8, 16 };
 		counts.erase
 		(
-			std::remove_if(
+			std::remove_if
+			(
 				counts.begin(),
 				counts.end(),
 				[&](unsigned n)

@@ -295,8 +295,10 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 
 	// Degenerate input gives an empty fit.
 	CHECK(FitDirectionalShadow({}, a, resolution).m_Resolution == 0);
-	CHECK(
-		FitDirectionalShadow(
+	CHECK
+	(
+		FitDirectionalShadow
+		(
 			direction,
 			{
 				{},

@@ -1,7 +1,7 @@
 {
     // Portable workspace settings: no machine specific path lives here. Put machine specific values in your user settings.
     // clangd is the language server (completion, hover, diagnostics); the C/C++ extension's IntelliSense stays off so the two
-    // do not fight. clangd reads build/window/compile_commands.json through .clangd (run "window: configure" once).
+    // do not fight. clangd reads compile_commands.json at the repo root through .clangd (run "prismlab: generate compile_commands.json").
     "clangd.enable": true,
     "clangd.enableHover": true,
     "clangd.arguments": [
@@ -18,7 +18,7 @@
     "C_Cpp.clang_format_fallbackStyle": "none",
     "C_Cpp.default.cppStandard": "c++20",
     "C_Cpp.default.cStandard": "c17",
-    "C_Cpp.default.compileCommands": "${workspaceFolder}/build/window/compile_commands.json",
+    "C_Cpp.default.compileCommands": "${workspaceFolder}/compile_commands.json",
     "cmake.configureOnOpen": false,
     "C_Cpp.files.exclude": {
         "**/.git": true,
@@ -54,22 +54,24 @@
         "*.mtlx": "xml"
     },
 
+    // Colour reflection/preprocessor macros (META_STRUCT, META_PROPERTY, ...) yellow like functions under clangd.
+    "editor.semanticTokenColorCustomizations": {
+        "rules": {
+            "macro": "#DCDCAA",
+            "macro.*": "#DCDCAA"
+        }
+    },
+
     // Formatting. The repository style is clang-format (.clang-format) followed by codeformat (.codeformat), see Docs/TOOLS.md.
-    // Raw clang-format alone (what the C/C++ extension runs on save) cannot lay out the rules codeformat adds, for example
-    // an open parenthesis on its own line, so a plain Format Document would produce text that check.py then flags.
-    // Format on save is therefore off here. Pick one of the three ways in Docs/TOOLS.md:
-    //   1. install codeformat-cpp.vsix and use the commented-out block below (it never touches files under ThirdParty/);
-    //   2. a run-on-save extension that calls: python -IB Tools/format.py --file ${file};
-    //   3. run the task "prismlab: format active file" (or `python -IB Tools/format.py --staged` before committing).
+    // codeformat.codeformat-cpp runs both on save and skips ThirdParty/ automatically (Exclude in .codeformat).
+    // If the extension is not installed yet, VS Code will not silently run raw clang-format; install codeformat-cpp.vsix
+    // (or run the task "prismlab: format active file" / `python -IB Tools/format.py --staged`).
     "[cpp]": {
-        "editor.formatOnSave": false
-        // After installing codeformat-cpp.vsix, replace the line above with these two:
-        // "editor.defaultFormatter": "codeformat.codeformat-cpp",
-        // "editor.formatOnSave": true
+        "editor.defaultFormatter": "codeformat.codeformat-cpp",
+        "editor.formatOnSave": true
     },
     "[c]": {
-        "editor.formatOnSave": false
-        // "editor.defaultFormatter": "codeformat.codeformat-cpp",
-        // "editor.formatOnSave": true
+        "editor.defaultFormatter": "codeformat.codeformat-cpp",
+        "editor.formatOnSave": true
     }
 }

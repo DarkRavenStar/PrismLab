@@ -120,7 +120,8 @@ int main(int argc, char** argv)
 	for (std::size_t i = 0; i < files.size(); ++i)
 	{
 		const std::string& t = texts[i];
-		const Stats lex = Measure(
+		const Stats lex = Measure
+		(
 			reps,
 			[&]
 			{
@@ -139,7 +140,8 @@ int main(int argc, char** argv)
 			}
 		);
 
-		const Stats fm = Measure(
+		const Stats fm = Measure
+		(
 			reps,
 			[&]
 			{
@@ -147,7 +149,8 @@ int main(int argc, char** argv)
 			}
 		);
 
-		const Stats rm = Measure(
+		const Stats rm = Measure
+		(
 			reps,
 			[&]
 			{

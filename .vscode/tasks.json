@@ -16,6 +16,26 @@
             "problemMatcher": []
         },
         {
+            "label": "prismlab: ensure compile_commands.json",
+            "type": "shell",
+            "command": "python -IB Tools/gen_compile_commands.py --if-missing",
+            "runOptions": {
+                "runOn": "folderOpen"
+            },
+            "presentation": {
+                "reveal": "silent",
+                "panel": "dedicated",
+                "clear": false
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: generate compile_commands.json",
+            "type": "shell",
+            "command": "python -IB Tools/gen_compile_commands.py",
+            "problemMatcher": []
+        },
+        {
             "label": "window: configure",
             "type": "shell",
             "command": "python -IB Tools/toolchains.py run window -- cmake --preset window",

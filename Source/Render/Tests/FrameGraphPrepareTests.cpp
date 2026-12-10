@@ -86,7 +86,8 @@ TEST_CASE("PrepareOfACulledPassNeverRuns")
 		ResetFrameGraph(graph);
 		std::atomic<u32> keptRuns{ 0 };
 		std::atomic<u32> culledRuns{ 0 };
-		AddTargetPass(
+		AddTargetPass
+		(
 			graph,
 			"Kept",
 			true,
@@ -96,7 +97,8 @@ TEST_CASE("PrepareOfACulledPassNeverRuns")
 			}
 		);
 
-		AddTargetPass(
+		AddTargetPass
+		(
 			graph,
 			"Culled",
 			false,
@@ -172,7 +174,8 @@ TEST_CASE("OneJobPerSurvivingPrepareAndNoneWithoutPrepare")
 	for (u32 i = 0; i < PREPARED_PASS_COUNT; ++i)
 	{
 		names.push_back("Prepared" + std::to_string(i));
-		AddTargetPass(
+		AddTargetPass
+		(
 			graph,
 			names.back().c_str(),
 			true,
@@ -254,7 +257,8 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 		isOnCaller = isOnCaller && jobs::CurrentThreadIndex(threadIdentity) == 0;
 	};
 
-	AddTargetPass(
+	AddTargetPass
+	(
 		graph,
 		"A",
 		true,
@@ -264,7 +268,8 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 		}
 	);
 
-	AddTargetPass(
+	AddTargetPass
+	(
 		graph,
 		"B",
 		true,
@@ -274,7 +279,8 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 		}
 	);
 
-	AddTargetPass(
+	AddTargetPass
+	(
 		graph,
 		"C",
 		true,
@@ -340,7 +346,8 @@ TEST_CASE("AGraphThatIsNotCompiledPreparesNothing")
 	FrameGraph graph;
 	ResetFrameGraph(graph);
 	u32 runs = 0;
-	AddTargetPass(
+	AddTargetPass
+	(
 		graph,
 		"Pass",
 		true,

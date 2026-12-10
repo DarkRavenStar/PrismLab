@@ -573,7 +573,8 @@ TEST_CASE("ViewerOpaqueBatchesKeepMirroredAndDoubleSidedDrawsApart")
 		MakeDraw(OPAQUE_MATERIAL, 3.0f), // 2
 		MakeDraw(OPAQUE_MATERIAL, 4.0f), // 3: mirrored
 		MakeDraw(doubleSidedMaterial, 0.5f), // 4: the nearest, but double sided
-		MakeDraw(
+		MakeDraw
+		(
 			doubleSidedMaterial,
 			5.0f
 		), // 5: double sided and mirrored: the winding does not matter

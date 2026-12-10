@@ -206,7 +206,8 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	);
 
 	// A box that reaches the camera plane cannot be bounded; behind the camera likewise.
-	CHECK(!ProjectSphere(
+	CHECK(!ProjectSphere
+	(
 			   camera,
 			   {
 				   { 0.0f, 0.0f, -0.5f },
@@ -217,7 +218,8 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	)
 			   .m_IsValid);
 
-	CHECK(!ProjectSphere(
+	CHECK(!ProjectSphere
+	(
 			   camera,
 			   {
 				   { 0.0f, 0.0f, 5.0f },
@@ -252,7 +254,8 @@ TEST_CASE("AWallHidesWhatIsBehindItAndNotWhatIsInFrontOrInside")
 	const std::vector<f32> wall(static_cast<size_t>(WIDTH) * HEIGHT, wallDepth);
 	HizPyramid pyramid;
 	BuildHizPyramid(wall.data(), WIDTH, HEIGHT, pyramid);
-	CHECK(IsSphereOccluded(
+	CHECK(IsSphereOccluded
+	(
 		pyramid,
 		camera,
 		{
@@ -263,7 +266,8 @@ TEST_CASE("AWallHidesWhatIsBehindItAndNotWhatIsInFrontOrInside")
 		HEIGHT
 	)); // behind
 
-	CHECK(!IsSphereOccluded(
+	CHECK(!IsSphereOccluded
+	(
 		pyramid,
 		camera,
 		{
@@ -274,7 +278,8 @@ TEST_CASE("AWallHidesWhatIsBehindItAndNotWhatIsInFrontOrInside")
 		HEIGHT
 	)); // in front
 
-	CHECK(!IsSphereOccluded(
+	CHECK(!IsSphereOccluded
+	(
 		pyramid,
 		camera,
 		{
@@ -285,7 +290,8 @@ TEST_CASE("AWallHidesWhatIsBehindItAndNotWhatIsInFrontOrInside")
 		HEIGHT
 	)); // sticks through the wall
 
-	CHECK(!IsSphereOccluded(
+	CHECK(!IsSphereOccluded
+	(
 		pyramid,
 		camera,
 		{
@@ -475,7 +481,8 @@ TEST_CASE("ASphereNeedingTooManyTexelsCountsAsVisible")
 	pyramid.m_LevelCount = 1; // the "Most pyramid levels" setting at its lowest
 	CHECK(!IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));
 	// A small sphere still fits the bound at level 0 and stays hidden.
-	CHECK(IsSphereOccluded(
+	CHECK(IsSphereOccluded
+	(
 		pyramid,
 		camera,
 		{

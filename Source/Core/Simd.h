@@ -337,7 +337,8 @@ namespace core::simd
 
 	inline Float4 Add(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane(
+		return scalar_backend::PerLane
+		(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -348,7 +349,8 @@ namespace core::simd
 	}
 	inline Float4 Sub(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane(
+		return scalar_backend::PerLane
+		(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -359,7 +361,8 @@ namespace core::simd
 	}
 	inline Float4 Mul(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane(
+		return scalar_backend::PerLane
+		(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -370,7 +373,8 @@ namespace core::simd
 	}
 	inline Float4 Min(Float4 a, Float4 b)  // x86 rule: the second operand when unordered
 	{
-		return scalar_backend::PerLane(
+		return scalar_backend::PerLane
+		(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -381,7 +385,8 @@ namespace core::simd
 	}
 	inline Float4 Max(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane(
+		return scalar_backend::PerLane
+		(
 			a,
 			b,
 			[](f32 x, f32 y)
@@ -392,7 +397,8 @@ namespace core::simd
 	}
 	inline Float4 Sqrt(Float4 a)
 	{
-		return scalar_backend::PerLane(
+		return scalar_backend::PerLane
+		(
 			a,
 			a,
 			[](f32 x, f32)
@@ -416,7 +422,8 @@ namespace core::simd
 // A mask lane is 1.0f (true) or 0.0f (false) here; only And, MoveMask and Select read it.
 	inline Float4 GreaterEqual(Float4 a, Float4 b)
 	{
-		return scalar_backend::PerLane(
+		return scalar_backend::PerLane
+		(
 			a,
 			b,
 			[](f32 x, f32 y)

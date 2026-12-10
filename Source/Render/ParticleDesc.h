@@ -19,7 +19,8 @@ namespace render
 		META_PROPERTY(ui.drag, step = 0.05f, tooltip = "World position the particles spawn around")
 		f32 m_EmitterPosition[3] = { 0.0f, 0.0f, 0.0f };
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			min = 0.0f,
 			step = 0.05f,
@@ -27,7 +28,8 @@ namespace render
 		)
 		f32 m_SpawnRadius = 2.0f;
 
-		META_PROPERTY(
+		META_PROPERTY
+		(
 			ui.drag,
 			step = 0.05f,
 			tooltip = "Acceleration, world units per second squared"

@@ -303,7 +303,8 @@ namespace
 					return false;
 				}
 			}
-			else if (!AppendChange(
+			else if (!AppendChange
+					 (
 						 native,
 						 FileChangeType::OVERFLOWED,
 						 nullptr,

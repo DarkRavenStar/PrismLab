@@ -379,14 +379,11 @@ namespace codeformat
 					// with the author's breaks, the two disagree and neither is restored (see DropConflicts).
 					if (!gaps.empty())
 					{
-						Add
-						(
-							AuthorBreakKind::OPERATOR_CHAIN,
+						Add(AuthorBreakKind::OPERATOR_CHAIN,
 							begin,
 							end,
 							FindFirstOperand(begin, op.m_First, operators),
-							allAtLineEnd ? gaps : std::vector<u32>()
-						);
+							allAtLineEnd ? gaps : std::vector<u32>());
 					}
 				}
 			}
@@ -413,14 +410,11 @@ namespace codeformat
 				if (accessCount >= 2)
 				{
 					// Fewer than two broken accesses: not written one call per line; recorded without breaks (see DropConflicts).
-					Add
-					(
-						AuthorBreakKind::METHOD_CHAIN,
+					Add(AuthorBreakKind::METHOD_CHAIN,
 						begin,
 						end,
 						begin,
-						gaps.size() >= 2 ? gaps : std::vector<u32>()
-					);
+						gaps.size() >= 2 ? gaps : std::vector<u32>());
 				}
 			}
 

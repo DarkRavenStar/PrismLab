@@ -320,7 +320,8 @@ TEST_CASE("AFrameWithMissingBlocksIsCorruptBeforeAnyAllocation")
 	constexpr u32 LARGE = MAX_BLOCK_SIZE;
 	const std::vector<u8> frames[] =
 	{
-		MakeFrameWithoutBlockBytes(
+		MakeFrameWithoutBlockBytes
+		(
 			LARGE,
 			LARGE,
 			100

@@ -99,14 +99,16 @@ TEST_CASE("HashThroughputFnvVersusXxh3")
 			.count();
 	};
 
-	const double fnvMs = timeMs(
+	const double fnvMs = timeMs
+	(
 		[&]
 		{
 			return Fnv1a64(bytes.data(), bytes.size());
 		}
 	);
 
-	const double xxhMs = timeMs(
+	const double xxhMs = timeMs
+	(
 		[&]
 		{
 			return HashBytes64(bytes.data(), bytes.size());

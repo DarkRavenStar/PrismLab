@@ -52,7 +52,8 @@ namespace
 		u64 a = 0;
 		u64 b = 0;
 		jobs::Counter counter;
-		jobs::Submit(
+		jobs::Submit
+		(
 			system,
 			"fib",
 			&counter,
@@ -62,7 +63,8 @@ namespace
 			}
 		);
 
-		jobs::Submit(
+		jobs::Submit
+		(
 			system,
 			"fib",
 			&counter,

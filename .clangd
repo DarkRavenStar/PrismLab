@@ -1,6 +1,8 @@
 # clangd settings for this repo (read by clangd in VS Code and on the command line).
+# Run `python -IB Tools/gen_compile_commands.py` to generate compile_commands.json at the repo root without creating a build/ folder.
 CompileFlags:
-  CompilationDatabase: build/window
+  CompilationDatabase: .
+  Remove: [-Werror, /WX]
 ---
 # Headers are C++ in this project. A header outside the compile database (docs examples, new files) gets its flags
 # inferred from a nearby file, which can be a C file (SDL's precompiled header); force C++20 and drop C-only flags.

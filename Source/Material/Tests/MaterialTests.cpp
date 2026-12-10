@@ -1698,7 +1698,8 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 
 	for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 	{
-		SubmitShader(
+		SubmitShader
+		(
 			*service,
 			{
 				.m_Key = { .m_Material = 1 },
@@ -1879,7 +1880,8 @@ TEST_CASE("ShaderStatusRevisionChangesOnlyWithTheResult")
 		.m_Target = ShaderTarget::SPIRV,
 	};
 
-	CHECK(
+	CHECK
+	(
 		QueryShaderStatus(*service, { .m_Material = 1 }, ShaderTarget::SPIRV).m_Revision == 0
 	); // never submitted
 
@@ -2568,7 +2570,8 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 	CHECK(ShaderHash(*process, { .m_Hlsl = hlsl }) != ShaderHash(*inProcess, { .m_Hlsl = hlsl }));
 	for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 	{
-		SubmitShader(
+		SubmitShader
+		(
 			*process,
 			{
 				.m_Key = { .m_Material = 1 },
@@ -2712,7 +2715,8 @@ TEST_CASE("DxilFolderIsFoundAndHandedOnWithoutEditingPath")
 		nullptr
 	);
 
-	SubmitShader(
+	SubmitShader
+	(
 		*child,
 		{
 			.m_Key = { .m_Material = 2 },

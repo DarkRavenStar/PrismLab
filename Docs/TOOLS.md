@@ -92,7 +92,7 @@ The extension makes no edits to an excluded file, unless a `.clang-format` of it
 1. Get `codeformat-cpp.vsix`: download it from the GitHub Release of the repository, or build it: `cd Tools/CodeFormat/vscode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `dist/codeformat-cpp.vsix`; `node_modules`, `out` and `dist` are not committed).
 2. Install it: `code --install-extension codeformat-cpp.vsix`, then reload VS Code.
 3. Build `codeformat` once (`python -IB Tools/format.py --all --check` does it) and put `Tools/CodeFormat/Formatter/build/msvc/Release` on `PATH`, or set `codeformat.codeformatPath`; `clang-format` must be on `PATH` or set in `codeformat.clangFormatPath`.
-4. In `.vscode/settings.json` replace `"editor.formatOnSave": false` in `[cpp]` (and `[c]`) with the two commented-out lines beside it: `"editor.defaultFormatter": "codeformat.codeformat-cpp"` and `"editor.formatOnSave": true`.
+4. `.vscode/settings.json` already sets `"editor.defaultFormatter": "codeformat.codeformat-cpp"` and `"editor.formatOnSave": true` for `[cpp]` and `[c]`, so saving any first-party file formats it automatically while leaving `ThirdParty/` untouched.
 
 ### 2. Run on save with any editor that has a run-on-save extension
 

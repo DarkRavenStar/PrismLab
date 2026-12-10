@@ -268,7 +268,8 @@ int main(int argc, char** argv)
 	std::vector<DrawItem> scratchItems;
 	DrawList stream;
 	InstanceTable builtTable;
-	const f64 buildSerialMs = BestOf(
+	const f64 buildSerialMs = BestOf
+	(
 		repeat,
 		none,
 		[&]()

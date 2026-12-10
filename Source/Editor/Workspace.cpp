@@ -4005,7 +4005,8 @@ namespace editor
 	std::vector<ShortcutRow> KeyboardShortcutRows()
 	{
 		std::vector<ShortcutRow> rows = CommandShortcutRows();
-		std::erase_if(
+		std::erase_if
+		(
 			rows,
 			[](const ShortcutRow& row) { return row.m_Keys.empty(); }
 		);

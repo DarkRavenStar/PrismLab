@@ -1188,7 +1188,8 @@ namespace material
 			result = { arguments[0].x, arguments[0].x, arguments[0].x, arguments[0].x };
 			break;
 		case Op::ADD:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1199,7 +1200,8 @@ namespace material
 
 			break;
 		case Op::SUBTRACT:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1210,7 +1212,8 @@ namespace material
 
 			break;
 		case Op::MULTIPLY:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				arguments[1],
 				[](f32 x, f32 y)
@@ -1253,7 +1256,8 @@ namespace material
 
 			break;
 		case Op::ABSOLUTE:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				[](f32 x)
 				{
@@ -1264,7 +1268,8 @@ namespace material
 			break;
 		case Op::SQUARE_ROOT: result = PerComponent(arguments[0], SquareRootOrZero); break;
 		case Op::SINE:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				[](f32 x)
 				{
@@ -1274,7 +1279,8 @@ namespace material
 
 			break;
 		case Op::COSINE:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				[](f32 x)
 				{
@@ -1284,7 +1290,8 @@ namespace material
 
 			break;
 		case Op::FLOOR:
-			result = PerComponent(
+			result = PerComponent
+			(
 				arguments[0],
 				[](f32 x)
 				{

@@ -1999,11 +1999,8 @@ namespace render
 					GetRows(graph.m_PassColorAttachments, p.m_ColorAttachments);
 
 				bool hasSameAttachments = firstColors.size() == colors.size() &&
-					SameTexture
-					(
-						firstPass.m_DepthAttachment.m_Texture,
-						p.m_DepthAttachment.m_Texture
-					);
+					SameTexture(firstPass.m_DepthAttachment.m_Texture,
+								p.m_DepthAttachment.m_Texture);
 
 				bool keepsContents = IsValid(p.m_DepthAttachment.m_Texture)
 					? p.m_DepthAttachment.m_Desc.m_KeepsContents

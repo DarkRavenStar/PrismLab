@@ -63,7 +63,8 @@ namespace material
 		}
 
 		// Keep glslang initialized for the lifetime of the process: services and concurrent calls can overlap.
-		std::call_once(
+		std::call_once
+		(
 			g_GlslangOnce,
 			[] { g_GlslangReady = glslang::InitializeProcess(); }
 		);

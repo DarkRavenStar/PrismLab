@@ -124,7 +124,8 @@ TEST_CASE("MeshWindingFacesOutwards")
 TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 {
 	const CullView view = MakeTestView();
-	CHECK(IsSphereInFrustum(
+	CHECK(IsSphereInFrustum
+	(
 		view.m_Frustum,
 		{
 			{ 0, 0, 0 },
@@ -132,7 +133,8 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 		}
 	));
 
-	CHECK(IsSphereInFrustum(
+	CHECK(IsSphereInFrustum
+	(
 		view.m_Frustum,
 		{
 			{ 0, 0, -90 },
@@ -140,7 +142,8 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 		}
 	));
 
-	CHECK(!IsSphereInFrustum(
+	CHECK(!IsSphereInFrustum
+	(
 		view.m_Frustum,
 		{
 			{ 0, 0, -120 },
@@ -148,7 +151,8 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 		}
 	)); // beyond far
 
-	CHECK(!IsSphereInFrustum(
+	CHECK(!IsSphereInFrustum
+	(
 		view.m_Frustum,
 		{
 			{ 0, 0, 20 },
@@ -156,7 +160,8 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 		}
 	)); // behind the camera
 
-	CHECK(!IsSphereInFrustum(
+	CHECK(!IsSphereInFrustum
+	(
 		view.m_Frustum,
 		{
 			{ 100, 0, 0 },
@@ -164,7 +169,8 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 		}
 	)); // far to the right
 
-	CHECK(IsSphereInFrustum(
+	CHECK(IsSphereInFrustum
+	(
 		view.m_Frustum,
 		{
 			{ 10.5f, 0, 0 },
@@ -172,7 +178,8 @@ TEST_CASE("FrustumAcceptsAndRejectsSpheres")
 		}
 	)); // straddles the right plane (edge at x = 10)
 
-	CHECK(!IsSphereInFrustum(
+	CHECK(!IsSphereInFrustum
+	(
 		view.m_Frustum,
 		{
 			{ 0, -100, 0 },
@@ -690,7 +697,8 @@ TEST_CASE("SortKeyFieldsRoundTrip")
 									   })
 	); // mesh outranks material and depth
 
-	CHECK(
+	CHECK
+	(
 		MakeSortKey({ .m_NormalizedDepth = 0.2f }) < MakeSortKey({ .m_NormalizedDepth = 0.3f })
 	); // nearer sorts first
 }

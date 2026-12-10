@@ -47,7 +47,8 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 		Multiply(Perspective(PI * 0.5f, 1.0f, 0.1f, 100.0f), LookAt(eye, { 0, 0, 0 }, { 0, 1, 0 }))
 	);
 
-	CHECK(IsSphereInFrustum(
+	CHECK(IsSphereInFrustum
+	(
 		frustum,
 		{
 			{ 0, 0, 0 },
@@ -55,7 +56,8 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 		}
 	));
 
-	CHECK_FALSE(IsSphereInFrustum(
+	CHECK_FALSE(IsSphereInFrustum
+	(
 		frustum,
 		{
 			{ 0, 0, 200 },
@@ -63,7 +65,8 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 		}
 	));
 
-	CHECK_FALSE(IsSphereInFrustum(
+	CHECK_FALSE(IsSphereInFrustum
+	(
 		frustum,
 		{
 			{ 500, 0, 0 },
@@ -74,7 +77,8 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 	CHECK(IsSphereInFrustum
 	(
 		frustum,
-		TransformSphere(
+		TransformSphere
+		(
 			{
 				{ 0, 0, 0 },
 				1.0f,

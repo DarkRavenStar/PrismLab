@@ -170,7 +170,8 @@ namespace
 			ShapeName(shape),
 			count,
 			LevelCount(scene),
-			BestOf(
+			BestOf
+			(
 				repeat,
 				[&]()
 				{
@@ -208,7 +209,8 @@ namespace
 				}
 			);
 
-			const f64 idle = BestOf(
+			const f64 idle = BestOf
+			(
 				repeat,
 				[&]()
 				{
@@ -476,7 +478,8 @@ namespace
 				walk,
 				sizeof(walk),
 				"%8.3f",
-				BestOf(
+				BestOf
+				(
 					std::min(repeat, 3u),
 					[&]()
 					{
