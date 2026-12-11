@@ -178,6 +178,9 @@ namespace render
 		std::vector<f32> m_LodErrors;
 		// pick a level per draw by its screen-space error; false always draws the full mesh
 		bool m_UsesLods = true;
+		// the largest screen-space error in pixels a level may show (SelectLodByErrors); the editor scales it with the thermal
+		// policy (Thermal.h GetLodErrorScale)
+		f32 m_LodMaxErrorPixels = LOD_MAX_ERROR_PIXELS;
 		std::vector<ViewerDraw> m_Draws;
 		std::vector<ViewerMaterial> m_Materials;
 		// refilled by every ViewerRender; kept so that a steady frame allocates nothing for it
@@ -338,7 +341,7 @@ namespace render
 	//   * instance transforms and visibility (the editor's scene)                                 m_ContentRevision
 	//   * environment: specular cube, BRDF table, irradiance, mip count                           m_ContentRevision, handles
 	//   * bloom settings                                                                          their values
-	//   * level-of-detail switch, bounding sphere (camera fit and shadow fit)                     their values
+	//   * level-of-detail switch and error tolerance, bounding sphere (camera fit and shadow fit) their values
 	//   * lights: the packed rows the shader reads, which also name the shadow caster and its direction (not the light
 	//     handles: lights removed and added again with the same values leave the picture as it is)
 	//   * shadow settings and the shadow map (a new resolution is a new texture)                  their values, handle

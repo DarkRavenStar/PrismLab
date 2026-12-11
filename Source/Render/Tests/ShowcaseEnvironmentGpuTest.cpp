@@ -174,10 +174,27 @@ namespace
 		renderer.m_GpuCuller.m_LodMaxErrorPixels = savedLodError;
 
 		renderer.m_CullMode = CullMode::CPU;
+		const f32 savedCpuLodError = renderer.m_CpuLodMaxErrorPixels;
+		renderer.m_CpuLodMaxErrorPixels = 0.0f;
 		FrameStats cpuStats;
 		std::vector<u8> cpuLit;
 		Check(Render(renderer, scene, cpuStats, cpuLit), "renders through the CPU path");
 		Check(IsSame(fullDetailGpuLit, cpuLit), "the indirect draws give the CPU path's picture");
+		// With levels of detail on both paths (the same tolerance), the CPU path picks the GPU culler's levels.
+		renderer.m_CpuLodMaxErrorPixels = savedCpuLodError;
+		std::vector<u8> cpuLodLit;
+		Check
+		(
+			Render(renderer, scene, cpuStats, cpuLodLit),
+			"renders through the CPU path with LODs"
+		);
+
+		Check
+		(
+			IsSame(lit, cpuLodLit),
+			"the CPU path's levels of detail give the GPU path's picture"
+		);
+
 		renderer.m_CullMode = CullMode::GPU;
 
 		renderer.m_UsesPackedInstances = true;

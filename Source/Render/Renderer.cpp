@@ -3,9 +3,11 @@
 #include "Renderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 #include "SDL3/SDL.h"
@@ -24,7 +26,26 @@ namespace render
 {
 	namespace
 	{
-// Layout of the constant buffer in Forward.hlsl.
+		// Frame graph names of the Hi-Z passes and levels (literals: the graph keeps the pointers for the frame).
+		const char* const HIZ_PASS_NAMES[] = { "HizPass0", "HizPass1", "HizPass2" };
+		static_assert(std::size(HIZ_PASS_NAMES) == HizPassCount(HIZ_MAX_LEVELS));
+		const char* const HIZ_LEVEL_NAMES[HIZ_MAX_LEVELS] =
+		{
+			"HizLevel0",
+			"HizLevel1",
+			"HizLevel2",
+			"HizLevel3",
+			"HizLevel4",
+			"HizLevel5",
+			"HizLevel6",
+			"HizLevel7",
+			"HizLevel8",
+			"HizLevel9",
+			"HizLevel10",
+			"HizLevel11",
+		};
+
+		// Layout of the constant buffer in Forward.hlsl.
 		struct FrameConstants
 		{
 			core::Mat4 m_ViewProjection;
@@ -186,21 +207,23 @@ namespace render
 			Device* m_Device = nullptr;
 			const MeshTable* m_Meshes = nullptr;
 			const MeshRecord* m_Mesh = nullptr;
+			u32 m_Lod = 0; // level of detail of m_Mesh (Cull.h EncodeMeshLod)
 
 			void SetPipeline(u32) {
 			} // one pipeline; the pipeline switch is a no-op until materials bring permutations
-			void SetMesh(u32 meshIndex)
+			void SetMesh(u32 argument)
 			{
-				m_Mesh = &m_Meshes->m_Pool.m_Items[meshIndex];
+				m_Mesh = &m_Meshes->m_Pool.m_Items[MeshOfDrawArgument(argument)];
+				m_Lod = LodOfDrawArgument(argument);
 			}
 			void Draw(u32 firstInstance, u32 instanceCount)
 			{
 				DrawIndexed
 				(
 					*m_Device,
-					m_Mesh->m_IndexCount,
+					MeshLodIndexCount(*m_Mesh, m_Lod),
 					instanceCount,
-					m_Mesh->m_FirstIndex,
+					MeshLodFirstIndex(*m_Mesh, m_Lod),
 					m_Mesh->m_BaseVertex,
 					firstInstance
 				);
@@ -248,6 +271,7 @@ namespace render
 				, m_Materials(materials)
 				, m_Instances(instances)
 				, m_CullView(cullView)
+				, m_CpuCullView(cullView)
 				, m_View(view)
 				, m_Stats(stats)
 				, m_Graph(renderer.m_FrameGraph)
@@ -260,6 +284,8 @@ namespace render
 			const MaterialTable& m_Materials;
 			InstanceTable& m_Instances;
 			const CullView& m_CullView;
+			// the CPU path's view: m_CullView plus the level-of-detail inputs (ChooseFramePath)
+			CullView m_CpuCullView;
 			const ViewParameters& m_View;
 			FrameStats& m_Stats;
 			FrameGraph& m_Graph;
@@ -306,6 +332,15 @@ namespace render
 				  InstanceRowCount(frame.m_Instances) >= GPU_CULL_MIN_INSTANCES));
 
 			frame.m_UsesOcclusion = frame.m_UsesGpuCulling && renderer.m_Occlusion.m_IsEnabled;
+			// The CPU path's view: the caller's plus the level-of-detail inputs (the same projection scale as GpuCuller.cpp).
+			frame.m_CpuCullView.m_Meshes = &frame.m_Meshes;
+			frame.m_CpuCullView.m_LodMaxErrorPixels = renderer.m_CpuLodMaxErrorPixels;
+			const f32* row = frame.m_CullView.m_ViewProjection.m_Values + 4;
+			const f32 projectionScale =
+				std::sqrt(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+
+			frame.m_CpuCullView.m_PixelsPerWorldUnit =
+				projectionScale * static_cast<f32>(renderer.m_Height) * 0.5f;
 			// A compiled material brings its own lighting; otherwise an attached environment replaces the directional light.
 			frame.m_UsesEnvironment = HasRendererEnvironment(renderer) &&
 				core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
@@ -1170,7 +1205,7 @@ namespace render
 				renderer.m_Context,
 				frame.m_Instances,
 				frame.m_Materials,
-				frame.m_CullView,
+				frame.m_CpuCullView,
 				renderer.m_Scratch,
 				renderer.m_DrawStream,
 				frame.m_Stats
@@ -1357,61 +1392,84 @@ namespace render
 			AddForwardPass(frame, "Forward", true, 0, true);
 		}
 
-		// One level of the depth pyramid: a compute pass that reduces the level below (or the depth) into this one.
-		void AddHizLevelPass(SceneFrame& frame, u32 level)
+		// HIZ_LEVELS_PER_PASS levels of the depth pyramid (Hiz.hlsl CSBuildLevels): a compute pass that reduces the level below its
+		// first (or the depth) into up to that many levels; 3 passes cover the 12 levels of a 4K depth buffer.
+		void AddHizPass(SceneFrame& frame, u32 pass, u32 levelCount)
 		{
+			const u32 hizPassCount = HizPassCount(levelCount);
 			CORE_ASSERT_MESSAGE
 			(
-				level < HIZ_MAX_LEVELS,
+				pass < hizPassCount && levelCount <= HIZ_MAX_LEVELS,
 				"the pyramid has at most HIZ_MAX_LEVELS levels"
 			);
 
-			char name[32];
-			std::snprintf(name, sizeof name, "HizLevel%u", level);
+			const u32 firstLevel = pass * HIZ_LEVELS_PER_PASS;
+			const u32 passLevelCount = std::min(levelCount - firstLevel, HIZ_LEVELS_PER_PASS);
 			AddPass
 			(
 				frame.m_Graph,
-				name,
-				[&frame, level, levelName = std::string(name)](FrameGraphPassBuilder& builder)
+				HIZ_PASS_NAMES[pass],
+				[&frame, firstLevel, passLevelCount](FrameGraphPassBuilder& builder)
 				{
 					SetPassType(builder, FrameGraphPassType::COMPUTE);
 					SampleTexture
 					(
 						builder,
-						level == 0 ? frame.m_Depth : frame.m_HizLevels[level - 1]
+						firstLevel == 0 ? frame.m_Depth : frame.m_HizLevels[firstLevel - 1]
 					);
 
-					frame.m_HizLevels[level] = CreateTransientTexture
-					(
-						builder,
-						{ .m_DebugName = levelName.c_str(),
-						  .m_Width = HizLevelExtent(frame.m_Renderer.m_Width, level),
-						  .m_Height = HizLevelExtent(frame.m_Renderer.m_Height, level),
-						  .m_Format = TextureFormat::R32F }
-					);
+					for (u32 level = firstLevel; level < firstLevel + passLevelCount; ++level)
+					{
+						frame.m_HizLevels[level] = CreateTransientTexture
+						(
+							builder,
+							{ .m_DebugName = HIZ_LEVEL_NAMES[level],
+							  .m_Width = HizLevelExtent(frame.m_Renderer.m_Width, level),
+							  .m_Height = HizLevelExtent(frame.m_Renderer.m_Height, level),
+							  .m_Format = TextureFormat::R32F }
+						);
 
-					WriteStorageTexture(builder, frame.m_HizLevels[level]);
+						WriteStorageTexture(builder, frame.m_HizLevels[level]);
+					}
 				},
-				[&frame, level](const FrameGraphPassContext& context)
+				[&frame, pass, firstLevel, passLevelCount, hizPassCount](
+					const FrameGraphPassContext& context
+				)
 				{
 					Renderer& renderer = frame.m_Renderer;
 					const f64 start = GetTimeInSeconds();
-					RecordHizLevel
+					// One GPU time scope over the whole pyramid (timestamps tier): Device::m_LastFrameGpuTimings "HiZ".
+					if (pass == 0)
+					{
+						BeginGpuTimer(frame.m_Device, HIZ_GPU_TIMER_NAME);
+					}
+
+					TextureHandle levels[HIZ_LEVELS_PER_PASS];
+					for (u32 slot = 0; slot < passLevelCount; ++slot)
+					{
+						levels[slot] =
+							ResolveGraphTexture(context, frame.m_HizLevels[firstLevel + slot]);
+					}
+
+					RecordHizPass
 					(
 						renderer.m_GpuCuller,
 						ResolveGraphTexture
 						(
 							context,
-							level == 0 ? frame.m_Depth : frame.m_HizLevels[level - 1]
+							firstLevel == 0 ? frame.m_Depth : frame.m_HizLevels[firstLevel - 1]
 						),
-						level == 0 ? renderer.m_Width
-							: HizLevelExtent(renderer.m_Width, level - 1),
-						level == 0 ? renderer.m_Height
-								   : HizLevelExtent(renderer.m_Height, level - 1),
-						ResolveGraphTexture(context, frame.m_HizLevels[level]),
-						HizLevelExtent(renderer.m_Width, level),
-						HizLevelExtent(renderer.m_Height, level)
+						renderer.m_Width,
+						renderer.m_Height,
+						firstLevel,
+						levels,
+						passLevelCount
 					);
+
+					if (pass + 1 == hizPassCount)
+					{
+						EndGpuTimer(frame.m_Device);
+					}
 
 					frame.m_Stats.m_CullMs +=
 						static_cast<f32>((GetTimeInSeconds() - start) * 1000.0);
@@ -1524,9 +1582,9 @@ namespace render
 				renderer.m_Occlusion.m_MaxPyramidLevels
 			);
 
-			for (u32 level = 0; level < levelCount; ++level)
+			for (u32 pass = 0; pass < HizPassCount(levelCount); ++pass)
 			{
-				AddHizLevelPass(frame, level);
+				AddHizPass(frame, pass, levelCount);
 			}
 
 			AddCullPhase2Pass(frame, levelCount);
@@ -1586,7 +1644,7 @@ namespace render
 		//       GPU culling, one of
 		//         Cull (compute)                   frustum only: reset, count, offsets, scatter
 		//         CullPhase1 -> Forward ->         what was drawn last frame, drawn first (depth and colour cleared)
-		//         HizLevel0..n (compute) ->        the depth pyramid, one level per pass
+		//         HizPass0..n (compute) ->         the depth pyramid, HIZ_LEVELS_PER_PASS levels per pass
 		//         CullPhase2 -> UpdateHistory ->   the rest tested against the pyramid; the history for the next frame
 		//         ForwardPhase2                    loads colour and depth, draws what phase 2 found
 		//     (CPU culling has just the Forward pass)

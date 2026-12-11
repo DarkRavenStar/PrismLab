@@ -64,6 +64,7 @@
 #endif
 #include "Platform/CrashHandler.h"
 #include "Platform/FrameLimiter.h"
+#include "Platform/IdleRedraw.h"
 #include "Platform/PlatformContext.h"
 #include "Platform/ThreadQos.h"
 #include "Profile/Profile.h"
@@ -86,6 +87,9 @@ namespace
 	// Keep polling lifecycle events without rendering.
 	constexpr u32 BACKGROUND_WAIT_MILLISECONDS = 50;
 	constexpr u64 THERMAL_POLL_INTERVAL_MICROS = 1000000; // Thermal.h: poll about once per second
+	// Thermal.h SmoothThermalScale: a thermal step changes the levels of detail over about this long, not in one frame
+	constexpr f32 THERMAL_LOD_TIME_CONSTANT_SECONDS = 1.5f;
+	constexpr f32 MICROSECONDS_TO_SECONDS = 1e-6f;
 	constexpr int STARTUP_TOUR_FRAME_COUNT = 2; // a --tour is applied in the second frame
 	constexpr int WINDOW_WIDTH = 1280;
 	constexpr int WINDOW_HEIGHT = 720;
@@ -468,6 +472,12 @@ namespace
 		platform::FrameClock m_FrameClock;
 		platform::ThermalState m_ThermalState;
 		u64 m_LastThermalPollMicros = 0;
+		// The LOD error factor every LOD path uses now (Thermal.h GetLodErrorScale, smoothed); 1 = the renderer's default error.
+		f32 m_ThermalLodErrorScale = 1.0f;
+		u64 m_LastThermalLodMicros = 0;
+		// Idle redraw gate (Platform/IdleRedraw.h): an idle editor waits for the next event instead of drawing the same frame.
+		platform::IdleRedrawConfig m_IdleRedrawConfig;
+		platform::IdleRedrawState m_IdleRedrawState;
 		// On the heap: a dialog still showing at quit may answer after this function's locals are gone.
 		std::unique_ptr<FileDialogResult> m_FileDialogOwner = std::make_unique<FileDialogResult>();
 		editor::PreviewView m_PreviewView;
@@ -950,6 +960,24 @@ namespace
 		return targetFrameCount;
 	}
 
+	// The idle redraw gate is on only in an interactive window with the frame limiter: never in a headless, scripted (demo, tour,
+	// self test) or frame-counted run (smoke, screenshot, timing report, benchmark), which must draw every frame.
+	void ConfigureIdleRedraw(const HostRun& host, FrameLoop& loop)
+	{
+		const HostArguments& options = host.m_Options;
+		loop.m_IdleRedrawConfig.m_IsEnabled = loop.m_FrameLimiterConfig.m_IsEnabled &&
+			platform::IsIdleRedrawAllowed({
+				.m_IsHeadless = host.m_IsHeadless,
+				.m_IsScripted = options.m_DemoName[0] != '\0' || options.m_IsSelfTest ||
+					options.m_Workspace.m_TourPath[0] != '\0' ||
+					options.m_TourFramePrefix != nullptr ||
+					options.m_SelfTestFramePrefix != nullptr,
+				.m_CountsFrames = options.m_IsSmokeRun || options.m_ScreenshotPath != nullptr ||
+					options.m_ShouldReportTiming || options.m_ZoneSummaryPath != nullptr,
+				.m_IsBenchmark = options.m_ShouldDisableFrameLimit,
+			});
+	}
+
 	// Sets the frame loop up as it is when the first frame starts: frame target, background loads, frame limiter, GPU.
 	void InitFrameLoop(HostRun& host, FrameLoop& loop, reflect::PlotNames& plotNames)
 	{
@@ -984,6 +1012,7 @@ namespace
 			!options.m_ShouldDisableFrameLimit && options.m_DemoName[0] == '\0';
 		platform::CreateFrameLimiter(loop.m_FrameLimiterState);
 		loop.m_FrameClock = platform::GetSystemFrameClock(loop.m_FrameLimiterState);
+		ConfigureIdleRedraw(host, loop);
 		editor::EditorGpu& editorGpu = application.m_EditorGpu;
 		editorGpu.m_Context = { .m_Jobs = host.m_Jobs, .m_Allocator = host.m_Allocator };
 		// "gpu" renderer: the panels' pictures need no readback
@@ -1919,6 +1948,53 @@ namespace
 		}
 	}
 
+	// Hot device (SEVERE or CRITICAL level, or low headroom): coarser levels of detail on every LOD path (the stress renderer's GPU
+	// and CPU culling, and the model viewer), eased in over a second or two.
+	void ApplyThermalLod(HostRun& host, FrameLoop& loop, u64 nowMicros)
+	{
+		const f32 elapsedSeconds = loop.m_LastThermalLodMicros == 0
+			? 0.0f
+			: static_cast<f32>(nowMicros - loop.m_LastThermalLodMicros) * MICROSECONDS_TO_SECONDS;
+		loop.m_LastThermalLodMicros = nowMicros;
+		loop.m_ThermalLodErrorScale = platform::SmoothThermalScale
+		(
+			loop.m_ThermalLodErrorScale,
+			platform::GetLodErrorScale
+			(
+				loop.m_ThermalState,
+				loop.m_FrameLimiterConfig.m_ThermalPolicy
+			),
+			elapsedSeconds,
+			THERMAL_LOD_TIME_CONSTANT_SECONDS
+		);
+
+		EditorApplication& application = *host.m_Application;
+		application.m_StressGpu.m_Renderer.m_GpuCuller.m_LodMaxErrorPixels =
+			render::GPU_LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
+
+		application.m_StressGpu.m_Renderer.m_CpuLodMaxErrorPixels =
+			render::GPU_LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
+
+		application.m_ModelViewerGpu.m_Viewer.m_LodMaxErrorPixels =
+			render::LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
+	}
+
+	// Tells the idle redraw gate whether this frame had input or something that moves by itself: turntables and a running stress
+	// scene keep every frame.
+	void NoteIdleFrame(const HostRun& host, FrameLoop& loop, bool hasInputEvent)
+	{
+		const editor::Workspace& workspace = host.m_Application->m_Workspace;
+		const editor::ModelViewerPanel& modelViewerPanel = workspace.m_ModelViewerPanel;
+		const editor::StressPanel& stressPanel = workspace.m_StressPanel;
+		platform::IdleRedrawFrame idleFrame;
+		idleFrame.m_HasInputEvent = hasInputEvent;
+		idleFrame.m_IsAnimating =
+			(modelViewerPanel.m_WantsPicture && modelViewerPanel.m_Request.m_IsOrbiting) ||
+			(stressPanel.m_WantsPicture && stressPanel.m_IsRunning);
+
+		platform::NoteIdleRedrawFrame(loop.m_IdleRedrawState, idleFrame);
+	}
+
 	// Presents the frame, then rests to the target rate when the frame limiter is on.
 	void PresentFrame(HostRun& host, FrameLoop& loop, bool hasInputEvent)
 	{
@@ -1937,6 +2013,8 @@ namespace
 			MARK_UNUSED(platform::PollThermalState(*host.m_Platform, loop.m_ThermalState));
 		}
 
+		ApplyThermalLod(host, loop, nowMicros);
+		NoteIdleFrame(host, loop, hasInputEvent);
 		// An event ends the idle rest; the 30 frames before it returns also cover animations that follow an event.
 		MARK_UNUSED(platform::EndFrame
 		(
@@ -2020,6 +2098,16 @@ namespace
 		while (loop.m_IsRunning)
 		{
 			PROFILE_ZONE("Frame");
+			// Idle: sleep until an event arrives (it stays queued for the poll below) or the keep-alive time passes.
+			const u32 idleWaitMilliseconds =
+				platform::GetIdleWaitMilliseconds(loop.m_IdleRedrawConfig, loop.m_IdleRedrawState);
+
+			if (idleWaitMilliseconds > 0)
+			{
+				MARK_UNUSED(SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(idleWaitMilliseconds))
+				);
+			}
+
 			// anything the user did: the frame limiter leaves its idle rate at once
 			bool hasInputEvent = false;
 			PumpEvents(host, loop, hasInputEvent);

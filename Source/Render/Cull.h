@@ -24,6 +24,12 @@ namespace render
 		core::Vec3 m_CameraPosition;
 		f32 m_FarDistance = 1000.0f; // depth bits of the sort key quantize distance / m_FarDistance
 		PassType m_Pass = PassType::FORWARD;
+		// Level of detail of the CPU path (SelectInstanceLod): the mesh table that holds the levels (null = always the full mesh),
+		// the largest error in pixels a level may show (0 = always the full mesh; the thermal policy raises it, Thermal.h
+		// GetLodErrorScale) and the pixels one world unit covers at depth 1. RenderScene fills them from the renderer.
+		const MeshTable* m_Meshes = nullptr;
+		f32 m_LodMaxErrorPixels = 0.0f;
+		f32 m_PixelsPerWorldUnit = 0.0f;
 	};
 
 	CullView MakeCullView
@@ -35,28 +41,34 @@ namespace render
 	);
 
 	// ------------------------------------------------------------------------------------------------ sort key
-	// 64-bit key, most significant first: pass | pipeline | mesh | material | depth (front to back).
+	// 64-bit key, most significant first: pass | pipeline | mesh | level of detail | material | depth (front to back).
 	inline constexpr u32 KEY_BITS_PASS = 4;
 	inline constexpr u32 KEY_BITS_PIPELINE = 8;
 	inline constexpr u32 KEY_BITS_MESH = 12;
+	inline constexpr u32 KEY_BITS_LOD = 2; // level 0 (full mesh) .. MAX_GPU_LOD_COUNT - 1
 	inline constexpr u32 KEY_BITS_MATERIAL = 16;
-	inline constexpr u32 KEY_BITS_DEPTH = 24;
+	inline constexpr u32 KEY_BITS_DEPTH = 22;
 	static_assert(
-		KEY_BITS_PASS + KEY_BITS_PIPELINE + KEY_BITS_MESH + KEY_BITS_MATERIAL + KEY_BITS_DEPTH == 64
+		KEY_BITS_PASS + KEY_BITS_PIPELINE + KEY_BITS_MESH + KEY_BITS_LOD + KEY_BITS_MATERIAL +
+			KEY_BITS_DEPTH ==
+		64
 	);
+	static_assert((1u << KEY_BITS_LOD) >= MAX_GPU_LOD_COUNT, "every level fits the key");
 	inline constexpr u32 KEY_SHIFT_DEPTH = 0;
 	inline constexpr u32 KEY_SHIFT_MATERIAL = KEY_BITS_DEPTH;
-	inline constexpr u32 KEY_SHIFT_MESH = KEY_SHIFT_MATERIAL + KEY_BITS_MATERIAL;
+	inline constexpr u32 KEY_SHIFT_LOD = KEY_SHIFT_MATERIAL + KEY_BITS_MATERIAL;
+	inline constexpr u32 KEY_SHIFT_MESH = KEY_SHIFT_LOD + KEY_BITS_LOD;
 	inline constexpr u32 KEY_SHIFT_PIPELINE = KEY_SHIFT_MESH + KEY_BITS_MESH;
 	inline constexpr u32 KEY_SHIFT_PASS = KEY_SHIFT_PIPELINE + KEY_BITS_PIPELINE;
-	// A draw group is every item with the same pipeline and mesh: the key bits above the material.
-	inline constexpr u32 KEY_SHIFT_GROUP = KEY_SHIFT_MESH;
+	// A draw group is every item with the same pipeline, mesh and level: the key bits above the material.
+	inline constexpr u32 KEY_SHIFT_GROUP = KEY_SHIFT_LOD;
 
 	struct SortKeyParts
 	{
 		u32 m_Pass = 0;
 		u32 m_Pipeline = 0;
 		u32 m_Mesh = 0;
+		u32 m_Lod = 0; // 0 = the full mesh, k > 0 = MeshRecord::m_Lods[k - 1]
 		u32 m_Material = 0;
 		f32 m_NormalizedDepth = 0.0f; // 0 = at the camera, 1 = at the far distance
 	};
@@ -74,6 +86,16 @@ namespace render
 	{
 		return static_cast<u32>(key >> KEY_SHIFT_MESH) & ((1u << KEY_BITS_MESH) - 1u);
 	}
+	inline u32 SortKeyLod(u64 key)
+	{
+		return static_cast<u32>(key >> KEY_SHIFT_LOD) & ((1u << KEY_BITS_LOD) - 1u);
+	}
+
+	// The level of detail of one instance on the CPU path: the coarsest level of its mesh whose projected error stays under
+	// view.m_LodMaxErrorPixels, the same choice as SelectLevel in Shaders/Cull.hlsl (depth of the sphere's nearest point along the
+	// view axis, error relative to the bounding radius). 0 without view.m_Meshes, with a tolerance of 0, or when the sphere
+	// reaches the camera plane.
+	u32 SelectInstanceLod(const InstanceTable& table, const CullView& view, u32 row);
 
 	struct DrawItem
 	{
@@ -84,7 +106,8 @@ namespace render
 	// ------------------------------------------------------------------------------------------------ draw stream
 	// One 32-bit word per command: op in the top byte, argument in the low 24 bits. The state commands are emitted only when
 	// the state changes from the previous draw; DRAW carries the instance count only, because the first instance is the running
-	// total of the previous draws (delta encoding).
+	// total of the previous draws (delta encoding). SET_MESH carries the mesh in its low KEY_BITS_MESH bits and the level of
+	// detail above them (EncodeMeshLod).
 	enum class DrawOp : u8
 	{
 		SET_PIPELINE = 1,
@@ -101,6 +124,19 @@ namespace render
 			(argument & STREAM_ARGUMENT_MASK);
 	}
 
+	inline u32 EncodeMeshLod(u32 mesh, u32 lod)
+	{
+		return (mesh & ((1u << KEY_BITS_MESH) - 1u)) | (lod << KEY_BITS_MESH);
+	}
+	inline u32 MeshOfDrawArgument(u32 argument)
+	{
+		return argument & ((1u << KEY_BITS_MESH) - 1u);
+	}
+	inline u32 LodOfDrawArgument(u32 argument)
+	{
+		return argument >> KEY_BITS_MESH;
+	}
+
 	struct DrawList
 	{
 		std::vector<u32> m_Words;
@@ -108,10 +144,10 @@ namespace render
 		std::vector<u32> m_InstanceRows;
 		u32 m_DrawCount = 0;
 		u32 m_PipelineChanges = 0;
-		u32 m_MeshChanges = 0;
+		u32 m_MeshChanges = 0; // mesh or level-of-detail changes (SET_MESH words)
 	};
 
-	// Receives the decoded commands: SetPipeline(id), SetMesh(id), Draw(firstInstance, instanceCount).
+	// Receives the decoded commands: SetPipeline(id), SetMesh(EncodeMeshLod(mesh, lod)), Draw(firstInstance, instanceCount).
 	template <typename Sink>
 	void RunDrawList(const DrawList& stream, Sink& sink)
 	{

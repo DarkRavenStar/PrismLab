@@ -35,8 +35,13 @@ namespace render
 	// levels the shaders bind (one texture each); 12 reach 1x1 for sizes up to 8192
 	inline constexpr u32 HIZ_MAX_LEVELS = 12;
 	inline constexpr u32 HIZ_BASE_SHIFT = 1; // level 0 texel = 2 x 2 depth pixels
+	// Levels one compute dispatch builds (Shaders/Hiz.hlsl CSBuildLevels): one read-write storage texture each, and 4 is what every
+	// Vulkan device binds per stage (maxPerStageDescriptorStorageImages) and Device.h MAX_BOUND_STORAGE_TEXTURES allows.
+	inline constexpr u32 HIZ_LEVELS_PER_PASS = 4;
 	// slack against depth rounding: hidden only when behind by more than this
 	inline constexpr f32 HIZ_DEPTH_BIAS = 1e-5f;
+	// The GPU time scope the renderer opens around the whole pyramid build (Device::m_LastFrameGpuTimings, timestamps tier).
+	inline constexpr const char* HIZ_GPU_TIMER_NAME = "HiZ";
 	// Maximum pyramid texels read per axis for one sphere.
 	// When "Most pyramid levels" cuts the pyramid short, a sphere needing more samples counts as visible.
 	// This bounds work per thread without culling wrongly.
@@ -76,6 +81,12 @@ namespace render
 
 	// Levels needed to reach a 1x1 level for a depth buffer of this size, at most `maxLevels` (and HIZ_MAX_LEVELS).
 	u32 HizLevelCount(u32 width, u32 height, u32 maxLevels = HIZ_MAX_LEVELS);
+
+	// Compute dispatches that build `levelCount` levels (HIZ_LEVELS_PER_PASS per dispatch).
+	constexpr u32 HizPassCount(u32 levelCount)
+	{
+		return (levelCount + HIZ_LEVELS_PER_PASS - 1) / HIZ_LEVELS_PER_PASS;
+	}
 
 	// A sphere as the depth buffer sees it.
 	struct SphereScreenBounds

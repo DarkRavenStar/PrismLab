@@ -225,6 +225,8 @@ TEST_CASE("SceneAndEnvironmentChangesChangeThePictureHash")
 
 	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_UsesLods = false; }));
 
+	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_LodMaxErrorPixels *= 2.0f; }));
+
 	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_BoundingSphere.m_Radius = 2.0f; }));
 
 	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Width *= 2; }));

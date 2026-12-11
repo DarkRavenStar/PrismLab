@@ -1,5 +1,5 @@
 // Source/Platform/Thermal.h
-// Thermal status, thermal headroom and power state, polled by the app; plus a pure render-scale policy.
+// Thermal status, thermal headroom and power state, polled by the app; plus a pure render-scale and level-of-detail policy.
 // ThermalState and ThermalPolicy are plain records; PollThermalState is the only call that talks to the system.
 // Android: AThermal_getCurrentThermalStatus (API 30) and AThermal_getThermalHeadroom (API 31).
 // HarmonyOS: the SDK 5.1.1 headers have no native thermal call; the level arrives as the common event
@@ -54,6 +54,14 @@ namespace platform
 		f32 m_HeadroomSoftLimit = 0.9f; // below this forecast the headroom changes nothing
 		f32 m_HeadroomHardLimit = 1.2f; // at or above this forecast the scale is m_MinimumScale
 		f32 m_PowerSaverScale = 0.75f; // upper bound while the system power saver is on
+		// Factors of the level-of-detail error tolerance (the pixels a simplified mesh may be off), indexed like m_LevelScale: a
+		// hotter device accepts coarser levels and draws fewer triangles, before the frame rate or the resolution have to drop.
+		f32 m_LevelLodErrorScale[THERMAL_LEVEL_TABLE_SIZE] =
+		{ 1.0f, 1.0f, 1.5f, 2.0f,
+															   3.0f, 4.0f, 4.0f };
+		// the headroom ramp reaches it at m_HeadroomHardLimit; the upper bound of every factor
+		f32 m_MaximumLodErrorScale = 4.0f;
+		f32 m_PowerSaverLodErrorScale = 1.5f; // lower bound while the system power saver is on
 	};
 
 	// Pure mapping of the system numbers to ThermalLevel. Out-of-range values give UNKNOWN.
@@ -65,6 +73,16 @@ namespace platform
 	// The render scale to use now: the smallest of the level entry, the headroom ramp and the power-saver cap, never below
 	// m_MinimumScale. Pure; the renderer calls it when the callback fires or once per second and changes resolution.
 	f32 GetRenderScale(const ThermalState& state, const ThermalPolicy& policy);
+
+	// The factor for the level-of-detail error tolerance now, in [1, m_MaximumLodErrorScale]: the largest of the level entry, the
+	// headroom ramp (1 at m_HeadroomSoftLimit up to the maximum at m_HeadroomHardLimit) and the power-saver entry. Pure, the
+	// counterpart of GetRenderScale: the renderer multiplies its LOD error in pixels with it (GpuCuller::m_LodMaxErrorPixels).
+	f32 GetLodErrorScale(const ThermalState& state, const ThermalPolicy& policy);
+
+	// Moves `current` towards `target` like a first-order filter with the time constant `timeConstantSeconds` (63 % of the way
+	// after one time constant), so a thermal step changes the levels of detail over a second or two instead of in one frame.
+	// A time constant of 0 or less, or a `current` that is not finite, gives `target`; no elapsed time gives `current`.
+	f32 SmoothThermalScale(f32 current, f32 target, f32 elapsedSeconds, f32 timeConstantSeconds);
 
 	// True when level, battery mode or power saver differ (the headroom alone does not count, it changes every poll).
 	bool HasThermalStateChanged(const ThermalState& before, const ThermalState& after);

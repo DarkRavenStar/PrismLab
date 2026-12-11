@@ -26,14 +26,20 @@ namespace render
 		// state, visible, args, history, bucket positions
 		constexpr u32 READ_WRITE_BUFFER_COUNT = 5;
 		constexpr u32 HIZ_THREAD_GROUP_SIZE = 8; // Hiz.hlsl: 8 x 8 threads per group
+		// Hiz.hlsl: texels of a pass's first level per group and side (8 threads x 4 texels)
+		constexpr u32 HIZ_PASS_TILE = 32;
+		static_assert(HIZ_LEVELS_PER_PASS <= MAX_BOUND_STORAGE_TEXTURES);
 
-		struct LevelParameters
+		// Hiz.hlsl PassParameters
+		struct HizPassParameters
 		{
 			u32 m_SourceWidth;
 			u32 m_SourceHeight;
-			u32 m_DestinationWidth;
-			u32 m_DestinationHeight;
+			u32 m_Padding[2];
+			// width and height per level of the pass; 0 x 0 for a slot without a level
+			u32 m_Extents[HIZ_LEVELS_PER_PASS][2];
 		};
+		static_assert(sizeof(HizPassParameters) == 48);
 
 		const char* const KERNEL_NAMES[CULL_KERNEL_COUNT] =
 		{ "CSReset",
@@ -264,6 +270,78 @@ namespace render
 
 			return isRecorded;
 		}
+
+		// The Hi-Z pyramid kernel (Hiz.hlsl CSBuildLevels), its dummy level and the spare levels of a short pass. False when one
+		// is missing; the caller destroys the half-made culler.
+		bool CreateHizResources(GpuCuller& culler, Device& device, const char* shaderDir)
+		{
+			std::vector<u8> spirv;
+			std::vector<u8> dxil;
+			if (!ReadShaderBlobForBackend
+				(
+					shaderDir,
+					"Hiz",
+					"CSBuildLevels",
+					UsesSpirvShaders(device),
+					spirv,
+					dxil
+				))
+			{
+				return false;
+			}
+
+			culler.m_HizKernel = CreateComputePipeline
+			(
+				device,
+				{ .m_DebugName = "HizBuildLevels",
+				  .m_EntryPoint = "CSBuildLevels",
+				  .m_Spirv = spirv.data(),
+				  .m_SpirvSize = static_cast<u32>(spirv.size()),
+				  .m_Dxil = dxil.data(),
+				  .m_DxilSize = static_cast<u32>(dxil.size()),
+				  .m_SamplerCount = 1,
+				  .m_ReadWriteStorageTextureCount = HIZ_LEVELS_PER_PASS,
+				  .m_UniformBufferCount = 1,
+				  .m_ThreadCountX = HIZ_THREAD_GROUP_SIZE,
+				  .m_ThreadCountY = HIZ_THREAD_GROUP_SIZE,
+				  .m_ThreadCountZ = 1 }
+			);
+
+			culler.m_DummyLevel = CreateTexture
+			(
+				device,
+				{ .m_DebugName = "HizDummy",
+				  .m_Width = 1,
+				  .m_Height = 1,
+				  .m_Format = TextureFormat::R32F,
+				  .m_IsComputeWritable = true }
+			);
+
+			if (core::IsNullHandle(culler.m_HizKernel) || core::IsNullHandle(culler.m_DummyLevel))
+			{
+				return false;
+			}
+
+			for (TextureHandle& spare : culler.m_HizSpareLevels)
+			{
+				spare = CreateTexture
+				(
+					device,
+					{ .m_DebugName = "HizSpareLevel",
+					  .m_Width = 1,
+					  .m_Height = 1,
+					  .m_Format = TextureFormat::R32F,
+					  .m_IsComputeWritable = true }
+				);
+
+				if (core::IsNullHandle(spare))
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
 	} // namespace
 
 	bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
@@ -321,57 +399,11 @@ namespace render
 			}
 		}
 
+		if (!CreateHizResources(culler, device, shaderDir))
 		{
-			std::vector<u8> spirv;
-			std::vector<u8> dxil;
-			if (!ReadShaderBlobForBackend
-				(
-					shaderDir,
-					"Hiz",
-					"CSBuildLevel",
-					UsesSpirvShaders(device),
-					spirv,
-					dxil
-				))
-			{
-				DestroyGpuCuller(culler);
+			DestroyGpuCuller(culler);
 
-				return false;
-			}
-
-			culler.m_HizKernel = CreateComputePipeline
-			(
-				device,
-				{ .m_DebugName = "HizBuildLevel",
-				  .m_EntryPoint = "CSBuildLevel",
-				  .m_Spirv = spirv.data(),
-				  .m_SpirvSize = static_cast<u32>(spirv.size()),
-				  .m_Dxil = dxil.data(),
-				  .m_DxilSize = static_cast<u32>(dxil.size()),
-				  .m_SamplerCount = 1,
-				  .m_ReadWriteStorageTextureCount = 1,
-				  .m_UniformBufferCount = 1,
-				  .m_ThreadCountX = HIZ_THREAD_GROUP_SIZE,
-				  .m_ThreadCountY = HIZ_THREAD_GROUP_SIZE,
-				  .m_ThreadCountZ = 1 }
-			);
-
-			culler.m_DummyLevel = CreateTexture
-			(
-				device,
-				{ .m_DebugName = "HizDummy",
-				  .m_Width = 1,
-				  .m_Height = 1,
-				  .m_Format = TextureFormat::R32F,
-				  .m_IsComputeWritable = true }
-			);
-
-			if (core::IsNullHandle(culler.m_HizKernel) || core::IsNullHandle(culler.m_DummyLevel))
-			{
-				DestroyGpuCuller(culler);
-
-				return false;
-			}
+			return false;
 		}
 
 		return true;
@@ -422,6 +454,11 @@ namespace render
 
 			DestroyComputePipeline(*culler.m_Device, culler.m_HizKernel);
 			DestroyTexture(*culler.m_Device, culler.m_DummyLevel);
+			for (TextureHandle& spare : culler.m_HizSpareLevels)
+			{
+				DestroyTexture(*culler.m_Device, spare);
+			}
+
 			DestroyBuffer(*culler.m_Device, culler.m_CullRecords);
 			DestroyBuffer(*culler.m_Device, culler.m_MeshRecords);
 			DestroyBuffer(*culler.m_Device, culler.m_History);
@@ -661,36 +698,58 @@ namespace render
 		);
 	}
 
-	bool RecordHizLevel(
+	bool RecordHizPass(
 		GpuCuller& culler,
 		TextureHandle source,
-		u32 sourceWidth,
-		u32 sourceHeight,
-		TextureHandle destination,
-		u32 destinationWidth,
-		u32 destinationHeight
+		u32 depthWidth,
+		u32 depthHeight,
+		u32 firstLevel,
+		const TextureHandle* levels,
+		u32 levelCount
 	)
 	{
-		PROFILE_ZONE("render::RecordHizLevel");
+		PROFILE_ZONE("render::RecordHizPass");
 		Device& device = *culler.m_Device;
-		if (core::FindHandlePoolItem(device.m_Textures, source) == nullptr ||
-			core::FindHandlePoolItem(device.m_Textures, destination) == nullptr)
+		if (levelCount == 0 || levelCount > HIZ_LEVELS_PER_PASS ||
+			firstLevel + levelCount > HIZ_MAX_LEVELS ||
+			core::FindHandlePoolItem(device.m_Textures, source) == nullptr)
 		{
 			return false;
 		}
 
-		if (!BeginComputePass(device, &destination, 1, nullptr, 0))
+		HizPassParameters parameters = {};
+		parameters.m_SourceWidth =
+			firstLevel == 0 ? depthWidth : HizLevelExtent(depthWidth, firstLevel - 1);
+
+		parameters.m_SourceHeight =
+			firstLevel == 0 ? depthHeight : HizLevelExtent(depthHeight, firstLevel - 1);
+
+		TextureHandle destinations[HIZ_LEVELS_PER_PASS];
+		for (u32 slot = 0; slot < HIZ_LEVELS_PER_PASS; ++slot)
+		{
+			if (slot >= levelCount)
+			{
+				// slot 0 always has a level, so the spares cover slots 1 .. HIZ_LEVELS_PER_PASS - 1
+				destinations[slot] = culler.m_HizSpareLevels[slot - 1];
+				continue;
+			}
+
+			if (core::FindHandlePoolItem(device.m_Textures, levels[slot]) == nullptr)
+			{
+				return false;
+			}
+
+			destinations[slot] = levels[slot];
+			parameters.m_Extents[slot][0] = HizLevelExtent(depthWidth, firstLevel + slot);
+			parameters.m_Extents[slot][1] = HizLevelExtent(depthHeight, firstLevel + slot);
+		}
+
+		if (!BeginComputePass(device, destinations, HIZ_LEVELS_PER_PASS, nullptr, 0))
 		{
 			CORE_LOG_ERROR("render: Hi-Z compute pass failed");
 
 			return false;
 		}
-
-		const LevelParameters parameters =
-		{ .m_SourceWidth = sourceWidth,
-											 .m_SourceHeight = sourceHeight,
-											 .m_DestinationWidth = destinationWidth,
-											 .m_DestinationHeight = destinationHeight };
 
 		BindComputePipeline(device, culler.m_HizKernel);
 		BindComputeTextures(device, 0, &source, 1);
@@ -698,12 +757,43 @@ namespace render
 		Dispatch
 		(
 			device,
-			(destinationWidth + HIZ_THREAD_GROUP_SIZE - 1) / HIZ_THREAD_GROUP_SIZE,
-			(destinationHeight + HIZ_THREAD_GROUP_SIZE - 1) / HIZ_THREAD_GROUP_SIZE,
+			(parameters.m_Extents[0][0] + HIZ_PASS_TILE - 1) / HIZ_PASS_TILE,
+			(parameters.m_Extents[0][1] + HIZ_PASS_TILE - 1) / HIZ_PASS_TILE,
 			1
 		);
 
 		EndComputePass(device);
+
+		return true;
+	}
+
+	bool RecordHizPyramid(
+		GpuCuller& culler,
+		TextureHandle depth,
+		u32 depthWidth,
+		u32 depthHeight,
+		const TextureHandle* levels,
+		u32 levelCount
+	)
+	{
+		for (u32 firstLevel = 0; firstLevel < levelCount; firstLevel += HIZ_LEVELS_PER_PASS)
+		{
+			const u32 count = std::min(levelCount - firstLevel, HIZ_LEVELS_PER_PASS);
+			const TextureHandle source = firstLevel == 0 ? depth : levels[firstLevel - 1];
+			if (!RecordHizPass
+				(
+					culler,
+					source,
+					depthWidth,
+					depthHeight,
+					firstLevel,
+					levels + firstLevel,
+					count
+				))
+			{
+				return false;
+			}
+		}
 
 		return true;
 	}

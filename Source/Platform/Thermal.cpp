@@ -2,6 +2,8 @@
 // Thermal level mapping and render-scale policy (pure), and PollThermalState per platform.
 #include "Platform/Thermal.h"
 
+#include <cmath>
+
 #include "Platform/PlatformContext.h"
 
 #if PLATFORM_IS_WINDOWS
@@ -157,6 +159,51 @@ namespace platform
 		}
 
 		return Maximum(scale, policy.m_MinimumScale);
+	}
+
+	f32 GetLodErrorScale(const ThermalState& state, const ThermalPolicy& policy)
+	{
+		const u32 levelIndex = static_cast<u32>(state.m_Level);
+		f32 scale = levelIndex < THERMAL_LEVEL_TABLE_SIZE ? policy.m_LevelLodErrorScale[levelIndex]
+														  : policy.m_LevelLodErrorScale[0];
+
+		const bool hasHeadroom = state.m_HeadroomForecast >= 0.0f;
+		if (hasHeadroom && state.m_HeadroomForecast > policy.m_HeadroomSoftLimit &&
+			policy.m_HeadroomHardLimit > policy.m_HeadroomSoftLimit)
+		{
+			// Linear ramp from 1 at the soft limit up to the maximum at the hard limit, as GetRenderScale's ramp down.
+			const f32 ramp = (state.m_HeadroomForecast - policy.m_HeadroomSoftLimit) /
+				(policy.m_HeadroomHardLimit - policy.m_HeadroomSoftLimit);
+
+			const f32 rampScale =
+				1.0f + Minimum(ramp, 1.0f) * (policy.m_MaximumLodErrorScale - 1.0f);
+
+			scale = Maximum(scale, rampScale);
+		}
+
+		if (state.m_PowerSaver)
+		{
+			scale = Maximum(scale, policy.m_PowerSaverLodErrorScale);
+		}
+
+		return Minimum(Maximum(scale, 1.0f), Maximum(policy.m_MaximumLodErrorScale, 1.0f));
+	}
+
+	f32 SmoothThermalScale(f32 current, f32 target, f32 elapsedSeconds, f32 timeConstantSeconds)
+	{
+		if (!(timeConstantSeconds > 0.0f) || !std::isfinite(current))
+		{
+			return target;
+		}
+
+		if (!(elapsedSeconds > 0.0f))
+		{
+			return current;
+		}
+
+		const f32 blend = 1.0f - std::exp(-elapsedSeconds / timeConstantSeconds);
+
+		return current + (target - current) * blend;
 	}
 
 	bool HasThermalStateChanged(const ThermalState& before, const ThermalState& after)

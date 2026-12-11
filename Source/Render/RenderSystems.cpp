@@ -196,6 +196,7 @@ namespace render
 									   .m_Pipeline =
 										   materials.m_Pool.m_Items[materialIndex].m_Pipeline,
 									   .m_Mesh = table.m_Mesh[row],
+									   .m_Lod = SelectInstanceLod(table, view, row),
 									   .m_Material = materialIndex,
 									   .m_NormalizedDepth = Length(delta) * inverseFar }
 								 ),

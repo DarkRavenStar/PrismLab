@@ -3,6 +3,7 @@
 #include "ModelViewer.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -1395,8 +1396,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			cost.m_FragmentUniformBytes += size;
 		}
 
-		// Level of detail: the coarsest simplified level whose error stays under LOD_MAX_ERROR_PIXELS at the draw's distance, or
-		// the full mesh.
+		// Level of detail: the coarsest simplified level whose error stays under viewer.m_LodMaxErrorPixels at the draw's distance,
+		// or the full mesh.
 		ViewerIndexRange ChooseDrawRange(
 			const ModelViewer& viewer,
 			const ViewerDraw& draw,
@@ -1412,7 +1413,8 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					draw.m_LodCount,
 					draw.m_WorldScale,
 					Length(draw.m_WorldCenter - eye),
-					lodPixelsPerWorldUnit
+					lodPixelsPerWorldUnit,
+					viewer.m_LodMaxErrorPixels
 				);
 
 				if (level > 0)
@@ -1729,6 +1731,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			viewer.m_ContentRevision,
 			viewer.m_Draws.size(),
 			viewer.m_UsesLods,
+			std::bit_cast<u32>(viewer.m_LodMaxErrorPixels),
 			usesGraphMaterial,
 			viewer.m_GraphPipelines.m_BlobHash,
 			handleNumber(viewer.m_GraphPipelines.m_Pipeline),

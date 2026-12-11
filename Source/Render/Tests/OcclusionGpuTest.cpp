@@ -9,8 +9,9 @@
 //   * from the third frame of a static view on, the history holds only the not-hidden instances: drawn + occluded = the CPU's
 //     frustum-visible count, exactly (a repeat after a turn too, as the history of the frame before is the same view);
 //   * every frame after the first: occluded > 0 (the test does cull), drawn between "frustum - occluded" and "frustum".
-// Before the frames, the pyramid alone: for depth buffers of odd and even sizes, every level the compute kernel builds
-// (Shaders/Hiz.hlsl) equals the CPU's (BuildHizPyramid) byte for byte, the edge texels of odd sizes included.
+// Before the frames, the pyramid alone: for depth buffers of odd and even sizes up to full 11- and 12-level chains, every level the
+// compute kernel builds (Shaders/Hiz.hlsl, HIZ_LEVELS_PER_PASS levels per dispatch) equals the CPU's (BuildHizPyramid) byte for
+// byte, the edge texels of odd sizes and of group tiles included.
 //   prismlab_render_occlusion_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
 #include <algorithm>
 #include <cmath>
@@ -83,6 +84,14 @@ namespace
 		{ .m_Width = 65, .m_Height = 33 }, // odd on several levels
 		{ .m_Width = 181, .m_Height = 113 }, // odd and even levels mixed
 		{ .m_Width = 192, .m_Height = 192 }, // even for six levels
+		{ .m_Width = 33,
+		  .m_Height =
+			  31 }, // level 0 one texel past a group tile (32) on one side, inside it on the other
+		{ .m_Width = 129, .m_Height = 65 }, // the second pass starts from an odd level 3 (9 x 5)
+		// Full chains: 11 levels (passes of 4, 4 and 3: the last pass binds a spare texture) and 12 levels (three full passes), odd
+		// on every level of the second.
+		{ .m_Width = 1920, .m_Height = 1080 },
+		{ .m_Width = 2049, .m_Height = 1025 },
 	};
 
 	// Depth values in [0, 1) that differ from texel to texel and are the same in every run (xorshift): a level built from other
@@ -152,19 +161,16 @@ namespace
 			);
 
 			FlushUploads(device);
-			for (u32 level = 0; level < reference.m_LevelCount && isOk; ++level)
-			{
-				isOk = RecordHizLevel
+			isOk = isOk &&
+				RecordHizPyramid
 				(
-					culler,
-					level == 0 ? source : levels[level - 1],
-					level == 0 ? size.m_Width : reference.m_Width[level - 1],
-					level == 0 ? size.m_Height : reference.m_Height[level - 1],
-					levels[level],
-					reference.m_Width[level],
-					reference.m_Height[level]
+					   culler,
+					   source,
+					   size.m_Width,
+					   size.m_Height,
+					   levels,
+					   reference.m_LevelCount
 				);
-			}
 
 			isOk = EndFrame(device, {}, nullptr) && isOk;
 		}

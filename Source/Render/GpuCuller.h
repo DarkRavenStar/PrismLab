@@ -157,7 +157,8 @@ namespace render
 		Device* m_Device = nullptr;
 		// reset, count, offsets, scatter, history
 		ComputePipelineHandle m_Kernels[CULL_KERNEL_COUNT];
-		ComputePipelineHandle m_HizKernel; // one pyramid level (Hiz.hlsl)
+		// up to HIZ_LEVELS_PER_PASS pyramid levels (Hiz.hlsl CSBuildLevels)
+		ComputePipelineHandle m_HizKernel;
 		BufferHandle m_CullRecords; // CullRecordGpu per instance row
 		BufferHandle m_MeshRecords; // MeshRecordGpu per mesh slot
 		// [0]: the single phase or phase 1, [1]: phase 2 (created on demand)
@@ -168,6 +169,9 @@ namespace render
 		// the same phase. The phases run one after the other, so they share it.
 		BufferHandle m_BucketPositions;
 		TextureHandle m_DummyLevel; // 1x1 R32F bound to pyramid slots nobody reads
+		// 1x1 R32F storage textures bound to the write slots of a Hi-Z pass that has fewer than HIZ_LEVELS_PER_PASS levels (one per
+		// slot: a texture is bound to one slot of a pass at most); the kernel writes nothing to them.
+		TextureHandle m_HizSpareLevels[HIZ_LEVELS_PER_PASS - 1];
 		u32 m_RecordCapacity = 0; // rows
 		u32 m_MeshSlotCount = 0;
 		u32 m_BucketCount = 0; // GpuCullBucketCount(m_MeshSlotCount)
@@ -182,7 +186,7 @@ namespace render
 		u64 m_MeshTableId = 0;
 	};
 
-	// Loads Cull.CS*.{spv,dxil} and Hiz.CSBuildLevel.{spv,dxil} from `shaderDir` and creates the pipelines. False (nothing created) when the blobs or the
+	// Loads Cull.CS*.{spv,dxil} and Hiz.CSBuildLevels.{spv,dxil} from `shaderDir` and creates the pipelines. False (nothing created) when the blobs or the
 	// pipelines are missing: the capability probe uses this.
 	bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDirectory);
 
@@ -226,16 +230,30 @@ namespace render
 		const GpuCullPyramid& pyramid
 	);
 
-	// One pyramid level: the farthest value of every 2 x 2 block of `source` (the depth buffer or the level below) into `destination`.
-	bool RecordHizLevel
+	// One compute dispatch that builds pyramid levels firstLevel .. firstLevel + levelCount - 1 (levelCount 1 .. HIZ_LEVELS_PER_PASS)
+	// of a depth buffer depthWidth x depthHeight into `levels` (one texture per level, sized HizLevelExtent). `source` is the depth
+	// buffer when firstLevel is 0, else level firstLevel - 1. Every texel takes the farthest value of the 2 x 2 block below it,
+	// exactly as BuildHizPyramid.
+	bool RecordHizPass
 	(
 		GpuCuller& culler,
 		TextureHandle source,
-		u32 sourceWidth,
-		u32 sourceHeight,
-		TextureHandle destination,
-		u32 destinationWidth,
-		u32 destinationHeight
+		u32 depthWidth,
+		u32 depthHeight,
+		u32 firstLevel,
+		const TextureHandle* levels,
+		u32 levelCount
+	);
+
+	// The whole pyramid of `levelCount` levels from `depth`: HizPassCount(levelCount) passes of RecordHizPass.
+	bool RecordHizPyramid
+	(
+		GpuCuller& culler,
+		TextureHandle depth,
+		u32 depthWidth,
+		u32 depthHeight,
+		const TextureHandle* levels,
+		u32 levelCount
 	);
 
 	// The single-phase tier in one call: uploads flushed, then FRUSTUM_ONLY (what the test and the first version used).

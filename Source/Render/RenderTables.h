@@ -135,6 +135,10 @@ namespace render
 	{
 		return lod == 0 ? mesh.m_IndexCount : mesh.m_Lods[lod - 1].m_IndexCount;
 	}
+	inline u32 MeshLodFirstIndex(const MeshRecord& mesh, u32 lod)
+	{
+		return lod == 0 ? mesh.m_FirstIndex : mesh.m_Lods[lod - 1].m_FirstIndex;
+	}
 
 	// Reuses a hole left by RemoveMesh when one is big enough (first fit), else appends. `lods` (finest first, at most
 	// MAX_GPU_LOD_COUNT - 1 used, empty ones skipped) are stored behind the full mesh for the GPU culler's level choice.

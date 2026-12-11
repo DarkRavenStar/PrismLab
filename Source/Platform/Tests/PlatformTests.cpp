@@ -3,6 +3,7 @@
 // target) and the desktop paths against the real system (virtual memory, file mapping, assets, thread role, thermal poll).
 // (they need a device) and are compiled by the Android and HarmonyOS builds only.
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -375,6 +376,102 @@ TEST_CASE("render scale policy: cooler is never smaller, headroom ramps, power s
 
 	state.m_PowerSaver = true;
 	CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(policy.m_PowerSaverScale));
+}
+
+TEST_CASE(
+	"LOD error scale: hotter is never finer, headroom ramps, power saver floors, bounded by the maximum"
+)
+{
+	const platform::ThermalPolicy policy;
+	platform::ThermalState state;
+
+	state.m_Level = platform::ThermalLevel::UNKNOWN;
+	CHECK(platform::GetLodErrorScale(state, policy) == doctest::Approx(1.0f));
+
+	f32 previousScale = 0.0f;
+	for (u32 level = 0; level < platform::THERMAL_LEVEL_TABLE_SIZE; ++level)
+	{
+		state.m_Level = static_cast<platform::ThermalLevel>(level);
+		const f32 scale = platform::GetLodErrorScale(state, policy);
+		CHECK(scale >= previousScale);
+		CHECK(scale >= 1.0f);
+		CHECK(scale <= policy.m_MaximumLodErrorScale);
+		previousScale = scale;
+	}
+
+	// SEVERE and CRITICAL (the levels a hot phone reaches before it throttles hard) coarsen the meshes
+	state.m_Level = platform::ThermalLevel::SEVERE;
+	CHECK(platform::GetLodErrorScale(state, policy) > 1.0f);
+	state.m_Level = platform::ThermalLevel::CRITICAL;
+	CHECK
+	(
+		platform::GetLodErrorScale(state, policy) >
+		policy.m_LevelLodErrorScale[static_cast<u32>(platform::ThermalLevel::SEVERE)] - 0.001f
+	);
+
+	state = platform::ThermalState{};
+	state.m_Level = platform::ThermalLevel::NONE;
+	state.m_HeadroomForecast = 0.5f; // below the soft limit: no change
+	CHECK(platform::GetLodErrorScale(state, policy) == doctest::Approx(1.0f));
+	state.m_HeadroomForecast = 1.05f; // halfway on the ramp from 0.9 to 1.2: halfway from 1 to 4
+	CHECK(platform::GetLodErrorScale(state, policy) == doctest::Approx(2.5f));
+	state.m_HeadroomForecast = 3.0f; // far above: the maximum
+	CHECK
+	(
+		platform::GetLodErrorScale(state, policy) == doctest::Approx(policy.m_MaximumLodErrorScale)
+	);
+
+	state.m_HeadroomForecast = platform::THERMAL_HEADROOM_UNKNOWN;
+	CHECK(platform::GetLodErrorScale(state, policy) == doctest::Approx(1.0f));
+	state.m_PowerSaver = true;
+	CHECK
+	(
+		platform::GetLodErrorScale(state, policy) ==
+		doctest::Approx(policy.m_PowerSaverLodErrorScale)
+	);
+
+	// a table entry above the maximum is clamped
+	platform::ThermalPolicy wild;
+	wild.m_LevelLodErrorScale[0] = 100.0f;
+	state = platform::ThermalState{};
+	state.m_Level = platform::ThermalLevel::NONE;
+	CHECK(platform::GetLodErrorScale(state, wild) == doctest::Approx(wild.m_MaximumLodErrorScale));
+}
+
+TEST_CASE("thermal scale smoothing approaches the target without overshoot")
+{
+	constexpr f32 TIME_CONSTANT_SECONDS = 1.0f;
+	constexpr f32 FRAME_SECONDS = 1.0f / 60.0f;
+	// one time constant: 1 - 1/e of the way
+	CHECK
+	(
+		platform::SmoothThermalScale(1.0f, 4.0f, TIME_CONSTANT_SECONDS, TIME_CONSTANT_SECONDS) ==
+		doctest::Approx(1.0f + 3.0f * (1.0f - std::exp(-1.0f)))
+	);
+
+	// 60 frames of 1/60 s land where one step of 1 s lands, monotonically and never past the target
+	f32 scale = 1.0f;
+	f32 previous = scale;
+	for (u32 frame = 0; frame < 60; ++frame)
+	{
+		scale = platform::SmoothThermalScale(scale, 4.0f, FRAME_SECONDS, TIME_CONSTANT_SECONDS);
+		CHECK(scale >= previous);
+		CHECK(scale <= 4.0f);
+		previous = scale;
+	}
+
+	CHECK(scale == doctest::Approx(1.0f + 3.0f * (1.0f - std::exp(-1.0f))).epsilon(0.001));
+	// also on the way back down
+	CHECK
+	(
+		platform::SmoothThermalScale(4.0f, 1.0f, 100.0f, TIME_CONSTANT_SECONDS) ==
+		doctest::Approx(1.0f)
+	);
+
+	// degenerate inputs
+	CHECK(platform::SmoothThermalScale(2.0f, 3.0f, 0.0f, TIME_CONSTANT_SECONDS) == 2.0f);
+	CHECK(platform::SmoothThermalScale(2.0f, 3.0f, FRAME_SECONDS, 0.0f) == 3.0f);
+	CHECK(platform::SmoothThermalScale(NAN, 3.0f, FRAME_SECONDS, TIME_CONSTANT_SECONDS) == 3.0f);
 }
 
 TEST_CASE("thermal change detection ignores headroom")

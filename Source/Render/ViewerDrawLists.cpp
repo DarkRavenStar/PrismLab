@@ -203,6 +203,58 @@ namespace render
 		// alone gives that order. Each field is stored less its smallest value in as few bits as its range needs, the item's
 		// index below them, in one 128-bit key; a stable LSD radix sort then runs only over the bytes that hold key bits (a
 		// byte every key shares is skipped), and the items are gathered in key order. std::sort for short lists.
+		void PackBatchKeys(
+			const std::vector<ViewerBatchItem>& items,
+			const u32 minimums[BATCH_KEY_FIELD_COUNT],
+			const u32 fieldBits[BATCH_KEY_FIELD_COUNT],
+			u32 indexBits,
+			u32 totalBits,
+			ViewerBatchSortKey* keys
+		)
+		{
+			const u32 count = static_cast<u32>(items.size());
+			if (totalBits <= BITS_PER_WORD)
+			{
+				u32 fieldShifts[BATCH_KEY_FIELD_COUNT];
+				u32 shift = totalBits;
+				for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
+				{
+					shift -= fieldBits[field];
+					fieldShifts[field] = fieldBits[field] == 0 ? 0 : shift;
+				}
+
+				for (u32 i = 0; i < count; ++i)
+				{
+					u32 fields[BATCH_KEY_FIELD_COUNT];
+					GetBatchKeyFields(items[i], fields);
+					u64 low = i;
+					for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
+					{
+						low |= static_cast<u64>(fields[field] - minimums[field])
+							<< fieldShifts[field];
+					}
+
+					keys[i] = { .m_Low = low, .m_High = 0 };
+				}
+
+				return;
+			}
+
+			for (u32 i = 0; i < count; ++i)
+			{
+				u32 fields[BATCH_KEY_FIELD_COUNT];
+				GetBatchKeyFields(items[i], fields);
+				ViewerBatchSortKey key;
+				for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
+				{
+					ShiftIntoKey(key, fieldBits[field], fields[field] - minimums[field]);
+				}
+
+				ShiftIntoKey(key, indexBits, i);
+				keys[i] = key;
+			}
+		}
+
 		void SortBatchItems(
 			std::vector<ViewerBatchItem>& items,
 			std::vector<ViewerBatchItem>& itemScratch,
@@ -252,48 +304,7 @@ namespace render
 
 			keyScratch.resize(static_cast<size_t>(count) * 2);
 			ViewerBatchSortKey* keys = keyScratch.data();
-			if (totalBits <= BITS_PER_WORD)
-			{
-				// The usual case: the whole key fits the low word, each field at a fixed shift.
-				u32 fieldShifts[BATCH_KEY_FIELD_COUNT];
-				u32 shift = totalBits;
-				for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
-				{
-					shift -= fieldBits[field];
-					// A field of one value (0 bits) adds 0; shift 0 keeps it from shifting by 64 when the key fills the word.
-					fieldShifts[field] = fieldBits[field] == 0 ? 0 : shift;
-				}
-
-				for (u32 i = 0; i < count; ++i)
-				{
-					u32 fields[BATCH_KEY_FIELD_COUNT];
-					GetBatchKeyFields(items[i], fields);
-					u64 low = i;
-					for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
-					{
-						low |= static_cast<u64>(fields[field] - minimums[field])
-							<< fieldShifts[field];
-					}
-
-					keys[i] = { .m_Low = low, .m_High = 0 };
-				}
-			}
-			else
-			{
-				for (u32 i = 0; i < count; ++i)
-				{
-					u32 fields[BATCH_KEY_FIELD_COUNT];
-					GetBatchKeyFields(items[i], fields);
-					ViewerBatchSortKey key;
-					for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
-					{
-						ShiftIntoKey(key, fieldBits[field], fields[field] - minimums[field]);
-					}
-
-					ShiftIntoKey(key, indexBits, i);
-					keys[i] = key;
-				}
-			}
+			PackBatchKeys(items, minimums, fieldBits, indexBits, totalBits, keys);
 
 			// The bytes below indexBits / 8 hold only index bits, which are already in order.
 			const u32 firstByte = indexBits / BITS_PER_BYTE;
@@ -515,6 +526,52 @@ namespace render
 		);
 	}
 
+	static void BuildShadowBatches(
+		ViewerDrawLists& lists,
+		std::span<const ViewerDraw> draws,
+		std::span<const ViewerMaterial> materials
+	)
+	{
+		lists.m_BatchScratch.clear();
+		for (u32 i = 0; i < draws.size(); ++i)
+		{
+			const ViewerDraw& draw = draws[i];
+			if (!draw.m_IsVisible || draw.m_IndexCount == 0)
+			{
+				continue;
+			}
+
+			const AlphaMode alphaMode = materials[draw.m_Material].m_AlphaMode;
+			if (alphaMode == AlphaMode::BLEND || materials[draw.m_Material].m_IsTransmissive)
+			{
+				continue;
+			}
+
+			const bool isMasked = alphaMode == AlphaMode::MASK;
+			lists.m_BatchScratch.push_back({
+				.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
+				.m_Material = isMasked ? draw.m_Material : 0u,
+				.m_FirstIndex = draw.m_FirstIndex,
+				.m_IndexCount = draw.m_IndexCount,
+				.m_BaseVertex = draw.m_BaseVertex,
+				.m_Position = i,
+				.m_Draw = i,
+			});
+		}
+
+		BatchSortedItems
+		(
+			lists.m_BatchScratch,
+			lists.m_BatchSortScratch,
+			lists.m_BatchKeyScratch,
+			draws,
+			true,
+			lists.m_ShadowBatches
+		);
+
+		WriteBatchInstances(lists, lists.m_ShadowBatches);
+	}
+
 	void BuildViewerDrawBatchesSystem(
 		ViewerDrawLists& lists,
 		std::span<const ViewerDraw> draws,
@@ -528,8 +585,6 @@ namespace render
 		lists.m_BlendBatches.clear();
 		lists.m_TransmissionBatches.clear();
 		lists.m_InstanceIndices.clear();
-		// Room for every draw in each pass's batches, and for every draw twice in the instances (once as a shadow caster, once
-		// in a camera pass), so a later frame that batches less well does not have to grow a vector.
 		lists.m_ShadowBatches.reserve(draws.size());
 		lists.m_OpaqueBatches.reserve(draws.size());
 		lists.m_BlendBatches.reserve(draws.size());
@@ -539,48 +594,9 @@ namespace render
 		lists.m_BatchSortScratch.reserve(draws.size());
 		lists.m_BatchKeyScratch.reserve(draws.size() * 2);
 
-		// Shadow: the casters in model order, then grouped. Blended surfaces cast no shadow (the map only knows opaque and
-		// alpha-tested geometry); the camera's frustum does not apply.
 		if (includesShadow)
 		{
-			lists.m_BatchScratch.clear();
-			for (u32 i = 0; i < draws.size(); ++i)
-			{
-				const ViewerDraw& draw = draws[i];
-				if (!draw.m_IsVisible || draw.m_IndexCount == 0)
-				{
-					continue;
-				}
-
-				const AlphaMode alphaMode = materials[draw.m_Material].m_AlphaMode;
-				if (alphaMode == AlphaMode::BLEND || materials[draw.m_Material].m_IsTransmissive)
-				{
-					continue;
-				}
-
-				const bool isMasked = alphaMode == AlphaMode::MASK;
-				lists.m_BatchScratch.push_back({
-					.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
-					.m_Material = isMasked ? draw.m_Material : 0u,
-					.m_FirstIndex = draw.m_FirstIndex,
-					.m_IndexCount = draw.m_IndexCount,
-					.m_BaseVertex = draw.m_BaseVertex,
-					.m_Position = i,
-					.m_Draw = i,
-				});
-			}
-
-			BatchSortedItems
-			(
-				lists.m_BatchScratch,
-				lists.m_BatchSortScratch,
-				lists.m_BatchKeyScratch,
-				draws,
-				true,
-				lists.m_ShadowBatches
-			);
-
-			WriteBatchInstances(lists, lists.m_ShadowBatches);
+			BuildShadowBatches(lists, draws, materials);
 		}
 
 		// Opaque: grouped, then the batches put back in the order of their nearest instance (the list is front to back, single

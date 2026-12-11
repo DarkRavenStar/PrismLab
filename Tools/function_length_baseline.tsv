@@ -1,7 +1,7 @@
 # Functions over 100 lines that existed before the limit (Tools/check.py lint). A listed function may
 # not grow past its count; lower a count when the function shrinks and drop the row when it fits. Never add rows.
 Source/Editor/MockNodeTypes.cpp	BuildMockNodeTypes	588
-Source/Render/Tools/RenderTool.cpp	RunStressGpu	333
+Source/Render/Tools/RenderTool.cpp	RunStressGpu	310
 Source/Editor/Workspace.cpp	DrawMenuBar	328
 Source/Render/ModelViewer.cpp	CreateModelViewer	324
 Source/Render/Device.cpp	CreateDevice	297
@@ -112,7 +112,6 @@ Source/Render/Vulkan/VulkanCommands.cpp	FlushComputeBindings	112
 Source/Platform/CrashHandler.cpp	WriteReport	111
 Source/UI/Inspector.cpp	DrawEditor	111
 Source/UI/CanvasDraw.cpp	DrawLinks	110
-Source/Render/GpuCuller.cpp	CreateGpuCuller	109
 Source/UI/FreeTypeFont.cpp	LoadFontWithFreeType	109
 Source/Material/ShaderService.cpp	SubmitShader	107
 Source/Render/ModelAsset.cpp	MakeClearcoatTransformModel	107

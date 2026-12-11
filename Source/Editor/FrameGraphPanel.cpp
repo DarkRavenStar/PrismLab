@@ -121,7 +121,9 @@ namespace
 		std::vector<u32> textureByName(1, NO_TEXTURE);
 		for (u32 textureIndex = 0; textureIndex < plan.m_Textures.size(); ++textureIndex)
 		{
-			const core::StringID id = core::InternStringID(panel.m_Names, plan.m_Textures[textureIndex].m_Name);
+			const core::StringID id =
+				core::InternStringID(panel.m_Names, plan.m_Textures[textureIndex].m_Name);
+
 			textureByName.resize(core::GetStringIDCount(panel.m_Names) + 1, NO_TEXTURE);
 			if (textureByName[id.m_Value] == NO_TEXTURE)
 			{
@@ -133,25 +135,21 @@ namespace
 	}
 
 	// The canvas node of a declared pass without its sockets: title, header colour, culled flag, grid position and badge.
-	ui::NodeRow MakePassNode(FrameGraphPanel& panel, const render::FrameGraphDebugPass& pass, u32 passIndex)
+	ui::NodeRow MakePassNode(
+		FrameGraphPanel& panel,
+		const render::FrameGraphDebugPass& pass,
+		u32 passIndex
+	)
 	{
 		ui::NodeRow node;
 		node.m_Title = StoreName(panel, pass.m_Name);
 		// Header colour by kind: render passes shader, compute vector (blue), transfer input, copy utility.
 		switch (pass.m_Type)
 		{
-		case render::FrameGraphPassType::COPY:
-			node.m_Category = ui::NodeCategory::UTILITY;
-			break;
-		case render::FrameGraphPassType::COMPUTE:
-			node.m_Category = ui::NodeCategory::VECTOR;
-			break;
-		case render::FrameGraphPassType::TRANSFER:
-			node.m_Category = ui::NodeCategory::INPUT;
-			break;
-		case render::FrameGraphPassType::RENDER:
-			node.m_Category = ui::NodeCategory::SHADER;
-			break;
+		case render::FrameGraphPassType::COPY: node.m_Category = ui::NodeCategory::UTILITY; break;
+		case render::FrameGraphPassType::COMPUTE: node.m_Category = ui::NodeCategory::VECTOR; break;
+		case render::FrameGraphPassType::TRANSFER: node.m_Category = ui::NodeCategory::INPUT; break;
+		case render::FrameGraphPassType::RENDER: node.m_Category = ui::NodeCategory::SHADER; break;
 		}
 
 		node.m_Flags = (pass.m_IsCulled ? ui::NODE_BYPASSED : 0u);
@@ -180,8 +178,7 @@ namespace
 	}
 
 	// Appends the socket of resource `name` on pass passIndex to panel.m_Sockets and its link key to resourceSockets.
-	void AddPassSocket
-	(
+	void AddPassSocket(
 		FrameGraphPanel& panel,
 		const std::vector<u32>& textureByName,
 		u32 passIndex,
@@ -191,7 +188,8 @@ namespace
 	)
 	{
 		const core::StringID nameId = core::InternStringID(panel.m_Names, name);
-		const u32 textureIndex = nameId.m_Value < textureByName.size() ? textureByName[nameId.m_Value] : NO_TEXTURE;
+		const u32 textureIndex =
+			nameId.m_Value < textureByName.size() ? textureByName[nameId.m_Value] : NO_TEXTURE;
 		const render::FrameGraphDebugTexture* r =
 			textureIndex == NO_TEXTURE ? nullptr : &panel.m_View.m_Textures[textureIndex];
 
@@ -202,7 +200,8 @@ namespace
 		row.m_Shape = ui::SocketShape::CIRCLE;
 		if (r)
 		{
-			row.m_Shape = render::IsDepthFormat(r->m_Format) ? ui::SocketShape::DIAMOND : ui::SocketShape::SQUARE;
+			row.m_Shape = render::IsDepthFormat(r->m_Format) ? ui::SocketShape::DIAMOND
+															 : ui::SocketShape::SQUARE;
 		}
 
 		row.m_HasValue = false;
@@ -217,7 +216,10 @@ namespace
 	// writer -> later readers of the same texture: a reader is fed by the writers of its texture in the latest pass before its
 	// own (all of them when one pass writes the texture twice). The writers of each name are listed in pass order, so a reader
 	// finds them by a binary search instead of scanning every socket. Returns the pairs sorted writer-major.
-	std::vector<LinkPair> FindLinkPairs(const std::vector<ResourceSocket>& resourceSockets, u32 nameSlots)
+	std::vector<LinkPair> FindLinkPairs(
+		const std::vector<ResourceSocket>& resourceSockets,
+		u32 nameSlots
+	)
 	{
 		std::vector<u32> writerStart(nameSlots + 1, 0);
 		for (const ResourceSocket& socket : resourceSockets)
@@ -269,7 +271,9 @@ namespace
 			}
 
 			const u32 feedingPass = resourceSockets[*(end - 1)].m_Pass;
-			for (const u32* writer = end; writer != first && resourceSockets[*(writer - 1)].m_Pass == feedingPass; --writer)
+			for (const u32* writer = end;
+				 writer != first && resourceSockets[*(writer - 1)].m_Pass == feedingPass;
+				 --writer)
 			{
 				linkPairs.push_back({ .m_Writer = *(writer - 1), .m_Reader = readerIndex });
 			}
@@ -336,14 +340,16 @@ namespace
 			}
 
 			ui::FrameRow frame;
-			frame.m_Title = StoreName(panel, "Render pass " + std::to_string(groupIndex) + " (merged)");
+			frame.m_Title =
+				StoreName(panel, "Render pass " + std::to_string(groupIndex) + " (merged)");
+
 			frame.m_Position = { .x = minX - 24.0f, .y = minY - 60.0f };
 			frame.m_Size = { .x = (maxX - minX) + 48.0f, .y = (maxY - minY) + 250.0f };
 			frame.m_NestingDepth = static_cast<u8>(groupIndex % 3);
 			panel.m_Frames.push_back(frame);
 		}
 	}
-}  // namespace
+} // namespace
 
 namespace editor
 {

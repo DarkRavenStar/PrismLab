@@ -141,6 +141,9 @@ namespace render
 		// optional (ParticleSystem.h): simulated before and drawn inside the forward pass
 		struct ParticleSystem* m_Particles = nullptr;
 		GpuCuller m_GpuCuller; // compute culling, created by EnableGpuCulling
+		// Level-of-detail error tolerance of the CPU path in pixels (CullView::m_LodMaxErrorPixels; the GPU path reads
+		// m_GpuCuller.m_LodMaxErrorPixels): 0 = always the full mesh. The editor scales both with the thermal policy.
+		f32 m_CpuLodMaxErrorPixels = GPU_LOD_MAX_ERROR_PIXELS;
 		bool m_IsGpuCullingReady = false;
 		CullMode m_CullMode = CullMode::CPU;
 		// GPU culling only: two-phase Hi-Z occlusion (GpuCuller.h) when m_Occlusion.m_IsEnabled

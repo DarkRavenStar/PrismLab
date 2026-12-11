@@ -19,6 +19,12 @@ This document records the measured performance architecture of PrismLab, why eac
 | Model viewer batches, `100,000` draws, shadow included | `11,056 us` | `5,102 us` | `2.2×` faster (packed-key radix sort) |
 | Frame Graph panel rebuild, `800` passes (`prismlab_frame_graph_panel_bench`) | `49,244 us` | `611 us` | `80×` faster (`StringID` names) |
 
+### Mobile Hardware Verification (Pixel 6 Pro, ARM Mali GPU, Android 16, `arm64-v8a`, Vulkan `1.3.283`)
+- **Live capability tiers (`--caps`, `EXIT=0`):** `bindless`, `buffer-address`, `local-read` (`VK_KHR_dynamic_rendering_local_read`), `transient`, `aliasing`, `timestamps`, `pipeline-cache`, and `wave-ops` (`subgroupSize = 16`) are all **`on`**; `indirect-count` and `async-compute` are `absent`, and `multiDrawIndirect = 0` (`maxDrawIndirectCount = 1`).
+- **PBR golden renders on ARM Mali (`--backend vulkan`, all `EXIT=0`):** `preview_sphere.png` (mean error `0.017`), `viewer_material_grid.png` (mean error `0.030`), and `viewer_lit_grid.png` (mean error `0.019`) — all **`0.000%` off pixels** (max channel diff `1–2`).
+- **CPU IBL bake on ARM64 NEON (`--ibl-bench --env sky`, 8 threads):** `43.18 s` 1T -> `9.01 s` job system (**`4.8×` scaling**, byte-identical across thread counts).
+- **Mobile adaptations:** `multiDrawIndirect` is optional in `VulkanDevice.cpp` (falling back to a single-indirect draw loop in `VulkanCommands.cpp` when `maxDrawIndirectCount <= 1`), PBR shaders use `min16float` (`FP16`) intermediates where golden parity stays `0.000%`, thermal-headroom LOD scaling wires into `Platform/Thermal.h`, and event-driven idle redraw avoids burning battery/heat when the editor is idle.
+
 ---
 
 ## 2. Core Optimizations & Why Alternatives Were Rejected
@@ -49,7 +55,7 @@ This document records the measured performance architecture of PrismLab, why eac
 - **Why not user-space spinlocks or `std::future`:** Pure spinlocks suffer OS preemption convoying on Windows/Linux (Windows `SRWLOCK` already performs a short adaptive spin before sleeping); `std::future` heap-allocates a shared control block + mutex per future.
 
 ### CPU Vectorization & Cache-Line Hygiene (`Source/Render/IBL.cpp`, `Source/Core/Simd.h`)
-- **What we do:** Prefer compiler auto-vectorization first via contiguous SoA arrays, 16-byte alignment, and `__restrict` pointers; use explicit SIMD (`Core/Simd.h` / SSE) only where Release disassembly proves the compiler stayed scalar (as in `IBL.cpp` `BuildSourceMips`, verified via `dumpbin /DISASM`: `0` -> `55` packed SIMD instructions, byte-identical across thread counts).
+- **What we do:** Prefer compiler auto-vectorization first via contiguous SoA arrays, 16-byte alignment, and `PRISMLAB_RESTRICT` pointers (`Core/BasicTypes.h`); use explicit SIMD (`Core/Simd.h` — SSE2/AVX2 on x86-64, NEON on ARM64) only where Release disassembly proves the compiler stayed scalar (as in `IBL.cpp` `BuildSourceMips`, verified via `dumpbin /DISASM`: `0` -> `55` packed SIMD instructions, byte-identical across thread counts).
 
 ---
 

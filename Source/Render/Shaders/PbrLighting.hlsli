@@ -9,6 +9,19 @@
 
 static const float PI = 3.14159265;
 
+// Precision: positions, directions, depth, transforms, the GGX distribution and visibility (alpha^2 of a smooth surface is below
+// half precision's smallest normal number) and every radiance term (sunlight in lux passes half precision's 65504) stay float.
+// Reflectances, colours of the material and Fresnel weights lie in [0, 1] and use min16float: half precision on GPUs that run it
+// faster (Mali, Adreno, Apple: SPIR-V RelaxedPrecision, DXIL minimum precision), float where the driver ignores the hint.
+// Schlick's Fresnel between f0 (normal incidence) and f90 (grazing).
+min16float3 FresnelSchlick(min16float3 f0, min16float3 f90, min16float cosine)
+{
+	const min16float oneMinusCosine = (min16float)1.0 - cosine;
+	const min16float squared = oneMinusCosine * oneMinusCosine;
+
+	return f0 + (f90 - f0) * (squared * squared * oneMinusCosine);
+}
+
 #ifndef PRISMLAB_PBR_FRAME_REGISTER
 #define PRISMLAB_PBR_FRAME_REGISTER b0
 #define PRISMLAB_PBR_FRAME_BINDING 0
@@ -213,9 +226,10 @@ float3 DirectSpecular(
 		normalDotView * sqrt(normalDotLight * normalDotLight * (1.0 - alphaSquared) + alphaSquared);
 
 	const float visibility = 0.5 / max(visibilityView + visibilityLight, 1e-5);
-	const float3 fresnel = f0 + (f90 - f0) * pow(1.0 - viewDotHalf, 5.0);
+	const min16float3 fresnel =
+		FresnelSchlick((min16float3)f0, (min16float3)f90, (min16float)viewDotHalf);
 
-	return distribution * visibility * fresnel;
+	return (distribution * visibility) * (float3)fresnel;
 }
 
 struct DirectLighting
@@ -365,15 +379,18 @@ float3 ShadePbrSurfaceWeighted(
 )
 {
 	const float normalDotView = max(dot(normal, view), 1e-4);
-	const float3 f0 = lerp(surface.dielectricF0, surface.baseColor, surface.metallic);
-	const float3 f90 = lerp
-	(
-		float3(surface.dielectricF90, surface.dielectricF90, surface.dielectricF90),
-		float3(1.0, 1.0, 1.0),
-		surface.metallic
-	);
+	const min16float metallic = (min16float)surface.metallic;
+	const min16float3 baseColor = (min16float3)surface.baseColor;
+	const min16float3 f0Half = lerp((min16float3)surface.dielectricF0, baseColor, metallic);
+	const min16float3 f90Half =
+		lerp((min16float3)surface.dielectricF90, (min16float3)1.0, metallic);
 
-	const float3 diffuseColor = surface.baseColor * ((1.0 - surface.metallic) * diffuseWeight);
+	const min16float3 diffuseHalf =
+		baseColor * (((min16float)1.0 - metallic) * (min16float)diffuseWeight);
+
+	const float3 f0 = (float3)f0Half;
+	const float3 f90 = (float3)f90Half;
+	const float3 diffuseColor = (float3)diffuseHalf;
 	const float3 irradiance = IrradianceFromSh(normal);
 	const float3 reflection = reflect(-view, normal);
 	const float3 prefiltered = g_Specular
@@ -384,9 +401,11 @@ float3 ShadePbrSurfaceWeighted(
 									   surface.roughness * g_Frame.exposureAndSpecularMip.y
 								   )
 								   .rgb;
-	const float2 brdf =
-		g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.roughness, normalDotView), 0).rg;
-	const float3 specular = prefiltered * (f0 * brdf.x + f90 * brdf.y);
+	// The split-sum scale and bias are in [0, 1]: the weight of the prefiltered radiance is computed in half precision.
+	const min16float2 brdf = (min16float2
+	)g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.roughness, normalDotView), 0)
+								 .rg;
+	const float3 specular = prefiltered * (float3)(f0Half * brdf.x + f90Half * brdf.y);
 	const DirectLighting direct =
 		ShadeDirectLights(surface, diffuseColor, f0, f90, worldPosition, normal, view);
 
@@ -415,8 +434,11 @@ float3 ShadePbrSurfaceWeighted(
 	const float3 coatSpecular = coatPrefiltered * (CLEARCOAT_F0 * coatBrdf.x + coatBrdf.y) *
 		(surface.clearcoat * surface.occlusion);
 
-	const float coatFresnel =
-		CLEARCOAT_F0 + (1.0 - CLEARCOAT_F0) * pow(1.0 - saturate(coatNormalDotView), 5.0);
+	const float coatFresnel = (float
+	)FresnelSchlick((min16float3)CLEARCOAT_F0,
+					(min16float3)1.0,
+					(min16float)saturate(coatNormalDotView))
+								  .x;
 
 	return baseLayer * (1.0 - surface.clearcoat * coatFresnel) + coatSpecular + direct.coat;
 }

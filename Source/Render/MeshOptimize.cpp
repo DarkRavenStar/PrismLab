@@ -319,15 +319,21 @@ namespace render
 		u32 levelCount,
 		f32 worldScale,
 		f32 distance,
-		f32 pixelsPerWorldUnit
+		f32 pixelsPerWorldUnit,
+		f32 maxErrorPixels
 	)
 	{
 		u32 chosen = 0;
+		if (!(maxErrorPixels > 0.0f))
+		{
+			return chosen;
+		}
+
 		const f32 safeDistance = std::fmax(distance, 1e-4f);
 		for (u32 level = 0; level < levelCount; ++level)
 		{
 			const f32 errorPixels = errors[level] * worldScale / safeDistance * pixelsPerWorldUnit;
-			if (errorPixels > LOD_MAX_ERROR_PIXELS)
+			if (errorPixels > maxErrorPixels)
 			{
 				break; // coarser levels have larger errors
 			}

@@ -39,7 +39,7 @@ namespace render
 				 .m_Pass = pass };
 	}
 
-	// What: packs pass | pipeline | mesh | material | depth into one 64-bit integer (field widths: KEY_BITS_* and KEY_SHIFT_* in Cull.h).
+	// What: packs pass | pipeline | mesh | level of detail | material | depth into one 64-bit integer (field widths: KEY_BITS_* and KEY_SHIFT_* in Cull.h).
 	// Why: sorting one integer with a radix sort is cheaper than a comparison sort with a multi-field comparator, and the order of
 	// the fields is the order of significance (high to low: pass, pipeline, mesh, material, depth), most expensive state change
 	// first, so a sorted list changes pipeline least often. Depth sits in the lowest bits, so inside one material the items come
@@ -53,8 +53,58 @@ namespace render
 		return (static_cast<u64>(parts.m_Pass) << KEY_SHIFT_PASS) |
 			(static_cast<u64>(parts.m_Pipeline) << KEY_SHIFT_PIPELINE) |
 			(static_cast<u64>(parts.m_Mesh) << KEY_SHIFT_MESH) |
+			(static_cast<u64>(parts.m_Lod) << KEY_SHIFT_LOD) |
 			(static_cast<u64>(parts.m_Material) << KEY_SHIFT_MATERIAL) |
 			(depthBits << KEY_SHIFT_DEPTH);
+	}
+
+	u32 SelectInstanceLod(const InstanceTable& table, const CullView& view, u32 row)
+	{
+		// Shaders/Cull.hlsl LOD_MIN_NEAR_DEPTH: a nearer sphere keeps the full mesh
+		constexpr f32 LOD_MIN_NEAR_DEPTH = 1e-3f;
+		u32 level = 0;
+		if (view.m_Meshes == nullptr || !(view.m_LodMaxErrorPixels > 0.0f))
+		{
+			return level;
+		}
+
+		const u32 meshIndex = table.m_Mesh[row];
+		if (meshIndex >= view.m_Meshes->m_Pool.m_Slots.m_Capacity)
+		{
+			return level;
+		}
+
+		const MeshRecord& mesh = view.m_Meshes->m_Pool.m_Items[meshIndex];
+		if (mesh.m_LodCount == 0)
+		{
+			return level;
+		}
+
+		// The w of the clip position (the fourth row of the view-projection) is the depth along the view axis.
+		const f32* depthRow = view.m_ViewProjection.m_Values + 12;
+		const f32 radius = table.m_BoundsRadius[row];
+		const f32 viewDepth = depthRow[0] * table.m_BoundsX[row] +
+			depthRow[1] * table.m_BoundsY[row] + depthRow[2] * table.m_BoundsZ[row] + depthRow[3];
+
+		const f32 nearestDepth = viewDepth - radius;
+		if (nearestDepth <= LOD_MIN_NEAR_DEPTH)
+		{
+			return level;
+		}
+
+		// pixels of error per unit of relative error: world radius over the nearest depth, in pixels
+		const f32 pixelsPerError = radius / nearestDepth * view.m_PixelsPerWorldUnit;
+		for (u32 k = 1; k < MAX_GPU_LOD_COUNT && k <= mesh.m_LodCount; ++k)
+		{
+			if (mesh.m_Lods[k - 1].m_RelativeError * pixelsPerError > view.m_LodMaxErrorPixels)
+			{
+				break; // coarser levels have larger errors
+			}
+
+			level = k;
+		}
+
+		return level;
 	}
 
 	// What: writes the table rows whose bounding sphere is inside all six frustum planes and whose pass mask has this pass.
@@ -118,6 +168,7 @@ namespace render
 										   .m_Pipeline =
 											   materials.m_Pool.m_Items[materialIndex].m_Pipeline,
 										   .m_Mesh = table.m_Mesh[row],
+										   .m_Lod = SelectInstanceLod(table, view, row),
 										   .m_Material = materialIndex,
 										   .m_NormalizedDepth = Length(delta) * inverseFar }),
 						 .m_InstanceRow = row };
@@ -246,7 +297,7 @@ namespace render
 			{
 				runGroup = group;
 				const u32 itemPipeline = SortKeyPipeline(item.m_Key);
-				const u32 itemMesh = SortKeyMesh(item.m_Key);
+				const u32 itemMesh = EncodeMeshLod(SortKeyMesh(item.m_Key), SortKeyLod(item.m_Key));
 				if (itemPipeline != pipeline)
 				{
 					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline)
@@ -311,16 +362,21 @@ namespace render
 		{
 			const MeshTable* m_Meshes = nullptr;
 			u32 m_Mesh = 0;
+			u32 m_Lod = 0;
 			u64 m_Triangles = 0;
 
 			void SetPipeline(u32) {}
-			void SetMesh(u32 mesh)
+			void SetMesh(u32 argument)
 			{
-				m_Mesh = mesh;
+				m_Mesh = MeshOfDrawArgument(argument);
+				m_Lod = LodOfDrawArgument(argument);
 			}
 			void Draw(u32, u32 instanceCount)
 			{
-				m_Triangles += static_cast<u64>(m_Meshes->m_Pool.m_Items[m_Mesh].m_IndexCount / 3) *
+				m_Triangles += static_cast<u64>
+							   (
+								   MeshLodIndexCount(m_Meshes->m_Pool.m_Items[m_Mesh], m_Lod) / 3
+							   ) *
 					instanceCount;
 			}
 		};

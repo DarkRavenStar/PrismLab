@@ -2130,6 +2130,50 @@ namespace
 		return out;
 	}
 
+	void ConfigureStressCullMode(Renderer& renderer, Device& device, const FormatOptions& options)
+	{
+		char defaultDir[512];
+		DefaultShaderDirectory(defaultDir, sizeof defaultDir);
+		const char* shaderDir = options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir;
+		const GpuCullingProbe probe = ProbeGpuCulling(device, shaderDir);
+		std::printf
+		(
+			"GPU-driven probe: supported %d, recommended %d (%s)\n",
+			probe.m_IsSupported,
+			probe.m_IsRecommended,
+			probe.m_Reason
+		);
+
+		if (options.m_CullMode != "cpu" && !EnableGpuCulling(renderer, shaderDir))
+		{
+			std::printf("GPU culling not available, using the CPU path\n");
+		}
+
+		renderer.m_CullMode = options.m_CullMode == "gpu"
+			? CullMode::GPU
+			: (options.m_CullMode == "auto" ? CullMode::AUTO : CullMode::CPU);
+
+		renderer.m_Occlusion.m_IsEnabled = options.m_IsOcclusionOn;
+		if (options.m_IsOcclusionOn && renderer.m_CullMode == CullMode::CPU)
+		{
+			std::printf
+			(
+				"--occlusion on needs --cull gpu (or auto): occlusion culling is part of the GPU path\n"
+			);
+		}
+
+		renderer.m_UsesPackedInstances = options.m_UsesPackedInstances;
+		if (options.m_UsesPackedInstances &&
+			(core::IsNullHandle(renderer.m_PackedPipeline) ||
+			 !core::IsNullHandle(renderer.m_BindlessPipeline)))
+		{
+			std::printf
+			(
+				"--packed-instances on has no effect: no packed pipeline, or the bindless pipeline draws\n"
+			);
+		}
+	}
+
 	int RunStressGpu(const FormatOptions& options)
 	{
 		Device device;
@@ -2165,49 +2209,7 @@ namespace
 			return 1;
 		}
 
-		{
-			char defaultDir[512];
-			DefaultShaderDirectory(defaultDir, sizeof defaultDir);
-			const char* shaderDir =
-				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir;
-			const GpuCullingProbe probe = ProbeGpuCulling(device, shaderDir);
-			std::printf
-			(
-				"GPU-driven probe: supported %d, recommended %d (%s)\n",
-				probe.m_IsSupported,
-				probe.m_IsRecommended,
-				probe.m_Reason
-			);
-
-			if (options.m_CullMode != "cpu" && !EnableGpuCulling(renderer, shaderDir))
-			{
-				std::printf("GPU culling not available, using the CPU path\n");
-			}
-
-			renderer.m_CullMode = options.m_CullMode == "gpu"
-				? CullMode::GPU
-				: (options.m_CullMode == "auto" ? CullMode::AUTO : CullMode::CPU);
-
-			renderer.m_Occlusion.m_IsEnabled = options.m_IsOcclusionOn;
-			if (options.m_IsOcclusionOn && renderer.m_CullMode == CullMode::CPU)
-			{
-				std::printf
-				(
-					"--occlusion on needs --cull gpu (or auto): occlusion culling is part of the GPU path\n"
-				);
-			}
-
-			renderer.m_UsesPackedInstances = options.m_UsesPackedInstances;
-			if (options.m_UsesPackedInstances &&
-				(core::IsNullHandle(renderer.m_PackedPipeline) ||
-				 !core::IsNullHandle(renderer.m_BindlessPipeline)))
-			{
-				std::printf
-				(
-					"--packed-instances on has no effect: no packed pipeline, or the bindless pipeline draws\n"
-				);
-			}
-		}
+		ConfigureStressCullMode(renderer, device, options);
 		// --env: image based lighting and the backdrop. Without it the scene keeps its single directional light.
 		if (options.m_HasEnvironment)
 		{
@@ -2290,7 +2292,7 @@ namespace
 
 		std::vector<u8> rgba;
 		FrameStats stats;
-		std::vector<f32> cpuMs, upload, gpuFrameMs, gpuTimestampMs;
+		std::vector<f32> cpuMs, upload, gpuFrameMs, gpuTimestampMs, hizGpuMs;
 		u32 drawCommands = 0;
 		bool ok = true;
 		for (u32 frame = 0; frame < options.m_FrameCount && ok; ++frame)
@@ -2345,6 +2347,13 @@ namespace
 				gpuFrameMs.push_back(stats.m_GpuMs);
 				gpuTimestampMs.push_back(stats.m_GpuTimestampMs);
 				drawCommands = device.m_DrawCallsThisFrame;
+				for (const GpuTiming& timing : device.m_LastFrameGpuTimings)
+				{
+					if (std::strcmp(timing.m_Name, HIZ_GPU_TIMER_NAME) == 0)
+					{
+						hizGpuMs.push_back(static_cast<f32>(timing.m_Milliseconds));
+					}
+				}
 			}
 		}
 
@@ -2384,6 +2393,18 @@ namespace
 					stats.m_InstancesVisible,
 					stats.m_InstancesOccluded
 				);
+
+				// The pyramid build alone (timestamps tier, native Vulkan): median and p95 over the measured frames.
+				if (!hizGpuMs.empty())
+				{
+					std::printf
+					(
+						"Hi-Z pyramid GPU median %.4f ms, p95 %.4f ms over %zu frames\n",
+						Median(hizGpuMs),
+						Percentile95(hizGpuMs),
+						hizGpuMs.size()
+					);
+				}
 			}
 
 			std::printf

@@ -10,9 +10,11 @@
 #include "doctest/doctest.h"
 
 #include "Core/BufferGrowth.h"
+#include "Platform/Thermal.h"
 #include "Render/Cull.h"
 #include "Render/IndexData.h"
 #include "Render/Mesh.h"
+#include "Render/MeshOptimize.h"
 #include "Render/ModelAsset.h"
 #include "Render/RenderTables.h"
 #include "Render/StressScene.h"
@@ -851,6 +853,110 @@ TEST_CASE("SortKeyFieldsRoundTrip")
 	(
 		MakeSortKey({ .m_NormalizedDepth = 0.2f }) < MakeSortKey({ .m_NormalizedDepth = 0.3f })
 	); // nearer sorts first
+}
+
+TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
+{
+	// One cube with three simplified levels (6, 3 and 3 indices) at the origin, seen from z = 10 (MakeTestView, 90 degree field of
+	// view) on a 1000 pixel high target: a local error e shows about 60 e pixels, so the levels show about 0.6, 1.5 and 3 pixels.
+	constexpr f32 TARGET_HEIGHT_PIXELS = 1000.0f;
+	MeshTable meshes = CreateMeshTable(4);
+	const u32 indices[] = { 0, 1, 2, 0, 2, 3 };
+	const std::vector<MeshLodSource> lods =
+	{
+		{
+			.m_Indices = indices,
+			.m_IndexCount = 6,
+			.m_Error = 0.01f,
+		},
+		{
+			.m_Indices = indices,
+			.m_IndexCount = 3,
+			.m_Error = 0.025f,
+		},
+		{
+			.m_Indices = indices,
+			.m_IndexCount = 3,
+			.m_Error = 0.05f,
+		},
+	};
+
+	const MeshHandle mesh = AddMesh(meshes, MakeMesh(MeshShape::CUBE), lods);
+	MaterialTable materials = CreateMaterialTable(4);
+	const MaterialHandle material = AddMaterial(materials, {});
+	InstanceTable instances;
+	const u32 row = AddInstance
+	(
+		instances,
+		meshes,
+		{
+			.m_Mesh = mesh,
+			.m_Material = material,
+			.m_WorldFromLocal = core::Affine{},
+		}
+	);
+
+	REQUIRE(row != INVALID_ROW);
+	const auto drawnLevel = [&](const platform::ThermalState& thermal, u64& triangles)
+	{
+		CullView view = MakeTestView();
+		view.m_Meshes = &meshes;
+		view.m_PixelsPerWorldUnit = TARGET_HEIGHT_PIXELS * 0.5f; // projection scale 1 at 90 degrees
+		// What the editor does every frame (EditorHost.cpp): the renderer's tolerance times the thermal factor.
+		view.m_LodMaxErrorPixels =
+			LOD_MAX_ERROR_PIXELS * platform::GetLodErrorScale(thermal, platform::ThermalPolicy{});
+
+		FrameScratch scratch;
+		DrawList stream;
+		FrameStats stats;
+		PrepareDrawStream(instances, materials, view, scratch, stream, stats);
+		triangles = CountStreamTriangles(stream, meshes);
+		REQUIRE(scratch.m_Items.size() == 1);
+
+		return SortKeyLod(scratch.m_Items[0].m_Key);
+	};
+
+	platform::ThermalState cool;
+	cool.m_Level = platform::ThermalLevel::NONE;
+	platform::ThermalState severe;
+	severe.m_Level = platform::ThermalLevel::SEVERE; // factor 2
+	platform::ThermalState emergency;
+	emergency.m_Level = platform::ThermalLevel::EMERGENCY; // factor 4
+	u64 coolTriangles = 0;
+	u64 severeTriangles = 0;
+	u64 emergencyTriangles = 0;
+	CHECK(drawnLevel(cool, coolTriangles) == 1);
+	CHECK(drawnLevel(severe, severeTriangles) == 2);
+	CHECK(drawnLevel(emergency, emergencyTriangles) == 3);
+	CHECK(coolTriangles == 2);
+	CHECK(severeTriangles == 1);
+	CHECK(emergencyTriangles == 1);
+
+	// The model viewer's choice (SelectLodByErrors) follows the same factor: relative errors of a unit-radius mesh at distance 10.
+	const f32 relativeErrors[] = { 0.012f, 0.03f, 0.06f };
+	const auto viewerLevel = [&](const platform::ThermalState& thermal)
+	{
+		return SelectLodByErrors
+		(
+			relativeErrors,
+			3,
+			1.0f,
+			10.0f,
+			TARGET_HEIGHT_PIXELS * 0.5f,
+			LOD_MAX_ERROR_PIXELS * platform::GetLodErrorScale(thermal, platform::ThermalPolicy{})
+		);
+	};
+
+	CHECK(viewerLevel(cool) == 1);
+	CHECK(viewerLevel(severe) == 2);
+	CHECK(viewerLevel(emergency) == 3);
+	// Without the mesh table or with a zero tolerance the CPU path keeps the full mesh, as before.
+	CullView fullView = MakeTestView();
+	CHECK(SelectInstanceLod(instances, fullView, row) == 0);
+	fullView.m_Meshes = &meshes;
+	CHECK(SelectInstanceLod(instances, fullView, row) == 0);
+	DestroyMaterialTable(materials);
+	DestroyMeshTable(meshes);
 }
 
 TEST_CASE("RadixSortIsStableAndMatchesStdSort")
