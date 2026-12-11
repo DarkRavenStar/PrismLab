@@ -3,6 +3,9 @@
 #include "ViewerDrawLists.h"
 
 #include <algorithm>
+#include <bit>
+
+#include "Core/RadixSort.h"
 
 namespace render
 {
@@ -20,6 +23,19 @@ namespace render
 				a.m_FirstIndex == b.m_FirstIndex && a.m_IndexCount == b.m_IndexCount &&
 				a.m_BaseVertex == b.m_BaseVertex;
 		}
+
+		// Below this many items std::sort is used: at 50 items it and the radix sort measured the same (ViewerPrepareBench, 100
+		// draws), and std::sort needs no key buffers.
+		constexpr size_t BATCH_RADIX_MINIMUM = 128;
+		// the batch key: the five fields of IsItemBefore, most significant first
+		constexpr u32 BATCH_KEY_FIELD_COUNT = 5;
+		constexpr u32 BATCH_KEY_BYTES = 20; // the five 32-bit fields unpacked
+		constexpr u32 BYTES_PER_KEY_FIELD = 4;
+		constexpr u32 BITS_PER_BYTE = 8;
+		constexpr u32 BITS_PER_WORD = 64; // of each half of ViewerBatchSortKey
+		constexpr u32 BYTES_PER_WORD = 8;
+		constexpr u32 PACKED_KEY_BITS = 128;
+		constexpr u32 SIGN_BIT = 0x80000000u;
 
 		// Key first, then the position in the list: a total order, so std::sort (which takes no memory) gives the same result as
 		// a stable sort, and the instances of a batch keep their list order.
@@ -127,15 +143,197 @@ namespace render
 			};
 		}
 
+		// The fields of the item's batch key as unsigned values, the most significant first: the fields of IsItemBefore. The base
+		// vertex gets its sign bit flipped so that negative values order below positive ones.
+		void GetBatchKeyFields(const ViewerBatchItem& item, u32 (&fields)[BATCH_KEY_FIELD_COUNT])
+		{
+			fields[0] = item.m_KeyFlags;
+			fields[1] = item.m_Material;
+			fields[2] = item.m_FirstIndex;
+			fields[3] = item.m_IndexCount;
+			fields[4] = static_cast<u32>(item.m_BaseVertex) ^ SIGN_BIT;
+		}
+
+		// Shifts `bits` (at most 32) new low bits holding `value` into the 128-bit key.
+		void ShiftIntoKey(ViewerBatchSortKey& key, u32 bits, u32 value)
+		{
+			if (bits == 0)
+			{
+				return;
+			}
+
+			key.m_High = (key.m_High << bits) | (key.m_Low >> (BITS_PER_WORD - bits));
+			key.m_Low = (key.m_Low << bits) | value;
+		}
+
+		// The fallback for keys that do not pack into 128 bits: a radix sort straight over the five fields, 20 bytes.
+		void SortBatchItemsUnpacked(
+			std::vector<ViewerBatchItem>& items,
+			std::vector<ViewerBatchItem>& itemScratch
+		)
+		{
+			itemScratch.resize(items.size());
+			const ViewerBatchItem* sorted = core::RadixSortLsb
+			(
+				items.data(),
+				itemScratch.data(),
+				static_cast<u32>(items.size()),
+				0,
+				BATCH_KEY_BYTES,
+				[](const ViewerBatchItem& item, u32 byte)
+				{
+					u32 fields[BATCH_KEY_FIELD_COUNT];
+					GetBatchKeyFields(item, fields);
+
+					return static_cast<u8>
+					(
+						fields[BATCH_KEY_FIELD_COUNT - 1 - byte / BYTES_PER_KEY_FIELD] >>
+						((byte % BYTES_PER_KEY_FIELD) * BITS_PER_BYTE)
+					);
+				}
+			);
+
+			if (sorted != items.data())
+			{
+				items.swap(itemScratch);
+			}
+		}
+
+		// Sorts the items into IsItemBefore order. The callers fill `items` in m_Position order, so a stable sort by the key
+		// alone gives that order. Each field is stored less its smallest value in as few bits as its range needs, the item's
+		// index below them, in one 128-bit key; a stable LSD radix sort then runs only over the bytes that hold key bits (a
+		// byte every key shares is skipped), and the items are gathered in key order. std::sort for short lists.
+		void SortBatchItems(
+			std::vector<ViewerBatchItem>& items,
+			std::vector<ViewerBatchItem>& itemScratch,
+			std::vector<ViewerBatchSortKey>& keyScratch
+		)
+		{
+			const u32 count = static_cast<u32>(items.size());
+			if (count < BATCH_RADIX_MINIMUM)
+			{
+				std::sort(items.begin(), items.end(), IsItemBefore);
+
+				return;
+			}
+
+			u32 minimums[BATCH_KEY_FIELD_COUNT];
+			u32 maximums[BATCH_KEY_FIELD_COUNT];
+			GetBatchKeyFields(items[0], minimums);
+			GetBatchKeyFields(items[0], maximums);
+			for (const ViewerBatchItem& item : items)
+			{
+				u32 fields[BATCH_KEY_FIELD_COUNT];
+				GetBatchKeyFields(item, fields);
+				for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
+				{
+					minimums[field] = std::min(minimums[field], fields[field]);
+					maximums[field] = std::max(maximums[field], fields[field]);
+				}
+			}
+
+			u32 fieldBits[BATCH_KEY_FIELD_COUNT];
+			const u32 indexBits = static_cast<u32>(std::bit_width(count - 1));
+			u32 totalBits = indexBits;
+			for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
+			{
+				fieldBits[field] =
+					static_cast<u32>(std::bit_width(maximums[field] - minimums[field]));
+
+				totalBits += fieldBits[field];
+			}
+
+			if (totalBits > PACKED_KEY_BITS)
+			{
+				SortBatchItemsUnpacked(items, itemScratch);
+
+				return;
+			}
+
+			keyScratch.resize(static_cast<size_t>(count) * 2);
+			ViewerBatchSortKey* keys = keyScratch.data();
+			if (totalBits <= BITS_PER_WORD)
+			{
+				// The usual case: the whole key fits the low word, each field at a fixed shift.
+				u32 fieldShifts[BATCH_KEY_FIELD_COUNT];
+				u32 shift = totalBits;
+				for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
+				{
+					shift -= fieldBits[field];
+					// A field of one value (0 bits) adds 0; shift 0 keeps it from shifting by 64 when the key fills the word.
+					fieldShifts[field] = fieldBits[field] == 0 ? 0 : shift;
+				}
+
+				for (u32 i = 0; i < count; ++i)
+				{
+					u32 fields[BATCH_KEY_FIELD_COUNT];
+					GetBatchKeyFields(items[i], fields);
+					u64 low = i;
+					for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
+					{
+						low |= static_cast<u64>(fields[field] - minimums[field])
+							<< fieldShifts[field];
+					}
+
+					keys[i] = { .m_Low = low, .m_High = 0 };
+				}
+			}
+			else
+			{
+				for (u32 i = 0; i < count; ++i)
+				{
+					u32 fields[BATCH_KEY_FIELD_COUNT];
+					GetBatchKeyFields(items[i], fields);
+					ViewerBatchSortKey key;
+					for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
+					{
+						ShiftIntoKey(key, fieldBits[field], fields[field] - minimums[field]);
+					}
+
+					ShiftIntoKey(key, indexBits, i);
+					keys[i] = key;
+				}
+			}
+
+			// The bytes below indexBits / 8 hold only index bits, which are already in order.
+			const u32 firstByte = indexBits / BITS_PER_BYTE;
+			const u32 endByte = (totalBits + BITS_PER_BYTE - 1) / BITS_PER_BYTE;
+			const ViewerBatchSortKey* sorted = core::RadixSortLsb
+			(
+				keys,
+				keys + count,
+				count,
+				firstByte,
+				endByte - firstByte,
+				[](const ViewerBatchSortKey& key, u32 byte)
+				{
+					return byte < BYTES_PER_WORD
+						? static_cast<u8>(key.m_Low >> (byte * BITS_PER_BYTE))
+						: static_cast<u8>(key.m_High >> ((byte - BYTES_PER_WORD) * BITS_PER_BYTE));
+				}
+			);
+
+			const u64 indexMask = (u64{ 1 } << indexBits) - 1;
+			itemScratch.resize(count);
+			for (u32 i = 0; i < count; ++i)
+			{
+				itemScratch[i] = items[static_cast<size_t>(sorted[i].m_Low & indexMask)];
+			}
+
+			items.swap(itemScratch);
+		}
+
 		// Sorts the items by key and makes one batch of every run of equal keys, in key order.
 		void BatchSortedItems(
 			std::vector<ViewerBatchItem>& items,
+			std::vector<ViewerBatchItem>& itemScratch,
+			std::vector<ViewerBatchSortKey>& keyScratch,
 			std::span<const ViewerDraw> draws,
 			bool isShadow,
 			std::vector<ViewerDrawBatch>& batches
 		)
 		{
-			std::sort(items.begin(), items.end(), IsItemBefore);
+			SortBatchItems(items, itemScratch, keyScratch);
 			for (u32 i = 0; i < items.size(); ++i)
 			{
 				if (i > 0 && HasSameKey(items[i - 1], items[i]))
@@ -254,12 +452,14 @@ namespace render
 		lists.m_OpaqueDraws.clear();
 		lists.m_BlendDraws.clear();
 		lists.m_TransmissionDraws.clear();
+		lists.m_SortScratch.clear(); // the double-sided opaque draws until they join m_OpaqueDraws
 		// Room for every draw in each list, so a later frame that lists more of them (a node shown again, the graph material
 		// switched off) does not have to grow one.
 		lists.m_OpaqueDraws.reserve(draws.size());
 		lists.m_BlendDraws.reserve(draws.size());
 		lists.m_TransmissionDraws.reserve(draws.size());
 		lists.m_SortScratch.reserve(draws.size());
+		lists.m_DistanceSortScratch.reserve(draws.size() * 2);
 		lists.m_DrawCenters.resize(draws.size());
 		for (u32 i = 0; i < draws.size(); ++i)
 		{
@@ -285,34 +485,34 @@ namespace render
 			const bool isTransmissive = !usesGraphMaterial && material.m_IsTransmissive;
 			const bool isBlended =
 				!usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND;
-			std::vector<u32>& target = isBlended ? lists.m_BlendDraws : lists.m_OpaqueDraws;
+			// Single-sided opaque draws before double-sided ones, each group front to back: the two kinds of material have their
+			// own pipeline, so the opaque pass changes it once at most. A graph material draws every surface with one pipeline.
+			// The groups are split here, while the material is at hand, and sorted apart: the same order as sorting all of them
+			// and then splitting (both steps are stable), without reading the draws again in sorted (scattered) order.
+			const bool isDoubleSidedOpaque = !usesGraphMaterial && material.m_IsDoubleSided;
+			std::vector<u32>& opaqueTarget =
+				isDoubleSidedOpaque ? lists.m_SortScratch : lists.m_OpaqueDraws;
+			std::vector<u32>& target = isBlended ? lists.m_BlendDraws : opaqueTarget;
 			(isTransmissive ? lists.m_TransmissionDraws : target).push_back(i);
 		}
 
-		SortBackToFront(lists.m_BlendDraws, lists.m_DrawCenters, eye, lists.m_SortScratch);
-		SortBackToFront(lists.m_TransmissionDraws, lists.m_DrawCenters, eye, lists.m_SortScratch);
-		SortFrontToBack(lists.m_OpaqueDraws, lists.m_DrawCenters, eye, lists.m_SortScratch);
-		// A graph material draws every surface with one pipeline.
-		if (usesGraphMaterial)
-		{
-			return;
-		}
+		SortBackToFront(lists.m_BlendDraws, lists.m_DrawCenters, eye, lists.m_DistanceSortScratch);
+		SortBackToFront
+		(
+			lists.m_TransmissionDraws,
+			lists.m_DrawCenters,
+			eye,
+			lists.m_DistanceSortScratch
+		);
 
-		// Single-sided draws before double-sided ones, each group still front to back: the two kinds of material have their own
-		// pipeline, so the opaque pass changes it once at most.
-		lists.m_SortScratch.clear();
-		for (const bool isDoubleSided : { false, true })
-		{
-			for (const u32 drawIndex : lists.m_OpaqueDraws)
-			{
-				if (materials[draws[drawIndex].m_Material].m_IsDoubleSided == isDoubleSided)
-				{
-					lists.m_SortScratch.push_back(drawIndex);
-				}
-			}
-		}
-
-		lists.m_OpaqueDraws.swap(lists.m_SortScratch);
+		SortFrontToBack(lists.m_OpaqueDraws, lists.m_DrawCenters, eye, lists.m_DistanceSortScratch);
+		SortFrontToBack(lists.m_SortScratch, lists.m_DrawCenters, eye, lists.m_DistanceSortScratch);
+		lists.m_OpaqueDraws.insert
+		(
+			lists.m_OpaqueDraws.end(),
+			lists.m_SortScratch.begin(),
+			lists.m_SortScratch.end()
+		);
 	}
 
 	void BuildViewerDrawBatchesSystem(
@@ -336,6 +536,8 @@ namespace render
 		lists.m_TransmissionBatches.reserve(draws.size());
 		lists.m_InstanceIndices.reserve(draws.size() * 2);
 		lists.m_BatchScratch.reserve(draws.size());
+		lists.m_BatchSortScratch.reserve(draws.size());
+		lists.m_BatchKeyScratch.reserve(draws.size() * 2);
 
 		// Shadow: the casters in model order, then grouped. Blended surfaces cast no shadow (the map only knows opaque and
 		// alpha-tested geometry); the camera's frustum does not apply.
@@ -368,7 +570,16 @@ namespace render
 				});
 			}
 
-			BatchSortedItems(lists.m_BatchScratch, draws, true, lists.m_ShadowBatches);
+			BatchSortedItems
+			(
+				lists.m_BatchScratch,
+				lists.m_BatchSortScratch,
+				lists.m_BatchKeyScratch,
+				draws,
+				true,
+				lists.m_ShadowBatches
+			);
+
 			WriteBatchInstances(lists, lists.m_ShadowBatches);
 		}
 
@@ -388,7 +599,16 @@ namespace render
 			));
 		}
 
-		BatchSortedItems(lists.m_BatchScratch, draws, false, lists.m_OpaqueBatches);
+		BatchSortedItems
+		(
+			lists.m_BatchScratch,
+			lists.m_BatchSortScratch,
+			lists.m_BatchKeyScratch,
+			draws,
+			false,
+			lists.m_OpaqueBatches
+		);
+
 		std::sort
 		(
 			lists.m_OpaqueBatches.begin(),

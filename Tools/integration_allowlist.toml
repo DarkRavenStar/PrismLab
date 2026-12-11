@@ -46,3 +46,13 @@ reason = "vendored zstd source: the pthread and Win32 thread code in this header
 rule = "no-raw-threads"
 path = "Source/Platform/Tests/CrashHandlerTests.cpp"
 reason = "tests that uninstalling the crash handler keeps the signal stack of a thread the test starts itself and registers; the platform layer sits below the job system"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Source/Core/Tests/LogConcurrencyTests.cpp"
+reason = "tests that core::Log delivers every line whole while threads the test starts itself log at once; Source/Core sits below the job system, so the test cannot use jobs"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Source/Core/Bench/LogBench.cpp"
+reason = "measures core::Log from 1 to 16 threads the benchmark starts itself; Source/Core sits below the job system, so it cannot use jobs"

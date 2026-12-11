@@ -9,6 +9,7 @@
 
 #include "MipFootprint.h"
 
+#include "Core/RadixSort.h"
 #include "Core/SrgbConversion.h"
 
 namespace
@@ -22,38 +23,94 @@ namespace
 		return Dot(offset, offset);
 	}
 
-	// A stable bottom-up merge sort of `drawOrder` over the caller's two buffers, because std::stable_sort takes its temporary
-	// buffer from the heap. `comesFirst(a, b)` is true when draw a belongs before draw b.
-	template <typename Comparison>
-	void MergeSortDrawOrder(
+	// Below this many draws an insertion sort is used: with no histograms to set up it took half the radix sort's time on
+	// 50-draw lists (ViewerPrepareBench, 100 draws), and the lists are short enough for its n^2.
+	constexpr size_t DRAW_ORDER_RADIX_MINIMUM = 64;
+	// The packed item of SortDrawOrderByDistance: the distance key in the high half, the draw index in the low half.
+	constexpr u32 DRAW_ORDER_KEY_SHIFT = 32;
+	constexpr u32 DRAW_ORDER_KEY_FIRST_BYTE = 4;
+	constexpr u32 DRAW_ORDER_KEY_BYTES = 4;
+	constexpr u32 BITS_PER_BYTE = 8;
+	// The distance key of every NaN: above any non-negative float's bits (+infinity is 0x7F800000), and one value whatever
+	// the NaN's sign or payload, so all NaNs tie and keep their list order.
+	constexpr u32 NAN_DISTANCE_KEY = 0xFFFFFFFFu;
+
+	// A stable sort of `drawOrder` by each draw's squared distance from `eye`, ascending (or descending when `isFarthestFirst`),
+	// over the caller's buffer. Each distance is computed once and its float bits become an unsigned key: a squared distance is
+	// never negative, so the bits of two of them compare as the floats do (+0 and up to +infinity). The key goes in the high half
+	// of a u64 and the draw index in the low half, and a stable LSD radix sort over the four key bytes keeps equal distances
+	// in list order: the same order as a stable comparison sort. Every NaN distance (a NaN centre, of either sign and any
+	// payload) gets the one key NAN_DISTANCE_KEY, above +infinity's: NaNs come last nearest first and first farthest first,
+	// in list order among themselves.
+	void SortDrawOrderByDistance(
 		std::vector<u32>& drawOrder,
-		std::vector<u32>& mergeScratch,
-		Comparison comesFirst
+		const std::vector<core::Vec3>& centers,
+		core::Vec3 eye,
+		bool isFarthestFirst,
+		std::vector<u64>& sortScratch
 	)
 	{
 		const size_t count = drawOrder.size();
-		mergeScratch.resize(count);
-		for (size_t runLength = 1; runLength < count; runLength *= 2)
+		if (count < 2)
 		{
-			const u32* source = drawOrder.data();
-			for (size_t begin = 0; begin < count; begin += runLength * 2)
+			return;
+		}
+
+		// the packed keys, then as many items of radix scratch
+		sortScratch.resize(count * 2);
+		u64* keys = sortScratch.data();
+		const u32 flipBits = isFarthestFirst ? ~0u : 0u;
+		for (size_t i = 0; i < count; ++i)
+		{
+			const u32 drawIndex = drawOrder[i];
+			const f32 distance = SquaredDistance(centers[drawIndex], eye);
+			u32 distanceBits = NAN_DISTANCE_KEY;
+			if (!std::isnan(distance))
 			{
-				const size_t middle = std::min(begin + runLength, count);
-				const size_t end = std::min(begin + runLength * 2, count);
-				// std::merge takes from the first run when neither draw comes first, which keeps the sort stable.
-				std::merge
-				(
-					source + begin,
-					source + middle,
-					source + middle,
-					source + end,
-					mergeScratch.data() + begin,
-					comesFirst
-				);
+				std::memcpy(&distanceBits, &distance, sizeof(distanceBits));
 			}
 
-			// The merged runs become the input of the next pass, and the result after the last one.
-			drawOrder.swap(mergeScratch);
+			keys[i] =
+				(static_cast<u64>(distanceBits ^ flipBits) << DRAW_ORDER_KEY_SHIFT) | drawIndex;
+		}
+
+		const u64* sorted = keys;
+		if (count < DRAW_ORDER_RADIX_MINIMUM)
+		{
+			// Insertion sort on the key half only: stable, and no histograms to set up for a handful of draws.
+			for (size_t i = 1; i < count; ++i)
+			{
+				const u64 item = keys[i];
+				size_t j = i;
+				while (j > 0 &&
+					   (keys[j - 1] >> DRAW_ORDER_KEY_SHIFT) > (item >> DRAW_ORDER_KEY_SHIFT))
+				{
+					keys[j] = keys[j - 1];
+					--j;
+				}
+
+				keys[j] = item;
+			}
+		}
+		else
+		{
+			sorted = core::RadixSortLsb
+			(
+				keys,
+				keys + count,
+				static_cast<u32>(count),
+				DRAW_ORDER_KEY_FIRST_BYTE,
+				DRAW_ORDER_KEY_BYTES,
+				[](u64 item, u32 byte)
+				{
+					return static_cast<u8>(item >> (byte * BITS_PER_BYTE));
+				}
+			);
+		}
+
+		for (size_t i = 0; i < count; ++i)
+		{
+			drawOrder[i] = static_cast<u32>(sorted[i]);
 		}
 	}
 
@@ -179,30 +236,20 @@ namespace render
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
 		core::Vec3 eye,
-		std::vector<u32>& mergeScratch
+		std::vector<u64>& sortScratch
 	)
 	{
-		const auto isFarther = [&](u32 a, u32 b)
-		{
-			return SquaredDistance(centers[a], eye) > SquaredDistance(centers[b], eye);
-		};
-
-		MergeSortDrawOrder(drawOrder, mergeScratch, isFarther);
+		SortDrawOrderByDistance(drawOrder, centers, eye, true, sortScratch);
 	}
 
 	void SortFrontToBack(
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
 		core::Vec3 eye,
-		std::vector<u32>& mergeScratch
+		std::vector<u64>& sortScratch
 	)
 	{
-		const auto isNearer = [&](u32 a, u32 b)
-		{
-			return SquaredDistance(centers[a], eye) < SquaredDistance(centers[b], eye);
-		};
-
-		MergeSortDrawOrder(drawOrder, mergeScratch, isNearer);
+		SortDrawOrderByDistance(drawOrder, centers, eye, false, sortScratch);
 	}
 
 	void DecomposeAffine(

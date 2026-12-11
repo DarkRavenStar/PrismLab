@@ -2,7 +2,7 @@
 # Target engine::core (static library) and its tests.
 add_library(engine_core STATIC Log.cpp Assert.cpp Arena.cpp SlotTable.cpp
     Hash.cpp Allocator.cpp VirtualMemory.cpp BinnedHeap.cpp LibraryAllocators.cpp MimallocHeap.cpp MemoryContext.cpp
-    HalfFloat.cpp SrgbConversion.cpp)
+    HalfFloat.cpp SrgbConversion.cpp StringID.cpp)
 add_library(engine::core ALIAS engine_core)
 target_include_directories(engine_core PUBLIC ..)
 target_compile_features(engine_core PUBLIC cxx_std_20)
@@ -68,7 +68,7 @@ endif()
 if(ENGINE_BUILD_TESTS)
     engine_add_tests(engine_core_tests LIBS engine::core engine::core_study SOURCES
         Tests/HashTests.cpp Tests/FlatMapTests.cpp Tests/ArenaTests.cpp Tests/PoolTests.cpp Tests/HandlePoolTests.cpp Tests/SlotTableTests.cpp
-        Tests/ListSpanTests.cpp Tests/StringPoolTests.cpp Tests/LogAssertTests.cpp Tests/MathTests.cpp
+        Tests/ListSpanTests.cpp Tests/RadixSortTests.cpp Tests/StringPoolTests.cpp Tests/StringIDTests.cpp Tests/LogAssertTests.cpp Tests/LogConcurrencyTests.cpp Tests/MathTests.cpp
         Tests/SimdMathTests.cpp Tests/MathIdentityTests.cpp Tests/MathKnownValueTests.cpp Tests/AllocatorTests.cpp)
 
     # The SIMD tests again on the scalar fallback of Core/Simd.h, which no supported target selects by itself. Only these
@@ -76,6 +76,12 @@ if(ENGINE_BUILD_TESTS)
     engine_add_tests(engine_core_simd_scalar_tests LIBS engine::core SOURCES
         Tests/SimdMathTests.cpp Tests/MathIdentityTests.cpp Tests/MathKnownValueTests.cpp)
     target_compile_definitions(engine_core_simd_scalar_tests PRIVATE PRISMLAB_SIMD_FORCE_SCALAR=1)
+
+    # Not CTest tests: interned StringID against a std::string FlatMap, logging from many threads, and the container layouts considered for FlatMap and
+    # HandlePool (Core/BENCHMARKS.md). Run the Release builds.
+    engine_add_benchmark(engine_core_string_id_bench SOURCES Bench/StringIDBench.cpp LIBS engine::core)
+    engine_add_benchmark(engine_core_log_bench SOURCES Bench/LogBench.cpp LIBS engine::core)
+    engine_add_benchmark(engine_core_container_bench SOURCES Bench/ContainerBench.cpp LIBS engine::core)
 
     # The debugger view (core.natvis): well-formed, in the schema subset the project's views use.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)

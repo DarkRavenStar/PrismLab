@@ -1,0 +1,193 @@
+// Source/Editor/Tests/FrameGraphPanelTests.cpp
+// Frame Graph panel rows: the links equal those of a scan of every writer against every reader (the rule they implement:
+// a reader is fed by the writers of its texture in the latest earlier pass), socket names point at interned text that equal
+// names share, and texture sockets get their texture's shape.
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "doctest/doctest.h"
+
+#include "Editor/FrameGraphPanel.h"
+
+namespace
+{
+	struct SocketOfPass
+	{
+		u32 m_Pass = 0;
+		std::string m_Name;
+		bool m_IsOutput = false;
+		u32 m_Socket = 0;
+	};
+
+	// The sockets of the panel's rows, with their pass: each node lists its outputs (the writes), then its inputs.
+	std::vector<SocketOfPass> ReadSockets(const editor::FrameGraphPanel& panel)
+	{
+		std::vector<SocketOfPass> sockets;
+		for (u32 pass = 0; pass < panel.m_Nodes.size(); ++pass)
+		{
+			const ui::NodeRow& node = panel.m_Nodes[pass];
+			for (u32 i = 0; i < static_cast<u32>(node.m_OutputCount + node.m_InputCount); ++i)
+			{
+				const u32 socket = node.m_FirstSocket + i;
+				sockets.push_back({ .m_Pass = pass,
+									.m_Name = panel.m_Sockets[socket].m_Name,
+									.m_IsOutput = i < node.m_OutputCount,
+									.m_Socket = socket });
+			}
+		}
+
+		return sockets;
+	}
+
+	// Every writer against every later reader of the same name, skipping pairs with another writer of the name in between.
+	std::vector<ui::LinkRow> ScanLinks(const std::vector<SocketOfPass>& sockets)
+	{
+		std::vector<ui::LinkRow> links;
+		for (const SocketOfPass& writer : sockets)
+		{
+			if (!writer.m_IsOutput)
+			{
+				continue;
+			}
+
+			for (const SocketOfPass& reader : sockets)
+			{
+				if (reader.m_IsOutput || reader.m_Pass <= writer.m_Pass ||
+					reader.m_Name != writer.m_Name)
+				{
+					continue;
+				}
+
+				bool hasLaterWriter = false;
+				for (const SocketOfPass& candidate : sockets)
+				{
+					hasLaterWriter = hasLaterWriter ||
+						(candidate.m_IsOutput && candidate.m_Name == writer.m_Name &&
+						 candidate.m_Pass > writer.m_Pass && candidate.m_Pass < reader.m_Pass);
+				}
+
+				if (!hasLaterWriter)
+				{
+					links.push_back({ .m_FromSocket = writer.m_Socket,
+									  .m_ToSocket = reader.m_Socket });
+				}
+			}
+		}
+
+		return links;
+	}
+
+	void CheckLinksMatchScan(const editor::FrameGraphPanel& panel)
+	{
+		const std::vector<ui::LinkRow> expected = ScanLinks(ReadSockets(panel));
+		REQUIRE(panel.m_Links.size() == expected.size());
+		for (u32 i = 0; i < expected.size(); ++i)
+		{
+			CHECK(panel.m_Links[i].m_FromSocket == expected[i].m_FromSocket);
+			CHECK(panel.m_Links[i].m_ToSocket == expected[i].m_ToSocket);
+		}
+	}
+
+	// Passes that write and read a few shared names, one pass writing a name twice, a buffer that is not a texture, a name
+	// read before anything writes it and a name written again later.
+	render::FrameGraphDebugView MakeTangledView()
+	{
+		render::FrameGraphDebugView view;
+		const auto addPass =
+			[&](const char* name, std::vector<std::string> writes, std::vector<std::string> reads)
+		{
+			render::FrameGraphDebugPass& pass = view.m_Passes.emplace_back();
+			pass.m_Name = name;
+			pass.m_Writes = std::move(writes);
+			pass.m_Reads = std::move(reads);
+		};
+
+		addPass("early_read", {}, { "color" });
+		addPass("first", { "color", "depth" }, {});
+		addPass("twice", { "color", "color" }, { "color", "lights" });
+		addPass("lights", { "lights" }, { "depth" });
+		addPass("resolve", { "resolved" }, { "color", "depth", "lights" });
+		addPass("rewrite", { "depth" }, { "resolved" });
+		addPass("late", {}, { "depth", "color", "missing" });
+		view.m_Textures.push_back({ .m_Name = "color", .m_Format = render::TextureFormat::RGBA8 });
+		view.m_Textures.push_back({ .m_Name = "depth", .m_Format = render::TextureFormat::D32F });
+		view.m_Textures.push_back({ .m_Name = "resolved" });
+
+		return view;
+	}
+} // namespace
+
+TEST_CASE("FrameGraphPanelLinksMatchWriterReaderScan")
+{
+	editor::FrameGraphPanel panel;
+	editor::SetFrameGraph(panel, MakeTangledView(), false);
+	CheckLinksMatchScan(panel);
+	CHECK(!panel.m_Links.empty());
+
+	editor::SetFrameGraph(panel, editor::MakeDemoFrameGraph(), false);
+	CheckLinksMatchScan(panel);
+}
+
+TEST_CASE("FrameGraphPanelSocketNamesAreInternedAndShaped")
+{
+	editor::FrameGraphPanel panel;
+	editor::SetFrameGraph(panel, MakeTangledView(), false);
+	const std::vector<SocketOfPass> sockets = ReadSockets(panel);
+	const char* firstColor = nullptr;
+	for (const SocketOfPass& socket : sockets)
+	{
+		const ui::SocketRow& row = panel.m_Sockets[socket.m_Socket];
+		if (socket.m_Name == "color")
+		{
+			// every "color" socket points at the same stored text
+			firstColor = firstColor ? firstColor : row.m_Name;
+			CHECK(row.m_Name == firstColor);
+			CHECK(row.m_Shape == ui::SocketShape::SQUARE);
+		}
+		else if (socket.m_Name == "depth")
+		{
+			CHECK(row.m_Shape == ui::SocketShape::DIAMOND);
+		}
+		else if (socket.m_Name == "lights" || socket.m_Name == "missing")
+		{
+			CHECK(row.m_Shape == ui::SocketShape::CIRCLE); // not a texture of the plan
+		}
+	}
+
+	CHECK(firstColor != nullptr);
+	CHECK(std::strcmp(panel.m_Nodes[2].m_Title, "twice") == 0);
+}
+
+TEST_CASE("FrameGraphPanelEmptyTextureNameStaysATexture")
+{
+	// "" interns to the null id; a texture of that name must still shape the sockets that use it, as the text match did.
+	render::FrameGraphDebugView view;
+	render::FrameGraphDebugPass& writer = view.m_Passes.emplace_back();
+	writer.m_Name = "writer";
+	writer.m_Writes = { "" };
+	render::FrameGraphDebugPass& reader = view.m_Passes.emplace_back();
+	reader.m_Name = "reader";
+	reader.m_Reads = { "", "buffer" };
+	view.m_Textures.push_back({ .m_Name = "", .m_Format = render::TextureFormat::D32F });
+
+	editor::FrameGraphPanel panel;
+	editor::SetFrameGraph(panel, view, false);
+	u32 emptySockets = 0;
+	for (const SocketOfPass& socket : ReadSockets(panel))
+	{
+		const ui::SocketRow& row = panel.m_Sockets[socket.m_Socket];
+		if (socket.m_Name.empty())
+		{
+			++emptySockets;
+			CHECK(row.m_Shape == ui::SocketShape::DIAMOND);
+		}
+		else
+		{
+			CHECK(row.m_Shape == ui::SocketShape::CIRCLE);
+		}
+	}
+
+	CHECK(emptySockets == 2);
+	CheckLinksMatchScan(panel);
+}

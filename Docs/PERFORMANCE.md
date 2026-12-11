@@ -15,6 +15,9 @@ This document records the measured performance architecture of PrismLab, why eac
 | `IBL` bake (`--ibl-bench --env studio`, `256` showcase, 8 threads) | `154.4 ms` (`1054.5 ms` 1T) | `124.9 ms` (`903.5 ms` 1T) | `1.24×` faster (`7.2×` scaling) |
 | `IBL.cpp.obj` Release packed SIMD (`addps`/`mulps`) | `0` | `55` | vectorized mip downsample |
 | `render::LightRecord` cache-line layout (`prismlab_cli --cache-lines`) | `60 B` (`87.5%` straddling) | `64 B` (`0.0%` straddling) | `1.00` row/cache-line |
+| Model viewer draw lists, `100,000` draws (`prismlab_viewer_prepare_bench`) | `8,617 us` | `1,243 us` | `6.9×` faster (radix sort) |
+| Model viewer batches, `100,000` draws, shadow included | `11,056 us` | `5,102 us` | `2.2×` faster (packed-key radix sort) |
+| Frame Graph panel rebuild, `800` passes (`prismlab_frame_graph_panel_bench`) | `49,244 us` | `611 us` | `80×` faster (`StringID` names) |
 
 ---
 
@@ -31,6 +34,12 @@ This document records the measured performance architecture of PrismLab, why eac
   - External content-hash boundaries (`ShaderService`, `MaterialDocument` thumbnail cache, `MaterialX`, `Reflect/Registry`) use open-addressed **`core::FlatMap`** (contiguous array, linear probing, zero per-node heap allocations).
   - Dense import/navigation indices (`GltfImport`, `NavigationSelection`) use flat arrays indexed by slot ID instead of `std::map` / `std::unordered_map`.
 - **Why not `std::map` / `std::unordered_map`:** Tree/bucket nodes chase pointers across heap allocations, thrash L1/L2 caches, and bypass custom allocators.
+
+### Sorting and Interned Names (`Core/RadixSort.h`, `Render/ViewerDrawLists.cpp`, `Core/StringID.h`)
+- **What we do:** Per-frame draw lists sort precomputed keys with a stable 8-bit LSD radix sort on reused scratch: a squared distance's float bits (non-negative, so they order like the floats), or a batch key packed from its fields' ranges into 128 bits with only the varying bytes sorted. Short lists keep an insertion sort or `std::sort`. Names that are stored, compared or copied many times are interned into a `core::StringTable` and handled as 4-byte `core::StringID`s.
+- **Why not a comparison sort:** The merge sort recomputed two distances per comparison and moved through the draws in scattered order; the radix sort reads each key once (`Source/Render/BENCHMARKS.md`). Parity tests prove the exact order of the replaced sorts.
+- **Measured and not adopted:** a SwissTable-style group probe for `core::FlatMap` and a free-slot bitset for `core::SlotTable`. Numbers and reasons are in `Source/Core/BENCHMARKS.md`.
+- **Considered and not adopted:** a lock-free queue in front of the log sink. No queue was built or benchmarked; the logging benchmark measures only the existing synchronous sinks (the log holds no lock; the default sink is limited by the file write itself), with notes in `Source/Core/BENCHMARKS.md`.
 
 ### Concurrency: Designing Locks Out vs Mutexes vs Spinlocks (`Source/Jobs/`, `ShaderService.cpp`, `ContentUri.cpp`)
 - **What we do:**

@@ -792,7 +792,7 @@ TEST_CASE("BlendedDrawsSortBackToFront")
 	};
 
 	std::vector<u32> order = { 1, 3, 2, 0 };
-	std::vector<u32> mergeScratch;
+	std::vector<u64> sortScratch;
 	SortBackToFront
 	(
 		order,
@@ -802,7 +802,7 @@ TEST_CASE("BlendedDrawsSortBackToFront")
 			.y = 0,
 			.z = 0,
 		},
-		mergeScratch
+		sortScratch
 	);
 
 	CHECK((order == std::vector<u32>{ 0, 3, 2, 1 }));
@@ -817,7 +817,7 @@ TEST_CASE("BlendedDrawsSortBackToFront")
 			.y = 0,
 			.z = 10,
 		},
-		mergeScratch
+		sortScratch
 	);
 
 	CHECK((order.front() == 3 && order.back() == 0));

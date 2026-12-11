@@ -112,14 +112,15 @@ namespace render
 	inline constexpr u32 MODEL_TANGENT_FLOATS = 4; // per vertex of ModelPrimitive::m_Tangents
 
 	// Orders `drawOrder` (indices into `centers`) back to front: farthest from `eye` first, so nearer surfaces blend over farther
-	// ones. Stable, so equal distances keep their order. Used by the transparent pass of the viewer. `mergeScratch` is working
-	// storage the caller keeps; the two vectors may trade buffers, and nothing is allocated once both can hold the whole order.
+	// ones. Stable, so equal distances keep their order. Used by the transparent pass of the viewer. `sortScratch` is working
+	// storage the caller keeps (two u64 per draw: the distance keys and the radix sort's other buffer); nothing is allocated once it
+	// has held the whole order. A NaN distance sorts as farther than any other.
 	void SortBackToFront
 	(
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
 		core::Vec3 eye,
-		std::vector<u32>& mergeScratch
+		std::vector<u64>& sortScratch
 	);
 
 	// Orders `drawOrder` front to back: nearest to `eye` first, so the depth test can reject the pixels of farther opaque
@@ -129,7 +130,7 @@ namespace render
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,
 		core::Vec3 eye,
-		std::vector<u32>& mergeScratch
+		std::vector<u64>& sortScratch
 	);
 
 	// Splits the rotation / scale / translation out of an affine matrix (no shear: scale is the length of each column). `rotation` is a unit

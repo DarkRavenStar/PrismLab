@@ -385,3 +385,27 @@ are expensive enough to investigate, but this serial measurement does not establ
 crossover. Dispatch remains unchanged until an end-to-end comparison includes scheduling, synchronization, and the
 viewer workload. The local measurement linked the production draw-list and sort code with an unused stub for the image
 mip job entry point; that entry point is not called by this benchmark.
+
+### Radix sorts instead of the merge sort and std::sort (2026-12-12)
+
+Same machine and compiler, MSVC Release. The distance sorts (`SortFrontToBack`, `SortBackToFront`) compute each squared
+distance once and radix sort its float bits (stable, 8-bit digits, four passes at most) instead of a merge sort that
+computed two distances per comparison; lists of fewer than 64 draws use an insertion sort. The opaque list is split into
+single- and double-sided draws before the sort instead of after it, which saves a scattered second read of every draw.
+The batch grouping (`BuildViewerDrawBatchesSystem`) packs each item's five key fields, less their minimum and in as few bits
+as their range needs, with the item index into a 128-bit key and radix sorts only the bytes that vary, instead of
+`std::sort`; lists of fewer than 128 items keep `std::sort`. Both give exactly the order of the sorts they replace
+(Tests/ViewerDrawSortParityTests.cpp). The bench now also times `BuildViewerDrawBatchesSystem` (shadow included), with
+draws spread over 64 index ranges. Medians of three alternating runs of the old and new binaries, microseconds per frame;
+other sessions were compiling on the machine, so the absolute values are higher than in the table above.
+
+| Draws | Lists before | Lists after | Batches before | Batches after |
+|---:|---:|---:|---:|---:|
+| 100 | 1.20 | 0.66 | 2.89 | 2.93 |
+| 1,000 | 17.92 | 7.54 | 42.72 | 25.94 |
+| 10,000 | 636.18 | 72.42 | 727.04 | 233.10 |
+| 100,000 | 8,617.38 | 1,243.45 | 11,056.36 | 5,102.30 |
+
+At 100,000 draws the remaining batch time is mostly outside the sorts: the two sorts took about 0.86 ms of the 5 ms
+(timed in place), the rest is building the items from scattered `ViewerDraw` reads, most of it in the back-to-front
+batching of the blended list.

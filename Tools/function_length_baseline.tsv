@@ -29,7 +29,6 @@ Source/Editor/OutlinerPanel.cpp	DrawRow	196
 Source/Material/ShaderService.cpp	RunCompileJob	196
 Source/Render/FrameGraph/FrameGraphExecutor.cpp	ExecuteFrameGraph	196
 Source/Render/Tools/RenderTool.cpp	RenderViewer	188
-Source/Editor/FrameGraphPanel.cpp	SetFrameGraph	187
 Source/Editor/HistoryPanel.cpp	DrawHistoryPanel	186
 Source/Render/Vulkan/VulkanDevice.cpp	DestroyVulkanDevice	186
 Source/Editor/FrameGraphPanel.cpp	MakeDemoFrameGraph	182

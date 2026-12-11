@@ -96,6 +96,13 @@ namespace render
 		u32 m_Draw = 0;
 	};
 
+	// A ViewerBatchItem's batch key packed into 128 bits while the items are sorted (ViewerDrawLists::m_BatchKeyScratch).
+	struct ViewerBatchSortKey
+	{
+		u64 m_Low = 0;
+		u64 m_High = 0;
+	};
+
 	// The draw order of one frame, as indices into the draws. The owner keeps it from frame to frame: the vectors are refilled in
 	// place, so only a frame with more draws than any before it takes memory from the heap.
 	struct ViewerDrawLists
@@ -109,6 +116,9 @@ namespace render
 		std::vector<core::Vec3> m_DrawCenters;
 		// working storage of the sorts; its contents mean nothing between frames
 		std::vector<u32> m_SortScratch;
+		// packed distance keys and the radix sort's second buffer
+		std::vector<u64> m_DistanceSortScratch;
+
 		// Per draw, the index range the camera passes draw (the level of detail the frame chose); filled by the owner before
 		// BuildViewerDrawBatchesSystem. Unused when it does not hold one range per draw: every draw then draws its full mesh.
 		std::vector<ViewerIndexRange> m_DrawRanges;
@@ -122,6 +132,10 @@ namespace render
 		std::vector<u32> m_InstanceIndices;
 		// working storage of the grouping; its contents mean nothing between frames
 		std::vector<ViewerBatchItem> m_BatchScratch;
+		// the sorted items before they replace m_BatchScratch
+		std::vector<ViewerBatchItem> m_BatchSortScratch;
+		// the packed keys and the radix sort's second buffer
+		std::vector<ViewerBatchSortKey> m_BatchKeyScratch;
 	};
 
 	// Refills `lists` from the visible draws that have indices, sorted by the distance from `eye` to the centre of each

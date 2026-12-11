@@ -13,10 +13,10 @@
 
 #pragma once
 
-#include <deque>
 #include <string>
 #include <vector>
 
+#include "Core/StringID.h"
 #include "Render/FrameGraph/FrameGraph.h"
 #include "UI/Canvas.h"
 
@@ -45,12 +45,13 @@ namespace editor
 		// m_BufferSizeTexts[i] belongs to m_View.m_Buffers[i]
 		std::vector<std::string> m_BufferSizeTexts;
 
-		// Canvas rows built from m_View (names must stay at stable addresses: deque).
+		// Canvas rows built from m_View. Their names point into m_Names, whose interned text stays at stable addresses and is
+		// stored once however many sockets show it.
 		std::vector<ui::NodeRow> m_Nodes;
 		std::vector<ui::SocketRow> m_Sockets;
 		std::vector<ui::LinkRow> m_Links;
 		std::vector<ui::FrameRow> m_Frames;
-		std::deque<std::string> m_Names;
+		core::StringTable m_Names;
 	};
 
 	// Replaces the plan and rebuilds the canvas rows and texts; the view is fitted again.
