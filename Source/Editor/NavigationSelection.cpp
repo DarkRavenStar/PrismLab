@@ -279,6 +279,13 @@ namespace
 		);
 	}
 
+	// A frame's hash and its index, for bucketing the frames of a snapshot by hash.
+	struct FramesEntry
+	{
+		u64 m_Hash = 0;
+		u32 m_Index = 0;
+	};
+
 	// Pairs every frame of `after` with the first still unpaired identical frame of `before` (ui::INVALID_INDEX = none).
 	// Frames are bucketed by hash, so the pairing is linear instead of every frame against every other.
 	std::vector<u32> MatchFrames(
@@ -286,12 +293,7 @@ namespace
 		const ui::GraphView& after
 	)
 	{
-		struct Entry
-		{
-			u64 m_Hash = 0;
-			u32 m_Index = 0;
-		};
-		std::vector<Entry> beforeEntries;
+		std::vector<FramesEntry> beforeEntries;
 		beforeEntries.reserve(before.m_Frames.size());
 		for (u32 index = 0; index < before.m_Frames.size(); ++index)
 		{
@@ -302,7 +304,7 @@ namespace
 		(
 			beforeEntries.begin(),
 			beforeEntries.end(),
-			[](const Entry& left, const Entry& right)
+			[](const FramesEntry& left, const FramesEntry& right)
 			{
 				return left.m_Hash != right.m_Hash ? left.m_Hash < right.m_Hash
 												   : left.m_Index < right.m_Index;
@@ -345,7 +347,7 @@ namespace
 				beforeEntries.begin(),
 				beforeEntries.end(),
 				hash,
-				[](const Entry& entry, u64 wanted) { return entry.m_Hash < wanted; }
+				[](const FramesEntry& entry, u64 wanted) { return entry.m_Hash < wanted; }
 			);
 
 			u32 position = findFree(static_cast<u32>(lowerBound - beforeEntries.begin()));

@@ -67,16 +67,16 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 ### Compiling
 
-[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1607) works in numbered steps, each marked by a comment in the function:
+[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2794) works in numbered steps, one helper function per step, called in this order:
 
-1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L1796): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
-2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L1830): read before write, and feedback loops;
-3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L1936): adjacent passes with the same attachments become one render pass;
-4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L2134) of each texture, in groups;
-5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L2218): a store is only needed when the result is used afterwards or leaves the frame;
-6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L2253) for transient textures, reusable once the previous user's last group has passed;
-7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L2354) between passes, from the last writer and the readers since.
-8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L2506): the state every resource is in before each pass, and the transitions the next use needs.
+1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L1863): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
+2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L2002): read before write, and feedback loops;
+3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L2220): adjacent passes with the same attachments become one render pass;
+4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L2270) of each texture, in groups;
+5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L2383): a store is only needed when the result is used afterwards or leaves the frame;
+6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L2485) for transient textures, reusable once the previous user's last group has passed;
+7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L2756) between passes, from the last writer and the readers since.
+8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L1517): the state every resource is in before each pass, and the transitions the next use needs.
 
 It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L226) values (a read of something nobody wrote, an out-of-memory), never as an exception.
 Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L394)); a slot unused for `FRAME_GRAPH_POOL_IDLE_FRAMES` frames is released.
@@ -92,7 +92,7 @@ A prepare reads only what its pass declared, writes only what its own execute re
 
 [`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L400) creates and recreates the GPU textures of the pool slots ([`FrameGraphGpuPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L40)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
 Recording happens on the calling thread, because the device has one open command buffer with one set of binding state at a time.
-Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L527) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L1794).
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2039) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3203).
 
 ### One `Device`, two backends
 

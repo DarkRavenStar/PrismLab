@@ -1141,15 +1141,16 @@ namespace render
 			return nodeIndex;
 		}
 
+		struct PendingNode
+		{
+			const cgltf_node* m_Node = nullptr;
+			u32 m_Parent = NO_INDEX;
+		};
+
 		// `root` and everything below it, each node before its children and the children in file order, so parents precede
 		// children in ModelAsset::m_Nodes. On its own stack: a file may chain more nodes than the call stack has room for.
 		void ImportNodeTree(ImportContext& context, const cgltf_node& root)
 		{
-			struct PendingNode
-			{
-				const cgltf_node* m_Node = nullptr;
-				u32 m_Parent = NO_INDEX;
-			};
 			std::vector<PendingNode> pending{
 				{ .m_Node = &root, .m_Parent = NO_INDEX },
 			};

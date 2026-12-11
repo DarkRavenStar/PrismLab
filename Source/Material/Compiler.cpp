@@ -9,6 +9,7 @@
 #include <string>
 
 #include "Core/Array.h"
+#include "Core/Assert.h"
 #include "Core/StdAllocator.h"
 
 namespace material
@@ -199,6 +200,633 @@ namespace material
 		defaults.m_IsSet[socket.m_Index] = 1;
 	}
 
+	namespace
+	{
+		// Everything one Lower call shares: the inputs, the output IR and the per-node scratch arrays.
+		struct LowerState
+		{
+			graph::Graph& m_Graph;
+			const NodeCatalog& m_Catalog;
+			const SocketDefaults& m_Defaults;
+			const LowerOptions& m_Options;
+			IR& m_Ir;
+			std::vector<Diagnostic>& m_Diagnostics;
+			LinkIndex m_Links;
+			core::Array<u32> m_ValueOfOutput; // by output socket slot
+			core::Array<SocketType> m_TypeOfOutput;
+			core::Array<graph::SocketHandle> m_InputSockets;
+			core::Array<graph::SocketHandle> m_OutputSockets;
+			core::Array<u32> m_Arguments;
+			u32 m_OutputNodeCount = 0;
+		};
+
+		// The catalogue rows of the node being lowered.
+		struct NodeKind
+		{
+			graph::NodeHandle m_Node;
+			u32 m_Kind = 0;
+			u32 m_InputBegin = 0;
+			u32 m_InputCount = 0;
+			u32 m_OutputBegin = 0;
+			u32 m_OutputCount = 0;
+		};
+
+		enum class StepResult : u8
+		{
+			OK,
+			SKIP_NODE, // diagnostics were added; go on with the next node
+			OUT_OF_MEMORY,
+		};
+
+		// Adds the out-of-scratch-memory diagnostic and returns false.
+		bool ReportOutOfMemory(std::vector<Diagnostic>& diagnostics)
+		{
+			AddDiagnostic
+			(
+				diagnostics,
+				DiagnosticCode::OUT_OF_MEMORY,
+				{},
+				0,
+				"out of scratch memory while lowering"
+			);
+
+			return false;
+		}
+
+		// The output feeding an input socket, or a null handle.
+		graph::SocketHandle LinkedFrom(const LowerState& state, graph::SocketHandle inputSocket)
+		{
+			return inputSocket.m_Index < state.m_Links.m_From.m_Count
+				? state.m_Links.m_From[inputSocket.m_Index]
+				: graph::SocketHandle{};
+		}
+
+		// The "input 'x' of kind <tail>" message shared by the per-input diagnostics.
+		std::string InputMessage(
+			const LowerState& state,
+			const NodeKind& nk,
+			u32 row,
+			const char* tail
+		)
+		{
+			return std::string("input '") + state.m_Catalog.m_Sockets.m_Name[row] + "' of " +
+				state.m_Catalog.m_Name[nk.m_Kind] + tail;
+		}
+
+		// Finds the sockets of a node and checks that they match its kind: count and types, slot by slot.
+		StepResult ResolveSockets(LowerState& state, const NodeKind& nk)
+		{
+			graph::Graph& g = state.m_Graph;
+			const NodeCatalog& catalog = state.m_Catalog;
+			const graph::NodeHandle node = nk.m_Node;
+			bool isShapeValid =
+				!graph::IsValid
+				(
+					g,
+					graph::FindSocket(g, node, graph::Direction::INPUT, nk.m_InputCount)
+				) &&
+				!graph::IsValid
+				(
+					g,
+					graph::FindSocket(g, node, graph::Direction::OUTPUT, nk.m_OutputCount)
+				);
+
+			core::Clear(state.m_InputSockets);
+			core::Clear(state.m_OutputSockets);
+			if (!core::SetCount(state.m_InputSockets, nk.m_InputCount) ||
+				!core::SetCount(state.m_OutputSockets, nk.m_OutputCount))
+			{
+				return StepResult::OUT_OF_MEMORY;
+			}
+
+			for (u32 slot = 0; slot < nk.m_InputCount && isShapeValid; ++slot)
+			{
+				state.m_InputSockets[slot] =
+					graph::FindSocket(g, node, graph::Direction::INPUT, slot);
+
+				graph::SocketRecord socketRecord;
+				isShapeValid = graph::GetSocket(g, state.m_InputSockets[slot], &socketRecord) ==
+						graph::Error::NONE &&
+					socketRecord.m_Type ==
+						static_cast<graph::SocketTypeId>
+						(
+							catalog.m_Sockets.m_Type[nk.m_InputBegin + slot]
+						);
+			}
+
+			for (u32 slot = 0; slot < nk.m_OutputCount && isShapeValid; ++slot)
+			{
+				state.m_OutputSockets[slot] =
+					graph::FindSocket(g, node, graph::Direction::OUTPUT, slot);
+
+				graph::SocketRecord socketRecord;
+				isShapeValid = graph::GetSocket(g, state.m_OutputSockets[slot], &socketRecord) ==
+						graph::Error::NONE &&
+					socketRecord.m_Type ==
+						static_cast<graph::SocketTypeId>
+						(
+							catalog.m_Sockets.m_Type[nk.m_OutputBegin + slot]
+						);
+			}
+
+			if (!isShapeValid)
+			{
+				AddDiagnostic
+				(
+					state.m_Diagnostics,
+					DiagnosticCode::SOCKET_MISMATCH,
+					node,
+					0,
+					"the sockets of this node do not match its kind " + catalog.m_Name[nk.m_Kind]
+				);
+
+				return StepResult::SKIP_NODE;
+			}
+
+			return StepResult::OK;
+		}
+
+		// Reads the compile-time texture slot input into `textureSlot`; false when it is linked or not finite.
+		bool ReadTextureSlot(LowerState& state, const NodeKind& nk, u32 slot, u32& textureSlot)
+		{
+			CORE_ASSERT(slot < state.m_InputSockets.m_Count);
+			const NodeCatalog& catalog = state.m_Catalog;
+			const u32 row = nk.m_InputBegin + slot;
+			const graph::SocketHandle socket = state.m_InputSockets[slot];
+			// The slot picks a binding, so it is part of the shader text: a typed value, never a parameter or a link.
+			if (graph::IsValid(state.m_Graph, LinkedFrom(state, socket)))
+			{
+				AddDiagnostic
+				(
+					state.m_Diagnostics,
+					DiagnosticCode::NOT_CONSTANT,
+					nk.m_Node,
+					slot,
+					InputMessage
+					(
+						state,
+						nk,
+						row,
+						" is read when compiling; type a number instead of linking it"
+					)
+				);
+
+				return false;
+			}
+
+			const bool isSet = socket.m_Index < state.m_Defaults.m_IsSet.size() &&
+				state.m_Defaults.m_IsSet[socket.m_Index];
+			const f32 typed = isSet ? state.m_Defaults.m_Value[socket.m_Index].x
+									: catalog.m_Sockets.m_Default[row].x;
+			if (!std::isfinite(typed))
+			{
+				// NaN passes both range tests below, and converting it to an integer is undefined.
+				AddDiagnostic
+				(
+					state.m_Diagnostics,
+					DiagnosticCode::NON_FINITE_CONSTANT,
+					nk.m_Node,
+					slot,
+					InputMessage(state, nk, row, " is infinite or NaN; type a slot number")
+				);
+
+				return false;
+			}
+
+			const f32 value = std::round(typed);
+			textureSlot = value <= 0.0f           ? 0u
+				: value >= TEXTURE_SLOT_COUNT - 1 ? TEXTURE_SLOT_COUNT - 1
+												  : static_cast<u32>(value);
+
+			return true;
+		}
+
+		// Lowers a linked input, splatting a scalar where a vector is wanted; false on a failed source or type mismatch.
+		bool LowerLinkedInput(
+			LowerState& state,
+			const NodeKind& nk,
+			u32 slot,
+			graph::SocketHandle from
+		)
+		{
+			CORE_ASSERT(slot < state.m_Arguments.m_Count);
+			const u32 row = nk.m_InputBegin + slot;
+			const SocketType wantedType = state.m_Catalog.m_Sockets.m_Type[row];
+			const SourceRef source{ .m_Node = nk.m_Node,
+									.m_IsOutput = 0,
+									.m_Slot = static_cast<u8>(slot) };
+
+			const u32 linkedValue = from.m_Index < state.m_ValueOfOutput.m_Count
+				? state.m_ValueOfOutput[from.m_Index]
+				: INVALID_VALUE;
+			if (linkedValue == INVALID_VALUE)
+			{
+				return false; // the source node failed; it has its own diagnostic
+			}
+
+			const ValueType linkedType = ValueTypeOf(state.m_TypeOfOutput[from.m_Index]);
+			const ValueType neededType = ValueTypeOf(wantedType);
+			if (linkedType == neededType)
+			{
+				state.m_Arguments[slot] = linkedValue;
+			}
+			else if (linkedType == ValueType::F1 && ComponentCount(neededType) > 1)
+			{
+				state.m_Arguments[slot] = AppendInstruction
+				(
+					state.m_Ir,
+					Op::SPLAT,
+					neededType,
+					{ linkedValue },
+					0,
+					source
+				);
+			}
+			else
+			{
+				AddDiagnostic
+				(
+					state.m_Diagnostics,
+					DiagnosticCode::TYPE_MISMATCH,
+					nk.m_Node,
+					slot,
+					InputMessage
+					(
+						state,
+						nk,
+						row,
+						(std::string(" cannot take a ") +
+						 SocketTypeName(state.m_TypeOfOutput[from.m_Index]))
+							.c_str()
+					)
+				);
+
+				return false;
+			}
+
+			return true;
+		}
+
+		// Lowers an unlinked input: a parameter, a baked constant or an attribute; false when it must be linked.
+		bool LowerUnlinkedInput(LowerState& state, const NodeKind& nk, u32 slot)
+		{
+			CORE_ASSERT(slot < state.m_Arguments.m_Count);
+			const NodeCatalog& catalog = state.m_Catalog;
+			IR& ir = state.m_Ir;
+			const u32 row = nk.m_InputBegin + slot;
+			const SocketType wantedType = catalog.m_Sockets.m_Type[row];
+			const SourceRef source{ .m_Node = nk.m_Node,
+									.m_IsOutput = 0,
+									.m_Slot = static_cast<u8>(slot) };
+
+			switch (catalog.m_Sockets.m_DefaultType[row])
+			{
+			case DefaultType::LINK_REQUIRED:
+				AddDiagnostic
+				(
+					state.m_Diagnostics,
+					DiagnosticCode::REQUIRED_INPUT_UNLINKED,
+					nk.m_Node,
+					slot,
+					InputMessage(state, nk, row, " must be connected")
+				);
+
+				return false;
+			case DefaultType::ATTRIBUTE:
+				state.m_Arguments[slot] = AppendInstruction
+				(
+					ir,
+					Op::ATTRIBUTE,
+					ValueTypeOf(wantedType),
+					{},
+					static_cast<u32>(catalog.m_Sockets.m_Attribute[row]),
+					source
+				);
+
+				break;
+			case DefaultType::VALUE:
+			{
+				const graph::SocketHandle socket = state.m_InputSockets[slot];
+				const bool isSet = socket.m_Index < state.m_Defaults.m_IsSet.size() &&
+					state.m_Defaults.m_IsSet[socket.m_Index];
+				const Vec4 value = MaskToType
+				(
+					isSet ? state.m_Defaults.m_Value[socket.m_Index]
+						  : catalog.m_Sockets.m_Default[row],
+					ValueTypeOf(wantedType)
+				);
+
+				if (state.m_Options.m_BakeDefaults)
+				{
+					ir.m_Constants.push_back(value);
+					state.m_Arguments[slot] = AppendInstruction
+					(
+						ir,
+						Op::CONSTANT,
+						ValueTypeOf(wantedType),
+						{},
+						static_cast<u32>(ir.m_Constants.size() - 1),
+						source
+					);
+				}
+				else
+				{
+					ir.m_Parameters.push_back(value);
+					ir.m_ParameterSource.push_back(source);
+					state.m_Arguments[slot] = AppendInstruction
+					(
+						ir,
+						Op::PARAMETER,
+						ValueTypeOf(wantedType),
+						{},
+						static_cast<u32>(ir.m_Parameters.size() - 1),
+						source
+					);
+				}
+
+				break;
+			}
+			}
+
+			return true;
+		}
+
+		// Inputs: linked values (converted), or defaults as parameters / constants / attributes.
+		StepResult LowerInputs(LowerState& state, const NodeKind& nk, u32& textureSlot)
+		{
+			core::Clear(state.m_Arguments);
+			if (!core::SetCount(state.m_Arguments, nk.m_InputCount, INVALID_VALUE))
+			{
+				return StepResult::OUT_OF_MEMORY;
+			}
+
+			CORE_ASSERT(state.m_InputSockets.m_Count == nk.m_InputCount);
+			bool areInputsValid = true;
+			for (u32 slot = 0; slot < nk.m_InputCount; ++slot)
+			{
+				const graph::SocketHandle from = LinkedFrom(state, state.m_InputSockets[slot]);
+				if (state.m_Catalog.m_NodeOp[nk.m_Kind] == Op::TEXTURE &&
+					slot == TEXTURE_SLOT_INPUT)
+				{
+					areInputsValid =
+						ReadTextureSlot(state, nk, slot, textureSlot) && areInputsValid;
+				}
+				else if (graph::IsValid(state.m_Graph, from))
+				{
+					areInputsValid = LowerLinkedInput(state, nk, slot, from) && areInputsValid;
+				}
+				else
+				{
+					areInputsValid = LowerUnlinkedInput(state, nk, slot) && areInputsValid;
+				}
+			}
+
+			return areInputsValid ? StepResult::OK : StepResult::SKIP_NODE;
+		}
+
+		// The first one-per-material MaterialOutput node becomes the OUTPUT instruction; later ones are an error.
+		void LowerOutputNode(LowerState& state, graph::NodeHandle node)
+		{
+			if (state.m_OutputNodeCount++ == 0)
+			{
+				// the first output node's value is read below
+				CORE_ASSERT(state.m_Arguments.m_Count > 0);
+
+				AppendInstruction
+				(
+					state.m_Ir,
+					Op::OUTPUT,
+					ValueType::NONE,
+					{ state.m_Arguments[0] },
+					0,
+					{
+						.m_Node = node,
+						.m_IsOutput = 0,
+						.m_Slot = 0,
+					}
+				);
+			}
+			else
+			{
+				AddDiagnostic
+				(
+					state.m_Diagnostics,
+					DiagnosticCode::MULTIPLE_OUTPUTS,
+					node,
+					0,
+					"more than one MaterialOutput node"
+				);
+			}
+		}
+
+		// Prefer the first linked input with a matching value type, then the first unlinked input of the
+		// same type. Nodes with no compatible input (generators, surface shaders) evaluate normally.
+		u32 FindBypassValue(const LowerState& state, const NodeKind& nk, ValueType type)
+		{
+			u32 linkedValue = INVALID_VALUE;
+			u32 fallbackInput = INVALID_VALUE;
+			for (u32 inputSlot = 0; inputSlot < nk.m_InputCount; ++inputSlot)
+			{
+				if (state.m_Arguments[inputSlot] == INVALID_VALUE)
+				{
+					continue;
+				}
+
+				if (ValueTypeOf(state.m_Catalog.m_Sockets.m_Type[nk.m_InputBegin + inputSlot]) !=
+					type)
+				{
+					continue;
+				}
+
+				const graph::SocketHandle from = LinkedFrom(state, state.m_InputSockets[inputSlot]);
+				if (graph::IsValid(state.m_Graph, from))
+				{
+					linkedValue = state.m_Arguments[inputSlot];
+					break;
+				}
+
+				if (fallbackInput == INVALID_VALUE)
+				{
+					fallbackInput = state.m_Arguments[inputSlot];
+				}
+			}
+
+			if (linkedValue == INVALID_VALUE)
+			{
+				linkedValue = fallbackInput;
+			}
+
+			return linkedValue;
+		}
+
+		// Emits the instruction(s) computing one output socket of a node and returns its value.
+		u32 EmitOutputValue(LowerState& state, const NodeKind& nk, u32 slot, u32 textureSlot)
+		{
+			const NodeCatalog& catalog = state.m_Catalog;
+			IR& ir = state.m_Ir;
+			const u32 row = nk.m_OutputBegin + slot;
+			const Op op = catalog.m_Sockets.m_Op[row];
+			const ValueType type = ValueTypeOf(catalog.m_Sockets.m_Type[row]);
+			const SourceRef source{ .m_Node = nk.m_Node,
+									.m_IsOutput = 1,
+									.m_Slot = static_cast<u8>(slot) };
+
+			if (op == Op::PASS_THROUGH)
+			{
+				return state.m_Arguments[0];
+			}
+
+			if (op == Op::TEXTURE)
+			{
+				const u32 scale = AppendInstruction
+				(
+					ir,
+					Op::SPLAT,
+					ValueType::F2,
+					{ state.m_Arguments[TEXTURE_SCALE_INPUT] },
+					0,
+					source
+				);
+
+				const u32 uv = AppendInstruction
+				(
+					ir,
+					Op::MULTIPLY,
+					ValueType::F2,
+					{ state.m_Arguments[TEXTURE_UV_INPUT], scale },
+					0,
+					source
+				);
+
+				return AppendInstruction(ir, Op::TEXTURE, type, { uv }, textureSlot, source);
+			}
+
+			if (op == Op::ATTRIBUTE)
+			{
+				return AppendInstruction
+				(
+					ir,
+					Op::ATTRIBUTE,
+					type,
+					{},
+					catalog.m_Sockets.m_Immediate[row],
+					source
+				);
+			}
+
+			if (op == Op::EXTRACT)
+			{
+				return AppendInstruction
+				(
+					ir,
+					Op::EXTRACT,
+					type,
+					{ state.m_Arguments[0] },
+					catalog.m_Sockets.m_Immediate[row],
+					source
+				);
+			}
+
+			return EmitArgs
+			(
+				ir,
+				op,
+				type,
+				state.m_Arguments.m_Items,
+				nk.m_InputCount,
+				catalog.m_Sockets.m_Immediate[row],
+				source
+			);
+		}
+
+		// Lowers every output socket of a node and records its value and type; false when scratch memory runs out.
+		bool LowerOutputs(LowerState& state, const NodeKind& nk, u32 textureSlot)
+		{
+			CORE_ASSERT(state.m_OutputSockets.m_Count == nk.m_OutputCount);
+			const bool isNodeBypassed = nk.m_Node.m_Index < state.m_Options.m_IsBypassed.size() &&
+				state.m_Options.m_IsBypassed[nk.m_Node.m_Index] != 0;
+			for (u32 slot = 0; slot < nk.m_OutputCount; ++slot)
+			{
+				const u32 row = nk.m_OutputBegin + slot;
+				u32 linkedValue = INVALID_VALUE;
+				if (isNodeBypassed)
+				{
+					linkedValue = FindBypassValue
+					(
+						state,
+						nk,
+						ValueTypeOf(state.m_Catalog.m_Sockets.m_Type[row])
+					);
+				}
+
+				// bypassed with a compatible input: pass it straight through
+				if (linkedValue == INVALID_VALUE)
+				{
+					linkedValue = EmitOutputValue(state, nk, slot, textureSlot);
+				}
+
+				const u32 outputIndex = state.m_OutputSockets[slot].m_Index;
+				if (state.m_ValueOfOutput.m_Count <= outputIndex &&
+					(!core::SetCount(state.m_ValueOfOutput, outputIndex + 1, INVALID_VALUE) ||
+					 !core::SetCount(state.m_TypeOfOutput, outputIndex + 1, SocketType::FLOAT)))
+				{
+					return false;
+				}
+
+				state.m_ValueOfOutput[outputIndex] = linkedValue;
+				state.m_TypeOfOutput[outputIndex] = state.m_Catalog.m_Sockets.m_Type[row];
+			}
+
+			return true;
+		}
+
+		// Lowers one node; false when scratch memory runs out (the diagnostic is added by the caller).
+		bool LowerNode(LowerState& state, graph::NodeHandle node)
+		{
+			graph::NodeRecord nodeRecord;
+			graph::GetNode(state.m_Graph, node, &nodeRecord);
+			const NodeCatalog& catalog = state.m_Catalog;
+			if (nodeRecord.m_Type >= catalog.Count())
+			{
+				AddDiagnostic
+				(
+					state.m_Diagnostics,
+					DiagnosticCode::UNKNOWN_TYPE,
+					node,
+					0,
+					"node kind " + std::to_string(nodeRecord.m_Type) + " is not in the catalogue"
+				);
+
+				return true;
+			}
+
+			const u32 kind = nodeRecord.m_Type;
+			const NodeKind nk{ .m_Node = node,
+							   .m_Kind = kind,
+							   .m_InputBegin = catalog.m_InputBegin[kind],
+							   .m_InputCount = catalog.m_InputCount[kind],
+							   .m_OutputBegin = catalog.m_OutputBegin[kind],
+							   .m_OutputCount = catalog.m_OutputCount[kind] };
+
+			StepResult step = ResolveSockets(state, nk);
+			if (step == StepResult::OK)
+			{
+				u32 textureSlot = 0;
+				step = LowerInputs(state, nk, textureSlot);
+				if (step == StepResult::OK && catalog.m_NodeOp[kind] == Op::OUTPUT)
+				{
+					LowerOutputNode(state, node);
+				}
+				else if (step == StepResult::OK)
+				{
+					return LowerOutputs(state, nk, textureSlot);
+				}
+			}
+
+			return step != StepResult::OUT_OF_MEMORY;
+		}
+	} // namespace
+
 	bool Lower(
 		graph::Graph& g,
 		const NodeCatalog& catalog,
@@ -220,486 +848,33 @@ namespace material
 		}
 
 		// Temporaries on `scratch`; the per-node arrays are reused for every node (SetCount per node).
-		LinkIndex links{ .m_From = core::Array<graph::SocketHandle>(scratch) };
-		core::Array<u32> valueOfOutput(scratch); // by output socket slot
-		core::Array<SocketType> typeOfOutput(scratch);
-		core::Array<graph::SocketHandle> inputSockets(scratch);
-		core::Array<graph::SocketHandle> outputSockets(scratch);
-		core::Array<u32> arguments(scratch);
-		const auto outOfMemory = [&]()
-		{
-			AddDiagnostic
-			(
-				diagnostics,
-				DiagnosticCode::OUT_OF_MEMORY,
-				{},
-				0,
-				"out of scratch memory while lowering"
-			);
+		LowerState state{ .m_Graph = g,
+						  .m_Catalog = catalog,
+						  .m_Defaults = defaults,
+						  .m_Options = options,
+						  .m_Ir = ir,
+						  .m_Diagnostics = diagnostics,
+						  .m_Links = { .m_From = core::Array<graph::SocketHandle>(scratch) },
+						  .m_ValueOfOutput = core::Array<u32>(scratch),
+						  .m_TypeOfOutput = core::Array<SocketType>(scratch),
+						  .m_InputSockets = core::Array<graph::SocketHandle>(scratch),
+						  .m_OutputSockets = core::Array<graph::SocketHandle>(scratch),
+						  .m_Arguments = core::Array<u32>(scratch) };
 
-			return false;
-		};
-
-		if (!BuildLinkIndex(g, links))
+		if (!BuildLinkIndex(g, state.m_Links))
 		{
-			return outOfMemory();
+			return ReportOutOfMemory(diagnostics);
 		}
-
-		u32 outputNodeCount = 0;
 
 		for (graph::NodeHandle node : order)
 		{
-			graph::NodeRecord nodeRecord;
-			graph::GetNode(g, node, &nodeRecord);
-			if (nodeRecord.m_Type >= catalog.Count())
+			if (!LowerNode(state, node))
 			{
-				AddDiagnostic
-				(
-					diagnostics,
-					DiagnosticCode::UNKNOWN_TYPE,
-					node,
-					0,
-					"node kind " + std::to_string(nodeRecord.m_Type) + " is not in the catalogue"
-				);
-
-				continue;
-			}
-
-			const u32 kind = nodeRecord.m_Type;
-			const std::string& name = catalog.m_Name[kind];
-			const u32 inputBegin = catalog.m_InputBegin[kind];
-			const u32 inputCount = catalog.m_InputCount[kind];
-			const u32 outputBegin = catalog.m_OutputBegin[kind];
-			const u32 outputCount = catalog.m_OutputCount[kind];
-
-			// Sockets must match the kind: count and types, slot by slot.
-			bool isShapeValid = !graph::IsValid
-								(
-									g,
-									graph::FindSocket(g, node, graph::Direction::INPUT, inputCount)
-								) &&
-				!graph::IsValid
-				(
-					g,
-					graph::FindSocket(g, node, graph::Direction::OUTPUT, outputCount)
-				);
-
-			core::Clear(inputSockets);
-			core::Clear(outputSockets);
-			if (!core::SetCount(inputSockets, inputCount) ||
-				!core::SetCount(outputSockets, outputCount))
-			{
-				return outOfMemory();
-			}
-
-			for (u32 slot = 0; slot < inputCount && isShapeValid; ++slot)
-			{
-				inputSockets[slot] = graph::FindSocket(g, node, graph::Direction::INPUT, slot);
-				graph::SocketRecord socketRecord;
-				isShapeValid =
-					graph::GetSocket(g, inputSockets[slot], &socketRecord) == graph::Error::NONE &&
-					socketRecord.m_Type ==
-						static_cast<graph::SocketTypeId>(catalog.m_Sockets.m_Type[inputBegin + slot]
-						);
-			}
-
-			for (u32 slot = 0; slot < outputCount && isShapeValid; ++slot)
-			{
-				outputSockets[slot] = graph::FindSocket(g, node, graph::Direction::OUTPUT, slot);
-				graph::SocketRecord socketRecord;
-				isShapeValid =
-					graph::GetSocket(g, outputSockets[slot], &socketRecord) == graph::Error::NONE &&
-					socketRecord.m_Type ==
-						static_cast<graph::SocketTypeId>
-						(
-							catalog.m_Sockets.m_Type[outputBegin + slot]
-						);
-			}
-
-			if (!isShapeValid)
-			{
-				AddDiagnostic
-				(
-					diagnostics,
-					DiagnosticCode::SOCKET_MISMATCH,
-					node,
-					0,
-					"the sockets of this node do not match its kind " + name
-				);
-
-				continue;
-			}
-
-			// Inputs: linked values (converted), or defaults as parameters / constants / attributes.
-			core::Clear(arguments);
-			if (!core::SetCount(arguments, inputCount, INVALID_VALUE))
-			{
-				return outOfMemory();
-			}
-
-			bool areInputsValid = true;
-			u32 textureSlot = 0;
-			for (u32 slot = 0; slot < inputCount; ++slot)
-			{
-				const u32 row = inputBegin + slot;
-				const SocketType wantedType = catalog.m_Sockets.m_Type[row];
-				const SourceRef source{ .m_Node = node,
-										.m_IsOutput = 0,
-										.m_Slot = static_cast<u8>(slot) };
-
-				const graph::SocketHandle from = inputSockets[slot].m_Index < links.m_From.m_Count
-					? links.m_From[inputSockets[slot].m_Index]
-					: graph::SocketHandle{};
-
-				if (catalog.m_NodeOp[kind] == Op::TEXTURE && slot == TEXTURE_SLOT_INPUT)
-				{
-					// The slot picks a binding, so it is part of the shader text: a typed value, never a parameter or a link.
-					if (graph::IsValid(g, from))
-					{
-						AddDiagnostic
-						(
-							diagnostics,
-							DiagnosticCode::NOT_CONSTANT,
-							node,
-							slot,
-							std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " +
-								name +
-								" is read when compiling; type a number instead of linking it"
-						);
-
-						areInputsValid = false;
-						continue;
-					}
-
-					const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() &&
-						defaults.m_IsSet[inputSockets[slot].m_Index];
-					const f32 typed = isSet ? defaults.m_Value[inputSockets[slot].m_Index].x
-											: catalog.m_Sockets.m_Default[row].x;
-					if (!std::isfinite(typed))
-					{
-						// NaN passes both range tests below, and converting it to an integer is undefined.
-						AddDiagnostic
-						(
-							diagnostics,
-							DiagnosticCode::NON_FINITE_CONSTANT,
-							node,
-							slot,
-							std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " +
-								name + " is infinite or NaN; type a slot number"
-						);
-
-						areInputsValid = false;
-						continue;
-					}
-
-					const f32 value = std::round(typed);
-					textureSlot = value <= 0.0f           ? 0u
-						: value >= TEXTURE_SLOT_COUNT - 1 ? TEXTURE_SLOT_COUNT - 1
-														  : static_cast<u32>(value);
-
-					continue;
-				}
-
-				if (graph::IsValid(g, from))
-				{
-					const u32 linkedValue = from.m_Index < valueOfOutput.m_Count
-						? valueOfOutput[from.m_Index]
-						: INVALID_VALUE;
-					if (linkedValue == INVALID_VALUE)
-					{
-						areInputsValid = false; // the source node failed; it has its own diagnostic
-						continue;
-					}
-
-					const ValueType linkedType = ValueTypeOf(typeOfOutput[from.m_Index]);
-					const ValueType neededType = ValueTypeOf(wantedType);
-					if (linkedType == neededType)
-					{
-						arguments[slot] = linkedValue;
-					}
-					else if (linkedType == ValueType::F1 && ComponentCount(neededType) > 1)
-					{
-						arguments[slot] = AppendInstruction
-						(
-							ir,
-							Op::SPLAT,
-							neededType,
-							{ linkedValue },
-							0,
-							source
-						);
-					}
-					else
-					{
-						AddDiagnostic
-						(
-							diagnostics,
-							DiagnosticCode::TYPE_MISMATCH,
-							node,
-							slot,
-							std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " +
-								name + " cannot take a " +
-								SocketTypeName(typeOfOutput[from.m_Index])
-						);
-
-						areInputsValid = false;
-					}
-
-					continue;
-				}
-
-				switch (catalog.m_Sockets.m_DefaultType[row])
-				{
-				case DefaultType::LINK_REQUIRED:
-					AddDiagnostic
-					(
-						diagnostics,
-						DiagnosticCode::REQUIRED_INPUT_UNLINKED,
-						node,
-						slot,
-						std::string("input '") + catalog.m_Sockets.m_Name[row] + "' of " + name +
-							" must be connected"
-					);
-
-					areInputsValid = false;
-					break;
-				case DefaultType::ATTRIBUTE:
-					arguments[slot] = AppendInstruction
-					(
-						ir,
-						Op::ATTRIBUTE,
-						ValueTypeOf(wantedType),
-						{},
-						static_cast<u32>(catalog.m_Sockets.m_Attribute[row]),
-						source
-					);
-
-					break;
-				case DefaultType::VALUE:
-				{
-					const bool isSet = inputSockets[slot].m_Index < defaults.m_IsSet.size() &&
-						defaults.m_IsSet[inputSockets[slot].m_Index];
-					const Vec4 value = MaskToType
-					(
-						isSet ? defaults.m_Value[inputSockets[slot].m_Index]
-							  : catalog.m_Sockets.m_Default[row],
-						ValueTypeOf(wantedType)
-					);
-
-					if (options.m_BakeDefaults)
-					{
-						ir.m_Constants.push_back(value);
-						arguments[slot] = AppendInstruction
-						(
-							ir,
-							Op::CONSTANT,
-							ValueTypeOf(wantedType),
-							{},
-							static_cast<u32>(ir.m_Constants.size() - 1),
-							source
-						);
-					}
-					else
-					{
-						ir.m_Parameters.push_back(value);
-						ir.m_ParameterSource.push_back(source);
-						arguments[slot] = AppendInstruction
-						(
-							ir,
-							Op::PARAMETER,
-							ValueTypeOf(wantedType),
-							{},
-							static_cast<u32>(ir.m_Parameters.size() - 1),
-							source
-						);
-					}
-
-					break;
-				}
-				}
-			}
-
-			if (!areInputsValid)
-			{
-				continue;
-			}
-
-			if (catalog.m_NodeOp[kind] == Op::OUTPUT)
-			{
-				if (outputNodeCount++ == 0)
-				{
-					AppendInstruction
-					(
-						ir,
-						Op::OUTPUT,
-						ValueType::NONE,
-						{ arguments[0] },
-						0,
-						{
-							.m_Node = node,
-							.m_IsOutput = 0,
-							.m_Slot = 0,
-						}
-					);
-				}
-				else
-				{
-					AddDiagnostic
-					(
-						diagnostics,
-						DiagnosticCode::MULTIPLE_OUTPUTS,
-						node,
-						0,
-						"more than one MaterialOutput node"
-					);
-				}
-
-				continue;
-			}
-
-			const bool isNodeBypassed = node.m_Index < options.m_IsBypassed.size() &&
-				options.m_IsBypassed[node.m_Index] != 0;
-			for (u32 slot = 0; slot < outputCount; ++slot)
-			{
-				const u32 row = outputBegin + slot;
-				const Op op = catalog.m_Sockets.m_Op[row];
-				const ValueType type = ValueTypeOf(catalog.m_Sockets.m_Type[row]);
-				const SourceRef source{ .m_Node = node,
-										.m_IsOutput = 1,
-										.m_Slot = static_cast<u8>(slot) };
-
-				u32 linkedValue = INVALID_VALUE;
-				if (isNodeBypassed)
-				{
-					// Prefer the first linked input with a matching value type, then the first unlinked input of the
-					// same type. Nodes with no compatible input (generators, surface shaders) evaluate normally.
-					u32 fallbackInput = INVALID_VALUE;
-					for (u32 inputSlot = 0; inputSlot < inputCount; ++inputSlot)
-					{
-						if (arguments[inputSlot] == INVALID_VALUE)
-						{
-							continue;
-						}
-
-						if (ValueTypeOf(catalog.m_Sockets.m_Type[inputBegin + inputSlot]) != type)
-						{
-							continue;
-						}
-
-						const graph::SocketHandle from =
-							inputSockets[inputSlot].m_Index < links.m_From.m_Count
-							? links.m_From[inputSockets[inputSlot].m_Index]
-							: graph::SocketHandle{};
-
-						if (graph::IsValid(g, from))
-						{
-							linkedValue = arguments[inputSlot];
-							break;
-						}
-
-						if (fallbackInput == INVALID_VALUE)
-						{
-							fallbackInput = arguments[inputSlot];
-						}
-					}
-
-					if (linkedValue == INVALID_VALUE)
-					{
-						linkedValue = fallbackInput;
-					}
-				}
-
-				if (linkedValue != INVALID_VALUE)
-				{
-					// bypassed: pass the matching input straight through
-				}
-				else if (op == Op::PASS_THROUGH)
-				{
-					linkedValue = arguments[0];
-				}
-				else if (op == Op::TEXTURE)
-				{
-					const u32 scale = AppendInstruction
-					(
-						ir,
-						Op::SPLAT,
-						ValueType::F2,
-						{ arguments[TEXTURE_SCALE_INPUT] },
-						0,
-						source
-					);
-
-					const u32 uv = AppendInstruction
-					(
-						ir,
-						Op::MULTIPLY,
-						ValueType::F2,
-						{ arguments[TEXTURE_UV_INPUT], scale },
-						0,
-						source
-					);
-
-					linkedValue =
-						AppendInstruction(ir, Op::TEXTURE, type, { uv }, textureSlot, source);
-				}
-				else if (op == Op::ATTRIBUTE || op == Op::EXTRACT)
-				{
-					linkedValue = op == Op::ATTRIBUTE
-						? AppendInstruction(
-															ir,
-															Op::ATTRIBUTE,
-															type,
-															{},
-															catalog.m_Sockets.m_Immediate[row],
-															source
-														)
-													  : AppendInstruction
-														(
-															ir,
-															Op::EXTRACT,
-															type,
-															{ arguments[0] },
-															catalog.m_Sockets.m_Immediate[row],
-															source
-														);
-				}
-				else
-				{
-					linkedValue = EmitArgs
-					(
-						ir,
-						op,
-						type,
-						arguments.m_Items,
-						inputCount,
-						catalog.m_Sockets.m_Immediate[row],
-						source
-					);
-				}
-
-				if (valueOfOutput.m_Count <= outputSockets[slot].m_Index &&
-					(!core::SetCount
-					 (
-						 valueOfOutput,
-						 outputSockets[slot].m_Index + 1,
-						 INVALID_VALUE
-					 ) ||
-					 !core::SetCount
-					 (
-						 typeOfOutput,
-						 outputSockets[slot].m_Index + 1,
-						 SocketType::FLOAT
-					 )))
-				{
-					return outOfMemory();
-				}
-
-				valueOfOutput[outputSockets[slot].m_Index] = linkedValue;
-				typeOfOutput[outputSockets[slot].m_Index] = catalog.m_Sockets.m_Type[row];
+				return ReportOutOfMemory(diagnostics);
 			}
 		}
 
-		if (outputNodeCount == 0)
+		if (state.m_OutputNodeCount == 0)
 		{
 			AddDiagnostic
 			(

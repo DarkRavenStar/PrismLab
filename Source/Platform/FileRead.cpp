@@ -82,6 +82,17 @@ namespace
 		return true;
 	}
 
+	// What the content:// append callback writes through: the destination, its accessors and the running total.
+	template <typename Destination, typename ResizeFunction, typename DataFunction>
+	struct AppendState
+	{
+		Destination* m_Destination = nullptr;
+		ResizeFunction* m_Resize = nullptr;
+		DataFunction* m_Data = nullptr;
+		u64 m_Total = 0;
+		bool m_IsOutOfMemory = false;
+	};
+
 	// The content:// form of ReadInto: the registered handler supplies the bytes. `destination` is already empty.
 	template <typename Destination, typename ResizeFunction, typename DataFunction>
 	PlatformStatus ReadContentUriInto(
@@ -97,14 +108,7 @@ namespace
 			return PlatformStatus::NOT_SUPPORTED;
 		}
 
-		struct AppendContext
-		{
-			Destination* m_Destination = nullptr;
-			ResizeFunction* m_Resize = nullptr;
-			DataFunction* m_Data = nullptr;
-			u64 m_Total = 0;
-			bool m_IsOutOfMemory = false;
-		};
+		using AppendContext = AppendState<Destination, ResizeFunction, DataFunction>;
 
 		AppendContext context{
 			.m_Destination = &destination,

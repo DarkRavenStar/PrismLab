@@ -1117,6 +1117,755 @@ namespace render
 			vkSetDebugUtilsObjectNameEXT(vk.m_Device, &info);
 		}
 
+		namespace
+		{
+			// What the instance probe decided: the validation layer to load and whether debug utils are used.
+			struct InstanceProbe
+			{
+				bool m_WantsValidation = false;
+				bool m_HasValidation = false;
+				bool m_UseDebugUtils = false;
+				VkLayerProperties m_ValidationProperties = {};
+			};
+
+			// What a physical device supports: the feature chain, the subgroup limits and the optional extension.
+			struct DeviceSupport
+			{
+				FeatureChain m_Features;
+				VkPhysicalDeviceSubgroupProperties m_Subgroup =
+				{
+					.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES,
+				};
+				VkPhysicalDeviceVulkan12Properties m_Properties12 =
+				{
+					.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES,
+				};
+				bool m_HasLocalRead = false;
+			};
+
+			// Reads the loader's version, extensions and validation layer; false when the loader is older than 1.3.
+			bool ProbeInstance(const DeviceDesc& desc, InstanceProbe& probe)
+			{
+				u32 instanceVersion = VK_API_VERSION_1_0;
+				if (vkEnumerateInstanceVersion != nullptr)
+				{
+					vkEnumerateInstanceVersion(&instanceVersion);
+				}
+
+				if (instanceVersion < REQUIRED_API_VERSION)
+				{
+					return false;
+				}
+
+				u32 extensionCount = 0;
+				vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, nullptr);
+				std::vector<VkExtensionProperties> instanceExtensions(extensionCount);
+				vkEnumerateInstanceExtensionProperties
+				(
+					nullptr,
+					&extensionCount,
+					instanceExtensions.data()
+				);
+
+				const bool hasDebugUtils =
+					HasExtension(instanceExtensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+
+				const char* validationEnvironment = SDL_getenv(VALIDATION_ENVIRONMENT);
+				probe.m_WantsValidation = desc.m_IsDebugMode ||
+					(validationEnvironment != nullptr &&
+					 std::strcmp(validationEnvironment, "1") == 0);
+
+				if (probe.m_WantsValidation)
+				{
+					u32 layerCount = 0;
+					vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
+					std::vector<VkLayerProperties> layers(layerCount);
+					vkEnumerateInstanceLayerProperties(&layerCount, layers.data());
+					for (const VkLayerProperties& layer : layers)
+					{
+						if (!probe.m_HasValidation &&
+							std::strcmp(layer.layerName, VALIDATION_LAYER) == 0)
+						{
+							probe.m_HasValidation = true;
+							probe.m_ValidationProperties = layer;
+						}
+					}
+
+					if (!probe.m_HasValidation)
+					{
+						CORE_LOG_WARNING
+						(
+							"render: Vulkan validation requested but %s is not installed",
+							VALIDATION_LAYER
+						);
+					}
+				}
+
+				probe.m_UseDebugUtils = hasDebugUtils &&
+					(desc.m_DisabledTiers & DEVICE_TIER_DEBUG_LABELS) == 0 &&
+					(USE_DEBUG_UTILS_WITHOUT_VALIDATION || probe.m_WantsValidation);
+
+				return true;
+			}
+
+			// vkCreateInstance with the probed layer and extension; false (after logging) when it fails.
+			bool CreateInstance(VulkanDevice& vk, const InstanceProbe& probe)
+			{
+				const char* enabledInstanceExtensions[1] = { VK_EXT_DEBUG_UTILS_EXTENSION_NAME };
+				const VkApplicationInfo application =
+				{ .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+														.pApplicationName = "PrismLab",
+														.applicationVersion = 1,
+														.pEngineName = "PrismLab",
+														.engineVersion = 1,
+														.apiVersion = REQUIRED_API_VERSION };
+
+				const VkInstanceCreateInfo instanceInfo =
+				{
+					.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+					.pApplicationInfo = &application,
+					.enabledLayerCount = probe.m_HasValidation ? 1u : 0u,
+					.ppEnabledLayerNames = &VALIDATION_LAYER,
+					.enabledExtensionCount = probe.m_UseDebugUtils ? 1u : 0u,
+					.ppEnabledExtensionNames = enabledInstanceExtensions,
+				};
+
+				const VkResult instanceResult =
+					vkCreateInstance(&instanceInfo, vk.m_AllocationCallbacks, &vk.m_Instance);
+
+				if (instanceResult != VK_SUCCESS)
+				{
+					CORE_LOG_INFO
+					(
+						"render: vkCreateInstance returned %d",
+						static_cast<int>(instanceResult)
+					);
+
+					return false;
+				}
+
+				return true;
+			}
+
+			// Creates the validation messenger when the layer and debug utils are both available, and warns when validation stays off.
+			void SetupValidation(VulkanDevice& vk, const InstanceProbe& probe)
+			{
+				CORE_ASSERT(vk.m_Instance != VK_NULL_HANDLE);
+
+				LoadInstanceFunctions(vk.m_Instance);
+				vk.m_HasDebugUtils = probe.m_UseDebugUtils &&
+					vkSetDebugUtilsObjectNameEXT != nullptr &&
+					vkCmdBeginDebugUtilsLabelEXT != nullptr &&
+					vkCmdEndDebugUtilsLabelEXT != nullptr;
+				if (probe.m_HasValidation && probe.m_UseDebugUtils &&
+					vkCreateDebugUtilsMessengerEXT != nullptr)
+				{
+					const VkDebugUtilsMessengerCreateInfoEXT messengerInfo =
+					{
+						.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
+						.messageSeverity =
+						VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+							VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+						.messageType =
+						VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+							VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT,
+						.pfnUserCallback = OnValidationMessage,
+						.pUserData = &vk,
+					};
+
+					const VkResult messengerResult = vkCreateDebugUtilsMessengerEXT
+					(
+						vk.m_Instance,
+						&messengerInfo,
+						vk.m_AllocationCallbacks,
+						&vk.m_Messenger
+					);
+
+					vk.m_IsValidationActive = messengerResult == VK_SUCCESS;
+					if (vk.m_IsValidationActive)
+					{
+						const VkLayerProperties& layer = probe.m_ValidationProperties;
+						CORE_LOG_INFO
+						(
+							"render: validation layer %s active (layer version %u, built for Vulkan %u.%u.%u)",
+							layer.layerName,
+							layer.implementationVersion,
+							VK_API_VERSION_MAJOR(layer.specVersion),
+							VK_API_VERSION_MINOR(layer.specVersion),
+							VK_API_VERSION_PATCH(layer.specVersion)
+						);
+					}
+				}
+
+				if (probe.m_WantsValidation && !vk.m_IsValidationActive)
+				{
+					CORE_LOG_WARNING
+					(
+						"render: Vulkan validation requested but not active (%s)",
+						probe.m_HasValidation ? "no message callback: VK_EXT_debug_utils is missing"
+											  : "the layer is not installed"
+					);
+				}
+			}
+
+			// Physical device: the first discrete GPU that meets the baseline, else the first integrated one that does.
+			// Returns VK_NULL_HANDLE and the reason of the last rejection when none qualifies.
+			VkPhysicalDevice ChoosePhysicalDevice(VkInstance instance, const char*& rejection)
+			{
+				CORE_ASSERT(instance != VK_NULL_HANDLE);
+
+				u32 physicalCount = 0;
+				vkEnumeratePhysicalDevices(instance, &physicalCount, nullptr);
+				std::vector<VkPhysicalDevice> physicalDevices(physicalCount);
+				vkEnumeratePhysicalDevices(instance, &physicalCount, physicalDevices.data());
+				rejection = "no Vulkan device";
+				VkPhysicalDevice chosen = VK_NULL_HANDLE;
+				bool isChosenDiscrete = false;
+				for (VkPhysicalDevice candidate : physicalDevices)
+				{
+					VkPhysicalDeviceProperties properties = {};
+					vkGetPhysicalDeviceProperties(candidate, &properties);
+					if (properties.apiVersion < REQUIRED_API_VERSION)
+					{
+						rejection = "no device reports Vulkan 1.3";
+						continue;
+					}
+
+					FeatureChain chain;
+					LinkFeatureChain(chain, false);
+					vkGetPhysicalDeviceFeatures2(candidate, &chain.m_Features2);
+					if (!chain.m_Vulkan13.dynamicRendering || !chain.m_Vulkan13.synchronization2 ||
+						!chain.m_Vulkan12.timelineSemaphore || !chain.m_Vulkan13.maintenance4 ||
+						!chain.m_Features2.features.drawIndirectFirstInstance)
+					{
+						rejection =
+							"no device has dynamic rendering, synchronization2, timeline semaphores, maintenance4 and "
+							"drawIndirectFirstInstance";
+						continue;
+					}
+
+					if (ChooseQueues(candidate).m_Graphics == ~0u)
+					{
+						rejection = "no device has a graphics and compute queue";
+						continue;
+					}
+
+					const bool isDiscrete =
+						properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+					if (chosen == VK_NULL_HANDLE || (isDiscrete && !isChosenDiscrete))
+					{
+						chosen = candidate;
+						isChosenDiscrete = isDiscrete;
+					}
+				}
+
+				return chosen;
+			}
+
+			// Reads the chosen device's extensions, features and subgroup/descriptor limits into support.
+			void QueryDeviceSupport(VkPhysicalDevice chosen, DeviceSupport& support)
+			{
+				CORE_ASSERT(chosen != VK_NULL_HANDLE);
+
+				u32 deviceExtensionCount = 0;
+				vkEnumerateDeviceExtensionProperties
+				(
+					chosen,
+					nullptr,
+					&deviceExtensionCount,
+					nullptr
+				);
+
+				std::vector<VkExtensionProperties> deviceExtensions(deviceExtensionCount);
+				vkEnumerateDeviceExtensionProperties
+				(
+					chosen,
+					nullptr,
+					&deviceExtensionCount,
+					deviceExtensions.data()
+				);
+
+				support.m_HasLocalRead = HasExtension
+				(
+					deviceExtensions,
+					VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME
+				);
+
+				LinkFeatureChain(support.m_Features, support.m_HasLocalRead);
+				vkGetPhysicalDeviceFeatures2(chosen, &support.m_Features.m_Features2);
+				support.m_Properties12.pNext = &support.m_Subgroup;
+				VkPhysicalDeviceProperties2 properties2 =
+				{
+					.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+					.pNext = &support.m_Properties12,
+				};
+
+				vkGetPhysicalDeviceProperties2(chosen, &properties2);
+			}
+
+			// Tier probe: which optional tiers the chosen device (already stored in vk) supports.
+			u32 ProbeTiers(
+				const VulkanDevice& vk,
+				const DeviceSupport& support,
+				const QueueChoice& queues,
+				bool useDebugUtils
+			)
+			{
+				CORE_ASSERT(vk.m_PhysicalDevice != VK_NULL_HANDLE);
+
+				const VkPhysicalDeviceVulkan12Features& f12 = support.m_Features.m_Vulkan12;
+				const VkPhysicalDeviceVulkan12Properties& properties12 = support.m_Properties12;
+				const VkPhysicalDeviceFeatures& features = support.m_Features.m_Features2.features;
+				u32 probed = DEVICE_TIER_ALIASING | DEVICE_TIER_PIPELINE_CACHE;
+				if (f12.descriptorIndexing && f12.runtimeDescriptorArray &&
+					f12.descriptorBindingPartiallyBound &&
+					f12.descriptorBindingSampledImageUpdateAfterBind &&
+					f12.descriptorBindingStorageBufferUpdateAfterBind &&
+					properties12.maxDescriptorSetUpdateAfterBindSampledImages >=
+						BINDLESS_TEXTURE_CAPACITY &&
+					properties12.maxDescriptorSetUpdateAfterBindSamplers >=
+						BINDLESS_TEXTURE_CAPACITY &&
+					properties12.maxDescriptorSetUpdateAfterBindStorageBuffers >=
+						BINDLESS_BUFFER_CAPACITY &&
+					vk.m_Properties.limits.maxPushConstantsSize >= PUSH_CONSTANT_BYTES &&
+					features.shaderStorageBufferArrayDynamicIndexing &&
+					features.shaderSampledImageArrayDynamicIndexing)
+				{
+					probed |= DEVICE_TIER_BINDLESS;
+				}
+
+				if (f12.bufferDeviceAddress && features.shaderInt64 &&
+					(probed & DEVICE_TIER_BINDLESS) != 0)
+				{
+					probed |= DEVICE_TIER_BUFFER_ADDRESS;
+				}
+
+				if (f12.drawIndirectCount)
+				{
+					probed |= DEVICE_TIER_INDIRECT_COUNT;
+				}
+
+				if (support.m_HasLocalRead &&
+					support.m_Features.m_LocalRead.dynamicRenderingLocalRead)
+				{
+					probed |= DEVICE_TIER_LOCAL_READ;
+				}
+
+				if (HasLazyMemory(vk.m_MemoryProperties))
+				{
+					probed |= DEVICE_TIER_TRANSIENT;
+				}
+
+				if (queues.m_AsyncCompute != ~0u)
+				{
+					probed |= DEVICE_TIER_ASYNC_COMPUTE;
+				}
+
+				if (vk.m_Properties.limits.timestampComputeAndGraphics &&
+					vk.m_Properties.limits.timestampPeriod > 0.0f &&
+					queues.m_GraphicsTimestampBits > 0)
+				{
+					probed |= DEVICE_TIER_TIMESTAMPS;
+				}
+
+				if (useDebugUtils)
+				{
+					probed |= DEVICE_TIER_DEBUG_LABELS;
+				}
+
+				if ((support.m_Subgroup.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0 &&
+					(support.m_Subgroup.supportedOperations & WAVE_OPS_SUBGROUP_OPERATIONS) ==
+						WAVE_OPS_SUBGROUP_OPERATIONS)
+				{
+					probed |= DEVICE_TIER_WAVE_OPS;
+				}
+
+				return probed;
+			}
+
+			// Active tiers: the probed ones minus the disabled ones.
+			void ResolveTiers(Capabilities& capabilities, u32 probed, u32 disabledTiers)
+			{
+				capabilities.m_ProbedTiers = probed;
+				capabilities.m_Tiers = probed & ~disabledTiers;
+				// Buffer addresses are only read by the bindless shaders: no bindless, no addresses.
+				if (!HasTier(capabilities, DEVICE_TIER_BINDLESS))
+				{
+					capabilities.m_Tiers &= ~DEVICE_TIER_BUFFER_ADDRESS;
+				}
+			}
+
+			// Fills the enabled feature chain: the baseline plus the features of the tiers that are on (a disabled tier behaves like a device without it).
+			void BuildEnabledFeatures(
+				FeatureChain& enabled,
+				const FeatureChain& supported,
+				u32 tiers,
+				bool enableLocalRead
+			)
+			{
+				CORE_ASSERT_MESSAGE
+				(
+					enabled.m_Features2.pNext == &enabled.m_Vulkan11,
+					"the enabled chain must be linked before it is filled"
+				);
+
+				const VkPhysicalDeviceVulkan12Features& f12 = supported.m_Vulkan12;
+				enabled.m_Features2.features.multiDrawIndirect =
+					supported.m_Features2.features.multiDrawIndirect;
+				enabled.m_Features2.features.drawIndirectFirstInstance = VK_TRUE;
+				enabled.m_Features2.features.shaderInt64 =
+					supported.m_Features2.features.shaderInt64;
+				enabled.m_Features2.features.fragmentStoresAndAtomics =
+					supported.m_Features2.features.fragmentStoresAndAtomics;
+				enabled.m_Features2.features.vertexPipelineStoresAndAtomics =
+					supported.m_Features2.features.vertexPipelineStoresAndAtomics;
+				enabled.m_Features2.features.depthClamp = supported.m_Features2.features.depthClamp;
+				enabled.m_Vulkan11.shaderDrawParameters = supported.m_Vulkan11.shaderDrawParameters;
+				enabled.m_Vulkan12.timelineSemaphore = VK_TRUE;
+				enabled.m_Vulkan12.hostQueryReset = f12.hostQueryReset;
+				enabled.m_Vulkan12.scalarBlockLayout = f12.scalarBlockLayout;
+				enabled.m_Vulkan12.uniformBufferStandardLayout = f12.uniformBufferStandardLayout;
+				if ((tiers & DEVICE_TIER_BINDLESS) != 0)
+				{
+					enabled.m_Features2.features.shaderStorageBufferArrayDynamicIndexing = VK_TRUE;
+					enabled.m_Features2.features.shaderSampledImageArrayDynamicIndexing = VK_TRUE;
+					enabled.m_Vulkan12.descriptorIndexing = VK_TRUE;
+					enabled.m_Vulkan12.runtimeDescriptorArray = VK_TRUE;
+					enabled.m_Vulkan12.descriptorBindingPartiallyBound = VK_TRUE;
+					enabled.m_Vulkan12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+					enabled.m_Vulkan12.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
+					enabled.m_Vulkan12.shaderSampledImageArrayNonUniformIndexing =
+						f12.shaderSampledImageArrayNonUniformIndexing;
+					enabled.m_Vulkan12.shaderStorageBufferArrayNonUniformIndexing =
+						f12.shaderStorageBufferArrayNonUniformIndexing;
+				}
+
+				enabled.m_Vulkan12.bufferDeviceAddress =
+					(tiers & DEVICE_TIER_BUFFER_ADDRESS) ? VK_TRUE : VK_FALSE;
+				enabled.m_Vulkan12.drawIndirectCount =
+					(tiers & DEVICE_TIER_INDIRECT_COUNT) ? VK_TRUE : VK_FALSE;
+				enabled.m_Vulkan13.dynamicRendering = VK_TRUE;
+				enabled.m_Vulkan13.synchronization2 = VK_TRUE;
+				enabled.m_Vulkan13.maintenance4 = VK_TRUE;
+				enabled.m_LocalRead.dynamicRenderingLocalRead =
+					enableLocalRead ? VK_TRUE : VK_FALSE;
+			}
+
+			// vkCreateDevice with the graphics queue and, when its tier is on, the async-compute queue.
+			bool CreateLogicalDevice(
+				VulkanDevice& vk,
+				const FeatureChain& enabled,
+				const QueueChoice& queues,
+				bool useAsyncCompute,
+				bool enableLocalRead
+			)
+			{
+				CORE_ASSERT(vk.m_PhysicalDevice != VK_NULL_HANDLE);
+				CORE_ASSERT(queues.m_Graphics != ~0u);
+				CORE_ASSERT(!useAsyncCompute || queues.m_AsyncCompute != ~0u);
+
+				const float priority = 1.0f;
+				const VkDeviceQueueCreateInfo queueInfos[2] =
+				{
+					{ .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+					  .queueFamilyIndex = queues.m_Graphics,
+					  .queueCount = 1,
+					  .pQueuePriorities = &priority },
+					{ .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+					  .queueFamilyIndex = queues.m_AsyncCompute,
+					  .queueCount = 1,
+					  .pQueuePriorities = &priority },
+				};
+
+				const char* enabledDeviceExtensions[1] =
+				{
+					VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME,
+				};
+
+				const VkDeviceCreateInfo deviceInfo =
+				{
+					.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+					.pNext = &enabled.m_Features2,
+					.queueCreateInfoCount = useAsyncCompute ? 2u : 1u,
+					.pQueueCreateInfos = queueInfos,
+					.enabledExtensionCount = enableLocalRead ? 1u : 0u,
+					.ppEnabledExtensionNames = enabledDeviceExtensions,
+				};
+
+				return vkCreateDevice
+					   (
+						   vk.m_PhysicalDevice,
+						   &deviceInfo,
+						   vk.m_AllocationCallbacks,
+						   &vk.m_Device
+					   ) == VK_SUCCESS;
+			}
+
+			// Creates the queues and the allocator; returns the failure reason, or nullptr on success.
+			const char* CreateQueuesAndAllocator(
+				VulkanDevice& vk,
+				const QueueChoice& queues,
+				u32 tiers
+			)
+			{
+				CORE_ASSERT(vk.m_Device != VK_NULL_HANDLE);
+
+				if (!CreateQueue(vk, vk.m_Graphics, queues.m_Graphics, "GraphicsTimeline"))
+				{
+					return "graphics queue setup failed";
+				}
+
+				vk.m_QueueFamilies[0] = queues.m_Graphics;
+				if ((tiers & DEVICE_TIER_ASYNC_COMPUTE) != 0)
+				{
+					if (!CreateQueue(vk, vk.m_Compute, queues.m_AsyncCompute, "ComputeTimeline"))
+					{
+						return "compute queue setup failed";
+					}
+
+					vk.m_QueueFamilies[1] = queues.m_AsyncCompute;
+					vk.m_QueueFamilyCount = 2;
+				}
+
+				if (!CreateAllocator(vk, (tiers & DEVICE_TIER_BUFFER_ADDRESS) != 0))
+				{
+					return "VulkanMemoryAllocator setup failed";
+				}
+
+				return nullptr;
+			}
+
+			// Descriptor pools: cached sets (freed one by one) here, per-frame sets (reset every frame) with the frame slots.
+			// Creates the cache pool and every frame slot's commands, descriptor pool and rings; returns the failure reason, or nullptr.
+			const char* CreateFramePools(
+				Device& device,
+				VulkanDevice& vk,
+				const QueueChoice& queues,
+				bool useAsyncCompute
+			)
+			{
+				CORE_ASSERT(device.m_FrameSlotCount <= FRAME_SLOT_COUNT);
+
+				if (!CreateDescriptorPool
+					(
+						vk,
+						CACHED_DESCRIPTOR_SETS,
+						VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
+						&vk.m_CachePool
+					))
+				{
+					return "descriptor pool creation failed";
+				}
+
+				for (u32 slotIndex = 0; slotIndex < device.m_FrameSlotCount; ++slotIndex)
+				{
+					VulkanFrameSlot& slot = vk.m_FrameSlots[slotIndex];
+					slot.m_TimestampFirstQuery = slotIndex * TIMESTAMP_QUERY_COUNT;
+					if (!CreateFrameCommands(vk, queues.m_Graphics, slot.m_GraphicsCommands) ||
+						(useAsyncCompute &&
+						 !CreateFrameCommands(vk, queues.m_AsyncCompute, slot.m_ComputeCommands)))
+					{
+						return "command pool setup failed";
+					}
+
+					if (!AddFrameDescriptorPool(vk, slot))
+					{
+						return "descriptor pool creation failed";
+					}
+
+					if (!CreateFrameSlotRings(vk, slot))
+					{
+						return "frame data or upload ring allocation failed";
+					}
+				}
+
+				return nullptr;
+			}
+
+			// Upload ring, descriptor set cache, empty set layout and bindless heap; returns the failure reason, or nullptr.
+			const char* CreateCachesAndHeap(Device& device, VulkanDevice& vk, u32 tiers)
+			{
+				CORE_ASSERT(vk.m_CurrentFrameSlot < FRAME_SLOT_COUNT);
+
+				// Until the first BeginFrame, uploads are written into the first slot's ring (and dropped there).
+				device.m_UploadRingMemory =
+					vk.m_FrameSlots[vk.m_CurrentFrameSlot].m_UploadRingMemory;
+
+				CreateDescriptorSetCache(vk.m_DescriptorSetCache, CACHED_DESCRIPTOR_SETS);
+				vk.m_CachedSets.assign(CACHED_DESCRIPTOR_SETS, VK_NULL_HANDLE);
+
+				vk.m_UniformAlignment = std::max<u32>
+				(
+					16u,
+					static_cast<u32>(vk.m_Properties.limits.minUniformBufferOffsetAlignment)
+				);
+
+				vk.m_EmptySetLayout = FindOrCreateSetLayout(vk, {});
+				if (vk.m_EmptySetLayout == NO_SET_LAYOUT)
+				{
+					return "empty descriptor set layout creation failed";
+				}
+
+				if ((tiers & DEVICE_TIER_BINDLESS) != 0 && !CreateBindlessHeap(vk))
+				{
+					return "bindless heap creation failed";
+				}
+
+				return nullptr;
+			}
+
+			// The five built-in samplers, indexed by SamplerType.
+			void CreateBuiltInSamplers(VulkanDevice& vk)
+			{
+				vk.m_Samplers[static_cast<u32>(SamplerType::NEAREST_CLAMP)] = CreateSampler
+				(
+					vk,
+					VK_FILTER_NEAREST,
+					VK_SAMPLER_MIPMAP_MODE_NEAREST,
+					VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+					0.0f
+				);
+
+				vk.m_Samplers[static_cast<u32>(SamplerType::LINEAR_REPEAT)] = CreateSampler
+				(
+					vk,
+					VK_FILTER_LINEAR,
+					VK_SAMPLER_MIPMAP_MODE_NEAREST,
+					VK_SAMPLER_ADDRESS_MODE_REPEAT,
+					NO_MIP_CLAMP
+				);
+
+				vk.m_Samplers[static_cast<u32>(SamplerType::LINEAR_REPEAT_MIPS)] = CreateSampler
+				(
+					vk,
+					VK_FILTER_LINEAR,
+					VK_SAMPLER_MIPMAP_MODE_LINEAR,
+					VK_SAMPLER_ADDRESS_MODE_REPEAT,
+					NO_MIP_CLAMP
+				);
+
+				vk.m_Samplers[static_cast<u32>(SamplerType::LINEAR_CLAMP)] = CreateSampler
+				(
+					vk,
+					VK_FILTER_LINEAR,
+					VK_SAMPLER_MIPMAP_MODE_NEAREST,
+					VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+					NO_MIP_CLAMP
+				);
+
+				vk.m_Samplers[static_cast<u32>(SamplerType::LINEAR_CLAMP_MIPS)] = CreateSampler
+				(
+					vk,
+					VK_FILTER_LINEAR,
+					VK_SAMPLER_MIPMAP_MODE_LINEAR,
+					VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+					NO_MIP_CLAMP
+				);
+			}
+
+			// The timestamp query pool (its result is not checked, as before), samplers, pipeline cache and resource tables.
+			void CreateDeviceResources(VulkanDevice& vk, u32 tiers)
+			{
+				CORE_ASSERT(vk.m_Device != VK_NULL_HANDLE);
+
+				if ((tiers & DEVICE_TIER_TIMESTAMPS) != 0)
+				{
+					const VkQueryPoolCreateInfo queryInfo =
+					{
+						.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+						.queryType = VK_QUERY_TYPE_TIMESTAMP,
+						.queryCount = FRAME_SLOT_COUNT * TIMESTAMP_QUERY_COUNT,
+					};
+
+					vkCreateQueryPool
+					(
+						vk.m_Device,
+						&queryInfo,
+						vk.m_AllocationCallbacks,
+						&vk.m_TimestampPool
+					);
+				}
+
+				CreateBuiltInSamplers(vk);
+				CreatePipelineCache(vk, (tiers & DEVICE_TIER_PIPELINE_CACHE) != 0);
+				vk.m_Buffers.resize(MAX_BUFFERS);
+				vk.m_Textures.resize(MAX_TEXTURES);
+				vk.m_PendingLayoutTextureSlots.reserve(MAX_TEXTURES);
+				vk.m_RecordedLayoutChanges.reserve(MAX_TEXTURES);
+				vk.m_Shaders.resize(MAX_SHADERS);
+				vk.m_GraphicsPipelines.resize(MAX_GRAPHICS_PIPELINES);
+				vk.m_ComputePipelines.resize(MAX_COMPUTE_PIPELINES);
+				vk.m_ExplicitSamplers.resize(MAX_SAMPLERS, VK_NULL_HANDLE);
+			}
+
+			// The format-support flags of the capabilities (compressed formats: the whole probe, ChooseTextureFormat reads only these flags).
+			void FillFormatCapabilities(Capabilities& capabilities, VkPhysicalDevice chosen)
+			{
+				CORE_ASSERT(chosen != VK_NULL_HANDLE);
+
+				constexpr VkFormatFeatureFlags COLOR_FEATURES =
+					VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+				capabilities.m_SupportsRgba8Color =
+					SupportsFormat(chosen, VK_FORMAT_R8G8B8A8_UNORM, COLOR_FEATURES);
+
+				capabilities.m_SupportsD32FDepth = SupportsFormat
+				(
+					chosen,
+					VK_FORMAT_D32_SFLOAT,
+					VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT
+				);
+
+				capabilities.m_SupportsRgba32FColor = SupportsFormat
+				(
+					chosen,
+					VK_FORMAT_R32G32B32A32_SFLOAT,
+					VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT
+				);
+
+				capabilities.m_SupportsRgba16FColor =
+					SupportsFormat(chosen, VK_FORMAT_R16G16B16A16_SFLOAT, COLOR_FEATURES);
+
+				capabilities.m_SupportsIndirectDraw = true;
+				// Compressed texture formats (sampled 2D, linear filtering): the whole probe, ChooseTextureFormat reads only these flags.
+				constexpr VkFormatFeatureFlags SAMPLED_FEATURES =
+					VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+					VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+				capabilities.m_SupportsBC7 =
+					SupportsFormat(chosen, VK_FORMAT_BC7_UNORM_BLOCK, SAMPLED_FEATURES) &&
+					SupportsFormat(chosen, VK_FORMAT_BC7_SRGB_BLOCK, SAMPLED_FEATURES);
+
+				capabilities.m_SupportsBC5 =
+					SupportsFormat(chosen, VK_FORMAT_BC5_UNORM_BLOCK, SAMPLED_FEATURES);
+
+				capabilities.m_SupportsBC4 =
+					SupportsFormat(chosen, VK_FORMAT_BC4_UNORM_BLOCK, SAMPLED_FEATURES);
+
+				capabilities.m_SupportsAstc4x4 =
+					SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_UNORM_BLOCK, SAMPLED_FEATURES) &&
+					SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_SRGB_BLOCK, SAMPLED_FEATURES);
+			}
+
+			// Driver, device name, limits and the format flags of the capabilities.
+			void FillCapabilities(Capabilities& capabilities, const VulkanDevice& vk)
+			{
+				std::snprintf(capabilities.m_Driver, sizeof capabilities.m_Driver, "vulkan");
+				// Cut to the capability field (the driver may report up to VK_MAX_PHYSICAL_DEVICE_NAME_SIZE bytes).
+				SDL_strlcpy
+				(
+					capabilities.m_DeviceName,
+					vk.m_Properties.deviceName,
+					sizeof capabilities.m_DeviceName
+				);
+
+				capabilities.m_ApiVersion = vk.m_Properties.apiVersion;
+				capabilities.m_TimestampPeriodNs = vk.m_Properties.limits.timestampPeriod;
+				capabilities.m_MaxDrawIndirectCount = vk.m_Properties.limits.maxDrawIndirectCount;
+				capabilities.m_SupportsSpirv = true;
+				capabilities.m_SupportsDxil = false;
+				FillFormatCapabilities(capabilities, vk.m_PhysicalDevice);
+			}
+		} // namespace
+
 		// ------------------------------------------------------------------------------------------------ device
 		bool CreateVulkanDevice(
 			Device& device,
@@ -1132,86 +1881,14 @@ namespace render
 				return false;
 			}
 
-			u32 instanceVersion = VK_API_VERSION_1_0;
-			if (vkEnumerateInstanceVersion != nullptr)
-			{
-				vkEnumerateInstanceVersion(&instanceVersion);
-			}
-
-			if (instanceVersion < REQUIRED_API_VERSION)
+			InstanceProbe probe;
+			if (!ProbeInstance(desc, probe))
 			{
 				WriteReason(reason, reasonSize, "the Vulkan loader is older than 1.3");
 				UnloadFunctions();
 
 				return false;
 			}
-
-			u32 extensionCount = 0;
-			vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, nullptr);
-			std::vector<VkExtensionProperties> instanceExtensions(extensionCount);
-			vkEnumerateInstanceExtensionProperties
-			(
-				nullptr,
-				&extensionCount,
-				instanceExtensions.data()
-			);
-
-			const bool hasDebugUtils =
-				HasExtension(instanceExtensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-
-			const char* validationEnvironment = SDL_getenv(VALIDATION_ENVIRONMENT);
-			const bool wantsValidation = desc.m_IsDebugMode ||
-				(validationEnvironment != nullptr && std::strcmp(validationEnvironment, "1") == 0);
-
-			bool hasValidation = false;
-			VkLayerProperties validationProperties = {};
-			if (wantsValidation)
-			{
-				u32 layerCount = 0;
-				vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
-				std::vector<VkLayerProperties> layers(layerCount);
-				vkEnumerateInstanceLayerProperties(&layerCount, layers.data());
-				for (const VkLayerProperties& layer : layers)
-				{
-					if (!hasValidation && std::strcmp(layer.layerName, VALIDATION_LAYER) == 0)
-					{
-						hasValidation = true;
-						validationProperties = layer;
-					}
-				}
-
-				if (!hasValidation)
-				{
-					CORE_LOG_WARNING
-					(
-						"render: Vulkan validation requested but %s is not installed",
-						VALIDATION_LAYER
-					);
-				}
-			}
-
-			const bool useDebugUtils = hasDebugUtils &&
-				(desc.m_DisabledTiers & DEVICE_TIER_DEBUG_LABELS) == 0 &&
-				(USE_DEBUG_UTILS_WITHOUT_VALIDATION || wantsValidation);
-
-			const char* enabledInstanceExtensions[1] = { VK_EXT_DEBUG_UTILS_EXTENSION_NAME };
-			const VkApplicationInfo application =
-			{ .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-													.pApplicationName = "PrismLab",
-													.applicationVersion = 1,
-													.pEngineName = "PrismLab",
-													.engineVersion = 1,
-													.apiVersion = REQUIRED_API_VERSION };
-
-			const VkInstanceCreateInfo instanceInfo =
-			{
-				.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-				.pApplicationInfo = &application,
-				.enabledLayerCount = hasValidation ? 1u : 0u,
-				.ppEnabledLayerNames = &VALIDATION_LAYER,
-				.enabledExtensionCount = useDebugUtils ? 1u : 0u,
-				.ppEnabledExtensionNames = enabledInstanceExtensions,
-			};
 
 			VulkanDevice* vk = core::Create<VulkanDevice>(desc.m_Allocator);
 			if (vk == nullptr)
@@ -1235,117 +1912,14 @@ namespace render
 				return false;
 			};
 
-			const VkResult instanceResult =
-				vkCreateInstance(&instanceInfo, vk->m_AllocationCallbacks, &vk->m_Instance);
-
-			if (instanceResult != VK_SUCCESS)
+			if (!CreateInstance(*vk, probe))
 			{
-				CORE_LOG_INFO
-				(
-					"render: vkCreateInstance returned %d",
-					static_cast<int>(instanceResult)
-				);
-
 				return fail("vkCreateInstance failed for Vulkan 1.3");
 			}
 
-			LoadInstanceFunctions(vk->m_Instance);
-			vk->m_HasDebugUtils = useDebugUtils && vkSetDebugUtilsObjectNameEXT != nullptr &&
-				vkCmdBeginDebugUtilsLabelEXT != nullptr && vkCmdEndDebugUtilsLabelEXT != nullptr;
-			if (hasValidation && useDebugUtils && vkCreateDebugUtilsMessengerEXT != nullptr)
-			{
-				const VkDebugUtilsMessengerCreateInfoEXT messengerInfo =
-				{
-					.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
-					.messageSeverity =
-					VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
-						VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
-					.messageType =
-					VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-						VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT,
-					.pfnUserCallback = OnValidationMessage,
-					.pUserData = vk,
-				};
-
-				const VkResult messengerResult = vkCreateDebugUtilsMessengerEXT
-				(
-					vk->m_Instance,
-					&messengerInfo,
-					vk->m_AllocationCallbacks,
-					&vk->m_Messenger
-				);
-
-				vk->m_IsValidationActive = messengerResult == VK_SUCCESS;
-				if (vk->m_IsValidationActive)
-				{
-					CORE_LOG_INFO
-					(
-						"render: validation layer %s active (layer version %u, built for Vulkan %u.%u.%u)",
-						validationProperties.layerName,
-						validationProperties.implementationVersion,
-						VK_API_VERSION_MAJOR(validationProperties.specVersion),
-						VK_API_VERSION_MINOR(validationProperties.specVersion),
-						VK_API_VERSION_PATCH(validationProperties.specVersion)
-					);
-				}
-			}
-
-			if (wantsValidation && !vk->m_IsValidationActive)
-			{
-				CORE_LOG_WARNING
-				(
-					"render: Vulkan validation requested but not active (%s)",
-					hasValidation ? "no message callback: VK_EXT_debug_utils is missing"
-								  : "the layer is not installed"
-				);
-			}
-
-			// Physical device: the first discrete GPU that meets the baseline, else the first integrated one that does.
-			u32 physicalCount = 0;
-			vkEnumeratePhysicalDevices(vk->m_Instance, &physicalCount, nullptr);
-			std::vector<VkPhysicalDevice> physicalDevices(physicalCount);
-			vkEnumeratePhysicalDevices(vk->m_Instance, &physicalCount, physicalDevices.data());
-			const char* rejection = "no Vulkan device";
-			VkPhysicalDevice chosen = VK_NULL_HANDLE;
-			bool isChosenDiscrete = false;
-			for (VkPhysicalDevice candidate : physicalDevices)
-			{
-				VkPhysicalDeviceProperties properties = {};
-				vkGetPhysicalDeviceProperties(candidate, &properties);
-				if (properties.apiVersion < REQUIRED_API_VERSION)
-				{
-					rejection = "no device reports Vulkan 1.3";
-					continue;
-				}
-
-				FeatureChain chain;
-				LinkFeatureChain(chain, false);
-				vkGetPhysicalDeviceFeatures2(candidate, &chain.m_Features2);
-				if (!chain.m_Vulkan13.dynamicRendering || !chain.m_Vulkan13.synchronization2 ||
-					!chain.m_Vulkan12.timelineSemaphore || !chain.m_Vulkan13.maintenance4 ||
-					!chain.m_Features2.features.drawIndirectFirstInstance)
-				{
-					rejection =
-						"no device has dynamic rendering, synchronization2, timeline semaphores, maintenance4 and "
-						"drawIndirectFirstInstance";
-					continue;
-				}
-
-				if (ChooseQueues(candidate).m_Graphics == ~0u)
-				{
-					rejection = "no device has a graphics and compute queue";
-					continue;
-				}
-
-				const bool isDiscrete =
-					properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
-				if (chosen == VK_NULL_HANDLE || (isDiscrete && !isChosenDiscrete))
-				{
-					chosen = candidate;
-					isChosenDiscrete = isDiscrete;
-				}
-			}
-
+			SetupValidation(*vk, probe);
+			const char* rejection = nullptr;
+			const VkPhysicalDevice chosen = ChoosePhysicalDevice(vk->m_Instance, rejection);
 			if (chosen == VK_NULL_HANDLE)
 			{
 				return fail(rejection);
@@ -1355,399 +1929,42 @@ namespace render
 			vkGetPhysicalDeviceProperties(chosen, &vk->m_Properties);
 			vkGetPhysicalDeviceMemoryProperties(chosen, &vk->m_MemoryProperties);
 
-			// Tier probe.
-			u32 deviceExtensionCount = 0;
-			vkEnumerateDeviceExtensionProperties(chosen, nullptr, &deviceExtensionCount, nullptr);
-			std::vector<VkExtensionProperties> deviceExtensions(deviceExtensionCount);
-			vkEnumerateDeviceExtensionProperties
-			(
-				chosen,
-				nullptr,
-				&deviceExtensionCount,
-				deviceExtensions.data()
-			);
-
-			const bool hasLocalReadExtension =
-				HasExtension(deviceExtensions, VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME);
-
-			FeatureChain supported;
-			LinkFeatureChain(supported, hasLocalReadExtension);
-			vkGetPhysicalDeviceFeatures2(chosen, &supported.m_Features2);
-			VkPhysicalDeviceSubgroupProperties subgroupProperties =
-			{
-				.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES,
-			};
-
-			VkPhysicalDeviceVulkan12Properties properties12 =
-			{
-				.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES,
-				.pNext = &subgroupProperties,
-			};
-
-			VkPhysicalDeviceProperties2 properties2 =
-			{
-				.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
-				.pNext = &properties12,
-			};
-
-			vkGetPhysicalDeviceProperties2(chosen, &properties2);
+			DeviceSupport support;
+			QueryDeviceSupport(chosen, support);
 			const QueueChoice queues = ChooseQueues(chosen);
-			const VkPhysicalDeviceVulkan12Features& f12 = supported.m_Vulkan12;
-			u32 probed = DEVICE_TIER_ALIASING | DEVICE_TIER_PIPELINE_CACHE;
-			if (f12.descriptorIndexing && f12.runtimeDescriptorArray &&
-				f12.descriptorBindingPartiallyBound &&
-				f12.descriptorBindingSampledImageUpdateAfterBind &&
-				f12.descriptorBindingStorageBufferUpdateAfterBind &&
-				properties12.maxDescriptorSetUpdateAfterBindSampledImages >=
-					BINDLESS_TEXTURE_CAPACITY &&
-				properties12.maxDescriptorSetUpdateAfterBindSamplers >= BINDLESS_TEXTURE_CAPACITY &&
-				properties12.maxDescriptorSetUpdateAfterBindStorageBuffers >=
-					BINDLESS_BUFFER_CAPACITY &&
-				vk->m_Properties.limits.maxPushConstantsSize >= PUSH_CONSTANT_BYTES &&
-				supported.m_Features2.features.shaderStorageBufferArrayDynamicIndexing &&
-				supported.m_Features2.features.shaderSampledImageArrayDynamicIndexing)
-			{
-				probed |= DEVICE_TIER_BINDLESS;
-			}
-
-			if (f12.bufferDeviceAddress && supported.m_Features2.features.shaderInt64 &&
-				(probed & DEVICE_TIER_BINDLESS) != 0)
-			{
-				probed |= DEVICE_TIER_BUFFER_ADDRESS;
-			}
-
-			if (f12.drawIndirectCount)
-			{
-				probed |= DEVICE_TIER_INDIRECT_COUNT;
-			}
-
-			if (hasLocalReadExtension && supported.m_LocalRead.dynamicRenderingLocalRead)
-			{
-				probed |= DEVICE_TIER_LOCAL_READ;
-			}
-
-			if (HasLazyMemory(vk->m_MemoryProperties))
-			{
-				probed |= DEVICE_TIER_TRANSIENT;
-			}
-
-			if (queues.m_AsyncCompute != ~0u)
-			{
-				probed |= DEVICE_TIER_ASYNC_COMPUTE;
-			}
-
-			if (vk->m_Properties.limits.timestampComputeAndGraphics &&
-				vk->m_Properties.limits.timestampPeriod > 0.0f &&
-				queues.m_GraphicsTimestampBits > 0)
-			{
-				probed |= DEVICE_TIER_TIMESTAMPS;
-			}
-
-			if (useDebugUtils)
-			{
-				probed |= DEVICE_TIER_DEBUG_LABELS;
-			}
-
-			if ((subgroupProperties.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0 &&
-				(subgroupProperties.supportedOperations & WAVE_OPS_SUBGROUP_OPERATIONS) ==
-					WAVE_OPS_SUBGROUP_OPERATIONS)
-			{
-				probed |= DEVICE_TIER_WAVE_OPS;
-			}
-
+			const u32 probed = ProbeTiers(*vk, support, queues, probe.m_UseDebugUtils);
 			Capabilities& capabilities = device.m_Capabilities;
-			capabilities.m_ProbedTiers = probed;
-			capabilities.m_Tiers = probed & ~desc.m_DisabledTiers;
-			// Buffer addresses are only read by the bindless shaders: no bindless, no addresses.
-			if (!HasTier(capabilities, DEVICE_TIER_BINDLESS))
-			{
-				capabilities.m_Tiers &= ~DEVICE_TIER_BUFFER_ADDRESS;
-			}
-
+			ResolveTiers(capabilities, probed, desc.m_DisabledTiers);
 			const u32 tiers = capabilities.m_Tiers;
 
-			// Device: the baseline plus the features of the tiers that are on (a disabled tier behaves like a device without it).
+			// Device: the baseline plus the features of the tiers that are on.
 			FeatureChain enabled;
 			const bool enableLocalRead = (tiers & DEVICE_TIER_LOCAL_READ) != 0;
 			LinkFeatureChain(enabled, enableLocalRead);
-			enabled.m_Features2.features.multiDrawIndirect =
-				supported.m_Features2.features.multiDrawIndirect;
-			enabled.m_Features2.features.drawIndirectFirstInstance = VK_TRUE;
-			enabled.m_Features2.features.shaderInt64 = supported.m_Features2.features.shaderInt64;
-			enabled.m_Features2.features.fragmentStoresAndAtomics =
-				supported.m_Features2.features.fragmentStoresAndAtomics;
-			enabled.m_Features2.features.vertexPipelineStoresAndAtomics =
-				supported.m_Features2.features.vertexPipelineStoresAndAtomics;
-			enabled.m_Features2.features.depthClamp = supported.m_Features2.features.depthClamp;
-			enabled.m_Vulkan11.shaderDrawParameters = supported.m_Vulkan11.shaderDrawParameters;
-			enabled.m_Vulkan12.timelineSemaphore = VK_TRUE;
-			enabled.m_Vulkan12.hostQueryReset = f12.hostQueryReset;
-			enabled.m_Vulkan12.scalarBlockLayout = f12.scalarBlockLayout;
-			enabled.m_Vulkan12.uniformBufferStandardLayout = f12.uniformBufferStandardLayout;
-			if ((tiers & DEVICE_TIER_BINDLESS) != 0)
-			{
-				enabled.m_Features2.features.shaderStorageBufferArrayDynamicIndexing = VK_TRUE;
-				enabled.m_Features2.features.shaderSampledImageArrayDynamicIndexing = VK_TRUE;
-				enabled.m_Vulkan12.descriptorIndexing = VK_TRUE;
-				enabled.m_Vulkan12.runtimeDescriptorArray = VK_TRUE;
-				enabled.m_Vulkan12.descriptorBindingPartiallyBound = VK_TRUE;
-				enabled.m_Vulkan12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
-				enabled.m_Vulkan12.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
-				enabled.m_Vulkan12.shaderSampledImageArrayNonUniformIndexing =
-					f12.shaderSampledImageArrayNonUniformIndexing;
-				enabled.m_Vulkan12.shaderStorageBufferArrayNonUniformIndexing =
-					f12.shaderStorageBufferArrayNonUniformIndexing;
-			}
-
-			enabled.m_Vulkan12.bufferDeviceAddress =
-				(tiers & DEVICE_TIER_BUFFER_ADDRESS) ? VK_TRUE : VK_FALSE;
-			enabled.m_Vulkan12.drawIndirectCount =
-				(tiers & DEVICE_TIER_INDIRECT_COUNT) ? VK_TRUE : VK_FALSE;
-			enabled.m_Vulkan13.dynamicRendering = VK_TRUE;
-			enabled.m_Vulkan13.synchronization2 = VK_TRUE;
-			enabled.m_Vulkan13.maintenance4 = VK_TRUE;
-			enabled.m_LocalRead.dynamicRenderingLocalRead = enableLocalRead ? VK_TRUE : VK_FALSE;
-
+			BuildEnabledFeatures(enabled, support.m_Features, tiers, enableLocalRead);
 			const bool useAsyncCompute = (tiers & DEVICE_TIER_ASYNC_COMPUTE) != 0;
-			const float priority = 1.0f;
-			const VkDeviceQueueCreateInfo queueInfos[2] =
-			{
-				{ .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
-				  .queueFamilyIndex = queues.m_Graphics,
-				  .queueCount = 1,
-				  .pQueuePriorities = &priority },
-				{ .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
-				  .queueFamilyIndex = queues.m_AsyncCompute,
-				  .queueCount = 1,
-				  .pQueuePriorities = &priority },
-			};
-
-			const char* enabledDeviceExtensions[1] =
-			{
-				VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME,
-			};
-
-			const VkDeviceCreateInfo deviceInfo =
-			{
-				.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-				.pNext = &enabled.m_Features2,
-				.queueCreateInfoCount = useAsyncCompute ? 2u : 1u,
-				.pQueueCreateInfos = queueInfos,
-				.enabledExtensionCount = enableLocalRead ? 1u : 0u,
-				.ppEnabledExtensionNames = enabledDeviceExtensions,
-			};
-
-			if (vkCreateDevice(chosen, &deviceInfo, vk->m_AllocationCallbacks, &vk->m_Device) !=
-				VK_SUCCESS)
+			if (!CreateLogicalDevice(*vk, enabled, queues, useAsyncCompute, enableLocalRead))
 			{
 				return fail("vkCreateDevice failed");
 			}
 
-			if (!CreateQueue(*vk, vk->m_Graphics, queues.m_Graphics, "GraphicsTimeline"))
+			if (const char* why = CreateQueuesAndAllocator(*vk, queues, tiers))
 			{
-				return fail("graphics queue setup failed");
+				return fail(why);
 			}
 
-			vk->m_QueueFamilies[0] = queues.m_Graphics;
-			if (useAsyncCompute)
+			if (const char* why = CreateFramePools(device, *vk, queues, useAsyncCompute))
 			{
-				if (!CreateQueue(*vk, vk->m_Compute, queues.m_AsyncCompute, "ComputeTimeline"))
-				{
-					return fail("compute queue setup failed");
-				}
-
-				vk->m_QueueFamilies[1] = queues.m_AsyncCompute;
-				vk->m_QueueFamilyCount = 2;
+				return fail(why);
 			}
 
-			if (!CreateAllocator(*vk, (tiers & DEVICE_TIER_BUFFER_ADDRESS) != 0))
+			if (const char* why = CreateCachesAndHeap(device, *vk, tiers))
 			{
-				return fail("VulkanMemoryAllocator setup failed");
+				return fail(why);
 			}
 
-			// Descriptor pools: cached sets (freed one by one) here, per-frame sets (reset every frame) with the frame slots.
-			if (!CreateDescriptorPool
-				(
-					*vk,
-					CACHED_DESCRIPTOR_SETS,
-					VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-					&vk->m_CachePool
-				))
-			{
-				return fail("descriptor pool creation failed");
-			}
-
-			for (u32 slotIndex = 0; slotIndex < device.m_FrameSlotCount; ++slotIndex)
-			{
-				VulkanFrameSlot& slot = vk->m_FrameSlots[slotIndex];
-				slot.m_TimestampFirstQuery = slotIndex * TIMESTAMP_QUERY_COUNT;
-				if (!CreateFrameCommands(*vk, queues.m_Graphics, slot.m_GraphicsCommands) ||
-					(useAsyncCompute &&
-					 !CreateFrameCommands(*vk, queues.m_AsyncCompute, slot.m_ComputeCommands)))
-				{
-					return fail("command pool setup failed");
-				}
-
-				if (!AddFrameDescriptorPool(*vk, slot))
-				{
-					return fail("descriptor pool creation failed");
-				}
-
-				if (!CreateFrameSlotRings(*vk, slot))
-				{
-					return fail("frame data or upload ring allocation failed");
-				}
-			}
-
-			// Until the first BeginFrame, uploads are written into the first slot's ring (and dropped there).
-			device.m_UploadRingMemory = vk->m_FrameSlots[vk->m_CurrentFrameSlot].m_UploadRingMemory;
-
-			CreateDescriptorSetCache(vk->m_DescriptorSetCache, CACHED_DESCRIPTOR_SETS);
-			vk->m_CachedSets.assign(CACHED_DESCRIPTOR_SETS, VK_NULL_HANDLE);
-
-			vk->m_UniformAlignment = std::max<u32>
-			(
-				16u,
-				static_cast<u32>(vk->m_Properties.limits.minUniformBufferOffsetAlignment)
-			);
-
-			vk->m_EmptySetLayout = FindOrCreateSetLayout(*vk, {});
-			if (vk->m_EmptySetLayout == NO_SET_LAYOUT)
-			{
-				return fail("empty descriptor set layout creation failed");
-			}
-
-			if ((tiers & DEVICE_TIER_BINDLESS) != 0 && !CreateBindlessHeap(*vk))
-			{
-				return fail("bindless heap creation failed");
-			}
-
-			if ((tiers & DEVICE_TIER_TIMESTAMPS) != 0)
-			{
-				const VkQueryPoolCreateInfo queryInfo =
-				{
-					.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
-					.queryType = VK_QUERY_TYPE_TIMESTAMP,
-					.queryCount = FRAME_SLOT_COUNT * TIMESTAMP_QUERY_COUNT,
-				};
-
-				vkCreateQueryPool
-				(
-					vk->m_Device,
-					&queryInfo,
-					vk->m_AllocationCallbacks,
-					&vk->m_TimestampPool
-				);
-			}
-
-			vk->m_Samplers[static_cast<u32>(SamplerType::NEAREST_CLAMP)] = CreateSampler
-			(
-				*vk,
-				VK_FILTER_NEAREST,
-				VK_SAMPLER_MIPMAP_MODE_NEAREST,
-				VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-				0.0f
-			);
-
-			vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_REPEAT)] = CreateSampler
-			(
-				*vk,
-				VK_FILTER_LINEAR,
-				VK_SAMPLER_MIPMAP_MODE_NEAREST,
-				VK_SAMPLER_ADDRESS_MODE_REPEAT,
-				NO_MIP_CLAMP
-			);
-
-			vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_REPEAT_MIPS)] = CreateSampler
-			(
-				*vk,
-				VK_FILTER_LINEAR,
-				VK_SAMPLER_MIPMAP_MODE_LINEAR,
-				VK_SAMPLER_ADDRESS_MODE_REPEAT,
-				NO_MIP_CLAMP
-			);
-
-			vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_CLAMP)] = CreateSampler
-			(
-				*vk,
-				VK_FILTER_LINEAR,
-				VK_SAMPLER_MIPMAP_MODE_NEAREST,
-				VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-				NO_MIP_CLAMP
-			);
-
-			vk->m_Samplers[static_cast<u32>(SamplerType::LINEAR_CLAMP_MIPS)] = CreateSampler
-			(
-				*vk,
-				VK_FILTER_LINEAR,
-				VK_SAMPLER_MIPMAP_MODE_LINEAR,
-				VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-				NO_MIP_CLAMP
-			);
-
-			CreatePipelineCache(*vk, (tiers & DEVICE_TIER_PIPELINE_CACHE) != 0);
-			vk->m_Buffers.resize(MAX_BUFFERS);
-			vk->m_Textures.resize(MAX_TEXTURES);
-			vk->m_PendingLayoutTextureSlots.reserve(MAX_TEXTURES);
-			vk->m_RecordedLayoutChanges.reserve(MAX_TEXTURES);
-			vk->m_Shaders.resize(MAX_SHADERS);
-			vk->m_GraphicsPipelines.resize(MAX_GRAPHICS_PIPELINES);
-			vk->m_ComputePipelines.resize(MAX_COMPUTE_PIPELINES);
-			vk->m_ExplicitSamplers.resize(MAX_SAMPLERS, VK_NULL_HANDLE);
-
-			std::snprintf(capabilities.m_Driver, sizeof capabilities.m_Driver, "vulkan");
-			// Cut to the capability field (the driver may report up to VK_MAX_PHYSICAL_DEVICE_NAME_SIZE bytes).
-			SDL_strlcpy
-			(
-				capabilities.m_DeviceName,
-				vk->m_Properties.deviceName,
-				sizeof capabilities.m_DeviceName
-			);
-
-			capabilities.m_ApiVersion = vk->m_Properties.apiVersion;
-			capabilities.m_TimestampPeriodNs = vk->m_Properties.limits.timestampPeriod;
-			capabilities.m_MaxDrawIndirectCount = vk->m_Properties.limits.maxDrawIndirectCount;
-			capabilities.m_SupportsSpirv = true;
-			capabilities.m_SupportsDxil = false;
-			constexpr VkFormatFeatureFlags COLOR_FEATURES =
-				VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
-			capabilities.m_SupportsRgba8Color =
-				SupportsFormat(chosen, VK_FORMAT_R8G8B8A8_UNORM, COLOR_FEATURES);
-
-			capabilities.m_SupportsD32FDepth = SupportsFormat
-			(
-				chosen,
-				VK_FORMAT_D32_SFLOAT,
-				VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT
-			);
-
-			capabilities.m_SupportsRgba32FColor = SupportsFormat
-			(
-				chosen,
-				VK_FORMAT_R32G32B32A32_SFLOAT,
-				VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT
-			);
-
-			capabilities.m_SupportsRgba16FColor =
-				SupportsFormat(chosen, VK_FORMAT_R16G16B16A16_SFLOAT, COLOR_FEATURES);
-
-			capabilities.m_SupportsIndirectDraw = true;
-			// Compressed texture formats (sampled 2D, linear filtering): the whole probe, ChooseTextureFormat reads only these flags.
-			constexpr VkFormatFeatureFlags SAMPLED_FEATURES = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
-				VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-			capabilities.m_SupportsBC7 =
-				SupportsFormat(chosen, VK_FORMAT_BC7_UNORM_BLOCK, SAMPLED_FEATURES) &&
-				SupportsFormat(chosen, VK_FORMAT_BC7_SRGB_BLOCK, SAMPLED_FEATURES);
-
-			capabilities.m_SupportsBC5 =
-				SupportsFormat(chosen, VK_FORMAT_BC5_UNORM_BLOCK, SAMPLED_FEATURES);
-
-			capabilities.m_SupportsBC4 =
-				SupportsFormat(chosen, VK_FORMAT_BC4_UNORM_BLOCK, SAMPLED_FEATURES);
-
-			capabilities.m_SupportsAstc4x4 =
-				SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_UNORM_BLOCK, SAMPLED_FEATURES) &&
-				SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_SRGB_BLOCK, SAMPLED_FEATURES);
+			CreateDeviceResources(*vk, tiers);
+			FillCapabilities(capabilities, *vk);
 
 			return true;
 		}

@@ -34,6 +34,7 @@
 
 #include "App/EngineContext.h"
 #include "App/Version.h"
+#include "Core/Assert.h"
 #include "Core/Log.h"
 #include "Core/MemoryContext.h"
 #include "Core/Study/TrackingAllocator.h"
@@ -363,271 +364,10 @@ namespace
 
 		return values[index];
 	}
-} // namespace
 
-int RunEditor(int argc, char** argv)
-{
-#if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
-	SDL_SetMainReady();
-#endif
-#ifdef __ANDROID__
-	const ContentUriRegistration contentUriRegistration;
-#endif
-#ifdef PRISMLAB_OHOS_APP
-	std::vector<std::string> packagedArguments;
-	std::vector<char*> packagedArgv;
-	std::size_t argumentsSize = 0;
-	if (void* arguments = SDL_LoadFile("arguments.txt", &argumentsSize))
-	{
-		const char* line = static_cast<const char*>(arguments);
-		const char* end = line + argumentsSize;
-		while (line < end)
-		{
-			const char* next = static_cast<const char*>
-			(
-				std::memchr(line, '\n', static_cast<std::size_t>(end - line))
-			);
-
-			const char* lineEnd = next ? next : end;
-			if (lineEnd > line && lineEnd[-1] == '\r')
-			{
-				--lineEnd;
-			}
-
-			if (lineEnd > line)
-			{
-				packagedArguments.emplace_back(line, lineEnd);
-			}
-
-			line = next ? next + 1 : end;
-		}
-
-		SDL_free(arguments);
-		packagedArgv.reserve(static_cast<std::size_t>(argc) + packagedArguments.size());
-		for (int i = 0; i < argc; ++i)
-		{
-			packagedArgv.push_back(argv[i]);
-		}
-
-		for (std::string& argument : packagedArguments)
-		{
-			packagedArgv.push_back(argument.data());
-		}
-
-		argc = static_cast<int>(packagedArgv.size());
-		argv = packagedArgv.data();
-	}
-
-	// An app starts in "/", which it cannot write: documents and settings go beside its preferences.
-	if (char* folder = SDL_GetPrefPath("PrismLab", "PrismLab"))
-	{
-		if (chdir(folder) != 0)
-		{
-			CORE_LOG_WARNING("cannot work in %s: saving will fail", folder);
-		}
-
-		SDL_free(folder);
-	}
-#endif
-	// Debug builds count what the owners that take this allocator ask for, and report what they did not free. Declared
-	// first, so that the tracker outlives every one of them.
-#ifndef NDEBUG
-	core::AllocationTracker allocationTracker{
-		.m_Parent = core::HeapAllocator(),
-		.m_Name = "editor",
-		.m_GuardSize = LEAK_GUARD_BYTES,
-		.m_IsThreadSafe = true,
-	};
-
-	const core::Allocator editorAllocator = core::TrackingAllocator(allocationTracker);
-	const LeakReportAtExit leakReport{ .m_Tracker = allocationTracker };
-#else
-	const core::Allocator editorAllocator = core::HeapAllocator();
-#endif
-	// The application owns the one reflection registry (and below the one job system) and passes them down
-	// (App/EngineContext.h). The registry comes first because the command-line flags are generated from it.
-	HostArguments options;
-	reflect::Registry registry = reflect::MakeRegistry();
-	editor::RegisterEditorReflection(registry);
-	material::RegisterNodeRecords(registry);
-	render::RegisterRenderReflection(registry);
-	std::string reflectionErrors;
-	if (!reflect::FinalizeRegistry(registry, &reflectionErrors))
-	{
-		// The generated tables are part of every build, so a registry that does not finalize is a build defect.
-		CORE_LOG_ERROR("reflection registry: %s", reflectionErrors.c_str());
-
-		return EXIT_FAILURE;
-	}
-
-	editor::AppOptions appOptions; // the strings HostArguments points into
-	int exitCode = 0;
-	if (!ParseOptionsReflected(registry, argc, argv, appOptions, options, &exitCode))
-	{
-		return exitCode;
-	}
-
-	const bool isDemo = options.m_DemoName[0] != '\0';
-	if (isDemo && !editor::IsDemoName(options.m_DemoName))
-	{
-		std::fprintf(stderr, "prismlab_editor: unknown demo '%s'\n", options.m_DemoName);
-
-		return 2;
-	}
-
-	const bool usesMaterialNodes = options.m_IsSelfTest || isDemo;
-	if (usesMaterialNodes && !options.m_HasScene)
-	{
-		// the scripted checks address the nodes of the material scene by index
-		options.m_Workspace.m_Scene = "material";
-	}
-
-	const bool isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest ||
-		options.m_ScreenshotPath != nullptr || options.m_TourFramePrefix != nullptr;
-	// No question may stop a run that the command line drives (a --demo plays in a window).
-	options.m_Workspace.m_IsScripted = isHeadless || isDemo;
-	// A window falls back to the material scene and says so in its log; a scripted run must not pass on another scene.
-	if (isHeadless && options.m_HasScene &&
-		editor::MakeScene(options.m_Workspace.m_Scene) == nullptr)
-	{
-		std::fprintf(stderr, "prismlab_editor: unknown scene '%s'\n", options.m_Workspace.m_Scene);
-
-		return 2;
-	}
-
-	if (usesMaterialNodes && std::strcmp(options.m_Workspace.m_Scene, "material") != 0)
-	{
-		std::fprintf
-		(
-			stderr,
-			"prismlab_editor: the self test and the demos run on the material scene only\n"
-		);
-
-		return 2;
-	}
-
-	if (isHeadless && options.m_RendererName == nullptr)
-	{
-		// no display needed (an explicit --renderer needs a real window)
-		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
-	}
-
-	// Before the job system: its threads name themselves in Tracy as they start, and the profiler must outlive them.
-	const profile::ProfilerLifetime profilerLifetime(options.m_ShouldStartProfiler);
-	if (options.m_ShouldStartProfiler && !profile::IsProfilerRunning())
-	{
-		CORE_LOG_WARNING("--profile: this build has no Tracy (ENGINE_PROFILER is native or off)");
-	}
-
-	profile::SetThreadName("Main thread");
-	if (options.m_ZoneSummaryPath)
-	{
-		profile::BeginZoneStatistics();
-	}
-
-	if (!SDL_Init(SDL_INIT_VIDEO))
-	{
-		CORE_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
-
-		return 1;
-	}
-
-	const bool isScreenshotRun = options.m_ScreenshotPath != nullptr;
-	const auto pickWindowSize = [&](int requested, int screenshotSize, int windowSize)
-	{
-		if (requested > 0)
-		{
-			return requested;
-		}
-
-		return isScreenshotRun ? screenshotSize : windowSize;
-	};
-
-	const int width = pickWindowSize(options.m_Width, SCREENSHOT_WIDTH, WINDOW_WIDTH);
-	const int height = pickWindowSize(options.m_Height, SCREENSHOT_HEIGHT, WINDOW_HEIGHT);
-#ifdef __OHOS__
-	// SDL draws nothing into a hidden window on this platform; screenshot runs use the offscreen video driver anyway.
-	constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = 0;
-#else
-	constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = SDL_WINDOW_HIDDEN;
-#endif
-	SDL_WindowFlags windowFlags =
-		appOptions.m_IsFullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE;
-	if (isHeadless)
-	{
-		// Headless runs never show a window (an explicit --renderer needs a real video driver, hence hidden).
-		windowFlags = HEADLESS_WINDOW_FLAGS;
-	}
-
-	SDL_Window* window = SDL_CreateWindow("PrismLab", width, height, windowFlags);
-	SDL_Renderer* renderer = window
-		? SDL_CreateRenderer(
-			  window,
-			  options.m_RendererName ? options.m_RendererName : (isHeadless ? "software" : nullptr)
-		  )
-		: nullptr;
-	if (!window || !renderer)
-	{
-		CORE_LOG_ERROR("window or renderer creation failed: %s", SDL_GetError());
-		SDL_Quit();
-		if (isHeadless && options.m_RendererName != nullptr)
-		{
-			// the requested renderer is not available here (CTest SKIP_RETURN_CODE)
-			return EXIT_SKIPPED;
-		}
-
-		return 1;
-	}
-
-	IMGUI_CHECKVERSION();
-	ImGui::CreateContext();
-	ImGuiIO& io = ImGui::GetIO();
-	io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
-	if (isHeadless)
-	{
-		io.IniFilename = nullptr; // headless runs must not write imgui.ini
-	}
-#if defined(__ANDROID__) || defined(PRISMLAB_OHOS_APP)
-	// the working directory of an app package is not kept for ImGui's layout file
-	io.IniFilename = nullptr;
-#endif
-	editor::ApplyTheme(ImGui::GetStyle());
-	ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
-	ImGui_ImplSDLRenderer3_Init(renderer);
-	// Desktop reads bundled data next to the executable; mobile builds use SDL_LoadFile.
-	platform::PlatformContext platformContext;
-	platform::PlatformDesc platformDesc;
-	const char* basePath = ProgramFolder();
-	platformDesc.m_AssetRootDirectory = basePath ? basePath : "";
-	if (platform::CreatePlatformContext(platformDesc, platformContext) !=
-		platform::PlatformStatus::OK)
-	{
-		CORE_LOG_WARNING
-		(
-			"platform context not created (asset root too long?): bundled data falls back to SDL_LoadFile"
-		);
-	}
-
-	BundledFonts fonts;
-	fonts.m_UiData =
-		LoadFontFile(platformContext, "NotoSans-Regular.ttf", fonts.m_UiBytes, fonts.m_UiSize);
-
-	fonts.m_BoldData =
-		LoadFontFile(platformContext, "NotoSans-Bold.ttf", fonts.m_BoldBytes, fonts.m_BoldSize);
-
-	fonts.m_MonoData =
-		LoadFontFile(platformContext, "CascadiaCode.ttf", fonts.m_MonoBytes, fonts.m_MonoSize);
-
-	ui::FontSources sources;
-	sources.m_RegularData = fonts.m_UiData;
-	sources.m_RegularSize = static_cast<i32>(fonts.m_UiSize);
-	sources.m_BoldData = fonts.m_BoldData;
-	sources.m_BoldSize = static_cast<i32>(fonts.m_BoldSize);
-	sources.m_MonospaceData = fonts.m_MonoData;
-	sources.m_MonospaceSize = static_cast<i32>(fonts.m_MonoSize);
 	// Everything the editor owns for its lifetime, in one struct (these were function-local statics). Large (text buffers), so it
-	// lives on the heap; its members are destroyed in reverse order when `application` goes out of scope, after the explicit
-	// shutdown calls below.
+	// lives on the heap; its members are destroyed in reverse order when its owner goes out of scope, after the explicit
+	// shutdown calls.
 	struct EditorApplication
 	{
 		ui::Context m_Ui; // fonts and canvas text backends
@@ -639,53 +379,6 @@ int RunEditor(int argc, char** argv)
 		editor::StressGpu m_StressGpu; // the stress scene's 3D picture
 		editor::ModelViewerGpu m_ModelViewerGpu; // the Model Viewer panel's picture
 	};
-	const std::unique_ptr<EditorApplication> application = std::make_unique<EditorApplication>();
-	ui::SetCurrentContext(&application->m_Ui);
-	ui::LoadFonts(application->m_Ui, sources);
-	// Crash files (Platform/CrashHandler.h) go to the preferences folder, which SDL creates. Installed before the job
-	// system so that every worker registers as it starts. Never uninstalled: a crash during shutdown is reported too,
-	// and the process ends right after.
-	platform::CrashHandler crashHandler;
-	std::string crashFolder;
-	if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
-	{
-		crashFolder = preferencesFolder;
-		SDL_free(preferencesFolder);
-		const platform::PlatformStatus crashStatus = platform::InstallCrashHandler
-		(
-			{ .m_OutputDirectory = crashFolder.c_str(), .m_FilePrefix = CRASH_FILE_PREFIX },
-			crashHandler
-		);
-
-		if (crashStatus != platform::PlatformStatus::OK)
-		{
-			CORE_LOG_WARNING
-			(
-				"crash handler not installed: %s",
-				platform::GetPlatformStatusName(crashStatus)
-			);
-
-			crashFolder.clear();
-		}
-	}
-
-	// The application owns the one job system and passes it down with the registry (App/EngineContext.h).
-	const u32 hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
-	const u32 defaultWorkerCount =
-		hardwareThreads > RESERVED_THREAD_COUNT ? hardwareThreads - RESERVED_THREAD_COUNT : 0;
-	WorkerStartContext workerStart{
-		.m_Platform = &platformContext,
-		.m_CrashHandler = crashHandler.m_State != nullptr ? &crashHandler : nullptr,
-	};
-
-	jobs::JobSystem jobSystem({
-		.m_WorkerThreadCount =
-		options.m_WorkerThreadCount >= 0
-			? static_cast<u32>(options.m_WorkerThreadCount)
-			: defaultWorkerCount,
-		.m_WorkerStartCallback = StartEditorWorker,
-		.m_WorkerStartUserData = &workerStart,
-	});
 
 	// Per-thread scratch memory for the temporaries of one job or one function (Core/MemoryContext.h): one table sized for the
 	// job system's threads, handed down in the EngineContext. Declared after the job system, so it is released first.
@@ -709,163 +402,8 @@ int RunEditor(int argc, char** argv)
 		ScratchOwner& operator=(const ScratchOwner&) = delete;
 		core::ScratchArenas m_Arenas;
 		bool m_IsCreated = false;
-	} scratchOwner(jobs::ScratchSlotCount(jobSystem)
-	); // creator, workers and blocking threads each own a slot
-
-	if (!scratchOwner.m_IsCreated)
-	{
-		CORE_LOG_ERROR
-		(
-			"cannot reserve scratch memory for %u threads",
-			jobs::ScratchSlotCount(jobSystem)
-		);
-
-		return 1;
-	}
-
-	const core::MemoryContext memoryContext{
-		.m_Mode = core::DEFAULT_ALLOCATOR_MODE,
-		.m_Persistent = editorAllocator,
-		.m_Frames = nullptr,
-		.m_Scratch = &scratchOwner.m_Arenas,
 	};
 
-	app::EngineContext engine;
-	engine.m_Jobs = &jobSystem;
-	engine.m_Memory = &memoryContext;
-	engine.m_Registry = &registry;
-
-	// Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap glyphs.
-	editor::MsdfTextHost& msdfText = application->m_MsdfText;
-	{
-		// The glyph atlases are built on the application's one job system.
-		const editor::MsdfFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
-		{
-			{ .m_Data = fonts.m_UiData, .m_Size = fonts.m_UiSize },
-			{ .m_Data = fonts.m_BoldData, .m_Size = fonts.m_BoldSize },
-			{ .m_Data = fonts.m_MonoData, .m_Size = fonts.m_MonoSize },
-		};
-
-		if (editor::InitMsdfTextHost(msdfText, renderer, msdfFonts, ui::TextStyle{}, &jobSystem))
-		{
-			ui::SetMsdfText
-			(
-				application->m_Ui,
-				editor::MsdfBackend(msdfText, 0),
-				editor::MsdfBackend(msdfText, 1),
-				editor::MsdfBackend(msdfText, 2)
-			);
-
-			CORE_LOG_INFO("canvas text: MSDF on the GPU renderer");
-		}
-	}
-
-	editor::Workspace& workspace = application->m_Workspace;
-	// series names of the plotted statistics, alive until the trace is written
-	reflect::PlotNames plotNames;
-	const reflect::TypeInfo* frameStatsType = reflect::FindType(registry, "render::FrameStats");
-	const reflect::TypeInfo* canvasStatsType = reflect::FindType(registry, "ui::CanvasStats");
-	// Bundled tours sit next to the executable (copied by the build), like the fonts.
-	const std::string tourFolder = std::string(basePath ? basePath : "") + "tours/";
-	options.m_Workspace.m_TourFolder = tourFolder.c_str();
-	editor::InitializeWorkspace(workspace, options.m_Workspace, engine);
-	// Persistent user settings (Editor/Settings.h): loaded now, saved at exit. Headless runs never read or write the file.
-	std::string settingsPath;
-	if (!isHeadless)
-	{
-		if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
-		{
-			settingsPath = std::string(preferencesFolder) + "settings.json";
-			// Autosave files go beside the settings, a folder the user can write to. A demo drives itself: no files.
-			if (!options.m_Workspace.m_IsScripted)
-			{
-				// stays 0 without a clock: the autosaves then skip the names earlier runs took
-				SDL_Time startTime = 0;
-				SDL_GetCurrentTime(&startTime);
-				editor::EnableAutosave
-				(
-					workspace,
-					preferencesFolder,
-					static_cast<u64>(SDL_NS_TO_MS(startTime))
-				);
-
-				// what a run that did not close cleanly left there
-				editor::FindRecoveryOffers(workspace);
-			}
-
-			SDL_free(preferencesFolder);
-			editor::UserSettings userSettings = editor::ReadUserSettings(workspace);
-			const editor::SettingsLoadStatus settingsStatus =
-				editor::LoadSettingsFile(registry, settingsPath.c_str(), userSettings);
-
-			if (settingsStatus == editor::SettingsLoadStatus::LOADED)
-			{
-				editor::ApplyUserSettings(userSettings, workspace);
-			}
-			else if (settingsStatus == editor::SettingsLoadStatus::UNREADABLE)
-			{
-				// Saving at exit would replace what the user wrote with the defaults.
-				CORE_LOG_WARNING("settings not read, left as they are: %s", settingsPath.c_str());
-				settingsPath.clear();
-			}
-		}
-	}
-
-	editor::SelfTest selftest;
-	int frameCount = 0;
-	int recordedFrameCount = 0;
-	int selfTestHoverFrames = 0;
-	int targetFrameCount = options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0;
-	if (options.m_ScreenshotPath)
-	{
-		targetFrameCount = options.m_ScreenshotAfterFrames;
-	}
-
-	// A shorter screenshot run would end before the tour is read and pass over one that is missing.
-	if (options.m_ScreenshotPath && options.m_Workspace.m_TourPath[0] != '\0')
-	{
-		targetFrameCount = std::max(targetFrameCount, STARTUP_TOUR_FRAME_COUNT);
-	}
-
-	bool isRunning = true;
-	bool isBackgrounded = false;
-	bool hasScreenshotFailed = false;
-	std::vector<float> canvasMillis;
-	std::vector<float> frameMillis;
-	u32 visibleNodeCount = 0;
-	u64 previousMicros = profile::CurrentTimeMicroseconds();
-	f32 smoothedFramesPerSecond = 60.0f;
-	editor::TouchState touch;
-	// Model files load on background jobs only in an interactive run with workers: captures, demos and tours keep the
-	// load inside the frame, so a given frame always shows the same thing.
-	const bool hasJobWorkers = options.m_WorkerThreadCount != 0 &&
-		(options.m_WorkerThreadCount > 0 || defaultWorkerCount > 0);
-
-	// The job policy can switch the background queue off; a load submitted to it would then never start.
-	const bool hasBackgroundQueue = hasJobWorkers && jobSystem.m_BackgroundLane != nullptr;
-	const bool isLoadingInBackground = !isHeadless && hasBackgroundQueue &&
-		options.m_DemoName[0] == '\0' && options.m_Workspace.m_TourPath[0] == '\0';
-	jobs::JobSystem* const loadJobs = isLoadingInBackground ? &jobSystem : nullptr;
-	if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
-	{
-		application->m_ModelViewerGpu.m_TextureCacheDirectory =
-			std::string(preferencesFolder) + "texture-cache";
-		SDL_free(preferencesFolder);
-		// Without the folder every cache write fails and the next load compresses again: not an error.
-		MARK_UNUSED(SDL_CreateDirectory(application->m_ModelViewerGpu.m_TextureCacheDirectory.c_str(
-		)));
-	}
-
-	// Frame limiter (Platform/FrameLimiter.h): rests after each frame to the target rate to save battery and heat.
-	// Off for headless runs (they must finish fast), scripted demos and --no-frame-limit (benchmarks).
-	platform::FrameLimiterConfig frameLimiterConfig;
-	frameLimiterConfig.m_IsEnabled =
-		!isHeadless && !options.m_ShouldDisableFrameLimit && options.m_DemoName[0] == '\0';
-	platform::FrameLimiterState frameLimiterState;
-	platform::CreateFrameLimiter(frameLimiterState);
-	const platform::FrameClock frameClock = platform::GetSystemFrameClock(frameLimiterState);
-	platform::ThermalState thermalState;
-	u64 lastThermalPollMicros = 0;
 	// MaterialX file dialogs (File menu): SDL calls the callback when the user chooses or cancels, possibly on another thread.
 	struct FileDialogResult
 	{
@@ -877,10 +415,903 @@ int RunEditor(int argc, char** argv)
 		std::string m_Path;
 		std::string m_Error; // why the last dialog failed, until it is logged
 	};
-	// On the heap: a dialog still showing at quit may answer after this function's locals are gone.
-	std::unique_ptr<FileDialogResult> fileDialogOwner = std::make_unique<FileDialogResult>();
-	FileDialogResult& fileDialog = *fileDialogOwner;
-	auto onFileChosen = [](void* userdata, const char* const* fileList, int)
+
+	// The window and the renderer that draws into it.
+	struct HostWindow
+	{
+		SDL_Window* m_Window = nullptr;
+		SDL_Renderer* m_Renderer = nullptr;
+		int m_Width = 0;
+		int m_Height = 0;
+	};
+
+	// The long-lived owners the startup stages borrow from; each stage fills in what it owns, and the owners themselves stay
+	// alive on the stack of the stage that created them, so they are destroyed in the order they were declared in reverse.
+	struct HostRun
+	{
+		HostArguments& m_Options;
+		reflect::Registry& m_Registry;
+		const core::Allocator& m_Allocator;
+		HostWindow m_Window;
+		bool m_IsHeadless = false;
+		const char* m_BasePath = nullptr;
+		const BundledFonts* m_Fonts = nullptr;
+		platform::PlatformContext* m_Platform = nullptr;
+		EditorApplication* m_Application = nullptr;
+		const std::string* m_CrashFolder = nullptr;
+		WorkerStartContext* m_WorkerStart = nullptr;
+		u32 m_DefaultWorkerCount = 0;
+		jobs::JobSystem* m_Jobs = nullptr;
+		app::EngineContext* m_Engine = nullptr;
+	};
+
+	// The state of the frame loop. Declared where the self test used to be, so that it dies in the same order.
+	struct FrameLoop
+	{
+		editor::SelfTest m_SelfTest;
+		int m_FrameCount = 0;
+		int m_RecordedFrameCount = 0;
+		int m_SelfTestHoverFrames = 0;
+		int m_TargetFrameCount = 0;
+		bool m_IsRunning = true;
+		bool m_IsBackgrounded = false;
+		bool m_HasScreenshotFailed = false;
+		std::vector<float> m_CanvasMillis;
+		std::vector<float> m_FrameMillis;
+		u32 m_VisibleNodeCount = 0;
+		u64 m_PreviousMicros = 0;
+		f32 m_SmoothedFramesPerSecond = 60.0f;
+		editor::TouchState m_Touch;
+		jobs::JobSystem* m_LoadJobs = nullptr;
+		platform::FrameLimiterConfig m_FrameLimiterConfig;
+		platform::FrameLimiterState m_FrameLimiterState;
+		platform::FrameClock m_FrameClock;
+		platform::ThermalState m_ThermalState;
+		u64 m_LastThermalPollMicros = 0;
+		// On the heap: a dialog still showing at quit may answer after this function's locals are gone.
+		std::unique_ptr<FileDialogResult> m_FileDialogOwner = std::make_unique<FileDialogResult>();
+		editor::PreviewView m_PreviewView;
+		// Workspace::m_DocumentSerial of the document whose shader the preview holds; none yet.
+		u32 m_PreviewDocumentSerial = ~0u;
+		// The shader failure the Log panel shows already: each one is written once.
+		u64 m_LoggedShaderFailureVersion = 0;
+		std::string m_LoggedShaderError;
+		ui::View m_LoggedView;
+		editor::WheelInput m_WheelInput;
+#ifdef _WIN32
+		editor::WheelGestureHold m_WheelHold;
+		u32 m_WheelMarkerEvent = 0;
+		bool m_IsNextWheelPan = false;
+		bool m_IsNextWheelHorizontal = false;
+		i32 m_NextWheelDelta = 0;
+#endif
+		// series names of the plotted statistics, alive until the trace is written
+		reflect::PlotNames* m_PlotNames = nullptr;
+		const reflect::TypeInfo* m_FrameStatsType = nullptr;
+		const reflect::TypeInfo* m_CanvasStatsType = nullptr;
+	};
+
+	// What one frame knows from its start to its end.
+	struct FrameInfo
+	{
+		u64 m_StartMicros = 0;
+		editor::SelfTestFrameInfo m_SelfTest;
+		u32 m_FailedCountBefore = 0;
+		bool m_IsHoverFrame = false;
+		bool m_IsCaseFinished = false;
+	};
+
+#ifdef PRISMLAB_OHOS_APP
+	// The arguments an app package carries; argv points into them, so they live as long as RunEditor.
+	struct PackagedArguments
+	{
+		std::vector<std::string> m_Arguments;
+		std::vector<char*> m_Argv;
+	};
+
+	// Appends the lines of arguments.txt (if the package has one) to argv.
+	void LoadPackagedArguments(PackagedArguments& packaged, int& argc, char**& argv)
+	{
+		std::size_t argumentsSize = 0;
+		void* arguments = SDL_LoadFile("arguments.txt", &argumentsSize);
+		if (arguments == nullptr)
+		{
+			return;
+		}
+
+		const char* line = static_cast<const char*>(arguments);
+		const char* end = line + argumentsSize;
+		while (line < end)
+		{
+			const char* next = static_cast<const char*>
+			(
+				std::memchr(line, '\n', static_cast<std::size_t>(end - line))
+			);
+
+			const char* lineEnd = next ? next : end;
+			if (lineEnd > line && lineEnd[-1] == '\r')
+			{
+				--lineEnd;
+			}
+
+			if (lineEnd > line)
+			{
+				packaged.m_Arguments.emplace_back(line, lineEnd);
+			}
+
+			line = next ? next + 1 : end;
+		}
+
+		SDL_free(arguments);
+		packaged.m_Argv.reserve(static_cast<std::size_t>(argc) + packaged.m_Arguments.size());
+		for (int i = 0; i < argc; ++i)
+		{
+			packaged.m_Argv.push_back(argv[i]);
+		}
+
+		for (std::string& argument : packaged.m_Arguments)
+		{
+			packaged.m_Argv.push_back(argument.data());
+		}
+
+		argc = static_cast<int>(packaged.m_Argv.size());
+		argv = packaged.m_Argv.data();
+	}
+
+	// An app starts in "/", which it cannot write: documents and settings go beside its preferences.
+	void EnterPreferencesFolder()
+	{
+		if (char* folder = SDL_GetPrefPath("PrismLab", "PrismLab"))
+		{
+			if (chdir(folder) != 0)
+			{
+				CORE_LOG_WARNING("cannot work in %s: saving will fail", folder);
+			}
+
+			SDL_free(folder);
+		}
+	}
+#endif
+
+	// Fills the registry with every reflected type and finalizes it; false (logged) when it does not finalize.
+	bool BuildRegistry(reflect::Registry& registry)
+	{
+		editor::RegisterEditorReflection(registry);
+		material::RegisterNodeRecords(registry);
+		render::RegisterRenderReflection(registry);
+		std::string reflectionErrors;
+		if (!reflect::FinalizeRegistry(registry, &reflectionErrors))
+		{
+			// The generated tables are part of every build, so a registry that does not finalize is a build defect.
+			CORE_LOG_ERROR("reflection registry: %s", reflectionErrors.c_str());
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// Checks the parsed options against each other and fills in what they imply; false (printed) for a combination that
+	// cannot run. `isHeadless` receives whether the command line drives the run without a visible window.
+	bool ConfigureOptions(HostArguments& options, bool& isHeadless)
+	{
+		const bool isDemo = options.m_DemoName[0] != '\0';
+		if (isDemo && !editor::IsDemoName(options.m_DemoName))
+		{
+			std::fprintf(stderr, "prismlab_editor: unknown demo '%s'\n", options.m_DemoName);
+
+			return false;
+		}
+
+		const bool usesMaterialNodes = options.m_IsSelfTest || isDemo;
+		if (usesMaterialNodes && !options.m_HasScene)
+		{
+			// the scripted checks address the nodes of the material scene by index
+			options.m_Workspace.m_Scene = "material";
+		}
+
+		isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest ||
+			options.m_ScreenshotPath != nullptr || options.m_TourFramePrefix != nullptr;
+		// No question may stop a run that the command line drives (a --demo plays in a window).
+		options.m_Workspace.m_IsScripted = isHeadless || isDemo;
+		// A window falls back to the material scene and says so in its log; a scripted run must not pass on another scene.
+		if (isHeadless && options.m_HasScene &&
+			editor::MakeScene(options.m_Workspace.m_Scene) == nullptr)
+		{
+			std::fprintf
+			(
+				stderr,
+				"prismlab_editor: unknown scene '%s'\n",
+				options.m_Workspace.m_Scene
+			);
+
+			return false;
+		}
+
+		if (usesMaterialNodes && std::strcmp(options.m_Workspace.m_Scene, "material") != 0)
+		{
+			std::fprintf
+			(
+				stderr,
+				"prismlab_editor: the self test and the demos run on the material scene only\n"
+			);
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// The requested size, else the screenshot size for a screenshot run, else the window default.
+	int PickWindowSize(bool isScreenshotRun, int requested, int screenshotSize, int windowSize)
+	{
+		if (requested > 0)
+		{
+			return requested;
+		}
+
+		return isScreenshotRun ? screenshotSize : windowSize;
+	}
+
+	// Creates the window and its renderer. On failure it logs, destroys the window if there is one, quits SDL and returns false.
+	bool CreateHostWindow(
+		const HostArguments& options,
+		const editor::AppOptions& appOptions,
+		bool isHeadless,
+		HostWindow& result
+	)
+	{
+		const bool isScreenshotRun = options.m_ScreenshotPath != nullptr;
+		result.m_Width =
+			PickWindowSize(isScreenshotRun, options.m_Width, SCREENSHOT_WIDTH, WINDOW_WIDTH);
+
+		result.m_Height =
+			PickWindowSize(isScreenshotRun, options.m_Height, SCREENSHOT_HEIGHT, WINDOW_HEIGHT);
+#ifdef __OHOS__
+		// SDL draws nothing into a hidden window on this platform; screenshot runs use the offscreen video driver anyway.
+		constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = 0;
+#else
+		constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = SDL_WINDOW_HIDDEN;
+#endif
+		SDL_WindowFlags windowFlags =
+			appOptions.m_IsFullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE;
+		if (isHeadless)
+		{
+			// Headless runs never show a window (an explicit --renderer needs a real video driver, hence hidden).
+			windowFlags = HEADLESS_WINDOW_FLAGS;
+		}
+
+		SDL_Window* window =
+			SDL_CreateWindow("PrismLab", result.m_Width, result.m_Height, windowFlags);
+
+		SDL_Renderer* renderer = window
+			? SDL_CreateRenderer(
+				  window,
+				  options.m_RendererName ? options.m_RendererName
+										 : (isHeadless ? "software" : nullptr)
+			  )
+			: nullptr;
+		if (!window || !renderer)
+		{
+			CORE_LOG_ERROR("window or renderer creation failed: %s", SDL_GetError());
+			if (window != nullptr)
+			{
+				SDL_DestroyWindow(window);
+			}
+
+			SDL_Quit();
+
+			return false;
+		}
+
+		result.m_Window = window;
+		result.m_Renderer = renderer;
+
+		return true;
+	}
+
+	// Creates the ImGui context and starts its two SDL backends. A backend that fails is logged and what did start is shut
+	// down again (the context included), so the caller has only the renderer, the window and SDL left to tear down.
+	bool InitImGui(const HostWindow& window, bool isHeadless)
+	{
+		CORE_ASSERT_MESSAGE
+		(
+			window.m_Window != nullptr && window.m_Renderer != nullptr,
+			"the window and its renderer exist before ImGui starts"
+		);
+
+		IMGUI_CHECKVERSION();
+		ImGui::CreateContext();
+		ImGuiIO& io = ImGui::GetIO();
+		io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
+		if (isHeadless)
+		{
+			io.IniFilename = nullptr; // headless runs must not write imgui.ini
+		}
+#if defined(__ANDROID__) || defined(PRISMLAB_OHOS_APP)
+		// the working directory of an app package is not kept for ImGui's layout file
+		io.IniFilename = nullptr;
+#endif
+		editor::ApplyTheme(ImGui::GetStyle());
+		if (!ImGui_ImplSDL3_InitForSDLRenderer(window.m_Window, window.m_Renderer))
+		{
+			CORE_LOG_ERROR("ImGui SDL3 platform backend init failed: %s", SDL_GetError());
+			ImGui::DestroyContext();
+
+			return false;
+		}
+
+		if (!ImGui_ImplSDLRenderer3_Init(window.m_Renderer))
+		{
+			CORE_LOG_ERROR("ImGui SDL renderer backend init failed: %s", SDL_GetError());
+			ImGui_ImplSDL3_Shutdown();
+			ImGui::DestroyContext();
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// Creates the platform context for the program folder and returns that folder.
+	const char* CreateHostPlatform(platform::PlatformContext& platformContext)
+	{
+		// Desktop reads bundled data next to the executable; mobile builds use SDL_LoadFile.
+		platform::PlatformDesc platformDesc;
+		const char* basePath = ProgramFolder();
+		platformDesc.m_AssetRootDirectory = basePath ? basePath : "";
+		if (platform::CreatePlatformContext(platformDesc, platformContext) !=
+			platform::PlatformStatus::OK)
+		{
+			CORE_LOG_WARNING
+			(
+				"platform context not created (asset root too long?): bundled data falls back to SDL_LoadFile"
+			);
+		}
+
+		return basePath;
+	}
+
+	// Reads the three bundled fonts.
+	void LoadBundledFonts(const platform::PlatformContext& platformContext, BundledFonts& fonts)
+	{
+		fonts.m_UiData =
+			LoadFontFile(platformContext, "NotoSans-Regular.ttf", fonts.m_UiBytes, fonts.m_UiSize);
+
+		fonts.m_BoldData =
+			LoadFontFile(platformContext, "NotoSans-Bold.ttf", fonts.m_BoldBytes, fonts.m_BoldSize);
+
+		fonts.m_MonoData =
+			LoadFontFile(platformContext, "CascadiaCode.ttf", fonts.m_MonoBytes, fonts.m_MonoSize);
+	}
+
+	// Makes the application's UI context current and loads the fonts into it.
+	void LoadUiFonts(EditorApplication& application, const BundledFonts& fonts)
+	{
+		ui::FontSources sources;
+		sources.m_RegularData = fonts.m_UiData;
+		sources.m_RegularSize = static_cast<i32>(fonts.m_UiSize);
+		sources.m_BoldData = fonts.m_BoldData;
+		sources.m_BoldSize = static_cast<i32>(fonts.m_BoldSize);
+		sources.m_MonospaceData = fonts.m_MonoData;
+		sources.m_MonospaceSize = static_cast<i32>(fonts.m_MonoSize);
+		ui::SetCurrentContext(&application.m_Ui);
+		ui::LoadFonts(application.m_Ui, sources);
+	}
+
+	// Crash files (Platform/CrashHandler.h) go to the preferences folder, which SDL creates. Installed before the job
+	// system so that every worker registers as it starts. Never uninstalled: a crash during shutdown is reported too,
+	// and the process ends right after. `crashFolder` stays empty when no handler is installed.
+	void InstallHostCrashHandler(platform::CrashHandler& crashHandler, std::string& crashFolder)
+	{
+		if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
+		{
+			crashFolder = preferencesFolder;
+			SDL_free(preferencesFolder);
+			const platform::PlatformStatus crashStatus = platform::InstallCrashHandler
+			(
+				{ .m_OutputDirectory = crashFolder.c_str(), .m_FilePrefix = CRASH_FILE_PREFIX },
+				crashHandler
+			);
+
+			if (crashStatus != platform::PlatformStatus::OK)
+			{
+				CORE_LOG_WARNING
+				(
+					"crash handler not installed: %s",
+					platform::GetPlatformStatusName(crashStatus)
+				);
+
+				crashFolder.clear();
+			}
+		}
+	}
+
+	// Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap glyphs.
+	void InitCanvasMsdfText(HostRun& host)
+	{
+		CORE_ASSERT_MESSAGE
+		(
+			host.m_Fonts != nullptr && host.m_Application != nullptr && host.m_Jobs != nullptr,
+			"fonts, application and job system exist before the MSDF text starts"
+		);
+
+		EditorApplication& application = *host.m_Application;
+		const BundledFonts& fonts = *host.m_Fonts;
+		editor::MsdfTextHost& msdfText = application.m_MsdfText;
+		// The glyph atlases are built on the application's one job system.
+		const editor::MsdfFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
+		{
+			{ .m_Data = fonts.m_UiData, .m_Size = fonts.m_UiSize },
+			{ .m_Data = fonts.m_BoldData, .m_Size = fonts.m_BoldSize },
+			{ .m_Data = fonts.m_MonoData, .m_Size = fonts.m_MonoSize },
+		};
+
+		if (editor::InitMsdfTextHost
+			(
+				msdfText,
+				host.m_Window.m_Renderer,
+				msdfFonts,
+				ui::TextStyle{},
+				host.m_Jobs
+			))
+		{
+			ui::SetMsdfText
+			(
+				application.m_Ui,
+				editor::MsdfBackend(msdfText, 0),
+				editor::MsdfBackend(msdfText, 1),
+				editor::MsdfBackend(msdfText, 2)
+			);
+
+			CORE_LOG_INFO("canvas text: MSDF on the GPU renderer");
+		}
+	}
+
+	// Persistent user settings (Editor/Settings.h): loaded now, saved at exit. Headless runs never read or write the file.
+	// `settingsPath` stays empty when nothing is to be saved.
+	void LoadHostSettings(HostRun& host, std::string& settingsPath)
+	{
+		if (host.m_IsHeadless)
+		{
+			return;
+		}
+
+		char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab");
+		if (preferencesFolder == nullptr)
+		{
+			return;
+		}
+
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		settingsPath = std::string(preferencesFolder) + "settings.json";
+		// Autosave files go beside the settings, a folder the user can write to. A demo drives itself: no files.
+		if (!host.m_Options.m_Workspace.m_IsScripted)
+		{
+			// stays 0 without a clock: the autosaves then skip the names earlier runs took
+			SDL_Time startTime = 0;
+			SDL_GetCurrentTime(&startTime);
+			editor::EnableAutosave
+			(
+				workspace,
+				preferencesFolder,
+				static_cast<u64>(SDL_NS_TO_MS(startTime))
+			);
+
+			// what a run that did not close cleanly left there
+			editor::FindRecoveryOffers(workspace);
+		}
+
+		SDL_free(preferencesFolder);
+		editor::UserSettings userSettings = editor::ReadUserSettings(workspace);
+		const editor::SettingsLoadStatus settingsStatus =
+			editor::LoadSettingsFile(host.m_Registry, settingsPath.c_str(), userSettings);
+
+		if (settingsStatus == editor::SettingsLoadStatus::LOADED)
+		{
+			editor::ApplyUserSettings(userSettings, workspace);
+		}
+		else if (settingsStatus == editor::SettingsLoadStatus::UNREADABLE)
+		{
+			// Saving at exit would replace what the user wrote with the defaults.
+			CORE_LOG_WARNING("settings not read, left as they are: %s", settingsPath.c_str());
+			settingsPath.clear();
+		}
+	}
+
+	// Where the model viewer keeps its compressed textures.
+	void SetTextureCacheFolder(editor::ModelViewerGpu& modelViewerGpu)
+	{
+		if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
+		{
+			modelViewerGpu.m_TextureCacheDirectory =
+				std::string(preferencesFolder) + "texture-cache";
+			SDL_free(preferencesFolder);
+			// Without the folder every cache write fails and the next load compresses again: not an error.
+			MARK_UNUSED(SDL_CreateDirectory(modelViewerGpu.m_TextureCacheDirectory.c_str()));
+		}
+	}
+
+	// The frame count at which a headless run stops (0 for a run that ends on its own).
+	int PickTargetFrameCount(const HostArguments& options)
+	{
+		int targetFrameCount = options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0;
+		if (options.m_ScreenshotPath)
+		{
+			targetFrameCount = options.m_ScreenshotAfterFrames;
+		}
+
+		// A shorter screenshot run would end before the tour is read and pass over one that is missing.
+		if (options.m_ScreenshotPath && options.m_Workspace.m_TourPath[0] != '\0')
+		{
+			targetFrameCount = std::max(targetFrameCount, STARTUP_TOUR_FRAME_COUNT);
+		}
+
+		return targetFrameCount;
+	}
+
+	// Sets the frame loop up as it is when the first frame starts: frame target, background loads, frame limiter, GPU.
+	void InitFrameLoop(HostRun& host, FrameLoop& loop, reflect::PlotNames& plotNames)
+	{
+		CORE_ASSERT_MESSAGE
+		(
+			host.m_Application != nullptr && host.m_Jobs != nullptr &&
+				host.m_Window.m_Renderer != nullptr,
+			"application, job system and renderer exist before the frame loop"
+		);
+
+		const HostArguments& options = host.m_Options;
+		EditorApplication& application = *host.m_Application;
+		loop.m_PlotNames = &plotNames;
+		loop.m_FrameStatsType = reflect::FindType(host.m_Registry, "render::FrameStats");
+		loop.m_CanvasStatsType = reflect::FindType(host.m_Registry, "ui::CanvasStats");
+		loop.m_TargetFrameCount = PickTargetFrameCount(options);
+		loop.m_PreviousMicros = profile::CurrentTimeMicroseconds();
+		// Model files load on background jobs only in an interactive run with workers: captures, demos and tours keep the
+		// load inside the frame, so a given frame always shows the same thing.
+		const bool hasJobWorkers = options.m_WorkerThreadCount != 0 &&
+			(options.m_WorkerThreadCount > 0 || host.m_DefaultWorkerCount > 0);
+
+		// The job policy can switch the background queue off; a load submitted to it would then never start.
+		const bool hasBackgroundQueue = hasJobWorkers && host.m_Jobs->m_BackgroundLane != nullptr;
+		const bool isLoadingInBackground = !host.m_IsHeadless && hasBackgroundQueue &&
+			options.m_DemoName[0] == '\0' && options.m_Workspace.m_TourPath[0] == '\0';
+		loop.m_LoadJobs = isLoadingInBackground ? host.m_Jobs : nullptr;
+		SetTextureCacheFolder(application.m_ModelViewerGpu);
+		// Frame limiter (Platform/FrameLimiter.h): rests after each frame to the target rate to save battery and heat.
+		// Off for headless runs (they must finish fast), scripted demos and --no-frame-limit (benchmarks).
+		loop.m_FrameLimiterConfig.m_IsEnabled = !host.m_IsHeadless &&
+			!options.m_ShouldDisableFrameLimit && options.m_DemoName[0] == '\0';
+		platform::CreateFrameLimiter(loop.m_FrameLimiterState);
+		loop.m_FrameClock = platform::GetSystemFrameClock(loop.m_FrameLimiterState);
+		editor::EditorGpu& editorGpu = application.m_EditorGpu;
+		editorGpu.m_Context = { .m_Jobs = host.m_Jobs, .m_Allocator = host.m_Allocator };
+		// "gpu" renderer: the panels' pictures need no readback
+		editor::AttachEditorGpuRenderer(editorGpu, host.m_Window.m_Renderer);
+		loop.m_LoggedView = application.m_Workspace.m_Canvas.m_View;
+#ifdef _WIN32
+		loop.m_WheelMarkerEvent = editor::InstallWindowsTouchpadHook(loop.m_WheelHold);
+#endif
+	}
+
+#ifdef _WIN32
+	// A marker event from the touchpad hook says how the next wheel event arrives; true when `event` was one.
+	bool TakeWheelMarker(FrameLoop& loop, const SDL_Event& event)
+	{
+		const bool isMarker = loop.m_WheelMarkerEvent != 0 &&
+			event.type >= loop.m_WheelMarkerEvent && event.type - loop.m_WheelMarkerEvent < 4u;
+		if (!isMarker)
+		{
+			return false;
+		}
+
+		const u32 markerFlags = event.type - loop.m_WheelMarkerEvent;
+		loop.m_IsNextWheelPan = (markerFlags & 1u) != 0;
+		loop.m_IsNextWheelHorizontal = (markerFlags & 2u) != 0;
+		loop.m_NextWheelDelta = event.user.code;
+
+		return true;
+	}
+
+	// Remembers a wheel event that the touchpad hook announced as a pan, once ImGui has queued it.
+	void RecordWheelPanEvent(FrameLoop& loop, const SDL_Event& event, int previousInputCount)
+	{
+		const ImVector<ImGuiInputEvent>& inputEvents = ImGui::GetCurrentContext()->InputEventsQueue;
+		const f32 expectedDelta =
+			static_cast<f32>(loop.m_NextWheelDelta) / static_cast<f32>(editor::WHEEL_NOTCH_DELTA);
+
+		const bool matchesMarker = loop.m_IsNextWheelHorizontal
+			?
+			(event.wheel.x == expectedDelta && event.wheel.y == 0.0f)
+			:
+			(event.wheel.x == 0.0f && event.wheel.y == expectedDelta);
+
+		if (loop.m_IsNextWheelPan && matchesMarker && inputEvents.Size > previousInputCount &&
+			inputEvents.back().Type == ImGuiInputEventType_MouseWheel)
+		{
+			editor::RecordWheelPan(loop.m_WheelInput, inputEvents.back().EventId);
+		}
+
+		loop.m_IsNextWheelPan = false;
+		loop.m_NextWheelDelta = 0;
+	}
+#endif
+
+#if defined(__ANDROID__) || defined(__OHOS__)
+	// The system back key closes the top popup, else asks to quit; true when `event` was that key.
+	bool HandleBackKey(const SDL_Event& event, editor::Workspace& workspace)
+	{
+		const bool isBackKey = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+			(event.key.key == SDLK_AC_BACK || event.key.scancode == SDL_SCANCODE_AC_BACK);
+
+		if (!isBackKey)
+		{
+			return false;
+		}
+
+		ImGuiIO& io = ImGui::GetIO();
+		ImGuiContext& context = *ImGui::GetCurrentContext();
+		if (!context.OpenPopupStack.empty())
+		{
+			// Modal dialogs handle Escape as their cancel action on the next frame.
+			if (ImGui::GetTopMostPopupModal() != nullptr)
+			{
+				io.AddKeyEvent(ImGuiKey_Escape, true);
+				io.AddKeyEvent(ImGuiKey_Escape, false);
+			}
+			else
+			{
+				ImGui::ClosePopupToLevel(context.OpenPopupStack.Size - 1, true);
+			}
+		}
+		else
+		{
+			editor::RequestDiscard(workspace, editor::DiscardAction::QUIT, "");
+		}
+
+		return true;
+	}
+#endif
+
+	// Gives the event to ImGui; on Windows it also notes a wheel event that the touchpad hook announced as a pan.
+	void ForwardToImGui(FrameLoop& loop, const SDL_Event& event)
+	{
+#ifdef _WIN32
+		const int previousInputCount = ImGui::GetCurrentContext()->InputEventsQueue.Size;
+#endif
+		ImGui_ImplSDL3_ProcessEvent(&event);
+#ifdef _WIN32
+		if (event.type == SDL_EVENT_MOUSE_WHEEL)
+		{
+			RecordWheelPanEvent(loop, event, previousInputCount);
+		}
+#else
+		MARK_UNUSED(loop);
+#endif
+	}
+
+	// The window close request.
+	void HandleQuitEvent(HostRun& host, FrameLoop& loop)
+	{
+#ifdef __ANDROID__
+		// the activity is going away and waits for this thread: nothing can be asked
+		MARK_UNUSED(host);
+		loop.m_IsRunning = false;
+#else
+		// The window close request. With unsaved changes the editor asks first and quits later through
+		// m_IsQuitRequested; a minimized window comes back so that the question can be seen.
+		MARK_UNUSED(loop);
+		if (!editor::RequestDiscard
+			(
+				host.m_Application->m_Workspace,
+				editor::DiscardAction::QUIT,
+				""
+			) &&
+			(SDL_GetWindowFlags(host.m_Window.m_Window) & SDL_WINDOW_MINIMIZED) != 0)
+		{
+			SDL_RestoreWindow(host.m_Window.m_Window);
+		}
+#endif
+	}
+
+	// One SDL event: the lifecycle flags, the system back key, touch gestures, then ImGui.
+	void HandleEvent(HostRun& host, FrameLoop& loop, const SDL_Event& event, bool& hasInputEvent)
+	{
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+#ifdef _WIN32
+		if (TakeWheelMarker(loop, event))
+		{
+			return;
+		}
+#endif
+		if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND)
+		{
+			loop.m_IsBackgrounded = true;
+		}
+		else if (event.type == SDL_EVENT_DID_ENTER_FOREGROUND)
+		{
+			loop.m_IsBackgrounded = false;
+			loop.m_PreviousMicros = profile::CurrentTimeMicroseconds();
+		}
+#if defined(__ANDROID__) || defined(__OHOS__)
+		if (HandleBackKey(event, workspace))
+		{
+			return;
+		}
+#endif
+		hasInputEvent = true;
+		if (HandleTouch(loop.m_Touch, event, ImGui::GetIO(), workspace))
+		{
+			return; // consumed by a two-finger gesture
+		}
+
+		ForwardToImGui(loop, event);
+		if (event.type == SDL_EVENT_QUIT)
+		{
+			HandleQuitEvent(host, loop);
+		}
+
+		if (event.type == SDL_EVENT_RENDER_TARGETS_RESET ||
+			event.type == SDL_EVENT_RENDER_DEVICE_RESET)
+		{
+			// The model viewer uploads only a changed picture: tell it the one it uploaded may be gone.
+			editor::InvalidateModelViewerPicture(host.m_Application->m_ModelViewerGpu);
+		}
+	}
+
+	// Handles every event SDL has queued; `hasInputEvent` says whether the user did anything.
+	void PumpEvents(HostRun& host, FrameLoop& loop, bool& hasInputEvent)
+	{
+		SDL_Event event;
+		while (SDL_PollEvent(&event))
+		{
+			HandleEvent(host, loop, event, hasInputEvent);
+		}
+	}
+
+	// The start of a frame: touch timers, frame timing and the self test's or the demo's step before the frame.
+	FrameInfo BeginFrame(HostRun& host, FrameLoop& loop)
+	{
+		const HostArguments& options = host.m_Options;
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		const editor::TouchResult touchTimer =
+			editor::UpdateTouchTime(loop.m_Touch, SDL_GetTicks());
+
+		if (touchTimer.m_HasLongPressStarted)
+		{
+			ImGuiIO& io = ImGui::GetIO();
+			editor::RequestWorkspaceDragCancel(workspace);
+			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+			io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+			io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+		}
+
+		FrameInfo frame;
+		frame.m_StartMicros = profile::CurrentTimeMicroseconds();
+		const f32 deltaSeconds =
+			static_cast<f32>(frame.m_StartMicros - loop.m_PreviousMicros) * 1.0e-6f;
+		loop.m_PreviousMicros = frame.m_StartMicros;
+		if (deltaSeconds > 0.0f)
+		{
+			loop.m_SmoothedFramesPerSecond +=
+				(1.0f / deltaSeconds - loop.m_SmoothedFramesPerSecond) * FPS_SMOOTHING_WEIGHT;
+		}
+
+		frame.m_SelfTest = options.m_SelfTestFramePrefix
+			? editor::GetSelfTestFrameInfo(loop.m_SelfTest)
+			: editor::SelfTestFrameInfo{};
+
+		frame.m_FailedCountBefore = loop.m_SelfTest.m_FailedCount;
+		frame.m_IsHoverFrame = loop.m_SelfTestHoverFrames > 0;
+		if (options.m_IsSelfTest && !frame.m_IsHoverFrame)
+		{
+			editor::SelfTestBeforeFrame(loop.m_SelfTest, workspace);
+		}
+		else if (options.m_DemoName[0] != '\0')
+		{
+			editor::DemoBeforeFrame(options.m_DemoName, loop.m_FrameCount, workspace);
+		}
+
+		return frame;
+	}
+
+	// Starts the backends' frames and ImGui's own; a tour recording takes its next step in between.
+	void StartImGuiFrame(HostRun& host, FrameLoop& loop)
+	{
+		const HostArguments& options = host.m_Options;
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		ImGui_ImplSDLRenderer3_NewFrame();
+		ImGui_ImplSDL3_NewFrame();
+		if (options.m_IsSelfTest || options.m_TourFramePrefix)
+		{
+			// after the backend has written the measured time
+			ImGui::GetIO().DeltaTime = SELF_TEST_SECONDS_PER_FRAME;
+		}
+
+		if (options.m_TourFramePrefix && loop.m_FrameCount > 1 &&
+			(loop.m_FrameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0 &&
+			workspace.m_Tour.m_Status == editor::TourStatus::RUNNING)
+		{
+			if (!editor::TourNext(workspace.m_Tour, *workspace.m_Document))
+			{
+				std::fprintf
+				(
+					stderr,
+					"tour recording failed: %s\n",
+					workspace.m_Tour.m_Error.c_str()
+				);
+
+				loop.m_HasScreenshotFailed = true;
+			}
+
+			ui::ClearSelection(workspace.m_Canvas);
+		}
+
+		ImGui::NewFrame();
+	}
+
+	// What the first window of the frame needs: the wheel totals, the system bars, the self test's caption bar.
+	void PrepareFrameWindows(HostRun& host, FrameLoop& loop)
+	{
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		const editor::WheelFrameTotals wheelTotals = editor::ReadWheelFrame(loop.m_WheelInput);
+		for (ui::CanvasState* canvas :
+			 { &workspace.m_Canvas, &workspace.m_FrameGraphPanel.m_Canvas })
+		{
+			canvas->m_HasWheelFrameTotals = true;
+			canvas->m_WheelPan = { .x = wheelTotals.m_PanX, .y = wheelTotals.m_PanY };
+			canvas->m_WheelZoom = wheelTotals.m_Zoom;
+		}
+#ifdef __ANDROID__
+		ReserveSystemBars(host.m_Window.m_Window);
+#endif
+		if (host.m_Options.m_SelfTestFramePrefix)
+		{
+			ImGui::BeginViewportSideBar
+			(
+				"##SelfTestCaption",
+				ImGui::GetMainViewport(),
+				ImGuiDir_Up,
+				SELF_TEST_CAPTION_HEIGHT,
+				ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings
+			);
+
+			ImGui::End();
+		}
+	}
+
+	// Statistics tagged `plot` become profile plot series (Reflect/ProfileStats.h): one call per statistics struct.
+	void PlotFrameStats(FrameLoop& loop, editor::Workspace& workspace)
+	{
+		CORE_ASSERT_MESSAGE
+		(
+			loop.m_PlotNames != nullptr,
+			"the plot names are set up with the frame loop"
+		);
+
+		if (loop.m_FrameStatsType != nullptr)
+		{
+			reflect::PlotStats
+			(
+				*loop.m_PlotNames,
+				*loop.m_FrameStatsType,
+				&workspace.m_StressPanel.m_Stats
+			);
+		}
+
+		if (loop.m_CanvasStatsType != nullptr)
+		{
+			reflect::PlotStats
+			(
+				*loop.m_PlotNames,
+				*loop.m_CanvasStatsType,
+				&workspace.m_Canvas.m_Stats
+			);
+		}
+	}
+
+	// SDL calls this when the user chooses a file or cancels, possibly on another thread.
+	void OnFileChosen(void* userdata, const char* const* fileList, int)
 	{
 		FileDialogResult& result = *static_cast<FileDialogResult*>(userdata);
 		const std::lock_guard<std::mutex> lock(result.m_Mutex);
@@ -897,634 +1328,489 @@ int RunEditor(int argc, char** argv)
 			result.m_Path = fileList[0];
 			result.m_IsReady = true;
 		}
-	};
+	}
 
-	editor::EditorGpu& editorGpu = application->m_EditorGpu;
-	editorGpu.m_Context = { .m_Jobs = &jobSystem, .m_Allocator = editorAllocator };
-	// "gpu" renderer: the panels' pictures need no readback
-	editor::AttachEditorGpuRenderer(editorGpu, renderer);
-
-	render::EditorPreview& editorPreview = application->m_EditorPreview;
-	editor::StressGpu& stressGpu = application->m_StressGpu;
-	editor::ModelViewerGpu& modelViewerGpu = application->m_ModelViewerGpu;
-	editor::PreviewView previewView;
-	// Workspace::m_DocumentSerial of the document whose shader the preview holds; none yet.
-	u32 previewDocumentSerial = ~0u;
-	// The shader failure the Log panel shows already: each one is written once.
-	u64 loggedShaderFailureVersion = 0;
-	std::string loggedShaderError;
-	ui::View loggedView = workspace.m_Canvas.m_View;
-	editor::WheelInput wheelInput;
-#ifdef _WIN32
-	editor::WheelGestureHold wheelHold;
-	const u32 wheelMarkerEvent = editor::InstallWindowsTouchpadHook(wheelHold);
-	bool isNextWheelPan = false;
-	bool isNextWheelHorizontal = false;
-	i32 nextWheelDelta = 0;
-#endif
-	while (isRunning)
+	// Shows the dialog for a file request taken from the workspace.
+	void ShowFileDialog(
+		editor::FileRequest request,
+		SDL_Window* window,
+		FileDialogResult& fileDialog
+	)
 	{
-		PROFILE_ZONE("Frame");
-		SDL_Event event;
-		// anything the user did: the frame limiter leaves its idle rate at once
-		bool hasInputEvent = false;
-		while (SDL_PollEvent(&event))
+		CORE_ASSERT_MESSAGE
+		(
+			request != editor::FileRequest::NONE,
+			"a dialog is shown for a request"
+		);
+
+		static const SDL_DialogFileFilter MATERIALX_FILTERS[] =
 		{
-#ifdef _WIN32
-			if (wheelMarkerEvent != 0 && event.type >= wheelMarkerEvent &&
-				event.type - wheelMarkerEvent < 4u)
-			{
-				const u32 markerFlags = event.type - wheelMarkerEvent;
-				isNextWheelPan = (markerFlags & 1u) != 0;
-				isNextWheelHorizontal = (markerFlags & 2u) != 0;
-				nextWheelDelta = event.user.code;
-				continue;
-			}
-#endif
-			if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND)
-			{
-				isBackgrounded = true;
-			}
-			else if (event.type == SDL_EVENT_DID_ENTER_FOREGROUND)
-			{
-				isBackgrounded = false;
-				previousMicros = profile::CurrentTimeMicroseconds();
-			}
-#if defined(__ANDROID__) || defined(__OHOS__)
-			if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
-				(event.key.key == SDLK_AC_BACK || event.key.scancode == SDL_SCANCODE_AC_BACK))
-			{
-				ImGuiContext& context = *ImGui::GetCurrentContext();
-				if (!context.OpenPopupStack.empty())
-				{
-					// Modal dialogs handle Escape as their cancel action on the next frame.
-					if (ImGui::GetTopMostPopupModal() != nullptr)
-					{
-						io.AddKeyEvent(ImGuiKey_Escape, true);
-						io.AddKeyEvent(ImGuiKey_Escape, false);
-					}
-					else
-					{
-						ImGui::ClosePopupToLevel(context.OpenPopupStack.Size - 1, true);
-					}
-				}
-				else
-				{
-					editor::RequestDiscard(workspace, editor::DiscardAction::QUIT, "");
-				}
+			{ "MaterialX (*.mtlx)", "mtlx" },
+		};
 
-				continue;
-			}
-#endif
-			hasInputEvent = true;
-			if (HandleTouch(touch, event, io, workspace))
-			{
-				continue; // consumed by a two-finger gesture
-			}
-#ifdef _WIN32
-			const int previousInputCount = ImGui::GetCurrentContext()->InputEventsQueue.Size;
-#endif
-			ImGui_ImplSDL3_ProcessEvent(&event);
-#ifdef _WIN32
-			if (event.type == SDL_EVENT_MOUSE_WHEEL)
-			{
-				const ImVector<ImGuiInputEvent>& inputEvents =
-					ImGui::GetCurrentContext()->InputEventsQueue;
-				const f32 expectedDelta =
-					static_cast<f32>(nextWheelDelta) / static_cast<f32>(editor::WHEEL_NOTCH_DELTA);
-
-				const bool matchesMarker = isNextWheelHorizontal
-					?
-					(event.wheel.x == expectedDelta && event.wheel.y == 0.0f)
-					:
-					(event.wheel.x == 0.0f && event.wheel.y == expectedDelta);
-
-				if (isNextWheelPan && matchesMarker && inputEvents.Size > previousInputCount &&
-					inputEvents.back().Type == ImGuiInputEventType_MouseWheel)
-				{
-					editor::RecordWheelPan(wheelInput, inputEvents.back().EventId);
-				}
-
-				isNextWheelPan = false;
-				nextWheelDelta = 0;
-			}
-#endif
-			if (event.type == SDL_EVENT_QUIT)
-			{
-#ifdef __ANDROID__
-				// the activity is going away and waits for this thread: nothing can be asked
-				isRunning = false;
-#else
-				// The window close request. With unsaved changes the editor asks first and quits later through
-				// m_IsQuitRequested; a minimized window comes back so that the question can be seen.
-				if (!editor::RequestDiscard(workspace, editor::DiscardAction::QUIT, "") &&
-					(SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0)
-				{
-					SDL_RestoreWindow(window);
-				}
-#endif
-			}
-
-			if (event.type == SDL_EVENT_RENDER_TARGETS_RESET ||
-				event.type == SDL_EVENT_RENDER_DEVICE_RESET)
-			{
-				// The model viewer uploads only a changed picture: tell it the one it uploaded may be gone.
-				editor::InvalidateModelViewerPicture(modelViewerGpu);
-			}
-		}
-
-		if (isBackgrounded && isRunning)
+		static const SDL_DialogFileFilter DOCUMENT_FILTERS[] =
 		{
-			SDL_Delay(BACKGROUND_WAIT_MILLISECONDS);
-			continue;
-		}
+			{ "PrismLab document (*.prismdoc)",
+				editor::DOCUMENT_FILE_EXTENSION },
+		};
 
-		if (!isRunning)
+		switch (request)
 		{
-			break;
-		}
-
-		const editor::TouchResult touchTimer = editor::UpdateTouchTime(touch, SDL_GetTicks());
-		if (touchTimer.m_HasLongPressStarted)
-		{
-			editor::RequestWorkspaceDragCancel(workspace);
-			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-			io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
-			io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
-		}
-
-		const u64 startMicros = profile::CurrentTimeMicroseconds();
-		const f32 deltaSeconds = static_cast<f32>(startMicros - previousMicros) * 1.0e-6f;
-		previousMicros = startMicros;
-		if (deltaSeconds > 0.0f)
-		{
-			smoothedFramesPerSecond +=
-				(1.0f / deltaSeconds - smoothedFramesPerSecond) * FPS_SMOOTHING_WEIGHT;
-		}
-
-		const editor::SelfTestFrameInfo selfTestFrame = options.m_SelfTestFramePrefix
-			? editor::GetSelfTestFrameInfo(selftest)
-			: editor::SelfTestFrameInfo{};
-
-		const u32 failedCountBeforeFrame = selftest.m_FailedCount;
-		const bool isHoverFrame = selfTestHoverFrames > 0;
-		if (options.m_IsSelfTest && !isHoverFrame)
-		{
-			editor::SelfTestBeforeFrame(selftest, workspace);
-		}
-		else if (options.m_DemoName[0] != '\0')
-		{
-			editor::DemoBeforeFrame(options.m_DemoName, frameCount, workspace);
-		}
-
-		ImGui_ImplSDLRenderer3_NewFrame();
-		ImGui_ImplSDL3_NewFrame();
-		if (options.m_IsSelfTest || options.m_TourFramePrefix)
-		{
-			// after the backend has written the measured time
-			ImGui::GetIO().DeltaTime = SELF_TEST_SECONDS_PER_FRAME;
-		}
-
-		if (options.m_TourFramePrefix && frameCount > 1 &&
-			(frameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0 &&
-			workspace.m_Tour.m_Status == editor::TourStatus::RUNNING)
-		{
-			if (!editor::TourNext(workspace.m_Tour, *workspace.m_Document))
-			{
-				std::fprintf
-				(
-					stderr,
-					"tour recording failed: %s\n",
-					workspace.m_Tour.m_Error.c_str()
-				);
-
-				hasScreenshotFailed = true;
-			}
-
-			ui::ClearSelection(workspace.m_Canvas);
-		}
-
-		ImGui::NewFrame();
-		const editor::WheelFrameTotals wheelTotals = editor::ReadWheelFrame(wheelInput);
-		for (ui::CanvasState* canvas :
-			 { &workspace.m_Canvas, &workspace.m_FrameGraphPanel.m_Canvas })
-		{
-			canvas->m_HasWheelFrameTotals = true;
-			canvas->m_WheelPan = { .x = wheelTotals.m_PanX, .y = wheelTotals.m_PanY };
-			canvas->m_WheelZoom = wheelTotals.m_Zoom;
-		}
-#ifdef __ANDROID__
-		ReserveSystemBars(window);
-#endif
-		if (options.m_SelfTestFramePrefix)
-		{
-			ImGui::BeginViewportSideBar
+		case editor::FileRequest::IMPORT_MATERIALX:
+			SDL_ShowOpenFileDialog
 			(
-				"##SelfTestCaption",
-				ImGui::GetMainViewport(),
-				ImGuiDir_Up,
-				SELF_TEST_CAPTION_HEIGHT,
-				ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings
+				OnFileChosen,
+				&fileDialog,
+				window,
+				MATERIALX_FILTERS,
+				1,
+				nullptr,
+				false
 			);
 
-			ImGui::End();
+			break;
+		case editor::FileRequest::OPEN_DOCUMENT:
+			SDL_ShowOpenFileDialog
+			(
+				OnFileChosen,
+				&fileDialog,
+				window,
+				DOCUMENT_FILTERS,
+				1,
+				nullptr,
+				false
+			);
+
+			break;
+		case editor::FileRequest::SAVE_DOCUMENT:
+			SDL_ShowSaveFileDialog
+			(
+				OnFileChosen,
+				&fileDialog,
+				window,
+				DOCUMENT_FILTERS,
+				1,
+				"material.prismdoc"
+			);
+
+			break;
+		default:
+			SDL_ShowSaveFileDialog
+			(
+				OnFileChosen,
+				&fileDialog,
+				window,
+				MATERIALX_FILTERS,
+				1,
+				"material.mtlx"
+			);
+
+			break;
+		}
+	}
+
+	// Takes the workspace's file request, if any, and shows its dialog when none is open.
+	void StartFileDialog(HostRun& host, FileDialogResult& fileDialog)
+	{
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		if (workspace.m_FileRequest == editor::FileRequest::NONE)
+		{
+			return;
 		}
 
-		editor::DrawWorkspace(workspace, smoothedFramesPerSecond);
-		// Statistics tagged `plot` become profile plot series (Reflect/ProfileStats.h): one call per statistics struct.
-		if (frameStatsType != nullptr)
+		editor::FileRequest request = editor::FileRequest::NONE;
 		{
-			reflect::PlotStats(plotNames, *frameStatsType, &workspace.m_StressPanel.m_Stats);
-		}
+			const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
+			// One dialog at a time; an unread answer still needs the fields a new dialog would write over.
+			request =
+				editor::TakeFileRequest(workspace, fileDialog.m_IsOpen || fileDialog.m_IsReady);
 
-		if (canvasStatsType != nullptr)
-		{
-			reflect::PlotStats(plotNames, *canvasStatsType, &workspace.m_Canvas.m_Stats);
-		}
-
-		if (workspace.m_FileRequest != editor::FileRequest::NONE)
-		{
-			editor::FileRequest request = editor::FileRequest::NONE;
-			{
-				const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
-				// One dialog at a time; an unread answer still needs the fields a new dialog would write over.
-				request =
-					editor::TakeFileRequest(workspace, fileDialog.m_IsOpen || fileDialog.m_IsReady);
-
-				if (request != editor::FileRequest::NONE)
-				{
-					fileDialog.m_IsOpen = true;
-					fileDialog.m_Request = request;
-					fileDialog.m_DocumentSerial = workspace.m_DocumentSerial;
-				}
-			}
-			// Shown without the lock: SDL calls the callback from inside the call when it cannot show a dialog.
 			if (request != editor::FileRequest::NONE)
 			{
-				static const SDL_DialogFileFilter MATERIALX_FILTERS[] =
-				{
-					{ "MaterialX (*.mtlx)", "mtlx" },
-				};
+				fileDialog.m_IsOpen = true;
+				fileDialog.m_Request = request;
+				fileDialog.m_DocumentSerial = workspace.m_DocumentSerial;
+			}
+		}
+		// Shown without the lock: SDL calls the callback from inside the call when it cannot show a dialog.
+		if (request != editor::FileRequest::NONE)
+		{
+			ShowFileDialog(request, host.m_Window.m_Window, fileDialog);
+		}
+	}
 
-				static const SDL_DialogFileFilter DOCUMENT_FILTERS[] =
-				{
-					{ "PrismLab document (*.prismdoc)",
-						editor::DOCUMENT_FILE_EXTENSION },
-				};
-
-				switch (request)
-				{
-				case editor::FileRequest::IMPORT_MATERIALX:
-					SDL_ShowOpenFileDialog
-					(
-						onFileChosen,
-						&fileDialog,
-						window,
-						MATERIALX_FILTERS,
-						1,
-						nullptr,
-						false
-					);
-
-					break;
-				case editor::FileRequest::OPEN_DOCUMENT:
-					SDL_ShowOpenFileDialog
-					(
-						onFileChosen,
-						&fileDialog,
-						window,
-						DOCUMENT_FILTERS,
-						1,
-						nullptr,
-						false
-					);
-
-					break;
-				case editor::FileRequest::SAVE_DOCUMENT:
-					SDL_ShowSaveFileDialog
-					(
-						onFileChosen,
-						&fileDialog,
-						window,
-						DOCUMENT_FILTERS,
-						1,
-						"material.prismdoc"
-					);
-
-					break;
-				default:
-					SDL_ShowSaveFileDialog
-					(
-						onFileChosen,
-						&fileDialog,
-						window,
-						MATERIALX_FILTERS,
-						1,
-						"material.mtlx"
-					);
-
-					break;
-				}
+	// Acts on the answer of a file dialog, if one came: logs its failure, or imports, exports, opens or saves the file.
+	void HandleFileDialogAnswer(editor::Workspace& workspace, FileDialogResult& fileDialog)
+	{
+		std::string chosenPath;
+		editor::FileRequest chosenRequest = editor::FileRequest::NONE;
+		u32 chosenDocumentSerial = 0;
+		std::string dialogError;
+		{
+			const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
+			dialogError.swap(fileDialog.m_Error);
+			if (fileDialog.m_IsReady)
+			{
+				chosenPath = fileDialog.m_Path;
+				chosenRequest = fileDialog.m_Request;
+				chosenDocumentSerial = fileDialog.m_DocumentSerial;
+				fileDialog.m_IsReady = false;
 			}
 		}
 
+		if (!dialogError.empty())
 		{
-			std::string chosenPath;
-			editor::FileRequest chosenRequest = editor::FileRequest::NONE;
-			u32 chosenDocumentSerial = 0;
-			std::string dialogError;
-			{
-				const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
-				dialogError.swap(fileDialog.m_Error);
-				if (fileDialog.m_IsReady)
-				{
-					chosenPath = fileDialog.m_Path;
-					chosenRequest = fileDialog.m_Request;
-					chosenDocumentSerial = fileDialog.m_DocumentSerial;
-					fileDialog.m_IsReady = false;
-				}
-			}
+			CORE_LOG_ERROR("file dialog failed: %s", dialogError.c_str());
+			editor::LogToWorkspace
+			(
+				workspace,
+				editor::LogLevel::ERR,
+				"File dialog failed: %s",
+				dialogError.c_str()
+			);
+		}
 
-			if (!dialogError.empty())
-			{
-				CORE_LOG_ERROR("file dialog failed: %s", dialogError.c_str());
-				editor::LogToWorkspace
+		if (chosenRequest == editor::FileRequest::IMPORT_MATERIALX)
+		{
+			if (editor::IsReplacementStillAllowed
 				(
 					workspace,
-					editor::LogLevel::ERR,
-					"File dialog failed: %s",
-					dialogError.c_str()
-				);
-			}
-
-			if (chosenRequest == editor::FileRequest::IMPORT_MATERIALX)
+					editor::DiscardAction::IMPORT_MATERIALX
+				))
 			{
-				if (editor::IsReplacementStillAllowed
-					(
-						workspace,
-						editor::DiscardAction::IMPORT_MATERIALX
-					))
-				{
-					editor::ImportMaterialXFile(workspace, chosenPath.c_str());
-				}
-			}
-			else if (chosenRequest == editor::FileRequest::EXPORT_MATERIALX)
-			{
-				if (editor::IsSaveStillAllowed(workspace, chosenDocumentSerial))
-				{
-					editor::ExportMaterialXFile(workspace, chosenPath.c_str());
-				}
-			}
-			else if (chosenRequest == editor::FileRequest::OPEN_DOCUMENT)
-			{
-				if (editor::IsReplacementStillAllowed
-					(
-						workspace,
-						editor::DiscardAction::OPEN_DOCUMENT
-					))
-				{
-					editor::OpenDocumentFromPath(workspace, chosenPath.c_str());
-				}
-			}
-			else if (chosenRequest == editor::FileRequest::SAVE_DOCUMENT)
-			{
-				if (editor::IsSaveStillAllowed(workspace, chosenDocumentSerial))
-				{
-					editor::SaveDocumentToPath(workspace, chosenPath.c_str());
-				}
+				editor::ImportMaterialXFile(workspace, chosenPath.c_str());
 			}
 		}
-		if (!options.m_IsSmokeRun)
+		else if (chosenRequest == editor::FileRequest::EXPORT_MATERIALX)
 		{
-			// The renderer's live picture of the material (Source/Render/EditorPreview.h): a new HLSL version recompiles in the
-			// background, value edits rewrite the parameter block, no GPU or DXC keeps the CPU placeholder in the panel.
-			editor::ViewportSlot& slot = editor::GetViewport(workspace);
-			editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewerPanel;
-			if (modelViewer.m_WantsPicture)
+			if (editor::IsSaveStillAllowed(workspace, chosenDocumentSerial))
 			{
-				SDL_Texture* modelPicture = editor::UpdateModelViewerGpu
-				(
-					modelViewerGpu,
-					editorGpu,
-					renderer,
-					modelViewer,
-					workspace.m_Document->Material(),
-					&workspace.m_OutlinerPanel,
-					loadJobs
-				);
-
-				modelViewer.m_Texture =
-					static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
-
-				modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
-				modelViewer.m_TextureWidth = modelPicture ? modelViewerGpu.m_Width : 0;
-				modelViewer.m_TextureHeight = modelPicture ? modelViewerGpu.m_Height : 0;
-			}
-
-			editor::StressPanel& stress = workspace.m_StressPanel;
-			if (stress.m_WantsPicture)
-			{
-				// The renderer's 3D picture of the stress scene (StressGpu.h), shown in the panel and/or the Viewport.
-				SDL_Texture* picture =
-					editor::UpdateStressGpu(stressGpu, editorGpu, renderer, stress);
-
-				stress.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(picture));
-				stress.m_TextureWidth = picture ? editor::STRESS_PICTURE_WIDTH : 0;
-				stress.m_TextureHeight = picture ? editor::STRESS_PICTURE_HEIGHT : 0;
-			}
-
-			const bool stressInViewport = stress.m_ShowsInViewport && stress.m_TextureId != 0;
-			// Only a material preview below says anything about a shader.
-			slot.m_MaterialProgramState = render::MaterialProgramState::EMPTY;
-			slot.m_HasMaterialPipeline = false;
-			if (stressInViewport)
-			{
-				slot.m_TextureId = stress.m_TextureId;
-				slot.m_Width = stress.m_TextureWidth;
-				slot.m_Height = stress.m_TextureHeight;
-				std::memcpy(slot.m_OverlayText, stress.m_OverlayText, sizeof(slot.m_OverlayText));
-			}
-			else if (const editor::MaterialResult* material = workspace.m_Document->Material();
-					 material != nullptr && material->m_Version != 0)
-			{
-				slot.m_OverlayText[0] = '\0';
-				render::EditorPreviewInput input;
-				editor::ControlPreviewView(previewView, input.m_Shape, slot.m_Input);
-				input.m_Version = material->m_Version;
-				input.m_Hlsl = &material->m_Hlsl;
-				input.m_Parameters = &material->m_Parameters;
-				input.m_ParameterPlaces = &material->m_ParameterPlaces;
-				input.m_Yaw = previewView.m_Yaw;
-				input.m_Camera = previewView.m_Camera;
-				input.m_TargetWidth = slot.m_PanelWidth;
-				input.m_TargetHeight = slot.m_PanelHeight;
-				render::MaterialProgramState programState = render::MaterialProgramState::EMPTY;
-				std::string programError;
-				SDL_Texture* texture = editor::UpdateEditorPreviewGpu
-				(
-					editorGpu,
-					editorPreview,
-					renderer,
-					input,
-					programState,
-					programError
-				);
-
-				// The preview keeps its last good shader and picture across documents: another document's are not shown,
-				// so a new one starts from the placeholder until a shader of its own is ready.
-				if (programState == render::MaterialProgramState::READY)
-				{
-					previewDocumentSerial = workspace.m_DocumentSerial;
-				}
-
-				const bool isPictureOfThisDocument =
-					previewDocumentSerial == workspace.m_DocumentSerial;
-				if (!isPictureOfThisDocument)
-				{
-					texture = nullptr;
-				}
-
-				slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
-				slot.m_Width = texture ? editorPreview.m_Width : 0;
-				slot.m_Height = texture ? editorPreview.m_Height : 0;
-				if (programState == render::MaterialProgramState::FAILED && !programError.empty())
-				{
-					std::snprintf
-					(
-						slot.m_OverlayText,
-						sizeof slot.m_OverlayText,
-						"%s",
-						programError.c_str()
-					);
-				}
-
-				slot.m_MaterialProgramState = programState;
-				slot.m_HasMaterialPipeline = isPictureOfThisDocument &&
-					!core::IsNullHandle(editorPreview.m_Program.m_Pipelines.m_LitPipeline);
-
-				const bool isNewShaderFailure = loggedShaderFailureVersion != material->m_Version ||
-					loggedShaderError != programError;
-				if (programState == render::MaterialProgramState::FAILED && isNewShaderFailure)
-				{
-					editor::LogToWorkspace
-					(
-						workspace,
-						editor::LogLevel::ERR,
-						"Material shader failed: %s",
-						programError.c_str()
-					);
-
-					loggedShaderFailureVersion = material->m_Version;
-					loggedShaderError = programError;
-				}
-
-				if (editorPreview.m_IsReady && frameCount % FRAME_GRAPH_REFRESH_FRAMES == 0)
-				{
-					// the renderer's own plan of its last frame replaces the demo graph in the Frame Graph panel
-					editor::RefreshLiveFrameGraph
-					(
-						workspace.m_FrameGraphPanel,
-						editorPreview.m_Preview.m_Renderer.m_FrameGraph
-					);
-				}
-			}
-			else
-			{
-				// Nothing to render, such as in an empty scene: the picture of an earlier frame must not stay.
-				slot.m_TextureId = 0;
-				slot.m_Width = 0;
-				slot.m_Height = 0;
-				slot.m_OverlayText[0] = '\0';
+				editor::ExportMaterialXFile(workspace, chosenPath.c_str());
 			}
 		}
-
-		if (options.m_IsSelfTest && !isHoverFrame)
+		else if (chosenRequest == editor::FileRequest::OPEN_DOCUMENT)
 		{
-			editor::SelfTestAfterFrame(selftest, workspace);
+			if (editor::IsReplacementStillAllowed(workspace, editor::DiscardAction::OPEN_DOCUMENT))
+			{
+				editor::OpenDocumentFromPath(workspace, chosenPath.c_str());
+			}
+		}
+		else if (chosenRequest == editor::FileRequest::SAVE_DOCUMENT)
+		{
+			if (editor::IsSaveStillAllowed(workspace, chosenDocumentSerial))
+			{
+				editor::SaveDocumentToPath(workspace, chosenPath.c_str());
+			}
+		}
+	}
+
+	// Renders the Model Viewer panel's picture, when the panel wants one, and hands the texture to the panel.
+	void UpdateModelViewerPicture(HostRun& host, FrameLoop& loop)
+	{
+		EditorApplication& application = *host.m_Application;
+		editor::Workspace& workspace = application.m_Workspace;
+		editor::ModelViewerGpu& modelViewerGpu = application.m_ModelViewerGpu;
+		editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewerPanel;
+		if (!modelViewer.m_WantsPicture)
+		{
+			return;
 		}
 
-		const bool isCaseFinished =
-			!isHoverFrame && selfTestFrame.m_Name != nullptr && selftest.m_FrameInTest == 0;
-		if (isHoverFrame)
+		SDL_Texture* modelPicture = editor::UpdateModelViewerGpu
+		(
+			modelViewerGpu,
+			application.m_EditorGpu,
+			host.m_Window.m_Renderer,
+			modelViewer,
+			workspace.m_Document->Material(),
+			&workspace.m_OutlinerPanel,
+			loop.m_LoadJobs
+		);
+
+		modelViewer.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
+
+		modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
+		modelViewer.m_TextureWidth = modelPicture ? modelViewerGpu.m_Width : 0;
+		modelViewer.m_TextureHeight = modelPicture ? modelViewerGpu.m_Height : 0;
+	}
+
+	// Renders the stress scene's 3D picture, when the panel wants one.
+	void UpdateStressPicture(HostRun& host)
+	{
+		EditorApplication& application = *host.m_Application;
+		editor::StressPanel& stress = application.m_Workspace.m_StressPanel;
+		if (!stress.m_WantsPicture)
 		{
-			--selfTestHoverFrames;
+			return;
 		}
-		else if (selfTestFrame.m_Name != nullptr && !isCaseFinished &&
+
+		// The renderer's 3D picture of the stress scene (StressGpu.h), shown in the panel and/or the Viewport.
+		SDL_Texture* picture = editor::UpdateStressGpu
+		(
+			application.m_StressGpu,
+			application.m_EditorGpu,
+			host.m_Window.m_Renderer,
+			stress
+		);
+
+		stress.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(picture));
+		stress.m_TextureWidth = picture ? editor::STRESS_PICTURE_WIDTH : 0;
+		stress.m_TextureHeight = picture ? editor::STRESS_PICTURE_HEIGHT : 0;
+	}
+
+	// Writes a new shader failure to the Log panel (each failure once).
+	void LogMaterialShaderFailure(
+		FrameLoop& loop,
+		editor::Workspace& workspace,
+		const editor::MaterialResult& material,
+		const std::string& programError
+	)
+	{
+		const bool isNewShaderFailure = loop.m_LoggedShaderFailureVersion != material.m_Version ||
+			loop.m_LoggedShaderError != programError;
+		if (!isNewShaderFailure)
+		{
+			return;
+		}
+
+		editor::LogToWorkspace
+		(
+			workspace,
+			editor::LogLevel::ERR,
+			"Material shader failed: %s",
+			programError.c_str()
+		);
+
+		loop.m_LoggedShaderFailureVersion = material.m_Version;
+		loop.m_LoggedShaderError = programError;
+	}
+
+	// Updates the renderer's live picture of the material into the Viewport slot (Source/Render/EditorPreview.h): a new HLSL
+	// version recompiles in the background, value edits rewrite the parameter block, no GPU or DXC keeps the CPU
+	// placeholder in the panel.
+	void UpdateMaterialPreview(
+		HostRun& host,
+		FrameLoop& loop,
+		editor::ViewportSlot& slot,
+		const editor::MaterialResult& material
+	)
+	{
+		CORE_ASSERT_MESSAGE(material.m_Version != 0, "a preview needs a compiled material version");
+		EditorApplication& application = *host.m_Application;
+		editor::Workspace& workspace = application.m_Workspace;
+		render::EditorPreview& editorPreview = application.m_EditorPreview;
+		slot.m_OverlayText[0] = '\0';
+		render::EditorPreviewInput input;
+		editor::ControlPreviewView(loop.m_PreviewView, input.m_Shape, slot.m_Input);
+		input.m_Version = material.m_Version;
+		input.m_Hlsl = &material.m_Hlsl;
+		input.m_Parameters = &material.m_Parameters;
+		input.m_ParameterPlaces = &material.m_ParameterPlaces;
+		input.m_Yaw = loop.m_PreviewView.m_Yaw;
+		input.m_Camera = loop.m_PreviewView.m_Camera;
+		input.m_TargetWidth = slot.m_PanelWidth;
+		input.m_TargetHeight = slot.m_PanelHeight;
+		render::MaterialProgramState programState = render::MaterialProgramState::EMPTY;
+		std::string programError;
+		SDL_Texture* texture = editor::UpdateEditorPreviewGpu
+		(
+			application.m_EditorGpu,
+			editorPreview,
+			host.m_Window.m_Renderer,
+			input,
+			programState,
+			programError
+		);
+
+		// The preview keeps its last good shader and picture across documents: another document's are not shown,
+		// so a new one starts from the placeholder until a shader of its own is ready.
+		if (programState == render::MaterialProgramState::READY)
+		{
+			loop.m_PreviewDocumentSerial = workspace.m_DocumentSerial;
+		}
+
+		const bool isPictureOfThisDocument =
+			loop.m_PreviewDocumentSerial == workspace.m_DocumentSerial;
+		if (!isPictureOfThisDocument)
+		{
+			texture = nullptr;
+		}
+
+		slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
+		slot.m_Width = texture ? editorPreview.m_Width : 0;
+		slot.m_Height = texture ? editorPreview.m_Height : 0;
+		if (programState == render::MaterialProgramState::FAILED && !programError.empty())
+		{
+			std::snprintf
+			(
+				slot.m_OverlayText,
+				sizeof slot.m_OverlayText,
+				"%s",
+				programError.c_str()
+			);
+		}
+
+		slot.m_MaterialProgramState = programState;
+		slot.m_HasMaterialPipeline = isPictureOfThisDocument &&
+			!core::IsNullHandle(editorPreview.m_Program.m_Pipelines.m_LitPipeline);
+
+		if (programState == render::MaterialProgramState::FAILED)
+		{
+			LogMaterialShaderFailure(loop, workspace, material, programError);
+		}
+
+		if (editorPreview.m_IsReady && loop.m_FrameCount % FRAME_GRAPH_REFRESH_FRAMES == 0)
+		{
+			// the renderer's own plan of its last frame replaces the demo graph in the Frame Graph panel
+			editor::RefreshLiveFrameGraph
+			(
+				workspace.m_FrameGraphPanel,
+				editorPreview.m_Preview.m_Renderer.m_FrameGraph
+			);
+		}
+	}
+
+	// Updates the panels' GPU pictures and what the Viewport shows: the stress scene, the material preview, or nothing.
+	void UpdatePanelPictures(HostRun& host, FrameLoop& loop)
+	{
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		editor::ViewportSlot& slot = editor::GetViewport(workspace);
+		UpdateModelViewerPicture(host, loop);
+		UpdateStressPicture(host);
+		const editor::StressPanel& stress = workspace.m_StressPanel;
+		const bool stressInViewport = stress.m_ShowsInViewport && stress.m_TextureId != 0;
+		// Only a material preview below says anything about a shader.
+		slot.m_MaterialProgramState = render::MaterialProgramState::EMPTY;
+		slot.m_HasMaterialPipeline = false;
+		if (stressInViewport)
+		{
+			slot.m_TextureId = stress.m_TextureId;
+			slot.m_Width = stress.m_TextureWidth;
+			slot.m_Height = stress.m_TextureHeight;
+			std::memcpy(slot.m_OverlayText, stress.m_OverlayText, sizeof(slot.m_OverlayText));
+		}
+		else if (const editor::MaterialResult* material = workspace.m_Document->Material();
+				 material != nullptr && material->m_Version != 0)
+		{
+			UpdateMaterialPreview(host, loop, slot, *material);
+		}
+		else
+		{
+			// Nothing to render, such as in an empty scene: the picture of an earlier frame must not stay.
+			slot.m_TextureId = 0;
+			slot.m_Width = 0;
+			slot.m_Height = 0;
+			slot.m_OverlayText[0] = '\0';
+		}
+	}
+
+	// Draws the self test's caption (case name and result) and a marker at the pointer on top of the frame.
+	void DrawSelfTestCaption(const editor::SelfTest& selftest, const FrameInfo& frame)
+	{
+		CORE_ASSERT_MESSAGE(frame.m_SelfTest.m_Name != nullptr, "a caption needs a running case");
+		ImDrawList* const draw = ImGui::GetForegroundDrawList();
+		const ImGuiIO& input = ImGui::GetIO();
+		const float captionWidth = std::max(100.0f, input.DisplaySize.x - 32.0f);
+		draw->AddRectFilled
+		(
+			ImVec2(8.0f, 8.0f),
+			ImVec2(input.DisplaySize.x - 8.0f, SELF_TEST_CAPTION_HEIGHT - 2.0f),
+			IM_COL32(0, 0, 0, 220),
+			4.0f
+		);
+
+		const char* result = "RUNNING";
+		if (frame.m_IsCaseFinished)
+		{
+			result = selftest.m_FailedCount == frame.m_FailedCountBefore ? "PASS" : "FAIL";
+		}
+
+		const std::string caption = std::string(result) + "  " + frame.m_SelfTest.m_Name;
+		draw->AddText
+		(
+			ImGui::GetFont(),
+			20.0f,
+			ImVec2(16.0f, 14.0f),
+			IM_COL32(255, 255, 255, 255),
+			caption.c_str(),
+			nullptr,
+			captionWidth
+		);
+
+		if (input.MousePos.x >= 0.0f && input.MousePos.y >= 0.0f &&
+			input.MousePos.x < input.DisplaySize.x && input.MousePos.y < input.DisplaySize.y)
+		{
+			const bool isPressed = input.MouseDown[0] || input.MouseDown[1] || input.MouseDown[2];
+			draw->AddCircleFilled
+			(
+				input.MousePos,
+				9.0f,
+				isPressed ? IM_COL32(255, 100, 40, 240) : IM_COL32(255, 255, 255, 220)
+			);
+
+			draw->AddCircle(input.MousePos, 9.0f, IM_COL32(0, 0, 0, 255), 0, 2.0f);
+			std::string buttons;
+			if (input.MouseDown[0])
+			{
+				buttons += "L";
+			}
+
+			if (input.MouseDown[1])
+			{
+				buttons += "R";
+			}
+
+			if (input.MouseDown[2])
+			{
+				buttons += "M";
+			}
+
+			draw->AddText
+			(
+				ImVec2(input.MousePos.x + 12.0f, input.MousePos.y + 8.0f),
+				IM_COL32(255, 120, 50, 255),
+				buttons.c_str()
+			);
+		}
+	}
+
+	// After the frame: the self test's checks, the hover countdown and the caption.
+	void FinishSelfTestFrame(HostRun& host, FrameLoop& loop, FrameInfo& frame)
+	{
+		CORE_ASSERT_MESSAGE
+		(
+			loop.m_SelfTestHoverFrames >= 0,
+			"the hover countdown never goes below zero"
+		);
+
+		if (host.m_Options.m_IsSelfTest && !frame.m_IsHoverFrame)
+		{
+			editor::SelfTestAfterFrame(loop.m_SelfTest, host.m_Application->m_Workspace);
+		}
+
+		frame.m_IsCaseFinished = !frame.m_IsHoverFrame && frame.m_SelfTest.m_Name != nullptr &&
+			loop.m_SelfTest.m_FrameInTest == 0;
+		const ImGuiIO& io = ImGui::GetIO();
+		if (frame.m_IsHoverFrame)
+		{
+			--loop.m_SelfTestHoverFrames;
+		}
+		else if (frame.m_SelfTest.m_Name != nullptr && !frame.m_IsCaseFinished &&
 				 (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) && !io.MouseDown[0] &&
 				 !io.MouseDown[1] && !io.MouseDown[2])
 		{
-			selfTestHoverFrames = SELF_TEST_HOVER_FRAMES;
+			loop.m_SelfTestHoverFrames = SELF_TEST_HOVER_FRAMES;
 		}
 
-		if (selfTestFrame.m_Name != nullptr)
+		if (frame.m_SelfTest.m_Name != nullptr)
 		{
-			ImDrawList* const draw = ImGui::GetForegroundDrawList();
-			const ImGuiIO& input = ImGui::GetIO();
-			const float captionWidth = std::max(100.0f, input.DisplaySize.x - 32.0f);
-			draw->AddRectFilled
-			(
-				ImVec2(8.0f, 8.0f),
-				ImVec2(input.DisplaySize.x - 8.0f, SELF_TEST_CAPTION_HEIGHT - 2.0f),
-				IM_COL32(0, 0, 0, 220),
-				4.0f
-			);
-
-			const char* result = "RUNNING";
-			if (isCaseFinished)
-			{
-				result = selftest.m_FailedCount == failedCountBeforeFrame ? "PASS" : "FAIL";
-			}
-
-			const std::string caption = std::string(result) + "  " + selfTestFrame.m_Name;
-			draw->AddText
-			(
-				ImGui::GetFont(),
-				20.0f,
-				ImVec2(16.0f, 14.0f),
-				IM_COL32(255, 255, 255, 255),
-				caption.c_str(),
-				nullptr,
-				captionWidth
-			);
-
-			if (input.MousePos.x >= 0.0f && input.MousePos.y >= 0.0f &&
-				input.MousePos.x < input.DisplaySize.x && input.MousePos.y < input.DisplaySize.y)
-			{
-				const bool isPressed =
-					input.MouseDown[0] || input.MouseDown[1] || input.MouseDown[2];
-				draw->AddCircleFilled
-				(
-					input.MousePos,
-					9.0f,
-					isPressed ? IM_COL32(255, 100, 40, 240) : IM_COL32(255, 255, 255, 220)
-				);
-
-				draw->AddCircle(input.MousePos, 9.0f, IM_COL32(0, 0, 0, 255), 0, 2.0f);
-				std::string buttons;
-				if (input.MouseDown[0])
-				{
-					buttons += "L";
-				}
-
-				if (input.MouseDown[1])
-				{
-					buttons += "R";
-				}
-
-				if (input.MouseDown[2])
-				{
-					buttons += "M";
-				}
-
-				draw->AddText
-				(
-					ImVec2(input.MousePos.x + 12.0f, input.MousePos.y + 8.0f),
-					IM_COL32(255, 120, 50, 255),
-					buttons.c_str()
-				);
-			}
+			DrawSelfTestCaption(loop.m_SelfTest, frame);
 		}
+	}
 
+	// Renders ImGui's draw data into the window's renderer; returns the CPU time of the frame so far.
+	f32 RenderImGuiFrame(SDL_Renderer* renderer, u64 startMicros)
+	{
 		ImGui::Render();
 		const f32 cpuMillis =
 			static_cast<f32>(profile::CurrentTimeMicroseconds() - startMicros) * 0.001f;
@@ -1532,250 +1818,603 @@ int RunEditor(int argc, char** argv)
 		SDL_SetRenderDrawColorFloat(renderer, clearColor.x, clearColor.y, clearColor.z, 1.0f);
 		SDL_RenderClear(renderer);
 		ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-		++frameCount;
-		{
-			// Log view changes (touch pan and pinch included) so a headless device run can prove them from logcat.
-			const ui::View& view = workspace.m_Canvas.m_View;
-			if (std::fabs(view.m_Zoom - loggedView.m_Zoom) > 0.005f ||
-				std::fabs(view.m_Pan.x - loggedView.m_Pan.x) > 1.0f ||
-				std::fabs(view.m_Pan.y - loggedView.m_Pan.y) > 1.0f)
-			{
-				CORE_LOG_INFO
-				(
-					"canvas view: zoom %.3f pan %.1f %.1f",
-					static_cast<double>(view.m_Zoom),
-					static_cast<double>(view.m_Pan.x),
-					static_cast<double>(view.m_Pan.y)
-				);
 
-				loggedView = view;
-			}
-		}
-		// Collected for the report only: without it a long session would grow two samples a frame.
-		if (options.m_ShouldReportTiming && frameCount > TIMING_WARMUP_FRAMES)
-		{
-			canvasMillis.push_back(workspace.m_Canvas.m_Stats.m_CpuMilliseconds);
-			frameMillis.push_back(cpuMillis);
-			visibleNodeCount = workspace.m_Canvas.m_Stats.m_VisibleNodeCount;
-		}
+		return cpuMillis;
+	}
 
-		if (options.m_ScreenshotPath && frameCount == targetFrameCount)
+	// Log view changes (touch pan and pinch included) so a headless device run can prove them from logcat.
+	void LogCanvasViewChange(FrameLoop& loop, const editor::Workspace& workspace)
+	{
+		const ui::View& view = workspace.m_Canvas.m_View;
+		if (std::fabs(view.m_Zoom - loop.m_LoggedView.m_Zoom) > 0.005f ||
+			std::fabs(view.m_Pan.x - loop.m_LoggedView.m_Pan.x) > 1.0f ||
+			std::fabs(view.m_Pan.y - loop.m_LoggedView.m_Pan.y) > 1.0f)
 		{
-			if (editor::SaveScreenshot(renderer, options.m_ScreenshotPath))
-			{
-				std::printf
-				(
-					"screenshot written: %s (frame %d, %dx%d)\n",
-					options.m_ScreenshotPath,
-					frameCount,
-					width,
-					height
-				);
-			}
-			else
-			{
-				std::printf("screenshot FAILED: %s\n", options.m_ScreenshotPath);
-				hasScreenshotFailed = true;
-			}
+			CORE_LOG_INFO
+			(
+				"canvas view: zoom %.3f pan %.1f %.1f",
+				static_cast<double>(view.m_Zoom),
+				static_cast<double>(view.m_Pan.x),
+				static_cast<double>(view.m_Pan.y)
+			);
+
+			loop.m_LoggedView = view;
+		}
+	}
+
+	// Writes the --screenshot picture when the target frame has been rendered.
+	void SaveTargetScreenshot(HostRun& host, FrameLoop& loop)
+	{
+		const HostArguments& options = host.m_Options;
+		if (!options.m_ScreenshotPath || loop.m_FrameCount != loop.m_TargetFrameCount)
+		{
+			return;
 		}
 
+		if (editor::SaveScreenshot(host.m_Window.m_Renderer, options.m_ScreenshotPath))
+		{
+			std::printf
+			(
+				"screenshot written: %s (frame %d, %dx%d)\n",
+				options.m_ScreenshotPath,
+				loop.m_FrameCount,
+				host.m_Window.m_Width,
+				host.m_Window.m_Height
+			);
+		}
+		else
+		{
+			std::printf("screenshot FAILED: %s\n", options.m_ScreenshotPath);
+			loop.m_HasScreenshotFailed = true;
+		}
+	}
+
+	// Writes this frame to the tour's or the self test's numbered picture sequence (a self test frame repeats to fit the video).
+	void SaveSequenceFrames(HostRun& host, FrameLoop& loop, const FrameInfo& frame)
+	{
+		const HostArguments& options = host.m_Options;
 		const char* framePrefix =
 			options.m_TourFramePrefix ? options.m_TourFramePrefix : options.m_SelfTestFramePrefix;
-		if (framePrefix && (options.m_TourFramePrefix || selfTestFrame.m_Name != nullptr))
+		if (!framePrefix || !(options.m_TourFramePrefix || frame.m_SelfTest.m_Name != nullptr))
 		{
-			int copies = 1;
-			if (selfTestFrame.m_Name != nullptr && !isHoverFrame)
-			{
-				// Repeat the rendered image, leaving the test and ImGui frame timing untouched.
-				copies = std::max
-				(
-					1,
-					(selfTestFrame.m_Frame + 1) * SELF_TEST_ACTION_VIDEO_FRAMES /
-							selfTestFrame.m_FrameCount -
-						selfTestFrame.m_Frame * SELF_TEST_ACTION_VIDEO_FRAMES /
-							selfTestFrame.m_FrameCount
-				);
-
-				if (isCaseFinished)
-				{
-					copies += SELF_TEST_RESULT_VIDEO_FRAMES;
-				}
-			}
-
-			for (int copy = 0; copy < copies; ++copy)
-			{
-				char frameNumber[32];
-				std::snprintf(frameNumber, sizeof(frameNumber), "%06d.png", ++recordedFrameCount);
-				const std::string framePath = std::string(framePrefix) + frameNumber;
-				if (!editor::SaveScreenshot(renderer, framePath.c_str()))
-				{
-					hasScreenshotFailed = true;
-					break;
-				}
-			}
+			return;
 		}
 
-		SDL_RenderPresent(renderer);
-		PROFILE_FRAME();
-		if (frameLimiterConfig.m_IsEnabled)
+		int copies = 1;
+		if (frame.m_SelfTest.m_Name != nullptr && !frame.m_IsHoverFrame)
 		{
-			const u64 nowMicros = profile::CurrentTimeMicroseconds();
-			if (nowMicros - lastThermalPollMicros >= THERMAL_POLL_INTERVAL_MICROS)
-			{
-				lastThermalPollMicros = nowMicros;
-				// keeps the last state when unsupported
-				MARK_UNUSED(platform::PollThermalState(platformContext, thermalState));
-			}
-
-			// An event ends the idle rest; the 30 frames before it returns also cover animations that follow an event.
-			MARK_UNUSED(platform::EndFrame
+			// Repeat the rendered image, leaving the test and ImGui frame timing untouched.
+			copies = std::max
 			(
-				frameLimiterConfig,
-				frameLimiterState,
-				frameClock,
-				thermalState,
-				hasInputEvent
-			));
+				1,
+				(frame.m_SelfTest.m_Frame + 1) * SELF_TEST_ACTION_VIDEO_FRAMES /
+						frame.m_SelfTest.m_FrameCount -
+					frame.m_SelfTest.m_Frame * SELF_TEST_ACTION_VIDEO_FRAMES /
+						frame.m_SelfTest.m_FrameCount
+			);
+
+			if (frame.m_IsCaseFinished)
+			{
+				copies += SELF_TEST_RESULT_VIDEO_FRAMES;
+			}
 		}
 
-		if (frameCount == SMOKE_FRAME_COUNT)
+		for (int copy = 0; copy < copies; ++copy)
+		{
+			char frameNumber[32];
+			std::snprintf
+			(
+				frameNumber,
+				sizeof(frameNumber),
+				"%06d.png",
+				++loop.m_RecordedFrameCount
+			);
+
+			const std::string framePath = std::string(framePrefix) + frameNumber;
+			if (!editor::SaveScreenshot(host.m_Window.m_Renderer, framePath.c_str()))
+			{
+				loop.m_HasScreenshotFailed = true;
+				break;
+			}
+		}
+	}
+
+	// Presents the frame, then rests to the target rate when the frame limiter is on.
+	void PresentFrame(HostRun& host, FrameLoop& loop, bool hasInputEvent)
+	{
+		SDL_RenderPresent(host.m_Window.m_Renderer);
+		PROFILE_FRAME();
+		if (!loop.m_FrameLimiterConfig.m_IsEnabled)
+		{
+			return;
+		}
+
+		const u64 nowMicros = profile::CurrentTimeMicroseconds();
+		if (nowMicros - loop.m_LastThermalPollMicros >= THERMAL_POLL_INTERVAL_MICROS)
+		{
+			loop.m_LastThermalPollMicros = nowMicros;
+			// keeps the last state when unsupported
+			MARK_UNUSED(platform::PollThermalState(*host.m_Platform, loop.m_ThermalState));
+		}
+
+		// An event ends the idle rest; the 30 frames before it returns also cover animations that follow an event.
+		MARK_UNUSED(platform::EndFrame
+		(
+			loop.m_FrameLimiterConfig,
+			loop.m_FrameLimiterState,
+			loop.m_FrameClock,
+			loop.m_ThermalState,
+			hasInputEvent
+		));
+	}
+
+	// Whether the run is over: a tour recorded, a quit asked for, the target frame count reached, or the self test done.
+	bool IsRunFinished(const HostRun& host, const FrameLoop& loop)
+	{
+		const HostArguments& options = host.m_Options;
+		const editor::Workspace& workspace = host.m_Application->m_Workspace;
+
+		return (options.m_TourFramePrefix &&
+				(loop.m_HasScreenshotFailed || !workspace.m_StartupFailure.empty() ||
+				 (workspace.m_Tour.m_Status == editor::TourStatus::FINISHED &&
+				  (loop.m_FrameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0))) ||
+			workspace.m_IsQuitRequested ||
+			(loop.m_TargetFrameCount > 0 && loop.m_FrameCount >= loop.m_TargetFrameCount) ||
+			(options.m_IsSelfTest &&
+			 (loop.m_SelfTest.m_IsDone ||
+			  (options.m_SelfTestFramePrefix && loop.m_HasScreenshotFailed)));
+	}
+
+	// One frame: input-driven setup, the workspace, the panels' pictures, the self test, rendering, captures, present.
+	void RunFrame(HostRun& host, FrameLoop& loop, bool hasInputEvent)
+	{
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		FileDialogResult& fileDialog = *loop.m_FileDialogOwner;
+		FrameInfo frame = BeginFrame(host, loop);
+		StartImGuiFrame(host, loop);
+		PrepareFrameWindows(host, loop);
+		editor::DrawWorkspace(workspace, loop.m_SmoothedFramesPerSecond);
+		PlotFrameStats(loop, workspace);
+		StartFileDialog(host, fileDialog);
+		HandleFileDialogAnswer(workspace, fileDialog);
+		if (!host.m_Options.m_IsSmokeRun)
+		{
+			UpdatePanelPictures(host, loop);
+		}
+
+		FinishSelfTestFrame(host, loop, frame);
+		const f32 cpuMillis = RenderImGuiFrame(host.m_Window.m_Renderer, frame.m_StartMicros);
+		++loop.m_FrameCount;
+		LogCanvasViewChange(loop, workspace);
+		// Collected for the report only: without it a long session would grow two samples a frame.
+		if (host.m_Options.m_ShouldReportTiming && loop.m_FrameCount > TIMING_WARMUP_FRAMES)
+		{
+			loop.m_CanvasMillis.push_back(workspace.m_Canvas.m_Stats.m_CpuMilliseconds);
+			loop.m_FrameMillis.push_back(cpuMillis);
+			loop.m_VisibleNodeCount = workspace.m_Canvas.m_Stats.m_VisibleNodeCount;
+		}
+
+		SaveTargetScreenshot(host, loop);
+		SaveSequenceFrames(host, loop, frame);
+		PresentFrame(host, loop, hasInputEvent);
+		if (loop.m_FrameCount == SMOKE_FRAME_COUNT)
 		{
 			CORE_LOG_INFO
 			(
 				"rendered %d frames: video driver %s, renderer %s",
-				frameCount,
+				loop.m_FrameCount,
 				SDL_GetCurrentVideoDriver(),
-				SDL_GetRendererName(renderer)
+				SDL_GetRendererName(host.m_Window.m_Renderer)
 			);
 		}
 
-		if ((options.m_TourFramePrefix &&
-			 (hasScreenshotFailed || !workspace.m_StartupFailure.empty() ||
-			  (workspace.m_Tour.m_Status == editor::TourStatus::FINISHED &&
-			   (frameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0))) ||
-			workspace.m_IsQuitRequested ||
-			(targetFrameCount > 0 && frameCount >= targetFrameCount) ||
-			(options.m_IsSelfTest &&
-			 (selftest.m_IsDone || (options.m_SelfTestFramePrefix && hasScreenshotFailed))))
+		if (IsRunFinished(host, loop))
 		{
-			isRunning = false;
+			loop.m_IsRunning = false;
 		}
 	}
 
-	// A clean exit: the user was asked about unsaved changes. A loop that ended otherwise leaves them to be recovered.
-	if (workspace.m_IsQuitRequested)
+	// Runs frames until the run is over.
+	void RunFrameLoop(HostRun& host, FrameLoop& loop)
 	{
-		editor::RemoveRecoveryRecords(workspace);
-	}
-
-	{
-		const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
-		if (fileDialog.m_IsOpen)
+		while (loop.m_IsRunning)
 		{
-			// Never freed: SDL has no way to close the dialog, and its callback writes here whenever it is answered.
-			MARK_UNUSED(fileDialogOwner.release());
+			PROFILE_ZONE("Frame");
+			// anything the user did: the frame limiter leaves its idle rate at once
+			bool hasInputEvent = false;
+			PumpEvents(host, loop, hasInputEvent);
+			if (loop.m_IsBackgrounded && loop.m_IsRunning)
+			{
+				SDL_Delay(BACKGROUND_WAIT_MILLISECONDS);
+				continue;
+			}
+
+			if (!loop.m_IsRunning)
+			{
+				break;
+			}
+
+			RunFrame(host, loop, hasInputEvent);
 		}
 	}
 
-	// read while SDL is still running
-	const char* const videoDriverName = SDL_GetCurrentVideoDriver();
-
-	const std::string videoDriver = videoDriverName != nullptr ? videoDriverName : "(none)";
-
-	if (options.m_ShouldReportTiming)
+	// What the run prints about its frame times (--timing).
+	void ReportTiming(const HostRun& host, const FrameLoop& loop)
 	{
+		if (!host.m_Options.m_ShouldReportTiming)
+		{
+			return;
+		}
+
+		const editor::Workspace& workspace = host.m_Application->m_Workspace;
 		std::printf
 		(
 			"timing scene=%s zoom=%.2f frames=%zu visible_nodes=%u\n",
-			options.m_Workspace.m_Scene,
+			host.m_Options.m_Workspace.m_Scene,
 			static_cast<double>(workspace.m_Canvas.m_View.m_Zoom),
-			canvasMillis.size(),
-			visibleNodeCount
+			loop.m_CanvasMillis.size(),
+			loop.m_VisibleNodeCount
 		);
 
 		std::printf
 		(
 			"  canvas cpu ms: median %.3f  p95 %.3f  max %.3f\n",
-			static_cast<double>(Percentile(canvasMillis, 0.5f)),
-			static_cast<double>(Percentile(canvasMillis, 0.95f)),
-			static_cast<double>(Percentile(canvasMillis, 1.0f))
+			static_cast<double>(Percentile(loop.m_CanvasMillis, 0.5f)),
+			static_cast<double>(Percentile(loop.m_CanvasMillis, 0.95f)),
+			static_cast<double>(Percentile(loop.m_CanvasMillis, 1.0f))
 		);
 
 		std::printf
 		(
 			"  whole ImGui frame cpu ms (no SDL render): median %.3f  p95 %.3f\n",
-			static_cast<double>(Percentile(frameMillis, 0.5f)),
-			static_cast<double>(Percentile(frameMillis, 0.95f))
+			static_cast<double>(Percentile(loop.m_FrameMillis, 0.5f)),
+			static_cast<double>(Percentile(loop.m_FrameMillis, 0.95f))
 		);
 	}
 
-	editor::DestroyModelViewerGpu(modelViewerGpu, editorGpu, loadJobs);
-	editor::DestroyStressGpu(stressGpu, editorGpu);
-	editor::DestroyStressPanel(workspace.m_StressPanel);
-	render::DestroyEditorPreview(editorPreview);
-	// after every panel's GPU state: the shader service, then the device
-	editor::DestroyEditorGpu(editorGpu);
-
-	ui::SetMsdfText(application->m_Ui, nullptr, nullptr, nullptr);
-	editor::ShutdownMsdfTextHost(msdfText);
-	ImGui_ImplSDLRenderer3_Shutdown();
-	ImGui_ImplSDL3_Shutdown();
-	ImGui::DestroyContext();
-	platform::DestroyFrameLimiter(frameLimiterState);
-	platform::DestroyPlatformContext(platformContext);
-	SDL_DestroyRenderer(renderer);
-	SDL_DestroyWindow(window);
-	if (!settingsPath.empty())
+	// What the editor does when the frame loop ends: clears its recovery records after a clean exit and lets go of a file
+	// dialog that is still showing.
+	void EndFrameLoop(HostRun& host, FrameLoop& loop)
 	{
-		const editor::UserSettings userSettings = editor::ReadUserSettings(workspace);
-		if (!editor::SaveSettingsFile(registry, settingsPath.c_str(), userSettings))
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		// A clean exit: the user was asked about unsaved changes. A loop that ended otherwise leaves them to be recovered.
+		if (workspace.m_IsQuitRequested)
 		{
-			CORE_LOG_ERROR("settings not saved: %s", settingsPath.c_str());
+			editor::RemoveRecoveryRecords(workspace);
+		}
+
+		FileDialogResult& fileDialog = *loop.m_FileDialogOwner;
+		const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
+		if (fileDialog.m_IsOpen)
+		{
+			// Never freed: SDL has no way to close the dialog, and its callback writes here whenever it is answered.
+			MARK_UNUSED(loop.m_FileDialogOwner.release());
 		}
 	}
 
-	SDL_Quit();
-	if (options.m_ZoneSummaryPath)
+	// Destroys the GPU state, the backends, the context, the window and SDL (in that order), saves the settings and writes
+	// the zone summary.
+	void ShutdownEditor(HostRun& host, FrameLoop& loop, const std::string& settingsPath)
 	{
-		if (!profile::WriteZoneSummary(options.m_ZoneSummaryPath))
+		const HostArguments& options = host.m_Options;
+		EditorApplication& application = *host.m_Application;
+		editor::Workspace& workspace = application.m_Workspace;
+		editor::EditorGpu& editorGpu = application.m_EditorGpu;
+		editor::DestroyModelViewerGpu(application.m_ModelViewerGpu, editorGpu, loop.m_LoadJobs);
+		editor::DestroyStressGpu(application.m_StressGpu, editorGpu);
+		editor::DestroyStressPanel(workspace.m_StressPanel);
+		render::DestroyEditorPreview(application.m_EditorPreview);
+		// after every panel's GPU state: the shader service, then the device
+		editor::DestroyEditorGpu(editorGpu);
+
+		ui::SetMsdfText(application.m_Ui, nullptr, nullptr, nullptr);
+		editor::ShutdownMsdfTextHost(application.m_MsdfText);
+		ImGui_ImplSDLRenderer3_Shutdown();
+		ImGui_ImplSDL3_Shutdown();
+		ImGui::DestroyContext();
+		platform::DestroyFrameLimiter(loop.m_FrameLimiterState);
+		platform::DestroyPlatformContext(*host.m_Platform);
+		SDL_DestroyRenderer(host.m_Window.m_Renderer);
+		SDL_DestroyWindow(host.m_Window.m_Window);
+		if (!settingsPath.empty())
 		{
-			CORE_LOG_ERROR("zone summary not written: %s", options.m_ZoneSummaryPath);
+			const editor::UserSettings userSettings = editor::ReadUserSettings(workspace);
+			if (!editor::SaveSettingsFile(host.m_Registry, settingsPath.c_str(), userSettings))
+			{
+				CORE_LOG_ERROR("settings not saved: %s", settingsPath.c_str());
+			}
 		}
 
-		profile::EndZoneStatistics();
+		SDL_Quit();
+		if (options.m_ZoneSummaryPath)
+		{
+			if (!profile::WriteZoneSummary(options.m_ZoneSummaryPath))
+			{
+				CORE_LOG_ERROR("zone summary not written: %s", options.m_ZoneSummaryPath);
+			}
+
+			profile::EndZoneStatistics();
+		}
 	}
 
-	if (hasScreenshotFailed)
+	// The process exit code of a finished run; a smoke run prints its summary first.
+	int FinishRun(const HostRun& host, const FrameLoop& loop, const std::string& videoDriver)
 	{
-		return 1;
+		const HostArguments& options = host.m_Options;
+		const editor::Workspace& workspace = host.m_Application->m_Workspace;
+		if (loop.m_HasScreenshotFailed)
+		{
+			return 1;
+		}
+
+		if (host.m_IsHeadless && !workspace.m_StartupFailure.empty())
+		{
+			std::fprintf(stderr, "prismlab_editor: %s\n", workspace.m_StartupFailure.c_str());
+
+			return 1;
+		}
+
+		if (options.m_IsSelfTest)
+		{
+			return loop.m_SelfTest.m_IsDone && loop.m_SelfTest.m_FailedCount == 0 ? 0 : 1;
+		}
+
+		if (options.m_IsSmokeRun)
+		{
+			// The crash folder and the worker start count prove that the editor runs its crash handler and thread roles.
+			std::printf
+			(
+				"smoke ok: %d frames, driver %s, scene %s, crash folder %s, workers started %u of %u\n",
+				loop.m_FrameCount,
+				videoDriver.c_str(),
+				options.m_Workspace.m_Scene,
+				host.m_CrashFolder->empty() ? "(none)" : host.m_CrashFolder->c_str(),
+				host.m_WorkerStart->m_StartedCount.load(std::memory_order_relaxed),
+				jobs::WorkerCount(*host.m_Jobs)
+			);
+		}
+
+		return 0;
 	}
 
-	if (isHeadless && !workspace.m_StartupFailure.empty())
+	// The last stage: the workspace and the frame loop, then the shutdown. Everything it borrows lives in the stages above it.
+	int RunWithEngine(HostRun& host)
 	{
-		std::fprintf(stderr, "prismlab_editor: %s\n", workspace.m_StartupFailure.c_str());
-
-		return 1;
-	}
-
-	if (options.m_IsSelfTest)
-	{
-		return selftest.m_IsDone && selftest.m_FailedCount == 0 ? 0 : 1;
-	}
-
-	if (options.m_IsSmokeRun)
-	{
-		// The crash folder and the worker start count prove that the editor runs its crash handler and thread roles.
-		std::printf
+		CORE_ASSERT_MESSAGE
 		(
-			"smoke ok: %d frames, driver %s, scene %s, crash folder %s, workers started %u of %u\n",
-			frameCount,
-			videoDriver.c_str(),
-			options.m_Workspace.m_Scene,
-			crashFolder.empty() ? "(none)" : crashFolder.c_str(),
-			workerStart.m_StartedCount.load(std::memory_order_relaxed),
-			jobs::WorkerCount(jobSystem)
+			host.m_Application != nullptr && host.m_Engine != nullptr && host.m_Platform != nullptr,
+			"the earlier stages fill in the application, the engine context and the platform"
 		);
+
+		HostArguments& options = host.m_Options;
+		InitCanvasMsdfText(host);
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		// series names of the plotted statistics, alive until the trace is written
+		reflect::PlotNames plotNames;
+		// Bundled tours sit next to the executable (copied by the build), like the fonts.
+		const std::string tourFolder =
+			std::string(host.m_BasePath ? host.m_BasePath : "") + "tours/";
+		options.m_Workspace.m_TourFolder = tourFolder.c_str();
+		editor::InitializeWorkspace(workspace, options.m_Workspace, *host.m_Engine);
+		std::string settingsPath;
+		LoadHostSettings(host, settingsPath);
+		FrameLoop loop;
+		InitFrameLoop(host, loop, plotNames);
+		RunFrameLoop(host, loop);
+		EndFrameLoop(host, loop);
+		// read while SDL is still running
+		const char* const videoDriverName = SDL_GetCurrentVideoDriver();
+
+		const std::string videoDriver = videoDriverName != nullptr ? videoDriverName : "(none)";
+
+		ReportTiming(host, loop);
+		ShutdownEditor(host, loop, settingsPath);
+
+		return FinishRun(host, loop, videoDriver);
 	}
 
-	return 0;
+	// The stage that owns the crash handler, the job system, the scratch memory and the engine context.
+	int RunWithApplication(HostRun& host)
+	{
+		CORE_ASSERT_MESSAGE
+		(
+			host.m_Platform != nullptr && host.m_Application != nullptr,
+			"the platform stage fills in the platform context and the application"
+		);
+
+		platform::CrashHandler crashHandler;
+		std::string crashFolder;
+		InstallHostCrashHandler(crashHandler, crashFolder);
+		// The application owns the one job system and passes it down with the registry (App/EngineContext.h).
+		const u32 hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
+		const u32 defaultWorkerCount =
+			hardwareThreads > RESERVED_THREAD_COUNT ? hardwareThreads - RESERVED_THREAD_COUNT : 0;
+		WorkerStartContext workerStart{
+			.m_Platform = host.m_Platform,
+			.m_CrashHandler = crashHandler.m_State != nullptr ? &crashHandler : nullptr,
+		};
+
+		jobs::JobSystem jobSystem({
+			.m_WorkerThreadCount =
+			host.m_Options.m_WorkerThreadCount >= 0
+				? static_cast<u32>(host.m_Options.m_WorkerThreadCount)
+				: defaultWorkerCount,
+			.m_WorkerStartCallback = StartEditorWorker,
+			.m_WorkerStartUserData = &workerStart,
+		});
+
+		// creator, workers and blocking threads each own a slot
+		ScratchOwner scratchOwner(jobs::ScratchSlotCount(jobSystem));
+
+		if (!scratchOwner.m_IsCreated)
+		{
+			CORE_LOG_ERROR
+			(
+				"cannot reserve scratch memory for %u threads",
+				jobs::ScratchSlotCount(jobSystem)
+			);
+
+			return 1;
+		}
+
+		const core::MemoryContext memoryContext{
+			.m_Mode = core::DEFAULT_ALLOCATOR_MODE,
+			.m_Persistent = host.m_Allocator,
+			.m_Frames = nullptr,
+			.m_Scratch = &scratchOwner.m_Arenas,
+		};
+
+		app::EngineContext engine;
+		engine.m_Jobs = &jobSystem;
+		engine.m_Memory = &memoryContext;
+		engine.m_Registry = &host.m_Registry;
+		host.m_CrashFolder = &crashFolder;
+		host.m_WorkerStart = &workerStart;
+		host.m_DefaultWorkerCount = defaultWorkerCount;
+		host.m_Jobs = &jobSystem;
+		host.m_Engine = &engine;
+
+		return RunWithEngine(host);
+	}
+
+	// The stage that owns the platform context, the bundled fonts and the editor application.
+	int RunWithPlatform(HostRun& host)
+	{
+		platform::PlatformContext platformContext;
+		host.m_BasePath = CreateHostPlatform(platformContext);
+		BundledFonts fonts;
+		LoadBundledFonts(platformContext, fonts);
+		const std::unique_ptr<EditorApplication> application =
+			std::make_unique<EditorApplication>();
+
+		LoadUiFonts(*application, fonts);
+		host.m_Fonts = &fonts;
+		host.m_Platform = &platformContext;
+		host.m_Application = application.get();
+
+		return RunWithApplication(host);
+	}
+
+	// The stage that owns the profiler and the SDL window with its ImGui backends. Failures before the window exists need
+	// no teardown beyond what the failing helper does; a backend failure leaves the renderer, the window and SDL to close.
+	int RunWithWindow(
+		HostArguments& options,
+		const editor::AppOptions& appOptions,
+		reflect::Registry& registry,
+		const core::Allocator& editorAllocator,
+		bool isHeadless
+	)
+	{
+		// Before the job system: its threads name themselves in Tracy as they start, and the profiler must outlive them.
+		const profile::ProfilerLifetime profilerLifetime(options.m_ShouldStartProfiler);
+		if (options.m_ShouldStartProfiler && !profile::IsProfilerRunning())
+		{
+			CORE_LOG_WARNING("--profile: this build has no Tracy (ENGINE_PROFILER is native or off)"
+			);
+		}
+
+		profile::SetThreadName("Main thread");
+		if (options.m_ZoneSummaryPath)
+		{
+			profile::BeginZoneStatistics();
+		}
+
+		if (!SDL_Init(SDL_INIT_VIDEO))
+		{
+			CORE_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
+
+			return 1;
+		}
+
+		HostWindow window;
+		if (!CreateHostWindow(options, appOptions, isHeadless, window))
+		{
+			if (isHeadless && options.m_RendererName != nullptr)
+			{
+				// the requested renderer is not available here (CTest SKIP_RETURN_CODE)
+				return EXIT_SKIPPED;
+			}
+
+			return 1;
+		}
+
+		if (!InitImGui(window, isHeadless))
+		{
+			SDL_DestroyRenderer(window.m_Renderer);
+			SDL_DestroyWindow(window.m_Window);
+			SDL_Quit();
+
+			return 1;
+		}
+
+		HostRun host{ options, registry, editorAllocator, window, isHeadless };
+
+		return RunWithPlatform(host);
+	}
+
+	// The stage that owns the reflection registry and the parsed options.
+	int RunWithAllocator(int argc, char** argv, const core::Allocator& editorAllocator)
+	{
+		// The application owns the one reflection registry (and below the one job system) and passes them down
+		// (App/EngineContext.h). The registry comes first because the command-line flags are generated from it.
+		HostArguments options;
+		reflect::Registry registry = reflect::MakeRegistry();
+		if (!BuildRegistry(registry))
+		{
+			return EXIT_FAILURE;
+		}
+
+		editor::AppOptions appOptions; // the strings HostArguments points into
+		int exitCode = 0;
+		if (!ParseOptionsReflected(registry, argc, argv, appOptions, options, &exitCode))
+		{
+			return exitCode;
+		}
+
+		bool isHeadless = false;
+		if (!ConfigureOptions(options, isHeadless))
+		{
+			return 2;
+		}
+
+		if (isHeadless && options.m_RendererName == nullptr)
+		{
+			// no display needed (an explicit --renderer needs a real window)
+			SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+		}
+
+		return RunWithWindow(options, appOptions, registry, editorAllocator, isHeadless);
+	}
+} // namespace
+
+int RunEditor(int argc, char** argv)
+{
+#if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
+	SDL_SetMainReady();
+#endif
+#ifdef __ANDROID__
+	const ContentUriRegistration contentUriRegistration;
+#endif
+#ifdef PRISMLAB_OHOS_APP
+	PackagedArguments packagedArguments;
+	LoadPackagedArguments(packagedArguments, argc, argv);
+	EnterPreferencesFolder();
+#endif
+	// Debug builds count what the owners that take this allocator ask for, and report what they did not free. Declared
+	// first, so that the tracker outlives every one of them.
+#ifndef NDEBUG
+	core::AllocationTracker allocationTracker{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "editor",
+		.m_GuardSize = LEAK_GUARD_BYTES,
+		.m_IsThreadSafe = true,
+	};
+
+	const core::Allocator editorAllocator = core::TrackingAllocator(allocationTracker);
+	const LeakReportAtExit leakReport{ .m_Tracker = allocationTracker };
+#else
+	const core::Allocator editorAllocator = core::HeapAllocator();
+#endif
+
+	return RunWithAllocator(argc, argv, editorAllocator);
 }

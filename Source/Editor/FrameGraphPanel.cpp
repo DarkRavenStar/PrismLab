@@ -109,6 +109,15 @@ namespace
 			panel.m_BufferSizeTexts[i] = FormatBytes(panel.m_View.m_Buffers[i].m_Size);
 		}
 	}
+
+	// socket index of (pass, resource name, output?) for the links
+	struct ResourceSocket
+	{
+		u32 m_Pass;
+		std::string m_Name;
+		bool m_IsOutput;
+		u32 m_Socket;
+	};
 }  // namespace
 
 namespace editor
@@ -309,14 +318,6 @@ namespace editor
 		panel.m_Frames.clear();
 		panel.m_Names.clear();
 		const render::FrameGraphDebugView& plan = panel.m_View;
-    // socket index of (pass, resource name, output?) for the links
-		struct ResourceSocket
-		{
-			u32 m_Pass;
-			std::string m_Name;
-			bool m_IsOutput;
-			u32 m_Socket;
-		};
 		std::vector<ResourceSocket> resourceSockets;
 		for (u32 passIndex = 0; passIndex < plan.m_Passes.size(); ++passIndex)
 		{

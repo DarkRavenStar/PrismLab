@@ -231,6 +231,16 @@ namespace undo
 
 			return true;
 		}
+
+		// The resolved indices and ids of one change.
+		struct ChangeIds
+		{
+			u32 m_DomainIndex = 0;
+			u64 m_ValueTypeId = NO_ID;
+			u64 m_FieldOwnerId = NO_ID;
+			u32 m_FieldIndex = 0;
+			u64 m_FieldNameHash = 0;
+		};
 	} // namespace
 
 	const char* GetUndoFileStatusName(UndoFileStatus status)
@@ -264,14 +274,6 @@ namespace undo
 		}
 
 		// Resolve every pointer first, so a failure leaves nothing half written.
-		struct ChangeIds
-		{
-			u32 m_DomainIndex = 0;
-			u64 m_ValueTypeId = NO_ID;
-			u64 m_FieldOwnerId = NO_ID;
-			u32 m_FieldIndex = 0;
-			u64 m_FieldNameHash = 0;
-		};
 		std::vector<ChangeIds> ids(history.m_Changes.size());
 		for (std::size_t i = 0; i < history.m_Changes.size(); ++i)
 		{

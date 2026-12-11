@@ -19,6 +19,7 @@
 #include "TextureCache.h"
 #include "TextureUpload.h"
 
+#include "Core/Assert.h"
 #include "Core/Hash.h"
 #include "Core/Log.h"
 #include "Platform/FileRead.h"
@@ -1791,562 +1792,291 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		return core::HashBytes64(lights.m_Lights, sizeof lights.m_Lights, hash);
 	}
 
-	bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>* pixels)
+	namespace
 	{
-		PROFILE_ZONE("render::ViewerRender");
-		Device& device = *viewer.m_Device;
-		if (viewer.m_Draws.empty() || core::IsNullHandle(viewer.m_SpecularCube))
-		{
-			return false;
-		}
-
-		ViewerFrameCost& cost = viewer.m_FrameCost;
-		cost = {};
-		const f64 setupStart = GetTimeInSeconds();
-		// Orbit camera: looks at the centre of the model's bounding sphere from a distance that fits it.
-		const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);
-		const f32 grownExtent =
-			core::Length(viewer.m_GrownBoundingSphere.m_Center - viewer.m_BoundingSphere.m_Center) +
-			viewer.m_GrownBoundingSphere.m_Radius;
-		const f32 distance =
-			radius / std::sin(view.m_FieldOfView * 0.5f) * FIT_MARGIN * view.m_DistanceScale;
-		const core::Vec3 orbitCenter = viewer.m_BoundingSphere.m_Center;
-		const core::Vec3 eye = orbitCenter +
-			core::Vec3{ .x = std::cos(view.m_Pitch) * std::sin(view.m_Yaw),
-						.y = std::sin(view.m_Pitch),
-						.z = std::cos(view.m_Pitch) * std::cos(view.m_Yaw) } *
-				distance;
-		const f32 aspect = static_cast<f32>(viewer.m_Width) / static_cast<f32>(viewer.m_Height);
-		const core::Mat4 viewProjection = Multiply
-		(
-			core::Perspective
-			(
-				view.m_FieldOfView,
-				aspect,
-				std::fmax(distance - std::fmax(radius * 2.0f, grownExtent), radius * 0.05f),
-				distance + std::fmax(radius * 4.0f, grownExtent)
-			),
-			LookAt
-			(
-				eye,
-				orbitCenter,
-				{
-					.x = 0.0f,
-					.y = 1.0f,
-					.z = 0.0f,
-				}
-			)
-		);
-
-		ViewConstantsVertex viewConstants = {};
-		viewConstants.m_ViewProjection = viewProjection;
-		viewConstants.m_InverseViewProjection = InvertMatrix(viewProjection);
-		FrameConstantsFragment frameConstants = {};
-		frameConstants.m_CameraPosition[0] = eye.x;
-		frameConstants.m_CameraPosition[1] = eye.y;
-		frameConstants.m_CameraPosition[2] = eye.z;
-		std::memcpy(frameConstants.m_Sh, viewer.m_ShIrradiance, sizeof frameConstants.m_Sh);
-		frameConstants.m_ExposureAndSpecularMip[0] = view.m_Exposure;
-		frameConstants.m_ExposureAndSpecularMip[1] =
-			static_cast<f32>(viewer.m_SpecularMipCount - 1);
-
-		frameConstants.m_ExposureAndSpecularMip[2] = view.m_EnvironmentRotation;
-		frameConstants.m_ExposureAndSpecularMip[3] = view.m_BackgroundPeak;
-		// Direct lights and the shadow map of the first shadow-casting directional light.
-		ShaderLights lights;
-		PackLights(viewer.m_Lights, lights);
-		std::memcpy(frameConstants.m_Lights, lights.m_Lights, sizeof frameConstants.m_Lights);
-		frameConstants.m_LightInfo[0] = static_cast<f32>(lights.m_Count);
-		frameConstants.m_LightInfo[1] = static_cast<f32>(viewer.m_Shadow.m_PcfRadius);
-		ShadowFit shadowFit;
-		if (viewer.m_Shadow.m_IsEnabled)
-		{
-			if (const LightRecord* caster = FindLight(viewer.m_Lights, lights.m_ShadowCaster))
-			{
-				shadowFit = FitDirectionalShadow
-				(
-					caster->m_Direction,
-					viewer.m_GrownBoundingSphere,
-					viewer.m_Shadow.m_Resolution
-				);
-			}
-		}
-
-		const bool hasShadow = shadowFit.m_Resolution != 0;
-		if (hasShadow)
-		{
-			frameConstants.m_ShadowViewProjection = shadowFit.m_ViewProjection;
-			frameConstants.m_ShadowParameters[0] =
-				ShadowDepthBias(viewer.m_Shadow.m_DepthBiasTexels, shadowFit);
-
-			frameConstants.m_ShadowParameters[1] =
-				viewer.m_Shadow.m_NormalBiasTexels * shadowFit.m_WorldUnitsPerTexel;
-			frameConstants.m_ShadowParameters[2] = 1.0f / static_cast<f32>(shadowFit.m_Resolution);
-			frameConstants.m_ShadowParameters[3] = 1.0f;
-		}
-
-		ViewerPollGraphMaterial(viewer);
-		const bool usesGraphMaterial =
-			viewer.m_UsesGraphMaterial && IsComplete(viewer.m_GraphPipelines);
-
-		const f64 beginFrameStart = GetTimeInSeconds();
-		cost.m_SetupMs = GetMilliseconds(setupStart, beginFrameStart);
-		if (!BeginFrame(device))
-		{
-			return false;
-		}
-
-		const f64 graphStart = GetTimeInSeconds();
-		cost.m_BeginFrameMs = GetMilliseconds(beginFrameStart, graphStart);
-		FrameGraph& graph = viewer.m_FrameGraph;
-		ResetFrameGraph(graph);
-		const FrameGraphTexture target = ImportTexture
-		(
-			graph,
-			{ .m_DebugName = "ViewerColor",
-			  .m_Width = viewer.m_Width,
-			  .m_Height = viewer.m_Height,
-			  .m_Format = TextureFormat::RGBA8 },
-			false,
-			PackTextureHandle(viewer.m_ColorTarget)
-		);
-
-		MarkOutput(graph, target);
-		// created by the Viewer pass: the forward passes' linear light, input of the post passes
-		FrameGraphTexture hdrColor;
-		FrameGraphTexture shadowTexture;
-		if (hasShadow)
-		{
-			shadowTexture = ImportTexture
-			(
-				graph,
-				{ .m_DebugName = "ViewerShadowMap",
-				  .m_Width = shadowFit.m_Resolution,
-				  .m_Height = shadowFit.m_Resolution,
-				  .m_Format = TextureFormat::D16 },
-				false,
-				PackTextureHandle(viewer.m_ShadowMap)
-			);
-
-			AddPass
-			(
-				graph,
-				"Shadow",
-				[&](FrameGraphPassBuilder& builder)
-				{
-					FrameGraphAttachmentDesc depthDecl = { .m_HasClear = true };
-					depthDecl.m_ClearValue.m_Value[0] = 1.0f;
-					WriteDepthAttachment(builder, shadowTexture, depthDecl);
-				},
-				[&](const FrameGraphPassContext&)
-				{
-					BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
-					BindModelVertexStreams(device, viewer);
-					ViewConstantsVertex shadowView = {};
-					// the light is the camera of this pass
-					shadowView.m_ViewProjection = shadowFit.m_ViewProjection;
-					bool isMaskPipelineBound = false;
-					bool isAnyPipelineBound = false;
-					u32 boundMaterial = NO_BOUND_MATERIAL; // of the masked batches
-					// Unmasked batches first, then the masked ones grouped by material (BuildViewerDrawBatchesSystem).
-					for (const ViewerDrawBatch& batch : viewer.m_DrawLists.m_ShadowBatches)
-					{
-						const bool isMasked = batch.m_IsMasked;
-						if (!isAnyPipelineBound || isMasked != isMaskPipelineBound)
-						{
-							BindGraphicsPipeline
-							(
-								device,
-								isMasked ? viewer.m_ShadowMaskPipeline : viewer.m_ShadowPipeline
-							);
-
-							if (!isAnyPipelineBound)
-							{
-								// Once for the pass: a push or binding lasts until the pass ends (Device.h), also across
-								// pipelines.
-								PushVertexConstants
-								(
-									device,
-									cost,
-									VERTEX_UNIFORM_SLOT_VIEW,
-									&shadowView,
-									sizeof shadowView
-								);
-
-								BindVertexStorageBuffers
-								(
-									device,
-									VERTEX_STORAGE_SLOT_INSTANCES,
-									&viewer.m_InstanceBuffer,
-									1
-								);
-							}
-
-							isMaskPipelineBound = isMasked;
-							isAnyPipelineBound = true;
-							if (isMasked)
-							{
-								// The mask shader reads nothing from slot 0, below its material's slot; the frame data fills
-								// it, once for every bind of the pipeline.
-								PushFragmentConstants
-								(
-									device,
-									cost,
-									FRAGMENT_UNIFORM_SLOT_FRAME,
-									&frameConstants,
-									sizeof frameConstants
-								);
-							}
-						}
-
-						if (isMasked && batch.m_Material != boundMaterial)
-						{
-							// The alpha test reads the material's base colour texture, alpha factor and cutoff.
-							boundMaterial = batch.m_Material;
-							const ViewerMaterial& material = viewer.m_Materials[batch.m_Material];
-							PushFragmentConstants
-							(
-								device,
-								cost,
-								FRAGMENT_UNIFORM_SLOT_MATERIAL,
-								&material.m_Constants,
-								sizeof material.m_Constants
-							);
-
-							const TextureHandle base = material.m_Textures[PBR_SLOT_BASE_COLOR];
-							const SamplerHandle sampler =
-								viewer.m_Samplers[material.m_Samplers[PBR_SLOT_BASE_COLOR]];
-							BindFragmentTextures(device, 0, &base, &sampler, 1);
-						}
-
-						DrawIndexed
-						(
-							device,
-							batch.m_IndexCount,
-							batch.m_InstanceCount,
-							batch.m_FirstIndex,
-							batch.m_BaseVertex,
-							batch.m_FirstInstance
-						);
-
-						++cost.m_DrawCalls;
-					}
-				}
-			);
-		}
-
-		// Pixels one world unit covers at distance 1, for the level of detail choice.
-		const f32 lodPixelsPerWorldUnit =
-			static_cast<f32>(viewer.m_Height) / (2.0f * std::tan(view.m_FieldOfView * 0.5f));
-
-		const f64 drawListStart = GetTimeInSeconds();
-		const core::Frustum cameraFrustum = core::ExtractFrustum(viewProjection);
-		ViewerDrawLists& drawLists = viewer.m_DrawLists;
-		BuildViewerDrawListsSystem
-		(
-			drawLists,
-			viewer.m_Draws,
-			viewer.m_Materials,
-			usesGraphMaterial,
-			eye,
-			&cameraFrustum
-		);
-
-		// The level of detail of every listed draw, then the instanced batches of the three passes.
-		drawLists.m_DrawRanges.resize(viewer.m_Draws.size());
-		for (const std::vector<u32>* order :
-			 { &drawLists.m_OpaqueDraws, &drawLists.m_TransmissionDraws, &drawLists.m_BlendDraws })
-		{
-			for (const u32 drawIndex : *order)
-			{
-				drawLists.m_DrawRanges[drawIndex] =
-					ChooseDrawRange(viewer, viewer.m_Draws[drawIndex], eye, lodPixelsPerWorldUnit);
-			}
-		}
-
-		BuildViewerDrawBatchesSystem
-		(
-			drawLists,
-			viewer.m_Draws,
-			viewer.m_Materials,
-			usesGraphMaterial,
-			hasShadow
-		);
-
-		cost.m_DrawListMs = GetMilliseconds(drawListStart, GetTimeInSeconds());
-
-		// The frame's instance rows go into the upload ring now and reach the GPU in one copy pass before the graph runs
-		// (FlushUploads below). The transforms go again only after ViewerSetInstanceTransforms changed them.
-		if (viewer.m_IsInstanceBufferDirty)
-		{
-			if (UploadInstanceRows(device, viewer.m_InstanceBuffer, viewer.m_Draws))
-			{
-				viewer.m_IsInstanceBufferDirty = false;
-			}
-			else
-			{
-				CORE_LOG_ERROR
-				(
-					"render: the instance transforms could not be uploaded, this frame draws stale ones"
-				);
-			}
-		}
-
-		const u32 instanceIndexBytes =
-			static_cast<u32>(drawLists.m_InstanceIndices.size() * sizeof(u32));
-
-		if (instanceIndexBytes != 0 &&
-			!UploadToBuffer
-			(
-				device,
-				viewer.m_InstanceIndexBuffer,
-				0,
-				drawLists.m_InstanceIndices.data(),
-				instanceIndexBytes
-			))
-		{
-			CORE_LOG_ERROR
-			(
-				"render: the instance index list could not be uploaded, this frame draws stale instances"
-			);
-		}
-
-		// The shadow map alone needs a sampler of the viewer; the other slots keep what `samplers` holds.
-		const auto fillEnvironment = [&](TextureHandle* bindings, SamplerHandle* samplers)
-		{
-			bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_SpecularCube;
-			bindings[SAMPLER_SLOT_BRDF] = viewer.m_BrdfLut;
-			bindings[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowMap;
-			samplers[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowSampler;
-		};
-
-		// Records the batches of a camera pass: model materials (constants, 13 textures with their own samplers) or the graph
-		// material. The camera goes in once per pass (the background's push serves the opaque draws), the frame data once per
-		// pipeline bind, a model material only when a batch has another one than the batch before, the graph material's
-		// textures once; the instance transforms come from the instance buffer, bound once. Pushes and bindings last until the
-		// render pass ends (Device.h), also across a pipeline change, so what a batch skips is still in place.
+		// The camera passes of ViewerRender: the opaque scene, the transmission pass, and the blended surfaces.
 		enum class DrawPass : u8
 		{
 			OPAQUE_PASS,
 			TRANSMISSION,
 			BLEND,
 		};
-		// The opaque scene of the transmission pass as the atlas texture (SceneColorAtlas.h) and what finds a pixel in it.
-		const u32 sceneLevelCount = SceneColorLevelCount(viewer.m_Width, viewer.m_Height);
-		TransmissionConstants transmissionConstants = {};
-		transmissionConstants.m_ViewProjection = viewProjection;
-		transmissionConstants.m_Picture[0] = static_cast<f32>(viewer.m_Width);
-		transmissionConstants.m_Picture[1] = static_cast<f32>(viewer.m_Height);
-		transmissionConstants.m_Picture[2] = static_cast<f32>(sceneLevelCount);
-		const auto recordDraws = [&](const std::vector<ViewerDrawBatch>& batches,
-									 DrawPass drawPass,
-									 TextureHandle sceneAtlas = {})
+
+		// What the passes of one ViewerRender share: the viewer, the constants of the frame and the frame graph textures the
+		// passes create and read. It lives on ViewerRender's stack and the passes capture it by reference: they run in
+		// ExecuteFrameGraph, before ViewerRender returns. The textures and names must stay here, not in the block that adds the passes
+		// that use them (a Release-only crash otherwise: Debug keeps the dead stack slots intact).
+		struct ViewerFrame
 		{
-			// the camera is pushed again: the pass stands alone
-			const bool isBlendPass = drawPass != DrawPass::OPAQUE_PASS;
-			const bool isTransmissionPass = drawPass == DrawPass::TRANSMISSION;
-			BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
-			BindModelVertexStreams(device, viewer);
-			// With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
-			// in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
-			const bool graphDraw = usesGraphMaterial;
-			const auto pickPipeline = [&](GraphicsPipelineHandle graph,
-										  GraphicsPipelineHandle transmission,
-										  GraphicsPipelineHandle blend,
-										  GraphicsPipelineHandle opaque)
+			ViewerFrame(Device& device, ModelViewer& viewer)
+				: m_Device(device)
+				, m_Viewer(viewer)
+				, m_Cost(viewer.m_FrameCost)
+				, m_Graph(viewer.m_FrameGraph)
+				, m_DrawLists(viewer.m_DrawLists)
 			{
-				if (graphDraw)
-				{
-					return graph;
-				}
+			}
 
-				if (isTransmissionPass)
-				{
-					return transmission;
-				}
+			Device& m_Device;
+			ModelViewer& m_Viewer;
+			ViewerFrameCost& m_Cost;
+			FrameGraph& m_Graph;
+			ViewerDrawLists& m_DrawLists;
+			core::Vec3 m_Eye = {};
+			core::Mat4 m_ViewProjection = {};
+			ViewConstantsVertex m_ViewConstants = {};
+			FrameConstantsFragment m_FrameConstants = {};
+			// The opaque scene of the transmission pass as the atlas texture (SceneColorAtlas.h) and what finds a pixel in it.
+			TransmissionConstants m_TransmissionConstants = {};
+			ViewerPostConstants m_PostConstants = {};
+			ShadowFit m_ShadowFit;
+			bool m_HasShadow = false;
+			bool m_UsesGraphMaterial = false;
+			u32 m_SceneLevelCount = 0;
+			u32 m_BloomLevels = 0;
+			FrameGraphTexture m_Target;
+			FrameGraphTexture m_ShadowTexture;
+			// created by the Viewer pass: the forward passes' linear light, input of the post passes
+			FrameGraphTexture m_HdrColor;
+			// created by the Viewer pass, loaded and tested (not written) by the Transparent pass
+			FrameGraphTexture m_ViewerDepth;
+			// The blurred chain of the opaque scene: level 1 is a 13-tap downsample of the scene, each next level one of the level
+			// before (Post.hlsl PSSceneDown). Every level is a texture of its own: a render pass draws into one level of one texture.
+			FrameGraphTexture m_SceneLevels[SCENE_COLOR_MAX_LEVELS];
+			char m_SceneNames[SCENE_COLOR_MAX_LEVELS][24] = {};
+			FrameGraphTexture m_SceneAtlas;
+			char m_BloomNames[2][VIEWER_MAX_BLOOM_LEVELS][24] = {};
+			FrameGraphTexture m_BloomDown[VIEWER_MAX_BLOOM_LEVELS];
+			// the last level is its own down level: nothing coarser to add
+			FrameGraphTexture m_BloomUp[VIEWER_MAX_BLOOM_LEVELS];
+		};
 
-				return isBlendPass ? blend : opaque;
-			};
-
-			const GraphicsPipelineHandle singleSided = pickPipeline
+		// Orbit camera: looks at the centre of the model's bounding sphere from a distance that fits it. Sets the eye, the
+		// view-projection matrix and the vertex constants of the camera.
+		void SetUpCamera(ViewerFrame& frame, const ViewerCamera& view)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			CORE_ASSERT_MESSAGE
 			(
-				viewer.m_GraphPipelines.m_Pipeline,
-				viewer.m_TransmissionPipeline,
-				viewer.m_BlendPipeline,
-				viewer.m_ModelPipeline
+				viewer.m_Width != 0 && viewer.m_Height != 0,
+				"the viewer picture has no size"
 			);
 
-			const GraphicsPipelineHandle mirrored = pickPipeline
+			const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);
+			const f32 grownExtent =
+				core::Length
+				(
+					viewer.m_GrownBoundingSphere.m_Center - viewer.m_BoundingSphere.m_Center
+				) +
+				viewer.m_GrownBoundingSphere.m_Radius;
+			const f32 distance =
+				radius / std::sin(view.m_FieldOfView * 0.5f) * FIT_MARGIN * view.m_DistanceScale;
+			const core::Vec3 orbitCenter = viewer.m_BoundingSphere.m_Center;
+			const core::Vec3 eye = orbitCenter +
+				core::Vec3{ .x = std::cos(view.m_Pitch) * std::sin(view.m_Yaw),
+							.y = std::sin(view.m_Pitch),
+							.z = std::cos(view.m_Pitch) * std::cos(view.m_Yaw) } *
+					distance;
+			const f32 aspect = static_cast<f32>(viewer.m_Width) / static_cast<f32>(viewer.m_Height);
+			const core::Mat4 viewProjection = Multiply
 			(
-				viewer.m_GraphPipelineMirrored,
-				viewer.m_TransmissionPipelineMirrored,
-				viewer.m_BlendPipelineMirrored,
-				viewer.m_ModelPipelineMirrored
+				core::Perspective
+				(
+					view.m_FieldOfView,
+					aspect,
+					std::fmax(distance - std::fmax(radius * 2.0f, grownExtent), radius * 0.05f),
+					distance + std::fmax(radius * 4.0f, grownExtent)
+				),
+				LookAt
+				(
+					eye,
+					orbitCenter,
+					{
+						.x = 0.0f,
+						.y = 1.0f,
+						.z = 0.0f,
+					}
+				)
 			);
 
-			GraphicsPipelineHandle doubleSided = viewer.m_ModelPipelineDoubleSided;
-			if (isTransmissionPass)
-			{
-				doubleSided = viewer.m_TransmissionPipelineDoubleSided;
-			}
-			else if (isBlendPass)
-			{
-				doubleSided = viewer.m_BlendPipelineDoubleSided;
-			}
+			frame.m_Eye = eye;
+			frame.m_ViewProjection = viewProjection;
+			frame.m_ViewConstants.m_ViewProjection = viewProjection;
+			frame.m_ViewConstants.m_InverseViewProjection = InvertMatrix(viewProjection);
+		}
 
-			const u32 frameSlot =
-				graphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
-			GraphicsPipelineHandle boundPipeline = singleSided;
-			bool pipelineChanged = true;
-			u32 boundMaterial = NO_BOUND_MATERIAL;
-			// Every draw of a graph material samples the same textures: its slots that hold one, white in the others.
-			TextureHandle graphBindings[VIEWER_TEXTURE_SLOT_COUNT];
-			SamplerHandle graphSamplers[VIEWER_TEXTURE_SLOT_COUNT] = {};
-			if (graphDraw)
+		// The fragment constants of the frame: camera, exposure, irradiance, direct lights, and the shadow of the first
+		// shadow-casting directional light (also sets whether the frame has a shadow).
+		void FillFrameConstants(ViewerFrame& frame, const ViewerCamera& view)
+		{
+			ModelViewer& viewer = frame.m_Viewer;
+			CORE_ASSERT_MESSAGE
+			(
+				viewer.m_SpecularMipCount >= 1,
+				"the environment has no specular mip"
+			);
+
+			FrameConstantsFragment& frameConstants = frame.m_FrameConstants;
+			frameConstants.m_CameraPosition[0] = frame.m_Eye.x;
+			frameConstants.m_CameraPosition[1] = frame.m_Eye.y;
+			frameConstants.m_CameraPosition[2] = frame.m_Eye.z;
+			std::memcpy(frameConstants.m_Sh, viewer.m_ShIrradiance, sizeof frameConstants.m_Sh);
+			frameConstants.m_ExposureAndSpecularMip[0] = view.m_Exposure;
+			frameConstants.m_ExposureAndSpecularMip[1] =
+				static_cast<f32>(viewer.m_SpecularMipCount - 1);
+
+			frameConstants.m_ExposureAndSpecularMip[2] = view.m_EnvironmentRotation;
+			frameConstants.m_ExposureAndSpecularMip[3] = view.m_BackgroundPeak;
+			// Direct lights and the shadow map of the first shadow-casting directional light.
+			ShaderLights lights;
+			PackLights(viewer.m_Lights, lights);
+			std::memcpy(frameConstants.m_Lights, lights.m_Lights, sizeof frameConstants.m_Lights);
+			frameConstants.m_LightInfo[0] = static_cast<f32>(lights.m_Count);
+			frameConstants.m_LightInfo[1] = static_cast<f32>(viewer.m_Shadow.m_PcfRadius);
+			ShadowFit shadowFit;
+			if (viewer.m_Shadow.m_IsEnabled)
 			{
-				for (u32 slot = 0; slot < PBR_CORE_TEXTURE_COUNT; ++slot)
+				if (const LightRecord* caster = FindLight(viewer.m_Lights, lights.m_ShadowCaster))
 				{
-					const bool hasTexture = slot < MATERIAL_TEXTURE_SLOT_COUNT &&
-						core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot]) !=
-							nullptr;
-					graphBindings[slot] =
-						hasTexture ? viewer.m_GraphTextures[slot] : viewer.m_DefaultWhite;
+					shadowFit = FitDirectionalShadow
+					(
+						caster->m_Direction,
+						viewer.m_GrownBoundingSphere,
+						viewer.m_Shadow.m_Resolution
+					);
 				}
-
-				fillEnvironment(graphBindings, graphSamplers);
 			}
 
-			BindGraphicsPipeline(device, singleSided);
-			BindVertexStorageBuffers
+			frame.m_ShadowFit = shadowFit;
+			frame.m_HasShadow = shadowFit.m_Resolution != 0;
+			if (frame.m_HasShadow)
+			{
+				frameConstants.m_ShadowViewProjection = shadowFit.m_ViewProjection;
+				frameConstants.m_ShadowParameters[0] =
+					ShadowDepthBias(viewer.m_Shadow.m_DepthBiasTexels, shadowFit);
+
+				frameConstants.m_ShadowParameters[1] =
+					viewer.m_Shadow.m_NormalBiasTexels * shadowFit.m_WorldUnitsPerTexel;
+				frameConstants.m_ShadowParameters[2] =
+					1.0f / static_cast<f32>(shadowFit.m_Resolution);
+
+				frameConstants.m_ShadowParameters[3] = 1.0f;
+			}
+		}
+
+		// What the shadow pass has put in place so far.
+		struct ShadowPassState
+		{
+			bool m_IsMaskPipelineBound = false;
+			bool m_IsAnyPipelineBound = false;
+			u32 m_BoundMaterial = NO_BOUND_MATERIAL; // of the masked batches
+		};
+
+		// Binds the pipeline a shadow batch needs when it is not the bound one, with the pushes that belong to the bind.
+		void BindShadowBatchPipeline(
+			ViewerFrame& frame,
+			const ViewConstantsVertex& shadowView,
+			const ViewerDrawBatch& batch,
+			ShadowPassState& state
+		)
+		{
+			Device& device = frame.m_Device;
+			const ModelViewer& viewer = frame.m_Viewer;
+			const bool isMasked = batch.m_IsMasked;
+			if (state.m_IsAnyPipelineBound && isMasked == state.m_IsMaskPipelineBound)
+			{
+				return;
+			}
+
+			BindGraphicsPipeline
 			(
 				device,
-				VERTEX_STORAGE_SLOT_INSTANCES,
-				&viewer.m_InstanceBuffer,
-				1
+				isMasked ? viewer.m_ShadowMaskPipeline : viewer.m_ShadowPipeline
 			);
 
-			if (isBlendPass)
+			if (!state.m_IsAnyPipelineBound)
 			{
-				// The background pushed the camera for the opaque draws; this pass does not count on being merged with theirs.
+				// Once for the pass: a push or binding lasts until the pass ends (Device.h), also across
+				// pipelines.
 				PushVertexConstants
 				(
 					device,
-					cost,
+					frame.m_Cost,
 					VERTEX_UNIFORM_SLOT_VIEW,
-					&viewConstants,
-					sizeof viewConstants
+					&shadowView,
+					sizeof shadowView
+				);
+
+				BindVertexStorageBuffers
+				(
+					device,
+					VERTEX_STORAGE_SLOT_INSTANCES,
+					&viewer.m_InstanceBuffer,
+					1
 				);
 			}
 
-			for (const ViewerDrawBatch& batch : batches)
+			state.m_IsMaskPipelineBound = isMasked;
+			state.m_IsAnyPipelineBound = true;
+			if (isMasked)
 			{
-				const ViewerMaterial& material = viewer.m_Materials[batch.m_Material];
-				GraphicsPipelineHandle wantedPipeline = singleSided;
-				if (batch.m_Variant == ViewerPipelineVariant::DOUBLE_SIDED)
+				// The mask shader reads nothing from slot 0, below its material's slot; the frame data fills
+				// it, once for every bind of the pipeline.
+				PushFragmentConstants
+				(
+					device,
+					frame.m_Cost,
+					FRAGMENT_UNIFORM_SLOT_FRAME,
+					&frame.m_FrameConstants,
+					sizeof frame.m_FrameConstants
+				);
+			}
+		}
+
+		// The alpha test of a masked shadow batch reads its material's base colour texture, alpha factor and cutoff.
+		void BindShadowMaskMaterial(
+			ViewerFrame& frame,
+			const ViewerDrawBatch& batch,
+			ShadowPassState& state
+		)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			CORE_ASSERT(batch.m_Material < viewer.m_Materials.size());
+			state.m_BoundMaterial = batch.m_Material;
+			const ViewerMaterial& material = viewer.m_Materials[batch.m_Material];
+			PushFragmentConstants
+			(
+				frame.m_Device,
+				frame.m_Cost,
+				FRAGMENT_UNIFORM_SLOT_MATERIAL,
+				&material.m_Constants,
+				sizeof material.m_Constants
+			);
+
+			const TextureHandle base = material.m_Textures[PBR_SLOT_BASE_COLOR];
+			const SamplerHandle sampler =
+				viewer.m_Samplers[material.m_Samplers[PBR_SLOT_BASE_COLOR]];
+			BindFragmentTextures(frame.m_Device, 0, &base, &sampler, 1);
+		}
+
+		// Records the shadow casters into the shadow map: unmasked batches first, then the masked ones grouped by material.
+		void RecordShadowPass(ViewerFrame& frame)
+		{
+			Device& device = frame.m_Device;
+			const ModelViewer& viewer = frame.m_Viewer;
+			BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
+			BindModelVertexStreams(device, viewer);
+			ViewConstantsVertex shadowView = {};
+			// the light is the camera of this pass
+			shadowView.m_ViewProjection = frame.m_ShadowFit.m_ViewProjection;
+			ShadowPassState state;
+			// Unmasked batches first, then the masked ones grouped by material (BuildViewerDrawBatchesSystem).
+			for (const ViewerDrawBatch& batch : frame.m_DrawLists.m_ShadowBatches)
+			{
+				BindShadowBatchPipeline(frame, shadowView, batch, state);
+				if (batch.m_IsMasked && batch.m_Material != state.m_BoundMaterial)
 				{
-					wantedPipeline = doubleSided;
-				}
-				else if (batch.m_Variant == ViewerPipelineVariant::MIRRORED)
-				{
-					wantedPipeline = mirrored;
-				}
-
-				if (wantedPipeline != boundPipeline)
-				{
-					boundPipeline = wantedPipeline;
-					BindGraphicsPipeline(device, boundPipeline);
-					pipelineChanged = true;
-				}
-
-				if (pipelineChanged)
-				{
-					PushFragmentConstants
-					(
-						device,
-						cost,
-						frameSlot,
-						&frameConstants,
-						sizeof frameConstants
-					);
-
-					if (isTransmissionPass)
-					{
-						PushFragmentConstants
-						(
-							device,
-							cost,
-							FRAGMENT_UNIFORM_SLOT_TRANSMISSION,
-							&transmissionConstants,
-							sizeof transmissionConstants
-						);
-					}
-
-					if (graphDraw)
-					{
-						PushFragmentConstants
-						(
-							device,
-							cost,
-							0,
-							viewer.m_GraphCompile.m_Parameters.data(),
-							static_cast<u32>
-							(
-								viewer.m_GraphCompile.m_Parameters.size() * sizeof(f32)
-							)
-						);
-
-						BindFragmentTextures
-						(
-							device,
-							0,
-							graphBindings,
-							graphSamplers,
-							VIEWER_TEXTURE_SLOT_COUNT
-						);
-					}
-
-					pipelineChanged = false;
-				}
-
-				if (!graphDraw && batch.m_Material != boundMaterial)
-				{
-					boundMaterial = batch.m_Material;
-					PushFragmentConstants
-					(
-						device,
-						cost,
-						FRAGMENT_UNIFORM_SLOT_MATERIAL,
-						&material.m_Constants,
-						sizeof material.m_Constants
-					);
-
-					TextureHandle bindings[PBR_TRANSMISSION_SAMPLER_COUNT];
-					// an empty one: the texture's own sampler
-					SamplerHandle samplers[PBR_TRANSMISSION_SAMPLER_COUNT] = {};
-
-					for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
-					{
-						bindings[PbrRegisterOfSlot(slot)] = material.m_Textures[slot];
-						samplers[PbrRegisterOfSlot(slot)] =
-							viewer.m_Samplers[material.m_Samplers[slot]];
-					}
-
-					fillEnvironment(bindings, samplers);
-					if (isTransmissionPass)
-					{
-						bindings[PBR_SCENE_COLOR_REGISTER] = sceneAtlas;
-						samplers[PBR_SCENE_COLOR_REGISTER] = viewer.m_PostSampler;
-					}
-
-					BindFragmentTextures
-					(
-						device,
-						0,
-						bindings,
-						samplers,
-						isTransmissionPass ? PBR_TRANSMISSION_SAMPLER_COUNT
-										   : PBR_MODEL_SAMPLER_COUNT
-					);
+					BindShadowMaskMaterial(frame, batch, state);
 				}
 
 				DrawIndexed
@@ -2359,335 +2089,909 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 					batch.m_FirstInstance
 				);
 
-				++cost.m_DrawCalls;
+				++frame.m_Cost.m_DrawCalls;
 			}
+		}
+
+		// Imports the shadow map and adds the pass that renders the casters into it.
+		void AddShadowPass(ViewerFrame& frame)
+		{
+			CORE_ASSERT(frame.m_HasShadow);
+			const ShadowFit& shadowFit = frame.m_ShadowFit;
+			frame.m_ShadowTexture = ImportTexture
+			(
+				frame.m_Graph,
+				{ .m_DebugName = "ViewerShadowMap",
+				  .m_Width = shadowFit.m_Resolution,
+				  .m_Height = shadowFit.m_Resolution,
+				  .m_Format = TextureFormat::D16 },
+				false,
+				PackTextureHandle(frame.m_Viewer.m_ShadowMap)
+			);
+
+			AddPass
+			(
+				frame.m_Graph,
+				"Shadow",
+				[&frame](FrameGraphPassBuilder& builder)
+				{
+					FrameGraphAttachmentDesc depthDecl = { .m_HasClear = true };
+					depthDecl.m_ClearValue.m_Value[0] = 1.0f;
+					WriteDepthAttachment(builder, frame.m_ShadowTexture, depthDecl);
+				},
+				[&frame](const FrameGraphPassContext&)
+				{
+					RecordShadowPass(frame);
+				}
+			);
+		}
+
+		// Resets the frame graph, imports the colour target as its output and adds the shadow pass when the frame has a shadow.
+		void BeginFrameGraph(ViewerFrame& frame)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			ResetFrameGraph(frame.m_Graph);
+			frame.m_Target = ImportTexture
+			(
+				frame.m_Graph,
+				{ .m_DebugName = "ViewerColor",
+				  .m_Width = viewer.m_Width,
+				  .m_Height = viewer.m_Height,
+				  .m_Format = TextureFormat::RGBA8 },
+				false,
+				PackTextureHandle(viewer.m_ColorTarget)
+			);
+
+			MarkOutput(frame.m_Graph, frame.m_Target);
+			if (frame.m_HasShadow)
+			{
+				AddShadowPass(frame);
+			}
+		}
+
+		// Lists the draws the camera sees, picks the level of detail of each, and builds the instanced batches of the passes.
+		void BuildFrameDrawLists(ViewerFrame& frame, const ViewerCamera& view)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			// Pixels one world unit covers at distance 1, for the level of detail choice.
+			const f32 lodPixelsPerWorldUnit =
+				static_cast<f32>(viewer.m_Height) / (2.0f * std::tan(view.m_FieldOfView * 0.5f));
+
+			const f64 drawListStart = GetTimeInSeconds();
+			const core::Frustum cameraFrustum = core::ExtractFrustum(frame.m_ViewProjection);
+			ViewerDrawLists& drawLists = frame.m_DrawLists;
+			BuildViewerDrawListsSystem
+			(
+				drawLists,
+				viewer.m_Draws,
+				viewer.m_Materials,
+				frame.m_UsesGraphMaterial,
+				frame.m_Eye,
+				&cameraFrustum
+			);
+
+			// The level of detail of every listed draw, then the instanced batches of the three passes.
+			drawLists.m_DrawRanges.resize(viewer.m_Draws.size());
+			for (const std::vector<u32>* order : { &drawLists.m_OpaqueDraws,
+												   &drawLists.m_TransmissionDraws,
+												   &drawLists.m_BlendDraws })
+			{
+				for (const u32 drawIndex : *order)
+				{
+					CORE_ASSERT(drawIndex < viewer.m_Draws.size());
+					drawLists.m_DrawRanges[drawIndex] = ChooseDrawRange
+					(
+						viewer,
+						viewer.m_Draws[drawIndex],
+						frame.m_Eye,
+						lodPixelsPerWorldUnit
+					);
+				}
+			}
+
+			BuildViewerDrawBatchesSystem
+			(
+				drawLists,
+				viewer.m_Draws,
+				viewer.m_Materials,
+				frame.m_UsesGraphMaterial,
+				frame.m_HasShadow
+			);
+
+			frame.m_Cost.m_DrawListMs = GetMilliseconds(drawListStart, GetTimeInSeconds());
+		}
+
+		// The frame's instance rows go into the upload ring now and reach the GPU in one copy pass before the graph runs
+		// (FlushUploads in FinishFrame). The transforms go again only after ViewerSetInstanceTransforms changed them.
+		void UploadFrameInstances(ViewerFrame& frame)
+		{
+			ModelViewer& viewer = frame.m_Viewer;
+			Device& device = frame.m_Device;
+			if (viewer.m_IsInstanceBufferDirty)
+			{
+				if (UploadInstanceRows(device, viewer.m_InstanceBuffer, viewer.m_Draws))
+				{
+					viewer.m_IsInstanceBufferDirty = false;
+				}
+				else
+				{
+					CORE_LOG_ERROR
+					(
+						"render: the instance transforms could not be uploaded, this frame draws stale ones"
+					);
+				}
+			}
+
+			const ViewerDrawLists& drawLists = frame.m_DrawLists;
+			const u32 instanceIndexBytes =
+				static_cast<u32>(drawLists.m_InstanceIndices.size() * sizeof(u32));
+
+			if (instanceIndexBytes != 0 &&
+				!UploadToBuffer
+				(
+					device,
+					viewer.m_InstanceIndexBuffer,
+					0,
+					drawLists.m_InstanceIndices.data(),
+					instanceIndexBytes
+				))
+			{
+				CORE_LOG_ERROR
+				(
+					"render: the instance index list could not be uploaded, this frame draws stale instances"
+				);
+			}
+		}
+
+		// The shadow map alone needs a sampler of the viewer; the other slots keep what `samplers` holds.
+		void FillEnvironmentBindings(
+			const ModelViewer& viewer,
+			TextureHandle* bindings,
+			SamplerHandle* samplers
+		)
+		{
+			CORE_ASSERT(bindings != nullptr && samplers != nullptr);
+			bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_SpecularCube;
+			bindings[SAMPLER_SLOT_BRDF] = viewer.m_BrdfLut;
+			bindings[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowMap;
+			samplers[SAMPLER_SLOT_SHADOW] = viewer.m_ShadowSampler;
+		}
+
+		// The opaque scene of the transmission pass as the atlas texture (SceneColorAtlas.h) and what finds a pixel in it.
+		void FillTransmissionConstants(ViewerFrame& frame)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			frame.m_SceneLevelCount = SceneColorLevelCount(viewer.m_Width, viewer.m_Height);
+			TransmissionConstants& constants = frame.m_TransmissionConstants;
+			constants.m_ViewProjection = frame.m_ViewProjection;
+			constants.m_Picture[0] = static_cast<f32>(viewer.m_Width);
+			constants.m_Picture[1] = static_cast<f32>(viewer.m_Height);
+			constants.m_Picture[2] = static_cast<f32>(frame.m_SceneLevelCount);
+		}
+
+		// What a camera pass records its batches with: the pass kind, its three pipelines and, for a graph material, the textures
+		// every draw samples.
+		struct CameraPassState
+		{
+			DrawPass m_DrawPass = DrawPass::OPAQUE_PASS;
+			bool m_IsBlendPass = false;
+			bool m_IsTransmissionPass = false;
+			// With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
+			// in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
+			bool m_IsGraphDraw = false;
+			u32 m_FrameSlot = FRAGMENT_UNIFORM_SLOT_FRAME;
+			TextureHandle m_SceneAtlas;
+			GraphicsPipelineHandle m_SingleSided;
+			GraphicsPipelineHandle m_Mirrored;
+			GraphicsPipelineHandle m_DoubleSided;
+			// Every draw of a graph material samples the same textures: its slots that hold one, white in the others.
+			TextureHandle m_GraphBindings[VIEWER_TEXTURE_SLOT_COUNT];
+			SamplerHandle m_GraphSamplers[VIEWER_TEXTURE_SLOT_COUNT] = {};
 		};
 
-		// created by the Viewer pass, loaded and tested (not written) by the Transparent pass
-		FrameGraphTexture viewerDepth;
-		AddPass
-		(
-			graph,
-			"Viewer",
-			[&](FrameGraphPassBuilder& builder)
+		// The graph material's pipeline, or the one of the pass kind.
+		GraphicsPipelineHandle PickPassPipeline(
+			const CameraPassState& state,
+			GraphicsPipelineHandle graph,
+			GraphicsPipelineHandle transmission,
+			GraphicsPipelineHandle blend,
+			GraphicsPipelineHandle opaque
+		)
+		{
+			if (state.m_IsGraphDraw)
 			{
-				if (hasShadow)
-				{
-					SampleTexture(builder, shadowTexture);
-				}
-
-				FrameGraphAttachmentDesc colorDecl = { .m_HasClear = true };
-				for (u32 c = 0; c < 4; ++c)
-				{
-					colorDecl.m_ClearValue.m_Value[c] = VIEWER_CLEAR_COLOR[c];
-				}
-
-				hdrColor = CreateTransientTexture
-				(
-					builder,
-					{ .m_DebugName = "ViewerHdr",
-					  .m_Width = viewer.m_Width,
-					  .m_Height = viewer.m_Height,
-					  .m_Format = VIEWER_HDR_FORMAT }
-				);
-
-				WriteColorAttachment(builder, hdrColor, colorDecl);
-				viewerDepth = CreateTransientTexture
-				(
-					builder,
-					{ .m_DebugName = "ViewerDepth",
-					  .m_Width = viewer.m_Width,
-					  .m_Height = viewer.m_Height,
-					  .m_Format = TextureFormat::D32F }
-				);
-
-				FrameGraphAttachmentDesc depthDecl = { .m_HasClear = true };
-				depthDecl.m_ClearValue.m_Value[0] = 1.0f;
-				WriteDepthAttachment(builder, viewerDepth, depthDecl);
-			},
-			[&](const FrameGraphPassContext&)
-			{
-				// 1. The environment as the background: one triangle over the whole target, no depth.
-				{
-					TextureHandle bindings[VIEWER_TEXTURE_SLOT_COUNT];
-					for (u32 slot = 0; slot < VIEWER_TEXTURE_SLOT_COUNT; ++slot)
-					{
-						bindings[slot] = viewer.m_DefaultWhite;
-					}
-
-					SamplerHandle samplers[VIEWER_TEXTURE_SLOT_COUNT] = {};
-					fillEnvironment(bindings, samplers);
-					if (!core::IsNullHandle(viewer.m_BackgroundCube))
-					{
-						// the backdrop's own, larger, unfiltered cube
-						bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_BackgroundCube;
-					}
-
-					BindGraphicsPipeline(device, viewer.m_BackgroundPipeline);
-					// Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
-					PushVertexConstants
-					(
-						device,
-						cost,
-						VERTEX_UNIFORM_SLOT_VIEW,
-						&viewConstants,
-						sizeof viewConstants
-					);
-
-					PushFragmentConstants
-					(
-						device,
-						cost,
-						FRAGMENT_UNIFORM_SLOT_FRAME,
-						&frameConstants,
-						sizeof frameConstants
-					);
-
-					BindFragmentTextures(device, 0, bindings, samplers, VIEWER_TEXTURE_SLOT_COUNT);
-					Draw(device, 3, 1, 0, 0);
-					++cost.m_DrawCalls;
-				}
-				// 2. The opaque and alpha-masked instances: one instanced draw per batch.
-				recordDraws(drawLists.m_OpaqueBatches, DrawPass::OPAQUE_PASS);
+				return graph;
 			}
-		);
 
-		// These outlive the `if` below: the passes added inside it run later, in ExecuteFrameGraph, and capture them by reference.
-		// Declared inside the block they would be dead stack by then (a Release-only crash: Debug keeps the slots intact).
-		// The blurred chain of the opaque scene: level 1 is a 13-tap downsample of the scene, each next level one of the level
-		// before (Post.hlsl PSSceneDown). Every level is a texture of its own: a render pass draws into one level of one texture.
-		FrameGraphTexture sceneLevels[SCENE_COLOR_MAX_LEVELS];
-		char sceneNames[SCENE_COLOR_MAX_LEVELS][24];
-		const auto recordSceneCopy = [&](GraphicsPipelineHandle pipeline,
-										 ViewerPostConstants constants,
-										 u32 sourceWidth,
-										 u32 sourceHeight,
-										 const TextureHandle(&textures)[SCENE_ATLAS_SAMPLER_COUNT],
-										 u32 textureCount)
+			if (state.m_IsTransmissionPass)
+			{
+				return transmission;
+			}
+
+			return state.m_IsBlendPass ? blend : opaque;
+		}
+
+		// Sets the pass kind of a camera pass and the pipelines it draws with.
+		void ChoosePassPipelines(
+			const ModelViewer& viewer,
+			bool isGraphDraw,
+			DrawPass drawPass,
+			CameraPassState& state
+		)
+		{
+			state.m_DrawPass = drawPass;
+			state.m_IsBlendPass = drawPass != DrawPass::OPAQUE_PASS;
+			state.m_IsTransmissionPass = drawPass == DrawPass::TRANSMISSION;
+			state.m_IsGraphDraw = isGraphDraw;
+			state.m_SingleSided = PickPassPipeline
+			(
+				state,
+				viewer.m_GraphPipelines.m_Pipeline,
+				viewer.m_TransmissionPipeline,
+				viewer.m_BlendPipeline,
+				viewer.m_ModelPipeline
+			);
+
+			state.m_Mirrored = PickPassPipeline
+			(
+				state,
+				viewer.m_GraphPipelineMirrored,
+				viewer.m_TransmissionPipelineMirrored,
+				viewer.m_BlendPipelineMirrored,
+				viewer.m_ModelPipelineMirrored
+			);
+
+			state.m_DoubleSided = viewer.m_ModelPipelineDoubleSided;
+			if (state.m_IsTransmissionPass)
+			{
+				state.m_DoubleSided = viewer.m_TransmissionPipelineDoubleSided;
+			}
+			else if (state.m_IsBlendPass)
+			{
+				state.m_DoubleSided = viewer.m_BlendPipelineDoubleSided;
+			}
+
+			state.m_FrameSlot =
+				isGraphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
+		}
+
+		// The textures a graph material's draws sample: the slots that hold a texture, white in the others, plus the environment.
+		void FillGraphMaterialBindings(
+			Device& device,
+			const ModelViewer& viewer,
+			CameraPassState& state
+		)
+		{
+			for (u32 slot = 0; slot < PBR_CORE_TEXTURE_COUNT; ++slot)
+			{
+				const bool hasTexture = slot < MATERIAL_TEXTURE_SLOT_COUNT &&
+					core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot]) !=
+						nullptr;
+				state.m_GraphBindings[slot] =
+					hasTexture ? viewer.m_GraphTextures[slot] : viewer.m_DefaultWhite;
+			}
+
+			FillEnvironmentBindings(viewer, state.m_GraphBindings, state.m_GraphSamplers);
+		}
+
+		// The start of a camera pass: its buffers, its first pipeline and, for the blend pass, the camera.
+		void BeginCameraPass(
+			ViewerFrame& frame,
+			DrawPass drawPass,
+			TextureHandle sceneAtlas,
+			CameraPassState& state
+		)
+		{
+			Device& device = frame.m_Device;
+			const ModelViewer& viewer = frame.m_Viewer;
+			BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
+			BindModelVertexStreams(device, viewer);
+			ChoosePassPipelines(viewer, frame.m_UsesGraphMaterial, drawPass, state);
+			state.m_SceneAtlas = sceneAtlas;
+			if (state.m_IsGraphDraw)
+			{
+				FillGraphMaterialBindings(device, viewer, state);
+			}
+
+			BindGraphicsPipeline(device, state.m_SingleSided);
+			BindVertexStorageBuffers
+			(
+				device,
+				VERTEX_STORAGE_SLOT_INSTANCES,
+				&viewer.m_InstanceBuffer,
+				1
+			);
+
+			if (state.m_IsBlendPass)
+			{
+				// The background pushed the camera for the opaque draws; this pass does not count on being merged with theirs.
+				PushVertexConstants
+				(
+					device,
+					frame.m_Cost,
+					VERTEX_UNIFORM_SLOT_VIEW,
+					&frame.m_ViewConstants,
+					sizeof frame.m_ViewConstants
+				);
+			}
+		}
+
+		// The pipeline of a batch's variant.
+		GraphicsPipelineHandle WantedPipeline(
+			const CameraPassState& state,
+			ViewerPipelineVariant variant
+		)
+		{
+			if (variant == ViewerPipelineVariant::DOUBLE_SIDED)
+			{
+				return state.m_DoubleSided;
+			}
+
+			if (variant == ViewerPipelineVariant::MIRRORED)
+			{
+				return state.m_Mirrored;
+			}
+
+			return state.m_SingleSided;
+		}
+
+		// The pushes and bindings that go with a pipeline bind: the frame data, the transmission data, the graph material.
+		void PushPipelineBindData(ViewerFrame& frame, const CameraPassState& state)
+		{
+			Device& device = frame.m_Device;
+			PushFragmentConstants
+			(
+				device,
+				frame.m_Cost,
+				state.m_FrameSlot,
+				&frame.m_FrameConstants,
+				sizeof frame.m_FrameConstants
+			);
+
+			if (state.m_IsTransmissionPass)
+			{
+				PushFragmentConstants
+				(
+					device,
+					frame.m_Cost,
+					FRAGMENT_UNIFORM_SLOT_TRANSMISSION,
+					&frame.m_TransmissionConstants,
+					sizeof frame.m_TransmissionConstants
+				);
+			}
+
+			if (state.m_IsGraphDraw)
+			{
+				const std::vector<f32>& parameters = frame.m_Viewer.m_GraphCompile.m_Parameters;
+				PushFragmentConstants
+				(
+					device,
+					frame.m_Cost,
+					0,
+					parameters.data(),
+					static_cast<u32>(parameters.size() * sizeof(f32))
+				);
+
+				BindFragmentTextures
+				(
+					device,
+					0,
+					state.m_GraphBindings,
+					state.m_GraphSamplers,
+					VIEWER_TEXTURE_SLOT_COUNT
+				);
+			}
+		}
+
+		// A model material's constants, its textures with their own samplers, the environment, and in the transmission pass the
+		// opaque scene.
+		void BindModelMaterial(
+			ViewerFrame& frame,
+			const CameraPassState& state,
+			const ViewerMaterial& material
+		)
+		{
+			Device& device = frame.m_Device;
+			const ModelViewer& viewer = frame.m_Viewer;
+			PushFragmentConstants
+			(
+				device,
+				frame.m_Cost,
+				FRAGMENT_UNIFORM_SLOT_MATERIAL,
+				&material.m_Constants,
+				sizeof material.m_Constants
+			);
+
+			TextureHandle bindings[PBR_TRANSMISSION_SAMPLER_COUNT];
+			// an empty one: the texture's own sampler
+			SamplerHandle samplers[PBR_TRANSMISSION_SAMPLER_COUNT] = {};
+
+			for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
+			{
+				bindings[PbrRegisterOfSlot(slot)] = material.m_Textures[slot];
+				samplers[PbrRegisterOfSlot(slot)] = viewer.m_Samplers[material.m_Samplers[slot]];
+			}
+
+			FillEnvironmentBindings(viewer, bindings, samplers);
+			if (state.m_IsTransmissionPass)
+			{
+				bindings[PBR_SCENE_COLOR_REGISTER] = state.m_SceneAtlas;
+				samplers[PBR_SCENE_COLOR_REGISTER] = viewer.m_PostSampler;
+			}
+
+			BindFragmentTextures
+			(
+				device,
+				0,
+				bindings,
+				samplers,
+				state.m_IsTransmissionPass ? PBR_TRANSMISSION_SAMPLER_COUNT
+										   : PBR_MODEL_SAMPLER_COUNT
+			);
+		}
+
+		// Records the batches of a camera pass: model materials (constants, 13 textures with their own samplers) or the graph
+		// material. The camera goes in once per pass (the background's push serves the opaque draws), the frame data once per
+		// pipeline bind, a model material only when a batch has another one than the batch before, the graph material's
+		// textures once; the instance transforms come from the instance buffer, bound once. Pushes and bindings last until the
+		// render pass ends (Device.h), also across a pipeline change, so what a batch skips is still in place.
+		void RecordCameraPass(
+			ViewerFrame& frame,
+			const std::vector<ViewerDrawBatch>& batches,
+			DrawPass drawPass,
+			TextureHandle sceneAtlas = {}
+		)
+		{
+			Device& device = frame.m_Device;
+			const ModelViewer& viewer = frame.m_Viewer;
+			// the camera is pushed again: the pass stands alone
+			CameraPassState state;
+			BeginCameraPass(frame, drawPass, sceneAtlas, state);
+			GraphicsPipelineHandle boundPipeline = state.m_SingleSided;
+			bool pipelineChanged = true;
+			u32 boundMaterial = NO_BOUND_MATERIAL;
+			for (const ViewerDrawBatch& batch : batches)
+			{
+				CORE_ASSERT(batch.m_Material < viewer.m_Materials.size());
+				const ViewerMaterial& material = viewer.m_Materials[batch.m_Material];
+				const GraphicsPipelineHandle wantedPipeline =
+					WantedPipeline(state, batch.m_Variant);
+
+				if (wantedPipeline != boundPipeline)
+				{
+					boundPipeline = wantedPipeline;
+					BindGraphicsPipeline(device, boundPipeline);
+					pipelineChanged = true;
+				}
+
+				if (pipelineChanged)
+				{
+					PushPipelineBindData(frame, state);
+					pipelineChanged = false;
+				}
+
+				if (!state.m_IsGraphDraw && batch.m_Material != boundMaterial)
+				{
+					boundMaterial = batch.m_Material;
+					BindModelMaterial(frame, state, material);
+				}
+
+				DrawIndexed
+				(
+					device,
+					batch.m_IndexCount,
+					batch.m_InstanceCount,
+					batch.m_FirstIndex,
+					batch.m_BaseVertex,
+					batch.m_FirstInstance
+				);
+
+				++frame.m_Cost.m_DrawCalls;
+			}
+		}
+
+		// The environment as the background: one triangle over the whole target, no depth.
+		void RecordBackground(ViewerFrame& frame)
+		{
+			Device& device = frame.m_Device;
+			const ModelViewer& viewer = frame.m_Viewer;
+			TextureHandle bindings[VIEWER_TEXTURE_SLOT_COUNT];
+			for (u32 slot = 0; slot < VIEWER_TEXTURE_SLOT_COUNT; ++slot)
+			{
+				bindings[slot] = viewer.m_DefaultWhite;
+			}
+
+			SamplerHandle samplers[VIEWER_TEXTURE_SLOT_COUNT] = {};
+			FillEnvironmentBindings(viewer, bindings, samplers);
+			if (!core::IsNullHandle(viewer.m_BackgroundCube))
+			{
+				// the backdrop's own, larger, unfiltered cube
+				bindings[SAMPLER_SLOT_SPECULAR] = viewer.m_BackgroundCube;
+			}
+
+			BindGraphicsPipeline(device, viewer.m_BackgroundPipeline);
+			// Uniforms are pushed after the pipeline they belong to is bound (SDL checks the slots against the pipeline).
+			PushVertexConstants
+			(
+				device,
+				frame.m_Cost,
+				VERTEX_UNIFORM_SLOT_VIEW,
+				&frame.m_ViewConstants,
+				sizeof frame.m_ViewConstants
+			);
+
+			PushFragmentConstants
+			(
+				device,
+				frame.m_Cost,
+				FRAGMENT_UNIFORM_SLOT_FRAME,
+				&frame.m_FrameConstants,
+				sizeof frame.m_FrameConstants
+			);
+
+			BindFragmentTextures(device, 0, bindings, samplers, VIEWER_TEXTURE_SLOT_COUNT);
+			Draw(device, 3, 1, 0, 0);
+			++frame.m_Cost.m_DrawCalls;
+		}
+
+		// Declares what the Viewer pass reads and creates: the HDR colour and the depth, both cleared.
+		void DeclareViewerPass(ViewerFrame& frame, FrameGraphPassBuilder& builder)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			if (frame.m_HasShadow)
+			{
+				SampleTexture(builder, frame.m_ShadowTexture);
+			}
+
+			FrameGraphAttachmentDesc colorDecl = { .m_HasClear = true };
+			for (u32 c = 0; c < 4; ++c)
+			{
+				colorDecl.m_ClearValue.m_Value[c] = VIEWER_CLEAR_COLOR[c];
+			}
+
+			frame.m_HdrColor = CreateTransientTexture
+			(
+				builder,
+				{ .m_DebugName = "ViewerHdr",
+				  .m_Width = viewer.m_Width,
+				  .m_Height = viewer.m_Height,
+				  .m_Format = VIEWER_HDR_FORMAT }
+			);
+
+			WriteColorAttachment(builder, frame.m_HdrColor, colorDecl);
+			frame.m_ViewerDepth = CreateTransientTexture
+			(
+				builder,
+				{ .m_DebugName = "ViewerDepth",
+				  .m_Width = viewer.m_Width,
+				  .m_Height = viewer.m_Height,
+				  .m_Format = TextureFormat::D32F }
+			);
+
+			FrameGraphAttachmentDesc depthDecl = { .m_HasClear = true };
+			depthDecl.m_ClearValue.m_Value[0] = 1.0f;
+			WriteDepthAttachment(builder, frame.m_ViewerDepth, depthDecl);
+		}
+
+		// The Viewer pass: the background, then the opaque and alpha-masked instances.
+		void AddViewerPass(ViewerFrame& frame)
+		{
+			AddPass
+			(
+				frame.m_Graph,
+				"Viewer",
+				[&frame](FrameGraphPassBuilder& builder)
+				{
+					DeclareViewerPass(frame, builder);
+				},
+				[&frame](const FrameGraphPassContext&)
+				{
+					// 1. The environment as the background: one triangle over the whole target, no depth.
+					RecordBackground(frame);
+					// 2. The opaque and alpha-masked instances: one instanced draw per batch.
+					RecordCameraPass
+					(
+						frame,
+						frame.m_DrawLists.m_OpaqueBatches,
+						DrawPass::OPAQUE_PASS
+					);
+				}
+			);
+		}
+
+		// A fullscreen draw of a pass that blurs and packs the opaque scene: pipeline, constants (the first texture's texel size
+		// in m_Texel) and its textures, all with the post sampler.
+		void RecordSceneCopy(
+			ViewerFrame& frame,
+			GraphicsPipelineHandle pipeline,
+			ViewerPostConstants constants,
+			u32 sourceWidth,
+			u32 sourceHeight,
+			const TextureHandle (&textures)[SCENE_ATLAS_SAMPLER_COUNT],
+			u32 textureCount
+		)
 		{
 			constants.m_Texel[0] = 1.0f / static_cast<f32>(sourceWidth);
 			constants.m_Texel[1] = 1.0f / static_cast<f32>(sourceHeight);
 			SamplerHandle samplers[SCENE_ATLAS_SAMPLER_COUNT];
 			for (SamplerHandle& sampler : samplers)
 			{
-				sampler = viewer.m_PostSampler;
+				sampler = frame.m_Viewer.m_PostSampler;
 			}
 
-			BindGraphicsPipeline(device, pipeline);
-			PushFragmentConstants(device, cost, 0, &constants, sizeof constants);
-			BindFragmentTextures(device, 0, textures, samplers, textureCount);
-			Draw(device, 3, 1, 0, 0);
-			++cost.m_PostPasses;
-		};
+			BindGraphicsPipeline(frame.m_Device, pipeline);
+			PushFragmentConstants(frame.m_Device, frame.m_Cost, 0, &constants, sizeof constants);
+			BindFragmentTextures(frame.m_Device, 0, textures, samplers, textureCount);
+			Draw(frame.m_Device, 3, 1, 0, 0);
+			++frame.m_Cost.m_PostPasses;
+		}
 
-		FrameGraphTexture sceneAtlas;
-		if (!drawLists.m_TransmissionBatches.empty())
+		// Declares a scene chain level: it samples the level before and creates its own texture.
+		void DeclareSceneDown(ViewerFrame& frame, FrameGraphPassBuilder& builder, u32 level)
 		{
-			for (u32 level = 1; level < sceneLevelCount; ++level)
+			CORE_ASSERT(level >= 1 && level < SCENE_COLOR_MAX_LEVELS);
+			const ModelViewer& viewer = frame.m_Viewer;
+			SampleTexture(builder, level == 1 ? frame.m_HdrColor : frame.m_SceneLevels[level - 1]);
+			std::snprintf
+			(
+				frame.m_SceneNames[level],
+				sizeof frame.m_SceneNames[level],
+				"ViewerSceneLevel%u",
+				level
+			);
+
+			frame.m_SceneLevels[level] = CreateTransientTexture
+			(
+				builder,
+				{ .m_DebugName = frame.m_SceneNames[level],
+				  .m_Width = SceneColorLevelExtent(viewer.m_Width, level),
+				  .m_Height = SceneColorLevelExtent(viewer.m_Height, level),
+				  .m_Format = VIEWER_HDR_FORMAT }
+			);
+
+			WriteColorAttachment(builder, frame.m_SceneLevels[level], {});
+		}
+
+		// Records a scene chain level: a 13-tap downsample of the level before.
+		void RecordSceneDown(ViewerFrame& frame, const FrameGraphPassContext& context, u32 level)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			TextureHandle textures[SCENE_ATLAS_SAMPLER_COUNT] = {};
+			textures[0] = ResolveGraphTexture
+			(
+				context,
+				level == 1 ? frame.m_HdrColor : frame.m_SceneLevels[level - 1]
+			);
+
+			RecordSceneCopy
+			(
+				frame,
+				viewer.m_SceneDownPipeline,
+				ViewerPostConstants{},
+				SceneColorLevelExtent(viewer.m_Width, level - 1),
+				SceneColorLevelExtent(viewer.m_Height, level - 1),
+				textures,
+				1
+			);
+		}
+
+		// Declares the atlas pass: it samples the scene and every chain level and creates the atlas texture.
+		void DeclareSceneAtlas(ViewerFrame& frame, FrameGraphPassBuilder& builder)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			SampleTexture(builder, frame.m_HdrColor);
+			for (u32 level = 1; level < frame.m_SceneLevelCount; ++level)
+			{
+				SampleTexture(builder, frame.m_SceneLevels[level]);
+			}
+
+			frame.m_SceneAtlas = CreateTransientTexture
+			(
+				builder,
+				{ .m_DebugName = "ViewerSceneAtlas",
+				  .m_Width = SceneColorAtlasWidth(viewer.m_Width),
+				  .m_Height = viewer.m_Height,
+				  .m_Format = VIEWER_HDR_FORMAT }
+			);
+
+			WriteColorAttachment(builder, frame.m_SceneAtlas, {});
+		}
+
+		// Records the atlas pass: the scene and its chain levels packed into one texture.
+		void RecordSceneAtlas(ViewerFrame& frame, const FrameGraphPassContext& context)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			// A slot of a level this picture has no use for reads the scene again: every slot must hold a texture.
+			const TextureHandle scene = ResolveGraphTexture(context, frame.m_HdrColor);
+			TextureHandle textures[SCENE_ATLAS_SAMPLER_COUNT];
+			for (u32 slot = 0; slot < SCENE_ATLAS_SAMPLER_COUNT; ++slot)
+			{
+				textures[slot] = scene;
+			}
+
+			for (u32 level = 1; level < frame.m_SceneLevelCount; ++level)
+			{
+				textures[SCENE_ATLAS_FIRST_LEVEL_SLOT + level - 1] =
+					ResolveGraphTexture(context, frame.m_SceneLevels[level]);
+			}
+
+			ViewerPostConstants constants = {};
+			constants.m_Threshold[0] = static_cast<f32>(viewer.m_Width);
+			constants.m_Threshold[1] = static_cast<f32>(viewer.m_Height);
+			constants.m_Threshold[2] = static_cast<f32>(frame.m_SceneLevelCount);
+			RecordSceneCopy
+			(
+				frame,
+				viewer.m_SceneAtlasPipeline,
+				constants,
+				viewer.m_Width,
+				viewer.m_Height,
+				textures,
+				SCENE_ATLAS_SAMPLER_COUNT
+			);
+		}
+
+		// The passes that blur the opaque scene and pack it into the atlas, then the transmission pass: same colour and depth
+		// attachments, loaded; the surfaces refract the atlas of the opaque scene.
+		void AddTransmissionPasses(ViewerFrame& frame)
+		{
+			CORE_ASSERT(frame.m_SceneLevelCount <= SCENE_COLOR_MAX_LEVELS);
+			for (u32 level = 1; level < frame.m_SceneLevelCount; ++level)
 			{
 				AddPass
 				(
-					graph,
+					frame.m_Graph,
 					"SceneDown",
-					[&, level](FrameGraphPassBuilder& builder)
+					[&frame, level](FrameGraphPassBuilder& builder)
 					{
-						SampleTexture(builder, level == 1 ? hdrColor : sceneLevels[level - 1]);
-						std::snprintf
-						(
-							sceneNames[level],
-							sizeof sceneNames[level],
-							"ViewerSceneLevel%u",
-							level
-						);
-
-						sceneLevels[level] = CreateTransientTexture
-						(
-							builder,
-							{ .m_DebugName = sceneNames[level],
-							  .m_Width = SceneColorLevelExtent(viewer.m_Width, level),
-							  .m_Height = SceneColorLevelExtent(viewer.m_Height, level),
-							  .m_Format = VIEWER_HDR_FORMAT }
-						);
-
-						WriteColorAttachment(builder, sceneLevels[level], {});
+						DeclareSceneDown(frame, builder, level);
 					},
-					[&, level](const FrameGraphPassContext& context)
+					[&frame, level](const FrameGraphPassContext& context)
 					{
-						TextureHandle textures[SCENE_ATLAS_SAMPLER_COUNT] = {};
-						textures[0] = ResolveGraphTexture
-						(
-							context,
-							level == 1 ? hdrColor : sceneLevels[level - 1]
-						);
-
-						recordSceneCopy
-						(
-							viewer.m_SceneDownPipeline,
-							ViewerPostConstants{},
-							SceneColorLevelExtent(viewer.m_Width, level - 1),
-							SceneColorLevelExtent(viewer.m_Height, level - 1),
-							textures,
-							1
-						);
+						RecordSceneDown(frame, context, level);
 					}
 				);
 			}
 
 			AddPass
 			(
-				graph,
+				frame.m_Graph,
 				"SceneAtlas",
-				[&](FrameGraphPassBuilder& builder)
+				[&frame](FrameGraphPassBuilder& builder)
 				{
-					SampleTexture(builder, hdrColor);
-					for (u32 level = 1; level < sceneLevelCount; ++level)
-					{
-						SampleTexture(builder, sceneLevels[level]);
-					}
-
-					sceneAtlas = CreateTransientTexture
-					(
-						builder,
-						{ .m_DebugName = "ViewerSceneAtlas",
-						  .m_Width = SceneColorAtlasWidth(viewer.m_Width),
-						  .m_Height = viewer.m_Height,
-						  .m_Format = VIEWER_HDR_FORMAT }
-					);
-
-					WriteColorAttachment(builder, sceneAtlas, {});
+					DeclareSceneAtlas(frame, builder);
 				},
-				[&](const FrameGraphPassContext& context)
+				[&frame](const FrameGraphPassContext& context)
 				{
-					// A slot of a level this picture has no use for reads the scene again: every slot must hold a texture.
-					const TextureHandle scene = ResolveGraphTexture(context, hdrColor);
-					TextureHandle textures[SCENE_ATLAS_SAMPLER_COUNT];
-					for (u32 slot = 0; slot < SCENE_ATLAS_SAMPLER_COUNT; ++slot)
-					{
-						textures[slot] = scene;
-					}
-
-					for (u32 level = 1; level < sceneLevelCount; ++level)
-					{
-						textures[SCENE_ATLAS_FIRST_LEVEL_SLOT + level - 1] =
-							ResolveGraphTexture(context, sceneLevels[level]);
-					}
-
-					ViewerPostConstants constants = {};
-					constants.m_Threshold[0] = static_cast<f32>(viewer.m_Width);
-					constants.m_Threshold[1] = static_cast<f32>(viewer.m_Height);
-					constants.m_Threshold[2] = static_cast<f32>(sceneLevelCount);
-					recordSceneCopy
-					(
-						viewer.m_SceneAtlasPipeline,
-						constants,
-						viewer.m_Width,
-						viewer.m_Height,
-						textures,
-						SCENE_ATLAS_SAMPLER_COUNT
-					);
+					RecordSceneAtlas(frame, context);
 				}
 			);
 
 			// The transmission pass: same colour and depth attachments, loaded; the surfaces refract the atlas of the opaque scene.
 			AddPass
 			(
-				graph,
+				frame.m_Graph,
 				"Transmission",
-				[&](FrameGraphPassBuilder& builder)
+				[&frame](FrameGraphPassBuilder& builder)
 				{
-					if (hasShadow)
+					if (frame.m_HasShadow)
 					{
-						SampleTexture(builder, shadowTexture);
+						SampleTexture(builder, frame.m_ShadowTexture);
 					}
 
-					SampleTexture(builder, sceneAtlas);
-					WriteColorAttachment(builder, hdrColor, { .m_KeepsContents = true });
-					WriteDepthAttachment(builder, viewerDepth, { .m_KeepsContents = true });
+					SampleTexture(builder, frame.m_SceneAtlas);
+					WriteColorAttachment(builder, frame.m_HdrColor, { .m_KeepsContents = true });
+					WriteDepthAttachment(builder, frame.m_ViewerDepth, { .m_KeepsContents = true });
 				},
-				[&](const FrameGraphPassContext& context)
+				[&frame](const FrameGraphPassContext& context)
 				{
-					recordDraws
+					RecordCameraPass
 					(
-						drawLists.m_TransmissionBatches,
+						frame,
+						frame.m_DrawLists.m_TransmissionBatches,
 						DrawPass::TRANSMISSION,
-						ResolveGraphTexture(context, sceneAtlas)
+						ResolveGraphTexture(context, frame.m_SceneAtlas)
 					);
 				}
 			);
 		}
 
-		if (!drawLists.m_BlendBatches.empty())
+		// The transparent pass: same colour and depth attachments, loaded; it only reads the depth the opaque pass wrote
+		// (the blend pipelines have depth writes off). The compiler merges it into the Viewer render pass.
+		void AddTransparentPass(ViewerFrame& frame)
 		{
-			// The transparent pass: same colour and depth attachments, loaded; it only reads the depth the opaque pass wrote
-			// (the blend pipelines have depth writes off). The compiler merges it into the Viewer render pass.
 			AddPass
 			(
-				graph,
+				frame.m_Graph,
 				"Transparent",
-				[&](FrameGraphPassBuilder& builder)
+				[&frame](FrameGraphPassBuilder& builder)
 				{
-					if (hasShadow)
+					if (frame.m_HasShadow)
 					{
-						SampleTexture(builder, shadowTexture);
+						SampleTexture(builder, frame.m_ShadowTexture);
 					}
 
-					WriteColorAttachment(builder, hdrColor, { .m_KeepsContents = true });
-					WriteDepthAttachment(builder, viewerDepth, { .m_KeepsContents = true });
+					WriteColorAttachment(builder, frame.m_HdrColor, { .m_KeepsContents = true });
+					WriteDepthAttachment(builder, frame.m_ViewerDepth, { .m_KeepsContents = true });
 				},
-				[&](const FrameGraphPassContext&)
+				[&frame](const FrameGraphPassContext&)
 				{
-					recordDraws(drawLists.m_BlendBatches, DrawPass::BLEND);
+					RecordCameraPass(frame, frame.m_DrawLists.m_BlendBatches, DrawPass::BLEND);
 				}
 			);
 		}
 
-		// Post-processing: bloom levels (each half the size of the one before, the first half the picture), then the composite that
-		// adds the bloom to the scene, applies exposure and the tone curve and writes the RGBA8 picture.
-		const ViewerBloomSettings& bloom = viewer.m_Bloom;
-		const u32 bloomLevels = bloom.m_IsEnabled && bloom.m_Intensity > 0.0f
-			? ViewerBloomLevelCount(viewer.m_Width, viewer.m_Height, bloom.m_LevelCount)
-			: 0;
-		ViewerPostConstants postConstants = {};
-		postConstants.m_ExposureBloom[0] = view.m_Exposure;
-		postConstants.m_ExposureBloom[1] = bloomLevels != 0 ? bloom.m_Intensity : 0.0f;
-		postConstants.m_ExposureBloom[2] = bloom.m_Scatter;
-		postConstants.m_Threshold[0] = bloom.m_Threshold;
-		postConstants.m_Threshold[1] = bloom.m_Knee;
+		// The constants of the post passes: exposure and the bloom settings (the bloom level count is what the picture can hold).
+		void FillPostConstants(ViewerFrame& frame, const ViewerCamera& view)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			const ViewerBloomSettings& bloom = viewer.m_Bloom;
+			frame.m_BloomLevels = bloom.m_IsEnabled && bloom.m_Intensity > 0.0f
+				? ViewerBloomLevelCount(viewer.m_Width, viewer.m_Height, bloom.m_LevelCount)
+				: 0;
+			ViewerPostConstants& postConstants = frame.m_PostConstants;
+			postConstants.m_ExposureBloom[0] = view.m_Exposure;
+			postConstants.m_ExposureBloom[1] = frame.m_BloomLevels != 0 ? bloom.m_Intensity : 0.0f;
+			postConstants.m_ExposureBloom[2] = bloom.m_Scatter;
+			postConstants.m_Threshold[0] = bloom.m_Threshold;
+			postConstants.m_Threshold[1] = bloom.m_Knee;
+		}
+
 		// Fullscreen draw of one post pass: its pipeline, constants (the first texture's texel size in m_Texel) and 1 or 2 textures.
-		const auto recordPost = [&](GraphicsPipelineHandle pipeline,
-									ViewerPostConstants constants,
-									u32 firstWidth,
-									u32 firstHeight,
-									TextureHandle first,
-									TextureHandle second)
+		void RecordPost(
+			ViewerFrame& frame,
+			GraphicsPipelineHandle pipeline,
+			ViewerPostConstants constants,
+			u32 firstWidth,
+			u32 firstHeight,
+			TextureHandle first,
+			TextureHandle second
+		)
 		{
 			constants.m_Texel[0] = 1.0f / static_cast<f32>(firstWidth);
 			constants.m_Texel[1] = 1.0f / static_cast<f32>(firstHeight);
 			const TextureHandle textures[2] = { first, second };
-			const SamplerHandle samplers[2] = { viewer.m_PostSampler, viewer.m_PostSampler };
-			BindGraphicsPipeline(device, pipeline);
-			PushFragmentConstants(device, cost, 0, &constants, sizeof constants);
-			BindFragmentTextures(device, 0, textures, samplers, core::IsNullHandle(second) ? 1 : 2);
-			Draw(device, 3, 1, 0, 0);
-			++cost.m_PostPasses;
-		};
+			const SamplerHandle samplers[2] =
+			{
+				frame.m_Viewer.m_PostSampler,
+				frame.m_Viewer.m_PostSampler,
+			};
 
-		char bloomNames[2][VIEWER_MAX_BLOOM_LEVELS][24];
-		FrameGraphTexture bloomDown[VIEWER_MAX_BLOOM_LEVELS];
-		// the last level is its own down level: nothing coarser to add
-		FrameGraphTexture bloomUp[VIEWER_MAX_BLOOM_LEVELS];
-		const auto declareLevel = [&](FrameGraphPassBuilder& builder, u32 level, bool isUp)
+			BindGraphicsPipeline(frame.m_Device, pipeline);
+			PushFragmentConstants(frame.m_Device, frame.m_Cost, 0, &constants, sizeof constants);
+			BindFragmentTextures
+			(
+				frame.m_Device,
+				0,
+				textures,
+				samplers,
+				core::IsNullHandle(second) ? 1 : 2
+			);
+
+			Draw(frame.m_Device, 3, 1, 0, 0);
+			++frame.m_Cost.m_PostPasses;
+		}
+
+		// Creates the texture of a bloom level (down or up chain) and makes it the pass's colour attachment.
+		void DeclareBloomLevel(
+			ViewerFrame& frame,
+			FrameGraphPassBuilder& builder,
+			u32 level,
+			bool isUp
+		)
 		{
-			char* name = bloomNames[isUp ? 1 : 0][level];
+			CORE_ASSERT(level < VIEWER_MAX_BLOOM_LEVELS);
+			const ModelViewer& viewer = frame.m_Viewer;
+			char* name = frame.m_BloomNames[isUp ? 1 : 0][level];
 			std::snprintf
 			(
 				name,
-				sizeof bloomNames[0][0],
+				sizeof frame.m_BloomNames[0][0],
 				isUp ? "ViewerBloomUp%u" : "ViewerBloomDown%u",
 				level
 			);
 
-			FrameGraphTexture& texture = isUp ? bloomUp[level] : bloomDown[level];
+			FrameGraphTexture& texture = isUp ? frame.m_BloomUp[level] : frame.m_BloomDown[level];
 			texture = CreateTransientTexture
 			(
 				builder,
@@ -2698,150 +3002,252 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			);
 
 			WriteColorAttachment(builder, texture, {});
-		};
+		}
 
-		for (u32 level = 0; level < bloomLevels; ++level)
+		// Records a bloom down level: the bright pass of the scene for level 0, else a downsample of the level before.
+		void RecordBloomDown(ViewerFrame& frame, const FrameGraphPassContext& context, u32 level)
 		{
-			AddPass
+			const ModelViewer& viewer = frame.m_Viewer;
+			RecordPost
 			(
-				graph,
-				level == 0 ? "BloomBright" : "BloomDown",
-				[&, level](FrameGraphPassBuilder& builder)
-				{
-					SampleTexture(builder, level == 0 ? hdrColor : bloomDown[level - 1]);
-					declareLevel(builder, level, false);
-				},
-				[&, level](const FrameGraphPassContext& context)
-				{
-					recordPost
-					(
-						level == 0 ? viewer.m_BloomBrightPipeline : viewer.m_BloomDownPipeline,
-						postConstants,
-						level == 0 ? viewer.m_Width : BloomLevelExtent(viewer.m_Width, level - 1),
-						level == 0 ? viewer.m_Height : BloomLevelExtent(viewer.m_Height, level - 1),
-						ResolveGraphTexture(context, level == 0 ? hdrColor : bloomDown[level - 1]),
-						TextureHandle{}
-					);
-				}
-			);
-		}
-
-		if (bloomLevels != 0)
-		{
-			bloomUp[bloomLevels - 1] = bloomDown[bloomLevels - 1];
-		}
-
-		for (u32 step = 1; step < bloomLevels; ++step)
-		{
-			// from the second coarsest level up to the first
-			const u32 level = bloomLevels - 1 - step;
-			AddPass
-			(
-				graph,
-				"BloomUp",
-				[&, level](FrameGraphPassBuilder& builder)
-				{
-					SampleTexture(builder, bloomUp[level + 1]);
-					SampleTexture(builder, bloomDown[level]);
-					declareLevel(builder, level, true);
-				},
-				[&, level](const FrameGraphPassContext& context)
-				{
-					recordPost
-					(
-						viewer.m_BloomUpPipeline,
-						postConstants,
-						BloomLevelExtent(viewer.m_Width, level + 1),
-						BloomLevelExtent(viewer.m_Height, level + 1),
-						ResolveGraphTexture(context, bloomUp[level + 1]),
-						ResolveGraphTexture(context, bloomDown[level])
-					);
-				}
-			);
-		}
-
-		AddPass
-		(
-			graph,
-			"Composite",
-			[&](FrameGraphPassBuilder& builder)
-			{
-				SampleTexture(builder, hdrColor);
-				if (bloomLevels != 0)
-				{
-					SampleTexture(builder, bloomUp[0]);
-				}
-
-				WriteColorAttachment(builder, target, {});
-			},
-			[&](const FrameGraphPassContext& context)
-			{
-				const TextureHandle scene = ResolveGraphTexture(context, hdrColor);
-				recordPost
+				frame,
+				level == 0 ? viewer.m_BloomBrightPipeline : viewer.m_BloomDownPipeline,
+				frame.m_PostConstants,
+				level == 0 ? viewer.m_Width : BloomLevelExtent(viewer.m_Width, level - 1),
+				level == 0 ? viewer.m_Height : BloomLevelExtent(viewer.m_Height, level - 1),
+				ResolveGraphTexture
 				(
-					viewer.m_CompositePipeline,
-					postConstants,
-					viewer.m_Width,
-					viewer.m_Height,
-					scene,
-					bloomLevels != 0 ? ResolveGraphTexture(context, bloomUp[0]) : scene
+					context,
+					level == 0 ? frame.m_HdrColor : frame.m_BloomDown[level - 1]
+				),
+				TextureHandle{}
+			);
+		}
+
+		// Records a bloom up level: the coarser up level added to the down level of the same size.
+		void RecordBloomUp(ViewerFrame& frame, const FrameGraphPassContext& context, u32 level)
+		{
+			const ModelViewer& viewer = frame.m_Viewer;
+			RecordPost
+			(
+				frame,
+				viewer.m_BloomUpPipeline,
+				frame.m_PostConstants,
+				BloomLevelExtent(viewer.m_Width, level + 1),
+				BloomLevelExtent(viewer.m_Height, level + 1),
+				ResolveGraphTexture(context, frame.m_BloomUp[level + 1]),
+				ResolveGraphTexture(context, frame.m_BloomDown[level])
+			);
+		}
+
+		// Bloom levels (each half the size of the one before, the first half the picture): the down chain, then the up chain.
+		void AddBloomPasses(ViewerFrame& frame)
+		{
+			const u32 bloomLevels = frame.m_BloomLevels;
+			CORE_ASSERT(bloomLevels <= VIEWER_MAX_BLOOM_LEVELS);
+			for (u32 level = 0; level < bloomLevels; ++level)
+			{
+				AddPass
+				(
+					frame.m_Graph,
+					level == 0 ? "BloomBright" : "BloomDown",
+					[&frame, level](FrameGraphPassBuilder& builder)
+					{
+						SampleTexture
+						(
+							builder,
+							level == 0 ? frame.m_HdrColor : frame.m_BloomDown[level - 1]
+						);
+
+						DeclareBloomLevel(frame, builder, level, false);
+					},
+					[&frame, level](const FrameGraphPassContext& context)
+					{
+						RecordBloomDown(frame, context, level);
+					}
 				);
 			}
-		);
 
-		if (pixels != nullptr)
+			if (bloomLevels != 0)
+			{
+				frame.m_BloomUp[bloomLevels - 1] = frame.m_BloomDown[bloomLevels - 1];
+			}
+
+			for (u32 step = 1; step < bloomLevels; ++step)
+			{
+				// from the second coarsest level up to the first
+				const u32 level = bloomLevels - 1 - step;
+				AddPass
+				(
+					frame.m_Graph,
+					"BloomUp",
+					[&frame, level](FrameGraphPassBuilder& builder)
+					{
+						SampleTexture(builder, frame.m_BloomUp[level + 1]);
+						SampleTexture(builder, frame.m_BloomDown[level]);
+						DeclareBloomLevel(frame, builder, level, true);
+					},
+					[&frame, level](const FrameGraphPassContext& context)
+					{
+						RecordBloomUp(frame, context, level);
+					}
+				);
+			}
+		}
+
+		// The composite adds the bloom to the scene, applies exposure and the tone curve and writes the RGBA8 picture; with pixels
+		// requested, a readback pass follows.
+		void AddCompositePasses(ViewerFrame& frame, bool isReadbackWanted)
 		{
 			AddPass
 			(
-				graph,
-				"Readback",
-				[&](FrameGraphPassBuilder& builder)
+				frame.m_Graph,
+				"Composite",
+				[&frame](FrameGraphPassBuilder& builder)
 				{
-					ReadbackTexture(builder, target);
+					SampleTexture(builder, frame.m_HdrColor);
+					if (frame.m_BloomLevels != 0)
+					{
+						SampleTexture(builder, frame.m_BloomUp[0]);
+					}
+
+					WriteColorAttachment(builder, frame.m_Target, {});
 				},
-				[](const FrameGraphPassContext&)
+				[&frame](const FrameGraphPassContext& context)
 				{
+					const TextureHandle scene = ResolveGraphTexture(context, frame.m_HdrColor);
+					RecordPost
+					(
+						frame,
+						frame.m_Viewer.m_CompositePipeline,
+						frame.m_PostConstants,
+						frame.m_Viewer.m_Width,
+						frame.m_Viewer.m_Height,
+						scene,
+						frame.m_BloomLevels != 0 ? ResolveGraphTexture(context, frame.m_BloomUp[0])
+												 : scene
+					);
 				}
 			);
+
+			if (isReadbackWanted)
+			{
+				AddPass
+				(
+					frame.m_Graph,
+					"Readback",
+					[&frame](FrameGraphPassBuilder& builder)
+					{
+						ReadbackTexture(builder, frame.m_Target);
+					},
+					[](const FrameGraphPassContext&)
+					{
+					}
+				);
+			}
 		}
 
-		FrameGraphExecuteResult executed;
-		const bool isGraphValid = CompileFrameGraph(graph, viewer.m_FrameGraphPool);
-		const f64 recordStart = GetTimeInSeconds();
-		cost.m_GraphMs = GetMilliseconds(graphStart, recordStart) - cost.m_DrawListMs;
-		if (isGraphValid)
+		// Compiles and runs the frame graph, then submits the frame; fills the timings of the cost from graphStart on.
+		bool FinishFrame(
+			ViewerFrame& frame,
+			f64 setupStart,
+			f64 graphStart,
+			std::vector<u8>* pixels
+		)
 		{
-			// the instance rows and indices must be on the GPU before the passes read them
-			FlushUploads(device);
+			Device& device = frame.m_Device;
+			ViewerFrameCost& cost = frame.m_Cost;
+			ModelViewer& viewer = frame.m_Viewer;
+			FrameGraph& graph = frame.m_Graph;
+			FrameGraphExecuteResult executed;
+			const bool isGraphValid = CompileFrameGraph(graph, viewer.m_FrameGraphPool);
+			const f64 recordStart = GetTimeInSeconds();
+			cost.m_GraphMs = GetMilliseconds(graphStart, recordStart) - cost.m_DrawListMs;
+			if (isGraphValid)
+			{
+				// the instance rows and indices must be on the GPU before the passes read them
+				FlushUploads(device);
 
-			// The viewer's passes have no prepare step and it holds no job system.
-			executed = ExecuteFrameGraph
-			(
-				graph,
-				viewer.m_FrameGraphPool,
-				viewer.m_FrameGraphGpuPool,
-				device,
-				RenderContext{}
-			);
+				// The viewer's passes have no prepare step and it holds no job system.
+				executed = ExecuteFrameGraph
+				(
+					graph,
+					viewer.m_FrameGraphPool,
+					viewer.m_FrameGraphGpuPool,
+					device,
+					RenderContext{}
+				);
 
-			TrimGpuPool(viewer.m_FrameGraphPool, viewer.m_FrameGraphGpuPool, device);
+				TrimGpuPool(viewer.m_FrameGraphPool, viewer.m_FrameGraphGpuPool, device);
+			}
+			else
+			{
+				CORE_LOG_ERROR
+				(
+					"render: viewer frame graph invalid: %s",
+					DescribeFrameGraph(graph).c_str()
+				);
+			}
+
+			const f64 submitStart = GetTimeInSeconds();
+			cost.m_RecordMs = GetMilliseconds(recordStart, submitStart);
+			const bool isSubmitted = EndFrame(device, executed.m_ReadbackTexture, pixels);
+			const f64 frameEnd = GetTimeInSeconds();
+			cost.m_SubmitMs = GetMilliseconds(submitStart, frameEnd);
+			cost.m_TotalMs = GetMilliseconds(setupStart, frameEnd);
+
+			return isSubmitted && executed.m_Ok;
 		}
-		else
+	} // namespace
+
+	bool ViewerRender(ModelViewer& viewer, const ViewerCamera& view, std::vector<u8>* pixels)
+	{
+		PROFILE_ZONE("render::ViewerRender");
+		Device& device = *viewer.m_Device;
+		if (viewer.m_Draws.empty() || core::IsNullHandle(viewer.m_SpecularCube))
 		{
-			CORE_LOG_ERROR
-			(
-				"render: viewer frame graph invalid: %s",
-				DescribeFrameGraph(graph).c_str()
-			);
+			return false;
 		}
 
-		const f64 submitStart = GetTimeInSeconds();
-		cost.m_RecordMs = GetMilliseconds(recordStart, submitStart);
-		const bool isSubmitted = EndFrame(device, executed.m_ReadbackTexture, pixels);
-		const f64 frameEnd = GetTimeInSeconds();
-		cost.m_SubmitMs = GetMilliseconds(submitStart, frameEnd);
-		cost.m_TotalMs = GetMilliseconds(setupStart, frameEnd);
+		ViewerFrame frame(device, viewer);
+		ViewerFrameCost& cost = frame.m_Cost;
+		cost = {};
+		const f64 setupStart = GetTimeInSeconds();
+		SetUpCamera(frame, view);
+		FillFrameConstants(frame, view);
+		ViewerPollGraphMaterial(viewer);
+		frame.m_UsesGraphMaterial =
+			viewer.m_UsesGraphMaterial && IsComplete(viewer.m_GraphPipelines);
 
-		return isSubmitted && executed.m_Ok;
+		const f64 beginFrameStart = GetTimeInSeconds();
+		cost.m_SetupMs = GetMilliseconds(setupStart, beginFrameStart);
+		if (!BeginFrame(device))
+		{
+			return false;
+		}
+
+		const f64 graphStart = GetTimeInSeconds();
+		cost.m_BeginFrameMs = GetMilliseconds(beginFrameStart, graphStart);
+		BeginFrameGraph(frame);
+		BuildFrameDrawLists(frame, view);
+		UploadFrameInstances(frame);
+		FillTransmissionConstants(frame);
+		AddViewerPass(frame);
+		if (!frame.m_DrawLists.m_TransmissionBatches.empty())
+		{
+			AddTransmissionPasses(frame);
+		}
+
+		if (!frame.m_DrawLists.m_BlendBatches.empty())
+		{
+			AddTransparentPass(frame);
+		}
+
+		// Post-processing: bloom levels, then the composite.
+		FillPostConstants(frame, view);
+		AddBloomPasses(frame);
+		AddCompositePasses(frame, pixels != nullptr);
+
+		return FinishFrame(frame, setupStart, graphStart, pixels);
 	}
 } // namespace render

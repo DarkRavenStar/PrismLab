@@ -608,6 +608,14 @@ namespace material
 			}
 		}
 
+		// One graph node; each operand is an interface name, a node name or a constant.
+		struct Operand
+		{
+			const char* m_Interface = nullptr;
+			const char* m_Node = nullptr;
+			f32 m_Value = 0.0f;
+		};
+
 		// nodedef + nodegraph that implement prism_fresnel with standard nodes (the Schlick term of Compiler.cpp):
 		//   f0 = ((ior - 1) / (ior + 1))^2;  result = f0 + (1 - f0) * (1 - clamp(dot(normal, view), 0, 1))^5
 		void WriteFresnelDefinition(Writer& writer)
@@ -643,13 +651,6 @@ namespace material
 
 			const u32 graph = AddElement(document, root, "nodegraph", FRESNEL_NODEGRAPH);
 			SetAttribute(document, graph, "nodedef", FRESNEL_NODEDEF);
-			// One graph node; each operand is an interface name, a node name or a constant.
-			struct Operand
-			{
-				const char* m_Interface = nullptr;
-				const char* m_Node = nullptr;
-				f32 m_Value = 0.0f;
-			};
 			auto addOperand =
 				[&](u32 node, const char* input, const char* type, const Operand& operand)
 			{

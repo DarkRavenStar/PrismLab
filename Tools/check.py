@@ -3,6 +3,7 @@
 """Usage: python -I Tools/check.py [--fast] [--clean-after] [--enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...]
                                 [--require gpu,dxc,extension] [--allow-missing a,b] [--sanitizers] [--tidy] [-v]
        python -I Tools/check.py --selftest    # checks this script's own judgements; starts nothing
+       python -I Tools/check.py --function-baseline    # prints the rows of Tools/function_length_baseline.tsv for today's tree
 
 Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step).
 Run --compilers all once before committing.
@@ -35,7 +36,10 @@ format: files the formatter would change are a WARN; --enforce-format makes them
 check anything (no clang-format, no compiler for codeformat) fails too. The clang-format is the one of Tools/toolchains.py
 find_clang_format. A formatter or clang-tidy batch that crashed fails the step whatever the other batches returned.
 lint: also fails when more .cpp files than ANONYMOUS_NAMESPACE_ALLOWED have an anonymous namespace inside a named one (a number
-that only goes down: lower it when files are fixed); without a compiler for codeformat that part is only noted.
+that only goes down: lower it when files are fixed); without a compiler for codeformat that part is only noted. It fails on a
+production function (Source/ without Tests and Bench folders) over FUNCTION_LINES_MAX (100) lines that
+Tools/function_length_baseline.tsv does not list or that grew past its row, and on a struct/class/union defined inside a function
+body (move it to the file's anonymous namespace); a baseline row that is now too generous is a note asking to lower it.
 Logs of every step: build/check-logs/<compiler>-<step>.log. A second table prints the seconds of every step.
 Exit code = number of failed steps. A failed step prints the last lines of its output.
 """
@@ -773,7 +777,8 @@ def hot_container_report():
 def lint_step():
     """Layer check, integration lint, reflected-type lint and comment-name lint (Tools/check_*.py), each with its selftest, the
     include rule (Tools/include_order.py --selftest and --check), the learning-guide links (Tools/check_doc_links.py), the
-    banned containers and mutexes of the hot modules and the anonymous-namespace count. Returns (number of failed parts, output)."""
+    banned containers and mutexes of the hot modules, the function-length limit with its baseline, the function-local type ban
+    and the anonymous-namespace count. Returns (number of failed parts, output)."""
     output, code = "", 0
     # Every option the documentation promises must be on the parser.
     helped = run_limited([sys.executable, "-I", str(Path(__file__).resolve()), "--help"])
@@ -797,6 +802,9 @@ def lint_step():
     if banned:
         output += "\n".join(banned) + "\n"
         code += 1
+    failures, notes, summary = function_report()
+    output += "".join(line + "\n" for line in failures + notes) + summary + "\n"
+    code += bool(failures)
     state, count, listing = anonymous_namespace_report()
     if state == "ok":
         write_log("lint", "anonymous-namespace", listing)
@@ -840,6 +848,251 @@ def judge_anonymous_namespaces(state, count, text):
     if count < ANONYMOUS_NAMESPACE_ALLOWED:
         return False, f"{found}: lower ANONYMOUS_NAMESPACE_ALLOWED in Tools/check.py from {ANONYMOUS_NAMESPACE_ALLOWED} to {count}"
     return False, f"{found}, as many as allowed"
+
+
+# Power of Ten rule 4 / TigerStyle: a function fits on one screen. A function body over FUNCTION_LINES_MAX physical lines (the
+# line of its opening brace to the line of its closing brace) fails lint unless Tools/function_length_baseline.tsv lists it, and a
+# listed one may not grow past its recorded count. The list only shrinks: lower or drop a row when a function gets shorter
+# (python -I Tools/check.py --function-baseline prints the rows of today's tree). Production code only: Tests and Bench folders
+# are exempt. The scanner is a brace scanner over code with comments, literals and preprocessor lines blanked, not a C++ parser:
+# a constructor whose member-initializer list uses braces, a macro that expands to a function, or #if/#else branches that open
+# different braces can be missed or misread; FUNCTION_SCAN_SELFTEST in selftest() pins the cases it does handle.
+FUNCTION_SCAN_DIRS = ("Source",)
+FUNCTION_SCAN_SUFFIXES = (".h", ".hpp", ".cpp", ".inl")
+FUNCTION_SCAN_EXEMPT_PARTS = {"Tests", "Bench", "ThirdParty", "thirdparty"}  # test and benchmark code, vendored code
+FUNCTION_LINES_MAX = 100
+FUNCTION_LENGTH_BASELINE = ROOT / "Tools" / "function_length_baseline.tsv"
+# Function-local struct/class/union definitions in production code: a helper at namespace scope cannot name them, so they keep
+# logic inside the function that declares them. Move the type to the file's anonymous namespace. Documented exceptions only:
+# {(path, qualified function name): (most local types allowed, reason)}; the counts may shrink, never grow.
+LOCAL_TYPE_ALLOWED = {}
+SCOPE_KEYWORD = re.compile(r"\b(namespace|struct|class|union|enum)\b")
+TYPE_HEAD = re.compile(r"^(?:typedef\s+)?(struct|class|union|enum(?:\s+(?:class|struct))?)\b\s*(?:\[\[[^\]]*\]\]\s*)?(\w*)")
+HEAD_PREFIX = re.compile(r"^\s*(?:(?:public|private|protected)\s*:(?!:)\s*|\[\[[^\]]*\]\]\s*)")
+HEAD_NAME = re.compile(r"((?:[A-Za-z_]\w*\s*::\s*)*(?:~\s*)?[A-Za-z_]\w*|operator\s*(?:\(\s*\)|[^\s(]+))\s*$")
+HEAD_CONTROL_WORDS = {"if", "for", "while", "switch", "catch", "return", "sizeof", "decltype", "alignof", "alignas", "static_assert",
+                      "noexcept", "requires", "throw", "__declspec", "__attribute__"}
+HEAD_TRAILER = re.compile(r"^(?:\s|const\b|volatile\b|noexcept\b|override\b|final\b|mutable\b|&&?)*$")
+# A base clause may hold parenthesised groups nested two deep (Base<decltype(F(1))>), never a ; { or }.
+BASE_CLAUSE = r"(?:[^;{}()]|\((?:[^;{}()]|\([^;{}()]*\))*\))*"
+LOCAL_TYPE = re.compile(r"(?<![\w:])(enum\s+)?(struct|class|union)\s+(?:\[\[[^\]]*\]\]\s*|alignas\s*\([^()]*\)\s*)*(\w*)\s*"
+                        r"(?:final\s*)?(?::(?!:)" + BASE_CLAUSE + r")?\{")
+DUPLICATE_MARK = "#"  # the second definition of a name in one file is Name#2, the third Name#3 (#if/#else bodies, overloads)
+
+
+def strip_preprocessor(code):
+    """code with every preprocessor directive (continuation lines included) blanked to spaces, newlines kept."""
+    return re.sub(r"^[ \t]*#(?:[^\n]*\\\n)*[^\n]*", lambda m: re.sub(r"[^\n]", " ", m.group(0)), code, flags=re.MULTILINE)
+
+
+def matching_close(code, start, stop, open_char, close_char):
+    """Index of the bracket closing the one at start (or stop - 1 when it never closes)."""
+    depth = 0
+    for index in range(start, stop):
+        if code[index] == open_char:
+            depth += 1
+        elif code[index] == close_char:
+            depth -= 1
+            if depth == 0:
+                return index
+    return stop - 1
+
+
+def strip_template_heads(head):
+    """head without its leading `template <...>` clauses (nested angle brackets included)."""
+    while True:
+        match = re.match(r"\s*template\s*<", head)
+        if not match:
+            return head
+        depth, index = 0, match.end() - 1
+        while index < len(head):
+            depth += {"<": 1, ">": -1}.get(head[index], 0)
+            if depth == 0:
+                break
+            index += 1
+        head = head[index + 1:]
+
+
+def top_level_groups(head):
+    """(open, close) index pairs of the parenthesised groups of head that are not inside another group."""
+    groups, depth, start = [], 0, 0
+    for index, char in enumerate(head):
+        if char == "(":
+            if depth == 0:
+                start = index
+            depth += 1
+        elif char == ")" and depth > 0:
+            depth -= 1
+            if depth == 0:
+                groups.append((start, index))
+    return groups
+
+
+def classify_head(head):
+    """What the text before a `{` opens: ("function", qualified name), ("scope", type name or "") for a namespace, a class-like
+    type or an extern "C" block (its body is scanned for functions), or (None, "") for anything else (initializers, statements)."""
+    head = " ".join(head.split())
+    while True:
+        stripped = HEAD_PREFIX.sub("", head, count=1)
+        if stripped == head:
+            break
+        head = stripped
+    head = strip_template_heads(head).strip()
+    plain = re.sub(r"\b(?:alignas|__declspec)\s*\([^()]*\)", "", head)
+    type_head = TYPE_HEAD.match(plain)
+    if type_head and "(" not in plain:
+        return "scope", "" if type_head.group(1).startswith("enum") else type_head.group(2)
+    if re.match(r"^(?:inline\s+)?namespace\b|^extern\b", head):
+        return "scope", ""
+    groups = top_level_groups(head)
+    if not groups:
+        return None, ""
+    trailing_return = "->" in head[groups[0][1] + 1:]  # auto F() -> struct Result { is a function, not a type
+    if SCOPE_KEYWORD.search(head[groups[-1][1] + 1:]) and not trailing_return:
+        return "scope", ""  # a macro call before a namespace or type: VK_DEFINE_HANDLE(X) namespace render {
+    if "=" in head[:groups[0][0]].replace("operator", "", 1) and "operator" not in head[:groups[0][0]]:
+        return None, ""  # an initializer: auto x = F(...) { ... } or T table[] = {
+    declarator_end = len(head)
+    for index in range(groups[0][1] + 1, len(head) - 1):  # constructor initializer list or trailing return type
+        if head[index] == ":" and head[index + 1] != ":" and head[index - 1] != ":" and not any(a < index < b for a, b in groups):
+            declarator_end = index
+            break
+        if head.startswith("->", index) and not any(a < index < b for a, b in groups):
+            declarator_end = index
+            break
+    declarator = head[:declarator_end]
+    for open_index, close_index in reversed(top_level_groups(declarator)):
+        prefix = declarator[:open_index].rstrip()
+        trailer = re.sub(r"\b(?:noexcept|requires)\s*\(.*$", "", declarator[close_index + 1:])
+        name = HEAD_NAME.search(prefix)
+        if name is None or not HEAD_TRAILER.match(trailer):
+            continue
+        qualified = re.sub(r"\s+", "", name.group(1)) if not name.group(1).startswith("operator") else name.group(1)
+        last = qualified.split("::")[-1]
+        if last in HEAD_CONTROL_WORDS or (last.isupper() and len(last) > 1):
+            return None, ""  # a statement, or a macro call (ALL_CAPS names are macros in this code base)
+        return "function", qualified
+    return None, ""
+
+
+def scan_functions(text):
+    """[(qualified name, first line, last line, body)] for every function body in the C++ text, found by walking braces of the
+    comment/literal/preprocessor-blanked text through namespaces, types and extern blocks (never into function bodies, so a lambda
+    is part of its function). Names of member functions defined in their class carry the class: Type::Function."""
+    code = strip_preprocessor(blank_comments_and_literals(text))
+    found = []
+
+    def scan(start, stop, scope):
+        index, head_start = start, start
+        while index < stop:
+            char = code[index]
+            if char in ";}":
+                head_start = index + 1
+            elif char == "{":
+                end = matching_close(code, index, stop, "{", "}")
+                kind, name = classify_head(code[head_start:index])
+                if kind == "function":
+                    qualified = name if "::" in name or not scope else "::".join(scope + [name])
+                    found.append((qualified, code.count("\n", 0, index) + 1, code.count("\n", 0, end) + 1, code[index:end + 1]))
+                elif kind == "scope":
+                    scan(index + 1, end, scope + [name] if name else scope)
+                head_start = end + 1
+                index = end
+            index += 1
+
+    scan(0, len(code), [])
+    return found
+
+
+def local_type_names(body):
+    """Names of the struct/class/union types defined inside a function body ("(unnamed)" for an anonymous one); enums are fine."""
+    return [match.group(3) or "(unnamed)" for match in LOCAL_TYPE.finditer(body[1:]) if not match.group(1)]
+
+
+def function_scan_paths(root=None):
+    """The production C++ files the function rules read: FUNCTION_SCAN_DIRS without FUNCTION_SCAN_EXEMPT_PARTS."""
+    root = ROOT if root is None else root
+    for directory in FUNCTION_SCAN_DIRS:
+        for path in sorted((root / directory).rglob("*")):
+            if path.suffix in FUNCTION_SCAN_SUFFIXES and not FUNCTION_SCAN_EXEMPT_PARTS & set(path.relative_to(root).parts):
+                yield path
+
+
+def function_rows(files):
+    """[(path, qualified name, line count, first line, local type names)] for every function of {relative path: text}. A name
+    defined more than once in a file (overloads, #if/#else bodies) gets DUPLICATE_MARK and its ordinal from the second definition
+    on, so each definition has its own baseline row and a short one never borrows a long one's allowance."""
+    rows = []
+    for relative, text in files.items():
+        seen = {}
+        for name, first, last, body in scan_functions(text):
+            seen[name] = seen.get(name, 0) + 1
+            identity = name if seen[name] == 1 else f"{name}{DUPLICATE_MARK}{seen[name]}"
+            rows.append((relative, identity, last - first + 1, first, local_type_names(body)))
+    return rows
+
+
+def read_function_baseline(text):
+    """{(path, qualified name): most lines allowed} from the tab-separated baseline (path, name, lines; # starts a comment)."""
+    baseline = {}
+    for line in text.splitlines():
+        if line.strip() and not line.startswith("#"):
+            path, name, lines = line.split("\t")
+            baseline[(path, name)] = int(lines)
+    return baseline
+
+
+def format_function_baseline(rows):
+    """The baseline file text for rows: every function over FUNCTION_LINES_MAX at its current count, longest first."""
+    longest = {}
+    for path, name, lines, _, _ in rows:
+        if lines > FUNCTION_LINES_MAX:
+            longest[(path, name)] = max(lines, longest.get((path, name), 0))
+    header = (f"# Functions over {FUNCTION_LINES_MAX} lines that existed before the limit (Tools/check.py lint). A listed function may\n"
+              "# not grow past its count; lower a count when the function shrinks and drop the row when it fits. Never add rows.\n")
+    return header + "".join(f"{path}\t{name}\t{lines}\n" for (path, name), lines in
+                            sorted(longest.items(), key=lambda item: (-item[1], item[0])))
+
+
+def judge_functions(rows, baseline, local_allowed):
+    """(failures, notes) for function rows: a function over FUNCTION_LINES_MAX that the baseline does not list or that grew past
+    its row fails, a function-local type beyond its LOCAL_TYPE_ALLOWED count fails; a baseline row that is now too generous (the
+    function shrank, fits or is gone) is a note asking to lower it."""
+    failures, notes, longest, local_counts = [], [], {}, {}
+    for path, name, lines, first, local_types in rows:
+        key = (path, name)
+        longest[key] = max(lines, longest.get(key, 0))
+        if lines > FUNCTION_LINES_MAX:
+            allowed = baseline.get(key)
+            if allowed is None:
+                failures.append(f"{path}:{first}: {name} is {lines} lines, over the {FUNCTION_LINES_MAX}-line limit: split it")
+            elif lines > allowed:
+                failures.append(f"{path}:{first}: {name} grew to {lines} lines, its baseline allows {allowed}: shrink it")
+        for type_name in local_types:
+            local_counts[key] = local_counts.get(key, 0) + 1
+            if local_counts[key] > local_allowed.get(key, (0, ""))[0]:
+                failures.append(f"{path}:{first}: {name} defines the local type {type_name}: move it to the anonymous namespace")
+    for key, allowed in sorted(baseline.items()):
+        current = longest.get(key)
+        if current is None or current <= FUNCTION_LINES_MAX:
+            notes.append(f"{key[0]}: {key[1]} is gone or fits now: drop its row from {FUNCTION_LENGTH_BASELINE.name}")
+        elif current < allowed:
+            notes.append(f"{key[0]}: {key[1]} shrank to {current} lines: lower its row in {FUNCTION_LENGTH_BASELINE.name} from {allowed}")
+    return failures, notes
+
+
+def function_report(root=None):
+    """(failures, notes, summary line) of the function-length and local-type rules over today's tree."""
+    root = ROOT if root is None else root
+    files = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8", errors="replace") for path in function_scan_paths(root)}
+    rows = function_rows(files)
+    baseline_path = root / FUNCTION_LENGTH_BASELINE.relative_to(ROOT)
+    baseline = read_function_baseline(baseline_path.read_text(encoding="utf-8")) if baseline_path.is_file() else {}
+    failures, notes = judge_functions(rows, baseline, LOCAL_TYPE_ALLOWED)
+    over = sum(1 for row in rows if row[2] > FUNCTION_LINES_MAX)
+    summary = (f"functions: {len(rows)} in {len(files)} files, {over} over {FUNCTION_LINES_MAX} lines ({len(baseline)} baseline rows), "
+               f"{sum(len(row[4]) for row in rows)} function-local types")
+    return failures, notes, summary
 
 
 def find_spirv_val():
@@ -985,6 +1238,84 @@ def sanitizers_step():
     return code, out
 
 
+def function_rule_expectations():
+    """(name, found, expected) cases of the function-length and local-type rules for selftest(): what the brace scanner must see
+    as a function (templates, members, constructors, macros, extern blocks, lambdas), what counts as a local type, the baseline
+    judgement and the exempt folders."""
+    def body(lines):
+        return "void F()\n{\n" + "\tx();\n" * (lines - 2) + "}\n"
+
+    def names(text):
+        return [name for name, _, _, _ in scan_functions(text)]
+
+    def lengths(text):
+        return [last - first + 1 for _, first, last, _ in scan_functions(text)]
+
+    def local_types(text):
+        return [name for _, _, _, function_body in scan_functions(text) for name in local_type_names(function_body)]
+
+    def judge(rows, baseline, allowed=None):
+        failures, notes = judge_functions(rows, baseline, allowed or {})
+        return len(failures), len(notes)
+
+    long_row = ("Source/A.cpp", "F", FUNCTION_LINES_MAX + 1, 3, [])
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for relative in ("Source/X/Tests/A.cpp", "Source/X/Bench/B.cpp", "Source/X/C.cpp", "Source/X/D.txt"):
+            (root / relative).parent.mkdir(parents=True, exist_ok=True)
+            (root / relative).write_text("", encoding="utf-8")
+        scanned = [path.relative_to(root).as_posix() for path in function_scan_paths(root)]
+    return (
+        ("a body is counted from its opening to its closing brace line", lengths(body(7)), [7]),
+        ("a template function is a function", names("template <class T, typename U>\nT Get(T value)\n{\n\treturn value;\n}\n"), ["Get"]),
+        ("a member defined in its class carries the class", names("struct Box\n{\npublic:\n\tint Size() const\n\t{\n\t\treturn 1;\n\t}\n};\n"),
+         ["Box::Size"]),
+        ("an out-of-line member keeps its qualified name", names("void Box::Grow(int a)\n{\n}\n"), ["Box::Grow"]),
+        ("a constructor with an initializer list", names("Box::Box(int a) : m_A(a), m_B(F(a))\n{\n}\n"), ["Box::Box"]),
+        ("a macro call before a namespace is not a function", names("VK_DEFINE_HANDLE(X)\nnamespace render\n{\nvoid F()\n{\n}\n}\n"), ["F"]),
+        ("an ALL_CAPS macro with a brace body is not a function", names("META_STRUCT(Foo)\n{\n\tint a;\n};\n"), []),
+        ("an initializer is not a function", names("const int TABLE[] = { F(1), 2 };\nauto g = [](int a) { return a; };\n"), []),
+        ("functions inside extern \"C\" are found", names('extern "C"\n{\nvoid F()\n{\n}\n}\n'), ["F"]),
+        ("braces in strings, comments and directives do not count",
+         lengths('#define OPEN {\nvoid F()\n{\n\tconst char* a = "{";\n\t// }\n\tchar b = \'}\';\n}\n'), [5]),
+        ("a lambda stays part of its function", names("void F()\n{\n\tauto g = []() {\n\t\treturn 1;\n\t};\n}\n"), ["F"]),
+        ("a trailing return type naming a struct is a function",
+         names("auto F() -> struct Result\n{\n\tstruct Local\n\t{\n\t};\n\treturn {};\n}\n"), ["F"]),
+        ("a local struct under a trailing struct return type is found",
+         local_types("auto F() -> struct Result\n{\n\tstruct Local\n\t{\n\t};\n\treturn {};\n}\n"), ["Local"]),
+        ("noexcept and a trailing return type", names("auto F(int a) noexcept -> int\n{\n\treturn a;\n}\n"), ["F"]),
+        ("an operator is a function", names("bool operator==(A a, A b)\n{\n\treturn true;\n}\n"), ["operator=="]),
+        ("an aligned struct is a scope", names("struct alignas(16) Box\n{\n\tvoid F()\n\t{\n\t}\n};\n"), ["Box::F"]),
+        ("a local struct is found", local_types("void F()\n{\n\tstruct Local\n\t{\n\t\tint a;\n\t};\n}\n"), ["Local"]),
+        ("a local class with a base is found", local_types("void F()\n{\n\tclass D final : public Base\n\t{\n\t};\n}\n"), ["D"]),
+        ("a local struct with decltype in its base is found",
+         local_types("void F()\n{\n\tstruct Local : Base<decltype(G(1))>\n\t{\n\t};\n}\n"), ["Local"]),
+        ("an unnamed local struct is found", local_types("void F()\n{\n\tstruct\n\t{\n\t\tint a;\n\t} pair;\n}\n"), ["(unnamed)"]),
+        ("a struct inside a lambda is found", local_types("void F()\n{\n\tauto g = []() {\n\t\tunion U\n\t\t{\n\t\t};\n\t};\n}\n"), ["U"]),
+        ("a local enum class is fine", local_types("void F()\n{\n\tenum class Mode\n\t{\n\t\tA\n\t};\n}\n"), []),
+        ("an elaborated type name is fine", local_types('void F()\n{\n\tstruct stat info;\n\tstat("x", &info);\n}\n'), []),
+        ("a struct named in a string is fine", local_types('void F()\n{\n\tconst char* a = "struct X { };";\n}\n'), []),
+        ("a struct at namespace scope is fine", local_types("struct Box\n{\n\tint a;\n};\nvoid F()\n{\n}\n"), []),
+        ("a function at the limit passes", judge([("Source/A.cpp", "F", FUNCTION_LINES_MAX, 1, [])], {}), (0, 0)),
+        ("a new function over the limit fails", judge([long_row], {}), (1, 0)),
+        ("a listed function at its count passes", judge([long_row], {("Source/A.cpp", "F"): FUNCTION_LINES_MAX + 1}), (0, 0)),
+        ("a listed function that grew fails", judge([long_row], {("Source/A.cpp", "F"): FUNCTION_LINES_MAX}), (1, 0)),
+        ("a listed function that shrank asks to lower its row", judge([long_row], {("Source/A.cpp", "F"): FUNCTION_LINES_MAX + 9}), (0, 1)),
+        ("a listed function that is gone asks to drop its row", judge([], {("Source/A.cpp", "G"): 300}), (0, 1)),
+        ("a local type fails", judge([("Source/A.cpp", "F", 9, 1, ["Local"])], {}), (1, 0)),
+        ("an allowed local type passes", judge([("Source/A.cpp", "F", 9, 1, ["Local"])], {}, {("Source/A.cpp", "F"): (1, "why")}), (0, 0)),
+        ("a local type beyond its allowance fails",
+         judge([("Source/A.cpp", "F", 9, 1, ["A", "B"])], {}, {("Source/A.cpp", "F"): (1, "why")}), (1, 0)),
+        ("repeated definitions get their own identity",
+         [row[1] for row in function_rows({"Source/A.cpp": body(3) + body(4) + "void G()\n{\n}\n" + body(5)})], ["F", "F#2", "G", "F#3"]),
+        ("a short repeat does not inherit a long definition's row",
+         judge([long_row, ("Source/A.cpp", "F#2", FUNCTION_LINES_MAX + 1, 9, [])], {("Source/A.cpp", "F"): FUNCTION_LINES_MAX + 1}), (1, 0)),
+        ("the baseline round-trips", read_function_baseline(format_function_baseline([long_row, ("Source/A.cpp", "G", 5, 9, [])])),
+         {("Source/A.cpp", "F"): FUNCTION_LINES_MAX + 1}),
+        ("Tests and Bench folders are exempt", scanned, ["Source/X/C.cpp"]),
+    )
+
+
 def selftest():
     """Judgements of this script on synthetic results: no build and no child process. Returns the exit code."""
     skipped = [(None, "x"), (None, "y")]
@@ -1037,6 +1368,7 @@ def selftest():
         ("shared_timed_mutex is flagged", len(hot_container_findings("Source/UI/X.cpp", "std::shared_timed_mutex m;\n")), 1),
         ("recursive_timed_mutex is flagged", len(hot_container_findings("Source/UI/X.cpp", "std::recursive_timed_mutex m;\n")), 1),
         ("an unreadable test list is a failure", bool(judge_cap_coverage("msvc", None)), True),
+        *function_rule_expectations(),
     )
     failures = 0
     for name, found, expected in expectations:
@@ -1075,9 +1407,17 @@ def main():
                         help="also run clang-tidy with .clang-tidy over Source/ (needs a built preset's compile_commands.json); findings are a WARN")
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--selftest", action="store_true", help="check this script's own judgements and exit; builds nothing")
+    parser.add_argument("--function-baseline", action="store_true",
+                        help=f"print today's {FUNCTION_LENGTH_BASELINE.name} (every function over {FUNCTION_LINES_MAX} lines) and exit; "
+                             "use it to lower rows, never to add them")
     options = parser.parse_args()
     if options.selftest:
         return selftest()
+    if options.function_baseline:
+        files = {path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8", errors="replace") for path in function_scan_paths()}
+        sys.stdout.flush()
+        sys.stdout.buffer.write(format_function_baseline(function_rows(files)).encode("utf-8"))  # LF on every platform
+        return 0
     if options.tidy and options.clean_after:
         sys.exit("--tidy reads the build folders after the matrix: leave out --clean-after")
     if options.require is None:

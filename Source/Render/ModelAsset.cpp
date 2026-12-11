@@ -56,6 +56,25 @@ namespace
 			drawOrder.swap(mergeScratch);
 		}
 	}
+
+	// Position and colour of one alpha-blended pane.
+	struct Pane
+	{
+		f32 x;
+		f32 z;
+		f32 m_Color[4];
+	};
+
+	// Transmission, volume and colour parameters of one glass sphere.
+	struct Glass
+	{
+		f32 m_Transmission;
+		f32 m_Roughness;
+		f32 m_Thickness;
+		f32 m_AttenuationDistance;
+		f32 m_Color[3];
+		f32 m_AttenuationColor[3];
+	};
 } // namespace
 
 namespace render
@@ -631,12 +650,6 @@ namespace render
 
 		// Three panes of different tint and alpha in front of them, overlapping each other. The nearest is added first on purpose:
 		// the renderer must sort them, the order of the instances is not the drawing order.
-		struct Pane
-		{
-			f32 x;
-			f32 z;
-			f32 m_Color[4];
-		};
 		const Pane panes[3] =
 		{ {
 									.x = 0.0f,
@@ -805,15 +818,6 @@ namespace render
 
 		// Five spheres in front: clear glass, tinted glass (volume attenuation), frosted glass (rough), a thin pane that bends
 		// nothing, and an opaque white sphere for comparison.
-		struct Glass
-		{
-			f32 m_Transmission;
-			f32 m_Roughness;
-			f32 m_Thickness;
-			f32 m_AttenuationDistance;
-			f32 m_Color[3];
-			f32 m_AttenuationColor[3];
-		};
 		const Glass glasses[5] =
 		{
 			{

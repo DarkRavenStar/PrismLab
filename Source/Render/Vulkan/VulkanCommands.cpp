@@ -819,6 +819,14 @@ namespace render
 				return (bindings.m_LostUniformSlots & readSlots) != 0;
 			}
 
+			// The stage and the resource and uniform descriptor set indices it binds.
+			struct StageSetIndices
+			{
+				StageIndex m_Stage;
+				u32 m_ResourceSet;
+				u32 m_UniformSet;
+			};
+
 			bool FlushGraphicsBindings(Device& device)
 			{
 				VulkanDevice& vk = *device.m_Vulkan;
@@ -836,12 +844,7 @@ namespace render
 					return true;
 				}
 
-				const struct
-				{
-					StageIndex m_Stage;
-					u32 m_ResourceSet;
-					u32 m_UniformSet;
-				} stages[2] =
+				const StageSetIndices stages[2] =
 				{
 					{
 						.m_Stage = STAGE_VERTEX,
@@ -2652,13 +2655,14 @@ namespace render
 		// pass boundary. The values map one to one; ALL_COMMANDS and MEMORY_* are the conservative entry and exit states.
 		namespace
 		{
+			struct StageBit
+			{
+				PipelineStageFlags m_Stage;
+				VkPipelineStageFlags2 m_Vulkan;
+			};
+
 			VkPipelineStageFlags2 ToVulkanStages(PipelineStageFlags stages)
 			{
-				struct StageBit
-				{
-					PipelineStageFlags m_Stage;
-					VkPipelineStageFlags2 m_Vulkan;
-				};
 				constexpr StageBit STAGE_BITS[] =
 				{
 					{ .m_Stage = PipelineStageFlags::DRAW_INDIRECT,
@@ -2693,13 +2697,14 @@ namespace render
 				return result;
 			}
 
+			struct AccessBit
+			{
+				AccessFlags m_Access;
+				VkAccessFlags2 m_Vulkan;
+			};
+
 			VkAccessFlags2 ToVulkanAccess(AccessFlags access)
 			{
-				struct AccessBit
-				{
-					AccessFlags m_Access;
-					VkAccessFlags2 m_Vulkan;
-				};
 				constexpr AccessBit ACCESS_BITS[] =
 				{
 					{ .m_Access = AccessFlags::INDIRECT_COMMAND_READ,

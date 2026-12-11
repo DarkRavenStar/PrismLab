@@ -1234,31 +1234,32 @@ namespace material
 			return alpha;
 		}
 
+		// Our inputs: base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal, geometry_opacity.
+		struct Plan
+		{
+			const char* m_Color;
+			Vec4 m_ColorDefault;
+			const char* m_ColorWeight; // multiplies the colour (nullptr = none)
+			f32 m_ColorWeightDefault;
+			const char* m_Metalness;
+			f32 m_MetalnessDefault;
+			const char* m_Roughness;
+			f32 m_RoughnessDefault;
+			const char* m_Ior;
+			f32 m_IorDefault;
+			const char* m_Emission;
+			Vec4 m_EmissionDefault;
+			const char* m_EmissionWeight;
+			f32 m_EmissionWeightDefault;
+			const char* m_Normal;
+			const char* m_Opacity;
+			bool m_IsOpacityColor;
+		};
+
 		void ImportSurface(Importer& importer, const Node& node)
 		{
 			const std::string label = Label(importer, node);
 			const u32 target = node.m_Description;
-			// Our inputs: base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal, geometry_opacity.
-			struct Plan
-			{
-				const char* m_Color;
-				Vec4 m_ColorDefault;
-				const char* m_ColorWeight; // multiplies the colour (nullptr = none)
-				f32 m_ColorWeightDefault;
-				const char* m_Metalness;
-				f32 m_MetalnessDefault;
-				const char* m_Roughness;
-				f32 m_RoughnessDefault;
-				const char* m_Ior;
-				f32 m_IorDefault;
-				const char* m_Emission;
-				Vec4 m_EmissionDefault;
-				const char* m_EmissionWeight;
-				f32 m_EmissionWeightDefault;
-				const char* m_Normal;
-				const char* m_Opacity;
-				bool m_IsOpacityColor;
-			};
 			static const Plan PLANS[] =
 			{
 				{ .m_Color = "base_color",

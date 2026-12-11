@@ -158,6 +158,15 @@ namespace render
 
 			return cache[slot.m_Image];
 		}
+
+		// Per model: a mesh per primitive, a material per (model material, tint variant) plus one default per variant.
+		struct ModelHandles
+		{
+			std::vector<MeshHandle> m_Meshes;
+			// [(material index) * variants + variant]; the last block is the default
+			std::vector<MaterialHandle> m_Materials;
+			core::Affine m_NormalizingTransform;
+		};
 	} // namespace
 
 	bool CreateModelShowcase(
@@ -177,14 +186,6 @@ namespace render
 		scene.m_Meshes = CreateMeshTable(MAX_MESHES, allocator);
 		scene.m_Materials = CreateMaterialTable(MAX_MATERIALS, allocator);
 		const u32 variants = std::max(desc.m_MaterialVariantCount, 1u);
-		// Per model: a mesh per primitive, a material per (model material, tint variant) plus one default per variant.
-		struct ModelHandles
-		{
-			std::vector<MeshHandle> m_Meshes;
-			// [(material index) * variants + variant]; the last block is the default
-			std::vector<MaterialHandle> m_Materials;
-			core::Affine m_NormalizingTransform;
-		};
 		std::vector<ModelHandles> handles(models.size());
 		for (size_t m = 0; m < models.size(); ++m)
 		{

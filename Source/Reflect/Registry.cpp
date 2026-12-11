@@ -61,6 +61,13 @@ namespace reflect
 			}
 		}
 
+		// A spelling of a builtin type name and the builtin it resolves to.
+		struct Alias
+		{
+			const char* m_Name;
+			const char* m_BuiltinName;
+		};
+
 		void AddBuiltins(Registry& registry)
 		{
 			for (const TypeInfo& builtin : BUILTIN_TYPES)
@@ -69,11 +76,6 @@ namespace reflect
 			}
 
 			// Spellings a header may use for the builtins (generated fields resolve these names).
-			struct Alias
-			{
-				const char* m_Name;
-				const char* m_BuiltinName;
-			};
 			const Alias aliases[] =
 			{
 				{ .m_Name = "float", .m_BuiltinName = "f32" },
