@@ -27,6 +27,25 @@ namespace
 		load.m_IsCanceled.store(false, std::memory_order_release);
 		load.m_Stage = editor::ModelLoadStage::IMPORTING;
 	}
+
+	// Queues background work; false when the lane refused it (the caller retries later). Without a lane the work runs on the caller.
+	template <typename Function>
+	bool SubmitBackgroundWork(
+		jobs::JobSystem& system,
+		const char* name,
+		jobs::Counter& counter,
+		Function work
+	)
+	{
+		if (system.m_BackgroundLane == nullptr)
+		{
+			jobs::SubmitBackground(system, name, &counter, std::move(work));
+
+			return true;
+		}
+
+		return jobs::TrySubmitBackground(system, name, &counter, std::move(work));
+	}
 }
 
 namespace editor
@@ -89,33 +108,17 @@ namespace editor
 					}
 				};
 
-				if (system.m_BackgroundLane == nullptr)
-				{
-					jobs::SubmitBackground
-					(
-						system,
-						"model import",
-						&load.m_Counter,
-						std::move(importWork)
-					);
+				load.m_IsImportQueued = SubmitBackgroundWork
+				(
+					system,
+					"model import",
+					load.m_Counter,
+					std::move(importWork)
+				);
 
-					load.m_IsImportQueued = true;
-				}
-				else
+				if (!load.m_IsImportQueued)
 				{
-					const bool wasSubmitted = jobs::TrySubmitBackground
-					(
-						system,
-						"model import",
-						&load.m_Counter,
-						std::move(importWork)
-					);
-
-					load.m_IsImportQueued = wasSubmitted;
-					if (!wasSubmitted)
-					{
-						return;
-					}
+					return;
 				}
 			}
 
@@ -162,30 +165,15 @@ namespace editor
 					);
 				};
 
-				if (system.m_BackgroundLane == nullptr)
-				{
-					jobs::SubmitBackground
+				if (!SubmitBackgroundWork
 					(
 						system,
 						"model image preparation",
-						&load.m_Counter,
+						load.m_Counter,
 						std::move(prepareWork)
-					);
-				}
-				else
+					))
 				{
-					const bool wasSubmitted = jobs::TrySubmitBackground
-					(
-						system,
-						"model image preparation",
-						&load.m_Counter,
-						std::move(prepareWork)
-					);
-
-					if (!wasSubmitted)
-					{
-						return;
-					}
+					return;
 				}
 
 				++load.m_NextImage;

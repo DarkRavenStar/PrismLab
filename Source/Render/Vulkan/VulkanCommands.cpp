@@ -1448,6 +1448,67 @@ namespace render
 			return true;
 		}
 
+		namespace
+		{
+			// Reads the finished frame's timestamp queries into the device's GPU timings (whole frame and each timer scope).
+			void ReadFrameGpuTimings(Device& device, const VulkanDevice& vk)
+			{
+				// Each query is read as a (value, available) pair, without WAIT_BIT: the frame's wait already finished every written
+				// query, and a query that was never written (a scope cut short) must read as missing, not block forever.
+				constexpr u32 QUERY_RESULT_WORDS = 2;
+				u64 results[QUERY_RESULT_WORDS * TIMESTAMP_QUERY_COUNT] = {};
+				const u32 queryCount = 2 + 2 * vk.m_TimerCount;
+				const VkResult read = vkGetQueryPoolResults
+				(
+					vk.m_Device,
+					vk.m_TimestampPool,
+					GetSlotQuery(vk, 0),
+					queryCount,
+					sizeof results,
+					results,
+					QUERY_RESULT_WORDS * sizeof(u64),
+					VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT
+				);
+
+				const auto isAvailable = [&](u32 query)
+				{
+					return results[QUERY_RESULT_WORDS * query + 1] != 0;
+				};
+
+				const auto ticks = [&](u32 query)
+				{
+					return results[QUERY_RESULT_WORDS * query];
+				};
+
+				// VK_NOT_READY: some queries are unavailable, the rest are valid.
+				if ((read == VK_SUCCESS || read == VK_NOT_READY) && isAvailable(0) &&
+					isAvailable(1))
+				{
+					const double period =
+						device.m_Capabilities.m_TimestampPeriodNs / NANOSECONDS_PER_MILLISECOND;
+					device.m_LastFrameGpuMilliseconds =
+						static_cast<double>(ticks(1) - ticks(0)) * period;
+					for (u32 t = 0; t < vk.m_TimerCount; ++t)
+					{
+						if (!isAvailable(2 + 2 * t) || !isAvailable(3 + 2 * t))
+						{
+							continue; // a scope whose end was never written
+						}
+
+						const u64 begin = ticks(2 + 2 * t);
+						const u64 end = ticks(3 + 2 * t);
+						device.m_LastFrameGpuTimings.push_back
+						(
+							{ .m_Name = vk.m_TimerNames[t],
+							  .m_Milliseconds = static_cast<double>(end - begin) * period }
+						);
+					}
+
+					PROFILE_PLOT("gpu frame ms", device.m_LastFrameGpuMilliseconds);
+				}
+			}
+		} // namespace
+
 		bool EndVulkanFrame(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
@@ -1679,59 +1740,7 @@ namespace render
 			device.m_LastFrameGpuTimings.clear();
 			if (isDone && vk.m_TimestampPool != VK_NULL_HANDLE)
 			{
-				// Each query is read as a (value, available) pair, without WAIT_BIT: the frame's wait already finished every written
-				// query, and a query that was never written (a scope cut short) must read as missing, not block forever.
-				constexpr u32 QUERY_RESULT_WORDS = 2;
-				u64 results[QUERY_RESULT_WORDS * TIMESTAMP_QUERY_COUNT] = {};
-				const u32 queryCount = 2 + 2 * vk.m_TimerCount;
-				const VkResult read = vkGetQueryPoolResults
-				(
-					vk.m_Device,
-					vk.m_TimestampPool,
-					GetSlotQuery(vk, 0),
-					queryCount,
-					sizeof results,
-					results,
-					QUERY_RESULT_WORDS * sizeof(u64),
-					VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT
-				);
-
-				const auto isAvailable = [&](u32 query)
-				{
-					return results[QUERY_RESULT_WORDS * query + 1] != 0;
-				};
-
-				const auto ticks = [&](u32 query)
-				{
-					return results[QUERY_RESULT_WORDS * query];
-				};
-
-				// VK_NOT_READY: some queries are unavailable, the rest are valid.
-				if ((read == VK_SUCCESS || read == VK_NOT_READY) && isAvailable(0) &&
-					isAvailable(1))
-				{
-					const double period =
-						device.m_Capabilities.m_TimestampPeriodNs / NANOSECONDS_PER_MILLISECOND;
-					device.m_LastFrameGpuMilliseconds =
-						static_cast<double>(ticks(1) - ticks(0)) * period;
-					for (u32 t = 0; t < vk.m_TimerCount; ++t)
-					{
-						if (!isAvailable(2 + 2 * t) || !isAvailable(3 + 2 * t))
-						{
-							continue; // a scope whose end was never written
-						}
-
-						const u64 begin = ticks(2 + 2 * t);
-						const u64 end = ticks(3 + 2 * t);
-						device.m_LastFrameGpuTimings.push_back
-						(
-							{ .m_Name = vk.m_TimerNames[t],
-							  .m_Milliseconds = static_cast<double>(end - begin) * period }
-						);
-					}
-
-					PROFILE_PLOT("gpu frame ms", device.m_LastFrameGpuMilliseconds);
-				}
+				ReadFrameGpuTimings(device, vk);
 			}
 
 			RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);

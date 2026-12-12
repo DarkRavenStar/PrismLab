@@ -2629,6 +2629,20 @@ namespace jobs
 		RunFiberLoop(*fiberThread.m_System, fiberThread);
 	}
 
+	// Takes the thread's own fiber out of its free list (swap with the last entry) if it is in there.
+	void RemoveThreadFiberFromFreeList(FiberThread& fiberThread)
+	{
+		for (u32 i = 0; i < fiberThread.m_FreeFiberCount; ++i)
+		{
+			if (fiberThread.m_FreeFibers[i] == &fiberThread.m_ThreadFiber)
+			{
+				fiberThread.m_FreeFibers[i] =
+					fiberThread.m_FreeFibers[--fiberThread.m_FreeFiberCount];
+				break;
+			}
+		}
+	}
+
 	// Runs on a worker's own fiber (from WorkerMain) and on every pooled fiber. A pooled fiber never leaves it: it is
 	// switched away from inside (parked in a job's Wait, or released in ResumeReadyFiber) and later continues here.
 	// Only a worker's own fiber returns, at shutdown, once nothing of this thread is parked.
@@ -2654,16 +2668,7 @@ namespace jobs
 				}
 
 				// A pooled fiber: hand the thread back to its own fiber, which is free since nothing is parked.
-				for (u32 i = 0; i < fiberThread.m_FreeFiberCount; ++i)
-				{
-					if (fiberThread.m_FreeFibers[i] == &fiberThread.m_ThreadFiber)
-					{
-						fiberThread.m_FreeFibers[i] =
-							fiberThread.m_FreeFibers[--fiberThread.m_FreeFiberCount];
-						break;
-					}
-				}
-
+				RemoveThreadFiberFromFreeList(fiberThread);
 				fiberThread.m_FiberToRelease = fiberThread.m_RunningFiber;
 				SwitchThreadToFiber(system, fiberThread, &fiberThread.m_ThreadFiber);
 				continue;

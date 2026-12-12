@@ -167,6 +167,79 @@ namespace render
 			std::vector<MaterialHandle> m_Materials;
 			core::Affine m_NormalizingTransform;
 		};
+
+		// The record for one (model material, tint variant) pair; `material` equal to the material count is the default one.
+		MaterialRecord MakeShowcaseMaterialRecord(
+			const ModelAsset& model,
+			size_t material,
+			u32 variant,
+			std::vector<ImageMean>& imageMeans,
+			std::vector<u8>& isMeanCached
+		)
+		{
+			MaterialRecord record;
+			if (material >= model.m_Materials.size())
+			{
+				return record;
+			}
+
+			const ModelMaterial& source = model.m_Materials[material];
+			f32 tint[3];
+			TintFor(variant, tint);
+			const ImageMean baseMean =
+				SharedMean(model, imageMeans, isMeanCached, source.m_BaseColorTexture);
+
+			const ImageMean metalRoughMean =
+				SharedMean(model, imageMeans, isMeanCached, source.m_MetallicRoughnessTexture);
+
+			for (u32 c = 0; c < 3; ++c)
+			{
+				record.m_BaseColor[c] = source.m_BaseColor[c] * baseMean.m_Rgb[c] * tint[c];
+			}
+
+			// blue = metallic
+			record.m_Metallic = source.m_Metallic * metalRoughMean.m_Rgb[2];
+			// green = roughness
+			record.m_Roughness = source.m_Roughness * metalRoughMean.m_Rgb[1];
+
+			return record;
+		}
+
+		// Adds every (material, variant) record of one model to the table and keeps the handles; false when the table is full.
+		bool AddModelMaterials(
+			MaterialTable& materials,
+			const ModelAsset& model,
+			u32 variants,
+			std::vector<ImageMean>& imageMeans,
+			std::vector<u8>& isMeanCached,
+			ModelHandles& modelHandles
+		)
+		{
+			for (size_t material = 0; material <= model.m_Materials.size(); ++material)
+			{
+				for (u32 variant = 0; variant < variants; ++variant)
+				{
+					const MaterialRecord record = MakeShowcaseMaterialRecord
+					(
+						model,
+						material,
+						variant,
+						imageMeans,
+						isMeanCached
+					);
+
+					const MaterialHandle handle = AddMaterial(materials, record);
+					if (core::IsNullHandle(handle))
+					{
+						return false;
+					}
+
+					modelHandles.m_Materials.push_back(handle);
+				}
+			}
+
+			return true;
+		}
 	} // namespace
 
 	bool CreateModelShowcase(
@@ -209,47 +282,17 @@ namespace render
 				handles[m].m_Meshes.push_back(mesh);
 			}
 
-			for (size_t material = 0; material <= model.m_Materials.size(); ++material)
+			if (!AddModelMaterials
+				(
+					scene.m_Materials,
+					model,
+					variants,
+					imageMeans,
+					isMeanCached,
+					handles[m]
+				))
 			{
-				for (u32 variant = 0; variant < variants; ++variant)
-				{
-					MaterialRecord record;
-					if (material < model.m_Materials.size())
-					{
-						const ModelMaterial& source = model.m_Materials[material];
-						f32 tint[3];
-						TintFor(variant, tint);
-						const ImageMean baseMean =
-							SharedMean(model, imageMeans, isMeanCached, source.m_BaseColorTexture);
-
-						const ImageMean metalRoughMean = SharedMean
-						(
-							model,
-							imageMeans,
-							isMeanCached,
-							source.m_MetallicRoughnessTexture
-						);
-
-						for (u32 c = 0; c < 3; ++c)
-						{
-							record.m_BaseColor[c] =
-								source.m_BaseColor[c] * baseMean.m_Rgb[c] * tint[c];
-						}
-
-						// blue = metallic
-						record.m_Metallic = source.m_Metallic * metalRoughMean.m_Rgb[2];
-						// green = roughness
-						record.m_Roughness = source.m_Roughness * metalRoughMean.m_Rgb[1];
-					}
-
-					const MaterialHandle handle = AddMaterial(scene.m_Materials, record);
-					if (core::IsNullHandle(handle))
-					{
-						return false;
-					}
-
-					handles[m].m_Materials.push_back(handle);
-				}
+				return false;
 			}
 		}
 

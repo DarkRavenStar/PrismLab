@@ -1009,6 +1009,117 @@ def local_type_names(body):
     return [match.group(3) or "(unnamed)" for match in LOCAL_TYPE.finditer(body[1:]) if not match.group(1)]
 
 
+# Control-flow nesting (Linux kernel coding style: "if you need more than 3 levels of indentation, you're screwed anyway"; Power of
+# Ten rule 1 in spirit): inside a function body, braces opened by if / else / for / while / do / switch may nest at most
+# MAX_CONTROL_NESTING deep. Flatten deeper pyramids with early return / continue and focused helpers. Plain blocks, case blocks,
+# lambda bodies and initializer braces add no level (a lambda's own control flow counts on top of where it is written).
+# Braceless statements add no level either: the rule measures brace-delimited blocks. Documented exceptions only:
+# {(path, qualified function name): (deepest nesting allowed, reason)}; the depths may shrink, never grow.
+MAX_CONTROL_NESTING = 3
+CONTROL_NESTING_ALLOWED = {}
+CONTROL_HEAD = re.compile(r"(?:else\s+)?(?:if(?:\s+constexpr)?|for|while|switch)\s*\(")
+CONTROL_LABEL = re.compile(r"^(?:default|[A-Za-z_]\w*)\s*:(?!:)\s*")
+CONTROL_ATTRIBUTES = re.compile(r"(?:\s*\[\[[^\]]*\]\])+\s*$")  # if (x) [[likely]] {
+
+
+def strip_leading_label(head):
+    """Strip one leading `case <expr>:`, `default:`, or `<label>:` prefix, respecting `::` and ternary `? ... :`."""
+    if head.startswith(("else", "do")):
+        return None
+    if re.match(r"^case\b", head):
+        depth, i, n = 0, 4, len(head)
+        while i < n:
+            c = head[i]
+            if c == "?":
+                depth += 1
+            elif c == ":":
+                if i + 1 < n and head[i + 1] == ":":
+                    i += 2
+                    continue
+                if depth == 0:
+                    return head[i + 1:].lstrip()
+                depth -= 1
+            i += 1
+        return None
+    match = CONTROL_LABEL.match(head)
+    return head[match.end():] if match else None
+
+
+def is_control_head(head):
+    """True when the text between the previous statement and a `{` opens an if / else / for / while / do / switch block. A chain
+    of braceless heads (if (a) for (b) {) is one block: the brace belongs to the last head."""
+    head = CONTROL_ATTRIBUTES.sub("", " ".join(head.split()))
+    while True:
+        stripped = strip_leading_label(head)
+        if stripped is None:
+            break
+        head = stripped
+    if head in ("else", "do"):
+        return True
+    if not head:
+        return False  # a plain block or a case block
+    while head:
+        match = CONTROL_HEAD.match(head)
+        if not match:
+            return False
+        close = matching_close(head, match.end() - 1, len(head), "(", ")")
+        if head[close] != ")":
+            return False
+        head = head[close + 1:].strip()
+    return True
+
+
+def control_nesting(body):
+    """(deepest control-flow nesting, line offset of the brace that reaches it from the body's first line) of a function body as
+    scan_functions returns it (comments, literals and directives blanked, starting at its `{`). Braces inside an open parenthesis
+    (Foo{1} in a condition, a lambda passed as an argument) never end the head of the statement around them."""
+    deepest = [0, 0]
+
+    def walk(start, stop, depth):
+        index, head_start, parens = start, start, 0
+        while index < stop:
+            char = body[index]
+            if char == "(":
+                parens += 1
+            elif char == ")":
+                parens = max(parens - 1, 0)
+            elif char in ";}" and parens == 0:
+                head_start = index + 1
+            elif char == "{":
+                end = matching_close(body, index, stop, "{", "}")
+                inner = depth
+                if parens == 0 and is_control_head(body[head_start:index]):
+                    inner = depth + 1
+                    if inner > deepest[0]:
+                        deepest[:] = [inner, body.count("\n", 0, index)]
+                walk(index + 1, end, inner)
+                if parens == 0:
+                    head_start = end + 1
+                index = end
+            index += 1
+
+    walk(1, len(body) - 1, 0)
+    return tuple(deepest)
+
+
+def judge_control_nesting(rows, allowed):
+    """(failures, notes) for function rows: a function nesting control flow deeper than MAX_CONTROL_NESTING (or than its
+    CONTROL_NESTING_ALLOWED depth) fails; an allowance that is now too generous is a note asking to lower or drop it."""
+    failures, notes, deepest = [], [], {}
+    for path, name, _, first, _, nesting in rows:
+        depth, offset = nesting
+        key = (path, name)
+        deepest[key] = max(depth, deepest.get(key, 0))
+        limit = max(MAX_CONTROL_NESTING, allowed.get(key, (0, ""))[0])
+        if depth > limit:
+            failures.append(f"{path}:{first + offset}: {name} nests control flow {depth} deep, over the {MAX_CONTROL_NESTING}-level"
+                            " limit: flatten it with early return / continue or a helper")
+    for key, (depth, _) in sorted(allowed.items()):
+        if deepest.get(key, 0) < depth:
+            notes.append(f"{key[0]}: {key[1]} nests {deepest.get(key, 0)} deep now: lower or drop its CONTROL_NESTING_ALLOWED entry")
+    return failures, notes
+
+
 def function_scan_paths(root=None):
     """The production C++ files the function rules read: FUNCTION_SCAN_DIRS without FUNCTION_SCAN_EXEMPT_PARTS."""
     root = ROOT if root is None else root
@@ -1019,7 +1130,8 @@ def function_scan_paths(root=None):
 
 
 def function_rows(files):
-    """[(path, qualified name, line count, first line, local type names)] for every function of {relative path: text}. A name
+    """[(path, qualified name, line count, first line, local type names, (control nesting, line offset))] for every function of
+    {relative path: text}. A name
     defined more than once in a file (overloads, #if/#else bodies) gets DUPLICATE_MARK and its ordinal from the second definition
     on, so each definition has its own baseline row and a short one never borrows a long one's allowance."""
     rows = []
@@ -1028,7 +1140,7 @@ def function_rows(files):
         for name, first, last, body in scan_functions(text):
             seen[name] = seen.get(name, 0) + 1
             identity = name if seen[name] == 1 else f"{name}{DUPLICATE_MARK}{seen[name]}"
-            rows.append((relative, identity, last - first + 1, first, local_type_names(body)))
+            rows.append((relative, identity, last - first + 1, first, local_type_names(body), control_nesting(body)))
     return rows
 
 
@@ -1045,7 +1157,7 @@ def read_function_baseline(text):
 def format_function_baseline(rows):
     """The baseline file text for rows: every function over FUNCTION_LINES_MAX at its current count, longest first."""
     longest = {}
-    for path, name, lines, _, _ in rows:
+    for path, name, lines, *_ in rows:
         if lines > FUNCTION_LINES_MAX:
             longest[(path, name)] = max(lines, longest.get((path, name), 0))
     header = (f"# Functions over {FUNCTION_LINES_MAX} lines that existed before the limit (Tools/check.py lint). A listed function may\n"
@@ -1059,7 +1171,7 @@ def judge_functions(rows, baseline, local_allowed):
     its row fails, a function-local type beyond its LOCAL_TYPE_ALLOWED count fails; a baseline row that is now too generous (the
     function shrank, fits or is gone) is a note asking to lower it."""
     failures, notes, longest, local_counts = [], [], {}, {}
-    for path, name, lines, first, local_types in rows:
+    for path, name, lines, first, local_types, *_ in rows:
         key = (path, name)
         longest[key] = max(lines, longest.get(key, 0))
         if lines > FUNCTION_LINES_MAX:
@@ -1082,16 +1194,19 @@ def judge_functions(rows, baseline, local_allowed):
 
 
 def function_report(root=None):
-    """(failures, notes, summary line) of the function-length and local-type rules over today's tree."""
+    """(failures, notes, summary line) of the function-length, local-type and control-nesting rules over today's tree."""
     root = ROOT if root is None else root
     files = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8", errors="replace") for path in function_scan_paths(root)}
     rows = function_rows(files)
     baseline_path = root / FUNCTION_LENGTH_BASELINE.relative_to(ROOT)
     baseline = read_function_baseline(baseline_path.read_text(encoding="utf-8")) if baseline_path.is_file() else {}
     failures, notes = judge_functions(rows, baseline, LOCAL_TYPE_ALLOWED)
+    nesting_failures, nesting_notes = judge_control_nesting(rows, CONTROL_NESTING_ALLOWED)
+    failures, notes = failures + nesting_failures, notes + nesting_notes
     over = sum(1 for row in rows if row[2] > FUNCTION_LINES_MAX)
     summary = (f"functions: {len(rows)} in {len(files)} files, {over} over {FUNCTION_LINES_MAX} lines ({len(baseline)} baseline rows), "
-               f"{sum(len(row[4]) for row in rows)} function-local types")
+               f"{sum(len(row[4]) for row in rows)} function-local types, deepest control nesting {max((row[5][0] for row in rows), default=0)}"
+               f" (limit {MAX_CONTROL_NESTING}, {len(CONTROL_NESTING_ALLOWED)} allowed deeper)")
     return failures, notes, summary
 
 
@@ -1239,7 +1354,7 @@ def sanitizers_step():
 
 
 def function_rule_expectations():
-    """(name, found, expected) cases of the function-length and local-type rules for selftest(): what the brace scanner must see
+    """(name, found, expected) cases of the function-length, local-type and control-nesting rules for selftest(): what the brace scanner must see
     as a function (templates, members, constructors, macros, extern blocks, lambdas), what counts as a local type, the baseline
     judgement and the exempt folders."""
     def body(lines):
@@ -1256,6 +1371,13 @@ def function_rule_expectations():
 
     def judge(rows, baseline, allowed=None):
         failures, notes = judge_functions(rows, baseline, allowed or {})
+        return len(failures), len(notes)
+
+    def nesting(statements):
+        return [control_nesting(function_body) for _, _, _, function_body in scan_functions("void F()\n{\n" + statements + "\n}\n")]
+
+    def judge_nesting(depth, allowed=None):
+        failures, notes = judge_control_nesting([("Source/A.cpp", "F", 9, 1, [], (depth, 2))], allowed or {})
         return len(failures), len(notes)
 
     long_row = ("Source/A.cpp", "F", FUNCTION_LINES_MAX + 1, 3, [])
@@ -1313,6 +1435,27 @@ def function_rule_expectations():
         ("the baseline round-trips", read_function_baseline(format_function_baseline([long_row, ("Source/A.cpp", "G", 5, 9, [])])),
          {("Source/A.cpp", "F"): FUNCTION_LINES_MAX + 1}),
         ("Tests and Bench folders are exempt", scanned, ["Source/X/C.cpp"]),
+        ("no control flow is depth 0", nesting("int a = 1;\n{\n\ta = 2;\n}"), [(0, 0)]),
+        ("if / for / while / switch nest, the line is the deepest brace's",
+         nesting("if (a)\n{\nfor (;;)\n{\nwhile (b)\n{\nswitch (c)\n{\n}\n}\n}\n}"), [(4, 8)]),
+        ("an else-if chain stays one level", nesting("if (a) { } else if (b) { } else { if (c) { } }"), [(2, 1)]),
+        ("do-while nests", nesting("do { if (a) { } } while (b);"), [(2, 1)]),
+        ("case blocks and plain blocks add no level", nesting("switch (a) { case B::C: { if (b) { } break; } default: { { } } }"), [(2, 1)]),
+        ("a labelled if is control", nesting("switch (a) { case 1: if (b) { } }"), [(2, 1)]),
+        ("a ternary case label followed by if is control", nesting("switch (a) { case f ? 1 : 2: if (b) { } }"), [(2, 1)]),
+        ("braces in a condition are not blocks", nesting("if (a == T{1}) { for (int v : {1, 2}) { } }"), [(2, 1)]),
+        ("a lambda's control flow counts on top", nesting("if (a) { auto g = [] { if (b) { } }; }"), [(2, 1)]),
+        ("a lambda argument's control flow counts on top", nesting("for (;;) { G([&] { while (x) { } }); }"), [(2, 1)]),
+        ("a braceless chain is one level", nesting("if (a) for (;;) { }"), [(1, 1)]),
+        ("initializer braces are not blocks", nesting("int t[] = { 1, 2 };\nFoo f{ 3 };\nreturn Foo{ 4 };"), [(0, 0)]),
+        ("if constexpr and [[likely]] are control", nesting("if constexpr (A) { if (b) [[likely]] { } }"), [(2, 1)]),
+        ("control flow in a comment or string does not count", nesting('// if (a) {\nconst char* s = "for (;;) {";'), [(0, 0)]),
+        ("nesting at the limit passes", judge_nesting(MAX_CONTROL_NESTING), (0, 0)),
+        ("nesting over the limit fails", judge_nesting(MAX_CONTROL_NESTING + 1), (1, 0)),
+        ("an allowed deeper nesting passes", judge_nesting(MAX_CONTROL_NESTING + 1, {("Source/A.cpp", "F"): (MAX_CONTROL_NESTING + 1, "why")}), (0, 0)),
+        ("nesting beyond its allowance fails", judge_nesting(MAX_CONTROL_NESTING + 2, {("Source/A.cpp", "F"): (MAX_CONTROL_NESTING + 1, "why")}), (1, 0)),
+        ("an allowance that is too generous asks to lower it",
+         judge_nesting(MAX_CONTROL_NESTING, {("Source/A.cpp", "F"): (MAX_CONTROL_NESTING + 1, "why")}), (0, 1)),
     )
 
 

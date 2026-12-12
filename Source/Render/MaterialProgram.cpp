@@ -277,6 +277,24 @@ float4 prism_texture(uint slot, float2 uv)
 				material::WriteParameter(block, places[slot], SlotValue(params, slot));
 			}
 		}
+
+		// Copies the pixels of one dump mode into its interleaved slot of `channels` (pixel-major, then mode, then channel).
+		void StoreDumpModePixels(
+			std::vector<f32>& channels,
+			const f32* pixels,
+			size_t pixelCount,
+			u32 mode
+		)
+		{
+			for (size_t p = 0; p < pixelCount; ++p)
+			{
+				for (u32 c = 0; c < DUMP_CHANNELS; ++c)
+				{
+					channels[(p * SURFACE_DUMP_MODE_COUNT + mode) * DUMP_CHANNELS + c] =
+						pixels[p * DUMP_CHANNELS + c];
+				}
+			}
+		}
 	} // namespace
 
 	const char* MaterialTextureDeclarations()
@@ -763,14 +781,7 @@ float4 prism_texture(uint slot, float2 uv)
 			if (ok)
 			{
 				const f32* pixels = reinterpret_cast<const f32*>(bytes.data());
-				for (size_t p = 0; p < static_cast<size_t>(size) * size; ++p)
-				{
-					for (u32 c = 0; c < DUMP_CHANNELS; ++c)
-					{
-						channels[(p * SURFACE_DUMP_MODE_COUNT + mode) * DUMP_CHANNELS + c] =
-							pixels[p * DUMP_CHANNELS + c];
-					}
-				}
+				StoreDumpModePixels(channels, pixels, static_cast<size_t>(size) * size, mode);
 			}
 		}
 

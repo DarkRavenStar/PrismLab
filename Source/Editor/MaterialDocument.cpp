@@ -230,6 +230,17 @@ namespace
 			.a = 1.0f,
 		});
 	}
+
+	// Display colour of one thumbnail sample: scalars show as grey, 2-vectors as red/green, everything else as RGB.
+	u32 EncodeThumbnailPixel(material::ValueType type, const material::Vec4& color)
+	{
+		switch (type)
+		{
+		case material::ValueType::F1: return EncodeDisplayColor(color.x, color.x, color.x);
+		case material::ValueType::F2: return EncodeDisplayColor(color.x, color.y, 0.0f);
+		default: return EncodeDisplayColor(color.x, color.y, color.z);
+		}
+	}
 } // namespace
 
 namespace editor
@@ -540,18 +551,7 @@ namespace editor
 				for (u32 pixelIndex = 0; pixelIndex < THUMBNAIL_SIZE * THUMBNAIL_SIZE; ++pixelIndex)
 				{
 					const material::Vec4& color = colors[pixelIndex * missingNodes.size() + k];
-					switch (type)
-					{
-					case material::ValueType::F1:
-						thumbnail[pixelIndex] = EncodeDisplayColor(color.x, color.x, color.x);
-						break;
-					case material::ValueType::F2:
-						thumbnail[pixelIndex] = EncodeDisplayColor(color.x, color.y, 0.0f);
-						break;
-					default:
-						thumbnail[pixelIndex] = EncodeDisplayColor(color.x, color.y, color.z);
-						break;
-					}
+					thumbnail[pixelIndex] = EncodeThumbnailPixel(type, color);
 				}
 			}
 		}

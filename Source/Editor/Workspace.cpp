@@ -3847,6 +3847,32 @@ namespace editor
 			ImGui::EndPopup();
 		}
 
+		// Presses Next up to m_TourStepCount times; logs the step that fails and keeps a failure unless the tour just ended early.
+		void RunStartupTourSteps(Workspace& workspace)
+		{
+			for (i32 i = 0; i < workspace.m_Options.m_TourStepCount; ++i)
+			{
+				if (!TourNext(workspace.m_Tour, *workspace.m_Document))
+				{
+					LogToWorkspace
+					(
+						workspace,
+						LogLevel::ERR,
+						"Tour step %d: %s",
+						i,
+						workspace.m_Tour.m_Error.c_str()
+					);
+
+					if (!workspace.m_Tour.m_Error.empty(
+						)) // empty: the tour has fewer steps than asked for
+					{
+						workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
+					}
+					break;
+				}
+			}
+		}
+
 		// --app.tour-path: start the tour on the first frame and press Next m_TourStepCount times (screenshots).
 		void ApplyStartupTour(Workspace& workspace)
 		{
@@ -3870,27 +3896,7 @@ namespace editor
 					return;
 				}
 
-				for (i32 i = 0; i < workspace.m_Options.m_TourStepCount; ++i)
-				{
-					if (!TourNext(workspace.m_Tour, *workspace.m_Document))
-					{
-						LogToWorkspace
-						(
-							workspace,
-							LogLevel::ERR,
-							"Tour step %d: %s",
-							i,
-							workspace.m_Tour.m_Error.c_str()
-						);
-
-						if (!workspace.m_Tour.m_Error.empty(
-							)) // empty: the tour has fewer steps than asked for
-						{
-							workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
-						}
-						break;
-					}
-				}
+				RunStartupTourSteps(workspace);
 			}
 		}
 	} // namespace

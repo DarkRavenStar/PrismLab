@@ -154,39 +154,92 @@ The limit is the write itself, not a lock, and the default sink stays synchronou
 assert or a crash are written. Tests/LogConcurrencyTests.cpp logs from eight threads at once and checks that every line arrives
 whole and in its thread's order, and that filtered lines never reach the sink.
 
-## Container layouts: SwissTable probing and a free-slot bitset
+## Container layouts: FlatMap probing and the SlotTable live-slot bitset
 
-`engine_core_container_bench` (Bench/ContainerBench.cpp), 2026-12-12, i7-14700KF, MSVC Release, nanoseconds per
-operation, median of seven samples; two runs, separated by `/`.
+`engine_core_container_bench` (Bench/ContainerBench.cpp), 2026-12-13, i7-14700KF, MSVC 19.40.33821 Release (`/O2`),
+nanoseconds, median of seven samples; two runs on a quiet machine, separated by `/`.
 
-`core::FlatMap<u64, u32>` (linear probing over 16-byte slots, grows at 3/4) against a SwissTable-style map written in the
-bench (16 control bytes per group compared with one SSE2 `pcmpeqb`, a 7-bit hash fragment per slot, keys and values in
-their own arrays, triangular probing over groups, grows at 7/8), random u64 keys, lookups in shuffled order:
+### FlatMap: linear probing, Robin Hood, inline-slot SwissTable
 
-| Entries | Insert flat | Insert swiss | Hit flat | Hit swiss | Miss flat | Miss swiss |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 13.86 / 11.47 | 32.83 / 30.81 | 3.52 / 3.23 | 5.83 / 5.18 | 3.82 / 3.34 | 9.33 / 5.25 |
-| 64,000 | 72.29 / 42.59 | 45.16 / 43.52 | 9.29 / 8.82 | 8.99 / 8.56 | 16.34 / 14.58 | 6.10 / 5.82 |
-| 1,000,000 | 63.41 / 60.21 | 56.61 / 61.70 | 21.61 / 23.06 | 41.70 / 42.92 | 32.64 / 32.39 | 12.91 / 11.46 |
+Four maps from random u64 keys to u32, filled by `FindOrInsert` into an empty map (with growth), then looked up in
+shuffled order (hits) and with keys never inserted (misses). Churn erases a random live key and inserts a new one at a
+constant size, ns per erase+insert pair:
 
-The group probe wins on misses in large tables (a miss stops at the first group with an empty byte), but a hit reads three
-places (control byte, key, value) where FlatMap reads one slot, so hits are slower at 1,000 and 1,000,000 entries, and
-small tables insert slower. FlatMap's users (shader cache, thumbnail cache, MaterialX import, the reflection registry, now
-StringTable) look up keys that are mostly present, in tables of hundreds to thousands of entries, so FlatMap keeps linear
-probing.
+- `FlatMap`: `core::FlatMap<u64, u32>` itself (linear probing over 16-byte slots, grows at 3/4; it has no erase).
+- `linear`: the same layout written in the bench with backward-shift erase (Knuth's Algorithm R).
+- `robin`: Robin Hood probing over 16-byte `{key, value, distance}` slots, grows at 3/4. A lookup stops at the first entry
+  closer to its home than the probe, and erase shifts the rest of the run back (no tombstones).
+- `swiss`: a SwissTable with inline slots. 16 control bytes per group are compared with one SSE2 `pcmpeqb` against a 7-bit
+  hash fragment, and `{key, value}` slots sit in one array beside the control bytes (two memory touches per hit). Probing is
+  triangular over groups, it grows at 7/8, and erase leaves a tombstone only in a group that was ever full.
 
-`core::SlotTable` (a LIFO free list in its 8-byte rows) against a two-level bitset of free slots (a summary word per 64
-words; allocation takes the lowest free slot with two count-trailing-zeros), 1,048,576 slots. Churn frees a random live
-slot and allocates one; visiting walks every slot in use, as Graph.cpp's topological sort and List* functions do with
-IsSlotInUse:
+| Entries | Map | Insert | Hit | Miss | Churn |
+|---:|---|---:|---:|---:|---:|
+| 64 | FlatMap | 6.02 / 6.19 | 1.38 / 1.37 | 1.43 / 1.43 | - |
+| 64 | linear | 7.90 / 7.95 | 1.75 / 1.76 | 1.78 / 1.92 | 31.88 / 31.91 |
+| 64 | robin | 15.02 / 15.01 | 1.88 / 1.87 | 2.01 / 1.89 | 24.93 / 24.97 |
+| 64 | swiss | 14.13 / 14.49 | 2.86 / 2.87 | 2.38 / 2.41 | 21.44 / 22.01 |
+| 1,000 | FlatMap | 6.20 / 6.19 | 1.36 / 1.38 | 1.43 / 1.44 | - |
+| 1,000 | linear | 7.99 / 8.01 | 1.94 / 1.86 | 1.82 / 1.90 | 32.09 / 32.00 |
+| 1,000 | robin | 16.71 / 16.61 | 1.99 / 2.01 | 1.91 / 1.90 | 25.37 / 24.92 |
+| 1,000 | swiss | 14.38 / 14.76 | 2.65 / 2.65 | 2.53 / 2.52 | 10.48 / 10.79 |
+| 64,000 | FlatMap | 28.42 / 28.85 | 5.37 / 5.29 | 10.71 / 10.36 | - |
+| 64,000 | linear | 28.32 / 28.61 | 6.05 / 5.98 | 11.31 / 11.05 | 43.76 / 43.89 |
+| 64,000 | robin | 35.68 / 35.88 | 6.86 / 6.72 | 9.40 / 9.39 | 30.67 / 30.91 |
+| 64,000 | swiss | 22.57 / 23.17 | 3.76 / 3.72 | 2.90 / 2.95 | 18.64 / 18.60 |
+| 1,000,000 | FlatMap | 39.89 / 42.46 | 13.81 / 14.10 | 23.44 / 20.50 | - |
+| 1,000,000 | linear | 44.73 / 39.55 | 18.96 / 15.23 | 24.87 / 20.69 | 125.82 / 125.00 |
+| 1,000,000 | robin | 51.24 / 48.59 | 17.61 / 16.50 | 19.75 / 19.62 | 74.92 / 72.92 |
+| 1,000,000 | swiss | 29.77 / 31.14 | 18.47 / 18.86 | 6.52 / 6.72 | 65.09 / 71.10 |
 
-| In use | Churn table | Churn bitset | Visit table (per live slot) | Visit bitset |
-|---:|---:|---:|---:|---:|
-| 10 % | 7.90 / 7.85 | 24.15 / 24.40 | 14.94 / 14.73 | 0.85 / 0.87 |
-| 50 % | 15.86 / 20.28 | 66.25 / 104.28 | 8.25 / 8.35 | 0.83 / 0.82 |
-| 90 % | 22.98 / 19.12 | 121.38 / 131.39 | 1.47 / 1.52 | 0.81 / 0.83 |
+FlatMap keeps linear probing.
+Robin Hood inserts 2.4 to 2.7 times slower than FlatMap at 64 and 1,000 entries, because every insert swaps entries along
+its run. Its early exit only pays on misses in large tables (10 % at 64,000), and its hits are slower at every size.
+The inline-slot SwissTable wins clearly from 64,000 entries: misses 3.6 times faster, hits 1.4 times, inserts 1.25 times,
+churn 2.3 times against `linear`.
+At 64 and 1,000 entries, though, it is about twice as slow as FlatMap on hits (2.65 against 1.37), misses and inserts.
+FlatMap's users (shader cache, MaterialX import, the reflection registry, StringTable) hold hundreds to a few thousand mostly
+present keys, so the small-table regression outweighs the large-table gain.
+None of them erase, so FlatMap still has no erase.
+Should a user need erase, the bench's backward-shift `linear` erase is the slowest of the three (32 ns at 1,000 entries
+against 25 for Robin Hood and 10.5 for the SwissTable).
 
-The bitset visits the slots in use 2 to 18 times faster (most on sparse tables), but every allocation and free is 3 to 7
-times slower, because finding the lowest free slot scans the summary words. The graph tables' visits do far more work per
-slot than the scan (dependent loads per link), and handles are allocated and freed on every edit, so SlotTable keeps its
-free list.
+### SlotTable: LIFO free list plus a live-slot bitset
+
+`core::SlotTable` keeps its LIFO free list for O(1) allocation and free. Beside its rows it now keeps a bitset of the
+slots in use: one bit per slot, plus a summary word per 64 words with a bit for each word that has any slot in use. Allocate
+and revive set one bit, and free and retire clear one. A summary bit flips when its word turns empty or non-empty.
+`ForEachLiveSlot` and `NextLiveSlot` walk the bits with count-trailing-zeros and skip 64 empty slots per zero word and 4,096 per
+zero summary bit. Measured on 1,048,576 slots, thinned at random to the occupancy:
+
+- Churn frees a random live slot and allocates one, ns per free+allocate pair. The LIFO baseline is the same free list
+  without the bitset, kept out of line as `core::AllocateSlot` and `core::FreeSlot` are.
+- Visiting sums every slot in use, ns per live slot. `rows` is Graph.cpp's `IsSlotInUse` loop over every row.
+  `ForEach` is `ForEachLiveSlot`, and `Next` is a `NextLiveSlot` loop (one out-of-line call per slot).
+
+| In use | Churn LIFO | Churn hybrid | Visit rows | Visit ForEach | Visit Next |
+|---:|---:|---:|---:|---:|---:|
+| 10 % | 3.97 / 4.06 | 6.46 / 7.00 | 11.01 / 11.11 | 1.17 / 1.18 | 3.30 / 3.32 |
+| 50 % | 5.87 / 6.06 | 8.44 / 9.25 | 6.32 / 6.41 | 0.52 / 0.46 | 2.37 / 2.37 |
+| 90 % | 7.42 / 7.12 | 10.51 / 10.69 | 1.12 / 1.13 | 0.40 / 0.37 | 2.26 / 2.26 |
+
+`HandlePool<T>` with a 16-byte item, summing a u32 field of every live item, ns per live item:
+
+| Capacity | In use | Visit rows | Visit ForEach |
+|---:|---:|---:|---:|
+| 4,096 | 10 % | 5.93 / 6.19 | 0.43 / 0.43 |
+| 4,096 | 50 % | 1.47 / 1.41 | 0.43 / 0.43 |
+| 4,096 | 90 % | 0.47 / 0.45 | 0.44 / 0.44 |
+| 65,536 | 10 % | 10.56 / 10.52 | 0.48 / 0.48 |
+| 65,536 | 50 % | 6.13 / 6.10 | 0.53 / 0.54 |
+| 65,536 | 90 % | 1.04 / 1.03 | 0.43 / 0.43 |
+
+The bitset costs 2.5 to 3.6 ns per free+allocate pair, about 1.2 to 1.8 ns per allocation or free, and stays O(1).
+`ForEachLiveSlot` visits the live slots 9.4 times faster than the row scan at 10 % occupancy, 12 to 14 times at 50 % and
+about 3 times at 90 %.
+On HandlePool items it is 14 to 22 times faster at 10 %, 3.3 to 11.6 times at 50 %, and level to 2.4 times at 90 %.
+The bitset takes 1 bit per slot plus 1 bit per 64 slots: 128 KiB beside the 8 MiB of rows at 1,048,576 slots.
+`NextLiveSlot` makes one call per slot and is slower than `ForEachLiveSlot`; it is for a loop that must stop or resume.
+An earlier layout replaced the free list with a bitset of free slots (lowest slot first, 2026-12-12). It visited as fast,
+but its churn was 3 to 7 times slower (24 to 131 ns per pair), because every allocation searched the summary words.
+The hybrid keeps the free list for churn and uses the bitset only for visiting.

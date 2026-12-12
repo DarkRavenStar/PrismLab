@@ -145,6 +145,100 @@ namespace
 		}
 	}
 
+	// The light type dropdown; writes the choice back to the light.
+	void DrawLightTypeCombo(editor::PanelLight& light)
+	{
+		int type = static_cast<int>(light.m_Type);
+		const char* lightTypes[] = { "Directional (lux)",
+			"Point (candela)",
+			"Spot (candela)" };
+
+		if (ImGui::BeginCombo("Type", lightTypes[type]))
+		{
+			for (int choice = 0; choice < 3; ++choice)
+			{
+				if (ImGui::Selectable(lightTypes[choice], type == choice))
+				{
+					type = choice;
+				}
+
+				ui::ItemTooltip
+				(
+					"Directional light is measured in lux; point and spot lights in candela."
+				);
+			}
+
+			ImGui::EndCombo();
+		}
+		else
+		{
+			ui::ItemTooltip
+			(
+				"Directional light is measured in lux; point and spot lights in candela."
+			);
+		}
+
+		light.m_Type = static_cast<editor::PanelLightType>(type);
+	}
+
+	// The settings of one open light.
+	void DrawLightSettings(editor::PanelLight& light)
+	{
+		DrawLightTypeCombo(light);
+		const ui::ValueDragInput colorDragInput = ui::BeginValueDragWidget();
+		ImGui::ColorEdit4
+		(
+			"Colour",
+			light.m_Color,
+			ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_Float
+		);
+
+		ui::EndValueDragWidget(colorDragInput);
+		ui::ValueDragTooltip("Colour of the light as linear RGB.");
+		const ui::ValueDragInput intensityDragInput = ui::BeginValueDragWidget();
+		ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f");
+		ui::EndValueDragWidget(intensityDragInput);
+		ui::ValueDragTooltip
+		(
+			"0 to 1000: lux for a directional light, otherwise candela per squared radius of the model."
+		);
+
+		ImGui::SliderFloat("Azimuth", &light.m_AzimuthDegrees, 0.0f, 360.0f, "%.0f deg");
+		ui::ItemTooltip
+		(
+			"Direction of the light around the up axis, 0 to 360 degrees: 0 is +Z, 90 is +X."
+		);
+
+		ImGui::SliderFloat("Elevation", &light.m_ElevationDegrees, -89.0f, 89.0f, "%.0f deg");
+
+		ui::ItemTooltip("Height of the light, -89 to 89 degrees; positive is above the model.");
+
+		if (light.m_Type != editor::PanelLightType::DIRECTIONAL)
+		{
+			ImGui::SliderFloat("Distance", &light.m_DistanceRadii, 0.5f, 8.0f, "%.1f radii");
+
+			ui::ItemTooltip("Distance from the model, 0.5 to 8 radii of its bounding sphere.");
+		}
+
+		if (light.m_Type == editor::PanelLightType::SPOT)
+		{
+			ImGui::SliderFloat("Cone", &light.m_OuterConeDegrees, 5.0f, 80.0f, "%.0f deg");
+			ui::ItemTooltip
+			(
+				"Outer half-angle of the spot cone, 5 to 80 degrees; the inner cone is 0.7 of it."
+			);
+		}
+
+		if (light.m_Type == editor::PanelLightType::DIRECTIONAL)
+		{
+			ImGui::Checkbox("Casts shadows", &light.m_CastsShadow);
+			ui::ItemTooltip
+			(
+				"Let this light cast the shadow; the first directional light that asks for it gets it."
+			);
+		}
+	}
+
 	// The light list: the model's own lights on/off, and a few editable lights with a shadow section.
 	void DrawLightControls(editor::ModelViewerRequest& request)
 	{
@@ -174,110 +268,7 @@ namespace
 			ui::ItemTooltip("Show or hide the settings of this light.");
 			if (isLightOpen)
 			{
-				int type = static_cast<int>(light.m_Type);
-				const char* lightTypes[] =
-				{ "Directional (lux)",
-											 "Point (candela)",
-											 "Spot (candela)" };
-
-				if (ImGui::BeginCombo("Type", lightTypes[type]))
-				{
-					for (int choice = 0; choice < 3; ++choice)
-					{
-						if (ImGui::Selectable(lightTypes[choice], type == choice))
-						{
-							type = choice;
-						}
-
-						ui::ItemTooltip
-						(
-							"Directional light is measured in lux; point and spot lights in candela."
-						);
-					}
-
-					ImGui::EndCombo();
-				}
-				else
-				{
-					ui::ItemTooltip
-					(
-						"Directional light is measured in lux; point and spot lights in candela."
-					);
-				}
-
-				light.m_Type = static_cast<editor::PanelLightType>(type);
-				const ui::ValueDragInput colorDragInput = ui::BeginValueDragWidget();
-				ImGui::ColorEdit4
-				(
-					"Colour",
-					light.m_Color,
-					ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_Float
-				);
-
-				ui::EndValueDragWidget(colorDragInput);
-				ui::ValueDragTooltip("Colour of the light as linear RGB.");
-				const ui::ValueDragInput intensityDragInput = ui::BeginValueDragWidget();
-				ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f");
-				ui::EndValueDragWidget(intensityDragInput);
-				ui::ValueDragTooltip
-				(
-					"0 to 1000: lux for a directional light, otherwise candela per squared radius of the model."
-				);
-
-				ImGui::SliderFloat("Azimuth", &light.m_AzimuthDegrees, 0.0f, 360.0f, "%.0f deg");
-				ui::ItemTooltip
-				(
-					"Direction of the light around the up axis, 0 to 360 degrees: 0 is +Z, 90 is +X."
-				);
-
-				ImGui::SliderFloat
-				(
-					"Elevation",
-					&light.m_ElevationDegrees,
-					-89.0f,
-					89.0f,
-					"%.0f deg"
-				);
-
-				ui::ItemTooltip
-				(
-					"Height of the light, -89 to 89 degrees; positive is above the model."
-				);
-
-				if (light.m_Type != editor::PanelLightType::DIRECTIONAL)
-				{
-					ImGui::SliderFloat
-					(
-						"Distance",
-						&light.m_DistanceRadii,
-						0.5f,
-						8.0f,
-						"%.1f radii"
-					);
-
-					ui::ItemTooltip
-					(
-						"Distance from the model, 0.5 to 8 radii of its bounding sphere."
-					);
-				}
-
-				if (light.m_Type == editor::PanelLightType::SPOT)
-				{
-					ImGui::SliderFloat("Cone", &light.m_OuterConeDegrees, 5.0f, 80.0f, "%.0f deg");
-					ui::ItemTooltip
-					(
-						"Outer half-angle of the spot cone, 5 to 80 degrees; the inner cone is 0.7 of it."
-					);
-				}
-
-				if (light.m_Type == editor::PanelLightType::DIRECTIONAL)
-				{
-					ImGui::Checkbox("Casts shadows", &light.m_CastsShadow);
-					ui::ItemTooltip
-					(
-						"Let this light cast the shadow; the first directional light that asks for it gets it."
-					);
-				}
+				DrawLightSettings(light);
 
 				ImGui::TreePop();
 			}

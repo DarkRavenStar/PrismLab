@@ -122,8 +122,14 @@ TEST_CASE("HandlePoolTakesEveryByteFromItsAllocator")
 	};
 	AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "handle pool test" };
 	HandlePool<Row> pool = CreateHandlePool<Row>(8, TrackingAllocator(tracker));
-	CHECK(GetAllocationStats(tracker).m_AllocationCount == 2); // the items and the slot table rows
-	CHECK(GetAllocationStats(tracker).m_LiveBytes == 8 * (sizeof(Row) + sizeof(SlotRow)));
+	// the items, the slot table rows and the slot table's live bitset
+	CHECK(GetAllocationStats(tracker).m_AllocationCount == 3);
+	CHECK
+	(
+		GetAllocationStats(tracker).m_LiveBytes ==
+		8 * (sizeof(Row) + sizeof(SlotRow)) + GetSlotBitsetAllocationWords(8) * sizeof(u64)
+	);
+
 	const Handle<Row> handle = AllocateHandle(pool, Row{ .m_Value = 5 });
 	CHECK(FindHandlePoolItem(pool, handle)->m_Value == 5);
 	DestroyHandlePool(pool);

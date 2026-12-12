@@ -1339,17 +1339,19 @@ namespace
 			{
 				const u32 row = type.m_FirstItem + i;
 
-				if (reader.m_EnumValues.m_Items[row].m_Value == value)
+				if (reader.m_EnumValues.m_Items[row].m_Value != value)
 				{
-					if (reader.m_HasLocalEnumValue.m_Items[row] == 0)
-					{
-						return Fail(reader, BinaryStatus::UNKNOWN_ENUM_VALUE);
-					}
-
-					value = reader.m_LocalEnumValues.m_Items[row];
-					isRenumbered = true;
-					break;
+					continue;
 				}
+
+				if (reader.m_HasLocalEnumValue.m_Items[row] == 0)
+				{
+					return Fail(reader, BinaryStatus::UNKNOWN_ENUM_VALUE);
+				}
+
+				value = reader.m_LocalEnumValues.m_Items[row];
+				isRenumbered = true;
+				break;
 			}
 		}
 
@@ -1509,6 +1511,49 @@ namespace
 		return reader.m_Types.m_Items[wire.m_TypeIndex].m_CanCopyWhole;
 	}
 
+	// Reads `readCount` stored elements (each at least `elementBytes` on the wire) into `elements`: one memcpy when the
+	// wire layout equals the local one, otherwise element by element through ReadValue.
+	bool ReadElements(
+		ReadState& reader,
+		const WireField& wire,
+		const FieldInfo& local,
+		char* elements,
+		u64 readCount,
+		u64 elementBytes
+	)
+	{
+		if (CanCopyWireElements(reader, wire, local))
+		{
+			const u8* data = nullptr;
+
+			if (!TakeBytes(reader, readCount * elementBytes, data))
+			{
+				return false;
+			}
+
+			std::memcpy(elements, data, static_cast<size_t>(readCount * elementBytes));
+
+			return true;
+		}
+
+		for (u64 i = 0; i < readCount; ++i)
+		{
+			if (!ReadValue
+				(
+					reader,
+					wire.m_Type,
+					wire.m_TypeIndex,
+					elements + i * local.m_ElementSize,
+					*local.m_Type
+				))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	bool ReadField(ReadState& reader, const WireField& wire, char* object, const FieldInfo& local)
 	{
 		char* address = object + local.m_Offset;
@@ -1579,36 +1624,10 @@ namespace
 				return Fail(reader, BinaryStatus::TYPE_MISMATCH);
 			}
 		}
-		else if (readCount > 0)
+		else if (readCount > 0 &&
+				 !ReadElements(reader, wire, local, elements, readCount, elementBytes))
 		{
-			if (CanCopyWireElements(reader, wire, local))
-			{
-				const u8* data = nullptr;
-
-				if (!TakeBytes(reader, readCount * elementBytes, data))
-				{
-					return false;
-				}
-
-				std::memcpy(elements, data, static_cast<size_t>(readCount * elementBytes));
-			}
-			else
-			{
-				for (u64 i = 0; i < readCount; ++i)
-				{
-					if (!ReadValue
-						(
-							reader,
-							wire.m_Type,
-							wire.m_TypeIndex,
-							elements + i * local.m_ElementSize,
-							*local.m_Type
-						))
-					{
-						return false;
-					}
-				}
-			}
+			return false;
 		}
 
 		return SkipElements(reader, wire.m_Type, wire.m_TypeIndex, count - readCount);

@@ -3,6 +3,10 @@
 // A slot is an index plus a generation; the generation changes every time the slot is released, so a copy of an old handle
 // reads as stale. The table holds no items: the owner keeps its columns (any number, any type) indexed by the same slot.
 // Plain data and free functions, so a debugger shows the rows as they are: { generation, next free slot or state }.
+// Beside the rows, a bitset of the slots IN USE (one bit per slot, plus a summary bit per 64-bit word that has any bit set)
+// lets loops visit only the live slots: ForEachLiveSlot and NextLiveSlot skip 64 empty slots per zero word and 4096 per zero
+// summary bit, instead of reading every row. Allocation and free stay O(1) through the free list; each flips one bit (and
+// the summary bit when its word turns empty or non-empty).
 //
 // States of one row (m_NextFreeOrState):
 //   a slot index below SLOT_STATE_RETIRED   FREE: it is on the free list and holds the next free slot (or SLOT_INDEX_NONE)
@@ -15,10 +19,14 @@
 //   u32 slot = core::AllocateSlot(slots);                                  // SLOT_INDEX_NONE when full
 //   bool isLive = core::IsSlotLive(slots, slot, generation);
 //   core::FreeSlot(slots, slot, generation);                               // in use -> free, generation + 1
+//   core::ForEachLiveSlot(slots, [&](u32 slot) { ... });                  // every slot IN USE, lowest first
+//   for (u32 s = core::NextLiveSlot(slots, 0); s != core::SLOT_INDEX_NONE; s = core::NextLiveSlot(slots, s + 1)) { ... }
 //   core::GrowSlotTable(slots, 2048);                                      // the handles stay valid
 //   core::DestroySlotTable(slots);
 
 #pragma once
+
+#include <bit>
 
 #include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
@@ -30,6 +38,8 @@ namespace core
 	inline constexpr u32 SLOT_STATE_RETIRED = 0xfffffffdu;
 	// slot indices stay below the state values
 	inline constexpr u32 SLOT_MAXIMUM_CAPACITY = SLOT_STATE_RETIRED;
+	// slots per word of the live bitset, and words per summary word
+	inline constexpr u32 SLOT_BITS_PER_WORD = 64;
 
 	struct SlotRow
 	{
@@ -44,8 +54,28 @@ namespace core
 		u32 m_Capacity = 0;
 		u32 m_Count = 0; // slots IN USE (retired slots are not counted)
 		u32 m_FreeHead = SLOT_INDEX_NONE;
-		Allocator m_Allocator{}; // where m_Rows came from and goes back to
+		// bit (slot % 64) of word (slot / 64) is set while the slot is IN USE; GetSlotLiveWordCount(m_Capacity) words
+		u64* m_LiveWords = nullptr;
+		// bit (word % 64) of summary word (word / 64) is set while m_LiveWords[word] != 0; follows m_LiveWords in the same
+		// allocation
+		u64* m_LiveSummary = nullptr;
+		Allocator m_Allocator{}; // where m_Rows and m_LiveWords came from and go back to
 	};
+
+	// Words of the live bitset for `capacity` slots.
+	inline u32 GetSlotLiveWordCount(u32 capacity)
+	{
+		return capacity / SLOT_BITS_PER_WORD + (capacity % SLOT_BITS_PER_WORD != 0 ? 1 : 0);
+	}
+
+	// u64 words of the one allocation behind m_LiveWords: the words, then the summary words (at least one in all).
+	inline u64 GetSlotBitsetAllocationWords(u32 capacity)
+	{
+		const u32 words = GetSlotLiveWordCount(capacity);
+		const u64 total = u64{ words } + GetSlotLiveWordCount(words);
+
+		return total ? total : 1;
+	}
 
 	// An empty table (m_Rows == nullptr, m_Capacity == 0) that behaves as full when the allocation fails or the capacity is
 	// above SLOT_MAXIMUM_CAPACITY. The lowest slot is handed out first.
@@ -74,6 +104,30 @@ namespace core
 	inline bool IsSlotLive(const SlotTable& table, u32 slot, u32 generation)
 	{
 		return IsSlotInUse(table, slot) && table.m_Rows[slot].m_Generation == generation;
+	}
+
+	// The first slot IN USE at or after `from`, or SLOT_INDEX_NONE.
+	[[nodiscard]] u32 NextLiveSlot(const SlotTable& table, u32 from);
+
+	// Calls visit(slot) for every slot IN USE, lowest first. Each word of the bitset is read once before its slots are
+	// visited, so the visitor may free or retire the slot it is given; slots allocated during the visit may be missed.
+	template <typename Visitor>
+	void ForEachLiveSlot(const SlotTable& table, Visitor&& visit)
+	{
+		const u32 summaryCount = GetSlotLiveWordCount(GetSlotLiveWordCount(table.m_Capacity));
+		for (u32 s = 0; s < summaryCount; ++s)
+		{
+			for (u64 summary = table.m_LiveSummary[s]; summary != 0; summary &= summary - 1)
+			{
+				const u32 word =
+					s * SLOT_BITS_PER_WORD + static_cast<u32>(std::countr_zero(summary));
+
+				for (u64 bits = table.m_LiveWords[word]; bits != 0; bits &= bits - 1)
+				{
+					visit(word * SLOT_BITS_PER_WORD + static_cast<u32>(std::countr_zero(bits)));
+				}
+			}
+		}
 	}
 
 	// IN USE -> FREE with the generation bumped (it skips 0 when it wraps). False for a stale or null handle.

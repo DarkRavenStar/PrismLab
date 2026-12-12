@@ -311,27 +311,29 @@ namespace
 			u32 memberCount = 0;
 			for (u32 passIndex = 0; passIndex < plan.m_Passes.size(); ++passIndex)
 			{
-				if (plan.m_Passes[passIndex].m_CompiledPass == static_cast<i32>(groupIndex))
+				if (plan.m_Passes[passIndex].m_CompiledPass != static_cast<i32>(groupIndex))
 				{
-					const ui::NodeRow& node = panel.m_Nodes[passIndex];
-					const f32 nodeWidth = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
-					if (memberCount == 0)
-					{
-						minX = node.m_Position.x;
-						minY = node.m_Position.y;
-						maxX = node.m_Position.x + nodeWidth;
-						maxY = node.m_Position.y;
-					}
-					else
-					{
-						minX = std::min(minX, node.m_Position.x);
-						minY = std::min(minY, node.m_Position.y);
-						maxX = std::max(maxX, node.m_Position.x + nodeWidth);
-						maxY = std::max(maxY, node.m_Position.y);
-					}
-
-					++memberCount;
+					continue;
 				}
+
+				const ui::NodeRow& node = panel.m_Nodes[passIndex];
+				const f32 nodeWidth = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
+				if (memberCount == 0)
+				{
+					minX = node.m_Position.x;
+					minY = node.m_Position.y;
+					maxX = node.m_Position.x + nodeWidth;
+					maxY = node.m_Position.y;
+				}
+				else
+				{
+					minX = std::min(minX, node.m_Position.x);
+					minY = std::min(minY, node.m_Position.y);
+					maxX = std::max(maxX, node.m_Position.x + nodeWidth);
+					maxY = std::max(maxY, node.m_Position.y);
+				}
+
+				++memberCount;
 			}
 
 			if (memberCount == 0)

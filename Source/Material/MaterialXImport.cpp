@@ -261,47 +261,93 @@ namespace material
 			return MappingFor(importer.m_Catalogue, node.m_Type);
 		}
 
+		// Classifies the node element `element` and adds it to the importer's node table under `prefix`.
+		void AddNodeElement(Importer& importer, u32 element, const std::string& prefix)
+		{
+			const Element& source = ElementOf(importer, element);
+			Node node;
+			node.m_Element = element;
+			node.m_Name = source.m_Name;
+			node.m_Category = source.m_Category;
+			node.m_Prefix = prefix;
+			Classify(importer, node);
+			importer.m_NodeByKey.FindOrInsert(prefix + node.m_Name) =
+				static_cast<u32>(importer.m_Nodes.size());
+
+			importer.m_Nodes.push_back(std::move(node));
+		}
+
+		// Adds every node element inside the nodegraph `graphElement`, prefixed with the graph's name.
+		void AddNodeGraphNodes(Importer& importer, const Element& graphElement)
+		{
+			const std::string prefix = graphElement.m_Name + "/";
+			for (const u32 inner : graphElement.m_Children)
+			{
+				if (IsNodeElement(ElementOf(importer, inner)))
+				{
+					AddNodeElement(importer, inner, prefix);
+				}
+			}
+		}
+
 		void IndexNodes(Importer& importer)
 		{
 			const Element& root = ElementOf(importer, importer.m_File.m_Root);
-			auto addNode = [&](u32 element, const std::string& prefix)
-			{
-				const Element& source = ElementOf(importer, element);
-				Node node;
-				node.m_Element = element;
-				node.m_Name = source.m_Name;
-				node.m_Category = source.m_Category;
-				node.m_Prefix = prefix;
-				Classify(importer, node);
-				importer.m_NodeByKey.FindOrInsert(prefix + node.m_Name) =
-					static_cast<u32>(importer.m_Nodes.size());
-
-				importer.m_Nodes.push_back(std::move(node));
-			};
-
 			for (const u32 child : root.m_Children)
 			{
 				const Element& element = ElementOf(importer, child);
 				if (element.m_Category == "nodegraph" && !FindAttribute(element, "nodedef"))
 				{
-					const std::string prefix = element.m_Name + "/";
-					for (const u32 inner : element.m_Children)
-					{
-						if (IsNodeElement(ElementOf(importer, inner)))
-						{
-							addNode(inner, prefix);
-						}
-					}
+					AddNodeGraphNodes(importer, element);
 				}
 				else if (IsNodeElement(element
 						 )) // (xi:include never reaches the table: ReadDocument reports it)
 				{
-					addNode(child, "");
+					AddNodeElement(importer, child, "");
 				}
 			}
 		}
 
 		// ---- reading inputs ---------------------------------------------------------------------------------------------
+
+		// The node behind the matching output of the nodegraph `graphName`, or NONE. `outputName` selects the output
+		// (empty = the first one) and is replaced by that output's own "output" attribute.
+		u32 ResolveGraphOutput(
+			const Importer& importer,
+			const std::string& graphName,
+			std::string& outputName
+		)
+		{
+			const Element& root = ElementOf(importer, importer.m_File.m_Root);
+			for (const u32 child : root.m_Children)
+			{
+				const Element& graphElement = ElementOf(importer, child);
+				if (graphElement.m_Category != "nodegraph" || graphElement.m_Name != graphName)
+				{
+					continue;
+				}
+
+				for (const u32 outputChild : graphElement.m_Children)
+				{
+					const Element& output = ElementOf(importer, outputChild);
+					if (output.m_Category != "output" ||
+						(!outputName.empty() && output.m_Name != outputName))
+					{
+						continue;
+					}
+
+					const std::string_view target = AttributeOr(output, "nodename");
+					const u32* found =
+						importer.m_NodeByKey.Find(graphName + "/" + std::string(target));
+
+					outputName = std::string(AttributeOr(output, "output"));
+
+					return found == nullptr ? NONE : *found;
+				}
+			}
+
+			return NONE;
+		}
 
 		// The node a connection of input element `inputElement` (a child of `consumer`'s element) points to, or NONE.
 		// `outputName` receives the "output" attribute (separate3). Handles `nodename` and `nodegraph` + `output`.
@@ -323,31 +369,7 @@ namespace material
 
 			if (const std::string* graphName = FindAttribute(input, "nodegraph"))
 			{
-				const Element& root = ElementOf(importer, importer.m_File.m_Root);
-				for (const u32 child : root.m_Children)
-				{
-					const Element& graphElement = ElementOf(importer, child);
-					if (graphElement.m_Category != "nodegraph" || graphElement.m_Name != *graphName)
-					{
-						continue;
-					}
-
-					for (const u32 outputChild : graphElement.m_Children)
-					{
-						const Element& output = ElementOf(importer, outputChild);
-						if (output.m_Category == "output" &&
-							(outputName.empty() || output.m_Name == outputName))
-						{
-							const std::string_view target = AttributeOr(output, "nodename");
-							const u32* found =
-								importer.m_NodeByKey.Find(*graphName + "/" + std::string(target));
-
-							outputName = std::string(AttributeOr(output, "output"));
-
-							return found == nullptr ? NONE : *found;
-						}
-					}
-				}
+				return ResolveGraphOutput(importer, *graphName, outputName);
 			}
 
 			return NONE;

@@ -450,6 +450,40 @@ namespace graph
 			return true;
 		}
 
+		// Retires every link threaded on the list headed by `*head` (recording each when asked); RetireLink unthreads the head.
+		void RemoveLinksFromList(Graph& graph, u32* head, bool shouldRecord)
+		{
+			while (*head != INVALID_SLOT_INDEX) // RetireLink unthreads the head, so this loop ends
+			{
+				const LinkHandle link = MakeHandle(graph.m_Links.m_Pool, *head);
+				if (shouldRecord)
+				{
+					const LinkRecord record =
+					{
+						.m_Link = link,
+						.m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
+						.m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index],
+					};
+
+					RecordGraphChange
+					(
+						graph,
+						GraphOp::REMOVE_LINK,
+						link,
+						"link",
+						BytesOf(record),
+						{}
+					);
+				}
+
+				RetireLink(graph, link);
+				if (!graph.m_ShouldRecordHistory)
+				{
+					FreeRetiredHandle(graph.m_Links.m_Pool, link);
+				}
+			}
+		}
+
 		// Takes every link off the node's sockets (recording each when history is on), then retires the node and sockets.
 		void RemoveNodeRows(Graph& graph, NodeHandle node, bool shouldRecord)
 		{
@@ -462,36 +496,7 @@ namespace graph
 
 				for (u32* head : lists)
 				{
-					while (*head != INVALID_SLOT_INDEX
-					) // RetireLink unthreads the head, so this loop ends
-					{
-						const LinkHandle link = MakeHandle(graph.m_Links.m_Pool, *head);
-						if (shouldRecord)
-						{
-							const LinkRecord record =
-							{
-								.m_Link = link,
-								.m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
-								.m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index],
-							};
-
-							RecordGraphChange
-							(
-								graph,
-								GraphOp::REMOVE_LINK,
-								link,
-								"link",
-								BytesOf(record),
-								{}
-							);
-						}
-
-						RetireLink(graph, link);
-						if (!graph.m_ShouldRecordHistory)
-						{
-							FreeRetiredHandle(graph.m_Links.m_Pool, link);
-						}
-					}
+					RemoveLinksFromList(graph, head, shouldRecord);
 				}
 			}
 
@@ -753,6 +758,32 @@ namespace graph
 
 		// ---- Cycle check and topological order -----------------------------------------------------------------------------
 
+		// Marks and pushes every not-yet-visited node that `node` has a valid outgoing link to.
+		void PushUnvisitedSuccessors(Graph& graph, u32 node, std::vector<u32>& stack)
+		{
+			for (u32 s = graph.m_Nodes.m_FirstSocket[node]; s != INVALID_SLOT_INDEX;
+				 s = graph.m_Sockets.m_NextSocket[s])
+			{
+				for (u32 linkSlot = graph.m_Sockets.m_FirstFromLink[s];
+					 linkSlot != INVALID_SLOT_INDEX;
+					 linkSlot = graph.m_Links.m_NextFromLink[linkSlot])
+				{
+					const SocketHandle to = graph.m_Links.m_ToSocket[linkSlot];
+					if (!IsSocketValid(graph, to))
+					{
+						continue;
+					}
+
+					const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
+					if (graph.m_Nodes.m_VisitStamp[next] != graph.m_VisitEpoch)
+					{
+						graph.m_Nodes.m_VisitStamp[next] = graph.m_VisitEpoch;
+						stack.push_back(next);
+					}
+				}
+			}
+		}
+
 		// Called by CanLink to reject a link that would close a cycle.
 		// Depth-first walk downstream from `start`; true when it reaches `target`. The visit stamp avoids clearing a visited
 		// array per query: a node is visited when its stamp equals the current epoch.
@@ -778,30 +809,41 @@ namespace graph
 					return true;
 				}
 
-				for (u32 s = graph.m_Nodes.m_FirstSocket[node]; s != INVALID_SLOT_INDEX;
-					 s = graph.m_Sockets.m_NextSocket[s])
-				{
-					for (u32 linkSlot = graph.m_Sockets.m_FirstFromLink[s];
-						 linkSlot != INVALID_SLOT_INDEX;
-						 linkSlot = graph.m_Links.m_NextFromLink[linkSlot])
-					{
-						const SocketHandle to = graph.m_Links.m_ToSocket[linkSlot];
-						if (!IsSocketValid(graph, to))
-						{
-							continue;
-						}
-
-						const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
-						if (graph.m_Nodes.m_VisitStamp[next] != graph.m_VisitEpoch)
-						{
-							graph.m_Nodes.m_VisitStamp[next] = graph.m_VisitEpoch;
-							stack.push_back(next);
-						}
-					}
-				}
+				PushUnvisitedSuccessors(graph, node, stack);
 			}
 
 			return false;
+		}
+
+		// Kahn step: decrements the in-degree of every valid successor of `node` and heaps those that reach zero.
+		void ReleaseSuccessors(Graph& graph, u32 node, const std::greater<u32>& minFirst)
+		{
+			TopologicalOrderCache& topologicalOrder = graph.m_TopologicalOrderCache;
+			for (u32 s = graph.m_Nodes.m_FirstSocket[node]; s != INVALID_SLOT_INDEX;
+				 s = graph.m_Sockets.m_NextSocket[s])
+			{
+				for (u32 l = graph.m_Sockets.m_FirstFromLink[s]; l != INVALID_SLOT_INDEX;
+					 l = graph.m_Links.m_NextFromLink[l])
+				{
+					const SocketHandle to = graph.m_Links.m_ToSocket[l];
+					if (!IsSocketValid(graph, to))
+					{
+						continue;
+					}
+
+					const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
+					if (--topologicalOrder.m_InDegree[next] == 0)
+					{
+						topologicalOrder.m_ReadyHeap.push_back(next);
+						std::push_heap
+						(
+							topologicalOrder.m_ReadyHeap.begin(),
+							topologicalOrder.m_ReadyHeap.end(),
+							minFirst
+						);
+					}
+				}
+			}
 		}
 
 		// Called by TopologicalOrder when m_BuiltVersion != m_StructureVersion (the version counter is what makes the cache lazy).
@@ -855,31 +897,7 @@ namespace graph
 				const u32 node = topologicalOrder.m_ReadyHeap.back();
 				topologicalOrder.m_ReadyHeap.pop_back();
 				topologicalOrder.m_Order.push_back(MakeHandle(graph.m_Nodes.m_Pool, node));
-				for (u32 s = graph.m_Nodes.m_FirstSocket[node]; s != INVALID_SLOT_INDEX;
-					 s = graph.m_Sockets.m_NextSocket[s])
-				{
-					for (u32 l = graph.m_Sockets.m_FirstFromLink[s]; l != INVALID_SLOT_INDEX;
-						 l = graph.m_Links.m_NextFromLink[l])
-					{
-						const SocketHandle to = graph.m_Links.m_ToSocket[l];
-						if (!IsSocketValid(graph, to))
-						{
-							continue;
-						}
-
-						const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
-						if (--topologicalOrder.m_InDegree[next] == 0)
-						{
-							topologicalOrder.m_ReadyHeap.push_back(next);
-							std::push_heap
-							(
-								topologicalOrder.m_ReadyHeap.begin(),
-								topologicalOrder.m_ReadyHeap.end(),
-								minFirst
-							);
-						}
-					}
-				}
+				ReleaseSuccessors(graph, node, minFirst);
 			}
 
 			topologicalOrder.m_Error =
@@ -1654,6 +1672,28 @@ namespace graph
 		return levels.m_LevelStart.empty() ? 0 : static_cast<u32>(levels.m_LevelStart.size() - 1);
 	}
 
+	namespace
+	{
+		// Raises the level of every valid successor of the node in `slot` to at least level[slot] + 1.
+		void PushLevelsForward(const Graph& graph, u32 slot, std::vector<u32>& level)
+		{
+			for (u32 s = graph.m_Nodes.m_FirstSocket[slot]; s != INVALID_SLOT_INDEX;
+				 s = graph.m_Sockets.m_NextSocket[s])
+			{
+				for (u32 l = graph.m_Sockets.m_FirstFromLink[s]; l != INVALID_SLOT_INDEX;
+					 l = graph.m_Links.m_NextFromLink[l])
+				{
+					const SocketHandle to = graph.m_Links.m_ToSocket[l];
+					if (IsSocketValid(graph, to))
+					{
+						u32& targetLevel = level[graph.m_Sockets.m_Node[to.m_Index].m_Index];
+						targetLevel = std::max(targetLevel, level[slot] + 1);
+					}
+				}
+			}
+		}
+	} // namespace
+
 	// level(node) = 1 + the largest level of a node it takes input from. The topological order visits every node after all its
 	// predecessors, so one pass pushing levels forward along the outgoing links is enough. The nodes are then bucketed by level
 	// in ascending slot order, which makes the result depend only on which nodes and links exist.
@@ -1676,20 +1716,7 @@ namespace graph
 		{
 			const u32 slot = node.m_Index;
 			maxLevel = std::max(maxLevel, level[slot]);
-			for (u32 s = graph.m_Nodes.m_FirstSocket[slot]; s != INVALID_SLOT_INDEX;
-				 s = graph.m_Sockets.m_NextSocket[s])
-			{
-				for (u32 l = graph.m_Sockets.m_FirstFromLink[s]; l != INVALID_SLOT_INDEX;
-					 l = graph.m_Links.m_NextFromLink[l])
-				{
-					const SocketHandle to = graph.m_Links.m_ToSocket[l];
-					if (IsSocketValid(graph, to))
-					{
-						u32& targetLevel = level[graph.m_Sockets.m_Node[to.m_Index].m_Index];
-						targetLevel = std::max(targetLevel, level[slot] + 1);
-					}
-				}
-			}
+			PushLevelsForward(graph, slot, level);
 		}
 
 		out->m_LevelStart.assign(maxLevel + 2, 0);

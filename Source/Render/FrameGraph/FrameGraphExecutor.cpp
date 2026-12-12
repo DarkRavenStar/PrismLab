@@ -121,6 +121,27 @@ namespace render
 				? gpuPool.m_Textures[static_cast<size_t>(record.m_PoolSlot)]
 				: TextureHandle{};
 		}
+		// Destroys the textures of the slots [0, slotCount) that were placed in the aliasing block (offset != NOT_IN_BLOCK).
+		void DestroyPlacedTextures(
+			Device& device,
+			FrameGraphGpuPool& gpuPool,
+			const std::vector<u64>& offsets,
+			size_t slotCount
+		)
+		{
+			for (size_t slotIndex = 0; slotIndex < slotCount; ++slotIndex)
+			{
+				if (offsets[slotIndex] == NOT_IN_BLOCK)
+				{
+					continue;
+				}
+
+				DestroyTexture(device, gpuPool.m_Textures[slotIndex]);
+				gpuPool.m_Textures[slotIndex] = {};
+				gpuPool.m_Descs[slotIndex] = {};
+			}
+		}
+
 		// Places every pool slot that needs memory this frame in one aliasing block (PlanAliasing). The textures and the block are
 		// rebuilt only when the placement changes (a new slot, another size); a steady frame reuses them.
 		bool PlaceAliasedSlots(
@@ -262,15 +283,7 @@ namespace render
 				if (core::IsNullHandle(gpuPool.m_Textures[slotIndex]))
 				{
 					// Roll back textures already placed in this block so no slot keeps a handle into a destroyed block.
-					for (size_t rollbackIndex = 0; rollbackIndex < slotIndex; ++rollbackIndex)
-					{
-						if (offsets[rollbackIndex] != NOT_IN_BLOCK)
-						{
-							DestroyTexture(device, gpuPool.m_Textures[rollbackIndex]);
-							gpuPool.m_Textures[rollbackIndex] = {};
-							gpuPool.m_Descs[rollbackIndex] = {};
-						}
-					}
+					DestroyPlacedTextures(device, gpuPool, offsets, slotIndex);
 
 					DestroyAliasingBlock(device, gpuPool.m_Block);
 

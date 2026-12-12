@@ -1943,6 +1943,39 @@ namespace render
 		return true;
 	}
 
+	namespace
+	{
+		// Creates the download transfer buffer of a texture readback; nullptr for zero bytes (no buffer asked for) or a failure.
+		SDL_GPUTransferBuffer* CreateReadbackTransferBuffer(const Device& device, u32 bytes)
+		{
+			if (bytes == 0)
+			{
+				return nullptr;
+			}
+
+			const SDL_GPUTransferBufferCreateInfo info =
+			{
+				.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
+				.size = bytes,
+				.props = 0,
+			};
+
+			SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(device.m_Native, &info);
+			if (transfer == nullptr)
+			{
+				// SDL checks its arguments for NULL only in debug builds: the copy is skipped, not recorded with a null object.
+				CORE_LOG_ERROR
+				(
+					"render: the readback transfer buffer of %u bytes failed: %s",
+					bytes,
+					SDL_GetError()
+				);
+			}
+
+			return transfer;
+		}
+	} // namespace
+
 	bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorReadback)
 	{
 		PROFILE_ZONE("render::EndFrame");
@@ -2004,28 +2037,7 @@ namespace render
 						  TextureLevelBytes(texture->m_Format, texture->m_Width, texture->m_Height)
 					  )
 					: 0;
-				SDL_GPUTransferBuffer* transfer = nullptr;
-				if (bytes != 0)
-				{
-					const SDL_GPUTransferBufferCreateInfo info =
-					{
-						.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
-						.size = bytes,
-						.props = 0,
-					};
-
-					transfer = SDL_CreateGPUTransferBuffer(device.m_Native, &info);
-					if (transfer == nullptr)
-					{
-						// SDL checks its arguments for NULL only in debug builds: the copy is skipped, not recorded with a null object.
-						CORE_LOG_ERROR
-						(
-							"render: the readback transfer buffer of %u bytes failed: %s",
-							bytes,
-							SDL_GetError()
-						);
-					}
-				}
+				SDL_GPUTransferBuffer* transfer = CreateReadbackTransferBuffer(device, bytes);
 
 				textureDownloads.push_back(transfer);
 				textureDownloadBytes.push_back(bytes);

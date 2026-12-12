@@ -81,6 +81,25 @@ namespace ui
 
 			return glyph != nullptr ? glyph : FindGlyph(atlas, FALLBACK_CODEPOINT);
 		}
+
+		// Blends a shaded (non-premultiplied) pixel over an RGBA8 target pixel, in place.
+		void BlendSourceOver(const f32 (&source)[4], u8* target)
+		{
+			for (u32 c = 0; c < 3; ++c)
+			{
+				const f32 destination = static_cast<f32>(target[c]) / BYTE_MAX;
+				target[c] = static_cast<u8>(std::lround
+				(
+					Saturate(source[c] * source[3] + destination * (1.0f - source[3])) * BYTE_MAX
+				));
+			}
+
+			const f32 destinationAlpha = static_cast<f32>(target[3]) / BYTE_MAX;
+			target[3] = static_cast<u8>
+			(
+				std::lround(Saturate(source[3] + destinationAlpha * (1.0f - source[3])) * BYTE_MAX)
+			);
+		}
 	} // namespace
 
 	u32 DecodeUtf8(const char*& text)
@@ -505,21 +524,7 @@ namespace ui
 					ShadeMsdfPixel(atlas, uniforms, u, v, screenRange, fill, source);
 					u8* target =
 						rgba + (static_cast<size_t>(y) * width + static_cast<size_t>(x)) * 4;
-					for (u32 c = 0; c < 3; ++c)
-					{
-						const f32 destination = static_cast<f32>(target[c]) / BYTE_MAX;
-						target[c] = static_cast<u8>(std::lround
-						(
-							Saturate(source[c] * source[3] + destination * (1.0f - source[3])) *
-							BYTE_MAX
-						));
-					}
-
-					const f32 destinationAlpha = static_cast<f32>(target[3]) / BYTE_MAX;
-					target[3] = static_cast<u8>(std::lround
-					(
-						Saturate(source[3] + destinationAlpha * (1.0f - source[3])) * BYTE_MAX
-					));
+					BlendSourceOver(source, target);
 				}
 			}
 		}

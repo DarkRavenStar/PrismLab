@@ -134,21 +134,23 @@ namespace
 				const ui::Vec2 worldPoint =
 					ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, screenPoint);
 
-				if (ui::HitTestNode(canvas, view, worldPoint) == ui::INVALID_INDEX &&
-					ui::HitTestFrameHeader(view, worldPoint) == ui::INVALID_INDEX &&
-					ui::HitTestSocket(canvas, view, worldPoint, 40.0f) == ui::INVALID_INDEX)
+				if (ui::HitTestNode(canvas, view, worldPoint) != ui::INVALID_INDEX ||
+					ui::HitTestFrameHeader(view, worldPoint) != ui::INVALID_INDEX ||
+					ui::HitTestSocket(canvas, view, worldPoint, 40.0f) != ui::INVALID_INDEX)
 				{
-					bool insideFrame = false;
-					for (const ui::FrameRow& f : view.m_Frames)
-					{
-						insideFrame = insideFrame ||
-							ui::ContainsPoint(ui::MakeRect(f.m_Position, f.m_Size), worldPoint);
-					}
+					continue;
+				}
 
-					if (!insideFrame)
-					{
-						return screenPoint;
-					}
+				bool insideFrame = false;
+				for (const ui::FrameRow& f : view.m_Frames)
+				{
+					insideFrame = insideFrame ||
+						ui::ContainsPoint(ui::MakeRect(f.m_Position, f.m_Size), worldPoint);
+				}
+
+				if (!insideFrame)
+				{
+					return screenPoint;
 				}
 			}
 		}

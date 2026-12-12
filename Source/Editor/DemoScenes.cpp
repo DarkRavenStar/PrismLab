@@ -145,6 +145,54 @@ namespace
 		}
 	};
 
+	// Links the first output of `from` whose type fits the input `inSocket`; returns false if none fits.
+	bool LinkFirstCompatibleOutput(MockGraphRows& rows, const ui::NodeRow& from, u32 inSocket)
+	{
+		for (u32 o = 0; o < from.m_OutputCount; ++o)
+		{
+			const u32 outSocket = from.m_FirstSocket + o;
+			if (!AreMockSocketTypesCompatible
+				(
+					rows.m_Sockets[outSocket].m_Type,
+					rows.m_Sockets[inSocket].m_Type
+				))
+			{
+				continue;
+			}
+
+			rows.m_Links.push_back({ .m_FromSocket = outSocket, .m_ToSocket = inSocket });
+
+			return true;
+		}
+
+		return false;
+	}
+
+	// Gives the grid node at (row, column) up to two inputs linked from random nodes of the previous column.
+	void LinkNodeInputsFromPreviousColumn(
+		MockGraphRows& rows,
+		const std::vector<u32>& grid,
+		Lcg& random,
+		u32 row,
+		u32 column,
+		u32 rowCount,
+		u32 columnCount
+	)
+	{
+		const ui::NodeRow& toNode = rows.m_Nodes[grid[row * columnCount + column]];
+		u32 linkedInputCount = 0;
+		for (u32 i = 0; i < toNode.m_InputCount && linkedInputCount < 2; ++i)
+		{
+			const u32 inSocket = toNode.m_FirstSocket + toNode.m_OutputCount + i;
+			const u32 pickRow = (row + random.Next() % 3 + rowCount - 1) % rowCount;
+			const ui::NodeRow& from = rows.m_Nodes[grid[pickRow * columnCount + (column - 1)]];
+			if (LinkFirstCompatibleOutput(rows, from, inSocket))
+			{
+				++linkedInputCount;
+			}
+		}
+	}
+
 	std::unique_ptr<MockDocument> BuildStressScene()
 	{
 		constexpr u32 COLUMNS = 19;
@@ -197,30 +245,7 @@ namespace
 		{
 			for (u32 r = 0; r < ROWS; ++r)
 			{
-				const ui::NodeRow& toNode = rows.m_Nodes[grid[r * COLUMNS + c]];
-				u32 linkedInputCount = 0;
-				for (u32 i = 0; i < toNode.m_InputCount && linkedInputCount < 2; ++i)
-				{
-					const u32 inSocket = toNode.m_FirstSocket + toNode.m_OutputCount + i;
-					const u32 pickRow = (r + random.Next() % 3 + ROWS - 1) % ROWS;
-					const ui::NodeRow& from = rows.m_Nodes[grid[pickRow * COLUMNS + (c - 1)]];
-					for (u32 o = 0; o < from.m_OutputCount; ++o)
-					{
-						const u32 outSocket = from.m_FirstSocket + o;
-						if (AreMockSocketTypesCompatible
-							(
-								rows.m_Sockets[outSocket].m_Type,
-								rows.m_Sockets[inSocket].m_Type
-							))
-						{
-							rows.m_Links.push_back({ .m_FromSocket = outSocket,
-													 .m_ToSocket = inSocket });
-
-							++linkedInputCount;
-							break;
-						}
-					}
-				}
+				LinkNodeInputsFromPreviousColumn(rows, grid, random, r, c, ROWS, COLUMNS);
 			}
 		}
 

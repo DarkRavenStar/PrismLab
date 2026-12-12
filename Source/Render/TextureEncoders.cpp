@@ -287,6 +287,125 @@ namespace
 
 		return status == ASTCENC_SUCCESS;
 	}
+
+	// Encodes one gathered 4 x 4 block as BC7, BC5 or BC4 into `destination`; false for any other format.
+	bool EncodeBcBlock(
+		render::TextureFormat format,
+		render::CompressionQuality quality,
+		const bc7enc_compress_block_params& bc7Parameters,
+		const u8 (&block)[BLOCK_RGBA_BYTES],
+		u8* destination
+	)
+	{
+		const bool isFast = quality == render::CompressionQuality::FAST;
+		switch (format)
+		{
+		case render::TextureFormat::BC7:
+		case render::TextureFormat::BC7_SRGB:
+			bc7enc_compress_block(destination, block, &bc7Parameters);
+			break;
+		case render::TextureFormat::BC5:
+			if (isFast)
+			{
+				rgbcx::encode_bc5(destination, block, 0, 1, 4);
+			}
+			else
+			{
+				rgbcx::encode_bc5_hq(destination, block, 0, 1, 4);
+			}
+
+			break;
+		case render::TextureFormat::BC4:
+			if (isFast)
+			{
+				rgbcx::encode_bc4(destination, block, 4);
+			}
+			else
+			{
+				rgbcx::encode_bc4_hq(destination, block, 4);
+			}
+
+			break;
+		default: // uncompressed, or ASTC (handled by the caller)
+			return false;
+		}
+
+		return true;
+	}
+
+	// Decodes one BC7, BC5 or BC4 block at `source` into 4 x 4 RGBA texels in `block`; false for a bad block or any other format.
+	bool DecodeBcBlock(
+		render::TextureFormat format,
+		const u8* source,
+		u8 (&block)[BLOCK_RGBA_BYTES]
+	)
+	{
+		switch (format)
+		{
+		case render::TextureFormat::BC7:
+		case render::TextureFormat::BC7_SRGB:
+			static_assert(sizeof(bc7decomp::color_rgba) == 4, "bc7decomp texel is four bytes");
+			if (!bc7decomp::unpack_bc7(source, reinterpret_cast<bc7decomp::color_rgba*>(block)))
+			{
+				return false;
+			}
+
+			break;
+		case render::TextureFormat::BC5:
+			for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
+			{
+				block[texel * 4 + 2] = 0;
+				block[texel * 4 + 3] = OPAQUE_ALPHA;
+			}
+
+			rgbcx::unpack_bc5(source, block, 0, 1, 4);
+			break;
+		case render::TextureFormat::BC4:
+			// unpack_bc4 writes the red byte of each texel (stride 4); the rest is set here.
+			rgbcx::unpack_bc4(source, block, 4);
+			for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
+			{
+				block[texel * 4 + 1] = 0;
+				block[texel * 4 + 2] = 0;
+				block[texel * 4 + 3] = OPAQUE_ALPHA;
+			}
+
+			break;
+		default: // uncompressed, or ASTC (handled by the caller)
+			return false;
+		}
+
+		return true;
+	}
+
+	// Copies the texels of a decoded block that lie inside the width x height image into `rgba`.
+	void CopyBlockToImage(
+		const u8 (&block)[BLOCK_RGBA_BYTES],
+		u32 blockRow,
+		u32 blockColumn,
+		u32 width,
+		u32 height,
+		u8* rgba
+	)
+	{
+		for (u32 row = 0; row < render::BLOCK_DIMENSION; ++row)
+		{
+			const u32 y = blockRow * render::BLOCK_DIMENSION + row;
+			for (u32 column = 0; column < render::BLOCK_DIMENSION; ++column)
+			{
+				const u32 x = blockColumn * render::BLOCK_DIMENSION + column;
+				if (x < width && y < height)
+				{
+					std::memcpy
+					(
+						rgba + (static_cast<size_t>(y) * width + x) * 4,
+						block + (row * render::BLOCK_DIMENSION + column) * 4,
+						4
+					);
+				}
+			}
+		}
+	}
 } // namespace
 
 namespace render
@@ -368,35 +487,8 @@ namespace render
 				GatherBlock(rgba, width, height, blockColumn, firstBlockRow + blockRow, block);
 				u8* destination = output +
 					(static_cast<size_t>(blockRow) * blocksPerRow + blockColumn) * blockBytes;
-				switch (format)
+				if (!EncodeBcBlock(format, quality, bc7Parameters, block, destination))
 				{
-				case TextureFormat::BC7:
-				case TextureFormat::BC7_SRGB:
-					bc7enc_compress_block(destination, block, &bc7Parameters);
-					break;
-				case TextureFormat::BC5:
-					if (quality == CompressionQuality::FAST)
-					{
-						rgbcx::encode_bc5(destination, block, 0, 1, 4);
-					}
-					else
-					{
-						rgbcx::encode_bc5_hq(destination, block, 0, 1, 4);
-					}
-
-					break;
-				case TextureFormat::BC4:
-					if (quality == CompressionQuality::FAST)
-					{
-						rgbcx::encode_bc4(destination, block, 4);
-					}
-					else
-					{
-						rgbcx::encode_bc4_hq(destination, block, 4);
-					}
-
-					break;
-				default: // uncompressed, or ASTC (handled above)
 					return false;
 				}
 			}
@@ -437,65 +529,12 @@ namespace render
 			{
 				const u8* source = data +
 					(static_cast<size_t>(blockRow) * blocksPerRow + blockColumn) * blockBytes;
-				switch (format)
+				if (!DecodeBcBlock(format, source, block))
 				{
-				case TextureFormat::BC7:
-				case TextureFormat::BC7_SRGB:
-					static_assert(
-						sizeof(bc7decomp::color_rgba) == 4,
-						"bc7decomp texel is four bytes"
-					);
-					if (!bc7decomp::unpack_bc7
-						(
-							source,
-							reinterpret_cast<bc7decomp::color_rgba*>(block)
-						))
-					{
-						return false;
-					}
-
-					break;
-				case TextureFormat::BC5:
-					for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
-					{
-						block[texel * 4 + 2] = 0;
-						block[texel * 4 + 3] = OPAQUE_ALPHA;
-					}
-
-					rgbcx::unpack_bc5(source, block, 0, 1, 4);
-					break;
-				case TextureFormat::BC4:
-					// unpack_bc4 writes the red byte of each texel (stride 4); the rest is set here.
-					rgbcx::unpack_bc4(source, block, 4);
-					for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
-					{
-						block[texel * 4 + 1] = 0;
-						block[texel * 4 + 2] = 0;
-						block[texel * 4 + 3] = OPAQUE_ALPHA;
-					}
-
-					break;
-				default: // uncompressed, or ASTC (handled above)
 					return false;
 				}
 
-				for (u32 row = 0; row < BLOCK_DIMENSION; ++row)
-				{
-					const u32 y = blockRow * BLOCK_DIMENSION + row;
-					for (u32 column = 0; column < BLOCK_DIMENSION; ++column)
-					{
-						const u32 x = blockColumn * BLOCK_DIMENSION + column;
-						if (x < width && y < height)
-						{
-							std::memcpy
-							(
-								rgba + (static_cast<size_t>(y) * width + x) * 4,
-								block + (row * BLOCK_DIMENSION + column) * 4,
-								4
-							);
-						}
-					}
-				}
+				CopyBlockToImage(block, blockRow, blockColumn, width, height, rgba);
 			}
 		}
 

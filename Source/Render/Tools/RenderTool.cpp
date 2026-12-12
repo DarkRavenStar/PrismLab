@@ -2092,6 +2092,30 @@ namespace
 		return 0;
 	}
 
+	// The sum of one channel over the factor x factor block of the source picture that becomes pixel (x, y).
+	u32 SumBlockChannel(
+		const std::vector<u8>& source,
+		size_t sourceRowBytes,
+		u32 factor,
+		u32 x,
+		u32 y,
+		u32 channel
+	)
+	{
+		u32 sum = 0;
+		for (u32 sy = 0; sy < factor; ++sy)
+		{
+			for (u32 sx = 0; sx < factor; ++sx)
+			{
+				sum += source
+					[(static_cast<size_t>(y) * factor + sy) * sourceRowBytes +
+					 (static_cast<size_t>(x) * factor + sx) * 4 + channel];
+			}
+		}
+
+		return sum;
+	}
+
 	// Averages each factor x factor block of an RGBA8 picture of (width * factor) x (height * factor) into one pixel. The
 	// values are averaged as stored (sRGB), which keeps thin dark silhouettes from fading.
 	std::vector<u8> DownsamplePicture(
@@ -2110,17 +2134,7 @@ namespace
 			{
 				for (u32 c = 0; c < 4; ++c)
 				{
-					u32 sum = 0;
-					for (u32 sy = 0; sy < factor; ++sy)
-					{
-						for (u32 sx = 0; sx < factor; ++sx)
-						{
-							sum += source
-								[(static_cast<size_t>(y) * factor + sy) * sourceRowBytes +
-								 (static_cast<size_t>(x) * factor + sx) * 4 + c];
-						}
-					}
-
+					const u32 sum = SumBlockChannel(source, sourceRowBytes, factor, x, y, c);
 					out[(static_cast<size_t>(y) * width + x) * 4 + c] =
 						static_cast<u8>((sum + sampleCount / 2) / sampleCount);
 				}
@@ -2171,6 +2185,18 @@ namespace
 			(
 				"--packed-instances on has no effect: no packed pipeline, or the bindless pipeline draws\n"
 			);
+		}
+	}
+
+	// Appends the Hi-Z pyramid timer results of the device's last frame to `hizGpuMs`.
+	void AppendHizGpuTimings(const Device& device, std::vector<f32>& hizGpuMs)
+	{
+		for (const GpuTiming& timing : device.m_LastFrameGpuTimings)
+		{
+			if (std::strcmp(timing.m_Name, HIZ_GPU_TIMER_NAME) == 0)
+			{
+				hizGpuMs.push_back(static_cast<f32>(timing.m_Milliseconds));
+			}
 		}
 	}
 
@@ -2347,13 +2373,7 @@ namespace
 				gpuFrameMs.push_back(stats.m_GpuMs);
 				gpuTimestampMs.push_back(stats.m_GpuTimestampMs);
 				drawCommands = device.m_DrawCallsThisFrame;
-				for (const GpuTiming& timing : device.m_LastFrameGpuTimings)
-				{
-					if (std::strcmp(timing.m_Name, HIZ_GPU_TIMER_NAME) == 0)
-					{
-						hizGpuMs.push_back(static_cast<f32>(timing.m_Milliseconds));
-					}
-				}
+				AppendHizGpuTimings(device, hizGpuMs);
 			}
 		}
 

@@ -522,6 +522,43 @@ namespace reflect
 		return SkipJsonWhitespace(r) && r.m_Text[r.m_Position] == c;
 	}
 
+	// Reads the four hex digits after "\u" (plus the low surrogate of a pair) and appends the code point as UTF-8.
+	static bool ReadUnicodeEscape(JsonReader& r, std::string& value)
+	{
+		u32 codePoint = 0;
+		if (!ReadFourHexDigits(r, codePoint))
+		{
+			return false;
+		}
+
+		if (codePoint >= 0xDC00 &&
+			codePoint < 0xE000) // a low surrogate with no high one before it
+		{
+			return Fail(r, "lone surrogate in \\u escape");
+		}
+		if (codePoint >= 0xD800 && codePoint < 0xDC00)
+		{
+			u32 lowSurrogate = 0;
+			if (r.m_Text.substr(r.m_Position, 2) != "\\u")
+			{
+				return Fail(r, "lone surrogate in \\u escape");
+			}
+
+			r.m_Position += 2;
+			if (!ReadFourHexDigits(r, lowSurrogate) || lowSurrogate < 0xDC00 ||
+				lowSurrogate >= 0xE000)
+			{
+				return Fail(r, "bad surrogate pair");
+			}
+
+			codePoint = 0x10000 + ((codePoint - 0xD800) << 10) + (lowSurrogate - 0xDC00);
+		}
+
+		AppendUtf8(value, codePoint);
+
+		return true;
+	}
+
 	static bool ReadJsonString(JsonReader& r, std::string& value)
 	{
 		if (!SkipJsonWhitespace(r) || r.m_Text[r.m_Position] != '"')
@@ -580,36 +617,11 @@ namespace reflect
 			case 'f': value.push_back('\f'); break;
 			case 'u':
 			{
-				u32 codePoint = 0;
-				if (!ReadFourHexDigits(r, codePoint))
+				if (!ReadUnicodeEscape(r, value))
 				{
 					return false;
 				}
 
-				if (codePoint >= 0xDC00 &&
-					codePoint < 0xE000) // a low surrogate with no high one before it
-				{
-					return Fail(r, "lone surrogate in \\u escape");
-				}
-				if (codePoint >= 0xD800 && codePoint < 0xDC00)
-				{
-					u32 lowSurrogate = 0;
-					if (r.m_Text.substr(r.m_Position, 2) != "\\u")
-					{
-						return Fail(r, "lone surrogate in \\u escape");
-					}
-
-					r.m_Position += 2;
-					if (!ReadFourHexDigits(r, lowSurrogate) || lowSurrogate < 0xDC00 ||
-						lowSurrogate >= 0xE000)
-					{
-						return Fail(r, "bad surrogate pair");
-					}
-
-					codePoint = 0x10000 + ((codePoint - 0xD800) << 10) + (lowSurrogate - 0xDC00);
-				}
-
-				AppendUtf8(value, codePoint);
 				break;
 			}
 			default: return Fail(r, "bad escape in string");

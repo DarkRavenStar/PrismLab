@@ -280,6 +280,37 @@ namespace material
 		return catalogue.m_Sockets.m_Default[catalogue.m_InputBegin[kind] + input];
 	}
 
+	namespace
+	{
+		// Whether input `input` of node `node` has the same effective value in both descriptions, within `tolerance`
+		// per component (only the components of the socket's type are compared).
+		bool AreInputValuesEqual(
+			const MaterialDescription& first,
+			const MaterialDescription& second,
+			const NodeCatalog& catalogue,
+			u32 node,
+			u32 input,
+			f32 tolerance
+		)
+		{
+			const u32 kind = first.m_Nodes[node].m_Type;
+			const u32 socket = catalogue.m_InputBegin[kind] + input;
+			const Vec4 a = EffectiveValue(first, catalogue, node, input);
+			const Vec4 b = EffectiveValue(second, catalogue, node, input);
+			const f32 componentsA[3] = { a.x, a.y, a.z };
+			const f32 componentsB[3] = { b.x, b.y, b.z };
+			for (u32 c = 0; c < mtlx::ComponentCount(catalogue.m_Sockets.m_Type[socket]); ++c)
+			{
+				if (std::fabs(componentsA[c] - componentsB[c]) > tolerance)
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+	} // namespace
+
 	bool AreEquivalent(
 		const MaterialDescription& first,
 		const MaterialDescription& second,
@@ -394,20 +425,13 @@ namespace material
 					continue;
 				}
 
-				const Vec4 a = EffectiveValue(first, catalogue, node, input);
-				const Vec4 b = EffectiveValue(second, catalogue, node, input);
-				const f32 componentsA[3] = { a.x, a.y, a.z };
-				const f32 componentsB[3] = { b.x, b.y, b.z };
-				for (u32 c = 0; c < mtlx::ComponentCount(catalogue.m_Sockets.m_Type[socket]); ++c)
+				if (!AreInputValuesEqual(first, second, catalogue, node, input, tolerance))
 				{
-					if (std::fabs(componentsA[c] - componentsB[c]) > tolerance)
-					{
-						return fail
-						(
-							"value of node " + std::to_string(node) + " input " +
-							std::to_string(input) + " differs"
-						);
-					}
+					return fail
+					(
+						"value of node " + std::to_string(node) + " input " +
+						std::to_string(input) + " differs"
+					);
 				}
 			}
 		}

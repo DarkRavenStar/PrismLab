@@ -943,6 +943,20 @@ namespace material
 			default: return NO_ARGUMENT_COUNT;
 			}
 		}
+
+		// Whether every argument of instruction `i` has the value type `type`.
+		bool AllArgumentsHaveType(const IR& ir, u32 i, ValueType type)
+		{
+			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+			{
+				if (ir.m_Type[Argument(ir, i, a)] != type)
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
 	} // namespace
 
 	bool ValidateIR(const IR& ir, std::string* error)
@@ -1060,12 +1074,9 @@ namespace material
 				break;
 			case Op::SMOOTH_STEP:
 			case Op::REMAP:
-				for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+				if (!AllArgumentsHaveType(ir, i, type))
 				{
-					if (argType(a) != type)
-					{
-						return fail(i, "needs arguments of the result type");
-					}
+					return fail(i, "needs arguments of the result type");
 				}
 
 				break;

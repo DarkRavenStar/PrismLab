@@ -20,6 +20,20 @@
 
 namespace
 {
+	// True when [offset, offsetEnd) overlaps any [first, second) range.
+	bool OverlapsAnyRange(const std::vector<std::pair<u64, u64>>& ranges, u64 offset, u64 offsetEnd)
+	{
+		for (const std::pair<u64, u64>& range : ranges)
+		{
+			if (offset < range.second && range.first < offsetEnd)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	// The steps of HashFrameGraphPlan: each folds a run of values into `hash`.
 	u64 HashNumbers(std::span<const u64> values, u64 hash)
 	{
@@ -133,18 +147,7 @@ namespace render
 			{
 				const u64 offset = (candidate + alignment - 1) / alignment * alignment;
 				const u64 offsetEnd = offset + slotBytes[slot];
-				bool fits = true;
-				for (const std::pair<u64, u64>& range : conflicts)
-				{
-					if (offset < range.second && range.first < offsetEnd)
-					{
-						fits = false;
-
-						break;
-					}
-				}
-
-				if (fits)
+				if (!OverlapsAnyRange(conflicts, offset, offsetEnd))
 				{
 					plan.m_Offsets[slot] = offset;
 					break;
@@ -1794,6 +1797,37 @@ namespace render
 			return areHandlesValid;
 		}
 
+		// Step 0 for one buffer list of a pass: a diagnostic for each handle outside the graph; false when there was any.
+		bool CheckBufferList(
+			FrameGraph& graph,
+			const FrameGraphPassRecord& p,
+			std::span<const FrameGraphBuffer> list,
+			u32 bufferCount
+		)
+		{
+			bool areHandlesValid = true;
+			for (const FrameGraphBuffer b : list)
+			{
+				if (b.m_Index < bufferCount)
+				{
+					continue;
+				}
+
+				AddDiagnostic
+				(
+					graph,
+					FrameGraphDiagnostic::Code::INVALID_BUFFER_HANDLE,
+					p.m_Name,
+					"?",
+					"pass uses a buffer handle that is not in this frame's graph"
+				);
+
+				areHandlesValid = false;
+			}
+
+			return areHandlesValid;
+		}
+
 		// Step 0 for the buffers: every handle of every pass must be in the graph.
 		bool CheckBufferHandles(CompileState& s)
 		{
@@ -1811,22 +1845,7 @@ namespace render
 				s.m_OperationCount += readBuffers.size() + writeBuffers.size();
 				for (const std::span<const FrameGraphBuffer> list : { readBuffers, writeBuffers })
 				{
-					for (const FrameGraphBuffer b : list)
-					{
-						if (b.m_Index >= bufferCount)
-						{
-							AddDiagnostic
-							(
-								graph,
-								FrameGraphDiagnostic::Code::INVALID_BUFFER_HANDLE,
-								p.m_Name,
-								"?",
-								"pass uses a buffer handle that is not in this frame's graph"
-							);
-
-							areHandlesValid = false;
-						}
-					}
+					areHandlesValid &= CheckBufferList(graph, p, list, bufferCount);
 				}
 			}
 
@@ -3021,6 +3040,26 @@ namespace render
 		return hash;
 	}
 
+	namespace
+	{
+		// Appends the debug name of every other texture that shares the pool slot of texture `index`.
+		void AppendSlotSharers(
+			const FrameGraph& graph,
+			size_t index,
+			std::vector<std::string>& sharers
+		)
+		{
+			const i32 poolSlot = graph.m_Textures[index].m_PoolSlot;
+			for (size_t j = 0; j < graph.m_Textures.size(); ++j)
+			{
+				if (j != index && graph.m_Textures[j].m_PoolSlot == poolSlot)
+				{
+					sharers.push_back(graph.m_Textures[j].m_Desc.m_DebugName);
+				}
+			}
+		}
+	} // namespace
+
 	FrameGraphDebugView BuildDebugView(const FrameGraph& graph)
 	{
 		FrameGraphDebugView view;
@@ -3119,13 +3158,7 @@ namespace render
 			r.m_PoolSlot = textureRecord.m_PoolSlot;
 			if (textureRecord.m_PoolSlot >= 0)
 			{
-				for (size_t j = 0; j < graph.m_Textures.size(); ++j)
-				{
-					if (j != i && graph.m_Textures[j].m_PoolSlot == textureRecord.m_PoolSlot)
-					{
-						r.m_SharesSlotWith.push_back(graph.m_Textures[j].m_Desc.m_DebugName);
-					}
-				}
+				AppendSlotSharers(graph, i, r.m_SharesSlotWith);
 			}
 
 			view.m_Textures.push_back(std::move(r));

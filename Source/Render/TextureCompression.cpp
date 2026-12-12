@@ -32,6 +32,64 @@ namespace
 		return static_cast<u8>(std::lround(std::clamp(unit, 0.0f, 1.0f) * CHANNEL_MAX));
 	}
 
+	// Adds the weighted footprint (`rows` x `columns`) of `source` into `sum`, per channel in [0, 1] (sRGB colour decoded to
+	// linear light when `linearLight`).
+	void AccumulateFootprint(
+		const render::MipImage& source,
+		const render::MipFootprint& rows,
+		const render::MipFootprint& columns,
+		bool linearLight,
+		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode,
+		f32 (&sum)[CHANNEL_COUNT]
+	)
+	{
+		for (u32 dy = 0; dy < rows.m_Count; ++dy)
+		{
+			for (u32 dx = 0; dx < columns.m_Count; ++dx)
+			{
+				const u32 sourceX = columns.m_First + dx;
+				const u32 sourceY = rows.m_First + dy;
+				const f32 weight = static_cast<f32>(rows.m_Weights[dy] * columns.m_Weights[dx]);
+
+				const u8* texel =
+					&source.m_Rgba[(static_cast<size_t>(sourceY) * source.m_Width + sourceX) * 4];
+				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
+				{
+					const bool decodeChannel = linearLight && c < 3;
+					sum[c] += weight *
+						(decodeChannel ? decode[texel[c]]
+							: static_cast<f32>(texel[c]) / CHANNEL_MAX
+						);
+				}
+			}
+		}
+	}
+
+	// Rewrites the first three bytes of `destination` as the unit-length normal of the averaged stored values `average`; a
+	// near-zero mean leaves the bytes as they are.
+	void RenormalizeNormalTexel(const f32 (&average)[CHANNEL_COUNT], u8* destination)
+	{
+		f32 vector[3];
+		for (u32 c = 0; c < 3; ++c)
+		{
+			// the mean of the stored values -> [-1, 1]
+			vector[c] = average[c] * 2.0f - 1.0f;
+		}
+
+		const f32 length =
+			std::sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
+
+		if (!(length > 1e-6f)) // also skips a NaN, as the old "> 1e-6" test did
+		{
+			return;
+		}
+
+		for (u32 c = 0; c < 3; ++c)
+		{
+			destination[c] = ToByte(vector[c] / length * 0.5f + 0.5f);
+		}
+	}
+
 	// One level down: a box filter over each texel's footprint (MipFootprint.h), in linear light for sRGB colour,
 	// renormalised for normals.
 	render::MipImage Downsample(
@@ -53,27 +111,7 @@ namespace
 			{
 				const render::MipFootprint columns = render::GetMipFootprint(source.m_Width, x);
 				f32 sum[CHANNEL_COUNT] = {};
-				for (u32 dy = 0; dy < rows.m_Count; ++dy)
-				{
-					for (u32 dx = 0; dx < columns.m_Count; ++dx)
-					{
-						const u32 sourceX = columns.m_First + dx;
-						const u32 sourceY = rows.m_First + dy;
-						const f32 weight =
-							static_cast<f32>(rows.m_Weights[dy] * columns.m_Weights[dx]);
-
-						const u8* texel =
-							&source.m_Rgba
-								 [(static_cast<size_t>(sourceY) * source.m_Width + sourceX) * 4];
-						for (u32 c = 0; c < CHANNEL_COUNT; ++c)
-						{
-							const bool decodeChannel = linearLight && c < 3;
-							sum[c] += weight *
-								(decodeChannel ? decode[texel[c]]
-											   : static_cast<f32>(texel[c]) / CHANNEL_MAX);
-						}
-					}
-				}
+				AccumulateFootprint(source, rows, columns, linearLight, decode, sum);
 
 				const f32 totalWeight =
 					static_cast<f32>(rows.m_TotalWeight * columns.m_TotalWeight);
@@ -89,25 +127,7 @@ namespace
 
 				if (role == render::TextureRole::NORMAL)
 				{
-					f32 vector[3];
-					for (u32 c = 0; c < 3; ++c)
-					{
-						// the mean of the stored values -> [-1, 1]
-						vector[c] = average[c] * 2.0f - 1.0f;
-					}
-
-					const f32 length = std::sqrt
-					(
-						vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]
-					);
-
-					if (length > 1e-6f)
-					{
-						for (u32 c = 0; c < 3; ++c)
-						{
-							destination[c] = ToByte(vector[c] / length * 0.5f + 0.5f);
-						}
-					}
+					RenormalizeNormalTexel(average, destination);
 				}
 			}
 		}
@@ -127,6 +147,66 @@ namespace
 		const u32 slot = jobs::CurrentScratchSlot(*jobs);
 
 		return slot < slotCount - 1 ? slot : slotCount - 1;
+	}
+
+	// True once the caller asked for the compression to stop.
+	bool IsCancelRequested(const render::CompressOptions& options)
+	{
+		return options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed);
+	}
+
+	// Encodes one mip level into `destination` with the block codec, the block rows as parallel jobs. False when a row failed
+	// to encode or the caller canceled meanwhile.
+	bool EncodeLevelBlocks(
+		render::TextureEncoderContexts& encoderContexts,
+		u32 encoderSlotCount,
+		const render::CompressOptions& options,
+		render::TextureFormat format,
+		const render::MipImage& mip,
+		u8* destination
+	)
+	{
+		const u32 blockRows =
+			(mip.m_Height + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
+		const u32 blocksPerRow =
+			(mip.m_Width + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
+		const size_t rowBytes = static_cast<size_t>(blocksPerRow) *
+			render::GetTextureFormatInfo(format).m_BytesPerBlock;
+		std::atomic<bool> allSucceeded{ true };
+		const auto encodeRows = [&](u32 begin, u32 end, u32 chunk)
+		{
+			MARK_UNUSED(chunk);
+			for (u32 row = begin; row < end && !IsCancelRequested(options); ++row)
+			{
+				const bool ok = render::EncodeBlockRows
+				(
+					encoderContexts,
+					CurrentEncoderSlot(options.m_Jobs, encoderSlotCount),
+					mip.m_Rgba.data(),
+					mip.m_Width,
+					mip.m_Height,
+					row,
+					1,
+					destination + row * rowBytes
+				);
+
+				if (!ok)
+				{
+					allSucceeded.store(false);
+				}
+			}
+		};
+
+		jobs::ParallelFor
+		(
+			options.m_Jobs,
+			"CompressTextureLevel",
+			blockRows,
+			render::BLOCK_ROWS_PER_JOB,
+			encodeRows
+		);
+
+		return allSucceeded.load() && !IsCancelRequested(options);
 	}
 } // namespace
 
@@ -301,12 +381,7 @@ namespace render
 	)
 	{
 		result = {};
-		const auto isCanceled = [&]()
-		{
-			return options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed);
-		};
-
-		if (isCanceled())
+		if (IsCancelRequested(options))
 		{
 			return false;
 		}
@@ -364,7 +439,7 @@ namespace render
 		mip.m_Rgba.assign(rgba, rgba + static_cast<size_t>(width) * height * CHANNEL_COUNT);
 		for (u32 index = 0; index < mipCount; ++index)
 		{
-			if (isCanceled())
+			if (IsCancelRequested(options))
 			{
 				result = {};
 
@@ -376,59 +451,19 @@ namespace render
 			{
 				std::memcpy(destination, mip.m_Rgba.data(), mip.m_Rgba.size());
 			}
-			else
+			else if (!EncodeLevelBlocks
+					 (
+						 encoderContexts,
+						 encoderSlotCount,
+						 options,
+						 format,
+						 mip,
+						 destination
+					 ))
 			{
-				const u32 blockRows = (mip.m_Height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-				const u32 blocksPerRow = (mip.m_Width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-				const size_t rowBytes = static_cast<size_t>(blocksPerRow) *
-					GetTextureFormatInfo(format).m_BytesPerBlock;
-				std::atomic<bool> allSucceeded{ true };
-				const auto encodeRows = [&](u32 begin, u32 end, u32 chunk)
-				{
-					MARK_UNUSED(chunk);
-					for (u32 row = begin; row < end && !isCanceled(); ++row)
-					{
-						const bool ok = EncodeBlockRows
-						(
-							encoderContexts,
-							CurrentEncoderSlot(options.m_Jobs, encoderSlotCount),
-							mip.m_Rgba.data(),
-							mip.m_Width,
-							mip.m_Height,
-							row,
-							1,
-							destination + row * rowBytes
-						);
+				result = {};
 
-						if (!ok)
-						{
-							allSucceeded.store(false);
-						}
-					}
-				};
-
-				jobs::ParallelFor
-				(
-					options.m_Jobs,
-					"CompressTextureLevel",
-					blockRows,
-					BLOCK_ROWS_PER_JOB,
-					encodeRows
-				);
-
-				if (!allSucceeded.load())
-				{
-					result = {};
-
-					return false;
-				}
-
-				if (isCanceled())
-				{
-					result = {};
-
-					return false;
-				}
+				return false;
 			}
 
 			if (index + 1 < mipCount)

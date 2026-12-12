@@ -67,6 +67,25 @@ namespace editor
 			changes.m_Bytes.insert(changes.m_Bytes.end(), newBytes.begin(), newBytes.end());
 			changes.m_Changes.push_back(change);
 		}
+
+		// Appends the change of one field for every node in `nodes` except `target`.
+		void AddChangeToOtherNodes(
+			NodeFieldChanges& changes,
+			std::span<const ui::NodeRow> rows,
+			std::span<const u32> nodes,
+			u32 target,
+			u32 offset,
+			const std::vector<u8>& newBytes
+		)
+		{
+			for (u32 other : nodes)
+			{
+				if (other != target)
+				{
+					AddChange(changes, rows[other], other, offset, newBytes);
+				}
+			}
+		}
 	} // namespace
 
 	NodeFieldChanges PlanNodeFieldChanges(
@@ -90,24 +109,20 @@ namespace editor
 				if (isNowActive)
 				{
 					const std::vector<u8> cleared(edit.m_NewBytes.size(), 0);
-					for (u32 other : liveNodes)
-					{
-						if (other != target)
-						{
-							AddChange(changes, rows[other], other, edit.m_Offset, cleared);
-						}
-					}
+					AddChangeToOtherNodes(changes, rows, liveNodes, target, edit.m_Offset, cleared);
 				}
 			}
 			else if (edit.m_NewBytes.size() == BOOL_FIELD_SIZE)
 			{
-				for (u32 other : selectedNodes)
-				{
-					if (other != target)
-					{
-						AddChange(changes, rows[other], other, edit.m_Offset, edit.m_NewBytes);
-					}
-				}
+				AddChangeToOtherNodes
+				(
+					changes,
+					rows,
+					selectedNodes,
+					target,
+					edit.m_Offset,
+					edit.m_NewBytes
+				);
 			}
 		}
 

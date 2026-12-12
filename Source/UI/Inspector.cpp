@@ -343,6 +343,45 @@ namespace ui
 			return true;
 		}
 
+		// A combo box over the values of an enum type, editing the enum stored in `bytes`. True when the user picked a value.
+		bool DrawEnumCombo(const reflect::TypeInfo& type, u8* bytes)
+		{
+			const i64 current = reflect::ReadEnum(bytes, type);
+			const char* currentName = "?";
+			for (u32 index = 0; index < type.m_EnumValueCount; ++index)
+			{
+				if (type.m_EnumValues[index].m_Value == current)
+				{
+					currentName = type.m_EnumValues[index].m_Name;
+				}
+			}
+
+			bool changed = false;
+			if (!ImGui::BeginCombo("##v", currentName))
+			{
+				return changed;
+			}
+
+			for (u32 index = 0; index < type.m_EnumValueCount; ++index)
+			{
+				if (ImGui::Selectable
+					(
+						type.m_EnumValues[index].m_Name,
+						type.m_EnumValues[index].m_Value == current
+					))
+				{
+					reflect::WriteEnum(bytes, type, type.m_EnumValues[index].m_Value);
+					changed = true;
+				}
+
+				ui::ItemTooltip("Select this value for the property.");
+			}
+
+			ImGui::EndCombo();
+
+			return changed;
+		}
+
 		// Draws one line of an editable row's widget on a copy of `byteCount` bytes of the field (at most
 		// MAXIMUM_EDITED_BYTES). True when the user changed it.
 		bool DrawEditor(const InspectorRow& row, u8* bytes, u32 byteCount)
@@ -418,42 +457,7 @@ namespace ui
 				return row.m_FieldType->m_Type == reflect::TypeCode::I32
 					? DrawIntegerEditor<i32>(row, ImGuiDataType_S32, rangeFlags, bytes)
 					: DrawIntegerEditor<u32>(row, ImGuiDataType_U32, rangeFlags, bytes);
-			case InspectorWidget::COMBO:
-			{
-				const reflect::TypeInfo& type = *row.m_FieldType;
-				const i64 current = reflect::ReadEnum(bytes, type);
-				const char* currentName = "?";
-				for (u32 index = 0; index < type.m_EnumValueCount; ++index)
-				{
-					if (type.m_EnumValues[index].m_Value == current)
-					{
-						currentName = type.m_EnumValues[index].m_Name;
-					}
-				}
-
-				bool changed = false;
-				if (ImGui::BeginCombo("##v", currentName))
-				{
-					for (u32 index = 0; index < type.m_EnumValueCount; ++index)
-					{
-						if (ImGui::Selectable
-							(
-								type.m_EnumValues[index].m_Name,
-								type.m_EnumValues[index].m_Value == current
-							))
-						{
-							reflect::WriteEnum(bytes, type, type.m_EnumValues[index].m_Value);
-							changed = true;
-						}
-
-						ui::ItemTooltip("Select this value for the property.");
-					}
-
-					ImGui::EndCombo();
-				}
-
-				return changed;
-			}
+			case InspectorWidget::COMBO: return DrawEnumCombo(*row.m_FieldType, bytes);
 			default: return false;
 			}
 		}

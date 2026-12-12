@@ -539,6 +539,54 @@ namespace
 		return name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'));
 	}
 
+	// Handles one directory entry of AddSubtreeWatches: a directory gets a watch and is queued for descent, a file is
+	// reported as ADDED when `reportFiles` is set. Returns the status that decides whether the scan goes on.
+	PlatformStatus WatchSubtreeChild(
+		FileWatcherNative& native,
+		const char* childRelative,
+		u32 childLength,
+		bool isDirectory,
+		bool reportFiles,
+		std::vector<std::string>& directories
+	)
+	{
+		if (!isDirectory)
+		{
+			if (reportFiles &&
+				!AppendChange
+				(
+					native,
+					FileChangeType::ADDED,
+					childRelative,
+					childLength,
+					nullptr,
+					0
+				))
+			{
+				return PlatformStatus::OUT_OF_MEMORY;
+			}
+
+			return PlatformStatus::OK;
+		}
+
+		PlatformStatus result = AddWatch(native, childRelative, childLength);
+
+		if (result == PlatformStatus::OK)
+		{
+			directories.emplace_back(childRelative, childLength);
+		}
+
+		// A child that this user may not read, or one removed between lstat and its watch, is skipped: its
+		// siblings still need their watches.
+		if (result == PlatformStatus::NOT_FOUND ||
+			result == PlatformStatus::PERMISSION_DENIED)
+		{
+			result = PlatformStatus::OK;
+		}
+
+		return result;
+	}
+
 	// Watches every directory below `relativeDirectory`. With `reportFiles`, files found are reported as ADDED: they
 	// were created before the new directory's watch existed, so no event for them will come.
 	PlatformStatus AddSubtreeWatches(
@@ -645,36 +693,15 @@ namespace
 					continue;
 				}
 
-				if (S_ISDIR(information.st_mode))
-				{
-					result = AddWatch(native, childRelative, childLength);
-
-					if (result == PlatformStatus::OK)
-					{
-						directories.emplace_back(childRelative, childLength);
-					}
-
-					// A child that this user may not read, or one removed between lstat and its watch, is skipped: its
-					// siblings still need their watches.
-					if (result == PlatformStatus::NOT_FOUND ||
-						result == PlatformStatus::PERMISSION_DENIED)
-					{
-						result = PlatformStatus::OK;
-					}
-				}
-				else if (reportFiles &&
-						 !AppendChange
-						 (
-							 native,
-							 FileChangeType::ADDED,
-							 childRelative,
-							 childLength,
-							 nullptr,
-							 0
-						 ))
-				{
-					result = PlatformStatus::OUT_OF_MEMORY;
-				}
+				result = WatchSubtreeChild
+				(
+					native,
+					childRelative,
+					childLength,
+					S_ISDIR(information.st_mode),
+					reportFiles,
+					directories
+				);
 			}
 
 			if (result != PlatformStatus::OK)

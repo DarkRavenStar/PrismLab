@@ -314,6 +314,70 @@ namespace render
 			);
 		}
 
+		// One filtered specular texel: GGX importance samples around `normal` (N = V = R), weighted by N.L, from the source mips.
+		core::simd::Float4 PrefilterTexel(
+			const SourceMips& source,
+			core::Vec3 normal,
+			u32 sampleCount,
+			f32 alpha,
+			f32 sourceTexelSolidAngle
+		)
+		{
+			const f32 alphaSquared = alpha * alpha;
+			core::Vec3 tangent;
+			core::Vec3 bitangent;
+			TangentFrame(normal, tangent, bitangent);
+			core::simd::Float4 sum = core::simd::Zero();
+			f32 weight = 0.0f;
+			for (u32 i = 0; i < sampleCount; ++i)
+			{
+				const core::Vec3 h = ImportanceSampleGgx
+				(
+					(static_cast<f32>(i) + 0.5f) / static_cast<f32>(sampleCount),
+					RadicalInverse(i),
+					alpha
+				);
+
+				const core::Vec3 half = tangent * h.x + bitangent * h.y + normal * h.z;
+				const core::Vec3 light = half * (2.0f * Dot(normal, half)) - normal;
+				const f32 normalDotLight = Dot(normal, light);
+				if (!(normalDotLight > 0.0f)) // also skips a NaN, as the old "> 0" test did
+				{
+					continue;
+				}
+
+				// Filtered importance sampling (GPU Gems 3, chapter 20): the sample stands for 1 / (N * pdf)
+				// steradians; the GGX pdf with N = V = R is D / 4.
+				f32 level = 0.0f;
+				if (alphaSquared > 0.0f)
+				{
+					const f32 denominator = h.z * h.z * (alphaSquared - 1.0f) + 1.0f;
+					const f32 pdf = alphaSquared / (core::PI * denominator * denominator) * 0.25f;
+					const f32 sampleSolidAngle =
+						1.0f / (static_cast<f32>(sampleCount) * pdf + 1e-4f);
+
+					level = 0.5f * std::log2(sampleSolidAngle / sourceTexelSolidAngle) +
+						1.0f;
+				}
+
+				sum = core::simd::Add
+				(
+					sum,
+					core::simd::Mul
+					(
+						SampleSourceMips(source, level, light),
+						core::simd::Splat(normalDotLight)
+					)
+				);
+
+				weight += normalDotLight;
+			}
+
+			return weight > 0.0f
+				? core::simd::Mul(sum, core::simd::Splat(1.0f / weight))
+								 : SampleLevel(source.Level(0), normal);
+		}
+
 		// Rows of a face (or of the BRDF table) one parallel job takes at least: a row of a 128 texel mip with 96 samples is some
 		// 100 microseconds of work, so a few rows per job keep the fan-out cost small without starving the workers.
 		constexpr u32 ROWS_PER_JOB = 2;
@@ -331,7 +395,6 @@ namespace render
 		)
 		{
 			const f32 alpha = roughness * roughness;
-			const f32 alphaSquared = alpha * alpha;
 			// Solid angle of one texel of the source: the sphere over six faces of size x size texels (a mean over the face).
 			const f32 sourceTexelSolidAngle = 4.0f * core::PI /
 				(static_cast<f32>(CUBE_FACE_COUNT) * static_cast<f32>(source.Level(0).m_Size) *
@@ -347,59 +410,14 @@ namespace render
 					for (u32 column = 0; column < size; ++column)
 					{
 						const core::Vec3 normal = CubeDirection(face, column, row, size);
-						core::Vec3 tangent;
-						core::Vec3 bitangent;
-						TangentFrame(normal, tangent, bitangent);
-						core::simd::Float4 sum = core::simd::Zero();
-						f32 weight = 0.0f;
-						for (u32 i = 0; i < sampleCount; ++i)
-						{
-							const core::Vec3 h = ImportanceSampleGgx
-							(
-								(static_cast<f32>(i) + 0.5f) / static_cast<f32>(sampleCount),
-								RadicalInverse(i),
-								alpha
-							);
-
-							const core::Vec3 half = tangent * h.x + bitangent * h.y + normal * h.z;
-							const core::Vec3 light = half * (2.0f * Dot(normal, half)) - normal;
-							const f32 normalDotLight = Dot(normal, light);
-							if (normalDotLight > 0.0f)
-							{
-								// Filtered importance sampling (GPU Gems 3, chapter 20): the sample stands for 1 / (N * pdf)
-								// steradians; the GGX pdf with N = V = R is D / 4.
-								f32 level = 0.0f;
-								if (alphaSquared > 0.0f)
-								{
-									const f32 denominator =
-										h.z * h.z * (alphaSquared - 1.0f) + 1.0f;
-									const f32 pdf = alphaSquared /
-										(core::PI * denominator * denominator) * 0.25f;
-									const f32 sampleSolidAngle =
-										1.0f / (static_cast<f32>(sampleCount) * pdf + 1e-4f);
-
-									level =
-										0.5f * std::log2(sampleSolidAngle / sourceTexelSolidAngle) +
-										1.0f;
-								}
-
-								sum = core::simd::Add
-								(
-									sum,
-									core::simd::Mul
-									(
-										SampleSourceMips(source, level, light),
-										core::simd::Splat(normalDotLight)
-									)
-								);
-
-								weight += normalDotLight;
-							}
-						}
-
-						const core::simd::Float4 value = weight > 0.0f
-							? core::simd::Mul(sum, core::simd::Splat(1.0f / weight))
-							: SampleLevel(source.Level(0), normal);
+						const core::simd::Float4 value = PrefilterTexel
+						(
+							source,
+							normal,
+							sampleCount,
+							alpha,
+							sourceTexelSolidAngle
+						);
 
 						const u64 index = (static_cast<u64>(face) * size + row) * size + column;
 						core::simd::Store(destination + index * 4, value);
@@ -505,6 +523,181 @@ namespace render
 
 			// rounding may carry into the exponent, and from the largest exponent into infinity
 			return std::min(exponentBits + kept + roundUp, largest);
+		}
+
+		// Catmull-Rom weights of the four taps around a lookup at fraction `t` between the middle two.
+		void CatmullRomWeights(f32 t, f32 (&weights)[4])
+		{
+			const f32 t2 = t * t;
+			const f32 t3 = t2 * t;
+			weights[0] = -0.5f * t3 + t2 - 0.5f * t;
+			weights[1] = 1.5f * t3 - 2.5f * t2 + 1.0f;
+			weights[2] = -1.5f * t3 + 2.0f * t2 + 0.5f * t;
+			weights[3] = 0.5f * t3 - 0.5f * t2;
+		}
+
+		// x / (1 + x) of a radiance of about 2000: the brightest a smooth cube keeps
+		constexpr f32 SMOOTH_COMPRESSED_LIMIT = 0.9995f;
+
+		// The cubic overshoots next to a sharp edge (a bright blob on dark foliage rings to black); a result outside
+		// the range of the four nearest texels is that ringing, and is cut back to it.
+		f32 RestoreCompressed(f32 compressed, f32 low, f32 high)
+		{
+			const f32 clamped =
+				std::fmin(std::fmin(std::fmax(compressed, low), high), SMOOTH_COMPRESSED_LIMIT);
+
+			return clamped / (1.0f - clamped);
+		}
+
+		// Bicubic (Catmull-Rom) lookup of an equirectangular image at (u, v), wrapping around in longitude.
+		core::Vec3 SampleEquirectangularSmooth(const f32* rgb, u32 width, u32 height, f32 u, f32 v)
+		{
+			const i32 h = static_cast<i32>(height);
+			const i32 w = static_cast<i32>(width);
+			const f32 sx = u * static_cast<f32>(width) - 0.5f;
+			const f32 sy = v * static_cast<f32>(height) - 0.5f;
+			const i32 sx0 = static_cast<i32>(std::floor(sx));
+			const i32 sy0 = static_cast<i32>(std::floor(sy));
+			f32 weightsX[4];
+			f32 weightsY[4];
+			CatmullRomWeights(sx - static_cast<f32>(sx0), weightsX);
+			CatmullRomWeights(sy - static_cast<f32>(sy0), weightsY);
+			core::Vec3 smooth = {};
+			// of the four nearest texels, in the compressed domain
+			core::Vec3 lowest =
+			{
+				.x = 1.0f,
+				.y = 1.0f,
+				.z = 1.0f,
+			};
+
+			core::Vec3 highest = {};
+			for (i32 tapY = 0; tapY < 4; ++tapY)
+			{
+				const i32 cy = std::min(std::max(sy0 - 1 + tapY, 0), h - 1);
+				for (i32 tapX = 0; tapX < 4; ++tapX)
+				{
+					const i32 cx = ((sx0 - 1 + tapX) % w + w) % w;
+					const f32* pixel =
+						rgb + (static_cast<size_t>(cy) * width + static_cast<size_t>(cx)) * 3;
+					// Filtered as x / (1 + x): a texel thousands of times brighter than its neighbours (the sun) would make
+					// the cubic overshoot below zero next to it, a black ring, and the inverse below restores the range.
+					const f32 weight = weightsX[tapX] * weightsY[tapY];
+					const core::Vec3 compressed =
+					{ .x = pixel[0] / (1.0f + pixel[0]),
+													.y = pixel[1] / (1.0f + pixel[1]),
+													.z = pixel[2] / (1.0f + pixel[2]) };
+
+					smooth = smooth + compressed * weight;
+					if ((tapX == 1 || tapX == 2) && (tapY == 1 || tapY == 2))
+					{
+						lowest =
+						{ .x = std::fmin(lowest.x, compressed.x),
+								   .y = std::fmin(lowest.y, compressed.y),
+								   .z = std::fmin(lowest.z, compressed.z) };
+
+						highest =
+						{ .x = std::fmax(highest.x, compressed.x),
+									.y = std::fmax(highest.y, compressed.y),
+									.z = std::fmax(highest.z, compressed.z) };
+					}
+				}
+			}
+
+			return
+			{ .x = RestoreCompressed(smooth.x, lowest.x, highest.x),
+					 .y = RestoreCompressed(smooth.y, lowest.y, highest.y),
+					 .z = RestoreCompressed(smooth.z, lowest.z, highest.z) };
+		}
+
+		// Bilinear lookup of an equirectangular image at (u, v), wrapping around in longitude.
+		core::Vec3 SampleEquirectangularBilinear(
+			const f32* rgb,
+			u32 width,
+			u32 height,
+			f32 u,
+			f32 v
+		)
+		{
+			const i32 w = static_cast<i32>(width);
+			const f32 x = u * static_cast<f32>(width) - 0.5f;
+			const f32 y = std::fmin
+			(
+				std::fmax(v * static_cast<f32>(height) - 0.5f, 0.0f),
+				static_cast<f32>(height - 1)
+			);
+
+			const i32 x0 = static_cast<i32>(std::floor(x));
+			const i32 y0 = static_cast<i32>(std::floor(y));
+			const i32 y1 = std::min(y0 + 1, static_cast<i32>(height) - 1);
+			const f32 fx = x - static_cast<f32>(x0);
+			const f32 fy = y - static_cast<f32>(y0);
+			core::Vec3 value = {};
+			for (u32 corner = 0; corner < 4; ++corner)
+			{
+				const i32 cx = ((x0 + static_cast<i32>(corner & 1u)) % w + w) % w;
+				const i32 cy = (corner & 2u) ? y1 : y0;
+				const f32 weight =
+					((corner & 1u) ? fx : 1.0f - fx) * ((corner & 2u) ? fy : 1.0f - fy);
+
+				const f32* pixel =
+					rgb + (static_cast<size_t>(cy) * width + static_cast<size_t>(cx)) * 3;
+				value = value +
+					core::Vec3{
+						.x = pixel[0],
+						.y = pixel[1],
+						.z = pixel[2],
+					} * weight;
+			}
+
+			return value;
+		}
+
+		// Projects one cube face of the source onto the SH basis: radiance x basis x texel solid angle, summed over the face
+		// into `partials` (r, g, b and an unused lane per coefficient).
+		void ProjectFaceOntoSh(
+			const EnvironmentCube& source,
+			u32 face,
+			f32 (&partials)[SH_COEFFICIENT_COUNT][4]
+		)
+		{
+			core::simd::Float4 sums[SH_COEFFICIENT_COUNT];
+			for (core::simd::Float4& sum : sums)
+			{
+				sum = core::simd::Zero();
+			}
+
+			for (u32 row = 0; row < source.m_Size; ++row)
+			{
+				for (u32 column = 0; column < source.m_Size; ++column)
+				{
+					const core::Vec3 direction = CubeDirection(face, column, row, source.m_Size);
+
+					const u64 index =
+						(static_cast<u64>(face) * source.m_Size + row) * source.m_Size + column;
+					const core::simd::Float4 radiance = LoadTexel(source.m_Rgba.data(), index);
+					const core::simd::Float4 weight =
+						core::simd::Splat(TexelSolidAngle(column, row, source.m_Size));
+
+					f32 basis[SH_COEFFICIENT_COUNT];
+					EvaluateShBasis(direction, basis);
+					for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
+					{
+						const core::simd::Float4 term = core::simd::Mul
+						(
+							core::simd::Mul(radiance, core::simd::Splat(basis[i])),
+							weight
+						);
+
+						sums[i] = core::simd::Add(sums[i], term);
+					}
+				}
+			}
+
+			for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
+			{
+				core::simd::Store(partials[i], sums[i]);
+			}
 		}
 	} // namespace
 
@@ -640,23 +833,8 @@ namespace render
 	{
 		cube.m_Size = size;
 		cube.m_Rgba.assign(static_cast<size_t>(CUBE_FACE_COUNT) * size * size * 4, 1.0f);
-		// Catmull-Rom weights of the four taps around a lookup at fraction `t` between the middle two.
-		const auto catmullRom = [](f32 t, f32(&weights)[4])
-		{
-			const f32 t2 = t * t;
-			const f32 t3 = t2 * t;
-			weights[0] = -0.5f * t3 + t2 - 0.5f * t;
-			weights[1] = 1.5f * t3 - 2.5f * t2 + 1.0f;
-			weights[2] = -1.5f * t3 + 2.0f * t2 + 0.5f * t;
-			weights[3] = 0.5f * t3 - 0.5f * t2;
-		};
-
-		const i32 h = static_cast<i32>(height);
-		// x / (1 + x) of a radiance of about 2000: the brightest a smooth cube keeps
-		constexpr f32 SMOOTH_COMPRESSED_LIMIT = 0.9995f;
 		const f32 cosYaw = std::cos(-yawRadians);
 		const f32 sinYaw = std::sin(-yawRadians);
-		const i32 w = static_cast<i32>(width);
 		for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
 		{
 			for (u32 row = 0; row < size; ++row)
@@ -672,116 +850,9 @@ namespace render
 					const f32 u = std::atan2(d.x, -d.z) / TWO_PI + 0.5f;
 					const f32 v =
 						0.5f - std::asin(std::fmin(std::fmax(d.y, -1.0f), 1.0f)) / core::PI;
-					if (isSmooth)
-					{
-						const f32 sx = u * static_cast<f32>(width) - 0.5f;
-						const f32 sy = v * static_cast<f32>(height) - 0.5f;
-						const i32 sx0 = static_cast<i32>(std::floor(sx));
-						const i32 sy0 = static_cast<i32>(std::floor(sy));
-						f32 weightsX[4];
-						f32 weightsY[4];
-						catmullRom(sx - static_cast<f32>(sx0), weightsX);
-						catmullRom(sy - static_cast<f32>(sy0), weightsY);
-						core::Vec3 smooth = {};
-						// of the four nearest texels, in the compressed domain
-						core::Vec3 lowest =
-						{
-							.x = 1.0f,
-							.y = 1.0f,
-							.z = 1.0f,
-						};
-
-						core::Vec3 highest = {};
-						for (i32 tapY = 0; tapY < 4; ++tapY)
-						{
-							const i32 cy = std::min(std::max(sy0 - 1 + tapY, 0), h - 1);
-							for (i32 tapX = 0; tapX < 4; ++tapX)
-							{
-								const i32 cx = ((sx0 - 1 + tapX) % w + w) % w;
-								const f32* pixel = rgb +
-									(static_cast<size_t>(cy) * width + static_cast<size_t>(cx)) * 3;
-								// Filtered as x / (1 + x): a texel thousands of times brighter than its neighbours (the sun) would make
-								// the cubic overshoot below zero next to it, a black ring, and the inverse below restores the range.
-								const f32 weight = weightsX[tapX] * weightsY[tapY];
-								const core::Vec3 compressed =
-								{ .x = pixel[0] / (1.0f + pixel[0]),
-																.y = pixel[1] / (1.0f + pixel[1]),
-																.z = pixel[2] / (1.0f + pixel[2]) };
-
-								smooth = smooth + compressed * weight;
-								if (tapX == 1 || tapX == 2)
-								{
-									if (tapY == 1 || tapY == 2)
-									{
-										lowest =
-										{ .x = std::fmin(lowest.x, compressed.x),
-												   .y = std::fmin(lowest.y, compressed.y),
-												   .z = std::fmin(lowest.z, compressed.z) };
-
-										highest =
-										{ .x = std::fmax(highest.x, compressed.x),
-													.y = std::fmax(highest.y, compressed.y),
-													.z = std::fmax(highest.z, compressed.z) };
-									}
-								}
-							}
-						}
-
-						// The cubic overshoots next to a sharp edge (a bright blob on dark foliage rings to black); a result outside
-						// the range of the four nearest texels is that ringing, and is cut back to it.
-						const auto restore = [](f32 compressed, f32 low, f32 high)
-						{
-							const f32 clamped = std::fmin
-							(
-								std::fmin(std::fmax(compressed, low), high),
-								SMOOTH_COMPRESSED_LIMIT
-							);
-
-							return clamped / (1.0f - clamped);
-						};
-
-						StoreTexel
-						(
-							cube.m_Rgba,
-							(static_cast<u64>(face) * size + row) * size + column,
-							{ .x = restore(smooth.x, lowest.x, highest.x),
-							  .y = restore(smooth.y, lowest.y, highest.y),
-							  .z = restore(smooth.z, lowest.z, highest.z) }
-						);
-
-						continue;
-					}
-
-					// Bilinear lookup, wrapping around in longitude.
-					const f32 x = u * static_cast<f32>(width) - 0.5f;
-					const f32 y = std::fmin
-					(
-						std::fmax(v * static_cast<f32>(height) - 0.5f, 0.0f),
-						static_cast<f32>(height - 1)
-					);
-
-					const i32 x0 = static_cast<i32>(std::floor(x));
-					const i32 y0 = static_cast<i32>(std::floor(y));
-					const i32 y1 = std::min(y0 + 1, static_cast<i32>(height) - 1);
-					const f32 fx = x - static_cast<f32>(x0);
-					const f32 fy = y - static_cast<f32>(y0);
-					core::Vec3 value = {};
-					for (u32 corner = 0; corner < 4; ++corner)
-					{
-						const i32 cx = ((x0 + static_cast<i32>(corner & 1u)) % w + w) % w;
-						const i32 cy = (corner & 2u) ? y1 : y0;
-						const f32 weight =
-							((corner & 1u) ? fx : 1.0f - fx) * ((corner & 2u) ? fy : 1.0f - fy);
-
-						const f32* pixel =
-							rgb + (static_cast<size_t>(cy) * width + static_cast<size_t>(cx)) * 3;
-						value = value +
-							core::Vec3{
-								.x = pixel[0],
-								.y = pixel[1],
-								.z = pixel[2],
-							} * weight;
-					}
+					const core::Vec3 value = isSmooth
+						? SampleEquirectangularSmooth(rgb, width, height, u, v)
+						: SampleEquirectangularBilinear(rgb, width, height, u, v);
 
 					StoreTexel
 					(
@@ -931,44 +1002,7 @@ namespace render
 			MARK_UNUSED(chunk);
 			for (u32 face = begin; face < end; ++face)
 			{
-				core::simd::Float4 sums[SH_COEFFICIENT_COUNT];
-				for (core::simd::Float4& sum : sums)
-				{
-					sum = core::simd::Zero();
-				}
-
-				for (u32 row = 0; row < source.m_Size; ++row)
-				{
-					for (u32 column = 0; column < source.m_Size; ++column)
-					{
-						const core::Vec3 direction =
-							CubeDirection(face, column, row, source.m_Size);
-
-						const u64 index =
-							(static_cast<u64>(face) * source.m_Size + row) * source.m_Size + column;
-						const core::simd::Float4 radiance = LoadTexel(source.m_Rgba.data(), index);
-						const core::simd::Float4 weight =
-							core::simd::Splat(TexelSolidAngle(column, row, source.m_Size));
-
-						f32 basis[SH_COEFFICIENT_COUNT];
-						EvaluateShBasis(direction, basis);
-						for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
-						{
-							const core::simd::Float4 term = core::simd::Mul
-							(
-								core::simd::Mul(radiance, core::simd::Splat(basis[i])),
-								weight
-							);
-
-							sums[i] = core::simd::Add(sums[i], term);
-						}
-					}
-				}
-
-				for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
-				{
-					core::simd::Store(facePartials[face][i], sums[i]);
-				}
+				ProjectFaceOntoSh(source, face, facePartials[face]);
 			}
 		};
 

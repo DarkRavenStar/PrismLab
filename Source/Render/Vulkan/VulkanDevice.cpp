@@ -348,6 +348,65 @@ namespace render
 				return set;
 			}
 
+			// Returns the uniform sets of the frame slots [0, slotCount) of `entry` to their pools.
+			void FreeUniformSets(VulkanDevice& vk, SetLayoutEntry& entry, u32 slotCount)
+			{
+				for (u32 earlier = 0; earlier < slotCount; ++earlier)
+				{
+					if (entry.m_UniformSet[earlier] == VK_NULL_HANDLE)
+					{
+						continue;
+					}
+
+					vkFreeDescriptorSets
+					(
+						vk.m_Device,
+						vk.m_FrameSlots[earlier].m_FrameData.m_SetPool,
+						1,
+						&entry.m_UniformSet[earlier]
+					);
+				}
+			}
+
+			// Gives the uniform-only layout `entry` one uniform set per frame slot that has a ring; false (nothing kept allocated) when
+			// a set cannot be allocated. The layout itself is left to the caller.
+			bool AllocateLayoutUniformSets(
+				VulkanDevice& vk,
+				const SetLayoutKey& key,
+				SetLayoutEntry& entry
+			)
+			{
+				for (u32 slotIndex = 0; slotIndex < FRAME_SLOT_COUNT; ++slotIndex)
+				{
+					const FrameDataRing& ring = vk.m_FrameSlots[slotIndex].m_FrameData;
+					if (ring.m_Buffer == VK_NULL_HANDLE)
+					{
+						continue;
+					}
+
+					entry.m_UniformSet[slotIndex] =
+						AllocateUniformSet(vk, ring, entry.m_Layout, key.m_UniformCount);
+
+					if (entry.m_UniformSet[slotIndex] != VK_NULL_HANDLE)
+					{
+						continue;
+					}
+
+					CORE_LOG_ERROR
+					(
+						"render: no Vulkan descriptor set for %u uniform slots",
+						key.m_UniformCount
+					);
+
+					// The sets of the earlier slots go back to their pools: a later try finds the same room.
+					FreeUniformSets(vk, entry, slotIndex);
+
+					return false;
+				}
+
+				return true;
+			}
+
 			u32 FindOrCreateSetLayout(VulkanDevice& vk, const SetLayoutKey& key)
 			{
 				for (u32 i = 0; i < vk.m_SetLayouts.size(); ++i)
@@ -415,52 +474,16 @@ namespace render
 				}
 
 				// A uniform-only layout gets its sets now, one over the ring of each frame slot that has one.
-				if (IsUniformOnly(key))
+				if (IsUniformOnly(key) && !AllocateLayoutUniformSets(vk, key, entry))
 				{
-					for (u32 slotIndex = 0; slotIndex < FRAME_SLOT_COUNT; ++slotIndex)
-					{
-						const FrameDataRing& ring = vk.m_FrameSlots[slotIndex].m_FrameData;
-						if (ring.m_Buffer == VK_NULL_HANDLE)
-						{
-							continue;
-						}
+					vkDestroyDescriptorSetLayout
+					(
+						vk.m_Device,
+						entry.m_Layout,
+						vk.m_AllocationCallbacks
+					);
 
-						entry.m_UniformSet[slotIndex] =
-							AllocateUniformSet(vk, ring, entry.m_Layout, key.m_UniformCount);
-
-						if (entry.m_UniformSet[slotIndex] == VK_NULL_HANDLE)
-						{
-							CORE_LOG_ERROR
-							(
-								"render: no Vulkan descriptor set for %u uniform slots",
-								key.m_UniformCount
-							);
-
-							// The sets of the earlier slots go back to their pools: a later try finds the same room.
-							for (u32 earlier = 0; earlier < slotIndex; ++earlier)
-							{
-								if (entry.m_UniformSet[earlier] != VK_NULL_HANDLE)
-								{
-									vkFreeDescriptorSets
-									(
-										vk.m_Device,
-										vk.m_FrameSlots[earlier].m_FrameData.m_SetPool,
-										1,
-										&entry.m_UniformSet[earlier]
-									);
-								}
-							}
-
-							vkDestroyDescriptorSetLayout
-							(
-								vk.m_Device,
-								entry.m_Layout,
-								vk.m_AllocationCallbacks
-							);
-
-							return NO_SET_LAYOUT;
-						}
-					}
+					return NO_SET_LAYOUT;
 				}
 
 				vk.m_SetLayouts.push_back(entry);
@@ -2299,6 +2322,44 @@ namespace render
 
 		namespace
 		{
+			// Copies every uniform section of the old ring packed from the start of the new one, recording each new offset and the
+			// end of the packed data in `cursor`; false (the new ring destroyed) when the sections do not fit in `capacity`.
+			bool CopyPackedUniformSections(
+				VulkanDevice& vk,
+				const FrameDataRing& ring,
+				FrameDataRing& grown,
+				u32 capacity,
+				u32 (&packedOffsets)[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS],
+				u64& cursor
+			)
+			{
+				for (u32 stageIndex = 0; stageIndex < SHADER_STAGE_COUNT; ++stageIndex)
+				{
+					for (u32 slot = 0; slot < MAX_UNIFORM_SLOTS; ++slot)
+					{
+						cursor = AlignFrameDataOffset(cursor, vk.m_UniformAlignment);
+						if (cursor + UNIFORM_SECTION_BYTES > capacity)
+						{
+							DestroyFrameDataRing(vk, grown);
+
+							return false;
+						}
+
+						packedOffsets[stageIndex][slot] = static_cast<u32>(cursor);
+						std::memcpy
+						(
+							grown.m_Memory + cursor,
+							ring.m_Memory + vk.m_Stages[stageIndex].m_UniformOffsets[slot],
+							UNIFORM_SECTION_BYTES
+						);
+
+						cursor += UNIFORM_SECTION_BYTES;
+					}
+				}
+
+				return true;
+			}
+
 			bool ReplaceFrameDataRing(VulkanDevice& vk, u32 capacity, bool arePackedSlots)
 			{
 				FrameDataRing grown;
@@ -2342,28 +2403,17 @@ namespace render
 				u64 cursor = 0;
 				if (arePackedSlots)
 				{
-					for (u32 stageIndex = 0; stageIndex < SHADER_STAGE_COUNT; ++stageIndex)
+					if (!CopyPackedUniformSections
+						(
+							vk,
+							ring,
+							grown,
+							capacity,
+							packedOffsets,
+							cursor
+						))
 					{
-						for (u32 slot = 0; slot < MAX_UNIFORM_SLOTS; ++slot)
-						{
-							cursor = AlignFrameDataOffset(cursor, vk.m_UniformAlignment);
-							if (cursor + UNIFORM_SECTION_BYTES > capacity)
-							{
-								DestroyFrameDataRing(vk, grown);
-
-								return false;
-							}
-
-							packedOffsets[stageIndex][slot] = static_cast<u32>(cursor);
-							std::memcpy
-							(
-								grown.m_Memory + cursor,
-								ring.m_Memory + vk.m_Stages[stageIndex].m_UniformOffsets[slot],
-								UNIFORM_SECTION_BYTES
-							);
-
-							cursor += UNIFORM_SECTION_BYTES;
-						}
+						return false;
 					}
 				}
 				else

@@ -113,6 +113,73 @@ namespace material
 			return true;
 		}
 
+		// Stores the MaterialX name of each listed socket within [begin, begin + count); an entry that names no socket is
+		// reported (with `listKey`, the meta key it came from) and false is returned.
+		bool AssignMaterialXNames(
+			NodeCatalog& catalog,
+			const NodeRecord& record,
+			std::span<const NameRecord> list,
+			const char* listKey,
+			u32 begin,
+			u32 count,
+			std::string* errors
+		)
+		{
+			for (const NameRecord& item : list)
+			{
+				bool isFound = false;
+				for (u32 s = begin; s < begin + count; ++s)
+				{
+					if (catalog.m_Sockets.m_Name[s] == item.m_Name)
+					{
+						catalog.m_Sockets.m_MaterialXName[s] = item.m_Text;
+						isFound = true;
+					}
+				}
+
+				if (!isFound)
+				{
+					ReportRecordError
+					(
+						errors,
+						record,
+						std::string(listKey) + " names unknown socket '" + item.m_Name + "'"
+					);
+
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		// Checks that every input socket in [begin, begin + count) got a MaterialX name; reports the first one without.
+		bool RequireAllInputsNamed(
+			const NodeCatalog& catalog,
+			const NodeRecord& record,
+			u32 begin,
+			u32 count,
+			std::string* errors
+		)
+		{
+			for (u32 s = begin; s < begin + count; ++s)
+			{
+				if (catalog.m_Sockets.m_MaterialXName[s].empty())
+				{
+					ReportRecordError
+					(
+						errors,
+						record,
+						"`mtlx_inputs` must name input '" + catalog.m_Sockets.m_Name[s] + "'"
+					);
+
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		// Applies the `mtlx*` entries of a record: category, type, form and the per-socket MaterialX names (see Nodes/*.meta).
 		bool AddMaterialX(
 			NodeCatalog& catalog,
@@ -149,49 +216,25 @@ namespace material
 			const u32 counts[2] = { inputCount, outputCount };
 			for (u32 pass = 0; pass < 2; ++pass)
 			{
-				for (const NameRecord& item : lists[pass])
+				if (!AssignMaterialXNames
+					(
+						catalog,
+						record,
+						lists[pass],
+						listKeys[pass],
+						begins[pass],
+						counts[pass],
+						errors
+					))
 				{
-					bool isFound = false;
-					for (u32 s = begins[pass]; s < begins[pass] + counts[pass]; ++s)
-					{
-						if (catalog.m_Sockets.m_Name[s] == item.m_Name)
-						{
-							catalog.m_Sockets.m_MaterialXName[s] = item.m_Text;
-							isFound = true;
-						}
-					}
-
-					if (!isFound)
-					{
-						ReportRecordError
-						(
-							errors,
-							record,
-							std::string(listKeys[pass]) + " names unknown socket '" + item.m_Name +
-								"'"
-						);
-
-						return false;
-					}
+					return false;
 				}
 
-				if (pass == 0 && (form == MaterialXForm::DIRECT || form == MaterialXForm::SURFACE))
+				if (pass == 0 &&
+					(form == MaterialXForm::DIRECT || form == MaterialXForm::SURFACE) &&
+					!RequireAllInputsNamed(catalog, record, begins[pass], counts[pass], errors))
 				{
-					for (u32 s = begins[pass]; s < begins[pass] + counts[pass]; ++s)
-					{
-						if (catalog.m_Sockets.m_MaterialXName[s].empty())
-						{
-							ReportRecordError
-							(
-								errors,
-								record,
-								"`mtlx_inputs` must name input '" + catalog.m_Sockets.m_Name[s] +
-									"'"
-							);
-
-							return false;
-						}
-					}
+					return false;
 				}
 			}
 

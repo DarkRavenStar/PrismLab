@@ -711,6 +711,49 @@ namespace undo
 			return offset >= patch.m_Offset && offset - patch.m_Offset < patch.m_NewSize;
 		}
 
+		// True when every byte of the patch changes[index] wrote ends, after the last patch that covers it, on the value
+		// it held before (`before`, the old bytes of that patch). A byte an earlier patch covers is compared there.
+		bool AreRewrittenBytesRestored(
+			const UndoHistory& history,
+			std::span<const UndoChange> changes,
+			std::size_t index,
+			std::span<const u8> before
+		)
+		{
+			const UndoChange& change = changes[index];
+			for (u32 position = 0; position < change.m_OldSize; ++position)
+			{
+				const u32 offset = change.m_Offset + position;
+				const auto isWriteOfByte = [&change, offset](const UndoChange& other)
+				{
+					return IsPatchOfOneTarget(other) && WritesSameTarget(change, other) &&
+						CoversByte(other, offset);
+				};
+
+				const std::span<const UndoChange> earlier = changes.first(index);
+				if (std::any_of(earlier.begin(), earlier.end(), isWriteOfByte))
+				{
+					continue; // compared at the first patch that covers the byte
+				}
+
+				u8 last = 0;
+				for (const UndoChange& other : changes.subspan(index))
+				{
+					if (isWriteOfByte(other))
+					{
+						last = NewBytes(history, other)[offset - other.m_Offset];
+					}
+				}
+
+				if (last != before[position])
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		// True when the changes of one step, by their bytes, leave the data as it was before the first of them: every byte
 		// a patch wrote holds, after the last patch that covers it, what it held before the first one. Another change has
 		// to end on its own old bytes.
@@ -738,34 +781,9 @@ namespace undo
 					continue;
 				}
 
-				for (u32 position = 0; position < change.m_OldSize; ++position)
+				if (!AreRewrittenBytesRestored(history, changes, index, before))
 				{
-					const u32 offset = change.m_Offset + position;
-					const auto isWriteOfByte = [&change, offset](const UndoChange& other)
-					{
-						return IsPatchOfOneTarget(other) && WritesSameTarget(change, other) &&
-							CoversByte(other, offset);
-					};
-
-					const std::span<const UndoChange> earlier = changes.first(index);
-					if (std::any_of(earlier.begin(), earlier.end(), isWriteOfByte))
-					{
-						continue; // compared at the first patch that covers the byte
-					}
-
-					u8 last = 0;
-					for (const UndoChange& other : changes.subspan(index))
-					{
-						if (isWriteOfByte(other))
-						{
-							last = NewBytes(history, other)[offset - other.m_Offset];
-						}
-					}
-
-					if (last != before[position])
-					{
-						return false;
-					}
+					return false;
 				}
 			}
 
@@ -877,6 +895,62 @@ namespace undo
 			}
 
 			return isUnlinked;
+		}
+
+		// Merges a new value into the existing change `target` of a reopened step when it can be done in place: its old
+		// bytes (the value before the drag) stay, the new ones are replaced. False when the patch has to be widened instead.
+		bool TryMergeIntoChange(
+			UndoHistory& history,
+			const UndoStep& row,
+			u32 target,
+			const ChangeDesc& desc,
+			std::span<const u8> newBytes,
+			u32 oldSize,
+			u32 newSize,
+			u32 offset
+		)
+		{
+			UndoChange& change = history.m_Changes[target];
+			const bool arePatches = IsBytePatch(desc.m_Encoding, oldSize, newSize) &&
+				IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+
+			const bool isInside = offset >= change.m_Offset &&
+				offset + newSize <= change.m_Offset + change.m_NewSize &&
+				!IsCoveredLater(history, row, target, desc);
+
+			if (arePatches && !isInside)
+			{
+				return false;
+			}
+
+			if (target < row.m_FirstChange + history.m_ReopenedChangeCount)
+			{
+				KeepReopenedChange(history, target);
+			}
+
+			if (arePatches || newSize == change.m_NewSize)
+			{
+				if (newSize > 0)
+				{
+					const u32 skipped = arePatches ? offset - change.m_Offset : 0;
+					std::memcpy
+					(
+						history.m_Bytes.data() + change.m_NewBegin + skipped,
+						newBytes.data(),
+						newSize
+					);
+				}
+
+				return true;
+			}
+
+			// Another size (text being typed): the new bytes go to the end of the arena, which belongs to this
+			// step since the reopened step is the newest. The previous new bytes stay as a hole until it is
+			// dropped or the edit is cancelled.
+			change.m_NewBegin = AppendBytes(history, newBytes);
+			change.m_NewSize = newSize;
+
+			return true;
 		}
 	} // namespace
 
@@ -1337,44 +1411,18 @@ namespace undo
 			const u32 target = FindMergeTarget(history, row, first, desc, oldSize, newSize);
 			if (target != NO_CHANGE)
 			{
-				// Merged into it: its old bytes (the value before the drag) stay, the new ones are replaced.
-				UndoChange& change = history.m_Changes[target];
-				const bool arePatches = IsBytePatch(desc.m_Encoding, oldSize, newSize) &&
-					IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
-
-				const bool isInside = offset >= change.m_Offset &&
-					offset + newSize <= change.m_Offset + change.m_NewSize &&
-					!IsCoveredLater(history, row, target, desc);
-
-				if (!arePatches || isInside)
+				if (TryMergeIntoChange
+					(
+						history,
+						row,
+						target,
+						desc,
+						newBytes,
+						oldSize,
+						newSize,
+						offset
+					))
 				{
-					if (target < row.m_FirstChange + history.m_ReopenedChangeCount)
-					{
-						KeepReopenedChange(history, target);
-					}
-
-					if (arePatches || newSize == change.m_NewSize)
-					{
-						if (newSize > 0)
-						{
-							const u32 skipped = arePatches ? offset - change.m_Offset : 0;
-							std::memcpy
-							(
-								history.m_Bytes.data() + change.m_NewBegin + skipped,
-								newBytes.data(),
-								newSize
-							);
-						}
-					}
-					else
-					{
-						// Another size (text being typed): the new bytes go to the end of the arena, which belongs to this
-						// step since the reopened step is the newest. The previous new bytes stay as a hole until it is
-						// dropped or the edit is cancelled.
-						change.m_NewBegin = AppendBytes(history, newBytes);
-						change.m_NewSize = newSize;
-					}
-
 					return;
 				}
 
