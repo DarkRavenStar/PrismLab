@@ -63,11 +63,13 @@ TEST_CASE("DescriptorSetCacheStaysAtItsCapacityOverManyDistinctSets")
 	const u32* freeRows = cache.m_FreeCachedSets.data();
 	u32 uncachedCount = 0;
 	u32 largestCount = 0;
+
 	for (u32 i = 0; i < DISTINCT_SET_COUNT; ++i)
 	{
 		const u64 frame = 1 + i / SETS_PER_FRAME;
 		const DescriptorSetKey key = MakeKey(0, i);
 		REQUIRE(FindCachedSet(cache, key, frame) == NO_CACHED_SET);
+
 		// What the backend does on a miss.
 		if (cache.m_FreeCachedSets.empty() && EvictOldestCachedSet(cache, frame) == NO_CACHED_SET)
 		{
@@ -98,6 +100,7 @@ TEST_CASE("DescriptorSetCacheGivesUpTheSetUnusedLongestButNoneOfTheOpenFrame")
 	CHECK(EvictOldestCachedSet(cache, 1) == NO_CACHED_SET); // empty
 
 	u32 rows[SMALL_CAPACITY] = {};
+
 	for (u32 i = 0; i < SMALL_CAPACITY; ++i)
 	{
 		rows[i] = AddCachedSet(cache, MakeKey(0, i), 1);
@@ -153,16 +156,19 @@ TEST_CASE("DescriptorSetCacheAgreesWithAPlainListThroughAddsAndRemovals")
 	// The model: per key its row (NO_CACHED_SET: not cached) and the step that used it last.
 	u32 rowOfKey[MODEL_KEY_COUNT];
 	u64 lastUseOfKey[MODEL_KEY_COUNT] = {};
+
 	for (u32& row : rowOfKey)
 	{
 		row = NO_CACHED_SET;
 	}
 
 	u32 random = 1;
+
 	for (u64 step = 1; step <= MODEL_STEP_COUNT; ++step)
 	{
 		const u32 key = NextRandom(random) % MODEL_KEY_COUNT;
 		const bool shouldRemove = (NextRandom(random) & 3) == 0;
+
 		if (rowOfKey[key] != NO_CACHED_SET && shouldRemove)
 		{
 			RemoveCachedSet(cache, rowOfKey[key]);
@@ -178,6 +184,7 @@ TEST_CASE("DescriptorSetCacheAgreesWithAPlainListThroughAddsAndRemovals")
 			if (cache.m_FreeCachedSets.empty())
 			{
 				u32 oldestKey = MODEL_KEY_COUNT;
+
 				for (u32 other = 0; other < MODEL_KEY_COUNT; ++other)
 				{
 					if (rowOfKey[other] != NO_CACHED_SET &&
@@ -200,6 +207,7 @@ TEST_CASE("DescriptorSetCacheAgreesWithAPlainListThroughAddsAndRemovals")
 		// Every key is found where the model has it. On a copy: a lookup moves a set to the newest end.
 		DescriptorSetCache copy = cache;
 		u32 cachedCount = 0;
+
 		for (u32 other = 0; other < MODEL_KEY_COUNT; ++other)
 		{
 			REQUIRE(FindCachedSet(copy, MakeKey(0, other), step) == rowOfKey[other]);
@@ -269,6 +277,7 @@ TEST_CASE("DescriptorSetCacheAsksForASweepWhenTheRetiredListIsFull")
 	CreateDescriptorSetCache(cache, SMALL_CAPACITY);
 	const u64* retired = cache.m_RetiredResources.data();
 	AddCachedSet(cache, MakeKey(0, 1), 1);
+
 	for (u32 round = 0; round < 2; ++round)
 	{
 		for (u32 i = 1; i < RETIRED_RESOURCE_CAPACITY; ++i)

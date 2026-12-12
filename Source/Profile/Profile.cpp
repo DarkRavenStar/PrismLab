@@ -150,6 +150,7 @@ namespace profile
 
 		ZoneRecorder& recorder = g_ZoneRecorder;
 		recorder.m_Zones = new (std::nothrow) RecordedZone[zoneCapacity ? zoneCapacity : 1];
+
 		if (recorder.m_Zones == nullptr)
 		{
 			return false;
@@ -173,6 +174,7 @@ namespace profile
 		// A recorder that read "on" before the exchange is counted in m_ActiveRecorderCount (it counts itself before it
 		// reads the switch, both seq_cst), so once the count is zero no thread can still write into m_Zones.
 		ZoneRecorder& recorder = g_ZoneRecorder;
+
 		while (recorder.m_ActiveRecorderCount.load(std::memory_order_seq_cst) != 0)
 		{
 			std::this_thread::yield();
@@ -196,10 +198,12 @@ namespace profile
 		const u32 eventCount = RecordedZoneCount(recorder);
 		std::vector<ZoneDuration> durations;
 		durations.reserve(eventCount);
+
 		for (u32 i = 0; i < eventCount; ++i)
 		{
 			const RecordedZone& zone = recorder.m_Zones[i];
 			const char* name = zone.m_Name.load(std::memory_order_acquire);
+
 			if (name != nullptr) // a slot taken but not written yet holds no name
 			{
 				durations.push_back(ZoneDuration{ .m_Name = name,
@@ -221,9 +225,11 @@ namespace profile
 		);
 
 		std::vector<ZoneSummary> lines;
+
 		for (std::size_t begin = 0; begin < durations.size();)
 		{
 			std::size_t end = begin + 1;
+
 			while (end < durations.size() &&
 				   std::strcmp(durations[begin].m_Name, durations[end].m_Name) == 0)
 			{
@@ -232,6 +238,7 @@ namespace profile
 
 			const u32 count = static_cast<u32>(end - begin);
 			u64 total = 0;
+
 			for (std::size_t i = begin; i < end; ++i)
 			{
 				total += durations[i].m_DurationMicroseconds;
@@ -267,6 +274,7 @@ namespace profile
 		);
 
 		const u32 filledCount = std::min(capacity, static_cast<u32>(lines.size()));
+
 		for (u32 i = 0; i < filledCount; ++i)
 		{
 			summaries[i] = lines[i];
@@ -285,12 +293,14 @@ namespace profile
 		std::vector<ZoneSummary> lines(SummarizeZones(nullptr, NO_ZONE_SUMMARY_LINES));
 		SummarizeZones(lines.data(), static_cast<u32>(lines.size()));
 		std::FILE* file = std::fopen(outputPath, "wb");
+
 		if (file == nullptr)
 		{
 			return false;
 		}
 
 		std::fputs("name\tcount\ttotal_us\tmin_us\tmedian_us\tp99_us\tmax_us\n", file);
+
 		for (const ZoneSummary& line : lines)
 		{
 			std::fprintf
@@ -314,9 +324,11 @@ namespace profile
 	{
 		ZoneRecorder& recorder = g_ZoneRecorder;
 		recorder.m_ActiveRecorderCount.fetch_add(1, std::memory_order_seq_cst);
+
 		if (detail::g_IsCollectingZoneStatistics.load(std::memory_order_seq_cst))
 		{
 			const u64 slot = recorder.m_ZoneCount.fetch_add(1, std::memory_order_relaxed);
+
 			if (slot < recorder.m_ZoneCapacity)
 			{
 				RecordedZone& zone = recorder.m_Zones[slot];

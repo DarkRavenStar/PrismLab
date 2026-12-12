@@ -77,6 +77,7 @@ namespace
 	std::vector<u8> MakeColorFixture(u32 width, u32 height)
 	{
 		std::vector<u8> rgba(static_cast<size_t>(width) * height * 4);
+
 		for (u32 y = 0; y < height; ++y)
 		{
 			for (u32 x = 0; x < width; ++x)
@@ -99,6 +100,7 @@ namespace
 	std::vector<u8> MakeNormalFixture(u32 width, u32 height)
 	{
 		std::vector<u8> rgba(static_cast<size_t>(width) * height * 4);
+
 		for (u32 y = 0; y < height; ++y)
 		{
 			for (u32 x = 0; x < width; ++x)
@@ -123,6 +125,7 @@ namespace
 	std::vector<u8> MakeSingleChannelFixture(u32 width, u32 height)
 	{
 		std::vector<u8> rgba(static_cast<size_t>(width) * height * 4, 0);
+
 		for (u32 y = 0; y < height; ++y)
 		{
 			for (u32 x = 0; x < width; ++x)
@@ -176,6 +179,7 @@ namespace
 
 		CHECK(texture.m_Levels.size() == FullMipCount(FIXTURE_SIZE, FIXTURE_SIZE));
 		u64 total = 0;
+
 		for (const CompressedLevel& level : texture.m_Levels)
 		{
 			CHECK(level.m_Size == TextureLevelBytes(format, level.m_Width, level.m_Height));
@@ -231,6 +235,7 @@ TEST_CASE("TextureFormat_DesktopPrefersBlockCodecs")
 TEST_CASE("TextureFormat_MobileUsesAstc")
 {
 	const u32 size = 256;
+
 	for (const TextureRole role : { TextureRole::COLOR,
 									TextureRole::DATA,
 									TextureRole::NORMAL,
@@ -425,6 +430,7 @@ TEST_CASE("TextureMips_BothChainsAgreeOnSrgbColour")
 	image.m_Height = 8;
 	image.m_IsSrgb = true;
 	image.m_Rgba.resize(static_cast<size_t>(image.m_Width) * image.m_Height * 4);
+
 	for (size_t i = 0; i < image.m_Rgba.size(); ++i)
 	{
 		image.m_Rgba[i] = static_cast<u8>(i * 37 + i / 11);
@@ -435,11 +441,13 @@ TEST_CASE("TextureMips_BothChainsAgreeOnSrgbColour")
 		BuildMipChain(image.m_Rgba.data(), image.m_Width, image.m_Height, TextureRole::COLOR, true);
 
 	REQUIRE(uncompressed.m_Levels.size() == compressorInput.size());
+
 	for (size_t level = 0; level < compressorInput.size(); ++level)
 	{
 		REQUIRE(uncompressed.m_Levels[level].size() == compressorInput[level].m_Rgba.size());
 		// colour channels only: the two paths round a half-way alpha mean on their own
 		u32 differentColorCount = 0;
+
 		for (size_t i = 0; i < uncompressed.m_Levels[level].size(); ++i)
 		{
 			differentColorCount +=
@@ -456,6 +464,7 @@ TEST_CASE("TextureMips_BoxFilter")
 {
 	// A flat sRGB colour stays that colour on every level.
 	std::vector<u8> flat(8 * 8 * 4);
+
 	for (size_t i = 0; i < flat.size(); i += 4)
 	{
 		flat[i] = 200;
@@ -467,6 +476,7 @@ TEST_CASE("TextureMips_BoxFilter")
 	const std::vector<MipImage> chain = BuildMipChain(flat.data(), 8, 8, TextureRole::COLOR, true);
 	REQUIRE(chain.size() == 4);
 	CHECK((chain[1].m_Width == 4 && chain[3].m_Width == 1 && chain[3].m_Height == 1));
+
 	for (const MipImage& mip : chain)
 	{
 		CHECK(std::abs(static_cast<int>(mip.m_Rgba[0]) - 200) <= 1);
@@ -638,6 +648,7 @@ TEST_CASE("TextureRoundTrip_Rgba8FallbackIsExact")
 		BuildMipChain(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, TextureRole::COLOR, true);
 
 	REQUIRE(texture.m_Levels.size() == expected.size());
+
 	for (u32 level = 0; level < static_cast<u32>(expected.size()); ++level)
 	{
 		REQUIRE(DecompressLevel(texture, level, decoded));
@@ -658,6 +669,7 @@ TEST_CASE("TextureCompression_ParallelEqualsSerial")
 		MakeColorFixture(PARALLEL_FIXTURE_WIDTH, PARALLEL_FIXTURE_HEIGHT);
 
 	jobs::JobSystem jobSystem(WORKER_COUNT);
+
 	for (const TextureFormat format : { TextureFormat::BC7_SRGB, TextureFormat::ASTC_4X4_SRGB })
 	{
 		CompressOptions serialOptions;
@@ -864,6 +876,7 @@ TEST_CASE("TextureCache_LoadOrCompressUsesTheFile")
 
 	CHECK(!fallbackWasCached);
 	size_t files = 0;
+
 	for (const auto& entry : std::filesystem::directory_iterator(directory, ignored))
 	{
 		MARK_UNUSED(entry);

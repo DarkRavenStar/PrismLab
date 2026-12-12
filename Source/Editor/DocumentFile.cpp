@@ -53,6 +53,7 @@ namespace editor
 		)
 		{
 			const std::string text = WriteDocumentText(registry, DescribeDocumentFile(document));
+
 			if (text.empty())
 			{
 				SetError(error, "editor::DocumentFile is not registered");
@@ -150,6 +151,7 @@ namespace editor
 		{
 			std::error_code error;
 			std::filesystem::remove(MakeFilePath(path), error);
+
 			if (error)
 			{
 				LogToWorkspace
@@ -168,6 +170,7 @@ namespace editor
 			const std::string recordPath = RecoveryRecordPath(autosavePath);
 			std::error_code error;
 			std::filesystem::remove(MakeFilePath(recordPath), error);
+
 			if (error)
 			{
 				LogToWorkspace
@@ -252,6 +255,7 @@ namespace editor
 				reflect::FindType(registry, "editor::RecoveryRecord");
 
 			std::string text;
+
 			if (recordType == nullptr || !ReadWholeFile(path, text))
 			{
 				return false;
@@ -308,12 +312,14 @@ namespace editor
 		bool HasLinkCycle(const DocumentFile& file)
 		{
 			std::vector<u32> incomingCount(file.m_Nodes.size(), 0);
+
 			for (const DocumentLink& link : file.m_Links)
 			{
 				++incomingCount[link.m_ToNode];
 			}
 
 			std::vector<u32> ready;
+
 			for (u32 node = 0; node < incomingCount.size(); ++node)
 			{
 				if (incomingCount[node] == 0)
@@ -323,11 +329,13 @@ namespace editor
 			}
 
 			size_t peeledCount = 0;
+
 			while (!ready.empty())
 			{
 				const u32 node = ready.back();
 				ready.pop_back();
 				++peeledCount;
+
 				for (const DocumentLink& link : file.m_Links)
 				{
 					if (link.m_FromNode == node && --incomingCount[link.m_ToNode] == 0)
@@ -362,9 +370,11 @@ namespace editor
 		std::vector<graph::NodeHandle> graphNodes;
 		graph::ListNodes(document.Graph(), graphNodes);
 		std::vector<u32> describedSlots;
+
 		for (graph::NodeHandle handle : graphNodes)
 		{
 			graph::NodeRecord record;
+
 			if (graph::GetNode(document.Graph(), handle, &record) == graph::Error::NONE &&
 				record.m_Type < catalogue.Count())
 			{
@@ -442,9 +452,11 @@ namespace editor
 
 		const material::NodeCatalog& catalogue = MaterialCatalogue();
 		std::vector<u32> kinds;
+
 		for (size_t i = 0; i < file.m_Nodes.size(); ++i)
 		{
 			const u32 kind = material::FindNodeType(catalogue, file.m_Nodes[i].m_Type);
+
 			if (kind == material::INVALID_TYPE)
 			{
 				SetError
@@ -463,6 +475,7 @@ namespace editor
 		for (size_t i = 0; i < file.m_Links.size(); ++i)
 		{
 			const DocumentLink& link = file.m_Links[i];
+
 			if (link.m_FromNode >= kinds.size() || link.m_ToNode >= kinds.size() ||
 				link.m_FromOutput >= catalogue.m_OutputCount[kinds[link.m_FromNode]] ||
 				link.m_ToInput >= catalogue.m_InputCount[kinds[link.m_ToNode]])
@@ -508,6 +521,7 @@ namespace editor
 		for (size_t i = 0; i < file.m_Values.size(); ++i)
 		{
 			const DocumentValue& value = file.m_Values[i];
+
 			if (value.m_Node >= kinds.size() ||
 				value.m_Input >= catalogue.m_InputCount[kinds[value.m_Node]])
 			{
@@ -524,6 +538,7 @@ namespace editor
 		for (size_t i = 0; i < file.m_Nodes.size(); ++i)
 		{
 			const DocumentNode& node = file.m_Nodes[i];
+
 			if (!std::isfinite(node.m_Position[0]) || !std::isfinite(node.m_Position[1]))
 			{
 				SetError
@@ -582,6 +597,7 @@ namespace editor
 
 		const material::NodeCatalog& catalogue = MaterialCatalogue();
 		material::MaterialDescription description;
+
 		for (const DocumentNode& node : file.m_Nodes)
 		{
 			description.m_Nodes.push_back
@@ -648,6 +664,7 @@ namespace editor
 	std::string WriteDocumentText(const reflect::Registry& registry, const DocumentFile& file)
 	{
 		const reflect::TypeInfo* fileType = reflect::FindType(registry, "editor::DocumentFile");
+
 		if (fileType == nullptr)
 		{
 			return "";
@@ -668,6 +685,7 @@ namespace editor
 	)
 	{
 		const reflect::TypeInfo* fileType = reflect::FindType(registry, "editor::DocumentFile");
+
 		if (fileType == nullptr)
 		{
 			SetError(error, "editor::DocumentFile is not registered");
@@ -681,6 +699,7 @@ namespace editor
 		parsed.m_Version = 0;
 		parsed.m_Type.clear();
 		const reflect::JsonResult result = reflect::ReadJson(text, &parsed, *fileType);
+
 		if (!result.m_IsOk)
 		{
 			SetError(error, result.m_Message + " at offset " + std::to_string(result.m_Offset));
@@ -721,6 +740,7 @@ namespace editor
 	{
 		std::vector<u8> bytes;
 		const undo::UndoFileStatus written = undo::WriteHistory(history, context, bytes);
+
 		if (written != undo::UndoFileStatus::OK)
 		{
 			SetError
@@ -735,6 +755,7 @@ namespace editor
 
 		const std::string path = UndoFilePath(documentPath);
 		const platform::PlatformStatus status = platform::WriteFileAtomically(path.c_str(), bytes);
+
 		if (status != platform::PlatformStatus::OK)
 		{
 			SetError
@@ -758,6 +779,7 @@ namespace editor
 	{
 		const std::string path = UndoFilePath(documentPath);
 		std::vector<u8> bytes;
+
 		if (platform::ReadWholeFile(path.c_str(), bytes) != platform::PlatformStatus::OK)
 		{
 			SetError(error, "cannot read " + path);
@@ -766,6 +788,7 @@ namespace editor
 		}
 
 		const undo::UndoFileStatus status = undo::ReadHistory(bytes, context, history);
+
 		if (status != undo::UndoFileStatus::OK)
 		{
 			SetError(error, path + ": " + undo::GetUndoFileStatusName(status));
@@ -798,6 +821,7 @@ namespace editor
 
 		std::vector<u8> previous;
 		const platform::PlatformStatus readStatus = platform::ReadWholeFile(path, previous);
+
 		if (readStatus ==
 			platform::PlatformStatus::NOT_FOUND) // a new file: there is nothing to keep
 		{
@@ -833,6 +857,7 @@ namespace editor
 			std::filesystem::status(MakeFilePath(backupPath), statusError).type();
 
 		const bool hasOldBackup = backupType == std::filesystem::file_type::regular;
+
 		if (!hasOldBackup && backupType != std::filesystem::file_type::not_found)
 		{
 			SetError
@@ -865,6 +890,7 @@ namespace editor
 		);
 
 		const bool isNewBackupWritten = backupStatus == platform::PlatformStatus::OK;
+
 		if (!isNewBackupWritten)
 		{
 			SetError
@@ -941,6 +967,7 @@ namespace editor
 		}
 
 		std::string text;
+
 		if (!ReadWholeFile(path, text))
 		{
 			SetError(error, std::string("cannot read ") + path);
@@ -949,6 +976,7 @@ namespace editor
 		}
 
 		DocumentFile file;
+
 		if (!ReadDocumentText(registry, text, file, error))
 		{
 			return nullptr;
@@ -981,6 +1009,7 @@ namespace editor
 		}
 
 		std::string error;
+
 		if (!SaveDocumentFile(*workspace.m_Engine.m_Registry, *document, path, &error))
 		{
 			LogToWorkspace(workspace, LogLevel::ERR, "Save: %s", error.c_str());
@@ -1059,6 +1088,7 @@ namespace editor
 		ReplaceDocument(workspace, std::move(document));
 		LogToWorkspace(workspace, LogLevel::OK, "Opened %s", openedPath.c_str());
 		AddRecentFile(workspace.m_RecentFiles, openedPath);
+
 		if (skippedLinkCount == 0)
 		{
 			workspace.m_DocumentPath = openedPath;
@@ -1090,6 +1120,7 @@ namespace editor
 	void RequestOpenRecentDocument(Workspace& workspace, const char* path)
 	{
 		const std::string recentPath = path; // `path` may be an entry of the list the check changes
+
 		if (CheckRecentFileExists(workspace, recentPath.c_str()))
 		{
 			RequestDiscard(workspace, DiscardAction::OPEN_RECENT_DOCUMENT, recentPath.c_str());
@@ -1114,6 +1145,7 @@ namespace editor
 	void UpdateAutosave(Workspace& workspace, f32 elapsedSeconds)
 	{
 		AutosaveState& state = workspace.m_Autosave;
+
 		if (workspace.m_Options.m_IsScripted || state.m_Folder.empty() ||
 			!CanSaveDocument(workspace))
 		{
@@ -1130,6 +1162,7 @@ namespace editor
 		if (!openDocument.m_IsModified)
 		{
 			const std::string writtenAutosave = FindWrittenAutosave(state, openDocument.m_Serial);
+
 			if (!writtenAutosave.empty())
 			{
 				RemoveOwnRecoveryRecord(workspace, writtenAutosave);
@@ -1175,6 +1208,7 @@ namespace editor
 			static_cast<const MaterialDocument&>(*workspace.m_Document);
 
 		std::string error;
+
 		// A failed write is tried again after the next interval; its temporary file is not kept.
 		if (!WriteDocumentFile
 			(
@@ -1191,6 +1225,7 @@ namespace editor
 		}
 
 		RecordAutosave(state, openDocument, path);
+
 		if (!WriteRecoveryRecord(workspace, path, workspace.m_DocumentPath))
 		{
 			// the next interval writes the same file and its record again
@@ -1205,6 +1240,7 @@ namespace editor
 	{
 		AutosaveState& state = workspace.m_Autosave;
 		state.m_RecoveryOffers.clear();
+
 		if (workspace.m_Options.m_IsScripted || state.m_Folder.empty() ||
 			workspace.m_Engine.m_Registry == nullptr)
 		{
@@ -1213,11 +1249,13 @@ namespace editor
 
 		std::error_code error; // a folder that cannot be listed offers nothing
 		std::filesystem::directory_iterator entry(MakeFilePath(state.m_Folder), error);
+
 		for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error))
 		{
 			const std::string recordPath = MakePathText(entry->path());
 			const std::string autosavePath(AutosavePathOfRecord(recordPath));
 			RecoveryRecord record;
+
 			if (autosavePath.empty() ||
 				!ReadRecoveryRecord(*workspace.m_Engine.m_Registry, recordPath.c_str(), record))
 			{
@@ -1268,6 +1306,7 @@ namespace editor
 	bool RecoverAutosave(Workspace& workspace)
 	{
 		AutosaveState& state = workspace.m_Autosave;
+
 		if (state.m_RecoveryOffers.empty() || workspace.m_Engine.m_Registry == nullptr)
 		{
 			return false;
@@ -1303,6 +1342,7 @@ namespace editor
 		// The file moves to a name of this run before anything is replaced: another editor that was offered the same file
 		// cannot recover it too. With links left out it stays where it is.
 		std::string takenPath;
+
 		if (skippedLinkCount == 0)
 		{
 			takenPath = FreeAutosaveFilePath
@@ -1334,6 +1374,7 @@ namespace editor
 		document->MarkUnsaved();
 		ReplaceDocument(workspace, std::move(document));
 		LogToWorkspace(workspace, LogLevel::OK, "Recovered %s", offer.m_AutosavePath.c_str());
+
 		if (skippedLinkCount > 0)
 		{
 			// The autosave file and its record are left alone: they hold what the graph refused.
@@ -1353,6 +1394,7 @@ namespace editor
 		const bool isDocumentNewer = !offer.m_DocumentPath.empty() &&
 			ReadFileWriteTime(offer.m_DocumentPath, documentTime) &&
 			documentTime > offer.m_AutosaveTime;
+
 		if (isDocumentNewer)
 		{
 			LogToWorkspace
@@ -1376,6 +1418,7 @@ namespace editor
 		};
 
 		RecordAutosave(state, recovered, takenPath);
+
 		// The record names the file Save writes: none when that file has changed.
 		if (!WriteRecoveryRecord(workspace, takenPath, workspace.m_DocumentPath))
 		{
@@ -1390,6 +1433,7 @@ namespace editor
 	void DiscardRecoveryOffer(Workspace& workspace)
 	{
 		AutosaveState& state = workspace.m_Autosave;
+
 		if (state.m_RecoveryOffers.empty())
 		{
 			return;

@@ -19,6 +19,7 @@ TEST_CASE("frame slot counts are clamped")
 TEST_CASE("frame numbers select slots")
 {
 	constexpr std::array<u32, 5> TWO_SLOTS = { 0, 1, 0, 1, 0 };
+
 	for (u64 frame = 1; frame <= TWO_SLOTS.size(); ++frame)
 	{
 		CHECK(render::GetFrameSlotIndex(frame, 2) == TWO_SLOTS[frame - 1]);

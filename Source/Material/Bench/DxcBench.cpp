@@ -58,6 +58,7 @@ namespace
 	)
 	{
 		const double start = NowSeconds();
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			SubmitShader
@@ -74,6 +75,7 @@ namespace
 		timing.m_WallMilliseconds = (NowSeconds() - start) * MILLISECONDS;
 		timing.m_IsOk = true;
 		double sum = 0.0;
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			ShaderResult result;
@@ -83,6 +85,7 @@ namespace
 		}
 
 		timing.m_MeanCompileMilliseconds = sum / count;
+
 		if (!timing.m_IsOk)
 		{
 			ShaderResult failed;
@@ -99,6 +102,7 @@ int main(int argc, char** argv)
 	bool anyFailed = false;
 	u32 repeat = 5;
 	u32 batch = 16;
+
 	for (int i = 1; i + 1 < argc; ++i)
 	{
 		if (std::strcmp(argv[i], "--repeat") == 0)
@@ -112,6 +116,7 @@ int main(int argc, char** argv)
 	}
 
 	const std::string dxc = FindDxc();
+
 	if (dxc.empty())
 	{
 		std::printf("DXC not found: nothing to measure\n");
@@ -123,6 +128,7 @@ int main(int argc, char** argv)
 	RegisterNodeRecords(registry);
 	NodeCatalog catalogue;
 	std::string errors;
+
 	if (!BuildNodeCatalog(registry, catalogue, &errors))
 	{
 		std::printf("%s", errors.c_str());
@@ -136,6 +142,7 @@ int main(int argc, char** argv)
 	BuildChain(g, catalogue, NODE_COUNT);
 	IR ir;
 	std::vector<Diagnostic> diagnostics;
+
 	if (!Lower(g, catalogue, {}, {}, ir, diagnostics))
 	{
 		std::printf("lower failed\n");
@@ -163,6 +170,7 @@ int main(int argc, char** argv)
 	// Process start-up alone: `dxc -?` loads dxcompiler.dll, prints the help and exits.
 	std::vector<double> startups;
 	const double firstStartup = MeasureDxcStartup(dxc);
+
 	for (u32 i = 0; i < STARTUP_SAMPLES; ++i)
 	{
 		startups.push_back(MeasureDxcStartup(dxc));
@@ -209,6 +217,7 @@ int main(int argc, char** argv)
 					ShaderServiceCreate({ .m_UseInProcessCompiler = isInProcess }, &jobSystem);
 
 				std::string reason;
+
 				if (isInProcess && !IsInProcess(*service, &reason))
 				{
 					std::printf("in-process DXC not loaded: %s\n", reason.c_str());
@@ -225,11 +234,13 @@ int main(int argc, char** argv)
 				seed += batch;
 				BatchTiming best = first;
 				anyFailed = anyFailed || !cold.m_IsOk || !first.m_IsOk;
+
 				for (u32 r = 0; r < repeat; ++r)
 				{
 					const BatchTiming timing = CompileBatch(*service, hlsl, target, batch, seed);
 					anyFailed = anyFailed || !timing.m_IsOk;
 					seed += batch;
+
 					if (timing.m_WallMilliseconds < best.m_WallMilliseconds)
 					{
 						best = timing;

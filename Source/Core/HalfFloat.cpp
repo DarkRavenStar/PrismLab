@@ -13,6 +13,7 @@ namespace core
 		const u32 sign = (bits >> 16) & 0x8000u;
 		const i32 exponent = static_cast<i32>((bits >> 23) & 0xffu) - 127 + 15;
 		u32 mantissa = bits & 0x7fffffu;
+
 		if (((bits >> 23) & 0xffu) == 0xffu) // infinity or NaN
 		{
 			return static_cast<u16>(sign | 0x7c00u | (mantissa != 0 ? 0x200u : 0u));

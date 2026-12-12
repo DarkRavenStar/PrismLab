@@ -43,6 +43,7 @@ namespace
 	)
 	{
 		const FrameGraphTexture target = ImportTexture(graph, MakeTargetDesc(name), false, 1);
+
 		if (isOutput)
 		{
 			MarkOutput(graph, target);
@@ -50,6 +51,7 @@ namespace
 
 		FrameGraphPassBuilder builder = BeginPass(graph, name);
 		WriteColorAttachment(builder, target, { .m_HasClear = true });
+
 		if (prepare) // an empty function: a pass without CPU work
 		{
 			SetPassPrepare(builder, prepare);
@@ -61,6 +63,7 @@ namespace
 	bool WaitForOther(const std::atomic<bool>& other)
 	{
 		const auto deadline = std::chrono::steady_clock::now() + OVERLAP_TIMEOUT;
+
 		while (!other.load(std::memory_order_acquire))
 		{
 			if (std::chrono::steady_clock::now() >= deadline)
@@ -171,6 +174,7 @@ TEST_CASE("OneJobPerSurvivingPrepareAndNoneWithoutPrepare")
 	ResetFrameGraph(graph);
 	std::atomic<u32> runs{ 0 };
 	std::vector<std::string> names;
+
 	for (u32 i = 0; i < PREPARED_PASS_COUNT; ++i)
 	{
 		names.push_back("Prepared" + std::to_string(i));

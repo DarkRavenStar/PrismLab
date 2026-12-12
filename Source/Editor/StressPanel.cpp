@@ -58,6 +58,7 @@ namespace
 	void StepStressFrame(StressPanel& panel)
 	{
 		PROFILE_ZONE("stress.step");
+
 		if (panel.m_Context.m_Jobs == nullptr)
 		{
 			return;
@@ -120,6 +121,7 @@ namespace
 		);
 
 		const std::vector<render::StressInstance>& instances = panel.m_Scene.m_SourceInstances;
+
 		if (instances.empty())
 		{
 			return;
@@ -143,6 +145,7 @@ namespace
 		};
 
 		const u32 stride = static_cast<u32>(instances.size()) / MAP_POINT_BUDGET + 1;
+
 		for (u32 i = 0; i < instances.size(); i += stride) // every instance, faint
 		{
 			const ImVec2 point = toMap
@@ -162,6 +165,7 @@ namespace
 		const std::vector<u32>& rows = panel.m_DrawStream.m_InstanceRows;
 		const u32 visibleStride = static_cast<u32>(rows.size()) / MAP_POINT_BUDGET + 1;
 		const u32 colour = ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED);
+
 		for (u32 i = 0; i < rows.size(); i += visibleStride)
 		{
 			if (rows[i] >= instances.size())
@@ -263,6 +267,7 @@ namespace editor
 		ImGui::SetNextItemWidth(130.0f);
 		constexpr const char* INSTANCE_TOOLTIP =
 			"Number of instances in the test scene; a change rebuilds the scene and restarts the CPU plot.";
+
 		if (ImGui::BeginCombo("Instances", STRESS_COUNT_LABELS[panel.m_InstanceCountIndex]))
 		{
 			for (int choice = 0; choice < 4; ++choice)
@@ -305,6 +310,7 @@ namespace editor
 		ImGui::Checkbox("Viewport", &panel.m_ShowsInViewport);
 		ui::ItemTooltip("Also show the 3D picture, with its statistics, in the Viewport panel.");
 		panel.m_WantsPicture = panel.m_DisplayMode == 1 || panel.m_ShowsInViewport;
+
 		if (panel.m_IsRunning || panel.m_FrameCount == 0 ||
 			panel.m_BuiltInstanceCount != STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex])
 		{
@@ -360,6 +366,7 @@ namespace editor
 		);
 
 		ImGui::PopStyleColor();
+
 		if (panel.m_DisplayMode == 1 && DrawPicture(panel))
 		{
 			ImGui::End();

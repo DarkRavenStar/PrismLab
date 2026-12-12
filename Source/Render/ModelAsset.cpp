@@ -51,6 +51,7 @@ namespace
 	)
 	{
 		const size_t count = drawOrder.size();
+
 		if (count < 2)
 		{
 			return;
@@ -60,11 +61,13 @@ namespace
 		sortScratch.resize(count * 2);
 		u64* keys = sortScratch.data();
 		const u32 flipBits = isFarthestFirst ? ~0u : 0u;
+
 		for (size_t i = 0; i < count; ++i)
 		{
 			const u32 drawIndex = drawOrder[i];
 			const f32 distance = SquaredDistance(centers[drawIndex], eye);
 			u32 distanceBits = NAN_DISTANCE_KEY;
+
 			if (!std::isnan(distance))
 			{
 				std::memcpy(&distanceBits, &distance, sizeof(distanceBits));
@@ -75,6 +78,7 @@ namespace
 		}
 
 		const u64* sorted = keys;
+
 		if (count < DRAW_ORDER_RADIX_MINIMUM)
 		{
 			// Insertion sort on the key half only: stable, and no histograms to set up for a handful of draws.
@@ -82,6 +86,7 @@ namespace
 			{
 				const u64 item = keys[i];
 				size_t j = i;
+
 				while (j > 0 &&
 					   (keys[j - 1] >> DRAW_ORDER_KEY_SHIFT) > (item >> DRAW_ORDER_KEY_SHIFT))
 				{
@@ -170,6 +175,7 @@ namespace render
 		const u64 totalWeight = static_cast<u64>(rows.m_TotalWeight) * columns.m_TotalWeight;
 		u64 sum = 0;
 		f32 linearSum = 0.0f;
+
 		for (u32 dy = 0; dy < rows.m_Count; ++dy)
 		{
 			for (u32 dx = 0; dx < columns.m_Count; ++dx)
@@ -203,9 +209,11 @@ namespace render
 	)
 	{
 		const MipFootprint rows = GetMipFootprint(height, y);
+
 		for (u32 x = 0; x < nextWidth; ++x)
 		{
 			const MipFootprint columns = GetMipFootprint(width, x);
+
 			for (u32 channel = 0; channel < 4; ++channel)
 			{
 				const bool isLinearLight = image.m_IsSrgb && channel < 3;
@@ -218,6 +226,7 @@ namespace render
 	ImageMipChain BuildImageMipChain(const ModelImage& image, jobs::JobSystem* jobs)
 	{
 		ImageMipChain chain;
+
 		if (image.m_Rgba.empty() || image.m_Width == 0 || image.m_Height == 0)
 		{
 			return chain;
@@ -228,10 +237,12 @@ namespace render
 		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SrgbDecodeTable();
 		u32 width = image.m_Width;
 		u32 height = image.m_Height;
+
 		for (;;)
 		{
 			chain.m_Widths.push_back(width);
 			chain.m_Heights.push_back(height);
+
 			if (width == 1 && height == 1)
 			{
 				break;
@@ -291,6 +302,7 @@ namespace render
 		translation[0] = v[3];
 		translation[1] = v[7];
 		translation[2] = v[11];
+
 		// Column c of the linear part is the rotation's column c times scale c.
 		for (u32 c = 0; c < 3; ++c)
 		{
@@ -305,6 +317,7 @@ namespace render
 		}
 
 		f32 r[9]; // rotation matrix, row-major
+
 		for (u32 row = 0; row < 3; ++row)
 		{
 			for (u32 c = 0; c < 3; ++c)
@@ -315,6 +328,7 @@ namespace render
 		}
 
 		const f32 trace = r[0] + r[4] + r[8];
+
 		if (trace > 0.0f)
 		{
 			const f32 s = std::sqrt(trace + 1.0f) * 2.0f;
@@ -393,6 +407,7 @@ namespace render
 
 		const core::Vec3 centre = (low + high) * 0.5f;
 		f32 radius = 0.0f;
+
 		for (const ModelInstance& instance : model.m_Instances)
 		{
 			const core::Sphere sphere = TransformSphere
@@ -410,6 +425,7 @@ namespace render
 	void RepeatModelInstances(ModelAsset& model, u32 instanceCount)
 	{
 		const size_t baseCount = model.m_Instances.size();
+
 		if (baseCount == 0)
 		{
 			return;
@@ -417,6 +433,7 @@ namespace render
 
 		const size_t copyCount = (instanceCount + baseCount - 1) / baseCount;
 		size_t side = 1; // copies along each axis of the lattice
+
 		while (side * side * side < copyCount)
 		{
 			++side;
@@ -425,6 +442,7 @@ namespace render
 		const f32 spacing =
 			std::fmax(model.m_BoundingSphere.m_Radius, 1e-3f) * 2.0f * REPEAT_SPACING_IN_DIAMETERS;
 		model.m_Instances.reserve(instanceCount);
+
 		for (size_t i = baseCount; i < instanceCount; ++i)
 		{
 			const size_t copy = i / baseCount;
@@ -592,6 +610,7 @@ namespace render
 			image.m_IsSrgb = true;
 			image.m_Rgba.resize(static_cast<size_t>(size) * size * 4);
 			const u32 cell = std::max(1u, size / squares);
+
 			for (u32 y = 0; y < size; ++y)
 			{
 				for (u32 x = 0; x < size; ++x)
@@ -602,6 +621,7 @@ namespace render
 					const bool isMarker = cellX == 0 && cellY == 0;
 					const u8* color = isA ? colorA : colorB;
 					u8* pixel = &image.m_Rgba[(static_cast<size_t>(y) * size + x) * 4];
+
 					for (u32 c = 0; c < 3; ++c)
 					{
 						pixel[c] = isMarker ? static_cast<u8>(color[c] / 4) : color[c];
@@ -1002,6 +1022,7 @@ namespace render
 		image.m_IsSrgb = false; // normals are data, not colour
 		image.m_Rgba.resize(static_cast<size_t>(IMAGE_SIZE) * IMAGE_SIZE * 4);
 		const f32 radius = 0.5f * static_cast<f32>(CELL_SIZE);
+
 		for (u32 y = 0; y < IMAGE_SIZE; ++y)
 		{
 			for (u32 x = 0; x < IMAGE_SIZE; ++x)
@@ -1014,6 +1035,7 @@ namespace render
 				f32 nx = 0.0f;
 				f32 ny = 0.0f;
 				f32 nz = 1.0f;
+
 				if (distanceSquared < 1.0f)
 				{
 					nx = dx * DOME_SLOPE;
@@ -1073,6 +1095,7 @@ namespace render
 
 		// The sphere that reads UV set 1: the same mesh with the UVs turned a quarter (v, 1 - u), so the marker corner moves.
 		ModelPrimitive turned = model.m_Primitives[0];
+
 		for (const Vertex& vertex : turned.m_Mesh.m_Vertices)
 		{
 			turned.m_SecondUv.push_back(vertex.m_Uv[1]);
@@ -1094,6 +1117,7 @@ namespace render
 			material.m_BaseColorTexture.m_Image = 0;
 			ModelTextureSlot& slot = material.m_BaseColorTexture;
 			u32 primitive = 0;
+
 			switch (column)
 			{
 			case 1: slot.m_Scale[0] = slot.m_Scale[1] = 2.0f; break;

@@ -17,10 +17,12 @@ namespace
 	std::string ReadFileContents(const char* path)
 	{
 		std::string text;
+
 		if (std::FILE* file = std::fopen(path, "rb"))
 		{
 			char buffer[512];
 			std::size_t readSize;
+
 			while ((readSize = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
 			{
 				text.append(buffer, readSize);
@@ -75,6 +77,7 @@ TEST_CASE("ProfileDropsWhenFullAndIdleIsFree")
 	REQUIRE(profile::BeginZoneStatistics(2));
 	CHECK(profile::IsCollectingZoneStatistics());
 	CHECK(!profile::BeginZoneStatistics(2)); // already collecting
+
 	for (int i = 0; i < 5; ++i)
 	{
 		PROFILE_ZONE("Spin");
@@ -90,6 +93,7 @@ TEST_CASE("ProfileSummarizesZonesPerName")
 {
 	REQUIRE(profile::BeginZoneStatistics(256));
 	constexpr u64 SHORT_DURATIONS[] = { 7, 1, 3, 9, 5 };
+
 	for (u64 duration : SHORT_DURATIONS)
 	{
 		profile::RecordZone("Short", 100, duration);
@@ -146,6 +150,7 @@ TEST_CASE("ProfileSummarizesOnlyWholeZonesWhileThreadsRecord")
 	REQUIRE(profile::BeginZoneStatistics(CAPACITY));
 	std::atomic<u32> finishedCount{ 0 };
 	std::vector<std::thread> recorders;
+
 	for (u32 i = 0; i < RECORDING_THREAD_COUNT; ++i)
 	{
 		recorders.emplace_back
@@ -163,9 +168,11 @@ TEST_CASE("ProfileSummarizesOnlyWholeZonesWhileThreadsRecord")
 	}
 
 	u32 partialSummaryCount = 0;
+
 	while (finishedCount.load() < RECORDING_THREAD_COUNT)
 	{
 		profile::ZoneSummary line;
+
 		if (profile::SummarizeZones(&line, 1) == 1 &&
 			(line.m_MinMicroseconds != DURATION || line.m_MaxMicroseconds != DURATION))
 		{
@@ -193,6 +200,7 @@ TEST_CASE("ProfileEndsWhileOtherThreadsRecord")
 	std::atomic<bool> shouldStop{ false };
 	std::atomic<u64> recordedCount{ 0 };
 	std::vector<std::thread> recorders;
+
 	for (u32 i = 0; i < RECORDING_THREAD_COUNT; ++i)
 	{
 		recorders.emplace_back
@@ -215,6 +223,7 @@ TEST_CASE("ProfileEndsWhileOtherThreadsRecord")
 	}
 
 	u32 completedRoundCount = 0;
+
 	for (u32 round = 0; round < COLLECTION_ROUND_COUNT; ++round)
 	{
 		if (profile::BeginZoneStatistics(SMALL_ZONE_CAPACITY))
@@ -225,6 +234,7 @@ TEST_CASE("ProfileEndsWhileOtherThreadsRecord")
 	}
 
 	shouldStop.store(true);
+
 	for (std::thread& recorder : recorders)
 	{
 		recorder.join();

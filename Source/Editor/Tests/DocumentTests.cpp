@@ -79,6 +79,7 @@ namespace
 			material::RegisterNodeRecords(created);
 			std::string errors;
 			const bool isReady = reflect::FinalizeRegistry(created, &errors);
+
 			if (!isReady)
 			{
 				std::fprintf(stderr, "registry: %s\n", errors.c_str());
@@ -165,6 +166,7 @@ namespace
 	u32 FindLinkIndex(const IDocument& document, u32 outputSocket, u32 inputSocket)
 	{
 		const ui::GraphView view = document.View();
+
 		for (u32 link = 0; link < view.m_Links.size(); ++link)
 		{
 			if (view.m_Links[link].m_FromSocket == outputSocket &&
@@ -186,6 +188,7 @@ namespace
 	std::vector<u8> MarkNodes(const IDocument& document, const std::vector<u32>& nodes)
 	{
 		std::vector<u8> marks(document.View().m_Nodes.size(), 0);
+
 		for (const u32 node : nodes)
 		{
 			marks[node] = 1;
@@ -493,6 +496,7 @@ TEST_CASE("SocketValueDragUndoesToTheValueBeforeIt")
 	REQUIRE(document != nullptr);
 	REQUIRE(!document->View().m_Sockets.empty());
 	const f32 start = document->View().m_Sockets[0].m_Value;
+
 	// Frames of one drag whose values differ from the frame before in other bytes of the float.
 	for (const f32 value :
 		 { start + 1.0f, start + 1.0000001f, start + 1.0000002f, start + 2.5f, start + 0.1f })
@@ -514,6 +518,7 @@ TEST_CASE("SocketColorDragIsOneUndoStep")
 	REQUIRE(document != nullptr);
 	REQUIRE(!document->View().m_Sockets.empty());
 	const ui::ColorRgba start = document->View().m_Sockets[0].m_Color;
+
 	for (const f32 red : { 0.1f, 0.25f, 0.2500001f, 0.75f })
 	{
 		document->SetSocketColor
@@ -599,6 +604,7 @@ TEST_CASE("NodeFieldChangesStoreOnlyTheChangedBytes")
 {
 	// A plan over plain rows (no document): the arena holds old and new bytes of the one field and nothing else.
 	std::vector<ui::NodeRow> rows(3);
+
 	for (ui::NodeRow& row : rows)
 	{
 		row.m_Width = DEFAULT_WIDTH;
@@ -671,6 +677,7 @@ TEST_CASE("PreviewTitleNamesALastGoodCompileOnlyWhenThereIsOne")
 	// Unlink the material output (the scene's active node): the compile fails and the earlier result stays.
 	const ui::GraphView view = document->View();
 	u32 outputLink = static_cast<u32>(view.m_Links.size());
+
 	for (const ui::NodeRow& node : view.m_Nodes)
 	{
 		if ((node.m_Flags & ui::NODE_ACTIVE) == 0)
@@ -679,6 +686,7 @@ TEST_CASE("PreviewTitleNamesALastGoodCompileOnlyWhenThereIsOne")
 		}
 
 		const u32 socketEnd = node.m_FirstSocket + node.m_OutputCount + node.m_InputCount;
+
 		for (u32 link = 0; link < view.m_Links.size(); ++link)
 		{
 			if (view.m_Links[link].m_ToSocket >= node.m_FirstSocket &&
@@ -918,6 +926,7 @@ TEST_CASE("TheResettableInputsOfANodeAreThoseThatCanResetAcceptsOneByOne")
 		REQUIRE(document != nullptr);
 		// Change the number (or the x of a vector) of every input, linked ones too.
 		const u32 socketCount = static_cast<u32>(document->View().m_Sockets.size());
+
 		for (u32 socket = 0; socket < socketCount; ++socket)
 		{
 			document->SetSocketValue
@@ -942,6 +951,7 @@ TEST_CASE("TheResettableInputsOfANodeAreThoseThatCanResetAcceptsOneByOne")
 			{
 				const u32 socket = row.m_FirstSocket + row.m_OutputCount + input;
 				bool isLinked = false;
+
 				for (const ui::LinkRow& link : view.m_Links)
 				{
 					isLinked = isLinked || link.m_ToSocket == socket;
@@ -987,6 +997,7 @@ namespace
 	{
 		std::string text;
 		std::FILE* file = std::fopen(path, "rb");
+
 		if (file == nullptr)
 		{
 			return text;
@@ -994,6 +1005,7 @@ namespace
 
 		char buffer[4096];
 		size_t count = 0;
+
 		while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
 		{
 			text.append(buffer, count);
@@ -1254,6 +1266,7 @@ TEST_CASE("DocumentLoadCountsLinksTheGraphRefuses")
 	const material::SocketType outputType =
 		catalogue.m_Sockets.m_Type[catalogue.m_OutputBegin[mix]];
 	u32 input = catalogue.m_InputCount[mix];
+
 	for (u32 i = 0; i < catalogue.m_InputCount[mix]; ++i)
 	{
 		if (catalogue.m_Sockets.m_Type[catalogue.m_InputBegin[mix] + i] == outputType)
@@ -1482,6 +1495,7 @@ TEST_CASE("VectorComponentsSurviveAMaterialXRoundTrip")
 	REQUIRE(back != nullptr);
 	const material::MaterialDescription saved = back->Describe();
 	u32 normalizeNode = 0;
+
 	while (normalizeNode < saved.m_Nodes.size() && saved.m_Nodes[normalizeNode].m_Type != normalize)
 	{
 		++normalizeNode;
@@ -1656,6 +1670,7 @@ TEST_CASE("ANodeDroppedOnALinkClosesNoCycleInEitherDocument")
 			const u32 firstOutput = FirstOutput(document, nodes.m_First);
 			const u32 secondInput = InputAt(document, nodes.m_Second, 0);
 			REQUIRE(document.Connect(firstOutput, secondInput));
+
 			if (isFeedingTheStart)
 			{
 				REQUIRE(document.Connect
@@ -1847,6 +1862,7 @@ TEST_CASE("FailedConnectLeavesGraphAndEditorHistoryInStep")
 	bool isFound = false;
 	const u32 nodeCount = static_cast<u32>(MakePbr()->View().m_Nodes.size());
 	const u32 linkCount = static_cast<u32>(MakePbr()->View().m_Links.size());
+
 	for (u32 linkIndex = 0; linkIndex < linkCount && !isFound; ++linkIndex)
 	{
 		for (u32 outputNode = 0; outputNode < nodeCount && !isFound; ++outputNode)
@@ -1857,6 +1873,7 @@ TEST_CASE("FailedConnectLeavesGraphAndEditorHistoryInStep")
 			const u32 added = document->AddSceneNode("Value", { .x = 0.0f, .y = 900.0f });
 			REQUIRE(added != ui::INVALID_INDEX);
 			const ui::GraphView view = document->View();
+
 			if (view.m_Nodes[outputNode].m_OutputCount == 0)
 			{
 				continue;
@@ -1869,6 +1886,7 @@ TEST_CASE("FailedConnectLeavesGraphAndEditorHistoryInStep")
 
 			const bool couldUndoBefore = document->CanUndo();
 			const std::string undoLabelBefore = document->UndoLabel();
+
 			if (document->Connect(outputSocket, occupiedInput))
 			{
 				continue; // this pair connects: no failure to examine
@@ -1904,6 +1922,7 @@ TEST_CASE("CanvasAndGraphAgreeOnEveryTypePair")
 	const ui::GraphView view = document->View();
 	const graph::TypeRules rules = material::MakeTypeRules();
 	REQUIRE(view.m_TypeCount == rules.m_TypeCount);
+
 	for (u32 from = 0; from < rules.m_TypeCount; ++from)
 	{
 		for (u32 to = 0; to < rules.m_TypeCount; ++to)
@@ -1940,6 +1959,7 @@ namespace
 		for (u32 l = 0; l < view.m_Links.size(); ++l)
 		{
 			const u32 output = view.m_Links[l].m_FromSocket;
+
 			for (const ui::NodeRow& node : view.m_Nodes)
 			{
 				for (u32 s = node.m_OutputCount;
@@ -1947,10 +1967,12 @@ namespace
 					 ++s)
 				{
 					const u32 input = node.m_FirstSocket + s;
+
 					if (input != view.m_Links[l].m_ToSocket &&
 						ui::CanConnectSockets(view, output, input) == isAllowed)
 					{
 						bool isInputFree = true;
+
 						for (const ui::LinkRow& other : view.m_Links)
 						{
 							isInputFree = isInputFree && other.m_ToSocket != input;
@@ -2024,6 +2046,7 @@ TEST_CASE("UndoFileBesideTheDocumentRoundTripsAndRefusesAnotherDocumentState")
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+
 	for (i32 value = 1; value <= 3; ++value)
 	{
 		undo::BeginStep(history, "Set", undo::NO_COALESCE_KEY);
@@ -2290,6 +2313,7 @@ TEST_CASE("NavigationMatchesDuplicateFramesAndReorderedKeys")
 	ui::CanvasState canvas;
 	canvas.m_IsFrameSelected.resize(COUNT);
 	canvas.m_IsNodeSelected.resize(COUNT);
+
 	for (u32 i = 0; i < COUNT; ++i)
 	{
 		frames[i].m_Title = "same";
@@ -2305,6 +2329,7 @@ TEST_CASE("NavigationMatchesDuplicateFramesAndReorderedKeys")
 	CaptureNavigationSnapshot(snapshot, view, canvas);
 	std::reverse(nodes.begin(), nodes.end());
 	SelectNavigationChanges(snapshot, view, canvas);
+
 	for (u32 i = 0; i < COUNT; ++i)
 	{
 		CHECK(canvas.m_IsFrameSelected[i] == static_cast<u8>(i % 3 == 0));
@@ -2313,6 +2338,7 @@ TEST_CASE("NavigationMatchesDuplicateFramesAndReorderedKeys")
 
 	frames.back().m_Title = "different";
 	SelectNavigationChanges(snapshot, view, canvas);
+
 	for (u32 i = 0; i < COUNT; ++i)
 	{
 		CHECK(canvas.m_IsFrameSelected[i] == static_cast<u8>(i == COUNT - 1));
@@ -2585,12 +2611,14 @@ TEST_CASE("TheTablesStayWhereTheUndoBindingsPointWhileTheDocumentGrows")
 	// An undo reaches the live sidecar (a row change of the document's own domain) and the live graph.
 	REQUIRE(document.Undo());
 	CHECK(document.View().m_Nodes[0].m_Position == start);
+
 	while (document.CanUndo())
 	{
 		REQUIRE(document.Undo());
 	}
 
 	CHECK(document.View().m_Nodes.empty());
+
 	while (document.CanRedo())
 	{
 		REQUIRE(document.Redo());
@@ -2646,6 +2674,7 @@ TEST_CASE("ADocumentReturnsEveryBlockToItsAllocator")
 		);
 
 		document.RemoveSelection(selected, selected, "Delete");
+
 		while (document.CanUndo())
 		{
 			REQUIRE(document.Undo());

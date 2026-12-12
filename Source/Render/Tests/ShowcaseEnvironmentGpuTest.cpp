@@ -85,6 +85,7 @@ namespace
 		view.m_ViewProjection = scene.m_ViewProjection;
 		view.m_CameraPosition = scene.m_CameraPosition;
 		bool ok = true;
+
 		for (u32 frame = 0; frame < SETTLE_FRAME_COUNT && ok; ++frame)
 		{
 			ok = RenderScene
@@ -106,6 +107,7 @@ namespace
 	f64 MeanBrightness(const std::vector<u8>& pixels)
 	{
 		f64 sum = 0.0;
+
 		for (size_t p = 0; p + 3 < pixels.size(); p += 4)
 		{
 			sum += pixels[p] + pixels[p + 1] + pixels[p + 2];
@@ -281,6 +283,7 @@ int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	gputest::CommonOptions options;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		gputest::ParseCommonOption(argc, argv, i, options);
@@ -288,6 +291,7 @@ int main(int argc, char** argv)
 
 	// Debug mode: SDL GPU loads the Vulkan validation layer or the Direct3D 12 debug layer.
 	Device device;
+
 	if (!CreateDevice
 		(
 			device,
@@ -344,6 +348,7 @@ int main(int argc, char** argv)
 	if (!hasShaders)
 	{
 		DestroyDevice(device);
+
 		if constexpr (PRISMLAB_HAS_SHADER_BLOBS != 0)
 		{
 			Check(false, "shader blobs of this build");
@@ -359,6 +364,7 @@ int main(int argc, char** argv)
 	}
 
 	const char* const validation = std::getenv("PRISMLAB_VULKAN_VALIDATION");
+
 	if (device.m_Backend == DeviceBackend::VULKAN && validation != nullptr &&
 		std::strcmp(validation, "1") == 0)
 	{

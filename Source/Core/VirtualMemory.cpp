@@ -134,6 +134,7 @@ namespace core
 		mapping = GuardedMapping{};
 		const u64 pageSize = GetPageSize(); // 4 KB, or 16 KB on some arm64
 		const u64 guardSize = guardPageCount * pageSize;
+
 		// The guard pages and the rounded usable bytes together must fit as well.
 		if (!FitsAddressSpace(usableSize, pageSize) ||
 			guardSize > static_cast<u64>(SIZE_MAX) - AlignUp(usableSize ? usableSize : 1, pageSize))
@@ -145,6 +146,7 @@ namespace core
 		const u64 totalSize = guardSize + usableBytes;
 #if defined(_WIN32)
 		u8* base = static_cast<u8*>(ReserveVirtualMemory(totalSize));
+
 		if (base == nullptr)
 		{
 			return false;

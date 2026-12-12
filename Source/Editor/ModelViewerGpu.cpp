@@ -30,6 +30,7 @@ namespace
 	bool CreateModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu)
 	{
 		gpu.m_HasTriedCreate = true;
+
 		if (!EnsureEditorGpu(editorGpu))
 		{
 			CORE_LOG_INFO("model viewer: no GPU device");
@@ -39,6 +40,7 @@ namespace
 
 		char shaderDirectory[512];
 		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+
 		if (!render::CreateModelViewer
 			(
 				gpu.m_Viewer,
@@ -66,6 +68,7 @@ namespace
 		panel.m_Status.clear();
 		render::ModelAsset model;
 		const char* path = panel.m_Request.m_ModelPath;
+
 		if (path[0] == '\0')
 		{
 			model = render::MakeMaterialGridModel(MATERIAL_GRID_COLUMNS, MATERIAL_GRID_ROWS);
@@ -73,6 +76,7 @@ namespace
 		else
 		{
 			render::GltfReport report;
+
 			if (!render::ImportGltfFile(path, model, report))
 			{
 				panel.m_Status = "model: " + report.m_Error;
@@ -111,6 +115,7 @@ namespace
 		ModelLoadSettings settings;
 		settings.m_CacheDirectory = gpu.m_Viewer.m_TextureCacheDirectory;
 		settings.m_Quality = gpu.m_Viewer.m_TextureQuality;
+
 		if (gpu.m_Viewer.m_IsTextureCompressionEnabled)
 		{
 			settings.m_Support =
@@ -136,6 +141,7 @@ namespace
 
 		ModelLoad& load = *gpu.m_ModelLoad;
 		UpdateModelLoad(load, jobSystem);
+
 		if (load.m_Stage != ModelLoadStage::READY && load.m_Stage != ModelLoadStage::FAILED)
 		{
 			return;
@@ -194,6 +200,7 @@ namespace
 		constexpr u32 HDR_CUBE_SIZE = 128;
 		render::EnvironmentCube cube;
 		const char* path = panel.m_Request.m_EnvironmentPath;
+
 		if (path[0] == '\0')
 		{
 			render::RenderSkyToCube(render::SkyDesc{}, SKY_CUBE_SIZE, cube);
@@ -217,6 +224,7 @@ namespace
 				);
 
 			SDL_free(bytes);
+
 			if (!decoded)
 			{
 				panel.m_Status =
@@ -246,6 +254,7 @@ namespace
 	void UpdateLights(ModelViewerGpu& gpu, const ModelViewerRequest& request)
 	{
 		constexpr f32 SPOT_INNER_FRACTION = 0.7f; // inner cone as a fraction of the outer cone
+
 		// Newest first: the light table reuses the slot freed last, so each light gets its slot back and the packed order
 		// (and with it the shadow caster and the picture hash) stays the same from frame to frame.
 		for (size_t i = gpu.m_PanelLights.size(); i-- > 0;)
@@ -257,6 +266,7 @@ namespace
 		render::ViewerSetModelLightsEnabled(gpu.m_Viewer, request.m_UsesModelLights);
 		const core::Sphere bounds = gpu.m_Viewer.m_BoundingSphere;
 		const f32 radius = std::fmax(bounds.m_Radius, 1e-3f);
+
 		for (const PanelLight& light : request.m_Lights)
 		{
 			if (!light.m_IsEnabled)
@@ -276,6 +286,7 @@ namespace
 
 			const f32 candela = light.m_Intensity * radius * radius;
 			render::LightRecord record;
+
 			switch (light.m_Type)
 			{
 			case PanelLightType::DIRECTIONAL:
@@ -303,6 +314,7 @@ namespace
 
 			std::copy(light.m_Color, light.m_Color + 4, record.m_Color);
 			const render::LightHandle handle = render::ViewerAddLight(gpu.m_Viewer, record);
+
 			if (!core::IsNullHandle(handle))
 			{
 				gpu.m_PanelLights.push_back(handle);
@@ -327,9 +339,11 @@ namespace
 	{
 		const bool usesGraphMaterial =
 			panel.m_Request.m_UsesGraphMaterial && material != nullptr && material->m_Version != 0;
+
 		if (usesGraphMaterial && material->m_Version != gpu.m_GraphVersion)
 		{
 			std::vector<material::Vec4> parameters(material->m_Parameters.size() / 4);
+
 			for (size_t slot = 0; slot < parameters.size(); ++slot)
 			{
 				const f32* value = &material->m_Parameters[slot * 4];
@@ -377,6 +391,7 @@ namespace
 		}
 
 		render::ViewerUseGraphMaterial(gpu.m_Viewer, usesGraphMaterial);
+
 		if (usesGraphMaterial &&
 			gpu.m_Viewer.m_GraphCompile.m_State == render::MaterialProgramState::FAILED)
 		{
@@ -410,6 +425,7 @@ namespace editor
 		if (!gpu.m_HasTriedCreate)
 		{
 			CreateModelViewerGpu(gpu, editorGpu);
+
 			if (gpu.m_IsReady && loadJobs != nullptr)
 			{
 				gpu.m_Viewer.m_TextureCacheDirectory = gpu.m_TextureCacheDirectory;
@@ -425,6 +441,7 @@ namespace editor
 		const bool isLoadDue = !gpu.m_IsLoaded || gpu.m_LoadedModelPath != request.m_ModelPath;
 		// A model file loads in the background; the built-in grid is cheap and is made here.
 		const bool isBackgroundLoad = loadJobs != nullptr && request.m_ModelPath[0] != '\0';
+
 		if (isBackgroundLoad)
 		{
 			if (isLoadDue)
@@ -469,6 +486,7 @@ namespace editor
 		}
 
 		gpu.m_IsLoaded = true;
+
 		if (outliner != nullptr &&
 			outliner->m_TransformVersionSent != outliner->m_Scene.m_Runtime.m_TransformVersion)
 		{
@@ -494,6 +512,7 @@ namespace editor
 		const u32 oldHeight = gpu.m_Viewer.m_Height;
 		const bool isResizeDue = gpu.m_SizeTracker.m_CurrentWidth != oldWidth ||
 			gpu.m_SizeTracker.m_CurrentHeight != oldHeight;
+
 		if (isResizeDue && gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
 		{
 			// The wrapper shows the colour target the resize releases: it goes first, and the next render wraps the new one.
@@ -520,6 +539,7 @@ namespace editor
 		const f32 seconds =
 			gpu.m_LastTicks == 0 ? 0.0f : static_cast<f32>(now - gpu.m_LastTicks) * 0.001f;
 		gpu.m_LastTicks = now;
+
 		if (request.m_IsOrbiting && !panel.m_IsPictureHeld)
 		{
 			panel.m_Orbit.m_Yaw += seconds * ORBIT_RADIANS_PER_SECOND;
@@ -534,6 +554,7 @@ namespace editor
 		// A compile that finished since the last frame swaps the pipelines here, so that the hash sees it.
 		render::ViewerPollGraphMaterial(gpu.m_Viewer);
 		const u64 pictureHash = render::HashViewerPicture(gpu.m_Viewer, view);
+
 		if (gpu.m_HasPicture && gpu.m_PictureHash == pictureHash)
 		{
 			return gpu.m_Texture; // the same picture again: no render, readback or upload
@@ -605,6 +626,7 @@ namespace editor
 	void DestroyModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu, jobs::JobSystem* loadJobs)
 	{
 		MARK_UNUSED(editorGpu); // only asserted: unused without asserts
+
 		if (gpu.m_ModelLoad != nullptr && loadJobs != nullptr)
 		{
 			ShutdownModelLoad(*gpu.m_ModelLoad, *loadJobs);

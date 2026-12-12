@@ -38,6 +38,7 @@ namespace
 			static_cast<const unsigned char*>(compression.buffer->data) + compression.offset;
 		using Decoder = int (*)(void*, size_t, size_t, const unsigned char*, size_t);
 		Decoder decode = nullptr;
+
 		switch (compression.mode)
 		{
 		case cgltf_meshopt_compression_mode_attributes: decode = meshopt_decodeVertexBuffer; break;
@@ -75,6 +76,7 @@ namespace
 		for (cgltf_size i = 0; i < gltf.accessors_count; ++i)
 		{
 			const cgltf_accessor& accessor = gltf.accessors[i];
+
 			if (!accessor.is_sparse || accessor.sparse.indices_buffer_view->data == nullptr)
 			{
 				continue;
@@ -84,10 +86,12 @@ namespace
 			const cgltf_size indexBytes = cgltf_component_size(sparse.indices_component_type);
 			const u8* indices = static_cast<const u8*>(sparse.indices_buffer_view->data) +
 				sparse.indices_byte_offset;
+
 			for (cgltf_size k = 0; k < sparse.count; ++k)
 			{
 				u32 index = 0; // glTF data is little-endian, as every target of this project is
 				std::memcpy(&index, indices + k * indexBytes, indexBytes);
+
 				if (index >= accessor.count)
 				{
 					return false;
@@ -128,9 +132,11 @@ namespace render
 	{
 		core::Array<cgltf_buffer_view*> views(allocator);
 		u64 decodedBytes = 0;
+
 		for (cgltf_size i = 0; i < gltf.buffer_views_count; ++i)
 		{
 			cgltf_buffer_view& view = gltf.buffer_views[i];
+
 			if (!IsDecodeNeeded(view))
 			{
 				continue;
@@ -147,6 +153,7 @@ namespace render
 			}
 
 			decodedBytes += view.size;
+
 			if (!core::Push(views, &view))
 			{
 				return MeshoptDecodeStatus::OUT_OF_MEMORY;
@@ -154,6 +161,7 @@ namespace render
 		}
 
 		core::Array<u8> isDecoded(allocator);
+
 		if (!core::SetCount(isDecoded, views.m_Count, u8{ 0 }))
 		{
 			return MeshoptDecodeStatus::OUT_OF_MEMORY;
@@ -163,6 +171,7 @@ namespace render
 		for (cgltf_buffer_view* view : views)
 		{
 			view->data = gltf.memory.alloc_func(gltf.memory.user_data, view->size);
+
 			if (view->data == nullptr)
 			{
 				return MeshoptDecodeStatus::OUT_OF_MEMORY;

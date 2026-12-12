@@ -19,6 +19,7 @@ namespace
 		point[0] = 0.0f;
 		point[1] = 0.0f;
 		const f32 norm = std::fabs(direction.x) + std::fabs(direction.y) + std::fabs(direction.z);
+
 		if (!(norm > 0.0f) || !std::isfinite(norm))
 		{
 			return;
@@ -26,6 +27,7 @@ namespace
 
 		const f32 x = direction.x / norm;
 		const f32 y = direction.y / norm;
+
 		if (direction.z >= 0.0f)
 		{
 			point[0] = x;
@@ -49,9 +51,11 @@ namespace
 	{
 		const f32 scaled = std::clamp(value, -1.0f, 1.0f) * render::SNORM16_MAX;
 		i32 code = static_cast<i32>(std::lround(scaled));
+
 		if (((code & 1) != 0) != isLowestBitSet)
 		{
 			code += scaled >= static_cast<f32>(code) ? 1 : -1;
+
 			// Past an end of the range: the neighbour on the other side has the same lowest bit.
 			if (code > render::SNORM16_MAX)
 			{
@@ -118,6 +122,7 @@ namespace render
 		);
 
 		PackUv(vertex.m_Uv, packed.m_Uv0);
+
 		if (secondUv != nullptr)
 		{
 			PackUv(secondUv, packed.m_Uv1);
@@ -144,6 +149,7 @@ namespace render
 		ProjectOntoOctahedron(direction, point);
 		packed.m_Tangent[0] = ToSnorm16(point[0]);
 		packed.m_Tangent[1] = ToSnorm16WithLowestBit(point[1], tangent[3] < 0.0f);
+
 		// The code that means "no tangent" is a corner of the square. All four corners stand for the same direction (0, 0, -1),
 		// so a tangent that lands on it takes the neighbouring corner, which keeps the second value and with it the sign.
 		if (packed.m_Tangent[0] == PACKED_NO_TANGENT && packed.m_Tangent[1] == PACKED_NO_TANGENT)
@@ -161,6 +167,7 @@ namespace render
 	)
 	{
 		u64 vertexCount = 0;
+
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{
 			vertexCount += primitive.m_Mesh.m_Vertices.size();
@@ -174,6 +181,7 @@ namespace render
 
 		core::Clear(packedVertices);
 		core::Clear(baseVertices);
+
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{
 			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
@@ -182,6 +190,7 @@ namespace render
 			const bool hasTangents =
 				primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
 			core::PushReserved(baseVertices, static_cast<u32>(packedVertices.m_Count));
+
 			for (size_t vertex = 0; vertex < vertices.size(); ++vertex)
 			{
 				core::PushReserved
@@ -206,6 +215,7 @@ namespace render
 	{
 		PackedModelVertices packed;
 		size_t vertexCount = 0;
+
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{
 			vertexCount += primitive.m_Mesh.m_Vertices.size();
@@ -222,6 +232,7 @@ namespace render
 			const bool hasTangents =
 				primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
 			packed.m_BaseVertices.push_back(static_cast<u32>(packed.m_Vertices.size()));
+
 			for (size_t v = 0; v < vertices.size(); ++v)
 			{
 				packed.m_Vertices.push_back(PackVertex

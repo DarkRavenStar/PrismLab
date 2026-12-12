@@ -82,10 +82,12 @@ namespace ui
 		{
 			msdfgen::Contour* contour = nullptr;
 			msdfgen::Point2 current;
+
 			for (int i = 0; i < vertexCount; ++i)
 			{
 				const stbtt_vertex& v = vertices[i];
 				const msdfgen::Point2 target = ToPoint(v.x, v.y, emScale);
+
 				switch (v.type)
 				{
 				case STBTT_vmove: contour = &shape.addContour(); break;
@@ -169,6 +171,7 @@ namespace ui
 			for (u32 y = 0; y < record.m_AtlasHeight; ++y)
 			{
 				const u32 atlasRow = record.m_AtlasY + (record.m_AtlasHeight - 1 - y);
+
 				for (u32 x = 0; x < record.m_AtlasWidth; ++x)
 				{
 					const float* source = field(static_cast<int>(x), static_cast<int>(y));
@@ -203,6 +206,7 @@ namespace ui
 		stbtt_fontinfo font;
 		font.userdata = &adaptor; // stbtt_InitFont keeps it
 		const int fontOffset = stbtt_GetFontOffsetForIndex(bytes, 0);
+
 		if (fontOffset < 0 || stbtt_InitFont(&font, bytes, fontOffset) == 0)
 		{
 			return;
@@ -210,6 +214,7 @@ namespace ui
 
 		const f32 emScale = stbtt_ScaleForMappingEmToPixels(&font, 1.0f);
 		std::vector<int> glyphIndices;
+
 		for (const GlyphWork& work : loaded.m_Works)
 		{
 			glyphIndices.push_back
@@ -252,6 +257,7 @@ namespace ui
 		stbtt_fontinfo font;
 		font.userdata = &adaptor; // stbtt_InitFont keeps it
 		const int fontOffset = stbtt_GetFontOffsetForIndex(bytes, 0);
+
 		if (fontOffset < 0 || stbtt_InitFont(&font, bytes, fontOffset) == 0)
 		{
 			return false;
@@ -271,6 +277,7 @@ namespace ui
 			? std::min(settings.m_FirstCodepoint, settings.m_ExtraFirstCodepoint)
 			: settings.m_FirstCodepoint; // the extra range may lie below the first one
 		const u32 rangeEnd = std::max(settings.m_LastCodepoint, settings.m_ExtraLastCodepoint);
+
 		for (u32 codepoint = rangeBegin; codepoint <= rangeEnd; ++codepoint)
 		{
 			if (!CodepointInRanges(codepoint, settings))
@@ -279,6 +286,7 @@ namespace ui
 			}
 
 			const int glyph = stbtt_FindGlyphIndex(&font, static_cast<int>(codepoint));
+
 			if (glyph == 0)
 			{
 				continue; // not in the font
@@ -297,6 +305,7 @@ namespace ui
 			stbtt_vertex* vertices = nullptr;
 			const int vertexCount = stbtt_GetGlyphShape(&font, glyph, &vertices);
 			const bool hasBox = stbtt_GetGlyphBox(&font, glyph, &x0, &y0, &x1, &y1) != 0;
+
 			if (vertexCount > 0 && hasBox && x1 > x0 && y1 > y0)
 			{
 				BuildShape(vertices, vertexCount, emScale, work.m_Shape);
@@ -330,6 +339,7 @@ namespace ui
 	)
 	{
 		atlas = MsdfAtlas{};
+
 		if (fontData == nullptr || fontSize == 0 || !AreSettingsUsable(settings))
 		{
 			return false;
@@ -355,6 +365,7 @@ namespace ui
 		// The glyph cells: the outline's box plus the field margin on every side.
 		const f32 marginTexels = std::ceil(settings.m_FieldRangePixels * 0.5f);
 		std::vector<GlyphWork>& works = loaded.m_Works;
+
 		for (GlyphWork& work : works)
 		{
 			if (work.m_HasOutline)
@@ -364,6 +375,7 @@ namespace ui
 				const f32 cellHeight =
 					std::ceil(work.m_BoxHeightEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
 				const f32 largestCell = static_cast<f32>(settings.m_MaxAtlasSize);
+
 				if (!(cellWidth <= largestCell && cellHeight <= largestCell))
 				{
 					return false; // checked before the casts: a larger cell would be cut to 16 bits
@@ -376,6 +388,7 @@ namespace ui
 
 		// Pack the cells; the atlas grows until they fit.
 		std::vector<PackRect> rects(works.size());
+
 		for (size_t i = 0; i < works.size(); ++i)
 		{
 			rects[i].m_Width = works[i].m_Record.m_AtlasWidth;
@@ -384,6 +397,7 @@ namespace ui
 
 		u32 atlasWidth = 0;
 		u32 atlasHeight = 0;
+
 		if (!PackRectsGrowing
 			(
 				rects.data(),
@@ -400,6 +414,7 @@ namespace ui
 		atlas.m_Width = atlasWidth;
 		atlas.m_Height = atlasHeight;
 		atlas.m_Pixels.assign(static_cast<size_t>(atlasWidth) * atlasHeight * 4, 0);
+
 		// Empty texels: black, alpha 255 (an unwritten texel means "far outside").
 		for (size_t i = 3; i < atlas.m_Pixels.size(); i += 4)
 		{
@@ -411,6 +426,7 @@ namespace ui
 			GlyphRecord& record = works[i].m_Record;
 			record.m_AtlasX = rects[i].x;
 			record.m_AtlasY = rects[i].y;
+
 			if (works[i].m_HasOutline)
 			{
 				const f32 inverseScale = 1.0f / settings.m_PixelsPerEm;
@@ -428,6 +444,7 @@ namespace ui
 		auto generateRange = [&](u32 begin, u32 end, u32 chunk)
 		{
 			MARK_UNUSED(chunk);
+
 			for (u32 i = begin; i < end; ++i)
 			{
 				if (works[i].m_HasOutline)
@@ -447,6 +464,7 @@ namespace ui
 		jobs::ParallelFor(jobs, "ui.msdf_atlas", glyphCount, 1, generateRange);
 
 		atlas.m_Glyphs.reserve(works.size());
+
 		for (const GlyphWork& work : works)
 		{
 			atlas.m_Glyphs.push_back(work.m_Record);

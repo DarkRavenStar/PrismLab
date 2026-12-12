@@ -83,18 +83,21 @@ namespace platform
 	PlatformStatus ReserveAddressSpace(u64 sizeBytes, VirtualRegion& region)
 	{
 		region = VirtualRegion{};
+
 		if (sizeBytes == 0)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		const u64 rounded = AlignUp(sizeBytes, GetReservationGranularity());
+
 		if (rounded < sizeBytes)
 		{
 			return PlatformStatus::INVALID_ARGUMENT; // rounding up passed the largest u64
 		}
 
 		void* base = core::ReserveVirtualMemory(rounded);
+
 		if (base == nullptr)
 		{
 			return PlatformStatus::OUT_OF_MEMORY;
@@ -157,6 +160,7 @@ namespace platform
 	{
 		file = MappedFile{};
 		wchar_t widePath[WIDE_PATH_CAPACITY];
+
 		if (!platform::detail::ConvertUtf8ToWidePath
 			(
 				path,
@@ -184,6 +188,7 @@ namespace platform
 		}
 
 		LARGE_INTEGER size = {};
+
 		if (!GetFileSizeEx(fileHandle, &size))
 		{
 			const PlatformStatus status = GetStatusFromLastError();
@@ -211,6 +216,7 @@ namespace platform
 		}
 
 		const void* view = MapViewOfFile(mappingHandle, FILE_MAP_READ, 0, 0, 0);
+
 		if (view == nullptr)
 		{
 			const PlatformStatus status = GetStatusFromLastError();
@@ -257,18 +263,21 @@ namespace platform
 	PlatformStatus MapFileReadOnly(const char* path, MappedFile& file)
 	{
 		file = MappedFile{};
+
 		if (path == nullptr)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		const int descriptor = open(path, O_RDONLY | O_CLOEXEC);
+
 		if (descriptor < 0)
 		{
 			return GetStatusFromErrno();
 		}
 
 		struct stat info = {};
+
 		if (fstat(descriptor, &info) != 0)
 		{
 			const PlatformStatus status = GetStatusFromErrno();
@@ -298,6 +307,7 @@ namespace platform
 			view != MAP_FAILED ? PlatformStatus::OK : GetStatusFromErrno();
 
 		close(descriptor); // the mapping stays valid after the descriptor is closed
+
 		if (status != PlatformStatus::OK)
 		{
 			return status;

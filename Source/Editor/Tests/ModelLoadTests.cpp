@@ -20,6 +20,7 @@ namespace
 	{
 		ImportGate& gate = *static_cast<ImportGate*>(userData);
 		gate.m_IsStarted.store(true, std::memory_order_release);
+
 		while (!gate.m_IsOpen.load(std::memory_order_acquire))
 		{
 			std::this_thread::yield();
@@ -39,6 +40,7 @@ namespace
 	void UpdateUntilTerminal(editor::ModelLoad& load, jobs::JobSystem& system)
 	{
 		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+
 		while (load.m_Stage != editor::ModelLoadStage::READY &&
 			   load.m_Stage != editor::ModelLoadStage::FAILED &&
 			   std::chrono::steady_clock::now() < deadline)

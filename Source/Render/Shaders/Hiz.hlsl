@@ -69,6 +69,7 @@ bool IsInside(uint2 texel, uint2 extent)
 		{
 			const uint2 texel = first + uint2(x, y);
 			level0[y][x] = NO_DEPTH;
+
 			if (IsInside(texel, extent0))
 			{
 				// One gather returns the four source texels around the corner the block shares, half a texel from each of their
@@ -94,6 +95,7 @@ bool IsInside(uint2 texel, uint2 extent)
 					max(level0[2 * y1 + 1][2 * x1], level0[2 * y1 + 1][2 * x1 + 1]));
 
 			const uint2 texel = second + uint2(x1, y1);
+
 			if (IsInside(texel, extent1))
 			{
 				g_Level1[texel] = level1[y1][x1];
@@ -103,6 +105,7 @@ bool IsInside(uint2 texel, uint2 extent)
 
 	const uint2 third = first / 4;
 	const float level2 = max(max(level1[0][0], level1[0][1]), max(level1[1][0], level1[1][1]));
+
 	if (IsInside(third, extent2))
 	{
 		g_Level2[third] = level2;
@@ -111,6 +114,7 @@ bool IsInside(uint2 texel, uint2 extent)
 	g_Third[threadId.y][threadId.x] = level2;
 	GroupMemoryBarrierWithGroupSync();
 	const uint half = HIZ_THREAD_GROUP_SIZE / 2;
+
 	if (threadId.x >= half || threadId.y >= half)
 	{
 		return;
@@ -122,6 +126,7 @@ bool IsInside(uint2 texel, uint2 extent)
 			max(g_Third[source.y + 1][source.x], g_Third[source.y + 1][source.x + 1]));
 
 	const uint2 fourth = groupId.xy * half + threadId.xy;
+
 	if (IsInside(fourth, extent3))
 	{
 		g_Level3[fourth] = level3;

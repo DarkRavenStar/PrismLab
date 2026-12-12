@@ -108,6 +108,7 @@ namespace
 	{
 		const u8* front = user - sizeof(core::TrackingHeader) - tracker.m_GuardSize;
 		const u8* back = user + size;
+
 		for (u32 i = 0; i < tracker.m_GuardSize; ++i)
 		{
 			if (front[i] != core::TRACKING_GUARD_BYTE || back[i] != core::TRACKING_GUARD_BYTE)
@@ -140,6 +141,7 @@ namespace
 	{
 		core::AllocationTracker& tracker = *static_cast<core::AllocationTracker*>(context);
 		u8* raw = nullptr;
+
 		if (DoesRawSizeFit(tracker, size, alignment))
 		{
 			raw = static_cast<u8*>(core::Allocate
@@ -151,6 +153,7 @@ namespace
 		}
 
 		LockGuard lock(tracker);
+
 		if (!raw)
 		{
 			++tracker.m_Stats.m_FailedCount;
@@ -181,6 +184,7 @@ namespace
 		++stats.m_LiveCount;
 		stats.m_LiveBytes += size;
 		stats.m_TotalBytes += size;
+
 		if (stats.m_LiveBytes > stats.m_PeakBytes)
 		{
 			stats.m_PeakBytes = stats.m_LiveBytes;
@@ -194,6 +198,7 @@ namespace
 		core::AllocationTracker& tracker = *static_cast<core::AllocationTracker*>(context);
 		u8* user = static_cast<u8*>(memory);
 		u8* raw = user - PrefixSize(tracker, alignment);
+
 		if (!DoesRawSizeFit(tracker, newSize, alignment) ||
 			!core::Resize
 			(
@@ -211,6 +216,7 @@ namespace
 		core::TrackingHeader* header = HeaderOf(user);
 		CORE_ASSERT(header->m_Size == oldSize);
 		header->m_Size = newSize;
+
 		if (tracker.m_GuardSize)
 		{
 			std::memset(user + newSize, core::TRACKING_GUARD_BYTE, tracker.m_GuardSize);
@@ -219,6 +225,7 @@ namespace
 		core::AllocationStats& stats = tracker.m_Stats;
 		++stats.m_ResizeCount;
 		stats.m_LiveBytes = stats.m_LiveBytes - oldSize + newSize;
+
 		if (newSize > oldSize)
 		{
 			stats.m_TotalBytes += newSize - oldSize;
@@ -309,6 +316,7 @@ namespace core
 	{
 		LockGuard lock(tracker);
 		u64 count = 0;
+
 		for (const TrackingHeader* header = tracker.m_LiveList; header; header = header->m_Next)
 		{
 			if (shouldLog)
@@ -333,9 +341,11 @@ namespace core
 	{
 		LockGuard lock(tracker);
 		u64 broken = 0;
+
 		for (TrackingHeader* header = tracker.m_LiveList; header; header = header->m_Next)
 		{
 			const u8* user = reinterpret_cast<const u8*>(header) + sizeof(TrackingHeader);
+
 			if (!AreGuardsIntact(tracker, user, header->m_Size))
 			{
 				++broken;

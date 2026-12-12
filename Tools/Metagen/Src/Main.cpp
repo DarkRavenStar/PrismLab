@@ -32,6 +32,7 @@ namespace
 	bool ReadResponseFile(const char* path, std::vector<std::string>& args)
 	{
 		std::FILE* file = std::fopen(path, "rb");
+
 		if (!file)
 		{
 			return false;
@@ -40,6 +41,7 @@ namespace
 		std::string text;
 		char buffer[4096];
 		size_t got = 0;
+
 		while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
 		{
 			text.append(buffer, got);
@@ -50,6 +52,7 @@ namespace
 		std::string current;
 		bool quoted = false;
 		bool any = false;
+
 		for (char c : text)
 		{
 			if (c == '"')
@@ -86,6 +89,7 @@ namespace
 int main(int argc, char** argv)
 {
 	std::vector<std::string> args;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		if (argv[i][0] == '@')
@@ -106,6 +110,7 @@ int main(int argc, char** argv)
 	metagen::RunOptions options;
 	bool printTime = false;
 	bool isListOutputs = false;
+
 	for (size_t i = 0; i < args.size(); ++i)
 	{
 		const std::string& a = args[i];
@@ -125,6 +130,7 @@ int main(int argc, char** argv)
 			a == "--stamp" || a == "--jobs" || a == "--hlsl-header")
 		{
 			const std::string* v = value(a.c_str());
+
 			if (!v)
 			{
 				return EXIT_USAGE;
@@ -234,6 +240,7 @@ int main(int argc, char** argv)
 
 	metagen::RunStats stats;
 	const int code = metagen::Run(options, stats);
+
 	if (printTime)
 	{
 		std::printf

@@ -19,6 +19,7 @@ namespace
 	std::string_view CopyIntoArena(core::StringTable& table, std::string_view text)
 	{
 		const u64 needed = text.size() + 1;
+
 		if (table.m_Chunks.empty() || table.m_ChunkUsed + needed > table.m_ChunkCapacity)
 		{
 			const u64 capacity = std::max<u64>(core::STRING_TABLE_CHUNK_BYTES, needed);
@@ -48,9 +49,11 @@ namespace core
 		}
 
 		u64 key = HashBytes64(text.data(), text.size());
+
 		for (;;)
 		{
 			const u32* found = table.m_IdsByKey.Find(key);
+
 			if (found == nullptr)
 			{
 				// Make room in the map, then store the text, then publish its id: the insert no longer grows the map, so
@@ -81,9 +84,11 @@ namespace core
 		}
 
 		u64 key = HashBytes64(text.data(), text.size());
+
 		for (;;)
 		{
 			const u32* id = table.m_IdsByKey.Find(key);
+
 			if (id == nullptr)
 			{
 				return {};

@@ -22,6 +22,7 @@ namespace render
 		f32 FarthestOfBlock(const f32* source, u32 sourceWidth, u32 sourceHeight, u32 x, u32 y)
 		{
 			f32 farthest = 0.0f;
+
 			for (u32 dy = 0; dy < 2; ++dy)
 			{
 				for (u32 dx = 0; dx < 2; ++dx)
@@ -48,6 +49,7 @@ namespace render
 	{
 		const u32 limit = std::clamp(maxLevels, 1u, HIZ_MAX_LEVELS);
 		u32 levels = 1;
+
 		while (levels < limit &&
 			   (HizLevelExtent(width, levels - 1) > 1 || HizLevelExtent(height, levels - 1) > 1))
 		{
@@ -71,6 +73,7 @@ namespace render
 		f32 maxX = -1e30f;
 		f32 maxY = -1e30f;
 		f32 nearest = 1e30f;
+
 		for (u32 corner = 0; corner < BOX_CORNER_COUNT; ++corner)
 		{
 			const f32 x = sphere.m_Center.x + ((corner & 1u) ? sphere.m_Radius : -sphere.m_Radius);
@@ -80,6 +83,7 @@ namespace render
 			const f32 clipY = m[4] * x + m[5] * y + m[6] * z + m[7];
 			const f32 clipZ = m[8] * x + m[9] * y + m[10] * z + m[11];
 			const f32 clipW = m[12] * x + m[13] * y + m[14] * z + m[15];
+
 			if (clipW <= MIN_CLIP_W)
 			{
 				return bounds; // not valid: the box reaches the camera plane
@@ -112,11 +116,13 @@ namespace render
 	u32 SelectHizLevel(const SphereScreenBounds& bounds, u32 levelCount)
 	{
 		u32 level = 0;
+
 		while (level + 1 < levelCount)
 		{
 			const u32 shift = level + HIZ_BASE_SHIFT;
 			const i32 spanX = (bounds.m_MaxX >> shift) - (bounds.m_MinX >> shift);
 			const i32 spanY = (bounds.m_MaxY >> shift) - (bounds.m_MinY >> shift);
+
 			if (spanX <= 1 && spanY <= 1)
 			{
 				break;
@@ -138,6 +144,7 @@ namespace render
 	{
 		pyramid = HizPyramid{};
 		pyramid.m_LevelCount = HizLevelCount(width, height);
+
 		for (u32 level = 0; level < pyramid.m_LevelCount; ++level)
 		{
 			const u32 levelWidth = HizLevelExtent(width, level);
@@ -174,6 +181,7 @@ namespace render
 	{
 		const u32 shift = level + HIZ_BASE_SHIFT;
 		f32 farthest = 0.0f;
+
 		for (i32 y = bounds.m_MinY >> shift; y <= (bounds.m_MaxY >> shift); ++y)
 		{
 			for (i32 x = bounds.m_MinX >> shift; x <= (bounds.m_MaxX >> shift); ++x)
@@ -201,6 +209,7 @@ namespace render
 	)
 	{
 		const SphereScreenBounds bounds = ProjectSphere(viewProjection, sphere, width, height);
+
 		if (!bounds.m_IsValid)
 		{
 			return false;
@@ -210,6 +219,7 @@ namespace render
 		const u32 shift = level + HIZ_BASE_SHIFT;
 		const i32 texelsX = (bounds.m_MaxX >> shift) - (bounds.m_MinX >> shift) + 1;
 		const i32 texelsY = (bounds.m_MaxY >> shift) - (bounds.m_MinY >> shift) + 1;
+
 		if (texelsX > static_cast<i32>(HIZ_MAX_SAMPLES_PER_AXIS) ||
 			texelsY > static_cast<i32>(HIZ_MAX_SAMPLES_PER_AXIS))
 		{

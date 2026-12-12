@@ -27,6 +27,7 @@ namespace editor
 	{
 		WheelFrameTotals totals;
 		const ImGuiContext& context = *ImGui::GetCurrentContext();
+
 		for (const ImGuiInputEvent& event : context.InputEventsTrail)
 		{
 			if (event.Type != ImGuiInputEventType_MouseWheel)

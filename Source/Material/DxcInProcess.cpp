@@ -80,6 +80,7 @@ namespace material
 		{
 			std::wstring wide;
 			wide.reserve(text.size());
+
 			for (const char c : text)
 			{
 				// options and entry names are ASCII
@@ -113,6 +114,7 @@ namespace material
 	)
 	{
 		HMODULE dxilModule = nullptr;
+
 		if (!dxilFolder.empty())
 		{
 			const std::string dxilPath = dxilFolder + "/dxil.dll";
@@ -144,9 +146,11 @@ namespace material
 		}
 
 		const FARPROC create = GetProcAddress(module, "DxcCreateInstance");
+
 		if (!create)
 		{
 			FreeLibrary(module);
+
 			if (dxilModule)
 			{
 				FreeLibrary(dxilModule);
@@ -182,6 +186,7 @@ namespace material
 		}
 
 		FreeLibrary(library->m_Module);
+
 		if (library->m_DxilModule)
 		{
 			FreeLibrary(library->m_DxilModule);
@@ -205,6 +210,7 @@ namespace material
 		IDxcCompiler3* compiler = nullptr;
 		{
 			std::lock_guard<std::mutex> lock(library.m_Mutex);
+
 			for (const auto& entry : library.m_Compilers)
 			{
 				if (entry.first == threadId)
@@ -244,6 +250,7 @@ namespace material
 		}
 
 		std::vector<LPCWSTR> arguments;
+
 		for (const std::wstring& text : argumentText)
 		{
 			arguments.push_back(text.c_str());
@@ -271,6 +278,7 @@ namespace material
 		else
 		{
 			ComReference<IDxcBlobUtf8> errors;
+
 			if (SUCCEEDED(result.m_Pointer->GetOutput
 				(
 					DXC_OUT_ERRORS,
@@ -290,6 +298,7 @@ namespace material
 			HRESULT status = E_FAIL;
 			result.m_Pointer->GetStatus(&status);
 			ComReference<IDxcBlob> blob;
+
 			if (SUCCEEDED(status) &&
 				SUCCEEDED
 				(

@@ -418,6 +418,7 @@ namespace ui
 	{
 		ImGuiIO& io = ImGui::GetIO();
 		ImFont* regular = AddFontFromMemory(sources.m_RegularData, sources.m_RegularSize);
+
 		if (!regular)
 		{
 			regular = io.Fonts->AddFontDefault();

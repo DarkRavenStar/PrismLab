@@ -38,6 +38,7 @@ namespace core
 		{
 			const u32 mask = pool.m_SlotCount - 1;
 			u32 slot = Fnv1a32(text) & mask;
+
 			while (pool.m_Slots[slot] != 0)
 			{
 				if (StoredText(pool, pool.m_Slots[slot]) == text)
@@ -61,6 +62,7 @@ namespace core
 
 			const u32 newSlotCount = pool.m_SlotCount * 2;
 			u32* newSlots = AllocateZeroedArray<u32>(pool.m_Allocator, newSlotCount);
+
 			if (!newSlots)
 			{
 				return false;
@@ -70,6 +72,7 @@ namespace core
 			const u32 oldSlotCount = pool.m_SlotCount;
 			pool.m_Slots = newSlots;
 			pool.m_SlotCount = newSlotCount;
+
 			for (u32 i = 0; i < oldSlotCount; ++i)
 			{
 				if (oldSlots[i] != 0)
@@ -95,6 +98,7 @@ namespace core
 		pool.m_UsedCharacterCount = 1; // byte 0 is the empty string
 		pool.m_SlotCount = INITIAL_SLOT_COUNT;
 		pool.m_Slots = AllocateZeroedArray<u32>(allocator, pool.m_SlotCount);
+
 		if (!pool.m_Characters || !pool.m_Slots)
 		{
 			// out of memory: an empty pool, which InternString and FindString answer with a null id
@@ -134,6 +138,7 @@ namespace core
 		}
 
 		u32 slot = FindSlot(pool, text);
+
 		if (pool.m_Slots[slot] != 0)
 		{
 			return StringId{ .m_Value = pool.m_Slots[slot] };
@@ -160,6 +165,7 @@ namespace core
 		if (neededCharacterCount > pool.m_CharacterCapacity)
 		{
 			u64 capacity = pool.m_CharacterCapacity;
+
 			while (capacity < neededCharacterCount)
 			{
 				capacity *= 2;

@@ -20,6 +20,7 @@ TEST_CASE("PendingSlotsStayAscendingWithEachSlotOnce")
 	std::vector<u32> slots;
 	slots.reserve(TABLE_SIZE);
 	constexpr u32 ADDED[] = { 5, 1, 7, 1, 0, 5 };
+
 	for (const u32 slot : ADDED)
 	{
 		AddPendingSlot(slots, slot);
@@ -40,6 +41,7 @@ TEST_CASE("PendingSlotsDoNotGrowWhenSlotsAreReused")
 	std::vector<u32> slots;
 	slots.reserve(TABLE_SIZE);
 	const u32* storage = slots.data();
+
 	// A resource created and destroyed again and again, with nothing draining the list in between.
 	for (u32 i = 0; i < REUSE_COUNT; ++i)
 	{

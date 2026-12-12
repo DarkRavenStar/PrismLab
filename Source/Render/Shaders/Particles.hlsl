@@ -73,6 +73,7 @@ float Random(uint particle, uint tick, uint salt)
 bool StepParticle(uint index)
 {
 	Particle particle = g_Particles[index];
+
 	if (g_CullParameters.tick == 0)
 	{
 		// the first step: the buffer holds undefined bytes, every particle starts dead
@@ -81,11 +82,13 @@ bool StepParticle(uint index)
 	}
 
 	const float dt = g_CullParameters.gravityDelta.w;
+
 	if (particle.lifetime > 0.0)
 	{
 		particle.age += dt;
 		particle.velocity += g_CullParameters.gravityDelta.xyz * dt;
 		particle.position += particle.velocity * dt;
+
 		if (particle.age >= particle.lifetime || particle.position.y < g_CullParameters.spawn.w)
 		{
 			particle.lifetime = 0.0;
@@ -120,6 +123,7 @@ bool StepParticle(uint index)
 [numthreads(64, 1, 1)] void CSSimulate(uint3 id : SV_DispatchThreadID)
 {
 	const uint index = id.x;
+
 	if (index >= g_CullParameters.particleCount)
 	{
 		return;
@@ -140,6 +144,7 @@ bool StepParticle(uint index)
 {
 	const uint index = id.x;
 	bool isLive = false;
+
 	if (index < g_CullParameters.particleCount)
 	{
 		isLive = StepParticle(index);
@@ -147,6 +152,7 @@ bool StepParticle(uint index)
 
 	const uint waveLiveCount = WaveActiveCountBits(isLive);
 	uint waveFirstSlot = 0;
+
 	if (WaveIsFirstLane())
 	{
 		InterlockedAdd(g_Counter[0], waveLiveCount, waveFirstSlot);
@@ -154,6 +160,7 @@ bool StepParticle(uint index)
 
 	waveFirstSlot = WaveReadLaneFirst(waveFirstSlot);
 	const uint rank = WavePrefixCountBits(isLive);
+
 	if (isLive)
 	{
 		g_LiveIndices[waveFirstSlot + rank] = index;

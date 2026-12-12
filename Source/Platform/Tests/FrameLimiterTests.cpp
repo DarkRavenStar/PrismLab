@@ -26,6 +26,7 @@ namespace
 	u64 FakeNow(void* userData)
 	{
 		FakeClock& fake = *static_cast<FakeClock*>(userData);
+
 		// A read right after a read, with no work or sleep between, is the limiter spinning: time must pass or the
 		// spin never ends.
 		if (fake.m_Now == fake.m_LastReadNanoseconds)
@@ -176,6 +177,7 @@ TEST_CASE("frame limiter: a late wake-up does not slow the following frames")
 	const platform::ThermalState cool;
 	MARK_UNUSED(platform::EndFrame(config, state, clock, cool, true));
 	constexpr u32 FRAME_COUNT = 30;
+
 	for (u32 frame = 0; frame < FRAME_COUNT; ++frame)
 	{
 		fake.m_Now += 2 * MILLISECOND;
@@ -196,6 +198,7 @@ TEST_CASE("frame limiter: idle frames rest longer, a change returns to the full 
 	const platform::ThermalState cool;
 	MARK_UNUSED(platform::EndFrame(config, state, clock, cool, true));
 	u64 rest = 0;
+
 	for (u32 frame = 0; frame < config.m_IdleAfterFrames; ++frame)
 	{
 		fake.m_Now += MILLISECOND;
@@ -253,6 +256,7 @@ TEST_CASE("frame limiter: the real clock rests at least the asked time")
 	MARK_UNUSED(platform::EndFrame(config, state, clock, cool, true));
 	const u64 before = clock.m_NowNanoseconds(clock.m_UserData);
 	constexpr u32 FRAME_COUNT = 5;
+
 	for (u32 frame = 0; frame < FRAME_COUNT; ++frame)
 	{
 		MARK_UNUSED(platform::EndFrame(config, state, clock, cool, true));

@@ -185,6 +185,7 @@ TEST_CASE("ReadWholeFile reads an empty file and a file larger than one read chu
 	CHECK(bytes.empty());
 
 	std::vector<u8> big(100000);
+
 	for (size_t i = 0; i < big.size(); ++i)
 	{
 		big[i] = static_cast<u8>(i * 31u);

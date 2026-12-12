@@ -228,6 +228,7 @@ namespace reflect
 	)
 	{
 		std::vector<std::span<const Row>> spans;
+
 		for (const TypedRecords& table :
 			 FindTypedTables(registry, kind, static_cast<u32>(sizeof(Row))))
 		{

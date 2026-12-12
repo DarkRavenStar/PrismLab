@@ -98,6 +98,7 @@ namespace core
 			}
 
 			u64 capacity = m_Slots.empty() ? MINIMUM_CAPACITY : m_Slots.size();
+
 			while (count * LOAD_DENOMINATOR >= capacity * LOAD_NUMERATOR)
 			{
 				capacity *= 2;
@@ -158,6 +159,7 @@ namespace core
 
 			const u64 mask = m_Slots.size() - 1;
 			u64 index = Hash{}(key)&mask;
+
 			while (m_Slots[index].m_IsUsed)
 			{
 				if (m_Slots[index].m_Key == key)
@@ -229,6 +231,7 @@ namespace core
 
 			const u64 mask = m_Slots.size() - 1;
 			u64 index = Hash{}(key)&mask;
+
 			while (m_Slots[index].m_IsUsed)
 			{
 				if (m_Slots[index].m_Key == key)
@@ -247,11 +250,13 @@ namespace core
 			std::vector<Slot> old = std::move(m_Slots);
 			m_Slots.assign(capacity, Slot{});
 			const u64 mask = capacity - 1;
+
 			for (Slot& slot : old)
 			{
 				if (slot.m_IsUsed)
 				{
 					u64 index = Hash{}(slot.m_Key) & mask;
+
 					while (m_Slots[index].m_IsUsed)
 					{
 						index = (index + 1) & mask;

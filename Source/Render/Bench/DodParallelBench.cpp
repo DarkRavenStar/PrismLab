@@ -63,6 +63,7 @@ namespace
 	f64 BestOf(u32 repeat, Prepare&& prepare, Body&& body)
 	{
 		f64 best = 1e30;
+
 		for (u32 r = 0; r < repeat; ++r)
 		{
 			prepare();
@@ -211,6 +212,7 @@ namespace
 	{
 		table = {};
 		table.m_BoundsX.reserve(scene.m_SourceInstances.size());
+
 		for (const StressInstance& source : scene.m_SourceInstances)
 		{
 			AddInstance
@@ -229,6 +231,7 @@ int main(int argc, char** argv)
 {
 	u32 repeat = DEFAULT_REPEAT;
 	u32 instanceCount = DEFAULT_INSTANCE_COUNT;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		if (std::strcmp(argv[i], "--repeat") == 0 && i + 1 < argc)

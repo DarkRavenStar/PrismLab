@@ -26,6 +26,7 @@ namespace
 	std::string FormatBytes(u64 bytes)
 	{
 		char text[32];
+
 		if (bytes >= (1u << 20))
 		{
 			std::snprintf(text, sizeof(text), "%.2f MiB", static_cast<double>(bytes) / (1 << 20));
@@ -77,12 +78,14 @@ namespace
 
 		panel.m_SummaryText = summary;
 		panel.m_TextureTexts.resize(panel.m_View.m_Textures.size());
+
 		for (std::size_t i = 0; i < panel.m_View.m_Textures.size(); ++i)
 		{
 			const render::FrameGraphDebugTexture& resource = panel.m_View.m_Textures[i];
 			FrameGraphTextureText& text = panel.m_TextureTexts[i];
 			text.m_Bytes = FormatBytes(resource.m_Bytes);
 			text.m_SharesSlotWith.clear();
+
 			for (const std::string& other : resource.m_SharesSlotWith)
 			{
 				text.m_SharesSlotWith += (text.m_SharesSlotWith.empty() ? "" : ", ") + other;
@@ -90,6 +93,7 @@ namespace
 		}
 
 		panel.m_BufferSizeTexts.resize(panel.m_View.m_Buffers.size());
+
 		for (std::size_t i = 0; i < panel.m_View.m_Buffers.size(); ++i)
 		{
 			panel.m_BufferSizeTexts[i] = FormatBytes(panel.m_View.m_Buffers[i].m_Size);
@@ -119,12 +123,14 @@ namespace
 	{
 		const render::FrameGraphDebugView& plan = panel.m_View;
 		std::vector<u32> textureByName(1, NO_TEXTURE);
+
 		for (u32 textureIndex = 0; textureIndex < plan.m_Textures.size(); ++textureIndex)
 		{
 			const core::StringID id =
 				core::InternStringID(panel.m_Names, plan.m_Textures[textureIndex].m_Name);
 
 			textureByName.resize(core::GetStringIDCount(panel.m_Names) + 1, NO_TEXTURE);
+
 			if (textureByName[id.m_Value] == NO_TEXTURE)
 			{
 				textureByName[id.m_Value] = textureIndex;
@@ -143,6 +149,7 @@ namespace
 	{
 		ui::NodeRow node;
 		node.m_Title = StoreName(panel, pass.m_Name);
+
 		// Header colour by kind: render passes shader, compute vector (blue), transfer input, copy utility.
 		switch (pass.m_Type)
 		{
@@ -162,6 +169,7 @@ namespace
 		if (pass.m_CompiledPass >= 0)
 		{
 			const char* badgePrefix = "RP";
+
 			if (pass.m_Type == render::FrameGraphPassType::COMPUTE)
 			{
 				badgePrefix = "CS";
@@ -198,6 +206,7 @@ namespace
 		// Textures are squares (depth: diamonds); buffers (imported tables, cull results, history) are circles.
 		row.m_Type = r ? ui::SocketType::TEXTURE : ui::SocketType::MASK;
 		row.m_Shape = ui::SocketShape::CIRCLE;
+
 		if (r)
 		{
 			row.m_Shape = render::IsDepthFormat(r->m_Format) ? ui::SocketShape::DIAMOND
@@ -222,6 +231,7 @@ namespace
 	)
 	{
 		std::vector<u32> writerStart(nameSlots + 1, 0);
+
 		for (const ResourceSocket& socket : resourceSockets)
 		{
 			writerStart[socket.m_Name.m_Value + 1] += socket.m_IsOutput ? 1u : 0u;
@@ -235,6 +245,7 @@ namespace
 		// by name, the writers (indices into resourceSockets) in list order, which is pass order
 		std::vector<u32> writers(writerStart[nameSlots]);
 		std::vector<u32> writerFill(writerStart.begin(), writerStart.end() - 1);
+
 		for (u32 i = 0; i < resourceSockets.size(); ++i)
 		{
 			if (resourceSockets[i].m_IsOutput)
@@ -244,9 +255,11 @@ namespace
 		}
 
 		std::vector<LinkPair> linkPairs;
+
 		for (u32 readerIndex = 0; readerIndex < resourceSockets.size(); ++readerIndex)
 		{
 			const ResourceSocket& reader = resourceSockets[readerIndex];
+
 			if (reader.m_IsOutput)
 			{
 				continue;
@@ -271,6 +284,7 @@ namespace
 			}
 
 			const u32 feedingPass = resourceSockets[*(end - 1)].m_Pass;
+
 			for (const u32* writer = end;
 				 writer != first && resourceSockets[*(writer - 1)].m_Pass == feedingPass;
 				 --writer)
@@ -296,9 +310,11 @@ namespace
 	void AddMergedPassFrames(FrameGraphPanel& panel)
 	{
 		const render::FrameGraphDebugView& plan = panel.m_View;
+
 		for (u32 groupIndex = 0; groupIndex < plan.m_CompiledPasses.size(); ++groupIndex)
 		{
 			const render::FrameGraphDebugCompiledPass& group = plan.m_CompiledPasses[groupIndex];
+
 			if (group.m_PassNames.size() < 2)
 			{
 				continue;
@@ -309,6 +325,7 @@ namespace
 			f32 maxX = 0.0f;
 			f32 maxY = 0.0f;
 			u32 memberCount = 0;
+
 			for (u32 passIndex = 0; passIndex < plan.m_Passes.size(); ++passIndex)
 			{
 				if (plan.m_Passes[passIndex].m_CompiledPass != static_cast<i32>(groupIndex))
@@ -318,6 +335,7 @@ namespace
 
 				const ui::NodeRow& node = panel.m_Nodes[passIndex];
 				const f32 nodeWidth = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
+
 				if (memberCount == 0)
 				{
 					minX = node.m_Position.x;
@@ -553,6 +571,7 @@ namespace editor
 		const render::FrameGraphDebugView& plan = panel.m_View;
 		const std::vector<u32> textureByName = MapTexturesByName(panel);
 		std::vector<ResourceSocket> resourceSockets;
+
 		for (u32 passIndex = 0; passIndex < plan.m_Passes.size(); ++passIndex)
 		{
 			const render::FrameGraphDebugPass& pass = plan.m_Passes[passIndex];
@@ -560,6 +579,7 @@ namespace editor
 			node.m_FirstSocket = static_cast<u32>(panel.m_Sockets.size());
 			node.m_OutputCount = static_cast<u16>(pass.m_Writes.size());
 			node.m_InputCount = static_cast<u16>(pass.m_Reads.size());
+
 			for (const std::string& writtenName : pass.m_Writes)
 			{
 				AddPassSocket(panel, textureByName, passIndex, writtenName, true, resourceSockets);
@@ -574,6 +594,7 @@ namespace editor
 		}
 
 		const u32 nameSlots = core::GetStringIDCount(panel.m_Names) + 1;
+
 		for (const LinkPair& pair : FindLinkPairs(resourceSockets, nameSlots))
 		{
 			panel.m_Links.push_back({ .m_FromSocket = resourceSockets[pair.m_Writer].m_Socket,
@@ -595,6 +616,7 @@ namespace editor
 		}
 
 		const u64 planHash = render::HashFrameGraphPlan(graph);
+
 		if (panel.m_IsLive && panel.m_LivePlanHash == planHash)
 		{
 			return false;
@@ -618,6 +640,7 @@ namespace editor
 		ImGui::TextDisabled("%s", panel.m_IsLive ? "live renderer" : "demo frame");
 		ImGui::SameLine();
 		ImGui::TextUnformatted(panel.m_SummaryText.c_str());
+
 		if (!panel.m_View.m_Diagnostics.empty())
 		{
 			ImGui::TextColored
@@ -705,6 +728,7 @@ namespace editor
 				ImGui::TableNextRow();
 				ImGui::TableSetColumnIndex(0);
 				ImGui::TextUnformatted(r.m_Name.c_str());
+
 				if (r.m_IsImported)
 				{
 					ImGui::SameLine();
@@ -752,6 +776,7 @@ namespace editor
 
 				ImGui::Dummy(ImVec2(LIFETIME_BAR_WIDTH, barHeight));
 				ImGui::TableSetColumnIndex(5);
+
 				if (r.m_PoolSlot >= 0)
 				{
 					ImGui::Text("%d", r.m_PoolSlot);
@@ -769,6 +794,7 @@ namespace editor
 		}
 
 		bool areBuffersOpen = false;
+
 		if (!panel.m_View.m_Buffers.empty() || !panel.m_View.m_Barriers.empty())
 		{
 			areBuffersOpen = ImGui::CollapsingHeader("Buffers and barriers");
@@ -795,6 +821,7 @@ namespace editor
 			}
 
 			ImGui::Separator();
+
 			for (const render::FrameGraphDebugBarrier& barrier : panel.m_View.m_Barriers)
 			{
 				ImGui::Text

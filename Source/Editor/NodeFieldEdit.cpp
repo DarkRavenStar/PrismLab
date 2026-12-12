@@ -18,6 +18,7 @@ namespace editor
 		u64 HashText(const std::string& text, u64 seed)
 		{
 			u64 hash = seed;
+
 			for (char character : text)
 			{
 				hash = (hash ^ static_cast<u8>(character)) * FNV_PRIME;
@@ -46,6 +47,7 @@ namespace editor
 		{
 			const NodeSettings current = ReadStoredNodeSettings(row);
 			const u32 size = static_cast<u32>(newBytes.size());
+
 			if (offset + size > sizeof(NodeSettings) ||
 				std::memcmp
 				(
@@ -97,15 +99,18 @@ namespace editor
 	)
 	{
 		NodeFieldChanges changes;
+
 		for (const ui::FieldEdit& edit : edits)
 		{
 			changes.m_Label = LabelOfPath(edit.m_FieldPath);
 			changes.m_CoalesceKey = HashText(edit.m_FieldPath, FNV_OFFSET ^ target);
 			const bool isActiveField = edit.m_FieldPath == ACTIVE_FIELD_PATH;
 			AddChange(changes, rows[target], target, edit.m_Offset, edit.m_NewBytes);
+
 			if (isActiveField)
 			{
 				const bool isNowActive = !edit.m_NewBytes.empty() && edit.m_NewBytes[0] != 0;
+
 				if (isNowActive)
 				{
 					const std::vector<u8> cleared(edit.m_NewBytes.size(), 0);
@@ -142,6 +147,7 @@ namespace editor
 	{
 		// Backward replays in reverse so two changes of one field end on the oldest bytes.
 		const size_t count = changes.m_Changes.size();
+
 		for (size_t step = 0; step < count; ++step)
 		{
 			const NodeFieldChange& change = changes.m_Changes[isForward ? step : count - 1 - step];

@@ -81,6 +81,7 @@ namespace render
 			void SetTrackedLayout(VulkanDevice& vk, VulkanTexture& texture, VkImageLayout layout)
 			{
 				const u32 textureSlot = static_cast<u32>(&texture - vk.m_Textures.data());
+
 				for (const RecordedLayoutChange& change : vk.m_RecordedLayoutChanges)
 				{
 					if (change.m_TextureSlot == textureSlot && change.m_Image == texture.m_Image)
@@ -108,12 +109,14 @@ namespace render
 				{
 					const RecordedLayoutChange& change = vk.m_RecordedLayoutChanges[i - 1];
 					VulkanTexture& texture = vk.m_Textures[change.m_TextureSlot];
+
 					if (texture.m_Image != change.m_Image)
 					{
 						continue;
 					}
 
 					texture.m_Layout = change.m_PreviousLayout;
+
 					if (change.m_PreviousLayout == VK_IMAGE_LAYOUT_UNDEFINED)
 					{
 						AddPendingLayoutTexture(vk, change.m_TextureSlot);
@@ -172,9 +175,11 @@ namespace render
 			{
 				const bool isComputeQueue = vk.m_RecordingQueue == &vk.m_Compute;
 				u32 keptCount = 0; // the slots that stay pending move to the front, in their order
+
 				for (const u32 slot : vk.m_PendingLayoutTextureSlots)
 				{
 					VulkanTexture& texture = vk.m_Textures[slot];
+
 					// An upload, a pass or a planned barrier has given it a layout since it was listed: nothing is owed.
 					if (texture.m_Image == VK_NULL_HANDLE ||
 						texture.m_Layout != VK_IMAGE_LAYOUT_UNDEFINED)
@@ -216,6 +221,7 @@ namespace render
 			)
 			{
 				VulkanDevice& vk = *device.m_Vulkan;
+
 				if (!vk.m_IsInPlannedBarriers)
 				{
 					Transition(vk, texture, layout, isDiscard);
@@ -285,6 +291,7 @@ namespace render
 				vk.m_BrokenVertexSlots = 0;
 				vk.m_IsIndexBindingBroken = false;
 				FrameCommands& commands = GetFrameCommands(vk, queue);
+
 				if (commands.m_UsedCommandBuffers >= MAX_COMMAND_BUFFERS_PER_FRAME)
 				{
 					CORE_LOG_ERROR
@@ -331,6 +338,7 @@ namespace render
 			bool SubmitRecording(VulkanDevice& vk)
 			{
 				CommandQueue& queue = *vk.m_RecordingQueue;
+
 				if (vkEndCommandBuffer(vk.m_CommandBuffer) != VK_SUCCESS)
 				{
 					CORE_LOG_ERROR("render: vkEndCommandBuffer failed");
@@ -346,6 +354,7 @@ namespace render
 
 				u32 waitCount = 0;
 				const bool isCompute = &queue == &vk.m_Compute;
+
 				if (isCompute && vk.m_Graphics.m_TimelineValue > 0)
 				{
 					wait.semaphore = vk.m_Graphics.m_Timeline;
@@ -429,6 +438,7 @@ namespace render
 												   .pValues = &queue.m_TimelineValue };
 
 				const VkResult waited = vkWaitSemaphores(vk.m_Device, &info, WAIT_FOREVER);
+
 				if (waited != VK_SUCCESS)
 				{
 					CORE_LOG_ERROR
@@ -454,6 +464,7 @@ namespace render
 			{
 				vk.m_GraphicsPipeline = INVALID_BINDLESS_INDEX;
 				vk.m_ComputePipeline = INVALID_BINDLESS_INDEX;
+
 				// Uniform pushes stay for the rest of the command buffer (SDL GPU's rule); only the sets must be bound again.
 				for (StageBindings& stage : vk.m_Stages)
 				{
@@ -475,6 +486,7 @@ namespace render
 			{
 				vk.m_GraphicsPipeline = INVALID_BINDLESS_INDEX;
 				vk.m_ComputePipeline = INVALID_BINDLESS_INDEX;
+
 				for (StageBindings& stage : vk.m_Stages)
 				{
 					stage.m_AreResourcesDirty = true;
@@ -489,6 +501,7 @@ namespace render
 			bool RecycleRolledOverFrameData(Device& device)
 			{
 				VulkanDevice& vk = *device.m_Vulkan;
+
 				if (vk.m_FrameDataRolloverCount == 0 || vk.m_RecordingQueue != &vk.m_Graphics ||
 					vk.m_CommandBuffer == VK_NULL_HANDLE)
 				{
@@ -497,6 +510,7 @@ namespace render
 
 				FlushVulkanUploads(device);
 				CommandQueue& queue = *vk.m_RecordingQueue;
+
 				if (!SubmitRecording(vk) || !WaitForQueue(vk, queue))
 				{
 					CORE_LOG_ERROR
@@ -508,6 +522,7 @@ namespace render
 				}
 
 				ResetFrameCommands(vk, GetFrameCommands(vk, queue));
+
 				if (!BeginCommandBuffer(vk, queue))
 				{
 					return false;
@@ -537,6 +552,7 @@ namespace render
 			bool EvictCachedSet(VulkanDevice& vk)
 			{
 				const u32 row = EvictOldestCachedSet(vk.m_DescriptorSetCache, vk.m_FrameIndex);
+
 				if (row == NO_CACHED_SET)
 				{
 					return false;
@@ -554,6 +570,7 @@ namespace render
 			void SweepCachedSets(VulkanDevice& vk)
 			{
 				SweepRetiredResources(vk.m_DescriptorSetCache);
+
 				for (const u32 row : vk.m_DescriptorSetCache.m_SweptRows)
 				{
 					DeferredDestroy item;
@@ -598,6 +615,7 @@ namespace render
 
 				// The pool can fill before the table does: it counts descriptors, and sets differ in how many they hold.
 				VkDescriptorSet set = TryAllocateSet(vk, vk.m_CachePool, layout);
+
 				for (u32 i = 0; i < MAX_EVICTIONS_PER_ALLOCATION && set == VK_NULL_HANDLE &&
 					 EvictCachedSet(vk);
 					 ++i)
@@ -620,12 +638,14 @@ namespace render
 				while (set == VK_NULL_HANDLE)
 				{
 					const bool isNewPool = vk.m_FramePoolIndex + 1 == slot.m_FramePools.size();
+
 					if (isNewPool && !AddFrameDescriptorPool(vk, slot))
 					{
 						break;
 					}
 
 					set = TryAllocateSet(vk, slot.m_FramePools[++vk.m_FramePoolIndex], layout);
+
 					if (isNewPool)
 					{
 						break; // when an empty pool refuses, another one would not do better
@@ -662,6 +682,7 @@ namespace render
 				// the cache key adds the sampler of each sampled texture
 				key.m_ResourceCount = count + textureCount;
 				u64* resources = key.m_Resources;
+
 				for (u32 i = 0; i < textureCount; ++i)
 				{
 					resources[count + i] = bound.m_Samplers != nullptr
@@ -686,6 +707,7 @@ namespace render
 
 				SweepCachedSets(vk);
 				const u32 cachedRow = FindCachedSet(vk.m_DescriptorSetCache, key, vk.m_FrameIndex);
+
 				if (cachedRow != NO_CACHED_SET)
 				{
 					++device.m_DescriptorSetCacheHitsThisFrame;
@@ -703,6 +725,7 @@ namespace render
 				for (u32 i = 0; i < textureCount; ++i)
 				{
 					const VulkanTexture* texture = FindTexture(device, bound.m_Textures[i]);
+
 					if (texture == nullptr)
 					{
 						CORE_LOG_ERROR
@@ -715,6 +738,7 @@ namespace render
 					}
 
 					VkSampler sampler = vk.m_Samplers[static_cast<u32>(texture->m_SamplerType)];
+
 					if (bound.m_Samplers != nullptr &&
 						core::FindHandlePoolItem(device.m_Samplers, bound.m_Samplers[i]) != nullptr)
 					{
@@ -737,6 +761,7 @@ namespace render
 				for (u32 i = 0; i < bound.m_StorageTextureCount; ++i)
 				{
 					const VulkanTexture* texture = FindTexture(device, bound.m_StorageTextures[i]);
+
 					if (texture == nullptr)
 					{
 						CORE_LOG_ERROR("render: storage texture slot %u is not a valid texture", i);
@@ -760,6 +785,7 @@ namespace render
 				for (u32 i = 0; i < bound.m_BufferCount; ++i)
 				{
 					const VulkanBuffer* buffer = FindBuffer(device, bound.m_Buffers[i]);
+
 					if (buffer == nullptr)
 					{
 						CORE_LOG_ERROR("render: storage buffer slot %u is not a valid buffer", i);
@@ -785,9 +811,11 @@ namespace render
 				const VkDescriptorSetLayout layout = vk.m_SetLayouts[setLayout].m_Layout;
 				VkDescriptorSet set = AllocateCacheableSet(vk, layout);
 				const bool isCacheable = set != VK_NULL_HANDLE;
+
 				if (!isCacheable)
 				{
 					set = AllocateFrameSet(vk, layout);
+
 					if (set == VK_NULL_HANDLE)
 					{
 						CORE_LOG_ERROR("render: out of Vulkan descriptor sets");
@@ -802,6 +830,7 @@ namespace render
 				}
 
 				vkUpdateDescriptorSets(vk.m_Device, count, writes, 0, nullptr);
+
 				if (isCacheable)
 				{
 					const u32 row = AddCachedSet(vk.m_DescriptorSetCache, key, vk.m_FrameIndex);
@@ -830,6 +859,7 @@ namespace render
 			bool FlushGraphicsBindings(Device& device)
 			{
 				VulkanDevice& vk = *device.m_Vulkan;
+
 				if (vk.m_GraphicsPipeline == INVALID_BINDLESS_INDEX)
 				{
 					CORE_LOG_ERROR("render: draw without a graphics pipeline");
@@ -839,6 +869,7 @@ namespace render
 
 				const VulkanGraphicsPipeline& pipeline =
 					vk.m_GraphicsPipelines[vk.m_GraphicsPipeline];
+
 				if (pipeline.m_IsBindless)
 				{
 					return true;
@@ -861,12 +892,14 @@ namespace render
 				for (const auto& stageSets : stages)
 				{
 					StageBindings& bindings = vk.m_Stages[stageSets.m_Stage];
+
 					if (IsReadingLostUniform(bindings, pipeline.m_SetKeys[stageSets.m_UniformSet]))
 					{
 						return false; // the push has logged why
 					}
 
 					const SetLayoutKey& resourceKey = pipeline.m_SetKeys[stageSets.m_ResourceSet];
+
 					if (bindings.m_AreResourcesDirty &&
 						(resourceKey.m_SamplerCount + resourceKey.m_StorageBufferCount) > 0)
 					{
@@ -902,6 +935,7 @@ namespace render
 					bindings.m_AreResourcesDirty = false;
 					const SetLayoutEntry& uniformLayout =
 						vk.m_SetLayouts[pipeline.m_SetLayouts[stageSets.m_UniformSet]];
+
 					if (bindings.m_AreUniformsDirty && uniformLayout.m_Key.m_UniformCount > 0)
 					{
 						vkCmdBindDescriptorSets
@@ -948,6 +982,7 @@ namespace render
 			bool FlushComputeBindings(Device& device)
 			{
 				VulkanDevice& vk = *device.m_Vulkan;
+
 				if (vk.m_ComputePipeline == INVALID_BINDLESS_INDEX)
 				{
 					CORE_LOG_ERROR("render: dispatch without a compute pipeline");
@@ -957,6 +992,7 @@ namespace render
 
 				const VulkanComputePipeline& pipeline = vk.m_ComputePipelines[vk.m_ComputePipeline];
 				StageBindings& bindings = vk.m_Stages[STAGE_COMPUTE];
+
 				if (IsReadingLostUniform(bindings, pipeline.m_SetKeys[COMPUTE_SET_UNIFORMS]))
 				{
 					return false; // the push has logged why
@@ -972,6 +1008,7 @@ namespace render
 						readOnlyKey.m_SamplerCount + readOnlyKey.m_StorageBufferCount;
 					const u32 readWriteCount =
 						readWriteKey.m_StorageImageCount + readWriteKey.m_StorageBufferCount;
+
 					if (readOnlyCount > 0)
 					{
 						sets[0] = GetResourceSet
@@ -1039,6 +1076,7 @@ namespace render
 
 				const SetLayoutEntry& uniformLayout =
 					vk.m_SetLayouts[pipeline.m_SetLayouts[COMPUTE_SET_UNIFORMS]];
+
 				if (bindings.m_AreUniformsDirty && uniformLayout.m_Key.m_UniformCount > 0)
 				{
 					vkCmdBindDescriptorSets
@@ -1073,6 +1111,7 @@ namespace render
 				PendingReadback readback;
 				readback.m_Size = size;
 				readback.m_Destination = destination;
+
 				if (std::exchange(vk.m_Faults.m_ShouldFailReadbackAllocation, false))
 				{
 					return readback;
@@ -1130,9 +1169,11 @@ namespace render
 				}
 
 				const u32 stackDepth = std::min(vk.m_TimerDepth, MAX_GPU_TIMERS);
+
 				for (u32 level = 0; level < stackDepth; ++level)
 				{
 					const u32 timer = vk.m_TimerStack[level];
+
 					if (timer != INVALID_BINDLESS_INDEX)
 					{
 						vkCmdWriteTimestamp2
@@ -1213,6 +1254,7 @@ namespace render
 		void CopyFrameDataStats(const VulkanDevice& vk, FrameStats& stats)
 		{
 			stats.m_FrameDataSlotCount = 0;
+
 			for (u32 slot = 0; slot < FRAME_SLOT_COUNT; ++slot)
 			{
 				const FrameDataRing& ring = vk.m_FrameSlots[slot].m_FrameData;
@@ -1231,6 +1273,7 @@ namespace render
 		bool BeginVulkanFrame(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_IsDeviceLost)
 			{
 				CORE_LOG_ERROR("render: the Vulkan device is lost; no new frame");
@@ -1246,6 +1289,7 @@ namespace render
 			VulkanFrameSlot& slot = vk.m_FrameSlots[vk.m_CurrentFrameSlot];
 			device.m_UploadRingMemory = slot.m_UploadRingMemory;
 			ResetFrameCommands(vk, slot.m_GraphicsCommands);
+
 			if (slot.m_ComputeCommands.m_Pool != VK_NULL_HANDLE)
 			{
 				ResetFrameCommands(vk, slot.m_ComputeCommands);
@@ -1264,6 +1308,7 @@ namespace render
 			vk.m_HasLostWork = false;
 			vk.m_RecordedLayoutChanges.clear();
 			vk.m_ComputeWaitValue = 0;
+
 			for (StageBindings& stage : vk.m_Stages)
 			{
 				stage = StageBindings{};
@@ -1275,6 +1320,7 @@ namespace render
 			vk.m_IsRenderPassOpen = false;
 			vk.m_IsComputePassOpen = false;
 			ResetBindings(vk);
+
 			if (!BeginCommandBuffer(vk, vk.m_Graphics))
 			{
 				return false;
@@ -1284,6 +1330,7 @@ namespace render
 			// The earlier frames' accesses finish before this frame's begin: every frame reuses the same cull outputs, indirect
 			// arguments and aliased transient textures, which no pass orders against another frame.
 			FullBarrier(vk.m_CommandBuffer);
+
 			if (vk.m_TimestampPool != VK_NULL_HANDLE)
 			{
 				vkCmdResetQueryPool
@@ -1311,6 +1358,7 @@ namespace render
 		void FlushVulkanUploads(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (device.m_PendingCopies.empty() || vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				return;
@@ -1328,11 +1376,13 @@ namespace render
 			FlushMapped(vk, frameSlot.m_UploadRingAllocation, 0, device.m_UploadRingOffset);
 			// earlier reads of the destinations finish before the copies overwrite them
 			FullBarrier(vk.m_CommandBuffer);
+
 			for (const UploadCopy& copy : device.m_PendingCopies)
 			{
 				if (core::IsNullHandle(copy.m_DestinationTexture))
 				{
 					const VulkanBuffer* destination = FindBuffer(device, copy.m_DestinationBuffer);
+
 					if (destination == nullptr)
 					{
 						continue;
@@ -1356,6 +1406,7 @@ namespace render
 				}
 
 				VulkanTexture* texture = FindTexture(device, copy.m_DestinationTexture);
+
 				if (texture == nullptr)
 				{
 					continue;
@@ -1422,6 +1473,7 @@ namespace render
 			FlushVulkanUploads(device);
 			CommandQueue& queue = *vk.m_RecordingQueue;
 			const bool isDone = SubmitRecording(vk) && WaitForQueue(vk, queue);
+
 			if (!isDone)
 			{
 				CORE_LOG_ERROR
@@ -1437,6 +1489,7 @@ namespace render
 			// ring any number of times (each recycle took one of the MAX_COMMAND_BUFFERS_PER_FRAME before). The timestamp reset and
 			// the frame-start timestamp were in the first buffer and have executed; later timestamps go into the new buffers.
 			ResetFrameCommands(vk, GetFrameCommands(vk, queue));
+
 			if (!BeginCommandBuffer(vk, queue))
 			{
 				return false;
@@ -1488,6 +1541,7 @@ namespace render
 						device.m_Capabilities.m_TimestampPeriodNs / NANOSECONDS_PER_MILLISECOND;
 					device.m_LastFrameGpuMilliseconds =
 						static_cast<double>(ticks(1) - ticks(0)) * period;
+
 					for (u32 t = 0; t < vk.m_TimerCount; ++t)
 					{
 						if (!isAvailable(2 + 2 * t) || !isAvailable(3 + 2 * t))
@@ -1512,6 +1566,7 @@ namespace render
 		bool EndVulkanFrame(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_RecordingQueue == &vk.m_Compute)
 			{
 				EndVulkanAsyncCompute(device);
@@ -1524,6 +1579,7 @@ namespace render
 				device.m_BufferReadbacks.clear();
 				device.m_TextureReadbacks.clear();
 				vk.m_IsFrameOpen = false;
+
 				if (vkDeviceWaitIdle(vk.m_Device) != VK_SUCCESS)
 				{
 					vk.m_IsDeviceLost = true; // RunDeferredDestroys then holds the destroys back
@@ -1543,6 +1599,7 @@ namespace render
 			readbacks.clear();
 			// false: a queued request gets no bytes, so the frame reports failure
 			bool isEveryReadbackRecorded = true;
+
 			// Queued texture readbacks, in queue order, after every pass of the frame. A texture destroyed since the request is
 			// skipped; the size fit in u32 when it was queued (QueueTextureReadback; 16384 x 16384 RGBA32F is 4 GiB).
 			for (const TextureReadback& request : device.m_TextureReadbacks)
@@ -1568,6 +1625,7 @@ namespace render
 				);
 
 				PendingReadback readback = CreateReadback(vk, size, request.m_Destination);
+
 				if (readback.m_Buffer == VK_NULL_HANDLE)
 				{
 					// The staging allocation failed: a copy into VK_NULL_HANDLE is undefined, so the frame goes without the pixels.
@@ -1607,9 +1665,11 @@ namespace render
 			}
 
 			device.m_TextureReadbacks.clear();
+
 			if (!device.m_BufferReadbacks.empty())
 			{
 				FullBarrier(vk.m_CommandBuffer);
+
 				for (const BufferReadback& request : device.m_BufferReadbacks)
 				{
 					if (request.m_Size == 0)
@@ -1618,6 +1678,7 @@ namespace render
 					}
 
 					const VulkanBuffer* source = FindBuffer(device, request.m_Source);
+
 					if (source == nullptr)
 					{
 						CORE_LOG_ERROR
@@ -1667,6 +1728,7 @@ namespace render
 			}
 
 			FullBarrier(vk.m_CommandBuffer);
+
 			if (!readbacks.empty())
 			{
 				HostReadBarrier(vk.m_CommandBuffer);
@@ -1692,6 +1754,7 @@ namespace render
 
 			const bool isSubmitted = SubmitRecording(vk);
 			const bool isDone = isSubmitted && WaitForGraphics(vk);
+
 			if (isDone)
 			{
 				device.m_CompletedFrameNumber = device.m_FrameNumber;
@@ -1713,6 +1776,7 @@ namespace render
 			}
 
 			vk.m_IsFrameOpen = false;
+
 			for (PendingReadback& readback : readbacks)
 			{
 				// A frame that is missing work would copy out whatever the missing work should have overwritten.
@@ -1738,6 +1802,7 @@ namespace render
 			}
 
 			device.m_LastFrameGpuTimings.clear();
+
 			if (isDone && vk.m_TimestampPool != VK_NULL_HANDLE)
 			{
 				ReadFrameGpuTimings(device, vk);
@@ -1752,6 +1817,7 @@ namespace render
 		bool BeginVulkanRenderPass(Device& device, const RenderPassDesc& desc)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_IsRenderPassOpen || vk.m_IsComputePassOpen)
 			{
 				CORE_LOG_ERROR("render: a pass is already open");
@@ -1760,6 +1826,7 @@ namespace render
 			}
 
 			RecycleRolledOverFrameData(device); // a failure leaves no command buffer, refused below
+
 			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				// A failed submit or section switch (a lost device, for one): the rest of the frame records nothing.
@@ -1774,6 +1841,7 @@ namespace render
 			}
 
 			DefineUntouchedLayouts(vk);
+
 			if (!ConsumePlannedPassEntry(vk))
 			{
 				FullBarrier(vk.m_CommandBuffer);
@@ -1901,12 +1969,14 @@ namespace render
 		void EndVulkanRenderPass(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (!vk.m_IsRenderPassOpen)
 			{
 				return;
 			}
 
 			vkCmdEndRendering(vk.m_CommandBuffer);
+
 			if (device.m_IsRenderPassLabelled)
 			{
 				PopVulkanDebugGroup(device);
@@ -1928,6 +1998,7 @@ namespace render
 		void BindVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				return; // dropped with the rest of the frame (DropRecording)
@@ -1973,6 +2044,7 @@ namespace render
 
 			vk.m_GraphicsPipeline = handle.m_Index;
 			vk.m_GraphicsPipelineGeneration = handle.m_Generation;
+
 			// Another pipeline may have another layout, which disturbs the bound sets: rebind every set at the next draw (the
 			// sets themselves come from the cache). Layouts are not compared for compatibility, so every change counts.
 			for (u32 stage = STAGE_VERTEX; stage <= STAGE_FRAGMENT; ++stage)
@@ -1991,6 +2063,7 @@ namespace render
 		)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				return;
@@ -2002,9 +2075,11 @@ namespace render
 			const u32 boundCount = std::min(count, MAX_VERTEX_SLOTS);
 
 			const u32 slotBits = ((1u << boundCount) - 1u) << firstSlot;
+
 			for (u32 i = 0; i < boundCount; ++i)
 			{
 				const VulkanBuffer* buffer = FindBuffer(device, buffers[i]);
+
 				if (buffer == nullptr)
 				{
 					CORE_LOG_ERROR
@@ -2034,6 +2109,7 @@ namespace render
 			}
 
 			const VulkanBuffer* buffer = FindBuffer(device, handle);
+
 			if (buffer == nullptr)
 			{
 				CORE_LOG_ERROR("render: index buffer is not a valid buffer");
@@ -2057,9 +2133,11 @@ namespace render
 		)
 		{
 			StageBindings& bindings = device.m_Vulkan->m_Stages[stage];
+
 			for (u32 i = 0; i < count && firstSlot + i < MAX_BOUND_STORAGE_BUFFERS; ++i)
 			{
 				BufferHandle& bound = bindings.m_StorageBuffers[firstSlot + i];
+
 				if (bound != buffers[i])
 				{
 					bound = buffers[i];
@@ -2081,6 +2159,7 @@ namespace render
 			StageBindings& bindings = vk.m_Stages[stage];
 			const bool isOnComputeQueue =
 				stage == STAGE_COMPUTE && vk.m_RecordingQueue == &vk.m_Compute;
+
 			for (u32 i = 0; i < count && firstSlot + i < MAX_BOUND_TEXTURES; ++i)
 			{
 				TextureHandle& boundTexture = bindings.m_Textures[firstSlot + i];
@@ -2092,6 +2171,7 @@ namespace render
 				const VulkanTexture* native = isOnComputeQueue && vk.m_QueueFamilyCount > 1
 					? FindTexture(device, texture)
 					: nullptr;
+
 				if (native != nullptr && native->m_RestingLayout != VK_IMAGE_LAYOUT_GENERAL)
 				{
 					CORE_LOG_ERROR
@@ -2121,6 +2201,7 @@ namespace render
 		)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (slot >= MAX_UNIFORM_SLOTS || size > UNIFORM_SECTION_BYTES)
 			{
 				CORE_LOG_ERROR
@@ -2139,6 +2220,7 @@ namespace render
 			u64 requiredBytes = alignedOffset + UNIFORM_SECTION_BYTES;
 			// The current slot's ring; a growth or rollover below replaces what it refers to.
 			FrameDataRing& ring = GetCurrentFrameDataRing(vk);
+
 			if (requiredBytes > ring.m_Capacity && !GrowFrameDataRing(vk, requiredBytes))
 			{
 				// A fresh ring of the same size takes the bound slots, and the push follows them.
@@ -2184,6 +2266,7 @@ namespace render
 		void PushVulkanConstants(Device& device, const void* data, u32 size)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				return;
@@ -2271,6 +2354,7 @@ namespace render
 		)
 		{
 			const VulkanBuffer* buffer = FindBuffer(device, arguments);
+
 			if (buffer == nullptr || !PrepareIndexedDraw(device))
 			{
 				return false;
@@ -2317,6 +2401,7 @@ namespace render
 		{
 			const VulkanBuffer* buffer = FindBuffer(device, arguments);
 			const VulkanBuffer* count = FindBuffer(device, countBuffer);
+
 			if (buffer == nullptr || !PrepareIndexedDraw(device))
 			{
 				return false;
@@ -2378,6 +2463,7 @@ namespace render
 		)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_IsRenderPassOpen || vk.m_IsComputePassOpen ||
 				readWriteBufferCount > MAX_BOUND_STORAGE_BUFFERS ||
 				readWriteTextureCount > MAX_BOUND_STORAGE_TEXTURES)
@@ -2388,6 +2474,7 @@ namespace render
 			}
 
 			RecycleRolledOverFrameData(device); // a failure leaves no command buffer, refused below
+
 			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				CORE_LOG_ERROR("render: no command buffer for a compute pass");
@@ -2396,9 +2483,11 @@ namespace render
 			}
 
 			DefineUntouchedLayouts(vk);
+
 			for (u32 i = 0; i < readWriteTextureCount; ++i)
 			{
 				VulkanTexture* texture = FindTexture(device, readWriteTextures[i]);
+
 				if (texture == nullptr || texture->m_RestingLayout != VK_IMAGE_LAYOUT_GENERAL)
 				{
 					CORE_LOG_ERROR
@@ -2413,6 +2502,7 @@ namespace render
 				// An aliased storage texture is written first in a frame (a frame-graph transient): its old contents are not needed.
 				const bool isFirstWrite =
 					texture->m_IsAliased && texture->m_StorageWriteFrame != vk.m_FrameIndex;
+
 				if (vk.m_IsInPlannedBarriers)
 				{
 					// the plan discarded a first write already
@@ -2428,6 +2518,7 @@ namespace render
 			}
 
 			vk.m_ComputeReadWriteTextureCount = readWriteTextureCount;
+
 			if (!ConsumePlannedPassEntry(vk))
 			{
 				FullBarrier(vk.m_CommandBuffer);
@@ -2450,6 +2541,7 @@ namespace render
 		void BindVulkanComputePipeline(Device& device, ComputePipelineHandle handle)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
 				return;
@@ -2499,6 +2591,7 @@ namespace render
 		void EndVulkanComputePass(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (!vk.m_IsComputePassOpen)
 			{
 				return;
@@ -2514,6 +2607,7 @@ namespace render
 		void BeginVulkanAsyncCompute(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (!HasTier(device.m_Capabilities, DEVICE_TIER_ASYNC_COMPUTE) ||
 				vk.m_RecordingQueue != &vk.m_Graphics || vk.m_IsRenderPassOpen ||
 				vk.m_IsComputePassOpen || vk.m_CommandBuffer == VK_NULL_HANDLE)
@@ -2524,6 +2618,7 @@ namespace render
 			CloseOpenGpuTimers(vk);
 			// Uploads recorded so far go with the graphics work the compute queue waits for.
 			FlushVulkanUploads(device);
+
 			if (!SubmitRecording(vk))
 			{
 				ResetBindings(vk); // the rest of the frame records nothing
@@ -2543,12 +2638,14 @@ namespace render
 		void EndVulkanAsyncCompute(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_RecordingQueue != &vk.m_Compute)
 			{
 				return;
 			}
 
 			EndVulkanComputePass(device);
+
 			if (!SubmitRecording(vk))
 			{
 				// The graphics work that follows would read what the compute passes never wrote: none of it is recorded.
@@ -2564,6 +2661,7 @@ namespace render
 			}
 
 			vk.m_ComputeWaitValue = vk.m_Compute.m_TimelineValue;
+
 			if (!BeginCommandBuffer(vk, vk.m_Graphics))
 			{
 				CORE_LOG_ERROR
@@ -2579,6 +2677,7 @@ namespace render
 		void PushVulkanDebugGroup(Device& device, const char* name)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (!vk.m_HasDebugUtils || vk.m_CommandBuffer == VK_NULL_HANDLE || name == nullptr ||
 				name[0] == 0)
 			{
@@ -2595,6 +2694,7 @@ namespace render
 		void PopVulkanDebugGroup(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_HasDebugUtils && vk.m_CommandBuffer != VK_NULL_HANDLE)
 			{
 				vkCmdEndDebugUtilsLabelEXT(vk.m_CommandBuffer);
@@ -2604,6 +2704,7 @@ namespace render
 		void BeginVulkanGpuTimer(Device& device, const char* name)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_TimestampPool == VK_NULL_HANDLE || vk.m_TimerCount >= MAX_GPU_TIMERS ||
 				vk.m_TimerDepth >= MAX_GPU_TIMERS || vk.m_RecordingQueue != &vk.m_Graphics ||
 				vk.m_CommandBuffer == VK_NULL_HANDLE)
@@ -2635,6 +2736,7 @@ namespace render
 		void EndVulkanGpuTimer(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_TimerDepth == 0)
 			{
 				return;
@@ -2643,6 +2745,7 @@ namespace render
 			--vk.m_TimerDepth;
 			const u32 timer = vk.m_TimerDepth < MAX_GPU_TIMERS ? vk.m_TimerStack[vk.m_TimerDepth]
 															   : INVALID_BINDLESS_INDEX;
+
 			if (timer == INVALID_BINDLESS_INDEX || vk.m_RecordingQueue != &vk.m_Graphics ||
 				vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
@@ -2697,6 +2800,7 @@ namespace render
 				};
 
 				VkPipelineStageFlags2 result = VK_PIPELINE_STAGE_2_NONE;
+
 				for (const StageBit& bit : STAGE_BITS)
 				{
 					result |=
@@ -2748,6 +2852,7 @@ namespace render
 				};
 
 				VkAccessFlags2 result = VK_ACCESS_2_NONE;
+
 				for (const AccessBit& bit : ACCESS_BITS)
 				{
 					result |= HasFlag(access, bit.m_Access) ? bit.m_Vulkan : VK_ACCESS_2_NONE;
@@ -2803,6 +2908,7 @@ namespace render
 		)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (vk.m_IsRenderPassOpen || vk.m_IsComputePassOpen)
 			{
 				CORE_LOG_ERROR("render: planned transitions recorded inside a pass");
@@ -2819,6 +2925,7 @@ namespace render
 			vk.m_IsPassEntryPlanned = true;
 			vk.m_PlannedImageBarriers.clear();
 			vk.m_PlannedBufferBarriers.clear();
+
 			for (u32 i = 0; i < count; ++i)
 			{
 				const ResourceTransition& transition = transitions[i];
@@ -2870,6 +2977,7 @@ namespace render
 					);
 
 					SetTrackedLayout(vk, *texture, newLayout);
+
 					// The frame graph's texture rows never end in UNDEFINED; a caller's own row could.
 					if (newLayout == VK_IMAGE_LAYOUT_UNDEFINED)
 					{

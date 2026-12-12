@@ -34,6 +34,7 @@ namespace
 		SocketConnections connections;
 		connections.m_SourceSockets.assign(socketCount, ui::INVALID_INDEX);
 		connections.m_OwnerNodes.assign(socketCount, ui::INVALID_INDEX);
+
 		for (const ui::LinkRow& link : view.m_Links)
 		{
 			if (link.m_ToSocket < socketCount &&
@@ -78,6 +79,7 @@ namespace
 		const u32 sourceSocket = position >= node.m_OutputCount
 			? connections.m_SourceSockets[socketIndex]
 			: ui::INVALID_INDEX;
+
 		if (sourceSocket == ui::INVALID_INDEX)
 		{
 			return saved;
@@ -87,6 +89,7 @@ namespace
 		const u32 sourceNode = sourceSocket < connections.m_OwnerNodes.size()
 			? connections.m_OwnerNodes[sourceSocket]
 			: ui::INVALID_INDEX;
+
 		if (sourceNode != ui::INVALID_INDEX)
 		{
 			const ui::NodeRow& source = view.m_Nodes[sourceNode];
@@ -135,6 +138,7 @@ namespace
 		snapshot.m_InputCount = node.m_InputCount;
 		const u32 socketCount = CountNodeSockets(view, node);
 		snapshot.m_Sockets.reserve(socketCount);
+
 		for (u32 position = 0; position < socketCount; ++position)
 		{
 			snapshot.m_Sockets.push_back(SnapshotSocket(view, connections, node, position));
@@ -153,6 +157,7 @@ namespace
 	{
 		const ui::NodeRow& node = view.m_Nodes[nodeIndex];
 		const u32 socketCount = CountNodeSockets(view, node);
+
 		if (before.m_Key != node.m_Key || before.m_Position != node.m_Position ||
 			before.m_Width != node.m_Width ||
 			before.m_Flags != (node.m_Flags & ~IGNORED_NODE_FLAGS) ||
@@ -190,6 +195,7 @@ namespace
 		explicit NodeKeyIndex(const editor::NavigationSnapshot& snapshot)
 		{
 			m_Entries.reserve(snapshot.m_Nodes.size());
+
 			for (u32 nodeIndex = 0; nodeIndex < snapshot.m_Nodes.size(); ++nodeIndex)
 			{
 				m_Entries.push_back({ snapshot.m_Nodes[nodeIndex].m_Key, nodeIndex });
@@ -255,6 +261,7 @@ namespace
 		// `+ 0.0f` folds -0 into +0, which compare equal and so must hash equal.
 		const f32 parts[] = { position.x + 0.0f, position.y + 0.0f, size.x + 0.0f, size.y + 0.0f };
 		u64 hash = core::Fnv1a64(title);
+
 		for (const f32 part : parts)
 		{
 			hash = core::Fnv1a64Number(std::bit_cast<u32>(part), hash);
@@ -295,6 +302,7 @@ namespace
 	{
 		std::vector<FramesEntry> beforeEntries;
 		beforeEntries.reserve(before.m_Frames.size());
+
 		for (u32 index = 0; index < before.m_Frames.size(); ++index)
 		{
 			beforeEntries.push_back({ HashFrame(before.m_Frames[index]), index });
@@ -316,6 +324,7 @@ namespace
 		// nextFree[i]: the first entry at or after position i that is not taken yet (path-compressed), so N identical frames
 		// cost O(N) visits in total instead of re-walking the taken ones of their hash group each time.
 		std::vector<u32> nextFree(beforeEntries.size() + 1);
+
 		for (u32 position = 0; position < nextFree.size(); ++position)
 		{
 			nextFree[position] = position;
@@ -324,6 +333,7 @@ namespace
 		const auto findFree = [&nextFree](u32 position)
 		{
 			u32 root = position;
+
 			while (nextFree[root] != root)
 			{
 				root = nextFree[root];
@@ -351,9 +361,11 @@ namespace
 			);
 
 			u32 position = findFree(static_cast<u32>(lowerBound - beforeEntries.begin()));
+
 			while (position < beforeEntries.size() && beforeEntries[position].m_Hash == hash)
 			{
 				const u32 beforeIndex = beforeEntries[position].m_Index;
+
 				if (IsSameFrame(before.m_Frames[beforeIndex], after.m_Frames[frameIndex]))
 				{
 					nextFree[position] = position + 1; // taken
@@ -380,6 +392,7 @@ namespace editor
 		snapshot = {};
 		snapshot.m_Nodes.reserve(view.m_Nodes.size());
 		const SocketConnections connections = FindSocketConnections(view);
+
 		for (u32 nodeIndex = 0; nodeIndex < view.m_Nodes.size(); ++nodeIndex)
 		{
 			NavigationNodeSnapshot saved =
@@ -391,6 +404,7 @@ namespace editor
 		}
 
 		snapshot.m_Frames.reserve(view.m_Frames.size());
+
 		for (u32 frameIndex = 0; frameIndex < view.m_Frames.size(); ++frameIndex)
 		{
 			const ui::FrameRow& frame = view.m_Frames[frameIndex];
@@ -416,6 +430,7 @@ namespace editor
 		bool hasChangedRows = false;
 		const SocketConnections connections = FindSocketConnections(after);
 		const NodeKeyIndex keyIndex(before);
+
 		for (u32 nodeIndex = 0; nodeIndex < after.m_Nodes.size(); ++nodeIndex)
 		{
 			const NavigationNodeSnapshot* const oldNode =
@@ -427,6 +442,7 @@ namespace editor
 		}
 
 		const std::vector<u32> frameMatches = MatchFrames(before, after);
+
 		for (u32 frameIndex = 0; frameIndex < after.m_Frames.size(); ++frameIndex)
 		{
 			const bool hasMatch = frameMatches[frameIndex] != ui::INVALID_INDEX;

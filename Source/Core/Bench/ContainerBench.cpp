@@ -52,6 +52,7 @@ namespace
 	f64 MedianNanosecondsPerOperation(u64 operations, Work work)
 	{
 		f64 samples[SAMPLE_COUNT] = {};
+
 		for (u32 i = 0; i < SAMPLE_COUNT; ++i)
 		{
 			const auto start = std::chrono::steady_clock::now();
@@ -102,11 +103,13 @@ namespace
 			std::vector<Slot> old = std::move(m_Slots);
 			m_Slots.assign(capacity, Slot{});
 			const u64 mask = capacity - 1;
+
 			for (const Slot& slot : old)
 			{
 				if (slot.m_IsUsed)
 				{
 					u64 index = HashKey(slot.m_Key) & mask;
+
 					while (m_Slots[index].m_IsUsed)
 					{
 						index = (index + 1) & mask;
@@ -126,6 +129,7 @@ namespace
 
 			const u64 mask = m_Slots.size() - 1;
 			u64 index = HashKey(key) & mask;
+
 			while (m_Slots[index].m_IsUsed)
 			{
 				if (m_Slots[index].m_Key == key)
@@ -156,6 +160,7 @@ namespace
 
 			const u64 mask = m_Slots.size() - 1;
 			u64 index = HashKey(key) & mask;
+
 			while (m_Slots[index].m_IsUsed)
 			{
 				if (m_Slots[index].m_Key == key)
@@ -180,15 +185,18 @@ namespace
 		bool Erase(u64 key)
 		{
 			u64 hole = FindIndex(key);
+
 			if (hole == ~0ull)
 			{
 				return false;
 			}
 
 			const u64 mask = m_Slots.size() - 1;
+
 			for (u64 next = (hole + 1) & mask; m_Slots[next].m_IsUsed; next = (next + 1) & mask)
 			{
 				const u64 home = HashKey(m_Slots[next].m_Key) & mask;
+
 				if (((next - home) & mask) >= ((next - hole) & mask))
 				{
 					m_Slots[hole] = m_Slots[next];
@@ -227,6 +235,7 @@ namespace
 			const u64 mask = m_Slots.size() - 1;
 			u64 index = HashKey(slot.m_Key) & mask;
 			slot.m_Distance = 1;
+
 			for (;; index = (index + 1) & mask, ++slot.m_Distance)
 			{
 				if (m_Slots[index].m_Distance < slot.m_Distance)
@@ -241,6 +250,7 @@ namespace
 		{
 			const u64 mask = m_Slots.size() - 1;
 			const u64 placed = index;
+
 			while (m_Slots[index].m_Distance != 0)
 			{
 				if (m_Slots[index].m_Distance < slot.m_Distance)
@@ -261,6 +271,7 @@ namespace
 		{
 			std::vector<Slot> old = std::move(m_Slots);
 			m_Slots.assign(capacity, Slot{});
+
 			for (const Slot& slot : old)
 			{
 				if (slot.m_Distance != 0)
@@ -279,9 +290,11 @@ namespace
 
 			const u64 mask = m_Slots.size() - 1;
 			u64 index = HashKey(key) & mask;
+
 			for (u32 distance = 1;; index = (index + 1) & mask, ++distance)
 			{
 				const Slot& slot = m_Slots[index];
+
 				if (slot.m_Distance < distance)
 				{
 					++m_Count;
@@ -314,9 +327,11 @@ namespace
 
 			const u64 mask = m_Slots.size() - 1;
 			u64 index = HashKey(key) & mask;
+
 			for (u32 distance = 1;; index = (index + 1) & mask, ++distance)
 			{
 				const Slot& slot = m_Slots[index];
+
 				if (slot.m_Distance < distance)
 				{
 					return ~0ull;
@@ -339,12 +354,14 @@ namespace
 		bool Erase(u64 key)
 		{
 			u64 hole = FindIndex(key);
+
 			if (hole == ~0ull)
 			{
 				return false;
 			}
 
 			const u64 mask = m_Slots.size() - 1;
+
 			for (u64 next = (hole + 1) & mask; m_Slots[next].m_Distance > 1;
 				 next = (next + 1) & mask)
 			{
@@ -421,9 +438,11 @@ namespace
 		u64 FindFree(u64 hash) const
 		{
 			u64 group = (hash >> FRAGMENT_BITS) & m_GroupMask;
+
 			for (u64 step = 1;; ++step)
 			{
 				const u32 free = MatchFree(m_Control.data() + group * GROUP_WIDTH);
+
 				if (free != 0)
 				{
 					return group * GROUP_WIDTH + static_cast<u32>(std::countr_zero(free));
@@ -439,6 +458,7 @@ namespace
 		{
 			const u64 capacity = m_Control.size();
 			u64 groups = capacity == 0 ? 1 : capacity / GROUP_WIDTH;
+
 			if (m_Count * 2 * SWISS_LOAD_DENOMINATOR >= capacity * SWISS_LOAD_NUMERATOR)
 			{
 				groups *= 2;
@@ -448,6 +468,7 @@ namespace
 			std::vector<Slot> oldSlots = std::move(m_Slots);
 			const u64 count = m_Count;
 			Init(groups);
+
 			for (u64 slot = 0; slot < oldControl.size(); ++slot)
 			{
 				if (oldControl[slot] >= 0)
@@ -472,9 +493,11 @@ namespace
 
 			const i8 fragment = static_cast<i8>(hash & FRAGMENT_MASK);
 			u64 group = (hash >> FRAGMENT_BITS) & m_GroupMask;
+
 			for (u64 step = 1;; ++step)
 			{
 				const i8* control = m_Control.data() + group * GROUP_WIDTH;
+
 				for (u32 match = MatchMask(control, fragment); match != 0; match &= match - 1)
 				{
 					const u64 slot =
@@ -506,6 +529,7 @@ namespace
 		{
 			const u64 hash = HashKey(key);
 			const u64 found = FindIndex(key, hash);
+
 			if (found != ~0ull)
 			{
 				return m_Slots[found].m_Value;
@@ -517,6 +541,7 @@ namespace
 			}
 
 			u64 index = FindFree(hash);
+
 			if (m_Control[index] == CONTROL_EMPTY && m_GrowthLeft == 0)
 			{
 				Rehash();
@@ -536,12 +561,14 @@ namespace
 		bool Erase(u64 key)
 		{
 			const u64 index = FindIndex(key, HashKey(key));
+
 			if (index == ~0ull)
 			{
 				return false;
 			}
 
 			const u64 group = index / GROUP_WIDTH;
+
 			if (MatchMask(m_Control.data() + group * GROUP_WIDTH, CONTROL_EMPTY) != 0)
 			{
 				m_Control[index] = CONTROL_EMPTY;
@@ -591,6 +618,7 @@ namespace
 				for (u32 r = 0; r < repeats; ++r)
 				{
 					Map map;
+
 					for (u32 i = 0; i < size; ++i)
 					{
 						map.FindOrInsert(keys.m_Keys[i]) = i;
@@ -602,6 +630,7 @@ namespace
 		);
 
 		Map map;
+
 		for (u32 i = 0; i < size; ++i)
 		{
 			map.FindOrInsert(keys.m_Keys[i]) = i;
@@ -615,6 +644,7 @@ namespace
 				[&](u32)
 				{
 					u64 sum = 0;
+
 					for (u32 r = 0; r < repeats; ++r)
 					{
 						for (const u64 key : queries)
@@ -631,6 +661,7 @@ namespace
 
 		row.m_Hit = lookUp(keys.m_Lookups);
 		row.m_Miss = lookUp(keys.m_Misses);
+
 		if constexpr (requires { map.Erase(u64{}); })
 		{
 			std::vector<u64> live = keys.m_Keys;
@@ -640,6 +671,7 @@ namespace
 				[&](u32 sample)
 				{
 					const u64 first = static_cast<u64>(sample) * CHURN_STEPS;
+
 					for (u64 i = first; i < first + CHURN_STEPS; ++i)
 					{
 						u64& key = live[keys.m_ChurnVictims[i]];
@@ -676,11 +708,13 @@ namespace
 		);
 
 		std::mt19937_64 random(RANDOM_SEED);
+
 		for (const u32 size : MAP_SIZES)
 		{
 			MapKeys keys;
 			keys.m_Keys.resize(size);
 			keys.m_Misses.resize(size);
+
 			for (u32 i = 0; i < size; ++i)
 			{
 				keys.m_Keys[i] = random();
@@ -691,6 +725,7 @@ namespace
 			std::shuffle(keys.m_Lookups.begin(), keys.m_Lookups.end(), random);
 			keys.m_ChurnVictims.resize(static_cast<u64>(SAMPLE_COUNT) * CHURN_STEPS);
 			keys.m_ChurnKeys.resize(keys.m_ChurnVictims.size());
+
 			for (u64 i = 0; i < keys.m_ChurnVictims.size(); ++i)
 			{
 				keys.m_ChurnVictims[i] = static_cast<u32>(random() % size);
@@ -739,6 +774,7 @@ namespace
 	{
 		table.m_Rows.assign(capacity, core::SlotRow{});
 		table.m_FreeHead = core::SLOT_INDEX_NONE;
+
 		for (u32 i = capacity; i > 0; --i)
 		{
 			table.m_Rows[i - 1].m_NextFreeOrState = table.m_FreeHead;
@@ -749,6 +785,7 @@ namespace
 	CONTAINER_BENCH_NOINLINE u32 AllocateLifo(LifoTable& table)
 	{
 		const u32 slot = table.m_FreeHead;
+
 		if (slot == core::SLOT_INDEX_NONE)
 		{
 			return core::SLOT_INDEX_NONE;
@@ -797,12 +834,14 @@ namespace
 		}
 
 		std::vector<u32> order(capacity);
+
 		for (u32 i = 0; i < capacity; ++i)
 		{
 			order[i] = i;
 		}
 
 		std::shuffle(order.begin(), order.end(), random);
+
 		for (u32 i = 0; i < capacity - live; ++i)
 		{
 			free(order[i]);
@@ -836,6 +875,7 @@ namespace
 			const u32 live = SLOT_CAPACITY / PERCENT * percent;
 			std::mt19937 random(RANDOM_SEED + percent);
 			std::vector<u32> victims(SLOT_CHURN_OPERATIONS);
+
 			for (u32& victim : victims)
 			{
 				victim = static_cast<u32>(random() % live);
@@ -912,6 +952,7 @@ namespace
 				[&](u32)
 				{
 					u64 sum = 0;
+
 					for (u32 slot = 0; slot < table.m_Capacity; ++slot)
 					{
 						if (core::IsSlotInUse(table, slot))
@@ -949,6 +990,7 @@ namespace
 				[&](u32)
 				{
 					u64 sum = 0;
+
 					for (u32 slot = core::NextLiveSlot(table, 0); slot != core::SLOT_INDEX_NONE;
 						 slot = core::NextLiveSlot(table, slot + 1))
 					{
@@ -990,6 +1032,7 @@ namespace
 		);
 
 		std::printf("%9s %7s %14s %14s\n", "capacity", "in use", "visit rows", "visit ForEach");
+
 		for (const u32 capacity : POOL_CAPACITIES)
 		{
 			for (const u32 percent : OCCUPANCY_PERCENTS)
@@ -999,6 +1042,7 @@ namespace
 					core::CreateHandlePool<PoolItem>(capacity, core::HeapAllocator());
 
 				std::vector<core::Handle<PoolItem>> handles;
+
 				for (u32 i = 0; i < capacity; ++i)
 				{
 					handles.push_back(core::AllocateHandle
@@ -1013,6 +1057,7 @@ namespace
 
 				std::mt19937 random(RANDOM_SEED + capacity + percent);
 				std::shuffle(handles.begin(), handles.end(), random);
+
 				for (u32 i = 0; i < capacity - live; ++i)
 				{
 					core::FreeHandle(pool, handles[i]);
@@ -1026,6 +1071,7 @@ namespace
 					[&](u32)
 					{
 						u64 sum = 0;
+
 						for (u32 r = 0; r < repeats; ++r)
 						{
 							for (u32 slot = 0; slot < pool.m_Slots.m_Capacity; ++slot)
@@ -1047,6 +1093,7 @@ namespace
 					[&](u32)
 					{
 						u64 sum = 0;
+
 						for (u32 r = 0; r < repeats; ++r)
 						{
 							core::ForEachLiveSlot

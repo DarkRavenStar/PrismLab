@@ -20,16 +20,19 @@ namespace graph::bench
 		out.clear();
 		const char* cursor = text.data();
 		const char* const end = text.data() + text.size();
+
 		while (true)
 		{
 			u32 count = 0;
 			const std::from_chars_result result = std::from_chars(cursor, end, count);
+
 			if (result.ec != std::errc{} || count == 0)
 			{
 				break;
 			}
 
 			out.push_back(count);
+
 			if (result.ptr == end)
 			{
 				return true;

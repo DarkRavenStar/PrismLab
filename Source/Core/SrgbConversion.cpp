@@ -28,6 +28,7 @@ namespace core
 		static const std::array<f32, SRGB_DECODE_TABLE_SIZE> table = []
 		{
 			std::array<f32, SRGB_DECODE_TABLE_SIZE> values = {};
+
 			for (u32 i = 0; i < values.size(); ++i)
 			{
 				values[i] = SrgbToLinear(static_cast<f32>(i) / SRGB_CHANNEL_MAX);
@@ -44,6 +45,7 @@ namespace core
 		static const std::array<u8, SRGB_ENCODE_TABLE_SIZE + 1> table = []
 		{
 			std::array<u8, SRGB_ENCODE_TABLE_SIZE + 1> values = {};
+
 			for (u32 i = 0; i < values.size(); ++i)
 			{
 				const f32 encoded =

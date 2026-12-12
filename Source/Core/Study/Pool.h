@@ -39,6 +39,7 @@ namespace core
 	[[nodiscard]] Pool<T> CreatePool(u32 capacity, Allocator allocator)
 	{
 		static_assert(std::is_trivially_destructible_v<T>);
+
 		if (capacity > POOL_MAXIMUM_CAPACITY)
 		{
 			// refused before allocating: a heap may hand out a huge block lazily and the zero fill below would touch all of it
@@ -53,12 +54,14 @@ namespace core
 		// Stop at the first failed allocation: allocating the other arrays after one failed would commit memory for nothing
 		// (a 4 TiB pool whose item array failed still committed 16-36 GB on Windows and grew the pagefile).
 		pool.m_Items = AllocateZeroedArray<T>(allocator, slotCount);
+
 		if (!pool.m_Items)
 		{
 			return {}; // empty pool: m_Items == nullptr, capacity 0
 		}
 
 		pool.m_NextFree = AllocateZeroedArray<u32>(allocator, slotCount);
+
 		if (!pool.m_NextFree)
 		{
 			DestroyPool(pool); // frees what was allocated and leaves an empty pool
@@ -67,6 +70,7 @@ namespace core
 		}
 
 		pool.m_InUse = AllocateZeroedArray<u8>(allocator, slotCount);
+
 		if (!pool.m_InUse)
 		{
 			DestroyPool(pool); // frees what was allocated and leaves an empty pool
@@ -88,6 +92,7 @@ namespace core
 	{
 		// creation allocated at least one slot
 		const u64 slotCount = pool.m_Capacity ? pool.m_Capacity : 1;
+
 		if (IsValid(pool.m_Allocator))
 		{
 			FreeArray(pool.m_Allocator, pool.m_Items, slotCount);

@@ -34,6 +34,7 @@ TEST_CASE("StatsPanelDrawsAFrame")
 	StatsHistory history;
 	PushStats(history, stats);
 	Capabilities capabilities;
+
 	for (int frame = 0; frame < 3;
 		 ++frame) // a new window draws nothing on its first frame (it sizes itself first)
 	{
@@ -57,6 +58,7 @@ TEST_CASE("StatsPanelListsFrameStatsFromTheRegistry")
 	REQUIRE(BindStatsRows(rows, registry));
 	REQUIRE(rows.m_Type != nullptr);
 	size_t fieldRowCount = 0;
+
 	for (const ui::InspectorRow& row : rows.m_Rows)
 	{
 		if (row.m_Widget != ui::InspectorWidget::GROUP_BEGIN &&
@@ -79,6 +81,7 @@ TEST_CASE("StatsPanelListsFrameStatsFromTheRegistry")
 	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
 	FrameStats stats;
 	stats.m_InstancesTotal = 7;
+
 	for (int frame = 0; frame < 3; ++frame)
 	{
 		ImGui::NewFrame();

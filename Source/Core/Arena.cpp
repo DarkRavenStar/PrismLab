@@ -24,6 +24,7 @@ namespace
 		}
 
 		u64 target = core::AlignUp(requiredSize, core::ARENA_COMMIT_GRANULARITY);
+
 		if (target > arena.m_Capacity)
 		{
 			target = arena.m_Capacity;
@@ -62,6 +63,7 @@ namespace
 	{
 		MARK_UNUSED(alignment);
 		core::Arena& arena = *static_cast<core::Arena*>(context);
+
 		if (!IsTopAllocation(arena, memory, oldSize))
 		{
 			// shrinking anywhere is fine; the tail is lost until the next rewind
@@ -69,12 +71,14 @@ namespace
 		}
 
 		const u64 offset = static_cast<u64>(static_cast<u8*>(memory) - arena.m_Base);
+
 		if (newSize > arena.m_Capacity - offset || !EnsureCommitted(arena, offset + newSize))
 		{
 			return false;
 		}
 
 		arena.m_UsedSize = offset + newSize;
+
 		if (arena.m_UsedSize > arena.m_PeakUsedSize)
 		{
 			arena.m_PeakUsedSize = arena.m_UsedSize;
@@ -87,6 +91,7 @@ namespace
 	{
 		MARK_UNUSED(alignment);
 		core::Arena& arena = *static_cast<core::Arena*>(context);
+
 		if (IsTopAllocation(arena, memory, size))
 		{
 			arena.m_UsedSize = static_cast<u64>(static_cast<u8*>(memory) - arena.m_Base);
@@ -109,6 +114,7 @@ namespace core
 		arena.m_Backing = backing;
 		const u64 bytes = capacity ? capacity : 1;
 		arena.m_Base = static_cast<u8*>(Allocate(backing, bytes, ARENA_DEFAULT_ALIGNMENT));
+
 		if (arena.m_Base)
 		{
 			std::memset(arena.m_Base, 0, static_cast<size_t>(bytes));
@@ -173,6 +179,7 @@ namespace core
 		CORE_ASSERT(IsPowerOfTwo(alignment));
 		const u64 address = reinterpret_cast<u64>(arena.m_Base) + arena.m_UsedSize;
 		const u64 padding = (alignment - (address & (alignment - 1))) & (alignment - 1);
+
 		if (padding > arena.m_Capacity - arena.m_UsedSize ||
 			size > arena.m_Capacity - arena.m_UsedSize - padding)
 		{
@@ -180,6 +187,7 @@ namespace core
 		}
 
 		const u64 newUsedSize = arena.m_UsedSize + padding + size;
+
 		if (!EnsureCommitted(arena, newUsedSize))
 		{
 			return nullptr;
@@ -187,6 +195,7 @@ namespace core
 
 		u8* result = arena.m_Base + arena.m_UsedSize + padding;
 		arena.m_UsedSize = newUsedSize;
+
 		if (newUsedSize > arena.m_PeakUsedSize)
 		{
 			arena.m_PeakUsedSize = newUsedSize;
@@ -198,6 +207,7 @@ namespace core
 	void* AllocateFromArena(Arena& arena, u64 size, u64 alignment)
 	{
 		void* result = AllocateFromArenaUninitialized(arena, size, alignment);
+
 		if (result)
 		{
 			std::memset(result, 0, static_cast<size_t>(size));
@@ -209,6 +219,7 @@ namespace core
 	char* CopyStringToArena(Arena& arena, const char* text, u64 length)
 	{
 		char* copy = static_cast<char*>(AllocateFromArenaUninitialized(arena, length + 1, 1));
+
 		if (copy)
 		{
 			std::memcpy(copy, text, static_cast<size_t>(length));

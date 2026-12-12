@@ -77,7 +77,8 @@ namespace render
 		AUTO,
 	};
 
-	inline constexpr u32 GPU_CULL_MIN_INSTANCES = 30000; // measured crossover, see Docs/Benchmarks/Render.md
+	// measured crossover, see Docs/Benchmarks/Render.md
+	inline constexpr u32 GPU_CULL_MIN_INSTANCES = 30000;
 
 	struct GpuCullingProbe
 	{

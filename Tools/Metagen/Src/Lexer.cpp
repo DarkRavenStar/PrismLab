@@ -52,15 +52,18 @@ namespace metagen
 		const char* begin = text.data();
 		const char* end = begin + text.size();
 		const char* from = begin;
+
 		while (from < end)
 		{
 			const void* found = std::memchr(from, '[', static_cast<size_t>(end - from));
+
 			if (!found)
 			{
 				return false;
 			}
 
 			const char* bracket = static_cast<const char*>(found);
+
 			if (bracket - begin >= 2 && bracket[-1] == '/' && bracket[-2] == '/' &&
 				bracket + 1 < end && bracket[1] == '[')
 			{
@@ -100,6 +103,7 @@ namespace metagen
 		while (cursor.m_Position < cursor.m_End && !result.m_ErrorMessage)
 		{
 			const char c = *cursor.m_Position;
+
 			if (c == '\n')
 			{
 				++cursor.m_Position;
@@ -128,9 +132,11 @@ namespace metagen
 				const bool isCommentTagStart = commentTags && !hasTokenOnLine &&
 					lineEnd - cursor.m_Position >= 4 && cursor.m_Position[2] == '[' &&
 					cursor.m_Position[3] == '[';
+
 				if (isCommentTagStart)
 				{
 					const char* last = lineEnd;
+
 					while (last > cursor.m_Position &&
 						   (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t'))
 					{
@@ -172,11 +178,13 @@ namespace metagen
 				// Preprocessor directive: to the end of the line, following backslash continuations.
 				const char* begin = cursor.m_Position;
 				const char* p = begin;
+
 				while (true)
 				{
 					const void* nl = std::memchr(p, '\n', static_cast<size_t>(cursor.m_End - p));
 					const char* lineEnd = nl ? static_cast<const char*>(nl) : cursor.m_End;
 					const char* last = lineEnd;
+
 					while (last > p && (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t'))
 					{
 						--last;
@@ -197,9 +205,11 @@ namespace metagen
 			}
 
 			const char* begin = cursor.m_Position;
+
 			if (IsIdentifierStart(c))
 			{
 				const char* p = begin + 1;
+
 				while (p < cursor.m_End && IsIdentifierCharacter(*p))
 				{
 					++p;

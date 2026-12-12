@@ -42,12 +42,14 @@ TEST_CASE("HashBytes64KnownVectorAndProperties")
 	CHECK(HashBytes64(nullptr, 0, 1) != HashBytes64(nullptr, 0, 0));
 	// Every prefix length from 0 to 400 bytes (the XXH3 code paths change at 16, 128 and 240) hashes differently.
 	std::vector<u8> bytes(400);
+
 	for (size_t i = 0; i < bytes.size(); ++i)
 	{
 		bytes[i] = static_cast<u8>(i * 31 + 7);
 	}
 
 	std::set<u64> seen;
+
 	for (size_t size = 0; size <= bytes.size(); ++size)
 	{
 		seen.insert(HashBytes64(bytes.data(), size));
@@ -84,6 +86,7 @@ TEST_CASE("HashBytes128KnownVector")
 TEST_CASE("HashThroughputFnvVersusXxh3")
 {
 	std::vector<u8> bytes(16u << 20);
+
 	for (size_t i = 0; i < bytes.size(); ++i)
 	{
 		bytes[i] = static_cast<u8>(i * 2654435761u >> 24);

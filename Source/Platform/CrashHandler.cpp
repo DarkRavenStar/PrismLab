@@ -315,6 +315,7 @@ namespace
 		RaiseException(ABORT_EXCEPTION_CODE, EXCEPTION_NONCONTINUABLE, 0, nullptr);
 		// not reached: the exception filter ends the process
 		TerminateProcess(GetCurrentProcess(), ABORT_EXCEPTION_CODE);
+
 		for (;;)
 		{
 		}
@@ -1087,6 +1088,7 @@ namespace
 			}
 
 			stack_t previous = {};
+
 			if (sigaltstack(nullptr, &previous) != 0)
 			{
 				state.m_SlotInUse[i].store(0, std::memory_order_release);

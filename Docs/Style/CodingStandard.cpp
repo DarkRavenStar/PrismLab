@@ -510,6 +510,7 @@ namespace layout
     u32 SumTypes(const NodeTable& nodes)
     {
         u32 total = 0;
+
         for (u32 kind : nodes.m_Types)
         {
             total += kind;

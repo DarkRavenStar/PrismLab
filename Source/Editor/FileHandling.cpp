@@ -71,6 +71,7 @@ namespace
 		const std::string path = "/proc/" + std::to_string(processNumber) + "/stat";
 		// Read here: the file gives its size as 0, which platform::ReadWholeFile takes for an empty file.
 		std::FILE* file = std::fopen(path.c_str(), "rb");
+
 		if (file == nullptr)
 		{
 			return 0;
@@ -82,6 +83,7 @@ namespace
 
 		// The name may hold spaces and brackets itself: the fields are counted from the last ')'.
 		std::size_t space = line.rfind(')');
+
 		for (u32 field = FIRST_FIELD_AFTER_NAME;
 			 field <= START_TIME_FIELD && space != std::string_view::npos;
 			 ++field)
@@ -172,6 +174,7 @@ namespace editor
 	void CleanRecentFiles(std::vector<std::string>& recentFiles)
 	{
 		std::vector<std::string> cleaned;
+
 		for (const std::string& entry : recentFiles)
 		{
 			const bool isKnown = std::ranges::any_of
@@ -230,6 +233,7 @@ namespace editor
 		}
 
 		const bool isOnDisk = state.m_HasWritten && document.m_Revision == state.m_WrittenRevision;
+
 		if (intervalSeconds == AUTOSAVE_OFF || !document.m_IsModified || isOnDisk)
 		{
 			state.m_WaitedSeconds = 0.0f;
@@ -238,6 +242,7 @@ namespace editor
 		}
 
 		state.m_WaitedSeconds += elapsedSeconds;
+
 		if (state.m_WaitedSeconds < static_cast<f32>(intervalSeconds))
 		{
 			return false;
@@ -270,6 +275,7 @@ namespace editor
 	{
 		const std::string_view stem = FileStem(documentPath);
 		std::string path(folder);
+
 		if (!path.empty() && PATH_SEPARATORS.find(path.back()) == std::string_view::npos)
 		{
 			path += '/';
@@ -277,6 +283,7 @@ namespace editor
 
 		path += stem.empty() ? UNNAMED_DOCUMENT : stem;
 		path += '_' + std::to_string(sessionId) + '-' + std::to_string(documentSerial);
+
 		if (repeat > 0)
 		{
 			path += '-' + std::to_string(repeat);
@@ -323,6 +330,7 @@ namespace editor
 
 		std::string path = std::exchange(state.m_WrittenPath, std::string());
 		state.m_HasWritten = false;
+
 		if (IsSameFilePath(path, savedPath))
 		{
 			return ""; // the user saved over it: it is their file now
@@ -349,6 +357,7 @@ namespace editor
 	std::string_view AutosavePathOfRecord(std::string_view recordPath)
 	{
 		const std::string_view suffix = RECOVERY_RECORD_SUFFIX;
+
 		if (recordPath.size() <= suffix.size() || !recordPath.ends_with(suffix))
 		{
 			return {};
@@ -394,6 +403,7 @@ namespace editor
 	{
 #if defined(_WIN32)
 		const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processNumber);
+
 		if (process == nullptr)
 		{
 			return 0;
@@ -407,6 +417,7 @@ namespace editor
 			GetProcessTimes(process, &creationTime, &exitTime, &kernelTime, &userTime);
 
 		CloseHandle(process);
+
 		if (isRead == FALSE)
 		{
 			return 0;
@@ -426,6 +437,7 @@ namespace editor
 		}
 
 		const u64 startTime = ProcessStartTime(processNumber);
+
 		if (recordedStartTime != 0 && startTime != 0 && startTime != recordedStartTime)
 		{
 			return false; // a later process took the number
@@ -433,6 +445,7 @@ namespace editor
 
 #if defined(_WIN32)
 		const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, processNumber);
+
 		if (process == nullptr)
 		{
 			// it is there, but belongs to someone else

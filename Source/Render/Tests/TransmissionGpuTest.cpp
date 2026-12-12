@@ -103,6 +103,7 @@ namespace
 		{
 			ModelMaterial wall;
 			wall.m_Name = "wall";
+
 			for (u32 c = 0; c < 3; ++c)
 			{
 				wall.m_BaseColor[c] = wallColors[half][c];
@@ -136,6 +137,7 @@ namespace
 		sphere.m_TransmissionFactor = glass.m_Transmission;
 		sphere.m_ThicknessFactor = glass.m_Thickness;
 		sphere.m_AttenuationDistance = glass.m_AttenuationDistance;
+
 		for (u32 c = 0; c < 3; ++c)
 		{
 			sphere.m_AttenuationColor[c] = glass.m_AttenuationColor[c];
@@ -300,6 +302,7 @@ namespace
 		camera.m_Pitch = 0.0f;
 		camera.m_DistanceScale = ZOOM;
 		const size_t bytes = size_t{ viewer.m_Width } * viewer.m_Height * 4;
+
 		if (!ViewerSetModel(viewer, MakeProbeModel(glass), &jobSystem) ||
 			!ViewerRender(viewer, camera, &pictures.m_With) || pictures.m_With.size() != bytes)
 		{
@@ -323,6 +326,7 @@ namespace
 	{
 		std::printf("Transmission and volume\n");
 		ModelViewer viewer;
+
 		if (!CreateModelViewer(viewer, device, PICTURE_SIZE, PICTURE_SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
@@ -351,6 +355,7 @@ namespace
 			RenderPictures(viewer, opaque, jobSystem, opaquePictures);
 
 		Check(areRendered, "the thin glass sphere and the opaque sphere render");
+
 		if (areRendered)
 		{
 			const Rgb thinLeft =
@@ -404,6 +409,7 @@ namespace
 		Glass thick;
 		thick.m_Thickness = 4.0f;
 		Pictures thickPictures;
+
 		if (RenderPictures(viewer, thick, jobSystem, thickPictures))
 		{
 			const Rgb right =
@@ -444,6 +450,7 @@ namespace
 		tinted.m_AttenuationColor[2] = 0.1f;
 		Pictures clearPictures;
 		Pictures tintedPictures;
+
 		if (RenderPictures(viewer, clear, jobSystem, clearPictures) &&
 			RenderPictures(viewer, tinted, jobSystem, tintedPictures))
 		{
@@ -479,6 +486,7 @@ namespace
 		Glass frosted = thin;
 		frosted.m_Roughness = 1.0f;
 		Pictures frostedPictures;
+
 		if (RenderPictures(viewer, frosted, jobSystem, frostedPictures))
 		{
 			const Rgb sharp =
@@ -527,6 +535,7 @@ namespace
 	{
 		std::printf("Transmission scene and resize\n");
 		ModelViewer viewer;
+
 		if (!CreateModelViewer(viewer, device, PICTURE_SIZE, PICTURE_SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
@@ -542,6 +551,7 @@ namespace
 		std::vector<u8> solid;
 		const ModelAsset scene = MakeTransmissionModel();
 		ModelAsset solidScene = scene;
+
 		for (ModelMaterial& material : solidScene.m_Materials)
 		{
 			material.m_TransmissionFactor = 0.0f;
@@ -606,6 +616,7 @@ int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	render::gputest::CommonOptions options;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		if (std::strcmp(argv[i], "--save") == 0 && i + 1 < argc)
@@ -619,6 +630,7 @@ int main(int argc, char** argv)
 	}
 
 	Device device;
+
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
@@ -635,6 +647,7 @@ int main(int argc, char** argv)
 
 	DestroyDevice(device);
 	const int exitCode = render::gputest::FinishTest(g_FailureCount);
+
 	if (exitCode == 0 && g_HasSkippedSection)
 	{
 		std::printf("SKIP: at least one section did not run\n");

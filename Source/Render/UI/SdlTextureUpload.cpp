@@ -24,9 +24,11 @@ namespace render
 	{
 		float currentWidth = 0.0f;
 		float currentHeight = 0.0f;
+
 		if (texture != nullptr)
 		{
 			SDL_GetTextureSize(texture, &currentWidth, &currentHeight);
+
 			if (static_cast<u32>(currentWidth) != width ||
 				static_cast<u32>(currentHeight) != height)
 			{
@@ -83,6 +85,7 @@ namespace render
 			float currentWidth = 0.0f;
 			float currentHeight = 0.0f;
 			SDL_GetTextureSize(texture, &currentWidth, &currentHeight);
+
 			if (wrapped == gpuTexture && static_cast<u32>(currentWidth) == width &&
 				static_cast<u32>(currentHeight) == height)
 			{
@@ -113,6 +116,7 @@ namespace render
 		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, height);
 		texture = SDL_CreateTextureWithProperties(renderer, properties);
 		SDL_DestroyProperties(properties);
+
 		if (texture == nullptr)
 		{
 			return false;
@@ -131,6 +135,7 @@ namespace render
 		}
 
 		const char* name = SDL_GetRendererName(renderer);
+
 		if (name == nullptr || std::strcmp(name, GPU_RENDERER_NAME) != 0)
 		{
 			return nullptr;

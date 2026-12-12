@@ -52,6 +52,7 @@ namespace
 							 .z = random.Range(-1, 1) };
 
 			const f32 length = Length(v);
+
 			if (length > 0.1f && length <= 1.0f)
 			{
 				return v * (1.0f / length);
@@ -120,6 +121,7 @@ namespace
 TEST_CASE("InverseTimesMatrixIsIdentity")
 {
 	RandomSource random;
+
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
 		const Mat4 m = RandomInvertible(random);
@@ -133,6 +135,7 @@ TEST_CASE("InverseTimesMatrixIsIdentity")
 TEST_CASE("InverseOfProjectionTimesProjectionIsIdentity")
 {
 	RandomSource random;
+
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
 		const Mat4 projection = Perspective
@@ -159,6 +162,7 @@ TEST_CASE("InverseReportsSingularMatrices")
 	CHECK_FALSE(Inverse(zeroRow, out));
 	CHECK(out.m_Values[0] == 7.0f); // out is left as it was
 	Mat4 duplicated;
+
 	for (u32 column = 0; column < 4; ++column)
 	{
 		duplicated.m_Values[4 + column] = duplicated.m_Values[column]; // row 1 = row 0
@@ -170,6 +174,7 @@ TEST_CASE("InverseReportsSingularMatrices")
 	CHECK_FALSE(Inverse(notANumber, out));
 	// An infinite element, on the diagonal or beside it, with a matrix that is otherwise the identity.
 	const u32 elements[] = { 0, 3, 12 };
+
 	for (u32 element : elements)
 	{
 		Mat4 infinite;
@@ -183,6 +188,7 @@ TEST_CASE("InverseReportsSingularMatrices")
 TEST_CASE("RotationsKeepLengthsAndAngles")
 {
 	RandomSource random;
+
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
 		const Mat4 rotation = RandomRotation(random, PI);
@@ -252,6 +258,7 @@ TEST_CASE("RotationAboutAxisFixesTheAxisAndTurnsRightHanded")
 TEST_CASE("QuaternionMatrixQuaternionRoundTrip")
 {
 	RandomSource random;
+
 	for (u32 round = 0; round < ROUNDS * 3; ++round)
 	{
 		const Vec3 axis = RandomUnitVector(random);
@@ -269,6 +276,7 @@ TEST_CASE("QuaternionMatrixQuaternionRoundTrip")
 		// The matrix built from the recovered quaternion is the same matrix.
 		const Mat4 again = QuatToMat4(back);
 		const Mat4 original = QuatToMat4(q);
+
 		for (u32 i = 0; i < 16; ++i)
 		{
 			CHECK(std::fabs(again.m_Values[i] - original.m_Values[i]) <= 1e-4f);
@@ -279,6 +287,7 @@ TEST_CASE("QuaternionMatrixQuaternionRoundTrip")
 TEST_CASE("TransposeOfARotationIsItsInverse")
 {
 	RandomSource random;
+
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
 		const Mat4 rotation = RandomRotation(random, PI);
@@ -286,6 +295,7 @@ TEST_CASE("TransposeOfARotationIsItsInverse")
 		CheckIsIdentity(Multiply(transposed, rotation), ROTATION_TOLERANCE * 4.0f);
 		Mat4 inverse;
 		REQUIRE(Inverse(rotation, inverse));
+
 		for (u32 i = 0; i < 16; ++i)
 		{
 			CHECK(std::fabs(inverse.m_Values[i] - transposed.m_Values[i]) <= 1e-4f);
@@ -294,6 +304,7 @@ TEST_CASE("TransposeOfARotationIsItsInverse")
 		// Transposing twice returns the matrix, and the SIMD form equals the scalar form exactly (no arithmetic involved).
 		const Mat4 twice = Transpose(transposed);
 		const Mat4 reference = scalar::Transpose(rotation);
+
 		for (u32 i = 0; i < 16; ++i)
 		{
 			CHECK(twice.m_Values[i] == rotation.m_Values[i]);
@@ -305,6 +316,7 @@ TEST_CASE("TransposeOfARotationIsItsInverse")
 TEST_CASE("PerspectiveMapsNearToDepthZeroAndFarToDepthOne")
 {
 	RandomSource random;
+
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
 		const f32 nearPlane = random.Range(0.05f, 2.0f);
@@ -355,6 +367,7 @@ TEST_CASE("PerspectiveMapsNearToDepthZeroAndFarToDepthOne")
 TEST_CASE("OrthographicMapsNearToDepthZeroAndFarToDepthOne")
 {
 	RandomSource random;
+
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
 		const f32 nearPlane = random.Range(0.05f, 2.0f);
@@ -386,6 +399,7 @@ TEST_CASE("OrthographicMapsNearToDepthZeroAndFarToDepthOne")
 TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 {
 	RandomSource random;
+
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
 		const Vec3 eye =
@@ -415,6 +429,7 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 		const Frustum frustum = ExtractFrustum(viewProjection);
 		Mat4 inverse;
 		REQUIRE(Inverse(viewProjection, inverse));
+
 		for (u32 corner = 0; corner < 8; ++corner)
 		{
 			const Vec4 clip =
@@ -430,6 +445,7 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 								 .z = world.z / world.w };
 
 			u32 planesThrough = 0;
+
 			for (const auto& plane : frustum.m_Planes)
 			{
 				const f32 distance =

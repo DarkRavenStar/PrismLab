@@ -16,6 +16,7 @@ namespace core
 	inline void AddPendingSlot(std::vector<u32>& slots, u32 slot)
 	{
 		const auto place = std::lower_bound(slots.begin(), slots.end(), slot);
+
 		if (place == slots.end() || *place != slot)
 		{
 			slots.insert(place, slot);
@@ -26,6 +27,7 @@ namespace core
 	inline void RemovePendingSlot(std::vector<u32>& slots, u32 slot)
 	{
 		const auto place = std::lower_bound(slots.begin(), slots.end(), slot);
+
 		if (place != slots.end() && *place == slot)
 		{
 			slots.erase(place);

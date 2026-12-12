@@ -97,9 +97,11 @@ namespace compress
 		bool DoBlocksMatchTheFrame(const u8* bytes, u64 frameSize, const FrameLayout& layout)
 		{
 			u64 blockStart = HEADER_FIXED_SIZE + static_cast<u64>(layout.m_BlockCount) * 4;
+
 			for (u32 block = 0; block < layout.m_BlockCount; ++block)
 			{
 				const u64 blockBytes = ReadBlockBytes(bytes, block);
+
 				if (blockBytes > frameSize - blockStart)
 				{
 					return false;
@@ -107,6 +109,7 @@ namespace compress
 
 				const u64 offset = static_cast<u64>(block) * layout.m_BlockSize;
 				const u64 length = std::min<u64>(layout.m_BlockSize, layout.m_Size - offset);
+
 				if (ZSTD_getFrameContentSize(bytes + blockStart, static_cast<size_t>(blockBytes)) !=
 					length)
 				{
@@ -137,6 +140,7 @@ namespace compress
 			const u8* bytes = static_cast<const u8*>(frame);
 			layout.m_BlockSize = ReadU32(bytes + 12);
 			layout.m_BlockCount = ReadU32(bytes + 16);
+
 			if (layout.m_BlockSize < MIN_BLOCK_SIZE || layout.m_BlockSize > MAX_BLOCK_SIZE ||
 				layout.m_BlockCount > MAX_BLOCK_COUNT ||
 				BlockCountFor(layout.m_Size, layout.m_BlockSize) != layout.m_BlockCount ||
@@ -167,12 +171,14 @@ namespace compress
 			const u64 size = layout.m_Size;
 			// Where each block starts in the frame, and the end of the last one.
 			core::Array<u64> blockOffsets(options.m_Allocator);
+
 			if (!core::SetCount(blockOffsets, static_cast<u64>(blockCount) + 1))
 			{
 				return Status::OUT_OF_MEMORY;
 			}
 
 			blockOffsets[0] = HEADER_FIXED_SIZE + static_cast<u64>(blockCount) * 4;
+
 			for (u32 block = 0; block < blockCount; ++block)
 			{
 				blockOffsets[block + 1] = blockOffsets[block] + ReadBlockBytes(bytes, block);
@@ -188,6 +194,7 @@ namespace compress
 				[&](u32 begin, u32 end)
 				{
 					ZSTD_DCtx* context = ZSTD_createDCtx_advanced(MakeCustomMemory(adaptor));
+
 					if (context == nullptr)
 					{
 						isOutOfMemory.store(true, std::memory_order_relaxed);
@@ -261,6 +268,7 @@ namespace compress
 		const u64 perBlockBytes = 4 + static_cast<u64>(ZSTD_compressBound(blockSize));
 		const u64 maximumBlockCount =
 			(std::numeric_limits<u64>::max() - HEADER_FIXED_SIZE) / perBlockBytes;
+
 		if (blockCount > maximumBlockCount)
 		{
 			return std::numeric_limits<u64>::max();
@@ -278,6 +286,7 @@ namespace compress
 	{
 		const u32 blockSize = std::clamp(options.m_BlockSize, MIN_BLOCK_SIZE, MAX_BLOCK_SIZE);
 		const u64 blockCount64 = BlockCountFor(size, blockSize);
+
 		if (blockCount64 > MAX_BLOCK_COUNT)
 		{
 			return Status::CORRUPT; // would not be readable back; pick a larger block size
@@ -296,6 +305,7 @@ namespace compress
 												: 0;
 		core::Array<u8> scratch(options.m_Allocator);
 		core::Array<u32> compressedSizes(options.m_Allocator);
+
 		if (!core::Reserve(scratch, scratchBytes) ||
 			!core::SetCount(compressedSizes, blockCount))
 		{
@@ -324,6 +334,7 @@ namespace compress
 				{
 					const u64 offset = static_cast<u64>(block) * blockSize;
 					const u64 length = std::min<u64>(blockSize, size - offset);
+
 					if (!isContextReady)
 					{
 						hasFailed.store(true, std::memory_order_relaxed);
@@ -359,6 +370,7 @@ namespace compress
 		}
 
 		u64 total = HEADER_FIXED_SIZE + static_cast<u64>(blockCount) * 4;
+
 		for (u32 compressedSize : compressedSizes)
 		{
 			total += compressedSize;
@@ -375,6 +387,7 @@ namespace compress
 		WriteU32(out, 12, blockSize);
 		WriteU32(out, 16, blockCount);
 		size_t cursor = HEADER_FIXED_SIZE + static_cast<size_t>(blockCount) * 4;
+
 		for (u32 block = 0; block < blockCount; ++block)
 		{
 			const u32 compressedSize = compressedSizes[block];
@@ -395,6 +408,7 @@ namespace compress
 	Status GetDecompressedSize(const void* frame, u64 frameSize, u64& size)
 	{
 		const u8* bytes = static_cast<const u8*>(frame);
+
 		if (frame == nullptr || frameSize < HEADER_FIXED_SIZE || ReadU32(bytes) != FRAME_MAGIC)
 		{
 			return Status::NOT_A_FRAME;
@@ -414,6 +428,7 @@ namespace compress
 	{
 		out.clear();
 		FrameLayout layout;
+
 		if (const Status status = CheckFrame(frame, frameSize, options, layout);
 			status != Status::OK)
 		{
@@ -446,6 +461,7 @@ namespace compress
 	{
 		core::Clear(out);
 		FrameLayout layout;
+
 		if (const Status status = CheckFrame(frame, frameSize, options, layout);
 			status != Status::OK)
 		{

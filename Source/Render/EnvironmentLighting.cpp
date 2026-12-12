@@ -48,6 +48,7 @@ namespace render
 		const f32 determinant =
 			a[0] * inverse[0] + a[1] * inverse[4] + a[2] * inverse[8] + a[3] * inverse[12];
 		core::Mat4 out;
+
 		if (std::fabs(determinant) < 1e-20f)
 		{
 			return out;
@@ -106,6 +107,7 @@ namespace render
 		}
 
 		bool isUploaded = true;
+
 		if (ibl.m_BackgroundSize != 0 &&
 			ibl.m_Background.size() >= static_cast<size_t>(CUBE_FACE_COUNT) * ibl.m_BackgroundSize *
 					ibl.m_BackgroundSize * 4)
@@ -127,11 +129,13 @@ namespace render
 			const size_t backgroundFaceTexels =
 				static_cast<size_t>(ibl.m_BackgroundSize) * ibl.m_BackgroundSize;
 			std::vector<u16> backgroundHalf(backgroundFaceTexels * 4);
+
 			for (u32 face = 0;
 				 face < CUBE_FACE_COUNT && !core::IsNullHandle(textures.m_BackgroundCube);
 				 ++face)
 			{
 				const f32* source = ibl.m_Background.data() + backgroundFaceTexels * 4 * face;
+
 				for (size_t i = 0; i < backgroundHalf.size(); ++i)
 				{
 					backgroundHalf[i] = core::FloatToHalf(source[i]);
@@ -156,15 +160,18 @@ namespace render
 
 		// one RG11B10F word per texel of a face; the source's fourth float is not stored
 		std::vector<u32> packed;
+
 		for (u32 mip = 0; mip < ibl.m_SpecularMipCount; ++mip)
 		{
 			const u32 size = SpecularMipSize(ibl, mip);
 			const size_t faceTexels = static_cast<size_t>(size) * size;
 			packed.resize(faceTexels);
+
 			for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
 			{
 				const f32* source = ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip) +
 					faceTexels * 4 * face;
+
 				for (size_t i = 0; i < faceTexels; ++i)
 				{
 					packed[i] =
@@ -207,6 +214,7 @@ namespace render
 					 ) &&
 			isUploaded;
 		const bool isSubmitted = EndFrame(device, {}, nullptr);
+
 		if (!isUploaded || !isSubmitted)
 		{
 			CORE_LOG_ERROR("render: the environment's textures did not reach the GPU");

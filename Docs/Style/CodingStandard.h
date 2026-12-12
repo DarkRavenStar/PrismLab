@@ -482,6 +482,7 @@ inline constexpr u32 TILE_SIZE = 16u;
 inline float ToLinear(float encoded)
 {
     float linear = 1.0f;
+
     for (u32 step = 0u; step < 2u; ++step)
     {
         linear *= encoded;   // GOOD: named constants, typed literals

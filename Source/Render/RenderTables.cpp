@@ -46,6 +46,7 @@ namespace render
 			for (size_t i = 0; i < freeRanges.size(); ++i)
 			{
 				RowRange& hole = freeRanges[i];
+
 				if (hole.m_Count < count)
 				{
 					continue;
@@ -54,6 +55,7 @@ namespace render
 				first = hole.m_First;
 				hole.m_First += count;
 				hole.m_Count -= count;
+
 				if (hole.m_Count == 0)
 				{
 					freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(i));
@@ -75,12 +77,14 @@ namespace render
 			}
 
 			size_t at = 0;
+
 			while (at < freeRanges.size() && freeRanges[at].m_First < range.m_First)
 			{
 				++at;
 			}
 
 			freeRanges.insert(freeRanges.begin() + static_cast<std::ptrdiff_t>(at), range);
+
 			if (at + 1 < freeRanges.size() &&
 				freeRanges[at].m_First + freeRanges[at].m_Count == freeRanges[at + 1].m_First)
 			{
@@ -106,6 +110,7 @@ namespace render
 		{
 			const u32 count = static_cast<u32>(source.size());
 			u32 first = 0;
+
 			if (TakeFreeRange(freeRanges, count, first))
 			{
 				std::copy
@@ -166,6 +171,7 @@ namespace render
 		std::vector<u32> withLods;
 		const f32 inverseRadius = 1.0f / std::max(data.m_BoundingSphere.m_Radius, 1e-6f);
 		f32 previousError = 0.0f;
+
 		for (const MeshLodSource& lod : lods)
 		{
 			if (record.m_LodCount == MAX_GPU_LOD_COUNT - 1)
@@ -197,6 +203,7 @@ namespace render
 
 		record.m_TotalIndexCount = static_cast<u32>(indices->size());
 		const MeshHandle handle = core::AllocateHandle(table.m_Pool, record);
+
 		if (core::IsNullHandle(handle))
 		{
 			return handle;
@@ -208,6 +215,7 @@ namespace render
 		MeshRecord* stored = core::FindHandlePoolItem(table.m_Pool, handle);
 		stored->m_BaseVertex = static_cast<i32>(firstVertex);
 		stored->m_FirstIndex = firstIndex;
+
 		for (u32 k = 0; k < stored->m_LodCount; ++k)
 		{
 			// from relative to the full mesh to the shared array
@@ -215,6 +223,7 @@ namespace render
 		}
 
 		++table.m_GeometryVersion;
+
 		if (table.m_GeometryChanges.size() == MAX_GEOMETRY_CHANGES)
 		{
 			// The oldest change falls off: mirrors at an older version can no longer catch up from the log.
@@ -235,6 +244,7 @@ namespace render
 	bool RemoveMesh(MeshTable& table, MeshHandle handle)
 	{
 		const MeshRecord* record = core::FindHandlePoolItem(table.m_Pool, handle);
+
 		if (record == nullptr)
 		{
 			return false;
@@ -296,6 +306,7 @@ namespace render
 	void MarkDirty(DirtyRows& dirty, u32 row)
 	{
 		const u32 block = row / DIRTY_BLOCK_ROWS;
+
 		if (block >= dirty.m_BlockVersions.size())
 		{
 			dirty.m_BlockVersions.resize(block + 1, 0);
@@ -321,6 +332,7 @@ namespace render
 	)
 	{
 		ranges.clear();
+
 		if (IsNewDirtyRowsReader(dirty, reader))
 		{
 			if (rowCount > 0)
@@ -334,10 +346,12 @@ namespace render
 		const u32 blockCount = (rowCount + DIRTY_BLOCK_ROWS - 1) / DIRTY_BLOCK_ROWS;
 		const u32 storedBlocks = static_cast<u32>(dirty.m_BlockVersions.size());
 		u32 runStart = INVALID_ROW;
+
 		for (u32 block = 0; block <= blockCount; ++block)
 		{
 			const bool isDirty = block < blockCount && block < storedBlocks &&
 				dirty.m_BlockVersions[block] > reader.m_SeenVersion;
+
 			if (isDirty && runStart == INVALID_ROW)
 			{
 				runStart = block;
@@ -405,12 +419,14 @@ namespace render
 	u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc)
 	{
 		const MeshRecord* mesh = core::FindHandlePoolItem(meshes.m_Pool, desc.m_Mesh);
+
 		if (mesh == nullptr)
 		{
 			return INVALID_ROW;
 		}
 
 		u32 row;
+
 		if (!table.m_FreeRows.empty())
 		{
 			row = table.m_FreeRows.back();
@@ -468,6 +484,7 @@ namespace render
 		}
 
 		const MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
+
 		if (mesh == nullptr)
 		{
 			return;
@@ -491,18 +508,22 @@ namespace render
 		core::Sphere bounds[CHUNK_ROWS];
 		u32 chunkRows[CHUNK_ROWS];
 		u32 index = 0;
+
 		while (index < count)
 		{
 			u32 inChunk = 0;
+
 			for (; index < count && inChunk < CHUNK_ROWS; ++index)
 			{
 				const u32 row = rows[index];
+
 				if (row >= InstanceRowCount(table) || table.m_MeshGeneration[row] == 0)
 				{
 					continue;
 				}
 
 				const MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
+
 				if (mesh == nullptr)
 				{
 					continue;
@@ -515,6 +536,7 @@ namespace render
 			}
 
 			core::TransformSpheres(localSpheres, transforms, inChunk, bounds);
+
 			for (u32 i = 0; i < inChunk; ++i)
 			{
 				const u32 row = chunkRows[i];
@@ -613,12 +635,14 @@ namespace render
 	void PackMeshRecordsGpu(const MeshTable& meshes, std::vector<MeshRecordGpu>& out)
 	{
 		u32 slots = 0;
+
 		for (u32 i = 0; i < meshes.m_Pool.m_Slots.m_Capacity; ++i)
 		{
 			slots = core::IsSlotInUse(meshes.m_Pool.m_Slots, i) ? i + 1 : slots;
 		}
 
 		out.assign(slots, MeshRecordGpu{});
+
 		for (u32 i = 0; i < slots; ++i)
 		{
 			if (core::IsSlotInUse(meshes.m_Pool.m_Slots, i))
@@ -660,12 +684,14 @@ namespace render
 	{
 		// one past the highest slot in use: the GPU array need not cover the whole pool capacity
 		u32 used = 0;
+
 		for (u32 i = 0; i < table.m_Pool.m_Slots.m_Capacity; ++i)
 		{
 			used = core::IsSlotInUse(table.m_Pool.m_Slots, i) ? i + 1 : used;
 		}
 
 		out.assign(used, MaterialGpu{});
+
 		for (u32 i = 0; i < used; ++i)
 		{
 			if (!core::IsSlotInUse(table.m_Pool.m_Slots, i))

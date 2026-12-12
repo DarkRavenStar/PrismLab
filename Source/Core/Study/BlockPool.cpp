@@ -12,6 +12,7 @@ namespace
 	void* PoolAllocate(void* context, u64 size, u64 alignment)
 	{
 		core::BlockPool& pool = *static_cast<core::BlockPool*>(context);
+
 		if (size > pool.m_BlockSize || alignment > pool.m_Alignment)
 		{
 			return nullptr;
@@ -53,6 +54,7 @@ namespace core
 		pool.m_Alignment = alignment < alignof(void*) ? alignof(void*) : alignment;
 		const u64 requestedSize = blockSize < sizeof(void*) ? sizeof(void*) : blockSize;
 		const u64 allocatedCount = blockCount ? blockCount : 1;
+
 		// A rounded size or a total that does not fit 64 bits is out of memory, never a small allocation.
 		if (requestedSize > UINT64_MAX - (pool.m_Alignment - 1))
 		{
@@ -60,6 +62,7 @@ namespace core
 		}
 
 		pool.m_BlockSize = AlignUp(requestedSize, pool.m_Alignment);
+
 		if (pool.m_BlockSize > UINT64_MAX / allocatedCount)
 		{
 			return BlockPool{};
@@ -67,6 +70,7 @@ namespace core
 
 		const u64 bytes = pool.m_BlockSize * allocatedCount;
 		pool.m_Blocks = static_cast<u8*>(Allocate(backing, bytes, pool.m_Alignment));
+
 		if (!pool.m_Blocks)
 		{
 			return BlockPool{};
@@ -74,6 +78,7 @@ namespace core
 
 		pool.m_BlockCount = blockCount;
 		pool.m_Backing = backing;
+
 		// Thread the list front to back so the first allocations are adjacent in memory.
 		for (u32 i = blockCount; i > 0; --i)
 		{
@@ -104,6 +109,7 @@ namespace core
 	void* AllocateBlock(BlockPool& pool)
 	{
 		void* block = pool.m_FreeHead;
+
 		if (!block)
 		{
 			return nullptr;
@@ -111,6 +117,7 @@ namespace core
 
 		std::memcpy(&pool.m_FreeHead, block, sizeof(void*));
 		++pool.m_UsedCount;
+
 		if (pool.m_UsedCount > pool.m_PeakUsedCount)
 		{
 			pool.m_PeakUsedCount = pool.m_UsedCount;

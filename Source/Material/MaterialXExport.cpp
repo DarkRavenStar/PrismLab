@@ -183,9 +183,11 @@ namespace material
 		void EmitConversions(Writer& writer, u32 node)
 		{
 			const u32 kind = KindOf(writer, node);
+
 			for (u32 input = 0; input < writer.m_Catalogue.m_InputCount[kind]; ++input)
 			{
 				const u32 linkIndex = IncomingLink(writer, node, input);
+
 				if (linkIndex == NO_LINK)
 				{
 					continue;
@@ -194,6 +196,7 @@ namespace material
 				const DescriptionLink& link = writer.m_Description.m_Links[linkIndex];
 				const SocketType from = OutputType(writer, link.m_FromNode, link.m_FromOutput);
 				const SocketType to = DeclaredType(writer, node, input);
+
 				if (IsSameType(from, to) || to == SocketType::SURFACE)
 				{
 					continue;
@@ -276,6 +279,7 @@ namespace material
 		{
 			const SocketType declared = DeclaredType(writer, node, input);
 			const u32 linkIndex = IncomingLink(writer, node, input);
+
 			if (linkIndex != NO_LINK)
 			{
 				const DescriptionLink& link = writer.m_Description.m_Links[linkIndex];
@@ -311,6 +315,7 @@ namespace material
 			}
 
 			Vec4 value = EffectiveValue(writer.m_Description, writer.m_Catalogue, node, input);
+
 			if (InputType(writer, node, input) == SocketType::FLOAT &&
 				declared != SocketType::FLOAT)
 			{
@@ -369,6 +374,7 @@ namespace material
 		{
 			const f32 slotValue =
 				EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SLOT_INPUT).x;
+
 			if (IncomingLink(writer, node, IMAGE_SLOT_INPUT) != NO_LINK)
 			{
 				writer.m_Report.Add
@@ -395,6 +401,7 @@ namespace material
 			const std::string scaleName = writer.m_Names[node] + HELPER_MARK + "uvscale";
 			const std::string uvName = writer.m_Names[node] + HELPER_MARK + "attr_uv";
 			EmitConversions(writer, node);
+
 			if (isScaled)
 			{
 				if (!isUvLinked)
@@ -444,6 +451,7 @@ namespace material
 		{
 			const KindMapping& mapping = MappingOf(writer, node);
 			const u32 kind = KindOf(writer, node);
+
 			switch (mapping.m_Form)
 			{
 			case Form::CONSTANT:
@@ -478,6 +486,7 @@ namespace material
 			{
 				EmitConversions(writer, node);
 				const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
+
 				for (u32 input = 0; input < writer.m_Catalogue.m_InputCount[kind]; ++input)
 				{
 					WriteInput(writer, element, node, input, mapping.InputName(input));
@@ -555,6 +564,7 @@ namespace material
 				const std::string normalName = writer.m_Names[node] + HELPER_MARK + "attr_normal";
 				const std::string viewName = writer.m_Names[node] + HELPER_MARK + "attr_view";
 				EmitConversions(writer, node);
+
 				if (IncomingLink(writer, node, 1) == NO_LINK)
 				{
 					EmitAttributeHelper
@@ -730,6 +740,7 @@ namespace material
 	)
 	{
 		text.clear();
+
 		if (catalogue.Count() == 0)
 		{
 			report.Add(Severity::ERROR, "MaterialX export: the node catalogue is empty");
@@ -753,9 +764,11 @@ namespace material
 		writer.m_Mapping.resize(nodeCount);
 		writer.m_InputBase.resize(nodeCount);
 		u32 inputTotal = 0;
+
 		for (u32 node = 0; node < nodeCount; ++node)
 		{
 			const u32 kind = description.m_Nodes[node].m_Type;
+
 			if (kind >= catalogue.Count())
 			{
 				report.Add
@@ -771,6 +784,7 @@ namespace material
 			writer.m_Mapping[node] = MappingFor(catalogue, kind);
 			writer.m_InputBase[node] = inputTotal;
 			inputTotal += catalogue.m_InputCount[kind];
+
 			if (writer.m_Mapping[node].m_Form == Form::NONE)
 			{
 				report.Add
@@ -783,9 +797,11 @@ namespace material
 		}
 
 		writer.m_IncomingLink.assign(inputTotal, NO_LINK);
+
 		for (u32 i = 0; i < description.m_Links.size(); ++i)
 		{
 			const DescriptionLink& link = description.m_Links[i];
+
 			if (link.m_FromNode >= nodeCount || link.m_ToNode >= nodeCount ||
 				link.m_FromOutput >=
 					catalogue.m_OutputCount[description.m_Nodes[link.m_FromNode].m_Type] ||

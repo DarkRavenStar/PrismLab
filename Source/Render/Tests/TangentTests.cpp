@@ -66,6 +66,7 @@ TEST_CASE("TangentFollowsTheUvDirectionAndTheBitangentPointsUpTheImage")
 	ModelPrimitive primitive = MakeQuad(1.0f);
 	REQUIRE(GenerateTangents(primitive, 0));
 	REQUIRE(primitive.m_Tangents.size() == primitive.m_Mesh.m_Vertices.size() * 4);
+
 	for (size_t i = 0; i < primitive.m_Mesh.m_Vertices.size(); ++i)
 	{
 		const f32* tangent = &primitive.m_Tangents[i * 4];
@@ -83,6 +84,7 @@ TEST_CASE("MirroredUvsFlipTheSignNotTheBitangent")
 {
 	ModelPrimitive primitive = MakeQuad(-1.0f); // u decreases with x: a mirrored island
 	REQUIRE(GenerateTangents(primitive, 0));
+
 	for (size_t i = 0; i < primitive.m_Mesh.m_Vertices.size(); ++i)
 	{
 		const f32* tangent = &primitive.m_Tangents[i * 4];
@@ -104,6 +106,7 @@ TEST_CASE("TangentsAreUnitOrthogonalAndSeamsSplitVertices")
 	CHECK(primitive.m_Mesh.m_Indices.size() / 3 == trianglesBefore);
 	CHECK(primitive.m_Mesh.m_Vertices.size() >= verticesBefore); // never fewer: seams add vertices
 	bool isValid = primitive.m_Tangents.size() == primitive.m_Mesh.m_Vertices.size() * 4;
+
 	for (size_t i = 0; isValid && i < primitive.m_Mesh.m_Vertices.size(); ++i)
 	{
 		const f32* tangent = &primitive.m_Tangents[i * 4];
@@ -129,6 +132,7 @@ TEST_CASE("TangentsAreUnitOrthogonalAndSeamsSplitVertices")
 TEST_CASE("SecondUvSetDrivesTheFrameWhenAsked")
 {
 	ModelPrimitive primitive = MakeQuad(1.0f);
+
 	// UV set 1: the same quad with u and v swapped, so the tangent must run along +Y instead of +X.
 	for (const Vertex& vertex : primitive.m_Mesh.m_Vertices)
 	{
@@ -156,10 +160,12 @@ TEST_CASE("OnlyNormalMappedPrimitivesWithoutTangentsAreProcessed")
 		model.m_Materials.push_back(normalMapped);
 		model.m_Materials.push_back(ModelMaterial{}); // no normal map
 		model.m_Images.push_back(ModelImage{});
+
 		for (u32 i = 0; i < 6; ++i)
 		{
 			ModelPrimitive primitive = MakeQuad(1.0f);
 			primitive.m_Material = i % 3 == 2 ? 1u : 0u; // every third has no normal map
+
 			if (i == 1)
 			{
 				primitive.m_Tangents.assign(16, 0.5f); // this one came with tangents from the file
@@ -180,6 +186,7 @@ TEST_CASE("OnlyNormalMappedPrimitivesWithoutTangentsAreProcessed")
 	CHECK((serialReport.m_PrimitiveCount == 6 && serialReport.m_GeneratedCount == 3));
 	CHECK(serialReport.m_ImportedCount == 1);
 	CHECK(serialReport.m_GeneratedCount == parallelReport.m_GeneratedCount);
+
 	for (size_t i = 0; i < serial.m_Primitives.size(); ++i)
 	{
 		CHECK(serial.m_Primitives[i].m_Tangents == parallel.m_Primitives[i].m_Tangents);
@@ -203,6 +210,7 @@ namespace
 		static const char ALPHABET[] =
 			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		std::string text;
+
 		for (size_t i = 0; i < bytes.size(); i += 3)
 		{
 			const u32 chunk = (static_cast<u32>(bytes[i]) << 16) |

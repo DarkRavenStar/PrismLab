@@ -53,6 +53,7 @@ namespace platform
 
 		const u64 busyMilliseconds = static_cast<u64>(config.m_IdleAfterFrames) * frameMilliseconds;
 		const bool waits = config.m_IsEnabled && config.m_KeepAliveMilliseconds > 0;
+
 		if (!waits || idleMilliseconds <= busyMilliseconds)
 		{
 			return idleMilliseconds / frameMilliseconds;

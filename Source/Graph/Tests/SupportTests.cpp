@@ -25,6 +25,7 @@ TEST_CASE("GraphPoolGrowKeepsHandles")
 	const core::Handle<PoolItem> a = graph::AllocateHandleWithGrowth(pool, PoolItem{ 1 });
 	const core::Handle<PoolItem> b = graph::AllocateHandleWithGrowth(pool, PoolItem{ 2 });
 	core::FreeHandle(pool, a); // a hole on the old free list must survive the growth
+
 	for (u32 i = 0; i < 40; ++i)
 	{
 		REQUIRE(!core::IsNullHandle(graph::AllocateHandleWithGrowth(pool, PoolItem{ 100 + i })));

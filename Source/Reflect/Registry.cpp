@@ -136,15 +136,18 @@ namespace reflect
 			// Like C++ lookup: the owner's namespace first, then each enclosing one, then the global namespace.
 			std::string_view scope = owner.m_Namespace ? owner.m_Namespace : "";
 			std::string candidate;
+
 			while (true)
 			{
 				candidate.assign(scope);
+
 				if (!candidate.empty())
 				{
 					candidate += "::";
 				}
 
 				candidate += spelledName;
+
 				if (const TypeInfo* t = FindType(registry, candidate))
 				{
 					return t;
@@ -193,6 +196,7 @@ namespace reflect
 	void AddType(Registry& registry, TypeInfo* type)
 	{
 		const TypeInfo** found = registry.m_TypesById.Find(type->m_Id);
+
 		if (found != nullptr)
 		{
 			for (TypeInfo*& registeredType : registry.m_Types)
@@ -220,6 +224,7 @@ namespace reflect
 		for (u32 i = 0; i < count; ++i)
 		{
 			bool wasReplaced = false;
+
 			for (const Record*& record : registry.m_Records)
 			{
 				if (std::strcmp(record->m_Type, records[i].m_Type) == 0 &&
@@ -270,6 +275,7 @@ namespace reflect
 	bool FinalizeRegistry(Registry& registry, std::string* errors)
 	{
 		bool isValid = true;
+
 		for (TypeInfo* type : registry.m_Types)
 		{
 			for (u32 i = 0; i < type->m_FieldCount; ++i)
@@ -280,6 +286,7 @@ namespace reflect
 					: ResolveTypeBySpelledName(registry, *type, field.m_TypeName);
 
 				field.m_Type = resolved;
+
 				if (!resolved)
 				{
 					isValid = false;
@@ -326,6 +333,7 @@ namespace reflect
 	u64 LayoutHashOf(const TypeInfo& type)
 	{
 		u64 hash = core::LayoutHashBegin(type.m_Size, type.m_AlignmentBytes);
+
 		for (u32 i = 0; i < type.m_FieldCount; ++i)
 		{
 			const FieldInfo& field = type.m_Fields[i];
@@ -360,9 +368,11 @@ namespace reflect
 	const FieldInfo* FindField(const TypeInfo& type, std::string_view name)
 	{
 		const u64 nameHash = core::Fnv1a64(name);
+
 		for (u32 i = 0; i < type.m_FieldCount; ++i)
 		{
 			const FieldInfo& field = type.m_Fields[i];
+
 			if (field.m_NameHash == nameHash && name == field.m_Name)
 			{
 				return &field;
@@ -415,6 +425,7 @@ namespace reflect
 					(a[i] >= 'A' && a[i] <= 'Z') ? static_cast<char>(a[i] - 'A' + 'a') : a[i];
 				const char y =
 					(b[i] >= 'A' && b[i] <= 'Z') ? static_cast<char>(b[i] - 'A' + 'a') : b[i];
+
 				if (x != y)
 				{
 					return false;
@@ -441,6 +452,7 @@ namespace reflect
 	std::vector<const Record*> FindRecords(const Registry& registry, std::string_view kind)
 	{
 		std::vector<const Record*> matchingRecords;
+
 		for (const Record* r : registry.m_Records)
 		{
 			if (kind == r->m_Type)
@@ -459,6 +471,7 @@ namespace reflect
 	)
 	{
 		std::vector<TypedRecords> tables;
+
 		for (const TypedRecords& table : registry.m_TypedRecords)
 		{
 			if (kind == table.m_Kind && table.m_RowSize == rowSize)

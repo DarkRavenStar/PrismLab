@@ -69,6 +69,7 @@ namespace
 	{
 		alreadyExists = false;
 		std::wstring widePath;
+
 		if (!platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
 		{
 			errno = EINVAL;
@@ -91,6 +92,7 @@ namespace
 		}
 
 		std::FILE* file = _wfdopen(descriptor, L"wb");
+
 		if (file == nullptr)
 		{
 			_close(descriptor);
@@ -107,6 +109,7 @@ namespace
 	void RemoveFile(const std::string& path)
 	{
 		std::wstring widePath;
+
 		if (platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
 		{
 			DeleteFileW(widePath.c_str());
@@ -117,6 +120,7 @@ namespace
 	{
 		std::wstring wideTemporary;
 		std::wstring widePath;
+
 		if (!platform::detail::ConvertUtf8ToWidePath(temporaryPath.c_str(), wideTemporary) ||
 			!platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
 		{
@@ -146,12 +150,14 @@ namespace
 	{
 		const int descriptor = open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0666);
 		alreadyExists = descriptor < 0 && errno == EEXIST;
+
 		if (descriptor < 0)
 		{
 			return nullptr;
 		}
 
 		std::FILE* file = fdopen(descriptor, "wb");
+
 		if (file == nullptr)
 		{
 			close(descriptor);
@@ -244,12 +250,14 @@ namespace platform
 		const std::string target = path;
 		std::string temporary;
 		std::FILE* file = nullptr;
+
 		for (u32 attempt = 0; attempt < TEMPORARY_NAME_ATTEMPTS; ++attempt)
 		{
 			const u32 sequence = s_TemporarySequence.fetch_add(1, std::memory_order_relaxed);
 			temporary = MakeTemporaryPath(target, sequence);
 			bool alreadyExists = false;
 			file = OpenForWrite(temporary, alreadyExists);
+
 			if (file != nullptr || !alreadyExists)
 			{
 				break;
@@ -268,6 +276,7 @@ namespace platform
 
 		const bool isFlushed = isWritten && FlushToDisk(file);
 		const bool isClosed = std::fclose(file) == 0;
+
 		if (!isWritten || !isFlushed || !isClosed)
 		{
 			RemoveFile(temporary);

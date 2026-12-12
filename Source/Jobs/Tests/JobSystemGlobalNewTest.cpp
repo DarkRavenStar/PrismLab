@@ -31,6 +31,7 @@ namespace
 	void* AllocateFromHeap(size_t size, size_t alignment)
 	{
 		const size_t byteCount = size == 0 ? 1 : size;
+
 		if (alignment <= alignof(std::max_align_t))
 		{
 			return std::malloc(byteCount);
@@ -66,6 +67,7 @@ namespace
 		}
 
 		void* memory = AllocateFromHeap(size, alignment);
+
 		if (memory == nullptr)
 		{
 			std::abort();
@@ -149,6 +151,7 @@ namespace
 		jobs::DestroyJobSystem(system);
 		const u64 count = StopCounting();
 		const u64 expected = allocationsPerThread * threadCount;
+
 		if (count != expected)
 		{
 			std::printf

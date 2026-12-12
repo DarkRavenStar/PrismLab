@@ -62,9 +62,11 @@ namespace render
 	)
 	{
 		const bool isUninitialized = tracker.m_CurrentWidth == 0;
+
 		if (requestedWidth == 0 || requestedHeight == 0)
 		{
 			ClearPendingPanelRenderSize(tracker);
+
 			if (!isUninitialized)
 			{
 				return false;
@@ -78,6 +80,7 @@ namespace render
 
 		const u32 width = FitPanelRenderSide(tracker, requestedWidth);
 		const u32 height = FitPanelRenderSide(tracker, requestedHeight);
+
 		if (!isUninitialized)
 		{
 			const u32 widthChange =
@@ -87,6 +90,7 @@ namespace render
 				std::min(height, tracker.m_CurrentHeight);
 
 			const bool isUnchanged = widthChange == 0 && heightChange == 0;
+
 			if (isUnchanged ||
 				(widthChange < tracker.m_HysteresisPixels &&
 				 heightChange < tracker.m_HysteresisPixels))

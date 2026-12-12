@@ -55,6 +55,7 @@ namespace material
 		Vec4 MaskToType(Vec4 v, ValueType type)
 		{
 			const u32 n = ComponentCount(type);
+
 			for (u32 i = n; i < 4; ++i)
 			{
 				SetComponent(v, i, 0.0f);
@@ -132,6 +133,7 @@ namespace material
 		bool BuildLinkIndex(const graph::Graph& g, LinkIndex& index)
 		{
 			core::Array<graph::LinkHandle> links(index.m_From.m_Allocator);
+
 			if (!graph::ListLinks(g, links))
 			{
 				return false;
@@ -141,6 +143,7 @@ namespace material
 			{
 				graph::LinkRecord linkRecord;
 				graph::GetLink(g, link, &linkRecord);
+
 				if (index.m_From.m_Count <= linkRecord.m_ToSocket.m_Index &&
 					!core::SetCount(index.m_From, linkRecord.m_ToSocket.m_Index + 1))
 				{
@@ -293,6 +296,7 @@ namespace material
 
 			core::Clear(state.m_InputSockets);
 			core::Clear(state.m_OutputSockets);
+
 			if (!core::SetCount(state.m_InputSockets, nk.m_InputCount) ||
 				!core::SetCount(state.m_OutputSockets, nk.m_OutputCount))
 			{
@@ -353,6 +357,7 @@ namespace material
 			const NodeCatalog& catalog = state.m_Catalog;
 			const u32 row = nk.m_InputBegin + slot;
 			const graph::SocketHandle socket = state.m_InputSockets[slot];
+
 			// The slot picks a binding, so it is part of the shader text: a typed value, never a parameter or a link.
 			if (graph::IsValid(state.m_Graph, LinkedFrom(state, socket)))
 			{
@@ -378,6 +383,7 @@ namespace material
 				state.m_Defaults.m_IsSet[socket.m_Index];
 			const f32 typed = isSet ? state.m_Defaults.m_Value[socket.m_Index].x
 									: catalog.m_Sockets.m_Default[row].x;
+
 			if (!std::isfinite(typed))
 			{
 				// NaN passes both range tests below, and converting it to an integer is undefined.
@@ -419,6 +425,7 @@ namespace material
 			const u32 linkedValue = from.m_Index < state.m_ValueOfOutput.m_Count
 				? state.m_ValueOfOutput[from.m_Index]
 				: INVALID_VALUE;
+
 			if (linkedValue == INVALID_VALUE)
 			{
 				return false; // the source node failed; it has its own diagnostic
@@ -426,6 +433,7 @@ namespace material
 
 			const ValueType linkedType = ValueTypeOf(state.m_TypeOfOutput[from.m_Index]);
 			const ValueType neededType = ValueTypeOf(wantedType);
+
 			if (linkedType == neededType)
 			{
 				state.m_Arguments[slot] = linkedValue;
@@ -555,6 +563,7 @@ namespace material
 		StepResult LowerInputs(LowerState& state, const NodeKind& nk, u32& textureSlot)
 		{
 			core::Clear(state.m_Arguments);
+
 			if (!core::SetCount(state.m_Arguments, nk.m_InputCount, INVALID_VALUE))
 			{
 				return StepResult::OUT_OF_MEMORY;
@@ -562,9 +571,11 @@ namespace material
 
 			CORE_ASSERT(state.m_InputSockets.m_Count == nk.m_InputCount);
 			bool areInputsValid = true;
+
 			for (u32 slot = 0; slot < nk.m_InputCount; ++slot)
 			{
 				const graph::SocketHandle from = LinkedFrom(state, state.m_InputSockets[slot]);
+
 				if (state.m_Catalog.m_NodeOp[nk.m_Kind] == Op::TEXTURE &&
 					slot == TEXTURE_SLOT_INPUT)
 				{
@@ -625,6 +636,7 @@ namespace material
 		{
 			u32 linkedValue = INVALID_VALUE;
 			u32 fallbackInput = INVALID_VALUE;
+
 			for (u32 inputSlot = 0; inputSlot < nk.m_InputCount; ++inputSlot)
 			{
 				if (state.m_Arguments[inputSlot] == INVALID_VALUE)
@@ -639,6 +651,7 @@ namespace material
 				}
 
 				const graph::SocketHandle from = LinkedFrom(state, state.m_InputSockets[inputSlot]);
+
 				if (graph::IsValid(state.m_Graph, from))
 				{
 					linkedValue = state.m_Arguments[inputSlot];
@@ -745,10 +758,12 @@ namespace material
 			CORE_ASSERT(state.m_OutputSockets.m_Count == nk.m_OutputCount);
 			const bool isNodeBypassed = nk.m_Node.m_Index < state.m_Options.m_IsBypassed.size() &&
 				state.m_Options.m_IsBypassed[nk.m_Node.m_Index] != 0;
+
 			for (u32 slot = 0; slot < nk.m_OutputCount; ++slot)
 			{
 				const u32 row = nk.m_OutputBegin + slot;
 				u32 linkedValue = INVALID_VALUE;
+
 				if (isNodeBypassed)
 				{
 					linkedValue = FindBypassValue
@@ -766,6 +781,7 @@ namespace material
 				}
 
 				const u32 outputIndex = state.m_OutputSockets[slot].m_Index;
+
 				if (state.m_ValueOfOutput.m_Count <= outputIndex &&
 					(!core::SetCount(state.m_ValueOfOutput, outputIndex + 1, INVALID_VALUE) ||
 					 !core::SetCount(state.m_TypeOfOutput, outputIndex + 1, SocketType::FLOAT)))
@@ -786,6 +802,7 @@ namespace material
 			graph::NodeRecord nodeRecord;
 			graph::GetNode(state.m_Graph, node, &nodeRecord);
 			const NodeCatalog& catalog = state.m_Catalog;
+
 			if (nodeRecord.m_Type >= catalog.Count())
 			{
 				AddDiagnostic
@@ -809,10 +826,12 @@ namespace material
 							   .m_OutputCount = catalog.m_OutputCount[kind] };
 
 			StepResult step = ResolveSockets(state, nk);
+
 			if (step == StepResult::OK)
 			{
 				u32 textureSlot = 0;
 				step = LowerInputs(state, nk, textureSlot);
+
 				if (step == StepResult::OK && catalog.m_NodeOp[kind] == Op::OUTPUT)
 				{
 					LowerOutputNode(state, node);
@@ -840,6 +859,7 @@ namespace material
 		ir = IR{};
 		const size_t errorsBefore = diagnostics.size();
 		std::span<const graph::NodeHandle> order;
+
 		if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
 		{
 			AddDiagnostic(diagnostics, DiagnosticCode::CYCLE, {}, 0, "the graph has a cycle");
@@ -889,6 +909,7 @@ namespace material
 		if (diagnostics.size() == errorsBefore)
 		{
 			std::string error;
+
 			if (!ValidateIR(ir, &error))
 			{
 				AddDiagnostic(diagnostics, DiagnosticCode::INVALID_IR, {}, 0, error);
@@ -973,10 +994,12 @@ namespace material
 		};
 
 		u32 outputCount = 0;
+
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
 			const Op op = ir.m_Op[i];
 			const ValueType type = ir.m_Type[i];
+
 			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 			{
 				if (Argument(ir, i, a) >= i)
@@ -1005,12 +1028,14 @@ namespace material
 				op == Op::DIVIDE || op == Op::POWER || op == Op::MINIMUM || op == Op::MAXIMUM ||
 				op == Op::ABSOLUTE || op == Op::SQUARE_ROOT || op == Op::SINE || op == Op::COSINE ||
 				op == Op::FLOOR || op == Op::FRACTION || op == Op::SMOOTH_STEP || op == Op::REMAP;
+
 			if (isArithmetic && type == ValueType::SURFACE)
 			{
 				return fail(i, "arithmetic operations cannot produce a surface");
 			}
 
 			const u32 expectedArgumentCount = ExpectedArgumentCount(op, ir.m_Immediate[i]);
+
 			if (expectedArgumentCount != NO_ARGUMENT_COUNT &&
 				!hasArgumentCount(expectedArgumentCount))
 			{
@@ -1165,6 +1190,7 @@ namespace material
 		};
 
 		const size_t errorsBefore = diagnostics.size();
+
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
 			if (ir.m_Op[i] == Op::CONSTANT && !isFinite(ir.m_Constants[ir.m_Immediate[i]]))
@@ -1207,6 +1233,7 @@ namespace material
 		core::Array<u8> live(scratch);
 		core::Array<u32> newId(scratch);
 		core::Array<u32> newParameterSlot(scratch);
+
 		if (!core::SetCount(remap, count) || !core::SetCount(live, count, u8{ 0 }) ||
 			!core::SetCount(newId, count, INVALID_VALUE) ||
 			!core::SetCount(newParameterSlot, ir.m_Parameters.size(), INVALID_VALUE))
@@ -1223,9 +1250,11 @@ namespace material
 		);
 
 		core::StdString key{ core::StdAllocator<char>(scratch) };
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			remap[i] = i;
+
 			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 			{
 				u32& arg = ir.m_Arguments[ir.m_ArgumentBegin[i] + a];
@@ -1238,6 +1267,7 @@ namespace material
 				op != Op::ATTRIBUTE && op != Op::SURFACE && op != Op::OUTPUT && op != Op::TEXTURE &&
 				ir.m_ArgumentCount[i] > 0;
 			bool areArgumentsConstant = isFoldable;
+
 			for (u32 a = 0; a < ir.m_ArgumentCount[i] && areArgumentsConstant; ++a)
 			{
 				areArgumentsConstant = ir.m_Op[Argument(ir, i, a)] == Op::CONSTANT;
@@ -1246,6 +1276,7 @@ namespace material
 			if (areArgumentsConstant)
 			{
 				Vec4 args[SURFACE_FIELD_COUNT];
+
 				for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 				{
 					args[a] = ir.m_Constants[ir.m_Immediate[Argument(ir, i, a)]];
@@ -1270,6 +1301,7 @@ namespace material
 
 			key.assign(reinterpret_cast<const char*>(&ir.m_Op[i]), 1);
 			key.append(reinterpret_cast<const char*>(&ir.m_Type[i]), 1);
+
 			if (ir.m_Op[i] == Op::CONSTANT)
 			{
 				key.append
@@ -1290,6 +1322,7 @@ namespace material
 			}
 
 			auto [it, inserted] = seen.emplace(key, i);
+
 			if (!inserted)
 			{
 				remap[i] = it->second;
@@ -1316,6 +1349,7 @@ namespace material
 
 		IR out;
 		out.m_Op.reserve(count);
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			if (!live[i])
@@ -1325,6 +1359,7 @@ namespace material
 			}
 
 			u32 immediate = ir.m_Immediate[i];
+
 			if (ir.m_Op[i] == Op::CONSTANT)
 			{
 				out.m_Constants.push_back(ir.m_Constants[immediate]);
@@ -1343,6 +1378,7 @@ namespace material
 			}
 
 			u32 args[SURFACE_FIELD_COUNT];
+
 			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 			{
 				args[a] = newId[Argument(ir, i, a)];
@@ -1377,6 +1413,7 @@ namespace material
 	)
 	{
 		Vec4 result;
+
 		switch (op)
 		{
 		case Op::SPLAT:
@@ -1688,6 +1725,7 @@ namespace material
 		};
 
 		f32 out[4];
+
 		for (u32 c = 0; c < 4; ++c)
 		{
 			const f32 top = texel(x0, y0, c) + (texel(x1, y0, c) - texel(x0, y0, c)) * au;
@@ -1715,10 +1753,12 @@ namespace material
 		const std::vector<Vec4>& parameterValues = params.empty() ? ir.m_Parameters : params;
 		values.assign(ir.Count(), Vec4{});
 		Vec4 args[SURFACE_FIELD_COUNT];
+
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
 			const Op op = ir.m_Op[i];
 			const ValueType type = ir.m_Type[i];
+
 			switch (op)
 			{
 			case Op::CONSTANT: values[i] = ir.m_Constants[ir.m_Immediate[i]]; break;

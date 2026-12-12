@@ -50,6 +50,7 @@ namespace
 		desc.m_ShouldRecordHistory = false;
 		graph::Graph g = graph::CreateGraph(desc);
 		Xorshift rng = { seed };
+
 		for (u32 i = 0; i < FUZZ_NODE_COUNT; ++i)
 		{
 			NodeHandle node;
@@ -61,6 +62,7 @@ namespace
 
 			REQUIRE(graph::AddNode(g, nodeDesc, &node) == Error::NONE);
 			nodes.push_back(node);
+
 			for (u32 slot = 0; slot < INPUTS_PER_NODE && i > 0; ++slot)
 			{
 				if (rng.Next() % LINK_ONE_IN_N != 0)
@@ -89,6 +91,7 @@ namespace
 		std::vector<graph::LinkHandle> links;
 		graph::ListLinks(g, links);
 		std::vector<std::pair<u32, u32>> edges;
+
 		for (const graph::LinkHandle link : links)
 		{
 			graph::LinkRecord record;
@@ -108,9 +111,11 @@ namespace
 	{
 		const std::vector<std::pair<u32, u32>> edges = NodeEdges(g);
 		std::vector<u32> level(FUZZ_NODE_COUNT * 2, 0);
+
 		for (bool isChanged = true; isChanged;)
 		{
 			isChanged = false;
+
 			for (const auto& [from, to] : edges)
 			{
 				if (level[to] < level[from] + 1)
@@ -135,11 +140,13 @@ TEST_CASE("TopologicalLevelsEqualASerialReferenceOnRandomGraphs")
 		REQUIRE(graph::TopologicalLevels(g, &levels) == Error::NONE);
 		CHECK(levels.m_Nodes.size() == nodes.size());
 		const std::vector<u32> reference = ReferenceLevels(g);
+
 		for (u32 level = 0; level < graph::LevelCount(levels); ++level)
 		{
 			for (u32 i = levels.m_LevelStart[level]; i < levels.m_LevelStart[level + 1]; ++i)
 			{
 				CHECK(reference[levels.m_Nodes[i].m_Index] == level);
+
 				if (i > levels.m_LevelStart[level])
 				{
 					// ascending slot index inside a level
@@ -160,6 +167,7 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
 	REQUIRE(graph::TopologicalLevels(g, &levels) == Error::NONE);
 	const std::vector<u32> reference = ReferenceLevels(g);
 	std::vector<std::vector<u32>> predecessors(reference.size());
+
 	for (const auto& [from, to] : NodeEdges(g))
 	{
 		predecessors[to].push_back(from);
@@ -179,6 +187,7 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
 			[&](NodeHandle node, u32)
 			{
 				u32 best = 0;
+
 				for (const u32 predecessor : predecessors[node.m_Index])
 				{
 					best = std::max(best, value[predecessor] + 1);

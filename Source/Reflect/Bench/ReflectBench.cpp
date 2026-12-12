@@ -40,6 +40,7 @@ namespace
 	double MeasureBestSeconds(Body&& body)
 	{
 		double best = 1e9;
+
 		for (int i = 0; i < REPEAT_COUNT; ++i)
 		{
 			const double startSeconds = NowSeconds();
@@ -75,6 +76,7 @@ int main()
 		{
 			registry = reflect::MakeRegistry();
 			REFLECT_MODULE_FUNCTION(REFLECT_BENCH_MODULE)(registry);
+
 			if (!reflect::FinalizeRegistry(registry, &errors))
 			{
 				std::printf("Finalize failed:\n%s", errors.c_str());
@@ -84,6 +86,7 @@ int main()
 
 	const reflect::TypeInfo* itemType = reflect::TypeOf<fixture::F7>(registry);
 	const reflect::TypeInfo* worldType = reflect::TypeOf<bench::World>(registry);
+
 	if (!itemType || !worldType)
 	{
 		std::printf("types missing\n");
@@ -93,6 +96,7 @@ int main()
 
 	bench::World world;
 	world.m_Items.resize(OBJECT_COUNT);
+
 	for (int i = 0; i < OBJECT_COUNT; ++i)
 	{
 		fixture::F7& item = world.m_Items[static_cast<size_t>(i)];
@@ -112,9 +116,11 @@ int main()
 		[&]
 		{
 			f64 sum = 0;
+
 			for (const fixture::F7& item : world.m_Items)
 			{
 				const char* itemAddress = reinterpret_cast<const char*>(&item);
+
 				for (const reflect::FieldInfo& field : reflect::Fields(*itemType))
 				{
 					if (field.m_Container == reflect::ContainerType::NONE)
@@ -137,6 +143,7 @@ int main()
 		[&]
 		{
 			u64 hits = 0;
+
 			for (int i = 0; i < LOOKUP_COUNT; ++i)
 			{
 				hits += reflect::FindField(*itemType, names[i % 10]) != nullptr;
@@ -204,6 +211,7 @@ int main()
 		binaryReadBack.m_Items[9999].m_F == "item 9999";
 
 	const reflect::TypeInfo* bulkType = reflect::TypeOf<bench::BulkWorld>(registry);
+
 	if (!bulkType)
 	{
 		std::printf("bulk type missing\n");
@@ -213,6 +221,7 @@ int main()
 
 	bench::BulkWorld bulk;
 	bulk.m_Points.resize(BULK_POINT_COUNT);
+
 	for (int i = 0; i < BULK_POINT_COUNT; ++i)
 	{
 		const f32 value = static_cast<f32>(i) * 0.25f;

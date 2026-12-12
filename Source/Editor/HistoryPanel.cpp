@@ -26,6 +26,7 @@ namespace editor
 		void FormatAge(char* text, std::size_t size, u64 ageMs)
 		{
 			const u64 seconds = ageMs / MILLISECONDS_PER_SECOND;
+
 			if (seconds < SECONDS_PER_MINUTE)
 			{
 				std::snprintf(text, size, "%llu s", static_cast<unsigned long long>(seconds));
@@ -66,6 +67,7 @@ namespace editor
 			[&result](const char* label, bool isEnabled, HistoryAction action, const char* tooltip)
 		{
 			ImGui::BeginDisabled(!isEnabled);
+
 			if (ImGui::SmallButton(label))
 			{
 				result.m_Action = action;
@@ -135,14 +137,17 @@ namespace editor
 		// The lines come first, so the dots lie on them. A line can cross the visible part with both of its rows outside it.
 		const f32 visibleTop = drawList->GetClipRectMin().y - LINE_THICKNESS;
 		const f32 visibleBottom = drawList->GetClipRectMax().y + LINE_THICKNESS;
+
 		for (u32 r = 0; r < rowCount; ++r)
 		{
 			const undo::HistoryRow& row = rows[r];
 			const undo::UndoStep& step = history.m_Steps[row.m_Step];
+
 			// The line to the parent: down this row's column, then across to the parent's column at the parent's row.
 			if (step.m_Parent != undo::NO_STEP)
 			{
 				const u32 parentRow = rowCount - 1 - step.m_Parent;
+
 				if (rowY(r) > visibleBottom || rowY(parentRow) < visibleTop)
 				{
 					continue;
@@ -159,6 +164,7 @@ namespace editor
 		// Only the rows in view are submitted; all have one height, so the scroll range is that of the whole list.
 		ImGuiListClipper clipper;
 		clipper.Begin(static_cast<int>(rowCount), rowHeight);
+
 		while (clipper.Step())
 		{
 			for (u32 r = static_cast<u32>(clipper.DisplayStart);
@@ -168,6 +174,7 @@ namespace editor
 				const undo::HistoryRow& row = rows[r];
 				const undo::UndoStep& step = history.m_Steps[row.m_Step];
 				const ImVec2 dot(columnX(row.m_Column), rowY(r));
+
 				if (row.m_IsCurrent)
 				{
 					drawList->AddCircleFilled(dot, DOT_RADIUS + 1.0f, currentColor);
@@ -201,6 +208,7 @@ namespace editor
 				);
 
 				u32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
+
 				if (row.m_IsCurrent)
 				{
 					textColor = currentColor;
@@ -211,6 +219,7 @@ namespace editor
 				}
 
 				ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(textColor));
+
 				if (ImGui::Selectable
 					(
 						label,
@@ -225,6 +234,7 @@ namespace editor
 				}
 
 				ImGui::PopStyleColor();
+
 				if (ImGui::IsItemHovered())
 				{
 					ImGui::SetTooltip

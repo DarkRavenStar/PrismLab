@@ -71,6 +71,7 @@ namespace
 	void HashBytes(u64& hash, const void* data, size_t size)
 	{
 		const u8* bytes = static_cast<const u8*>(data);
+
 		for (size_t i = 0; i < size; ++i)
 		{
 			hash = (hash ^ bytes[i]) * FNV_PRIME;
@@ -109,6 +110,7 @@ namespace render
 	std::vector<u8> SerializeCompressedTexture(const CompressedTexture& texture, u64 key)
 	{
 		std::vector<Ktx2Level> levels;
+
 		for (const CompressedLevel& source : texture.m_Levels)
 		{
 			levels.push_back({ .m_Data = texture.m_Data.data() + source.m_Offset,
@@ -117,6 +119,7 @@ namespace render
 
 		const u8 role = static_cast<u8>(texture.m_Role);
 		u8 keyBytes[KEY_BYTES];
+
 		for (u32 i = 0; i < KEY_BYTES; ++i)
 		{
 			keyBytes[i] = static_cast<u8>(key >> (8 * i));
@@ -137,6 +140,7 @@ namespace render
 		};
 
 		std::vector<u8> bytes;
+
 		if (!WriteKtx2
 			(
 				ToVkFormat(texture.m_Format),
@@ -157,6 +161,7 @@ namespace render
 	bool ParseCompressedTexture(const u8* bytes, u64 size, CompressedTexture& texture, u64& key)
 	{
 		texture = {};
+
 		if (bytes == nullptr || size == 0)
 		{
 			return false;
@@ -188,6 +193,7 @@ namespace render
 			ktxHashList_FindValue(&ktx->kvDataHead, ROLE_ENTRY, &valueSize, &value) ==
 				KTX_SUCCESS &&
 			valueSize == 1 && static_cast<const u8*>(value)[0] <= ROLE_LAST;
+
 		if (ok)
 		{
 			texture.m_Role = static_cast<TextureRole>(static_cast<const u8*>(value)[0]);
@@ -196,9 +202,11 @@ namespace render
 		ok = ok &&
 			ktxHashList_FindValue(&ktx->kvDataHead, KEY_ENTRY, &valueSize, &value) == KTX_SUCCESS &&
 			valueSize == KEY_BYTES;
+
 		if (ok)
 		{
 			key = 0;
+
 			for (u32 i = 0; i < KEY_BYTES; ++i)
 			{
 				key |= static_cast<u64>(static_cast<const u8*>(value)[i]) << (8 * i);
@@ -219,6 +227,7 @@ namespace render
 			ok = ktxTexture_GetImageOffset(ktxTexture(ktx), level, 0, 0, &offset) == KTX_SUCCESS &&
 				ktxTexture_GetImageSize(ktxTexture(ktx), level) == info.m_Size &&
 				offset <= ktx->dataSize && info.m_Size <= ktx->dataSize - offset;
+
 			if (ok)
 			{
 				info.m_Offset = texture.m_Data.size();
@@ -234,6 +243,7 @@ namespace render
 		}
 
 		ktxTexture_Destroy(ktxTexture(ktx));
+
 		if (!ok)
 		{
 			texture = {};
@@ -246,6 +256,7 @@ namespace render
 	{
 		char name[HEX_DIGITS + 8];
 		std::snprintf(name, sizeof name, "%016llx.ktx2", static_cast<unsigned long long>(key));
+
 		if (directory.empty())
 		{
 			return name;
@@ -259,6 +270,7 @@ namespace render
 	bool WriteTextureCacheFile(const std::string& path, const CompressedTexture& texture, u64 key)
 	{
 		const std::vector<u8> bytes = SerializeCompressedTexture(texture, key);
+
 		if (bytes.empty())
 		{
 			return false;
@@ -276,12 +288,14 @@ namespace render
 	bool ReadTextureCacheFile(const std::string& path, u64 expectedKey, CompressedTexture& texture)
 	{
 		std::vector<u8> bytes;
+
 		if (platform::ReadWholeFile(path.c_str(), bytes) != platform::PlatformStatus::OK)
 		{
 			return false;
 		}
 
 		u64 storedKey = 0;
+
 		if (!ParseCompressedTexture(bytes.data(), bytes.size(), texture, storedKey) ||
 			storedKey != expectedKey)
 		{
@@ -314,10 +328,12 @@ namespace render
 		const bool usesCache = !cacheDirectory.empty() && IsBlockCompressed(format);
 		u64 key = 0;
 		std::string path;
+
 		if (usesCache)
 		{
 			key = MakeTextureCacheKey(rgba, width, height, role, format, options.m_Quality);
 			path = TextureCacheFilePath(cacheDirectory, key);
+
 			if (ReadTextureCacheFile(path, key, texture))
 			{
 				if (wasCached != nullptr)
@@ -359,6 +375,7 @@ namespace render
 	)
 	{
 		PreparedModelImage prepared;
+
 		if (image.m_Rgba.empty())
 		{
 			return prepared;

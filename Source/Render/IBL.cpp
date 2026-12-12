@@ -109,6 +109,7 @@ namespace render
 			f32 u = 0.0f;
 			f32 v = 0.0f;
 			f32 major = 0.0f;
+
 			if (ax >= ay && ax >= az)
 			{
 				major = ax;
@@ -203,6 +204,7 @@ namespace render
 		)
 		{
 			const core::simd::Float4 quarter = core::simd::Splat(0.25f);
+
 			for (u32 column = 0; column < count; ++column)
 			{
 				const u32 offset = column * 8; // two source texels of 4 floats
@@ -225,6 +227,7 @@ namespace render
 			mips.m_Levels.clear();
 			mips.m_Levels.push_back({ .m_Texels = source.m_Rgba.data(), .m_Size = source.m_Size });
 			u64 totalFloats = 0;
+
 			for (u32 size = source.m_Size; size > 1;)
 			{
 				size /= 2;
@@ -233,6 +236,7 @@ namespace render
 
 			mips.m_Storage.assign(totalFloats, 1.0f);
 			f32* cursor = mips.m_Storage.data();
+
 			for (u32 size = source.m_Size; size > 1;)
 			{
 				size /= 2;
@@ -243,9 +247,11 @@ namespace render
 			const auto buildFaces = [&](u32 begin, u32 end, u32 chunk)
 			{
 				MARK_UNUSED(chunk);
+
 				for (u32 face = begin; face < end; ++face)
 				{
 					f32* levelBase = mips.m_Storage.data();
+
 					for (u32 level = 1; level < mips.LevelCount(); ++level)
 					{
 						const CubeLevel& from = mips.m_Levels[level - 1];
@@ -255,6 +261,7 @@ namespace render
 						const f32* sourceRow = from.m_Texels + face * from.m_Size * fromRowFloats;
 						f32* destinationRow = levelBase + face * to.m_Size * toRowFloats;
 						levelBase += CubeFloatCount(to.m_Size);
+
 						for (u32 row = 0; row < to.m_Size; ++row)
 						{
 							DownsampleRow
@@ -300,6 +307,7 @@ namespace render
 			const u32 upper = std::min(lower + 1, mips.LevelCount() - 1);
 			const f32 fraction = clamped - static_cast<f32>(lower);
 			const core::simd::Float4 near = SampleLevel(mips.Level(lower), direction);
+
 			if (!(fraction > 0.0f && upper != lower))
 			{
 				return near;
@@ -329,6 +337,7 @@ namespace render
 			TangentFrame(normal, tangent, bitangent);
 			core::simd::Float4 sum = core::simd::Zero();
 			f32 weight = 0.0f;
+
 			for (u32 i = 0; i < sampleCount; ++i)
 			{
 				const core::Vec3 h = ImportanceSampleGgx
@@ -341,6 +350,7 @@ namespace render
 				const core::Vec3 half = tangent * h.x + bitangent * h.y + normal * h.z;
 				const core::Vec3 light = half * (2.0f * Dot(normal, half)) - normal;
 				const f32 normalDotLight = Dot(normal, light);
+
 				if (!(normalDotLight > 0.0f)) // also skips a NaN, as the old "> 0" test did
 				{
 					continue;
@@ -349,6 +359,7 @@ namespace render
 				// Filtered importance sampling (GPU Gems 3, chapter 20): the sample stands for 1 / (N * pdf)
 				// steradians; the GGX pdf with N = V = R is D / 4.
 				f32 level = 0.0f;
+
 				if (alphaSquared > 0.0f)
 				{
 					const f32 denominator = h.z * h.z * (alphaSquared - 1.0f) + 1.0f;
@@ -403,10 +414,12 @@ namespace render
 			const auto filterLines = [&](u32 begin, u32 end, u32 chunk)
 			{
 				MARK_UNUSED(chunk);
+
 				for (u32 line = begin; line < end; ++line)
 				{
 					const u32 face = line / size;
 					const u32 row = line % size;
+
 					for (u32 column = 0; column < size; ++column)
 					{
 						const core::Vec3 normal = CubeDirection(face, column, row, size);
@@ -448,6 +461,7 @@ namespace render
 			const f32 k = alpha * 0.5f; // Smith-Schlick-GGX k for image based lighting
 			f32 sumScale = 0.0f;
 			f32 sumBias = 0.0f;
+
 			for (u32 i = 0; i < sampleCount; ++i)
 			{
 				const core::Vec3 h = ImportanceSampleGgx
@@ -461,6 +475,7 @@ namespace render
 				const f32 normalDotLight = Saturate(light.z);
 				const f32 normalDotHalf = Saturate(h.z);
 				const f32 viewDotHalf = Saturate(Dot(view, h));
+
 				if (normalDotLight > 0.0f)
 				{
 					const f32 geometryLight = normalDotLight / (normalDotLight * (1.0f - k) + k);
@@ -494,6 +509,7 @@ namespace render
 			u32 bits;
 			std::memcpy(&bits, &value, sizeof bits);
 			const i32 exponent = static_cast<i32>(bits >> 23) - 127 + 15;
+
 			if (exponent >= 31) // too large, infinity included
 			{
 				return largest;
@@ -501,9 +517,11 @@ namespace render
 			u32 mantissa = bits & 0x7fffffu;
 			u32 shift = 23 - mantissaBits;
 			u32 exponentBits = 0;
+
 			if (exponent <= 0) // a subnormal result: shift the implicit one in
 			{
 				shift += static_cast<u32>(1 - exponent);
+
 				if (shift > 24) // below half of the smallest subnormal
 				{
 					return 0;
@@ -572,9 +590,11 @@ namespace render
 			};
 
 			core::Vec3 highest = {};
+
 			for (i32 tapY = 0; tapY < 4; ++tapY)
 			{
 				const i32 cy = std::min(std::max(sy0 - 1 + tapY, 0), h - 1);
+
 				for (i32 tapX = 0; tapX < 4; ++tapX)
 				{
 					const i32 cx = ((sx0 - 1 + tapX) % w + w) % w;
@@ -589,6 +609,7 @@ namespace render
 													.z = pixel[2] / (1.0f + pixel[2]) };
 
 					smooth = smooth + compressed * weight;
+
 					if ((tapX == 1 || tapX == 2) && (tapY == 1 || tapY == 2))
 					{
 						lowest =
@@ -633,6 +654,7 @@ namespace render
 			const f32 fx = x - static_cast<f32>(x0);
 			const f32 fy = y - static_cast<f32>(y0);
 			core::Vec3 value = {};
+
 			for (u32 corner = 0; corner < 4; ++corner)
 			{
 				const i32 cx = ((x0 + static_cast<i32>(corner & 1u)) % w + w) % w;
@@ -662,6 +684,7 @@ namespace render
 		)
 		{
 			core::simd::Float4 sums[SH_COEFFICIENT_COUNT];
+
 			for (core::simd::Float4& sum : sums)
 			{
 				sum = core::simd::Zero();
@@ -681,6 +704,7 @@ namespace render
 
 					f32 basis[SH_COEFFICIENT_COUNT];
 					EvaluateShBasis(direction, basis);
+
 					for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
 					{
 						const core::simd::Float4 term = core::simd::Mul
@@ -725,6 +749,7 @@ namespace render
 		const f32 u = 2.0f * (static_cast<f32>(column) + 0.5f) / static_cast<f32>(size) - 1.0f;
 		const f32 v = 2.0f * (static_cast<f32>(row) + 0.5f) / static_cast<f32>(size) - 1.0f;
 		core::Vec3 d = {};
+
 		switch (face)
 		{
 		case 0:
@@ -804,6 +829,7 @@ namespace render
 	{
 		cube.m_Size = size;
 		cube.m_Rgba.assign(static_cast<size_t>(CUBE_FACE_COUNT) * size * size * 4, 1.0f);
+
 		for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
 		{
 			for (u32 row = 0; row < size; ++row)
@@ -835,6 +861,7 @@ namespace render
 		cube.m_Rgba.assign(static_cast<size_t>(CUBE_FACE_COUNT) * size * size * 4, 1.0f);
 		const f32 cosYaw = std::cos(-yawRadians);
 		const f32 sinYaw = std::sin(-yawRadians);
+
 		for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
 		{
 			for (u32 row = 0; row < size; ++row)
@@ -873,11 +900,13 @@ namespace render
 			: std::filesystem::current_path(error);
 
 		directory = std::filesystem::absolute(directory, error);
+
 		while (!directory.empty())
 		{
 			for (const std::string_view relativePath : STUDIO_ENVIRONMENT_PATHS)
 			{
 				const std::filesystem::path candidate = directory / relativePath;
+
 				if (std::filesystem::is_regular_file(candidate, error))
 				{
 					path = candidate.generic_string();
@@ -887,6 +916,7 @@ namespace render
 			}
 
 			const std::filesystem::path parent = directory.parent_path();
+
 			if (parent == directory)
 			{
 				break;
@@ -910,6 +940,7 @@ namespace render
 		std::vector<f32> rgb;
 		u32 width = 0;
 		u32 height = 0;
+
 		if (platform::ReadWholeFile(path, bytes) != platform::PlatformStatus::OK ||
 			!(DecodeHdrImage
 			  (
@@ -974,6 +1005,7 @@ namespace render
 	u64 SpecularMipOffset(const BakedIBL& ibl, u32 mip)
 	{
 		u64 offset = 0;
+
 		for (u32 i = 0; i < mip; ++i)
 		{
 			const u64 size = SpecularMipSize(ibl, i);
@@ -1000,6 +1032,7 @@ namespace render
 		const auto projectFaces = [&](u32 begin, u32 end, u32 chunk)
 		{
 			MARK_UNUSED(chunk);
+
 			for (u32 face = begin; face < end; ++face)
 			{
 				ProjectFaceOntoSh(source, face, facePartials[face]);
@@ -1008,6 +1041,7 @@ namespace render
 
 		jobs::ParallelFor(jobSystem, "IBLProjectSh", CUBE_FACE_COUNT, 1, projectFaces);
 		f32 projected[SH_COEFFICIENT_COUNT][3] = {};
+
 		for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
 		{
 			for (u32 i = 0; i < SH_COEFFICIENT_COUNT; ++i)
@@ -1041,6 +1075,7 @@ namespace render
 		out.m_PrefilteredSpecular.assign(SpecularMipOffset(out, out.m_SpecularMipCount), 0.0f);
 		SourceMips sourceMips;
 		BuildSourceMips(source, sourceMips, jobSystem);
+
 		for (u32 mip = 0; mip < out.m_SpecularMipCount; ++mip)
 		{
 			const f32 roughness = out.m_SpecularMipCount > 1
@@ -1063,6 +1098,7 @@ namespace render
 		const auto integrateRows = [&](u32 begin, u32 end, u32 chunk)
 		{
 			MARK_UNUSED(chunk);
+
 			for (u32 row = begin; row < end; ++row)
 			{
 				const f32 normalDotView = std::fmax

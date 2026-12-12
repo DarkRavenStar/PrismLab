@@ -164,6 +164,7 @@ float3 OctahedralDecode(float2 code)
 float4 DecodeTangent(float2 code)
 {
 	const int2 bits = int2(round(code * 32767.0));
+
 	if (bits.x == PACKED_NO_TANGENT && bits.y == PACKED_NO_TANGENT)
 	{
 		return float4(0.0, 0.0, 0.0, 0.0);
@@ -247,6 +248,7 @@ float3 PerturbedNormal(
 	float3 bitangent = cross(geometricNormal, tangent);
 	// Mirrored UVs (an island flipped in the texture) turn the frame the other way: the sign is what MikkTSpace stores in tangent.w.
 	bitangent *= dot(bitangent, towardsDecreasingV) < 0.0 ? -1.0 : 1.0;
+
 	if (isBackFacing)
 	{
 		// The normal arrives flipped on the back of a double-sided surface; tangent and bitangent flip with it (as the glTF sample
@@ -305,13 +307,16 @@ float3 SampleSceneColor(float2 uv, float lod)
 	const uint firstLevel = (uint)floor(clampedLod);
 	const float blend = clampedLod - (float)firstLevel;
 	float3 result = float3(0.0, 0.0, 0.0);
+
 	for (uint tap = 0; tap < 2; ++tap)
 	{
 		const uint level = min(firstLevel + tap, (uint)levelCount - 1);
 		float2 origin = float2(0.0, 0.0);
+
 		if (level > 0)
 		{
 			origin = float2(picture.x, 0.0);
+
 			for (uint k = 1; k < level; ++k)
 			{
 				origin.y += max(1.0, floor(picture.y / (float)(1u << k)));
@@ -339,6 +344,7 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 		g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1));
 
 	const float4 baseColor = baseSample * g_Material.baseColor;
+
 	if (g_Material.emissiveCutoff.w >= 0.0 && baseColor.a < g_Material.emissiveCutoff.w)
 	{
 		discard;
@@ -367,6 +373,7 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 	float3 geometricNormal = normalize(input.worldNormal);
 	const float3 view = normalize(g_Frame.cameraPosition.xyz - input.worldPosition);
 	const bool isBackFacing = dot(geometricNormal, view) < 0.0;
+
 	if (isBackFacing)
 	{
 		// double-sided surfaces: shade the side that faces the camera
@@ -377,10 +384,12 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 	// and the samples inside them keep their screen-space derivatives.
 	const uint features = asuint(g_Material.dielectric.w);
 	float3 normal = geometricNormal;
+
 	if ((features & PBR_FEATURE_NORMAL_MAP) != 0)
 	{
 		const float2 normalUv = SlotUv(2, input.uv, input.uv1);
 		const float2 normalSample = g_Normal.Sample(g_NormalSampler, normalUv).xy * 2.0 - 1.0;
+
 		if (CanUseVertexTangent(2, input.worldTangent))
 		{
 			normal = PerturbedNormalFromTangent
@@ -409,6 +418,7 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 	// KHR_materials_specular on top of the IOR: strength from the alpha channel, colour from the colour texture.
 	float specularStrength = g_Material.dielectric.y;
 	float3 specularColor = g_Material.specularColor.rgb;
+
 	if ((features & PBR_FEATURE_SPECULAR) != 0)
 	{
 		specularStrength *=
@@ -429,6 +439,7 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 	surface.clearcoat = 0.0;
 	surface.clearcoatRoughness = 0.04;
 	surface.clearcoatNormal = normal;
+
 	if ((features & PBR_FEATURE_CLEARCOAT) != 0)
 	{
 		surface.clearcoat = saturate
@@ -449,6 +460,7 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 
 		// a coat without its own normal map lies flat on the surface
 		surface.clearcoatNormal = geometricNormal;
+
 		if ((features & PBR_FEATURE_CLEARCOAT_NORMAL) != 0)
 		{
 			const float2 coatUv = SlotUv(9, input.uv, input.uv1);
@@ -497,6 +509,7 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 			roughness * saturate(ior * 2.0 - 2.0) * (g_Transmission_Constants.picture.z - 1.0);
 
 		float3 transmitted = SampleSceneColor(saturate(exitUv), lod) * baseColor.rgb;
+
 		// Beer-Lambert: light dims along the ray by the attenuation colour per attenuation distance.
 		if (g_Material.transmission.z < 1e30)
 		{
@@ -579,6 +592,7 @@ void PSShadowMask(ShadowMaskOutput input)
 {
 	const float alpha = g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1)).a *
 		g_Material.baseColor.a;
+
 	if (alpha < g_Material.emissiveCutoff.w)
 	{
 		discard;

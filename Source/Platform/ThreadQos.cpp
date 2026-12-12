@@ -109,6 +109,7 @@ namespace
 	{
 		ULONG byteCount = 0;
 		GetSystemCpuSetInformation(nullptr, 0, &byteCount, GetCurrentProcess(), 0);
+
 		if (byteCount == 0)
 		{
 			return false;
@@ -116,6 +117,7 @@ namespace
 
 		std::vector<unsigned char> buffer(byteCount);
 		auto* first = reinterpret_cast<SYSTEM_CPU_SET_INFORMATION*>(buffer.data());
+
 		if (!GetSystemCpuSetInformation(first, byteCount, &byteCount, GetCurrentProcess(), 0))
 		{
 			return false;
@@ -149,6 +151,7 @@ namespace
 	{
 		HANDLE thread = GetCurrentThread();
 		platform::PlatformStatus result = platform::PlatformStatus::OK;
+
 		if (!SetThreadPriority
 			(
 				thread,
@@ -167,6 +170,7 @@ namespace
 		SetThreadInformation(thread, ThreadPowerThrottling, &throttling, sizeof(throttling));
 
 		const u64 coreMask = GetRoleCoreMask(context, policy);
+
 		if (coreMask != 0)
 		{
 			std::vector<ULONG> cpuSetIds;
@@ -231,6 +235,7 @@ namespace
 	bool ReadSysfsScore(const char* path, u32& score)
 	{
 		std::FILE* file = std::fopen(path, "r");
+
 		if (file == nullptr)
 		{
 			return false;
@@ -250,6 +255,7 @@ namespace
 		const u32 coreCount = configured > 0 ? static_cast<u32>(configured) : 0u;
 		platform::CpuCoreScore scores[MAX_MASKED_CORES];
 		u32 scoreCount = 0;
+
 		for (u32 core = 0; core < coreCount && core < MAX_MASKED_CORES; ++core)
 		{
 			char path[SYSFS_PATH_CAPACITY];
@@ -258,6 +264,7 @@ namespace
 			// is the fallback. Either file may be hidden from apps by SELinux, then the core is skipped.
 			std::snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%u/cpu_capacity", core);
 			bool didRead = ReadSysfsScore(path, score);
+
 			if (!didRead)
 			{
 				std::snprintf
@@ -301,16 +308,19 @@ namespace
 	{
 		platform::PlatformStatus result = platform::PlatformStatus::OK;
 		const int niceValue = NICE_BY_PRIORITY[static_cast<std::size_t>(policy.m_Priority)];
+
 		if (setpriority(PRIO_PROCESS, static_cast<id_t>(GetKernelThreadId()), niceValue) != 0)
 		{
 			result = platform::PlatformStatus::PERMISSION_DENIED;
 		}
 
 		const u64 coreMask = GetRoleCoreMask(context, policy);
+
 		if (coreMask != 0)
 		{
 			cpu_set_t set;
 			CPU_ZERO(&set);
+
 			for (u32 core = 0; core < MAX_MASKED_CORES; ++core)
 			{
 				if ((coreMask & GetCoreBit(core)) != 0)
@@ -363,11 +373,13 @@ namespace
 	{
 		const u32 registered = context.m_HintThreadCount.load(std::memory_order_acquire);
 		u32 count = 0;
+
 		for (u32 slot = 0;
 			 slot < registered && slot < platform::HINT_THREAD_CAPACITY && count < idCapacity;
 			 ++slot)
 		{
 			const u32 id = context.m_HintThreadIds[slot].load(std::memory_order_acquire);
+
 			if (id != 0)
 			{
 				ids[count++] = static_cast<i32>(id);
@@ -383,6 +395,7 @@ namespace platform
 	ThreadRolePolicy GetThreadRolePolicy(ThreadRole role)
 	{
 		const std::size_t index = static_cast<std::size_t>(role);
+
 		if (index >= static_cast<std::size_t>(ThreadRole::THREAD_ROLE_COUNT))
 		{
 			return ThreadRolePolicy{};
@@ -396,6 +409,7 @@ namespace platform
 		CpuTopology topology;
 		topology.m_CoreCount = static_cast<u32>(cores.size());
 		u32 bestScore = 0;
+
 		for (const CpuCoreScore& core : cores)
 		{
 			bestScore = core.m_Score > bestScore ? core.m_Score : bestScore;
@@ -407,6 +421,7 @@ namespace platform
 			// kept wide so a bad input cannot wrap.
 			const bool isEfficiency = static_cast<u64>(core.m_Score) * PERCENT_SCALE <
 				static_cast<u64>(bestScore) * EFFICIENCY_SCORE_PERCENT;
+
 			if (isEfficiency)
 			{
 				topology.m_EfficiencyMask |= GetCoreBit(core.m_CoreIndex);
@@ -430,10 +445,12 @@ namespace platform
 		u64 value = 0;
 		u32 digitCount = 0;
 		const char* cursor = text;
+
 		for (; *cursor >= '0' && *cursor <= '9'; ++cursor)
 		{
 			value = value * 10 + static_cast<u64>(*cursor - '0');
 			++digitCount;
+
 			if (value > 0xFFFFFFFFull)
 			{
 				return false;
@@ -536,15 +553,18 @@ namespace platform
 		}
 
 		std::wstring wideName(static_cast<size_t>(neededLength), L'\0');
+
 		if (MultiByteToWideChar(CP_UTF8, 0, name, -1, wideName.data(), neededLength) == 0)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		size_t keptLength = static_cast<size_t>(neededLength) - 1;
+
 		if (keptLength > THREAD_NAME_CAPACITY - 1)
 		{
 			keptLength = THREAD_NAME_CAPACITY - 1;
+
 			// A cut between the two halves of a surrogate pair would leave half a character.
 			if (IS_HIGH_SURROGATE(wideName[keptLength - 1]))
 			{
@@ -567,6 +587,7 @@ namespace platform
 	void ApplyJobWorkerRoleCallback(void* platformContext, u32 workerIndex)
 	{
 		MARK_UNUSED(workerIndex);
+
 		if (platformContext == nullptr)
 		{
 			return;
@@ -581,12 +602,14 @@ namespace platform
 	PlatformStatus RegisterHintThread(PlatformContext& context)
 	{
 		const u32 threadId = GetCurrentThreadNativeId();
+
 		if (threadId == 0)
 		{
 			return PlatformStatus::NOT_SUPPORTED;
 		}
 
 		const u32 registered = context.m_HintThreadCount.load(std::memory_order_acquire);
+
 		for (u32 slot = 0; slot < registered && slot < HINT_THREAD_CAPACITY; ++slot)
 		{
 			if (context.m_HintThreadIds[slot].load(std::memory_order_acquire) == threadId)
@@ -596,6 +619,7 @@ namespace platform
 		}
 
 		u32 slot = registered;
+
 		while (slot < HINT_THREAD_CAPACITY &&
 			   !context.m_HintThreadCount.compare_exchange_weak(slot, slot + 1))
 		{
@@ -642,6 +666,7 @@ namespace platform
 
 			i32 ids[HINT_THREAD_CAPACITY];
 			const u32 count = CollectHintThreads(context, ids, HINT_THREAD_CAPACITY);
+
 			if (count == 0)
 			{
 				return PlatformStatus::UNAVAILABLE;
@@ -684,6 +709,7 @@ namespace platform
 		{
 			i32 ids[HINT_THREAD_CAPACITY];
 			const u32 count = CollectHintThreads(context, ids, HINT_THREAD_CAPACITY);
+
 			if (count == 0)
 			{
 				return PlatformStatus::UNAVAILABLE;

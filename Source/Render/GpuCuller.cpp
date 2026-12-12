@@ -159,6 +159,7 @@ namespace render
 		)
 		{
 			const Device& device = *culler.m_Device;
+
 			for (u32 level = 0; level < HIZ_MAX_LEVELS; ++level)
 			{
 				const bool hasLevel = pyramid != nullptr && level < pyramid->m_LevelCount &&
@@ -207,6 +208,7 @@ namespace render
 			}
 			parameters.m_PassBit = PassBit(view.m_Pass);
 			parameters.m_Mode = static_cast<u32>(phase);
+
 			if (pyramid != nullptr)
 			{
 				parameters.m_DepthWidth = pyramid->m_DepthWidth;
@@ -237,6 +239,7 @@ namespace render
 			// instance renderer culls on the async queue the same way). Phase 2 and the history kernel read the pyramid the graphics
 			// queue has just built: they stay on the graphics queue. Without the tier both calls do nothing.
 			const bool isAsync = pyramid == nullptr;
+
 			if (isAsync)
 			{
 				BeginAsyncCompute(device);
@@ -244,11 +247,13 @@ namespace render
 
 			PushDebugGroup(device, "GpuCull");
 			bool isRecorded = true;
+
 			for (u32 index = 0; index < kernelCount && isRecorded; ++index)
 			{
 				const u32 k = kernels[index];
 				const u32 groups = k == 0 ? resetGroups : (k == KERNEL_OFFSETS ? 1u : rowGroups);
 				isRecorded = BeginComputePass(device, readWrite, READ_WRITE_BUFFER_COUNT);
+
 				if (!isRecorded)
 				{
 					break;
@@ -263,6 +268,7 @@ namespace render
 			}
 
 			PopDebugGroup(device);
+
 			if (isAsync)
 			{
 				EndAsyncCompute(device);
@@ -277,6 +283,7 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
+
 			if (!ReadShaderBlobForBackend
 				(
 					shaderDir,
@@ -349,12 +356,14 @@ namespace render
 		culler = GpuCuller{};
 		culler.m_Device = &device;
 		const bool usesWaveOps = HasTier(device.m_Capabilities, DEVICE_TIER_WAVE_OPS);
+
 		for (u32 k = 0; k < CULL_KERNEL_COUNT; ++k)
 		{
 			const char* const entry =
 				k == KERNEL_COUNT && usesWaveOps ? WAVE_COUNT_KERNEL_NAME : KERNEL_NAMES[k];
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
+
 			if (!ReadShaderBlobForBackend
 				(
 					shaderDir,
@@ -412,6 +421,7 @@ namespace render
 	GpuCullingProbe ProbeGpuCulling(Device& device, const char* shaderDir)
 	{
 		GpuCuller probe;
+
 		if (!CreateGpuCuller(probe, device, shaderDir))
 		{
 			return
@@ -454,6 +464,7 @@ namespace render
 
 			DestroyComputePipeline(*culler.m_Device, culler.m_HizKernel);
 			DestroyTexture(*culler.m_Device, culler.m_DummyLevel);
+
 			for (TextureHandle& spare : culler.m_HizSpareLevels)
 			{
 				DestroyTexture(*culler.m_Device, spare);
@@ -463,6 +474,7 @@ namespace render
 			DestroyBuffer(*culler.m_Device, culler.m_MeshRecords);
 			DestroyBuffer(*culler.m_Device, culler.m_History);
 			DestroyBuffer(*culler.m_Device, culler.m_BucketPositions);
+
 			for (GpuCullOutputs& outputs : culler.m_Outputs)
 			{
 				DestroyOutputs(*culler.m_Device, outputs);
@@ -484,6 +496,7 @@ namespace render
 		PROFILE_ZONE("render::UploadCullTables");
 		Device& device = *culler.m_Device;
 		const u32 rows = InstanceRowCount(instances);
+
 		if (rows > MAX_CULL_ROWS)
 		{
 			CORE_LOG_ERROR
@@ -515,6 +528,7 @@ namespace render
 		culler.m_RowCount = rows;
 		std::vector<RowRange> full;
 		const std::vector<RowRange>* rangesToUpload = &ranges;
+
 		if (recreated || allRows)
 		{
 			full.push_back({ .m_First = 0, .m_Count = rows });
@@ -522,6 +536,7 @@ namespace render
 		}
 
 		constexpr u32 PIECE_ROWS = UPLOAD_RING_BYTES / sizeof(CullRecordGpu) / 2;
+
 		for (const RowRange& range : *rangesToUpload)
 		{
 			for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
@@ -555,6 +570,7 @@ namespace render
 			culler.m_MeshSlotCount = static_cast<u32>(culler.m_MeshStaging.size());
 			culler.m_BucketCount = GpuCullBucketCount(culler.m_MeshSlotCount);
 			const u64 meshBytes = static_cast<u64>(culler.m_MeshSlotCount) * sizeof(MeshRecordGpu);
+
 			if (EnsureBuffer
 				(
 					device,
@@ -710,6 +726,7 @@ namespace render
 	{
 		PROFILE_ZONE("render::RecordHizPass");
 		Device& device = *culler.m_Device;
+
 		if (levelCount == 0 || levelCount > HIZ_LEVELS_PER_PASS ||
 			firstLevel + levelCount > HIZ_MAX_LEVELS ||
 			core::FindHandlePoolItem(device.m_Textures, source) == nullptr)
@@ -725,6 +742,7 @@ namespace render
 			firstLevel == 0 ? depthHeight : HizLevelExtent(depthHeight, firstLevel - 1);
 
 		TextureHandle destinations[HIZ_LEVELS_PER_PASS];
+
 		for (u32 slot = 0; slot < HIZ_LEVELS_PER_PASS; ++slot)
 		{
 			if (slot >= levelCount)
@@ -780,6 +798,7 @@ namespace render
 		{
 			const u32 count = std::min(levelCount - firstLevel, HIZ_LEVELS_PER_PASS);
 			const TextureHandle source = firstLevel == 0 ? depth : levels[firstLevel - 1];
+
 			if (!RecordHizPass
 				(
 					culler,
@@ -851,6 +870,7 @@ namespace render
 		const u32 slots = culler.m_MeshSlotCount;
 		const u32 buckets = culler.m_BucketCount;
 		const u32* state = reinterpret_cast<const u32*>(raw.m_State.data());
+
 		if (raw.m_State.size() >= StateWords(culler) * 4)
 		{
 			// level 0 first: the slices of a scene without levels are the whole result
@@ -878,6 +898,7 @@ namespace render
 			static_cast<u32>(raw.m_DrawArguments.size() / DRAW_ARGUMENTS_BYTES);
 
 		std::vector<DrawIndexedArguments> drawArguments(drawCapacity);
+
 		if (drawCapacity > 0)
 		{
 			std::memcpy
@@ -889,6 +910,7 @@ namespace render
 		}
 
 		u32 nextDraw = 0;
+
 		for (u32 m = 0; m < slots && m < out.m_Counts.size(); ++m)
 		{
 			if (out.m_Counts[m] > 0 && nextDraw < drawCapacity &&

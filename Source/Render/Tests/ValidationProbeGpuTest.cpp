@@ -59,6 +59,7 @@ namespace
 		};
 
 		VkBuffer buffer = VK_NULL_HANDLE;
+
 		if (vkCreateBuffer(vk.m_Device, &info, vk.m_AllocationCallbacks, &buffer) == VK_SUCCESS)
 		{
 			vkDestroyBuffer(vk.m_Device, buffer, vk.m_AllocationCallbacks);
@@ -74,6 +75,7 @@ namespace
 		vulkan::VulkanDevice& vk = *device.m_Vulkan;
 		VkBuffer buffer = VK_NULL_HANDLE;
 		VmaAllocation allocation = nullptr;
+
 		if (!vulkan::CreateDeviceBuffer
 			(
 				vk,
@@ -95,6 +97,7 @@ namespace
 		VkCommandPool pool = VK_NULL_HANDLE;
 		VkCommandBuffer commands = VK_NULL_HANDLE;
 		u32 messages = ~0u;
+
 		if (vkCreateCommandPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &pool) ==
 			VK_SUCCESS)
 		{
@@ -117,6 +120,7 @@ namespace
 			{
 				const u32 before = GetValidationMessageCount(device);
 				vkCmdFillBuffer(commands, buffer, 0, PROBE_BUFFER_BYTES, FILL_VALUE_FIRST);
+
 				if (isBarrierRecorded)
 				{
 					const VkBufferMemoryBarrier2 barrier =
@@ -163,6 +167,7 @@ int main(int argc, char** argv)
 	gputest::CommonOptions options;
 	// --use-environment: the caller's environment alone (CTest's), nothing set here
 	bool isEnvironmentGiven = false;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		if (std::strcmp(argv[i], "--use-environment") == 0)
@@ -193,6 +198,7 @@ int main(int argc, char** argv)
 	}
 
 	Device device;
+
 	if (!gputest::CreateTestDevice(device, options))
 	{
 		return gputest::EXIT_SKIPPED;

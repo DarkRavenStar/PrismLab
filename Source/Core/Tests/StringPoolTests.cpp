@@ -71,12 +71,14 @@ TEST_CASE("StringPoolGrowsAndKeepsIds")
 	StringPool pool = CreateStringPool(16, HeapAllocator());
 	constexpr int STRING_COUNT = 2000;
 	std::vector<StringId> ids;
+
 	for (int i = 0; i < STRING_COUNT; ++i)
 	{
 		ids.push_back(InternString(pool, "name_" + std::to_string(i)));
 	}
 
 	bool allMatch = true;
+
 	for (int i = 0; i < STRING_COUNT; ++i)
 	{
 		allMatch = allMatch && GetStringView(pool, ids[i]) == "name_" + std::to_string(i);
@@ -137,6 +139,7 @@ TEST_CASE("StringPoolGrowsAndFreesThroughItsAllocator")
 {
 	AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "string pool test" };
 	StringPool pool = CreateStringPool(16, TrackingAllocator(tracker));
+
 	for (u32 i = 0; i < 500; ++i) // forces both the character buffer and the slot table to grow
 	{
 		const std::string text = "string number " + std::to_string(i);

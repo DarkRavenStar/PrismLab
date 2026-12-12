@@ -131,24 +131,28 @@ namespace
 	{
 		MaterialNodeLibrary kit;
 		reflect::Registry registry = reflect::MakeRegistry();
+
 		if (!material::RegisterNodeRecords(registry))
 		{
 			return kit;
 		}
 
 		std::string errors;
+
 		if (!material::BuildNodeCatalog(registry, kit.m_Catalogue, &errors))
 		{
 			return kit;
 		}
 
 		const material::NodeCatalog& catalog = kit.m_Catalogue;
+
 		for (u32 kindIndex = 0; kindIndex < catalog.Count(); ++kindIndex)
 		{
 			NodeType kind;
 			kind.m_Name = catalog.m_Name[kindIndex].c_str();
 			kind.m_Category = ToUiCategory(catalog.m_Category[kindIndex]);
 			kind.m_Description = catalog.m_Description[kindIndex].c_str();
+
 			for (u32 i = 0; i < catalog.m_OutputCount[kindIndex]; ++i)
 			{
 				SocketDeclaration declaration =
@@ -174,6 +178,7 @@ namespace
 			const bool isSurface =
 				!kind.m_Outputs.empty() && kind.m_Outputs[0].m_Type == ui::SocketType::SHADER;
 			kind.m_Flags = ui::NODE_SHOW_PREVIEW;
+
 			if (isSurface)
 			{
 				kind.m_Flags = ui::NODE_SHOW_PREVIEW | ui::NODE_PREVIEW_SPHERE;
@@ -283,9 +288,11 @@ namespace editor
 	{
 		const ui::GraphView view = View();
 		const ui::NodeRow& row = view.m_Nodes[node];
+
 		for (u32 s = 0; s < row.m_InputCount; ++s)
 		{
 			const u32 socket = row.m_FirstSocket + row.m_OutputCount + s;
+
 			if (std::strcmp(view.m_Sockets[socket].m_Name, input) == 0)
 			{
 				return socket;
@@ -304,6 +311,7 @@ namespace editor
 	{
 		const ui::GraphView view = View();
 		const ui::NodeRow& row = view.m_Nodes[fromNode];
+
 		for (u32 s = 0; s < row.m_OutputCount; ++s)
 		{
 			if (std::strcmp(view.m_Sockets[row.m_FirstSocket + s].m_Name, output) == 0)
@@ -320,6 +328,7 @@ namespace editor
 	void MaterialDocument::SetInputValue(u32 node, const char* input, f32 value)
 	{
 		const u32 socket = FindInput(node, input);
+
 		if (socket != ui::INVALID_INDEX)
 		{
 			SetSocketValue(socket, value);
@@ -329,6 +338,7 @@ namespace editor
 	void MaterialDocument::SetInputColor(u32 node, const char* input, const ui::ColorRgba& color)
 	{
 		const u32 socket = FindInput(node, input);
+
 		if (socket != ui::INVALID_INDEX)
 		{
 			SetSocketColor(socket, color);
@@ -344,6 +354,7 @@ namespace editor
 	const char* MaterialDocument::NodeDiagnostic(u32 node) const
 	{
 		const graph::NodeHandle handle = NodeAt(m_Tables, node);
+
 		if (handle.m_Generation == 0 || handle.m_Index >= m_NodeDiagnostics.size() ||
 			m_NodeDiagnostics[handle.m_Index].empty())
 		{
@@ -389,9 +400,11 @@ namespace editor
 		}
 
 		const std::size_t mask = m_Table.size() - 1;
+
 		for (std::size_t slot = static_cast<std::size_t>(key) & mask;; slot = (slot + 1) & mask)
 		{
 			const u32 index = m_Table[slot];
+
 			if (index == ui::INVALID_INDEX || m_Keys[index] == key)
 			{
 				return index;
@@ -410,9 +423,11 @@ namespace editor
 		if (m_Table.size() < (m_Keys.size() + 1) * 2)
 		{
 			m_Table.assign(std::max<std::size_t>(64, m_Table.size() * 2), ui::INVALID_INDEX);
+
 			for (u32 index = 0; index < m_Keys.size(); ++index)
 			{
 				std::size_t slot = static_cast<std::size_t>(m_Keys[index]) & (m_Table.size() - 1);
+
 				while (m_Table[slot] != ui::INVALID_INDEX)
 				{
 					slot = (slot + 1) & (m_Table.size() - 1);
@@ -423,6 +438,7 @@ namespace editor
 		}
 
 		std::size_t slot = static_cast<std::size_t>(key) & (m_Table.size() - 1);
+
 		while (m_Table[slot] != ui::INVALID_INDEX)
 		{
 			slot = (slot + 1) & (m_Table.size() - 1);
@@ -441,6 +457,7 @@ namespace editor
 		// Content hash per instruction: the op, its immediate (constants and parameter values by value) and the hashes of its operands.
 		std::vector<u64>& hashes = m_InstructionHashes;
 		hashes.resize(ir.Count());
+
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
 			u64 h = HashCombine64
@@ -476,9 +493,11 @@ namespace editor
 		std::vector<u8>& preferred = m_IsResultPreferred;
 		resultInstruction.assign(slotCount, material::INVALID_VALUE);
 		preferred.assign(slotCount, 0);
+
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
 			const material::SourceRef& source = ir.m_Source[i];
+
 			if (source.m_Node.m_Generation == 0 || source.m_Node.m_Index >= slotCount ||
 				preferred[source.m_Node.m_Index])
 			{
@@ -499,6 +518,7 @@ namespace editor
 		m_NodeSurfaceColors.assign(slotCount, 0);
 		std::vector<u32>& missingNodes = m_MissingNodes;
 		missingNodes.clear();
+
 		for (u32 nodeSlot = 0; nodeSlot < slotCount; ++nodeSlot)
 		{
 			if (resultInstruction[nodeSlot] == material::INVALID_VALUE ||
@@ -513,6 +533,7 @@ namespace editor
 			}
 
 			const u64 key = hashes[resultInstruction[nodeSlot]];
+
 			if (m_Thumbnails.Find(key) == ui::INVALID_INDEX)
 			{
 				missingNodes.push_back(nodeSlot);
@@ -524,12 +545,14 @@ namespace editor
 		// One interpreter pass over the thumbnail grid for every node whose thumbnail is missing (rows on the job system).
 		std::vector<u32>& valueIds = m_MissingValues;
 		valueIds.clear();
+
 		for (u32 nodeSlot : missingNodes)
 		{
 			valueIds.push_back(resultInstruction[nodeSlot]);
 		}
 
 		std::vector<material::Vec4>& colors = m_ThumbnailColors;
+
 		if (!missingNodes.empty())
 		{
 			material::InterpretImage
@@ -548,6 +571,7 @@ namespace editor
 				const material::ValueType type = ir.m_Type[valueIds[k]];
 				Thumbnail& thumbnail =
 					m_Thumbnails.m_Pixels[m_Thumbnails.Find(hashes[valueIds[k]])];
+
 				for (u32 pixelIndex = 0; pixelIndex < THUMBNAIL_SIZE * THUMBNAIL_SIZE; ++pixelIndex)
 				{
 					const material::Vec4& color = colors[pixelIndex * missingNodes.size() + k];
@@ -603,9 +627,11 @@ namespace editor
 		material::SocketDefaults defaults;
 		std::vector<graph::NodeHandle> nodes;
 		graph::ListNodes(m_Tables.m_Graph, nodes);
+
 		for (graph::NodeHandle handle : nodes)
 		{
 			graph::NodeRecord record;
+
 			if (graph::GetNode(m_Tables.m_Graph, handle, &record) != graph::Error::NONE ||
 				record.m_Type >= catalog.Count())
 			{
@@ -615,6 +641,7 @@ namespace editor
 			for (u32 i = 0; i < catalog.m_InputCount[record.m_Type]; ++i)
 			{
 				const u32 catalogSocket = catalog.m_InputBegin[record.m_Type] + i;
+
 				if (catalog.m_Sockets.m_DefaultType[catalogSocket] != material::DefaultType::VALUE)
 				{
 					continue;
@@ -630,6 +657,7 @@ namespace editor
 											 .w = row.m_Value };
 
 				const material::SocketType type = catalog.m_Sockets.m_Type[catalogSocket];
+
 				if (type == material::SocketType::COLOR)
 				{
 					defaultValue =
@@ -682,6 +710,7 @@ namespace editor
 
 		std::vector<u8>& isBypassed = m_IsBypassed;
 		isBypassed.assign(m_Tables.m_Sidecar.m_Nodes.size(), 0);
+
 		for (size_t i = 0; i < m_Tables.m_Sidecar.m_Nodes.size(); ++i)
 		{
 			isBypassed[i] =
@@ -702,6 +731,7 @@ namespace editor
 		);
 
 		m_NodeDiagnostics.assign(m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity, std::string());
+
 		for (const material::Diagnostic& declaration : diagnostics)
 		{
 			if (declaration.m_Node.m_Generation != 0 &&
@@ -716,6 +746,7 @@ namespace editor
 
 		m_Result.m_ErrorCount = static_cast<u32>(diagnostics.size());
 		m_Result.m_IsOk = isLowered;
+
 		if (isLowered)
 		{
 			// on the unoptimised IR: every node, even an unlinked one, still has its own instructions
@@ -727,6 +758,7 @@ namespace editor
 			// value edits change m_Parameters only: the renderer keeps its pipeline
 			const bool hasTextChanged = hlsl != m_Result.m_Hlsl;
 			m_Result.m_Parameters.clear();
+
 			for (const material::Vec4& p : ir.m_Parameters)
 			{
 				m_Result.m_Parameters.insert(m_Result.m_Parameters.end(), { p.x, p.y, p.z, p.w });
@@ -770,6 +802,7 @@ namespace editor
 			m_Result.m_Emission[0] = surface.m_EmissionColor.x;
 			m_Result.m_Emission[1] = surface.m_EmissionColor.y;
 			m_Result.m_Emission[2] = surface.m_EmissionColor.z;
+
 			if (hasTextChanged)
 			{
 				m_Result.m_Hlsl = std::move(hlsl);
@@ -787,6 +820,7 @@ namespace editor
 	{
 		const MaterialNodeLibrary& kit = GetMaterialNodeLibrary();
 		const bool hasOutputLink = std::strcmp(name, "pbr") == 0;
+
 		if (!kit.m_IsValid || (!hasOutputLink && std::strcmp(name, "pbr_error") != 0))
 		{
 			return nullptr;
@@ -828,6 +862,7 @@ namespace editor
 		document->ConnectByName(fresnel, "factor", surface, "base_metalness");
 		document->ConnectByName(mix, "result", surface, "base_color");
 		document->ConnectByName(roughness, "value", surface, "specular_roughness");
+
 		if (hasOutputLink)
 		{
 			document->ConnectByName(surface, "surface", output, "surface");
@@ -844,6 +879,7 @@ namespace editor
 	std::unique_ptr<MaterialDocument> MakeNewMaterialDocument()
 	{
 		const MaterialNodeLibrary& kit = GetMaterialNodeLibrary();
+
 		if (!kit.m_IsValid)
 		{
 			return nullptr;
@@ -868,6 +904,7 @@ namespace editor
 	std::unique_ptr<MaterialDocument> MakeEmptyMaterialDocument()
 	{
 		const MaterialNodeLibrary& kit = GetMaterialNodeLibrary();
+
 		if (!kit.m_IsValid)
 		{
 			return nullptr;
@@ -893,6 +930,7 @@ namespace editor
 	material::MaterialDescription MaterialDocument::Describe() const
 	{
 		std::vector<material::Vec2> positions(m_Tables.m_Sidecar.m_Nodes.size());
+
 		for (size_t i = 0; i < positions.size(); ++i)
 		{
 			positions[i] = m_Tables.m_Sidecar.m_Nodes[i].m_Position;
@@ -919,6 +957,7 @@ namespace editor
 		}
 
 		const MaterialNodeLibrary& kit = GetMaterialNodeLibrary();
+
 		if (!kit.m_IsValid)
 		{
 			return nullptr;
@@ -928,9 +967,11 @@ namespace editor
 			std::make_unique<MaterialDocument>(name, &kit.m_NodeTypes, &kit.m_TypeRules);
 
 		std::vector<u32> viewNode;
+
 		for (const material::DescriptionNode& node : description.m_Nodes)
 		{
 			const u32 viewIndex = document->AddNode(node.m_Type, node.m_Position);
+
 			if (viewIndex == ui::INVALID_INDEX)
 			{
 				// a kind the catalogue does not have: the description cannot be built
@@ -941,6 +982,7 @@ namespace editor
 		}
 
 		const ui::GraphView view = document->View();
+
 		for (const material::DescriptionLink& link : description.m_Links)
 		{
 			const ui::NodeRow& from = view.m_Nodes[viewNode[link.m_FromNode]];
@@ -960,6 +1002,7 @@ namespace editor
 		}
 
 		const material::NodeCatalog& catalog = kit.m_Catalogue;
+
 		for (const material::DescriptionValue& value : description.m_Values)
 		{
 			const ui::NodeRow& row = view.m_Nodes[viewNode[value.m_Node]];
@@ -967,6 +1010,7 @@ namespace editor
 			const u32 kind = description.m_Nodes[value.m_Node].m_Type;
 			const material::SocketType type =
 				catalog.m_Sockets.m_Type[catalog.m_InputBegin[kind] + value.m_Input];
+
 			if (type == material::SocketType::COLOR)
 			{
 				document->SetSocketColor

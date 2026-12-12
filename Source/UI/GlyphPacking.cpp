@@ -31,12 +31,14 @@ namespace ui
 		u32 cursorY = 0;
 		u32 shelfHeight = 0;
 		bool allFit = true;
+
 		for (u32 index : order)
 		{
 			PackRect& rect = rects[index];
 			rect.m_IsPacked = false;
 			rect.x = 0;
 			rect.y = 0;
+
 			if (rect.m_Width == 0 || rect.m_Height == 0)
 			{
 				rect.m_IsPacked = true;
@@ -79,6 +81,7 @@ namespace ui
 	{
 		u32 width = FIRST_ATLAS_SIZE;
 		u32 height = FIRST_ATLAS_SIZE;
+
 		while (width <= maxSize && height <= maxSize)
 		{
 			if (PackRects(rects, count, width, height, spacing))

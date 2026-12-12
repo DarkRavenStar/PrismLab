@@ -46,6 +46,7 @@ namespace
 			const std::string& resourceName = barrier.m_IsBuffer
 				? graph.m_Buffers[barrier.m_Resource].m_Desc.m_DebugName
 				: graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
+
 			if (barrier.m_IsBuffer == isBuffer && resourceName == name &&
 				barrier.m_FromCompiledPass == from && barrier.m_ToCompiledPass == to &&
 				barrier.m_Hazard == hazard)
@@ -336,6 +337,7 @@ TEST_CASE("ASampledTextureThatTheSamePassStorageWritesIsAFeedbackLoop")
 	CHECK(!CompileFrameGraph(graph, pool));
 	// (the same sample is also a read before any earlier pass wrote the level)
 	bool hasFeedbackLoop = false;
+
 	for (const FrameGraphDiagnostic& diagnostic : graph.m_Diagnostics)
 	{
 		hasFeedbackLoop |= diagnostic.m_Code == FrameGraphDiagnostic::Code::FEEDBACK_LOOP;

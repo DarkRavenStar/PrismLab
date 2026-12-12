@@ -49,6 +49,7 @@ namespace platform
 		const char* assetRoot =
 			desc.m_AssetRootDirectory != nullptr ? desc.m_AssetRootDirectory : "";
 		const std::size_t assetRootLength = std::strlen(assetRoot);
+
 		if (assetRootLength >= ASSET_ROOT_CAPACITY)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;

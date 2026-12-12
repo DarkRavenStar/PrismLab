@@ -45,11 +45,13 @@ TEST_CASE("SceneColorLevelRectsTileTheAtlasWithoutOverlap")
 		std::vector<u8> covered(static_cast<size_t>(atlasWidth) * height, 0);
 		bool isInside = true;
 		bool isOverlapping = false;
+
 		for (u32 level = 0; level < levels; ++level)
 		{
 			const SceneColorRect rect = SceneColorLevelRect(width, height, level);
 			isInside = isInside && rect.m_X + rect.m_Width <= atlasWidth &&
 				rect.m_Y + rect.m_Height <= height;
+
 			if (!isInside)
 			{
 				break;

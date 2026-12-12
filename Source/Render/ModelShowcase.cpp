@@ -53,6 +53,7 @@ namespace render
 		std::vector<MeshLodSource> LevelsOf(const ModelPrimitive& primitive, ModelPrimitive& built)
 		{
 			const ModelPrimitive* source = &primitive;
+
 			if (primitive.m_Lods.empty() &&
 				primitive.m_Mesh.m_Indices.size() >= MIN_INDICES_FOR_LODS)
 			{
@@ -69,10 +70,12 @@ namespace render
 			std::vector<MeshLodSource> levels;
 			const u64 lodIndexTotal = source->m_LodIndices.size();
 			f32 previousError = 0.0f;
+
 			for (const MeshLod& lod : source->m_Lods)
 			{
 				// whole triangles inside m_LodIndices, finite non-negative errors that do not shrink (AddMesh checks the vertices)
 				const u64 lodEnd = static_cast<u64>(lod.m_FirstIndex) + lod.m_IndexCount;
+
 				if (lod.m_IndexCount < 3 || lod.m_IndexCount % 3 != 0 || lodEnd > lodIndexTotal ||
 					!std::isfinite(lod.m_Error) || lod.m_Error < previousError)
 				{
@@ -102,6 +105,7 @@ namespace render
 		{
 			ImageMean mean;
 			const u64 texelCount = static_cast<u64>(image.m_Width) * image.m_Height;
+
 			if (texelCount == 0 || image.m_Rgba.size() < texelCount * 4)
 			{
 				// an image that did not decode stays neutral white: the factor alone colours the surface
@@ -111,12 +115,14 @@ namespace render
 			const u64 stride = std::max<u64>(texelCount / MEAN_SAMPLE_COUNT, 1);
 			f64 sum[3] = {};
 			u64 count = 0;
+
 			for (u64 texel = 0; texel < texelCount; texel += stride, ++count)
 			{
 				for (u32 c = 0; c < 3; ++c)
 				{
 					const f64 value = static_cast<f64>(image.m_Rgba[texel * 4 + c]) / 255.0;
 					f64 linear = value;
+
 					if (image.m_IsSrgb)
 					{
 						linear = value <= SRGB_LINEAR_SEGMENT_END
@@ -178,6 +184,7 @@ namespace render
 		)
 		{
 			MaterialRecord record;
+
 			if (material >= model.m_Materials.size())
 			{
 				return record;
@@ -229,6 +236,7 @@ namespace render
 					);
 
 					const MaterialHandle handle = AddMaterial(materials, record);
+
 					if (core::IsNullHandle(handle))
 					{
 						return false;
@@ -251,6 +259,7 @@ namespace render
 	)
 	{
 		scene = StressScene{};
+
 		if (models.empty())
 		{
 			return false;
@@ -260,6 +269,7 @@ namespace render
 		scene.m_Materials = CreateMaterialTable(MAX_MATERIALS, allocator);
 		const u32 variants = std::max(desc.m_MaterialVariantCount, 1u);
 		std::vector<ModelHandles> handles(models.size());
+
 		for (size_t m = 0; m < models.size(); ++m)
 		{
 			const ModelAsset& model = *models[m];
@@ -268,6 +278,7 @@ namespace render
 			// a leather helmet is brown, not white.
 			std::vector<ImageMean> imageMeans(model.m_Images.size());
 			std::vector<u8> isMeanCached(model.m_Images.size(), 0);
+
 			for (const ModelPrimitive& primitive : model.m_Primitives)
 			{
 				ModelPrimitive builtLevels;
@@ -299,6 +310,7 @@ namespace render
 		scene.m_SourceInstances = GenerateStressInstances(desc);
 		scene.m_Instances = {};
 		std::vector<core::Affine> composed;
+
 		for (size_t k = 0; k < scene.m_SourceInstances.size(); ++k)
 		{
 			const StressInstance& placement = scene.m_SourceInstances[k];
@@ -311,6 +323,7 @@ namespace render
 
 			// Scene transform propagation: the placement (parent) applied to every node transform of the model in one batch.
 			composed.resize(model.m_Instances.size());
+
 			for (size_t n = 0; n < model.m_Instances.size(); ++n)
 			{
 				composed[n] = model.m_Instances[n].m_WorldFromLocal;
@@ -325,6 +338,7 @@ namespace render
 			);
 
 			size_t nodeIndex = 0;
+
 			for (const ModelInstance& instance : model.m_Instances)
 			{
 				const u32 materialIndex = instance.m_Material != NO_INDEX

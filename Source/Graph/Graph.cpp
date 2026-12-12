@@ -45,6 +45,7 @@ namespace graph
 		void ResizeNodeColumns(NodeTable& table)
 		{
 			const size_t size = table.m_Pool.m_Slots.m_Capacity;
+
 			if (table.m_Type.size() == size)
 			{
 				return;
@@ -59,6 +60,7 @@ namespace graph
 		void ResizeSocketColumns(SocketTable& table)
 		{
 			const size_t size = table.m_Pool.m_Slots.m_Capacity;
+
 			if (table.m_Node.size() == size)
 			{
 				return;
@@ -76,6 +78,7 @@ namespace graph
 		void ResizeLinkColumns(LinkTable& table)
 		{
 			const size_t size = table.m_Pool.m_Slots.m_Capacity;
+
 			if (table.m_FromSocket.size() == size)
 			{
 				return;
@@ -100,6 +103,7 @@ namespace graph
 		void AppendSocketToNodeList(Graph& graph, u32 nodeIndex, u32 socketIndex)
 		{
 			u32* next = &graph.m_Nodes.m_FirstSocket[nodeIndex];
+
 			while (*next != INVALID_SLOT_INDEX)
 			{
 				next = &graph.m_Sockets.m_NextSocket[*next];
@@ -113,6 +117,7 @@ namespace graph
 		void RemoveSocketFromNodeList(Graph& graph, u32 nodeIndex, u32 socketIndex)
 		{
 			u32* next = &graph.m_Nodes.m_FirstSocket[nodeIndex];
+
 			while (*next != INVALID_SLOT_INDEX && *next != socketIndex)
 			{
 				next = &graph.m_Sockets.m_NextSocket[*next];
@@ -131,6 +136,7 @@ namespace graph
 			const SocketHandle to = graph.m_Links.m_ToSocket[linkIndex];
 			graph.m_Links.m_NextFromLink[linkIndex] = INVALID_SLOT_INDEX;
 			graph.m_Links.m_NextToLink[linkIndex] = INVALID_SLOT_INDEX;
+
 			if (IsSocketValid(graph, from))
 			{
 				graph.m_Links.m_NextFromLink[linkIndex] =
@@ -151,9 +157,11 @@ namespace graph
 		{
 			const SocketHandle from = graph.m_Links.m_FromSocket[linkIndex];
 			const SocketHandle to = graph.m_Links.m_ToSocket[linkIndex];
+
 			if (IsSocketValid(graph, from))
 			{
 				u32* next = &graph.m_Sockets.m_FirstFromLink[from.m_Index];
+
 				while (*next != INVALID_SLOT_INDEX && *next != linkIndex)
 				{
 					next = &graph.m_Links.m_NextFromLink[*next];
@@ -168,6 +176,7 @@ namespace graph
 			if (IsSocketValid(graph, to))
 			{
 				u32* next = &graph.m_Sockets.m_FirstToLink[to.m_Index];
+
 				while (*next != INVALID_SLOT_INDEX && *next != linkIndex)
 				{
 					next = &graph.m_Links.m_NextToLink[*next];
@@ -255,6 +264,7 @@ namespace graph
 			const u64 limit = graph.m_History.m_StepLimit;
 			const bool isWithinStepSlack =
 				undo::StepCount(graph.m_History) - 1 <= limit + limit / PRUNE_SLACK_DIVISOR;
+
 			if (isWithinStepSlack &&
 				undo::HistoryBytes(graph.m_History) <= graph.m_History.m_ByteLimit)
 			{
@@ -407,6 +417,7 @@ namespace graph
 
 			std::vector<u32> socketSlots;
 			socketSlots.reserve(socketRecords.size());
+
 			for (const SocketRecord& socket : socketRecords)
 			{
 				if (socket.m_Node != nodeRecord.m_Node || !IsSocketRecordRevivable(graph, socket))
@@ -440,6 +451,7 @@ namespace graph
 			graph.m_Nodes.m_Type[nodeRecord.m_Node.m_Index] = nodeRecord.m_Type;
 			graph.m_Nodes.m_Parameter[nodeRecord.m_Node.m_Index] = nodeRecord.m_Parameter;
 			graph.m_Nodes.m_FirstSocket[nodeRecord.m_Node.m_Index] = INVALID_SLOT_INDEX;
+
 			for (const SocketRecord& socket : socketRecords)
 			{
 				const bool isSocketRevived = ReviveSocket(graph, socket);
@@ -456,6 +468,7 @@ namespace graph
 			while (*head != INVALID_SLOT_INDEX) // RetireLink unthreads the head, so this loop ends
 			{
 				const LinkHandle link = MakeHandle(graph.m_Links.m_Pool, *head);
+
 				if (shouldRecord)
 				{
 					const LinkRecord record =
@@ -477,6 +490,7 @@ namespace graph
 				}
 
 				RetireLink(graph, link);
+
 				if (!graph.m_ShouldRecordHistory)
 				{
 					FreeRetiredHandle(graph.m_Links.m_Pool, link);
@@ -509,6 +523,7 @@ namespace graph
 		bool IsPayloadValid(const undo::UndoHistory& history, const undo::UndoChange& change)
 		{
 			const u64 byteCount = history.m_Bytes.size();
+
 			if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
 				static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount)
 			{
@@ -548,12 +563,14 @@ namespace graph
 		)
 		{
 			Graph& graph = *static_cast<Graph*>(context);
+
 			if (!IsPayloadValid(history, change))
 			{
 				return undo::UndoError::APPLY_FAILED;
 			}
 
 			const bool isForward = direction == undo::ApplyDirection::APPLY;
+
 			switch (static_cast<GraphOp>(change.m_Op))
 			{
 			case GraphOp::ADD_NODE:
@@ -564,9 +581,11 @@ namespace graph
 					isAdd ? undo::NewBytes(history, change) : undo::OldBytes(history, change);
 
 				const NodeRecord node = ReadRecord<NodeRecord>(bytes, 0);
+
 				if (isAdd == isForward)
 				{
 					std::vector<SocketRecord> sockets(SocketRecordCount(bytes));
+
 					for (size_t i = 0; i < sockets.size(); ++i)
 					{
 						sockets[i] = ReadRecord<SocketRecord>
@@ -684,6 +703,7 @@ namespace graph
 		)
 		{
 			Graph& graph = *static_cast<Graph*>(context);
+
 			if (!IsPayloadValid(history, change))
 			{
 				return;
@@ -691,6 +711,7 @@ namespace graph
 
 			const GraphOp op = static_cast<GraphOp>(change.m_Op);
 			const bool isRemoval = op == GraphOp::REMOVE_NODE || op == GraphOp::REMOVE_LINK;
+
 			if (history.m_IsPruning && isRemoval != undo::IsChangeApplied(history, change))
 			{
 				return;
@@ -769,12 +790,14 @@ namespace graph
 					 linkSlot = graph.m_Links.m_NextFromLink[linkSlot])
 				{
 					const SocketHandle to = graph.m_Links.m_ToSocket[linkSlot];
+
 					if (!IsSocketValid(graph, to))
 					{
 						continue;
 					}
 
 					const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
+
 					if (graph.m_Nodes.m_VisitStamp[next] != graph.m_VisitEpoch)
 					{
 						graph.m_Nodes.m_VisitStamp[next] = graph.m_VisitEpoch;
@@ -790,6 +813,7 @@ namespace graph
 		bool CanReach(Graph& graph, u32 start, u32 target)
 		{
 			PROFILE_ZONE("graph::CycleCheck");
+
 			if (++graph.m_VisitEpoch == 0)
 			{
 				std::fill(graph.m_Nodes.m_VisitStamp.begin(), graph.m_Nodes.m_VisitStamp.end(), 0u);
@@ -800,10 +824,12 @@ namespace graph
 			stack.clear();
 			stack.push_back(start);
 			graph.m_Nodes.m_VisitStamp[start] = graph.m_VisitEpoch;
+
 			while (!stack.empty())
 			{
 				const u32 node = stack.back();
 				stack.pop_back();
+
 				if (node == target)
 				{
 					return true;
@@ -819,6 +845,7 @@ namespace graph
 		void ReleaseSuccessors(Graph& graph, u32 node, const std::greater<u32>& minFirst)
 		{
 			TopologicalOrderCache& topologicalOrder = graph.m_TopologicalOrderCache;
+
 			for (u32 s = graph.m_Nodes.m_FirstSocket[node]; s != INVALID_SLOT_INDEX;
 				 s = graph.m_Sockets.m_NextSocket[s])
 			{
@@ -826,12 +853,14 @@ namespace graph
 					 l = graph.m_Links.m_NextFromLink[l])
 				{
 					const SocketHandle to = graph.m_Links.m_ToSocket[l];
+
 					if (!IsSocketValid(graph, to))
 					{
 						continue;
 					}
 
 					const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
+
 					if (--topologicalOrder.m_InDegree[next] == 0)
 					{
 						topologicalOrder.m_ReadyHeap.push_back(next);
@@ -858,6 +887,7 @@ namespace graph
 			topologicalOrder.m_InDegree.assign(nodeSlotCount, 0);
 			topologicalOrder.m_Order.clear();
 			topologicalOrder.m_ReadyHeap.clear();
+
 			// In-degree: one pass over the link table, two dependent loads per link (link -> socket -> node).
 			for (u32 l = 0; l < graph.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
 			{
@@ -868,6 +898,7 @@ namespace graph
 
 				const SocketHandle from = graph.m_Links.m_FromSocket[l];
 				const SocketHandle to = graph.m_Links.m_ToSocket[l];
+
 				if (IsSocketValid(graph, from) && IsSocketValid(graph, to))
 				{
 					++topologicalOrder.m_InDegree[graph.m_Sockets.m_Node[to.m_Index].m_Index];
@@ -885,6 +916,7 @@ namespace graph
 			}
 
 			const std::greater<u32> minFirst{};
+
 			while (!topologicalOrder.m_ReadyHeap.empty())
 			{
 				std::pop_heap
@@ -904,6 +936,7 @@ namespace graph
 				topologicalOrder.m_Order.size() == graph.m_Nodes.m_Pool.m_Slots.m_Count
 				? Error::NONE
 				: Error::CYCLE;
+
 			if (topologicalOrder.m_Error != Error::NONE)
 			{
 				topologicalOrder.m_Order.clear();
@@ -919,6 +952,7 @@ namespace graph
 		{
 			const EditStep step(graph, "Add link");
 			const LinkHandle link = AllocateHandleWithGrowth(graph.m_Links.m_Pool);
+
 			if (core::IsNullHandle(link))
 			{
 				return Error::OUT_OF_MEMORY;
@@ -928,6 +962,7 @@ namespace graph
 			graph.m_Links.m_FromSocket[link.m_Index] = from;
 			graph.m_Links.m_ToSocket[link.m_Index] = to;
 			AddLinkToSocketLists(graph, link.m_Index);
+
 			if (graph.m_ShouldRecordHistory)
 			{
 				const LinkRecord record =
@@ -939,6 +974,7 @@ namespace graph
 			}
 
 			++graph.m_StructureVersion;
+
 			if (outLink)
 			{
 				*outLink = link;
@@ -968,6 +1004,7 @@ namespace graph
 			}
 
 			const EditStep step(graph, "Set node data");
+
 			if (graph.m_ShouldRecordHistory)
 			{
 				const NodeRecord before =
@@ -1047,6 +1084,7 @@ namespace graph
 	Error AddNode(Graph& graph, const NodeDesc& desc, NodeHandle* outNode)
 	{
 		constexpr size_t MAX_SOCKETS_PER_DIRECTION = 0xffff; // SocketRecord::slot is u16
+
 		if (desc.m_InputTypes.size() > MAX_SOCKETS_PER_DIRECTION ||
 			desc.m_OutputTypes.size() > MAX_SOCKETS_PER_DIRECTION)
 		{
@@ -1087,6 +1125,7 @@ namespace graph
 		graph.m_Nodes.m_Parameter[node.m_Index] = desc.m_Parameter;
 		graph.m_Nodes.m_FirstSocket[node.m_Index] = INVALID_SLOT_INDEX;
 		std::vector<u8> payload; // NodeRecord, then the SocketRecords (GraphOp::ADD_NODE)
+
 		if (graph.m_ShouldRecordHistory)
 		{
 			const NodeRecord record =
@@ -1115,6 +1154,7 @@ namespace graph
 				};
 
 				WriteSocket(graph, record);
+
 				if (graph.m_ShouldRecordHistory)
 				{
 					AppendRecord(payload, record);
@@ -1128,6 +1168,7 @@ namespace graph
 		}
 
 		++graph.m_StructureVersion;
+
 		if (outNode)
 		{
 			*outNode = node;
@@ -1155,6 +1196,7 @@ namespace graph
 		}
 
 		u32 slot = 0;
+
 		for (u32 s = graph.m_Nodes.m_FirstSocket[node.m_Index]; s != INVALID_SLOT_INDEX;
 			 s = graph.m_Sockets.m_NextSocket[s])
 		{
@@ -1178,6 +1220,7 @@ namespace graph
 		};
 
 		WriteSocket(graph, record);
+
 		if (graph.m_ShouldRecordHistory)
 		{
 			RecordGraphChange
@@ -1192,6 +1235,7 @@ namespace graph
 		}
 
 		++graph.m_StructureVersion;
+
 		if (outSocket)
 		{
 			*outSocket = record.m_Socket;
@@ -1206,6 +1250,7 @@ namespace graph
 	Error RemoveNode(Graph& graph, NodeHandle node)
 	{
 		PROFILE_ZONE("graph::RemoveNode");
+
 		if (!IsValid(graph, node))
 		{
 			return Error::STALE_HANDLE;
@@ -1216,6 +1261,7 @@ namespace graph
 		// The node row and its sockets are read before anything is retired; the links go first as their own REMOVE_LINK
 		// changes (RemoveNodeRows), then the node, so undo revives the node before its links.
 		std::vector<u8> payload;
+
 		if (shouldRecord)
 		{
 			const NodeRecord record =
@@ -1224,6 +1270,7 @@ namespace graph
 										.m_Parameter = graph.m_Nodes.m_Parameter[node.m_Index] };
 
 			AppendRecord(payload, record);
+
 			for (u32 s = graph.m_Nodes.m_FirstSocket[node.m_Index]; s != INVALID_SLOT_INDEX;
 				 s = graph.m_Sockets.m_NextSocket[s])
 			{
@@ -1241,6 +1288,7 @@ namespace graph
 		}
 
 		RemoveNodeRows(graph, node, shouldRecord);
+
 		if (shouldRecord)
 		{
 			RecordGraphChange(graph, GraphOp::REMOVE_NODE, node, "node", payload, {});
@@ -1302,6 +1350,7 @@ namespace graph
 		}
 
 		const u32 firstInputLink = graph.m_Sockets.m_FirstToLink[to.m_Index];
+
 		if (graph.m_TypeRules.m_UsesOneLinkPerInput && firstInputLink != INVALID_SLOT_INDEX)
 		{
 			return Error::INPUT_OCCUPIED;
@@ -1318,6 +1367,7 @@ namespace graph
 		// from-node -> to-node closes a cycle exactly when from-node is already reachable downstream of to-node.
 		const u32 fromNode = graph.m_Sockets.m_Node[from.m_Index].m_Index;
 		const u32 toNode = graph.m_Sockets.m_Node[to.m_Index].m_Index;
+
 		if (fromNode == toNode || CanReach(graph, toNode, fromNode))
 		{
 			return Error::CYCLE;
@@ -1348,6 +1398,7 @@ namespace graph
 		}
 
 		const EditStep step(graph, "Remove link");
+
 		if (graph.m_ShouldRecordHistory)
 		{
 			const LinkRecord record =
@@ -1359,6 +1410,7 @@ namespace graph
 		}
 
 		RetireLink(graph, link);
+
 		if (!graph.m_ShouldRecordHistory)
 		{
 			FreeRetiredHandle(graph.m_Links.m_Pool, link);
@@ -1586,6 +1638,7 @@ namespace graph
 	void ListNodes(const Graph& graph, std::vector<NodeHandle>& out)
 	{
 		out.clear();
+
 		for (u32 n = 0; n < graph.m_Nodes.m_Pool.m_Slots.m_Capacity; ++n)
 		{
 			if (core::IsSlotInUse(graph.m_Nodes.m_Pool.m_Slots, n))
@@ -1598,6 +1651,7 @@ namespace graph
 	void ListSockets(const Graph& graph, std::vector<SocketHandle>& out)
 	{
 		out.clear();
+
 		for (u32 s = 0; s < graph.m_Sockets.m_Pool.m_Slots.m_Capacity; ++s)
 		{
 			if (core::IsSlotInUse(graph.m_Sockets.m_Pool.m_Slots, s))
@@ -1610,6 +1664,7 @@ namespace graph
 	void ListLinks(const Graph& graph, std::vector<LinkHandle>& out)
 	{
 		out.clear();
+
 		for (u32 l = 0; l < graph.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
 		{
 			if (core::IsSlotInUse(graph.m_Links.m_Pool.m_Slots, l))
@@ -1622,6 +1677,7 @@ namespace graph
 	bool ListLinks(const Graph& graph, core::Array<LinkHandle>& out)
 	{
 		core::Clear(out);
+
 		if (!core::Reserve(out, graph.m_Links.m_Pool.m_Slots.m_Count))
 		{
 			return false;
@@ -1684,6 +1740,7 @@ namespace graph
 					 l = graph.m_Links.m_NextFromLink[l])
 				{
 					const SocketHandle to = graph.m_Links.m_ToSocket[l];
+
 					if (IsSocketValid(graph, to))
 					{
 						u32& targetLevel = level[graph.m_Sockets.m_Node[to.m_Index].m_Index];
@@ -1704,6 +1761,7 @@ namespace graph
 		out->m_LevelStart.clear();
 		std::span<const NodeHandle> order;
 		const Error error = TopologicalOrder(graph, &order);
+
 		if (error != Error::NONE || order.empty())
 		{
 			return error;
@@ -1712,6 +1770,7 @@ namespace graph
 		const u32 nodeSlotCount = graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
 		std::vector<u32> level(nodeSlotCount, 0);
 		u32 maxLevel = 0;
+
 		for (const NodeHandle node : order)
 		{
 			const u32 slot = node.m_Index;
@@ -1720,6 +1779,7 @@ namespace graph
 		}
 
 		out->m_LevelStart.assign(maxLevel + 2, 0);
+
 		for (const NodeHandle node : order)
 		{
 			++out->m_LevelStart[level[node.m_Index] + 1];
@@ -1732,6 +1792,7 @@ namespace graph
 
 		out->m_Nodes.resize(order.size());
 		std::vector<u32> cursor(out->m_LevelStart.begin(), out->m_LevelStart.end() - 1);
+
 		for (u32 slot = 0; slot < nodeSlotCount; ++slot)
 		{
 			if (core::IsSlotInUse(graph.m_Nodes.m_Pool.m_Slots, slot))
@@ -1775,6 +1836,7 @@ namespace graph
 			const LinkHandle link = MakeHandle(graph.m_Links.m_Pool, l);
 			const SocketHandle from = graph.m_Links.m_FromSocket[l];
 			const SocketHandle to = graph.m_Links.m_ToSocket[l];
+
 			if (!IsSocketValid(graph, from) || !IsSocketValid(graph, to))
 			{
 				report(Error::DANGLING_LINK, link, NodeHandle{});
@@ -1800,6 +1862,7 @@ namespace graph
 			for (u32 s = 0; s < graph.m_Sockets.m_Pool.m_Slots.m_Capacity; ++s)
 			{
 				const u32 firstInputLink = graph.m_Sockets.m_FirstToLink[s];
+
 				if (core::IsSlotInUse(graph.m_Sockets.m_Pool.m_Slots, s) &&
 					firstInputLink != INVALID_SLOT_INDEX &&
 					graph.m_Links.m_NextToLink[firstInputLink] != INVALID_SLOT_INDEX)
@@ -1815,6 +1878,7 @@ namespace graph
 		}
 
 		std::span<const NodeHandle> order;
+
 		if (TopologicalOrder(graph, &order) == Error::CYCLE)
 		{
 			// Kahn leaves a positive in-degree exactly on the nodes that sit on (or downstream of) a cycle.

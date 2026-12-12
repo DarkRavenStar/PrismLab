@@ -37,6 +37,7 @@ namespace render
 		)
 		{
 			const u32 first = static_cast<u32>(mesh.m_Vertices.size());
+
 			for (u32 row = 0; row <= rows; ++row)
 			{
 				for (u32 column = 0; column <= columns; ++column)
@@ -50,6 +51,7 @@ namespace render
 			}
 
 			const u32 stride = columns + 1;
+
 			for (u32 row = 0; row < rows; ++row)
 			{
 				for (u32 column = 0; column < columns; ++column)
@@ -58,6 +60,7 @@ namespace render
 					const u32 b = a + 1;
 					const u32 c = a + stride;
 					const u32 d = c + 1;
+
 					if (isWindingFlipped)
 					{
 						mesh.m_Indices.insert(mesh.m_Indices.end(), { a, b, c, b, d, c });
@@ -182,6 +185,7 @@ namespace render
 			for (const auto& face : faces)
 			{
 				const u32 first = static_cast<u32>(mesh.m_Vertices.size());
+
 				for (u32 corner = 0; corner < 4; ++corner)
 				{
 					const f32 u = (corner & 1) ? 0.5f : -0.5f;
@@ -321,6 +325,7 @@ namespace render
 				for (u32 i = 0; i < segments; ++i)
 				{
 					const u32 a = center + 1 + i;
+
 					if (cap == 0)
 					{
 						mesh.m_Indices.insert(mesh.m_Indices.end(), { center, a + 1, a });
@@ -432,6 +437,7 @@ namespace render
 
 		const core::Vec3 center = (low + high) * 0.5f;
 		f32 radius = 0.0f;
+
 		for (const Vertex& v : mesh.m_Vertices)
 		{
 			radius = std::fmax
@@ -456,6 +462,7 @@ namespace render
 	{
 		const u32 d = std::max(detail, 1u);
 		MeshGeometry mesh;
+
 		switch (shape)
 		{
 		case MeshShape::CUBE: MakeCube(mesh); break;

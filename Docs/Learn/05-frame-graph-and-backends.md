@@ -67,16 +67,16 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 ### Compiling
 
-[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2813) works in numbered steps, one helper function per step, called in this order:
+[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2895) works in numbered steps, one helper function per step, called in this order:
 
-1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L1863): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
-2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L2002): read before write, and feedback loops;
-3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L2220): adjacent passes with the same attachments become one render pass;
-4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L2270) of each texture, in groups;
-5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L2383): a store is only needed when the result is used afterwards or leaves the frame;
-6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L2485) for transient textures, reusable once the previous user's last group has passed;
-7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L2756) between passes, from the last writer and the readers since.
-8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L1517): the state every resource is in before each pass, and the transitions the next use needs.
+1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L1904): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
+2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L2050): read before write, and feedback loops;
+3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L2276): adjacent passes with the same attachments become one render pass;
+4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L2329) of each texture, in groups;
+5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L2450): a store is only needed when the result is used afterwards or leaves the frame;
+6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L2556) for transient textures, reusable once the previous user's last group has passed;
+7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L2835) between passes, from the last writer and the readers since.
+8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L1544): the state every resource is in before each pass, and the transitions the next use needs.
 
 It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L226) values (a read of something nobody wrote, an out-of-memory), never as an exception.
 Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L394)); a slot unused for `FRAME_GRAPH_POOL_IDLE_FRAMES` frames is released.
@@ -84,15 +84,15 @@ The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Ren
 
 ### Preparing: where the job system comes in
 
-[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L677) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
+[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L688) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
 A culled pass costs nothing: its prepare is never submitted.
 A prepare reads only what its pass declared, writes only what its own execute reads, and makes no GPU call, so prepares of one frame may overlap safely.
 
 ### Executing
 
-[`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L413) creates and recreates the GPU textures of the pool slots ([`FrameGraphGpuPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L40)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
+[`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L425) creates and recreates the GPU textures of the pool slots ([`FrameGraphGpuPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L40)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
 Recording happens on the calling thread, because the device has one open command buffer with one set of binding state at a time.
-Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2097) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3203).
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2127) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3259).
 
 ### One `Device`, two backends
 
@@ -100,9 +100,9 @@ Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2097)
 [`Device`](../../Source/Render/Device.h#L422) holds the backend tag, pointers to both backend states (only one is set) and the resources as handle pools ([guide 1](01-dod-tables-and-handles.md)): `m_Buffers`, `m_Textures`, `m_Shaders` and more.
 Callers never see an SDL or Vulkan header; a `TextureHandle` is a generation-checked index, not a native object.
 
-[`CreateDevice`](../../Source/Render/Device.cpp#L302) tries native Vulkan first: [`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
+[`CreateDevice`](../../Source/Render/Device.cpp#L339) tries native Vulkan first: [`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
 Each API function then dispatches on the tag.
-[`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L2358) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
+[`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L2431) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
 Features above the Vulkan 1.3 baseline (bindless, aliasing, transient attachments) are *tiers*, probed per device, each with a fallback path ([`DeviceFeature`](../../Source/Render/Device.h#L307)).
 
 The frame graph never touches a backend directly, so the same plan runs on both.

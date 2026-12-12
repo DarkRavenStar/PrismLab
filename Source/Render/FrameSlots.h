@@ -32,6 +32,7 @@ namespace render
 	inline u32 CountFinishedRows(const u64* rowFrames, u32 rowCount, u64 completedFrame)
 	{
 		u32 count = 0;
+
 		while (count < rowCount && rowFrames[count] <= completedFrame)
 		{
 			++count;

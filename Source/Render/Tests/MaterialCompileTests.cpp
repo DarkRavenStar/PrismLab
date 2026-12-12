@@ -84,6 +84,7 @@ namespace
 
 			const std::vector<u8> blob = { 1, 2, 3, static_cast<u8>(part) };
 			std::vector<u8> packed;
+
 			if (compress::Compress(blob.data(), blob.size(), {}, packed) != compress::Status::OK)
 			{
 				return false;

@@ -38,6 +38,7 @@ void* operator new(size_t size)
 {
 	g_OperatorNewCount.fetch_add(1, std::memory_order_relaxed);
 	void* memory = std::malloc(size ? size : 1);
+
 	if (!memory)
 	{
 		std::abort();
@@ -87,6 +88,7 @@ namespace
 	{
 		std::vector<double> samples;
 		samples.reserve(static_cast<size_t>(repeat));
+
 		for (int r = 0; r < repeat; ++r)
 		{
 			const double start = NowSeconds();
@@ -163,6 +165,7 @@ namespace
 		graph::NodeHandle color = add("ImageTexture");
 		linkSockets(uv, 0, color, 0);
 		graph::NodeHandle scalar = add("Value");
+
 		for (u32 i = 0; i + 6 < nodeCount; i += 2)
 		{
 			const graph::NodeHandle mix = add(i % 4 == 0 ? "MixColor" : "MultiplyColor");
@@ -191,6 +194,7 @@ namespace
 	{
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
+
 		if (!material::Lower(g, catalog, {}, {}, ir, diagnostics, scratch))
 		{
 			return false;
@@ -219,6 +223,7 @@ namespace
 
 		render::MarkOutput(graph, backBuffer);
 		render::FrameGraphTexture previous{};
+
 		for (u32 p = 0; p < FRAME_GRAPH_PASS_COUNT; ++p)
 		{
 			const bool isLast = p + 1 == FRAME_GRAPH_PASS_COUNT;
@@ -250,6 +255,7 @@ namespace
 					);
 
 					render::WriteColorAttachment(builder, color, { .m_HasClear = true });
+
 					if (p % 4 == 0)
 					{
 						const render::FrameGraphTexture depth = render::CreateTransientTexture
@@ -291,6 +297,7 @@ namespace
 	void PushMany(core::Allocator allocator)
 	{
 		core::Array<u32> values(allocator);
+
 		for (u32 i = 0; i < ARRAY_PUSH_COUNT; ++i)
 		{
 			// Ignored on purpose: the body measures pushing, and the counts report what was really allocated.
@@ -318,6 +325,7 @@ namespace
 int main(int argc, char** argv)
 {
 	int repeat = 50;
+
 	for (int i = 1; i + 1 < argc; ++i)
 	{
 		if (std::strcmp(argv[i], "--repeat") == 0)
@@ -330,6 +338,7 @@ int main(int argc, char** argv)
 	material::RegisterNodeRecords(registry);
 	material::NodeCatalog catalogue;
 	std::string errors;
+
 	if (!material::BuildNodeCatalog(registry, catalogue, &errors))
 	{
 		std::printf("%s", errors.c_str());
@@ -338,6 +347,7 @@ int main(int argc, char** argv)
 	}
 
 	core::ScratchArenas scratchArenas;
+
 	if (!core::CreateScratchArenas(scratchArenas, core::HeapAllocator(), 1, SCRATCH_RESERVE))
 	{
 		std::printf("cannot reserve scratch memory\n");
@@ -364,6 +374,7 @@ int main(int argc, char** argv)
 		BuildChain(g, catalogue, nodes);
 		char name[64];
 		std::snprintf(name, sizeof(name), "material Lower+Optimize %u nodes", nodes);
+
 		for (core::AllocatorMode mode :
 			 { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
 		{
@@ -401,6 +412,7 @@ int main(int argc, char** argv)
 	{
 		render::FrameGraph graph;
 		render::FrameGraphPool pool;
+
 		for (core::AllocatorMode mode :
 			 { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
 		{
@@ -440,6 +452,7 @@ int main(int argc, char** argv)
 		std::vector<void*> blocks(CORE_PATTERN_ALLOCATIONS);
 		std::vector<u32> sizes(CORE_PATTERN_ALLOCATIONS);
 		u32 state = 12345;
+
 		for (u32& size : sizes)
 		{
 			// LCG (Numerical Recipes): fixed sizes every run
@@ -552,6 +565,7 @@ int main(int argc, char** argv)
 
 	core::DestroyFrameArenas(frameArenas);
 	core::DestroyScratchArenas(scratchArenas);
+
 	if (!isOk)
 	{
 		std::printf("a compile failed\n");

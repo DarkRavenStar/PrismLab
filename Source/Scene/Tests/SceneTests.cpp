@@ -83,11 +83,13 @@ namespace
 	std::vector<NodeHandle> BuildRandomScene(SceneTables& scene, Random& random, u32 count)
 	{
 		std::vector<NodeHandle> nodes;
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			NodeDesc desc;
 			desc.m_Name = "node " + std::to_string(i);
 			desc.m_Local = RandomLocal(random);
+
 			if (!nodes.empty() && random.Below(10) != 0)
 			{
 				desc.m_Parent = nodes[random.Below(static_cast<u32>(nodes.size()))];
@@ -104,12 +106,14 @@ namespace
 	core::Affine ReferenceWorld(SceneTables& scene, u32 row)
 	{
 		std::vector<u32> chain;
+
 		for (u32 up = row; up != NO_ROW; up = scene.m_Parents[up])
 		{
 			chain.push_back(up);
 		}
 
 		core::Affine world = LocalMatrix(scene.m_Locals[chain.back()]);
+
 		for (size_t i = chain.size() - 1; i-- > 0;)
 		{
 			world = MultiplyAffine(world, LocalMatrix(scene.m_Locals[chain[i]]));
@@ -201,6 +205,7 @@ TEST_CASE("RandomScenesKeepTheHierarchyInvariants")
 	CHECK(NodeCount(scene) == 500);
 
 	u32 okCount = 0;
+
 	for (u32 step = 0; step < 300; ++step)
 	{
 		const NodeHandle child = nodes[random.Below(static_cast<u32>(nodes.size()))];
@@ -208,6 +213,7 @@ TEST_CASE("RandomScenesKeepTheHierarchyInvariants")
 			? NodeHandle{}
 			: nodes[random.Below(static_cast<u32>(nodes.size()))];
 		okCount += SetParent(scene, child, parent) == SceneResult::OK ? 1 : 0;
+
 		if (step % 25 == 0)
 		{
 			DestroyNode(scene, nodes[random.Below(static_cast<u32>(nodes.size()))]);
@@ -222,6 +228,7 @@ TEST_CASE("RandomScenesKeepTheHierarchyInvariants")
 
 	// Handles of surviving nodes still find their rows; dead ones are stale.
 	u32 aliveCount = 0;
+
 	for (NodeHandle node : nodes)
 	{
 		if (IsAlive(scene, node))
@@ -257,6 +264,7 @@ TEST_CASE("SetParentRefusesSelfCycleStaleAndTooDeep")
 	// A chain as deep as allowed; one more level is refused, by Create and by SetParent.
 	SceneTables chain;
 	NodeHandle tip = CreateNode(chain, { .m_Name = "0" });
+
 	for (u32 depth = 1; depth < MAX_HIERARCHY_DEPTH; ++depth)
 	{
 		tip = CreateNode(chain, { .m_Parent = tip });
@@ -290,6 +298,7 @@ TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 	SceneTables batch;
 	const std::vector<NodeHandle> nodes = BuildRandomScene(batch, random, 300);
 	FlushStructure(batch);
+
 	for (u32 row = 0; row < batch.m_Parents.size(); ++row)
 	{
 		// stand-ins for extracted rows: the removal list records them
@@ -300,6 +309,7 @@ TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 
 	// Unordered picks, so descendants come before ancestors too; then a repeated and a null handle.
 	std::vector<NodeHandle> doomed;
+
 	for (u32 pick = 0; pick < 40; ++pick)
 	{
 		doomed.push_back(nodes[random.Below(static_cast<u32>(nodes.size()))]);
@@ -311,6 +321,7 @@ TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 	const u64 structureVersion = batch.m_Runtime.m_StructureVersion;
 	DestroyNodes(batch, doomed);
 	FlushStructure(batch);
+
 	for (NodeHandle node : doomed)
 	{
 		DestroyNode(oneByOne, node);
@@ -342,10 +353,12 @@ TEST_CASE("PropagationMatchesTheSerialReferenceInlineAndWithWorkers")
 	SceneTables scene;
 	// Wide enough that levels pass PARALLEL_LEVEL_MIN_ROWS: 30000 nodes, most with a parent among the first 3000.
 	std::vector<NodeHandle> nodes;
+
 	for (u32 i = 0; i < 30000; ++i)
 	{
 		NodeDesc desc;
 		desc.m_Local = RandomLocal(random);
+
 		if (i >= 40)
 		{
 			desc.m_Parent = nodes[random.Below(i < 3000 ? i : 3000)];
@@ -380,6 +393,7 @@ TEST_CASE("OnlyTheSubtreeOfAnEditedNodeIsRecomputed")
 	UpdateTransforms(scene, jobs);
 
 	UpdateTransforms(scene, jobs); // nothing dirty: all changed flags clear
+
 	for (u8 flag : scene.m_Runtime.m_WorldChanged)
 	{
 		REQUIRE(flag == 0);
@@ -390,9 +404,11 @@ TEST_CASE("OnlyTheSubtreeOfAnEditedNodeIsRecomputed")
 	UpdateTransforms(scene, jobs);
 	CHECK(AllWorldsMatchReference(scene));
 	const u32 editedRow = RowOf(scene, edited);
+
 	for (u32 row = 0; row < scene.m_Parents.size(); ++row)
 	{
 		bool isInSubtree = false;
+
 		for (u32 up = row; up != NO_ROW; up = scene.m_Parents[up])
 		{
 			isInSubtree = isInSubtree || up == editedRow;
@@ -403,6 +419,7 @@ TEST_CASE("OnlyTheSubtreeOfAnEditedNodeIsRecomputed")
 
 	// Reparenting moves the child and its subtree; the result still matches the reference.
 	const NodeHandle other = nodes[random.Below(2000)];
+
 	if (SetParent(scene, edited, other) == SceneResult::OK)
 	{
 		UpdateTransforms(scene, jobs);
@@ -790,6 +807,7 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 		REQUIRE(file != nullptr);
 		char buffer[4096];
 		size_t count = 0;
+
 		while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
 		{
 			saved.append(buffer, count);
@@ -814,6 +832,7 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 		REQUIRE(file != nullptr);
 		char buffer[4096];
 		size_t count = 0;
+
 		while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
 		{
 			after.append(buffer, count);
@@ -965,6 +984,7 @@ TEST_CASE("SceneHistoryPrunesTheOldestStepsPastTheLimit")
 	SceneHistory history;
 	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
 	undo::SetStepLimit(history.m_Undo, 5);
+
 	for (u32 i = 1; i <= 20; ++i)
 	{
 		CHECK(EditRename(scene, history, a, "name" + std::to_string(i)));
@@ -972,6 +992,7 @@ TEST_CASE("SceneHistoryPrunesTheOldestStepsPastTheLimit")
 
 	CHECK(undo::StepCount(history.m_Undo) == 6); // the root and the five newest edits
 	u32 undone = 0;
+
 	while (UndoEdit(scene, history))
 	{
 		++undone;
@@ -998,6 +1019,7 @@ TEST_CASE("RefusedReparentRecordsNothing")
 TEST_CASE("DecomposeAffineInvertsTheLocalMatrix")
 {
 	Random random;
+
 	for (u32 i = 0; i < 200; ++i)
 	{
 		const LocalTransformComponent local = RandomLocal(random);
@@ -1022,6 +1044,7 @@ TEST_CASE("GltfNodesFillTheSceneAndMatchTheImportedWorlds")
 	UpdateTransforms(scene, jobs);
 	CHECK(CheckInvariants(scene).m_IsValid);
 	REQUIRE(model.m_Instances.size() == 2);
+
 	for (const render::ModelInstance& instance : model.m_Instances)
 	{
 		const NodeHandle node = handles[instance.m_Node];
@@ -1045,6 +1068,7 @@ TEST_CASE("ModelNodesPastTheDepthLimitAreLeftOutWithTheirDescendantsOnly")
 	constexpr u32 LATER_CHILD = CHAIN_LENGTH + 1;
 	render::ModelAsset model;
 	model.m_Nodes.resize(CHAIN_LENGTH + 2);
+
 	for (u32 node = 1; node < CHAIN_LENGTH; ++node)
 	{
 		model.m_Nodes[node].m_Parent = node - 1;
@@ -1065,6 +1089,7 @@ TEST_CASE("ModelNodesPastTheDepthLimitAreLeftOutWithTheirDescendantsOnly")
 	REQUIRE(handles[LATER_ROOT].m_Generation != 0);
 	CHECK(ParentOf(scene, handles[LATER_CHILD]) == handles[LATER_ROOT]);
 	u32 rootCount = 0;
+
 	for (const u32 parent : scene.m_Parents)
 	{
 		rootCount += parent == NO_ROW ? 1u : 0u;
@@ -1083,6 +1108,7 @@ TEST_CASE("BuiltInModelsBecomeARootWithOneNodePerInstance")
 	std::vector<core::Affine> worlds;
 	std::vector<u8> shown;
 	ExportInstanceWorlds(scene, static_cast<u32>(model.m_Instances.size()), worlds, shown);
+
 	for (size_t i = 0; i < model.m_Instances.size(); ++i)
 	{
 		CHECK(shown[i] == 1);
@@ -1097,6 +1123,7 @@ TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
 	render::MeshTable meshes = render::CreateMeshTable(16);
 	render::MaterialTable materials = render::CreateMaterialTable(16);
 	std::vector<render::MeshHandle> primitiveMeshes;
+
 	for (const render::ModelPrimitive& primitive : model.m_Primitives)
 	{
 		primitiveMeshes.push_back(render::AddMesh(meshes, primitive.m_Mesh));

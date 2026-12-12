@@ -171,6 +171,7 @@ namespace
 	std::vector<u32> ExpectedBlendOrder(const std::vector<ViewerDraw>& draws, core::Vec3 eye)
 	{
 		std::vector<u32> order;
+
 		for (u32 i = 0; i < draws.size(); ++i)
 		{
 			if (draws[i].m_Material == BLEND_MATERIAL)
@@ -409,6 +410,7 @@ TEST_CASE("ViewerDrawListsCullCameraSpheresWithoutAffectingShadowVisibility")
 	draws[2].m_WorldScale = 3.0f;
 	draws[3].m_LocalRadius = 1.0f;
 	core::Frustum frustum = {};
+
 	for (u32 plane = 0; plane < 6; ++plane)
 	{
 		frustum.m_Planes[plane][plane / 2] = (plane & 1u) != 0 ? -1.0f : 1.0f;
@@ -531,6 +533,7 @@ TEST_CASE("ViewerRepeatedDrawListFrameDoesNotAllocate")
 {
 	const std::vector<ViewerMaterial> materials = MakeMaterials();
 	std::vector<ViewerDraw> draws;
+
 	for (u32 i = 0; i < LARGE_SCENE_DRAWS; ++i)
 	{
 		draws.push_back(MakeDraw(i % MATERIAL_COUNT, static_cast<f32>(i % DISTINCT_DEPTHS)));
@@ -569,6 +572,7 @@ TEST_CASE("ViewerBatchesCollapseOneMeshAndMaterialIntoOneInstancedDraw")
 	const std::vector<ViewerMaterial> materials = MakeMaterials();
 	constexpr u32 COPIES = 25;
 	std::vector<ViewerDraw> draws;
+
 	for (u32 i = 0; i < COPIES; ++i)
 	{
 		draws.push_back(MakeDraw(OPAQUE_MATERIAL, static_cast<f32>(i)));
@@ -634,6 +638,7 @@ TEST_CASE("ViewerBatchesShareShadowCastersAcrossMaterialsButNotTheOpaquePass")
 	constexpr u32 GRID_MATERIALS = 25;
 	const std::vector<ViewerMaterial> materials(GRID_MATERIALS);
 	std::vector<ViewerDraw> draws;
+
 	for (u32 i = 0; i < GRID_MATERIALS; ++i)
 	{
 		draws.push_back(MakeDraw(i, static_cast<f32>(i % DISTINCT_DEPTHS)));
@@ -657,6 +662,7 @@ TEST_CASE("ViewerBatchesShareShadowCastersAcrossMaterialsButNotTheOpaquePass")
 	CHECK(lists.m_ShadowBatches[0].m_InstanceCount == GRID_MATERIALS);
 	CHECK(!lists.m_ShadowBatches[0].m_IsMasked);
 	CHECK(lists.m_OpaqueBatches.size() == GRID_MATERIALS);
+
 	// The batches go front to back, one per draw, in the order of the list.
 	for (u32 i = 0; i < lists.m_OpaqueBatches.size(); ++i)
 	{
@@ -821,11 +827,13 @@ TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
 {
 	const std::vector<ViewerMaterial> materials = MakeMaterials();
 	std::vector<ViewerDraw> draws;
+
 	for (u32 i = 0; i < LARGE_SCENE_DRAWS; ++i)
 	{
 		ViewerDraw draw = MakeDraw(i % MATERIAL_COUNT, static_cast<f32>(i % DISTINCT_DEPTHS));
 		// a few meshes, so batches have several instances
 		draw.m_FirstIndex = (i / MATERIAL_COUNT) % DISTINCT_DEPTHS * 3;
+
 		if (i % 5 == 0)
 		{
 			draw.m_WorldFromLocal = MakeMirroredAffine();
@@ -853,6 +861,7 @@ TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
 		eye = { .x = 0.0f, .y = 0.0f, .z = static_cast<f32>(frame) * 2.5f };
 		CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, false, eye) == 0);
 		u32 cameraInstances = 0;
+
 		for (const ViewerDrawBatch& batch : lists.m_OpaqueBatches)
 		{
 			cameraInstances += batch.m_InstanceCount;

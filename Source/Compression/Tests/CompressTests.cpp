@@ -23,6 +23,7 @@ namespace
 	{
 		std::string text;
 		u32 counter = 0;
+
 		while (text.size() < size)
 		{
 			text += "float4 value" + std::to_string(counter % 97) + " = prism_texture(" +
@@ -40,6 +41,7 @@ namespace
 	{
 		std::vector<u8> bytes(size);
 		u32 state = 12345;
+
 		for (u8& byte : bytes)
 		{
 			state = state * 1664525u + 1013904223u;
@@ -75,6 +77,7 @@ namespace
 	void* AllocateWithinBudget(void* context, u64 size, u64 alignment)
 	{
 		AllocationBudget& budget = *static_cast<AllocationBudget*>(context);
+
 		if (budget.m_AllocationsLeft == 0)
 		{
 			return nullptr;
@@ -202,6 +205,7 @@ TEST_CASE("BadFramesAreRejectedWithoutCrashing")
 	CHECK(Decompress(packed.data(), packed.size() - 5, {}, out) == Status::CORRUPT);
 	// Flipped bytes inside a block: a size or format error shows up, and else the block's checksum differs.
 	std::vector<u8> damaged = packed;
+
 	for (size_t i = packed.size() / 2; i < packed.size() / 2 + 64; ++i)
 	{
 		damaged[i] ^= 0xFFu;
@@ -345,6 +349,7 @@ TEST_CASE("CompressReportsOutOfMemory")
 {
 	const std::vector<u8> noise = MakeNoise(4u << 20);
 	const CompressOptions options = { .m_Level = 1, .m_BlockSize = 65536 };
+
 	// The block buffer, the size table and the zstd context, in this order.
 	for (u32 allocationCount = 0; allocationCount < 3; ++allocationCount)
 	{
@@ -370,6 +375,7 @@ TEST_CASE("DecompressReportsOutOfMemoryNotCorrupt")
 	const std::vector<u8> input = MakeShaderLikeBytes(100000);
 	std::vector<u8> packed;
 	REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
+
 	// The table of block offsets, then the zstd context.
 	for (u32 allocationCount = 0; allocationCount < 2; ++allocationCount)
 	{

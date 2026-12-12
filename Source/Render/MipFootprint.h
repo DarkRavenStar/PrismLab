@@ -36,6 +36,7 @@ namespace render
 		}
 
 		const u32 half = sourceSize / 2;
+
 		if (sourceSize % 2 == 0)
 		{
 			return

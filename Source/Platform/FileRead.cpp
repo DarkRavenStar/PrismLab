@@ -38,6 +38,7 @@ namespace
 	{
 #if PLATFORM_IS_WINDOWS
 		std::wstring widePath;
+
 		if (!platform::detail::ConvertUtf8ToWidePath(path, widePath))
 		{
 			errno = EINVAL;
@@ -61,6 +62,7 @@ namespace
 		}
 
 		const long long end = _ftelli64(file);
+
 		if (end < 0 || _fseeki64(file, 0, SEEK_SET) != 0)
 		{
 			return false;
@@ -72,6 +74,7 @@ namespace
 		}
 
 		const off_t end = ftello(file);
+
 		if (end < 0 || fseeko(file, 0, SEEK_SET) != 0)
 		{
 			return false;
@@ -103,6 +106,7 @@ namespace
 	)
 	{
 		const platform::ContentUriHandler handler = platform::GetContentUriHandler();
+
 		if (handler.m_Read == nullptr)
 		{
 			return PlatformStatus::NOT_SUPPORTED;
@@ -176,6 +180,7 @@ namespace
 	)
 	{
 		Resize(destination, 0);
+
 		if (path == nullptr || path[0] == '\0')
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
@@ -188,6 +193,7 @@ namespace
 
 		errno = 0;
 		std::FILE* file = OpenForRead(path);
+
 		if (file == nullptr)
 		{
 			return errno == EINVAL ? PlatformStatus::INVALID_ARGUMENT : StatusFromOpenError(errno);
@@ -195,6 +201,7 @@ namespace
 #if !PLATFORM_IS_WINDOWS
 		// POSIX fopen succeeds on a folder and then reports an absurd size; a folder is not a file that can be read.
 		struct stat fileInfo;
+
 		if (fstat(fileno(file), &fileInfo) == 0 && S_ISDIR(fileInfo.st_mode))
 		{
 			std::fclose(file);
@@ -204,6 +211,7 @@ namespace
 #endif
 		PlatformStatus status = PlatformStatus::OK;
 		u64 size = 0;
+
 		if (GetFileSize(file, size))
 		{
 			if (size > 0 && !Resize(destination, size))
@@ -222,6 +230,7 @@ namespace
 			u8 chunk[UNSEEKABLE_CHUNK_BYTES];
 			u64 total = 0;
 			size_t count = 0;
+
 			while ((count = std::fread(chunk, 1, sizeof chunk, file)) > 0)
 			{
 				if (!Resize(destination, total + count))
@@ -241,6 +250,7 @@ namespace
 		}
 
 		std::fclose(file);
+
 		if (status != PlatformStatus::OK)
 		{
 			Resize(destination, 0);

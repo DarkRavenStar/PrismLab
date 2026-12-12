@@ -63,9 +63,11 @@ namespace
 TEST_CASE("RadixSortLsbMatchesStableSortOnRandomKeys")
 {
 	std::mt19937_64 random(RANDOM_SEED);
+
 	for (const u32 count : { 0u, 1u, 2u, 3u, 255u, 256u, 257u, 5000u })
 	{
 		std::vector<u64> values(count);
+
 		for (u64& value : values)
 		{
 			value = random();
@@ -87,6 +89,7 @@ TEST_CASE("RadixSortLsbKeepsInputOrderOfEqualKeys")
 	constexpr u32 DISTINCT_KEYS = 5;
 	std::mt19937 random(RANDOM_SEED);
 	std::vector<u64> values(COUNT);
+
 	for (u32 i = 0; i < COUNT; ++i)
 	{
 		values[i] = (static_cast<u64>(random() % DISTINCT_KEYS) << 56) | i;

@@ -19,6 +19,7 @@ namespace
 	bool CreateStressGpu(StressGpu& gpu, EditorGpu& editorGpu)
 	{
 		gpu.m_HasTriedCreate = true;
+
 		if (!EnsureEditorGpu(editorGpu))
 		{
 			CORE_LOG_INFO("stress picture: no GPU device, the panel keeps the top-down map");
@@ -155,6 +156,7 @@ namespace editor
 	void DestroyStressGpu(StressGpu& gpu, EditorGpu& editorGpu)
 	{
 		MARK_UNUSED(editorGpu); // only asserted: unused without asserts
+
 		if (gpu.m_Texture != nullptr)
 		{
 			SDL_DestroyTexture(gpu.m_Texture);

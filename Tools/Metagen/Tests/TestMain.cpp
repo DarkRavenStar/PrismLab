@@ -44,6 +44,7 @@ namespace
 	{
 		std::string text;
 		std::FILE* file = std::fopen(path.string().c_str(), "rb");
+
 		if (!file)
 		{
 			return text;
@@ -51,6 +52,7 @@ namespace
 
 		char buffer[4096];
 		size_t got = 0;
+
 		while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
 		{
 			text.append(buffer, got);
@@ -64,6 +66,7 @@ namespace
 	void WriteFileContents(const fs::path& path, const std::string& text)
 	{
 		std::FILE* file = std::fopen(path.string().c_str(), "wb");
+
 		if (file)
 		{
 			std::fwrite(text.data(), 1, text.size(), file);
@@ -81,6 +84,7 @@ namespace
 		for (const auto& entry : fs::directory_iterator(dir))
 		{
 			const fs::path input = entry.path();
+
 			if (input.extension() == ".expected")
 			{
 				continue;
@@ -104,6 +108,7 @@ namespace
 			options.m_Stem = metagen::MakeIdentifier(input.stem().string());
 			const std::string out = metagen::EmitFile(model, options);
 			const fs::path expected = input.string() + ".table.expected";
+
 			if (update)
 			{
 				WriteFileContents(expected, out);
@@ -128,6 +133,7 @@ namespace
 			metagen::ParseHeader(ReadFileContents(dir / "components.h"));
 
 		CHECK_FMT(model.m_Types.size() == 4, "types: %zu", model.m_Types.size());
+
 		if (model.m_Types.size() != 4)
 		{
 			return;
@@ -165,6 +171,7 @@ namespace
 
 		// m_Scale m_Position m_Bounds m_Layer m_Weights m_Sockets m_Name m_CacheKey (m_UserData skipped)
 		CHECK_FMT(type.m_Fields.size() == 8, "fields: %zu", type.m_Fields.size());
+
 		if (type.m_Fields.size() == 8)
 		{
 			CHECK_FMT
@@ -222,6 +229,7 @@ namespace
 
 		const metagen::FileModel n = metagen::ParseTable(ReadFileContents(dir / "nodes.meta"));
 		CHECK_FMT(n.m_Records.size() == 2, "records: %zu", n.m_Records.size());
+
 		if (n.m_Records.size() == 2)
 		{
 			const metagen::RecordDeclaration& mix = n.m_Records[0];
@@ -270,6 +278,7 @@ namespace
 			const std::string text = ReadFileContents(input);
 			const metagen::FileModel model = Parse(input, text);
 			std::string all;
+
 			for (const metagen::Diagnostic& d : model.m_Diagnostics)
 			{
 				all += d.m_Message + "\n";
@@ -291,6 +300,7 @@ namespace
 
 			size_t pos = 0;
 			int expects = 0;
+
 			while ((pos = text.find("// expect: ", pos)) != std::string::npos)
 			{
 				pos += 11;
@@ -308,6 +318,7 @@ namespace
 			}
 
 			CHECK_FMT(expects > 0, "%s has no // expect: line", input.filename().string().c_str());
+
 			for (const metagen::Diagnostic& d : model.m_Diagnostics)
 			{
 				CHECK_FMT
@@ -591,6 +602,7 @@ namespace
 						   "};\n";
 		const metagen::LexResult off = metagen::Tokenize(text, false);
 		int offTags = 0;
+
 		for (const metagen::Token& token : off.m_Tokens)
 		{
 			offTags += token.m_Type == metagen::TokenType::COMMENT_TAG ? 1 : 0;
@@ -605,6 +617,7 @@ namespace
 
 		const metagen::LexResult on = metagen::Tokenize(text, false, true);
 		std::vector<const metagen::Token*> tags;
+
 		for (const metagen::Token& token : on.m_Tokens)
 		{
 			if (token.m_Type == metagen::TokenType::COMMENT_TAG)
@@ -679,12 +692,14 @@ namespace
 		);
 
 		const char* const rawPrefixes[] = { "R", "u8R", "uR", "UR", "LR" };
+
 		for (const char* prefix : rawPrefixes)
 		{
 			const std::string text =
 				std::string("auto s = ") + prefix + "\"tag(a \"quoted\" )tag\";";
 			const metagen::LexResult raw = metagen::Tokenize(text, false);
 			bool isOneRawToken = false;
+
 			for (const metagen::Token& token : raw.m_Tokens)
 			{
 				isOneRawToken = isOneRawToken ||
@@ -715,6 +730,7 @@ namespace
 		);
 
 		CHECK_FMT(model.m_Types.size() == 4, "types: %zu", model.m_Types.size());
+
 		if (model.m_Types.size() != 4)
 		{
 			return;
@@ -750,6 +766,7 @@ namespace
 
 		// m_UserData is skipped; the other seven members are reflected, in declaration order.
 		CHECK_FMT(light.m_Fields.size() == 7, "fields: %zu", light.m_Fields.size());
+
 		if (light.m_Fields.size() != 7)
 		{
 			return;
@@ -909,12 +926,15 @@ namespace
 		// every parsed model, even an erroneous one, still emits its file header
 		int emptyOutputs = 0;
 		constexpr int ITERATIONS = 3000;
+
 		for (int i = 0; i < ITERATIONS; ++i)
 		{
 			std::string text;
+
 			if (i % 3 == 0)
 			{
 				const int count = static_cast<int>(rng() % 200);
+
 				for (int k = 0; k < count; ++k)
 				{
 					text += pieces[rng() % (sizeof(pieces) / sizeof(pieces[0]))];
@@ -925,9 +945,11 @@ namespace
 			{
 				text = seeds[static_cast<size_t>(i) % seeds.size()];
 				const int mutations = 1 + static_cast<int>(rng() % 8);
+
 				for (int k = 0; k < mutations && !text.empty(); ++k)
 				{
 					const size_t at = rng() % text.size();
+
 					switch (rng() % 4)
 					{
 					case 0: text.erase(at, 1 + rng() % 16); break;
@@ -1201,6 +1223,7 @@ namespace
 		std::rewind(listing);
 		std::string text;
 		char buffer[512];
+
 		while (std::fgets(buffer, sizeof(buffer), listing) != nullptr)
 		{
 			text += buffer;
@@ -1208,6 +1231,7 @@ namespace
 
 		std::fclose(listing);
 		const std::string outText = fs::path(out).lexically_normal().generic_string();
+
 		for (const char* name : { "core_Types.meta.cpp", "graph_Types.meta.cpp", "Solo.meta.cpp" })
 		{
 			CHECK_FMT

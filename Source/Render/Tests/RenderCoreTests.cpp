@@ -187,6 +187,7 @@ TEST_CASE("MeshesAreWellFormed")
 		CHECK(!mesh.m_Vertices.empty());
 		CHECK(mesh.m_Indices.size() % 3 == 0);
 		CHECK(mesh.m_BoundingSphere.m_Radius > 0.0f);
+
 		for (const u32 index : mesh.m_Indices)
 		{
 			REQUIRE(index < mesh.m_Vertices.size());
@@ -221,6 +222,7 @@ TEST_CASE("MeshWindingFacesOutwards")
 	for (const MeshShape shape : { MeshShape::CUBE, MeshShape::SPHERE, MeshShape::CYLINDER })
 	{
 		const MeshGeometry mesh = MakeMesh(shape);
+
 		for (size_t i = 0; i < mesh.m_Indices.size(); i += 3)
 		{
 			const Vertex& a = mesh.m_Vertices[mesh.m_Indices[i]];
@@ -242,6 +244,7 @@ TEST_CASE("MeshWindingFacesOutwards")
 									.z = c.m_Position[2] };
 
 			const core::Vec3 geometric = Cross(pb - pa, pc - pa);
+
 			if (Length(geometric) < 1e-8f)
 			{
 				continue; // degenerate triangle at a pole
@@ -556,6 +559,7 @@ TEST_CASE("AHiddenRowTakesNewTransforms")
 
 	SetTransform(instances, meshes, rows[0], moved);
 	SetTransforms(instances, meshes, &rows[1], &moved, 1);
+
 	for (const u32 row : rows)
 	{
 		CHECK(instances.m_WorldFromLocal[row].m_Values[3] == MOVED_X);
@@ -760,6 +764,7 @@ TEST_CASE("GeometryChangeLogIsBounded")
 {
 	MeshTable meshes = CreateMeshTable(4);
 	const MeshGeometry cube = MakeMesh(MeshShape::CUBE);
+
 	for (u32 i = 0; i < MAX_GEOMETRY_CHANGES + 5; ++i)
 	{
 		const MeshHandle mesh = AddMesh(meshes, cube);
@@ -786,6 +791,7 @@ TEST_CASE("CullMatchesTheBruteForceTest")
 	std::vector<u32> visible;
 	CullInstances(scene.m_Instances, view, visible);
 	std::vector<u32> expected;
+
 	for (u32 row = 0; row < InstanceRowCount(scene.m_Instances); ++row)
 	{
 		const core::Sphere sphere =
@@ -963,6 +969,7 @@ TEST_CASE("RadixSortIsStableAndMatchesStdSort")
 {
 	std::vector<DrawItem> items;
 	u32 state = 7;
+
 	for (u32 i = 0; i < 20000; ++i)
 	{
 		state = state * 1664525u + 1013904223u;
@@ -986,6 +993,7 @@ TEST_CASE("RadixSortIsStableAndMatchesStdSort")
 	SortDrawItems(items, scratch);
 	REQUIRE(items.size() == expected.size());
 	bool same = true;
+
 	for (size_t i = 0; i < items.size(); ++i)
 	{
 		same = same && items[i].m_Key == expected[i].m_Key &&
@@ -1020,10 +1028,12 @@ TEST_CASE("DrawStreamGroupsByMeshAndIsDeltaEncoded")
 	CHECK(recorder.m_SetPipelineCalls == 1); // one pipeline, set once
 	CHECK(recorder.m_SetMeshCalls == stream.m_DrawCount);
 	u32 expectedFirst = 0;
+
 	for (const DrawRecorder::DrawCall& draw : recorder.m_Draws)
 	{
 		CHECK(draw.m_First == expectedFirst); // delta encoding: first instance = running total
 		expectedFirst += draw.m_Count;
+
 		for (u32 i = 0; i < draw.m_Count; ++i)
 		{
 			const u32 row = stream.m_InstanceRows[draw.m_First + i];
@@ -1051,6 +1061,7 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 	std::vector<MeshRecordGpu> packedMeshes;
 	PackMeshRecordsGpu(scene.m_Meshes, packedMeshes);
 	REQUIRE(packedMeshes.size() == MESH_COUNT);
+
 	for (u32 row = 0; row < INSTANCE_COUNT; ++row)
 	{
 		const u32 mesh = scene.m_Instances.m_Mesh[row];
@@ -1128,6 +1139,7 @@ TEST_CASE("EmptyViewMakesAnEmptyStream")
 TEST_CASE("SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload")
 {
 	std::vector<DrawItem> first;
+
 	for (u32 i = 0; i < 300; ++i)
 	{
 		DrawItem item{};
@@ -1146,6 +1158,7 @@ TEST_CASE("SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload")
 	std::vector<DrawItem> scratchTwo;
 	SortDrawItems(second, scratchTwo);
 	bool same = first.size() == second.size();
+
 	for (size_t i = 0; same && i < first.size(); ++i)
 	{
 		same =
@@ -1172,6 +1185,7 @@ namespace
 		const TextureFormatInfo info = GetTextureFormatInfo(format);
 		u32 nextRow = 0;
 		u64 nextOffset = 0;
+
 		for (const TextureUploadRegion& region : regions)
 		{
 			const u32 blockRows = (region.m_RowCount + info.m_BlockHeight - 1) / info.m_BlockHeight;
@@ -1298,6 +1312,7 @@ TEST_CASE("PackedIndicesKeepTheirValues")
 	const std::vector<u32> shortValues = { 0, 1, 255, 256, 65534 };
 	const std::vector<u8> shortBytes = PackIndices(shortValues, IndexType::UINT16);
 	REQUIRE(shortBytes.size() == shortValues.size() * sizeof(u16));
+
 	for (size_t i = 0; i < shortValues.size(); ++i)
 	{
 		u16 value = 0;
@@ -1332,14 +1347,17 @@ TEST_CASE("RepeatedModelInstancesStandApart")
 	constexpr u32 COUNT_WITH_A_PARTIAL_COPY = 11;
 	RepeatModelInstances(model, COUNT_WITH_A_PARTIAL_COPY);
 	REQUIRE(model.m_Instances.size() == COUNT_WITH_A_PARTIAL_COPY);
+
 	for (size_t i = 0; i < model.m_Instances.size(); ++i)
 	{
 		const ModelInstance& instance = model.m_Instances[i];
 		CHECK(instance.m_Primitive == original[i % original.size()].m_Primitive);
+
 		// The same instance of two copies is at least the model's diameter apart.
 		for (size_t other = i % original.size(); other < i; other += original.size())
 		{
 			f32 squaredDistance = 0.0f;
+
 			for (const u32 element : { 3u, 7u, 11u }) // the translation of the 3x4 matrix
 			{
 				const f32 offset = instance.m_WorldFromLocal.m_Values[element] -
@@ -1388,6 +1406,7 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 	bool isTranslationExact = true;
 	bool isMaterialKept = true;
 	bool isLinearClose = true;
+
 	for (u32 row = 0; row < rowCount; ++row)
 	{
 		const f32* m = scene.m_Instances.m_WorldFromLocal[row].m_Values;
@@ -1396,6 +1415,7 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 			record.m_Translation[1] == m[7] && record.m_Translation[2] == m[11];
 		isMaterialKept = isMaterialKept &&
 			(record.m_LastLinearAndMaterial >> 16) == scene.m_Instances.m_Material[row];
+
 		for (u32 e = 0; e < 9; ++e)
 		{
 			const u32 word = e < 8 ? record.m_LinearHalves[e / 2] : record.m_LastLinearAndMaterial;

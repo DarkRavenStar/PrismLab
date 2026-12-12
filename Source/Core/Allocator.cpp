@@ -34,12 +34,14 @@ namespace
 	{
 		MARK_UNUSED(context);
 		CORE_ASSERT(core::IsPowerOfTwo(alignment));
+
 		if (size > core::MAX_ALLOCATION_BYTES)
 		{
 			return nullptr; // would be truncated to a short block below
 		}
 
 		const size_t bytes = static_cast<size_t>(size ? size : 1);
+
 		if (alignment <= CRT_MALLOC_ALIGNMENT)
 		{
 			return std::malloc(bytes);
@@ -56,6 +58,7 @@ namespace
 	void* CrtHeapAllocateZeroed(void* context, u64 size, u64 alignment)
 	{
 		CORE_ASSERT(core::IsPowerOfTwo(alignment));
+
 		if (size > core::MAX_ALLOCATION_BYTES)
 		{
 			return nullptr;
@@ -69,6 +72,7 @@ namespace
 
 		// No portable aligned calloc: take the aligned block and clear it.
 		void* memory = CrtHeapAllocate(context, size, alignment);
+
 		if (memory)
 		{
 			std::memset(memory, 0, static_cast<size_t>(size ? size : 1));
@@ -91,6 +95,7 @@ namespace
 	{
 		MARK_UNUSED(context);
 		MARK_UNUSED(size);
+
 		if (alignment <= CRT_MALLOC_ALIGNMENT)
 		{
 			std::free(memory);
@@ -132,6 +137,7 @@ namespace
 	{
 		MARK_UNUSED(context);
 		CORE_ASSERT(core::IsPowerOfTwo(alignment));
+
 		if (size > core::MAX_ALLOCATION_BYTES)
 		{
 			return nullptr;
@@ -148,6 +154,7 @@ namespace
 	{
 		MARK_UNUSED(context);
 		CORE_ASSERT(core::IsPowerOfTwo(alignment));
+
 		// Knows that fresh OS pages are zero, so a huge block is neither touched nor committed here.
 		if (size > core::MAX_ALLOCATION_BYTES)
 		{
@@ -165,6 +172,7 @@ namespace
 	{
 		MARK_UNUSED(context);
 		MARK_UNUSED(alignment);
+
 		if (newSize > core::MAX_ALLOCATION_BYTES)
 		{
 			return false; // would be truncated to a smaller size below
@@ -213,6 +221,7 @@ namespace
 	{
 		MARK_UNUSED(context);
 		const u64 pageSize = core::GetPageSize();
+
 		if (alignment > pageSize)
 		{
 			return nullptr; // would need over-reservation; no caller needs more than a page
@@ -227,6 +236,7 @@ namespace
 
 		const u64 bytes = core::AlignUp(size ? size : 1, pageSize);
 		void* memory = core::ReserveVirtualMemory(bytes);
+
 		if (memory && !core::CommitVirtualMemory(memory, bytes))
 		{
 			core::ReleaseVirtualMemory(memory, bytes);
@@ -335,6 +345,7 @@ namespace core
 		}
 
 		void* moved = Allocate(allocator, newSize, alignment);
+
 		if (!moved)
 		{
 			return nullptr;
@@ -360,6 +371,7 @@ namespace core
 	char* CopyString(Allocator allocator, const char* text, u64 length)
 	{
 		char* copy = static_cast<char*>(Allocate(allocator, length + 1, 1));
+
 		if (copy)
 		{
 			std::memcpy(copy, text, static_cast<size_t>(length));

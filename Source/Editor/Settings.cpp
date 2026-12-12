@@ -15,6 +15,7 @@ namespace editor
 	std::string WriteSettingsText(const reflect::Registry& registry, const UserSettings& settings)
 	{
 		const reflect::TypeInfo* fileType = reflect::FindType(registry, "editor::SettingsFile");
+
 		if (fileType == nullptr)
 		{
 			return "";
@@ -37,6 +38,7 @@ namespace editor
 	)
 	{
 		const reflect::TypeInfo* fileType = reflect::FindType(registry, "editor::SettingsFile");
+
 		if (fileType == nullptr)
 		{
 			if (error != nullptr)
@@ -50,6 +52,7 @@ namespace editor
 		SettingsFile file;
 		file.m_Settings = settings;  // fields missing from the text keep the values of the caller
 		const reflect::JsonResult result = reflect::ReadJson(text, &file, *fileType);
+
 		if (!result.m_IsOk)
 		{
 			if (error != nullptr)
@@ -72,6 +75,7 @@ namespace editor
 	)
 	{
 		const std::string text = WriteSettingsText(registry, settings);
+
 		if (text.empty())
 		{
 			return false;
@@ -91,12 +95,14 @@ namespace editor
 	{
 		std::string text;
 		const platform::PlatformStatus status = platform::ReadWholeFile(path, text);
+
 		if (status == platform::PlatformStatus::NOT_FOUND)
 		{
 			return SettingsLoadStatus::ABSENT;
 		}
 
 		UserSettings loaded = settings;
+
 		if (status != platform::PlatformStatus::OK ||
 			!ReadSettingsText(registry, text, loaded, nullptr))
 		{

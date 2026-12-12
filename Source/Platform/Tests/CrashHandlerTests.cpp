@@ -135,6 +135,7 @@ namespace
 		REQUIRE(isStarted);
 		CloseHandle(process.hThread);
 		const DWORD waitResult = WaitForSingleObject(process.hProcess, CHILD_TIMEOUT_MILLISECONDS);
+
 		if (waitResult == WAIT_TIMEOUT)
 		{
 			TerminateProcess(process.hProcess, 1);
@@ -431,6 +432,7 @@ TEST_CASE("crash handler: uninstall keeps the signal stacks another thread still
 {
 #if PLATFORM_HAS_LINUX_KERNEL
 	const std::string folderText = std::filesystem::temp_directory_path().generic_string();
+
 	for (const bool hasLiveWorker : { false, true })
 	{
 		CountingHeap heap;
@@ -443,6 +445,7 @@ TEST_CASE("crash handler: uninstall keeps the signal stacks another thread still
 		std::atomic<bool> isRegistered{ false };
 		std::atomic<bool> mayExit{ false };
 		std::thread worker;
+
 		if (hasLiveWorker)
 		{
 			worker = std::thread
@@ -456,6 +459,7 @@ TEST_CASE("crash handler: uninstall keeps the signal stacks another thread still
 					);
 
 					isRegistered.store(true);
+
 					while (!mayExit.load())
 					{
 						std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -473,6 +477,7 @@ TEST_CASE("crash handler: uninstall keeps the signal stacks another thread still
 		// Free of a live worker's stack would let a late signal write into freed memory: exactly one block (the stacks) stays.
 		CHECK(heap.m_Outstanding == (hasLiveWorker ? 1 : 0));
 		mayExit.store(true);
+
 		if (worker.joinable())
 		{
 			worker.join();

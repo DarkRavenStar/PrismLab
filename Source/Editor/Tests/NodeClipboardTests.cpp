@@ -56,6 +56,7 @@ namespace
 			RegisterEditorReflection(created);
 			material::RegisterNodeRecords(created);
 			std::string errors;
+
 			if (!reflect::FinalizeRegistry(created, &errors))
 			{
 				std::fprintf(stderr, "registry: %s\n", errors.c_str());
@@ -92,6 +93,7 @@ namespace
 	std::vector<u8> SelectionOf(const IDocument& document, std::initializer_list<u32> nodes)
 	{
 		std::vector<u8> selection(NodeCount(document), 0);
+
 		for (u32 node : nodes)
 		{
 			selection[node] = 1;
@@ -129,6 +131,7 @@ namespace
 	u32 FindInputOfType(const IDocument& document, u32 node, ui::SocketType type)
 	{
 		const ui::NodeRow row = document.View().m_Nodes[node];
+
 		for (u32 input = 0; input < row.m_InputCount; ++input)
 		{
 			if (document.View().m_Sockets[InputSocket(document, node, input)].m_Type == type)
@@ -405,6 +408,7 @@ TEST_CASE("PastedAndDuplicatedVectorsKeepEveryComponent")
 		PasteClipboardNodes(*workspace, nullptr);
 
 		REQUIRE(NodeCount(document) == mapping + 3);
+
 		for (u32 copy = mapping + 1; copy < NodeCount(document); ++copy)
 		{
 			CAPTURE(copy);
@@ -724,6 +728,7 @@ TEST_CASE("AForeignClipboardTextChangesNothing")
 	DocumentFile materialNodes = TwoLinkedValues();
 	materialNodes.m_Type = "material nodes";
 	const std::string texts[] = { "", "some words", "{\"m_Version\": 2}", TextOf(materialNodes) };
+
 	for (const std::string& text : texts)
 	{
 		CAPTURE(text);

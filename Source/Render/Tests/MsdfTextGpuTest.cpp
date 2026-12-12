@@ -87,6 +87,7 @@ namespace
 	bool LoadPng(const std::string& path, std::vector<u8>& rgba, u32& width, u32& height)
 	{
 		SDL_Surface* loaded = SDL_LoadPNG(path.c_str());
+
 		if (loaded == nullptr)
 		{
 			return false;
@@ -94,6 +95,7 @@ namespace
 
 		SDL_Surface* converted = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
 		SDL_DestroySurface(loaded);
+
 		if (converted == nullptr)
 		{
 			return false;
@@ -102,6 +104,7 @@ namespace
 		width = static_cast<u32>(converted->w);
 		height = static_cast<u32>(converted->h);
 		rgba.resize(static_cast<size_t>(width) * height * 4);
+
 		for (u32 y = 0; y < height; ++y)
 		{
 			std::memcpy
@@ -122,6 +125,7 @@ namespace
 	{
 		size_t size = 0;
 		void* data = SDL_LoadFile(path.c_str(), &size);
+
 		if (data == nullptr)
 		{
 			return false;
@@ -136,6 +140,7 @@ namespace
 	ui::TextStyle StyleOf(const Scene& scene)
 	{
 		ui::TextStyle style;
+
 		if (scene.m_HasEffects)
 		{
 			style.m_OutlineWidth = 0.03f;
@@ -178,6 +183,7 @@ namespace
 	{
 		const ui::TextStyle style = StyleOf(scene);
 		std::vector<u8> image(static_cast<size_t>(scene.m_Width) * scene.m_Height * 4);
+
 		for (size_t p = 0; p < static_cast<size_t>(scene.m_Width) * scene.m_Height; ++p)
 		{
 			for (u32 c = 0; c < 4; ++c)
@@ -281,6 +287,7 @@ int main(int argc, char** argv)
 	for (int i = 1; i < argc; ++i)
 	{
 		const bool hasValue = i + 1 < argc;
+
 		if (std::strcmp(argv[i], "--backend") == 0 && hasValue)
 		{
 			options.m_Common.m_Backend = argv[++i];
@@ -304,6 +311,7 @@ int main(int argc, char** argv)
 	}
 
 	std::vector<u8> fontBytes;
+
 	if (!LoadFile(options.m_FontPath, fontBytes))
 	{
 		std::printf("FAIL: font %s not readable\n", options.m_FontPath.c_str());
@@ -314,6 +322,7 @@ int main(int argc, char** argv)
 	ui::MsdfAtlas atlas;
 	{
 		jobs::JobSystem jobSystem(ATLAS_WORKERS);
+
 		if (!ui::BuildMsdfAtlas
 			(
 				fontBytes.data(),
@@ -333,10 +342,12 @@ int main(int argc, char** argv)
 
 	bool ok = true;
 	std::vector<std::vector<u8>> cpuImages;
+
 	for (const Scene& scene : SCENES)
 	{
 		cpuImages.push_back(RenderOnCpu(atlas, scene));
 		const std::string goldenPath = options.m_GoldenDir + "/" + scene.m_Name + ".png";
+
 		if (options.m_ShouldWrite)
 		{
 			ok &= render::gputest::SavePng
@@ -354,6 +365,7 @@ int main(int argc, char** argv)
 		std::vector<u8> golden;
 		u32 width = 0;
 		u32 height = 0;
+
 		if (!LoadPng(goldenPath, golden, width, height) || width != scene.m_Width ||
 			height != scene.m_Height)
 		{
@@ -385,6 +397,7 @@ int main(int argc, char** argv)
 	}
 
 	Device device;
+
 	if (!render::gputest::CreateTestDevice(device, options.m_Common))
 	{
 		return ok ? EXIT_SKIPPED : 1;
@@ -393,6 +406,7 @@ int main(int argc, char** argv)
 	char shaderDirectory[512];
 	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 	MsdfTextRenderer renderer;
+
 	if (!CreateMsdfTextRenderer(device, shaderDirectory, atlas, TextureFormat::RGBA8, renderer))
 	{
 		std::printf("SKIP: MSDF text shaders missing (no DXC) or pipeline not available\n");
@@ -402,10 +416,12 @@ int main(int argc, char** argv)
 	}
 
 	std::printf("MSDF text on %s\n", GetBackendName(device));
+
 	for (size_t s = 0; s < std::size(SCENES); ++s)
 	{
 		const Scene& scene = SCENES[s];
 		std::vector<u8> gpu;
+
 		if (!RenderOnGpu(device, renderer, atlas, scene, gpu))
 		{
 			std::printf("FAIL: %s did not render\n", scene.m_Name);
@@ -428,6 +444,7 @@ int main(int argc, char** argv)
 		u32 width = 0;
 		u32 height = 0;
 		const std::string goldenPath = options.m_GoldenDir + "/" + scene.m_Name + ".png";
+
 		if (LoadPng(goldenPath, golden, width, height) && width == scene.m_Width &&
 			height == scene.m_Height)
 		{

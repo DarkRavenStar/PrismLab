@@ -42,6 +42,7 @@ TEST_CASE("MultiplyIdentityAndAffineRoundTrip")
 	);
 
 	const Mat4 product = Multiply(Mat4{}, ToMat4(a));
+
 	for (u32 i = 0; i < 12; ++i)
 	{
 		CHECK(product.m_Values[i] == ToMat4(a).m_Values[i]);

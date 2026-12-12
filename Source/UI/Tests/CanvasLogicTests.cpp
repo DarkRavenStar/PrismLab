@@ -260,6 +260,7 @@ TEST_CASE("UiLinkDragEndsWhenTheGraphChangesUnderIt")
 TEST_CASE("UiMoveAndBoxDragsEndWhenTheGraphChangesUnderThem")
 {
 	const TinyGraph graph = MakeTinyGraph();
+
 	for (const ui::DragType type : { ui::DragType::MOVE, ui::DragType::BOX_SELECT })
 	{
 		ui::CanvasState state;
@@ -391,6 +392,7 @@ TEST_CASE("UiEveryVectorComponentHasItsOwnValueField")
 	graph.m_Sockets[2].m_Vector = { 1.0f, 2.0f, 3.0f };
 	ui::CanvasState state;
 	ui::ComputeLayout(state, graph.View());
+
 	for (u32 component = 0; component < ui::MAX_VECTOR_COMPONENTS; ++component)
 	{
 		CAPTURE(component);

@@ -49,6 +49,7 @@ namespace undo
 		const u8* const oldBytes = reinterpret_cast<const u8*>(&before);
 		const u8* const newBytes = reinterpret_cast<const u8*>(&after);
 		u32 first = 0;
+
 		while (first < sizeof(T) && oldBytes[first] == newBytes[first])
 		{
 			++first;
@@ -60,6 +61,7 @@ namespace undo
 		}
 
 		u32 end = sizeof(T);
+
 		while (end > first && oldBytes[end - 1] == newBytes[end - 1])
 		{
 			--end;
@@ -96,6 +98,7 @@ namespace undo
 			"rows recorded as bytes must be trivially copyable"
 		);
 		const std::span<const u8> bytes = BytesToWrite(history, change, direction);
+
 		if (change.m_Offset + bytes.size() > sizeof(T))
 		{
 			return UndoError::APPLY_FAILED;
@@ -127,6 +130,7 @@ namespace undo
 		desc.m_Domain = domain;
 		desc.m_Op = op;
 		char path[PATH_CAPACITY];
+
 		if (before.size() != after.size())
 		{
 			std::snprintf(path, sizeof(path), "%s (all %zu rows)", tableName, after.size());
@@ -144,6 +148,7 @@ namespace undo
 		}
 
 		u32 count = 0;
+
 		for (std::size_t row = 0; row < after.size(); ++row)
 		{
 			std::snprintf(path, sizeof(path), "%s[%zu]", tableName, row);
@@ -178,6 +183,7 @@ namespace undo
 			"rows recorded as bytes must be trivially copyable"
 		);
 		const std::span<const u8> bytes = BytesToWrite(history, change, direction);
+
 		if (change.m_TargetIndex == WHOLE_TABLE)
 		{
 			if (bytes.size() % sizeof(T) != 0)
@@ -186,6 +192,7 @@ namespace undo
 			}
 
 			rows.resize(bytes.size() / sizeof(T));
+
 			if (!bytes.empty())
 			{
 				std::memcpy(static_cast<void*>(rows.data()), bytes.data(), bytes.size());

@@ -53,6 +53,7 @@ namespace
 	void FillLevelPattern(std::vector<u8>& pixels, u32 width, u32 height, u32 mip)
 	{
 		pixels.resize(static_cast<size_t>(width) * height * 4);
+
 		for (u32 y = 0; y < height; ++y)
 		{
 			for (u32 x = 0; x < width; ++x)
@@ -75,6 +76,7 @@ namespace
 		);
 
 		u32 mipCount = 1;
+
 		while ((LARGE_TEXTURE_SIZE >> mipCount) > 0)
 		{
 			++mipCount;
@@ -92,6 +94,7 @@ namespace
 		);
 
 		Check(!core::IsNullHandle(texture), "texture created");
+
 		if (core::IsNullHandle(texture) || !BeginFrame(device))
 		{
 			Check(false, "frame begun");
@@ -103,6 +106,7 @@ namespace
 		std::vector<u8> pixels;
 		std::vector<u8> mip0;
 		bool isEveryLevelAccepted = true;
+
 		for (u32 mip = 0; mip < mipCount; ++mip)
 		{
 			const u32 size = LARGE_TEXTURE_SIZE >> mip;
@@ -119,6 +123,7 @@ namespace
 									   0
 								   ) &&
 				isEveryLevelAccepted;
+
 			if (mip == 0)
 			{
 				mip0.swap(pixels);
@@ -129,15 +134,18 @@ namespace
 		std::vector<u8> readback;
 		Check(EndFrame(device, texture, &readback), "frame submitted");
 		Check(readback.size() == mip0.size(), "readback is 4096 x 4096 x 4 bytes");
+
 		if (readback.size() == mip0.size())
 		{
 			// One row per band edge, and the whole level.
 			const size_t rowBytes = static_cast<size_t>(LARGE_TEXTURE_SIZE) * 4;
 			const u32 bandRows = UPLOAD_RING_BYTES / static_cast<u32>(rowBytes);
 			bool areBandEdgesEqual = true;
+
 			for (u32 row = 0; row < LARGE_TEXTURE_SIZE; row += bandRows)
 			{
 				const u32 rows[2] = { row, row + bandRows - 1 };
+
 				for (const u32 edge : rows)
 				{
 					areBandEdgesEqual = areBandEdgesEqual &&
@@ -180,6 +188,7 @@ namespace
 
 		std::vector<u8> data(RECYCLE_UPLOAD_BYTES);
 		bool isEveryUploadAccepted = true;
+
 		for (u32 upload = 0; upload < recycleCount; ++upload)
 		{
 			for (size_t i = 0; i < data.size(); ++i)
@@ -242,6 +251,7 @@ namespace
 		);
 
 		std::vector<u8> pixels(bytes);
+
 		for (u32 i = 0; i < bytes / 2; ++i)
 		{
 			// 1.0 and the halves just above it: finite, distinct
@@ -304,6 +314,7 @@ namespace
 
 		std::vector<u8> mip0;
 		bool isEveryLevelAccepted = true;
+
 		for (u32 mip = 0; mip < BC7_MIP_COUNT; ++mip)
 		{
 			const u32 width = std::max(1u, BC7_WIDTH >> mip);
@@ -331,6 +342,7 @@ namespace
 									   0
 								   ) &&
 				isEveryLevelAccepted;
+
 			if (mip == 0)
 			{
 				mip0 = blocks;
@@ -567,6 +579,7 @@ namespace
 		);
 
 		std::vector<u8> bytes(BUFFER_BYTES, 0x77);
+
 		if (!BeginFrame(device))
 		{
 			Check(false, "frame begun");
@@ -597,6 +610,7 @@ namespace
 
 		DestroyTexture(device, texture);
 		std::vector<u8> pixels(4, 0x77);
+
 		if (!BeginFrame(device))
 		{
 			Check(false, "second frame begun");
@@ -619,12 +633,14 @@ int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	render::gputest::CommonOptions options;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		render::gputest::ParseCommonOption(argc, argv, i, options);
 	}
 
 	Device device;
+
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;

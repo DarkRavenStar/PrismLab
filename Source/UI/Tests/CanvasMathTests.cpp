@@ -37,6 +37,7 @@ TEST_CASE("UiZoomAtCursorKeepsWorldPointFixed")
 	const ui::Vec2 origin = { .x = 200.0f, .y = 50.0f };
 	const ui::Vec2 cursor = { .x = 640.0f, .y = 410.0f };
 	const ui::Vec2 before = ui::ScreenToWorld(view, origin, cursor);
+
 	for (f32 steps : { 1.0f, 3.0f, -2.0f, -7.0f })
 	{
 		const ui::View zoomed = ui::ZoomAtCursor(view, origin, cursor, steps);

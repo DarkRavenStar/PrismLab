@@ -24,6 +24,7 @@ namespace core
 	constexpr u32 Fnv1a32(std::string_view text, u32 seed = FNV1A_32_OFFSET_BASIS)
 	{
 		u32 hash = seed;
+
 		for (char c : text)
 		{
 			hash = (hash ^ static_cast<u8>(c)) * FNV1A_32_PRIME;
@@ -35,6 +36,7 @@ namespace core
 	constexpr u64 Fnv1a64(std::string_view text, u64 seed = FNV1A_64_OFFSET_BASIS)
 	{
 		u64 hash = seed;
+
 		for (char c : text)
 		{
 			hash = (hash ^ static_cast<u8>(c)) * FNV1A_64_PRIME;
@@ -47,6 +49,7 @@ namespace core
 	constexpr u64 Fnv1a64Number(u64 value, u64 seed)
 	{
 		u64 hash = seed;
+
 		for (u32 byte = 0; byte < 8; ++byte)
 		{
 			hash = (hash ^ ((value >> (byte * 8)) & 0xffu)) * FNV1A_64_PRIME;

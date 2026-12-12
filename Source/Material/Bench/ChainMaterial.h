@@ -41,6 +41,7 @@ namespace material::bench
 		graph::NodeHandle color = add("ImageTexture");
 		linkSockets(uv, 0, color, 0);
 		graph::NodeHandle scalar = add("Value");
+
 		for (u32 i = 0; i + 6 < nodeCount; i += 2)
 		{
 			const graph::NodeHandle mix = add(i % 4 == 0 ? "MixColor" : "MultiplyColor");

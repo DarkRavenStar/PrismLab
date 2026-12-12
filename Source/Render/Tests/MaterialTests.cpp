@@ -54,6 +54,7 @@ namespace
 		static const char ALPHABET[] =
 			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		std::string text;
+
 		for (size_t i = 0; i < bytes.size(); i += 3)
 		{
 			const u32 chunk = (static_cast<u32>(bytes[i]) << 16) |
@@ -410,6 +411,7 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 TEST_CASE("PackedTextureTransformsCoverEverySlot")
 {
 	ModelMaterial material;
+
 	for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 	{
 		ModelTextureSlot& texture = const_cast<ModelTextureSlot&>(PbrSlotOf(material, slot));
@@ -423,6 +425,7 @@ TEST_CASE("PackedTextureTransformsCoverEverySlot")
 
 	const PbrMaterialConstants constants = PackPbrMaterial(material);
 	const u32 uvSetBits = std::bit_cast<u32>(constants.m_Clearcoat[3]);
+
 	for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 	{
 		const ModelTextureSlot& texture = PbrSlotOf(material, slot);
@@ -454,6 +457,7 @@ TEST_CASE("ParallelImageDecodingGivesTheSameModel")
 	REQUIRE(ImportText(MaterialsGltf(), serial, serialReport));
 	REQUIRE(ImportText(MaterialsGltf(), parallel, parallelReport, { .m_Jobs = &jobSystem }));
 	REQUIRE((serial.m_Images.size() == 2 && parallel.m_Images.size() == 2));
+
 	for (size_t i = 0; i < serial.m_Images.size(); ++i)
 	{
 		CHECK((serial.m_Images[i].m_Width == 2 && serial.m_Images[i].m_Rgba.size() == 16));
@@ -493,6 +497,7 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	image.m_Width = 4;
 	image.m_Height = 2;
 	image.m_Rgba.resize(4 * 2 * 4);
+
 	for (size_t i = 0; i < image.m_Rgba.size(); ++i)
 	{
 		image.m_Rgba[i] = static_cast<u8>(i * 8);
@@ -518,6 +523,7 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	tall.m_Width = 5;
 	tall.m_Height = MIP_ROWS_PER_JOB * 8 + 3;
 	tall.m_Rgba.resize(static_cast<size_t>(tall.m_Width) * tall.m_Height * 4);
+
 	for (size_t i = 0; i < tall.m_Rgba.size(); ++i)
 	{
 		tall.m_Rgba[i] = static_cast<u8>(i * 7 + i / 31);
@@ -537,6 +543,7 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	const u32 columnWeights[3] = { 1, halfWidth, halfWidth };
 	const u32 rowWeights[3] = { 1, halfHeight, halfHeight };
 	u64 weightedSum = 0;
+
 	for (u32 dy = 0; dy < 3; ++dy)
 	{
 		for (u32 dx = 0; dx < 3; ++dx)
@@ -579,6 +586,7 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 	constexpr f32 GOLDEN_ANGLE = 2.39996323f;
 	constexpr f64 LARGEST_ALLOWED_ERROR_DEGREES = 0.01;
 	std::vector<core::Vec3> directions;
+
 	for (u32 i = 0; i < SPHERE_DIRECTIONS; ++i)
 	{
 		const f32 z =
@@ -631,6 +639,7 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 	f64 largestError = 0.0;
 	u32 wrongSigns = 0;
 	u32 lostTangents = 0;
+
 	for (const core::Vec3 direction : directions)
 	{
 		for (const f32 bitangentSign : { 1.0f, -1.0f })
@@ -679,10 +688,12 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 	const u32 vertexCounts[PRIMITIVE_COUNT] = { 3, 2, 4 };
 	ModelAsset model;
 	f32 value = 1.0f;
+
 	for (const u32 vertexCount : vertexCounts)
 	{
 		ModelPrimitive primitive;
 		primitive.m_Mesh.m_Vertices.resize(vertexCount);
+
 		for (Vertex& vertex : primitive.m_Mesh.m_Vertices)
 		{
 			vertex.m_Position[0] = value++;
@@ -705,6 +716,7 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 	}
 
 	model.m_Primitives[1].m_Tangents.assign(MODEL_TANGENT_FLOATS, 1.0f);
+
 	for (u32 v = 0; v < vertexCounts[2]; ++v)
 	{
 		const f32 tangent[MODEL_TANGENT_FLOATS] = { 1.0f, 0.0f, 0.0f, -1.0f };
@@ -722,9 +734,11 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 	const PackedModelVertices packed = PackModelVertices(model);
 	CHECK((packed.m_BaseVertices == std::vector<u32>{ 0, 3, 5 }));
 	REQUIRE(packed.m_Vertices.size() == 9);
+
 	for (u32 p = 0; p < PRIMITIVE_COUNT; ++p)
 	{
 		const ModelPrimitive& primitive = model.m_Primitives[p];
+
 		for (u32 v = 0; v < vertexCounts[p]; ++v)
 		{
 			const Vertex& source = primitive.m_Mesh.m_Vertices[v];
@@ -738,6 +752,7 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 			);
 
 			const bool hasSecondUv = !primitive.m_SecondUv.empty();
+
 			for (u32 axis = 0; axis < MODEL_SECOND_UV_FLOATS; ++axis)
 			{
 				const u16 expected = hasSecondUv
@@ -751,6 +766,7 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 			const bool isMarkedAsNone = vertex.m_Tangent[0] == PACKED_NO_TANGENT &&
 				vertex.m_Tangent[1] == PACKED_NO_TANGENT;
 			CHECK(isMarkedAsNone != hasTangent);
+
 			if (hasTangent)
 			{
 				CHECK
@@ -828,6 +844,7 @@ TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
 	const ModelAsset alpha = MakeAlphaBlendModel();
 	u32 blended = 0;
 	u32 masked = 0;
+
 	for (const ModelInstance& instance : alpha.m_Instances)
 	{
 		const AlphaMode mode = alpha.m_Materials[instance.m_Material].m_AlphaMode;
@@ -839,6 +856,7 @@ TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
 	const ModelAsset coat = MakeClearcoatTransformModel();
 	u32 coated = 0;
 	u32 usingSecondSet = 0;
+
 	for (const ModelMaterial& material : coat.m_Materials)
 	{
 		coated += material.m_ClearcoatFactor > 0.0f ? 1u : 0u;

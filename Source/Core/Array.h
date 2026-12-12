@@ -144,6 +144,7 @@ namespace core
 		{
 			const u64 grown = array.m_Capacity ? array.m_Capacity * 2 : ARRAY_MINIMUM_CAPACITY;
 			const T copy = value; // `value` may live in the block that Reserve moves
+
 			if (!Reserve(array, grown))
 			{
 				return false;
@@ -168,6 +169,7 @@ namespace core
 	)
 	{
 		const T copy = fill; // `fill` may live in the block that Reserve moves
+
 		if (!Reserve(array, count))
 		{
 			return false;

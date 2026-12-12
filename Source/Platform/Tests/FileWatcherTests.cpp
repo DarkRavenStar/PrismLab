@@ -431,6 +431,7 @@ TEST_CASE("file watcher: recursive setup handles a deep directory tree")
 	std::filesystem::create_directories(root);
 	std::filesystem::path nested = root;
 	std::string relative;
+
 	for (u32 depth = 0; depth < 120; ++depth)
 	{
 		nested /= "d";
@@ -439,6 +440,7 @@ TEST_CASE("file watcher: recursive setup handles a deep directory tree")
 
 	std::error_code error;
 	std::filesystem::create_directories(nested, error);
+
 	if (error)
 	{
 		MESSAGE("skipped: this filesystem does not allow the nested path");
@@ -456,10 +458,12 @@ TEST_CASE("file watcher: recursive setup handles a deep directory tree")
 	std::fclose(stream);
 	const auto deadline = std::chrono::steady_clock::now() + EVENT_TIMEOUT;
 	bool found = false;
+
 	while (!found && std::chrono::steady_clock::now() < deadline)
 	{
 		platform::FileChangeBatch batch;
 		REQUIRE(platform::PollFileWatcher(watcher, batch) == platform::PlatformStatus::OK);
+
 		for (u32 index = 0; index < batch.m_Count; ++index)
 		{
 			found = found ||

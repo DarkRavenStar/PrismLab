@@ -12,6 +12,7 @@ namespace
 	void* HeapAllocate(void* context, u64 size, u64 alignment)
 	{
 		CORE_ASSERT(core::IsPowerOfTwo(alignment));
+
 		if (size > core::MAX_ALLOCATION_BYTES)
 		{
 			return nullptr; // would be truncated to a short block below
@@ -28,6 +29,7 @@ namespace
 	void* HeapAllocateZeroed(void* context, u64 size, u64 alignment)
 	{
 		CORE_ASSERT(core::IsPowerOfTwo(alignment));
+
 		if (size > core::MAX_ALLOCATION_BYTES)
 		{
 			return nullptr; // would be truncated to a short block below
@@ -45,6 +47,7 @@ namespace
 	{
 		MARK_UNUSED(context);
 		MARK_UNUSED(alignment);
+
 		if (newSize > core::MAX_ALLOCATION_BYTES)
 		{
 			return false; // would be truncated to a smaller size below

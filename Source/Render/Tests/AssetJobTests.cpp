@@ -27,12 +27,14 @@ namespace
 		std::string text =
 			R"({ "asset": { "version": "2.0" }, "scene": 0, "scenes": [ { "nodes": [)";
 		const u32 nodeCount = TRIANGLE_MESH_COUNT + 1;
+
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			text += (i == 0 ? " " : ", ") + std::to_string(i);
 		}
 
 		text += " ] } ], \"nodes\": [";
+
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			text += std::string(i == 0 ? " " : ", ") + "{ \"mesh\": " + std::to_string(i) +
@@ -40,6 +42,7 @@ namespace
 		}
 
 		text += " ], \"meshes\": [";
+
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			const bool isLines = i == TRIANGLE_MESH_COUNT;
@@ -71,6 +74,7 @@ namespace
 		{
 			const MeshGeometry& meshA = a.m_Primitives[i].m_Mesh;
 			const MeshGeometry& meshB = b.m_Primitives[i].m_Mesh;
+
 			if (meshA.m_Vertices.size() != meshB.m_Vertices.size() ||
 				meshA.m_Indices != meshB.m_Indices ||
 				std::memcmp

@@ -37,6 +37,7 @@ namespace
 	f64 Measure(u32 repeats, u32 elements, Work work)
 	{
 		f64 best = 1e30;
+
 		for (u32 r = 0; r < repeats; ++r)
 		{
 			const auto start = Clock::now();
@@ -63,6 +64,7 @@ namespace
 	Affine RandomAffine()
 	{
 		Affine a;
+
 		for (f32& v : a.m_Values)
 		{
 			v = Random(-2.0f, 2.0f);
@@ -76,6 +78,7 @@ int main(int argc, char** argv)
 {
 	const int requestedElements = argc > 1 ? std::atoi(argv[1]) : (1 << 20);
 	const int requestedRepeats = argc > 2 ? std::atoi(argv[2]) : 15;
+
 	if (requestedElements <= 0 || requestedRepeats <= 0)
 	{
 		std::printf("usage: engine_core_simd_math_bench [elements above 0] [repeats above 0]\n");
@@ -99,6 +102,7 @@ int main(int argc, char** argv)
 	std::vector<Vec3> points(elements), outPoints(elements);
 	std::vector<Affine> affines(elements), composed(elements);
 	std::vector<Sphere> spheres(elements), sphereOut(elements);
+
 	for (u32 i = 0; i < elements; ++i)
 	{
 		x[i] = Random(-100.0f, 100.0f);
@@ -128,6 +132,7 @@ int main(int argc, char** argv)
 			[&]
 			{
 				Mat4 m = start;
+
 				for (u32 i = 0; i < elements; ++i)
 				{
 					m = scalar::Multiply(m, b);
@@ -144,6 +149,7 @@ int main(int argc, char** argv)
 			[&]
 			{
 				Mat4 m = start;
+
 				for (u32 i = 0; i < elements; ++i)
 				{
 					m = Multiply(m, b);
@@ -164,6 +170,7 @@ int main(int argc, char** argv)
 			[&]
 			{
 				f32 sum = 0.0f;
+
 				for (u32 i = 0; i < elements; ++i)
 				{
 					const Vec4 r = scalar::Multiply(m, Vec4{ x[i], y[i], z[i], 1.0f });
@@ -181,6 +188,7 @@ int main(int argc, char** argv)
 			[&]
 			{
 				f32 sum = 0.0f;
+
 				for (u32 i = 0; i < elements; ++i)
 				{
 					const Vec4 r = Multiply(m, Vec4{ x[i], y[i], z[i], 1.0f });
@@ -196,6 +204,7 @@ int main(int argc, char** argv)
 	{ // many vectors, one matrix: the batch form transposes the matrix once
 		const Mat4 m = Perspective(PI * 0.4f, 1.6f, 0.5f, 150.0f);
 		std::vector<Vec4> in(elements), out(elements);
+
 		for (u32 i = 0; i < elements; ++i)
 		{
 			in[i] = { x[i], y[i], z[i], 1.0f };
@@ -373,6 +382,7 @@ int main(int argc, char** argv)
 			[&]
 			{
 				f32 sum = 0.0f;
+
 				for (u32 i = 0; i < elements; ++i)
 				{
 					sum += scalar::TransformAabb(affines[i], box).m_Max.x;
@@ -389,6 +399,7 @@ int main(int argc, char** argv)
 			[&]
 			{
 				f32 sum = 0.0f;
+
 				for (u32 i = 0; i < elements; ++i)
 				{
 					sum += TransformAabb(affines[i], box).m_Max.x;

@@ -23,6 +23,7 @@ namespace
 	u64 Get64(std::span<const u8> data, size_t offset)
 	{
 		u64 value = 0;
+
 		for (u32 i = 0; i < 8; ++i)
 		{
 			value |= static_cast<u64>(data[offset + i]) << (i * 8);
@@ -67,6 +68,7 @@ namespace material
 	)
 	{
 		data.clear();
+
 		if (blob.empty())
 		{
 			return false;
@@ -88,6 +90,7 @@ namespace material
 	)
 	{
 		blob.clear();
+
 		if (data.size() <= HEADER_SIZE || Get64(data, 0) != CACHE_VERSION ||
 			Get64(data, 8) != PortableShaderHash(request) ||
 			Get64(data, 16) != data.size() - HEADER_SIZE ||
@@ -128,6 +131,7 @@ namespace material
 	{
 		std::vector<u8> data;
 		const std::string path = std::string(directory) + "/" + PortableShaderCacheName(request);
+
 		if (platform::ReadWholeFile(path.c_str(), data) != platform::PlatformStatus::OK)
 		{
 			blob.clear();

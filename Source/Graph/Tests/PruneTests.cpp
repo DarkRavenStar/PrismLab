@@ -42,10 +42,12 @@ TEST_CASE("PruningWaitsForSomeStepsPastTheLimit")
 	constexpr u32 MOST_STEPS = LIMIT + LIMIT / 8; // besides the root
 	graph::Graph g = MakeLimitedGraph(LIMIT);
 	const NodeHandle node = Add(g); // edit 1
+
 	for (u32 edit = 2; edit <= 3 * LIMIT; ++edit)
 	{
 		REQUIRE(graph::SetNodeParameter(g, node, static_cast<f32>(edit)) == Error::NONE);
 		CHECK(undo::StepCount(g.m_History) - 1 <= MOST_STEPS);
+
 		if (edit == MOST_STEPS)
 		{
 			CHECK(undo::StepCount(g.m_History) - 1 == MOST_STEPS); // past the limit, not pruned yet
@@ -68,12 +70,14 @@ TEST_CASE("GraphHistoryIsPrunedPastItsByteLimit")
 	graph::Graph g = MakeLimitedGraph(undo::DEFAULT_STEP_LIMIT);
 
 	const NodeHandle node = Add(g); // edit 1
+
 	for (u32 edit = 2; edit <= EDITS_BELOW_THE_LIMIT; ++edit)
 	{
 		REQUIRE(graph::SetNodeParameter(g, node, static_cast<f32>(edit)) == Error::NONE);
 	}
 
 	undo::SetByteLimit(g.m_History, undo::HistoryBytes(g.m_History));
+
 	for (u32 edit = EDITS_BELOW_THE_LIMIT + 1; edit <= EDIT_COUNT; ++edit)
 	{
 		REQUIRE(graph::SetNodeParameter(g, node, static_cast<f32>(edit)) == Error::NONE);

@@ -61,6 +61,7 @@ namespace scene
 	std::string SceneToJson(SceneTables& scene, const reflect::Registry& registry, bool isPretty)
 	{
 		const reflect::TypeInfo* type = SceneTablesType(registry);
+
 		if (type == nullptr)
 		{
 			return {};
@@ -81,6 +82,7 @@ namespace scene
 	)
 	{
 		const reflect::TypeInfo* type = SceneTablesType(registry);
+
 		if (type == nullptr)
 		{
 			return { .m_IsValid = false, .m_Message = "scene::SceneTables is not registered" };
@@ -88,6 +90,7 @@ namespace scene
 
 		SceneTables incoming; // parsed aside, so a bad file leaves the scene as it was
 		const reflect::JsonResult parsed = reflect::ReadJson(text, &incoming, *type);
+
 		if (!parsed.m_IsOk)
 		{
 			return
@@ -97,6 +100,7 @@ namespace scene
 		}
 
 		const SceneCheck saved = CheckSavedColumns(incoming);
+
 		if (!saved.m_IsValid)
 		{
 			return saved;
@@ -111,6 +115,7 @@ namespace scene
 		// Build the runtime of the incoming scene aside first: if that fails, `scene` has not been touched. Only then is the
 		// old content cleared (which keeps its handle generations, so old handles go stale) and the new columns moved in.
 		const SceneCheck prepared = RebuildRuntime(incoming);
+
 		if (!prepared.m_IsValid)
 		{
 			return prepared;
@@ -132,6 +137,7 @@ namespace scene
 		scene.m_ModelInstances = std::move(incoming.m_ModelInstances);
 		scene.m_SourceNodes = std::move(incoming.m_SourceNodes);
 		SceneCheck result = RebuildRuntime(scene);
+
 		if (result.m_IsValid && isLayoutChanged)
 		{
 			result.m_Message =
@@ -150,6 +156,7 @@ namespace scene
 	)
 	{
 		std::string text = SceneToJson(scene, registry, true);
+
 		if (text.empty())
 		{
 			SetError(error, SCENE_TYPES_MISSING);
@@ -160,6 +167,7 @@ namespace scene
 		text += '\n';
 		const std::vector<u8> bytes(text.begin(), text.end());
 		const platform::PlatformStatus status = platform::WriteFileAtomically(path, bytes);
+
 		if (status != platform::PlatformStatus::OK)
 		{
 			SetError
@@ -183,6 +191,7 @@ namespace scene
 	)
 	{
 		std::string text;
+
 		if (!ReadWholeFile(path, text))
 		{
 			SetError(error, std::string("cannot read ") + path);
@@ -191,6 +200,7 @@ namespace scene
 		}
 
 		const SceneCheck result = SceneFromJson(scene, text, registry);
+
 		if (!result.m_IsValid)
 		{
 			SetError(error, result.m_Message);

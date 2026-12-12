@@ -47,6 +47,7 @@ namespace render
 	{
 		LightRecord stored = light;
 		stored.m_Direction = core::Normalize(stored.m_Direction);
+
 		if (core::Length(stored.m_Direction) == 0.0f)
 		{
 			stored.m_Direction =
@@ -157,6 +158,7 @@ namespace render
 	{
 		const f32 clamped = std::max(distance, MIN_LIGHT_DISTANCE);
 		f32 window = 1.0f;
+
 		if (range > 0.0f)
 		{
 			const f32 ratio = clamped / range;
@@ -181,17 +183,20 @@ namespace render
 	bool LightIrradianceAt(const LightRecord& light, core::Vec3 point, f32 (&rgb)[3])
 	{
 		rgb[0] = rgb[1] = rgb[2] = 0.0f;
+
 		if (!light.m_IsEnabled)
 		{
 			return false;
 		}
 
 		f32 scale = light.m_Intensity;
+
 		if (light.m_Type != LightType::DIRECTIONAL)
 		{
 			const core::Vec3 fromLight = point - light.m_Position;
 			const f32 distance = core::Length(fromLight);
 			scale *= PunctualAttenuation(distance, light.m_Range);
+
 			if (light.m_Type == LightType::SPOT && distance > 0.0f)
 			{
 				const f32 cosAngle = core::Dot(fromLight * (1.0f / distance), light.m_Direction);
@@ -211,6 +216,7 @@ namespace render
 	u32 PackLights(const LightTable& table, ShaderLights& out)
 	{
 		out = {};
+
 		for (u32 i = 0; i < table.m_Pool.m_Slots.m_Capacity && out.m_Count < MAX_SHADER_LIGHTS; ++i)
 		{
 			if (!core::IsSlotInUse(table.m_Pool.m_Slots, i) || !table.m_Pool.m_Items[i].m_IsEnabled)
@@ -228,6 +234,7 @@ namespace render
 			packed.m_DirectionType[1] = light.m_Direction.y;
 			packed.m_DirectionType[2] = light.m_Direction.z;
 			packed.m_DirectionType[3] = static_cast<f32>(light.m_Type);
+
 			for (u32 c = 0; c < 3; ++c)
 			{
 				packed.m_ColorIntensity[c] = light.m_Color[c] * light.m_Intensity;
@@ -244,6 +251,7 @@ namespace render
 
 			packed.m_SpotScaleOffset[2] = isShadowCaster ? 1.0f : 0.0f;
 			packed.m_SpotScaleOffset[3] = 0.0f;
+
 			if (isShadowCaster)
 			{
 				out.m_ShadowCaster =
@@ -260,6 +268,7 @@ namespace render
 	{
 		ShadowFit fit;
 		const core::Vec3 forward = core::Normalize(direction);
+
 		if (core::Length(forward) == 0.0f || bounds.m_Radius <= 0.0f ||
 			resolution < MIN_SHADOW_RESOLUTION)
 		{

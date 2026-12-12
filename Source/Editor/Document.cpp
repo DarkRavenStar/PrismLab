@@ -20,12 +20,14 @@ namespace
 		const ui::NodeRow& row = view.m_Nodes[node];
 		const u32 socket = row.m_FirstSocket + row.m_OutputCount + input;
 		const u32 typeIndex = document.NodeTypeIndex(node);
+
 		if (typeIndex >= document.NodeTypes().size() || socket >= view.m_Sockets.size())
 		{
 			return nullptr;
 		}
 
 		const editor::NodeType& nodeType = document.NodeTypes()[typeIndex];
+
 		if (input >= nodeType.m_Inputs.size())
 		{
 			return nullptr;
@@ -66,6 +68,7 @@ namespace
 	)
 	{
 		std::vector<ui::SocketRow> rows;
+
 		for (const editor::SocketDeclaration& declaration : declarations)
 		{
 			rows.push_back(editor::MakeSocketRow(declaration));
@@ -93,6 +96,7 @@ namespace
 		{
 			const ui::NodeRow& row = view.m_Nodes[node];
 			const u32 end = row.m_FirstSocket + row.m_OutputCount + row.m_InputCount;
+
 			for (u32 socket = row.m_FirstSocket; socket < end && socket < socketCount; ++socket)
 			{
 				upstream.m_SocketNodes[socket] = node;
@@ -150,6 +154,7 @@ namespace
 				: ui::INVALID_INDEX;
 			const u32 sourceNode =
 				source != ui::INVALID_INDEX ? upstream.m_SocketNodes[source] : ui::INVALID_INDEX;
+
 			if (sourceNode == ui::INVALID_INDEX)
 			{
 				continue;
@@ -222,6 +227,7 @@ namespace editor
 	)
 	{
 		std::vector<NodeRows> rows;
+
 		for (const InsertedNode& inserted : insertion.m_Nodes)
 		{
 			rows.push_back
@@ -275,6 +281,7 @@ namespace editor
 		{
 			const ui::NodeRow& row = view.m_Nodes[node];
 			const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
+
 			if (socket >= firstInput && socket < firstInput + row.m_InputCount)
 			{
 				return FindDeclaredDefault(document, view, node, socket - firstInput);
@@ -287,6 +294,7 @@ namespace editor
 	bool CanResetSocket(const IDocument& document, const ui::GraphView& view, u32 socket)
 	{
 		const SocketDeclaration* declaration = FindInputDefault(document, view, socket);
+
 		if (declaration == nullptr)
 		{
 			return false;
@@ -316,6 +324,7 @@ namespace editor
 		}
 
 		const ui::SocketRow& row = view.m_Sockets[socket];
+
 		if (row.m_Type != ui::SocketType::VECTOR)
 		{
 			return component == 0;
@@ -472,6 +481,7 @@ namespace editor
 
 			const u32 fromNode = upstream.m_SocketNodes[link.m_FromSocket];
 			const u32 toNode = upstream.m_SocketNodes[link.m_ToSocket];
+
 			if (toNode == ui::INVALID_INDEX || !IsMarked(removedNodes, fromNode) ||
 				IsMarked(removedNodes, toNode))
 			{

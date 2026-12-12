@@ -46,6 +46,7 @@ namespace
 	std::vector<u32> LiveByNext(const SlotTable& table)
 	{
 		std::vector<u32> slots;
+
 		for (u32 slot = NextLiveSlot(table, 0); slot != SLOT_INDEX_NONE;
 			 slot = NextLiveSlot(table, slot + 1))
 		{
@@ -58,6 +59,7 @@ namespace
 	std::vector<u32> LiveByRows(const SlotTable& table)
 	{
 		std::vector<u32> slots;
+
 		for (u32 slot = 0; slot < table.m_Capacity; ++slot)
 		{
 			if (IsSlotInUse(table, slot))
@@ -78,6 +80,7 @@ namespace
 		CHECK(LiveByNext(table) == rows);
 		CHECK(rows.size() == table.m_Count);
 		const u32 wordCount = GetSlotLiveWordCount(table.m_Capacity);
+
 		for (u32 word = 0; word < wordCount; ++word)
 		{
 			const bool isMarked =
@@ -226,9 +229,11 @@ TEST_CASE("SlotTableAgreesWithAModelOverARandomRun")
 	for (u32 step = 0; step < 1500; ++step)
 	{
 		const u32 action = next(6);
+
 		if (action == 0)
 		{
 			const SlotHandle handle = Allocate(table);
+
 			if (handle.m_Slot != SLOT_INDEX_NONE)
 			{
 				issued.push_back({ .m_Handle = handle, .m_State = State::IN_USE });
@@ -243,6 +248,7 @@ TEST_CASE("SlotTableAgreesWithAModelOverARandomRun")
 			Issued& entry = issued[next(static_cast<u32>(issued.size()))];
 			const u32 slot = entry.m_Handle.m_Slot;
 			const u32 generation = entry.m_Handle.m_Generation;
+
 			if (action == 1)
 			{
 				CHECK(FreeSlot(table, slot, generation) == (entry.m_State == State::IN_USE));
@@ -266,6 +272,7 @@ TEST_CASE("SlotTableAgreesWithAModelOverARandomRun")
 		}
 
 		u32 inUseCount = 0;
+
 		for (const Issued& entry : issued)
 		{
 			const bool isLive =
@@ -309,6 +316,7 @@ TEST_CASE("SlotTableLiveBitsetOfAFullTable")
 	// not a multiple of 64: the last word is partial, the summary has two words
 	constexpr u32 CAPACITY = 4100;
 	SlotTable table = CreateSlotTable(CAPACITY, HeapAllocator());
+
 	for (u32 i = 0; i < CAPACITY; ++i)
 	{
 		REQUIRE(AllocateSlot(table) == i);
@@ -317,6 +325,7 @@ TEST_CASE("SlotTableLiveBitsetOfAFullTable")
 	CHECK(AllocateSlot(table) == SLOT_INDEX_NONE);
 	const std::vector<u32> live = LiveByForEach(table);
 	REQUIRE(live.size() == CAPACITY);
+
 	for (u32 i = 0; i < CAPACITY; ++i)
 	{
 		CHECK(live[i] == i);
@@ -336,6 +345,7 @@ TEST_CASE("SlotTableLiveBitsetAtEdgeSlots")
 	const u32 edges[] = { 0, 63, 64, 4095, 4096, CAPACITY - 1 };
 	SlotTable table = CreateSlotTable(CAPACITY, HeapAllocator());
 	std::vector<u32> generations(CAPACITY);
+
 	for (u32 i = 0; i < CAPACITY; ++i)
 	{
 		REQUIRE(AllocateSlot(table) == i);
@@ -389,6 +399,7 @@ TEST_CASE("SlotTableLiveBitsetAtEdgeSlots")
 TEST_CASE("SlotTableForEachLiveSlotAllowsFreeingTheVisitedSlot")
 {
 	SlotTable table = CreateSlotTable(300, HeapAllocator());
+
 	for (u32 i = 0; i < 300; ++i)
 	{
 		REQUIRE(AllocateSlot(table) == i);
@@ -401,6 +412,7 @@ TEST_CASE("SlotTableForEachLiveSlotAllowsFreeingTheVisitedSlot")
 		[&](u32 slot)
 		{
 			++visited;
+
 			if (slot % 3 != 0)
 			{
 				CHECK(FreeSlot(table, slot, GetSlotGeneration(table, slot)));
@@ -417,6 +429,7 @@ TEST_CASE("SlotTableForEachLiveSlotAllowsFreeingTheVisitedSlot")
 TEST_CASE("SlotTableGrowKeepsTheLiveBitset")
 {
 	SlotTable table = CreateSlotTable(70, HeapAllocator());
+
 	for (u32 i = 0; i < 70; ++i)
 	{
 		REQUIRE(AllocateSlot(table) == i);
@@ -429,6 +442,7 @@ TEST_CASE("SlotTableGrowKeepsTheLiveBitset")
 	CHECK(NextLiveSlot(table, 70) == SLOT_INDEX_NONE);
 	// the new slots come first, lowest first, then the old free list
 	CHECK(AllocateSlot(table) == 70);
+
 	for (u32 i = 71; i < 5000; ++i)
 	{
 		REQUIRE(AllocateSlot(table) == i);

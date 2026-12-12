@@ -148,6 +148,7 @@ namespace metagen
 			job.m_NewEntry.m_Size = job.m_Size;
 			job.m_NewEntry.m_LastWriteTime = job.m_Time;
 			auto found = cache.find(job.m_Input);
+
 			if (found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash &&
 				job.m_OutputExists)
 			{
@@ -159,9 +160,11 @@ namespace metagen
 
 			job.m_WasParsed = true;
 			FileModel model = job.m_IsTable ? ParseTable(text) : ParseHeader(text);
+
 			if (!model.m_Diagnostics.empty())
 			{
 				job.m_Succeeded = false;
+
 				for (const Diagnostic& d : model.m_Diagnostics)
 				{
 					job.m_Messages += job.m_Input + ":" + std::to_string(d.m_Line) + ":" +
@@ -205,6 +208,7 @@ namespace metagen
 		{
 			std::map<std::string, CacheEntry> cache;
 			std::string text;
+
 			if (!ReadFileContents(path, text))
 			{
 				return cache;
@@ -219,6 +223,7 @@ namespace metagen
 				}
 
 				size_t end = text.find('\n', pos);
+
 				if (end == std::string::npos)
 				{
 					end = text.size();
@@ -247,6 +252,7 @@ namespace metagen
 			}
 
 			CacheEntry* lastEntry = nullptr;
+
 			while (nextLine(line))
 			{
 				if (line.substr(0, CACHE_HLSL_PREFIX.size()) == CACHE_HLSL_PREFIX &&
@@ -265,6 +271,7 @@ namespace metagen
 					const std::string typeText(line.substr(1));
 					unsigned declaredLine = 0;
 					int typeConsumed = 0;
+
 					if (std::sscanf(typeText.c_str(), "%u %n", &declaredLine, &typeConsumed) == 1 &&
 						typeConsumed > 0)
 					{
@@ -285,6 +292,7 @@ namespace metagen
 				long long time = 0;
 				int consumed = 0;
 				const std::string copy(line);
+
 				if (std::sscanf
 					(
 						copy.c_str(),
@@ -310,6 +318,7 @@ namespace metagen
 		std::string EscapeDepfilePath(const std::string& path)
 		{
 			std::string out;
+
 			for (char c : path)
 			{
 				if (c == ' ' || c == '#')
@@ -341,6 +350,7 @@ namespace metagen
 			std::vector<Job> jobs;
 			jobs.reserve(options.m_Inputs.size());
 			std::map<std::string, int> stemCount;
+
 			for (const std::string& input : options.m_Inputs)
 			{
 				Job job;
@@ -349,9 +359,11 @@ namespace metagen
 				job.m_IsTable = absolutePath.extension() == ".meta";
 				job.m_Stem = MakeIdentifier(absolutePath.stem().string());
 				std::string include = job.m_Input;
+
 				if (!includeRoot.empty())
 				{
 					const fs::path relativePath = absolutePath.lexically_relative(includeRoot);
+
 					if (!relativePath.empty() && relativePath.native()[0] != '.')
 					{
 						include = relativePath.generic_string();
@@ -365,6 +377,7 @@ namespace metagen
 			}
 
 			std::map<std::string, std::string> nameOwner;
+
 			for (Job& job : jobs)
 			{
 				if (stemCount[job.m_Stem] > 1)
@@ -381,6 +394,7 @@ namespace metagen
 				}
 
 				auto [it, inserted] = nameOwner.emplace(job.m_Stem, job.m_Input);
+
 				if (!inserted)
 				{
 					std::fprintf
@@ -409,6 +423,7 @@ namespace metagen
 		{
 			std::error_code ec;
 			bool isMatching = true;
+
 			for (const auto& [expectedInput, expectedOutput] : options.m_ExpectedOutputs)
 			{
 				const std::string input =
@@ -416,6 +431,7 @@ namespace metagen
 
 				const std::string output = NormalizePath(fs::path(expectedOutput));
 				const Job* owner = nullptr;
+
 				for (const Job& job : jobs)
 				{
 					if (job.m_Input == input)
@@ -425,6 +441,7 @@ namespace metagen
 				}
 
 				const bool isNamed = owner != nullptr && owner->m_Output == output;
+
 				if (!isNamed)
 				{
 					std::fprintf
@@ -450,6 +467,7 @@ namespace metagen
 	{
 		const unsigned char* p = static_cast<const unsigned char*>(data);
 		uint64_t h = seed ^ (size * 0x9e3779b97f4a7c15ull);
+
 		while (size >= 8)
 		{
 			uint64_t word;
@@ -477,6 +495,7 @@ namespace metagen
 		}
 
 		int exitCode = 0;
+
 		for (const Job& job : NameJobs(options, exitCode))
 		{
 			if (!job.m_Succeeded)
@@ -496,6 +515,7 @@ namespace metagen
 		const auto start = std::chrono::steady_clock::now();
 		int exitCode = 0;
 		std::error_code ec;
+
 		if (options.m_OutputDirectory.empty())
 		{
 			std::fprintf(stderr, "metagen: error: --out-dir is required\n");
@@ -514,6 +534,7 @@ namespace metagen
 			NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".metagen-cache"));
 
 		std::map<std::string, CacheEntry> cache;
+
 		if (options.m_UseCache)
 		{
 			METAGEN_ZONE("load cache");
@@ -521,6 +542,7 @@ namespace metagen
 		}
 
 		std::vector<Job> jobs = NameJobs(options, exitCode);
+
 		if (!CheckExpectedOutputs(options, jobs))
 		{
 			return 2;
@@ -542,6 +564,7 @@ namespace metagen
 
 		// Outputs that exist: one listing of the output folder instead of one query per output.
 		std::set<std::string> existingOutputs;
+
 		for (const fs::directory_entry& entry :
 			 fs::directory_iterator(options.m_OutputDirectory, ec))
 		{
@@ -554,6 +577,7 @@ namespace metagen
 		for (Job& job : jobs)
 		{
 			const fs::directory_entry entry(fs::path(job.m_Input), ec);
+
 			if (ec || !entry.is_regular_file(ec))
 			{
 				std::fprintf(stderr, "%s: error: input file not found\n", job.m_Input.c_str());
@@ -568,6 +592,7 @@ namespace metagen
 			job.m_OutputExists = existingOutputs.count(job.m_Output) != 0;
 			ec.clear();
 			auto found = cache.find(job.m_Input);
+
 			if (found != cache.end() && found->second.m_Size == job.m_Size &&
 				found->second.m_LastWriteTime == job.m_Time && job.m_OutputExists)
 			{
@@ -594,6 +619,7 @@ namespace metagen
 
 		// Parallel: everything that was not a stat hit.
 		std::vector<Job*> pendingJobs;
+
 		for (Job& job : jobs)
 		{
 			if (!job.m_IsCacheHit)
@@ -630,6 +656,7 @@ namespace metagen
 		// collision between two different types). Cache hits take their names from the cache.
 		{
 			std::map<std::string, std::pair<const Job*, uint32_t>> definedAt;
+
 			for (const Job& job : jobs)
 			{
 				if (!job.m_Succeeded)
@@ -665,11 +692,13 @@ namespace metagen
 		// Serial: report, registry, cache, depfile, stamp.
 		bool cacheChanged = false;
 		std::vector<std::string> stems;
+
 		for (const Job& job : jobs)
 		{
 			stems.push_back(job.m_Stem);
 			stats.m_CacheHits += job.m_IsCacheHit ? 1 : 0;
 			stats.m_ParsedCount += job.m_WasParsed ? 1 : 0;
+
 			if (!job.m_Succeeded)
 			{
 				std::fputs(job.m_Messages.c_str(), stderr);
@@ -681,6 +710,7 @@ namespace metagen
 			if (job.m_WriteResult == 1)
 			{
 				++stats.m_WrittenCount;
+
 				if (options.m_IsVerbose || options.m_IsCheckOnly)
 				{
 					std::printf
@@ -719,6 +749,7 @@ namespace metagen
 		{
 			// Every .Hlsl struct of this target (parsed this run or cached), one shader include. Written only when the bytes change.
 			std::vector<HlslStruct> structs;
+
 			for (const Job& job : jobs)
 			{
 				for (const CachedType& type : job.m_NewEntry.m_Types)
@@ -772,6 +803,7 @@ namespace metagen
 		else if (registryWrite == 1)
 		{
 			++stats.m_WrittenCount;
+
 			if (options.m_IsVerbose || options.m_IsCheckOnly)
 			{
 				std::printf
@@ -805,6 +837,7 @@ namespace metagen
 			);
 
 			text += line;
+
 			for (const Job& job : jobs)
 			{
 				if (!job.m_Succeeded)
@@ -825,9 +858,11 @@ namespace metagen
 				text += line;
 				text += job.m_Input;
 				text += '\n';
+
 				for (const CachedType& type : job.m_NewEntry.m_Types)
 				{
 					text += '\t' + std::to_string(type.m_Line) + ' ' + type.m_QualifiedName + '\n';
+
 					if (!type.m_HlslSource.empty())
 					{
 						std::string source = type.m_HlslSource;
@@ -849,6 +884,7 @@ namespace metagen
 											: NormalizePath(fs::absolute(options.m_Stamp, ec))
 				) +
 				":";
+
 			for (const Job& job : jobs)
 			{
 				text += " \\\n  " + EscapeDepfilePath(job.m_Input);

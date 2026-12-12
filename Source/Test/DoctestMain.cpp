@@ -25,6 +25,7 @@ int main(int argc, char** argv)
 {
 	doctest::Context context(argc, argv);
 	const int result = context.run();
+
 	if (result == 0 && g_HasSkippedTest.load(std::memory_order_relaxed))
 	{
 		return engine::test::EXIT_SKIPPED;

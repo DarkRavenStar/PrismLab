@@ -40,6 +40,7 @@ namespace render
 	inline std::vector<u8> PackIndices(const std::vector<u32>& indices, IndexType type)
 	{
 		std::vector<u8> bytes(indices.size() * IndexBytes(type));
+
 		if (type == IndexType::UINT32)
 		{
 			if (!bytes.empty())

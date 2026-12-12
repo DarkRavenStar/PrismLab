@@ -36,6 +36,7 @@ namespace
 
 		f32 enter = 0.0f;
 		f32 leave = 1.0f;
+
 		for (u32 side = 0; side < SIDE_COUNT; ++side)
 		{
 			if (outwardSteps[side] == 0.0f)
@@ -49,6 +50,7 @@ namespace
 			}
 
 			const f32 crossing = insideDistances[side] / outwardSteps[side];
+
 			if (outwardSteps[side] < 0.0f)
 			{
 				enter = std::max(enter, crossing);
@@ -219,6 +221,7 @@ namespace ui
 		const u32 sampleCount = std::max(segments, 1u);
 		f32 bestDistance = 1.0e30f;
 		Vec2 previous = curve.p0;
+
 		for (u32 i = 1; i <= sampleCount; ++i)
 		{
 			const Vec2 next =
@@ -235,6 +238,7 @@ namespace ui
 	{
 		const u32 sampleCount = std::max(segmentCount, 1u);
 		Vec2 previous = curve.p0;
+
 		for (u32 i = 1; i <= sampleCount; ++i)
 		{
 			const Vec2 next =

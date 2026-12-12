@@ -154,6 +154,7 @@ float4 PSComposite(PostOutput input)
 	: SV_Target0
 {
 	float3 color = g_First.Sample(g_FirstSampler, input.uv).rgb * g_Post.exposureBloom.x;
+
 	if (g_Post.exposureBloom.y > 0.0)
 	{
 		color += g_Second.Sample(g_SecondSampler, input.uv).rgb * g_Post.exposureBloom.y;
@@ -185,20 +186,24 @@ float4 PSSceneAtlas(PostOutput input)
 	const float2 picture = g_Post.threshold.xy;
 	const float levelCount = g_Post.threshold.z;
 	const float2 pixel = input.clip.xy; // texel centres: x.5
+
 	if (pixel.x < picture.x)
 	{
 		return float4(g_First.SampleLevel(g_FirstSampler, pixel / picture, 0).rgb, 1.0);
 	}
 
 	float2 origin = float2(picture.x, 0.0);
+
 	for (uint level = 1; level < (uint)levelCount; ++level)
 	{
 		const float2 size = max(float2(1.0, 1.0), floor(picture / (float)(1u << level)));
 		const float2 local = pixel - origin;
+
 		if (all(local >= 0.0) && all(local < size))
 		{
 			const float2 uv = local / size;
 			float3 color;
+
 			switch (level)
 			{
 			case 1: color = g_Level1.SampleLevel(g_Level1Sampler, uv, 0).rgb; break;

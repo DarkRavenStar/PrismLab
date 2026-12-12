@@ -243,6 +243,7 @@ namespace
 		ImGui::TableSetupColumn("Keys", ImGuiTableColumnFlags_WidthFixed, KEYS_COLUMN_WIDTH);
 		ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
 		std::string_view area;
+
 		for (const editor::ShortcutRow& row : rows)
 		{
 			if (row.m_Area != area)
@@ -288,9 +289,11 @@ namespace editor
 		ImGui::SetNextWindowSize(ImVec2(WINDOW_WIDTH, WINDOW_HEIGHT), ImGuiCond_Appearing);
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoSavedSettings |
 			ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
+
 		if (ImGui::Begin("Keyboard shortcuts", &isOpen, flags))
 		{
 			DrawShortcutTable(rows);
+
 			if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
 				ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 			{

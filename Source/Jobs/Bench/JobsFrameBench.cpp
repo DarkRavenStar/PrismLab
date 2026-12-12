@@ -84,6 +84,7 @@ namespace
 	void SpinFor(u32 microseconds)
 	{
 		const u64 end = NowNanoseconds() + static_cast<u64>(microseconds) * 1000u;
+
 		while (NowNanoseconds() < end)
 		{
 		}
@@ -119,6 +120,7 @@ namespace
 			reinterpret_cast<std::uintptr_t>(&marker);
 
 		u64 peak = g_Metrics->m_PeakStackBytes.load(std::memory_order_relaxed);
+
 		while (used > peak &&
 			   !g_Metrics->m_PeakStackBytes
 					.compare_exchange_weak(peak, used, std::memory_order_relaxed))
@@ -139,6 +141,7 @@ namespace
 	{
 		const u64 now = NowNanoseconds();
 		u64 last = waitPoint->m_LastChildEndNanoseconds.load(std::memory_order_relaxed);
+
 		while (now > last &&
 			   !waitPoint->m_LastChildEndNanoseconds
 					.compare_exchange_weak(last, now, std::memory_order_relaxed))
@@ -153,6 +156,7 @@ namespace
 		const u64 lastEnd = waitPoint.m_LastChildEndNanoseconds.load(std::memory_order_relaxed);
 		const u64 latency = resumed > lastEnd ? resumed - lastEnd : 0;
 		const u32 slot = g_Metrics->m_WaitCount.fetch_add(1, std::memory_order_relaxed);
+
 		if (slot < MAX_RECORDED_WAITS)
 		{
 			g_Metrics->m_WaitLatencyNanoseconds[slot] =
@@ -164,6 +168,7 @@ namespace
 	{
 		RecordStackUse();
 		SpinFor(microseconds);
+
 		if (parent != nullptr)
 		{
 			MarkChildEnd(parent);
@@ -183,6 +188,7 @@ namespace
 	{
 		RecordStackUse();
 		SpinFor(microseconds / 2);
+
 		if (depth < maxDepth)
 		{
 			WaitPoint waitPoint;
@@ -232,6 +238,7 @@ namespace
 		}
 
 		SpinFor(microseconds - microseconds / 2);
+
 		if (parent != nullptr)
 		{
 			MarkChildEnd(parent);
@@ -243,6 +250,7 @@ namespace
 	{
 		RecordStackUse();
 		jobs::Counter frameCounter;
+
 		for (u32 i = 0; i < FRAME_LONG_JOB_COUNT; ++i)
 		{
 			const u32 seed = frameIndex * 977u + i;
@@ -304,6 +312,7 @@ namespace
 	{
 		const u32 count = std::min(metrics.m_WaitCount.load(), MAX_RECORDED_WAITS);
 		std::vector<double> values(count);
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			values[i] = metrics.m_WaitLatencyNanoseconds[i] / 1000.0;
@@ -337,6 +346,7 @@ namespace
 		std::vector<double> frameMilliseconds;
 		frameMilliseconds.reserve(frameCount);
 		u64 measuredNanoseconds = 0;
+
 		for (u32 frame = 0; frame < WARMUP_FRAME_COUNT + frameCount; ++frame)
 		{
 			if (frame == WARMUP_FRAME_COUNT)
@@ -361,6 +371,7 @@ namespace
 
 			jobs::Wait(system, mainCounter);
 			const u64 elapsed = NowNanoseconds() - start;
+
 			if (frame >= WARMUP_FRAME_COUNT)
 			{
 				frameMilliseconds.push_back(elapsed / 1e6);
@@ -417,11 +428,13 @@ namespace
 		const u32 threadCount = workerCount + 1;
 		const u32 parentCount = std::max(1u, threadCount / INVERSION_THREADS_PER_PARENT);
 		jobs::JobSystem* systemPointer = &system;
+
 		for (u32 round = 0; round < roundCount; ++round)
 		{
 			jobs::Counter unrelated;
 			jobs::Counter* unrelatedPointer = &unrelated;
 			jobs::Counter parents;
+
 			for (u32 i = 0; i < parentCount; ++i)
 			{
 				jobs::Submit
@@ -434,6 +447,7 @@ namespace
 						RecordStackUse();
 						WaitPoint waitPoint;
 						WaitPoint* waitPointPointer = &waitPoint;
+
 						for (u32 child = 0; child < INVERSION_CHILD_COUNT; ++child)
 						{
 							jobs::Submit
@@ -504,10 +518,12 @@ namespace
 	std::vector<u32> ParseThreadCounts(const char* text)
 	{
 		std::vector<u32> counts;
+
 		while (*text != '\0')
 		{
 			char* end = nullptr;
 			const u32 count = static_cast<u32>(std::strtoul(text, &end, 10));
+
 			if (end == text || (*end != ',' && *end != '\0'))
 			{
 				return {};
@@ -526,11 +542,13 @@ int main(int argc, char** argv)
 	std::vector<u32> threadCounts = { 2, 4, 8, 12, 16, 20, 24, 28 };
 	u32 frameCount = DEFAULT_FRAME_COUNT;
 	u32 roundCount = DEFAULT_ROUND_COUNT;
+
 	for (int i = 1; i + 1 < argc; i += 2)
 	{
 		if (!std::strcmp(argv[i], "--threads"))
 		{
 			threadCounts = ParseThreadCounts(argv[i + 1]);
+
 			if (threadCounts.empty())
 			{
 				std::printf("--threads takes numbers separated by commas, not '%s'\n", argv[i + 1]);

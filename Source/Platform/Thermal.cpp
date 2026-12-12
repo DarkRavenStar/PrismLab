@@ -49,6 +49,7 @@ namespace
 	{
 #if PLATFORM_IS_WINDOWS
 		SYSTEM_POWER_STATUS power = {};
+
 		if (!GetSystemPowerStatus(&power))
 		{
 			return false;
@@ -71,6 +72,7 @@ namespace
 
 		AThermalManager* manager = static_cast<AThermalManager*>(context.m_ThermalManager);
 		bool didRead = false;
+
 		if (__builtin_available(android 30, *))
 		{
 			state.m_Level = platform::GetThermalLevelFromAndroidStatus
@@ -97,6 +99,7 @@ namespace
 		return didRead;
 #elif PLATFORM_IS_HARMONY
 		const i32 level = context.m_HarmonyThermalLevel.load(std::memory_order_acquire);
+
 		if (level < 0)
 		{
 			return false;
@@ -142,6 +145,7 @@ namespace platform
 														  : policy.m_LevelScale[0];
 
 		const bool hasHeadroom = state.m_HeadroomForecast >= 0.0f;
+
 		if (hasHeadroom && state.m_HeadroomForecast > policy.m_HeadroomSoftLimit &&
 			policy.m_HeadroomHardLimit > policy.m_HeadroomSoftLimit)
 		{
@@ -168,6 +172,7 @@ namespace platform
 														  : policy.m_LevelLodErrorScale[0];
 
 		const bool hasHeadroom = state.m_HeadroomForecast >= 0.0f;
+
 		if (hasHeadroom && state.m_HeadroomForecast > policy.m_HeadroomSoftLimit &&
 			policy.m_HeadroomHardLimit > policy.m_HeadroomSoftLimit)
 		{
@@ -215,6 +220,7 @@ namespace platform
 	PlatformStatus PollThermalState(PlatformContext& context, ThermalState& state)
 	{
 		ThermalState polled = context.m_LastThermalState;
+
 		if (!ReadSystemState(context, polled))
 		{
 			// HarmonyOS: no event received yet. Others: nothing readable (old Android, unknown desktop).
@@ -227,6 +233,7 @@ namespace platform
 		const bool didChange = HasThermalStateChanged(context.m_LastThermalState, polled);
 		context.m_LastThermalState = polled;
 		state = polled;
+
 		if (didChange && context.m_ThermalChangedCallback != nullptr)
 		{
 			context.m_ThermalChangedCallback(context.m_ThermalChangedUserData, polled);

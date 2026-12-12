@@ -53,12 +53,14 @@ namespace core
 		CORE_ASSERT(IsPowerOfTwo(alignment));
 		const u64 blockAlignment = BlockAlignment(alignment);
 		const u64 prefix = AlignUp(sizeof(UnsizedHeader), blockAlignment);
+
 		if (size > ~0ull - prefix || prefix > 0xffffffffull)
 		{
 			return nullptr;
 		}
 
 		u8* raw = static_cast<u8*>(Allocate(allocator, prefix + size, blockAlignment));
+
 		if (!raw)
 		{
 			return nullptr;
@@ -113,6 +115,7 @@ namespace core
 		);
 
 		u8* raw = static_cast<u8*>(memory) - header->m_PrefixSize;
+
 		if (newSize <= ~0ull - header->m_PrefixSize &&
 			Resize
 			(
@@ -129,6 +132,7 @@ namespace core
 		}
 
 		void* moved = AllocateUnsized(allocator, newSize, alignment);
+
 		if (!moved)
 		{
 			return nullptr;

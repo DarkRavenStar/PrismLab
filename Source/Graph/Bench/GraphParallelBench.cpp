@@ -82,6 +82,7 @@ namespace
 		BuiltGraph built;
 		built.m_Graph = graph::CreateGraph(desc);
 		built.m_Nodes.resize(nodeCount);
+
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			graph::AddNode
@@ -130,6 +131,7 @@ namespace
 	u32 CountLinkIssues(const graph::Graph& g, u32 begin, u32 end)
 	{
 		u32 issues = 0;
+
 		for (u32 l = begin; l < end; ++l)
 		{
 			if (!core::IsSlotInUse(g.m_Links.m_Pool.m_Slots, l))
@@ -139,6 +141,7 @@ namespace
 
 			const graph::SocketHandle from = g.m_Links.m_FromSocket[l];
 			const graph::SocketHandle to = g.m_Links.m_ToSocket[l];
+
 			if (!core::IsHandleValid(g.m_Sockets.m_Pool, from) ||
 				!core::IsHandleValid(g.m_Sockets.m_Pool, to))
 			{
@@ -167,6 +170,7 @@ namespace
 	u32 CountSocketIssues(const graph::Graph& g, u32 begin, u32 end)
 	{
 		u32 issues = 0;
+
 		if (!g.m_TypeRules.m_UsesOneLinkPerInput)
 		{
 			return 0;
@@ -175,6 +179,7 @@ namespace
 		for (u32 s = begin; s < end; ++s)
 		{
 			const u32 first = g.m_Sockets.m_FirstToLink[s];
+
 			if (core::IsSlotInUse(g.m_Sockets.m_Pool.m_Slots, s) &&
 				first != graph::INVALID_SLOT_INDEX &&
 				g.m_Links.m_NextToLink[first] != graph::INVALID_SLOT_INDEX)
@@ -214,6 +219,7 @@ namespace
 		);
 
 		u32 total = 0;
+
 		for (u32 c = 0; c < MAX_CHUNKS; ++c)
 		{
 			total += chunkIssueCounts[c * COUNTER_STRIDE];
@@ -282,12 +288,14 @@ namespace
 	void ComputeInDegreeSerial(const graph::Graph& g, std::vector<u32>& inDegree)
 	{
 		inDegree.assign(g.m_Nodes.m_Pool.m_Slots.m_Capacity, 0);
+
 		for (u32 l = 0; l < g.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
 		{
 			if (core::IsSlotInUse(g.m_Links.m_Pool.m_Slots, l) &&
 				core::IsHandleValid(g.m_Sockets.m_Pool, g.m_Links.m_FromSocket[l]))
 			{
 				const u32 node = LinkTargetNode(g, l);
+
 				if (node != graph::INVALID_SLOT_INDEX)
 				{
 					++inDegree[node];
@@ -324,6 +332,7 @@ namespace
 						core::IsHandleValid(g.m_Sockets.m_Pool, g.m_Links.m_FromSocket[l]))
 					{
 						const u32 node = LinkTargetNode(g, l);
+
 						if (node != graph::INVALID_SLOT_INDEX)
 						{
 							IncrementRelaxed(inDegree[node]);
@@ -353,6 +362,7 @@ namespace
 	)
 	{
 		out.clear();
+
 		for (u32 n = 0; n < g.m_Nodes.m_Pool.m_Slots.m_Capacity; ++n)
 		{
 			if (core::IsSlotInUse(g.m_Nodes.m_Pool.m_Slots, n) && inDegree[n] == 0)
@@ -385,12 +395,14 @@ namespace
 		scratch.m_Order.clear();
 		scratch.m_LevelCount = 0;
 		CollectSources(g, scratch.m_InDegree, scratch.m_Frontier);
+
 		if (scratch.m_ChunkNextFrontiers.size() < MAX_CHUNKS)
 		{
 			scratch.m_ChunkNextFrontiers.resize(MAX_CHUNKS);
 		}
 
 		const u32 threads = jobs::ThreadCount(system);
+
 		while (!scratch.m_Frontier.empty())
 		{
 			++scratch.m_LevelCount;
@@ -406,6 +418,7 @@ namespace
 				ChooseMinimumItemsPerJob(frontierCount, threads, minimumFrontierItemsPerJob);
 
 			const u32 chunkCount = (frontierCount + minimumItemsPerJob - 1) / minimumItemsPerJob;
+
 			for (u32 c = 0; c < chunkCount; ++c)
 			{
 				scratch.m_ChunkNextFrontiers[c].clear();
@@ -420,9 +433,11 @@ namespace
 				[&](u32 begin, u32 end, u32 chunk)
 				{
 					std::vector<u32>& next = scratch.m_ChunkNextFrontiers[chunk];
+
 					for (u32 i = begin; i < end; ++i)
 					{
 						const u32 node = scratch.m_Frontier[i];
+
 						for (u32 s = g.m_Nodes.m_FirstSocket[node]; s != graph::INVALID_SLOT_INDEX;
 							 s = g.m_Sockets.m_NextSocket[s])
 						{
@@ -431,6 +446,7 @@ namespace
 								 l = g.m_Links.m_NextFromLink[l])
 							{
 								const u32 target = LinkTargetNode(g, l);
+
 								if (target != graph::INVALID_SLOT_INDEX &&
 									DecrementAcquireRelease(scratch.m_InDegree[target]) == 1)
 								{
@@ -443,6 +459,7 @@ namespace
 			);
 
 			scratch.m_NextFrontier.clear();
+
 			for (u32 c = 0; c < chunkCount; ++c)
 			{
 				scratch.m_NextFrontier.insert
@@ -466,6 +483,7 @@ namespace
 		}
 
 		std::vector<u32> position(g.m_Nodes.m_Pool.m_Slots.m_Capacity, graph::INVALID_SLOT_INDEX);
+
 		for (u32 i = 0; i < order.size(); ++i)
 		{
 			position[order[i]] = i;
@@ -480,6 +498,7 @@ namespace
 
 			const graph::SocketHandle from = g.m_Links.m_FromSocket[l];
 			const u32 target = LinkTargetNode(g, l);
+
 			if (target != graph::INVALID_SLOT_INDEX &&
 				position[g.m_Sockets.m_Node[from.m_Index].m_Index] >= position[target])
 			{
@@ -499,6 +518,7 @@ namespace
 	f64 BestOf(u32 repeat, Prepare&& prepare, Body&& body)
 	{
 		f64 best = 1e30;
+
 		for (u32 r = 0; r < repeat; ++r)
 		{
 			prepare();
@@ -548,6 +568,7 @@ namespace
 			[&]()
 			{
 				std::span<const graph::NodeHandle> order;
+
 				if (graph::TopologicalOrder(g, &order) != graph::Error::NONE ||
 					order.size() != graph::NodeCount(g))
 				{
@@ -648,6 +669,7 @@ namespace
 					}
 
 					std::span<const graph::NodeHandle> order;
+
 					if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
 					{
 						Fail("parallel validate topo");
@@ -668,6 +690,7 @@ namespace
 			// Check the in-degree pass against the serial one.
 			std::vector<u32> reference;
 			ComputeInDegreeSerial(g, reference);
+
 			if (reference != inDegree)
 			{
 				Fail("parallel in-degree");
@@ -713,6 +736,7 @@ int main(int argc, char** argv)
 	u32 repeat = DEFAULT_REPEAT;
 	u32 nodeCount = DEFAULT_NODE_COUNT;
 	std::vector<u32> widths(std::begin(DEFAULT_WIDTHS), std::end(DEFAULT_WIDTHS));
+
 	for (int i = 1; i < argc; ++i)
 	{
 		if (std::strcmp(argv[i], "--repeat") == 0 && i + 1 < argc)

@@ -63,6 +63,7 @@ namespace core
 	{
 		static_assert(std::is_trivially_destructible_v<T>);
 		HandlePool<T> pool;
+
 		// A capacity the slot table cannot index is refused before anything is allocated: an allocator may hand out a huge block
 		// lazily (mimalloc on Linux does for 4 TiB), and the zero fill below would then touch every page until the machine runs
 		// out of memory (WSL took 16 GB in seconds).
@@ -74,12 +75,14 @@ namespace core
 		// Stop at the first failed allocation: allocating the other arrays after one failed would commit memory for nothing
 		// (a 4 TiB pool whose item array failed still committed 16-36 GB on Windows and grew the pagefile).
 		pool.m_Items = AllocateZeroedArray<T>(allocator, capacity ? capacity : 1);
+
 		if (!pool.m_Items)
 		{
 			return {};
 		}
 
 		pool.m_Slots = CreateSlotTable(capacity, allocator);
+
 		if (!pool.m_Slots.m_Rows)
 		{
 			FreeArray(allocator, pool.m_Items, capacity ? capacity : 1);
@@ -96,6 +99,7 @@ namespace core
 	{
 		static_assert(std::is_trivially_copyable_v<T>);
 		const u32 oldCapacity = pool.m_Slots.m_Capacity;
+
 		if (newCapacity <= oldCapacity)
 		{
 			return true;
@@ -110,6 +114,7 @@ namespace core
 		}
 
 		T* items = AllocateZeroedArray<T>(pool.m_Slots.m_Allocator, newCapacity);
+
 		if (!items)
 		{
 			return false;
@@ -134,6 +139,7 @@ namespace core
 	[[nodiscard]] Handle<T> AllocateHandle(HandlePool<T>& pool, const T& value = T{})
 	{
 		const u32 slot = AllocateSlot(pool.m_Slots);
+
 		if (slot == SLOT_INDEX_NONE)
 		{
 			return Handle<T>{};

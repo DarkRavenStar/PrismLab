@@ -364,6 +364,7 @@ namespace
 		constexpr u32 SIZE = 96;
 		ShaderBlobs blobs;
 		Renderer renderer;
+
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs))
 		{
 			ReportMissingShaderBlobs();
@@ -438,12 +439,14 @@ int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	render::gputest::CommonOptions options;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		render::gputest::ParseCommonOption(argc, argv, i, options);
 	}
 
 	Device device;
+
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
@@ -460,6 +463,7 @@ int main(int argc, char** argv)
 	}
 	DestroyDevice(device);
 	const int exitCode = render::gputest::FinishTest(g_FailureCount);
+
 	if (exitCode == 0 && g_HasSkippedSection)
 	{
 		std::printf("SKIP: at least one section did not run\n");

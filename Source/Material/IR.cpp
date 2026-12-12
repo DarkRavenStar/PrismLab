@@ -27,10 +27,12 @@ namespace
 
 		constexpr u32 ROW_FLOATS = material::PARAMETER_ROW_FLOATS;
 		u32 nextFloat = 0;
+
 		for (material::ParameterPlace& place : places)
 		{
 			const u32 componentCount =
 				place.m_ComponentCount != 0 ? place.m_ComponentCount : ROW_FLOATS;
+
 			if (nextFloat % ROW_FLOATS + componentCount > ROW_FLOATS)
 			{
 				nextFloat += ROW_FLOATS - nextFloat % ROW_FLOATS;
@@ -120,6 +122,7 @@ namespace material
 	Vec4 ReadParameter(std::span<const f32> block, ParameterPlace place)
 	{
 		f32 components[PARAMETER_ROW_FLOATS] = {};
+
 		if (place.m_FirstFloat + place.m_ComponentCount <= block.size())
 		{
 			std::copy_n(block.begin() + place.m_FirstFloat, place.m_ComponentCount, components);
@@ -141,12 +144,14 @@ namespace material
 	)
 	{
 		const size_t floatCount = ParameterBlockFloats(places);
+
 		if (!core::Reserve(block, floatCount))
 		{
 			return false;
 		}
 
 		core::Clear(block); // a reused block keeps its memory, not its values
+
 		if (!core::SetCount(block, floatCount, 0.0f))
 		{
 			return false;
@@ -281,6 +286,7 @@ namespace material
 	{
 		std::string out;
 		char line[160];
+
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
 			std::snprintf
@@ -294,6 +300,7 @@ namespace material
 			);
 
 			out += line;
+
 			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 			{
 				std::snprintf(line, sizeof(line), " %%%u", Argument(ir, i, a));
@@ -301,6 +308,7 @@ namespace material
 			}
 
 			const Op op = ir.m_Op[i];
+
 			if (op == Op::CONSTANT)
 			{
 				const Vec4& constant = ir.m_Constants[ir.m_Immediate[i]];

@@ -21,6 +21,7 @@ namespace ui
 			const f32 right = std::min(quad[2].x, clip.z);
 			const f32 top = std::max(quad[0].y, clip.y);
 			const f32 bottom = std::min(quad[2].y, clip.w);
+
 			if (left >= right || top >= bottom)
 			{
 				return false;
@@ -114,6 +115,7 @@ namespace ui
 			const TextVertex* quad = &quads[first];
 			ImVec2 positions[4];
 			ImVec2 uvs[4];
+
 			if (clip != nullptr)
 			{
 				if (!ClipQuad(quad, *clip, positions, uvs))

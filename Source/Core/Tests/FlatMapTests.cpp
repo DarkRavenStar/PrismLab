@@ -20,6 +20,7 @@ namespace
 TEST_CASE("FlatMapCollisionsSurviveGrowthAndCopies")
 {
 	Map map;
+
 	for (u32 key = 0; key < 500; ++key)
 	{
 		bool inserted = false;
@@ -28,6 +29,7 @@ TEST_CASE("FlatMapCollisionsSurviveGrowthAndCopies")
 	}
 
 	CHECK(map.Size() == 500);
+
 	for (u32 key = 0; key < 500; ++key)
 	{
 		REQUIRE(map.Find(key) != nullptr);

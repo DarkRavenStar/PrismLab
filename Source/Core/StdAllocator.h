@@ -44,6 +44,7 @@ namespace core
 		T* allocate(size_t count)
 		{
 			void* memory = Allocate(m_Allocator, sizeof(T) * count, alignof(T));
+
 			if (!memory)
 			{
 				ReportStdAllocatorOutOfMemory(sizeof(T) * count);

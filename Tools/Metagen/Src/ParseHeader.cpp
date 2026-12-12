@@ -29,6 +29,7 @@ namespace metagen
 		std::string JoinTokens(const Token* begin, const Token* end)
 		{
 			std::string out;
+
 			for (const Token* token = begin; token != end; ++token)
 			{
 				if (token != begin && IsWordToken(*token) && IsWordToken(token[-1]))
@@ -37,6 +38,7 @@ namespace metagen
 				}
 
 				out.append(token->m_Text);
+
 				if (token->Is(',') && token + 1 != end)
 				{
 					out.push_back(' ');
@@ -83,9 +85,11 @@ namespace metagen
 			size_t itemBegin = 0;
 			int depth = 0;
 			char quote = 0;
+
 			for (size_t i = 0; i < body.size(); ++i)
 			{
 				const char c = body[i];
+
 				if (quote)
 				{
 					if (c == '\\')
@@ -128,6 +132,7 @@ namespace metagen
 			constexpr std::string_view NAMESPACE_PREFIX = "meta::";
 			text = TrimSpaces(text);
 			isOurs = text.substr(0, NAMESPACE_PREFIX.size()) == NAMESPACE_PREFIX;
+
 			if (!isOurs)
 			{
 				return {};
@@ -135,12 +140,14 @@ namespace metagen
 
 			text.remove_prefix(NAMESPACE_PREFIX.size());
 			size_t nameEnd = 0;
+
 			while (nameEnd < text.size() && IsWordCharacter(text[nameEnd]))
 			{
 				++nameEnd;
 			}
 
 			out.m_Name = std::string(text.substr(0, nameEnd));
+
 			if (out.m_Name == "struct")
 			{
 				out.m_Type = "Struct";
@@ -160,6 +167,7 @@ namespace metagen
 			}
 
 			text = TrimSpaces(text.substr(nameEnd));
+
 			if (text.empty())
 			{
 				return {};
@@ -172,6 +180,7 @@ namespace metagen
 			}
 
 			const std::string_view body = TrimSpaces(text.substr(1, text.size() - 2));
+
 			if (body.empty())
 			{
 				return {};
@@ -180,6 +189,7 @@ namespace metagen
 			for (std::string_view item : SplitTopLevelCommas(body))
 			{
 				item = TrimSpaces(item);
+
 				if (item.empty() || item.front() != '.')
 				{
 					return "meta::" + out.m_Name +
@@ -188,12 +198,14 @@ namespace metagen
 				}
 
 				size_t keyEnd = 1;
+
 				while (keyEnd < item.size() && IsWordCharacter(item[keyEnd]))
 				{
 					++keyEnd;
 				}
 
 				const std::string_view rest = TrimSpaces(item.substr(keyEnd));
+
 				if (keyEnd == 1 || rest.empty() || rest.front() != '=' ||
 					TrimSpaces(rest.substr(1)).empty())
 				{
@@ -215,6 +227,7 @@ namespace metagen
 		std::vector<Attribute> DesignatorsToAttributes(const std::vector<Attribute>& designators)
 		{
 			std::vector<Attribute> attributes;
+
 			for (const Attribute& designator : designators)
 			{
 				if (designator.m_Key == "Skip" || designator.m_Key == "Transient")
@@ -231,6 +244,7 @@ namespace metagen
 
 				Attribute attribute = designator;
 				const std::string& value = designator.m_Value;
+
 				if (designator.m_Key == "Type" && value.size() >= 2 && value.front() == '"' &&
 					value.back() == '"')
 				{
@@ -316,6 +330,7 @@ namespace metagen
 			std::string CurrentNamespace() const
 			{
 				std::string namespaceName;
+
 				for (const Scope& scope : m_Scopes)
 				{
 					if (!scope.m_Name.empty())
@@ -364,9 +379,11 @@ namespace metagen
 				const char opener = m_Tokens[open].m_Text[0];
 				const char closer = opener == '(' ? ')' : opener == '[' ? ']' : '}';
 				int depth = 0;
+
 				for (size_t i = open; i < m_Tokens.size(); ++i)
 				{
 					const Token& token = m_Tokens[i];
+
 					if (token.m_Type == TokenType::END_OF_TEXT)
 					{
 						return i;
@@ -402,6 +419,7 @@ namespace metagen
 
 				const size_t open = m_Position;
 				const size_t close = FindClosingBracket(open);
+
 				if (m_Tokens[close].m_Type == TokenType::END_OF_TEXT)
 				{
 					ReportError
@@ -417,9 +435,11 @@ namespace metagen
 
 				size_t itemBegin = open + 1;
 				int depth = 0;
+
 				for (size_t i = open + 1; i <= close; ++i)
 				{
 					const Token& token = m_Tokens[i];
+
 					if (token.Is('(') || token.Is('[') || token.Is('{'))
 					{
 						++depth;
@@ -434,6 +454,7 @@ namespace metagen
 						const Token* firstToken = &m_Tokens[itemBegin];
 						const Token* e = &m_Tokens[i];
 						const Token* equalsToken = nullptr;
+
 						for (const Token* p = firstToken; p != e; ++p)
 						{
 							if (p->Is('='))
@@ -444,6 +465,7 @@ namespace metagen
 						}
 
 						Attribute attribute;
+
 						if (equalsToken)
 						{
 							attribute.m_Key = JoinTokens(firstToken, equalsToken);
@@ -524,6 +546,7 @@ namespace metagen
 			while (Peek().m_Type != TokenType::END_OF_TEXT)
 			{
 				const Token& token = Peek();
+
 				if (token.m_Type == TokenType::PREPROCESSOR)
 				{
 					++m_Position;
@@ -535,6 +558,7 @@ namespace metagen
 					// namespace a::b {   |   namespace {   |   namespace x = y;
 					size_t i = m_Position + 1;
 					std::string name;
+
 					while (m_Tokens[i].m_Type == TokenType::IDENTIFIER || m_Tokens[i].Is("::"))
 					{
 						name.append(m_Tokens[i].m_Text);
@@ -581,6 +605,7 @@ namespace metagen
 					CommentTag parsed;
 					bool isOurs = false;
 					const std::string error = ParseCommentTag(tag.m_Text, isOurs, parsed);
+
 					if (!isOurs)
 					{
 						continue;
@@ -617,6 +642,7 @@ namespace metagen
 				{
 					const Token& tag = token;
 					++m_Position;
+
 					if (tag.m_Text == TAG_PROPERTY)
 					{
 						ReportError(tag, "META_PROPERTY outside a META_STRUCT body");
@@ -642,6 +668,7 @@ namespace metagen
 					declaration.m_RecordType =
 						tag.m_Text == TAG_STRUCT ? DeclarationType::STRUCT : DeclarationType::ENUM;
 					declaration.m_Line = tag.m_Line;
+
 					if (!ParseTagArguments(tag, declaration.m_Attributes))
 					{
 						continue;
@@ -662,6 +689,7 @@ namespace metagen
 		{
 			std::string hlslName = declaration.m_Name;
 			bool isStructured = false;
+
 			for (const Attribute& attribute : declaration.m_Attributes)
 			{
 				if (attribute.m_Key == "HlslName" && !Unquote(attribute.m_Value).empty())
@@ -677,10 +705,12 @@ namespace metagen
 
 			std::string source = "struct " + hlslName + "\n{\n";
 			uint32_t offset = 0;
+
 			for (FieldDeclaration& field : declaration.m_Fields)
 			{
 				// A C array of 2 to 4 scalars (`f32 m_Row0[4]`) is the HLSL vector of that width: the bytes are the same.
 				uint32_t vectorWidth = 0;
+
 				if (field.m_ContainerType == ContainerType::ARRAY &&
 					field.m_CountExpression.size() == 1 && field.m_CountExpression[0] >= '2' &&
 					field.m_CountExpression[0] <= '4')
@@ -702,12 +732,14 @@ namespace metagen
 
 				std::string last = field.m_Type;
 				const size_t separator = last.rfind("::");
+
 				if (separator != std::string::npos)
 				{
 					last = last.substr(separator + 2);
 				}
 
 				const HlslType* found = nullptr;
+
 				for (const HlslType& candidate : HLSL_TYPES)
 				{
 					if (last == candidate.m_CppName)
@@ -730,6 +762,7 @@ namespace metagen
 
 				std::string hlslTypeName = found->m_HlslName;
 				uint32_t memberSize = found->m_Size;
+
 				if (vectorWidth != 0)
 				{
 					if (found->m_Size != 4)
@@ -750,6 +783,7 @@ namespace metagen
 				}
 
 				const uint32_t rowOffset = offset % HLSL_ROW_SIZE;
+
 				if (!isStructured &&
 					(memberSize >= HLSL_ROW_SIZE ||
 					 (rowOffset != 0 && rowOffset + memberSize > HLSL_ROW_SIZE)))
@@ -766,6 +800,7 @@ namespace metagen
 			declaration.m_HlslSize = isStructured
 				? offset
 				: (offset + HLSL_ROW_SIZE - 1) / HLSL_ROW_SIZE * HLSL_ROW_SIZE;
+
 			if (declaration.m_HlslSize == 0)
 			{
 				ReportError(tag, "Hlsl struct " + declaration.m_Name + " has no members");
@@ -811,6 +846,7 @@ namespace metagen
 			m_TagName = tagName;
 			declaration.m_Namespace = CurrentNamespace();
 			const size_t errorsBefore = m_Model.m_Diagnostics.size();
+
 			if (declaration.m_RecordType == DeclarationType::STRUCT)
 			{
 				ParseTaggedStruct(tag, declaration);
@@ -842,6 +878,7 @@ namespace metagen
 		void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
 		{
 			const Token& next = Peek();
+
 			if (next.m_Type == TokenType::END_OF_TEXT)
 			{
 				ReportError(tag, m_TagName + " at the end of the file: no declaration follows");
@@ -888,6 +925,7 @@ namespace metagen
 
 			++m_Position;
 			SkipDeclarationAttributes();
+
 			if (Peek().m_Type != TokenType::IDENTIFIER)
 			{
 				ReportError
@@ -901,6 +939,7 @@ namespace metagen
 
 			declaration.m_Name = std::string(Peek().m_Text);
 			++m_Position;
+
 			if (Peek().Is("final"))
 			{
 				++m_Position;
@@ -939,6 +978,7 @@ namespace metagen
 
 			const size_t open = m_Position;
 			const size_t close = FindClosingBracket(open);
+
 			if (m_Tokens[close].m_Type == TokenType::END_OF_TEXT)
 			{
 				ReportError(Peek(), "unterminated body of struct " + declaration.m_Name);
@@ -954,9 +994,11 @@ namespace metagen
 			const Token* pendingTag = nullptr;
 			std::string pendingTagName = std::string(TAG_PROPERTY);
 			size_t i = open + 1;
+
 			while (i < close)
 			{
 				const Token& token = m_Tokens[i];
+
 				if (token.m_Type == TokenType::PREPROCESSOR)
 				{
 					ReportError
@@ -989,6 +1031,7 @@ namespace metagen
 					bool isOurs = false;
 					const std::string error = ParseCommentTag(token.m_Text, isOurs, parsed);
 					++i;
+
 					if (!isOurs)
 					{
 						continue;
@@ -1076,9 +1119,11 @@ namespace metagen
 				bool isInMemberInitializers = false;
 				bool isFunction = false;
 				size_t end = close;
+
 				while (scanIndex < close)
 				{
 					const Token& scanToken = m_Tokens[scanIndex];
+
 					if (scanToken.m_Type == TokenType::PREPROCESSOR ||
 						scanToken.m_Type == TokenType::COMMENT_TAG)
 					{
@@ -1096,6 +1141,7 @@ namespace metagen
 					{
 						// Operator names (`==`, `()`, `<`) must not count as initializers or template brackets.
 						++scanIndex;
+
 						if (m_Tokens[scanIndex].Is('(') && m_Tokens[scanIndex + 1].Is(')'))
 						{
 							scanIndex += 2;
@@ -1197,6 +1243,7 @@ namespace metagen
 				else if (end > i)
 				{
 					const size_t fieldsBefore = declaration.m_Fields.size();
+
 					if (!ParseMember(i, end, pending, declaration) && hasPendingTag)
 					{
 						ReportError
@@ -1230,6 +1277,7 @@ namespace metagen
 			}
 
 			m_Position = close + 1;
+
 			if (!Peek().Is(';'))
 			{
 				ReportError
@@ -1250,6 +1298,7 @@ namespace metagen
 		)
 		{
 			size_t b = begin;
+
 			// Leading [[...]] / alignas(...)
 			while (b < end &&
 				   ((m_Tokens[b].Is('[') && m_Tokens[b + 1].Is('[')) || m_Tokens[b].Is("alignas")))
@@ -1287,6 +1336,7 @@ namespace metagen
 					if (m_Tokens[k].Is('{'))
 					{
 						const size_t closeIndex = FindClosingBracket(k);
+
 						if (closeIndex + 1 < end)
 						{
 							ReportError
@@ -1303,6 +1353,7 @@ namespace metagen
 
 				// `struct Foo x;` elaborated type specifier: drop the keyword.
 				++b;
+
 				if (b >= end)
 				{
 					return false;
@@ -1353,9 +1404,11 @@ namespace metagen
 			// Initializer start: first top-level '=' or '{' (outside template angle brackets).
 			size_t declaratorEnd = end;
 			int angle = 0;
+
 			for (size_t k = b; k < end; ++k)
 			{
 				const Token& token = m_Tokens[k];
+
 				if (token.Is('<'))
 				{
 					++angle;
@@ -1400,9 +1453,11 @@ namespace metagen
 			// silently. Look for a ',' at the top level of the initializer (brackets and template angles are skipped).
 			{
 				int initializerAngle = 0;
+
 				for (size_t k = declaratorEnd; k < end; ++k)
 				{
 					const Token& token = m_Tokens[k];
+
 					if (token.Is('(') || token.Is('[') || token.Is('{'))
 					{
 						k = FindClosingBracket(k);
@@ -1434,10 +1489,12 @@ namespace metagen
 			FieldDeclaration field;
 			field.m_Attributes = pending;
 			size_t nameIndex = declaratorEnd - 1;
+
 			if (m_Tokens[nameIndex].Is(']'))
 			{
 				// C array: name[N]
 				size_t open = nameIndex;
+
 				while (open > b && !m_Tokens[open].Is('['))
 				{
 					--open;
@@ -1468,6 +1525,7 @@ namespace metagen
 
 				field.m_ContainerType = ContainerType::ARRAY;
 				field.m_CountExpression = JoinTokens(&m_Tokens[open + 1], &m_Tokens[nameIndex]);
+
 				if (field.m_CountExpression.empty())
 				{
 					ReportError
@@ -1497,6 +1555,7 @@ namespace metagen
 
 			field.m_Name = std::string(m_Tokens[nameIndex].m_Text);
 			field.m_Line = m_Tokens[nameIndex].m_Line;
+
 			for (size_t k = b; k < nameIndex; ++k)
 			{
 				if (m_Tokens[k].Is('*') || m_Tokens[k].Is('&'))
@@ -1544,6 +1603,7 @@ namespace metagen
 				// Last top-level comma separates the element type and the count.
 				const Token* comma = nullptr;
 				int depth = 0;
+
 				for (const Token* p = typeBegin + 4; p != typeEnd - 1; ++p)
 				{
 					if (p->Is('<') || p->Is('('))
@@ -1623,6 +1683,7 @@ namespace metagen
 		void HeaderParser::ParseTaggedEnum(const Token& tag, TypeDeclaration& declaration)
 		{
 			const Token& next = Peek();
+
 			if (next.m_Type == TokenType::END_OF_TEXT)
 			{
 				ReportError(tag, m_TagName + " at the end of the file: no declaration follows");
@@ -1643,12 +1704,14 @@ namespace metagen
 			}
 
 			++m_Position;
+
 			if (Peek().Is("class") || Peek().Is("struct"))
 			{
 				++m_Position;
 			}
 
 			SkipDeclarationAttributes();
+
 			if (Peek().m_Type != TokenType::IDENTIFIER)
 			{
 				ReportError(Peek(), "expected the enum name (anonymous enums cannot be reflected)");
@@ -1658,10 +1721,12 @@ namespace metagen
 
 			declaration.m_Name = std::string(Peek().m_Text);
 			++m_Position;
+
 			if (Peek().Is(':'))
 			{
 				++m_Position;
 				const size_t typeBegin = m_Position;
+
 				while (Peek().m_Type == TokenType::IDENTIFIER || Peek().Is("::"))
 				{
 					++m_Position;
@@ -1691,6 +1756,7 @@ namespace metagen
 			}
 
 			const size_t close = FindClosingBracket(m_Position);
+
 			if (m_Tokens[close].m_Type == TokenType::END_OF_TEXT)
 			{
 				ReportError(Peek(), "unterminated body of enum " + declaration.m_Name);
@@ -1700,9 +1766,11 @@ namespace metagen
 			}
 
 			size_t i = m_Position + 1;
+
 			while (i < close)
 			{
 				const Token& token = m_Tokens[i];
+
 				if (token.m_Type == TokenType::PREPROCESSOR)
 				{
 					ReportError
@@ -1732,6 +1800,7 @@ namespace metagen
 				value.m_Line = token.m_Line;
 				declaration.m_Enumerators.push_back(value);
 				++i;
+
 				// Skip `= expr` up to the next top-level ','.
 				while (i < close && !m_Tokens[i].Is(','))
 				{
@@ -1747,6 +1816,7 @@ namespace metagen
 			}
 
 			m_Position = close + 1;
+
 			if (!Peek().Is(';'))
 			{
 				ReportError
@@ -1763,6 +1833,7 @@ namespace metagen
 		// memchr for 'M' then compare: libc memchr is vectorised on every toolchain we build with.
 		const char* p = text.data();
 		const char* end = p + text.size();
+
 		while (p + TAG_PREFIX.size() <= end)
 		{
 			const void* hit =
@@ -1774,6 +1845,7 @@ namespace metagen
 			}
 
 			p = static_cast<const char*>(hit);
+
 			if (std::memcmp(p, TAG_PREFIX.data(), TAG_PREFIX.size()) == 0)
 			{
 				return true;
@@ -1789,6 +1861,7 @@ namespace metagen
 	{
 		FileModel model;
 		const bool hasCommentTags = HasCommentTags(text);
+
 		if (!hasCommentTags && !HasHeaderTags(text))
 		{
 			return model;

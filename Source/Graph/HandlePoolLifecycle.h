@@ -40,6 +40,7 @@ namespace graph
 		{
 			const u32 capacity = pool.m_Slots.m_Capacity;
 			const u32 newCapacity = capacity < 16 ? 16 : capacity * 2;
+
 			if (!GrowHandlePool(pool, newCapacity))
 			{
 				return core::Handle<T>{};
@@ -55,6 +56,7 @@ namespace graph
 	[[nodiscard]] bool ReserveFreeSlots(core::HandlePool<T>& pool, u32 count)
 	{
 		u32 freeCount = 0;
+
 		for (u32 slot = pool.m_Slots.m_FreeHead; slot != core::SLOT_INDEX_NONE && freeCount < count;
 			 slot = pool.m_Slots.m_Rows[slot].m_NextFreeOrState)
 		{

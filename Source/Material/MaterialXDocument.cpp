@@ -44,11 +44,13 @@ namespace
 		std::vector<pugi::xml_node> stack{ root };
 		// the names seen among the children of the current element, sorted; reused for every element
 		std::vector<std::string_view> names;
+
 		while (!stack.empty())
 		{
 			const pugi::xml_node node = stack.back();
 			stack.pop_back();
 			names.clear();
+
 			for (const pugi::xml_node& child : node.children())
 			{
 				if (child.type() != pugi::node_element)
@@ -58,6 +60,7 @@ namespace
 
 				const std::string_view category = child.name();
 				const std::string_view name = child.attribute("name").value();
+
 				if (category == "xi:include")
 				{
 					report.Add
@@ -72,6 +75,7 @@ namespace
 
 				const auto place = std::lower_bound(names.begin(), names.end(), name);
 				const bool isRepeated = place != names.end() && *place == name;
+
 				if (!name.empty() && !isRepeated)
 				{
 					names.insert(place, name);
@@ -103,10 +107,12 @@ namespace
 	{
 		u32 lineCount = 0;
 		size_t begin = 0;
+
 		while (begin < message.size())
 		{
 			size_t end = message.find('\n', begin);
 			end = end == std::string::npos ? message.size() : end;
+
 			if (end > begin)
 			{
 				if (lineCount < VALIDATION_LINE_LIMIT)
@@ -156,6 +162,7 @@ namespace
 		const mx::DocumentPtr checked = document->copy();
 		checked->importLibrary(definitions);
 		std::string message;
+
 		if (!checked->validate(&message))
 		{
 			ReportValidation(message, severity, prefix, report);
@@ -180,6 +187,7 @@ namespace
 			row.m_Category = element->getCategory();
 			row.m_Name = element->getName();
 			row.m_Parent = parent;
+
 			for (const std::string& name : element->getAttributeNames())
 			{
 				row.m_Attributes.push_back({ .m_Name = name,
@@ -187,6 +195,7 @@ namespace
 			}
 
 			document.m_Elements.push_back(std::move(row));
+
 			if (parent == material::mtlx::NO_ELEMENT)
 			{
 				document.m_Root = index;
@@ -197,6 +206,7 @@ namespace
 			}
 
 			const std::vector<mx::ElementPtr>& children = element->getChildren();
+
 			for (auto child = children.rbegin(); child != children.rend();
 				 ++child) // reversed: popped in document order
 			{
@@ -210,6 +220,7 @@ namespace
 	{
 		mx::DocumentPtr target = mx::createDocument();
 		const material::mtlx::Element& root = document.m_Elements[document.m_Root];
+
 		for (const material::mtlx::ElementAttribute& attribute : root.m_Attributes)
 		{
 			target->setAttribute(attribute.m_Name, attribute.m_Value);
@@ -223,6 +234,7 @@ namespace
 		{
 			const auto [index, element] = stack.back();
 			stack.pop_back();
+
 			for (const u32 childIndex : document.m_Elements[index].m_Children)
 			{
 				const material::mtlx::Element& child = document.m_Elements[childIndex];
@@ -247,6 +259,7 @@ namespace material::mtlx
 	bool ReadDocument(std::string_view text, Document& document, Report& report)
 	{
 		document = Document{};
+
 		try
 		{
 			// pugixml first: its error names the line, and the walk finds what the library would skip silently.
@@ -268,6 +281,7 @@ namespace material::mtlx
 			}
 
 			const pugi::xml_node root = xml.document_element();
+
 			if (std::string_view(root.name()) != "materialx")
 			{
 				report.Add
@@ -318,6 +332,7 @@ namespace material::mtlx
 	bool WriteDocument(const Document& document, std::string& text, Report& report)
 	{
 		text.clear();
+
 		if (document.m_Root >= document.m_Elements.size())
 		{
 			report.Add(Severity::ERROR, "MaterialX export: the document has no root element");
@@ -392,6 +407,7 @@ namespace material::mtlx
 	)
 	{
 		std::vector<ElementAttribute>& attributes = document.m_Elements[element].m_Attributes;
+
 		for (ElementAttribute& attribute : attributes)
 		{
 			if (attribute.m_Name == name)

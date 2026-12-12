@@ -108,6 +108,7 @@ namespace render
 	)
 	{
 		preview = MaterialPreview{};
+
 		if (!CreateRenderer(preview.m_Renderer, device, size, size, blobs, context))
 		{
 			return false;
@@ -115,6 +116,7 @@ namespace render
 
 		preview.m_Meshes = CreateMeshTable(MAX_MESHES, context.m_Allocator);
 		preview.m_Materials = CreateMaterialTable(MAX_MATERIALS, context.m_Allocator);
+
 		for (u32 shape = 0; shape < COUNT; ++shape)
 		{
 			preview.m_Shapes[shape] =

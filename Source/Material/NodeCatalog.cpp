@@ -42,6 +42,7 @@ namespace material
 		)
 		{
 			SocketTable& sockets = catalog.m_Sockets;
+
 			for (const SocketRecord& item : list)
 			{
 				if (item.m_Type == SocketType::COUNT)
@@ -57,6 +58,7 @@ namespace material
 				}
 
 				const bool hasAttributeDefault = item.m_DefaultAttribute != Attribute::COUNT;
+
 				if (!isInputList && (hasAttributeDefault || item.m_DefaultValue != 0.0f))
 				{
 					ReportRecordError
@@ -83,6 +85,7 @@ namespace material
 				}
 
 				DefaultType defaultType = DefaultType::VALUE;
+
 				if (hasAttributeDefault)
 				{
 					defaultType = DefaultType::ATTRIBUTE;
@@ -128,6 +131,7 @@ namespace material
 			for (const NameRecord& item : list)
 			{
 				bool isFound = false;
+
 				for (u32 s = begin; s < begin + count; ++s)
 				{
 					if (catalog.m_Sockets.m_Name[s] == item.m_Name)
@@ -194,6 +198,7 @@ namespace material
 			const MaterialXForm form = record.m_MaterialXCategory[0] != '\0'
 				? record.m_MaterialXForm
 				: MaterialXForm::NONE;
+
 			if (record.m_MaterialXCategory[0] != '\0' &&
 				(form == MaterialXForm::NONE || record.m_MaterialXType[0] == '\0'))
 			{
@@ -214,6 +219,7 @@ namespace material
 			const char* const listKeys[2] = { "mtlx_inputs", "mtlx_outputs" };
 			const u32 begins[2] = { inputBegin, outputBegin };
 			const u32 counts[2] = { inputCount, outputCount };
+
 			for (u32 pass = 0; pass < 2; ++pass)
 			{
 				if (!AssignMaterialXNames
@@ -248,12 +254,14 @@ namespace material
 		bool AddNodeType(NodeCatalog& catalog, const NodeRecord& record, std::string* errors)
 		{
 			const u32 inputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+
 			if (!AddSockets(catalog, record, record.m_Inputs, true, errors))
 			{
 				return false;
 			}
 
 			const u32 outputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+
 			if (!AddSockets(catalog, record, record.m_Outputs, false, errors))
 			{
 				return false;
@@ -265,9 +273,11 @@ namespace material
 
 			// One op for the node, or one per output (`ops: [...]`).
 			std::vector<OpRecord> ops;
+
 			if (!record.m_Ops.empty())
 			{
 				ops.assign(record.m_Ops.begin(), record.m_Ops.end());
+
 				if (ops.size() != outputCount)
 				{
 					ReportRecordError(errors, record, "`ops` needs one op per output");
@@ -289,6 +299,7 @@ namespace material
 
 			u32 immediate = 0;
 			const Op nodeOp = ops[0].m_Op;
+
 			if (nodeOp == Op::ATTRIBUTE)
 			{
 				if (record.m_Attribute == Attribute::COUNT)
@@ -325,6 +336,7 @@ namespace material
 			// Shape checks per op: the lowering relies on them.
 			const SocketType* types = catalog.m_Sockets.m_Type.data();
 			bool isShapeValid = true;
+
 			switch (nodeOp)
 			{
 			case Op::OUTPUT:
@@ -424,6 +436,7 @@ namespace material
 	{
 		out = NodeCatalog{};
 		bool ok = true;
+
 		for (const std::span<const NodeRecord>& table :
 			 reflect::FindTypedRecords<NodeRecord>(registry, "node"))
 		{
@@ -437,6 +450,7 @@ namespace material
 				}
 
 				const size_t socketsBefore = out.m_Sockets.m_Name.size();
+
 				if (!AddNodeType(out, record, errors))
 				{
 					ok = false;
@@ -512,6 +526,7 @@ namespace material
 
 		std::vector<graph::SocketTypeId> inputs;
 		std::vector<graph::SocketTypeId> outputs;
+
 		for (u32 i = 0; i < catalogue.m_InputCount[kind]; ++i)
 		{
 			inputs.push_back(static_cast<graph::SocketTypeId>

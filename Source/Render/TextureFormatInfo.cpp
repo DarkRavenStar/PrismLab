@@ -17,6 +17,7 @@ namespace render
 		regions.clear();
 		const TextureFormatInfo& info = GetTextureFormatInfo(format);
 		const u64 rowBytes = BlockRowBytes(format, width);
+
 		if (width == 0 || height == 0 || rowBytes == 0 || rowBytes > ringBytes)
 		{
 			return;

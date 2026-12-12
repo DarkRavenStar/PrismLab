@@ -86,6 +86,7 @@ namespace metagen
 		bool ReadSchema(FileModel& model, const RecordDeclaration& record, Schema& schema)
 		{
 			schema.m_Kind = record.m_Name;
+
 			for (const TableValue& entry : record.m_Entries)
 			{
 				if (entry.m_Key == "header" && entry.m_Type == MetaValueType::STRING)
@@ -102,6 +103,7 @@ namespace metagen
 					field.m_Key = entry.m_Key;
 					field.m_FieldType = entry.m_Items[0].m_Text;
 					field.m_Member = entry.m_Items[1].m_Text;
+
 					for (size_t i = 2; i < entry.m_Items.size(); ++i)
 					{
 						field.m_Parameters.push_back(entry.m_Items[i].m_Text);
@@ -155,11 +157,13 @@ namespace metagen
 		std::vector<Schema> ReadSchemas(FileModel& model)
 		{
 			std::vector<Schema> schemas;
+
 			for (const RecordDeclaration& record : model.m_Records)
 			{
 				if (record.m_Type == SCHEMA_TYPE)
 				{
 					Schema schema;
+
 					if (ReadSchema(model, record, schema))
 					{
 						schemas.push_back(std::move(schema));
@@ -260,6 +264,7 @@ namespace metagen
 			const std::string& type = field.m_FieldType;
 			std::string name;
 			std::string immediate;
+
 			if (type == "string")
 			{
 				return value.m_Type == MetaValueType::WORD || value.m_Type == MetaValueType::STRING
@@ -333,6 +338,7 @@ namespace metagen
 			}
 
 			std::string out = "\"";
+
 			for (char c : value.m_Text)
 			{
 				if (c == '"' || c == '\\')
@@ -381,6 +387,7 @@ namespace metagen
 			const std::string name = out.m_Prefix + "LIST_" + std::to_string(out.m_Counter++);
 			const std::string& rowType = field.m_Parameters[0];
 			out.m_Text += "const " + rowType + " " + name + "[] = {\n";
+
 			for (const TableValue& item : value.m_Items)
 			{
 				if (field.m_FieldType == "ops")
@@ -420,6 +427,7 @@ namespace metagen
 	void ValidateRecordSchemas(FileModel& model)
 	{
 		const std::vector<Schema> schemas = ReadSchemas(model);
+
 		for (const RecordDeclaration& record : model.m_Records)
 		{
 			const Schema* schema =
@@ -431,10 +439,12 @@ namespace metagen
 			}
 
 			std::vector<std::string> seen;
+
 			for (const TableValue& entry : record.m_Entries)
 			{
 				const SchemaField* field = FindField(*schema, entry.m_Key);
 				std::string problem;
+
 				if (!field)
 				{
 					problem =
@@ -447,6 +457,7 @@ namespace metagen
 				else
 				{
 					const std::string why = CheckValue(*field, entry);
+
 					if (!why.empty())
 					{
 						problem = "'" + entry.m_Key + "' " + why;
@@ -454,6 +465,7 @@ namespace metagen
 				}
 
 				seen.push_back(entry.m_Key);
+
 				if (!problem.empty())
 				{
 					AddError
@@ -497,6 +509,7 @@ namespace metagen
 		scratch.m_Records = model.m_Records;
 		const std::vector<Schema> schemas = ReadSchemas(scratch);
 		int counter = 0;
+
 		for (const Schema& schema : schemas)
 		{
 			if (!schema.m_Header.empty())
@@ -507,6 +520,7 @@ namespace metagen
 			const std::string prefix = stem + "_" + schema.m_Kind + "_";
 			std::string rows;
 			uint32_t rowCount = 0;
+
 			for (const RecordDeclaration& record : model.m_Records)
 			{
 				if (record.m_Type != schema.m_Kind)
@@ -529,6 +543,7 @@ namespace metagen
 						}
 
 						row += ", ." + field.m_Member + " = ";
+
 						if (field.m_FieldType == "string")
 						{
 							row += QuoteText(entry);

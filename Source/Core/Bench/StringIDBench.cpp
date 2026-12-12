@@ -22,6 +22,7 @@ namespace
 	f64 MedianMicroseconds(Work work)
 	{
 		f64 samples[SAMPLE_COUNT] = {};
+
 		for (f64& sample : samples)
 		{
 			const auto start = std::chrono::steady_clock::now();
@@ -47,6 +48,7 @@ int main(int argc, char** argv)
 		argc > 2 ? static_cast<u32>(std::strtoul(argv[2], nullptr, 10)) : DEFAULT_REPEATS;
 	// Names like a material graph's: a shared prefix, then a number; longer than the small-string buffer of std::string.
 	std::vector<std::string> names;
+
 	for (u32 repeat = 0; repeat < repeats; ++repeat)
 	{
 		for (u32 i = 0; i < nameCount; ++i)
@@ -63,10 +65,12 @@ int main(int argc, char** argv)
 		[&]
 		{
 			core::FlatMap<std::string, u32, core::StringHash> table;
+
 			for (const std::string& name : names)
 			{
 				bool isNew = false;
 				u32& id = table.FindOrInsert(name, isNew);
+
 				if (isNew)
 				{
 					id = static_cast<u32>(table.Size());
@@ -82,6 +86,7 @@ int main(int argc, char** argv)
 		[&]
 		{
 			core::StringTable table;
+
 			for (const std::string& name : names)
 			{
 				g_Sink = g_Sink + core::InternStringID(table, name).m_Value;
@@ -93,10 +98,12 @@ int main(int argc, char** argv)
 	core::StringTable interned;
 	std::vector<std::string> nameCopies;
 	std::vector<core::StringID> ids;
+
 	for (const std::string& name : names)
 	{
 		bool isNew = false;
 		u32& id = flat.FindOrInsert(name, isNew);
+
 		if (isNew)
 		{
 			id = static_cast<u32>(flat.Size());
@@ -134,6 +141,7 @@ int main(int argc, char** argv)
 		[&]
 		{
 			u64 equal = 0;
+
 			for (size_t i = 1; i < nameCopies.size(); ++i)
 			{
 				equal += nameCopies[i] == nameCopies[i - 1 - (i % 3 == 0 ? 0 : (i - 1) % 2)];
@@ -148,6 +156,7 @@ int main(int argc, char** argv)
 		[&]
 		{
 			u64 equal = 0;
+
 			for (size_t i = 1; i < ids.size(); ++i)
 			{
 				equal += ids[i] == ids[i - 1 - (i % 3 == 0 ? 0 : (i - 1) % 2)];

@@ -18,6 +18,7 @@ namespace render
 	{
 		rows.m_Type = reflect::FindType(registry, "render::FrameStats");
 		rows.m_Rows.clear();
+
 		if (rows.m_Type == nullptr)
 		{
 			return false;
@@ -119,6 +120,7 @@ namespace render
 		if (stats.m_FrameDataSlotCount != 0)
 		{
 			ImGui::SeparatorText("Vulkan frame data");
+
 			for (u32 slot = 0; slot < stats.m_FrameDataSlotCount; ++slot)
 			{
 				ImGui::Text

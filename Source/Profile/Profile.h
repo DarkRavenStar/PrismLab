@@ -148,6 +148,7 @@ namespace profile
 		~StatisticsZone()
 		{
 			platform::TraceEnd();
+
 			if (m_StartMicroseconds != 0)
 			{
 				RecordZone

@@ -100,6 +100,7 @@ namespace
 	{
 		std::vector<f32> depth(static_cast<size_t>(width) * height);
 		u32 state = 0x9e3779b9u;
+
 		for (f32& value : depth)
 		{
 			state ^= state << 13;
@@ -131,6 +132,7 @@ namespace
 
 		TextureHandle levels[HIZ_MAX_LEVELS];
 		bool isOk = !core::IsNullHandle(source);
+
 		for (u32 level = 0; level < reference.m_LevelCount; ++level)
 		{
 			levels[level] = CreateTexture
@@ -187,6 +189,7 @@ namespace
 			const size_t expectedSize = reference.m_Levels[level].size() * sizeof(f32);
 			isOk = isOk && bytes.size() == expectedSize &&
 				std::memcmp(bytes.data(), reference.m_Levels[level].data(), expectedSize) == 0;
+
 			if (!isOk)
 			{
 				std::printf
@@ -212,6 +215,7 @@ namespace
 	void CheckGpuPyramids(Device& device, const char* shaderDirectory)
 	{
 		GpuCuller culler;
+
 		if (!CreateGpuCuller(culler, device, shaderDirectory))
 		{
 			Check(false, "culler for the pyramid comparison created");
@@ -220,6 +224,7 @@ namespace
 		}
 
 		bool areAllEqual = true;
+
 		for (const DepthSize& size : PYRAMID_TEST_SIZES)
 		{
 			areAllEqual &= IsGpuPyramidEqualToCpu(device, culler, size);
@@ -260,6 +265,7 @@ namespace
 		const MaterialHandle red = AddMaterial(scene.m_Materials, redMaterial);
 		const MaterialHandle green = AddMaterial(scene.m_Materials, greenMaterial);
 		scene.m_Instances = {};
+
 		// The wall: 13 x 8 cubes of 3 units, a seamless slab from x = -19.5 to 19.5 at WALL_DISTANCE.
 		for (i32 column = -6; column <= 6; ++column)
 		{
@@ -378,6 +384,7 @@ namespace
 	)
 	{
 		ShaderBlobs blobs;
+
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
 			!CreateRenderer(renderer, device, IMAGE_SIZE, IMAGE_SIZE, blobs, context) ||
 			!EnableGpuCulling(renderer, shaderDirectory))
@@ -447,6 +454,7 @@ int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	render::gputest::CommonOptions options;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		if (render::gputest::ParseCommonOption(argc, argv, i, options))
@@ -456,6 +464,7 @@ int main(int argc, char** argv)
 	}
 
 	Device device;
+
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
@@ -467,6 +476,7 @@ int main(int argc, char** argv)
 	const RenderContext renderContext{ .m_Jobs = &jobSystem };
 	Renderer plain;
 	Renderer occluding;
+
 	if (!MakeRenderer(plain, device, shaderDirectory, false, renderContext))
 	{
 		std::printf("SKIP: shaders missing or compute pipelines not available\n");
@@ -515,6 +525,7 @@ int main(int argc, char** argv)
 	u32 totalFrustum = 0;
 	f64 worstMean = 0.0;
 	f64 worstOffShare = 0.0;
+
 	for (size_t frame = 0; frame < steps.size(); ++frame)
 	{
 		const FrameResult reference = RenderFrame(plain, scene, steps[frame].m_Yaw);
@@ -550,6 +561,7 @@ int main(int argc, char** argv)
 		areCountsConsistent &=
 			s.m_InstancesVisible + s.m_InstancesOccluded >= test.m_FrustumCount &&
 			s.m_InstancesVisible <= test.m_FrustumCount;
+
 		if (frame == 0)
 		{
 			isFirstFrameDrawingAll &=

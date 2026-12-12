@@ -109,9 +109,11 @@ int main(int argc, char** argv)
 {
 	const u32 workerCount = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : 7;
 	jobs::JobSystemDesc desc{ .m_WorkerThreadCount = workerCount };
+
 	for (int argumentIndex = 2; argumentIndex < argc; ++argumentIndex)
 	{
 		const char* argument = argv[argumentIndex];
+
 		if (!std::strcmp(argument, "spin"))
 		{
 			desc.m_QueueType = jobs::JobQueueType::SPIN_LOCKED_DEQUE;
@@ -214,12 +216,14 @@ int main(int argc, char** argv)
 	double bestFan = 1e9;
 	double bestFibonacci = 1e9;
 	static jobs::Job batch[BATCH_JOB_COUNT];
+
 	for (int repeat = 0; repeat < REPEAT_COUNT; ++repeat)
 	{
 		std::atomic<u64> sum{ 0 };
 		auto start = Clock::now();
 		{
 			jobs::Counter counter;
+
 			for (u32 i = 0; i < JOB_COUNT; ++i)
 			{
 				jobs::Submit
@@ -246,6 +250,7 @@ int main(int argc, char** argv)
 		start = Clock::now();
 		{
 			jobs::Counter counter;
+
 			for (u32 i = 0; i < JOB_COUNT; ++i)
 			{
 				jobs::Submit
@@ -267,6 +272,7 @@ int main(int argc, char** argv)
 		start = Clock::now();
 		{
 			jobs::Counter counter;
+
 			for (u32 i = 0; i < JOB_COUNT; i += BATCH_JOB_COUNT)
 			{
 				for (u32 k = 0; k < BATCH_JOB_COUNT; ++k)
@@ -289,6 +295,7 @@ int main(int argc, char** argv)
 		}
 		bestBatch = std::min(bestBatch, SecondsSince(start));
 		u64 ownTotal = 0;
+
 		for (const PaddedJobCounter& paddedCount : g_ThreadJobCounts)
 		{
 			ownTotal += paddedCount.m_Value;
@@ -311,9 +318,11 @@ int main(int argc, char** argv)
 
 		std::atomic<u64> fanSink{ 0 };
 		start = Clock::now();
+
 		for (u32 round = 0; round < FAN_ROUND_COUNT; ++round)
 		{
 			jobs::Counter counter;
+
 			for (u32 j = 0; j < FAN_JOB_COUNT; ++j)
 			{
 				jobs::Submit
@@ -338,6 +347,7 @@ int main(int argc, char** argv)
 		bestFan = std::min(bestFan, SecondsSince(start));
 
 		u64 fibonacciResult = FIBONACCI_RESULT;
+
 		if (shouldRunFibonacci)
 		{
 			start = Clock::now();

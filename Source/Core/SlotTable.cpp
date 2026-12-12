@@ -29,6 +29,7 @@ namespace
 	{
 		const u32 word = slot / core::SLOT_BITS_PER_WORD;
 		table.m_LiveWords[word] &= ~(u64{ 1 } << (slot % core::SLOT_BITS_PER_WORD));
+
 		if (table.m_LiveWords[word] == 0)
 		{
 			table.m_LiveSummary[word / core::SLOT_BITS_PER_WORD] &=
@@ -49,6 +50,7 @@ namespace core
 	SlotTable CreateSlotTable(u32 capacity, Allocator allocator)
 	{
 		SlotTable table;
+
 		if (capacity > SLOT_MAXIMUM_CAPACITY)
 		{
 			return table;
@@ -57,12 +59,14 @@ namespace core
 		// always one row, so DestroySlotTable frees by the same count
 		const u32 rowCount = capacity ? capacity : 1;
 		SlotRow* rows = AllocateZeroedArray<SlotRow>(allocator, rowCount);
+
 		if (!rows)
 		{
 			return table;
 		}
 
 		u64* bits = AllocateZeroedArray<u64>(allocator, GetSlotBitsetAllocationWords(capacity));
+
 		if (!bits)
 		{
 			FreeArray(allocator, rows, rowCount);
@@ -75,6 +79,7 @@ namespace core
 		table.m_LiveSummary = bits + GetSlotLiveWordCount(capacity);
 		table.m_Allocator = allocator;
 		table.m_Capacity = capacity;
+
 		for (u32 i = capacity; i > 0; --i)
 		{
 			table.m_Rows[i - 1] =
@@ -97,6 +102,7 @@ namespace core
 				table.m_LiveWords,
 				GetSlotBitsetAllocationWords(table.m_Capacity)
 			);
+
 			FreeArray(table.m_Allocator, table.m_Rows, table.m_Capacity ? table.m_Capacity : 1);
 		}
 
@@ -117,6 +123,7 @@ namespace core
 		}
 
 		SlotRow* rows = AllocateZeroedArray<SlotRow>(table.m_Allocator, newCapacity);
+
 		if (!rows)
 		{
 			return false;
@@ -135,6 +142,7 @@ namespace core
 		// Word w and summary word s keep their index; the new slots are free, so their bits stay zero.
 		const u32 oldWordCount = GetSlotLiveWordCount(table.m_Capacity);
 		const u32 newWordCount = GetSlotLiveWordCount(newCapacity);
+
 		if (table.m_Capacity)
 		{
 			std::memcpy(rows, table.m_Rows, sizeof(SlotRow) * table.m_Capacity);
@@ -175,6 +183,7 @@ namespace core
 	u32 AllocateSlot(SlotTable& table)
 	{
 		const u32 slot = table.m_FreeHead;
+
 		if (slot == SLOT_INDEX_NONE)
 		{
 			return SLOT_INDEX_NONE;
@@ -258,6 +267,7 @@ namespace core
 		// the rest of the word that holds `from`
 		u32 word = from / SLOT_BITS_PER_WORD;
 		const u64 rest = table.m_LiveWords[word] & (~u64{ 0 } << (from % SLOT_BITS_PER_WORD));
+
 		if (rest != 0)
 		{
 			return word * SLOT_BITS_PER_WORD + static_cast<u32>(std::countr_zero(rest));
@@ -267,6 +277,7 @@ namespace core
 		const u32 summaryCount = GetSlotLiveWordCount(GetSlotLiveWordCount(table.m_Capacity));
 		++word;
 		u32 s = word / SLOT_BITS_PER_WORD;
+
 		if (s >= summaryCount)
 		{
 			return SLOT_INDEX_NONE;

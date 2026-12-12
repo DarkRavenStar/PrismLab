@@ -93,6 +93,7 @@ namespace
 	InstanceTable MakeCullTestTable(u32 count)
 	{
 		InstanceTable table;
+
 		for (u32 row = 0; row < count; ++row)
 		{
 			table.m_BoundsX.push_back(static_cast<f32>(static_cast<i32>(row * 7 % 31) - 15));
@@ -110,6 +111,7 @@ namespace
 	CullView MakeCullTestView(PassType pass)
 	{
 		CullView view;
+
 		for (u32 plane = 0; plane < 6; ++plane)
 		{
 			// Two planes per axis, the normals pointing into the box.
@@ -128,11 +130,13 @@ namespace
 	{
 		const f32 limit = CULL_TEST_BOX_HALF_SIZE + CULL_TEST_RADIUS;
 		std::vector<u32> rows;
+
 		for (u32 row = 0; row < InstanceRowCount(table); ++row)
 		{
 			const bool isInside = std::fabs(table.m_BoundsX[row]) <= limit &&
 				std::fabs(table.m_BoundsY[row]) <= limit &&
 				std::fabs(table.m_BoundsZ[row]) <= limit;
+
 			if (isInside && (table.m_PassMask[row] & PassBit(pass)) != 0)
 			{
 				rows.push_back(row);
@@ -153,9 +157,11 @@ TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
 		FrameScratch scratch;
 		std::vector<u32> serialRows;
 		std::vector<u32> parallelRows;
+
 		for (const u32 count : CULL_TEST_COUNTS)
 		{
 			const InstanceTable table = MakeCullTestTable(count);
+
 			// No row carries the SWATCH_ENTRY_SOURCE bit: that pass must come out empty.
 			for (const PassType pass :
 				 { PassType::FORWARD, PassType::DEPTH, PassType::SWATCH_ENTRY_SOURCE })
@@ -169,6 +175,7 @@ TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
 				CullSystem(context, table, view, scratch, parallelRows);
 				CHECK(serialRows == expectedRows);
 				CHECK(parallelRows == expectedRows);
+
 				if (count > 1 && pass != PassType::SWATCH_ENTRY_SOURCE)
 				{
 					// the comparisons above must compare something
@@ -248,15 +255,18 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 	constexpr u32 ITEM_COUNT = 3 * SORT_MINIMUM_CHUNK_ITEMS + 5;
 	// odd: consecutive rows differ in every digit
 	constexpr u64 KEY_SCRAMBLE = 0x9E3779B97F4A7C15ull;
+
 	for (const u32 workers : WORKER_COUNTS)
 	{
 		jobs::JobSystem jobSystem(workers);
 		const RenderContext context{ .m_Jobs = &jobSystem };
+
 		for (const SortPassCase& sortCase : CASES)
 		{
 			CAPTURE(workers);
 			CAPTURE(sortCase.m_MovingPassCount);
 			std::vector<DrawItem> items;
+
 			for (u32 row = 0; row < ITEM_COUNT; ++row)
 			{
 				DrawItem item{};
@@ -291,6 +301,7 @@ TEST_CASE("RenderSystemsCountTheirRowsInTheJobSystem")
 	SystemFixture fixture;
 	const InstanceTable& table = fixture.m_Scene.m_Instances;
 	const u32 rows = InstanceRowCount(table);
+
 	for (const u32 workers : WORKER_COUNTS)
 	{
 		jobs::JobSystem jobSystem(workers);

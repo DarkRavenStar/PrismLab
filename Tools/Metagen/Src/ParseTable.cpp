@@ -78,6 +78,7 @@ namespace metagen
 				}
 
 				const Token& token = Peek();
+
 				if (token.m_Type == TokenType::STRING)
 				{
 					if (token.m_Text.size() < 2 || token.m_Text.front() != '"')
@@ -141,12 +142,14 @@ namespace metagen
 					TableValue value;
 					value.m_Key = std::string(Peek().m_Text);
 					m_Position += 2;
+
 					if (!ParseFloatList(value, depth))
 					{
 						return false;
 					}
 
 					out.push_back(std::move(value));
+
 					if (Peek().Is(','))
 					{
 						++m_Position;
@@ -171,10 +174,12 @@ namespace metagen
 					}
 
 					TableValue value;
+
 					if (Peek().m_Type == TokenType::IDENTIFIER && Peek(1).Is(':'))
 					{
 						value.m_Key = std::string(Peek().m_Text);
 						m_Position += 2;
+
 						if (!ParseFloatList(value, depth))
 						{
 							return false;
@@ -183,6 +188,7 @@ namespace metagen
 						if (Peek().Is('='))
 						{
 							++m_Position;
+
 							if (Peek().m_Type == TokenType::STRING)
 							{
 								value.m_Default = std::string(Peek().m_Text);
@@ -200,6 +206,7 @@ namespace metagen
 					}
 
 					out.push_back(std::move(value));
+
 					if (Peek().Is(','))
 					{
 						++m_Position;
@@ -228,6 +235,7 @@ namespace metagen
 				{
 					m_Failed = false;
 					const Token& at = Peek();
+
 					if (!at.Is('@'))
 					{
 						Error
@@ -243,6 +251,7 @@ namespace metagen
 					RecordDeclaration record;
 					record.m_Line = at.m_Line;
 					++m_Position;
+
 					if (Peek().m_Type != TokenType::IDENTIFIER ||
 						Peek(1).m_Type != TokenType::IDENTIFIER || !Peek(2).Is('{'))
 					{
@@ -254,6 +263,7 @@ namespace metagen
 					record.m_Type = std::string(Peek().m_Text);
 					record.m_Name = std::string(Peek(1).m_Text);
 					m_Position += 3;
+
 					if (ParseEntries(record.m_Entries, 0))
 					{
 						m_Model.m_Records.push_back(std::move(record));
@@ -268,6 +278,7 @@ namespace metagen
 			void SkipToNextRecord()
 			{
 				++m_Position;
+
 				while (Peek().m_Type != TokenType::END_OF_TEXT && !Peek().Is('@'))
 				{
 					++m_Position;

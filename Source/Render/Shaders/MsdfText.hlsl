@@ -95,6 +95,7 @@ float4 ShadeText(float2 uv, float4 color)
 		EdgeCoverage(distance + g_Text.style.y, antiAliasHalfWidth) * g_Text.outlineColor.a;
 	premultiplied += g_Text.outlineColor.rgb * outlineAlpha * (1.0 - alpha);
 	alpha += outlineAlpha * (1.0 - alpha);
+
 	if (g_Text.shadowColor.a > 0.0)
 	{
 		const float shadowDistance =

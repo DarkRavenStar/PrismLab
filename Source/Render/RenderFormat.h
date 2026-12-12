@@ -247,6 +247,7 @@ namespace render
 	constexpr u64 TextureLevelBytes(TextureFormat format, u32 width, u32 height)
 	{
 		const TextureFormatInfo& info = GetTextureFormatInfo(format);
+
 		if (info.m_BytesPerBlock == 0)
 		{
 			return 0;

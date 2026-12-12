@@ -27,6 +27,7 @@ namespace editor
 			for (const material::Message& message : report.m_Messages)
 			{
 				LogLevel level = LogLevel::INFO;
+
 				if (message.m_Severity == material::Severity::ERROR)
 				{
 					level = LogLevel::ERR;
@@ -78,6 +79,7 @@ namespace editor
 			material::ImportMaterialX(text, MaterialCatalogue(), {}, description, report);
 
 		LogReport(workspace, label, report);
+
 		if (!isImported)
 		{
 			return false;
@@ -116,6 +118,7 @@ namespace editor
 		}
 
 		ReplaceDocument(workspace, std::move(document));
+
 		if (skippedLinkCount > 0)
 		{
 			LogToWorkspace
@@ -147,6 +150,7 @@ namespace editor
 	bool ExportMaterialXText(Workspace& workspace, std::string& text)
 	{
 		MaterialDocument* document = AsMaterialDocument(workspace);
+
 		if (!document)
 		{
 			LogToWorkspace
@@ -171,6 +175,7 @@ namespace editor
 	bool ImportMaterialXFile(Workspace& workspace, const char* path)
 	{
 		std::string text;
+
 		if (!ReadFile(path, text))
 		{
 			LogToWorkspace(workspace, LogLevel::ERR, "MaterialX import: cannot read %s", path);
@@ -184,6 +189,7 @@ namespace editor
 	bool ExportMaterialXFile(Workspace& workspace, const char* path)
 	{
 		std::string text;
+
 		if (!ExportMaterialXText(workspace, text))
 		{
 			return false;

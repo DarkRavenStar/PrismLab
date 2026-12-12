@@ -97,6 +97,7 @@ TEST_CASE("PyramidTexelsAreTheFarthestDepthOfTheirBlock")
 	constexpr u32 HEIGHT = 23;
 	std::vector<f32> depth(static_cast<size_t>(WIDTH) * HEIGHT);
 	Lcg random;
+
 	for (f32& d : depth)
 	{
 		d = random.Next();
@@ -106,14 +107,17 @@ TEST_CASE("PyramidTexelsAreTheFarthestDepthOfTheirBlock")
 	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
 	REQUIRE(pyramid.m_LevelCount == HizLevelCount(WIDTH, HEIGHT));
 	bool areAllTexelsRight = true;
+
 	for (u32 level = 0; level < pyramid.m_LevelCount; ++level)
 	{
 		const u32 block = 1u << (level + HIZ_BASE_SHIFT);
+
 		for (u32 y = 0; y < pyramid.m_Height[level]; ++y)
 		{
 			for (u32 x = 0; x < pyramid.m_Width[level]; ++x)
 			{
 				f32 farthest = 0.0f;
+
 				for (u32 py = y * block; py < std::min((y + 1) * block, HEIGHT); ++py)
 				{
 					for (u32 px = x * block; px < std::min((x + 1) * block, WIDTH); ++px)
@@ -381,10 +385,12 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 	u32 occludedCount = 0;
 	u32 visibleCount = 0;
 	bool isConservative = true;
+
 	for (u32 round = 0; round < 30; ++round)
 	{
 		// A depth buffer made of a few rectangles at random depths over a far background.
 		std::vector<f32> depth(static_cast<size_t>(WIDTH) * HEIGHT, 1.0f);
+
 		for (u32 box = 0; box < 6; ++box)
 		{
 			const u32 x0 = static_cast<u32>(random.Next() * WIDTH);
@@ -392,6 +398,7 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 			const u32 x1 = std::min(WIDTH, x0 + 5 + static_cast<u32>(random.Next() * 50));
 			const u32 y1 = std::min(HEIGHT, y0 + 5 + static_cast<u32>(random.Next() * 40));
 			const f32 d = AxisDepth(camera, 2.0f + random.Next() * 30.0f);
+
 			for (u32 y = y0; y < y1; ++y)
 			{
 				for (u32 x = x0; x < x1; ++x)
@@ -403,6 +410,7 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 
 		HizPyramid pyramid;
 		BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+
 		for (u32 sphereIndex = 0; sphereIndex < 200; ++sphereIndex)
 		{
 			const core::Sphere sphere =
@@ -415,6 +423,7 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 			};
 
 			const SphereScreenBounds bounds = ProjectSphere(camera, sphere, WIDTH, HEIGHT);
+
 			if (!IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT))
 			{
 				++visibleCount;
@@ -422,6 +431,7 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 			}
 
 			++occludedCount;
+
 			for (i32 y = bounds.m_MinY; y <= bounds.m_MaxY; ++y)
 			{
 				for (i32 x = bounds.m_MinX; x <= bounds.m_MaxX; ++x)
@@ -446,6 +456,7 @@ TEST_CASE("PyramidOnTheJobSystemEqualsTheSerialBuild")
 	constexpr u32 HEIGHT = 197;
 	std::vector<f32> depth(static_cast<size_t>(WIDTH) * HEIGHT);
 	Lcg random;
+
 	for (f32& d : depth)
 	{
 		d = random.Next();
@@ -458,6 +469,7 @@ TEST_CASE("PyramidOnTheJobSystemEqualsTheSerialBuild")
 	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, parallel, &jobSystem);
 	REQUIRE(serial.m_LevelCount == parallel.m_LevelCount);
 	bool areLevelsEqual = true;
+
 	for (u32 level = 0; level < serial.m_LevelCount; ++level)
 	{
 		areLevelsEqual &= serial.m_Levels[level] == parallel.m_Levels[level];

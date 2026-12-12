@@ -57,6 +57,7 @@ namespace
 			material::RegisterNodeRecords(registry);
 			material::NodeCatalog builtCatalog;
 			std::string errors;
+
 			if (!material::BuildNodeCatalog(registry, builtCatalog, &errors))
 			{
 				std::printf("catalogue errors:\n%s", errors.c_str());
@@ -293,9 +294,11 @@ namespace
 	void BuildMathGraph(Fixture& fixture, const MathNodeInputs (&rows)[MATH_NODE_COUNT])
 	{
 		graph::NodeHandle nodes[MATH_NODE_COUNT];
+
 		for (u32 i = 0; i < MATH_NODE_COUNT; ++i)
 		{
 			nodes[i] = fixture.AddNode(rows[i].m_Node);
+
 			for (u32 input = 0; input < rows[i].m_InputCount; ++input)
 			{
 				const material::Vec4& value = rows[i].m_Inputs[input];
@@ -551,6 +554,7 @@ namespace
 	)
 	{
 		const f32 error = std::fabs(gpu - cpu);
+
 		if (!std::isfinite(gpu) || !std::isfinite(cpu))
 		{
 			++comparison.m_MismatchCount;
@@ -559,6 +563,7 @@ namespace
 		}
 
 		comparison.m_MaxError = std::fmax(comparison.m_MaxError, error);
+
 		if (!IsClose(gpu, cpu))
 		{
 			if (comparison.m_MismatchCount == 0 && report)
@@ -590,6 +595,7 @@ namespace
 	{
 		const std::vector<material::ParameterPlace> places = material::PlaceParameters(ir);
 		std::vector<material::Vec4> params(ir.m_Parameters.size());
+
 		for (size_t i = 0; i < params.size(); ++i)
 		{
 			params[i] = material::ReadParameter(gpuParameters, places[i]);
@@ -597,6 +603,7 @@ namespace
 
 		Comparison c;
 		std::vector<material::Vec4> values;
+
 		for (u32 y = 0; y < GRID_SIZE; ++y)
 		{
 			for (u32 x = 0; x < GRID_SIZE; ++x)
@@ -804,6 +811,7 @@ namespace
 							diagnostics);
 
 		Check(context, lowered, "lowered");
+
 		if (!lowered)
 		{
 			for (const material::Diagnostic& d : diagnostics)
@@ -865,6 +873,7 @@ namespace
 		std::vector<SurfaceSample> gpu;
 		const bool dumped = DumpSurface(program, GRID_SIZE, gpu);
 		Check(context, dumped, "surface dump on the GPU");
+
 		if (dumped)
 		{
 			const Comparison c = CompareWithInterpreter
@@ -938,12 +947,14 @@ namespace
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		const RenderContext renderContext{ .m_Jobs = &jobSystem };
 		MaterialPreview preview;
+
 		if (CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, 128, renderContext))
 		{
 			SetPreviewProgram(preview, &program);
 			std::vector<u8> rgba;
 			const bool drew = RenderPreview(preview, rgba);
 			u32 coveredPixelCount = 0;
+
 			for (size_t p = 0; p + 3 < rgba.size(); p += 4)
 			{
 				coveredPixelCount += (std::abs(static_cast<int>(rgba[p]) - 18) > 8 ||
@@ -993,6 +1004,7 @@ namespace
 		BuildOrangeMetal(fixture);
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
+
 		if (!fixture.m_IsValid ||
 			!material::Lower
 			(
@@ -1081,6 +1093,7 @@ namespace
 		);
 
 		bool uploaded = false;
+
 		if (BeginFrame(*context.m_Device))
 		{
 			uploaded = UploadToTexture(*context.m_Device, texture, texels, 2, 2);
@@ -1092,6 +1105,7 @@ namespace
 		std::vector<SurfaceSample> gpu;
 		Check(context, DumpSurface(program, GRID_SIZE, gpu), "surface dump with the texture bound");
 		f32 worst = 0.0f;
+
 		for (u32 y = 0; y < GRID_SIZE && gpu.size() == GRID_SIZE * GRID_SIZE; ++y)
 		{
 			for (u32 x = 0; x < GRID_SIZE; ++x)
@@ -1105,6 +1119,7 @@ namespace
 				const f32 fu = tu - iu;
 				const f32 fv = tv - iv;
 				f32 expected[3] = {};
+
 				for (u32 corner = 0; corner < 4; ++corner)
 				{
 					const u32 cx =
@@ -1160,6 +1175,7 @@ namespace
 		BuildOrangeMetal(fixture);
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
+
 		if (!fixture.m_IsValid ||
 			!material::Lower
 			(
@@ -1181,6 +1197,7 @@ namespace
 		const std::string hlsl = material::EmitHlsl(ir);
 
 		std::vector<f32> params;
+
 		for (const material::Vec4& p : ir.m_Parameters)
 		{
 			params.insert(params.end(), { p.x, p.y, p.z, p.w });
@@ -1189,6 +1206,7 @@ namespace
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		const RenderContext renderContext{ .m_Jobs = &jobSystem };
 		MaterialPreview preview;
+
 		if (!CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, 128, renderContext))
 		{
 			Check(context, false, "preview created");
@@ -1246,6 +1264,7 @@ namespace
 		const u32 compiledBefore = material::Stats(*context.m_ShaderService).m_Compiled;
 
 		std::vector<f32> edited = params;
+
 		for (f32& v : edited)
 		{
 			v = 0.15f;
@@ -1360,6 +1379,7 @@ namespace
 		BuildOrangeMetal(fixture);
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
+
 		if (!fixture.m_IsValid ||
 			!material::Lower
 			(
@@ -1379,6 +1399,7 @@ namespace
 		material::Optimize(ir);
 		const std::string hlsl = material::EmitHlsl(ir);
 		std::vector<f32> params;
+
 		for (const material::Vec4& p : ir.m_Parameters)
 		{
 			params.insert(params.end(), { p.x, p.y, p.z, p.w });
@@ -1387,6 +1408,7 @@ namespace
 		SDL_Surface* surface = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
 		SDL_Renderer* renderer = surface ? SDL_CreateSoftwareRenderer(surface) : nullptr;
 		Check(context, renderer != nullptr, "software renderer on a surface (no window)");
+
 		if (renderer == nullptr)
 		{
 			return;
@@ -1405,6 +1427,7 @@ namespace
 		};
 
 		SDL_Texture* texture = nullptr;
+
 		for (int attempt = 0; attempt < 400 && texture == nullptr;
 			 ++attempt) // the compile runs in the background
 		{
@@ -1412,6 +1435,7 @@ namespace
 			SDL_Delay(10);
 		}
 		Check(context, texture != nullptr, "a texture appears once the first compile is done");
+
 		if (texture != nullptr)
 		{
 			float width = 0.0f;
@@ -1426,6 +1450,7 @@ namespace
 			);
 
 			const u32 renders = preview.m_RenderCount;
+
 			for (int i = 0; i < 5; ++i)
 			{
 				UpdateEditorPreview(preview, renderer, input);
@@ -1439,6 +1464,7 @@ namespace
 			);
 
 			std::vector<f32> edited = params;
+
 			for (f32& v : edited)
 			{
 				v = 0.3f;
@@ -1500,6 +1526,7 @@ namespace
 		BuildOrangeMetal(fixture);
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
+
 		if (!fixture.m_IsValid ||
 			!material::Lower
 			(
@@ -1525,6 +1552,7 @@ namespace
 
 		const core::Allocator allocator = core::TrackingAllocator(tracker);
 		ModelViewer viewer;
+
 		if (!CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDir, allocator))
 		{
 			Check(context, false, "viewer created (pbr shaders compiled?)");
@@ -1612,6 +1640,7 @@ namespace
 
 		u64 difference = 0;
 		u64 brightness = 0;
+
 		for (size_t i = 0; i < ownMaterialsImage.size() && i < graphMaterialImage.size(); ++i)
 		{
 			difference += static_cast<u64>(std::abs
@@ -1665,6 +1694,7 @@ namespace
 
 		// Every sphere mirrored in place: the graph material still shows their front faces.
 		std::vector<core::Affine> mirroredWorlds;
+
 		for (const ModelInstance& instance : grid.m_Instances)
 		{
 			mirroredWorlds.push_back(MirrorInLocalX(instance.m_WorldFromLocal));
@@ -1707,6 +1737,7 @@ namespace
 		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 		constexpr u32 SIZE = 128;
 		ModelViewer viewer;
+
 		if (!CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDirectory))
 		{
 			Check(context, false, "viewer created (pbr shaders compiled?)");
@@ -1752,6 +1783,7 @@ namespace
 		{
 			ModelAsset original = MakeNormalMapModel();
 			original.m_Materials[0].m_AlphaMode = mirrorCase.m_AlphaMode;
+
 			if (mirrorCase.m_HasVertexTangents)
 			{
 				Check
@@ -1765,6 +1797,7 @@ namespace
 			// The reference has the mirroring in its vertices, so its transform stays the identity.
 			ModelAsset reference = original;
 			MeshGeometry& mesh = reference.m_Primitives[0].m_Mesh;
+
 			for (Vertex& vertex : mesh.m_Vertices)
 			{
 				vertex.m_Position[0] = -vertex.m_Position[0];
@@ -1778,6 +1811,7 @@ namespace
 
 			// A mirrored tangent frame: the tangent mirrors like the positions, and the bitangent sign turns around.
 			std::vector<f32>& tangents = reference.m_Primitives[0].m_Tangents;
+
 			for (size_t i = 0; i + MODEL_TANGENT_FLOATS <= tangents.size();
 				 i += MODEL_TANGENT_FLOATS)
 			{
@@ -1834,6 +1868,7 @@ namespace
 	std::vector<TextureHandle> FillTexturePool(Device& device)
 	{
 		std::vector<TextureHandle> textures;
+
 		for (u32 i = 0; i < MAX_TEXTURES; ++i)
 		{
 			const TextureHandle texture = CreateTexture
@@ -1882,6 +1917,7 @@ namespace
 
 		// Room for the colour target and the shadow map, none for the two default textures.
 		std::vector<TextureHandle> textures = FillTexturePool(device);
+
 		if (textures.size() < 2)
 		{
 			Check(context, false, "texture pool filled");
@@ -1909,6 +1945,7 @@ namespace
 		}
 
 		RunEmptyFrame(context);
+
 		if (!CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory))
 		{
 			Check(context, false, "viewer created (pbr shaders compiled?)");
@@ -1978,6 +2015,7 @@ namespace
 		);
 
 		DestroyBuffer(device, released);
+
 		for (const BufferHandle buffer : buffers)
 		{
 			DestroyBuffer(device, buffer);
@@ -2017,6 +2055,7 @@ namespace
 		);
 
 		fillBufferTable(MAX_BUFFERS);
+
 		if (!buffers.empty())
 		{
 			DestroyBuffer(device, buffers.back());
@@ -2113,6 +2152,7 @@ namespace
 											 .m_Format = TextureFormat::RGBA8 };
 
 		std::vector<TextureHandle> firstFrameTextures;
+
 		for (int frame = 0; frame < 2; ++frame)
 		{
 			ResetFrameGraph(graph);
@@ -2257,6 +2297,7 @@ namespace
 			Check(context, compiled, "graph compiles");
 			const bool frameBegan = BeginFrame(device);
 			Check(context, frameBegan, "BeginFrame");
+
 			if (!compiled || !frameBegan)
 			{
 				if (frameBegan)
@@ -2294,6 +2335,7 @@ namespace
 			const bool green = pixels.size() == SIZE * SIZE * 4 && pixels[0] == 0 &&
 				pixels[1] == 255 && pixels[2] == 0 && pixels[3] == 255;
 			Check(context, green, "the readback of the target is the colour the last pass cleared");
+
 			if (frame == 0)
 			{
 				firstFrameTextures = gpuPool.m_Textures;
@@ -2319,6 +2361,7 @@ int main(int argc, char** argv)
 	std::setvbuf(stdout, nullptr, _IONBF, 0); // a crash must not swallow the progress lines
 	render::gputest::CommonOptions options;
 	TestContext context;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		if (render::gputest::ParseCommonOption(argc, argv, i, options))
@@ -2340,6 +2383,7 @@ int main(int argc, char** argv)
 	}
 
 	Device device;
+
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
@@ -2347,6 +2391,7 @@ int main(int argc, char** argv)
 
 	char shaderDir[512];
 	DefaultShaderDirectory(shaderDir, sizeof shaderDir);
+
 	if (!LoadShaderBlobs(shaderDir, UsesSpirvShaders(device), context.m_Blobs) ||
 		!device.m_Capabilities.m_SupportsRgba32FColor)
 	{
@@ -2379,6 +2424,7 @@ int main(int argc, char** argv)
 
 	// A 4 x 4 image with distinct texels, bound to slot 0 of every program (the interpreter gets the same pixels).
 	context.m_TexturePixels.resize(4 * 4 * 4);
+
 	for (u32 i = 0; i < 16; ++i)
 	{
 		context.m_TexturePixels[i * 4 + 0] = static_cast<u8>((i * 37 + 20) % 256);

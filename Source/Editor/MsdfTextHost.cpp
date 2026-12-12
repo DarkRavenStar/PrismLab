@@ -29,6 +29,7 @@ namespace editor
 			const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(device);
 			const bool useSpirv = (formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
 			const bool useDxil = !useSpirv && (formats & SDL_GPU_SHADERFORMAT_DXIL) != 0;
+
 			if (!useSpirv && !useDxil)
 			{
 				return nullptr;
@@ -80,6 +81,7 @@ namespace editor
 		{
 			MARK_UNUSED(drawList);
 			const MsdfHostFont* font = HostFont(command);
+
 			if (!SDL_SetGPURenderState(font->m_Renderer, font->m_State))
 			{
 				CORE_LOG_WARNING("MSDF text: SDL_SetGPURenderState failed: %s", SDL_GetError());
@@ -108,6 +110,26 @@ namespace editor
 
 			font = MsdfHostFont{};
 		}
+
+		// Uploads the text uniforms of a font whose atlas, texture and render state are ready, and points its ImGui backend at it.
+		void ConnectFontBackend(MsdfHostFont& font, const ui::TextStyle& style)
+		{
+			const ui::TextUniforms uniforms = ui::BuildTextUniforms(font.m_Atlas, style);
+			SDL_SetGPURenderStateFragmentUniforms
+			(
+				font.m_State,
+				UNIFORM_SLOT,
+				&uniforms,
+				sizeof uniforms
+			);
+
+			font.m_Backend.m_Atlas = &font.m_Atlas;
+			font.m_Backend.m_AtlasTexture = reinterpret_cast<ImTextureID>(font.m_Texture);
+			font.m_Backend.m_BeginCallback = BeginMsdf;
+			font.m_Backend.m_EndCallback = EndMsdf;
+			font.m_Backend.m_Style = style;
+			font.m_Backend.m_HostData = &font;
+		}
 	} // namespace
 
 	bool InitMsdfTextHost(
@@ -120,6 +142,7 @@ namespace editor
 	{
 		host = MsdfTextHost{};
 		const char* name = SDL_GetRendererName(renderer);
+
 		if (name == nullptr || std::strcmp(name, GPU_RENDERER_NAME) != 0)
 		{
 			return false;
@@ -133,6 +156,7 @@ namespace editor
 		));
 
 		host.m_Shader = host.m_Device != nullptr ? CreateFragmentShader(host.m_Device) : nullptr;
+
 		if (host.m_Shader == nullptr)
 		{
 			ShutdownMsdfTextHost(host);
@@ -144,6 +168,7 @@ namespace editor
 		{
 			MsdfHostFont& font = host.m_Fonts[i];
 			font.m_Renderer = renderer;
+
 			if (fonts[i].m_Data == nullptr ||
 				!ui::BuildMsdfAtlas
 				(
@@ -186,27 +211,14 @@ namespace editor
 			SDL_GPURenderStateCreateInfo stateInfo = {};
 			stateInfo.fragment_shader = host.m_Shader;
 			font.m_State = SDL_CreateGPURenderState(renderer, &stateInfo);
+
 			if (font.m_State == nullptr)
 			{
 				ReleaseFont(font);
 				continue;
 			}
 
-			const ui::TextUniforms uniforms = ui::BuildTextUniforms(font.m_Atlas, style);
-			SDL_SetGPURenderStateFragmentUniforms
-			(
-				font.m_State,
-				UNIFORM_SLOT,
-				&uniforms,
-				sizeof uniforms
-			);
-
-			font.m_Backend.m_Atlas = &font.m_Atlas;
-			font.m_Backend.m_AtlasTexture = reinterpret_cast<ImTextureID>(font.m_Texture);
-			font.m_Backend.m_BeginCallback = BeginMsdf;
-			font.m_Backend.m_EndCallback = EndMsdf;
-			font.m_Backend.m_Style = style;
-			font.m_Backend.m_HostData = &font;
+			ConnectFontBackend(font, style);
 			host.m_IsActive = true;
 		}
 

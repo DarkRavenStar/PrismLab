@@ -53,6 +53,7 @@ namespace reflect
 			list.m_Fields = type.m_Fields;
 			list.m_FieldCount = type.m_FieldCount;
 			list.m_FirstSeries = static_cast<u32>(names.m_Series.size());
+
 			for (const FieldInfo& field : Fields(type))
 			{
 				if (field.m_Container != ContainerType::NONE || field.m_Type == nullptr ||
@@ -97,6 +98,7 @@ namespace reflect
 	u32 PlotStats(PlotNames& names, const TypeInfo& type, const void* object)
 	{
 		const PlotTypeSeries& list = SeriesOf(names, type);
+
 		for (u32 i = list.m_FirstSeries; i < list.m_FirstSeries + list.m_SeriesCount; ++i)
 		{
 			const PlotSeries& series = names.m_Series[i];

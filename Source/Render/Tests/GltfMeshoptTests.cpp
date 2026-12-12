@@ -110,6 +110,7 @@ namespace
 		const char* const digits =
 			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		std::string text;
+
 		for (size_t i = 0; i < bytes.size(); i += 3)
 		{
 			const size_t left = bytes.size() - i;
@@ -131,6 +132,7 @@ namespace
 		std::vector<u8> streams;
 		u64 fallbackBytes = 0;
 		std::string viewList;
+
 		for (const CompressedView& view : views)
 		{
 			const u64 bytes = view.m_Stride * view.m_Count;
@@ -208,6 +210,7 @@ namespace
 		const MeshGeometry& mesh = model.m_Primitives[0].m_Mesh;
 		REQUIRE((mesh.m_Vertices.size() == 3 && mesh.m_Indices.size() == 3));
 		CHECK((mesh.m_Indices[0] == 0 && mesh.m_Indices[1] == 1 && mesh.m_Indices[2] == 2));
+
 		for (u32 vertex = 0; vertex < TRIANGLE_VERTEX_COUNT; ++vertex)
 		{
 			for (u32 axis = 0; axis < 3; ++axis)
@@ -256,6 +259,7 @@ TEST_CASE("MeshoptCompressedGeometryImports")
 	};
 
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 2 });
+
 	for (const std::string& file : files)
 	{
 		for (jobs::JobSystem* const jobsToUse :

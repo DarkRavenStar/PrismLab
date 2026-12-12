@@ -124,6 +124,7 @@ namespace
 		ReserveNodes(scene, count);
 		std::vector<NodeHandle> handles;
 		handles.reserve(count);
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			NodeDesc desc;
@@ -142,6 +143,7 @@ namespace
 	f64 BestOf(u32 repeat, Function function)
 	{
 		f64 best = 1e30;
+
 		for (u32 i = 0; i < repeat; ++i)
 		{
 			const f64 start = NowMs();
@@ -157,6 +159,7 @@ namespace
 	{
 		Rng rng;
 		std::vector<u32> picks(std::max(1u, count / 100 * SPARSE_PERCENT));
+
 		for (u32& pick : picks)
 		{
 			pick = rng.Next() % count;
@@ -298,6 +301,7 @@ namespace
 		for (u32 row = begin; row < end; ++row)
 		{
 			u32 parent = NO_ROW;
+
 			if constexpr (LOOKUP == Lookup::ROW)
 			{
 				parent = c.m_ParentRows[row];
@@ -332,6 +336,7 @@ namespace
 		{
 			const u32 first = starts[level];
 			const u32 count = starts[level + 1] - first;
+
 			if (jobs == nullptr || count < PARALLEL_LEVEL_MIN_ROWS)
 			{
 				ComposeRows<LOOKUP>(columns, first, first + count);
@@ -357,15 +362,18 @@ namespace
 	void WalkToRoot(const VariantColumns& c, u32 count)
 	{
 		std::vector<u32> chain;
+
 		for (u32 row = 0; row < count; ++row)
 		{
 			chain.clear();
+
 			for (u32 up = row; up != NO_ROW; up = c.m_ParentRows[up])
 			{
 				chain.push_back(up);
 			}
 
 			core::Affine world = LocalMatrix(c.m_Locals[chain.back()]);
+
 			for (size_t i = chain.size() - 1; i-- > 0;)
 			{
 				world = MultiplyAffine(world, LocalMatrix(c.m_Locals[chain[i]]));
@@ -378,9 +386,11 @@ namespace
 	u64 Checksum(const std::vector<core::Affine>& worlds)
 	{
 		u64 hash = 1469598103934665603ull;
+
 		for (const core::Affine& world : worlds)
 		{
 			const u8* bytes = reinterpret_cast<const u8*>(world.m_Values);
+
 			for (size_t i = 0; i < sizeof(core::Affine); ++i)
 			{
 				hash = (hash ^ bytes[i]) * 1099511628211ull;
@@ -397,6 +407,7 @@ namespace
 		const SceneRuntime& runtime = scene.m_Runtime;
 		std::vector<u32> parentSlots(count, NO_ROW);
 		std::vector<ParentHandle> parentHandles(count);
+
 		for (u32 row = 0; row < count; ++row)
 		{
 			if (scene.m_Parents[row] != NO_ROW)
@@ -480,6 +491,7 @@ namespace
 
 		char walk[32] = "n/a";
 		bool walkSame = true;
+
 		if (count <= NAIVE_WALK_MAX_NODES && (shape != Shape::CHAINS || count <= 100000))
 		{
 			std::snprintf
@@ -520,10 +532,12 @@ namespace
 	std::vector<u32> ParseList(const char* text)
 	{
 		std::vector<u32> values;
+
 		for (const char* p = text; *p;)
 		{
 			char* end = nullptr;
 			const unsigned long value = std::strtoul(p, &end, 10);
+
 			if (end == p || value == 0 || value > UINT32_MAX || (*end != '\0' && *end != ','))
 			{
 				return {};
@@ -531,9 +545,11 @@ namespace
 
 			values.push_back(static_cast<u32>(value));
 			p = end;
+
 			if (*p == ',')
 			{
 				++p;
+
 				if (*p == '\0')
 				{
 					return {};
@@ -550,6 +566,7 @@ int main(int argc, char** argv)
 	u32 repeat = DEFAULT_REPEAT;
 	std::vector<u32> sizes = { 10000, 100000, 1000000 };
 	std::vector<u32> workers = { 0, 4, 8 };
+
 	for (int i = 1; i + 1 < argc; i += 2)
 	{
 		if (std::strcmp(argv[i], "--repeat") == 0)
@@ -559,6 +576,7 @@ int main(int argc, char** argv)
 		else if (std::strcmp(argv[i], "--sizes") == 0)
 		{
 			sizes = ParseList(argv[i + 1]);
+
 			if (sizes.empty())
 			{
 				std::printf("invalid --sizes list\n");
@@ -569,6 +587,7 @@ int main(int argc, char** argv)
 		else if (std::strcmp(argv[i], "--workers") == 0)
 		{
 			workers = ParseList(argv[i + 1]);
+
 			if (workers.empty())
 			{
 				std::printf("invalid --workers list\n");
@@ -596,6 +615,7 @@ int main(int argc, char** argv)
 
 	std::printf("\nPart 2: how the parent matrix is found, full recompute, ms\n");
 	const u32 lookupWorkers = workers.empty() ? 0 : workers.back();
+
 	for (u32 size : sizes)
 	{
 		for (Shape shape : shapes)
@@ -605,6 +625,7 @@ int main(int argc, char** argv)
 	}
 
 	std::printf("\nPart 3: structural edit (best of %u, ms)\n", repeat);
+
 	for (u32 size : sizes)
 	{
 		for (Shape shape : shapes)

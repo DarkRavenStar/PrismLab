@@ -104,6 +104,7 @@ namespace
 		graph::ListNodes(g, nodes);
 		graph::ListSockets(g, sockets);
 		graph::ListLinks(g, links);
+
 		for (NodeHandle node : nodes)
 		{
 			graph::GetNode(g, node, &snapshot.nodes.emplace_back());
@@ -134,6 +135,7 @@ namespace
 		{
 			const graph::NodeRecord& x = a.nodes[i];
 			const graph::NodeRecord& y = b.nodes[i];
+
 			if (x.m_Node != y.m_Node || x.m_Type != y.m_Type || x.m_Parameter != y.m_Parameter)
 			{
 				return false;
@@ -144,6 +146,7 @@ namespace
 		{
 			const graph::SocketRecord& x = a.sockets[i];
 			const graph::SocketRecord& y = b.sockets[i];
+
 			if (x.m_Socket != y.m_Socket || x.m_Node != y.m_Node || x.m_Type != y.m_Type ||
 				x.m_Direction != y.m_Direction || x.m_Position != y.m_Position)
 			{
@@ -155,6 +158,7 @@ namespace
 		{
 			const graph::LinkRecord& x = a.links[i];
 			const graph::LinkRecord& y = b.links[i];
+
 			if (x.m_Link != y.m_Link || x.m_FromSocket != y.m_FromSocket ||
 				x.m_ToSocket != y.m_ToSocket)
 			{
@@ -174,6 +178,7 @@ namespace
 		}
 
 		std::vector<NodeHandle> nodes(order.begin(), order.end());
+
 		// With the right length, live handles that never repeat are every live node once.
 		for (auto at = nodes.begin(); at != nodes.end(); ++at)
 		{
@@ -185,12 +190,14 @@ namespace
 
 		std::vector<LinkHandle> links;
 		graph::ListLinks(g, links);
+
 		for (LinkHandle link : links)
 		{
 			graph::LinkRecord record;
 			graph::SocketRecord from;
 			graph::SocketRecord to;
 			graph::GetLink(g, link, &record);
+
 			if (graph::GetSocket(g, record.m_FromSocket, &from) != Error::NONE ||
 				graph::GetSocket(g, record.m_ToSocket, &to) != Error::NONE)
 			{
@@ -199,6 +206,7 @@ namespace
 
 			const auto fromAt = std::find(nodes.begin(), nodes.end(), from.m_Node);
 			const auto toAt = std::find(nodes.begin(), nodes.end(), to.m_Node);
+
 			if (fromAt == nodes.end() || toAt == nodes.end() || fromAt >= toAt)
 			{
 				return false;
@@ -228,9 +236,11 @@ namespace
 	{
 		Rng rng = { seed };
 		std::vector<NodeHandle> nodes;
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			nodes.push_back(AddMath(g, i));
+
 			for (u32 slot = 0; slot < 2 && i > 0; ++slot)
 			{
 				if (NextRandom(rng) % 3 != 0)
@@ -247,6 +257,7 @@ namespace
 	void AppendSlotRows(const core::HandlePool<T>& pool, std::vector<u32>& out)
 	{
 		out.push_back(pool.m_Slots.m_Count);
+
 		for (u32 slot = 0; slot < pool.m_Slots.m_Capacity; ++slot)
 		{
 			out.push_back(pool.m_Slots.m_Rows[slot].m_Generation);
@@ -303,6 +314,7 @@ namespace
 		socketOfAnotherNode.m_Socket = foreignSocket;
 
 		const std::vector<u32> tables = TakeTables(g);
+
 		for (const graph::SocketRecord& damaged :
 			 { staleHandle, namedTwice, wrongNode, socketOfAnotherNode })
 		{
@@ -391,12 +403,14 @@ TEST_CASE("StaleHandlesAreDetected")
 	// Once the history is gone the slot is reused: the new node must not answer to the old handle.
 	graph::ClearHistory(g);
 	std::vector<NodeHandle> added;
+
 	for (u32 i = 0; i < 8; ++i)
 	{
 		added.push_back(AddMath(g));
 	}
 
 	CHECK(!graph::IsValid(g, a));
+
 	for (NodeHandle node : added)
 	{
 		CHECK((node != a && graph::IsValid(g, node)));
@@ -583,6 +597,7 @@ TEST_CASE("UndoRedoRestoresExactState")
 	}
 
 	CHECK(g.m_History.m_Current == baseStep);
+
 	for (size_t i = base; i < states.size(); ++i)
 	{
 		REQUIRE(graph::Redo(g) == Error::NONE);
@@ -600,6 +615,7 @@ TEST_CASE("UndoRedoRestoresExactState")
 
 	CHECK((graph::NodeCount(g) == 0 && graph::SocketCount(g) == 0 && graph::LinkCount(g) == 0));
 	CHECK(graph::Undo(g) == Error::NOTHING_TO_UNDO);
+
 	while (graph::CanRedo(g))
 	{
 		graph::Redo(g);
@@ -722,6 +738,7 @@ TEST_CASE("CancelCommandGroupRevertsAddsAndRemovesAndFreesTheRows")
 	// Released, not only hidden: a retired slot reads as invalid too, but nothing could ever use it again.
 	CHECK(!graph::IsHandleRetired(g.m_Nodes.m_Pool, c));
 	CHECK(!graph::IsHandleRetired(g.m_Links.m_Pool, added));
+
 	for (const SocketHandle socket : cSockets)
 	{
 		CHECK(!graph::IsHandleRetired(g.m_Sockets.m_Pool, socket));
@@ -730,6 +747,7 @@ TEST_CASE("CancelCommandGroupRevertsAddsAndRemovesAndFreesTheRows")
 	// The next adds take exactly the freed slots, each in a new generation, and the history still works.
 	const NodeHandle d = AddMath(g);
 	CHECK((d.m_Index == c.m_Index && d.m_Generation == c.m_Generation + 1));
+
 	for (const SocketHandle socket : { In(g, d, 0), In(g, d, 1), Out(g, d) })
 	{
 		const auto freedAt = std::find_if
@@ -854,10 +872,12 @@ TEST_CASE("DamagedGraphChangesAreRefused")
 	history.m_Bytes.assign(sizeof(record), 0);
 	std::memcpy(history.m_Bytes.data(), &record, sizeof(record));
 	change.m_NewSize = static_cast<u32>(sizeof(record));
+
 	for (const graph::GraphOp op : { graph::GraphOp::ADD_NODE, graph::GraphOp::SET_NODE_DATA })
 	{
 		change.m_Op = static_cast<u16>(op);
 		change.m_OldSize = op == graph::GraphOp::SET_NODE_DATA ? change.m_NewSize : 0;
+
 		for (const undo::ApplyDirection direction :
 			 { undo::ApplyDirection::APPLY, undo::ApplyDirection::REVERT })
 		{
@@ -958,6 +978,7 @@ TEST_CASE("ValidateReportsEachError")
 	count = graph::Validate(g, issues, 8);
 	REQUIRE(count == 3);
 	bool sawDangling = false, sawReversed = false, sawOccupied = false;
+
 	for (u32 i = 0; i < count; ++i)
 	{
 		sawDangling |= issues[i].m_Error == Error::DANGLING_LINK && issues[i].m_Link == dangling;
@@ -1006,6 +1027,7 @@ TEST_CASE("TablesGrowAndKeepHandles")
 	graph::Graph g = MakeGraph(true, true, 1);
 	std::vector<NodeHandle> nodes = BuildRandomDag(g, 2000, 99);
 	CHECK((graph::NodeCount(g) == 2000 && graph::SocketCount(g) == 6000));
+
 	for (u32 i = 0; i < nodes.size(); i += 97)
 	{
 		graph::NodeRecord record;

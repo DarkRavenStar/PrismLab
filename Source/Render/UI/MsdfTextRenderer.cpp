@@ -30,6 +30,7 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
+
 			if (!ReadShaderBlobForBackend
 				(
 					directory,
@@ -69,6 +70,7 @@ namespace render
 			Device& device = *renderer.m_Device;
 			u32 capacity =
 				renderer.m_GlyphCapacity > 0 ? renderer.m_GlyphCapacity : INITIAL_GLYPH_CAPACITY;
+
 			while (capacity < glyphCount)
 			{
 				capacity *= 2;
@@ -220,6 +222,7 @@ namespace render
 	{
 		Device& device = *renderer.m_Device;
 		const u32 glyphCount = static_cast<u32>(vertices.size() / ui::VERTICES_PER_GLYPH);
+
 		if (glyphCount > 0)
 		{
 			if (!EnsureCapacity(renderer, glyphCount))
@@ -228,6 +231,7 @@ namespace render
 			}
 
 			std::vector<u32> indices(static_cast<size_t>(glyphCount) * ui::INDICES_PER_GLYPH);
+
 			for (u32 glyph = 0; glyph < glyphCount; ++glyph)
 			{
 				const u32 base = glyph * ui::VERTICES_PER_GLYPH;
@@ -268,6 +272,7 @@ namespace render
 		pass.m_Colors[0].m_Texture = target;
 		pass.m_Colors[0].m_LoadOp = LoadOp::CLEAR;
 		pass.m_Colors[0].m_StoreOp = StoreOp::STORE;
+
 		for (u32 channel = 0; channel < 4; ++channel)
 		{
 			pass.m_Colors[0].m_ClearColor[channel] = clearColor[channel];

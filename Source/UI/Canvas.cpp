@@ -16,6 +16,7 @@ namespace
 	NodeLayout ComputeNodeLayout(const NodeRow& node, f32 height)
 	{
 		NodeLayout layout;
+
 		if (node.m_Flags & NODE_REROUTE)
 		{
 			layout.m_Rect = MakeRect(node.m_Position, { .x = REROUTE_SIZE, .y = height });
@@ -144,6 +145,7 @@ namespace ui
 	std::vector<u8> FindLinkedSockets(const GraphView& graph)
 	{
 		std::vector<u8> isSocketLinked(graph.m_Sockets.size(), 0);
+
 		for (const LinkRow& link : graph.m_Links)
 		{
 			if (link.m_FromSocket < isSocketLinked.size() &&
@@ -175,9 +177,11 @@ namespace ui
 
 		u32 rowCount = 0;
 		const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+
 		for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
 		{
 			const u32 socket = node.m_FirstSocket + socketOffset;
+
 			if (socket >= graph.m_Sockets.size())
 			{
 				++rowCount;
@@ -191,6 +195,7 @@ namespace ui
 
 		f32 height = NODE_HEADER_HEIGHT + NODE_PADDING +
 			static_cast<f32>(rowCount) * NODE_ROW_HEIGHT + NODE_PADDING * 0.5f;
+
 		if (node.m_Flags & NODE_SHOW_PREVIEW)
 		{
 			height += NODE_PREVIEW_HEIGHT + NODE_PADDING * 0.5f;
@@ -217,9 +222,11 @@ namespace ui
 		{
 			const NodeRow& node = graph.m_Nodes[i];
 			const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+
 			for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
 			{
 				const u32 socket = node.m_FirstSocket + socketOffset;
+
 				if (socket >= socketCount)
 				{
 					break;
@@ -230,9 +237,11 @@ namespace ui
 		}
 
 		const u32 linkCount = static_cast<u32>(graph.m_Links.size());
+
 		for (u32 linkIndex = 0; linkIndex < linkCount; ++linkIndex)
 		{
 			const LinkRow& link = graph.m_Links[linkIndex];
+
 			if (HasOwnedEnds(state, link))
 			{
 				state.m_IsSocketLinked[link.m_FromSocket] = 1;
@@ -244,6 +253,7 @@ namespace ui
 		const bool isMoving = state.m_DragType == DragType::MOVE;
 		bool hasBounds = false;
 		Rect bounds{};
+
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			const NodeRow& node = graph.m_Nodes[i];
@@ -263,15 +273,18 @@ namespace ui
 			const Rect& nodeRect = layout.m_Rect;
 			const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
 			u32 rowOffset = 0; // card rows above the socket
+
 			for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
 			{
 				const u32 socket = node.m_FirstSocket + socketOffset;
+
 				if (socket >= socketCount)
 				{
 					break;
 				}
 
 				Vec2 position;
+
 				if (node.m_Flags & NODE_REROUTE)
 				{
 					position = RectCenter(nodeRect);
@@ -345,6 +358,7 @@ namespace ui
 	{
 		u32 bestSocket = INVALID_INDEX;
 		f32 bestDistanceSquared = radius * radius;
+
 		for (u32 i = static_cast<u32>(graph.m_Nodes.size()); i-- > 0;)
 		{
 			if (!ContainsPoint(ExpandRect(state.m_NodeLayouts[i].m_Rect, radius), world))
@@ -357,15 +371,18 @@ namespace ui
 			const bool isTwoSidedReroute = (node.m_Flags & NODE_REROUTE) != 0 &&
 				node.m_OutputCount > 0 && node.m_InputCount > 0;
 			const bool isInputHalf = world.x < RectCenter(state.m_NodeLayouts[i].m_Rect).x;
+
 			for (u32 s = 0; s < total; ++s)
 			{
 				const u32 socket = node.m_FirstSocket + s;
+
 				if (socket >= state.m_SocketPositions.size())
 				{
 					break;
 				}
 
 				const bool isOutput = s < node.m_OutputCount;
+
 				if (isTwoSidedReroute && isOutput == isInputHalf)
 				{
 					continue; // equally near: the half of the reroute that was hit picks the side
@@ -373,6 +390,7 @@ namespace ui
 
 				const Vec2 delta = world - state.m_SocketPositions[socket];
 				const f32 distanceSquared = delta.x * delta.x + delta.y * delta.y;
+
 				if (distanceSquared <= bestDistanceSquared)
 				{
 					bestDistanceSquared = distanceSquared;
@@ -399,12 +417,14 @@ namespace ui
 
 		const u32 hitNode = state.m_SocketOwnerNodes[hitSocket];
 		const u32 sourceNode = state.m_SocketOwnerNodes[sourceSocket];
+
 		if (hitNode >= graph.m_Nodes.size() || sourceNode >= graph.m_Nodes.size())
 		{
 			return hitSocket;
 		}
 
 		const NodeRow& reroute = graph.m_Nodes[hitNode];
+
 		if ((reroute.m_Flags & NODE_REROUTE) == 0 || reroute.m_OutputCount == 0 ||
 			reroute.m_InputCount == 0)
 		{
@@ -427,6 +447,7 @@ namespace ui
 		}
 
 		const u32 sourceNode = state.m_SocketOwnerNodes[sourceSocket];
+
 		if (sourceNode >= graph.m_Nodes.size() || sourceNode == node)
 		{
 			return INVALID_INDEX;
@@ -438,6 +459,7 @@ namespace ui
 		// Outputs come first in a node's socket rows.
 		const u32 first = target.m_FirstSocket + (isFromOutput ? target.m_OutputCount : 0u);
 		const u32 end = first + (isFromOutput ? target.m_InputCount : target.m_OutputCount);
+
 		for (u32 socket = first; socket < end && socket < state.m_SocketOwnerNodes.size(); ++socket)
 		{
 			const bool isFitting = isFromOutput
@@ -463,6 +485,7 @@ namespace ui
 	)
 	{
 		LinkInsert best;
+
 		if (node >= graph.m_Nodes.size())
 		{
 			return best;
@@ -486,9 +509,11 @@ namespace ui
 		}
 
 		f32 bestDistance = std::numeric_limits<f32>::max();
+
 		for (u32 linkIndex = 0; linkIndex < graph.m_Links.size(); ++linkIndex)
 		{
 			const LinkRow& link = graph.m_Links[linkIndex];
+
 			if (!HasOwnedEnds(state, link))
 			{
 				continue;
@@ -507,6 +532,7 @@ namespace ui
 			}
 
 			const f32 distance = DistanceToBezier(curve, cursor, INSERT_CURVE_SEGMENTS);
+
 			if (distance >= bestDistance)
 			{
 				continue;
@@ -552,6 +578,7 @@ namespace ui
 		for (u32 f = static_cast<u32>(graph.m_Frames.size()); f-- > 0;)
 		{
 			const FrameRow& frame = graph.m_Frames[f];
+
 			if (ContainsPoint
 				(
 					MakeRect(frame.m_Position, { .x = frame.m_Size.x, .y = FRAME_HEADER_HEIGHT }),
@@ -634,6 +661,7 @@ namespace ui
 			const bool isExpectedRevision =
 				state.m_DragRevision == graph.m_Revision || state.m_IsDragChangeExpected;
 			state.m_IsDragChangeExpected = false;
+
 			if (!isSameShape || !isExpectedRevision)
 			{
 				EndDrag(state);
@@ -645,6 +673,7 @@ namespace ui
 		}
 
 		ValueFieldEdit& edit = state.m_ValueEdit;
+
 		if (edit.m_Type != ValueEditType::NONE)
 		{
 			const bool isSameShape = edit.m_SocketCount == graph.m_Sockets.size() &&
@@ -654,6 +683,7 @@ namespace ui
 			const bool isOwnChange =
 				edit.m_IsOwnChangePending && graph.m_Revision == edit.m_Revision + 1;
 			const bool isExpectedRevision = edit.m_Revision == graph.m_Revision || isOwnChange;
+
 			if (!isSameShape || !isExpectedRevision || edit.m_Socket >= graph.m_Sockets.size())
 			{
 				EndValueEdit(state);
@@ -697,6 +727,7 @@ namespace ui
 		edit.m_LinkCount = static_cast<u32>(graph.m_Links.size());
 		edit.m_IsPopupOpenRequested =
 			type == ValueEditType::TEXT_INPUT || type == ValueEditType::COLOR_PICKER;
+
 		if (socket < graph.m_Sockets.size())
 		{
 			edit.m_StartValue = SocketComponent(graph.m_Sockets[socket], component);
@@ -706,6 +737,7 @@ namespace ui
 	void EndValueEdit(CanvasState& state)
 	{
 		state.m_ValueEdit = {};
+
 		if (state.m_DragType == DragType::VALUE)
 		{
 			state.m_DragType = DragType::NONE;
@@ -720,6 +752,7 @@ namespace ui
 		}
 
 		const u32 nodeIndex = state.m_SocketOwnerNodes[socket];
+
 		if (nodeIndex >= graph.m_Nodes.size())
 		{
 			return false;
@@ -727,6 +760,7 @@ namespace ui
 
 		const NodeRow& node = graph.m_Nodes[nodeIndex];
 		const bool isOutput = socket - node.m_FirstSocket < node.m_OutputCount;
+
 		if (isOutput || (node.m_Flags & (NODE_REROUTE | NODE_COLLAPSED)) != 0 ||
 			state.m_IsSocketLinked[socket] != 0)
 		{
@@ -771,15 +805,18 @@ namespace ui
 	)
 	{
 		const u32 nodeIndex = HitTestNode(state, graph, world);
+
 		if (nodeIndex == INVALID_INDEX)
 		{
 			return INVALID_INDEX;
 		}
 
 		const NodeRow& node = graph.m_Nodes[nodeIndex];
+
 		for (u32 inputOffset = 0; inputOffset < node.m_InputCount; ++inputOffset)
 		{
 			const u32 socket = node.m_FirstSocket + node.m_OutputCount + inputOffset;
+
 			if (!HasValueField(state, graph, socket))
 			{
 				continue;
@@ -809,6 +846,7 @@ namespace ui
 		ComputeLayout(state, graph);
 		bool hasBox = false;
 		Rect fitBounds{};
+
 		if (selectionOnly)
 		{
 			for (u32 i = 0; i < state.m_NodeLayouts.size(); ++i)

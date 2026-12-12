@@ -20,6 +20,7 @@ namespace
 	{
 		std::string text;
 		std::FILE* file = std::fopen(path.c_str(), "rb");
+
 		if (file == nullptr)
 		{
 			return text;
@@ -27,6 +28,7 @@ namespace
 
 		char buffer[4096];
 		size_t count = 0;
+
 		while ((count = std::fread(buffer, 1, sizeof buffer, file)) > 0)
 		{
 			text.append(buffer, count);
@@ -41,10 +43,12 @@ namespace
 	bool DeclaresStruct(const std::string& text, const std::string& name)
 	{
 		const std::string declaration = "struct " + name;
+
 		for (size_t at = text.find(declaration); at != std::string::npos;
 			 at = text.find(declaration, at + 1))
 		{
 			const size_t after = at + declaration.size();
+
 			if (after >= text.size() ||
 				(text[after] != '_' && !std::isalnum(static_cast<unsigned char>(text[after]))))
 			{
@@ -70,6 +74,7 @@ namespace
 			{
 				const size_t lineEnd = std::min(text.find('\n', at), text.size());
 				const size_t comma = text.find(", ", at);
+
 				if (comma >= lineEnd)
 				{
 					continue;
@@ -83,6 +88,7 @@ namespace
 				const bool addsNumber = plus != std::string::npos && plus + 2 < offset.size() &&
 					std::isdigit(static_cast<unsigned char>(offset[plus + 2])) &&
 					offset.find(" * BINDLESS_", plus) == std::string::npos;
+
 				if (startsWithNumber || addsNumber)
 				{
 					return true;

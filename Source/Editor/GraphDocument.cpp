@@ -12,6 +12,7 @@ namespace
 	{
 		const u32 count = static_cast<u32>(ui::SocketType::COUNT);
 		graph::TypeRules rules = graph::MakeTypeRules(count, true);
+
 		for (u32 from = 0; from < count; ++from)
 		{
 			for (u32 to = 0; to < count; ++to)
@@ -71,6 +72,7 @@ namespace editor
 		: GraphDocument(name, nullptr, nullptr, allocator)
 	{
 		std::vector<graph::SocketHandle> socketHandles(source.m_Sockets.size());
+
 		for (u32 i = 0; i < source.m_Nodes.size(); ++i)
 		{
 			const ui::NodeRow& row = source.m_Nodes[i];
@@ -257,6 +259,7 @@ namespace editor
 		const ui::GraphView view = View();
 
 		std::vector<SocketReset> resets;
+
 		for (u32 socket : sockets)
 		{
 			if (CanResetSocket(*this, view, socket))
@@ -272,6 +275,7 @@ namespace editor
 	void GraphDocument::ResetSocketComponent(u32 socket, u32 component)
 	{
 		const ui::GraphView view = View();
+
 		if (CanResetSocketComponent(*this, view, socket, component))
 		{
 			editor::ResetSocketComponent

@@ -50,9 +50,11 @@ namespace render
 			if (g_Loader.m_UserCount == 0)
 			{
 				const bool direct = !g_Loader.m_DirectDriver.empty();
+
 				if (direct)
 				{
 					g_Loader.m_Library = SDL_LoadObject(g_Loader.m_DirectDriver.c_str());
+
 					if (g_Loader.m_Library == nullptr)
 					{
 						return false;
@@ -89,9 +91,11 @@ namespace render
 				}
 
 				volkInitializeCustom(getInstanceProcAddr);
+
 				if (vkCreateInstance == nullptr)
 				{
 					volkFinalize();
+
 					if (direct)
 					{
 						SDL_UnloadObject(g_Loader.m_Library);
@@ -156,9 +160,11 @@ namespace render
 			}
 
 			--g_Loader.m_UserCount;
+
 			if (g_Loader.m_UserCount == 0)
 			{
 				volkFinalize();
+
 				if (g_Loader.m_UsesDirectDriver)
 				{
 					SDL_UnloadObject(g_Loader.m_Library);

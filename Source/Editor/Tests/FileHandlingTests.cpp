@@ -149,6 +149,7 @@ namespace
 			STARTUPINFOW startup = {};
 			startup.cb = sizeof startup;
 			PROCESS_INFORMATION process = {};
+
 			if (CreateProcessW
 				(
 					programPath,
@@ -169,6 +170,7 @@ namespace
 			}
 #else
 			const pid_t child = fork();
+
 			if (child == 0)
 			{
 				pause();
@@ -263,6 +265,7 @@ TEST_CASE("TheRecentListKeepsTheNewestFirstWithoutRepeats")
 TEST_CASE("TheRecentListDropsItsOldestEntryAtTheCapacity")
 {
 	std::vector<std::string> recentFiles;
+
 	for (u32 i = 0; i <= RECENT_FILE_CAPACITY; ++i)
 	{
 		AddRecentFile(recentFiles, "file" + std::to_string(i));
@@ -276,6 +279,7 @@ TEST_CASE("TheRecentListDropsItsOldestEntryAtTheCapacity")
 TEST_CASE("ALoadedRecentListIsCleanedInItsOrder")
 {
 	std::vector<std::string> recentFiles = { "b", "", "a", "b" };
+
 	for (u32 i = 0; i < RECENT_FILE_CAPACITY; ++i)
 	{
 		recentFiles.push_back("file" + std::to_string(i));

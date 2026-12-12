@@ -9,6 +9,7 @@ namespace
 	void UpdatePeak(core::StackAllocator& stack)
 	{
 		const u64 used = stack.m_FrontSize + stack.m_BackSize;
+
 		if (used > stack.m_PeakSize)
 		{
 			stack.m_PeakSize = used;
@@ -42,6 +43,7 @@ namespace
 		MARK_UNUSED(alignment);
 		core::StackAllocator& stack = *static_cast<core::StackAllocator*>(context);
 		const u64 offset = static_cast<u64>(static_cast<u8*>(memory) - stack.m_Base);
+
 		if (offset + oldSize != stack.m_FrontSize)
 		{
 			return newSize <= oldSize;
@@ -73,6 +75,7 @@ namespace
 		MARK_UNUSED(alignment);
 		core::StackAllocator& stack = *static_cast<core::StackAllocator*>(context);
 		const u64 offset = static_cast<u64>(static_cast<u8*>(memory) - stack.m_Base);
+
 		if (offset + size == stack.m_FrontSize)
 		{
 			stack.m_FrontSize = offset;
@@ -85,6 +88,7 @@ namespace
 		MARK_UNUSED(alignment);
 		core::StackAllocator& stack = *static_cast<core::StackAllocator*>(context);
 		const u64 offset = static_cast<u64>(static_cast<u8*>(memory) - stack.m_Base);
+
 		if (stack.m_BackBlockCount == 0 || offset != stack.m_Capacity - stack.m_BackSize)
 		{
 			return; // not the top block: it is released by a rewind
@@ -93,6 +97,7 @@ namespace
 		// The top of the back stack is its lowest address. The block ends where the previous block started minus the
 		// padding that aligning it down left, and only the record knows that padding, so it restores the old size.
 		const core::StackBackBlock& newest = stack.m_BackBlocks[stack.m_BackBlockCount - 1];
+
 		if (newest.m_Start == offset)
 		{
 			stack.m_BackSize = newest.m_PreviousBackSize;
@@ -158,10 +163,12 @@ namespace core
 	{
 		CORE_ASSERT(IsPowerOfTwo(alignment));
 		const u64 base = reinterpret_cast<u64>(stack.m_Base);
+
 		if (end == StackEnd::FRONT)
 		{
 			const u64 start = AlignUp(base + stack.m_FrontSize, alignment) - base;
 			const u64 limit = stack.m_Capacity - stack.m_BackSize;
+
 			if (start > limit || size > limit - start)
 			{
 				return nullptr;
@@ -175,6 +182,7 @@ namespace core
 
 		// offset of the current lowest back byte
 		const u64 top = stack.m_Capacity - stack.m_BackSize;
+
 		if (size > top)
 		{
 			return nullptr;
@@ -189,6 +197,7 @@ namespace core
 		}
 
 		const u64 start = alignedAddress - base;
+
 		if (stack.m_BackBlockCount < STACK_BACK_BLOCK_HISTORY)
 		{
 			stack.m_BackBlocks[stack.m_BackBlockCount++] =
@@ -212,6 +221,7 @@ namespace core
 		{
 			CORE_ASSERT(mark.m_Size <= stack.m_BackSize);
 			stack.m_BackSize = mark.m_Size;
+
 			// Blocks that began at or after the mark are gone with it.
 			while (stack.m_BackBlockCount > 0 &&
 				   stack.m_BackBlocks[stack.m_BackBlockCount - 1].m_PreviousBackSize >= mark.m_Size)

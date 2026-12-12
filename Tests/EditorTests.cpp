@@ -115,6 +115,7 @@ TEST_CASE("StressPanelMeasuresTheMapBoundsOfEachBuiltScene")
 {
 	editor::StressPanel panel;
 	f32 smallerWidth = 0.0f;
+
 	for (const i32 countIndex : { 0, 1 })
 	{
 		panel.m_InstanceCountIndex = countIndex;
@@ -186,6 +187,7 @@ TEST_CASE("EditorDemoScenesAreConsistent")
 	u32 count = 0;
 	const char* const* names = editor::SceneNames(count);
 	CHECK(count >= 4);
+
 	for (u32 i = 0; i < count; ++i)
 	{
 		std::unique_ptr<editor::IDocument> doc = editor::MakeScene(names[i]);
@@ -207,6 +209,7 @@ TEST_CASE("EditorStressSceneHasTwoHundredNodes")
 	CHECK(view.m_Links.size() > 150);
 	// all socket types appear
 	bool seen[static_cast<u32>(ui::SocketType::COUNT)] = {};
+
 	for (const ui::SocketRow& s : view.m_Sockets)
 	{
 		seen[static_cast<u32>(s.m_Type)] = true;
@@ -261,6 +264,7 @@ TEST_CASE("EditorMockDocumentValueEditsCoalesce")
 	const u32 node = doc->AddNode(editor::FindNodeType("Math"), { 0.0f, 0.0f });
 	const ui::NodeRow row = doc->View().m_Nodes[node];
 	const u32 inputA = row.m_FirstSocket + row.m_OutputCount;
+
 	for (u32 i = 1; i <= 10; ++i) // a drag of a value is many calls but one undo step
 	{
 		doc->SetSocketValue(inputA, 0.1f * static_cast<f32>(i));
@@ -306,6 +310,7 @@ TEST_CASE("EditorGraphBackendMatchesMockBackend")
 {
 	u32 count = 0;
 	const char* const* names = editor::SceneNames(count);
+
 	for (u32 i = 0; i < count; ++i)
 	{
 		std::unique_ptr<editor::IDocument> mock = editor::MakeSceneWithBackend(names[i], false);
@@ -332,6 +337,7 @@ TEST_CASE("EditorGraphBackendMatchesMockBackend")
 		{
 			// link order may differ (the graph lists links by slot); compare as a set
 			bool found = false;
+
 			for (const ui::LinkRow& other : graphView.m_Links)
 			{
 				found = found ||
@@ -435,6 +441,7 @@ TEST_CASE("EditorNodeSettingsApplyThroughTheDocumentWithUndo")
 
 		editor::NodeSettings now = editor::ReadNodeSettings(doc->View().m_Nodes[node]);
 		CHECK((!now.m_ShowThumbnail && now.m_IsBypassed));
+
 		// a width drag is many calls but one undo step
 		for (f32 width = 250.0f; width <= 300.0f; width += 10.0f)
 		{
@@ -517,6 +524,7 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 	std::vector<ui::InspectorRow> rows;
 	ui::BuildInspectorRows(*nodeType, rows);
 	REQUIRE(rows.size() == 5);
+
 	for (u32 i = 0; i < 4; ++i)
 	{
 		CHECK(rows[i].m_Widget == ui::InspectorWidget::CHECKBOX);
@@ -549,6 +557,7 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 	REQUIRE(statsType != nullptr);
 	ui::BuildInspectorRows(*statsType, rows);
 	REQUIRE(rows.size() == statsType->m_FieldCount);
+
 	for (const ui::InspectorRow& row : rows)
 	{
 		CHECK(row.m_IsReadOnly);
@@ -641,6 +650,7 @@ TEST_CASE("EditorMaterialSceneCompilesAndShowsThumbnails")
 	const ui::GraphView view = doc->View();
 	u32 thumbnailCount = 0;
 	u32 sphereCount = 0;
+
 	for (const ui::NodeRow& n : view.m_Nodes)
 	{
 		thumbnailCount += n.m_PreviewPixels != nullptr ? 1u : 0u;
@@ -693,6 +703,7 @@ TEST_CASE("EditorMaterialDiagnosticsShowOnTheOffendingNode")
 	CHECK(doc->Material()->m_ErrorCount >= 1);
 	const ui::GraphView view = doc->View();
 	u32 flagged = 0;
+
 	for (u32 i = 0; i < view.m_Nodes.size(); ++i)
 	{
 		if (view.m_Nodes[i].m_Flags & ui::NODE_ERROR)

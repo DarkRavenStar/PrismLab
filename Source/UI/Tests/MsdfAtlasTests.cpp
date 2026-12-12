@@ -39,6 +39,7 @@ namespace
 		}
 
 		std::FILE* file = std::fopen(path, "rb");
+
 		if (file == nullptr)
 		{
 			return FontRead::UNREADABLE;
@@ -64,6 +65,7 @@ namespace
 		const char* path = "";
 #endif
 		const FontRead result = ReadFontFile(path, bytes);
+
 		if (result == FontRead::NOT_CONFIGURED)
 		{
 			std::printf("skipped: ENGINE_UI_TEST_FONT is not set\n");
@@ -132,6 +134,7 @@ TEST_CASE("MsdfTestFontThatCannotBeReadIsNotASkip")
 TEST_CASE("MsdfAtlasHoldsInsideAndOutsideOfAStem")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -170,6 +173,7 @@ TEST_CASE("MsdfAtlasHoldsInsideAndOutsideOfAStem")
 TEST_CASE("MsdfAtlasGlyphCellsAreInsideAndSeparate")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -191,6 +195,7 @@ TEST_CASE("MsdfAtlasGlyphCellsAreInsideAndSeparate")
 	const ui::GlyphRecord* space = ui::FindGlyph(atlas, ' ');
 	REQUIRE(space != nullptr);
 	CHECK((space->m_AtlasWidth == 0 && space->m_AdvanceEm > 0.0f));
+
 	for (size_t i = 0; i < atlas.m_Glyphs.size(); ++i)
 	{
 		const ui::GlyphRecord& a = atlas.m_Glyphs[i];
@@ -201,9 +206,11 @@ TEST_CASE("MsdfAtlasGlyphCellsAreInsideAndSeparate")
 		);
 
 		CHECK((i == 0 || atlas.m_Glyphs[i - 1].m_Codepoint < a.m_Codepoint));
+
 		for (size_t j = i + 1; j < atlas.m_Glyphs.size(); ++j)
 		{
 			const ui::GlyphRecord& b = atlas.m_Glyphs[j];
+
 			if (a.m_AtlasWidth == 0 || b.m_AtlasWidth == 0)
 			{
 				continue;
@@ -221,6 +228,7 @@ TEST_CASE("MsdfAtlasGlyphCellsAreInsideAndSeparate")
 TEST_CASE("MsdfAtlasIsTheSameWithAndWithoutJobs")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -256,6 +264,7 @@ TEST_CASE("MsdfAtlasIsTheSameWithAndWithoutJobs")
 TEST_CASE("MsdfAtlasRejectsBadInput")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -307,6 +316,7 @@ TEST_CASE("MsdfAtlasRejectsBadInput")
 TEST_CASE("MsdfAtlasRejectsSizesItCannotHold")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -342,6 +352,7 @@ TEST_CASE("MsdfAtlasRejectsSizesItCannotHold")
 TEST_CASE("MsdfAtlasHoldsBothRangesInAnyOrder")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -378,6 +389,7 @@ TEST_CASE("MsdfAtlasHoldsBothRangesInAnyOrder")
 TEST_CASE("MsdfTextLayoutMeasuresAndAppendsQuads")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -463,6 +475,7 @@ TEST_CASE("DecodeUtf8RefusesSequencesThatNameNoCharacter")
 TEST_CASE("MsdfTextStaysSharpFromQuarterToEightTimesZoom")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -483,6 +496,7 @@ TEST_CASE("MsdfTextStaysSharpFromQuarterToEightTimesZoom")
 	const ui::GlyphRecord* capitalI = ui::FindGlyph(atlas, 'I');
 	REQUIRE(capitalI != nullptr);
 	const f32 zooms[] = { 0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f };
+
 	for (f32 zoom : zooms)
 	{
 		const f32 pixelsPerEm = UI_FONT_SIZE * zoom;
@@ -496,6 +510,7 @@ TEST_CASE("MsdfTextStaysSharpFromQuarterToEightTimesZoom")
 		u32 partial = 0;
 		u32 solid = 0;
 		f32 coverage = 0.0f;
+
 		for (u32 x = 0; x < IMAGE_SIZE; ++x)
 		{
 			const u8 alpha = AlphaAt(image, x, row);
@@ -505,6 +520,7 @@ TEST_CASE("MsdfTextStaysSharpFromQuarterToEightTimesZoom")
 		}
 
 		CHECK_MESSAGE(partial <= 4, "edge is soft");
+
 		if (pixelsPerEm >= 48.0f) // the stem is about 0.09 em wide: at least 4 pixels
 		{
 			CHECK_MESSAGE(solid >= 1, "stem has a solid core");
@@ -518,6 +534,7 @@ TEST_CASE("MsdfTextStaysSharpFromQuarterToEightTimesZoom")
 TEST_CASE("MsdfTextOutlineAndShadowAddCoverage")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -552,6 +569,7 @@ TEST_CASE("MsdfTextOutlineAndShadowAddCoverage")
 
 	const u32 row = static_cast<u32>(baseline - 0.35f * pixelsPerEm);
 	u32 stemLeft = 0;
+
 	for (u32 x = 0; x < IMAGE_SIZE; ++x)
 	{
 		if (AlphaAt(plainImage, x, row) > 128)
@@ -567,6 +585,7 @@ TEST_CASE("MsdfTextOutlineAndShadowAddCoverage")
 	CHECK(AlphaAt(outlinedImage, stemLeft - 2, row) > 200);
 	// Just right of the stem, a little lower: only the shadow reaches there.
 	u32 stemRight = stemLeft;
+
 	while (AlphaAt(plainImage, stemRight, row) > 128)
 	{
 		++stemRight;
@@ -579,6 +598,7 @@ TEST_CASE("MsdfTextOutlineAndShadowAddCoverage")
 TEST_CASE("MsdfTextStyleIsLimitedToTheFieldMargin")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -620,6 +640,7 @@ TEST_CASE("MsdfTextStyleIsLimitedToTheFieldMargin")
 TEST_CASE("FreeTypeAndStbGiveTheSameAtlas")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -661,6 +682,7 @@ TEST_CASE("FreeTypeAndStbGiveTheSameAtlas")
 	CHECK(std::fabs(freeType.m_LineGapEm - stb.m_LineGapEm) < 1e-4f);
 	u32 largestCellDifference = 0;
 	f32 largestAdvanceDifference = 0.0f;
+
 	for (size_t i = 0; i < freeType.m_Glyphs.size(); ++i)
 	{
 		const ui::GlyphRecord& a = freeType.m_Glyphs[i];
@@ -703,6 +725,7 @@ TEST_CASE("FreeTypeAndStbGiveTheSameAtlas")
 		Render(stb, "Hamburgefonstiv 0123", 32.0f, 8.0f, 100.0f, style);
 
 	f64 sum = 0.0;
+
 	for (u32 y = 0; y < IMAGE_SIZE; ++y)
 	{
 		for (u32 x = 0; x < IMAGE_SIZE; ++x)
@@ -723,6 +746,7 @@ TEST_CASE("FreeTypeAndStbGiveTheSameAtlas")
 TEST_CASE("FreeTypeReadsTheFontThroughThePassedAllocator")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;
@@ -757,6 +781,7 @@ TEST_CASE("FreeTypeReadsTheFontThroughThePassedAllocator")
 TEST_CASE("FreeTypeRejectsGarbageAndTruncatedFonts")
 {
 	std::vector<u8> font;
+
 	if (!LoadFont(font))
 	{
 		return;

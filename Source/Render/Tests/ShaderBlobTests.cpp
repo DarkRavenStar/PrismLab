@@ -20,6 +20,7 @@ namespace
 	bool WriteBytes(const std::filesystem::path& path, const std::vector<u8>& bytes)
 	{
 		std::FILE* file = std::fopen(path.string().c_str(), "wb");
+
 		if (file == nullptr)
 		{
 			return false;
@@ -37,12 +38,14 @@ namespace
 	std::filesystem::path CreateOwnTemporaryDirectory()
 	{
 		std::random_device entropy;
+
 		for (int attempt = 0; attempt < DIRECTORY_NAME_ATTEMPTS; ++attempt)
 		{
 			const std::filesystem::path directory = std::filesystem::temp_directory_path() /
 				("prismlab_shader_blob_test_" + std::to_string(entropy()));
 
 			std::error_code error;
+
 			if (std::filesystem::create_directory(directory, error))
 			{
 				return directory;

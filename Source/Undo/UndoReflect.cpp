@@ -42,6 +42,7 @@ namespace undo
 			desc.m_Field = &field;
 			desc.m_Path = path;
 			desc.m_Offset = offset;
+
 			if (field.m_Container == reflect::ContainerType::VECTOR)
 			{
 				if (field.m_VectorOperations == nullptr || field.m_Type == nullptr ||
@@ -60,6 +61,7 @@ namespace undo
 					operations.m_ElementCount(newVector) * operations.m_ElementSize;
 				const void* oldData = oldSize > 0 ? operations.m_Data(oldVector) : nullptr;
 				const void* newData = newSize > 0 ? operations.m_Data(newVector) : nullptr;
+
 				if (oldSize == newSize &&
 					(oldSize == 0 || std::memcmp(oldData, newData, oldSize) == 0))
 				{
@@ -77,6 +79,7 @@ namespace undo
 			{
 				const std::string& oldText = *static_cast<const std::string*>(oldValue);
 				const std::string& newText = *static_cast<const std::string*>(newValue);
+
 				if (oldText == newText)
 				{
 					return 0;
@@ -100,6 +103,7 @@ namespace undo
 			}
 
 			const std::size_t size = static_cast<std::size_t>(field.m_ElementSize) * field.m_Count;
+
 			if (std::memcmp(oldValue, newValue, size) == 0)
 			{
 				return 0;
@@ -136,6 +140,7 @@ namespace undo
 				const u32 offset = baseOffset + field.m_Offset;
 				const bool isNestedStruct = field.m_Container == reflect::ContainerType::NONE &&
 					field.m_Type != nullptr && field.m_Type->m_Type == reflect::TypeCode::STRUCT;
+
 				if (isNestedStruct)
 				{
 					Walk

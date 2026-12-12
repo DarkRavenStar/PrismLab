@@ -641,6 +641,7 @@ namespace
 			}
 
 			PlatformStatus result = PlatformStatus::OK;
+
 			while (result == PlatformStatus::OK)
 			{
 				const dirent* entry = readdir(directory);
@@ -1201,6 +1202,7 @@ namespace platform
 		FileWatcherNative& native = *watcher.m_Native;
 		core::Clear(native.m_Text);
 		core::Clear(native.m_Pending);
+
 		if (native.m_ReportOverflow)
 		{
 			if (!AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
@@ -1219,6 +1221,7 @@ namespace platform
 		}
 
 		const PlatformStatus finishStatus = FinishBatch(native, batch);
+
 		if (finishStatus != PlatformStatus::OK)
 		{
 			native.m_ReportOverflow = native.m_Pending.m_Count > 0 || native.m_ReportOverflow;

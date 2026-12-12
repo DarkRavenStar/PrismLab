@@ -23,11 +23,13 @@ namespace
 	render::FrameGraphDebugView MakeSyntheticView(u32 passCount)
 	{
 		render::FrameGraphDebugView view;
+
 		for (u32 pass = 0; pass < passCount; ++pass)
 		{
 			render::FrameGraphDebugPass& debugPass = view.m_Passes.emplace_back();
 			debugPass.m_Name = "synthetic_pass_" + std::to_string(pass);
 			debugPass.m_CompiledPass = static_cast<i32>(pass);
+
 			for (u32 write = 0; write < WRITES_PER_PASS; ++write)
 			{
 				const std::string name =
@@ -62,9 +64,11 @@ namespace
 		const u32 passCount = std::max<u32>(1, static_cast<u32>(view.m_Passes.size()));
 		const u32 iterations = std::max(1u, TARGET_PASSES_PER_SAMPLE / passCount);
 		f64 samples[SAMPLE_COUNT] = {};
+
 		for (f64& sample : samples)
 		{
 			const auto start = std::chrono::steady_clock::now();
+
 			for (u32 i = 0; i < iterations; ++i)
 			{
 				editor::SetFrameGraph(panel, view, true);
@@ -93,6 +97,7 @@ namespace
 int main()
 {
 	Measure("demo", editor::MakeDemoFrameGraph());
+
 	for (const u32 passCount : PASS_COUNTS)
 	{
 		Measure("synthetic", MakeSyntheticView(passCount));

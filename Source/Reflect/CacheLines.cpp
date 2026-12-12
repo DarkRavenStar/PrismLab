@@ -78,6 +78,7 @@ namespace reflect
 	CacheLineUse AnalyzeCacheLines(const TypeInfo& type, u32 lineBytes)
 	{
 		CacheLineUse use;
+
 		if (type.m_Type != TypeCode::STRUCT || type.m_Size == 0 || lineBytes == 0)
 		{
 			return use;
@@ -86,6 +87,7 @@ namespace reflect
 		use.m_RowBytes = type.m_Size;
 		use.m_LinesPerRow = (type.m_Size - 1) / lineBytes + 1;
 		use.m_PeriodRows = lineBytes / std::gcd(type.m_Size, lineBytes);
+
 		for (u32 row = 0; row < use.m_PeriodRows; ++row)
 		{
 			const u64 start = static_cast<u64>(row) * type.m_Size;
@@ -113,10 +115,12 @@ namespace reflect
 
 		const bool isEveryType = filter == CACHE_LINE_ALL_TYPES;
 		std::vector<const TypeInfo*> types;
+
 		for (const TypeInfo* type : registry.m_Types)
 		{
 			const bool isNamed = isEveryType ||
 				std::string_view(type->m_Name).find(filter) != std::string_view::npos;
+
 			if (type->m_Type == TypeCode::STRUCT && type->m_Size != 0 && isNamed)
 			{
 				types.push_back(type);

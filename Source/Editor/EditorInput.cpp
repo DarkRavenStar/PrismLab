@@ -27,6 +27,7 @@ namespace editor_host
 
 		applyLongPress(editor::UpdateTouchTime(touch, SDL_GetTicks()));
 		editor::TouchPhase phase = editor::TouchPhase::MOVE;
+
 		switch (event.type)
 		{
 		case SDL_EVENT_FINGER_DOWN: phase = editor::TouchPhase::DOWN; break;
@@ -61,6 +62,7 @@ namespace editor_host
 		);
 
 		applyLongPress(result);
+
 		if (result.m_HasGestureStarted)
 		{
 			// a plain release would commit the first finger's drag

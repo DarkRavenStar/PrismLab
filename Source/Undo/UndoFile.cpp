@@ -45,6 +45,7 @@ namespace undo
 			T Get()
 			{
 				T value{};
+
 				if (m_IsFailed || m_Bytes.size() - m_Position < sizeof(T))
 				{
 					m_IsFailed = true;
@@ -122,6 +123,7 @@ namespace undo
 		{
 			const UndoStep& step = steps[index];
 			const bool isRoot = index == ROOT_STEP;
+
 			if (step.m_Depth != (isRoot ? 0 : steps[step.m_Parent].m_Depth + 1))
 			{
 				return false;
@@ -188,6 +190,7 @@ namespace undo
 			const u64 stepCount = history.m_Steps.size();
 			const u64 changeCount = history.m_Changes.size();
 			const u64 byteCount = history.m_Bytes.size();
+
 			if (stepCount == 0 || history.m_Current >= stepCount ||
 				(history.m_Saved != NO_STEP && history.m_Saved >= stepCount))
 			{
@@ -195,6 +198,7 @@ namespace undo
 			}
 
 			u64 changesBefore = 0;
+
 			for (u32 i = 0; i < stepCount; ++i)
 			{
 				const UndoStep& step = history.m_Steps[i];
@@ -275,11 +279,13 @@ namespace undo
 
 		// Resolve every pointer first, so a failure leaves nothing half written.
 		std::vector<ChangeIds> ids(history.m_Changes.size());
+
 		for (std::size_t i = 0; i < history.m_Changes.size(); ++i)
 		{
 			const UndoChange& change = history.m_Changes[i];
 			ChangeIds& row = ids[i];
 			row.m_DomainIndex = IndexOfDomain(context.m_Domains, change.m_Domain);
+
 			if (row.m_DomainIndex == context.m_Domains.size())
 			{
 				return UndoFileStatus::UNKNOWN_DOMAIN;
@@ -300,6 +306,7 @@ namespace undo
 			if (change.m_Field != nullptr)
 			{
 				const reflect::TypeInfo* owner = nullptr;
+
 				if (context.m_Registry == nullptr ||
 					!FindFieldOwner(*context.m_Registry, *change.m_Field, owner, row.m_FieldIndex))
 				{
@@ -324,6 +331,7 @@ namespace undo
 		writer.Put<u32>(history.m_StepLimit);
 		writer.Put<u32>(static_cast<u32>(context.m_Domains.size()));
 		writer.Put<u32>(history.m_NextStepId);
+
 		for (const ChangeDomain* domain : context.m_Domains)
 		{
 			const std::size_t length = std::strlen(domain->m_Name);
@@ -381,12 +389,14 @@ namespace undo
 	)
 	{
 		Reader reader{ .m_Bytes = bytes };
+
 		if (reader.Get<u32>() != UNDO_FILE_MAGIC)
 		{
 			return reader.m_IsFailed ? UndoFileStatus::TRUNCATED : UndoFileStatus::BAD_MAGIC;
 		}
 
 		const u32 version = reader.Get<u32>();
+
 		if (reader.m_IsFailed)
 		{
 			return UndoFileStatus::TRUNCATED;
@@ -406,6 +416,7 @@ namespace undo
 		reader.m_Bytes = bytes.first(bytes.size() - UNDO_FILE_CHECKSUM_BYTES);
 		u64 checksum = 0;
 		std::memcpy(&checksum, bytes.data() + reader.m_Bytes.size(), UNDO_FILE_CHECKSUM_BYTES);
+
 		if (checksum != core::Fnv1a64(reader.m_Bytes.data(), reader.m_Bytes.size()))
 		{
 			return UndoFileStatus::MALFORMED;
@@ -421,6 +432,7 @@ namespace undo
 		loaded.m_StepLimit = reader.Get<u32>();
 		const u32 domainCount = reader.Get<u32>();
 		loaded.m_NextStepId = reader.Get<u32>();
+
 		if (reader.m_IsFailed)
 		{
 			return UndoFileStatus::TRUNCATED;
@@ -434,6 +446,7 @@ namespace undo
 		// The counts come from the file: bound them by the bytes that are there before reserving anything.
 		constexpr std::size_t MIN_STEP_BYTES = LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
 		constexpr std::size_t MIN_CHANGE_BYTES = PATH_CAPACITY + 30;
+
 		if (stepCount > bytes.size() / MIN_STEP_BYTES ||
 			changeCount > bytes.size() / MIN_CHANGE_BYTES || byteCount > bytes.size() ||
 			domainCount > bytes.size())
@@ -443,15 +456,18 @@ namespace undo
 
 		// The file's domain table, resolved against this build's list by name.
 		std::vector<const ChangeDomain*> fileDomains(domainCount, nullptr);
+
 		for (u32 i = 0; i < domainCount; ++i)
 		{
 			const u32 length = reader.Get<u32>();
+
 			if (length > UNDO_FILE_NAME_LIMIT)
 			{
 				return UndoFileStatus::MALFORMED;
 			}
 
 			const std::span<const u8> name = reader.GetBytes(length);
+
 			if (reader.m_IsFailed)
 			{
 				return UndoFileStatus::TRUNCATED;
@@ -469,9 +485,11 @@ namespace undo
 		}
 
 		loaded.m_Steps.resize(stepCount);
+
 		for (UndoStep& step : loaded.m_Steps)
 		{
 			const std::span<const u8> label = reader.GetBytes(LABEL_CAPACITY);
+
 			if (!label.empty())
 			{
 				std::memcpy(step.m_Label, label.data(), LABEL_CAPACITY);
@@ -491,6 +509,7 @@ namespace undo
 		}
 
 		loaded.m_Changes.resize(changeCount);
+
 		for (UndoChange& change : loaded.m_Changes)
 		{
 			const u32 domainIndex = reader.Get<u32>();
@@ -503,6 +522,7 @@ namespace undo
 			const u32 fieldIndex = reader.Get<u32>();
 			const u64 fieldNameHash = reader.Get<u64>();
 			const std::span<const u8> path = reader.GetBytes(PATH_CAPACITY);
+
 			if (!path.empty())
 			{
 				std::memcpy(change.m_Path, path.data(), PATH_CAPACITY);
@@ -514,6 +534,7 @@ namespace undo
 			change.m_OldSize = reader.Get<u32>();
 			change.m_NewBegin = reader.Get<u32>();
 			change.m_NewSize = reader.Get<u32>();
+
 			if (reader.m_IsFailed)
 			{
 				return UndoFileStatus::TRUNCATED;
@@ -525,6 +546,7 @@ namespace undo
 			}
 
 			change.m_Domain = fileDomains[domainIndex];
+
 			if (change.m_Domain == nullptr)
 			{
 				return UndoFileStatus::UNKNOWN_DOMAIN;
@@ -535,6 +557,7 @@ namespace undo
 				change.m_ValueType = context.m_Registry != nullptr
 					? reflect::FindTypeById(*context.m_Registry, valueTypeId)
 					: nullptr;
+
 				if (change.m_ValueType == nullptr)
 				{
 					return UndoFileStatus::UNKNOWN_TYPE;
@@ -546,6 +569,7 @@ namespace undo
 				const reflect::TypeInfo* owner = context.m_Registry != nullptr
 					? reflect::FindTypeById(*context.m_Registry, fieldOwnerId)
 					: nullptr;
+
 				if (owner == nullptr)
 				{
 					return UndoFileStatus::UNKNOWN_TYPE;
@@ -558,6 +582,7 @@ namespace undo
 				}
 
 				change.m_Field = &owner->m_Fields[fieldIndex];
+
 				if (change.m_ValueType != nullptr && change.m_ValueType != change.m_Field->m_Type)
 				{
 					return UndoFileStatus::UNKNOWN_FIELD;
@@ -566,6 +591,7 @@ namespace undo
 		}
 
 		const std::span<const u8> payload = reader.GetBytes(byteCount);
+
 		if (reader.m_IsFailed)
 		{
 			return UndoFileStatus::TRUNCATED;
@@ -577,6 +603,7 @@ namespace undo
 		}
 
 		loaded.m_Bytes.assign(payload.begin(), payload.end());
+
 		if (!IsConsistent(loaded))
 		{
 			return UndoFileStatus::MALFORMED;
@@ -585,6 +612,7 @@ namespace undo
 		// A fresh clock that starts after the last saved step, so the times of old and new steps stay in order.
 		const UndoHistory fresh = CreateHistory();
 		u64 lastTimeMs = 0;
+
 		for (UndoStep& step : loaded.m_Steps)
 		{
 			lastTimeMs = std::max(lastTimeMs, step.m_TimeMs);

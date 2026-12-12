@@ -39,6 +39,7 @@ namespace
 		tree.m_FirstChild.assign(rowCount, NO_ROW);
 		tree.m_NextSibling.assign(rowCount, NO_ROW);
 		tree.m_FirstRoot = NO_ROW;
+
 		for (u32 row = rowCount; row-- > 0;) // backwards, so siblings come out in row order
 		{
 			const u32 parent = sceneTables.m_Parents[row];
@@ -59,6 +60,7 @@ namespace
 		tree.m_Lines.clear();
 		u32 depth = 0;
 		u32 row = tree.m_FirstRoot;
+
 		while (row != NO_ROW)
 		{
 			const NodeHandle node = scene::HandleAt(sceneTables, row);
@@ -84,6 +86,7 @@ namespace
 			}
 
 			ImGui::PopID();
+
 			// Back up past every last child, closing the two ids of each ancestor that is left.
 			while (tree.m_NextSibling[row] == NO_ROW && sceneTables.m_Parents[row] != NO_ROW)
 			{
@@ -108,6 +111,7 @@ namespace
 		editor::OutlinerTree& tree = panel.m_Tree;
 		scene::NodeCount(panel.m_Scene); // flushes: the links are built from the current rows
 		const u64 structureVersion = panel.m_Scene.m_Runtime.m_StructureVersion;
+
 		if (tree.m_StructureVersion != structureVersion)
 		{
 			BuildTreeLinks(tree, panel.m_Scene);
@@ -216,6 +220,7 @@ namespace
 		const NodeHandle node = scene::HandleAt(sceneTables, row);
 		const bool hasChildren = panel.m_Tree.m_FirstChild[row] != NO_ROW;
 		const f32 indent = ImGui::GetStyle().IndentSpacing * static_cast<f32>(line.m_Depth);
+
 		if (line.m_Depth > 0) // Indent(0) would mean one default step
 		{
 			ImGui::Indent(indent);
@@ -233,11 +238,13 @@ namespace
 		// The visibility checkbox (and the name field) drawn over the row take their own clicks. The item call, not only
 		// the tree node flag, so that IsItemClicked below answers false for a click on the checkbox.
 		ImGui::SetNextItemAllowOverlap();
+
 		if (isRenaming)
 		{
 			ImGui::SetNextItemStorageID(line.m_OpenStateId);
 			isOpen = ImGui::TreeNodeEx(RENAME_ROW_LABEL, flags, "%s", "");
 			ImGui::SameLine();
+
 			if (panel.m_ShouldFocusRename)
 			{
 				ImGui::SetKeyboardFocusHere();
@@ -269,6 +276,7 @@ namespace
 		else
 		{
 			const bool isHidden = sceneTables.m_Runtime.m_IsShown[row] == 0;
+
 			if (isHidden)
 			{
 				ImGui::PushStyleColor
@@ -319,6 +327,7 @@ namespace
 		if (IsTreeCurrent(panel) && ImGui::BeginPopupContextItem("##context"))
 		{
 			panel.m_ContextNode = node;
+
 			if (ImGui::MenuItem("Add child"))
 			{
 				editor::OutlinerAddNode(panel, node, "New node");
@@ -335,12 +344,14 @@ namespace
 			}
 
 			ui::ItemTooltip("Type a new name for this node (F2).");
+
 			if (ImGui::MenuItem("Make root", nullptr, false, sceneTables.m_Parents[row] != NO_ROW))
 			{
 				editor::OutlinerReparent(panel, node, {});
 			}
 
 			ui::ItemTooltip("Detach this node from its parent, so it becomes a top-level node.");
+
 			if (ImGui::MenuItem("Delete", "Del"))
 			{
 				editor::OutlinerSelect(panel, node, false);
@@ -384,6 +395,7 @@ namespace
 			);
 
 			bool isVisible = sceneTables.m_IsVisible[row] != 0;
+
 			if (ImGui::Checkbox("##visible", &isVisible))
 			{
 				scene::EditSetVisible(sceneTables, panel.m_History, node, isVisible);
@@ -401,6 +413,7 @@ namespace
 		}
 
 		ImGui::PopID();
+
 		if (line.m_Depth > 0)
 		{
 			ImGui::Unindent(indent);
@@ -410,6 +423,7 @@ namespace
 	void IncludeNodeLine(editor::OutlinerPanel& panel, NodeHandle node, ImGuiListClipper& clipper)
 	{
 		const u32 row = scene::RowOf(panel.m_Scene, node);
+
 		if (row == NO_ROW)
 		{
 			return;
@@ -432,6 +446,7 @@ namespace
 	{
 		UpdateTree(panel);
 		NodeHandle dragged;
+
 		if (const ImGuiPayload* payload = ImGui::GetDragDropPayload();
 			payload != nullptr && payload->IsDataType(DRAG_PAYLOAD_TYPE))
 		{
@@ -442,6 +457,7 @@ namespace
 		panel.m_ContextNode = {}; // set again by the row whose menu is still open
 		ImGuiListClipper clipper;
 		clipper.Begin(static_cast<int>(panel.m_Tree.m_Lines.size()));
+
 		for (const NodeHandle node : heldNodes)
 		{
 			IncludeNodeLine(panel, node, clipper);
@@ -477,6 +493,7 @@ namespace
 	void DrawToolbar(editor::OutlinerPanel& panel)
 	{
 		ImGui::BeginDisabled(!scene::CanUndo(panel.m_History));
+
 		if (ImGui::Button("Undo"))
 		{
 			editor::OutlinerUndo(panel);
@@ -494,6 +511,7 @@ namespace
 
 		SameLineIfButtonFits("Redo");
 		ImGui::BeginDisabled(!scene::CanRedo(panel.m_History));
+
 		if (ImGui::Button("Redo"))
 		{
 			editor::OutlinerRedo(panel);
@@ -510,6 +528,7 @@ namespace
 		);
 
 		SameLineIfButtonFits("Add");
+
 		if (ImGui::Button("Add"))
 		{
 			std::vector<NodeHandle> selection;
@@ -533,6 +552,7 @@ namespace
 		);
 
 		SameLineIfButtonFits("Delete");
+
 		if (ImGui::Button("Delete"))
 		{
 			editor::OutlinerDeleteSelection(panel);
@@ -548,6 +568,7 @@ namespace
 		);
 
 		SameLineIfButtonFits("Save");
+
 		if (ImGui::Button("Save"))
 		{
 			editor::OutlinerRequestSave(panel);
@@ -559,6 +580,7 @@ namespace
 		);
 
 		SameLineIfButtonFits(panel.m_IsLoadConfirmPending ? "Discard and load" : "Load");
+
 		if (!panel.m_IsLoadConfirmPending)
 		{
 			if (ImGui::Button("Load"))
@@ -582,6 +604,7 @@ namespace
 
 			ui::ItemTooltip("Load the file and lose the unsaved edits.");
 			SameLineIfButtonFits("Cancel");
+
 			if (ImGui::Button("Cancel"))
 			{
 				panel.m_IsLoadConfirmPending = false;
@@ -610,6 +633,7 @@ namespace
 
 			ui::ItemTooltip("Overwrite the file named below with this scene.");
 			SameLineIfButtonFits("Cancel##save");
+
 			if (ImGui::Button("Cancel##save"))
 			{
 				panel.m_IsSaveConfirmPending = false;
@@ -619,6 +643,7 @@ namespace
 		}
 
 		ImGui::SetNextItemWidth(-1.0f);
+
 		if (ImGui::InputText("##path", panel.m_ScenePath, sizeof(panel.m_ScenePath)))
 		{
 			// the question was about the path before this change
@@ -642,9 +667,11 @@ namespace
 		const ImGuiIO& io = ImGui::GetIO();
 		// With Alt it is another shortcut (the workspace's earlier / later), and AltGr arrives as Ctrl and Alt.
 		const bool isHistoryChord = io.KeyCtrl && !io.KeyAlt;
+
 		if (isHistoryChord && ImGui::IsKeyPressed(ImGuiKey_Z, false))
 		{
 			panel.m_IsHistoryKeyConsumed = true;
+
 			if (io.KeyShift)
 			{
 				editor::OutlinerRedo(panel);
@@ -675,6 +702,7 @@ namespace
 	{
 		scene::NodeRecord record;
 		const reflect::TypeInfo* type = panel.m_NodeRecordType;
+
 		if (type == nullptr || !scene::GetNodeRecord(panel.m_Scene, panel.m_Active, record))
 		{
 			ImGui::TextDisabled("Select a node to inspect it.");
@@ -686,6 +714,7 @@ namespace
 		const scene::NodeRecord before = record;
 		std::vector<ui::FieldEdit> edits;
 		ui::DrawInspector(panel.m_NodeRecordRows, &record, type->m_Id, edits);
+
 		for (const ui::FieldEdit& edit : edits)
 		{
 			ui::ApplyFieldEdit(&record, edit, true);
@@ -693,6 +722,7 @@ namespace
 
 		const bool isChanged = !edits.empty();
 		const bool isButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+
 		if (isChanged)
 		{
 			const bool isContinuation = panel.m_IsInspectorDragging && isButtonDown;
@@ -744,9 +774,11 @@ namespace editor
 		panel.m_Registry = engine.m_Registry;
 		panel.m_NodeRecordType = nullptr;
 		panel.m_NodeRecordRows.clear();
+
 		if (engine.m_Registry != nullptr)
 		{
 			panel.m_NodeRecordType = scene::NodeRecordType(*engine.m_Registry);
+
 			if (panel.m_NodeRecordType != nullptr)
 			{
 				ui::BuildInspectorRows(*panel.m_NodeRecordType, panel.m_NodeRecordRows);
@@ -846,6 +878,7 @@ namespace editor
 	void OutlinerBeginRename(OutlinerPanel& panel, NodeHandle node)
 	{
 		scene::NodeRecord record;
+
 		if (!scene::GetNodeRecord(panel.m_Scene, node, record))
 		{
 			return;
@@ -893,6 +926,7 @@ namespace editor
 
 		// Older edits may name nodes that a later undo would resurrect out of order.
 		DropHistory(panel, node.m_Generation != 0);
+
 		if (node.m_Generation != 0)
 		{
 			OutlinerSelect(panel, node, false);
@@ -907,6 +941,7 @@ namespace editor
 		scene::CollectSelection(panel.m_Scene, selection);
 		// One batch: a selected node inside another selected subtree goes with it, and the rows are flushed once.
 		scene::DestroyNodes(panel.m_Scene, selection);
+
 		if (!selection.empty())
 		{
 			DropHistory(panel, true);
@@ -934,6 +969,7 @@ namespace editor
 	bool OutlinerSave(OutlinerPanel& panel)
 	{
 		std::string error;
+
 		if (panel.m_Registry == nullptr ||
 			!scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
 		{
@@ -983,6 +1019,7 @@ namespace editor
 	bool OutlinerLoad(OutlinerPanel& panel)
 	{
 		std::string error;
+
 		if (panel.m_Registry == nullptr ||
 			!scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
 		{
@@ -1031,6 +1068,7 @@ namespace editor
 		HandleShortcuts(panel);
 		DrawToolbar(panel);
 		const u32 nodeCount = scene::NodeCount(panel.m_Scene); // flushes
+
 		// Counting the selected rows is O(rows): only after an edit (every selection change counts as one).
 		if (panel.m_SelectionCountVersion != panel.m_Scene.m_Runtime.m_Version)
 		{
@@ -1039,6 +1077,7 @@ namespace editor
 		}
 
 		ImGui::TextDisabled("%u nodes, %u selected", nodeCount, panel.m_SelectionCount);
+
 		if (!panel.m_Status.empty())
 		{
 			ImGui::SameLine();
@@ -1063,6 +1102,7 @@ namespace editor
 			const f32 rest = std::max(ROOT_DROP_MIN_HEIGHT, ImGui::GetContentRegionAvail().y);
 			ImGui::InvisibleButton("##root-drop", ImVec2(-1.0f, rest));
 			ui::ItemTooltip("Drop a node here to detach it from its parent and make it a root.");
+
 			if (ImGui::BeginDragDropTarget())
 			{
 				if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE))

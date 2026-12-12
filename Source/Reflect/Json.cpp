@@ -135,10 +135,12 @@ namespace reflect
 			}
 
 			value = 0;
+
 			for (int i = 0; i < 4; ++i)
 			{
 				const char character = r.m_Text[r.m_Position++];
 				value <<= 4;
+
 				if (character >= '0' && character <= '9')
 				{
 					value |= static_cast<u32>(character - '0');
@@ -165,9 +167,11 @@ namespace reflect
 		{
 			const size_t begin = r.m_Position;
 			size_t end = begin;
+
 			while (end < r.m_Text.size())
 			{
 				const char c = r.m_Text[end];
+
 				if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' ||
 					c == 'E')
 				{
@@ -187,6 +191,7 @@ namespace reflect
 		bool ParseNumber(JsonReader& r, f64& value)
 		{
 			const std::string_view span = FindNumberSpan(r);
+
 			if (span.empty())
 			{
 				return Fail(r, "expected a number");
@@ -197,6 +202,7 @@ namespace reflect
 			char shortText[SHORT_NUMBER_BYTES];
 			std::string longText;
 			const char* text = shortText;
+
 			if (span.size() < sizeof(shortText))
 			{
 				std::memcpy(shortText, span.data(), span.size());
@@ -210,6 +216,7 @@ namespace reflect
 
 			char* end = nullptr;
 			value = std::strtod(text, &end);
+
 			if (end != text + span.size())
 			{
 				return Fail(r, "expected a number");
@@ -277,6 +284,7 @@ namespace reflect
 	static void EndJsonObject(JsonWriter& w)
 	{
 		--w.m_Depth;
+
 		if (!w.m_IsFirstItem)
 		{
 			WriteNewline(w);
@@ -297,6 +305,7 @@ namespace reflect
 	static void EndJsonArray(JsonWriter& w)
 	{
 		--w.m_Depth;
+
 		if (!w.m_IsFirstItem)
 		{
 			WriteNewline(w);
@@ -345,9 +354,11 @@ namespace reflect
 		std::string& out = *w.m_Output;
 		out.push_back('"');
 		size_t runStart = 0; // start of the current run of characters that need no escape
+
 		for (size_t i = 0; i < value.size(); ++i)
 		{
 			const unsigned char c = static_cast<unsigned char>(value[i]);
+
 			if (c >= FIRST_UNESCAPED_CHARACTER && c != '"' && c != '\\')
 			{
 				continue;
@@ -355,6 +366,7 @@ namespace reflect
 
 			out.append(value.data() + runStart, i - runStart);
 			runStart = i + 1;
+
 			switch (c)
 			{
 			case '"': out.append("\\\""); break;
@@ -398,6 +410,7 @@ namespace reflect
 		case TypeCode::ENUM:
 		{
 			const i64 number = ReadEnum(value, type);
+
 			if (const EnumValue* namedValue = FindEnumValue(type, number))
 			{
 				WriteJsonString(w, namedValue->m_Name);
@@ -411,9 +424,11 @@ namespace reflect
 		}
 		case TypeCode::STRUCT:
 			BeginJsonObject(w);
+
 			for (u32 i = 0; i < type.m_FieldCount; ++i)
 			{
 				const FieldInfo& field = type.m_Fields[i];
+
 				if (field.m_Flags & field_flags::TRANSIENT)
 				{
 					continue;
@@ -435,11 +450,13 @@ namespace reflect
 	static void WriteJsonField(JsonWriter& w, const void* object, const FieldInfo& field)
 	{
 		const char* fieldAddress = static_cast<const char*>(object) + field.m_Offset;
+
 		switch (field.m_Container)
 		{
 		case ContainerType::NONE: WriteJsonValue(w, fieldAddress, *field.m_Type); break;
 		case ContainerType::ARRAY:
 			BeginJsonArray(w);
+
 			for (u32 i = 0; i < field.m_Count; ++i)
 			{
 				WriteJsonValue
@@ -460,6 +477,7 @@ namespace reflect
 			const u64 count = field.m_VectorOperations->m_ElementCount(vector);
 			const char* data = static_cast<const char*>(field.m_VectorOperations->m_Data(vector));
 			BeginJsonArray(w);
+
 			for (u64 i = 0; i < count; ++i)
 			{
 				WriteJsonValue(w, data + i * field.m_ElementSize, *field.m_Type);
@@ -526,6 +544,7 @@ namespace reflect
 	static bool ReadUnicodeEscape(JsonReader& r, std::string& value)
 	{
 		u32 codePoint = 0;
+
 		if (!ReadFourHexDigits(r, codePoint))
 		{
 			return false;
@@ -539,12 +558,14 @@ namespace reflect
 		if (codePoint >= 0xD800 && codePoint < 0xDC00)
 		{
 			u32 lowSurrogate = 0;
+
 			if (r.m_Text.substr(r.m_Position, 2) != "\\u")
 			{
 				return Fail(r, "lone surrogate in \\u escape");
 			}
 
 			r.m_Position += 2;
+
 			if (!ReadFourHexDigits(r, lowSurrogate) || lowSurrogate < 0xDC00 ||
 				lowSurrogate >= 0xE000)
 			{
@@ -568,10 +589,12 @@ namespace reflect
 
 		++r.m_Position;
 		value.clear();
+
 		while (true)
 		{
 			// Copy the run up to the next quote, backslash or control character in one append.
 			size_t runEnd = r.m_Position;
+
 			while (runEnd < r.m_Text.size() && r.m_Text[runEnd] != '"' &&
 				   r.m_Text[runEnd] != '\\' &&
 				   static_cast<unsigned char>(r.m_Text[runEnd]) >= FIRST_UNESCAPED_CHARACTER)
@@ -581,6 +604,7 @@ namespace reflect
 
 			value.append(r.m_Text.data() + r.m_Position, runEnd - r.m_Position);
 			r.m_Position = runEnd;
+
 			if (r.m_Position >= r.m_Text.size())
 			{
 				return Fail(r, "unterminated string");
@@ -599,12 +623,14 @@ namespace reflect
 			}
 
 			++r.m_Position; // backslash
+
 			if (r.m_Position >= r.m_Text.size())
 			{
 				return Fail(r, "unterminated string");
 			}
 
 			const char escapeCharacter = r.m_Text[r.m_Position++];
+
 			switch (escapeCharacter)
 			{
 			case '"':
@@ -637,6 +663,7 @@ namespace reflect
 	static bool ReadJsonBool(JsonReader& r, bool& value)
 	{
 		SkipJsonWhitespace(r);
+
 		if (ReadLiteral(r, "true"))
 		{
 			value = true;
@@ -659,6 +686,7 @@ namespace reflect
 		SkipJsonWhitespace(r);
 		const std::string_view span = FindNumberSpan(r);
 		const auto result = std::from_chars(span.data(), span.data() + span.size(), value);
+
 		if (result.ec != std::errc() || result.ptr != span.data() + span.size() || span.empty())
 		{
 			return Fail
@@ -679,6 +707,7 @@ namespace reflect
 		SkipJsonWhitespace(r);
 		const std::string_view span = FindNumberSpan(r);
 		const auto result = std::from_chars(span.data(), span.data() + span.size(), value);
+
 		if (result.ec != std::errc() || result.ptr != span.data() + span.size() || span.empty())
 		{
 			return Fail
@@ -697,6 +726,7 @@ namespace reflect
 	static bool ReadJsonF32(JsonReader& r, f32& value)
 	{
 		f64 number = 0;
+
 		if (!ReadJsonF64(r, number))
 		{
 			return false;
@@ -715,6 +745,7 @@ namespace reflect
 	static bool ReadJsonF64(JsonReader& r, f64& value)
 	{
 		SkipJsonWhitespace(r);
+
 		if (ReadLiteral(r, "null"))
 		{
 			value = std::nan("");
@@ -723,6 +754,7 @@ namespace reflect
 		}
 
 		f64 number = 0;
+
 		if (!ParseNumber(r, number))
 		{
 			return false;
@@ -746,6 +778,7 @@ namespace reflect
 		}
 
 		const char c = r.m_Text[r.m_Position];
+
 		if (c == '"')
 		{
 			return ReadJsonString(r, r.m_KeyBuffer);
@@ -761,6 +794,7 @@ namespace reflect
 			const char closingCharacter = c == '{' ? '}' : ']';
 			++r.m_Position;
 			bool isFirst = true;
+
 			while (true)
 			{
 				if (PeekJsonCharacter(r, closingCharacter))
@@ -777,6 +811,7 @@ namespace reflect
 				}
 
 				isFirst = false;
+
 				if (c == '{' && !ReadJsonKey(r, r.m_KeyBuffer))
 				{
 					return false;
@@ -832,6 +867,7 @@ namespace reflect
 		case TypeCode::I64:
 		{
 			i64 number = 0;
+
 			if (!ReadJsonI64(r, number))
 			{
 				return false;
@@ -851,6 +887,7 @@ namespace reflect
 		case TypeCode::U64:
 		{
 			u64 number = 0;
+
 			if (!ReadJsonU64(r, number))
 			{
 				return false;
@@ -877,6 +914,7 @@ namespace reflect
 				}
 
 				const EnumValue* named = FindEnumValue(type, r.m_KeyBuffer);
+
 				if (!named)
 				{
 					return Fail(r, "unknown enum value name");
@@ -888,6 +926,7 @@ namespace reflect
 			}
 
 			i64 number = 0;
+
 			if (!ReadJsonI64(r, number))
 			{
 				return false;
@@ -911,9 +950,11 @@ namespace reflect
 
 			bool isOk = ExpectJsonCharacter(r, '{');
 			bool first = true;
+
 			while (isOk && AdvanceToNextJsonMember(r, first))
 			{
 				first = false;
+
 				if (!ReadJsonKey(r, r.m_KeyBuffer))
 				{
 					isOk = false;
@@ -940,6 +981,7 @@ namespace reflect
 	static bool ReadJsonField(JsonReader& r, void* object, const FieldInfo& field)
 	{
 		char* base = static_cast<char*>(object) + field.m_Offset;
+
 		if (field.m_Container == ContainerType::NONE)
 		{
 			return ReadJsonValue(r, base, *field.m_Type);
@@ -956,6 +998,7 @@ namespace reflect
 		}
 
 		u64 index = 0;
+
 		while (true)
 		{
 			if (PeekJsonCharacter(r, ']'))
@@ -975,6 +1018,7 @@ namespace reflect
 				// geometric growth inside std::vector keeps this amortised
 				field.m_VectorOperations->m_Resize(base, index + 1);
 				char* data = static_cast<char*>(field.m_VectorOperations->m_Data(base));
+
 				if (!ReadJsonValue(r, data + index * field.m_ElementSize, *field.m_Type))
 				{
 					return false;
@@ -1006,6 +1050,7 @@ namespace reflect
 		reader.m_Text = text;
 		reader.m_Options = options;
 		JsonResult result;
+
 		if (ReadJsonValue(reader, object, type) && SkipJsonWhitespace(reader))
 		{
 			Fail(reader, "trailing characters after the value");

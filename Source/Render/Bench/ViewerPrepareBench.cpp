@@ -24,9 +24,11 @@ namespace
 		prepare(); // warms the reused buffers
 		const u32 iterations = std::max(1u, TARGET_DRAWS_PER_SAMPLE / drawCount);
 		f64 samples[SAMPLE_COUNT] = {};
+
 		for (u32 sample = 0; sample < SAMPLE_COUNT; ++sample)
 		{
 			const auto start = std::chrono::steady_clock::now();
+
 			for (u32 iteration = 0; iteration < iterations; ++iteration)
 			{
 				prepare();
@@ -48,6 +50,7 @@ namespace
 		materials[3].m_AlphaMode = render::AlphaMode::BLEND;
 		materials[1].m_IsDoubleSided = true;
 		std::vector<render::ViewerDraw> draws(drawCount);
+
 		for (u32 index = 0; index < drawCount; ++index)
 		{
 			render::ViewerDraw& draw = draws[index];

@@ -30,6 +30,7 @@ namespace render
 			constexpr size_t VALUE_OFFSET = NEEDLE_LENGTH + sizeof(i32);
 
 			const size_t limit = static_cast<size_t>(std::min<u64>(size, HEADER_SEARCH_LIMIT));
+
 			for (size_t i = 0; i + VALUE_OFFSET < limit; ++i)
 			{
 				if (std::memcmp(data + i, NEEDLE, NEEDLE_LENGTH) == 0)
@@ -56,6 +57,7 @@ namespace render
 	bool IsExrWithinPixelLimit(const u8* data, u64 size)
 	{
 		EXRVersion version;
+
 		if (data == nullptr || size == 0 ||
 			ParseEXRVersionFromMemory(&version, data, static_cast<size_t>(size)) != TINYEXR_SUCCESS)
 		{
@@ -72,11 +74,13 @@ namespace render
 		const i64 width = i64{ header.data_window.max_x } - header.data_window.min_x + 1;
 		const i64 height = i64{ header.data_window.max_y } - header.data_window.min_y + 1;
 		FreeEXRHeader(&header);
+
 		if (error != nullptr)
 		{
 			CORE_LOG_ERROR("render: EXR header not read: %s", error);
 			FreeEXRErrorMessage(error);
 			const i32 compression = FindExrCompression(data, size);
+
 			if (compression > TINYEXR_COMPRESSIONTYPE_PIZ)
 			{
 				CORE_LOG_ERROR
@@ -101,6 +105,7 @@ namespace render
 		int w = 0;
 		int h = 0;
 		const char* error = nullptr;
+
 		// tinyexr limits each side only and allocates from the header's size.
 		if (!IsExrWithinPixelLimit(data, size))
 		{
@@ -128,6 +133,7 @@ namespace render
 		height = static_cast<u32>(h);
 		const size_t pixelCount = static_cast<size_t>(w) * static_cast<size_t>(h);
 		rgb.resize(pixelCount * 3);
+
 		for (size_t i = 0; i < pixelCount; ++i)
 		{
 			rgb[i * 3 + 0] = rgba[i * 4 + 0];

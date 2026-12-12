@@ -46,6 +46,7 @@ namespace
 		}
 
 		const auto start = Clock::now();
+
 		while (MicrosecondsSince(start) < static_cast<double>(microseconds))
 		{
 		}
@@ -83,16 +84,19 @@ int main(int argc, char** argv)
 	std::printf("%6s %8s %9s %9s %9s %9s\n", "jobs", "gap_us", "p50", "p90", "p99", "max");
 	jobs::JobSystem system(workerCount);
 	std::atomic<u64> sink{ 0 };
+
 	for (u32 burstJobCount : BURST_JOB_COUNTS)
 	{
 		for (u32 gapMicroseconds : GAP_MICROSECONDS)
 		{
 			std::vector<double> samples;
 			samples.reserve(roundCount);
+
 			for (u32 roundIndex = 0; roundIndex < roundCount + WARMUP_ROUND_COUNT; ++roundIndex)
 			{
 				const auto start = Clock::now();
 				jobs::Counter counter;
+
 				for (u32 i = 0; i < burstJobCount; ++i)
 				{
 					jobs::Submit
@@ -103,6 +107,7 @@ int main(int argc, char** argv)
 						[&sink]()
 						{
 							u64 state = 1;
+
 							for (u32 k = 0; k < JOB_SPIN_ITERATIONS; ++k)
 							{
 								state = state * 6364136223846793005ull + 1442695040888963407ull;
@@ -115,6 +120,7 @@ int main(int argc, char** argv)
 
 				jobs::Wait(system, counter);
 				const double roundMicroseconds = MicrosecondsSince(start);
+
 				if (roundIndex >= WARMUP_ROUND_COUNT)
 				{
 					samples.push_back(roundMicroseconds);

@@ -27,6 +27,7 @@ namespace render
 
 			char shaderDirectory[512];
 			DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+
 			if (!LoadShaderBlobs
 				(
 					shaderDirectory,
@@ -83,6 +84,7 @@ namespace render
 	{
 		preview.m_HasTriedCreate = true;
 		preview.m_Context = context;
+
 		if (!CreateMaterialPreview
 			(
 				preview.m_Preview,
@@ -166,6 +168,7 @@ namespace render
 		const bool isResizeDue =
 			preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
 			preview.m_SizeTracker.m_CurrentHeight != preview.m_Preview.m_Renderer.m_Height;
+
 		if (isResizeDue && preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
 		{
 			// The wrapper shows the colour target the resize releases: it goes first (a null texture renders again below).
@@ -192,6 +195,7 @@ namespace render
 			preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedCamera != input.m_Camera ||
 			preview.m_RenderedShape != input.m_Shape || preview.m_Width != width ||
 			preview.m_Height != height || preview.m_Texture == nullptr;
+
 		if (!changed)
 		{
 			return preview.m_Texture;
@@ -200,6 +204,7 @@ namespace render
 		SetPreviewYaw(preview.m_Preview, input.m_Yaw);
 		SetPreviewCamera(preview.m_Preview, input.m_Camera);
 		bool isShown = false;
+
 		if (canZeroReadback)
 		{
 			if (!preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
@@ -278,6 +283,7 @@ namespace render
 		{
 			DestroyMaterial(preview.m_Program);
 			DestroyMaterialPreview(preview.m_Preview);
+
 			if (preview.m_OwnsGpu)
 			{
 				material::ShaderServiceDestroy(preview.m_Service);

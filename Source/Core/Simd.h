@@ -326,6 +326,7 @@ namespace core::simd
 		inline Float4 PerLane(Float4 a, Float4 b, Operation operation)
 		{
 			Float4 out;
+
 			for (u32 i = 0; i < 4; ++i)
 			{
 				out.m_Lanes[i] = operation(a.m_Lanes[i], b.m_Lanes[i]);
@@ -447,6 +448,7 @@ namespace core::simd
 	inline u32 MoveMask(Float4 mask)
 	{
 		u32 bits = 0;
+
 		for (u32 i = 0; i < 4; ++i)
 		{
 			bits |= (mask.m_Lanes[i] != 0.0f ? 1u : 0u) << i;
@@ -457,6 +459,7 @@ namespace core::simd
 	inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
 	{
 		Float4 out;
+
 		for (u32 i = 0; i < 4; ++i)
 		{
 			out.m_Lanes[i] = mask.m_Lanes[i] != 0.0f ? whenTrue.m_Lanes[i] : whenFalse.m_Lanes[i];
@@ -468,6 +471,7 @@ namespace core::simd
 	{
 		Float4* rows[4] = { &r0, &r1, &r2, &r3 };
 		f32 values[4][4];
+
 		for (u32 row = 0; row < 4; ++row)
 		{
 			Store(values[row], *rows[row]);

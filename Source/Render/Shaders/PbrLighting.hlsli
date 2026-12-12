@@ -119,9 +119,11 @@ float3 BackdropRadiance(float3 direction)
 		g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(normalize(direction)), 0)
 			.rgb;
 	const float peak = g_Frame.exposureAndSpecularMip.w;
+
 	if (peak > 0.0)
 	{
 		const float luminance = dot(radiance, float3(0.2126, 0.7152, 0.0722));
+
 		if (luminance > peak)
 		{
 			const float excess = luminance - peak;
@@ -150,6 +152,7 @@ float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
 	const float4 clip = mul(g_Frame.shadowViewProjection, float4(offsetPosition, 1.0));
 	const float2 uv = clip.xy * float2(0.5, -0.5) + 0.5;
 	const float receiverDepth = clip.z - g_Frame.shadowParameters.x;
+
 	if (any(uv < 0.0) || any(uv > 1.0) || clip.z > 1.0)
 	{
 		return 1.0;
@@ -159,11 +162,13 @@ float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
 	// The texel the receiver falls into, in whole texels: the box is centred on it.
 	const float2 centerTexel = floor(uv / g_Frame.shadowParameters.z);
 	float lit = 0.0;
+
 	// A gather compares the four texels of a 2 x 2 block. radius + 1 blocks per axis cover one texel more than the box is
 	// wide, so the last column and the last row of blocks count only their first texels: every texel of the box counts once.
 	for (int y = -radius; y <= radius; y += 2)
 	{
 		const float hasSecondRow = y < radius ? 1.0 : 0.0;
+
 		for (int x = -radius; x <= radius; x += 2)
 		{
 			const float hasSecondColumn = x < radius ? 1.0 : 0.0;
@@ -275,12 +280,14 @@ DirectLighting ShadeDirectLights(
 	result.base = float3(0.0, 0.0, 0.0);
 	result.coat = float3(0.0, 0.0, 0.0);
 	const uint lightCount = min((uint)g_Frame.lightInfo.x, (uint)PRISMLAB_MAX_LIGHTS);
+
 	for (uint i = 0; i < lightCount; ++i)
 	{
 		const PunctualLight light = g_Frame.lights[i];
 		const uint type = (uint)(light.directionType.w + 0.5);
 		float3 toLight;
 		float attenuation = 1.0;
+
 		if (type == 0)
 		{
 			toLight = -light.directionType.xyz;
@@ -291,6 +298,7 @@ DirectLighting ShadeDirectLights(
 			const float distance = max(length(offset), 0.01);
 			toLight = offset / distance;
 			attenuation = 1.0 / (distance * distance);
+
 			if (light.positionRange.w > 0.0)
 			{
 				const float ratio = distance / light.positionRange.w;
@@ -313,12 +321,14 @@ DirectLighting ShadeDirectLights(
 		const float normalDotLight = saturate(dot(normal, toLight));
 		const float coatNormalDotLight =
 			surface.clearcoat > 0.0 ? saturate(dot(surface.clearcoatNormal, toLight)) : 0.0;
+
 		if ((normalDotLight <= 0.0 && coatNormalDotLight <= 0.0) || attenuation <= 0.0)
 		{
 			continue;
 		}
 
 		float visibility = 1.0;
+
 		if (light.spotScaleOffset.z > 0.5)
 		{
 			visibility = ShadowVisibility(worldPosition, normal, toLight);
@@ -327,6 +337,7 @@ DirectLighting ShadeDirectLights(
 		const float3 halfVector = normalize(view + toLight);
 		const float viewDotHalf = saturate(dot(view, halfVector));
 		const float3 lightColor = light.colorIntensity.rgb * (attenuation * visibility);
+
 		if (normalDotLight > 0.0)
 		{
 			const float normalDotHalf = saturate(dot(normal, halfVector));
@@ -411,6 +422,7 @@ float3 ShadePbrSurfaceWeighted(
 
 	const float3 baseLayer =
 		(diffuseColor * irradiance + specular) * surface.occlusion + direct.base + surface.emissive;
+
 	if (surface.clearcoat <= 0.0)
 	{
 		return baseLayer;

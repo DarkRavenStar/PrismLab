@@ -53,6 +53,7 @@ namespace
 
 				const u8* texel =
 					&source.m_Rgba[(static_cast<size_t>(sourceY) * source.m_Width + sourceX) * 4];
+
 				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 				{
 					const bool decodeChannel = linearLight && c < 3;
@@ -70,6 +71,7 @@ namespace
 	void RenormalizeNormalTexel(const f32 (&average)[CHANNEL_COUNT], u8* destination)
 	{
 		f32 vector[3];
+
 		for (u32 c = 0; c < 3; ++c)
 		{
 			// the mean of the stored values -> [-1, 1]
@@ -104,9 +106,11 @@ namespace
 		next.m_Rgba.resize(static_cast<size_t>(next.m_Width) * next.m_Height * CHANNEL_COUNT);
 		const bool linearLight = isSrgb && role == render::TextureRole::COLOR;
 		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SrgbDecodeTable();
+
 		for (u32 y = 0; y < next.m_Height; ++y)
 		{
 			const render::MipFootprint rows = render::GetMipFootprint(source.m_Height, y);
+
 			for (u32 x = 0; x < next.m_Width; ++x)
 			{
 				const render::MipFootprint columns = render::GetMipFootprint(source.m_Width, x);
@@ -118,6 +122,7 @@ namespace
 
 				u8* destination = &next.m_Rgba[(static_cast<size_t>(y) * next.m_Width + x) * 4];
 				f32 average[CHANNEL_COUNT];
+
 				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 				{
 					average[c] = sum[c] / totalWeight;
@@ -176,6 +181,7 @@ namespace
 		const auto encodeRows = [&](u32 begin, u32 end, u32 chunk)
 		{
 			MARK_UNUSED(chunk);
+
 			for (u32 row = begin; row < end && !IsCancelRequested(options); ++row)
 			{
 				const bool ok = render::EncodeBlockRows
@@ -215,6 +221,7 @@ namespace render
 	u32 FullMipCount(u32 width, u32 height)
 	{
 		u32 levels = 1;
+
 		for (u32 size = std::max(width, height); size > 1; size >>= 1)
 		{
 			++levels;
@@ -242,6 +249,7 @@ namespace render
 		const TextureFormat rgba8 = isColor ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8;
 		const TextureFormat bc7 = isColor ? TextureFormat::BC7_SRGB : TextureFormat::BC7;
 		const TextureFormat astc = isColor ? TextureFormat::ASTC_4X4_SRGB : TextureFormat::ASTC_4X4;
+
 		if (!CanBlockCompress(width, height))
 		{
 			return rgba8;
@@ -303,6 +311,7 @@ namespace render
 			{
 				// metallic-roughness, specular, clearcoat and roughness stay four-channel data
 				u32 use = USE_DATA;
+
 				if (slot == PBR_SLOT_BASE_COLOR || slot == PBR_SLOT_EMISSIVE ||
 					slot == PBR_SLOT_SPECULAR_COLOR)
 				{
@@ -322,6 +331,7 @@ namespace render
 		}
 
 		std::vector<TextureRole> roles(model.m_Images.size(), TextureRole::DATA);
+
 		for (size_t i = 0; i < roles.size(); ++i)
 		{
 			if (usage[i] == USE_NORMAL)
@@ -350,6 +360,7 @@ namespace render
 	)
 	{
 		std::vector<MipImage> chain;
+
 		if (rgba == nullptr || width == 0 || height == 0)
 		{
 			return chain;
@@ -362,6 +373,7 @@ namespace render
 		base.m_Height = height;
 		base.m_Rgba.assign(rgba, rgba + static_cast<size_t>(width) * height * CHANNEL_COUNT);
 		chain.push_back(std::move(base));
+
 		for (u32 level = 1; level < levels; ++level)
 		{
 			chain.push_back(Downsample(chain.back(), role, isSrgb));
@@ -381,6 +393,7 @@ namespace render
 	)
 	{
 		result = {};
+
 		if (IsCancelRequested(options))
 		{
 			return false;
@@ -393,6 +406,7 @@ namespace render
 
 		const bool isUncompressed =
 			format == TextureFormat::RGBA8 || format == TextureFormat::RGBA8_SRGB;
+
 		if (!isUncompressed && (!IsBlockCompressed(format) || !CanBlockCompress(width, height)))
 		{
 			return false;
@@ -419,6 +433,7 @@ namespace render
 		u32 mipWidth = width;
 		u32 mipHeight = height;
 		const u32 mipCount = FullMipCount(width, height);
+
 		for (u32 index = 0; index < mipCount; ++index)
 		{
 			CompressedLevel level;
@@ -437,6 +452,7 @@ namespace render
 		mip.m_Width = width;
 		mip.m_Height = height;
 		mip.m_Rgba.assign(rgba, rgba + static_cast<size_t>(width) * height * CHANNEL_COUNT);
+
 		for (u32 index = 0; index < mipCount; ++index)
 		{
 			if (IsCancelRequested(options))
@@ -447,6 +463,7 @@ namespace render
 			}
 
 			u8* destination = result.m_Data.data() + result.m_Levels[index].m_Offset;
+
 			if (!IsBlockCompressed(format))
 			{
 				std::memcpy(destination, mip.m_Rgba.data(), mip.m_Rgba.size());
@@ -483,6 +500,7 @@ namespace render
 		}
 
 		const CompressedLevel& info = texture.m_Levels[level];
+
 		if (info.m_Width == 0 || info.m_Height == 0 || info.m_Offset > texture.m_Data.size() ||
 			info.m_Size > texture.m_Data.size() - info.m_Offset)
 		{
@@ -490,6 +508,7 @@ namespace render
 		}
 
 		const u64 pixelCount = static_cast<u64>(info.m_Width) * info.m_Height;
+
 		if (pixelCount > std::numeric_limits<size_t>::max() / CHANNEL_COUNT)
 		{
 			return false;
@@ -506,6 +525,7 @@ namespace render
 
 		rgba.assign(rgbaBytes, 0);
 		const u8* source = texture.m_Data.data() + info.m_Offset;
+
 		if (!IsBlockCompressed(texture.m_Format))
 		{
 			if (info.m_Size != rgba.size())
@@ -534,6 +554,7 @@ namespace render
 	{
 		f64 squaredError = 0.0;
 		u64 samples = 0;
+
 		for (u64 pixel = 0; pixel < pixelCount; ++pixel)
 		{
 			for (u32 c = 0; c < CHANNEL_COUNT; ++c)

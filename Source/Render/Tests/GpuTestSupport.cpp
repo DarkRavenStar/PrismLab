@@ -93,6 +93,7 @@ namespace render::gputest
 
 		const bool ok = SDL_SavePNG(surface, path.c_str());
 		SDL_DestroySurface(surface);
+
 		if (!ok)
 		{
 			std::fprintf(stderr, "cannot write %s: %s\n", path.c_str(), SDL_GetError());
@@ -109,6 +110,7 @@ namespace render::gputest
 	{
 		PictureDifference result;
 		const size_t pixels = std::min(a.size(), b.size()) / 4;
+
 		if (pixels == 0)
 		{
 			return result;
@@ -116,9 +118,11 @@ namespace render::gputest
 
 		f64 sum = 0.0;
 		u32 badCount = 0;
+
 		for (size_t p = 0; p < pixels; ++p)
 		{
 			u32 worst = 0;
+
 			for (u32 c = 0; c < 3; ++c)  // alpha is always 255
 			{
 				const u32 d = static_cast<u32>

@@ -178,6 +178,7 @@ namespace
 		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
 		PreparePanels(*panels);
 		g_LoggedDeviceCount = 0;
+
 		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, panelBits); ++frame)
 		{
 			UpdatePanels(*panels, editorGpu, inputs, panelBits);
@@ -187,6 +188,7 @@ namespace
 		Check(AreDrawn(*panels, panelBits), "every panel drew its picture");
 		Check(g_LoggedDeviceCount == 1u, "the renderer created one device");
 		Check(editorGpu.m_DeviceCreateCount == 1, "EditorGpu counts one device creation");
+
 		if ((panelBits & MODEL_VIEWER_BIT) != 0)
 		{
 			pictures.m_ModelViewer = panels->m_ModelViewerGpu.m_Pixels;
@@ -219,6 +221,7 @@ namespace
 	)
 	{
 		bool isFlat = true;
+
 		for (size_t byte = 4; byte < shared.size() && isFlat; ++byte)
 		{
 			isFlat = shared[byte] == shared[byte % 4];
@@ -244,6 +247,7 @@ namespace
 	{
 		const std::string path = std::string(folder) + "/" + name;
 		SDL_Surface* surface = nullptr;
+
 		if (rgba.size() == static_cast<size_t>(width) * height * 4)
 		{
 			const int pitch = static_cast<int>(width * 4);
@@ -271,6 +275,7 @@ namespace
 		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
 		PreparePanels(*panels);
 		g_LoggedDeviceCount = 0;
+
 		for (int frame = 0; frame < FAILED_DEVICE_FRAME_COUNT; ++frame)
 		{
 			UpdatePanels(*panels, editorGpu, inputs, ALL_PANEL_BITS);
@@ -318,6 +323,7 @@ namespace
 		}
 
 		render::Device device;
+
 		if (!render::CreateDevice(device, {}))
 		{
 			std::printf("SKIP: no GPU device\n");
@@ -332,6 +338,7 @@ namespace
 			render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs);
 
 		render::DestroyDevice(device);
+
 		if (!hasShaders)
 		{
 			std::printf("SKIP: no compiled shaders in %s\n", shaderDirectory);
@@ -345,6 +352,7 @@ int main(int argumentCount, char** arguments)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0); // a crash must not swallow the progress lines
 	core::SetLogSink(CountDevicesLogSink, nullptr);
+
 	// The test holds the video subsystem, as the editor does: a device that had to initialise it quits it when it is
 	// destroyed, and the SDL_Renderer goes with it.
 	if (!SDL_Init(SDL_INIT_VIDEO))
@@ -360,6 +368,7 @@ int main(int argumentCount, char** arguments)
 	}
 
 	const std::unique_ptr<editor::IDocument> document = editor::MakeScene("pbr");
+
 	if (document != nullptr)
 	{
 		document->Update();
@@ -399,6 +408,7 @@ int main(int argumentCount, char** arguments)
 	CheckSamePicture(shared.m_ModelViewer, alone.m_ModelViewer, "model viewer picture");
 	CheckSamePicture(shared.m_Stress, alone.m_Stress, "stress picture");
 	CheckSamePicture(shared.m_Preview, alone.m_Preview, "material preview picture");
+
 	if (argumentCount > 1)
 	{
 		const char* folder = arguments[1];

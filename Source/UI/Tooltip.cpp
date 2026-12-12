@@ -18,6 +18,7 @@ namespace
 	{
 		const bool hasText = text != nullptr && text[0] != '\0';
 		const bool hasLastLine = lastLine != nullptr && lastLine[0] != '\0';
+
 		if (!g_AreTooltipsShown || (!hasText && !hasLastLine) ||
 			ImGui::GetDragDropPayload() != nullptr)
 		{
@@ -34,6 +35,7 @@ namespace
 		}
 
 		ImGui::PushTextWrapPos(ImGui::GetFontSize() * WRAP_WIDTH_IN_FONT_HEIGHTS);
+
 		if (hasText)
 		{
 			ImGui::TextUnformatted(text);

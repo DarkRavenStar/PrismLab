@@ -33,6 +33,7 @@ namespace undo
 		const u32 stepCount = static_cast<u32>(history.m_Steps.size());
 		rows.assign(stepCount, HistoryRow{});
 		u32 columnCount = 1;
+
 		// Parents have smaller indices than their children, and of the children of one step the oldest has the smallest:
 		// one pass in creation order sees every parent first, and the oldest child of each before its siblings.
 		for (u32 step = 0; step < stepCount; ++step)
@@ -42,6 +43,7 @@ namespace undo
 			row.m_IsCurrent = step == history.m_Current;
 			row.m_IsSaved = step == history.m_Saved;
 			const u32 parent = history.m_Steps[step].m_Parent;
+
 			if (parent == NO_STEP)
 			{
 				continue; // the root: column 0
@@ -70,6 +72,7 @@ namespace undo
 
 		layout.m_ColumnCount = BuildHistoryRows(history, layout.m_Rows);
 		layout.m_Parents.clear();
+
 		for (const UndoStep& step : history.m_Steps)
 		{
 			layout.m_Parents.push_back(step.m_Parent);

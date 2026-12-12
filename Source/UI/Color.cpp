@@ -9,6 +9,7 @@ namespace ui
 	u32 MixColors(u32 a, u32 b, f32 t)
 	{
 		u32 result = a & 0xff000000u;
+
 		for (u32 shift = 0; shift < 24; shift += 8)
 		{
 			const f32 channelA = static_cast<f32>((a >> shift) & 0xffu);
@@ -22,6 +23,7 @@ namespace ui
 	u32 ScaleBrightness(u32 packed, f32 factor)
 	{
 		u32 out = packed & 0xff000000u;
+
 		for (u32 shift = 0; shift < 24; shift += 8)
 		{
 			const f32 channel = static_cast<f32>((packed >> shift) & 0xffu) * factor;

@@ -142,6 +142,42 @@ namespace render
 			{ .m_Bit = DEVICE_TIER_WAVE_OPS, .m_Name = "wave-ops" },
 		};
 
+		// SDL GPU: releases every live graphics pipeline, compute pipeline and shader (DestroyDevice, before the device goes).
+		void ReleaseSdlPipelinesAndShaders(Device& device)
+		{
+			for (u32 i = 0; i < device.m_GraphicsPipelines.m_Slots.m_Capacity; ++i)
+			{
+				if (core::IsSlotInUse(device.m_GraphicsPipelines.m_Slots, i))
+				{
+					SDL_ReleaseGPUGraphicsPipeline
+					(
+						device.m_Native,
+						device.m_GraphicsPipelines.m_Items[i].m_Native
+					);
+				}
+			}
+
+			for (u32 i = 0; i < device.m_ComputePipelines.m_Slots.m_Capacity; ++i)
+			{
+				if (core::IsSlotInUse(device.m_ComputePipelines.m_Slots, i))
+				{
+					SDL_ReleaseGPUComputePipeline
+					(
+						device.m_Native,
+						device.m_ComputePipelines.m_Items[i].m_Native
+					);
+				}
+			}
+
+			for (u32 i = 0; i < device.m_Shaders.m_Slots.m_Capacity; ++i)
+			{
+				if (core::IsSlotInUse(device.m_Shaders.m_Slots, i))
+				{
+					SDL_ReleaseGPUShader(device.m_Native, device.m_Shaders.m_Items[i].m_Native);
+				}
+			}
+		}
+
 		void UnmapRing(Device& device)
 		{
 			if (device.m_UploadRingMemory != nullptr)
@@ -215,6 +251,7 @@ namespace render
 	{
 		u32 tiers = 0;
 		const char* cursor = list;
+
 		while (cursor != nullptr && *cursor != 0)
 		{
 			const char* comma = std::strchr(cursor, ',');
@@ -310,6 +347,7 @@ namespace render
 			? static_cast<u32>(SDL_strtoul(frameSlots, nullptr, 10))
 			: desc.m_FrameSlotCount;
 		device.m_FrameSlotCount = ClampFrameSlotCount(requestedSlots);
+
 		// Vulkan needs the video subsystem for its loader even when no window is ever created.
 		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 		{
@@ -325,6 +363,7 @@ namespace render
 		const char* backend = adoptsExternal ? nullptr : desc.m_Backend;
 		const bool isNamed = backend != nullptr && backend[0] != 0;
 		char fallbackReason[sizeof device.m_Capabilities.m_FallbackReason] = {};
+
 		if (!adoptsExternal && (!isNamed || std::strcmp(backend, "vulkan") == 0))
 		{
 			bool created =
@@ -386,9 +425,11 @@ namespace render
 			device = Device{};
 			device.m_OwnsVideoSubsystem = ownsVideo;
 			device.m_FrameSlotCount = ClampFrameSlotCount(requestedSlots);
+
 			if (isNamed)
 			{
 				CORE_LOG_ERROR("render: native Vulkan unavailable: %s", fallbackReason);
+
 				if (ownsVideo)
 				{
 					SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -403,6 +444,7 @@ namespace render
 		}
 
 		const char* sdlDriver = nullptr; // "sdlgpu" (or the fallback): SDL's choice
+
 		if (isNamed && std::strcmp(backend, "direct3d12") == 0)
 		{
 			sdlDriver = "direct3d12";
@@ -431,6 +473,7 @@ namespace render
 
 		std::memcpy(device.m_Capabilities.m_FallbackReason, fallbackReason, sizeof fallbackReason);
 		device.m_Backend = DeviceBackend::SDL_GPU;
+
 		if (device.m_FrameSlotCount > DEFAULT_FRAME_SLOT_COUNT)
 		{
 			CORE_LOG_INFO
@@ -441,6 +484,7 @@ namespace render
 		}
 
 		device.m_FrameSlotCount = DEFAULT_FRAME_SLOT_COUNT;
+
 		if (adoptsExternal)
 		{
 			device.m_Native = desc.m_ExternalSdlGpuDevice;
@@ -485,6 +529,7 @@ namespace render
 		const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(device.m_Native);
 		device.m_Capabilities.m_SupportsSpirv = (formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
 		device.m_Capabilities.m_SupportsDxil = (formats & SDL_GPU_SHADERFORMAT_DXIL) != 0;
+
 		if (!device.m_Capabilities.m_SupportsSpirv && !device.m_Capabilities.m_SupportsDxil)
 		{
 			// Only an adopted device can get here (a created one was asked for these formats): the shader blobs need one.
@@ -501,6 +546,7 @@ namespace render
 
 			const bool ownsVideo = device.m_OwnsVideoSubsystem;
 			device = Device{}; // nothing was made on it yet (no pools, no ring)
+
 			if (ownsVideo)
 			{
 				SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -573,6 +619,7 @@ namespace render
 														   .props = 0 };
 
 		device.m_UploadRing = SDL_CreateGPUTransferBuffer(device.m_Native, &ringInfo);
+
 		if (device.m_UploadRing == nullptr)
 		{
 			CORE_LOG_ERROR("render: upload ring creation failed: %s", SDL_GetError());
@@ -608,6 +655,7 @@ namespace render
 			DestroyPools(device);
 			const bool ownsVideo = device.m_OwnsVideoSubsystem;
 			device = Device{};
+
 			if (ownsVideo)
 			{
 				SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -620,6 +668,7 @@ namespace render
 		{
 			SDL_WaitForGPUIdle(device.m_Native);
 			UnmapRing(device);
+
 			if (device.m_CommandBuffer != nullptr)
 			{
 				SDL_CancelGPUCommandBuffer(device.m_CommandBuffer);
@@ -630,37 +679,7 @@ namespace render
 				SDL_ReleaseGPUTransferBuffer(device.m_Native, device.m_UploadRing);
 			}
 
-			for (u32 i = 0; i < device.m_GraphicsPipelines.m_Slots.m_Capacity; ++i)
-			{
-				if (core::IsSlotInUse(device.m_GraphicsPipelines.m_Slots, i))
-				{
-					SDL_ReleaseGPUGraphicsPipeline
-					(
-						device.m_Native,
-						device.m_GraphicsPipelines.m_Items[i].m_Native
-					);
-				}
-			}
-
-			for (u32 i = 0; i < device.m_ComputePipelines.m_Slots.m_Capacity; ++i)
-			{
-				if (core::IsSlotInUse(device.m_ComputePipelines.m_Slots, i))
-				{
-					SDL_ReleaseGPUComputePipeline
-					(
-						device.m_Native,
-						device.m_ComputePipelines.m_Items[i].m_Native
-					);
-				}
-			}
-
-			for (u32 i = 0; i < device.m_Shaders.m_Slots.m_Capacity; ++i)
-			{
-				if (core::IsSlotInUse(device.m_Shaders.m_Slots, i))
-				{
-					SDL_ReleaseGPUShader(device.m_Native, device.m_Shaders.m_Items[i].m_Native);
-				}
-			}
+			ReleaseSdlPipelinesAndShaders(device);
 
 			for (u32 i = 0; i < device.m_Samplers.m_Slots.m_Capacity; ++i)
 			{
@@ -696,6 +715,7 @@ namespace render
 		DestroyPools(device);
 		const bool ownsVideo = device.m_OwnsVideoSubsystem;
 		device = Device{};
+
 		if (ownsVideo)
 		{
 			SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -747,6 +767,7 @@ namespace render
 
 		SDL_GPUBuffer* native = SDL_CreateGPUBuffer(device.m_Native, &info);
 		SDL_DestroyProperties(properties);
+
 		if (native == nullptr)
 		{
 			CORE_LOG_ERROR
@@ -844,6 +865,7 @@ namespace render
 		const SDL_GPUTextureUsageFlags computeWritableUsage =
 			SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE;
 		SDL_GPUTextureUsageFlags usage = isDepth ? depthUsage : colorUsage;
+
 		if (desc.m_IsSampledOnly)
 		{
 			usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
@@ -868,6 +890,7 @@ namespace render
 
 		SDL_GPUTexture* native = SDL_CreateGPUTexture(device.m_Native, &info);
 		SDL_DestroyProperties(properties);
+
 		if (native == nullptr)
 		{
 			CORE_LOG_ERROR
@@ -883,6 +906,7 @@ namespace render
 		}
 
 		SDL_GPUSampler* sampler = nullptr;
+
 		if ((isDepth && desc.m_IsSampledDepth) || desc.m_IsComputeWritable)
 		{
 			// Depth (Hi-Z build) and compute-written float data (Hi-Z levels) are read with exact texel values: nearest,
@@ -984,6 +1008,7 @@ namespace render
 		const bool useSpirv = UsesSpirvShaders(device);
 		const u8* code = useSpirv ? desc.m_Spirv : desc.m_Dxil;
 		const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
+
 		if (code == nullptr || size == 0)
 		{
 			CORE_LOG_ERROR
@@ -1013,6 +1038,7 @@ namespace render
 		};
 
 		SDL_GPUShader* native = SDL_CreateGPUShader(device.m_Native, &info);
+
 		if (native == nullptr)
 		{
 			CORE_LOG_ERROR("render: shader '%s' failed: %s", desc.m_DebugName, SDL_GetError());
@@ -1105,6 +1131,7 @@ namespace render
 
 		// shadow maps: no colour target, fragment shader optional
 		const bool isDepthOnly = desc.m_ColorFormat == TextureFormat::NONE;
+
 		if (vertex == nullptr || (fragment == nullptr && !isDepthOnly))
 		{
 			CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
@@ -1113,6 +1140,7 @@ namespace render
 		}
 
 		SDL_GPUVertexBufferDescription slots[MAX_VERTEX_SLOTS] = {};
+
 		for (u32 i = 0; i < desc.m_SlotCount; ++i)
 		{
 			slots[i] =
@@ -1125,6 +1153,7 @@ namespace render
 		}
 
 		SDL_GPUVertexAttribute attributes[MAX_VERTEX_ATTRIBUTES] = {};
+
 		for (u32 i = 0; i < desc.m_AttributeCount; ++i)
 		{
 			attributes[i] =
@@ -1138,6 +1167,7 @@ namespace render
 		color.format = ToSdl(desc.m_ColorFormat);
 		color.blend_state.color_write_mask = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G |
 			SDL_GPU_COLORCOMPONENT_B | SDL_GPU_COLORCOMPONENT_A;
+
 		if (desc.m_IsBlendEnabled)
 		{
 			color.blend_state.enable_blend = true;
@@ -1175,6 +1205,7 @@ namespace render
 		info.target_info.depth_stencil_format = ToSdl(desc.m_DepthFormat);
 		info.target_info.has_depth_stencil_target = desc.m_DepthFormat != TextureFormat::NONE;
 		SDL_GPUGraphicsPipeline* native = SDL_CreateGPUGraphicsPipeline(device.m_Native, &info);
+
 		if (native == nullptr)
 		{
 			CORE_LOG_ERROR("render: pipeline '%s' failed: %s", desc.m_DebugName, SDL_GetError());
@@ -1238,6 +1269,7 @@ namespace render
 		const bool useSpirv = UsesSpirvShaders(device);
 		const u8* code = useSpirv ? desc.m_Spirv : desc.m_Dxil;
 		const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
+
 		if (code == nullptr || size == 0)
 		{
 			CORE_LOG_ERROR
@@ -1264,6 +1296,7 @@ namespace render
 		info.threadcount_y = desc.m_ThreadCountY;
 		info.threadcount_z = desc.m_ThreadCountZ;
 		SDL_GPUComputePipeline* native = SDL_CreateGPUComputePipeline(device.m_Native, &info);
+
 		if (native == nullptr)
 		{
 			CORE_LOG_ERROR
@@ -1316,6 +1349,7 @@ namespace render
 		if (IsVulkan(device))
 		{
 			const SamplerHandle handle = core::AllocateHandle(device.m_Samplers, SamplerResource{});
+
 			if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanSampler(device, handle, desc))
 			{
 				core::FreeHandle(device.m_Samplers, handle);
@@ -1359,6 +1393,7 @@ namespace render
 		info.compare_op =
 			desc.m_IsComparison ? SDL_GPU_COMPAREOP_LESS_OR_EQUAL : SDL_GPU_COMPAREOP_INVALID;
 		SDL_GPUSampler* native = SDL_CreateGPUSampler(device.m_Native, &info);
+
 		if (native == nullptr)
 		{
 			CORE_LOG_ERROR("render: sampler '%s' failed: %s", desc.m_DebugName, SDL_GetError());
@@ -1402,6 +1437,7 @@ namespace render
 		// The copy is recorded at EndFrame with this size: one past the buffer's end is an out-of-range copy command (undefined
 		// on the GPU), so it is refused here, where the caller still gets a log line with the numbers.
 		const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, source);
+
 		if (out == nullptr || resource == nullptr || size == 0 || size > resource->m_Size)
 		{
 			CORE_LOG_ERROR
@@ -1429,6 +1465,7 @@ namespace render
 		const u64 levelBytes = resource != nullptr
 			? TextureLevelBytes(resource->m_Format, resource->m_Width, resource->m_Height)
 			: 0;
+
 		if (destination == nullptr || levelBytes == 0 || levelBytes > UINT32_MAX)
 		{
 			CORE_LOG_ERROR
@@ -1503,6 +1540,7 @@ namespace render
 	)
 	{
 		block = AliasingBlock{};
+
 		if (!IsVulkan(device) || !HasTier(device.m_Capabilities, DEVICE_TIER_ALIASING) || size == 0)
 		{
 			return false;
@@ -1585,6 +1623,7 @@ namespace render
 			GetFrameSlotIndex(device.m_FrameNumber, device.m_FrameSlotCount);
 
 		device.m_FrameSlots[device.m_CurrentFrameSlot].m_FrameNumber = device.m_FrameNumber;
+
 		if (IsVulkan(device))
 		{
 			device.m_PendingCopies.clear();
@@ -1596,6 +1635,7 @@ namespace render
 		}
 
 		device.m_CommandBuffer = SDL_AcquireGPUCommandBuffer(device.m_Native);
+
 		if (device.m_CommandBuffer == nullptr)
 		{
 			CORE_LOG_ERROR("render: no command buffer: %s", SDL_GetError());
@@ -1607,6 +1647,7 @@ namespace render
 		device.m_BytesUploadedThisFrame = 0;
 		device.m_RingFlushesThisFrame = 0;
 		MapRing(device);
+
 		if (device.m_UploadRingMemory == nullptr)
 		{
 			// No frame without the ring: give the acquired command buffer back, or it leaks (SDL keeps it as in flight).
@@ -1623,6 +1664,7 @@ namespace render
 	void FlushUploads(Device& device)
 	{
 		PROFILE_ZONE("render::FlushUploads");
+
 		if (IsVulkan(device))
 		{
 			vulkan::FlushVulkanUploads(device);
@@ -1639,6 +1681,7 @@ namespace render
 		CORE_ASSERT(device.m_RenderPass == nullptr && device.m_ComputePass == nullptr);
 		UnmapRing(device);
 		SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
+
 		for (const UploadCopy& copy : device.m_PendingCopies)
 		{
 			// A destination destroyed (or never created) after its copy was queued has no native object: skip the copy, as the
@@ -1646,6 +1689,7 @@ namespace render
 			if (!core::IsNullHandle(copy.m_DestinationTexture))
 			{
 				SDL_GPUTexture* texture = GetNative(device, copy.m_DestinationTexture);
+
 				if (texture == nullptr)
 				{
 					continue;
@@ -1672,6 +1716,7 @@ namespace render
 			}
 
 			SDL_GPUBuffer* buffer = GetNative(device, copy.m_DestinationBuffer);
+
 			if (buffer == nullptr)
 			{
 				continue;
@@ -1708,6 +1753,7 @@ namespace render
 			}
 
 			CORE_ASSERT(device.m_RenderPass == nullptr && device.m_ComputePass == nullptr);
+
 			if (device.m_RenderPass != nullptr || device.m_ComputePass != nullptr)
 			{
 				CORE_LOG_ERROR
@@ -1733,6 +1779,7 @@ namespace render
 			}
 
 			start = (device.m_UploadRingOffset + UPLOAD_ALIGNMENT - 1) & ~(UPLOAD_ALIGNMENT - 1);
+
 			if (static_cast<u64>(start) + size > UPLOAD_RING_BYTES)
 			{
 				if (!RecycleUploadRing(device)) // the ring starts over
@@ -1754,6 +1801,7 @@ namespace render
 		// offset + size in u64 (two u32 values can wrap) against the buffer's own size: the copy is recorded later, so a bad range
 		// would otherwise only show up as a GPU fault or a write into a neighbouring allocation.
 		const BufferResource* resource = core::FindHandlePoolItem(device.m_Buffers, destination);
+
 		if (resource == nullptr || static_cast<u64>(offset) + size > resource->m_Size)
 		{
 			CORE_LOG_ERROR
@@ -1770,6 +1818,7 @@ namespace render
 
 		u32 start = 0;
 		u8* target = ReserveRing(device, size, start);
+
 		if (target == nullptr)
 		{
 			return nullptr;
@@ -1794,6 +1843,7 @@ namespace render
 	)
 	{
 		const u64 bytes = TextureLevelBytes(TextureFormat::RGBA8, width, height);
+
 		if (bytes > UINT32_MAX)
 		{
 			return false;
@@ -1824,6 +1874,7 @@ namespace render
 	)
 	{
 		const TextureResource* texture = core::FindHandlePoolItem(device.m_Textures, destination);
+
 		if (texture == nullptr || pixels == nullptr)
 		{
 			return false;
@@ -1831,6 +1882,7 @@ namespace render
 
 		// The copy is recorded later: a level the texture does not have would only show up as a GPU fault.
 		const u32 layerCount = texture->m_Type == TextureType::TEXTURE_CUBE ? CUBE_FACE_COUNT : 1u;
+
 		if (mip >= texture->m_MipLevels || layer >= layerCount ||
 			width != std::max(1u, texture->m_Width >> mip) ||
 			height != std::max(1u, texture->m_Height >> mip))
@@ -1852,6 +1904,7 @@ namespace render
 		}
 
 		const u64 levelBytes = TextureLevelBytes(texture->m_Format, width, height);
+
 		if (levelBytes == 0 || bytes < levelBytes)
 		{
 			CORE_LOG_ERROR
@@ -1870,6 +1923,7 @@ namespace render
 		// One band when the level fits the ring; a 4096x4096 RGBA8 level (64 MiB) goes in two through the 32 MiB ring.
 		std::vector<TextureUploadRegion> regions;
 		PlanTextureUploadRegions(width, height, texture->m_Format, UPLOAD_RING_BYTES, regions);
+
 		if (regions.empty())
 		{
 			CORE_LOG_ERROR
@@ -1886,6 +1940,7 @@ namespace render
 		{
 			u32 start = 0;
 			u8* target = ReserveRing(device, region.m_Bytes, start);
+
 			if (target == nullptr)
 			{
 				return false;
@@ -1927,10 +1982,12 @@ namespace render
 		}
 
 		u32 done = 0;
+
 		while (done < size)
 		{
 			const u32 chunk = std::min(size - done, UPLOAD_RING_BYTES);
 			void* target = BeginUploadToBuffer(device, destination, offset + done, chunk);
+
 			if (target == nullptr)
 			{
 				return false;
@@ -1961,6 +2018,7 @@ namespace render
 			};
 
 			SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(device.m_Native, &info);
+
 			if (transfer == nullptr)
 			{
 				// SDL checks its arguments for NULL only in debug builds: the copy is skipped, not recorded with a null object.
@@ -2023,9 +2081,11 @@ namespace render
 		// slot stays (nullptr) for a skipped request so index i still matches m_TextureReadbacks[i].
 		std::vector<SDL_GPUTransferBuffer*> textureDownloads;
 		std::vector<u32> textureDownloadBytes;
+
 		if (!device.m_TextureReadbacks.empty())
 		{
 			SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
+
 			for (const TextureReadback& readback : device.m_TextureReadbacks)
 			{
 				// A texture destroyed since the request is skipped; the size fit in u32 when it was queued (QueueTextureReadback).
@@ -2041,6 +2101,7 @@ namespace render
 
 				textureDownloads.push_back(transfer);
 				textureDownloadBytes.push_back(bytes);
+
 				if (transfer == nullptr)
 				{
 					areReadbacksComplete = false; // the source is gone, or no transfer buffer
@@ -2068,9 +2129,11 @@ namespace render
 
 		// Queued buffer readbacks: one download transfer buffer each, copied in one copy pass.
 		std::vector<SDL_GPUTransferBuffer*> bufferDownloads;
+
 		if (!device.m_BufferReadbacks.empty())
 		{
 			SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
+
 			for (const BufferReadback& readback : device.m_BufferReadbacks)
 			{
 				const SDL_GPUTransferBufferCreateInfo info =
@@ -2087,6 +2150,7 @@ namespace render
 					? SDL_CreateGPUTransferBuffer(device.m_Native, &info)
 					: nullptr;
 				bufferDownloads.push_back(transfer);
+
 				if (transfer == nullptr)
 				{
 					CORE_LOG_ERROR
@@ -2120,6 +2184,7 @@ namespace render
 		SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(device.m_CommandBuffer);
 		device.m_CommandBuffer = nullptr;
 		bool isSubmitted = fence != nullptr;
+
 		if (isSubmitted)
 		{
 			isSubmitted = SDL_WaitForGPUFences(device.m_Native, true, &fence, 1);
@@ -2134,6 +2199,7 @@ namespace render
 		for (size_t i = 0; i < bufferDownloads.size(); ++i)
 		{
 			const BufferReadback& readback = device.m_BufferReadbacks[i];
+
 			if (bufferDownloads[i] == nullptr)
 			{
 				continue; // skipped above
@@ -2170,6 +2236,7 @@ namespace render
 		}
 
 		device.m_BufferReadbacks.clear();
+
 		for (size_t i = 0; i < textureDownloads.size(); ++i)
 		{
 			if (textureDownloads[i] == nullptr)
@@ -2208,6 +2275,7 @@ namespace render
 		}
 
 		device.m_TextureReadbacks.clear();
+
 		if (!isSubmitted)
 		{
 			CORE_LOG_ERROR("render: frame submit failed: %s", SDL_GetError());
@@ -2283,12 +2351,14 @@ namespace render
 		}
 
 		device.m_IsRenderPassLabelled = desc.m_DebugName != nullptr && desc.m_DebugName[0] != 0;
+
 		if (IsVulkan(device))
 		{
 			return vulkan::BeginVulkanRenderPass(device, desc);
 		}
 
 		SDL_GPUColorTargetInfo colors[MAX_COLOR_ATTACHMENTS] = {};
+
 		for (u32 c = 0; c < desc.m_ColorCount && c < MAX_COLOR_ATTACHMENTS; ++c)
 		{
 			const ColorAttachment& attachment = desc.m_Colors[c];
@@ -2304,6 +2374,7 @@ namespace render
 		}
 
 		SDL_GPUDepthStencilTargetInfo depth = {};
+
 		if (desc.m_HasDepth)
 		{
 			depth.texture = GetNative(device, desc.m_Depth.m_Texture);
@@ -2324,6 +2395,7 @@ namespace render
 		if (device.m_RenderPass == nullptr)
 		{
 			CORE_LOG_ERROR("render: render pass '%s' failed: %s", desc.m_DebugName, SDL_GetError());
+
 			if (device.m_IsRenderPassLabelled)
 			{
 				PopDebugGroup(device);
@@ -2348,6 +2420,7 @@ namespace render
 		{
 			SDL_EndGPURenderPass(device.m_RenderPass);
 			device.m_RenderPass = nullptr;
+
 			if (device.m_IsRenderPassLabelled)
 			{
 				PopDebugGroup(device);
@@ -2385,6 +2458,7 @@ namespace render
 		// At most MAX_VERTEX_SLOTS bindings: the array has that many, and SDL reads `boundCount` entries of it.
 		const u32 boundCount = std::min(count, MAX_VERTEX_SLOTS);
 		SDL_GPUBufferBinding bindings[MAX_VERTEX_SLOTS] = {};
+
 		for (u32 i = 0; i < boundCount; ++i)
 		{
 			const u32 offset = byteOffsets != nullptr ? byteOffsets[i] : 0u;
@@ -2500,6 +2574,7 @@ namespace render
 		SDL_GPUTextureSamplerBinding bindings[MAX_BOUND_TEXTURES] = {};
 		const u32 bound = std::min(count, MAX_BOUND_TEXTURES);
 		GatherNativeTextures(device, textures, bound, bindings);
+
 		for (u32 i = 0; i < bound && samplers != nullptr; ++i)
 		{
 			if (const SamplerResource* sampler =
@@ -2708,6 +2783,7 @@ namespace render
 
 		SDL_GPUStorageTextureReadWriteBinding textureBindings[MAX_BOUND_STORAGE_TEXTURES] = {};
 		const u32 boundTextures = std::min(readWriteTextureCount, MAX_BOUND_STORAGE_TEXTURES);
+
 		for (u32 i = 0; i < boundTextures; ++i)
 		{
 			const TextureResource* texture =
@@ -2718,6 +2794,7 @@ namespace render
 
 		SDL_GPUStorageBufferReadWriteBinding bufferBindings[MAX_BOUND_STORAGE_BUFFERS] = {};
 		const u32 boundBuffers = std::min(readWriteBufferCount, MAX_BOUND_STORAGE_BUFFERS);
+
 		for (u32 i = 0; i < boundBuffers; ++i)
 		{
 			bufferBindings[i].buffer = GetNative(device, readWriteBuffers[i]);
@@ -2812,6 +2889,7 @@ namespace render
 	void Dispatch(Device& device, u32 groupCountX, u32 groupCountY, u32 groupCountZ)
 	{
 		++device.m_DispatchesThisFrame;
+
 		if (IsVulkan(device))
 		{
 			vulkan::VulkanDispatch(device, groupCountX, groupCountY, groupCountZ);

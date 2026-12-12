@@ -37,6 +37,7 @@ namespace platform::detail
 		}
 
 		const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
+
 		if (length <= 0)
 		{
 			return false;

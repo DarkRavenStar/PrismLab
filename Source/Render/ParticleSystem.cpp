@@ -62,6 +62,7 @@ namespace render
 		{
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
+
 			if (!ReadShaderBlobForBackend
 				(
 					directory,
@@ -101,6 +102,7 @@ namespace render
 		system = ParticleSystem{};
 		system.m_Device = &device;
 		system.m_Desc = desc;
+
 		// Before the buffer sizes below: capacity * PARTICLE_BYTES wraps in u32 for a large capacity, and the kernels
 		// would then write past a small buffer.
 		if (desc.m_Capacity > MAX_PARTICLES)
@@ -118,12 +120,14 @@ namespace render
 		}
 
 		const bool usesWaveOps = HasTier(device.m_Capabilities, DEVICE_TIER_WAVE_OPS);
+
 		for (u32 k = 0; k < PARTICLE_KERNEL_COUNT; ++k)
 		{
 			const char* const entry =
 				k == SIMULATE_KERNEL && usesWaveOps ? WAVE_SIMULATE_KERNEL_NAME : KERNEL_NAMES[k];
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
+
 			if (!ReadShaderBlobForBackend
 				(
 					shaderDirectory,
@@ -246,6 +250,7 @@ namespace render
 		if (system.m_Device != nullptr)
 		{
 			Device& device = *system.m_Device;
+
 			for (ComputePipelineHandle& kernel : system.m_Kernels)
 			{
 				DestroyComputePipeline(device, kernel);
@@ -269,6 +274,7 @@ namespace render
 		PROFILE_ZONE("render::RecordParticles");
 		Device& device = *system.m_Device;
 		bool areQuadIndicesQueued = true;
+
 		if (!system.m_IsInitialized)
 		{
 			const u16 quad[6] = { 0, 1, 2, 2, 1, 3 };
@@ -328,6 +334,7 @@ namespace render
 		// the particles at tick 0. A step that failed, or whose quad upload failed, is made up by the next one.
 		++system.m_Tick;
 		system.m_IsInitialized = system.m_IsInitialized || areQuadIndicesQueued;
+
 		if (readbackCount)
 		{
 			QueueBufferReadback(device, system.m_Counter, 4, &system.m_CounterReadback);
@@ -363,6 +370,7 @@ namespace render
 	)
 	{
 		PROFILE_ZONE("render::DrawParticles");
+
 		if (!system.m_IsInitialized)
 		{
 			// no step was recorded in full yet (quad indices, particles, draw arguments); recording tries again
@@ -389,6 +397,7 @@ namespace render
 	u32 ParticleLiveCount(const ParticleSystem& system)
 	{
 		u32 count = 0;
+
 		if (system.m_CounterReadback.size() >= 4)
 		{
 			std::memcpy(&count, system.m_CounterReadback.data(), 4);

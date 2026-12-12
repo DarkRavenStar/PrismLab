@@ -213,10 +213,12 @@ namespace render
 		)
 		{
 			const u32 count = static_cast<u32>(items.size());
+
 			if (totalBits <= BITS_PER_WORD)
 			{
 				u32 fieldShifts[BATCH_KEY_FIELD_COUNT];
 				u32 shift = totalBits;
+
 				for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
 				{
 					shift -= fieldBits[field];
@@ -228,6 +230,7 @@ namespace render
 					u32 fields[BATCH_KEY_FIELD_COUNT];
 					GetBatchKeyFields(items[i], fields);
 					u64 low = i;
+
 					for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
 					{
 						low |= static_cast<u64>(fields[field] - minimums[field])
@@ -245,6 +248,7 @@ namespace render
 				u32 fields[BATCH_KEY_FIELD_COUNT];
 				GetBatchKeyFields(items[i], fields);
 				ViewerBatchSortKey key;
+
 				for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
 				{
 					ShiftIntoKey(key, fieldBits[field], fields[field] - minimums[field]);
@@ -262,6 +266,7 @@ namespace render
 		)
 		{
 			const u32 count = static_cast<u32>(items.size());
+
 			if (count < BATCH_RADIX_MINIMUM)
 			{
 				std::sort(items.begin(), items.end(), IsItemBefore);
@@ -273,10 +278,12 @@ namespace render
 			u32 maximums[BATCH_KEY_FIELD_COUNT];
 			GetBatchKeyFields(items[0], minimums);
 			GetBatchKeyFields(items[0], maximums);
+
 			for (const ViewerBatchItem& item : items)
 			{
 				u32 fields[BATCH_KEY_FIELD_COUNT];
 				GetBatchKeyFields(item, fields);
+
 				for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
 				{
 					minimums[field] = std::min(minimums[field], fields[field]);
@@ -287,6 +294,7 @@ namespace render
 			u32 fieldBits[BATCH_KEY_FIELD_COUNT];
 			const u32 indexBits = static_cast<u32>(std::bit_width(count - 1));
 			u32 totalBits = indexBits;
+
 			for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
 			{
 				fieldBits[field] =
@@ -326,6 +334,7 @@ namespace render
 
 			const u64 indexMask = (u64{ 1 } << indexBits) - 1;
 			itemScratch.resize(count);
+
 			for (u32 i = 0; i < count; ++i)
 			{
 				itemScratch[i] = items[static_cast<size_t>(sorted[i].m_Low & indexMask)];
@@ -345,6 +354,7 @@ namespace render
 		)
 		{
 			SortBatchItems(items, itemScratch, keyScratch);
+
 			for (u32 i = 0; i < items.size(); ++i)
 			{
 				if (i > 0 && HasSameKey(items[i - 1], items[i]))
@@ -364,6 +374,7 @@ namespace render
 			{
 				const u32 firstItem = batch.m_FirstInstance;
 				batch.m_FirstInstance = static_cast<u32>(lists.m_InstanceIndices.size());
+
 				for (u32 i = 0; i < batch.m_InstanceCount; ++i)
 				{
 					lists.m_InstanceIndices.push_back(lists.m_BatchScratch[firstItem + i].m_Draw);
@@ -385,6 +396,7 @@ namespace render
 		)
 		{
 			lists.m_BatchScratch.clear();
+
 			for (u32 position = 0; position < order.size(); ++position)
 			{
 				const ViewerBatchItem item = MakeCameraItem
@@ -398,6 +410,7 @@ namespace render
 				);
 
 				lists.m_BatchScratch.push_back(item);
+
 				if (position > 0 && HasSameKey(lists.m_BatchScratch[position - 1], item))
 				{
 					++batches.back().m_InstanceCount;
@@ -418,6 +431,7 @@ namespace render
 	{
 		const f32 tolerance = modelSphere.m_Radius * BOUNDS_RELATIVE_TOLERANCE;
 		core::Sphere grownSphere = modelSphere;
+
 		for (const ViewerDraw& draw : draws)
 		{
 			if (!draw.m_IsVisible)
@@ -428,6 +442,7 @@ namespace render
 			const f32 drawRadius = draw.m_LocalRadius * draw.m_WorldScale;
 			const core::Vec3 offset = draw.m_WorldCenter - grownSphere.m_Center;
 			const f32 distance = std::sqrt(core::Dot(offset, offset));
+
 			if (distance + drawRadius <= grownSphere.m_Radius + tolerance)
 			{
 				continue;
@@ -472,10 +487,12 @@ namespace render
 		lists.m_SortScratch.reserve(draws.size());
 		lists.m_DistanceSortScratch.reserve(draws.size() * 2);
 		lists.m_DrawCenters.resize(draws.size());
+
 		for (u32 i = 0; i < draws.size(); ++i)
 		{
 			const ViewerDraw& draw = draws[i];
 			lists.m_DrawCenters[i] = draw.m_WorldCenter;
+
 			if (!draw.m_IsVisible || draw.m_IndexCount == 0)
 			{
 				continue;
@@ -533,15 +550,18 @@ namespace render
 	)
 	{
 		lists.m_BatchScratch.clear();
+
 		for (u32 i = 0; i < draws.size(); ++i)
 		{
 			const ViewerDraw& draw = draws[i];
+
 			if (!draw.m_IsVisible || draw.m_IndexCount == 0)
 			{
 				continue;
 			}
 
 			const AlphaMode alphaMode = materials[draw.m_Material].m_AlphaMode;
+
 			if (alphaMode == AlphaMode::BLEND || materials[draw.m_Material].m_IsTransmissive)
 			{
 				continue;
@@ -602,6 +622,7 @@ namespace render
 		// Opaque: grouped, then the batches put back in the order of their nearest instance (the list is front to back, single
 		// sided before double sided).
 		lists.m_BatchScratch.clear();
+
 		for (u32 position = 0; position < lists.m_OpaqueDraws.size(); ++position)
 		{
 			lists.m_BatchScratch.push_back(MakeCameraItem

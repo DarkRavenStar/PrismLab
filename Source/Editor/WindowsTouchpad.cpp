@@ -17,6 +17,7 @@ namespace
 	editor::WheelDevice CurrentMessageDevice()
 	{
 		INPUT_MESSAGE_SOURCE source = {};
+
 		if (GetCurrentInputMessageSource(&source) == FALSE)
 		{
 			return editor::WheelDevice::UNKNOWN;
@@ -47,6 +48,7 @@ namespace
 
 			editor::WheelGestureHold& hold = *static_cast<editor::WheelGestureHold*>(userData);
 			editor::AddWheelEvent(hold, event);
+
 			// SDL pumps several messages at once; a marker preserves this classification in its event queue.
 			if (wheelMarkerEvent != 0 && event.m_Delta != 0)
 			{

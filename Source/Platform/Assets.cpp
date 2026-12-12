@@ -26,6 +26,7 @@ namespace
 	{
 #if PLATFORM_IS_WINDOWS
 		wchar_t widePath[WIDE_PATH_CAPACITY];
+
 		if (!platform::detail::ConvertUtf8ToWidePath
 			(
 				path,
@@ -74,14 +75,17 @@ namespace platform
 		u32 componentLength = 0;
 		u32 componentDots = 0; // characters of the current component that are '.'
 		u32 totalLength = 0;
+
 		for (const char* cursor = path;; ++cursor)
 		{
 			const char character = *cursor;
+
 			if (character == '/' || character == '\0')
 			{
 				const bool isEmpty = componentLength == 0;
 				const bool isDotComponent =
 					componentLength > 0 && componentDots == componentLength && componentLength <= 2;
+
 				if (isEmpty || isDotComponent)
 				{
 					return false; // "a//b", "a/", "./a", "a/../b"
@@ -127,6 +131,7 @@ namespace platform
 		}
 
 		std::size_t rootLength = std::strlen(root);
+
 		while (rootLength > 0 && (root[rootLength - 1] == '/' || root[rootLength - 1] == '\\'))
 		{
 			--rootLength; // one separator is added below
@@ -135,12 +140,14 @@ namespace platform
 		const std::size_t pathLength = std::strlen(path);
 		const bool hasRoot = rootLength > 0 || root[0] == '/' || root[0] == '\\';
 		const std::size_t needed = rootLength + (hasRoot ? 1 : 0) + pathLength + 1;
+
 		if (needed > outputCapacity)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		std::size_t position = 0;
+
 		if (hasRoot)
 		{
 			// nothing to copy when the root is the separator itself
@@ -190,6 +197,7 @@ namespace platform
 		}
 
 		std::FILE* file = OpenFileForRead(fullPath);
+
 		if (file == nullptr)
 		{
 			return PlatformStatus::NOT_FOUND;
@@ -197,6 +205,7 @@ namespace platform
 #if !PLATFORM_IS_WINDOWS
 		// POSIX fopen opens a folder and then reports an absurd size. A folder is no asset, as on the other back ends.
 		struct stat fileInfo;
+
 		if (fstat(fileno(file), &fileInfo) == 0 && S_ISDIR(fileInfo.st_mode))
 		{
 			std::fclose(file);
@@ -212,6 +221,7 @@ namespace platform
 		}
 
 		const i64 size = TellFile(file);
+
 		if (size < 0)
 		{
 			std::fclose(file);
@@ -228,12 +238,14 @@ namespace platform
 	PlatformStatus ReadAsset(Asset& asset, u64 offset, std::span<u8> output, u64& bytesRead)
 	{
 		bytesRead = 0;
+
 		if (asset.m_Native == nullptr)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		std::FILE* file = static_cast<std::FILE*>(asset.m_Native);
+
 		if (offset >= asset.m_SizeBytes || output.empty())
 		{
 			return PlatformStatus::OK;
@@ -245,6 +257,7 @@ namespace platform
 		}
 
 		bytesRead = std::fread(output.data(), 1, output.size(), file);
+
 		if (bytesRead < output.size() && std::ferror(file) != 0)
 		{
 			return PlatformStatus::IO_ERROR;
@@ -273,6 +286,7 @@ namespace platform
 		bytes.clear();
 		Asset asset;
 		const PlatformStatus opened = OpenAsset(context, path, asset);
+
 		if (opened != PlatformStatus::OK)
 		{
 			return opened;
@@ -291,6 +305,7 @@ namespace platform
 			ReadAsset(asset, 0, std::span<u8>(bytes.data(), bytes.size()), bytesRead);
 
 		CloseAsset(asset);
+
 		if (read != PlatformStatus::OK || bytesRead != bytes.size())
 		{
 			bytes.clear();

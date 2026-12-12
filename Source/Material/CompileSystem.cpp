@@ -45,6 +45,7 @@ namespace material
 
 		Optimize(result.m_IR, scratch.m_Allocator);
 		std::string error;
+
 		if (!ValidateIR(result.m_IR, &error))
 		{
 			result.m_IsOk = false;
@@ -87,6 +88,7 @@ namespace material
 				// The scratch slot, not CurrentThreadIndex: that is 0 for blocking and foreign threads too, so a chunk they
 				// run would share the main thread's arena.
 				const u32 threadIndex = jobs::CurrentScratchSlot(jobSystem);
+
 				for (u32 i = begin; i < end; ++i)
 				{
 					CompileMaterial(context, threadIndex, catalogue, requests[i], results[i]);
@@ -152,6 +154,7 @@ namespace material
 		{
 			std::vector<Vec4> values; // scratch of this chunk
 			MaterialSurface surface;
+
 			for (u32 y = begin; y < end; ++y)
 			{
 				for (u32 x = 0; x < width; ++x)
@@ -166,6 +169,7 @@ namespace material
 					);
 
 					Vec4* out = &colors[(static_cast<size_t>(y) * width + x) * perPixel];
+
 					for (size_t k = 0; k < perPixel; ++k)
 					{
 						out[k] = values[valueIds[k]];

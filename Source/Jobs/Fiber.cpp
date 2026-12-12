@@ -139,6 +139,7 @@ namespace jobs::fiber
 	FiberContext* AcquireThreadFiber(core::Allocator allocator)
 	{
 		FiberContext* context = core::Create<FiberContext>(allocator);
+
 		if (context == nullptr)
 		{
 			return nullptr;
@@ -196,6 +197,7 @@ namespace jobs::fiber
 	)
 	{
 		FiberContext* context = core::Create<FiberContext>(allocator);
+
 		if (context == nullptr)
 		{
 			return nullptr;
@@ -232,6 +234,7 @@ namespace jobs::fiber
 
 		const std::uintptr_t top = (usableEnd - STACK_ALIGNMENT) & ~(STACK_ALIGNMENT - 1);
 		u64* frame = reinterpret_cast<u64*>(top) - SWITCH_FRAME_SLOT_COUNT;
+
 		for (u32 i = 0; i < SWITCH_FRAME_SLOT_COUNT; ++i)
 		{
 			frame[i] = 0;

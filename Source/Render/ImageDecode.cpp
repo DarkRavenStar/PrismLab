@@ -75,6 +75,7 @@ namespace render
 		int w = 0;
 		int h = 0;
 		int channels = 0;
+
 		if (stbi_info_from_memory(data, static_cast<int>(size), &w, &h, &channels) == 0)
 		{
 			return false;
@@ -97,6 +98,7 @@ namespace render
 	{
 		u32 headerWidth = 0;
 		u32 headerHeight = 0;
+
 		if (!ReadImageSize(data, size, headerWidth, headerHeight) ||
 			u64{ headerWidth } * headerHeight > MAX_DECODED_IMAGE_PIXELS)
 		{
@@ -108,6 +110,7 @@ namespace render
 		int h = 0;
 		int channels = 0;
 		u8* pixels = stbi_load_from_memory(data, static_cast<int>(size), &w, &h, &channels, 4);
+
 		if (pixels == nullptr)
 		{
 			return false;
@@ -135,6 +138,7 @@ namespace render
 			return false;
 		}
 		StbiAllocatorScope scope(allocator);
+
 		if (!stbi_is_hdr_from_memory(data, static_cast<int>(size)))
 		{
 			return false;
@@ -144,6 +148,7 @@ namespace render
 		int h = 0;
 		int channels = 0;
 		f32* pixels = stbi_loadf_from_memory(data, static_cast<int>(size), &w, &h, &channels, 3);
+
 		if (pixels == nullptr)
 		{
 			return false;

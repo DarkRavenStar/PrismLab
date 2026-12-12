@@ -27,6 +27,7 @@ namespace render
 		}
 
 		u64 grown = std::max<u64>(capacity, 1);
+
 		while (grown < requiredBytes)
 		{
 			grown *= 2;

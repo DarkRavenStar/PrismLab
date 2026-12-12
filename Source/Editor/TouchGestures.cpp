@@ -38,6 +38,7 @@ namespace editor
 	)
 	{
 		TouchResult result;
+
 		if (phase == TouchPhase::DOWN)
 		{
 			if (FindFinger(state, fingerId))
@@ -70,6 +71,7 @@ namespace editor
 				state.m_IsGestureActive = true;
 				state.m_Fingers[0].m_CanLongPress = false;
 				state.m_Fingers[1].m_CanLongPress = false;
+
 				if (state.m_IsLongPressActive)
 				{
 					state.m_IsLongPressActive = false;
@@ -85,6 +87,7 @@ namespace editor
 		}
 
 		TouchFinger* finger = FindFinger(state, fingerId);
+
 		if (!finger)
 		{
 			return result;
@@ -94,6 +97,7 @@ namespace editor
 		finger->y = y;
 		const f32 offsetX = x - finger->m_DownX;
 		const f32 offsetY = y - finger->m_DownY;
+
 		if (offsetX * offsetX + offsetY * offsetY >
 			TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD * TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD)
 		{
@@ -133,6 +137,7 @@ namespace editor
 	TouchResult UpdateTouchTime(TouchState& state, u64 milliseconds)
 	{
 		TouchResult result;
+
 		if (state.m_IsGestureActive || state.m_IsLongPressActive)
 		{
 			return result;

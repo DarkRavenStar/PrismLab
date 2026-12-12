@@ -24,9 +24,11 @@ namespace
 	std::vector<SocketOfPass> ReadSockets(const editor::FrameGraphPanel& panel)
 	{
 		std::vector<SocketOfPass> sockets;
+
 		for (u32 pass = 0; pass < panel.m_Nodes.size(); ++pass)
 		{
 			const ui::NodeRow& node = panel.m_Nodes[pass];
+
 			for (u32 i = 0; i < static_cast<u32>(node.m_OutputCount + node.m_InputCount); ++i)
 			{
 				const u32 socket = node.m_FirstSocket + i;
@@ -44,6 +46,7 @@ namespace
 	std::vector<ui::LinkRow> ScanLinks(const std::vector<SocketOfPass>& sockets)
 	{
 		std::vector<ui::LinkRow> links;
+
 		for (const SocketOfPass& writer : sockets)
 		{
 			if (!writer.m_IsOutput)
@@ -60,6 +63,7 @@ namespace
 				}
 
 				bool hasLaterWriter = false;
+
 				for (const SocketOfPass& candidate : sockets)
 				{
 					hasLaterWriter = hasLaterWriter ||
@@ -82,6 +86,7 @@ namespace
 	{
 		const std::vector<ui::LinkRow> expected = ScanLinks(ReadSockets(panel));
 		REQUIRE(panel.m_Links.size() == expected.size());
+
 		for (u32 i = 0; i < expected.size(); ++i)
 		{
 			CHECK(panel.m_Links[i].m_FromSocket == expected[i].m_FromSocket);
@@ -135,9 +140,11 @@ TEST_CASE("FrameGraphPanelSocketNamesAreInternedAndShaped")
 	editor::SetFrameGraph(panel, MakeTangledView(), false);
 	const std::vector<SocketOfPass> sockets = ReadSockets(panel);
 	const char* firstColor = nullptr;
+
 	for (const SocketOfPass& socket : sockets)
 	{
 		const ui::SocketRow& row = panel.m_Sockets[socket.m_Socket];
+
 		if (socket.m_Name == "color")
 		{
 			// every "color" socket points at the same stored text
@@ -174,9 +181,11 @@ TEST_CASE("FrameGraphPanelEmptyTextureNameStaysATexture")
 	editor::FrameGraphPanel panel;
 	editor::SetFrameGraph(panel, view, false);
 	u32 emptySockets = 0;
+
 	for (const SocketOfPass& socket : ReadSockets(panel))
 	{
 		const ui::SocketRow& row = panel.m_Sockets[socket.m_Socket];
+
 		if (socket.m_Name.empty())
 		{
 			++emptySockets;

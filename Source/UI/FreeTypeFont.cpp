@@ -73,6 +73,7 @@ namespace ui
 		{
 			ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
 			const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
+
 			if (builder.m_Contour != nullptr && !(target == builder.m_Position))
 			{
 				builder.m_Contour->addEdge(msdfgen::EdgeHolder(builder.m_Position, target));
@@ -87,6 +88,7 @@ namespace ui
 		{
 			ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
 			const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
+
 			if (builder.m_Contour != nullptr)
 			{
 				builder.m_Contour->addEdge(msdfgen::EdgeHolder
@@ -111,6 +113,7 @@ namespace ui
 		{
 			ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
 			const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
+
 			if (builder.m_Contour != nullptr)
 			{
 				builder.m_Contour->addEdge(msdfgen::EdgeHolder
@@ -142,6 +145,7 @@ namespace ui
 		memory.free = FreeBlock;
 		memory.realloc = ReallocateBlock;
 		FT_Library library = nullptr;
+
 		if (FT_New_Library(&memory, &library) != 0)
 		{
 			return false;
@@ -149,6 +153,7 @@ namespace ui
 
 		FT_Add_Default_Modules(library);
 		FT_Face face = nullptr;
+
 		if (FT_New_Memory_Face
 			(
 				library,
@@ -180,6 +185,7 @@ namespace ui
 			? std::min(settings.m_FirstCodepoint, settings.m_ExtraFirstCodepoint)
 			: settings.m_FirstCodepoint; // the extra range may lie below the first one
 		const u32 rangeEnd = std::max(settings.m_LastCodepoint, settings.m_ExtraLastCodepoint);
+
 		for (u32 codepoint = rangeBegin; codepoint <= rangeEnd; ++codepoint)
 		{
 			if (!CodepointInRanges(codepoint, settings))
@@ -188,6 +194,7 @@ namespace ui
 			}
 
 			const FT_UInt glyphIndex = FT_Get_Char_Index(face, codepoint);
+
 			if (glyphIndex == 0 ||
 				FT_Load_Glyph
 				(
@@ -204,6 +211,7 @@ namespace ui
 			work.m_Record.m_AdvanceEm =
 				static_cast<f32>(face->glyph->metrics.horiAdvance) * emScale;
 			FT_Outline& outline = face->glyph->outline;
+
 			if (face->glyph->format != FT_GLYPH_FORMAT_OUTLINE || outline.n_points == 0)
 			{
 				continue; // a space: advance only
@@ -226,6 +234,7 @@ namespace ui
 			functions.line_to = LineTo;
 			functions.conic_to = ConicTo;
 			functions.cubic_to = CubicTo;
+
 			if (FT_Outline_Decompose(&outline, &functions, &builder) != 0)
 			{
 				work.m_Shape = msdfgen::Shape();

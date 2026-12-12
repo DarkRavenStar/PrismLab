@@ -27,10 +27,12 @@ namespace
 	{
 		constexpr std::array<u32, 5> TWO_SLOT_SEQUENCE = { 0, 1, 0, 1, 0 };
 		Check(GetFrameSlotCount(device) == expectedSlots, label);
+
 		for (u64 frameNumber = 1; frameNumber <= TWO_SLOT_SEQUENCE.size(); ++frameNumber)
 		{
 			const bool began = BeginFrame(device);
 			Check(began, "BeginFrame");
+
 			if (!began)
 			{
 				continue;
@@ -72,6 +74,7 @@ namespace
 		const BufferHandle inFrame = CreateBuffer(device, desc);
 		const bool hasOpenFrame = !core::IsNullHandle(inFrame) && BeginFrame(device);
 		Check(hasOpenFrame, "buffer created and frame begun");
+
 		if (hasOpenFrame)
 		{
 			DestroyBuffer(device, inFrame);
@@ -84,6 +87,7 @@ namespace
 
 		const BufferHandle betweenFrames = CreateBuffer(device, desc);
 		Check(!core::IsNullHandle(betweenFrames), "second buffer created");
+
 		if (!core::IsNullHandle(betweenFrames))
 		{
 			DestroyBuffer(device, betweenFrames);
@@ -209,6 +213,7 @@ namespace
 		const VkCommandBuffer firstCommandBuffer = vk.m_CommandBuffer;
 		Check(EndFrame(device, {}, nullptr), "frame 1 ends");
 		const u32 firstUsedBuffers = vk.m_FrameSlots[0].m_GraphicsCommands.m_UsedCommandBuffers;
+
 		if (hasTimestamps)
 		{
 			Check
@@ -240,6 +245,7 @@ namespace
 		);
 
 		Check(EndFrame(device, {}, nullptr), "frame 2 ends");
+
 		if (hasTimestamps)
 		{
 			const bool isKept = ReadFrameTimestamps(vk, 0, ticks) && ticks == firstTicks;
@@ -274,6 +280,7 @@ namespace
 int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
+
 	// The environment wins over a requested slot count (a whole run switched with it), and this program is about the
 	// requested count: it drops the variable from its own environment.
 	if (!SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), FRAME_SLOTS_ENVIRONMENT))
@@ -289,6 +296,7 @@ int main(int argc, char** argv)
 	}
 
 	gputest::CommonOptions options;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		gputest::ParseCommonOption(argc, argv, i, options);
@@ -296,6 +304,7 @@ int main(int argc, char** argv)
 
 	Device requestedDevice;
 	options.m_FrameSlotCount = 2;
+
 	if (!gputest::CreateTestDevice(requestedDevice, options))
 	{
 		return gputest::EXIT_SKIPPED;
@@ -308,6 +317,7 @@ int main(int argc, char** argv)
 
 	// A device of its own, so its first frame is the first one slot 0 records.
 	Device slotDevice;
+
 	if (!gputest::CreateTestDevice(slotDevice, options))
 	{
 		return g_FailureCount == 0 ? gputest::EXIT_SKIPPED : gputest::FinishTest(g_FailureCount);
@@ -318,6 +328,7 @@ int main(int argc, char** argv)
 
 	options.m_FrameSlotCount = 0;
 	Device defaultDevice;
+
 	if (!gputest::CreateTestDevice(defaultDevice, options))
 	{
 		return g_FailureCount == 0 ? gputest::EXIT_SKIPPED : gputest::FinishTest(g_FailureCount);

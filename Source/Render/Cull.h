@@ -152,9 +152,11 @@ namespace render
 	void RunDrawList(const DrawList& stream, Sink& sink)
 	{
 		u32 firstInstance = 0;
+
 		for (const u32 word : stream.m_Words)
 		{
 			const u32 arg = word & STREAM_ARGUMENT_MASK;
+
 			switch (static_cast<DrawOp>(word >> DRAW_LIST_ARGUMENT_BITS))
 			{
 			case DrawOp::SET_PIPELINE: sink.SetPipeline(arg); break;

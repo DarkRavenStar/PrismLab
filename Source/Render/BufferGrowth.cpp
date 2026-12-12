@@ -21,6 +21,7 @@ namespace render
 		}
 
 		const u64 capacity = core::ComputeGrownCapacity(bytes);
+
 		if (capacity > core::MAX_GROWN_BUFFER_BYTES)
 		{
 			CORE_LOG_ERROR

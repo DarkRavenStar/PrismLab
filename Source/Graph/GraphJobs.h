@@ -21,6 +21,7 @@ namespace graph
 	)
 	{
 		const u32 levelCount = LevelCount(levels);
+
 		for (u32 level = 0; level < levelCount; ++level)
 		{
 			const u32 first = levels.m_LevelStart[level];

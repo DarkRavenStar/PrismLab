@@ -26,9 +26,11 @@ namespace
 	std::multiset<PositionTriangle> TriangleSet(const MeshGeometry& mesh)
 	{
 		std::multiset<PositionTriangle> triangles;
+
 		for (size_t i = 0; i + 2 < mesh.m_Indices.size(); i += 3)
 		{
 			PositionTriangle triangle;
+
 			for (size_t corner = 0; corner < 3; ++corner)
 			{
 				const Vertex& vertex = mesh.m_Vertices[mesh.m_Indices[i + corner]];
@@ -71,6 +73,7 @@ namespace
 
 		const size_t vertexCount = mesh.m_Vertices.size();
 		std::vector<u32> permutation(vertexCount);
+
 		for (u32 i = 0; i < vertexCount; ++i)
 		{
 			permutation[i] = i;
@@ -82,6 +85,7 @@ namespace
 		}
 
 		std::vector<Vertex> shuffled(vertexCount);
+
 		for (size_t i = 0; i < vertexCount; ++i)
 		{
 			shuffled[permutation[i]] = mesh.m_Vertices[i];
@@ -94,9 +98,11 @@ namespace
 
 		mesh.m_Vertices.swap(shuffled);
 		const size_t triangleCount = mesh.m_Indices.size() / 3;
+
 		for (size_t i = triangleCount - 1; i > 0; --i)
 		{
 			const size_t other = next() % (i + 1);
+
 			for (size_t corner = 0; corner < 3; ++corner)
 			{
 				std::swap(mesh.m_Indices[i * 3 + corner], mesh.m_Indices[other * 3 + corner]);
@@ -143,6 +149,7 @@ TEST_CASE("SecondUvStreamFollowsTheVertexReordering")
 	OptimizePrimitive(primitive, {});
 	REQUIRE(primitive.m_SecondUv.size() == primitive.m_Mesh.m_Vertices.size() * 2);
 	bool isConsistent = true;
+
 	for (size_t i = 0; i < primitive.m_Mesh.m_Vertices.size(); ++i)
 	{
 		const Vertex& vertex = primitive.m_Mesh.m_Vertices[i];
@@ -164,11 +171,13 @@ TEST_CASE("LodLevelsShrinkAndStayValid")
 	REQUIRE(!primitive.m_Lods.empty());
 	u32 previousCount = static_cast<u32>(primitive.m_Mesh.m_Indices.size());
 	f32 previousError = 0.0f;
+
 	for (const MeshLod& lod : primitive.m_Lods)
 	{
 		CHECK((lod.m_IndexCount < previousCount && lod.m_IndexCount % 3 == 0));
 		CHECK(lod.m_Error >= previousError);
 		REQUIRE(lod.m_FirstIndex + lod.m_IndexCount <= primitive.m_LodIndices.size());
+
 		for (u32 i = 0; i < lod.m_IndexCount; ++i)
 		{
 			CHECK
@@ -182,6 +191,7 @@ TEST_CASE("LodLevelsShrinkAndStayValid")
 	}
 
 	std::printf("sphere LODs: %zu indices, levels:", primitive.m_Mesh.m_Indices.size());
+
 	for (const MeshLod& lod : primitive.m_Lods)
 	{
 		std::printf(" %u (error %.3f)", lod.m_IndexCount, lod.m_Error);
@@ -247,6 +257,7 @@ TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")
 	const auto makeModel = []()
 	{
 		ModelAsset model;
+
 		for (u32 detail = 1; detail <= 5; ++detail)
 		{
 			model.m_Primitives.push_back(MakeShuffledSphere(detail));
@@ -264,6 +275,7 @@ TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")
 	const OptimizeReport serialReport = OptimizeModel(serial, options, nullptr);
 	const OptimizeReport parallelReport = OptimizeModel(parallel, options, &jobSystem);
 	REQUIRE(serial.m_Primitives.size() == parallel.m_Primitives.size());
+
 	for (size_t i = 0; i < serial.m_Primitives.size(); ++i)
 	{
 		CHECK(serial.m_Primitives[i].m_Mesh.m_Indices == parallel.m_Primitives[i].m_Mesh.m_Indices);
@@ -292,6 +304,7 @@ namespace
 		static const char ALPHABET[] =
 			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		std::string text;
+
 		for (size_t i = 0; i < bytes.size(); i += 3)
 		{
 			const u32 chunk = (static_cast<u32>(bytes[i]) << 16) |

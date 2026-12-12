@@ -56,6 +56,7 @@ TEST_CASE("StringIDViewsStayValidWhileTheTableGrows")
 	const StringID first = InternStringID(table, "first name");
 	const std::string_view firstView = GetStringIDText(table, first);
 	std::vector<StringID> ids;
+
 	for (u32 i = 0; i < COUNT; ++i)
 	{
 		ids.push_back(InternStringID(table, "node_" + std::to_string(i)));
@@ -64,6 +65,7 @@ TEST_CASE("StringIDViewsStayValidWhileTheTableGrows")
 	CHECK(firstView == "first name");
 	CHECK(std::strcmp(firstView.data(), "first name") == 0);
 	CHECK(table.m_Chunks.size() > 1);
+
 	for (u32 i = 0; i < COUNT; ++i)
 	{
 		const std::string expected = "node_" + std::to_string(i);
@@ -105,6 +107,7 @@ TEST_CASE("StringIDResolvesHashCollisions")
 TEST_CASE("StringIDClearDropsEverything")
 {
 	StringTable table;
+
 	for (u32 i = 0; i < 5000; ++i)
 	{
 		(void)InternStringID(table, "name_" + std::to_string(i) + std::string(40, 'p'));

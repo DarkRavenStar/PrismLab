@@ -166,6 +166,7 @@ namespace
 		const u32 size = 1 + NextRandom(random) % (static_cast<u32>(sizeof(DragRow)) - first);
 		const u32 value = NextRandom(random);
 		const std::vector<DragRow> before = rows;
+
 		for (u32 i = first; i < first + size; ++i)
 		{
 			rows[0].m_Bytes[i] = static_cast<u8>(value + i);
@@ -314,6 +315,7 @@ TEST_CASE("JumpAcrossBranchesEqualsReplaying")
 	BuildBranchedHistory(history, counter, bindings);
 	const i32 expected[] = { 0, 10, 20, 30, 40 };
 	const u32 order[] = { 3, 0, 4, 1, 3, 4, 2 };
+
 	for (u32 step : order)
 	{
 		REQUIRE(undo::JumpToStep(history, bindings, step) == undo::UndoError::NONE);
@@ -352,6 +354,7 @@ TEST_CASE("JumpToTimeFindsTheNewestStepAtThatTime")
 	BuildBranchedHistory(history, counter, bindings);
 	// The rows are plain data: give the steps known times (seconds apart) instead of waiting.
 	const u64 times[] = { 0, 1000, 2000, 3000, 4000 };
+
 	for (u32 i = 0; i < 5; ++i)
 	{
 		history.m_Steps[i].m_TimeMs = times[i];
@@ -380,6 +383,7 @@ TEST_CASE("CoalescingMergesOneDragIntoOneStep")
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	constexpr u64 DRAG_KEY = 7;
+
 	for (i32 value = 1; value <= 50; ++value)
 	{
 		SetValue(history, counter, value, "Drag", DRAG_KEY);
@@ -416,6 +420,7 @@ TEST_CASE("CoalescingTakesNewBytesOfAnotherSize")
 	const reflect::FieldInfo* name = reflect::FindField(MaterialType(), "m_Name");
 	REQUIRE(name != nullptr);
 	constexpr u64 TYPING_KEY = 3;
+
 	for (const char* text : { "c", "co", "cop", "copp" })
 	{
 		const std::string before = material.m_Name;
@@ -445,6 +450,7 @@ TEST_CASE("CoalescingTakesNewBytesOfAnotherSize")
 TEST_CASE("CoalescedRowDragUndoesToTheRowBeforeIt")
 {
 	u32 random = 1;
+
 	for (u32 drag = 0; drag < 200; ++drag)
 	{
 		CAPTURE(drag);
@@ -509,6 +515,7 @@ TEST_CASE("CancellingAfterOverlappingPatchesOfOneEditKeepsThem")
 TEST_CASE("CancellingAReopenedRowDragKeepsTheEarlierFrames")
 {
 	u32 random = 2;
+
 	for (u32 drag = 0; drag < 200; ++drag)
 	{
 		CAPTURE(drag);
@@ -523,6 +530,7 @@ TEST_CASE("CancellingAReopenedRowDragKeepsTheEarlierFrames")
 		DragRandomly(history, rows, random, 1 + drag % 7);
 		const DragRow kept = rows[0];
 		undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+
 		for (u32 frame = 0; frame < 1 + drag % 5; ++frame)
 		{
 			DragRandomBytes(history, rows, random);
@@ -1075,6 +1083,7 @@ TEST_CASE("ClearHistoryReleasesEveryChange")
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&COUNTED_FIELDS, counter) };
+
 	for (i32 value = 1; value <= 3; ++value)
 	{
 		undo::ChangeDesc desc;
@@ -1161,6 +1170,7 @@ TEST_CASE("PruneReleasesTheForgottenChangesAndKeepsTheRedoSide")
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&COUNTED_FIELDS, counter) };
+
 	for (i32 value = 1; value <= 5; ++value)
 	{
 		undo::ChangeDesc desc;
@@ -1215,6 +1225,7 @@ TEST_CASE("PruneNeverDropsBelowTheCurrentState")
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+
 	for (i32 value = 1; value <= 6; ++value)
 	{
 		SetValue(history, counter, value, "step");
@@ -1234,6 +1245,7 @@ TEST_CASE("PruneKeepsTheUndoOfAnEditMadeAfterGoingBackToTheOldestState")
 	undo::UndoHistory history = undo::CreateHistory(3);
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+
 	for (i32 value = 1; value <= 4; ++value)
 	{
 		SetValue(history, counter, value, "old branch");
@@ -1256,6 +1268,7 @@ TEST_CASE("PruneDropsTheOldestBranchBesideTheNewestEditFirst")
 	undo::UndoHistory history = undo::CreateHistory(4);
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+
 	// Three branches from the root: steps 1-3 (oldest), steps 4-5, and step 6.
 	for (i32 value = 1; value <= 3; ++value)
 	{
@@ -1284,6 +1297,7 @@ TEST_CASE("RecordingKeepsWorkingAfterPrune")
 	undo::UndoHistory history = undo::CreateHistory(3);
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+
 	for (i32 value = 1; value <= 20; ++value)
 	{
 		SetValue(history, counter, value, "step");
@@ -1291,6 +1305,7 @@ TEST_CASE("RecordingKeepsWorkingAfterPrune")
 	}
 
 	CHECK((undo::StepCount(history) == 4 && counter.m_Value == 20));
+
 	for (i32 expected = 19; expected >= 17; --expected)
 	{
 		REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
@@ -1337,6 +1352,7 @@ TEST_CASE("ByteLimitDropsTheOldestStepsUntilTheHistoryFits")
 	const undo::DomainBinding bindings[] = { undo::BindObject(&COUNTED_FIELDS, counter) };
 	undo::SetByteLimit(history, ValueHistoryBytes(LIMIT_STEPS));
 	g_ReleasedCount = 0;
+
 	for (u32 edit = 1; edit <= EDIT_COUNT; ++edit)
 	{
 		SetValue
@@ -1363,6 +1379,7 @@ TEST_CASE("ByteLimitDropsTheOldestStepsUntilTheHistoryFits")
 	CHECK(g_ReleasedCount == EDIT_COUNT - PRUNED_STEPS);
 	CHECK(history.m_Saved == undo::NO_STEP); // the saved state was pruned
 	CHECK(undo::IsModified(history));
+
 	for (i32 expected = 9; expected >= 8; --expected)
 	{
 		REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
@@ -1387,9 +1404,11 @@ TEST_CASE("SmallEditsAtTheByteLimitRebuildTheHistoryRarely")
 	const u64 lowerMark =
 		history.m_ByteLimit - history.m_ByteLimit / undo::BYTE_PRUNE_SLACK_DIVISOR;
 	u32 rebuildCount = 0;
+
 	for (u32 edit = 1; edit <= EDIT_COUNT; ++edit)
 	{
 		SetValue(history, counter, static_cast<i32>(edit), "step");
+
 		// Every edit is a step of its own, so a rebuild is a prune that drops steps.
 		if (undo::PruneHistory(history, bindings) > 0)
 		{
@@ -1410,6 +1429,7 @@ TEST_CASE("ByteLimitKeepsTheNewestStepThatAloneIsAboveIt")
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+
 	for (i32 value = 1; value <= 3; ++value)
 	{
 		SetValue(history, counter, value, "step");
@@ -1548,6 +1568,7 @@ TEST_CASE("ByteLimitPacksTheArenaOfACoalescedStep")
 	u32 keptCount = 0;
 	u32 packedCount = 0;
 	const char* lastText = "";
+
 	for (u32 edit = 0; edit < EDIT_COUNT; ++edit)
 	{
 		lastText = edit % 2 == 0 ? "copper pipe" : "copper pan";
@@ -1610,6 +1631,7 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 	);
 
 	CHECK(!undo::IsModified(loaded));
+
 	for (std::size_t i = 0; i < history.m_Steps.size(); ++i)
 	{
 		const undo::UndoStep& a = history.m_Steps[i];
@@ -1693,6 +1715,7 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 
 	SealUndoFile(damaged);
 	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
+
 	// Every shorter file is refused, never read past its end.
 	for (std::size_t length = 0; length < bytes.size(); ++length)
 	{
@@ -1703,6 +1726,7 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	// A shorter body under a checksum that matches it gets past the checksum: the parser's own bounds refuse it.
 	const std::size_t bodyBytes = bytes.size() - undo::UNDO_FILE_CHECKSUM_BYTES;
 	constexpr std::size_t MAGIC_AND_VERSION_BYTES = 2 * sizeof(u32);
+
 	for (std::size_t length = 0; length < bodyBytes; ++length)
 	{
 		CAPTURE(length);
@@ -1711,6 +1735,7 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 		SealUndoFile(damaged);
 		const undo::UndoFileStatus status = undo::ReadHistory(damaged, context, target);
 		CHECK(status != undo::UndoFileStatus::OK);
+
 		if (length >= MAGIC_AND_VERSION_BYTES)
 		{
 			const bool isRefusedByBounds = status == undo::UndoFileStatus::TRUNCATED ||
@@ -1739,6 +1764,7 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	// Tree links recording never makes: they would send a walk past the table or round in a circle. The u32 fields
 	// after the parent are the first child, the next sibling, the redo child, the depth and the first change.
 	const u32 itself = 1;
+
 	for (u32 field = 1; field <= 5; ++field)
 	{
 		damaged = bytes;
@@ -1775,6 +1801,7 @@ TEST_CASE("SavedHistoryRefusesAFileWithOneChangedByte")
 	std::vector<u8> bytes;
 	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
 	undo::UndoHistory loaded;
+
 	for (std::size_t position = 0; position < bytes.size(); ++position)
 	{
 		std::vector<u8> damaged = bytes;
@@ -1935,6 +1962,7 @@ TEST_CASE("HistoryRowsKeepTheOldestChildInItsParentsColumn")
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+
 	// Three branches from the root (steps 1, 2, 3), then a second step on the middle one.
 	for (i32 branch = 0; branch < 3; ++branch)
 	{
@@ -2002,6 +2030,7 @@ TEST_CASE("HistoryMemoryGrowsWithTheEditNotTheData")
 	constexpr u32 EDITED_BYTES = 4;
 	undo::UndoHistory history = undo::CreateHistory();
 	std::vector<DragRow> rows(ROW_COUNT);
+
 	for (u32 edit = 0; edit < EDIT_COUNT; ++edit)
 	{
 		const std::vector<DragRow> before = rows;
@@ -2050,6 +2079,7 @@ TEST_CASE("SavedHistoryKeepsReflectedTypesAndFields")
 	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
 	undo::UndoHistory loaded;
 	REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
+
 	for (std::size_t i = 0; i < history.m_Changes.size(); ++i)
 	{
 		CHECK(loaded.m_Changes[i].m_ValueType == history.m_Changes[i].m_ValueType);
@@ -2325,6 +2355,7 @@ TEST_CASE("AStepWithABadPatchWritesNothing")
 	const std::span<const u8> beforeBytes(reinterpret_cast<const u8*>(&before), sizeof(before));
 	const std::span<const u8> afterBytes(reinterpret_cast<const u8*>(&after), sizeof(after));
 	undo::BeginStep(history, "Edit three values");
+
 	// The last value is recorded second, so each direction meets a good patch before the bad one.
 	for (const u32 index : { 0u, 2u, 1u })
 	{

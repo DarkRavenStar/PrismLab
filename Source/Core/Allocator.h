@@ -129,6 +129,7 @@ namespace core
 		}
 
 		void* memory = allocator.m_Functions->m_Allocate(allocator.m_Context, size, alignment);
+
 		if (memory)
 		{
 			std::memset(memory, 0, static_cast<size_t>(size));
@@ -181,6 +182,7 @@ namespace core
 	[[nodiscard]] T* AllocateArrayUninitialized(Allocator allocator, u64 count)
 	{
 		static_assert(std::is_trivially_default_constructible_v<T>);
+
 		if (count > MAX_ALLOCATION_BYTES / sizeof(T))
 		{
 			return nullptr;
@@ -196,12 +198,14 @@ namespace core
 			std::is_trivially_destructible_v<T>,
 			"FreeArray runs no destructors; use Create/Destroy"
 		);
+
 		if (count > MAX_ALLOCATION_BYTES / sizeof(T))
 		{
 			return nullptr;
 		}
 
 		T* items = static_cast<T*>(Allocate(allocator, sizeof(T) * count, alignof(T)));
+
 		if (items)
 		{
 			for (u64 i = 0; i < count; ++i)
@@ -219,6 +223,7 @@ namespace core
 	[[nodiscard]] T* AllocateZeroedArray(Allocator allocator, u64 count)
 	{
 		static_assert(std::is_trivially_destructible_v<T>);
+
 		if (count > MAX_ALLOCATION_BYTES / sizeof(T))
 		{
 			return nullptr;

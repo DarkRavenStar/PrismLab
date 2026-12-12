@@ -41,10 +41,12 @@ namespace
 	void SystemSleepNanoseconds(void* userData, u64 nanoseconds)
 	{
 		HANDLE timer = static_cast<HANDLE>(userData);
+
 		if (timer != nullptr)
 		{
 			LARGE_INTEGER dueTime;
 			dueTime.QuadPart = -static_cast<LONGLONG>(nanoseconds / NANOSECONDS_PER_TIMER_UNIT);
+
 			if (SetWaitableTimer(timer, &dueTime, 0, nullptr, nullptr, FALSE))
 			{
 				WaitForSingleObject(timer, INFINITE);
@@ -72,6 +74,7 @@ namespace
 		rest.tv_sec = static_cast<time_t>(nanoseconds / platform::NANOSECONDS_PER_SECOND);
 		rest.tv_nsec = static_cast<long>(nanoseconds % platform::NANOSECONDS_PER_SECOND);
 		timespec remaining = {};
+
 		// A relative sleep that continues after a signal; the spin absorbs what a late wake-up adds.
 		while (clock_nanosleep(CLOCK_MONOTONIC, 0, &rest, &remaining) == EINTR)
 		{
@@ -119,6 +122,7 @@ namespace platform
 		}
 
 		u64 target = GetFrameNanoseconds(config.m_TargetFramesPerSecond);
+
 		if (IsThermalThrottled(thermal, config))
 		{
 			const u64 throttled = GetFrameNanoseconds(config.m_ThrottledFramesPerSecond);
@@ -216,6 +220,7 @@ namespace platform
 		const u64 target = GetTargetFrameNanoseconds(config, state, thermal);
 		u64 now = clock.m_NowNanoseconds(clock.m_UserData);
 		u64 rest = 0;
+
 		if (state.m_HasFrameStart && target != 0)
 		{
 			rest = GetRestNanoseconds(target, state.m_FrameStartNanoseconds, now);
@@ -224,6 +229,7 @@ namespace platform
 		if (rest != 0)
 		{
 			const RestPlan plan = SplitRest(rest, config.m_SpinNanoseconds);
+
 			if (plan.m_SleepNanoseconds != 0)
 			{
 				clock.m_SleepNanoseconds(clock.m_UserData, plan.m_SleepNanoseconds);
@@ -231,6 +237,7 @@ namespace platform
 
 			const u64 due = now + rest;
 			now = clock.m_NowNanoseconds(clock.m_UserData);
+
 			while (now < due)
 			{
 				// the last fraction of the rest is spent here

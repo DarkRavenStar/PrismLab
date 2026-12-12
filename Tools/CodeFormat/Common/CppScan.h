@@ -71,6 +71,7 @@ namespace toolscommon
 	{
 		isRaw = length > 0 && text[length - 1] == 'R';
 		const std::size_t encodingLength = isRaw ? length - 1 : length;
+
 		if (encodingLength == 0)
 		{
 			return isRaw;
@@ -99,6 +100,7 @@ namespace toolscommon
 	inline ScanResult ScanQuoted(const char* position, const char* end)
 	{
 		const char quote = *position++;
+
 		while (position < end && *position != quote && *position != '\n')
 		{
 			if (*position == '\\' && position + 1 < end && position[1] != '\n' &&
@@ -123,6 +125,7 @@ namespace toolscommon
 	inline ScanResult ScanRawString(const char* position, const char* end)
 	{
 		const char* delimiter = ++position;
+
 		while (position < end && *position != '(' && *position != '\n' &&
 			   position - delimiter < RAW_STRING_DELIMITER_MAX)
 		{
@@ -136,6 +139,7 @@ namespace toolscommon
 
 		const std::size_t delimiterLength = static_cast<std::size_t>(position - delimiter);
 		++position;
+
 		while (position < end)
 		{
 			// memchr to the next ')' : raw strings are long (embedded shaders), the closing sequence starts with it.
@@ -148,6 +152,7 @@ namespace toolscommon
 			}
 
 			position = static_cast<const char*>(paren);
+
 			if (static_cast<std::size_t>(end - position) > delimiterLength + 1 &&
 				std::memcmp(position + 1, delimiter, delimiterLength) == 0 &&
 				position[1 + delimiterLength] == '"')
@@ -167,12 +172,14 @@ namespace toolscommon
 		while (position < end)
 		{
 			const void* star = std::memchr(position, '*', static_cast<std::size_t>(end - position));
+
 			if (star == nullptr)
 			{
 				break;
 			}
 
 			const char* at = static_cast<const char*>(star);
+
 			if (at + 1 < end && at[1] == '/')
 			{
 				return { at + 2, true };
@@ -191,6 +198,7 @@ namespace toolscommon
 		while (position < end)
 		{
 			const unsigned char c = static_cast<unsigned char>(*position);
+
 			if (IsIdentifierCharacter(c) || c == '.')
 			{
 				// exponent signs: 1e+3, 0x1p-2
@@ -220,9 +228,11 @@ namespace toolscommon
 	inline std::uint32_t CountNewlines(const char* begin, const char* end)
 	{
 		std::uint32_t count = 0;
+
 		while (begin < end)
 		{
 			const void* newline = std::memchr(begin, '\n', static_cast<std::size_t>(end - begin));
+
 			if (newline == nullptr)
 			{
 				break;

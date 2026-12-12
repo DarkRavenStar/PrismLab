@@ -37,12 +37,14 @@ namespace toolscommon
 		};
 
 		std::vector<std::thread> threads;
+
 		for (unsigned w = 1; w < workers; ++w)
 		{
 			threads.emplace_back(run, w);
 		}
 
 		run(0);
+
 		for (std::thread& t : threads)
 		{
 			t.join();

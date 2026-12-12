@@ -38,6 +38,7 @@ namespace toolscommon
 		out.clear();
 		char buffer[READ_CHUNK_BYTES];
 		std::size_t got = 0;
+
 		while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
 		{
 			out.append(buffer, got);
@@ -49,6 +50,7 @@ namespace toolscommon
 	inline bool ReadFileContents(const std::string& path, std::string& out)
 	{
 		std::FILE* file = std::fopen(path.c_str(), "rb");
+
 		if (file == nullptr)
 		{
 			return false;
@@ -77,9 +79,11 @@ namespace toolscommon
 	{
 		std::error_code error;
 		std::filesystem::path target(path);
+
 		if (std::filesystem::is_symlink(target, error))
 		{
 			target = std::filesystem::canonical(target, error);
+
 			if (error)
 			{
 				return false;
@@ -88,6 +92,7 @@ namespace toolscommon
 
 		const std::filesystem::file_status status = std::filesystem::status(target, error);
 		const bool isExisting = std::filesystem::exists(status);
+
 		if (isExisting && !std::filesystem::is_regular_file(status))
 		{
 			std::FILE* device = std::fopen(target.string().c_str(), "wb");
@@ -98,6 +103,7 @@ namespace toolscommon
 		if (isExisting)
 		{
 			std::FILE* writable = std::fopen(target.string().c_str(), "r+b");
+
 			if (writable == nullptr)
 			{
 				return false;
@@ -111,12 +117,14 @@ namespace toolscommon
 		temporary += "." + std::to_string(CurrentProcessId()) + "-" +
 			std::to_string(counter.fetch_add(1)) + ".tmp";
 		std::FILE* file = std::fopen(temporary.string().c_str(), "wb");
+
 		if (file == nullptr)
 		{
 			return false;
 		}
 
 		bool isReplaced = WriteAndClose(file, data);
+
 		if (isReplaced && isExisting)
 		{
 			std::filesystem::permissions(temporary, status.permissions(), error);
@@ -142,6 +150,7 @@ namespace toolscommon
 	inline int WriteIfChanged(const std::string& path, std::string_view data, bool isCheckOnly)
 	{
 		std::string old;
+
 		if (ReadFileContents(path, old) && old == data)
 		{
 			return 0;

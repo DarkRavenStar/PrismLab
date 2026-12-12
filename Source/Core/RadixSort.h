@@ -34,6 +34,7 @@ namespace core
 
 		// Only the rows in use are cleared: a short key on a short list should not pay for zeroing 24 KiB.
 		std::array<std::array<u32, RADIX_DIGIT_COUNT>, RADIX_MAX_KEY_BYTES> counts;
+
 		for (u32 byte = 0; byte < byteCount; ++byte)
 		{
 			counts[byte].fill(0);
@@ -49,15 +50,18 @@ namespace core
 
 		T* from = items;
 		T* to = scratch;
+
 		for (u32 byte = 0; byte < byteCount; ++byte)
 		{
 			std::array<u32, RADIX_DIGIT_COUNT>& digitCounts = counts[byte];
+
 			if (digitCounts[digitOf(from[0], firstByte + byte)] == count)
 			{
 				continue; // every key has the same digit here: the pass would not move anything
 			}
 
 			u32 offset = 0;
+
 			for (u32& digitCount : digitCounts)
 			{
 				const u32 itemsWithDigit = digitCount;

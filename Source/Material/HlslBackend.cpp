@@ -151,6 +151,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 			char buffer[48];
 			std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(v));
 			std::string s = buffer;
+
 			if (s.find_first_of(".eEn") == std::string::npos)
 			{
 				s += ".0";
@@ -185,6 +186,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		{
 			std::string expression = "g_MaterialParams[" +
 				std::to_string(place.m_FirstFloat / PARAMETER_ROW_FLOATS) + "]";
+
 			if (place.m_ComponentCount < PARAMETER_ROW_FLOATS)
 			{
 				expression += "." +
@@ -202,6 +204,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 	std::string EmitHlsl(const IR& ir, const HlslOptions& options)
 	{
 		std::string out = PRELUDE;
+
 		if (options.m_DeclareTextures)
 		{
 			out += TEXTURE_DECLARATIONS_HLSL;
@@ -235,6 +238,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 			};
 
 			std::string expression;
+
 			switch (op)
 			{
 			case Op::CONSTANT:
@@ -294,6 +298,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 			case Op::EXTRACT: expression = argument(0) + "." + "xyzw"[ir.m_Immediate[i]]; break;
 			case Op::CALL:
 				expression = std::string(BUILTINS[ir.m_Immediate[i]]) + "(";
+
 				for (u32 k = 0; k < ir.m_ArgumentCount[i]; ++k)
 				{
 					expression += (k ? ", " : "") + argument(k);
@@ -308,6 +313,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 				break;
 			case Op::SURFACE:
 				out += "    MaterialSurface " + ValueName(i) + ";\n";
+
 				for (u32 f = 0; f < SURFACE_FIELD_COUNT; ++f)
 				{
 					out += "    " + ValueName(i) + "." + SURFACE_FIELD_NAMES[f] + " = " +
@@ -324,6 +330,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		}
 
 		out += "}\n";
+
 		if (options.m_HasSwatchEntry)
 		{
 			out += SWATCH_ENTRY_SOURCE;

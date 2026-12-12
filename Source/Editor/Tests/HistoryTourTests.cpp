@@ -126,6 +126,7 @@ namespace
 		std::string error;
 		const std::string path =
 			std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
+
 		if (!ReadTourFile(Registry(), path.c_str(), file, &error))
 		{
 			std::fprintf(stderr, "tour: %s\n", error.c_str());
@@ -139,6 +140,7 @@ namespace
 	{
 		const ui::GraphView view = document.View();
 		const ui::NodeRow& row = view.m_Nodes[node];
+
 		for (u32 i = row.m_FirstSocket + row.m_OutputCount;
 			 i < row.m_FirstSocket + row.m_OutputCount + row.m_InputCount;
 			 ++i)
@@ -169,6 +171,7 @@ namespace
 	std::vector<ui::Vec2> Positions(const IDocument& document)
 	{
 		std::vector<ui::Vec2> positions;
+
 		for (const ui::NodeRow& row : document.View().m_Nodes)
 		{
 			positions.push_back(row.m_Position);
@@ -562,6 +565,7 @@ TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 	REQUIRE(document->Material() != nullptr);
 	BeginTour(run, *document);
 	CHECK((run.m_Status == TourStatus::RUNNING && ShownTourStep(run) == nullptr));
+
 	for (u32 step = 0; step <= STEP_GLOSSY; ++step)
 	{
 		REQUIRE(TourNext(run, *document));
@@ -595,11 +599,13 @@ TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 	REQUIRE(TourBack(run, *document)); // before "Your turn": still the jumped-to state
 	REQUIRE(TourBack(run, *document)); // before the jump: specular_roughness 0.8
 	CHECK(InputValue(*document, surface, "specular_roughness") == ROUGH_ROUGHNESS);
+
 	while (TourBack(run, *document))
 	{
 	}
 
 	CHECK((ShownTourStep(run) == nullptr && document->View().m_Nodes.empty()));
+
 	for (u32 step = 0; step < BASICS_STEP_COUNT; ++step)
 	{
 		REQUIRE(TourNext(run, *document));
@@ -751,6 +757,7 @@ TEST_CASE("TheFrameThatClosesATourOnItsLastStepDrawsNoHighlight")
 	DrawEditorFrame(*workspace); // begins the tour on its fresh document
 	REQUIRE(workspace->m_Tour.m_Status == TourStatus::RUNNING);
 	CHECK(workspace->m_Document->Material() != nullptr);
+
 	while (workspace->m_Tour.m_Status == TourStatus::RUNNING)
 	{
 		REQUIRE(TourNext(workspace->m_Tour, *workspace->m_Document));
@@ -785,6 +792,7 @@ TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 		std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
 	REQUIRE(StartTourFromPath(*workspace, path.c_str()));
 	SaveBeforeTour(*workspace);
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
@@ -818,6 +826,7 @@ TEST_CASE("TheMenuHighlightOutlinesTheMenuBar")
 	workspace->m_IsTourStartPending = true;
 	DrawEditorFrame(*workspace); // begins the tour on its fresh document
 	REQUIRE(TourNext(workspace->m_Tour, *workspace->m_Document));
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
@@ -849,6 +858,7 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 	{
 		ImGui::NewFrame();
 		ImGui::Begin("Typing");
+
 		if (shouldFocus)
 		{
 			ImGui::SetKeyboardFocusHere();
@@ -956,6 +966,7 @@ TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
 	workspace->m_Canvas.m_IsNodeSelected = { 1 };
 	WidgetProbe probe;
 	workspace->m_Probe = &probe;
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
@@ -964,9 +975,11 @@ TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
 	// "Reset all inputs" is one row high.
 	f32 rowHeight = 0.0f;
 	f32 vectorButtonHeight = 0.0f;
+
 	for (const ResetButtonRect& button : probe.m_ResetButtonRects)
 	{
 		const f32 height = button.m_Rect.max.y - button.m_Rect.min.y;
+
 		if (button.m_Socket == ui::INVALID_INDEX)
 		{
 			rowHeight = height;
@@ -1043,6 +1056,7 @@ TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 	const HeadlessUi headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace(*workspace, { .m_Scene = "showcase" }, { .m_Registry = &Registry() });
+
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
@@ -1125,6 +1139,7 @@ TEST_CASE("EveryCommandWithAShortcutIsInTheKeyboardShortcutRows")
 {
 	const std::vector<ShortcutRow> listed = KeyboardShortcutRows();
 	u32 shortcutCount = 0;
+
 	for (const ShortcutRow& command : CommandShortcutRows())
 	{
 		if (command.m_Keys.empty())

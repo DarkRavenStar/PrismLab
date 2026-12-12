@@ -139,13 +139,16 @@ namespace scene
 	inline core::Affine MultiplyAffine(const core::Affine& a, const core::Affine& b)
 	{
 		core::Affine out;
+
 		for (u32 row = 0; row < 3; ++row)
 		{
 			const f32* r = a.m_Values + row * 4;
+
 			for (u32 column = 0; column < 4; ++column)
 			{
 				f32 sum = r[0] * b.m_Values[column] + r[1] * b.m_Values[4 + column] +
 					r[2] * b.m_Values[8 + column];
+
 				if (column == 3)
 				{
 					sum += r[3];

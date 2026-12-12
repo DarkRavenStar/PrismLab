@@ -113,6 +113,7 @@ namespace core
 	inline Mat4 ToMat4(const Affine& a)
 	{
 		Mat4 out;
+
 		for (u32 i = 0; i < 12; ++i)
 		{
 			out.m_Values[i] = a.m_Values[i];
@@ -124,6 +125,7 @@ namespace core
 	inline Affine ToAffine(const Mat4& m)
 	{
 		Affine out;
+
 		for (u32 i = 0; i < 12; ++i)
 		{
 			out.m_Values[i] = m.m_Values[i];
@@ -286,6 +288,7 @@ namespace core
 	{
 		const f32* m = viewProjection.m_Values;
 		Frustum out;
+
 		for (u32 c = 0; c < 4; ++c)
 		{
 			out.m_Planes[0][c] = m[12 + c] + m[c]; // left   : w + x
@@ -303,6 +306,7 @@ namespace core
 				std::sqrt(plane[0] * plane[0] + plane[1] * plane[1] + plane[2] * plane[2]);
 
 			const f32 inverse = length > 0.0f ? 1.0f / length : 0.0f;
+
 			for (u32 c = 0; c < 4; ++c)
 			{
 				plane[c] *= inverse;
@@ -317,6 +321,7 @@ namespace core
 		for (u32 p = 0; p < 6; ++p)
 		{
 			const f32* plane = frustum.m_Planes[p];
+
 			if (plane[0] * s.m_Center.x + plane[1] * s.m_Center.y + plane[2] * s.m_Center.z +
 					plane[3] <
 				-s.m_Radius)
@@ -336,11 +341,13 @@ namespace core
 		inline Mat4 Multiply(const Mat4& a, const Mat4& b)
 		{
 			Mat4 out;
+
 			for (u32 row = 0; row < 4; ++row)
 			{
 				for (u32 column = 0; column < 4; ++column)
 				{
 					f32 sum = 0.0f;
+
 					for (u32 k = 0; k < 4; ++k)
 					{
 						sum += a.m_Values[row * 4 + k] * b.m_Values[k * 4 + column];
@@ -437,9 +444,11 @@ namespace core
 		)
 		{
 			u32 written = 0;
+
 			for (u32 i = 0; i < count; ++i)
 			{
 				bool inside = passMask == nullptr || (passMask[i] & passBit) != 0;
+
 				for (u32 p = 0; p < 6; ++p)
 				{
 					const f32* plane = frustum.m_Planes[p];
@@ -514,6 +523,7 @@ namespace core
 			const simd::Float4 b2 = simd::Load(b.m_Values + 8);
 			const simd::Float4 b3 = simd::Load(b.m_Values + 12);
 			Mat4 out;
+
 			for (u32 row = 0; row < 4; ++row)
 			{
 				simd::Store
@@ -560,6 +570,7 @@ namespace core
 			simd::Float4 c2 = simd::Load(m.m_Values + 8);
 			simd::Float4 c3 = simd::Load(m.m_Values + 12);
 			simd::Transpose4x4(c0, c1, c2, c3); // now c0 is column 0 of the matrix, and so on
+
 			for (u32 i = 0; i < count; ++i)
 			{
 				const f32* v = &in[i].x;
@@ -594,6 +605,7 @@ namespace core
 			const detail::AffineRows rows = detail::LoadAffineRows(inner);
 			const simd::Float4 bottom = simd::Set(0.0f, 0.0f, 0.0f, 1.0f);
 			Affine out;
+
 			for (u32 row = 0; row < 3; ++row)
 			{
 				simd::Store
@@ -628,16 +640,19 @@ namespace core
 		{
 			// The twelve outer elements are broadcast once; each child then costs three loads, twelve multiplies and three stores.
 			simd::Float4 splat[12];
+
 			for (u32 k = 0; k < 12; ++k)
 			{
 				splat[k] = simd::Splat(outer.m_Values[k]);
 			}
 
 			const simd::Float4 bottom = simd::Set(0.0f, 0.0f, 0.0f, 1.0f);
+
 			for (u32 i = 0; i < count; ++i)
 			{
 				const detail::AffineRows rows = detail::LoadAffineRows(inners[i]);
 				f32* result = out[i].m_Values;
+
 				for (u32 row = 0; row < 3; ++row)
 				{
 					const simd::Float4* s = splat + row * 4;
@@ -676,6 +691,7 @@ namespace core
 	)
 	{
 		u32 i = 0;
+
 		if constexpr (simd::ACTIVE_LEVEL != simd::Level::SCALAR)
 		{
 			const f32* m = a.m_Values;
@@ -743,6 +759,7 @@ namespace core
 	inline void TransformPoints(const Affine& a, const Vec3* points, u32 count, Vec3* out)
 	{
 		u32 i = 0;
+
 		if constexpr (simd::ACTIVE_LEVEL != simd::Level::SCALAR)
 		{
 			const f32* m = a.m_Values;
@@ -952,6 +969,7 @@ namespace core
 	{
 		u32 i = 0;
 		u32 written = 0;
+
 		if constexpr (simd::ACTIVE_LEVEL != simd::Level::SCALAR)
 		{
 			// Appends the rows of one block whose bit is set (and whose pass mask matches); branch-free like the scalar loop.
@@ -960,6 +978,7 @@ namespace core
 				for (u32 lane = 0; lane < lanes; ++lane)
 				{
 					u32 keep = (bits >> lane) & 1u;
+
 					if (passMask != nullptr)
 					{
 						keep &= (passMask[first + lane] & passBit) != 0 ? 1u : 0u;
@@ -977,6 +996,7 @@ namespace core
 				const __m256 pz = _mm256_loadu_ps(z + i);
 				const __m256 pr = _mm256_loadu_ps(radius + i);
 				__m256 inside = _mm256_castsi256_ps(_mm256_set1_epi32(-1));
+
 				for (u32 p = 0; p < 6; ++p)
 				{
 					const f32* plane = frustum.m_Planes[p];
@@ -1028,6 +1048,7 @@ namespace core
 		for (; i < count; ++i)
 		{
 			bool inside = passMask == nullptr || (passMask[i] & passBit) != 0;
+
 			for (u32 p = 0; p < 6; ++p)
 			{
 				const f32* plane = frustum.m_Planes[p];
@@ -1048,6 +1069,7 @@ namespace core
 		inline Mat4 Transpose(const Mat4& m)
 		{
 			Mat4 out;
+
 			for (u32 row = 0; row < 4; ++row)
 			{
 				for (u32 column = 0; column < 4; ++column)
@@ -1101,6 +1123,7 @@ namespace core
 		}
 
 		f64 work[4][8];
+
 		for (u32 row = 0; row < 4; ++row)
 		{
 			for (u32 column = 0; column < 4; ++column)
@@ -1113,6 +1136,7 @@ namespace core
 		for (u32 column = 0; column < 4; ++column)
 		{
 			u32 pivotRow = column;
+
 			for (u32 row = column + 1; row < 4; ++row)
 			{
 				if (std::fabs(work[row][column]) > std::fabs(work[pivotRow][column]))
@@ -1122,6 +1146,7 @@ namespace core
 			}
 
 			const f64 pivot = work[pivotRow][column];
+
 			if (!(std::fabs(pivot) >= INVERSE_PIVOT_EPSILON)) // also true for NaN
 			{
 				return false;
@@ -1134,6 +1159,7 @@ namespace core
 			}
 
 			const f64 inversePivot = 1.0 / pivot;
+
 			for (u32 k = 0; k < 8; ++k)
 			{
 				work[column][k] *= inversePivot;
@@ -1147,6 +1173,7 @@ namespace core
 				}
 
 				const f64 factor = work[row][column];
+
 				for (u32 k = 0; k < 8; ++k)
 				{
 					work[row][k] -= factor * work[column][k];
@@ -1229,6 +1256,7 @@ namespace core
 		const f32* a = m.m_Values;
 		const f32 trace = a[0] + a[5] + a[10];
 		Quat q;
+
 		if (trace > 0.0f)
 		{
 			const f32 s = std::sqrt(trace + 1.0f) * 2.0f;

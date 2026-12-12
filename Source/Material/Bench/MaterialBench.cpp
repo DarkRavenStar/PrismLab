@@ -24,6 +24,7 @@ using namespace material::bench;
 int main(int argc, char** argv)
 {
 	int repeat = 20;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		if (std::strcmp(argv[i], "--repeat") != 0 || i + 1 >= argc)
@@ -37,6 +38,7 @@ int main(int argc, char** argv)
 		const char* const valueEnd = value + std::strlen(value);
 		int parsedRepeat = 0;
 		const auto [end, error] = std::from_chars(value, valueEnd, parsedRepeat);
+
 		if (error != std::errc{} || end != valueEnd || parsedRepeat <= 0)
 		{
 			std::printf("Usage: prismlab_material_bench [--repeat N]\n");
@@ -51,6 +53,7 @@ int main(int argc, char** argv)
 	RegisterNodeRecords(registry);
 	NodeCatalog catalogue;
 	std::string errors;
+
 	if (!BuildNodeCatalog(registry, catalogue, &errors))
 	{
 		std::printf("%s", errors.c_str());
@@ -82,11 +85,13 @@ int main(int argc, char** argv)
 		double emit = 1e9;
 		u32 instructions = 0;
 		size_t bytes = 0;
+
 		for (int r = 0; r < repeat; ++r)
 		{
 			IR ir;
 			std::vector<Diagnostic> diagnostics;
 			double t0 = NowSeconds();
+
 			if (!Lower(g, catalogue, {}, {}, ir, diagnostics))
 			{
 				std::printf
@@ -108,6 +113,7 @@ int main(int argc, char** argv)
 			emit = std::min(emit, t3 - t2);
 			instructions = ir.Count();
 			bytes = text.size();
+
 			if (nodes == 200)
 			{
 				hlsl200 = text;
@@ -141,9 +147,11 @@ int main(int argc, char** argv)
 	// The default options compile in this process where dxcompiler loads: the label says which path was timed.
 	const char* compilePath =
 		IsInProcess(*service) ? "in-process dxcompiler" : "process start included";
+
 	for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 	{
 		double best = 1e9;
+
 		for (int r = 0; r < 3; ++r)
 		{
 			const double t0 = NowSeconds();
@@ -160,6 +168,7 @@ int main(int argc, char** argv)
 			const double seconds = NowSeconds() - t0;
 			ShaderResult result;
 			QueryShader(*service, { .m_Material = static_cast<u64>(r + 1) }, target, &result);
+
 			if (result.m_State != ShaderState::READY)
 			{
 				std::printf

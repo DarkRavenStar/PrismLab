@@ -40,6 +40,7 @@ namespace material
 		}
 
 		EShLanguage stage;
+
 		if (request.m_Profile.starts_with("vs_"))
 		{
 			stage = EShLangVertex;
@@ -100,6 +101,7 @@ namespace material
 
 		glslang::TProgram program;
 		program.addShader(&shader);
+
 		if (!program.link(messages))
 		{
 			output.m_Message = program.getInfoLog();
@@ -111,6 +113,7 @@ namespace material
 		// glslang treats a missing HLSL entry point as a warning and emits an empty shader.
 		output.m_Message = program.getInfoLog();
 		output.m_Message += program.getInfoDebugLog();
+
 		if (output.m_Message.find("Entry point not found") != std::string::npos)
 		{
 			return output;
@@ -122,6 +125,7 @@ namespace material
 		options.disableOptimizer = true;
 		glslang::GlslangToSpv(*program.getIntermediate(stage), words, &logger, &options);
 		output.m_Message += logger.getAllMessages();
+
 		if (words.empty())
 		{
 			if (output.m_Message.empty())

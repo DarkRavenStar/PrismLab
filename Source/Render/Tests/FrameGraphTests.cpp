@@ -545,6 +545,7 @@ TEST_CASE("AdjacentPassesWithTheSameAttachmentsMerge")
 				);
 
 				WriteDepthAttachment(builder, depth, { .m_KeepsContents = true });
+
 				if (secondSamples)
 				{
 					SampleTexture(builder, target);
@@ -966,6 +967,7 @@ TEST_CASE("AliasingSharesMemoryBetweenDisjointLifetimesOnly")
 	};
 
 	std::vector<u64> bytes(pool.m_Slots.size());
+
 	for (size_t slot = 0; slot < pool.m_Slots.size(); ++slot)
 	{
 		bytes[slot] = TextureBytes(pool.m_Slots[slot].m_Desc);
@@ -987,6 +989,7 @@ TEST_CASE("AliasingSharesMemoryBetweenDisjointLifetimesOnly")
 
 	CHECK(plan.m_TotalBytes < plan.m_UnaliasedBytes);
 	CHECK(plan.m_TotalBytes == bytes[slotOf(c)] + bytes[slotOf(b)]);
+
 	for (size_t slot = 0; slot < pool.m_Slots.size(); ++slot)
 	{
 		CHECK(plan.m_Offsets[slot] % 256 == 0);
@@ -1000,6 +1003,7 @@ TEST_CASE("ThePoolPersistsAcrossFramesAndTrimsIdleSlots")
 	BuildPreviewGraph(graph, false);
 	REQUIRE(CompileFrameGraph(graph, pool));
 	CHECK(pool.m_Slots.size() == 1);
+
 	for (int frame = 0; frame < 5; ++frame)
 	{
 		BuildPreviewGraph(graph, false);
@@ -1263,6 +1267,7 @@ namespace
 		for (u32 g = 0; g < graph.m_CompiledPasses.size(); ++g)
 		{
 			const FrameGraphCompiledPass& compiledPass = graph.m_CompiledPasses[g];
+
 			if (row >= compiledPass.m_FirstTransition &&
 				row < compiledPass.m_FirstTransition + compiledPass.m_TransitionCount)
 			{
@@ -1280,6 +1285,7 @@ namespace
 	)
 	{
 		REQUIRE(graph.m_Transitions.size() == expectedCount);
+
 		for (u32 row = 0; row < expectedCount; ++row)
 		{
 			const FrameGraphTransition& have = graph.m_Transitions[row];
@@ -1813,6 +1819,7 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 	const FrameGraphTexture firstTarget = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
 	MarkOutput(graph, firstTarget);
 	FrameGraphTexture together[3];
+
 	for (FrameGraphTexture& texture : together)
 	{
 		AddPass
@@ -1846,6 +1853,7 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 
 	REQUIRE(CompileFrameGraph(graph, pool));
 	REQUIRE(pool.m_Slots.size() == 3);
+
 	for (u32 i = 0; i < 3; ++i)
 	{
 		CHECK(graph.m_Textures[together[i].m_Index].m_PoolSlot == static_cast<i32>(i));
@@ -1858,6 +1866,7 @@ TEST_CASE("FreePoolSlotsAreTakenLowestIndexFirst")
 	MarkOutput(graph, target);
 	FrameGraphTexture chain[4];
 	FrameGraphTexture wide;
+
 	for (u32 i = 0; i < 4; ++i)
 	{
 		AddPass
@@ -1932,6 +1941,7 @@ namespace
 		const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
 		MarkOutput(graph, target);
 		std::vector<FrameGraphBuffer> buffers(SCALE_BUFFER_COUNT);
+
 		for (FrameGraphBuffer& buffer : buffers)
 		{
 			buffer = ImportBuffer(graph, { .m_DebugName = "Table", .m_Size = 64 }, true, 0);
@@ -1986,6 +1996,7 @@ TEST_CASE("CompileWorkGrowsWithTheDeclarationsNotTheirSquare")
 	FrameGraph graph;
 	FrameGraphPool pool;
 	std::vector<FrameGraphTexture> transients;
+
 	// The first frame grows the pool, the second finds every slot there and takes them from the free lists.
 	for (u32 frame = 0; frame < 2; ++frame)
 	{
@@ -1996,6 +2007,7 @@ TEST_CASE("CompileWorkGrowsWithTheDeclarationsNotTheirSquare")
 		CHECK(graph.m_Stats.m_RenderPassCount == SCALE_PASS_COUNT);
 		CHECK(graph.m_Stats.m_UsedPoolSlotCount == SCALE_TRANSIENT_COUNT);
 		CHECK(pool.m_Slots.size() == SCALE_TRANSIENT_COUNT);
+
 		for (u32 i = 0; i < SCALE_TRANSIENT_COUNT; ++i)
 		{
 			CHECK(graph.m_Textures[transients[i].m_Index].m_PoolSlot == static_cast<i32>(i));

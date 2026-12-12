@@ -41,6 +41,7 @@ namespace
 	)
 	{
 		bc7enc_compress_block_params_init(&parameters);
+
 		if (isSrgb)
 		{
 			bc7enc_compress_block_params_init_perceptual_weights(&parameters);
@@ -152,6 +153,7 @@ namespace
 		for (u32 row = 0; row < render::BLOCK_DIMENSION; ++row)
 		{
 			const u32 y = std::min(blockY * render::BLOCK_DIMENSION + row, height - 1);
+
 			for (u32 column = 0; column < render::BLOCK_DIMENSION; ++column)
 			{
 				const u32 x = std::min(blockX * render::BLOCK_DIMENSION + column, width - 1);
@@ -182,12 +184,14 @@ namespace
 		if (slotContext == nullptr)
 		{
 			astcenc_config config;
+
 			if (!MakeAstcConfig(config, role, isSrgb, quality))
 			{
 				return false;
 			}
 
 			const astcenc_error allocStatus = astcenc_context_alloc(&config, 1, &slotContext);
+
 			if (allocStatus != ASTCENC_SUCCESS)
 			{
 				CORE_LOG_ERROR
@@ -248,12 +252,14 @@ namespace
 	)
 	{
 		astcenc_config config;
+
 		if (!MakeAstcConfig(config, role, isSrgb, render::CompressionQuality::FAST))
 		{
 			return false;
 		}
 
 		astcenc_context* context = nullptr;
+
 		if (astcenc_context_alloc(&config, 1, &context) != ASTCENC_SUCCESS)
 		{
 			return false;
@@ -298,6 +304,7 @@ namespace
 	)
 	{
 		const bool isFast = quality == render::CompressionQuality::FAST;
+
 		switch (format)
 		{
 		case render::TextureFormat::BC7:
@@ -345,6 +352,7 @@ namespace
 		case render::TextureFormat::BC7:
 		case render::TextureFormat::BC7_SRGB:
 			static_assert(sizeof(bc7decomp::color_rgba) == 4, "bc7decomp texel is four bytes");
+
 			if (!bc7decomp::unpack_bc7(source, reinterpret_cast<bc7decomp::color_rgba*>(block)))
 			{
 				return false;
@@ -363,6 +371,7 @@ namespace
 		case render::TextureFormat::BC4:
 			// unpack_bc4 writes the red byte of each texel (stride 4); the rest is set here.
 			rgbcx::unpack_bc4(source, block, 4);
+
 			for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
 			{
 				block[texel * 4 + 1] = 0;
@@ -391,9 +400,11 @@ namespace
 		for (u32 row = 0; row < render::BLOCK_DIMENSION; ++row)
 		{
 			const u32 y = blockRow * render::BLOCK_DIMENSION + row;
+
 			for (u32 column = 0; column < render::BLOCK_DIMENSION; ++column)
 			{
 				const u32 x = blockColumn * render::BLOCK_DIMENSION + column;
+
 				if (x < width && y < height)
 				{
 					std::memcpy
@@ -448,6 +459,7 @@ namespace render
 	{
 		const u32 blocksPerRow = (width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
 		const u32 blockRows = (height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
+
 		if (rgba == nullptr || output == nullptr || firstBlockRow + blockRowCount > blockRows ||
 			slot >= contexts.m_Astc.size())
 		{
@@ -458,6 +470,7 @@ namespace render
 		const TextureRole role = contexts.m_Role;
 		const CompressionQuality quality = contexts.m_Quality;
 		const bool isSrgb = IsSrgbFormat(format);
+
 		if (format == TextureFormat::ASTC_4X4 || format == TextureFormat::ASTC_4X4_SRGB)
 		{
 			return EncodeAstcRows
@@ -480,6 +493,7 @@ namespace render
 		FillBc7Parameters(bc7Parameters, isSrgb, quality);
 		const u32 blockBytes = GetTextureFormatInfo(format).m_BytesPerBlock;
 		u8 block[BLOCK_RGBA_BYTES];
+
 		for (u32 blockRow = 0; blockRow < blockRowCount; ++blockRow)
 		{
 			for (u32 blockColumn = 0; blockColumn < blocksPerRow; ++blockColumn)
@@ -487,6 +501,7 @@ namespace render
 				GatherBlock(rgba, width, height, blockColumn, firstBlockRow + blockRow, block);
 				u8* destination = output +
 					(static_cast<size_t>(blockRow) * blocksPerRow + blockColumn) * blockBytes;
+
 				if (!EncodeBcBlock(format, quality, bc7Parameters, block, destination))
 				{
 					return false;
@@ -513,6 +528,7 @@ namespace render
 		}
 
 		const bool isSrgb = IsSrgbFormat(format);
+
 		if (format == TextureFormat::ASTC_4X4 || format == TextureFormat::ASTC_4X4_SRGB)
 		{
 			return DecodeAstc(role, isSrgb, data, size, width, height, rgba);
@@ -523,12 +539,14 @@ namespace render
 		const u32 blockRows = (height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
 		const u32 blockBytes = GetTextureFormatInfo(format).m_BytesPerBlock;
 		u8 block[BLOCK_RGBA_BYTES];
+
 		for (u32 blockRow = 0; blockRow < blockRows; ++blockRow)
 		{
 			for (u32 blockColumn = 0; blockColumn < blocksPerRow; ++blockColumn)
 			{
 				const u8* source = data +
 					(static_cast<size_t>(blockRow) * blocksPerRow + blockColumn) * blockBytes;
+
 				if (!DecodeBcBlock(format, source, block))
 				{
 					return false;

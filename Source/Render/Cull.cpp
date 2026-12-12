@@ -63,18 +63,21 @@ namespace render
 		// Shaders/Cull.hlsl LOD_MIN_NEAR_DEPTH: a nearer sphere keeps the full mesh
 		constexpr f32 LOD_MIN_NEAR_DEPTH = 1e-3f;
 		u32 level = 0;
+
 		if (view.m_Meshes == nullptr || !(view.m_LodMaxErrorPixels > 0.0f))
 		{
 			return level;
 		}
 
 		const u32 meshIndex = table.m_Mesh[row];
+
 		if (meshIndex >= view.m_Meshes->m_Pool.m_Slots.m_Capacity)
 		{
 			return level;
 		}
 
 		const MeshRecord& mesh = view.m_Meshes->m_Pool.m_Items[meshIndex];
+
 		if (mesh.m_LodCount == 0)
 		{
 			return level;
@@ -87,6 +90,7 @@ namespace render
 			depthRow[1] * table.m_BoundsY[row] + depthRow[2] * table.m_BoundsZ[row] + depthRow[3];
 
 		const f32 nearestDepth = viewDepth - radius;
+
 		if (nearestDepth <= LOD_MIN_NEAR_DEPTH)
 		{
 			return level;
@@ -94,6 +98,7 @@ namespace render
 
 		// pixels of error per unit of relative error: world radius over the nearest depth, in pixels
 		const f32 pixelsPerError = radius / nearestDepth * view.m_PixelsPerWorldUnit;
+
 		for (u32 k = 1; k < MAX_GPU_LOD_COUNT && k <= mesh.m_LodCount; ++k)
 		{
 			if (mesh.m_Lods[k - 1].m_RelativeError * pixelsPerError > view.m_LodMaxErrorPixels)
@@ -153,6 +158,7 @@ namespace render
 		items.resize(visibleRows.size());
 		const f32 inverseFar = 1.0f / view.m_FarDistance;
 		const u32 pass = static_cast<u32>(view.m_Pass);
+
 		for (size_t i = 0; i < visibleRows.size(); ++i)
 		{
 			const u32 row = visibleRows[i];
@@ -196,6 +202,7 @@ namespace render
 		constexpr u32 DIGIT_COUNT = 1u << DIGIT_BITS;
 		constexpr u32 RADIX_PASS_COUNT = (64 + DIGIT_BITS - 1) / DIGIT_BITS;
 		const size_t n = items.size();
+
 		if (n < 2)
 		{
 			return;
@@ -204,6 +211,7 @@ namespace render
 		scratch.resize(n);
 		// All histograms in one scan.
 		histogram.assign(static_cast<size_t>(RADIX_PASS_COUNT) * DIGIT_COUNT, 0);
+
 		for (const DrawItem& item : items)
 		{
 			for (u32 radixPass = 0; radixPass < RADIX_PASS_COUNT; ++radixPass)
@@ -219,6 +227,7 @@ namespace render
 
 		std::vector<DrawItem>* from = &items;
 		std::vector<DrawItem>* to = &scratch;
+
 		for (u32 radixPass = 0; radixPass < RADIX_PASS_COUNT; ++radixPass)
 		{
 			u32* counts = &histogram[radixPass * DIGIT_COUNT];
@@ -233,6 +242,7 @@ namespace render
 			}
 
 			u32 sum = 0;
+
 			for (u32 d = 0; d < DIGIT_COUNT; ++d)
 			{
 				const u32 c = counts[d];
@@ -288,6 +298,7 @@ namespace render
 		for (const DrawItem& item : sortedItems)
 		{
 			const u64 group = SortKeyGroup(item.m_Key);
+
 			if (runCount != 0 && group != runGroup)
 			{
 				flushRun();
@@ -298,6 +309,7 @@ namespace render
 				runGroup = group;
 				const u32 itemPipeline = SortKeyPipeline(item.m_Key);
 				const u32 itemMesh = EncodeMeshLod(SortKeyMesh(item.m_Key), SortKeyLod(item.m_Key));
+
 				if (itemPipeline != pipeline)
 				{
 					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline)

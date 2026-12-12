@@ -106,6 +106,7 @@ namespace ui
 	{
 		const u8* bytes = reinterpret_cast<const u8*>(text);
 		const u8 lead = bytes[0];
+
 		if (lead < 0x80)
 		{
 			text += 1;
@@ -115,6 +116,7 @@ namespace ui
 
 		u32 length = 0;
 		u32 codepoint = 0;
+
 		if ((lead & 0xe0) == 0xc0)
 		{
 			length = 2;
@@ -178,10 +180,12 @@ namespace ui
 	{
 		f32 widthEm = 0.0f;
 		u32 previous = NO_CODEPOINT;
+
 		while (utf8 != nullptr && *utf8 != '\0')
 		{
 			const u32 codepoint = DecodeUtf8(utf8);
 			const GlyphRecord* glyph = FindGlyphOrFallback(atlas, codepoint);
+
 			if (glyph == nullptr)
 			{
 				continue;
@@ -217,10 +221,12 @@ namespace ui
 		const f32 inverseHeight =
 			atlas.m_Height > 0 ? 1.0f / static_cast<f32>(atlas.m_Height) : 0.0f;
 		const f32 expandTexels = expandEm * atlas.m_PixelsPerEm;
+
 		while (utf8 != nullptr && *utf8 != '\0')
 		{
 			const u32 codepoint = DecodeUtf8(utf8);
 			const GlyphRecord* glyph = FindGlyphOrFallback(atlas, codepoint);
+
 			if (glyph == nullptr)
 			{
 				continue;
@@ -297,6 +303,7 @@ namespace ui
 	{
 		const f32 boldReach = std::max(style.m_Weight, 0.0f);
 		f32 reach = std::max(AbsoluteValue(style.m_Weight), style.m_OutlineWidth + boldReach);
+
 		if (style.m_ShadowColor[3] > 0.0f)
 		{
 			const f32 offset = std::max
@@ -357,6 +364,7 @@ namespace ui
 		);
 
 		std::memcpy(uniforms.m_ShadowColor, clamped.m_ShadowColor, sizeof uniforms.m_ShadowColor);
+
 		// No outline colour alpha or shadow alpha means the effect is off: zero width / alpha keeps the shader branch-free.
 		if (clamped.m_OutlineWidth <= 0.0f)
 		{
@@ -388,6 +396,7 @@ namespace ui
 		const i32 maxX = static_cast<i32>(atlas.m_Width) - 1;
 		const i32 maxY = static_cast<i32>(atlas.m_Height) - 1;
 		rgb[0] = rgb[1] = rgb[2] = 0.0f;
+
 		for (u32 corner = 0; corner < 4; ++corner)
 		{
 			const u32 dx = corner & 1;
@@ -399,6 +408,7 @@ namespace ui
 
 			const u8* texel =
 				&atlas.m_Pixels[(static_cast<size_t>(texelY) * atlas.m_Width + texelX) * 4];
+
 			for (u32 c = 0; c < 3; ++c)
 			{
 				rgb[c] += weight * static_cast<f32>(texel[c]) / BYTE_MAX;
@@ -427,12 +437,14 @@ namespace ui
 		const f32 outlineAlpha =
 			EdgeCoverage(distance + uniforms.m_OutlineWidth, antiAliasHalfWidth) *
 			uniforms.m_OutlineColor[3];
+
 		for (u32 c = 0; c < 3; ++c)
 		{
 			premultiplied[c] += uniforms.m_OutlineColor[c] * outlineAlpha * (1.0f - alpha);
 		}
 
 		alpha += outlineAlpha * (1.0f - alpha);
+
 		if (uniforms.m_ShadowColor[3] > 0.0f)
 		{
 			f32 shadowRgb[3];
@@ -452,6 +464,7 @@ namespace ui
 			const f32 shadowAlpha =
 				EdgeCoverage(shadowDistance + uniforms.m_OutlineWidth, shadowHalfWidth) *
 				uniforms.m_ShadowColor[3];
+
 			for (u32 c = 0; c < 3; ++c)
 			{
 				premultiplied[c] += uniforms.m_ShadowColor[c] * shadowAlpha * (1.0f - alpha);
@@ -477,6 +490,7 @@ namespace ui
 	)
 	{
 		const TextUniforms uniforms = BuildTextUniforms(atlas, style);
+
 		for (size_t quad = 0; quad + VERTICES_PER_GLYPH <= vertices.size();
 			 quad += VERTICES_PER_GLYPH)
 		{
@@ -484,6 +498,7 @@ namespace ui
 			const TextVertex& bottomRight = vertices[quad + 2];
 			const f32 quadWidth = bottomRight.x - topLeft.x;
 			const f32 quadHeight = bottomRight.y - topLeft.y;
+
 			if (quadWidth <= 0.0f || quadHeight <= 0.0f)
 			{
 				continue;

@@ -66,6 +66,7 @@ namespace core
 	[[nodiscard]] T* AllocateArrayFromArena(Arena& arena, u64 count)
 	{
 		static_assert(std::is_trivially_destructible_v<T>);
+
 		// Same guard as core::AllocateArray: a product that wraps around would hand out less than `count` elements.
 		if (count > ~0ull / sizeof(T))
 		{

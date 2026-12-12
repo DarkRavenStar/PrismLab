@@ -140,6 +140,7 @@ namespace
 	void ReserveSystemBars(SDL_Window* window)
 	{
 		SDL_Rect safeArea;
+
 		// A minimized or zero-sized window has an empty safe area, which would collapse the work area.
 		if (!SDL_GetWindowSafeArea(window, &safeArea) || safeArea.w <= 0 || safeArea.h <= 0)
 		{
@@ -268,6 +269,7 @@ namespace
 	{
 		WorkerStartContext& context = *static_cast<WorkerStartContext*>(userData);
 		platform::ApplyJobWorkerRoleCallback(context.m_Platform, workerIndex);
+
 		if (context.m_CrashHandler != nullptr)
 		{
 			// Ignored on purpose: past CRASH_HANDLER_DEFAULT_MAX_THREADS (OUT_OF_MEMORY) the worker still reports every
@@ -300,6 +302,7 @@ namespace
 		static char folder[PROGRAM_PATH_BYTES];
 		const ssize_t length = readlink("/proc/self/exe", folder, sizeof(folder) - 1);
 		char* slash = length > 0 ? std::strrchr(folder, '/') : nullptr;
+
 		if (!slash)
 		{
 			return "";
@@ -331,6 +334,7 @@ namespace
 			const char* base = ProgramFolder();
 			std::snprintf(path, sizeof(path), "%s%s", base ? base : "", assetPath);
 			void* loaded = SDL_LoadFile(path, &size);
+
 			if (!loaded)
 			{
 				CORE_LOG_WARNING
@@ -524,6 +528,7 @@ namespace
 	{
 		std::size_t argumentsSize = 0;
 		void* arguments = SDL_LoadFile("arguments.txt", &argumentsSize);
+
 		if (arguments == nullptr)
 		{
 			return;
@@ -531,6 +536,7 @@ namespace
 
 		const char* line = static_cast<const char*>(arguments);
 		const char* end = line + argumentsSize;
+
 		while (line < end)
 		{
 			const char* next = static_cast<const char*>
@@ -539,6 +545,7 @@ namespace
 			);
 
 			const char* lineEnd = next ? next : end;
+
 			if (lineEnd > line && lineEnd[-1] == '\r')
 			{
 				--lineEnd;
@@ -554,6 +561,7 @@ namespace
 
 		SDL_free(arguments);
 		packaged.m_Argv.reserve(static_cast<std::size_t>(argc) + packaged.m_Arguments.size());
+
 		for (int i = 0; i < argc; ++i)
 		{
 			packaged.m_Argv.push_back(argv[i]);
@@ -590,6 +598,7 @@ namespace
 		material::RegisterNodeRecords(registry);
 		render::RegisterRenderReflection(registry);
 		std::string reflectionErrors;
+
 		if (!reflect::FinalizeRegistry(registry, &reflectionErrors))
 		{
 			// The generated tables are part of every build, so a registry that does not finalize is a build defect.
@@ -606,6 +615,7 @@ namespace
 	bool ConfigureOptions(HostArguments& options, bool& isHeadless)
 	{
 		const bool isDemo = options.m_DemoName[0] != '\0';
+
 		if (isDemo && !editor::IsDemoName(options.m_DemoName))
 		{
 			std::fprintf(stderr, "prismlab_editor: unknown demo '%s'\n", options.m_DemoName);
@@ -614,6 +624,7 @@ namespace
 		}
 
 		const bool usesMaterialNodes = options.m_IsSelfTest || isDemo;
+
 		if (usesMaterialNodes && !options.m_HasScene)
 		{
 			// the scripted checks address the nodes of the material scene by index
@@ -624,6 +635,7 @@ namespace
 			options.m_ScreenshotPath != nullptr || options.m_TourFramePrefix != nullptr;
 		// No question may stop a run that the command line drives (a --demo plays in a window).
 		options.m_Workspace.m_IsScripted = isHeadless || isDemo;
+
 		// A window falls back to the material scene and says so in its log; a scripted run must not pass on another scene.
 		if (isHeadless && options.m_HasScene &&
 			editor::MakeScene(options.m_Workspace.m_Scene) == nullptr)
@@ -685,6 +697,7 @@ namespace
 #endif
 		SDL_WindowFlags windowFlags =
 			appOptions.m_IsFullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE;
+
 		if (isHeadless)
 		{
 			// Headless runs never show a window (an explicit --renderer needs a real video driver, hence hidden).
@@ -701,9 +714,11 @@ namespace
 										 : (isHeadless ? "software" : nullptr)
 			  )
 			: nullptr;
+
 		if (!window || !renderer)
 		{
 			CORE_LOG_ERROR("window or renderer creation failed: %s", SDL_GetError());
+
 			if (window != nullptr)
 			{
 				SDL_DestroyWindow(window);
@@ -734,6 +749,7 @@ namespace
 		ImGui::CreateContext();
 		ImGuiIO& io = ImGui::GetIO();
 		io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
+
 		if (isHeadless)
 		{
 			io.IniFilename = nullptr; // headless runs must not write imgui.ini
@@ -743,6 +759,7 @@ namespace
 		io.IniFilename = nullptr;
 #endif
 		editor::ApplyTheme(ImGui::GetStyle());
+
 		if (!ImGui_ImplSDL3_InitForSDLRenderer(window.m_Window, window.m_Renderer))
 		{
 			CORE_LOG_ERROR("ImGui SDL3 platform backend init failed: %s", SDL_GetError());
@@ -770,6 +787,7 @@ namespace
 		platform::PlatformDesc platformDesc;
 		const char* basePath = ProgramFolder();
 		platformDesc.m_AssetRootDirectory = basePath ? basePath : "";
+
 		if (platform::CreatePlatformContext(platformDesc, platformContext) !=
 			platform::PlatformStatus::OK)
 		{
@@ -888,6 +906,7 @@ namespace
 		}
 
 		char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab");
+
 		if (preferencesFolder == nullptr)
 		{
 			return;
@@ -895,6 +914,7 @@ namespace
 
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		settingsPath = std::string(preferencesFolder) + "settings.json";
+
 		// Autosave files go beside the settings, a folder the user can write to. A demo drives itself: no files.
 		if (!host.m_Options.m_Workspace.m_IsScripted)
 		{
@@ -946,6 +966,7 @@ namespace
 	int PickTargetFrameCount(const HostArguments& options)
 	{
 		int targetFrameCount = options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0;
+
 		if (options.m_ScreenshotPath)
 		{
 			targetFrameCount = options.m_ScreenshotAfterFrames;
@@ -1029,6 +1050,7 @@ namespace
 	{
 		const bool isMarker = loop.m_WheelMarkerEvent != 0 &&
 			event.type >= loop.m_WheelMarkerEvent && event.type - loop.m_WheelMarkerEvent < 4u;
+
 		if (!isMarker)
 		{
 			return false;
@@ -1080,6 +1102,7 @@ namespace
 
 		ImGuiIO& io = ImGui::GetIO();
 		ImGuiContext& context = *ImGui::GetCurrentContext();
+
 		if (!context.OpenPopupStack.empty())
 		{
 			// Modal dialogs handle Escape as their cancel action on the next frame.
@@ -1130,6 +1153,7 @@ namespace
 		// The window close request. With unsaved changes the editor asks first and quits later through
 		// m_IsQuitRequested; a minimized window comes back so that the question can be seen.
 		MARK_UNUSED(loop);
+
 		if (!editor::RequestDiscard
 			(
 				host.m_Application->m_Workspace,
@@ -1169,12 +1193,14 @@ namespace
 		}
 #endif
 		hasInputEvent = true;
+
 		if (HandleTouch(loop.m_Touch, event, ImGui::GetIO(), workspace))
 		{
 			return; // consumed by a two-finger gesture
 		}
 
 		ForwardToImGui(loop, event);
+
 		if (event.type == SDL_EVENT_QUIT)
 		{
 			HandleQuitEvent(host, loop);
@@ -1192,6 +1218,7 @@ namespace
 	void PumpEvents(HostRun& host, FrameLoop& loop, bool& hasInputEvent)
 	{
 		SDL_Event event;
+
 		while (SDL_PollEvent(&event))
 		{
 			HandleEvent(host, loop, event, hasInputEvent);
@@ -1220,6 +1247,7 @@ namespace
 		const f32 deltaSeconds =
 			static_cast<f32>(frame.m_StartMicros - loop.m_PreviousMicros) * 1.0e-6f;
 		loop.m_PreviousMicros = frame.m_StartMicros;
+
 		if (deltaSeconds > 0.0f)
 		{
 			loop.m_SmoothedFramesPerSecond +=
@@ -1232,6 +1260,7 @@ namespace
 
 		frame.m_FailedCountBefore = loop.m_SelfTest.m_FailedCount;
 		frame.m_IsHoverFrame = loop.m_SelfTestHoverFrames > 0;
+
 		if (options.m_IsSelfTest && !frame.m_IsHoverFrame)
 		{
 			editor::SelfTestBeforeFrame(loop.m_SelfTest, workspace);
@@ -1251,6 +1280,7 @@ namespace
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		ImGui_ImplSDLRenderer3_NewFrame();
 		ImGui_ImplSDL3_NewFrame();
+
 		if (options.m_IsSelfTest || options.m_TourFramePrefix)
 		{
 			// after the backend has written the measured time
@@ -1284,6 +1314,7 @@ namespace
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		const editor::WheelFrameTotals wheelTotals = editor::ReadWheelFrame(loop.m_WheelInput);
+
 		for (ui::CanvasState* canvas :
 			 { &workspace.m_Canvas, &workspace.m_FrameGraphPanel.m_Canvas })
 		{
@@ -1345,6 +1376,7 @@ namespace
 		FileDialogResult& result = *static_cast<FileDialogResult*>(userdata);
 		const std::lock_guard<std::mutex> lock(result.m_Mutex);
 		result.m_IsOpen = false;
+
 		if (fileList == nullptr) // an error; an empty list is a cancel
 		{
 			// SDL keeps the message per thread: it is read on this one
@@ -1442,6 +1474,7 @@ namespace
 	void StartFileDialog(HostRun& host, FileDialogResult& fileDialog)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
+
 		if (workspace.m_FileRequest == editor::FileRequest::NONE)
 		{
 			return;
@@ -1478,6 +1511,7 @@ namespace
 		{
 			const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
 			dialogError.swap(fileDialog.m_Error);
+
 			if (fileDialog.m_IsReady)
 			{
 				chosenPath = fileDialog.m_Path;
@@ -1540,6 +1574,7 @@ namespace
 		editor::Workspace& workspace = application.m_Workspace;
 		editor::ModelViewerGpu& modelViewerGpu = application.m_ModelViewerGpu;
 		editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewerPanel;
+
 		if (!modelViewer.m_WantsPicture)
 		{
 			return;
@@ -1568,6 +1603,7 @@ namespace
 	{
 		EditorApplication& application = *host.m_Application;
 		editor::StressPanel& stress = application.m_Workspace.m_StressPanel;
+
 		if (!stress.m_WantsPicture)
 		{
 			return;
@@ -1597,6 +1633,7 @@ namespace
 	{
 		const bool isNewShaderFailure = loop.m_LoggedShaderFailureVersion != material.m_Version ||
 			loop.m_LoggedShaderError != programError;
+
 		if (!isNewShaderFailure)
 		{
 			return;
@@ -1660,6 +1697,7 @@ namespace
 
 		const bool isPictureOfThisDocument =
 			loop.m_PreviewDocumentSerial == workspace.m_DocumentSerial;
+
 		if (!isPictureOfThisDocument)
 		{
 			texture = nullptr;
@@ -1668,6 +1706,7 @@ namespace
 		slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
 		slot.m_Width = texture ? editorPreview.m_Width : 0;
 		slot.m_Height = texture ? editorPreview.m_Height : 0;
+
 		if (programState == render::MaterialProgramState::FAILED && !programError.empty())
 		{
 			std::snprintf
@@ -1711,6 +1750,7 @@ namespace
 		// Only a material preview below says anything about a shader.
 		slot.m_MaterialProgramState = render::MaterialProgramState::EMPTY;
 		slot.m_HasMaterialPipeline = false;
+
 		if (stressInViewport)
 		{
 			slot.m_TextureId = stress.m_TextureId;
@@ -1749,6 +1789,7 @@ namespace
 		);
 
 		const char* result = "RUNNING";
+
 		if (frame.m_IsCaseFinished)
 		{
 			result = selftest.m_FailedCount == frame.m_FailedCountBefore ? "PASS" : "FAIL";
@@ -1779,6 +1820,7 @@ namespace
 
 			draw->AddCircle(input.MousePos, 9.0f, IM_COL32(0, 0, 0, 255), 0, 2.0f);
 			std::string buttons;
+
 			if (input.MouseDown[0])
 			{
 				buttons += "L";
@@ -1820,6 +1862,7 @@ namespace
 		frame.m_IsCaseFinished = !frame.m_IsHoverFrame && frame.m_SelfTest.m_Name != nullptr &&
 			loop.m_SelfTest.m_FrameInTest == 0;
 		const ImGuiIO& io = ImGui::GetIO();
+
 		if (frame.m_IsHoverFrame)
 		{
 			--loop.m_SelfTestHoverFrames;
@@ -1855,6 +1898,7 @@ namespace
 	void LogCanvasViewChange(FrameLoop& loop, const editor::Workspace& workspace)
 	{
 		const ui::View& view = workspace.m_Canvas.m_View;
+
 		if (std::fabs(view.m_Zoom - loop.m_LoggedView.m_Zoom) > 0.005f ||
 			std::fabs(view.m_Pan.x - loop.m_LoggedView.m_Pan.x) > 1.0f ||
 			std::fabs(view.m_Pan.y - loop.m_LoggedView.m_Pan.y) > 1.0f)
@@ -1875,6 +1919,7 @@ namespace
 	void SaveTargetScreenshot(HostRun& host, FrameLoop& loop)
 	{
 		const HostArguments& options = host.m_Options;
+
 		if (!options.m_ScreenshotPath || loop.m_FrameCount != loop.m_TargetFrameCount)
 		{
 			return;
@@ -1904,12 +1949,14 @@ namespace
 		const HostArguments& options = host.m_Options;
 		const char* framePrefix =
 			options.m_TourFramePrefix ? options.m_TourFramePrefix : options.m_SelfTestFramePrefix;
+
 		if (!framePrefix || !(options.m_TourFramePrefix || frame.m_SelfTest.m_Name != nullptr))
 		{
 			return;
 		}
 
 		int copies = 1;
+
 		if (frame.m_SelfTest.m_Name != nullptr && !frame.m_IsHoverFrame)
 		{
 			// Repeat the rendered image, leaving the test and ImGui frame timing untouched.
@@ -1940,6 +1987,7 @@ namespace
 			);
 
 			const std::string framePath = std::string(framePrefix) + frameNumber;
+
 			if (!editor::SaveScreenshot(host.m_Window.m_Renderer, framePath.c_str()))
 			{
 				loop.m_HasScreenshotFailed = true;
@@ -2000,12 +2048,14 @@ namespace
 	{
 		SDL_RenderPresent(host.m_Window.m_Renderer);
 		PROFILE_FRAME();
+
 		if (!loop.m_FrameLimiterConfig.m_IsEnabled)
 		{
 			return;
 		}
 
 		const u64 nowMicros = profile::CurrentTimeMicroseconds();
+
 		if (nowMicros - loop.m_LastThermalPollMicros >= THERMAL_POLL_INTERVAL_MICROS)
 		{
 			loop.m_LastThermalPollMicros = nowMicros;
@@ -2055,6 +2105,7 @@ namespace
 		PlotFrameStats(loop, workspace);
 		StartFileDialog(host, fileDialog);
 		HandleFileDialogAnswer(workspace, fileDialog);
+
 		if (!host.m_Options.m_IsSmokeRun)
 		{
 			UpdatePanelPictures(host, loop);
@@ -2064,6 +2115,7 @@ namespace
 		const f32 cpuMillis = RenderImGuiFrame(host.m_Window.m_Renderer, frame.m_StartMicros);
 		++loop.m_FrameCount;
 		LogCanvasViewChange(loop, workspace);
+
 		// Collected for the report only: without it a long session would grow two samples a frame.
 		if (host.m_Options.m_ShouldReportTiming && loop.m_FrameCount > TIMING_WARMUP_FRAMES)
 		{
@@ -2075,6 +2127,7 @@ namespace
 		SaveTargetScreenshot(host, loop);
 		SaveSequenceFrames(host, loop, frame);
 		PresentFrame(host, loop, hasInputEvent);
+
 		if (loop.m_FrameCount == SMOKE_FRAME_COUNT)
 		{
 			CORE_LOG_INFO
@@ -2111,6 +2164,7 @@ namespace
 			// anything the user did: the frame limiter leaves its idle rate at once
 			bool hasInputEvent = false;
 			PumpEvents(host, loop, hasInputEvent);
+
 			if (loop.m_IsBackgrounded && loop.m_IsRunning)
 			{
 				SDL_Delay(BACKGROUND_WAIT_MILLISECONDS);
@@ -2165,6 +2219,7 @@ namespace
 	void EndFrameLoop(HostRun& host, FrameLoop& loop)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
+
 		// A clean exit: the user was asked about unsaved changes. A loop that ended otherwise leaves them to be recovered.
 		if (workspace.m_IsQuitRequested)
 		{
@@ -2173,6 +2228,7 @@ namespace
 
 		FileDialogResult& fileDialog = *loop.m_FileDialogOwner;
 		const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
+
 		if (fileDialog.m_IsOpen)
 		{
 			// Never freed: SDL has no way to close the dialog, and its callback writes here whenever it is answered.
@@ -2204,9 +2260,11 @@ namespace
 		platform::DestroyPlatformContext(*host.m_Platform);
 		SDL_DestroyRenderer(host.m_Window.m_Renderer);
 		SDL_DestroyWindow(host.m_Window.m_Window);
+
 		if (!settingsPath.empty())
 		{
 			const editor::UserSettings userSettings = editor::ReadUserSettings(workspace);
+
 			if (!editor::SaveSettingsFile(host.m_Registry, settingsPath.c_str(), userSettings))
 			{
 				CORE_LOG_ERROR("settings not saved: %s", settingsPath.c_str());
@@ -2214,6 +2272,7 @@ namespace
 		}
 
 		SDL_Quit();
+
 		if (options.m_ZoneSummaryPath)
 		{
 			if (!profile::WriteZoneSummary(options.m_ZoneSummaryPath))
@@ -2230,6 +2289,7 @@ namespace
 	{
 		const HostArguments& options = host.m_Options;
 		const editor::Workspace& workspace = host.m_Application->m_Workspace;
+
 		if (loop.m_HasScreenshotFailed)
 		{
 			return 1;
@@ -2395,6 +2455,7 @@ namespace
 	{
 		// Before the job system: its threads name themselves in Tracy as they start, and the profiler must outlive them.
 		const profile::ProfilerLifetime profilerLifetime(options.m_ShouldStartProfiler);
+
 		if (options.m_ShouldStartProfiler && !profile::IsProfilerRunning())
 		{
 			CORE_LOG_WARNING("--profile: this build has no Tracy (ENGINE_PROFILER is native or off)"
@@ -2402,6 +2463,7 @@ namespace
 		}
 
 		profile::SetThreadName("Main thread");
+
 		if (options.m_ZoneSummaryPath)
 		{
 			profile::BeginZoneStatistics();
@@ -2415,6 +2477,7 @@ namespace
 		}
 
 		HostWindow window;
+
 		if (!CreateHostWindow(options, appOptions, isHeadless, window))
 		{
 			if (isHeadless && options.m_RendererName != nullptr)
@@ -2447,6 +2510,7 @@ namespace
 		// (App/EngineContext.h). The registry comes first because the command-line flags are generated from it.
 		HostArguments options;
 		reflect::Registry registry = reflect::MakeRegistry();
+
 		if (!BuildRegistry(registry))
 		{
 			return EXIT_FAILURE;
@@ -2454,12 +2518,14 @@ namespace
 
 		editor::AppOptions appOptions; // the strings HostArguments points into
 		int exitCode = 0;
+
 		if (!ParseOptionsReflected(registry, argc, argv, appOptions, options, &exitCode))
 		{
 			return exitCode;
 		}
 
 		bool isHeadless = false;
+
 		if (!ConfigureOptions(options, isHeadless))
 		{
 			return 2;

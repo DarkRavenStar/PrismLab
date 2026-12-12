@@ -26,6 +26,7 @@ namespace
 	u32 FloorLog2(u64 value)
 	{
 		u32 result = 0;
+
 		while (value >>= 1)
 		{
 			++result;
@@ -37,6 +38,7 @@ namespace
 	u64 RoundUpToPowerOfTwo(u64 value)
 	{
 		u64 result = 1;
+
 		while (result < value)
 		{
 			result <<= 1;
@@ -90,6 +92,7 @@ namespace
 			u32 capacity = 0;
 			{
 				SpinLock lock(heap.m_IsSpanListLocked);
+
 				if (heap.m_SpanCount < heap.m_SpanCapacity)
 				{
 					heap.m_Spans[heap.m_SpanCount++] = span;
@@ -113,6 +116,7 @@ namespace
 			u32 replacedCapacity = 0;
 			{
 				SpinLock lock(heap.m_IsSpanListLocked);
+
 				if (heap.m_SpanCapacity < capacity)
 				{
 					if (heap.m_SpanCount > 0)
@@ -165,9 +169,11 @@ namespace
 	{
 		core::BinnedHeap& heap = *static_cast<core::BinnedHeap*>(context);
 		const u32 classIndex = core::GetBinnedHeapClass(size, alignment);
+
 		if (classIndex == core::BINNED_HEAP_CLASS_COUNT)
 		{
 			void* block = core::Allocate(core::PageAllocator(), size, alignment);
+
 			if (block)
 			{
 				heap.m_LargeBytes.fetch_add(size, std::memory_order_relaxed);
@@ -177,11 +183,13 @@ namespace
 		}
 
 		core::BinnedHeapClass& sizeClass = heap.m_Classes[classIndex];
+
 		for (;;)
 		{
 			{
 				SpinLock lock(sizeClass.m_IsLocked);
 				void* block = sizeClass.m_FreeHead;
+
 				if (block)
 				{
 					std::memcpy(&sizeClass.m_FreeHead, block, sizeof(void*));
@@ -201,6 +209,7 @@ namespace
 			}
 			// The class is out of blocks: the OS call happens with the lock released.
 			u8* span = TakeNewSpan(heap);
+
 			if (!span)
 			{
 				return nullptr;
@@ -208,6 +217,7 @@ namespace
 
 			// Blocks are carved lazily: untouched pages of the span are never written.
 			SpinLock lock(sizeClass.m_IsLocked);
+
 			if (!sizeClass.m_FreeHead && sizeClass.m_SpanCursor == sizeClass.m_SpanEnd)
 			{
 				sizeClass.m_SpanCursor = span;
@@ -225,6 +235,7 @@ namespace
 		core::BinnedHeap& heap = *static_cast<core::BinnedHeap*>(context);
 		const u32 oldClass = core::GetBinnedHeapClass(oldSize, alignment);
 		const u32 newClass = core::GetBinnedHeapClass(newSize, alignment);
+
 		if (oldClass != core::BINNED_HEAP_CLASS_COUNT || newClass != core::BINNED_HEAP_CLASS_COUNT)
 		{
 			return oldClass == newClass; // same block size: nothing to do
@@ -245,6 +256,7 @@ namespace
 	{
 		core::BinnedHeap& heap = *static_cast<core::BinnedHeap*>(context);
 		const u32 classIndex = core::GetBinnedHeapClass(size, alignment);
+
 		if (classIndex == core::BINNED_HEAP_CLASS_COUNT)
 		{
 			core::Free(core::PageAllocator(), memory, size, alignment);
@@ -275,6 +287,7 @@ namespace core
 	{
 		CORE_ASSERT(IsPowerOfTwo(alignment));
 		u64 request = size ? size : 1;
+
 		// A larger request is a large block already, and above 2^63 the round-up would never end.
 		if (alignment > SMALL_STEP && request <= BINNED_HEAP_LARGEST_CLASS)
 		{
@@ -304,6 +317,7 @@ namespace core
 	u64 GetBinnedHeapClassSize(u32 classIndex)
 	{
 		CORE_ASSERT(classIndex < BINNED_HEAP_CLASS_COUNT);
+
 		if (classIndex < SMALL_CLASS_COUNT)
 		{
 			return (classIndex + 1) * SMALL_STEP;
@@ -335,6 +349,7 @@ namespace core
 		heap.m_Spans = nullptr;
 		heap.m_SpanCount = 0;
 		heap.m_SpanCapacity = 0;
+
 		for (BinnedHeapClass& sizeClass : heap.m_Classes)
 		{
 			sizeClass.m_FreeHead = nullptr;

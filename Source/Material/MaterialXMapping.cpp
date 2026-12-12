@@ -19,6 +19,7 @@ namespace material
 	u32 Report::Count(Severity severity) const
 	{
 		u32 count = 0;
+
 		for (const Message& message : m_Messages)
 		{
 			count += message.m_Severity == severity ? 1u : 0u;
@@ -54,6 +55,7 @@ namespace material::mtlx
 		KindMapping mapping;
 		mapping.m_Catalogue = &catalogue;
 		mapping.m_NodeType = kind;
+
 		if (kind < catalogue.Count() && !catalogue.m_MaterialXCategory[kind].empty())
 		{
 			mapping.m_Form = catalogue.m_MaterialXForm[kind];
@@ -115,9 +117,11 @@ namespace material::mtlx
 
 		// The shortest text that reads back as the same float (at most 9 significant digits).
 		char buffer[32];
+
 		for (int digits = 1; digits <= MAX_FLOAT_DIGITS; ++digits)
 		{
 			std::snprintf(buffer, sizeof(buffer), "%.*g", digits, static_cast<double>(value));
+
 			if (std::strtof(buffer, nullptr) == value)
 			{
 				break;
@@ -131,6 +135,7 @@ namespace material::mtlx
 	{
 		const f32 components[3] = { value.x, value.y, value.z };
 		std::string text;
+
 		for (u32 i = 0; i < componentCount && i < 3; ++i)
 		{
 			text += (i ? ", " : "") + FormatFloat(components[i]);
@@ -154,6 +159,7 @@ namespace material::mtlx
 		// token is first limited to the characters of a plain decimal number; the engine never calls setlocale, so the
 		// decimal point is '.'. A result that overflows to infinity is refused as well.
 		constexpr u32 MAX_NUMBER_LENGTH = 63;
+
 		if (token.empty() || token.size() > MAX_NUMBER_LENGTH)
 		{
 			return false;
@@ -163,6 +169,7 @@ namespace material::mtlx
 		{
 			const bool isDigit = character >= '0' && character <= '9';
 			const bool isSignOrPoint = character == '+' || character == '-' || character == '.';
+
 			if (!isDigit && !isSignOrPoint && character != 'e' && character != 'E')
 			{
 				return false;
@@ -174,6 +181,7 @@ namespace material::mtlx
 		buffer[token.size()] = '\0';
 		char* end = nullptr;
 		const f32 parsed = std::strtof(buffer, &end);
+
 		if (end != buffer + token.size() || !std::isfinite(parsed))
 		{
 			return false;
@@ -208,6 +216,7 @@ namespace material::mtlx
 		f32 components[4] = {};
 		u32 count = 0;
 		size_t cursor = 0;
+
 		while (cursor < text.size())
 		{
 			while (cursor < text.size() && IsValueSeparator(text[cursor]))
@@ -221,6 +230,7 @@ namespace material::mtlx
 			}
 
 			size_t end = cursor;
+
 			while (end < text.size() && !IsValueSeparator(text[end]))
 			{
 				++end;
@@ -299,6 +309,7 @@ namespace material
 			const Vec4 b = EffectiveValue(second, catalogue, node, input);
 			const f32 componentsA[3] = { a.x, a.y, a.z };
 			const f32 componentsB[3] = { b.x, b.y, b.z };
+
 			for (u32 c = 0; c < mtlx::ComponentCount(catalogue.m_Sockets.m_Type[socket]); ++c)
 			{
 				if (std::fabs(componentsA[c] - componentsB[c]) > tolerance)
@@ -365,6 +376,7 @@ namespace material
 
 		const std::vector<DescriptionLink> linksA = sortedLinks(first);
 		const std::vector<DescriptionLink> linksB = sortedLinks(second);
+
 		if (linksA.size() != linksB.size())
 		{
 			return fail
@@ -402,9 +414,11 @@ namespace material
 		for (u32 node = 0; node < first.m_Nodes.size(); ++node)
 		{
 			const u32 kind = first.m_Nodes[node].m_Type;
+
 			for (u32 input = 0; input < catalogue.m_InputCount[kind]; ++input)
 			{
 				const u32 socket = catalogue.m_InputBegin[kind] + input;
+
 				if (catalogue.m_Sockets.m_DefaultType[socket] != DefaultType::VALUE)
 				{
 					continue;
@@ -450,9 +464,11 @@ namespace material
 		std::vector<graph::NodeHandle> nodes;
 		graph::ListNodes(graph, nodes);
 		std::vector<u32> indexBySlot(graph.m_Nodes.m_Pool.m_Slots.m_Capacity, 0xffffffffu);
+
 		for (graph::NodeHandle handle : nodes)
 		{
 			graph::NodeRecord record;
+
 			if (graph::GetNode(graph, handle, &record) != graph::Error::NONE ||
 				record.m_Type >= catalogue.Count())
 			{
@@ -481,11 +497,13 @@ namespace material
 
 		std::vector<graph::LinkHandle> links;
 		graph::ListLinks(graph, links);
+
 		for (graph::LinkHandle handle : links)
 		{
 			graph::LinkRecord link;
 			graph::SocketRecord from;
 			graph::SocketRecord to;
+
 			if (graph::GetLink(graph, handle, &link) != graph::Error::NONE ||
 				graph::GetSocket(graph, link.m_FromSocket, &from) != graph::Error::NONE ||
 				graph::GetSocket(graph, link.m_ToSocket, &to) != graph::Error::NONE)
@@ -495,6 +513,7 @@ namespace material
 
 			const u32 fromNode = indexBySlot[from.m_Node.m_Index];
 			const u32 toNode = indexBySlot[to.m_Node.m_Index];
+
 			if (fromNode != 0xffffffffu && toNode != 0xffffffffu)
 			{
 				description.m_Links.push_back({ .m_FromNode = fromNode,
@@ -521,10 +540,12 @@ namespace material
 		}
 
 		std::vector<graph::NodeHandle> handles;
+
 		for (const DescriptionNode& node : description.m_Nodes)
 		{
 			graph::NodeHandle handle;
 			const graph::Error error = AddMaterialNode(graph, catalogue, node.m_Type, &handle);
+
 			if (error != graph::Error::NONE)
 			{
 				return error;
@@ -538,6 +559,7 @@ namespace material
 			const DescriptionLink& link = description.m_Links[linkIndex];
 			// a node index outside the description
 			graph::Error error = graph::Error::INVALID_ARGUMENT;
+
 			if (link.m_FromNode < handles.size() && link.m_ToNode < handles.size())
 			{
 				error = graph::AddLink
@@ -601,6 +623,7 @@ namespace material
 	MaterialDescription MakeSampleDescription(const NodeCatalog& catalogue, std::string_view name)
 	{
 		MaterialDescription description;
+
 		if (name != "copper")
 		{
 			return description;
@@ -624,6 +647,7 @@ namespace material
 		for (u32 i = 0; i < 8; ++i)
 		{
 			const u32 kind = FindNodeType(catalogue, kinds[i]);
+
 			if (kind == INVALID_TYPE)
 			{
 				return MaterialDescription{};

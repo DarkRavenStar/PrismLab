@@ -43,6 +43,7 @@ namespace render
 	constexpr u32 SceneColorLevelCount(u32 width, u32 height)
 	{
 		u32 count = 1;
+
 		while (
 			count < SCENE_COLOR_MAX_LEVELS &&
 			std::min(SceneColorLevelExtent(width, count), SceneColorLevelExtent(height, count)) >=
@@ -68,12 +69,14 @@ namespace render
 		SceneColorRect rect;
 		rect.m_Width = SceneColorLevelExtent(width, level);
 		rect.m_Height = SceneColorLevelExtent(height, level);
+
 		if (level == 0)
 		{
 			return rect;
 		}
 
 		rect.m_X = width;
+
 		for (u32 below = 1; below < level; ++below)
 		{
 			rect.m_Y += SceneColorLevelExtent(height, below);

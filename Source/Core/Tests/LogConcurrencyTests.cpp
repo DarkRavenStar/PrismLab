@@ -44,6 +44,7 @@ namespace
 		unsigned int thread = 0;
 		unsigned int line = 0;
 		char padding[sizeof(PADDING)] = {};
+
 		if (std::sscanf(message, "thread %u line %u %36s", &thread, &line, padding) != 3 ||
 			thread >= THREAD_COUNT)
 		{
@@ -63,6 +64,7 @@ namespace
 	void CheckRecords(const ThreadRecords& records)
 	{
 		CHECK(records.m_UnknownThread.load() == 0);
+
 		for (const ThreadRecord& record : records.m_Threads)
 		{
 			CHECK(record.m_LineCount == LINES_PER_THREAD);
@@ -80,6 +82,7 @@ TEST_CASE("LogToFromManyThreadsDeliversEveryLineWhole")
 	SetMinimumLogLevel(context, LogLevel::INFO);
 	SetLogSink(context, RecordSink, &records);
 	std::vector<std::thread> threads;
+
 	for (u32 t = 0; t < THREAD_COUNT; ++t)
 	{
 		threads.emplace_back
@@ -112,6 +115,7 @@ TEST_CASE("DefaultLogFromManyThreadsDeliversEveryLineWhole")
 	SetMinimumLogLevel(LogLevel::INFO);
 	SetLogSink(RecordSink, &records);
 	std::vector<std::thread> threads;
+
 	for (u32 t = 0; t < THREAD_COUNT; ++t)
 	{
 		threads.emplace_back

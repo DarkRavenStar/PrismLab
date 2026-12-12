@@ -88,6 +88,7 @@ TEST_CASE("StressManyTinyJobsSumToTheSerialTotal")
 		std::atomic<u64> sum{ 0 };
 		jobs::Counter counter;
 		u64 expected = 0;
+
 		for (u32 i = 0; i < TINY_JOB_COUNT; ++i)
 		{
 			expected += ItemValue(i);
@@ -129,6 +130,7 @@ TEST_CASE("StressParallelForVisitsEveryItemOnceWithTheSerialChunkBounds")
 			{
 				const u32 expectedEnd =
 					begin + ITEMS_PER_CHUNK < ITEM_COUNT ? begin + ITEMS_PER_CHUNK : ITEM_COUNT;
+
 				if (begin != chunk * ITEMS_PER_CHUNK || end != expectedEnd)
 				{
 					badBounds.fetch_add(1);
@@ -146,12 +148,14 @@ TEST_CASE("StressParallelForVisitsEveryItemOnceWithTheSerialChunkBounds")
 
 		CHECK(badBounds.load() == 0);
 		u32 wrong = 0;
+
 		for (u32 i = 0; i < ITEM_COUNT; ++i)
 		{
 			wrong += out[i].load() != ItemValue(i);
 		}
 
 		CHECK(wrong == 0);
+
 		for (const std::atomic<u32>& runs : chunkRuns)
 		{
 			CHECK(runs.load() == 1);
@@ -168,6 +172,7 @@ TEST_CASE("StressDependentLevelsEqualTheSerialFold")
 		jobs::JobSystem system(workers);
 		std::vector<u64> current(LEVEL_WIDTH);
 		std::vector<u64> serial(LEVEL_WIDTH);
+
 		for (u32 i = 0; i < LEVEL_WIDTH; ++i)
 		{
 			current[i] = serial[i] = ItemValue(i);
@@ -193,6 +198,7 @@ TEST_CASE("StressDependentLevelsEqualTheSerialFold")
 
 			current.swap(next);
 			std::vector<u64> serialNext(LEVEL_WIDTH);
+
 			for (u32 i = 0; i < LEVEL_WIDTH; ++i)
 			{
 				serialNext[i] = serial[i] * 31 + serial[(i + 1) % LEVEL_WIDTH] + level;
@@ -234,6 +240,7 @@ TEST_CASE("StressNestedParallelForAndForkJoinFinish")
 		);
 
 		CHECK(total.load() == 40u * 90u);
+
 		// Recursive fork-join needs a LIFO queue: the shared FIFO queues are not run on it (see IsSharedQueue).
 		if (!IsSharedQueue(system))
 		{
@@ -250,6 +257,7 @@ TEST_CASE("StressForeignThreadsShareTheSystem")
 		jobs::JobSystem system(workers);
 		std::atomic<u32> failures{ 0 };
 		std::vector<std::thread> threads;
+
 		for (u32 t = 0; t < FOREIGN_THREAD_COUNT; ++t)
 		{
 			threads.emplace_back
@@ -261,6 +269,7 @@ TEST_CASE("StressForeignThreadsShareTheSystem")
 						std::atomic<u64> sum{ 0 };
 						jobs::Counter counter;
 						u64 expected = 0;
+
 						for (u32 i = 0; i < 40; ++i)
 						{
 							const u32 value = t * 1000 + round * 40 + i;
@@ -304,6 +313,7 @@ TEST_CASE("StressLanesRunTheirJobsWhateverThePolicy")
 		std::atomic<u64> sum{ 0 };
 		jobs::Counter counter;
 		u64 expected = 0;
+
 		for (u32 i = 0; i < 30; ++i)
 		{
 			expected += 3 * ItemValue(i);

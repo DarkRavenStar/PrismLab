@@ -111,6 +111,7 @@ namespace ui
 				row.m_Container = field.m_Container;
 				row.m_ElementCount = field.m_Count;
 				row.m_VectorOperations = field.m_VectorOperations;
+
 				if (field.m_Container == reflect::ContainerType::ARRAY &&
 					field.m_Type->m_Type == reflect::TypeCode::F32)
 				{
@@ -169,6 +170,7 @@ namespace ui
 		{
 			char* text = buffer.data();
 			const size_t capacity = buffer.size();
+
 			switch (type.m_Type)
 			{
 			case reflect::TypeCode::BOOL: return *address != 0 ? "true" : "false";
@@ -234,9 +236,11 @@ namespace ui
 			u64 count = row.m_ElementCount;
 			u32 stride = row.m_FieldType->m_Size;
 			const unsigned char* elements = address;
+
 			if (row.m_Container == reflect::ContainerType::VECTOR)
 			{
 				const reflect::VectorOperations* operations = row.m_VectorOperations;
+
 				if (operations == nullptr)
 				{
 					return "(vector)";
@@ -258,6 +262,7 @@ namespace ui
 
 			size_t length = 0;
 			buffer[length++] = '[';
+
 			for (u64 index = 0; index < count; ++index)
 			{
 				char scalar[SCALAR_TEXT_CAPACITY];
@@ -266,6 +271,7 @@ namespace ui
 
 				const char* separator = index == 0 ? "" : ", ";
 				const size_t addedLength = std::strlen(separator) + std::strlen(element);
+
 				// Room stays for the end of a cut list, so every earlier element can be followed by it.
 				if (length + addedLength + sizeof CUT_LIST_END > buffer.size())
 				{
@@ -323,6 +329,7 @@ namespace ui
 			const T maximum = BoundAs<T>(row.m_Maximum);
 			T value = ReadValue<T>(bytes);
 			const f32 speed = std::max(static_cast<f32>(row.m_Step), MINIMUM_INTEGER_DRAG_SPEED);
+
 			if (!ImGui::DragScalar
 				(
 					"##v",
@@ -348,6 +355,7 @@ namespace ui
 		{
 			const i64 current = reflect::ReadEnum(bytes, type);
 			const char* currentName = "?";
+
 			for (u32 index = 0; index < type.m_EnumValueCount; ++index)
 			{
 				if (type.m_EnumValues[index].m_Value == current)
@@ -357,6 +365,7 @@ namespace ui
 			}
 
 			bool changed = false;
+
 			if (!ImGui::BeginCombo("##v", currentName))
 			{
 				return changed;
@@ -390,11 +399,13 @@ namespace ui
 			const ImGuiSliderFlags rangeFlags = row.m_Maximum > row.m_Minimum
 				? ImGuiSliderFlags_AlwaysClamp
 				: ImGuiSliderFlags_None;
+
 			switch (row.m_Widget)
 			{
 			case InspectorWidget::CHECKBOX:
 			{
 				bool value = bytes[0] != 0;
+
 				if (ImGui::Checkbox("##v", &value))
 				{
 					bytes[0] = value ? 1 : 0;
@@ -407,6 +418,7 @@ namespace ui
 			case InspectorWidget::DRAG_FLOAT:
 			{
 				f32 value = ReadValue<f32>(bytes);
+
 				if (ImGui::DragFloat
 					(
 						"##v",
@@ -433,6 +445,7 @@ namespace ui
 				const bool hasRange = row.m_Maximum > row.m_Minimum;
 				const f32 minimum = static_cast<f32>(row.m_Minimum);
 				const f32 maximum = static_cast<f32>(row.m_Maximum);
+
 				if (ImGui::DragScalarN
 					(
 						"##v",
@@ -480,6 +493,7 @@ namespace ui
 		{
 			const u32 fieldByteCount = row.m_FieldType->m_Size * row.m_ElementCount;
 			const bool hasSeveralLines = fieldByteCount > MAXIMUM_EDITED_BYTES;
+
 			if (hasSeveralLines)
 			{
 				// the lines start in one column, and the tooltip of the row covers all of them
@@ -498,6 +512,7 @@ namespace ui
 				const ValueDragInput dragInput = BeginValueDragWidget();
 				const bool isEdited = DrawEditor(row, editedBytes, lineByteCount);
 				EndValueDragWidget(dragInput);
+
 				if (isEdited)
 				{
 					std::vector<u8> oldBytes(address, address + fieldByteCount);
@@ -523,12 +538,14 @@ namespace ui
 	std::string InspectorLabel(const char* fieldName)
 	{
 		std::string name = fieldName;
+
 		if (name.rfind("m_", 0) == 0)
 		{
 			name.erase(0, 2);
 		}
 
 		std::string label;
+
 		for (size_t i = 0; i < name.size(); ++i)
 		{
 			if (i > 0 && name[i] >= 'A' && name[i] <= 'Z' && name[i - 1] >= 'a' &&
@@ -555,6 +572,7 @@ namespace ui
 		}
 
 		const unsigned char* address = static_cast<const unsigned char*>(object) + row.m_Offset;
+
 		if (row.m_Container != reflect::ContainerType::NONE)
 		{
 			return DescribeElements(row, address, buffer);
@@ -592,6 +610,7 @@ namespace ui
 		const size_t editCountBefore = edits.size();
 		int openGroupDepth = 0;
 		int hiddenGroupDepth = 0; // inside a collapsed group: rows are skipped until its GROUP_END
+
 		for (const InspectorRow& row : rows)
 		{
 			if (row.m_Widget == InspectorWidget::GROUP_END)
@@ -626,6 +645,7 @@ namespace ui
 					ImGui::TreeNodeEx(row.m_Label.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
 
 				ItemTooltip(row.m_Tooltip.c_str());
+
 				if (isGroupOpen)
 				{
 					++openGroupDepth;
@@ -650,6 +670,7 @@ namespace ui
 
 			const bool isShownAsText =
 				row.m_IsReadOnly || row.m_Widget == InspectorWidget::READ_ONLY_TEXT;
+
 			if (isShownAsText)
 			{
 				char text[VALUE_TEXT_CAPACITY];

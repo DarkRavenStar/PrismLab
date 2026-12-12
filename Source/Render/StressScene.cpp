@@ -44,6 +44,7 @@ namespace render
 		const f32 half = static_cast<f32>(side - 1) * 0.5f * desc.m_Spacing;
 		std::vector<StressInstance> out;
 		out.reserve(desc.m_InstanceCount);
+
 		for (u32 i = 0; i < desc.m_InstanceCount; ++i)
 		{
 			const u32 ix = i % side;
@@ -120,6 +121,7 @@ namespace render
 		const u32 slotCount = meshCount > COUNT ? meshCount : COUNT;
 		scene.m_MeshSlots.clear();
 		scene.m_MeshSlots.reserve(slotCount);
+
 		for (u32 slot = 0; slot < slotCount; ++slot)
 		{
 			const u32 shape = slot % COUNT;
@@ -127,6 +129,7 @@ namespace render
 				AddMesh(scene.m_Meshes, MakeMesh(static_cast<MeshShape>(shape)));
 
 			scene.m_MeshSlots.push_back(mesh);
+
 			if (slot < COUNT)
 			{
 				scene.m_Shapes[shape] = mesh;
@@ -135,6 +138,7 @@ namespace render
 
 		RandomGenerator rng{ 12345u };
 		scene.m_MaterialHandles.clear();
+
 		for (u32 i = 0; i < std::max(materialVariants, 1u); ++i)
 		{
 			MaterialRecord record;
@@ -158,6 +162,7 @@ namespace render
 		scene.m_SourceInstances = GenerateStressInstances(desc);
 		scene.m_Instances = {};
 		scene.m_Instances.m_BoundsX.reserve(desc.m_InstanceCount);
+
 		for (u32 i = 0; i < scene.m_SourceInstances.size(); ++i)
 		{
 			const StressInstance& source = scene.m_SourceInstances[i];
@@ -208,9 +213,11 @@ namespace render
 		constexpr u32 BATCH_ROWS = 256; // rows moved per SetTransforms call
 		u32 rows[BATCH_ROWS];
 		core::Affine transforms[BATCH_ROWS];
+
 		for (u32 first = 0; first < moved; first += BATCH_ROWS)
 		{
 			const u32 batch = std::min(BATCH_ROWS, moved - first);
+
 			for (u32 i = 0; i < batch; ++i)
 			{
 				const u32 row = (start + first + i) % count;

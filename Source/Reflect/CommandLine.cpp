@@ -42,6 +42,7 @@ namespace reflect
 		{
 			std::vector<std::string_view> parts;
 			size_t begin = 0;
+
 			for (size_t i = 0; i <= text.size(); ++i)
 			{
 				if (i == text.size() || text[i] == '.')
@@ -91,6 +92,7 @@ namespace reflect
 				}
 
 				void* address = static_cast<unsigned char*>(object) + field.m_Offset;
+
 				if (field.m_Container != ContainerType::NONE)
 				{
 					*problem = std::string("flag for ") + field.m_Name +
@@ -187,6 +189,7 @@ namespace reflect
 		bool FitsInteger(TypeCode kind, u32 size, bool isNegative, unsigned long long magnitude)
 		{
 			const unsigned bits = size * 8;
+
 			if (IsSignedType(kind))
 			{
 				const unsigned long long limit = (1ull << (bits - 1)) - (isNegative ? 0ull : 1ull);
@@ -269,6 +272,7 @@ namespace reflect
 			case TypeCode::BOOL:
 			{
 				bool flag = false;
+
 				if (!ParseBool(text, &flag))
 				{
 					*problem = label + "'" + valueText + "' is not true or false";
@@ -287,6 +291,7 @@ namespace reflect
 				char* end = nullptr;
 				errno = 0;
 				const double value = std::strtod(valueText.c_str(), &end);
+
 				if (valueText.empty() || end != valueText.c_str() + valueText.size() ||
 					errno == ERANGE)
 				{
@@ -344,6 +349,7 @@ namespace reflect
 
 				char* end = nullptr;
 				const long long number = std::strtoll(valueText.c_str(), &end, 10);
+
 				if (!valueText.empty() && end == valueText.c_str() + valueText.size() &&
 					FindEnumValue(type, static_cast<i64>(number)))
 				{
@@ -369,6 +375,7 @@ namespace reflect
 				char* end = nullptr;
 				errno = 0;
 				const unsigned long long magnitude = std::strtoull(digits, &end, 10);
+
 				if (!startsWithDigit || end != valueText.c_str() + valueText.size() ||
 					errno == ERANGE)
 				{
@@ -415,6 +422,7 @@ namespace reflect
 				}
 
 				const std::string name = path + "." + FlagNameOfField(field.m_Name);
+
 				if (field.m_Type->m_Type == TypeCode::STRUCT)
 				{
 					AppendHelp(*field.m_Type, name, out);
@@ -426,6 +434,7 @@ namespace reflect
 				double maximum = 0.0;
 				const bool hasMinimum = AttributeNumber(field, "min", &minimum);
 				const bool hasMaximum = AttributeNumber(field, "max", &maximum);
+
 				if (hasMinimum || hasMaximum)
 				{
 					out += "  [" + (hasMinimum ? std::to_string(minimum) : std::string("-inf")) +
@@ -454,9 +463,11 @@ namespace reflect
 		}
 
 		std::string name;
+
 		for (size_t i = 0; i < fieldName.size(); ++i)
 		{
 			const char c = fieldName[i];
+
 			if (IsUpperAscii(c) && !name.empty() && name.back() != '-')
 			{
 				name += '-';
@@ -488,6 +499,7 @@ namespace reflect
 		for (int i = 1; i < argc; ++i)
 		{
 			std::string_view argument = argv[i];
+
 			if (argument.substr(0, 2) != "--")
 			{
 				result.m_Positional.emplace_back(argument);
@@ -495,6 +507,7 @@ namespace reflect
 			}
 
 			argument.remove_prefix(2);
+
 			if (argument == "help")
 			{
 				result.m_WantsHelp = true;
@@ -505,6 +518,7 @@ namespace reflect
 			std::string_view value;
 			bool hasValue = false;
 			const size_t equals = argument.find('=');
+
 			if (equals != std::string_view::npos)
 			{
 				name = argument.substr(0, equals);
@@ -523,6 +537,7 @@ namespace reflect
 
 			const std::vector<std::string_view> path = SplitPath(name);
 			const CommandLineTarget* target = nullptr;
+
 			for (const CommandLineTarget& candidate : targets)
 			{
 				if (candidate.m_Prefix == path[0])
@@ -538,6 +553,7 @@ namespace reflect
 			}
 
 			const TypeInfo* type = FindType(registry, target->m_TypeName);
+
 			if (type == nullptr)
 			{
 				return fail("type " + std::string(target->m_TypeName) + " is not registered");
@@ -588,9 +604,11 @@ namespace reflect
 	)
 	{
 		std::string text = "options:\n";
+
 		for (const CommandLineTarget& target : targets)
 		{
 			const TypeInfo* type = FindType(registry, target.m_TypeName);
+
 			if (type != nullptr)
 			{
 				AppendHelp(*type, std::string(target.m_Prefix), text);

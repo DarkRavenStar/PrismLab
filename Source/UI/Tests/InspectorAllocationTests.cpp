@@ -233,6 +233,7 @@ namespace
 	{
 		std::vector<ui::FieldEdit> edits;
 		DrawnFrame drawn;
+
 		for (u32 frame = 0; frame < WARM_UP_FRAMES; ++frame)
 		{
 			drawn = DrawProbeFrame(rows, probe, edits);
@@ -432,6 +433,7 @@ TEST_CASE("InspectorEditCarriesTheWholeField")
 	f32 edited[ARRAY_ELEMENTS] = {};
 	std::memcpy(edited, edit.m_NewBytes.data(), sizeof edited);
 	CHECK(edited[0] > probe.m_Values[0]);
+
 	for (u32 i = 1; i < ARRAY_ELEMENTS; ++i)
 	{
 		CHECK(edited[i] == probe.m_Values[i]);
@@ -454,6 +456,7 @@ TEST_CASE("InspectorEditsTheElementsOfTheSecondLine")
 	REQUIRE(edits.front().m_NewBytes.size() == sizeof probe.m_Values);
 	f32 edited[ARRAY_ELEMENTS] = {};
 	std::memcpy(edited, edits.front().m_NewBytes.data(), sizeof edited);
+
 	for (u32 i = 0; i < ARRAY_ELEMENTS; ++i)
 	{
 		if (i == FIRST_ELEMENT_OF_SECOND_LINE)

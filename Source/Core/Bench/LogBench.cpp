@@ -32,6 +32,7 @@ int main(int argc, char** argv)
 {
 	bool usesStderr = false;
 	u32 linesPerThread = DEFAULT_LINES_PER_THREAD;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		if (std::strcmp(argv[i], "--stderr") == 0)
@@ -45,6 +46,7 @@ int main(int argc, char** argv)
 	}
 
 	core::LogContext context;
+
 	if (!usesStderr)
 	{
 		core::SetLogSink(context, DropSink, nullptr);
@@ -53,10 +55,12 @@ int main(int argc, char** argv)
 	for (const u32 threadCount : THREAD_COUNTS)
 	{
 		f64 best = 1e30;
+
 		for (u32 repeat = 0; repeat < REPEATS; ++repeat)
 		{
 			const auto start = std::chrono::steady_clock::now();
 			std::vector<std::thread> threads;
+
 			for (u32 t = 0; t < threadCount; ++t)
 			{
 				threads.emplace_back
@@ -105,6 +109,7 @@ int main(int argc, char** argv)
 	}
 
 	const auto start = std::chrono::steady_clock::now();
+
 	for (u32 i = 0; i < FILTERED_CALLS; ++i)
 	{
 		core::LogTo(context, core::LogLevel::DEBUG, "filtered %u", i);

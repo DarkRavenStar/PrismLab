@@ -740,6 +740,7 @@ namespace editor
 	bool ContainsIgnoreCase(const char* haystack, const char* needle)
 	{
 		const std::size_t needleLength = std::strlen(needle);
+
 		if (needleLength == 0)
 		{
 			return true;
@@ -748,6 +749,7 @@ namespace editor
 		for (const char* start = haystack; *start; ++start)
 		{
 			std::size_t i = 0;
+
 			while (i < needleLength && start[i] && ToLower(start[i]) == ToLower(needle[i]))
 			{
 				++i;
@@ -787,6 +789,7 @@ namespace editor
 	u32 FindNodeType(const char* name)
 	{
 		const std::vector<NodeType>& kinds = MockNodeTypes();
+
 		for (u32 i = 0; i < kinds.size(); ++i)
 		{
 			if (std::strcmp(kinds[i].m_Name, name) == 0)
@@ -807,6 +810,7 @@ namespace editor
 	{
 		const std::vector<SocketDeclaration>& candidateSockets =
 			fromOutput ? kind.m_Inputs : kind.m_Outputs;
+
 		for (const SocketDeclaration& declaration : candidateSockets)
 		{
 			const u32 declarationTypeId = declaration.m_TypeId != 0xff

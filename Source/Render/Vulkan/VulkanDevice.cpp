@@ -92,6 +92,7 @@ namespace render
 				MARK_UNUSED(types);
 				VulkanDevice* vk = static_cast<VulkanDevice*>(user);
 				vk->m_ValidationMessages.fetch_add(1, std::memory_order_relaxed);
+
 				if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0)
 				{
 					CORE_LOG_ERROR("vulkan: %s", data->pMessage);
@@ -119,11 +120,13 @@ namespace render
 				std::vector<VkQueueFamilyProperties> families(count);
 				vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &count, families.data());
 				QueueChoice choice;
+
 				for (u32 i = 0; i < count; ++i)
 				{
 					const VkQueueFlags flags = families[i].queueFlags;
 					const bool isGraphics =
 						(flags & VK_QUEUE_GRAPHICS_BIT) != 0 && (flags & VK_QUEUE_COMPUTE_BIT) != 0;
+
 					if (isGraphics && choice.m_Graphics == ~0u)
 					{
 						choice.m_Graphics = i;
@@ -316,6 +319,7 @@ namespace render
 				};
 
 				VkDescriptorSet set = VK_NULL_HANDLE;
+
 				if (vkAllocateDescriptorSets(vk.m_Device, &allocate, &set) != VK_SUCCESS)
 				{
 					return VK_NULL_HANDLE;
@@ -323,6 +327,7 @@ namespace render
 
 				VkDescriptorBufferInfo buffers[MAX_UNIFORM_SLOTS] = {};
 				VkWriteDescriptorSet writes[MAX_UNIFORM_SLOTS] = {};
+
 				for (u32 i = 0; i < uniformCount; ++i)
 				{
 					buffers[i] =
@@ -379,6 +384,7 @@ namespace render
 				for (u32 slotIndex = 0; slotIndex < FRAME_SLOT_COUNT; ++slotIndex)
 				{
 					const FrameDataRing& ring = vk.m_FrameSlots[slotIndex].m_FrameData;
+
 					if (ring.m_Buffer == VK_NULL_HANDLE)
 					{
 						continue;
@@ -412,6 +418,7 @@ namespace render
 				for (u32 i = 0; i < vk.m_SetLayouts.size(); ++i)
 				{
 					const SetLayoutKey& have = vk.m_SetLayouts[i].m_Key;
+
 					if (have.m_SamplerCount == key.m_SamplerCount &&
 						have.m_StorageImageCount == key.m_StorageImageCount &&
 						have.m_StorageBufferCount == key.m_StorageBufferCount &&
@@ -454,6 +461,7 @@ namespace render
 
 				SetLayoutEntry entry;
 				entry.m_Key = key;
+
 				// Only a complete entry is kept: a later request for the same key tries again.
 				if (std::exchange(vk.m_Faults.m_ShouldFailSetLayout, false) ||
 					vkCreateDescriptorSetLayout
@@ -812,6 +820,7 @@ namespace render
 			std::string PipelineCachePath()
 			{
 				char* folder = SDL_GetPrefPath("PrismLab", "PrismLab");
+
 				if (folder == nullptr)
 				{
 					return {};
@@ -827,6 +836,7 @@ namespace render
 			void CreatePipelineCache(VulkanDevice& vk, bool isEnabled)
 			{
 				std::vector<u8> data;
+
 				if (isEnabled)
 				{
 					vk.m_PipelineCachePath = PipelineCachePath();
@@ -839,6 +849,7 @@ namespace render
 					{
 						VkPipelineCacheHeaderVersionOne header = {};
 						std::memcpy(&header, file, sizeof header);
+
 						if (header.vendorID == vk.m_Properties.vendorID &&
 							header.deviceID == vk.m_Properties.deviceID &&
 							std::memcmp
@@ -886,6 +897,7 @@ namespace render
 				}
 
 				size_t size = 0;
+
 				if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, nullptr) !=
 						VK_SUCCESS ||
 					size == 0)
@@ -894,6 +906,7 @@ namespace render
 				}
 
 				std::vector<u8> data(size);
+
 				if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, data.data()) ==
 					VK_SUCCESS)
 				{
@@ -1009,6 +1022,7 @@ namespace render
 
 				// The same sampler choice as the SDL GPU backend (Device.cpp), plus clamp-linear for targets SDL leaves without one.
 				const bool hasMips = mips > 1;
+
 				if (isDepth || desc.m_IsComputeWritable)
 				{
 					texture.m_SamplerType = SamplerType::NEAREST_CLAMP;
@@ -1055,6 +1069,7 @@ namespace render
 					attachmentInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
 					attachmentInfo.subresourceRange.levelCount = 1;
 					attachmentInfo.subresourceRange.layerCount = 1;
+
 					if (vkCreateImageView
 						(
 							vk.m_Device,
@@ -1082,6 +1097,7 @@ namespace render
 				if (isSampled && vk.m_TextureIndices != nullptr)
 				{
 					const OffsetAllocator::Allocation slot = vk.m_TextureIndices->allocate(1);
+
 					if (slot.offset != OffsetAllocator::Allocation::NO_SPACE)
 					{
 						texture.m_BindlessIndex = slot.offset;
@@ -1170,6 +1186,7 @@ namespace render
 			bool ProbeInstance(const DeviceDesc& desc, InstanceProbe& probe)
 			{
 				u32 instanceVersion = VK_API_VERSION_1_0;
+
 				if (vkEnumerateInstanceVersion != nullptr)
 				{
 					vkEnumerateInstanceVersion(&instanceVersion);
@@ -1204,6 +1221,7 @@ namespace render
 					vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
 					std::vector<VkLayerProperties> layers(layerCount);
 					vkEnumerateInstanceLayerProperties(&layerCount, layers.data());
+
 					for (const VkLayerProperties& layer : layers)
 					{
 						if (!probe.m_HasValidation &&
@@ -1280,6 +1298,7 @@ namespace render
 					vkSetDebugUtilsObjectNameEXT != nullptr &&
 					vkCmdBeginDebugUtilsLabelEXT != nullptr &&
 					vkCmdEndDebugUtilsLabelEXT != nullptr;
+
 				if (probe.m_HasValidation && probe.m_UseDebugUtils &&
 					vkCreateDebugUtilsMessengerEXT != nullptr)
 				{
@@ -1305,6 +1324,7 @@ namespace render
 					);
 
 					vk.m_IsValidationActive = messengerResult == VK_SUCCESS;
+
 					if (vk.m_IsValidationActive)
 					{
 						const VkLayerProperties& layer = probe.m_ValidationProperties;
@@ -1344,10 +1364,12 @@ namespace render
 				rejection = "no Vulkan device";
 				VkPhysicalDevice chosen = VK_NULL_HANDLE;
 				bool isChosenDiscrete = false;
+
 				for (VkPhysicalDevice candidate : physicalDevices)
 				{
 					VkPhysicalDeviceProperties properties = {};
 					vkGetPhysicalDeviceProperties(candidate, &properties);
+
 					if (properties.apiVersion < REQUIRED_API_VERSION)
 					{
 						rejection = "no device reports Vulkan 1.3";
@@ -1357,6 +1379,7 @@ namespace render
 					FeatureChain chain;
 					LinkFeatureChain(chain, false);
 					vkGetPhysicalDeviceFeatures2(candidate, &chain.m_Features2);
+
 					if (!chain.m_Vulkan13.dynamicRendering || !chain.m_Vulkan13.synchronization2 ||
 						!chain.m_Vulkan12.timelineSemaphore || !chain.m_Vulkan13.maintenance4 ||
 						!chain.m_Features2.features.drawIndirectFirstInstance)
@@ -1375,6 +1398,7 @@ namespace render
 
 					const bool isDiscrete =
 						properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+
 					if (chosen == VK_NULL_HANDLE || (isDiscrete && !isChosenDiscrete))
 					{
 						chosen = candidate;
@@ -1440,6 +1464,7 @@ namespace render
 				const VkPhysicalDeviceVulkan12Properties& properties12 = support.m_Properties12;
 				const VkPhysicalDeviceFeatures& features = support.m_Features.m_Features2.features;
 				u32 probed = DEVICE_TIER_ALIASING | DEVICE_TIER_PIPELINE_CACHE;
+
 				if (f12.descriptorIndexing && f12.runtimeDescriptorArray &&
 					f12.descriptorBindingPartiallyBound &&
 					f12.descriptorBindingSampledImageUpdateAfterBind &&
@@ -1511,6 +1536,7 @@ namespace render
 			{
 				capabilities.m_ProbedTiers = probed;
 				capabilities.m_Tiers = probed & ~disabledTiers;
+
 				// Buffer addresses are only read by the bindless shaders: no bindless, no addresses.
 				if (!HasTier(capabilities, DEVICE_TIER_BINDLESS))
 				{
@@ -1548,6 +1574,7 @@ namespace render
 				enabled.m_Vulkan12.hostQueryReset = f12.hostQueryReset;
 				enabled.m_Vulkan12.scalarBlockLayout = f12.scalarBlockLayout;
 				enabled.m_Vulkan12.uniformBufferStandardLayout = f12.uniformBufferStandardLayout;
+
 				if ((tiers & DEVICE_TIER_BINDLESS) != 0)
 				{
 					enabled.m_Features2.features.shaderStorageBufferArrayDynamicIndexing = VK_TRUE;
@@ -1639,6 +1666,7 @@ namespace render
 				}
 
 				vk.m_QueueFamilies[0] = queues.m_Graphics;
+
 				if ((tiers & DEVICE_TIER_ASYNC_COMPUTE) != 0)
 				{
 					if (!CreateQueue(vk, vk.m_Compute, queues.m_AsyncCompute, "ComputeTimeline"))
@@ -1684,6 +1712,7 @@ namespace render
 				{
 					VulkanFrameSlot& slot = vk.m_FrameSlots[slotIndex];
 					slot.m_TimestampFirstQuery = slotIndex * TIMESTAMP_QUERY_COUNT;
+
 					if (!CreateFrameCommands(vk, queues.m_Graphics, slot.m_GraphicsCommands) ||
 						(useAsyncCompute &&
 						 !CreateFrameCommands(vk, queues.m_AsyncCompute, slot.m_ComputeCommands)))
@@ -1724,6 +1753,7 @@ namespace render
 				);
 
 				vk.m_EmptySetLayout = FindOrCreateSetLayout(vk, {});
+
 				if (vk.m_EmptySetLayout == NO_SET_LAYOUT)
 				{
 					return "empty descriptor set layout creation failed";
@@ -1905,6 +1935,7 @@ namespace render
 			}
 
 			InstanceProbe probe;
+
 			if (!ProbeInstance(desc, probe))
 			{
 				WriteReason(reason, reasonSize, "the Vulkan loader is older than 1.3");
@@ -1914,6 +1945,7 @@ namespace render
 			}
 
 			VulkanDevice* vk = core::Create<VulkanDevice>(desc.m_Allocator);
+
 			if (vk == nullptr)
 			{
 				WriteReason(reason, reasonSize, "out of memory for the Vulkan device state");
@@ -1943,6 +1975,7 @@ namespace render
 			SetupValidation(*vk, probe);
 			const char* rejection = nullptr;
 			const VkPhysicalDevice chosen = ChoosePhysicalDevice(vk->m_Instance, rejection);
+
 			if (chosen == VK_NULL_HANDLE)
 			{
 				return fail(rejection);
@@ -1966,6 +1999,7 @@ namespace render
 			LinkFeatureChain(enabled, enableLocalRead);
 			BuildEnabledFeatures(enabled, support.m_Features, tiers, enableLocalRead);
 			const bool useAsyncCompute = (tiers & DEVICE_TIER_ASYNC_COMPUTE) != 0;
+
 			if (!CreateLogicalDevice(*vk, enabled, queues, useAsyncCompute, enableLocalRead))
 			{
 				return fail("vkCreateDevice failed");
@@ -1995,6 +2029,7 @@ namespace render
 		void DestroyVulkanDevice(Device& device)
 		{
 			VulkanDevice* vk = device.m_Vulkan;
+
 			if (vk == nullptr)
 			{
 				return;
@@ -2008,6 +2043,7 @@ namespace render
 				vk->m_IsDeviceLost = false;
 				RunDeferredDestroys(*vk, EVERY_FRAME_FINISHED);
 				SavePipelineCache(*vk);
+
 				for (u32 i = 0; i < vk->m_GraphicsPipelines.size(); ++i)
 				{
 					if (vk->m_GraphicsPipelines[i].m_Pipeline != VK_NULL_HANDLE)
@@ -2057,6 +2093,7 @@ namespace render
 				}
 
 				RunDeferredDestroys(*vk, EVERY_FRAME_FINISHED);
+
 				for (VkSampler sampler : vk->m_Samplers)
 				{
 					if (sampler != VK_NULL_HANDLE)
@@ -2097,6 +2134,7 @@ namespace render
 
 				core::Destroy(vk->m_CpuAllocator, vk->m_TextureIndices);
 				core::Destroy(vk->m_CpuAllocator, vk->m_BufferIndices);
+
 				if (vk->m_HeapPool != VK_NULL_HANDLE)
 				{
 					vkDestroyDescriptorPool
@@ -2207,6 +2245,7 @@ namespace render
 			for (u32 row = 0; row < count; ++row)
 			{
 				const DeferredDestroy& item = vk.m_DeferredDestroys[row];
+
 				if (item.m_Pipeline != VK_NULL_HANDLE)
 				{
 					vkDestroyPipeline(vk.m_Device, item.m_Pipeline, vk.m_AllocationCallbacks);
@@ -2270,6 +2309,7 @@ namespace render
 			{
 				const DeferredDestroy& item = vk.m_DeferredDestroys[row];
 				FreeAliasingBlock(vk, item.m_AliasingBlock);
+
 				if (item.m_TextureSlot != INVALID_BINDLESS_INDEX && vk.m_TextureIndices != nullptr)
 				{
 					vk.m_TextureIndices->free({ .offset = item.m_TextureSlot,
@@ -2310,6 +2350,7 @@ namespace render
 		bool AddFrameDescriptorPool(VulkanDevice& vk, VulkanFrameSlot& slot)
 		{
 			VkDescriptorPool pool = VK_NULL_HANDLE;
+
 			if (!CreateDescriptorPool(vk, FRAME_DESCRIPTOR_SETS, 0, &pool))
 			{
 				return false;
@@ -2338,6 +2379,7 @@ namespace render
 					for (u32 slot = 0; slot < MAX_UNIFORM_SLOTS; ++slot)
 					{
 						cursor = AlignFrameDataOffset(cursor, vk.m_UniformAlignment);
+
 						if (cursor + UNIFORM_SECTION_BYTES > capacity)
 						{
 							DestroyFrameDataRing(vk, grown);
@@ -2363,6 +2405,7 @@ namespace render
 			bool ReplaceFrameDataRing(VulkanDevice& vk, u32 capacity, bool arePackedSlots)
 			{
 				FrameDataRing grown;
+
 				if (!CreateFrameDataRing(vk, capacity, grown))
 				{
 					return false;
@@ -2374,6 +2417,7 @@ namespace render
 				// Every new set before anything is replaced, in the order of the layouts.
 				VkDescriptorSet sets[UNIFORM_ONLY_SET_CAPACITY] = {};
 				u32 setCount = 0;
+
 				for (const SetLayoutEntry& entry : vk.m_SetLayouts)
 				{
 					if (!IsUniformOnly(entry.m_Key))
@@ -2384,6 +2428,7 @@ namespace render
 					const VkDescriptorSet set = setCount < UNIFORM_ONLY_SET_CAPACITY
 						? AllocateUniformSet(vk, grown, entry.m_Layout, entry.m_Key.m_UniformCount)
 						: VK_NULL_HANDLE;
+
 					if (set == VK_NULL_HANDLE)
 					{
 						DestroyFrameDataRing(vk, grown);
@@ -2401,6 +2446,7 @@ namespace render
 				// start. Reading mapped memory is slow, and this happens only when the ring is replaced.
 				u32 packedOffsets[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS] = {};
 				u64 cursor = 0;
+
 				if (arePackedSlots)
 				{
 					if (!CopyPackedUniformSections
@@ -2438,6 +2484,7 @@ namespace render
 				old.m_Allocation = ring.m_Allocation;
 				old.m_DescriptorPool = ring.m_SetPool;
 				ring = grown;
+
 				if (arePackedSlots)
 				{
 					for (u32 stageIndex = 0; stageIndex < SHADER_STAGE_COUNT; ++stageIndex)
@@ -2453,6 +2500,7 @@ namespace render
 				}
 
 				u32 nextSet = 0;
+
 				for (SetLayoutEntry& entry : vk.m_SetLayouts)
 				{
 					if (IsUniformOnly(entry.m_Key))
@@ -2499,6 +2547,7 @@ namespace render
 			}
 
 			const u32 capacity = GetCurrentFrameDataRing(vk).m_Capacity;
+
 			if (!ReplaceFrameDataRing(vk, capacity, true))
 			{
 				return false;
@@ -2533,6 +2582,7 @@ namespace render
 			usage |= hasAddress ? VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT : 0;
 			VulkanBuffer& buffer = vk.m_Buffers[handle.m_Index];
 			buffer = VulkanBuffer{};
+
 			if (!CreateDeviceBuffer(vk, desc.m_Size, usage, &buffer.m_Buffer, &buffer.m_Allocation))
 			{
 				CORE_LOG_ERROR
@@ -2601,6 +2651,7 @@ namespace render
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 			VulkanBuffer& buffer = vk.m_Buffers[handle.m_Index];
+
 			if (buffer.m_Buffer == VK_NULL_HANDLE)
 			{
 				return;
@@ -2627,6 +2678,7 @@ namespace render
 			const bool isDepth = IsDepthFormat(desc.m_Format);
 			const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
 			VkImageUsageFlags usage = 0;
+
 			if (desc.m_IsTransient)
 			{
 				usage = isDepth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
@@ -2692,6 +2744,7 @@ namespace render
 			const bool isReadAtRest =
 				texture.m_RestingLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
 				texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL;
+
 			if (!texture.m_IsAliased && isReadAtRest)
 			{
 				core::AddPendingSlot(vk.m_PendingLayoutTextureSlots, slot);
@@ -2710,6 +2763,7 @@ namespace render
 
 			effective.m_IsTransient = isLazy;
 			const VkImageCreateInfo info = MakeImageInfo(vk, effective);
+
 			if (!CreateImage(vk, info, isLazy, &texture.m_Image, &texture.m_Allocation))
 			{
 				CORE_LOG_ERROR
@@ -2745,6 +2799,7 @@ namespace render
 			VulkanTexture& texture = vk.m_Textures[handle.m_Index];
 			texture = VulkanTexture{};
 			const VkImageCreateInfo info = MakeImageInfo(vk, desc);
+
 			if (!CreateAliasedImage(vk, info, allocation, offset, &texture.m_Image))
 			{
 				CORE_LOG_ERROR("render: aliased Vulkan texture '%s' failed", desc.m_DebugName);
@@ -2753,6 +2808,7 @@ namespace render
 			}
 
 			texture.m_IsAliased = true;
+
 			if (!FinishTexture(device, handle, desc, texture))
 			{
 				DestroyVulkanTexture(device, handle);
@@ -2767,6 +2823,7 @@ namespace render
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 			VulkanTexture& texture = vk.m_Textures[handle.m_Index];
+
 			if (texture.m_Image == VK_NULL_HANDLE)
 			{
 				return;
@@ -2794,6 +2851,7 @@ namespace render
 		bool CreateVulkanShader(Device& device, ShaderHandle handle, const ShaderDesc& desc)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (desc.m_Spirv == nullptr || desc.m_SpirvSize == 0)
 			{
 				CORE_LOG_ERROR
@@ -2847,6 +2905,7 @@ namespace render
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 			VulkanShader& shader = vk.m_Shaders[handle.m_Index];
+
 			if (shader.m_Module != VK_NULL_HANDLE)
 			{
 				DeferredDestroy item;
@@ -2866,6 +2925,7 @@ namespace render
 			)
 			{
 				VkDescriptorSetLayout layouts[COMPAT_SET_COUNT] = {};
+
 				for (u32 i = 0; i < setCount; ++i)
 				{
 					layouts[i] = vk.m_SetLayouts[setLayouts[i]].m_Layout;
@@ -2879,6 +2939,7 @@ namespace render
 				};
 
 				VkPipelineLayout layout = VK_NULL_HANDLE;
+
 				if (vkCreatePipelineLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &layout) !=
 					VK_SUCCESS)
 				{
@@ -2899,6 +2960,7 @@ namespace render
 				for (u32 set = 0; set < setCount; ++set)
 				{
 					setLayouts[set] = FindOrCreateSetLayout(vk, keys[set]);
+
 					if (setLayouts[set] == NO_SET_LAYOUT)
 					{
 						return VK_NULL_HANDLE;
@@ -2916,6 +2978,7 @@ namespace render
 		)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (desc.m_IsBindless && !HasTier(device.m_Capabilities, DEVICE_TIER_BINDLESS))
 			{
 				CORE_LOG_ERROR
@@ -2932,6 +2995,7 @@ namespace render
 			const bool hasFragment = !core::IsNullHandle(desc.m_FragmentShader);
 			const VulkanShader& fragment =
 				vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
+
 			if (vertex.m_Module == VK_NULL_HANDLE ||
 				(hasFragment && fragment.m_Module == VK_NULL_HANDLE) ||
 				(!hasFragment && !isDepthOnly))
@@ -2944,6 +3008,7 @@ namespace render
 			VulkanGraphicsPipeline& pipeline = vk.m_GraphicsPipelines[handle.m_Index];
 			pipeline = VulkanGraphicsPipeline{};
 			pipeline.m_IsBindless = desc.m_IsBindless;
+
 			if (desc.m_IsBindless)
 			{
 				pipeline.m_Layout = vk.m_BindlessPipelineLayout;
@@ -3014,6 +3079,7 @@ namespace render
 			};
 
 			VkVertexInputBindingDescription bindings[MAX_VERTEX_SLOTS] = {};
+
 			for (u32 i = 0; i < desc.m_SlotCount; ++i)
 			{
 				pipeline.m_VertexSlotMask |= 1u << i;
@@ -3026,6 +3092,7 @@ namespace render
 			}
 
 			VkVertexInputAttributeDescription attributes[MAX_VERTEX_ATTRIBUTES] = {};
+
 			for (u32 i = 0; i < desc.m_AttributeCount; ++i)
 			{
 				attributes[i] =
@@ -3188,6 +3255,7 @@ namespace render
 			item.m_PipelineLayout = pipeline.m_IsBindless ? VK_NULL_HANDLE : pipeline.m_Layout;
 			DestroyOrDefer(vk, item);
 			pipeline = VulkanGraphicsPipeline{};
+
 			if (vk.m_GraphicsPipeline == handle.m_Index)
 			{
 				// a draw without a new bind reports it, not the cleared row
@@ -3202,6 +3270,7 @@ namespace render
 		)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
+
 			if (desc.m_Spirv == nullptr || desc.m_SpirvSize == 0)
 			{
 				CORE_LOG_ERROR
@@ -3292,6 +3361,7 @@ namespace render
 			);
 
 			vkDestroyShaderModule(vk.m_Device, module, vk.m_AllocationCallbacks);
+
 			if (result != VK_SUCCESS)
 			{
 				CORE_LOG_ERROR
@@ -3358,6 +3428,7 @@ namespace render
 			};
 
 			VkSampler sampler = VK_NULL_HANDLE;
+
 			if (vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler) !=
 				VK_SUCCESS)
 			{
@@ -3383,6 +3454,7 @@ namespace render
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 			VkSampler& sampler = vk.m_ExplicitSamplers[handle.m_Index];
+
 			if (sampler == VK_NULL_HANDLE)
 			{
 				return;
@@ -3408,6 +3480,7 @@ namespace render
 			item.m_PipelineLayout = pipeline.m_Layout;
 			DestroyOrDefer(vk, item);
 			pipeline = VulkanComputePipeline{};
+
 			if (vk.m_ComputePipeline == handle.m_Index)
 			{
 				// a dispatch without a new bind reports it, not the cleared row

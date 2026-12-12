@@ -21,6 +21,7 @@ namespace
 	{
 		const u32 kindIndex = FindNodeType(kindName);
 		const u32 node = document.AddNode(kindIndex, { .x = x, .y = y });
+
 		if (node == ui::INVALID_INDEX)
 		{
 			return node; // a misspelt kind name adds nothing
@@ -36,6 +37,7 @@ namespace
 		for (u32 i = 0; i < data.m_Nodes.size(); ++i)
 		{
 			const ui::NodeRow& node = data.m_Nodes[i];
+
 			if (socket >= node.m_FirstSocket &&
 				socket < node.m_FirstSocket + node.m_OutputCount + node.m_InputCount)
 			{
@@ -52,6 +54,7 @@ namespace
 		const u32 begin = output ? 0u : node.m_OutputCount;
 		const u32 end =
 			output ? node.m_OutputCount : static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+
 		for (u32 socketOffset = begin; socketOffset < end; ++socketOffset)
 		{
 			if (std::strcmp(data.m_Sockets[node.m_FirstSocket + socketOffset].m_Name, name) == 0)
@@ -73,6 +76,7 @@ namespace
 	{
 		const u32 outputSocket = FindSocket(document.Rows(), fromNode, outputName, true);
 		const u32 inputSocket = FindSocket(document.Rows(), toNode, inputName, false);
+
 		if (outputSocket != ui::INVALID_INDEX && inputSocket != ui::INVALID_INDEX)
 		{
 			document.Rows().m_Links.push_back({ .m_FromSocket = outputSocket,
@@ -151,6 +155,7 @@ namespace
 		for (u32 o = 0; o < from.m_OutputCount; ++o)
 		{
 			const u32 outSocket = from.m_FirstSocket + o;
+
 			if (!AreMockSocketTypesCompatible
 				(
 					rows.m_Sockets[outSocket].m_Type,
@@ -181,11 +186,13 @@ namespace
 	{
 		const ui::NodeRow& toNode = rows.m_Nodes[grid[row * columnCount + column]];
 		u32 linkedInputCount = 0;
+
 		for (u32 i = 0; i < toNode.m_InputCount && linkedInputCount < 2; ++i)
 		{
 			const u32 inSocket = toNode.m_FirstSocket + toNode.m_OutputCount + i;
 			const u32 pickRow = (row + random.Next() % 3 + rowCount - 1) % rowCount;
 			const ui::NodeRow& from = rows.m_Nodes[grid[pickRow * columnCount + (column - 1)]];
+
 			if (LinkFirstCompatibleOutput(rows, from, inSocket))
 			{
 				++linkedInputCount;
@@ -206,6 +213,7 @@ namespace
 		const std::vector<NodeType>& kinds = MockNodeTypes();
 		Lcg random;
 		std::vector<u32> grid(COLUMNS * ROWS, ui::INVALID_INDEX);
+
 		for (u32 c = 0; c < COLUMNS; ++c)
 		{
 			for (u32 r = 0; r < ROWS; ++r)
@@ -214,6 +222,7 @@ namespace
 				const f32 jitterY = static_cast<f32>(random.Next() % 40);
 				u32 flags = 0;
 				const u32 roll = random.Next() % 40;
+
 				if (roll == 0)
 				{
 					flags = ui::NODE_ERROR;
@@ -241,6 +250,7 @@ namespace
 
 		// Links: every node after the first column takes up to two inputs from the previous column.
 		MockGraphRows& rows = document->Rows();
+
 		for (u32 c = 1; c < COLUMNS; ++c)
 		{
 			for (u32 r = 0; r < ROWS; ++r)
@@ -384,6 +394,7 @@ namespace editor
 
 		const bool isNewDocument = std::strcmp(name, NEW_DOCUMENT_SCENE) == 0;
 		const bool isEmptyMaterial = std::strcmp(name, "material_empty") == 0;
+
 		if (isEmptyMaterial && useGraph && IsMaterialSceneAvailable())
 		{
 			return MakeEmptyMaterialDocument();
@@ -395,6 +406,7 @@ namespace editor
 		}
 
 		std::unique_ptr<MockDocument> mock;
+
 		if (std::strcmp(name, "material") == 0)
 		{
 			mock = BuildMaterialScene();

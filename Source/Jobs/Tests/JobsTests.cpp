@@ -86,6 +86,7 @@ TEST_CASE("JobsInlineModeRunsInSubmissionOrder")
 	CHECK(jobs::ThreadCount(system) == 1);
 	std::vector<int> order;
 	jobs::Counter counter;
+
 	for (int i = 0; i < 16; ++i)
 	{
 		jobs::Submit
@@ -105,6 +106,7 @@ TEST_CASE("JobsInlineModeRunsInSubmissionOrder")
 
 	jobs::Wait(system, counter);
 	REQUIRE(order.size() == 16);
+
 	for (int i = 0; i < 16; ++i)
 	{
 		CHECK(order[static_cast<size_t>(i)] == i);
@@ -118,6 +120,7 @@ TEST_CASE("JobsCounterReachesZeroAfterAllJobs")
 		jobs::JobSystem system(workerCount);
 		std::atomic<u32> sum{ 0 };
 		jobs::Counter counter;
+
 		for (u32 i = 1; i <= 1000; ++i)
 		{
 			jobs::Submit
@@ -168,6 +171,7 @@ TEST_CASE("JobsParallelForCoversEveryIndexOnce")
 		);
 
 		u32 wrongCount = 0;
+
 		for (u8 hitCount : hits)
 		{
 			wrongCount += hitCount != 1;
@@ -292,6 +296,7 @@ TEST_CASE("JobsWaitHelpsWithUnrelatedJobs")
 		[&shouldRelease, &isParked]()
 		{
 			isParked = true;
+
 			while (!shouldRelease.load())
 			{
 				std::this_thread::yield();
@@ -330,6 +335,7 @@ TEST_CASE("JobsFullRingLosesNoJob")
 	jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 2, .m_QueueCapacity = 8 });
 	std::atomic<u32> runCount{ 0 };
 	jobs::Counter counter;
+
 	for (u32 i = 0; i < 10000; ++i)
 	{
 		jobs::Submit
@@ -361,6 +367,7 @@ TEST_CASE("JobsQueueCapacityIsLimited")
 TEST_CASE("JobsStealSeedsChangeOrderNotResult")
 {
 	std::vector<u64> firstSquares;
+
 	for (u32 seed : { 1u, 7u, 12345u })
 	{
 		jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 8, .m_StealSeed = seed }
@@ -383,12 +390,14 @@ TEST_CASE("JobsStealSeedsChangeOrderNotResult")
 		);
 
 		u64 sum = 0;
+
 		for (u64 square : squares)
 		{
 			sum += square;
 		}
 
 		CHECK(sum == 255ull * 256ull * 511ull / 6ull);
+
 		// The sum alone cannot see two wrong entries cancel: every entry must be right, and equal for every seed.
 		for (u32 i = 0; i < 256; ++i)
 		{
@@ -443,6 +452,7 @@ TEST_CASE("JobsCurrentThreadIndexIsWorkerIndex")
 	CHECK(jobs::CurrentThreadIndex(system) == 0);
 	std::atomic<u32> seenThreadMask{ 0 };
 	jobs::Counter counter;
+
 	for (int i = 0; i < 200; ++i)
 	{
 		jobs::Submit
@@ -480,10 +490,12 @@ TEST_CASE("JobsBurstsAfterIdleGapsRunEverything")
 
 	jobs::JobSystem system(8u);
 	std::atomic<u32> total{ 0 };
+
 	for (u32 round = 0; round < ROUND_COUNT; ++round)
 	{
 		std::this_thread::sleep_for(GAP);
 		jobs::Counter counter;
+
 		for (u32 i = 0; i < BURST_JOB_COUNT; ++i)
 		{
 			jobs::Submit
@@ -563,6 +575,7 @@ namespace
 	)
 	{
 		std::vector<jobs::JobSystemDesc> descs;
+
 		for (jobs::JobQueueType queueType : QUEUE_KINDS)
 		{
 			for (jobs::JobWakeType wakeType : WAKE_KINDS)
@@ -598,6 +611,7 @@ TEST_CASE("JobsEveryVariantGivesTheSameResults")
 			// Counter + many tiny jobs from one producer.
 			std::atomic<u32> sum{ 0 };
 			jobs::Counter counter;
+
 			for (u32 i = 1; i <= 5000; ++i)
 			{
 				jobs::Submit
@@ -643,6 +657,7 @@ TEST_CASE("JobsEveryVariantGivesTheSameResults")
 			);
 
 			u32 wrong = 0;
+
 			for (u8 h : hits)
 			{
 				wrong += h != 1;
@@ -675,6 +690,7 @@ TEST_CASE("JobsEveryVariantGivesTheSameResults")
 			);
 
 			CHECK(nestedTotal.load() == 3200);
+
 			// SharedRingBuffer cannot run recursive fork-join (help-while-wait takes the oldest job; see JobSystem.h).
 			if (!IsSharedRingQueue(desc.m_QueueType))
 			{
@@ -695,6 +711,7 @@ TEST_CASE("JobsEveryVariantSurvivesFullQueues")
 		std::atomic<u32> ran{ 0 };
 		std::atomic<bool> isReleased{ false };
 		jobs::Counter counter;
+
 		// One gate job per worker keeps the workers busy until everything is submitted, so the rings really fill up
 		// (without it a fast worker can drain a ring of 8 as quickly as it is filled and no push overflows).
 		for (u32 i = 0; i < desc.m_WorkerThreadCount; ++i)
@@ -729,6 +746,7 @@ TEST_CASE("JobsEveryVariantSurvivesFullQueues")
 		}
 
 		jobs::Job batch[100];
+
 		for (u32 round = 0; round < 30; ++round)
 		{
 			for (jobs::Job& job : batch)
@@ -765,6 +783,7 @@ TEST_CASE("JobsSubmitBatchCountsEveryJob")
 		jobs::Counter firstCounter;
 		jobs::Counter secondCounter;
 		jobs::Job batch[10];
+
 		for (u32 i = 0; i < 10; ++i)
 		{
 			jobs::Counter* counter = i < 4 ? &firstCounter : (i < 8 ? &secondCounter : nullptr);
@@ -794,6 +813,7 @@ TEST_CASE("JobsSubmitBatchCountsEveryJob")
 		}
 
 		jobs::SubmitBatch(system, batch, 0); // empty batch: nothing happens
+
 		// Drain the counter-less jobs before `b` goes out of scope.
 		while (secondRunCount.load() != 6)
 		{
@@ -811,6 +831,7 @@ TEST_CASE("JobsForeignThreadsShareTheSystem")
 		jobs::JobSystem system(desc);
 		std::atomic<u32> total{ 0 };
 		std::vector<std::thread> threads;
+
 		for (u32 threadIndex = 0; threadIndex < 3; ++threadIndex)
 		{
 			threads.emplace_back
@@ -818,6 +839,7 @@ TEST_CASE("JobsForeignThreadsShareTheSystem")
 				[&system, &total]()
 				{
 					jobs::Counter counter;
+
 					for (u32 i = 0; i < 500; ++i)
 					{
 						jobs::Submit
@@ -849,6 +871,7 @@ TEST_CASE("JobsForeignThreadsShareTheSystem")
 		}
 
 		jobs::Counter creatorCounter;
+
 		for (u32 i = 0; i < 500; ++i)
 		{
 			jobs::Submit
@@ -864,6 +887,7 @@ TEST_CASE("JobsForeignThreadsShareTheSystem")
 		}
 
 		jobs::Wait(system, creatorCounter);
+
 		for (std::thread& thread : threads)
 		{
 			thread.join();
@@ -890,10 +914,12 @@ TEST_CASE("JobsEveryWakeTypeRunsBurstsAfterSleep")
 			});
 
 			std::atomic<u32> total{ 0 };
+
 			for (u32 round = 0; round < 8; ++round)
 			{
 				std::this_thread::sleep_for(GAP);
 				jobs::Counter counter;
+
 				for (u32 i = 0; i < 64; ++i)
 				{
 					jobs::Submit
@@ -927,6 +953,7 @@ TEST_CASE("JobsEveryWakeTypeRunsBurstsAfterSleep")
 			);
 
 			const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+
 			while (!hasRun.load() && std::chrono::steady_clock::now() < deadline)
 			{
 				std::this_thread::yield();
@@ -952,6 +979,7 @@ namespace
 	{
 		FiberSwitchTestState& state = *static_cast<FiberSwitchTestState*>(argument);
 		u32 stackValue = 0;
+
 		for (;;)
 		{
 			++state.m_Round;
@@ -1050,6 +1078,7 @@ namespace
 			locals[0] == VALUE_WRITTEN_BY_THREAD && HasPattern(locals, KEEPER_PATTERN, 1);
 
 		state.m_KeeperLocals = nullptr;
+
 		for (;;)
 		{
 			jobs::fiber::SwitchFiber(state.m_Keeper, state.m_Thread);
@@ -1059,6 +1088,7 @@ namespace
 	void EscapedLocalsScribblerEntry(void* argument)
 	{
 		EscapedLocalsTestState& state = *static_cast<EscapedLocalsTestState*>(argument);
+
 		for (;;)
 		{
 			u32 locals[ESCAPED_LOCAL_COUNT];
@@ -1100,6 +1130,7 @@ TEST_CASE("JobsFiberSwitchKeepsEscapedLocalsOfSuspendedFibers")
 
 	jobs::fiber::SwitchFiber(state.m_Thread, state.m_Keeper); // the keeper suspends with its locals
 	REQUIRE(state.m_KeeperLocals != nullptr);
+
 	for (u32 round = 0; round < 4; ++round)
 	{
 		jobs::fiber::SwitchFiber(state.m_Thread, state.m_Scribbler);
@@ -1146,6 +1177,7 @@ TEST_CASE("JobsFiberWaitLeavesCountersClean")
 
 	jobs::Counter counter;
 	std::atomic<u32> total{ 0 };
+
 	for (u32 round = 0; round < 2000; ++round)
 	{
 		for (u32 i = 0; i < 8; ++i)
@@ -1182,6 +1214,7 @@ TEST_CASE("JobsFiberWaitSharedCounter")
 
 	jobs::Counter shared;
 	std::atomic<u32> total{ 0 };
+
 	for (u32 i = 0; i < 256; ++i)
 	{
 		jobs::Submit
@@ -1197,6 +1230,7 @@ TEST_CASE("JobsFiberWaitSharedCounter")
 	}
 
 	jobs::Counter waiters;
+
 	for (u32 i = 0; i < 6; ++i)
 	{
 		jobs::Submit
@@ -1227,6 +1261,7 @@ namespace
 	bool YieldUntil(Condition isReached, std::chrono::seconds timeout = FIBER_TEST_TIMEOUT)
 	{
 		const auto deadline = std::chrono::steady_clock::now() + timeout;
+
 		while (!isReached())
 		{
 			if (std::chrono::steady_clock::now() > deadline)
@@ -1260,6 +1295,7 @@ namespace
 			[&isBlockerStarted, &shouldReleaseBlocker]()
 			{
 				isBlockerStarted = true;
+
 				while (!shouldReleaseBlocker.load())
 				{
 					std::this_thread::yield();
@@ -1282,6 +1318,7 @@ namespace
 		jobs::Counter shared;
 		std::atomic<bool> shouldStopProducers{ false };
 		std::vector<std::thread> producers;
+
 		for (u32 i = 0; i < PRODUCER_COUNT; ++i)
 		{
 			producers.emplace_back
@@ -1342,6 +1379,7 @@ namespace
 
 		jobs::Wait(system, waiters);
 		shouldStopProducers = true;
+
 		for (std::thread& producer : producers)
 		{
 			producer.join();
@@ -1681,6 +1719,7 @@ TEST_CASE("JobsFiberYieldResumesFiberThatBecomesReadyLate")
 			constexpr u32 PARTNER_YIELD_LIMIT = 1000;
 			jobs::Wait(system, schedule.m_PartnerGate);
 			schedule.m_HasPartnerResumed = true;
+
 			for (u32 i = 0; i < PARTNER_YIELD_LIMIT && !schedule.m_ShouldStop.load(); ++i)
 			{
 				jobs::RunOneQueuedJob(system); // nothing is queued: this only yields
@@ -1713,6 +1752,7 @@ TEST_CASE("JobsFiberYieldResumesFiberThatBecomesReadyLate")
 
 			schedule.m_WereBothParked = worker.m_ParkedFiberCount == 2;
 			schedule.m_IsPartnerGateOpen = true;
+
 			if (YieldUntil(isFiberOnReadyStack))
 			{
 				// resumes the partner, which yields back and stays on the ready list
@@ -1722,6 +1762,7 @@ TEST_CASE("JobsFiberYieldResumesFiberThatBecomesReadyLate")
 			schedule.m_DidPartnerResume = schedule.m_HasPartnerResumed.load();
 			schedule.m_IsLateGateOpen = true;
 			schedule.m_WasLateReady = YieldUntil(isFiberOnReadyStack);
+
 			for (u32 i = 0; i < DRIVER_YIELD_LIMIT && !schedule.m_HasLateResumed.load(); ++i)
 			{
 				jobs::RunOneQueuedJob(system);
@@ -1787,6 +1828,7 @@ namespace
 	{
 		volatile unsigned char frame[512];
 		frame[0] = static_cast<unsigned char>(depth);
+
 		if (depth == OVERFLOW_RECURSION_LIMIT)
 		{
 			return frame[0];
@@ -1836,6 +1878,7 @@ TEST_CASE("JobsFiberStackOverflowFaultsInTheGuardPage")
 {
 	const pid_t child = fork();
 	REQUIRE(child >= 0);
+
 	if (child == 0)
 	{
 		RunOverflowInThisProcess();
@@ -1941,6 +1984,7 @@ namespace
 
 		{
 			std::optional<jobs::IsolationScope> isolate;
+
 			if (useIsolate)
 			{
 				isolate.emplace(system);
@@ -2000,6 +2044,7 @@ namespace
 		jobs::Counter stolen;
 		{
 			std::optional<jobs::IsolationScope> isolate;
+
 			if (useIsolate)
 			{
 				isolate.emplace(system);
@@ -2068,6 +2113,7 @@ namespace
 		);
 
 		state.m_IsUnrelatedQueued.store(true, std::memory_order_release);
+
 		while (!jobs::IsCounterDone(stolen)
 		) // poll: this thread must not help, or it would take the unrelated job itself
 		{
@@ -2168,6 +2214,7 @@ TEST_CASE("JobsNestedIsolationIsStricter")
 TEST_CASE("JobsIsolationCompletesOnEveryVariant")
 {
 	constexpr u32 ITEM_COUNT = 64;
+
 	for (jobs::JobQueueType queueType : QUEUE_KINDS)
 	{
 		for (jobs::ParallelForType parallelForType : PARALLEL_FOR_KINDS)
@@ -2213,6 +2260,7 @@ TEST_CASE("JobsIsolationCompletesOnEveryVariant")
 				);
 
 				CHECK(visitedCount.load() == ITEM_COUNT);
+
 				// How many threads took a chunk is reported, not asserted: under machine load one thread may take them all,
 				// and the result above is what isolation guarantees.
 				if (queueType == jobs::JobQueueType::CHASE_LEV_DEQUE && workers == 8)
@@ -2391,6 +2439,7 @@ TEST_CASE("JobsBackgroundWorkersStayWithinTheLimit")
 	};
 
 	constexpr u32 JOB_COUNT = 24;
+
 	for (const LimitCase limitCase : limitCases)
 	{
 		CAPTURE(limitCase.m_WorkerCount);
@@ -2408,6 +2457,7 @@ TEST_CASE("JobsBackgroundWorkersStayWithinTheLimit")
 		Running running;
 		Running* const runningPointer = &running;
 		jobs::Counter longJobs;
+
 		for (u32 i = 0; i < JOB_COUNT; ++i)
 		{
 			jobs::SubmitBackground
@@ -2420,6 +2470,7 @@ TEST_CASE("JobsBackgroundWorkersStayWithinTheLimit")
 					const u32 count =
 						runningPointer->m_Count.fetch_add(1, std::memory_order_relaxed) + 1;
 					u32 peak = runningPointer->m_Peak.load(std::memory_order_relaxed);
+
 					while (peak < count &&
 						   !runningPointer->m_Peak.compare_exchange_weak(peak, count))
 					{
@@ -2477,6 +2528,7 @@ TEST_CASE("JobsWorkersPreferOrdinaryJobsOverBackgroundJobs")
 	);
 
 	worker.m_IsReleased.store(true, std::memory_order_release);
+
 	while (!jobs::IsCounterDone(counter)) // poll: this thread must not run either job itself
 	{
 		std::this_thread::yield();
@@ -2537,6 +2589,7 @@ TEST_CASE("JobsBackgroundSubmitWakesASleepingWorker")
 	{
 		CAPTURE(static_cast<int>(wakeType));
 		jobs::JobSystem system({ .m_WorkerThreadCount = 2, .m_WakeType = wakeType });
+
 		for (u32 round = 0; round < 10; ++round)
 		{
 			std::this_thread::sleep_for
@@ -2639,12 +2692,14 @@ TEST_CASE("JobsZoneSummaryCountsJobsPerName")
 		const auto spinTwentyMicroseconds = []()
 		{
 			const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(20);
+
 			while (std::chrono::steady_clock::now() < deadline)
 			{
 			}
 		};
 
 		jobs::Counter counter;
+
 		for (u32 i = 0; i < 100; ++i)
 		{
 			jobs::Submit(system, "alpha", &counter, spinTwentyMicroseconds);
@@ -2662,6 +2717,7 @@ TEST_CASE("JobsZoneSummaryCountsJobsPerName")
 	u32 alphaCount = 0;
 	u32 betaCount = 0;
 	u64 alphaMinimum = 0;
+
 	for (u32 i = 0; i < std::min(nameCount, 8u); ++i)
 	{
 		if (std::strcmp(lines[i].m_Name, "alpha") == 0)
@@ -2692,6 +2748,7 @@ TEST_CASE("JobsBlockingJobsDoNotHoldWorkers")
 	std::atomic<bool> isReleased{ false };
 	std::atomic<u32> blockingDoneCount{ 0 };
 	jobs::Counter blocking;
+
 	for (u32 i = 0; i < 2; ++i)
 	{
 		jobs::SubmitBlocking
@@ -2713,6 +2770,7 @@ TEST_CASE("JobsBlockingJobsDoNotHoldWorkers")
 
 	std::atomic<u32> shortDoneCount{ 0 };
 	jobs::Counter shortJobs;
+
 	for (u32 i = 0; i < 1000; ++i)
 	{
 		jobs::Submit
@@ -2768,6 +2826,7 @@ TEST_CASE("JobsBlockingJobsWithoutThreadsOrRoom")
 
 	std::atomic<u32> total{ 0 };
 	jobs::Counter counter;
+
 	for (u32 i = 0; i < 20; ++i)
 	{
 		jobs::SubmitBlocking
@@ -2807,6 +2866,7 @@ TEST_CASE("JobsRecordAZonePerJob")
 	{
 		jobs::JobSystem system({ .m_WorkerThreadCount = 2 });
 		jobs::Counter counter;
+
 		for (u32 i = 0; i < 8; ++i)
 		{
 			jobs::Submit
@@ -2837,6 +2897,7 @@ TEST_CASE("JobsRecordAZonePerJob")
 	REQUIRE(profile::EndZoneStatistics());
 	u32 jobCount = 0;
 	u32 blockingJobCount = 0;
+
 	for (u32 i = 0; i < std::min(nameCount, 8u); ++i)
 	{
 		if (std::strcmp(lines[i].m_Name, "ZoneTestJob") == 0)
@@ -2868,6 +2929,7 @@ namespace
 	{
 		auto* record = static_cast<WorkerStartRecord*>(userData);
 		record->m_IndexBits.fetch_or(1u << workerIndex);
+
 		if (std::this_thread::get_id() == record->m_CreatorThreadId)
 		{
 			record->m_OnCreatorThread = true;
@@ -2892,6 +2954,7 @@ TEST_CASE("JobsWorkerStartCallbackRunsOncePerWorkerOnTheWorkerThread")
 		jobs::JobSystem system(desc);
 		// Workers start asynchronously: wait for all hook calls with a deadline instead of a fixed sleep.
 		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+
 		while (record.m_CallCount.load() < WORKER_COUNT &&
 			   std::chrono::steady_clock::now() < deadline)
 		{
@@ -2937,6 +3000,7 @@ namespace
 	bool SpinUntilOrTimeout(const std::atomic<bool>& flag)
 	{
 		const auto deadline = std::chrono::steady_clock::now() + EDGE_CASE_WATCHDOG_TIMEOUT;
+
 		while (!flag.load(std::memory_order_acquire))
 		{
 			if (std::chrono::steady_clock::now() > deadline)
@@ -2978,6 +3042,7 @@ namespace
 TEST_CASE("JobsParallelForWithAHugeMinimumItemsPerJobVisitsEveryItemOnce")
 {
 	constexpr u32 MAX_ITEM_COUNT = 100;
+
 	for (u32 workers : WORKER_COUNTS)
 	{
 		for (jobs::ParallelForType parallelForType : PARALLEL_FOR_KINDS)
@@ -3001,6 +3066,7 @@ TEST_CASE("JobsParallelForWithAHugeMinimumItemsPerJobVisitsEveryItemOnce")
 						[&visitCounts](u32 begin, u32 end, u32 chunk)
 						{
 							MARK_UNUSED(chunk);
+
 							for (u32 i = begin; i < end && i < MAX_ITEM_COUNT; ++i)
 							{
 								visitCounts[i].fetch_add(1, std::memory_order_relaxed);
@@ -3023,9 +3089,11 @@ TEST_CASE("JobsParallelForWithAHugeMinimumItemsPerJobVisitsEveryItemOnce")
 TEST_CASE("JobsParallelForChunksAddUpToTheCountNearTheU32Limit")
 {
 	u64 randomState = 0x9E3779B97F4A7C15ull;
+
 	for (jobs::ParallelForType parallelForType : PARALLEL_FOR_KINDS)
 	{
 		jobs::JobSystem system({ .m_WorkerThreadCount = 4, .m_ParallelForType = parallelForType });
+
 		for (u32 round = 0; round < CHUNK_PROPERTY_ROUND_COUNT; ++round)
 		{
 			const u32 count = UINT32_MAX -
@@ -3053,6 +3121,7 @@ TEST_CASE("JobsParallelForChunksAddUpToTheCountNearTheU32Limit")
 				[&itemTotal, &chunkTotal, &badRangeCount, count](u32 begin, u32 end, u32 chunk)
 				{
 					MARK_UNUSED(chunk);
+
 					if (begin >= end || end > count)
 					{
 						badRangeCount.fetch_add(1, std::memory_order_relaxed);
@@ -3139,6 +3208,7 @@ TEST_CASE("JobsFullRingQueuesEveryJobBeforeRunningAny")
 			if (useBatch)
 			{
 				std::vector<jobs::Job> jobList;
+
 				for (u32 i = 0; i < SMALL_QUEUE_CAPACITY; ++i)
 				{
 					jobList.push_back(jobs::MakeJob("filler", &counter, filler));
@@ -3275,6 +3345,7 @@ namespace
 	{
 		arrivedCount.fetch_add(1, std::memory_order_acq_rel);
 		const auto deadline = std::chrono::steady_clock::now() + EDGE_CASE_WATCHDOG_TIMEOUT;
+
 		while (arrivedCount.load(std::memory_order_acquire) < count)
 		{
 			if (std::chrono::steady_clock::now() > deadline)
@@ -3328,6 +3399,7 @@ TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
 	} record;
 	record.m_System = &system;
 	jobs::Counter blocking;
+
 	for (u32 i = 0; i < SCRATCH_TEST_BLOCKING_COUNT; ++i)
 	{
 		jobs::SubmitBlocking
@@ -3339,6 +3411,7 @@ TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
 			{
 				record.m_Slots[i].store(jobs::CurrentScratchSlot(*record.m_System));
 				record.m_ThreadIndices[i].store(jobs::CurrentThreadIndex(*record.m_System));
+
 				if (!ArriveAndWaitForAll(record.m_ArrivedCount, SCRATCH_TEST_BLOCKING_COUNT))
 				{
 					record.m_DidAllArrive.store(false);
@@ -3350,6 +3423,7 @@ TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
 	jobs::Wait(system, blocking);
 	REQUIRE(record.m_DidAllArrive.load());
 	const u32 firstBlockingSlot = 1 + SCRATCH_TEST_WORKER_COUNT;
+
 	for (u32 i = 0; i < SCRATCH_TEST_BLOCKING_COUNT; ++i)
 	{
 		// the old index: the same as the main thread's
@@ -3374,6 +3448,7 @@ TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
 			MARK_UNUSED(begin);
 			MARK_UNUSED(end);
 			MARK_UNUSED(chunk);
+
 			if (jobs::CurrentScratchSlot(*systemPointer) !=
 				jobs::CurrentThreadIndex(*systemPointer))
 			{
@@ -3493,6 +3568,7 @@ TEST_CASE("JobsFiberWaitWithAnOpenScratchScopeDoesNotPark")
 	const core::MemoryContext memory = MakeScratchMemory(scratch);
 	const core::AssertHandler previousHandler = core::SetAssertHandler(CountAssert);
 	g_ReportedAssertCount.store(0);
+
 	for (bool isScopeOpen : { false, true })
 	{
 		jobs::Counter outer;
@@ -3505,6 +3581,7 @@ TEST_CASE("JobsFiberWaitWithAnOpenScratchScopeDoesNotPark")
 			[systemPointer, &memory, &hasParked, isScopeOpen]()
 			{
 				std::optional<core::ScratchScope> scope;
+
 				if (isScopeOpen)
 				{
 					scope.emplace(memory, jobs::CurrentScratchSlot(*systemPointer));
@@ -3562,6 +3639,7 @@ TEST_CASE("JobsQueueRowsShowQueuedJobs")
 		[&isHolderRunning, &shouldRelease]()
 		{
 			isHolderRunning.store(true);
+
 			while (!shouldRelease.load())
 			{
 				std::this_thread::yield();
@@ -3577,6 +3655,7 @@ TEST_CASE("JobsQueueRowsShowQueuedJobs")
 
 	std::atomic<u32> ranCount{ 0 };
 	jobs::Counter queued;
+
 	for (u32 i = 0; i < QUEUED_JOB_COUNT; ++i)
 	{
 		jobs::Submit
@@ -3595,11 +3674,13 @@ TEST_CASE("JobsQueueRowsShowQueuedJobs")
 	const i64 top = creatorQueue.m_Top.load();
 	const i64 bottom = creatorQueue.m_Bottom.load();
 	CHECK(bottom - top == QUEUED_JOB_COUNT);
+
 	for (i64 index = top; index < bottom; ++index)
 	{
 		jobs::Job job;
 		const jobs::JobSlot& slot =
 			creatorQueue.m_Slots[static_cast<u64>(index) & creatorQueue.m_IndexMask];
+
 		for (u32 word = 0; word < jobs::JOB_WORD_COUNT; ++word)
 		{
 			const u64 value = slot.m_Words[word].load();
@@ -3726,6 +3807,7 @@ TEST_CASE("JobSystemTakesItsMemoryFromTheDescAllocator")
 	// More jobs than the queues of 8 hold, so the overflow list allocates too.
 	constexpr u32 JOB_COUNT = 64;
 	AllocationCounts counts;
+
 	for (jobs::JobSystemDesc desc : MakeAllVariantDescs(2, 8))
 	{
 		desc.m_BlockingThreadCount = 1;
@@ -3752,6 +3834,7 @@ TEST_CASE("JobSystemTakesItsMemoryFromTheDescAllocator")
 			jobs::SubmitBackground(system, "counted background", &counter, count);
 			jobs::Wait(system, counter);
 			CHECK(ran.load() == JOB_COUNT + 2);
+
 			// Jobs that wait inside jobs create fibers under SUSPEND_FIBER; the shared ring cannot run them.
 			if (!IsSharedRingQueue(desc.m_QueueType))
 			{
@@ -3794,6 +3877,7 @@ TEST_CASE("JobSystemDestroyedWhileItsCreatorThreadRuns")
 {
 	constexpr u32 JOB_COUNT = 64;
 	AllocationCounts counts;
+
 	for (jobs::JobSystemDesc desc : MakeAllVariantDescs(2, 8))
 	{
 		desc.m_Allocator =
@@ -3808,6 +3892,7 @@ TEST_CASE("JobSystemDestroyedWhileItsCreatorThreadRuns")
 		const auto useSystem = [&desc, &ran](jobs::JobSystem& used)
 		{
 			jobs::Counter counter;
+
 			for (u32 i = 0; i < JOB_COUNT; ++i)
 			{
 				jobs::Submit
@@ -3823,6 +3908,7 @@ TEST_CASE("JobSystemDestroyedWhileItsCreatorThreadRuns")
 			}
 
 			jobs::Wait(used, counter);
+
 			if (!IsSharedRingQueue(desc.m_QueueType) && Fibonacci(used, 10) == 55)
 			{
 				ran.fetch_add(1);
@@ -3889,6 +3975,7 @@ TEST_CASE("JobsPolicyTextRoundTripsAndRejectsUnknownNames")
 	CHECK(jobs::ParseJobPolicy("blocking=64,background=1048576", untouched, untouched));
 	untouched = policy;
 	CHECK(PolicyText(untouched) == PolicyText(policy));
+
 	// Every name the build offers parses back to the enumerator it names.
 	for (const jobs::JobQueueType queueType : QUEUE_KINDS)
 	{
@@ -3942,6 +4029,7 @@ TEST_CASE("JobsPolicyVariantNamesFollowTheBuild")
 	CHECK(policy.m_WaitType == jobs::JobWaitType::SUSPEND_FIBER);
 #else
 	const std::string before = PolicyText(policy);
+
 	for (const char* text : { "queue=spin",
 							  "queue=shared_ring",
 							  "wake=condvar",
@@ -4019,6 +4107,7 @@ TEST_CASE("TrySubmitBackground refuses instead of running on the caller, and que
 		);
 
 		CHECK(isQueued == isQueueExpected);
+
 		if (!isQueued)
 		{
 			CHECK(runCount.load() == 0);

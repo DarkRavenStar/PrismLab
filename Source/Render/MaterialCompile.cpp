@@ -48,6 +48,7 @@ namespace render
 	)
 	{
 		core::Array<f32> packedParameters(allocator);
+
 		if (!material::PackParameterBlock(parameterPlaces, parameters, packedParameters))
 		{
 			SetMaterialCompileFailure(compile, "could not allocate material parameter block");
@@ -66,6 +67,7 @@ namespace render
 		compile.m_PendingParameterPlaces.assign(parameterPlaces.begin(), parameterPlaces.end());
 		compile.m_PendingParameters.assign(packedParameters.begin(), packedParameters.end());
 		compile.m_HasPendingParameters = true;
+
 		if (!compile.m_HasBuilt)
 		{
 			TakePendingParameters(compile); // nothing draws with an older layout yet
@@ -110,6 +112,7 @@ namespace render
 		bool isCompiling = false;
 		bool isEveryPartReady = true;
 		u32 failedPart = compile.m_PartCount; // the last failed part: its message is the one shown
+
 		for (u32 part = 0; part < compile.m_PartCount; ++part)
 		{
 			statuses[part] = material::QueryShaderStatus
@@ -121,6 +124,7 @@ namespace render
 
 			isCompiling |= statuses[part].m_State == material::ShaderState::COMPILING;
 			isEveryPartReady &= statuses[part].m_State == material::ShaderState::READY;
+
 			if (statuses[part].m_State == material::ShaderState::FAILED)
 			{
 				failedPart = part;
@@ -128,6 +132,7 @@ namespace render
 		}
 
 		const bool hasFailed = failedPart != compile.m_PartCount;
+
 		if (hasFailed && statuses[failedPart].m_Revision != compile.m_ErrorRevision)
 		{
 			material::ShaderResult failed;
@@ -168,6 +173,7 @@ namespace render
 
 		bool isInUse = compile.m_HasBuilt;
 		bool isKnownToFail = compile.m_HasFailedBuild;
+
 		for (u32 part = 0; part < compile.m_PartCount; ++part)
 		{
 			isInUse &= statuses[part].m_Hash == compile.m_BuiltHashes[part];
@@ -210,6 +216,7 @@ namespace render
 	)
 	{
 		CORE_ASSERT(results.size() >= compile.m_PartCount);
+
 		for (u32 part = 0; part < compile.m_PartCount; ++part)
 		{
 			if (!material::QueryShader
@@ -237,6 +244,7 @@ namespace render
 	{
 		CORE_ASSERT(results.size() >= compile.m_PartCount);
 		u64* const hashes = isBuilt ? compile.m_BuiltHashes : compile.m_FailedHashes;
+
 		for (u32 part = 0; part < MAX_MATERIAL_COMPILE_PARTS; ++part)
 		{
 			hashes[part] = part < compile.m_PartCount ? results[part].m_Hash : 0;

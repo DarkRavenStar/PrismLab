@@ -81,6 +81,7 @@ namespace
 	{
 		const char* preview = index < 0 ? noneLabel : names[static_cast<size_t>(index)].c_str();
 		const bool isOpen = ImGui::BeginCombo(label, preview);
+
 		if (!isOpen)
 		{
 			ui::ItemTooltip(tooltip);
@@ -95,9 +96,11 @@ namespace
 		}
 
 		ui::ItemTooltip(tooltip);
+
 		for (size_t entry = 0; entry < names.size(); ++entry)
 		{
 			const bool selected = index == static_cast<i32>(entry);
+
 			if (ImGui::Selectable(names[entry].c_str(), selected))
 			{
 				index = static_cast<i32>(entry);
@@ -128,6 +131,7 @@ namespace
 		ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
 		const ImGuiIO& io = ImGui::GetIO();
 		panel.m_IsPictureHeld = ImGui::IsItemActive();
+
 		if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 		{
 			panel.m_Orbit = {}; // a double click goes back to the first view
@@ -244,6 +248,7 @@ namespace
 	{
 		const bool isLightsSectionOpen = ImGui::CollapsingHeader("Lights");
 		ui::ItemTooltip("Show or hide the lights and the shadow settings.");
+
 		if (!isLightsSectionOpen)
 		{
 			return;
@@ -266,6 +271,7 @@ namespace
 			ImGui::SameLine();
 			const bool isLightOpen = ImGui::TreeNode(title);
 			ui::ItemTooltip("Show or hide the settings of this light.");
+
 			if (isLightOpen)
 			{
 				DrawLightSettings(light);
@@ -326,6 +332,7 @@ namespace editor
 	)
 	{
 		names.clear();
+
 		if (folder == nullptr || folder[0] == '\0')
 		{
 			return;
@@ -342,6 +349,7 @@ namespace editor
 			}
 
 			const std::string extension = LowercaseExtension(entry.path());
+
 			if (std::find(extensions.begin(), extensions.end(), extension) != extensions.end())
 			{
 				names.push_back(ToUtf8(entry.path().filename()));
@@ -361,6 +369,7 @@ namespace editor
 	void DrawModelViewerPanel(ModelViewerPanel& panel)
 	{
 		panel.m_IsPictureHeld = false; // set again below while the picture is drawn and held
+
 		if (!ImGui::Begin("Model Viewer"))
 		{
 			panel.m_WantsPicture = false;
@@ -370,6 +379,7 @@ namespace editor
 		}
 
 		panel.m_WantsPicture = true;
+
 		if (!panel.m_IsScanned)
 		{
 			CopyText(panel.m_ModelFolder, ASSET_PATH_CAPACITY, SDL_getenv("PRISMLAB_MODELS"));
@@ -389,6 +399,7 @@ namespace editor
 		// Stacked only in a tall, narrow dock; otherwise the picture is at the left, at least as wide as the dock is high.
 		const bool stackControls =
 			available.x < CONTROLS_WIDTH + 300.0f && available.y > available.x;
+
 		if (stackControls)
 		{
 			ImGui::BeginChild("picture", ImVec2(0.0f, available.y * 0.6f));
@@ -433,6 +444,7 @@ namespace editor
 		}
 
 		ImGui::EndChild();
+
 		if (!stackControls)
 		{
 			ImGui::SameLine();
@@ -547,6 +559,7 @@ namespace editor
 		);
 
 		DrawLightControls(request);
+
 		if (panel.m_ModelFileNames.empty() && panel.m_EnvironmentFileNames.empty())
 		{
 			ImGui::TextDisabled

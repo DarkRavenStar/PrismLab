@@ -118,6 +118,7 @@ namespace material
 			for (const u32 child : ElementOf(importer, element).m_Children)
 			{
 				const Element& candidate = ElementOf(importer, child);
+
 				if (candidate.m_Category == "input" && candidate.m_Name == name)
 				{
 					importer.m_IsInputRead[child] = 1;
@@ -182,6 +183,7 @@ namespace material
 			const std::string_view type = AttributeOr(element, "type");
 			const std::string& category = node.m_Category;
 			const bool isHelperName = node.m_Name.find(HELPER_MARK) != std::string::npos;
+
 			if (category == "convert")
 			{
 				node.m_Role = Role::CONVERT;
@@ -201,6 +203,7 @@ namespace material
 			if (category == "multiply" && type == "vector2")
 			{
 				const u32 second = FindInputElement(importer, node.m_Element, "in2");
+
 				if (second != NONE && AttributeOr(ElementOf(importer, second), "type") == "float")
 				{
 					node.m_Role = Role::UV_SCALE;
@@ -214,6 +217,7 @@ namespace material
 			// The catalogue's own surface and output categories, plus the other shaders that map onto the surface kind.
 			const bool isOwnSurface = surfaceKind != INVALID_TYPE &&
 				category == importer.m_Catalogue.m_MaterialXCategory[surfaceKind];
+
 			if (surfaceKind != INVALID_TYPE &&
 				(isOwnSurface || category == "standard_surface" || category == "gltf_pbr"))
 			{
@@ -238,6 +242,7 @@ namespace material
 			for (u32 kind = 0; kind < importer.m_Catalogue.Count(); ++kind)
 			{
 				const KindMapping mapping = MappingFor(importer.m_Catalogue, kind);
+
 				if (mapping.m_Form == Form::NONE || mapping.m_Form == Form::SURFACE ||
 					mapping.m_Form == Form::OUTPUT || category != mapping.m_Category)
 				{
@@ -281,6 +286,7 @@ namespace material
 		void AddNodeGraphNodes(Importer& importer, const Element& graphElement)
 		{
 			const std::string prefix = graphElement.m_Name + "/";
+
 			for (const u32 inner : graphElement.m_Children)
 			{
 				if (IsNodeElement(ElementOf(importer, inner)))
@@ -293,9 +299,11 @@ namespace material
 		void IndexNodes(Importer& importer)
 		{
 			const Element& root = ElementOf(importer, importer.m_File.m_Root);
+
 			for (const u32 child : root.m_Children)
 			{
 				const Element& element = ElementOf(importer, child);
+
 				if (element.m_Category == "nodegraph" && !FindAttribute(element, "nodedef"))
 				{
 					AddNodeGraphNodes(importer, element);
@@ -319,9 +327,11 @@ namespace material
 		)
 		{
 			const Element& root = ElementOf(importer, importer.m_File.m_Root);
+
 			for (const u32 child : root.m_Children)
 			{
 				const Element& graphElement = ElementOf(importer, child);
+
 				if (graphElement.m_Category != "nodegraph" || graphElement.m_Name != graphName)
 				{
 					continue;
@@ -330,6 +340,7 @@ namespace material
 				for (const u32 outputChild : graphElement.m_Children)
 				{
 					const Element& output = ElementOf(importer, outputChild);
+
 					if (output.m_Category != "output" ||
 						(!outputName.empty() && output.m_Name != outputName))
 					{
@@ -360,6 +371,7 @@ namespace material
 		{
 			const Element& input = ElementOf(importer, inputElement);
 			outputName = std::string(AttributeOr(input, "output"));
+
 			if (const std::string* nodeName = FindAttribute(input, "nodename"))
 			{
 				const u32* found = importer.m_NodeByKey.Find(consumer.m_Prefix + *nodeName);
@@ -452,6 +464,7 @@ namespace material
 		{
 			Source source;
 			Node& target = importer.m_Nodes[sourceIndex];
+
 			switch (target.m_Role)
 			{
 			case Role::MATERIAL:
@@ -472,6 +485,7 @@ namespace material
 				source.m_Output = MappingOfNode(importer, target).m_Form == Form::SEPARATE
 					? OutputIndexByName(MappingOfNode(importer, target), outputName)
 					: 0;
+
 				if (source.m_Output == NONE)
 				{
 					Warn
@@ -501,6 +515,7 @@ namespace material
 			case Role::CONVERT:
 			{
 				const u32 inner = FindInputElement(importer, target.m_Element, "in");
+
 				if (inner == NONE || depth > 64)
 				{
 					return source;
@@ -543,6 +558,7 @@ namespace material
 		)
 		{
 			const Element& input = ElementOf(importer, inputElement);
+
 			if (FindAttribute(input, "interfacename"))
 			{
 				Warn
@@ -616,6 +632,7 @@ namespace material
 		bool FitValue(const Source& source, SocketType type, Vec4& out)
 		{
 			const u32 wanted = ComponentCount(type);
+
 			if (source.m_Count == wanted)
 			{
 				out = source.m_Value;
@@ -680,9 +697,11 @@ namespace material
 			const u32 kind = importer.m_Description.m_Nodes[toNode].m_Type;
 			const u32 socket = catalogue.m_InputBegin[kind] + input;
 			const SocketType type = catalogue.m_Sockets.m_Type[socket];
+
 			if (source.m_Type == Source::Kind::VALUE)
 			{
 				Vec4 value;
+
 				if (!FitValue(source, type, value))
 				{
 					Warn
@@ -757,10 +776,12 @@ namespace material
 			const NodeCatalog& catalogue = importer.m_Catalogue;
 			const u32 inputCount = catalogue.m_InputCount[node.m_Type];
 			std::string missing;
+
 			for (u32 input = 0; input < inputCount; ++input)
 			{
 				const std::string_view name = mapping.InputName(input);
 				const u32 element = FindInputElement(importer, node.m_Element, name);
+
 				if (element == NONE)
 				{
 					missing += (missing.empty() ? "" : ", ") + std::string(name);
@@ -800,6 +821,7 @@ namespace material
 		bool IsInputSet(Importer& importer, const Node& node, std::string_view name)
 		{
 			const u32 input = FindInputElement(importer, node.m_Element, name);
+
 			if (input == NONE)
 			{
 				return false;
@@ -821,6 +843,7 @@ namespace material
 		)
 		{
 			const u32 texcoordType = FindKindByForm(importer.m_Catalogue, Form::TEXCOORD);
+
 			if (texcoordType == INVALID_TYPE)
 			{
 				Warn
@@ -847,6 +870,7 @@ namespace material
 		{
 			const KindMapping mapping = MappingOfNode(importer, node);
 			const std::string label = Label(importer, node);
+
 			if (IsInputSet(importer, node, mapping.InputName(0)))
 			{
 				Apply
@@ -864,6 +888,7 @@ namespace material
 			}
 
 			const Source tiling = ReadInput(importer, node, mapping.InputName(1));
+
 			if (tiling.m_Type == Source::Kind::VALUE && tiling.m_Count == 2)
 			{
 				if (std::fabs(tiling.m_Value.x - tiling.m_Value.y) > VALUE_TOLERANCE)
@@ -902,6 +927,7 @@ namespace material
 			}
 
 			const Source offset = ReadInput(importer, node, "uvoffset");
+
 			if (offset.m_Type != Source::Kind::NONE &&
 				!(offset.m_Type == Source::Kind::VALUE &&
 				  std::fabs(offset.m_Value.x) + std::fabs(offset.m_Value.y) < VALUE_TOLERANCE))
@@ -915,6 +941,7 @@ namespace material
 		bool ParseNamedSlot(std::string_view file, u32& slot)
 		{
 			const std::string_view prefix = TEXTURE_FILE_PREFIX;
+
 			if (file.substr(0, prefix.size()) != prefix || file.size() <= prefix.size() ||
 				file[prefix.size()] < '0' || file[prefix.size()] > '9')
 			{
@@ -922,6 +949,7 @@ namespace material
 			}
 
 			slot = 0;
+
 			for (size_t at = prefix.size(); at < file.size() && file[at] >= '0' &&
 				 file[at] <= '9' && slot < TEXTURE_SLOT_LIMIT;
 				 ++at)
@@ -954,6 +982,7 @@ namespace material
 				}
 
 				u32 slot = 0;
+
 				if (ParseNamedSlot(FileOfImage(importer, node), slot))
 				{
 					importer.m_IsSlotTaken[std::min(slot, TEXTURE_SLOT_LIMIT - 1)] = 1;
@@ -964,6 +993,7 @@ namespace material
 		u32 TextureSlotOf(Importer& importer, const Node& node, std::string_view file)
 		{
 			u32 namedSlot = 0;
+
 			if (ParseNamedSlot(file, namedSlot))
 			{
 				// A slot past the last one is said, not clamped quietly.
@@ -991,12 +1021,14 @@ namespace material
 			}
 
 			const std::string key(file);
+
 			if (const u32* found = importer.m_TextureSlots.Find(key))
 			{
 				return *found;
 			}
 
 			u32 slot = 0;
+
 			while (slot < TEXTURE_SLOT_LIMIT && importer.m_IsSlotTaken[slot])
 			{
 				++slot;
@@ -1046,6 +1078,7 @@ namespace material
 			{
 				std::string outputName;
 				const u32 sourceIndex = ResolveConnection(importer, node, texcoord, outputName);
+
 				if (sourceIndex != NONE && importer.m_Nodes[sourceIndex].m_Role == Role::UV_SCALE)
 				{
 					const Node& scale = importer.m_Nodes[sourceIndex];
@@ -1144,6 +1177,7 @@ namespace material
 			if (color.m_Type == Source::Kind::VALUE && weight.m_Type == Source::Kind::VALUE)
 			{
 				Vec4 base;
+
 				if (!FitValue(color, SocketType::COLOR, base))
 				{
 					return color; // not a colour: Apply says so and leaves the input at its default
@@ -1190,6 +1224,7 @@ namespace material
 			}
 
 			const Vec4& v = colorSource.m_Value;
+
 			if (std::fabs(v.x - v.y) > VALUE_TOLERANCE || std::fabs(v.x - v.z) > VALUE_TOLERANCE)
 			{
 				Warn
@@ -1218,10 +1253,12 @@ namespace material
 		)
 		{
 			const bool isModeKnown = mode.m_Type == Source::Kind::VALUE;
+
 			if (isModeKnown && std::fabs(mode.m_Value.x - GLTF_ALPHA_OPAQUE) < VALUE_TOLERANCE)
 			{
 				const bool isOne = alpha.m_Type == Source::Kind::VALUE &&
 					std::fabs(alpha.m_Value.x - 1.0f) < VALUE_TOLERANCE;
+
 				if (!isOne)
 				{
 					importer.m_Report.Add
@@ -1374,6 +1411,7 @@ namespace material
 			};
 
 			Plan plan = PLANS[static_cast<u32>(node.m_Variant)];
+
 			if (node.m_Variant == SurfaceVariant::OPEN_PBR)
 			{
 				// The surface kind's own input names come from the catalogue (`mtlx_inputs`), not from this table.
@@ -1401,6 +1439,7 @@ namespace material
 			};
 
 			Source baseColor = read(plan.m_Color, colorDefault(plan.m_ColorDefault));
+
 			if (plan.m_ColorWeight)
 			{
 				baseColor = Weighted
@@ -1482,6 +1521,7 @@ namespace material
 			{
 				const Element& input = ElementOf(importer, child);
 				const std::string& name = input.m_Name;
+
 				if (input.m_Category != "input" ||
 					std::find(used.begin(), used.end(), name) != used.end())
 				{
@@ -1541,6 +1581,7 @@ namespace material
 		{
 			const KindMapping mapping = MappingOfNode(importer, node);
 			const std::string label = Label(importer, node);
+
 			if (node.m_Role == Role::SURFACE)
 			{
 				ImportSurface(importer, node);
@@ -1563,6 +1604,7 @@ namespace material
 			}
 
 			const Form form = mapping.m_Form;
+
 			switch (form)
 			{
 			case Form::CONSTANT:
@@ -1579,6 +1621,7 @@ namespace material
 			case Form::TEXCOORD:
 			{
 				const u32 index = FindInputElement(importer, node.m_Element, "index");
+
 				if (index != NONE && AttributeOr(ElementOf(importer, index), "value") != "0")
 				{
 					Warn
@@ -1612,6 +1655,7 @@ namespace material
 					high.m_Type == Source::Kind::VALUE &&
 					std::fabs(low.m_Value.x) < VALUE_TOLERANCE &&
 					std::fabs(high.m_Value.x - 1.0f) < VALUE_TOLERANCE;
+
 				if (!isUnit &&
 					(low.m_Type != Source::Kind::NONE || high.m_Type != Source::Kind::NONE))
 				{
@@ -1669,10 +1713,12 @@ namespace material
 		void IncludeReachable(Importer& importer, u32 start)
 		{
 			std::vector<u32> stack{ start };
+
 			while (!stack.empty())
 			{
 				const u32 index = stack.back();
 				stack.pop_back();
+
 				if (importer.m_Nodes[index].m_IsIncluded)
 				{
 					continue;
@@ -1680,6 +1726,7 @@ namespace material
 
 				importer.m_Nodes[index].m_IsIncluded = true;
 				const Node& node = importer.m_Nodes[index];
+
 				for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
 				{
 					if (ElementOf(importer, child).m_Category != "input")
@@ -1689,6 +1736,7 @@ namespace material
 
 					std::string outputName;
 					const u32 source = ResolveConnection(importer, node, child, outputName);
+
 					if (source != NONE)
 					{
 						stack.push_back(source);
@@ -1703,9 +1751,11 @@ namespace material
 			MaterialDescription& description = importer.m_Description;
 			const u32 count = static_cast<u32>(description.m_Nodes.size());
 			std::vector<u32> depth(count, 0);
+
 			for (u32 pass = 0; pass < count; ++pass)
 			{
 				bool isChanged = false;
+
 				for (const DescriptionLink& link : description.m_Links)
 				{
 					if (depth[link.m_ToNode] < depth[link.m_FromNode] + 1 &&
@@ -1723,6 +1773,7 @@ namespace material
 			}
 
 			std::vector<u32> rowOfColumn(count + 1, 0);
+
 			for (u32 node = 0; node < count; ++node)
 			{
 				if (!importer.m_HasPosition[node])
@@ -1774,6 +1825,7 @@ namespace material
 		bool ParseFloat(std::string_view text, f32& out)
 		{
 			Vec4 value;
+
 			if (!ParseValue(text, 1, value))
 			{
 				return false;
@@ -1800,6 +1852,7 @@ namespace material
 
 			const u32 first = FindInputElement(importer, node.m_Element, "in1");
 			const u32 second = FindInputElement(importer, node.m_Element, "in2");
+
 			if (first == NONE || second == NONE)
 			{
 				return NONE;
@@ -1808,6 +1861,7 @@ namespace material
 			const Element& factor = ElementOf(importer, second);
 			const u32 count = ComponentsOfTypeName(AttributeOr(factor, "type"));
 			Vec4 value;
+
 			if ((count != 1 && count != 3) ||
 				!ParseValue(AttributeOr(factor, "value"), count, value) ||
 				!(count == 1 ? std::fabs(value.x - VIEW_FLIP) < VALUE_TOLERANCE
@@ -1844,6 +1898,7 @@ namespace material
 		void ResolveViewDirectionFlips(Importer& importer)
 		{
 			const u32 viewType = FindViewDirectionType(importer.m_Catalogue);
+
 			if (viewType == INVALID_TYPE)
 			{
 				return;
@@ -1851,6 +1906,7 @@ namespace material
 
 			std::vector<u8> isFlipSource(importer.m_Nodes.size(), 0);
 			std::vector<u8> isReadAsItIs(importer.m_Nodes.size(), 0);
+
 			for (Node& node : importer.m_Nodes)
 			{
 				if (!node.m_IsIncluded)
@@ -1859,6 +1915,7 @@ namespace material
 				}
 
 				const u32 source = FlippedViewSource(importer, node);
+
 				if (source != NONE)
 				{
 					const bool isHelper = node.m_Name.find(HELPER_MARK) != std::string::npos &&
@@ -1878,6 +1935,7 @@ namespace material
 
 					std::string outputName;
 					const u32 read = ResolveConnection(importer, node, child, outputName);
+
 					if (read != NONE)
 					{
 						isReadAsItIs[read] = 1;
@@ -1888,6 +1946,7 @@ namespace material
 			for (u32 i = 0; i < importer.m_Nodes.size(); ++i)
 			{
 				Node& node = importer.m_Nodes[i];
+
 				if (node.m_Role == Role::MAPPED && isFlipSource[i] && !isReadAsItIs[i])
 				{
 					WarnUnsupportedSpace(importer, node);
@@ -1942,6 +2001,7 @@ namespace material
 			const u32 surfaceType = FindKindByForm(importer.m_Catalogue, Form::SURFACE);
 			const u32 outputType = FindKindByForm(importer.m_Catalogue, Form::OUTPUT);
 			const MaterialDescription& description = importer.m_Description;
+
 			for (const DescriptionLink& link : description.m_Links)
 			{
 				if (description.m_Nodes[link.m_FromNode].m_Type == surfaceType &&
@@ -1989,6 +2049,7 @@ namespace material
 		importer.m_IsInputRead.assign(importer.m_File.m_Elements.size(), 0);
 		const Element& root = ElementOf(importer, importer.m_File.m_Root);
 		const std::string_view version = AttributeOr(root, "version");
+
 		if (version.empty())
 		{
 			Warn(importer, "the <materialx> element has no version attribute");
@@ -2011,6 +2072,7 @@ namespace material
 		// Which nodes to import: everything, or what the chosen material uses when the file has several.
 		std::vector<u32> materials;
 		std::vector<u32> shaders;
+
 		for (u32 i = 0; i < importer.m_Nodes.size(); ++i)
 		{
 			if (importer.m_Nodes[i].m_Role == Role::MATERIAL)
@@ -2038,6 +2100,7 @@ namespace material
 		// The material to import: the named one, else the first. A file without a surfacematerial offers its shaders.
 		const std::vector<u32>& candidates = materials.empty() ? shaders : materials;
 		u32 chosen = options.m_MaterialName.empty() ? candidates[0] : NONE;
+
 		for (const u32 candidate : candidates)
 		{
 			if (!options.m_MaterialName.empty() &&
@@ -2062,6 +2125,7 @@ namespace material
 		{
 			IncludeReachable(importer, chosen);
 			std::string others;
+
 			for (const u32 candidate : candidates)
 			{
 				if (candidate != chosen)
@@ -2121,6 +2185,7 @@ namespace material
 		}
 
 		ReserveNamedTextureSlots(importer);
+
 		for (const Node& node : importer.m_Nodes)
 		{
 			if (node.m_Description != NONE)
@@ -2134,6 +2199,7 @@ namespace material
 		{
 			const u32 outputKind = FindKindByForm(catalogue, Form::OUTPUT);
 			const Node& shader = importer.m_Nodes[chosen];
+
 			if (outputKind != INVALID_TYPE && shader.m_Description != NONE)
 			{
 				const u32 output = AddDescriptionNode(importer, outputKind, {}, false);
@@ -2165,6 +2231,7 @@ namespace material
 		}
 
 		ReportUnreadInputs(importer);
+
 		if (!IsSurfaceConnected(importer))
 		{
 			report.Add

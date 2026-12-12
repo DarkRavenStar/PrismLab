@@ -152,6 +152,7 @@ float LodError(MeshRecord mesh, uint lod)
 uint SelectLevel(CullRecord record)
 {
 	uint level = 0;
+
 	if (g_CullParameters.lodMaxErrorPixels <= 0.0)
 	{
 		return level;
@@ -169,6 +170,7 @@ uint SelectLevel(CullRecord record)
 		dot(g_CullParameters.viewProjectionRows[3], float4(record.m_Sphere.xyz, 1.0));
 
 	const float nearestDepth = viewDepth - record.m_Sphere.w;
+
 	if (nearestDepth <= LOD_MIN_NEAR_DEPTH)
 	{
 		return level;
@@ -199,6 +201,7 @@ bool IsInFrustum(CullRecord record)
 	}
 
 	bool inside = true;
+
 	for (uint p = 0; p < 6; ++p)
 	{
 		const float4 plane = g_CullParameters.planes[p];
@@ -222,6 +225,7 @@ float HizTexel(uint level, uint x, uint y)
 
 	const uint2 texel = min(uint2(x, y), extent - 1);
 	const float2 uv = (float2(texel) + 0.5) / float2(extent);
+
 	switch (level)
 	{
 	case 0: return g_HizLevel0.SampleLevel(g_HizSampler0, uv, 0);
@@ -252,6 +256,7 @@ bool IsOccluded(float4 sphere)
 	float2 maxPixel = float2(-1e30, -1e30);
 	float nearest = 1e30;
 	const float2 depthSize = float2(g_CullParameters.depthWidth, g_CullParameters.depthHeight);
+
 	for (uint corner = 0; corner < 8; ++corner)
 	{
 		const float4 position = float4
@@ -292,10 +297,12 @@ bool IsOccluded(float4 sphere)
 	const int2 minTexel = clamp(int2(floor(minPixel)), int2(0, 0), lastPixel);
 	const int2 maxTexel = clamp(int2(floor(maxPixel)), int2(0, 0), lastPixel);
 	uint level = 0;
+
 	while (level + 1 < g_CullParameters.levelCount)
 	{
 		const uint shift = level + HIZ_BASE_SHIFT;
 		const int2 span = (maxTexel >> shift) - (minTexel >> shift);
+
 		if (span.x <= 1 && span.y <= 1)
 		{
 			break;
@@ -306,12 +313,14 @@ bool IsOccluded(float4 sphere)
 
 	const uint shift = level + HIZ_BASE_SHIFT;
 	const int2 texels = (maxTexel >> shift) - (minTexel >> shift) + 1;
+
 	if (texels.x > HIZ_MAX_SAMPLES_PER_AXIS || texels.y > HIZ_MAX_SAMPLES_PER_AXIS)
 	{
 		return false; // the pyramid was cut short (fewer levels): bounded work, counted as visible
 	}
 
 	float farthest = 0.0;
+
 	for (int y = minTexel.y >> shift; y <= (maxTexel.y >> shift); ++y)
 	{
 		for (int x = minTexel.x >> shift; x <= (maxTexel.x >> shift); ++x)
@@ -380,6 +389,7 @@ void StoreBucketPosition(uint row, uint bucket, uint position)
 	const CullRecord record = g_CullRecords[id.x];
 	const uint bucket = BucketOf(record, IsVisible(record, id.x));
 	uint position = NOT_IN_BUCKET;
+
 	if (bucket != NOT_IN_BUCKET)
 	{
 		InterlockedAdd(g_State[bucket], 1, position);
@@ -395,6 +405,7 @@ void StoreBucketPosition(uint row, uint bucket, uint position)
 	// No early return: the wave operations below need every lane of the wave to reach them.
 	const bool isRow = id.x < g_CullParameters.instanceCount;
 	uint bucket = NOT_IN_BUCKET;
+
 	if (isRow)
 	{
 		const CullRecord record = g_CullRecords[id.x];
@@ -405,16 +416,19 @@ void StoreBucketPosition(uint row, uint bucket, uint position)
 	// with both: at most one pass per distinct bucket).
 	uint position = NOT_IN_BUCKET;
 	bool isPending = bucket != NOT_IN_BUCKET;
+
 	while (WaveActiveAnyTrue(isPending))
 	{
 		if (isPending)
 		{
 			const uint leaderBucket = WaveReadLaneFirst(bucket);
+
 			if (bucket == leaderBucket)
 			{
 				const uint rank = WavePrefixCountBits(true);
 				const uint laneCount = WaveActiveCountBits(true); // the lanes of this bucket
 				uint first = 0;
+
 				if (WaveIsFirstLane())
 				{
 					InterlockedAdd(g_State[leaderBucket], laneCount, first);
@@ -441,6 +455,7 @@ DrawIndexedArguments MakeDraw(uint bucket, uint count, uint firstInstance)
 	DrawIndexedArguments args;
 	args.m_IndexCount = record.m_IndexCount;
 	args.m_FirstIndex = record.m_FirstIndex;
+
 	if (lod > 0)
 	{
 		const uint2 range = LodRange(record, lod);
@@ -468,6 +483,7 @@ groupshared uint2 g_Scan[OFFSETS_GROUP_SIZE];
 	const uint end = min(begin + run, buckets);
 
 	uint2 total = uint2(0, 0);
+
 	for (uint b = begin; b < end; ++b)
 	{
 		const uint count = g_State[b];
@@ -477,6 +493,7 @@ groupshared uint2 g_Scan[OFFSETS_GROUP_SIZE];
 
 	g_Scan[id.x] = total;
 	GroupMemoryBarrierWithGroupSync();
+
 	// Hillis-Steele inclusive scan
 	for (uint stride = 1; stride < OFFSETS_GROUP_SIZE; stride <<= 1)
 	{
@@ -487,11 +504,13 @@ groupshared uint2 g_Scan[OFFSETS_GROUP_SIZE];
 	}
 
 	uint2 running = g_Scan[id.x] - total; // exclusive
+
 	for (uint bucket = begin; bucket < end; ++bucket)
 	{
 		const uint count = g_State[bucket];
 		g_State[buckets + bucket] = running.x;
 		const MeshRecord mesh = g_MeshRecords[bucket % g_CullParameters.meshSlotCount];
+
 		if (mesh.m_IsValid != 0 && count > 0)
 		{
 			g_DrawArguments[running.y] = MakeDraw(bucket, count, running.x);
@@ -503,6 +522,7 @@ groupshared uint2 g_Scan[OFFSETS_GROUP_SIZE];
 
 	// Without a count buffer every bucket is drawn: the tail draws nothing.
 	const uint drawCount = g_Scan[OFFSETS_GROUP_SIZE - 1].y;
+
 	for (uint d = drawCount + id.x; d < buckets; d += OFFSETS_GROUP_SIZE)
 	{
 		DrawIndexedArguments empty;
@@ -530,6 +550,7 @@ groupshared uint2 g_Scan[OFFSETS_GROUP_SIZE];
 	}
 
 	const uint position = g_BucketPositions[id.x * 2 + 1];
+
 	if (position != NOT_IN_BUCKET)
 	{
 		const uint bucket = g_BucketPositions[id.x * 2];
@@ -549,10 +570,12 @@ groupshared uint2 g_Scan[OFFSETS_GROUP_SIZE];
 
 	const CullRecord record = g_CullRecords[id.x];
 	uint remembered = 0;
+
 	if (IsInFrustum(record))
 	{
 		uint previous;
 		InterlockedAdd(g_State[StateExtraWord(STATE_FRUSTUM_COUNT)], 1, previous);
+
 		if (!IsOccluded(record.m_Sphere))
 		{
 			remembered = 1;

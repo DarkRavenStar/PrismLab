@@ -38,6 +38,7 @@ namespace
 	std::vector<core::Vec3> MakeCenters(u32 count, std::mt19937& random)
 	{
 		std::vector<core::Vec3> centers(count);
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			// Few distinct values: most distances are ties.
@@ -85,6 +86,7 @@ namespace
 	{
 		const std::vector<core::Vec3> centers = MakeCenters(count, random);
 		std::vector<u32> order(count);
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			order[i] = i;
@@ -93,10 +95,12 @@ namespace
 		std::shuffle(order.begin(), order.end(), random);
 		const core::Vec3 eye{};
 		std::vector<u64> sortScratch;
+
 		for (const bool isBackToFront : { false, true })
 		{
 			std::vector<u32> sorted = order;
 			std::vector<u32> expected = order;
+
 			if (isBackToFront)
 			{
 				SortBackToFront(sorted, centers, eye, sortScratch);
@@ -168,6 +172,7 @@ namespace
 
 		std::vector<ViewerDrawBatch> batches;
 		std::vector<u32> firstItems;
+
 		for (u32 i = 0; i < items.size(); ++i)
 		{
 			if (i > 0 && KeyOf(items[i - 1]) == KeyOf(items[i]))
@@ -193,6 +198,7 @@ namespace
 		}
 
 		std::vector<u32> batchOrder(batches.size());
+
 		for (u32 i = 0; i < batches.size(); ++i)
 		{
 			batchOrder[i] = i;
@@ -212,10 +218,12 @@ namespace
 		}
 
 		std::vector<ViewerDrawBatch> ordered;
+
 		for (const u32 batchIndex : batchOrder)
 		{
 			ViewerDrawBatch batch = batches[batchIndex];
 			batch.m_FirstInstance = static_cast<u32>(instances.size());
+
 			for (u32 i = 0; i < batch.m_InstanceCount; ++i)
 			{
 				instances.push_back(items[firstItems[batchIndex] + i].m_Draw);
@@ -252,6 +260,7 @@ namespace
 	{
 		Scene scene;
 		scene.m_Materials.resize(materialCount);
+
 		for (ViewerMaterial& material : scene.m_Materials)
 		{
 			switch (random() % 6)
@@ -267,6 +276,7 @@ namespace
 		constexpr u32 NARROW_MESH_COUNT = 7;
 		constexpr u32 INDICES_PER_MESH = 300;
 		scene.m_Draws.resize(drawCount);
+
 		for (ViewerDraw& draw : scene.m_Draws)
 		{
 			const u32 mesh = random() % NARROW_MESH_COUNT;
@@ -322,6 +332,7 @@ namespace
 		if (usesDrawRanges)
 		{
 			lists.m_DrawRanges.resize(draws.size());
+
 			for (u32 i = 0; i < draws.size(); ++i)
 			{
 				// a coarser level for some draws
@@ -337,10 +348,12 @@ namespace
 		BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
 
 		std::vector<ReferenceItem> shadowItems;
+
 		for (u32 i = 0; i < draws.size(); ++i)
 		{
 			const ViewerDraw& draw = draws[i];
 			const ViewerMaterial& material = materials[draw.m_Material];
+
 			if (!draw.m_IsVisible || draw.m_IndexCount == 0 ||
 				material.m_AlphaMode == AlphaMode::BLEND || material.m_IsTransmissive)
 			{
@@ -360,6 +373,7 @@ namespace
 		}
 
 		std::vector<ReferenceItem> opaqueItems;
+
 		for (u32 position = 0; position < lists.m_OpaqueDraws.size(); ++position)
 		{
 			const u32 drawIndex = lists.m_OpaqueDraws[position];
@@ -412,6 +426,7 @@ namespace
 	{
 		std::vector<core::Vec3> centers = MakeCenters(count, random);
 		std::vector<bool> isNan(count, false);
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			if (random() % 4 == 0)
@@ -430,6 +445,7 @@ namespace
 		}
 
 		std::vector<u32> order(count);
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			order[i] = i;
@@ -438,10 +454,12 @@ namespace
 		std::shuffle(order.begin(), order.end(), random);
 		const core::Vec3 eye{};
 		std::vector<u64> sortScratch;
+
 		for (const bool isBackToFront : { false, true })
 		{
 			std::vector<u32> sorted = order;
 			std::vector<u32> expected = order;
+
 			if (isBackToFront)
 			{
 				SortBackToFront(sorted, centers, eye, sortScratch);
@@ -481,6 +499,7 @@ namespace
 TEST_CASE("ViewerDistanceSortsMatchStableSort")
 {
 	std::mt19937 random(RANDOM_SEED);
+
 	for (const u32 count : { 0u, 1u, 2u, 3u, 63u, 64u, 65u, 127u, 128u, 129u, 1000u, 4097u })
 	{
 		CAPTURE(count);
@@ -514,6 +533,7 @@ TEST_CASE("ViewerDistanceSortsPlaceEveryNanBeyondInfinity")
 	}
 
 	std::mt19937 random(RANDOM_SEED);
+
 	for (const u32 count : { 2u, 3u, 7u, 63u, 64u, 65u, 129u, 1000u, 4097u })
 	{
 		CAPTURE(count);
@@ -525,6 +545,7 @@ TEST_CASE("ViewerBatchesMatchComparisonSortWithNarrowKeys")
 {
 	// Short lists (std::sort) and long ones (the radix sort with a 64-bit packed key).
 	std::mt19937 random(RANDOM_SEED);
+
 	for (const u32 drawCount : { 10u, 100u, 300u, 5000u })
 	{
 		CAPTURE(drawCount);
@@ -572,6 +593,7 @@ TEST_CASE("ViewerBatchesMatchComparisonSortWhenEveryKeyIsEqual")
 	// One mesh, one opaque material, no mirroring: every byte of every key is shared, so no radix pass runs.
 	std::vector<ViewerMaterial> materials(1);
 	std::vector<ViewerDraw> draws(1000);
+
 	for (u32 i = 0; i < draws.size(); ++i)
 	{
 		draws[i].m_IndexCount = 3;

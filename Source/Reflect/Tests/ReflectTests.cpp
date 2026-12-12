@@ -43,6 +43,7 @@ namespace
 	{
 		std::string errors;
 		const bool isFinalized = reflect::FinalizeRegistry(TestRegistry(), &errors);
+
 		if (!isFinalized)
 		{
 			std::fprintf(stderr, "Finalize errors:\n%s", errors.c_str());
@@ -179,6 +180,7 @@ TEST_CASE("FieldsInDeclarationOrder")
 
 	REQUIRE(transformType->m_FieldCount == 6);
 	u32 i = 0;
+
 	for (const reflect::FieldInfo& field : reflect::Fields(*transformType))
 	{
 		CHECK(std::strcmp(field.m_Name, names[i]) == 0);
@@ -268,6 +270,7 @@ TEST_CASE("JsonRoundTripNested")
 	REQUIRE(sceneType != nullptr);
 	reflect_test::scene::Scene scene;
 	scene.m_Version = 42;
+
 	for (int i = 0; i < 3; ++i)
 	{
 		scene.m_Nodes.push_back(MakeNode(i));
@@ -286,6 +289,7 @@ TEST_CASE("JsonRoundTripNested")
 		CHECK_MESSAGE(result.m_IsOk, result.m_Message.c_str());
 		REQUIRE(readBack.m_Nodes.size() == 3);
 		CHECK(readBack.m_Version == 42);
+
 		for (int i = 0; i < 3; ++i)
 		{
 			CHECK(AreNodesEqual
@@ -710,6 +714,7 @@ TEST_CASE("PlotStatsSearchesTheFieldsOfATypeOnce")
 	};
 
 	reflect::FieldInfo fields[2] = {};
+
 	for (u32 i = 0; i < 2; ++i)
 	{
 		fields[i].m_Name = i == 0 ? "m_First" : "m_Second";

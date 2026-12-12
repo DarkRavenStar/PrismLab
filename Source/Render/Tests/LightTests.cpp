@@ -43,6 +43,7 @@ TEST_CASE("PunctualAttenuationRangeWindowReachesZeroAtTheRange")
 	CHECK(Near(PunctualAttenuation(2.5f, range), 0.87890625f / 6.25f));
 	// Monotonic: farther is never brighter.
 	f32 previous = PunctualAttenuation(0.5f, range);
+
 	for (f32 distance = 0.75f; distance < range; distance += 0.25f)
 	{
 		const f32 current = PunctualAttenuation(distance, range);
@@ -222,6 +223,7 @@ TEST_CASE("PackLightsSkipsDisabledAndPicksOneShadowCaster")
 	CHECK(Near(packed.m_Lights[1].m_DirectionType[1], -1.0f)); // normalised on insert
 	CHECK(Near(packed.m_Lights[1].m_ColorIntensity[0], 4.0f));
 	CHECK(!(packed.m_ShadowCaster == fill));
+
 	for (u32 i = 0; i < 2 * MAX_SHADER_LIGHTS; ++i)
 	{
 		AddLight(table, MakePointLight({}, 1.0f));
@@ -344,6 +346,7 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 	constexpr u32 CENTRE_COUNT = 16;
 	constexpr u32 RING_POINT_COUNT = 64;
 	constexpr f32 FULL_TURN = 6.28318531f;
+
 	for (u32 step = 0; step < CENTRE_COUNT; ++step)
 	{
 		const f32 offset = 0.077f * static_cast<f32>(step);
@@ -360,6 +363,7 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 
 		const ShadowFit fit = FitDirectionalShadow(direction, bounds, resolution);
 		REQUIRE(fit.m_Resolution == resolution);
+
 		// The light looks straight down, so the silhouette of the sphere is its circle in the xz plane.
 		for (u32 point = 0; point < RING_POINT_COUNT; ++point)
 		{
@@ -417,6 +421,7 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 
 	const ShadowFit base = FitDirectionalShadow(direction, a, resolution);
 	const core::Vec3 baseNdc = core::ProjectPoint(base.m_ViewProjection, probe);
+
 	for (u32 step = 1; step < 8; ++step)
 	{
 		const core::Sphere moved =

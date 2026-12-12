@@ -60,6 +60,7 @@ namespace
 	void PrintReport(const material::Report& report)
 	{
 		static const char* const SEVERITY_NAMES[] = { "info", "warning", "error" };
+
 		for (const material::Message& message : report.m_Messages)
 		{
 			std::fprintf
@@ -86,6 +87,7 @@ namespace
 			material::BuildGraph(description, catalogue, g, defaults, &failedLink);
 
 		bool isOk = buildError == graph::Error::NONE;
+
 		if (!isOk)
 		{
 			// Without this message the user would read "compile: failed (see messages above)" and find none.
@@ -148,6 +150,7 @@ namespace
 		reflect::Registry registry = reflect::MakeRegistry();
 		material::NodeCatalog catalogue;
 		std::string errors;
+
 		if (!material::RegisterNodeRecords(registry) ||
 			!material::BuildNodeCatalog(registry, catalogue, &errors))
 		{
@@ -162,9 +165,11 @@ namespace
 		}
 
 		material::MaterialDescription description;
+
 		if (arguments.m_ImportPath)
 		{
 			std::string text;
+
 			if (!ReadFile(arguments.m_ImportPath, text))
 			{
 				std::fprintf(stderr, "error: cannot read %s\n", arguments.m_ImportPath);
@@ -183,6 +188,7 @@ namespace
 			);
 
 			PrintReport(report);
+
 			if (!isImported)
 			{
 				return EXIT_FAILED;
@@ -200,6 +206,7 @@ namespace
 			std::string hlsl;
 			const bool isCompiled = Compile(description, catalogue, hlsl);
 			std::printf("compile: %s\n", isCompiled ? "ok" : "failed (see messages above)");
+
 			if (!isCompiled)
 			{
 				// scripts and CI read the exit code: the header promises 1 for a failed operation
@@ -216,6 +223,7 @@ namespace
 		else
 		{
 			description = material::MakeSampleDescription(catalogue, arguments.m_Sample);
+
 			if (description.m_Nodes.empty())
 			{
 				std::fprintf
@@ -237,6 +245,7 @@ namespace
 				material::ExportMaterialX(description, catalogue, text, exportReport);
 
 			PrintReport(exportReport);
+
 			if (!isExported || !WriteFile(arguments.m_ExportPath, text))
 			{
 				std::fprintf(stderr, "error: cannot write %s\n", arguments.m_ExportPath);
@@ -255,6 +264,7 @@ namespace
 		reflect::Registry registry = reflect::MakeRegistry();
 		std::string errors;
 		scene::RegisterSceneReflection(registry);
+
 		if (!cli::RegisterCliReflection(registry) || !material::RegisterNodeRecords(registry) ||
 			!render::RegisterRenderReflection(registry) ||
 			!reflect::FinalizeRegistry(registry, &errors))
@@ -265,6 +275,7 @@ namespace
 		}
 
 		const std::string report = reflect::CacheLineReport(registry, filter, lineBytes);
+
 		if (report.empty())
 		{
 			std::fprintf
@@ -286,6 +297,7 @@ namespace
 	{
 		reflect::Registry registry = reflect::MakeRegistry();
 		std::string errors;
+
 		if (!cli::RegisterCliReflection(registry) || !reflect::FinalizeRegistry(registry, &errors))
 		{
 			std::fprintf(stderr, "error: reflection registry: %s\n", errors.c_str());
@@ -357,6 +369,7 @@ int main(int argc, char** argv)
 	Arguments arguments;
 	cli::CliOptions storage;
 	const int parseResult = ParseReflected(argc, argv, storage, arguments);
+
 	if (parseResult >= 0)
 	{
 		return parseResult;

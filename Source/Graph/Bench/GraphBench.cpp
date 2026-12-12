@@ -63,12 +63,14 @@ namespace
 	std::vector<u32> PickNodesToRemove(u32 nodeCount, u32 count)
 	{
 		std::vector<u32> positions(nodeCount);
+
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			positions[i] = i;
 		}
 
 		u32 state = SEED;
+
 		for (u32 i = nodeCount; i > 1; --i)
 		{
 			const u32 j = NextRandom(state) % i;
@@ -102,6 +104,7 @@ namespace
 
 		// Insert: nodes layer by layer, each input linked to a node of the previous layer (about 2 links per node).
 		Clock::time_point start = Clock::now();
+
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			graph::AddNode
@@ -154,6 +157,7 @@ namespace
 		start = Clock::now();
 		const u32 issueCount = graph::Validate(g, nullptr, 0);
 		ms[static_cast<u32>(Operation::VALIDATE)] = MillisecondsSince(start);
+
 		if (issueCount != 0 || orderedCount != nodeCount)
 		{
 			std::fprintf
@@ -172,6 +176,7 @@ namespace
 			PickNodesToRemove(nodeCount, nodeCount * DELETE_PERCENT / 100);
 
 		start = Clock::now();
+
 		for (u32 position : removedPositions)
 		{
 			graph::RemoveNode(g, nodes[position]);
@@ -193,6 +198,7 @@ namespace
 		{
 			f64 ms[static_cast<u32>(Operation::COUNT)] = {};
 			RunOnce(nodeCount, ms);
+
 			for (u32 op = 0; op < static_cast<u32>(Operation::COUNT); ++op)
 			{
 				best[op] = ms[op] < best[op] ? ms[op] : best[op];
@@ -215,6 +221,7 @@ int main(int argc, char** argv)
 {
 	u32 repeat = DEFAULT_REPEAT;
 	std::vector<u32> sizes = { 1000, 10000, 100000 };
+
 	for (int i = 1; i + 1 < argc; i += 2)
 	{
 		if (std::strcmp(argv[i], "--repeat") == 0)
@@ -246,10 +253,12 @@ int main(int argc, char** argv)
 	);
 
 	std::printf("%-9s %8s | %10s %10s\n", "op", "nodes", "ms", "ns/n");
+
 	for (u32 nodeCount : sizes)
 	{
 		f64 best[static_cast<u32>(Operation::COUNT)];
 		Measure(nodeCount, repeat, best);
+
 		for (u32 op = 0; op < static_cast<u32>(Operation::COUNT); ++op)
 		{
 			// ns per node of the graph; delete: per removed node (each removal also takes its links)

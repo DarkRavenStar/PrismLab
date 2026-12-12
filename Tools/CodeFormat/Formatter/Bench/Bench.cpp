@@ -30,6 +30,7 @@ namespace
 	{
 		std::vector<double> samples;
 		samples.reserve(static_cast<std::size_t>(repeatCount));
+
 		for (int i = 0; i < repeatCount; ++i)
 		{
 			const auto t0 = Clock::now();
@@ -56,9 +57,11 @@ int main(int argc, char** argv)
 	int reps = 200;
 	bool verbose = false;
 	std::vector<fs::path> files;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		const std::string arg = argv[i];
+
 		if (arg == "--phases")
 		{
 			verbose = true;
@@ -89,6 +92,7 @@ int main(int argc, char** argv)
 	}
 
 	std::vector<std::string> texts;
+
 	for (const fs::path& f : files)
 	{
 		std::ifstream stream(f, std::ios::binary);
@@ -117,6 +121,7 @@ int main(int argc, char** argv)
 	double totalFullMed = 0;
 	double totalBytes = 0;
 	std::vector<double> perFileMedians;
+
 	for (std::size_t i = 0; i < files.size(); ++i)
 	{
 		const std::string& t = texts[i];
@@ -159,6 +164,7 @@ int main(int argc, char** argv)
 		);
 
 		std::string name = files[i].string();
+
 		if (name.size() > 60)
 		{
 			name = "..." + name.substr(name.size() - 57);
@@ -187,6 +193,7 @@ int main(int argc, char** argv)
 	}
 
 	std::sort(perFileMedians.begin(), perFileMedians.end());
+
 	if (!files.empty())
 	{
 		std::printf
@@ -215,6 +222,7 @@ int main(int argc, char** argv)
 	if (hasText) // empty files only: repeating them never reaches the size
 	{
 		std::string big;
+
 		for (std::size_t i = 0; big.size() < 200 * 1024; i = (i + 1) % texts.size())
 		{
 			big += texts[i];
@@ -226,6 +234,7 @@ int main(int argc, char** argv)
 		{
 			// find the line number of the edit to ask for exactly that line
 			codeformat::u32 line = 1;
+
 			for (std::size_t i = 0; i < editAt; ++i)
 			{
 				line += big[i] == '\n' ? 1 : 0;

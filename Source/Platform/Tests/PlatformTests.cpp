@@ -97,6 +97,7 @@ namespace
 		{
 			const std::filesystem::path full = m_Path / relativePath;
 			std::filesystem::create_directories(full.parent_path());
+
 			if (std::FILE* file = std::fopen(full.string().c_str(), "wb"))
 			{
 				std::fwrite(contents.data(), 1, contents.size(), file);
@@ -111,6 +112,7 @@ namespace
 	std::string MakePatternText(u32 length)
 	{
 		std::string text(length, ' ');
+
 		for (u32 i = 0; i < length; ++i)
 		{
 			text[i] = static_cast<char>('a' + (i % 26));
@@ -352,6 +354,7 @@ TEST_CASE("render scale policy: cooler is never smaller, headroom ramps, power s
 	CHECK(platform::GetRenderScale(state, policy) == doctest::Approx(1.0f));
 
 	f32 previousScale = 2.0f;
+
 	for (u32 level = 0; level < platform::THERMAL_LEVEL_TABLE_SIZE; ++level)
 	{
 		state.m_Level = static_cast<platform::ThermalLevel>(level);
@@ -389,6 +392,7 @@ TEST_CASE(
 	CHECK(platform::GetLodErrorScale(state, policy) == doctest::Approx(1.0f));
 
 	f32 previousScale = 0.0f;
+
 	for (u32 level = 0; level < platform::THERMAL_LEVEL_TABLE_SIZE; ++level)
 	{
 		state.m_Level = static_cast<platform::ThermalLevel>(level);
@@ -452,6 +456,7 @@ TEST_CASE("thermal scale smoothing approaches the target without overshoot")
 	// 60 frames of 1/60 s land where one step of 1 s lands, monotonically and never past the target
 	f32 scale = 1.0f;
 	f32 previous = scale;
+
 	for (u32 frame = 0; frame < 60; ++frame)
 	{
 		scale = platform::SmoothThermalScale(scale, 4.0f, FRAME_SECONDS, TIME_CONSTANT_SECONDS);
@@ -693,6 +698,7 @@ TEST_CASE("virtual memory (desktop): reserve, commit, write, decommit, recommit 
 
 	REQUIRE(platform::CommitPages(region, 0, 4 * pageSize) == platform::PlatformStatus::OK);
 	auto* bytes = static_cast<unsigned char*>(region.m_Base);
+
 	for (u64 i = 0; i < 4 * pageSize; i += 512)
 	{
 		CHECK(bytes[i] == 0); // committed memory starts as zero
@@ -776,6 +782,7 @@ TEST_CASE(
 	worker.join();
 	CHECK(nameStatus != platform::PlatformStatus::INVALID_ARGUMENT);
 	REQUIRE(results.size() == static_cast<std::size_t>(platform::ThreadRole::THREAD_ROLE_COUNT));
+
 	for (const platform::PlatformStatus status : results)
 	{
 		// OK, or PERMISSION_DENIED where the system refuses a raised priority (Linux without privileges).
@@ -820,6 +827,7 @@ TEST_CASE("hint thread registry: the same thread twice counts once; the table ha
 	constexpr u32 THREAD_COUNT = platform::HINT_THREAD_CAPACITY + 8;
 	std::atomic<u32> arrivedCount{ 0 };
 	std::vector<std::thread> threads;
+
 	for (u32 i = 0; i < THREAD_COUNT; ++i)
 	{
 		threads.emplace_back
@@ -827,6 +835,7 @@ TEST_CASE("hint thread registry: the same thread twice counts once; the table ha
 			[&context, &arrivedCount]()
 			{
 				arrivedCount.fetch_add(1);
+
 				while (arrivedCount.load() < THREAD_COUNT)
 				{
 					std::this_thread::yield();

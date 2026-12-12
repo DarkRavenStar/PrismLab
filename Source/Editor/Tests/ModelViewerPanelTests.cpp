@@ -94,6 +94,7 @@ namespace
 		panel.m_Texture = 1;
 		panel.m_TextureWidth = PICTURE_SIZE;
 		panel.m_TextureHeight = PICTURE_SIZE;
+
 		for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
 		{
 			DrawFrame(panel);

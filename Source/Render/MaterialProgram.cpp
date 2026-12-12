@@ -329,6 +329,7 @@ float4 prism_texture(uint slot, float2 uv)
 	)
 	{
 		core::Array<material::ParameterPlace> parameterPlaces(allocator);
+
 		if (!material::PlaceParameters(ir, parameterPlaces))
 		{
 			SetMaterialCompileFailure
@@ -367,6 +368,7 @@ float4 prism_texture(uint slot, float2 uv)
 	)
 	{
 		program.m_Device = &device;
+
 		if (core::IsNullHandle(program.m_WhiteTexture))
 		{
 			// Empty texture slots read white; the pixel shaders always have all slots bound.
@@ -383,6 +385,7 @@ float4 prism_texture(uint slot, float2 uv)
 
 			const u8 white[4] = { 255, 255, 255, 255 };
 			bool isFilled = false;
+
 			if (!core::IsNullHandle(program.m_WhiteTexture) && BeginFrame(device))
 			{
 				const bool isUploaded =
@@ -427,6 +430,7 @@ float4 prism_texture(uint slot, float2 uv)
 
 		// Something new to build from: now the blobs are copied.
 		material::ShaderResult results[PART_COUNT];
+
 		if (!CopyMaterialCompileResults(program.m_Compile, results))
 		{
 			return program.m_Compile.m_State; // changed since the poll: the next one starts over
@@ -502,6 +506,7 @@ float4 prism_texture(uint slot, float2 uv)
 		lit.m_AttributeCount = 4;
 		candidate.m_LitPipeline = CreateGraphicsPipeline(device, lit);
 		bool ok = !core::IsNullHandle(candidate.m_LitPipeline);
+
 		if (wantsSurfaceDump)
 		{
 			candidate.m_DumpVertexShader = MakeShader
@@ -592,6 +597,7 @@ float4 prism_texture(uint slot, float2 uv)
 		if (version != feed.m_Version)
 		{
 			std::vector<material::Vec4> slots(params.size() / FLOATS_PER_SLOT);
+
 			for (size_t i = 0; i < slots.size(); ++i)
 			{
 				slots[i] = SlotValue(params, i);
@@ -697,6 +703,7 @@ float4 prism_texture(uint slot, float2 uv)
 	bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>& out)
 	{
 		PROFILE_ZONE("render::DumpSurface");
+
 		if (program.m_Device == nullptr || core::IsNullHandle(program.m_Pipelines.m_DumpPipeline) ||
 			core::IsNullHandle(program.m_WhiteTexture) ||
 			!program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
@@ -727,9 +734,11 @@ float4 prism_texture(uint slot, float2 uv)
 		);
 
 		bool ok = true;
+
 		for (u32 mode = 0; mode < SURFACE_DUMP_MODE_COUNT && ok; ++mode)
 		{
 			ok = BeginFrame(device);
+
 			if (!ok)
 			{
 				break;
@@ -764,6 +773,7 @@ float4 prism_texture(uint slot, float2 uv)
 			const f32 constants[4] = { static_cast<f32>(mode), 0.0f, 0.0f, 0.0f };
 			PushFragmentUniforms(device, 1, constants, sizeof constants);
 			TextureHandle textures[TEXTURE_SLOT_COUNT];
+
 			for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
 			{
 				textures[slot] = core::IsNullHandle(program.m_Textures[slot])
@@ -786,12 +796,14 @@ float4 prism_texture(uint slot, float2 uv)
 		}
 
 		DestroyTexture(device, target);
+
 		if (!ok)
 		{
 			return false;
 		}
 
 		out.resize(static_cast<size_t>(size) * size);
+
 		for (size_t p = 0; p < out.size(); ++p)
 		{
 			const f32* m0 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 0) * DUMP_CHANNELS];

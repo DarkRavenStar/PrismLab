@@ -90,6 +90,7 @@ namespace editor
 		}
 
 		render::ZoomPreviewCamera(view.m_Camera, input.m_WheelNotches); // zero while not hovered
+
 		if (input.m_IsButtonDown[2] && !input.m_WasButtonPressed[2])
 		{
 			render::PanPreviewCamera(view.m_Camera, input.m_MouseDelta.x, input.m_MouseDelta.y);

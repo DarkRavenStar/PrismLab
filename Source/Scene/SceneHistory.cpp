@@ -116,6 +116,7 @@ namespace scene
 			}
 
 			const std::span<const u8> bytes = undo::BytesToWrite(history, change, direction);
+
 			switch (static_cast<SceneChangeOp>(change.m_Op))
 			{
 			case SceneChangeOp::RENAME:
@@ -204,6 +205,7 @@ namespace scene
 	)
 	{
 		NodeRecord before;
+
 		if (!GetNodeRecord(scene, node, before) || before.m_Name == name)
 		{
 			return false;
@@ -233,6 +235,7 @@ namespace scene
 	{
 		const NodeHandle before = ParentOf(scene, node);
 		const SceneResult result = SetParent(scene, node, parent);
+
 		if (result == SceneResult::OK && !(before == parent))
 		{
 			RecordEdit
@@ -259,6 +262,7 @@ namespace scene
 	)
 	{
 		NodeRecord before;
+
 		if (!GetNodeRecord(scene, node, before) || SameLocal(before.m_Local, local))
 		{
 			return false;
@@ -282,6 +286,7 @@ namespace scene
 	bool EditSetVisible(SceneTables& scene, SceneHistory& history, NodeHandle node, bool isVisible)
 	{
 		NodeRecord before;
+
 		if (!GetNodeRecord(scene, node, before) || before.m_IsVisible == isVisible)
 		{
 			return false;

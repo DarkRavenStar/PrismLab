@@ -397,6 +397,7 @@ TEST_CASE("LongNodeChainImportsInOrder")
 	// Each node is the only child of the one before: an importer that recurses per node runs out of call stack.
 	constexpr u32 CHAIN_LENGTH = 20000;
 	std::string nodes;
+
 	for (u32 i = 0; i + 1 < CHAIN_LENGTH; ++i)
 	{
 		nodes += "{ \"children\": [ " + std::to_string(i + 1) + " ] }, ";
@@ -561,6 +562,7 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 								 "%2E%2E/secret.png" };
 
 	const bool IS_INSIDE[] = { false, true, true, false };
+
 	for (u32 i = 0; i < 4; ++i)
 	{
 		const std::string text =
@@ -613,6 +615,7 @@ TEST_CASE("DegenerateTriangleGetsAUnitNormal")
 	ModelAsset model;
 	GltfReport report;
 	REQUIRE(ImportGltfText(text.c_str(), model, report));
+
 	for (const Vertex& vertex : model.m_Primitives[0].m_Mesh.m_Vertices)
 	{
 		const f32 length = std::sqrt
@@ -697,6 +700,7 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 	for (u32 row = 0; row < 3; ++row)
 	{
 		CHECK(std::fabs(translation[row] - mirrored.m_Values[row * 4 + 3]) < 1e-5f);
+
 		for (u32 column = 0; column < 3; ++column)
 		{
 			const f32 rebuilt = rotationRows[row * 3 + column] * scale[column];
@@ -740,6 +744,7 @@ TEST_CASE("ImageInABufferWithoutDataIsAWarningNotACrash")
 TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 {
 	const char* root = std::getenv("PRISMLAB_GLTF_SAMPLES");
+
 	if (root == nullptr)
 	{
 		std::printf("    PRISMLAB_GLTF_SAMPLES is not set: sample-model import not exercised\n");
@@ -766,10 +771,12 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 		GltfReport report;
 		const bool ok = ImportGltfFile(path.c_str(), model, report);
 		std::printf("    %s: %s", relativePath, ok ? "ok" : report.m_Error.c_str());
+
 		if (ok)
 		{
 			u64 triangles = 0;
 			u32 decodedImageCount = 0;
+
 			for (const ModelInstance& instance : model.m_Instances)
 			{
 				triangles += model.m_Primitives[instance.m_Primitive].m_Mesh.m_Indices.size() / 3;
@@ -793,6 +800,7 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 		}
 
 		std::printf("\n");
+
 		if (std::FILE* probe = std::fopen(path.c_str(), "rb"))
 		{
 			std::fclose(probe);
@@ -813,6 +821,7 @@ TEST_CASE("ShowcaseStandsInForTexturesWithTheirMeanAndSharesIt")
 	image.m_IsSrgb = true;
 	image.m_Rgba = { 0, 0, 0, 255, 255, 255, 255, 255 };
 	model.m_Images.push_back(image);
+
 	for (ModelMaterial& material : model.m_Materials)
 	{
 		material.m_BaseColor[0] = material.m_BaseColor[1] = material.m_BaseColor[2] = 1.0f;
@@ -864,10 +873,12 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 	// Tint variants differ: two copies of the same grid cell with different variants have different base colours.
 	u32 distinct = 0;
 	f32 firstBaseColor[3] = {};
+
 	for (u32 row = 0; row < InstanceRowCount(scene.m_Instances); row += 6)
 	{
 		const MaterialRecord& material =
 			scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[row]];
+
 		if (row == 0)
 		{
 			std::copy(material.m_BaseColor, material.m_BaseColor + 3, firstBaseColor);

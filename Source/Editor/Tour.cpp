@@ -47,6 +47,7 @@ namespace editor
 			const undo::UndoHistory* history = document.History();
 			const u32 step =
 				history != nullptr ? undo::FindStepById(*history, state) : undo::NO_STEP;
+
 			if (step == undo::NO_STEP)
 			{
 				return Fail(run, "%s", "the tour state is gone (the history was cleared)");
@@ -64,6 +65,7 @@ namespace editor
 		)
 		{
 			const ui::GraphView view = document.View();
+
 			if (viewNode >= view.m_Nodes.size())
 			{
 				return NO_TOUR_INDEX;
@@ -72,6 +74,7 @@ namespace editor
 			const ui::NodeRow& node = view.m_Nodes[viewNode];
 			const u32 first = node.m_FirstSocket + (isInput ? node.m_OutputCount : 0);
 			const u32 count = isInput ? node.m_InputCount : node.m_OutputCount;
+
 			for (u32 i = first; i < first + count; ++i)
 			{
 				if (view.m_Sockets[i].m_Name != nullptr && name == view.m_Sockets[i].m_Name)
@@ -86,6 +89,7 @@ namespace editor
 		u32 FindNodeType(const IDocument& document, const std::string& name)
 		{
 			const std::vector<NodeType>& types = document.NodeTypes();
+
 			for (u32 i = 0; i < types.size(); ++i)
 			{
 				if (name == types[i].m_Name)
@@ -101,12 +105,14 @@ namespace editor
 		bool ApplyTourCommand(TourRun& run, IDocument& document, u32 stepIndex)
 		{
 			const TourStep& step = run.m_File.m_Steps[stepIndex];
+
 			switch (step.m_Command)
 			{
 			case TourCommand::NONE: return true;
 			case TourCommand::ADD_NODE:
 			{
 				const u32 type = FindNodeType(document, step.m_NodeType);
+
 				if (type == NO_TOUR_INDEX)
 				{
 					return Fail(run, "unknown node type '%s'", step.m_NodeType.c_str());
@@ -125,6 +131,7 @@ namespace editor
 
 				// The tour node number is the count of ADD_NODE steps before this one, whichever branch the run is on.
 				u32 number = 0;
+
 				for (u32 i = 0; i < stepIndex; ++i)
 				{
 					number += run.m_File.m_Steps[i].m_Command == TourCommand::ADD_NODE ? 1 : 0;
@@ -194,6 +201,7 @@ namespace editor
 			case TourCommand::MOVE_NODE:
 			{
 				const u32 node = TourNodeViewIndex(run, document, step.m_Node);
+
 				if (node == NO_TOUR_INDEX)
 				{
 					return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
@@ -211,6 +219,7 @@ namespace editor
 			case TourCommand::SET_ACTIVE:
 			{
 				const u32 node = TourNodeViewIndex(run, document, step.m_Node);
+
 				if (node == NO_TOUR_INDEX)
 				{
 					return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
@@ -225,6 +234,7 @@ namespace editor
 			case TourCommand::JUMP_TO_STEP:
 			{
 				const i32 target = step.m_TourStep;
+
 				if (target < 0 || static_cast<u32>(target) >= run.m_StateAfter.size() ||
 					run.m_StateAfter[static_cast<u32>(target)] == NO_TOUR_INDEX)
 				{
@@ -276,6 +286,7 @@ namespace editor
 			}
 
 			i32 nodeCount = 0;
+
 			for (std::size_t i = 0; i < file.m_Steps.size(); ++i)
 			{
 				const TourStep& step = file.m_Steps[i];
@@ -284,6 +295,7 @@ namespace editor
 					step.m_Command == TourCommand::SET_VALUE ||
 					step.m_Command == TourCommand::MOVE_NODE ||
 					step.m_Command == TourCommand::SET_ACTIVE;
+
 				if (needsNode && (step.m_Node < 0 || step.m_Node >= nodeCount))
 				{
 					return fail(where + "m_Node names a node no earlier step added");
@@ -319,6 +331,7 @@ namespace editor
 	)
 	{
 		const reflect::TypeInfo* type = TourFileType(registry);
+
 		if (type == nullptr)
 		{
 			if (error != nullptr)
@@ -331,6 +344,7 @@ namespace editor
 
 		file = TourFile{};
 		const reflect::JsonResult result = reflect::ReadJson(text, &file, *type);
+
 		if (!result.m_IsOk)
 		{
 			if (error != nullptr)
@@ -352,6 +366,7 @@ namespace editor
 	)
 	{
 		std::FILE* stream = std::fopen(path, "rb");
+
 		if (stream == nullptr)
 		{
 			if (error != nullptr)
@@ -365,6 +380,7 @@ namespace editor
 		std::string text;
 		char buffer[4096];
 		std::size_t count = 0;
+
 		while ((count = std::fread(buffer, 1, sizeof(buffer), stream)) > 0)
 		{
 			text.append(buffer, count);
@@ -372,6 +388,7 @@ namespace editor
 
 		const bool hasReadError = std::ferror(stream) != 0;
 		std::fclose(stream);
+
 		if (hasReadError)
 		{
 			if (error != nullptr)
@@ -388,6 +405,7 @@ namespace editor
 	std::string WriteTourText(const reflect::Registry& registry, const TourFile& file)
 	{
 		std::string text;
+
 		if (const reflect::TypeInfo* type = TourFileType(registry))
 		{
 			reflect::WriteJson(text, &file, *type, { .m_UsePrettyPrint = true });
@@ -468,6 +486,7 @@ namespace editor
 		}
 
 		const u32 next = run.m_ShownStep == NO_TOUR_INDEX ? 0 : run.m_ShownStep + 1;
+
 		if (next >= run.m_File.m_Steps.size())
 		{
 			run.m_Status = TourStatus::FINISHED;
@@ -480,6 +499,7 @@ namespace editor
 		// Back and Next walk one branch of the undo tree instead of growing a new branch each time.
 		const bool canReplay =
 			run.m_StateBefore[next] == before && run.m_StateAfter[next] != NO_TOUR_INDEX;
+
 		if (canReplay)
 		{
 			if (!JumpToState(run, document, run.m_StateAfter[next], "the redo of this step failed"))
@@ -496,6 +516,7 @@ namespace editor
 
 			run.m_StateBefore[next] = before;
 			run.m_StateAfter[next] = CurrentState(document);
+
 			// Later steps were applied on another branch: forget them, so they run again from here.
 			for (u32 later = next + 1; later < run.m_StateAfter.size(); ++later)
 			{
@@ -507,6 +528,7 @@ namespace editor
 		run.m_Error.clear();
 		run.m_ShownStep = next;
 		run.m_ExpectedState = CurrentState(document);
+
 		if (next + 1 == run.m_File.m_Steps.size())
 		{
 			run.m_Status = TourStatus::FINISHED;
@@ -524,6 +546,7 @@ namespace editor
 		}
 
 		const u32 shown = run.m_ShownStep;
+
 		if (!JumpToState(run, document, run.m_StateBefore[shown], "going back failed"))
 		{
 			return false;

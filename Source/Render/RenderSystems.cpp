@@ -92,6 +92,7 @@ namespace render
 	{
 		PROFILE_ZONE("render::CullSystem");
 		const u32 count = InstanceRowCount(table);
+
 		if (count == 0)
 		{
 			visibleRows.clear();
@@ -120,6 +121,7 @@ namespace render
 		);
 
 		u32 total = 0;
+
 		for (u32 chunk = 0; chunk < chunkCount; ++chunk)
 		{
 			scratch.m_CullOffsets[chunk] = total; // serial prefix over at most a few dozen numbers
@@ -214,6 +216,7 @@ namespace render
 	{
 		PROFILE_ZONE("render::SortSystem");
 		const u32 itemCount = static_cast<u32>(items.size());
+
 		if (itemCount < 2)
 		{
 			return;
@@ -248,9 +251,11 @@ namespace render
 			[&](u32 begin, u32 end, u32 chunk)
 			{
 				u32* histogram = &histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE];
+
 				for (u32 i = begin; i < end; ++i)
 				{
 					const u64 key = items[i].m_Key;
+
 					for (u32 pass = 0; pass < SORT_PASS_COUNT; ++pass)
 					{
 						++histogram[pass * SORT_DIGIT_COUNT + DigitOf(key, pass)];
@@ -261,10 +266,12 @@ namespace render
 
 		// Until a scatter has run, `from` holds the items in the order of the first scan, so its per-chunk counts still fit.
 		bool hasMovedItems = false;
+
 		for (u32 pass = 0; pass < SORT_PASS_COUNT; ++pass)
 		{
 			const u32 firstDigit = DigitOf((*from)[0].m_Key, pass);
 			u32 firstDigitTotal = 0;
+
 			for (u32 chunk = 0; chunk < chunkCount; ++chunk)
 			{
 				firstDigitTotal += histograms
@@ -304,6 +311,7 @@ namespace render
 						u32* histogram = &histograms
 											 [static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
 											  pass * SORT_DIGIT_COUNT];
+
 						for (u32 i = begin; i < end; ++i)
 						{
 							++histogram[DigitOf((*from)[i].m_Key, pass)];
@@ -314,6 +322,7 @@ namespace render
 
 			// Serial prefix over digit x chunk: the part that does not shrink with more workers.
 			u32 running = 0;
+
 			for (u32 digit = 0; digit < SORT_DIGIT_COUNT; ++digit)
 			{
 				for (u32 chunk = 0; chunk < chunkCount; ++chunk)
@@ -336,6 +345,7 @@ namespace render
 				[&](u32 begin, u32 end, u32 chunk)
 				{
 					u32* chunkOffsets = &offsets[static_cast<size_t>(chunk) * SORT_DIGIT_COUNT];
+
 					for (u32 i = begin; i < end; ++i)
 					{
 						target[chunkOffsets[DigitOf(source[i].m_Key, pass)]++] = source[i];

@@ -33,6 +33,7 @@ namespace graph
 		TypeRules rules;
 		rules.m_TypeCount = typeCount < MAX_SOCKET_TYPES ? typeCount : MAX_SOCKET_TYPES;
 		rules.m_UsesOneLinkPerInput = oneLinkPerInput;
+
 		for (u32 type = 0; type < rules.m_TypeCount; ++type)
 		{
 			rules.m_AcceptedTypeMasks[type] = u64{ 1 } << type;

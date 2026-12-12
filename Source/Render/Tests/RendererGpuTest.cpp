@@ -84,6 +84,7 @@ namespace
 	)
 	{
 		ShaderBlobs blobs;
+
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs))
 		{
 			ReportMissingShaderBlobs();
@@ -121,6 +122,7 @@ namespace
 		for (const FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
 		{
 			bool holdsPass = false;
+
 			for (const u32 passIndex :
 				 GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses))
 			{
@@ -137,6 +139,7 @@ namespace
 			{
 				const FrameGraphTransition& transition =
 					graph.m_Transitions[compiledPass.m_FirstTransition + row];
+
 				if (transition.m_IsBuffer &&
 					graph.m_Buffers[transition.m_Resource].m_ExternalHandle ==
 						PackBufferHandle(buffer))
@@ -175,12 +178,14 @@ namespace
 		constexpr u32 FRAME_COUNT = 3; // the clear, then steps that spawn particles
 		constexpr u32 STRESS_INSTANCE_COUNT = 64;
 		Renderer renderer;
+
 		if (!CreateTestRenderer(renderer, device, shaderDirectory, jobSystem))
 		{
 			return;
 		}
 
 		ParticleSystem particles;
+
 		if (!CreateParticles
 			(
 				particles,
@@ -210,6 +215,7 @@ namespace
 		ViewParameters view;
 		view.m_ViewProjection = scene.m_ViewProjection;
 		view.m_CameraPosition = scene.m_CameraPosition;
+
 		for (u32 frame = 0; frame < FRAME_COUNT; ++frame)
 		{
 			FrameStats stats;
@@ -375,12 +381,14 @@ namespace
 		);
 
 		Renderer reused;
+
 		if (!CreateTestRenderer(reused, device, shaderDirectory, jobSystem))
 		{
 			return;
 		}
 
 		Renderer fresh;
+
 		if (!CreateTestRenderer(fresh, device, shaderDirectory, jobSystem))
 		{
 			DestroyRenderer(reused);
@@ -471,6 +479,7 @@ namespace
 		image.m_Width = IMAGE_SIZE;
 		image.m_Height = IMAGE_SIZE;
 		image.m_IsSrgb = false;
+
 		for (u32 texel = 0; texel < IMAGE_SIZE * IMAGE_SIZE; ++texel)
 		{
 			image.m_Rgba.insert(image.m_Rgba.end(), { normalRed, 128, 255, 255 });
@@ -543,6 +552,7 @@ namespace
 	{
 		std::printf("Normal map scale\n");
 		ModelViewer viewer;
+
 		if (!CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
@@ -582,6 +592,7 @@ namespace
 		constexpr u8 FULL_TILT_RED = 218;
 		constexpr f64 SAME_PICTURE_BAD_FRACTION = 0.005;
 		constexpr f64 OTHER_PICTURE_BAD_FRACTION = 0.05;
+
 		for (const bool hasTangents : { false, true })
 		{
 			std::printf
@@ -644,6 +655,7 @@ namespace
 	{
 		ModelAsset model = source;
 		model.m_Primitives.clear();
+
 		for (ModelInstance& instance : model.m_Instances)
 		{
 			const u32 primitive = static_cast<u32>(model.m_Primitives.size());
@@ -662,6 +674,7 @@ namespace
 	{
 		std::printf("Model viewer instancing\n");
 		ModelViewer viewer;
+
 		if (!CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
@@ -709,6 +722,7 @@ namespace
 		ModelAsset grid = MakeMaterialGridModel(GRID_SIDE, GRID_SIDE);
 		RepeatModelInstances(grid, INSTANCES);
 		std::vector<u8> instanced;
+
 		if (!RenderModel(viewer, grid, jobSystem, instanced))
 		{
 			Check(false, "the repeated grid renders");
@@ -810,6 +824,7 @@ namespace
 		);
 
 		std::vector<core::Affine> worlds;
+
 		for (const ModelInstance& instance : grid.m_Instances)
 		{
 			worlds.push_back(instance.m_WorldFromLocal);
@@ -828,6 +843,7 @@ namespace
 
 		// Every sphere one unit up: the transforms reach the GPU.
 		std::vector<core::Affine> raised = worlds;
+
 		for (core::Affine& world : raised)
 		{
 			world.m_Values[7] += 1.0f;
@@ -879,6 +895,7 @@ namespace
 		{
 			const bool isBlack =
 				pixels[pixel] == 0 && pixels[pixel + 1] == 0 && pixels[pixel + 2] == 0;
+
 			if (!isBlack && std::memcmp(&pixels[pixel], pixels.data(), 3) != 0)
 			{
 				return true;
@@ -935,6 +952,7 @@ namespace
 	BakedIBL MakeDarkEnvironment()
 	{
 		SkyDesc dark;
+
 		for (u32 channel = 0; channel < 3; ++channel)
 		{
 			dark.m_Zenith[channel] = dark.m_Horizon[channel] = dark.m_Ground[channel] = 0.01f;
@@ -964,6 +982,7 @@ namespace
 		f64 sum = 0.0;
 		u32 count = 0;
 		const f32 centre = static_cast<f32>(size) * 0.5f;
+
 		for (u32 y = 0; y < size; ++y)
 		{
 			for (u32 x = 0; x < size; ++x)
@@ -1000,6 +1019,7 @@ namespace
 		constexpr f32 DIM_EMISSION = 8.0f;
 		constexpr f32 BRIGHT_EMISSION = 80.0f;
 		ModelViewer viewer;
+
 		if (!CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
@@ -1023,6 +1043,7 @@ namespace
 		std::vector<u8> sharp[2];
 		std::vector<u8> glowing[2];
 		const f32 emissions[2] = { DIM_EMISSION, BRIGHT_EMISSION };
+
 		for (u32 i = 0; i < 2; ++i)
 		{
 			ViewerBloomSettings bloom;
@@ -1122,6 +1143,7 @@ namespace
 	{
 		std::printf("Model viewer resize\n");
 		ModelViewer viewer;
+
 		if (!CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
@@ -1189,6 +1211,7 @@ namespace
 		std::printf("Material preview resize\n");
 		ShaderBlobs blobs;
 		MaterialPreview preview;
+
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
 			!CreateMaterialPreview(preview, device, blobs, TARGET_SIZE, { .m_Jobs = &jobSystem }))
 		{
@@ -1199,6 +1222,7 @@ namespace
 
 		std::vector<u8> pixels;
 		Check(RenderPreview(preview, pixels), "preview renders before the resize");
+
 		for (const PictureSize size : RESIZED_PICTURES)
 		{
 			Check
@@ -1295,6 +1319,7 @@ namespace
 										static_cast<float>(height) };
 
 		SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
+
 		if (!SDL_RenderClear(renderer) ||
 			!SDL_RenderTexture(renderer, texture, nullptr, &destination))
 		{
@@ -1303,6 +1328,7 @@ namespace
 
 		const SDL_Rect area = { 0, 0, static_cast<int>(width), static_cast<int>(height) };
 		SDL_Surface* read = SDL_RenderReadPixels(renderer, &area);
+
 		if (read == nullptr)
 		{
 			return false;
@@ -1310,6 +1336,7 @@ namespace
 
 		SDL_Surface* converted = SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA32);
 		SDL_DestroySurface(read);
+
 		if (converted == nullptr)
 		{
 			return false;
@@ -1317,6 +1344,7 @@ namespace
 
 		const size_t rowBytes = size_t{ width } * 4;
 		rgba.resize(rowBytes * height);
+
 		for (u32 row = 0; row < height; ++row)
 		{
 			const u8* const source =
@@ -1341,6 +1369,7 @@ namespace
 	)
 	{
 		u64 start = 0;
+
 		for (u32 frame = 0; frame < BENCHMARK_WARMUP_FRAME_COUNT + BENCHMARK_FRAME_COUNT; ++frame)
 		{
 			if (frame == BENCHMARK_WARMUP_FRAME_COUNT)
@@ -1388,9 +1417,11 @@ namespace
 	)
 	{
 		DisplayTextures textures;
+
 		for (const PictureSize size : ZERO_READBACK_BENCHMARK_SIZES)
 		{
 			DestroyWrapper(textures.m_Wrapped); // it shows the colour target the resize releases
+
 			if (!ResizeModelViewer(viewer, size.m_Width, size.m_Height))
 			{
 				Check(false, "the viewer takes the benchmark size");
@@ -1431,6 +1462,7 @@ namespace
 	void CheckZeroReadbackDisplay(const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Zero-readback display (SDL gpu renderer)\n");
+
 		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 		{
 			std::printf("  skipped: no video subsystem (%s)\n", SDL_GetError());
@@ -1453,6 +1485,7 @@ namespace
 		ModelViewer viewer;
 		bool hasViewer = false;
 		DisplayTextures textures;
+
 		if (gpuDevice == nullptr)
 		{
 			std::printf("  skipped: no SDL gpu renderer here (%s)\n", SDL_GetError());
@@ -1604,12 +1637,14 @@ int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	render::gputest::CommonOptions options;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		render::gputest::ParseCommonOption(argc, argv, i, options);
 	}
 
 	Device device;
+
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
@@ -1640,6 +1675,7 @@ int main(int argc, char** argv)
 
 	DestroyDevice(device);
 	const int exitCode = render::gputest::FinishTest(g_FailureCount);
+
 	if (exitCode == 0 && g_HasSkippedSection)
 	{
 		std::printf("SKIP: at least one section did not run\n");

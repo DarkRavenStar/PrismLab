@@ -162,12 +162,14 @@ namespace
 			ImGui::Render();
 
 			m_MovedNodeCount += static_cast<u32>(m_Events.m_MovedNodes.size());
+
 			if (!m_Events.m_MovedNodes.empty())
 			{
 				m_MoveDelta = m_Events.m_MoveDelta;
 			}
 
 			m_ContextMenuCount += m_Events.m_IsContextMenuRequested ? 1 : 0;
+
 			if (m_Events.m_IsContextMenuRequested)
 			{
 				m_ContextMenuNode = m_Events.m_ContextMenuNode;
@@ -188,6 +190,7 @@ namespace
 			m_CopyRequestCount += m_Events.m_IsCopyRequested ? 1 : 0;
 			m_CutRequestCount += m_Events.m_IsCutRequested ? 1 : 0;
 			m_DuplicateRequestCount += m_Events.m_IsDuplicateRequested ? 1 : 0;
+
 			if (m_Events.m_IsPasteRequested)
 			{
 				++m_PasteRequestCount;
@@ -429,6 +432,7 @@ namespace
 	f32 PanDuringFrames(HeadlessCanvas& canvas, u32 frames)
 	{
 		const f32 start = canvas.m_State.m_View.m_Pan.x;
+
 		for (u32 frame = 0; frame < frames; ++frame)
 		{
 			canvas.DrawFrame();
@@ -561,6 +565,7 @@ TEST_CASE("UiLongPressCancelsTheLeftDragAndOpensTheContextMenu")
 	io.AddMouseButtonEvent(LEFT_BUTTON, false);
 	io.AddMouseButtonEvent(RIGHT_BUTTON, true);
 	io.AddMouseButtonEvent(RIGHT_BUTTON, false);
+
 	for (i32 frame = 0; frame <= ui::DRAG_CANCEL_SETTLE_FRAMES + 2; ++frame)
 	{
 		canvas.DrawFrame();
@@ -654,6 +659,7 @@ TEST_CASE("UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu")
 
 	const ui::Vec2 start = canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f });
 	canvas.MoveMouse(start);
+
 	if (isSpaceHeld)
 	{
 		canvas.SetKey(ImGuiKey_Space, true);
@@ -663,6 +669,7 @@ TEST_CASE("UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu")
 	canvas.SetButton(button, true);
 	canvas.MoveMouse(start + ui::Vec2{ .x = DRAG_PIXELS, .y = DRAG_PIXELS });
 	canvas.SetButton(button, false);
+
 	if (isSpaceHeld)
 	{
 		canvas.SetKey(ImGuiKey_Space, false);
@@ -810,6 +817,7 @@ TEST_CASE("UiACardValueDraggedBackEndsOnExactlyItsStart")
 
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
+
 	for (const f32 offset : { 7.0f, 23.0f, DRAG_PIXELS, 11.0f, 0.0f })
 	{
 		canvas.MoveMouse(start + ui::Vec2{ .x = offset, .y = 0.0f });
@@ -937,6 +945,7 @@ TEST_CASE("UiAPickedUpLinkDroppedOnAnOverlayOrOutsideTheCanvasStays")
 				  .y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
 
 	const ui::Vec2 outside = canvasEnd + ui::Vec2{ .x = DRAG_PIXELS, .y = DRAG_PIXELS };
+
 	for (const ui::Vec2 release : { onMinimap, outside })
 	{
 		StartLinkPickUp(canvas);
@@ -1533,6 +1542,7 @@ TEST_CASE("CanvasDrawsTextAndPreviewsAtEveryZoom")
 	const u32 previewPixels[] = { IM_COL32(200, 100, 50, 255) };
 	canvas.m_Nodes[SOURCE_NODE].m_PreviewPixels = previewPixels;
 	canvas.m_Nodes[SOURCE_NODE].m_PreviewResolution = 1;
+
 	for (const f32 zoom : { 0.1f, 0.4f, 1.0f })
 	{
 		canvas.m_State.m_View.m_Zoom = zoom;
@@ -1546,6 +1556,7 @@ TEST_CASE("CanvasDrawsTextAndPreviewsAtEveryZoom")
 
 		canvas.m_Nodes[SOURCE_NODE].m_Title = "";
 		canvas.m_Nodes[TARGET_NODE].m_Title = "";
+
 		for (ui::SocketRow& socket : canvas.m_Sockets)
 		{
 			socket.m_Name = "";
@@ -1576,6 +1587,7 @@ TEST_CASE("TooltipSwitchHidesTheTooltipOfAHoveredItem")
 		ui::SetTooltipsShown(areShown);
 		ImVec2 centre = {};
 		bool isDrawn = false;
+
 		for (u32 frame = 0; frame < HOVER_FRAMES; ++frame)
 		{
 			ImGui::GetIO().AddMousePosEvent(centre.x, centre.y);
@@ -1653,9 +1665,11 @@ TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks"
 	CHECK(drawList->VtxBuffer[firstVertex + 2].uv.x == doctest::Approx(0.3f));
 	bool sawBegin = false;
 	bool sawEnd = false;
+
 	for (int command = firstCommand; command < drawList->CmdBuffer.Size; ++command)
 	{
 		const ImDrawCmd& drawCommand = drawList->CmdBuffer[command];
+
 		if (drawCommand.UserCallback == backend.m_BeginCallback)
 		{
 			sawBegin = true;

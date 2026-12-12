@@ -30,6 +30,7 @@ namespace platform
 	void SetContentUriHandler(const ContentUriHandler& handler)
 	{
 		u64 sequence = s_Sequence.load(std::memory_order_relaxed);
+
 		// take the write side (even -> odd) so concurrent writers serialise
 		while ((sequence & 1) != 0 ||
 			   !s_Sequence.compare_exchange_weak
@@ -54,6 +55,7 @@ namespace platform
 		for (;;)
 		{
 			const u64 before = s_Sequence.load(std::memory_order_acquire);
+
 			if ((before & 1) != 0)
 			{
 				continue; // a writer is mid-update
@@ -64,6 +66,7 @@ namespace platform
 			handler.m_Write = s_Write.load(std::memory_order_relaxed);
 			handler.m_UserData = s_UserData.load(std::memory_order_relaxed);
 			std::atomic_thread_fence(std::memory_order_acquire);
+
 			if (s_Sequence.load(std::memory_order_relaxed) == before)
 			{
 				return handler;

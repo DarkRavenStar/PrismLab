@@ -21,6 +21,7 @@ namespace editor
 			++gpu.m_DeviceCreateCount;
 			const render::DeviceDesc desc{ .m_ExternalSdlGpuDevice = gpu.m_ExternalSdlGpuDevice };
 			gpu.m_IsReady = render::CreateDevice(gpu.m_Device, desc);
+
 			if (!gpu.m_IsReady && gpu.m_ExternalSdlGpuDevice != nullptr)
 			{
 				// The renderer's device cannot take the shaders: a device of its own, and the panels read back as before.

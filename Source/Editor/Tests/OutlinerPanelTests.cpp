@@ -105,6 +105,7 @@ TEST_CASE("OutlinerDrawsTheRowsInViewFromAKeptTree")
 	editor::OutlinerPanel panel;
 	const scene::NodeHandle root = scene::CreateNode(panel.m_Scene, { .m_Name = "root" });
 	scene::NodeHandle last;
+
 	for (u32 child = 0; child < CHILD_COUNT; ++child)
 	{
 		last = scene::CreateNode(panel.m_Scene, { .m_Parent = root, .m_Name = "child" });
@@ -167,6 +168,7 @@ TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
 
 	editor::OutlinerPanel panel;
 	const scene::NodeHandle node = scene::CreateNode(panel.m_Scene, { .m_Name = "box" });
+
 	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
 	{
 		DrawFrame(panel);
@@ -214,6 +216,7 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 	editor::BindOutliner(panel, { .m_Registry = &registry });
 	const scene::NodeHandle node = scene::CreateNode(panel.m_Scene, { .m_Name = "box" });
 	editor::OutlinerSelect(panel, node, false);
+
 	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
 	{
 		DrawFrame(panel);
@@ -238,6 +241,7 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 
 	// The first height under the tree where a sideways drag records an edit is a drag field of the inspector.
 	f32 fieldY = -1.0f;
+
 	for (f32 y = DRAG_SCAN_TOP; y < WINDOW_SIZE && fieldY < 0.0f; y += DRAG_SCAN_STEP)
 	{
 		const u32 before = stepCount();
@@ -246,6 +250,7 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 		moveTo(DRAG_START_X + DRAG_DISTANCE, y);
 		moveTo(DRAG_START_X + 2.0f * DRAG_DISTANCE, y);
 		setButton(false);
+
 		if (stepCount() != before)
 		{
 			fieldY = y;
@@ -297,6 +302,7 @@ TEST_CASE("EveryInspectorFieldHasATooltip")
 		std::vector<ui::InspectorRow> rows;
 		ui::BuildInspectorRows(*type, rows);
 		CHECK(!rows.empty());
+
 		for (const ui::InspectorRow& row : rows)
 		{
 			if (row.m_Widget != ui::InspectorWidget::GROUP_END)
@@ -405,11 +411,13 @@ TEST_CASE("OutlinerShowsImportLinksReadOnly")
 	editor::OutlinerPanel panel;
 	editor::BindOutliner(panel, { .m_Registry = &registry });
 	u32 linkRowCount = 0;
+
 	for (const ui::InspectorRow& row : panel.m_NodeRecordRows)
 	{
 		const bool isLink =
 			row.m_FieldPath == "m_ModelInstance" || row.m_FieldPath == "m_SourceNode";
 		linkRowCount += isLink ? 1 : 0;
+
 		if (row.m_Widget != ui::InspectorWidget::GROUP_END)
 		{
 			INFO(row.m_FieldPath);
@@ -439,6 +447,7 @@ TEST_CASE("OutlinerLeavesAltHistoryKeysToTheWorkspace")
 	editor::OutlinerBeginRename(panel, node);
 	std::snprintf(panel.m_RenameBuffer, sizeof(panel.m_RenameBuffer), "%s", "second");
 	REQUIRE(editor::OutlinerCommitRename(panel));
+
 	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
 	{
 		DrawFrame(panel);
@@ -489,6 +498,7 @@ TEST_CASE("OutlinerDeleteWithCtrlOrAltDeletesNothing")
 	editor::OutlinerPanel panel;
 	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, "first");
 	editor::OutlinerSelect(panel, node, false);
+
 	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
 	{
 		DrawFrame(panel);

@@ -10,6 +10,7 @@ namespace
 	void RunUnchangedFrames(platform::IdleRedrawState& state, u32 count)
 	{
 		const platform::IdleRedrawFrame unchanged;
+
 		for (u32 frame = 0; frame < count; ++frame)
 		{
 			platform::NoteIdleRedrawFrame(state, unchanged);
@@ -33,6 +34,7 @@ TEST_CASE("idle redraw: no wait before m_IdleAfterFrames unchanged frames, then 
 TEST_CASE("idle redraw: every kind of change ends the idle state at once")
 {
 	const platform::IdleRedrawConfig config;
+
 	for (u32 kind = 0; kind < 4; ++kind)
 	{
 		platform::IdleRedrawState state;
@@ -56,6 +58,7 @@ TEST_CASE("idle redraw: a running animation never waits")
 	platform::IdleRedrawState state;
 	platform::IdleRedrawFrame animating;
 	animating.m_IsAnimating = true;
+
 	for (u32 frame = 0; frame < config.m_IdleAfterFrames * 10; ++frame)
 	{
 		platform::NoteIdleRedrawFrame(state, animating);

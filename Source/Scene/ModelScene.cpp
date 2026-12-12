@@ -11,6 +11,7 @@ namespace scene
 		LocalTransformComponent LocalFromNode(const render::ModelNode& node)
 		{
 			LocalTransformComponent local;
+
 			for (u32 i = 0; i < 3; ++i)
 			{
 				local.m_Position[i] = node.m_Translation[i];
@@ -59,6 +60,7 @@ namespace scene
 	{
 		const u32 firstRow = static_cast<u32>(scene.m_Parents.size());
 		std::vector<NodeHandle> nodeHandles(model.m_Nodes.size());
+
 		if (model.m_Nodes.empty())
 		{
 			const NodeHandle root = CreateNode
@@ -87,9 +89,11 @@ namespace scene
 		{
         // Instances per node, in file order.
 			std::vector<std::vector<u32>> instancesOfNode(model.m_Nodes.size());
+
 			for (u32 i = 0; i < model.m_Instances.size(); ++i)
 			{
 				const u32 node = model.m_Instances[i].m_Node;
+
 				if (node < instancesOfNode.size())
 				{
 					instancesOfNode[node].push_back(i);
@@ -101,6 +105,7 @@ namespace scene
 				const render::ModelNode& source = model.m_Nodes[n];
 				const std::vector<u32>& carried = instancesOfNode[n];
 				const bool hasParent = source.m_Parent != render::NO_INDEX;
+
 				// A node under a left out one is left out too: with a null parent it would become a root.
 				if (hasParent && nodeHandles[source.m_Parent].m_Generation == 0)
 				{
@@ -114,6 +119,7 @@ namespace scene
 				desc.m_SourceNode = n;
 				desc.m_ModelInstance = carried.empty() ? NO_LINK : carried[0];
 				nodeHandles[n] = CreateNode(scene, desc);
+
 				if (nodeHandles[n].m_Generation == 0) // past the depth limit
 				{
 					continue;
@@ -152,6 +158,7 @@ namespace scene
 		FlushStructure(scene);
 		SceneRuntime& runtime = scene.m_Runtime;
 		ExtractStats stats;
+
 		for (u32 renderRow : runtime.m_RemovedRenderRows)
 		{
 			render::RemoveInstance(instances, renderRow);
@@ -160,10 +167,12 @@ namespace scene
 
 		runtime.m_RemovedRenderRows.clear();
 		const render::ModelAsset& model = *binding.m_Model;
+
 		for (u32 row = 0; row < scene.m_Parents.size(); ++row)
 		{
 			const u32 link = scene.m_ModelInstances[row];
 			u32& renderRow = runtime.m_RenderRows[row];
+
 			if (link == NO_LINK || link >= model.m_Instances.size())
 			{
 				if (renderRow != NO_LINK)
@@ -186,6 +195,7 @@ namespace scene
 			}
 
 			const bool isShown = runtime.m_IsShown[row] != 0;
+
 			if (renderRow == NO_LINK)
 			{
 				if (!isShown)
@@ -247,9 +257,11 @@ namespace scene
 		FlushStructure(scene);
 		worlds.assign(instanceCount, core::Affine{});
 		shown.assign(instanceCount, 0);
+
 		for (u32 row = 0; row < scene.m_Parents.size(); ++row)
 		{
 			const u32 link = scene.m_ModelInstances[row];
+
 			if (link < instanceCount)
 			{
 				worlds[link] = scene.m_Runtime.m_Worlds[row];

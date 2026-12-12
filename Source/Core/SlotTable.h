@@ -115,6 +115,7 @@ namespace core
 	void ForEachLiveSlot(const SlotTable& table, Visitor&& visit)
 	{
 		const u32 summaryCount = GetSlotLiveWordCount(GetSlotLiveWordCount(table.m_Capacity));
+
 		for (u32 s = 0; s < summaryCount; ++s)
 		{
 			for (u64 summary = table.m_LiveSummary[s]; summary != 0; summary &= summary - 1)

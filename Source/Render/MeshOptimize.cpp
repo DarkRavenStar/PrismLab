@@ -52,6 +52,7 @@ namespace render
 			const u32 levelCount = std::min(options.m_LodCount, MAX_MESH_LODS);
 			std::vector<u32> current = mesh.m_Indices;
 			f32 accumulatedError = 0.0f;
+
 			for (u32 level = 0; level < levelCount; ++level)
 			{
 				const size_t target = std::max<size_t>
@@ -115,6 +116,7 @@ namespace render
 		MeshQuality quality;
 		quality.m_VertexCount = static_cast<u32>(mesh.m_Vertices.size());
 		quality.m_IndexCount = static_cast<u32>(mesh.m_Indices.size());
+
 		if (mesh.m_Indices.empty() || mesh.m_Vertices.empty())
 		{
 			return quality;
@@ -148,6 +150,7 @@ namespace render
 	{
 		MeshGeometry& mesh = primitive.m_Mesh;
 		const size_t vertexCount = mesh.m_Vertices.size();
+
 		if (mesh.m_Indices.size() < 3 || vertexCount == 0)
 		{
 			return;
@@ -222,6 +225,7 @@ namespace render
 		}
 
 		ComputeBoundingSphere(mesh);
+
 		if (options.m_LodCount > 0 && !mesh.m_Vertices.empty())
 		{
 			BuildLods(primitive, options);
@@ -255,6 +259,7 @@ namespace render
 		f64 afterAcmr = 0.0;
 		f64 beforeOverfetch = 0.0;
 		f64 afterOverfetch = 0.0;
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			const f64 beforeWeight = before[i].m_IndexCount;
@@ -299,6 +304,7 @@ namespace render
 	)
 	{
 		std::vector<f32> errors;
+
 		for (const MeshLod& lod : primitive.m_Lods)
 		{
 			errors.push_back(lod.m_Error);
@@ -324,15 +330,18 @@ namespace render
 	)
 	{
 		u32 chosen = 0;
+
 		if (!(maxErrorPixels > 0.0f))
 		{
 			return chosen;
 		}
 
 		const f32 safeDistance = std::fmax(distance, 1e-4f);
+
 		for (u32 level = 0; level < levelCount; ++level)
 		{
 			const f32 errorPixels = errors[level] * worldScale / safeDistance * pixelsPerWorldUnit;
+
 			if (errorPixels > maxErrorPixels)
 			{
 				break; // coarser levels have larger errors

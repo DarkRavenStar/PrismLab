@@ -132,6 +132,7 @@ namespace render
 
 			VkBuffer buffer = VK_NULL_HANDLE;
 			VmaAllocationInfo result = {};
+
 			if (vmaCreateBuffer
 				(
 					vk.m_Allocator,
@@ -180,6 +181,7 @@ namespace render
 			VmaAllocationCreateInfo allocationInfo = {};
 			allocationInfo.usage = isLazy ? VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED
 										  : VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+
 			if (vmaCreateImage
 				(
 					vk.m_Allocator,
@@ -254,6 +256,7 @@ namespace render
 			allocationInfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
 			allocationInfo.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
 			VmaAllocation allocation = nullptr;
+
 			if (vmaAllocateMemory
 				(
 					vk.m_Allocator,

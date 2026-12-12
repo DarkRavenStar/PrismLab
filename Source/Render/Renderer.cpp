@@ -133,6 +133,7 @@ namespace render
 		)
 		{
 			Device& device = *renderer.m_Device;
+
 			if (!HasTier(device.m_Capabilities, DEVICE_TIER_BINDLESS))
 			{
 				return;
@@ -143,6 +144,7 @@ namespace render
 														  : blobs.m_BindlessHeapVertexSpirv;
 			const std::vector<u8>& fragment = usesAddresses ? blobs.m_BindlessAddressFragmentSpirv
 															: blobs.m_BindlessHeapFragmentSpirv;
+
 			if (vertex.empty() || fragment.empty())
 			{
 				CORE_LOG_WARNING
@@ -378,6 +380,7 @@ namespace render
 			// renderer that never uploaded or fell behind the table's change log has no list to follow: those upload whole.
 			const bool canFollowLog = renderer.m_GeometryVersion != NO_GEOMETRY_VERSION &&
 				renderer.m_GeometryVersion >= meshes.m_ChangeLogBaseVersion;
+
 			if (vertexGrowth == core::BufferGrowth::RECREATED || !canFollowLog)
 			{
 				isGeometryUploaded &= UploadToBuffer
@@ -550,10 +553,12 @@ namespace render
 			Renderer& renderer = frame.m_Renderer;
 			Device& device = frame.m_Device;
 			InstanceTable& instances = frame.m_Instances;
+
 			for (const RowRange& range : renderer.m_RowRanges)
 			{
 				// Pack straight into the upload ring, in pieces that fit it.
 				const u32 pieceRows = UPLOAD_RING_BYTES / recordBytes / 2;
+
 				for (u32 done = 0; done < range.m_Count; done += pieceRows)
 				{
 					const RowRange piece =
@@ -636,6 +641,7 @@ namespace render
 				renderer.m_AreInstancesPacked != usesPackedInstances;
 			renderer.m_AreInstancesStale = false;
 			renderer.m_AreInstancesPacked = usesPackedInstances;
+
 			if (recreated)
 			{
 				// a new buffer holds nothing: upload every row
@@ -694,6 +700,7 @@ namespace render
 		{
 			PROFILE_ZONE("render::SyncTables");
 			Renderer& renderer = frame.m_Renderer;
+
 			// Sizes in u64 and growth through GrowBuffer (BufferGrowth.h): a table whose buffer cannot be grown is not uploaded
 			// (its version stays, so the next frame tries again) and the frame ends without drawing, instead of copying into a
 			// buffer that does not exist.
@@ -717,6 +724,7 @@ namespace render
 			}
 
 			bool recreated = false;
+
 			if (!SyncInstances(frame, dirtyRows, recreated))
 			{
 				return false;
@@ -899,6 +907,7 @@ namespace render
 				[&frame](FrameGraphPassBuilder& builder)
 				{
 					SetPassType(builder, FrameGraphPassType::TRANSFER);
+
 					for (const FrameGraphBuffer target : { frame.m_InstancesBuffer,
 														   frame.m_MaterialsBuffer,
 														   frame.m_VerticesBuffer,
@@ -964,6 +973,7 @@ namespace render
 		void AddParticlesPass(SceneFrame& frame)
 		{
 			Renderer& renderer = frame.m_Renderer;
+
 			if (renderer.m_Particles == nullptr)
 			{
 				return;
@@ -989,6 +999,7 @@ namespace render
 				[&frame](FrameGraphPassBuilder& builder)
 				{
 					SetPassType(builder, FrameGraphPassType::COMPUTE);
+
 					for (const FrameGraphBuffer output : { frame.m_ParticlesBuffer,
 														   frame.m_ParticleIndicesBuffer,
 														   frame.m_ParticleCounterBuffer,
@@ -1018,11 +1029,13 @@ namespace render
 		{
 			Renderer& renderer = frame.m_Renderer;
 			Device& device = frame.m_Device;
+
 			if (frame.m_UsesBindless)
 			{
 				// Bindless: one pipeline bind binds the heap; the tables are named by heap index or buffer address.
 				BindGraphicsPipeline(device, renderer.m_BindlessPipeline);
 				BindlessPushConstants push;
+
 				if (renderer.m_UsesBufferAddresses)
 				{
 					push.m_Instances = GetBufferAddress(device, renderer.m_Instances);
@@ -1042,6 +1055,7 @@ namespace render
 			{
 				GraphicsPipelineHandle fixedPipeline =
 					frame.m_UsesPackedInstances ? renderer.m_PackedPipeline : renderer.m_Pipeline;
+
 				if (frame.m_UsesEnvironment)
 				{
 					fixedPipeline = renderer.m_Environment.m_SurfacePipeline;
@@ -1069,6 +1083,7 @@ namespace render
 			Renderer& renderer = frame.m_Renderer;
 			Device& device = frame.m_Device;
 			const FrameConstants& constants = frame.m_FrameConstants;
+
 			if (hasMaterialBinding)
 			{
 				// Compiled material: slot 0 = its parameter block (the contract of Source/Material), slot 1 = frame constants.
@@ -1128,6 +1143,7 @@ namespace render
 			BindVertexBuffers(device, 0, vertexBuffers, 2);
 			// The scene tables' shared index buffer is 32-bit: one indirect draw list spans all its meshes.
 			BindIndexBuffer(device, renderer.m_Indices, IndexType::UINT32);
+
 			if (gpuOutputs != nullptr)
 			{
 				// One indexed indirect draw per non-empty mesh slot; with the indirect-count tier the GPU-written count bounds the
@@ -1181,6 +1197,7 @@ namespace render
 			);
 
 			PROFILE_ZONE("render::ForwardPass");
+
 			// Behind everything, so only in the pass that clears the target; a later phase draws over it.
 			if (frame.m_UsesEnvironment && isFirst)
 			{
@@ -1242,6 +1259,7 @@ namespace render
 			}
 
 			WriteColorAttachment(builder, frame.m_Target, colorAttachment);
+
 			if (isFirst)
 			{
 				frame.m_Depth = CreateTransientTexture
@@ -1260,6 +1278,7 @@ namespace render
 
 			depthAttachment.m_ClearValue.m_Value[0] = 1.0f;
 			WriteDepthAttachment(builder, frame.m_Depth, depthAttachment);
+
 			for (const FrameGraphBuffer input : { frame.m_InstancesBuffer,
 												  frame.m_MaterialsBuffer,
 												  frame.m_VerticesBuffer,
@@ -1352,6 +1371,7 @@ namespace render
 			resolved.m_DepthWidth = renderer.m_Width;
 			resolved.m_DepthHeight = renderer.m_Height;
 			resolved.m_DepthBias = renderer.m_Occlusion.m_DepthBias;
+
 			for (u32 level = 0; level < resolved.m_LevelCount; ++level)
 			{
 				resolved.m_Levels[level] = ResolveGraphTexture(context, frame.m_HizLevels[level]);
@@ -1438,6 +1458,7 @@ namespace render
 				{
 					Renderer& renderer = frame.m_Renderer;
 					const f64 start = GetTimeInSeconds();
+
 					// One GPU time scope over the whole pyramid (timestamps tier): Device::m_LastFrameGpuTimings "HiZ".
 					if (pass == 0)
 					{
@@ -1445,6 +1466,7 @@ namespace render
 					}
 
 					TextureHandle levels[HIZ_LEVELS_PER_PASS];
+
 					for (u32 slot = 0; slot < passLevelCount; ++slot)
 					{
 						levels[slot] =
@@ -1492,6 +1514,7 @@ namespace render
 					ReadBuffer(builder, frame.m_CullRecordsBuffer);
 					ReadBuffer(builder, frame.m_MeshRecordsBuffer);
 					ReadBuffer(builder, frame.m_HistoryBuffer);
+
 					for (u32 level = 0; level < levelCount; ++level)
 					{
 						SampleTexture(builder, frame.m_HizLevels[level]);
@@ -1521,6 +1544,7 @@ namespace render
 				{
 					SetPassType(builder, FrameGraphPassType::COMPUTE);
 					ReadBuffer(builder, frame.m_CullRecordsBuffer);
+
 					for (u32 level = 0; level < levelCount; ++level)
 					{
 						SampleTexture(builder, frame.m_HizLevels[level]);
@@ -1608,6 +1632,7 @@ namespace render
 			);
 
 			MarkOutput(frame.m_Graph, frame.m_Target);
+
 			if (!frame.m_UsesGpuCulling)
 			{
 				AddForwardPass(frame, "Forward", true, -1, true);
@@ -1664,6 +1689,7 @@ namespace render
 		{
 			Renderer& renderer = frame.m_Renderer;
 			FrameGraphExecuteResult executed;
+
 			if (CompileFrameGraph(frame.m_Graph, renderer.m_FrameGraphPool))
 			{
 				executed = ExecuteFrameGraph
@@ -1734,6 +1760,7 @@ namespace render
 			const u32 slots = frame.m_Renderer.m_GpuCuller.m_MeshSlotCount;
 			const u32 buckets = frame.m_Renderer.m_GpuCuller.m_BucketCount;
 			stats.m_InstancesVisible += state[GpuCullStateExtraWord(buckets, CULL_STATE_TOTAL)];
+
 			// a bucket is (level, mesh slot): level * slots + slot
 			for (u32 bucket = 0; bucket < buckets && slots > 0; ++bucket)
 			{
@@ -1965,6 +1992,7 @@ namespace render
 
 		renderer.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
 		CreateBindlessPipeline(renderer, blobs, pipeline);
+
 		if (!blobs.m_PackedVertexSpirv.empty() || !blobs.m_PackedVertexDxil.empty())
 		{
 			renderer.m_PackedVertexShader = CreateShader
@@ -2049,6 +2077,7 @@ namespace render
 		// The colour target is the only kept resource of the picture's size: depth and the Hi-Z levels are transients of the
 		// frame graph, declared from m_Width and m_Height every frame, and the culler's buffers follow the instance count.
 		const TextureHandle resized = CreatePreviewColorTarget(*renderer.m_Device, width, height);
+
 		if (core::IsNullHandle(resized))
 		{
 			return false;
@@ -2072,6 +2101,7 @@ namespace render
 		}
 
 		stats.m_FrameDataSlotCount = 0;
+
 		for (u32 slot = 0; slot < FRAME_SLOT_COUNT; ++slot)
 		{
 			stats.m_FrameDataPeakBytes[slot] = 0;
@@ -2106,6 +2136,7 @@ namespace render
 	)
 	{
 		PROFILE_ZONE("render::RenderScene");
+
 		if (renderer.m_Context.m_Jobs == nullptr)
 		{
 			CORE_LOG_ERROR
@@ -2118,6 +2149,7 @@ namespace render
 
 		Device& device = *renderer.m_Device;
 		const f64 frameStart = GetTimeInSeconds();
+
 		if (!BeginFrame(device))
 		{
 			return false;
@@ -2130,6 +2162,7 @@ namespace render
 		ChooseFramePath(frame);
 		const f64 syncStart = GetTimeInSeconds();
 		u32 dirtyRows = 0;
+
 		if (!SyncTables(frame, dirtyRows) || !PrepareDrawBuffers(frame))
 		{
 			return AbandonFrame(device);
@@ -2161,12 +2194,14 @@ namespace render
 		stats.m_AttachmentBytes = frame.m_Graph.m_Stats.m_AttachmentBytes;
 		const bool isSubmitted = EndFrame(device, executed.m_ReadbackTexture, readback);
 		CopyFrameDataStats(device, stats);
+
 		if (renderer.m_Particles != nullptr)
 		{
 			NoteParticleFrameEnd(*renderer.m_Particles, isSubmitted);
 		}
 
 		const bool ok = isSubmitted && executed.m_Ok;
+
 		if (frame.m_UsesGpuCulling && renderer.m_StateReadback.size() >= stateBytes)
 		{
 			CollectCullStats(frame, stateBytes);

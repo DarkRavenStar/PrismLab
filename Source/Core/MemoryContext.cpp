@@ -75,6 +75,7 @@ namespace core
 	FrameArenas CreateFrameArenas(u64 reservePerFrame)
 	{
 		FrameArenas frames;
+
 		for (Arena& arena : frames.m_Arenas)
 		{
 			arena = CreateVirtualArena(reservePerFrame);
@@ -151,6 +152,7 @@ namespace core
 		}
 
 		scratch.m_SlotCount = slotCount;
+
 		for (u64 i = 0; i < count; ++i)
 		{
 			if (scratch.m_Arenas[i].m_Base == nullptr) // the address space reservation was refused
@@ -167,12 +169,14 @@ namespace core
 	void DestroyScratchArenas(ScratchArenas& scratch)
 	{
 		const u64 count = static_cast<u64>(scratch.m_SlotCount) * SCRATCH_ARENAS_PER_THREAD;
+
 		for (u64 i = 0; i < count; ++i)
 		{
 			DestroyArena(scratch.m_Arenas[i]);
 		}
 
 		Free(scratch.m_Allocator, scratch.m_Arenas, sizeof(Arena) * count, alignof(Arena));
+
 		for (u32 i = 0; i < scratch.m_SlotCount; ++i)
 		{
 			scratch.m_SlotOwners[i].~ScratchSlotOwner();
@@ -227,6 +231,7 @@ namespace core
 		ScratchSlotOwner& owner = scratch.m_SlotOwners[threadIndex];
 		const std::uintptr_t self = CurrentScratchThreadToken();
 		std::uintptr_t expected = 0;
+
 		if (owner.m_Thread.load(std::memory_order_relaxed) == self)
 		{
 			++owner.m_OpenScopeCount; // a nested scope of the same thread
@@ -253,6 +258,7 @@ namespace core
 		}
 
 		ScratchSlotOwner& owner = scratch.m_SlotOwners[threadIndex];
+
 		if (owner.m_Thread.load(std::memory_order_relaxed) == CurrentScratchThreadToken() &&
 			--owner.m_OpenScopeCount == 0)
 		{

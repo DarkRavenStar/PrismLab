@@ -73,6 +73,7 @@ namespace render
 		)
 		{
 			const TangentJob& job = *static_cast<const TangentJob*>(context->m_pUserData);
+
 			if (job.m_UvSet == 0)
 			{
 				std::memcpy(out, CornerVertex(job, face, corner).m_Uv, 2 * sizeof(f32));
@@ -119,6 +120,7 @@ namespace render
 	{
 		MeshGeometry& mesh = primitive.m_Mesh;
 		const size_t cornerCount = mesh.m_Indices.size();
+
 		if (cornerCount < 3 || mesh.m_Vertices.empty() || uvSet > 1 ||
 			(uvSet == 1 && primitive.m_SecondUv.size() != mesh.m_Vertices.size() * 2))
 		{
@@ -139,6 +141,7 @@ namespace render
 		SMikkTSpaceContext context = {};
 		context.m_pInterface = &callbacks;
 		context.m_pUserData = &job;
+
 		if (genTangSpaceDefault(&context) == 0)
 		{
 			return false;
@@ -149,6 +152,7 @@ namespace render
 		std::vector<Vertex> cornerVertices(cornerCount);
 		std::vector<f32> cornerSecondUv;
 		const bool hasSecondUv = primitive.m_SecondUv.size() == mesh.m_Vertices.size() * 2;
+
 		if (hasSecondUv)
 		{
 			cornerSecondUv.resize(cornerCount * 2);
@@ -158,6 +162,7 @@ namespace render
 		{
 			const u32 vertexIndex = mesh.m_Indices[corner];
 			cornerVertices[corner] = mesh.m_Vertices[vertexIndex];
+
 			if (hasSecondUv)
 			{
 				std::memcpy
@@ -220,6 +225,7 @@ namespace render
 		);
 
 		std::vector<f32> newSecondUv;
+
 		if (hasSecondUv)
 		{
 			newSecondUv.resize(uniqueCount * 2);
@@ -252,11 +258,13 @@ namespace render
 		std::vector<u32> verticesAfter(count, 0);
 		// Which primitives need tangents: a normal map on the material and none in the file. Only those become tasks.
 		std::vector<u32> candidates;
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			const ModelPrimitive& primitive = model.m_Primitives[i];
 			verticesBefore[i] = static_cast<u32>(primitive.m_Mesh.m_Vertices.size());
 			verticesAfter[i] = verticesBefore[i];
+
 			if (primitive.m_Tangents.empty() && primitive.m_Material != NO_INDEX &&
 				primitive.m_Material < model.m_Materials.size() &&
 				model.m_Materials[primitive.m_Material].m_NormalTexture.m_Image != NO_INDEX)
@@ -283,6 +291,7 @@ namespace render
 		jobs::ParallelFor(jobSystem, "generate tangents", candidateCount, 1, generateRange);
 		TangentReport report;
 		report.m_PrimitiveCount = count;
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			report.m_GeneratedCount += wasGenerated[i];

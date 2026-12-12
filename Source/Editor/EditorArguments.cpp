@@ -126,6 +126,7 @@ namespace editor_host
 		}
 
 		options.m_ScreenshotAfterFrames = std::max(storage.m_ScreenshotAfterFrames, 1);
+
 		if (storage.m_IsFullscreen && !storage.m_Size.empty())
 		{
 			std::fprintf(stderr, "prismlab_editor: --size and --fullscreen cannot be combined\n");
@@ -174,6 +175,7 @@ namespace editor_host
 		options.m_DemoName = storage.m_DemoName.c_str();
 		options.m_Workspace.m_SelectNodes = storage.m_SelectNodes.c_str();
 		options.m_Workspace.m_OpenPanel = storage.m_OpenPanel.c_str();
+
 		if (storage.m_Zoom > 0.0f)
 		{
 			options.m_Workspace.m_HasZoom = true;

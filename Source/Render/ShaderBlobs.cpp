@@ -18,6 +18,7 @@ namespace render
 	{
 		char path[MAX_BLOB_PATH_LENGTH];
 		const int length = std::snprintf(path, sizeof path, "%s/%s", directory, fileName);
+
 		if (length < 0 || static_cast<size_t>(length) >= sizeof path)
 		{
 			return false;
@@ -25,6 +26,7 @@ namespace render
 
 		size_t size = 0;
 		void* data = SDL_LoadFile(path, &size);
+
 		if (data == nullptr)
 		{
 			return false;

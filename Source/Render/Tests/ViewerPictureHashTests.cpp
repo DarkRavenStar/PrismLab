@@ -118,6 +118,7 @@ TEST_CASE("LightsAddedAgainNewestRemovedFirstKeepThePictureHash")
 	HashedViewer hashed;
 	const ViewerCamera camera;
 	const u64 before = HashViewerPicture(hashed.m_Viewer, camera);
+
 	for (u32 frame = 0; frame < 3; ++frame)
 	{
 		for (size_t i = hashed.m_Lights.size(); i-- > 0;)

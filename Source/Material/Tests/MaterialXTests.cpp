@@ -44,10 +44,12 @@ namespace
 	std::string ReadText(const fs::path& path)
 	{
 		std::string text;
+
 		if (std::FILE* f = std::fopen(path.string().c_str(), "rb"))
 		{
 			char buffer[4096];
 			size_t count = 0;
+
 			while ((count = std::fread(buffer, 1, sizeof(buffer), f)) > 0)
 			{
 				text.append(buffer, count);
@@ -71,6 +73,7 @@ namespace
 	{
 		const fs::path path = fs::path(PRISMLAB_MATERIAL_TEST_DIRECTORY) / "Golden" / name;
 		const bool isUnderCtest = std::getenv("DASHBOARD_TEST_FROM_CTEST") != nullptr;
+
 		if (std::getenv("MATERIAL_UPDATE_GOLDEN") && isUnderCtest)
 		{
 			std::printf
@@ -85,6 +88,7 @@ namespace
 		if (std::getenv("MATERIAL_UPDATE_GOLDEN"))
 		{
 			std::FILE* f = std::fopen(path.string().c_str(), "wb");
+
 			if (!f)
 			{
 				std::printf("golden open failed: %s\n", path.string().c_str());
@@ -94,6 +98,7 @@ namespace
 
 			const size_t written = std::fwrite(text.data(), 1, text.size(), f);
 			const int closeResult = std::fclose(f);
+
 			if (written != text.size() || closeResult != 0)
 			{
 				std::printf
@@ -123,6 +128,7 @@ namespace
 		}
 
 		const std::string want = ReadText(path);
+
 		if (want != text)
 		{
 			std::printf
@@ -166,6 +172,7 @@ namespace
 	u32 FindNode(const MaterialDescription& description, const char* kindName, u32 occurrence = 0)
 	{
 		const u32 kind = FindNodeType(Catalog(), kindName);
+
 		for (u32 i = 0; i < description.m_Nodes.size(); ++i)
 		{
 			if (description.m_Nodes[i].m_Type == kind && occurrence-- == 0)
@@ -249,6 +256,7 @@ namespace
 		IR ir;
 		std::vector<Diagnostic> diagnostics;
 		isOk = isOk && Lower(g, Catalog(), defaults, { .m_BakeDefaults = true }, ir, diagnostics);
+
 		if (isOk)
 		{
 			Optimize(ir);
@@ -329,6 +337,7 @@ TEST_CASE("MaterialXDocumentReadsWritesAndRejects")
 	}
 
 	std::string deep = "<materialx version=\"1.39\">";
+
 	for (u32 i = 0; i < 400; ++i)
 	{
 		deep += "<nodegraph name=\"g" + std::to_string(i) + "\">";
@@ -738,6 +747,7 @@ TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 	// Every prefix of a real file either imports or fails with an ERROR; never a crash.
 	const std::string text = Fixture("open_pbr_basic.mtlx");
 	REQUIRE(!text.empty());
+
 	for (size_t length = 0; length < text.size(); ++length)
 	{
 		Report truncatedReport;
@@ -963,6 +973,7 @@ TEST_CASE("BatchImportAndExportRunOnTheCallersJobSystem")
 
 	std::vector<ImportBatchItem> serial(8);
 	std::vector<ImportBatchItem> parallel(8);
+
 	for (u32 i = 0; i < 8; ++i)
 	{
 		serial[i].m_Text = parallel[i].m_Text = files[i % 4];
@@ -971,6 +982,7 @@ TEST_CASE("BatchImportAndExportRunOnTheCallersJobSystem")
 	jobs::JobSystem system({ .m_WorkerThreadCount = 3 });
 	ImportMaterialXBatch(serial, Catalog(), nullptr);
 	ImportMaterialXBatch(parallel, Catalog(), &system);
+
 	for (u32 i = 0; i < 8; ++i)
 	{
 		std::string difference;
@@ -992,12 +1004,14 @@ TEST_CASE("BatchImportAndExportRunOnTheCallersJobSystem")
 	}
 
 	std::vector<ExportBatchItem> exports(8);
+
 	for (u32 i = 0; i < 8; ++i)
 	{
 		exports[i].m_Description = &serial[i].m_Description;
 	}
 
 	ExportMaterialXBatch(exports, Catalog(), &system);
+
 	for (u32 i = 0; i < 8; ++i)
 	{
 		std::string again;
@@ -1234,6 +1248,7 @@ TEST_CASE("ImportKeepsNamedTextureSlotsFree")
 		"<input name=\"base_color\" type=\"color3\" nodename=\"named\" />"
 		"<input name=\"emission_color\" type=\"color3\" nodename=\"foreign\" />"
 		"<input name=\"emission_luminance\" type=\"float\" value=\"1\" /></open_pbr_surface></materialx>";
+
 	for (const std::string& images : { named + foreign, foreign + named })
 	{
 		MaterialDescription d;
@@ -1380,6 +1395,7 @@ TEST_CASE("CatalogueCarriesTheMaterialXMapping")
 
 	const u32 separate = FindNodeType(c, "SeparateXyz");
 	CHECK(c.m_Sockets.m_MaterialXName[c.m_OutputBegin[separate] + 2] == "outz");
+
 	// every catalogue kind is mapped, so none is ever skipped on export
 	for (u32 kind = 0; kind < c.Count(); ++kind)
 	{

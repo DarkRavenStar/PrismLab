@@ -9,6 +9,7 @@ namespace
 	u32 PbrFeaturesOf(const render::ModelMaterial& material)
 	{
 		u32 features = 0;
+
 		if (material.m_NormalTexture.m_Image != render::NO_INDEX)
 		{
 			features |= render::PBR_FEATURE_NORMAL_MAP;
@@ -23,6 +24,7 @@ namespace
 		if (material.m_ClearcoatFactor > 0.0f)
 		{
 			features |= render::PBR_FEATURE_CLEARCOAT;
+
 			if (material.m_ClearcoatNormalTexture.m_Image != render::NO_INDEX)
 			{
 				features |= render::PBR_FEATURE_CLEARCOAT_NORMAL;
@@ -67,6 +69,7 @@ namespace render
 		constants.m_MetalRoughNormalOcclusion[1] = material.m_Roughness;
 		constants.m_MetalRoughNormalOcclusion[2] = material.m_NormalScale;
 		constants.m_MetalRoughNormalOcclusion[3] = material.m_OcclusionStrength;
+
 		for (u32 c = 0; c < 3; ++c)
 		{
 			constants.m_EmissiveCutoff[c] = material.m_Emissive[c] * material.m_EmissiveStrength;
@@ -102,6 +105,7 @@ namespace render
 		);
 
 		u32 uvSetBits = 0;
+
 		for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 		{
 			const ModelTextureSlot& texture = PbrSlotOf(material, slot);
@@ -115,6 +119,7 @@ namespace render
 			f32* translation = &constants.m_UvTranslation[slot / 2][(slot % 2) * 2];
 			translation[0] = matrix[2];
 			translation[1] = matrix[5];
+
 			if (texture.m_TexCoord == 1)
 			{
 				uvSetBits |= 1u << slot;

@@ -53,6 +53,7 @@ namespace editor
 	void RequestModelLoad(ModelLoad& load, const char* path, const ModelLoadSettings& settings)
 	{
 		const std::string requestedPath = path != nullptr ? path : "";
+
 		if (load.m_Stage == ModelLoadStage::IDLE || load.m_Stage == ModelLoadStage::READY ||
 			load.m_Stage == ModelLoadStage::FAILED)
 		{
@@ -71,6 +72,7 @@ namespace editor
 	{
 		const bool isDone = jobs::IsCounterDone(load.m_Counter);
 		const i32 pendingCount = load.m_Counter.m_PendingCount.load(std::memory_order_acquire);
+
 		if (!isDone && (load.m_Stage != ModelLoadStage::PREPARING || pendingCount >= 2))
 		{
 			return;

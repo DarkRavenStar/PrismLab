@@ -70,6 +70,7 @@ namespace editor
 	{
 		inspector.m_Type = reflect::FindType(registry, "editor::NodeSettings");
 		inspector.m_Rows.clear();
+
 		if (inspector.m_Type != nullptr)
 		{
 			ui::BuildInspectorRows(*inspector.m_Type, inspector.m_Rows);
@@ -98,6 +99,7 @@ namespace editor
 		// workspace hands them to the document as field-level undo steps (NodeFieldEdit.h).
 		const size_t firstEdit = edits.size();
 		ui::DrawInspector(inspector.m_Rows, &settings, inspector.m_Type->m_Id, edits);
+
 		for (size_t i = firstEdit; i < edits.size(); ++i)
 		{
 			ui::ApplyFieldEdit(&settings, edits[i], true);

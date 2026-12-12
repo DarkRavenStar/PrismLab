@@ -88,6 +88,7 @@ namespace
 			const f32 distance = plane[0] * instances.m_BoundsX[row] +
 				plane[1] * instances.m_BoundsY[row] + plane[2] * instances.m_BoundsZ[row] +
 				plane[3];
+
 			if (instances.m_PassMask[row] != 0 &&
 				std::abs(distance + instances.m_BoundsRadius[row]) < PLANE_ROUNDING_MARGIN)
 			{
@@ -103,10 +104,12 @@ namespace
 	void MovePlanesOffTouchingSpheres(const InstanceTable& instances, core::Frustum& frustum)
 	{
 		bool isClear = true;
+
 		for (u32 plane = 0; plane < FRUSTUM_PLANE_COUNT; ++plane)
 		{
 			f32(&values)[4] = frustum.m_Planes[plane];
 			u32 row = FindSphereTouchingPlane(instances, values);
+
 			for (u32 attempt = 0; attempt < PLANE_SHIFT_TRIES && row != NO_TOUCHING_ROW; ++attempt)
 			{
 				values[3] += PLANE_SHIFT;
@@ -153,12 +156,14 @@ namespace
 			RecordGpuCullHistory(culler, view, pyramid);
 
 		GpuCullReadbackBytes rawReadbacks[CULL_OUTPUT_SET_COUNT];
+
 		for (u32 set = 0; set < CULL_OUTPUT_SET_COUNT && isRecorded; ++set)
 		{
 			QueueGpuCullReadback(culler, rawReadbacks[set], set);
 		}
 
 		const bool isDone = EndFrame(device, {}, nullptr);
+
 		for (u32 set = 0; set < CULL_OUTPUT_SET_COUNT && isRecorded; ++set)
 		{
 			out[set] = DecodeGpuCull(culler, rawReadbacks[set]);
@@ -190,12 +195,14 @@ namespace
 			RecordGpuCullPhase(culler, view, GpuCullPhase::OCCLUSION_PHASE_2, nullptr);
 
 		GpuCullReadbackBytes rawReadback;
+
 		if (isRecorded)
 		{
 			QueueGpuCullReadback(culler, rawReadback, PHASE_2_OUTPUT_SET);
 		}
 
 		const bool isDone = EndFrame(device, {}, nullptr);
+
 		if (isRecorded)
 		{
 			out = DecodeGpuCull(culler, rawReadback);
@@ -213,6 +220,7 @@ namespace
 	)
 	{
 		const size_t meshSlotCount = result.m_Counts.size();
+
 		if (result.m_Total != expectedRows.size() ||
 			result.m_Visible.size() != expectedRows.size() ||
 			result.m_Offsets.size() != meshSlotCount ||
@@ -222,6 +230,7 @@ namespace
 		}
 
 		std::vector<std::vector<u32>> expectedPerMesh(meshSlotCount);
+
 		for (const u32 row : expectedRows)
 		{
 			if (instances.m_Mesh[row] >= meshSlotCount)
@@ -233,9 +242,11 @@ namespace
 		}
 
 		u32 running = 0;
+
 		for (size_t meshSlot = 0; meshSlot < meshSlotCount; ++meshSlot)
 		{
 			const u32 count = static_cast<u32>(expectedPerMesh[meshSlot].size());
+
 			if (result.m_Counts[meshSlot] != count || result.m_Offsets[meshSlot] != running ||
 				result.m_DrawInstanceCounts[meshSlot] != count ||
 				result.m_DrawFirstInstances[meshSlot] != running)
@@ -299,6 +310,7 @@ namespace
 		// A handful of instances can all fall on one side of the moved plane, and then one phase has no rows to prove anything
 		// with. The default scene has enough of them, so there an empty side is a failure.
 		const bool isSplit = !narrowRows.empty() && !otherRows.empty();
+
 		if (isSplit || InstanceRowCount(scene.m_Instances) >= DEFAULT_INSTANCE_COUNT)
 		{
 			Check(isSplit, "the narrower view keeps a part of the full view's rows");
@@ -312,6 +324,7 @@ namespace
 		}
 
 		GpuCuller culler; // its own: the history starts empty
+
 		if (!CreateGpuCuller(culler, device, shaderDirectory))
 		{
 			Check(false, "culler for the occlusion phases created");
@@ -392,6 +405,7 @@ namespace
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		const RenderContext renderContext{ .m_Jobs = &jobSystem };
 		Renderer renderer;
+
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
 			!CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext) ||
 			!EnableGpuCulling(renderer, shaderDirectory))
@@ -466,9 +480,11 @@ namespace
 		u64 sum = 0;
 		u32 offPixelCount = 0;
 		u32 coloredPixelCount = 0;
+
 		for (size_t p = 0; p + 3 < cpuImage.size() && p < gpuImage.size(); p += 4)
 		{
 			u32 worst = 0;
+
 			for (u32 c = 0; c < 3; ++c)
 			{
 				const u32 d = static_cast<u32>
@@ -520,6 +536,7 @@ namespace
 		const RenderContext renderContext{ .m_Jobs = &jobSystem };
 		Renderer first;
 		Renderer second;
+
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
 			!CreateRenderer(first, device, SIZE, SIZE, blobs, renderContext) ||
 			!CreateRenderer(second, device, SIZE, SIZE, blobs, renderContext))
@@ -571,6 +588,7 @@ namespace
 		const u32 rowCount = InstanceRowCount(scene.m_Instances);
 		std::vector<u32> rows(rowCount);
 		std::vector<core::Affine> transforms(rowCount);
+
 		for (u32 row = 0; row < rowCount; ++row)
 		{
 			rows[row] = row;
@@ -607,6 +625,7 @@ namespace
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		const RenderContext renderContext{ .m_Jobs = &jobSystem };
 		Renderer renderer;
+
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
 			!CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext))
 		{
@@ -616,6 +635,7 @@ namespace
 		}
 
 		Check(!core::IsNullHandle(renderer.m_PackedPipeline), "the packed-record pipeline exists");
+
 		if (!core::IsNullHandle(renderer.m_BindlessPipeline))
 		{
 			// The bindless pipeline reads InstanceGpu, so the switch has no effect on this backend.
@@ -687,9 +707,11 @@ namespace
 
 		u64 sum = 0;
 		u32 offPixelCount = 0;
+
 		for (size_t p = 0; p + 3 < fullImage.size() && p < packedImage.size(); p += 4)
 		{
 			u32 worst = 0;
+
 			for (u32 c = 0; c < 3; ++c)
 			{
 				const u32 d = static_cast<u32>(std::abs
@@ -736,9 +758,11 @@ namespace
 		constexpr u32 SPHERE_DISC_COUNT = 40;
 		u32 liveCounts[2] = {};
 		u32 indirectInstanceCount = 0;
+
 		for (u32 run = 0; run < 2; ++run)
 		{
 			ParticleSystem particles;
+
 			if (!CreateParticles
 				(
 					particles,
@@ -754,9 +778,11 @@ namespace
 
 			std::vector<u8> drawArguments;
 			bool ok = true;
+
 			for (u32 step = 0; step < SPHERE_DISC_COUNT && ok; ++step)
 			{
 				ok = BeginFrame(device) && RecordParticles(particles, 1.0f / 60.0f, true);
+
 				if (step + 1 == SPHERE_DISC_COUNT)
 				{
 					QueueBufferReadback
@@ -773,6 +799,7 @@ namespace
 
 			Check(ok, "forty steps recorded and submitted");
 			liveCounts[run] = ParticleLiveCount(particles);
+
 			if (run == 0 && drawArguments.size() >= sizeof(DrawIndexedArguments))
 			{
 				DrawIndexedArguments command;
@@ -806,6 +833,7 @@ namespace
 
 		Check(liveCounts[0] == liveCounts[1], "two runs give the same live count (deterministic)");
 		ParticleSystem silent;
+
 		if (CreateParticles
 			(
 				silent,
@@ -840,6 +868,7 @@ namespace
 	)
 	{
 		const u32 count = ParticleLiveCount(system);
+
 		if (static_cast<size_t>(count) * sizeof(u32) > listBytes.size())
 		{
 			return false;
@@ -878,6 +907,7 @@ namespace
 		device.m_Capabilities.m_Tiers = tiers;
 		std::vector<u32> withWavesRows;
 		std::vector<u32> perParticleRows;
+
 		for (u32 step = 0; step < STEP_COUNT && isEqual; ++step)
 		{
 			std::vector<u8> withWavesBytes;
@@ -901,6 +931,7 @@ namespace
 			isEqual = isEqual && ReadSortedLiveList(withWaves, withWavesBytes, withWavesRows) &&
 				ReadSortedLiveList(perParticle, perParticleBytes, perParticleRows) &&
 				withWavesRows == perParticleRows;
+
 			if (!isEqual)
 			{
 				std::printf
@@ -936,6 +967,7 @@ namespace
 		instances.m_Mesh.resize(ROW_COUNT);
 		instances.m_MeshGeneration.resize(ROW_COUNT);
 		instances.m_Material.resize(ROW_COUNT);
+
 		if (!BeginFrame(device))
 		{
 			Check(false, "frame begun");
@@ -961,6 +993,7 @@ int main(int argc, char** argv)
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	render::gputest::CommonOptions options;
 	u32 instanceCount = DEFAULT_INSTANCE_COUNT;
+
 	for (int i = 1; i < argc; ++i)
 	{
 		if (render::gputest::ParseCommonOption(argc, argv, i, options))
@@ -975,6 +1008,7 @@ int main(int argc, char** argv)
 	}
 
 	Device device;
+
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
@@ -983,6 +1017,7 @@ int main(int argc, char** argv)
 	char shaderDirectory[512];
 	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 	GpuCuller culler;
+
 	if (!CreateGpuCuller(culler, device, shaderDirectory))
 	{
 		std::printf("SKIP: compute culling shaders missing or compute pipelines not available\n");
@@ -1009,12 +1044,14 @@ int main(int argc, char** argv)
 	std::vector<u32> cpuRows;
 	CullInstances(scene.m_Instances, view, cpuRows);
 	u32 meshSlotCount = 0;
+
 	for (u32 i = 0; i < scene.m_Meshes.m_Pool.m_Slots.m_Capacity; ++i)
 	{
 		meshSlotCount = core::IsSlotInUse(scene.m_Meshes.m_Pool.m_Slots, i) ? i + 1 : meshSlotCount;
 	}
 
 	std::vector<std::vector<u32>> cpuPerMesh(meshSlotCount);
+
 	for (const u32 row : cpuRows)
 	{
 		cpuPerMesh[scene.m_Instances.m_Mesh[row]].push_back(row);
@@ -1035,6 +1072,7 @@ int main(int argc, char** argv)
 	bool offsetsEqual = gpuReadback.m_Offsets.size() == meshSlotCount;
 	bool argsEqual = gpuReadback.m_DrawInstanceCounts.size() == meshSlotCount;
 	u32 running = 0;
+
 	for (u32 meshSlot = 0; meshSlot < meshSlotCount && countsEqual && offsetsEqual && argsEqual;
 		 ++meshSlot)
 	{
@@ -1042,6 +1080,7 @@ int main(int argc, char** argv)
 		offsetsEqual &= gpuReadback.m_Offsets[meshSlot] == running;
 		argsEqual &= gpuReadback.m_DrawInstanceCounts[meshSlot] == cpuPerMesh[meshSlot].size() &&
 			gpuReadback.m_DrawFirstInstances[meshSlot] == running;
+
 		if (countsEqual && running + gpuReadback.m_Counts[meshSlot] <= gpuReadback.m_Visible.size())
 		{
 			std::vector<u32> bucket
@@ -1073,6 +1112,7 @@ int main(int argc, char** argv)
 
 	Check(argsEqual, "indirect draw arguments: instance count and first instance per mesh");
 	u32 nonEmptySlots = 0;
+
 	for (const std::vector<u32>& rows : cpuPerMesh)
 	{
 		nonEmptySlots += rows.empty() ? 0u : 1u;
@@ -1108,6 +1148,7 @@ int main(int argc, char** argv)
 
 	// Nothing inside the frustum.
 	CullView emptyView = view;
+
 	for (u32 p = 0; p < 6; ++p)
 	{
 		emptyView.m_Frustum.m_Planes[p][3] = -1e9f;

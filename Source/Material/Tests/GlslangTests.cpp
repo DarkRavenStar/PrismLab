@@ -38,6 +38,7 @@ namespace
 
 		std::vector<unsigned> words(blob.size() / 4);
 		std::memcpy(words.data(), blob.data(), blob.size());
+
 		if (words[0] != 0x07230203)
 		{
 			return {};
@@ -46,9 +47,11 @@ namespace
 		std::map<unsigned, Descriptor> decorations;
 		std::map<unsigned, unsigned> pointers, variables;
 		std::set<unsigned> sampledImages;
+
 		for (size_t i = 5; i < words.size();)
 		{
 			const unsigned count = words[i] >> 16, op = words[i] & 0xffff;
+
 			if (!count || i + count > words.size())
 			{
 				return {};
@@ -83,6 +86,7 @@ namespace
 		}
 
 		std::vector<Descriptor> result;
+
 		for (const auto& [id, decoration] : decorations)
 		{
 			if (decoration.m_Set == ~0u || decoration.m_Binding == ~0u)
@@ -92,6 +96,7 @@ namespace
 
 			Descriptor d = decoration;
 			auto variable = variables.find(id);
+
 			if (variable != variables.end())
 			{
 				auto pointer = pointers.find(variable->second);
@@ -114,9 +119,11 @@ namespace
 
 		std::vector<unsigned> words(blob.size() / 4);
 		std::memcpy(words.data(), blob.data(), blob.size());
+
 		for (size_t i = 5; i < words.size();)
 		{
 			const unsigned count = words[i] >> 16, op = words[i] & 0xffff;
+
 			if (!count || i + count > words.size())
 			{
 				return false;
@@ -167,10 +174,12 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 	const size_t end = renderer.find(")\";", begin + start.size());
 	REQUIRE(end != std::string::npos);
 	const std::string wrapper = renderer.substr(begin + start.size(), end - begin - start.size());
+
 	for (const char* name : { "full_parameters.hlsl", "texture_baked.hlsl" })
 	{
 		const std::string golden = ReadText(directory + "/Golden/" + name);
 		REQUIRE(!golden.empty());
+
 		for (const auto& stage : { std::pair{ "VSLit", "vs_6_0" },
 								   std::pair{ "MaterialPS", "ps_6_0" },
 								   std::pair{ "VSDump", "vs_6_0" },
@@ -184,6 +193,7 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 			INFO(name, " ", stage.first, " ", compiled.m_Message);
 			REQUIRE(compiled.m_IsOk);
 			const auto descriptors = Descriptors(compiled.m_Blob);
+
 			if (request.m_EntryPoint == "VSLit")
 			{
 				CHECK(HasDescriptor(descriptors, 0, 0));
@@ -193,6 +203,7 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 			else if (request.m_EntryPoint == "MaterialPS")
 			{
 				CHECK(HasDescriptor(descriptors, 3, 1));
+
 				if (std::string(name) == "full_parameters.hlsl")
 				{
 					CHECK(HasDescriptor(descriptors, 3, 0));
