@@ -442,4 +442,16 @@ with tempfile.TemporaryDirectory() as folder:
     Expect("blank keys: reflected members and the final return are separated", b"int m_A;\n\n    META_PROPERTY(skip)\n    int m_B;" in formatted_header and b"x += 1;\n\n    return x;" in formatted_header)
     twice = subprocess.run([CODEFORMAT, "--stdin", "--assume-filename=" + str(header)], input=formatted_header, capture_output=True, cwd=folder).stdout
     Expect("blank keys: a second run changes nothing", twice == formatted_header)
+# BlankBeforeBlocks: a control statement after a statement gets a blank line; else-if and do-while stay.
+with tempfile.TemporaryDirectory() as folder:
+    (pathlib.Path(folder) / ".codeformat").write_text("Version: 1\nBlankBeforeBlocks: true\n", encoding="utf-8")
+    blocks_src = (b"void F(int x)\n{\n    x += 1;\n    if (x)\n    {\n    }\n    else if (x)\n    {\n    }\n"
+                  b"    do\n    {\n    } while (x);\n}\n")
+    blocks_file = pathlib.Path(folder) / "Blocks.cpp"
+    blocks_file.write_bytes(blocks_src)
+    blocks_out = subprocess.run([CODEFORMAT, str(blocks_file)], capture_output=True, cwd=folder).stdout
+    Expect("BlankBeforeBlocks: a blank line above the if", b"x += 1;\n\n    if (x)" in blocks_out)
+    Expect("BlankBeforeBlocks: else if and do-while untouched", b"}\n    else if (x)" in blocks_out and b"} while (x);" in blocks_out)
+    blocks_twice = subprocess.run([CODEFORMAT, "--stdin", "--assume-filename=" + str(blocks_file)], input=blocks_out, capture_output=True, cwd=folder).stdout
+    Expect("BlankBeforeBlocks: a second run changes nothing", blocks_twice == blocks_out)
 sys.exit(1 if failures else 0)

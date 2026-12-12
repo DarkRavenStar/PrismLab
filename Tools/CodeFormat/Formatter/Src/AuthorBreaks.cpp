@@ -59,12 +59,14 @@ namespace codeformat
 		std::string_view LineIndent(const SourceText& source, u32 at)
 		{
 			std::size_t begin = at;
+
 			while (begin > 0 && source.m_Text[begin - 1] != '\n')
 			{
 				--begin;
 			}
 
 			std::size_t end = begin;
+
 			while (end < source.m_Text.size() &&
 				   (source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
 			{
@@ -78,6 +80,7 @@ namespace codeformat
 		{
 			SourceText source{ text, "\n" };
 			const std::size_t firstBreak = text.find('\n');
+
 			if (firstBreak != std::string_view::npos && firstBreak > 0 &&
 				text[firstBreak - 1] == '\r')
 			{
@@ -139,6 +142,7 @@ namespace codeformat
 			{
 				std::vector<std::pair<u32, u32>> levels;
 				levels.push_back({ 0, m_Tokens.Count() });
+
 				while (!levels.empty())
 				{
 					const std::pair<u32, u32> level = levels.back();
@@ -179,12 +183,15 @@ namespace codeformat
 			void ScanLevel(u32 begin, u32 end, std::vector<std::pair<u32, u32>>& levels)
 			{
 				u32 segmentBegin = begin;
+
 				for (u32 i = begin; i < end; ++i)
 				{
 					const char c = Punct(i);
+
 					if (c == '(' || c == '[')
 					{
 						const u32 close = m_Query.FindPartnerBracket(i);
+
 						if (close != INVALID_INDEX && close < end)
 						{
 							levels.push_back({ i + 1, close });
@@ -195,6 +202,7 @@ namespace codeformat
 					{
 						const u32 close = m_Query.FindPartnerBracket(i);
 						ProcessSegment(segmentBegin, i);
+
 						if (close == INVALID_INDEX || close >= end)
 						{
 							return;
@@ -221,9 +229,11 @@ namespace codeformat
 				for (u32 i = begin; i < end; ++i)
 				{
 					const char c = Punct(i);
+
 					if (c == '(' || c == '[')
 					{
 						const u32 close = m_Query.FindPartnerBracket(i);
+
 						if (close != INVALID_INDEX && close < end)
 						{
 							i = close;
@@ -238,6 +248,7 @@ namespace codeformat
 					}
 
 					OperatorToken token{ i, i, std::string(1, c) };
+
 					while (token.m_Last + 1 < end && Punct(token.m_Last + 1) != '\0' &&
 						   OPERATOR_CHARACTERS.find(Punct(token.m_Last + 1)) !=
 							   std::string_view::npos &&
@@ -276,6 +287,7 @@ namespace codeformat
 				const
 			{
 				u32 first = begin;
+
 				if (TextOf(m_Source, m_Tokens, begin) == "return" ||
 					TextOf(m_Source, m_Tokens, begin) == "co_return")
 				{
@@ -302,6 +314,7 @@ namespace codeformat
 
 				std::vector<OperatorToken> operators;
 				CollectOperators(begin, end, operators);
+
 				if (operators.empty())
 				{
 					return;
@@ -325,6 +338,7 @@ namespace codeformat
 				record.m_Kind = kind;
 				record.m_FirstOperand = firstOperand - begin;
 				record.m_Gaps = std::move(gaps);
+
 				for (u32 i = begin; i < end; ++i)
 				{
 					record.m_Tokens.emplace_back(TextOf(m_Source, m_Tokens, i));
@@ -352,6 +366,7 @@ namespace codeformat
 			)
 			{
 				std::vector<std::string> done;
+
 				for (const OperatorToken& op : operators)
 				{
 					if (!IsChainOperator(op.m_Text) ||
@@ -363,6 +378,7 @@ namespace codeformat
 					done.push_back(op.m_Text);
 					std::vector<u32> gaps;
 					bool allAtLineEnd = true;
+
 					for (const OperatorToken& other : operators)
 					{
 						if (other.m_Text != op.m_Text)
@@ -393,13 +409,16 @@ namespace codeformat
 			{
 				std::vector<u32> gaps;
 				u32 accessCount = 0;
+
 				for (const OperatorToken& op : operators)
 				{
 					const bool isAccess = op.m_Text == "." || op.m_Text == "->";
+
 					if (isAccess && op.m_First > begin && op.m_Last + 1 < end &&
 						m_Tokens.m_Types[op.m_Last + 1] == TokenType::IDENTIFIER)
 					{
 						++accessCount;
+
 						if (StartsLine(op.m_First))
 						{
 							gaps.push_back(op.m_First - 1 - begin);
@@ -428,6 +447,7 @@ namespace codeformat
 				bool colonsAtStart = true;
 				std::vector<u32> gapsAfter;
 				std::vector<u32> gapsBefore;
+
 				for (const OperatorToken& op : operators)
 				{
 					if (op.m_Text != "?" && op.m_Text != ":")
@@ -439,6 +459,7 @@ namespace codeformat
 					const bool atEnd = op.m_Last + 1 < end && EndsLine(op.m_Last);
 					const bool atStart = op.m_First > begin && StartsLine(op.m_First);
 					(isColon ? colonCount : questionCount) += 1;
+
 					if (isColon)
 					{
 						colonsAtEnd = colonsAtEnd && atEnd;
@@ -490,6 +511,7 @@ namespace codeformat
 							(m_Tokens.m_Types[open - 1] == TokenType::IDENTIFIER &&
 							 before != "return" && before != "co_return") ||
 							Punct(open - 1) == ')' || Punct(open - 1) == ']';
+
 						if (isOperand)
 						{
 							continue; // a subscript, not a lambda introducer
@@ -497,15 +519,18 @@ namespace codeformat
 					}
 
 					const u32 introducerClose = m_Query.FindPartnerBracket(open);
+
 					if (introducerClose == INVALID_INDEX)
 					{
 						continue;
 					}
 
 					u32 head = introducerClose + 1;
+
 					if (head < m_Tokens.Count() && Punct(head) == '(')
 					{
 						const u32 parameterClose = m_Query.FindPartnerBracket(head);
+
 						if (parameterClose == INVALID_INDEX)
 						{
 							continue;
@@ -522,6 +547,7 @@ namespace codeformat
 						const bool isHeadToken = m_Tokens.m_Types[head] == TokenType::IDENTIFIER ||
 							c == '-' || c == '>' || c == '<' || c == ':' || c == '*' || c == '&' ||
 							c == ',';
+
 						if (!isHeadToken)
 						{
 							break;
@@ -536,6 +562,7 @@ namespace codeformat
 					}
 
 					const u32 close = m_Query.FindPartnerBracket(head);
+
 					if (close == INVALID_INDEX || close == head + 1 ||
 						HasCommentOrDirective(m_Tokens, open, close + 1))
 					{
@@ -543,6 +570,7 @@ namespace codeformat
 					}
 
 					const bool isMultiLine = m_Tokens.m_Lines[open] != m_Tokens.m_EndLines[close];
+
 					if (isMultiLine && close - open > MULTI_LINE_LAMBDA_TOKEN_LIMIT)
 					{
 						continue;
@@ -552,6 +580,7 @@ namespace codeformat
 					// (`std::views::filter([](int item) { ... })`); otherwise paren-own-line would split the call around it.
 					u32 first = open;
 					u32 last = close;
+
 					if (open >= 2 && close + 1 < m_Tokens.Count() && Punct(open - 1) == '(' &&
 						Punct(close + 1) == ')' &&
 						m_Query.FindPartnerBracket(open - 1) == close + 1 &&
@@ -567,9 +596,11 @@ namespace codeformat
 					AuthorBreakRecord record;
 					record.m_Kind = AuthorBreakKind::LAMBDA;
 					record.m_IsMultiLine = isMultiLine;
+
 					for (u32 i = first; i <= last; ++i)
 					{
 						record.m_Tokens.emplace_back(TextOf(m_Source, m_Tokens, i));
+
 						if (i < last)
 						{
 							record.m_GapTexts.emplace_back(m_Source.m_Text.substr
@@ -598,6 +629,7 @@ namespace codeformat
 					}
 
 					const u32 close = m_Query.FindPartnerBracket(open);
+
 					if (close == INVALID_INDEX || close <= open + 1 ||
 						HasCommentOrDirective(m_Tokens, open, close + 1))
 					{
@@ -605,6 +637,7 @@ namespace codeformat
 					}
 
 					bool isPlain = true;
+
 					for (u32 i = open + 1; i < close && isPlain; ++i)
 					{
 						const char c = Punct(i);
@@ -619,9 +652,11 @@ namespace codeformat
 					// The record also holds a few tokens in front of the `{` (`NAMES [ ] =`), so the same values in another
 					// variable do not conflict with this list and are not restored with its breaks.
 					u32 begin = open;
+
 					while (begin > 0 && open - begin < BRACED_LIST_CONTEXT_TOKENS)
 					{
 						const char c = Punct(begin - 1);
+
 						if (c == ';' || c == '{' || c == '}' ||
 							m_Tokens.m_Types[begin - 1] == TokenType::PREPROCESSOR ||
 							IsCommentType(m_Tokens.m_Types[begin - 1]))
@@ -633,6 +668,7 @@ namespace codeformat
 					}
 
 					std::vector<u32> gaps;
+
 					for (u32 i = open; i < close; ++i)
 					{
 						if (m_Tokens.m_Lines[i + 1] > m_Tokens.m_EndLines[i])
@@ -652,10 +688,12 @@ namespace codeformat
 				std::unordered_map<std::string, u32> firstSeen;
 				std::vector<std::string> keys(m_Out.m_Records.size());
 				std::unordered_map<std::string, bool> conflictKeys;
+
 				for (u32 r = 0; r < m_Out.m_Records.size(); ++r)
 				{
 					AuthorBreakRecord& record = m_Out.m_Records[r];
 					std::string key(1, static_cast<char>('0' + static_cast<int>(record.m_Kind)));
+
 					for (const std::string& token : record.m_Tokens)
 					{
 						key += token;
@@ -666,6 +704,7 @@ namespace codeformat
 					key += '\x1f';
 					key += record.m_After;
 					const auto found = firstSeen.find(key);
+
 					if (found == firstSeen.end())
 					{
 						firstSeen.emplace(key, r);
@@ -673,6 +712,7 @@ namespace codeformat
 					else
 					{
 						const AuthorBreakRecord& other = m_Out.m_Records[found->second];
+
 						if (other.m_Gaps != record.m_Gaps ||
 							other.m_GapTexts != record.m_GapTexts ||
 							other.m_FirstOperand != record.m_FirstOperand)
@@ -767,6 +807,7 @@ namespace codeformat
 		Workspace work;
 		Tokenize(formatted, work.tokens);
 		const TokenTable& tokens = work.tokens;
+
 		if (tokens.Count() < 2)
 		{
 			return false;
@@ -776,9 +817,11 @@ namespace codeformat
 
 		// Records are found by their first two tokens: every braced list starts with `{`, so one token would test them all.
 		std::unordered_map<std::size_t, std::vector<u32>> byFirstTokens;
+
 		for (u32 r = 0; r < breaks.m_Records.size(); ++r)
 		{
 			const AuthorBreakRecord& record = breaks.m_Records[r];
+
 			if (!record.m_IsConflict && !record.m_IsMultiLine && !record.m_Tokens.empty())
 			{
 				byFirstTokens[TokenPairKey
@@ -792,6 +835,7 @@ namespace codeformat
 		}
 
 		std::vector<GapChange> changes(tokens.Count());
+
 		for (u32 start = 0; start < tokens.Count(); ++start)
 		{
 			const auto candidates = byFirstTokens.find(TokenPairKey
@@ -809,12 +853,14 @@ namespace codeformat
 			{
 				const AuthorBreakRecord& record = breaks.m_Records[r];
 				const u32 length = static_cast<u32>(record.m_Tokens.size());
+
 				if (start + length > tokens.Count())
 				{
 					continue;
 				}
 
 				bool isSame = true;
+
 				for (u32 k = 1; isSame && k < length; ++k)
 				{
 					isSame = TextOf(source, tokens, start + k) == record.m_Tokens[k] &&
@@ -859,6 +905,7 @@ namespace codeformat
 				{
 					// Continuation lines one indent in from the line holding the `{`; a `}` that starts its line stands level with it.
 					const std::string base(LineIndent(source, tokens.m_Offsets[start]));
+
 					for (const u32 gap : record.m_Gaps)
 					{
 						const u32 at = start + gap;
@@ -883,6 +930,7 @@ namespace codeformat
 				const bool operandStartsLine =
 					operand > 0 && tokens.m_Lines[operand] > tokens.m_EndLines[operand - 1];
 				std::string indent(LineIndent(source, tokens.m_Offsets[operand]));
+
 				if (!(record.m_FirstOperand > 0 && operandStartsLine &&
 					  record.m_Kind != AuthorBreakKind::METHOD_CHAIN))
 				{
@@ -912,6 +960,7 @@ namespace codeformat
 		out.reserve(formatted.size());
 		std::size_t cursor = 0;
 		bool isChanged = false;
+
 		for (u32 at = 0; at + 1 < tokens.Count(); ++at)
 		{
 			if (!changes[at].m_IsSet)

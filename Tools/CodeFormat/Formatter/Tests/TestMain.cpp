@@ -41,6 +41,7 @@ namespace
 	codeformat::FormatOptions LoadOptions(const fs::path& argsPath)
 	{
 		codeformat::FormatOptions options;
+
 		if (!fs::exists(argsPath))
 		{
 			return options;
@@ -49,12 +50,14 @@ namespace
 		std::ifstream stream(argsPath);
 		std::string key;
 		std::string value;
+
 		while (stream >> key >> value)
 		{
 			if (key == "passes")
 			{
 				// exact names: "requires-brace-own-line" contains "brace-own-line" and must not switch it on
 				const std::string list = "," + value + ",";
+
 				for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
 				{
 					options.*(codeformat::PassAt(i).m_EnabledFlag) =
@@ -279,6 +282,7 @@ namespace
 	{
 		std::string out;
 		std::size_t cursor = 0;
+
 		for (codeformat::u32 e = 0; e < edits.Count(); ++e)
 		{
 			out.append(text, cursor, edits.offset[e] - cursor);
@@ -312,6 +316,7 @@ namespace
 		quiet.SetText(original);
 		codeformat::EditTable edits;
 		const int rounds = original.size() > 200000 ? 40 : 150;
+
 		for (int round = 0; round < rounds; ++round)
 		{
 			const codeformat::u32 offset =
@@ -324,6 +329,7 @@ namespace
 			);
 
 			std::string insert;
+
 			for (codeformat::u32 n = next() % 4; n > 0; --n)
 			{
 				insert += ALPHABET[next() % (sizeof(ALPHABET) - 1)];
@@ -332,6 +338,7 @@ namespace
 			doc.ApplyEdit(offset, remove, insert);
 			codeformat::TokenTable fresh;
 			codeformat::Tokenize(doc.text, fresh);
+
 			if (!SameTokens(doc.tokens, fresh))
 			{
 				std::fprintf
@@ -354,6 +361,7 @@ namespace
 				// breaks), so its brackets stay balanced: on broken code the two implementations may differ legitimately.
 				static const char BENIGN[] = "ab0 ,";
 				std::string harmless;
+
 				for (codeformat::u32 n = next() % 3; n > 0; --n)
 				{
 					harmless += BENIGN[next() % (sizeof(BENIGN) - 1)];
@@ -371,6 +379,7 @@ namespace
 					? quiet.tokens.m_EndLines[quiet.tokens.Count() - 1]
 					: 1;
 				codeformat::FormatOptions local;
+
 				for (std::size_t p = 0; p < codeformat::PassCount(); ++p)
 				{
 					// every pass, the standard's layout passes included
@@ -382,12 +391,14 @@ namespace
 				codeformat::FormatOptions full = local;
 				full.forceFullAnnotate = true;
 				std::string expected;
+
 				if (!codeformat::Format(quiet.text, full, work, expected))
 				{
 					expected = quiet.text;
 				}
 
 				quiet.FormatRange(local, work, edits);
+
 				if (ApplyEdits(quiet.text, edits) != expected)
 				{
 					std::fprintf
@@ -415,6 +426,7 @@ TEST_CASE("RangeFormatNearTheEndOfALongTable")
 {
 	constexpr codeformat::u32 ROW_COUNT = 12000;
 	std::string text = "int table[] = {\n";
+
 	for (codeformat::u32 row = 0; row < ROW_COUNT; ++row)
 	{
 		text += "    { 1, 2 },\n";
@@ -422,6 +434,7 @@ TEST_CASE("RangeFormatNearTheEndOfALongTable")
 
 	text += "    { 3, 4 }\n};\n";
 	codeformat::FormatOptions local;
+
 	for (std::size_t p = 0; p < codeformat::PassCount(); ++p)
 	{
 		local.*(codeformat::PassAt(p).m_EnabledFlag) =
@@ -464,9 +477,11 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 	int failures = 0;
 	int cases = 0;
 	std::vector<fs::path> inputs;
+
 	for (const auto& entry : fs::directory_iterator(dir))
 	{
 		const std::string name = entry.path().filename().string();
+
 		if (name.size() > 7 && name.compare(name.size() - 7, 7, ".in.cpp") == 0)
 		{
 			inputs.push_back(entry.path());
@@ -484,6 +499,7 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 		++cases;
 
 		const std::string got = FormatText(text, options, work);
+
 		if (got != want)
 		{
 			std::fprintf(stderr, "FAIL %s: output differs\n", stem.c_str());
@@ -495,6 +511,7 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 		// Idempotence uses the same options but no range: a second full run on the output must be a no-op.
 		codeformat::FormatOptions full = options;
 		full.ranges.clear();
+
 		if (options.ranges.empty() && FormatText(want, full, work) != want)
 		{
 			std::fprintf(stderr, "FAIL %s: not idempotent\n", stem.c_str());
@@ -513,6 +530,7 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 
 	// Incremental lexing and local queries on every golden input plus any corpus files / folders given as more arguments.
 	std::vector<fs::path> corpus = inputs;
+
 	for (const std::string& argument : corpusArguments)
 	{
 		if (fs::is_directory(argument))
@@ -520,6 +538,7 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 			for (const auto& entry : fs::recursive_directory_iterator(argument))
 			{
 				const std::string ext = entry.path().extension().string();
+
 				if (entry.is_regular_file() && (ext == ".cpp" || ext == ".h" || ext == ".hpp") &&
 					entry.path().string().find("build") == std::string::npos)
 				{
@@ -534,6 +553,7 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 	}
 
 	int incremental = 0;
+
 	for (const fs::path& file : corpus)
 	{
 		incremental += CheckIncremental(file.filename().string(), ReadAll(file));
@@ -555,9 +575,11 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 TEST_CASE("GoldenIdempotenceAndIncrementalLex")
 {
 	std::vector<std::string> corpusArguments;
+
 	if (const char* corpus = std::getenv("CODEFORMAT_CORPUS"))
 	{
 		std::string rest = corpus;
+
 		while (!rest.empty())
 		{
 			const std::size_t separator = rest.find(';');
@@ -595,6 +617,7 @@ namespace
 	void CheckRestored(const std::string& original, const std::string& joined)
 	{
 		const std::string restored = RestoreFrom(original, joined);
+
 		if (restored != original)
 		{
 			ShowDiff(original, restored);

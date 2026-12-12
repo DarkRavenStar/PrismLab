@@ -198,6 +198,8 @@ namespace codeformat
 		bool m_BlankBetweenDeclarations = false;
 		// a blank line above the return that ends a multi-statement block
 		bool m_BlankBeforeFinalReturn = false;
+		// a blank line above an if/for/while/switch/try/do that follows a statement
+		bool m_BlankBeforeBlocks = false;
 		// the text is a header (.h, .hpp, .hlsli, ...): set by the caller from the file name
 		bool m_IsHeaderFile = false;
 		bool m_MoveAnonymousNamespace = false;
@@ -488,6 +490,16 @@ namespace codeformat
 	);
 
 	void BlankBeforeFinalReturnPass
+	(
+		const SourceText& source,
+		const TokenTable& tokens,
+		const StructureQuery& query,
+		TokenRange scope,
+		EditTable& edits,
+		const FormatOptions& options
+	);
+
+	void BlankBeforeBlocksPass
 	(
 		const SourceText& source,
 		const TokenTable& tokens,

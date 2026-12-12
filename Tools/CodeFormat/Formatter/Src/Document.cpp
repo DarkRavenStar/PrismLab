@@ -15,9 +15,11 @@ namespace codeformat
 		{
 			u32 lo = 0;
 			u32 hi = tokens.Count();
+
 			while (lo < hi)
 			{
 				const u32 m_MatchingNewToken = lo + (hi - lo) / 2;
+
 				if (tokens.m_Offsets[m_MatchingNewToken] + tokens.m_Lengths[m_MatchingNewToken] <
 					offset)
 				{
@@ -37,9 +39,11 @@ namespace codeformat
 		{
 			u32 lo = from;
 			u32 hi = tokens.Count();
+
 			while (lo < hi)
 			{
 				const u32 mid = lo + (hi - lo) / 2;
+
 				if (tokens.m_Offsets[mid] < offset)
 				{
 					lo = mid + 1;
@@ -67,6 +71,7 @@ namespace codeformat
 		bool StopWhenResynced(void* context, const TokenTable& lexed, u32 index)
 		{
 			ResyncState& r = *static_cast<ResyncState*>(context);
+
 			if (lexed.m_Offsets[index] < r.m_NewSuffixOffset)
 			{
 				return false;
@@ -78,6 +83,7 @@ namespace codeformat
 			);
 
 			const u32 j = TokenStartingAt(*r.m_OldTokens, r.m_FirstOldToken, oldOffset);
+
 			if (j == INVALID_INDEX || r.m_OldTokens->m_Lengths[j] != lexed.m_Lengths[index] ||
 				r.m_OldTokens->m_Types[j] != lexed.m_Types[index])
 			{
@@ -143,6 +149,7 @@ namespace codeformat
 	void Document::ApplyEdit(u32 offset, u32 removeLength, std::string_view insert)
 	{
 		++m_Version;
+
 		if (tokens.Count() == 0 || offset > text.size())
 		{
 			text.replace(std::min<std::size_t>(offset, text.size()), removeLength, insert);
@@ -165,6 +172,7 @@ namespace codeformat
 			static_cast<std::int64_t>(insert.size()) - static_cast<std::int64_t>(removeLength);
 
 		std::size_t back = startOffset;
+
 		while (back > 0 &&
 			   (text[back - 1] == ' ' || text[back - 1] == '\t' || text[back - 1] == '\r'))
 		{
@@ -206,6 +214,7 @@ namespace codeformat
 		tokens.m_Count = oldCount;
 		tokens.Reserve(std::max<std::size_t>(newCount + 16, tokens.m_Types.m_Capacity));
 		MoveTail(tokens, tailFrom, restartToken + midCount, tailCount, delta, lineShift);
+
 		for (u32 i = 0; i < midCount; ++i)
 		{
 			tokens.m_Types[restartToken + i] = scratch.m_Types[i];
@@ -223,6 +232,7 @@ namespace codeformat
 	{
 		SourceText source{ text, "\n" };
 		const std::size_t firstBreak = text.find('\n');
+
 		if (firstBreak != std::string_view::npos && firstBreak > 0 && text[firstBreak - 1] == '\r')
 		{
 			source.m_LineEnding = "\r\n";
@@ -231,9 +241,11 @@ namespace codeformat
 		edits.Clear();
 		const TokenRange scope = TokenRangeForLines(tokens, options);
 		const StructureQuery query = MakeLocalQuery(source, tokens, work.m_LocalMemo);
+
 		for (std::size_t i = 0; i < PassCount(); ++i)
 		{
 			const PassInfo& pass = PassAt(i);
+
 			if (options.*(pass.m_EnabledFlag))
 			{
 				pass.run(source, tokens, query, scope, edits, options);
@@ -243,9 +255,11 @@ namespace codeformat
 		// Keep only edits on the requested lines, sorted by offset (stable, so equal offsets keep their pass order).
 		auto& order = work.m_EditOrder;
 		order.clear();
+
 		for (u32 e = 0; e < edits.Count(); ++e)
 		{
 			bool inRange = options.ranges.empty();
+
 			for (const LineRange& range : options.ranges)
 			{
 				inRange = inRange || (edits.line[e] >= range.first && edits.line[e] <= range.last);
@@ -269,6 +283,7 @@ namespace codeformat
 
 		EditTable sorted;
 		u32 cursor = 0;
+
 		for (const u32 e : order)
 		{
 			if (edits.offset[e] < cursor)

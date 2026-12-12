@@ -53,9 +53,11 @@ namespace codeformat
 		{
 			bool quoted = false;
 			bool escaped = false;
+
 			for (std::size_t i = 0; i < line.size(); ++i)
 			{
 				const char c = line[i];
+
 				if (isLegacy)
 				{
 					if (c == '#')
@@ -91,9 +93,11 @@ namespace codeformat
 		{
 			bool quoted = false;
 			bool escaped = false;
+
 			for (std::size_t i = 0; i < text.size(); ++i)
 			{
 				const char c = text[i];
+
 				if (quoted && escaped)
 				{
 					escaped = false;
@@ -125,9 +129,11 @@ namespace codeformat
 			}
 
 			out.clear();
+
 			for (std::size_t i = 1; i + 1 < text.size(); ++i)
 			{
 				const char c = text[i];
+
 				if (c == '"')
 				{
 					reason = "unexpected double quote in string";
@@ -165,6 +171,7 @@ namespace codeformat
 		bool ParseScalar(std::string_view text, ConfigValue& value, std::string& reason)
 		{
 			text = Trim(text);
+
 			if (text.empty())
 			{
 				reason = "expected a scalar value";
@@ -191,11 +198,13 @@ namespace codeformat
 				value.kind = ConfigValueKind::LIST;
 				value.list.clear();
 				std::string_view rest = Trim(text.substr(1, text.size() - 2));
+
 				while (!rest.empty())
 				{
 					const std::size_t comma = FindUnquoted(rest, ',');
 					const std::string_view item = Trim(rest.substr(0, comma));
 					ConfigValue itemValue;
+
 					if (item.empty() || item.front() == '[' ||
 						!ParseScalar(item, itemValue, reason) ||
 						itemValue.kind == ConfigValueKind::LIST)
@@ -209,12 +218,14 @@ namespace codeformat
 					}
 
 					value.list.push_back(itemValue.text);
+
 					if (comma == std::string_view::npos)
 					{
 						break;
 					}
 
 					rest = Trim(rest.substr(comma + 1));
+
 					if (rest.empty())
 					{
 						reason = "flow list has a trailing comma";
@@ -246,6 +257,7 @@ namespace codeformat
 			}
 
 			value.text.assign(text);
+
 			if (text == "true" || text == "false")
 			{
 				value.kind = ConfigValueKind::BOOLEAN;
@@ -254,6 +266,7 @@ namespace codeformat
 			}
 
 			bool digits = true;
+
 			for (char c : text)
 			{
 				digits = digits && std::isdigit(static_cast<unsigned char>(c));
@@ -278,12 +291,14 @@ namespace codeformat
 		error.clear();
 		// A UTF-8 byte order mark (Notepad, PowerShell 5 Out-File) would end up in the first key.
 		constexpr std::string_view BYTE_ORDER_MARK = "\xEF\xBB\xBF";
+
 		if (text.substr(0, BYTE_ORDER_MARK.size()) == BYTE_ORDER_MARK)
 		{
 			text.remove_prefix(BYTE_ORDER_MARK.size());
 		}
 
 		std::vector<std::string_view> lines;
+
 		for (std::size_t start = 0; start <= text.size();)
 		{
 			const std::size_t end = text.find('\n', start);
@@ -308,6 +323,7 @@ namespace codeformat
 			line = Trim(StripComment(line, false));
 			const std::size_t equals = FindUnquoted(line, '=');
 			const std::size_t colon = FindUnquoted(line, ':');
+
 			if (equals != std::string_view::npos || colon != std::string_view::npos)
 			{
 				out.m_UsesLegacyForm = equals != std::string_view::npos &&
@@ -325,6 +341,7 @@ namespace codeformat
 			{
 				const std::string_view line = Trim(StripComment(lines[i], true));
 				const std::size_t equals = line.find('=');
+
 				if (equals == std::string_view::npos)
 				{
 					continue;
@@ -364,6 +381,7 @@ namespace codeformat
 		{
 			const std::string_view withoutComment = StripComment(lines[i], false);
 			const std::string_view line = Trim(withoutComment);
+
 			if (line.empty())
 			{
 				continue;
@@ -372,6 +390,7 @@ namespace codeformat
 			// Only a tab in the indentation is wrong; between the colon and the value or inside a string it is just a blank.
 			const std::size_t firstText = withoutComment.find_first_not_of(" \t");
 			const std::size_t actualIndent = firstText == std::string_view::npos ? 0 : firstText;
+
 			if (withoutComment.substr(0, actualIndent).find('\t') != std::string_view::npos)
 			{
 				return Fail(static_cast<u32>(i + 1), "tabs are not valid YAML indentation", error);
@@ -401,6 +420,7 @@ namespace codeformat
 			{
 				parentKey.clear();
 				childIndent = 0;
+
 				if (isRepeated(std::string(key)))
 				{
 					return Fail
@@ -422,6 +442,7 @@ namespace codeformat
 				entry.key.assign(key);
 				entry.line = static_cast<u32>(i + 1);
 				std::string reason;
+
 				if (!ParseScalar(value, entry.value, reason))
 				{
 					return Fail(entry.line, reason, error);
@@ -466,6 +487,7 @@ namespace codeformat
 			entry.childKey.assign(key);
 			entry.line = static_cast<u32>(i + 1);
 			std::string reason;
+
 			if (!ParseScalar(value, entry.value, reason))
 			{
 				return Fail(entry.line, reason, error);
@@ -488,6 +510,7 @@ namespace codeformat
 		{
 			std::vector<std::string_view> segments;
 			std::size_t start = 0;
+
 			for (std::size_t i = 0; i <= path.size(); ++i)
 			{
 				if (i == path.size() || path[i] == '/' || path[i] == '\\')
@@ -508,9 +531,11 @@ namespace codeformat
 	bool IsExcludedPath(std::string_view relativePath, const std::vector<std::string>& excludes)
 	{
 		const std::vector<std::string_view> path = SplitSegments(relativePath);
+
 		for (const std::string& exclude : excludes)
 		{
 			const std::vector<std::string_view> wanted = SplitSegments(exclude);
+
 			if (wanted.empty() || wanted.size() > path.size())
 			{
 				continue;

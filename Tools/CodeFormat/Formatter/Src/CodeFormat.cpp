@@ -79,6 +79,7 @@ namespace codeformat
 				{
 					const char* next = m_Position + 1;
 					next += next < m_End && *next == '\r' ? 1 : 0;
+
 					if (next >= m_End || *next != '\n')
 					{
 						return;
@@ -96,15 +97,18 @@ namespace codeformat
 			void SkipQuoted()
 			{
 				const char quote = *m_Position++;
+
 				for (;;)
 				{
 					SkipSplices();
+
 					if (m_Position >= m_End || *m_Position == '\n')
 					{
 						return; // unterminated: ends before the newline
 					}
 
 					const char c = *m_Position++;
+
 					if (c == quote)
 					{
 						return;
@@ -184,6 +188,7 @@ namespace codeformat
 
 				bool raw = false;
 				const std::size_t n = static_cast<std::size_t>(m_Position - start);
+
 				if (m_Position < m_End && *m_Position == '"' && IsStringPrefix(start, n, raw))
 				{
 					if (raw)
@@ -224,6 +229,7 @@ namespace codeformat
 				while (m_Position < m_End)
 				{
 					const unsigned char c = static_cast<unsigned char>(*m_Position);
+
 					if (c == '\n')
 					{
 						++line;
@@ -241,6 +247,7 @@ namespace codeformat
 					const char* start = m_Position;
 					const u32 startLine = line;
 					TokenType kind = TokenType::PUNCTUATION;
+
 					if (c == '#' && m_IsAtLineStart)
 					{
 						SkipDirective();
@@ -316,6 +323,7 @@ namespace codeformat
 	{
 		const char* begin = text.data();
 		Lexer lexer{ begin, begin + text.size(), begin + startOffset, startLine, out, atLineStart };
+
 		while (lexer.LexNextToken())
 		{
 			if (stop != nullptr && stop(context, out, out.m_Count - 1))
@@ -385,9 +393,11 @@ namespace codeformat
 		bool EndsLambdaTemplateList(const SourceText& source, const TokenTable& tokens, u32 closing)
 		{
 			u32 depth = 0;
+
 			for (u32 i = closing + 1; i-- > 0;)
 			{
 				const char c = PunctuationAt(source, tokens, i);
+
 				if (c == ';' || c == '{' || c == '}')
 				{
 					return false;
@@ -401,6 +411,7 @@ namespace codeformat
 				else if (c == '<' && depth > 0 && --depth == 0)
 				{
 					u32 before = i;
+
 					while (before > 0 &&
 						   (IsCommentType(tokens.m_Types[before - 1]) ||
 							tokens.m_Types[before - 1] == TokenType::PREPROCESSOR))
@@ -427,9 +438,11 @@ namespace codeformat
 			char previousPunctuation = '\0';
 			bool isIdentifierLike = false;
 			std::string_view previousWord;
+
 			if (previousToken != INVALID_INDEX)
 			{
 				previousPunctuation = PunctuationAt(source, tokens, previousToken);
+
 				if (tokens.m_Types[previousToken] == TokenType::IDENTIFIER)
 				{
 					isIdentifierLike = true;
@@ -484,6 +497,7 @@ namespace codeformat
 			{
 				// `Foo() : m_A{ ... }, m_B{ ... }`: a member initializer, not the function body.
 				const char before = PunctuationAt(source, tokens, tokenBeforePrevious);
+
 				if (before == ':' || before == ',')
 				{
 					return StructureTable::BRACE_LIST;
@@ -515,9 +529,11 @@ namespace codeformat
 		u32 state = 0; // flags | depth << DEPTH_SHIFT
 		u32 prev = INVALID_INDEX; // previous token that is neither comment nor directive
 		u32 beforePrev = INVALID_INDEX;
+
 		for (u32 i = 0; i < count; ++i)
 		{
 			const TokenType kind = tokens.m_Types[i];
+
 			if (IsCommentType(kind) || kind == TokenType::PREPROCESSOR)
 			{
 				continue;
@@ -541,11 +557,13 @@ namespace codeformat
 			{
 				const char c = source.m_Text[tokens.m_Offsets[i]];
 				const u32 depth = state >> DEPTH_SHIFT;
+
 				switch (c)
 				{
 				case '(':
 				case '[':
 					work.m_BracketStack.push_back(i);
+
 					if (c == '(' && depth < DEPTH_MAX)
 					{
 						state += PAREN_DEPTH_UNIT;
@@ -556,6 +574,7 @@ namespace codeformat
 				case ']':
 				{
 					const char opener = c == ')' ? '(' : '[';
+
 					if (!work.m_BracketStack.empty() &&
 						PunctuationAt(source, tokens, work.m_BracketStack.back()) == opener)
 					{
@@ -567,6 +586,7 @@ namespace codeformat
 					if (c == ')' && depth > 0)
 					{
 						state -= PAREN_DEPTH_UNIT;
+
 						if (depth == 1)
 						{
 							state |= FLAG_PAREN_CLOSED;
@@ -684,6 +704,10 @@ namespace codeformat
 			  "standard: a blank line above the return that ends a block of two or more statements",
 			  &FormatOptions::m_BlankBeforeFinalReturn,
 			  &BlankBeforeFinalReturnPass },
+			{ "blank-before-blocks",
+			  "standard: a blank line above an if/for/while/switch/try/do that follows a statement in the same block",
+			  &FormatOptions::m_BlankBeforeBlocks,
+			  &BlankBeforeBlocksPass },
 			{ "constructor-empty-body",
 			  "standard: an empty constructor body is { and } on two lines after two or more initializers, ' {}' on the initializer line after one",
 			  &FormatOptions::m_ConstructorEmptyBody,
@@ -726,9 +750,11 @@ namespace codeformat
 	{
 		auto& order = work.m_EditOrder;
 		order.clear();
+
 		for (u32 e = 0; e < edits.Count(); ++e)
 		{
 			bool inRange = options.ranges.empty();
+
 			for (const LineRange& range : options.ranges)
 			{
 				inRange = inRange || (edits.line[e] >= range.first && edits.line[e] <= range.last);
@@ -754,6 +780,7 @@ namespace codeformat
 		out.reserve(source.m_Text.size() + order.size() * 16);
 		u32 cursor = 0;
 		bool hasSkippedEdits = false;
+
 		for (const u32 e : order)
 		{
 			if (edits.offset[e] < cursor)
@@ -784,6 +811,7 @@ namespace codeformat
 	TokenRange TokenRangeForLines(const TokenTable& tokens, const FormatOptions& options)
 	{
 		TokenRange scope;
+
 		if (options.ranges.empty())
 		{
 			return scope;
@@ -791,6 +819,7 @@ namespace codeformat
 
 		u32 firstLine = INVALID_INDEX;
 		u32 lastLine = 0;
+
 		for (const LineRange& range : options.ranges)
 		{
 			firstLine = std::min(firstLine, range.first);
@@ -822,6 +851,7 @@ namespace codeformat
 		{
 			SourceText source{ text, "\n" };
 			const std::size_t firstBreak = text.find('\n');
+
 			if (firstBreak != std::string_view::npos && firstBreak > 0 &&
 				text[firstBreak - 1] == '\r')
 			{
@@ -833,6 +863,7 @@ namespace codeformat
 			const TokenRange scope = TokenRangeForLines(work.tokens, options);
 			// A range run asks the local query; only whole-file runs need the annotation arrays.
 			const bool local = !options.ranges.empty() && !options.forceFullAnnotate;
+
 			if (!local)
 			{
 				AnalyzeStructure(source, work.tokens, work.m_Structure, work);
@@ -845,6 +876,7 @@ namespace codeformat
 			for (std::size_t i = 0; i < PassCount(); ++i)
 			{
 				const PassInfo& pass = PassAt(i);
+
 				if (options.*(pass.m_EnabledFlag))
 				{
 					pass.run(source, work.tokens, query, scope, edits, options);
@@ -863,12 +895,14 @@ namespace codeformat
 	)
 	{
 		const SourceText source = CollectEdits(text, options, work, work.m_Edits);
+
 		if (work.m_Edits.Count() == 0)
 		{
 			return false;
 		}
 
 		bool hasSkippedEdits = ApplyEdits(source, work.m_Edits, options, work, out);
+
 		// An edit that overlapped another one is made again from the new text, so one call leaves nothing for a second run.
 		// Only for whole files: ranges are line numbers of the input. m_Edits keeps the first round (--report counts it).
 		for (u32 round = 1; hasSkippedEdits && options.ranges.empty() && round < MAX_OVERLAP_ROUNDS;

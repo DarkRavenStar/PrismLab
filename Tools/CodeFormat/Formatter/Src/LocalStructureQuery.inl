@@ -21,6 +21,7 @@ namespace
 	{
 		const SourceText& source = *query.source;
 		const TokenTable& tokens = *query.tokens;
+
 		if (tokens.m_Types[token] != TokenType::PUNCTUATION)
 		{
 			return INVALID_INDEX;
@@ -30,6 +31,7 @@ namespace
 		char sameBracket = '\0';
 		char oppositeBracket = '\0';
 		int direction = 1;
+
 		switch (c)
 		{
 		case '(':
@@ -54,6 +56,7 @@ namespace
 		}
 
 		u32 depth = 0;
+
 		for (std::int64_t j = static_cast<std::int64_t>(token) + direction;
 			 j >= 0 && j < static_cast<std::int64_t>(tokens.Count());
 			 j += direction)
@@ -64,6 +67,7 @@ namespace
 			}
 
 			const char character = source.m_Text[tokens.m_Offsets[j]];
+
 			if (character == sameBracket)
 			{
 				++depth;
@@ -86,6 +90,7 @@ namespace
 	u8 FindClassifiedBrace(const LocalQueryMemo& memo, u32 open)
 	{
 		const auto at = std::lower_bound(memo.m_OpenBraces.begin(), memo.m_OpenBraces.end(), open);
+
 		if (at == memo.m_OpenBraces.end() || *at != open)
 		{
 			return StructureTable::BRACE_NONE;
@@ -116,6 +121,7 @@ namespace
 		// The two significant tokens before '{'.
 		u32 prev = INVALID_INDEX;
 		u32 beforePrev = INVALID_INDEX;
+
 		for (std::int64_t j = static_cast<std::int64_t>(open) - 1;
 			 j >= 0 && beforePrev == INVALID_INDEX;
 			 --j)
@@ -133,15 +139,18 @@ namespace
 		u32 depth = 0; // balanced ')' ... '(' crossed
 		u32 unmatchedParenCount = 0; // unmatched '(' crossed: the brace sits inside a call
 		u32 enclosingBrace = INVALID_INDEX;
+
 		for (std::int64_t j = static_cast<std::int64_t>(open) - 1; j >= 0; --j)
 		{
 			const u32 t = static_cast<u32>(j);
+
 			if (IsTrivia(tokens, t))
 			{
 				continue;
 			}
 
 			bool isStatementBoundary = false;
+
 			if (tokens.m_Types[t] == TokenType::IDENTIFIER)
 			{
 				const std::string_view word =
@@ -187,6 +196,7 @@ namespace
 				case '}':
 				{
 					const u32 openingBrace = FindLocalPartnerBracket(q, t);
+
 					if (openingBrace == INVALID_INDEX)
 					{
 						isStatementBoundary = true;
@@ -194,6 +204,7 @@ namespace
 					}
 
 					const u8 closedType = FindClassifiedBrace(memo, openingBrace);
+
 					if (closedType == StructureTable::BRACE_NONE)
 					{
 						neededBrace = openingBrace;
@@ -224,10 +235,12 @@ namespace
 		}
 
 		u32 parent = StructureTable::BRACE_BLOCK;
+
 		if (enclosingBrace != INVALID_INDEX && prev != INVALID_INDEX &&
 			IsPunctuationCharacter(source, tokens, prev, '{'))
 		{
 			parent = FindClassifiedBrace(memo, enclosingBrace);
+
 			if (parent == StructureTable::BRACE_NONE)
 			{
 				neededBrace = enclosingBrace;
@@ -243,6 +256,7 @@ namespace
 	{
 		auto& memo = *static_cast<LocalQueryMemo*>(q.scratch);
 		const u8 known = FindClassifiedBrace(memo, open);
+
 		if (known != StructureTable::BRACE_NONE)
 		{
 			return known;
@@ -250,11 +264,13 @@ namespace
 
 		// A brace only ever depends on earlier braces, so the pending list ends.
 		memo.m_PendingBraces.assign(1, open);
+
 		while (!memo.m_PendingBraces.empty())
 		{
 			const u32 current = memo.m_PendingBraces.back();
 			u32 neededBrace = INVALID_INDEX;
 			const u8 braceType = ClassifyBraceLocally(q, current, neededBrace);
+
 			if (neededBrace != INVALID_INDEX)
 			{
 				memo.m_PendingBraces.push_back(neededBrace);

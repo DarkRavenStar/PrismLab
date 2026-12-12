@@ -52,6 +52,7 @@ clang-format cannot do these; codeformat does, as set in `.codeformat`:
 | `BlankBetweenMetaProperties` | a blank line between two `META_PROPERTY(...)` + member pairs |
 | `BlankBetweenDeclarations` | a blank line between adjacent function declarations in a header |
 | `BlankBeforeFinalReturn` | a blank line above the `return` that ends a block of two or more statements |
+| `BlankBeforeBlocks` | a blank line above an `if` / `for` / `while` / `switch` / `try` / `do` that follows a statement in the same block |
 
 Neither tool enforces these (some are left to the author on purpose):
 

@@ -75,6 +75,7 @@ namespace
 		static std::atomic<unsigned> counter{ 0 };
 		std::error_code error;
 		std::filesystem::path folder = std::filesystem::temp_directory_path(error);
+
 		if (error)
 		{
 			folder = ".";
@@ -93,6 +94,7 @@ namespace
 		return "\"" + text + "\"";
 #else
 		std::string quoted = "'";
+
 		for (const char c : text)
 		{
 			if (c == '\'')
@@ -114,6 +116,7 @@ namespace
 	std::string Win32QuoteArg(const std::string& arg)
 	{
 		const bool needsQuotes = arg.empty() || arg.find_first_of(" \t\n\v\"") != std::string::npos;
+
 		if (!needsQuotes)
 		{
 			return arg;
@@ -121,6 +124,7 @@ namespace
 
 		std::string out = "\"";
 		std::size_t backslashes = 0;
+
 		for (const char c : arg)
 		{
 			if (c == '\\')
@@ -166,6 +170,7 @@ namespace
 		HANDLE stdinWrite = nullptr;
 		HANDLE stdoutRead = nullptr;
 		HANDLE stdoutWrite = nullptr;
+
 		if (!CreatePipe(&stdinRead, &stdinWrite, &sa, 0) ||
 			!CreatePipe(&stdoutRead, &stdoutWrite, &sa, 0))
 		{
@@ -196,12 +201,14 @@ namespace
 		SetHandleInformation(stdoutRead, HANDLE_FLAG_INHERIT, 0);
 
 		std::string cmd = Win32QuoteArg(executablePath);
+
 		if (!g_clangFormatStyle.empty())
 		{
 			cmd += " " + Win32QuoteArg("--style=file:" + g_clangFormatStyle);
 		}
 
 		cmd += " " + Win32QuoteArg("--assume-filename=" + fileName);
+
 		if (lines != nullptr)
 		{
 			cmd += " --lines=" + std::to_string(lines->first) + ":" + std::to_string(lines->last);
@@ -276,10 +283,12 @@ namespace
 			{
 				const char* ptr = input.data();
 				std::size_t remaining = input.size();
+
 				while (remaining > 0)
 				{
 					const DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(remaining, 65536));
 					DWORD written = 0;
+
 					if (!WriteFile(stdinWrite, ptr, chunk, &written, nullptr) || written == 0)
 					{
 						writeOk = false;
@@ -296,6 +305,7 @@ namespace
 
 		char buffer[65536];
 		DWORD bytesRead = 0;
+
 		while (ReadFile(stdoutRead, buffer, sizeof(buffer), &bytesRead, nullptr) && bytesRead > 0)
 		{
 			output.append(buffer, bytesRead);
@@ -325,6 +335,7 @@ namespace
 	{
 		const std::string temp = TempFilePath();
 		std::FILE* tempFile = std::fopen(temp.c_str(), "wb");
+
 		if (tempFile == nullptr || !toolscommon::WriteAndClose(tempFile, input))
 		{
 			std::remove(temp.c_str());
@@ -333,12 +344,14 @@ namespace
 		}
 
 		std::string command = ShellQuote(executablePath);
+
 		if (!g_clangFormatStyle.empty())
 		{
 			command += " --style=file:" + ShellQuote(g_clangFormatStyle);
 		}
 
 		command += " --assume-filename=" + ShellQuote(fileName);
+
 		if (lines != nullptr)
 		{
 			command +=
@@ -349,6 +362,7 @@ namespace
 		output.clear();
 		std::FILE* pipe = CODEFORMAT_POPEN(command.c_str(), "r");
 		bool ok = pipe != nullptr;
+
 		if (pipe)
 		{
 			ok = ReadStream(pipe, output);
@@ -393,6 +407,7 @@ namespace
 		);
 
 		std::vector<codeformat::LineRange> merged;
+
 		for (const codeformat::LineRange& range : ranges)
 		{
 			if (!merged.empty() &&
@@ -422,9 +437,11 @@ namespace
 		ranges = MergeRanges(std::move(ranges));
 		output = input;
 		std::string formatted;
+
 		for (std::size_t i = ranges.size(); i-- > 0;)
 		{
 			const codeformat::u32 lineCount = CountLines(output);
+
 			if (ranges[i].first > lineCount)
 			{
 				continue; // past the end of the text: nothing for clang-format
@@ -432,6 +449,7 @@ namespace
 
 			codeformat::LineRange requested = ranges[i];
 			requested.last = std::min(requested.last, lineCount);
+
 			if (!RunClangFormat(executablePath, fileName, output, &requested, formatted))
 			{
 				return false;
@@ -441,6 +459,7 @@ namespace
 			output.swap(formatted);
 			ranges[i].last = ShiftLine(requested.last, delta);
 			ranges[i].first = std::min(ranges[i].first, ranges[i].last);
+
 			for (std::size_t later = i + 1; later < ranges.size(); ++later)
 			{
 				ranges[later].first = ShiftLine(ranges[later].first, delta);
@@ -496,6 +515,7 @@ namespace
 	bool TryGetOptionValue(const std::string& s, const char* prefix, std::string& value)
 	{
 		const std::size_t n = std::strlen(prefix);
+
 		if (s.compare(0, n, prefix) != 0)
 		{
 			return false;
@@ -534,6 +554,7 @@ namespace
 		}
 
 		std::size_t begin = 0;
+
 		while (begin <= list.size())
 		{
 			std::size_t end = list.find(',', begin);
@@ -542,6 +563,7 @@ namespace
 			name.erase(0, name.find_first_not_of(' '));
 			name.erase(name.find_last_not_of(' ') + 1);
 			bool found = false;
+
 			for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
 			{
 				if (name == codeformat::PassAt(i).m_Name)
@@ -602,6 +624,7 @@ namespace
 		const char* begin = entry.value.text.data();
 		const char* end = begin + entry.value.text.size();
 		const auto result = std::from_chars(begin, end, option);
+
 		if (result.ec != std::errc() || result.ptr != end)
 		{
 			error = "integer is out of range";
@@ -656,6 +679,7 @@ namespace
 		if (entry.key == "Version")
 		{
 			codeformat::u32 version = 0;
+
 			if (!entry.childKey.empty() || !ReadConfigInteger(entry, version, error))
 			{
 				return false;
@@ -698,6 +722,7 @@ namespace
 		if (entry.key == "ParenOwnLine")
 		{
 			std::string mode;
+
 			if (!entry.childKey.empty() || !ReadConfigString(entry, mode, error))
 			{
 				return false;
@@ -750,6 +775,12 @@ namespace
 		{
 			return entry.childKey.empty() &&
 				ReadConfigBoolean(entry, options.m_BlankBetweenBlocks, error);
+		}
+
+		if (entry.key == "BlankBeforeBlocks")
+		{
+			return entry.childKey.empty() &&
+				ReadConfigBoolean(entry, options.m_BlankBeforeBlocks, error);
 		}
 
 		if (entry.key == "BlankAfterFileHeader")
@@ -850,6 +881,7 @@ namespace
 		{
 			codeformat::u32& target =
 				entry.key == "ColumnLimit" ? options.m_ColumnLimit : options.m_TabWidth;
+
 			if (!entry.childKey.empty() || !ReadConfigInteger(entry, target, error))
 			{
 				return false;
@@ -966,6 +998,7 @@ namespace
 	)
 	{
 		std::ifstream in(path, std::ios::binary);
+
 		if (!in)
 		{
 			error = "cannot read";
@@ -980,6 +1013,7 @@ namespace
 		);
 
 		codeformat::ParsedConfigFile parsed;
+
 		if (!codeformat::ParseConfigFile(text, parsed, error))
 		{
 			return ConfigLoadResult::INVALID;
@@ -1030,6 +1064,7 @@ namespace
 		}
 
 		YamlLoadState state;
+
 		for (const codeformat::ConfigEntry& entry : parsed.entries)
 		{
 			if (!LoadYamlConfigEntry(entry, options, state, error))
@@ -1052,10 +1087,12 @@ namespace
 	std::filesystem::path FindConfigFile(std::filesystem::path start)
 	{
 		std::error_code ignored;
+
 		for (start = std::filesystem::absolute(start, ignored); !start.empty();
 			 start = start.parent_path())
 		{
 			const std::filesystem::path candidate = start / ".codeformat";
+
 			if (std::filesystem::exists(candidate, ignored))
 			{
 				return candidate;
@@ -1091,10 +1128,12 @@ namespace
 	)
 	{
 		options = codeformat::FormatOptions{};
+
 		if (!path.empty())
 		{
 			std::string error;
 			const ConfigLoadResult loaded = LoadConfigFile(path, options, error);
+
 			// A .codeformat found by searching that cannot be read is skipped, as it always was; --config=FILE must be readable.
 			if (loaded == ConfigLoadResult::INVALID ||
 				(loaded == ConfigLoadResult::UNREADABLE && !config.configFile.empty()))
@@ -1112,6 +1151,7 @@ namespace
 		}
 
 		options.ranges = config.m_Ranges;
+
 		if (!path.empty())
 		{
 			std::error_code ignored;
@@ -1171,13 +1211,16 @@ namespace
 	bool LoadFileOptions(const Config& config, FileOptions& fileOptions)
 	{
 		std::map<std::filesystem::path, std::size_t> indexByConfig;
+
 		for (const std::string& file : config.m_Files)
 		{
 			const std::filesystem::path path = ConfigPathFor(config, FolderOf(file));
 			const auto [at, isNew] = indexByConfig.emplace(path, fileOptions.m_Options.size());
+
 			if (isNew)
 			{
 				fileOptions.m_Options.emplace_back();
+
 				if (!LoadOptions(config, path, fileOptions.m_Options.back()))
 				{
 					return false;
@@ -1195,6 +1238,7 @@ namespace
 	{
 		const char* const end = value.data() + value.size();
 		const auto first = std::from_chars(value.data(), end, range.first);
+
 		if (first.ec != std::errc() || first.ptr == end || *first.ptr != ':')
 		{
 			return false;
@@ -1213,6 +1257,7 @@ namespace
 		{
 			const std::string arg = argv[i];
 			std::string value;
+
 			if (arg == "-i")
 			{
 				config.m_WritesInPlace = true;
@@ -1248,6 +1293,7 @@ namespace
 			else if (TryGetOptionValue(arg, "--lines=", value))
 			{
 				codeformat::LineRange range;
+
 				if (!ParseLineRange(value, range))
 				{
 					std::fprintf(stderr, "codeformat: --lines expects A:B\n");
@@ -1260,6 +1306,7 @@ namespace
 			else if (TryGetOptionValue(arg, "--passes=", value))
 			{
 				codeformat::FormatOptions checked;
+
 				if (!SelectPasses(value, checked))
 				{
 					return 100 + EXIT_ERROR;
@@ -1336,6 +1383,7 @@ namespace
 		// KeepAuthorBreaks: note the author's layout before anything changes the text, put it back after the last round.
 		const bool keepBreaks = options.m_KeepAuthorBreaks && options.ranges.empty();
 		codeformat::AuthorBreaks authorBreaks;
+
 		if (keepBreaks)
 		{
 			codeformat::RecordAuthorBreaks(text, options, authorBreaks);
@@ -1344,6 +1392,7 @@ namespace
 		// its line ranges follow the lines clang-format moves
 		codeformat::FormatOptions movedOptions = options;
 		const std::string* current = &text;
+
 		if (!config.m_ClangFormatExecutable.empty())
 		{
 			const std::string& executable = config.m_ClangFormatExecutable;
@@ -1386,6 +1435,7 @@ namespace
 			 ++round)
 		{
 			std::string next;
+
 			if (!RunClangFormat(config.m_ClangFormatExecutable, name, out, nullptr, clangFormatted))
 			{
 				return false;
@@ -1395,6 +1445,7 @@ namespace
 			next = codeformat::Format(clangFormatted, options, work, formatted)
 				? std::move(formatted)
 				: clangFormatted;
+
 			if (next == out)
 			{
 				break;
@@ -1407,6 +1458,7 @@ namespace
 		{
 			// After the rounds: another clang-format run would join the restored breaks again.
 			std::string restored;
+
 			if (codeformat::RestoreAuthorBreaks(out, authorBreaks, restored))
 			{
 				out = std::move(restored);
@@ -1468,6 +1520,7 @@ namespace
 		const char requestType = header[0];
 		int parsedCount = 0;
 		int expectedCount = 0;
+
 		if (requestType == 'O')
 		{
 			parsedCount = std::sscanf(header, "O %lu %lu", &idLength, &a);
@@ -1492,6 +1545,7 @@ namespace
 		}
 
 		unsigned long bodyLength = 0;
+
 		if (requestType == 'O')
 		{
 			bodyLength = a;
@@ -1515,6 +1569,7 @@ namespace
 		}
 
 		const auto it = documents.find(id);
+
 		if (it == documents.end())
 		{
 			Reply("E", "unknown document");
@@ -1546,6 +1601,7 @@ namespace
 
 		it->second.FormatRange(options, work, edits);
 		std::string payload;
+
 		for (codeformat::u32 e = 0; e < edits.Count(); ++e)
 		{
 			payload += std::to_string(edits.offset[e]) + " " +
@@ -1570,6 +1626,7 @@ namespace
 		std::string restored;
 		std::string out;
 		char header[128];
+
 		while (std::fgets(header, sizeof(header), stdin))
 		{
 			if (header[0] == 'P')
@@ -1577,6 +1634,7 @@ namespace
 				// The pipeline settings an editor must follow to give the command line's result: one `Name value` per line.
 				std::string answer =
 					"MaxRounds " + std::to_string(serverOptions.m_MaxRounds) + "\n";
+
 				if (serverOptions.m_KeepAuthorBreaks)
 				{
 					// the editor sends the original text only after this line
@@ -1623,6 +1681,7 @@ namespace
 
 			name.resize(nameLength);
 			text.resize(textLength);
+
 			if ((nameLength > 0 && std::fread(name.data(), 1, nameLength, stdin) != nameLength) ||
 				(textLength > 0 && std::fread(text.data(), 1, textLength, stdin) != textLength) ||
 				!ReadExact(original, originalLength))
@@ -1641,6 +1700,7 @@ namespace
 			codeformat::FormatOptions options = serverOptions;
 			options.m_IsHeaderFile = IsHeaderFileName(name);
 			options.ranges.clear();
+
 			if (first != 0 || last != 0)
 			{
 				options.ranges.push_back({ static_cast<codeformat::u32>(first),
@@ -1649,10 +1709,12 @@ namespace
 
 			bool changed = codeformat::Format(text, options, work, out);
 			const std::string* answer = changed ? &out : &text;
+
 			if (options.m_KeepAuthorBreaks && options.ranges.empty() && !original.empty())
 			{
 				codeformat::AuthorBreaks authorBreaks;
 				codeformat::RecordAuthorBreaks(original, options, authorBreaks);
+
 				if (codeformat::RestoreAuthorBreaks(*answer, authorBreaks, restored))
 				{
 					answer = &restored;
@@ -1681,6 +1743,7 @@ int RunReport(const Config& config)
 		std::size_t lines = 0;
 	};
 	FileOptions fileOptions;
+
 	if (!LoadFileOptions(config, fileOptions))
 	{
 		return EXIT_ERROR;
@@ -1690,6 +1753,7 @@ int RunReport(const Config& config)
 	{
 		fileOptions.m_Options.emplace_back();
 		const std::filesystem::path path = ConfigPathFor(config, std::filesystem::current_path());
+
 		if (!LoadOptions(config, path, fileOptions.m_Options.back()))
 		{
 			return EXIT_ERROR;
@@ -1702,12 +1766,14 @@ int RunReport(const Config& config)
 	std::string out;
 	std::size_t scannedFileCount = 0;
 	int exitCode = EXIT_OK;
+
 	for (std::size_t file = 0; file < config.m_Files.size(); ++file)
 	{
 		const std::string& path = config.m_Files[file];
 		codeformat::FormatOptions options =
 			fileOptions.m_Options[fileOptions.m_OptionIndexes[file]];
 		options.m_IsHeaderFile = IsHeaderFileName(path);
+
 		if (IsFileExcluded(options, path))
 		{
 			continue;
@@ -1721,6 +1787,7 @@ int RunReport(const Config& config)
 		}
 
 		const std::string* current = &text;
+
 		if (!config.m_ClangFormatExecutable.empty())
 		{
 			const std::string& executable = config.m_ClangFormatExecutable;
@@ -1739,6 +1806,7 @@ int RunReport(const Config& config)
 		}
 
 		++scannedFileCount;
+
 		for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
 		{
 			if (!(options.*(codeformat::PassAt(i).m_EnabledFlag)))
@@ -1747,12 +1815,14 @@ int RunReport(const Config& config)
 			}
 
 			codeformat::FormatOptions only = options;
+
 			for (std::size_t k = 0; k < codeformat::PassCount(); ++k)
 			{
 				only.*(codeformat::PassAt(k).m_EnabledFlag) = k == i;
 			}
 
 			codeformat::Format(*current, only, work, out);
+
 			if (work.m_Edits.Count() > 0)
 			{
 				const std::set<codeformat::u32> lines
@@ -1769,6 +1839,7 @@ int RunReport(const Config& config)
 	}
 
 	std::printf("pass\tfiles\tedits\tlines\n");
+
 	for (std::size_t i = 0; i < rows.size(); ++i)
 	{
 		const bool isEnabled = std::any_of
@@ -1806,6 +1877,7 @@ int main(int argc, char** argv)
 	_setmode(_fileno(stdin), _O_BINARY);
 #endif
 	Config config;
+
 	if (const int code = ParseCommandLine(argc, argv, config))
 	{
 		return code - 100;
@@ -1814,6 +1886,7 @@ int main(int argc, char** argv)
 	if (config.m_IsServerMode)
 	{
 		codeformat::FormatOptions options;
+
 		if (!LoadOptions(config, ConfigPathFor(config, std::filesystem::current_path()), options))
 		{
 			return EXIT_ERROR;
@@ -1835,6 +1908,7 @@ int main(int argc, char** argv)
 		bool changed = false;
 		codeformat::Workspace work;
 		codeformat::FormatOptions options;
+
 		if (!LoadOptions(config, ConfigPathFor(config, FolderOf(config.assumeFilename)), options))
 		{
 			return EXIT_ERROR;
@@ -1883,6 +1957,7 @@ int main(int argc, char** argv)
 	}
 
 	FileOptions fileOptions;
+
 	if (!LoadFileOptions(config, fileOptions))
 	{
 		return EXIT_ERROR;
@@ -1905,6 +1980,7 @@ int main(int argc, char** argv)
 			std::string text;
 			std::string scratch;
 			bool didChange = false;
+
 			if (!ReadFileContents(config.m_Files[index], text) ||
 				!FormatPipeline
 				(
@@ -1925,6 +2001,7 @@ int main(int argc, char** argv)
 			}
 
 			changed[index] = didChange ? 1 : 0;
+
 			if (didChange && config.m_WritesInPlace && !config.m_IsCheckOnly)
 			{
 				if (!WriteFileContents(config.m_Files[index], outputs[index]))
@@ -1939,6 +2016,7 @@ int main(int argc, char** argv)
 	);
 
 	int exitCode = EXIT_OK;
+
 	for (std::size_t i = 0; i < fileCount; ++i)
 	{
 		if (failed[i])

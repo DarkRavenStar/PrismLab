@@ -3,6 +3,7 @@
 //   blank-between-meta-properties  every `META_PROPERTY(...)` + member pair of a struct stands apart from the pair before it
 //   blank-between-declarations   adjacent function declarations in a header are separated
 //   blank-before-final-return    the `return` that ends a block of two or more statements has a blank line above it
+//   blank-before-blocks          an if/for/while/switch/try/do that follows a statement has a blank line above it
 // Each pass only inserts a line break (in front of the line that holds the first token of the thing it separates, together
 // with the comment lines directly above it), so a second run finds the blank line and changes nothing. All are off unless a
 // .codeformat file or --passes enables them.
@@ -64,6 +65,7 @@ namespace codeformat
 		u32 StartOfLeadingComments(const TokenTable& tokens, u32 statement)
 		{
 			u32 first = statement;
+
 			while (first > 0 && IsComment(tokens.m_Types[first - 1]) &&
 				   tokens.m_EndLines[first - 1] + 1 == tokens.m_Lines[first] &&
 				   StartsLine(tokens, first - 1))
@@ -101,6 +103,7 @@ namespace codeformat
 		)
 		{
 			const u32 first = StartOfLeadingComments(tokens, statement);
+
 			if (first == 0 || !StartsLine(tokens, first) || HasBlankLineBefore(tokens, first))
 			{
 				return;
@@ -130,6 +133,7 @@ namespace codeformat
 		}
 
 		u32 last = 0;
+
 		while (last + 1 < tokens.Count() && IsComment(tokens.m_Types[last + 1]) &&
 			   tokens.m_Lines[last + 1] == tokens.m_EndLines[last] + 1)
 		{
@@ -137,6 +141,7 @@ namespace codeformat
 		}
 
 		const u32 next = last + 1;
+
 		if (next >= tokens.Count() || tokens.m_Types[next] != TokenType::PREPROCESSOR ||
 			tokens.m_Lines[next] != tokens.m_EndLines[last] + 1)
 		{
@@ -168,18 +173,21 @@ namespace codeformat
 		};
 
 		skipSpaces();
+
 		if (!skipWord("#"))
 		{
 			return;
 		}
 
 		skipSpaces();
+
 		if (!skipWord("pragma"))
 		{
 			return;
 		}
 
 		skipSpaces();
+
 		if (!skipWord("once"))
 		{
 			return;
@@ -198,6 +206,7 @@ namespace codeformat
 	BlankBetweenMetaPropertiesPass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
 	{
 		const u32 count = EndOfScope(scope, tokens);
+
 		for (u32 i = std::max(1u, scope.first); i < count; ++i)
 		{
 			if (WordAt(source, tokens, i) != "META_PROPERTY" || i + 1 >= tokens.Count() ||
@@ -208,6 +217,7 @@ namespace codeformat
 
 			// The pair before ends with `;` (comments in between belong to one of the two pairs).
 			u32 before = i;
+
 			while (before > 0 && IsComment(tokens.m_Types[before - 1]))
 			{
 				--before;
@@ -267,9 +277,11 @@ namespace codeformat
 			for (u32 i = statementStart; i < open; ++i)
 			{
 				const char c = PunctuationAt(source, tokens, i);
+
 				if (c == '(' || c == '[')
 				{
 					const u32 match = query.FindPartnerBracket(i);
+
 					if (match == INVALID_INDEX || match >= open)
 					{
 						return false;
@@ -280,14 +292,17 @@ namespace codeformat
 				}
 
 				const std::string_view word = WordAt(source, tokens, i);
+
 				if (word == "template" && i + 1 < open &&
 					PunctuationAt(source, tokens, i + 1) == '<')
 				{
 					u32 depth = 0;
+
 					for (++i; i < open; ++i)
 					{
 						const char angle = PunctuationAt(source, tokens, i);
 						depth += angle == '<' ? 1u : 0u;
+
 						if (angle == '>' && --depth == 0)
 						{
 							break;
@@ -318,6 +333,7 @@ namespace codeformat
 		)
 		{
 			const std::string_view first = WordAt(source, tokens, head);
+
 			if (first == "using" || first == "typedef" || first == "static_assert" ||
 				first == "return" || first == "namespace")
 			{
@@ -332,16 +348,19 @@ namespace codeformat
 
 			bool hasOperator = false;
 			u32 open = INVALID_INDEX;
+
 			for (u32 i = head; i < semicolon; ++i)
 			{
 				const char c = PunctuationAt(source, tokens, i);
 				const std::string_view word = WordAt(source, tokens, i);
+
 				if (word == "using" || word == "typedef")
 				{
 					return false;
 				}
 
 				hasOperator = hasOperator || word == "operator";
+
 				if (c == '(')
 				{
 					open = i;
@@ -356,6 +375,7 @@ namespace codeformat
 				if (c == '[')
 				{
 					const u32 match = query.FindPartnerBracket(i);
+
 					if (match == INVALID_INDEX || match >= semicolon)
 					{
 						return false;
@@ -377,6 +397,7 @@ namespace codeformat
 			}
 
 			const u32 close = query.FindPartnerBracket(open);
+
 			if (close == INVALID_INDEX || close >= semicolon)
 			{
 				return false;
@@ -387,9 +408,11 @@ namespace codeformat
 			{
 				const char c = PunctuationAt(source, tokens, i);
 				const std::string_view word = WordAt(source, tokens, i);
+
 				if (c == '(')
 				{
 					const u32 match = query.FindPartnerBracket(i);
+
 					if (match == INVALID_INDEX || match >= semicolon)
 					{
 						return false;
@@ -408,6 +431,7 @@ namespace codeformat
 					word == "noexcept" || word == "override" || word == "final" ||
 					word == "default" || word == "delete";
 				const bool isPure = c == '=' || c == '&' || tokens.m_Types[i] == TokenType::NUMBER;
+
 				if (!isQualifier && !isPure)
 				{
 					return false;
@@ -437,9 +461,11 @@ namespace codeformat
 
 		std::vector<DeclarationLevel> levels;
 		levels.push_back({ true, 0, INVALID_INDEX });
+
 		for (u32 i = 0; i < tokens.Count(); ++i)
 		{
 			DeclarationLevel& level = levels.back();
+
 			if (tokens.m_Types[i] == TokenType::PREPROCESSOR)
 			{
 				level.m_StatementStart = i + 1;
@@ -448,9 +474,11 @@ namespace codeformat
 			}
 
 			const char c = PunctuationAt(source, tokens, i);
+
 			if (c == '(' || c == '[')
 			{
 				const u32 match = query.FindPartnerBracket(i);
+
 				if (match != INVALID_INDEX && match > i)
 				{
 					i = match;
@@ -484,6 +512,7 @@ namespace codeformat
 			if (c == ':' && i > 0)
 			{
 				const std::string_view label = WordAt(source, tokens, i - 1);
+
 				if (label == "public" || label == "private" || label == "protected")
 				{
 					level.m_StatementStart = i + 1;
@@ -502,6 +531,7 @@ namespace codeformat
 			level.m_StatementStart = i + 1;
 			// Comments that trail the previous statement's line are not part of this one.
 			u32 first = start;
+
 			while (first < i && first > 0 && IsComment(tokens.m_Types[first]) &&
 				   tokens.m_Lines[first] == tokens.m_EndLines[first - 1])
 			{
@@ -509,6 +539,7 @@ namespace codeformat
 			}
 
 			u32 head = first;
+
 			while (head < i && IsComment(tokens.m_Types[head]))
 			{
 				++head;
@@ -523,6 +554,7 @@ namespace codeformat
 
 			const u32 previous = level.m_PreviousDeclarationEnd;
 			level.m_PreviousDeclarationEnd = i;
+
 			if (previous == INVALID_INDEX ||
 				tokens.m_Lines[first] > tokens.m_EndLines[previous] + 1)
 			{
@@ -556,6 +588,7 @@ namespace codeformat
 
 			const u32 before = open - 1;
 			const std::string_view word = WordAt(source, tokens, before);
+
 			if (!word.empty())
 			{
 				return word == "else" || word == "do" || word == "try";
@@ -567,6 +600,7 @@ namespace codeformat
 			}
 
 			const u32 paren = query.FindPartnerBracket(before);
+
 			if (paren == INVALID_INDEX || paren == 0)
 			{
 				return false;
@@ -592,6 +626,7 @@ namespace codeformat
 	)
 	{
 		const u32 count = EndOfScope(scope, tokens);
+
 		for (u32 i = std::max(1u, scope.first); i < count; ++i)
 		{
 			if (WordAt(source, tokens, i) != "return")
@@ -600,6 +635,7 @@ namespace codeformat
 			}
 
 			u32 before = i;
+
 			while (before > 0 && IsComment(tokens.m_Types[before - 1]))
 			{
 				--before;
@@ -611,18 +647,22 @@ namespace codeformat
 			}
 
 			const char previous = PunctuationAt(source, tokens, before - 1);
+
 			if (previous != ';' && previous != '}')
 			{
 				continue; // the first statement of the block, a case label, a braceless body
 			}
 
 			u32 semicolon = i + 1;
+
 			while (semicolon < tokens.Count() && PunctuationAt(source, tokens, semicolon) != ';')
 			{
 				const char c = PunctuationAt(source, tokens, semicolon);
+
 				if (c == '(' || c == '[' || c == '{')
 				{
 					const u32 match = query.FindPartnerBracket(semicolon);
+
 					if (match == INVALID_INDEX)
 					{
 						break;
@@ -640,6 +680,7 @@ namespace codeformat
 			}
 
 			u32 next = semicolon + 1;
+
 			while (next < tokens.Count() && IsComment(tokens.m_Types[next]) &&
 				   tokens.m_Lines[next] == tokens.m_EndLines[semicolon])
 			{
@@ -652,6 +693,7 @@ namespace codeformat
 			}
 
 			const u32 open = query.FindPartnerBracket(next);
+
 			if (open == INVALID_INDEX || query.GetBraceType(open) != StructureTable::BRACE_BLOCK)
 			{
 				continue;
@@ -660,11 +702,113 @@ namespace codeformat
 			if (previous == '}' && options.m_BlankBetweenBlocks)
 			{
 				const u32 previousOpen = query.FindPartnerBracket(before - 1);
+
 				if (previousOpen != INVALID_INDEX &&
 					IsControlBlock(source, tokens, query, previousOpen))
 				{
 					continue;
 				}
+			}
+
+			SeparateStatement(source, tokens, i, edits);
+		}
+	}
+
+	// ---------------------------------------------------------------------------------------------------------------------
+	// blank-before-blocks
+	// ---------------------------------------------------------------------------------------------------------------------
+	namespace
+	{
+		bool IsBlockStartKeyword(std::string_view word)
+		{
+			return word == "if" || word == "for" || word == "while" || word == "switch" ||
+				word == "try" || word == "do";
+		}
+
+		// Has an earlier pass already queued inserting `text` at `offset`?
+		bool HasInsertAt(const EditTable& edits, u32 offset, std::string_view text)
+		{
+			for (u32 e = 0; e < edits.Count(); ++e)
+			{
+				if (edits.offset[e] == offset && edits.m_RemoveLengths[e] == 0 &&
+					std::string_view(edits.m_TextPool)
+							.substr(edits.m_TextOffsets[e], edits.m_TextLengths[e]) == text)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		// Is the `while` at token `i` the tail of a braceless `do x; while (c);` (its `)` is followed by `;`)?
+		bool IsDoWhileTail(
+			const SourceText& source,
+			const TokenTable& tokens,
+			const StructureQuery& query,
+			u32 i
+		)
+		{
+			const u32 open = i + 1;
+
+			if (open >= tokens.Count() || PunctuationAt(source, tokens, open) != '(')
+			{
+				return false;
+			}
+
+			const u32 close = query.FindPartnerBracket(open);
+
+			return close != INVALID_INDEX && close + 1 < tokens.Count() &&
+				PunctuationAt(source, tokens, close + 1) == ';';
+		}
+	} // namespace
+
+	// A control statement (if/for/while/switch/try/do) whose previous statement ends in `;` on an earlier line gets a blank
+	// line above it (and above the comment lines that belong to it). Never after `{`, a `case`/`default` label, `else`, the
+	// `}` of a block (blank-between-blocks owns that) or a preprocessor line, and never for the `while` of a do-while.
+	void
+	BlankBeforeBlocksPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
+	{
+		const u32 count = EndOfScope(scope, tokens);
+
+		for (u32 i = std::max(1u, scope.first); i < count; ++i)
+		{
+			const std::string_view word = WordAt(source, tokens, i);
+
+			if (!IsBlockStartKeyword(word) || !StartsLine(tokens, i))
+			{
+				continue;
+			}
+
+			u32 previous = i - 1;
+
+			while (previous > 0 && IsComment(tokens.m_Types[previous]))
+			{
+				--previous;
+			}
+
+			if (PunctuationAt(source, tokens, previous) != ';')
+			{
+				// first statement of a block, a label, `else`, a block's `}`, a preprocessor line, a braceless body
+				continue;
+			}
+
+			if (word == "while" && IsDoWhileTail(source, tokens, query, i))
+			{
+				continue;
+			}
+
+			// blank-line-groups may already add this blank line (after a multi-line `);`): add it only once.
+			const u32 first = StartOfLeadingComments(tokens, i);
+
+			if (HasInsertAt
+				(
+					edits,
+					LineStartOffset(source, tokens.m_Offsets[first]),
+					source.m_LineEnding
+				))
+			{
+				continue;
 			}
 
 			SeparateStatement(source, tokens, i, edits);

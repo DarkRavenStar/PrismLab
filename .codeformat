@@ -28,6 +28,7 @@ TrailingCommentAbove: true          # an over-long trailing '//' comment moves a
 BlankLineGroups:
   AroundMultiLineStatements: true
 BlankBetweenBlocks: true            # a blank line after the closing brace of an if/for/while/switch/try block when a statement follows
+BlankBeforeBlocks: true             # a blank line above an if/for/while/switch/try/do that follows a statement in the same block
 BlankAfterFileHeader: true          # a blank line between the header comment at the top of a header and `#pragma once`
 BlankBetweenMetaProperties: true    # a blank line between two META_PROPERTY(...) + member pairs of a struct
 BlankBetweenDeclarations: true      # a blank line between adjacent function declarations in a header
