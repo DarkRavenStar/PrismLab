@@ -104,7 +104,7 @@ namespace material
 		(
 			tooltip =
 				"Compile inside this process with dxcompiler (about twice as fast as starting dxc, "
-				"Source/Material/BENCHMARKS.md); falls back to the dxc process when the library is not available"
+				"Docs/Benchmarks/Material.md); falls back to the dxc process when the library is not available"
 		)
 		bool m_UseInProcessCompiler = true;
 

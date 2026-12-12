@@ -1,6 +1,6 @@
 # Source/Scene benchmarks
 
-`prismlab_scene_propagation_bench` ([Bench/SceneBench.cpp](Bench/SceneBench.cpp)) is not a CTest entry.
+`prismlab_scene_propagation_bench` ([Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)) is not a CTest entry.
 It measures the transform propagation of the scene tables at 10 000, 100 000 and 1 000 000 nodes.
 Machine and build:
 
@@ -90,7 +90,7 @@ The table entered this page with commit `807d3742`; the page does not record whi
 
 ## Memory per scene row
 
-Computed from the element sizes of `SceneTables` and `SceneRuntime` in [Scene.h](Scene.h), not measured at run time.
+Computed from the element sizes of `SceneTables` and `SceneRuntime` in [Scene.h](../../Source/Scene/Scene.h), not measured at run time.
 `std::string` is 32 bytes in 64-bit MSVC Release and libstdc++ builds; text too long for its inline buffer is on the heap and not counted.
 Vectors can hold more capacity than the rows in use.
 

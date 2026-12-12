@@ -323,7 +323,7 @@ namespace render
 			const Renderer& renderer = frame.m_Renderer;
 
 			// The culling path of this frame: GPU when asked for (and available), or when AUTO and the scene is big enough.
-			// AUTO's threshold is the measured crossover (BENCHMARKS.md); the CPU (DOD) path wins below it and is the only path on mobile.
+			// AUTO's threshold is the measured crossover (Docs/Benchmarks/Render.md); the CPU (DOD) path wins below it and is the only path on mobile.
 			// More rows than one dispatch covers (MAX_CULL_ROWS) take the CPU path whatever was asked for.
 			frame.m_UsesGpuCulling = renderer.m_IsGpuCullingReady &&
 				InstanceRowCount(frame.m_Instances) <= MAX_CULL_ROWS &&
@@ -2093,7 +2093,7 @@ namespace render
 	//   3. build the frame graph (Forward pass writing the colour target, optional Readback pass) and execute it; on the CPU path
 	//      the Forward pass's prepare job does the cull, sort and stream, and the Uploads pass then uploads the row list it built;
 	//   4. fill FrameStats (timings, counts, bytes) for the stats panel and the benchmarks.
-	// The numbers in BENCHMARKS.md call this the "CPU path".
+	// The numbers in Docs/Benchmarks/Render.md call this the "CPU path".
 	bool RenderScene(
 		Renderer& renderer,
 		const MeshTable& meshes,

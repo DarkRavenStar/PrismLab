@@ -529,7 +529,7 @@ namespace core
 
 	// One matrix times one vector stays plain code on purpose: with the matrix stored as rows, a vector version needs a 4x4
 	// transpose (eight shuffles) per call, and measured on SSE2 it was 1.9 times slower than this loop (1.68 ns against 0.88 ns,
-	// Source/Core/BENCHMARKS.md), because the compiler overlaps the independent scalar products of neighbouring calls. For many
+	// Docs/Benchmarks/Core.md), because the compiler overlaps the independent scalar products of neighbouring calls. For many
 	// vectors with one matrix use TransformVec4s below, which transposes once.
 	inline Vec4 Multiply(const Mat4& m, Vec4 v)
 	{

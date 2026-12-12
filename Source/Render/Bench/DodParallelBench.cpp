@@ -2,7 +2,7 @@
 // prismlab_render_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD frame preparation of the renderer.
 //
 // Usage: prismlab_render_dod_parallel_bench [--repeat N] [--instances N]
-// Best of N runs (default 5), 100k instances by default, the stress scene of BENCHMARKS.md (StressScene.h, camera at frame 0, forward pass).
+// Best of N runs (default 5), 100k instances by default, the stress scene of Docs/Benchmarks/Render.md (StressScene.h, camera at frame 0, forward pass).
 // Free functions over the public tables of RenderTables.h and Cull.h; the only class used is jobs::JobSystem.
 //
 // Why this file exists: the library steps (CullInstances, BuildDrawItems, SortDrawItems, BuildDrawStream, AddInstance) are single-threaded

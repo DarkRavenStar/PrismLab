@@ -141,7 +141,7 @@ material::ShaderServiceDestroy(service);
   `dxcompiler` is loaded once, with one `IDxcCompiler3` per compiling thread ([DxcInProcess.h](../../Source/Material/DxcInProcess.h)).
   `ShaderServiceDesc::m_UseInProcessCompiler = false` uses the dxc child process instead.
   So does a build without the DXC API header, such as Linux, Android and builds with no Vulkan SDK.
-  Measurements are in [BENCHMARKS.md](../../Source/Material/BENCHMARKS.md).
+  Measurements are in [Benchmarks/Material.md](../Benchmarks/Material.md).
 - `material::FindDxc()` looks in `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`. No install folder is searched (the Vulkan SDK installer sets `VULKAN_SDK`; [BUILDING.md](../BUILDING.md) lists every variable).
 - `material::FindDxilFolder()` finds the Windows SDK folder with `dxil.dll` (`$PRISMLAB_DXIL_DIR`, `$WindowsSdkDir`, the registry, Program Files).
   The application passes it in `ShaderServiceDesc::m_DxilFolder`; the in-process compiler loads that `dxil.dll` by path and the dxc child process gets it in front of `PATH` in its own environment block.
@@ -318,6 +318,6 @@ The service starts no thread of its own.
 DXC (Vulkan SDK 1.4.321.1) for the 200-node material: 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3.
 These 2026-11-01 times include the child process start.
 The benchmark's output line names the path it timed.
-The in-process path and its split of start-up from compile time are in [BENCHMARKS.md](../../Source/Material/BENCHMARKS.md).
+The in-process path and its split of start-up from compile time are in [Benchmarks/Material.md](../Benchmarks/Material.md).
 The compiler front end is negligible next to DXC.
 The cache and the parameter slots are what keep editing interactive.

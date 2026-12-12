@@ -2,7 +2,7 @@
 
 The renderer: a GPU device with two backends, native Vulkan 1.3 and SDL GPU.
 It also has material preview, a golden test, instance tables, CPU culling, sort keys, a draw stream and stats.
-Numbers: [BENCHMARKS.md](../../Source/Render/BENCHMARKS.md).
+Numbers: [Benchmarks/Render.md](../Benchmarks/Render.md).
 
 ## Layout
 
@@ -187,7 +187,7 @@ const render::GpuCullingProbe probe = render::ProbeGpuCulling(device, shaderDir)
 
 `prismlab_render --scene stress --cull cpu|gpu|auto` runs either path.
 `prismlab_render_gpu_cull_gpu_tests` checks that the GPU visible set equals the CPU one, also for the two occlusion phases when the depth test hides nothing.
-[BENCHMARKS.md](../../Source/Render/BENCHMARKS.md) covers what SDL GPU can and cannot express.
+[Benchmarks/Render.md](../Benchmarks/Render.md) covers what SDL GPU can and cannot express.
 It also has the numbers at 10k to 1M instances and the instance count at which the GPU path pays.
 The probe never recommends the GPU path on mobile platforms.
 It has not been measured on a device.
@@ -241,7 +241,7 @@ The test requires:
 [Tests/OcclusionTests.cpp](../../Source/Render/Tests/OcclusionTests.cpp) tests the maths host-free.
 It covers pyramid sizes and texels on odd sizes, level choice and projection.
 A randomised check shows that "hidden" means behind every depth pixel of the rectangle.
-Numbers: [BENCHMARKS.md](../../Source/Render/BENCHMARKS.md).
+Numbers: [Benchmarks/Render.md](../Benchmarks/Render.md).
 
 ## Compiled materials ([MaterialProgram.h](../../Source/Render/MaterialProgram.h))
 
@@ -423,7 +423,10 @@ The viewer uploads the cube as RG11B10F (red, green and blue, no sign, negative 
 The environment is the procedural sky, an equirectangular Radiance `.hdr` image or an OpenEXR file (`LoadEnvironmentCube` picks the decoder from the bytes).
 OpenEXR files load through tinyexr ([ThirdParty/tinyexr](../../ThirdParty/tinyexr/README.md), `DecodeExrImage`), but only with the compressions tinyexr knows: none, RLE, ZIPS, ZIP and PIZ.
 An EXR with more than `MAX_DECODED_IMAGE_PIXELS` pixels is refused from its header, and a DWAA, DWAB, B44 or PXR24 file is refused with a message that names its compression.
-The default showcase lighting is the CC0 studio environment ([Environments/](../../Source/Render/Environments/README.md), `FindStudioEnvironment`): `Assets/studio.exr` is DWAB compressed and tinyexr cannot read it, so the renderer ships a lossless ZIP re-encode of the same picture and looks for that first.
+The default showcase lighting is the CC0 studio environment (`FindStudioEnvironment`): `Assets/studio.exr` is DWAB compressed and tinyexr cannot read it, so the renderer ships a lossless ZIP re-encode of the same picture and looks for that first.
+That copy is `Source/Render/Environments/studio.exr`: the CC0 "studio" HDRI from Blender's studio lights (1024 x 512, equirectangular, linear Rec.709, brightest texel about 118), stored with ZIP compression and half floats (1.5 MB instead of 98 KB).
+DWAB decodes to half floats, so the conversion is lossless; [Environments/convert_exr.py](../../Source/Render/Environments/convert_exr.py) re-encodes a file and checks that no texel changed.
+Re-encoding `Assets/studio.exr` in place with that script makes the copy unnecessary.
 `prismlab_render --env studio` (the default of `--viewer`) uses it and falls back to the procedural sky, with a message, when no file is found.
 The test `TheStudioEnvironmentLoadsAsHdrLight` ([Tests/IBLTests.cpp](../../Source/Render/Tests/IBLTests.cpp)) loads it, so the ZIP path is covered.
 `Pbr.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures.
@@ -702,7 +705,7 @@ The CPU only supplies the time step.
 `renderer.m_Particles = &system` makes `RenderScene` record the simulation before the forward pass and draw inside it.
 The camera axes come from `ViewParameters`.
 `prismlab_render --scene stress --models ... --particles 200000 --screenshot out.png`: [Docs/Screenshots/render_showcase_particles.png](../Screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
-Numbers and limits are in [BENCHMARKS.md](../../Source/Render/BENCHMARKS.md), "GPU particles".
+Numbers and limits are in [Benchmarks/Render.md](../Benchmarks/Render.md), "GPU particles".
 
 ## MSDF text ([UI/MsdfTextRenderer.h](../../Source/Render/UI/MsdfTextRenderer.h), [Shaders/MsdfText.hlsl](../../Source/Render/Shaders/MsdfText.hlsl))
 
@@ -940,7 +943,7 @@ Android: `render_core` and `render_gpu` compile.
 These are not built yet:
 
 - Two frames in flight, so the CPU no longer waits for the GPU every frame.
-- Planned barriers on by default on native Vulkan, once the CPU time is shown to stay within 5 % ([BENCHMARKS.md](../../Source/Render/BENCHMARKS.md), "Planned barriers").
+- Planned barriers on by default on native Vulkan, once the CPU time is shown to stay within 5 % ([Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers").
 - One draw path: the model viewer as passes of the shared renderer.
 - One backend function table in place of the per-call Vulkan and SDL GPU branches.
 - Texture encoders on GPU compute, if measurements show a need.

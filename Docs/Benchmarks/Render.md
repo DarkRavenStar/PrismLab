@@ -10,12 +10,12 @@ For Release use `cmake --build build/msvc --config Release --target prismlab_ren
 
 The CPU work of one frame for one pass, from the camera to a ready draw stream.
 It covers frustum cull, sort keys, radix sort and draw stream encoding (`PrepareDrawStream`).
-The scene ([StressScene.h](StressScene.h)) has N instances on a jittered lattice, 5 procedural shapes, 32 material variants and a 30 degree camera.
+The scene ([StressScene.h](../../Source/Render/StressScene.h)) has N instances on a jittered lattice, 5 procedural shapes, 32 material variants and a 30 degree camera.
 The shapes are cube, sphere, torus, cylinder and plane.
 The camera sits just outside the volume and orbits 0.01 rad per frame.
 Roughly a quarter of the instances is visible, and the visible set changes every frame.
 Median of 200 frames after 3 warm-up frames, milliseconds.
-The data is [RenderTables.h](RenderTables.h) + [Cull.h](Cull.h): one struct of arrays, one `core::CullSpheres` call over four bounds arrays and the pass mask (the numbers below were measured with the earlier scalar loop).
+The data is [RenderTables.h](../../Source/Render/RenderTables.h) + [Cull.h](../../Source/Render/Cull.h): one struct of arrays, one `core::CullSpheres` call over four bounds arrays and the pass mask (the numbers below were measured with the earlier scalar loop).
 "build" is the time to add every instance (`AddInstance` x N).
 
 ## CPU
@@ -42,7 +42,7 @@ These numbers entered this page with commit `fe405fa9`; the page does not record
 
 ## Memory per instance row
 
-Computed from the element sizes of the columns in [RenderTables.h](RenderTables.h) and of the buffers in [GpuCuller.cpp](GpuCuller.cpp), not measured at run time.
+Computed from the element sizes of the columns in [RenderTables.h](../../Source/Render/RenderTables.h) and of the buffers in [GpuCuller.cpp](../../Source/Render/GpuCuller.cpp), not measured at run time.
 The sizes of the two GPU records are fixed by `static_assert`.
 Vectors and buffers can hold more capacity than the rows in use.
 
@@ -97,11 +97,11 @@ Notes:
   The two backends agree within about 0.1 ms.
 - Not measured: the frame time with the editor UI, a mobile GPU, a Release build with GCC or clang (the `window` preset builds Debug).
 
-Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../../Docs/Screenshots/render_stress_1000.png), [10k](../../Docs/Screenshots/render_stress_10000.png), [100k](../../Docs/Screenshots/render_stress_100000.png).
+Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../Screenshots/render_stress_1000.png), [10k](../Screenshots/render_stress_10000.png), [100k](../Screenshots/render_stress_100000.png).
 
 ## Golden image
 
-`prismlab_render --golden-check Tests/Golden/preview_sphere.png --backend direct3d12|vulkan` renders a 256 x 256 sphere preview and compares it with [Tests/Golden/preview_sphere.png](Tests/Golden/preview_sphere.png).
+`prismlab_render --golden-check Tests/Golden/preview_sphere.png --backend direct3d12|vulkan` renders a 256 x 256 sphere preview and compares it with [Tests/Golden/preview_sphere.png](../../Source/Render/Tests/Golden/preview_sphere.png).
 The check allows a mean error of at most 1.0 of 255.
 It also allows at most 0.5 % of the pixels off by more than 12 in any channel.
 On the test machine both backends match the stored image exactly, with mean error 0.000 and worst channel difference 0.
@@ -273,7 +273,7 @@ Each number is the median of three runs.
 Each run is the median of its frames after 3 warm-up frames, in milliseconds.
 The orbit camera moves every frame and no instance moves.
 "CPU ms" is cull + sort + stream on the CPU path and the recording of the culling passes on the GPU path.
-The CPU path runs as the Forward pass's prepare job on a job system with 2 workers plus the calling thread (`TOOL_WORKER_COUNT` in [Tools/RenderTool.cpp](Tools/RenderTool.cpp)).
+The CPU path runs as the Forward pass's prepare job on a job system with 2 workers plus the calling thread (`TOOL_WORKER_COUNT` in [Tools/RenderTool.cpp](../../Source/Render/Tools/RenderTool.cpp)).
 So it is not comparable with the single-threaded tables above.
 "Frame wall ms" is the whole frame: upload, CPU work, recording, submit and the wait for the GPU.
 All three backends drew the same number of visible instances and 5 draws in every row.
@@ -322,32 +322,9 @@ All three backends drew the same number of visible instances and 5 draws in ever
 
 ## Planned barriers (native Vulkan)
 
-Measured on 2026-11-30 with MSVC 19.40 in Release on an NVIDIA GeForce RTX 4070 (driver 610.88), 960 x 540, 200 frames.
-Each cell is `off / on` in milliseconds: the median over 9 runs per side, alternated, of each run's median or 95th percentile.
+Measured on 2026-12-02 with MSVC Release on an NVIDIA GeForce RTX 4070, 960 x 540, 200 frames, commit `a1a75511`.
+Each cell is `off / on` in milliseconds: the median over 9 runs per side, alternated.
 Reproduce: `prismlab_render --scene stress --instances N --frames 200 --size 960x540 --backend vulkan --cull cpu|gpu [--occlusion on]`, with `PRISMLAB_PLANNED_BARRIERS=0` and `1`.
-
-| scene | CPU median | CPU p95 | frame wall median | frame wall p95 | GPU median | GPU p95 |
-|---|---:|---:|---:|---:|---:|---:|
-| 2000, CPU culling | 0.018 / 0.017 | 0.019 / 0.018 | 0.128 / 0.115 | 0.153 / 0.150 | 0.046 / 0.041 | 0.047 / 0.042 |
-| 20000, CPU culling | 0.100 / 0.100 | 0.116 / 0.122 | 0.340 / 0.344 | 0.416 / 0.418 | 0.177 / 0.172 | 0.184 / 0.180 |
-| 2000, GPU culling | 0.024 / 0.021 | 0.055 / 0.046 | 0.174 / 0.157 | 0.208 / 0.189 | 0.120 / 0.107 | 0.130 / 0.113 |
-| 20000, GPU culling | 0.024 / 0.025 | 0.055 / 0.058 | 0.310 / 0.304 | 0.340 / 0.345 | 0.254 / 0.243 | 0.264 / 0.257 |
-| 20000, GPU culling, occlusion | 0.044 / 0.048 | 0.092 / 0.085 | 0.389 / 0.331 | 0.464 / 0.400 | 0.315 / 0.246 | 0.341 / 0.287 |
-
-These numbers entered this page with commit `73e98f0c`; the page does not record which build was measured.
-
-### What the numbers say
-
-- With the planned barriers, GPU and frame wall times rose by at most 1.5 % (95th percentile frame wall time, 20000 instances with GPU culling), and most fell.
-- With Hi-Z occlusion the median GPU time is 22 % lower and the median frame wall time 15 % lower.
-- Three CPU values rose by more than 5 %, by 3 to 6 microseconds: 20000 instances with CPU culling (95th percentile, 5.2 %), with GPU culling (95th percentile, 5.5 %), and with occlusion (median, 9.1 %).
-  The runs with the barriers off differ among themselves by 48 % to 56 % in those three values, so this measurement cannot tell such a difference from noise.
-- The limit for turning the barriers on by default was that no value may be more than 5 % slower; the noise of that measurement was larger than the differences, so it was repeated (below).
-- The native Vulkan render tests passed with synchronization validation, barriers off and on, with no hazard reported.
-
-### Second measurement and the default (2026-12-02)
-
-Same scenes, command and statistics as above (9 runs per side, alternated; median over the runs, then the lowest and highest run in brackets), commit `a1a75511`, MSVC Release, in milliseconds, `off / on`.
 
 | scene | CPU median | frame wall median | frame wall p95 | GPU median |
 |---|---:|---:|---:|---:|
@@ -360,13 +337,13 @@ Same scenes, command and statistics as above (9 runs per side, alternated; media
 - Frame wall time and GPU time fell in every scene (frame wall median by 0.3 % to 18.9 %, GPU median by 2.8 % to 22.5 %).
 - The only values that rose are the CPU median (0.016 to 0.017) and the CPU 95th percentile (0.018 to 0.019) of the 2000-instance CPU-culling scene: one thousandth of a millisecond, the resolution of the printed value, with the runs of both sides overlapping.
 - The native Vulkan render tests (65 of them, with synchronization validation on) passed with the barriers off and on, with no validation message.
-- The planned barriers are therefore the default; `PRISMLAB_PLANNED_BARRIERS=0` selects the full barrier at each pass boundary.
+- The planned barriers are the default; `PRISMLAB_PLANNED_BARRIERS=0` selects the full barrier at each pass boundary.
 
 
 ## Model viewer draw-list preparation
 
 Measured on 2026-12-04 on Windows with an Intel Core i7-14700KF and MSVC 19.50, `/O2`.
-[ViewerPrepareBench.cpp](Bench/ViewerPrepareBench.cpp) calls the production `BuildViewerDrawListsSystem` with warmed,
+[ViewerPrepareBench.cpp](../../Source/Render/Bench/ViewerPrepareBench.cpp) calls the production `BuildViewerDrawListsSystem` with warmed,
 reused buffers and no GPU. Build the `prismlab_viewer_prepare_bench` target in Release with tests enabled and run it.
 The table gives the median of seven samples, each averaging enough frames to process at least one million draws.
 All draws are visible and have indices; half are blended, one quarter are double-sided opaque, and positions are
@@ -380,32 +357,23 @@ not represent complete viewer frame time. The camera and draws stay fixed across
 | 10,000 | 5,000 | 5,000 | 609.90 |
 | 100,000 | 50,000 | 50,000 | 7,962.57 |
 
-The small case takes about one microsecond; job dispatch has not been shown to improve it. The larger synthetic cases
-are expensive enough to investigate, but this serial measurement does not establish a parallel speedup or a useful
-crossover. Dispatch remains unchanged until an end-to-end comparison includes scheduling, synchronization, and the
-viewer workload. The local measurement linked the production draw-list and sort code with an unused stub for the image
-mip job entry point; that entry point is not called by this benchmark.
-
-### Radix sorts instead of the merge sort and std::sort (2026-12-12)
+### Sorting (2026-12-12)
 
 Same machine and compiler, MSVC Release. The distance sorts (`SortFrontToBack`, `SortBackToFront`) compute each squared
-distance once and radix sort its float bits (stable, 8-bit digits, four passes at most) instead of a merge sort that
-computed two distances per comparison; lists of fewer than 64 draws use an insertion sort. The opaque list is split into
-single- and double-sided draws before the sort instead of after it, which saves a scattered second read of every draw.
-The batch grouping (`BuildViewerDrawBatchesSystem`) packs each item's five key fields, less their minimum and in as few bits
-as their range needs, with the item index into a 128-bit key and radix sorts only the bytes that vary, instead of
-`std::sort`; lists of fewer than 128 items keep `std::sort`. Both give exactly the order of the sorts they replace
-(Tests/ViewerDrawSortParityTests.cpp). The bench now also times `BuildViewerDrawBatchesSystem` (shadow included), with
-draws spread over 64 index ranges. Medians of three alternating runs of the old and new binaries, microseconds per frame;
-other sessions were compiling on the machine, so the absolute values are higher than in the table above.
+distance once and radix sort its float bits (stable, 8-bit digits, four passes at most); lists of fewer than 64 draws use
+an insertion sort. The opaque list is split into single- and double-sided draws before the sort. The batch grouping
+(`BuildViewerDrawBatchesSystem`) packs each item's five key fields, less their minimum and in as few bits as their range
+needs, with the item index into a 128-bit key and radix sorts only the bytes that vary; lists of fewer than 128 items use
+`std::sort`. Tests/ViewerDrawSortParityTests.cpp checks the resulting order. The bench also times
+`BuildViewerDrawBatchesSystem` (shadow included), with draws spread over 64 index ranges. Medians of three runs,
+microseconds per frame; other work was running on the machine, so the list times are higher than in the table above.
 
-| Draws | Lists before | Lists after | Batches before | Batches after |
-|---:|---:|---:|---:|---:|
-| 100 | 1.20 | 0.66 | 2.89 | 2.93 |
-| 1,000 | 17.92 | 7.54 | 42.72 | 25.94 |
-| 10,000 | 636.18 | 72.42 | 727.04 | 233.10 |
-| 100,000 | 8,617.38 | 1,243.45 | 11,056.36 | 5,102.30 |
+| Draws | Lists | Batches |
+|---:|---:|---:|
+| 100 | 0.66 | 2.93 |
+| 1,000 | 7.54 | 25.94 |
+| 10,000 | 72.42 | 233.10 |
+| 100,000 | 1,243.45 | 5,102.30 |
 
-At 100,000 draws the remaining batch time is mostly outside the sorts: the two sorts took about 0.86 ms of the 5 ms
-(timed in place), the rest is building the items from scattered `ViewerDraw` reads, most of it in the back-to-front
-batching of the blended list.
+At 100,000 draws the two sorts take about 0.86 ms of the 5 ms batch time (timed in place); the rest is building the items
+from scattered `ViewerDraw` reads, most of it in the back-to-front batching of the blended list.

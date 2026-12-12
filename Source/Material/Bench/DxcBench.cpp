@@ -1,7 +1,7 @@
 // Source/Material/Bench/DxcBench.cpp
 // Where the time of a shader compile goes: the dxc child process against dxcompiler loaded into this process, for the
 // 200-node material, DXIL and SPIR-V, cold and warm, with 1, 2 and 4 compiles at the same time (blocking threads of the
-// job system). Results: Source/Material/BENCHMARKS.md.
+// job system). Results: Docs/Benchmarks/Material.md.
 // USAGE: prismlab_material_dxc_bench [--repeat N] [--batch K]     (N repeats of the warm batch, best taken; K compiles per batch)
 // Every compile gets a distinct text (a trailing comment) so no cache can answer it.
 // Cold = the first compile after the service is created (in process: includes loading dxcompiler.dll and creating the

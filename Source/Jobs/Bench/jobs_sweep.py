@@ -1,5 +1,5 @@
 # Source/Jobs/Bench/jobs_sweep.py
-# Runs jobs_bench for every job-system variant at several thread counts and prints Markdown tables (BENCHMARKS.md).
+# Runs jobs_bench for every job-system variant at several thread counts and prints Markdown tables (Docs/Benchmarks/Jobs.md).
 """Usage (from the engine folder, after building jobs_bench in Release):
   python -I Jobs/Bench/jobs_sweep.py <path to jobs_bench(.exe)> [--threads 1,2,4,8,...] [--variants all|name,...]
                                      [--csv out.csv] [--markdown out.md]

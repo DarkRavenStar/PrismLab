@@ -342,7 +342,7 @@ namespace render
 	u32 ParseTierList(const char* list);
 
 	// ------------------------------------------------------------------------------------------------ capabilities
-	// Probed once at creation. Verified for the backends the golden test covers (see Source/Render/BENCHMARKS.md).
+	// Probed once at creation. Verified for the backends the golden test covers (see Docs/Benchmarks/Render.md).
 	struct Capabilities
 	{
 		char m_Driver[16] = {}; // graphics API: "direct3d12", "vulkan", "metal", ...

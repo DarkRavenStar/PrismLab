@@ -27,24 +27,24 @@ Start with the task you have; each page links on to the detail.
 
 ## Module documentation
 
-Each engine module and library has its documentation in `Docs/Modules/`, and the measured ones link to their `BENCHMARKS.md` page.
+Each engine module and library has its documentation in `Docs/Modules/`, and the measured ones link to their page in `Docs/Benchmarks/`.
 
 | Module | Documentation | Benchmarks |
 |---|---|---|
 | engine overview | [Engine.md](Modules/Engine.md) | |
-| `Source/Core` | [Core.md](Modules/Core.md) | [BENCHMARKS](../Source/Core/BENCHMARKS.md) |
+| `Source/Core` | [Core.md](Modules/Core.md) | [BENCHMARKS](Benchmarks/Core.md) |
 | `Source/Platform` | [Platform.md](Modules/Platform.md) | |
 | `Source/Profile` | [Profile.md](Modules/Profile.md) | |
-| `Source/Jobs` | [Jobs.md](Modules/Jobs.md) | [BENCHMARKS](../Source/Jobs/BENCHMARKS.md) |
+| `Source/Jobs` | [Jobs.md](Modules/Jobs.md) | [BENCHMARKS](Benchmarks/Jobs.md) |
 | `Source/Reflect` | [Reflect.md](Modules/Reflect.md) | |
 | `Source/Undo` | [Undo.md](Modules/Undo.md) | |
 | `Source/Compression` | [Compress.md](Modules/Compress.md) | |
 | `Source/Graph` | [Graph.md](Modules/Graph.md) | |
 | `Source/UI` | [UI.md](Modules/UI.md) | |
 | `Source/Test` | [Test.md](Modules/Test.md) | |
-| `Source/Material` | [Material.md](Modules/Material.md) | [BENCHMARKS](../Source/Material/BENCHMARKS.md) |
-| `Source/Render` | [README](Modules/Render.md) | [BENCHMARKS](../Source/Render/BENCHMARKS.md) |
-| `Source/Scene` | [Scene.md](Modules/Scene.md) | [BENCHMARKS](../Source/Scene/BENCHMARKS.md) |
+| `Source/Material` | [Material.md](Modules/Material.md) | [BENCHMARKS](Benchmarks/Material.md) |
+| `Source/Render` | [README](Modules/Render.md) | [BENCHMARKS](Benchmarks/Render.md) |
+| `Source/Scene` | [Scene.md](Modules/Scene.md) | [BENCHMARKS](Benchmarks/Scene.md) |
 | `Tools/Metagen` | [README](../Tools/Metagen/README.md) | [BENCHMARKS](../Tools/Metagen/BENCHMARKS.md) |
 | `Tools/CodeFormat` | [README](../Tools/CodeFormat/Formatter/README.md) | [BENCHMARKS](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
 | `Platform/Android` | [Android.md](Modules/Android.md) | |

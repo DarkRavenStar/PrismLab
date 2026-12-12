@@ -43,6 +43,19 @@ $codeformat = "Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe"
 Format only the files you change.
 The rules are in the [coding standard](Docs/Style/README.md), and [Docs/TOOLS.md](Docs/TOOLS.md#codeformat-the-formatter) describes the formatter.
 
+## Hot modules
+
+`Source/Render`, `Source/Core`, `Source/Graph`, `Source/Scene`, `Source/UI`, `Source/Undo` and `Source/Reflect` keep their data in flat arrays and dense tables.
+Outside their test folders, the lint step of `check.py` rejects:
+
+- `std::map`, `std::multimap`, `std::unordered_map`, `std::set`, `std::multiset`, `std::unordered_set`: use a sorted flat array, `core::FlatMap`, or a table indexed by handle.
+- `std::function`: use a function pointer with a context pointer, or a template parameter.
+- `std::shared_ptr`: use a generational handle or a single owner.
+- `std::mutex` and the other mutex types: give each worker its own data and merge at a join point, or use the job system.
+
+The few existing cold uses are capped per file in `HOT_CONTAINER_MAX_USES` in [Tools/check.py](Tools/check.py); the caps may shrink, never grow.
+Per-frame or per-edit work in these modules does not allocate: reuse member buffers or take scratch memory from `core::ScratchScope`.
+
 ## Commits
 
 - One change per commit, and every commit builds.

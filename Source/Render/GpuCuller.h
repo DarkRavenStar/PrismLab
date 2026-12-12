@@ -3,7 +3,7 @@
 // visible rows per mesh and write one indexed indirect draw per mesh slot, so the CPU never sees the visible set. It is the
 // capability tier: the CPU path (Cull.h) stays the default, and the same visible set comes out of both (tested).
 //
-// What SDL GPU can express here, and what it cannot (details in BENCHMARKS.md, "GPU-driven tier"):
+// What SDL GPU can express here, and what it cannot (details in Docs/Benchmarks/Render.md, "GPU-driven tier"):
 //   * compute pipelines, read-write storage buffers, 32-bit atomics: yes (all four kernels);
 //   * indirect indexed draws, several per call (`draw_count` consecutive commands): yes, but the STRING_COUNT comes from the CPU
 //     (no count buffer): a mesh nobody sees is a draw with 0 instances, so the draw count is the number of mesh slots;
@@ -69,7 +69,7 @@ namespace render
 	}
 
 	// Which culling path a frame uses. AUTO = the GPU path only when the probe recommends it and the scene is big enough to pay
-	// for it (GPU_CULL_MIN_INSTANCES, from BENCHMARKS.md); the CPU path is the default everywhere and the only one on mobile.
+	// for it (GPU_CULL_MIN_INSTANCES, from Docs/Benchmarks/Render.md); the CPU path is the default everywhere and the only one on mobile.
 	enum class CullMode : u8
 	{
 		CPU,
@@ -77,7 +77,7 @@ namespace render
 		AUTO,
 	};
 
-	inline constexpr u32 GPU_CULL_MIN_INSTANCES = 30000; // measured crossover, see BENCHMARKS.md
+	inline constexpr u32 GPU_CULL_MIN_INSTANCES = 30000; // measured crossover, see Docs/Benchmarks/Render.md
 
 	struct GpuCullingProbe
 	{

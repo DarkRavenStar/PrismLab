@@ -11,7 +11,7 @@
 // JobSystemDesc picks the variant: the deque is lock-free Chase-Lev (the default) or spin-locked, or all threads share
 // one bounded ring (JobQueueType); idle workers sleep on a futex (the default) or a condition variable (JobWakeType);
 // ParallelFor splits ranges in halves on demand (the default), or submits every chunk up front, or in batches
-// (ParallelForType). The measurements for each are in Source/Jobs/BENCHMARKS.md.
+// (ParallelForType). The measurements for each are in Docs/Benchmarks/Jobs.md.
 // Wait() runs any job while it waits (help-while-wait), so nested parallelism cannot starve the pool.
 // 0 workers = inline mode: Submit runs the job on the spot. See Source/Jobs/README.md for the measurements.
 // Who calls it: the application owns one (editor main) and passes it down; the render systems (RenderSystems.h), the
@@ -88,7 +88,7 @@ namespace jobs
 	}
 
 	// The choices below differ only in cost, never in results. The measured best of each is always there; the others exist
-	// only when JOBS_ENABLE_VARIANTS is 1 (jobs_bench, the variant tests, Source/Jobs/BENCHMARKS.md), so a production build
+	// only when JOBS_ENABLE_VARIANTS is 1 (jobs_bench, the variant tests, Docs/Benchmarks/Jobs.md), so a production build
 	// has one configuration to test and to reason about.
 
 	// Where queued jobs live.
@@ -147,7 +147,7 @@ namespace jobs
 		// A wait inside a job parks that job's fiber and the thread continues on another fiber from a per-thread pool;
 		// the parked fiber resumes, on the same thread, once its counter is done. Stacks stay as deep as one job.
 		// Windows fibers, or a hand-written switch on x86-64 / AArch64 Linux, Android and HarmonyOS (Fiber.h); without a
-		// backend (JOBS_HAS_FIBERS 0), and on threads that are neither the creator nor a worker, it falls back to HELP. Measured in BENCHMARKS.md ("Fiber wait"), not a default.
+		// backend (JOBS_HAS_FIBERS 0), and on threads that are neither the creator nor a worker, it falls back to HELP. Measured in Docs/Benchmarks/Jobs.md ("Fiber wait"), not a default.
 		SUSPEND_FIBER = 1,
 #endif
 	};
@@ -237,9 +237,9 @@ namespace jobs
 		u32 m_QueueCapacity = DEFAULT_QUEUE_CAPACITY;
 		// Seeds the victim choice of thieves. Different seeds give different steal orders; results must not change.
 		u32 m_StealSeed = 1;
-		// Defaults: the fastest correct combination in BENCHMARKS.md (1.7 to 6.5 times cheaper single-producer jobs, 9 to
+		// Defaults: the fastest correct combination in Docs/Benchmarks/Jobs.md (1.7 to 6.5 times cheaper single-producer jobs, 9 to
 		// 18 ns per ParallelFor chunk instead of 106 to 1,633, 7 times faster fan-out / fan-in at 28 threads), and recursive
-		// fork-join 5 percent faster than the earlier spin-locked deque (BENCHMARKS.md, "Recursive
+		// fork-join 5 percent faster than the earlier spin-locked deque (Docs/Benchmarks/Jobs.md, "Recursive
 		// fork-join against the earlier code"). JobWaitType::SUSPEND_FIBER is opt-in: it never measured faster than HELP.
 		// The four methods default to DefaultJobPolicy(), which is the list above unless start-up code or PRISMLAB_JOB_POLICY changed it.
 		JobQueueType m_QueueType = DefaultJobPolicy().m_QueueType;
@@ -463,7 +463,7 @@ namespace jobs
 	// Queues function(); `counter` (may be null) counts it until it returns. `function` must be trivially copyable and fit
 	// the payload: capture references, pointers and small values. Inline mode runs it right here, in submission order.
 	// The record is written once, in place: going through MakeJob's return value made MSVC build it in one stack temporary
-	// and copy into a second, reading back just-stored fields (BENCHMARKS.md, "Recursive fork-join against the earlier code").
+	// and copy into a second, reading back just-stored fields (Docs/Benchmarks/Jobs.md, "Recursive fork-join against the earlier code").
 	template <typename Function>
 	void Submit(JobSystem& system, const char* name, Counter* counter, Function function)
 	{
@@ -556,7 +556,7 @@ namespace jobs
 	// ParallelForErased), never copied into a job, so a lambda of any size works.
 	// Choosing `minimumItemsPerJob`: from time, not from an item count. A chunk of about 1 us of work is enough with the
 	// default LAZY_BINARY_SPLITTING, where a smaller minimumItemsPerJob costs little; one job per chunk (ONE_JOB_PER_CHUNK)
-	// needs about 5 to 10 us per job to reach its best time, measured in BENCHMARKS.md ("Minimum items per job").
+	// needs about 5 to 10 us per job to reach its best time, measured in Docs/Benchmarks/Jobs.md ("Minimum items per job").
 	// profile::SummarizeZones shows the real durations.
 	// The pointer form is for modules whose context may carry no job system (tools, unit tests): they call it with that
 	// pointer and need no null check of their own.

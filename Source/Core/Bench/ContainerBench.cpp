@@ -5,7 +5,7 @@
 //   2. core::SlotTable (a LIFO free list over 8-byte rows) against a two-level u64 bitset of free slots (a summary word per 64
 //      words, then the word: two count-trailing-zeros per allocation, lowest slot first), for allocate / free churn and for
 //      visiting the slots in use, which Graph.cpp does with IsSlotInUse over every row.
-// Run the Release build: engine_core_container_bench. Results and the decision are in Core/BENCHMARKS.md.
+// Run the Release build: engine_core_container_bench. Results and the decision are in Docs/Benchmarks/Core.md.
 #include <algorithm>
 #include <bit>
 #include <chrono>

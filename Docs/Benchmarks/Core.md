@@ -150,13 +150,11 @@ A line below the minimum level costs 2.4 ns. With a sink that drops the line, th
 `vsnprintf`), so the log itself has no contention to remove. With the default sink the file write serializes the threads.
 The same measurement with three sinks, 50,000 lines per thread written to a file: `fprintf` 271 and 190 lines per ms (1 and
 8 threads), one `fwrite` of the formatted line 279 and 198, `WriteFile` on the stderr handle (no C runtime lock) 293 and 145.
-The limit is the write itself, not a user-space lock, so a lock-free queue in front of the same sink would only help by
-batching writes on a background thread; that makes logging asynchronous, and the lines logged just before an assert or a
-crash would be lost unless every exit path drained the queue. Not adopted: logging is not on a hot path, and the default
-sink stays synchronous. Tests/LogConcurrencyTests.cpp logs from eight threads at once and checks that every line arrives
+The limit is the write itself, not a lock, and the default sink stays synchronous so that the lines logged just before an
+assert or a crash are written. Tests/LogConcurrencyTests.cpp logs from eight threads at once and checks that every line arrives
 whole and in its thread's order, and that filtered lines never reach the sink.
 
-## Container layouts considered: SwissTable probing and a free-slot bitset
+## Container layouts: SwissTable probing and a free-slot bitset
 
 `engine_core_container_bench` (Bench/ContainerBench.cpp), 2026-12-12, i7-14700KF, MSVC Release, nanoseconds per
 operation, median of seven samples; two runs, separated by `/`.
@@ -174,9 +172,8 @@ their own arrays, triangular probing over groups, grows at 7/8), random u64 keys
 The group probe wins on misses in large tables (a miss stops at the first group with an empty byte), but a hit reads three
 places (control byte, key, value) where FlatMap reads one slot, so hits are slower at 1,000 and 1,000,000 entries, and
 small tables insert slower. FlatMap's users (shader cache, thumbnail cache, MaterialX import, the reflection registry, now
-StringTable) look up keys that are mostly present, in tables of hundreds to thousands of entries. Not a clear win: FlatMap
-stays as it is. A tuned SwissTable (keys and values in one slot array, abseil's probing details) might do better than this
-version; that was not measured.
+StringTable) look up keys that are mostly present, in tables of hundreds to thousands of entries, so FlatMap keeps linear
+probing.
 
 `core::SlotTable` (a LIFO free list in its 8-byte rows) against a two-level bitset of free slots (a summary word per 64
 words; allocation takes the lowest free slot with two count-trailing-zeros), 1,048,576 slots. Churn frees a random live
@@ -192,5 +189,4 @@ IsSlotInUse:
 The bitset visits the slots in use 2 to 18 times faster (most on sparse tables), but every allocation and free is 3 to 7
 times slower, because finding the lowest free slot scans the summary words. The graph tables' visits do far more work per
 slot than the scan (dependent loads per link), and handles are allocated and freed on every edit, so SlotTable keeps its
-free list. A live-slot bitset kept beside the free list (one more write per allocation and free) is the variant to measure
-if a sparse table's scan ever shows up in a profile.
+free list.

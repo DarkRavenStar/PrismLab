@@ -35,7 +35,7 @@ Target `engine::jobs` (links `engine::core`, `engine::profile`).
   See "Fiber wait".
 
 `SubmitBatch` queues an array of jobs built with `MakeJob` at the cost of one submit.
-What each variant costs is in [BENCHMARKS.md](../../Source/Jobs/BENCHMARKS.md).
+What each variant costs is in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
 
 ## Job policy: the choices as data
 
@@ -55,7 +55,7 @@ Its field defaults are the measured best mixture (Chase-Lev, futex wake, lazy bi
 ### The benchmark-only methods
 
 A production build offers one configuration.
-The other methods exist to be measured (`jobs_bench`, [BENCHMARKS.md](../../Source/Jobs/BENCHMARKS.md)) and to test that every method gives the same results.
+The other methods exist to be measured (`jobs_bench`, [Benchmarks/Jobs.md](../Benchmarks/Jobs.md)) and to test that every method gives the same results.
 They are enumerators that exist only when `JOBS_ENABLE_VARIANTS` is 1: `SPIN_LOCKED_DEQUE`, `SHARED_RING_BUFFER`, `CONDITION_VARIABLE`, `ONE_JOB_PER_CHUNK`, `ONE_JOB_PER_CHUNK_BATCHED` and `SUSPEND_FIBER`.
 
 - CMake option `ENGINE_JOBS_ENABLE_VARIANTS` sets the macro for `engine::jobs` and everything that links it.
@@ -209,7 +209,7 @@ Pick it from the time a chunk takes, not from a count.
   One job per chunk means `ONE_JOB_PER_CHUNK` or `ONE_JOB_PER_CHUNK_BATCHED`.
 - A minimumItemsPerJob so large that there are fewer chunks than threads limits the parallelism.
 
-The measurements behind these are in [BENCHMARKS.md](../../Source/Jobs/BENCHMARKS.md), "Minimum items per job". To see how long your jobs really take, use the zone summary under "Profiling".
+The measurements behind these are in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Minimum items per job". To see how long your jobs really take, use the zone summary under "Profiling".
 
 ## Profiling
 
@@ -237,7 +237,7 @@ Compare a median against "Choosing a minimumItemsPerJob" to see whether a system
 |---|---|---|
 | `std::function` per job | fixed 64-byte `Job` record with a type-erased function pointer | no heap allocation per job |
 | `shared_ptr<JobCounter>` per group | caller-owned `Counter` | no allocation, no atomic refcount traffic, lifetime is explicit |
-| mutex-protected `std::deque` | lock-free Chase-Lev deque (the spin-locked ring is a benchmark-only variant) | numbers in [BENCHMARKS.md](../../Source/Jobs/BENCHMARKS.md) |
+| mutex-protected `std::deque` | lock-free Chase-Lev deque (the spin-locked ring is a benchmark-only variant) | numbers in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md) |
 | thieves probe `self+1, self+2, ...` | random start victim per thread (`m_StealSeed`) | idle threads do not all probe the same neighbour |
 | one global `queued_` atomic | per-queue size + a sleeper count, fenced | no shared counter touched on every push and pop |
 | a thread-local index shared by all systems | index valid only for the system that set it | a worker of system A that uses system B no longer corrupts its identity |
@@ -246,7 +246,7 @@ Compare a median against "Choosing a minimumItemsPerJob" to see whether a system
 ## Measurements
 
 The table below is the original spin-locked design, measured on 2026-11-01.
-Every variant, measured again side by side with it, is in [BENCHMARKS.md](../../Source/Jobs/BENCHMARKS.md).
+Every variant, measured again side by side with it, is in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
 
 Windows 11, 28 logical cores, MSVC 19.44 Release (`/O2`), best of 5, 2026-11-01, `jobs_bench <workers> spin condvar eager`.
 `ENGINE_JOBS_MUTEX_QUEUES=ON` builds the mutex variant of the same code.
@@ -319,7 +319,7 @@ Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2
 
 ## Fiber wait (`JobWaitType::SUSPEND_FIBER`)
 
-Benchmark set only (`ENGINE_JOBS_ENABLE_VARIANTS`), never the default: on the measured suite it is slower than helping (numbers and verdict in [BENCHMARKS.md](../../Source/Jobs/BENCHMARKS.md), "Fiber wait").
+Benchmark set only (`ENGINE_JOBS_ENABLE_VARIANTS`), never the default: on the measured suite it is slower than helping (numbers and verdict in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Fiber wait").
 The benefit is bounded stack use.
 With `HELP`, a job that waits runs the next job on top of its own frame.
 So a wait inside a wait inside a wait nests stacks.
@@ -382,7 +382,7 @@ The isolation region was folded into `t_ThreadSlot` because a second thread-loca
 
 `JobQueue`, `JobThreadStats`, `FiberThread` and `RingCell` are aligned to `CACHE_LINE_BYTES` (64 bytes).
 A `static_assert` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp) keeps the first three whole lines, so two threads never write to one line.
-A record shared by threads costs 2.8 to 10 times a padded one ([BENCHMARKS.md](../../Source/Jobs/BENCHMARKS.md), "Per-thread records").
+A record shared by threads costs 2.8 to 10 times a padded one ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Per-thread records").
 
 ## Memory
 
@@ -408,13 +408,13 @@ Its thread-local slot then keeps the destroyed system's id, so it finds its inde
 
 - With `JobWaitType::HELP` (the default), `Wait` can nest as deep as the work nests: a job waiting inside a job waiting inside ...
   This is fine for engine workloads.
-  `JobWaitType::SUSPEND_FIBER` bounds it, at the cost measured in [BENCHMARKS.md](../../Source/Jobs/BENCHMARKS.md).
+  `JobWaitType::SUSPEND_FIBER` bounds it, at the cost measured in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
 - Destroying the system drops jobs still queued: wait on your counters first.
 - Inside an `IsolationScope`, a push onto a full ring still runs the job on the submitter: only that thread may take a job of its region.
 - A full blocking or background queue still runs the job on the caller.
 - A thread in `Wait` runs other jobs, spins and yields; it never sleeps, so a long wait with nothing to run keeps a core busy.
 - Planned, not built: a wait that sleeps after spinning, jobs that start after another job finishes, and a queue for work that must run on the main thread.
 - `JobQueueType::SHARED_RING_BUFFER` cannot run jobs that submit and wait, as in recursive fork-join.
-  Help-while-wait takes the oldest job, so the stack grows with the number of queued jobs ([BENCHMARKS.md](../../Source/Jobs/BENCHMARKS.md), "Known limits").
+  Help-while-wait takes the oldest job, so the stack grows with the number of queued jobs ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Known limits").
 - Zone names are string literals.
   Only the pointer is stored.

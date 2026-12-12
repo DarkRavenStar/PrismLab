@@ -179,11 +179,11 @@ build/msvc/bin/Release/jobs_bench.exe
 
 | Area | Programs | Results and how to run them |
 |---|---|---|
-| Memory | `prismlab_material_allocator_bench` | [Source/Core/BENCHMARKS.md](../Source/Core/BENCHMARKS.md) |
-| Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Source/Jobs/BENCHMARKS.md](../Source/Jobs/BENCHMARKS.md) |
-| Scene | `prismlab_scene_propagation_bench` (`--repeat`, `--sizes` and `--workers` options) | [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md) |
-| Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Source/Material/BENCHMARKS.md](../Source/Material/BENCHMARKS.md) |
-| Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md) |
+| Memory | `prismlab_material_allocator_bench` | [Docs/Benchmarks/Core.md](Benchmarks/Core.md) |
+| Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Docs/Benchmarks/Jobs.md](Benchmarks/Jobs.md) |
+| Scene | `prismlab_scene_propagation_bench` (`--repeat`, `--sizes` and `--workers` options) | [Docs/Benchmarks/Scene.md](Benchmarks/Scene.md) |
+| Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Docs/Benchmarks/Material.md](Benchmarks/Material.md) |
+| Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Docs/Benchmarks/Render.md](Benchmarks/Render.md) |
 | Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [Source/Render/README.md](Modules/Render.md) |
 | metagen | `metagen_bench` | [Tools/Metagen/BENCHMARKS.md](../Tools/Metagen/BENCHMARKS.md) |
 | codeformat | `codeformat_bench` | [Tools/CodeFormat/Formatter/BENCHMARKS.md](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |

@@ -31,7 +31,7 @@ CORE_LOG_INFO("loaded %u meshes", meshCount);
 ```
 
 Allocators are values passed into every function that allocates, so a frame arena or a mimalloc heap can be swapped in without touching the callee.
-Read: [Source/Core/README.md](Modules/Core.md) (every container and allocator with an example), [Source/Core/BENCHMARKS.md](../Source/Core/BENCHMARKS.md).
+Read: [Source/Core/README.md](Modules/Core.md) (every container and allocator with an example), [Docs/Benchmarks/Core.md](Benchmarks/Core.md).
 
 ## platform
 
@@ -88,7 +88,7 @@ jobs::ParallelFor(system, "Integrate", count, 512, [&](u32 begin, u32 end, u32 c
 
 One job system per application, created in `main` and passed down; every parallel loop in the code goes through it, and `Tools/check_integration.py` fails the check run when other code starts a thread of its own.
 Each job is a profiler zone named after the job.
-Read: [Source/Jobs/README.md](Modules/Jobs.md); the measurements behind every default: [Source/Jobs/BENCHMARKS.md](../Source/Jobs/BENCHMARKS.md).
+Read: [Source/Jobs/README.md](Modules/Jobs.md); the measurements behind every default: [Docs/Benchmarks/Jobs.md](Benchmarks/Jobs.md).
 
 ## reflect and metagen
 
@@ -225,7 +225,7 @@ std::string plan = DescribeFrameGraph(graph);           // prismlab_render --fra
 
 A pass may add a CPU prepare callback; the executor runs every surviving pass's prepare as a job, then records in plan order.
 The editor's Frame Graph panel (`--open framegraph`) shows the plan.
-Read: [Source/Render/README.md](Modules/Render.md) (frame graph, GPU culling, Hi-Z occlusion, glTF, IBL, tiers), [Source/Render/BENCHMARKS.md](../Source/Render/BENCHMARKS.md).
+Read: [Source/Render/README.md](Modules/Render.md) (frame graph, GPU culling, Hi-Z occlusion, glTF, IBL, tiers), [Docs/Benchmarks/Render.md](Benchmarks/Render.md).
 
 ## material
 
@@ -236,7 +236,7 @@ Read: [Source/Material/README.md](Modules/Material.md).
 
 ## scene
 
-Read: [Source/Scene/README.md](Modules/Scene.md), [Source/Scene/BENCHMARKS.md](../Source/Scene/BENCHMARKS.md).
+Read: [Source/Scene/README.md](Modules/Scene.md), [Docs/Benchmarks/Scene.md](Benchmarks/Scene.md).
 
 ## The applications
 

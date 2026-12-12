@@ -676,7 +676,7 @@ def tools_step(require=()):
     return code, summary + "\n" + output
 
 
-# Modules whose code must stay data-oriented and lock-free: no node-based or type-erased containers, no mutex.
+# Modules whose code must stay data-oriented and lock-free (CONTRIBUTING.md, "Hot modules"): no node-based or type-erased containers, no mutex.
 HOT_CONTAINER_DIRS = ("Source/Render", "Source/Core", "Source/Graph", "Source/Scene", "Source/UI", "Source/Undo", "Source/Reflect")
 HOT_CONTAINER_BANNED = re.compile(
     r"\bstd\s*::\s*(map|multimap|unordered_map|set|multiset|unordered_set|function|shared_ptr|mutex|recursive_mutex|shared_mutex"
@@ -759,7 +759,7 @@ def hot_container_findings(relative, text):
         seen[name] = seen.get(name, 0) + 1
         if seen[name] > HOT_CONTAINER_MAX_USES.get((relative, name), 0):
             number = code.count("\n", 0, match.start()) + 1
-            found.append(f"{relative}:{number}: std::{name} is banned in hot modules")
+            found.append(f"{relative}:{number}: std::{name} is banned in hot modules (see CONTRIBUTING.md)")
     return found
 
 
@@ -1350,17 +1350,17 @@ def selftest():
          uncapped_tests([{"name": "a", "command": ["py", "/t/test_memory_cap.py", "--", "x"]}, {"name": "b", "command": ["cmake", "-P", "s"]},
                          {"name": "not_built"}, {"name": "engine_jobs_natvis", "command": ["py"]}]), ["b"]),
         ("a map in a hot module is flagged", hot_container_findings("Source/Core/X.h", "std::map<int, int> m;\n"),
-         ["Source/Core/X.h:1: std::map is banned in hot modules"]),
+         ["Source/Core/X.h:1: std::map is banned in hot modules (see CONTRIBUTING.md)"]),
         ("a mutex is flagged on its own line", len(hot_container_findings("Source/UI/X.cpp", "int a;\nstd::mutex m;\n")), 1),
         ("a comment or a string naming one is not", hot_container_findings("Source/UI/X.cpp", '// std::function\nchar* a = "std::set";\n/* std::mutex */\n'), []),
         ("an allowed cold site passes", hot_container_findings("Source/Core/StdAllocator.h", "std::unordered_map<int, int> m;\n"), []),
         ("a use beyond the cap in an allowed file is flagged",
          hot_container_findings("Source/Core/StdAllocator.h", "std::unordered_map<int, int> m;\nstd::unordered_map<int, int> n;\n"),
-         ["Source/Core/StdAllocator.h:2: std::unordered_map is banned in hot modules"]),
+         ["Source/Core/StdAllocator.h:2: std::unordered_map is banned in hot modules (see CONTRIBUTING.md)"]),
         ("another container in an allowed file is flagged", len(hot_container_findings("Source/Render/GltfImport.cpp", "std::set<int> s;\n")), 1),
         ("whitespace inside std :: mutex is seen", len(hot_container_findings("Source/UI/X.cpp", "std :: mutex m;\n")), 1),
         ("a name split over lines is seen", hot_container_findings("Source/UI/X.cpp", "int a;\nstd\n::\nmutex m;\n"),
-         ["Source/UI/X.cpp:2: std::mutex is banned in hot modules"]),
+         ["Source/UI/X.cpp:2: std::mutex is banned in hot modules (see CONTRIBUTING.md)"]),
         ("a digit separator does not hide a mutex", len(hot_container_findings("Source/UI/X.cpp", "int a = 1'000; std::mutex x; auto b = 2'000;\n")), 1),
         ("a char literal is still blanked", hot_container_findings("Source/UI/X.cpp", "char a = '\"'; char b = 'x'; // std::mutex\n"), []),
         ("a raw string naming one is not flagged", hot_container_findings("Source/UI/X.cpp", 'auto a = R"x(std::mutex ")" std::set)x"; int b;\n'), []),

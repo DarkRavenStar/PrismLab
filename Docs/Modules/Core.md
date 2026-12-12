@@ -145,7 +145,7 @@ These systems take allocators:
 - `render::CompileFrameGraph` takes frame memory.
 
 Their older signatures without an allocator remain and use the heap.
-Measurements: [BENCHMARKS.md](../../Source/Core/BENCHMARKS.md).
+Measurements: [Benchmarks/Core.md](../Benchmarks/Core.md).
 
 The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`ThirdParty/mimalloc`, v2.1.2, MIT).
 PrismLab sets `ENGINE_MIMALLOC_DIR` to it.

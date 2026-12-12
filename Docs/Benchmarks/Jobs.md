@@ -2,7 +2,7 @@
 
 What each job-system variant costs on one machine, and the defaults that follow from it.
 The variants are picked with `JobSystemDesc`: `m_QueueType`, `m_WakeType`, `m_ParallelForType` and `m_WaitType`.
-See [JobSystem.h](JobSystem.h).
+See [JobSystem.h](../../Source/Jobs/JobSystem.h).
 
 ## Summary
 
@@ -30,7 +30,7 @@ It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against th
 - MSVC 19.40.33821, Release (`/O2`), engine preset `msvc`, 2026-11-06.
 - `jobs_bench <workers> <queue> <wake> <parallel-for>`, best of 5 repeats per test, one process per table cell.
 - Threads = workers + 1: the producer (the thread that created the system) counts as one.
-- [jobs_sweep.py](Bench/jobs_sweep.py) runs every variant at 1, 2, 4, 8, 12, 16, 20, 24 and 28 threads.
+- [jobs_sweep.py](../../Source/Jobs/Bench/jobs_sweep.py) runs every variant at 1, 2, 4, 8, 12, 16, 20, 24 and 28 threads.
 - Nothing else ran on the machine during the sweep.
 - 1 thread is inline mode (no workers), the same code for every variant, so it is run once and repeated in each column.
 
@@ -51,7 +51,7 @@ Every repeat checks its results, so a fast wrong answer cannot pass for a fast r
 - tiny-own and tiny-batch: the per-thread counters must add up to 2 x 2^20.
 - fib(27) must return 196,418.
 
-The tests are stricter. They run every variant at 1 and 8 workers ([JobsTests.cpp](Tests/JobsTests.cpp), `JobsEveryVariantGivesTheSameResults`): every ParallelFor index is hit exactly once and every chunk has the bounds `[chunk x minimumItemsPerJob, min(count, (chunk + 1) x minimumItemsPerJob))`.
+The tests are stricter. They run every variant at 1 and 8 workers ([JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp), `JobsEveryVariantGivesTheSameResults`): every ParallelFor index is hit exactly once and every chunk has the bounds `[chunk x minimumItemsPerJob, min(count, (chunk + 1) x minimumItemsPerJob))`.
 
 ## The variants
 
@@ -75,11 +75,11 @@ The wait kinds (`JobSystemDesc::m_WaitType`):
 | Name in code | What it is |
 |---|---|
 | `JobWaitType::HELP` | `Wait` runs other queued jobs on the same stack until its counter is done (the original). |
-| `JobWaitType::SUSPEND_FIBER` | A wait inside a job runs the jobs on top of its own deque, then parks its fiber; the thread continues on a pooled fiber, and the parked one resumes on the same thread once the counter is done ([README.md](../../Docs/Modules/Jobs.md), "Fiber wait"). |
+| `JobWaitType::SUSPEND_FIBER` | A wait inside a job runs the jobs on top of its own deque, then parks its fiber; the thread continues on a pooled fiber, and the parked one resumes on the same thread once the counter is done ([README.md](../Modules/Jobs.md), "Fiber wait"). |
 
 ## Results
 
-[jobs_sweep.py](Bench/jobs_sweep.py), one process per cell, best of 5 repeats.
+[jobs_sweep.py](../../Source/Jobs/Bench/jobs_sweep.py), one process per cell, best of 5 repeats.
 One cell is an outlier: `spin+futex+split` fib at 28 threads (2.79 ms) was one slow process.
 The interleaved runs in "Recursive fork-join against the earlier code" put the spin-locked deque at 1.21 ms there.
 
@@ -208,14 +208,13 @@ In these throughput tests it is rarely faster.
 Frame-shaped work, where it can be, is the next section.
 Not measured on Linux, Android and HarmonyOS (the hand-written switch).
 
-## Later run
+## HELP against SUSPEND_FIBER (2026-11-07)
 
 - `jobs_bench 7`: 7 workers, so 8 threads.
 - Variant `chaselev` + `futex` + `split`, best of 5.
 - Machine: Intel Core i7-14700KF (20 cores, 28 logical processors), Windows 11.
 - Build: MSVC 19.40.33821 Release (`/O2`), engine preset `msvc`.
-- Date 2026-11-07, nothing else running.
-The code is the job system with the fork-join rework, the blocking lane, the job zones and the worker start callback.
+- Nothing else running.
 
 | Wait kind | tiny ns/job | tiny-own ns/job | tiny-batch ns/job | ParallelFor ns/chunk | fan-out/in us/round | fib(27) ms |
 |---|---|---|---|---|---|---|
@@ -339,7 +338,7 @@ Sharing one line costs 2.8, 7.5 and 10 times the padded cost at 2, 4 and 8 threa
 
 ## Frame-shaped work
 
-[JobsFrameBench.cpp](Bench/JobsFrameBench.cpp) (`engine_jobs_frame_bench`) ran on the same machine and compiler as above, 2026-11-08.
+[JobsFrameBench.cpp](../../Source/Jobs/Bench/JobsFrameBench.cpp) (`engine_jobs_frame_bench`) ran on the same machine and compiler as above, 2026-11-08.
 One process ran every cell, with `HELP` and `SUSPEND_FIBER` alternating per thread count.
 
 - **Frame:** each frame is one main job.
@@ -472,7 +471,7 @@ Each column has 5 runs, given as median and then range in brackets.
 
 - The ranges of each pair overlap in every row.
   The 28-thread single-producer rows moved 6 to 9 percent in their medians between these runs, inside a range of about 10 percent per column.
-  The same rows move by more than 20 percent between runs on this machine ([README](../../Docs/Modules/Jobs.md), "Wake-up cost").
+  The same rows move by more than 20 percent between runs on this machine ([README](../Modules/Jobs.md), "Wake-up cost").
 - The frame-shaped benchmark is level too.
   With `HELP`, 8, 16 and 28 threads took 3.89, 3.30 and 3.30 ms median per frame before and 3.88, 3.30 and 3.30 ms after.
   The p99.9 was 6.42, 3.78 and 3.78 ms before and after.

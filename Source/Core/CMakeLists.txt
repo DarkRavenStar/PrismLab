@@ -78,7 +78,7 @@ if(ENGINE_BUILD_TESTS)
     target_compile_definitions(engine_core_simd_scalar_tests PRIVATE PRISMLAB_SIMD_FORCE_SCALAR=1)
 
     # Not CTest tests: interned StringID against a std::string FlatMap, logging from many threads, and the container layouts considered for FlatMap and
-    # HandlePool (Core/BENCHMARKS.md). Run the Release builds.
+    # HandlePool (Docs/Benchmarks/Core.md). Run the Release builds.
     engine_add_benchmark(engine_core_string_id_bench SOURCES Bench/StringIDBench.cpp LIBS engine::core)
     engine_add_benchmark(engine_core_log_bench SOURCES Bench/LogBench.cpp LIBS engine::core)
     engine_add_benchmark(engine_core_container_bench SOURCES Bench/ContainerBench.cpp LIBS engine::core)

@@ -22,7 +22,7 @@ The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor
 | [ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp) | fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer |
 | [SceneJson.h](../../Source/Scene/SceneJson.h) / [SceneJson.cpp](../../Source/Scene/SceneJson.cpp) | save and load through reflection |
 | [Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp) | `prismlab_scene_tests` (CTest) |
-| [Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp) | `prismlab_scene_propagation_bench` (not a CTest entry); numbers in [BENCHMARKS.md](../../Source/Scene/BENCHMARKS.md) |
+| [Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp) | `prismlab_scene_propagation_bench` (not a CTest entry); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md) |
 
 ## How the data is laid out
 

@@ -11,7 +11,7 @@
 //   Wait: runs any job it can pop (help-while-wait), spins a little, then yields; it never sleeps.
 //   Workers (WorkerMain): run jobs, poll the queue sizes for a while, then sleep. A submit wakes a sleeper only if one
 //     exists, and at most one notification is in flight (m_IsWakePending).
-// The defaults are CHASE_LEV_DEQUE + WAIT_ON_ADDRESS + LAZY_BINARY_SPLITTING + HELP (measured in BENCHMARKS.md); every
+// The defaults are CHASE_LEV_DEQUE + WAIT_ON_ADDRESS + LAZY_BINARY_SPLITTING + HELP (measured in Docs/Benchmarks/Jobs.md); every
 // variant is picked per JobSystem through JobSystemDesc:
 //   CHASE_LEV_DEQUE: the per-thread deque, lock-free. The owner's push is a slot write and one release store; its pop
 //     takes one seq_cst fence and a CAS only for the last job; a thief takes one fence and one CAS on `top`.
@@ -21,7 +21,7 @@
 //   LAZY_BINARY_SPLITTING: ParallelFor runs its range on the caller and gives away the upper half whenever the caller's
 //     queue is empty (a thief took the last half), so a few jobs carry all chunks instead of one job per chunk.
 //   ONE_JOB_PER_CHUNK_BATCHED: ParallelFor submits its per-chunk jobs through SubmitBatch, 64 at a time.
-// Where the numbers are: Source/Jobs/README.md ("Measurements", "Wake-up cost") and Source/Jobs/BENCHMARKS.md.
+// Where the numbers are: Source/Jobs/README.md ("Measurements", "Wake-up cost") and Docs/Benchmarks/Jobs.md.
 #include "Jobs/JobSystem.h"
 
 #include <algorithm>
@@ -609,7 +609,7 @@ namespace jobs
 	} // namespace
 
 	// Records written by one thread and read by another each own whole cache lines: two threads on one line cost 2.8 to 10
-	// times a padded line (BENCHMARKS.md, "Per-thread records").
+	// times a padded line (Docs/Benchmarks/Jobs.md, "Per-thread records").
 	static_assert(
 		alignof(JobQueue) == CACHE_LINE_BYTES && sizeof(JobQueue) % CACHE_LINE_BYTES == 0
 	);
