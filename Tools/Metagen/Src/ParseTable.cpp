@@ -161,7 +161,42 @@ namespace metagen
 				return true;
 			}
 
-			// List items up to `closer`: `name: type = default` or plain values.
+			// Optional `= default` after a keyed item: a string literal or a word.
+			bool ParseItemDefault(TableValue& value)
+			{
+				if (!Peek().Is('='))
+				{
+					return true;
+				}
+
+				++m_Position;
+
+				if (Peek().m_Type != TokenType::STRING)
+				{
+					return ParseWord(value.m_Default);
+				}
+
+				value.m_Default = std::string(Peek().m_Text);
+				++m_Position;
+
+				return true;
+			}
+
+			// One list item: `name: type = default` or plain values.
+			bool ParseItem(TableValue& value, int depth)
+			{
+				if (Peek().m_Type != TokenType::IDENTIFIER || !Peek(1).Is(':'))
+				{
+					return ParseFloatList(value, depth);
+				}
+
+				value.m_Key = std::string(Peek().m_Text);
+				m_Position += 2;
+
+				return ParseFloatList(value, depth) && ParseItemDefault(value);
+			}
+
+			// List items up to `closer`.
 			bool ParseItems(std::vector<TableValue>& out, char closer, int depth)
 			{
 				while (!Peek().Is(closer))
@@ -175,32 +210,7 @@ namespace metagen
 
 					TableValue value;
 
-					if (Peek().m_Type == TokenType::IDENTIFIER && Peek(1).Is(':'))
-					{
-						value.m_Key = std::string(Peek().m_Text);
-						m_Position += 2;
-
-						if (!ParseFloatList(value, depth))
-						{
-							return false;
-						}
-
-						if (Peek().Is('='))
-						{
-							++m_Position;
-
-							if (Peek().m_Type == TokenType::STRING)
-							{
-								value.m_Default = std::string(Peek().m_Text);
-								++m_Position;
-							}
-							else if (!ParseWord(value.m_Default))
-							{
-								return false;
-							}
-						}
-					}
-					else if (!ParseFloatList(value, depth))
+					if (!ParseItem(value, depth))
 					{
 						return false;
 					}

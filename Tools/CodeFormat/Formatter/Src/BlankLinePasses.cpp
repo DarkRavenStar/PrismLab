@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "CodeFormat.h"
@@ -264,6 +265,39 @@ namespace codeformat
 			return true;
 		}
 
+		// The token index where the `template < ... >` argument list that starts at `angleOpen` ends (its closing `>`, or
+		// `limit` when there is none before it).
+		u32 SkipTemplateArguments(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 angleOpen,
+			u32 limit
+		)
+		{
+			u32 depth = 0;
+			u32 i = angleOpen;
+
+			for (; i < limit; ++i)
+			{
+				const char angle = PunctuationAt(source, tokens, i);
+				depth += angle == '<' ? 1u : 0u;
+
+				if (angle == '>' && --depth == 0)
+				{
+					break;
+				}
+			}
+
+			return i;
+		}
+
+		// Is `word` a keyword that opens a scope whose statements are declarations?
+		bool IsScopeKeyword(std::string_view word)
+		{
+			return word == "namespace" || word == "class" || word == "struct" || word == "union" ||
+				word == "extern";
+		}
+
 		// Does the text in front of a `{` (from `statementStart`) open a namespace, class, struct, union or extern block?
 		// Keywords inside `( )` (a parameter of type `struct X*`) and inside `template < >` do not count.
 		bool IsScopeHead(
@@ -296,24 +330,11 @@ namespace codeformat
 				if (word == "template" && i + 1 < open &&
 					PunctuationAt(source, tokens, i + 1) == '<')
 				{
-					u32 depth = 0;
-
-					for (++i; i < open; ++i)
-					{
-						const char angle = PunctuationAt(source, tokens, i);
-						depth += angle == '<' ? 1u : 0u;
-
-						if (angle == '>' && --depth == 0)
-						{
-							break;
-						}
-					}
-
+					i = SkipTemplateArguments(source, tokens, i + 1, open);
 					continue;
 				}
 
-				if (word == "namespace" || word == "class" || word == "struct" || word == "union" ||
-					word == "extern")
+				if (IsScopeKeyword(word))
 				{
 					return true;
 				}
@@ -322,9 +343,9 @@ namespace codeformat
 			return false;
 		}
 
-		// Is the statement `head .. semicolon` the declaration of a function: `Name(...)` with only qualifiers, `= 0`,
-		// `= default`, `= delete` or a trailing return type after the parameter list, and no initializer?
-		bool IsFunctionDeclaration(
+		// The `(` that opens the parameter list of the declaration `head .. semicolon`, or INVALID_INDEX when the statement
+		// is an alias, an initialized variable or a block, or has no `(` at all.
+		u32 FindParameterOpen(
 			const SourceText& source,
 			const TokenTable& tokens,
 			const StructureQuery& query,
@@ -332,22 +353,7 @@ namespace codeformat
 			u32 semicolon
 		)
 		{
-			const std::string_view first = WordAt(source, tokens, head);
-
-			if (first == "using" || first == "typedef" || first == "static_assert" ||
-				first == "return" || first == "namespace")
-			{
-				return false;
-			}
-
-			if (IsConstantName(first) && head + 1 < semicolon &&
-				PunctuationAt(source, tokens, head + 1) == '(')
-			{
-				return false; // a macro call such as `PROFILE_ZONE(name);`
-			}
-
 			bool hasOperator = false;
-			u32 open = INVALID_INDEX;
 
 			for (u32 i = head; i < semicolon; ++i)
 			{
@@ -356,20 +362,19 @@ namespace codeformat
 
 				if (word == "using" || word == "typedef")
 				{
-					return false;
+					return INVALID_INDEX;
 				}
 
 				hasOperator = hasOperator || word == "operator";
 
 				if (c == '(')
 				{
-					open = i;
-					break;
+					return i;
 				}
 
 				if (c == '=' && !hasOperator)
 				{
-					return false; // an initializer: a variable
+					return INVALID_INDEX; // an initializer: a variable
 				}
 
 				if (c == '[')
@@ -378,7 +383,7 @@ namespace codeformat
 
 					if (match == INVALID_INDEX || match >= semicolon)
 					{
-						return false;
+						return INVALID_INDEX;
 					}
 
 					i = match; // `[[nodiscard]]`
@@ -387,23 +392,23 @@ namespace codeformat
 
 				if (c == '{')
 				{
-					return false;
+					return INVALID_INDEX;
 				}
 			}
 
-			if (open == INVALID_INDEX || open == head)
-			{
-				return false;
-			}
+			return INVALID_INDEX;
+		}
 
-			const u32 close = query.FindPartnerBracket(open);
-
-			if (close == INVALID_INDEX || close >= semicolon)
-			{
-				return false;
-			}
-
-			// What may follow the parameter list.
+		// Is everything between the `)` of the parameter list and the `;` something a declaration may carry: qualifiers,
+		// `noexcept(...)`, `= 0` / `= default` / `= delete` or a trailing return type?
+		bool IsDeclarationTail(
+			const SourceText& source,
+			const TokenTable& tokens,
+			const StructureQuery& query,
+			u32 close,
+			u32 semicolon
+		)
+		{
 			for (u32 i = close + 1; i < semicolon; ++i)
 			{
 				const char c = PunctuationAt(source, tokens, i);
@@ -439,6 +444,98 @@ namespace codeformat
 			}
 
 			return true;
+		}
+
+		// Is the statement `head .. semicolon` the declaration of a function: `Name(...)` with only qualifiers, `= 0`,
+		// `= default`, `= delete` or a trailing return type after the parameter list, and no initializer?
+		bool IsFunctionDeclaration(
+			const SourceText& source,
+			const TokenTable& tokens,
+			const StructureQuery& query,
+			u32 head,
+			u32 semicolon
+		)
+		{
+			const std::string_view first = WordAt(source, tokens, head);
+
+			if (first == "using" || first == "typedef" || first == "static_assert" ||
+				first == "return" || first == "namespace")
+			{
+				return false;
+			}
+
+			if (IsConstantName(first) && head + 1 < semicolon &&
+				PunctuationAt(source, tokens, head + 1) == '(')
+			{
+				return false; // a macro call such as `PROFILE_ZONE(name);`
+			}
+
+			const u32 open = FindParameterOpen(source, tokens, query, head, semicolon);
+
+			if (open == INVALID_INDEX || open == head)
+			{
+				return false;
+			}
+
+			const u32 close = query.FindPartnerBracket(open);
+
+			if (close == INVALID_INDEX || close >= semicolon)
+			{
+				return false;
+			}
+
+			return IsDeclarationTail(source, tokens, query, close, semicolon);
+		}
+
+		// The `;` at token `semicolon` ends a statement that started at `start` inside `level`: when it declares a function
+		// directly after another declaration (or its comments) the blank line goes above it.
+		void EndDeclarationStatement(
+			const SourceText& source,
+			const TokenTable& tokens,
+			const StructureQuery& query,
+			DeclarationLevel& level,
+			u32 start,
+			u32 semicolon,
+			EditTable& edits
+		)
+		{
+			// Comments that trail the previous statement's line are not part of this one.
+			u32 first = start;
+
+			while (first < semicolon && first > 0 && IsComment(tokens.m_Types[first]) &&
+				   tokens.m_Lines[first] == tokens.m_EndLines[first - 1])
+			{
+				++first;
+			}
+
+			u32 head = first;
+
+			while (head < semicolon && IsComment(tokens.m_Types[head]))
+			{
+				++head;
+			}
+
+			if (!level.m_IsScope || head >= semicolon ||
+				!IsFunctionDeclaration(source, tokens, query, head, semicolon))
+			{
+				level.m_PreviousDeclarationEnd = INVALID_INDEX;
+
+				return;
+			}
+
+			const u32 previous = level.m_PreviousDeclarationEnd;
+			level.m_PreviousDeclarationEnd = semicolon;
+
+			if (previous == INVALID_INDEX ||
+				tokens.m_Lines[first] > tokens.m_EndLines[previous] + 1)
+			{
+				return;
+			}
+
+			if (StartsLine(tokens, first) && !HasBlankLineBefore(tokens, first))
+			{
+				AddBlankLineBefore(source, tokens, first, edits);
+			}
 		}
 	} // namespace
 
@@ -529,42 +626,7 @@ namespace codeformat
 
 			const u32 start = level.m_StatementStart;
 			level.m_StatementStart = i + 1;
-			// Comments that trail the previous statement's line are not part of this one.
-			u32 first = start;
-
-			while (first < i && first > 0 && IsComment(tokens.m_Types[first]) &&
-				   tokens.m_Lines[first] == tokens.m_EndLines[first - 1])
-			{
-				++first;
-			}
-
-			u32 head = first;
-
-			while (head < i && IsComment(tokens.m_Types[head]))
-			{
-				++head;
-			}
-
-			if (!level.m_IsScope || head >= i ||
-				!IsFunctionDeclaration(source, tokens, query, head, i))
-			{
-				level.m_PreviousDeclarationEnd = INVALID_INDEX;
-				continue;
-			}
-
-			const u32 previous = level.m_PreviousDeclarationEnd;
-			level.m_PreviousDeclarationEnd = i;
-
-			if (previous == INVALID_INDEX ||
-				tokens.m_Lines[first] > tokens.m_EndLines[previous] + 1)
-			{
-				continue;
-			}
-
-			if (StartsLine(tokens, first) && !HasBlankLineBefore(tokens, first))
-			{
-				AddBlankLineBefore(source, tokens, first, edits);
-			}
+			EndDeclarationStatement(source, tokens, query, level, start, i, edits);
 		}
 	}
 
@@ -611,6 +673,52 @@ namespace codeformat
 			return keyword == "if" || keyword == "for" || keyword == "while" ||
 				keyword == "switch" || keyword == "catch";
 		}
+
+		// The `;` that ends the `return` statement at token `returnIndex`, skipping bracketed groups. Stops early on an
+		// unmatched bracket (the returned index is then that bracket) and returns the token count when there is no `;`.
+		u32 FindReturnSemicolon(
+			const SourceText& source,
+			const TokenTable& tokens,
+			const StructureQuery& query,
+			u32 returnIndex
+		)
+		{
+			u32 semicolon = returnIndex + 1;
+
+			while (semicolon < tokens.Count() && PunctuationAt(source, tokens, semicolon) != ';')
+			{
+				const char c = PunctuationAt(source, tokens, semicolon);
+
+				if (c == '(' || c == '[' || c == '{')
+				{
+					const u32 match = query.FindPartnerBracket(semicolon);
+
+					if (match == INVALID_INDEX)
+					{
+						break;
+					}
+
+					semicolon = match;
+				}
+
+				++semicolon;
+			}
+
+			return semicolon;
+		}
+
+		// Is the `}` at token `closeBrace` the end of a control block that blank-between-blocks separates?
+		bool EndsControlBlock(
+			const SourceText& source,
+			const TokenTable& tokens,
+			const StructureQuery& query,
+			u32 closeBrace
+		)
+		{
+			const u32 open = query.FindPartnerBracket(closeBrace);
+
+			return open != INVALID_INDEX && IsControlBlock(source, tokens, query, open);
+		}
 	} // namespace
 
 	// `return ...;` as the last statement of a block that has a statement before it: a blank line goes above it (and above
@@ -653,26 +761,7 @@ namespace codeformat
 				continue; // the first statement of the block, a case label, a braceless body
 			}
 
-			u32 semicolon = i + 1;
-
-			while (semicolon < tokens.Count() && PunctuationAt(source, tokens, semicolon) != ';')
-			{
-				const char c = PunctuationAt(source, tokens, semicolon);
-
-				if (c == '(' || c == '[' || c == '{')
-				{
-					const u32 match = query.FindPartnerBracket(semicolon);
-
-					if (match == INVALID_INDEX)
-					{
-						break;
-					}
-
-					semicolon = match;
-				}
-
-				++semicolon;
-			}
+			const u32 semicolon = FindReturnSemicolon(source, tokens, query, i);
 
 			if (semicolon >= tokens.Count())
 			{
@@ -699,15 +788,10 @@ namespace codeformat
 				continue;
 			}
 
-			if (previous == '}' && options.m_BlankBetweenBlocks)
+			if (previous == '}' && options.m_BlankBetweenBlocks &&
+				EndsControlBlock(source, tokens, query, before - 1))
 			{
-				const u32 previousOpen = query.FindPartnerBracket(before - 1);
-
-				if (previousOpen != INVALID_INDEX &&
-					IsControlBlock(source, tokens, query, previousOpen))
-				{
-					continue;
-				}
+				continue;
 			}
 
 			SeparateStatement(source, tokens, i, edits);
@@ -725,23 +809,47 @@ namespace codeformat
 				word == "try" || word == "do";
 		}
 
-		// Has an earlier pass already queued inserting `text` at `offset`?
-		bool HasInsertAt(const EditTable& edits, u32 offset, std::string_view text)
+		// The offsets where an edit already inserts a line ending (no bytes removed), for the "already queued" test.
+		class LineEndingInserts
 		{
-			for (u32 e = 0; e < edits.Count(); ++e)
+		public:
+			// Records every insert of `lineEnding` among `edits` from edit `firstEdit` on.
+			void Record(const EditTable& edits, u32 firstEdit, std::string_view lineEnding)
 			{
-				if (edits.offset[e] == offset && edits.m_RemoveLengths[e] == 0 &&
-					std::string_view(edits.m_TextPool)
-							.substr(edits.m_TextOffsets[e], edits.m_TextLengths[e]) == text)
+				for (u32 e = firstEdit; e < edits.Count(); ++e)
 				{
-					return true;
+					if (edits.m_RemoveLengths[e] == 0 &&
+						std::string_view(edits.m_TextPool)
+								.substr(edits.m_TextOffsets[e], edits.m_TextLengths[e]) ==
+							lineEnding)
+					{
+						m_Offsets.insert(edits.offset[e]);
+					}
 				}
 			}
 
-			return false;
+			bool Contains(u32 offset) const
+			{
+				return m_Offsets.count(offset) != 0;
+			}
+
+		private:
+			std::unordered_set<u32> m_Offsets;
+		};
+
+		// The index of the next token that is not a comment, starting at `i`.
+		u32 SkipComments(const TokenTable& tokens, u32 i)
+		{
+			while (i < tokens.Count() && IsComment(tokens.m_Types[i]))
+			{
+				++i;
+			}
+
+			return i;
 		}
 
-		// Is the `while` at token `i` the tail of a braceless `do x; while (c);` (its `)` is followed by `;`)?
+		// Is the `while` at token `i` the tail of a braceless `do x; while (c);` (its `)` is followed by `;`)? Comments
+		// between the words and the brackets are skipped.
 		bool IsDoWhileTail(
 			const SourceText& source,
 			const TokenTable& tokens,
@@ -749,7 +857,7 @@ namespace codeformat
 			u32 i
 		)
 		{
-			const u32 open = i + 1;
+			const u32 open = SkipComments(tokens, i + 1);
 
 			if (open >= tokens.Count() || PunctuationAt(source, tokens, open) != '(')
 			{
@@ -758,8 +866,14 @@ namespace codeformat
 
 			const u32 close = query.FindPartnerBracket(open);
 
-			return close != INVALID_INDEX && close + 1 < tokens.Count() &&
-				PunctuationAt(source, tokens, close + 1) == ';';
+			if (close == INVALID_INDEX)
+			{
+				return false;
+			}
+
+			const u32 after = SkipComments(tokens, close + 1);
+
+			return after < tokens.Count() && PunctuationAt(source, tokens, after) == ';';
 		}
 	} // namespace
 
@@ -770,6 +884,8 @@ namespace codeformat
 	BlankBeforeBlocksPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
 	{
 		const u32 count = EndOfScope(scope, tokens);
+		LineEndingInserts queuedInserts;
+		queuedInserts.Record(edits, 0, source.m_LineEnding);
 
 		for (u32 i = std::max(1u, scope.first); i < count; ++i)
 		{
@@ -801,17 +917,14 @@ namespace codeformat
 			// blank-line-groups may already add this blank line (after a multi-line `);`): add it only once.
 			const u32 first = StartOfLeadingComments(tokens, i);
 
-			if (HasInsertAt
-				(
-					edits,
-					LineStartOffset(source, tokens.m_Offsets[first]),
-					source.m_LineEnding
-				))
+			if (queuedInserts.Contains(LineStartOffset(source, tokens.m_Offsets[first])))
 			{
 				continue;
 			}
 
+			const u32 editsBefore = edits.Count();
 			SeparateStatement(source, tokens, i, edits);
+			queuedInserts.Record(edits, editsBefore, source.m_LineEnding);
 		}
 	}
 } // namespace codeformat

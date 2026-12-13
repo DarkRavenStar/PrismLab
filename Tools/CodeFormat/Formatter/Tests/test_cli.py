@@ -454,4 +454,13 @@ with tempfile.TemporaryDirectory() as folder:
     Expect("BlankBeforeBlocks: else if and do-while untouched", b"}\n    else if (x)" in blocks_out and b"} while (x);" in blocks_out)
     blocks_twice = subprocess.run([CODEFORMAT, "--stdin", "--assume-filename=" + str(blocks_file)], input=blocks_out, capture_output=True, cwd=folder).stdout
     Expect("BlankBeforeBlocks: a second run changes nothing", blocks_twice == blocks_out)
+    # A comment between `while` and `(` or between `)` and `;` must not hide a braceless do-while tail from the pass.
+    tail_src = (b"void G(int k)\n{\n    do\n        x();\n    while /*c*/ (k) /*c*/ ;\n"
+                b"    do\n        y();\n    while (k) // trailing\n        ;\n}\n")
+    tail_file = pathlib.Path(folder) / "Tail.cpp"
+    tail_file.write_bytes(tail_src)
+    tail_out = subprocess.run([CODEFORMAT, str(tail_file)], capture_output=True, cwd=folder).stdout
+    Expect("BlankBeforeBlocks: a do-while tail with comments gets no blank line above its while", b"x();\n\n" not in tail_out and b"y();\n\n" not in tail_out and b"x();" in tail_out)
+    tail_twice = subprocess.run([CODEFORMAT, "--stdin", "--assume-filename=" + str(tail_file)], input=tail_out, capture_output=True, cwd=folder).stdout
+    Expect("BlankBeforeBlocks: do-while tail with comments, a second run changes nothing", tail_twice == tail_out)
 sys.exit(1 if failures else 0)

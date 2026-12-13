@@ -1,4 +1,4 @@
-# Functions over 100 lines that existed before the limit (Tools/check.py lint). A listed function may
+# Functions over 100 lines that existed before the limit (Tools/lint.py function_length). A listed function may
 # not grow past its count; lower a count when the function shrinks and drop the row when it fits. Never add rows.
 Source/Editor/MockNodeTypes.cpp	BuildMockNodeTypes	588
 Source/Editor/Workspace.cpp	DrawMenuBar	337

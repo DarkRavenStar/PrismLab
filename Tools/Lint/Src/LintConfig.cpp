@@ -1,0 +1,833 @@
+// Tools/Lint/Src/LintConfig.cpp
+// The lint_rules.toml schema as data (one KeySpec row per key, the same tables and kinds as SCHEMA in Tools/lint.py) and the
+// checks and conversion that read it.
+
+#include "LintConfig.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <span>
+#include <system_error>
+
+#include "FileIo.h"
+
+namespace prismlint
+{
+	namespace
+	{
+		enum class KeyKind : std::uint8_t
+		{
+			String,
+			Integer,
+			Boolean,
+			Strings,
+			AllowanceMap, // a table of { max, reason } tables keyed by "path:name"
+			CapList, // an array of { path, name, count, reason } tables
+		};
+
+		struct KeySpec
+		{
+			std::string_view m_Name;
+			KeyKind m_Kind;
+			bool m_IsRequired;
+		};
+
+		struct TableSpec
+		{
+			std::string_view m_Name;
+			std::span<const KeySpec> m_Keys;
+			bool m_IsList; // [[name]]: an array of tables
+		};
+
+		// Per table: the required keys first, then the optional ones, each in Tools/lint.py SCHEMA order.
+		constexpr KeySpec ACRONYM_KEYS[] =
+		{
+			{ "preferred", KeyKind::Strings, true },
+			{ "scan_dirs", KeyKind::Strings, true },
+			{ "baseline", KeyKind::String, true },
+			{ "enabled", KeyKind::Boolean, false },
+			{ "check_filenames", KeyKind::Boolean, false },
+			{ "check_declarations", KeyKind::Boolean, false },
+			{ "exempt_parts", KeyKind::Strings, false },
+		};
+		constexpr KeySpec FUNCTION_LENGTH_KEYS[] =
+		{
+			{ "max_lines", KeyKind::Integer, true },
+			{ "scan_dirs", KeyKind::Strings, true },
+			{ "suffixes", KeyKind::Strings, true },
+			{ "baseline", KeyKind::String, true },
+			{ "enabled", KeyKind::Boolean, false },
+			{ "exempt_parts", KeyKind::Strings, false },
+		};
+		constexpr KeySpec CONTROL_NESTING_KEYS[] =
+		{
+			{ "max_depth", KeyKind::Integer, true },
+			{ "enabled", KeyKind::Boolean, false },
+			{ "allowed", KeyKind::AllowanceMap, false },
+		};
+		constexpr KeySpec LOCAL_TYPES_KEYS[] =
+		{
+			{ "enabled", KeyKind::Boolean, false },
+			{ "allowed", KeyKind::AllowanceMap, false },
+		};
+		constexpr KeySpec HOT_CONTAINERS_KEYS[] =
+		{
+			{ "dirs", KeyKind::Strings, true },
+			{ "suffixes", KeyKind::Strings, true },
+			{ "banned", KeyKind::Strings, true },
+			{ "enabled", KeyKind::Boolean, false },
+			{ "exempt_parts", KeyKind::Strings, false },
+			{ "max_uses", KeyKind::CapList, false },
+		};
+		constexpr KeySpec ANONYMOUS_KEYS[] =
+		{
+			{ "dirs", KeyKind::Strings, true },
+			{ "pass_name", KeyKind::String, true },
+			{ "max_allowed", KeyKind::Integer, true },
+			{ "enabled", KeyKind::Boolean, false },
+			{ "exempt_parts", KeyKind::Strings, false },
+		};
+		constexpr KeySpec FORMAT_KEYS[] =
+		{
+			{ "dirs", KeyKind::Strings, true },
+			{ "suffixes", KeyKind::Strings, true },
+			{ "skip_folders", KeyKind::Strings, true },
+		};
+		constexpr KeySpec REGEX_KEYS[] =
+		{
+			{ "id", KeyKind::String, true },
+			{ "dirs", KeyKind::Strings, true },
+			{ "pattern", KeyKind::String, true },
+			{ "message", KeyKind::String, true },
+			{ "enabled", KeyKind::Boolean, false },
+			{ "description", KeyKind::String, false },
+			{ "suffixes", KeyKind::Strings, false },
+			{ "exempt_parts", KeyKind::Strings, false },
+			{ "max_uses", KeyKind::Integer, false },
+			{ "code_only", KeyKind::Boolean, false },
+		};
+		constexpr KeySpec ALLOWANCE_KEYS[] =
+		{
+			{ "max", KeyKind::Integer, true },
+			{ "reason", KeyKind::String, false },
+		};
+		constexpr KeySpec CAP_KEYS[] =
+		{
+			{ "path", KeyKind::String, true },
+			{ "name", KeyKind::String, true },
+			{ "count", KeyKind::Integer, true },
+			{ "reason", KeyKind::String, false },
+		};
+
+		constexpr std::string_view REGEX_TABLE = "regex_rules";
+		constexpr TableSpec SCHEMA[] =
+		{
+			{ RULE_ACRONYMS, ACRONYM_KEYS, false },
+			{ RULE_FUNCTION_LENGTH, FUNCTION_LENGTH_KEYS, false },
+			{ RULE_CONTROL_NESTING, CONTROL_NESTING_KEYS, false },
+			{ RULE_LOCAL_TYPES, LOCAL_TYPES_KEYS, false },
+			{ RULE_HOT_CONTAINERS, HOT_CONTAINERS_KEYS, false },
+			{ RULE_ANONYMOUS_NAMESPACES, ANONYMOUS_KEYS, false },
+			{ "format", FORMAT_KEYS, false },
+			{ REGEX_TABLE, REGEX_KEYS, true },
+		};
+
+		// Keys whose folders must exist under the root.
+		constexpr std::string_view FOLDER_KEYS[] = { "dirs", "scan_dirs" };
+
+		// Names a [[regex_rules]] id may not take: the built-in rules and their aliases.
+		constexpr std::string_view RESERVED_RULE_NAMES[] =
+		{
+			RULE_HOT_CONTAINERS, RULE_FUNCTION_LENGTH,      RULE_LOCAL_TYPES, RULE_CONTROL_NESTING,
+			RULE_ACRONYMS,       RULE_ANONYMOUS_NAMESPACES, "functions",      "nesting",
+			"anonymous",
+		};
+
+		struct RuleAlias
+		{
+			std::string_view m_Alias;
+			std::string_view m_Rule;
+		};
+
+		constexpr RuleAlias RULE_ALIASES[] =
+		{
+			{ "functions", RULE_FUNCTION_LENGTH },
+			{ "nesting", RULE_CONTROL_NESTING },
+			{ "anonymous", RULE_ANONYMOUS_NAMESPACES },
+		};
+
+		const TableSpec* FindTableSpec(std::string_view name)
+		{
+			for (const TableSpec& spec : SCHEMA)
+			{
+				if (spec.m_Name == name)
+				{
+					return &spec;
+				}
+			}
+
+			return nullptr;
+		}
+
+		std::string JoinNames(const std::vector<std::string>& names, std::string_view separator)
+		{
+			std::string out;
+
+			for (const std::string& name : names)
+			{
+				out += (out.empty() ? "" : std::string(separator)) + name;
+			}
+
+			return out;
+		}
+
+		// Python's repr of a parsed value, for "must be a ..., not <value>" messages.
+		std::string Describe(const TomlValue& value)
+		{
+			switch (value.m_Kind)
+			{
+			case TomlKind::String: return "'" + value.m_String + "'";
+			case TomlKind::Integer: return std::to_string(value.m_Integer);
+			case TomlKind::Boolean: return value.m_Boolean ? "True" : "False";
+			case TomlKind::Array:
+				return "a list of " + std::to_string(value.m_Items.size()) + " items";
+			case TomlKind::Table: return "a table";
+			}
+
+			return "a value";
+		}
+
+		bool IsStringList(const TomlValue& value)
+		{
+			return value.m_Kind == TomlKind::Array &&
+				std::all_of
+				(
+					   value.m_Items.begin(),
+					   value.m_Items.end(),
+					   [](const TomlValue& item) { return item.m_Kind == TomlKind::String; }
+				);
+		}
+
+		bool KindMatches(const TomlValue& value, KeyKind kind)
+		{
+			switch (kind)
+			{
+			case KeyKind::String: return value.m_Kind == TomlKind::String;
+			case KeyKind::Integer: return value.m_Kind == TomlKind::Integer;
+			case KeyKind::Boolean: return value.m_Kind == TomlKind::Boolean;
+			case KeyKind::Strings: return IsStringList(value);
+			default: return true;
+			}
+		}
+
+		std::string_view KindLabel(KeyKind kind)
+		{
+			switch (kind)
+			{
+			case KeyKind::String: return "str";
+			case KeyKind::Integer: return "int";
+			case KeyKind::Boolean: return "bool";
+			default: return "list of strings";
+			}
+		}
+
+		void CheckTable
+		(
+			const std::string& where,
+			const TomlValue& table,
+			std::span<const KeySpec> keys,
+			std::vector<std::string>& errors
+		);
+
+		// A table of tables (allowed = { "a:F" = { max = 1 } }) or an array of tables (max_uses = [{ ... }]).
+		void CheckNested(
+			const std::string& where,
+			const TomlValue& value,
+			KeyKind kind,
+			std::vector<std::string>& errors
+		)
+		{
+			const bool isMap = kind == KeyKind::AllowanceMap;
+			const std::span<const KeySpec> keys = isMap ? std::span<const KeySpec>(ALLOWANCE_KEYS)
+														: std::span<const KeySpec>(CAP_KEYS);
+
+			if (isMap && value.m_Kind == TomlKind::Table)
+			{
+				for (std::size_t i = 0; i < value.m_Items.size(); ++i)
+				{
+					CheckTable
+					(
+						where + ".\"" + value.m_Keys[i] + "\"",
+						value.m_Items[i],
+						keys,
+						errors
+					);
+				}
+
+				return;
+			}
+
+			if (!isMap && value.m_Kind == TomlKind::Array)
+			{
+				for (std::size_t i = 0; i < value.m_Items.size(); ++i)
+				{
+					CheckTable
+					(
+						where + "[" + std::to_string(i) + "]",
+						value.m_Items[i],
+						keys,
+						errors
+					);
+				}
+
+				return;
+			}
+
+			errors.push_back
+			(
+				where + " must be " + (isMap ? "a table of tables" : "an array of tables")
+			);
+		}
+
+		const KeySpec* FindKey(std::span<const KeySpec> keys, std::string_view name)
+		{
+			for (const KeySpec& key : keys)
+			{
+				if (key.m_Name == name)
+				{
+					return &key;
+				}
+			}
+
+			return nullptr;
+		}
+
+		void CheckUnknownKeys(
+			const std::string& where,
+			const TomlValue& table,
+			std::span<const KeySpec> keys,
+			std::vector<std::string>& errors
+		)
+		{
+			std::vector<std::string> unknown;
+			std::vector<std::string> allowed;
+
+			for (const std::string& key : table.m_Keys)
+			{
+				if (FindKey(keys, key) == nullptr)
+				{
+					unknown.push_back(key);
+				}
+			}
+
+			if (unknown.empty())
+			{
+				return;
+			}
+
+			for (const KeySpec& key : keys)
+			{
+				allowed.emplace_back(key.m_Name);
+			}
+
+			std::sort(unknown.begin(), unknown.end());
+			std::sort(allowed.begin(), allowed.end());
+			errors.push_back
+			(
+				where + ": unknown key(s) " + JoinNames(unknown, ", ") +
+				" (allowed: " + JoinNames(allowed, ", ") + ")"
+			);
+		}
+
+		void CheckTable(
+			const std::string& where,
+			const TomlValue& table,
+			std::span<const KeySpec> keys,
+			std::vector<std::string>& errors
+		)
+		{
+			if (table.m_Kind != TomlKind::Table)
+			{
+				errors.push_back(where + " must be a table");
+
+				return;
+			}
+
+			CheckUnknownKeys(where, table, keys, errors);
+
+			for (const KeySpec& key : keys)
+			{
+				if (key.m_IsRequired && table.Find(key.m_Name) == nullptr)
+				{
+					errors.push_back(where + ": missing required key " + std::string(key.m_Name));
+				}
+			}
+
+			for (std::size_t i = 0; i < table.m_Items.size(); ++i)
+			{
+				const KeySpec* key = FindKey(keys, table.m_Keys[i]);
+				const bool isNested = key != nullptr &&
+					(key->m_Kind == KeyKind::AllowanceMap || key->m_Kind == KeyKind::CapList);
+
+				if (isNested)
+				{
+					CheckNested
+					(
+						where + "." + table.m_Keys[i],
+						table.m_Items[i],
+						key->m_Kind,
+						errors
+					);
+				}
+				else if (key != nullptr && !KindMatches(table.m_Items[i], key->m_Kind))
+				{
+					errors.push_back
+					(
+						where + "." + table.m_Keys[i] + " must be a " +
+						std::string(KindLabel(key->m_Kind)) + ", not " + Describe(table.m_Items[i])
+					);
+				}
+			}
+		}
+
+		bool IsReservedName(std::string_view name)
+		{
+			return std::find
+				   (
+					   std::begin(RESERVED_RULE_NAMES),
+					   std::end(RESERVED_RULE_NAMES),
+					   name
+				   ) != std::end(RESERVED_RULE_NAMES);
+		}
+
+		// The [[regex_rules]] tables that have a string id (the others already have a schema error).
+		std::vector<const TomlValue*> RegexTables(const TomlValue& document)
+		{
+			std::vector<const TomlValue*> tables;
+			const TomlValue* list = document.Find(REGEX_TABLE);
+
+			if (list == nullptr || list->m_Kind != TomlKind::Array)
+			{
+				return tables;
+			}
+
+			for (const TomlValue& rule : list->m_Items)
+			{
+				const TomlValue* name = rule.m_Kind == TomlKind::Table ? rule.Find("id") : nullptr;
+
+				if (name != nullptr && name->m_Kind == TomlKind::String)
+				{
+					tables.push_back(&rule);
+				}
+			}
+
+			return tables;
+		}
+
+		void CheckRegexNames(const TomlValue& document, std::vector<std::string>& errors)
+		{
+			std::vector<std::string> seen;
+
+			for (const TomlValue* rule : RegexTables(document))
+			{
+				const std::string& name = rule->Find("id")->m_String;
+
+				if (IsReservedName(name))
+				{
+					errors.push_back
+					(
+						"regex_rules id '" + name +
+						"' is the name of a built-in rule or alias: pick another"
+					);
+				}
+				else if (std::find(seen.begin(), seen.end(), name) != seen.end())
+				{
+					errors.push_back
+					(
+						"regex_rules id '" + name + "' is used twice: ids must be unique"
+					);
+				}
+
+				seen.push_back(name);
+			}
+		}
+
+		void CheckFoldersOf(
+			const std::string& where,
+			const TomlValue& table,
+			const std::filesystem::path& root,
+			std::vector<std::string>& errors
+		)
+		{
+			for (std::string_view key : FOLDER_KEYS)
+			{
+				const TomlValue* folders = table.Find(key);
+
+				for (std::size_t i = 0; folders != nullptr && i < folders->m_Items.size(); ++i)
+				{
+					const std::string& folder = folders->m_Items[i].m_String;
+					std::error_code error;
+
+					if (!std::filesystem::is_directory(root / folder, error))
+					{
+						errors.push_back
+						(
+							where + " " + std::string(key) + ": folder '" + folder +
+							"' does not exist under " + root.string()
+						);
+					}
+				}
+			}
+		}
+
+		void CheckFolders(
+			const TomlValue& document,
+			const std::filesystem::path& root,
+			std::vector<std::string>& errors
+		)
+		{
+			for (std::size_t i = 0; i < document.m_Items.size(); ++i)
+			{
+				if (document.m_Keys[i] != REGEX_TABLE)
+				{
+					CheckFoldersOf
+					(
+						"[" + document.m_Keys[i] + "]",
+						document.m_Items[i],
+						root,
+						errors
+					);
+				}
+			}
+
+			for (const TomlValue* rule : RegexTables(document))
+			{
+				CheckFoldersOf
+				(
+					"regex_rules '" + rule->Find("id")->m_String + "'",
+					*rule,
+					root,
+					errors
+				);
+			}
+		}
+
+		// [[regex_rules]]: every entry is a rule table.
+		void CheckListOfTables(
+			const TableSpec* spec,
+			const TomlValue& value,
+			std::vector<std::string>& errors
+		)
+		{
+			const std::string where(spec->m_Name);
+
+			if (value.m_Kind != TomlKind::Array)
+			{
+				errors.push_back(where + " must be an array of tables");
+
+				return;
+			}
+
+			for (std::size_t i = 0; i < value.m_Items.size(); ++i)
+			{
+				CheckTable
+				(
+					where + "[" + std::to_string(i) + "]",
+					value.m_Items[i],
+					spec->m_Keys,
+					errors
+				);
+			}
+		}
+
+		void CheckTables(
+			const TomlValue& document,
+			bool requiresEveryTable,
+			std::vector<std::string>& errors
+		)
+		{
+			std::vector<std::string> known;
+
+			for (const TableSpec& spec : SCHEMA)
+			{
+				known.emplace_back(spec.m_Name);
+			}
+
+			for (const std::string& name : document.m_Keys)
+			{
+				if (FindTableSpec(name) == nullptr)
+				{
+					errors.push_back
+					(
+						"unknown table [" + name + "] (known: " + JoinNames(known, ", ") + ")"
+					);
+				}
+			}
+
+			for (const TableSpec& spec : SCHEMA)
+			{
+				if (requiresEveryTable && !spec.m_IsList && document.Find(spec.m_Name) == nullptr)
+				{
+					errors.push_back("missing table [" + std::string(spec.m_Name) + "]");
+				}
+			}
+
+			for (std::size_t i = 0; i < document.m_Items.size(); ++i)
+			{
+				const TableSpec* spec = FindTableSpec(document.m_Keys[i]);
+				const TomlValue& value = document.m_Items[i];
+
+				if (spec != nullptr && spec->m_IsList)
+				{
+					CheckListOfTables(spec, value, errors);
+				}
+				else if (spec != nullptr)
+				{
+					CheckTable("[" + document.m_Keys[i] + "]", value, spec->m_Keys, errors);
+				}
+			}
+		}
+
+		std::vector<std::string> ReadStrings(const TomlValue& table, std::string_view key)
+		{
+			std::vector<std::string> out;
+			const TomlValue* list = table.Find(key);
+
+			for (std::size_t i = 0; list != nullptr && i < list->m_Items.size(); ++i)
+			{
+				out.push_back(list->m_Items[i].m_String);
+			}
+
+			return out;
+		}
+
+		std::string ReadString(const TomlValue& table, std::string_view key)
+		{
+			const TomlValue* value = table.Find(key);
+
+			return value != nullptr ? value->m_String : std::string();
+		}
+
+		std::int64_t ReadInteger(
+			const TomlValue& table,
+			std::string_view key,
+			std::int64_t fallback
+		)
+		{
+			const TomlValue* value = table.Find(key);
+
+			return value != nullptr ? value->m_Integer : fallback;
+		}
+
+		bool ReadBoolean(const TomlValue& table, std::string_view key, bool fallback)
+		{
+			const TomlValue* value = table.Find(key);
+
+			return value != nullptr ? value->m_Boolean : fallback;
+		}
+
+		// Sets the switch of a rule table and returns the table (nullptr when the document has none).
+		const TomlValue* ReadSwitch(
+			const TomlValue& document,
+			std::string_view name,
+			RuleSwitch& rule
+		)
+		{
+			const TomlValue* table = document.Find(name);
+			rule.m_IsPresent = table != nullptr;
+			rule.m_IsEnabled = table == nullptr || ReadBoolean(*table, "enabled", true);
+
+			return table;
+		}
+
+		// "path:name" = { max = n } rows; the key splits at its first ':' (a path has none, a name may hold ::).
+		std::vector<Allowance> ReadAllowances(const TomlValue& table)
+		{
+			std::vector<Allowance> out;
+			const TomlValue* allowed = table.Find("allowed");
+
+			for (std::size_t i = 0; allowed != nullptr && i < allowed->m_Items.size(); ++i)
+			{
+				const std::string& key = allowed->m_Keys[i];
+				const std::size_t colon = key.find(':');
+				Allowance row;
+				row.m_Path = key.substr(0, colon);
+				row.m_Name = colon == std::string::npos ? std::string() : key.substr(colon + 1);
+				row.m_Max = ReadInteger(allowed->m_Items[i], "max", 0);
+				out.push_back(std::move(row));
+			}
+
+			return out;
+		}
+
+		void ReadAcronyms(const TomlValue& document, AcronymRule& rule)
+		{
+			const TomlValue* table = ReadSwitch(document, RULE_ACRONYMS, rule);
+
+			if (table == nullptr)
+			{
+				return;
+			}
+
+			rule.m_Preferred = ReadStrings(*table, "preferred");
+			rule.m_ScanDirs = ReadStrings(*table, "scan_dirs");
+			rule.m_ExemptParts = ReadStrings(*table, "exempt_parts");
+			rule.m_Baseline = ReadString(*table, "baseline");
+			rule.m_ChecksFilenames = ReadBoolean(*table, "check_filenames", true);
+			rule.m_ChecksDeclarations = ReadBoolean(*table, "check_declarations", true);
+		}
+
+		void ReadFunctionLength(const TomlValue& document, FunctionLengthRule& rule)
+		{
+			const TomlValue* table = ReadSwitch(document, RULE_FUNCTION_LENGTH, rule);
+
+			if (table == nullptr)
+			{
+				return;
+			}
+
+			rule.m_MaxLines = ReadInteger(*table, "max_lines", 0);
+			rule.m_ScanDirs = ReadStrings(*table, "scan_dirs");
+			rule.m_Suffixes = ReadStrings(*table, "suffixes");
+			rule.m_ExemptParts = ReadStrings(*table, "exempt_parts");
+			rule.m_Baseline = ReadString(*table, "baseline");
+		}
+
+		void ReadHotContainers(const TomlValue& document, HotContainersRule& rule)
+		{
+			const TomlValue* table = ReadSwitch(document, RULE_HOT_CONTAINERS, rule);
+
+			if (table == nullptr)
+			{
+				return;
+			}
+
+			rule.m_Dirs = ReadStrings(*table, "dirs");
+			rule.m_Suffixes = ReadStrings(*table, "suffixes");
+			rule.m_ExemptParts = ReadStrings(*table, "exempt_parts");
+			rule.m_Banned = ReadStrings(*table, "banned");
+			const TomlValue* caps = table->Find("max_uses");
+
+			for (std::size_t i = 0; caps != nullptr && i < caps->m_Items.size(); ++i)
+			{
+				const TomlValue& row = caps->m_Items[i];
+				rule.m_Caps.push_back({ ReadString(row, "path"),
+										ReadString(row, "name"),
+										ReadInteger(row, "count", 0) });
+			}
+		}
+
+		RegexRule ReadRegexRule(const TomlValue& table)
+		{
+			RegexRule rule;
+			rule.m_IsPresent = true;
+			rule.m_IsEnabled = ReadBoolean(table, "enabled", true);
+			rule.m_Name = ReadString(table, "id");
+			rule.m_Pattern = ReadString(table, "pattern");
+			rule.m_Message = ReadString(table, "message");
+			rule.m_Dirs = ReadStrings(table, "dirs");
+			rule.m_Suffixes = ReadStrings(table, "suffixes");
+			rule.m_ExemptParts = ReadStrings(table, "exempt_parts");
+			rule.m_MaxUses = ReadInteger(table, "max_uses", 0);
+			rule.m_IsCodeOnly = ReadBoolean(table, "code_only", true);
+
+			return rule;
+		}
+	} // namespace
+
+	std::string ValidateRules(
+		const TomlValue& document,
+		const std::filesystem::path& root,
+		bool requiresEveryTable
+	)
+	{
+		std::vector<std::string> errors;
+		CheckTables(document, requiresEveryTable, errors);
+		CheckRegexNames(document, errors);
+
+		if (!root.empty() && errors.empty())
+		{
+			CheckFolders(document, root, errors);
+		}
+
+		return errors.empty() ? std::string() : "lint_rules.toml: " + JoinNames(errors, "; ");
+	}
+
+	LintConfig BuildConfig(const TomlValue& document)
+	{
+		LintConfig config;
+		ReadAcronyms(document, config.m_Acronyms);
+		ReadFunctionLength(document, config.m_FunctionLength);
+		ReadHotContainers(document, config.m_HotContainers);
+		ReadSwitch(document, RULE_ANONYMOUS_NAMESPACES, config.m_AnonymousNamespaces);
+
+		if (const TomlValue* table =
+				ReadSwitch(document, RULE_CONTROL_NESTING, config.m_ControlNesting))
+		{
+			config.m_ControlNesting.m_MaxDepth = ReadInteger(*table, "max_depth", 0);
+			config.m_ControlNesting.m_Allowed = ReadAllowances(*table);
+		}
+
+		if (const TomlValue* table = ReadSwitch(document, RULE_LOCAL_TYPES, config.m_LocalTypes))
+		{
+			config.m_LocalTypes.m_Allowed = ReadAllowances(*table);
+		}
+
+		for (const TomlValue* rule : RegexTables(document))
+		{
+			config.m_RegexRules.push_back(ReadRegexRule(*rule));
+		}
+
+		return config;
+	}
+
+	bool LoadConfig(
+		const std::filesystem::path& file,
+		const std::filesystem::path& root,
+		LintConfig& config,
+		std::string& error
+	)
+	{
+		std::string text;
+
+		if (!toolscommon::ReadFileContents(file.string(), text))
+		{
+			error = "cannot read " + file.string();
+
+			return false;
+		}
+
+		TomlValue document;
+
+		if (!ParseToml(text, document, error))
+		{
+			error = "lint_rules.toml: " + error;
+
+			return false;
+		}
+
+		error = ValidateRules(document, root, true);
+
+		if (!error.empty())
+		{
+			return false;
+		}
+
+		config = BuildConfig(document);
+
+		return true;
+	}
+
+	std::string_view ResolveRuleAlias(std::string_view name)
+	{
+		for (const RuleAlias& alias : RULE_ALIASES)
+		{
+			if (alias.m_Alias == name)
+			{
+				return alias.m_Rule;
+			}
+		}
+
+		return name;
+	}
+} // namespace prismlint

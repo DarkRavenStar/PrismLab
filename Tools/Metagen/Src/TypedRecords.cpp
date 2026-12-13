@@ -424,6 +424,58 @@ namespace metagen
 		}
 	} // namespace
 
+	namespace
+	{
+		// Describes what is wrong with one record entry against its schema; empty when the entry is fine.
+		std::string FindEntryProblem(
+			const Schema& schema,
+			const TableValue& entry,
+			const std::vector<std::string>& seen
+		)
+		{
+			const SchemaField* field = FindField(schema, entry.m_Key);
+
+			if (!field)
+			{
+				return "key '" + entry.m_Key + "' is not in the schema of @" + schema.m_Kind;
+			}
+
+			if (std::find(seen.begin(), seen.end(), entry.m_Key) != seen.end())
+			{
+				return "key '" + entry.m_Key + "' is written twice";
+			}
+
+			const std::string why = CheckValue(*field, entry);
+
+			return why.empty() ? std::string() : "'" + entry.m_Key + "' " + why;
+		}
+
+		// Reports every schema violation of one record as a diagnostic.
+		void ValidateRecord(FileModel& model, const RecordDeclaration& record, const Schema& schema)
+		{
+			std::vector<std::string> seen;
+			seen.reserve(record.m_Entries.size());
+
+			for (const TableValue& entry : record.m_Entries)
+			{
+				const std::string problem = FindEntryProblem(schema, entry, seen);
+				seen.push_back(entry.m_Key);
+
+				if (problem.empty())
+				{
+					continue;
+				}
+
+				AddError
+				(
+					model,
+					record.m_Line,
+					"@" + record.m_Type + " " + record.m_Name + ": " + problem
+				);
+			}
+		}
+	} // namespace
+
 	void ValidateRecordSchemas(FileModel& model)
 	{
 		const std::vector<Schema> schemas = ReadSchemas(model);
@@ -433,48 +485,9 @@ namespace metagen
 			const Schema* schema =
 				record.m_Type == SCHEMA_TYPE ? nullptr : FindSchemaFor(schemas, record.m_Type);
 
-			if (!schema)
+			if (schema)
 			{
-				continue;
-			}
-
-			std::vector<std::string> seen;
-
-			for (const TableValue& entry : record.m_Entries)
-			{
-				const SchemaField* field = FindField(*schema, entry.m_Key);
-				std::string problem;
-
-				if (!field)
-				{
-					problem =
-						"key '" + entry.m_Key + "' is not in the schema of @" + schema->m_Kind;
-				}
-				else if (std::find(seen.begin(), seen.end(), entry.m_Key) != seen.end())
-				{
-					problem = "key '" + entry.m_Key + "' is written twice";
-				}
-				else
-				{
-					const std::string why = CheckValue(*field, entry);
-
-					if (!why.empty())
-					{
-						problem = "'" + entry.m_Key + "' " + why;
-					}
-				}
-
-				seen.push_back(entry.m_Key);
-
-				if (!problem.empty())
-				{
-					AddError
-					(
-						model,
-						record.m_Line,
-						"@" + record.m_Type + " " + record.m_Name + ": " + problem
-					);
-				}
+				ValidateRecord(model, record, *schema);
 			}
 		}
 	}
@@ -497,20 +510,71 @@ namespace metagen
 		return false;
 	}
 
-	TypedRecordEmit EmitTypedRecords(
-		const FileModel& model,
-		const std::string& stem,
-		const std::string& sourcePath
-	)
+	namespace
 	{
-		TypedRecordEmit result;
-		// ReadSchemas reports to a model; the diagnostics were already raised by ValidateRecordSchemas
-		FileModel scratch;
-		scratch.m_Records = model.m_Records;
-		const std::vector<Schema> schemas = ReadSchemas(scratch);
-		int counter = 0;
+		// Appends the initializer of one record entry for its schema field, as ", .member = value".
+		void AppendFieldInitializer(
+			std::string& row,
+			ListWriter& lists,
+			const SchemaField& field,
+			const TableValue& entry
+		)
+		{
+			row += ", ." + field.m_Member + " = ";
 
-		for (const Schema& schema : schemas)
+			if (field.m_FieldType == "string")
+			{
+				row += QuoteText(entry);
+			}
+			else if (field.m_FieldType == "enum")
+			{
+				row += field.m_Parameters[0] + "::" + Upper(entry.m_Text);
+			}
+			else if (field.m_FieldType == "op")
+			{
+				row += OpInitializer(field, entry);
+			}
+			else
+			{
+				row += EmitList(lists, field, entry);
+			}
+		}
+
+		// Builds the row initializer of one record (without the closing brace); list arrays go to `lists`.
+		std::string EmitRecordRow(
+			ListWriter& lists,
+			const Schema& schema,
+			const RecordDeclaration& record,
+			const std::string& sourcePath
+		)
+		{
+			std::string row = "    { .m_Name = " + QuoteWord(record.m_Name) +
+				", .m_SourceFile = " + QuoteWord(sourcePath) +
+				", .m_Line = " + std::to_string(record.m_Line);
+
+			for (const SchemaField& field : schema.m_Fields)
+			{
+				for (const TableValue& entry : record.m_Entries)
+				{
+					if (entry.m_Key == field.m_Key)
+					{
+						AppendFieldInitializer(row, lists, field, entry);
+					}
+				}
+			}
+
+			return row;
+		}
+
+		// Emits the row array of one schema into result.m_Tables and registers it.
+		void EmitSchemaTable(
+			TypedRecordEmit& result,
+			const FileModel& model,
+			const Schema& schema,
+			const std::string& stem,
+			const std::string& sourcePath,
+			int& counter
+		)
 		{
 			if (!schema.m_Header.empty())
 			{
@@ -529,41 +593,7 @@ namespace metagen
 				}
 
 				ListWriter lists{ result.m_Tables, prefix, counter };
-				std::string row = "    { .m_Name = " + QuoteWord(record.m_Name) +
-					", .m_SourceFile = " + QuoteWord(sourcePath) +
-					", .m_Line = " + std::to_string(record.m_Line);
-
-				for (const SchemaField& field : schema.m_Fields)
-				{
-					for (const TableValue& entry : record.m_Entries)
-					{
-						if (entry.m_Key != field.m_Key)
-						{
-							continue;
-						}
-
-						row += ", ." + field.m_Member + " = ";
-
-						if (field.m_FieldType == "string")
-						{
-							row += QuoteText(entry);
-						}
-						else if (field.m_FieldType == "enum")
-						{
-							row += field.m_Parameters[0] + "::" + Upper(entry.m_Text);
-						}
-						else if (field.m_FieldType == "op")
-						{
-							row += OpInitializer(field, entry);
-						}
-						else
-						{
-							row += EmitList(lists, field, entry);
-						}
-					}
-				}
-
-				rows += row + " },\n";
+				rows += EmitRecordRow(lists, schema, record, sourcePath) + " },\n";
 				++rowCount;
 			}
 
@@ -578,6 +608,34 @@ namespace metagen
 			result.m_Tables +=
 				"#if defined(__clang__)\n#pragma clang diagnostic pop\n#elif defined(__GNUC__)\n#pragma GCC diagnostic pop\n#endif\n";
 			result.m_Registrations.push_back({ schema.m_Kind, table, rowCount, schema.m_Row });
+		}
+	} // namespace
+
+	TypedRecordEmit EmitTypedRecords(
+		const FileModel& model,
+		const std::string& stem,
+		const std::string& sourcePath
+	)
+	{
+		TypedRecordEmit result;
+		// ReadSchemas reports to a model; the diagnostics were already raised by ValidateRecordSchemas.
+		// Only the schema records are read, so only those are copied.
+		FileModel scratch;
+
+		for (const RecordDeclaration& record : model.m_Records)
+		{
+			if (record.m_Type == SCHEMA_TYPE)
+			{
+				scratch.m_Records.push_back(record);
+			}
+		}
+
+		const std::vector<Schema> schemas = ReadSchemas(scratch);
+		int counter = 0;
+
+		for (const Schema& schema : schemas)
+		{
+			EmitSchemaTable(result, model, schema, stem, sourcePath, counter);
 		}
 
 		return result;

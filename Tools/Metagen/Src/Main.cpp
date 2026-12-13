@@ -84,120 +84,160 @@ namespace
 
 		return true;
 	}
-} // namespace
 
-int main(int argc, char** argv)
-{
-	std::vector<std::string> args;
-
-	for (int i = 1; i < argc; ++i)
+	// The options and switches one command line sets.
+	struct CommandLine
 	{
-		if (argv[i][0] == '@')
+		metagen::RunOptions m_Options;
+		bool m_PrintTime = false;
+		bool m_IsListOutputs = false;
+	};
+
+	// Replaces every @response-file argument by the arguments inside it. Returns false when a file cannot be read.
+	bool ExpandArguments(int argc, char** argv, std::vector<std::string>& args)
+	{
+		for (int i = 1; i < argc; ++i)
 		{
+			if (argv[i][0] != '@')
+			{
+				args.emplace_back(argv[i]);
+				continue;
+			}
+
 			if (!ReadResponseFile(argv[i] + 1, args))
 			{
 				std::fprintf(stderr, "metagen: error: cannot read response file %s\n", argv[i] + 1);
 
-				return EXIT_USAGE;
+				return false;
 			}
 		}
-		else
+
+		return true;
+	}
+
+	// True for the options that take one value.
+	bool IsValueOption(const std::string& argument)
+	{
+		return argument == "--out-dir" || argument == "--target" || argument == "--include-root" ||
+			argument == "--depfile" || argument == "--stamp" || argument == "--jobs" ||
+			argument == "--hlsl-header";
+	}
+
+	// Stores the value of a value option in the run options.
+	void ApplyValueOption(
+		const std::string& name,
+		const std::string& value,
+		metagen::RunOptions& options
+	)
+	{
+		if (name == "--out-dir")
 		{
-			args.emplace_back(argv[i]);
+			options.m_OutputDirectory = value;
+		}
+		else if (name == "--target")
+		{
+			options.m_Target = value;
+		}
+		else if (name == "--include-root")
+		{
+			options.m_IncludeRoot = value;
+		}
+		else if (name == "--depfile")
+		{
+			options.m_Depfile = value;
+		}
+		else if (name == "--stamp")
+		{
+			options.m_Stamp = value;
+		}
+		else if (name == "--jobs")
+		{
+			options.m_JobCount = static_cast<unsigned>(std::strtoul(value.c_str(), nullptr, 10));
+		}
+		else if (name == "--hlsl-header")
+		{
+			options.m_HlslHeader = value;
 		}
 	}
 
-	metagen::RunOptions options;
-	bool printTime = false;
-	bool isListOutputs = false;
-
-	for (size_t i = 0; i < args.size(); ++i)
+	// Sets a switch that takes no value. Returns false when the argument is not such a switch.
+	bool ApplyFlag(const std::string& argument, CommandLine& commandLine)
 	{
-		const std::string& a = args[i];
-		auto value = [&](const char* name) -> const std::string*
+		if (argument == "--list-outputs")
 		{
-			if (i + 1 >= args.size())
-			{
-				std::fprintf(stderr, "metagen: error: %s needs a value\n", name);
-
-				return nullptr;
-			}
-
-			return &args[++i];
-		};
-
-		if (a == "--out-dir" || a == "--target" || a == "--include-root" || a == "--depfile" ||
-			a == "--stamp" || a == "--jobs" || a == "--hlsl-header")
-		{
-			const std::string* v = value(a.c_str());
-
-			if (!v)
-			{
-				return EXIT_USAGE;
-			}
-
-			if (a == "--out-dir")
-			{
-				options.m_OutputDirectory = *v;
-			}
-			else if (a == "--target")
-			{
-				options.m_Target = *v;
-			}
-			else if (a == "--include-root")
-			{
-				options.m_IncludeRoot = *v;
-			}
-			else if (a == "--depfile")
-			{
-				options.m_Depfile = *v;
-			}
-			else if (a == "--stamp")
-			{
-				options.m_Stamp = *v;
-			}
-			else if (a == "--jobs")
-			{
-				options.m_JobCount = static_cast<unsigned>(std::strtoul(v->c_str(), nullptr, 10));
-			}
-			else if (a == "--hlsl-header")
-			{
-				options.m_HlslHeader = *v;
-			}
+			commandLine.m_IsListOutputs = true;
 		}
-		else if (a == "--expect-output")
+		else if (argument == "--no-cache")
 		{
-			if (i + 2 >= args.size())
+			commandLine.m_Options.m_UseCache = false;
+		}
+		else if (argument == "--check")
+		{
+			commandLine.m_Options.m_IsCheckOnly = true;
+		}
+		else if (argument == "--time")
+		{
+			commandLine.m_PrintTime = true;
+		}
+		else if (argument == "-v" || argument == "--verbose")
+		{
+			commandLine.m_Options.m_IsVerbose = true;
+		}
+		else
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	// Handles the argument at `index` (and the values after it). Returns false when the program must stop; exitCode is its result.
+	bool ParseArgument(
+		const std::vector<std::string>& args,
+		size_t& index,
+		CommandLine& commandLine,
+		int& exitCode
+	)
+	{
+		const std::string& argument = args[index];
+
+		if (IsValueOption(argument))
+		{
+			if (index + 1 >= args.size())
+			{
+				std::fprintf(stderr, "metagen: error: %s needs a value\n", argument.c_str());
+				exitCode = EXIT_USAGE;
+
+				return false;
+			}
+
+			ApplyValueOption(argument, args[++index], commandLine.m_Options);
+
+			return true;
+		}
+
+		if (argument == "--expect-output")
+		{
+			if (index + 2 >= args.size())
 			{
 				std::fprintf(stderr, "metagen: error: --expect-output needs an input and a file\n");
+				exitCode = EXIT_USAGE;
 
-				return EXIT_USAGE;
+				return false;
 			}
 
-			options.m_ExpectedOutputs.emplace_back(args[i + 1], args[i + 2]);
-			i += 2;
+			commandLine.m_Options.m_ExpectedOutputs.emplace_back(args[index + 1], args[index + 2]);
+			index += 2;
+
+			return true;
 		}
-		else if (a == "--list-outputs")
+
+		if (ApplyFlag(argument, commandLine))
 		{
-			isListOutputs = true;
+			return true;
 		}
-		else if (a == "--no-cache")
-		{
-			options.m_UseCache = false;
-		}
-		else if (a == "--check")
-		{
-			options.m_IsCheckOnly = true;
-		}
-		else if (a == "--time")
-		{
-			printTime = true;
-		}
-		else if (a == "-v" || a == "--verbose")
-		{
-			options.m_IsVerbose = true;
-		}
-		else if (a == "--version")
+
+		if (argument == "--version")
 		{
 			std::printf
 			(
@@ -206,25 +246,54 @@ int main(int argc, char** argv)
 				metagen::TOOL_VERSION.data()
 			);
 
-			return 0;
+			exitCode = 0;
+
+			return false;
 		}
-		else if (a == "-h" || a == "--help")
+
+		if (argument == "-h" || argument == "--help")
 		{
 			std::fputs(USAGE, stdout);
+			exitCode = 0;
 
-			return 0;
+			return false;
 		}
-		else if (!a.empty() && a[0] == '-')
-		{
-			std::fprintf(stderr, "metagen: error: unknown option %s\n%s", a.c_str(), USAGE);
 
-			return EXIT_USAGE;
-		}
-		else
+		if (!argument.empty() && argument[0] == '-')
 		{
-			options.m_Inputs.push_back(a);
+			std::fprintf(stderr, "metagen: error: unknown option %s\n%s", argument.c_str(), USAGE);
+			exitCode = EXIT_USAGE;
+
+			return false;
+		}
+
+		commandLine.m_Options.m_Inputs.push_back(argument);
+
+		return true;
+	}
+} // namespace
+
+int main(int argc, char** argv)
+{
+	std::vector<std::string> args;
+
+	if (!ExpandArguments(argc, argv, args))
+	{
+		return EXIT_USAGE;
+	}
+
+	CommandLine commandLine;
+	int exitCode = 0;
+
+	for (size_t i = 0; i < args.size(); ++i)
+	{
+		if (!ParseArgument(args, i, commandLine, exitCode))
+		{
+			return exitCode;
 		}
 	}
+
+	const metagen::RunOptions& options = commandLine.m_Options;
 
 	if (options.m_OutputDirectory.empty())
 	{
@@ -233,7 +302,7 @@ int main(int argc, char** argv)
 		return EXIT_USAGE;
 	}
 
-	if (isListOutputs)
+	if (commandLine.m_IsListOutputs)
 	{
 		return metagen::ListOutputs(options, stdout);
 	}
@@ -241,7 +310,7 @@ int main(int argc, char** argv)
 	metagen::RunStats stats;
 	const int code = metagen::Run(options, stats);
 
-	if (printTime)
+	if (commandLine.m_PrintTime)
 	{
 		std::printf
 		(

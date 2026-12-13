@@ -199,6 +199,7 @@ python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_
 | [check_comment_identifiers.py](../Tools/check_comment_identifiers.py) | every `m_Name` in a header comment exists in the code |
 | [check_reflected_types.py](../Tools/check_reflected_types.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
 | [check_doc_links.py](../Tools/check_doc_links.py) | the links of the learning guides resolve and still name the code they point at |
+| [lint.py](../Tools/lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, custom regex rules; `--only`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
 | [test_memory_cap.py](../Tools/test_memory_cap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
 | [window_watch.py](../Tools/window_watch.py) | logs every window a command and its children open; the check run fails on any |
 | [symbolize_crash.py](../Tools/symbolize_crash.py) | turns a crash file from `Source/Platform` into function names |
@@ -210,5 +211,6 @@ Every lint script except `check_doc_links.py` has `--selftest`; `check_layers`, 
 ## Writing your own tool
 
 - A Python tool goes in `Tools/`, loads [tool_common.py](../Tools/tool_common.py) by path the way the others do (isolated mode keeps `Tools/` off `sys.path`), opens files with an explicit `encoding="utf-8"`, and carries a usage docstring.
+- A pattern rule needs no script: add a `[[regex_rules]]` table to [lint_rules.toml](../Tools/lint_rules.toml) (documented example in its comments).
 - A lint that should run on every check gets a `--selftest`, a CTest entry beside the others in the root `CMakeLists.txt`, and a call in `check.py`'s `lint` step.
 - A generator for reflected data is a metagen generator: see "Make your own" in [Tools/Metagen/README.md](../Tools/Metagen/README.md).

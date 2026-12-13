@@ -111,16 +111,27 @@ namespace
 		memo.m_OpenBraces.insert(at, open);
 	}
 
-	// Classifies the '{' at `open`. When that depends on an earlier brace that has no type yet, writes it to `neededBrace`
-	// and returns BRACE_NONE: the caller classifies that one first (a loop, so a long table costs no stack).
-	u8 ClassifyBraceLocally(const StructureQuery& q, u32 open, u32& neededBrace)
+	// Where the backward walk over a statement stands: the flags seen so far and how many calls it is inside.
+	struct LocalStatementWalk
 	{
-		const LocalQueryMemo& memo = *static_cast<const LocalQueryMemo*>(q.scratch);
-		const SourceText& source = *q.source;
-		const TokenTable& tokens = *q.tokens;
-		// The two significant tokens before '{'.
-		u32 prev = INVALID_INDEX;
-		u32 beforePrev = INVALID_INDEX;
+		u32 m_State = 0;
+		u32 m_Depth = 0; // balanced ')' ... '(' crossed
+		u32 m_UnmatchedParenCount = 0; // unmatched '(' crossed: the brace sits inside a call
+		u32 m_EnclosingBrace = INVALID_INDEX;
+	};
+
+	enum class WalkStep
+	{
+		CONTINUE, // the token belongs to the statement
+		BOUNDARY, // the statement starts after this token
+		NEEDS_BRACE, // an earlier brace must be classified first
+	};
+
+	// The two significant (non-trivia) tokens before the '{' at `open`; INVALID_INDEX for the ones that do not exist.
+	void FindTokensBefore(const TokenTable& tokens, u32 open, u32& prev, u32& beforePrev)
+	{
+		prev = INVALID_INDEX;
+		beforePrev = INVALID_INDEX;
 
 		for (std::int64_t j = static_cast<std::int64_t>(open) - 1;
 			 j >= 0 && beforePrev == INVALID_INDEX;
@@ -133,12 +144,99 @@ namespace
 
 			(prev == INVALID_INDEX ? prev : beforePrev) = static_cast<u32>(j);
 		}
+	}
+
+	// The walk meets a '}' at `closing`: a list is part of the statement (skipped by moving `j` to its '{'), a block or an unpaired
+	// '}' ends it, and a brace nobody classified yet is reported in `neededBrace`.
+	WalkStep StepBackOverClosingBrace(
+		const StructureQuery& q,
+		const LocalQueryMemo& memo,
+		u32 closing,
+		std::int64_t& j,
+		u32& neededBrace
+	)
+	{
+		const u32 openingBrace = FindLocalPartnerBracket(q, closing);
+
+		if (openingBrace == INVALID_INDEX)
+		{
+			return WalkStep::BOUNDARY;
+		}
+
+		const u8 closedType = FindClassifiedBrace(memo, openingBrace);
+
+		if (closedType == StructureTable::BRACE_NONE)
+		{
+			neededBrace = openingBrace;
+
+			return WalkStep::NEEDS_BRACE;
+		}
+
+		if (closedType != StructureTable::BRACE_LIST)
+		{
+			return WalkStep::BOUNDARY;
+		}
+
+		// part of this statement: skip over the list
+		j = static_cast<std::int64_t>(openingBrace);
+
+		return WalkStep::CONTINUE;
+	}
+
+	// One punctuation token of the backward walk over the statement before a '{'.
+	WalkStep StepBackOverPunctuation(
+		const StructureQuery& q,
+		const LocalQueryMemo& memo,
+		u32 t,
+		std::int64_t& j,
+		LocalStatementWalk& walk,
+		u32& neededBrace
+	)
+	{
+		switch ((*q.source).m_Text[(*q.tokens).m_Offsets[t]])
+		{
+		case ')':
+			if (walk.m_Depth == 0 && walk.m_UnmatchedParenCount == 0)
+			{
+				walk.m_State |= FLAG_PAREN_CLOSED;
+			}
+
+			++walk.m_Depth;
+
+			return WalkStep::CONTINUE;
+		case '(':
+			if (walk.m_Depth > 0)
+			{
+				--walk.m_Depth;
+			}
+			else
+			{
+				++walk.m_UnmatchedParenCount;
+			}
+
+			return WalkStep::CONTINUE;
+		case ';':
+			return walk.m_Depth == 0 && walk.m_UnmatchedParenCount == 0 ? WalkStep::BOUNDARY
+																		: WalkStep::CONTINUE;
+		case '{': walk.m_EnclosingBrace = t; return WalkStep::BOUNDARY;
+		case '}': return StepBackOverClosingBrace(q, memo, t, j, neededBrace);
+		default: return WalkStep::CONTINUE;
+		}
+	}
+
+	// Classifies the '{' at `open`. When that depends on an earlier brace that has no type yet, writes it to `neededBrace`
+	// and returns BRACE_NONE: the caller classifies that one first (a loop, so a long table costs no stack).
+	u8 ClassifyBraceLocally(const StructureQuery& q, u32 open, u32& neededBrace)
+	{
+		const LocalQueryMemo& memo = *static_cast<const LocalQueryMemo*>(q.scratch);
+		const SourceText& source = *q.source;
+		const TokenTable& tokens = *q.tokens;
+		u32 prev = INVALID_INDEX;
+		u32 beforePrev = INVALID_INDEX;
+		FindTokensBefore(tokens, open, prev, beforePrev);
 
 		// Statement state: walk back to the statement start (see Annotate for the forward version).
-		u32 state = 0;
-		u32 depth = 0; // balanced ')' ... '(' crossed
-		u32 unmatchedParenCount = 0; // unmatched '(' crossed: the brace sits inside a call
-		u32 enclosingBrace = INVALID_INDEX;
+		LocalStatementWalk walk;
 
 		for (std::int64_t j = static_cast<std::int64_t>(open) - 1; j >= 0; --j)
 		{
@@ -149,86 +247,26 @@ namespace
 				continue;
 			}
 
-			bool isStatementBoundary = false;
+			WalkStep step = WalkStep::CONTINUE;
 
 			if (tokens.m_Types[t] == TokenType::IDENTIFIER)
 			{
-				const std::string_view word =
-					source.m_Text.substr(tokens.m_Offsets[t], tokens.m_Lengths[t]);
-
-				if (IsTypeKeyword(word))
-				{
-					state |= FLAG_TYPE_KEYWORD;
-				}
-				else if (word.size() == 4 && word == "enum")
-				{
-					state |= FLAG_TYPE_KEYWORD | FLAG_ENUM_KEYWORD;
-				}
+				walk.m_State |= StatementFlagsForWord
+				(
+					source.m_Text.substr(tokens.m_Offsets[t], tokens.m_Lengths[t])
+				);
 			}
 			else if (tokens.m_Types[t] == TokenType::PUNCTUATION)
 			{
-				switch (source.m_Text[tokens.m_Offsets[t]])
-				{
-				case ')':
-					if (depth == 0 && unmatchedParenCount == 0)
-					{
-						state |= FLAG_PAREN_CLOSED;
-					}
-
-					++depth;
-					break;
-				case '(':
-					if (depth > 0)
-					{
-						--depth;
-					}
-					else
-					{
-						++unmatchedParenCount;
-					}
-
-					break;
-				case ';': isStatementBoundary = depth == 0 && unmatchedParenCount == 0; break;
-				case '{':
-					enclosingBrace = t;
-					isStatementBoundary = true;
-					break;
-				case '}':
-				{
-					const u32 openingBrace = FindLocalPartnerBracket(q, t);
-
-					if (openingBrace == INVALID_INDEX)
-					{
-						isStatementBoundary = true;
-						break;
-					}
-
-					const u8 closedType = FindClassifiedBrace(memo, openingBrace);
-
-					if (closedType == StructureTable::BRACE_NONE)
-					{
-						neededBrace = openingBrace;
-
-						return StructureTable::BRACE_NONE;
-					}
-
-					if (closedType == StructureTable::BRACE_LIST)
-					{
-						// part of this statement: skip over the list
-						j = static_cast<std::int64_t>(openingBrace);
-					}
-					else
-					{
-						isStatementBoundary = true;
-					}
-
-					break;
-				}
-				default: break;
-				}
+				step = StepBackOverPunctuation(q, memo, t, j, walk, neededBrace);
 			}
 
-			if (isStatementBoundary)
+			if (step == WalkStep::NEEDS_BRACE)
+			{
+				return StructureTable::BRACE_NONE;
+			}
+
+			if (step == WalkStep::BOUNDARY)
 			{
 				break;
 			}
@@ -236,20 +274,20 @@ namespace
 
 		u32 parent = StructureTable::BRACE_BLOCK;
 
-		if (enclosingBrace != INVALID_INDEX && prev != INVALID_INDEX &&
+		if (walk.m_EnclosingBrace != INVALID_INDEX && prev != INVALID_INDEX &&
 			IsPunctuationCharacter(source, tokens, prev, '{'))
 		{
-			parent = FindClassifiedBrace(memo, enclosingBrace);
+			parent = FindClassifiedBrace(memo, walk.m_EnclosingBrace);
 
 			if (parent == StructureTable::BRACE_NONE)
 			{
-				neededBrace = enclosingBrace;
+				neededBrace = walk.m_EnclosingBrace;
 
 				return StructureTable::BRACE_NONE;
 			}
 		}
 
-		return ClassifyBrace(source, tokens, prev, beforePrev, state, parent);
+		return ClassifyBrace(source, tokens, prev, beforePrev, walk.m_State, parent);
 	}
 
 	u8 GetLocalBraceType(const StructureQuery& q, u32 open)

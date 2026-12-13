@@ -1,0 +1,449 @@
+// Tools/Lint/Src/Main.cpp
+// prismlab_lint: the C++ engine of the rules of Tools/lint_rules.toml (see Tools/Lint/README.md).
+// Usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only a,b] [--file <paths...> | --staged]
+//                      [--threads N] [--benchmark] [--protocol N] [--version] [--dump]
+// Exit codes: 0 every rule passed, 1 a rule failed, 2 a configuration or usage error.
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <map>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
+
+#include "LintConfig.h"
+#include "LintEngine.h"
+#include "SimdScan.h"
+
+#ifdef _WIN32
+#define PRISMLINT_POPEN _popen
+#define PRISMLINT_PCLOSE _pclose
+#define PRISMLINT_POPEN_READ "rb" // binary: staged texts keep their bytes
+#else
+#define PRISMLINT_POPEN popen
+#define PRISMLINT_PCLOSE pclose
+#define PRISMLINT_POPEN_READ "r"
+#endif
+
+namespace
+{
+	constexpr int EXIT_PASS = 0;
+	constexpr int EXIT_VIOLATIONS = 1;
+	constexpr int EXIT_USAGE = 2;
+	// Version of the command-line contract Tools/lint.py relies on (its CPP_ENGINE_PROTOCOL must match, else it uses Python).
+	constexpr int PROTOCOL_VERSION = 1;
+	constexpr std::string_view RULES_FILE = "Tools/lint_rules.toml";
+	constexpr std::size_t PIPE_CHUNK_BYTES = 65536; // read size of git's output
+	// `git ls-files --stage` mode of a submodule entry
+	constexpr std::string_view GITLINK_MODE = "160000 ";
+	constexpr double MILLISECONDS_PER_SECOND = 1000.0;
+
+	struct Arguments
+	{
+		std::filesystem::path m_Root;
+		std::filesystem::path m_Config;
+		prismlint::RunOptions m_Run;
+		bool m_IsStaged = false;
+		bool m_IsBenchmark = false;
+		bool m_IsVersion = false;
+		bool m_IsHelp = false;
+		int m_Protocol = 0; // 0: not checked
+	};
+
+	constexpr const char* USAGE =
+		"usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only rule,rule] [--file <paths...> | --staged]\n"
+		"                     [--threads N] [--benchmark] [--protocol N] [--version]\n"
+		"Runs hot_containers, function_length, local_types, control_nesting, acronyms and [[regex_rules]] of\n"
+		"Tools/lint_rules.toml (anonymous_namespaces needs codeformat: Tools/lint.py runs it).\n"
+		"Exit codes: 0 pass, 1 lint failures, 2 configuration or usage error.\n";
+
+	void SplitList(std::string_view text, std::vector<std::string>& out)
+	{
+		std::size_t start = 0;
+
+		while (start <= text.size())
+		{
+			const std::size_t comma = std::min(text.find(',', start), text.size());
+
+			if (comma > start)
+			{
+				out.emplace_back(text.substr(start, comma - start));
+			}
+
+			start = comma + 1;
+		}
+	}
+
+	// The value after an option, or false when it is missing.
+	bool TakeValue(int argc, char** argv, int& i, std::string& value)
+	{
+		if (i + 1 >= argc)
+		{
+			return false;
+		}
+
+		value = argv[++i];
+
+		return true;
+	}
+
+	bool ParseOption(int argc, char** argv, int& i, Arguments& arguments, std::string& error)
+	{
+		const std::string_view option = argv[i];
+		std::string value;
+
+		if (option == "--dump")
+		{
+			arguments.m_Run.m_IsDump = true;
+
+			return true;
+		}
+
+		if (option == "--staged" || option == "--benchmark" || option == "--version" ||
+			option == "--help" || option == "-h")
+		{
+			arguments.m_IsStaged |= option == "--staged";
+			arguments.m_IsBenchmark |= option == "--benchmark";
+			arguments.m_IsVersion |= option == "--version";
+			arguments.m_IsHelp |= option == "--help" || option == "-h";
+
+			return true;
+		}
+
+		if (option == "--file")
+		{
+			arguments.m_Run.m_HasFileFilter = true;
+
+			while (i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--"))
+			{
+				arguments.m_Run.m_Files.emplace_back(argv[++i]);
+			}
+
+			return true;
+		}
+
+		if (!TakeValue(argc, argv, i, value))
+		{
+			error = "unknown option or missing value: " + std::string(option);
+
+			return false;
+		}
+
+		if (option == "--root")
+		{
+			arguments.m_Root = value;
+		}
+		else if (option == "--config")
+		{
+			arguments.m_Config = value;
+		}
+		else if (option == "--only")
+		{
+			SplitList(value, arguments.m_Run.m_Only);
+		}
+		else if (option == "--threads")
+		{
+			arguments.m_Run.m_Workers =
+				static_cast<unsigned>(std::strtoul(value.c_str(), nullptr, 10));
+		}
+		else if (option == "--protocol")
+		{
+			arguments.m_Protocol = std::atoi(value.c_str());
+		}
+		else
+		{
+			error = "unknown option " + std::string(option);
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// The nearest folder at or above `start` that holds Tools/lint_rules.toml, or empty.
+	std::filesystem::path FindRoot(std::filesystem::path start)
+	{
+		std::error_code code;
+
+		for (; !start.empty(); start = start.parent_path())
+		{
+			if (std::filesystem::is_regular_file(start / RULES_FILE, code))
+			{
+				return start;
+			}
+
+			if (start == start.parent_path())
+			{
+				break;
+			}
+		}
+
+		return {};
+	}
+
+	// A --file path as the rules list it: relative to the root, forward slashes.
+	std::string RepositoryRelative(const std::filesystem::path& root, const std::string& name)
+	{
+		std::error_code code;
+		std::filesystem::path path(name);
+		path = path.is_absolute() ? path : std::filesystem::current_path(code) / path;
+		const std::u8string relative =
+			std::filesystem::weakly_canonical(path, code)
+				.lexically_relative(std::filesystem::weakly_canonical(root, code))
+				.generic_u8string();
+
+		return std::string(relative.begin(), relative.end());
+	}
+
+	// Everything a shell command prints on stdout, byte for byte. False when it cannot start or exits non-zero.
+	bool ReadCommand(const std::string& command, std::string& out)
+	{
+		std::FILE* pipe = PRISMLINT_POPEN(command.c_str(), PRISMLINT_POPEN_READ);
+
+		if (pipe == nullptr)
+		{
+			return false;
+		}
+
+		char chunk[PIPE_CHUNK_BYTES];
+		std::size_t count = 0;
+
+		while ((count = std::fread(chunk, 1, sizeof(chunk), pipe)) > 0)
+		{
+			out.append(chunk, count);
+		}
+
+		return PRISMLINT_PCLOSE(pipe) == 0;
+	}
+
+	// The fields of git's -z output (NUL-terminated).
+	std::vector<std::string> SplitNul(std::string_view text)
+	{
+		std::vector<std::string> fields;
+
+		for (std::size_t start = 0; start < text.size();)
+		{
+			const std::size_t end = std::min(text.find('\0', start), text.size());
+
+			if (end > start)
+			{
+				fields.emplace_back(text.substr(start, end - start));
+			}
+
+			start = end + 1;
+		}
+
+		return fields;
+	}
+
+	// The staged files (added, copied, modified; a rename counts as its new path) and their texts in the git index, so an
+	// unstaged edit of the working tree cannot hide a staged violation. Paths come raw (-z, core.quotepath=false); each text
+	// is read by the blob id `git ls-files --stage` gives the path, which is what `git show :<path>` prints and needs no path
+	// on a command line.
+	bool ReadStagedFiles(
+		const std::filesystem::path& root,
+		std::vector<std::string>& files,
+		std::map<std::string, std::string>& contents,
+		std::string& error
+	)
+	{
+		const std::string git = "git -c core.quotepath=false -C \"" + root.string() + "\" ";
+		std::string names;
+		std::string stage;
+
+		if (!ReadCommand
+			(
+				git + "diff --cached --name-only --diff-filter=ACM --no-renames -z",
+				names
+			) ||
+			!ReadCommand(git + "ls-files --stage -z", stage))
+		{
+			error = "git diff --cached / ls-files --stage failed in " + root.string();
+
+			return false;
+		}
+
+		// "<mode> <blob> <stage> TAB <path>": stage 0 is the merged index entry
+		std::map<std::string, std::string> blobs;
+
+		for (const std::string& entry : SplitNul(stage))
+		{
+			const std::size_t tab = entry.find('\t');
+			const std::size_t blob = entry.find(' ');
+			const std::size_t number = entry.rfind(' ', tab);
+
+			// a submodule (gitlink) entry names a commit, not a text: nothing to lint
+			if (tab != std::string::npos && blob != std::string::npos && number > blob &&
+				entry.substr(number + 1, tab - number - 1) == "0" &&
+				!entry.starts_with(GITLINK_MODE))
+			{
+				blobs[entry.substr(tab + 1)] = entry.substr(blob + 1, number - blob - 1);
+			}
+		}
+
+		for (const std::string& path : SplitNul(names))
+		{
+			const auto blob = blobs.find(path);
+
+			if (blob == blobs.end())
+			{
+				continue; // a submodule
+			}
+
+			std::string& text = contents[path];
+
+			if (!ReadCommand(git + "cat-file blob " + blob->second, text))
+			{
+				error = "cannot read the staged text of " + path + " from the git index";
+
+				return false;
+			}
+
+			files.push_back(path);
+		}
+
+		return true;
+	}
+
+	bool ParseArguments(int argc, char** argv, Arguments& arguments, std::string& error)
+	{
+		for (int i = 1; i < argc; ++i)
+		{
+			if (!ParseOption(argc, argv, i, arguments, error))
+			{
+				return false;
+			}
+		}
+
+		std::error_code code;
+		arguments.m_Root = arguments.m_Root.empty() ? FindRoot(std::filesystem::current_path(code))
+													: arguments.m_Root;
+
+		if (arguments.m_Root.empty())
+		{
+			error = "no Tools/lint_rules.toml at or above the current folder: pass --root";
+
+			return false;
+		}
+
+		arguments.m_Config =
+			arguments.m_Config.empty() ? arguments.m_Root / RULES_FILE : arguments.m_Config;
+		arguments.m_Run.m_Root = arguments.m_Root;
+
+		for (std::string& file : arguments.m_Run.m_Files)
+		{
+			file = RepositoryRelative(arguments.m_Root, file);
+		}
+
+		if (arguments.m_IsStaged && arguments.m_Run.m_HasFileFilter)
+		{
+			error = "--file and --staged exclude each other";
+
+			return false;
+		}
+
+		if (arguments.m_IsStaged &&
+			!ReadStagedFiles
+			(
+				arguments.m_Root,
+				arguments.m_Run.m_Files,
+				arguments.m_Run.m_Contents,
+				error
+			))
+		{
+			return false;
+		}
+
+		arguments.m_Run.m_HasFileFilter |= arguments.m_IsStaged;
+		arguments.m_Run.m_HasContents = arguments.m_IsStaged;
+
+		return true;
+	}
+
+	int Fail(const std::string& message)
+	{
+		std::fprintf(stderr, "prismlab_lint: %s\n", message.c_str());
+
+		return EXIT_USAGE;
+	}
+} // namespace
+
+int main(int argc, char** argv)
+{
+	const auto start = std::chrono::steady_clock::now();
+	Arguments arguments;
+	std::string error;
+
+	if (!ParseArguments(argc, argv, arguments, error))
+	{
+		return Fail(error + "\n" + USAGE);
+	}
+
+	if (arguments.m_IsHelp || arguments.m_IsVersion)
+	{
+		std::printf("%s", arguments.m_IsHelp ? USAGE : "");
+		std::printf
+		(
+			"prismlab_lint protocol %d (byte scan: %s)\n",
+			PROTOCOL_VERSION,
+			simdscan::BACKEND
+		);
+
+		return EXIT_PASS;
+	}
+
+	if (arguments.m_Protocol != 0 && arguments.m_Protocol != PROTOCOL_VERSION)
+	{
+		return Fail
+		(
+			"protocol " + std::to_string(arguments.m_Protocol) + " requested, this binary speaks " +
+			std::to_string(PROTOCOL_VERSION) + ": rebuild Tools/Lint"
+		);
+	}
+
+	prismlint::LintConfig config;
+
+	if (!prismlint::LoadConfig(arguments.m_Config, arguments.m_Root, config, error))
+	{
+		return Fail(error);
+	}
+
+	prismlint::RunReport report;
+
+	if (!prismlint::RunLint(config, arguments.m_Run, report, error))
+	{
+		return Fail(error);
+	}
+
+	std::fwrite(report.m_Output.data(), 1, report.m_Output.size(), stdout);
+	std::printf
+	(
+		"lint: %s (%d failed rules)\n",
+		report.m_FailedRules != 0 ? "FAIL" : "PASS",
+		report.m_FailedRules
+	);
+
+	if (arguments.m_IsBenchmark)
+	{
+		const double milliseconds =
+			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+				.count();
+
+		const double perSecond =
+			milliseconds > 0 ? report.m_FileCount * MILLISECONDS_PER_SECOND / milliseconds : 0;
+		std::printf
+		(
+			"benchmark: %zu files, %.1f ms wall, %.0f files/s (byte scan: %s)\n",
+			report.m_FileCount,
+			milliseconds,
+			perSecond,
+			simdscan::BACKEND
+		);
+	}
+
+	return report.m_FailedRules != 0 ? EXIT_VIOLATIONS : EXIT_PASS;
+}

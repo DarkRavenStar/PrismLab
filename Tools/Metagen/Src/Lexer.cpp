@@ -76,243 +76,342 @@ namespace metagen
 		return false;
 	}
 
-	LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTags)
+	namespace
 	{
-		LexResult result;
-		result.m_Tokens.reserve(text.size() / 6 + 8);
-		Cursor cursor{ text.data(), text.data(), text.data() + text.size(), text.data() };
-		bool hasTokenOnLine = false;
+		// Length of the comment-tag opener "//[[" and the smallest valid tag "//[[]]".
+		constexpr ptrdiff_t COMMENT_TAG_OPENER_LENGTH = 4;
+		constexpr ptrdiff_t COMMENT_TAG_MIN_LENGTH = 6;
 
-		auto pushToken = [&](TokenType kind, const char* begin, const char* end)
+		// True for the horizontal whitespace bytes a line may end with before its newline.
+		bool IsLineTrailingSpace(char c)
 		{
-			Token token;
-			token.m_Type = kind;
-			token.m_Text = std::string_view(begin, static_cast<size_t>(end - begin));
-			token.m_Line = cursor.m_Line;
-			token.m_Column = static_cast<uint32_t>(begin - cursor.m_LineStart) + 1;
-			result.m_Tokens.push_back(token);
-			hasTokenOnLine = true;
-		};
+			return c == '\r' || c == ' ' || c == '\t';
+		}
 
-		auto fail = [&](const char* message)
+		// True for whitespace bytes that are skipped without producing a token (newline is handled separately).
+		bool IsSkippedWhitespace(char c)
 		{
-			result.m_ErrorMessage = message;
-			result.m_ErrorLine = cursor.m_Line;
-		};
+			return c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v';
+		}
 
-		while (cursor.m_Position < cursor.m_End && !result.m_ErrorMessage)
+		// Walks the text once, appending tokens to the result; each token class has its own scanning method.
+		struct TokenScanner
 		{
-			const char c = *cursor.m_Position;
+			Cursor m_Cursor;
+			LexResult m_Result;
+			bool m_HashIsPunctuation;
+			bool m_CommentTags;
+			bool m_HasTokenOnLine = false;
 
-			if (c == '\n')
+			// Appends a token spanning [begin, end) at the current line.
+			void PushToken(TokenType type, const char* begin, const char* end)
 			{
-				++cursor.m_Position;
-				cursor.m_LineStart = cursor.m_Position;
-				++cursor.m_Line;
-				hasTokenOnLine = false;
-				continue;
+				Token token;
+				token.m_Type = type;
+				token.m_Text = std::string_view(begin, static_cast<size_t>(end - begin));
+				token.m_Line = m_Cursor.m_Line;
+				token.m_Column = static_cast<uint32_t>(begin - m_Cursor.m_LineStart) + 1;
+				m_Result.m_Tokens.push_back(token);
+				m_HasTokenOnLine = true;
 			}
 
-			if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v')
+			// Records the first lexing error at the current line; scanning stops afterwards.
+			void Fail(const char* message)
 			{
-				++cursor.m_Position;
-				continue;
+				m_Result.m_ErrorMessage = message;
+				m_Result.m_ErrorLine = m_Cursor.m_Line;
 			}
 
-			if (c == '/' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == '/')
+			// True when the byte after the current one exists and equals `next`.
+			bool NextIs(char next) const
 			{
-				const void* nl = std::memchr
-				(
-					cursor.m_Position,
-					'\n',
-					static_cast<size_t>(cursor.m_End - cursor.m_Position)
-				);
+				return m_Cursor.m_Position + 1 < m_Cursor.m_End && m_Cursor.m_Position[1] == next;
+			}
 
-				const char* lineEnd = nl ? static_cast<const char*>(nl) : cursor.m_End;
-				const bool isCommentTagStart = commentTags && !hasTokenOnLine &&
-					lineEnd - cursor.m_Position >= 4 && cursor.m_Position[2] == '[' &&
-					cursor.m_Position[3] == '[';
+			// True when the byte after the current one exists and is a decimal digit.
+			bool IsDigitNext() const
+			{
+				return m_Cursor.m_Position + 1 < m_Cursor.m_End && IsDigit(m_Cursor.m_Position[1]);
+			}
+
+			// Consumes the newline at the cursor and starts a fresh line.
+			void ScanNewline()
+			{
+				++m_Cursor.m_Position;
+				m_Cursor.m_LineStart = m_Cursor.m_Position;
+				++m_Cursor.m_Line;
+				m_HasTokenOnLine = false;
+			}
+
+			// Skips a // comment; a //[[ ... ]] comment tag on a line of its own becomes a COMMENT_TAG token.
+			void ScanLineComment()
+			{
+				const char* position = m_Cursor.m_Position;
+				const void* newline =
+					std::memchr(position, '\n', static_cast<size_t>(m_Cursor.m_End - position));
+
+				const char* lineEnd = newline ? static_cast<const char*>(newline) : m_Cursor.m_End;
+				const bool isCommentTagStart = m_CommentTags && !m_HasTokenOnLine &&
+					lineEnd - position >= COMMENT_TAG_OPENER_LENGTH && position[2] == '[' &&
+					position[3] == '[';
+
+				m_Cursor.m_Position = lineEnd;
 
 				if (isCommentTagStart)
 				{
-					const char* last = lineEnd;
-
-					while (last > cursor.m_Position &&
-						   (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t'))
-					{
-						--last;
-					}
-
-					if (last - cursor.m_Position < 6 || last[-1] != ']' || last[-2] != ']')
-					{
-						fail("comment tag without a closing ]] on its line");
-						break;
-					}
-
-					pushToken(TokenType::COMMENT_TAG, cursor.m_Position + 4, last - 2);
-					// the tag is a comment: a declaration may still start this line's successors
-					hasTokenOnLine = false;
+					PushCommentTag(position, lineEnd);
 				}
-
-				cursor.m_Position = lineEnd;
-				continue;
 			}
 
-			if (c == '/' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == '*')
+			// Emits the COMMENT_TAG token for a //[[ ... ]] line, or fails when the closing ]] is missing.
+			void PushCommentTag(const char* position, const char* lineEnd)
+			{
+				const char* last = lineEnd;
+
+				while (last > position && IsLineTrailingSpace(last[-1]))
+				{
+					--last;
+				}
+
+				if (last - position < COMMENT_TAG_MIN_LENGTH || last[-1] != ']' || last[-2] != ']')
+				{
+					Fail("comment tag without a closing ]] on its line");
+					m_Cursor.m_Position = position;
+
+					return;
+				}
+
+				PushToken(TokenType::COMMENT_TAG, position + COMMENT_TAG_OPENER_LENGTH, last - 2);
+				// the tag is a comment: a declaration may still start this line's successors
+				m_HasTokenOnLine = false;
+			}
+
+			// Skips a /* */ comment, counting the newlines inside it.
+			void ScanBlockComment()
 			{
 				const toolscommon::ScanResult comment =
-					toolscommon::ScanBlockComment(cursor.m_Position + 2, cursor.m_End);
+					toolscommon::ScanBlockComment(m_Cursor.m_Position + 2, m_Cursor.m_End);
 
 				if (!comment.m_IsTerminated)
 				{
-					fail("unterminated /* comment");
-					break;
+					Fail("unterminated /* comment");
+
+					return;
 				}
 
-				cursor.SkipTo(comment.m_End);
-				continue;
+				m_Cursor.SkipTo(comment.m_End);
 			}
 
-			if (c == '#' && !hashIsPunctuation && !hasTokenOnLine)
+			// Emits one PREPROCESSOR token for a directive: to the end of the line, following backslash continuations.
+			void ScanDirective()
 			{
-				// Preprocessor directive: to the end of the line, following backslash continuations.
-				const char* begin = cursor.m_Position;
-				const char* p = begin;
+				const char* begin = m_Cursor.m_Position;
+				const char* position = begin;
 
 				while (true)
 				{
-					const void* nl = std::memchr(p, '\n', static_cast<size_t>(cursor.m_End - p));
-					const char* lineEnd = nl ? static_cast<const char*>(nl) : cursor.m_End;
+					const void* newline =
+						std::memchr(position, '\n', static_cast<size_t>(m_Cursor.m_End - position));
+
+					const char* lineEnd =
+						newline ? static_cast<const char*>(newline) : m_Cursor.m_End;
 					const char* last = lineEnd;
 
-					while (last > p && (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t'))
+					while (last > position && IsLineTrailingSpace(last[-1]))
 					{
 						--last;
 					}
 
-					if (nl && last > p && last[-1] == '\\')
+					if (newline && last > position && last[-1] == '\\')
 					{
-						p = lineEnd + 1;
+						position = lineEnd + 1;
+
 						continue;
 					}
 
-					pushToken(TokenType::PREPROCESSOR, begin, last);
-					cursor.SkipTo(lineEnd);
-					break;
-				}
+					PushToken(TokenType::PREPROCESSOR, begin, last);
+					m_Cursor.SkipTo(lineEnd);
 
-				continue;
+					return;
+				}
 			}
 
-			const char* begin = cursor.m_Position;
-
-			if (IsIdentifierStart(c))
+			// Scans an identifier, or a string/char literal whose identifier-like prefix (R, u8, L, ...) it starts.
+			void ScanIdentifier()
 			{
-				const char* p = begin + 1;
+				const char* begin = m_Cursor.m_Position;
+				const char* position = begin + 1;
 
-				while (p < cursor.m_End && IsIdentifierCharacter(*p))
+				while (position < m_Cursor.m_End && IsIdentifierCharacter(*position))
 				{
-					++p;
+					++position;
 				}
 
-				// Literal prefixes: R"..." raw strings, u8"..", L'x' and friends.
-				if (p < cursor.m_End && (*p == '"' || *p == '\''))
+				const bool isQuoteNext =
+					position < m_Cursor.m_End && (*position == '"' || *position == '\'');
+
+				if (isQuoteNext && ScanPrefixedLiteral(begin, position))
 				{
-					// Only the five raw-string prefixes of C++ open a raw string; any other identifier that ends in R
-					// (BAR"x") is an identifier followed by an ordinary string.
-					bool isRawPrefix = false;
-					const bool isPrefix = toolscommon::IsStringPrefix
+					return;
+				}
+
+				PushToken(TokenType::IDENTIFIER, begin, position);
+				m_Cursor.m_Position = position;
+			}
+
+			// Scans a literal whose prefix is [begin, quote); returns false when the prefix is not a literal prefix.
+			bool ScanPrefixedLiteral(const char* begin, const char* quote)
+			{
+				// Only the five raw-string prefixes of C++ open a raw string; any other identifier that ends in R
+				// (BAR"x") is an identifier followed by an ordinary string.
+				bool isRawPrefix = false;
+				const bool isPrefix = toolscommon::IsStringPrefix
+				(
+					begin,
+					static_cast<size_t>(quote - begin),
+					isRawPrefix
+				);
+
+				if (!isPrefix)
+				{
+					return false;
+				}
+
+				if (!isRawPrefix)
+				{
+					ScanQuotedLiteral(begin, quote);
+
+					return true;
+				}
+
+				if (*quote != '"')
+				{
+					return false;
+				}
+
+				const toolscommon::ScanResult rawString =
+					toolscommon::ScanRawString(quote, m_Cursor.m_End);
+
+				if (!rawString.m_IsTerminated)
+				{
+					Fail
 					(
-						begin,
-						static_cast<size_t>(p - begin),
-						isRawPrefix
+						rawString.m_IsMalformed ? "malformed raw string literal"
+												: "unterminated raw string literal"
 					);
 
-					if (isPrefix && isRawPrefix && *p == '"')
-					{
-						const toolscommon::ScanResult rawString =
-							toolscommon::ScanRawString(p, cursor.m_End);
-
-						if (!rawString.m_IsTerminated)
-						{
-							fail
-							(
-								rawString.m_IsMalformed ? "malformed raw string literal"
-														: "unterminated raw string literal"
-							);
-
-							break;
-						}
-
-						pushToken(TokenType::STRING, begin, rawString.m_End);
-						cursor.SkipTo(rawString.m_End);
-						continue;
-					}
-
-					if (isPrefix && !isRawPrefix)
-					{
-						const toolscommon::ScanResult literal =
-							toolscommon::ScanQuoted(p, cursor.m_End);
-
-						if (!literal.m_IsTerminated)
-						{
-							fail("unterminated literal");
-							break;
-						}
-
-						pushToken(TokenType::STRING, begin, literal.m_End);
-						cursor.m_Position = literal.m_End;
-						continue;
-					}
+					return true;
 				}
 
-				pushToken(TokenType::IDENTIFIER, begin, p);
-				cursor.m_Position = p;
-				continue;
+				PushToken(TokenType::STRING, begin, rawString.m_End);
+				m_Cursor.SkipTo(rawString.m_End);
+
+				return true;
 			}
 
-			if (IsDigit(c) ||
-				(c == '.' && cursor.m_Position + 1 < cursor.m_End && IsDigit(cursor.m_Position[1])))
-			{
-				const char* p = toolscommon::ScanNumber(begin, cursor.m_End);
-				pushToken(TokenType::NUMBER, begin, p);
-				cursor.m_Position = p;
-				continue;
-			}
-
-			if (c == '"' || c == '\'')
+			// Scans a quoted literal starting at `quote` and emits a STRING token that begins at `begin`.
+			void ScanQuotedLiteral(const char* begin, const char* quote)
 			{
 				const toolscommon::ScanResult literal =
-					toolscommon::ScanQuoted(begin, cursor.m_End);
+					toolscommon::ScanQuoted(quote, m_Cursor.m_End);
 
 				if (!literal.m_IsTerminated)
 				{
-					fail("unterminated literal");
-					break;
+					Fail("unterminated literal");
+
+					return;
 				}
 
-				pushToken(TokenType::STRING, begin, literal.m_End);
-				cursor.m_Position = literal.m_End;
-				continue;
+				PushToken(TokenType::STRING, begin, literal.m_End);
+				m_Cursor.m_Position = literal.m_End;
 			}
 
-			if (c == ':' && cursor.m_Position + 1 < cursor.m_End && cursor.m_Position[1] == ':')
+			// Scans a numeric literal.
+			void ScanNumber()
 			{
-				pushToken(TokenType::PUNCTUATION, begin, begin + 2);
-				cursor.m_Position += 2;
-				continue;
+				const char* begin = m_Cursor.m_Position;
+				const char* end = toolscommon::ScanNumber(begin, m_Cursor.m_End);
+				PushToken(TokenType::NUMBER, begin, end);
+				m_Cursor.m_Position = end;
 			}
 
-			pushToken(TokenType::PUNCTUATION, begin, begin + 1);
-			++cursor.m_Position;
+			// Emits `::` as one punctuation token, any other byte as a one-byte token.
+			void ScanPunctuation()
+			{
+				const char* begin = m_Cursor.m_Position;
+				const ptrdiff_t length = (*begin == ':' && NextIs(':')) ? 2 : 1;
+				PushToken(TokenType::PUNCTUATION, begin, begin + length);
+				m_Cursor.m_Position += length;
+			}
+
+			// Scans one token, comment, directive or whitespace run starting at the cursor.
+			void ScanNext()
+			{
+				const char c = *m_Cursor.m_Position;
+
+				if (c == '\n')
+				{
+					ScanNewline();
+				}
+				else if (IsSkippedWhitespace(c))
+				{
+					++m_Cursor.m_Position;
+				}
+				else if (c == '/' && NextIs('/'))
+				{
+					ScanLineComment();
+				}
+				else if (c == '/' && NextIs('*'))
+				{
+					ScanBlockComment();
+				}
+				else if (c == '#' && !m_HashIsPunctuation && !m_HasTokenOnLine)
+				{
+					ScanDirective();
+				}
+				else if (IsIdentifierStart(c))
+				{
+					ScanIdentifier();
+				}
+				else if (IsDigit(c) || (c == '.' && IsDigitNext()))
+				{
+					ScanNumber();
+				}
+				else if (c == '"' || c == '\'')
+				{
+					ScanQuotedLiteral(m_Cursor.m_Position, m_Cursor.m_Position);
+				}
+				else
+				{
+					ScanPunctuation();
+				}
+			}
+		};
+	} // namespace
+
+	LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTags)
+	{
+		TokenScanner scanner{
+			Cursor{ text.data(), text.data(), text.data() + text.size(), text.data() },
+			LexResult{},
+			hashIsPunctuation,
+			commentTags,
+		};
+
+		scanner.m_Result.m_Tokens.reserve(text.size() / 6 + 8);
+		Cursor& cursor = scanner.m_Cursor;
+
+		while (cursor.m_Position < cursor.m_End && !scanner.m_Result.m_ErrorMessage)
+		{
+			scanner.ScanNext();
 		}
 
 		Token end;
 		end.m_Type = TokenType::END_OF_TEXT;
 		end.m_Line = cursor.m_Line;
 		end.m_Text = std::string_view(cursor.m_End, 0);
-		result.m_Tokens.push_back(end);
+		scanner.m_Result.m_Tokens.push_back(end);
 
-		return result;
+		return std::move(scanner.m_Result);
 	}
 } // namespace metagen

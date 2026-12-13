@@ -511,6 +511,149 @@ namespace codeformat
 
 			return StructureTable::BRACE_LIST;
 		}
+
+		// The statement flags a word sets: `class`, `struct`, `union`, `namespace`... mark a type, `enum` marks an enum too.
+		u32 StatementFlagsForWord(std::string_view word)
+		{
+			if (IsTypeKeyword(word))
+			{
+				return FLAG_TYPE_KEYWORD;
+			}
+
+			if (word.size() == 4 && word == "enum")
+			{
+				return FLAG_TYPE_KEYWORD | FLAG_ENUM_KEYWORD;
+			}
+
+			return 0;
+		}
+
+		// A ')' or ']' at `i`: pairs it with the innermost open bracket when that is its opener; a ')' also leaves one paren level.
+		void CloseParenOrSquare(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 i,
+			StructureTable& out,
+			Workspace& work,
+			u32& state
+		)
+		{
+			const char c = source.m_Text[tokens.m_Offsets[i]];
+			const u32 depth = state >> DEPTH_SHIFT;
+			const char opener = c == ')' ? '(' : '[';
+
+			if (!work.m_BracketStack.empty() &&
+				PunctuationAt(source, tokens, work.m_BracketStack.back()) == opener)
+			{
+				out.m_PartnerTokens[i] = work.m_BracketStack.back();
+				out.m_PartnerTokens[work.m_BracketStack.back()] = i;
+				work.m_BracketStack.pop_back();
+			}
+
+			if (c != ')' || depth == 0)
+			{
+				return;
+			}
+
+			state -= PAREN_DEPTH_UNIT;
+
+			if (depth == 1)
+			{
+				state |= FLAG_PAREN_CLOSED;
+			}
+		}
+
+		// A '{' at `i`: classifies it from the statement so far and opens a frame that remembers that statement.
+		void OpenBrace(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 i,
+			u32 prev,
+			u32 beforePrev,
+			StructureTable& out,
+			Workspace& work,
+			u32& state
+		)
+		{
+			const u32 parent = work.m_BraceFrames.empty()
+				? u32(StructureTable::BRACE_BLOCK)
+				: (work.m_BraceFrames.back() & BRACE_TYPE_MASK);
+
+			const u8 brace = ClassifyBrace(source, tokens, prev, beforePrev, state, parent);
+			out.m_BraceTypes[i] = brace;
+			work.m_BracketStack.push_back(i);
+			work.m_BraceFrames.push_back((state & ~BRACE_TYPE_MASK) | brace);
+			state = 0;
+		}
+
+		// A '}' at `i`: pairs it with the innermost open '{' and restores the statement state around a list.
+		void CloseBrace(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 i,
+			StructureTable& out,
+			Workspace& work,
+			u32& state
+		)
+		{
+			if (work.m_BracketStack.empty() ||
+				PunctuationAt(source, tokens, work.m_BracketStack.back()) != '{')
+			{
+				return;
+			}
+
+			const u32 open = work.m_BracketStack.back();
+			out.m_PartnerTokens[i] = open;
+			out.m_PartnerTokens[open] = i;
+			work.m_BracketStack.pop_back();
+			const u32 frame = work.m_BraceFrames.back();
+			work.m_BraceFrames.pop_back();
+			// A list is part of the statement around it; blocks and enum bodies end the statement.
+			state = (out.m_BraceTypes[open] == StructureTable::BRACE_LIST)
+				? (frame & ~BRACE_TYPE_MASK)
+				: 0;
+		}
+
+		// A punctuation token at `i` of the forward scan: tracks brackets, paren depth, statement ends and brace types.
+		void AnalyzePunctuation(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 i,
+			u32 prev,
+			u32 beforePrev,
+			StructureTable& out,
+			Workspace& work,
+			u32& state
+		)
+		{
+			const char c = source.m_Text[tokens.m_Offsets[i]];
+
+			switch (c)
+			{
+			case '(':
+			case '[':
+				work.m_BracketStack.push_back(i);
+
+				if (c == '(' && (state >> DEPTH_SHIFT) < DEPTH_MAX)
+				{
+					state += PAREN_DEPTH_UNIT;
+				}
+
+				break;
+			case ')':
+			case ']': CloseParenOrSquare(source, tokens, i, out, work, state); break;
+			case ';':
+				if ((state >> DEPTH_SHIFT) == 0)
+				{
+					state = 0;
+				}
+
+				break;
+			case '{': OpenBrace(source, tokens, i, prev, beforePrev, out, work, state); break;
+			case '}': CloseBrace(source, tokens, i, out, work, state); break;
+			default: break;
+			}
+		}
 	} // namespace
 
 	void AnalyzeStructure(
@@ -541,101 +684,14 @@ namespace codeformat
 
 			if (kind == TokenType::IDENTIFIER)
 			{
-				const std::string_view word =
-					source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i]);
-
-				if (IsTypeKeyword(word))
-				{
-					state |= FLAG_TYPE_KEYWORD;
-				}
-				else if (word.size() == 4 && word == "enum")
-				{
-					state |= FLAG_TYPE_KEYWORD | FLAG_ENUM_KEYWORD;
-				}
+				state |= StatementFlagsForWord
+				(
+					source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i])
+				);
 			}
 			else if (kind == TokenType::PUNCTUATION)
 			{
-				const char c = source.m_Text[tokens.m_Offsets[i]];
-				const u32 depth = state >> DEPTH_SHIFT;
-
-				switch (c)
-				{
-				case '(':
-				case '[':
-					work.m_BracketStack.push_back(i);
-
-					if (c == '(' && depth < DEPTH_MAX)
-					{
-						state += PAREN_DEPTH_UNIT;
-					}
-
-					break;
-				case ')':
-				case ']':
-				{
-					const char opener = c == ')' ? '(' : '[';
-
-					if (!work.m_BracketStack.empty() &&
-						PunctuationAt(source, tokens, work.m_BracketStack.back()) == opener)
-					{
-						out.m_PartnerTokens[i] = work.m_BracketStack.back();
-						out.m_PartnerTokens[work.m_BracketStack.back()] = i;
-						work.m_BracketStack.pop_back();
-					}
-
-					if (c == ')' && depth > 0)
-					{
-						state -= PAREN_DEPTH_UNIT;
-
-						if (depth == 1)
-						{
-							state |= FLAG_PAREN_CLOSED;
-						}
-					}
-
-					break;
-				}
-				case ';':
-					if (depth == 0)
-					{
-						state = 0;
-					}
-
-					break;
-				case '{':
-				{
-					const u32 parent = work.m_BraceFrames.empty()
-						? u32(StructureTable::BRACE_BLOCK)
-						: (work.m_BraceFrames.back() & BRACE_TYPE_MASK);
-
-					const u8 brace = ClassifyBrace(source, tokens, prev, beforePrev, state, parent);
-					out.m_BraceTypes[i] = brace;
-					work.m_BracketStack.push_back(i);
-					work.m_BraceFrames.push_back((state & ~BRACE_TYPE_MASK) | brace);
-					state = 0;
-					break;
-				}
-				case '}':
-				{
-					if (!work.m_BracketStack.empty() &&
-						PunctuationAt(source, tokens, work.m_BracketStack.back()) == '{')
-					{
-						const u32 open = work.m_BracketStack.back();
-						out.m_PartnerTokens[i] = open;
-						out.m_PartnerTokens[open] = i;
-						work.m_BracketStack.pop_back();
-						const u32 frame = work.m_BraceFrames.back();
-						work.m_BraceFrames.pop_back();
-						// A list is part of the statement around it; blocks and enum bodies end the statement.
-						state = (out.m_BraceTypes[open] == StructureTable::BRACE_LIST)
-							? (frame & ~BRACE_TYPE_MASK)
-							: 0;
-					}
-
-					break;
-				}
-				default: break;
-				}
+				AnalyzePunctuation(source, tokens, i, prev, beforePrev, out, work, state);
 			}
 
 			beforePrev = prev;

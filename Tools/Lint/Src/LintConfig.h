@@ -1,0 +1,140 @@
+// Tools/Lint/Src/LintConfig.h
+// Tools/lint_rules.toml as typed tables, checked against the same schema Tools/lint.py enforces (validate_rules): an unknown
+// table or key, a missing required key, a value of the wrong kind, a duplicate or reserved [[regex_rules]] id, or a dirs /
+// scan_dirs folder that does not exist is an error naming every problem, never a silent default.
+
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "TomlLite.h"
+
+namespace prismlint
+{
+	// One [control_nesting] / [local_types] allowance: "path:name" = { max = n, reason = "..." }.
+	struct Allowance
+	{
+		std::string m_Path;
+		std::string m_Name;
+		std::int64_t m_Max = 0;
+	};
+
+	// One [hot_containers] max_uses row.
+	struct UseCap
+	{
+		std::string m_Path;
+		std::string m_Name;
+		std::int64_t m_Count = 0;
+	};
+
+	// What every rule table has: whether the file holds it and whether it is turned on.
+	struct RuleSwitch
+	{
+		bool m_IsPresent = false;
+		bool m_IsEnabled = true;
+
+		bool IsActive() const
+		{
+			return m_IsPresent && m_IsEnabled;
+		}
+	};
+
+	struct AcronymRule : RuleSwitch
+	{
+		std::vector<std::string> m_Preferred;
+		std::vector<std::string> m_ScanDirs;
+		std::vector<std::string> m_ExemptParts;
+		std::string m_Baseline;
+		bool m_ChecksFilenames = true;
+		bool m_ChecksDeclarations = true;
+	};
+
+	struct FunctionLengthRule : RuleSwitch
+	{
+		std::int64_t m_MaxLines = 0;
+		std::vector<std::string> m_ScanDirs;
+		std::vector<std::string> m_Suffixes;
+		std::vector<std::string> m_ExemptParts;
+		std::string m_Baseline;
+	};
+
+	struct ControlNestingRule : RuleSwitch
+	{
+		std::int64_t m_MaxDepth = 0;
+		std::vector<Allowance> m_Allowed;
+	};
+
+	struct LocalTypesRule : RuleSwitch
+	{
+		std::vector<Allowance> m_Allowed;
+	};
+
+	struct HotContainersRule : RuleSwitch
+	{
+		std::vector<std::string> m_Dirs;
+		std::vector<std::string> m_Suffixes;
+		std::vector<std::string> m_ExemptParts;
+		std::vector<std::string> m_Banned;
+		std::vector<UseCap> m_Caps;
+	};
+
+	struct RegexRule : RuleSwitch
+	{
+		std::string m_Name; // the rule's id
+		std::string m_Pattern;
+		std::string m_Message;
+		std::vector<std::string> m_Dirs;
+		std::vector<std::string> m_Suffixes;
+		std::vector<std::string> m_ExemptParts;
+		std::int64_t m_MaxUses = 0;
+		bool m_IsCodeOnly = true;
+	};
+
+	struct LintConfig
+	{
+		AcronymRule m_Acronyms;
+		FunctionLengthRule m_FunctionLength;
+		ControlNestingRule m_ControlNesting;
+		LocalTypesRule m_LocalTypes;
+		HotContainersRule m_HotContainers;
+		// counted by codeformat: Tools/lint.py runs it, not prismlab_lint
+		RuleSwitch m_AnonymousNamespaces;
+		std::vector<RegexRule> m_RegexRules;
+	};
+
+	// Rule names of the report, in report order (anonymous_namespaces is last and never run here).
+	inline constexpr std::string_view RULE_HOT_CONTAINERS = "hot_containers";
+	inline constexpr std::string_view RULE_FUNCTION_LENGTH = "function_length";
+	inline constexpr std::string_view RULE_LOCAL_TYPES = "local_types";
+	inline constexpr std::string_view RULE_CONTROL_NESTING = "control_nesting";
+	inline constexpr std::string_view RULE_ACRONYMS = "acronyms";
+	inline constexpr std::string_view RULE_ANONYMOUS_NAMESPACES = "anonymous_namespaces";
+
+	// Every schema problem of a parsed document, as Tools/lint.py validate_rules words them ("" when it is valid). `root`
+	// (when not empty) also checks that every dirs / scan_dirs folder exists; `requiresEveryTable` asks for all tables.
+	std::string ValidateRules
+	(
+		const TomlValue& document,
+		const std::filesystem::path& root,
+		bool requiresEveryTable
+	);
+
+	// The typed tables of a document that ValidateRules accepted.
+	LintConfig BuildConfig(const TomlValue& document);
+
+	// Reads, parses and validates a lint_rules.toml (every table required). False with `error` set on any problem.
+	bool LoadConfig
+	(
+		const std::filesystem::path& file,
+		const std::filesystem::path& root,
+		LintConfig& config,
+		std::string& error
+	);
+
+	// Maps an alias (functions, nesting, anonymous) to its rule name; other names pass through.
+	std::string_view ResolveRuleAlias(std::string_view name);
+} // namespace prismlint

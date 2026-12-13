@@ -53,7 +53,8 @@ Outside their test folders, the lint step of `check.py` rejects:
 - `std::shared_ptr`: use a generational handle or a single owner.
 - `std::mutex` and the other mutex types: give each worker its own data and merge at a join point, or use the job system.
 
-The few existing cold uses are capped per file in `HOT_CONTAINER_MAX_USES` in [Tools/check.py](Tools/check.py); the caps may shrink, never grow.
+The few existing cold uses are capped per file in `[hot_containers] max_uses` in [Tools/lint_rules.toml](Tools/lint_rules.toml); the caps may shrink, never grow.
+Every lint policy lives in that file and runs through [Tools/lint.py](Tools/lint.py) (`python -IB Tools/lint.py`, `--only acronyms`, `--selftest`).
 Per-frame or per-edit work in these modules does not allocate: reuse member buffers or take scratch memory from `core::ScratchScope`.
 
 ## Commits

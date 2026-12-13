@@ -395,11 +395,16 @@ namespace codeformat
 					// with the author's breaks, the two disagree and neither is restored (see DropConflicts).
 					if (!gaps.empty())
 					{
+						if (!allAtLineEnd)
+						{
+							gaps.clear();
+						}
+
 						Add(AuthorBreakKind::OPERATOR_CHAIN,
 							begin,
 							end,
 							FindFirstOperand(begin, op.m_First, operators),
-							allAtLineEnd ? gaps : std::vector<u32>());
+							std::move(gaps));
 					}
 				}
 			}
@@ -429,11 +434,12 @@ namespace codeformat
 				if (accessCount >= 2)
 				{
 					// Fewer than two broken accesses: not written one call per line; recorded without breaks (see DropConflicts).
-					Add(AuthorBreakKind::METHOD_CHAIN,
-						begin,
-						end,
-						begin,
-						gaps.size() >= 2 ? gaps : std::vector<u32>());
+					if (gaps.size() < 2)
+					{
+						gaps.clear();
+					}
+
+					Add(AuthorBreakKind::METHOD_CHAIN, begin, end, begin, std::move(gaps));
 				}
 			}
 
@@ -492,78 +498,137 @@ namespace codeformat
 										: std::vector<u32>());
 			}
 
+			// Can the `[` at token `open` start a lambda introducer? Not an attribute `[[`, and not a subscript (an operand in
+			// front of it).
+			bool IsLambdaIntroducerStart(u32 open) const
+			{
+				if (Punct(open) != '[' || (open + 1 < m_Tokens.Count() && Punct(open + 1) == '[') ||
+					(open > 0 && Punct(open - 1) == '['))
+				{
+					return false;
+				}
+
+				if (open == 0)
+				{
+					return true;
+				}
+
+				const std::string_view before = TextOf(m_Source, m_Tokens, open - 1);
+				const bool isOperand = (m_Tokens.m_Types[open - 1] == TokenType::IDENTIFIER &&
+										before != "return" && before != "co_return") ||
+					Punct(open - 1) == ')' || Punct(open - 1) == ']';
+
+				return !isOperand;
+			}
+
+			// Skips the specifiers and trailing return type that may sit between a lambda's parameters and its `{`, starting at
+			// token `head`; returns where the scan stopped.
+			u32 SkipLambdaSpecifiers(u32 head) const
+			{
+				for (u32 steps = 0; head < m_Tokens.Count() && steps < LAMBDA_HEAD_TOKEN_LIMIT &&
+					 Punct(head) != '{';
+					 ++steps)
+				{
+					const char c = Punct(head);
+					const bool isHeadToken = m_Tokens.m_Types[head] == TokenType::IDENTIFIER ||
+						c == '-' || c == '>' || c == '<' || c == ':' || c == '*' || c == '&' ||
+						c == ',';
+
+					if (!isHeadToken)
+					{
+						break;
+					}
+
+					++head;
+				}
+
+				return head;
+			}
+
+			// The `{` of the lambda body whose introducer `[` is at token `open`, or INVALID_INDEX when no lambda body follows.
+			u32 FindLambdaBodyOpen(u32 open) const
+			{
+				const u32 introducerClose = m_Query.FindPartnerBracket(open);
+
+				if (introducerClose == INVALID_INDEX)
+				{
+					return INVALID_INDEX;
+				}
+
+				u32 head = introducerClose + 1;
+
+				if (head < m_Tokens.Count() && Punct(head) == '(')
+				{
+					const u32 parameterClose = m_Query.FindPartnerBracket(head);
+
+					if (parameterClose == INVALID_INDEX)
+					{
+						return INVALID_INDEX;
+					}
+
+					head = parameterClose + 1;
+				}
+
+				head = SkipLambdaSpecifiers(head);
+
+				return head < m_Tokens.Count() && Punct(head) == '{' ? head : INVALID_INDEX;
+			}
+
+			// Is the lambda `open .. close` the only argument of a call (`name( [..]{..} )`) that is written on one line (or the
+			// lambda spans lines)? Then the whole call is kept together.
+			bool IsOnlyArgumentOfCall(u32 open, u32 close, bool isMultiLine) const
+			{
+				return open >= 2 && close + 1 < m_Tokens.Count() && Punct(open - 1) == '(' &&
+					Punct(close + 1) == ')' && m_Query.FindPartnerBracket(open - 1) == close + 1 &&
+					m_Tokens.m_Types[open - 2] == TokenType::IDENTIFIER &&
+					(isMultiLine || m_Tokens.m_Lines[open - 2] == m_Tokens.m_EndLines[close + 1]) &&
+					!IsControlKeyword(TextOf(m_Source, m_Tokens, open - 2));
+			}
+
+			// Records the tokens first .. last as a lambda with the author's own spacing in every gap.
+			void RecordLambda(u32 first, u32 last, bool isMultiLine)
+			{
+				AuthorBreakRecord record;
+				record.m_Kind = AuthorBreakKind::LAMBDA;
+				record.m_IsMultiLine = isMultiLine;
+
+				for (u32 i = first; i <= last; ++i)
+				{
+					record.m_Tokens.emplace_back(TextOf(m_Source, m_Tokens, i));
+
+					if (i < last)
+					{
+						record.m_GapTexts.emplace_back(m_Source.m_Text.substr
+						(
+							EndOf(m_Tokens, i),
+							m_Tokens.m_Offsets[i + 1] - EndOf(m_Tokens, i)
+						));
+					}
+				}
+
+				m_Out.m_Records.push_back(std::move(record));
+			}
+
 			// Lambdas the author wrote on one line, with the author's own spacing in every gap.
 			void ScanLambdas()
 			{
 				for (u32 open = 0; open < m_Tokens.Count(); ++open)
 				{
-					if (Punct(open) != '[' ||
-						(open + 1 < m_Tokens.Count() && Punct(open + 1) == '[') ||
-						(open > 0 && Punct(open - 1) == '['))
+					if (!IsLambdaIntroducerStart(open))
 					{
 						continue;
 					}
 
-					if (open > 0)
-					{
-						const std::string_view before = TextOf(m_Source, m_Tokens, open - 1);
-						const bool isOperand =
-							(m_Tokens.m_Types[open - 1] == TokenType::IDENTIFIER &&
-							 before != "return" && before != "co_return") ||
-							Punct(open - 1) == ')' || Punct(open - 1) == ']';
+					const u32 body = FindLambdaBodyOpen(open);
 
-						if (isOperand)
-						{
-							continue; // a subscript, not a lambda introducer
-						}
-					}
-
-					const u32 introducerClose = m_Query.FindPartnerBracket(open);
-
-					if (introducerClose == INVALID_INDEX)
+					if (body == INVALID_INDEX)
 					{
 						continue;
 					}
 
-					u32 head = introducerClose + 1;
+					const u32 close = m_Query.FindPartnerBracket(body);
 
-					if (head < m_Tokens.Count() && Punct(head) == '(')
-					{
-						const u32 parameterClose = m_Query.FindPartnerBracket(head);
-
-						if (parameterClose == INVALID_INDEX)
-						{
-							continue;
-						}
-
-						head = parameterClose + 1;
-					}
-
-					for (u32 steps = 0; head < m_Tokens.Count() &&
-						 steps < LAMBDA_HEAD_TOKEN_LIMIT && Punct(head) != '{';
-						 ++steps)
-					{
-						const char c = Punct(head);
-						const bool isHeadToken = m_Tokens.m_Types[head] == TokenType::IDENTIFIER ||
-							c == '-' || c == '>' || c == '<' || c == ':' || c == '*' || c == '&' ||
-							c == ',';
-
-						if (!isHeadToken)
-						{
-							break;
-						}
-
-						++head;
-					}
-
-					if (head >= m_Tokens.Count() || Punct(head) != '{')
-					{
-						continue;
-					}
-
-					const u32 close = m_Query.FindPartnerBracket(head);
-
-					if (close == INVALID_INDEX || close == head + 1 ||
+					if (close == INVALID_INDEX || close == body + 1 ||
 						HasCommentOrDirective(m_Tokens, open, close + 1))
 					{
 						continue;
@@ -578,40 +643,13 @@ namespace codeformat
 
 					// A lambda that is the only argument of a call written on one line keeps the whole call on that line
 					// (`std::views::filter([](int item) { ... })`); otherwise paren-own-line would split the call around it.
-					u32 first = open;
-					u32 last = close;
-
-					if (open >= 2 && close + 1 < m_Tokens.Count() && Punct(open - 1) == '(' &&
-						Punct(close + 1) == ')' &&
-						m_Query.FindPartnerBracket(open - 1) == close + 1 &&
-						m_Tokens.m_Types[open - 2] == TokenType::IDENTIFIER &&
-						(isMultiLine || m_Tokens.m_Lines[open - 2] == m_Tokens.m_EndLines[close + 1]
-						) &&
-						!IsControlKeyword(TextOf(m_Source, m_Tokens, open - 2)))
+					if (IsOnlyArgumentOfCall(open, close, isMultiLine))
 					{
-						first = open - 2;
-						last = close + 1;
+						RecordLambda(open - 2, close + 1, isMultiLine);
+						continue;
 					}
 
-					AuthorBreakRecord record;
-					record.m_Kind = AuthorBreakKind::LAMBDA;
-					record.m_IsMultiLine = isMultiLine;
-
-					for (u32 i = first; i <= last; ++i)
-					{
-						record.m_Tokens.emplace_back(TextOf(m_Source, m_Tokens, i));
-
-						if (i < last)
-						{
-							record.m_GapTexts.emplace_back(m_Source.m_Text.substr
-							(
-								EndOf(m_Tokens, i),
-								m_Tokens.m_Offsets[i + 1] - EndOf(m_Tokens, i)
-							));
-						}
-					}
-
-					m_Out.m_Records.push_back(std::move(record));
+					RecordLambda(open, close, isMultiLine);
 				}
 			}
 
@@ -774,6 +812,230 @@ namespace codeformat
 
 			return after == record.m_After || isListEnd;
 		}
+		// The whitespace between token `at` and token `at + 1`.
+		std::string_view GapAfter(const SourceText& source, const TokenTable& tokens, u32 at)
+		{
+			return source.m_Text.substr
+			(
+				EndOf(tokens, at),
+				tokens.m_Offsets[at + 1] - EndOf(tokens, at)
+			);
+		}
+
+		// Records are found by their first two tokens: every braced list starts with `{`, so one token would test them all.
+		std::unordered_map<std::size_t, std::vector<u32>> IndexRecordsByFirstTokens(
+			const AuthorBreaks& breaks
+		)
+		{
+			std::unordered_map<std::size_t, std::vector<u32>> byFirstTokens;
+
+			for (u32 r = 0; r < breaks.m_Records.size(); ++r)
+			{
+				const AuthorBreakRecord& record = breaks.m_Records[r];
+
+				if (record.m_IsConflict || record.m_IsMultiLine || record.m_Tokens.empty())
+				{
+					continue;
+				}
+
+				const std::string_view second = record.m_Tokens.size() > 1
+					? std::string_view(record.m_Tokens[1])
+					: std::string_view();
+
+				byFirstTokens[TokenPairKey(record.m_Tokens[0], second)].push_back(r);
+			}
+
+			return byFirstTokens;
+		}
+
+		// Do the tokens at `start` repeat the record's tokens (no comment inside)? The first token was matched by the index.
+		bool MatchesRecordTokens(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 start,
+			const AuthorBreakRecord& record
+		)
+		{
+			const u32 length = static_cast<u32>(record.m_Tokens.size());
+
+			for (u32 k = 1; k < length; ++k)
+			{
+				if (TextOf(source, tokens, start + k) != record.m_Tokens[k] ||
+					IsCommentType(tokens.m_Types[start + k]))
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		// Sets the gap after token `at` to `text` unless a change is planned there already.
+		void PlanGapChange(std::vector<GapChange>& changes, u32 at, std::string_view text)
+		{
+			if (changes[at].m_IsSet)
+			{
+				return;
+			}
+
+			changes[at].m_IsSet = true;
+			changes[at].m_Text.assign(text);
+		}
+
+		// A lambda gets the author's spacing back in every gap that differs.
+		void PlanLambdaGaps(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 start,
+			const AuthorBreakRecord& record,
+			std::vector<GapChange>& changes
+		)
+		{
+			const u32 length = static_cast<u32>(record.m_Tokens.size());
+
+			for (u32 k = 0; k + 1 < length; ++k)
+			{
+				const u32 at = start + k;
+
+				if (GapAfter(source, tokens, at) != record.m_GapTexts[k])
+				{
+					PlanGapChange(changes, at, record.m_GapTexts[k]);
+				}
+			}
+		}
+
+		// A braced list gets the author's line breaks back: continuation lines one indent in from the line holding the `{`; a
+		// `}` that starts its line stands level with it.
+		void PlanBracedListGaps(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 start,
+			const AuthorBreakRecord& record,
+			std::string_view unit,
+			std::vector<GapChange>& changes
+		)
+		{
+			const u32 length = static_cast<u32>(record.m_Tokens.size());
+			const std::string base(LineIndent(source, tokens.m_Offsets[start]));
+			const std::string deeper = base + std::string(unit);
+
+			for (const u32 gap : record.m_Gaps)
+			{
+				const u32 at = start + gap;
+
+				if (GapAfter(source, tokens, at).find('\n') != std::string_view::npos)
+				{
+					continue;
+				}
+
+				std::string lineBreak(source.m_LineEnding);
+				lineBreak += gap + 2 == length ? base : deeper;
+				PlanGapChange(changes, at, lineBreak);
+			}
+		}
+
+		// A chain or ternary gets the author's line breaks back. Continuation lines: level with the first operand when it
+		// starts its own line (after `=` or `return`), else one indent deeper than the line the operand is on. A method chain
+		// is always one indent deeper.
+		void PlanChainGaps(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 start,
+			const AuthorBreakRecord& record,
+			std::string_view unit,
+			std::vector<GapChange>& changes
+		)
+		{
+			const u32 operand = start + record.m_FirstOperand;
+			const bool operandStartsLine =
+				operand > 0 && tokens.m_Lines[operand] > tokens.m_EndLines[operand - 1];
+			std::string indent(LineIndent(source, tokens.m_Offsets[operand]));
+
+			if (!(record.m_FirstOperand > 0 && operandStartsLine &&
+				  record.m_Kind != AuthorBreakKind::METHOD_CHAIN))
+			{
+				indent += unit;
+			}
+
+			std::string lineBreak(source.m_LineEnding);
+			lineBreak += indent;
+
+			for (const u32 gap : record.m_Gaps)
+			{
+				const u32 at = start + gap;
+
+				if (GapAfter(source, tokens, at).find('\n') == std::string_view::npos)
+				{
+					PlanGapChange(changes, at, lineBreak);
+				}
+			}
+		}
+
+		// The record's token sequence was found at token `start` of the formatted text: plans its gap changes.
+		void PlanRecordChanges(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 start,
+			const AuthorBreakRecord& record,
+			std::string_view unit,
+			std::vector<GapChange>& changes
+		)
+		{
+			if (record.m_Kind == AuthorBreakKind::LAMBDA)
+			{
+				PlanLambdaGaps(source, tokens, start, record, changes);
+
+				return;
+			}
+
+			const u32 length = static_cast<u32>(record.m_Tokens.size());
+
+			if (!IsBoundaryMatch(source, tokens, start, length, record))
+			{
+				return; // the same tokens inside another statement
+			}
+
+			if (record.m_Kind == AuthorBreakKind::BRACED_LIST)
+			{
+				PlanBracedListGaps(source, tokens, start, record, unit, changes);
+
+				return;
+			}
+
+			PlanChainGaps(source, tokens, start, record, unit, changes);
+		}
+
+		// The formatted text with every planned gap replaced; true when anything changed.
+		bool ApplyGapChanges(
+			std::string_view formatted,
+			const TokenTable& tokens,
+			const std::vector<GapChange>& changes,
+			std::string& out
+		)
+		{
+			out.clear();
+			out.reserve(formatted.size());
+			std::size_t cursor = 0;
+			bool isChanged = false;
+
+			for (u32 at = 0; at + 1 < tokens.Count(); ++at)
+			{
+				if (!changes[at].m_IsSet)
+				{
+					continue;
+				}
+
+				const std::size_t gapBegin = EndOf(tokens, at);
+				out.append(formatted.substr(cursor, gapBegin - cursor));
+				out.append(changes[at].m_Text);
+				cursor = tokens.m_Offsets[at + 1];
+				isChanged = true;
+			}
+
+			out.append(formatted.substr(cursor));
+
+			return isChanged;
+		}
 	} // namespace
 
 	void RecordAuthorBreaks(
@@ -814,25 +1076,8 @@ namespace codeformat
 		}
 
 		const std::string unit = DetectIndentUnit(source);
-
-		// Records are found by their first two tokens: every braced list starts with `{`, so one token would test them all.
-		std::unordered_map<std::size_t, std::vector<u32>> byFirstTokens;
-
-		for (u32 r = 0; r < breaks.m_Records.size(); ++r)
-		{
-			const AuthorBreakRecord& record = breaks.m_Records[r];
-
-			if (!record.m_IsConflict && !record.m_IsMultiLine && !record.m_Tokens.empty())
-			{
-				byFirstTokens[TokenPairKey
-							  (
-								  record.m_Tokens[0],
-								  record.m_Tokens.size() > 1 ? record.m_Tokens[1]
-															 : std::string_view()
-							  )]
-					.push_back(r);
-			}
-		}
+		const std::unordered_map<std::size_t, std::vector<u32>> byFirstTokens =
+			IndexRecordsByFirstTokens(breaks);
 
 		std::vector<GapChange> changes(tokens.Count());
 
@@ -852,131 +1097,15 @@ namespace codeformat
 			for (const u32 r : candidates->second)
 			{
 				const AuthorBreakRecord& record = breaks.m_Records[r];
-				const u32 length = static_cast<u32>(record.m_Tokens.size());
 
-				if (start + length > tokens.Count())
+				if (start + record.m_Tokens.size() <= tokens.Count() &&
+					MatchesRecordTokens(source, tokens, start, record))
 				{
-					continue;
-				}
-
-				bool isSame = true;
-
-				for (u32 k = 1; isSame && k < length; ++k)
-				{
-					isSame = TextOf(source, tokens, start + k) == record.m_Tokens[k] &&
-						!IsCommentType(tokens.m_Types[start + k]);
-				}
-
-				if (!isSame)
-				{
-					continue;
-				}
-
-				if (record.m_Kind != AuthorBreakKind::LAMBDA &&
-					!IsBoundaryMatch(source, tokens, start, length, record))
-				{
-					continue; // the same tokens inside another statement
-				}
-
-				if (record.m_Kind == AuthorBreakKind::LAMBDA)
-				{
-					for (u32 k = 0; k + 1 < length; ++k)
-					{
-						const u32 at = start + k;
-						const std::string_view gap = source.m_Text.substr
-						(
-							EndOf(tokens, at),
-							tokens.m_Offsets[at + 1] - EndOf(tokens, at)
-						);
-
-						if (gap != record.m_GapTexts[k] && !changes[at].m_IsSet)
-						{
-							changes[at].m_IsSet = true;
-							changes[at].m_Text = record.m_GapTexts[k];
-						}
-					}
-
-					continue;
-				}
-
-				// Continuation lines: level with the first operand when it starts its own line (after `=` or `return`), else one
-				// indent deeper than the line the operand is on. A method chain is always one indent deeper.
-				if (record.m_Kind == AuthorBreakKind::BRACED_LIST)
-				{
-					// Continuation lines one indent in from the line holding the `{`; a `}` that starts its line stands level with it.
-					const std::string base(LineIndent(source, tokens.m_Offsets[start]));
-
-					for (const u32 gap : record.m_Gaps)
-					{
-						const u32 at = start + gap;
-						const std::string_view between = source.m_Text.substr
-						(
-							EndOf(tokens, at),
-							tokens.m_Offsets[at + 1] - EndOf(tokens, at)
-						);
-
-						if (between.find('\n') == std::string_view::npos && !changes[at].m_IsSet)
-						{
-							changes[at].m_IsSet = true;
-							changes[at].m_Text.assign(source.m_LineEnding);
-							changes[at].m_Text += gap + 2 == length ? base : base + unit;
-						}
-					}
-
-					continue;
-				}
-
-				const u32 operand = start + record.m_FirstOperand;
-				const bool operandStartsLine =
-					operand > 0 && tokens.m_Lines[operand] > tokens.m_EndLines[operand - 1];
-				std::string indent(LineIndent(source, tokens.m_Offsets[operand]));
-
-				if (!(record.m_FirstOperand > 0 && operandStartsLine &&
-					  record.m_Kind != AuthorBreakKind::METHOD_CHAIN))
-				{
-					indent += unit;
-				}
-
-				for (const u32 gap : record.m_Gaps)
-				{
-					const u32 at = start + gap;
-					const std::string_view between = source.m_Text.substr
-					(
-						EndOf(tokens, at),
-						tokens.m_Offsets[at + 1] - EndOf(tokens, at)
-					);
-
-					if (between.find('\n') == std::string_view::npos && !changes[at].m_IsSet)
-					{
-						changes[at].m_IsSet = true;
-						changes[at].m_Text.assign(source.m_LineEnding);
-						changes[at].m_Text += indent;
-					}
+					PlanRecordChanges(source, tokens, start, record, unit, changes);
 				}
 			}
 		}
 
-		out.clear();
-		out.reserve(formatted.size());
-		std::size_t cursor = 0;
-		bool isChanged = false;
-
-		for (u32 at = 0; at + 1 < tokens.Count(); ++at)
-		{
-			if (!changes[at].m_IsSet)
-			{
-				continue;
-			}
-
-			const std::size_t gapBegin = EndOf(tokens, at);
-			out.append(formatted.substr(cursor, gapBegin - cursor));
-			out.append(changes[at].m_Text);
-			cursor = tokens.m_Offsets[at + 1];
-			isChanged = true;
-		}
-
-		out.append(formatted.substr(cursor));
-
-		return isChanged;
+		return ApplyGapChanges(formatted, tokens, changes, out);
 	}
 } // namespace codeformat

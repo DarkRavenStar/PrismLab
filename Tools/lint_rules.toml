@@ -1,0 +1,92 @@
+# Tools/lint_rules.toml
+# Every lint policy of the repository, read by Tools/lint.py (and through it by the lint step of Tools/check.py).
+# Add, edit or turn off a rule here; no Python changes needed. Paths are repository-relative with forward slashes.
+# Run:  python -IB Tools/lint.py                    # every rule
+#       python -IB Tools/lint.py --only acronyms    # some rules (names below in [brackets], regex rules by id)
+#       python -IB Tools/lint.py --update-baseline  # rewrite the baseline files from today's tree (to shrink them, never to grow)
+#       python -IB Tools/lint.py --init-baseline    # the same, and create a missing baseline file (--update-baseline refuses to)
+#       python -IB Tools/lint.py --selftest         # check the engine's own judgements
+# A rule table may set `enabled = false` to turn the rule off (--only never runs a disabled rule).
+# Keys are checked against a schema: an unknown or misspelt key, a wrong type, or a dirs / scan_dirs folder that does not exist
+# is an error, never a silent default.
+# Baselines only shrink: a violation they do not list fails; a row that is fixed is a note asking to drop it.
+
+# Acronyms keep their capitals in PascalCase names: UIPanel, not UiPanel; GPUBuffer, not GpuBuffer.
+# Checked: PascalCase file names, and PascalCase type / namespace / alias / function declarations. Not checked: camelCase
+# locals and members (uiScale), ALL_CAPS macros, text in comments and strings.
+[acronyms]
+preferred = ["UI", "IBL", "IR", "ID", "GPU", "CPU", "PBR", "HLSL", "MSDF", "LOD", "SRGB", "EXR", "PNG", "JSON", "XML", "CLI"]
+check_filenames = true
+check_declarations = true
+scan_dirs = ["Source", "Tests"]
+exempt_parts = ["ThirdParty", "Golden", "Malformed"]
+baseline = "Tools/acronym_baseline.tsv"
+
+# Power of Ten rule 4 / TigerStyle: a function fits on one screen. A body over max_lines physical lines (opening brace line to
+# closing brace line) fails unless the baseline lists it, and a listed one may not grow past its row. Production code only.
+[function_length]
+max_lines = 100
+scan_dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+baseline = "Tools/function_length_baseline.tsv"
+
+# Linux kernel style: braces opened by if / else / for / while / do / switch nest at most max_depth deep inside a function
+# (same files as [function_length]). Flatten with early return / continue or a helper. Documented exceptions only:
+# allowed = { "Source/A.cpp:Type::Function" = { max = 4, reason = "why" } }; the depths may shrink, never grow.
+[control_nesting]
+max_depth = 3
+allowed = {}
+
+# No struct / class / union defined inside a function body (same files as [function_length]): move it to the file's
+# anonymous namespace. Documented exceptions only: allowed = { "Source/A.cpp:Function" = { max = 1, reason = "why" } }.
+[local_types]
+allowed = {}
+
+# Hot modules stay data-oriented and lock-free (CONTRIBUTING.md, "Hot modules"): no node-based or type-erased std containers,
+# no mutex. Test folders are exempt. max_uses caps the cold sites that still use one (per file and name); caps never grow.
+[hot_containers]
+dirs = ["Source/Render", "Source/Core", "Source/Graph", "Source/Scene", "Source/UI", "Source/Undo", "Source/Reflect"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests"]
+banned = ["map", "multimap", "unordered_map", "set", "multiset", "unordered_set", "function", "shared_ptr", "mutex",
+          "recursive_mutex", "shared_mutex", "shared_timed_mutex", "timed_mutex", "recursive_timed_mutex"]
+max_uses = [
+    { path = "Source/Core/StdAllocator.h", name = "unordered_map", count = 1, reason = "the allocator-aware alias itself" },
+]
+
+# [namespace.anonymous] in Docs/Style: a .cpp keeps its anonymous namespace outside the named one. Counted by the codeformat
+# pass pass_name in check mode; max_allowed only goes down (lower it as files are fixed).
+[anonymous_namespaces]
+dirs = ["Source", "Tests"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pass_name = "move-anonymous-namespace"
+max_allowed = 70
+
+# Files of the format step of Tools/check.py and of Tools/format.py (clang-format, then codeformat).
+[format]
+dirs = ["Source", "Tests", "Tools/Metagen", "Tools/CodeFormat/Common", "Tools/CodeFormat/Formatter/Src",
+        "Tools/CodeFormat/Formatter/Tests", "Tools/CodeFormat/Formatter/Bench", "Tools/Lint/Src", "Tools/Lint/Tests", "Docs/Style"]
+suffixes = [".h", ".cpp", ".inl", ".hlsl", ".hlsli"]
+skip_folders = ["ThirdParty", "thirdparty", "build", "node_modules", "Golden", "Malformed"]  # vendored code, build output, test data
+
+# Custom regex rules: add a [[regex_rules]] table per rule. Fields:
+#   id           short name, used by --only and in the report; unique, and not the name of a built-in rule or alias
+#   enabled      optional: false turns the rule off
+#   description  what the rule protects
+#   dirs         folders to scan;  suffixes: file suffixes to scan
+#   pattern      Python regular expression, searched in the code with comments and string/char literals blanked
+#   message      printed after "path:line:" for each match
+#   max_uses     optional: matches allowed in total (a shrinking cap for existing debt); default 0
+#   exempt_parts optional: path segments to skip (for example "Tests")
+#   code_only    optional: false also matches inside comments and literals (default true)
+# Example (uncomment to forbid printf-family output in the renderer):
+# [[regex_rules]]
+# id = "no-printf-in-render"
+# description = "the renderer logs through the profile/log layer, not stdout"
+# dirs = ["Source/Render"]
+# suffixes = [".h", ".cpp"]
+# exempt_parts = ["Tests"]
+# pattern = '\b(?:std::)?printf\s*\('
+# message = "printf in the renderer: use the log layer"
+# max_uses = 0

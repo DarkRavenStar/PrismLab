@@ -1,0 +1,1006 @@
+// Tools/Lint/Tests/LintTests.cpp
+// lint_tests: the judgements of prismlab_lint (doctest). SIMD byte scans against the scalar reference, the strict TOML reader
+// and the lint_rules.toml schema, every rule on the cases Tools/lint.py --selftest pins (and the edge cases the C++ port must
+// read the same way), and whole runs over synthetic trees.
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <random>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "CppHeads.h"
+#include "CppRules.h"
+#include "CppText.h"
+#include "LintConfig.h"
+#include "LintEngine.h"
+#include "SimdScan.h"
+#include "TomlLite.h"
+
+namespace fs = std::filesystem;
+using namespace prismlint;
+
+namespace
+{
+	constexpr int RANDOM_SEED = 20261214;
+	// buffer sizes 0..300 cover several 16 and 32-byte blocks and every tail
+	constexpr std::size_t PARITY_SIZE_MAX = 300;
+	constexpr int PARITY_ROUNDS = 4;
+
+	SourceFile Prepare(std::string_view text)
+	{
+		SourceFile file;
+		file.m_Text = NormalizeSource(text);
+		PrepareSource(file, true);
+
+		return file;
+	}
+
+	std::vector<std::string> FunctionNames(std::string_view text)
+	{
+		const SourceFile file = Prepare(text);
+		std::vector<FunctionDefinition> definitions;
+		std::vector<FunctionDeclaration> declarations;
+		ScanFunctions(file, definitions, declarations);
+		std::vector<std::string> names;
+
+		for (const FunctionDefinition& function : definitions)
+		{
+			names.push_back(function.m_Name);
+		}
+
+		return names;
+	}
+
+	std::vector<int> FunctionLengths(std::string_view text)
+	{
+		const SourceFile file = Prepare(text);
+		std::vector<FunctionDefinition> definitions;
+		std::vector<FunctionDeclaration> declarations;
+		ScanFunctions(file, definitions, declarations);
+		std::vector<int> lengths;
+
+		for (const FunctionDefinition& function : definitions)
+		{
+			lengths.push_back
+			(
+				static_cast<int>(file.LineOf(function.m_Close) - file.LineOf(function.m_Open) + 1)
+			);
+		}
+
+		return lengths;
+	}
+
+	std::vector<std::string> LocalTypes(std::string_view text)
+	{
+		const SourceFile file = Prepare(text);
+		std::vector<FunctionDefinition> definitions;
+		std::vector<FunctionDeclaration> declarations;
+		ScanFunctions(file, definitions, declarations);
+		std::vector<std::string> names;
+
+		for (const FunctionDefinition& function : definitions)
+		{
+			for (std::string& name : LocalTypeNames(file, function))
+			{
+				names.push_back(std::move(name));
+			}
+		}
+
+		return names;
+	}
+
+	// (depth, line offset) of the one function F wrapping `statements`.
+	std::pair<std::uint32_t, std::uint32_t> NestingOf(const std::string& statements)
+	{
+		const SourceFile file = Prepare("void F()\n{\n" + statements + "\n}\n");
+		std::vector<FunctionDefinition> definitions;
+		std::vector<FunctionDeclaration> declarations;
+		ScanFunctions(file, definitions, declarations);
+		REQUIRE(definitions.size() == 1);
+		const Nesting nesting = ControlNesting(file, definitions[0]);
+
+		return { nesting.m_Depth, nesting.m_LineOffset };
+	}
+
+	const std::vector<std::string> SELFTEST_PREFERRED =
+	{ "UI",  "IBL", "IR",   "ID",
+														  "GPU", "LOD", "JSON", "PNG" };
+
+	// (kind, name) of the acronym findings of a file's declarations (the file name is checked by the engine).
+	std::vector<std::pair<std::string, std::string>> AcronymNames(std::string_view text)
+	{
+		const SourceFile file = Prepare(text);
+		std::vector<std::pair<std::string, std::string>> found;
+
+		for (const NamedDeclaration& named : FindTypeDeclarations(file))
+		{
+			if (!AcronymProblem(named.m_Name, SELFTEST_PREFERRED).empty())
+			{
+				found.emplace_back("type", named.m_Name);
+			}
+		}
+
+		std::vector<FunctionDefinition> definitions;
+		std::vector<FunctionDeclaration> declarations;
+		ScanFunctions(file, definitions, declarations);
+		std::vector<std::pair<std::uint32_t, std::string>> functions;
+
+		for (const FunctionDefinition& function : definitions)
+		{
+			functions.emplace_back(file.LineOf(function.m_Open), function.m_Name);
+		}
+
+		for (const FunctionDeclaration& declaration : declarations)
+		{
+			functions.emplace_back(declaration.m_Line, declaration.m_Name);
+		}
+
+		std::stable_sort
+		(
+			functions.begin(),
+			functions.end(),
+			[](const auto& a, const auto& b) { return a.first < b.first; }
+		);
+
+		for (const auto& [line, qualified] : functions)
+		{
+			const std::size_t separator = qualified.rfind("::");
+			const std::string last =
+				separator == std::string::npos ? qualified : qualified.substr(separator + 2);
+
+			if (!AcronymProblem(last, SELFTEST_PREFERRED).empty())
+			{
+				found.emplace_back("function", last);
+			}
+		}
+
+		return found;
+	}
+
+	std::vector<std::string> ContainerLines(std::string_view text)
+	{
+		const SourceFile file = Prepare(text);
+		std::vector<std::string> lines;
+
+		for (const ContainerUse& use : FindContainerUses
+			 (
+				 file,
+				 { "map",
+				   "set",
+				   "function",
+				   "mutex",
+				   "unordered_map",
+				   "shared_timed_mutex",
+				   "recursive_timed_mutex" }
+			 ))
+		{
+			lines.push_back(std::to_string(use.m_Line) + ":" + use.m_Name);
+		}
+
+		return lines;
+	}
+
+	// The schema problem of a TOML text ("" when valid).
+	std::string Problem(
+		std::string_view text,
+		const fs::path& root = {},
+		bool requiresEveryTable = false
+	)
+	{
+		TomlValue document;
+		std::string error;
+
+		if (!ParseToml(text, document, error))
+		{
+			return "parse: " + error;
+		}
+
+		return ValidateRules(document, root, requiresEveryTable);
+	}
+
+	bool Has(std::string_view text, std::string_view part)
+	{
+		return text.find(part) != std::string_view::npos;
+	}
+
+	// A fresh folder below the temp folder, removed when the test ends.
+	struct TempTree
+	{
+		fs::path m_Root;
+
+		TempTree()
+		{
+			std::random_device device;
+			m_Root = fs::temp_directory_path() / ("prismlab_lint_test_" + std::to_string(device()));
+			fs::create_directories(m_Root);
+		}
+
+		~TempTree()
+		{
+			std::error_code code;
+			fs::remove_all(m_Root, code);
+		}
+
+		void Write(const std::string& relative, std::string_view text) const
+		{
+			const fs::path path = m_Root / relative;
+			fs::create_directories(path.parent_path());
+			std::ofstream(path, std::ios::binary) << text;
+		}
+	};
+
+	// The rules of the tree test, as SELFTEST_RULES of Tools/lint.py (without anonymous_namespaces).
+	constexpr std::string_view TREE_RULES = R"toml(
+[acronyms]
+preferred = ["UI", "ID", "IBL"]
+scan_dirs = ["Source"]
+exempt_parts = ["ThirdParty"]
+baseline = "Tools/acronym_baseline.tsv"
+[function_length]
+max_lines = 5
+scan_dirs = ["Source"]
+suffixes = [".cpp"]
+exempt_parts = ["Tests"]
+baseline = "Tools/function_length_baseline.tsv"
+[control_nesting]
+max_depth = 1
+allowed = { "Source/Deep.cpp:Deep" = { max = 2, reason = "selftest" } }
+[local_types]
+allowed = {}
+[hot_containers]
+dirs = ["Source"]
+suffixes = [".cpp"]
+banned = ["map"]
+[[regex_rules]]
+id = "no-printf"
+dirs = ["Source"]
+suffixes = [".cpp"]
+pattern = '\bprintf\s*\('
+message = "printf: use the log layer"
+max_uses = 1
+)toml";
+
+	bool RunTree(
+		const TempTree& tree,
+		std::string_view rules,
+		const std::vector<std::string>& only,
+		RunReport& report,
+		std::string& error
+	)
+	{
+		TomlValue document;
+
+		if (!ParseToml(rules, document, error))
+		{
+			return false;
+		}
+
+		error = ValidateRules(document, tree.m_Root, false);
+
+		if (!error.empty())
+		{
+			return false;
+		}
+
+		RunOptions options;
+		options.m_Root = tree.m_Root;
+		options.m_Only = only;
+
+		return RunLint(BuildConfig(document), options, report, error);
+	}
+} // namespace
+
+TEST_CASE("simd byte scans match the scalar reference")
+{
+	std::mt19937 random(RANDOM_SEED);
+	const simdscan::ByteSet sets[] =
+	{ simdscan::ByteSet("\n"),
+									   simdscan::ByteSet("{}();"),
+									   simdscan::ByteSet("/\"'"),
+									   simdscan::ByteSet("escu"),
+									   simdscan::ByteSet("\x80\xff\x01") };
+
+	const std::string alphabet = std::string("{}();/\"'escu\n \t\x80\xff\x01") + "abcXYZ019";
+
+	for (int round = 0; round < PARITY_ROUNDS; ++round)
+	{
+		for (std::size_t size = 0; size <= PARITY_SIZE_MAX; ++size)
+		{
+			std::string text(size, ' ');
+
+			for (char& c : text)
+			{
+				c = alphabet[random() % alphabet.size()];
+			}
+
+			for (const simdscan::ByteSet& set : sets)
+			{
+				std::vector<std::uint32_t> scalar;
+				std::vector<std::uint32_t> vector;
+				simdscan::scalar::CollectPositions(text.data(), text.size(), set, scalar);
+				simdscan::CollectPositions(text, set, vector);
+				REQUIRE(scalar == vector);
+				REQUIRE
+				(
+					simdscan::scalar::CountByte(text.data(), text.size(), '\n') ==
+					simdscan::CountByte(text, '\n')
+				);
+
+				for (std::size_t from = 0; from <= size; from += 1 + size / 16)
+				{
+					REQUIRE
+					(
+						simdscan::scalar::FindFirstOf(text.data(), text.size(), from, set) ==
+						simdscan::FindFirstOf(text, from, set)
+					);
+				}
+			}
+		}
+	}
+
+	// Every byte value, alone at every offset of a three-block buffer: block edges and the tail.
+	const std::size_t size = 3 * 32 + 7;
+
+	for (int value = 0; value < 256; value += 17)
+	{
+		for (std::size_t at = 0; at < size; ++at)
+		{
+			std::string text(size, value == 'a' ? 'b' : 'a');
+			text[at] = static_cast<char>(value);
+			const char bytes[1] = { static_cast<char>(value) };
+			const simdscan::ByteSet set(std::string_view(bytes, 1));
+			std::vector<std::uint32_t> found;
+			simdscan::CollectPositions(text, set, found);
+			REQUIRE(found == std::vector<std::uint32_t>{ static_cast<std::uint32_t>(at) });
+			REQUIRE(simdscan::FindFirstOf(text, 0, set) == at);
+			REQUIRE(simdscan::CountByte(text, static_cast<char>(value)) == 1);
+		}
+	}
+
+	MESSAGE("byte scan backend: " << std::string(simdscan::BACKEND));
+}
+
+TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest")
+{
+	TomlValue document;
+	std::string error;
+	REQUIRE(ParseToml
+	(
+		"# c\n[a]\nx = 1 # c\ny = \"s\\t\\u00e9\"\nz = 'raw\\'\nl = [\n  \"a\", # c\n  \"b\",\n]\n"
+		"t = { \"k:F\" = { max = 2, reason = \"r\" } }\nb = false\n[[r]]\nid = \"one\"\n[[r]]\nid = \"two\"\n",
+		document,
+		error
+	));
+
+	const TomlValue* a = document.Find("a");
+	REQUIRE(a != nullptr);
+	CHECK(a->Find("x")->m_Integer == 1);
+	CHECK(a->Find("y")->m_String == "s\t\xC3\xA9");
+	CHECK(a->Find("z")->m_String == "raw\\");
+	CHECK(a->Find("l")->m_Items.size() == 2);
+	CHECK(a->Find("t")->Find("k:F")->Find("max")->m_Integer == 2);
+	CHECK(a->Find("b")->m_Kind == TomlKind::Boolean);
+	CHECK(document.Find("r")->m_Items.size() == 2);
+	CHECK(document.Find("r")->m_Items[1].Find("id")->m_String == "two");
+
+	const char* refused[] =
+	{ "a.b = 1\n",           "x = 1\nx = 2\n", "x = 1.5\n",
+							  "x = \"\"\"m\"\"\"\n", "x = \"open\n",
+		"x = { a = 1,\n b = 2 }\n",
+							  "[t]\n[t]\n",          "x = 1 y = 2\n",  "x = 01\n",
+							  "x = nope\n",          "x = [1 2]\n",
+		"x = 1979-05-27\n" };
+
+	for (const char* text : refused)
+	{
+		CAPTURE(text);
+		CHECK_FALSE(ParseToml(text, document, error));
+		CHECK(Has(error, "line "));
+	}
+}
+
+TEST_CASE("the lint_rules.toml schema refuses typos and missing folders")
+{
+	CHECK
+	(
+		Has(Problem("[control_nesting]\nmax_depth = 3\nmax_line = 9\n"), "unknown key(s) max_line")
+	);
+
+	CHECK(Has(Problem("[acronym]\n"), "unknown table [acronym]"));
+	CHECK(Has(Problem("[control_nesting]\n"), "missing required key max_depth"));
+	CHECK
+	(
+		Has(Problem("[control_nesting]\nmax_depth = \"3\"\n"),
+			"[control_nesting].max_depth must be a int")
+	);
+
+	CHECK(Has(Problem("[control_nesting]\nmax_depth = true\n"), "max_depth must be a int"));
+	CHECK
+	(
+		Has(Problem("[local_types]\nallowed = { \"A.cpp:F\" = { mx = 1 } }\n"), "unknown key(s) mx")
+	);
+
+	CHECK(Has
+	(
+		Problem("[[regex_rules]]\nid = \"r\"\ndir = [\"S\"]\npattern = \"x\"\nmessage = \"m\"\n"),
+		"unknown key(s) dir"
+	));
+
+	CHECK(Has(Problem("", {}, true), "missing table [format]"));
+	const std::string regex =
+		"[[regex_rules]]\nid = \"{}\"\ndirs = [\"Source\"]\npattern = \"x\"\nmessage = \"m\"\n";
+	const auto rule = [&](const std::string& name) { return std::string(regex).replace(regex.find("{}"), 2, name); };
+
+	CHECK(Has(Problem(rule("dup") + rule("dup")), "'dup' is used twice"));
+	CHECK(Has(Problem(rule("acronyms")), "'acronyms' is the name of a built-in"));
+	CHECK(Has(Problem(rule("nesting")), "'nesting' is the name of a built-in"));
+
+	TempTree tree;
+	fs::create_directories(tree.m_Root / "Source");
+	const std::string lengths =
+		"[function_length]\nmax_lines = 9\nscan_dirs = [\"Source\"{}]\nsuffixes = [\".cpp\"]\nbaseline = \"b\"\n";
+	CHECK(Has
+	(
+		Problem(std::string(lengths).replace(lengths.find("{}"), 2, ", \"Sorce\""), tree.m_Root),
+		"'Sorce' does not exist"
+	));
+
+	CHECK(Problem(std::string(lengths).replace(lengths.find("{}"), 2, ""), tree.m_Root).empty());
+	std::vector<std::string> paths;
+	std::string error;
+	CHECK_FALSE(ScanPaths(tree.m_Root, { "Nope" }, {}, {}, paths, error));
+	CHECK(Has(error, "'Nope'"));
+}
+
+TEST_CASE("the repository's lint_rules.toml is valid")
+{
+	const fs::path root = fs::path(PRISMLINT_REPOSITORY_ROOT);
+	LintConfig config;
+	std::string error;
+	REQUIRE_MESSAGE(LoadConfig(root / "Tools/lint_rules.toml", root, config, error), error);
+	CHECK(config.m_ControlNesting.m_MaxDepth > 0);
+	CHECK(config.m_FunctionLength.m_MaxLines > 0);
+	CHECK_FALSE(config.m_Acronyms.m_Preferred.empty());
+}
+
+TEST_CASE("blanking keeps offsets and newlines")
+{
+	CHECK(BlankCommentsAndLiterals("a // b\nc") == "a     \nc");
+	CHECK(BlankCommentsAndLiterals("a /* b\n */c") == "a     \n   c");
+	CHECK(BlankCommentsAndLiterals("x = \"a\\\"b\"; y") == "x =       ; y");
+	CHECK
+	(
+		BlankCommentsAndLiterals("int a = 1'000; char c = '}';") == "int a = 1'000; char c =    ;"
+	);
+
+	CHECK
+	(
+		BlankCommentsAndLiterals("auto a = R\"x(std::mutex \")\" )x\"; int b;") ==
+		"auto a = R                     ; int b;"
+	);
+
+	CHECK
+	(
+		StripPreprocessor("#define A \\\n  B\nint x;\n  # if 1\n") ==
+		std::string(11, ' ') + "\n" + std::string(3, ' ') + "\nint x;\n" + std::string(8, ' ') +
+			"\n"
+	);
+
+	CHECK(NormalizeSource("a\r\nb\rc") == "a\nb\nc");
+}
+
+TEST_CASE("the function scanner finds what Tools/lint.py finds")
+{
+	CHECK
+	(
+		FunctionLengths("void F()\n{\n\tx();\n\tx();\n\tx();\n\tx();\n\tx();\n}\n") ==
+		std::vector<int>{ 7 }
+	);
+
+	CHECK
+	(
+		FunctionNames("template <class T, typename U>\nT Get(T value)\n{\n\treturn value;\n}\n") ==
+		std::vector<std::string>{ "Get" }
+	);
+
+	CHECK
+	(
+		FunctionNames("struct Box\n{\npublic:\n\tint Size() const\n\t{\n\t\treturn 1;\n\t}\n};\n"
+		) == std::vector<std::string>{ "Box::Size" }
+	);
+
+	CHECK
+	(
+		FunctionNames("void Box::Grow(int a)\n{\n}\n") == std::vector<std::string>{ "Box::Grow" }
+	);
+
+	CHECK
+	(
+		FunctionNames("Box::Box(int a) : m_A(a), m_B(F(a))\n{\n}\n") ==
+		std::vector<std::string>{ "Box::Box" }
+	);
+
+	CHECK
+	(
+		FunctionNames("VK_DEFINE_HANDLE(X)\nnamespace render\n{\nvoid F()\n{\n}\n}\n") ==
+		std::vector<std::string>{ "F" }
+	);
+
+	CHECK(FunctionNames("META_STRUCT(Foo)\n{\n\tint a;\n};\n").empty());
+	CHECK(FunctionNames("const int TABLE[] = { F(1), 2 };\nauto g = [](int a) { return a; };\n")
+			  .empty());
+
+	CHECK(FunctionNames("extern \"C\"\n{\nvoid F()\n{\n}\n}\n") == std::vector<std::string>{ "F" });
+	CHECK
+	(
+		FunctionLengths
+		(
+			"#define OPEN {\nvoid F()\n{\n\tconst char* a = \"{\";\n\t// }\n\tchar b = '}';\n}\n"
+		) == std::vector<int>{ 5 }
+	);
+
+	CHECK
+	(
+		FunctionNames("void F()\n{\n\tauto g = []() {\n\t\treturn 1;\n\t};\n}\n") ==
+		std::vector<std::string>{ "F" }
+	);
+
+	CHECK
+	(
+		FunctionNames("auto F() -> struct Result\n{\n\tstruct Local\n\t{\n\t};\n\treturn {};\n}\n"
+		) == std::vector<std::string>{ "F" }
+	);
+
+	CHECK
+	(
+		FunctionNames("auto F(int a) noexcept -> int\n{\n\treturn a;\n}\n") ==
+		std::vector<std::string>{ "F" }
+	);
+
+	CHECK
+	(
+		FunctionNames("bool operator==(A a, A b)\n{\n\treturn true;\n}\n") ==
+		std::vector<std::string>{ "operator==" }
+	);
+
+	CHECK
+	(
+		FunctionNames("struct alignas(16) Box\n{\n\tvoid F()\n\t{\n\t}\n};\n") ==
+		std::vector<std::string>{ "Box::F" }
+	);
+
+	CHECK
+	(
+		FunctionNames("Box::~Box()\n{\n}\nbool Box::operator()(int a) const\n{\n}\n") ==
+		std::vector<std::string>{ "Box::~Box", "operator()" }
+	);
+
+	CHECK
+	(
+		FunctionNames("namespace a::b\n{\nclass PRISMLAB_API C\n{\n\tvoid F()\n\t{\n\t}\n};\n}\n"
+		) == std::vector<std::string>{ "PRISMLAB_API::F" }
+	);
+}
+
+TEST_CASE("local types")
+{
+	CHECK
+	(
+		LocalTypes("auto F() -> struct Result\n{\n\tstruct Local\n\t{\n\t};\n\treturn {};\n}\n") ==
+		std::vector<std::string>{ "Local" }
+	);
+
+	CHECK
+	(
+		LocalTypes("void F()\n{\n\tstruct Local\n\t{\n\t\tint a;\n\t};\n}\n") ==
+		std::vector<std::string>{ "Local" }
+	);
+
+	CHECK
+	(
+		LocalTypes("void F()\n{\n\tclass D final : public Base\n\t{\n\t};\n}\n") ==
+		std::vector<std::string>{ "D" }
+	);
+
+	CHECK
+	(
+		LocalTypes("void F()\n{\n\tstruct Local : Base<decltype(G(1))>\n\t{\n\t};\n}\n") ==
+		std::vector<std::string>{ "Local" }
+	);
+
+	CHECK
+	(
+		LocalTypes("void F()\n{\n\tstruct\n\t{\n\t\tint a;\n\t} pair;\n}\n") ==
+		std::vector<std::string>{ "(unnamed)" }
+	);
+
+	CHECK
+	(
+		LocalTypes("void F()\n{\n\tauto g = []() {\n\t\tunion U\n\t\t{\n\t\t};\n\t};\n}\n") ==
+		std::vector<std::string>{ "U" }
+	);
+
+	CHECK(LocalTypes("void F()\n{\n\tenum class Mode\n\t{\n\t\tA\n\t};\n}\n").empty());
+	CHECK(LocalTypes("void F()\n{\n\tstruct stat info;\n\tstat(\"x\", &info);\n}\n").empty());
+	CHECK(LocalTypes("void F()\n{\n\tconst char* a = \"struct X { };\";\n}\n").empty());
+	CHECK(LocalTypes("struct Box\n{\n\tint a;\n};\nvoid F()\n{\n}\n").empty());
+	CHECK(LocalTypes("void F()\n{\n\tclass UiPanel* p = nullptr;\n}\n").empty());
+}
+
+TEST_CASE("control nesting")
+{
+	using Depth = std::pair<std::uint32_t, std::uint32_t>;
+	CHECK(NestingOf("int a = 1;\n{\n\ta = 2;\n}") == Depth{ 0, 0 });
+	CHECK
+	(
+		NestingOf("if (a)\n{\nfor (;;)\n{\nwhile (b)\n{\nswitch (c)\n{\n}\n}\n}\n}") ==
+		Depth{ 4, 8 }
+	);
+
+	CHECK(NestingOf("if (a) { } else if (b) { } else { if (c) { } }") == Depth{ 2, 1 });
+	CHECK(NestingOf("do { if (a) { } } while (b);") == Depth{ 2, 1 });
+	CHECK
+	(
+		NestingOf("switch (a) { case B::C: { if (b) { } break; } default: { { } } }") ==
+		Depth{ 2, 1 }
+	);
+
+	CHECK(NestingOf("switch (a) { case 1: if (b) { } }") == Depth{ 2, 1 });
+	CHECK(NestingOf("switch (a) { case f ? 1 : 2: if (b) { } }") == Depth{ 2, 1 });
+	CHECK(NestingOf("if (a == T{1}) { for (int v : {1, 2}) { } }") == Depth{ 2, 1 });
+	CHECK(NestingOf("if (a) { auto g = [] { if (b) { } }; }") == Depth{ 2, 1 });
+	CHECK(NestingOf("for (;;) { G([&] { while (x) { } }); }") == Depth{ 2, 1 });
+	CHECK(NestingOf("if (a) for (;;) { }") == Depth{ 1, 1 });
+	CHECK(NestingOf("int t[] = { 1, 2 };\nFoo f{ 3 };\nreturn Foo{ 4 };") == Depth{ 0, 0 });
+	CHECK(NestingOf("if constexpr (A) { if (b) [[likely]] { } }") == Depth{ 2, 1 });
+	CHECK(NestingOf("// if (a) {\nconst char* s = \"for (;;) {\";") == Depth{ 0, 0 });
+	CHECK(IsControlHead("case f ? 1 : 2: if (b)"));
+	CHECK(IsControlHead("else"));
+	CHECK_FALSE(IsControlHead("std::vector<int> v"));
+	CHECK_FALSE(IsControlHead("format(x)"));
+}
+
+TEST_CASE("hot containers")
+{
+	CHECK(ContainerLines("std::map<int, int> m;\n") == std::vector<std::string>{ "1:map" });
+	CHECK(ContainerLines("int a;\nstd::mutex m;\n") == std::vector<std::string>{ "2:mutex" });
+	CHECK(ContainerLines("// std::function\nchar* a = \"std::set\";\n/* std::mutex */\n").empty());
+	CHECK(ContainerLines("std :: mutex m;\n").size() == 1);
+	CHECK(ContainerLines("int a;\nstd\n::\nmutex m;\n") == std::vector<std::string>{ "2:mutex" });
+	CHECK(ContainerLines("int a = 1'000; std::mutex x; auto b = 2'000;\n").size() == 1);
+	CHECK(ContainerLines("char a = '\"'; char b = 'x'; // std::mutex\n").empty());
+	CHECK(ContainerLines("auto a = R\"x(std::mutex \")\" std::set)x\"; int b;\n").empty());
+	CHECK(ContainerLines("auto a = R\"(std::map)\"; std::mutex m;\n").size() == 1);
+	CHECK
+	(
+		ContainerLines
+		(
+			"std::shared_timed_mutex m; std::recursive_timed_mutex n; std::map_x y; mystd::map z;\n"
+		)
+			.size() == 2
+	);
+}
+
+TEST_CASE("acronyms")
+{
+	using Names = std::vector<std::pair<std::string, std::string>>;
+	CHECK
+	(
+		AcronymNames("void DrawUi();\n") ==
+		Names{
+			{ "function", "DrawUi" },
+		}
+	);
+
+	CHECK
+	(
+		AcronymNames
+		(
+			"class Panel\n{\npublic:\n\tvirtual void DrawUi() = 0;\n\tGpuBuffer* MakeGpu() const override;\n"
+			"\tPanel(const Panel&) = delete;\n\tstatic int IdOf(int a);\n};\n"
+		) ==
+		Names{
+			{ "function", "DrawUi" },
+			{ "function", "MakeGpu" },
+			{ "function", "IdOf" },
+		}
+	);
+
+	CHECK
+	(
+		AcronymNames
+		(
+			"extern \"C\" void LoadPng(int a);\ntemplate <class T>\nT ReadJson(const char* a);\n"
+		) ==
+		Names{
+			{ "function", "LoadPng" },
+			{ "function", "ReadJson" },
+		}
+	);
+
+	CHECK
+	(
+		AcronymNames
+		(
+			"META_DECLARE(UiThing);\nint value = MakeUi(1);\nvoid F()\n{\n\tDrawUi();\n\tauto g = GpuOf(2);\n}\n"
+		)
+			.empty()
+	);
+
+	CHECK
+	(
+		AcronymNames
+		(
+			"void F(struct UiState* s);\nvoid G()\n{\n\tclass UiPanel* p = nullptr;\n\tenum IdKind k{};\n}\n"
+		)
+			.empty()
+	);
+
+	CHECK(AcronymNames("class UiPanel* p;\n").empty());
+	CHECK
+	(
+		AcronymNames
+		(
+			"class UiPanel;\nstruct GpuBuffer : Base\n{\n};\nclass IdTable final\n{\n};\nenum class PngMode : int;\n"
+		) ==
+		Names{ { "type", "UiPanel" },
+			   { "type", "GpuBuffer" },
+			   { "type", "IdTable" },
+			   { "type", "PngMode" } }
+	);
+
+	CHECK
+	(
+		AcronymNames
+		(
+			"using namespace Ui;\nclass Box\n{\n\tfriend class UiPanel;\n\tfriend struct\n\t\tGpuState;\n};\n"
+		)
+			.empty()
+	);
+
+	CHECK
+	(
+		AcronymNames("namespace Ir::Detail::inline Ui\n{\n}\nnamespace Json = Ir::Detail;\n") ==
+		Names{
+			{ "type", "Ir" },
+			{ "type", "Ui" },
+			{ "type", "Json" },
+		}
+	);
+
+	CHECK
+	(
+		AcronymNames("namespace a::UiB {}\n") ==
+		Names{
+			{ "type", "UiB" },
+		}
+	);
+
+	CHECK
+	(
+		AcronymNames
+		(
+			"namespace Ir\n{\nclass PRISMLAB_API LodTable;\nusing JsonValue = int;\nenum class PngMode { };\n"
+			"void Panel::DrawUi()\n{\n\tint uiScale = 0;\n}\n}\n"
+		) ==
+		Names{ { "type", "Ir" },
+			   { "type", "LodTable" },
+			   { "type", "JsonValue" },
+			   { "type", "PngMode" },
+			   { "function", "DrawUi" } }
+	);
+
+	CHECK(AcronymNames("// class UiPanel\nvoid F()\n{\n\tDrawUi(\"struct UiX\");\n}\n").empty());
+	CHECK(AcronymProblem("UiPanel", SELFTEST_PREFERRED) == "write UI, not Ui");
+	CHECK(AcronymProblem("UIPanel", SELFTEST_PREFERRED).empty());
+	CHECK(AcronymProblem("uiScale", SELFTEST_PREFERRED).empty());
+	CHECK(AcronymProblem("Uint32", SELFTEST_PREFERRED).empty());
+	CHECK(AcronymProblem("Iron", SELFTEST_PREFERRED).empty());
+	CHECK(AcronymProblem("GpuId", SELFTEST_PREFERRED) == "write GPU, not Gpu, write ID, not Id");
+	CHECK(AcronymProblem("GPUID", SELFTEST_PREFERRED).empty());
+	CHECK(AcronymProblem("UI_ID", SELFTEST_PREFERRED).empty());
+	CHECK(FileStem("Source/X/IblBaker.cpp") == "IblBaker");
+	CHECK(FileSuffix("Source/a.tar.gz") == ".gz");
+	CHECK(FileSuffix("Source/.gitignore").empty());
+}
+
+TEST_CASE("a run over a synthetic tree reports like Tools/lint.py")
+{
+	TempTree tree;
+	tree.Write
+	(
+		"Source/UiPanel.cpp",
+		"namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n"
+	);
+
+	tree.Write("Source/Deep.cpp", "void Deep()\n{\nif (a) { if (b) { } }\n}\n");
+	tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n\t// printf(\"comment\");\n}\n");
+	tree.Write("Source/ThirdParty/IdThing.cpp", "struct UiVendor\n{\n};\n");
+	tree.Write
+	(
+		"Tools/acronym_baseline.tsv",
+		"# header\nSource/UiPanel.cpp\tfile\tUiPanel\nSource/UiPanel.cpp\ttype\tNodeId\nSource/UiPanel.cpp\ttype\tUi\n"
+	);
+
+	RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunTree(tree, TREE_RULES, {}, report, error), error);
+	CHECK(report.m_FailedRules == 0);
+	CHECK
+	(
+		report.m_Output ==
+		"hot containers: 0 banned uses in 1 hot modules\n"
+		"functions: 2 in 4 files, 0 over 5 lines (0 baseline rows)\n"
+		"local types: 0 function-local types (0 allowed)\n"
+		"control nesting: deepest 2 (limit 1, 1 allowed deeper)\n"
+		"acronyms: 3 title-case acronyms in PascalCase names (3 baseline rows)\n"
+		"no-printf: 1 matches (1 allowed)\n"
+	);
+
+	tree.Write
+	(
+		"Source/Log.cpp",
+		"void Log()\n{\n\tprintf(\"x\");\n\tprintf(\"y\");\n}\nvoid GpuIdle()\n{\n}\n"
+	);
+
+	fs::remove(tree.m_Root / "Source/UiPanel.cpp");
+	REQUIRE_MESSAGE(RunTree(tree, TREE_RULES, {}, report, error), error);
+	CHECK(report.m_FailedRules == 1);
+	CHECK(Has
+	(
+		report.m_Output,
+		"Source/Log.cpp:3: printf: use the log layer\nSource/Log.cpp:4: printf: use the log layer\n"
+	));
+
+	CHECK
+	(
+		Has(report.m_Output,
+			"Source/UiPanel.cpp: file UiPanel is fixed: drop its row from acronym_baseline.tsv\n")
+	);
+
+	CHECK_FALSE(Has(report.m_Output, "Deep nests"));
+
+	REQUIRE(RunTree(tree, TREE_RULES, { "nesting" }, report, error));
+	CHECK(report.m_Output.starts_with("control nesting:"));
+	CHECK_FALSE(RunTree(tree, TREE_RULES, { "nope" }, report, error));
+	CHECK(Has(error, "unknown lint rule(s) nope"));
+
+	const std::string broken =
+		"[[regex_rules]]\nid = \"broken\"\ndirs = [\"Source\"]\npattern = \"(unclosed\"\nmessage = \"m\"\n";
+	REQUIRE(RunTree(tree, broken, {}, report, error));
+	CHECK(report.m_FailedRules == 1);
+	CHECK(report.m_Output.starts_with("broken: invalid pattern '(unclosed'"));
+
+	const std::string off = std::string(TREE_RULES) +
+		"[[regex_rules]]\nid = \"off\"\nenabled = false\ndirs = [\"Source\"]\npattern = \"x\"\nmessage = \"ran\"\n";
+	REQUIRE(RunTree(tree, off, {}, report, error));
+	CHECK_FALSE(Has(report.m_Output, "ran"));
+	CHECK_FALSE(RunTree(tree, off, { "off" }, report, error));
+	CHECK(Has(error, "off are disabled"));
+}
+
+TEST_CASE("files sort like Python's sorted(rglob)")
+{
+	TempTree tree;
+	tree.Write("Source/a-c.cpp", "");
+	tree.Write("Source/a/b.cpp", "");
+	tree.Write("Source/B.cpp", "");
+	tree.Write("Source/a.txt", "");
+	tree.Write("Source/Tests/T.cpp", "");
+	std::vector<std::string> paths;
+	std::string error;
+	REQUIRE(ScanPaths(tree.m_Root, { "Source" }, { ".cpp" }, { "Tests" }, paths, error));
+#ifdef _WIN32
+	CHECK(paths == std::vector<std::string>{ "Source/a/b.cpp", "Source/a-c.cpp", "Source/B.cpp" });
+#else
+	CHECK(paths == std::vector<std::string>{ "Source/B.cpp", "Source/a/b.cpp", "Source/a-c.cpp" });
+#endif
+}
+
+TEST_CASE("overlapping scan folders list and judge each file once")
+{
+	TempTree tree;
+	tree.Write("Source/Top.cpp", "void Top()\n{\n\tprintf(\"t\");\n}\n");
+	tree.Write("Source/UI/Panel.cpp", "void Panel()\n{\n\tprintf(\"p\");\n}\n");
+	std::vector<std::string> paths;
+	std::string error;
+	REQUIRE(ScanPaths(tree.m_Root, { "Source", "Source/UI" }, { ".cpp" }, {}, paths, error));
+	CHECK(paths.size() == 2);
+
+	const std::string rules =
+		"[function_length]\nmax_lines = 5\nscan_dirs = [\"Source\", \"Source/UI\"]\nsuffixes = [\".cpp\"]\n"
+		"baseline = \"Tools/function_length_baseline.tsv\"\n"
+		"[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\", \"Source/UI\", \"Source\"]\nsuffixes = [\".cpp\"]\n"
+		R"(pattern = '\bprintf\s*\(')"
+		"\nmessage = \"printf\"\nmax_uses = 2\n";
+	RunReport report;
+	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
+	CHECK(report.m_FailedRules == 0);
+	CHECK(Has(report.m_Output, "functions: 2 in 2 files"));
+	CHECK(Has(report.m_Output, "no-printf: 2 matches (2 allowed)"));
+}
+
+TEST_CASE("baseline counts are whole decimal numbers")
+{
+	std::int64_t count = 0;
+	CHECK(ParseBaselineCount("42", count));
+	CHECK(count == 42);
+	CHECK(ParseBaselineCount("-3", count));
+	CHECK(count == -3);
+
+	for (const char* bad :
+		 { "", "999junk", "12 ", " 12", "+1", "1.5", "x", "99999999999999999999" })
+	{
+		CAPTURE(bad);
+		CHECK_FALSE(ParseBaselineCount(bad, count));
+	}
+
+	TempTree tree;
+	tree.Write("Source/A.cpp", "void A()\n{\n}\n");
+	tree.Write("Tools/function_length_baseline.tsv", "Source/A.cpp\tA\t999junk\n");
+	const std::string rules =
+		"[function_length]\nmax_lines = 5\nscan_dirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
+		"baseline = \"Tools/function_length_baseline.tsv\"\n";
+	RunReport report;
+	std::string error;
+	CHECK_FALSE(RunTree(tree, rules, {}, report, error));
+	CHECK(Has(error, "baseline count is not a whole number: '999junk'"));
+}
+
+TEST_CASE("TOML unicode escapes must be scalar values")
+{
+	TomlValue document;
+	std::string error;
+	// raw strings: the TOML text holds the backslash escapes, not the characters
+	REQUIRE(ParseToml
+	(
+		R"(a = "\uD7FF")"
+		"\n"
+		R"(b = "\uE000")"
+		"\n"
+		R"(c = "\U0010FFFF")"
+		"\n",
+		document,
+		error
+	));
+
+	CHECK(document.Find("b")->m_String == "\xEE\x80\x80");
+
+	for (const char* text : { R"(x = "\uD800")", R"(x = "\uDFFF")", R"(x = "\U0000DC00")" })
+	{
+		CAPTURE(text);
+		CHECK_FALSE(ParseToml(text, document, error));
+		CHECK(Has(error, "surrogate"));
+	}
+}
+
+TEST_CASE("given contents (the git index of --staged) win over the working tree")
+{
+	TempTree tree;
+	// the unstaged working-tree edit hides the call
+	tree.Write("Source/Log.cpp", "void Log()\n{\n}\n");
+
+	const std::string rules =
+		"[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
+		"pattern = 'printf'\nmessage = \"printf\"\n";
+	TomlValue document;
+	std::string error;
+	REQUIRE(ParseToml(rules, document, error));
+	REQUIRE(ValidateRules(document, tree.m_Root, false).empty());
+
+	RunOptions options;
+	options.m_Root = tree.m_Root;
+	options.m_HasFileFilter = true;
+	options.m_Files = { "Source/Log.cpp" };
+	options.m_HasContents = true;
+	options.m_Contents["Source/Log.cpp"] = "void Log()\n{\n\tprintf(\"staged\");\n}\n";
+	RunReport report;
+	REQUIRE_MESSAGE(RunLint(BuildConfig(document), options, report, error), error);
+	CHECK(report.m_FailedRules == 1);
+	CHECK(Has(report.m_Output, "Source/Log.cpp:3: printf"));
+}

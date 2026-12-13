@@ -148,38 +148,219 @@ namespace codeformat
 			return w == "mutable" || w == "constexpr" || w == "consteval" || w == "noexcept";
 		}
 
-		// Is the `{` at `open`, written against the word before it, a braced temporary (`Type{1}`) rather than a function body behind an
-		// attribute macro (`ATTR{ ... }`)? See the comment at the call in ClassifyTail for the rule; any doubt answers false (a body).
-		bool IsBracedTemporary(const SourceText& source, const TokenTable& tokens, u32 open)
+		// Is the `{` at `brace` written against the word before it (`Type{`, no space)?
+		bool IsAdjacentWordBrace(const TokenTable& tokens, u32 brace)
 		{
-			const auto isAdjacentWord = [&](u32 brace)
-			{
-				const u32 w = PreviousCode(tokens, brace);
+			const u32 word = PreviousCode(tokens, brace);
 
-				return w + 1 == brace && tokens.m_Types[w] == TokenType::IDENTIFIER &&
-					tokens.m_Offsets[brace] == tokens.m_Offsets[w] + tokens.m_Lengths[w];
+			return word + 1 == brace && tokens.m_Types[word] == TokenType::IDENTIFIER &&
+				tokens.m_Offsets[brace] == tokens.m_Offsets[word] + tokens.m_Lengths[word];
+		}
+
+		// The bracket bookkeeping of the IsBracedTemporary scan.
+		struct BracedTemporaryScan
+		{
+			explicit BracedTemporaryScan(u32 tokenCount)
+				: m_LambdaCaptureClose(tokenCount)
+				, m_LambdaParamsClose(tokenCount)
+			{
+			}
+
+			// one entry per open `{`; the outer one is the candidate temporary
+			std::vector<bool> m_BraceIsLambda{
+				false,
 			};
 
-			if (!isAdjacentWord(open))
+			std::vector<bool> m_ParenIsLambdaParams; // one entry per open `(`: `[](...)`
+			// one entry per open `[`: does it open a lambda's capture list?
+			std::vector<bool> m_BracketIsCapture;
+			// the `]` that last closed a lambda's capture list
+			u32 m_LambdaCaptureClose;
+			// the `)` that last closed a lambda's parameter list
+			u32 m_LambdaParamsClose;
+			u32 m_LambdaDepth = 0; // how many of the open braces are lambda bodies
+		};
+
+		// Does the `[` at `bracket` open a lambda's capture list? `prev` is the code token before it and `before` its punctuation.
+		// A `[` opens a capture list only after punctuation (`{[]`, `= [&]`, `([x]`): not after a word, a literal, `)` or `]`
+		// (a subscript `a[0]`, `operator[]`), and not as either bracket of an attribute `[[x]]` (
+		// an attribute or subscript `]` before `noexcept {` made a body read as a lambda).
+		bool OpensCaptureList(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 bracket,
+			u32 prev,
+			char before
+		)
+		{
+			const u32 afterBracket = NextCode(tokens, bracket);
+			const bool isAttribute = before == '[' ||
+				(afterBracket < tokens.Count() &&
+					PunctuationAt(source, tokens, afterBracket) == '['
+				);
+
+			const bool afterOperatorWord = tokens.m_Types[prev] == TokenType::IDENTIFIER &&
+				IsOperatorWord(WordAt(source, tokens, prev));
+
+			return ((before != '\0' && before != ')' && before != ']') || afterOperatorWord) &&
+				!isAttribute;
+		}
+
+		// Does the `{` after the code token `prev` (punctuation `before`) open a lambda body?
+		// `]{` opens a lambda body only when that `]` closes a capture list: `]]{` closes an attribute (`[[likely]] {`, also with
+		// a comment between the brackets) and `a[0] {` a subscript; both are statements in a body.
+		// Any block inside a lambda body is the lambda's own statement (`[&]{ if (x) { return 1; } return 2; }()`).
+		// `mutable`, `constexpr`, `consteval` and `noexcept` mark a lambda body only right after a lambda's `)` or `]`
+		// (`[]() mutable noexcept {`); `if consteval {` is a statement in a body.
+		bool IsLambdaBodyBrace(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 prev,
+			char before,
+			const BracedTemporaryScan& scan
+		)
+		{
+			u32 specifierStart = prev;
+
+			while (tokens.m_Types[specifierStart] == TokenType::IDENTIFIER &&
+				   IsLambdaSpecifier(WordAt(source, tokens, specifierStart)) &&
+				   PreviousCode(tokens, specifierStart) != specifierStart)
+			{
+				specifierStart = PreviousCode(tokens, specifierStart);
+			}
+
+			const bool afterSpecifiers = specifierStart != prev &&
+				(specifierStart == scan.m_LambdaParamsClose ||
+				 specifierStart == scan.m_LambdaCaptureClose);
+
+			return scan.m_LambdaDepth > 0 || prev == scan.m_LambdaCaptureClose ||
+				(before == ')' && prev == scan.m_LambdaParamsClose) || afterSpecifiers;
+		}
+
+		// The identifier that starts the `scope::` qualifier ending right before `nameStart`, or `nameStart` itself when there is none.
+		u32 ScopeBefore(const SourceText& source, const TokenTable& tokens, u32 nameStart)
+		{
+			const u32 colon = PreviousCode(tokens, nameStart);
+			const u32 firstColon = PreviousCode(tokens, colon);
+			const u32 scope = PreviousCode(tokens, firstColon);
+
+			if (colon == nameStart || firstColon == colon || scope == firstColon ||
+				PunctuationAt(source, tokens, colon) != ':' ||
+				PunctuationAt(source, tokens, firstColon) != ':' ||
+				tokens.m_Types[scope] != TokenType::IDENTIFIER)
+			{
+				return nameStart;
+			}
+
+			return scope;
+		}
+
+		// The first token of the possibly qualified name that ends at `nameEnd` (`a::b::Inner`, with a leading `::` too: `a, ::Inner{}`).
+		u32 QualifiedNameStart(const SourceText& source, const TokenTable& tokens, u32 nameEnd)
+		{
+			u32 nameStart = nameEnd;
+
+			for (u32 scope = ScopeBefore(source, tokens, nameStart); scope != nameStart;
+				 scope = ScopeBefore(source, tokens, nameStart))
+			{
+				nameStart = scope;
+			}
+
+			const u32 globalColon = PreviousCode(tokens, nameStart);
+			const u32 globalFirst = PreviousCode(tokens, globalColon);
+
+			if (globalColon != nameStart && globalFirst != globalColon &&
+				PunctuationAt(source, tokens, globalColon) == ':' &&
+				PunctuationAt(source, tokens, globalFirst) == ':')
+			{
+				nameStart = globalFirst;
+			}
+
+			return nameStart;
+		}
+
+		// Is the `{` at `brace` a nested list (`Inner{1}`, `= {..}`, `f({1})`) rather than a statement block?
+		// A block written against a word is a nested list when something is in it. An empty one may be a macro
+		// statement (`SCOPE{}`, `__try{} __finally{}`), so it is a list only where a statement
+		// cannot start: after `,`, `=`, `(` or `?`, also past a qualified name (`a, ns::Inner{}`, `.b = Vec{}`, I-2 of the
+		// review of dd66790). After `{` it may be a body's first statement (`ATTR{ SCOPE{} }`), so `Type{ Inner{} }` stays unmoved.
+		bool IsNestedListBrace(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 brace,
+			u32 prev,
+			char before
+		)
+		{
+			if (before == '{' || before == ',' || before == '(' || before == '=')
+			{
+				return true;
+			}
+
+			const std::string_view word = tokens.m_Types[prev] == TokenType::IDENTIFIER
+				? WordAt(source, tokens, prev)
+				: std::string_view{};
+
+			if (!IsAdjacentWordBrace(tokens, brace) || IsStatementKeyword(word) ||
+				IsNonCallKeyword(word))
 			{
 				return false;
 			}
 
-			// one entry per open `{`; the outer one is the candidate temporary
-			std::vector<bool> braceIsLambda{
-				false,
-			};
+			const u32 afterOpen = NextCode(tokens, brace);
+			const bool isEmptyBlock =
+				afterOpen < tokens.Count() &&
+				PunctuationAt(source, tokens, afterOpen) == '}';
 
-			std::vector<bool> parenIsLambdaParams; // one entry per open `(`: `[](...)`
-			// one entry per open `[`: does it open a lambda's capture list?
-			std::vector<bool> bracketIsCapture;
-			// the `]` that last closed a lambda's capture list
-			u32 lambdaCaptureClose = tokens.Count();
+			if (!isEmptyBlock)
+			{
+				return true;
+			}
 
-			u32 lambdaDepth = 0; // how many of the open braces are lambda bodies
-			// the `)` that last closed a lambda's parameter list
-			u32 lambdaParamsClose = tokens.Count();
+			const u32 nameStart = QualifiedNameStart(source, tokens, prev);
+			const u32 beforeNameAt = PreviousCode(tokens, nameStart);
+			const char beforeName =
+				beforeNameAt == nameStart
+				? '\0'
+				: PunctuationAt(source, tokens, beforeNameAt);
 
+			return beforeName == ',' || beforeName == '=' || beforeName == '(' || beforeName == '?';
+		}
+
+		// An inner `{` of the scan: records it and answers true when it is a lambda body or a nested list; a label `x: {`, a macro
+		// statement `FOREACH(x) {`, `else {`, `[[likely]] {` is a body, so false.
+		bool AcceptInnerBrace(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 brace,
+			u32 prev,
+			char before,
+			BracedTemporaryScan& scan
+		)
+		{
+			const bool isLambdaBody = IsLambdaBodyBrace(source, tokens, prev, before, scan);
+
+			if (!isLambdaBody && !IsNestedListBrace(source, tokens, brace, prev, before))
+			{
+				return false;
+			}
+
+			scan.m_BraceIsLambda.push_back(isLambdaBody);
+			scan.m_LambdaDepth += isLambdaBody ? 1 : 0;
+
+			return true;
+		}
+
+		// Is the `{` at `open`, written against the word before it, a braced temporary (`Type{1}`) rather than a function body behind an
+		// attribute macro (`ATTR{ ... }`)? See the comment at the call in ClassifyTail for the rule; any doubt answers false (a body).
+		bool IsBracedTemporary(const SourceText& source, const TokenTable& tokens, u32 open)
+		{
+			if (!IsAdjacentWordBrace(tokens, open))
+			{
+				return false;
+			}
+
+			BracedTemporaryScan scan(tokens.Count());
 			bool hasContent = false;
 
 			for (u32 b = open + 1; b < tokens.Count(); ++b)
@@ -200,10 +381,10 @@ namespace codeformat
 
 				if (p == '}')
 				{
-					lambdaDepth -= braceIsLambda.back() ? 1 : 0;
-					braceIsLambda.pop_back();
+					scan.m_LambdaDepth -= scan.m_BraceIsLambda.back() ? 1 : 0;
+					scan.m_BraceIsLambda.pop_back();
 
-					if (braceIsLambda.empty())
+					if (scan.m_BraceIsLambda.empty())
 					{
 						return hasContent;
 					}
@@ -225,124 +406,34 @@ namespace codeformat
 
 				if (p == '[')
 				{
-					// A `[` opens a capture list only after punctuation (`{[]`, `= [&]`, `([x]`): not after a word, a literal, `)` or `]`
-					// (a subscript `a[0]`, `operator[]`), and not as either bracket of an attribute `[[x]]` (
-					// an attribute or subscript `]` before `noexcept {` made a body read as a lambda).
-					const u32 afterBracket = NextCode(tokens, b);
-					const bool isAttribute = before == '[' ||
-						(afterBracket < tokens.Count() &&
-						 PunctuationAt(source, tokens, afterBracket) == '[');
-
-					const bool afterOperatorWord = tokens.m_Types[prev] == TokenType::IDENTIFIER &&
-						IsOperatorWord(WordAt(source, tokens, prev));
-
-					bracketIsCapture.push_back
+					scan.m_BracketIsCapture.push_back
 					(
-						((before != '\0' && before != ')' && before != ']') || afterOperatorWord) &&
-						!isAttribute
+						OpensCaptureList(source, tokens, b, prev, before)
 					);
 				}
-				else if (p == ']' && !bracketIsCapture.empty())
+				else if (p == ']' && !scan.m_BracketIsCapture.empty())
 				{
-					lambdaCaptureClose = bracketIsCapture.back() ? b : lambdaCaptureClose;
-					bracketIsCapture.pop_back();
+					scan.m_LambdaCaptureClose =
+						scan.m_BracketIsCapture.back() ? b : scan.m_LambdaCaptureClose;
+					scan.m_BracketIsCapture.pop_back();
 				}
 				else if (p == '(')
 				{
-					parenIsLambdaParams.push_back(prev == lambdaCaptureClose);
+					scan.m_ParenIsLambdaParams.push_back(prev == scan.m_LambdaCaptureClose);
 				}
-				else if (p == ')' && !parenIsLambdaParams.empty())
+				else if (p == ')' && !scan.m_ParenIsLambdaParams.empty())
 				{
-					lambdaParamsClose = parenIsLambdaParams.back() ? b : lambdaParamsClose;
-					parenIsLambdaParams.pop_back();
+					scan.m_LambdaParamsClose =
+						scan.m_ParenIsLambdaParams.back() ? b : scan.m_LambdaParamsClose;
+					scan.m_ParenIsLambdaParams.pop_back();
 				}
-				else if (p == ';' && lambdaDepth == 0)
+				else if (p == ';' && scan.m_LambdaDepth == 0)
 				{
 					return false; // a statement outside any lambda: a body
 				}
-				else if (p == '{')
+				else if (p == '{' && !AcceptInnerBrace(source, tokens, b, prev, before, scan))
 				{
-					const std::string_view word = tokens.m_Types[prev] == TokenType::IDENTIFIER
-						? WordAt(source, tokens, prev)
-						: std::string_view{};
-
-					// `]{` opens a lambda body only when that `]` closes a capture list: `]]{` closes an attribute (`[[likely]] {`, also with
-					// a comment between the brackets) and `a[0] {` a subscript; both are statements in a body.
-					// Any block inside a lambda body is the lambda's own statement (`[&]{ if (x) { return 1; } return 2; }()`).
-					// `mutable`, `constexpr`, `consteval` and `noexcept` mark a lambda body only right after a lambda's `)` or `]`
-					// (`[]() mutable noexcept {`); `if consteval {` is a statement in a body.
-					u32 specifierStart = prev;
-
-					while (tokens.m_Types[specifierStart] == TokenType::IDENTIFIER &&
-						   IsLambdaSpecifier(WordAt(source, tokens, specifierStart)) &&
-						   PreviousCode(tokens, specifierStart) != specifierStart)
-					{
-						specifierStart = PreviousCode(tokens, specifierStart);
-					}
-
-					const bool afterSpecifiers = specifierStart != prev &&
-						(specifierStart == lambdaParamsClose || specifierStart == lambdaCaptureClose
-						);
-
-					const bool isLambdaBody = lambdaDepth > 0 || prev == lambdaCaptureClose ||
-						(before == ')' && prev == lambdaParamsClose) || afterSpecifiers;
-					// A block written against a word is a nested list (`Inner{1}`) when something is in it. An empty one may be a macro
-					// statement (`SCOPE{}`, `__try{} __finally{}`), so it is a list only where a statement
-					// cannot start: after `,`, `=`, `(` or `?`, also past a qualified name (`a, ns::Inner{}`, `.b = Vec{}`, I-2 of the
-					// review of dd66790). After `{` it may be a body's first statement (`ATTR{ SCOPE{} }`), so `Type{ Inner{} }` stays unmoved.
-					const u32 afterOpen = NextCode(tokens, b);
-					const bool isEmptyBlock = afterOpen < tokens.Count() &&
-						PunctuationAt(source, tokens, afterOpen) == '}';
-					u32 nameStart = prev;
-
-					for (;;)
-					{
-						const u32 colon = PreviousCode(tokens, nameStart);
-						const u32 firstColon = PreviousCode(tokens, colon);
-						const u32 scope = PreviousCode(tokens, firstColon);
-
-						if (colon == nameStart || firstColon == colon || scope == firstColon ||
-							PunctuationAt(source, tokens, colon) != ':' ||
-							PunctuationAt(source, tokens, firstColon) != ':' ||
-							tokens.m_Types[scope] != TokenType::IDENTIFIER)
-						{
-							break;
-						}
-
-						nameStart = scope;
-					}
-
-					// A leading `::` (`a, ::Inner{}`) belongs to the name too.
-					const u32 globalColon = PreviousCode(tokens, nameStart);
-					const u32 globalFirst = PreviousCode(tokens, globalColon);
-
-					if (globalColon != nameStart && globalFirst != globalColon &&
-						PunctuationAt(source, tokens, globalColon) == ':' &&
-						PunctuationAt(source, tokens, globalFirst) == ':')
-					{
-						nameStart = globalFirst;
-					}
-
-					const u32 beforeNameAt = PreviousCode(tokens, nameStart);
-					const char beforeName = beforeNameAt == nameStart
-						? '\0'
-						: PunctuationAt(source, tokens, beforeNameAt);
-
-					const bool inExpression = beforeName == ',' || beforeName == '=' ||
-						beforeName == '(' || beforeName == '?';
-					const bool isList = before == '{' || before == ',' || before == '(' ||
-						before == '=' ||
-						(isAdjacentWord(b) && (!isEmptyBlock || inExpression) &&
-						 !IsStatementKeyword(word) && !IsNonCallKeyword(word));
-
-					if (!isLambdaBody && !isList)
-					{
-						// a label `x: {`, a macro statement `FOREACH(x) {`, `else {`, `[[likely]] {`: a body
-						return false;
-					}
-
-					braceIsLambda.push_back(isLambdaBody);
-					lambdaDepth += isLambdaBody ? 1 : 0;
+					return false;
 				}
 			}
 
@@ -356,145 +447,154 @@ namespace codeformat
 			OTHER, // neither: the `)` sits inside a larger expression or list
 		};
 
-		// After the closing ')': what follows? Qualifiers (`const`, `noexcept(...)`, `override`, `final`, `volatile`), a requires-clause,
-		// a trailing return type and an unknown word (an attribute macro) are skipped to the first `{` or `:` (constructor initializer
-		// list), which makes it a definition, or to a `;` or a `= 0` / `= default` / `= delete`, which makes it a declaration.
-		// A comma inside `<...>` (a template argument list in the trailing type or the requires-clause) does not end the scan.
-		TailKind ClassifyTail(const SourceText& source, const TokenTable& tokens, u32 close)
-		{
-			u32 next = close + 1;
+		TailKind ClassifyTail(const SourceText& source, const TokenTable& tokens, u32 close);
 
-			while (next < tokens.Count() && IsCommentType(tokens.m_Types[next]))
+		// The index just past the bracket group that starts at `start` (`open` = `(` or `[`): its matching close is the last token of
+		// the group; an unclosed group runs to the end of the tokens.
+		u32 SkipBracketGroup(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 start,
+			char open
+		)
+		{
+			const char closeChar = open == '(' ? ')' : ']';
+			u32 depth = 0;
+			u32 t = start;
+
+			for (; t < tokens.Count(); ++t)
 			{
-				++next;
+				const char p = PunctuationAt(source, tokens, t);
+				depth += p == open ? 1 : 0;
+
+				if (p == closeChar && --depth == 0)
+				{
+					break;
+				}
 			}
 
-			if (next >= tokens.Count())
+			return t + 1;
+		}
+
+		// Skips attribute macros (`ATTR`, `ATTR(x)`, `ns::ATTR`, `[[...]]`) from `after`: words, `::`, balanced `(...)` after a word and
+		// attribute specifiers `[[...]]`. Returns the first token that is none of them.
+		u32 SkipAttributeMacros(const SourceText& source, const TokenTable& tokens, u32 after)
+		{
+			u32 t = after;
+
+			while (t < tokens.Count())
+			{
+				const char p0 = PunctuationAt(source, tokens, t);
+				// `::`
+				const bool isScope = p0 == ':' && !IsLonePunctuation(source, tokens, t, ':');
+
+				if (tokens.m_Types[t] == TokenType::IDENTIFIER ||
+					IsCommentType(tokens.m_Types[t]) || isScope)
+				{
+					++t;
+				}
+				else if ((p0 == '(' && t > after) || p0 == '[')
+				{
+					t = SkipBracketGroup(source, tokens, t, p0);
+				}
+				else
+				{
+					break;
+				}
+			}
+
+			return t;
+		}
+
+		// The tail after a ref-qualifier: `next` is the first `&` after the closing ')' (`) & {`, `) && = delete;`). Classifies what
+		// follows it. Only when a definition or declaration part follows, so the `&` of an expression such as `F(a) & mask;` stays OTHER.
+		TailKind ClassifyRefQualifiedTail(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 next
+		)
+		{
+			u32 last = next;
+
+			if (last + 1 < tokens.Count() && PunctuationAt(source, tokens, last + 1) == '&' &&
+				tokens.m_Offsets[last + 1] == tokens.m_Offsets[last] + 1)
+			{
+				++last;
+			}
+
+			const u32 after = NextCode(tokens, last);
+
+			if (after >= tokens.Count())
 			{
 				return TailKind::OTHER;
 			}
 
-			const bool isArrow = PunctuationAt(source, tokens, next) == '-' &&
-				next + 1 < tokens.Count() && PunctuationAt(source, tokens, next + 1) == '>';
+			const char a = PunctuationAt(source, tokens, after);
+			const std::string_view w = tokens.m_Types[after] == TokenType::IDENTIFIER
+				? WordAt(source, tokens, after)
+				: std::string_view{};
 
-			if (PunctuationAt(source, tokens, next) == '&')
+			// `&=` (written together) is the compound assignment `F(a) &= y;`, not `& = delete` (V1 of the 1edb473 review).
+			const bool isAndAssign =
+				a == '=' && tokens.m_Offsets[after] == tokens.m_Offsets[last] + 1;
+			const bool qualifierPart = a == '{' || a == ';' || (a == '=' && !isAndAssign) ||
+				a == '-' || w == "noexcept" || w == "override" || w == "final" || w == "requires";
+
+			if (qualifierPart)
 			{
-				// A ref-qualifier (`) & {`, `) && = delete;`): classify what follows it. Only when a
-				// definition or declaration part follows, so the `&` of an expression such as `F(a) & mask;` stays OTHER.
-				u32 last = next;
-
-				if (last + 1 < tokens.Count() && PunctuationAt(source, tokens, last + 1) == '&' &&
-					tokens.m_Offsets[last + 1] == tokens.m_Offsets[last] + 1)
-				{
-					++last;
-				}
-
-				u32 after = last + 1;
-
-				while (after < tokens.Count() && IsCommentType(tokens.m_Types[after]))
-				{
-					++after;
-				}
-
-				if (after >= tokens.Count())
-				{
-					return TailKind::OTHER;
-				}
-
-				const char a = PunctuationAt(source, tokens, after);
-				const std::string_view w = tokens.m_Types[after] == TokenType::IDENTIFIER
-					? WordAt(source, tokens, after)
-					: std::string_view{};
-
-				// `&=` (written together) is the compound assignment `F(a) &= y;`, not `& = delete` (V1 of the 1edb473 review).
-				const bool isAndAssign =
-					a == '=' && tokens.m_Offsets[after] == tokens.m_Offsets[last] + 1;
-				const bool qualifierPart = a == '{' || a == ';' || (a == '=' && !isAndAssign) ||
-					a == '-' || w == "noexcept" || w == "override" || w == "final" ||
-					w == "requires";
-
-				if (qualifierPart)
-				{
-					return ClassifyTail(source, tokens, last);
-				}
-
-				// Attribute macros (`) & ATTR {`, `) & ATTR(x) {`) count only when `{` comes right
-				// after them: words, `::`, balanced `(...)` after a word and attribute specifiers `[[...]]` (N4 of the review of
-				// 86ef1f4). Anything else is an expression (`F(a) & mask;`, and the ternary `F(a) & y ? b : c;` whose `:` is not an
-				// initializer list) and stays OTHER.
-				u32 t = after;
-
-				while (t < tokens.Count())
-				{
-					const char p0 = PunctuationAt(source, tokens, t);
-					// `::`
-					const bool isScope = p0 == ':' && !IsLonePunctuation(source, tokens, t, ':');
-
-					if (tokens.m_Types[t] == TokenType::IDENTIFIER ||
-						IsCommentType(tokens.m_Types[t]) || isScope)
-					{
-						++t;
-					}
-					else if ((p0 == '(' && t > after) || p0 == '[')
-					{
-						const char open = p0;
-						const char closeChar = p0 == '(' ? ')' : ']';
-						u32 depth = 0;
-
-						for (; t < tokens.Count(); ++t)
-						{
-							const char p = PunctuationAt(source, tokens, t);
-							depth += p == open ? 1 : 0;
-
-							if (p == closeChar && --depth == 0)
-							{
-								break;
-							}
-						}
-
-						++t;
-					}
-					else
-					{
-						break;
-					}
-				}
-
-				if (t >= tokens.Count() || PunctuationAt(source, tokens, t) != '{')
-				{
-					return TailKind::OTHER;
-				}
-
-				// `Type{1}` (the `{` written against the word, an expression inside) is a braced temporary in an expression, not a body
-				// `x = F(a) & Type{1};` stays a call. Anything that may be a body stays a definition
-				// when unsure, a
-				// definition is the safe reading, because R7 never moves one. So the braces are a temporary only when the shape is an
-				// expression all the way down: closed, not empty, not starting with a block or a statement keyword, no directive, every
-				// inner `{` a nested list (`Type{{1, 2}}`, `Type{ Inner{1} }`, `f({1})`) or a lambda body (`[]{`, `[](int a) {`), and
-				// every `;` inside a lambda body (`Type{[]{ return 1; }()}`). A label (`x: {`), a macro statement (`FOREACH(x) {`) or a
-				// `;` outside a lambda makes it a body. Known cost: an empty `Type{}` reads as a body, so that call is not moved.
-				return IsBracedTemporary(source, tokens, t) ? TailKind::OTHER : TailKind::BODY;
+				return ClassifyTail(source, tokens, last);
 			}
 
-			if (tokens.m_Types[next] != TokenType::IDENTIFIER && !isArrow)
+			// Attribute macros (`) & ATTR {`, `) & ATTR(x) {`) count only when `{` comes right
+			// after them. Anything else is an expression (`F(a) & mask;`, and the ternary `F(a) & y ? b : c;` whose `:` is not an
+			// initializer list) and stays OTHER.
+			const u32 t = SkipAttributeMacros(source, tokens, after);
+
+			if (t >= tokens.Count() || PunctuationAt(source, tokens, t) != '{')
 			{
-				const char c = PunctuationAt(source, tokens, next);
-
-				if (c == '{' || c == ':')
-				{
-					return TailKind::BODY;
-				}
-
-				if (c == '=' &&
-					!(next + 1 < tokens.Count() && PunctuationAt(source, tokens, next + 1) == '='))
-				{
-					return IsBodylessInitializer(source, tokens, next + 1) ? TailKind::BODYLESS
-																		   : TailKind::BODY;
-				}
-
-				return c == ';' ? TailKind::BODYLESS : TailKind::OTHER;
+				return TailKind::OTHER;
 			}
 
+			// `Type{1}` (the `{` written against the word, an expression inside) is a braced temporary in an expression, not a body
+			// `x = F(a) & Type{1};` stays a call. Anything that may be a body stays a definition
+			// when unsure, a
+			// definition is the safe reading, because R7 never moves one. So the braces are a temporary only when the shape is an
+			// expression all the way down: closed, not empty, not starting with a block or a statement keyword, no directive, every
+			// inner `{` a nested list (`Type{{1, 2}}`, `Type{ Inner{1} }`, `f({1})`) or a lambda body (`[]{`, `[](int a) {`), and
+			// every `;` inside a lambda body (`Type{[]{ return 1; }()}`). A label (`x: {`), a macro statement (`FOREACH(x) {`) or a
+			// `;` outside a lambda makes it a body. Known cost: an empty `Type{}` reads as a body, so that call is not moved.
+			return IsBracedTemporary(source, tokens, t) ? TailKind::OTHER : TailKind::BODY;
+		}
+
+		// The tail when the token after ')' is punctuation (not a word or `->`): `{` or `:` starts a body, `= 0` / `= default` /
+		// `= delete` and `;` end a declaration, anything else sits inside a larger expression.
+		TailKind ClassifyPunctuationTail(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 next
+		)
+		{
+			const char c = PunctuationAt(source, tokens, next);
+
+			if (c == '{' || c == ':')
+			{
+				return TailKind::BODY;
+			}
+
+			if (c == '=' &&
+				!(next + 1 < tokens.Count() && PunctuationAt(source, tokens, next + 1) == '='))
+			{
+				return IsBodylessInitializer(source, tokens, next + 1) ? TailKind::BODYLESS
+																	   : TailKind::BODY;
+			}
+
+			return c == ';' ? TailKind::BODYLESS : TailKind::OTHER;
+		}
+
+		// The tail made of qualifiers, a requires-clause, a trailing return type or attribute macros: scan from `next` to the first
+		// `{` or lone `:` (a body), `;` or `= 0` / `= default` / `= delete` (a declaration). A comma inside `<...>` does not end the scan.
+		TailKind ClassifyScannedTail(const SourceText& source, const TokenTable& tokens, u32 next)
+		{
 			u32 depth = 0;
 			u32 angles = 0;
 
@@ -568,6 +668,35 @@ namespace codeformat
 			}
 
 			return TailKind::OTHER;
+		}
+
+		// After the closing ')': what follows? Qualifiers (`const`, `noexcept(...)`, `override`, `final`, `volatile`), a requires-clause,
+		// a trailing return type and an unknown word (an attribute macro) are skipped to the first `{` or `:` (constructor initializer
+		// list), which makes it a definition, or to a `;` or a `= 0` / `= default` / `= delete`, which makes it a declaration.
+		// A comma inside `<...>` (a template argument list in the trailing type or the requires-clause) does not end the scan.
+		TailKind ClassifyTail(const SourceText& source, const TokenTable& tokens, u32 close)
+		{
+			const u32 next = NextCode(tokens, close);
+
+			if (next >= tokens.Count())
+			{
+				return TailKind::OTHER;
+			}
+
+			if (PunctuationAt(source, tokens, next) == '&')
+			{
+				return ClassifyRefQualifiedTail(source, tokens, next);
+			}
+
+			const bool isArrow = PunctuationAt(source, tokens, next) == '-' &&
+				next + 1 < tokens.Count() && PunctuationAt(source, tokens, next + 1) == '>';
+
+			if (tokens.m_Types[next] != TokenType::IDENTIFIER && !isArrow)
+			{
+				return ClassifyPunctuationTail(source, tokens, next);
+			}
+
+			return ClassifyScannedTail(source, tokens, next);
 		}
 
 		// Does a body follow the closing ')' (definition)? Never moved by R7.
@@ -656,35 +785,10 @@ namespace codeformat
 			return false;
 		}
 
-		// A `Name(...)` statement is a declaration when only type tokens (names, `::`, `*`, `&`, template arguments) stand
-		// between the start of the statement and the name, and at least one type token is there. A `return`, `=` or `(`
-		// before the name makes it a call. The scan fails closed: unfamiliar syntax counts as a call, which is what the
-		// pass did before this mode existed.
-		bool IsDeclaration(const SourceText& source, const TokenTable& tokens, u32 open, u32 close)
+		// Is the qualified `A::B::name` a call because nothing stands in front of its qualifier? `name` is the callee; skip the
+		// qualifier (`A::B::`) and see whether the statement starts there.
+		bool IsQualifiedCallStart(const SourceText& source, const TokenTable& tokens, u32 name)
 		{
-			u32 after = close + 1;
-
-			while (after < tokens.Count() && IsCommentType(tokens.m_Types[after]))
-			{
-				++after;
-			}
-
-			if (after >= tokens.Count() ||
-				ClassifyTail(source, tokens, close) != TailKind::BODYLESS)
-			{
-				// only `);` and the bodyless tails (`) const;`, `= 0;`, `-> T;`) end a declaration
-				return false;
-			}
-
-			const u32 name = open - 1;
-
-			if (tokens.m_Types[name] != TokenType::IDENTIFIER)
-			{
-				return false;
-			}
-
-			// `ns::Name(` with nothing in front of the qualifier is a call, not a declaration: skip the qualifier
-			// (`A::B::`) and see whether the statement starts there.
 			u32 qualifierStart = name;
 
 			while (qualifierStart >= 2 &&
@@ -701,25 +805,29 @@ namespace codeformat
 				}
 			}
 
-			if (qualifierStart != name)
+			if (qualifierStart == name)
 			{
-				u32 beforeQualifier = qualifierStart;
-
-				while (beforeQualifier > 0 && IsCommentType(tokens.m_Types[beforeQualifier - 1]))
-				{
-					--beforeQualifier;
-				}
-
-				const char c =
-					beforeQualifier > 0 ? PunctuationAt(source, tokens, beforeQualifier - 1) : ';';
-
-				if (beforeQualifier == 0 || c == ';' || c == '{' || c == '}' ||
-					tokens.m_Types[beforeQualifier - 1] == TokenType::PREPROCESSOR)
-				{
-					return false;
-				}
+				return false;
 			}
 
+			u32 beforeQualifier = qualifierStart;
+
+			while (beforeQualifier > 0 && IsCommentType(tokens.m_Types[beforeQualifier - 1]))
+			{
+				--beforeQualifier;
+			}
+
+			const char c =
+				beforeQualifier > 0 ? PunctuationAt(source, tokens, beforeQualifier - 1) : ';';
+
+			return beforeQualifier == 0 || c == ';' || c == '{' || c == '}' ||
+				tokens.m_Types[beforeQualifier - 1] == TokenType::PREPROCESSOR;
+		}
+
+		// How many type tokens (names, `::`, `*`, `&`, template arguments) stand between the start of the statement and `name`; 0 when
+		// the statement has an expression token in front (`=`, `(`, `.`, `+` or a call keyword), which makes it a call.
+		u32 CountTypeTokensBefore(const SourceText& source, const TokenTable& tokens, u32 name)
+		{
 			u32 typeTokens = 0;
 
 			for (u32 token = name; token-- > 0;)
@@ -731,7 +839,7 @@ namespace codeformat
 				{
 					if (IsNonCallKeyword(WordAt(source, tokens, token)))
 					{
-						return false;
+						return 0;
 					}
 
 					++typeTokens;
@@ -759,16 +867,83 @@ namespace codeformat
 				}
 				else
 				{
-					return false; // `=`, `(`, `.`, `+` ... : an expression, so a call
+					return 0; // `=`, `(`, `.`, `+` ... : an expression, so a call
 				}
 			}
 
-			return typeTokens > 0 && !HasMultiLineParameter(source, tokens, open, close);
+			return typeTokens;
+		}
+
+		// A `Name(...)` statement is a declaration when only type tokens (names, `::`, `*`, `&`, template arguments) stand
+		// between the start of the statement and the name, and at least one type token is there. A `return`, `=` or `(`
+		// before the name makes it a call. The scan fails closed: unfamiliar syntax counts as a call, which is what the
+		// pass did before this mode existed.
+		bool IsDeclaration(const SourceText& source, const TokenTable& tokens, u32 open, u32 close)
+		{
+			// only `);` and the bodyless tails (`) const;`, `= 0;`, `-> T;`) end a declaration
+			if (NextCode(tokens, close) >= tokens.Count() ||
+				ClassifyTail(source, tokens, close) != TailKind::BODYLESS)
+			{
+				return false;
+			}
+
+			const u32 name = open - 1;
+
+			if (tokens.m_Types[name] != TokenType::IDENTIFIER ||
+				IsQualifiedCallStart(source, tokens, name))
+			{
+				return false;
+			}
+
+			return CountTypeTokensBefore(source, tokens, name) > 0 &&
+				!HasMultiLineParameter(source, tokens, open, close);
 		}
 	} // namespace
 
 	namespace
 	{
+		// A `<` at `less` after a name opens an argument list when a `>` closes it before the list ends at `close`. Returns that `>`, or
+		// `less` itself when none closes it.
+		u32 SkipTemplateArguments(
+			const SourceText& source,
+			const TokenTable& tokens,
+			u32 less,
+			u32 close
+		)
+		{
+			u32 angle = 1;
+			u32 bracket = 0;
+			u32 j = less + 1;
+
+			for (; j < close && angle > 0; ++j)
+			{
+				const char d = PunctuationAt(source, tokens, j);
+
+				if (d == '(' || d == '[' || d == '{')
+				{
+					++bracket;
+				}
+				else if (d == ')' || d == ']' || d == '}')
+				{
+					bracket = bracket > 0 ? bracket - 1 : 0;
+				}
+				else if (bracket == 0 && d == '<')
+				{
+					++angle;
+				}
+				else if (bracket == 0 && d == '>' && PunctuationAt(source, tokens, j - 1) != '-')
+				{
+					--angle;
+				}
+				else if (bracket == 0 && d == ';')
+				{
+					break;
+				}
+			}
+
+			return angle == 0 ? j - 1 : less;
+		}
+
 		// How many top-level arguments or parameters the list between `open` and `close` holds: the commas outside every
 		// bracket and outside a template argument list (`Make<int, int>(x)` is one argument), plus one.
 		u32 CountTopLevelItems(
@@ -801,42 +976,7 @@ namespace codeformat
 				}
 				else if (c == '<' && depth == 0 && tokens.m_Types[i - 1] == TokenType::IDENTIFIER)
 				{
-					// A `<` after a name opens an argument list when a `>` closes it before the list ends; skip to that `>`.
-					u32 angle = 1;
-					u32 bracket = 0;
-					u32 j = i + 1;
-
-					for (; j < close && angle > 0; ++j)
-					{
-						const char d = PunctuationAt(source, tokens, j);
-
-						if (d == '(' || d == '[' || d == '{')
-						{
-							++bracket;
-						}
-						else if (d == ')' || d == ']' || d == '}')
-						{
-							bracket = bracket > 0 ? bracket - 1 : 0;
-						}
-						else if (bracket == 0 && d == '<')
-						{
-							++angle;
-						}
-						else if (bracket == 0 && d == '>' &&
-								 PunctuationAt(source, tokens, j - 1) != '-')
-						{
-							--angle;
-						}
-						else if (bracket == 0 && d == ';')
-						{
-							break;
-						}
-					}
-
-					if (angle == 0)
-					{
-						i = j - 1;
-					}
+					i = SkipTemplateArguments(source, tokens, i, close);
 				}
 				else if (c == ',' && depth == 0)
 				{

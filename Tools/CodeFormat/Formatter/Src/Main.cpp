@@ -151,55 +151,57 @@ namespace
 		return out;
 	}
 
-	// Runs clang-format directly via CreateProcessA with anonymous stdin/stdout pipes and an explicit
-	// PROC_THREAD_ATTRIBUTE_HANDLE_LIST: zero temp files, zero cmd.exe shell overhead, zero cross-thread handle leaks.
-	bool RunClangFormat(
-		const std::string& executablePath,
-		const std::string& fileName,
-		const std::string& input,
-		const codeformat::LineRange* lines,
-		std::string& output
-	)
+	// Size of the chunks moved through the clang-format pipes.
+	constexpr std::size_t PIPE_CHUNK_BYTES = 65536;
+
+	// The four ends of the two anonymous pipes that connect codeformat to clang-format's stdin and stdout.
+	struct ClangFormatPipes
 	{
-		output.clear();
+		HANDLE m_StdinRead = nullptr;
+		HANDLE m_StdinWrite = nullptr;
+		HANDLE m_StdoutRead = nullptr;
+		HANDLE m_StdoutWrite = nullptr;
+	};
+
+	void CloseHandleIfOpen(HANDLE handle)
+	{
+		if (handle)
+		{
+			CloseHandle(handle);
+		}
+	}
+
+	// Creates both pipes, ours not inheritable; on failure every handle made so far is closed.
+	bool CreateClangFormatPipes(ClangFormatPipes& pipes)
+	{
 		SECURITY_ATTRIBUTES sa{};
 		sa.nLength = sizeof(sa);
 		sa.bInheritHandle = TRUE;
 
-		HANDLE stdinRead = nullptr;
-		HANDLE stdinWrite = nullptr;
-		HANDLE stdoutRead = nullptr;
-		HANDLE stdoutWrite = nullptr;
-
-		if (!CreatePipe(&stdinRead, &stdinWrite, &sa, 0) ||
-			!CreatePipe(&stdoutRead, &stdoutWrite, &sa, 0))
+		if (!CreatePipe(&pipes.m_StdinRead, &pipes.m_StdinWrite, &sa, 0) ||
+			!CreatePipe(&pipes.m_StdoutRead, &pipes.m_StdoutWrite, &sa, 0))
 		{
-			if (stdinRead)
-			{
-				CloseHandle(stdinRead);
-			}
-
-			if (stdinWrite)
-			{
-				CloseHandle(stdinWrite);
-			}
-
-			if (stdoutRead)
-			{
-				CloseHandle(stdoutRead);
-			}
-
-			if (stdoutWrite)
-			{
-				CloseHandle(stdoutWrite);
-			}
+			CloseHandleIfOpen(pipes.m_StdinRead);
+			CloseHandleIfOpen(pipes.m_StdinWrite);
+			CloseHandleIfOpen(pipes.m_StdoutRead);
+			CloseHandleIfOpen(pipes.m_StdoutWrite);
 
 			return false;
 		}
 
-		SetHandleInformation(stdinWrite, HANDLE_FLAG_INHERIT, 0);
-		SetHandleInformation(stdoutRead, HANDLE_FLAG_INHERIT, 0);
+		SetHandleInformation(pipes.m_StdinWrite, HANDLE_FLAG_INHERIT, 0);
+		SetHandleInformation(pipes.m_StdoutRead, HANDLE_FLAG_INHERIT, 0);
 
+		return true;
+	}
+
+	// The clang-format command line for one run; `lines` limits it to those lines, null formats the whole text.
+	std::string BuildClangFormatCommandLine(
+		const std::string& executablePath,
+		const std::string& fileName,
+		const codeformat::LineRange* lines
+	)
+	{
 		std::string cmd = Win32QuoteArg(executablePath);
 
 		if (!g_clangFormatStyle.empty())
@@ -214,6 +216,17 @@ namespace
 			cmd += " --lines=" + std::to_string(lines->first) + ":" + std::to_string(lines->last);
 		}
 
+		return cmd;
+	}
+
+	// Starts clang-format with only its two pipe ends inherited (an explicit PROC_THREAD_ATTRIBUTE_HANDLE_LIST). The
+	// child's ends are closed here either way; when the start fails, ours are closed too.
+	bool StartClangFormat(
+		const std::string& cmd,
+		const ClangFormatPipes& pipes,
+		PROCESS_INFORMATION& pi
+	)
+	{
 		std::vector<char> cmdLine(cmd.begin(), cmd.end());
 		cmdLine.push_back('\0');
 
@@ -221,7 +234,7 @@ namespace
 		InitializeProcThreadAttributeList(nullptr, 1, 0, &attrListSize);
 		std::vector<unsigned char> attrBuffer(attrListSize);
 		auto* attrList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attrBuffer.data());
-		HANDLE inheritedHandles[2] = { stdinRead, stdoutWrite };
+		HANDLE inheritedHandles[2] = { pipes.m_StdinRead, pipes.m_StdoutWrite };
 		bool attrReady =
 			InitializeProcThreadAttributeList(attrList, 1, 0, &attrListSize) != FALSE &&
 			UpdateProcThreadAttribute
@@ -238,12 +251,11 @@ namespace
 		STARTUPINFOEXA si{};
 		si.StartupInfo.cb = sizeof(si);
 		si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-		si.StartupInfo.hStdInput = stdinRead;
-		si.StartupInfo.hStdOutput = stdoutWrite;
+		si.StartupInfo.hStdInput = pipes.m_StdinRead;
+		si.StartupInfo.hStdOutput = pipes.m_StdoutWrite;
 		si.StartupInfo.hStdError = GetStdHandle(STD_ERROR_HANDLE);
 		si.lpAttributeList = attrReady ? attrList : nullptr;
 
-		PROCESS_INFORMATION pi{};
 		const DWORD flags = CREATE_NO_WINDOW | (attrReady ? EXTENDED_STARTUPINFO_PRESENT : 0);
 		const BOOL started = CreateProcessA
 		(
@@ -264,54 +276,97 @@ namespace
 			DeleteProcThreadAttributeList(attrList);
 		}
 
-		CloseHandle(stdinRead);
-		CloseHandle(stdoutWrite);
+		CloseHandle(pipes.m_StdinRead);
+		CloseHandle(pipes.m_StdoutWrite);
 
 		if (!started)
 		{
-			CloseHandle(stdinWrite);
-			CloseHandle(stdoutRead);
+			CloseHandle(pipes.m_StdinWrite);
+			CloseHandle(pipes.m_StdoutRead);
 
+			return false;
+		}
+
+		return true;
+	}
+
+	// Writes all of `input` to the pipe in chunks, then closes it. False when a write failed.
+	bool WriteAllAndClosePipe(HANDLE pipe, const std::string& input)
+	{
+		bool writeOk = true;
+		const char* ptr = input.data();
+		std::size_t remaining = input.size();
+
+		while (remaining > 0)
+		{
+			const DWORD chunk =
+				static_cast<DWORD>(std::min<std::size_t>(remaining, PIPE_CHUNK_BYTES));
+
+			DWORD written = 0;
+
+			if (!WriteFile(pipe, ptr, chunk, &written, nullptr) || written == 0)
+			{
+				writeOk = false;
+				break;
+			}
+
+			ptr += written;
+			remaining -= written;
+		}
+
+		CloseHandle(pipe);
+
+		return writeOk;
+	}
+
+	// Appends everything the pipe delivers to `output`, until it closes.
+	void ReadAllFromPipe(HANDLE pipe, std::string& output)
+	{
+		char buffer[PIPE_CHUNK_BYTES];
+		DWORD bytesRead = 0;
+
+		while (ReadFile(pipe, buffer, sizeof(buffer), &bytesRead, nullptr) && bytesRead > 0)
+		{
+			output.append(buffer, bytesRead);
+		}
+	}
+
+	// Runs clang-format directly via CreateProcessA with anonymous stdin/stdout pipes and an explicit
+	// PROC_THREAD_ATTRIBUTE_HANDLE_LIST: zero temp files, zero cmd.exe shell overhead, zero cross-thread handle leaks.
+	bool RunClangFormat(
+		const std::string& executablePath,
+		const std::string& fileName,
+		const std::string& input,
+		const codeformat::LineRange* lines,
+		std::string& output
+	)
+	{
+		output.clear();
+		ClangFormatPipes pipes;
+
+		if (!CreateClangFormatPipes(pipes))
+		{
+			return false;
+		}
+
+		PROCESS_INFORMATION pi{};
+
+		if (!StartClangFormat
+			(
+				BuildClangFormatCommandLine(executablePath, fileName, lines),
+				pipes,
+				pi
+			))
+		{
 			return false;
 		}
 
 		// Feed stdin on a helper thread while reading stdout so large files cannot deadlock the pipe buffer.
 		bool writeOk = true;
-		std::thread writer
-		(
-			[&]()
-			{
-				const char* ptr = input.data();
-				std::size_t remaining = input.size();
+		std::thread writer([&]() { writeOk = WriteAllAndClosePipe(pipes.m_StdinWrite, input); });
 
-				while (remaining > 0)
-				{
-					const DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(remaining, 65536));
-					DWORD written = 0;
-
-					if (!WriteFile(stdinWrite, ptr, chunk, &written, nullptr) || written == 0)
-					{
-						writeOk = false;
-						break;
-					}
-
-					ptr += written;
-					remaining -= written;
-				}
-
-				CloseHandle(stdinWrite);
-			}
-		);
-
-		char buffer[65536];
-		DWORD bytesRead = 0;
-
-		while (ReadFile(stdoutRead, buffer, sizeof(buffer), &bytesRead, nullptr) && bytesRead > 0)
-		{
-			output.append(buffer, bytesRead);
-		}
-
-		CloseHandle(stdoutRead);
+		ReadAllFromPipe(pipes.m_StdoutRead, output);
+		CloseHandle(pipes.m_StdoutRead);
 		writer.join();
 
 		WaitForSingleObject(pi.hProcess, INFINITE);
@@ -661,6 +716,275 @@ namespace
 		bool m_ExpandEnabled = false;
 	};
 
+	// The boolean `Key: true|false` entries: the key and the option it sets.
+	struct BooleanConfigKey
+	{
+		const char* m_Key;
+		bool codeformat::FormatOptions::* m_Option;
+	};
+
+	constexpr BooleanConfigKey BOOLEAN_CONFIG_KEYS[] =
+	{
+		{ "TrailingComma", &codeformat::FormatOptions::m_TrailingComma },
+		{ "BraceOwnLine", &codeformat::FormatOptions::m_BraceOwnLine },
+		{ "BlankBetweenBlocks", &codeformat::FormatOptions::m_BlankBetweenBlocks },
+		{ "BlankBeforeBlocks", &codeformat::FormatOptions::m_BlankBeforeBlocks },
+		{ "BlankAfterFileHeader", &codeformat::FormatOptions::m_BlankAfterFileHeader },
+		{ "BlankBetweenMetaProperties", &codeformat::FormatOptions::m_BlankBetweenMetaProperties },
+		{ "BlankBetweenDeclarations", &codeformat::FormatOptions::m_BlankBetweenDeclarations },
+		{ "BlankBeforeFinalReturn", &codeformat::FormatOptions::m_BlankBeforeFinalReturn },
+		{ "RequiresBraceOwnLine", &codeformat::FormatOptions::m_RequiresBraceOwnLine },
+		{ "AssignmentRhsOwnLine", &codeformat::FormatOptions::m_AssignmentRhsOwnLine },
+		{ "TemplateArgsOwnLine", &codeformat::FormatOptions::m_TemplateArgsOwnLine },
+		{ "TrailingCommentAbove", &codeformat::FormatOptions::m_TrailingCommentAbove },
+		{ "TokenPasteSpaces", &codeformat::FormatOptions::m_TokenPasteSpaces },
+		{ "ConstructorEmptyBody", &codeformat::FormatOptions::m_ConstructorEmptyBody },
+		{ "KeepAuthorBreaks", &codeformat::FormatOptions::m_KeepAuthorBreaks },
+	};
+
+	// `Version: 1` is the only version there is.
+	bool LoadVersionEntry(const codeformat::ConfigEntry& entry, std::string& error)
+	{
+		codeformat::u32 version = 0;
+
+		if (!ReadConfigInteger(entry, version, error))
+		{
+			return false;
+		}
+
+		if (version != 1)
+		{
+			error = "supports only Version: 1";
+
+			return false;
+		}
+
+		return true;
+	}
+
+	bool LoadMaxRoundsEntry(
+		const codeformat::ConfigEntry& entry,
+		codeformat::FormatOptions& options,
+		std::string& error
+	)
+	{
+		if (!ReadConfigInteger(entry, options.m_MaxRounds, error))
+		{
+			return false;
+		}
+
+		if (options.m_MaxRounds == 0)
+		{
+			error = "MaxRounds must be at least 1";
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// ColumnLimit and TabWidth: a whole number of at least 1.
+	bool LoadPositiveIntegerEntry(
+		const codeformat::ConfigEntry& entry,
+		codeformat::u32& target,
+		std::string& error
+	)
+	{
+		if (!ReadConfigInteger(entry, target, error))
+		{
+			return false;
+		}
+
+		if (target == 0)
+		{
+			error = entry.key + " must be at least 1";
+
+			return false;
+		}
+
+		return true;
+	}
+
+	bool LoadParenOwnLineEntry(
+		const codeformat::ConfigEntry& entry,
+		codeformat::FormatOptions& options,
+		std::string& error
+	)
+	{
+		std::string mode;
+
+		if (!ReadConfigString(entry, mode, error))
+		{
+			return false;
+		}
+
+		if (mode == "Off")
+		{
+			options.m_ParenOwnLine = false;
+			options.m_ParenOwnLineMode = codeformat::ParenOwnLineMode::OFF;
+		}
+		else if (mode == "Calls")
+		{
+			options.m_ParenOwnLine = true;
+			options.m_ParenOwnLineMode = codeformat::ParenOwnLineMode::CALLS;
+		}
+		else if (mode == "CallsAndDeclarations")
+		{
+			options.m_ParenOwnLine = true;
+			options.m_ParenOwnLineMode = codeformat::ParenOwnLineMode::CALLS_AND_DECLARATIONS;
+		}
+		else
+		{
+			error = "ParenOwnLine must be Calls, CallsAndDeclarations or Off";
+
+			return false;
+		}
+
+		return true;
+	}
+
+	bool LoadExcludeEntry(
+		const codeformat::ConfigEntry& entry,
+		codeformat::FormatOptions& options,
+		std::string& error
+	)
+	{
+		if (entry.value.kind == codeformat::ConfigValueKind::LIST)
+		{
+			options.m_Exclude = entry.value.list;
+
+			return true;
+		}
+
+		if (entry.value.kind == codeformat::ConfigValueKind::STRING)
+		{
+			// a single folder may be written without brackets
+			options.m_Exclude =
+			{
+				entry.value.text,
+			};
+
+			return true;
+		}
+
+		error = "expects a flow list of folder names";
+
+		return false;
+	}
+
+	// `ExpandInitializer: Enabled | MinFields | MatrixSize | NestedLists`.
+	bool LoadExpandInitializerEntry(
+		const codeformat::ConfigEntry& entry,
+		codeformat::FormatOptions& options,
+		YamlLoadState& state,
+		std::string& error
+	)
+	{
+		// A section with MinFields or MatrixSize switches the pass on; `Enabled: false` switches it off.
+		if (entry.childKey == "Enabled")
+		{
+			state.m_HasExpandEnabled = true;
+
+			return ReadConfigBoolean(entry, state.m_ExpandEnabled, error);
+		}
+
+		if (entry.childKey == "MinFields")
+		{
+			options.m_ExpandInitializer =
+				ReadConfigInteger(entry, options.m_ExpandMinFieldCount, error);
+
+			return options.m_ExpandInitializer;
+		}
+
+		if (entry.childKey == "MatrixSize")
+		{
+			options.m_ExpandInitializer = ReadConfigInteger(entry, options.matrixSize, error);
+
+			return options.m_ExpandInitializer;
+		}
+
+		if (entry.childKey == "NestedLists")
+		{
+			// Like MinFields: asking for the nested-list rule switches the pass on; `Enabled: false` still wins.
+			if (!ReadConfigBoolean(entry, options.m_ExpandNestedLists, error))
+			{
+				return false;
+			}
+
+			options.m_ExpandInitializer =
+				options.m_ExpandInitializer || options.m_ExpandNestedLists;
+
+			return true;
+		}
+
+		error = "ExpandInitializer supports Enabled, MinFields, MatrixSize and NestedLists";
+
+		return false;
+	}
+
+	// The entries that are no plain boolean: sets `handled` when the key is one of them and returns whether it loaded.
+	bool LoadSpecialConfigEntry(
+		const codeformat::ConfigEntry& entry,
+		codeformat::FormatOptions& options,
+		YamlLoadState& state,
+		std::string& error,
+		bool& handled
+	)
+	{
+		handled = true;
+
+		if (entry.key == "Version")
+		{
+			return LoadVersionEntry(entry, error);
+		}
+
+		if (entry.key == "ClangFormat")
+		{
+			std::string path;
+
+			return ReadConfigString(entry, path, error);
+		}
+
+		if (entry.key == "MaxRounds")
+		{
+			return LoadMaxRoundsEntry(entry, options, error);
+		}
+
+		if (entry.key == "ParenOwnLine")
+		{
+			return LoadParenOwnLineEntry(entry, options, error);
+		}
+
+		if (entry.key == "ParenOwnLineMinArguments")
+		{
+			return ReadConfigInteger(entry, options.m_ParenOwnLineMinArguments, error);
+		}
+
+		if (entry.key == "ColumnLimit")
+		{
+			return LoadPositiveIntegerEntry(entry, options.m_ColumnLimit, error);
+		}
+
+		if (entry.key == "TabWidth")
+		{
+			return LoadPositiveIntegerEntry(entry, options.m_TabWidth, error);
+		}
+
+		if (entry.key == "Exclude")
+		{
+			return LoadExcludeEntry(entry, options, error);
+		}
+
+		if (entry.key == "ExpandInitializer")
+		{
+			return LoadExpandInitializerEntry(entry, options, state, error);
+		}
+
+		handled = false;
+
+		return false;
+	}
+
 	bool LoadYamlConfigEntry(
 		const codeformat::ConfigEntry& entry,
 		codeformat::FormatOptions& options,
@@ -676,146 +1000,17 @@ namespace
 			return false;
 		}
 
-		if (entry.key == "Version")
+		for (const BooleanConfigKey& booleanKey : BOOLEAN_CONFIG_KEYS)
 		{
-			codeformat::u32 version = 0;
-
-			if (!entry.childKey.empty() || !ReadConfigInteger(entry, version, error))
+			if (entry.key == booleanKey.m_Key)
 			{
-				return false;
+				return ReadConfigBoolean(entry, options.*(booleanKey.m_Option), error);
 			}
-
-			if (version != 1)
-			{
-				error = "supports only Version: 1";
-
-				return false;
-			}
-
-			return true;
-		}
-
-		if (entry.key == "ClangFormat")
-		{
-			std::string path;
-
-			return entry.childKey.empty() && ReadConfigString(entry, path, error);
-		}
-
-		if (entry.key == "MaxRounds")
-		{
-			if (!entry.childKey.empty() || !ReadConfigInteger(entry, options.m_MaxRounds, error))
-			{
-				return false;
-			}
-
-			if (options.m_MaxRounds == 0)
-			{
-				error = "MaxRounds must be at least 1";
-
-				return false;
-			}
-
-			return true;
-		}
-
-		if (entry.key == "ParenOwnLine")
-		{
-			std::string mode;
-
-			if (!entry.childKey.empty() || !ReadConfigString(entry, mode, error))
-			{
-				return false;
-			}
-
-			if (mode == "Off")
-			{
-				options.m_ParenOwnLine = false;
-				options.m_ParenOwnLineMode = codeformat::ParenOwnLineMode::OFF;
-			}
-			else if (mode == "Calls")
-			{
-				options.m_ParenOwnLine = true;
-				options.m_ParenOwnLineMode = codeformat::ParenOwnLineMode::CALLS;
-			}
-			else if (mode == "CallsAndDeclarations")
-			{
-				options.m_ParenOwnLine = true;
-				options.m_ParenOwnLineMode = codeformat::ParenOwnLineMode::CALLS_AND_DECLARATIONS;
-			}
-			else
-			{
-				error = "ParenOwnLine must be Calls, CallsAndDeclarations or Off";
-
-				return false;
-			}
-
-			return true;
-		}
-
-		if (entry.key == "ParenOwnLineMinArguments")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigInteger(entry, options.m_ParenOwnLineMinArguments, error);
-		}
-
-		if (entry.key == "TrailingComma")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_TrailingComma, error);
-		}
-
-		if (entry.key == "BraceOwnLine")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_BraceOwnLine, error);
-		}
-
-		if (entry.key == "BlankBetweenBlocks")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_BlankBetweenBlocks, error);
-		}
-
-		if (entry.key == "BlankBeforeBlocks")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_BlankBeforeBlocks, error);
-		}
-
-		if (entry.key == "BlankAfterFileHeader")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_BlankAfterFileHeader, error);
-		}
-
-		if (entry.key == "BlankBetweenMetaProperties")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_BlankBetweenMetaProperties, error);
-		}
-
-		if (entry.key == "BlankBetweenDeclarations")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_BlankBetweenDeclarations, error);
-		}
-
-		if (entry.key == "BlankBeforeFinalReturn")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_BlankBeforeFinalReturn, error);
-		}
-
-		if (entry.key == "RequiresBraceOwnLine")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_RequiresBraceOwnLine, error);
 		}
 
 		if (entry.key == "OneOperandPerLine")
 		{
-			if (!entry.childKey.empty() || entry.value.kind != codeformat::ConfigValueKind::LIST)
+			if (entry.value.kind != codeformat::ConfigValueKind::LIST)
 			{
 				error = "expects a flow list";
 
@@ -825,138 +1020,6 @@ namespace
 			options.m_OneOperandPerLine = entry.value.list;
 
 			return true;
-		}
-
-		if (entry.key == "Exclude")
-		{
-			if (!entry.childKey.empty())
-			{
-				error = "expects a flow list";
-
-				return false;
-			}
-
-			if (entry.value.kind == codeformat::ConfigValueKind::LIST)
-			{
-				options.m_Exclude = entry.value.list;
-
-				return true;
-			}
-
-			if (entry.value.kind == codeformat::ConfigValueKind::STRING)
-			{
-				// a single folder may be written without brackets
-				options.m_Exclude =
-				{
-					entry.value.text,
-				};
-
-				return true;
-			}
-
-			error = "expects a flow list of folder names";
-
-			return false;
-		}
-
-		if (entry.key == "AssignmentRhsOwnLine")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_AssignmentRhsOwnLine, error);
-		}
-
-		if (entry.key == "TemplateArgsOwnLine")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_TemplateArgsOwnLine, error);
-		}
-
-		if (entry.key == "TrailingCommentAbove")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_TrailingCommentAbove, error);
-		}
-
-		if (entry.key == "ColumnLimit" || entry.key == "TabWidth")
-		{
-			codeformat::u32& target =
-				entry.key == "ColumnLimit" ? options.m_ColumnLimit : options.m_TabWidth;
-
-			if (!entry.childKey.empty() || !ReadConfigInteger(entry, target, error))
-			{
-				return false;
-			}
-
-			if (target == 0)
-			{
-				error = entry.key + " must be at least 1";
-
-				return false;
-			}
-
-			return true;
-		}
-
-		if (entry.key == "TokenPasteSpaces")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_TokenPasteSpaces, error);
-		}
-
-		if (entry.key == "ConstructorEmptyBody")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_ConstructorEmptyBody, error);
-		}
-
-		if (entry.key == "KeepAuthorBreaks")
-		{
-			return entry.childKey.empty() &&
-				ReadConfigBoolean(entry, options.m_KeepAuthorBreaks, error);
-		}
-
-		if (entry.key == "ExpandInitializer")
-		{
-			// A section with MinFields or MatrixSize switches the pass on; `Enabled: false` switches it off.
-			if (entry.childKey == "Enabled")
-			{
-				state.m_HasExpandEnabled = true;
-
-				return ReadConfigBoolean(entry, state.m_ExpandEnabled, error);
-			}
-
-			if (entry.childKey == "MinFields")
-			{
-				options.m_ExpandInitializer =
-					ReadConfigInteger(entry, options.m_ExpandMinFieldCount, error);
-
-				return options.m_ExpandInitializer;
-			}
-
-			if (entry.childKey == "MatrixSize")
-			{
-				options.m_ExpandInitializer = ReadConfigInteger(entry, options.matrixSize, error);
-
-				return options.m_ExpandInitializer;
-			}
-
-			if (entry.childKey == "NestedLists")
-			{
-				// Like MinFields: asking for the nested-list rule switches the pass on; `Enabled: false` still wins.
-				if (!ReadConfigBoolean(entry, options.m_ExpandNestedLists, error))
-				{
-					return false;
-				}
-
-				options.m_ExpandInitializer =
-					options.m_ExpandInitializer || options.m_ExpandNestedLists;
-
-				return true;
-			}
-
-			error = "ExpandInitializer supports Enabled, MinFields, MatrixSize and NestedLists";
-
-			return false;
 		}
 
 		if (entry.key == "BlankLineGroups")
@@ -974,6 +1037,14 @@ namespace
 				options.m_BlankLineGroupsAroundMultiLineStatements,
 				error
 			);
+		}
+
+		bool handled = false;
+		const bool loaded = LoadSpecialConfigEntry(entry, options, state, error, handled);
+
+		if (handled)
+		{
+			return loaded;
 		}
 
 		error = "unknown key '" + entry.key + "'";
@@ -1250,108 +1321,171 @@ namespace
 			range.first <= range.last;
 	}
 
-	// Returns 0 to continue, otherwise the exit code to stop with.
+	// ParseCommandLine and ApplyOption return 100 + exit code to stop the program, and 0 to go on.
+	constexpr int STOP_CODE_BASE = 100;
+
+	// Options that need no value. False when `arg` is none of them.
+	bool ApplyFlag(const std::string& arg, Config& config)
+	{
+		if (arg == "-i")
+		{
+			config.m_WritesInPlace = true;
+		}
+		else if (arg == "--check")
+		{
+			config.m_IsCheckOnly = true;
+		}
+		else if (arg == "--server")
+		{
+			config.m_IsServerMode = true;
+		}
+		else if (arg == "--stdin" || arg == "-")
+		{
+			config.useStdin = true;
+		}
+		else if (arg == "--no-config")
+		{
+			config.useConfigFile = false;
+		}
+		else if (arg == "--report")
+		{
+			config.m_IsReportMode = true;
+		}
+		else if (arg == "--clang-format")
+		{
+			config.m_ClangFormatExecutable = "clang-format";
+		}
+		else
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	// The --lines=A:B option; returns the stop code (0 to go on).
+	int ApplyLinesOption(const std::string& value, Config& config)
+	{
+		codeformat::LineRange range;
+
+		if (!ParseLineRange(value, range))
+		{
+			std::fprintf(stderr, "codeformat: --lines expects A:B\n");
+
+			return STOP_CODE_BASE + EXIT_ERROR;
+		}
+
+		config.m_Ranges.push_back(range);
+
+		return 0;
+	}
+
+	// The --passes=a,b option; returns the stop code (0 to go on).
+	int ApplyPassesOption(const std::string& value, Config& config)
+	{
+		codeformat::FormatOptions checked;
+
+		if (!SelectPasses(value, checked))
+		{
+			return STOP_CODE_BASE + EXIT_ERROR;
+		}
+
+		config.m_PassLists.push_back(value);
+
+		return 0;
+	}
+
+	// Options with a value, and --help / --list-passes. NOT_AN_OPTION when `arg` is none of them, else the stop code
+	// (0 to go on).
+	int ApplyOption(const std::string& arg, Config& config)
+	{
+		constexpr int NOT_AN_OPTION = -1;
+		std::string value;
+
+		if (arg == "--help" || arg == "-h")
+		{
+			PrintUsage();
+
+			return STOP_CODE_BASE + EXIT_OK;
+		}
+
+		if (arg == "--list-passes")
+		{
+			ListPasses();
+
+			return STOP_CODE_BASE + EXIT_OK;
+		}
+
+		if (TryGetOptionValue(arg, "--lines=", value))
+		{
+			return ApplyLinesOption(value, config);
+		}
+
+		if (TryGetOptionValue(arg, "--passes=", value))
+		{
+			return ApplyPassesOption(value, config);
+		}
+
+		if (TryGetOptionValue(arg, "--assume-filename=", value))
+		{
+			config.assumeFilename = value;
+		}
+		else if (TryGetOptionValue(arg, "--config=", value))
+		{
+			config.configFile = value;
+		}
+		else if (TryGetOptionValue(arg, "--clang-format-style=", value))
+		{
+			g_clangFormatStyle = value;
+		}
+		else if (TryGetOptionValue(arg, "--clang-format=", value))
+		{
+			config.m_ClangFormatExecutable = value;
+		}
+		else if (TryGetOptionValue(arg, "--jobs=", value))
+		{
+			config.m_JobCount = static_cast<unsigned>(std::strtoul(value.c_str(), nullptr, 10));
+		}
+		else
+		{
+			return NOT_AN_OPTION;
+		}
+
+		return 0;
+	}
+
+	// Returns 0 to continue, otherwise 100 + the exit code to stop with.
 	int ParseCommandLine(int argc, char** argv, Config& config)
 	{
 		for (int i = 1; i < argc; ++i)
 		{
 			const std::string arg = argv[i];
-			std::string value;
 
-			if (arg == "-i")
+			if (ApplyFlag(arg, config))
 			{
-				config.m_WritesInPlace = true;
+				continue;
 			}
-			else if (arg == "--check")
-			{
-				config.m_IsCheckOnly = true;
-			}
-			else if (arg == "--server")
-			{
-				config.m_IsServerMode = true;
-			}
-			else if (arg == "--stdin" || arg == "-")
-			{
-				config.useStdin = true;
-			}
-			else if (arg == "--help" || arg == "-h")
-			{
-				PrintUsage();
 
-				return 100 + EXIT_OK;
-			}
-			else if (arg == "--list-passes")
-			{
-				ListPasses();
+			const int optionCode = ApplyOption(arg, config);
 
-				return 100 + EXIT_OK;
-			}
-			else if (TryGetOptionValue(arg, "--assume-filename=", value))
+			if (optionCode > 0)
 			{
-				config.assumeFilename = value;
+				return optionCode;
 			}
-			else if (TryGetOptionValue(arg, "--lines=", value))
-			{
-				codeformat::LineRange range;
 
-				if (!ParseLineRange(value, range))
-				{
-					std::fprintf(stderr, "codeformat: --lines expects A:B\n");
+			if (optionCode == 0)
+			{
+				continue;
+			}
 
-					return 100 + EXIT_ERROR;
-				}
-
-				config.m_Ranges.push_back(range);
-			}
-			else if (TryGetOptionValue(arg, "--passes=", value))
-			{
-				codeformat::FormatOptions checked;
-
-				if (!SelectPasses(value, checked))
-				{
-					return 100 + EXIT_ERROR;
-				}
-
-				config.m_PassLists.push_back(value);
-			}
-			else if (TryGetOptionValue(arg, "--config=", value))
-			{
-				config.configFile = value;
-			}
-			else if (arg == "--no-config")
-			{
-				config.useConfigFile = false;
-			}
-			else if (arg == "--report")
-			{
-				config.m_IsReportMode = true;
-			}
-			else if (TryGetOptionValue(arg, "--clang-format-style=", value))
-			{
-				g_clangFormatStyle = value;
-			}
-			else if (arg == "--clang-format")
-			{
-				config.m_ClangFormatExecutable = "clang-format";
-			}
-			else if (TryGetOptionValue(arg, "--clang-format=", value))
-			{
-				config.m_ClangFormatExecutable = value;
-			}
-			else if (TryGetOptionValue(arg, "--jobs=", value))
-			{
-				config.m_JobCount = static_cast<unsigned>(std::strtoul(value.c_str(), nullptr, 10));
-			}
-			else if (arg.size() > 1 && arg[0] == '-')
+			if (arg.size() > 1 && arg[0] == '-')
 			{
 				std::fprintf(stderr, "codeformat: unknown option '%s'\n", arg.c_str());
 
-				return 100 + EXIT_ERROR;
+				return STOP_CODE_BASE + EXIT_ERROR;
 			}
-			else
-			{
-				config.m_Files.push_back(arg);
-			}
+
+			config.m_Files.push_back(arg);
 		}
 
 		return 0;
@@ -1488,6 +1622,12 @@ namespace
 	// A header that cannot be read is answered with E and ends the server: the bytes after it cannot be told from headers.
 	using Documents = std::map<std::string, codeformat::Document>;
 
+	// Room for the longest header line a request carries.
+	constexpr std::size_t SERVER_HEADER_BYTES = 128;
+
+	// Upper bound of one edit's `<offset> <remove> <textLen>` line: three 10-digit numbers, two blanks and a newline.
+	constexpr std::size_t MAX_EDIT_HEADER_BYTES = 33;
+
 	bool ReadExact(std::string& into, unsigned long size)
 	{
 		into.resize(size);
@@ -1502,6 +1642,79 @@ namespace
 		std::fflush(stdout);
 	}
 
+	// What a document request header (an O, C or G line) says.
+	struct DocumentRequestHeader
+	{
+		char m_Type = 0;
+		unsigned long m_IdLength = 0;
+		unsigned long m_First = 0; // O: text length; C: byte offset; G: first line
+		unsigned long m_Second = 0; // C: bytes to remove; G: last line
+		unsigned long m_BodyLength = 0; // bytes of text that follow the id
+	};
+
+	// False when the header does not carry the numbers its type needs.
+	bool ParseDocumentRequestHeader(const char* header, DocumentRequestHeader& request)
+	{
+		unsigned long thirdNumber = 0;
+		int parsedCount = 0;
+		int expectedCount = 0;
+		request.m_Type = header[0];
+
+		if (request.m_Type == 'O')
+		{
+			parsedCount = std::sscanf(header, "O %lu %lu", &request.m_IdLength, &request.m_First);
+			expectedCount = 2;
+			request.m_BodyLength = request.m_First;
+		}
+		else if (request.m_Type == 'C')
+		{
+			parsedCount = std::sscanf
+			(
+				header,
+				"C %lu %lu %lu %lu",
+				&request.m_IdLength,
+				&request.m_First,
+				&request.m_Second,
+				&thirdNumber
+			);
+
+			expectedCount = 4;
+			request.m_BodyLength = thirdNumber;
+		}
+		else
+		{
+			parsedCount = std::sscanf
+			(
+				header,
+				"G %lu %lu %lu",
+				&request.m_IdLength,
+				&request.m_First,
+				&request.m_Second
+			);
+
+			expectedCount = 3;
+		}
+
+		return parsedCount == expectedCount;
+	}
+
+	// One `<offset> <remove> <textLen>` line and the text bytes per edit.
+	std::string SerializeEdits(const codeformat::EditTable& edits)
+	{
+		std::string payload;
+		payload.reserve(edits.m_TextPool.size() + edits.Count() * MAX_EDIT_HEADER_BYTES);
+
+		for (codeformat::u32 e = 0; e < edits.Count(); ++e)
+		{
+			payload += std::to_string(edits.offset[e]) + " " +
+				std::to_string(edits.m_RemoveLengths[e]) + " " +
+				std::to_string(edits.m_TextLengths[e]) + "\n";
+			payload.append(edits.m_TextPool, edits.m_TextOffsets[e], edits.m_TextLengths[e]);
+		}
+
+		return payload;
+	}
+
 	// False when the server cannot go on: the request's bytes did not arrive, or its header cannot be read.
 	bool HandleDocumentRequest(
 		const codeformat::FormatOptions& serverOptions,
@@ -1511,56 +1724,24 @@ namespace
 		codeformat::EditTable& edits
 	)
 	{
-		unsigned long idLength = 0;
-		unsigned long a = 0;
-		unsigned long b = 0;
-		unsigned long thirdNumber = 0;
-		std::string id;
-		std::string body;
-		const char requestType = header[0];
-		int parsedCount = 0;
-		int expectedCount = 0;
+		DocumentRequestHeader request;
 
-		if (requestType == 'O')
-		{
-			parsedCount = std::sscanf(header, "O %lu %lu", &idLength, &a);
-			expectedCount = 2;
-		}
-		else if (requestType == 'C')
-		{
-			parsedCount = std::sscanf(header, "C %lu %lu %lu %lu", &idLength, &a, &b, &thirdNumber);
-			expectedCount = 4;
-		}
-		else
-		{
-			parsedCount = std::sscanf(header, "G %lu %lu %lu", &idLength, &a, &b);
-			expectedCount = 3;
-		}
-
-		if (parsedCount != expectedCount)
+		if (!ParseDocumentRequestHeader(header, request))
 		{
 			Reply("E", "bad request");
 
 			return false;
 		}
 
-		unsigned long bodyLength = 0;
+		std::string id;
+		std::string body;
 
-		if (requestType == 'O')
-		{
-			bodyLength = a;
-		}
-		else if (requestType == 'C')
-		{
-			bodyLength = thirdNumber;
-		}
-
-		if (!ReadExact(id, idLength) || !ReadExact(body, bodyLength))
+		if (!ReadExact(id, request.m_IdLength) || !ReadExact(body, request.m_BodyLength))
 		{
 			return false;
 		}
 
-		if (requestType == 'O')
+		if (request.m_Type == 'O')
 		{
 			documents[id].SetText(std::move(body));
 			Reply("K", "");
@@ -1577,10 +1758,14 @@ namespace
 			return true;
 		}
 
-		if (requestType == 'C')
+		if (request.m_Type == 'C')
 		{
-			it->second
-				.ApplyEdit(static_cast<codeformat::u32>(a), static_cast<codeformat::u32>(b), body);
+			it->second.ApplyEdit
+			(
+				static_cast<codeformat::u32>(request.m_First),
+				static_cast<codeformat::u32>(request.m_Second),
+				body
+			);
 
 			Reply("K", "");
 
@@ -1596,21 +1781,121 @@ namespace
 
 		codeformat::FormatOptions options = serverOptions;
 		options.ranges.clear();
-		options.ranges.push_back({ static_cast<codeformat::u32>(a),
-								   static_cast<codeformat::u32>(b) });
+		options.ranges.push_back({ static_cast<codeformat::u32>(request.m_First),
+								   static_cast<codeformat::u32>(request.m_Second) });
 
 		it->second.FormatRange(options, work, edits);
-		std::string payload;
+		Reply("X", SerializeEdits(edits));
 
-		for (codeformat::u32 e = 0; e < edits.Count(); ++e)
+		return true;
+	}
+
+	// The pipeline settings an editor must follow to give the command line's result: one `Name value` per line.
+	void ReplyPipelineSettings(const codeformat::FormatOptions& serverOptions)
+	{
+		std::string answer = "MaxRounds " + std::to_string(serverOptions.m_MaxRounds) + "\n";
+
+		if (serverOptions.m_KeepAuthorBreaks)
 		{
-			payload += std::to_string(edits.offset[e]) + " " +
-				std::to_string(edits.m_RemoveLengths[e]) + " " +
-				std::to_string(edits.m_TextLengths[e]) + "\n";
-			payload.append(edits.m_TextPool, edits.m_TextOffsets[e], edits.m_TextLengths[e]);
+			// the editor sends the original text only after this line
+			answer += "KeepAuthorBreaks 1\n";
 		}
 
-		Reply("X", payload);
+		std::printf("R %zu 0\n%s", answer.size(), answer.c_str());
+		std::fflush(stdout);
+	}
+
+	// Buffers every format request reuses, so a warm server allocates nothing.
+	struct ServerBuffers
+	{
+		std::string m_Name;
+		std::string m_Text;
+		std::string m_Original;
+		std::string m_Restored;
+		std::string m_Out;
+	};
+
+	// Formats the text of one `F` request (header already read); false when the server cannot go on.
+	bool HandleFormatRequest(
+		const codeformat::FormatOptions& serverOptions,
+		const char* header,
+		codeformat::Workspace& work,
+		ServerBuffers& buffers
+	)
+	{
+		unsigned long nameLength = 0;
+		unsigned long textLength = 0;
+		unsigned long first = 0;
+		unsigned long last = 0;
+		unsigned long originalLength = 0;
+		const int fieldCount = std::sscanf
+		(
+			header,
+			"F %lu %lu %lu %lu %lu",
+			&nameLength,
+			&textLength,
+			&first,
+			&last,
+			&originalLength
+		);
+
+		if (fieldCount != 4 && fieldCount != 5)
+		{
+			Reply("E", "bad request");
+
+			return false;
+		}
+
+		std::string& name = buffers.m_Name;
+		std::string& text = buffers.m_Text;
+		name.resize(nameLength);
+		text.resize(textLength);
+
+		if ((nameLength > 0 && std::fread(name.data(), 1, nameLength, stdin) != nameLength) ||
+			(textLength > 0 && std::fread(text.data(), 1, textLength, stdin) != textLength) ||
+			!ReadExact(buffers.m_Original, originalLength))
+		{
+			return false;
+		}
+
+		if (IsFileExcluded(serverOptions, name))
+		{
+			std::printf("R %zu 0\n", text.size()); // excluded: the text comes back unchanged
+			std::fwrite(text.data(), 1, text.size(), stdout);
+			std::fflush(stdout);
+
+			return true;
+		}
+
+		codeformat::FormatOptions options = serverOptions;
+		options.m_IsHeaderFile = IsHeaderFileName(name);
+		options.ranges.clear();
+
+		if (first != 0 || last != 0)
+		{
+			options.ranges.push_back({ static_cast<codeformat::u32>(first),
+									   static_cast<codeformat::u32>(last) });
+		}
+
+		bool changed = codeformat::Format(text, options, work, buffers.m_Out);
+		const std::string* answer = changed ? &buffers.m_Out : &text;
+
+		if (options.m_KeepAuthorBreaks && options.ranges.empty() && !buffers.m_Original.empty())
+		{
+			codeformat::AuthorBreaks authorBreaks;
+			codeformat::RecordAuthorBreaks(buffers.m_Original, options, authorBreaks);
+
+			if (codeformat::RestoreAuthorBreaks(*answer, authorBreaks, buffers.m_Restored))
+			{
+				answer = &buffers.m_Restored;
+				changed = buffers.m_Restored != text;
+			}
+		}
+
+		const std::string& result = *answer;
+		std::printf("R %zu %d\n", result.size(), changed ? 1 : 0);
+		std::fwrite(result.data(), 1, result.size(), stdout);
+		std::fflush(stdout);
 
 		return true;
 	}
@@ -1620,154 +1905,105 @@ namespace
 		Documents documents;
 		codeformat::EditTable scratchEdits;
 		codeformat::Workspace work;
-		std::string name;
-		std::string text;
-		std::string original;
-		std::string restored;
-		std::string out;
-		char header[128];
+		ServerBuffers buffers;
+		char header[SERVER_HEADER_BYTES];
 
 		while (std::fgets(header, sizeof(header), stdin))
 		{
 			if (header[0] == 'P')
 			{
-				// The pipeline settings an editor must follow to give the command line's result: one `Name value` per line.
-				std::string answer =
-					"MaxRounds " + std::to_string(serverOptions.m_MaxRounds) + "\n";
-
-				if (serverOptions.m_KeepAuthorBreaks)
-				{
-					// the editor sends the original text only after this line
-					answer += "KeepAuthorBreaks 1\n";
-				}
-
-				std::printf("R %zu 0\n%s", answer.size(), answer.c_str());
-				std::fflush(stdout);
-				continue;
-			}
-
-			if (header[0] == 'O' || header[0] == 'C' || header[0] == 'G')
-			{
-				if (!HandleDocumentRequest(serverOptions, header, documents, work, scratchEdits))
-				{
-					return EXIT_ERROR;
-				}
+				ReplyPipelineSettings(serverOptions);
 
 				continue;
 			}
 
-			unsigned long nameLength = 0;
-			unsigned long textLength = 0;
-			unsigned long first = 0;
-			unsigned long last = 0;
-			unsigned long originalLength = 0;
-			const int fieldCount = std::sscanf
-			(
-				header,
-				"F %lu %lu %lu %lu %lu",
-				&nameLength,
-				&textLength,
-				&first,
-				&last,
-				&originalLength
-			);
+			const bool isDocumentRequest = header[0] == 'O' || header[0] == 'C' || header[0] == 'G';
+			const bool canGoOn = isDocumentRequest
+				? HandleDocumentRequest(serverOptions, header, documents, work, scratchEdits)
+				: HandleFormatRequest(serverOptions, header, work, buffers);
 
-			if (fieldCount != 4 && fieldCount != 5)
-			{
-				Reply("E", "bad request");
-
-				return EXIT_ERROR;
-			}
-
-			name.resize(nameLength);
-			text.resize(textLength);
-
-			if ((nameLength > 0 && std::fread(name.data(), 1, nameLength, stdin) != nameLength) ||
-				(textLength > 0 && std::fread(text.data(), 1, textLength, stdin) != textLength) ||
-				!ReadExact(original, originalLength))
+			if (!canGoOn)
 			{
 				return EXIT_ERROR;
 			}
-
-			if (IsFileExcluded(serverOptions, name))
-			{
-				std::printf("R %zu 0\n", text.size()); // excluded: the text comes back unchanged
-				std::fwrite(text.data(), 1, text.size(), stdout);
-				std::fflush(stdout);
-				continue;
-			}
-
-			codeformat::FormatOptions options = serverOptions;
-			options.m_IsHeaderFile = IsHeaderFileName(name);
-			options.ranges.clear();
-
-			if (first != 0 || last != 0)
-			{
-				options.ranges.push_back({ static_cast<codeformat::u32>(first),
-										   static_cast<codeformat::u32>(last) });
-			}
-
-			bool changed = codeformat::Format(text, options, work, out);
-			const std::string* answer = changed ? &out : &text;
-
-			if (options.m_KeepAuthorBreaks && options.ranges.empty() && !original.empty())
-			{
-				codeformat::AuthorBreaks authorBreaks;
-				codeformat::RecordAuthorBreaks(original, options, authorBreaks);
-
-				if (codeformat::RestoreAuthorBreaks(*answer, authorBreaks, restored))
-				{
-					answer = &restored;
-					changed = restored != text;
-				}
-			}
-
-			const std::string& result = *answer;
-			std::printf("R %zu %d\n", result.size(), changed ? 1 : 0);
-			std::fwrite(result.data(), 1, result.size(), stdout);
-			std::fflush(stdout);
 		}
 
 		return EXIT_OK;
 	}
-} // namespace
 
-// --report: for every enabled pass, on its own (after clang-format when --clang-format is given): in how many files it
-// would change something, how many edits that is and on how many distinct lines. Tab separated, one row per pass.
-int RunReport(const Config& config)
-{
-	struct Row
+	// One row of --report: what one pass would change.
+	struct PassReportRow
 	{
 		std::size_t files = 0;
 		std::size_t edits = 0;
 		std::size_t lines = 0;
 	};
-	FileOptions fileOptions;
 
-	if (!LoadFileOptions(config, fileOptions))
+	// How --report fared with one file.
+	enum class ReportFileResult : codeformat::u8
 	{
-		return EXIT_ERROR;
-	}
+		SKIPPED,
+		FAILED,
+		SCANNED,
+	};
 
-	if (config.m_Files.empty()) // no file: list the passes the current folder's settings enable
+	// Runs every enabled pass alone over `text` and adds what it would change to `rows`.
+	void CountPassEdits(
+		const std::string& text,
+		const codeformat::FormatOptions& options,
+		codeformat::Workspace& work,
+		std::string& out,
+		std::vector<PassReportRow>& rows
+	)
 	{
-		fileOptions.m_Options.emplace_back();
-		const std::filesystem::path path = ConfigPathFor(config, std::filesystem::current_path());
+		codeformat::FormatOptions only = options;
+		std::vector<codeformat::u32> distinctLines;
 
-		if (!LoadOptions(config, path, fileOptions.m_Options.back()))
+		for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
 		{
-			return EXIT_ERROR;
+			if (!(options.*(codeformat::PassAt(i).m_EnabledFlag)))
+			{
+				continue;
+			}
+
+			for (std::size_t k = 0; k < codeformat::PassCount(); ++k)
+			{
+				only.*(codeformat::PassAt(k).m_EnabledFlag) = k == i;
+			}
+
+			codeformat::Format(text, only, work, out);
+			const codeformat::EditTable& edits = work.m_Edits;
+
+			if (edits.Count() == 0)
+			{
+				continue;
+			}
+
+			distinctLines.assign(edits.line.begin(), edits.line.end());
+			std::sort(distinctLines.begin(), distinctLines.end());
+			distinctLines.erase
+			(
+				std::unique(distinctLines.begin(), distinctLines.end()),
+				distinctLines.end()
+			);
+
+			rows[i].files += 1;
+			rows[i].edits += edits.Count();
+			rows[i].lines += distinctLines.size();
 		}
 	}
-	std::vector<Row> rows(codeformat::PassCount());
-	codeformat::Workspace work;
-	std::string text;
-	std::string scratch;
-	std::string out;
-	std::size_t scannedFileCount = 0;
-	int exitCode = EXIT_OK;
 
-	for (std::size_t file = 0; file < config.m_Files.size(); ++file)
+	// --report for one file: read it, run clang-format when asked, count what each pass would change.
+	ReportFileResult ReportFile(
+		const Config& config,
+		const FileOptions& fileOptions,
+		std::size_t file,
+		codeformat::Workspace& work,
+		std::string& text,
+		std::string& scratch,
+		std::string& out,
+		std::vector<PassReportRow>& rows
+	)
 	{
 		const std::string& path = config.m_Files[file];
 		codeformat::FormatOptions options =
@@ -1776,14 +2012,14 @@ int RunReport(const Config& config)
 
 		if (IsFileExcluded(options, path))
 		{
-			continue;
+			return ReportFileResult::SKIPPED;
 		}
 
 		if (!ReadFileContents(path, text))
 		{
 			std::fprintf(stderr, "codeformat: cannot read %s\n", path.c_str());
-			exitCode = EXIT_ERROR;
-			continue;
+
+			return ReportFileResult::FAILED;
 		}
 
 		const std::string* current = &text;
@@ -1798,109 +2034,106 @@ int RunReport(const Config& config)
 			if (!isFormatted)
 			{
 				std::fprintf(stderr, "codeformat: clang-format failed on %s\n", path.c_str());
-				exitCode = EXIT_ERROR;
-				continue;
+
+				return ReportFileResult::FAILED;
 			}
 
 			current = &scratch;
 		}
 
-		++scannedFileCount;
+		CountPassEdits(*current, options, work, out, rows);
 
-		for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
-		{
-			if (!(options.*(codeformat::PassAt(i).m_EnabledFlag)))
-			{
-				continue;
-			}
-
-			codeformat::FormatOptions only = options;
-
-			for (std::size_t k = 0; k < codeformat::PassCount(); ++k)
-			{
-				only.*(codeformat::PassAt(k).m_EnabledFlag) = k == i;
-			}
-
-			codeformat::Format(*current, only, work, out);
-
-			if (work.m_Edits.Count() > 0)
-			{
-				const std::set<codeformat::u32> lines
-				(
-					work.m_Edits.line.begin(),
-					work.m_Edits.line.end()
-				);
-
-				rows[i].files += 1;
-				rows[i].edits += work.m_Edits.Count();
-				rows[i].lines += lines.size();
-			}
-		}
+		return ReportFileResult::SCANNED;
 	}
 
-	std::printf("pass\tfiles\tedits\tlines\n");
-
-	for (std::size_t i = 0; i < rows.size(); ++i)
+	// The report table: a row for every pass that is on in at least one of the option sets, then the scanned count.
+	void PrintPassReport(
+		const std::vector<PassReportRow>& rows,
+		const FileOptions& fileOptions,
+		std::size_t scannedFileCount
+	)
 	{
-		const bool isEnabled = std::any_of
-		(
-			fileOptions.m_Options.begin(),
-			fileOptions.m_Options.end(),
-			[i](const codeformat::FormatOptions& options)
-			{
-				return options.*(codeformat::PassAt(i).m_EnabledFlag);
-			}
-		);
+		std::printf("pass\tfiles\tedits\tlines\n");
 
-		if (isEnabled)
+		for (std::size_t i = 0; i < rows.size(); ++i)
 		{
-			std::printf
+			const bool isEnabled = std::any_of
 			(
-				"%s\t%zu\t%zu\t%zu\n",
-				codeformat::PassAt(i).m_Name,
-				rows[i].files,
-				rows[i].edits,
-				rows[i].lines
+				fileOptions.m_Options.begin(),
+				fileOptions.m_Options.end(),
+				[i](const codeformat::FormatOptions& options)
+				{
+					return options.*(codeformat::PassAt(i).m_EnabledFlag);
+				}
 			);
+
+			if (isEnabled)
+			{
+				std::printf
+				(
+					"%s\t%zu\t%zu\t%zu\n",
+					codeformat::PassAt(i).m_Name,
+					rows[i].files,
+					rows[i].edits,
+					rows[i].lines
+				);
+			}
 		}
+
+		std::printf("scanned\t%zu\t\t\n", scannedFileCount);
 	}
 
-	std::printf("scanned\t%zu\t\t\n", scannedFileCount);
-
-	return exitCode;
-}
-
-int main(int argc, char** argv)
-{
-#ifdef _WIN32
-	_setmode(_fileno(stdout), _O_BINARY);
-	_setmode(_fileno(stdin), _O_BINARY);
-#endif
-	Config config;
-
-	if (const int code = ParseCommandLine(argc, argv, config))
+	// --report: for every enabled pass, on its own (after clang-format when --clang-format is given): in how many files it
+	// would change something, how many edits that is and on how many distinct lines. Tab separated, one row per pass.
+	int RunReport(const Config& config)
 	{
-		return code - 100;
-	}
+		FileOptions fileOptions;
 
-	if (config.m_IsServerMode)
-	{
-		codeformat::FormatOptions options;
-
-		if (!LoadOptions(config, ConfigPathFor(config, std::filesystem::current_path()), options))
+		if (!LoadFileOptions(config, fileOptions))
 		{
 			return EXIT_ERROR;
 		}
 
-		return RunServer(options);
+		if (config.m_Files.empty()) // no file: list the passes the current folder's settings enable
+		{
+			fileOptions.m_Options.emplace_back();
+			const std::filesystem::path path =
+				ConfigPathFor(config, std::filesystem::current_path());
+
+			if (!LoadOptions(config, path, fileOptions.m_Options.back()))
+			{
+				return EXIT_ERROR;
+			}
+		}
+
+		std::vector<PassReportRow> rows(codeformat::PassCount());
+		codeformat::Workspace work;
+		std::string text;
+		std::string scratch;
+		std::string out;
+		std::size_t scannedFileCount = 0;
+		int exitCode = EXIT_OK;
+
+		for (std::size_t file = 0; file < config.m_Files.size(); ++file)
+		{
+			const ReportFileResult result =
+				ReportFile(config, fileOptions, file, work, text, scratch, out, rows);
+
+			scannedFileCount += result == ReportFileResult::SCANNED ? 1 : 0;
+
+			if (result == ReportFileResult::FAILED)
+			{
+				exitCode = EXIT_ERROR;
+			}
+		}
+
+		PrintPassReport(rows, fileOptions, scannedFileCount);
+
+		return exitCode;
 	}
 
-	if (config.m_IsReportMode)
-	{
-		return RunReport(config);
-	}
-
-	if (config.useStdin)
+	// --stdin: formats the text from stdin as the file named by --assume-filename.
+	int RunStdin(const Config& config)
 	{
 		std::string text;
 		std::string out;
@@ -1942,99 +2175,169 @@ int main(int argc, char** argv)
 		return EXIT_OK;
 	}
 
-	if (config.m_Files.empty())
+	// Formats every file of the command line on the worker threads; `changed` and `failed` get one flag per file and
+	// `outputs` the formatted text (written in place instead when -i is given).
+	void FormatFilesInParallel(
+		const Config& config,
+		const FileOptions& fileOptions,
+		std::vector<unsigned char>& changed,
+		std::vector<unsigned char>& failed,
+		std::vector<std::string>& outputs
+	)
 	{
-		PrintUsage();
+		const std::size_t fileCount = config.m_Files.size();
+		const unsigned workers = toolscommon::ResolveWorkerCount(config.m_JobCount, fileCount);
+		std::vector<codeformat::Workspace> workspaces(workers);
 
-		return EXIT_ERROR;
-	}
-
-	if (!config.m_WritesInPlace && !config.m_IsCheckOnly && config.m_Files.size() > 1)
-	{
-		std::fprintf(stderr, "codeformat: several files need -i or --check\n");
-
-		return EXIT_ERROR;
-	}
-
-	FileOptions fileOptions;
-
-	if (!LoadFileOptions(config, fileOptions))
-	{
-		return EXIT_ERROR;
-	}
-
-	const std::size_t fileCount = config.m_Files.size();
-	std::vector<unsigned char> changed(fileCount, 0);
-	std::vector<unsigned char> failed(fileCount, 0);
-	std::atomic<bool> anyFailure{ false };
-	const unsigned workers = toolscommon::ResolveWorkerCount(config.m_JobCount, fileCount);
-	std::vector<codeformat::Workspace> workspaces(workers);
-	std::vector<std::string> outputs(fileCount);
-
-	toolscommon::ParallelFor
-	(
-		fileCount,
-		workers,
-		[&](std::size_t index, unsigned worker)
-		{
-			std::string text;
-			std::string scratch;
-			bool didChange = false;
-
-			if (!ReadFileContents(config.m_Files[index], text) ||
-				!FormatPipeline
-				(
-					config,
-					fileOptions.m_Options[fileOptions.m_OptionIndexes[index]],
-					config.m_Files[index],
-					text,
-					workspaces[worker],
-					outputs[index],
-					scratch,
-					didChange
-				))
+		toolscommon::ParallelFor
+		(
+			fileCount,
+			workers,
+			[&](std::size_t index, unsigned worker)
 			{
-				failed[index] = 1;
-				anyFailure = true;
+				std::string text;
+				std::string scratch;
+				bool didChange = false;
 
-				return;
-			}
-
-			changed[index] = didChange ? 1 : 0;
-
-			if (didChange && config.m_WritesInPlace && !config.m_IsCheckOnly)
-			{
-				if (!WriteFileContents(config.m_Files[index], outputs[index]))
+				if (!ReadFileContents(config.m_Files[index], text) ||
+					!FormatPipeline
+					(
+						config,
+						fileOptions.m_Options[fileOptions.m_OptionIndexes[index]],
+						config.m_Files[index],
+						text,
+						workspaces[worker],
+						outputs[index],
+						scratch,
+						didChange
+					))
 				{
 					failed[index] = 1;
-					anyFailure = true;
+
+					return;
 				}
 
-				outputs[index].clear();
+				changed[index] = didChange ? 1 : 0;
+
+				if (didChange && config.m_WritesInPlace && !config.m_IsCheckOnly)
+				{
+					if (!WriteFileContents(config.m_Files[index], outputs[index]))
+					{
+						failed[index] = 1;
+					}
+
+					outputs[index].clear();
+				}
 			}
-		}
-	);
-
-	int exitCode = EXIT_OK;
-
-	for (std::size_t i = 0; i < fileCount; ++i)
-	{
-		if (failed[i])
-		{
-			std::fprintf(stderr, "codeformat: cannot process '%s'\n", config.m_Files[i].c_str());
-			exitCode = EXIT_ERROR;
-		}
-		else if (config.m_IsCheckOnly && changed[i])
-		{
-			std::printf("%s\n", config.m_Files[i].c_str());
-			exitCode = exitCode == EXIT_ERROR ? exitCode : EXIT_CHANGES;
-		}
-		else if (!config.m_WritesInPlace && !config.m_IsCheckOnly)
-		{
-			const std::string& data = outputs[i];
-			std::fwrite(data.data(), 1, data.size(), stdout);
-		}
+		);
 	}
 
-	return exitCode;
+	// Reports the outcome per file in command-line order and returns the exit code.
+	int ReportFileOutcomes(
+		const Config& config,
+		const std::vector<unsigned char>& changed,
+		const std::vector<unsigned char>& failed,
+		const std::vector<std::string>& outputs
+	)
+	{
+		int exitCode = EXIT_OK;
+
+		for (std::size_t i = 0; i < config.m_Files.size(); ++i)
+		{
+			if (failed[i])
+			{
+				std::fprintf
+				(
+					stderr,
+					"codeformat: cannot process '%s'\n",
+					config.m_Files[i].c_str()
+				);
+
+				exitCode = EXIT_ERROR;
+			}
+			else if (config.m_IsCheckOnly && changed[i])
+			{
+				std::printf("%s\n", config.m_Files[i].c_str());
+				exitCode = exitCode == EXIT_ERROR ? exitCode : EXIT_CHANGES;
+			}
+			else if (!config.m_WritesInPlace && !config.m_IsCheckOnly)
+			{
+				const std::string& data = outputs[i];
+				std::fwrite(data.data(), 1, data.size(), stdout);
+			}
+		}
+
+		return exitCode;
+	}
+
+	// The files on the command line, formatted in parallel.
+	int RunFiles(const Config& config)
+	{
+		if (config.m_Files.empty())
+		{
+			PrintUsage();
+
+			return EXIT_ERROR;
+		}
+
+		if (!config.m_WritesInPlace && !config.m_IsCheckOnly && config.m_Files.size() > 1)
+		{
+			std::fprintf(stderr, "codeformat: several files need -i or --check\n");
+
+			return EXIT_ERROR;
+		}
+
+		FileOptions fileOptions;
+
+		if (!LoadFileOptions(config, fileOptions))
+		{
+			return EXIT_ERROR;
+		}
+
+		const std::size_t fileCount = config.m_Files.size();
+		std::vector<unsigned char> changed(fileCount, 0);
+		std::vector<unsigned char> failed(fileCount, 0);
+		std::vector<std::string> outputs(fileCount);
+		FormatFilesInParallel(config, fileOptions, changed, failed, outputs);
+
+		return ReportFileOutcomes(config, changed, failed, outputs);
+	}
+} // namespace
+
+int main(int argc, char** argv)
+{
+#ifdef _WIN32
+	_setmode(_fileno(stdout), _O_BINARY);
+	_setmode(_fileno(stdin), _O_BINARY);
+#endif
+	Config config;
+
+	if (const int code = ParseCommandLine(argc, argv, config))
+	{
+		return code - STOP_CODE_BASE;
+	}
+
+	if (config.m_IsServerMode)
+	{
+		codeformat::FormatOptions options;
+
+		if (!LoadOptions(config, ConfigPathFor(config, std::filesystem::current_path()), options))
+		{
+			return EXIT_ERROR;
+		}
+
+		return RunServer(options);
+	}
+
+	if (config.m_IsReportMode)
+	{
+		return RunReport(config);
+	}
+
+	if (config.useStdin)
+	{
+		return RunStdin(config);
+	}
+
+	return RunFiles(config);
 }

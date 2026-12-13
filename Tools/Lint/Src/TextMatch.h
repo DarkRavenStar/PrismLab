@@ -1,0 +1,129 @@
+// Tools/Lint/Src/TextMatch.h
+// The small matching steps the hand-written ports of Tools/lint.py's regular expressions are built from: a word at an offset,
+// \b on either side, a run of whitespace or word characters, a [[attribute]], and a finditer-style loop over the offsets of
+// the bytes a pattern can start with (SimdScan finds them). Every step is bounds-checked: an offset past the end matches
+// nothing.
+
+#pragma once
+
+#include <cstddef>
+#include <string_view>
+
+#include "CppText.h"
+#include "SimdScan.h"
+
+namespace prismlint::textmatch
+{
+	constexpr std::size_t NPOS = std::string_view::npos;
+
+	inline bool StartsAt(std::string_view text, std::size_t at, std::string_view word)
+	{
+		return at <= text.size() && text.substr(at).starts_with(word);
+	}
+
+	inline bool CharAt(std::string_view text, std::size_t at, char c)
+	{
+		return at < text.size() && text[at] == c;
+	}
+
+	// \b before `at` (the byte at `at` being a word character).
+	inline bool BoundaryBefore(std::string_view text, std::size_t at)
+	{
+		return at == 0 || !IsWord(static_cast<unsigned char>(text[at - 1]));
+	}
+
+	// \b after a word that ends at `at`.
+	inline bool BoundaryAfter(std::string_view text, std::size_t at)
+	{
+		return at >= text.size() || !IsWord(static_cast<unsigned char>(text[at]));
+	}
+
+	// `word` at `at` followed by \b.
+	inline bool WordAt(std::string_view text, std::size_t at, std::string_view word)
+	{
+		return StartsAt(text, at, word) && BoundaryAfter(text, at + word.size());
+	}
+
+	inline bool IsSpaceAt(std::string_view text, std::size_t at)
+	{
+		return at < text.size() && IsSpace(static_cast<unsigned char>(text[at]));
+	}
+
+	inline bool IsIdentifierStartAt(std::string_view text, std::size_t at)
+	{
+		return at < text.size() && IsIdentifierStart(static_cast<unsigned char>(text[at]));
+	}
+
+	inline std::size_t SkipSpaces(std::string_view text, std::size_t at)
+	{
+		while (IsSpaceAt(text, at))
+		{
+			++at;
+		}
+
+		return at;
+	}
+
+	inline std::size_t WordEnd(std::string_view text, std::size_t at)
+	{
+		while (at < text.size() && IsWord(static_cast<unsigned char>(text[at])))
+		{
+			++at;
+		}
+
+		return at;
+	}
+
+	// \[\[[^\]]*\]\] at `at`: the offset just past it, or NPOS.
+	inline std::size_t AttributeEnd(std::string_view text, std::size_t at)
+	{
+		if (!StartsAt(text, at, "[["))
+		{
+			return NPOS;
+		}
+
+		const std::size_t close = text.find(']', at + 2);
+
+		return close != NPOS && StartsAt(text, close, "]]") ? close + 2 : NPOS;
+	}
+
+	// (?:\[\[[^\]]*\]\]\s*|alignas\s*\([^()]*\)\s*)* at `at`: the offset after the attributes and alignas specifiers.
+	inline std::size_t SkipTypeAttributes(std::string_view text, std::size_t at)
+	{
+		while (true)
+		{
+			const std::size_t attribute = AttributeEnd(text, at);
+			const std::size_t open = SkipSpaces(text, at + 7);
+			const std::size_t close =
+				CharAt(text, open, '(') ? text.find_first_of("()", open + 1) : NPOS;
+
+			if (attribute != NPOS)
+			{
+				at = SkipSpaces(text, attribute);
+			}
+			else if (StartsAt(text, at, "alignas") && close != NPOS && text[close] == ')')
+			{
+				at = SkipSpaces(text, close + 1);
+			}
+			else
+			{
+				return at;
+			}
+		}
+	}
+
+	// Python's re.finditer for a pattern whose matches start with one of `firstBytes`: calls match(offset) at each candidate
+	// offset; a match returns the offset where it ends (the scan goes on there), a miss NPOS (the scan goes on one further).
+	template <class Match>
+	void FindAll(std::string_view text, const simdscan::ByteSet& firstBytes, Match&& match)
+	{
+		std::size_t at = simdscan::FindFirstOf(text, 0, firstBytes);
+
+		while (at < text.size())
+		{
+			const std::size_t end = match(at);
+			const std::size_t next = end == NPOS || end <= at ? at + 1 : end;
+			at = simdscan::FindFirstOf(text, next, firstBytes);
+		}
+	}
+} // namespace prismlint::textmatch

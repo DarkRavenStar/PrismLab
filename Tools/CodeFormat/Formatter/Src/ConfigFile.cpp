@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <limits>
+#include <unordered_set>
 
 namespace codeformat
 {
@@ -168,6 +169,59 @@ namespace codeformat
 			return true;
 		}
 
+		bool ParseScalar(std::string_view text, ConfigValue& value, std::string& reason);
+
+		// Parses the inside of `[a, b, c]` into value.list; every item must be a non-list scalar.
+		bool ParseFlowList(std::string_view text, ConfigValue& value, std::string& reason)
+		{
+			if (text.back() != ']')
+			{
+				reason = "unterminated flow list";
+
+				return false;
+			}
+
+			value.kind = ConfigValueKind::LIST;
+			value.list.clear();
+			std::string_view rest = Trim(text.substr(1, text.size() - 2));
+
+			while (!rest.empty())
+			{
+				const std::size_t comma = FindUnquoted(rest, ',');
+				const std::string_view item = Trim(rest.substr(0, comma));
+				ConfigValue itemValue;
+
+				if (item.empty() || item.front() == '[' || !ParseScalar(item, itemValue, reason) ||
+					itemValue.kind == ConfigValueKind::LIST)
+				{
+					if (reason.empty())
+					{
+						reason = "flow list items must be scalars";
+					}
+
+					return false;
+				}
+
+				value.list.push_back(std::move(itemValue.text));
+
+				if (comma == std::string_view::npos)
+				{
+					break;
+				}
+
+				rest = Trim(rest.substr(comma + 1));
+
+				if (rest.empty())
+				{
+					reason = "flow list has a trailing comma";
+
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		bool ParseScalar(std::string_view text, ConfigValue& value, std::string& reason)
 		{
 			text = Trim(text);
@@ -188,53 +242,7 @@ namespace codeformat
 
 			if (text.front() == '[')
 			{
-				if (text.back() != ']')
-				{
-					reason = "unterminated flow list";
-
-					return false;
-				}
-
-				value.kind = ConfigValueKind::LIST;
-				value.list.clear();
-				std::string_view rest = Trim(text.substr(1, text.size() - 2));
-
-				while (!rest.empty())
-				{
-					const std::size_t comma = FindUnquoted(rest, ',');
-					const std::string_view item = Trim(rest.substr(0, comma));
-					ConfigValue itemValue;
-
-					if (item.empty() || item.front() == '[' ||
-						!ParseScalar(item, itemValue, reason) ||
-						itemValue.kind == ConfigValueKind::LIST)
-					{
-						if (reason.empty())
-						{
-							reason = "flow list items must be scalars";
-						}
-
-						return false;
-					}
-
-					value.list.push_back(itemValue.text);
-
-					if (comma == std::string_view::npos)
-					{
-						break;
-					}
-
-					rest = Trim(rest.substr(comma + 1));
-
-					if (rest.empty())
-					{
-						reason = "flow list has a trailing comma";
-
-						return false;
-					}
-				}
-
-				return true;
+				return ParseFlowList(text, value, reason);
 			}
 
 			// A ':' inside is plain YAML (`X:/dir/.clang-format`); only a trailing one would read as a key.
@@ -283,60 +291,59 @@ namespace codeformat
 
 			return false;
 		}
-	} // namespace
 
-	bool ParseConfigFile(std::string_view text, ParsedConfigFile& out, std::string& error)
-	{
-		out = {};
-		error.clear();
-		// A UTF-8 byte order mark (Notepad, PowerShell 5 Out-File) would end up in the first key.
-		constexpr std::string_view BYTE_ORDER_MARK = "\xEF\xBB\xBF";
-
-		if (text.substr(0, BYTE_ORDER_MARK.size()) == BYTE_ORDER_MARK)
+		// Splits text on '\n' into views (a trailing newline yields a final empty line, as before).
+		std::vector<std::string_view> SplitLines(std::string_view text)
 		{
-			text.remove_prefix(BYTE_ORDER_MARK.size());
-		}
+			std::vector<std::string_view> lines;
+			lines.reserve(static_cast<std::size_t>(std::count(text.begin(), text.end(), '\n')) + 1);
 
-		std::vector<std::string_view> lines;
-
-		for (std::size_t start = 0; start <= text.size();)
-		{
-			const std::size_t end = text.find('\n', start);
-			lines.push_back(text.substr
-			(
-				start,
-				end == std::string_view::npos ? text.size() - start : end - start
-			));
-
-			if (end == std::string_view::npos)
+			for (std::size_t start = 0; start <= text.size();)
 			{
-				break;
+				const std::size_t end = text.find('\n', start);
+				lines.push_back(text.substr
+				(
+					start,
+					end == std::string_view::npos ? text.size() - start : end - start
+				));
+
+				if (end == std::string_view::npos)
+				{
+					break;
+				}
+
+				start = end + 1;
 			}
 
-			start = end + 1;
+			return lines;
 		}
 
 		// The first line that has an '=' or a ':' decides the form; a stray word line before it decides nothing (the old
 		// reader skipped lines without '=').
-		for (std::string_view line : lines)
+		bool DetectLegacyForm(const std::vector<std::string_view>& lines)
 		{
-			line = Trim(StripComment(line, false));
-			const std::size_t equals = FindUnquoted(line, '=');
-			const std::size_t colon = FindUnquoted(line, ':');
-
-			if (equals != std::string_view::npos || colon != std::string_view::npos)
+			for (std::string_view line : lines)
 			{
-				out.m_UsesLegacyForm = equals != std::string_view::npos &&
-					(colon == std::string_view::npos || equals < colon);
+				line = Trim(StripComment(line, false));
+				const std::size_t equals = FindUnquoted(line, '=');
+				const std::size_t colon = FindUnquoted(line, ':');
 
-				break;
+				if (equals == std::string_view::npos && colon == std::string_view::npos)
+				{
+					continue;
+				}
+
+				return equals != std::string_view::npos &&
+					(colon == std::string_view::npos || equals < colon);
 			}
+
+			return false;
 		}
 
-		if (out.m_UsesLegacyForm)
+		// As the old reader: a line without '=' is skipped, the value may be empty (`passes =` means no pass), any key
+		// is kept and the caller warns about unknown ones.
+		void ParseLegacyEntries(const std::vector<std::string_view>& lines, ParsedConfigFile& out)
 		{
-			// As the old reader: a line without '=' is skipped, the value may be empty (`passes =` means no pass), any key
-			// is kept and the caller warns about unknown ones.
 			for (std::size_t i = 0; i < lines.size(); ++i)
 			{
 				const std::string_view line = Trim(StripComment(lines[i], true));
@@ -353,38 +360,137 @@ namespace codeformat
 				entry.line = static_cast<u32>(i + 1);
 				out.entries.push_back(std::move(entry));
 			}
+		}
+
+		// Parsing state carried from line to line of the YAML form.
+		struct YamlParseState
+		{
+			std::string parentKey;
+			u32 parentLine = 0;
+			std::size_t childIndent = 0;
+			// `Key` or `Key.Child`: a repeated one is reported, not silently merged
+			std::unordered_set<std::string> seenKeys;
+
+			// True when the name was seen before; otherwise records it.
+			bool IsRepeated(const std::string& name)
+			{
+				return !seenKeys.insert(name).second;
+			}
+		};
+
+		// A line at indent 0: either a root `Key: scalar` entry or the start of a one-level `Key:` block.
+		bool ParseRootLine(
+			std::string_view key,
+			std::string_view value,
+			u32 lineNumber,
+			YamlParseState& state,
+			ParsedConfigFile& out,
+			std::string& error
+		)
+		{
+			state.parentKey.clear();
+			state.childIndent = 0;
+
+			if (state.IsRepeated(std::string(key)))
+			{
+				return Fail(lineNumber, "duplicate key `" + std::string(key) + "`", error);
+			}
+
+			if (value.empty())
+			{
+				state.parentKey.assign(key);
+				state.parentLine = lineNumber;
+
+				return true;
+			}
+
+			ConfigEntry entry;
+			entry.key.assign(key);
+			entry.line = lineNumber;
+			std::string reason;
+
+			if (!ParseScalar(value, entry.value, reason))
+			{
+				return Fail(entry.line, reason, error);
+			}
+
+			out.entries.push_back(std::move(entry));
 
 			return true;
 		}
 
-		std::string parentKey;
-		u32 parentLine = 0;
-		std::size_t childIndent = 0;
-		// `Key` or `Key.Child`: a repeated one is reported, not silently merged
-		std::vector<std::string> seenKeys;
-		auto isRepeated = [&seenKeys](const std::string& name)
+		// An indented `Child: scalar` line under the current `Key:` block.
+		bool ParseChildLine(
+			std::size_t actualIndent,
+			std::string_view key,
+			std::string_view value,
+			u32 lineNumber,
+			YamlParseState& state,
+			ParsedConfigFile& out,
+			std::string& error
+		)
 		{
-			for (const std::string& seen : seenKeys)
+			if (state.parentKey.empty())
 			{
-				if (seen == name)
-				{
-					return true;
-				}
+				return Fail(lineNumber, "nested keys need a root key", error);
 			}
 
-			seenKeys.push_back(name);
+			if (state.childIndent == 0)
+			{
+				state.childIndent = actualIndent;
+			}
 
-			return false;
-		};
+			if (actualIndent != state.childIndent || value.empty())
+			{
+				return Fail
+				(
+					lineNumber,
+					"only one indented `Key: scalar` level is supported",
+					error
+				);
+			}
 
-		for (std::size_t i = 0; i < lines.size(); ++i)
+			if (state.IsRepeated(state.parentKey + "." + std::string(key)))
+			{
+				return Fail
+				(
+					lineNumber,
+					"duplicate key `" + state.parentKey + "." + std::string(key) + "`",
+					error
+				);
+			}
+
+			ConfigEntry entry;
+			entry.key = state.parentKey;
+			entry.childKey.assign(key);
+			entry.line = lineNumber;
+			std::string reason;
+
+			if (!ParseScalar(value, entry.value, reason))
+			{
+				return Fail(entry.line, reason, error);
+			}
+
+			out.entries.push_back(std::move(entry));
+
+			return true;
+		}
+
+		// One YAML line: blank lines are skipped, anything else is a root key or an indented child key.
+		bool ParseYamlLine(
+			std::string_view rawLine,
+			u32 lineNumber,
+			YamlParseState& state,
+			ParsedConfigFile& out,
+			std::string& error
+		)
 		{
-			const std::string_view withoutComment = StripComment(lines[i], false);
+			const std::string_view withoutComment = StripComment(rawLine, false);
 			const std::string_view line = Trim(withoutComment);
 
 			if (line.empty())
 			{
-				continue;
+				return true;
 			}
 
 			// Only a tab in the indentation is wrong; between the colon and the value or inside a string it is just a blank.
@@ -393,15 +499,15 @@ namespace codeformat
 
 			if (withoutComment.substr(0, actualIndent).find('\t') != std::string_view::npos)
 			{
-				return Fail(static_cast<u32>(i + 1), "tabs are not valid YAML indentation", error);
+				return Fail(lineNumber, "tabs are not valid YAML indentation", error);
 			}
 
-			if (actualIndent == 0 && !parentKey.empty() && childIndent == 0)
+			if (actualIndent == 0 && !state.parentKey.empty() && state.childIndent == 0)
 			{
 				return Fail
 				(
-					parentLine,
-					"expected an indented key after `" + parentKey + ":`",
+					state.parentLine,
+					"expected an indented key after `" + state.parentKey + ":`",
 					error
 				);
 			}
@@ -413,92 +519,58 @@ namespace codeformat
 
 			if (colon == std::string_view::npos || !IsKey(key))
 			{
-				return Fail(static_cast<u32>(i + 1), "expected `Key: value`", error);
+				return Fail(lineNumber, "expected `Key: value`", error);
 			}
 
 			if (actualIndent == 0)
 			{
-				parentKey.clear();
-				childIndent = 0;
-
-				if (isRepeated(std::string(key)))
-				{
-					return Fail
-					(
-						static_cast<u32>(i + 1),
-						"duplicate key `" + std::string(key) + "`",
-						error
-					);
-				}
-
-				if (value.empty())
-				{
-					parentKey.assign(key);
-					parentLine = static_cast<u32>(i + 1);
-					continue;
-				}
-
-				ConfigEntry entry;
-				entry.key.assign(key);
-				entry.line = static_cast<u32>(i + 1);
-				std::string reason;
-
-				if (!ParseScalar(value, entry.value, reason))
-				{
-					return Fail(entry.line, reason, error);
-				}
-
-				out.entries.push_back(std::move(entry));
-				continue;
+				return ParseRootLine(key, value, lineNumber, state, out, error);
 			}
 
-			if (parentKey.empty())
-			{
-				return Fail(static_cast<u32>(i + 1), "nested keys need a root key", error);
-			}
+			return ParseChildLine(actualIndent, key, value, lineNumber, state, out, error);
+		}
+	} // namespace
 
-			if (childIndent == 0)
-			{
-				childIndent = actualIndent;
-			}
+	bool ParseConfigFile(std::string_view text, ParsedConfigFile& out, std::string& error)
+	{
+		out = {};
+		error.clear();
+		// A UTF-8 byte order mark (Notepad, PowerShell 5 Out-File) would end up in the first key.
+		constexpr std::string_view BYTE_ORDER_MARK = "\xEF\xBB\xBF";
 
-			if (actualIndent != childIndent || value.empty())
-			{
-				return Fail
-				(
-					static_cast<u32>(i + 1),
-					"only one indented `Key: scalar` level is supported",
-					error
-				);
-			}
-
-			if (isRepeated(parentKey + "." + std::string(key)))
-			{
-				return Fail
-				(
-					static_cast<u32>(i + 1),
-					"duplicate key `" + parentKey + "." + std::string(key) + "`",
-					error
-				);
-			}
-
-			ConfigEntry entry;
-			entry.key = parentKey;
-			entry.childKey.assign(key);
-			entry.line = static_cast<u32>(i + 1);
-			std::string reason;
-
-			if (!ParseScalar(value, entry.value, reason))
-			{
-				return Fail(entry.line, reason, error);
-			}
-
-			out.entries.push_back(std::move(entry));
+		if (text.substr(0, BYTE_ORDER_MARK.size()) == BYTE_ORDER_MARK)
+		{
+			text.remove_prefix(BYTE_ORDER_MARK.size());
 		}
 
-		if (!parentKey.empty() && childIndent == 0)
+		const std::vector<std::string_view> lines = SplitLines(text);
+		out.m_UsesLegacyForm = DetectLegacyForm(lines);
+
+		if (out.m_UsesLegacyForm)
 		{
-			return Fail(parentLine, "expected an indented key after `" + parentKey + ":`", error);
+			ParseLegacyEntries(lines, out);
+
+			return true;
+		}
+
+		YamlParseState state;
+
+		for (std::size_t i = 0; i < lines.size(); ++i)
+		{
+			if (!ParseYamlLine(lines[i], static_cast<u32>(i + 1), state, out, error))
+			{
+				return false;
+			}
+		}
+
+		if (!state.parentKey.empty() && state.childIndent == 0)
+		{
+			return Fail
+			(
+				state.parentLine,
+				"expected an indented key after `" + state.parentKey + ":`",
+				error
+			);
 		}
 
 		return true;
