@@ -190,7 +190,7 @@ const render::GpuCullingProbe probe = render::ProbeGpuCulling(device, shaderDir)
 `prismlab_render_gpu_cull_gpu_tests` checks that the GPU visible set equals the CPU one, also for the two occlusion phases when the depth test hides nothing.
 [Benchmarks/Render.md](../Benchmarks/Render.md) covers what SDL GPU can and cannot express.
 It also has the numbers at 10k to 1M instances and the instance count at which the GPU path pays.
-The probe recommends the GPU path wherever the compute pipelines are created and the device has indirect draw, mobile platforms included: on a Pixel 6 Pro (Mali-G78) at 10,000 instances it was 3.6x faster in wall time than the CPU path ([Benchmarks/Render.md](../Benchmarks/Render.md)).
+The probe recommends the GPU path wherever the compute pipelines are created and the device has indirect draw, mobile platforms included: on a Pixel 6 Pro (ARM Mali GPU) at 10,000 instances it was 3.6x faster in wall time than the CPU path ([Benchmarks/Render.md](../Benchmarks/Render.md)).
 
 ## Hi-Z occlusion culling ([Occlusion.h](../../Source/Render/Occlusion.h), [Shaders/Hiz.hlsl](../../Source/Render/Shaders/Hiz.hlsl), [Shaders/Cull.hlsl](../../Source/Render/Shaders/Cull.hlsl))
 

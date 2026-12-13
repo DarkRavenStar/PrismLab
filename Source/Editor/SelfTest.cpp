@@ -22,6 +22,7 @@
 #include "Reflect/Registry.h"
 #include "Scene/SceneJson.h"
 #include "UI/Canvas.h"
+#include "UI/Theme.h"
 #include "Undo/UndoHistory.h"
 
 namespace
@@ -306,9 +307,10 @@ namespace
 
 		TourFile file;
 		file.m_Name = "Self test";
-		file.m_Steps.push_back(TourStep{
-			.m_Title = "Placement",
-			.m_Text = "The Tour window sits over the graph, not over a panel." });
+		TourStep step;
+		step.m_Title = "Placement";
+		step.m_Text = "The Tour window sits over the graph, not over a panel.";
+		file.m_Steps.push_back(step);
 
 		TourRun& run = context.m_Workspace.m_Tour;
 		StartTour(run, file, false);
@@ -413,7 +415,7 @@ namespace
 			context.m_Case.m_WorldPoint =
 				ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, MousePoint(context));
 
-			context.m_Case.m_Zoom = canvas.m_View.m_Zoom;
+			context.m_Case.m_PixelsPerWorldUnit = ui::PixelsPerWorldUnit(canvas.m_View);
 			context.m_Io.AddMouseWheelEvent(0.0f, 3.0f);
 		}
 	}
@@ -428,7 +430,7 @@ namespace
 
 		return IsNear(after.x, before.m_WorldPoint.x, 0.05f) &&
 			IsNear(after.y, before.m_WorldPoint.y, 0.05f) &&
-			canvas.m_View.m_Zoom > before.m_Zoom * 1.2f;
+			ui::PixelsPerWorldUnit(canvas.m_View) > before.m_PixelsPerWorldUnit * 1.2f;
 	}
 
 	void PrePan(TestContext& context, i32 caseFrame)
@@ -462,7 +464,8 @@ namespace
 	bool PostPan(TestContext& context)
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-		const f32 zoom = canvas.m_View.m_Zoom;
+		// the mouse moves in screen pixels: a UI scale above 1 makes each one fewer world units
+		const f32 zoom = ui::PixelsPerWorldUnit(canvas.m_View);
 
 		return IsNear
 			   (
@@ -482,7 +485,9 @@ namespace
 		{
 			context.m_Case.m_NodePosition =
 				context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
-			context.m_Case.m_Zoom = context.m_Workspace.m_Canvas.m_View.m_Zoom;
+			context.m_Case.m_PixelsPerWorldUnit =
+				ui::PixelsPerWorldUnit(context.m_Workspace.m_Canvas.m_View);
+
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
 			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = 60.0f, .y = 36.0f };
 		}
@@ -504,7 +509,7 @@ namespace
 	{
 		const ui::Vec2 nodePosition =
 			context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
-		const f32 z = context.m_Case.m_Zoom;
+		const f32 z = context.m_Case.m_PixelsPerWorldUnit;
 		const bool moved = IsNear
 						   (
 							   nodePosition.x - context.m_Case.m_NodePosition.x,
@@ -2238,7 +2243,9 @@ namespace
 			SelectNodes(context, before);
 			context.m_Case.m_NodePosition = view.m_Nodes[SCENE_MIX_NODE].m_Position;
 			context.m_Case.m_OtherPosition = view.m_Nodes[SCENE_PRINCIPLED_NODE].m_Position;
-			context.m_Case.m_Zoom = context.m_Workspace.m_Canvas.m_View.m_Zoom;
+			context.m_Case.m_PixelsPerWorldUnit =
+				ui::PixelsPerWorldUnit(context.m_Workspace.m_Canvas.m_View);
+
 			context.m_Case.m_From = NodeHeaderPoint(context, dragged);
 			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = 64.0f, .y = 32.0f };
 		}
@@ -2266,8 +2273,8 @@ namespace
 		const ui::Vec2 principled =
 			document.View().m_Nodes[SCENE_PRINCIPLED_NODE].m_Position - before.m_OtherPosition;
 		// With Ctrl held the distance snaps to the grid: the expectation is only roughly the mouse distance.
-		const bool isMoved = IsNear(mix.x, 64.0f / before.m_Zoom, ui::GRID_SPACING) &&
-			IsNear(mix.y, 32.0f / before.m_Zoom, ui::GRID_SPACING) &&
+		const bool isMoved = IsNear(mix.x, 64.0f / before.m_PixelsPerWorldUnit, ui::GRID_SPACING) &&
+			IsNear(mix.y, 32.0f / before.m_PixelsPerWorldUnit, ui::GRID_SPACING) &&
 			IsNear(mix.x, principled.x, 0.01f) && IsNear(mix.y, principled.y, 0.01f);
 
 		const bool isBothSelected =
@@ -2693,7 +2700,10 @@ namespace
 			return false;
 		}
 
-		point = { .x = rect->m_MinX + 60.0f, .y = (rect->m_MinY + rect->m_MaxY) * 0.5f };
+		// The indent and the tree arrow grow with the UI scale: an unscaled offset lands on the arrow at scale 2.
+		point =
+		{ .x = rect->m_MinX + ui::Scaled(60.0f),
+				  .y = (rect->m_MinY + rect->m_MaxY) * 0.5f };
 
 		return true;
 	}

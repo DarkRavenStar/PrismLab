@@ -194,13 +194,13 @@ namespace render
 	// pipelines are missing: the capability probe uses this.
 	bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDirectory);
 
-	// Capability probe: tries to create the compute pipelines, then RecommendGpuCulling with the device's indirect draw support.
+	// Capability probe: tries to create the compute pipelines, then RecommendGPUCulling with the device's indirect draw support.
 	GpuCullingProbe ProbeGpuCulling(Device& device, const char* shaderDir);
 
 	// The probe's verdict once the compute pipelines exist: supported and recommended with indirect draw, on desktop and on
-	// mobile (Android, OpenHarmony, iOS: measured faster than the CPU path on a Mali-G78 at 10,000 instances); without
+	// mobile (Android, OpenHarmony, iOS: measured faster than the CPU path on a ARM Mali GPU at 10,000 instances); without
 	// indirect draw the GPU path cannot draw. `platform` is SDL_GetPlatform()'s name (may be null).
-	GpuCullingProbe RecommendGpuCulling(bool supportsIndirectDraw, const char* platform);
+	GpuCullingProbe RecommendGPUCulling(bool supportsIndirectDraw, const char* platform);
 
 	// The culling path for a request ("cpu", "gpu" or "auto"; anything else is taken as "auto") on a device `probe` describes:
 	// cpu and gpu are taken as asked. auto follows the probe: not recommended, the CPU path; recommended, the GPU path (GPU on

@@ -1,7 +1,7 @@
-// Tools/Lint/Src/SimdScan.h
-// Portable byte scanning for prismlab_lint: find the first byte of a small set, collect the offsets of every such byte, count one
+// Tools/Common/SimdScan.h
+// Portable byte scanning of the tools (prismlab_lint first): find the first byte of a small set, collect the offsets of every such byte, count one
 // byte value. One readable lane abstraction (SSE2 or AVX2 on x64, NEON on ARM64) under a scalar reference: every vector routine
-// processes whole blocks with the lanes and hands the tail to the scalar routine, and Tests/LintTests.cpp proves that both give
+// processes whole blocks with the lanes and hands the tail to the scalar routine, and Tools/Lint/Tests/LintTests.cpp proves that both give
 // the same answers on random and edge-case buffers. Header-only, no allocation beyond the output vector.
 // Define PRISMLINT_FORCE_SCALAR to build without vector code; PRISMLINT_AVX2 (with /arch:AVX2 or -mavx2) picks 32-byte lanes.
 

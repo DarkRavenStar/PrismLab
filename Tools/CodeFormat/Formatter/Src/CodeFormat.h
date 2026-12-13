@@ -180,7 +180,7 @@ namespace codeformat
 	struct FormatOptions
 	{
 		bool m_ParenOwnLine = true;
-		// The style distinguishes calls from declarations; the current pass continues to use its existing heuristic.
+		// A later pass distinguishes calls from declarations; the current pass uses its existing heuristic.
 		ParenOwnLineMode m_ParenOwnLineMode = ParenOwnLineMode::CALLS_AND_DECLARATIONS;
 		bool m_TrailingComma = true;
 		// R7: with a value above 0 the `(` goes on its own line only for a list of at least this many top-level arguments or
@@ -203,7 +203,7 @@ namespace codeformat
 		// the text is a header (.h, .hpp, .hlsli, ...): set by the caller from the file name
 		bool m_IsHeaderFile = false;
 		bool m_MoveAnonymousNamespace = false;
-		// Parsed now so the configuration is forward-compatible with the later layout passes.
+		// Parsed now so the configuration is forward-compatible with the layout passes.
 		bool m_RequiresBraceOwnLine = false;
 		std::vector<std::string> m_OneOperandPerLine;
 		// `Exclude:` in .codeformat: path segments (relative to the .codeformat folder) whose files are left untouched.

@@ -233,5 +233,25 @@ class BuildApkTests(unittest.TestCase):
             self.assertEqual(self.build(render_app=True, shaders=shaders), [mock.call.gradle("assembleDebug", "gradle-x86_64.log")])
 
 
+class ManifestOrientationTests(unittest.TestCase):
+    MANIFEST = ('<manifest>\n  <application>\n'
+                '    <activity android:name="SDLTestActivity" android:screenOrientation="portrait"/>\n'
+                '    <activity android:name="EditorActivity"\n        android:screenOrientation="fullSensor"\n'
+                '        android:exported="true">\n    </activity>\n  </application>\n</manifest>\n')
+
+    def test_editor_activity_turns_between_the_landscape_sides_only(self):
+        locked = android.lock_editor_orientation(self.MANIFEST)
+        editor = locked[locked.index('<activity android:screenOrientation="sensorLandscape"'):]
+        self.assertIn('android:name="EditorActivity"', editor[:editor.index(">")])
+        self.assertEqual(locked.count("sensorLandscape"), 1)
+        self.assertNotIn("fullSensor", locked)
+        self.assertIn('android:name="SDLTestActivity" android:screenOrientation="portrait"', locked)  # other activities stay
+        self.assertEqual(android.lock_editor_orientation(locked), locked)  # applying it again changes nothing
+
+    def test_a_manifest_without_the_editor_activity_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            android.lock_editor_orientation('<manifest><activity android:name="Other"/></manifest>')
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -176,9 +176,9 @@ It is not a different rule.
   - A non-deterministic order inside each mesh bucket.
   - One indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued (SDL GPU, and native Vulkan without the `indirect-count` tier).
   - An extra culling table on the GPU, 32 bytes per instance, and 4 bytes per instance for its position in its mesh bucket.
-- Mobile: measured on a Pixel 6 Pro (Mali-G78, Android 16, Vulkan 1.3.283), stress scene at 10,000 instances, GPU against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame.
-  The probe therefore recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGpuCulling` in [GpuCuller.h](../../Source/Render/GpuCuller.h)).
-  The non-zero `first_instance` of the indirect draws needs `drawIndirectFirstInstance`, which is optional on Vulkan; the native Vulkan backend enables it at device creation, and the Mali-G78 has it.
+- Mobile: measured on a Pixel 6 Pro (ARM Mali GPU, Android 16, Vulkan 1.3.283), stress scene at 10,000 instances, GPU against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame.
+  The probe therefore recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GpuCuller.h](../../Source/Render/GpuCuller.h)).
+  The non-zero `first_instance` of the indirect draws needs `drawIndirectFirstInstance`, which is optional on Vulkan; the native Vulkan backend enables it at device creation, and the ARM Mali GPU has it.
 
 ### What SDL GPU cannot express (needs a native Vulkan backend)
 

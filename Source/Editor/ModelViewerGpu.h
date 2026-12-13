@@ -69,6 +69,8 @@ namespace editor
 		u64 m_PictureHash = 0;
 		bool m_HasPicture = false;
 		u64 m_RenderCount = 0; // pictures rendered and uploaded so far
+		// the device's GPU time of the last picture (0 without timestamp queries)
+		f32 m_GpuMilliseconds = 0.0f;
 		// The background load in flight (ModelLoad.h): jobs write into it, so it stays at one address.
 		std::unique_ptr<ModelLoad> m_ModelLoad;
 		// compressed textures of background loads are kept here; empty = no cache

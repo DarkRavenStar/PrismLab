@@ -247,7 +247,7 @@ namespace
 	};
 
 	// The first GPU-only stress option on the command line, or null.
-	const char* FirstGpuOnlyStressOption(int argc, char** argv)
+	const char* FirstGPUOnlyStressOption(int argc, char** argv)
 	{
 		for (int i = 1; i < argc; ++i)
 		{
@@ -2352,7 +2352,7 @@ namespace
 		}
 	}
 
-	int RunStressGpu(const FormatOptions& options)
+	int RunStressGPU(const FormatOptions& options)
 	{
 		Device device;
 		ShaderBlobs blobs;
@@ -2713,7 +2713,7 @@ namespace
 	{
 		if (!options.m_IsBenchmark || options.m_ScreenshotPath != nullptr)
 		{
-			return RunStressGpu(options);
+			return RunStressGPU(options);
 		}
 
 		if (gpuOnlyOption != nullptr)
@@ -2836,7 +2836,7 @@ int RunTool(int argc, char** argv)
 
 	if (options.m_Scene != nullptr && std::strcmp(options.m_Scene, "stress") == 0)
 	{
-		return RunStressScene(options, FirstGpuOnlyStressOption(argc, argv));
+		return RunStressScene(options, FirstGPUOnlyStressOption(argc, argv));
 	}
 
 	std::fprintf

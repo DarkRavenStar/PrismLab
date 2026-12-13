@@ -207,6 +207,23 @@ def replace_once(text, old, new):
     return text.replace(old, new)
 
 
+# The editor runs landscape only, turning between the two landscape sides with the device (Platform/Android/EditorActivity.java
+# asks for the same at start, and the native side sets SDL_HINT_ORIENTATIONS to both landscape sides).
+EDITOR_SCREEN_ORIENTATION = "sensorLandscape"
+
+
+def lock_editor_orientation(manifest):
+    """The AndroidManifest.xml text with android:screenOrientation="sensorLandscape" on the EditorActivity element (replacing
+    any orientation it had). Exits when the manifest has no such activity."""
+    pattern = re.compile(r'<activity\b[^>]*android:name="[^"]*' + re.escape(ACTIVITY.lstrip(".")) + r'"[^>]*>', re.S)
+    match = pattern.search(manifest)
+    if match is None:
+        raise SystemExit("android.py: the SDL Android template changed; no EditorActivity element in AndroidManifest.xml")
+    element = re.sub(r'\s*android:screenOrientation="[^"]*"', "", match.group(0))
+    element = element.replace("<activity", f'<activity android:screenOrientation="{EDITOR_SCREEN_ORIENTATION}"', 1)
+    return manifest[:match.start()] + element + manifest[match.end():]
+
+
 def host_metagen():
     """metagen built for this machine (Tools/toolchains.py host-metagen): the APK's CMake run generates its reflection code
     with it, because a metagen built for Android could not run here."""
@@ -254,6 +271,8 @@ def generate_host(abi, found, render_app=False):
     # Activity with the command line (--es args "--scene showcase") and the touch self test (--ez touchtest true).
     activity = host / "app" / "src" / "main" / "java" / PACKAGE.replace(".", "/") / "EditorActivity.java"
     shutil.copyfile(ROOT / "Platform" / "Android" / "EditorActivity.java", activity)
+    manifest = host / "app" / "src" / "main" / "AndroidManifest.xml"
+    manifest.write_text(lock_editor_orientation(manifest.read_text(encoding="utf-8")), encoding="utf-8", newline="")
     # Bundled fonts: SDL_LoadFile("fonts/...") reads them from the APK assets on Android.
     shutil.copytree(ROOT / "ThirdParty" / "fonts", host / "app" / "src" / "main" / "Assets" / "fonts", dirs_exist_ok=True)
     print(f"generated {abi} host: {host}")

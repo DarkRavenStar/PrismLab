@@ -16,6 +16,7 @@
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/OutlinerPanel.h"
+#include "Editor/PerformancePanel.h"
 #include "Editor/Shortcuts.h"
 #include "Editor/StressPanel.h"
 #include "Editor/Tour.h"
@@ -60,6 +61,8 @@ namespace editor
 		const char* m_ImportPath = "";
 		// The command line drives the run: nothing asks, so nothing waits for an answer.
 		bool m_IsScripted = false;
+		// --perf-hud: the Performance HUD from the first frame
+		bool m_ShouldShowPerformanceHUD = false;
 	};
 
 	// What the File menu asked the window host to do (it opens the file dialog and clears the request).
@@ -204,6 +207,8 @@ namespace editor
 		OutlinerPanel m_OutlinerPanel;
 		// the renderer's frame graph plan (demo until a live renderer feeds it)
 		FrameGraphPanel m_FrameGraphPanel;
+		// live frame numbers the host measures (PerformancePanel.h), shown as a tab and as the corner HUD
+		PerformancePanel m_PerformancePanel;
 		// the History panel's rows, built again when the shown history changes
 		undo::HistoryLayout m_HistoryLayout;
 		TourRun m_Tour; // the guided tour being played (Tour.h); m_Status IDLE when none

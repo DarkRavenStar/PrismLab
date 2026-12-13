@@ -4,12 +4,15 @@
 //   the ImGui style rebuilt from its unscaled baseline (a second call never compounds) with fonts scaled for rasterization;
 //   the canvas view at a pixel scale: the same logical zoom draws twice as large at scale 2, screen and world round-trip,
 //   zooming keeps the point under the cursor, and a fit gives a 4K canvas at scale 2 the proportions of 1080p at scale 1;
-//   the stress picture's render size: the area it is shown in, tracked within its 4K range.
+//   the stress picture's render size: the area it is shown in, tracked within its 4K range;
+//   the SDL renderer a window asks for: --renderer, "software" headless, "gpu" by default on Android (crisp MSDF text).
 #include <cmath>
+#include <cstring>
 
 #include "doctest/doctest.h"
 #include "imgui.h"
 
+#include "Editor/RendererChoice.h"
 #include "Editor/StressPanel.h"
 #include "Editor/UIScale.h"
 #include "Render/PanelRenderSize.h"
@@ -279,4 +282,24 @@ TEST_CASE("StressPictureSizeFollowsItsAreaUpTo4KWithHysteresis")
 	Settle(tracker, 10, 10, render::PANEL_RENDER_SETTLE_FRAMES);
 	CHECK(tracker.m_CurrentWidth == STRESS_PICTURE_MIN_SIDE);
 	CHECK(tracker.m_CurrentHeight == STRESS_PICTURE_MIN_SIDE);
+}
+
+TEST_CASE("WindowAsksForTheGPURendererWhereItIsTheDefault")
+{
+	// --renderer wins
+	CHECK(std::strcmp(PickRendererName("software", false, true), "software") == 0);
+
+	CHECK(std::strcmp(PickRendererName("gpu", true, false), "gpu") == 0);
+	// headless needs no GPU
+	CHECK(std::strcmp(PickRendererName(nullptr, true, true), SOFTWARE_RENDERER_NAME) == 0);
+
+	// Android window
+	CHECK(std::strcmp(PickRendererName(nullptr, false, true), GPU_RENDERER_NAME) == 0);
+
+	CHECK(PickRendererName(nullptr, false, false) == nullptr); // desktop window: SDL's default
+#ifdef __ANDROID__
+	CHECK(IS_GPU_RENDERER_DEFAULT);
+#else
+	CHECK(!IS_GPU_RENDERER_DEFAULT);
+#endif
 }

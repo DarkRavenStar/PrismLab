@@ -127,11 +127,12 @@ Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones,
 | `--select 1,2` | `--app.select-nodes` | nodes to select on the first frame |
 | `--zoom Z`, `--focus N` | `--app.zoom`, `--app.focus-node` | first-frame view |
 | `--reset-layout` | `--app.should-reset-layout` | rebuild the default dock layout even when `imgui.ini` has one |
-| `--renderer NAME` | `--app.renderer-name` | SDL renderer: `gpu`, `software`, ...; headless runs default to `software` |
+| `--renderer NAME` | `--app.renderer-name` | SDL renderer: `gpu`, `software`, ...; headless runs default to `software`, an Android window to `gpu` (SDL's default when `gpu` cannot start) |
 | `--jobs N` | `--app.worker-thread-count` | job system workers: `-1` = hardware threads minus one, `0` = everything on the main thread (easy to step through) |
 | `--tour FILE`, `--tour-steps N` | `--app.tour-path`, `--app.tour-step-count` | start a guided tour and press Next N times |
 | `--import FILE.mtlx` | `--app.import-path` | import a MaterialX file on the first frame; a file that does not import fails a headless run |
 | `--report-timing` | `--app.should-report-timing` | print frame timings at exit |
+| `--perf-hud` | `--app.should-show-performance-hud` | show the Performance HUD from the first frame (View > Performance HUD) |
 | `--profile` | `--app.should-start-profiler` | start the Tracy client |
 | `--zone-summary FILE` | `--app.zone-summary-path` | write a per-zone timing table (count, total, median, p99) |
 
@@ -198,9 +199,11 @@ PrismLab records zones through the `PROFILE_*` macros of [Source/Profile](Module
   The Tracy client is built in when `ENGINE_PROFILER=tracy` (the default).
 - **Zone statistics without Tracy.** `--zone-summary zones.txt` writes a table of every zone: count, total, median and p99.
 - **Frame timings.** `--report-timing` prints the frame times at exit, for example `--scene stress --report-timing --screenshot out.png --after 30`.
+- **Live numbers.** The Performance tab (beside Log, Frame Graph and History) and the corner HUD (View > Performance HUD, `--perf-hud`) show what the editor measures each frame: FPS, frame time with p50 and p95 over the last 120 frames and a sparkline marking the 8.33 ms (120 FPS) and 16.67 ms (60 FPS) budgets, CPU time (canvas and the rest), GPU time from the renderer's timestamps (`n/a` without them), draws, triangles, uploaded KiB, the counting heap (Debug builds) and the main thread's scratch arena, device, backend, resolution, UI scale and thermal state.
 
 ## Android
 
 `python -I Tools/android.py run --abi x86_64 --args "--scene showcase"` builds the APK, starts the emulator without a window, launches the editor with those flags and saves the log and a screenshot under `build/android-logs`.
+The editor runs landscape only (`sensorLandscape`: it turns between the two landscape sides with the device) and draws with SDL's `gpu` renderer unless `--renderer` names another.
 `python -I Tools/android.py render` runs `prismlab_render` on the device.
 See [BUILDING.md](BUILDING.md#android) and [PLATFORM_STATUS.md](PLATFORM_STATUS.md).

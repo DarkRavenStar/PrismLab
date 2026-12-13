@@ -1,0 +1,110 @@
+{
+  "m_Version": 1,
+  "m_Name": "Clearcoat car paint PBR material",
+  "m_Description": "Build the material of Examples/02_clearcoat_carpaint.mtlx from an empty graph: a deep blue paint colour and a glossy, mostly metallic OpenPBR surface. Next does each step for you; Back returns to the state before it.",
+  "m_Scene": "material_empty",
+  "m_Steps": [
+    {
+      "m_Title": "An empty material graph",
+      "m_Text": "We will rebuild the bundled example Examples/02_clearcoat_carpaint.mtlx node by node: metallic blue automotive paint. The canvas is in the middle; the Library on the left lists every node type.",
+      "m_Highlight": "canvas"
+    },
+    {
+      "m_Title": "The paint colour",
+      "m_Text": "Rgb is a constant colour (MaterialX constant). It will hold the paint's base colour.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "Rgb",
+      "m_Position": [0.0, 80.0],
+      "m_Highlight": "library"
+    },
+    {
+      "m_Title": "Deep metallic blue",
+      "m_Text": "Linear red 0.04, green 0.14, blue 0.48: a saturated blue. Colours in the graph are linear, so they look darker here than the same numbers in an sRGB picker. Click the swatch on the card to open the colour picker.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 0,
+      "m_Input": "color",
+      "m_ValueType": "COLOR3",
+      "m_Vector": [0.04, 0.14, 0.48],
+      "m_Highlight": "node:0"
+    },
+    {
+      "m_Title": "The surface",
+      "m_Text": "OpenPbrSurface is the physically based surface (MaterialX open_pbr_surface): base colour, metalness, roughness, index of refraction, emission, opacity.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "OpenPbrSurface",
+      "m_Position": [400.0, 40.0],
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Paint as the base colour",
+      "m_Text": "color into base_color: the blue tints the whole surface.",
+      "m_Command": "CONNECT",
+      "m_Node": 0,
+      "m_Output": "color",
+      "m_ToNode": 1,
+      "m_Input": "base_color",
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Metal flakes",
+      "m_Text": "base_metalness 0.85: car paint is full of metal flakes, so most of the colour comes from tinted reflections rather than a diffuse layer.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 1,
+      "m_Input": "base_metalness",
+      "m_ValueType": "FLOAT",
+      "m_Value": 0.85,
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "A glossy coat",
+      "m_Text": "specular_roughness 0.16 keeps the highlights small and sharp, like a freshly polished clear coat.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 1,
+      "m_Input": "specular_roughness",
+      "m_ValueType": "FLOAT",
+      "m_Value": 0.16,
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Lacquer index of refraction",
+      "m_Text": "specular_ior 1.5 is the index of refraction of a typical lacquer. It is the default, so the example writes it only to be explicit.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 1,
+      "m_Input": "specular_ior",
+      "m_ValueType": "FLOAT",
+      "m_Value": 1.5,
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "The output",
+      "m_Text": "MaterialOutput (MaterialX surfacematerial) ends the graph.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "MaterialOutput",
+      "m_Position": [800.0, 80.0],
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "Compiled live",
+      "m_Text": "surface into surface: the material is complete. The compile chip on the right of the menu bar reports the shader, and the Viewport shows the preview.",
+      "m_Command": "CONNECT",
+      "m_Node": 1,
+      "m_Output": "surface",
+      "m_ToNode": 2,
+      "m_Input": "surface",
+      "m_Highlight": "viewport"
+    },
+    {
+      "m_Title": "Inspect the surface",
+      "m_Text": "The surface is the active node now: the Inspector lists its settings, and every input stays editable on the card. Try roughness 0.05 for a showroom finish.",
+      "m_Command": "SET_ACTIVE",
+      "m_Node": 1,
+      "m_Highlight": "inspector"
+    },
+    {
+      "m_Title": "On a real model",
+      "m_Text": "The Model Viewer now puts the open material graph on its models. File > Import MaterialX... opens Examples/02_clearcoat_carpaint.mtlx itself: it is the same graph.",
+      "m_OpenPanel": "model-viewer-graph",
+      "m_Highlight": "model_viewer"
+    }
+  ]
+}

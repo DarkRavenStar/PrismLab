@@ -40,7 +40,7 @@ if(PRISMLAB_BUILD_APPS)
     # textures only), the material compile step, the model viewer's picture hash and the shader blob reader.
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(
-            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp GpuCullProbeTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu engine::core_study
+            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp GPUCullProbeTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu engine::core_study
         )
     endif()
 

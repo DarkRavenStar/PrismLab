@@ -2765,8 +2765,7 @@ namespace codeformat
 
 	// The closing `quote` of a literal on `line`, searched from `from`; npos when the line ends first. The `\` at `lastText` of
 	// a line that ends in a backslash is the line splice, not an escape; when the backslash before it is left unpaired
-	// (`"abc\\` + newline), it escapes the next line's first character after splicing, which `escapeFirst` reports (N2 of the
-	// review of 921b8b4).
+	// (`"abc\\` + newline), it escapes the next line's first character after splicing, which `escapeFirst` reports.
 	static std::size_t FindClosingQuote(
 		std::string_view line,
 		std::size_t from,
@@ -2815,7 +2814,7 @@ namespace codeformat
 		{
 			bool m_InBlockComment = false;
 			bool m_InDirective = false; // the previous line was a preprocessor line ending in `\`
-			// the previous line was a `//` comment ending in `\` (V2 of the 1edb473 review)
+			// the previous line was a `//` comment ending in `\`
 			bool m_InLineComment = false;
 			std::string m_RawEnd; // `)delim"` while inside a raw string literal, else empty
 			// the quote of a string or character literal continued with `\` onto the next line
@@ -2842,7 +2841,7 @@ namespace codeformat
 		{
 			if (state.m_EscapeFirst && line.m_EndsInBackslash && k == line.m_LastText)
 			{
-				// a line that is only a splice: the pending escape waits for the next line (N2 rest, review of 86ef1f4)
+				// a line that is only a splice: the pending escape waits for the next line
 				return false;
 			}
 
@@ -2993,8 +2992,8 @@ namespace codeformat
 	} // namespace
 
 	// What the file indents with: a tab when the first indented code line starts with one, else INDENT_WIDTH spaces.
-	// Lines that are not code never decide: the lines of a block comment (` * text`, ` */` start with a space even in a tab file,
-	// for alignment), `//` comments, preprocessor lines and their `\` continuation lines and the lines inside a raw
+	// Lines that are not code never decide: the lines of a block comment (` * text`, ` */` start with a space even in a tab file),
+	// `//` comments, preprocessor lines and their `\` continuation lines and the lines inside a raw
 	// string literal. String and character literals are skipped while looking for `/*`, so `"/*"` does not open a comment;
 	// a digit separator (`1'000`) is not a character literal.
 	std::string DetectIndentUnit(const SourceText& source)

@@ -15,10 +15,11 @@
 # Checked: PascalCase file names, and PascalCase type / namespace / alias / function declarations. Not checked: camelCase
 # locals and members (uiScale), ALL_CAPS macros, text in comments and strings.
 [acronyms]
-preferred = ["UI", "IBL", "IR", "ID", "GPU", "CPU", "PBR", "HLSL", "MSDF", "LOD", "SRGB", "EXR", "PNG", "JSON", "XML", "CLI"]
+preferred = ["UI", "IBL", "IR", "ID", "IO", "GPU", "CPU", "PBR", "HLSL", "MSDF", "LOD", "SRGB", "HDR", "RGB", "RGBA", "BRDF", "SIMD",
+             "API", "DPI", "UTF", "EXR", "PNG", "JSON", "XML", "CLI"]
 check_filenames = true
 check_declarations = true
-scan_dirs = ["Source", "Tests"]
+scan_dirs = ["Source", "Tests", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Metagen/Src", "Tools/Lint/Src"]
 exempt_parts = ["ThirdParty", "Golden", "Malformed"]
 baseline = "Tools/acronym_baseline.tsv"
 
@@ -65,7 +66,7 @@ max_allowed = 70
 
 # Files of the format step of Tools/check.py and of Tools/format.py (clang-format, then codeformat).
 [format]
-dirs = ["Source", "Tests", "Tools/Metagen", "Tools/CodeFormat/Common", "Tools/CodeFormat/Formatter/Src",
+dirs = ["Source", "Tests", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src",
         "Tools/CodeFormat/Formatter/Tests", "Tools/CodeFormat/Formatter/Bench", "Tools/Lint/Src", "Tools/Lint/Tests", "Docs/Style"]
 suffixes = [".h", ".cpp", ".inl", ".hlsl", ".hlsli"]
 skip_folders = ["ThirdParty", "thirdparty", "build", "node_modules", "Golden", "Malformed"]  # vendored code, build output, test data

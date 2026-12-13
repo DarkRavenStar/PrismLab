@@ -1,9 +1,9 @@
 # Functions over 100 lines that existed before the limit (Tools/lint.py function_length). A listed function may
 # not grow past its count; lower a count when the function shrinks and drop the row when it fits. Never add rows.
 Source/Editor/MockNodeTypes.cpp	BuildMockNodeTypes	588
-Source/Editor/Workspace.cpp	DrawMenuBar	337
 Source/Render/ModelViewer.cpp	CreateModelViewer	324
-Source/Render/Tools/RenderTool.cpp	RunStressGpu	311
+Source/Editor/Workspace.cpp	DrawMenuBar	322
+Source/Render/Tools/RenderTool.cpp	RunStressGPU	311
 Source/Render/Device.cpp	CreateDevice	307
 Source/Render/ModelViewer.cpp	ViewerSetModel	278
 Source/Material/Compiler.cpp	EvaluateOp	275
@@ -12,8 +12,8 @@ Source/Render/Vulkan/VulkanDevice.cpp	CreateVulkanGraphicsPipeline	268
 Source/Render/Tools/RenderTool.cpp	ParseOptions	251
 Source/Render/Device.cpp	EndFrame	248
 Source/Render/Vulkan/VulkanCommands.cpp	EndVulkanFrame	248
-Source/Editor/Workspace.cpp	DrawTourOverlay	239
 Source/Undo/UndoFile.cpp	ReadHistory	240
+Source/Editor/Workspace.cpp	DrawTourOverlay	239
 Source/Editor/Workspace.cpp	DrawSearchPopup	233
 Source/Editor/Workspace.cpp	DrawViewport	231
 Source/Material/MaterialXImport.cpp	ImportSurface	231
@@ -44,14 +44,13 @@ Source/Editor/Workspace.cpp	DrawLibrary	174
 Source/Render/FrameGraph/FrameGraph.cpp	HashFrameGraphPlan	173
 Source/Render/FrameGraph/FrameGraph.cpp	BuildDebugView	172
 Source/Material/NodeCatalog.cpp	AddNodeType	171
-Source/Editor/EditorArguments.cpp	ParseOptionsReflected	129
 Source/Material/MaterialXExport.cpp	WriteNode	169
 Source/Reflect/CommandLine.cpp	SetFieldFromText	168
 Source/Render/Vulkan/VulkanCommands.cpp	GetResourceSet	168
 Source/Editor/MaterialDocument.cpp	MaterialDocument::BuildThumbnails	166
-Source/Render/GltfImport.cpp	ImportMaterials	162
 Source/Editor/OutlinerPanel.cpp	DrawToolbar	164
 Source/Editor/Workspace.cpp	ApplyCanvasEvents	164
+Source/Render/GltfImport.cpp	ImportMaterials	162
 Source/Editor/Workspace.cpp	RunCommand	161
 Source/Render/EditorPreview.cpp	UpdateEditorPreview	160
 Source/Render/ModelAsset.cpp	MakeAlphaBlendModel	159
@@ -63,20 +62,17 @@ Source/Render/Vulkan/VulkanCommands.cpp	BeginVulkanRenderPass	150
 Source/Render/RenderSystems.cpp	SortSystem	149
 Source/Render/Vulkan/VulkanDevice.cpp	CreateBindlessHeap	149
 Source/Editor/DocumentFile.cpp	SaveDocumentFile	148
-Source/Editor/Workspace.cpp	DrawWorkspace	146
 Source/Render/ParticleSystem.cpp	CreateParticles	146
 Source/Render/Device.cpp	CreateGraphicsPipeline	145
 Source/Render/MaterialProgram.cpp	PollMaterial	144
 Source/Scene/Scene.cpp	FlushStructure	144
 Source/Render/Device.cpp	CreateTexture	141
 Source/Editor/StressPanel.cpp	DrawStressPanel	137
-Source/Render/Tools/RenderTool.cpp	RunTool	114
 Source/UI/MsdfAtlas.cpp	BuildMsdfAtlas	137
 Source/Material/HlslBackend.cpp	EmitHlsl	136
 Source/Editor/MaterialDocument.cpp	MaterialDocument::Update	132
 Source/Material/MaterialXMapping.cpp	MakeSampleDescription	132
 Source/Render/Tangents.cpp	GenerateTangents	132
-Source/Render/GltfImport.cpp	ImportParsed	122
 Source/Graph/Graph.cpp	ApplyGraphChange	128
 Source/Material/MaterialXImport.cpp	ImportNodeLinks	128
 Source/Render/MaterialProgram.cpp	DumpSurface	127
@@ -87,6 +83,7 @@ Source/Editor/DocumentFile.cpp	RecoverAutosave	125
 Source/Editor/SelfTest.cpp	PostContextCommand	124
 Source/Editor/Workspace.cpp	DrawInspectorSocket	124
 Source/Material/MaterialXMapping.cpp	AreEquivalent	123
+Source/Render/GltfImport.cpp	ImportParsed	122
 Source/Compression/Compress.cpp	Compress	121
 Source/Material/MaterialXExport.cpp	ExportMaterialX	120
 Source/Reflect/Json.cpp	ReadJsonValue	120
@@ -96,6 +93,7 @@ Source/Material/DxcInProcess.cpp	DxcCompileInProcess	118
 Source/Platform/FileWatcher.cpp	AddSubtreeWatches	118
 Source/Render/Vulkan/VulkanDevice.cpp	CreateVulkanComputePipeline	118
 Source/Render/Vulkan/VulkanDevice.cpp	FinishTexture	118
+Source/Editor/Workspace.cpp	DrawWorkspace	117
 Source/Material/GlslangCompiler.cpp	CompileGlslang	116
 Source/Render/GltfImport.cpp	ImportImage	116
 Source/Render/Vulkan/VulkanCommands.cpp	FlushComputeBindings	116
@@ -104,6 +102,7 @@ Source/UI/FreeTypeFont.cpp	LoadFontWithFreeType	115
 Source/Material/ShaderService.cpp	SubmitShader	114
 Source/Platform/FileWatcher.cpp	HandleInotifyEvent	114
 Source/Render/FrameGraph/FrameGraph.cpp	CollectNeeds	114
+Source/Render/Tools/RenderTool.cpp	RunTool	114
 Source/UI/CanvasDraw.cpp	DrawLinks	114
 Source/Cli/main.cpp	RunMaterialX	112
 Source/Render/ModelShowcase.cpp	CreateModelShowcase	112

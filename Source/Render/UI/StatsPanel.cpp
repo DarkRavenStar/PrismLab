@@ -31,7 +31,6 @@ namespace render
 
 	namespace
 	{
-// The hand-written listing, kept for builds without reflection.
 		void DrawStatsText(const FrameStats& stats)
 		{
 			ImGui::SeparatorText("Scene");

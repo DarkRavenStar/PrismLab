@@ -24,6 +24,7 @@
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/OutlinerPanel.h"
+#include "Editor/PerformancePanel.h"
 #include "Editor/StressPanel.h"
 #include "Editor/Workspace.h"
 #include "Material/NodeCatalog.h"
@@ -71,9 +72,9 @@ namespace
 	}
 
 	// An ImGui context without a window or a renderer backend. Declare it before the panel or workspace, so that it outlives it.
-	struct HeadlessUi
+	struct HeadlessUI
 	{
-		HeadlessUi()
+		HeadlessUI()
 		{
 			m_Context = ImGui::CreateContext();
 			ImGuiIO& io = ImGui::GetIO();
@@ -91,14 +92,14 @@ namespace
 			ui::SetCurrentContext(&m_Ui);
 		}
 
-		~HeadlessUi()
+		~HeadlessUI()
 		{
 			ui::SetCurrentContext(nullptr);
 			ImGui::DestroyContext(m_Context);
 		}
 
-		HeadlessUi(const HeadlessUi&) = delete;
-		HeadlessUi& operator=(const HeadlessUi&) = delete;
+		HeadlessUI(const HeadlessUI&) = delete;
+		HeadlessUI& operator=(const HeadlessUI&) = delete;
 
 		ImGuiContext* m_Context = nullptr;
 		ui::Context m_Ui;
@@ -343,7 +344,7 @@ namespace
 
 TEST_CASE("HistoryPanelButtonsAndRowsMoveTheDocument")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	StartWorkspace(*workspace, "empty");
 	IDocument& document = *workspace->m_Document;
@@ -430,7 +431,7 @@ TEST_CASE("HistoryPanelButtonsAndRowsMoveTheDocument")
 
 TEST_CASE("CompileChipSaysOkAfterLoadingAMaterial")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	REQUIRE(IsMaterialSceneAvailable());
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	StartWorkspace(*workspace, "pbr");
@@ -447,7 +448,7 @@ TEST_CASE("CompileChipSaysOkAfterLoadingAMaterial")
 
 TEST_CASE("CompileChipCountsTheErrorsOfABrokenMaterial")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	REQUIRE(IsMaterialSceneAvailable());
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	StartWorkspace(*workspace, "pbr_error");
@@ -469,7 +470,7 @@ TEST_CASE("CompileChipCountsTheErrorsOfABrokenMaterial")
 
 TEST_CASE("CompileChipSaysWhenTheDocumentIsNotAMaterial")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	StartWorkspace(*workspace, "stress");
 	REQUIRE(workspace->m_Document->Material() == nullptr);
@@ -478,7 +479,7 @@ TEST_CASE("CompileChipSaysWhenTheDocumentIsNotAMaterial")
 
 TEST_CASE("LogShowsTheLinesOfWhatTheEditorDid")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	REQUIRE(IsMaterialSceneAvailable());
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	StartWorkspace(*workspace, "pbr");
@@ -571,7 +572,7 @@ namespace
 
 TEST_CASE("OutlinerRowMenuRenamesAddsAChildAndMakesARoot")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	OutlinerFixture fixture;
 	OutlinerPanel& panel = fixture.m_Panel;
 	BuildOutlinerFixture(fixture);
@@ -630,7 +631,7 @@ TEST_CASE("OutlinerRowMenuRenamesAddsAChildAndMakesARoot")
 
 TEST_CASE("OutlinerRowMenuDeletesTheRowAndItsChildren")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	OutlinerFixture fixture;
 	OutlinerPanel& panel = fixture.m_Panel;
 	BuildOutlinerFixture(fixture);
@@ -655,7 +656,7 @@ TEST_CASE("OutlinerRowMenuDeletesTheRowAndItsChildren")
 
 TEST_CASE("OutlinerDropOnTheEmptyAreaMakesARoot")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	OutlinerFixture fixture;
 	OutlinerPanel& panel = fixture.m_Panel;
 	BuildOutlinerFixture(fixture);
@@ -690,7 +691,7 @@ TEST_CASE("OutlinerDropOnTheEmptyAreaMakesARoot")
 	CHECK(scene::NodeCount(panel.m_Scene) == 2);
 }
 
-// ---- the Model Viewer controls ------------------------------------------------------------
+// ---- the Model Viewer controls ------------------------------------------------------------------------------
 
 namespace
 {
@@ -750,7 +751,7 @@ namespace
 
 TEST_CASE("ModelViewerCombosWriteThePathsOfTheRequest")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	ModelViewerPanel panel;
 	panel.m_IsScanned = true; // the folders are the test's, not the environment's
 	std::snprintf(panel.m_ModelFolder, ASSET_PATH_CAPACITY, "models");
@@ -794,7 +795,7 @@ TEST_CASE("ModelViewerCombosWriteThePathsOfTheRequest")
 
 TEST_CASE("ModelViewerSlidersAndTogglesWriteTheRequest")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	ModelViewerPanel panel;
 	panel.m_IsScanned = true;
 	panel.m_HasGraphMaterial = true;
@@ -852,7 +853,7 @@ TEST_CASE("ModelViewerSlidersAndTogglesWriteTheRequest")
 
 TEST_CASE("ModelViewerLightsAndShadowsWriteTheRequest")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	ModelViewerPanel panel;
 	panel.m_IsScanned = true;
 	auto frame = [&]
@@ -911,7 +912,7 @@ TEST_CASE("ModelViewerLightsAndShadowsWriteTheRequest")
 	CHECK(!request.m_IsShadowEnabled);
 }
 
-// ---- the Frame Graph panel text ----------------------------------------------------------------------------
+// ---- the Frame Graph panel text -----------------------------------------------------------------------------
 
 namespace
 {
@@ -955,7 +956,7 @@ namespace
 
 TEST_CASE("FrameGraphPanelListsBuffersBarriersAndDiagnostics")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	FrameGraphPanel panel;
 	SetFrameGraph(panel, MakeBuffersAndDiagnosticsView(), false);
 	CHECK(Contains(panel.m_SummaryText, "2 passes (0 culled, 0 merged)"));
@@ -995,7 +996,7 @@ TEST_CASE("FrameGraphPanelListsBuffersBarriersAndDiagnostics")
 
 TEST_CASE("FrameGraphPanelWithoutBuffersHasNoBuffersSection")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	FrameGraphPanel panel;
 	SetFrameGraph(panel, MakeDemoFrameGraph(), true);
 	panel.m_View.m_Buffers.clear();
@@ -1041,7 +1042,7 @@ namespace
 
 TEST_CASE("StressPanelControlsWriteTheirChoices")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	StressPanel panel;
 	auto frame = [&]
 	{
@@ -1110,4 +1111,207 @@ TEST_CASE("StressPanelControlsWriteTheirChoices")
 	ClickItem(frame, items, window->GetID("Instances"), "Instances combo");
 	ClickItem(frame, entries, popup->GetID(STRESS_LARGEST_LABEL), "largest count");
 	CHECK(panel.m_InstanceCountIndex >= 3);
+}
+
+// ---- the Performance panel and HUD ---------------------------------------------------------------------------------------
+
+namespace
+{
+	constexpr f32 STEADY_FRAME_MS = 10.0f;
+	constexpr f32 SLOW_FRAME_MS = 40.0f;
+	// one slow frame in ten: p50 stays steady, p95 is the slow one
+	constexpr u32 SLOW_FRAME_EVERY = 10;
+	constexpr u32 SAMPLE_DRAWS = 42;
+	constexpr u64 SAMPLE_TRIANGLES = 1234;
+	constexpr u64 SAMPLE_UPLOAD_BYTES = 3 * 1024;
+
+	PerformanceSample MakeSample(f32 frameMs)
+	{
+		return
+		{
+			.m_FrameMs = frameMs,
+			.m_CpuMs = 3.0f,
+			.m_CanvasMs = 1.0f,
+			.m_GpuMs = NO_GPU_TIME,
+			.m_DrawCount = SAMPLE_DRAWS,
+			.m_TriangleCount = SAMPLE_TRIANGLES,
+			.m_UploadBytes = SAMPLE_UPLOAD_BYTES,
+		};
+	}
+
+	void FillHistory(PerformancePanel& panel, u32 frames)
+	{
+		for (u32 i = 0; i < frames; ++i)
+		{
+			PushPerformanceSample
+			(
+				panel,
+				MakeSample(i % SLOW_FRAME_EVERY == 0 ? SLOW_FRAME_MS : STEADY_FRAME_MS)
+			);
+		}
+	}
+} // namespace
+
+TEST_CASE("PerformanceHistoryKeeps120FramesWithNearestRankPercentiles")
+{
+	PerformancePanel panel;
+	CHECK(ComputeFrameTimePercentiles(panel).m_P50 == 0.0f);
+	CHECK(AverageFramesPerSecond(panel) == 0.0f);
+
+	// the ring wraps: only the last 120 frames count
+	FillHistory(panel, PERFORMANCE_HISTORY_FRAMES + 30);
+
+	CHECK(panel.m_Count == PERFORMANCE_HISTORY_FRAMES);
+	const FrameTimePercentiles percentiles = ComputeFrameTimePercentiles(panel);
+	CHECK(percentiles.m_P50 == doctest::Approx(STEADY_FRAME_MS));
+	CHECK(percentiles.m_P95 == doctest::Approx(SLOW_FRAME_MS));
+	// 108 frames of 10 ms and 12 of 40 ms: 120 frames in 1560 ms
+	CHECK(AverageFramesPerSecond(panel) == doctest::Approx(120.0f * 1000.0f / 1560.0f));
+	CHECK(FRAME_BUDGET_120_FPS_MS == doctest::Approx(8.333f).epsilon(0.001));
+	CHECK(FRAME_BUDGET_60_FPS_MS == doctest::Approx(16.667f).epsilon(0.001));
+}
+
+TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")
+{
+	const HeadlessUI headless;
+	PerformancePanel panel;
+	FillHistory(panel, PERFORMANCE_HISTORY_FRAMES);
+	auto frame = [&]
+	{
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(PANEL_WINDOW_WIDTH, PANEL_WINDOW_HEIGHT));
+		DrawPerformancePanel(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawAndReadText(frame);
+	}
+
+	// No GPU timestamps, no counting heap, no adapter name: each says n/a instead of a made-up value.
+	const std::string unmeasured = DrawAndReadText(frame);
+	CHECK(Contains(unmeasured, "Frame ms: 10.00 (p50 10.00, p95 40.00 over 120 frames)"));
+	CHECK(Contains(unmeasured, "CPU ms: 3.00 (canvas 1.00, rest of the UI 2.00)"));
+	CHECK(Contains(unmeasured, "GPU ms: n/a (no GPU timestamps)"));
+	CHECK(Contains(unmeasured, "Draws: 42"));
+	CHECK(Contains(unmeasured, "Triangles: 1234"));
+	CHECK(Contains(unmeasured, "Upload KiB: 3.0"));
+	CHECK(Contains(unmeasured, "Persistent Heap: n/a"));
+	CHECK(Contains(unmeasured, "Scratch Arena: n/a"));
+	CHECK(Contains(unmeasured, "Device: n/a (not reported)"));
+	CHECK(Contains(unmeasured, "Thermal: unknown"));
+
+	// Measured: the numbers the host gave are shown as they are.
+	PerformanceSample sample = MakeSample(STEADY_FRAME_MS);
+	sample.m_GpuMs = 1.25f;
+	PushPerformanceSample(panel, sample);
+	PerformanceContext& context = panel.m_Context;
+	std::snprintf(context.m_Device, sizeof(context.m_Device), "%s", "Test Adapter");
+	std::snprintf(context.m_Backend, sizeof(context.m_Backend), "%s", "gpu (vulkan)");
+	context.m_PixelWidth = 3840;
+	context.m_PixelHeight = 2160;
+	context.m_UIScale = 2.0f;
+	context.m_Thermal.m_Level = platform::ThermalLevel::MODERATE;
+	context.m_HasPersistentHeap = true;
+	context.m_PersistentHeapBytes = 2 * 1024 * 1024;
+	context.m_PersistentHeapPeakBytes = 3 * 1024 * 1024;
+	context.m_HasScratchArena = true;
+	context.m_ScratchPeakBytes = 512 * 1024;
+	context.m_ScratchReservedBytes = 64ull * 1024 * 1024;
+	const std::string measured = DrawAndReadText(frame);
+	CHECK(Contains(measured, "GPU ms: 1.25"));
+	CHECK(Contains(measured, "Persistent Heap: 2.0 MiB (peak 3.0 MiB)"));
+	CHECK(Contains(measured, "Scratch Arena: peak 512.0 KiB (main thread) of 64 MiB reserved"));
+	CHECK(Contains(measured, "Device: Test Adapter"));
+	CHECK(Contains(measured, "Backend: gpu (vulkan)"));
+	CHECK(Contains(measured, "Resolution: 3840 x 2160 px, UI scale 2.00"));
+	CHECK(Contains(measured, "Thermal: moderate"));
+	// the sparkline marks both frame budgets (drawn as lines with labels, not as logged text)
+	REQUIRE(std::size(FRAME_BUDGET_LINES) == 2);
+	CHECK(FRAME_BUDGET_LINES[0].m_Milliseconds == FRAME_BUDGET_120_FPS_MS);
+	CHECK(std::strcmp(FRAME_BUDGET_LINES[0].m_Label, "8.33 ms (120 FPS)") == 0);
+	CHECK(FRAME_BUDGET_LINES[1].m_Milliseconds == FRAME_BUDGET_60_FPS_MS);
+	CHECK(std::strcmp(FRAME_BUDGET_LINES[1].m_Label, "16.67 ms (60 FPS)") == 0);
+}
+
+TEST_CASE("PerformanceTabDocksBesideTheLogAndTheHUDFollowsTheViewMenuFlag")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	InitializeWorkspace
+	(
+		*workspace,
+		{
+			.m_Scene = "empty",
+			.m_IsScripted = true,
+			.m_ShouldShowPerformanceHUD = true,
+		},
+		{ .m_Registry = &Registry() }
+	);
+
+	FillHistory(workspace->m_PerformancePanel, PERFORMANCE_HISTORY_FRAMES);
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ImGuiWindow* performance = ImGui::FindWindowByName("Performance");
+	const ImGuiWindow* log = ImGui::FindWindowByName("Log");
+	REQUIRE(performance != nullptr);
+	REQUIRE(log != nullptr);
+	CHECK(performance->DockNode != nullptr);
+	CHECK(performance->DockNode == log->DockNode);
+
+	// --perf-hud: the HUD is drawn from the start, inside the top-right corner of the work area
+	CHECK(workspace->m_PerformancePanel.m_IsHUDVisible);
+	const ImGuiWindow* hud = ImGui::FindWindowByName("Performance HUD");
+	REQUIRE(hud != nullptr);
+	CHECK(hud->Active);
+	const ImGuiViewport* viewport = ImGui::GetMainViewport();
+	CHECK(hud->Pos.x + hud->Size.x <= viewport->WorkPos.x + viewport->WorkSize.x);
+	CHECK(hud->Pos.x > viewport->WorkPos.x + viewport->WorkSize.x * 0.5f);
+	CHECK(hud->Pos.y >= viewport->WorkPos.y);
+
+	const std::string text = ReadEditorText(*workspace, "Performance");
+	CHECK(Contains(text, "p95 40.00"));
+	CHECK(Contains(text, "GPU ms: n/a"));
+
+	// View > Performance HUD off: the HUD is no longer drawn
+	workspace->m_PerformancePanel.m_IsHUDVisible = false;
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	CHECK(!ImGui::FindWindowByName("Performance HUD")->Active);
+}
+
+TEST_CASE("PerformanceHUDGrowsWithTheUIScale")
+{
+	const HeadlessUI headless;
+	PerformancePanel panel;
+	panel.m_IsHUDVisible = true;
+	FillHistory(panel, PERFORMANCE_HISTORY_FRAMES);
+	const ImGuiStyle baseline = ImGui::GetStyle();
+
+	auto hudWidthAt = [&](f32 scale)
+	{
+		ImGuiStyle& style = ImGui::GetStyle();
+		style = baseline;
+		ui::ApplyScaledStyle(ui::GetCurrentContext(), style, scale);
+
+		for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+		{
+			ImGui::NewFrame();
+			DrawPerformanceHUD(panel);
+			ImGui::Render();
+		}
+
+		return ImGui::FindWindowByName("Performance HUD")->Size.x;
+	};
+
+	const f32 single = hudWidthAt(1.0f);
+	const f32 doubled = hudWidthAt(2.0f);
+	CHECK(single > 0.0f);
+	// the sparkline, the padding and the text all scale: about twice as wide (whole-pixel rounding aside)
+	CHECK(doubled == doctest::Approx(2.0f * single).epsilon(0.1));
+	hudWidthAt(1.0f);
 }

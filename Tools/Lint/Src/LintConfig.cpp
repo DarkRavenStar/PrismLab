@@ -9,7 +9,7 @@
 #include <span>
 #include <system_error>
 
-#include "FileIo.h"
+#include "FileIO.h"
 
 namespace prismlint
 {

@@ -636,6 +636,90 @@ namespace editor
 			}
 		}
 
+		// View menu: the tooltips switch and the panels it brings forward or shows (History, Performance, the HUD).
+		template <typename MenuItem>
+		void DrawViewMenuPanelItems(Workspace& workspace, const MenuItem& menuItem)
+		{
+			ImGui::MenuItem("Tooltips", nullptr, &workspace.m_ShowTooltips);
+
+			if (workspace.m_Probe != nullptr)
+			{
+				workspace.m_Probe->m_ViewTooltipsRect =
+				{
+					.min = FromImVec2(ImGui::GetItemRectMin()),
+					.max = FromImVec2(ImGui::GetItemRectMax()),
+				};
+			}
+
+			ui::ItemTooltip
+			(
+				"Show or hide these explanations everywhere in the editor. Turn them on again here."
+			);
+
+			menuItem("History (undo tree)", Command::SHOW_HISTORY, "");
+
+			if (ImGui::MenuItem("Performance"))
+			{
+				ImGui::SetWindowFocus("Performance");
+			}
+
+			ui::ItemTooltip
+			(
+				"Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory."
+			);
+
+			ImGui::MenuItem
+			(
+				"Performance HUD",
+				nullptr,
+				&workspace.m_PerformancePanel.m_IsHUDVisible
+			);
+
+			ui::ItemTooltip
+			(
+				"Show or hide the live frame numbers in the top-right corner (--perf-hud at start)."
+			);
+		}
+
+		// Writes a new compile result (or a new error count) of the document's material to the Log once.
+		void LogMaterialCompile(Workspace& workspace)
+		{
+			const MaterialResult* material = workspace.m_Document->Material();
+
+			if (material == nullptr ||
+				(material->m_Version == workspace.m_LastCompileVersion &&
+				 material->m_ErrorCount == workspace.m_LastErrorCount))
+			{
+				return;
+			}
+
+			if (material->m_IsOk)
+			{
+				LogToWorkspace
+				(
+					workspace,
+					LogLevel::OK,
+					"Compiled material: %u instructions, %.2f ms",
+					material->m_InstructionCount,
+					static_cast<double>(material->m_CompileMs)
+				);
+			}
+			else if (material->m_ErrorCount > 0)
+			{
+				LogToWorkspace
+				(
+					workspace,
+					LogLevel::ERR,
+					"Material does not compile: %u diagnostic(s)%s",
+					material->m_ErrorCount,
+					HasGoodCompile(*material) ? ", showing the last good result" : ""
+				);
+			}
+
+			workspace.m_LastCompileVersion = material->m_Version;
+			workspace.m_LastErrorCount = material->m_ErrorCount;
+		}
+
 		// ---------------------------------------------------------------------------------------------------------------------
 		// Dock layout
 
@@ -705,6 +789,7 @@ namespace editor
 			ImGui::DockBuilderDockWindow("Renderer Stress", bottom);
 			ImGui::DockBuilderDockWindow("Model Viewer", bottom);
 			ImGui::DockBuilderDockWindow("Frame Graph", bottom); // a tab beside the log
+			ImGui::DockBuilderDockWindow("Performance", bottom);
 			ImGui::DockBuilderDockWindow("Graph", center);
 
 			if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(center))
@@ -1042,23 +1127,8 @@ namespace editor
 				}
 
 				ui::ItemTooltip("Show or hide the zoom buttons and the status text on the canvas.");
-				ImGui::MenuItem("Tooltips", nullptr, &workspace.m_ShowTooltips);
+				DrawViewMenuPanelItems(workspace, menuItem);
 
-				if (workspace.m_Probe != nullptr)
-				{
-					workspace.m_Probe->m_ViewTooltipsRect =
-					{
-						.min = FromImVec2(ImGui::GetItemRectMin()),
-						.max = FromImVec2(ImGui::GetItemRectMax()),
-					};
-				}
-
-				ui::ItemTooltip
-				(
-					"Show or hide these explanations everywhere in the editor. Turn them on again here."
-				);
-
-				menuItem("History (undo tree)", Command::SHOW_HISTORY, "");
 				ImGui::Separator();
 				menuItem("Reset panel layout", Command::RESET_LAYOUT, "");
 				ImGui::EndMenu();
@@ -3206,6 +3276,10 @@ namespace editor
 			{
 				ImGui::SetWindowFocus("History");
 			}
+			else if (setup == "performance")
+			{
+				ImGui::SetWindowFocus("Performance");
+			}
 			else if (setup.starts_with("model-viewer"))
 			{
 				workspace.m_ModelViewerPanel.m_Request.m_UsesGraphMaterial =
@@ -3230,6 +3304,7 @@ namespace editor
 				"model-viewer",
 				"model-viewer-graph",
 				"palette",
+				"performance",
 				"search",
 				"stress",
 				"stress-3d",
@@ -4558,6 +4633,7 @@ namespace editor
 		}
 
 		workspace.m_ShouldResetLayout = options.m_ShouldResetLayout;
+		workspace.m_PerformancePanel.m_IsHUDVisible = options.m_ShouldShowPerformanceHUD;
 		LogToWorkspace(workspace, LogLevel::INFO, "PrismLab editor started");
 		LogToWorkspace
 		(
@@ -4649,38 +4725,7 @@ namespace editor
 		workspace.m_Document->Update();
 		UpdateAutosave(workspace, ImGui::GetIO().DeltaTime);
 
-		if (const MaterialResult* material = workspace.m_Document->Material())
-		{
-			if (material->m_Version != workspace.m_LastCompileVersion ||
-				material->m_ErrorCount != workspace.m_LastErrorCount)
-			{
-				if (material->m_IsOk)
-				{
-					LogToWorkspace
-					(
-						workspace,
-						LogLevel::OK,
-						"Compiled material: %u instructions, %.2f ms",
-						material->m_InstructionCount,
-						static_cast<double>(material->m_CompileMs)
-					);
-				}
-				else if (material->m_ErrorCount > 0)
-				{
-					LogToWorkspace
-					(
-						workspace,
-						LogLevel::ERR,
-						"Material does not compile: %u diagnostic(s)%s",
-						material->m_ErrorCount,
-						HasGoodCompile(*material) ? ", showing the last good result" : ""
-					);
-				}
-
-				workspace.m_LastCompileVersion = material->m_Version;
-				workspace.m_LastErrorCount = material->m_ErrorCount;
-			}
-		}
+		LogMaterialCompile(workspace);
 
 		// A click starts an undo step of its own, also while a text field still holds the one before open.
 		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
@@ -4734,6 +4779,7 @@ namespace editor
 		UpdateOutliner(workspace.m_OutlinerPanel);
 		DrawOutlinerPanel(workspace.m_OutlinerPanel);
 		DrawHistoryWindow(workspace);
+		DrawPerformancePanel(workspace.m_PerformancePanel);
 		HandleGlobalShortcuts(workspace);
 
 		// A drag (slider, card width, socket value) is one undo step while the button is held; releasing it ends the step.
@@ -4759,6 +4805,7 @@ namespace editor
 			DrawShortcutsWindow(workspace.m_IsShortcutsWindowOpen, shortcutRows);
 		}
 
+		DrawPerformanceHUD(workspace.m_PerformancePanel);
 		DrawTourOverlay(workspace);
 		DrawDiscardQuestion(workspace);
 		DrawRecoveryQuestion(workspace);

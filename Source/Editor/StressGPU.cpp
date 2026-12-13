@@ -1,7 +1,7 @@
-// Source/Editor/StressGpu.cpp
+// Source/Editor/StressGPU.cpp
 // GPU picture of the stress scene: renderer created on first use on the shared device, one RenderScene per call, readback into
 // an SDL texture.
-#include "Editor/StressGpu.h"
+#include "Editor/StressGPU.h"
 
 #include "SDL3/SDL.h"
 
@@ -16,7 +16,7 @@ namespace
 
 	constexpr f32 STRESS_LATTICE_SPACING = 2.0f; // lattice spacing the panel builds its scene with
 
-	bool CreateStressGpu(StressGpu& gpu, EditorGpu& editorGpu)
+	bool CreateStressGPU(StressGPU& gpu, EditorGpu& editorGpu)
 	{
 		gpu.m_HasTriedCreate = true;
 
@@ -42,7 +42,7 @@ namespace
 	}
 
 	// The renderer keeps GPU copies of the mesh, material and instance tables; a new scene needs a new renderer.
-	bool RecreateRenderer(StressGpu& gpu, EditorGpu& editorGpu, u32 instanceCount)
+	bool RecreateRenderer(StressGPU& gpu, EditorGpu& editorGpu, u32 instanceCount)
 	{
 		if (gpu.m_RendererInstanceCount != 0)
 		{
@@ -71,7 +71,7 @@ namespace
 
 	// Takes the tracked size: the renderer's colour target follows it (a renderer made later is made at it). A target that
 	// cannot be made at the new size keeps the old one.
-	void ResizeStressPicture(StressGpu& gpu)
+	void ResizeStressPicture(StressGPU& gpu)
 	{
 		const u32 width = gpu.m_SizeTracker.m_CurrentWidth;
 		const u32 height = gpu.m_SizeTracker.m_CurrentHeight;
@@ -107,8 +107,8 @@ namespace
 
 namespace editor
 {
-	SDL_Texture* UpdateStressGpu(
-		StressGpu& gpu,
+	SDL_Texture* UpdateStressGPU(
+		StressGPU& gpu,
 		EditorGpu& editorGpu,
 		SDL_Renderer* renderer,
 		StressPanel& panel,
@@ -130,7 +130,7 @@ namespace editor
 
 		if (!gpu.m_HasTriedCreate)
 		{
-			CreateStressGpu(gpu, editorGpu);
+			CreateStressGPU(gpu, editorGpu);
 		}
 
 		if (!gpu.m_IsReady || panel.m_BuiltInstanceCount == 0)
@@ -205,7 +205,7 @@ namespace editor
 		return gpu.m_Texture;
 	}
 
-	void DestroyStressGpu(StressGpu& gpu, EditorGpu& editorGpu)
+	void DestroyStressGPU(StressGPU& gpu, EditorGpu& editorGpu)
 	{
 		MARK_UNUSED(editorGpu); // only asserted: unused without asserts
 
@@ -222,6 +222,6 @@ namespace editor
 			render::DestroyRenderer(gpu.m_Renderer);
 		}
 
-		gpu = StressGpu{};
+		gpu = StressGPU{};
 	}
 } // namespace editor

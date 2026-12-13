@@ -20,7 +20,7 @@
 
 #include "CodeFormat.h"
 #include "ConfigFile.h"
-#include "FileIo.h"
+#include "FileIO.h"
 #include "ParallelFor.h"
 
 #ifdef _WIN32
@@ -81,7 +81,7 @@ namespace
 			folder = ".";
 		}
 
-		const std::string name = "codeformat_" + std::to_string(toolscommon::CurrentProcessId()) +
+		const std::string name = "codeformat_" + std::to_string(toolscommon::CurrentProcessID()) +
 			"_" + std::to_string(counter.fetch_add(1)) + ".tmp";
 
 		return (folder / name).string();

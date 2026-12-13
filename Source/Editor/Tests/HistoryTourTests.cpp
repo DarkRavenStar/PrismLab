@@ -12,6 +12,7 @@
 // Also here, for the headless editor frames: a node move a canvas reports with a refused insert, the viewport's double
 // click, the menu items of recent files and the Inspector's reset button of a vector input.
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -38,6 +39,7 @@
 #include "Material/NodeCatalog.h"
 #include "Reflect/Registry.h"
 #include "Scene/Scene.h"
+#include "UI/Canvas.h"
 #include "UI/Theme.h"
 #include "Undo/UndoHistory.h"
 
@@ -88,9 +90,9 @@ namespace
 
 	// An ImGui context without a window or a renderer backend, for the tests that draw editor frames. Declare it before
 	// the workspace, so that it outlives it.
-	struct HeadlessUi
+	struct HeadlessUI
 	{
-		HeadlessUi()
+		HeadlessUI()
 		{
 			m_Context = ImGui::CreateContext();
 			ImGuiIO& io = ImGui::GetIO();
@@ -107,14 +109,14 @@ namespace
 			ui::SetCurrentContext(&m_Ui);
 		}
 
-		~HeadlessUi()
+		~HeadlessUI()
 		{
 			ui::SetCurrentContext(nullptr);
 			ImGui::DestroyContext(m_Context);
 		}
 
-		HeadlessUi(const HeadlessUi&) = delete;
-		HeadlessUi& operator=(const HeadlessUi&) = delete;
+		HeadlessUI(const HeadlessUI&) = delete;
+		HeadlessUI& operator=(const HeadlessUI&) = delete;
 
 		ImGuiContext* m_Context = nullptr;
 		ui::Context m_Ui;
@@ -452,7 +454,7 @@ TEST_CASE("ANodeMovedByARefusedInsertIsNotMovedAgain")
 
 TEST_CASE("ADoubleClickOnTheViewportReachesThePreviewInput")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace
 	(
@@ -486,7 +488,7 @@ TEST_CASE("ADoubleClickOnTheViewportReachesThePreviewInput")
 
 TEST_CASE("ARecentPathWithTwoHashSignsIsShownWholeAndCanBeChosen")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const char* const path = "folder/##draft.prismdoc"; // no spaces: every character is drawn
 	DrawPathItemFrame(path);
 	const PathItemFrame shown = DrawPathItemFrame(path);
@@ -890,7 +892,7 @@ TEST_CASE("ReplacingTheDocumentStopsABegunTour")
 // Close ends the run, which frees its steps, in the middle of the frame that still has the highlight to draw.
 TEST_CASE("TheFrameThatClosesATourOnItsLastStepDrawsNoHighlight")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	REQUIRE(IsMaterialSceneAvailable());
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace
@@ -930,7 +932,7 @@ TEST_CASE("TheFrameThatClosesATourOnItsLastStepDrawsNoHighlight")
 
 TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace(*workspace, { .m_Scene = "material" }, { .m_Registry = &Registry() });
 	const u32 node = 0;
@@ -958,7 +960,7 @@ TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 
 TEST_CASE("TheMenuHighlightOutlinesTheMenuBar")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace
 	(
@@ -986,7 +988,7 @@ TEST_CASE("TheMenuHighlightOutlinesTheMenuBar")
 
 TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace
 	(
@@ -1091,7 +1093,7 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 
 TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace
 	(
@@ -1202,7 +1204,7 @@ TEST_CASE("ModifiedDocumentAsksBeforeItIsDiscarded")
 
 TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace(*workspace, { .m_Scene = "showcase" }, { .m_Registry = &Registry() });
 
@@ -1229,7 +1231,7 @@ TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 
 TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace
 	(
@@ -1260,7 +1262,7 @@ TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
 
 TEST_CASE("F1OpensTheKeyboardShortcutsWindow")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace
 	(
@@ -1373,7 +1375,7 @@ TEST_CASE("ALateSaveDialogAnswerDoesNotWriteAnotherDocument")
 
 TEST_CASE("AQuitQuestionSurvivesANewDocumentThatWasAllowedBefore")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace(*workspace, { .m_Scene = "showcase" }, { .m_Registry = &Registry() });
 	const u32 node = 0;
@@ -1484,7 +1486,7 @@ TEST_CASE("TheContextMenuGoesStaleWhenTheDocumentChanges")
 
 TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const auto startupFailure = [](const WorkspaceOptions& options)
 	{
 		const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
@@ -1519,7 +1521,7 @@ TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 // fails the run instead of showing another document.
 TEST_CASE("TheStartupImportOpensAMaterialXExample")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	REQUIRE(IsMaterialSceneAvailable());
 	const std::string example =
 		std::string(PRISMLAB_TOUR_FOLDER) + "../../../Examples/01_brushed_copper.mtlx";
@@ -1559,7 +1561,7 @@ TEST_CASE("TheStartupImportOpensAMaterialXExample")
 
 TEST_CASE("UnknownStartupSceneFallsBackToMaterial")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace(*workspace, { .m_Scene = "no-such-scene" }, { .m_Registry = &Registry() });
 	REQUIRE(workspace->m_Document != nullptr);
@@ -1653,7 +1655,7 @@ TEST_CASE("EditsBetweenTourStepsStayAsABranch")
 
 TEST_CASE("ControlPOpensAndEscapeClosesTheCommandPalette")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace
 	(
@@ -1686,7 +1688,7 @@ TEST_CASE("ControlPOpensAndEscapeClosesTheCommandPalette")
 
 TEST_CASE("ControlYRedoesAGraphEdit")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
 	InitializeWorkspace
 	(
@@ -1723,7 +1725,7 @@ TEST_CASE("ControlYRedoesAGraphEdit")
 
 TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 {
-	const HeadlessUi headless;
+	const HeadlessUI headless;
 	REQUIRE(IsMaterialSceneAvailable());
 
 	for (const BundledTour& bundled : BUNDLED_TOURS)
@@ -1899,58 +1901,136 @@ TEST_CASE("TheShowcaseTourVisitsEveryPanelAndEveryGraphCommand")
 	CHECK(isInTheMenu);
 }
 
-TEST_CASE("TheCopperTourBuildsTheBrushedCopperExample")
+namespace
 {
-	const HeadlessUi headless;
-	REQUIRE(IsMaterialSceneAvailable());
-	const TourFile file = LoadBundledTour("brushed_copper_pbr");
-	REQUIRE(!file.m_Steps.empty());
-	TourRun run;
-	REQUIRE(StartTour(run, file, false) == TourStatus::READY);
-	std::unique_ptr<IDocument> built = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
-	REQUIRE(built != nullptr);
-	BeginTour(run, *built);
-
-	while (run.m_Status == TourStatus::RUNNING)
+	// The example tours and the example each one rebuilds.
+	struct ExampleTour
 	{
-		REQUIRE_MESSAGE(TourNext(run, *built), run.m_Error);
-	}
+		const char* m_FileStem;
+		const char* m_Example; // under Examples/
+	};
 
-	built->Update();
-	REQUIRE(built->Material() != nullptr);
-	CHECK(built->Material()->m_IsOk);
-
-	// The example, imported as File > Import MaterialX does it.
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace
-	(
-		*workspace,
-		{ .m_Scene = "empty", .m_IsScripted = true },
-		{ .m_Registry = &Registry() }
-	);
-
-	const std::string example =
-		std::string(PRISMLAB_TOUR_FOLDER) + "../../../Examples/01_brushed_copper.mtlx";
-	REQUIRE(ImportMaterialXFile(*workspace, example.c_str()));
-	const GraphSummary expected = Summarize(*workspace->m_Document);
-	const GraphSummary actual = Summarize(*built);
-	CHECK(actual.m_Nodes == expected.m_Nodes);
-	CHECK(actual.m_Links == expected.m_Links);
-	CHECK(actual.m_Inputs.size() == expected.m_Inputs.size());
-
-	for (const auto& [input, value] : expected.m_Inputs)
+	constexpr ExampleTour EXAMPLE_TOURS[] =
 	{
-		const auto found = actual.m_Inputs.find(input);
-		CHECK_MESSAGE(found != actual.m_Inputs.end(), input);
+		{ .m_FileStem = "brushed_copper_pbr", .m_Example = "01_brushed_copper.mtlx" },
+		{ .m_FileStem = "clearcoat_carpaint_pbr", .m_Example = "02_clearcoat_carpaint.mtlx" },
+		{ .m_FileStem = "emissive_energy_core_pbr", .m_Example = "03_emissive_energy_core.mtlx" },
+		{ .m_FileStem = "matte_ceramic_pbr", .m_Example = "04_matte_ceramic.mtlx" },
+		{ .m_FileStem = "procedural_anodized_metal_pbr",
+		  .m_Example = "05_procedural_anodized_metal.mtlx" },
+	};
 
-		if (found != actual.m_Inputs.end())
+	// Names of the pairs of node cards of `document` that overlap, as "title / title".
+	std::vector<std::string> OverlappingCards(const IDocument& document)
+	{
+		const ui::GraphView view = document.View();
+		const std::vector<u8> isLinked = ui::FindLinkedSockets(view);
+		std::vector<std::string> overlaps;
+
+		const auto cardRect = [&](const ui::NodeRow& node)
 		{
-			CHECK_MESSAGE(found->second == value, input);
+			const f32 width = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
+			const f32 height = ui::NodeCardHeight(view, node, isLinked);
+
+			return std::array<f32, 4>{
+				node.m_Position.x,
+				node.m_Position.y,
+				node.m_Position.x + width,
+				node.m_Position.y + height,
+			};
+		};
+
+		for (u32 i = 0; i < view.m_Nodes.size(); ++i)
+		{
+			const std::array<f32, 4> a = cardRect(view.m_Nodes[i]);
+
+			for (u32 j = i + 1; j < view.m_Nodes.size(); ++j)
+			{
+				const std::array<f32, 4> b = cardRect(view.m_Nodes[j]);
+
+				if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3])
+				{
+					overlaps.push_back
+					(
+						std::string(view.m_Nodes[i].m_Title) + " / " + view.m_Nodes[j].m_Title
+					);
+				}
+			}
+		}
+
+		return overlaps;
+	}
+} // namespace
+
+// Each example tour builds the graph File > Import MaterialX makes of its example, compiles it with no errors and
+// places no card over another.
+TEST_CASE("EveryExampleTourBuildsItsExample")
+{
+	const HeadlessUI headless;
+	REQUIRE(IsMaterialSceneAvailable());
+
+	for (const ExampleTour& tour : EXAMPLE_TOURS)
+	{
+		const std::string tourName = tour.m_FileStem;
+		CAPTURE(tourName);
+		const TourFile file = LoadBundledTour(tour.m_FileStem);
+		REQUIRE(!file.m_Steps.empty());
+		TourRun run;
+		REQUIRE(StartTour(run, file, false) == TourStatus::READY);
+		std::unique_ptr<IDocument> built = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
+		REQUIRE(built != nullptr);
+		BeginTour(run, *built);
+
+		while (run.m_Status == TourStatus::RUNNING)
+		{
+			REQUIRE_MESSAGE(TourNext(run, *built), run.m_Error);
+		}
+
+		built->Update();
+		REQUIRE(built->Material() != nullptr);
+		CHECK(built->Material()->m_IsOk);
+		CHECK(built->Material()->m_ErrorCount == 0);
+
+		for (const std::string& overlap : OverlappingCards(*built))
+		{
+			FAIL_CHECK("overlapping cards: " << overlap);
+		}
+
+		// The example, imported as File > Import MaterialX does it.
+		const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+		InitializeWorkspace
+		(
+			*workspace,
+			{ .m_Scene = "empty", .m_IsScripted = true },
+			{ .m_Registry = &Registry() }
+		);
+
+		const std::string example =
+			std::string(PRISMLAB_TOUR_FOLDER) + "../../../Examples/" + tour.m_Example;
+		REQUIRE(ImportMaterialXFile(*workspace, example.c_str()));
+		const GraphSummary expected = Summarize(*workspace->m_Document);
+		const GraphSummary actual = Summarize(*built);
+		CHECK(actual.m_Nodes == expected.m_Nodes);
+		CHECK(actual.m_Links == expected.m_Links);
+		CHECK(actual.m_Inputs.size() == expected.m_Inputs.size());
+
+		for (const auto& [input, value] : expected.m_Inputs)
+		{
+			const auto found = actual.m_Inputs.find(input);
+			CHECK_MESSAGE(found != actual.m_Inputs.end(), input);
+
+			if (found != actual.m_Inputs.end())
+			{
+				CHECK_MESSAGE(found->second == value, input);
+			}
+		}
+
+		if (tourName == "brushed_copper_pbr")
+		{
+			// The typed colour step is one undo step and lands exactly.
+			CHECK(actual.m_Inputs.at("Rgb.color") == "color 0.9200 0.5000 0.3000");
 		}
 	}
-
-	// The typed colour step is one undo step and lands exactly.
-	CHECK(actual.m_Inputs.at("Rgb.color") == "color 0.9200 0.5000 0.3000");
 }
 
 TEST_CASE("TourSetValueWritesTypedValuesAndRefusesOtherTypes")

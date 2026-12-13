@@ -39,7 +39,7 @@ namespace editor
 		// show the 3D picture (with the statistics overlay) in the Viewport panel
 		bool m_ShowsInViewport = false;
 
-		// The 3D picture: the panel asks for it (m_WantsPicture), the host renders it (StressGpu.h) and stores the texture.
+		// The 3D picture: the panel asks for it (m_WantsPicture), the host renders it (StressGPU.h) and stores the texture.
 		bool m_WantsPicture = false;
 		u64 m_TextureId = 0; // ImTextureID, 0 = none
 		u32 m_TextureWidth = 0;
@@ -82,7 +82,7 @@ namespace editor
 	inline constexpr u32 STRESS_PICTURE_MAX_SIDE = 3840;
 	inline constexpr u32 STRESS_PICTURE_MIN_SIDE = render::PANEL_RENDER_MIN_SIZE;
 
-	// A size tracker set up for the 3D picture (StressGpu.h): its range, with the shared hysteresis and settle frames.
+	// A size tracker set up for the 3D picture (StressGPU.h): its range, with the shared hysteresis and settle frames.
 	inline render::PanelRenderSizeTracker MakeStressPictureSizeTracker()
 	{
 		render::PanelRenderSizeTracker tracker;

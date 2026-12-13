@@ -2,8 +2,11 @@
 // The editor's Android activity (copied into the generated Gradle host by Tools/android.py host):
 // passes the intent extra "args" to main() as its command line, and with the extra "touchtest" injects a two-finger
 // pinch and drag into the window so a headless emulator run can prove the touch mapping (Source/Editor/TouchGestures.cpp).
+// The editor is landscape only and turns between the two landscape sides with the device (sensorLandscape, also set on the
+// activity in the generated AndroidManifest.xml).
 package org.prismlab.editor;
 
+import android.content.pm.ActivityInfo;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -26,9 +29,17 @@ public class EditorActivity extends SDLActivity {
         return (args == null || args.trim().isEmpty()) ? new String[0] : args.trim().split("\\s+");
     }
 
+    // SDL asks for an orientation when the window is created (USER_LANDSCAPE for both landscape sides, which follows the
+    // user's rotation lock); the editor keeps sensorLandscape instead.
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
     @Override
     protected void onCreate(android.os.Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         if (getIntent().getBooleanExtra("touchtest", false)) {
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                 @Override

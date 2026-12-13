@@ -73,7 +73,7 @@ limits and edited baselines so every failure and note kind is printed.
 
 ## Layout
 
-- `Src/SimdScan.h`: the byte scans (`FindFirstOf`, `CollectPositions`, `CountByte`): one `Lanes` struct per instruction set,
+- `../Common/SimdScan.h`: the byte scans (`FindFirstOf`, `CollectPositions`, `CountByte`): one `Lanes` struct per instruction set,
   scalar reference, scalar tail.
 - `Src/TomlLite.*`: the strict TOML subset reader; `Src/LintConfig.*`: the schema of `Tools/lint_rules.toml` as data.
 - `Src/CppText.*`:

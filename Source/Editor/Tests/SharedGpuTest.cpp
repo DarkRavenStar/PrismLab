@@ -21,7 +21,7 @@
 #include "Editor/Document.h"
 #include "Editor/EditorGpu.h"
 #include "Editor/ModelViewerGpu.h"
-#include "Editor/StressGpu.h"
+#include "Editor/StressGPU.h"
 #include "Jobs/JobSystem.h"
 
 namespace
@@ -79,7 +79,7 @@ namespace
 	{
 		editor::ModelViewerGpu m_ModelViewerGpu;
 		editor::ModelViewerPanel m_ModelViewer;
-		editor::StressGpu m_StressGpu;
+		editor::StressGPU m_StressGPU;
 		editor::StressPanel m_Stress;
 		editor::StressPictureSize m_StressRequest; // 0 x 0: the default size
 		render::EditorPreview m_Preview;
@@ -127,9 +127,9 @@ namespace
 
 		if ((panelBits & STRESS_BIT) != 0)
 		{
-			editor::UpdateStressGpu
+			editor::UpdateStressGPU
 			(
-				panels.m_StressGpu,
+				panels.m_StressGPU,
 				editorGpu,
 				inputs.m_Renderer,
 				panels.m_Stress,
@@ -164,7 +164,7 @@ namespace
 				render::MaterialProgramState::READY;
 
 		return ((panelBits & MODEL_VIEWER_BIT) == 0 || isViewerDrawn) &&
-			((panelBits & STRESS_BIT) == 0 || panels.m_StressGpu.m_PictureCount > 0) &&
+			((panelBits & STRESS_BIT) == 0 || panels.m_StressGPU.m_PictureCount > 0) &&
 			((panelBits & PREVIEW_BIT) == 0 || panels.m_Preview.m_RenderCount > 0);
 	}
 
@@ -172,7 +172,7 @@ namespace
 	void DestroyPanels(Panels& panels, editor::EditorGpu& editorGpu)
 	{
 		editor::DestroyModelViewerGpu(panels.m_ModelViewerGpu, editorGpu);
-		editor::DestroyStressGpu(panels.m_StressGpu, editorGpu);
+		editor::DestroyStressGPU(panels.m_StressGPU, editorGpu);
 		editor::DestroyStressPanel(panels.m_Stress);
 		render::DestroyEditorPreview(panels.m_Preview);
 		editor::DestroyEditorGpu(editorGpu);
@@ -194,7 +194,7 @@ namespace
 		for (int frame = 0; frame < STRESS_RESIZE_FRAME_COUNT; ++frame)
 		{
 			// the editor's order: ImGui records the last frame's texture, the panel updates, then the draw data renders
-			SDL_Texture* const recorded = panels.m_StressGpu.m_Texture;
+			SDL_Texture* const recorded = panels.m_StressGPU.m_Texture;
 			UpdatePanels(panels, editorGpu, inputs, STRESS_BIT);
 
 			if (recorded != nullptr)
@@ -210,7 +210,7 @@ namespace
 			"the texture ImGui recorded before a resize still renders after it"
 		);
 
-		const editor::StressGpu& gpu = panels.m_StressGpu;
+		const editor::StressGPU& gpu = panels.m_StressGPU;
 		f32 textureWidth = 0.0f;
 		f32 textureHeight = 0.0f;
 
@@ -245,8 +245,8 @@ namespace
 
 		Check
 		(
-			panels->m_StressGpu.m_Width == editor::STRESS_PICTURE_WIDTH &&
-				panels->m_StressGpu.m_Height == editor::STRESS_PICTURE_HEIGHT,
+			panels->m_StressGPU.m_Width == editor::STRESS_PICTURE_WIDTH &&
+				panels->m_StressGPU.m_Height == editor::STRESS_PICTURE_HEIGHT,
 			"the stress picture starts at its default size"
 		);
 
@@ -297,7 +297,7 @@ namespace
 
 		if ((panelBits & STRESS_BIT) != 0)
 		{
-			pictures.m_Stress = panels->m_StressGpu.m_Pixels;
+			pictures.m_Stress = panels->m_StressGPU.m_Pixels;
 		}
 
 		if ((panelBits & PREVIEW_BIT) != 0)
@@ -391,20 +391,20 @@ namespace
 		Check
 		(
 			panels->m_ModelViewerGpu.m_Texture == nullptr &&
-				panels->m_StressGpu.m_Texture == nullptr && panels->m_Preview.m_Texture == nullptr,
+				panels->m_StressGPU.m_Texture == nullptr && panels->m_Preview.m_Texture == nullptr,
 			"no panel has a texture"
 		);
 
 		Check
 		(
-			panels->m_ModelViewerGpu.m_HasTriedCreate && panels->m_StressGpu.m_HasTriedCreate &&
+			panels->m_ModelViewerGpu.m_HasTriedCreate && panels->m_StressGPU.m_HasTriedCreate &&
 				panels->m_Preview.m_HasTriedCreate,
 			"every panel remembers that it tried"
 		);
 
 		Check
 		(
-			!panels->m_ModelViewerGpu.m_IsReady && !panels->m_StressGpu.m_IsReady &&
+			!panels->m_ModelViewerGpu.m_IsReady && !panels->m_StressGPU.m_IsReady &&
 				!panels->m_Preview.m_IsReady,
 			"no panel is ready"
 		);

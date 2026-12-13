@@ -117,6 +117,13 @@
             "command": "python -IB Tools/format.py --all",
             "problemMatcher": []
         },
+        // Lint: the data-driven rules of Tools/lint_rules.toml (Docs/TOOLS.md).
+        {
+            "label": "prismlab: lint",
+            "type": "shell",
+            "command": "python -IB Tools/lint.py",
+            "problemMatcher": []
+        },
         // Android: Tools/android.py finds the SDK, NDK, JDK and emulator images. `show` leaves the emulator open until `stop`.
         {
             "label": "android: doctor",

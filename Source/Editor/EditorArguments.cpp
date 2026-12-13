@@ -7,6 +7,40 @@
 #include "Reflect/CommandLine.h"
 #include "UI/Canvas.h"
 
+namespace
+{
+	// The pre-reflection spellings of the flags (Tools/scene_screenshots.py, Tools/check.py and the Android launcher use them).
+	const reflect::CommandLineAlias COMMAND_LINE_ALIASES[] =
+	{
+		{ .m_Flag = "smoke", .m_Target = "app.is-smoke-run" },
+		{ .m_Flag = "selftest", .m_Target = "app.is-self-test" },
+		{ .m_Flag = "selftest-frames", .m_Target = "app.self-test-frame-prefix" },
+		{ .m_Flag = "profile", .m_Target = "app.should-start-profiler" },
+		{ .m_Flag = "zone-summary", .m_Target = "app.zone-summary-path" },
+		{ .m_Flag = "screenshot", .m_Target = "app.screenshot-path" },
+		{ .m_Flag = "tour-frames", .m_Target = "app.tour-frame-prefix" },
+		{ .m_Flag = "after", .m_Target = "app.screenshot-after-frames" },
+		{ .m_Flag = "size", .m_Target = "app.size" },
+		{ .m_Flag = "ui-scale", .m_Target = "app.ui-scale" },
+		{ .m_Flag = "fullscreen", .m_Target = "app.is-fullscreen" },
+		{ .m_Flag = "report-timing", .m_Target = "app.should-report-timing" },
+		{ .m_Flag = "perf-hud", .m_Target = "app.should-show-performance-hud" },
+		{ .m_Flag = "no-frame-limit", .m_Target = "app.should-disable-frame-limit" },
+		{ .m_Flag = "scene", .m_Target = "app.scene" },
+		{ .m_Flag = "renderer", .m_Target = "app.renderer-name" },
+		{ .m_Flag = "demo", .m_Target = "app.demo-name" },
+		{ .m_Flag = "select", .m_Target = "app.select-nodes" },
+		{ .m_Flag = "open", .m_Target = "app.open-panel" },
+		{ .m_Flag = "zoom", .m_Target = "app.zoom" },
+		{ .m_Flag = "focus", .m_Target = "app.focus-node" },
+		{ .m_Flag = "reset-layout", .m_Target = "app.should-reset-layout" },
+		{ .m_Flag = "jobs", .m_Target = "app.worker-thread-count" },
+		{ .m_Flag = "tour", .m_Target = "app.tour-path" },
+		{ .m_Flag = "tour-steps", .m_Target = "app.tour-step-count" },
+		{ .m_Flag = "import", .m_Target = "app.import-path" },
+	};
+} // namespace
+
 namespace editor_host
 {
 	// The first-frame view and the startup tour or import; the strings stay owned by `storage`.
@@ -29,6 +63,7 @@ namespace editor_host
 		workspace.m_TourPath = storage.m_TourPath.c_str();
 		workspace.m_TourStepCount = storage.m_TourStepCount;
 		workspace.m_ImportPath = storage.m_ImportPath.c_str();
+		workspace.m_ShouldShowPerformanceHUD = storage.m_ShouldShowPerformanceHUD;
 	}
 
 	// --size, --fullscreen and --ui-scale: the window and the scale of its contents. False (with *exitCode 2) for a bad value.
@@ -95,8 +130,7 @@ namespace editor_host
 		return true;
 	}
 
-	// Flags generated from editor::AppOptions (Source/Reflect/CommandLine.h). The pre-reflection spellings stay as aliases:
-	// Tools/scene_screenshots.py, Tools/check.py and the Android launcher use them. `storage` owns the strings that
+	// Flags generated from editor::AppOptions (Source/Reflect/CommandLine.h), plus COMMAND_LINE_ALIASES. `storage` owns the strings that
 	// `options` points into. Returns false when the program should exit now with *exitCode (--help or a bad flag).
 	bool ParseOptionsReflected(
 		const reflect::Registry& registry,
@@ -116,37 +150,8 @@ namespace editor_host
 			},
 		};
 
-		const reflect::CommandLineAlias aliases[] =
-		{
-			{ .m_Flag = "smoke", .m_Target = "app.is-smoke-run" },
-			{ .m_Flag = "selftest", .m_Target = "app.is-self-test" },
-			{ .m_Flag = "selftest-frames", .m_Target = "app.self-test-frame-prefix" },
-			{ .m_Flag = "profile", .m_Target = "app.should-start-profiler" },
-			{ .m_Flag = "zone-summary", .m_Target = "app.zone-summary-path" },
-			{ .m_Flag = "screenshot", .m_Target = "app.screenshot-path" },
-			{ .m_Flag = "tour-frames", .m_Target = "app.tour-frame-prefix" },
-			{ .m_Flag = "after", .m_Target = "app.screenshot-after-frames" },
-			{ .m_Flag = "size", .m_Target = "app.size" },
-			{ .m_Flag = "ui-scale", .m_Target = "app.ui-scale" },
-			{ .m_Flag = "fullscreen", .m_Target = "app.is-fullscreen" },
-			{ .m_Flag = "report-timing", .m_Target = "app.should-report-timing" },
-			{ .m_Flag = "no-frame-limit", .m_Target = "app.should-disable-frame-limit" },
-			{ .m_Flag = "scene", .m_Target = "app.scene" },
-			{ .m_Flag = "renderer", .m_Target = "app.renderer-name" },
-			{ .m_Flag = "demo", .m_Target = "app.demo-name" },
-			{ .m_Flag = "select", .m_Target = "app.select-nodes" },
-			{ .m_Flag = "open", .m_Target = "app.open-panel" },
-			{ .m_Flag = "zoom", .m_Target = "app.zoom" },
-			{ .m_Flag = "focus", .m_Target = "app.focus-node" },
-			{ .m_Flag = "reset-layout", .m_Target = "app.should-reset-layout" },
-			{ .m_Flag = "jobs", .m_Target = "app.worker-thread-count" },
-			{ .m_Flag = "tour", .m_Target = "app.tour-path" },
-			{ .m_Flag = "tour-steps", .m_Target = "app.tour-step-count" },
-			{ .m_Flag = "import", .m_Target = "app.import-path" },
-		};
-
 		const reflect::CommandLineResult result =
-			reflect::ParseCommandLine(registry, argc, argv, targets, aliases);
+			reflect::ParseCommandLine(registry, argc, argv, targets, COMMAND_LINE_ALIASES);
 
 		if (result.m_WantsHelp)
 		{

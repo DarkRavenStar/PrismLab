@@ -20,7 +20,8 @@ namespace editor
 		ui::Vec2 m_WorldPoint;
 		ui::Vec2 m_Pan;
 		ui::Vec2 m_NodePosition;
-		f32 m_Zoom = 1.0f;
+		// ui::PixelsPerWorldUnit when the case started: screen pixels per world unit, the UI scale included
+		f32 m_PixelsPerWorldUnit = 1.0f;
 		size_t m_LinkCount = 0;
 		size_t m_NodeCount = 0;
 		u32 m_SelectedCount = 0;

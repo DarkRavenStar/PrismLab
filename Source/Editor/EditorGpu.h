@@ -1,6 +1,6 @@
 // Source/Editor/EditorGpu.h
 // The editor's one GPU device and one shader service, shared by the panels that draw with the GPU: the Model Viewer picture
-// (ModelViewerGpu.h), the renderer stress picture (StressGpu.h) and the material preview of the Viewport (render::EditorPreview,
+// (ModelViewerGpu.h), the renderer stress picture (StressGPU.h) and the material preview of the Viewport (render::EditorPreview,
 // through UpdateEditorPreviewGpu). Each part is created when the first panel asks for it, so a run that shows none of those
 // panels creates no device, and the device is tried once: after a failure every panel keeps its fallback.
 // Each panel records its own frames (render::BeginFrame / EndFrame) on the shared device, one after another on the main thread.

@@ -91,8 +91,8 @@ namespace codeformat
 			}
 
 			// Skips a quoted literal starting at the opening quote; stops after the closing quote or before a newline. Line splices
-			// are removed first, as in C++ (translation phase 2), so a literal continued with `\` goes on to the next line (follow-up
-			// L1: toolscommon::ScanQuoted stops there, which made the rest of the file look like a comment after `"a \` + `/* b"`).
+			// are removed first, as in C++ (translation phase 2), so a literal continued with `\` goes on to the next line (toolscommon::ScanQuoted
+			// stops there, which made the rest of the file look like a comment after `"a \` + `/* b"`).
 			// The shared scanner keeps its behaviour for metagen.
 			void SkipQuoted()
 			{

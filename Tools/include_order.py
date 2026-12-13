@@ -18,7 +18,7 @@ THE SIX GROUPS (a blank line between groups, each sorted case-sensitively by pat
     reaches the same result. `--selftest` compares the two (it reads the IncludeCategories from .clang-format).
 
 WHAT IT CHANGES
-    1. `<Core/X.h>`, `<imgui.h>`, `<doctest/doctest.h>`, `<FileIo.h>` (Tools/Common) become quoted.
+    1. `<Core/X.h>`, `<imgui.h>`, `<doctest/doctest.h>`, `<FileIO.h>` (Tools/Common) become quoted.
        Standard, C library, operating-system and SDK headers stay angled.
     2. A quoted-to-be include is NOT quoted when a file of that name exists next to the including file and is a different
        file than the include-root one (quoted includes look in the including file's folder first: `"UI/X.h"` in
@@ -59,7 +59,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Include roots: `<Core/Hash.h>` is Source/Core/Hash.h, `<Scene/Scene.h>` is Source/Scene/Scene.h, `<FileIo.h>` is Tools/Common/FileIo.h.
+# Include roots: `<Core/Hash.h>` is Source/Core/Hash.h, `<Scene/Scene.h>` is Source/Scene/Scene.h, `<FileIO.h>` is Tools/Common/FileIO.h.
 INCLUDE_ROOTS = ("Source", "Tools/Common", ".")
 # Modules: the first path component of a project header (the folders directly under Source/).
 PROJECT_PREFIXES = (
@@ -78,7 +78,7 @@ THIRD_PARTY_FILES = (
     "offset_allocator.h", "offset_allocator.hpp",
 )
 # Headers found through Tools/Common (an include directory that is not the repository root); quoted by bare name.
-TOOLS_COMMON_HEADERS = ("CppScan.h", "FileIo.h", "ParallelFor.h")
+TOOLS_COMMON_HEADERS = ("CppScan.h", "FileIO.h", "ParallelFor.h", "SimdScan.h")
 # Sorts first in its group: the Windows SDK headers (dbghelp.h, objbase.h ...) do not compile without it before them. The
 # .clang-format category for it has SortPriority 1 for the same reason.
 FIRST_ANGLED_HEADER = "windows.h"

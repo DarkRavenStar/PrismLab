@@ -125,6 +125,7 @@ A wrong name shows "This step could not run: ..." in the tour window and leaves 
   - [node_editor_basics.tour.json](../Source/Editor/Tours/node_editor_basics.tour.json) builds a small material.
     It then undoes a value, makes a second branch and jumps back between the two.
   - [brushed_copper_pbr.tour.json](../Source/Editor/Tours/brushed_copper_pbr.tour.json) builds the material of [Examples/01_brushed_copper.mtlx](../Examples/01_brushed_copper.mtlx) from an empty graph, with typed colour and float values.
+  - [clearcoat_carpaint_pbr.tour.json](../Source/Editor/Tours/clearcoat_carpaint_pbr.tour.json), [emissive_energy_core_pbr.tour.json](../Source/Editor/Tours/emissive_energy_core_pbr.tour.json), [matte_ceramic_pbr.tour.json](../Source/Editor/Tours/matte_ceramic_pbr.tour.json) and [procedural_anodized_metal_pbr.tour.json](../Source/Editor/Tours/procedural_anodized_metal_pbr.tour.json) build [Examples/02](../Examples/02_clearcoat_carpaint.mtlx) to [Examples/05](../Examples/05_procedural_anodized_metal.mtlx) the same way.
   - [model_viewer_and_outliner.tour.json](../Source/Editor/Tours/model_viewer_and_outliner.tour.json) walks through the Model Viewer (models, environments, lights, shadows), the Outliner and the Frame Graph.
   - [stress_and_frame_graph.tour.json](../Source/Editor/Tours/stress_and_frame_graph.tour.json) shows the 200-node graph, the Renderer Stress panel with its map and 3D picture, and the Frame Graph.
   - [complete_feature_showcase.tour.json](../Source/Editor/Tours/complete_feature_showcase.tour.json) visits every editor panel (Library, Outliner, Inspector, Viewport, Log, Frame Graph, Renderer Stress, Model Viewer, History) and the graph features: nodes, sockets, typed float and colour values, frames, bypass, copy and paste, and a branching undo tree.
@@ -133,7 +134,7 @@ A wrong name shows "This step could not run: ..." in the tour window and leaves 
 ## Testing a tour
 
 [Source/Editor/Tests/HistoryTourTests.cpp](../Source/Editor/Tests/HistoryTourTests.cpp) plays every tour of `BUNDLED_TOURS` to its end and back in headless editor frames, with no error and no error line in the log, and checks that each panel setup is applied and each highlighted panel is brought to the front.
-It checks that the copper tour builds the same nodes, links and input values as the imported example.
+It checks that each example tour (01 to 05) builds the same nodes, links and input values as its imported example, compiles with no errors and leaves no two node cards overlapping.
 For the basics tour, on both document backends, it checks:
 
 - the node and link counts;

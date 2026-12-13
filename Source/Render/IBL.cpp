@@ -351,7 +351,7 @@ namespace render
 				const core::Vec3 light = half * (2.0f * Dot(normal, half)) - normal;
 				const f32 normalDotLight = Dot(normal, light);
 
-				if (!(normalDotLight > 0.0f)) // also skips a NaN, as the old "> 0" test did
+				if (!(normalDotLight > 0.0f)) // also skips a NaN
 				{
 					continue;
 				}

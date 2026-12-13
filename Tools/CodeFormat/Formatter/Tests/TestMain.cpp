@@ -806,7 +806,7 @@ TEST_CASE("KeepAuthorBreaksBracedLists")
 	CHECK(RestoreFrom(nested, nestedJoined) == nestedJoined);
 }
 
-// DetectIndentUnit on its own: the lexer does not carry a string over a `\` line splice, so a golden cannot show N2.
+// DetectIndentUnit on its own: the lexer does not carry a string over a `\` line splice, so a golden cannot show the escape.
 TEST_CASE("DetectIndentUnitSkipsNonCode")
 {
 	const std::string code = "void F()\n{\n\tint x = 1;\n}\n";
@@ -821,11 +821,11 @@ TEST_CASE("DetectIndentUnitSkipsNonCode")
 	CHECK(unitAfter("  int spaces;\n") == "    "); // the first indented code line decides
 	CHECK(unitAfter("    *pointer = 1;\n") == "    "); // a dereference statement is code
 	CHECK(unitAfter("/*\n * starred comment line\n */\n") == "\t");
-	// N2: a string continued with `\` in a directive; its `/*` opens no comment.
+	// A string continued with `\` in a directive; its `/*` opens no comment.
 	CHECK(unitAfter("#define TEXT \"hello \\\n  /* world\"\n") == "\t");
-	// N2 (review of 921b8b4): `"abc\\` + splice leaves one backslash that escapes the next line's first quote.
+	// `"abc\\` + splice leaves one backslash that escapes the next line's first quote.
 	CHECK(unitAfter("#define TEXT \"abc\\\\\n\" /* still in the string\"\n") == "\t");
-	// N2 rest (review of 86ef1f4): a line that is only a splice passes the pending escape on, also with CRLF.
+	// a line that is only a splice passes the pending escape on, also with CRLF.
 	CHECK(unitAfter("#define TEXT \"abc\\\\\n\\\n\" /* still in the string\"\n") == "\t");
 	CHECK(unitAfter("#define TEXT \"abc\\\\\r\n\\\r\n\" /* still in the string\"\r\n") == "\t");
 	// A `#` line inside a block comment that ends in `\` is not a directive: only the comment is skipped.

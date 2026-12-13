@@ -10,9 +10,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# The shared tool helpers (CppScan.h, FileIo.h, ParallelFor.h): header-only.
+# The shared tool helpers (CppScan.h, FileIO.h, ParallelFor.h, SimdScan.h): header-only.
 if(NOT TARGET tools_common)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../CodeFormat/Common tools_common)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../Common tools_common)
 endif()
 
 # PRISMLINT_AVX2 builds 32-byte lanes (the binary then needs an AVX2 CPU); the default SSE2 / NEON lanes run everywhere.

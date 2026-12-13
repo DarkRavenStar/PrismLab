@@ -1,7 +1,7 @@
 # Source/Editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (name avoids setup/install/update/patch/upgrade).
-add_library(prismlab_editor_lib STATIC Theme.cpp Document.cpp MockNodeTypes.cpp MockDocument.cpp DocumentTables.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp ModelLoad.cpp Workspace.cpp TouchGestures.cpp TouchpadWheel.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp Shortcuts.cpp UIScale.cpp)
+add_library(prismlab_editor_lib STATIC Theme.cpp Document.cpp MockNodeTypes.cpp MockDocument.cpp DocumentTables.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp PerformancePanel.cpp StressPanel.cpp ModelViewerPanel.cpp ModelLoad.cpp Workspace.cpp TouchGestures.cpp TouchpadWheel.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp Shortcuts.cpp UIScale.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
 target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::undo engine::reflect engine::platform prismlab::material prismlab::render_core prismlab::render_import prismlab::scene imgui)
@@ -11,10 +11,10 @@ metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.
 
 if(ANDROID OR PRISMLAB_OHOS_APP)
     # The SDL host of the app package loads libmain.so and calls SDL_main (main() with SDL_main.h).
-    add_library(prismlab_editor SHARED main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
+    add_library(prismlab_editor SHARED main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGPU.cpp ModelViewerGpu.cpp)
     set_target_properties(prismlab_editor PROPERTIES OUTPUT_NAME main)
 else()
-    add_executable(prismlab_editor main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
+    add_executable(prismlab_editor main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGPU.cpp ModelViewerGpu.cpp)
 endif()
 if(NOT ANDROID AND NOT PRISMLAB_OHOS_APP)
     add_executable(prismlab_preview_cache PreviewCacheTool.cpp)
@@ -25,7 +25,7 @@ endif()
 if(WIN32)
     target_sources(prismlab_editor PRIVATE WindowsTouchpad.cpp)
 endif()
-# EditorGpu.cpp creates the editor's GPU device (render::CreateDevice of prismlab::render_gpu, layer 6), and StressGpu.cpp and
+# EditorGpu.cpp creates the editor's GPU device (render::CreateDevice of prismlab::render_gpu, layer 6), and StressGPU.cpp and
 # ModelViewerGpu.cpp draw on it, so they belong to the host that links render_gpu, not to prismlab_editor_lib (layer 7, linked
 # by the window-free tests with render_core only).
 if(PRISMLAB_OHOS_APP)
@@ -47,6 +47,8 @@ elseif(NOT ANDROID)
     add_test(NAME prismlab_editor_smoke COMMAND prismlab_editor --smoke)
     # One headless smoke run per demo scene; the screenshot test also proves the PNG path works.
     add_test(NAME prismlab_editor_selftest COMMAND prismlab_editor --selftest --scene material)
+    # --perf-hud: the flag parses and the Performance HUD draws over a headless run.
+    add_test(NAME prismlab_editor_smoke_perf_hud COMMAND prismlab_editor --smoke --perf-hud --ui-scale 2)
     foreach(scene material stress showcase empty)
         add_test(NAME prismlab_editor_smoke_${scene} COMMAND prismlab_editor --smoke --scene ${scene})
     endforeach()
@@ -130,7 +132,7 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     target_compile_definitions(prismlab_editor_document_tests PRIVATE PRISMLAB_TOUR_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/Tours/")
     # The three GPU panels on one EditorGpu: one device is created, and each panel draws the picture it draws with a device to
     # itself. Off screen (a software SDL_Renderer on a surface); exit code 77 = skipped (no GPU, no shaders or no DXC).
-    add_executable(prismlab_editor_gpu_tests Tests/SharedGpuTest.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
+    add_executable(prismlab_editor_gpu_tests Tests/SharedGpuTest.cpp EditorGpu.cpp StressGPU.cpp ModelViewerGpu.cpp)
     target_link_libraries(prismlab_editor_gpu_tests
         PRIVATE engine::quiet_crash_dialogs prismlab::editor prismlab::render_gpu engine::jobs engine::platform ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_editor_gpu_tests)

@@ -17,7 +17,7 @@
 #include <utility>
 
 #include "CppRules.h"
-#include "FileIo.h"
+#include "FileIO.h"
 #include "ParallelFor.h"
 
 namespace prismlint

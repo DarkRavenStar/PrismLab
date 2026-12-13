@@ -1,6 +1,6 @@
-// Source/Render/Tests/GpuCullProbeTests.cpp
-// The GPU-driven culling recommendation (RecommendGpuCulling, the part of ProbeGpuCulling after the compute pipelines are
-// made): mobile Vulkan devices with indirect draw get the GPU path like desktop ones (measured faster on a Mali-G78), and a
+// Source/Render/Tests/GPUCullProbeTests.cpp
+// The GPU-driven culling recommendation (RecommendGPUCulling, the part of ProbeGpuCulling after the compute pipelines are
+// made): mobile Vulkan devices with indirect draw get the GPU path like desktop ones (measured faster on a ARM Mali GPU), and a
 // device without indirect draw cannot run it anywhere. ChooseCullMode: --cull auto (and no --cull) follow that verdict.
 #include "doctest/doctest.h"
 
@@ -10,7 +10,7 @@ TEST_CASE("gpu culling probe: mobile platforms with indirect draw recommend the 
 {
 	for (const char* platform : { "Android", "OpenHarmony", "iOS" })
 	{
-		const render::GpuCullingProbe probe = render::RecommendGpuCulling(true, platform);
+		const render::GpuCullingProbe probe = render::RecommendGPUCulling(true, platform);
 		CHECK_MESSAGE(probe.m_IsSupported, platform);
 		CHECK_MESSAGE(probe.m_IsRecommended, platform);
 	}
@@ -20,19 +20,19 @@ TEST_CASE("gpu culling probe: desktop platforms with indirect draw recommend the
 {
 	for (const char* platform : { "Windows", "Linux", "macOS" })
 	{
-		const render::GpuCullingProbe probe = render::RecommendGpuCulling(true, platform);
+		const render::GpuCullingProbe probe = render::RecommendGPUCulling(true, platform);
 		CHECK_MESSAGE(probe.m_IsSupported, platform);
 		CHECK_MESSAGE(probe.m_IsRecommended, platform);
 	}
 
-	CHECK(render::RecommendGpuCulling(true, nullptr).m_IsRecommended);
+	CHECK(render::RecommendGPUCulling(true, nullptr).m_IsRecommended);
 }
 
 TEST_CASE("gpu culling probe: no indirect draw means no GPU path, on any platform")
 {
 	for (const char* platform : { "Android", "Windows" })
 	{
-		const render::GpuCullingProbe probe = render::RecommendGpuCulling(false, platform);
+		const render::GpuCullingProbe probe = render::RecommendGPUCulling(false, platform);
 		CHECK_FALSE(probe.m_IsSupported);
 		CHECK_FALSE(probe.m_IsRecommended);
 	}
@@ -43,9 +43,9 @@ TEST_CASE(
 )
 {
 	using render::CullMode;
-	const render::GpuCullingProbe mobile = render::RecommendGpuCulling(true, "Android");
-	const render::GpuCullingProbe desktop = render::RecommendGpuCulling(true, "Windows");
-	const render::GpuCullingProbe unsupported = render::RecommendGpuCulling(false, "Android");
+	const render::GpuCullingProbe mobile = render::RecommendGPUCulling(true, "Android");
+	const render::GpuCullingProbe desktop = render::RecommendGPUCulling(true, "Windows");
+	const render::GpuCullingProbe unsupported = render::RecommendGPUCulling(false, "Android");
 
 	// A recommendation measured at every size selects the GPU path outright; the desktop one from the crossover (AUTO).
 	CHECK(render::ChooseCullMode("auto", mobile) == CullMode::GPU);

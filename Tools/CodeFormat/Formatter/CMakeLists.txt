@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # The shared helpers (file reading and writing, the worker pool): Tools/Common, header-only.
 if(NOT TARGET tools_common)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../Common tools_common)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../Common tools_common)
 endif()
 
 # Layouts this folder is built in: <repo>/tools/codeformat/formatter (the old PrismLab copy, two levels below the repository)

@@ -25,12 +25,13 @@ unlayered = [
     "prismlab_astcenc",
     "prismlab_bc7enc",
     "prismlab_libktx",
+    "prismlab_lint_core",  # the lint engine of Tools/Lint; a standalone tool, no engine dependency
     "prismlab_materialx",
     "prismlab_meshoptimizer",
     "prismlab_mikktspace",
     "prismlab_miniz",
     "prismlab_vulkan_thirdparty",
-    "tools_common",  # header-only helpers of metagen and codeformat (Tools/Common)
+    "tools_common",  # header-only helpers of metagen, codeformat and prismlab_lint (Tools/Common)
 ]
 
 [layers]

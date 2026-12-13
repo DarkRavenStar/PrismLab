@@ -1,4 +1,4 @@
-// Tools/Common/FileIo.h
+// Tools/Common/FileIO.h
 // The file helpers metagen and codeformat share: read a whole file or stream, write a file, write only when the bytes differ.
 // Header-only, no engine dependency (the tools build without the engine). Paths are as the C runtime takes them.
 
@@ -20,7 +20,7 @@
 namespace toolscommon
 {
 	// Number of this process; part of a temp file name, so two tools running at once never share one.
-	inline unsigned long CurrentProcessId()
+	inline unsigned long CurrentProcessID()
 	{
 #ifdef _WIN32
 		return static_cast<unsigned long>(_getpid());
@@ -114,7 +114,7 @@ namespace toolscommon
 
 		static std::atomic<unsigned> counter{ 0 };
 		std::filesystem::path temporary = target;
-		temporary += "." + std::to_string(CurrentProcessId()) + "-" +
+		temporary += "." + std::to_string(CurrentProcessID()) + "-" +
 			std::to_string(counter.fetch_add(1)) + ".tmp";
 		std::FILE* file = std::fopen(temporary.string().c_str(), "wb");
 

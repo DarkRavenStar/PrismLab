@@ -81,7 +81,7 @@ namespace
 		const f32 length =
 			std::sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
 
-		if (!(length > 1e-6f)) // also skips a NaN, as the old "> 1e-6" test did
+		if (!(length > 1e-6f)) // also skips a NaN
 		{
 			return;
 		}

@@ -82,7 +82,7 @@ namespace
 	}
 
 	// ------------------------------------------------------------------------------------------------ library systems
-	// The parallel cull, key build and radix sort are library code now (Source/Render/RenderSystems.h); the bench times them.
+	// The parallel cull, key build and radix sort are library code (Source/Render/RenderSystems.h); the bench times them.
 	void CullParallel(
 		jobs::JobSystem& jobSystem,
 		const InstanceTable& table,

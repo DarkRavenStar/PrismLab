@@ -69,6 +69,13 @@ namespace editor
 		META_PROPERTY
 		(
 			tooltip =
+				"Show the Performance HUD (frame time, CPU and GPU time, draws) from the first frame"
+		)
+		bool m_ShouldShowPerformanceHUD = false;
+
+		META_PROPERTY
+		(
+			tooltip =
 				"Never rest between frames (benchmarks); by default frames are limited to save power"
 		)
 		bool m_ShouldDisableFrameLimit = false;

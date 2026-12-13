@@ -183,7 +183,7 @@ namespace codeformat
 
 		// Does the `[` at `bracket` open a lambda's capture list? `prev` is the code token before it and `before` its punctuation.
 		// A `[` opens a capture list only after punctuation (`{[]`, `= [&]`, `([x]`): not after a word, a literal, `)` or `]`
-		// (a subscript `a[0]`, `operator[]`), and not as either bracket of an attribute `[[x]]` (
+		// (a subscript `a[0]`, `operator[]`), and not as either bracket of an attribute `[[x]]`:
 		// an attribute or subscript `]` before `noexcept {` made a body read as a lambda).
 		bool OpensCaptureList(
 			const SourceText& source,
@@ -282,8 +282,8 @@ namespace codeformat
 		// Is the `{` at `brace` a nested list (`Inner{1}`, `= {..}`, `f({1})`) rather than a statement block?
 		// A block written against a word is a nested list when something is in it. An empty one may be a macro
 		// statement (`SCOPE{}`, `__try{} __finally{}`), so it is a list only where a statement
-		// cannot start: after `,`, `=`, `(` or `?`, also past a qualified name (`a, ns::Inner{}`, `.b = Vec{}`, I-2 of the
-		// review of dd66790). After `{` it may be a body's first statement (`ATTR{ SCOPE{} }`), so `Type{ Inner{} }` stays unmoved.
+		// cannot start: after `,`, `=`, `(` or `?`, also past a qualified name (`a, ns::Inner{}`, `.b = Vec{}`).
+		// After `{` it may be a body's first statement (`ATTR{ SCOPE{} }`), so `Type{ Inner{} }` stays unmoved.
 		bool IsNestedListBrace(
 			const SourceText& source,
 			const TokenTable& tokens,
@@ -534,7 +534,7 @@ namespace codeformat
 				? WordAt(source, tokens, after)
 				: std::string_view{};
 
-			// `&=` (written together) is the compound assignment `F(a) &= y;`, not `& = delete` (V1 of the 1edb473 review).
+			// `&=` (written together) is the compound assignment `F(a) &= y;`, not `& = delete`.
 			const bool isAndAssign =
 				a == '=' && tokens.m_Offsets[after] == tokens.m_Offsets[last] + 1;
 			const bool qualifierPart = a == '{' || a == ';' || (a == '=' && !isAndAssign) ||
@@ -555,10 +555,9 @@ namespace codeformat
 				return TailKind::OTHER;
 			}
 
-			// `Type{1}` (the `{` written against the word, an expression inside) is a braced temporary in an expression, not a body
-			// `x = F(a) & Type{1};` stays a call. Anything that may be a body stays a definition
-			// when unsure, a
-			// definition is the safe reading, because R7 never moves one. So the braces are a temporary only when the shape is an
+			// `Type{1}` (the `{` written against the word, an expression inside) is a braced temporary in an expression, not a body:
+			// `x = F(a) & Type{1};` stays a call. Anything that may be a body stays a definition.
+			// When unsure, a definition is the safe reading, because R7 never moves one. So the braces are a temporary only when the shape is an
 			// expression all the way down: closed, not empty, not starting with a block or a statement keyword, no directive, every
 			// inner `{` a nested list (`Type{{1, 2}}`, `Type{ Inner{1} }`, `f({1})`) or a lambda body (`[]{`, `[](int a) {`), and
 			// every `;` inside a lambda body (`Type{[]{ return 1; }()}`). A label (`x: {`), a macro statement (`FOREACH(x) {`) or a
@@ -638,7 +637,7 @@ namespace codeformat
 				}
 				else if (c == '?')
 				{
-					// a ternary: an expression, its `:` is no initializer list (N3 rest, review of 86ef1f4)
+					// a ternary: an expression, its `:` is no initializer list
 					return TailKind::OTHER;
 				}
 				else if (c == '{')

@@ -46,10 +46,11 @@
 #include "Editor/MaterialXFile.h"
 #include "Editor/ModelViewerGpu.h"
 #include "Editor/MsdfTextHost.h"
+#include "Editor/RendererChoice.h"
 #include "Editor/Screenshot.h"
 #include "Editor/SelfTest.h"
 #include "Editor/Settings.h"
-#include "Editor/StressGpu.h"
+#include "Editor/StressGPU.h"
 #include "Editor/Theme.h"
 #include "Editor/TouchGestures.h"
 #include "Editor/TouchpadWheel.h"
@@ -386,7 +387,7 @@ namespace
 		// the one GPU device and shader service of the three below, created on first use
 		editor::EditorGpu m_EditorGpu;
 		render::EditorPreview m_EditorPreview; // the material preview of the Viewport
-		editor::StressGpu m_StressGpu; // the stress scene's 3D picture
+		editor::StressGPU m_StressGPU; // the stress scene's 3D picture
 		editor::ModelViewerGpu m_ModelViewerGpu; // the Model Viewer panel's picture
 	};
 
@@ -453,6 +454,8 @@ namespace
 		u32 m_DefaultWorkerCount = 0;
 		jobs::JobSystem* m_Jobs = nullptr;
 		app::EngineContext* m_Engine = nullptr;
+		// the editor allocator's counters (Debug builds); nullptr when the allocator does not count
+		const core::AllocationTracker* m_AllocationTracker = nullptr;
 	};
 
 	// The state of the frame loop. It owns the self test, so the position of its local in the run fixes when the self test is destroyed.
@@ -471,6 +474,11 @@ namespace
 		std::vector<float> m_FrameMillis;
 		u32 m_VisibleNodeCount = 0;
 		u64 m_PreviousMicros = 0;
+		f32 m_FrameIntervalMillis = 0.0f; // start of the previous frame to the start of this one
+		// The renderers' picture counts the Performance panel last counted: a renderer's numbers count once per new picture.
+		u32 m_SeenStressPictureCount = 0;
+		u64 m_SeenModelViewerRenderCount = 0;
+		u32 m_SeenPreviewRenderCount = 0;
 		f32 m_SmoothedFramesPerSecond = 60.0f;
 		editor::TouchState m_Touch;
 		jobs::JobSystem* m_LoadJobs = nullptr;
@@ -707,16 +715,35 @@ namespace
 			windowFlags = HEADLESS_WINDOW_FLAGS;
 		}
 
+#ifdef __ANDROID__
+		// Landscape only, turning between the two landscape sides (sensorLandscape, as EditorActivity.java asks).
+		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
 		SDL_Window* window =
 			SDL_CreateWindow("PrismLab", result.m_Width, result.m_Height, windowFlags);
 
-		SDL_Renderer* renderer = window
-			? SDL_CreateRenderer(
-				  window,
-				  options.m_RendererName ? options.m_RendererName
-										 : (isHeadless ? "software" : nullptr)
-			  )
-			: nullptr;
+		const char* const rendererName = editor::PickRendererName
+		(
+			options.m_RendererName,
+			isHeadless,
+			editor::IS_GPU_RENDERER_DEFAULT
+		);
+
+		SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, rendererName) : nullptr;
+
+		if (window != nullptr && renderer == nullptr && options.m_RendererName == nullptr &&
+			rendererName != nullptr)
+		{
+			// the default "gpu" renderer needs a GPU driver this device lacks: SDL's own default draws instead
+			CORE_LOG_WARNING
+			(
+				"renderer '%s' unavailable (%s); using SDL's default",
+				rendererName,
+				SDL_GetError()
+			);
+
+			renderer = SDL_CreateRenderer(window, nullptr);
+		}
 
 		if (!window || !renderer)
 		{
@@ -1297,6 +1324,8 @@ namespace
 			static_cast<f32>(frame.m_StartMicros - loop.m_PreviousMicros) * 1.0e-6f;
 		loop.m_PreviousMicros = frame.m_StartMicros;
 
+		loop.m_FrameIntervalMillis = deltaSeconds * 1000.0f;
+
 		if (deltaSeconds > 0.0f)
 		{
 			loop.m_SmoothedFramesPerSecond +=
@@ -1629,6 +1658,7 @@ namespace
 			return;
 		}
 
+		const u64 renderCountBefore = modelViewerGpu.m_RenderCount;
 		SDL_Texture* modelPicture = editor::UpdateModelViewerGpu
 		(
 			modelViewerGpu,
@@ -1639,6 +1669,14 @@ namespace
 			&workspace.m_OutlinerPanel,
 			loop.m_LoadJobs
 		);
+
+		// Read before another picture renders on the shared device and replaces the device's last GPU time.
+		if (modelViewerGpu.m_RenderCount != renderCountBefore &&
+			modelViewerGpu.m_Viewer.m_Device != nullptr)
+		{
+			modelViewerGpu.m_GpuMilliseconds =
+				static_cast<f32>(modelViewerGpu.m_Viewer.m_Device->m_LastFrameGpuMilliseconds);
+		}
 
 		modelViewer.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
 
@@ -1658,12 +1696,12 @@ namespace
 			return;
 		}
 
-		// The renderer's 3D picture of the stress scene (StressGpu.h), shown in the panel and/or the Viewport.
+		// The renderer's 3D picture of the stress scene (StressGPU.h), shown in the panel and/or the Viewport.
 		// rendered at the size it is shown at (the panel's picture area or the Viewport)
 		const editor::ViewportSlot& slot = editor::GetViewport(application.m_Workspace);
-		SDL_Texture* picture = editor::UpdateStressGpu
+		SDL_Texture* picture = editor::UpdateStressGPU
 		(
-			application.m_StressGpu,
+			application.m_StressGPU,
 			application.m_EditorGpu,
 			host.m_Window.m_Renderer,
 			stress,
@@ -1671,8 +1709,8 @@ namespace
 		);
 
 		stress.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(picture));
-		stress.m_TextureWidth = picture ? application.m_StressGpu.m_Width : 0;
-		stress.m_TextureHeight = picture ? application.m_StressGpu.m_Height : 0;
+		stress.m_TextureWidth = picture ? application.m_StressGPU.m_Width : 0;
+		stress.m_TextureHeight = picture ? application.m_StressGPU.m_Height : 0;
 	}
 
 	// Writes a new shader failure to the Log panel (each failure once).
@@ -1932,18 +1970,159 @@ namespace
 		}
 	}
 
-	// Renders ImGui's draw data into the window's renderer; returns the CPU time of the frame so far.
+	// Where the frames run, for the Performance panel: adapter, backend, output size, UI scale, thermal state and memory.
+	void FillPerformanceContext(
+		const HostRun& host,
+		const FrameLoop& loop,
+		editor::PerformanceContext& context
+	)
+	{
+		const editor::EditorGpu& editorGpu = host.m_Application->m_EditorGpu;
+		const render::Capabilities& capabilities = editorGpu.m_Device.m_Capabilities;
+		const char* rendererName = SDL_GetRendererName(host.m_Window.m_Renderer);
+		const bool hasGpuDriver = editorGpu.m_IsReady && capabilities.m_Driver[0] != '\0';
+		std::snprintf
+		(
+			context.m_Backend,
+			sizeof(context.m_Backend),
+			hasGpuDriver ? "%s (%s)" : "%s",
+			rendererName != nullptr ? rendererName : "none",
+			capabilities.m_Driver
+		);
+
+		std::snprintf
+		(
+			context.m_Device,
+			sizeof(context.m_Device),
+			"%s",
+			editorGpu.m_IsReady ? capabilities.m_DeviceName : ""
+		);
+
+		int pixelWidth = 0;
+		int pixelHeight = 0;
+		MARK_UNUSED(SDL_GetRenderOutputSize(host.m_Window.m_Renderer, &pixelWidth, &pixelHeight));
+		context.m_PixelWidth = static_cast<u32>(std::max(pixelWidth, 0));
+		context.m_PixelHeight = static_cast<u32>(std::max(pixelHeight, 0));
+		context.m_UIScale = ui::UIScale();
+		context.m_Thermal = loop.m_ThermalState;
+		context.m_HasPersistentHeap = host.m_AllocationTracker != nullptr;
+
+		if (host.m_AllocationTracker != nullptr)
+		{
+			const core::AllocationStats stats = core::GetAllocationStats(*host.m_AllocationTracker);
+			context.m_PersistentHeapBytes = stats.m_LiveBytes;
+			context.m_PersistentHeapPeakBytes = stats.m_PeakBytes;
+		}
+
+		const core::ScratchArenas* scratch =
+			host.m_Engine->m_Memory != nullptr
+			? host.m_Engine->m_Memory->m_Scratch
+			: nullptr;
+
+		context.m_HasScratchArena = scratch != nullptr && scratch->m_Arenas != nullptr;
+
+		if (!context.m_HasScratchArena)
+		{
+			return;
+		}
+
+		// Only the calling (main) thread's arenas are read: the workers write theirs while this runs.
+		const u32 mainSlot = jobs::CurrentScratchSlot(*host.m_Jobs);
+		context.m_ScratchPeakBytes = 0;
+		context.m_ScratchReservedBytes = 0;
+
+		for (u32 i = 0; i < scratch->m_SlotCount * core::SCRATCH_ARENAS_PER_THREAD; ++i)
+		{
+			context.m_ScratchReservedBytes += scratch->m_Arenas[i].m_Capacity;
+
+			if (i / core::SCRATCH_ARENAS_PER_THREAD == mainSlot)
+			{
+				context.m_ScratchPeakBytes += scratch->m_Arenas[i].m_PeakUsedSize;
+			}
+		}
+	}
+
+	// Adds one picture's GPU time; a time of 0 (no timestamp queries) leaves the sample at NO_GPU_TIME.
+	void AddGPUTime(editor::PerformanceSample& sample, f32 gpuMillis)
+	{
+		if (gpuMillis > 0.0f)
+		{
+			sample.m_GpuMs = std::max(sample.m_GpuMs, 0.0f) + gpuMillis;
+		}
+	}
+
+	// Adds one renderer picture's submission counts and GPU time to the frame's sample.
+	void AddRendererStats(editor::PerformanceSample& sample, const render::FrameStats& stats)
+	{
+		sample.m_DrawCount += stats.m_DrawCalls;
+		sample.m_TriangleCount += stats.m_TrianglesSubmitted;
+		sample.m_UploadBytes += stats.m_BytesUploaded;
+		AddGPUTime(sample, stats.m_GpuTimestampMs);
+	}
+
+	// The frame's measurements for the Performance panel and HUD: call after the UI is rendered, with its CPU time.
+	void PushPerformanceFrame(HostRun& host, FrameLoop& loop, f32 cpuMillis)
+	{
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		const editor::StressGPU& stress = host.m_Application->m_StressGPU;
+		editor::PerformanceSample sample;
+		sample.m_FrameMs = loop.m_FrameIntervalMillis;
+		sample.m_CpuMs = cpuMillis;
+		sample.m_CanvasMs = workspace.m_Canvas.m_Stats.m_CpuMilliseconds;
+
+		if (const ImDrawData* drawData = ImGui::GetDrawData();
+			drawData != nullptr && drawData->Valid)
+		{
+			for (const ImDrawList* list : drawData->CmdLists)
+			{
+				sample.m_DrawCount += static_cast<u32>(list->CmdBuffer.Size);
+			}
+
+			sample.m_TriangleCount = static_cast<u64>(drawData->TotalIdxCount) / 3;
+			sample.m_UploadBytes = static_cast<u64>(drawData->TotalVtxCount) * sizeof(ImDrawVert) +
+				static_cast<u64>(drawData->TotalIdxCount) * sizeof(ImDrawIdx);
+		}
+
+		// Each GPU picture's numbers count only on the frame that drew it; the GPU time adds up the pictures drawn this frame.
+		if (stress.m_PictureCount != loop.m_SeenStressPictureCount)
+		{
+			loop.m_SeenStressPictureCount = stress.m_PictureCount;
+			AddRendererStats(sample, stress.m_Stats);
+		}
+
+		const render::MaterialPreview& preview = host.m_Application->m_EditorPreview.m_Preview;
+		const u32 previewRenderCount = host.m_Application->m_EditorPreview.m_RenderCount;
+
+		if (previewRenderCount != loop.m_SeenPreviewRenderCount)
+		{
+			loop.m_SeenPreviewRenderCount = previewRenderCount;
+			AddRendererStats(sample, preview.m_Stats);
+		}
+
+		const editor::ModelViewerGpu& modelViewer = host.m_Application->m_ModelViewerGpu;
+
+		if (modelViewer.m_RenderCount != loop.m_SeenModelViewerRenderCount)
+		{
+			loop.m_SeenModelViewerRenderCount = modelViewer.m_RenderCount;
+			sample.m_DrawCount += modelViewer.m_Viewer.m_FrameCost.m_DrawCalls;
+			AddGPUTime(sample, modelViewer.m_GpuMilliseconds);
+		}
+
+		FillPerformanceContext(host, loop, workspace.m_PerformancePanel.m_Context);
+		editor::PushPerformanceSample(workspace.m_PerformancePanel, sample);
+	}
+
+	// Renders ImGui's draw data into the window's renderer; returns the CPU time of the frame so far, the UI's
+	// draw recording included (the present and its vsync wait are not).
 	f32 RenderImGuiFrame(SDL_Renderer* renderer, u64 startMicros)
 	{
 		ImGui::Render();
-		const f32 cpuMillis =
-			static_cast<f32>(profile::CurrentTimeMicroseconds() - startMicros) * 0.001f;
 		const ImVec4 clearColor = ImGui::GetStyle().Colors[ImGuiCol_DockingEmptyBg];
 		SDL_SetRenderDrawColorFloat(renderer, clearColor.x, clearColor.y, clearColor.z, 1.0f);
 		SDL_RenderClear(renderer);
 		ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
 
-		return cpuMillis;
+		return static_cast<f32>(profile::CurrentTimeMicroseconds() - startMicros) * 0.001f;
 	}
 
 	// Log view changes (touch pan and pinch included) so a headless device run can prove them from logcat.
@@ -2065,10 +2244,10 @@ namespace
 		);
 
 		EditorApplication& application = *host.m_Application;
-		application.m_StressGpu.m_Renderer.m_GpuCuller.m_LodMaxErrorPixels =
+		application.m_StressGPU.m_Renderer.m_GpuCuller.m_LodMaxErrorPixels =
 			render::GPU_LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
 
-		application.m_StressGpu.m_Renderer.m_CpuLodMaxErrorPixels =
+		application.m_StressGPU.m_Renderer.m_CpuLodMaxErrorPixels =
 			render::GPU_LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
 
 		application.m_ModelViewerGpu.m_Viewer.m_LodMaxErrorPixels =
@@ -2161,6 +2340,7 @@ namespace
 
 		FinishSelfTestFrame(host, loop, frame);
 		const f32 cpuMillis = RenderImGuiFrame(host.m_Window.m_Renderer, frame.m_StartMicros);
+		PushPerformanceFrame(host, loop, cpuMillis);
 		++loop.m_FrameCount;
 		LogCanvasViewChange(loop, workspace);
 
@@ -2292,7 +2472,7 @@ namespace
 		editor::Workspace& workspace = application.m_Workspace;
 		editor::EditorGpu& editorGpu = application.m_EditorGpu;
 		editor::DestroyModelViewerGpu(application.m_ModelViewerGpu, editorGpu, loop.m_LoadJobs);
-		editor::DestroyStressGpu(application.m_StressGpu, editorGpu);
+		editor::DestroyStressGPU(application.m_StressGPU, editorGpu);
 		editor::DestroyStressPanel(workspace.m_StressPanel);
 		render::DestroyEditorPreview(application.m_EditorPreview);
 		// after every panel's GPU state: the shader service, then the device
@@ -2526,6 +2706,7 @@ namespace
 		const editor::AppOptions& appOptions,
 		reflect::Registry& registry,
 		const core::Allocator& editorAllocator,
+		const core::AllocationTracker* allocationTracker,
 		bool isHeadless
 	)
 	{
@@ -2575,12 +2756,18 @@ namespace
 		}
 
 		HostRun host{ options, registry, editorAllocator, window, isHeadless };
+		host.m_AllocationTracker = allocationTracker;
 
 		return RunWithPlatform(host);
 	}
 
 	// The stage that owns the reflection registry and the parsed options.
-	int RunWithAllocator(int argc, char** argv, const core::Allocator& editorAllocator)
+	int RunWithAllocator(
+		int argc,
+		char** argv,
+		const core::Allocator& editorAllocator,
+		const core::AllocationTracker* allocationTracker
+	)
 	{
 		// The application owns the one reflection registry (and below the one job system) and passes them down
 		// (App/EngineContext.h). The registry comes first because the command-line flags are generated from it.
@@ -2613,7 +2800,15 @@ namespace
 			SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
 		}
 
-		return RunWithWindow(options, appOptions, registry, editorAllocator, isHeadless);
+		return RunWithWindow
+		(
+			options,
+			appOptions,
+			registry,
+			editorAllocator,
+			allocationTracker,
+			isHeadless
+		);
 	}
 } // namespace
 
@@ -2642,9 +2837,11 @@ int RunEditor(int argc, char** argv)
 
 	const core::Allocator editorAllocator = core::TrackingAllocator(allocationTracker);
 	const LeakReportAtExit leakReport{ .m_Tracker = allocationTracker };
+	const core::AllocationTracker* const countingTracker = &allocationTracker;
 #else
 	const core::Allocator editorAllocator = core::HeapAllocator();
+	const core::AllocationTracker* const countingTracker = nullptr;
 #endif
 
-	return RunWithAllocator(argc, argv, editorAllocator);
+	return RunWithAllocator(argc, argv, editorAllocator, countingTracker);
 }
