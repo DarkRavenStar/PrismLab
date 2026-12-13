@@ -110,7 +110,6 @@ namespace render
 		144 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16
 	);
 
-	// The texture of `slot` in `material`.
 	const ModelTextureSlot& PbrSlotOf(const ModelMaterial& material, u32 slot);
 
 	// Fills every member from the material (factors, IOR to reflectance, emissive strength, alpha mode, feature bits,

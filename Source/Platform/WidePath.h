@@ -1,8 +1,8 @@
 // Source/Platform/WidePath.h
 // Private to Source/Platform (not installed, not included by other modules): the one UTF-8 to UTF-16 path conversion.
 // Why: every path in the engine is UTF-8 (SDL hands out UTF-8), but the Windows C runtime reads a plain `char*` path in the
-// ANSI code page, so a folder named with a non-ASCII character is only reachable through the wide API. Five files used to
-// convert on their own with slightly different flags; this is the single copy.
+// ANSI code page, so a folder named with a non-ASCII character is only reachable through the wide API. Keep this the single
+// conversion so every caller uses the same flags.
 // Windows only; other platforms open UTF-8 paths directly.
 
 #pragma once

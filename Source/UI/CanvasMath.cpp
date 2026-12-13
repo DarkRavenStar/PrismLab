@@ -111,17 +111,21 @@ namespace ui
 
 	Vec2 WorldToScreen(const View& view, Vec2 origin, Vec2 world)
 	{
-		return origin + (world - view.m_Pan) * view.m_Zoom;
+		return origin + (world - view.m_Pan) * PixelsPerWorldUnit(view);
 	}
 
 	Vec2 ScreenToWorld(const View& view, Vec2 origin, Vec2 screen)
 	{
-		return (screen - origin) * (1.0f / view.m_Zoom) + view.m_Pan;
+		return (screen - origin) * (1.0f / PixelsPerWorldUnit(view)) + view.m_Pan;
 	}
 
 	Rect VisibleWorldRect(const View& view, Vec2 screenSize)
 	{
-		return { .min = view.m_Pan, .max = view.m_Pan + screenSize * (1.0f / view.m_Zoom) };
+		return
+		{
+			.min = view.m_Pan,
+			.max = view.m_Pan + screenSize * (1.0f / PixelsPerWorldUnit(view)),
+		};
 	}
 
 	View ZoomAtCursor(const View& view, Vec2 origin, Vec2 cursor, f32 steps)
@@ -132,7 +136,8 @@ namespace ui
 		const Vec2 anchor = ScreenToWorld(view, origin, cursor);
 		View result;
 		result.m_Zoom = newZoom;
-		result.m_Pan = anchor - (cursor - origin) * (1.0f / newZoom);
+		result.m_PixelScale = view.m_PixelScale;
+		result.m_Pan = anchor - (cursor - origin) * (1.0f / PixelsPerWorldUnit(result));
 
 		return result;
 	}
@@ -140,7 +145,7 @@ namespace ui
 	View CenterViewOn(const View& view, Vec2 screenSize, Vec2 world)
 	{
 		View out = view;
-		out.m_Pan = world - screenSize * (0.5f / view.m_Zoom);
+		out.m_Pan = world - screenSize * (0.5f / PixelsPerWorldUnit(view));
 
 		return out;
 	}
@@ -153,7 +158,7 @@ namespace ui
 		return out;
 	}
 
-	View FitViewToRect(const Rect& world, Vec2 screenSize, f32 margin, f32 maxZoom)
+	View FitViewToRect(const Rect& world, Vec2 screenSize, f32 margin, f32 maxZoom, f32 pixelScale)
 	{
 		const Vec2 size = RectSize(world);
 		const f32 availableWidth = std::max(screenSize.x - 2.0f * margin, 1.0f);
@@ -161,7 +166,8 @@ namespace ui
 		const f32 widthZoom = size.x > 0.0f ? availableWidth / size.x : maxZoom;
 		const f32 heightZoom = size.y > 0.0f ? availableHeight / size.y : maxZoom;
 		View out;
-		out.m_Zoom = Clamp(std::min(widthZoom, heightZoom), MIN_ZOOM, maxZoom);
+		out.m_PixelScale = pixelScale;
+		out.m_Zoom = Clamp(std::min(widthZoom, heightZoom) / pixelScale, MIN_ZOOM, maxZoom);
 
 		return CenterViewOn(out, screenSize, RectCenter(world));
 	}

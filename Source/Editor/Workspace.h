@@ -306,6 +306,9 @@ namespace editor
 	// The bundled tour "Node editor basics" (<m_TourFolder>/node_editor_basics.tour.json).
 	bool StartDefaultTour(Workspace& workspace);
 
+	// Starts the bundled tour `fileStem` (Tour.h BUNDLED_TOURS) from the tour folder, like StartTourFromPath.
+	bool StartBundledTour(Workspace& workspace, const char* fileStem);
+
 	// "Save first" on the tour question: saves the document as SaveOpenDocument does; the tour then waits for that save.
 	void SaveBeforeTour(Workspace& workspace);
 

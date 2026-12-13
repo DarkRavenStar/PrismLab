@@ -48,3 +48,14 @@ prismlab_add_cli_test(prismlab_cli_help 0 "--cli.import-mtlx" --help)
 prismlab_add_cli_test(prismlab_cli_unknown_flag 2 "no-such-flag" --no-such-flag)  # exit code 2 = usage error, not a crash
 prismlab_add_cli_test(prismlab_cli_hlsl_without_import 2 "--hlsl needs --import-mtlx"
                       --export-mtlx ${CMAKE_BINARY_DIR}/cli_hlsl_without_import.mtlx --hlsl ${CMAKE_BINARY_DIR}/cli_unused.hlsl)
+
+# The five MaterialX examples of Examples/ import and compile (exit code 0, "compile: ok"), and --hlsl writes the generated shader.
+foreach(exampleName 01_brushed_copper 02_clearcoat_carpaint 03_emissive_energy_core 04_matte_ceramic 05_procedural_anodized_metal)
+    prismlab_add_cli_test(prismlab_cli_example_${exampleName} 0 "compile: ok"
+                          --import-mtlx ${CMAKE_SOURCE_DIR}/Examples/${exampleName}.mtlx)
+    add_test(NAME prismlab_cli_example_hlsl_${exampleName}
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND}
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;--import-mtlx;${CMAKE_SOURCE_DIR}/Examples/${exampleName}.mtlx;--hlsl;${CMAKE_BINARY_DIR}/example_${exampleName}.hlsl"
+                     -DHLSL_FILE=${CMAKE_BINARY_DIR}/example_${exampleName}.hlsl
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectHlslFile.cmake)
+endforeach()

@@ -5,12 +5,18 @@
 // document step by step (each Next one undoable step, Back to the state before, Next again replays instead of growing new
 // branches), its undo / branch / jump steps leave the tree it describes, the unsaved-work guard asks before a tour, and an
 // edit between steps is detected and can be left as a branch.
+// Every bundled tour (Help > Tours) reads, plays to its end and back without an error in a whole editor frame, applying its
+// panel setups; the brushed copper tour builds the same graph as Examples/01_brushed_copper.mtlx; SET_VALUE writes typed
+// values (float, int, bool, vector, colour) and refuses a type the input does not have; the file check refuses bad
+// values, highlights and panel setups.
 // Also here, for the headless editor frames: a node move a canvas reports with a refused insert, the viewport's double
 // click, the menu items of recent files and the Inspector's reset button of a vector input.
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <memory>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -24,6 +30,7 @@
 #include "Editor/DocumentFile.h"
 #include "Editor/GraphDocument.h"
 #include "Editor/MaterialDocument.h"
+#include "Editor/MaterialXFile.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Tour.h"
 #include "Editor/Workspace.h"
@@ -118,6 +125,147 @@ namespace
 		ImGui::NewFrame();
 		DrawWorkspace(workspace, FRAMES_PER_SECOND);
 		ImGui::Render();
+	}
+
+	// The bundled tour `fileStem`, read and checked; an empty file (with the reason printed) when it cannot be read.
+	TourFile LoadBundledTour(const char* fileStem)
+	{
+		TourFile file;
+		std::string error;
+		const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + fileStem + TOUR_FILE_EXTENSION;
+
+		if (!ReadTourFile(Registry(), path.c_str(), file, &error))
+		{
+			std::fprintf(stderr, "tour %s: %s\n", fileStem, error.c_str());
+		}
+
+		return file;
+	}
+
+	// What a graph is, independent of node order and keys: the node titles, the links as "node.output > node.input", and
+	// the value of every unlinked input as "node.input" -> text.
+	struct GraphSummary
+	{
+		std::multiset<std::string> m_Nodes;
+		std::multiset<std::string> m_Links;
+		std::map<std::string, std::string> m_Inputs;
+	};
+
+	// "title.socket" of view socket `socket`.
+	std::string SocketPath(const ui::GraphView& view, u32 socket)
+	{
+		for (const ui::NodeRow& node : view.m_Nodes)
+		{
+			if (socket >= node.m_FirstSocket &&
+				socket < node.m_FirstSocket + node.m_OutputCount + node.m_InputCount)
+			{
+				return std::string(node.m_Title) + "." + view.m_Sockets[socket].m_Name;
+			}
+		}
+
+		return "?";
+	}
+
+	std::string ValueText(const ui::SocketRow& row)
+	{
+		char text[96];
+
+		if (row.m_Type == ui::SocketType::COLOR)
+		{
+			std::snprintf
+			(
+				text,
+				sizeof(text),
+				"color %.4f %.4f %.4f",
+				static_cast<double>(row.m_Color.r),
+				static_cast<double>(row.m_Color.g),
+				static_cast<double>(row.m_Color.b)
+			);
+		}
+		else if (row.m_Type == ui::SocketType::VECTOR)
+		{
+			std::snprintf
+			(
+				text,
+				sizeof(text),
+				"vector %.4f %.4f %.4f",
+				static_cast<double>(row.m_Vector[0]),
+				static_cast<double>(row.m_Vector[1]),
+				static_cast<double>(row.m_Vector[2])
+			);
+		}
+		else
+		{
+			std::snprintf(text, sizeof(text), "%.4f", static_cast<double>(row.m_Value));
+		}
+
+		return text;
+	}
+
+	GraphSummary Summarize(const IDocument& document)
+	{
+		GraphSummary summary;
+		const ui::GraphView view = document.View();
+		std::vector<u8> isLinked(view.m_Sockets.size(), 0);
+
+		for (const ui::LinkRow& link : view.m_Links)
+		{
+			summary.m_Links.insert
+			(
+				SocketPath(view, link.m_FromSocket) + " > " + SocketPath(view, link.m_ToSocket)
+			);
+
+			isLinked[link.m_ToSocket] = 1;
+		}
+
+		for (const ui::NodeRow& node : view.m_Nodes)
+		{
+			summary.m_Nodes.insert(node.m_Title);
+			const u32 firstInput = node.m_FirstSocket + node.m_OutputCount;
+
+			for (u32 socket = firstInput; socket < firstInput + node.m_InputCount; ++socket)
+			{
+				if (isLinked[socket] == 0 && view.m_Sockets[socket].m_HasValue)
+				{
+					summary.m_Inputs[SocketPath(view, socket)] = ValueText(view.m_Sockets[socket]);
+				}
+			}
+		}
+
+		return summary;
+	}
+
+	// View index of the first node of catalogue type `type`, or INVALID_INDEX.
+	u32 FirstNodeOfType(const IDocument& document, u32 type)
+	{
+		for (u32 node = 0; node < document.View().m_Nodes.size(); ++node)
+		{
+			if (document.NodeTypeIndex(node) == type)
+			{
+				return node;
+			}
+		}
+
+		return ui::INVALID_INDEX;
+	}
+
+	// View index of input `name` of view node `node`, or INVALID_INDEX.
+	u32 InputSocket(const IDocument& document, u32 node, const char* name)
+	{
+		const ui::GraphView view = document.View();
+		const ui::NodeRow& row = view.m_Nodes[node];
+
+		for (u32 i = row.m_FirstSocket + row.m_OutputCount;
+			 i < row.m_FirstSocket + row.m_OutputCount + row.m_InputCount;
+			 ++i)
+		{
+			if (std::strcmp(view.m_Sockets[i].m_Name, name) == 0)
+			{
+				return i;
+			}
+		}
+
+		return ui::INVALID_INDEX;
 	}
 
 	TourFile LoadBasicsTour()
@@ -1528,4 +1676,303 @@ TEST_CASE("ControlYRedoesAGraphEdit")
 	io.AddKeyEvent(ImGuiKey_Y, false);
 	io.AddKeyEvent(ImGuiMod_Ctrl, false);
 	DrawEditorFrame(*workspace);
+}
+
+TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
+{
+	const HeadlessUi headless;
+	REQUIRE(IsMaterialSceneAvailable());
+
+	for (const BundledTour& bundled : BUNDLED_TOURS)
+	{
+		const std::string tourName = bundled.m_FileStem;
+		CAPTURE(tourName);
+		const TourFile file = LoadBundledTour(bundled.m_FileStem);
+		REQUIRE(!file.m_Steps.empty());
+		const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+		InitializeWorkspace
+		(
+			*workspace,
+			{ .m_Scene = "empty", .m_IsScripted = true },
+			{ .m_Registry = &Registry() }
+		);
+
+		const std::string path =
+			std::string(PRISMLAB_TOUR_FOLDER) + bundled.m_FileStem + TOUR_FILE_EXTENSION;
+		REQUIRE(StartTourFromPath(*workspace, path.c_str()));
+		DrawEditorFrame(*workspace); // begins the tour on a fresh document of its scene
+		TourRun& run = workspace->m_Tour;
+		REQUIRE(run.m_Status == TourStatus::RUNNING);
+		u32 shownSteps = 0;
+
+		while (run.m_Status == TourStatus::RUNNING)
+		{
+			REQUIRE_MESSAGE(TourNext(run, *workspace->m_Document), run.m_Error);
+			DrawEditorFrame(*workspace); // the step's panel setup and highlight
+			++shownSteps;
+			const TourStep& step = *ShownTourStep(run);
+
+			if (step.m_OpenPanel == "stress-3d" || step.m_OpenPanel == "stress-viewport")
+			{
+				CHECK
+				(
+					workspace->m_StressPanel.m_DisplayMode ==
+					(step.m_OpenPanel == "stress-3d" ? 1 : 0)
+				);
+
+				CHECK
+				(
+					workspace->m_StressPanel.m_ShowsInViewport ==
+					(step.m_OpenPanel == "stress-viewport")
+				);
+			}
+
+			if (step.m_OpenPanel == "model-viewer-graph")
+			{
+				CHECK(workspace->m_ModelViewerPanel.m_Request.m_UsesGraphMaterial);
+			}
+
+			const TourPanelTarget* panel = FindTourPanelTarget(step.m_Highlight);
+
+			if (panel != nullptr && panel->m_IsFocused)
+			{
+				// brought to the front: the window the keyboard goes to
+				const ImGuiWindow* focused = GImGui->NavWindow;
+				CHECK((focused != nullptr && std::strcmp(focused->Name, panel->m_WindowName) == 0));
+			}
+		}
+
+		CHECK(run.m_Status == TourStatus::FINISHED);
+		CHECK(shownSteps == file.m_Steps.size());
+		CHECK(run.m_Error.empty());
+
+		while (TourBack(run, *workspace->m_Document))
+		{
+			DrawEditorFrame(*workspace);
+		}
+
+		CHECK(ShownTourStep(run) == nullptr);
+		CHECK(run.m_Error.empty());
+
+		// A half-built graph may not compile between steps; the tour itself reports nothing wrong.
+		for (const LogLine& line : workspace->m_Log)
+		{
+			const bool isTourError =
+				line.m_Level == LogLevel::ERR && line.m_Text.rfind("Tour", 0) == 0;
+			CHECK_MESSAGE(!isTourError, line.m_Text);
+		}
+	}
+}
+
+TEST_CASE("TheCopperTourBuildsTheBrushedCopperExample")
+{
+	const HeadlessUi headless;
+	REQUIRE(IsMaterialSceneAvailable());
+	const TourFile file = LoadBundledTour("brushed_copper_pbr");
+	REQUIRE(!file.m_Steps.empty());
+	TourRun run;
+	REQUIRE(StartTour(run, file, false) == TourStatus::READY);
+	std::unique_ptr<IDocument> built = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
+	REQUIRE(built != nullptr);
+	BeginTour(run, *built);
+
+	while (run.m_Status == TourStatus::RUNNING)
+	{
+		REQUIRE_MESSAGE(TourNext(run, *built), run.m_Error);
+	}
+
+	built->Update();
+	REQUIRE(built->Material() != nullptr);
+	CHECK(built->Material()->m_IsOk);
+
+	// The example, imported as File > Import MaterialX does it.
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	InitializeWorkspace
+	(
+		*workspace,
+		{ .m_Scene = "empty", .m_IsScripted = true },
+		{ .m_Registry = &Registry() }
+	);
+
+	const std::string example =
+		std::string(PRISMLAB_TOUR_FOLDER) + "../../../Examples/01_brushed_copper.mtlx";
+	REQUIRE(ImportMaterialXFile(*workspace, example.c_str()));
+	const GraphSummary expected = Summarize(*workspace->m_Document);
+	const GraphSummary actual = Summarize(*built);
+	CHECK(actual.m_Nodes == expected.m_Nodes);
+	CHECK(actual.m_Links == expected.m_Links);
+	CHECK(actual.m_Inputs.size() == expected.m_Inputs.size());
+
+	for (const auto& [input, value] : expected.m_Inputs)
+	{
+		const auto found = actual.m_Inputs.find(input);
+		CHECK_MESSAGE(found != actual.m_Inputs.end(), input);
+
+		if (found != actual.m_Inputs.end())
+		{
+			CHECK_MESSAGE(found->second == value, input);
+		}
+	}
+
+	// The typed colour step is one undo step and lands exactly.
+	CHECK(actual.m_Inputs.at("Rgb.color") == "color 0.9200 0.5000 0.3000");
+}
+
+TEST_CASE("TourSetValueWritesTypedValuesAndRefusesOtherTypes")
+{
+	for (const bool useGraph : BACKENDS)
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		TourFile file;
+		file.m_Scene = "empty";
+		const char* const types[] = { "Integer", "Boolean Math", "Mapping", "RGB", "Value" };
+
+		for (u32 i = 0; i < std::size(types); ++i)
+		{
+			TourStep add;
+			add.m_Command = TourCommand::ADD_NODE;
+			add.m_NodeType = types[i];
+			add.m_Position[0] = 300.0f * static_cast<f32>(i);
+			file.m_Steps.push_back(add);
+		}
+
+		auto setValue =
+			[&file](i32 node, const char* input, TourValueType type, f32 value, f32 x, f32 y, f32 z)
+		{
+			TourStep step;
+			step.m_Command = TourCommand::SET_VALUE;
+			step.m_Node = node;
+			step.m_Input = input;
+			step.m_ValueType = type;
+			step.m_Value = value;
+			step.m_Vector[0] = x;
+			step.m_Vector[1] = y;
+			step.m_Vector[2] = z;
+			file.m_Steps.push_back(step);
+		};
+
+		setValue(0, "Integer", TourValueType::INT, 7.0f, 0.0f, 0.0f, 0.0f);
+		setValue(1, "B", TourValueType::BOOL, 1.0f, 0.0f, 0.0f, 0.0f);
+		setValue(2, "Location", TourValueType::VECTOR3, 0.0f, 1.0f, -2.0f, 0.5f);
+		setValue(3, "Color", TourValueType::COLOR3, 0.0f, 0.92f, 0.5f, 0.3f);
+		setValue(4, "Value", TourValueType::FLOAT, 0.25f, 0.0f, 0.0f, 0.0f);
+		const u32 typedSteps = static_cast<u32>(file.m_Steps.size());
+		// wrong types: a colour into a number, a 2-vector into a 3-vector, a float into a colour
+		setValue(4, "Value", TourValueType::COLOR3, 0.0f, 1.0f, 1.0f, 1.0f);
+		setValue(2, "Location", TourValueType::VECTOR2, 0.0f, 1.0f, 1.0f, 0.0f);
+		setValue(3, "Color", TourValueType::FLOAT, 0.5f, 0.0f, 0.0f, 0.0f);
+		std::string error;
+		REQUIRE_MESSAGE
+		(
+			ReadTourText(Registry(), WriteTourText(Registry(), file), file, &error),
+			error
+		);
+
+		TourRun run;
+		REQUIRE(StartTour(run, file, false) == TourStatus::READY);
+		BeginTour(run, *document);
+
+		for (u32 step = 0; step < typedSteps; ++step)
+		{
+			REQUIRE_MESSAGE(TourNext(run, *document), run.m_Error);
+		}
+
+		const ui::GraphView view = document->View();
+		const auto socket = [&](i32 node, const char* name)
+		{
+			return view
+				.m_Sockets[InputSocket(*document, TourNodeViewIndex(run, *document, node), name)];
+		};
+
+		CHECK(socket(0, "Integer").m_Value == 7.0f);
+		CHECK(socket(1, "B").m_Value == 1.0f);
+		CHECK(socket(2, "Location").m_Vector[0] == 1.0f);
+		CHECK(socket(2, "Location").m_Vector[1] == -2.0f);
+		CHECK(socket(2, "Location").m_Vector[2] == 0.5f);
+		CHECK(socket(3, "Color").m_Color.r == 0.92f);
+		CHECK(socket(3, "Color").m_Color.g == 0.5f);
+		CHECK(socket(3, "Color").m_Color.b == 0.3f);
+		CHECK(socket(4, "Value").m_Value == 0.25f);
+		CHECK(FirstNodeOfType(*document, TypeIndex(*document, "Value")) != ui::INVALID_INDEX);
+
+		// Each wrong type is refused with the input named, and the document is left as it was.
+		for (u32 step = typedSteps; step < file.m_Steps.size(); ++step)
+		{
+			const u32 revision = document->Revision();
+			CHECK(!TourNext(run, *document));
+			CHECK(run.m_Error.find(file.m_Steps[step].m_Input) != std::string::npos);
+			CHECK(document->Revision() == revision);
+			run.m_ShownStep = step; // past the refused step, as if the author had fixed it
+		}
+	}
+}
+
+TEST_CASE("TourFileRefusesBadValuesHighlightsAndPanelSetups")
+{
+	TourFile file;
+	file.m_Scene = "empty";
+	file.m_Steps.resize(2);
+	file.m_Steps[0].m_Command = TourCommand::ADD_NODE;
+	file.m_Steps[0].m_NodeType = "Integer";
+	file.m_Steps[1].m_Command = TourCommand::SET_VALUE;
+	file.m_Steps[1].m_Node = 0;
+	file.m_Steps[1].m_Input = "Integer";
+	std::string error;
+
+	const auto refuses = [&error](TourFile broken, const char* reason)
+	{
+		error.clear();
+		const bool isRead =
+			ReadTourText(Registry(), WriteTourText(Registry(), broken), broken, &error);
+
+		return !isRead && error.find(reason) != std::string::npos;
+	};
+
+	TourFile fractionalInteger = file;
+	fractionalInteger.m_Steps[1].m_ValueType = TourValueType::INT;
+	fractionalInteger.m_Steps[1].m_Value = 1.5f;
+	CHECK(refuses(fractionalInteger, "whole number"));
+
+	TourFile badBool = file;
+	badBool.m_Steps[1].m_ValueType = TourValueType::BOOL;
+	badBool.m_Steps[1].m_Value = 2.0f;
+	CHECK(refuses(badBool, "0 or 1"));
+
+	TourFile unknownPanel = file;
+	unknownPanel.m_Steps[1].m_Highlight = "nowhere";
+	CHECK(refuses(unknownPanel, "is no panel"));
+
+	TourFile futureNode = file;
+	futureNode.m_Steps[0].m_Highlight = "node:1";
+	CHECK(refuses(futureNode, "names no added node"));
+
+	TourFile unknownSetup = file;
+	unknownSetup.m_Steps[1].m_OpenPanel = "palette";
+	CHECK(refuses(unknownSetup, "is no panel setup"));
+
+	// Every panel target and setup is accepted; node:0 on the step that adds node 0 is too.
+	TourFile accepted = file;
+	accepted.m_Steps[0].m_Highlight = "node:0";
+
+	for (const TourPanelTarget& target : TOUR_PANEL_TARGETS)
+	{
+		accepted.m_Steps[1].m_Highlight = target.m_Name;
+		CHECK_MESSAGE
+		(
+			ReadTourText(Registry(), WriteTourText(Registry(), accepted), accepted, &error),
+			error
+		);
+	}
+
+	for (const char* setup : TOUR_PANEL_SETUPS)
+	{
+		accepted.m_Steps[1].m_OpenPanel = setup;
+		CHECK_MESSAGE
+		(
+			ReadTourText(Registry(), WriteTourText(Registry(), accepted), accepted, &error),
+			error
+		);
+	}
 }

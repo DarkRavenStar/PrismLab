@@ -1,7 +1,7 @@
 # Source/Editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (name avoids setup/install/update/patch/upgrade).
-add_library(prismlab_editor_lib STATIC Theme.cpp Document.cpp MockNodeTypes.cpp MockDocument.cpp DocumentTables.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp ModelLoad.cpp Workspace.cpp TouchGestures.cpp TouchpadWheel.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp Shortcuts.cpp)
+add_library(prismlab_editor_lib STATIC Theme.cpp Document.cpp MockNodeTypes.cpp MockDocument.cpp DocumentTables.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp StressPanel.cpp ModelViewerPanel.cpp ModelLoad.cpp Workspace.cpp TouchGestures.cpp TouchpadWheel.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp Shortcuts.cpp UiScale.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
 target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::undo engine::reflect engine::platform prismlab::material prismlab::render_core prismlab::render_import prismlab::scene imgui)
@@ -95,6 +95,11 @@ elseif(NOT ANDROID)
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--size expects"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--size;800"
                      -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    # --ui-scale out of its range (0.5 to 4) is a usage error, not a silently clamped scale.
+    add_test(NAME prismlab_editor_bad_ui_scale_exits_2
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--ui-scale expects"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--ui-scale;9"
+                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
     add_test(NAME prismlab_editor_selftest_other_scene_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=material scene only"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--selftest;--scene;empty"
@@ -107,12 +112,17 @@ elseif(NOT ANDROID)
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown demo"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--demo;no-such-demo"
                      -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    # Every scripted demo (the mouse input of the manual's pictures) runs headless on the material scene to its end.
+    foreach(demo link box hover menu)
+        add_test(NAME prismlab_editor_demo_${demo} COMMAND prismlab_editor --smoke --demo ${demo} --scene material)
+        set_tests_properties(prismlab_editor_demo_${demo} PROPERTIES TIMEOUT 120 RESOURCE_LOCK gpu)
+    endforeach()
 endif()
 
 # Headless tests of the document file, of field-level undo (they need the generated node catalogue) and of the Outliner tree.
 if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp Tests/TouchpadWheelTests.cpp Tests/ModelLoadTests.cpp
-        Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp Tests/FrameGraphPanelTests.cpp
+        Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp Tests/FrameGraphPanelTests.cpp Tests/UiScaleTests.cpp Tests/PanelCoverageTests.cpp
         LIBS prismlab::editor engine::core_study)
     # Not a CTest test: the cost of rebuilding the Frame Graph panel's rows when the plan changes.
     engine_add_benchmark(prismlab_frame_graph_panel_bench SOURCES Bench/FrameGraphPanelBench.cpp LIBS prismlab::editor)

@@ -95,6 +95,19 @@ python -I Tools/scene_screenshots.py --compilers msvc                           
 `--open` takes `palette`, `search`, `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d` or `stress-viewport`.
 The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
 
+### 4K captures and HiDPI displays
+
+`--size` sets how many pixels the window has; `--ui-scale` sets how large the interface is drawn in them.
+A 3840x2160 capture at `--ui-scale 2` has the proportions of a 1920x1080 capture at scale 1, with every interface glyph rasterized at its final size by Dear ImGui's dynamic font atlas (never a stretched bitmap); with `--renderer gpu` the node graph text uses MSDF glyphs, which stay sharp at any size:
+
+```powershell
+build/msvc/bin/Release/prismlab_editor.exe --scene pbr --reset-layout --renderer gpu --size 3840x2160 --ui-scale 2 --screenshot pilot_4k.png
+```
+
+Without `--ui-scale`, a headless run uses 1 so that screenshots and tests do not depend on the monitor, and a window uses the display's content scale that the platform does not already apply (SDL's window display scale divided by its pixel density), once; it follows the window to a display with another scale.
+The log names the scale and where it came from, with the window and framebuffer sizes.
+The pictures in the Viewport, the Model Viewer and the Renderer Stress panel are rendered at the pixel size of their panel (up to 3840 per side, resized once the panel has settled), so they stay sharp at any scale.
+
 ## Editor flags
 
 The flags are generated from the reflected struct `editor::AppOptions` ([Source/Editor/AppOptions.h](../Source/Editor/AppOptions.h)).
@@ -106,6 +119,7 @@ Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones,
 | `--screenshot FILE` | `--app.screenshot-path` | render headless and write the last frame as a PNG |
 | `--after N` | `--app.screenshot-after-frames` | frames before the screenshot |
 | `--size WxH` | `--app.size` | window or screenshot size |
+| `--ui-scale F` | `--app.ui-scale` | UI scale from 0.5 to 4: fonts, panels, node graph and their hit tests; default 1 headless, the display's scale in a window |
 | `--smoke` | `--app.is-smoke-run` | render a few frames headless and exit |
 | `--selftest` | `--app.is-self-test` | run the scripted self test headless and exit |
 | `--demo NAME` | `--app.demo-name` | scripted demo: `link`, `box`, `hover`, `menu` |

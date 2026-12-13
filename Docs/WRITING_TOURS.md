@@ -73,9 +73,13 @@ A step:
 | `m_Node` | `CONNECT`, `SET_VALUE`, `MOVE_NODE`, `SET_ACTIVE` | Tour node number. |
 | `m_Output` | `CONNECT` | Output socket of `m_Node`. |
 | `m_ToNode`, `m_Input` | `CONNECT` | Node and input socket the link goes into. |
-| `m_Input`, `m_Value` | `SET_VALUE` | Input socket of `m_Node` and its new value. |
+| `m_Input` | `SET_VALUE` | Input socket of `m_Node`. |
+| `m_ValueType` | `SET_VALUE` | The type of the value: `FLOAT` (default), `INT`, `BOOL`, `VECTOR2`, `VECTOR3` or `COLOR3`. It must be the input's type. |
+| `m_Value` | `SET_VALUE` | The number of a `FLOAT`, `INT` (a whole number) or `BOOL` (0 or 1). |
+| `m_Vector` | `SET_VALUE` | The components of a `VECTOR2` or `VECTOR3`, or the linear `r, g, b` of a `COLOR3`, for example `[0.92, 0.50, 0.30]`. |
 | `m_TourStep` | `JUMP_TO_STEP` | Index of an earlier step whose result to return to. |
 | `m_Highlight` | every step | What to outline; see below. Empty: nothing. |
+| `m_OpenPanel` | every step | A panel to open in a given mode when the step is shown; see below. Empty: nothing. |
 
 Commands:
 
@@ -84,15 +88,20 @@ Commands:
 | `NONE` | Nothing: a text-only step. |
 | `ADD_NODE` | Adds a node of `m_NodeType` at `m_Position`. |
 | `CONNECT` | Links `m_Output` of `m_Node` to `m_Input` of `m_ToNode`. An input takes one link, so a new link replaces the old one. |
-| `SET_VALUE` | Sets the value of an unlinked input. |
+| `SET_VALUE` | Sets the value of an unlinked input through the document's own edits. A colour is one undo step; a vector is one undo step per component. A type the input does not take is refused. |
 | `MOVE_NODE` | Moves a node by `m_Position`. |
 | `SET_ACTIVE` | Makes a node the active one, so the Inspector shows its settings. |
 | `UNDO` | One undo, like Ctrl+Z. |
 | `REDO` | One redo down the branch that was undone last, like Ctrl+Shift+Z. |
 | `JUMP_TO_STEP` | Returns to the state right after step `m_TourStep`, even when it is on another branch of the history. |
 
-Highlight targets: `library`, `inspector`, `history`, `canvas`, `viewport`, `log`, `outliner`, `menu` (the menu bar), or `node:N` for tour node N.
-A highlighted `history`, `inspector` or `library` panel that is a hidden tab is brought to the front when the step is shown.
+Highlight targets: `library`, `inspector`, `history`, `canvas`, `viewport`, `log`, `outliner`, `model_viewer`, `frame_graph`, `stress` (the Renderer Stress panel), `menu` (the menu bar), or `node:N` for tour node N.
+A highlighted panel that is a hidden tab is brought to the front when the step is shown (every target except `canvas` and `menu`).
+The list is `TOUR_PANEL_TARGETS` in [Tour.h](../Source/Editor/Tour.h).
+
+Panel setups (`m_OpenPanel`), the same names as `--open`:
+`framegraph`, `history`, `model-viewer` (the model's own materials), `model-viewer-graph` (the open material graph on the model), `stress` (the top-down map), `stress-3d` (the renderer's picture in the panel) and `stress-viewport` (also in the Viewport).
+A setup is view state, not an edit of the document: it is applied each time its step is shown, by Next or by Back, and it is not undone when you go back past it.
 
 ## Checks
 
@@ -100,6 +109,9 @@ The file is checked when it is read, and the editor's log names the first proble
 
 - every `m_Node` and `m_ToNode` names a node an earlier step added;
 - every `m_TourStep` names an earlier step;
+- an `INT` value is a whole number, a `BOOL` value is 0 or 1, and every value is a finite number;
+- every `m_Highlight` is a panel target or a `node:N` that this or an earlier step added;
+- every `m_OpenPanel` is a panel setup;
 - the version is not newer than the editor's.
 
 Names of node types and sockets are checked when Next runs the step.
@@ -109,14 +121,19 @@ A wrong name shows "This step could not run: ..." in the tour window and leaves 
 
 - Bundled tours are in [Source/Editor/Tours](../Source/Editor/Tours).
   The build copies them next to the editor executable (`<exe folder>/tours/`), the way it copies the fonts.
-- [node_editor_basics.tour.json](../Source/Editor/Tours/node_editor_basics.tour.json) builds a small material.
-  It then undoes a value, makes a second branch and jumps back between the two.
-- To add a tour to the Help menu, add a `menuItem` in `DrawMenuBar` ([Workspace.cpp](../Source/Editor/Workspace.cpp)), as `START_TOUR` does for the basics tour, with a command that calls `StartTourFromPath`.
+- Help > Tours lists the tours of `BUNDLED_TOURS` in [Tour.h](../Source/Editor/Tour.h):
+  - [node_editor_basics.tour.json](../Source/Editor/Tours/node_editor_basics.tour.json) builds a small material.
+    It then undoes a value, makes a second branch and jumps back between the two.
+  - [brushed_copper_pbr.tour.json](../Source/Editor/Tours/brushed_copper_pbr.tour.json) builds the material of [Examples/01_brushed_copper.mtlx](../Examples/01_brushed_copper.mtlx) from an empty graph, with typed colour and float values.
+  - [model_viewer_and_outliner.tour.json](../Source/Editor/Tours/model_viewer_and_outliner.tour.json) walks through the Model Viewer (models, environments, lights, shadows), the Outliner and the Frame Graph.
+  - [stress_and_frame_graph.tour.json](../Source/Editor/Tours/stress_and_frame_graph.tour.json) shows the 200-node graph, the Renderer Stress panel with its map and 3D picture, and the Frame Graph.
+- To add a tour to the Help menu, add a row to `BUNDLED_TOURS`; the menu and the tests pick it up.
 
 ## Testing a tour
 
-[Source/Editor/Tests/HistoryTourTests.cpp](../Source/Editor/Tests/HistoryTourTests.cpp) plays the bundled tour headless on both document backends.
-It checks:
+[Source/Editor/Tests/HistoryTourTests.cpp](../Source/Editor/Tests/HistoryTourTests.cpp) plays every tour of `BUNDLED_TOURS` to its end and back in headless editor frames, with no error and no error line in the log, and checks that each panel setup is applied and each highlighted panel is brought to the front.
+It checks that the copper tour builds the same nodes, links and input values as the imported example.
+For the basics tour, on both document backends, it checks:
 
 - the node and link counts;
 - the values after the undo, branch and jump steps;

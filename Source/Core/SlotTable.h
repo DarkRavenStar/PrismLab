@@ -62,7 +62,6 @@ namespace core
 		Allocator m_Allocator{}; // where m_Rows and m_LiveWords came from and go back to
 	};
 
-	// Words of the live bitset for `capacity` slots.
 	inline u32 GetSlotLiveWordCount(u32 capacity)
 	{
 		return capacity / SLOT_BITS_PER_WORD + (capacity % SLOT_BITS_PER_WORD != 0 ? 1 : 0);

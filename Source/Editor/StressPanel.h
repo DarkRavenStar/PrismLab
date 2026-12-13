@@ -10,6 +10,7 @@
 
 #include "Core/BasicTypes.h"
 #include "Render/Cull.h"
+#include "Render/PanelRenderSize.h"
 #include "Render/RenderSystems.h"
 #include "Render/StressScene.h"
 
@@ -43,6 +44,9 @@ namespace editor
 		u64 m_TextureId = 0; // ImTextureID, 0 = none
 		u32 m_TextureWidth = 0;
 		u32 m_TextureHeight = 0;
+		// The panel's picture area in pixels (DisplayFramebufferScale applied) while it shows the 3D picture; 0 otherwise.
+		u32 m_PictureAreaWidth = 0;
+		u32 m_PictureAreaHeight = 0;
 		char m_OverlayText[320] = {}; // the statistics, also copied into the Viewport slot
 
 		// built lazily when the panel is visible
@@ -63,6 +67,40 @@ namespace editor
 	};
 
 	void DrawStressPanel(StressPanel& panel);
+
+	// A picture size in pixels; 0 x 0 = unknown.
+	struct StressPictureSize
+	{
+		u32 m_Width = 0;
+		u32 m_Height = 0;
+	};
+
+	// The 3D picture's size while its area is not known yet: 16:9, the aspect the panel's map is built for.
+	inline constexpr u32 STRESS_PICTURE_WIDTH = 640;
+	inline constexpr u32 STRESS_PICTURE_HEIGHT = 360;
+	// Pixels per side: a 3840 x 2160 (4K UHD) Viewport is rendered 1:1; larger areas are scaled up from this.
+	inline constexpr u32 STRESS_PICTURE_MAX_SIDE = 3840;
+	inline constexpr u32 STRESS_PICTURE_MIN_SIDE = render::PANEL_RENDER_MIN_SIZE;
+
+	// A size tracker set up for the 3D picture (StressGpu.h): its range, with the shared hysteresis and settle frames.
+	inline render::PanelRenderSizeTracker MakeStressPictureSizeTracker()
+	{
+		render::PanelRenderSizeTracker tracker;
+		tracker.m_MinSize = STRESS_PICTURE_MIN_SIDE;
+		tracker.m_MaxSize = STRESS_PICTURE_MAX_SIDE;
+
+		return tracker;
+	}
+
+	// The size the 3D picture should be rendered at so that it is shown 1:1: the larger (by area) of the panel's picture area
+	// in 3D mode and the Viewport panel's area (`viewportWidth` x `viewportHeight`, ViewportSlot::m_PanelWidth / Height) when
+	// the picture is shown there too. 0 x 0 when neither shows it or their size is not known yet.
+	StressPictureSize StressPictureRequest
+	(
+		const StressPanel& panel,
+		u32 viewportWidth,
+		u32 viewportHeight
+	);
 
 	// Replaces the scene with one of the chosen instance count and clears the timing history (the draw does it when needed).
 	void RebuildStressScene(StressPanel& panel);

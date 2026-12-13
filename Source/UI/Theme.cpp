@@ -471,6 +471,25 @@ namespace ui
 		context.m_Fonts.m_MsdfMonospace = monospace;
 	}
 
+	void ApplyScaledStyle(Context& context, ImGuiStyle& style, f32 scale)
+	{
+		style = ImGuiStyle();
+		ApplyStyle(style);
+		style.ScaleAllSizes(scale);
+		style.FontScaleDpi = scale;
+		context.m_Scale = scale;
+	}
+
+	f32 UiScale()
+	{
+		return GetCurrentContext().m_Scale;
+	}
+
+	f32 UiScale(const Context& context)
+	{
+		return context.m_Scale;
+	}
+
 	void ApplyStyle(ImGuiStyle& style)
 	{
 		style.FontSizeBase = UI_FONT_SIZE;

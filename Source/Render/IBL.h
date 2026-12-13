@@ -155,7 +155,6 @@ namespace render
 	META_STRUCT(inspect)
 	struct IBLDesc
 	{
-		// edge of mip 0 of the specular cube
 		META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of mip 0 of the specular cube")
 		u32 m_SpecularSize = 128;
 
@@ -168,7 +167,6 @@ namespace render
 		)
 		u32 m_SpecularMipCount = 8;
 
-		// GGX importance samples per texel
 		META_PROPERTY(min = 1, max = 4096, tooltip = "GGX importance samples per texel")
 		u32 m_SpecularSampleCount = 96;
 

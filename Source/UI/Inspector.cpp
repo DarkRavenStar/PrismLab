@@ -10,6 +10,7 @@
 
 #include "imgui.h"
 
+#include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
 
@@ -665,7 +666,8 @@ namespace ui
 			ImGui::TextUnformatted(row.m_Label.c_str());
 			ImGui::SameLine
 			(
-				ImGui::GetContentRegionAvail().x * LABEL_COLUMN_FRACTION + LABEL_COLUMN_PADDING
+				ImGui::GetContentRegionAvail().x * LABEL_COLUMN_FRACTION +
+				Scaled(LABEL_COLUMN_PADDING)
 			);
 
 			const bool isShownAsText =

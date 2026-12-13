@@ -286,7 +286,12 @@ namespace editor
 		);
 
 		ImGui::SetNextWindowPos(centre, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-		ImGui::SetNextWindowSize(ImVec2(WINDOW_WIDTH, WINDOW_HEIGHT), ImGuiCond_Appearing);
+		ImGui::SetNextWindowSize
+		(
+			ImVec2(ui::Scaled(WINDOW_WIDTH), ui::Scaled(WINDOW_HEIGHT)),
+			ImGuiCond_Appearing
+		);
+
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoSavedSettings |
 			ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
 

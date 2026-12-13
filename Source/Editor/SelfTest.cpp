@@ -8,14 +8,17 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <memory>
 #include <string>
 
 #include "imgui.h"
 
 #include "imgui_internal.h"
 
+#include "Editor/Document.h"
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeClipboard.h"
+#include "Editor/Tour.h"
 #include "Reflect/Registry.h"
 #include "Scene/SceneJson.h"
 #include "UI/Canvas.h"
@@ -3816,6 +3819,271 @@ namespace
 		}
 	}
 
+	// ---- Palette commands that fit the view, focus a panel, reset the layout, start a tour or replace the document -----------
+	// Each case runs the command through the palette (Ctrl+P, the full name, Enter) and asserts what the command changes.
+
+	enum class CommandCase
+	{
+		FIT_ALL,
+		FIT_SELECTION,
+		SHOW_HISTORY,
+		RESET_LAYOUT,
+		START_TOUR,
+		SCENE_STRESS,
+		SCENE_SHOWCASE,
+		SCENE_EMPTY,
+		SCENE_MATERIAL,
+	};
+
+	// frames of one command case: the palette needs 9, a new scene or a tour one more frame to load
+	constexpr i32 COMMAND_CASE_FRAMES = 16;
+	// a zoom the fit commands never choose for the graph: far out
+	constexpr f32 COMMAND_PRESET_ZOOM = 0.2f;
+	// where the preset view looks at, far from every node (world pixels)
+	constexpr f32 COMMAND_PRESET_WORLD_OFFSET = -5000.0f;
+	// how far a fitted rectangle's centre may be from the canvas centre (screen pixels)
+	constexpr f32 COMMAND_CENTER_TOLERANCE = 4.0f;
+	// a fitted view keeps the fitted nodes inside the canvas, give or take a rounding error (screen pixels)
+	constexpr f32 COMMAND_EDGE_TOLERANCE = 1.0f;
+
+	template <CommandCase CASE>
+	const char* CommandQuery()
+	{
+		if constexpr (CASE == CommandCase::FIT_ALL)
+		{
+			return "View: Fit all";
+		}
+		else if constexpr (CASE == CommandCase::FIT_SELECTION)
+		{
+			return "View: Fit selection";
+		}
+		else if constexpr (CASE == CommandCase::SHOW_HISTORY)
+		{
+			return "View: History";
+		}
+		else if constexpr (CASE == CommandCase::RESET_LAYOUT)
+		{
+			return "View: Reset panel layout";
+		}
+		else if constexpr (CASE == CommandCase::START_TOUR)
+		{
+			return "Help: Tour";
+		}
+		else if constexpr (CASE == CommandCase::SCENE_STRESS)
+		{
+			return "Scene: Stress";
+		}
+		else if constexpr (CASE == CommandCase::SCENE_SHOWCASE)
+		{
+			return "Scene: Showcase";
+		}
+		else if constexpr (CASE == CommandCase::SCENE_EMPTY)
+		{
+			return "Scene: Empty";
+		}
+		else
+		{
+			return "Scene: Material";
+		}
+	}
+
+	// The scene name a SCENE_* case loads; null for the other cases.
+	template <CommandCase CASE>
+	const char* CommandSceneName()
+	{
+		if constexpr (CASE == CommandCase::SCENE_STRESS)
+		{
+			return "stress";
+		}
+		else if constexpr (CASE == CommandCase::SCENE_SHOWCASE)
+		{
+			return "showcase";
+		}
+		else if constexpr (CASE == CommandCase::SCENE_EMPTY)
+		{
+			return "empty";
+		}
+		else if constexpr (CASE == CommandCase::SCENE_MATERIAL)
+		{
+			return "material";
+		}
+		else
+		{
+			return nullptr;
+		}
+	}
+
+	// The view of a fit case before the command: zoomed far out and looking at an empty place.
+	void PresetCommandView(TestContext& context)
+	{
+		ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+		canvas.m_View.m_Zoom = COMMAND_PRESET_ZOOM;
+		canvas.m_View = ui::CenterViewOn
+		(
+			canvas.m_View,
+			canvas.m_ScreenSize,
+			{ .x = COMMAND_PRESET_WORLD_OFFSET, .y = COMMAND_PRESET_WORLD_OFFSET }
+		);
+	}
+
+	template <CommandCase CASE>
+	void PreCommand(TestContext& context, i32 caseFrame)
+	{
+		Workspace& workspace = context.m_Workspace;
+
+		if (caseFrame == 0)
+		{
+			// an unsaved document would put the discard question before a new scene or a tour
+			workspace.m_Document->MarkSaved();
+			StopTour(workspace.m_Tour);
+			context.m_Case.m_NodeCount = NodeCount(context);
+			context.m_Case.m_SelectedCount = workspace.m_DocumentSerial;
+
+			if constexpr (CASE == CommandCase::FIT_ALL || CASE == CommandCase::FIT_SELECTION)
+			{
+				PresetCommandView(context);
+				ui::ClearSelection(workspace.m_Canvas);
+			}
+			if constexpr (CASE == CommandCase::FIT_SELECTION)
+			{
+				SelectNodes(context, { SCENE_MIX_NODE });
+			}
+			if constexpr (CASE == CommandCase::RESET_LAYOUT)
+			{
+				// leave the layout: the Log tab becomes a floating window
+				ImGuiWindow* log = ImGui::FindWindowByName("Log");
+
+				if (log != nullptr)
+				{
+					ImGui::DockContextQueueUndockWindow(ImGui::GetCurrentContext(), log);
+				}
+			}
+
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+			context.m_Io.AddKeyEvent(ImGuiKey_P, true);
+		}
+
+		if (caseFrame == 1)
+		{
+			context.m_Io.AddKeyEvent(ImGuiKey_P, false);
+			context.m_Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		}
+
+		if (caseFrame == 4)
+		{
+			context.m_Io.AddInputCharactersUTF8(CommandQuery<CASE>());
+		}
+
+		if (caseFrame == 7)
+		{
+			context.m_Case.m_HasSeenPopup = workspace.m_IsPaletteOpen &&
+				std::strcmp(workspace.m_PaletteQuery, CommandQuery<CASE>()) == 0;
+
+			if constexpr (CASE == CommandCase::RESET_LAYOUT)
+			{
+				const ImGuiWindow* log = ImGui::FindWindowByName("Log");
+				context.m_Case.m_IsStartRight = log != nullptr && log->DockId == 0;
+			}
+
+			context.m_Io.AddKeyEvent(ImGuiKey_Enter, true);
+		}
+
+		if (caseFrame == 8)
+		{
+			context.m_Io.AddKeyEvent(ImGuiKey_Enter, false);
+		}
+	}
+
+	// Whether `rect` (world) lies inside the canvas on screen with the canvas' current view.
+	bool IsWorldRectOnCanvas(const ui::CanvasState& canvas, const ui::Rect& rect)
+	{
+		const ui::Vec2 low = ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, rect.min);
+		const ui::Vec2 high = ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, rect.max);
+
+		return low.x >= canvas.m_ScreenOrigin.x - COMMAND_EDGE_TOLERANCE &&
+			low.y >= canvas.m_ScreenOrigin.y - COMMAND_EDGE_TOLERANCE &&
+			high.x <= canvas.m_ScreenOrigin.x + canvas.m_ScreenSize.x + COMMAND_EDGE_TOLERANCE &&
+			high.y <= canvas.m_ScreenOrigin.y + canvas.m_ScreenSize.y + COMMAND_EDGE_TOLERANCE;
+	}
+
+	// Fit all: the zoom left the preset, and the box of every node and frame is on the canvas.
+	bool HasFitAllEffect(const TestContext& context)
+	{
+		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+
+		return canvas.m_View.m_Zoom != COMMAND_PRESET_ZOOM &&
+			IsWorldRectOnCanvas(canvas, canvas.m_Bounds);
+	}
+
+	// Fit selection: one node fills the canvas (the zoom went up from the preset) and sits in its middle.
+	bool HasFitSelectionEffect(const TestContext& context)
+	{
+		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
+		const ui::Rect& node = canvas.m_NodeLayouts[SCENE_MIX_NODE].m_Rect;
+		const ui::Vec2 center =
+			ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, ui::RectCenter(node));
+
+		const ui::Vec2 canvasCenter = canvas.m_ScreenOrigin + canvas.m_ScreenSize * 0.5f;
+
+		return canvas.m_View.m_Zoom > COMMAND_PRESET_ZOOM && IsWorldRectOnCanvas(canvas, node) &&
+			IsNear(center.x, canvasCenter.x, COMMAND_CENTER_TOLERANCE) &&
+			IsNear(center.y, canvasCenter.y, COMMAND_CENTER_TOLERANCE);
+	}
+
+	// A new scene: another document, with the nodes the scene has when it is made fresh.
+	bool HasSceneEffect(const TestContext& context, const char* sceneName)
+	{
+		const std::unique_ptr<IDocument> fresh = MakeScene(sceneName);
+
+		return fresh != nullptr &&
+			context.m_Workspace.m_DocumentSerial != context.m_Case.m_SelectedCount &&
+			NodeCount(context) == fresh->View().m_Nodes.size();
+	}
+
+	template <CommandCase CASE>
+	bool PostCommand(TestContext& context)
+	{
+		Workspace& workspace = context.m_Workspace;
+		bool hasEffect = false;
+
+		if constexpr (CASE == CommandCase::FIT_ALL)
+		{
+			hasEffect = HasFitAllEffect(context);
+		}
+		else if constexpr (CASE == CommandCase::FIT_SELECTION)
+		{
+			hasEffect = HasFitSelectionEffect(context);
+		}
+		else if constexpr (CASE == CommandCase::SHOW_HISTORY)
+		{
+			// the History window has the focus
+			const ImGuiWindow* focused = ImGui::GetCurrentContext()->NavWindow;
+			hasEffect = focused != nullptr && std::strcmp(focused->Name, "History") == 0;
+		}
+		else if constexpr (CASE == CommandCase::RESET_LAYOUT)
+		{
+			// the Log tab was floating before the command and is docked again, and the request is used up
+			const ImGuiWindow* log = ImGui::FindWindowByName("Log");
+			hasEffect = context.m_Case.m_IsStartRight && log != nullptr && log->DockId != 0 &&
+				!workspace.m_ShouldResetLayout;
+		}
+		else if constexpr (CASE == CommandCase::START_TOUR)
+		{
+			// the tour runs on a fresh document of its own, and its file is named; stop it so later cases are unaffected
+			hasEffect = workspace.m_Tour.m_Status == TourStatus::RUNNING &&
+				!workspace.m_Tour.m_File.m_Name.empty() &&
+				workspace.m_DocumentSerial != context.m_Case.m_SelectedCount;
+
+			StopTour(workspace.m_Tour);
+		}
+		else
+		{
+			hasEffect = HasSceneEffect(context, CommandSceneName<CASE>());
+		}
+
+		return context.m_Case.m_HasSeenPopup && !workspace.m_IsPaletteOpen && hasEffect;
+	}
+
 	const SelfTestCase CASES[] =
 	{
 		{ .m_Name = "model viewer: editing the model folder rescans the choices",
@@ -4285,6 +4553,42 @@ namespace
 		  .m_FrameCount = 4,
 		  .m_Pre = PreOutlinerJson,
 		  .m_Post = PostOutlinerJson },
+		{ .m_Name = "palette: View: Fit all frames every node on the canvas",
+		  .m_FrameCount = COMMAND_CASE_FRAMES,
+		  .m_Pre = PreCommand<CommandCase::FIT_ALL>,
+		  .m_Post = PostCommand<CommandCase::FIT_ALL> },
+		{ .m_Name = "palette: View: Fit selection centres the selected node",
+		  .m_FrameCount = COMMAND_CASE_FRAMES,
+		  .m_Pre = PreCommand<CommandCase::FIT_SELECTION>,
+		  .m_Post = PostCommand<CommandCase::FIT_SELECTION> },
+		{ .m_Name = "palette: View: History focuses the History window",
+		  .m_FrameCount = COMMAND_CASE_FRAMES,
+		  .m_Pre = PreCommand<CommandCase::SHOW_HISTORY>,
+		  .m_Post = PostCommand<CommandCase::SHOW_HISTORY> },
+		{ .m_Name = "palette: View: Reset panel layout docks a floating panel again",
+		  .m_FrameCount = COMMAND_CASE_FRAMES,
+		  .m_Pre = PreCommand<CommandCase::RESET_LAYOUT>,
+		  .m_Post = PostCommand<CommandCase::RESET_LAYOUT> },
+		{ .m_Name = "palette: Help: Tour starts the node editor basics tour on its own document",
+		  .m_FrameCount = COMMAND_CASE_FRAMES,
+		  .m_Pre = PreCommand<CommandCase::START_TOUR>,
+		  .m_Post = PostCommand<CommandCase::START_TOUR> },
+		{ .m_Name = "palette: Scene: Stress replaces the document with the stress scene",
+		  .m_FrameCount = COMMAND_CASE_FRAMES,
+		  .m_Pre = PreCommand<CommandCase::SCENE_STRESS>,
+		  .m_Post = PostCommand<CommandCase::SCENE_STRESS> },
+		{ .m_Name = "palette: Scene: Showcase replaces the document with the showcase scene",
+		  .m_FrameCount = COMMAND_CASE_FRAMES,
+		  .m_Pre = PreCommand<CommandCase::SCENE_SHOWCASE>,
+		  .m_Post = PostCommand<CommandCase::SCENE_SHOWCASE> },
+		{ .m_Name = "palette: Scene: Empty replaces the document with an empty graph",
+		  .m_FrameCount = COMMAND_CASE_FRAMES,
+		  .m_Pre = PreCommand<CommandCase::SCENE_EMPTY>,
+		  .m_Post = PostCommand<CommandCase::SCENE_EMPTY> },
+		{ .m_Name = "palette: Scene: Material replaces the document with the copper material",
+		  .m_FrameCount = COMMAND_CASE_FRAMES,
+		  .m_Pre = PreCommand<CommandCase::SCENE_MATERIAL>,
+		  .m_Post = PostCommand<CommandCase::SCENE_MATERIAL> },
 	};
 	constexpr u32 CASE_COUNT = static_cast<u32>(sizeof(CASES) / sizeof(CASES[0]));
 

@@ -1,7 +1,9 @@
 // Source/Editor/Tour.cpp
 #include "Editor/Tour.h"
 
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <utility>
 
@@ -84,6 +86,82 @@ namespace editor
 			}
 
 			return NO_TOUR_INDEX;
+		}
+
+		// The socket type a value type writes, and its component count (0 = any).
+		struct ValueTarget
+		{
+			ui::SocketType m_SocketType;
+			u32 m_ComponentCount;
+			const char* m_Name;
+		};
+
+		ValueTarget TargetOf(TourValueType type)
+		{
+			switch (type)
+			{
+			case TourValueType::FLOAT: return { ui::SocketType::FLOAT, 0, "FLOAT" };
+			case TourValueType::INT: return { ui::SocketType::INT, 0, "INT" };
+			case TourValueType::BOOL: return { ui::SocketType::BOOL, 0, "BOOL" };
+			case TourValueType::VECTOR2: return { ui::SocketType::VECTOR, 2, "VECTOR2" };
+			case TourValueType::VECTOR3: return { ui::SocketType::VECTOR, 3, "VECTOR3" };
+			case TourValueType::COLOR3: return { ui::SocketType::COLOR, 0, "COLOR3" };
+			}
+
+			return { ui::SocketType::UNKNOWN, 0, "unknown" };
+		}
+
+		// SET_VALUE: writes the step's typed value into input `socket` through the document's own edits. False (with
+		// m_Error, nothing changed) when the input is not of that type.
+		bool WriteTourValue(TourRun& run, IDocument& document, const TourStep& step, u32 socket)
+		{
+			const ui::SocketRow row = document.View().m_Sockets[socket];
+			const ValueTarget target = TargetOf(step.m_ValueType);
+
+			if (row.m_Type != target.m_SocketType ||
+				(target.m_ComponentCount != 0 && row.m_ComponentCount != target.m_ComponentCount))
+			{
+				char detail[160];
+				std::snprintf
+				(
+					detail,
+					sizeof(detail),
+					"input '%s' does not take a %s value",
+					step.m_Input.c_str(),
+					target.m_Name
+				);
+
+				return Fail(run, "%s", detail);
+			}
+
+			if (step.m_ValueType == TourValueType::COLOR3)
+			{
+				const ui::ColorRgba color =
+				{
+					.r = step.m_Vector[0],
+					.g = step.m_Vector[1],
+					.b = step.m_Vector[2],
+					.a = row.m_Color.a,
+				};
+
+				document.SetSocketColor(socket, color);
+
+				return true;
+			}
+
+			if (target.m_ComponentCount == 0)
+			{
+				document.SetSocketValue(socket, step.m_Value);
+
+				return true;
+			}
+
+			for (u32 component = 0; component < target.m_ComponentCount; ++component)
+			{
+				document.SetSocketComponent(socket, component, step.m_Vector[component]);
+			}
+
+			return true;
 		}
 
 		u32 FindNodeType(const IDocument& document, const std::string& name)
@@ -192,11 +270,11 @@ namespace editor
 					return Fail(run, "no input '%s'", step.m_Input.c_str());
 				}
 
-				document.SetSocketValue(socket, step.m_Value);
+				const bool isWritten = WriteTourValue(run, document, step, socket);
 				// a tour value is a step of its own, never merged with the next one
 				document.EndCoalescing();
 
-				return true;
+				return isWritten;
 			}
 			case TourCommand::MOVE_NODE:
 			{
@@ -259,6 +337,88 @@ namespace editor
 			return Fail(run, "%s", "unknown command");
 		}
 
+		bool SetError(std::string* error, const std::string& text)
+		{
+			if (error != nullptr)
+			{
+				*error = text;
+			}
+
+			return false;
+		}
+
+		// A SET_VALUE's number fits its type: whole for INT, 0 or 1 for BOOL, finite for all.
+		bool CheckStepValue(const TourStep& step, const std::string& where, std::string* error)
+		{
+			if (step.m_Command != TourCommand::SET_VALUE)
+			{
+				return true;
+			}
+
+			const bool isFinite = std::isfinite(step.m_Value) && std::isfinite(step.m_Vector[0]) &&
+				std::isfinite(step.m_Vector[1]) && std::isfinite(step.m_Vector[2]);
+
+			if (!isFinite)
+			{
+				return SetError(error, where + "the value is not a finite number");
+			}
+
+			if (step.m_ValueType == TourValueType::INT && std::trunc(step.m_Value) != step.m_Value)
+			{
+				return SetError(error, where + "an INT value must be a whole number");
+			}
+
+			if (step.m_ValueType == TourValueType::BOOL && step.m_Value != 0.0f &&
+				step.m_Value != 1.0f)
+			{
+				return SetError(error, where + "a BOOL value must be 0 or 1");
+			}
+
+			return true;
+		}
+
+		// The highlight names a panel or a node added by this or an earlier step; the panel setup is a known one.
+		bool CheckStepTargets(
+			const TourStep& step,
+			i32 nodeCount,
+			const std::string& where,
+			std::string* error
+		)
+		{
+			const std::string& highlight = step.m_Highlight;
+
+			if (highlight.rfind("node:", 0) == 0)
+			{
+				char* end = nullptr;
+				const long number = std::strtol(highlight.c_str() + 5, &end, 10);
+
+				if (end == highlight.c_str() + 5 || *end != '\0' || number < 0 ||
+					number >= nodeCount)
+				{
+					return SetError
+					(
+						error,
+						where + "m_Highlight '" + highlight + "' names no added node"
+					);
+				}
+			}
+			else if (!highlight.empty() && FindTourPanelTarget(highlight) == nullptr)
+			{
+				return SetError(error, where + "m_Highlight '" + highlight + "' is no panel");
+			}
+
+			if (!step.m_OpenPanel.empty() && !IsTourPanelSetup(step.m_OpenPanel))
+			{
+				return SetError
+				(
+					error,
+					where + "m_OpenPanel '" + step.m_OpenPanel + "' is no panel setup"
+				);
+			}
+
+			return true;
+		}
+
 		bool CheckTourFile(const TourFile& file, std::string* error)
 		{
 			auto fail = [error](const std::string& text)
@@ -316,6 +476,12 @@ namespace editor
 				if (step.m_Command == TourCommand::ADD_NODE)
 				{
 					++nodeCount;
+				}
+
+				if (!CheckStepValue(step, where, error) ||
+					!CheckStepTargets(step, nodeCount, where, error))
+				{
+					return false;
 				}
 			}
 
@@ -602,5 +768,31 @@ namespace editor
 	{
 		return run.m_ShownStep < run.m_File.m_Steps.size() ? &run.m_File.m_Steps[run.m_ShownStep]
 														   : nullptr;
+	}
+
+	const TourPanelTarget* FindTourPanelTarget(std::string_view name)
+	{
+		for (const TourPanelTarget& target : TOUR_PANEL_TARGETS)
+		{
+			if (name == target.m_Name)
+			{
+				return &target;
+			}
+		}
+
+		return nullptr;
+	}
+
+	bool IsTourPanelSetup(std::string_view name)
+	{
+		for (const char* setup : TOUR_PANEL_SETUPS)
+		{
+			if (name == setup)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 } // namespace editor

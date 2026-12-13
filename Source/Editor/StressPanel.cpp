@@ -23,6 +23,19 @@ namespace
 	constexpr f32 DEFAULT_ASPECT = 16.0f / 9.0f;
 	// dots drawn per layer, so 100k instances stay cheap to draw
 	constexpr u32 MAP_POINT_BUDGET = 8000;
+	// Sizes in pixels at UI scale 1 (ui::Scaled).
+	constexpr f32 MAP_PADDING = 12.0f;
+	constexpr f32 MAP_DOT_SIZE = 1.5f; // every instance
+	constexpr f32 MAP_VISIBLE_DOT_SIZE = 2.2f; // the instances the camera sees
+	constexpr f32 MAP_CAMERA_RADIUS = 5.0f;
+	constexpr f32 MAP_MIN_HEIGHT = 80.0f;
+	constexpr f32 COUNT_COMBO_WIDTH = 130.0f;
+	constexpr f32 PLOT_HEIGHT = 54.0f;
+	constexpr f32 OVERLAY_OFFSET = 6.0f; // the statistics box from the picture's corner
+	constexpr f32 OVERLAY_PADDING_X = 6.0f; // the text inside that box
+	constexpr f32 OVERLAY_PADDING_Y = 4.0f;
+	constexpr f32 OVERLAY_ROUNDING = 4.0f;
+	constexpr f32 MIN_PICTURE_SIDE = 64.0f;
 
 	f64 NowMs()
 	{
@@ -128,7 +141,7 @@ namespace
 		}
 
 		const StressMapBounds& bounds = panel.m_MapBounds;
-		const f32 pad = 12.0f;
+		const f32 pad = ui::Scaled(MAP_PADDING);
 		const f32 scale = std::min
 		(
 			(size.x - 2.0f * pad) / std::max(bounds.m_MaxX - bounds.m_MinX, 1.0f),
@@ -145,6 +158,8 @@ namespace
 		};
 
 		const u32 stride = static_cast<u32>(instances.size()) / MAP_POINT_BUDGET + 1;
+		const f32 dotSize = ui::Scaled(MAP_DOT_SIZE);
+		const f32 visibleDotSize = ui::Scaled(MAP_VISIBLE_DOT_SIZE);
 
 		for (u32 i = 0; i < instances.size(); i += stride) // every instance, faint
 		{
@@ -157,7 +172,7 @@ namespace
 			drawList->AddRectFilled
 			(
 				point,
-				ImVec2(point.x + 1.5f, point.y + 1.5f),
+				ImVec2(point.x + dotSize, point.y + dotSize),
 				ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 70)
 			);
 		}
@@ -179,7 +194,12 @@ namespace
 				instances[rows[i]].m_WorldFromLocal.m_Values[11]
 			);
 
-			drawList->AddRectFilled(point, ImVec2(point.x + 2.2f, point.y + 2.2f), colour);
+			drawList->AddRectFilled
+			(
+				point,
+				ImVec2(point.x + visibleDotSize, point.y + visibleDotSize),
+				colour
+			);
 		}
 
 		const render::StressCameraState camera = render::MakeStressCamera
@@ -191,7 +211,13 @@ namespace
 		);
 
 		const ImVec2 cam = toMap(camera.m_Position.x, camera.m_Position.z);
-		drawList->AddCircleFilled(cam, 5.0f, ui::ThemeColor(ui::ColorRole::ACTIVE_NODE), 16);
+		drawList->AddCircleFilled
+		(
+			cam,
+			ui::Scaled(MAP_CAMERA_RADIUS),
+			ui::ThemeColor(ui::ColorRole::ACTIVE_NODE),
+			16
+		);
 	}
 
 	// The renderer's picture, scaled to the free area with the statistics over its corner; false when there is no picture yet.
@@ -206,23 +232,32 @@ namespace
 		const f32 aspect =
 			static_cast<f32>(panel.m_TextureWidth) / static_cast<f32>(panel.m_TextureHeight);
 
-		const f32 width = std::max(std::min(available.x, available.y * aspect), 64.0f);
+		const f32 width =
+			std::max(std::min(available.x, available.y * aspect), ui::Scaled(MIN_PICTURE_SIDE));
+
 		const ImVec2 size(width, width / aspect);
 		ImGui::Image(ImTextureRef(static_cast<ImTextureID>(panel.m_TextureId)), size);
 		const ImVec2 corner = ImGui::GetItemRectMin();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 textSize = ImGui::CalcTextSize(panel.m_OverlayText);
+		const f32 offset = ui::Scaled(OVERLAY_OFFSET);
+		const f32 paddingX = ui::Scaled(OVERLAY_PADDING_X);
+		const f32 paddingY = ui::Scaled(OVERLAY_PADDING_Y);
 		drawList->AddRectFilled
 		(
-			ImVec2(corner.x + 6.0f, corner.y + 6.0f),
-			ImVec2(corner.x + 18.0f + textSize.x, corner.y + 14.0f + textSize.y),
+			ImVec2(corner.x + offset, corner.y + offset),
+			ImVec2
+			(
+				corner.x + offset + paddingX * 2.0f + textSize.x,
+				corner.y + offset + paddingY * 2.0f + textSize.y
+			),
 			ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
-			4.0f
+			ui::Scaled(OVERLAY_ROUNDING)
 		);
 
 		drawList->AddText
 		(
-			ImVec2(corner.x + 12.0f, corner.y + 10.0f),
+			ImVec2(corner.x + offset + paddingX, corner.y + offset + paddingY),
 			ui::ThemeColor(ui::ColorRole::TEXT),
 			panel.m_OverlayText
 		);
@@ -250,6 +285,21 @@ namespace
 			static_cast<double>(stats.m_StreamMs)
 		);
 	}
+
+	// The area the 3D picture fills, in pixels (0 x 0 outside the 3D mode): the host renders the picture at this size
+	// (StressPictureRequest). True when the panel shows the 3D picture.
+	bool RecordPictureArea(StressPanel& panel)
+	{
+		const ImVec2 pictureArea = ImGui::GetContentRegionAvail();
+		const ImVec2 framebufferScale = ImGui::GetIO().DisplayFramebufferScale;
+		const bool showsPicture = panel.m_DisplayMode == 1;
+		panel.m_PictureAreaWidth =
+			showsPicture ? static_cast<u32>(std::max(pictureArea.x * framebufferScale.x, 0.0f)) : 0;
+		panel.m_PictureAreaHeight =
+			showsPicture ? static_cast<u32>(std::max(pictureArea.y * framebufferScale.y, 0.0f)) : 0;
+
+		return showsPicture;
+	}
 } // namespace
 
 namespace editor
@@ -264,7 +314,7 @@ namespace editor
 			return;
 		}
 
-		ImGui::SetNextItemWidth(130.0f);
+		ImGui::SetNextItemWidth(ui::Scaled(COUNT_COMBO_WIDTH));
 		constexpr const char* INSTANCE_TOOLTIP =
 			"Number of instances in the test scene; a change rebuilds the scene and restarts the CPU plot.";
 
@@ -362,12 +412,12 @@ namespace editor
 			overlay,
 			0.0f,
 			FLT_MAX,
-			ImVec2(ImGui::GetContentRegionAvail().x, 54.0f)
+			ImVec2(ImGui::GetContentRegionAvail().x, ui::Scaled(PLOT_HEIGHT))
 		);
 
 		ImGui::PopStyleColor();
 
-		if (panel.m_DisplayMode == 1 && DrawPicture(panel))
+		if (RecordPictureArea(panel) && DrawPicture(panel))
 		{
 			ImGui::End();
 
@@ -385,7 +435,7 @@ namespace editor
 		const ImVec2 mapSize
 		(
 			ImGui::GetContentRegionAvail().x,
-			std::max(ImGui::GetContentRegionAvail().y, 80.0f)
+			std::max(ImGui::GetContentRegionAvail().y, ui::Scaled(MAP_MIN_HEIGHT))
 		);
 
 		DrawMap(panel, mapOrigin, mapSize);
@@ -412,6 +462,30 @@ namespace editor
 		panel.m_BuiltInstanceCount = count;
 		panel.m_HistoryWriteIndex = 0;
 		std::fill(std::begin(panel.m_History), std::end(panel.m_History), 0.0f);
+	}
+
+	StressPictureSize StressPictureRequest(
+		const StressPanel& panel,
+		u32 viewportWidth,
+		u32 viewportHeight
+	)
+	{
+		StressPictureSize size;
+
+		if (panel.m_DisplayMode == 1)
+		{
+			size = { .m_Width = panel.m_PictureAreaWidth, .m_Height = panel.m_PictureAreaHeight };
+		}
+
+		const u64 viewportArea = static_cast<u64>(viewportWidth) * viewportHeight;
+		const u64 panelArea = static_cast<u64>(size.m_Width) * size.m_Height;
+
+		if (panel.m_ShowsInViewport && viewportArea > panelArea)
+		{
+			size = { .m_Width = viewportWidth, .m_Height = viewportHeight };
+		}
+
+		return size;
 	}
 
 	void DestroyStressPanel(StressPanel& panel)

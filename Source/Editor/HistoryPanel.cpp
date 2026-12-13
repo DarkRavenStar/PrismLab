@@ -22,6 +22,22 @@ namespace editor
 		constexpr u64 SECONDS_PER_HOUR = 3600;
 		constexpr f64 BYTES_PER_MIB = 1024.0 * 1024.0;
 
+		// The graph sizes at the UI scale (UI/Theme.h).
+		f32 ColumnWidth()
+		{
+			return ui::Scaled(COLUMN_WIDTH);
+		}
+
+		f32 DotRadius()
+		{
+			return ui::Scaled(DOT_RADIUS);
+		}
+
+		f32 LineThickness()
+		{
+			return ui::Scaled(LINE_THICKNESS);
+		}
+
 // "12 s", "4 min", "2 h": how long ago a step was made.
 		void FormatAge(char* text, std::size_t size, u64 ageMs)
 		{
@@ -115,7 +131,7 @@ namespace editor
 		const std::vector<undo::HistoryRow>& rows = layout.m_Rows;
 		const u32 rowCount = static_cast<u32>(rows.size());
 		const f32 graphWidth =
-			static_cast<f32>(layout.m_ColumnCount) * COLUMN_WIDTH + COLUMN_WIDTH * 0.5f;
+			static_cast<f32>(layout.m_ColumnCount) * ColumnWidth() + ColumnWidth() * 0.5f;
 		const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
 		const u64 now = undo::NowMs(history);
 		const u32 lineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
@@ -126,7 +142,7 @@ namespace editor
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		auto columnX = [&](u32 column)
 		{
-			return origin.x + COLUMN_WIDTH * 0.5f + static_cast<f32>(column) * COLUMN_WIDTH;
+			return origin.x + ColumnWidth() * 0.5f + static_cast<f32>(column) * ColumnWidth();
 		};
 
 		auto rowY = [&](u32 row)
@@ -135,8 +151,8 @@ namespace editor
 		};
 
 		// The lines come first, so the dots lie on them. A line can cross the visible part with both of its rows outside it.
-		const f32 visibleTop = drawList->GetClipRectMin().y - LINE_THICKNESS;
-		const f32 visibleBottom = drawList->GetClipRectMax().y + LINE_THICKNESS;
+		const f32 visibleTop = drawList->GetClipRectMin().y - LineThickness();
+		const f32 visibleBottom = drawList->GetClipRectMax().y + LineThickness();
 
 		for (u32 r = 0; r < rowCount; ++r)
 		{
@@ -156,8 +172,8 @@ namespace editor
 				const ImVec2 from(columnX(row.m_Column), rowY(r));
 				const ImVec2 corner(columnX(row.m_Column), rowY(parentRow) - rowHeight * 0.5f);
 				const ImVec2 to(columnX(row.m_ParentColumn), rowY(parentRow));
-				drawList->AddLine(from, corner, lineColor, LINE_THICKNESS);
-				drawList->AddLine(corner, to, lineColor, LINE_THICKNESS);
+				drawList->AddLine(from, corner, lineColor, LineThickness());
+				drawList->AddLine(corner, to, lineColor, LineThickness());
 			}
 		}
 
@@ -177,15 +193,15 @@ namespace editor
 
 				if (row.m_IsCurrent)
 				{
-					drawList->AddCircleFilled(dot, DOT_RADIUS + 1.0f, currentColor);
+					drawList->AddCircleFilled(dot, DotRadius() + 1.0f, currentColor);
 				}
 				else if (row.m_IsOnCurrentPath)
 				{
-					drawList->AddCircleFilled(dot, DOT_RADIUS, lineColor);
+					drawList->AddCircleFilled(dot, DotRadius(), lineColor);
 				}
 				else
 				{
-					drawList->AddCircle(dot, DOT_RADIUS, lineColor, 0, LINE_THICKNESS);
+					drawList->AddCircle(dot, DotRadius(), lineColor, 0, LineThickness());
 				}
 
 				ImGui::SetCursorScreenPos

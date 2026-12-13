@@ -1,0 +1,1113 @@
+// Source/Editor/Tests/PanelCoverageTests.cpp
+// Headless tests of what the dock panels do when their widgets are used, drawn without a renderer backend: the History panel
+// (Undo, Redo, Earlier, Later, a click on a row), the compile chip and the Log of the workspace, the Outliner (row context
+// menu, drop on the empty area), the Model Viewer controls (what they write into the renderer request), the Frame Graph
+// panel (summary, diagnostics, buffers and barriers) and the Renderer Stress controls.
+// How a widget is reached: the mouse is moved over a grid of points and the widget under it is read from ImGui (the hovered
+// id), so a test needs no layout numbers; the text that a frame draws is read from ImGui's own text log.
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "doctest/doctest.h"
+#include "imgui.h"
+
+#include "imgui_internal.h"
+
+#include "Editor/Document.h"
+#include "Editor/FrameGraphPanel.h"
+#include "Editor/MaterialDocument.h"
+#include "Editor/ModelViewerPanel.h"
+#include "Editor/NodeSettingsInspector.h"
+#include "Editor/OutlinerPanel.h"
+#include "Editor/StressPanel.h"
+#include "Editor/Workspace.h"
+#include "Material/NodeCatalog.h"
+#include "Reflect/Registry.h"
+#include "Scene/Scene.h"
+#include "UI/Theme.h"
+#include "Undo/UndoHistory.h"
+
+using namespace editor;
+
+namespace
+{
+	constexpr f32 DISPLAY_WIDTH = 1600.0f;
+	constexpr f32 DISPLAY_HEIGHT = 1500.0f;
+	// longer than the double-click time: two clicks stay two clicks, and a tooltip is shown at once
+	constexpr f32 SECONDS_PER_FRAME = 1.0f;
+	constexpr f32 EDITOR_FRAMES_PER_SECOND = 60.0f;
+	// the dock layout settles over the first frames of the workspace
+	constexpr u32 SETTLE_FRAMES = 10;
+	constexpr u32 FIRST_FRAMES = 3; // a new window sizes itself before it draws
+	constexpr f32 PANEL_WINDOW_WIDTH = 600.0f;
+	constexpr f32 PANEL_WINDOW_HEIGHT = 600.0f;
+	constexpr f32 SCAN_STEP_Y = 4.0f; // pixels between two scanned points, smaller than any widget
+	// the first scanned point is inside the left edge of a widget that starts at the edge
+	constexpr f32 SCAN_INSET = 12.0f;
+	constexpr f32 MENU_ITEM_SCAN_STEP = 3.0f;
+	constexpr f32 DRAG_STEPS = 6.0f; // moves of a drag between its press and its release
+	constexpr f32 ROW_CLICK_FRACTION = 0.6f; // right of the graph column of a history row
+	constexpr u32 HISTORY_NODE_COUNT = 3;
+
+	const reflect::Registry& Registry()
+	{
+		static reflect::Registry registry = []
+		{
+			reflect::Registry created = reflect::MakeRegistry();
+			RegisterEditorReflection(created);
+			material::RegisterNodeRecords(created);
+			std::string errors;
+			reflect::FinalizeRegistry(created, &errors);
+
+			return created;
+		}();
+
+		return registry;
+	}
+
+	// An ImGui context without a window or a renderer backend. Declare it before the panel or workspace, so that it outlives it.
+	struct HeadlessUi
+	{
+		HeadlessUi()
+		{
+			m_Context = ImGui::CreateContext();
+			ImGuiIO& io = ImGui::GetIO();
+			io.IniFilename = nullptr;
+			io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+			io.DisplaySize = ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT);
+			io.DeltaTime = SECONDS_PER_FRAME;
+			unsigned char* pixels = nullptr;
+			int width = 0;
+			int height = 0;
+			// headless: build the atlas ourselves
+			io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+
+			// the font pointers end with this ImGui context, not in the built-in one
+			ui::SetCurrentContext(&m_Ui);
+		}
+
+		~HeadlessUi()
+		{
+			ui::SetCurrentContext(nullptr);
+			ImGui::DestroyContext(m_Context);
+		}
+
+		HeadlessUi(const HeadlessUi&) = delete;
+		HeadlessUi& operator=(const HeadlessUi&) = delete;
+
+		ImGuiContext* m_Context = nullptr;
+		ui::Context m_Ui;
+	};
+
+	// ---- finding and using widgets --------------------------------------------------------------------------------------
+
+	// The widgets found by a scan: the ImGui id of each, with a point of the screen that is on it.
+	using ItemMap = std::unordered_map<ImGuiID, ImVec2>;
+
+	// Moves the mouse over the points of a grid, one frame each, and notes which widget is under it.
+	template <typename Frame>
+	ItemMap ScanItems(Frame& frame, ImVec2 low, ImVec2 high, f32 stepX, f32 stepY)
+	{
+		ItemMap items;
+		ImGuiIO& io = ImGui::GetIO();
+
+		for (f32 y = low.y; y < high.y; y += stepY)
+		{
+			for (f32 x = low.x; x < high.x; x += stepX)
+			{
+				io.AddMousePosEvent(x, y);
+				frame();
+				const ImGuiID hovered = ImGui::GetCurrentContext()->HoveredId;
+
+				if (hovered != 0)
+				{
+					items.try_emplace(hovered, ImVec2(x, y));
+				}
+			}
+		}
+
+		return items;
+	}
+
+	// The scan of the whole rectangle of a window (the whole window when `stepX` is its width).
+	template <typename Frame>
+	ItemMap ScanWindow(Frame& frame, const ImGuiWindow& window, f32 stepX)
+	{
+		return ScanItems
+		(
+			frame,
+			ImVec2(window.Pos.x + SCAN_INSET, window.Pos.y + SCAN_STEP_Y * 0.5f),
+			ImVec2(window.Pos.x + window.Size.x, window.Pos.y + window.Size.y),
+			stepX,
+			SCAN_STEP_Y
+		);
+	}
+
+	// One click, one input event per frame, and the frames that show what it did.
+	template <typename Frame>
+	void ClickAt(Frame& frame, ImVec2 position, ImGuiMouseButton button = ImGuiMouseButton_Left)
+	{
+		ImGuiIO& io = ImGui::GetIO();
+		io.AddMousePosEvent(position.x, position.y);
+		frame();
+		io.AddMouseButtonEvent(button, true);
+		frame();
+		io.AddMouseButtonEvent(button, false);
+		frame();
+		frame();
+	}
+
+	// A left drag from `from` to `to` in DRAG_STEPS moves.
+	template <typename Frame>
+	void DragFromTo(Frame& frame, ImVec2 from, ImVec2 to)
+	{
+		ImGuiIO& io = ImGui::GetIO();
+		io.AddMousePosEvent(from.x, from.y);
+		frame();
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+		frame();
+
+		for (f32 step = 1.0f; step <= DRAG_STEPS; step += 1.0f)
+		{
+			const f32 along = step / DRAG_STEPS;
+			io.AddMousePosEvent(from.x + (to.x - from.x) * along, from.y + (to.y - from.y) * along);
+			frame();
+		}
+
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+		frame();
+		frame();
+	}
+
+	// Ctrl+click turns a slider or a drag field into a text field: type `text` and press Enter.
+	template <typename Frame>
+	void TypeIntoField(Frame& frame, ImVec2 position, const char* text)
+	{
+		ImGuiIO& io = ImGui::GetIO();
+		io.AddKeyEvent(ImGuiMod_Ctrl, true);
+		frame();
+		ClickAt(frame, position);
+		io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		frame();
+		io.AddInputCharactersUTF8(text);
+		frame();
+		io.AddKeyEvent(ImGuiKey_Enter, true);
+		frame();
+		io.AddKeyEvent(ImGuiKey_Enter, false);
+		frame();
+		frame();
+	}
+
+	ImGuiWindow* FindWindowByPrefix(const char* prefix)
+	{
+		const ImGuiContext& context = *ImGui::GetCurrentContext();
+		const size_t length = std::strlen(prefix);
+
+		for (ImGuiWindow* window : context.Windows)
+		{
+			if (std::strncmp(window->Name, prefix, length) == 0)
+			{
+				return window;
+			}
+		}
+
+		return nullptr;
+	}
+
+	// The point of the widget `id`, which is a point on it; false when the scan did not find it.
+	bool FindItem(const ItemMap& items, ImGuiID id, ImVec2& position)
+	{
+		const auto found = items.find(id);
+
+		if (found == items.end())
+		{
+			return false;
+		}
+
+		position = found->second;
+
+		return true;
+	}
+
+	// Clicks the widget `id` of a scan; the check fails when the scan did not see it.
+	template <typename Frame>
+	void ClickItem(Frame& frame, const ItemMap& items, ImGuiID id, const char* what)
+	{
+		ImVec2 position;
+		INFO(what);
+		REQUIRE(FindItem(items, id, position));
+		ClickAt(frame, position);
+	}
+
+	// Moves the mouse to `position`, draws a frame and tells whether the widget under it is a disabled one.
+	template <typename Frame>
+	bool IsHoveringDisabledItem(Frame& frame, ImVec2 position)
+	{
+		ImGui::GetIO().AddMousePosEvent(position.x, position.y);
+		frame();
+
+		return ImGui::GetCurrentContext()->HoveredIdIsDisabled;
+	}
+
+	// The text the frame draws, from ImGui's own text log (every item is logged, also the clipped ones).
+	template <typename Frame>
+	std::string DrawAndReadText(Frame& frame)
+	{
+		ImGuiContext& context = *ImGui::GetCurrentContext();
+		ImGui::NewFrame();
+		ImGui::LogToBuffer(0);
+		frame();
+		// LogFinish clears the buffer: read it first
+		const std::string text = context.LogBuffer.c_str();
+		ImGui::LogFinish();
+		ImGui::Render();
+
+		return text;
+	}
+
+	bool Contains(const std::string& text, const char* part)
+	{
+		return text.find(part) != std::string::npos;
+	}
+
+	// ---- the workspace -------------------------------------------------------------------------------------------------
+
+	void DrawEditorFrame(Workspace& workspace)
+	{
+		ImGui::NewFrame();
+		DrawWorkspace(workspace, EDITOR_FRAMES_PER_SECOND);
+		ImGui::Render();
+	}
+
+	void StartWorkspace(Workspace& workspace, const char* scene)
+	{
+		InitializeWorkspace
+		(
+			workspace,
+			{ .m_Scene = scene, .m_IsScripted = true },
+			{ .m_Registry = &Registry() }
+		);
+
+		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+		{
+			DrawEditorFrame(workspace);
+		}
+	}
+
+	u32 CountLogLinesStartingWith(const Workspace& workspace, const char* prefix)
+	{
+		u32 count = 0;
+
+		for (const LogLine& line : workspace.m_Log)
+		{
+			count += line.m_Text.rfind(prefix, 0) == 0 ? 1 : 0;
+		}
+
+		return count;
+	}
+
+	bool HasLogLine(const Workspace& workspace, const char* part)
+	{
+		for (const LogLine& line : workspace.m_Log)
+		{
+			if (Contains(line.m_Text, part))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// The text of a frame of the editor with the window `windowName` in front (a tab of the bottom dock is drawn only then).
+	std::string ReadEditorText(Workspace& workspace, const char* windowName)
+	{
+		ImGui::SetWindowFocus(windowName);
+		auto frame = [&]
+		{
+			DrawWorkspace(workspace, EDITOR_FRAMES_PER_SECOND);
+		};
+
+		DrawEditorFrame(workspace);
+
+		return DrawAndReadText(frame);
+	}
+} // namespace
+
+// ---- the History panel -------------------------------------------------------------------------------------------
+
+TEST_CASE("HistoryPanelButtonsAndRowsMoveTheDocument")
+{
+	const HeadlessUi headless;
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	StartWorkspace(*workspace, "empty");
+	IDocument& document = *workspace->m_Document;
+
+	for (u32 node = 0; node < HISTORY_NODE_COUNT; ++node)
+	{
+		document.AddNode(0, { .x = 100.0f * static_cast<f32>(node), .y = 0.0f });
+	}
+
+	// steps 0 (the start) to 3; the state is step 2 with step 3 left to redo
+	REQUIRE(document.Undo());
+	const undo::UndoHistory& history = *document.History();
+	REQUIRE(history.m_Steps.size() == HISTORY_NODE_COUNT + 1);
+	REQUIRE(history.m_Current == HISTORY_NODE_COUNT - 1);
+
+	auto frame = [&]
+	{
+		DrawEditorFrame(*workspace);
+	};
+
+	ImGui::SetWindowFocus("History");
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ImGuiWindow* window = ImGui::FindWindowByName("History");
+	REQUIRE(window != nullptr);
+	// the four buttons are on the first line of the window
+	const ItemMap buttons = ScanItems
+	(
+		frame,
+		ImVec2(window->Pos.x + 4.0f, window->Pos.y + 4.0f),
+		ImVec2(window->Pos.x + 320.0f, window->Pos.y + 70.0f),
+		6.0f,
+		SCAN_STEP_Y
+	);
+
+	ClickItem(frame, buttons, window->GetID("Undo"), "Undo button");
+	CHECK(history.m_Current == 1);
+	CHECK(document.View().m_Nodes.size() == 1);
+	ClickItem(frame, buttons, window->GetID("Redo"), "Redo button");
+	CHECK(history.m_Current == 2);
+	CHECK(document.View().m_Nodes.size() == 2);
+	ClickItem(frame, buttons, window->GetID("Earlier"), "Earlier button");
+	CHECK(history.m_Current == 1);
+	ClickItem(frame, buttons, window->GetID("Later"), "Later button");
+	CHECK(history.m_Current == 2);
+
+	// a click on a row goes to that state: the newest row is the first one
+	ImGuiWindow* rows = FindWindowByPrefix("History/##history_rows");
+	REQUIRE(rows != nullptr);
+	const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
+	const f32 rowX = rows->Pos.x + rows->Size.x * ROW_CLICK_FRACTION;
+	const u32 rowCount = static_cast<u32>(history.m_Steps.size());
+	const auto rowOfStep = [&](u32 step)
+	{
+		return ImVec2
+		(
+			rowX,
+			rows->Pos.y + (static_cast<f32>(rowCount - 1 - step) + 0.5f) * rowHeight
+		);
+	};
+
+	REQUIRE(rowOfStep(0).y < rows->Pos.y + rows->Size.y);
+	ClickAt(frame, rowOfStep(HISTORY_NODE_COUNT));
+	CHECK(history.m_Current == HISTORY_NODE_COUNT);
+	CHECK(document.View().m_Nodes.size() == HISTORY_NODE_COUNT);
+	CHECK(HasLogLine(*workspace, "History: state 3"));
+
+	ClickAt(frame, rowOfStep(0));
+	CHECK(history.m_Current == 0);
+	CHECK(document.View().m_Nodes.empty());
+
+	// the row of the current state is not a jump
+	const u32 jumpsBefore = CountLogLinesStartingWith(*workspace, "History: state");
+	ClickAt(frame, rowOfStep(0));
+	CHECK(history.m_Current == 0);
+	CHECK(CountLogLinesStartingWith(*workspace, "History: state") == jumpsBefore);
+}
+
+// ---- the compile chip and the Log ---------------------------------------------------------------------------
+
+TEST_CASE("CompileChipSaysOkAfterLoadingAMaterial")
+{
+	const HeadlessUi headless;
+	REQUIRE(IsMaterialSceneAvailable());
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	StartWorkspace(*workspace, "pbr");
+	REQUIRE(workspace->m_Document->Material() != nullptr);
+	CHECK(workspace->m_Document->Material()->m_IsOk);
+
+	const std::string text = ReadEditorText(*workspace, "Log");
+	CHECK(Contains(text, "Compile: OK"));
+	CHECK(Contains(text, " ms, "));
+	CHECK(Contains(text, " instr"));
+	CHECK(!Contains(text, "error(s)"));
+	CHECK(!Contains(text, "not a material graph"));
+}
+
+TEST_CASE("CompileChipCountsTheErrorsOfABrokenMaterial")
+{
+	const HeadlessUi headless;
+	REQUIRE(IsMaterialSceneAvailable());
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	StartWorkspace(*workspace, "pbr_error");
+	REQUIRE(workspace->m_Document->Material() != nullptr);
+	REQUIRE(!workspace->m_Document->Material()->m_IsOk);
+	char expected[32];
+	std::snprintf
+	(
+		expected,
+		sizeof(expected),
+		"Compile: %u error(s)",
+		workspace->m_Document->Material()->m_ErrorCount
+	);
+
+	const std::string text = ReadEditorText(*workspace, "Log");
+	CHECK(Contains(text, expected));
+	CHECK(!Contains(text, "Compile: OK"));
+}
+
+TEST_CASE("CompileChipSaysWhenTheDocumentIsNotAMaterial")
+{
+	const HeadlessUi headless;
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	StartWorkspace(*workspace, "stress");
+	REQUIRE(workspace->m_Document->Material() == nullptr);
+	CHECK(Contains(ReadEditorText(*workspace, "Log"), "Compile: not a material graph"));
+}
+
+TEST_CASE("LogShowsTheLinesOfWhatTheEditorDid")
+{
+	const HeadlessUi headless;
+	REQUIRE(IsMaterialSceneAvailable());
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	StartWorkspace(*workspace, "pbr");
+	CHECK(HasLogLine(*workspace, "PrismLab editor started"));
+	CHECK(HasLogLine(*workspace, "Scene 'pbr' loaded"));
+	LogToWorkspace(*workspace, LogLevel::WARN, "a warning of the test");
+
+	const std::string text = ReadEditorText(*workspace, "Log");
+	CHECK(Contains(text, "PrismLab editor started"));
+	CHECK(Contains(text, "Scene 'pbr' loaded"));
+	CHECK(Contains(text, "a warning of the test"));
+	CHECK(Contains(text, "WARN"));
+}
+
+// ---- the Outliner row context menu and the drop on the empty area -------------------------------------------
+
+namespace
+{
+	struct OutlinerFixture
+	{
+		OutlinerPanel m_Panel;
+		scene::NodeHandle m_Rig;
+		scene::NodeHandle m_Arm;
+	};
+
+	void BuildOutlinerFixture(OutlinerFixture& fixture)
+	{
+		fixture.m_Rig = scene::CreateNode(fixture.m_Panel.m_Scene, { .m_Name = "rig" });
+		fixture.m_Arm = scene::CreateNode
+		(
+			fixture.m_Panel.m_Scene,
+			{ .m_Parent = fixture.m_Rig, .m_Name = "arm" }
+		);
+	}
+
+	void DrawOutlinerFrame(OutlinerPanel& panel)
+	{
+		ImGui::NewFrame();
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(PANEL_WINDOW_WIDTH, PANEL_WINDOW_HEIGHT));
+		DrawOutlinerPanel(panel);
+		ImGui::Render();
+	}
+
+	ImVec2 RowCenter(const OutlinerPanel& panel, scene::NodeHandle node)
+	{
+		for (const OutlinerRowRect& rect : panel.m_RowRects)
+		{
+			if (rect.m_Node == node)
+			{
+				return ImVec2
+				(
+					(rect.m_MinX + rect.m_MaxX) * 0.5f,
+					(rect.m_MinY + rect.m_MaxY) * 0.5f
+				);
+			}
+		}
+
+		return ImVec2(-1.0f, -1.0f);
+	}
+
+	// Right-clicks a row and scans the context menu that opens; the menu is the topmost open popup.
+	template <typename Frame>
+	ItemMap OpenRowMenu(
+		Frame& frame,
+		const OutlinerPanel& panel,
+		scene::NodeHandle node,
+		ImGuiWindow*& menu
+	)
+	{
+		ClickAt(frame, RowCenter(panel, node), ImGuiMouseButton_Right);
+		const ImGuiContext& context = *ImGui::GetCurrentContext();
+		menu = context.OpenPopupStack.Size > 0 ? context.OpenPopupStack.back().Window : nullptr;
+
+		if (menu == nullptr)
+		{
+			return {};
+		}
+
+		return ScanItems
+		(
+			frame,
+			ImVec2(menu->Pos.x + SCAN_INSET, menu->Pos.y + 1.0f),
+			ImVec2(menu->Pos.x + menu->Size.x, menu->Pos.y + menu->Size.y),
+			menu->Size.x,
+			MENU_ITEM_SCAN_STEP
+		);
+	}
+} // namespace
+
+TEST_CASE("OutlinerRowMenuRenamesAddsAChildAndMakesARoot")
+{
+	const HeadlessUi headless;
+	OutlinerFixture fixture;
+	OutlinerPanel& panel = fixture.m_Panel;
+	BuildOutlinerFixture(fixture);
+	auto frame = [&]
+	{
+		DrawOutlinerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	REQUIRE(panel.m_RowRects.size() == 2);
+
+	// Rename starts the rename of the row
+	ImGuiWindow* menu = nullptr;
+	ItemMap items = OpenRowMenu(frame, panel, fixture.m_Arm, menu);
+	REQUIRE(menu != nullptr);
+	CHECK(panel.m_ContextNode == fixture.m_Arm);
+	ClickItem(frame, items, menu->GetID("Rename"), "Rename item");
+	CHECK(panel.m_Renaming == fixture.m_Arm);
+	panel.m_Renaming = {};
+	frame();
+
+	// Add child adds a node named New node under the row
+	items = OpenRowMenu(frame, panel, fixture.m_Arm, menu);
+	REQUIRE(menu != nullptr);
+	ClickItem(frame, items, menu->GetID("Add child"), "Add child item");
+	CHECK(scene::NodeCount(panel.m_Scene) == 3);
+	scene::NodeRecord added;
+	REQUIRE(scene::GetNodeRecord(panel.m_Scene, panel.m_Active, added));
+	CHECK(added.m_Name == "New node");
+	CHECK(scene::ParentOf(panel.m_Scene, panel.m_Active) == fixture.m_Arm);
+
+	// Make root detaches the row from its parent; a root has nothing to detach, its item is disabled
+	items = OpenRowMenu(frame, panel, fixture.m_Arm, menu);
+	REQUIRE(menu != nullptr);
+	CHECK(scene::ParentOf(panel.m_Scene, fixture.m_Arm) == fixture.m_Rig);
+	ClickItem(frame, items, menu->GetID("Make root"), "Make root item");
+	CHECK(!scene::ParentOf(panel.m_Scene, fixture.m_Arm).m_Generation);
+	items = OpenRowMenu(frame, panel, fixture.m_Arm, menu);
+	REQUIRE(menu != nullptr);
+	CHECK(items.count(menu->GetID("Delete")) == 1);
+	// the item is there but disabled: the mouse over it is a hover of a disabled item
+	ImVec2 makeRootPoint;
+	REQUIRE(FindItem(items, menu->GetID("Make root"), makeRootPoint));
+	CHECK(IsHoveringDisabledItem(frame, makeRootPoint));
+	REQUIRE(FindItem(items, menu->GetID("Delete"), makeRootPoint));
+	CHECK(!IsHoveringDisabledItem(frame, makeRootPoint));
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+	frame();
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+	frame();
+}
+
+TEST_CASE("OutlinerRowMenuDeletesTheRowAndItsChildren")
+{
+	const HeadlessUi headless;
+	OutlinerFixture fixture;
+	OutlinerPanel& panel = fixture.m_Panel;
+	BuildOutlinerFixture(fixture);
+	auto frame = [&]
+	{
+		DrawOutlinerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ImGuiWindow* menu = nullptr;
+	const ItemMap items = OpenRowMenu(frame, panel, fixture.m_Rig, menu);
+	REQUIRE(menu != nullptr);
+	ClickItem(frame, items, menu->GetID("Delete"), "Delete item");
+	CHECK(scene::NodeCount(panel.m_Scene) == 0);
+	CHECK(!scene::IsAlive(panel.m_Scene, fixture.m_Rig));
+	CHECK(!scene::IsAlive(panel.m_Scene, fixture.m_Arm));
+}
+
+TEST_CASE("OutlinerDropOnTheEmptyAreaMakesARoot")
+{
+	const HeadlessUi headless;
+	OutlinerFixture fixture;
+	OutlinerPanel& panel = fixture.m_Panel;
+	BuildOutlinerFixture(fixture);
+	auto frame = [&]
+	{
+		DrawOutlinerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	REQUIRE(scene::ParentOf(panel.m_Scene, fixture.m_Arm) == fixture.m_Rig);
+	ImGuiWindow* tree = FindWindowByPrefix("Outliner/##tree");
+	REQUIRE(tree != nullptr);
+	// the empty area is the invisible button under the rows
+	const ItemMap items = ScanItems
+	(
+		frame,
+		ImVec2(tree->Pos.x + SCAN_INSET, tree->Pos.y + SCAN_STEP_Y * 0.5f),
+		ImVec2(tree->Pos.x + SCAN_INSET + 1.0f, tree->Pos.y + tree->Size.y),
+		tree->Size.x,
+		SCAN_STEP_Y
+	);
+
+	ImVec2 dropPoint;
+	REQUIRE(FindItem(items, tree->GetID("##root-drop"), dropPoint));
+	DragFromTo(frame, RowCenter(panel, fixture.m_Arm), dropPoint);
+	CHECK(!scene::ParentOf(panel.m_Scene, fixture.m_Arm).m_Generation);
+	CHECK(scene::IsAlive(panel.m_Scene, fixture.m_Arm));
+	CHECK(scene::NodeCount(panel.m_Scene) == 2);
+}
+
+// ---- the Model Viewer controls ------------------------------------------------------------
+
+namespace
+{
+	constexpr f32 VIEWER_PANEL_WIDTH = 1600.0f; // wide: the controls stand beside the picture
+	constexpr f32 VIEWER_PANEL_HEIGHT = 1400.0f; // tall: every control is in view
+	constexpr f32 VIEWER_SCAN_STEP_X = 40.0f;
+	constexpr f32 EXPOSURE_TYPED = 2.5f;
+	constexpr f32 ROTATION_TYPED = 120.0f;
+	constexpr f32 INTENSITY_TYPED = 7.0f;
+	constexpr f32 DEPTH_BIAS_TYPED = 4.0f;
+	constexpr i32 FILTER_RADIUS_TYPED = 3;
+	constexpr f32 VALUE_TOLERANCE = 1e-3f;
+
+	void DrawViewerFrame(ModelViewerPanel& panel)
+	{
+		ImGui::NewFrame();
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(VIEWER_PANEL_WIDTH, VIEWER_PANEL_HEIGHT));
+		DrawModelViewerPanel(panel);
+		ImGui::Render();
+	}
+
+	// Opens a header or a tree node of the controls the way a click does: the open state of the id.
+	void OpenInControls(const char* label, i32 lightIndex)
+	{
+		ImGuiWindow* controls = FindWindowByPrefix("Model Viewer/controls");
+		REQUIRE(controls != nullptr);
+		ImGuiID seed = controls->ID;
+
+		if (lightIndex >= 0)
+		{
+			seed = ImHashData(&lightIndex, sizeof(lightIndex), seed);
+		}
+
+		controls->StateStorage.SetInt(ImHashStr(label, 0, seed), 1);
+	}
+
+	// Clicks the item of the combo popup that is open.
+	template <typename Frame>
+	void ChooseFromOpenCombo(Frame& frame, const char* entry)
+	{
+		ImGuiWindow* popup = ImGui::FindWindowByName("##Combo_00");
+		REQUIRE(popup != nullptr);
+		REQUIRE(popup->WasActive);
+		const ItemMap items = ScanItems
+		(
+			frame,
+			ImVec2(popup->Pos.x + SCAN_INSET, popup->Pos.y + 1.0f),
+			ImVec2(popup->Pos.x + popup->Size.x, popup->Pos.y + popup->Size.y),
+			popup->Size.x,
+			MENU_ITEM_SCAN_STEP
+		);
+
+		ClickItem(frame, items, popup->GetID(entry), entry);
+	}
+} // namespace
+
+TEST_CASE("ModelViewerCombosWriteThePathsOfTheRequest")
+{
+	const HeadlessUi headless;
+	ModelViewerPanel panel;
+	panel.m_IsScanned = true; // the folders are the test's, not the environment's
+	std::snprintf(panel.m_ModelFolder, ASSET_PATH_CAPACITY, "models");
+	std::snprintf(panel.m_EnvironmentFolder, ASSET_PATH_CAPACITY, "skies");
+	panel.m_ModelFileNames = { "a.glb", "b.glb" };
+	panel.m_EnvironmentFileNames = { "dawn.hdr" };
+	auto frame = [&]
+	{
+		DrawViewerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ImGuiWindow* controls = FindWindowByPrefix("Model Viewer/controls");
+	REQUIRE(controls != nullptr);
+	const ItemMap items = ScanWindow(frame, *controls, VIEWER_SCAN_STEP_X);
+
+	ClickItem(frame, items, controls->GetID("Model"), "Model combo");
+	ChooseFromOpenCombo(frame, "b.glb");
+	CHECK(panel.m_ModelIndex == 1);
+	CHECK(std::strcmp(panel.m_Request.m_ModelPath, "models/b.glb") == 0);
+
+	ClickItem(frame, items, controls->GetID("Environment"), "Environment combo");
+	ChooseFromOpenCombo(frame, "dawn.hdr");
+	CHECK(panel.m_EnvironmentIndex == 0);
+	CHECK(std::strcmp(panel.m_Request.m_EnvironmentPath, "skies/dawn.hdr") == 0);
+
+	// the first entry of a combo means none: the built-in model and the procedural sky
+	ClickItem(frame, items, controls->GetID("Model"), "Model combo");
+	ChooseFromOpenCombo(frame, "(built-in sphere)");
+	CHECK(panel.m_ModelIndex == -1);
+	CHECK(panel.m_Request.m_ModelPath[0] == '\0');
+	ClickItem(frame, items, controls->GetID("Environment"), "Environment combo");
+	ChooseFromOpenCombo(frame, "(procedural sky)");
+	CHECK(panel.m_EnvironmentIndex == -1);
+	CHECK(panel.m_Request.m_EnvironmentPath[0] == '\0');
+}
+
+TEST_CASE("ModelViewerSlidersAndTogglesWriteTheRequest")
+{
+	const HeadlessUi headless;
+	ModelViewerPanel panel;
+	panel.m_IsScanned = true;
+	panel.m_HasGraphMaterial = true;
+	auto frame = [&]
+	{
+		DrawViewerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ImGuiWindow* controls = FindWindowByPrefix("Model Viewer/controls");
+	REQUIRE(controls != nullptr);
+	ItemMap items = ScanWindow(frame, *controls, VIEWER_SCAN_STEP_X);
+	const ModelViewerRequest defaults;
+
+	// exposure and environment rotation: type the value into the slider
+	ImVec2 position;
+	REQUIRE(FindItem(items, controls->GetID("Exposure"), position));
+	TypeIntoField(frame, position, "2.5");
+	CHECK(std::fabs(panel.m_Request.m_Exposure - EXPOSURE_TYPED) <= VALUE_TOLERANCE);
+	REQUIRE(FindItem(items, controls->GetID("Environment rotation"), position));
+	TypeIntoField(frame, position, "120");
+	CHECK(std::fabs(panel.m_Request.m_EnvironmentRotation - ROTATION_TYPED) <= VALUE_TOLERANCE);
+
+	// the Orbit checkbox turns the automatic orbit off and on
+	CHECK(defaults.m_IsOrbiting);
+	ClickItem(frame, items, controls->GetID("Orbit"), "Orbit checkbox");
+	CHECK(!panel.m_Request.m_IsOrbiting);
+	ClickItem(frame, items, controls->GetID("Orbit"), "Orbit checkbox");
+	CHECK(panel.m_Request.m_IsOrbiting);
+
+	// the second material source: the open material graph
+	CHECK(!panel.m_Request.m_UsesGraphMaterial);
+	const ItemMap sourceRow = ScanItems
+	(
+		frame,
+		ImVec2(controls->Pos.x + SCAN_INSET, items.at(controls->GetID("Model materials")).y),
+		ImVec2
+		(
+			controls->Pos.x + controls->Size.x,
+			items.at(controls->GetID("Model materials")).y + 1.0f
+		),
+		VIEWER_SCAN_STEP_X * 0.25f,
+		SCAN_STEP_Y
+	);
+
+	ClickItem(frame, sourceRow, controls->GetID("Open material graph"), "graph material radio");
+	CHECK(panel.m_Request.m_UsesGraphMaterial);
+	ClickItem(frame, sourceRow, controls->GetID("Model materials"), "model material radio");
+	CHECK(!panel.m_Request.m_UsesGraphMaterial);
+}
+
+TEST_CASE("ModelViewerLightsAndShadowsWriteTheRequest")
+{
+	const HeadlessUi headless;
+	ModelViewerPanel panel;
+	panel.m_IsScanned = true;
+	auto frame = [&]
+	{
+		DrawViewerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	// the lights section and the first light are folded: open them, as a click on their headers does
+	OpenInControls("Lights", -1);
+	OpenInControls("Light 1", 0);
+	frame();
+	frame();
+	ImGuiWindow* controls = FindWindowByPrefix("Model Viewer/controls");
+	REQUIRE(controls != nullptr);
+	const ItemMap items = ScanWindow(frame, *controls, VIEWER_SCAN_STEP_X);
+	ModelViewerRequest& request = panel.m_Request;
+	const ModelViewerRequest defaults;
+	REQUIRE(defaults.m_UsesModelLights);
+	REQUIRE(defaults.m_IsShadowEnabled);
+	REQUIRE(!defaults.m_Lights[0].m_IsEnabled);
+
+	ClickItem(frame, items, controls->GetID("Use the model's lights"), "model lights checkbox");
+	CHECK(!request.m_UsesModelLights);
+
+	// the checkbox in front of "Light 1" switches the light on
+	const i32 firstLight = 0;
+	const ImGuiID lightSeed = ImHashData(&firstLight, sizeof(firstLight), controls->ID);
+	// the open tree node pushes its own id: the settings of the light are under it
+	const ImGuiID firstSeed = ImHashStr("Light 1", 0, lightSeed);
+	ClickItem(frame, items, ImHashStr("##enabled", 0, lightSeed), "light 1 checkbox");
+	CHECK(request.m_Lights[0].m_IsEnabled);
+	CHECK(!request.m_Lights[1].m_IsEnabled);
+
+	// the open light: its intensity is typed, its shadow checkbox is clicked
+	ImVec2 position;
+	REQUIRE(FindItem(items, ImHashStr("Intensity", 0, firstSeed), position));
+	TypeIntoField(frame, position, "7");
+	CHECK(std::fabs(request.m_Lights[0].m_Intensity - INTENSITY_TYPED) <= VALUE_TOLERANCE);
+	CHECK(request.m_Lights[0].m_CastsShadow);
+	ClickItem(frame, items, ImHashStr("Casts shadows", 0, firstSeed), "casts shadows checkbox");
+	CHECK(!request.m_Lights[0].m_CastsShadow);
+
+	// the shadow settings: typed values, then the master switch
+	REQUIRE(FindItem(items, controls->GetID("Depth bias (texels)"), position));
+	TypeIntoField(frame, position, "4");
+	CHECK(std::fabs(request.m_ShadowDepthBiasTexels - DEPTH_BIAS_TYPED) <= VALUE_TOLERANCE);
+	REQUIRE(FindItem(items, controls->GetID("Filter radius (texels)"), position));
+	TypeIntoField(frame, position, "3");
+	CHECK(request.m_ShadowPcfRadius == FILTER_RADIUS_TYPED);
+	ClickItem(frame, items, controls->GetID("Shadows"), "shadows checkbox");
+	CHECK(!request.m_IsShadowEnabled);
+}
+
+// ---- the Frame Graph panel text ----------------------------------------------------------------------------
+
+namespace
+{
+	constexpr u32 SAMPLE_PASS_COUNT = 2;
+	constexpr u64 SAMPLE_BUFFER_BYTES = 4ull * 1024ull * 1024ull;
+	constexpr u32 SAMPLE_BARRIER_COUNT = 1;
+
+	render::FrameGraphDebugView MakeBuffersAndDiagnosticsView()
+	{
+		render::FrameGraphDebugView view;
+
+		for (u32 pass = 0; pass < SAMPLE_PASS_COUNT; ++pass)
+		{
+			view.m_Passes.emplace_back().m_Name = pass == 0 ? "fill" : "shade";
+		}
+
+		view.m_Stats.m_DeclaredPassCount = SAMPLE_PASS_COUNT;
+		view.m_Stats.m_RenderPassCount = SAMPLE_PASS_COUNT;
+		view.m_Stats.m_BarrierCount = SAMPLE_BARRIER_COUNT;
+		view.m_Buffers.push_back({ .m_Name = "particles",
+								   .m_Size = SAMPLE_BUFFER_BYTES,
+								   .m_HasContent = true,
+								   .m_FirstCompiledPass = 0,
+								   .m_LastCompiledPass = 1 });
+
+		view.m_Barriers.push_back({ .m_ResourceName = "particles",
+									.m_IsBuffer = true,
+									.m_FromCompiledPass = 0,
+									.m_ToCompiledPass = 1,
+									.m_Hazard = render::FrameGraphHazard::READ_AFTER_WRITE });
+
+		view.m_Diagnostics.push_back({ .m_Code =
+										   render::FrameGraphDiagnostic::Code::READ_BEFORE_WRITE,
+									   .m_PassName = "shade",
+									   .m_TextureName = "color",
+									   .m_Message = "reads color before any pass writes it" });
+
+		return view;
+	}
+} // namespace
+
+TEST_CASE("FrameGraphPanelListsBuffersBarriersAndDiagnostics")
+{
+	const HeadlessUi headless;
+	FrameGraphPanel panel;
+	SetFrameGraph(panel, MakeBuffersAndDiagnosticsView(), false);
+	CHECK(Contains(panel.m_SummaryText, "2 passes (0 culled, 0 merged)"));
+	CHECK(Contains(panel.m_SummaryText, "1 barriers"));
+	auto frame = [&]
+	{
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
+		DrawFrameGraphPanel(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawAndReadText(frame);
+	}
+
+	// folded: the header line, the summary and the diagnostics are there, the buffers and barriers are not
+	const std::string folded = DrawAndReadText(frame);
+	CHECK(Contains(folded, "demo frame"));
+	CHECK(Contains(folded, "2 passes (0 culled, 0 merged)"));
+	CHECK(Contains(folded, "Frame graph diagnostics (1):"));
+	CHECK(Contains(folded, "shade (color): reads color before any pass writes it"));
+	CHECK(Contains(folded, "Buffers and barriers"));
+	CHECK(!Contains(folded, "particles"));
+
+	// open: the buffer with its passes, and the barrier with its hazard
+	ImGuiWindow* window = ImGui::FindWindowByName("Frame Graph");
+	REQUIRE(window != nullptr);
+	window->StateStorage.SetInt(window->GetID("Buffers and barriers"), 1);
+	DrawAndReadText(frame);
+	const std::string open = DrawAndReadText(frame);
+	CHECK(Contains(open, "particles"));
+	CHECK(Contains(open, "4.00 MiB"));
+	CHECK(Contains(open, "passes 0..1  (has content)"));
+	CHECK(Contains(open, "buffer  particles: pass 0 -> 1 (RAW)"));
+}
+
+TEST_CASE("FrameGraphPanelWithoutBuffersHasNoBuffersSection")
+{
+	const HeadlessUi headless;
+	FrameGraphPanel panel;
+	SetFrameGraph(panel, MakeDemoFrameGraph(), true);
+	panel.m_View.m_Buffers.clear();
+	panel.m_View.m_Barriers.clear();
+	panel.m_View.m_Diagnostics.clear();
+	auto frame = [&]
+	{
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
+		DrawFrameGraphPanel(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawAndReadText(frame);
+	}
+
+	const std::string text = DrawAndReadText(frame);
+	CHECK(Contains(text, "live renderer"));
+	CHECK(!Contains(text, "Buffers and barriers"));
+	CHECK(!Contains(text, "Frame graph diagnostics"));
+}
+
+// ---- the Renderer Stress controls ---------------------------------------------------------------------------------
+
+namespace
+{
+	constexpr f32 STRESS_SCAN_HEIGHT = 120.0f; // the two lines of controls at the top of the window
+	constexpr f32 STRESS_SCAN_STEP_X = 8.0f;
+	// the combo entries by their labels: the last one is the largest count, the first one the smallest
+	constexpr const char* STRESS_SMALLEST_LABEL = "1 000";
+	constexpr const char* STRESS_LARGEST_LABEL = "100 000";
+
+	void DrawStressFrame(StressPanel& panel)
+	{
+		ImGui::NewFrame();
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(PANEL_WINDOW_WIDTH, PANEL_WINDOW_HEIGHT));
+		DrawStressPanel(panel);
+		ImGui::Render();
+	}
+} // namespace
+
+TEST_CASE("StressPanelControlsWriteTheirChoices")
+{
+	const HeadlessUi headless;
+	StressPanel panel;
+	auto frame = [&]
+	{
+		DrawStressFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ImGuiWindow* window = ImGui::FindWindowByName("Renderer Stress");
+	REQUIRE(window != nullptr);
+	const ItemMap items = ScanItems
+	(
+		frame,
+		ImVec2(window->Pos.x + 4.0f, window->Pos.y + 4.0f),
+		ImVec2(window->Pos.x + PANEL_WINDOW_WIDTH, window->Pos.y + STRESS_SCAN_HEIGHT),
+		STRESS_SCAN_STEP_X,
+		SCAN_STEP_Y
+	);
+
+	REQUIRE(panel.m_IsOrbiting);
+	REQUIRE(panel.m_IsRunning);
+	REQUIRE(panel.m_DisplayMode == 0);
+	REQUIRE(!panel.m_ShowsInViewport);
+
+	// Orbit and Run are checkboxes
+	ClickItem(frame, items, window->GetID("Orbit"), "Orbit checkbox");
+	CHECK(!panel.m_IsOrbiting);
+	ClickItem(frame, items, window->GetID("Run"), "Run checkbox");
+	CHECK(!panel.m_IsRunning);
+	ClickItem(frame, items, window->GetID("Run"), "Run checkbox");
+	CHECK(panel.m_IsRunning);
+
+	// Map and 3D are a radio pair; the 3D picture is asked for with 3D, and with the Viewport checkbox
+	CHECK(!panel.m_WantsPicture);
+	ClickItem(frame, items, window->GetID("3D"), "3D radio");
+	CHECK(panel.m_DisplayMode == 1);
+	CHECK(panel.m_WantsPicture);
+	ClickItem(frame, items, window->GetID("Map"), "Map radio");
+	CHECK(panel.m_DisplayMode == 0);
+	CHECK(!panel.m_WantsPicture);
+	ClickItem(frame, items, window->GetID("Viewport"), "Viewport checkbox");
+	CHECK(panel.m_ShowsInViewport);
+	CHECK(panel.m_WantsPicture);
+	ClickItem(frame, items, window->GetID("Viewport"), "Viewport checkbox");
+	CHECK(!panel.m_ShowsInViewport);
+	CHECK(!panel.m_WantsPicture);
+
+	// the Instances combo: the smallest and the largest count
+	ClickItem(frame, items, window->GetID("Instances"), "Instances combo");
+	ImGuiWindow* popup = ImGui::FindWindowByName("##Combo_00");
+	REQUIRE(popup != nullptr);
+	const ItemMap entries = ScanItems
+	(
+		frame,
+		ImVec2(popup->Pos.x + SCAN_INSET, popup->Pos.y + 1.0f),
+		ImVec2(popup->Pos.x + popup->Size.x, popup->Pos.y + popup->Size.y),
+		popup->Size.x,
+		MENU_ITEM_SCAN_STEP
+	);
+
+	ClickItem(frame, entries, popup->GetID(STRESS_SMALLEST_LABEL), "smallest count");
+	CHECK(panel.m_InstanceCountIndex == 0);
+	ClickItem(frame, items, window->GetID("Instances"), "Instances combo");
+	ClickItem(frame, entries, popup->GetID(STRESS_LARGEST_LABEL), "largest count");
+	CHECK(panel.m_InstanceCountIndex >= 3);
+}

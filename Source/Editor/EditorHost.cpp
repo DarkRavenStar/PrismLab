@@ -53,6 +53,7 @@
 #include "Editor/Theme.h"
 #include "Editor/TouchGestures.h"
 #include "Editor/TouchpadWheel.h"
+#include "Editor/UiScale.h"
 #ifdef _WIN32
 #include "Editor/WindowsTouchpad.h"
 #endif
@@ -454,7 +455,7 @@ namespace
 		app::EngineContext* m_Engine = nullptr;
 	};
 
-	// The state of the frame loop. Declared where the self test used to be, so that it dies in the same order.
+	// The state of the frame loop. It owns the self test, so the position of its local in the run fixes when the self test is destroyed.
 	struct FrameLoop
 	{
 		editor::SelfTest m_SelfTest;
@@ -813,6 +814,44 @@ namespace
 
 		fonts.m_MonoData =
 			LoadFontFile(platformContext, "CascadiaCode.ttf", fonts.m_MonoBytes, fonts.m_MonoSize);
+	}
+
+	// The UI scale (Editor/UiScale.h) applied to the ImGui style and fonts and to the application's UI context, which the
+	// canvas and the panels read. Logs the numbers it came from, so a blurry capture can be traced.
+	void ApplyHostUiScale(EditorApplication& application, const HostRun& host)
+	{
+		SDL_Window* window = host.m_Window.m_Window;
+		const f32 displayScale = SDL_GetWindowDisplayScale(window);
+		const f32 pixelDensity = SDL_GetWindowPixelDensity(window);
+		const f32 scale = editor::ResolveUiScale
+		(
+			host.m_Options.m_UiScale,
+			host.m_IsHeadless,
+			displayScale,
+			pixelDensity
+		);
+
+		ui::ApplyScaledStyle(application.m_Ui, ImGui::GetStyle(), scale);
+		int width = 0;
+		int height = 0;
+		int pixelWidth = 0;
+		int pixelHeight = 0;
+		SDL_GetWindowSize(window, &width, &height);
+		SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
+		CORE_LOG_INFO
+		(
+			"UI scale %.2f (%s): window %d x %d, framebuffer %d x %d, display scale %.2f, pixel density %.2f",
+			static_cast<double>(scale),
+			editor::IsValidUiScale(host.m_Options.m_UiScale)
+				? "--ui-scale"
+				: (host.m_IsHeadless ? "headless" : "display"),
+			width,
+			height,
+			pixelWidth,
+			pixelHeight,
+			static_cast<double>(displayScale),
+			static_cast<double>(pixelDensity)
+		);
 	}
 
 	// Makes the application's UI context current and loads the fonts into it.
@@ -1206,6 +1245,14 @@ namespace
 		if (event.type == SDL_EVENT_QUIT)
 		{
 			HandleQuitEvent(host, loop);
+		}
+
+		// The window moved to a display with another scale: without --ui-scale the UI follows it (from the unscaled style
+		// again, so the scales never multiply).
+		if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED && !host.m_IsHeadless &&
+			!editor::IsValidUiScale(host.m_Options.m_UiScale))
+		{
+			ApplyHostUiScale(*host.m_Application, host);
 		}
 
 		if (event.type == SDL_EVENT_RENDER_TARGETS_RESET ||
@@ -1612,17 +1659,20 @@ namespace
 		}
 
 		// The renderer's 3D picture of the stress scene (StressGpu.h), shown in the panel and/or the Viewport.
+		// rendered at the size it is shown at (the panel's picture area or the Viewport)
+		const editor::ViewportSlot& slot = editor::GetViewport(application.m_Workspace);
 		SDL_Texture* picture = editor::UpdateStressGpu
 		(
 			application.m_StressGpu,
 			application.m_EditorGpu,
 			host.m_Window.m_Renderer,
-			stress
+			stress,
+			editor::StressPictureRequest(stress, slot.m_PanelWidth, slot.m_PanelHeight)
 		);
 
 		stress.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(picture));
-		stress.m_TextureWidth = picture ? editor::STRESS_PICTURE_WIDTH : 0;
-		stress.m_TextureHeight = picture ? editor::STRESS_PICTURE_HEIGHT : 0;
+		stress.m_TextureWidth = picture ? application.m_StressGpu.m_Width : 0;
+		stress.m_TextureHeight = picture ? application.m_StressGpu.m_Height : 0;
 	}
 
 	// Writes a new shader failure to the Log panel (each failure once).
@@ -2143,7 +2193,6 @@ namespace
 		}
 	}
 
-	// Runs frames until the run is over.
 	void RunFrameLoop(HostRun& host, FrameLoop& loop)
 	{
 		while (loop.m_IsRunning)
@@ -2462,6 +2511,7 @@ namespace
 			std::make_unique<EditorApplication>();
 
 		LoadUiFonts(*application, fonts);
+		ApplyHostUiScale(*application, host);
 		host.m_Fonts = &fonts;
 		host.m_Platform = &platformContext;
 		host.m_Application = application.get();

@@ -1,0 +1,47 @@
+// Source/Editor/UiScale.h
+// The editor's UI scale: one multiplier for fonts, ImGui style sizes, canvas geometry, canvas text and fixed panel sizes, so a
+// 3840x2160 window at scale 2 shows the same layout as a 1920x1080 window at scale 1, with every glyph rasterized at its
+// final pixel size (never a stretched bitmap).
+//
+// Where the scale comes from:
+//   --ui-scale <f>   an explicit multiplier in [MIN_UI_SCALE, MAX_UI_SCALE]; it wins everywhere.
+//   headless runs    HEADLESS_UI_SCALE (1), so screenshots and tests stay deterministic on any monitor.
+//   a window         the display's content scale that the platform does not already apply through the framebuffer: SDL's
+//                    window display scale divided by its pixel density. On Windows the density is 1 and the content scale
+//                    (125 %, 150 %, ...) is the UI scale; on macOS and Wayland the density carries the HiDPI factor, which
+//                    Dear ImGui already applies through DisplayFramebufferScale, so dividing it out applies it once.
+//
+// Host-free: no SDL, no ImGui. The host (EditorHost.cpp) asks SDL for the two numbers and applies the result with
+// ui::ApplyScaledStyle (UI/Theme.h). Tests: Source/Editor/Tests/UiScaleTests.cpp.
+
+#pragma once
+
+#include "Core/BasicTypes.h"
+
+namespace editor
+{
+	inline constexpr f32 MIN_UI_SCALE = 0.5f; // smaller text is unreadable
+	inline constexpr f32 MAX_UI_SCALE = 4.0f; // an 8K display at 1080p proportions
+	inline constexpr f32 HEADLESS_UI_SCALE = 1.0f;
+	inline constexpr f32 NO_UI_SCALE = 0.0f; // --ui-scale was not given
+
+	// True for a finite scale in [MIN_UI_SCALE, MAX_UI_SCALE].
+	bool IsValidUiScale(f32 scale);
+
+	// Reads the text of --ui-scale: a decimal number in range, nothing after it. False (scale untouched) otherwise.
+	bool ParseUiScale(const char* text, f32& scale);
+
+	// The scale a window uses when none is requested: SDL_GetWindowDisplayScale / SDL_GetWindowPixelDensity, clamped to the
+	// valid range; a number that is not positive and finite counts as 1.
+	f32 DisplayUiScale(f32 windowDisplayScale, f32 windowPixelDensity);
+
+	// The scale the editor runs at: `requested` (NO_UI_SCALE = not given), else HEADLESS_UI_SCALE for a headless run, else
+	// DisplayUiScale of the window.
+	f32 ResolveUiScale
+	(
+		f32 requested,
+		bool isHeadless,
+		f32 windowDisplayScale,
+		f32 windowPixelDensity
+	);
+} // namespace editor

@@ -2013,7 +2013,7 @@ TEST_CASE("CompileWorkGrowsWithTheDeclarationsNotTheirSquare")
 			CHECK(graph.m_Textures[transients[i].m_Index].m_PoolSlot == static_cast<i32>(i));
 		}
 
-		CHECK(graph.m_Stats.m_CompileOperationCount >= SCALE_PASS_COUNT); // it counts
+		CHECK(graph.m_Stats.m_CompileOperationCount >= SCALE_PASS_COUNT);
 		CHECK(graph.m_Stats.m_CompileOperationCount <= SCALE_OPERATION_CEILING);
 	}
 }

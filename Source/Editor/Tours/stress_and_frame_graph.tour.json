@@ -1,0 +1,53 @@
+{
+  "m_Version": 1,
+  "m_Name": "Renderer stress and Frame Graph",
+  "m_Description": "Thousands of instances on the CPU culling path, the renderer's own picture of them, a 200-node graph on the canvas, and the Frame Graph of the renderer. These steps open the panels for you; change the controls yourself as you go.",
+  "m_Scene": "stress",
+  "m_Steps": [
+    {
+      "m_Title": "A large graph",
+      "m_Text": "This scene's graph has 200 nodes with every socket type, frames and reroutes. Pan with the right button, zoom with the wheel: cards outside the view are skipped before they are drawn, so it stays smooth. The status line at the bottom left counts nodes and links.",
+      "m_Highlight": "canvas"
+    },
+    {
+      "m_Title": "The Renderer Stress panel",
+      "m_Text": "The panel builds a lattice of instances and culls it on the CPU every frame: frustum culling, sorting and a delta-encoded draw stream. The top-down map marks every instance faintly and the visible ones brightly; the orange dot is the camera.",
+      "m_OpenPanel": "stress",
+      "m_Highlight": "stress"
+    },
+    {
+      "m_Title": "Instances, Orbit and Run",
+      "m_Text": "Instances picks 1 000, 10 000, 50 000 or 100 000 copies of the meshes: the draw stream groups them by mesh and material, so the draws stay few. Orbit moves the camera around the lattice; Run culls a new frame every time. The plot shows the CPU time per frame.",
+      "m_Highlight": "stress"
+    },
+    {
+      "m_Title": "The renderer's picture",
+      "m_Text": "3D shows the renderer's own picture of the same scene from the same camera. It is rendered at the pixel size of the panel, so it stays sharp on a 4K display; the statistics sit over its corner.",
+      "m_OpenPanel": "stress-3d",
+      "m_Highlight": "stress"
+    },
+    {
+      "m_Title": "Full size in the Viewport",
+      "m_Text": "Viewport also shows the picture in the Viewport panel, again at that panel's own pixel size.",
+      "m_OpenPanel": "stress-viewport",
+      "m_Highlight": "viewport"
+    },
+    {
+      "m_Title": "Which path made these numbers",
+      "m_Text": "The counters here come from the CPU culling path. GPU-driven culling with a Hi-Z occlusion pass runs in the headless prismlab_render tool, which reports its own numbers; this panel does not claim them.",
+      "m_Highlight": "stress"
+    },
+    {
+      "m_Title": "The Frame Graph",
+      "m_Text": "The Frame Graph panel shows the passes of the renderer as cards and the resources passed between them. Buffers and barriers lists the state transitions the graph plans; the diagnostics list reports the attachment traffic.",
+      "m_OpenPanel": "framegraph",
+      "m_Highlight": "frame_graph"
+    },
+    {
+      "m_Title": "Back to the map",
+      "m_Text": "The map is cheaper than the picture while you work on the graph. That is the stress side of PrismLab; Help > Tours has more.",
+      "m_OpenPanel": "stress",
+      "m_Highlight": "stress"
+    }
+  ]
+}

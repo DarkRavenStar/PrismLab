@@ -2,7 +2,8 @@
 // The editor's three GPU panels (model viewer, stress picture, material preview) on one EditorGpu, off screen:
 //   1. updating all three frame by frame creates one GPU device, counted from the renderer's own device log lines;
 //   2. each picture is byte-equal to the one the panel draws when it has an EditorGpu, so a device, to itself;
-//   3. after a failed device creation every panel keeps its fallback and none tries again.
+//   3. after a failed device creation every panel keeps its fallback and none tries again;
+//   4. the stress picture follows the size it is shown at (a 1280 x 720 area, then a 4K one) once that size settles.
 // No window: the SDL_Renderer that takes the textures is a software renderer on a surface.
 // USAGE: prismlab_editor_gpu_tests [folder]   with a folder, the three pictures of the shared run are saved there as .bmp.
 // Exit code 0 passed, 1 failed, 77 skipped (no video or GPU device, no compiled shaders or no DXC).
@@ -31,6 +32,11 @@ namespace
 	constexpr u32 FRAME_PAUSE_MILLISECONDS = 5;
 	constexpr int FAILED_DEVICE_FRAME_COUNT = 3;
 	constexpr f32 STRESS_ORBIT_ANGLE = 0.5f; // radians; fixed, so every run draws the same view
+	// The areas the resize run shows the stress picture in: 720p, then 4K UHD (the largest it renders 1:1).
+	constexpr editor::StressPictureSize STRESS_AREA_720P = { .m_Width = 1280, .m_Height = 720 };
+	constexpr editor::StressPictureSize STRESS_AREA_4K = { .m_Width = 3840, .m_Height = 2160 };
+	// frames a new size may take to settle (render::PANEL_RENDER_SETTLE_FRAMES) plus the picture after it
+	constexpr int STRESS_RESIZE_FRAME_COUNT = 16;
 
 	constexpr u32 MODEL_VIEWER_BIT = 1u << 0;
 	constexpr u32 STRESS_BIT = 1u << 1;
@@ -75,6 +81,7 @@ namespace
 		editor::ModelViewerPanel m_ModelViewer;
 		editor::StressGpu m_StressGpu;
 		editor::StressPanel m_Stress;
+		editor::StressPictureSize m_StressRequest; // 0 x 0: the default size
 		render::EditorPreview m_Preview;
 		// What the preview's last update said about its shader.
 		render::MaterialProgramState m_PreviewState = render::MaterialProgramState::EMPTY;
@@ -125,7 +132,8 @@ namespace
 				panels.m_StressGpu,
 				editorGpu,
 				inputs.m_Renderer,
-				panels.m_Stress
+				panels.m_Stress,
+				panels.m_StressRequest
 			);
 		}
 
@@ -168,6 +176,84 @@ namespace
 		editor::DestroyStressPanel(panels.m_Stress);
 		render::DestroyEditorPreview(panels.m_Preview);
 		editor::DestroyEditorGpu(editorGpu);
+	}
+
+	// Shows the stress picture in an area of `area` for some frames and checks the picture, its pixels and its texture have
+	// that size.
+	void CheckStressPictureSize(
+		Panels& panels,
+		editor::EditorGpu& editorGpu,
+		const SharedInputs& inputs,
+		editor::StressPictureSize area,
+		const char* what
+	)
+	{
+		panels.m_StressRequest = area;
+
+		for (int frame = 0; frame < STRESS_RESIZE_FRAME_COUNT; ++frame)
+		{
+			UpdatePanels(panels, editorGpu, inputs, STRESS_BIT);
+		}
+
+		const editor::StressGpu& gpu = panels.m_StressGpu;
+		f32 textureWidth = 0.0f;
+		f32 textureHeight = 0.0f;
+
+		if (gpu.m_Texture != nullptr)
+		{
+			SDL_GetTextureSize(gpu.m_Texture, &textureWidth, &textureHeight);
+		}
+
+		std::printf("  stress picture %u x %u\n", gpu.m_Width, gpu.m_Height);
+		Check
+		(
+			gpu.m_Width == area.m_Width && gpu.m_Height == area.m_Height &&
+				gpu.m_Pixels.size() == static_cast<size_t>(area.m_Width) * area.m_Height * 4 &&
+				static_cast<u32>(textureWidth) == area.m_Width &&
+				static_cast<u32>(textureHeight) == area.m_Height,
+			what
+		);
+	}
+
+	// The stress picture is rendered at the size it is shown at, not stretched from a fixed one.
+	void RunStressResize(const SharedInputs& inputs)
+	{
+		editor::EditorGpu editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
+		PreparePanels(*panels);
+
+		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, STRESS_BIT); ++frame)
+		{
+			UpdatePanels(*panels, editorGpu, inputs, STRESS_BIT);
+		}
+
+		Check
+		(
+			panels->m_StressGpu.m_Width == editor::STRESS_PICTURE_WIDTH &&
+				panels->m_StressGpu.m_Height == editor::STRESS_PICTURE_HEIGHT,
+			"the stress picture starts at its default size"
+		);
+
+		CheckStressPictureSize
+		(
+			*panels,
+			editorGpu,
+			inputs,
+			STRESS_AREA_720P,
+			"a 1280 x 720 area is rendered 1:1"
+		);
+
+		CheckStressPictureSize
+		(
+			*panels,
+			editorGpu,
+			inputs,
+			STRESS_AREA_4K,
+			"a 3840 x 2160 area is rendered 1:1"
+		);
+
+		DestroyPanels(*panels, editorGpu);
 	}
 
 	// Draws the panels of `panelBits` on one EditorGpu until each has its picture, copies the pictures and shuts down.
@@ -440,6 +526,8 @@ int main(int argumentCount, char** arguments)
 		);
 	}
 
+	std::printf("stress picture follows its area\n");
+	RunStressResize(inputs);
 	RunFailedDevice(inputs);
 
 	SDL_DestroyRenderer(renderer);

@@ -55,8 +55,8 @@ namespace
 			(
 				gpu.m_Renderer,
 				editorGpu.m_Device,
-				STRESS_PICTURE_WIDTH,
-				STRESS_PICTURE_HEIGHT,
+				gpu.m_Width,
+				gpu.m_Height,
 				editorGpu.m_ShaderBlobs,
 				editorGpu.m_Context
 			))
@@ -68,6 +68,38 @@ namespace
 
 		return true;
 	}
+
+	// Takes the tracked size: the renderer's colour target follows it (a renderer made later is made at it). A target that
+	// cannot be made at the new size keeps the old one.
+	void ResizeStressPicture(StressGpu& gpu)
+	{
+		const u32 width = gpu.m_SizeTracker.m_CurrentWidth;
+		const u32 height = gpu.m_SizeTracker.m_CurrentHeight;
+
+		if (width == 0 || height == 0 || (width == gpu.m_Width && height == gpu.m_Height))
+		{
+			return;
+		}
+
+		if (gpu.m_RendererInstanceCount != 0 &&
+			!render::ResizeRenderer(gpu.m_Renderer, width, height))
+		{
+			CORE_LOG_WARNING
+			(
+				"stress picture: cannot resize to %u x %u, keeping %u x %u",
+				width,
+				height,
+				gpu.m_Width,
+				gpu.m_Height
+			);
+
+			return;
+		}
+
+		CORE_LOG_INFO("stress picture: %u x %u pixels", width, height);
+		gpu.m_Width = width;
+		gpu.m_Height = height;
+	}
 } // namespace
 
 namespace editor
@@ -76,9 +108,20 @@ namespace editor
 		StressGpu& gpu,
 		EditorGpu& editorGpu,
 		SDL_Renderer* renderer,
-		StressPanel& panel
+		StressPanel& panel,
+		StressPictureSize request
 	)
 	{
+		// Every call, so that a new size settles even while nothing else changes.
+		render::UpdatePanelRenderSize
+		(
+			gpu.m_SizeTracker,
+			request.m_Width,
+			request.m_Height,
+			STRESS_PICTURE_WIDTH,
+			STRESS_PICTURE_HEIGHT
+		);
+
 		if (!gpu.m_HasTriedCreate)
 		{
 			CreateStressGpu(gpu, editorGpu);
@@ -89,6 +132,9 @@ namespace editor
 			return gpu.m_Texture;
 		}
 
+		// before a renderer is (re)made, so that a new one starts at the tracked size
+		ResizeStressPicture(gpu);
+
 		if (gpu.m_RendererInstanceCount != panel.m_BuiltInstanceCount &&
 			!RecreateRenderer(gpu, editorGpu, panel.m_BuiltInstanceCount))
 		{
@@ -97,8 +143,7 @@ namespace editor
 			return gpu.m_Texture;
 		}
 
-		const f32 aspect =
-			static_cast<f32>(STRESS_PICTURE_WIDTH) / static_cast<f32>(STRESS_PICTURE_HEIGHT);
+		const f32 aspect = static_cast<f32>(gpu.m_Width) / static_cast<f32>(gpu.m_Height);
 
 		const render::StressCameraState camera = render::MakeStressCamera
 		(
@@ -138,8 +183,8 @@ namespace editor
 					renderer,
 					gpu.m_Texture,
 					gpu.m_Pixels.data(),
-					STRESS_PICTURE_WIDTH,
-					STRESS_PICTURE_HEIGHT
+					gpu.m_Width,
+					gpu.m_Height
 				))
 			{
 				++gpu.m_PictureCount;

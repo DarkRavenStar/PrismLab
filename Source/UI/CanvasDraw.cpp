@@ -43,6 +43,17 @@ namespace
 	constexpr f32 MINIMAP_WORLD_PADDING = 30.0f; // world units around what the minimap shows
 	constexpr f32 OVERLAY_MARGIN = 12.0f;
 	constexpr f32 ZOOM_BUTTON_SIZE = 28.0f;
+	constexpr f32 OVERLAY_BUTTON_ROUNDING = 7.0f; // pixels
+	constexpr f32 OVERLAY_ICON_HALF_SIZE = 5.0f; // half the plus / minus sign, pixels
+	constexpr f32 OVERLAY_ICON_THICKNESS = 1.6f;
+	constexpr f32 FIT_BRACKET_HALF_SIZE = 6.0f; // the fit icon's corner brackets, pixels
+	constexpr f32 FIT_BRACKET_LENGTH = 3.5f;
+	// pixels between two zoom buttons; twice that to the minimap
+	constexpr f32 ZOOM_BUTTON_GAP = 4.0f;
+	constexpr f32 STATUS_FONT_SIZE = 12.0f; // pixels, at UI scale 1
+	constexpr f32 STATUS_PADDING_X = 12.0f; // pixels around the status text
+	constexpr f32 STATUS_PADDING_Y = 6.0f;
+	constexpr f32 STATUS_ROUNDING = 10.0f;
 	constexpr u32 MINIMAP_NODE_BUDGET = 1500;
 	constexpr f32 TITLE_FONT_SIZE = 15.0f;
 	constexpr f32 LABEL_FONT_SIZE = 14.0f;
@@ -53,6 +64,8 @@ namespace
 	constexpr const char* VALUE_POPUP_NAME = "##canvas_value";
 	constexpr f32 VALUE_INPUT_WIDTH = 110.0f; // pixels
 	constexpr f32 VALUE_PICKER_WIDTH = 220.0f; // pixels
+	// a socket is hit within at least this many screen pixels of its centre, however far the view is zoomed out
+	constexpr f32 MIN_SOCKET_HIT_PIXELS = 9.0f;
 
 	ImVec2 ToImVec2(Vec2 vector)
 	{
@@ -61,6 +74,12 @@ namespace
 	Vec2 FromImVec2(ImVec2 v)
 	{
 		return Vec2{ .x = v.x, .y = v.y };
+	}
+
+	// A screen size written for UI scale 1 (pixels), at the view's scale (View::m_PixelScale, UI/Theme.h UiScale).
+	f32 ScaledPixels(const View& view, f32 pixels)
+	{
+		return pixels * view.m_PixelScale;
 	}
 
 	// Pixel font size for a world size at the current zoom, rounded to half pixels so glyph bakes stay bounded.
@@ -92,6 +111,12 @@ namespace
 		f32 ToScreenLength(f32 world) const
 		{
 			return world * m_Zoom;
+		}
+
+		// A screen size written for UI scale 1, at this canvas's scale.
+		f32 Px(f32 pixels) const
+		{
+			return ScaledPixels(m_State->m_View, pixels);
 		}
 
 		// The MSDF backend that draws `font` (null: use ImGui's bitmap glyphs). Its glyphs are exact at any size, so no size rounding.
@@ -278,7 +303,7 @@ namespace
 		f32 spacing = GRID_SPACING;
 		u32 majorEvery = GRID_MAJOR_INTERVAL;
 
-		while (spacing * painter.m_Zoom < GRID_MIN_SCREEN_SPACING)
+		while (spacing * painter.m_Zoom < painter.Px(GRID_MIN_SCREEN_SPACING))
 		{
 			spacing *= 2.0f;
 			majorEvery = std::max(majorEvery / 2, 1u);
@@ -1604,7 +1629,7 @@ namespace
 					painter,
 					curve,
 					ThemeColor(ColorRole::SELECTION),
-					width + SELECTED_LINK_OUTLINE_WIDTH
+					width + painter.Px(SELECTED_LINK_OUTLINE_WIDTH)
 				);
 			}
 			else if (isHighlighted || hot)
@@ -1633,7 +1658,7 @@ namespace
 	{
 		const GraphView& graphView = *painter.m_Graph;
 		u32 bestLink = INVALID_INDEX;
-		f32 bestDistance = LINK_HOVER_DISTANCE;
+		f32 bestDistance = painter.Px(LINK_HOVER_DISTANCE);
 		const Vec2 mousePosition = FromImVec2(painter.m_MousePosition);
 
 		for (u32 l = 0; l < graphView.m_Links.size(); ++l)
@@ -1670,7 +1695,7 @@ namespace
 			curve.p1 = { .x = from.x + handle, .y = from.y };
 			curve.p2 = { .x = to.x - handle, .y = to.y };
 
-			if (!ContainsPoint(ExpandRect(BezierBounds(curve), LINK_HOVER_DISTANCE), mousePosition))
+			if (!ContainsPoint(ExpandRect(BezierBounds(curve), bestDistance), mousePosition))
 			{
 				continue;
 			}
@@ -1699,45 +1724,51 @@ namespace
 	{
 		OverlayRects rects{};
 		const Vec2 bottomRight = canvasState.m_ScreenOrigin + canvasState.m_ScreenSize;
+		const View& view = canvasState.m_View;
+		const f32 margin = ScaledPixels(view, OVERLAY_MARGIN);
+		const f32 minimapWidth = ScaledPixels(view, MINIMAP_WIDTH);
+		const f32 minimapHeight = ScaledPixels(view, MINIMAP_HEIGHT);
+		const f32 buttonSize = ScaledPixels(view, ZOOM_BUTTON_SIZE);
+		const f32 buttonGap = ScaledPixels(view, ZOOM_BUTTON_GAP);
 
 		if (options.m_ShowMinimap)
 		{
 			rects.m_Minimap = MakeRect
 			(
-				{ .x = bottomRight.x - OVERLAY_MARGIN - MINIMAP_WIDTH,
-				  .y = bottomRight.y - OVERLAY_MARGIN - MINIMAP_HEIGHT },
-				{ .x = MINIMAP_WIDTH, .y = MINIMAP_HEIGHT }
+				{ .x = bottomRight.x - margin - minimapWidth,
+				  .y = bottomRight.y - margin - minimapHeight },
+				{ .x = minimapWidth, .y = minimapHeight }
 			);
 		}
 		else
 		{
 			rects.m_Minimap = MakeRect
 			(
-				{ .x = bottomRight.x - OVERLAY_MARGIN, .y = bottomRight.y - OVERLAY_MARGIN },
+				{ .x = bottomRight.x - margin, .y = bottomRight.y - margin },
 				{ .x = 0.0f, .y = 0.0f }
 			);
 		}
 
 		if (options.m_ShowOverlays)
 		{
-			const f32 x = rects.m_Minimap.min.x - 8.0f - ZOOM_BUTTON_SIZE;
-			const f32 bottom = bottomRight.y - OVERLAY_MARGIN;
+			const f32 x = rects.m_Minimap.min.x - buttonGap * 2.0f - buttonSize;
+			const f32 bottom = bottomRight.y - margin;
 			rects.m_FitButton = MakeRect
 			(
-				{ .x = x, .y = bottom - ZOOM_BUTTON_SIZE },
-				{ .x = ZOOM_BUTTON_SIZE, .y = ZOOM_BUTTON_SIZE }
+				{ .x = x, .y = bottom - buttonSize },
+				{ .x = buttonSize, .y = buttonSize }
 			);
 
 			rects.m_ZoomOutButton = MakeRect
 			(
-				{ .x = x, .y = bottom - ZOOM_BUTTON_SIZE * 2.0f - 4.0f },
-				{ .x = ZOOM_BUTTON_SIZE, .y = ZOOM_BUTTON_SIZE }
+				{ .x = x, .y = bottom - buttonSize * 2.0f - buttonGap },
+				{ .x = buttonSize, .y = buttonSize }
 			);
 
 			rects.m_ZoomInButton = MakeRect
 			(
-				{ .x = x, .y = bottom - ZOOM_BUTTON_SIZE * 3.0f - 8.0f },
-				{ .x = ZOOM_BUTTON_SIZE, .y = ZOOM_BUTTON_SIZE }
+				{ .x = x, .y = bottom - buttonSize * 3.0f - buttonGap * 2.0f },
+				{ .x = buttonSize, .y = buttonSize }
 			);
 		}
 
@@ -1817,29 +1848,43 @@ namespace
 			b,
 			isHovered ? ThemeColor(ColorRole::BUTTON_HOVERED)
 					  : ThemeColor(ColorRole::OVERLAY_BACKGROUND),
-			7.0f
+			painter.Px(OVERLAY_BUTTON_ROUNDING)
 		);
 
-		painter.m_DrawList->AddRect(a, b, ThemeColor(ColorRole::BORDER), 7.0f);
+		painter.m_DrawList
+			->AddRect(a, b, ThemeColor(ColorRole::BORDER), painter.Px(OVERLAY_BUTTON_ROUNDING));
+
 		const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
 		const u32 iconColor = ThemeColor(ColorRole::TEXT);
+		const f32 iconHalfSize = painter.Px(OVERLAY_ICON_HALF_SIZE);
+		const f32 iconThickness = painter.Px(OVERLAY_ICON_THICKNESS);
 
 		if (kind == OverlayButtonKind::ZOOM_IN ||
 			kind == OverlayButtonKind::ZOOM_OUT) // plus, minus
 		{
-			painter.m_DrawList
-				->AddLine(ImVec2(c.x - 5.0f, c.y), ImVec2(c.x + 5.0f, c.y), iconColor, 1.6f);
+			painter.m_DrawList->AddLine
+			(
+				ImVec2(c.x - iconHalfSize, c.y),
+				ImVec2(c.x + iconHalfSize, c.y),
+				iconColor,
+				iconThickness
+			);
 
 			if (kind == OverlayButtonKind::ZOOM_IN)
 			{
-				painter.m_DrawList
-					->AddLine(ImVec2(c.x, c.y - 5.0f), ImVec2(c.x, c.y + 5.0f), iconColor, 1.6f);
+				painter.m_DrawList->AddLine
+				(
+					ImVec2(c.x, c.y - iconHalfSize),
+					ImVec2(c.x, c.y + iconHalfSize),
+					iconColor,
+					iconThickness
+				);
 			}
 		}
 		else // fit: four corner brackets
 		{
-			const f32 bracketHalfSize = 6.0f;
-			const f32 bracketLength = 3.5f;
+			const f32 bracketHalfSize = painter.Px(FIT_BRACKET_HALF_SIZE);
+			const f32 bracketLength = painter.Px(FIT_BRACKET_LENGTH);
 			const f32 signs[2] = { -1.0f, 1.0f };
 
 			for (f32 signX : signs)
@@ -1857,7 +1902,7 @@ namespace
 						corner,
 						ImVec2(corner.x - signX * bracketLength, corner.y),
 						iconColor,
-						1.6f
+						iconThickness
 					);
 
 					painter.m_DrawList->AddLine
@@ -1865,7 +1910,7 @@ namespace
 						corner,
 						ImVec2(corner.x, corner.y - signY * bracketLength),
 						iconColor,
-						1.6f
+						iconThickness
 					);
 				}
 			}
@@ -1962,26 +2007,31 @@ namespace
 			canvasState.m_Stats.m_LinkCount
 		);
 
-		const f32 fontSize = 12.0f;
-		const f32 fontPixelSize = fontSize;
+		const f32 fontPixelSize = painter.Px(STATUS_FONT_SIZE);
+		const f32 paddingX = painter.Px(STATUS_PADDING_X);
+		const f32 paddingY = painter.Px(STATUS_PADDING_Y);
+		const f32 rounding = painter.Px(STATUS_ROUNDING);
+		const f32 margin = painter.Px(OVERLAY_MARGIN);
 		const ImVec2 textSize =
 			painter.m_Fonts->m_Regular->CalcTextSizeA(fontPixelSize, FLT_MAX, 0.0f, text);
 
 		const ImVec2 a
 		(
-			canvasState.m_ScreenOrigin.x + OVERLAY_MARGIN,
-			canvasState.m_ScreenOrigin.y + canvasState.m_ScreenSize.y - OVERLAY_MARGIN -
-				textSize.y - 12.0f
+			canvasState.m_ScreenOrigin.x + margin,
+			canvasState.m_ScreenOrigin.y + canvasState.m_ScreenSize.y - margin - textSize.y -
+				paddingY * 2.0f
 		);
 
-		const ImVec2 b(a.x + textSize.x + 24.0f, a.y + textSize.y + 12.0f);
-		painter.m_DrawList->AddRectFilled(a, b, ThemeColor(ColorRole::OVERLAY_BACKGROUND), 10.0f);
-		painter.m_DrawList->AddRect(a, b, ThemeColor(ColorRole::BORDER), 10.0f);
+		const ImVec2 b(a.x + textSize.x + paddingX * 2.0f, a.y + textSize.y + paddingY * 2.0f);
+		painter.m_DrawList
+			->AddRectFilled(a, b, ThemeColor(ColorRole::OVERLAY_BACKGROUND), rounding);
+
+		painter.m_DrawList->AddRect(a, b, ThemeColor(ColorRole::BORDER), rounding);
 		painter.m_DrawList->AddText
 		(
 			painter.m_Fonts->m_Regular,
 			fontPixelSize,
-			ImVec2(a.x + 12.0f, a.y + 6.0f),
+			ImVec2(a.x + paddingX, a.y + paddingY),
 			ThemeColor(ColorRole::TEXT_DIMMED),
 			text
 		);
@@ -2090,10 +2140,11 @@ namespace
 		}
 	}
 
-	bool IsPastClickThreshold(Vec2 screenDelta)
+	bool IsPastClickThreshold(const CanvasState& canvasState, Vec2 screenDelta)
 	{
-		return std::fabs(screenDelta.x) > CLICK_THRESHOLD_PIXELS ||
-			std::fabs(screenDelta.y) > CLICK_THRESHOLD_PIXELS;
+		const f32 threshold = ScaledPixels(canvasState.m_View, CLICK_THRESHOLD_PIXELS);
+
+		return std::fabs(screenDelta.x) > threshold || std::fabs(screenDelta.y) > threshold;
 	}
 
 	// The socket the dragged link takes on the hovered card's body. A picked-up link over the card it was picked from
@@ -2162,28 +2213,25 @@ namespace
 
 	void PanByScreenDelta(CanvasState& canvasState, Vec2 screenDelta)
 	{
-		canvasState.m_View.m_Pan =
-			canvasState.m_View.m_Pan - screenDelta * (1.0f / canvasState.m_View.m_Zoom);
+		canvasState.m_View.m_Pan = canvasState.m_View.m_Pan -
+			screenDelta * (1.0f / PixelsPerWorldUnit(canvasState.m_View));
 	}
 
 	// How deep a cursor at `position` is in the edge zones of a canvas side from `low` to `high`: from -1 (at or beyond
 	// `low`) through 0 (in neither zone) to 1 (at or beyond `high`).
-	f32 EdgeZoneDepth(f32 position, f32 low, f32 high)
+	f32 EdgeZoneDepth(f32 position, f32 low, f32 high, f32 zone)
 	{
-		const f32 depthAtLow =
-			std::clamp((low + EDGE_PAN_ZONE - position) / EDGE_PAN_ZONE, 0.0f, 1.0f);
-
-		const f32 depthAtHigh =
-			std::clamp((position - high + EDGE_PAN_ZONE) / EDGE_PAN_ZONE, 0.0f, 1.0f);
+		const f32 depthAtLow = std::clamp((low + zone - position) / zone, 0.0f, 1.0f);
+		const f32 depthAtHigh = std::clamp((position - high + zone) / zone, 0.0f, 1.0f);
 
 		return depthAtHigh - depthAtLow;
 	}
 
 	// The depth one axis pans with: beyond an edge it counts at once, inside an edge zone only after the cursor has stayed
 	// there for EDGE_PAN_DELAY_SECONDS. `zoneSeconds` is that stay, which this frame adds to or ends.
-	f32 EdgePanDepth(f32 position, f32 low, f32 high, f32 frameSeconds, f32& zoneSeconds)
+	f32 EdgePanDepth(f32 position, f32 low, f32 high, f32 zone, f32 frameSeconds, f32& zoneSeconds)
 	{
-		const f32 depth = EdgeZoneDepth(position, low, high);
+		const f32 depth = EdgeZoneDepth(position, low, high, zone);
 		const bool isBeyond = position < low || position >= high;
 
 		if (depth == 0.0f || isBeyond)
@@ -2217,14 +2265,16 @@ namespace
 		const Vec2 high = low + canvasState.m_ScreenSize;
 		const f32 seconds = std::min(io.DeltaTime, EDGE_PAN_MAX_FRAME_SECONDS);
 		Vec2& zoneSeconds = canvasState.m_EdgeZoneSeconds;
+		const f32 zone = ScaledPixels(canvasState.m_View, EDGE_PAN_ZONE);
 		const Vec2 depth =
 		{
-			.x = EdgePanDepth(mouseScreen.x, low.x, high.x, seconds, zoneSeconds.x),
-			.y = EdgePanDepth(mouseScreen.y, low.y, high.y, seconds, zoneSeconds.y),
+			.x = EdgePanDepth(mouseScreen.x, low.x, high.x, zone, seconds, zoneSeconds.x),
+			.y = EdgePanDepth(mouseScreen.y, low.y, high.y, zone, seconds, zoneSeconds.y),
 		};
 
 		// The graph moves away from the edge, so that the view moves toward it.
-		PanByScreenDelta(canvasState, depth * (-EDGE_PAN_SPEED * seconds));
+		const f32 speed = ScaledPixels(canvasState.m_View, EDGE_PAN_SPEED);
+		PanByScreenDelta(canvasState, depth * (-speed * seconds));
 	}
 
 	// Reports a right click (a right release without a drag) on what is hovered; an unselected node becomes selected.
@@ -2468,7 +2518,7 @@ namespace
 		const Vec2 fromStart = mouseScreen - canvasState.m_DragStart;
 
 		if (isNumber ? std::fabs(fromStart.x) > CLICK_THRESHOLD_PIXELS
-					 : IsPastClickThreshold(fromStart))
+					 : IsPastClickThreshold(canvasState, fromStart))
 		{
 			canvasState.m_WasDragged = true;
 		}
@@ -2570,7 +2620,7 @@ namespace
 			(isWholeNumber ? ImGuiInputTextFlags_CharsDecimal : ImGuiInputTextFlags_CharsScientific
 			);
 
-		ImGui::SetNextItemWidth(VALUE_INPUT_WIDTH);
+		ImGui::SetNextItemWidth(ScaledPixels(canvasState.m_View, VALUE_INPUT_WIDTH));
 		const bool isEntered = ImGui::InputText("##value", edit.m_Text, sizeof(edit.m_Text), flags);
 		ui::ItemTooltip("Type a value and press Enter to apply it, or Escape to cancel.");
 
@@ -2591,7 +2641,7 @@ namespace
 	)
 	{
 		f32 channels[3] = { socket.m_Color.r, socket.m_Color.g, socket.m_Color.b };
-		ImGui::SetNextItemWidth(VALUE_PICKER_WIDTH);
+		ImGui::SetNextItemWidth(ScaledPixels(canvasState.m_View, VALUE_PICKER_WIDTH));
 		const ValueDragInput dragInput = BeginValueDragWidget();
 		const bool isPicked = ImGui::ColorPicker3("##color", channels);
 		EndValueDragWidget(dragInput);
@@ -2857,7 +2907,12 @@ namespace
 		if (frame.m_Hovered && hasWheelPan && !frame.m_IsOverMinimap)
 		{
 			// Dear ImGui counts both axes so that the content follows the sign of the wheel.
-			PanByScreenDelta(canvasState, wheelPan * TOUCHPAD_PAN_PIXELS_PER_NOTCH);
+			PanByScreenDelta
+			(
+				canvasState,
+				wheelPan * ScaledPixels(canvasState.m_View, TOUCHPAD_PAN_PIXELS_PER_NOTCH)
+			);
+
 			ComputeLayout(canvasState, graphView);
 		}
 
@@ -2906,7 +2961,7 @@ namespace
 			: &GetFonts();
 
 		painter.m_Origin = canvasState.m_ScreenOrigin;
-		painter.m_Zoom = canvasState.m_View.m_Zoom;
+		painter.m_Zoom = PixelsPerWorldUnit(canvasState.m_View); // screen pixels per world unit
 		painter.m_VisibleWorldRect = VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize);
 		painter.m_TimeSeconds = static_cast<f32>(ImGui::GetTime());
 		painter.m_MousePosition = frame.m_Io.MousePos;
@@ -2932,7 +2987,9 @@ namespace
 			return;
 		}
 
-		const f32 socketRadius = std::max(SOCKET_HIT_RADIUS * 0.8f, 9.0f / painter.m_Zoom);
+		const f32 socketRadius =
+			std::max(SOCKET_HIT_RADIUS * 0.8f, painter.Px(MIN_SOCKET_HIT_PIXELS) / painter.m_Zoom);
+
 		canvasState.m_HoveredSocket =
 			HitTestSocket(canvasState, graphView, mouseWorld, socketRadius);
 
@@ -2964,7 +3021,7 @@ namespace
 			);
 		}
 		else if (canvasState.m_WasDragged ||
-				 IsPastClickThreshold(mouseScreen - canvasState.m_DragStart))
+				 IsPastClickThreshold(canvasState, mouseScreen - canvasState.m_DragStart))
 		{
 			// Over a card's body the live link snaps to the socket a release connects.
 			canvasState.m_HoveredSocket = HoveredBodyDropSocket(canvasState, graphView);
@@ -3253,7 +3310,7 @@ namespace
 		const Vec2 fromStart = frame.m_MouseScreen - canvasState.m_DragStart;
 		Vec2 panDelta = FromImVec2(frame.m_Io.MouseDelta);
 
-		if (!canvasState.m_WasDragged && IsPastClickThreshold(fromStart))
+		if (!canvasState.m_WasDragged && IsPastClickThreshold(canvasState, fromStart))
 		{
 			canvasState.m_WasDragged = true;
 			panDelta = fromStart; // nothing moved below the threshold: catch up with the cursor
@@ -3284,7 +3341,7 @@ namespace
 		Vec2 delta = frame.m_MouseWorld - canvasState.m_DragStartWorld;
 
 		// A click is judged on the screen: zooming under a still cursor does not turn a press into a drag.
-		if (IsPastClickThreshold(frame.m_MouseScreen - canvasState.m_DragStart))
+		if (IsPastClickThreshold(canvasState, frame.m_MouseScreen - canvasState.m_DragStart))
 		{
 			canvasState.m_WasDragged = true;
 		}
@@ -3406,7 +3463,7 @@ namespace
 		CanvasState& canvasState = frame.m_State;
 		const GraphView& graphView = frame.m_Graph;
 
-		if (IsPastClickThreshold(frame.m_MouseScreen - canvasState.m_DragStart))
+		if (IsPastClickThreshold(canvasState, frame.m_MouseScreen - canvasState.m_DragStart))
 		{
 			canvasState.m_WasDragged = true;
 		}
@@ -3440,7 +3497,7 @@ namespace
 		CanvasState& canvasState = frame.m_State;
 		ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 
-		if (IsPastClickThreshold(frame.m_MouseScreen - canvasState.m_DragStart))
+		if (IsPastClickThreshold(canvasState, frame.m_MouseScreen - canvasState.m_DragStart))
 		{
 			canvasState.m_WasDragged = true;
 		}
@@ -4060,6 +4117,10 @@ namespace ui
 		PROFILE_ZONE("ui.canvas");
 		const u64 startMicroseconds = profile::CurrentTimeMicroseconds();
 		ClearCanvasEvents(events);
+		// The UI scale of this frame (UI/Theme.h): every screen size, the text and the hit tests follow it.
+		canvasState.m_View.m_PixelScale =
+			options.m_Context ? UiScale(*options.m_Context) : UiScale();
+
 		CanvasFrame frame(canvasState, graphView, options, events, ImGui::GetIO());
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 

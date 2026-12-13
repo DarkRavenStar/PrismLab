@@ -51,6 +51,7 @@ namespace editor
 		constexpr f32 STATUS_BAR_HEIGHT = 28.0f;
 		constexpr std::size_t LOG_CAPACITY = 400;
 		constexpr f32 PALETTE_WIDTH = 580.0f;
+		constexpr f32 SEARCH_WIDTH = 340.0f; // the add-node search popup, pixels at UI scale 1
 		constexpr u32 SEARCH_VISIBLE_ROWS = 10;
 		constexpr std::size_t LIBRARY_TOOLTIP_CAPACITY = 512;
 		constexpr const char* PREVIEW_NODE_TOOLTIP =
@@ -801,6 +802,37 @@ namespace editor
 			}
 		}
 
+		// A palette row at the UI scale.
+		f32 RowHeight()
+		{
+			return ui::Scaled(ROW_HEIGHT);
+		}
+
+		// ImGuiStyleVar_WindowPadding of x, y pixels at UI scale 1 (ui::Scaled); pop it with ImGui::PopStyleVar.
+		void PushScaledWindowPadding(f32 x, f32 y)
+		{
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui::Scaled(x), ui::Scaled(y)));
+		}
+
+		// Help > Tours after the first entry (its command): every other bundled tour (Tour.h BUNDLED_TOURS), then the menu's end.
+		void EndToursMenu(Workspace& workspace)
+		{
+			for (u32 i = 1; i < std::size(BUNDLED_TOURS); ++i)
+			{
+				if (ImGui::MenuItem(BUNDLED_TOURS[i].m_MenuName))
+				{
+					StartBundledTour(workspace, BUNDLED_TOURS[i].m_FileStem);
+				}
+
+				ui::ItemTooltip
+				(
+					"Start this guided tour in a fresh document; asks first when yours has unsaved changes."
+				);
+			}
+
+			ImGui::EndMenu();
+		}
+
 		void DrawMenuBar(Workspace& workspace)
 		{
 			if (!ImGui::BeginMainMenuBar())
@@ -812,7 +844,7 @@ namespace editor
 			ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
 			ImGui::TextColored(ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT)), "PrismLab");
 			ImGui::PopFont();
-			ImGui::Dummy(ImVec2(6.0f, 0.0f));
+			ImGui::Dummy(ImVec2(ui::Scaled(6.0f), 0.0f));
 			auto menuItem = [&](const char* label, Command command, const char* shortcut)
 			{
 				if (ImGui::MenuItem(label, shortcut, false, IsCommandEnabled(workspace, command)))
@@ -1074,8 +1106,8 @@ namespace editor
 
 				if (ImGui::BeginMenu("Tours"))
 				{
-					menuItem("Node editor basics", Command::START_TOUR, "");
-					ImGui::EndMenu();
+					menuItem(BUNDLED_TOURS[0].m_MenuName, Command::START_TOUR, "");
+					EndToursMenu(workspace);
 				}
 				else
 				{
@@ -1142,7 +1174,7 @@ namespace editor
 
 		void DrawStatusBar(Workspace& workspace)
 		{
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 5.0f));
+			PushScaledWindowPadding(14.0f, 5.0f);
 			ImGui::PushStyleColor
 			(
 				ImGuiCol_WindowBg,
@@ -1156,7 +1188,7 @@ namespace editor
 				"##statusbar",
 				ImGui::GetMainViewport(),
 				ImGuiDir_Down,
-				STATUS_BAR_HEIGHT,
+				ui::Scaled(STATUS_BAR_HEIGHT),
 				flags
 			);
 
@@ -1336,7 +1368,7 @@ namespace editor
 							"##kind",
 							false,
 							ImGuiSelectableFlags_None,
-							ImVec2(0.0f, ROW_HEIGHT - 2.0f)
+							ImVec2(0.0f, ui::Scaled(ROW_HEIGHT - 2.0f))
 						))
 					{
 						const u32 node =
@@ -1364,7 +1396,7 @@ namespace editor
 
 					ui::ItemTooltip(tooltip);
 					ImDrawList* rowDrawList = ImGui::GetWindowDrawList();
-					const f32 centerY = rowMin.y + (ROW_HEIGHT - 2.0f) * 0.5f;
+					const f32 centerY = rowMin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
 					rowDrawList->AddText
 					(
 						ImVec2(rowMin.x + 12.0f, centerY - ImGui::GetFontSize() * 0.5f),
@@ -1531,7 +1563,7 @@ namespace editor
 				ui::SocketColor(socket.m_Type)
 			);
 
-			ImGui::Dummy(ImVec2(14.0f, 0.0f));
+			ImGui::Dummy(ImVec2(ui::Scaled(14.0f), 0.0f));
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(socket.m_Name);
@@ -2688,8 +2720,8 @@ namespace editor
 				);
 			}
 
-			ImGui::SetNextWindowSize(ImVec2(340.0f, 0.0f));
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
+			ImGui::SetNextWindowSize(ImVec2(ui::Scaled(SEARCH_WIDTH), 0.0f));
+			PushScaledWindowPadding(8.0f, 8.0f);
 			const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
 				ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
 				ImGuiWindowFlags_NoDocking;
@@ -2768,7 +2800,7 @@ namespace editor
 							"##hit",
 							static_cast<i32>(row) == workspace.m_SearchIndex,
 							ImGuiSelectableFlags_None,
-							ImVec2(0.0f, ROW_HEIGHT - 2.0f)
+							ImVec2(0.0f, ui::Scaled(ROW_HEIGHT - 2.0f))
 						))
 					{
 						chosen = static_cast<i32>(row);
@@ -2776,7 +2808,7 @@ namespace editor
 
 					ui::ItemTooltip(kind.m_Description);
 					ImDrawList* drawList = ImGui::GetWindowDrawList();
-					const f32 centerY = origin.y + (ROW_HEIGHT - 2.0f) * 0.5f;
+					const f32 centerY = origin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
 					drawList->AddRectFilled
 					(
 						ImVec2(origin.x + 6.0f, centerY - 5.0f),
@@ -2878,8 +2910,8 @@ namespace editor
 				ImVec2(0.5f, 0.0f)
 			);
 
-			ImGui::SetNextWindowSize(ImVec2(PALETTE_WIDTH, 0.0f));
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 10.0f));
+			ImGui::SetNextWindowSize(ImVec2(ui::Scaled(PALETTE_WIDTH), 0.0f));
+			PushScaledWindowPadding(10.0f, 10.0f);
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f);
 			ImGui::PushStyleColor(ImGuiCol_Border, ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT)));
 			const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
@@ -2961,7 +2993,7 @@ namespace editor
 							"##cmd",
 							static_cast<i32>(row) == workspace.m_PaletteIndex,
 							ImGuiSelectableFlags_None,
-							ImVec2(0.0f, ROW_HEIGHT)
+							ImVec2(0.0f, RowHeight())
 						) &&
 						isEnabled)
 					{
@@ -2970,7 +3002,7 @@ namespace editor
 
 					ui::ItemTooltip(command.m_Tooltip);
 					ImDrawList* drawList = ImGui::GetWindowDrawList();
-					const f32 centerY = origin.y + ROW_HEIGHT * 0.5f - ImGui::GetFontSize() * 0.5f;
+					const f32 centerY = origin.y + (RowHeight() - ImGui::GetFontSize()) * 0.5f;
 					const u32 textColor = isEnabled
 						? ui::ThemeColor(ui::ColorRole::TEXT)
 						: ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 110);
@@ -3163,6 +3195,31 @@ namespace editor
 
 		// The names ApplyStartupOptions acts on ("" asks for nothing). Checked before the first frame, so that a short
 		// run cannot pass over a name nobody handles.
+		// Opens a panel in a mode (TOUR_PANEL_SETUPS: --app.open-panel and a tour step's m_OpenPanel) and brings it to the front.
+		void ApplyPanelSetup(Workspace& workspace, std::string_view setup)
+		{
+			if (setup == "framegraph")
+			{
+				ImGui::SetWindowFocus("Frame Graph");
+			}
+			else if (setup == "history")
+			{
+				ImGui::SetWindowFocus("History");
+			}
+			else if (setup.starts_with("model-viewer"))
+			{
+				workspace.m_ModelViewerPanel.m_Request.m_UsesGraphMaterial =
+					setup == "model-viewer-graph";
+				ImGui::SetWindowFocus("Model Viewer");
+			}
+			else if (setup.starts_with("stress"))
+			{
+				workspace.m_StressPanel.m_DisplayMode = setup == "stress-3d" ? 1 : 0;
+				workspace.m_StressPanel.m_ShowsInViewport = setup == "stress-viewport";
+				ImGui::SetWindowFocus("Renderer Stress");
+			}
+		}
+
 		bool IsStartupPanelName(const char* name)
 		{
 			static const char* const NAMES[] =
@@ -3247,27 +3304,9 @@ namespace editor
 				workspace.m_Canvas.m_IsFitPending = false;
 			}
 
-			if (std::strcmp(workspace.m_Options.m_OpenPanel, "framegraph") == 0)
+			if (IsTourPanelSetup(workspace.m_Options.m_OpenPanel))
 			{
-				ImGui::SetWindowFocus("Frame Graph");
-			}
-			else if (std::strcmp(workspace.m_Options.m_OpenPanel, "history") == 0)
-			{
-				ImGui::SetWindowFocus("History");
-			}
-			else if (std::strncmp(workspace.m_Options.m_OpenPanel, "model-viewer", 12) == 0)
-			{
-				workspace.m_ModelViewerPanel.m_Request.m_UsesGraphMaterial =
-					std::strcmp(workspace.m_Options.m_OpenPanel, "model-viewer-graph") == 0;
-				ImGui::SetWindowFocus("Model Viewer");
-			}
-			else if (std::strncmp(workspace.m_Options.m_OpenPanel, "stress", 6) == 0)
-			{
-				workspace.m_StressPanel.m_DisplayMode =
-					std::strcmp(workspace.m_Options.m_OpenPanel, "stress-3d") == 0 ? 1 : 0;
-				workspace.m_StressPanel.m_ShowsInViewport =
-					std::strcmp(workspace.m_Options.m_OpenPanel, "stress-viewport") == 0;
-				ImGui::SetWindowFocus("Renderer Stress");
+				ApplyPanelSetup(workspace, workspace.m_Options.m_OpenPanel);
 			}
 			else if (std::strcmp(workspace.m_Options.m_OpenPanel, "palette") == 0)
 			{
@@ -3386,35 +3425,19 @@ namespace editor
 			ImVec2& max
 		)
 		{
-			static const char* const
-				PANELS[][2] =
-				{
-					{ "library", "Library" },
-					{ "inspector", "Inspector" },
-					{ "history", "History" },
-					{ "canvas", "Graph" },
-					{ "viewport", "Viewport" },
-					{ "log", "Log" },
-					{ "outliner", "Outliner" },
-					{ "menu", "##MainMenuBar" }, // the main menu bar's window inside ImGui
-				};
-
-			for (const auto& panel : PANELS)
+			if (const TourPanelTarget* panel = FindTourPanelTarget(target))
 			{
-				if (target == panel[0])
+				const ImGuiWindow* window = ImGui::FindWindowByName(panel->m_WindowName);
+
+				if (window == nullptr || !window->WasActive)
 				{
-					const ImGuiWindow* window = ImGui::FindWindowByName(panel[1]);
-
-					if (window == nullptr || !window->WasActive)
-					{
-						return false;
-					}
-
-					min = window->Pos;
-					max = ImVec2(window->Pos.x + window->Size.x, window->Pos.y + window->Size.y);
-
-					return true;
+					return false;
 				}
+
+				min = window->Pos;
+				max = ImVec2(window->Pos.x + window->Size.x, window->Pos.y + window->Size.y);
+
+				return true;
 			}
 
 			if (target.rfind("node:", 0) == 0)
@@ -3456,20 +3479,20 @@ namespace editor
 			return false;
 		}
 
-		// The panel a highlight names, brought to the front once per step (a docked tab may be hidden behind another).
-		void FocusHighlightedPanel(const TourStep& step)
+		// Once per shown step: its panel setup, then the panel its highlight names brought to the front (a docked tab may be
+		// hidden behind another).
+		void FocusHighlightedPanel(Workspace& workspace, const TourStep& step)
 		{
-			if (step.m_Highlight == "history")
+			if (!step.m_OpenPanel.empty())
 			{
-				ImGui::SetWindowFocus("History");
+				ApplyPanelSetup(workspace, step.m_OpenPanel);
 			}
-			else if (step.m_Highlight == "inspector")
+
+			const TourPanelTarget* panel = FindTourPanelTarget(step.m_Highlight);
+
+			if (panel != nullptr && panel->m_IsFocused)
 			{
-				ImGui::SetWindowFocus("Inspector");
-			}
-			else if (step.m_Highlight == "library")
-			{
-				ImGui::SetWindowFocus("Library");
+				ImGui::SetWindowFocus(panel->m_WindowName);
 			}
 		}
 
@@ -3482,6 +3505,12 @@ namespace editor
 		constexpr f64 TWO_PI = 6.283185307179586;
 		constexpr f32 HIGHLIGHT_MIN_ALPHA = 0.1f; // the outline fades between this and fully opaque
 
+		// The gap between a tour highlight and the rectangle it marks, at the UI scale.
+		f32 HighlightPadding()
+		{
+			return ui::Scaled(HIGHLIGHT_PADDING);
+		}
+
 		// The top-right corner of the Tour window: inside the graph canvas when it is wide enough, so the window covers only
 		// the drawing and never part of a text panel (over the Inspector, its clipped lines showed at the window's edges);
 		// else the top right of the main viewport.
@@ -3489,13 +3518,16 @@ namespace editor
 		{
 			const ui::CanvasState& canvas = workspace.m_Canvas;
 
-			if (canvas.m_ScreenSize.x >= TOUR_WINDOW_WIDTH + TOUR_WINDOW_MARGIN * 2.0f &&
-				canvas.m_ScreenSize.y > TOUR_WINDOW_MARGIN * 2.0f)
+			const f32 width = ui::Scaled(TOUR_WINDOW_WIDTH);
+			const f32 margin = ui::Scaled(TOUR_WINDOW_MARGIN);
+
+			if (canvas.m_ScreenSize.x >= width + margin * 2.0f &&
+				canvas.m_ScreenSize.y > margin * 2.0f)
 			{
 				return ImVec2
 				(
-					canvas.m_ScreenOrigin.x + canvas.m_ScreenSize.x - TOUR_WINDOW_MARGIN,
-					canvas.m_ScreenOrigin.y + TOUR_WINDOW_MARGIN
+					canvas.m_ScreenOrigin.x + canvas.m_ScreenSize.x - margin,
+					canvas.m_ScreenOrigin.y + margin
 				);
 			}
 
@@ -3503,8 +3535,8 @@ namespace editor
 
 			return ImVec2
 			(
-				viewport->WorkPos.x + viewport->WorkSize.x - TOUR_WINDOW_MARGIN,
-				viewport->WorkPos.y + TOUR_WINDOW_MARGIN * 2.0f
+				viewport->WorkPos.x + viewport->WorkSize.x - margin,
+				viewport->WorkPos.y + margin * 2.0f
 			);
 		}
 
@@ -3580,7 +3612,7 @@ namespace editor
 				ImVec2(1.0f, 0.0f)
 			);
 
-			ImGui::SetNextWindowSize(ImVec2(TOUR_WINDOW_WIDTH, 0.0f), ImGuiCond_Always);
+			ImGui::SetNextWindowSize(ImVec2(ui::Scaled(TOUR_WINDOW_WIDTH), 0.0f), ImGuiCond_Always);
 			const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking |
 				ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
 				ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize;
@@ -3713,14 +3745,14 @@ namespace editor
 			step = ShownTourStep(run);
 
 			// The highlight: a pulsing outline over the panel or node the step talks about, drawn above every window.
+			if (step != nullptr && workspace.m_TourFocusedStep != run.m_ShownStep)
+			{
+				FocusHighlightedPanel(workspace, *step);
+				workspace.m_TourFocusedStep = run.m_ShownStep;
+			}
+
 			if (step != nullptr && !step->m_Highlight.empty())
 			{
-				if (workspace.m_TourFocusedStep != run.m_ShownStep)
-				{
-					FocusHighlightedPanel(*step);
-					workspace.m_TourFocusedStep = run.m_ShownStep;
-				}
-
 				ImVec2 min;
 				ImVec2 max;
 
@@ -3738,12 +3770,12 @@ namespace editor
 					color.w = pulse;
 					ImGui::GetForegroundDrawList()->AddRect
 					(
-						ImVec2(min.x - HIGHLIGHT_PADDING, min.y - HIGHLIGHT_PADDING),
-						ImVec2(max.x + HIGHLIGHT_PADDING, max.y + HIGHLIGHT_PADDING),
+						ImVec2(min.x - HighlightPadding(), min.y - HighlightPadding()),
+						ImVec2(max.x + HighlightPadding(), max.y + HighlightPadding()),
 						ImGui::ColorConvertFloat4ToU32(color),
-						HIGHLIGHT_ROUNDING,
+						ui::Scaled(HIGHLIGHT_ROUNDING),
 						0,
-						HIGHLIGHT_THICKNESS
+						ui::Scaled(HIGHLIGHT_THICKNESS)
 					);
 				}
 			}
@@ -4081,12 +4113,17 @@ namespace editor
 		return true;
 	}
 
-	bool StartDefaultTour(Workspace& workspace)
+	bool StartBundledTour(Workspace& workspace, const char* fileStem)
 	{
-		const std::string path = std::string(workspace.m_Options.m_TourFolder) +
-			"node_editor_basics" + TOUR_FILE_EXTENSION;
+		const std::string path =
+			std::string(workspace.m_Options.m_TourFolder) + fileStem + TOUR_FILE_EXTENSION;
 
 		return StartTourFromPath(workspace, path.c_str());
+	}
+
+	bool StartDefaultTour(Workspace& workspace)
+	{
+		return StartBundledTour(workspace, BUNDLED_TOURS[0].m_FileStem);
 	}
 
 	void SaveBeforeTour(Workspace& workspace)

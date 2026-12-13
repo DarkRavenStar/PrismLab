@@ -9,6 +9,7 @@
 #include "SDL3/SDL.h"
 #include "imgui.h"
 
+#include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
 
@@ -16,6 +17,8 @@ namespace
 {
 	constexpr f32 CONTROLS_WIDTH = 340.0f;
 	constexpr f32 CONTROLS_ITEM_WIDTH = 170.0f;
+	// narrower than the controls plus this (pixels at UI scale 1), a tall dock stacks the picture above them
+	constexpr f32 MIN_PICTURE_WIDTH = 300.0f;
 
 	const std::vector<std::string> MODEL_EXTENSIONS = { ".gltf", ".glb" };
 	const std::vector<std::string> ENVIRONMENT_EXTENSIONS = { ".hdr" };
@@ -397,8 +400,8 @@ namespace editor
 		// A narrow dock stacks the picture above the scrollable controls.
 		const ImVec2 available = ImGui::GetContentRegionAvail();
 		// Stacked only in a tall, narrow dock; otherwise the picture is at the left, at least as wide as the dock is high.
-		const bool stackControls =
-			available.x < CONTROLS_WIDTH + 300.0f && available.y > available.x;
+		const bool stackControls = available.x < ui::Scaled(CONTROLS_WIDTH + MIN_PICTURE_WIDTH) &&
+			available.y > available.x;
 
 		if (stackControls)
 		{
@@ -407,7 +410,7 @@ namespace editor
 		else
 		{
 			const f32 besideControls =
-				available.x - CONTROLS_WIDTH - ImGui::GetStyle().ItemSpacing.x;
+				available.x - ui::Scaled(CONTROLS_WIDTH) - ImGui::GetStyle().ItemSpacing.x;
 			const f32 square = std::min(available.y, available.x * 0.45f);
 			ImGui::BeginChild("picture", ImVec2(std::max(besideControls, square), 0.0f));
 		}
@@ -451,7 +454,7 @@ namespace editor
 		}
 
 		ImGui::BeginChild("controls", ImVec2(0.0f, 0.0f)); // the rest of the dock
-		ImGui::PushItemWidth(CONTROLS_ITEM_WIDTH);
+		ImGui::PushItemWidth(ui::Scaled(CONTROLS_ITEM_WIDTH));
 		bool folderEdited =
 			ImGui::InputText("Model folder", panel.m_ModelFolder, ASSET_PATH_CAPACITY);
 

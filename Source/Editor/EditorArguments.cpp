@@ -3,11 +3,76 @@
 
 #include "Editor/AppOptions.h"
 #include "Editor/EditorHostSupport.h"
+#include "Editor/UiScale.h"
 #include "Reflect/CommandLine.h"
 #include "UI/Canvas.h"
 
 namespace editor_host
 {
+
+	// --size, --fullscreen and --ui-scale: the window and the scale of its contents. False (with *exitCode 2) for a bad value.
+	bool ParseWindowOptions(
+		const editor::AppOptions& storage,
+		HostArguments& options,
+		int* exitCode
+	)
+	{
+		if (storage.m_IsFullscreen && !storage.m_Size.empty())
+		{
+			std::fprintf(stderr, "prismlab_editor: --size and --fullscreen cannot be combined\n");
+			*exitCode = 2;
+
+			return false;
+		}
+
+		if (!storage.m_Size.empty())
+		{
+			char trailing = '\0'; // anything after the height makes the third conversion succeed
+			const int fieldCount = std::sscanf
+			(
+				storage.m_Size.c_str(),
+				"%dx%d%c",
+				&options.m_Width,
+				&options.m_Height,
+				&trailing
+			);
+
+			if (fieldCount != 2 || options.m_Width <= 0 || options.m_Height <= 0)
+			{
+				const char* const sizeText = storage.m_Size.c_str();
+				std::fprintf
+				(
+					stderr,
+					"prismlab_editor: --size expects WIDTHxHEIGHT, got '%s'\n",
+					sizeText
+				);
+
+				*exitCode = 2;
+
+				return false;
+			}
+		}
+
+		if (!storage.m_UiScale.empty() &&
+			!editor::ParseUiScale(storage.m_UiScale.c_str(), options.m_UiScale))
+		{
+			const char* const scaleText = storage.m_UiScale.c_str();
+			std::fprintf
+			(
+				stderr,
+				"prismlab_editor: --ui-scale expects a number from %.1f to %.1f, got '%s'\n",
+				static_cast<double>(editor::MIN_UI_SCALE),
+				static_cast<double>(editor::MAX_UI_SCALE),
+				scaleText
+			);
+
+			*exitCode = 2;
+
+			return false;
+		}
+
+		return true;
+	}
 
 	// Flags generated from editor::AppOptions (Source/Reflect/CommandLine.h). The pre-reflection spellings stay as aliases:
 	// Tools/scene_screenshots.py, Tools/check.py and the Android launcher use them. `storage` owns the strings that
@@ -41,6 +106,7 @@ namespace editor_host
 			{ .m_Flag = "tour-frames", .m_Target = "app.tour-frame-prefix" },
 			{ .m_Flag = "after", .m_Target = "app.screenshot-after-frames" },
 			{ .m_Flag = "size", .m_Target = "app.size" },
+			{ .m_Flag = "ui-scale", .m_Target = "app.ui-scale" },
 			{ .m_Flag = "fullscreen", .m_Target = "app.is-fullscreen" },
 			{ .m_Flag = "report-timing", .m_Target = "app.should-report-timing" },
 			{ .m_Flag = "no-frame-limit", .m_Target = "app.should-disable-frame-limit" },
@@ -127,40 +193,9 @@ namespace editor_host
 
 		options.m_ScreenshotAfterFrames = std::max(storage.m_ScreenshotAfterFrames, 1);
 
-		if (storage.m_IsFullscreen && !storage.m_Size.empty())
+		if (!ParseWindowOptions(storage, options, exitCode))
 		{
-			std::fprintf(stderr, "prismlab_editor: --size and --fullscreen cannot be combined\n");
-			*exitCode = 2;
-
 			return false;
-		}
-
-		if (!storage.m_Size.empty())
-		{
-			char trailing = '\0'; // anything after the height makes the third conversion succeed
-			const int fieldCount = std::sscanf
-			(
-				storage.m_Size.c_str(),
-				"%dx%d%c",
-				&options.m_Width,
-				&options.m_Height,
-				&trailing
-			);
-
-			if (fieldCount != 2 || options.m_Width <= 0 || options.m_Height <= 0)
-			{
-				const char* const sizeText = storage.m_Size.c_str();
-				std::fprintf
-				(
-					stderr,
-					"prismlab_editor: --size expects WIDTHxHEIGHT, got '%s'\n",
-					sizeText
-				);
-
-				*exitCode = 2;
-
-				return false;
-			}
 		}
 
 		if (!storage.m_Scene.empty())

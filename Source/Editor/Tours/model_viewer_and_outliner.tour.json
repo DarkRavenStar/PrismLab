@@ -1,0 +1,61 @@
+{
+  "m_Version": 1,
+  "m_Name": "Model Viewer, Outliner and lights",
+  "m_Description": "A walk through the panels around the graph: the Model Viewer with its models, environments, lights and shadows, the Outliner's scene tree, and the Frame Graph of the preview renderer. These steps show the panels and explain them; try each control yourself as you go.",
+  "m_Scene": "material",
+  "m_Steps": [
+    {
+      "m_Title": "The Model Viewer",
+      "m_Text": "The Model Viewer renders a model with image-based lighting: the built-in material grid, or a .gltf / .glb file from the Model list, under the procedural sky or an .hdr from the Environment list. Drag to orbit, use the wheel to zoom, double-click to reset the view.",
+      "m_OpenPanel": "model-viewer",
+      "m_Highlight": "model_viewer"
+    },
+    {
+      "m_Title": "Exposure, rotation and orbit",
+      "m_Text": "Exposure brightens or darkens the whole picture (0.1 to 8, logarithmic). Environment rotation turns the sky or the .hdr around the model (0 to 360 degrees). Orbit turns the camera slowly on its own.",
+      "m_Highlight": "model_viewer"
+    },
+    {
+      "m_Title": "Your graph on the model",
+      "m_Text": "Material source: Open material graph puts the material from the canvas on the model; edit a node and the model updates. Model materials shows the file's own materials again.",
+      "m_OpenPanel": "model-viewer-graph",
+      "m_Highlight": "model_viewer"
+    },
+    {
+      "m_Title": "Lights",
+      "m_Text": "The Lights section: Use the model's lights keeps the lights stored in the glTF file. Add your own: Directional (lux), Point or Spot (candela), each with colour, intensity, azimuth, elevation, distance and a cone for spots. Casts shadows gives a light a shadow map.",
+      "m_Highlight": "model_viewer"
+    },
+    {
+      "m_Title": "Shadows",
+      "m_Text": "The Shadows section tunes the shadow map: Depth bias and Normal bias remove shadow acne, Filter radius (PCF 0 to 3) softens the edge.",
+      "m_Highlight": "model_viewer"
+    },
+    {
+      "m_Title": "The Outliner",
+      "m_Text": "The Outliner is the model's scene tree. The checkbox hides a node and everything below it; drag a row onto another to re-parent it, or below the tree to make it a root. Right-click a row for Add child, Rename, Make root and Delete. The toolbar has its own undo and redo.",
+      "m_Highlight": "outliner"
+    },
+    {
+      "m_Title": "Transforms",
+      "m_Text": "Select a row and the Inspector shows its position, rotation and scale. A drag with a pause in it is still one undo step.",
+      "m_Highlight": "inspector"
+    },
+    {
+      "m_Title": "The Frame Graph",
+      "m_Text": "The Frame Graph panel shows how the preview renderer builds a frame: each pass is a card, links are the images and buffers passed between them. A culled pass is shown bypassed.",
+      "m_OpenPanel": "framegraph",
+      "m_Highlight": "frame_graph"
+    },
+    {
+      "m_Title": "Resources, barriers and diagnostics",
+      "m_Text": "Below the cards: the resource table with each resource's lifetime, Buffers and barriers with the state transitions the graph plans, and the diagnostics list with the attachment traffic summary.",
+      "m_Highlight": "frame_graph"
+    },
+    {
+      "m_Title": "The material preview",
+      "m_Text": "The Viewport keeps the material preview of the active graph: drag to turn the shape, double-click to reset. That is the viewer side of PrismLab; Help > Tours has more.",
+      "m_Highlight": "viewport"
+    }
+  ]
+}

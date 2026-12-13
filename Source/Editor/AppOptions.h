@@ -53,6 +53,13 @@ namespace editor
 		META_PROPERTY(tooltip = "Window or screenshot size as WIDTHxHEIGHT")
 		std::string m_Size;
 
+		META_PROPERTY
+		(
+			tooltip =
+				"UI scale from 0.5 to 4 (fonts, panels, node graph); 2 gives 3840x2160 the proportions of 1920x1080. Default: 1 headless, the display's scale in a window"
+		)
+		std::string m_UiScale;
+
 		META_PROPERTY(tooltip = "Use a borderless window covering the display")
 		bool m_IsFullscreen = false;
 

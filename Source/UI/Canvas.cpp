@@ -868,7 +868,16 @@ namespace ui
 
 		if (hasBox && state.m_ScreenSize.x > 1.0f)
 		{
-			state.m_View = FitViewToRect(fitBounds, state.m_ScreenSize, FIT_MARGIN, 1.0f);
+			// the margin is in unscaled pixels, like every screen size in the canvas
+			const f32 pixelScale = state.m_View.m_PixelScale;
+			state.m_View = FitViewToRect
+			(
+				fitBounds,
+				state.m_ScreenSize,
+				FIT_MARGIN * pixelScale,
+				1.0f,
+				pixelScale
+			);
 		}
 	}
 } // namespace ui

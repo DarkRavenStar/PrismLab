@@ -1,10 +1,7 @@
 // Source/App/EngineContext.h
-// EngineContext: what the application owns once and hands down to every system (no process globals).
-// A plain record of non-owning pointers; the application (editor main, CLI main, a test) creates the
-// JobSystem and the reflection Registry, keeps them alive, and passes this struct (or a narrower per-system context
-// built from it) to the code that needs them. Forward declarations only: including this header links nothing.
-// Built in Source/Editor/main.cpp; read by editor::Workspace and the render, asset and material systems
-// (Docs/ARCHITECTURE.md lists which layer takes which part).
+// EngineContext: the services the application creates once and hands down to every system (no process globals).
+// Non-owning pointers: the creator (editor host, CLI main, a test) keeps every target alive longer than the context.
+// Forward declarations only, so including this header links nothing. Docs/ARCHITECTURE.md lists which layer reads what.
 
 #pragma once
 
@@ -28,7 +25,7 @@ namespace app
 	struct EngineContext
 	{
 		jobs::JobSystem* m_Jobs = nullptr; // shared worker pool; never null in the editor
-		// finalized; null when the caller has no registry (some tests)
+		// immutable after startup; null in tests without reflection
 		const reflect::Registry* m_Registry = nullptr;
 		// persistent heap and per-thread scratch arenas; null = heap only
 		const core::MemoryContext* m_Memory = nullptr;

@@ -47,12 +47,21 @@ namespace ui
 	// World units on each axis: far beyond any graph, small enough that grid positions stay exact in f32.
 	inline constexpr f32 MAX_PAN_DISTANCE = 1.0e6f;
 
-	// Screen position = origin + (world - pan) * zoom. `origin` is the top-left corner of the canvas on screen.
+	// Screen position = origin + (world - pan) * zoom * pixelScale. `origin` is the top-left corner of the canvas on screen.
+	// m_Zoom is the user's zoom (1 = 100 %, limited to [MIN_ZOOM, MAX_ZOOM]); m_PixelScale is the UI scale (UI/Theme.h
+	// UiScale), the screen pixels of one unscaled pixel, so a scale-2 canvas on a 4K screen looks like a scale-1 canvas
+	// on 1080p at the same zoom. Text, geometry and hit tests all go through PixelsPerWorldUnit.
 	struct View
 	{
 		Vec2 m_Pan;
 		f32 m_Zoom = 1.0f;
+		f32 m_PixelScale = 1.0f;
 	};
+
+	inline f32 PixelsPerWorldUnit(const View& view)
+	{
+		return view.m_Zoom * view.m_PixelScale;
+	}
 
 	Vec2 WorldToScreen(const View& view, Vec2 origin, Vec2 world);
 
@@ -69,8 +78,16 @@ namespace ui
 	// The view with its pan within MAX_PAN_DISTANCE of the origin; a component that is not finite becomes 0.
 	View ClampViewPan(const View& view);
 
-	// View that shows `world` fully inside `screenSize` minus `margin` pixels; zoom clamped to [MIN_ZOOM, maxZoom].
-	View FitViewToRect(const Rect& world, Vec2 screenSize, f32 margin, f32 maxZoom);
+	// View that shows `world` fully inside `screenSize` minus `margin` pixels; zoom clamped to [MIN_ZOOM, maxZoom]. The view
+	// draws at `pixelScale` (View::m_PixelScale).
+	View FitViewToRect
+	(
+		const Rect& world,
+		Vec2 screenSize,
+		f32 margin,
+		f32 maxZoom,
+		f32 pixelScale = 1.0f
+	);
 
 	inline constexpr f32 MIN_LINK_HANDLE_LENGTH = 40.0f;
 	inline constexpr f32 MAX_LINK_HANDLE_LENGTH = 220.0f;

@@ -23,6 +23,12 @@ namespace
 	constexpr f32 LIFETIME_BAR_WIDTH = 150.0f;
 	constexpr u32 NO_TEXTURE = ~0u; // a socket name that no texture of the plan has (a buffer)
 
+	// The lifetime bar width at the UI scale (UI/Theme.h).
+	f32 LifetimeBarWidth()
+	{
+		return ui::Scaled(LIFETIME_BAR_WIDTH);
+	}
+
 	std::string FormatBytes(u64 bytes)
 	{
 		char text[32];
@@ -679,7 +685,7 @@ namespace editor
 		}
 
 		const f32 tableHeight =
-			std::max(TABLE_MIN_HEIGHT, ImGui::GetContentRegionAvail().y * 0.38f);
+			std::max(ui::Scaled(TABLE_MIN_HEIGHT), ImGui::GetContentRegionAvail().y * 0.38f);
 
 		ImGui::BeginChild
 		(
@@ -748,14 +754,14 @@ namespace editor
 				drawList->AddRectFilled
 				(
 					barOrigin,
-					ImVec2(barOrigin.x + LIFETIME_BAR_WIDTH, barOrigin.y + barHeight),
+					ImVec2(barOrigin.x + LifetimeBarWidth(), barOrigin.y + barHeight),
 					ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
 					3.0f
 				);
 
 				if (r.m_FirstCompiledPass >= 0)
 				{
-					const f32 groupWidth = LIFETIME_BAR_WIDTH / static_cast<f32>(groupCount);
+					const f32 groupWidth = LifetimeBarWidth() / static_cast<f32>(groupCount);
 					drawList->AddRectFilled
 					(
 						ImVec2
@@ -774,7 +780,7 @@ namespace editor
 					);
 				}
 
-				ImGui::Dummy(ImVec2(LIFETIME_BAR_WIDTH, barHeight));
+				ImGui::Dummy(ImVec2(LifetimeBarWidth(), barHeight));
 				ImGui::TableSetColumnIndex(5);
 
 				if (r.m_PoolSlot >= 0)

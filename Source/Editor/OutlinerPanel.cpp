@@ -14,6 +14,7 @@
 #include "Reflect/Registry.h"
 #include "Scene/ModelScene.h"
 #include "Scene/SceneJson.h"
+#include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "Undo/UndoHistory.h"
 
@@ -28,6 +29,12 @@ namespace
 	constexpr const char* RENAME_ROW_LABEL = "##rename";
 	constexpr f32 VISIBILITY_COLUMN_WIDTH = 28.0f;
 	constexpr f32 ROOT_DROP_MIN_HEIGHT = 24.0f;
+
+	// The visibility column width at the UI scale (UI/Theme.h).
+	f32 VisibilityColumnWidth()
+	{
+		return ui::Scaled(VISIBILITY_COLUMN_WIDTH);
+	}
 
 	using scene::NO_ROW;
 	using scene::NodeHandle;
@@ -391,7 +398,7 @@ namespace
 		{
 			ImGui::SameLine
 			(
-				ImGui::GetWindowWidth() - VISIBILITY_COLUMN_WIDTH - ImGui::GetStyle().ScrollbarSize
+				ImGui::GetWindowWidth() - VisibilityColumnWidth() - ImGui::GetStyle().ScrollbarSize
 			);
 
 			bool isVisible = sceneTables.m_IsVisible[row] != 0;
@@ -1099,7 +1106,9 @@ namespace editor
 			DrawTreeRows(panel);
 			panel.m_DrawnRowCount = static_cast<u32>(panel.m_RowRects.size());
 			// The empty area below the tree: drop a row here to make it a root.
-			const f32 rest = std::max(ROOT_DROP_MIN_HEIGHT, ImGui::GetContentRegionAvail().y);
+			const f32 rest =
+				std::max(ui::Scaled(ROOT_DROP_MIN_HEIGHT), ImGui::GetContentRegionAvail().y);
+
 			ImGui::InvisibleButton("##root-drop", ImVec2(-1.0f, rest));
 			ui::ItemTooltip("Drop a node here to detach it from its parent and make it a root.");
 

@@ -1,0 +1,282 @@
+// Source/Editor/Tests/UiScaleTests.cpp
+// The UI scale (Editor/UiScale.h) and what follows it, without a window:
+//   --ui-scale parsing and range, the scale a window or a headless run picks, the display scale applied once;
+//   the ImGui style rebuilt from its unscaled baseline (a second call never compounds) with fonts scaled for rasterization;
+//   the canvas view at a pixel scale: the same logical zoom draws twice as large at scale 2, screen and world round-trip,
+//   zooming keeps the point under the cursor, and a fit gives a 4K canvas at scale 2 the proportions of 1080p at scale 1;
+//   the stress picture's render size: the area it is shown in, tracked within its 4K range.
+#include <cmath>
+
+#include "doctest/doctest.h"
+#include "imgui.h"
+
+#include "Editor/StressPanel.h"
+#include "Editor/UiScale.h"
+#include "Render/PanelRenderSize.h"
+#include "UI/CanvasMath.h"
+#include "UI/Theme.h"
+
+using namespace editor;
+
+namespace
+{
+	constexpr f32 EPSILON = 1.0e-4f;
+	constexpr f32 SCALE_4K = 2.0f; // 3840 x 2160 at the proportions of 1920 x 1080
+	constexpr f32 WINDOWS_150_PERCENT = 1.5f;
+	constexpr f32 RETINA_DENSITY = 2.0f;
+
+	bool IsNear(f32 a, f32 b)
+	{
+		return std::fabs(a - b) <= EPSILON;
+	}
+
+	// Runs the tracker for `frames` updates of one requested size.
+	void Settle(render::PanelRenderSizeTracker& tracker, u32 width, u32 height, u32 frames)
+	{
+		for (u32 i = 0; i < frames; ++i)
+		{
+			render::UpdatePanelRenderSize
+			(
+				tracker,
+				width,
+				height,
+				STRESS_PICTURE_WIDTH,
+				STRESS_PICTURE_HEIGHT
+			);
+		}
+	}
+} // namespace
+
+TEST_CASE("UiScaleParsesNumbersInItsRangeOnly")
+{
+	f32 scale = 0.0f;
+	CHECK(ParseUiScale("2", scale));
+	CHECK(scale == 2.0f);
+	CHECK(ParseUiScale("1.25", scale));
+	CHECK(scale == 1.25f);
+	CHECK(ParseUiScale("0.5", scale));
+	CHECK(ParseUiScale("4.0", scale));
+	CHECK(scale == MAX_UI_SCALE);
+
+	scale = 1.5f;
+	CHECK_FALSE(ParseUiScale("", scale));
+	CHECK_FALSE(ParseUiScale(nullptr, scale));
+	CHECK_FALSE(ParseUiScale("0.49", scale));
+	CHECK_FALSE(ParseUiScale("4.01", scale));
+	CHECK_FALSE(ParseUiScale("0", scale));
+	CHECK_FALSE(ParseUiScale("-1", scale));
+	CHECK_FALSE(ParseUiScale("2x", scale));
+	CHECK_FALSE(ParseUiScale("two", scale));
+	CHECK_FALSE(ParseUiScale("nan", scale));
+	CHECK_FALSE(ParseUiScale("inf", scale));
+	CHECK(scale == 1.5f); // a refused text leaves the scale alone
+
+	CHECK(IsValidUiScale(MIN_UI_SCALE));
+	CHECK(IsValidUiScale(MAX_UI_SCALE));
+	CHECK_FALSE(IsValidUiScale(NO_UI_SCALE));
+	CHECK_FALSE(IsValidUiScale(std::nanf("")));
+}
+
+TEST_CASE("UiScaleAppliesTheDisplayScaleOnceAndHeadlessRunsStayAtOne")
+{
+	// Windows: pixel coordinates (density 1), the content scale is the UI scale.
+	CHECK(IsNear(DisplayUiScale(WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
+	// macOS / Wayland HiDPI: the density is already applied through the framebuffer scale, so it is divided out.
+	CHECK(IsNear(DisplayUiScale(RETINA_DENSITY, RETINA_DENSITY), 1.0f));
+	CHECK(IsNear
+	(
+		DisplayUiScale(RETINA_DENSITY * WINDOWS_150_PERCENT, RETINA_DENSITY),
+		WINDOWS_150_PERCENT
+	));
+
+	// Nonsense from the platform counts as 1; the result stays in range.
+	CHECK(IsNear(DisplayUiScale(0.0f, 0.0f), 1.0f));
+	CHECK(IsNear(DisplayUiScale(std::nanf(""), 1.0f), 1.0f));
+	CHECK(IsNear(DisplayUiScale(10.0f, 1.0f), MAX_UI_SCALE));
+	CHECK(IsNear(DisplayUiScale(0.1f, 1.0f), MIN_UI_SCALE));
+
+	// An explicit scale wins everywhere; a headless run is deterministic whatever the display says.
+	CHECK(IsNear(ResolveUiScale(SCALE_4K, true, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
+	CHECK(IsNear(ResolveUiScale(SCALE_4K, false, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
+	CHECK(IsNear(ResolveUiScale(NO_UI_SCALE, true, WINDOWS_150_PERCENT, 1.0f), HEADLESS_UI_SCALE));
+	CHECK(IsNear(ResolveUiScale(NO_UI_SCALE, false, WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT)
+	);
+}
+
+TEST_CASE("ScaledStyleStartsFromTheUnscaledBaselineEveryTime")
+{
+	ui::Context context;
+	ImGuiStyle baseline;
+	ui::ApplyScaledStyle(context, baseline, 1.0f);
+
+	ImGuiStyle style;
+	ui::ApplyScaledStyle(context, style, SCALE_4K);
+	CHECK(IsNear(ui::UiScale(context), SCALE_4K));
+	// Fonts are rasterized at their final size: the base size stays, the DPI factor carries the scale.
+	CHECK(IsNear(style.FontSizeBase, baseline.FontSizeBase));
+	CHECK(IsNear(style.FontScaleDpi, SCALE_4K));
+	CHECK(IsNear(style.FramePadding.y, std::trunc(baseline.FramePadding.y * SCALE_4K)));
+	CHECK(IsNear(style.WindowRounding, std::trunc(baseline.WindowRounding * SCALE_4K)));
+	CHECK(style.Colors[ImGuiCol_WindowBg].x == baseline.Colors[ImGuiCol_WindowBg].x);
+
+	// Applying the same scale again, or going back to 1, never compounds.
+	const ImVec2 padding = style.WindowPadding;
+	ui::ApplyScaledStyle(context, style, SCALE_4K);
+	CHECK(IsNear(style.WindowPadding.x, padding.x));
+	CHECK(IsNear(style.FontScaleDpi, SCALE_4K));
+	ui::ApplyScaledStyle(context, style, 1.0f);
+	CHECK(IsNear(style.WindowPadding.x, baseline.WindowPadding.x));
+	CHECK(IsNear(style.FontScaleDpi, 1.0f));
+	CHECK(IsNear(ui::UiScale(context), 1.0f));
+
+	// Scaled reads the current context.
+	ui::SetCurrentContext(&context);
+	ui::ApplyScaledStyle(context, style, SCALE_4K);
+	CHECK(IsNear(ui::Scaled(10.0f), 20.0f));
+	ui::SetCurrentContext(nullptr);
+}
+
+TEST_CASE("CanvasViewAtAPixelScaleDrawsLargerAndHitsTheSamePoints")
+{
+	const ui::Vec2 origin = { .x = 100.0f, .y = 50.0f };
+	const ui::Vec2 world = { .x = 30.0f, .y = -12.0f };
+	ui::View small;
+	small.m_Pan = { .x = 10.0f, .y = 4.0f };
+	small.m_Zoom = 0.8f;
+	ui::View large = small;
+	large.m_PixelScale = SCALE_4K;
+
+	// The same logical zoom draws twice as large: geometry and text sizes (both PixelsPerWorldUnit) follow.
+	CHECK(IsNear(ui::PixelsPerWorldUnit(large), ui::PixelsPerWorldUnit(small) * SCALE_4K));
+	const ui::Vec2 smallScreen = ui::WorldToScreen(small, origin, world);
+	const ui::Vec2 largeScreen = ui::WorldToScreen(large, origin, world);
+	CHECK(IsNear(largeScreen.x - origin.x, (smallScreen.x - origin.x) * SCALE_4K));
+	CHECK(IsNear(largeScreen.y - origin.y, (smallScreen.y - origin.y) * SCALE_4K));
+
+	// Hit tests run in world space: the screen point maps back to the same world point.
+	const ui::Vec2 back = ui::ScreenToWorld(large, origin, largeScreen);
+	CHECK(IsNear(back.x, world.x));
+	CHECK(IsNear(back.y, world.y));
+
+	// The visible world of a 2x larger screen at scale 2 is the same as the 1x screen at scale 1.
+	const ui::Vec2 screen1080 = { .x = 1920.0f, .y = 1080.0f };
+	const ui::Rect visible1080 = ui::VisibleWorldRect(small, screen1080);
+	const ui::Rect visible4K = ui::VisibleWorldRect(large, screen1080 * SCALE_4K);
+	CHECK(IsNear(visible4K.max.x, visible1080.max.x));
+	CHECK(IsNear(visible4K.max.y, visible1080.max.y));
+
+	// Zooming at the cursor keeps the world point under it and the pixel scale.
+	const ui::Vec2 cursor = { .x = 640.0f, .y = 300.0f };
+	const ui::Vec2 anchor = ui::ScreenToWorld(large, origin, cursor);
+	const ui::View zoomed = ui::ZoomAtCursor(large, origin, cursor, 3.0f);
+	CHECK(IsNear(zoomed.m_PixelScale, SCALE_4K));
+	CHECK(zoomed.m_Zoom > large.m_Zoom);
+	const ui::Vec2 anchorAfter = ui::ScreenToWorld(zoomed, origin, cursor);
+	CHECK(IsNear(anchorAfter.x, anchor.x));
+	CHECK(IsNear(anchorAfter.y, anchor.y));
+}
+
+TEST_CASE("CanvasFitAt4KScaleTwoMatches1080pScaleOne")
+{
+	const ui::Rect graph =
+	{ .min = { .x = -200.0f, .y = -100.0f },
+							 .max = { .x = 1400.0f, .y = 600.0f } };
+
+	const f32 margin = 48.0f;
+	const ui::Vec2 screen1080 = { .x = 1200.0f, .y = 700.0f };
+	const ui::View fit1080 = ui::FitViewToRect(graph, screen1080, margin, 1.0f);
+	const ui::View fit4K =
+		ui::FitViewToRect(graph, screen1080 * SCALE_4K, margin * SCALE_4K, 1.0f, SCALE_4K);
+
+	// Same logical zoom and pan: the graph fills the 4K canvas exactly as it fills the 1080p one.
+	CHECK(IsNear(fit4K.m_PixelScale, SCALE_4K));
+	CHECK(IsNear(fit4K.m_Zoom, fit1080.m_Zoom));
+	CHECK(IsNear(fit4K.m_Pan.x, fit1080.m_Pan.x));
+	CHECK(IsNear(fit4K.m_Pan.y, fit1080.m_Pan.y));
+	// The zoom limits stay logical: a scale-2 fit of a tiny graph stops at 100 %, not 50 %.
+	const ui::Rect tiny =
+	{
+		.min = { .x = 0.0f, .y = 0.0f },
+		.max = { .x = 10.0f, .y = 10.0f },
+	};
+
+	CHECK(IsNear(ui::FitViewToRect(tiny, screen1080, margin, 1.0f, SCALE_4K).m_Zoom, 1.0f));
+}
+
+TEST_CASE("StressPictureIsRequestedAtTheSizeItIsShownAt")
+{
+	StressPanel panel;
+	panel.m_PictureAreaWidth = 1200;
+	panel.m_PictureAreaHeight = 500;
+
+	// Map mode, not in the Viewport: no picture is shown, so no size is asked for.
+	panel.m_DisplayMode = 0;
+	panel.m_ShowsInViewport = false;
+	StressPictureSize size = StressPictureRequest(panel, 3000, 1600);
+	CHECK(size.m_Width == 0);
+	CHECK(size.m_Height == 0);
+
+	// 3D in the panel: the panel's area.
+	panel.m_DisplayMode = 1;
+	size = StressPictureRequest(panel, 3000, 1600);
+	CHECK(size.m_Width == 1200);
+	CHECK(size.m_Height == 500);
+
+	// Also in a larger Viewport: the larger area, so neither is stretched up.
+	panel.m_ShowsInViewport = true;
+	size = StressPictureRequest(panel, 3000, 1600);
+	CHECK(size.m_Width == 3000);
+	CHECK(size.m_Height == 1600);
+	size = StressPictureRequest(panel, 800, 400);
+	CHECK(size.m_Width == 1200);
+
+	// Only in the Viewport (map in the panel).
+	panel.m_DisplayMode = 0;
+	size = StressPictureRequest(panel, 800, 400);
+	CHECK(size.m_Width == 800);
+	CHECK(size.m_Height == 400);
+}
+
+TEST_CASE("StressPictureSizeFollowsItsAreaUpTo4KWithHysteresis")
+{
+	render::PanelRenderSizeTracker tracker = MakeStressPictureSizeTracker();
+	// Unknown area: the default 640 x 360.
+	CHECK(render::UpdatePanelRenderSize(tracker, 0, 0, STRESS_PICTURE_WIDTH, STRESS_PICTURE_HEIGHT)
+	);
+
+	CHECK(tracker.m_CurrentWidth == STRESS_PICTURE_WIDTH);
+	CHECK(tracker.m_CurrentHeight == STRESS_PICTURE_HEIGHT);
+
+	// A 4K Viewport is taken 1:1 once it has settled, not on its first frame.
+	CHECK_FALSE(render::UpdatePanelRenderSize
+	(
+		tracker,
+		3840,
+		2160,
+		STRESS_PICTURE_WIDTH,
+		STRESS_PICTURE_HEIGHT
+	));
+
+	Settle(tracker, 3840, 2160, render::PANEL_RENDER_SETTLE_FRAMES);
+	CHECK(tracker.m_CurrentWidth == 3840);
+	CHECK(tracker.m_CurrentHeight == 2160);
+
+	// A splitter jiggle smaller than the hysteresis changes nothing.
+	Settle
+	(
+		tracker,
+		3840 - render::PANEL_RENDER_HYSTERESIS_PIXELS / 2,
+		2160,
+		render::PANEL_RENDER_SETTLE_FRAMES * 2
+	);
+
+	CHECK(tracker.m_CurrentWidth == 3840);
+
+	// Larger than 4K is capped per side; tiny is raised to the minimum.
+	Settle(tracker, 7680, 4320, render::PANEL_RENDER_SETTLE_FRAMES);
+	CHECK(tracker.m_CurrentWidth == STRESS_PICTURE_MAX_SIDE);
+	CHECK(tracker.m_CurrentHeight == STRESS_PICTURE_MAX_SIDE);
+	Settle(tracker, 10, 10, render::PANEL_RENDER_SETTLE_FRAMES);
+	CHECK(tracker.m_CurrentWidth == STRESS_PICTURE_MIN_SIDE);
+	CHECK(tracker.m_CurrentHeight == STRESS_PICTURE_MIN_SIDE);
+}

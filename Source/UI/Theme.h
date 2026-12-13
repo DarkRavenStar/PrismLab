@@ -77,6 +77,9 @@ namespace ui
 	struct Context
 	{
 		Fonts m_Fonts;
+		// UI scale (1 = the sizes written in the code): fonts, style sizes, canvas geometry and fixed panel sizes are
+		// multiplied by it. Set with ApplyScaledStyle; read with UiScale and Scaled.
+		f32 m_Scale = 1.0f;
 	};
 
 	// The context the calls without a `Context&` parameter use; never null. Until SetCurrentContext is called it is a built-in one.
@@ -130,4 +133,21 @@ namespace ui
 
 	// Fills an ImGuiStyle (geometry and colours) from the palette.
 	void ApplyStyle(ImGuiStyle& style);
+
+	// Rebuilds `style` from an unscaled ImGuiStyle and the palette, then scales every size by `scale` (ImGuiStyle::ScaleAllSizes)
+	// and the fonts through style.FontScaleDpi: Dear ImGui 1.93 rasterizes each glyph at its final pixel size, so text stays
+	// sharp. Starting from the unscaled style every time means a second call never compounds the first. Also stores `scale`
+	// in `context` (UiScale). Call between frames.
+	void ApplyScaledStyle(Context& context, ImGuiStyle& style, f32 scale);
+
+	// The UI scale of the current context, and of `context`.
+	f32 UiScale();
+
+	f32 UiScale(const Context& context);
+
+	// A size written in the code for scale 1 (pixels), at the current context's scale.
+	inline f32 Scaled(f32 pixels)
+	{
+		return pixels * UiScale();
+	}
 } // namespace ui

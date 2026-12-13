@@ -12,8 +12,8 @@
 namespace render
 {
 	inline constexpr u32 PANEL_RENDER_MIN_SIZE = 64; // pixels per side
-	// pixels per side: caps the memory and fill cost of a large panel
-	inline constexpr u32 PANEL_RENDER_MAX_SIZE = 2048;
+	// pixels per side: caps the memory and fill cost of a large panel; a 3840-wide (4K UHD) panel still renders 1:1
+	inline constexpr u32 PANEL_RENDER_MAX_SIZE = 3840;
 	// sides are rounded to the nearest multiple of this
 	inline constexpr u32 PANEL_RENDER_ALIGNMENT = 8;
 	// A change smaller than this on both sides is ignored.

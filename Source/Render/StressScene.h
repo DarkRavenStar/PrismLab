@@ -29,7 +29,6 @@ namespace render
 		META_PROPERTY(tooltip = "Seed of the deterministic placement")
 		u32 m_Seed = 1;
 
-		// lattice spacing in world units
 		META_PROPERTY(min = 0.5f, max = 100.0f, tooltip = "Lattice spacing in world units")
 		f32 m_Spacing = 2.0f;
 	};
