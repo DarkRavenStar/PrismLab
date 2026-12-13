@@ -11,10 +11,10 @@ metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.
 
 if(ANDROID OR PRISMLAB_OHOS_APP)
     # The SDL host of the app package loads libmain.so and calls SDL_main (main() with SDL_main.h).
-    add_library(prismlab_editor SHARED main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
+    add_library(prismlab_editor SHARED main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
     set_target_properties(prismlab_editor PROPERTIES OUTPUT_NAME main)
 else()
-    add_executable(prismlab_editor main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
+    add_executable(prismlab_editor main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp SelfTest.cpp MsdfTextHost.cpp EditorGpu.cpp StressGpu.cpp ModelViewerGpu.cpp)
 endif()
 if(NOT ANDROID AND NOT PRISMLAB_OHOS_APP)
     add_executable(prismlab_preview_cache PreviewCacheTool.cpp)
@@ -128,6 +128,10 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     if(TARGET prismlab_render_shaders)  # without Python no shader target exists and configure must not fail
         add_dependencies(prismlab_editor_gpu_tests prismlab_render_shaders)
     endif()
+    # The parallel PNG writer of --tour-frames and --selftest-frames (no window, no GPU).
+    engine_add_tests(prismlab_editor_frame_sequence_tests SOURCES Tests/FrameSequenceTests.cpp FrameSequence.cpp
+        LIBS engine::core engine::jobs ${PRISMLAB_SDL_TARGET})
+    target_include_directories(prismlab_editor_frame_sequence_tests PRIVATE ..)
     add_test(NAME prismlab_editor_gpu_tests COMMAND prismlab_editor_gpu_tests)
     set_tests_properties(prismlab_editor_gpu_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 RESOURCE_LOCK gpu)
 endif()

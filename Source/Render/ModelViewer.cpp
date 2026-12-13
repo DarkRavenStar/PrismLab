@@ -99,7 +99,7 @@ namespace render
 		constexpr u32 SAMPLER_SLOT_FIRST_EXTENSION =
 			PBR_ENVIRONMENT_FIRST_REGISTER + PBR_ENVIRONMENT_REGISTER_COUNT;
 		static_assert(PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == SAMPLER_SLOT_FIRST_EXTENSION);
-		static_assert(PbrRegisterOfSlot(PBR_SLOT_THICKNESS) + 1 == PBR_MODEL_SAMPLER_COUNT);
+		static_assert(PbrRegisterOfSlot(PBR_SLOT_SHEEN) + 1 == PBR_MODEL_SAMPLER_COUNT);
 		constexpr u32 FRAGMENT_UNIFORM_COUNT_MODEL = 2; // frame constants, material constants
 		// the transmission pass's own constants
 		constexpr u32 FRAGMENT_UNIFORM_SLOT_TRANSMISSION = 2;
@@ -2577,7 +2577,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 			);
 		}
 
-		// Records the batches of a camera pass: model materials (constants, 13 textures with their own samplers) or the graph
+		// Records the batches of a camera pass: model materials (constants, PBR_TEXTURE_SLOT_COUNT textures with their own samplers) or the graph
 		// material. The camera goes in once per pass (the background's push serves the opaque draws), the frame data once per
 		// pipeline bind, a model material only when a batch has another one than the batch before, the graph material's
 		// textures once; the instance transforms come from the instance buffer, bound once. Pushes and bindings last until the

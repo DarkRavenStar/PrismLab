@@ -189,6 +189,8 @@ namespace
 		std::string m_CullMode = "cpu"; // --cull cpu|gpu|auto
 		// --occlusion on|off: two-phase Hi-Z occlusion culling (needs the GPU culling path)
 		bool m_IsOcclusionOn = false;
+		// An unknown option, or one without its value: a usage error (exit code 2)
+		bool m_HasUnknownOption = false;
 		// --frame-graph: print the frame graph plan of the last frame
 		bool m_PrintFrameGraph = false;
 		// --packed-instances on|off: the 32-byte instance record (Renderer.h)
@@ -224,6 +226,46 @@ namespace
 		count = static_cast<u32>(value);
 
 		return true;
+	}
+
+	// The options only the GPU stress path reads: the CPU benchmark (--scene stress --bench without --screenshot) opens no device
+	// and rejects them instead of dropping them.
+	const char* const GPU_ONLY_STRESS_OPTIONS[] =
+	{
+		"--backend",
+		"--cull",
+		"--occlusion",
+		"--packed-instances",
+		"--frame-graph",
+		"--particles",
+		"--models",
+		"--supersample",
+		"--frame-slots",
+		"--disable-tier",
+	};
+
+	// The first GPU-only stress option on the command line, or null.
+	const char* FirstGpuOnlyStressOption(int argc, char** argv)
+	{
+		for (int i = 1; i < argc; ++i)
+		{
+			for (const char* name : GPU_ONLY_STRESS_OPTIONS)
+			{
+				if (std::strcmp(argv[i], name) == 0)
+				{
+					return name;
+				}
+			}
+		}
+
+		return nullptr;
+	}
+
+	// An unknown option, or one without its value: reported here, and the run ends with exit code 2 (RunTool).
+	void ReportUnknownOption(FormatOptions& options, const std::string& arg)
+	{
+		std::fprintf(stderr, "prismlab_render: unknown or incomplete option %s\n", arg.c_str());
+		options.m_HasUnknownOption = true;
 	}
 
 	FormatOptions ParseOptions(int argc, char** argv)
@@ -477,12 +519,7 @@ namespace
 			}
 			else
 			{
-				std::fprintf
-				(
-					stderr,
-					"prismlab_render: unknown or incomplete option %s\n",
-					arg.c_str()
-				);
+				ReportUnknownOption(options, arg);
 			}
 		}
 
@@ -2574,36 +2611,82 @@ namespace
 
 		return ok ? 0 : 1;
 	}
+	// The argument errors found before any work: exit code 2 with a message, or 0.
+	int CheckUsage(const FormatOptions& options)
+	{
+		if (options.m_HasUnknownOption)
+		{
+			std::fprintf
+			(
+				stderr,
+				"prismlab_render: usage error; the options are listed in Docs/RUNNING.md\n"
+			);
+
+			return 2;
+		}
+
+		if (options.m_HasBadInstanceCount)
+		{
+			std::fprintf
+			(
+				stderr,
+				"prismlab_render: --instances must be a number from 0 to %u\n",
+				MAX_INSTANCE_COUNT
+			);
+
+			return 2;
+		}
+
+		if (options.m_MeshCount > MAX_MESHES)
+		{
+			std::fprintf(stderr, "prismlab_render: --meshes must be at most %u\n", MAX_MESHES);
+
+			return 2;
+		}
+
+		if (options.m_WasMeshesSpecified && options.m_Models != nullptr)
+		{
+			std::fprintf(stderr, "prismlab_render: --meshes cannot be used with --models\n");
+
+			return 2;
+		}
+
+		return 0;
+	}
+
+	// --scene stress: the GPU path, or with --bench (and no --screenshot) the CPU benchmark, which opens no device and so
+	// refuses an option of the GPU path (`gpuOnlyOption`) instead of silently dropping it.
+	int RunStressScene(const FormatOptions& options, const char* gpuOnlyOption)
+	{
+		if (!options.m_IsBenchmark || options.m_ScreenshotPath != nullptr)
+		{
+			return RunStressGpu(options);
+		}
+
+		if (gpuOnlyOption != nullptr)
+		{
+			std::fprintf
+			(
+				stderr,
+				"prismlab_render: --scene stress --bench is the CPU benchmark (no GPU device) and cannot use %s; "
+				"add --screenshot out.png for the GPU path, or drop the option\n",
+				gpuOnlyOption
+			);
+
+			return 2;
+		}
+
+		return RunStressBench(options);
+	}
 } // namespace
 
 int RunTool(int argc, char** argv)
 {
 	const FormatOptions options = ParseOptions(argc, argv);
 
-	if (options.m_HasBadInstanceCount)
+	if (const int usageError = CheckUsage(options); usageError != 0)
 	{
-		std::fprintf
-		(
-			stderr,
-			"prismlab_render: --instances must be a number from 0 to %u\n",
-			MAX_INSTANCE_COUNT
-		);
-
-		return 2;
-	}
-
-	if (options.m_MeshCount > MAX_MESHES)
-	{
-		std::fprintf(stderr, "prismlab_render: --meshes must be at most %u\n", MAX_MESHES);
-
-		return 2;
-	}
-
-	if (options.m_WasMeshesSpecified && options.m_Models != nullptr)
-	{
-		std::fprintf(stderr, "prismlab_render: --meshes cannot be used with --models\n");
-
-		return 2;
+		return usageError;
 	}
 
 	if (options.m_PrintCapabilities)
@@ -2700,9 +2783,7 @@ int RunTool(int argc, char** argv)
 
 	if (options.m_Scene != nullptr && std::strcmp(options.m_Scene, "stress") == 0)
 	{
-		return (options.m_IsBenchmark && options.m_ScreenshotPath == nullptr)
-			? RunStressBench(options)
-			: RunStressGpu(options);
+		return RunStressScene(options, FirstGpuOnlyStressOption(argc, argv));
 	}
 
 	std::fprintf

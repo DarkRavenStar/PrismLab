@@ -12,6 +12,8 @@
 
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeClipboard.h"
 #include "Reflect/Registry.h"
@@ -289,6 +291,38 @@ namespace
 		isGridShown = context.m_Case.m_IsStartRight;
 
 		return isChanged;
+	}
+
+	// A one-step tour (no command, no highlight): only the Tour window is drawn, over the graph.
+	void PreTourWindowPlacement(TestContext& context, i32 caseFrame)
+	{
+		if (caseFrame != 0)
+		{
+			return;
+		}
+
+		TourFile file;
+		file.m_Name = "Self test";
+		file.m_Steps.push_back(TourStep{
+			.m_Title = "Placement",
+			.m_Text = "The Tour window sits over the graph, not over a panel." });
+
+		TourRun& run = context.m_Workspace.m_Tour;
+		StartTour(run, file, false);
+		BeginTour(run, *context.m_Workspace.m_Document);
+		TourNext(run, *context.m_Workspace.m_Document);
+	}
+
+	// Regression: the Tour window sat over the Inspector, whose clipped text lines showed around its edges. It must lie
+	// wholly inside the Graph window, which no text panel shares.
+	bool PostTourWindowPlacement(TestContext& context)
+	{
+		const ImGuiWindow* tour = ImGui::FindWindowByName("Tour");
+		const ImGuiWindow* graph = ImGui::FindWindowByName("Graph");
+		StopTour(context.m_Workspace.m_Tour);
+
+		return tour != nullptr && graph != nullptr && tour->WasActive &&
+			graph->Rect().Contains(tour->Rect());
 	}
 
 	enum class ViewToggle
@@ -3812,6 +3846,10 @@ namespace
 		  .m_FrameCount = 11,
 		  .m_Pre = PreViewGridMenu,
 		  .m_Post = PostViewGridMenu },
+		{ .m_Name = "tour: the Tour window lies inside the graph, clear of the panels",
+		  .m_FrameCount = 4,
+		  .m_Pre = PreTourWindowPlacement,
+		  .m_Post = PostTourWindowPlacement },
 		{ .m_Name = "main menu: undo",
 		  .m_FrameCount = 11,
 		  .m_Pre = PreMainMenuCommand<PaletteCase::UNDO>,

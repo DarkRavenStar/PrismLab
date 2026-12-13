@@ -189,8 +189,7 @@ const render::GpuCullingProbe probe = render::ProbeGpuCulling(device, shaderDir)
 `prismlab_render_gpu_cull_gpu_tests` checks that the GPU visible set equals the CPU one, also for the two occlusion phases when the depth test hides nothing.
 [Benchmarks/Render.md](../Benchmarks/Render.md) covers what SDL GPU can and cannot express.
 It also has the numbers at 10k to 1M instances and the instance count at which the GPU path pays.
-The probe never recommends the GPU path on mobile platforms.
-It has not been measured on a device.
+The probe recommends the GPU path wherever the compute pipelines are created and the device has indirect draw, mobile platforms included: on a Pixel 6 Pro (Mali-G78) at 10,000 instances it was 3.6x faster in wall time than the CPU path ([Benchmarks/Render.md](../Benchmarks/Render.md)).
 
 ## Hi-Z occlusion culling ([Occlusion.h](../../Source/Render/Occlusion.h), [Shaders/Hiz.hlsl](../../Source/Render/Shaders/Hiz.hlsl), [Shaders/Cull.hlsl](../../Source/Render/Shaders/Cull.hlsl))
 
@@ -442,7 +441,8 @@ The vertex constants are two blocks: the camera (128 bytes, vertex slot 0) goes 
 `ModelViewer::m_FrameCost` counts the draws, the pushes and the bytes of the last `ViewerRender`.
 Not done:
 
-- KHR_materials_sheen, iridescence, anisotropy, diffuse transmission and unlit. The importer warns about them.
+- KHR_materials_iridescence, anisotropy, diffuse transmission and unlit. The importer warns about them.
+- A sheen whose colour and roughness are in two different images: the colour image is imported, the roughness one is not (warned). The transmission pass reads no sheen texture (its scene colour takes that sampler register), so a transmissive sheen uses its factors.
 - Transmissive surfaces seen through other transmissive surfaces: the refracted picture is the opaque scene only (a glass behind a glass is not in it).
 - Order-independent transparency. Blended surfaces are sorted per instance, not per triangle.
 - Skins and animation.
@@ -529,6 +529,7 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
 | `KHR_materials_ior` | `m_Ior` | `DielectricF0FromIor`: reflectance `((ior - 1) / (ior + 1))^2` replaces the fixed 0.04 |
 | `KHR_materials_specular` | factor, colour, two textures | dielectric `F0 = min(f0(ior) x specularColor, 1) x specular`, `F90 = specular`; the metal blend and the direct and image based specular use both |
 | `KHR_materials_clearcoat` | factor, roughness, three textures | `ShadePbrSurface` in [Shaders/PbrLighting.hlsli](../../Source/Render/Shaders/PbrLighting.hlsli): a second specular lobe (index of refraction 1.5, its own roughness and normal) from the image based lighting and every direct light; the layers below are dimmed by `1 - coat x Fresnel(coat normal . view)` |
+| `KHR_materials_sheen` | colour, roughness, one texture (rgb colour, alpha roughness) | a fibre layer over the base in [Shaders/PbrLighting.hlsli](../../Source/Render/Shaders/PbrLighting.hlsli): the "Charlie" distribution with Estevez and Kulla's visibility for every direct light, the environment blurred to the sheen roughness for the image based part; its directional albedo `E` (a 16 x 16 table from [Tools/sheen_albedo_table.py](../../Tools/sheen_albedo_table.py)) weights that part and dims the layers below by `1 - max(sheen colour) x E` |
 
 The `Viewer` pass draws the opaque and masked instances front to back (`SortFrontToBack`), so the depth test can reject hidden pixels before they are shaded.
 All single-sided instances come before the double-sided ones, because the two have their own pipelines.
@@ -542,11 +543,13 @@ Texture registers of the model pixel shader:
 - `t0..t4`: base colour, metal-rough, normal, occlusion, emissive.
 - `t5..t7`: environment (specular cube, BRDF table, shadow map).
 - `t8..t12`: specular, specular colour, clearcoat, clearcoat roughness, clearcoat normal.
+- `t13..t14`: transmission, thickness.
+- `t15`: sheen (the transmission pass reads its scene colour here instead).
 
-That makes 13 samplers (`PbrRegisterOfSlot`).
+That makes 16 samplers (`PbrRegisterOfSlot`), the most SDL GPU allows in one shader stage.
 
 Not every material needs every part of the shader.
-`PackPbrMaterial` writes feature bits (`PBR_FEATURE_*`) into the fourth component of `m_Dielectric`: a normal map, the specular textures, a clearcoat, and a clearcoat normal map.
+`PackPbrMaterial` writes feature bits (`PBR_FEATURE_*`) into the fourth component of `m_Dielectric`: a normal map, the specular textures, a clearcoat, a clearcoat normal map, a transmission, and a sheen (with its texture's colour and roughness).
 Without a bit `PSModel` skips the samples of that part, and for the two normal maps also the tangent frame; the surface then takes its geometric normal.
 The bits are the same for every pixel of a draw, so the branches do not diverge and the samples inside them keep their derivatives.
 All textures stay bound, and the model pipelines are the same for every combination.

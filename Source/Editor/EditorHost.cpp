@@ -42,6 +42,7 @@
 #include "Editor/DocumentFile.h"
 #include "Editor/EditorGpu.h"
 #include "Editor/EditorHostSupport.h"
+#include "Editor/FrameSequence.h"
 #include "Editor/MaterialXFile.h"
 #include "Editor/ModelViewerGpu.h"
 #include "Editor/MsdfTextHost.h"
@@ -464,6 +465,7 @@ namespace
 		bool m_IsRunning = true;
 		bool m_IsBackgrounded = false;
 		bool m_HasScreenshotFailed = false;
+		editor::FrameSequenceWriter m_FrameSequence; // --tour-frames, --selftest-frames
 		std::vector<float> m_CanvasMillis;
 		std::vector<float> m_FrameMillis;
 		u32 m_VisibleNodeCount = 0;
@@ -1975,24 +1977,20 @@ namespace
 			}
 		}
 
-		for (int copy = 0; copy < copies; ++copy)
-		{
-			char frameNumber[32];
-			std::snprintf
+		// One read-back per frame; the copies share one PNG encoded on a job (FrameSequence.h).
+		const u32 firstNumber = static_cast<u32>(loop.m_RecordedFrameCount) + 1;
+		loop.m_RecordedFrameCount += copies;
+
+		if (!editor::QueueSequenceFrame
 			(
-				frameNumber,
-				sizeof(frameNumber),
-				"%06d.png",
-				++loop.m_RecordedFrameCount
-			);
-
-			const std::string framePath = std::string(framePrefix) + frameNumber;
-
-			if (!editor::SaveScreenshot(host.m_Window.m_Renderer, framePath.c_str()))
-			{
-				loop.m_HasScreenshotFailed = true;
-				break;
-			}
+				loop.m_FrameSequence,
+				host.m_Window.m_Renderer,
+				framePrefix,
+				firstNumber,
+				static_cast<u32>(copies)
+			))
+		{
+			loop.m_HasScreenshotFailed = true;
 		}
 	}
 
@@ -2348,7 +2346,35 @@ namespace
 		LoadHostSettings(host, settingsPath);
 		FrameLoop loop;
 		InitFrameLoop(host, loop, plotNames);
+		editor::InitFrameSequenceWriter(loop.m_FrameSequence, host.m_Jobs);
 		RunFrameLoop(host, loop);
+
+		// The last pictures of a recording are still encoding on jobs.
+		const u32 sequencePictures = loop.m_FrameSequence.m_PictureCount;
+		const f64 ticksPerSecond = static_cast<f64>(SDL_GetPerformanceFrequency());
+		const f64 sequenceCallerSeconds =
+			static_cast<f64>(loop.m_FrameSequence.m_CallerTicks) / ticksPerSecond;
+		const f64 sequenceWaitSeconds =
+			static_cast<f64>(loop.m_FrameSequence.m_WaitTicks) / ticksPerSecond;
+
+		if (!editor::FinishFrameSequence(loop.m_FrameSequence))
+		{
+			std::printf("frame sequence FAILED: a picture could not be written\n");
+			loop.m_HasScreenshotFailed = true;
+		}
+		else if (sequencePictures > 0)
+		{
+			std::printf
+			(
+				"frame sequence: %u files from %u pictures; the frame loop spent %.1f s reading back and handing over, "
+				"%.1f s of it waiting for an encoder\n",
+				loop.m_FrameSequence.m_WrittenFileCount,
+				sequencePictures,
+				sequenceCallerSeconds,
+				sequenceWaitSeconds
+			);
+		}
+
 		EndFrameLoop(host, loop);
 		// read while SDL is still running
 		const char* const videoDriverName = SDL_GetCurrentVideoDriver();

@@ -30,6 +30,9 @@ namespace render
 		PBR_SLOT_CLEARCOAT_NORMAL,
 		PBR_SLOT_TRANSMISSION,
 		PBR_SLOT_THICKNESS,
+		// KHR_materials_sheen: rgb colour, alpha roughness. Its register (t15) is also the transmission pass's scene colour:
+		// SDL GPU allows 16 samplers per stage, so the transmission shader reads no sheen texture (factors only)
+		PBR_SLOT_SHEEN,
 		PBR_TEXTURE_SLOT_COUNT,
 	};
 
@@ -37,12 +40,15 @@ namespace render
 	inline constexpr u32 PBR_ENVIRONMENT_FIRST_REGISTER = 5;
 	inline constexpr u32 PBR_ENVIRONMENT_REGISTER_COUNT = 3;
 	inline constexpr u32 PBR_CORE_TEXTURE_COUNT = 5;
-	// Fragment sampler count of the model pixel shader: registers t0..t14.
+	// Fragment sampler count of the model pixel shader: registers t0..t15, the most SDL GPU allows in one stage.
 	inline constexpr u32 PBR_MODEL_SAMPLER_COUNT =
 		PBR_TEXTURE_SLOT_COUNT + PBR_ENVIRONMENT_REGISTER_COUNT;
-	// The transmission pixel shader reads one more texture: the mipped copy of the opaque scene, at the register after the model's own.
-	inline constexpr u32 PBR_TRANSMISSION_SAMPLER_COUNT = PBR_MODEL_SAMPLER_COUNT + 1;
-	inline constexpr u32 PBR_SCENE_COLOR_REGISTER = PBR_MODEL_SAMPLER_COUNT; // t15
+	inline constexpr u32 PBR_MAX_FRAGMENT_SAMPLERS = 16; // SDL GPU's limit per shader stage
+	static_assert(PBR_MODEL_SAMPLER_COUNT <= PBR_MAX_FRAGMENT_SAMPLERS);
+	// The transmission pixel shader reads the mipped copy of the opaque scene in place of the sheen texture (t15).
+	inline constexpr u32 PBR_TRANSMISSION_SAMPLER_COUNT = PBR_MODEL_SAMPLER_COUNT;
+	// t15, the sheen slot's register
+	inline constexpr u32 PBR_SCENE_COLOR_REGISTER = PBR_MODEL_SAMPLER_COUNT - 1;
 	// m_EmissiveCutoff[3] of a material without alpha testing
 	inline constexpr f32 NO_ALPHA_TEST = -1.0f;
 
@@ -62,6 +68,12 @@ namespace render
 	inline constexpr u32 PBR_FEATURE_CLEARCOAT_NORMAL = 8;
 	// the transmission factor is above 0: drawn by the transmission pass
 	inline constexpr u32 PBR_FEATURE_TRANSMISSION = 16;
+	// the sheen colour is not black: the sheen layer is shaded
+	inline constexpr u32 PBR_FEATURE_SHEEN = 32;
+	// sheen, and the sheen slot's rgb is the colour
+	inline constexpr u32 PBR_FEATURE_SHEEN_COLOR_MAP = 64;
+	// sheen, and the sheen slot's alpha is the roughness
+	inline constexpr u32 PBR_FEATURE_SHEEN_ROUGHNESS_MAP = 128;
 
 	struct PbrMaterialConstants
 	{
@@ -77,6 +89,7 @@ namespace render
 		// transmission factor, thickness factor, attenuation distance, index of refraction
 		f32 m_Transmission[4];
 		f32 m_Attenuation[4]; // rgb attenuation colour (KHR_materials_volume), unused
+		f32 m_Sheen[4]; // rgb sheen colour, sheen roughness (KHR_materials_sheen)
 		f32 m_UvMatrix[PBR_TEXTURE_SLOT_COUNT][4]; // per slot: (m0, m1, m3, m4)
 		f32 m_UvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2][4]; // two (tx, ty) pairs per float4
 	};
@@ -87,13 +100,14 @@ namespace render
 	static_assert(offsetof(PbrMaterialConstants, m_Clearcoat) == 80);
 	static_assert(offsetof(PbrMaterialConstants, m_Transmission) == 96);
 	static_assert(offsetof(PbrMaterialConstants, m_Attenuation) == 112);
-	static_assert(offsetof(PbrMaterialConstants, m_UvMatrix) == 128);
+	static_assert(offsetof(PbrMaterialConstants, m_Sheen) == 128);
+	static_assert(offsetof(PbrMaterialConstants, m_UvMatrix) == 144);
 	static_assert(
-		offsetof(PbrMaterialConstants, m_UvTranslation) == 128 + PBR_TEXTURE_SLOT_COUNT * 16
+		offsetof(PbrMaterialConstants, m_UvTranslation) == 144 + PBR_TEXTURE_SLOT_COUNT * 16
 	);
 	static_assert(
 		sizeof(PbrMaterialConstants) ==
-		128 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16
+		144 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16
 	);
 
 	// The texture of `slot` in `material`.

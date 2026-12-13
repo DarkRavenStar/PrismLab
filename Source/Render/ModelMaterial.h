@@ -175,6 +175,26 @@ namespace render
 			1.0f,
 		};
 
+		// KHR_materials_sheen: colour of the sheen layer (cloth, velvet); black = no sheen layer
+		f32 m_SheenColor[3] =
+		{
+			0.0f,
+			0.0f,
+			0.0f,
+		};
+
+		META_PROPERTY
+		(
+			min = 0.0f,
+			max = 1.0f,
+			tooltip = "KHR_materials_sheen: roughness of the sheen layer"
+		)
+		f32 m_SheenRoughness = 0.0f;
+		// m_SheenTexture holds the sheen colour (rgb, sRGB) and/or the sheen roughness (alpha): glTF stores them in one image
+		// as a rule; a file with two different images keeps the colour one (GltfImport.cpp warns)
+		bool m_IsSheenColorInTexture = false;
+		bool m_IsSheenRoughnessInTexture = false;
+
 		ModelTextureSlot m_BaseColorTexture; // sRGB
 		ModelTextureSlot m_MetallicRoughnessTexture; // green = roughness, blue = metallic
 		ModelTextureSlot m_NormalTexture;
@@ -187,6 +207,7 @@ namespace render
 		ModelTextureSlot m_ClearcoatNormalTexture;
 		ModelTextureSlot m_TransmissionTexture; // KHR_materials_transmission, red
 		ModelTextureSlot m_ThicknessTexture; // KHR_materials_volume, green
+		ModelTextureSlot m_SheenTexture; // KHR_materials_sheen: rgb colour (sRGB), alpha roughness
 	};
 
 	// The 2 x 3 matrix of a slot's texture transform, row-major: u' = m[0] u + m[1] v + m[2], v' = m[3] u + m[4] v + m[5].

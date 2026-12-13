@@ -313,7 +313,7 @@ namespace render
 				u32 use = USE_DATA;
 
 				if (slot == PBR_SLOT_BASE_COLOR || slot == PBR_SLOT_EMISSIVE ||
-					slot == PBR_SLOT_SPECULAR_COLOR)
+					slot == PBR_SLOT_SPECULAR_COLOR || slot == PBR_SLOT_SHEEN)
 				{
 					use = USE_COLOR;
 				}

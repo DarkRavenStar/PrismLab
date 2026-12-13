@@ -1,0 +1,137 @@
+// Source/Editor/Tests/FrameSequenceTests.cpp
+// The parallel PNG sequence writer of --tour-frames and --selftest-frames (FrameSequence.h): every numbered file is
+// written, the repeated copies hold the same picture, the alpha is dropped, and the job path matches the inline one.
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "SDL3/SDL.h"
+#include "doctest/doctest.h"
+
+#include "Editor/FrameSequence.h"
+#include "Jobs/JobSystem.h"
+
+namespace
+{
+	constexpr int PICTURE_WIDTH = 64;
+	constexpr int PICTURE_HEIGHT = 32;
+	constexpr u32 PICTURE_COUNT = 40; // more than the ring holds, so slots are reused
+	constexpr u32 COPIES_PER_PICTURE = 3;
+	constexpr u32 TEST_WORKER_COUNT = 4;
+	constexpr u8 HALF_ALPHA = 128;
+
+	// A picture whose red channel names it (picture index) and whose alpha is not opaque (the writer drops it).
+	SDL_Surface* MakePicture(u32 index)
+	{
+		SDL_Surface* surface =
+			SDL_CreateSurface(PICTURE_WIDTH, PICTURE_HEIGHT, SDL_PIXELFORMAT_RGBA32);
+
+		REQUIRE(surface != nullptr);
+
+		for (int y = 0; y < PICTURE_HEIGHT; ++y)
+		{
+			u8* row = static_cast<u8*>(surface->pixels) + y * surface->pitch;
+
+			for (int x = 0; x < PICTURE_WIDTH; ++x)
+			{
+				row[x * 4 + 0] = static_cast<u8>(index);
+				row[x * 4 + 1] = static_cast<u8>(x);
+				row[x * 4 + 2] = static_cast<u8>(y);
+				row[x * 4 + 3] = HALF_ALPHA;
+			}
+		}
+
+		return surface;
+	}
+
+	std::string FramePath(const std::string& prefix, u32 number)
+	{
+		char name[32];
+		std::snprintf(name, sizeof(name), "%06u.png", number);
+
+		return prefix + name;
+	}
+
+	// Writes PICTURE_COUNT pictures, COPIES_PER_PICTURE files each, and checks every file.
+	void WriteAndCheckSequence(jobs::JobSystem* jobs, const char* folderName)
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / folderName;
+		std::filesystem::remove_all(folder);
+		std::filesystem::create_directories(folder);
+		const std::string prefix = (folder / "frame_").string();
+
+		editor::FrameSequenceWriter writer;
+		editor::InitFrameSequenceWriter(writer, jobs);
+
+		for (u32 picture = 0; picture < PICTURE_COUNT; ++picture)
+		{
+			REQUIRE(editor::QueueSequenceSurface
+			(
+				writer,
+				MakePicture(picture),
+				prefix,
+				1 + picture * COPIES_PER_PICTURE,
+				COPIES_PER_PICTURE
+			));
+		}
+
+		REQUIRE(editor::FinishFrameSequence(writer));
+		CHECK(writer.m_WrittenFileCount == PICTURE_COUNT * COPIES_PER_PICTURE);
+
+		for (u32 number = 1; number <= PICTURE_COUNT * COPIES_PER_PICTURE; ++number)
+		{
+			SDL_Surface* loaded = SDL_LoadPNG(FramePath(prefix, number).c_str());
+			REQUIRE_MESSAGE(loaded != nullptr, FramePath(prefix, number));
+			SDL_Surface* rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
+			SDL_DestroySurface(loaded);
+			REQUIRE(rgba != nullptr);
+			CHECK(rgba->w == PICTURE_WIDTH);
+			CHECK(rgba->h == PICTURE_HEIGHT);
+			const u8* pixel = static_cast<const u8*>(rgba->pixels) + 5 * rgba->pitch + 7 * 4;
+			CHECK(pixel[0] == static_cast<u8>((number - 1) / COPIES_PER_PICTURE));
+			CHECK(pixel[1] == 7);
+			CHECK(pixel[2] == 5);
+			CHECK(pixel[3] == 255); // the alpha is dropped, as in a screenshot
+			SDL_DestroySurface(rgba);
+		}
+
+		CHECK_FALSE
+		(
+			std::filesystem::exists(FramePath(prefix, PICTURE_COUNT * COPIES_PER_PICTURE + 1))
+		);
+
+		std::filesystem::remove_all(folder);
+	}
+} // namespace
+
+TEST_CASE("frame sequence: every numbered copy is written, on the caller")
+{
+	WriteAndCheckSequence(nullptr, "prismlab_frame_sequence_inline");
+}
+
+TEST_CASE("frame sequence: every numbered copy is written, on job workers")
+{
+	jobs::JobSystem system(TEST_WORKER_COUNT);
+	WriteAndCheckSequence(&system, "prismlab_frame_sequence_jobs");
+}
+
+TEST_CASE("frame sequence: a file that cannot be written fails the sequence")
+{
+	jobs::JobSystem system(TEST_WORKER_COUNT);
+	editor::FrameSequenceWriter writer;
+	editor::InitFrameSequenceWriter(writer, &system);
+	const std::string prefix =
+		(std::filesystem::temp_directory_path() / "prismlab_no_such_folder" / "sub" / "frame_")
+			.string();
+
+	for (u32 picture = 0; picture < PICTURE_COUNT; ++picture)
+	{
+		if (!editor::QueueSequenceSurface(writer, MakePicture(picture), prefix, 1 + picture, 1))
+		{
+			break;
+		}
+	}
+
+	CHECK_FALSE(editor::FinishFrameSequence(writer));
+}

@@ -20,6 +20,9 @@ if(PRISMLAB_BUILD_TESTS)
                 "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/FrameGraph/framegraph.natvis"
                 "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/rendertables.natvis"
     )
+    # The sheen albedo table in PbrLighting.hlsli is the integral Tools/sheen_albedo_table.py computes (KHR_materials_sheen).
+    add_test(NAME prismlab_render_sheen_albedo_table COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/sheen_albedo_table.py" --check)
+    set_tests_properties(prismlab_render_sheen_albedo_table PROPERTIES TIMEOUT 300)
 
     # Per-frame viewer draw-list preparation, without a GPU.
     engine_add_benchmark(prismlab_viewer_prepare_bench SOURCES ${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Bench/ViewerPrepareBench.cpp LIBS prismlab::render_core)
@@ -37,7 +40,7 @@ if(PRISMLAB_BUILD_APPS)
     # textures only), the material compile step, the model viewer's picture hash and the shader blob reader.
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(
-            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu engine::core_study
+            prismlab_render_executor_tests SOURCES FrameGraphExecutorTests.cpp GpuCullProbeTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp LIBS prismlab::render_gpu engine::core_study
         )
     endif()
 
@@ -341,6 +344,26 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_rejects_instances_${instanceCount}
                 PROPERTIES PASS_REGULAR_EXPRESSION "--instances must be a number from 0 to" TIMEOUT 60
             )
+        endforeach()
+        # Usage errors exit 2 with a message (ExpectExitCode.cmake checks the code and the text; no device is opened):
+        # an unknown option is never ignored, and the CPU stress benchmark refuses the options only its GPU path reads.
+        function(prismlab_add_render_usage_test name expectedOutput)
+            add_test(NAME ${name}
+                     COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=${expectedOutput}"
+                             "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_render>;${ARGN}"
+                             -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+            set_tests_properties(${name} PROPERTIES TIMEOUT 60)
+        endfunction()
+        prismlab_add_render_usage_test(prismlab_render_rejects_unknown_option "unknown or incomplete option --no-such-option"
+                                       --caps --no-such-option)
+        prismlab_add_render_usage_test(prismlab_render_rejects_incomplete_option "unknown or incomplete option --backend"
+                                       --caps --backend)
+        foreach(gpuOnlyOption "--backend;vulkan" "--cull;gpu" "--occlusion;on" "--frame-graph" "--particles;100")
+            list(GET gpuOnlyOption 0 optionName)
+            string(REPLACE "--" "" testSuffix "${optionName}")
+            prismlab_add_render_usage_test(prismlab_render_stress_bench_rejects_${testSuffix}
+                                           "CPU benchmark \\(no GPU device\\) and cannot use ${optionName}"
+                                           --scene stress --bench --instances 100 --frames 1 ${gpuOnlyOption})
         endforeach()
         prismlab_add_gpu_case(prismlab_render_viewer_bench COMMAND prismlab_render --viewer grid --bench --instances 100 --frames 5)
         # Regression: ViewerRender once crashed in Release only (0xC0000005) on a model with transmission, because the passes of the

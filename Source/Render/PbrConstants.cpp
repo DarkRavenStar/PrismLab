@@ -36,6 +36,24 @@ namespace
 			features |= render::PBR_FEATURE_TRANSMISSION;
 		}
 
+		const f32* sheen = material.m_SheenColor;
+
+		if (sheen[0] > 0.0f || sheen[1] > 0.0f || sheen[2] > 0.0f)
+		{
+			features |= render::PBR_FEATURE_SHEEN;
+			const bool hasImage = material.m_SheenTexture.m_Image != render::NO_INDEX;
+
+			if (hasImage && material.m_IsSheenColorInTexture)
+			{
+				features |= render::PBR_FEATURE_SHEEN_COLOR_MAP;
+			}
+
+			if (hasImage && material.m_IsSheenRoughnessInTexture)
+			{
+				features |= render::PBR_FEATURE_SHEEN_ROUGHNESS_MAP;
+			}
+		}
+
 		return features;
 	}
 } // namespace
@@ -57,6 +75,7 @@ namespace render
 		case PBR_SLOT_CLEARCOAT_ROUGHNESS: return material.m_ClearcoatRoughnessTexture;
 		case PBR_SLOT_TRANSMISSION: return material.m_TransmissionTexture;
 		case PBR_SLOT_THICKNESS: return material.m_ThicknessTexture;
+		case PBR_SLOT_SHEEN: return material.m_SheenTexture;
 		default: return material.m_ClearcoatNormalTexture;
 		}
 	}
@@ -104,6 +123,8 @@ namespace render
 			sizeof material.m_AttenuationColor
 		);
 
+		std::memcpy(constants.m_Sheen, material.m_SheenColor, sizeof material.m_SheenColor);
+		constants.m_Sheen[3] = material.m_SheenRoughness;
 		u32 uvSetBits = 0;
 
 		for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)

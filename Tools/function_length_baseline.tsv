@@ -9,10 +9,10 @@ Source/Render/ModelViewer.cpp	ViewerSetModel	278
 Source/Material/Compiler.cpp	EvaluateOp	275
 Source/Editor/Workspace.cpp	DrawInspector	269
 Source/Render/Vulkan/VulkanDevice.cpp	CreateVulkanGraphicsPipeline	268
-Source/Render/Tools/RenderTool.cpp	ParseOptions	261
+Source/Render/Tools/RenderTool.cpp	ParseOptions	256
 Source/Render/Device.cpp	EndFrame	248
 Source/Render/Vulkan/VulkanCommands.cpp	EndVulkanFrame	248
-Source/Editor/Workspace.cpp	DrawTourOverlay	244
+Source/Editor/Workspace.cpp	DrawTourOverlay	239
 Source/Undo/UndoFile.cpp	ReadHistory	240
 Source/Editor/Workspace.cpp	DrawSearchPopup	233
 Source/Editor/Workspace.cpp	DrawViewport	231
@@ -70,7 +70,7 @@ Source/Render/MaterialProgram.cpp	PollMaterial	144
 Source/Scene/Scene.cpp	FlushStructure	144
 Source/Render/Device.cpp	CreateTexture	141
 Source/Editor/StressPanel.cpp	DrawStressPanel	137
-Source/Render/Tools/RenderTool.cpp	RunTool	137
+Source/Render/Tools/RenderTool.cpp	RunTool	114
 Source/UI/MsdfAtlas.cpp	BuildMsdfAtlas	137
 Source/Material/HlslBackend.cpp	EmitHlsl	136
 Source/Editor/MaterialDocument.cpp	MaterialDocument::Update	132

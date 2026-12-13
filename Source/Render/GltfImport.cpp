@@ -32,9 +32,11 @@ namespace render
 		// EXT_meshopt_compression is not in the list: GltfImportOptions::m_AreMeshoptViewsDecoded decides (GltfMeshopt.h).
 		const char* const IMPLEMENTED_EXTENSIONS[] =
 		{
-			"KHR_texture_transform",  "KHR_materials_emissive_strength", "KHR_materials_ior",
-			"KHR_materials_specular", "KHR_materials_clearcoat",         "KHR_lights_punctual",
-			"KHR_mesh_quantization",
+			"KHR_texture_transform",   "KHR_materials_emissive_strength",
+			"KHR_materials_ior",
+			"KHR_materials_specular",
+			"KHR_materials_clearcoat", "KHR_lights_punctual",
+			"KHR_mesh_quantization",   "KHR_materials_sheen",
 		};
 
 		// A generated vertex normal shorter than this (squared) is treated as zero: the faces around the vertex have no area, or
@@ -184,6 +186,60 @@ namespace render
 				}
 
 				context.m_Model->m_Samplers.push_back(sampler);
+			}
+		}
+
+		// KHR_materials_sheen: colour (rgb of sheenColorTexture) and roughness (alpha of sheenRoughnessTexture). The material has one
+		// sheen slot (PbrConstants.h): the usual file names one image for both; with two different images the colour one is kept.
+		void ImportSheen(
+			ImportContext& context,
+			const cgltf_material& source,
+			ModelMaterial& material
+		)
+		{
+			if (!source.has_sheen)
+			{
+				return;
+			}
+
+			const cgltf_sheen& sheen = source.sheen;
+			std::memcpy
+			(
+				material.m_SheenColor,
+				sheen.sheen_color_factor,
+				sizeof material.m_SheenColor
+			);
+
+			material.m_SheenRoughness =
+				std::fmin(std::fmax(sheen.sheen_roughness_factor, 0.0f), 1.0f);
+
+			const cgltf_texture* colorTexture = sheen.sheen_color_texture.texture;
+			const cgltf_texture* roughnessTexture = sheen.sheen_roughness_texture.texture;
+
+			if (colorTexture != nullptr)
+			{
+				material.m_SheenTexture =
+					ImportTextureSlot(context, sheen.sheen_color_texture, true);
+
+				material.m_IsSheenColorInTexture = true;
+				material.m_IsSheenRoughnessInTexture = roughnessTexture == colorTexture;
+
+				if (roughnessTexture != nullptr && roughnessTexture != colorTexture)
+				{
+					Warn
+					(
+						context,
+						"material '" + material.m_Name +
+							"': KHR_materials_sheen roughness and colour are in different images; only the colour image is imported"
+					);
+				}
+			}
+			else if (roughnessTexture != nullptr)
+			{
+				material.m_SheenTexture =
+					ImportTextureSlot(context, sheen.sheen_roughness_texture, false);
+
+				material.m_IsSheenRoughnessInTexture = true;
 			}
 		}
 
@@ -340,7 +396,7 @@ namespace render
 					}
 				};
 
-				warnNotImported(source.has_sheen, "KHR_materials_sheen");
+				ImportSheen(context, source, material);
 				warnNotImported(source.has_iridescence, "KHR_materials_iridescence");
 				warnNotImported(source.has_anisotropy, "KHR_materials_anisotropy");
 				warnNotImported

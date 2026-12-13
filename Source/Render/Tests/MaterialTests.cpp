@@ -400,11 +400,11 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 		 PbrRegisterOfSlot(PBR_SLOT_THICKNESS) == 14)
 	);
 
-	// The transmission shader reads the scene atlas at the register after the model's last.
+	// The sheen slot takes t15, the last of SDL GPU's 16; the transmission shader reads the scene atlas there instead.
 	CHECK
 	(
-		(PBR_MODEL_SAMPLER_COUNT == 15 && PBR_SCENE_COLOR_REGISTER == 15 &&
-		 PBR_TRANSMISSION_SAMPLER_COUNT == 16)
+		(PbrRegisterOfSlot(PBR_SLOT_SHEEN) == 15 && PBR_MODEL_SAMPLER_COUNT == 16 &&
+		 PBR_SCENE_COLOR_REGISTER == 15 && PBR_TRANSMISSION_SAMPLER_COUNT == 16)
 	);
 }
 
@@ -943,4 +943,141 @@ TEST_CASE("PackedModelVerticesUseThePassedAllocator")
 	core::Array<PackedVertex> vertices(core::ArenaAllocator(arena));
 	core::Array<u32> baseVertices(core::ArenaAllocator(arena));
 	CHECK(!PackModelVertices(model, vertices, baseVertices));
+}
+
+namespace
+{
+	// KHR_materials_sheen in four forms: factors only (ToyCar's fabric), one image for colour and roughness, two different
+	// images (the colour one is kept, with a warning), the roughness image alone.
+	std::string SheenGltf()
+	{
+		std::string text = R"({
+  "asset": { "version": "2.0" },
+  "extensionsUsed": [ "KHR_materials_sheen" ],
+  "extensionsRequired": [ "KHR_materials_sheen" ],
+  "scene": 0,
+  "scenes": [ { "nodes": [ 0 ] } ],
+  "nodes": [ { "mesh": 0 } ],
+  "meshes": [ { "primitives": [
+    { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 3, "material": 0 },
+    { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 3, "material": 1 },
+    { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 3, "material": 2 },
+    { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 3, "material": 3 } ] } ],
+  "images": [ { "uri": ")";
+		text += PNG_2X2_DATA_URI;
+		text += R"(" }, { "uri": ")";
+		text += PNG_2X2_DATA_URI;
+		text += R"(" } ],
+  "textures": [ { "source": 0 }, { "source": 1 } ],
+  "materials": [
+    { "name": "fabric", "extensions": { "KHR_materials_sheen": { "sheenColorFactor": [ 1, 0, 0 ], "sheenRoughnessFactor": 0.5 } } },
+    { "name": "velvet", "extensions": { "KHR_materials_sheen": { "sheenColorFactor": [ 0.5, 0.6, 0.7 ], "sheenRoughnessFactor": 0.8,
+      "sheenColorTexture": { "index": 0 }, "sheenRoughnessTexture": { "index": 0 } } } },
+    { "name": "split", "extensions": { "KHR_materials_sheen": { "sheenColorFactor": [ 1, 1, 1 ], "sheenRoughnessFactor": 0.3,
+      "sheenColorTexture": { "index": 0 }, "sheenRoughnessTexture": { "index": 1 } } } },
+    { "name": "roughOnly", "extensions": { "KHR_materials_sheen": { "sheenColorFactor": [ 0.2, 0.2, 0.2 ], "sheenRoughnessFactor": 1.5,
+      "sheenRoughnessTexture": { "index": 1 } } } } ],
+  "buffers": [ { "byteLength": 92, "uri": ")";
+		text += BufferUri();
+		text += R"(" } ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
+    { "buffer": 0, "byteOffset": 36, "byteLength": 24 },
+    { "buffer": 0, "byteOffset": 60, "byteLength": 24 },
+    { "buffer": 0, "byteOffset": 84, "byteLength": 6 } ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [ 0, 0, 0 ], "max": [ 1, 1, 0 ] },
+    { "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2" },
+    { "bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2" },
+    { "bufferView": 3, "componentType": 5123, "count": 3, "type": "SCALAR" } ]
+})";
+
+		return text;
+	}
+
+	u32 FeaturesOf(const ModelMaterial& material)
+	{
+		return std::bit_cast<u32>(PackPbrMaterial(material).m_Dielectric[3]);
+	}
+} // namespace
+
+TEST_CASE("ImportReadsSheen")
+{
+	ModelAsset model;
+	GltfReport report;
+	// extensionsRequired lists the sheen: an importer that did not implement it would refuse the file.
+	REQUIRE(ImportText(SheenGltf(), model, report));
+	REQUIRE(model.m_Materials.size() == 4);
+	CHECK(!HasWarning(report, "which is not imported"));
+
+	const ModelMaterial& fabric = model.m_Materials[0];
+	CHECK
+	(
+		(Near(fabric.m_SheenColor[0], 1.0f) && fabric.m_SheenColor[1] == 0.0f &&
+		 Near(fabric.m_SheenRoughness, 0.5f))
+	);
+
+	CHECK
+	(
+		(fabric.m_SheenTexture.m_Image == NO_INDEX && !fabric.m_IsSheenColorInTexture &&
+		 !fabric.m_IsSheenRoughnessInTexture)
+	);
+
+	const ModelMaterial& velvet = model.m_Materials[1];
+	CHECK
+	(
+		(velvet.m_SheenTexture.m_Image == 0 && velvet.m_IsSheenColorInTexture &&
+		 velvet.m_IsSheenRoughnessInTexture)
+	);
+
+	// the colour is sRGB, the alpha is not converted
+	CHECK(model.m_Images[velvet.m_SheenTexture.m_Image].m_IsSrgb);
+
+	const ModelMaterial& split = model.m_Materials[2];
+	CHECK
+	(
+		(split.m_SheenTexture.m_Image == 0 && split.m_IsSheenColorInTexture &&
+		 !split.m_IsSheenRoughnessInTexture)
+	);
+
+	CHECK(HasWarning(report, "different images"));
+
+	const ModelMaterial& roughOnly = model.m_Materials[3];
+	CHECK
+	(
+		(roughOnly.m_SheenTexture.m_Image == 1 && !roughOnly.m_IsSheenColorInTexture &&
+		 roughOnly.m_IsSheenRoughnessInTexture)
+	);
+
+	CHECK(Near(roughOnly.m_SheenRoughness, 1.0f)); // clamped to [0, 1]
+}
+
+TEST_CASE("PackedConstantsCarryTheSheen")
+{
+	ModelAsset model;
+	GltfReport report;
+	REQUIRE(ImportText(SheenGltf(), model, report));
+	const PbrMaterialConstants fabric = PackPbrMaterial(model.m_Materials[0]);
+	CHECK((
+		Near(fabric.m_Sheen[0], 1.0f) && fabric.m_Sheen[1] == 0.0f && Near(fabric.m_Sheen[3], 0.5f)
+	));
+
+	CHECK(FeaturesOf(model.m_Materials[0]) == PBR_FEATURE_SHEEN);
+	CHECK
+	(
+		FeaturesOf(model.m_Materials[1]) ==
+		(PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
+	);
+
+	CHECK(FeaturesOf(model.m_Materials[2]) == (PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP));
+	CHECK
+	(
+		FeaturesOf(model.m_Materials[3]) == (PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
+	);
+
+	// Black sheen is no sheen layer: no bit, so the shader runs the code of a material without the extension.
+	ModelMaterial black = model.m_Materials[1];
+	black.m_SheenColor[0] = black.m_SheenColor[1] = black.m_SheenColor[2] = 0.0f;
+	CHECK(FeaturesOf(black) == 0);
+	CHECK(FeaturesOf(ModelMaterial{}) == 0);
 }

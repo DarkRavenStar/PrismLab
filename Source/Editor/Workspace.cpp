@@ -3482,6 +3482,32 @@ namespace editor
 		constexpr f64 TWO_PI = 6.283185307179586;
 		constexpr f32 HIGHLIGHT_MIN_ALPHA = 0.1f; // the outline fades between this and fully opaque
 
+		// The top-right corner of the Tour window: inside the graph canvas when it is wide enough, so the window covers only
+		// the drawing and never part of a text panel (over the Inspector, its clipped lines showed at the window's edges);
+		// else the top right of the main viewport.
+		ImVec2 TourWindowCorner(const Workspace& workspace)
+		{
+			const ui::CanvasState& canvas = workspace.m_Canvas;
+
+			if (canvas.m_ScreenSize.x >= TOUR_WINDOW_WIDTH + TOUR_WINDOW_MARGIN * 2.0f &&
+				canvas.m_ScreenSize.y > TOUR_WINDOW_MARGIN * 2.0f)
+			{
+				return ImVec2
+				(
+					canvas.m_ScreenOrigin.x + canvas.m_ScreenSize.x - TOUR_WINDOW_MARGIN,
+					canvas.m_ScreenOrigin.y + TOUR_WINDOW_MARGIN
+				);
+			}
+
+			const ImGuiViewport* viewport = ImGui::GetMainViewport();
+
+			return ImVec2
+			(
+				viewport->WorkPos.x + viewport->WorkSize.x - TOUR_WINDOW_MARGIN,
+				viewport->WorkPos.y + TOUR_WINDOW_MARGIN * 2.0f
+			);
+		}
+
 		void DrawTourOverlay(Workspace& workspace)
 		{
 			TourRun& run = workspace.m_Tour;
@@ -3547,14 +3573,9 @@ namespace editor
 				return;
 			}
 
-			const ImGuiViewport* viewport = ImGui::GetMainViewport();
 			ImGui::SetNextWindowPos
 			(
-				ImVec2
-				(
-					viewport->WorkPos.x + viewport->WorkSize.x - TOUR_WINDOW_MARGIN,
-					viewport->WorkPos.y + TOUR_WINDOW_MARGIN * 2.0f
-				),
+				TourWindowCorner(workspace),
 				ImGuiCond_Always,
 				ImVec2(1.0f, 0.0f)
 			);

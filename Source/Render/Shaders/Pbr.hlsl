@@ -38,7 +38,7 @@ struct DrawConstantsVertex
 };
 
 // Mirror of PbrMaterialConstants in PbrConstants.h (offsets pinned there by static_asserts).
-#define PBR_TEXTURE_SLOT_COUNT 12
+#define PBR_TEXTURE_SLOT_COUNT 13
 
 // Mirrors of the PBR_FEATURE_* bits of PbrConstants.h, read from dielectric.w. A material without a bit skips that part's
 // texture samples and tangent frame.
@@ -47,6 +47,9 @@ static const uint PBR_FEATURE_SPECULAR = 2;
 static const uint PBR_FEATURE_CLEARCOAT = 4;
 static const uint PBR_FEATURE_CLEARCOAT_NORMAL = 8;
 static const uint PBR_FEATURE_TRANSMISSION = 16;
+static const uint PBR_FEATURE_SHEEN = 32;
+static const uint PBR_FEATURE_SHEEN_COLOR_MAP = 64;
+static const uint PBR_FEATURE_SHEEN_ROUGHNESS_MAP = 128;
 
 struct MaterialConstants
 {
@@ -62,6 +65,7 @@ struct MaterialConstants
 	// x transmission factor, y thickness factor, z attenuation distance, w index of refraction
 	float4 transmission;
 	float4 attenuation; // rgb attenuation colour (KHR_materials_volume)
+	float4 sheen; // rgb sheen colour, w sheen roughness (KHR_materials_sheen)
 	float4 uvMatrix[PBR_TEXTURE_SLOT_COUNT]; // per slot: (m0, m1, m3, m4)
 	float4 uvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2]; // two (tx, ty) pairs per float4
 };
@@ -95,6 +99,10 @@ struct MaterialConstants
 [[vk::combinedImageSampler]] SamplerState g_TransmissionSampler : register(s13, space2);
 [[vk::combinedImageSampler]] Texture2D g_Thickness : register(t14, space2);
 [[vk::combinedImageSampler]] SamplerState g_ThicknessSampler : register(s14, space2);
+// KHR_materials_sheen: rgb colour, alpha roughness. PSModel only: the transmission pass has its scene colour at this register
+// (SDL GPU's 16 samplers per stage), so a transmissive material's sheen uses its factors alone.
+[[vk::combinedImageSampler]] Texture2D g_Sheen : register(t15, space2);
+[[vk::combinedImageSampler]] SamplerState g_SheenSampler : register(s15, space2);
 // The transmission pass only (PSModelTransmission): the opaque scene as one atlas of blurred levels, and what turns a world position
 // into a pixel of it. Mirror of TransmissionConstants in ModelViewer.cpp. Level rectangles: SceneColorAtlas.h.
 struct TransmissionConstants
@@ -475,6 +483,33 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 				coatNormalSample,
 				g_Material.clearcoat.z
 			);
+		}
+	}
+
+	// KHR_materials_sheen: the factors, times the sheen texture's colour (rgb) and roughness (alpha) where the slot holds them.
+	surface.sheenColor = float3(0.0, 0.0, 0.0);
+	surface.sheenRoughness = 0.0;
+
+	if ((features & PBR_FEATURE_SHEEN) != 0)
+	{
+		surface.sheenColor = g_Material.sheen.rgb;
+		surface.sheenRoughness = g_Material.sheen.w;
+
+		if (!isTransmissive &&
+			(features & (PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)) != 0)
+		{
+			const float4 sheenSample =
+				g_Sheen.Sample(g_SheenSampler, SlotUv(12, input.uv, input.uv1));
+
+			if ((features & PBR_FEATURE_SHEEN_COLOR_MAP) != 0)
+			{
+				surface.sheenColor *= sheenSample.rgb;
+			}
+
+			if ((features & PBR_FEATURE_SHEEN_ROUGHNESS_MAP) != 0)
+			{
+				surface.sheenRoughness *= sheenSample.a;
+			}
 		}
 	}
 
