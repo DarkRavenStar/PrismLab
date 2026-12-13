@@ -163,7 +163,7 @@ build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Gold
 | `--tangents on\|off` | vertex tangents of the `normal-map` scene |
 | `--particles N`, `--models a.glb,b.glb` | GPU particles; models instanced in the stress scene |
 | `--lods N` | simplified levels of detail per primitive of an imported model |
-| `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench` | the stress scene and its benchmark; `--frame-graph` prints the frame graph plan. `--bench` without `--screenshot` is the CPU benchmark (no GPU device): it refuses the GPU path's options (`--backend`, `--cull`, `--occlusion`, `--frame-graph`, `--particles`, `--models`, ...) with exit code 2 |
+| `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench` | the stress scene and its benchmark; `--cull` defaults to `auto` (the GPU culling probe's recommendation); `--frame-graph` prints the frame graph plan. `--bench` without `--screenshot` is the CPU benchmark (no GPU device): it refuses the GPU path's options (`--backend`, `--cull`, `--occlusion`, `--frame-graph`, `--particles`, `--models`, ...) with exit code 2 |
 | `--viewer ... --bench`, `--frames F`, `--instances N` | the model viewer's benchmark: CPU milliseconds per frame by stage ([Source/Render/README.md](Modules/Render.md)) |
 | `--golden-check FILE`, `--viewer-golden FILE`, ... `[--write]` | render a picture and compare it with a stored golden; `--write` replaces the golden ([TESTING.md](TESTING.md#golden-images)) |
 | `--actual-dir DIR` | golden checks also save the rendered image in DIR |

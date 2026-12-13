@@ -186,6 +186,7 @@ const render::GpuCullingProbe probe = render::ProbeGpuCulling(device, shaderDir)
 ```
 
 `prismlab_render --scene stress --cull cpu|gpu|auto` runs either path.
+`auto`, the default, follows the probe (`ChooseCullMode`): the GPU path on mobile, `CullMode::AUTO` on desktop, the CPU path where it is not recommended.
 `prismlab_render_gpu_cull_gpu_tests` checks that the GPU visible set equals the CPU one, also for the two occlusion phases when the depth test hides nothing.
 [Benchmarks/Render.md](../Benchmarks/Render.md) covers what SDL GPU can and cannot express.
 It also has the numbers at 10k to 1M instances and the instance count at which the GPU path pays.
@@ -442,7 +443,7 @@ The vertex constants are two blocks: the camera (128 bytes, vertex slot 0) goes 
 Not done:
 
 - KHR_materials_iridescence, anisotropy, diffuse transmission and unlit. The importer warns about them.
-- A sheen whose colour and roughness are in two different images: the colour image is imported, the roughness one is not (warned). The transmission pass reads no sheen texture (its scene colour takes that sampler register), so a transmissive sheen uses its factors.
+- Two textures that share a shader slot (sheen colour + roughness, transmission + thickness) with different UV sets, transforms or samplers: the importer packs their images into one, read with the first texture's mapping (warned).
 - Transmissive surfaces seen through other transmissive surfaces: the refracted picture is the opaque scene only (a glass behind a glass is not in it).
 - Order-independent transparency. Blended surfaces are sorted per instance, not per triangle.
 - Skins and animation.
@@ -522,14 +523,14 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
 | Alpha `MASK` | `alphaMode`, `alphaCutoff` | the pixel shader discards below the cutoff (base colour alpha x factor); masked materials cast alpha-tested shadows (`VSShadowMask` / `PSShadowMask`) |
 | Alpha `BLEND` | `alphaMode` | a second frame graph pass, `Transparent`, draws these instances after the opaque ones: source-alpha blending, depth test on, depth write off, back to front by the distance from the eye to the instance's bounding sphere centre (`SortBackToFront`). The pass loads the colour and depth of `Viewer`, so the compiler merges both into one render pass. Blended surfaces cast no shadow. Blending happens in linear light in the HDR target (the tone curve and the sRGB encoding come after, in the post pass), and sorting is per instance, so intersecting or self-overlapping geometry can still sort wrongly |
 | `KHR_materials_transmission` | factor, texture (red) | the third pass kind, `Transmission`, between `Viewer` and `Transparent`: transmissive instances (`ViewerMaterial::m_IsTransmissive`, their own back-to-front list `m_TransmissionDraws`, no shadow) are drawn by `PSModelTransmission` with no blending. Before it the viewer copies the opaque HDR picture into the scene colour atlas (see below). The shader lights the surface with the diffuse weight `1 - transmission` (`ShadePbrSurfaceWeighted`) and adds the refracted scene times `transmission x (1 - metallic) x (1 - specular albedo)`, tinted by the base colour; the reflection of the specular layer is the usual specular term |
-| `KHR_materials_volume` | thickness factor and texture (green), attenuation distance and colour | the ray leaves the surface along `refract(-view, normal, 1 / ior)` for `thickness x instance scale`; the point it reaches is projected into the opaque picture (screen-space refraction), and the light is dimmed by Beer-Lambert `exp(-ln(attenuationColor) / attenuationDistance x ray length)`. Thickness 0 is a thin surface: no offset. Roughness picks a blurrier level of the atlas, `roughness x clamp(2 ior - 2, 0, 1)` levels in |
+| `KHR_materials_volume` | thickness factor and texture (green, in the transmission slot: two different images are packed into one at import), attenuation distance and colour | the ray leaves the surface along `refract(-view, normal, 1 / ior)` for `thickness x instance scale`; the point it reaches is projected into the opaque picture (screen-space refraction), and the light is dimmed by Beer-Lambert `exp(-ln(attenuationColor) / attenuationDistance x ray length)`. Thickness 0 is a thin surface: no offset. Roughness picks a blurrier level of the atlas, `roughness x clamp(2 ior - 2, 0, 1)` levels in |
 | `KHR_texture_transform` | offset, rotation, scale and `texCoord` per texture slot | `SlotUv` applies the 2 x 3 matrix of `TextureTransformMatrix` after choosing UV set 0 or 1 (`TEXCOORD_1` is part of the packed vertex; zero for a primitive without it) |
 | Samplers | `ModelSampler`: wrap per axis, min / mag / mip filter, `m_UsesMips` false for glTF `NEAREST` / `LINEAR` minification | one `SamplerHandle` per glTF sampler, chosen per texture slot (a texture without one gets repeat / linear / mips); mip chains are always built |
 | `KHR_materials_emissive_strength` | factor | multiplies the emissive factor on the CPU (`PackPbrMaterial`) |
 | `KHR_materials_ior` | `m_Ior` | `DielectricF0FromIor`: reflectance `((ior - 1) / (ior + 1))^2` replaces the fixed 0.04 |
 | `KHR_materials_specular` | factor, colour, two textures | dielectric `F0 = min(f0(ior) x specularColor, 1) x specular`, `F90 = specular`; the metal blend and the direct and image based specular use both |
 | `KHR_materials_clearcoat` | factor, roughness, three textures | `ShadePbrSurface` in [Shaders/PbrLighting.hlsli](../../Source/Render/Shaders/PbrLighting.hlsli): a second specular lobe (index of refraction 1.5, its own roughness and normal) from the image based lighting and every direct light; the layers below are dimmed by `1 - coat x Fresnel(coat normal . view)` |
-| `KHR_materials_sheen` | colour, roughness, one texture (rgb colour, alpha roughness) | a fibre layer over the base in [Shaders/PbrLighting.hlsli](../../Source/Render/Shaders/PbrLighting.hlsli): the "Charlie" distribution with Estevez and Kulla's visibility for every direct light, the environment blurred to the sheen roughness for the image based part; its directional albedo `E` (a 16 x 16 table from [Tools/sheen_albedo_table.py](../../Tools/sheen_albedo_table.py)) weights that part and dims the layers below by `1 - max(sheen colour) x E` |
+| `KHR_materials_sheen` | colour, roughness, one texture (rgb colour, alpha roughness; two different images are packed into one at import) | a fibre layer over the base in [Shaders/PbrLighting.hlsli](../../Source/Render/Shaders/PbrLighting.hlsli): the "Charlie" distribution with Estevez and Kulla's visibility for every direct light, the environment blurred to the sheen roughness for the image based part; its directional albedo `E` (a 16 x 16 table from [Tools/sheen_albedo_table.py](../../Tools/sheen_albedo_table.py)) weights that part and dims the layers below by `1 - max(sheen colour) x E` |
 
 The `Viewer` pass draws the opaque and masked instances front to back (`SortFrontToBack`), so the depth test can reject hidden pixels before they are shaded.
 All single-sided instances come before the double-sided ones, because the two have their own pipelines.
@@ -543,13 +544,14 @@ Texture registers of the model pixel shader:
 - `t0..t4`: base colour, metal-rough, normal, occlusion, emissive.
 - `t5..t7`: environment (specular cube, BRDF table, shadow map).
 - `t8..t12`: specular, specular colour, clearcoat, clearcoat roughness, clearcoat normal.
-- `t13..t14`: transmission, thickness.
-- `t15`: sheen (the transmission pass reads its scene colour here instead).
+- `t13`: transmission (red) and thickness (green), one image.
+- `t14`: sheen, in both pixel shaders.
+- `t15`: the transmission pass's scene colour.
 
-That makes 16 samplers (`PbrRegisterOfSlot`), the most SDL GPU allows in one shader stage.
+That makes 15 samplers for `PSModel` and 16 for `PSModelTransmission` (`PbrRegisterOfSlot`), the most SDL GPU allows in one shader stage.
 
 Not every material needs every part of the shader.
-`PackPbrMaterial` writes feature bits (`PBR_FEATURE_*`) into the fourth component of `m_Dielectric`: a normal map, the specular textures, a clearcoat, a clearcoat normal map, a transmission, and a sheen (with its texture's colour and roughness).
+`PackPbrMaterial` writes feature bits (`PBR_FEATURE_*`) into the fourth component of `m_Dielectric`: a normal map, the specular textures, a clearcoat, a clearcoat normal map, a transmission (with its texture's transmission and thickness), and a sheen (with its texture's colour and roughness).
 Without a bit `PSModel` skips the samples of that part, and for the two normal maps also the tangent frame; the surface then takes its geometric normal.
 The bits are the same for every pixel of a draw, so the branches do not diverge and the samples inside them keep their derivatives.
 All textures stay bound, and the model pipelines are the same for every combination.

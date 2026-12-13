@@ -49,7 +49,7 @@ Source/Material/MaterialXExport.cpp	WriteNode	169
 Source/Reflect/CommandLine.cpp	SetFieldFromText	168
 Source/Render/Vulkan/VulkanCommands.cpp	GetResourceSet	168
 Source/Editor/MaterialDocument.cpp	MaterialDocument::BuildThumbnails	166
-Source/Render/GltfImport.cpp	ImportMaterials	165
+Source/Render/GltfImport.cpp	ImportMaterials	162
 Source/Editor/OutlinerPanel.cpp	DrawToolbar	164
 Source/Editor/Workspace.cpp	ApplyCanvasEvents	164
 Source/Editor/Workspace.cpp	RunCommand	161
@@ -76,7 +76,7 @@ Source/Material/HlslBackend.cpp	EmitHlsl	136
 Source/Editor/MaterialDocument.cpp	MaterialDocument::Update	132
 Source/Material/MaterialXMapping.cpp	MakeSampleDescription	132
 Source/Render/Tangents.cpp	GenerateTangents	132
-Source/Render/GltfImport.cpp	ImportParsed	129
+Source/Render/GltfImport.cpp	ImportParsed	122
 Source/Graph/Graph.cpp	ApplyGraphChange	128
 Source/Material/MaterialXImport.cpp	ImportNodeLinks	128
 Source/Render/MaterialProgram.cpp	DumpSurface	127

@@ -38,7 +38,7 @@ struct DrawConstantsVertex
 };
 
 // Mirror of PbrMaterialConstants in PbrConstants.h (offsets pinned there by static_asserts).
-#define PBR_TEXTURE_SLOT_COUNT 13
+#define PBR_TEXTURE_SLOT_COUNT 12
 
 // Mirrors of the PBR_FEATURE_* bits of PbrConstants.h, read from dielectric.w. A material without a bit skips that part's
 // texture samples and tangent frame.
@@ -50,6 +50,8 @@ static const uint PBR_FEATURE_TRANSMISSION = 16;
 static const uint PBR_FEATURE_SHEEN = 32;
 static const uint PBR_FEATURE_SHEEN_COLOR_MAP = 64;
 static const uint PBR_FEATURE_SHEEN_ROUGHNESS_MAP = 128;
+static const uint PBR_FEATURE_TRANSMISSION_MAP = 256;
+static const uint PBR_FEATURE_THICKNESS_MAP = 512;
 
 struct MaterialConstants
 {
@@ -95,14 +97,13 @@ struct MaterialConstants
 [[vk::combinedImageSampler]] SamplerState g_ClearcoatRoughnessSampler : register(s11, space2);
 [[vk::combinedImageSampler]] Texture2D g_ClearcoatNormal : register(t12, space2);
 [[vk::combinedImageSampler]] SamplerState g_ClearcoatNormalSampler : register(s12, space2);
+// KHR_materials_transmission in red, KHR_materials_volume thickness in green: one image (the importer packs two into one), so
+// the transmission pass keeps t15 for its scene colour within SDL GPU's 16 samplers per stage.
 [[vk::combinedImageSampler]] Texture2D g_Transmission : register(t13, space2);
 [[vk::combinedImageSampler]] SamplerState g_TransmissionSampler : register(s13, space2);
-[[vk::combinedImageSampler]] Texture2D g_Thickness : register(t14, space2);
-[[vk::combinedImageSampler]] SamplerState g_ThicknessSampler : register(s14, space2);
-// KHR_materials_sheen: rgb colour, alpha roughness. PSModel only: the transmission pass has its scene colour at this register
-// (SDL GPU's 16 samplers per stage), so a transmissive material's sheen uses its factors alone.
-[[vk::combinedImageSampler]] Texture2D g_Sheen : register(t15, space2);
-[[vk::combinedImageSampler]] SamplerState g_SheenSampler : register(s15, space2);
+// KHR_materials_sheen: rgb colour, alpha roughness. Read by both pixel shaders.
+[[vk::combinedImageSampler]] Texture2D g_Sheen : register(t14, space2);
+[[vk::combinedImageSampler]] SamplerState g_SheenSampler : register(s14, space2);
 // The transmission pass only (PSModelTransmission): the opaque scene as one atlas of blurred levels, and what turns a world position
 // into a pixel of it. Mirror of TransmissionConstants in ModelViewer.cpp. Level rectangles: SceneColorAtlas.h.
 struct TransmissionConstants
@@ -495,11 +496,10 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 		surface.sheenColor = g_Material.sheen.rgb;
 		surface.sheenRoughness = g_Material.sheen.w;
 
-		if (!isTransmissive &&
-			(features & (PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)) != 0)
+		if ((features & (PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)) != 0)
 		{
 			const float4 sheenSample =
-				g_Sheen.Sample(g_SheenSampler, SlotUv(12, input.uv, input.uv1));
+				g_Sheen.Sample(g_SheenSampler, SlotUv(11, input.uv, input.uv1));
 
 			if ((features & PBR_FEATURE_SHEEN_COLOR_MAP) != 0)
 			{
@@ -515,21 +515,28 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 
 	if (isTransmissive)
 	{
+		// One sample serves the transmission (red) and the thickness (green); a part the image does not hold is its factor alone.
+		float4 transmissionSample = float4(1.0, 1.0, 1.0, 1.0);
+
+		if ((features & (PBR_FEATURE_TRANSMISSION_MAP | PBR_FEATURE_THICKNESS_MAP)) != 0)
+		{
+			transmissionSample =
+				g_Transmission.Sample(g_TransmissionSampler, SlotUv(10, input.uv, input.uv1));
+		}
+
+		const float transmissionMap =
+			(features & PBR_FEATURE_TRANSMISSION_MAP) != 0 ? transmissionSample.r : 1.0;
+		const float thicknessMap =
+			(features & PBR_FEATURE_THICKNESS_MAP) != 0 ? transmissionSample.g : 1.0;
 		// KHR_materials_transmission: the dielectric part passes (transmission) of its light instead of diffusing it; the rest of the
 		// surface (specular reflection, metal, clear coat) is lit as usual.
-		const float transmission = saturate
-		(
-			g_Material.transmission.x *
-			g_Transmission.Sample(g_TransmissionSampler, SlotUv(10, input.uv, input.uv1)).r
-		);
+		const float transmission = saturate(g_Material.transmission.x * transmissionMap);
 
 		float3 color =
 			ShadePbrSurfaceWeighted(surface, input.worldPosition, normal, view, 1.0 - transmission);
 
 		// KHR_materials_volume: the thickness (model units, scaled to the world) sets how far the ray goes through the object.
-		const float thickness = g_Material.transmission.y *
-			g_Thickness.Sample(g_ThicknessSampler, SlotUv(11, input.uv, input.uv1)).g *
-			input.worldScale;
+		const float thickness = g_Material.transmission.y * thicknessMap * input.worldScale;
 		const float ior = max(g_Material.transmission.w, 1.0);
 		const float3 refracted = refract(-view, normal, 1.0 / ior);
 		// Total internal reflection leaves no refracted direction: the ray goes straight on.

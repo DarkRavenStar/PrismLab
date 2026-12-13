@@ -294,7 +294,9 @@ TEST_CASE("ImportReadsMaterialExtensions")
 	CHECK((Near(plain.m_SpecularFactor, 1.0f) && Near(plain.m_SpecularColor[0], 1.0f)));
 	// Transmission and volume are imported, so the importer has nothing to warn about for them.
 	CHECK((Near(glass.m_TransmissionFactor, 0.5f) && glass.m_TransmissionTexture.m_Image == 1));
-	CHECK((Near(glass.m_ThicknessFactor, 0.4f) && glass.m_ThicknessTexture.m_Image == 1));
+	// one image for transmission (red) and thickness (green): the slot holds both, nothing is packed
+	CHECK(Near(glass.m_ThicknessFactor, 0.4f));
+	CHECK((glass.m_IsTransmissionInTexture && glass.m_IsThicknessInTexture));
 	CHECK((Near(glass.m_AttenuationDistance, 2.0f) && Near(glass.m_AttenuationColor[0], 0.9f)));
 	CHECK((Near(glass.m_AttenuationColor[1], 0.5f) && Near(glass.m_AttenuationColor[2], 0.1f)));
 	CHECK(!HasWarning(report, "KHR_materials_transmission"));
@@ -361,7 +363,7 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	(
 		featuresOf(glass) ==
 		(PBR_FEATURE_SPECULAR | PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL |
-		 PBR_FEATURE_TRANSMISSION)
+		 PBR_FEATURE_TRANSMISSION | PBR_FEATURE_TRANSMISSION_MAP | PBR_FEATURE_THICKNESS_MAP)
 	);
 
 	// Transmission and volume travel as factors: transmission, thickness, attenuation distance, IOR, then the attenuation colour.
@@ -397,13 +399,14 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	CHECK
 	(
 		(PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 &&
-		 PbrRegisterOfSlot(PBR_SLOT_THICKNESS) == 14)
+		 PbrRegisterOfSlot(PBR_SLOT_TRANSMISSION) == 13)
 	);
 
-	// The sheen slot takes t15, the last of SDL GPU's 16; the transmission shader reads the scene atlas there instead.
+	// The sheen slot takes t14, so the transmission shader reads it too and the scene atlas after it, at t15 (the last of SDL
+	// GPU's 16).
 	CHECK
 	(
-		(PbrRegisterOfSlot(PBR_SLOT_SHEEN) == 15 && PBR_MODEL_SAMPLER_COUNT == 16 &&
+		(PbrRegisterOfSlot(PBR_SLOT_SHEEN) == 14 && PBR_MODEL_SAMPLER_COUNT == 15 &&
 		 PBR_SCENE_COLOR_REGISTER == 15 && PBR_TRANSMISSION_SAMPLER_COUNT == 16)
 	);
 }
@@ -948,7 +951,7 @@ TEST_CASE("PackedModelVerticesUseThePassedAllocator")
 namespace
 {
 	// KHR_materials_sheen in four forms: factors only (ToyCar's fabric), one image for colour and roughness, two different
-	// images (the colour one is kept, with a warning), the roughness image alone.
+	// images (packed into one), the roughness image alone.
 	std::string SheenGltf()
 	{
 		std::string text = R"({
@@ -1033,14 +1036,16 @@ TEST_CASE("ImportReadsSheen")
 	// the colour is sRGB, the alpha is not converted
 	CHECK(model.m_Images[velvet.m_SheenTexture.m_Image].m_IsSrgb);
 
+	// two images: a packed one after the file's two, holding both
 	const ModelMaterial& split = model.m_Materials[2];
 	CHECK
 	(
-		(split.m_SheenTexture.m_Image == 0 && split.m_IsSheenColorInTexture &&
-		 !split.m_IsSheenRoughnessInTexture)
+		(split.m_SheenTexture.m_Image == 2 && split.m_IsSheenColorInTexture &&
+		 split.m_IsSheenRoughnessInTexture)
 	);
 
-	CHECK(HasWarning(report, "different images"));
+	CHECK(model.m_Images.size() == 3);
+	CHECK(!HasWarning(report, "different UV sets"));
 
 	const ModelMaterial& roughOnly = model.m_Materials[3];
 	CHECK
@@ -1069,7 +1074,12 @@ TEST_CASE("PackedConstantsCarryTheSheen")
 		(PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
 	);
 
-	CHECK(FeaturesOf(model.m_Materials[2]) == (PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP));
+	CHECK
+	(
+		FeaturesOf(model.m_Materials[2]) ==
+		(PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
+	);
+
 	CHECK
 	(
 		FeaturesOf(model.m_Materials[3]) == (PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
@@ -1080,4 +1090,141 @@ TEST_CASE("PackedConstantsCarryTheSheen")
 	black.m_SheenColor[0] = black.m_SheenColor[1] = black.m_SheenColor[2] = 0.0f;
 	CHECK(FeaturesOf(black) == 0);
 	CHECK(FeaturesOf(ModelMaterial{}) == 0);
+}
+
+namespace
+{
+	// 2 x 2 RGBA (10, 20, 30, 40), (50, 60, 70, 80) / (90, 100, 110, 120), (130, 140, 150, 160)
+	const char* const PNG_2X2_RAMP_DATA_URI =
+		"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAGklEQVR42mPgEpHTMLJxC2CISsmraOqZtgAAIVoFUU6E2PwAAAAASUVORK5CYII=";
+	// 1 x 1 RGBA (1, 2, 3, 200)
+	const char* const PNG_1X1_DATA_URI =
+		"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgZGI+AQAA3QDPIpHLUQAAAABJRU5ErkJggg==";
+	constexpr u32 RAMP_TEXELS = 4;
+	constexpr u8 ONE_TEXEL_GREEN = 2;
+	constexpr u8 ONE_TEXEL_ALPHA = 200;
+
+	// Separate textures that the shader reads through one slot: sheen colour (the 2 x 2 ramp) with sheen roughness (a 1 x 1
+	// image), transmission (the ramp) with thickness (the 1 x 1), and a pair whose roughness texture has its own transform.
+	std::string SeparateTexturesGltf()
+	{
+		std::string text = R"({
+  "asset": { "version": "2.0" },
+  "extensionsUsed": [ "KHR_materials_sheen", "KHR_materials_transmission", "KHR_materials_volume", "KHR_texture_transform" ],
+  "scene": 0,
+  "scenes": [ { "nodes": [ 0 ] } ],
+  "nodes": [ { "mesh": 0 } ],
+  "meshes": [ { "primitives": [
+    { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 3, "material": 0 },
+    { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 3, "material": 1 },
+    { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 3, "material": 2 } ] } ],
+  "images": [ { "uri": ")";
+		text += PNG_2X2_RAMP_DATA_URI;
+		text += R"(" }, { "uri": ")";
+		text += PNG_1X1_DATA_URI;
+		text += R"(" } ],
+  "textures": [ { "source": 0 }, { "source": 1 } ],
+  "materials": [
+    { "name": "cloth", "extensions": { "KHR_materials_sheen": { "sheenColorFactor": [ 1, 1, 1 ], "sheenRoughnessFactor": 1,
+      "sheenColorTexture": { "index": 0 }, "sheenRoughnessTexture": { "index": 1 } } } },
+    { "name": "glass", "extensions": { "KHR_materials_transmission": { "transmissionFactor": 1, "transmissionTexture": { "index": 0 } },
+      "KHR_materials_volume": { "thicknessFactor": 0.5, "thicknessTexture": { "index": 1 } },
+      "KHR_materials_sheen": { "sheenColorFactor": [ 1, 1, 1 ], "sheenColorTexture": { "index": 0 } } } },
+    { "name": "shifted", "extensions": { "KHR_materials_sheen": { "sheenColorFactor": [ 1, 1, 1 ],
+      "sheenColorTexture": { "index": 0 },
+      "sheenRoughnessTexture": { "index": 1, "extensions": { "KHR_texture_transform": { "scale": [ 2, 2 ] } } } } } } ],
+  "buffers": [ { "byteLength": 92, "uri": ")";
+		text += BufferUri();
+		text += R"(" } ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
+    { "buffer": 0, "byteOffset": 36, "byteLength": 24 },
+    { "buffer": 0, "byteOffset": 60, "byteLength": 24 },
+    { "buffer": 0, "byteOffset": 84, "byteLength": 6 } ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [ 0, 0, 0 ], "max": [ 1, 1, 0 ] },
+    { "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2" },
+    { "bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2" },
+    { "bufferView": 3, "componentType": 5123, "count": 3, "type": "SCALAR" } ]
+})";
+
+		return text;
+	}
+} // namespace
+
+TEST_CASE("ImportPacksSeparateSheenColorAndRoughnessTextures")
+{
+	ModelAsset model;
+	GltfReport report;
+	REQUIRE(ImportText(SeparateTexturesGltf(), model, report));
+	REQUIRE(model.m_Materials.size() == 3);
+	const ModelMaterial& cloth = model.m_Materials[0];
+	CHECK((cloth.m_IsSheenColorInTexture && cloth.m_IsSheenRoughnessInTexture));
+	REQUIRE(cloth.m_SheenTexture.m_Image >= 2); // a packed image after the file's two
+	const ModelImage& packed = model.m_Images[cloth.m_SheenTexture.m_Image];
+	// the colour is sRGB, the roughness in the alpha is not converted
+	CHECK(packed.m_IsSrgb);
+	REQUIRE((packed.m_Width == 2 && packed.m_Height == 2 && packed.m_Rgba.size() == RAMP_TEXELS * 4)
+	);
+
+	const ModelImage& ramp = model.m_Images[0];
+
+	// rgb from the colour image, texel by texel; alpha from the roughness image (one texel, stretched over the larger one)
+	for (u32 texel = 0; texel < RAMP_TEXELS; ++texel)
+	{
+		CAPTURE(texel);
+		CHECK(std::memcmp(&packed.m_Rgba[texel * 4], &ramp.m_Rgba[texel * 4], 3) == 0);
+		CHECK(packed.m_Rgba[texel * 4 + 3] == ONE_TEXEL_ALPHA);
+	}
+
+	CHECK
+	(
+		FeaturesOf(cloth) ==
+		(PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
+	);
+
+	// Same UV set and transform: nothing to warn about. A roughness texture with its own transform is read with the colour's.
+	const ModelMaterial& shifted = model.m_Materials[2];
+	CHECK((shifted.m_IsSheenColorInTexture && shifted.m_IsSheenRoughnessInTexture));
+	CHECK((Near(shifted.m_SheenTexture.m_Scale[0], 1.0f) && shifted.m_SheenTexture.m_Image >= 2));
+	CHECK(HasWarning(report, "different UV sets, transforms or samplers"));
+}
+
+TEST_CASE("ImportPacksSeparateTransmissionAndThicknessTextures")
+{
+	ModelAsset model;
+	GltfReport report;
+	REQUIRE(ImportText(SeparateTexturesGltf(), model, report));
+	const ModelMaterial& glass = model.m_Materials[1];
+	CHECK((glass.m_IsTransmissionInTexture && glass.m_IsThicknessInTexture));
+	REQUIRE(glass.m_TransmissionTexture.m_Image >= 2);
+	const ModelImage& packed = model.m_Images[glass.m_TransmissionTexture.m_Image];
+	CHECK(!packed.m_IsSrgb);
+	REQUIRE((packed.m_Width == 2 && packed.m_Height == 2 && packed.m_Rgba.size() == RAMP_TEXELS * 4)
+	);
+
+	const ModelImage& ramp = model.m_Images[0];
+
+	// red (transmission) and the rest from the transmission image, green (thickness) from the thickness image
+	for (u32 texel = 0; texel < RAMP_TEXELS; ++texel)
+	{
+		CAPTURE(texel);
+		CHECK(packed.m_Rgba[texel * 4] == ramp.m_Rgba[texel * 4]);
+		CHECK(packed.m_Rgba[texel * 4 + 1] == ONE_TEXEL_GREEN);
+		CHECK(packed.m_Rgba[texel * 4 + 3] == ramp.m_Rgba[texel * 4 + 3]);
+	}
+
+	// The transmission pass reads both maps from the one slot, and the sheen colour map as well.
+	CHECK
+	(
+		FeaturesOf(glass) ==
+		(PBR_FEATURE_TRANSMISSION | PBR_FEATURE_TRANSMISSION_MAP | PBR_FEATURE_THICKNESS_MAP |
+		 PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP)
+	);
+
+	// A thickness texture alone: the slot holds only the green part, the transmission is its factor.
+	ModelMaterial thicknessOnly = glass;
+	thicknessOnly.m_IsTransmissionInTexture = false;
+	CHECK((FeaturesOf(thicknessOnly) & PBR_FEATURE_TRANSMISSION_MAP) == 0);
+	CHECK((FeaturesOf(thicknessOnly) & PBR_FEATURE_THICKNESS_MAP) != 0);
 }

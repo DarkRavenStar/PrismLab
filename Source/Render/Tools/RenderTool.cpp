@@ -48,6 +48,7 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "SDL3/SDL.h"
@@ -186,7 +187,8 @@ namespace
 		bool m_IsBenchmark = false;
 		// --supersample: the stress scene renders at this multiple of the size
 		u32 m_Supersample = 1;
-		std::string m_CullMode = "cpu"; // --cull cpu|gpu|auto
+		// --cull cpu|gpu|auto; auto (the default) follows the device's GPU culling probe (ChooseCullMode)
+		std::string m_CullMode = "auto";
 		// --occlusion on|off: two-phase Hi-Z occlusion culling (needs the GPU culling path)
 		bool m_IsOcclusionOn = false;
 		// An unknown option, or one without its value: a usage error (exit code 2)
@@ -268,6 +270,56 @@ namespace
 		options.m_HasUnknownOption = true;
 	}
 
+	// A value an option does not take: reported here, and the run ends with exit code 2 like an unknown option.
+	void ReportBadValue(
+		FormatOptions& options,
+		const std::string& arg,
+		const char* value,
+		const char* expected
+	)
+	{
+		std::fprintf(stderr, "prismlab_render: %s %s: expected %s\n", arg.c_str(), value, expected);
+		options.m_HasUnknownOption = true;
+	}
+
+	// The value of an on|off option: false (with `isOn` unchanged) for anything else.
+	bool ParseOnOff(const char* text, bool& isOn)
+	{
+		if (std::strcmp(text, "on") != 0 && std::strcmp(text, "off") != 0)
+		{
+			return false;
+		}
+
+		isOn = std::strcmp(text, "on") == 0;
+
+		return true;
+	}
+
+	// --cull cpu|gpu|auto, --occlusion on|off, --packed-instances on|off: a value outside its list is a usage error.
+	void ParseStressPathOption(FormatOptions& options, const std::string& arg, const char* value)
+	{
+		const std::string_view text = value;
+
+		if (arg == "--cull")
+		{
+			options.m_CullMode = value;
+
+			if (text != "cpu" && text != "gpu" && text != "auto")
+			{
+				ReportBadValue(options, arg, value, "cpu, gpu or auto");
+			}
+
+			return;
+		}
+
+		bool& isOn = arg == "--occlusion" ? options.m_IsOcclusionOn : options.m_UsesPackedInstances;
+
+		if (!ParseOnOff(value, isOn))
+		{
+			ReportBadValue(options, arg, value, "on or off");
+		}
+	}
+
 	FormatOptions ParseOptions(int argc, char** argv)
 	{
 		FormatOptions options;
@@ -275,7 +327,9 @@ namespace
 		for (int i = 1; i < argc; ++i)
 		{
 			const std::string arg = argv[i];
-			const bool hasValue = i + 1 < argc;
+			// An option's value is the next argument unless that is an option itself: "--frames --caps" lacks the frame count and
+			// must not swallow --caps, so --frames is incomplete (a usage error).
+			const bool hasValue = i + 1 < argc && std::strncmp(argv[i + 1], "--", 2) != 0;
 
 			if (arg == "--caps")
 			{
@@ -478,17 +532,10 @@ namespace
 			{
 				options.m_AnimatePercent = static_cast<f32>(std::atof(argv[++i]));
 			}
-			else if (arg == "--cull" && hasValue)
+			else if ((arg == "--cull" || arg == "--occlusion" || arg == "--packed-instances") &&
+					 hasValue)
 			{
-				options.m_CullMode = argv[++i];
-			}
-			else if (arg == "--occlusion" && hasValue)
-			{
-				options.m_IsOcclusionOn = std::strcmp(argv[++i], "on") == 0;
-			}
-			else if (arg == "--packed-instances" && hasValue)
-			{
-				options.m_UsesPackedInstances = std::strcmp(argv[++i], "on") == 0;
+				ParseStressPathOption(options, arg, argv[++i]);
 			}
 			else if (arg == "--frame-graph")
 			{
@@ -2255,14 +2302,20 @@ namespace
 			probe.m_Reason
 		);
 
-		if (options.m_CullMode != "cpu" && !EnableGpuCulling(renderer, shaderDir))
+		// --cull cpu / gpu as asked; auto (also when --cull is not given) follows the probe's recommendation.
+		renderer.m_CullMode = ChooseCullMode(options.m_CullMode.c_str(), probe);
+		std::printf
+		(
+			"culling: %s\n",
+			renderer.m_CullMode == CullMode::GPU
+				? "gpu"
+				: (renderer.m_CullMode == CullMode::AUTO ? "auto (gpu from the crossover)" : "cpu")
+		);
+
+		if (renderer.m_CullMode != CullMode::CPU && !EnableGpuCulling(renderer, shaderDir))
 		{
 			std::printf("GPU culling not available, using the CPU path\n");
 		}
-
-		renderer.m_CullMode = options.m_CullMode == "gpu"
-			? CullMode::GPU
-			: (options.m_CullMode == "auto" ? CullMode::AUTO : CullMode::CPU);
 
 		renderer.m_Occlusion.m_IsEnabled = options.m_IsOcclusionOn;
 

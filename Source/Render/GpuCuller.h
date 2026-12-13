@@ -68,8 +68,8 @@ namespace render
 		return bucketCount * CULL_STATE_WORDS_PER_SLOT + word;
 	}
 
-	// Which culling path a frame uses. AUTO = the GPU path only when the probe recommends it and the scene is big enough to pay
-	// for it (GPU_CULL_MIN_INSTANCES, from Docs/Benchmarks/Render.md); the CPU path is the default everywhere and the only one on mobile.
+	// Which culling path a frame uses. AUTO = the GPU path when the scene is big enough to pay for it (GPU_CULL_MIN_INSTANCES,
+	// from Docs/Benchmarks/Render.md). ChooseCullMode turns a request and the device's probe into one of these.
 	enum class CullMode : u8
 	{
 		CPU,
@@ -85,6 +85,8 @@ namespace render
 		bool m_IsSupported = false; // the compute pipelines were created on this device
 		// supported, with indirect draw: the GPU path is the better default
 		bool m_IsRecommended = false;
+		// recommended at every scene size (mobile: measured faster at 10,000 instances), not only from GPU_CULL_MIN_INSTANCES
+		bool m_IsFasterAtAnySize = false;
 		const char* m_Reason = "";
 	};
 
@@ -199,6 +201,11 @@ namespace render
 	// mobile (Android, OpenHarmony, iOS: measured faster than the CPU path on a Mali-G78 at 10,000 instances); without
 	// indirect draw the GPU path cannot draw. `platform` is SDL_GetPlatform()'s name (may be null).
 	GpuCullingProbe RecommendGpuCulling(bool supportsIndirectDraw, const char* platform);
+
+	// The culling path for a request ("cpu", "gpu" or "auto"; anything else is taken as "auto") on a device `probe` describes:
+	// cpu and gpu are taken as asked. auto follows the probe: not recommended, the CPU path; recommended, the GPU path (GPU on
+	// a device where it is faster at any size, mobile; AUTO elsewhere, which switches at GPU_CULL_MIN_INSTANCES).
+	CullMode ChooseCullMode(const char* request, const GpuCullingProbe& probe);
 
 	void DestroyGpuCuller(GpuCuller& culler);
 

@@ -461,6 +461,7 @@ namespace render
 			{
 				.m_IsSupported = true,
 				.m_IsRecommended = true,
+				.m_IsFasterAtAnySize = true,
 				.m_Reason =
 					"compute and indirect draw; GPU culling measured faster on a mobile GPU (Mali-G78)",
 			};
@@ -472,6 +473,26 @@ namespace render
 			.m_IsRecommended = true,
 			.m_Reason = "compute and indirect draw; desktop-class platform",
 		};
+	}
+
+	CullMode ChooseCullMode(const char* request, const GpuCullingProbe& probe)
+	{
+		if (request != nullptr && std::strcmp(request, "cpu") == 0)
+		{
+			return CullMode::CPU;
+		}
+
+		if (request != nullptr && std::strcmp(request, "gpu") == 0)
+		{
+			return CullMode::GPU;
+		}
+
+		if (!probe.m_IsRecommended)
+		{
+			return CullMode::CPU;
+		}
+
+		return probe.m_IsFasterAtAnySize ? CullMode::GPU : CullMode::AUTO;
 	}
 
 	void DestroyGpuCuller(GpuCuller& culler)

@@ -34,6 +34,17 @@ namespace
 		if (material.m_TransmissionFactor > 0.0f)
 		{
 			features |= render::PBR_FEATURE_TRANSMISSION;
+			const bool hasImage = material.m_TransmissionTexture.m_Image != render::NO_INDEX;
+
+			if (hasImage && material.m_IsTransmissionInTexture)
+			{
+				features |= render::PBR_FEATURE_TRANSMISSION_MAP;
+			}
+
+			if (hasImage && material.m_IsThicknessInTexture)
+			{
+				features |= render::PBR_FEATURE_THICKNESS_MAP;
+			}
 		}
 
 		const f32* sheen = material.m_SheenColor;
@@ -74,7 +85,6 @@ namespace render
 		case PBR_SLOT_CLEARCOAT: return material.m_ClearcoatTexture;
 		case PBR_SLOT_CLEARCOAT_ROUGHNESS: return material.m_ClearcoatRoughnessTexture;
 		case PBR_SLOT_TRANSMISSION: return material.m_TransmissionTexture;
-		case PBR_SLOT_THICKNESS: return material.m_ThicknessTexture;
 		case PBR_SLOT_SHEEN: return material.m_SheenTexture;
 		default: return material.m_ClearcoatNormalTexture;
 		}

@@ -190,10 +190,15 @@ namespace render
 			tooltip = "KHR_materials_sheen: roughness of the sheen layer"
 		)
 		f32 m_SheenRoughness = 0.0f;
-		// m_SheenTexture holds the sheen colour (rgb, sRGB) and/or the sheen roughness (alpha): glTF stores them in one image
-		// as a rule; a file with two different images keeps the colour one (GltfImport.cpp warns)
+		// m_SheenTexture holds the sheen colour (rgb, sRGB) and/or the sheen roughness (alpha). glTF stores them in one image as a
+		// rule; a file with two different images gets one packed image (the colour image's rgb, the roughness image's alpha).
 		bool m_IsSheenColorInTexture = false;
 		bool m_IsSheenRoughnessInTexture = false;
+		// m_TransmissionTexture holds the transmission (red, KHR_materials_transmission) and/or the thickness (green,
+		// KHR_materials_volume), packed into one image like the sheen when the file names two, so the transmission pass has a
+		// sampler register left for the sheen texture (PbrConstants.h).
+		bool m_IsTransmissionInTexture = false;
+		bool m_IsThicknessInTexture = false;
 
 		ModelTextureSlot m_BaseColorTexture; // sRGB
 		ModelTextureSlot m_MetallicRoughnessTexture; // green = roughness, blue = metallic
@@ -205,8 +210,8 @@ namespace render
 		ModelTextureSlot m_ClearcoatTexture; // red
 		ModelTextureSlot m_ClearcoatRoughnessTexture; // green
 		ModelTextureSlot m_ClearcoatNormalTexture;
-		ModelTextureSlot m_TransmissionTexture; // KHR_materials_transmission, red
-		ModelTextureSlot m_ThicknessTexture; // KHR_materials_volume, green
+		// KHR_materials_transmission red, KHR_materials_volume thickness green
+		ModelTextureSlot m_TransmissionTexture;
 		ModelTextureSlot m_SheenTexture; // KHR_materials_sheen: rgb colour (sRGB), alpha roughness
 	};
 

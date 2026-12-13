@@ -28,11 +28,9 @@ namespace render
 		PBR_SLOT_CLEARCOAT,
 		PBR_SLOT_CLEARCOAT_ROUGHNESS,
 		PBR_SLOT_CLEARCOAT_NORMAL,
+		// transmission red, thickness green (one slot: the importer packs two images into one, ModelMaterial.h)
 		PBR_SLOT_TRANSMISSION,
-		PBR_SLOT_THICKNESS,
-		// KHR_materials_sheen: rgb colour, alpha roughness. Its register (t15) is also the transmission pass's scene colour:
-		// SDL GPU allows 16 samplers per stage, so the transmission shader reads no sheen texture (factors only)
-		PBR_SLOT_SHEEN,
+		PBR_SLOT_SHEEN, // KHR_materials_sheen: rgb colour, alpha roughness
 		PBR_TEXTURE_SLOT_COUNT,
 	};
 
@@ -40,15 +38,15 @@ namespace render
 	inline constexpr u32 PBR_ENVIRONMENT_FIRST_REGISTER = 5;
 	inline constexpr u32 PBR_ENVIRONMENT_REGISTER_COUNT = 3;
 	inline constexpr u32 PBR_CORE_TEXTURE_COUNT = 5;
-	// Fragment sampler count of the model pixel shader: registers t0..t15, the most SDL GPU allows in one stage.
+	// Fragment sampler count of the model pixel shader: registers t0..t14.
 	inline constexpr u32 PBR_MODEL_SAMPLER_COUNT =
 		PBR_TEXTURE_SLOT_COUNT + PBR_ENVIRONMENT_REGISTER_COUNT;
 	inline constexpr u32 PBR_MAX_FRAGMENT_SAMPLERS = 16; // SDL GPU's limit per shader stage
-	static_assert(PBR_MODEL_SAMPLER_COUNT <= PBR_MAX_FRAGMENT_SAMPLERS);
-	// The transmission pixel shader reads the mipped copy of the opaque scene in place of the sheen texture (t15).
-	inline constexpr u32 PBR_TRANSMISSION_SAMPLER_COUNT = PBR_MODEL_SAMPLER_COUNT;
-	// t15, the sheen slot's register
-	inline constexpr u32 PBR_SCENE_COLOR_REGISTER = PBR_MODEL_SAMPLER_COUNT - 1;
+	// The transmission pixel shader reads every material texture (the sheen too) and, after them, the mipped copy of the opaque
+	// scene (t15): one register more than the model shader, the most SDL GPU allows in one stage.
+	inline constexpr u32 PBR_SCENE_COLOR_REGISTER = PBR_MODEL_SAMPLER_COUNT;
+	inline constexpr u32 PBR_TRANSMISSION_SAMPLER_COUNT = PBR_MODEL_SAMPLER_COUNT + 1;
+	static_assert(PBR_TRANSMISSION_SAMPLER_COUNT <= PBR_MAX_FRAGMENT_SAMPLERS);
 	// m_EmissiveCutoff[3] of a material without alpha testing
 	inline constexpr f32 NO_ALPHA_TEST = -1.0f;
 
@@ -74,6 +72,10 @@ namespace render
 	inline constexpr u32 PBR_FEATURE_SHEEN_COLOR_MAP = 64;
 	// sheen, and the sheen slot's alpha is the roughness
 	inline constexpr u32 PBR_FEATURE_SHEEN_ROUGHNESS_MAP = 128;
+	// the transmission slot's red is the transmission (otherwise the factor alone)
+	inline constexpr u32 PBR_FEATURE_TRANSMISSION_MAP = 256;
+	// the transmission slot's green is the thickness (otherwise the factor alone)
+	inline constexpr u32 PBR_FEATURE_THICKNESS_MAP = 512;
 
 	struct PbrMaterialConstants
 	{

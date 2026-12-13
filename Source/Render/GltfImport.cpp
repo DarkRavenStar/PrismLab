@@ -44,6 +44,18 @@ namespace render
 		constexpr f32 MIN_NORMAL_LENGTH_SQUARED = 1e-24f;
 
 		constexpr u32 NO_PENDING_SLOT = ~0u;
+		constexpr u32 RGBA_CHANNELS = 4;
+		constexpr u32 GREEN_CHANNEL = 1; // KHR_materials_volume thickness
+		constexpr u32 ALPHA_CHANNEL = 3; // KHR_materials_sheen roughness
+
+		// An image the importer makes from the file's decoded images: a copy of m_Source, with channel m_Channel taken from
+		// m_ChannelSource instead when that is not NO_INDEX (two textures that the shader reads through one slot).
+		struct DerivedImage
+		{
+			u32 m_Source = NO_INDEX;
+			u32 m_ChannelSource = NO_INDEX;
+			u32 m_Channel = 0;
+		};
 
 		struct ImportContext
 		{
@@ -61,8 +73,9 @@ namespace render
 			std::vector<u32> m_FirstPrimitiveOfMesh;
 			// unique primitives in first-use order, converted after the walk
 			std::vector<const cgltf_primitive*> m_PendingPrimitives;
-			// For each linear copy appended to ModelAsset::m_Images after the file's own images: the image it copies.
-			std::vector<u32> m_LinearCopySources;
+			// For each image appended to ModelAsset::m_Images after the file's own images, in order: what fills it once the
+			// file's images are decoded (a linear copy, or two images packed into one).
+			std::vector<DerivedImage> m_DerivedImages;
 		};
 
 		void Warn(ImportContext& context, const std::string& text)
@@ -189,8 +202,77 @@ namespace render
 			}
 		}
 
-		// KHR_materials_sheen: colour (rgb of sheenColorTexture) and roughness (alpha of sheenRoughnessTexture). The material has one
-		// sheen slot (PbrConstants.h): the usual file names one image for both; with two different images the colour one is kept.
+		// Whether two texture slots read their image the same way (UV set, transform, sampler).
+		bool HaveSameMapping(const ModelTextureSlot& a, const ModelTextureSlot& b)
+		{
+			return a.m_Sampler == b.m_Sampler && a.m_TexCoord == b.m_TexCoord &&
+				a.m_Offset[0] == b.m_Offset[0] && a.m_Offset[1] == b.m_Offset[1] &&
+				a.m_Rotation == b.m_Rotation && a.m_Scale[0] == b.m_Scale[0] &&
+				a.m_Scale[1] == b.m_Scale[1];
+		}
+
+		// One shader slot for two glTF textures: `primary` supplies every channel but `channel`, which `secondary` supplies.
+		struct PackedSlot
+		{
+			ModelTextureSlot m_Slot;
+			bool m_HasPrimary = false; // the slot's image holds the primary texture's channels
+			bool m_HasSecondary = false; // the slot's image holds the secondary texture's `channel`
+		};
+
+		// Imports two texture views that the shader reads through one slot. One image for both (the usual file) is used as it
+		// is; two different images get a packed image appended to ModelAsset::m_Images (filled once the images are decoded:
+		// FillDerivedImages), read through the primary texture's UV set, transform and sampler. `isPrimaryColor` marks the
+		// slot's image sRGB when it holds the primary texture (sRGB leaves alpha alone). `what` names the pair in warnings.
+		PackedSlot ImportPackedSlot(
+			ImportContext& context,
+			const ModelMaterial& material,
+			const cgltf_texture_view& primary,
+			const cgltf_texture_view& secondary,
+			u32 channel,
+			bool isPrimaryColor,
+			const char* what
+		)
+		{
+			const ModelTextureSlot primarySlot = ImportTextureSlot(context, primary, false);
+			const ModelTextureSlot secondarySlot = ImportTextureSlot(context, secondary, false);
+			PackedSlot packed;
+			packed.m_HasPrimary = primarySlot.m_Image != NO_INDEX;
+			packed.m_HasSecondary = secondarySlot.m_Image != NO_INDEX;
+			packed.m_Slot = packed.m_HasPrimary ? primarySlot : secondarySlot;
+
+			if (packed.m_HasPrimary && packed.m_HasSecondary)
+			{
+				if (!HaveSameMapping(primarySlot, secondarySlot))
+				{
+					Warn
+					(
+						context,
+						"material '" + material.m_Name + "': " + what +
+							" use different UV sets, transforms or samplers; both are read with the first one's"
+					);
+				}
+
+				if (primarySlot.m_Image != secondarySlot.m_Image)
+				{
+					ModelAsset& model = *context.m_Model;
+					packed.m_Slot.m_Image = static_cast<u32>(model.m_Images.size());
+					model.m_Images.emplace_back();
+					context.m_DerivedImages.push_back({ .m_Source = primarySlot.m_Image,
+														.m_ChannelSource = secondarySlot.m_Image,
+														.m_Channel = channel });
+				}
+			}
+
+			if (isPrimaryColor && packed.m_HasPrimary)
+			{
+				context.m_Model->m_Images[packed.m_Slot.m_Image].m_IsSrgb = true;
+			}
+
+			return packed;
+		}
+
+		// KHR_materials_sheen: colour (rgb of sheenColorTexture) and roughness (alpha of sheenRoughnessTexture) in the material's
+		// one sheen slot (PbrConstants.h), packed into one image when the file names two.
 		void ImportSheen(
 			ImportContext& context,
 			const cgltf_material& source,
@@ -213,34 +295,45 @@ namespace render
 			material.m_SheenRoughness =
 				std::fmin(std::fmax(sheen.sheen_roughness_factor, 0.0f), 1.0f);
 
-			const cgltf_texture* colorTexture = sheen.sheen_color_texture.texture;
-			const cgltf_texture* roughnessTexture = sheen.sheen_roughness_texture.texture;
+			const PackedSlot packed = ImportPackedSlot
+			(
+				context,
+				material,
+				sheen.sheen_color_texture,
+				sheen.sheen_roughness_texture,
+				ALPHA_CHANNEL,
+				true,
+				"KHR_materials_sheen colour and roughness textures"
+			);
 
-			if (colorTexture != nullptr)
-			{
-				material.m_SheenTexture =
-					ImportTextureSlot(context, sheen.sheen_color_texture, true);
+			material.m_SheenTexture = packed.m_Slot;
+			material.m_IsSheenColorInTexture = packed.m_HasPrimary;
+			material.m_IsSheenRoughnessInTexture = packed.m_HasSecondary;
+		}
 
-				material.m_IsSheenColorInTexture = true;
-				material.m_IsSheenRoughnessInTexture = roughnessTexture == colorTexture;
+		// KHR_materials_transmission (red of transmissionTexture) and KHR_materials_volume thickness (green of thicknessTexture) in
+		// the material's one transmission slot, packed into one image when the file names two.
+		void ImportTransmissionTextures(
+			ImportContext& context,
+			const cgltf_material& source,
+			ModelMaterial& material
+		)
+		{
+			const cgltf_texture_view none = {};
+			const PackedSlot packed = ImportPackedSlot
+			(
+				context,
+				material,
+				source.has_transmission ? source.transmission.transmission_texture : none,
+				source.has_volume ? source.volume.thickness_texture : none,
+				GREEN_CHANNEL,
+				false,
+				"KHR_materials_transmission and KHR_materials_volume thickness textures"
+			);
 
-				if (roughnessTexture != nullptr && roughnessTexture != colorTexture)
-				{
-					Warn
-					(
-						context,
-						"material '" + material.m_Name +
-							"': KHR_materials_sheen roughness and colour are in different images; only the colour image is imported"
-					);
-				}
-			}
-			else if (roughnessTexture != nullptr)
-			{
-				material.m_SheenTexture =
-					ImportTextureSlot(context, sheen.sheen_roughness_texture, false);
-
-				material.m_IsSheenRoughnessInTexture = true;
-			}
+			material.m_TransmissionTexture = packed.m_Slot;
+			material.m_IsTransmissionInTexture = packed.m_HasPrimary;
+			material.m_IsThicknessInTexture = packed.m_HasSecondary;
 		}
 
 		void ImportMaterials(ImportContext& context)
@@ -362,8 +455,6 @@ namespace render
 				if (source.has_transmission)
 				{
 					material.m_TransmissionFactor = source.transmission.transmission_factor;
-					material.m_TransmissionTexture =
-						ImportTextureSlot(context, source.transmission.transmission_texture, false);
 				}
 
 				if (source.has_volume)
@@ -378,10 +469,9 @@ namespace render
 						source.volume.attenuation_color,
 						sizeof material.m_AttenuationColor
 					);
-
-					material.m_ThicknessTexture =
-						ImportTextureSlot(context, source.volume.thickness_texture, false);
 				}
+
+				ImportTransmissionTextures(context, source, material);
 
 				const auto warnNotImported = [&](bool isPresent, const char* extension)
 				{
@@ -431,7 +521,6 @@ namespace render
 					&material.m_ClearcoatRoughnessTexture,
 					&material.m_ClearcoatNormalTexture,
 					&material.m_TransmissionTexture,
-					&material.m_ThicknessTexture,
 				};
 
 				for (ModelTextureSlot* const slot : linearSlots)
@@ -447,7 +536,7 @@ namespace render
 					{
 						linearCopyOfImage[source] = static_cast<u32>(model.m_Images.size());
 						model.m_Images.emplace_back();
-						context.m_LinearCopySources.push_back(source);
+						context.m_DerivedImages.push_back({ .m_Source = source });
 					}
 
 					slot->m_Image = linearCopyOfImage[source];
@@ -1331,6 +1420,79 @@ namespace render
 			return slash == std::string::npos ? std::string() : directory.substr(0, slash + 1);
 		}
 
+		// The texel of `image` nearest to the centre of texel (x, y) of a width x height picture covering the same UV square.
+		const u8* NearestTexel(const ModelImage& image, u32 x, u32 y, u32 width, u32 height)
+		{
+			// (x + 0.5) * image width / width, in integers
+			const u64 sourceX =
+				(2 * static_cast<u64>(x) + 1) * image.m_Width / (2 * static_cast<u64>(width));
+
+			const u64 sourceY =
+				(2 * static_cast<u64>(y) + 1) * image.m_Height / (2 * static_cast<u64>(height));
+
+			const u64 index = std::min<u64>(sourceY, image.m_Height - 1) * image.m_Width +
+				std::min<u64>(sourceX, image.m_Width - 1);
+
+			return image.m_Rgba.data() + index * RGBA_CHANNELS;
+		}
+
+		// Fills the images appended after the file's `fileImageCount` (DerivedImage), in order, once the file's are decoded. A
+		// packed image takes the larger width and height of its two sources, each read at the nearest texel; when either could
+		// not be decoded it is a copy of m_Source.
+		void FillDerivedImages(ImportContext& context, u32 fileImageCount)
+		{
+			std::vector<ModelImage>& images = context.m_Model->m_Images;
+
+			for (size_t i = 0; i < context.m_DerivedImages.size(); ++i)
+			{
+				const DerivedImage& derived = context.m_DerivedImages[i];
+				const ModelImage& source = images[derived.m_Source];
+				ModelImage& target = images[fileImageCount + i];
+				const bool isPacked = derived.m_ChannelSource != NO_INDEX &&
+					!source.m_Rgba.empty() && !images[derived.m_ChannelSource].m_Rgba.empty();
+
+				if (!isPacked)
+				{
+					target.m_Width = source.m_Width;
+					target.m_Height = source.m_Height;
+					target.m_Rgba = source.m_Rgba;
+					continue;
+				}
+
+				const ModelImage& channelSource = images[derived.m_ChannelSource];
+				target.m_Width = std::max(source.m_Width, channelSource.m_Width);
+				target.m_Height = std::max(source.m_Height, channelSource.m_Height);
+				target.m_Rgba.resize
+				(
+					static_cast<size_t>(target.m_Width) * target.m_Height * RGBA_CHANNELS
+				);
+
+				for (u32 y = 0; y < target.m_Height; ++y)
+				{
+					for (u32 x = 0; x < target.m_Width; ++x)
+					{
+						u8* texel = target.m_Rgba.data() +
+							(static_cast<size_t>(y) * target.m_Width + x) * RGBA_CHANNELS;
+						std::memcpy
+						(
+							texel,
+							NearestTexel(source, x, y, target.m_Width, target.m_Height),
+							RGBA_CHANNELS
+						);
+
+						texel[derived.m_Channel] = NearestTexel
+						(
+							channelSource,
+							x,
+							y,
+							target.m_Width,
+							target.m_Height
+						)[derived.m_Channel];
+					}
+				}
+			}
+		}
+
 		bool ImportParsed(ImportContext& context, const cgltf_data& data)
 		{
 			context.m_Gltf = &data;
@@ -1389,14 +1551,7 @@ namespace render
 				decodeRange
 			);
 
-			for (size_t copy = 0; copy < context.m_LinearCopySources.size(); ++copy)
-			{
-				const ModelImage& source = model.m_Images[context.m_LinearCopySources[copy]];
-				ModelImage& linear = model.m_Images[data.images_count + copy];
-				linear.m_Width = source.m_Width;
-				linear.m_Height = source.m_Height;
-				linear.m_Rgba = source.m_Rgba;
-			}
+			FillDerivedImages(context, static_cast<u32>(data.images_count));
 
 			for (const std::string& warning : imageWarnings)
 			{

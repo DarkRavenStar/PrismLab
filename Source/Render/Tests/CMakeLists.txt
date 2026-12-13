@@ -358,6 +358,11 @@ if(PRISMLAB_BUILD_APPS)
                                        --caps --no-such-option)
         prismlab_add_render_usage_test(prismlab_render_rejects_incomplete_option "unknown or incomplete option --backend"
                                        --caps --backend)
+        # An option is never taken as another option's value: --frames lacks its count, and --no-such-option is still unknown.
+        prismlab_add_render_usage_test(prismlab_render_rejects_option_as_value "unknown or incomplete option --frames"
+                                       --frames --no-such-option --caps)
+        prismlab_add_render_usage_test(prismlab_render_rejects_bad_cull_mode "--cull fast: expected cpu, gpu or auto"
+                                       --caps --cull fast)
         foreach(gpuOnlyOption "--backend;vulkan" "--cull;gpu" "--occlusion;on" "--frame-graph" "--particles;100")
             list(GET gpuOnlyOption 0 optionName)
             string(REPLACE "--" "" testSuffix "${optionName}")

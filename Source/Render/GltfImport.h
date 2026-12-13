@@ -12,7 +12,8 @@
 // non-triangle primitives, images in formats stb_image cannot decode (KTX2, WebP).
 //
 // Colour space: an image that colour slots read is sRGB (ModelImage::m_IsSrgb). When data slots read the same image too,
-// they get a linear copy of it, appended to ModelAsset::m_Images after the file's own images.
+// they get a linear copy of it, appended to ModelAsset::m_Images after the file's own images. Two textures the shader reads through
+// one slot (sheen colour + roughness, transmission + thickness) in two different images get one packed image, appended the same way.
 //
 // Compressed geometry: EXT_meshopt_compression buffer views are decoded (GltfMeshopt.h) unless
 // GltfImportOptions::m_AreMeshoptViewsDecoded is false.

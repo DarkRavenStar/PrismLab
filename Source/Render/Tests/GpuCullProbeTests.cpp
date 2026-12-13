@@ -1,7 +1,7 @@
 // Source/Render/Tests/GpuCullProbeTests.cpp
 // The GPU-driven culling recommendation (RecommendGpuCulling, the part of ProbeGpuCulling after the compute pipelines are
 // made): mobile Vulkan devices with indirect draw get the GPU path like desktop ones (measured faster on a Mali-G78), and a
-// device without indirect draw cannot run it anywhere.
+// device without indirect draw cannot run it anywhere. ChooseCullMode: --cull auto (and no --cull) follow that verdict.
 #include "doctest/doctest.h"
 
 #include "Render/GpuCuller.h"
@@ -35,5 +35,28 @@ TEST_CASE("gpu culling probe: no indirect draw means no GPU path, on any platfor
 		const render::GpuCullingProbe probe = render::RecommendGpuCulling(false, platform);
 		CHECK_FALSE(probe.m_IsSupported);
 		CHECK_FALSE(probe.m_IsRecommended);
+	}
+}
+
+TEST_CASE(
+	"gpu culling probe: auto and the default follow the recommendation, explicit cpu and gpu win"
+)
+{
+	using render::CullMode;
+	const render::GpuCullingProbe mobile = render::RecommendGpuCulling(true, "Android");
+	const render::GpuCullingProbe desktop = render::RecommendGpuCulling(true, "Windows");
+	const render::GpuCullingProbe unsupported = render::RecommendGpuCulling(false, "Android");
+
+	// A recommendation measured at every size selects the GPU path outright; the desktop one from the crossover (AUTO).
+	CHECK(render::ChooseCullMode("auto", mobile) == CullMode::GPU);
+	CHECK(render::ChooseCullMode(nullptr, mobile) == CullMode::GPU);
+	CHECK(render::ChooseCullMode("auto", desktop) == CullMode::AUTO);
+	CHECK(render::ChooseCullMode("auto", unsupported) == CullMode::CPU);
+	CHECK(render::ChooseCullMode(nullptr, unsupported) == CullMode::CPU);
+
+	for (const render::GpuCullingProbe& probe : { mobile, desktop, unsupported })
+	{
+		CHECK(render::ChooseCullMode("cpu", probe) == CullMode::CPU);
+		CHECK(render::ChooseCullMode("gpu", probe) == CullMode::GPU);
 	}
 }

@@ -363,6 +363,7 @@ The two scene paths ask different things of the device.
   - Bindless forward pipeline: used when the device has `DEVICE_TIER_BINDLESS` and the bindless shaders are present; otherwise the slot-bound pipeline draws.
   - GPU frustum culling and two-phase Hi-Z occlusion culling: opt-in (`EnableGpuCulling`, then `CullMode::GPU` or `AUTO`).
     The default is `CullMode::CPU`, and `AUTO` stays on the CPU below `GPU_CULL_MIN_INSTANCES`.
+    `prismlab_render` picks with `ChooseCullMode` from the probe: `--cull auto` (its default) takes `GPU` on mobile, `AUTO` on desktop, `CPU` where the probe does not recommend the GPU path.
     The tests and `prismlab_render` enable it; the editor does not.
   - Indirect draws: `vkCmdDrawIndexedIndirectCount` with `DEVICE_TIER_INDIRECT_COUNT`, otherwise `vkCmdDrawIndexedIndirect`.
     On SDL GPU, which has no count buffer, the maximum draw count is issued and unused commands carry zero instances.
