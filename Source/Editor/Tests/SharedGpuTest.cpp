@@ -189,11 +189,26 @@ namespace
 	)
 	{
 		panels.m_StressRequest = area;
+		bool isRecordedTextureAlive = true;
 
 		for (int frame = 0; frame < STRESS_RESIZE_FRAME_COUNT; ++frame)
 		{
+			// the editor's order: ImGui records the last frame's texture, the panel updates, then the draw data renders
+			SDL_Texture* const recorded = panels.m_StressGpu.m_Texture;
 			UpdatePanels(panels, editorGpu, inputs, STRESS_BIT);
+
+			if (recorded != nullptr)
+			{
+				isRecordedTextureAlive = isRecordedTextureAlive &&
+					SDL_RenderTexture(inputs.m_Renderer, recorded, nullptr, nullptr);
+			}
 		}
+
+		Check
+		(
+			isRecordedTextureAlive,
+			"the texture ImGui recorded before a resize still renders after it"
+		);
 
 		const editor::StressGpu& gpu = panels.m_StressGpu;
 		f32 textureWidth = 0.0f;

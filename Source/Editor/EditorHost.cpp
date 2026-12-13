@@ -53,7 +53,7 @@
 #include "Editor/Theme.h"
 #include "Editor/TouchGestures.h"
 #include "Editor/TouchpadWheel.h"
-#include "Editor/UiScale.h"
+#include "Editor/UIScale.h"
 #ifdef _WIN32
 #include "Editor/WindowsTouchpad.h"
 #endif
@@ -816,16 +816,16 @@ namespace
 			LoadFontFile(platformContext, "CascadiaCode.ttf", fonts.m_MonoBytes, fonts.m_MonoSize);
 	}
 
-	// The UI scale (Editor/UiScale.h) applied to the ImGui style and fonts and to the application's UI context, which the
+	// The UI scale (Editor/UIScale.h) applied to the ImGui style and fonts and to the application's UI context, which the
 	// canvas and the panels read. Logs the numbers it came from, so a blurry capture can be traced.
-	void ApplyHostUiScale(EditorApplication& application, const HostRun& host)
+	void ApplyHostUIScale(EditorApplication& application, const HostRun& host)
 	{
 		SDL_Window* window = host.m_Window.m_Window;
 		const f32 displayScale = SDL_GetWindowDisplayScale(window);
 		const f32 pixelDensity = SDL_GetWindowPixelDensity(window);
-		const f32 scale = editor::ResolveUiScale
+		const f32 scale = editor::ResolveUIScale
 		(
-			host.m_Options.m_UiScale,
+			host.m_Options.m_UIScale,
 			host.m_IsHeadless,
 			displayScale,
 			pixelDensity
@@ -842,7 +842,7 @@ namespace
 		(
 			"UI scale %.2f (%s): window %d x %d, framebuffer %d x %d, display scale %.2f, pixel density %.2f",
 			static_cast<double>(scale),
-			editor::IsValidUiScale(host.m_Options.m_UiScale)
+			editor::IsValidUIScale(host.m_Options.m_UIScale)
 				? "--ui-scale"
 				: (host.m_IsHeadless ? "headless" : "display"),
 			width,
@@ -1250,9 +1250,9 @@ namespace
 		// The window moved to a display with another scale: without --ui-scale the UI follows it (from the unscaled style
 		// again, so the scales never multiply).
 		if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED && !host.m_IsHeadless &&
-			!editor::IsValidUiScale(host.m_Options.m_UiScale))
+			!editor::IsValidUIScale(host.m_Options.m_UIScale))
 		{
-			ApplyHostUiScale(*host.m_Application, host);
+			ApplyHostUIScale(*host.m_Application, host);
 		}
 
 		if (event.type == SDL_EVENT_RENDER_TARGETS_RESET ||
@@ -2511,7 +2511,7 @@ namespace
 			std::make_unique<EditorApplication>();
 
 		LoadUiFonts(*application, fonts);
-		ApplyHostUiScale(*application, host);
+		ApplyHostUIScale(*application, host);
 		host.m_Fonts = &fonts;
 		host.m_Platform = &platformContext;
 		host.m_Application = application.get();

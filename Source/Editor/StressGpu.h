@@ -14,6 +14,8 @@
 // USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_StressPanel.m_WantsPicture)` call UpdateStressGpu with the
 // EditorGpu, the panel, the SDL_Renderer and the StressPictureRequest size, then store the texture (m_Width x m_Height) in the
 // panel (m_TextureId) or in the Viewport slot; DestroyStressGpu at exit, before DestroyEditorGpu.
+// The returned texture stays valid until the next UpdateStressGpu call returns, so ImGui draw data recorded with the last
+// frame's texture (DrawWorkspace runs before this) still renders after a resize.
 
 #pragma once
 
@@ -38,11 +40,15 @@ namespace editor
 		// the instance count the renderer's GPU tables were built for
 		u32 m_RendererInstanceCount = 0;
 		SDL_Texture* m_Texture = nullptr;
+		// the texture a resize replaced: ImGui may still draw it this frame, so it goes at the next update
+		SDL_Texture* m_RetiredTexture = nullptr;
 		std::vector<u8> m_Pixels;
 		// follows StressPictureRequest; the size of the renderer's target, m_Pixels and m_Texture
 		render::PanelRenderSizeTracker m_SizeTracker = MakeStressPictureSizeTracker();
 		u32 m_Width = STRESS_PICTURE_WIDTH;
 		u32 m_Height = STRESS_PICTURE_HEIGHT;
+		// a size the renderer could not be resized to: not tried (nor warned about) again until another size is asked for
+		render::RefusedRenderSize m_RefusedSize;
 		// the renderer's own numbers for the last picture (draws, GPU time)
 		render::FrameStats m_Stats;
 		u32 m_PictureCount = 0;

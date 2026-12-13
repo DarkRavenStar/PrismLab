@@ -480,12 +480,12 @@ namespace ui
 		context.m_Scale = scale;
 	}
 
-	f32 UiScale()
+	f32 UIScale()
 	{
 		return GetCurrentContext().m_Scale;
 	}
 
-	f32 UiScale(const Context& context)
+	f32 UIScale(const Context& context)
 	{
 		return context.m_Scale;
 	}

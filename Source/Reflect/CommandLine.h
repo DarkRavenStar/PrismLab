@@ -68,6 +68,6 @@ namespace reflect
 		std::span<const CommandLineTarget> targets
 	);
 
-	// "m_WorkerThreadCount" -> "worker-thread-count".
+	// "m_WorkerThreadCount" -> "worker-thread-count"; an acronym stays one word: "m_UIScale" -> "ui-scale", "m_HasBC7" -> "has-bc7".
 	std::string FlagNameOfField(std::string_view fieldName);
 } // namespace reflect

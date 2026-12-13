@@ -76,7 +76,7 @@ namespace
 		return Vec2{ .x = v.x, .y = v.y };
 	}
 
-	// A screen size written for UI scale 1 (pixels), at the view's scale (View::m_PixelScale, UI/Theme.h UiScale).
+	// A screen size written for UI scale 1 (pixels), at the view's scale (View::m_PixelScale, UI/Theme.h UIScale).
 	f32 ScaledPixels(const View& view, f32 pixels)
 	{
 		return pixels * view.m_PixelScale;
@@ -4119,7 +4119,7 @@ namespace ui
 		ClearCanvasEvents(events);
 		// The UI scale of this frame (UI/Theme.h): every screen size, the text and the hit tests follow it.
 		canvasState.m_View.m_PixelScale =
-			options.m_Context ? UiScale(*options.m_Context) : UiScale();
+			options.m_Context ? UIScale(*options.m_Context) : UIScale();
 
 		CanvasFrame frame(canvasState, graphView, options, events, ImGui::GetIO());
 		ImDrawList* drawList = ImGui::GetWindowDrawList();

@@ -130,6 +130,7 @@ Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones,
 | `--renderer NAME` | `--app.renderer-name` | SDL renderer: `gpu`, `software`, ...; headless runs default to `software` |
 | `--jobs N` | `--app.worker-thread-count` | job system workers: `-1` = hardware threads minus one, `0` = everything on the main thread (easy to step through) |
 | `--tour FILE`, `--tour-steps N` | `--app.tour-path`, `--app.tour-step-count` | start a guided tour and press Next N times |
+| `--import FILE.mtlx` | `--app.import-path` | import a MaterialX file on the first frame; a file that does not import fails a headless run |
 | `--report-timing` | `--app.should-report-timing` | print frame timings at exit |
 | `--profile` | `--app.should-start-profiler` | start the Tracy client |
 | `--zone-summary FILE` | `--app.zone-summary-path` | write a per-zone timing table (count, total, median, p99) |

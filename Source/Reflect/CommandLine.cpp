@@ -467,8 +467,13 @@ namespace reflect
 		for (size_t i = 0; i < fieldName.size(); ++i)
 		{
 			const char c = fieldName[i];
+			// A capital starts a word after a lower-case letter or digit, or as the last capital of an acronym ("UIScale").
+			const bool isAfterAcronym = i > 0 && IsUpperAscii(fieldName[i - 1]);
+			const bool isBeforeLowerCase =
+				i + 1 < fieldName.size() && fieldName[i + 1] >= 'a' && fieldName[i + 1] <= 'z';
+			const bool startsWord = IsUpperAscii(c) && (!isAfterAcronym || isBeforeLowerCase);
 
-			if (IsUpperAscii(c) && !name.empty() && name.back() != '-')
+			if (startsWord && !name.empty() && name.back() != '-')
 			{
 				name += '-';
 			}

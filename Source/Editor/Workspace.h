@@ -56,6 +56,8 @@ namespace editor
 		const char* m_TourFolder = "";
 		const char* m_TourPath = ""; // start this tour on the first frames (screenshots, demos)
 		i32 m_TourStepCount = 0; // with m_TourPath: press Next this many times at start
+		// import this MaterialX file on the first frame (screenshots, recordings)
+		const char* m_ImportPath = "";
 		// The command line drives the run: nothing asks, so nothing waits for an answer.
 		bool m_IsScripted = false;
 	};

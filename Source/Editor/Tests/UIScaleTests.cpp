@@ -1,5 +1,5 @@
-// Source/Editor/Tests/UiScaleTests.cpp
-// The UI scale (Editor/UiScale.h) and what follows it, without a window:
+// Source/Editor/Tests/UIScaleTests.cpp
+// The UI scale (Editor/UIScale.h) and what follows it, without a window:
 //   --ui-scale parsing and range, the scale a window or a headless run picks, the display scale applied once;
 //   the ImGui style rebuilt from its unscaled baseline (a second call never compounds) with fonts scaled for rasterization;
 //   the canvas view at a pixel scale: the same logical zoom draws twice as large at scale 2, screen and world round-trip,
@@ -11,7 +11,7 @@
 #include "imgui.h"
 
 #include "Editor/StressPanel.h"
-#include "Editor/UiScale.h"
+#include "Editor/UIScale.h"
 #include "Render/PanelRenderSize.h"
 #include "UI/CanvasMath.h"
 #include "UI/Theme.h"
@@ -47,59 +47,59 @@ namespace
 	}
 } // namespace
 
-TEST_CASE("UiScaleParsesNumbersInItsRangeOnly")
+TEST_CASE("UIScaleParsesNumbersInItsRangeOnly")
 {
 	f32 scale = 0.0f;
-	CHECK(ParseUiScale("2", scale));
+	CHECK(ParseUIScale("2", scale));
 	CHECK(scale == 2.0f);
-	CHECK(ParseUiScale("1.25", scale));
+	CHECK(ParseUIScale("1.25", scale));
 	CHECK(scale == 1.25f);
-	CHECK(ParseUiScale("0.5", scale));
-	CHECK(ParseUiScale("4.0", scale));
+	CHECK(ParseUIScale("0.5", scale));
+	CHECK(ParseUIScale("4.0", scale));
 	CHECK(scale == MAX_UI_SCALE);
 
 	scale = 1.5f;
-	CHECK_FALSE(ParseUiScale("", scale));
-	CHECK_FALSE(ParseUiScale(nullptr, scale));
-	CHECK_FALSE(ParseUiScale("0.49", scale));
-	CHECK_FALSE(ParseUiScale("4.01", scale));
-	CHECK_FALSE(ParseUiScale("0", scale));
-	CHECK_FALSE(ParseUiScale("-1", scale));
-	CHECK_FALSE(ParseUiScale("2x", scale));
-	CHECK_FALSE(ParseUiScale("two", scale));
-	CHECK_FALSE(ParseUiScale("nan", scale));
-	CHECK_FALSE(ParseUiScale("inf", scale));
+	CHECK_FALSE(ParseUIScale("", scale));
+	CHECK_FALSE(ParseUIScale(nullptr, scale));
+	CHECK_FALSE(ParseUIScale("0.49", scale));
+	CHECK_FALSE(ParseUIScale("4.01", scale));
+	CHECK_FALSE(ParseUIScale("0", scale));
+	CHECK_FALSE(ParseUIScale("-1", scale));
+	CHECK_FALSE(ParseUIScale("2x", scale));
+	CHECK_FALSE(ParseUIScale("two", scale));
+	CHECK_FALSE(ParseUIScale("nan", scale));
+	CHECK_FALSE(ParseUIScale("inf", scale));
 	CHECK(scale == 1.5f); // a refused text leaves the scale alone
 
-	CHECK(IsValidUiScale(MIN_UI_SCALE));
-	CHECK(IsValidUiScale(MAX_UI_SCALE));
-	CHECK_FALSE(IsValidUiScale(NO_UI_SCALE));
-	CHECK_FALSE(IsValidUiScale(std::nanf("")));
+	CHECK(IsValidUIScale(MIN_UI_SCALE));
+	CHECK(IsValidUIScale(MAX_UI_SCALE));
+	CHECK_FALSE(IsValidUIScale(NO_UI_SCALE));
+	CHECK_FALSE(IsValidUIScale(std::nanf("")));
 }
 
-TEST_CASE("UiScaleAppliesTheDisplayScaleOnceAndHeadlessRunsStayAtOne")
+TEST_CASE("UIScaleAppliesTheDisplayScaleOnceAndHeadlessRunsStayAtOne")
 {
 	// Windows: pixel coordinates (density 1), the content scale is the UI scale.
-	CHECK(IsNear(DisplayUiScale(WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
+	CHECK(IsNear(DisplayUIScale(WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
 	// macOS / Wayland HiDPI: the density is already applied through the framebuffer scale, so it is divided out.
-	CHECK(IsNear(DisplayUiScale(RETINA_DENSITY, RETINA_DENSITY), 1.0f));
+	CHECK(IsNear(DisplayUIScale(RETINA_DENSITY, RETINA_DENSITY), 1.0f));
 	CHECK(IsNear
 	(
-		DisplayUiScale(RETINA_DENSITY * WINDOWS_150_PERCENT, RETINA_DENSITY),
+		DisplayUIScale(RETINA_DENSITY * WINDOWS_150_PERCENT, RETINA_DENSITY),
 		WINDOWS_150_PERCENT
 	));
 
 	// Nonsense from the platform counts as 1; the result stays in range.
-	CHECK(IsNear(DisplayUiScale(0.0f, 0.0f), 1.0f));
-	CHECK(IsNear(DisplayUiScale(std::nanf(""), 1.0f), 1.0f));
-	CHECK(IsNear(DisplayUiScale(10.0f, 1.0f), MAX_UI_SCALE));
-	CHECK(IsNear(DisplayUiScale(0.1f, 1.0f), MIN_UI_SCALE));
+	CHECK(IsNear(DisplayUIScale(0.0f, 0.0f), 1.0f));
+	CHECK(IsNear(DisplayUIScale(std::nanf(""), 1.0f), 1.0f));
+	CHECK(IsNear(DisplayUIScale(10.0f, 1.0f), MAX_UI_SCALE));
+	CHECK(IsNear(DisplayUIScale(0.1f, 1.0f), MIN_UI_SCALE));
 
 	// An explicit scale wins everywhere; a headless run is deterministic whatever the display says.
-	CHECK(IsNear(ResolveUiScale(SCALE_4K, true, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
-	CHECK(IsNear(ResolveUiScale(SCALE_4K, false, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
-	CHECK(IsNear(ResolveUiScale(NO_UI_SCALE, true, WINDOWS_150_PERCENT, 1.0f), HEADLESS_UI_SCALE));
-	CHECK(IsNear(ResolveUiScale(NO_UI_SCALE, false, WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT)
+	CHECK(IsNear(ResolveUIScale(SCALE_4K, true, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
+	CHECK(IsNear(ResolveUIScale(SCALE_4K, false, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
+	CHECK(IsNear(ResolveUIScale(NO_UI_SCALE, true, WINDOWS_150_PERCENT, 1.0f), HEADLESS_UI_SCALE));
+	CHECK(IsNear(ResolveUIScale(NO_UI_SCALE, false, WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT)
 	);
 }
 
@@ -111,7 +111,7 @@ TEST_CASE("ScaledStyleStartsFromTheUnscaledBaselineEveryTime")
 
 	ImGuiStyle style;
 	ui::ApplyScaledStyle(context, style, SCALE_4K);
-	CHECK(IsNear(ui::UiScale(context), SCALE_4K));
+	CHECK(IsNear(ui::UIScale(context), SCALE_4K));
 	// Fonts are rasterized at their final size: the base size stays, the DPI factor carries the scale.
 	CHECK(IsNear(style.FontSizeBase, baseline.FontSizeBase));
 	CHECK(IsNear(style.FontScaleDpi, SCALE_4K));
@@ -127,7 +127,7 @@ TEST_CASE("ScaledStyleStartsFromTheUnscaledBaselineEveryTime")
 	ui::ApplyScaledStyle(context, style, 1.0f);
 	CHECK(IsNear(style.WindowPadding.x, baseline.WindowPadding.x));
 	CHECK(IsNear(style.FontScaleDpi, 1.0f));
-	CHECK(IsNear(ui::UiScale(context), 1.0f));
+	CHECK(IsNear(ui::UIScale(context), 1.0f));
 
 	// Scaled reads the current context.
 	ui::SetCurrentContext(&context);

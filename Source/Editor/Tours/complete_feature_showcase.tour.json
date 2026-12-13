@@ -1,0 +1,267 @@
+{
+  "m_Version": 1,
+  "m_Name": "Complete feature showcase",
+  "m_Description": "Every editor panel (Library, Outliner, Inspector, Viewport, Log, Frame Graph, Renderer Stress, Model Viewer, History) and the graph features: nodes, sockets, typed values, frames, bypass, copy and paste, and branching undo and redo.",
+  "m_Scene": "material_empty",
+  "m_Steps": [
+    {
+      "m_Title": "Complete feature showcase",
+      "m_Text": "This tour walks through every editor panel and the graph editing features, starting from an empty material graph. Next applies each step as an ordinary undoable edit; Back returns to the state the step started from.",
+      "m_Highlight": "menu"
+    },
+    {
+      "m_Title": "The Library",
+      "m_Text": "The Library lists every node type by category. Drag a type onto the graph or double-click it to add a node; double-clicking empty graph space opens the same search.",
+      "m_Highlight": "library"
+    },
+    {
+      "m_Title": "Add a node",
+      "m_Text": "TextureCoordinate gives the surface's UV coordinates.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "TextureCoordinate",
+      "m_Position": [
+        0.0,
+        60.0
+      ],
+      "m_Highlight": "node:0"
+    },
+    {
+      "m_Title": "A second node",
+      "m_Text": "CheckerTexture makes a two-colour pattern from UV coordinates.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "CheckerTexture",
+      "m_Position": [
+        300.0,
+        0.0
+      ],
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Connect sockets",
+      "m_Text": "Drag from an output socket to an input socket to make a link: uv to uv. Socket colours show their types, and a link between incompatible types is refused.",
+      "m_Command": "CONNECT",
+      "m_Node": 0,
+      "m_Output": "uv",
+      "m_ToNode": 1,
+      "m_Input": "uv",
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "A typed float value",
+      "m_Text": "scale is a float input: 12 repeats the checker twelve times across the UV square. Drag the field, Shift+drag for finer steps, or double-click it to type.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 1,
+      "m_Input": "scale",
+      "m_ValueType": "FLOAT",
+      "m_Value": 12.0,
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "A colour node",
+      "m_Text": "Rgb is a constant colour (MaterialX constant).",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "Rgb",
+      "m_Position": [
+        300.0,
+        480.0
+      ],
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "A typed colour value",
+      "m_Text": "A colour input is set as one value and one undo step: linear red 0.92, green 0.50, blue 0.30, a warm copper. Click the swatch on the card for the colour picker.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 2,
+      "m_Input": "color",
+      "m_ValueType": "COLOR3",
+      "m_Vector": [
+        0.92,
+        0.5,
+        0.3
+      ],
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "The surface",
+      "m_Text": "OpenPbrSurface is the OpenPBR surface shader: base, specular, coat, sheen and more.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "OpenPbrSurface",
+      "m_Position": [
+        640.0,
+        0.0
+      ],
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "Tint the surface",
+      "m_Text": "Connect the copper colour to base_color.",
+      "m_Command": "CONNECT",
+      "m_Node": 2,
+      "m_Output": "color",
+      "m_ToNode": 3,
+      "m_Input": "base_color",
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "A metal",
+      "m_Text": "base_metalness 1 makes the surface a metal.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 3,
+      "m_Input": "base_metalness",
+      "m_ValueType": "FLOAT",
+      "m_Value": 1.0,
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "The output",
+      "m_Text": "MaterialOutput is where the graph ends.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "MaterialOutput",
+      "m_Position": [
+        960.0,
+        40.0
+      ],
+      "m_Highlight": "node:4"
+    },
+    {
+      "m_Title": "Compiled live",
+      "m_Text": "Connect surface to surface: the graph is generated to HLSL and compiled in the background, and the preview updates on every edit.",
+      "m_Command": "CONNECT",
+      "m_Node": 3,
+      "m_Output": "surface",
+      "m_ToNode": 4,
+      "m_Input": "surface",
+      "m_Highlight": "node:4"
+    },
+    {
+      "m_Title": "The Inspector",
+      "m_Text": "The active node's settings show in the Inspector, built from reflection data: every input with its type, range and reset.",
+      "m_Command": "SET_ACTIVE",
+      "m_Node": 3,
+      "m_Highlight": "inspector"
+    },
+    {
+      "m_Title": "Frames",
+      "m_Text": "Select nodes and press Ctrl+J (Node: Frame selection) to draw a frame around them; a frame moves its nodes with it. Delete removes the selected frames, links or nodes.",
+      "m_Highlight": "canvas"
+    },
+    {
+      "m_Title": "Copy and paste",
+      "m_Text": "Ctrl+C copies the selected nodes with the links among them; Ctrl+V pastes them, and Shift+D duplicates them beside themselves. Each is one undo step.",
+      "m_Highlight": "canvas"
+    },
+    {
+      "m_Title": "Bypass",
+      "m_Text": "M toggles the bypass mark of the selected nodes (Node: Bypass selection): their cards are dimmed. Ctrl+P opens the command palette with every command.",
+      "m_Highlight": "canvas"
+    },
+    {
+      "m_Title": "Move a node",
+      "m_Text": "Drag a node to move it; dropping it onto a link puts it into the link. Here the CheckerTexture moves down.",
+      "m_Command": "MOVE_NODE",
+      "m_Node": 1,
+      "m_Position": [
+        0.0,
+        100.0
+      ],
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Undo",
+      "m_Text": "Ctrl+Z undoes the move.",
+      "m_Command": "UNDO",
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "Redo",
+      "m_Text": "Ctrl+Y redoes it.",
+      "m_Command": "REDO",
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "Undo again",
+      "m_Text": "Undo the move once more, then edit something else.",
+      "m_Command": "UNDO",
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "A new branch",
+      "m_Text": "An edit after an undo does not throw the undone move away: it starts a second branch of the undo tree. Set specular_roughness to 0.35.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 3,
+      "m_Input": "specular_roughness",
+      "m_ValueType": "FLOAT",
+      "m_Value": 0.35,
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "Jump across branches",
+      "m_Text": "Click any state in the History panel to jump to it, across branches: back to the state right after the move.",
+      "m_Command": "JUMP_TO_STEP",
+      "m_TourStep": 17,
+      "m_OpenPanel": "history",
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "The Viewport",
+      "m_Text": "The Viewport shows the live material preview of the graph. Drag to turn the shape, double-click to reset.",
+      "m_Highlight": "viewport"
+    },
+    {
+      "m_Title": "The Log",
+      "m_Text": "The Log lists what the editor did: compiles, loads, refused edits and their reasons.",
+      "m_Highlight": "log"
+    },
+    {
+      "m_Title": "The Model Viewer",
+      "m_Text": "The Model Viewer renders a glTF model with image-based lighting, lights, shadows and bloom. Drag to orbit, wheel to zoom.",
+      "m_OpenPanel": "model-viewer",
+      "m_Highlight": "model_viewer"
+    },
+    {
+      "m_Title": "Your graph on the model",
+      "m_Text": "Material source: Open material graph puts the material from the canvas on the model; every edit updates it.",
+      "m_OpenPanel": "model-viewer-graph",
+      "m_Highlight": "model_viewer"
+    },
+    {
+      "m_Title": "The Outliner",
+      "m_Text": "The Outliner is the model's scene tree: hide, re-parent, rename and delete nodes, with its own undo and redo. Select a row and the Inspector shows its transform.",
+      "m_Highlight": "outliner"
+    },
+    {
+      "m_Title": "The Frame Graph",
+      "m_Text": "The Frame Graph shows how the renderer builds a frame: passes as cards, the resources between them, the barriers it plans and its diagnostics.",
+      "m_OpenPanel": "framegraph",
+      "m_Highlight": "frame_graph"
+    },
+    {
+      "m_Title": "Renderer Stress",
+      "m_Text": "The Renderer Stress panel culls 1 000 to 100 000 instances on the CPU every frame; the map marks the visible ones.",
+      "m_OpenPanel": "stress",
+      "m_Highlight": "stress"
+    },
+    {
+      "m_Title": "The renderer's picture",
+      "m_Text": "3D shows the renderer's own picture of the same scene, rendered at the panel's pixel size.",
+      "m_OpenPanel": "stress-3d",
+      "m_Highlight": "stress"
+    },
+    {
+      "m_Title": "Full size in the Viewport",
+      "m_Text": "The picture can also fill the Viewport, at that panel's own pixel size.",
+      "m_OpenPanel": "stress-viewport",
+      "m_Highlight": "viewport"
+    },
+    {
+      "m_Title": "The History tree",
+      "m_Text": "The History panel shows the whole undo tree: both branches made in this tour are still there.",
+      "m_OpenPanel": "history",
+      "m_Highlight": "history"
+    },
+    {
+      "m_Title": "End",
+      "m_Text": "That is every panel of PrismLab. Help > Tours has the focused tours: node editor basics, the brushed copper material, the Model Viewer, and Renderer Stress."
+    }
+  ]
+}

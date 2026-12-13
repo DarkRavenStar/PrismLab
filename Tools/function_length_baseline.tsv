@@ -9,7 +9,7 @@ Source/Render/ModelViewer.cpp	ViewerSetModel	278
 Source/Material/Compiler.cpp	EvaluateOp	275
 Source/Editor/Workspace.cpp	DrawInspector	269
 Source/Render/Vulkan/VulkanDevice.cpp	CreateVulkanGraphicsPipeline	268
-Source/Render/Tools/RenderTool.cpp	ParseOptions	256
+Source/Render/Tools/RenderTool.cpp	ParseOptions	251
 Source/Render/Device.cpp	EndFrame	248
 Source/Render/Vulkan/VulkanCommands.cpp	EndVulkanFrame	248
 Source/Editor/Workspace.cpp	DrawTourOverlay	239
@@ -44,7 +44,7 @@ Source/Editor/Workspace.cpp	DrawLibrary	174
 Source/Render/FrameGraph/FrameGraph.cpp	HashFrameGraphPlan	173
 Source/Render/FrameGraph/FrameGraph.cpp	BuildDebugView	172
 Source/Material/NodeCatalog.cpp	AddNodeType	171
-Source/Editor/EditorArguments.cpp	ParseOptionsReflected	140
+Source/Editor/EditorArguments.cpp	ParseOptionsReflected	129
 Source/Material/MaterialXExport.cpp	WriteNode	169
 Source/Reflect/CommandLine.cpp	SetFieldFromText	168
 Source/Render/Vulkan/VulkanCommands.cpp	GetResourceSet	168

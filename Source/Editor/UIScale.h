@@ -1,4 +1,4 @@
-// Source/Editor/UiScale.h
+// Source/Editor/UIScale.h
 // The editor's UI scale: one multiplier for fonts, ImGui style sizes, canvas geometry, canvas text and fixed panel sizes, so a
 // 3840x2160 window at scale 2 shows the same layout as a 1920x1080 window at scale 1, with every glyph rasterized at its
 // final pixel size (never a stretched bitmap).
@@ -12,7 +12,7 @@
 //                    Dear ImGui already applies through DisplayFramebufferScale, so dividing it out applies it once.
 //
 // Host-free: no SDL, no ImGui. The host (EditorHost.cpp) asks SDL for the two numbers and applies the result with
-// ui::ApplyScaledStyle (UI/Theme.h). Tests: Source/Editor/Tests/UiScaleTests.cpp.
+// ui::ApplyScaledStyle (UI/Theme.h). Tests: Source/Editor/Tests/UIScaleTests.cpp.
 
 #pragma once
 
@@ -26,18 +26,18 @@ namespace editor
 	inline constexpr f32 NO_UI_SCALE = 0.0f; // --ui-scale was not given
 
 	// True for a finite scale in [MIN_UI_SCALE, MAX_UI_SCALE].
-	bool IsValidUiScale(f32 scale);
+	bool IsValidUIScale(f32 scale);
 
 	// Reads the text of --ui-scale: a decimal number in range, nothing after it. False (scale untouched) otherwise.
-	bool ParseUiScale(const char* text, f32& scale);
+	bool ParseUIScale(const char* text, f32& scale);
 
 	// The scale a window uses when none is requested: SDL_GetWindowDisplayScale / SDL_GetWindowPixelDensity, clamped to the
 	// valid range; a number that is not positive and finite counts as 1.
-	f32 DisplayUiScale(f32 windowDisplayScale, f32 windowPixelDensity);
+	f32 DisplayUIScale(f32 windowDisplayScale, f32 windowPixelDensity);
 
 	// The scale the editor runs at: `requested` (NO_UI_SCALE = not given), else HEADLESS_UI_SCALE for a headless run, else
-	// DisplayUiScale of the window.
-	f32 ResolveUiScale
+	// DisplayUIScale of the window.
+	f32 ResolveUIScale
 	(
 		f32 requested,
 		bool isHeadless,

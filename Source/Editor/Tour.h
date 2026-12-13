@@ -162,6 +162,7 @@ namespace editor
 		{ .m_FileStem = "model_viewer_and_outliner",
 		  .m_MenuName = "Model Viewer, Outliner and lights" },
 		{ .m_FileStem = "stress_and_frame_graph", .m_MenuName = "Renderer stress and Frame Graph" },
+		{ .m_FileStem = "complete_feature_showcase", .m_MenuName = "Complete Feature Showcase" },
 	};
 
 	META_STRUCT(tour)

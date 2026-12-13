@@ -655,6 +655,13 @@ TEST_CASE("CommandLineHelpListsFlagsWithRangesAndTooltips")
 	CHECK(help.find("--t.cache-key") == std::string::npos); // transient fields are not flags
 	CHECK(help.find("--help") != std::string::npos);
 	CHECK(reflect::FlagNameOfField("m_WorkerThreadCount") == "worker-thread-count");
+	// an acronym is one word of the flag
+	CHECK(reflect::FlagNameOfField("m_UIScale") == "ui-scale");
+	CHECK(reflect::FlagNameOfField("m_HasBC7") == "has-bc7");
+	CHECK(reflect::FlagNameOfField("m_MaterialXName") == "material-x-name");
+	CHECK(reflect::FlagNameOfField("m_IR") == "ir");
+	CHECK(reflect::FlagNameOfField("m_ShouldUseHLSL") == "should-use-hlsl");
+	CHECK(reflect::FlagNameOfField("FORWARD") == "forward");
 }
 
 // Fields tagged `plot` become profile plot series named "<Type>.<field>"; untagged and non-numeric fields do not.

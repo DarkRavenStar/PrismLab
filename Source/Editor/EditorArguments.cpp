@@ -3,12 +3,33 @@
 
 #include "Editor/AppOptions.h"
 #include "Editor/EditorHostSupport.h"
-#include "Editor/UiScale.h"
+#include "Editor/UIScale.h"
 #include "Reflect/CommandLine.h"
 #include "UI/Canvas.h"
 
 namespace editor_host
 {
+	// The first-frame view and the startup tour or import; the strings stay owned by `storage`.
+	void CopyWorkspaceOptions(
+		const editor::AppOptions& storage,
+		editor::WorkspaceOptions& workspace
+	)
+	{
+		workspace.m_SelectNodes = storage.m_SelectNodes.c_str();
+		workspace.m_OpenPanel = storage.m_OpenPanel.c_str();
+
+		if (storage.m_Zoom > 0.0f)
+		{
+			workspace.m_HasZoom = true;
+			workspace.m_Zoom = storage.m_Zoom;
+		}
+
+		workspace.m_FocusNode = storage.m_FocusNode;
+		workspace.m_ShouldResetLayout = storage.m_ShouldResetLayout;
+		workspace.m_TourPath = storage.m_TourPath.c_str();
+		workspace.m_TourStepCount = storage.m_TourStepCount;
+		workspace.m_ImportPath = storage.m_ImportPath.c_str();
+	}
 
 	// --size, --fullscreen and --ui-scale: the window and the scale of its contents. False (with *exitCode 2) for a bad value.
 	bool ParseWindowOptions(
@@ -53,10 +74,10 @@ namespace editor_host
 			}
 		}
 
-		if (!storage.m_UiScale.empty() &&
-			!editor::ParseUiScale(storage.m_UiScale.c_str(), options.m_UiScale))
+		if (!storage.m_UIScale.empty() &&
+			!editor::ParseUIScale(storage.m_UIScale.c_str(), options.m_UIScale))
 		{
-			const char* const scaleText = storage.m_UiScale.c_str();
+			const char* const scaleText = storage.m_UIScale.c_str();
 			std::fprintf
 			(
 				stderr,
@@ -121,6 +142,7 @@ namespace editor_host
 			{ .m_Flag = "jobs", .m_Target = "app.worker-thread-count" },
 			{ .m_Flag = "tour", .m_Target = "app.tour-path" },
 			{ .m_Flag = "tour-steps", .m_Target = "app.tour-step-count" },
+			{ .m_Flag = "import", .m_Target = "app.import-path" },
 		};
 
 		const reflect::CommandLineResult result =
@@ -178,12 +200,12 @@ namespace editor_host
 		if (options.m_TourFramePrefix &&
 			(storage.m_TourPath.empty() || storage.m_IsSelfTest || storage.m_IsSmokeRun ||
 			 !storage.m_ScreenshotPath.empty() || storage.m_TourStepCount != 0 ||
-			 !storage.m_DemoName.empty() || !storage.m_RendererName.empty()))
+			 !storage.m_DemoName.empty()))
 		{
 			std::fprintf
 			(
 				stderr,
-				"prismlab_editor: --tour-frames requires --tour and no other scripted mode, renderer, or --tour-steps\n"
+				"prismlab_editor: --tour-frames requires --tour and no other scripted mode or --tour-steps\n"
 			);
 
 			*exitCode = 2;
@@ -208,19 +230,7 @@ namespace editor_host
 			storage.m_RendererName.empty() ? nullptr : storage.m_RendererName.c_str();
 
 		options.m_DemoName = storage.m_DemoName.c_str();
-		options.m_Workspace.m_SelectNodes = storage.m_SelectNodes.c_str();
-		options.m_Workspace.m_OpenPanel = storage.m_OpenPanel.c_str();
-
-		if (storage.m_Zoom > 0.0f)
-		{
-			options.m_Workspace.m_HasZoom = true;
-			options.m_Workspace.m_Zoom = storage.m_Zoom;
-		}
-
-		options.m_Workspace.m_FocusNode = storage.m_FocusNode;
-		options.m_Workspace.m_ShouldResetLayout = storage.m_ShouldResetLayout;
-		options.m_Workspace.m_TourPath = storage.m_TourPath.c_str();
-		options.m_Workspace.m_TourStepCount = storage.m_TourStepCount;
+		CopyWorkspaceOptions(storage, options.m_Workspace);
 		options.m_WorkerThreadCount = storage.m_WorkerThreadCount;
 
 		return true;

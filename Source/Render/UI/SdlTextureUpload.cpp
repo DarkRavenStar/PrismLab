@@ -59,6 +59,42 @@ namespace render
 		return SDL_UpdateTexture(texture, nullptr, rgba, static_cast<int>(width * 4));
 	}
 
+	bool UploadRgbaToSdlTextureDeferringOld(
+		SDL_Renderer* renderer,
+		SDL_Texture*& texture,
+		SDL_Texture*& retiredTexture,
+		const u8* rgba,
+		u32 width,
+		u32 height
+	)
+	{
+		if (texture != nullptr)
+		{
+			float currentWidth = 0.0f;
+			float currentHeight = 0.0f;
+			SDL_GetTextureSize(texture, &currentWidth, &currentHeight);
+
+			if (static_cast<u32>(currentWidth) != width ||
+				static_cast<u32>(currentHeight) != height)
+			{
+				ReleaseRetiredSdlTexture(retiredTexture);
+				retiredTexture = texture;
+				texture = nullptr;
+			}
+		}
+
+		return UploadRgbaToSdlTexture(renderer, texture, rgba, width, height);
+	}
+
+	void ReleaseRetiredSdlTexture(SDL_Texture*& retiredTexture)
+	{
+		if (retiredTexture != nullptr)
+		{
+			SDL_DestroyTexture(retiredTexture);
+			retiredTexture = nullptr;
+		}
+	}
+
 	bool WrapSdlGpuTexture(
 		SDL_Renderer* renderer,
 		SDL_Texture*& texture,

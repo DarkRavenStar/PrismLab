@@ -119,3 +119,47 @@ TEST_CASE("PreviewPixelsUploadToAnSdlTexture")
 	SDL_DestroyWindow(window);
 	SDL_Quit();
 }
+
+// The editor's frame order: ImGui records the last frame's texture (DrawWorkspace), then the panel update resizes the picture,
+// then ImGui renders. The replaced texture must still be a live texture at that render, and go at the next update.
+TEST_CASE("AResizedTextureOutlivesTheFrameThatRecordedIt")
+{
+	SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+	REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+	SDL_Window* window = SDL_CreateWindow("test", 64, 64, 0);
+	SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, "software") : nullptr;
+	REQUIRE(renderer != nullptr);
+	std::vector<u8> rgba(4 * 4 * 4, 200);
+	SDL_Texture* texture = nullptr;
+	SDL_Texture* retired = nullptr;
+	REQUIRE(UploadRgbaToSdlTextureDeferringOld(renderer, texture, retired, rgba.data(), 4, 4));
+	CHECK(retired == nullptr);
+
+	// frame 2: recorded with the frame-1 texture, then the panel resizes, then the draw data renders
+	SDL_Texture* recorded = texture;
+	ReleaseRetiredSdlTexture(retired);
+	rgba.assign(8 * 2 * 4, 10);
+	REQUIRE(UploadRgbaToSdlTextureDeferringOld(renderer, texture, retired, rgba.data(), 8, 2));
+	CHECK(texture != recorded);
+	CHECK(retired == recorded);
+	float width = 0.0f;
+	float height = 0.0f;
+	CHECK(SDL_GetTextureSize(recorded, &width, &height));
+	CHECK((width == 4.0f && height == 4.0f));
+	CHECK(SDL_RenderTexture(renderer, recorded, nullptr, nullptr));
+
+	// frame 3: recorded with the new texture; the update releases the old one
+	ReleaseRetiredSdlTexture(retired);
+	CHECK(retired == nullptr);
+	CHECK(SDL_RenderTexture(renderer, texture, nullptr, nullptr));
+
+	// a texture kept at its size is updated in place, nothing retired
+	SDL_Texture* kept = texture;
+	REQUIRE(UploadRgbaToSdlTextureDeferringOld(renderer, texture, retired, rgba.data(), 8, 2));
+	CHECK(texture == kept);
+	CHECK(retired == nullptr);
+	SDL_DestroyTexture(texture);
+	SDL_DestroyRenderer(renderer);
+	SDL_DestroyWindow(window);
+	SDL_Quit();
+}

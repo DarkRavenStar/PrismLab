@@ -19,6 +19,7 @@
 #include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -1514,6 +1515,48 @@ TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 	CHECK(std::strcmp(workspace->m_SearchQuery, "tex") == 0);
 }
 
+// --import FILE.mtlx imports the file on the first frame (a recording shows the example live); a file that does not import
+// fails the run instead of showing another document.
+TEST_CASE("TheStartupImportOpensAMaterialXExample")
+{
+	const HeadlessUi headless;
+	REQUIRE(IsMaterialSceneAvailable());
+	const std::string example =
+		std::string(PRISMLAB_TOUR_FOLDER) + "../../../Examples/01_brushed_copper.mtlx";
+	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	InitializeWorkspace
+	(
+		*workspace,
+		{
+			.m_Scene = "empty",
+			.m_ImportPath = example.c_str(),
+			.m_IsScripted = true,
+		},
+		{ .m_Registry = &Registry() }
+	);
+
+	DrawEditorFrame(*workspace); // frame 0
+	DrawEditorFrame(*workspace); // frame 1 imports
+	CHECK(workspace->m_StartupFailure.empty());
+	CHECK(!workspace->m_Document->View().m_Nodes.empty());
+
+	const std::unique_ptr<Workspace> missing = std::make_unique<Workspace>();
+	InitializeWorkspace
+	(
+		*missing,
+		{
+			.m_Scene = "empty",
+			.m_ImportPath = "no_such_file.mtlx",
+			.m_IsScripted = true,
+		},
+		{ .m_Registry = &Registry() }
+	);
+
+	DrawEditorFrame(*missing);
+	DrawEditorFrame(*missing);
+	CHECK(!missing->m_StartupFailure.empty());
+}
+
 TEST_CASE("UnknownStartupSceneFallsBackToMaterial")
 {
 	const HeadlessUi headless;
@@ -1762,6 +1805,98 @@ TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 			CHECK_MESSAGE(!isTourError, line.m_Text);
 		}
 	}
+}
+
+// The showcase tour visits every editor panel and uses every graph command, typed values of two types and a branch.
+TEST_CASE("TheShowcaseTourVisitsEveryPanelAndEveryGraphCommand")
+{
+	const TourFile file = LoadBundledTour("complete_feature_showcase");
+	REQUIRE(!file.m_Steps.empty());
+
+	for (const TourPanelTarget& panel : TOUR_PANEL_TARGETS)
+	{
+		const std::string name = panel.m_Name;
+		CAPTURE(name);
+		const bool isHighlighted = std::any_of
+		(
+			file.m_Steps.begin(),
+			file.m_Steps.end(),
+			[&name](const TourStep& step) { return step.m_Highlight == name; }
+		);
+
+		CHECK(isHighlighted);
+	}
+
+	const auto hasCommand = [&file](TourCommand command)
+	{
+		return std::any_of
+		(
+			file.m_Steps.begin(),
+			file.m_Steps.end(),
+			[command](const TourStep& step) { return step.m_Command == command; }
+		);
+	};
+
+	constexpr TourCommand GRAPH_COMMANDS[] =
+	{
+		TourCommand::ADD_NODE,
+		TourCommand::CONNECT,
+		TourCommand::SET_VALUE,
+		TourCommand::MOVE_NODE,
+		TourCommand::SET_ACTIVE,
+		TourCommand::UNDO,
+		TourCommand::REDO,
+		TourCommand::JUMP_TO_STEP,
+	};
+
+	for (const TourCommand command : GRAPH_COMMANDS)
+	{
+		CAPTURE(static_cast<u32>(command));
+		CHECK(hasCommand(command));
+	}
+
+	const auto hasValueType = [&file](TourValueType type)
+	{
+		return std::any_of
+		(
+			file.m_Steps.begin(),
+			file.m_Steps.end(),
+			[type](const TourStep& step)
+			{
+				return step.m_Command == TourCommand::SET_VALUE && step.m_ValueType == type;
+			}
+		);
+	};
+
+	CHECK(hasValueType(TourValueType::FLOAT));
+	CHECK(hasValueType(TourValueType::COLOR3));
+
+	for (const char* setup : TOUR_PANEL_SETUPS)
+	{
+		const std::string name = setup;
+		CAPTURE(name);
+		const bool isOpened = std::any_of
+		(
+			file.m_Steps.begin(),
+			file.m_Steps.end(),
+			[&name](const TourStep& step) { return step.m_OpenPanel == name; }
+		);
+
+		CHECK(isOpened);
+	}
+
+	const bool isInTheMenu = std::any_of
+	(
+		std::begin(BUNDLED_TOURS),
+		std::end(BUNDLED_TOURS),
+		[](const BundledTour& bundled)
+		{
+			return std::string_view(bundled.m_FileStem) == "complete_feature_showcase" &&
+				std::string_view(bundled.m_MenuName) == "Complete Feature Showcase";
+		}
+	);
+
+	CHECK(isInTheMenu);
 }
 
 TEST_CASE("TheCopperTourBuildsTheBrushedCopperExample")

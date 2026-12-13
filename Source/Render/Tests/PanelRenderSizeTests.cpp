@@ -111,3 +111,19 @@ TEST_CASE("PanelRenderSizeCommitsASettledSizeOnce")
 		CHECK_FALSE(Update(tracker, START_WIDTH, NEW_HEIGHT));
 	}
 }
+
+// A target that could not be made at a size is not tried again at that size, only at another one (one attempt and one warning
+// per refused size, not one per frame).
+TEST_CASE("RefusedRenderSizeIsNotRetriedUntilTheSizeChanges")
+{
+	constexpr u32 REFUSED_WIDTH = 3840;
+	constexpr u32 REFUSED_HEIGHT = 2160;
+	RefusedRenderSize refused;
+	CHECK(ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
+
+	refused = { .m_Width = REFUSED_WIDTH, .m_Height = REFUSED_HEIGHT };
+	CHECK_FALSE(ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
+	CHECK_FALSE(ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
+	CHECK(ShouldTryRenderSize(refused, START_WIDTH, START_HEIGHT));
+	CHECK(ShouldTryRenderSize(refused, REFUSED_WIDTH, START_HEIGHT));
+}

@@ -58,7 +58,7 @@ namespace editor
 			tooltip =
 				"UI scale from 0.5 to 4 (fonts, panels, node graph); 2 gives 3840x2160 the proportions of 1920x1080. Default: 1 headless, the display's scale in a window"
 		)
-		std::string m_UiScale;
+		std::string m_UIScale;
 
 		META_PROPERTY(tooltip = "Use a borderless window covering the display")
 		bool m_IsFullscreen = false;
@@ -109,6 +109,9 @@ namespace editor
 
 		META_PROPERTY(tooltip = "Start this guided tour (a .tour.json file) on the first frame")
 		std::string m_TourPath;
+
+		META_PROPERTY(tooltip = "Import this MaterialX file (.mtlx) on the first frame")
+		std::string m_ImportPath;
 
 		META_PROPERTY
 		(

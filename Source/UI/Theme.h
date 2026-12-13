@@ -78,7 +78,7 @@ namespace ui
 	{
 		Fonts m_Fonts;
 		// UI scale (1 = the sizes written in the code): fonts, style sizes, canvas geometry and fixed panel sizes are
-		// multiplied by it. Set with ApplyScaledStyle; read with UiScale and Scaled.
+		// multiplied by it. Set with ApplyScaledStyle; read with UIScale and Scaled.
 		f32 m_Scale = 1.0f;
 	};
 
@@ -137,17 +137,17 @@ namespace ui
 	// Rebuilds `style` from an unscaled ImGuiStyle and the palette, then scales every size by `scale` (ImGuiStyle::ScaleAllSizes)
 	// and the fonts through style.FontScaleDpi: Dear ImGui 1.93 rasterizes each glyph at its final pixel size, so text stays
 	// sharp. Starting from the unscaled style every time means a second call never compounds the first. Also stores `scale`
-	// in `context` (UiScale). Call between frames.
+	// in `context` (UIScale). Call between frames.
 	void ApplyScaledStyle(Context& context, ImGuiStyle& style, f32 scale);
 
 	// The UI scale of the current context, and of `context`.
-	f32 UiScale();
+	f32 UIScale();
 
-	f32 UiScale(const Context& context);
+	f32 UIScale(const Context& context);
 
 	// A size written in the code for scale 1 (pixels), at the current context's scale.
 	inline f32 Scaled(f32 pixels)
 	{
-		return pixels * UiScale();
+		return pixels * UIScale();
 	}
 } // namespace ui

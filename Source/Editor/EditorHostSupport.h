@@ -25,7 +25,7 @@ namespace editor_host
 		int m_ScreenshotAfterFrames = 8;
 		int m_Width = 0;
 		int m_Height = 0;
-		f32 m_UiScale = 0.0f; // --ui-scale; 0 = not given (editor::NO_UI_SCALE, Editor/UiScale.h)
+		f32 m_UIScale = 0.0f; // --ui-scale; 0 = not given (editor::NO_UI_SCALE, Editor/UIScale.h)
 		bool m_ShouldReportTiming = false;
 		bool m_ShouldDisableFrameLimit = false;
 		bool m_IsSelfTest = false;

@@ -1,5 +1,5 @@
-// Source/Editor/UiScale.cpp
-#include "Editor/UiScale.h"
+// Source/Editor/UIScale.cpp
+#include "Editor/UIScale.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,12 +7,12 @@
 
 namespace editor
 {
-	bool IsValidUiScale(f32 scale)
+	bool IsValidUIScale(f32 scale)
 	{
 		return std::isfinite(scale) && scale >= MIN_UI_SCALE && scale <= MAX_UI_SCALE;
 	}
 
-	bool ParseUiScale(const char* text, f32& scale)
+	bool ParseUIScale(const char* text, f32& scale)
 	{
 		if (text == nullptr || *text == '\0')
 		{
@@ -22,7 +22,7 @@ namespace editor
 		char* end = nullptr;
 		const f32 value = std::strtof(text, &end);
 
-		if (end == text || *end != '\0' || !IsValidUiScale(value))
+		if (end == text || *end != '\0' || !IsValidUIScale(value))
 		{
 			return false;
 		}
@@ -32,7 +32,7 @@ namespace editor
 		return true;
 	}
 
-	f32 DisplayUiScale(f32 windowDisplayScale, f32 windowPixelDensity)
+	f32 DisplayUIScale(f32 windowDisplayScale, f32 windowPixelDensity)
 	{
 		const f32 displayScale = std::isfinite(windowDisplayScale) && windowDisplayScale > 0.0f
 			? windowDisplayScale
@@ -44,14 +44,14 @@ namespace editor
 		return std::clamp(displayScale / pixelDensity, MIN_UI_SCALE, MAX_UI_SCALE);
 	}
 
-	f32 ResolveUiScale(
+	f32 ResolveUIScale(
 		f32 requested,
 		bool isHeadless,
 		f32 windowDisplayScale,
 		f32 windowPixelDensity
 	)
 	{
-		if (IsValidUiScale(requested))
+		if (IsValidUIScale(requested))
 		{
 			return requested;
 		}
@@ -61,6 +61,6 @@ namespace editor
 			return HEADLESS_UI_SCALE;
 		}
 
-		return DisplayUiScale(windowDisplayScale, windowPixelDensity);
+		return DisplayUIScale(windowDisplayScale, windowPixelDensity);
 	}
 } // namespace editor

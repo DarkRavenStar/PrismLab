@@ -27,6 +27,23 @@ namespace render
 		u32 height
 	);
 
+	// UploadRgbaToSdlTexture for a texture ImGui may still draw this frame. The editor records ImGui::Image with the texture of
+	// the last frame (DrawWorkspace) before the panels update and renders the draw data after, so a texture replaced for a new
+	// size must outlive that render: it moves to `retiredTexture` instead of being destroyed. Call ReleaseRetiredSdlTexture
+	// once the frame that recorded it has been rendered (at the next update). An unreleased retired texture is destroyed here.
+	bool UploadRgbaToSdlTextureDeferringOld
+	(
+		SDL_Renderer* renderer,
+		SDL_Texture*& texture,
+		SDL_Texture*& retiredTexture,
+		const u8* rgba,
+		u32 width,
+		u32 height
+	);
+
+	// Destroys a texture retired by UploadRgbaToSdlTextureDeferringOld, if any, and sets it to nullptr.
+	void ReleaseRetiredSdlTexture(SDL_Texture*& retiredTexture);
+
 	// Makes `texture` an SDL_Texture of `renderer` that shows `gpuTexture` (RGBA8 colour target with sampler usage, width x
 	// height, on the renderer's own SDL_GPUDevice): no copy. Keeps `texture` when it already wraps that GPU texture at that size,
 	// else destroys it and wraps anew. False (and `texture` nullptr) when SDL refuses or an argument is missing.

@@ -127,6 +127,7 @@ A wrong name shows "This step could not run: ..." in the tour window and leaves 
   - [brushed_copper_pbr.tour.json](../Source/Editor/Tours/brushed_copper_pbr.tour.json) builds the material of [Examples/01_brushed_copper.mtlx](../Examples/01_brushed_copper.mtlx) from an empty graph, with typed colour and float values.
   - [model_viewer_and_outliner.tour.json](../Source/Editor/Tours/model_viewer_and_outliner.tour.json) walks through the Model Viewer (models, environments, lights, shadows), the Outliner and the Frame Graph.
   - [stress_and_frame_graph.tour.json](../Source/Editor/Tours/stress_and_frame_graph.tour.json) shows the 200-node graph, the Renderer Stress panel with its map and 3D picture, and the Frame Graph.
+  - [complete_feature_showcase.tour.json](../Source/Editor/Tours/complete_feature_showcase.tour.json) visits every editor panel (Library, Outliner, Inspector, Viewport, Log, Frame Graph, Renderer Stress, Model Viewer, History) and the graph features: nodes, sockets, typed float and colour values, frames, bypass, copy and paste, and a branching undo tree.
 - To add a tour to the Help menu, add a row to `BUNDLED_TOURS`; the menu and the tests pick it up.
 
 ## Testing a tour
@@ -160,4 +161,5 @@ python -I Tools/encode_tour.py tour-frames/frame- tour.mp4
 The editor runs headless, writes `frame-000001.png` onwards, and advances one step every 120 frames.
 The encoder requires `ffmpeg` on PATH and uses 60 frames per second. Use a fresh directory for each
 recording; existing files are overwritten and leftover frames from a longer run would be included.
-The frame prefix cannot be combined with another scripted mode, an explicit renderer, or `--tour-steps`.
+The frame prefix cannot be combined with another scripted mode or `--tour-steps`.
+For a crisp 4K recording add `--size 3840x2160 --ui-scale 2 --renderer gpu`: MSDF node-graph text and panel-sized GPU pictures.

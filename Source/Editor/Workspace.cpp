@@ -4069,6 +4069,32 @@ namespace editor
 				RunStartupTourSteps(workspace);
 			}
 		}
+
+		// --app.import-path: import the MaterialX file on the first frame; a file that does not import fails a scripted run.
+		void ApplyStartupImport(Workspace& workspace)
+		{
+			if (workspace.m_Options.m_ImportPath[0] == '\0' || workspace.m_FrameIndex != 1)
+			{
+				return;
+			}
+
+			if (ImportMaterialXFile(workspace, workspace.m_Options.m_ImportPath))
+			{
+				return;
+			}
+
+			// the import writes its reason to the log
+			workspace.m_StartupFailure = workspace.m_Log.empty()
+				? std::string("MaterialX import failed")
+				: workspace.m_Log.back().m_Text;
+		}
+
+		// The files the command line names for the first frame: the MaterialX import, then the tour (which makes its own document).
+		void ApplyStartupFiles(Workspace& workspace)
+		{
+			ApplyStartupImport(workspace);
+			ApplyStartupTour(workspace);
+		}
 	} // namespace
 
 	bool StartTourFromPath(Workspace& workspace, const char* path)
@@ -4617,7 +4643,7 @@ namespace editor
 			BeginPendingTour(workspace);
 		}
 
-		ApplyStartupTour(workspace);
+		ApplyStartupFiles(workspace);
 		workspace.m_Document->SetJobSystem(workspace.m_Engine.m_Jobs);
 		workspace.m_Document->SetMemory(workspace.m_Engine.m_Memory);
 		workspace.m_Document->Update();

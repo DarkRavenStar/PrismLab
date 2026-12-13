@@ -49,7 +49,7 @@ namespace ui
 
 	// Screen position = origin + (world - pan) * zoom * pixelScale. `origin` is the top-left corner of the canvas on screen.
 	// m_Zoom is the user's zoom (1 = 100 %, limited to [MIN_ZOOM, MAX_ZOOM]); m_PixelScale is the UI scale (UI/Theme.h
-	// UiScale), the screen pixels of one unscaled pixel, so a scale-2 canvas on a 4K screen looks like a scale-1 canvas
+	// UIScale), the screen pixels of one unscaled pixel, so a scale-2 canvas on a 4K screen looks like a scale-1 canvas
 	// on 1080p at the same zoom. Text, geometry and hit tests all go through PixelsPerWorldUnit.
 	struct View
 	{

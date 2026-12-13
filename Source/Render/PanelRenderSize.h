@@ -123,4 +123,18 @@ namespace render
 
 		return true;
 	}
+
+	// The last size a target could not be made at (the allocation was refused); 0 x 0 is none. The caller neither retries
+	// nor warns again until it is asked for another size, so one refused size costs one attempt, not one per frame.
+	struct RefusedRenderSize
+	{
+		u32 m_Width = 0;
+		u32 m_Height = 0;
+	};
+
+	// True when width x height is worth an attempt: it is not the size last refused.
+	inline bool ShouldTryRenderSize(const RefusedRenderSize& refused, u32 width, u32 height)
+	{
+		return width != refused.m_Width || height != refused.m_Height;
+	}
 } // namespace render
