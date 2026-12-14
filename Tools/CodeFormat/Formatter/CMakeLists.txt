@@ -59,6 +59,20 @@ if(COMMAND engine_embed_manifest)
     engine_embed_manifest(codeformat_bench)
 endif()
 
+# Inside a host repository (<repo>/Tools/CodeFormat/Formatter) a Release build copies codeformat into <repo>/Tools/bin
+# (git-ignored, outside every build folder): deleting build/ keeps the tool. An empty CODEFORMAT_TOOLS_BIN_DIR turns it off.
+set(codeformat_default_tools_bin "")
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../lint_rules.toml")
+    get_filename_component(codeformat_default_tools_bin "${CMAKE_CURRENT_SOURCE_DIR}/../../bin" ABSOLUTE)
+endif()
+set(CODEFORMAT_TOOLS_BIN_DIR "${codeformat_default_tools_bin}" CACHE PATH "Folder a Release build copies codeformat to")
+if(CODEFORMAT_TOOLS_BIN_DIR)
+    add_custom_command(TARGET codeformat POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CODEFORMAT_TOOLS_BIN_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E $<IF:$<CONFIG:Release>,copy,true> "$<TARGET_FILE:codeformat>" "${CODEFORMAT_TOOLS_BIN_DIR}"
+        VERBATIM)
+endif()
+
 if(MSVC)
     # clang-cl accepts these too; /utf-8 keeps source and literals UTF-8.
     foreach(target codeformat_core codeformat codeformat_bench)

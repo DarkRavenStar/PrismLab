@@ -1,9 +1,11 @@
 # prismlab_lint
 
 The C++ engine of the lint rules in [`Tools/lint_rules.toml`](../lint_rules.toml): `hot_containers`, `function_length`,
-`local_types`, `control_nesting`, `acronyms` and `[[regex_rules]]`, judged exactly as [`Tools/lint.py`](../lint.py) judges
-them, about 150 times faster (one pass per file on all cores; newline, brace and literal bytes are found with SSE2 / AVX2 / NEON
-lanes). `anonymous_namespaces` is counted by codeformat and stays in `Tools/lint.py`.
+`local_types`, `control_nesting`, `acronyms`, `anonymous_namespaces` and `[[regex_rules]]`, judged exactly as
+[`Tools/lint.py`](../lint.py) judges them, about 100 times faster (one pass per file on all cores; newline, brace and literal
+bytes are found with SSE2 / AVX2 / NEON lanes). `anonymous_namespaces` runs codeformat's own `move-anonymous-namespace` pass
+in check mode, linked in from `codeformat_core` (`../CodeFormat/Formatter`), so it counts exactly the files
+`codeformat --check --passes=move-anonymous-namespace` lists for `Tools/lint.py`; no codeformat process is started.
 
 ## Use
 
@@ -13,7 +15,9 @@ rules, see below) to the first binary it finds and runs the rest in Python; the 
 It looks for:
 
 1. `PRISMLAB_LINT_EXE` (when set and naming no file: no C++ engine),
-2. `Tools/Lint/build/{msvc/Release,clang-cl/Release,gcc}/prismlab_lint(.exe)` when newer than every file of `Src/`,
+2. `Tools/bin/prismlab_lint(.exe)`, the copy every Release build writes (git-ignored, kept when `build/` is deleted), then
+   `Tools/Lint/build/{msvc/Release,clang-cl/Release,gcc}/prismlab_lint(.exe)`, each only when newer than every file of `Src/`
+   and of `../CodeFormat/Formatter/Src/`,
 3. `<checkouts folder>/.tooling/prismlab_lint/prismlab_lint.exe` (shared by the worktrees).
 
 `python -IB Tools/lint.py --python` never dispatches; a missing binary, a protocol mismatch or any engine error falls back to
@@ -37,7 +41,8 @@ other files; a regex rule's `max_uses` then counts only their matches.
 
 `--staged` judges the texts in the git index (`git diff --cached --name-only --diff-filter=ACM --no-renames -z`, each
 read by its index blob as `git show :<path>` prints it), so an unstaged edit cannot hide a staged violation; a rename counts as
-its new path. It and `--file` exclude each other.
+its new path.
+It and `--file` exclude each other.
 
 ### Regex dialect: ECMAScript here, Python in `Tools/lint.py`
 
@@ -67,7 +72,8 @@ doctest comes from `ThirdParty/doctest`, else from `.tooling/doctest` beside the
 
 `Tests/parity.py` compares the two engines:
 the report of the C++-supported rules, every function row (name, length, first
-line, nesting depth and its line, local types), acronym finding and banned-container use, the same rows over a widened tree
+line, nesting depth and its line, local types), acronym finding, banned-container use and file `anonymous_namespaces` counts
+(against the codeformat program Tools/lint.py runs), the same rows over a widened tree
 (`--stress`: Source, Tests, Tools, ThirdParty, Examples, Platform, nothing exempt), and the full report over that tree with tight
 limits and edited baselines so every failure and note kind is printed.
 
@@ -81,6 +87,8 @@ limits and edited baselines so every failure and note kind is printed.
 - `Src/CppHeads.*`, `Src/TextMatch.h`: what the text before `{` / `;` opens (ports of `classify_head`, `is_control_head`).
 - `Src/CppRules.*`:
   per-file findings; `Src/LintEngine.*`: file gathering, the parallel pass, judging and the report.
+- `Src/AnonymousNamespaces.*`: `anonymous_namespaces`, codeformat's pass on a file's stored bytes (`Exclude:` of `.codeformat`
+  honoured).
 
 When a judgement or report line of a rule changes in `Tools/lint.py`, port it here and bump `PROTOCOL_VERSION` in
 `Src/Main.cpp` together with `CPP_ENGINE_PROTOCOL` in `Tools/lint.py`: an older binary then refuses the run and Python takes

@@ -628,6 +628,7 @@ Nothing it allocates outlives the call.
 `--tangents on|off` switches between the vertex tangents and the derivative frame.
 `prismlab_render --viewer-normal-golden Tests/Golden/viewer_normal_map.png` renders it both ways.
 It fails when the two frames differ by more than 3 of 255 on average.
+Like every stored golden of `prismlab_render`, it samples its textures as RGBA8 on every GPU: compressed, the normal map would decode from BC5 on desktop GPUs and from ASTC 4x4 on ARM Mali GPUs, and the bumps would differ by codec.
 A flipped tangent or bitangent turns the domes into dents.
 Then it compares the vertex-tangent picture with [Tests/Golden/viewer_normal_map.png](../../Source/Render/Tests/Golden/viewer_normal_map.png) (CTest `prismlab_render_viewer_normal_golden_<backend>`).
 
@@ -690,6 +691,8 @@ Both cameras stop short of a vertical view and keep the distance inside named li
 `prismlab_render --scene stress --models a.glb,b.glb,grid --instances 20000 --cull gpu --screenshot out.png` fills the stress lattice with copies of real models.
 Each is normalised to about one unit and tinted in 8 material variants.
 They are drawn through the same CPU or GPU-driven path as the primitives.
+A copy has one instance row per glTF node; `StressScene::m_PlacementFirstRow` and `m_RowFromPlacement` record which rows a placement owns and their transform below it.
+So `--animate P` moves a copy's rows together and keeps the node transforms (ToyCar's 0.0001 node scale included).
 [Docs/Screenshots/render_showcase_models_20000.png](../Screenshots/render_showcase_models_20000.png): 20,000 copies of WaterBottle, Avocado and BoomBox, 19.4 million triangles submitted, GPU culling, frame wall time 3.4 ms.
 Setup: Direct3D 12, RTX 4070, Debug build of the tool.
 This is a single run, not a benchmark.

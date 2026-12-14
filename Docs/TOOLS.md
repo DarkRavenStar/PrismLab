@@ -7,6 +7,7 @@ The Python scripts run with `python -I` (isolated mode), so nothing from the cur
 ## Contents
 
 - [metagen: the code generator](#metagen-the-code-generator)
+- [Tools/bin: the built tools](#toolsbin-the-built-tools)
 - [codeformat: the formatter](#codeformat-the-formatter)
 - [The VS Code extension](#the-vs-code-extension)
 - [prismlab_cli --cache-lines](#prismlab_cli---cache-lines)
@@ -52,6 +53,19 @@ python -I ../toolchains.py run msvc -- ctest --preset msvc
 
 Read: [Tools/Metagen/README.md](../Tools/Metagen/README.md) (tags, every option, how to add a generator), [HOW_IT_WORKS.md](../Tools/Metagen/HOW_IT_WORKS.md).
 
+## Tools/bin: the built tools
+
+A Release build of `Tools/CodeFormat/Formatter` or `Tools/Lint` copies its program into `Tools/bin/` (`codeformat.exe`, `prismlab_lint.exe`).
+The folder is git-ignored and sits outside every `build/` folder, so deleting `build/` (or `Tools/*/build/`) keeps the tools.
+[format.py](../Tools/format.py) and [lint.py](../Tools/lint.py) look in `Tools/bin/` first and use a copy there only when it is newer than its sources; otherwise they fall back to the build folders (and `lint.py` to `.tooling/prismlab_lint` beside the checkouts).
+
+```powershell
+cd Tools/CodeFormat/Formatter; cmake --preset msvc; cmake --build --preset msvc --config Release   # Tools/bin/codeformat.exe
+cd Tools/Lint; cmake --preset msvc; cmake --build --preset msvc                                       # Tools/bin/prismlab_lint.exe
+```
+
+`-DCODEFORMAT_TOOLS_BIN_DIR=` or `-DPRISMLINT_TOOLS_BIN_DIR=` (empty) turns the copy off; a Debug build never copies.
+
 ## codeformat: the formatter
 
 A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped call and declaration lists, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
@@ -73,7 +87,7 @@ Run it from inside the repository: the command line reads the `.codeformat` at o
 Where no MSVC is found it builds it with GCC (MinGW on Windows) into `Tools/CodeFormat/Formatter/build/gate-gcc`; that program needs `clang-format` on `PATH`, as the MSVC one does.
 Differences are a warning until `--enforce-format` is given.
 To build it yourself: `cd Tools/CodeFormat/Formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
-The program is `Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe`; it is not on `PATH`, so call it by that path or add its folder to `PATH`.
+The program is `Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe`, and a copy in [Tools/bin](#toolsbin-the-built-tools); neither is on `PATH`, so call it by path or add the folder to `PATH`.
 `codeformat --server` keeps one process alive for editors.
 Read: [Tools/CodeFormat/Formatter/README.md](../Tools/CodeFormat/Formatter/README.md), [Tools/Style/README.md](../Tools/Style/README.md).
 
@@ -199,7 +213,7 @@ python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_
 | [check_comment_identifiers.py](../Tools/check_comment_identifiers.py) | every `m_Name` in a header comment exists in the code |
 | [check_reflected_types.py](../Tools/check_reflected_types.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
 | [check_doc_links.py](../Tools/check_doc_links.py) | the links of the learning guides resolve and still name the code they point at |
-| [lint.py](../Tools/lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, custom regex rules; `--only`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
+| [lint.py](../Tools/lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, anonymous namespaces inside named ones, custom regex rules (all but the regex rules run in C++ by `prismlab_lint` from [Tools/bin](#toolsbin-the-built-tools) when it is built, [Tools/Lint/README.md](../Tools/Lint/README.md)); `--only`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
 | [test_memory_cap.py](../Tools/test_memory_cap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
 | [window_watch.py](../Tools/window_watch.py) | logs every window a command and its children open; the check run fails on any |
 | [symbolize_crash.py](../Tools/symbolize_crash.py) | turns a crash file from `Source/Platform` into function names |

@@ -82,7 +82,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
   An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
 - The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L76), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
   The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L1051) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
-  [`CreateModelShowcase`](../../Source/Render/ModelShowcase.cpp#L253) is the path into the [mesh, material and instance tables](01-dod-tables-and-handles.md): a mesh per primitive and materials with colour, metallic and roughness only, no textures.
+  [`CreateModelShowcase`](../../Source/Render/ModelShowcase.cpp#L313) is the path into the [mesh, material and instance tables](01-dod-tables-and-handles.md): a mesh per primitive and materials with colour, metallic and roughness only, no textures.
 - The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../Source/Render/Tests/GltfImportTests.cpp#L304), [`BrokenInputIsAnErrorNotACrash`](../../Source/Render/Tests/GltfImportTests.cpp#L224), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../Source/Render/Tests/GltfImportTests.cpp#L333).
 
 ### MaterialX

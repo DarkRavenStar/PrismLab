@@ -7,14 +7,16 @@
        python -IB Tools/format.py --selftest                         checks this script's own judgements; starts nothing
 
 It runs the same pipeline as `Tools/check.py` (the format step): clang-format first, then codeformat (`.codeformat` at the
-repository root). The built codeformat and the clang-format are the ones check.py finds (`ensure_codeformat`,
-`TOOLCHAINS.find_clang_format`); the first run builds codeformat once below Tools/CodeFormat/Formatter/build.
+repository root). codeformat is Tools/bin/codeformat(.exe) when that copy (a Release build of Tools/CodeFormat/Formatter puts
+it there; git-ignored, kept when build/ is deleted) is newer than its sources, else the one check.py finds or builds once below
+Tools/CodeFormat/Formatter/build (`ensure_codeformat`); clang-format is `TOOLCHAINS.find_clang_format`.
 Files under a folder named in `Exclude:` of `.codeformat` (ThirdParty, build, ...) are never changed, and the file lists here
 skip FORMAT_SKIPPED_FOLDERS as well. A --file outside FORMAT_DIRS is formatted too (an editor may pass any open file) unless
 it is in a skipped folder or has another suffix.
 Exit codes: 0 done / nothing to change, 1 --check found files that need formatting, 2 a tool is missing or failed, or bad usage."""
 import argparse
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +28,8 @@ EXIT_OK = 0
 EXIT_NEEDS_FORMATTING = 1
 EXIT_FAILED = 2
 GIT_TIMEOUT_SECONDS = 60  # `git diff --cached` on a large index
+TOOLS_BIN = ROOT / "Tools" / "bin"  # Release copies of codeformat and prismlab_lint, outside build/ (Docs/TOOLS.md)
+CODEFORMAT_NAME = "codeformat" + (".exe" if os.name == "nt" else "")
 
 
 def load_check():
@@ -98,6 +102,22 @@ def explicit_files(check, names):
     return chosen
 
 
+def is_newer_than_sources(program_time, source_times):
+    """True when a program written at program_time (None: missing) is at least as new as every source time."""
+    return program_time is not None and all(program_time >= time for time in source_times)
+
+
+def find_codeformat(check):
+    """(program, problem): Tools/bin/codeformat when it is current, else check.py's build (built now when missing or stale);
+    program is None with the reason when neither is available."""
+    program = TOOLS_BIN / CODEFORMAT_NAME
+    program_time = program.stat().st_mtime if program.is_file() else None
+    if is_newer_than_sources(program_time, [path.stat().st_mtime for path in check.codeformat_sources() if path.exists()]):
+        return program, ""
+    state, detail, preset = check.ensure_codeformat()
+    return (check.codeformat_program(preset), "") if state == "ok" else (None, detail or state)
+
+
 def run_formatter(check, files, check_only):
     """clang-format + codeformat over `files`. Returns the exit code (see the header)."""
     if not (ROOT / ".clang-format").exists():
@@ -107,11 +127,11 @@ def run_formatter(check, files, check_only):
     if not clang_format:
         print("format: clang-format not found (install LLVM or put clang-format on PATH)", file=sys.stderr)
         return EXIT_FAILED
-    state, detail, preset = check.ensure_codeformat()
-    if state != "ok":
-        print("format: codeformat is not available: " + (detail or state), file=sys.stderr)
+    program, problem = find_codeformat(check)
+    if program is None:
+        print("format: codeformat is not available: " + problem, file=sys.stderr)
         return EXIT_FAILED
-    arguments = [str(check.codeformat_program(preset)), "--check" if check_only else "-i", f"--clang-format={clang_format}"]
+    arguments = [str(program), "--check" if check_only else "-i", f"--clang-format={clang_format}"]
     code, out, err = check.run_in_batches(arguments, files)
     if out.strip():
         print(out.strip())
@@ -159,6 +179,8 @@ def selftest():
     dirs = ("Source", "Tools/Metagen")
     expect("a path in FORMAT_DIRS", is_in_format_dirs("Source/Core/A.h", dirs) and is_in_format_dirs("Tools/Metagen/x.cpp", dirs))
     expect("a path outside FORMAT_DIRS", not is_in_format_dirs("Tools/other/x.cpp", dirs) and not is_in_format_dirs("SourceX/a.h", dirs))
+    expect("a current Tools/bin program is used", is_newer_than_sources(10.0, [5.0, 10.0]))
+    expect("a stale or missing Tools/bin program is not", not is_newer_than_sources(4.0, [5.0]) and not is_newer_than_sources(None, []))
     parser = build_parser()
     expect("--file is repeatable", parser.parse_args(["--file", "a.cpp", "--file", "b.h"]).file == ["a.cpp", "b.h"])
     expect("--check combines with --all", parser.parse_args(["--all", "--check"]).check)

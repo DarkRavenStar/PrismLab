@@ -1,4 +1,6 @@
 build/
+# Release copies of codeformat and prismlab_lint (Docs/TOOLS.md): kept when build/ is deleted
+/Tools/bin/
 compile_commands.json
 /out/
 /.cache/

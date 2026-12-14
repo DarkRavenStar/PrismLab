@@ -489,8 +489,21 @@ CODEFORMAT_BUILDS = {
 }
 
 
+CODEFORMAT_BIN_PRESET = "bin"  # pseudo preset: the Release copy in Tools/bin, usable when the build folders are gone
+CODEFORMAT_BIN = ROOT / "Tools" / "bin" / ("codeformat.exe" if os.name == "nt" else "codeformat")
+
+
 def codeformat_program(preset):
+    if preset == CODEFORMAT_BIN_PRESET:
+        return CODEFORMAT_BIN
     return CODEFORMAT_FOLDER / "build" / CODEFORMAT_BUILDS[preset]["program"]
+
+
+def codeformat_sources():
+    """The files a codeformat binary is built from: one older than any of them is stale. Tools/Common holds
+    headers and a library the formatter is built from."""
+    return [*CODEFORMAT_FOLDER.glob("Src/*"), *CODEFORMAT_FOLDER.glob("Tests/*.cpp"), CODEFORMAT_FOLDER / "CMakeLists.txt",
+            *(ROOT / "Tools" / "Common").glob("*")]
 
 
 def ensure_codeformat():
@@ -498,10 +511,11 @@ def ensure_codeformat():
     Tools/CodeFormat/Formatter/build, which --clean-after leaves alone; later runs find the executable and build nothing.
     Returns (state, detail, preset): state ok (preset names the entry of CODEFORMAT_BUILDS that was used), skip (no compiler
     to build it with) or fail (the build failed)."""
-    # common/ beside the formatter holds headers and a library the formatter is built from.
-    sources = [*CODEFORMAT_FOLDER.glob("src/*"), *CODEFORMAT_FOLDER.glob("Tests/*.cpp"), CODEFORMAT_FOLDER / "CMakeLists.txt",
-               *CODEFORMAT_FOLDER.parent.glob("common/*")]
+    sources = codeformat_sources()
     missing = []
+    # A fresh Tools/bin copy serves even when the build folders were deleted.
+    if CODEFORMAT_BIN.is_file() and all(path.stat().st_mtime <= CODEFORMAT_BIN.stat().st_mtime for path in sources if path.exists()):
+        return "ok", "", CODEFORMAT_BIN_PRESET
     for preset, build in CODEFORMAT_BUILDS.items():
         program = codeformat_program(preset)
         # A binary older than its sources is rebuilt (an old exe once hid a new pass: "unknown pass").
@@ -613,11 +627,14 @@ def tools_step(require=()):
     output, code, ran, skipped = "", 0, [], []
     if state == "ok":
         formatter = CODEFORMAT_FOLDER
-        build_folder = formatter / "build" / CODEFORMAT_BUILDS[preset]["folder"]
-        result = run_limited(["ctest", "--test-dir", str(build_folder), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"])
-        output += result.stdout + result.stderr
-        code += result.returncode != 0
-        ran.append("codeformat tests")
+        build_folder = formatter / "build" / CODEFORMAT_BUILDS[preset]["folder"] if preset in CODEFORMAT_BUILDS else None
+        if build_folder is not None and build_folder.is_dir():
+            result = run_limited(["ctest", "--test-dir", str(build_folder), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"])
+            output += result.stdout + result.stderr
+            code += result.returncode != 0
+            ran.append("codeformat tests")
+        else:
+            skipped.append("codeformat ctest (no build folder, only the Tools/bin copy)")
         # An empty folder outside the repository as the working directory: codeformat reads the nearest .codeformat at or above
         # it, and these tests expect the default passes, not this repository's settings.
         with tempfile.TemporaryDirectory() as empty_folder:

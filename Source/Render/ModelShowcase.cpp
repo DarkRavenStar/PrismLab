@@ -248,6 +248,66 @@ namespace render
 
 			return true;
 		}
+
+		// Adds the instance rows of one copy of `model` at `placement`: one row per node, the placement applied to every node
+		// transform in one batch, and records each row's transform below the placement for AnimateStressScene.
+		void AddModelCopy(
+			StressScene& scene,
+			const ModelAsset& model,
+			const ModelHandles& modelHandles,
+			const core::Affine& placement,
+			u32 variant,
+			u32 variants,
+			std::vector<core::Affine>& composed
+		)
+		{
+			const core::Affine outer =
+				core::Compose(placement, modelHandles.m_NormalizingTransform);
+
+			// Scene transform propagation: the placement (parent) applied to every node transform of the model in one batch.
+			composed.resize(model.m_Instances.size());
+
+			for (size_t n = 0; n < model.m_Instances.size(); ++n)
+			{
+				composed[n] = model.m_Instances[n].m_WorldFromLocal;
+			}
+
+			core::ComposeAffines
+			(
+				outer,
+				composed.data(),
+				static_cast<u32>(composed.size()),
+				composed.data()
+			);
+
+			size_t nodeIndex = 0;
+
+			for (const ModelInstance& instance : model.m_Instances)
+			{
+				const u32 materialIndex = instance.m_Material != NO_INDEX
+					? instance.m_Material
+					: model.m_Primitives[instance.m_Primitive].m_Material;
+				const u32 block =
+					materialIndex != NO_INDEX && materialIndex < model.m_Materials.size()
+					? materialIndex
+					: static_cast<u32>(model.m_Materials.size());
+
+				// below the placement: what AnimateStressScene composes a moved placement with (node scale included)
+				scene.m_RowFromPlacement.push_back
+				(
+					core::Compose(modelHandles.m_NormalizingTransform, instance.m_WorldFromLocal)
+				);
+
+				AddInstance
+				(
+					scene.m_Instances,
+					scene.m_Meshes,
+					{ .m_Mesh = modelHandles.m_Meshes[instance.m_Primitive],
+					  .m_Material = modelHandles.m_Materials[block * variants + variant],
+					  .m_WorldFromLocal = composed[nodeIndex++] }
+				);
+			}
+		}
 	} // namespace
 
 	bool CreateModelShowcase(
@@ -309,56 +369,28 @@ namespace render
 
 		scene.m_SourceInstances = GenerateStressInstances(desc);
 		scene.m_Instances = {};
+		scene.m_PlacementFirstRow.clear();
+		scene.m_RowFromPlacement.clear();
 		std::vector<core::Affine> composed;
 
 		for (size_t k = 0; k < scene.m_SourceInstances.size(); ++k)
 		{
+			scene.m_PlacementFirstRow.push_back(InstanceRowCount(scene.m_Instances));
 			const StressInstance& placement = scene.m_SourceInstances[k];
 			const size_t modelIndex = k % models.size();
-			const ModelAsset& model = *models[modelIndex];
-			const ModelHandles& modelHandles = handles[modelIndex];
-			const u32 variant = placement.m_Material % variants;
-			const core::Affine outer =
-				core::Compose(placement.m_WorldFromLocal, modelHandles.m_NormalizingTransform);
-
-			// Scene transform propagation: the placement (parent) applied to every node transform of the model in one batch.
-			composed.resize(model.m_Instances.size());
-
-			for (size_t n = 0; n < model.m_Instances.size(); ++n)
-			{
-				composed[n] = model.m_Instances[n].m_WorldFromLocal;
-			}
-
-			core::ComposeAffines
+			AddModelCopy
 			(
-				outer,
-				composed.data(),
-				static_cast<u32>(composed.size()),
-				composed.data()
+				scene,
+				*models[modelIndex],
+				handles[modelIndex],
+				placement.m_WorldFromLocal,
+				placement.m_Material % variants,
+				variants,
+				composed
 			);
-
-			size_t nodeIndex = 0;
-
-			for (const ModelInstance& instance : model.m_Instances)
-			{
-				const u32 materialIndex = instance.m_Material != NO_INDEX
-					? instance.m_Material
-					: model.m_Primitives[instance.m_Primitive].m_Material;
-				const u32 block =
-					materialIndex != NO_INDEX && materialIndex < model.m_Materials.size()
-					? materialIndex
-					: static_cast<u32>(model.m_Materials.size());
-
-				AddInstance
-				(
-					scene.m_Instances,
-					scene.m_Meshes,
-					{ .m_Mesh = modelHandles.m_Meshes[instance.m_Primitive],
-					  .m_Material = modelHandles.m_Materials[block * variants + variant],
-					  .m_WorldFromLocal = composed[nodeIndex++] }
-				);
-			}
 		}
+
+		scene.m_PlacementFirstRow.push_back(InstanceRowCount(scene.m_Instances));
 
 		const StressCameraState camera =
 			MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, aspect, 0.0f);

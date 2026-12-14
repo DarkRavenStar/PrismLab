@@ -82,6 +82,16 @@ namespace prismlint
 		std::vector<UseCap> m_Caps;
 	};
 
+	// [anonymous_namespaces]: the .cpp files of dirs whose anonymous namespace codeformat's pass pass_name would move out of a
+	// named one; more than max_allowed fails.
+	struct AnonymousNamespacesRule : RuleSwitch
+	{
+		std::vector<std::string> m_Dirs;
+		std::vector<std::string> m_ExemptParts;
+		std::string m_PassName;
+		std::int64_t m_MaxAllowed = 0;
+	};
+
 	struct RegexRule : RuleSwitch
 	{
 		std::string m_Name; // the rule's id
@@ -101,12 +111,11 @@ namespace prismlint
 		ControlNestingRule m_ControlNesting;
 		LocalTypesRule m_LocalTypes;
 		HotContainersRule m_HotContainers;
-		// counted by codeformat: Tools/lint.py runs it, not prismlab_lint
-		RuleSwitch m_AnonymousNamespaces;
+		AnonymousNamespacesRule m_AnonymousNamespaces;
 		std::vector<RegexRule> m_RegexRules;
 	};
 
-	// Rule names of the report, in report order (anonymous_namespaces is last and never run here).
+	// Rule names of the report, in report order (anonymous_namespaces is last).
 	inline constexpr std::string_view RULE_HOT_CONTAINERS = "hot_containers";
 	inline constexpr std::string_view RULE_FUNCTION_LENGTH = "function_length";
 	inline constexpr std::string_view RULE_LOCAL_TYPES = "local_types";

@@ -15,6 +15,11 @@ namespace render
 		constexpr f32 JITTER = 0.35f;
 		constexpr f32 MIN_SCALE = 0.5f;
 		constexpr f32 MAX_SCALE = 1.1f;
+		// AnimateStressScene: rows written per SetTransforms call, and the x offset of a moved placement
+		// (amplitude * sin(frame * phase + placement), world units)
+		constexpr u32 ANIMATE_BATCH_ROWS = 256;
+		constexpr f32 ANIMATE_AMPLITUDE = 0.05f;
+		constexpr f32 ANIMATE_PHASE_PER_FRAME = 0.1f;
 
 		struct RandomGenerator
 		{
@@ -33,7 +38,7 @@ namespace render
 				return static_cast<f32>(Next() >> 8) * (1.0f / 16777216.0f);
 			}
 		};
-	}  // namespace
+	} // namespace
 
 	std::vector<StressInstance> GenerateStressInstances(const StressDesc& desc)
 	{
@@ -210,29 +215,47 @@ namespace render
 		// A contiguous run of rows that slides along the table each frame: dirty rows cluster in a few blocks, as they would
 		// when a group of objects is edited together.
 		const u32 start = (frame * moved) % count;
-		constexpr u32 BATCH_ROWS = 256; // rows moved per SetTransforms call
-		u32 rows[BATCH_ROWS];
-		core::Affine transforms[BATCH_ROWS];
+		// a placement that owns several rows (model showcase) writes each of them below its new transform
+		const bool hasRowsBelow = scene.m_PlacementFirstRow.size() == count + 1;
+		u32 rows[ANIMATE_BATCH_ROWS];
+		core::Affine transforms[ANIMATE_BATCH_ROWS];
+		u32 batch = 0;
+		u32 movedRows = 0;
 
-		for (u32 first = 0; first < moved; first += BATCH_ROWS)
+		for (u32 i = 0; i < moved; ++i)
 		{
-			const u32 batch = std::min(BATCH_ROWS, moved - first);
+			const u32 placement = (start + i) % count;
+			core::Affine a = scene.m_SourceInstances[placement].m_WorldFromLocal;
+			a.m_Values[3] += ANIMATE_AMPLITUDE *
+				std::sin(static_cast<f32>(frame) * ANIMATE_PHASE_PER_FRAME +
+						 static_cast<f32>(placement));
 
-			for (u32 i = 0; i < batch; ++i)
+			scene.m_SourceInstances[placement].m_WorldFromLocal = a;
+			const u32 firstRow = hasRowsBelow ? scene.m_PlacementFirstRow[placement] : placement;
+			const u32 endRow =
+				hasRowsBelow ? scene.m_PlacementFirstRow[placement + 1] : placement + 1;
+
+			for (u32 row = firstRow; row < endRow; ++row)
 			{
-				const u32 row = (start + first + i) % count;
-				core::Affine a = scene.m_SourceInstances[row].m_WorldFromLocal;
-				a.m_Values[3] +=
-					0.05f * std::sin(static_cast<f32>(frame) * 0.1f + static_cast<f32>(row));
+				rows[batch] = row;
+				transforms[batch] =
+					hasRowsBelow ? core::Compose(a, scene.m_RowFromPlacement[row]) : a;
+				++batch;
+				++movedRows;
 
-				scene.m_SourceInstances[row].m_WorldFromLocal = a;
-				rows[i] = row;
-				transforms[i] = a;
+				if (batch == ANIMATE_BATCH_ROWS)
+				{
+					SetTransforms(scene.m_Instances, scene.m_Meshes, rows, transforms, batch);
+					batch = 0;
+				}
 			}
+		}
 
+		if (batch > 0)
+		{
 			SetTransforms(scene.m_Instances, scene.m_Meshes, rows, transforms, batch);
 		}
 
-		return moved;
+		return movedRows;
 	}
 } // namespace render

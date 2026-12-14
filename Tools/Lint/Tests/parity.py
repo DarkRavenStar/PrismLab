@@ -3,8 +3,9 @@
 
 Usage: python -IB Tools/Lint/Tests/parity.py [--exe PATH] [--stress] [--timing [--repeat N]]
   report   both engines' report lines for every C++-supported rule of Tools/lint_rules.toml must be identical
-  rows     every function row (name, length, first line, nesting depth and line, local types), every acronym finding and
-           every banned-container use (prismlab_lint --dump against the same rows computed with Tools/lint.py) must match
+  rows     every function row (name, length, first line, nesting depth and line, local types), every acronym finding, every
+           banned-container use and every .cpp file anonymous_namespaces counts (prismlab_lint --dump against the same rows
+           computed with Tools/lint.py and the codeformat program it runs) must match
   --stress also compares rows over a much wider tree (Source, Tests, Tools, ThirdParty, Examples, Platform; nothing exempt),
            a corpus of vendored and test code the rules were never tuned on, and the full reports over that tree with tight
            limits (max_lines 30, max_depth 1, allowances naming missing functions), so every failure and note line is compared
@@ -24,7 +25,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_EXE = ROOT / "Tools" / "Lint" / "build" / "msvc" / "Release" / "prismlab_lint.exe"
-CPP_RULES = ("hot_containers", "function_length", "local_types", "control_nesting", "acronyms")
+CPP_RULES = ("hot_containers", "function_length", "local_types", "control_nesting", "acronyms", "anonymous_namespaces")
 DIFFERENCES_SHOWN = 20  # mismatching lines printed per check
 STRESS_DIRS = ["Source", "Tests", "Tools", "ThirdParty", "Examples", "Platform"]
 MILLISECONDS = 1000.0
@@ -47,6 +48,29 @@ def run_exe(exe, *arguments):
     return [line for line in lines if not line.startswith(("lint: ", "benchmark: "))]
 
 
+def load_check():
+    """Tools/check.py (it builds and runs codeformat for Tools/lint.py's anonymous_namespaces), loaded once by path."""
+    if "check" not in sys.modules:
+        spec = importlib.util.spec_from_file_location("check", ROOT / "Tools" / "check.py")
+        sys.modules["check"] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules["check"])
+    return sys.modules["check"]
+
+
+def anonymous_rows(lint, rule):
+    """N rows: the .cpp files of an [anonymous_namespaces] table that `codeformat --check --passes=<pass_name>` lists, run the
+    way Tools/check.py anonymous_namespace_report runs it for Tools/lint.py."""
+    check = load_check()
+    state, detail, preset = check.ensure_codeformat()
+    if state != "ok":
+        raise SystemExit(f"parity: codeformat is not available ({state}): {detail}")
+    files = [str(path) for path in lint.scan_paths(ROOT, rule["dirs"], (".cpp",), rule.get("exempt_parts", ()))]
+    code, out, err = check.run_in_batches([str(check.codeformat_program(preset)), "--check", f"--passes={rule['pass_name']}"], files)
+    if code not in (0, 1):
+        raise SystemExit(f"parity: codeformat failed (exit {code}): {err.strip()[:300]}")
+    return [f"N\t{Path(line.strip()).relative_to(ROOT).as_posix()}" for line in out.splitlines() if line.strip()]
+
+
 def python_rows(lint, rules):
     """The rows prismlab_lint --dump prints, computed with the functions of Tools/lint.py."""
     rows = []
@@ -64,7 +88,7 @@ def python_rows(lint, rules):
         code = lint.blank_comments_and_literals(path.read_text(encoding="utf-8", errors="replace"))
         relative = path.relative_to(ROOT).as_posix()
         rows += [f"H\t{relative}\t{lint.line_of(code, match.start())}\t{match.group(1)}" for match in banned.finditer(code)]
-    return rows
+    return rows + anonymous_rows(lint, rules["anonymous_namespaces"])
 
 
 def compare(label, cpp, python):

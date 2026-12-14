@@ -16,6 +16,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "AnonymousNamespaces.h"
 #include "CppRules.h"
 #include "FileIO.h"
 #include "ParallelFor.h"
@@ -27,6 +28,12 @@ namespace prismlint
 		constexpr std::uint8_t NEEDS_FUNCTIONS = 1; // function_length, local_types, control_nesting
 		constexpr std::uint8_t NEEDS_HOT = 2; // hot_containers
 		constexpr std::uint8_t NEEDS_ACRONYMS = 4; // acronym declarations (C++ files of [acronyms])
+		// anonymous_namespaces (the .cpp files of its dirs)
+		constexpr std::uint8_t NEEDS_ANONYMOUS = 8;
+		constexpr std::string_view ANONYMOUS_SUFFIX = ".cpp";
+		constexpr std::string_view ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: ";
+		// the file list of anonymous_namespaces, below the root (the same file Tools/check.py anonymous_namespace_report writes)
+		constexpr std::string_view ANONYMOUS_LOG = "build/check-logs/lint-anonymous-namespace.log";
 		// the second definition of a name in one file is Name#2
 		constexpr std::string_view DUPLICATE_MARK = "#";
 		// acronym declarations
@@ -95,6 +102,7 @@ namespace prismlint
 			std::vector<ContainerUse> m_ContainerUses;
 			std::vector<AcronymFinding> m_Acronyms;
 			std::vector<std::vector<std::uint32_t>> m_RegexLines; // per selected regex position
+			bool m_HasMovableAnonymous = false; // anonymous_namespaces counts the file
 			std::string m_Error;
 		};
 
@@ -114,6 +122,8 @@ namespace prismlint
 			std::vector<std::uint32_t> m_HotFiles;
 			std::vector<std::uint32_t> m_FunctionFiles;
 			std::vector<std::uint32_t> m_AcronymFiles;
+			std::vector<std::uint32_t> m_AnonymousFiles;
+			AnonymousNamespaceCheck m_AnonymousCheck;
 			std::vector<std::vector<std::uint32_t>> m_RegexFiles; // per selected regex position
 			std::vector<CompiledRegex> m_Regex;
 			std::set<std::string> m_Filter;
@@ -266,14 +276,6 @@ namespace prismlint
 				}
 			}
 
-			if (selection.m_Anonymous && !only.empty())
-			{
-				error =
-					"anonymous_namespaces is counted by codeformat: run python -IB Tools/lint.py --only anonymous_namespaces";
-
-				return false;
-			}
-
 			return true;
 		}
 
@@ -383,14 +385,6 @@ namespace prismlint
 			}
 
 			return true;
-		}
-
-		std::string ReadText(const std::filesystem::path& path, bool& isRead)
-		{
-			std::string bytes;
-			isRead = toolscommon::ReadFileContents(path.string(), bytes);
-
-			return NormalizeSource(bytes);
 		}
 
 		// Rows of a tab-separated baseline; # starts a comment line; every row has `columns` fields.
@@ -620,6 +614,31 @@ namespace prismlint
 				return false;
 			}
 
+			const AnonymousNamespacesRule& anonymous = config.m_AnonymousNamespaces;
+
+			if (selection.m_Anonymous &&
+				(!PrepareAnonymousNamespaceCheck
+				 (
+					 root,
+					 anonymous.m_PassName,
+					 inputs.m_AnonymousCheck,
+					 error
+				 ) ||
+				 !AddRuleFiles
+				 (
+					 root,
+					 inputs,
+					 anonymous.m_Dirs,
+					 { std::string(ANONYMOUS_SUFFIX) },
+					 anonymous.m_ExemptParts,
+					 NEEDS_ANONYMOUS,
+					 inputs.m_AnonymousFiles,
+					 error
+				 )))
+			{
+				return false;
+			}
+
 			return AddRegexRules(config, root, inputs, error);
 		}
 
@@ -756,16 +775,17 @@ namespace prismlint
 			SourceFile file;
 			bool isRead = false;
 			const std::string& path = inputs.m_Files.m_Paths[index];
+			std::string bytes;
 
 			if (options.m_HasContents)
 			{
 				const auto content = options.m_Contents.find(path);
 				isRead = content != options.m_Contents.end();
-				file.m_Text = isRead ? NormalizeSource(content->second) : std::string();
+				bytes = isRead ? content->second : std::string();
 			}
 			else
 			{
-				file.m_Text = ReadText(options.m_Root / path, isRead);
+				isRead = toolscommon::ReadFileContents((options.m_Root / path).string(), bytes);
 			}
 
 			if (!isRead)
@@ -774,6 +794,33 @@ namespace prismlint
 
 				return;
 			}
+
+			if ((needs & NEEDS_ANONYMOUS) != 0)
+			{
+				// codeformat reads the stored bytes (CR LF kept), so the pass sees them too
+				std::string anonymousError;
+
+				if (!HasMovableAnonymousNamespace
+					(
+						inputs.m_AnonymousCheck,
+						path,
+						bytes,
+						findings.m_HasMovableAnonymous,
+						anonymousError
+					))
+				{
+					findings.m_Error = anonymousError;
+
+					return;
+				}
+			}
+
+			if ((needs & ~NEEDS_ANONYMOUS) == 0 && regexRules.empty())
+			{
+				return;
+			}
+
+			file.m_Text = NormalizeSource(bytes);
 
 			PrepareSource(file, (needs & (NEEDS_FUNCTIONS | NEEDS_ACRONYMS)) != 0);
 
@@ -1416,6 +1463,71 @@ namespace prismlint
 						std::to_string(use.m_Line) + "\t" + use.m_Name + "\n";
 				}
 			}
+
+			for (const std::uint32_t file : inputs.m_AnonymousFiles)
+			{
+				if (findings[file].m_HasMovableAnonymous)
+				{
+					report.m_Output += "N\t" + inputs.m_Files.m_Paths[file] + "\n";
+				}
+			}
+		}
+
+		// The anonymous_namespaces line (judge_anonymous_namespaces of Tools/lint.py): more files than max_allowed fails, fewer
+		// asks to lower it. A run over the whole tree also writes the file list to ANONYMOUS_LOG, as Tools/check.py does.
+		void ReportAnonymous(
+			const LintConfig& config,
+			const RunOptions& options,
+			const RunInputs& inputs,
+			const std::vector<FileFindings>& findings,
+			RunReport& report
+		)
+		{
+			std::string listed;
+			std::int64_t count = 0;
+
+			for (const std::uint32_t file : inputs.m_AnonymousFiles)
+			{
+				if (findings[file].m_HasMovableAnonymous)
+				{
+					listed +=
+						(options.m_Root / inputs.m_Files.m_Paths[file]).make_preferred().string() +
+						"\n";
+					++count;
+				}
+			}
+
+			if (!options.m_HasFileFilter && !options.m_HasContents)
+			{
+				const std::filesystem::path log = options.m_Root / ANONYMOUS_LOG;
+				std::error_code code;
+				std::filesystem::create_directories(log.parent_path(), code);
+				// the list is a convenience: the report line below stands without it
+				static_cast<void>(toolscommon::WriteFileContents(log.string(), listed));
+			}
+
+			const std::int64_t maxAllowed = config.m_AnonymousNamespaces.m_MaxAllowed;
+			std::string line = std::string(ANONYMOUS_NAMESPACE_LINE) + std::to_string(count) +
+				" .cpp files have one inside a named namespace";
+
+			if (count > maxAllowed)
+			{
+				line += ", " + std::to_string(maxAllowed) +
+					" allowed: move the new one out (list in " + std::string(ANONYMOUS_LOG) + ")";
+				report.m_FailedRules += 1;
+			}
+			else if (count < maxAllowed)
+			{
+				line +=
+					": lower [anonymous_namespaces] max_allowed in Tools/lint_rules.toml from " +
+					std::to_string(maxAllowed) + " to " + std::to_string(count);
+			}
+			else
+			{
+				line += ", as many as allowed";
+			}
+
+			report.m_Output += line + "\n";
 		}
 
 		bool Judge(
@@ -1483,9 +1595,7 @@ namespace prismlint
 
 			if (selection.m_Anonymous)
 			{
-				report.m_Output +=
-					"anonymous namespaces: not counted by prismlab_lint (codeformat counts them: "
-					"python -IB Tools/lint.py --only anonymous_namespaces)\n";
+				ReportAnonymous(config, options, inputs, findings, report);
 			}
 
 			return true;

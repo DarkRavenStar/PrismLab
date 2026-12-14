@@ -759,7 +759,15 @@ namespace prismlint
 		ReadAcronyms(document, config.m_Acronyms);
 		ReadFunctionLength(document, config.m_FunctionLength);
 		ReadHotContainers(document, config.m_HotContainers);
-		ReadSwitch(document, RULE_ANONYMOUS_NAMESPACES, config.m_AnonymousNamespaces);
+
+		if (const TomlValue* table =
+				ReadSwitch(document, RULE_ANONYMOUS_NAMESPACES, config.m_AnonymousNamespaces))
+		{
+			config.m_AnonymousNamespaces.m_Dirs = ReadStrings(*table, "dirs");
+			config.m_AnonymousNamespaces.m_ExemptParts = ReadStrings(*table, "exempt_parts");
+			config.m_AnonymousNamespaces.m_PassName = ReadString(*table, "pass_name");
+			config.m_AnonymousNamespaces.m_MaxAllowed = ReadInteger(*table, "max_allowed", 0);
+		}
 
 		if (const TomlValue* table =
 				ReadSwitch(document, RULE_CONTROL_NESTING, config.m_ControlNesting))

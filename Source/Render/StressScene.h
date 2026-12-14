@@ -52,6 +52,12 @@ namespace render
 		std::vector<MeshHandle> m_MeshSlots;
 		std::vector<MaterialHandle> m_MaterialHandles;
 		std::vector<StressInstance> m_SourceInstances; // what the scene was built from
+		// Instance rows of each placement (m_SourceInstances entry) when a placement has several rows (the model showcase: one
+		// row per glTF node): placement k owns rows [m_PlacementFirstRow[k], m_PlacementFirstRow[k + 1]), and a row's world
+		// transform is Compose(placement, m_RowFromPlacement[row]) (the model's normalizing and node transforms, node scale
+		// included). Both empty: row k is placement k itself.
+		std::vector<u32> m_PlacementFirstRow;
+		std::vector<core::Affine> m_RowFromPlacement;
 		core::Mat4 m_ViewProjection;
 		core::Vec3 m_CameraPosition;
 		f32 m_FarDistance = 400.0f;
@@ -76,7 +82,8 @@ namespace render
 
 	void DestroyStressScene(StressScene& scene);
 
-	// Moves `percent` of the instances a little (deterministic from `frame`), marking their rows dirty. Returns rows moved.
+	// Moves `percent` of the placements a little (deterministic from `frame`) and rewrites every instance row they own, keeping
+	// each row's transform below its placement, marking the rows dirty. Returns instance rows moved.
 	u32 AnimateStressScene(StressScene& scene, u32 frame, f32 percent);
 
 	struct StressCameraState

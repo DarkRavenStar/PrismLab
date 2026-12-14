@@ -1309,6 +1309,19 @@ namespace
 		return options.m_ScreenshotPath == nullptr || ViewerRender(viewer, view, &rgba);
 	}
 
+	// The golden runs of the earlier scenes keep their small bake and no bloom: they check the lighting and the tone curve, and
+	// their stored pictures are older than the larger IBL. They also sample their textures as RGBA8 on every GPU (the
+	// ModelViewer.h contract for golden images): compressed, the normal map decodes from BC5 on desktop GPUs but from ASTC 4x4 on
+	// ARM Mali GPUs, so the bumps would differ by codec.
+	bool IsStoredGoldenRun(const FormatOptions& options)
+	{
+		return options.m_ViewerGoldenPath != nullptr ||
+			options.m_ViewerLightsGoldenPath != nullptr ||
+			options.m_ViewerAlphaGoldenPath != nullptr ||
+			options.m_ViewerCoatGoldenPath != nullptr ||
+			options.m_ViewerNormalGoldenPath != nullptr;
+	}
+
 	// Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size). With `benchmark` it renders the
 	// benchmark's frames instead of one picture.
 	int RenderViewer(
@@ -1438,13 +1451,8 @@ namespace
 			benchmark->m_InstanceCount = static_cast<u32>(model.m_Instances.size());
 		}
 
-		// The golden runs of the earlier scenes keep their small bake and no bloom: they check the lighting and the tone curve, and
-		// their stored pictures are older than the larger IBL.
-		const bool isStoredGolden = options.m_ViewerGoldenPath != nullptr ||
-			options.m_ViewerLightsGoldenPath != nullptr ||
-			options.m_ViewerAlphaGoldenPath != nullptr ||
-			options.m_ViewerCoatGoldenPath != nullptr ||
-			options.m_ViewerNormalGoldenPath != nullptr;
+		const bool isStoredGolden = IsStoredGoldenRun(options);
+		viewer.m_IsTextureCompressionEnabled = !isStoredGolden;
 		BakedIBL ibl;
 		const bool ready = BuildEnvironment
 						   (

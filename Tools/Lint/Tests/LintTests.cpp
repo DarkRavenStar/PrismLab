@@ -1004,3 +1004,96 @@ TEST_CASE("given contents (the git index of --staged) win over the working tree"
 	CHECK(report.m_FailedRules == 1);
 	CHECK(Has(report.m_Output, "Source/Log.cpp:3: printf"));
 }
+
+TEST_CASE("anonymous_namespaces counts the files codeformat's pass would change")
+{
+	TempTree tree;
+	// moves: an anonymous namespace inside a named one, nothing in its way (one file with CR LF line endings)
+	tree.Write
+	(
+		"Source/Movable.cpp",
+		"namespace app\n{\n\tnamespace\n\t{\n\t\tint Local()\n\t\t{\n\t\t\treturn 1;\n\t\t}\n\t} // namespace\n\n"
+		"\tint Public()\n\t{\n\t\treturn Local();\n\t}\n} // namespace app\n"
+	);
+
+	tree.Write
+	(
+		"Source/Crlf.cpp",
+		"namespace app\r\n{\r\n\tnamespace\r\n\t{\r\n\t\tint Two()\r\n\t\t{\r\n\t\t\treturn 2;\r\n\t\t}\r\n\t}\r\n}\r\n"
+	);
+
+	// stays: already at file scope
+	tree.Write
+	(
+		"Source/Outside.cpp",
+		"namespace\n{\n\tint Local()\n\t{\n\t\treturn 1;\n\t}\n}\n\nnamespace app\n{\n\tint Public()\n\t{\n\t\treturn Local();\n\t}\n}\n"
+	);
+
+	// stays: the block looks up a name the named namespace declared before it, so codeformat leaves it in place
+	tree.Write
+	(
+		"Source/Blocked.cpp",
+		"namespace app\n{\n\tint Shared = 1;\n\n\tnamespace\n\t{\n\t\tint UseShared()\n\t\t{\n\t\t\treturn Shared;\n\t\t}\n\t}\n}\n"
+	);
+
+	// not scanned: an exempt folder, and a folder that .codeformat excludes
+	const std::string movable =
+		"namespace app\n{\n\tnamespace\n\t{\n\t\tint X()\n\t\t{\n\t\t\treturn 0;\n\t\t}\n\t}\n}\n";
+	tree.Write("Source/ThirdParty/Vendor.cpp", movable);
+	tree.Write("Source/Golden/Expected.cpp", movable);
+	tree.Write("Source/Movable.h", movable);
+	tree.Write(".codeformat", "Version: 1\nExclude: [ \"Golden\" ]\n");
+
+	const auto rules = [](int maxAllowed, std::string_view passName = "move-anonymous-namespace")
+	{
+		return "[anonymous_namespaces]\ndirs = [\"Source\"]\nexempt_parts = [\"ThirdParty\"]\npass_name = \"" +
+			std::string(passName) + "\"\nmax_allowed = " + std::to_string(maxAllowed) + "\n";
+	};
+
+	RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunTree(tree, rules(2), {}, report, error), error);
+	CHECK(report.m_FailedRules == 0);
+	CHECK
+	(
+		report.m_Output ==
+		"anonymous namespaces: 2 .cpp files have one inside a named namespace, as many as allowed\n"
+	);
+
+	std::string log;
+	std::ifstream
+	(
+		(tree.m_Root / "build/check-logs/lint-anonymous-namespace.log").string(),
+		std::ios::binary
+	) >> log;
+	CHECK(Has(log, "Crlf.cpp"));
+
+	REQUIRE_MESSAGE(RunTree(tree, rules(3), { "anonymous" }, report, error), error);
+	CHECK(report.m_FailedRules == 0);
+	CHECK
+	(
+		report.m_Output ==
+		"anonymous namespaces: 2 .cpp files have one inside a named namespace: lower [anonymous_namespaces] max_allowed in "
+		"Tools/lint_rules.toml from 3 to 2\n"
+	);
+
+	REQUIRE_MESSAGE(RunTree(tree, rules(1), { "anonymous_namespaces" }, report, error), error);
+	CHECK(report.m_FailedRules == 1);
+	CHECK
+	(
+		report.m_Output ==
+		"anonymous namespaces: 2 .cpp files have one inside a named namespace, 1 allowed: move the new one out (list in "
+		"build/check-logs/lint-anonymous-namespace.log)\n"
+	);
+
+	CHECK_FALSE(RunTree(tree, rules(2, "no-such-pass"), {}, report, error));
+	CHECK(Has(error, "codeformat has no pass 'no-such-pass'"));
+
+	TomlValue document;
+	REQUIRE(ParseToml(rules(2), document, error));
+	RunOptions options;
+	options.m_Root = tree.m_Root;
+	options.m_IsDump = true;
+	REQUIRE_MESSAGE(RunLint(BuildConfig(document), options, report, error), error);
+	CHECK(report.m_Output == "N\tSource/Crlf.cpp\nN\tSource/Movable.cpp\n");
+}

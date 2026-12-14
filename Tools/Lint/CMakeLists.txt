@@ -1,7 +1,8 @@
 # Tools/Lint/CMakeLists.txt
 # prismlab_lint: the C++ engine of Tools/lint_rules.toml (Tools/lint.py dispatches to it when built), and lint_tests.
 # Standalone like Tools/CodeFormat/Formatter: no engine dependency. Build (from this folder):
-#   cmake --preset msvc && cmake --build --preset msvc        (Release; build/msvc/Release/prismlab_lint.exe)
+#   cmake --preset msvc && cmake --build --preset msvc        (Release; build/msvc/Release/prismlab_lint.exe, copied to
+#                                                             <repo>/Tools/bin, which a deleted build folder leaves alone)
 #   ctest --preset msvc                                       (lint_tests)
 cmake_minimum_required(VERSION 3.25)
 project(prismlab_lint LANGUAGES CXX)
@@ -26,10 +27,19 @@ if(NOT COMMAND engine_embed_manifest AND EXISTS "${PRISMLINT_REPOSITORY_ROOT}/Cm
     engine_enable_resources()
 endif()
 
+# codeformat_core (Tools/CodeFormat/Formatter): anonymous_namespaces runs its move-anonymous-namespace pass in check mode.
+# EXCLUDE_FROM_ALL builds only the library, not codeformat's own programs and tests.
+set(PRISMLINT_CODEFORMAT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../CodeFormat/Formatter")
+if(NOT TARGET codeformat_core)
+    set(CODEFORMAT_BUILD_TESTS OFF)
+    add_subdirectory(${PRISMLINT_CODEFORMAT_DIR} codeformat EXCLUDE_FROM_ALL)
+endif()
+
 add_library(prismlab_lint_core STATIC
-    Src/TomlLite.cpp Src/LintConfig.cpp Src/CppText.cpp Src/CppHeads.cpp Src/CppRules.cpp Src/LintEngine.cpp)
-target_include_directories(prismlab_lint_core PUBLIC Src)
-target_link_libraries(prismlab_lint_core PUBLIC tools_common)
+    Src/TomlLite.cpp Src/LintConfig.cpp Src/CppText.cpp Src/CppHeads.cpp Src/CppRules.cpp Src/AnonymousNamespaces.cpp
+    Src/LintEngine.cpp)
+target_include_directories(prismlab_lint_core PUBLIC Src "${PRISMLINT_CODEFORMAT_DIR}/Src")
+target_link_libraries(prismlab_lint_core PUBLIC tools_common codeformat_core)
 target_compile_definitions(prismlab_lint_core PUBLIC _CRT_SECURE_NO_WARNINGS)
 
 add_executable(prismlab_lint Src/Main.cpp)
@@ -78,3 +88,13 @@ foreach(target prismlab_lint lint_tests)
         engine_embed_manifest(${target})
     endif()
 endforeach()
+
+# A Release build copies prismlab_lint into <repo>/Tools/bin (git-ignored, outside every build folder): Tools/lint.py looks
+# there first, and deleting build/ keeps the tool. An empty PRISMLINT_TOOLS_BIN_DIR turns the copy off.
+set(PRISMLINT_TOOLS_BIN_DIR "${PRISMLINT_REPOSITORY_ROOT}/Tools/bin" CACHE PATH "Folder a Release build copies prismlab_lint to")
+if(PRISMLINT_TOOLS_BIN_DIR)
+    add_custom_command(TARGET prismlab_lint POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${PRISMLINT_TOOLS_BIN_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E $<IF:$<CONFIG:Release>,copy,true> "$<TARGET_FILE:prismlab_lint>" "${PRISMLINT_TOOLS_BIN_DIR}"
+        VERBATIM)
+endif()

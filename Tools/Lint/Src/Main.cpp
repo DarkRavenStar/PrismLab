@@ -35,7 +35,7 @@ namespace
 	constexpr int EXIT_VIOLATIONS = 1;
 	constexpr int EXIT_USAGE = 2;
 	// Version of the command-line contract Tools/lint.py relies on (its CPP_ENGINE_PROTOCOL must match, else it uses Python).
-	constexpr int PROTOCOL_VERSION = 1;
+	constexpr int PROTOCOL_VERSION = 2;
 	constexpr std::string_view RULES_FILE = "Tools/lint_rules.toml";
 	constexpr std::size_t PIPE_CHUNK_BYTES = 65536; // read size of git's output
 	// `git ls-files --stage` mode of a submodule entry
@@ -57,8 +57,8 @@ namespace
 	constexpr const char* USAGE =
 		"usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only rule,rule] [--file <paths...> | --staged]\n"
 		"                     [--threads N] [--benchmark] [--protocol N] [--version]\n"
-		"Runs hot_containers, function_length, local_types, control_nesting, acronyms and [[regex_rules]] of\n"
-		"Tools/lint_rules.toml (anonymous_namespaces needs codeformat: Tools/lint.py runs it).\n"
+		"Runs hot_containers, function_length, local_types, control_nesting, acronyms, [[regex_rules]] and\n"
+		"anonymous_namespaces (codeformat's pass, linked in) of Tools/lint_rules.toml.\n"
 		"Exit codes: 0 pass, 1 lint failures, 2 configuration or usage error.\n";
 
 	void SplitList(std::string_view text, std::vector<std::string>& out)

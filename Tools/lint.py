@@ -12,13 +12,15 @@ Usage: python -IB Tools/lint.py                          # every enabled rule; e
 Tools/check.py imports this file for its lint step (run_rules) and its --function-baseline option. The C++ scanner is a brace
 scanner over code with comments, literals and preprocessor lines blanked, not a C++ parser: a constructor whose initializer list
 uses braces, a macro that expands to a function, or #if/#else branches that open different braces can be missed or misread;
-the selftest pins the cases it does handle. anonymous_namespaces needs the codeformat binary (built by Tools/check.py).
+the selftest pins the cases it does handle. In Python, anonymous_namespaces runs codeformat (built by Tools/check.py).
 
-C++ engine: when prismlab_lint (Tools/Lint, a C++ port of the rules in CPP_RULES) is found, a run over this repository's own
-tree and rules hands those rules to it and runs the rest (regex rules, anonymous_namespaces) here; the report is the same, line
-for line (Tools/Lint/Tests/parity.py proves it), only faster. Looked for: PRISMLAB_LINT_EXE, then a Tools/Lint/build binary
-that is newer than its sources, then <checkouts folder>/.tooling/prismlab_lint/prismlab_lint.exe. --python, a missing binary,
-a protocol mismatch or any engine error runs everything in Python. Baseline updates and the selftest always run in Python.
+C++ engine: when prismlab_lint (Tools/Lint, a C++ port of the rules in CPP_RULES; anonymous_namespaces runs codeformat's pass
+linked in) is found, a run over this repository's own tree and rules hands those rules to it and runs the rest (the regex
+rules) here; the report is the same, line for line (Tools/Lint/Tests/parity.py proves it), only faster. Looked for:
+PRISMLAB_LINT_EXE, then Tools/bin (a Release build copies it there; git-ignored, kept when build/ is deleted), then a
+Tools/Lint/build binary, each only when newer than its sources, then <checkouts folder>/.tooling/prismlab_lint/prismlab_lint.exe.
+--python, a missing binary, a protocol mismatch or any engine error runs everything in Python. Baseline updates and the
+selftest always run in Python.
 """
 import argparse
 import importlib.util
@@ -741,13 +743,16 @@ BASELINE_RULES = ("function_length", "acronyms")  # the rules whose table names 
 
 # The C++ engine (Tools/Lint). Bump CPP_ENGINE_PROTOCOL together with PROTOCOL_VERSION in Tools/Lint/Src/Main.cpp whenever a
 # judgement or the report of a rule in CPP_RULES changes here, so an older binary is never used for the new rules.
-CPP_ENGINE_PROTOCOL = 1
-CPP_RULES = ("hot_containers", *FUNCTION_RULES, "acronyms")
+CPP_ENGINE_PROTOCOL = 2
+CPP_RULES = ("hot_containers", *FUNCTION_RULES, "acronyms", "anonymous_namespaces")
 CPP_ENGINE_ENV = "PRISMLAB_LINT_EXE"
 CPP_ENGINE_NAME = "prismlab_lint" + (".exe" if os.name == "nt" else "")
-CPP_ENGINE_SOURCES = ROOT / "Tools" / "Lint" / "Src"
-CPP_ENGINE_BUILDS = [ROOT / "Tools" / "Lint" / "build" / folder / CPP_ENGINE_NAME for folder in
-                     ("msvc/Release", "clang-cl/Release", "gcc")]
+# its own sources, codeformat's (the anonymous_namespaces pass is linked in) and Tools/Common (both are built from it): a binary older than any of them is stale
+CPP_ENGINE_SOURCES = (ROOT / "Tools" / "Lint" / "Src", ROOT / "Tools" / "CodeFormat" / "Formatter" / "Src",
+                      ROOT / "Tools" / "Common")
+TOOLS_BIN = ROOT / "Tools" / "bin"  # Release copies of prismlab_lint and codeformat (Docs/TOOLS.md), outside build/
+CPP_ENGINE_BUILDS = [TOOLS_BIN / CPP_ENGINE_NAME] + [ROOT / "Tools" / "Lint" / "build" / folder / CPP_ENGINE_NAME for folder in
+                                                     ("msvc/Release", "clang-cl/Release", "gcc")]
 CPP_ENGINE_SHARED = ROOT.parent / ".tooling" / "prismlab_lint" / CPP_ENGINE_NAME  # beside the checkouts, shared by worktrees
 CPP_ENGINE_TIMEOUT_SECONDS = 600
 CPP_ENGINE_LAST_LINE = re.compile(r"^lint: (?:PASS|FAIL) \((\d+) failed rules\)$")
@@ -755,12 +760,12 @@ ENGINE_NOTES = []  # what the last run_rules dispatched where, for main()'s note
 
 
 def find_cpp_engine():
-    """The prismlab_lint to use, or None: PRISMLAB_LINT_EXE when set (None when it names no file), else a build-folder binary
-    newer than every file of Tools/Lint/Src (a stale one is skipped), else the shared copy in .tooling."""
+    """The prismlab_lint to use, or None: PRISMLAB_LINT_EXE when set (None when it names no file), else the Tools/bin copy or
+    a build-folder binary newer than every file of CPP_ENGINE_SOURCES (a stale one is skipped), else the shared copy in .tooling."""
     configured = os.environ.get(CPP_ENGINE_ENV)
     if configured:
         return Path(configured) if Path(configured).is_file() else None
-    newest_source = max((path.stat().st_mtime for path in CPP_ENGINE_SOURCES.glob("*")), default=0)
+    newest_source = max((path.stat().st_mtime for folder in CPP_ENGINE_SOURCES for path in folder.glob("*")), default=0)
     for candidate in CPP_ENGINE_BUILDS:
         if candidate.is_file() and candidate.stat().st_mtime >= newest_source:
             return candidate
@@ -816,14 +821,17 @@ def run_rules(root=ROOT, rules=None, only=None, anonymous_counter=default_anonym
     if update_baseline and missing and not init_baseline:
         raise RulesError(f"baseline file(s) {', '.join(missing)} missing: restore them (git checkout), or pass --init-baseline to "
                          "create a brand-new baseline holding every current violation")
-    failed, lines = 0, []
+    failed, lines, anonymous_line = 0, [], []
     ENGINE_NOTES.clear()
     cpp_names = [name for name in names if name in CPP_RULES]
     if engine == "auto" and is_repository_run and not update_baseline and cpp_names:
         cpp = run_cpp_engine(cpp_names)
         if cpp is not None:
             failed += cpp[0]
-            lines.extend(cpp[1].splitlines())
+            cpp_lines = cpp[1].splitlines()
+            # the anonymous-namespace line ends the report (Tools/check.py reads it there), after the Python regex rules
+            anonymous_line = [line for line in cpp_lines if line.startswith(ANONYMOUS_NAMESPACE_LINE)]
+            lines.extend(line for line in cpp_lines if not line.startswith(ANONYMOUS_NAMESPACE_LINE))
             names = [name for name in names if name not in cpp_names]
 
     def report(name, failures, notes, summary):
@@ -881,6 +889,7 @@ def run_rules(root=ROOT, rules=None, only=None, anonymous_counter=default_anonym
         is_failed, line = judge_anonymous_namespaces(*anonymous_counter(), rules["anonymous_namespaces"]["max_allowed"])
         failed += is_failed
         lines.append(line)
+    lines.extend(anonymous_line)
     return failed, "".join(line + "\n" for line in lines)
 
 

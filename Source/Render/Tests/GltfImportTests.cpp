@@ -895,3 +895,80 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
 	CHECK(!CreateModelShowcase(scene, {}, desc, 1.0f, allocator)); // no models: refused
 }
+
+TEST_CASE("AnimatedShowcaseKeepsTheNodeScaleBelowEachPlacement")
+{
+	// ToyCar.glb's root node scales its meshes by 0.0001; `prismlab_render --scene stress --models ToyCar.glb --animate 1` used
+	// to write each moved placement's bare transform into instance row `placement`, dropping the model's normalizing and node
+	// transforms (and moving the wrong rows). Moving a placement must only shift every row it owns by the same offset.
+	std::string text = TRIANGLE_GLTF;
+	const std::string nodeScale = "\"scale\": [ 2, 2, 2 ]";
+	const std::size_t at = text.find(nodeScale);
+	REQUIRE(at != std::string::npos);
+	text.replace(at, nodeScale.size(), "\"scale\": [ 0.0001, 0.0001, 0.0001 ]");
+	ModelAsset model;
+	GltfReport report;
+	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	REQUIRE(model.m_Instances.size() == 2);
+
+	StressScene scene;
+	const StressDesc desc = { .m_InstanceCount = 8, .m_MaterialVariantCount = 1 };
+	REQUIRE(CreateModelShowcase(scene, { &model }, desc, 1.0f));
+	const u32 rowCount = InstanceRowCount(scene.m_Instances);
+	REQUIRE(rowCount == 8 * 2);
+	REQUIRE(scene.m_PlacementFirstRow.size() == 8 + 1);
+	const std::vector<core::Affine> before = scene.m_Instances.m_WorldFromLocal;
+	std::vector<f32> placementX;
+
+	for (const StressInstance& placement : scene.m_SourceInstances)
+	{
+		placementX.push_back(placement.m_WorldFromLocal.m_Values[3]);
+	}
+
+	constexpr u32 FRAME = 3;
+	constexpr f32 EVERY_PLACEMENT_PERCENT = 100.0f;
+	CHECK(AnimateStressScene(scene, FRAME, EVERY_PLACEMENT_PERCENT) == rowCount);
+	// the child node's world scale is 0.0001 times the parent's: the two rows of a copy differ by that factor in every run
+	constexpr u32 X_AXIS_X = 0;
+	constexpr f32 NODE_SCALE = 0.0001f;
+	constexpr f32 TOLERANCE = 1e-5f;
+
+	for (u32 placement = 0; placement < 8; ++placement)
+	{
+		const f32 shift =
+			scene.m_SourceInstances[placement].m_WorldFromLocal.m_Values[3] - placementX[placement];
+		CHECK(shift != 0.0f);
+
+		for (u32 row = scene.m_PlacementFirstRow[placement];
+			 row < scene.m_PlacementFirstRow[placement + 1];
+			 ++row)
+		{
+			const core::Affine& old = before[row];
+			const core::Affine& now = scene.m_Instances.m_WorldFromLocal[row];
+
+			for (u32 value = 0; value < 12; ++value)
+			{
+				// translation x moves with the placement; the rest (rotation, scale, other translation) stays
+				const f32 expected = old.m_Values[value] + (value == 3 ? shift : 0.0f);
+				CHECK
+				(
+					now.m_Values[value] == doctest::Approx(expected).epsilon(TOLERANCE).scale(1.0f)
+				);
+			}
+		}
+
+		const u32 parent = scene.m_PlacementFirstRow[placement];
+		CHECK
+		(
+			std::fabs(scene.m_Instances.m_WorldFromLocal[parent + 1].m_Values[X_AXIS_X]) ==
+			doctest::Approx
+			(
+				std::fabs(scene.m_Instances.m_WorldFromLocal[parent].m_Values[X_AXIS_X]) *
+				NODE_SCALE
+			)
+				.epsilon(TOLERANCE)
+		);
+	}
+
+	DestroyStressScene(scene);
+}
