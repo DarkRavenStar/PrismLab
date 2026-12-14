@@ -7,159 +7,166 @@
 #include <cmath>
 #include <cstring>
 
+namespace
+{
+	using ui::EMPTY_KERNING_KEY;
+	using ui::GlyphRecord;
+	using ui::KerningPair;
+	using ui::MsdfAtlas;
+
+	constexpr u32 REPLACEMENT_CHARACTER = 0xfffdu;
+	// The smallest code point a UTF-8 sequence of this many bytes may encode (index 2 to 4).
+	constexpr u32 SMALLEST_CODEPOINT_OF_LENGTH[] = { 0u, 0u, 0x80u, 0x800u, 0x10000u };
+	constexpr u32 FIRST_SURROGATE = 0xd800u;
+	constexpr u32 LAST_SURROGATE = 0xdfffu;
+	constexpr u32 LAST_CODEPOINT = 0x10ffffu;
+	constexpr u32 FALLBACK_CODEPOINT = '?';
+	constexpr f32 HALF = 0.5f;
+	constexpr f32 BYTE_MAX = 255.0f;
+	constexpr f32 MIN_ALPHA = 1.0e-6f;
+	constexpr f32 MIN_SOFTNESS = 1.0e-6f;
+
+	f32 Median(f32 a, f32 b, f32 c)
+	{
+		return std::max(std::min(a, b), std::min(std::max(a, b), c));
+	}
+
+	f32 Saturate(f32 value)
+	{
+		return std::clamp(value, 0.0f, 1.0f);
+	}
+
+	// Coverage of a smooth edge: 0 outside, 1 inside, a ramp of total width 2 * halfWidth (field units) centred on the edge.
+	f32 EdgeCoverage(f32 signedDistance, f32 halfWidth)
+	{
+		return Saturate(signedDistance / (2.0f * halfWidth) + HALF);
+	}
+
+	f32 AbsoluteValue(f32 value)
+	{
+		return value < 0.0f ? -value : value;
+	}
+
+	// Golden-ratio multiplier of Fibonacci hashing: spreads the pair keys over the slots.
+	constexpr u64 KERNING_HASH_MULTIPLIER = 0x9e3779b97f4a7c15ull;
+	constexpr u32 KERNING_HASH_WORD_BITS = 64;
+	constexpr u32 KERNING_MIN_CAPACITY = 16;
+
+	u64 KerningKey(u32 left, u32 right)
+	{
+		return (static_cast<u64>(left) << 32) | right;
+	}
+
+	// The first slot to probe for `key` in a table of 2^tableBits slots.
+	size_t KerningHomeSlot(u64 key, u32 tableBits)
+	{
+		return static_cast<size_t>
+		(
+			(key * KERNING_HASH_MULTIPLIER) >> (KERNING_HASH_WORD_BITS - tableBits)
+		);
+	}
+
+	u32 KerningTableBits(size_t capacity)
+	{
+		u32 bits = 0;
+
+		while ((size_t{ 1 } << bits) < capacity)
+		{
+			++bits;
+		}
+
+		return bits;
+	}
+
+	// Kerning by binary search over the sorted pairs: atlases without a built lookup (filled by hand).
+	f32 KerningBySearch(const MsdfAtlas& atlas, u32 left, u32 right)
+	{
+		const auto it = std::lower_bound
+		(
+			atlas.m_Kerning.begin(),
+			atlas.m_Kerning.end(),
+			KerningPair{
+				.m_LeftCodepoint = left,
+				.m_RightCodepoint = right,
+				.m_AdvanceEm = 0.0f,
+			},
+			[](const KerningPair& a, const KerningPair& b)
+			{
+				return a.m_LeftCodepoint != b.m_LeftCodepoint
+					? a.m_LeftCodepoint < b.m_LeftCodepoint
+					: a.m_RightCodepoint < b.m_RightCodepoint;
+			}
+		);
+
+		if (it != atlas.m_Kerning.end() && it->m_LeftCodepoint == left &&
+			it->m_RightCodepoint == right)
+		{
+			return it->m_AdvanceEm;
+		}
+
+		return 0.0f;
+	}
+
+	f32 KerningBetween(const MsdfAtlas& atlas, u32 left, u32 right)
+	{
+		if (atlas.m_Kerning.empty())
+		{
+			return 0.0f;
+		}
+
+		if (atlas.m_LookupKerningCount != atlas.m_Kerning.size() ||
+			atlas.m_KerningTable.empty())
+		{
+			return KerningBySearch(atlas, left, right);
+		}
+
+		// O(1): hash the pair, probe until the key or an empty slot
+		const u64 key = KerningKey(left, right);
+		const size_t mask = atlas.m_KerningTable.size() - 1;
+		size_t slot = KerningHomeSlot(key, KerningTableBits(atlas.m_KerningTable.size()));
+
+		while (atlas.m_KerningTable[slot].m_Key != EMPTY_KERNING_KEY)
+		{
+			if (atlas.m_KerningTable[slot].m_Key == key)
+			{
+				return atlas.m_KerningTable[slot].m_AdvanceEm;
+			}
+
+			slot = (slot + 1) & mask;
+		}
+
+		return 0.0f;
+	}
+
+	const GlyphRecord* FindGlyphOrFallback(const MsdfAtlas& atlas, u32 codepoint)
+	{
+		const GlyphRecord* glyph = FindGlyph(atlas, codepoint);
+
+		return glyph != nullptr ? glyph : FindGlyph(atlas, FALLBACK_CODEPOINT);
+	}
+
+	// Blends a shaded (non-premultiplied) pixel over an RGBA8 target pixel, in place.
+	void BlendSourceOver(const f32 (&source)[4], u8* target)
+	{
+		for (u32 c = 0; c < 3; ++c)
+		{
+			const f32 destination = static_cast<f32>(target[c]) / BYTE_MAX;
+			target[c] = static_cast<u8>(std::lround
+			(
+				Saturate(source[c] * source[3] + destination * (1.0f - source[3])) * BYTE_MAX
+			));
+		}
+
+		const f32 destinationAlpha = static_cast<f32>(target[3]) / BYTE_MAX;
+		target[3] = static_cast<u8>
+		(
+			std::lround(Saturate(source[3] + destinationAlpha * (1.0f - source[3])) * BYTE_MAX)
+		);
+	}
+} // namespace
+
 namespace ui
 {
-	namespace
-	{
-		constexpr u32 REPLACEMENT_CHARACTER = 0xfffdu;
-		// The smallest code point a UTF-8 sequence of this many bytes may encode (index 2 to 4).
-		constexpr u32 SMALLEST_CODEPOINT_OF_LENGTH[] = { 0u, 0u, 0x80u, 0x800u, 0x10000u };
-		constexpr u32 FIRST_SURROGATE = 0xd800u;
-		constexpr u32 LAST_SURROGATE = 0xdfffu;
-		constexpr u32 LAST_CODEPOINT = 0x10ffffu;
-		constexpr u32 FALLBACK_CODEPOINT = '?';
-		constexpr f32 HALF = 0.5f;
-		constexpr f32 BYTE_MAX = 255.0f;
-		constexpr f32 MIN_ALPHA = 1.0e-6f;
-		constexpr f32 MIN_SOFTNESS = 1.0e-6f;
-
-		f32 Median(f32 a, f32 b, f32 c)
-		{
-			return std::max(std::min(a, b), std::min(std::max(a, b), c));
-		}
-
-		f32 Saturate(f32 value)
-		{
-			return std::clamp(value, 0.0f, 1.0f);
-		}
-
-		// Coverage of a smooth edge: 0 outside, 1 inside, a ramp of total width 2 * halfWidth (field units) centred on the edge.
-		f32 EdgeCoverage(f32 signedDistance, f32 halfWidth)
-		{
-			return Saturate(signedDistance / (2.0f * halfWidth) + HALF);
-		}
-
-		f32 AbsoluteValue(f32 value)
-		{
-			return value < 0.0f ? -value : value;
-		}
-
-		// Golden-ratio multiplier of Fibonacci hashing: spreads the pair keys over the slots.
-		constexpr u64 KERNING_HASH_MULTIPLIER = 0x9e3779b97f4a7c15ull;
-		constexpr u32 KERNING_HASH_WORD_BITS = 64;
-		constexpr u32 KERNING_MIN_CAPACITY = 16;
-
-		u64 KerningKey(u32 left, u32 right)
-		{
-			return (static_cast<u64>(left) << 32) | right;
-		}
-
-		// The first slot to probe for `key` in a table of 2^tableBits slots.
-		size_t KerningHomeSlot(u64 key, u32 tableBits)
-		{
-			return static_cast<size_t>
-			(
-				(key * KERNING_HASH_MULTIPLIER) >> (KERNING_HASH_WORD_BITS - tableBits)
-			);
-		}
-
-		u32 KerningTableBits(size_t capacity)
-		{
-			u32 bits = 0;
-
-			while ((size_t{ 1 } << bits) < capacity)
-			{
-				++bits;
-			}
-
-			return bits;
-		}
-
-		// Kerning by binary search over the sorted pairs: atlases without a built lookup (filled by hand).
-		f32 KerningBySearch(const MsdfAtlas& atlas, u32 left, u32 right)
-		{
-			const auto it = std::lower_bound
-			(
-				atlas.m_Kerning.begin(),
-				atlas.m_Kerning.end(),
-				KerningPair{ .m_LeftCodepoint = left,
-							 .m_RightCodepoint = right,
-							 .m_AdvanceEm = 0.0f },
-				[](const KerningPair& a, const KerningPair& b)
-				{
-					return a.m_LeftCodepoint != b.m_LeftCodepoint
-						? a.m_LeftCodepoint < b.m_LeftCodepoint
-						: a.m_RightCodepoint < b.m_RightCodepoint;
-				}
-			);
-
-			if (it != atlas.m_Kerning.end() && it->m_LeftCodepoint == left &&
-				it->m_RightCodepoint == right)
-			{
-				return it->m_AdvanceEm;
-			}
-
-			return 0.0f;
-		}
-
-		f32 KerningBetween(const MsdfAtlas& atlas, u32 left, u32 right)
-		{
-			if (atlas.m_Kerning.empty())
-			{
-				return 0.0f;
-			}
-
-			if (atlas.m_LookupKerningCount != atlas.m_Kerning.size() ||
-				atlas.m_KerningTable.empty())
-			{
-				return KerningBySearch(atlas, left, right);
-			}
-
-			// O(1): hash the pair, probe until the key or an empty slot
-			const u64 key = KerningKey(left, right);
-			const size_t mask = atlas.m_KerningTable.size() - 1;
-			size_t slot = KerningHomeSlot(key, KerningTableBits(atlas.m_KerningTable.size()));
-
-			while (atlas.m_KerningTable[slot].m_Key != EMPTY_KERNING_KEY)
-			{
-				if (atlas.m_KerningTable[slot].m_Key == key)
-				{
-					return atlas.m_KerningTable[slot].m_AdvanceEm;
-				}
-
-				slot = (slot + 1) & mask;
-			}
-
-			return 0.0f;
-		}
-
-		const GlyphRecord* FindGlyphOrFallback(const MsdfAtlas& atlas, u32 codepoint)
-		{
-			const GlyphRecord* glyph = FindGlyph(atlas, codepoint);
-
-			return glyph != nullptr ? glyph : FindGlyph(atlas, FALLBACK_CODEPOINT);
-		}
-
-		// Blends a shaded (non-premultiplied) pixel over an RGBA8 target pixel, in place.
-		void BlendSourceOver(const f32 (&source)[4], u8* target)
-		{
-			for (u32 c = 0; c < 3; ++c)
-			{
-				const f32 destination = static_cast<f32>(target[c]) / BYTE_MAX;
-				target[c] = static_cast<u8>(std::lround
-				(
-					Saturate(source[c] * source[3] + destination * (1.0f - source[3])) * BYTE_MAX
-				));
-			}
-
-			const f32 destinationAlpha = static_cast<f32>(target[3]) / BYTE_MAX;
-			target[3] = static_cast<u8>
-			(
-				std::lround(Saturate(source[3] + destinationAlpha * (1.0f - source[3])) * BYTE_MAX)
-			);
-		}
-	} // namespace
-
 	u32 DecodeUtf8(const char*& text)
 	{
 		const u8* bytes = reinterpret_cast<const u8*>(text);

@@ -4,30 +4,34 @@
 
 #include <cmath>
 
+namespace
+{
+	using editor::TouchFinger;
+	using editor::TouchResult;
+	using editor::TouchState;
+
+	TouchFinger* FindFinger(TouchState& state, u64 id)
+	{
+		for (TouchFinger& finger : state.m_Fingers)
+		{
+			if (finger.m_IsActive && finger.m_Id == id)
+			{
+				return &finger;
+			}
+		}
+
+		return nullptr;
+	}
+
+	void SetCenter(const TouchState& state, TouchResult& result)
+	{
+		result.m_CenterX = (state.m_Fingers[0].x + state.m_Fingers[1].x) * 0.5f;
+		result.m_CenterY = (state.m_Fingers[0].y + state.m_Fingers[1].y) * 0.5f;
+	}
+}  // namespace
+
 namespace editor
 {
-	namespace
-	{
-		TouchFinger* FindFinger(TouchState& state, u64 id)
-		{
-			for (TouchFinger& finger : state.m_Fingers)
-			{
-				if (finger.m_IsActive && finger.m_Id == id)
-				{
-					return &finger;
-				}
-			}
-
-			return nullptr;
-		}
-
-		void SetCenter(const TouchState& state, TouchResult& result)
-		{
-			result.m_CenterX = (state.m_Fingers[0].x + state.m_Fingers[1].x) * 0.5f;
-			result.m_CenterY = (state.m_Fingers[0].y + state.m_Fingers[1].y) * 0.5f;
-		}
-	}  // namespace
-
 	TouchResult UpdateTouch(
 		TouchState& state,
 		u64 fingerId,

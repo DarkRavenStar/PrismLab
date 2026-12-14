@@ -1,7 +1,9 @@
 // Source/UI/Tests/CanvasInteractionTests.cpp
 // The node canvas driven by mouse and key events, headless: one ImGui context, no window and no renderer backend. The
 // cases check what DrawCanvas reports to the document while a drag is cancelled or the graph changes under it.
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <string>
 #include <vector>
@@ -1321,7 +1323,7 @@ TEST_CASE("UiAltHeldDuringANodeDragOnlyMovesTheNode")
 	AddFreeNode(canvas);
 	DragFreeNodeOntoTheLink(canvas);
 	REQUIRE(canvas.m_State.m_InsertTarget.m_Link == 0u);
-	const std::vector<u8> selection = canvas.m_State.m_IsNodeSelected;
+	const ui::SelectionBitset selection = canvas.m_State.m_IsNodeSelected;
 
 	canvas.SetKey(ImGuiMod_Alt, true);
 	CHECK(canvas.m_State.m_InsertTarget.m_Link == ui::INVALID_INDEX); // the highlight goes away
@@ -2507,4 +2509,657 @@ TEST_CASE("LogRing past its capacity drops the oldest lines and keeps the order"
 	}
 
 	CHECK(position == editor::LOG_CAPACITY);
+}
+
+// ---- Hit grid: the hit tests read one cell and give the answers of the brute-force tests ---------------------------------------
+namespace
+{
+	constexpr f32 HIT_SCREEN_WIDTH = 1920.0f;
+	constexpr f32 HIT_SCREEN_HEIGHT = 1080.0f;
+	// a card is 240 wide: neighbours get close, the jitter makes some overlap
+	constexpr f32 HIT_COLUMN_SPACING = 280.0f;
+	constexpr f32 HIT_ROW_SPACING = 150.0f;
+	constexpr f32 HIT_JITTER = 70.0f;
+	constexpr u32 HIT_REROUTE_EVERY = 7;
+	constexpr u32 HIT_RANDOM_POINTS = 6000;
+	// a big graph checks every this-many-th card and link on its edges (each point costs a pass over all of them without the grid)
+	constexpr u32 HIT_MAX_EDGE_CASES = 300;
+	// more cards than the grid can file at the fitted zoom
+	constexpr u32 HIT_TOO_MANY_NODES = 9000;
+	// the radius the canvas gives HitTestSocket at zoom 1 (CanvasDraw.cpp: SOCKET_HIT_RADIUS * 0.8)
+	constexpr f32 HIT_PIN_RADIUS = ui::SOCKET_HIT_RADIUS * 0.8f;
+	// the hover distance (7) and the slack of the cells (2)
+	constexpr f32 HIT_LINK_REACH_PIXELS = 9.0f;
+	constexpr ui::Vec2 HIT_SCREEN_SIZE = { .x = HIT_SCREEN_WIDTH, .y = HIT_SCREEN_HEIGHT };
+
+	// Deterministic numbers in [0, 1).
+	struct HitRandom
+	{
+		u32 m_State = 12345;
+
+		f32 Next()
+		{
+			m_State = m_State * 1664525u + 1013904223u;
+
+			return static_cast<f32>(m_State >> 8) / static_cast<f32>(1u << 24);
+		}
+	};
+
+	// Cards in rows and columns, pushed about so that some overlap, one reroute in HIT_REROUTE_EVERY, links to the next card and the
+	// card below, and frames laid over the cards.
+	struct DenseGraph
+	{
+		std::vector<ui::NodeRow> m_Nodes;
+		std::vector<ui::SocketRow> m_Sockets;
+		std::vector<ui::LinkRow> m_Links;
+		std::vector<ui::FrameRow> m_Frames;
+		u32 m_Columns = 1;
+
+		ui::GraphView View() const
+		{
+			ui::GraphView view;
+			view.m_Nodes = m_Nodes;
+			view.m_Sockets = m_Sockets;
+			view.m_Links = m_Links;
+			view.m_Frames = m_Frames;
+			view.m_Revision = 1;
+
+			return view;
+		}
+	};
+
+	DenseGraph MakeDenseGraph(u32 nodeCount, u32 columns)
+	{
+		DenseGraph graph;
+		graph.m_Columns = columns;
+		HitRandom random;
+
+		for (u32 i = 0; i < nodeCount; ++i)
+		{
+			const bool isReroute = i % HIT_REROUTE_EVERY == HIT_REROUTE_EVERY - 1;
+			ui::NodeRow node;
+			node.m_Title = "Node";
+			node.m_Flags = isReroute ? ui::NODE_REROUTE : 0;
+			node.m_Position =
+			{
+				.x = static_cast<f32>(i % columns) * HIT_COLUMN_SPACING +
+					(random.Next() - 0.5f) * 2.0f * HIT_JITTER,
+				.y = static_cast<f32>(i / columns) * HIT_ROW_SPACING +
+					(random.Next() - 0.5f) * 2.0f * HIT_JITTER,
+			};
+
+			node.m_FirstSocket = static_cast<u32>(graph.m_Sockets.size());
+			node.m_OutputCount = 1;
+			node.m_InputCount = isReroute ? 1 : 2;
+			graph.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
+			graph.m_Sockets.push_back({
+				.m_Name = "A",
+				.m_Type = ui::SocketType::FLOAT,
+				.m_Value = 0.5f,
+			});
+
+			if (!isReroute)
+			{
+				graph.m_Sockets.push_back({
+					.m_Name = "B",
+					.m_Type = ui::SocketType::FLOAT,
+					.m_Value = 0.25f,
+				});
+			}
+
+			graph.m_Nodes.push_back(node);
+		}
+
+		const auto inputOf = [&graph](u32 node, u32 input)
+		{
+			return graph.m_Nodes[node].m_FirstSocket + graph.m_Nodes[node].m_OutputCount + input;
+		};
+
+		for (u32 i = 0; i < nodeCount; ++i)
+		{
+			const u32 outputSocket = graph.m_Nodes[i].m_FirstSocket;
+
+			if (i + 1 < nodeCount && (i + 1) % columns != 0)
+			{
+				graph.m_Links.push_back({ .m_FromSocket = outputSocket,
+										  .m_ToSocket = inputOf(i + 1, 0) });
+			}
+
+			if (i + columns < nodeCount && graph.m_Nodes[i + columns].m_InputCount > 1)
+			{
+				graph.m_Links.push_back({ .m_FromSocket = outputSocket,
+										  .m_ToSocket = inputOf(i + columns, 1) });
+			}
+		}
+
+		const f32 worldWidth = static_cast<f32>(columns) * HIT_COLUMN_SPACING;
+		const f32 worldHeight = static_cast<f32>(nodeCount / columns + 1) * HIT_ROW_SPACING;
+
+		for (u32 f = 0; f < 6; ++f)
+		{
+			const f32 t = static_cast<f32>(f) / 6.0f;
+			graph.m_Frames.push_back({
+				.m_Title = "Frame",
+				.m_Position = { .x = worldWidth * t * 0.9f, .y = worldHeight * (1.0f - t) * 0.5f },
+				.m_Size = { .x = worldWidth * 0.2f + 300.0f, .y = worldHeight * 0.25f + 200.0f },
+				.m_NestingDepth = static_cast<u8>(f % 3),
+			});
+		}
+
+		return graph;
+	}
+
+	// The same graph in two canvas states: `m_Grid` with a hit grid over the screen, `m_Brute` without one.
+	struct HitScene
+	{
+		DenseGraph m_Graph;
+		ui::CanvasState m_Grid;
+		ui::CanvasState m_Brute;
+		ui::CanvasOptions m_Options;
+		f32 m_PinRadius = HIT_PIN_RADIUS;
+
+		void Prepare(u32 nodeCount, u32 columns, bool isFitted, f32 zoom, ui::Vec2 pan)
+		{
+			m_Graph = MakeDenseGraph(nodeCount, columns);
+			const ui::GraphView view = m_Graph.View();
+			ui::View screenView = { .m_Pan = pan, .m_Zoom = zoom };
+
+			m_Grid.m_ScreenSize = HIT_SCREEN_SIZE;
+			m_Brute.m_ScreenSize = HIT_SCREEN_SIZE;
+			m_Grid.m_View = screenView;
+			m_Brute.m_View = screenView;
+			ui::ComputeLayout(m_Grid, view);
+
+			if (isFitted)
+			{
+				screenView = ui::FitViewToRect(m_Grid.m_Bounds, HIT_SCREEN_SIZE, 0.0f, 1.0f);
+				m_Grid.m_View = screenView;
+				m_Brute.m_View = screenView;
+			}
+
+			ui::ComputeLayout(m_Grid, view);
+			ui::ComputeLayout(m_Brute, view);
+			BuildGrid();
+		}
+
+		void BuildGrid()
+		{
+			const f32 pixelsPerUnit = ui::PixelsPerWorldUnit(m_Grid.m_View);
+			m_PinRadius = std::max(HIT_PIN_RADIUS, 9.0f / pixelsPerUnit);
+			ui::BuildHitGrid
+			(
+				m_Grid,
+				m_Graph.View(),
+				ui::VisibleWorldRect(m_Grid.m_View, HIT_SCREEN_SIZE),
+				m_PinRadius,
+				HIT_LINK_REACH_PIXELS / pixelsPerUnit
+			);
+		}
+
+		ui::Vec2 ToScreen(ui::Vec2 world) const
+		{
+			return ui::WorldToScreen(m_Grid.m_View, m_Grid.m_ScreenOrigin, world);
+		}
+	};
+
+	struct HitCounts
+	{
+		u32 m_Points = 0;
+		u32 m_Nodes = 0;
+		u32 m_Sockets = 0;
+		u32 m_Frames = 0;
+		u32 m_Links = 0;
+		u32 m_Fields = 0;
+		u32 m_Mismatches = 0;
+	};
+
+	// Compares every hit test through the grid with the same test on the state that has no grid, at world point `world`.
+	void CompareHitTests(HitScene& scene, ui::Vec2 world, HitCounts& counts)
+	{
+		const ui::GraphView view = scene.m_Graph.View();
+		const ui::Vec2 screen = scene.ToScreen(world);
+		++counts.m_Points;
+
+		const u32 node = ui::HitTestNode(scene.m_Grid, view, world);
+		counts.m_Nodes += node != ui::INVALID_INDEX ? 1 : 0;
+		counts.m_Mismatches += node != ui::HitTestNode(scene.m_Brute, view, world) ? 1 : 0;
+
+		// the radius of the grid, a smaller one, and one the grid does not cover (tested the old way)
+		for (const f32 radius :
+			 { scene.m_PinRadius, scene.m_PinRadius * 0.5f, scene.m_PinRadius * 1.7f })
+		{
+			const u32 socket = ui::HitTestSocket(scene.m_Grid, view, world, radius);
+			counts.m_Sockets += socket != ui::INVALID_INDEX ? 1 : 0;
+			counts.m_Mismatches +=
+				socket != ui::HitTestSocket(scene.m_Brute, view, world, radius) ? 1 : 0;
+		}
+
+		const u32 frame = ui::HitTestFrameHeader(scene.m_Grid, view, world);
+		counts.m_Frames += frame != ui::INVALID_INDEX ? 1 : 0;
+		counts.m_Mismatches += frame != ui::HitTestFrameHeader(view, world) ? 1 : 0;
+		counts.m_Mismatches += frame != ui::HitTestFrameHeader(scene.m_Brute, view, world) ? 1 : 0;
+
+		u32 gridComponent = 99;
+		u32 bruteComponent = 99;
+		const u32 field = ui::HitTestValueField(scene.m_Grid, view, world, &gridComponent);
+		counts.m_Fields += field != ui::INVALID_INDEX ? 1 : 0;
+		counts.m_Mismatches +=
+			field != ui::HitTestValueField(scene.m_Brute, view, world, &bruteComponent) ? 1 : 0;
+		counts.m_Mismatches +=
+			field != ui::INVALID_INDEX && gridComponent != bruteComponent ? 1 : 0;
+
+		const u32 link = ui::HitTestLink(scene.m_Grid, view, scene.m_Options, screen);
+		counts.m_Links += link != ui::INVALID_INDEX ? 1 : 0;
+		counts.m_Mismatches +=
+			link != ui::HitTestLink(scene.m_Brute, view, scene.m_Options, screen) ? 1 : 0;
+	}
+
+	// Points at random over the screen (and a margin around it, outside the grid's area), then on and around every card edge, socket
+	// and link curve: the places a test changes its answer.
+	HitCounts CompareAllHitTests(HitScene& scene)
+	{
+		const u32 nodeStride =
+			static_cast<u32>(scene.m_Graph.m_Nodes.size()) / HIT_MAX_EDGE_CASES + 1;
+		const u32 linkStride =
+			static_cast<u32>(scene.m_Graph.m_Links.size()) / HIT_MAX_EDGE_CASES + 1;
+		HitCounts counts;
+		HitRandom random;
+		const ui::GraphView view = scene.m_Graph.View();
+		const ui::Rect visible = ui::VisibleWorldRect(scene.m_Grid.m_View, HIT_SCREEN_SIZE);
+		const ui::Vec2 size = ui::RectSize(visible);
+
+		for (u32 i = 0; i < HIT_RANDOM_POINTS; ++i)
+		{
+			CompareHitTests
+			(
+				scene,
+				{ .x = visible.min.x + (random.Next() * 1.3f - 0.15f) * size.x,
+				  .y = visible.min.y + (random.Next() * 1.3f - 0.15f) * size.y },
+				counts
+			);
+		}
+
+		const f32 edges[] =
+		{
+			0.0f, 0.001f, -0.001f, 3.0f, -3.0f, scene.m_PinRadius, -scene.m_PinRadius,
+		};
+
+		for (u32 n = 0; n < view.m_Nodes.size(); n += nodeStride)
+		{
+			const ui::Rect rect = scene.m_Grid.m_NodeLayouts[n].m_Rect;
+
+			for (const f32 dx : edges)
+			{
+				for (const f32 dy : edges)
+				{
+					CompareHitTests(scene, { .x = rect.min.x + dx, .y = rect.min.y + dy }, counts);
+					CompareHitTests(scene, { .x = rect.max.x + dx, .y = rect.max.y + dy }, counts);
+				}
+			}
+
+			const ui::NodeRow& node = view.m_Nodes[n];
+
+			for (u32 s = 0; s < static_cast<u32>(node.m_OutputCount) + node.m_InputCount; ++s)
+			{
+				const ui::Vec2 pin = scene.m_Grid.m_SocketPositions[node.m_FirstSocket + s];
+
+				for (const f32 dx : edges)
+				{
+					CompareHitTests(scene, { .x = pin.x + dx, .y = pin.y }, counts);
+					CompareHitTests(scene, { .x = pin.x, .y = pin.y + dx }, counts);
+				}
+			}
+		}
+
+		for (const ui::FrameRow& frame : view.m_Frames)
+		{
+			for (const f32 dy : edges)
+			{
+				CompareHitTests
+				(
+					scene,
+					{ .x = frame.m_Position.x + 5.0f,
+					  .y = frame.m_Position.y + ui::FRAME_HEADER_HEIGHT + dy },
+					counts
+				);
+
+				CompareHitTests
+				(
+					scene,
+					{ .x = frame.m_Position.x + frame.m_Size.x + dy,
+					  .y = frame.m_Position.y + 5.0f },
+					counts
+				);
+			}
+		}
+
+		// along every link, on and beside its curve, in screen pixels
+		for (u32 l = 0; l < view.m_Links.size(); l += linkStride)
+		{
+			const ui::LinkRow& link = view.m_Links[l];
+			const ui::Vec2 from = scene.ToScreen(scene.m_Grid.m_SocketPositions[link.m_FromSocket]);
+			const ui::Vec2 to = scene.ToScreen(scene.m_Grid.m_SocketPositions[link.m_ToSocket]);
+			ui::Bezier curve = ui::MakeLinkCurve(from, to);
+			const f32 zoom = ui::PixelsPerWorldUnit(scene.m_Grid.m_View);
+			const f32 handle = std::clamp
+			(
+				std::fabs(to.x - from.x) * 0.5f,
+				ui::MIN_LINK_HANDLE_LENGTH * zoom,
+				ui::MAX_LINK_HANDLE_LENGTH * zoom
+			);
+
+			curve.p1 = { .x = from.x + handle, .y = from.y };
+			curve.p2 = { .x = to.x - handle, .y = to.y };
+
+			for (const f32 t : { 0.1f, 0.35f, 0.5f, 0.8f })
+			{
+				const ui::Vec2 on = ui::EvaluateBezier(curve, t);
+
+				for (const f32 offset : { 0.0f, 3.0f, -3.0f, 6.9f, 7.1f, -7.1f, 8.9f, 12.0f })
+				{
+					const ui::Vec2 world = ui::ScreenToWorld
+					(
+						scene.m_Grid.m_View,
+						scene.m_Grid.m_ScreenOrigin,
+						{ .x = on.x, .y = on.y + offset }
+					);
+
+					CompareHitTests(scene, world, counts);
+				}
+			}
+		}
+
+		return counts;
+	}
+
+	template <typename Body>
+	f64 NanosecondsPerCall(u32 repeats, u32 callsPerRepeat, Body&& body)
+	{
+		const auto start = std::chrono::steady_clock::now();
+
+		for (u32 r = 0; r < repeats; ++r)
+		{
+			body();
+		}
+
+		const auto end = std::chrono::steady_clock::now();
+
+		return static_cast<f64>
+			   (
+				   std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count()
+			   ) /
+			(static_cast<f64>(repeats) * callsPerRepeat);
+	}
+}
+
+TEST_CASE("HitGridGivesTheBruteForceAnswerOnADenseCanvas")
+{
+	// 288 cards, 6 frames and about 500 links; the view shows the part of the canvas around the top left, so some cards are cut by the
+	// edge of the grid and some are outside it
+	HitScene scene;
+	scene.Prepare(288, 24, false, 1.0f, { .x = -50.0f, .y = -50.0f });
+	REQUIRE(scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
+	CHECK(scene.m_Grid.m_HitGrid.m_EntryCount <= ui::HIT_GRID_MAX_ENTRIES);
+	CHECK(!scene.m_Brute.m_HitGrid.m_Cards.m_IsReady);
+
+	const HitCounts counts = CompareAllHitTests(scene);
+	CHECK(scene.m_Grid.m_HitGrid.m_Links.m_IsReady);
+	CHECK(counts.m_Mismatches == 0);
+	// the comparison was not between two empty answers
+	CHECK(counts.m_Points > HIT_RANDOM_POINTS);
+	CHECK(counts.m_Nodes > 1000);
+	CHECK(counts.m_Sockets > 500);
+	CHECK(counts.m_Frames > 100);
+	CHECK(counts.m_Fields > 100);
+	CHECK(counts.m_Links > 300);
+	std::printf
+	(
+		"hit grid parity: %u points, %u node hits, %u socket hits, %u frame hits, %u field hits, %u link hits, %u mismatches, %u cell entries\n",
+		counts.m_Points,
+		counts.m_Nodes,
+		counts.m_Sockets,
+		counts.m_Frames,
+		counts.m_Fields,
+		counts.m_Links,
+		counts.m_Mismatches,
+		scene.m_Grid.m_HitGrid.m_EntryCount
+	);
+}
+
+TEST_CASE("HitGridGivesTheBruteForceAnswerWhenTheWholeGraphIsShown")
+{
+	for (const u32 nodeCount : { 240u, 2000u })
+	{
+		CAPTURE(nodeCount);
+		HitScene scene;
+		scene.Prepare(nodeCount, nodeCount == 240 ? 20 : 50, true, 1.0f, {});
+		const HitCounts counts = CompareAllHitTests(scene);
+		CHECK(counts.m_Mismatches == 0);
+		CHECK(counts.m_Nodes > 1000);
+		std::printf
+		(
+			"hit grid, %u nodes fitted (zoom %.3f): cards %s, links %s, %u cell entries, %u mismatches\n",
+			nodeCount,
+			ui::PixelsPerWorldUnit(scene.m_Grid.m_View),
+			scene.m_Grid.m_HitGrid.m_Cards.m_IsReady ? "indexed" : "brute force",
+			scene.m_Grid.m_HitGrid.m_Links.m_IsReady ? "indexed" : "brute force",
+			scene.m_Grid.m_HitGrid.m_EntryCount,
+			counts.m_Mismatches
+		);
+	}
+}
+
+TEST_CASE("HitGridFallsBackToBruteForceWhenItDoesNotFit")
+{
+	// a zoomed-out canvas of 9000 cards cannot be held in HIT_GRID_MAX_ENTRIES: the grid says not ready and every test still answers
+	HitScene scene;
+	scene.Prepare(HIT_TOO_MANY_NODES, 90, true, 1.0f, {});
+	CHECK(!scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
+	CHECK(!scene.m_Grid.m_HitGrid.m_Links.m_IsReady);
+	const HitCounts counts = CompareAllHitTests(scene);
+	CHECK(counts.m_Mismatches == 0);
+	CHECK(counts.m_Nodes > 1000);
+}
+
+TEST_CASE("HitGridSurvivesAnUnchangedLayoutAndIsEmptiedByAChangedOne")
+{
+	HitScene scene;
+	scene.Prepare(288, 24, false, 1.0f, { .x = -50.0f, .y = -50.0f });
+	REQUIRE(scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
+	const u16 firstEntry = scene.m_Grid.m_HitGrid.m_Entries[0];
+
+	// the same layout again (the mouse moved over a still canvas): the grid is kept, and building again changes nothing
+	ui::ComputeLayout(scene.m_Grid, scene.m_Graph.View());
+	CHECK(scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
+	scene.BuildGrid();
+	CHECK(scene.m_Grid.m_HitGrid.m_Entries[0] == firstEntry);
+
+	// a card moved: the grid is emptied, and the hit tests find the card where it is now
+	const ui::Vec2 oldCenter = ui::RectCenter(scene.m_Grid.m_NodeLayouts[3].m_Rect);
+	scene.m_Graph.m_Nodes[3].m_Position.x += 5.0f;
+	ui::ComputeLayout(scene.m_Grid, scene.m_Graph.View());
+	CHECK(!scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
+	scene.BuildGrid();
+	CHECK(scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
+	ui::ComputeLayout(scene.m_Brute, scene.m_Graph.View());
+	HitCounts counts;
+	CompareHitTests(scene, oldCenter, counts);
+	CompareHitTests(scene, { .x = oldCenter.x + 5.0f, .y = oldCenter.y }, counts);
+	CHECK(counts.m_Mismatches == 0);
+
+	// a link changed: the grid is emptied, link layer included
+	CHECK(scene.m_Grid.m_HitGrid.m_WasBuilt);
+	scene.m_Graph.m_Links.pop_back();
+	ui::ComputeLayout(scene.m_Grid, scene.m_Graph.View());
+	CHECK(!scene.m_Grid.m_HitGrid.m_WasBuilt);
+}
+
+TEST_CASE("HitGridTakesAbout20KBAndNeverGrowsTheState")
+{
+	CHECK(sizeof(ui::HitGrid) < 21 * 1024);
+	CHECK(sizeof(ui::HitGrid) > 18 * 1024);
+
+	HitScene scene;
+	scene.Prepare(288, 24, false, 1.0f, { .x = -50.0f, .y = -50.0f });
+	const void* const entries = scene.m_Grid.m_HitGrid.m_Entries;
+
+	// building again, any number of times, reuses the table in the state
+	for (u32 i = 0; i < 50; ++i)
+	{
+		scene.BuildGrid();
+		(void)ui::HitTestLink
+		(
+			scene.m_Grid,
+			scene.m_Graph.View(),
+			scene.m_Options,
+			{ .x = 400.0f, .y = 300.0f }
+		);
+	}
+
+	CHECK(scene.m_Grid.m_HitGrid.m_Entries == entries);
+	CHECK(scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
+}
+
+TEST_CASE("HitGridMicrobenchmarkAt200And2000Nodes")
+{
+	constexpr u32 QUERIES = 4096;
+	constexpr u32 REPEATS = 20;
+
+	for (const u32 nodeCount : { 200u, 2000u })
+	{
+		HitScene scene;
+		const u32 columns = nodeCount == 200 ? 20 : 50;
+		// the part of the canvas a 1920 x 1080 window shows at its fitted zoom
+		scene.Prepare(nodeCount, columns, true, 1.0f, {});
+		const ui::GraphView view = scene.m_Graph.View();
+		const ui::Rect visible = ui::VisibleWorldRect(scene.m_Grid.m_View, HIT_SCREEN_SIZE);
+		const ui::Vec2 size = ui::RectSize(visible);
+		HitRandom random;
+		std::vector<ui::Vec2> points;
+
+		for (u32 i = 0; i < QUERIES; ++i)
+		{
+			points.push_back({ .x = visible.min.x + random.Next() * size.x,
+							   .y = visible.min.y + random.Next() * size.y });
+		}
+
+		u32 sink = 0; // keeps the calls from being removed
+		const auto time = [&](ui::CanvasState& state, auto&& test)
+		{
+			return NanosecondsPerCall
+			(
+				REPEATS,
+				QUERIES,
+				[&]
+				{
+					for (const ui::Vec2 point : points)
+					{
+						sink += test(state, point);
+					}
+				}
+			);
+		};
+
+		const auto nodeTest = [&](ui::CanvasState& state, ui::Vec2 p) { return ui::HitTestNode(state, view, p); };
+
+		const auto socketTest = [&](ui::CanvasState& state, ui::Vec2 p) { return ui::HitTestSocket(state, view, p, scene.m_PinRadius); };
+
+		const auto frameTest = [&](ui::CanvasState& state, ui::Vec2 p) { return ui::HitTestFrameHeader(state, view, p); };
+
+		const auto linkTest = [&](ui::CanvasState& state, ui::Vec2 p) { return ui::HitTestLink(state, view, scene.m_Options, scene.ToScreen(p)); };
+
+		// a hover frame over a still canvas: ComputeLayout finds nothing changed and BuildHitGrid keeps the grid
+		const f64 keptMicroseconds = NanosecondsPerCall
+									 (
+										 REPEATS,
+										 1,
+										 [&]
+										 {
+											 ui::ComputeLayout(scene.m_Grid, view);
+											 scene.BuildGrid();
+										 }
+									 ) *
+			0.001;
+		const f64 recomputeMicroseconds = NanosecondsPerCall
+										  (
+											  REPEATS,
+											  1,
+											  [&] { ui::ComputeLayout(scene.m_Brute, view); }
+										  ) *
+			0.001;
+
+		const f64 nodeBrute = time(scene.m_Brute, nodeTest);
+		const f64 nodeGrid = time(scene.m_Grid, nodeTest);
+		const f64 socketBrute = time(scene.m_Brute, socketTest);
+		const f64 socketGrid = time(scene.m_Grid, socketTest);
+		const f64 frameBrute = time(scene.m_Brute, frameTest);
+		const f64 frameGrid = time(scene.m_Grid, frameTest);
+		(void)linkTest(scene.m_Grid, points[0]); // builds the link layer once
+		const f64 linkBrute = time(scene.m_Brute, linkTest);
+		const f64 linkGrid = time(scene.m_Grid, linkTest);
+		const f64 buildMicroseconds = NanosecondsPerCall
+									  (
+										  REPEATS,
+										  1,
+										  [&]
+										  {
+											  ui::InvalidateHitGrid(scene.m_Grid.m_HitGrid);
+											  scene.BuildGrid();
+										  }
+									  ) *
+			0.001;
+		const f64 linkBuildMicroseconds = NanosecondsPerCall
+										  (
+											  REPEATS,
+											  1,
+											  [&]
+											  {
+												  ui::InvalidateHitGrid(scene.m_Grid.m_HitGrid);
+												  scene.BuildGrid();
+												  (void)linkTest(scene.m_Grid, points[0]);
+											  }
+										  ) *
+			0.001;
+
+		std::printf
+		(
+			"hit grid benchmark, %u nodes, %zu links, zoom %.3f, cards %s, links %s (%u of %u cell entries)\n"
+			"  node test   brute %8.1f ns   grid %8.1f ns   %6.1fx\n"
+			"  socket test brute %8.1f ns   grid %8.1f ns   %6.1fx\n"
+			"  frame test  brute %8.1f ns   grid %8.1f ns   %6.1fx\n"
+			"  link test   brute %8.1f ns   grid %8.1f ns   %6.1fx\n"
+			"  build from scratch: cards and frames %.1f us, with the link layer %.1f us; hover frame over a still canvas: ComputeLayout + BuildHitGrid %.1f us, ComputeLayout alone %.1f us (sink %u)\n",
+			nodeCount,
+			view.m_Links.size(),
+			ui::PixelsPerWorldUnit(scene.m_Grid.m_View),
+			scene.m_Grid.m_HitGrid.m_Cards.m_IsReady ? "indexed" : "brute force",
+			scene.m_Grid.m_HitGrid.m_Links.m_IsReady ? "indexed" : "brute force",
+			scene.m_Grid.m_HitGrid.m_EntryCount,
+			ui::HIT_GRID_MAX_ENTRIES,
+			nodeBrute,
+			nodeGrid,
+			nodeBrute / nodeGrid,
+			socketBrute,
+			socketGrid,
+			socketBrute / socketGrid,
+			frameBrute,
+			frameGrid,
+			frameBrute / frameGrid,
+			linkBrute,
+			linkGrid,
+			linkBrute / linkGrid,
+			buildMicroseconds,
+			linkBuildMicroseconds,
+			keptMicroseconds,
+			recomputeMicroseconds,
+			sink
+		);
+
+		if (scene.m_Grid.m_HitGrid.m_Cards.m_IsReady)
+		{
+			// a loose bound (the real ratio is far larger): the grid must not be slower than looking at every card
+			CHECK(nodeGrid < nodeBrute);
+			CHECK(socketGrid < socketBrute);
+		}
+	}
 }

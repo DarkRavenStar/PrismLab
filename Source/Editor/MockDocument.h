@@ -82,14 +82,14 @@ namespace editor
 
 		void RemoveSelection
 		(
-			std::span<const u8> nodes,
-			std::span<const u8> frames,
+			const ui::SelectionBitset& nodes,
+			const ui::SelectionBitset& frames,
 			const char* undoLabel
 		) override;
 
-		void DeleteAndReconnect(std::span<const u8> nodes) override;
+		void DeleteAndReconnect(const ui::SelectionBitset& nodes) override;
 
-		void ToggleFlag(std::span<const u8> nodes, u32 flag) override;
+		void ToggleFlag(const ui::SelectionBitset& nodes, u32 flag) override;
 
 		void SetActiveNode(u32 node) override;
 
@@ -98,7 +98,7 @@ namespace editor
 		void EditNodeFields
 		(
 			u32 node,
-			std::span<const u8> selection,
+			const ui::SelectionBitset& selection,
 			std::span<const ui::FieldEdit> edits
 		) override;
 
@@ -110,7 +110,7 @@ namespace editor
 
 		void ResetSocketComponent(u32 socket, u32 component) override;
 
-		void WrapInFrame(std::span<const u8> nodes, const char* title) override;
+		void WrapInFrame(const ui::SelectionBitset& nodes, const char* title) override;
 
 		bool CanUndo() const override
 		{
@@ -199,7 +199,7 @@ namespace editor
 		void ReplaceInputLink(u32 outputSocket, u32 inputSocket);
 
 		// Drops the marked nodes with their sockets and links, and the marked frames.
-		void RemoveRows(std::span<const u8> nodes, std::span<const u8> frames);
+		void RemoveRows(const ui::SelectionBitset& nodes, const ui::SelectionBitset& frames);
 
 		void RebindFrameTitles(); // FrameRow titles point into m_FrameTitles; fix them after copies
 

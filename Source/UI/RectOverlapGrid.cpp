@@ -60,6 +60,16 @@ namespace
 
 		return false;
 	}
+
+	CellRange HitCellsOf(const HitGrid& grid, const Rect& rect)
+	{
+		return CellRange{
+			.m_FirstX = CellOf(rect.min.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x),
+			.m_FirstY = CellOf(rect.min.y, grid.m_Area.min.y, grid.m_CellsPerUnit.y),
+			.m_LastX = CellOf(rect.max.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x),
+			.m_LastY = CellOf(rect.max.y, grid.m_Area.min.y, grid.m_CellsPerUnit.y),
+		};
+	}
 } // namespace
 
 namespace ui
@@ -148,5 +158,123 @@ namespace ui
 		}
 
 		return false;
+	}
+
+	void InvalidateHitGrid(HitGrid& grid)
+	{
+		grid.m_EntryCount = 0;
+		grid.m_WasBuilt = false;
+		grid.m_WasLinkLayerTried = false;
+		grid.m_Cards.m_IsReady = false;
+		grid.m_Links.m_IsReady = false;
+	}
+
+	void InitHitGrid(HitGrid& grid, const Rect& area, f32 pinRadius, f32 linkMargin)
+	{
+		grid.m_Area = area;
+		const f32 width = std::max(area.max.x - area.min.x, 1.0f);
+		const f32 height = std::max(area.max.y - area.min.y, 1.0f);
+		grid.m_CellsPerUnit = Vec2{
+			.x = static_cast<f32>(RECT_GRID_CELLS_PER_AXIS) / width,
+			.y = static_cast<f32>(RECT_GRID_CELLS_PER_AXIS) / height,
+		};
+
+		grid.m_PinRadius = pinRadius;
+		grid.m_LinkMargin = linkMargin;
+		InvalidateHitGrid(grid);
+	}
+
+	HitLayerBuilder::HitLayerBuilder(HitGrid& grid, HitLayer& layer)
+		: m_Grid(grid)
+		, m_Layer(layer)
+	{
+		layer.m_IsReady = false;
+		std::fill(std::begin(layer.m_Starts), std::end(layer.m_Starts), u16(0));
+	}
+
+	void HitLayerBuilder::Count(const Rect& rect)
+	{
+		if (!DoRectsOverlap(rect, m_Grid.m_Area))
+		{
+			return;
+		}
+
+		const CellRange cells = HitCellsOf(m_Grid, rect);
+		m_Total += CellCount(cells);
+
+		// Per-cell counts are kept only while the layer can still fit: u16 cannot overflow below the capacity.
+		if (m_Total > HIT_GRID_MAX_ENTRIES)
+		{
+			return;
+		}
+
+		for (u32 y = cells.m_FirstY; y <= cells.m_LastY; ++y)
+		{
+			for (u32 x = cells.m_FirstX; x <= cells.m_LastX; ++x)
+			{
+				++m_Layer.m_Starts[y * RECT_GRID_CELLS_PER_AXIS + x];
+			}
+		}
+	}
+
+	bool HitLayerBuilder::Seal()
+	{
+		if (m_Grid.m_EntryCount + m_Total > HIT_GRID_MAX_ENTRIES)
+		{
+			return false;
+		}
+
+		// counts to the end (exclusive) of each cell's range; Place then moves each start down to the cell's first entry
+		u32 end = m_Grid.m_EntryCount;
+
+		for (u32 cell = 0; cell < RECT_GRID_CELL_COUNT; ++cell)
+		{
+			end += m_Layer.m_Starts[cell];
+			m_Layer.m_Starts[cell] = static_cast<u16>(end);
+		}
+
+		m_Layer.m_Starts[RECT_GRID_CELL_COUNT] = static_cast<u16>(end);
+
+		return true;
+	}
+
+	void HitLayerBuilder::Place(u16 id, const Rect& rect)
+	{
+		if (!DoRectsOverlap(rect, m_Grid.m_Area))
+		{
+			return;
+		}
+
+		const CellRange cells = HitCellsOf(m_Grid, rect);
+
+		for (u32 y = cells.m_FirstY; y <= cells.m_LastY; ++y)
+		{
+			for (u32 x = cells.m_FirstX; x <= cells.m_LastX; ++x)
+			{
+				m_Grid.m_Entries[--m_Layer.m_Starts[y * RECT_GRID_CELLS_PER_AXIS + x]] = id;
+			}
+		}
+	}
+
+	void HitLayerBuilder::Finish()
+	{
+		m_Grid.m_EntryCount += m_Total;
+		m_Layer.m_IsReady = true;
+	}
+
+	bool FindHitCell(const HitGrid& grid, const HitLayer& layer, Vec2 world, HitCell& cell)
+	{
+		if (!layer.m_IsReady || !ContainsPoint(grid.m_Area, world))
+		{
+			return false;
+		}
+
+		const u32 x = CellOf(world.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x);
+		const u32 y = CellOf(world.y, grid.m_Area.min.y, grid.m_CellsPerUnit.y);
+		const u32 index = y * RECT_GRID_CELLS_PER_AXIS + x;
+		cell.m_Begin = grid.m_Entries + layer.m_Starts[index];
+		cell.m_End = grid.m_Entries + layer.m_Starts[index + 1];
+
+		return true;
 	}
 } // namespace ui

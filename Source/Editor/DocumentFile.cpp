@@ -18,337 +18,352 @@
 #include "Platform/FileWrite.h"
 #include "Reflect/Json.h"
 
-namespace editor
+namespace
 {
-	namespace
+	using editor::BackupRestoreOp;
+	using editor::CurrentProcessNumber;
+	using editor::DescribeDocumentFile;
+	using editor::DocumentFile;
+	using editor::DocumentLink;
+	using editor::IsFileMissing;
+	using editor::LogLevel;
+	using editor::MaterialDocument;
+	using editor::ProcessStartTime;
+	using editor::RECOVERY_RECORD_VERSION;
+	using editor::RecoveryRecord;
+	using editor::RecoveryRecordPath;
+	using editor::RemoveRecentFile;
+	using editor::Workspace;
+	using editor::WriteDocumentText;
+
+	// documents keep the pointer
+	const char* const LOADED_DOCUMENT_NAME = "Material: opened document";
+	// No document has this serial: the name a recovered autosave file moves to is not the one of a document's autosave.
+	constexpr u32 RECOVERED_AUTOSAVE_SERIAL = 0;
+	// The range the inspector offers (the META_PROPERTY of NodeSettings::m_Width).
+	constexpr f32 MINIMUM_NODE_WIDTH = 160.0f;
+	constexpr f32 MAXIMUM_NODE_WIDTH = 480.0f;
+
+	void SetDocumentFileError(std::string* error, const std::string& text)
 	{
-		// documents keep the pointer
-		const char* const LOADED_DOCUMENT_NAME = "Material: opened document";
-		// No document has this serial: the name a recovered autosave file moves to is not the one of a document's autosave.
-		constexpr u32 RECOVERED_AUTOSAVE_SERIAL = 0;
-		// The range the inspector offers (the META_PROPERTY of NodeSettings::m_Width).
-		constexpr f32 MINIMUM_NODE_WIDTH = 160.0f;
-		constexpr f32 MAXIMUM_NODE_WIDTH = 480.0f;
-
-		void SetError(std::string* error, const std::string& text)
+		if (error != nullptr)
 		{
-			if (error != nullptr)
-			{
-				*error = text;
-			}
+			*error = text;
 		}
+	}
 
-		bool ReadWholeFile(const char* path, std::string& text)
+	bool ReadWholeFile(const char* path, std::string& text)
+	{
+		return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
+	}
+
+	// The document as a file at `path`, written atomically.
+	bool WriteDocumentFile(
+		const reflect::Registry& registry,
+		const MaterialDocument& document,
+		const char* path,
+		platform::FailedReplaceOp failedReplace,
+		std::string* error
+	)
+	{
+		const std::string text = WriteDocumentText(registry, DescribeDocumentFile(document));
+
+		if (text.empty())
 		{
-			return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
-		}
-
-		// The document as a file at `path`, written atomically.
-		bool WriteDocumentFile(
-			const reflect::Registry& registry,
-			const MaterialDocument& document,
-			const char* path,
-			platform::FailedReplaceOp failedReplace,
-			std::string* error
-		)
-		{
-			const std::string text = WriteDocumentText(registry, DescribeDocumentFile(document));
-
-			if (text.empty())
-			{
-				SetError(error, "editor::DocumentFile is not registered");
-
-				return false;
-			}
-
-			const std::vector<u8> bytes(text.begin(), text.end());
-			const platform::PlatformStatus status =
-				platform::WriteFileAtomically(path, bytes, failedReplace);
-
-			if (status != platform::PlatformStatus::OK)
-			{
-				SetError
-				(
-					error,
-					std::string("cannot write ") + path + " (" +
-						platform::GetPlatformStatusName(status) + ")"
-				);
-
-				return false;
-			}
-
-			return true;
-		}
-
-		// The path that the UTF-8 text names.
-		std::filesystem::path MakeFilePath(const std::string& text)
-		{
-			return std::filesystem::path(reinterpret_cast<const char8_t*>(text.c_str()));
-		}
-
-		// A path as UTF-8 text.
-		std::string MakePathText(const std::filesystem::path& path)
-		{
-			const std::u8string text = path.u8string();
-
-			return std::string(reinterpret_cast<const char*>(text.data()), text.size());
-		}
-
-		// `path` from the root of the file system, so that a later run finds it from any working folder. Empty and
-		// content:// URIs stay as-is.
-		std::string MakeAbsolutePathText(const std::string& path)
-		{
-			if (path.empty() || platform::IsContentUri(path.c_str()))
-			{
-				return path;
-			}
-
-			std::error_code error;
-			const std::filesystem::path absolutePath =
-				std::filesystem::absolute(MakeFilePath(path), error);
-
-			return error ? path : MakePathText(absolutePath);
-		}
-
-		// Gives the file at `from` the name `to`, in place of a file that has it.
-		bool RenameFile(const std::string& from, const std::string& to)
-		{
-			std::error_code error;
-			std::filesystem::rename(MakeFilePath(from), MakeFilePath(to), error);
-
-			return !error;
-		}
-
-		// After a save that failed: puts the backup back as it was. `error` gains where the old backup is when it cannot
-		// take its name again.
-		void RestoreBackup(
-			BackupRestoreOp restore,
-			const std::string& backupPath,
-			const std::string& setAsidePath,
-			std::string* error
-		)
-		{
-			if (restore == BackupRestoreOp::REMOVE_NEW_BACKUP)
-			{
-				std::error_code ignored; // the save has failed already, and its error says why
-				std::filesystem::remove(MakeFilePath(backupPath), ignored);
-
-				return;
-			}
-
-			if (restore == BackupRestoreOp::RESTORE_SET_ASIDE_BACKUP &&
-				!RenameFile(setAsidePath, backupPath))
-			{
-				if (error != nullptr)
-				{
-					*error += "; the previous backup is at " + setAsidePath;
-				}
-			}
-		}
-
-		// Removes the autosave file that a save made useless.
-		void RemoveAutosaveFile(Workspace& workspace, const std::string& path)
-		{
-			std::error_code error;
-			std::filesystem::remove(MakeFilePath(path), error);
-
-			if (error)
-			{
-				LogToWorkspace
-				(
-					workspace,
-					LogLevel::WARN,
-					"Autosave file not removed: %s",
-					path.c_str()
-				);
-			}
-		}
-
-		// Removes the recovery record of the autosave file at `autosavePath`, if there is one.
-		void RemoveRecoveryRecord(Workspace& workspace, const std::string& autosavePath)
-		{
-			const std::string recordPath = RecoveryRecordPath(autosavePath);
-			std::error_code error;
-			std::filesystem::remove(MakeFilePath(recordPath), error);
-
-			if (error)
-			{
-				LogToWorkspace
-				(
-					workspace,
-					LogLevel::WARN,
-					"Recovery record not removed: %s",
-					recordPath.c_str()
-				);
-			}
-		}
-
-		// Writes this run's record beside the autosave file at `autosavePath`; false, with the reason in the log, when it
-		// cannot. Without the record a later start offers nothing.
-		bool WriteRecoveryRecord(
-			Workspace& workspace,
-			const std::string& autosavePath,
-			const std::string& documentPath
-		)
-		{
-			const reflect::TypeInfo* recordType =
-				reflect::FindType(*workspace.m_Engine.m_Registry, "editor::RecoveryRecord");
-
-			if (recordType == nullptr)
-			{
-				LogToWorkspace
-				(
-					workspace,
-					LogLevel::WARN,
-					"Autosave: editor::RecoveryRecord is not registered"
-				);
-
-				return false;
-			}
-
-			const RecoveryRecord record{
-				.m_Version = RECOVERY_RECORD_VERSION,
-				.m_DocumentPath = MakeAbsolutePathText(documentPath),
-				.m_SessionId = workspace.m_Autosave.m_SessionId,
-				.m_ProcessNumber = CurrentProcessNumber(),
-				.m_ProcessStartTime = ProcessStartTime(CurrentProcessNumber()),
-			};
-
-			std::string text;
-			reflect::WriteJson(text, &record, *recordType, { .m_UsePrettyPrint = true });
-			const std::vector<u8> bytes(text.begin(), text.end());
-			const std::string recordPath = RecoveryRecordPath(autosavePath);
-			const platform::PlatformStatus status = platform::WriteFileAtomically
-			(
-				recordPath.c_str(),
-				bytes,
-				platform::FailedReplaceOp::REMOVE_TEMPORARY
-			);
-
-			if (status != platform::PlatformStatus::OK)
-			{
-				LogToWorkspace
-				(
-					workspace,
-					LogLevel::WARN,
-					"Autosave: cannot write %s (%s)",
-					recordPath.c_str(),
-					platform::GetPlatformStatusName(status)
-				);
-
-				return false;
-			}
-
-			RememberRecoveryRecord(workspace.m_Autosave, autosavePath);
-
-			return true;
-		}
-
-		// False when the file cannot be read, is not a record or is of another version.
-		bool ReadRecoveryRecord(
-			const reflect::Registry& registry,
-			const char* path,
-			RecoveryRecord& record
-		)
-		{
-			const reflect::TypeInfo* recordType =
-				reflect::FindType(registry, "editor::RecoveryRecord");
-
-			std::string text;
-
-			if (recordType == nullptr || !ReadWholeFile(path, text))
-			{
-				return false;
-			}
-
-			record = RecoveryRecord();
-			record.m_Version = 0; // the file has to name its version
-			const reflect::JsonResult result = reflect::ReadJson(text, &record, *recordType);
-
-			return result.m_IsOk && record.m_Version == RECOVERY_RECORD_VERSION;
-		}
-
-		// The time of the last write, in the file system's clock; false when there is no file to ask.
-		bool ReadFileWriteTime(const std::string& path, i64& writeTime)
-		{
-			std::error_code error;
-			const std::filesystem::file_time_type written =
-				std::filesystem::last_write_time(MakeFilePath(path), error);
-
-			if (error)
-			{
-				return false;
-			}
-
-			writeTime = static_cast<i64>(written.time_since_epoch().count());
-
-			return true;
-		}
-
-		// False when the recent file at `path` is gone: it leaves the list, and the log says so. `path` must not be an
-		// entry of that list.
-		bool CheckRecentFileExists(Workspace& workspace, const char* path)
-		{
-			if (!IsFileMissing(path))
-			{
-				return true;
-			}
-
-			LogToWorkspace
-			(
-				workspace,
-				LogLevel::WARN,
-				"Not there any more, removed from the recent files: %s",
-				path
-			);
-
-			RemoveRecentFile(workspace.m_RecentFiles, path);
+			SetDocumentFileError(error, "editor::DocumentFile is not registered");
 
 			return false;
 		}
 
-		// True when following the links from some node leads back to it. Kahn's algorithm: nodes with no incoming link are peeled
-		// off repeatedly; whatever is left sits on a cycle (or downstream of one). The links are already range-checked.
-		bool HasLinkCycle(const DocumentFile& file)
+		const std::vector<u8> bytes(text.begin(), text.end());
+		const platform::PlatformStatus status =
+			platform::WriteFileAtomically(path, bytes, failedReplace);
+
+		if (status != platform::PlatformStatus::OK)
 		{
-			std::vector<u32> incomingCount(file.m_Nodes.size(), 0);
+			SetDocumentFileError
+			(
+				error,
+				std::string("cannot write ") + path + " (" +
+					platform::GetPlatformStatusName(status) + ")"
+			);
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// The path that the UTF-8 text names.
+	std::filesystem::path MakeFilePath(const std::string& text)
+	{
+		return std::filesystem::path(reinterpret_cast<const char8_t*>(text.c_str()));
+	}
+
+	// A path as UTF-8 text.
+	std::string MakePathText(const std::filesystem::path& path)
+	{
+		const std::u8string text = path.u8string();
+
+		return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+	}
+
+	// `path` from the root of the file system, so that a later run finds it from any working folder. Empty and
+	// content:// URIs stay as-is.
+	std::string MakeAbsolutePathText(const std::string& path)
+	{
+		if (path.empty() || platform::IsContentUri(path.c_str()))
+		{
+			return path;
+		}
+
+		std::error_code error;
+		const std::filesystem::path absolutePath =
+			std::filesystem::absolute(MakeFilePath(path), error);
+
+		return error ? path : MakePathText(absolutePath);
+	}
+
+	// Gives the file at `from` the name `to`, in place of a file that has it.
+	bool RenameFile(const std::string& from, const std::string& to)
+	{
+		std::error_code error;
+		std::filesystem::rename(MakeFilePath(from), MakeFilePath(to), error);
+
+		return !error;
+	}
+
+	// After a save that failed: puts the backup back as it was. `error` gains where the old backup is when it cannot
+	// take its name again.
+	void RestoreBackup(
+		BackupRestoreOp restore,
+		const std::string& backupPath,
+		const std::string& setAsidePath,
+		std::string* error
+	)
+	{
+		if (restore == BackupRestoreOp::REMOVE_NEW_BACKUP)
+		{
+			std::error_code ignored; // the save has failed already, and its error says why
+			std::filesystem::remove(MakeFilePath(backupPath), ignored);
+
+			return;
+		}
+
+		if (restore == BackupRestoreOp::RESTORE_SET_ASIDE_BACKUP &&
+			!RenameFile(setAsidePath, backupPath))
+		{
+			if (error != nullptr)
+			{
+				*error += "; the previous backup is at " + setAsidePath;
+			}
+		}
+	}
+
+	// Removes the autosave file that a save made useless.
+	void RemoveAutosaveFile(Workspace& workspace, const std::string& path)
+	{
+		std::error_code error;
+		std::filesystem::remove(MakeFilePath(path), error);
+
+		if (error)
+		{
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::WARN,
+				"Autosave file not removed: %s",
+				path.c_str()
+			);
+		}
+	}
+
+	// Removes the recovery record of the autosave file at `autosavePath`, if there is one.
+	void RemoveRecoveryRecord(Workspace& workspace, const std::string& autosavePath)
+	{
+		const std::string recordPath = RecoveryRecordPath(autosavePath);
+		std::error_code error;
+		std::filesystem::remove(MakeFilePath(recordPath), error);
+
+		if (error)
+		{
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::WARN,
+				"Recovery record not removed: %s",
+				recordPath.c_str()
+			);
+		}
+	}
+
+	// Writes this run's record beside the autosave file at `autosavePath`; false, with the reason in the log, when it
+	// cannot. Without the record a later start offers nothing.
+	bool WriteRecoveryRecord(
+		Workspace& workspace,
+		const std::string& autosavePath,
+		const std::string& documentPath
+	)
+	{
+		const reflect::TypeInfo* recordType =
+			reflect::FindType(*workspace.m_Engine.m_Registry, "editor::RecoveryRecord");
+
+		if (recordType == nullptr)
+		{
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::WARN,
+				"Autosave: editor::RecoveryRecord is not registered"
+			);
+
+			return false;
+		}
+
+		const RecoveryRecord record{
+			.m_Version = RECOVERY_RECORD_VERSION,
+			.m_DocumentPath = MakeAbsolutePathText(documentPath),
+			.m_SessionId = workspace.m_Autosave.m_SessionId,
+			.m_ProcessNumber = CurrentProcessNumber(),
+			.m_ProcessStartTime = ProcessStartTime(CurrentProcessNumber()),
+		};
+
+		std::string text;
+		reflect::WriteJson(text, &record, *recordType, { .m_UsePrettyPrint = true });
+		const std::vector<u8> bytes(text.begin(), text.end());
+		const std::string recordPath = RecoveryRecordPath(autosavePath);
+		const platform::PlatformStatus status = platform::WriteFileAtomically
+		(
+			recordPath.c_str(),
+			bytes,
+			platform::FailedReplaceOp::REMOVE_TEMPORARY
+		);
+
+		if (status != platform::PlatformStatus::OK)
+		{
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::WARN,
+				"Autosave: cannot write %s (%s)",
+				recordPath.c_str(),
+				platform::GetPlatformStatusName(status)
+			);
+
+			return false;
+		}
+
+		RememberRecoveryRecord(workspace.m_Autosave, autosavePath);
+
+		return true;
+	}
+
+	// False when the file cannot be read, is not a record or is of another version.
+	bool ReadRecoveryRecord(
+		const reflect::Registry& registry,
+		const char* path,
+		RecoveryRecord& record
+	)
+	{
+		const reflect::TypeInfo* recordType = reflect::FindType(registry, "editor::RecoveryRecord");
+
+		std::string text;
+
+		if (recordType == nullptr || !ReadWholeFile(path, text))
+		{
+			return false;
+		}
+
+		record = RecoveryRecord();
+		record.m_Version = 0; // the file has to name its version
+		const reflect::JsonResult result = reflect::ReadJson(text, &record, *recordType);
+
+		return result.m_IsOk && record.m_Version == RECOVERY_RECORD_VERSION;
+	}
+
+	// The time of the last write, in the file system's clock; false when there is no file to ask.
+	bool ReadFileWriteTime(const std::string& path, i64& writeTime)
+	{
+		std::error_code error;
+		const std::filesystem::file_time_type written =
+			std::filesystem::last_write_time(MakeFilePath(path), error);
+
+		if (error)
+		{
+			return false;
+		}
+
+		writeTime = static_cast<i64>(written.time_since_epoch().count());
+
+		return true;
+	}
+
+	// False when the recent file at `path` is gone: it leaves the list, and the log says so. `path` must not be an
+	// entry of that list.
+	bool CheckRecentFileExists(Workspace& workspace, const char* path)
+	{
+		if (!IsFileMissing(path))
+		{
+			return true;
+		}
+
+		LogToWorkspace
+		(
+			workspace,
+			LogLevel::WARN,
+			"Not there any more, removed from the recent files: %s",
+			path
+		);
+
+		RemoveRecentFile(workspace.m_RecentFiles, path);
+
+		return false;
+	}
+
+	// True when following the links from some node leads back to it. Kahn's algorithm: nodes with no incoming link are peeled
+	// off repeatedly; whatever is left sits on a cycle (or downstream of one). The links are already range-checked.
+	bool HasLinkCycle(const DocumentFile& file)
+	{
+		std::vector<u32> incomingCount(file.m_Nodes.size(), 0);
+
+		for (const DocumentLink& link : file.m_Links)
+		{
+			++incomingCount[link.m_ToNode];
+		}
+
+		std::vector<u32> ready;
+
+		for (u32 node = 0; node < incomingCount.size(); ++node)
+		{
+			if (incomingCount[node] == 0)
+			{
+				ready.push_back(node);
+			}
+		}
+
+		size_t peeledCount = 0;
+
+		while (!ready.empty())
+		{
+			const u32 node = ready.back();
+			ready.pop_back();
+			++peeledCount;
 
 			for (const DocumentLink& link : file.m_Links)
 			{
-				++incomingCount[link.m_ToNode];
-			}
-
-			std::vector<u32> ready;
-
-			for (u32 node = 0; node < incomingCount.size(); ++node)
-			{
-				if (incomingCount[node] == 0)
+				if (link.m_FromNode == node && --incomingCount[link.m_ToNode] == 0)
 				{
-					ready.push_back(node);
+					ready.push_back(link.m_ToNode);
 				}
 			}
-
-			size_t peeledCount = 0;
-
-			while (!ready.empty())
-			{
-				const u32 node = ready.back();
-				ready.pop_back();
-				++peeledCount;
-
-				for (const DocumentLink& link : file.m_Links)
-				{
-					if (link.m_FromNode == node && --incomingCount[link.m_ToNode] == 0)
-					{
-						ready.push_back(link.m_ToNode);
-					}
-				}
-			}
-
-			return peeledCount != file.m_Nodes.size();
 		}
-	} // namespace
 
+		return peeledCount != file.m_Nodes.size();
+	}
+} // namespace
+
+namespace editor
+{
 	f32 ClampStoredNodeWidth(f32 width)
 	{
 		if (width == 0.0f) // 0 stands for the default card width
@@ -426,7 +441,7 @@ namespace editor
 	{
 		if (file.m_Version > DOCUMENT_FILE_VERSION)
 		{
-			SetError
+			SetDocumentFileError
 			(
 				error,
 				"the file is version " + std::to_string(file.m_Version) +
@@ -438,14 +453,14 @@ namespace editor
 
 		if (file.m_Type != DOCUMENT_TYPE_MATERIAL)
 		{
-			SetError(error, "document type \"" + file.m_Type + "\" is not supported");
+			SetDocumentFileError(error, "document type \"" + file.m_Type + "\" is not supported");
 
 			return false;
 		}
 
 		if (!IsMaterialSceneAvailable())
 		{
-			SetError(error, "this build has no material node catalogue");
+			SetDocumentFileError(error, "this build has no material node catalogue");
 
 			return false;
 		}
@@ -459,7 +474,7 @@ namespace editor
 
 			if (kind == material::INVALID_TYPE)
 			{
-				SetError
+				SetDocumentFileError
 				(
 					error,
 					"node " + std::to_string(i) + " has the unknown kind \"" +
@@ -480,7 +495,7 @@ namespace editor
 				link.m_FromOutput >= catalogue.m_OutputCount[kinds[link.m_FromNode]] ||
 				link.m_ToInput >= catalogue.m_InputCount[kinds[link.m_ToNode]])
 			{
-				SetError
+				SetDocumentFileError
 				(
 					error,
 					"link " + std::to_string(i) + " names a node or socket that does not exist"
@@ -498,7 +513,7 @@ namespace editor
 				if (file.m_Links[i].m_ToNode == file.m_Links[j].m_ToNode &&
 					file.m_Links[i].m_ToInput == file.m_Links[j].m_ToInput)
 				{
-					SetError
+					SetDocumentFileError
 					(
 						error,
 						"links " + std::to_string(i) + " and " + std::to_string(j) +
@@ -513,7 +528,7 @@ namespace editor
 
 		if (HasLinkCycle(file))
 		{
-			SetError(error, "the links form a cycle");
+			SetDocumentFileError(error, "the links form a cycle");
 
 			return false;
 		}
@@ -525,7 +540,7 @@ namespace editor
 			if (value.m_Node >= kinds.size() ||
 				value.m_Input >= catalogue.m_InputCount[kinds[value.m_Node]])
 			{
-				SetError
+				SetDocumentFileError
 				(
 					error,
 					"value " + std::to_string(i) + " names a node or input that does not exist"
@@ -541,7 +556,7 @@ namespace editor
 
 			if (!std::isfinite(node.m_Position[0]) || !std::isfinite(node.m_Position[1]))
 			{
-				SetError
+				SetDocumentFileError
 				(
 					error,
 					"node " + std::to_string(i) + " has a position that is not a finite number"
@@ -564,7 +579,7 @@ namespace editor
 			if (!isPositionFinite || !isSizeFinite || frame.m_Size[0] < 0.0f ||
 				frame.m_Size[1] < 0.0f)
 			{
-				SetError
+				SetDocumentFileError
 				(
 					error,
 					"frame " + std::to_string(i) +
@@ -635,7 +650,7 @@ namespace editor
 
 		if (!document)
 		{
-			SetError(error, "the document could not be created");
+			SetDocumentFileError(error, "the document could not be created");
 
 			return nullptr;
 		}
@@ -688,7 +703,7 @@ namespace editor
 
 		if (fileType == nullptr)
 		{
-			SetError(error, "editor::DocumentFile is not registered");
+			SetDocumentFileError(error, "editor::DocumentFile is not registered");
 
 			return false;
 		}
@@ -702,14 +717,18 @@ namespace editor
 
 		if (!result.m_IsOk)
 		{
-			SetError(error, result.m_Message + " at offset " + std::to_string(result.m_Offset));
+			SetDocumentFileError
+			(
+				error,
+				result.m_Message + " at offset " + std::to_string(result.m_Offset)
+			);
 
 			return false;
 		}
 
 		if (parsed.m_Version == 0 || parsed.m_Type.empty())
 		{
-			SetError(error, "not a document: m_Version or m_Type is missing");
+			SetDocumentFileError(error, "not a document: m_Version or m_Type is missing");
 
 			return false;
 		}
@@ -743,7 +762,7 @@ namespace editor
 
 		if (written != undo::UndoFileStatus::OK)
 		{
-			SetError
+			SetDocumentFileError
 			(
 				error,
 				std::string("cannot save the undo history (") +
@@ -758,7 +777,7 @@ namespace editor
 
 		if (status != platform::PlatformStatus::OK)
 		{
-			SetError
+			SetDocumentFileError
 			(
 				error,
 				"cannot write " + path + " (" + platform::GetPlatformStatusName(status) + ")"
@@ -782,7 +801,7 @@ namespace editor
 
 		if (platform::ReadWholeFile(path.c_str(), bytes) != platform::PlatformStatus::OK)
 		{
-			SetError(error, "cannot read " + path);
+			SetDocumentFileError(error, "cannot read " + path);
 
 			return false;
 		}
@@ -791,7 +810,7 @@ namespace editor
 
 		if (status != undo::UndoFileStatus::OK)
 		{
-			SetError(error, path + ": " + undo::GetUndoFileStatusName(status));
+			SetDocumentFileError(error, path + ": " + undo::GetUndoFileStatusName(status));
 
 			return false;
 		}
@@ -837,7 +856,7 @@ namespace editor
 
 		if (readStatus != platform::PlatformStatus::OK)
 		{
-			SetError
+			SetDocumentFileError
 			(
 				error,
 				std::string("cannot read ") + path + " to back it up (" +
@@ -860,7 +879,7 @@ namespace editor
 
 		if (!hasOldBackup && backupType != std::filesystem::file_type::not_found)
 		{
-			SetError
+			SetDocumentFileError
 			(
 				error,
 				"cannot write " + backupPath + ": what is there is not a file that can be replaced"
@@ -872,7 +891,7 @@ namespace editor
 		// Step 1: the old backup steps aside, whole. Nothing has changed if it cannot.
 		if (hasOldBackup && !RenameFile(backupPath, setAsidePath))
 		{
-			SetError
+			SetDocumentFileError
 			(
 				error,
 				"cannot write " + backupPath + ": the old backup cannot be moved to " + setAsidePath
@@ -893,7 +912,7 @@ namespace editor
 
 		if (!isNewBackupWritten)
 		{
-			SetError
+			SetDocumentFileError
 			(
 				error,
 				"cannot write " + backupPath + " (" +
@@ -970,7 +989,7 @@ namespace editor
 
 		if (!ReadWholeFile(path, text))
 		{
-			SetError(error, std::string("cannot read ") + path);
+			SetDocumentFileError(error, std::string("cannot read ") + path);
 
 			return nullptr;
 		}

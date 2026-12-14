@@ -132,6 +132,8 @@ namespace ui
 
 	struct GraphView
 	{
+		// The nodes' socket blocks ascend: NodeRow::m_FirstSocket never decreases from one node to the next, so the node that owns a
+		// socket is found by binary search.
 		std::span<const NodeRow> m_Nodes;
 		std::span<const SocketRow> m_Sockets;
 		std::span<const LinkRow> m_Links;

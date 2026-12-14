@@ -50,7 +50,7 @@ namespace editor
 
 	// The nodes of `document` marked in `selection` (by view index) with the links among them, in view order. A node that
 	// is neither a reroute nor of a type in NodeTypes() is left out.
-	DocumentFile CopyNodes(const IDocument& document, std::span<const u8> selection);
+	DocumentFile CopyNodes(const IDocument& document, const ui::SelectionBitset& selection);
 
 	// Reads a clipboard text whose m_Type is `type`. False with the first problem in `error`, `file` untouched: not JSON,
 	// not this format, a newer version, another type, no node, too much text or too many nodes, an index out of range, two

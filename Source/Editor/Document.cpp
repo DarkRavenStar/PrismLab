@@ -2,6 +2,10 @@
 // Questions about a document that need only the IDocument interface, shared by every implementation and the workspace.
 #include "Editor/Document.h"
 
+#include <algorithm>
+#include <functional>
+#include <iterator>
+
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "UI/Canvas.h"
@@ -115,9 +119,9 @@ namespace
 		return upstream;
 	}
 
-	bool IsMarked(std::span<const u8> nodes, u32 node)
+	bool IsMarked(const ui::SelectionBitset& nodes, u32 node)
 	{
-		return node < nodes.size() && nodes[node] != 0;
+		return node < nodes.Size() && nodes[node] != 0;
 	}
 
 	// Puts the inputs of `node` on the stack of inputs to look at, the first one on top.
@@ -134,7 +138,7 @@ namespace
 	u32 FindReconnectionSource(
 		const ui::GraphView& view,
 		const UpstreamLinks& upstream,
-		std::span<const u8> removedNodes,
+		const ui::SelectionBitset& removedNodes,
 		u32 removedNode,
 		u32 destinationInput
 	)
@@ -277,18 +281,91 @@ namespace editor
 		u32 socket
 	)
 	{
-		for (u32 node = 0; node < view.m_Nodes.size(); ++node)
-		{
-			const ui::NodeRow& row = view.m_Nodes[node];
-			const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
+		// The socket blocks of the nodes ascend (GraphView::m_Nodes): the owner is the last node that starts at or before the socket.
+		const auto owner = std::ranges::upper_bound
+		(
+			view.m_Nodes,
+			socket,
+			std::less<>{},
+			[](const ui::NodeRow& row) { return row.m_FirstSocket; }
+		);
 
-			if (socket >= firstInput && socket < firstInput + row.m_InputCount)
-			{
-				return FindDeclaredDefault(document, view, node, socket - firstInput);
-			}
+		if (owner == view.m_Nodes.begin())
+		{
+			return nullptr;
+		}
+
+		const u32 node = static_cast<u32>(std::distance(view.m_Nodes.begin(), owner) - 1);
+		const ui::NodeRow& row = view.m_Nodes[node];
+		const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
+
+		if (socket >= firstInput && socket < firstInput + row.m_InputCount)
+		{
+			return FindDeclaredDefault(document, view, node, socket - firstInput);
 		}
 
 		return nullptr;
+	}
+
+	void FindResettableSockets(
+		const IDocument& document,
+		const ui::GraphView& view,
+		std::span<const u32> sockets,
+		std::vector<SocketDefault>& resettable
+	)
+	{
+		resettable.clear();
+
+		// declared defaults first: O(log N) per socket
+		for (const u32 socket : sockets)
+		{
+			const SocketDeclaration* declaration = FindInputDefault(document, view, socket);
+
+			if (declaration != nullptr && DiffersFromDefault(view.m_Sockets[socket], *declaration))
+			{
+				resettable.push_back({ .m_Socket = socket, .m_Declaration = declaration });
+			}
+		}
+
+		if (resettable.empty())
+		{
+			return;
+		}
+
+		// then one pass over the links, looking each target up among the candidates: O(L log K) instead of O(K L)
+		std::vector<u32> sortedSockets;
+		sortedSockets.reserve(resettable.size());
+
+		for (const SocketDefault& candidate : resettable)
+		{
+			sortedSockets.push_back(candidate.m_Socket);
+		}
+
+		std::ranges::sort(sortedSockets);
+		std::vector<u32> linkedSockets;
+
+		for (const ui::LinkRow& link : view.m_Links)
+		{
+			if (std::ranges::binary_search(sortedSockets, link.m_ToSocket))
+			{
+				linkedSockets.push_back(link.m_ToSocket);
+			}
+		}
+
+		if (linkedSockets.empty())
+		{
+			return;
+		}
+
+		std::ranges::sort(linkedSockets);
+		std::erase_if
+		(
+			resettable,
+			[&linkedSockets](const SocketDefault& candidate)
+			{
+				return std::ranges::binary_search(linkedSockets, candidate.m_Socket);
+			}
+		);
 	}
 
 	bool CanResetSocket(const IDocument& document, const ui::GraphView& view, u32 socket)
@@ -483,7 +560,7 @@ namespace editor
 
 	std::vector<ui::LinkRow> PlanReconnections(
 		const ui::GraphView& view,
-		std::span<const u8> removedNodes
+		const ui::SelectionBitset& removedNodes
 	)
 	{
 		const UpstreamLinks upstream = FindUpstreamLinks(view);

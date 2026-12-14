@@ -52,7 +52,16 @@ namespace editor
 		{
 		}
 
+		// 0 = nothing valid: the next EnsureView rebuilds
 		u32 m_BuiltRevision = 0;
+		// Value edits (BumpValueRevision) since the view was built, as view socket indices. While m_IsPatchable, EnsureView
+		// refreshes just these rows (O(dirty log N)) instead of rebuilding the whole view (O(N + S + L)); any other change
+		// (BumpRevision) clears the flag and the next EnsureView rebuilds.
+		std::vector<u32> m_DirtySockets;
+		bool m_IsPatchable = false;
+		// how often EnsureView rebuilt and patched (tests and the performance panel)
+		u32 m_RebuildCount = 0;
+		u32 m_PatchCount = 0;
 		core::StdVector<ui::NodeRow> m_Nodes;
 		core::StdVector<ui::SocketRow> m_Sockets;
 		// [from * type count + to], from m_Graph.m_TypeRules
@@ -177,6 +186,14 @@ namespace editor
 	// ---- Building and loading (no undo entries; follow with ResetDocumentHistory) ----------------------------------------------
 	void BumpRevision(DocumentTables& tables);
 
+	// Most socket rows a run of value edits patches before the view is rebuilt instead.
+	inline constexpr u32 MAX_PATCHED_SOCKETS = 64;
+
+	// A change to the stored values of the inputs `viewSockets` and nothing else (no row added, removed, moved or relinked): it
+	// moves the revision like BumpRevision but lets EnsureView patch just those socket rows and their card rows. The indices
+	// are those of the view that is current at the call.
+	void BumpValueRevision(DocumentTables& tables, std::span<const u32> viewSockets);
+
 	void GrowSidecar(DocumentTables& tables, u32 nodeSlots, u32 socketSlots);
 
 	void RebindFrameTitles(DocumentTables& tables);
@@ -278,14 +295,14 @@ namespace editor
 	void RemoveSelection
 	(
 		DocumentTables& tables,
-		std::span<const u8> nodes,
-		std::span<const u8> frames,
+		const ui::SelectionBitset& nodes,
+		const ui::SelectionBitset& frames,
 		const char* undoLabel
 	);
 
-	void DeleteAndReconnect(DocumentTables& tables, std::span<const u8> nodes);
+	void DeleteAndReconnect(DocumentTables& tables, const ui::SelectionBitset& nodes);
 
-	void ToggleFlag(DocumentTables& tables, std::span<const u8> nodes, u32 flag);
+	void ToggleFlag(DocumentTables& tables, const ui::SelectionBitset& nodes, u32 flag);
 
 	void SetActiveNode(DocumentTables& tables, u32 node);
 
@@ -295,7 +312,7 @@ namespace editor
 	(
 		DocumentTables& tables,
 		u32 node,
-		std::span<const u8> selection,
+		const ui::SelectionBitset& selection,
 		std::span<const ui::FieldEdit> edits
 	);
 
@@ -303,7 +320,7 @@ namespace editor
 
 	void SetSocketColor(DocumentTables& tables, u32 socket, const ui::ColorRgba& color);
 
-	void WrapInFrame(DocumentTables& tables, std::span<const u8> nodes, const char* title);
+	void WrapInFrame(DocumentTables& tables, const ui::SelectionBitset& nodes, const char* title);
 
 	// An input (view socket index) and the declared default it goes back to: FindInputDefault of the owning document,
 	// after CanResetSocket accepted it.

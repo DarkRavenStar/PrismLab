@@ -29,185 +29,186 @@
 #include "UI/GlyphPacking.h"
 #include "UI/MsdfText.h"
 
+namespace
+{
+	using ui::BuildGlyphLookup;
+	using ui::FontSettings;
+	using ui::GlyphRecord;
+	using ui::GlyphWork;
+	using ui::KerningPair;
+	using ui::MsdfAtlas;
+
+	constexpr f32 PI = 3.14159265358979f;
+	constexpr f32 DEGREES_TO_RADIANS = PI / 180.0f;
+	constexpr u32 MAX_CODEPOINT = 0x10ffffu;
+	constexpr u8 OPAQUE_ALPHA = 255;
+	// zero rows between the fonts of a packed sheet, so linear filtering at a cell's edge never reads the next font
+	constexpr u32 PACKED_SLICE_GAP_TEXELS = 2;
+	constexpr f32 BYTE_MAX = 255.0f;
+	constexpr f32 MIN_PIXELS_PER_EM = 4.0f;
+	// msdfgen README: the range must be at least 2 pixels for anti-aliasing
+	constexpr f32 MIN_FIELD_RANGE = 2.0f;
+	// glyph rectangles are 16-bit (PackRect, GlyphRecord)
+	constexpr u32 MAXIMUM_ATLAS_SIDE = 0xffffu;
+
+	// Settings the builder can work with: sizes that are numbers and fit the atlas, ranges of code points that
+	// exist, and an atlas whose texels the 16-bit glyph rectangles can name.
+	bool AreSettingsUsable(const FontSettings& settings)
+	{
+		if (settings.m_MaxAtlasSize > MAXIMUM_ATLAS_SIDE ||
+			!std::isfinite(settings.m_PixelsPerEm) ||
+			!std::isfinite(settings.m_FieldRangePixels))
+		{
+			return false;
+		}
+
+		return settings.m_PixelsPerEm >= MIN_PIXELS_PER_EM &&
+			settings.m_FieldRangePixels >= MIN_FIELD_RANGE &&
+			settings.m_FieldRangePixels <= static_cast<f32>(settings.m_MaxAtlasSize) &&
+			settings.m_LastCodepoint >= settings.m_FirstCodepoint &&
+			settings.m_LastCodepoint <= MAX_CODEPOINT &&
+			settings.m_ExtraLastCodepoint <= MAX_CODEPOINT;
+	}
+
+	msdfgen::Point2 ToPoint(f32 x, f32 y, f32 emScale)
+	{
+		return msdfgen::Point2(static_cast<double>(x) * emScale, static_cast<double>(y) * emScale);
+	}
+
+	// Copies a glyph outline (lines, quadratic and cubic curves) into an msdfgen shape in em units.
+	void BuildShape(
+		const stbtt_vertex* vertices,
+		int vertexCount,
+		f32 emScale,
+		msdfgen::Shape& shape
+	)
+	{
+		msdfgen::Contour* contour = nullptr;
+		msdfgen::Point2 current;
+
+		for (int i = 0; i < vertexCount; ++i)
+		{
+			const stbtt_vertex& v = vertices[i];
+			const msdfgen::Point2 target = ToPoint(v.x, v.y, emScale);
+
+			switch (v.type)
+			{
+			case STBTT_vmove: contour = &shape.addContour(); break;
+			case STBTT_vline:
+				if (contour != nullptr && !(target == current))
+				{
+					contour->addEdge(msdfgen::EdgeHolder(current, target));
+				}
+
+				break;
+			case STBTT_vcurve:
+				if (contour != nullptr)
+				{
+					contour->addEdge
+					(
+						msdfgen::EdgeHolder(current, ToPoint(v.cx, v.cy, emScale), target)
+					);
+				}
+
+				break;
+			case STBTT_vcubic:
+				if (contour != nullptr)
+				{
+					contour->addEdge(msdfgen::EdgeHolder
+					(
+						current,
+						ToPoint(v.cx, v.cy, emScale),
+						ToPoint(v.cx1, v.cy1, emScale),
+						target
+					));
+				}
+
+				break;
+			default: break;
+			}
+
+			current = target;
+		}
+	}
+
+	u8 FieldToByte(float value)
+	{
+		return static_cast<u8>(std::lround(std::clamp(value, 0.0f, 1.0f) * BYTE_MAX));
+	}
+
+	// Generates the field of one glyph and writes it into its cell (row 0 of the atlas is the top, msdfgen's row 0 is the bottom).
+	void GenerateGlyphField(
+		GlyphWork& work,
+		const FontSettings& settings,
+		f32 marginTexels,
+		u32 atlasWidth,
+		std::vector<u8>& pixels
+	)
+	{
+		const GlyphRecord& record = work.m_Record;
+		msdfgen::Shape& shape = work.m_Shape;
+		shape.normalize();
+		msdfgen::edgeColoringSimple
+		(
+			shape,
+			static_cast<double>(settings.m_CornerAngleDegrees) * DEGREES_TO_RADIANS
+		);
+
+		msdfgen::Bitmap<float, 3> field(record.m_AtlasWidth, record.m_AtlasHeight);
+		const f64 scale = settings.m_PixelsPerEm;
+		const f64 offsetEm = marginTexels / scale;
+		msdfgen::MSDFGeneratorConfig config;
+		msdfgen::generateMSDF
+		(
+			field,
+			shape,
+			msdfgen::Projection
+			(
+				msdfgen::Vector2(scale, scale),
+				msdfgen::Vector2(-work.m_BoxLeftEm + offsetEm, -work.m_BoxBottomEm + offsetEm)
+			),
+			msdfgen::Range(static_cast<double>(settings.m_FieldRangePixels) / scale),
+			config
+		);
+
+		for (u32 y = 0; y < record.m_AtlasHeight; ++y)
+		{
+			const u32 atlasRow = record.m_AtlasY + (record.m_AtlasHeight - 1 - y);
+
+			for (u32 x = 0; x < record.m_AtlasWidth; ++x)
+			{
+				const float* source = field(static_cast<int>(x), static_cast<int>(y));
+				u8* target =
+					&pixels[(static_cast<size_t>(atlasRow) * atlasWidth + record.m_AtlasX + x) * 4];
+				target[0] = FieldToByte(source[0]);
+				target[1] = FieldToByte(source[1]);
+				target[2] = FieldToByte(source[2]);
+				target[3] = OPAQUE_ALPHA;
+			}
+		}
+	}
+
+	// The atlas's glyph and kerning tables from the loaded font, and the layout's lookup tables over them.
+	void FinishAtlasTables(
+		const std::vector<GlyphWork>& works,
+		std::vector<KerningPair>&& kerning,
+		MsdfAtlas& atlas
+	)
+	{
+		atlas.m_Glyphs.reserve(works.size());
+
+		for (const GlyphWork& work : works)
+		{
+			atlas.m_Glyphs.push_back(work.m_Record);
+		}
+
+		atlas.m_Kerning = std::move(kerning);
+		BuildGlyphLookup(atlas);
+	}
+} // namespace
+
 namespace ui
 {
-	namespace
-	{
-		constexpr f32 PI = 3.14159265358979f;
-		constexpr f32 DEGREES_TO_RADIANS = PI / 180.0f;
-		constexpr u32 MAX_CODEPOINT = 0x10ffffu;
-		constexpr u8 OPAQUE_ALPHA = 255;
-		// zero rows between the fonts of a packed sheet, so linear filtering at a cell's edge never reads the next font
-		constexpr u32 PACKED_SLICE_GAP_TEXELS = 2;
-		constexpr f32 BYTE_MAX = 255.0f;
-		constexpr f32 MIN_PIXELS_PER_EM = 4.0f;
-		// msdfgen README: the range must be at least 2 pixels for anti-aliasing
-		constexpr f32 MIN_FIELD_RANGE = 2.0f;
-		// glyph rectangles are 16-bit (PackRect, GlyphRecord)
-		constexpr u32 MAXIMUM_ATLAS_SIDE = 0xffffu;
-
-		// Settings the builder can work with: sizes that are numbers and fit the atlas, ranges of code points that
-		// exist, and an atlas whose texels the 16-bit glyph rectangles can name.
-		bool AreSettingsUsable(const FontSettings& settings)
-		{
-			if (settings.m_MaxAtlasSize > MAXIMUM_ATLAS_SIDE ||
-				!std::isfinite(settings.m_PixelsPerEm) ||
-				!std::isfinite(settings.m_FieldRangePixels))
-			{
-				return false;
-			}
-
-			return settings.m_PixelsPerEm >= MIN_PIXELS_PER_EM &&
-				settings.m_FieldRangePixels >= MIN_FIELD_RANGE &&
-				settings.m_FieldRangePixels <= static_cast<f32>(settings.m_MaxAtlasSize) &&
-				settings.m_LastCodepoint >= settings.m_FirstCodepoint &&
-				settings.m_LastCodepoint <= MAX_CODEPOINT &&
-				settings.m_ExtraLastCodepoint <= MAX_CODEPOINT;
-		}
-
-		msdfgen::Point2 ToPoint(f32 x, f32 y, f32 emScale)
-		{
-			return msdfgen::Point2
-			(
-				static_cast<double>(x) * emScale,
-				static_cast<double>(y) * emScale
-			);
-		}
-
-		// Copies a glyph outline (lines, quadratic and cubic curves) into an msdfgen shape in em units.
-		void BuildShape(
-			const stbtt_vertex* vertices,
-			int vertexCount,
-			f32 emScale,
-			msdfgen::Shape& shape
-		)
-		{
-			msdfgen::Contour* contour = nullptr;
-			msdfgen::Point2 current;
-
-			for (int i = 0; i < vertexCount; ++i)
-			{
-				const stbtt_vertex& v = vertices[i];
-				const msdfgen::Point2 target = ToPoint(v.x, v.y, emScale);
-
-				switch (v.type)
-				{
-				case STBTT_vmove: contour = &shape.addContour(); break;
-				case STBTT_vline:
-					if (contour != nullptr && !(target == current))
-					{
-						contour->addEdge(msdfgen::EdgeHolder(current, target));
-					}
-
-					break;
-				case STBTT_vcurve:
-					if (contour != nullptr)
-					{
-						contour->addEdge
-						(
-							msdfgen::EdgeHolder(current, ToPoint(v.cx, v.cy, emScale), target)
-						);
-					}
-
-					break;
-				case STBTT_vcubic:
-					if (contour != nullptr)
-					{
-						contour->addEdge(msdfgen::EdgeHolder
-						(
-							current,
-							ToPoint(v.cx, v.cy, emScale),
-							ToPoint(v.cx1, v.cy1, emScale),
-							target
-						));
-					}
-
-					break;
-				default: break;
-				}
-
-				current = target;
-			}
-		}
-
-		u8 FieldToByte(float value)
-		{
-			return static_cast<u8>(std::lround(std::clamp(value, 0.0f, 1.0f) * BYTE_MAX));
-		}
-
-		// Generates the field of one glyph and writes it into its cell (row 0 of the atlas is the top, msdfgen's row 0 is the bottom).
-		void GenerateGlyphField(
-			GlyphWork& work,
-			const FontSettings& settings,
-			f32 marginTexels,
-			u32 atlasWidth,
-			std::vector<u8>& pixels
-		)
-		{
-			const GlyphRecord& record = work.m_Record;
-			msdfgen::Shape& shape = work.m_Shape;
-			shape.normalize();
-			msdfgen::edgeColoringSimple
-			(
-				shape,
-				static_cast<double>(settings.m_CornerAngleDegrees) * DEGREES_TO_RADIANS
-			);
-
-			msdfgen::Bitmap<float, 3> field(record.m_AtlasWidth, record.m_AtlasHeight);
-			const f64 scale = settings.m_PixelsPerEm;
-			const f64 offsetEm = marginTexels / scale;
-			msdfgen::MSDFGeneratorConfig config;
-			msdfgen::generateMSDF
-			(
-				field,
-				shape,
-				msdfgen::Projection
-				(
-					msdfgen::Vector2(scale, scale),
-					msdfgen::Vector2(-work.m_BoxLeftEm + offsetEm, -work.m_BoxBottomEm + offsetEm)
-				),
-				msdfgen::Range(static_cast<double>(settings.m_FieldRangePixels) / scale),
-				config
-			);
-
-			for (u32 y = 0; y < record.m_AtlasHeight; ++y)
-			{
-				const u32 atlasRow = record.m_AtlasY + (record.m_AtlasHeight - 1 - y);
-
-				for (u32 x = 0; x < record.m_AtlasWidth; ++x)
-				{
-					const float* source = field(static_cast<int>(x), static_cast<int>(y));
-					u8* target =
-						&pixels
-							[(static_cast<size_t>(atlasRow) * atlasWidth + record.m_AtlasX + x) *
-							 4];
-					target[0] = FieldToByte(source[0]);
-					target[1] = FieldToByte(source[1]);
-					target[2] = FieldToByte(source[2]);
-					target[3] = OPAQUE_ALPHA;
-				}
-			}
-		}
-
-		// The atlas's glyph and kerning tables from the loaded font, and the layout's lookup tables over them.
-		void FinishAtlasTables(
-			const std::vector<GlyphWork>& works,
-			std::vector<KerningPair>&& kerning,
-			MsdfAtlas& atlas
-		)
-		{
-			atlas.m_Glyphs.reserve(works.size());
-
-			for (const GlyphWork& work : works)
-			{
-				atlas.m_Glyphs.push_back(work.m_Record);
-			}
-
-			atlas.m_Kerning = std::move(kerning);
-			BuildGlyphLookup(atlas);
-		}
-	} // namespace
-
 	bool CodepointInRanges(u32 codepoint, const FontSettings& settings)
 	{
 		const bool inFirst =

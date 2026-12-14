@@ -90,13 +90,14 @@ namespace
 		return row.m_FirstSocket + row.m_OutputCount + input;
 	}
 
-	std::vector<u8> SelectionOf(const IDocument& document, std::initializer_list<u32> nodes)
+	ui::SelectionBitset SelectionOf(const IDocument& document, std::initializer_list<u32> nodes)
 	{
-		std::vector<u8> selection(NodeCount(document), 0);
+		ui::SelectionBitset selection;
+		selection.Resize(NodeCount(document));
 
 		for (u32 node : nodes)
 		{
-			selection[node] = 1;
+			selection.Set(node);
 		}
 
 		return selection;
@@ -208,7 +209,7 @@ namespace
 	// Copies the marked nodes of `source` through the clipboard text into `target`.
 	InsertionResult CopyThroughText(
 		const IDocument& source,
-		const std::vector<u8>& selection,
+		const ui::SelectionBitset& selection,
 		IDocument& target
 	)
 	{

@@ -369,14 +369,14 @@ namespace
 	void SelectNodes(editor::Workspace& workspace, std::span<const u32> nodes)
 	{
 		ui::ClearSelection(workspace.m_Canvas);
-		workspace.m_Canvas.m_IsNodeSelected.resize(workspace.m_Document->View().m_Nodes.size(), 0);
+		workspace.m_Canvas.m_IsNodeSelected.Resize
+		(
+			static_cast<u32>(workspace.m_Document->View().m_Nodes.size())
+		);
 
 		for (u32 node : nodes)
 		{
-			if (node < workspace.m_Canvas.m_IsNodeSelected.size())
-			{
-				workspace.m_Canvas.m_IsNodeSelected[node] = 1;
-			}
+			workspace.m_Canvas.m_IsNodeSelected.Set(node);
 		}
 	}
 
@@ -470,7 +470,7 @@ namespace editor
 		return std::string(document.TypeName()) + CLIPBOARD_TYPE_SUFFIX;
 	}
 
-	DocumentFile CopyNodes(const IDocument& document, std::span<const u8> selection)
+	DocumentFile CopyNodes(const IDocument& document, const ui::SelectionBitset& selection)
 	{
 		const ui::GraphView view = document.View();
 		const std::vector<NodeType>& nodeTypes = document.NodeTypes();
@@ -478,7 +478,7 @@ namespace editor
 		file.m_Type = ClipboardType(document);
 		std::vector<CopiedSocket> copiedSockets(view.m_Sockets.size());
 
-		for (u32 node = 0; node < view.m_Nodes.size() && node < selection.size(); ++node)
+		for (u32 node = 0; node < view.m_Nodes.size() && node < selection.Size(); ++node)
 		{
 			if (selection[node] == 0)
 			{

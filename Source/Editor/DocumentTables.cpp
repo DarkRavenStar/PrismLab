@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
+#include <iterator>
 
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeSettingsInspector.h"
@@ -29,11 +31,138 @@ namespace
 	}
 } // namespace
 
+namespace
+{
+	const char* const GRAPH_DOCUMENT_OP_NAMES[] =
+	{ "NODE_ROW",
+													"SOCKET_ROW",
+													"NODE_SETTINGS",
+													"FRAMES" };
+
+	// FRAMES payload: u32 count, then per frame the FrameRow (title pointer cleared), then per frame u32 length + the title.
+	std::vector<u8> EncodeFrames(
+		std::span<const ui::FrameRow> frames,
+		const std::vector<std::string>& titles
+	)
+	{
+		std::vector<u8> bytes;
+		auto append = [&bytes](const void* data, std::size_t size)
+		{
+			const u8* const begin = static_cast<const u8*>(data);
+			bytes.insert(bytes.end(), begin, begin + size);
+		};
+
+		const u32 count = static_cast<u32>(frames.size());
+		append(&count, sizeof(count));
+
+		for (ui::FrameRow frame : frames)
+		{
+			frame.m_Title = nullptr; // points into the document's strings: never stored
+			append(&frame, sizeof(frame));
+		}
+
+		for (u32 i = 0; i < count; ++i)
+		{
+			const std::string& title = i < titles.size() ? titles[i] : std::string();
+			const u32 length = static_cast<u32>(title.size());
+			append(&length, sizeof(length));
+			append(title.data(), length);
+		}
+
+		return bytes;
+	}
+
+	bool DecodeFrames(
+		std::span<const u8> bytes,
+		core::StdVector<ui::FrameRow>& frames,
+		std::vector<std::string>& titles
+	)
+	{
+		std::size_t at = 0;
+		auto read = [&](void* data, std::size_t size)
+		{
+			if (size > bytes.size() - at)
+			{
+				return false;
+			}
+
+			std::memcpy(data, bytes.data() + at, size);
+			at += size;
+
+			return true;
+		};
+
+		u32 count = 0;
+
+		if (!read(&count, sizeof(count)))
+		{
+			return false;
+		}
+
+		// Every frame takes a row and a title length at least, so a larger count cannot be true.
+		if (count > (bytes.size() - at) / (sizeof(ui::FrameRow) + sizeof(u32)))
+		{
+			return false;
+		}
+
+		core::StdVector<ui::FrameRow> decodedFrames(count, frames.get_allocator());
+		std::vector<std::string> decodedTitles(count);
+
+		for (ui::FrameRow& frame : decodedFrames)
+		{
+			if (!read(&frame, sizeof(frame)))
+			{
+				return false;
+			}
+		}
+
+		for (std::string& title : decodedTitles)
+		{
+			u32 length = 0;
+
+			if (!read(&length, sizeof(length)) || length > bytes.size() - at)
+			{
+				return false;
+			}
+
+			title.assign(reinterpret_cast<const char*>(bytes.data() + at), length);
+			at += length;
+		}
+
+		frames = std::move(decodedFrames);
+		titles = std::move(decodedTitles);
+
+		return true;
+	}
+} // namespace
+
 namespace editor
 {
 	void BumpRevision(DocumentTables& tables)
 	{
 		++tables.m_Revision;
+		tables.m_View.m_IsPatchable = false;
+	}
+
+	void BumpValueRevision(DocumentTables& tables, std::span<const u32> viewSockets)
+	{
+		++tables.m_Revision;
+		DocumentViewCache& view = tables.m_View;
+
+		if (!view.m_IsPatchable)
+		{
+			return;
+		}
+
+		if (view.m_DirtySockets.size() + viewSockets.size() > MAX_PATCHED_SOCKETS)
+		{
+			view.m_IsPatchable = false; // so many edits that a rebuild is as cheap
+
+			return;
+		}
+
+		view.m_DirtySockets
+			.insert(view.m_DirtySockets.end(), viewSockets.begin(), viewSockets.end());
 	}
 
 	DocumentBindings MakeBindings(DocumentTables& tables)
@@ -244,6 +373,44 @@ namespace editor
 		}
 	}
 
+	// Refreshes the rows of the sockets edited since the view was built, and the card rows that own them: what a full
+	// rebuild would write for them, since only stored values changed. The card row is decorated again because a decorator
+	// may read the card's own inputs; one that reads other cards must invalidate the whole view (m_BuiltRevision = 0), as
+	// MaterialDocument does after a compile.
+	void PatchDirtySockets(const DocumentTables& tables)
+	{
+		DocumentViewCache& view = tables.m_View;
+
+		for (const u32 socket : view.m_DirtySockets)
+		{
+			view.m_Sockets[socket] = ViewSocketRow(tables, view.m_SocketHandles[socket]);
+
+			// the owning card: the last one that starts at or before the socket (the blocks ascend)
+			const auto owner = std::ranges::upper_bound
+			(
+				view.m_Nodes,
+				socket,
+				std::less<>{},
+				[](const ui::NodeRow& row) { return row.m_FirstSocket; }
+			);
+
+			const u32 node = static_cast<u32>(std::distance(view.m_Nodes.begin(), owner) - 1);
+			const graph::NodeHandle handle = view.m_NodeHandles[node];
+			ui::NodeRow row = tables.m_Sidecar.m_Nodes[handle.m_Index];
+			row.m_FirstSocket = view.m_Nodes[node].m_FirstSocket;
+
+			if (tables.m_ViewDecorator.m_Decorate != nullptr)
+			{
+				tables.m_ViewDecorator
+					.m_Decorate(tables.m_ViewDecorator.m_Context, node, handle, row);
+			}
+
+			view.m_Nodes[node] = row;
+		}
+
+		view.m_DirtySockets.clear();
+	}
+
 	void EnsureView(const DocumentTables& tables)
 	{
 		if (tables.m_View.m_BuiltRevision == tables.m_Revision)
@@ -251,7 +418,19 @@ namespace editor
 			return;
 		}
 
+		if (tables.m_View.m_IsPatchable && tables.m_View.m_BuiltRevision != 0)
+		{
+			PatchDirtySockets(tables);
+			tables.m_View.m_BuiltRevision = tables.m_Revision;
+			++tables.m_View.m_PatchCount;
+
+			return;
+		}
+
 		tables.m_View.m_BuiltRevision = tables.m_Revision;
+		tables.m_View.m_IsPatchable = true;
+		tables.m_View.m_DirtySockets.clear();
+		++tables.m_View.m_RebuildCount;
 		tables.m_View.m_Nodes.clear();
 		tables.m_View.m_Sockets.clear();
 		tables.m_View.m_Links.clear();
@@ -362,111 +541,6 @@ namespace editor
 	}
 
 	// ---- Undo: the document's own domain ------------------------------------------------------------------------------
-
-	namespace
-	{
-		const char* const GRAPH_DOCUMENT_OP_NAMES[] =
-		{ "NODE_ROW",
-														"SOCKET_ROW",
-														"NODE_SETTINGS",
-														"FRAMES" };
-
-		// FRAMES payload: u32 count, then per frame the FrameRow (title pointer cleared), then per frame u32 length + the title.
-		std::vector<u8> EncodeFrames(
-			std::span<const ui::FrameRow> frames,
-			const std::vector<std::string>& titles
-		)
-		{
-			std::vector<u8> bytes;
-			auto append = [&bytes](const void* data, std::size_t size)
-			{
-				const u8* const begin = static_cast<const u8*>(data);
-				bytes.insert(bytes.end(), begin, begin + size);
-			};
-
-			const u32 count = static_cast<u32>(frames.size());
-			append(&count, sizeof(count));
-
-			for (ui::FrameRow frame : frames)
-			{
-				frame.m_Title = nullptr; // points into the document's strings: never stored
-				append(&frame, sizeof(frame));
-			}
-
-			for (u32 i = 0; i < count; ++i)
-			{
-				const std::string& title = i < titles.size() ? titles[i] : std::string();
-				const u32 length = static_cast<u32>(title.size());
-				append(&length, sizeof(length));
-				append(title.data(), length);
-			}
-
-			return bytes;
-		}
-
-		bool DecodeFrames(
-			std::span<const u8> bytes,
-			core::StdVector<ui::FrameRow>& frames,
-			std::vector<std::string>& titles
-		)
-		{
-			std::size_t at = 0;
-			auto read = [&](void* data, std::size_t size)
-			{
-				if (size > bytes.size() - at)
-				{
-					return false;
-				}
-
-				std::memcpy(data, bytes.data() + at, size);
-				at += size;
-
-				return true;
-			};
-
-			u32 count = 0;
-
-			if (!read(&count, sizeof(count)))
-			{
-				return false;
-			}
-
-			// Every frame takes a row and a title length at least, so a larger count cannot be true.
-			if (count > (bytes.size() - at) / (sizeof(ui::FrameRow) + sizeof(u32)))
-			{
-				return false;
-			}
-
-			core::StdVector<ui::FrameRow> decodedFrames(count, frames.get_allocator());
-			std::vector<std::string> decodedTitles(count);
-
-			for (ui::FrameRow& frame : decodedFrames)
-			{
-				if (!read(&frame, sizeof(frame)))
-				{
-					return false;
-				}
-			}
-
-			for (std::string& title : decodedTitles)
-			{
-				u32 length = 0;
-
-				if (!read(&length, sizeof(length)) || length > bytes.size() - at)
-				{
-					return false;
-				}
-
-				title.assign(reinterpret_cast<const char*>(bytes.data() + at), length);
-				at += length;
-			}
-
-			frames = std::move(decodedFrames);
-			titles = std::move(decodedTitles);
-
-			return true;
-		}
-	} // namespace
 
 	const undo::ChangeDomain GRAPH_DOCUMENT_CHANGES =
 	{
@@ -1021,15 +1095,15 @@ namespace editor
 
 	void RemoveSelection(
 		DocumentTables& tables,
-		std::span<const u8> nodes,
-		std::span<const u8> frames,
+		const ui::SelectionBitset& nodes,
+		const ui::SelectionBitset& frames,
 		const char* undoLabel
 	)
 	{
 		EnsureView(tables);
 		std::vector<graph::NodeHandle> removedNodes;
 
-		for (u32 i = 0; i < tables.m_View.m_NodeHandles.size() && i < nodes.size(); ++i)
+		for (u32 i = 0; i < tables.m_View.m_NodeHandles.size() && i < nodes.Size(); ++i)
 		{
 			if (nodes[i])
 			{
@@ -1037,15 +1111,7 @@ namespace editor
 			}
 		}
 
-		const bool hasSelectedFrame = std::any_of
-		(
-			frames.begin(),
-			frames.end(),
-			[](u8 v)
-			{
-				return v != 0;
-			}
-		);
+		const bool hasSelectedFrame = frames.Any();
 
 		if (removedNodes.empty() && !hasSelectedFrame)
 		{
@@ -1068,7 +1134,7 @@ namespace editor
 
 			for (u32 f = 0; f < tables.m_Sidecar.m_Frames.size(); ++f)
 			{
-				if (f < frames.size() && frames[f])
+				if (f < frames.Size() && frames[f])
 				{
 					continue;
 				}
@@ -1087,7 +1153,7 @@ namespace editor
 		BumpRevision(tables);
 	}
 
-	void DeleteAndReconnect(DocumentTables& tables, std::span<const u8> nodes)
+	void DeleteAndReconnect(DocumentTables& tables, const ui::SelectionBitset& nodes)
 	{
 		EnsureView(tables);
 		const std::vector<ui::LinkRow> reconnections =
@@ -1095,7 +1161,7 @@ namespace editor
 
 		std::vector<graph::NodeHandle> removedNodes;
 
-		for (u32 node = 0; node < tables.m_View.m_NodeHandles.size() && node < nodes.size(); ++node)
+		for (u32 node = 0; node < tables.m_View.m_NodeHandles.size() && node < nodes.Size(); ++node)
 		{
 			if (nodes[node])
 			{
@@ -1132,12 +1198,12 @@ namespace editor
 		BumpRevision(tables);
 	}
 
-	void ToggleFlag(DocumentTables& tables, std::span<const u8> nodes, u32 flag)
+	void ToggleFlag(DocumentTables& tables, const ui::SelectionBitset& nodes, u32 flag)
 	{
 		EnsureView(tables);
 		undo::BeginStep(tables.m_Graph.m_History, flag == ui::NODE_BYPASSED ? "Bypass" : "Toggle");
 
-		for (u32 i = 0; i < tables.m_View.m_NodeHandles.size() && i < nodes.size(); ++i)
+		for (u32 i = 0; i < tables.m_View.m_NodeHandles.size() && i < nodes.Size(); ++i)
 		{
 			if (nodes[i])
 			{
@@ -1200,7 +1266,7 @@ namespace editor
 	void EditNodeFields(
 		DocumentTables& tables,
 		u32 node,
-		std::span<const u8> selection,
+		const ui::SelectionBitset& selection,
 		std::span<const ui::FieldEdit> edits
 	)
 	{
@@ -1219,7 +1285,7 @@ namespace editor
 		{
 			liveSlots.push_back(tables.m_View.m_NodeHandles[i].m_Index);
 
-			if (i < selection.size() && selection[i])
+			if (i < selection.Size() && selection[i])
 			{
 				selectedSlots.push_back(tables.m_View.m_NodeHandles[i].m_Index);
 			}
@@ -1303,7 +1369,7 @@ namespace editor
 		ui::SetRowComponent(tables.m_Sidecar.m_Sockets[slot], component, value);
 		RecordSocketRow(tables, slot, before);
 		EndEditStep(tables);
-		BumpRevision(tables);
+		BumpValueRevision(tables, { &socket, 1 });
 	}
 
 	void SetSocketColor(DocumentTables& tables, u32 socket, const ui::ColorRgba& color)
@@ -1324,17 +1390,17 @@ namespace editor
 		tables.m_Sidecar.m_Sockets[slot].m_Color = color;
 		RecordSocketRow(tables, slot, before);
 		EndEditStep(tables);
-		BumpRevision(tables);
+		BumpValueRevision(tables, { &socket, 1 });
 	}
 
-	void WrapInFrame(DocumentTables& tables, std::span<const u8> nodes, const char* title)
+	void WrapInFrame(DocumentTables& tables, const ui::SelectionBitset& nodes, const char* title)
 	{
 		const ui::GraphView view = MakeGraphView(tables);
 		const std::vector<u8> isSocketLinked = ui::FindLinkedSockets(view);
 		bool have = false;
 		ui::Rect box{};
 
-		for (u32 i = 0; i < tables.m_View.m_Nodes.size() && i < nodes.size(); ++i)
+		for (u32 i = 0; i < tables.m_View.m_Nodes.size() && i < nodes.Size(); ++i)
 		{
 			if (!nodes[i])
 			{
@@ -1390,7 +1456,15 @@ namespace editor
 		}
 
 		EndEditStep(tables);
-		BumpRevision(tables);
+		std::vector<u32> viewSockets;
+		viewSockets.reserve(resets.size());
+
+		for (const SocketReset& reset : resets)
+		{
+			viewSockets.push_back(reset.m_Socket);
+		}
+
+		BumpValueRevision(tables, viewSockets);
 	}
 
 	void ResetSocketComponent(DocumentTables& tables, const SocketReset& reset, u32 component)
@@ -1402,7 +1476,7 @@ namespace editor
 		ApplyDefaultComponent(*reset.m_Declaration, component, tables.m_Sidecar.m_Sockets[slot]);
 		RecordSocketRow(tables, slot, before);
 		EndEditStep(tables);
-		BumpRevision(tables);
+		BumpValueRevision(tables, { &reset.m_Socket, 1 });
 	}
 
 	// ---- Navigation ------------------------------------------------------------------------------------------------------

@@ -10,66 +10,66 @@
 #include "Undo/HistoryRows.h"
 #include "Undo/UndoHistory.h"
 
-namespace editor
+namespace
 {
-	namespace
+	constexpr f32 COLUMN_WIDTH = 16.0f;  // pixels between two branch columns
+	constexpr f32 DOT_RADIUS = 4.5f;
+	constexpr f32 LINE_THICKNESS = 1.5f;
+	constexpr u64 MILLISECONDS_PER_SECOND = 1000;
+	constexpr u64 SECONDS_PER_MINUTE = 60;
+	constexpr u64 SECONDS_PER_HOUR = 3600;
+	constexpr f64 BYTES_PER_MIB = 1024.0 * 1024.0;
+
+	// The graph sizes at the UI scale (UI/Theme.h).
+	f32 ColumnWidth()
 	{
-		constexpr f32 COLUMN_WIDTH = 16.0f;  // pixels between two branch columns
-		constexpr f32 DOT_RADIUS = 4.5f;
-		constexpr f32 LINE_THICKNESS = 1.5f;
-		constexpr u64 MILLISECONDS_PER_SECOND = 1000;
-		constexpr u64 SECONDS_PER_MINUTE = 60;
-		constexpr u64 SECONDS_PER_HOUR = 3600;
-		constexpr f64 BYTES_PER_MIB = 1024.0 * 1024.0;
+		return ui::Scaled(COLUMN_WIDTH);
+	}
 
-		// The graph sizes at the UI scale (UI/Theme.h).
-		f32 ColumnWidth()
-		{
-			return ui::Scaled(COLUMN_WIDTH);
-		}
+	f32 DotRadius()
+	{
+		return ui::Scaled(DOT_RADIUS);
+	}
 
-		f32 DotRadius()
-		{
-			return ui::Scaled(DOT_RADIUS);
-		}
-
-		f32 LineThickness()
-		{
-			return ui::Scaled(LINE_THICKNESS);
-		}
+	f32 LineThickness()
+	{
+		return ui::Scaled(LINE_THICKNESS);
+	}
 
 // "12 s", "4 min", "2 h": how long ago a step was made.
-		void FormatAge(char* text, std::size_t size, u64 ageMs)
+	void FormatAge(char* text, std::size_t size, u64 ageMs)
+	{
+		const u64 seconds = ageMs / MILLISECONDS_PER_SECOND;
+
+		if (seconds < SECONDS_PER_MINUTE)
 		{
-			const u64 seconds = ageMs / MILLISECONDS_PER_SECOND;
-
-			if (seconds < SECONDS_PER_MINUTE)
-			{
-				std::snprintf(text, size, "%llu s", static_cast<unsigned long long>(seconds));
-			}
-			else if (seconds < SECONDS_PER_HOUR)
-			{
-				std::snprintf
-				(
-					text,
-					size,
-					"%llu min",
-					static_cast<unsigned long long>(seconds / SECONDS_PER_MINUTE)
-				);
-			}
-			else
-			{
-				std::snprintf
-				(
-					text,
-					size,
-					"%llu h",
-					static_cast<unsigned long long>(seconds / SECONDS_PER_HOUR)
-				);
-			}
+			std::snprintf(text, size, "%llu s", static_cast<unsigned long long>(seconds));
 		}
-	}  // namespace
+		else if (seconds < SECONDS_PER_HOUR)
+		{
+			std::snprintf
+			(
+				text,
+				size,
+				"%llu min",
+				static_cast<unsigned long long>(seconds / SECONDS_PER_MINUTE)
+			);
+		}
+		else
+		{
+			std::snprintf
+			(
+				text,
+				size,
+				"%llu h",
+				static_cast<unsigned long long>(seconds / SECONDS_PER_HOUR)
+			);
+		}
+	}
+}  // namespace
 
+namespace editor
+{
 	HistoryPanelResult DrawHistoryPanel(
 		const undo::UndoHistory& history,
 		undo::HistoryLayout& layout

@@ -48,62 +48,124 @@ namespace
 		}
 	}
 
-	// Whether a link from `outputSocket` to `inputSocket` closes a cycle among the links of `view`: the node of the input
-	// is the node of the output, or leads to it already. Both sockets belong to nodes of the view.
-	bool ClosesCycle(const ui::GraphView& view, u32 outputSocket, u32 inputSocket)
+	// The links of a view as node adjacency, for cycle checks: the node that owns each socket, the nodes each node feeds and the
+	// output feeding each input. Built in O(N + L) once; a batch of checks (a paste) shares one and keeps it current with
+	// ReplaceLink, instead of building it again for every link.
+	class LinkCycleIndex
 	{
-		std::vector<u32> socketNodes(view.m_Sockets.size(), ui::INVALID_INDEX);
-
-		for (u32 node = 0; node < view.m_Nodes.size(); ++node)
+	public:
+		explicit LinkCycleIndex(const ui::GraphView& view)
+			: m_SocketNodes(view.m_Sockets.size(), ui::INVALID_INDEX)
+			, m_InputSources(view.m_Sockets.size(), ui::INVALID_INDEX)
+			, m_Downstream(view.m_Nodes.size())
 		{
-			const ui::NodeRow& row = view.m_Nodes[node];
-			const u32 socketCount = static_cast<u32>(row.m_OutputCount) + row.m_InputCount;
-
-			for (u32 socket = row.m_FirstSocket; socket < row.m_FirstSocket + socketCount; ++socket)
+			for (u32 node = 0; node < view.m_Nodes.size(); ++node)
 			{
-				socketNodes[socket] = node;
-			}
-		}
+				const ui::NodeRow& row = view.m_Nodes[node];
+				const u32 socketCount = static_cast<u32>(row.m_OutputCount) + row.m_InputCount;
 
-		std::vector<std::vector<u32>> downstreamNodes(view.m_Nodes.size());
-
-		for (const ui::LinkRow& link : view.m_Links)
-		{
-			downstreamNodes[socketNodes[link.m_FromSocket]].push_back(socketNodes[link.m_ToSocket]);
-		}
-
-		std::vector<u8> isReached(view.m_Nodes.size(), 0);
-		std::vector<u32> pendingNodes = { socketNodes[inputSocket] };
-		isReached[pendingNodes.back()] = 1;
-
-		while (!pendingNodes.empty())
-		{
-			const u32 node = pendingNodes.back();
-			pendingNodes.pop_back();
-
-			if (node == socketNodes[outputSocket])
-			{
-				return true;
-			}
-
-			for (const u32 next : downstreamNodes[node])
-			{
-				if (!isReached[next])
+				for (u32 socket = row.m_FirstSocket; socket < row.m_FirstSocket + socketCount;
+					 ++socket)
 				{
-					isReached[next] = 1;
-					pendingNodes.push_back(next);
+					m_SocketNodes[socket] = node;
 				}
 			}
+
+			for (const ui::LinkRow& link : view.m_Links)
+			{
+				m_Downstream[m_SocketNodes[link.m_FromSocket]].push_back
+				(
+					m_SocketNodes[link.m_ToSocket]
+				);
+
+				m_InputSources[link.m_ToSocket] = link.m_FromSocket;
+			}
 		}
 
-		return false;
-	}
+		// True when a link from `outputSocket` to `inputSocket` closes a cycle: the node of the input is the node of the output,
+		// or leads to it already. Both sockets belong to nodes of the view.
+		bool ClosesCycle(u32 outputSocket, u32 inputSocket)
+		{
+			const u32 target = m_SocketNodes[outputSocket];
+			const u32 start = m_SocketNodes[inputSocket];
+
+			// a node that feeds nothing (a freshly pasted node, usually) reaches only itself: no traversal
+			if (m_Downstream[start].empty())
+			{
+				return start == target;
+			}
+
+			// a new stamp empties the reached set in O(1); the array is cleared only when the counter wraps
+			if (++m_VisitStamp == 0)
+			{
+				m_IsReached.assign(m_Downstream.size(), 0);
+				m_VisitStamp = 1;
+			}
+
+			m_IsReached.resize(m_Downstream.size(), 0);
+			m_PendingNodes.assign(1, start);
+			m_IsReached[start] = m_VisitStamp;
+
+			while (!m_PendingNodes.empty())
+			{
+				const u32 node = m_PendingNodes.back();
+				m_PendingNodes.pop_back();
+
+				if (node == target)
+				{
+					return true;
+				}
+
+				for (const u32 next : m_Downstream[node])
+				{
+					if (m_IsReached[next] != m_VisitStamp)
+					{
+						m_IsReached[next] = m_VisitStamp;
+						m_PendingNodes.push_back(next);
+					}
+				}
+			}
+
+			return false;
+		}
+
+		// True when a link already feeds `inputSocket`.
+		bool HasLinkInto(u32 inputSocket) const
+		{
+			return m_InputSources[inputSocket] != ui::INVALID_INDEX;
+		}
+
+		// Records a link from `outputSocket` to `inputSocket` in place of the one that fed the input.
+		void ReplaceLink(u32 outputSocket, u32 inputSocket)
+		{
+			const u32 oldSource = m_InputSources[inputSocket];
+
+			if (oldSource != ui::INVALID_INDEX)
+			{
+				std::vector<u32>& oldTargets = m_Downstream[m_SocketNodes[oldSource]];
+				oldTargets.erase(std::ranges::find(oldTargets, m_SocketNodes[inputSocket]));
+			}
+
+			m_Downstream[m_SocketNodes[outputSocket]].push_back(m_SocketNodes[inputSocket]);
+			m_InputSources[inputSocket] = outputSocket;
+		}
+
+	private:
+		std::vector<u32> m_SocketNodes;
+		std::vector<u32> m_InputSources; // per socket: the output feeding it, or ui::INVALID_INDEX
+		std::vector<std::vector<u32>> m_Downstream;
+		// scratch of ClosesCycle, kept so a batch of checks reuses it
+		// per node: the m_VisitStamp of the last search that reached it
+		std::vector<u32> m_IsReached;
+		u32 m_VisitStamp = 0;
+		std::vector<u32> m_PendingNodes;
+	};
 
 	// The link rule of the document, as engine::graph applies it: the types fit and the link closes no cycle.
 	bool CanAddLink(const ui::GraphView& view, u32 outputSocket, u32 inputSocket)
 	{
 		return ui::CanConnectSockets(view, outputSocket, inputSocket) &&
-			!ClosesCycle(view, outputSocket, inputSocket);
+			!LinkCycleIndex(view).ClosesCycle(outputSocket, inputSocket);
 	}
 
 	template <typename T>
@@ -388,29 +450,47 @@ namespace editor
 			));
 		}
 
+		// one adjacency for the whole paste, kept current as links are added: O(N + L), not O(N + L) per pasted link
+		LinkCycleIndex cycleIndex(View());
+
+		// Adds one pasted link when its sockets exist, its types fit and it closes no cycle.
+		const auto tryAddLink = [&](const InsertedLink& link)
+		{
+			if (link.m_FromNode >= result.m_Nodes.size() || link.m_ToNode >= result.m_Nodes.size())
+			{
+				return false;
+			}
+
+			const ui::NodeRow& from = m_Rows.m_Nodes[result.m_Nodes[link.m_FromNode]];
+			const ui::NodeRow& to = m_Rows.m_Nodes[result.m_Nodes[link.m_ToNode]];
+			const u32 output = from.m_FirstSocket + link.m_FromOutput;
+			const u32 input = to.m_FirstSocket + to.m_OutputCount + link.m_ToInput;
+
+			if (link.m_FromOutput >= from.m_OutputCount || link.m_ToInput >= to.m_InputCount ||
+				!ui::CanConnectSockets(View(), output, input) ||
+				cycleIndex.ClosesCycle(output, input))
+			{
+				return false;
+			}
+
+			// an input nothing feeds yet (the usual case in a paste) has no old link to search for and erase
+			if (cycleIndex.HasLinkInto(input))
+			{
+				ReplaceInputLink(output, input);
+			}
+			else
+			{
+				m_Rows.m_Links.push_back({ .m_FromSocket = output, .m_ToSocket = input });
+			}
+
+			cycleIndex.ReplaceLink(output, input);
+
+			return true;
+		};
+
 		for (const InsertedLink& link : insertion.m_Links)
 		{
-			bool isAdded = false;
-
-			if (link.m_FromNode < result.m_Nodes.size() && link.m_ToNode < result.m_Nodes.size())
-			{
-				const ui::NodeRow& from = m_Rows.m_Nodes[result.m_Nodes[link.m_FromNode]];
-				const ui::NodeRow& to = m_Rows.m_Nodes[result.m_Nodes[link.m_ToNode]];
-				const u32 output = from.m_FirstSocket + link.m_FromOutput;
-				const u32 input = to.m_FirstSocket + to.m_OutputCount + link.m_ToInput;
-
-				if (link.m_FromOutput < from.m_OutputCount && link.m_ToInput < to.m_InputCount &&
-					CanAddLink(View(), output, input))
-				{
-					ReplaceInputLink(output, input);
-					isAdded = true;
-				}
-			}
-
-			if (!isAdded)
-			{
-				++result.m_RefusedLinkCount;
-			}
+			result.m_RefusedLinkCount += tryAddLink(link) ? 0 : 1;
 		}
 
 		return result;
@@ -601,30 +681,14 @@ namespace editor
 	}
 
 	void MockDocument::RemoveSelection(
-		std::span<const u8> nodes,
-		std::span<const u8> frames,
+		const ui::SelectionBitset& nodes,
+		const ui::SelectionBitset& frames,
 		const char* undoLabel
 	)
 	{
-		const bool hasSelectedNode = std::any_of
-		(
-			nodes.begin(),
-			nodes.end(),
-			[](u8 v)
-			{
-				return v != 0;
-			}
-		);
+		const bool hasSelectedNode = nodes.Any();
 
-		const bool hasSelectedFrame = std::any_of
-		(
-			frames.begin(),
-			frames.end(),
-			[](u8 v)
-			{
-				return v != 0;
-			}
-		);
+		const bool hasSelectedFrame = frames.Any();
 
 		if (!hasSelectedNode && !hasSelectedFrame)
 		{
@@ -635,17 +699,9 @@ namespace editor
 		RemoveRows(nodes, frames);
 	}
 
-	void MockDocument::DeleteAndReconnect(std::span<const u8> nodes)
+	void MockDocument::DeleteAndReconnect(const ui::SelectionBitset& nodes)
 	{
-		const bool hasSelectedNode = std::any_of
-		(
-			nodes.begin(),
-			nodes.end(),
-			[](u8 v)
-			{
-				return v != 0;
-			}
-		);
+		const bool hasSelectedNode = nodes.Any();
 
 		if (!hasSelectedNode)
 		{
@@ -664,14 +720,17 @@ namespace editor
 		RemoveRows(nodes, {});
 	}
 
-	void MockDocument::RemoveRows(std::span<const u8> nodes, std::span<const u8> frames)
+	void MockDocument::RemoveRows(
+		const ui::SelectionBitset& nodes,
+		const ui::SelectionBitset& frames
+	)
 	{
 		MockGraphRows remaining;
 		std::vector<u32> socketMap(m_Rows.m_Sockets.size(), ui::INVALID_INDEX);
 
 		for (u32 i = 0; i < m_Rows.m_Nodes.size(); ++i)
 		{
-			if (i < nodes.size() && nodes[i])
+			if (i < nodes.Size() && nodes[i])
 			{
 				continue;
 			}
@@ -704,7 +763,7 @@ namespace editor
 
 		for (u32 f = 0; f < m_Rows.m_Frames.size(); ++f)
 		{
-			if (f < frames.size() && frames[f])
+			if (f < frames.Size() && frames[f])
 			{
 				continue;
 			}
@@ -717,11 +776,11 @@ namespace editor
 		RebindFrameTitles();
 	}
 
-	void MockDocument::ToggleFlag(std::span<const u8> nodes, u32 flag)
+	void MockDocument::ToggleFlag(const ui::SelectionBitset& nodes, u32 flag)
 	{
 		const EditScope edit(*this, flag == ui::NODE_BYPASSED ? "Bypass" : "Toggle");
 
-		for (u32 i = 0; i < m_Rows.m_Nodes.size() && i < nodes.size(); ++i)
+		for (u32 i = 0; i < m_Rows.m_Nodes.size() && i < nodes.Size(); ++i)
 		{
 			if (nodes[i])
 			{
@@ -760,7 +819,7 @@ namespace editor
 
 	void MockDocument::EditNodeFields(
 		u32 node,
-		std::span<const u8> selection,
+		const ui::SelectionBitset& selection,
 		std::span<const ui::FieldEdit> edits
 	)
 	{
@@ -776,7 +835,7 @@ namespace editor
 		{
 			liveNodes[i] = i;
 
-			if (i < selection.size() && selection[i])
+			if (i < selection.Size() && selection[i])
 			{
 				selectedNodes.push_back(i);
 			}
@@ -827,34 +886,20 @@ namespace editor
 	void MockDocument::ResetSocketsToDefault(std::span<const u32> sockets)
 	{
 		const ui::GraphView view = View();
-		std::vector<u32> changedSockets;
+		// The defaults are read before the edit begins: it changes the rows the view shows.
+		std::vector<SocketDefault> defaults;
+		FindResettableSockets(*this, view, sockets, defaults);
 
-		for (u32 socket : sockets)
-		{
-			if (CanResetSocket(*this, view, socket))
-			{
-				changedSockets.push_back(socket);
-			}
-		}
-
-		if (changedSockets.empty())
+		if (defaults.empty())
 		{
 			return;
 		}
 
-		// The defaults are read before the edit begins: it changes the rows the view shows.
-		std::vector<const SocketDeclaration*> declarations;
-
-		for (u32 socket : changedSockets)
-		{
-			declarations.push_back(FindInputDefault(*this, view, socket));
-		}
-
 		const EditScope edit(*this, "Reset to default");
 
-		for (std::size_t i = 0; i < changedSockets.size(); ++i)
+		for (const SocketDefault& entry : defaults)
 		{
-			ApplyDefaultValue(*declarations[i], m_Rows.m_Sockets[changedSockets[i]]);
+			ApplyDefaultValue(*entry.m_Declaration, m_Rows.m_Sockets[entry.m_Socket]);
 		}
 	}
 
@@ -873,14 +918,14 @@ namespace editor
 		ApplyDefaultComponent(declaration, component, m_Rows.m_Sockets[socket]);
 	}
 
-	void MockDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
+	void MockDocument::WrapInFrame(const ui::SelectionBitset& nodes, const char* title)
 	{
 		const ui::GraphView view = View();
 		const std::vector<u8> isSocketLinked = ui::FindLinkedSockets(view);
 		bool hasBounds = false;
 		ui::Rect bounds{};
 
-		for (u32 i = 0; i < m_Rows.m_Nodes.size() && i < nodes.size(); ++i)
+		for (u32 i = 0; i < m_Rows.m_Nodes.size() && i < nodes.Size(); ++i)
 		{
 			if (!nodes[i])
 			{

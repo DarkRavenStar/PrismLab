@@ -16,6 +16,7 @@
 #include "Render/MaterialCompile.h"
 #include "UI/GraphView.h"
 #include "UI/Inspector.h"
+#include "UI/SelectionBitset.h"
 
 namespace undo
 {
@@ -261,19 +262,19 @@ namespace editor
 		// literal). With nothing marked there is no step.
 		virtual void RemoveSelection
 		(
-			std::span<const u8> nodes,
-			std::span<const u8> frames,
+			const ui::SelectionBitset& nodes,
+			const ui::SelectionBitset& frames,
 			const char* undoLabel
 		) = 0;
-		void DeleteSelection(std::span<const u8> nodes, std::span<const u8> frames)
+		void DeleteSelection(const ui::SelectionBitset& nodes, const ui::SelectionBitset& frames)
 		{
 			RemoveSelection(nodes, frames, DELETE_STEP_LABEL);
 		}
 		// Removes the marked nodes with their links and adds the links of PlanReconnections, all as one undo step
 		// (DELETE_AND_RECONNECT_STEP_LABEL). Frames stay. With nothing marked there is no step.
-		virtual void DeleteAndReconnect(std::span<const u8> nodes) = 0;
+		virtual void DeleteAndReconnect(const ui::SelectionBitset& nodes) = 0;
 
-		virtual void ToggleFlag(std::span<const u8> nodes, u32 flag) = 0;
+		virtual void ToggleFlag(const ui::SelectionBitset& nodes, u32 flag) = 0;
 
 		virtual void SetActiveNode(u32 node) = 0;
 
@@ -285,7 +286,7 @@ namespace editor
 		virtual void EditNodeFields
 		(
 			u32 node,
-			std::span<const u8> selection,
+			const ui::SelectionBitset& selection,
 			std::span<const ui::FieldEdit> edits
 		) = 0;
 
@@ -307,7 +308,7 @@ namespace editor
 		// step, and none when CanResetSocketComponent refuses it.
 		virtual void ResetSocketComponent(u32 socket, u32 component) = 0;
 
-		virtual void WrapInFrame(std::span<const u8> nodes, const char* title) = 0;
+		virtual void WrapInFrame(const ui::SelectionBitset& nodes, const char* title) = 0;
 
 		virtual bool CanUndo() const = 0;
 
@@ -346,6 +347,24 @@ namespace editor
 		const IDocument& document,
 		const ui::GraphView& view,
 		u32 socket
+	);
+
+	// An input of the view and the default its node type declares for it.
+	struct SocketDefault
+	{
+		u32 m_Socket = 0xffffffffu; // no socket
+		const SocketDeclaration* m_Declaration = nullptr;
+	};
+
+	// The inputs of `sockets` that CanResetSocket accepts, in the order given, with their declared defaults. One search per
+	// socket for its node and a single pass over the links for the whole batch: O(K log N + L log K), not the O(K (N + L)) of
+	// calling FindInputDefault and CanResetSocket for each. `resettable` is cleared first; its capacity is reused.
+	void FindResettableSockets
+	(
+		const IDocument& document,
+		const ui::GraphView& view,
+		std::span<const u32> sockets,
+		std::vector<SocketDefault>& resettable
 	);
 
 	// True when the input is unlinked and holds something else than that default.
@@ -410,7 +429,7 @@ namespace editor
 	std::vector<ui::LinkRow> PlanReconnections
 	(
 		const ui::GraphView& view,
-		std::span<const u8> removedNodes
+		const ui::SelectionBitset& removedNodes
 	);
 
 	// The rows of one node that is not in a document yet: its row, without a socket offset and a key, and its sockets.

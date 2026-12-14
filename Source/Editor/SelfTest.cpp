@@ -923,7 +923,7 @@ namespace
 
 		for (u32 node : nodes)
 		{
-			context.m_Workspace.m_Canvas.m_IsNodeSelected[node] = 1;
+			context.m_Workspace.m_Canvas.m_IsNodeSelected.Set(node);
 		}
 	}
 
@@ -1366,7 +1366,7 @@ namespace
 		{
 			RememberMixFactor(context, 0.85f);
 			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = 100.0f, .y = 60.0f };
-			context.m_Workspace.m_Canvas.m_IsNodeSelected[SCENE_PRINCIPLED_NODE] = 1;
+			context.m_Workspace.m_Canvas.m_IsNodeSelected.Set(SCENE_PRINCIPLED_NODE);
 			context.m_Io.AddKeyEvent(ImGuiMod_Shift, true);
 		}
 
@@ -2610,13 +2610,7 @@ namespace
 			context.m_Workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed ? 1 : 0
 		);
 
-		for (u32 node = 0; node < canvas.m_IsNodeSelected.size(); ++node)
-		{
-			if (canvas.m_IsNodeSelected[node] != 0)
-			{
-				std::printf("    selected node %u\n", node);
-			}
-		}
+		canvas.m_IsNodeSelected.ForEachSetBit([](u32 node) { std::printf("    selected node %u\n", node); });
 	}
 
 	void PreUndoAddedNodeSelection(TestContext& context, i32 caseFrame)
@@ -3229,7 +3223,7 @@ namespace
 
 		for (u32 index = 0; index < view.m_Nodes.size(); ++index)
 		{
-			if (index < canvas.m_IsNodeSelected.size() && canvas.m_IsNodeSelected[index] &&
+			if (index < canvas.m_IsNodeSelected.Size() && canvas.m_IsNodeSelected[index] &&
 				std::strcmp(view.m_Nodes[index].m_Title, "Value") == 0)
 			{
 				isValueSelected = true;

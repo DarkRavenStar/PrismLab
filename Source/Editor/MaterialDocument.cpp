@@ -869,7 +869,7 @@ namespace editor
 		}
 
 		document->SetActiveNode(output);
-		const std::vector<u8> baseColorNodes = { 1, 1, 1, 1, 1, 0, 0, 0 };
+		const ui::SelectionBitset baseColorNodes = { 1, 1, 1, 1, 1, 0, 0, 0 };
 		document->WrapInFrame(baseColorNodes, "Base colour");
 		document->ResetHistory();
 

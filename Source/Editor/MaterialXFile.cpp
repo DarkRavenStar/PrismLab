@@ -10,49 +10,53 @@
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
+namespace
+{
+	using editor::LogLevel;
+	using editor::MaterialDocument;
+	using editor::Workspace;
+
+	// documents keep the pointer
+	const char* const IMPORTED_DOCUMENT_NAME = "Material: imported MaterialX";
+
+	MaterialDocument* AsMaterialDocument(Workspace& workspace)
+	{
+		return dynamic_cast<MaterialDocument*>(workspace.m_Document.get());
+	}
+
+	void LogReport(Workspace& workspace, const char* label, const material::Report& report)
+	{
+		for (const material::Message& message : report.m_Messages)
+		{
+			LogLevel level = LogLevel::INFO;
+
+			if (message.m_Severity == material::Severity::ERROR)
+			{
+				level = LogLevel::ERR;
+			}
+			else if (message.m_Severity == material::Severity::WARNING)
+			{
+				level = LogLevel::WARN;
+			}
+
+			LogToWorkspace(workspace, level, "MaterialX %s: %s", label, message.m_Text.c_str());
+		}
+	}
+
+	bool ReadFile(const char* path, std::string& text)
+	{
+		return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
+	}
+
+	bool WriteFile(const char* path, const std::string& text)
+	{
+		return platform::WriteFileAtomically(path, std::string_view(text)) ==
+			platform::PlatformStatus::OK;
+	}
+}  // namespace
+
 namespace editor
 {
-	namespace
-	{
-		// documents keep the pointer
-		const char* const IMPORTED_DOCUMENT_NAME = "Material: imported MaterialX";
-
-		MaterialDocument* AsMaterialDocument(Workspace& workspace)
-		{
-			return dynamic_cast<MaterialDocument*>(workspace.m_Document.get());
-		}
-
-		void LogReport(Workspace& workspace, const char* label, const material::Report& report)
-		{
-			for (const material::Message& message : report.m_Messages)
-			{
-				LogLevel level = LogLevel::INFO;
-
-				if (message.m_Severity == material::Severity::ERROR)
-				{
-					level = LogLevel::ERR;
-				}
-				else if (message.m_Severity == material::Severity::WARNING)
-				{
-					level = LogLevel::WARN;
-				}
-
-				LogToWorkspace(workspace, level, "MaterialX %s: %s", label, message.m_Text.c_str());
-			}
-		}
-
-		bool ReadFile(const char* path, std::string& text)
-		{
-			return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
-		}
-
-		bool WriteFile(const char* path, const std::string& text)
-		{
-			return platform::WriteFileAtomically(path, std::string_view(text)) ==
-				platform::PlatformStatus::OK;
-		}
-	}  // namespace
-
 	bool CanExportMaterialX(const Workspace& workspace)
 	{
 		return workspace.m_Document &&

@@ -16,121 +16,119 @@
 
 #include "FontLoaders.h"
 
-namespace ui
+namespace
 {
-	namespace
+	// FT_Memory callbacks onto one core::Allocator. FreeType frees without a size, so the blocks carry their own (AllocateUnsized).
+	core::Allocator& AllocatorOf(FT_Memory memory)
 	{
-		// FT_Memory callbacks onto one core::Allocator. FreeType frees without a size, so the blocks carry their own (AllocateUnsized).
-		core::Allocator& AllocatorOf(FT_Memory memory)
+		return *static_cast<core::Allocator*>(memory->user);
+	}
+
+	void* AllocateBlock(FT_Memory memory, long size)
+	{
+		return core::AllocateUnsized(AllocatorOf(memory), static_cast<u64>(size));
+	}
+
+	void FreeBlock(FT_Memory memory, void* block)
+	{
+		core::FreeUnsized(AllocatorOf(memory), block);
+	}
+
+	void* ReallocateBlock(FT_Memory memory, long currentSize, long newSize, void* block)
+	{
+		MARK_UNUSED(currentSize);
+
+		return core::ReallocateUnsized(AllocatorOf(memory), block, static_cast<u64>(newSize));
+	}
+
+	struct ShapeBuilder
+	{
+		msdfgen::Shape* m_Shape = nullptr;
+		msdfgen::Contour* m_Contour = nullptr;
+		msdfgen::Point2 m_Position;
+		f64 m_EmScale = 1.0;
+	};
+
+	msdfgen::Point2 ToPoint(const FT_Vector* vector, f64 emScale)
+	{
+		return msdfgen::Point2
+		(
+			static_cast<double>(vector->x) * emScale,
+			static_cast<double>(vector->y) * emScale
+		);
+	}
+
+	int MoveTo(const FT_Vector* to, void* user)
+	{
+		ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
+		builder.m_Contour = &builder.m_Shape->addContour();
+		builder.m_Position = ToPoint(to, builder.m_EmScale);
+
+		return 0;
+	}
+
+	int LineTo(const FT_Vector* to, void* user)
+	{
+		ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
+		const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
+
+		if (builder.m_Contour != nullptr && !(target == builder.m_Position))
 		{
-			return *static_cast<core::Allocator*>(memory->user);
+			builder.m_Contour->addEdge(msdfgen::EdgeHolder(builder.m_Position, target));
 		}
 
-		void* AllocateBlock(FT_Memory memory, long size)
-		{
-			return core::AllocateUnsized(AllocatorOf(memory), static_cast<u64>(size));
-		}
+		builder.m_Position = target;
 
-		void FreeBlock(FT_Memory memory, void* block)
-		{
-			core::FreeUnsized(AllocatorOf(memory), block);
-		}
+		return 0;
+	}
 
-		void* ReallocateBlock(FT_Memory memory, long currentSize, long newSize, void* block)
-		{
-			MARK_UNUSED(currentSize);
+	int ConicTo(const FT_Vector* control, const FT_Vector* to, void* user)
+	{
+		ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
+		const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
 
-			return core::ReallocateUnsized(AllocatorOf(memory), block, static_cast<u64>(newSize));
-		}
-
-		struct ShapeBuilder
+		if (builder.m_Contour != nullptr)
 		{
-			msdfgen::Shape* m_Shape = nullptr;
-			msdfgen::Contour* m_Contour = nullptr;
-			msdfgen::Point2 m_Position;
-			f64 m_EmScale = 1.0;
-		};
-
-		msdfgen::Point2 ToPoint(const FT_Vector* vector, f64 emScale)
-		{
-			return msdfgen::Point2
+			builder.m_Contour->addEdge
 			(
-				static_cast<double>(vector->x) * emScale,
-				static_cast<double>(vector->y) * emScale
+				msdfgen::EdgeHolder(builder.m_Position, ToPoint(control, builder.m_EmScale), target)
 			);
 		}
 
-		int MoveTo(const FT_Vector* to, void* user)
-		{
-			ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
-			builder.m_Contour = &builder.m_Shape->addContour();
-			builder.m_Position = ToPoint(to, builder.m_EmScale);
+		builder.m_Position = target;
 
-			return 0;
+		return 0;
+	}
+
+	int CubicTo(
+		const FT_Vector* control1,
+		const FT_Vector* control2,
+		const FT_Vector* to,
+		void* user
+	)
+	{
+		ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
+		const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
+
+		if (builder.m_Contour != nullptr)
+		{
+			builder.m_Contour->addEdge(msdfgen::EdgeHolder
+			(
+				builder.m_Position,
+				ToPoint(control1, builder.m_EmScale),
+				ToPoint(control2, builder.m_EmScale),
+				target
+			));
 		}
 
-		int LineTo(const FT_Vector* to, void* user)
-		{
-			ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
-			const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
+		builder.m_Position = target;
 
-			if (builder.m_Contour != nullptr && !(target == builder.m_Position))
-			{
-				builder.m_Contour->addEdge(msdfgen::EdgeHolder(builder.m_Position, target));
-			}
+		return 0;
+	}
+} // namespace
 
-			builder.m_Position = target;
-
-			return 0;
-		}
-
-		int ConicTo(const FT_Vector* control, const FT_Vector* to, void* user)
-		{
-			ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
-			const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
-
-			if (builder.m_Contour != nullptr)
-			{
-				builder.m_Contour->addEdge(msdfgen::EdgeHolder
-				(
-					builder.m_Position,
-					ToPoint(control, builder.m_EmScale),
-					target
-				));
-			}
-
-			builder.m_Position = target;
-
-			return 0;
-		}
-
-		int CubicTo(
-			const FT_Vector* control1,
-			const FT_Vector* control2,
-			const FT_Vector* to,
-			void* user
-		)
-		{
-			ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
-			const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
-
-			if (builder.m_Contour != nullptr)
-			{
-				builder.m_Contour->addEdge(msdfgen::EdgeHolder
-				(
-					builder.m_Position,
-					ToPoint(control1, builder.m_EmScale),
-					ToPoint(control2, builder.m_EmScale),
-					target
-				));
-			}
-
-			builder.m_Position = target;
-
-			return 0;
-		}
-	} // namespace
-
+namespace ui
+{
 	bool LoadFontWithFreeType(
 		const void* fontData,
 		size_t fontSize,

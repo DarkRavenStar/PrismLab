@@ -164,7 +164,7 @@ TEST_CASE("UiDragOffsetMovesOnlySelectedNodes")
 	const TinyGraph g = MakeTinyGraph();
 	ui::CanvasState state;
 	ui::ComputeLayout(state, g.View());
-	state.m_IsNodeSelected[0] = 1;
+	state.m_IsNodeSelected.Set(0);
 	state.m_DragType = ui::DragType::MOVE;
 	state.m_DragDelta = { .x = 30.0f, .y = 12.0f };
 	ui::ComputeLayout(state, g.View());
@@ -497,4 +497,113 @@ TEST_CASE("UiContextsKeepTheirOwnFonts")
 	REQUIRE(contextA.m_Fonts.m_MsdfRegular == backend);
 	ui::SetMsdfText(contextA, nullptr, nullptr, nullptr);
 	CHECK(contextA.m_Fonts.m_MsdfRegular == nullptr);
+}
+
+TEST_CASE("SelectionBitset: set, clear, toggle and count")
+{
+	ui::SelectionBitset bits;
+	bits.Resize(70);
+	CHECK(bits.Size() == 70);
+	CHECK(!bits.Any());
+	CHECK(bits.Count() == 0);
+
+	bits.Set(0);
+	bits.Set(63);
+	bits.Set(64);
+	bits.Set(69);
+	CHECK(bits.Count() == 4);
+	CHECK(bits.Test(63));
+	CHECK(bits[64]);
+	CHECK(!bits.Test(1));
+
+	bits.Clear(63);
+	bits.Toggle(1);
+	bits.Toggle(69);
+	CHECK(!bits.Test(63));
+	CHECK(bits.Test(1));
+	CHECK(!bits.Test(69));
+	CHECK(bits.Count() == 3);
+
+	bits.Set(2, true);
+	bits.Set(2, false);
+	CHECK(!bits.Test(2));
+
+	// out of range: reads are false and writes are ignored
+	CHECK(!bits.Test(70));
+	bits.Set(70);
+	bits.Toggle(1000);
+	CHECK(bits.Count() == 3);
+
+	bits.ClearAll();
+	CHECK(bits.Size() == 70);
+	CHECK(!bits.Any());
+}
+
+TEST_CASE("SelectionBitset: ForEachSetBit visits ascending across word boundaries")
+{
+	ui::SelectionBitset bits;
+	bits.Resize(200);
+	const u32 expected[] = { 0, 1, 63, 64, 65, 127, 128, 199 };
+
+	for (const u32 index : expected)
+	{
+		bits.Set(index);
+	}
+
+	std::vector<u32> visited;
+	bits.ForEachSetBit([&visited](u32 index) { visited.push_back(index); });
+
+	CHECK(visited == std::vector<u32>(std::begin(expected), std::end(expected)));
+
+	std::vector<u32> collected;
+	bits.CollectSetBits(collected);
+	CHECK(collected == visited);
+
+	ui::SelectionBitset empty;
+	empty.Resize(500);
+	u32 count = 0;
+	empty.ForEachSetBit([&count](u32) { ++count; });
+
+	CHECK(count == 0);
+}
+
+TEST_CASE("SelectionBitset: resize keeps kept bits, clears new ones and masks the tail")
+{
+	ui::SelectionBitset bits;
+	bits.Assign(100, true);
+	CHECK(bits.Count() == 100);
+
+	bits.Resize(65);
+	CHECK(bits.Count() == 65);
+	CHECK(bits.Test(64));
+	CHECK(!bits.Test(65));
+
+	// growing back must not resurrect the bits that were cut off
+	bits.Resize(130);
+	CHECK(bits.Count() == 65);
+	CHECK(!bits.Test(100));
+	CHECK(!bits.Test(129));
+
+	bits.SetAll();
+	CHECK(bits.Count() == 130);
+
+	bits.Resize(0);
+	CHECK(bits.IsEmpty());
+	CHECK(bits.Count() == 0);
+
+	ui::SelectionBitset a = { 0, 1, 1 };
+	ui::SelectionBitset b;
+	b.Resize(3);
+	b.Set(1);
+	b.Set(2);
+	CHECK(a == b);
+	b.Toggle(0);
+	CHECK(!(a == b));
+
+	const std::vector<u8> bytes = { 0, 3, 0, 1 };
+	const ui::SelectionBitset fromBytes = bytes;
+	CHECK(fromBytes.Size() == 4);
+	CHECK(fromBytes.Count() == 2);
+	CHECK(fromBytes.Test(1));
+	CHECK(fromBytes.Test(3));
 }

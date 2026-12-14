@@ -185,13 +185,14 @@ namespace
 	}
 
 	// One mark per node of the view, set for the nodes in `nodes`.
-	std::vector<u8> MarkNodes(const IDocument& document, const std::vector<u32>& nodes)
+	ui::SelectionBitset MarkNodes(const IDocument& document, const std::vector<u32>& nodes)
 	{
-		std::vector<u8> marks(document.View().m_Nodes.size(), 0);
+		ui::SelectionBitset marks;
+		marks.Resize(static_cast<u32>(document.View().m_Nodes.size()));
 
 		for (const u32 node : nodes)
 		{
-			marks[node] = 1;
+			marks.Set(node);
 		}
 
 		return marks;
@@ -270,7 +271,7 @@ TEST_CASE("DocumentFileKeepsNodeSettings")
 	std::unique_ptr<MaterialDocument> document = MakePbr();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
-	const std::vector<u8> none;
+	const ui::SelectionBitset none;
 	const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
 	const ui::FieldEdit collapsed =
 		FlagEdit("m_IsCollapsed", offsetof(NodeSettings, m_IsCollapsed), false, true);
@@ -296,7 +297,7 @@ TEST_CASE("DocumentFileKeepsFrames")
 	std::unique_ptr<MaterialDocument> document = MakePbr();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
-	const std::vector<u8> selection = { 1, 1 };
+	const ui::SelectionBitset selection = { 1, 1 };
 	const size_t frameCount = document->View().m_Frames.size();
 	document->WrapInFrame(selection, "Kept frame");
 	REQUIRE(document->View().m_Frames.size() == frameCount + 1);
@@ -445,7 +446,7 @@ TEST_CASE("FieldEditsAreOneUndoStepPerDrag")
 {
 	std::unique_ptr<MaterialDocument> document = MakePbr();
 	REQUIRE(document != nullptr);
-	const std::vector<u8> none;
+	const ui::SelectionBitset none;
 	REQUIRE(!document->CanUndo());
 	const ui::FieldEdit first = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
 	document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&first, 1));
@@ -470,7 +471,7 @@ TEST_CASE("UndoPutsTheDefaultNodeWidthBack")
 		REQUIRE(document != nullptr);
 		REQUIRE(document->AddNode(0, { 0.0f, 0.0f }) == 0);
 		REQUIRE(document->View().m_Nodes[0].m_Width == 0.0f); // 0 stands for the default width
-		const std::vector<u8> none;
+		const ui::SelectionBitset none;
 		const ui::FieldEdit collapse =
 			FlagEdit("m_IsCollapsed", offsetof(NodeSettings, m_IsCollapsed), false, true);
 
@@ -550,7 +551,7 @@ TEST_CASE("FieldEditsOfDifferentFieldsAreSeparateSteps")
 {
 	std::unique_ptr<MaterialDocument> document = MakePbr();
 	REQUIRE(document != nullptr);
-	const std::vector<u8> none;
+	const ui::SelectionBitset none;
 	const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
 	const ui::FieldEdit collapse =
 		FlagEdit("m_IsCollapsed", offsetof(NodeSettings, m_IsCollapsed), false, true);
@@ -572,9 +573,10 @@ TEST_CASE("FlagEditsReachTheSelectionAndActiveIsExclusive")
 	REQUIRE(document != nullptr);
 	const u32 nodeCount = static_cast<u32>(document->View().m_Nodes.size());
 	REQUIRE(nodeCount >= 3);
-	std::vector<u8> selection(nodeCount, 0);
-	selection[0] = 1;
-	selection[2] = 1;
+	ui::SelectionBitset selection;
+	selection.Resize(nodeCount);
+	selection.Set(0);
+	selection.Set(2);
 
 	const ui::FieldEdit bypass =
 		FlagEdit("m_IsBypassed", offsetof(NodeSettings, m_IsBypassed), false, true);
@@ -587,7 +589,7 @@ TEST_CASE("FlagEditsReachTheSelectionAndActiveIsExclusive")
 	CHECK(!document->StoredNodeSettings(0).m_IsBypassed);
 	CHECK(!document->StoredNodeSettings(2).m_IsBypassed);
 
-	const std::vector<u8> none;
+	const ui::SelectionBitset none;
 	const ui::FieldEdit makeFirstActive =
 		FlagEdit(ACTIVE_FIELD_PATH, offsetof(NodeSettings, m_IsActive), false, true);
 
@@ -770,7 +772,7 @@ TEST_CASE("MockDocumentAppliesFieldEdits")
 {
 	std::unique_ptr<IDocument> mock = MakeSceneWithBackend("showcase", false);
 	REQUIRE(mock != nullptr);
-	const std::vector<u8> none;
+	const ui::SelectionBitset none;
 	REQUIRE(mock->View().m_Nodes[0].m_Width == 0.0f); // 0 stands for the default width
 	const ui::FieldEdit edit = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
 	mock->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&edit, 1));
@@ -1094,7 +1096,7 @@ TEST_CASE("DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten")
 	REQUIRE(!saved.empty());
 
 	const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
-	const std::vector<u8> none;
+	const ui::SelectionBitset none;
 	document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&width, 1));
 
 	// A save that cannot finish must fail without touching the target.
@@ -1146,7 +1148,7 @@ TEST_CASE("EverySaveKeepsThePreviousFileAsTheBackup")
 	CHECK(!std::filesystem::exists(backupPath)); // a new file has nothing to keep
 	const std::string first = ReadTextFile(path.c_str());
 
-	const std::vector<u8> none;
+	const ui::SelectionBitset none;
 	const ui::FieldEdit firstWidth = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
 	document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&firstWidth, 1));
 	REQUIRE(SaveDocumentFile(registry, *document, path.c_str(), &error));
@@ -1176,7 +1178,7 @@ TEST_CASE("AFailedSaveLeavesTheFileAndItsBackupAsTheyWere")
 	const bool wasCreated = std::filesystem::create_directory(folder);
 	REQUIRE(wasCreated);
 	REQUIRE(SaveDocumentFile(registry, *document, path.c_str(), &error));
-	const std::vector<u8> none;
+	const ui::SelectionBitset none;
 	const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
 	document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&width, 1));
 	REQUIRE(SaveDocumentFile(registry, *document, path.c_str(), &error));
@@ -1799,7 +1801,7 @@ TEST_CASE("HistoryNavigationSelectsTheNodeWhoseVectorComponentChanged")
 	CaptureNavigationSnapshot(before, document.View(), canvas);
 	REQUIRE(document.Undo());
 	SelectNavigationChanges(before, document.View(), canvas);
-	REQUIRE(canvas.m_IsNodeSelected.size() == 2);
+	REQUIRE(canvas.m_IsNodeSelected.Size() == 2);
 	CHECK(canvas.m_IsNodeSelected[0] == 1);
 	CHECK(canvas.m_IsNodeSelected[1] == 0);
 }
@@ -2236,7 +2238,7 @@ TEST_CASE("DocumentUndoKeepsTheFramesWhenAPayloadEndsEarly")
 	REQUIRE(IsMaterialSceneAvailable());
 	std::unique_ptr<MaterialDocument> document = MakePbr();
 	REQUIRE(document != nullptr);
-	const std::vector<u8> selection = { 1, 1 };
+	const ui::SelectionBitset selection = { 1, 1 };
 	document->WrapInFrame(selection, "First");
 	document->WrapInFrame(selection, "Second");
 	const size_t frameCount = document->View().m_Frames.size();
@@ -2280,17 +2282,17 @@ TEST_CASE("HistoryNavigationSelectsRestoredNodesAndKeepsSelections")
 	REQUIRE(document.AddNode(0, { 200.0f, 0.0f }) != ui::INVALID_INDEX);
 	REQUIRE(document.AddNode(0, { 400.0f, 0.0f }) != ui::INVALID_INDEX);
 	document.ResetHistory();
-	std::vector<u8> deletedNodes = { 1, 0, 0 };
-	std::vector<u8> noFrames;
+	ui::SelectionBitset deletedNodes = { 1, 0, 0 };
+	ui::SelectionBitset noFrames;
 	document.DeleteSelection(deletedNodes, noFrames);
 	ui::CanvasState canvas;
-	canvas.m_IsNodeSelected.resize(2, 0);
-	canvas.m_IsFrameSelected.clear();
+	canvas.m_IsNodeSelected.Resize(2);
+	canvas.m_IsFrameSelected.Resize(0);
 	NavigationSnapshot beforeUndo;
 	CaptureNavigationSnapshot(beforeUndo, document.View(), canvas);
 	REQUIRE(document.Undo());
 	SelectNavigationChanges(beforeUndo, document.View(), canvas);
-	REQUIRE(canvas.m_IsNodeSelected.size() == 3);
+	REQUIRE(canvas.m_IsNodeSelected.Size() == 3);
 	CHECK(canvas.m_IsNodeSelected[0] == 1);
 	CHECK(canvas.m_IsNodeSelected[1] == 0);
 	CHECK(canvas.m_IsNodeSelected[2] == 0);
@@ -2300,7 +2302,7 @@ TEST_CASE("HistoryNavigationSelectsRestoredNodesAndKeepsSelections")
 	CaptureNavigationSnapshot(beforeRedo, document.View(), canvas);
 	REQUIRE(document.Redo());
 	SelectNavigationChanges(beforeRedo, document.View(), canvas);
-	REQUIRE(canvas.m_IsNodeSelected.size() == 2);
+	REQUIRE(canvas.m_IsNodeSelected.Size() == 2);
 	CHECK(canvas.m_IsNodeSelected[0] == 0);
 	CHECK(canvas.m_IsNodeSelected[1] == 1);
 }
@@ -2311,15 +2313,15 @@ TEST_CASE("NavigationMatchesDuplicateFramesAndReorderedKeys")
 	std::vector<ui::FrameRow> frames(COUNT);
 	std::vector<ui::NodeRow> nodes(COUNT);
 	ui::CanvasState canvas;
-	canvas.m_IsFrameSelected.resize(COUNT);
-	canvas.m_IsNodeSelected.resize(COUNT);
+	canvas.m_IsFrameSelected.Resize(COUNT);
+	canvas.m_IsNodeSelected.Resize(COUNT);
 
 	for (u32 i = 0; i < COUNT; ++i)
 	{
 		frames[i].m_Title = "same";
 		nodes[i].m_Key = i + 1;
-		canvas.m_IsFrameSelected[i] = static_cast<u8>(i % 3 == 0);
-		canvas.m_IsNodeSelected[i] = static_cast<u8>(i % 5 == 0);
+		canvas.m_IsFrameSelected.Set(i, i % 3 == 0);
+		canvas.m_IsNodeSelected.Set(i, i % 5 == 0);
 	}
 
 	ui::GraphView view;
@@ -2332,8 +2334,8 @@ TEST_CASE("NavigationMatchesDuplicateFramesAndReorderedKeys")
 
 	for (u32 i = 0; i < COUNT; ++i)
 	{
-		CHECK(canvas.m_IsFrameSelected[i] == static_cast<u8>(i % 3 == 0));
-		CHECK(canvas.m_IsNodeSelected[i] == static_cast<u8>((COUNT - 1 - i) % 5 == 0));
+		CHECK(canvas.m_IsFrameSelected[i] == (i % 3 == 0));
+		CHECK(canvas.m_IsNodeSelected[i] == ((COUNT - 1 - i) % 5 == 0));
 	}
 
 	frames.back().m_Title = "different";
@@ -2341,7 +2343,7 @@ TEST_CASE("NavigationMatchesDuplicateFramesAndReorderedKeys")
 
 	for (u32 i = 0; i < COUNT; ++i)
 	{
-		CHECK(canvas.m_IsFrameSelected[i] == static_cast<u8>(i == COUNT - 1));
+		CHECK(canvas.m_IsFrameSelected[i] == (i == COUNT - 1));
 		CHECK(canvas.m_IsNodeSelected[i] == 0);
 	}
 }
@@ -2363,7 +2365,7 @@ TEST_CASE("HistoryNavigationMatchesNodesWithoutAKeyByTheirPlaceAndStaysInsideThe
 	CaptureNavigationSnapshot(before, view, canvas);
 	canvas.m_IsNodeSelected = { 1, 0 };
 	SelectNavigationChanges(before, view, canvas);
-	REQUIRE(canvas.m_IsNodeSelected.size() == 2);
+	REQUIRE(canvas.m_IsNodeSelected.Size() == 2);
 	// Nothing changed, so the earlier selection comes back.
 	CHECK(canvas.m_IsNodeSelected[0] == 0);
 	CHECK(canvas.m_IsNodeSelected[1] == 1);
@@ -2378,7 +2380,7 @@ TEST_CASE("ANodeInAReusedSlotGetsAKeyOfItsOwn")
 	graph::ListNodes(document.Graph(), handles);
 	REQUIRE(handles.size() == 1);
 	const graph::NodeHandle deleted = handles[0];
-	const std::vector<u8> selected = { 1 };
+	const ui::SelectionBitset selected = { 1 };
 	document.DeleteSelection(selected, {});
 	REQUIRE(document.AddNode(0, { 200.0f, 0.0f }) != ui::INVALID_INDEX);
 
@@ -2566,7 +2568,7 @@ TEST_CASE("DeleteAndReconnectIsOneUndoStepThatRedoRepeatsInBothDocuments")
 		CHECK(HasLink(*document, FirstOutput(*document, first), InputAt(*document, middle, 0)));
 		CHECK(HasLink(*document, FirstOutput(*document, middle), InputAt(*document, last, 0)));
 		// As after undoing Delete, the selection is what came back or got its link back.
-		REQUIRE(canvas.m_IsNodeSelected.size() == 3);
+		REQUIRE(canvas.m_IsNodeSelected.Size() == 3);
 		CHECK(canvas.m_IsNodeSelected[first] == 0);
 		CHECK(canvas.m_IsNodeSelected[last] == 1);
 		CHECK(canvas.m_IsNodeSelected[middle] == 1);
@@ -2664,7 +2666,7 @@ TEST_CASE("ADocumentReturnsEveryBlockToItsAllocator")
 		// the sidecar and view rows
 		CHECK(core::GetAllocationStats(tracker).m_LiveBytes > emptyBytes);
 
-		const std::vector<u8> selected = { 1 };
+		const ui::SelectionBitset selected = { 1 };
 		document.WrapInFrame(selected, "frame");
 		document.MoveSelection
 		(
@@ -2689,4 +2691,687 @@ TEST_CASE("ADocumentReturnsEveryBlockToItsAllocator")
 	}
 	CHECK(core::GetAllocationStats(tracker).m_AllocationCount != 0);
 	CHECK(core::ReportLeaks(tracker) == 0);
+}
+
+namespace
+{
+	// True when every row of the two views is the same (names, types, values, flags, positions, links); the rows hold pointers
+	// and padding, so they are compared field by field.
+	bool AreViewsEqual(const ui::GraphView& a, const ui::GraphView& b)
+	{
+		if (a.m_Nodes.size() != b.m_Nodes.size() || a.m_Sockets.size() != b.m_Sockets.size() ||
+			a.m_Links.size() != b.m_Links.size())
+		{
+			return false;
+		}
+
+		for (std::size_t i = 0; i < a.m_Nodes.size(); ++i)
+		{
+			const ui::NodeRow& x = a.m_Nodes[i];
+			const ui::NodeRow& y = b.m_Nodes[i];
+
+			if (x.m_Key != y.m_Key || x.m_Flags != y.m_Flags ||
+				x.m_FirstSocket != y.m_FirstSocket || x.m_OutputCount != y.m_OutputCount ||
+				x.m_InputCount != y.m_InputCount || x.m_Position.x != y.m_Position.x ||
+				x.m_Position.y != y.m_Position.y || x.m_Width != y.m_Width ||
+				x.m_PreviewColor.r != y.m_PreviewColor.r)
+			{
+				return false;
+			}
+		}
+
+		for (std::size_t i = 0; i < a.m_Sockets.size(); ++i)
+		{
+			const ui::SocketRow& x = a.m_Sockets[i];
+			const ui::SocketRow& y = b.m_Sockets[i];
+
+			if (std::strcmp(x.m_Name, y.m_Name) != 0 || x.m_Type != y.m_Type ||
+				x.m_TypeId != y.m_TypeId || x.m_HasValue != y.m_HasValue ||
+				x.m_Value != y.m_Value || x.m_Color != y.m_Color || x.m_Vector != y.m_Vector)
+			{
+				return false;
+			}
+		}
+
+		for (std::size_t i = 0; i < a.m_Links.size(); ++i)
+		{
+			if (a.m_Links[i].m_FromSocket != b.m_Links[i].m_FromSocket ||
+				a.m_Links[i].m_ToSocket != b.m_Links[i].m_ToSocket)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// Rebuilds the view of `tables` from the graph, the way every structural edit does.
+	ui::GraphView RebuiltView(const DocumentTables& tables)
+	{
+		tables.m_View.m_BuiltRevision = 0;
+
+		return MakeGraphView(tables);
+	}
+}
+
+TEST_CASE("ASliderDragPatchesTheViewAndMatchesAFullRebuild")
+{
+	std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", true);
+	REQUIRE(document != nullptr);
+	auto* graphDocument = dynamic_cast<GraphDocument*>(document.get());
+	REQUIRE(graphDocument != nullptr);
+	const DocumentTables& tables = graphDocument->Tables();
+
+	std::vector<u32> nodes;
+
+	for (u32 i = 0; i < 40; ++i)
+	{
+		nodes.push_back(document->AddNode(FindNodeType("Math"), { .x = 300.0f * i, .y = 0.0f }));
+	}
+
+	for (u32 i = 0; i + 1 < nodes.size(); ++i)
+	{
+		REQUIRE
+		(
+			document->Connect(FirstOutput(*document, nodes[i]), InputAt(*document, nodes[i + 1], 0))
+		);
+	}
+
+	(void)document->View();
+
+	const u32 rebuildsBefore = tables.m_View.m_RebuildCount;
+	const u32 patchesBefore = tables.m_View.m_PatchCount;
+	const u32 dragged = InputAt(*document, nodes[7], 1);
+	f32 value = 0.0f;
+
+	// a drag: one edit per frame, the view read after each
+	for (u32 frame = 0; frame < 30; ++frame)
+	{
+		value += 0.01f;
+		document->SetSocketValue(dragged, value);
+		const ui::GraphView patched = document->View();
+		CHECK(patched.m_Sockets[dragged].m_Value == doctest::Approx(value));
+	}
+
+	CHECK(tables.m_View.m_RebuildCount == rebuildsBefore); // not one full rebuild
+	CHECK(tables.m_View.m_PatchCount == patchesBefore + 30);
+
+	// the patched rows are the rows a rebuild writes
+	const ui::GraphView patched = document->View();
+	std::vector<ui::SocketRow> patchedSockets(patched.m_Sockets.begin(), patched.m_Sockets.end());
+	std::vector<ui::NodeRow> patchedNodes(patched.m_Nodes.begin(), patched.m_Nodes.end());
+	std::vector<ui::LinkRow> patchedLinks(patched.m_Links.begin(), patched.m_Links.end());
+	ui::GraphView before = patched;
+	before.m_Sockets = patchedSockets;
+	before.m_Nodes = patchedNodes;
+	before.m_Links = patchedLinks;
+	const ui::GraphView rebuilt = RebuiltView(tables);
+	CHECK(AreViewsEqual(before, rebuilt));
+	CHECK(tables.m_View.m_RebuildCount == rebuildsBefore + 1);
+
+	// a colour edit and a reset patch too
+	const u32 resetInput = InputAt(*document, nodes[3], 1);
+	document->SetSocketValue(resetInput, 0.9f);
+	(void)document->View();
+	document->ResetSocketsToDefault({ &resetInput, 1 });
+	CHECK(document->View().m_Sockets[resetInput].m_Value == doctest::Approx(0.5f));
+	CHECK(tables.m_View.m_PatchCount > patchesBefore + 30);
+
+	// a structural edit falls back to a rebuild, and a patch after it still matches
+	const u32 rebuildsMid = tables.m_View.m_RebuildCount;
+	const u32 added = document->AddNode(FindNodeType("Math"), { .x = 0.0f, .y = 300.0f });
+	(void)document->View();
+	CHECK(tables.m_View.m_RebuildCount == rebuildsMid + 1);
+	document->SetSocketValue(InputAt(*document, added, 1), 0.25f);
+	CHECK
+	(
+		document->View().m_Sockets[InputAt(*document, added, 1)].m_Value == doctest::Approx(0.25f)
+	);
+
+	std::vector<ui::SocketRow> afterSockets
+	(
+		document->View().m_Sockets.begin(),
+		document->View().m_Sockets.end()
+	);
+
+	ui::GraphView afterView = document->View();
+	afterView.m_Sockets = afterSockets;
+	CHECK(AreViewsEqual(afterView, RebuiltView(tables)));
+
+	// undo goes through a rebuild and restores the value
+	REQUIRE(document->Undo());
+	CHECK
+	(
+		document->View().m_Sockets[InputAt(*document, added, 1)].m_Value == doctest::Approx(0.5f)
+	);
+}
+
+TEST_CASE("AResetOfMoreInputsThanThePatchLimitRebuildsTheView")
+{
+	std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", true);
+	auto* graphDocument = dynamic_cast<GraphDocument*>(document.get());
+	REQUIRE(graphDocument != nullptr);
+	const DocumentTables& tables = graphDocument->Tables();
+	std::vector<u32> inputs;
+
+	for (u32 i = 0; i < MAX_PATCHED_SOCKETS; ++i)
+	{
+		const u32 node = document->AddNode(FindNodeType("Math"), { .x = 300.0f * i, .y = 0.0f });
+		inputs.push_back(InputAt(*document, node, 0));
+		inputs.push_back(InputAt(*document, node, 1));
+	}
+
+	for (const u32 input : inputs)
+	{
+		document->SetSocketValue(input, 0.9f);
+	}
+
+	document->EndCoalescing();
+	(void)document->View();
+	const u32 rebuildsBefore = tables.m_View.m_RebuildCount;
+	const u32 patchesBefore = tables.m_View.m_PatchCount;
+
+	// one batch of 2 * MAX_PATCHED_SOCKETS rows: a rebuild is cheaper than that many patches
+	document->ResetSocketsToDefault(inputs);
+	const ui::GraphView view = document->View();
+	CHECK(tables.m_View.m_RebuildCount == rebuildsBefore + 1);
+	CHECK(tables.m_View.m_PatchCount == patchesBefore);
+
+	for (const u32 input : inputs)
+	{
+		CHECK(view.m_Sockets[input].m_Value == doctest::Approx(0.5f));
+	}
+}
+
+TEST_CASE("ResetSocketsToDefaultResetsOnlyUnlinkedChangedInputsInOneStepInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		MathNodes nodes = MakeMathNodes(useGraph);
+		IDocument& document = *nodes.m_Document;
+		REQUIRE(document.Connect
+		(
+			FirstOutput(document, nodes.m_First),
+			InputAt(document, nodes.m_Second, 0)
+		));
+
+		// 0: changed and unlinked; 1: changed and linked; 2: not changed; 3: an output (never resettable)
+		const u32 changed = InputAt(document, nodes.m_Third, 0);
+		const u32 linked = InputAt(document, nodes.m_Second, 0);
+		const u32 unchanged = InputAt(document, nodes.m_Third, 1);
+		const u32 otherChanged = InputAt(document, nodes.m_First, 1);
+		document.SetSocketValue(changed, 0.9f);
+		document.SetSocketValue(linked, 0.8f);
+		document.SetSocketValue(otherChanged, 0.7f);
+		document.EndCoalescing();
+
+		const u32 requested[] =
+		{ changed,      linked,
+								  unchanged,    FirstOutput(document, nodes.m_First),
+								  otherChanged, 9999 };
+
+		const u32 stepsBefore = document.History()->m_Current;
+		document.ResetSocketsToDefault(requested);
+
+		CHECK(document.View().m_Sockets[changed].m_Value == doctest::Approx(0.5f));
+		CHECK(document.View().m_Sockets[otherChanged].m_Value == doctest::Approx(0.5f));
+		CHECK(document.View().m_Sockets[linked].m_Value == doctest::Approx(0.8f)); // linked: kept
+		CHECK(document.View().m_Sockets[unchanged].m_Value == doctest::Approx(0.5f));
+		CHECK(document.History()->m_Current == stepsBefore + 1);
+
+		// the batch agrees with asking CanResetSocket for each socket
+		for (const u32 socket : requested)
+		{
+			if (socket < document.View().m_Sockets.size())
+			{
+				// nothing is left that CanResetSocket would still accept
+				const bool isStillResettable = CanResetSocket(document, document.View(), socket);
+				CHECK(!isStillResettable);
+			}
+		}
+
+		REQUIRE(document.Undo());
+		CHECK(document.View().m_Sockets[changed].m_Value == doctest::Approx(0.9f));
+		CHECK(document.View().m_Sockets[otherChanged].m_Value == doctest::Approx(0.7f));
+
+		const u32 stepsAfterUndo = document.History()->m_Current;
+		const u32 linkedOnly[] = { linked };
+		document.ResetSocketsToDefault(linkedOnly); // nothing resettable: no step
+		CHECK(document.History()->m_Current == stepsAfterUndo);
+	}
+}
+
+TEST_CASE("FindResettableSocketsMatchesCanResetSocketForEverySocket")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		MathNodes nodes = MakeMathNodes(useGraph);
+		IDocument& document = *nodes.m_Document;
+		REQUIRE(document.Connect
+		(
+			FirstOutput(document, nodes.m_First),
+			InputAt(document, nodes.m_Third, 1)
+		));
+
+		document.SetSocketValue(InputAt(document, nodes.m_First, 0), 0.1f);
+		document.SetSocketValue(InputAt(document, nodes.m_Third, 1), 0.2f);
+		document.SetSocketValue(InputAt(document, nodes.m_Second, 1), 0.3f);
+
+		const ui::GraphView view = document.View();
+		std::vector<u32> all;
+		std::vector<u32> expected;
+
+		// descending: the order of the request is the order of the answer
+		for (u32 socket = static_cast<u32>(view.m_Sockets.size()); socket-- > 0;)
+		{
+			all.push_back(socket);
+
+			if (CanResetSocket(document, view, socket))
+			{
+				expected.push_back(socket);
+			}
+		}
+
+		std::vector<SocketDefault> resettable;
+		FindResettableSockets(document, view, all, resettable);
+		REQUIRE(resettable.size() == expected.size());
+		CHECK(!expected.empty());
+
+		for (std::size_t i = 0; i < expected.size(); ++i)
+		{
+			CHECK(resettable[i].m_Socket == expected[i]);
+			CHECK(resettable[i].m_Declaration == FindInputDefault(document, view, expected[i]));
+		}
+	}
+}
+
+TEST_CASE("APasteChecksCyclesAgainstOneAdjacencyThatFollowsReplacedInputs")
+{
+	// three Math nodes (A, B, C) and links in an order that tells a stale adjacency from a current one:
+	//   A -> B.0, C -> B.0 (replaces A -> B.0), B -> A.0 (fine only once A -> B is gone), B -> C.0 (C -> B exists: a cycle)
+	NodeInsertion insertion;
+	const u32 math = FindNodeType("Math");
+
+	for (u32 i = 0; i < 3; ++i)
+	{
+		insertion.m_Nodes.push_back({ .m_NodeTypeIndex = math,
+									  .m_Position = { .x = 300.0f * i, .y = 0.0f } });
+	}
+
+	insertion.m_Links =
+	{
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		},
+		{
+			.m_FromNode = 2,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		},
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 0,
+			.m_ToInput = 0,
+		},
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 2,
+			.m_ToInput = 0,
+		},
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 0,
+			.m_ToInput = 1,
+		}, // a node into itself
+	};
+
+	// MockDocument only: it replaces an input's link in place, which is the case the adjacency has to follow
+	{
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", false);
+		REQUIRE(document != nullptr);
+		const InsertionResult result = document->InsertNodes(insertion, PASTE_STEP_LABEL);
+		REQUIRE(result.m_Nodes.size() == 3);
+		const u32 a = result.m_Nodes[0];
+		const u32 b = result.m_Nodes[1];
+		const u32 c = result.m_Nodes[2];
+
+		CHECK(result.m_RefusedLinkCount == 2);
+		CHECK(document->View().m_Links.size() == 2);
+		CHECK(HasLink(*document, FirstOutput(*document, c), InputAt(*document, b, 0)));
+		CHECK(HasLink(*document, FirstOutput(*document, b), InputAt(*document, a, 0)));
+		CHECK(!HasLink(*document, FirstOutput(*document, a), InputAt(*document, b, 0)));
+	}
+}
+
+TEST_CASE("APasteIntoADocumentWithLinksChecksCyclesThroughTheExistingOnes")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		MathNodes nodes = MakeMathNodes(useGraph);
+		IDocument& document = *nodes.m_Document;
+		REQUIRE(document.Connect
+		(
+			FirstOutput(document, nodes.m_First),
+			InputAt(document, nodes.m_Second, 0)
+		));
+
+		// pasted links only join pasted nodes, so an existing chain never makes a pasted link a cycle; the pasted ones still
+		// agree with one another
+		NodeInsertion insertion;
+		const u32 math = FindNodeType("Math");
+
+		for (u32 i = 0; i < 2; ++i)
+		{
+			insertion.m_Nodes.push_back({ .m_NodeTypeIndex = math,
+										  .m_Position = { .x = 300.0f * i, .y = 400.0f } });
+		}
+
+		insertion.m_Links =
+		{
+			{
+				.m_FromNode = 0,
+				.m_FromOutput = 0,
+				.m_ToNode = 1,
+				.m_ToInput = 0,
+			},
+			{
+				.m_FromNode = 1,
+				.m_FromOutput = 0,
+				.m_ToNode = 0,
+				.m_ToInput = 0,
+			}, // closes a cycle
+		};
+
+		const InsertionResult result = document.InsertNodes(insertion, PASTE_STEP_LABEL);
+		REQUIRE(result.m_Nodes.size() == 2);
+		CHECK(result.m_RefusedLinkCount == 1);
+		CHECK(HasLink
+		(
+			document,
+			FirstOutput(document, nodes.m_First),
+			InputAt(document, nodes.m_Second, 0)
+		));
+
+		CHECK(HasLink
+		(
+			document,
+			FirstOutput(document, result.m_Nodes[0]),
+			InputAt(document, result.m_Nodes[1], 0)
+		));
+
+		CHECK(document.View().m_Links.size() == 2);
+	}
+}
+
+namespace
+{
+	template <typename Body>
+	f64 MicrosecondsPerCall(u32 calls, Body&& body)
+	{
+		const auto start = std::chrono::steady_clock::now();
+
+		for (u32 i = 0; i < calls; ++i)
+		{
+			body(i);
+		}
+
+		const auto end = std::chrono::steady_clock::now();
+
+		return static_cast<f64>
+			   (
+				   std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count()
+			   ) *
+			0.001 / static_cast<f64>(calls);
+	}
+
+	// The search that FindInputDefault did before it used the sorted socket blocks: every node until one owns the socket.
+	const SocketDeclaration* FindInputDefaultByScan(
+		const IDocument& document,
+		const ui::GraphView& view,
+		u32 socket
+	)
+	{
+		for (u32 node = 0; node < view.m_Nodes.size(); ++node)
+		{
+			const ui::NodeRow& row = view.m_Nodes[node];
+			const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
+
+			if (socket >= firstInput && socket < firstInput + row.m_InputCount)
+			{
+				const u32 typeIndex = document.NodeTypeIndex(node);
+
+				return typeIndex < document.NodeTypes().size()
+					? &document.NodeTypes()[typeIndex].m_Inputs[socket - firstInput]
+					: nullptr;
+			}
+		}
+
+		return nullptr;
+	}
+}
+
+TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
+{
+	constexpr u32 NODES = 2000;
+	constexpr u32 SLIDER_EDITS = 400;
+	constexpr u32 RESET_SOCKETS = 64;
+	constexpr u32 PASTED_NODES = 100;
+
+	// 1. a slider drag: one value edit and one read of the view per frame
+	{
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", true);
+		auto* graphDocument = dynamic_cast<GraphDocument*>(document.get());
+		REQUIRE(graphDocument != nullptr);
+		const DocumentTables& tables = graphDocument->Tables();
+		std::vector<u32> nodes;
+
+		for (u32 i = 0; i < NODES; ++i)
+		{
+			nodes.push_back(document->AddNode
+			(
+				FindNodeType("Math"),
+				{ .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) }
+			));
+		}
+
+		for (u32 i = 0; i + 1 < nodes.size(); ++i)
+		{
+			(void)document->Connect
+			(
+				FirstOutput(*document, nodes[i]),
+				InputAt(*document, nodes[i + 1], 0)
+			);
+		}
+
+		const u32 input = InputAt(*document, nodes[NODES / 2], 1);
+		(void)document->View();
+		u32 sink = 0;
+		const f64 patched = MicrosecondsPerCall
+		(
+			SLIDER_EDITS,
+			[&](u32 i)
+			{
+				document->SetSocketValue(input, 0.01f * static_cast<f32>(i + 1));
+				sink += static_cast<u32>(document->View().m_Sockets.size());
+			}
+		);
+
+		const f64 rebuilt = MicrosecondsPerCall
+		(
+			SLIDER_EDITS,
+			[&](u32 i)
+			{
+				document->SetSocketValue(input, -0.01f * static_cast<f32>(i + 1));
+				// what every edit did before: rebuild the whole view
+				tables.m_View.m_BuiltRevision = 0;
+				sink += static_cast<u32>(document->View().m_Sockets.size());
+			}
+		);
+
+		std::printf
+		(
+			"editor benchmark, %u nodes, slider drag (edit + View): patched view %.2f us/frame, full rebuild %.2f us/frame, %.1fx (sink %u)\n",
+			NODES,
+			patched,
+			rebuilt,
+			rebuilt / patched,
+			sink
+		);
+
+		CHECK(patched < rebuilt);
+	}
+
+	// 2. ResetSocketsToDefault of 64 changed inputs
+	{
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", false);
+		std::vector<u32> inputs;
+
+		for (u32 i = 0; i < NODES; ++i)
+		{
+			const u32 node = document->AddNode
+			(
+				FindNodeType("Math"),
+				{ .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) }
+			);
+
+			if (i < RESET_SOCKETS)
+			{
+				inputs.push_back(InputAt(*document, node, 1));
+			}
+		}
+
+		for (u32 i = 0; i + 1 < NODES; i += 2)
+		{
+			(void)document->Connect(FirstOutput(*document, i), InputAt(*document, i + 1, 0));
+		}
+
+		for (const u32 input : inputs)
+		{
+			document->SetSocketValue(input, 0.9f);
+		}
+
+		const ui::GraphView view = document->View();
+		u32 sink = 0;
+		const f64 oldWay = MicrosecondsPerCall
+		(
+			20,
+			[&](u32)
+			{
+				// per socket: the scan for its node, then the scan of every link
+				for (const u32 socket : inputs)
+				{
+					const SocketDeclaration* declaration =
+						FindInputDefaultByScan(*document, view, socket);
+
+					bool isLinked = false;
+
+					for (const ui::LinkRow& link : view.m_Links)
+					{
+						isLinked = isLinked || link.m_ToSocket == socket;
+					}
+
+					sink += declaration != nullptr && !isLinked ? 1 : 0;
+				}
+			}
+		);
+
+		std::vector<SocketDefault> resettable;
+		const f64 newWay = MicrosecondsPerCall
+		(
+			20,
+			[&](u32)
+			{
+				FindResettableSockets(*document, view, inputs, resettable);
+				sink += static_cast<u32>(resettable.size());
+			}
+		);
+
+		std::printf
+		(
+			"editor benchmark, %u nodes, deciding which of %u changed inputs reset: per-socket scans %.1f us, batch %.1f us, %.1fx (sink %u)\n",
+			NODES,
+			RESET_SOCKETS,
+			oldWay,
+			newWay,
+			oldWay / newWay,
+			sink
+		);
+
+		CHECK(newWay < oldWay);
+	}
+
+	// 3. a paste of PASTED_NODES nodes in a chain into a document of NODES nodes and as many links
+	{
+		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", false);
+
+		for (u32 i = 0; i < NODES; ++i)
+		{
+			(void)document->AddNode
+			(
+				FindNodeType("Math"),
+				{ .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) }
+			);
+		}
+
+		for (u32 i = 0; i + 1 < NODES; ++i)
+		{
+			(void)document->Connect(FirstOutput(*document, i), InputAt(*document, i + 1, 0));
+		}
+
+		NodeInsertion insertion;
+
+		for (u32 i = 0; i < PASTED_NODES; ++i)
+		{
+			insertion.m_Nodes.push_back({ .m_NodeTypeIndex = FindNodeType("Math"),
+										  .m_Position = { .x = 300.0f * i, .y = -400.0f } });
+		}
+
+		for (u32 i = 0; i + 1 < PASTED_NODES; ++i)
+		{
+			insertion.m_Links.push_back({
+				.m_FromNode = i,
+				.m_FromOutput = 0,
+				.m_ToNode = i + 1,
+				.m_ToInput = 0,
+			});
+		}
+
+		// the same nodes without links, to see what the links cost
+		NodeInsertion nodesOnly = insertion;
+		nodesOnly.m_Links.clear();
+		const f64 withoutLinks = MicrosecondsPerCall
+		(
+			1,
+			[&](u32) { (void)document->InsertNodes(nodesOnly, PASTE_STEP_LABEL); }
+		);
+
+		const f64 withLinks = MicrosecondsPerCall
+		(
+			1,
+			[&](u32) { (void)document->InsertNodes(insertion, PASTE_STEP_LABEL); }
+		);
+
+		std::printf
+		(
+			"editor benchmark, %u nodes, %u links in the document: paste of %u nodes: without links %.1f us, with %u links %.1f us (links add %.1f us, %.2f us/link)\n",
+			NODES,
+			NODES - 1,
+			PASTED_NODES,
+			withoutLinks,
+			PASTED_NODES - 1,
+			withLinks,
+			withLinks - withoutLinks,
+			(withLinks - withoutLinks) / (PASTED_NODES - 1)
+		);
+	}
 }

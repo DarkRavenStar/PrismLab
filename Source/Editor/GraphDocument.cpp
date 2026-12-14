@@ -200,20 +200,20 @@ namespace editor
 	}
 
 	void GraphDocument::RemoveSelection(
-		std::span<const u8> nodes,
-		std::span<const u8> frames,
+		const ui::SelectionBitset& nodes,
+		const ui::SelectionBitset& frames,
 		const char* undoLabel
 	)
 	{
 		editor::RemoveSelection(m_Tables, nodes, frames, undoLabel);
 	}
 
-	void GraphDocument::DeleteAndReconnect(std::span<const u8> nodes)
+	void GraphDocument::DeleteAndReconnect(const ui::SelectionBitset& nodes)
 	{
 		editor::DeleteAndReconnect(m_Tables, nodes);
 	}
 
-	void GraphDocument::ToggleFlag(std::span<const u8> nodes, u32 flag)
+	void GraphDocument::ToggleFlag(const ui::SelectionBitset& nodes, u32 flag)
 	{
 		editor::ToggleFlag(m_Tables, nodes, flag);
 	}
@@ -230,7 +230,7 @@ namespace editor
 
 	void GraphDocument::EditNodeFields(
 		u32 node,
-		std::span<const u8> selection,
+		const ui::SelectionBitset& selection,
 		std::span<const ui::FieldEdit> edits
 	)
 	{
@@ -247,7 +247,7 @@ namespace editor
 		editor::SetSocketColor(m_Tables, socket, color);
 	}
 
-	void GraphDocument::WrapInFrame(std::span<const u8> nodes, const char* title)
+	void GraphDocument::WrapInFrame(const ui::SelectionBitset& nodes, const char* title)
 	{
 		editor::WrapInFrame(m_Tables, nodes, title);
 	}
@@ -258,15 +258,14 @@ namespace editor
 		// stays valid below: the view is rebuilt only after BumpRevision
 		const ui::GraphView view = View();
 
+		std::vector<SocketDefault> defaults;
+		FindResettableSockets(*this, view, sockets, defaults);
 		std::vector<SocketReset> resets;
+		resets.reserve(defaults.size());
 
-		for (u32 socket : sockets)
+		for (const SocketDefault& entry : defaults)
 		{
-			if (CanResetSocket(*this, view, socket))
-			{
-				resets.push_back({ .m_Socket = socket,
-								   .m_Declaration = FindInputDefault(*this, view, socket) });
-			}
+			resets.push_back({ .m_Socket = entry.m_Socket, .m_Declaration = entry.m_Declaration });
 		}
 
 		editor::ResetSocketsToDefault(m_Tables, resets);

@@ -6,13 +6,13 @@
 #include <numeric>
 #include <vector>
 
+namespace
+{
+	constexpr u32 FIRST_ATLAS_SIZE = 256;
+} // namespace
+
 namespace ui
 {
-	namespace
-	{
-		constexpr u32 FIRST_ATLAS_SIZE = 256;
-	} // namespace
-
 	bool PackRects(PackRect* rects, u32 count, u32 atlasWidth, u32 atlasHeight, u32 spacing)
 	{
 		std::vector<u32> order(count);

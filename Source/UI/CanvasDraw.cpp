@@ -38,6 +38,9 @@ namespace
 	constexpr f32 CLICK_THRESHOLD_PIXELS = 4.0f;
 	constexpr f32 LINK_WIDTH = 2.2f;
 	constexpr f32 LINK_HOVER_DISTANCE = 7.0f;
+	// Extra reach of the link cells, in pixels: covers the rounding of the world to screen round trip, so a cell never misses a link the
+	// exact test would take.
+	constexpr f32 LINK_GRID_SLACK_PIXELS = 2.0f;
 	constexpr u32 LINK_HOVER_SEGMENTS = 20;
 	constexpr u32 LINK_ALPHA = 205;
 	// pixels an outline adds to the width of a marked link
@@ -507,7 +510,7 @@ namespace
 			painter.BeginTextOccluder(topLeft, bottomRight);
 			const u32 frameColor = FrameColor(frame.m_NestingDepth);
 			const f32 rounding = painter.ToScreenLength(10.0f);
-			const bool isSelected = canvasState.m_IsFrameSelected[frameIndex] != 0;
+			const bool isSelected = canvasState.m_IsFrameSelected[frameIndex];
 			painter.m_DrawList
 				->AddRectFilled(topLeft, bottomRight, WithAlpha(frameColor, 30), rounding);
 
@@ -1032,7 +1035,7 @@ namespace
 		CardLayout card;
 		card.m_A = painter.ToScreen(wr.min);
 		card.m_B = painter.ToScreen(wr.max);
-		card.m_IsSelected = canvasState.m_IsNodeSelected[nodeIndex] != 0;
+		card.m_IsSelected = canvasState.m_IsNodeSelected[nodeIndex];
 		card.m_IsHovered = canvasState.m_HoveredNode == nodeIndex;
 		card.m_IsBypassed = (node.m_Flags & NODE_BYPASSED) != 0;
 		card.m_IsCollapsed = (node.m_Flags & NODE_COLLAPSED) != 0;
@@ -1765,7 +1768,7 @@ namespace
 		const f32 radius = painter.ToScreenLength(REROUTE_SIZE * 0.5f);
 		const int segmentCount =
 			painter.m_IsLowZoomLod ? static_cast<int>(CANVAS_LOD_LINK_SEGMENTS) : 14;
-		const bool selected = canvasState.m_IsNodeSelected[index] != 0;
+		const bool selected = canvasState.m_IsNodeSelected[index];
 		painter.m_DrawList->AddCircleFilled
 		(
 			c,
@@ -1941,62 +1944,162 @@ namespace
 		canvasState.m_Stats.m_VisibleLinkCount = visibleLinkCount;
 	}
 
-	u32 FindHoveredLink(const Painter& painter, const CanvasState& canvasState)
+	// The world rectangle that holds the drawn curve of `link` and `margin` around it. A Bezier curve lies inside the hull of its
+	// control points, and the handles are the ones the drawing uses (their length does not depend on the zoom in world units).
+	Rect LinkHoverBounds(const CanvasState& canvasState, const LinkRow& link, f32 margin)
+	{
+		const Vec2 from = canvasState.m_SocketPositions[link.m_FromSocket];
+		const Vec2 to = canvasState.m_SocketPositions[link.m_ToSocket];
+		const f32 handle = std::clamp
+		(
+			std::fabs(to.x - from.x) * 0.5f,
+			MIN_LINK_HANDLE_LENGTH,
+			MAX_LINK_HANDLE_LENGTH
+		);
+
+		const f32 left = std::min({ from.x, from.x + handle, to.x - handle, to.x });
+		const f32 right = std::max({ from.x, from.x + handle, to.x - handle, to.x });
+
+		return ExpandRect
+		(
+			{ .min = { .x = left, .y = std::min(from.y, to.y) },
+			  .max = { .x = right, .y = std::max(from.y, to.y) } },
+			margin
+		);
+	}
+
+	// Files the links that have both ends on cards in the link layer of the hit grid, once per BuildHitGrid. A graph the layer
+	// cannot hold keeps the brute-force test.
+	void BuildLinkHitLayer(CanvasState& canvasState, const GraphView& graphView)
+	{
+		HitGrid& grid = canvasState.m_HitGrid;
+
+		if (grid.m_WasLinkLayerTried)
+		{
+			return;
+		}
+
+		grid.m_WasLinkLayerTried = true;
+		const u32 linkCount = static_cast<u32>(graphView.m_Links.size());
+
+		if (!grid.m_Cards.m_IsReady || linkCount > HIT_ID_INDEX_MASK)
+		{
+			return; // no grid was built for this frame
+		}
+
+		HitLayerBuilder builder(grid, grid.m_Links);
+
+		for (u32 l = 0; l < linkCount; ++l)
+		{
+			if (HasOwnedEnds(canvasState, graphView.m_Links[l]))
+			{
+				builder.Count(LinkHoverBounds(canvasState, graphView.m_Links[l], grid.m_LinkMargin)
+				);
+			}
+		}
+
+		if (!builder.Seal())
+		{
+			return;
+		}
+
+		for (u32 l = linkCount; l-- > 0;)
+		{
+			if (HasOwnedEnds(canvasState, graphView.m_Links[l]))
+			{
+				builder.Place
+				(
+					static_cast<u16>(l),
+					LinkHoverBounds(canvasState, graphView.m_Links[l], grid.m_LinkMargin)
+				);
+			}
+		}
+
+		builder.Finish();
+	}
+
+	// Distance from the cursor to link `l` when it is nearer than `bestDistance`: updates the best link. Links are offered in
+	// ascending index, so an equal distance keeps the earlier link.
+	void TestLinkHover(
+		const Painter& painter,
+		const CanvasState& canvasState,
+		u32 l,
+		u32& bestLink,
+		f32& bestDistance
+	)
+	{
+		const LinkRow& link = painter.m_Graph->m_Links[l];
+
+		if (!HasOwnedEnds(canvasState, link))
+		{
+			return;
+		}
+
+		const Vec2 mousePosition = FromImVec2(painter.m_MousePosition);
+		const Vec2 from = WorldToScreen
+		(
+			canvasState.m_View,
+			painter.m_Origin,
+			canvasState.m_SocketPositions[link.m_FromSocket]
+		);
+
+		const Vec2 to = WorldToScreen
+		(
+			canvasState.m_View,
+			painter.m_Origin,
+			canvasState.m_SocketPositions[link.m_ToSocket]
+		);
+
+		Bezier curve = MakeLinkCurve(from, to);
+		const f32 handle = std::clamp
+		(
+			std::fabs(to.x - from.x) * 0.5f,
+			MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
+			MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
+		);
+
+		curve.p1 = { .x = from.x + handle, .y = from.y };
+		curve.p2 = { .x = to.x - handle, .y = to.y };
+
+		if (!ContainsPoint(ExpandRect(BezierBounds(curve), bestDistance), mousePosition))
+		{
+			return;
+		}
+
+		// At low zoom the link is drawn as a few straight segments, so it is hit-tested as the same polyline.
+		const u32 hitSegments =
+			painter.m_IsLowZoomLod ? LinkSegmentCount(painter) : LINK_HOVER_SEGMENTS;
+		const f32 distance = DistanceToBezier(curve, mousePosition, hitSegments);
+
+		if (distance < bestDistance)
+		{
+			bestDistance = distance;
+			bestLink = l;
+		}
+	}
+
+	u32 FindHoveredLink(const Painter& painter, CanvasState& canvasState, Vec2 mouseWorld)
 	{
 		const GraphView& graphView = *painter.m_Graph;
 		u32 bestLink = INVALID_INDEX;
 		f32 bestDistance = painter.Px(LINK_HOVER_DISTANCE);
-		const Vec2 mousePosition = FromImVec2(painter.m_MousePosition);
+		BuildLinkHitLayer(canvasState, graphView);
+		HitCell cell;
 
-		for (u32 l = 0; l < graphView.m_Links.size(); ++l)
+		if (!FindHitCell(canvasState.m_HitGrid, canvasState.m_HitGrid.m_Links, mouseWorld, cell))
 		{
-			const LinkRow& link = graphView.m_Links[l];
-
-			if (!HasOwnedEnds(canvasState, link))
+			for (u32 l = 0; l < graphView.m_Links.size(); ++l)
 			{
-				continue;
+				TestLinkHover(painter, canvasState, l, bestLink, bestDistance);
 			}
 
-			const Vec2 from = WorldToScreen
-			(
-				canvasState.m_View,
-				painter.m_Origin,
-				canvasState.m_SocketPositions[link.m_FromSocket]
-			);
+			return bestLink;
+		}
 
-			const Vec2 to = WorldToScreen
-			(
-				canvasState.m_View,
-				painter.m_Origin,
-				canvasState.m_SocketPositions[link.m_ToSocket]
-			);
-
-			Bezier curve = MakeLinkCurve(from, to);
-			const f32 handle = std::clamp
-			(
-				std::fabs(to.x - from.x) * 0.5f,
-				MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
-				MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
-			);
-
-			curve.p1 = { .x = from.x + handle, .y = from.y };
-			curve.p2 = { .x = to.x - handle, .y = to.y };
-
-			if (!ContainsPoint(ExpandRect(BezierBounds(curve), bestDistance), mousePosition))
-			{
-				continue;
-			}
-
-			// At low zoom the link is drawn as a few straight segments, so it is hit-tested as the same polyline.
-			const u32 hitSegments =
-				painter.m_IsLowZoomLod ? LinkSegmentCount(painter) : LINK_HOVER_SEGMENTS;
-			const f32 distance = DistanceToBezier(curve, mousePosition, hitSegments);
-
-			if (distance < bestDistance)
-			{
-				bestDistance = distance;
-				bestLink = l;
-			}
+		// the cell holds every link whose curve can come within the hover distance of the cursor
+		for (const u16* id = cell.m_Begin; id != cell.m_End; ++id)
+		{
+			TestLinkHover(painter, canvasState, *id, bestLink, bestDistance);
 		}
 
 		return bestLink;
@@ -2333,7 +2436,7 @@ namespace
 
 		if (node != INVALID_INDEX)
 		{
-			canvasState.m_IsNodeSelected[node] = 1;
+			canvasState.m_IsNodeSelected.Set(node);
 		}
 	}
 
@@ -2342,13 +2445,13 @@ namespace
 	{
 		const FrameRow& fr = graphView.m_Frames[frame];
 		const Rect frameRect = MakeRect(fr.m_Position, fr.m_Size);
-		canvasState.m_IsFrameSelected[frame] = 1;
+		canvasState.m_IsFrameSelected.Set(frame);
 
 		for (u32 i = 0; i < graphView.m_Nodes.size(); ++i)
 		{
 			if (ContainsRect(frameRect, canvasState.m_NodeLayouts[i].m_Rect))
 			{
-				canvasState.m_IsNodeSelected[i] = 1;
+				canvasState.m_IsNodeSelected.Set(i);
 			}
 		}
 
@@ -2361,7 +2464,7 @@ namespace
 					MakeRect(graphView.m_Frames[f].m_Position, graphView.m_Frames[f].m_Size)
 				))
 			{
-				canvasState.m_IsFrameSelected[f] = 1;
+				canvasState.m_IsFrameSelected.Set(f);
 			}
 		}
 	}
@@ -2467,11 +2570,9 @@ namespace
 	)
 	{
 		const u32 node = canvasState.m_PressedNode;
-		const std::vector<u8>& frames = canvasState.m_IsFrameSelected;
 
-		if (node >= canvasState.m_IsNodeSelected.size() || !canvasState.m_IsNodeSelected[node] ||
-			SelectedNodeCount(canvasState) != 1 ||
-			std::find(frames.begin(), frames.end(), u8(1)) != frames.end())
+		if (node >= canvasState.m_IsNodeSelected.Size() || !canvasState.m_IsNodeSelected[node] ||
+			SelectedNodeCount(canvasState) != 1 || canvasState.m_IsFrameSelected.Any())
 		{
 			return {};
 		}
@@ -2661,7 +2762,7 @@ namespace
 		}
 		else if (op == NodeClickOp::ADD)
 		{
-			canvasState.m_IsNodeSelected[node] = 1;
+			canvasState.m_IsNodeSelected.Set(node);
 			events.m_HasSelectionChanged = true;
 		}
 		else if (op == NodeClickOp::SELECT_ONLY && !canvasState.m_IsNodeSelected[node])
@@ -2689,7 +2790,7 @@ namespace
 		}
 		else if (canvasState.m_NodeClickOp == NodeClickOp::TOGGLE)
 		{
-			canvasState.m_IsNodeSelected[node] ^= 1;
+			canvasState.m_IsNodeSelected.Toggle(node);
 			events.m_HasSelectionChanged = true;
 		}
 	}
@@ -2703,7 +2804,7 @@ namespace
 		CanvasEvents& events
 	)
 	{
-		if (node >= canvasState.m_IsNodeSelected.size() || canvasState.m_IsNodeSelected[node])
+		if (node >= canvasState.m_IsNodeSelected.Size() || canvasState.m_IsNodeSelected[node])
 		{
 			return;
 		}
@@ -2713,7 +2814,7 @@ namespace
 			ClearSelection(canvasState);
 		}
 
-		canvasState.m_IsNodeSelected[node] = 1;
+		canvasState.m_IsNodeSelected.Set(node);
 		events.m_HasSelectionChanged = true;
 	}
 
@@ -3282,6 +3383,24 @@ namespace
 		const f32 socketRadius =
 			std::max(SOCKET_HIT_RADIUS * 0.8f, painter.Px(MIN_SOCKET_HIT_PIXELS) / painter.m_Zoom);
 
+		if (frame.m_Options.m_IsHitGridEnabled)
+		{
+			// cards, frames and (on the first link test) links of the part of the canvas on screen, for the tests below
+			BuildHitGrid
+			(
+				canvasState,
+				graphView,
+				painter.m_VisibleWorldRect,
+				socketRadius,
+				(painter.Px(LINK_HOVER_DISTANCE) + LINK_GRID_SLACK_PIXELS) / painter.m_Zoom
+			);
+		}
+		else
+		{
+			// no stale entries of an earlier frame: the tests below fall back to brute force
+			InvalidateHitGrid(canvasState.m_HitGrid);
+		}
+
 		canvasState.m_HoveredSocket =
 			HitTestSocket(canvasState, graphView, mouseWorld, socketRadius);
 
@@ -3321,12 +3440,12 @@ namespace
 
 		if (canvasState.m_HoveredNode == INVALID_INDEX)
 		{
-			canvasState.m_HoveredFrame = HitTestFrameHeader(graphView, mouseWorld);
+			canvasState.m_HoveredFrame = HitTestFrameHeader(canvasState, graphView, mouseWorld);
 
 			if (canvasState.m_HoveredFrame == INVALID_INDEX &&
 				canvasState.m_DragType == DragType::NONE)
 			{
-				canvasState.m_HoveredLink = FindHoveredLink(painter, canvasState);
+				canvasState.m_HoveredLink = FindHoveredLink(painter, canvasState, mouseWorld);
 			}
 		}
 	}
@@ -3563,7 +3682,7 @@ namespace
 			!frame.m_IsSpaceHeld && !IsPopupValueEdit(canvasState.m_ValueEdit) &&
 			frame.m_IsLeftPressed &&
 			HitTestNode(canvasState, graphView, frame.m_MouseWorld) == INVALID_INDEX &&
-			HitTestFrameHeader(graphView, frame.m_MouseWorld) == INVALID_INDEX)
+			HitTestFrameHeader(canvasState, graphView, frame.m_MouseWorld) == INVALID_INDEX)
 		{
 			canvasState.m_DragStart = frame.m_MouseScreen;
 			canvasState.m_DragStartWorld = frame.m_MouseWorld;
@@ -3643,10 +3762,10 @@ namespace
 			// A press that did not select its node (Ctrl) adds it once it becomes a drag.
 			const u32 pressedNode = canvasState.m_PressedNode;
 
-			if (pressedNode < canvasState.m_IsNodeSelected.size() &&
+			if (pressedNode < canvasState.m_IsNodeSelected.Size() &&
 				!canvasState.m_IsNodeSelected[pressedNode])
 			{
-				canvasState.m_IsNodeSelected[pressedNode] = 1;
+				canvasState.m_IsNodeSelected.Set(pressedNode);
 				frame.m_Events.m_HasSelectionChanged = true;
 			}
 
@@ -3677,25 +3796,12 @@ namespace
 		{
 			events.m_NodeInsert = canvasState.m_InsertTarget;
 
-			for (u32 i = 0; i < canvasState.m_IsNodeSelected.size(); ++i)
-			{
-				if (canvasState.m_IsNodeSelected[i])
-				{
-					events.m_MovedNodes.push_back(i);
-				}
-			}
-
-			for (u32 f = 0; f < canvasState.m_IsFrameSelected.size(); ++f)
-			{
-				if (canvasState.m_IsFrameSelected[f])
-				{
-					events.m_MovedFrames.push_back(f);
-				}
-			}
+			canvasState.m_IsNodeSelected.CollectSetBits(events.m_MovedNodes);
+			canvasState.m_IsFrameSelected.CollectSetBits(events.m_MovedFrames);
 
 			events.m_MoveDelta = canvasState.m_DragDelta;
 		}
-		else if (canvasState.m_PressedNode < canvasState.m_IsNodeSelected.size())
+		else if (canvasState.m_PressedNode < canvasState.m_IsNodeSelected.Size())
 		{
 			ClickNode(canvasState, events);
 		}
@@ -3723,29 +3829,39 @@ namespace
 		CanvasState& canvasState = frame.m_State;
 		const GraphView& graphView = frame.m_Graph;
 		const Rect box = MakeRectFromCorners(canvasState.m_DragStartWorld, frame.m_MouseWorld);
-		CORE_ASSERT(canvasState.m_NodeLayouts.size() >= canvasState.m_IsNodeSelected.size());
+		CORE_ASSERT(canvasState.m_NodeLayouts.size() >= canvasState.m_IsNodeSelected.Size());
 
-		for (u32 i = 0; i < canvasState.m_IsNodeSelected.size(); ++i)
+		for (u32 i = 0; i < canvasState.m_IsNodeSelected.Size(); ++i)
 		{
-			const u8 wasSelected =
-				i < canvasState.m_BoxBaseNodes.size() ? canvasState.m_BoxBaseNodes[i] : u8(0);
-
 			const bool isCovered = DoRectsOverlap(box, canvasState.m_NodeLayouts[i].m_Rect);
-			canvasState.m_IsNodeSelected[i] =
-				IsSelectedByBox(canvasState.m_BoxSelectOp, wasSelected != 0, isCovered) ? 1 : 0;
+			canvasState.m_IsNodeSelected.Set
+			(
+				i,
+				IsSelectedByBox
+				(
+					canvasState.m_BoxSelectOp,
+					canvasState.m_BoxBaseNodes.Test(i),
+					isCovered
+				)
+			);
 		}
 
-		for (u32 f = 0; f < canvasState.m_IsFrameSelected.size(); ++f)
+		for (u32 f = 0; f < canvasState.m_IsFrameSelected.Size(); ++f)
 		{
-			const u8 wasSelected =
-				f < canvasState.m_BoxBaseFrames.size() ? canvasState.m_BoxBaseFrames[f] : u8(0);
-
 			const Rect frameRect =
 				MakeRect(graphView.m_Frames[f].m_Position, graphView.m_Frames[f].m_Size);
 
 			const bool isCovered = ContainsRect(box, frameRect);
-			canvasState.m_IsFrameSelected[f] =
-				IsSelectedByBox(canvasState.m_BoxSelectOp, wasSelected != 0, isCovered) ? 1 : 0;
+			canvasState.m_IsFrameSelected.Set
+			(
+				f,
+				IsSelectedByBox
+				(
+					canvasState.m_BoxSelectOp,
+					canvasState.m_BoxBaseFrames.Test(f),
+					isCovered
+				)
+			);
 		}
 	}
 
@@ -4435,6 +4551,31 @@ namespace
 
 namespace ui
 {
+	u32 HitTestLink(
+		CanvasState& state,
+		const GraphView& graph,
+		const CanvasOptions& options,
+		Vec2 mouseScreen
+	)
+	{
+		// only what the link test reads: the zoom and origin of the view, the mouse and the level of detail
+		Painter painter;
+		painter.m_State = &state;
+		painter.m_Graph = &graph;
+		painter.m_Origin = state.m_ScreenOrigin;
+		painter.m_Zoom = PixelsPerWorldUnit(state.m_View);
+		painter.m_IsLowZoomLod =
+			options.m_IsLowZoomLodEnabled && painter.m_Zoom < CANVAS_LOD_LOW_ZOOM;
+		painter.m_MousePosition = ToImVec2(mouseScreen);
+
+		return FindHoveredLink
+		(
+			painter,
+			state,
+			ScreenToWorld(state.m_View, state.m_ScreenOrigin, mouseScreen)
+		);
+	}
+
 	void RequestDragCancel(CanvasState& state)
 	{
 		state.m_DragCancelFrame = ImGui::GetFrameCount();

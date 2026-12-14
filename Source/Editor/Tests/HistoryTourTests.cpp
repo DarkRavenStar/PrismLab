@@ -1445,13 +1445,13 @@ TEST_CASE("DeleteIsAvailableForSelectedFramesAlone")
 	REQUIRE(LoadScene(*workspace, "showcase"));
 	const ui::GraphView view = workspace->m_Document->View();
 	REQUIRE((!view.m_Nodes.empty() && !view.m_Frames.empty()));
-	workspace->m_Canvas.m_IsNodeSelected.assign(view.m_Nodes.size(), 0);
-	workspace->m_Canvas.m_IsFrameSelected.assign(view.m_Frames.size(), 0);
+	workspace->m_Canvas.m_IsNodeSelected.Assign(static_cast<u32>(view.m_Nodes.size()), false);
+	workspace->m_Canvas.m_IsFrameSelected.Assign(static_cast<u32>(view.m_Frames.size()), false);
 	CHECK(!CanDeleteSelection(*workspace));
-	workspace->m_Canvas.m_IsFrameSelected[0] = 1;
+	workspace->m_Canvas.m_IsFrameSelected.Set(0);
 	CHECK(CanDeleteSelection(*workspace));
-	workspace->m_Canvas.m_IsFrameSelected[0] = 0;
-	workspace->m_Canvas.m_IsNodeSelected[0] = 1;
+	workspace->m_Canvas.m_IsFrameSelected.Clear(0);
+	workspace->m_Canvas.m_IsNodeSelected.Set(0);
 	CHECK(CanDeleteSelection(*workspace));
 }
 
@@ -1461,8 +1461,8 @@ TEST_CASE("DeleteIsAvailableForASelectedLinkAlone")
 	REQUIRE(LoadScene(*workspace, "showcase"));
 	const ui::GraphView view = workspace->m_Document->View();
 	REQUIRE(!view.m_Links.empty());
-	workspace->m_Canvas.m_IsNodeSelected.assign(view.m_Nodes.size(), 0);
-	workspace->m_Canvas.m_IsFrameSelected.assign(view.m_Frames.size(), 0);
+	workspace->m_Canvas.m_IsNodeSelected.Assign(static_cast<u32>(view.m_Nodes.size()), false);
+	workspace->m_Canvas.m_IsFrameSelected.Assign(static_cast<u32>(view.m_Frames.size()), false);
 
 	ui::SelectLink(workspace->m_Canvas, view, 0);
 	CHECK(CanDeleteSelection(*workspace));

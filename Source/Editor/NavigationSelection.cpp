@@ -398,8 +398,7 @@ namespace editor
 			NavigationNodeSnapshot saved =
 				BuildNavigationNodeSnapshot(view, connections, nodeIndex);
 
-			saved.m_IsSelected = nodeIndex < canvas.m_IsNodeSelected.size() &&
-				canvas.m_IsNodeSelected[nodeIndex] != 0;
+			saved.m_IsSelected = canvas.m_IsNodeSelected.Test(nodeIndex);
 			snapshot.m_Nodes.push_back(std::move(saved));
 		}
 
@@ -413,8 +412,7 @@ namespace editor
 				.m_Position = frame.m_Position,
 				.m_Size = frame.m_Size,
 				.m_NestingDepth = frame.m_NestingDepth,
-				.m_IsSelected = frameIndex < canvas.m_IsFrameSelected.size() &&
-					canvas.m_IsFrameSelected[frameIndex] != 0,
+				.m_IsSelected = canvas.m_IsFrameSelected.Test(frameIndex),
 			});
 		}
 	}
@@ -425,8 +423,8 @@ namespace editor
 		ui::CanvasState& canvas
 	)
 	{
-		canvas.m_IsNodeSelected.assign(after.m_Nodes.size(), 0);
-		canvas.m_IsFrameSelected.assign(after.m_Frames.size(), 0);
+		canvas.m_IsNodeSelected.Assign(static_cast<u32>(after.m_Nodes.size()), false);
+		canvas.m_IsFrameSelected.Assign(static_cast<u32>(after.m_Frames.size()), false);
 		bool hasChangedRows = false;
 		const SocketConnections connections = FindSocketConnections(after);
 		const NodeKeyIndex keyIndex(before);
@@ -437,7 +435,7 @@ namespace editor
 				FindNodeBefore(before, keyIndex, after.m_Nodes[nodeIndex].m_Key, nodeIndex);
 
 			const bool isChanged = !oldNode || !IsSameNode(*oldNode, after, connections, nodeIndex);
-			canvas.m_IsNodeSelected[nodeIndex] = isChanged ? 1 : 0;
+			canvas.m_IsNodeSelected.Set(nodeIndex, isChanged);
 			hasChangedRows = hasChangedRows || isChanged;
 		}
 
@@ -446,7 +444,7 @@ namespace editor
 		for (u32 frameIndex = 0; frameIndex < after.m_Frames.size(); ++frameIndex)
 		{
 			const bool hasMatch = frameMatches[frameIndex] != ui::INVALID_INDEX;
-			canvas.m_IsFrameSelected[frameIndex] = hasMatch ? 0 : 1;
+			canvas.m_IsFrameSelected.Set(frameIndex, !hasMatch);
 			hasChangedRows = hasChangedRows || !hasMatch;
 		}
 
@@ -463,14 +461,17 @@ namespace editor
 
 			if (saved)
 			{
-				canvas.m_IsNodeSelected[nodeIndex] = saved->m_IsSelected ? 1 : 0;
+				canvas.m_IsNodeSelected.Set(nodeIndex, saved->m_IsSelected);
 			}
 		}
 
 		for (u32 frameIndex = 0; frameIndex < after.m_Frames.size(); ++frameIndex)
 		{
-			canvas.m_IsFrameSelected[frameIndex] =
-				before.m_Frames[frameMatches[frameIndex]].m_IsSelected ? 1 : 0;
+			canvas.m_IsFrameSelected.Set
+			(
+				frameIndex,
+				before.m_Frames[frameMatches[frameIndex]].m_IsSelected
+			);
 		}
 	}
 } // namespace editor

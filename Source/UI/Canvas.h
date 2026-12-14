@@ -12,6 +12,8 @@
 #include "UI/CanvasMath.h"
 #include "UI/GraphView.h"
 #include "UI/MSDFCanvasText.h"
+#include "UI/RectOverlapGrid.h"
+#include "UI/SelectionBitset.h"
 
 namespace ui
 {
@@ -76,6 +78,8 @@ namespace ui
 		bool m_ShowOverlays = true; // zoom buttons and the status line
 		// simplified cards and links below CANVAS_LOD_LOW_ZOOM (tests turn it off to compare)
 		bool m_IsLowZoomLodEnabled = true;
+		// hover tests read the hit grid (BuildHitGrid); off, they test every card and link (tests turn it off to compare)
+		bool m_IsHitGridEnabled = true;
 		const char* m_EmptyHint = "Double-click or press Shift+A to add a node";
 	};
 
@@ -191,6 +195,17 @@ namespace ui
 		u32 m_Color = 0;
 	};
 
+	// Copies of what the hit tests read, from the ComputeLayout that last changed any of it: the hit grid stays valid while a new
+	// ComputeLayout finds all of them equal (hovering a still canvas), so it is built once, not every frame.
+	struct HitGridInputs
+	{
+		std::vector<NodeLayout> m_NodeLayouts;
+		std::vector<Vec2> m_SocketPositions;
+		std::vector<u32> m_SocketOwnerNodes;
+		std::vector<LinkRow> m_Links;
+		std::vector<Rect> m_FrameHeaders;
+	};
+
 	struct CanvasState
 	{
 		View m_View;
@@ -208,8 +223,8 @@ namespace ui
 		Vec2 m_ScreenOrigin; // screen rectangle of the canvas in the last frame
 		Vec2 m_ScreenSize;
 
-		std::vector<u8> m_IsNodeSelected;
-		std::vector<u8> m_IsFrameSelected;
+		SelectionBitset m_IsNodeSelected;
+		SelectionBitset m_IsFrameSelected;
 		u32 m_ActiveNode = INVALID_INDEX;
 		// The selected link stands alone: a selected node or frame and any change of the view drop it. Set it with
 		// SelectLink and read it with SelectedLink.
@@ -243,8 +258,8 @@ namespace ui
 		BoxSelectOp m_BoxSelectOp = BoxSelectOp::REPLACE; // of the running box select
 		ValueFieldEdit m_ValueEdit;
 		bool m_WasDragged = false; // the press turned into a drag (moved past the click threshold)
-		std::vector<u8> m_BoxBaseNodes; // selection before a box select started
-		std::vector<u8> m_BoxBaseFrames;
+		SelectionBitset m_BoxBaseNodes; // selection before a box select started
+		SelectionBitset m_BoxBaseFrames;
 		LinkSelection m_BoxBaseLink;
 		// Link under the press that started a box select: a release without a drag selects it.
 		u32 m_PressedLink = INVALID_INDEX;
@@ -258,6 +273,10 @@ namespace ui
 		u32 m_HoveredValueComponent = 0; // and which of its fields
 
 		// Per-frame caches (rebuilt by ComputeLayout).
+		// The cells that the hit tests read (BuildHitGrid); ComputeLayout empties them when it changes a card, socket, link or frame. A fixed table of about 20 KB inside the
+		// state: building it allocates nothing.
+		HitGrid m_HitGrid;
+		HitGridInputs m_HitGridInputs;
 		std::vector<NodeLayout> m_NodeLayouts;
 		std::vector<Vec2> m_SocketPositions; // world position of every socket
 		std::vector<u32> m_SocketOwnerNodes; // owning node of every socket
@@ -391,13 +410,43 @@ namespace ui
 	// drawn from or dragged back to. Valid after ComputeLayout.
 	bool HasOwnedEnds(const CanvasState& state, const LinkRow& link);
 
+	// Files the cards (expanded by `pinRadius`) and frame headers that touch `area`, a world rectangle (the part of the canvas on
+	// screen), in the hit grid of `state`, and empties its link layer; `linkMargin` is how far from a link's curve the link hover
+	// reaches, in world units. Until the next ComputeLayout, HitTestNode, HitTestSocket (for a radius up to `pinRadius`),
+	// HitTestFrameHeader (the overload with `state`) and FindHoveredLink then read one cell, not every card, for a point inside
+	// `area`; a point outside it, a larger radius and a grid that did not fit are tested the old way, with the same result. A call
+	// with the same arguments after a ComputeLayout that changed nothing keeps the grid as it is.
+	// Call after ComputeLayout.
+	void BuildHitGrid
+	(
+		CanvasState& state,
+		const GraphView& graph,
+		const Rect& area,
+		f32 pinRadius,
+		f32 linkMargin
+	);
+
 	// Hit tests in world space; return NONE when nothing is hit. Valid after ComputeLayout.
 	u32 HitTestNode(const CanvasState& state, const GraphView& graph, Vec2 world);
+
+	// The link whose curve passes nearest to the cursor at `mouseScreen` and within the hover distance, INVALID_INDEX when none;
+	// equal distances go to the lower index. The view and `state.m_ScreenOrigin` are those of the frame. Reads the link layer of the
+	// hit grid when BuildHitGrid made one, else tests every link; the result is the same. Valid after ComputeLayout.
+	u32 HitTestLink
+	(
+		CanvasState& state,
+		const GraphView& graph,
+		const CanvasOptions& options,
+		Vec2 mouseScreen
+	);
 
 	// A reroute's sockets share its centre: left of it is the input, the centre and right of it the output.
 	u32 HitTestSocket(const CanvasState& state, const GraphView& graph, Vec2 world, f32 radius);
 
 	u32 HitTestFrameHeader(const GraphView& graph, Vec2 world);
+
+	// The same, through the hit grid when BuildHitGrid made one.
+	u32 HitTestFrameHeader(const CanvasState& state, const GraphView& graph, Vec2 world);
 
 	// The socket a link dragged from `sourceSocket` can end on when `hitSocket` is under the cursor. A reroute stands
 	// for its side opposite to the source, wherever it is hit; any other socket stands for itself.

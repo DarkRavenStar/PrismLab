@@ -6,90 +6,89 @@
 #include "Editor/NodeSettings.h"
 #include "Editor/NodeSettingsInspector.h"
 
+namespace
+{
+	using editor::NodeFieldChange;
+	using editor::NodeFieldChanges;
+	using editor::NodeSettings;
+	using editor::ReadStoredNodeSettings;
+
+	constexpr u64 FNV_OFFSET = 1469598103934665603ull;
+	constexpr u64 FNV_PRIME = 1099511628211ull;
+	// a one-byte field is a flag: it applies to the whole selection
+	constexpr u32 BOOL_FIELD_SIZE = 1;
+
+	u64 HashText(const std::string& text, u64 seed)
+	{
+		u64 hash = seed;
+
+		for (char character : text)
+		{
+			hash = (hash ^ static_cast<u8>(character)) * FNV_PRIME;
+		}
+
+		return hash;
+	}
+
+	std::string LabelOfPath(const std::string& fieldPath)
+	{
+		const size_t dot = fieldPath.rfind('.');
+
+		return "Edit " +
+			ui::InspectorLabel(fieldPath.substr(dot == std::string::npos ? 0 : dot + 1).c_str());
+	}
+
+	// Appends the change of one field of one node when the bytes differ from what the row holds now.
+	void AddChange(
+		NodeFieldChanges& changes,
+		const ui::NodeRow& row,
+		u32 node,
+		u32 offset,
+		const std::vector<u8>& newBytes
+	)
+	{
+		const NodeSettings current = ReadStoredNodeSettings(row);
+		const u32 size = static_cast<u32>(newBytes.size());
+
+		if (offset + size > sizeof(NodeSettings) ||
+			std::memcmp(reinterpret_cast<const u8*>(&current) + offset, newBytes.data(), size) == 0)
+		{
+			return;
+		}
+
+		NodeFieldChange change;
+		change.m_Node = node;
+		change.m_Offset = offset;
+		change.m_Size = size;
+		change.m_ByteBegin = static_cast<u32>(changes.m_Bytes.size());
+		const u8* oldBytes = reinterpret_cast<const u8*>(&current) + offset;
+		changes.m_Bytes.insert(changes.m_Bytes.end(), oldBytes, oldBytes + size);
+		changes.m_Bytes.insert(changes.m_Bytes.end(), newBytes.begin(), newBytes.end());
+		changes.m_Changes.push_back(change);
+	}
+
+	// Appends the change of one field for every node in `nodes` except `target`.
+	void AddChangeToOtherNodes(
+		NodeFieldChanges& changes,
+		std::span<const ui::NodeRow> rows,
+		std::span<const u32> nodes,
+		u32 target,
+		u32 offset,
+		const std::vector<u8>& newBytes
+	)
+	{
+		for (u32 other : nodes)
+		{
+			if (other != target)
+			{
+				AddChange(changes, rows[other], other, offset, newBytes);
+			}
+		}
+	}
+} // namespace
+
 namespace editor
 {
-	namespace
-	{
-		constexpr u64 FNV_OFFSET = 1469598103934665603ull;
-		constexpr u64 FNV_PRIME = 1099511628211ull;
-		// a one-byte field is a flag: it applies to the whole selection
-		constexpr u32 BOOL_FIELD_SIZE = 1;
-
-		u64 HashText(const std::string& text, u64 seed)
-		{
-			u64 hash = seed;
-
-			for (char character : text)
-			{
-				hash = (hash ^ static_cast<u8>(character)) * FNV_PRIME;
-			}
-
-			return hash;
-		}
-
-		std::string LabelOfPath(const std::string& fieldPath)
-		{
-			const size_t dot = fieldPath.rfind('.');
-
-			return "Edit " +
-				ui::InspectorLabel(fieldPath.substr(dot == std::string::npos ? 0 : dot + 1).c_str()
-				);
-		}
-
-		// Appends the change of one field of one node when the bytes differ from what the row holds now.
-		void AddChange(
-			NodeFieldChanges& changes,
-			const ui::NodeRow& row,
-			u32 node,
-			u32 offset,
-			const std::vector<u8>& newBytes
-		)
-		{
-			const NodeSettings current = ReadStoredNodeSettings(row);
-			const u32 size = static_cast<u32>(newBytes.size());
-
-			if (offset + size > sizeof(NodeSettings) ||
-				std::memcmp
-				(
-					reinterpret_cast<const u8*>(&current) + offset,
-					newBytes.data(),
-					size
-				) == 0)
-			{
-				return;
-			}
-
-			NodeFieldChange change;
-			change.m_Node = node;
-			change.m_Offset = offset;
-			change.m_Size = size;
-			change.m_ByteBegin = static_cast<u32>(changes.m_Bytes.size());
-			const u8* oldBytes = reinterpret_cast<const u8*>(&current) + offset;
-			changes.m_Bytes.insert(changes.m_Bytes.end(), oldBytes, oldBytes + size);
-			changes.m_Bytes.insert(changes.m_Bytes.end(), newBytes.begin(), newBytes.end());
-			changes.m_Changes.push_back(change);
-		}
-
-		// Appends the change of one field for every node in `nodes` except `target`.
-		void AddChangeToOtherNodes(
-			NodeFieldChanges& changes,
-			std::span<const ui::NodeRow> rows,
-			std::span<const u32> nodes,
-			u32 target,
-			u32 offset,
-			const std::vector<u8>& newBytes
-		)
-		{
-			for (u32 other : nodes)
-			{
-				if (other != target)
-				{
-					AddChange(changes, rows[other], other, offset, newBytes);
-				}
-			}
-		}
-	} // namespace
-
 	NodeFieldChanges PlanNodeFieldChanges(
 		std::span<const ui::NodeRow> rows,
 		std::span<const u32> liveNodes,
