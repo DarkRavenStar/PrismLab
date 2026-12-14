@@ -769,17 +769,10 @@ namespace jobs
 		DestroyJobSystem(*this);
 	}
 
-	// Runs on the creating thread, which becomes thread 0 (it gets queue 0 but no std::thread: it is the caller itself).
-	void CreateJobSystem(JobSystem& system, const JobSystemDesc& desc)
+	// The scalar settings of a new system, and the creator's thread slot. The first part of CreateJobSystem.
+	static void ConfigureJobSystem(JobSystem& system, const JobSystemDesc& desc)
 	{
-		CORE_ASSERT_MESSAGE
-		(
-			system.m_QueueCount == 0,
-			"CreateJobSystem on a system that is running: DestroyJobSystem it first"
-		);
-
 		system.m_Allocator = desc.m_Allocator;
-		const core::Allocator allocator = system.m_Allocator;
 		system.m_QueueCount = desc.m_WorkerThreadCount + 1;
 		system.m_StealSeed = desc.m_StealSeed ? desc.m_StealSeed : 1;
 		system.m_QueueType =
@@ -814,7 +807,58 @@ namespace jobs
 
 		system.m_ScannedQueueCount =
 			system.m_QueueCount + (system.m_QueueType == JobQueueType::CHASE_LEV_DEQUE ? 1 : 0);
+	}
 
+	// One ring for everybody (UsesSharedRing): the cells all start free.
+	static void AllocateSharedRing(
+		JobSystem& system,
+		const core::Allocator& allocator,
+		u32 capacity
+	)
+	{
+		// One ring for everybody, SHARED_RING_CAPACITY_MULTIPLIER per-thread rings' worth: a single producer gets more room than its
+		// own deque would give it, without 128 bytes x capacity x threads (16 MB at 28 threads) per system.
+		const u32 cellCount = RoundUpToPowerOfTwo(capacity * SHARED_RING_CAPACITY_MULTIPLIER);
+		system.m_SharedRing = CreateRecord<SharedRingBuffer>(allocator);
+		system.m_SharedRing->m_Cells = AllocateRows<RingCell>(allocator, cellCount);
+		system.m_SharedRing->m_IndexMask = cellCount - 1;
+
+		for (u32 i = 0; i < cellCount; ++i)
+		{
+			// cell i is free for position i
+			system.m_SharedRing->m_Cells[i].m_Sequence.store(i, std::memory_order_relaxed);
+		}
+	}
+
+	// The per-queue rings, or the per-queue slots of a lock-free queue.
+	static void AllocateQueueStorage(
+		JobSystem& system,
+		const core::Allocator& allocator,
+		u32 capacity
+	)
+	{
+		for (u32 i = 0; i < system.m_ScannedQueueCount; ++i)
+		{
+			if (IsLockedQueue(system, i))
+			{
+				system.m_Queues[i].m_Ring = AllocateRows<Job>(allocator, capacity);
+			}
+			else
+			{
+				system.m_Queues[i].m_Slots = AllocateRows<JobSlot>(allocator, capacity);
+			}
+
+			system.m_Queues[i].m_IndexMask = capacity - 1;
+		}
+	}
+
+	// The queue rows and the sleep state, then the storage the queue type needs.
+	static void AllocateQueues(
+		JobSystem& system,
+		const JobSystemDesc& desc,
+		const core::Allocator& allocator
+	)
+	{
 		system.m_Queues = AllocateRows<JobQueue>(allocator, system.m_QueueCount + 1);
 		system.m_ThreadStats = AllocateRows<JobThreadStats>(allocator, system.m_QueueCount + 1);
 		// This catches an allocator that ignores the alignment of the rows.
@@ -826,52 +870,28 @@ namespace jobs
 
 		if (UsesSharedRing(system))
 		{
-			// One ring for everybody, SHARED_RING_CAPACITY_MULTIPLIER per-thread rings' worth: a single producer gets more room than its
-			// own deque would give it, without 128 bytes x capacity x threads (16 MB at 28 threads) per system.
-			const u32 cellCount = RoundUpToPowerOfTwo(capacity * SHARED_RING_CAPACITY_MULTIPLIER);
-			system.m_SharedRing = CreateRecord<SharedRingBuffer>(allocator);
-			system.m_SharedRing->m_Cells = AllocateRows<RingCell>(allocator, cellCount);
-			system.m_SharedRing->m_IndexMask = cellCount - 1;
-
-			for (u32 i = 0; i < cellCount; ++i)
-			{
-				// cell i is free for position i
-				system.m_SharedRing->m_Cells[i].m_Sequence.store(i, std::memory_order_relaxed);
-			}
+			AllocateSharedRing(system, allocator, capacity);
 		}
 		else
 		{
-			for (u32 i = 0; i < system.m_ScannedQueueCount; ++i)
-			{
-				if (IsLockedQueue(system, i))
-				{
-					system.m_Queues[i].m_Ring = AllocateRows<Job>(allocator, capacity);
-				}
-				else
-				{
-					system.m_Queues[i].m_Slots = AllocateRows<JobSlot>(allocator, capacity);
-				}
-
-				system.m_Queues[i].m_IndexMask = capacity - 1;
-			}
+			AllocateQueueStorage(system, allocator, capacity);
 		}
+	}
 
-		if (WaitsBySuspendingFibers(system) && desc.m_WorkerThreadCount != 0)
-		{
-			CreateFiberThreads(system);
-		}
-
+	// The overflow, blocking and background lanes. Only a system with worker threads has them.
+	static void CreateLanes(
+		JobSystem& system,
+		const JobSystemDesc& desc,
+		const core::Allocator& allocator,
+		u32 blockingThreadCount
+	)
+	{
 		system.m_ShouldRecordJobZones = desc.m_ShouldRecordJobZones;
 
 		if (desc.m_WorkerThreadCount != 0)
 		{
 			system.m_OverflowLane = CreateRecord<OverflowLane>(allocator, allocator);
 		}
-
-		// A desc built by hand can ask for more than the policy parser accepts: lower it instead of aborting on the
-		// allocation.
-		const u32 blockingThreadCount =
-			std::min(desc.m_BlockingThreadCount, MAXIMUM_BLOCKING_THREAD_COUNT);
 
 		const u32 blockingQueueCapacity =
 			std::min(desc.m_BlockingQueueCapacity, MAXIMUM_LANE_QUEUE_CAPACITY);
@@ -904,9 +924,17 @@ namespace jobs
 			system.m_BackgroundLane->m_WorkerLimit =
 				desc.m_BackgroundWorkerLimit != 0 ? desc.m_BackgroundWorkerLimit : defaultLimit;
 		}
+	}
 
-// Workers start last: every queue exists before anyone can steal.
-// Both thread tables and their counts are complete before the first thread reads them.
+	// Workers start last: every queue exists before anyone can steal.
+	// Both thread tables and their counts are complete before the first thread reads them.
+	static void StartWorkerThreads(
+		JobSystem& system,
+		const JobSystemDesc& desc,
+		const core::Allocator& allocator,
+		u32 blockingThreadCount
+	)
+	{
 #if defined(_WIN32)
 		system.m_WorkerThreads = AllocateRows<std::thread>(allocator, desc.m_WorkerThreadCount);
 #else
@@ -964,6 +992,10 @@ namespace jobs
 #if !defined(_WIN32)
 		pthread_attr_destroy(&workerAttributes);
 #endif
+	}
+
+	static void StartBlockingThreads(JobSystem& system)
+	{
 		for (u32 i = 0; i < system.m_BlockingThreadCount; ++i)
 		{
 			// Scratch slots after the creator and the workers: m_QueueCount = workers + 1.
@@ -977,6 +1009,34 @@ namespace jobs
 				}
 			);
 		}
+	}
+
+	// Runs on the creating thread, which becomes thread 0 (it gets queue 0 but no std::thread: it is the caller itself).
+	void CreateJobSystem(JobSystem& system, const JobSystemDesc& desc)
+	{
+		CORE_ASSERT_MESSAGE
+		(
+			system.m_QueueCount == 0,
+			"CreateJobSystem on a system that is running: DestroyJobSystem it first"
+		);
+
+		ConfigureJobSystem(system, desc);
+		const core::Allocator allocator = system.m_Allocator;
+		AllocateQueues(system, desc, allocator);
+
+		if (WaitsBySuspendingFibers(system) && desc.m_WorkerThreadCount != 0)
+		{
+			CreateFiberThreads(system);
+		}
+
+		// A desc built by hand can ask for more than the policy parser accepts: lower it instead of aborting on the
+		// allocation.
+		const u32 blockingThreadCount =
+			std::min(desc.m_BlockingThreadCount, MAXIMUM_BLOCKING_THREAD_COUNT);
+
+		CreateLanes(system, desc, allocator, blockingThreadCount);
+		StartWorkerThreads(system, desc, allocator, blockingThreadCount);
+		StartBlockingThreads(system);
 	}
 
 } // namespace jobs
@@ -2832,6 +2892,47 @@ namespace jobs
 	void ResumeParkedWaiter(Counter&) {}
 #endif
 
+	// Eager submission, SubmitBatch at a time: builds the jobs in a stack array instead of one Submit each.
+	static void SubmitBatchedChunks(
+		JobSystem& system,
+		const char* name,
+		ChunkFunction function,
+		void* context,
+		u32 count,
+		u32 minimumItemsPerJob,
+		u32 chunkCount,
+		Counter& counter
+	)
+	{
+		Job batch[PARALLEL_FOR_BATCH_JOB_COUNT];
+		u32 filledCount = 0;
+
+		for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+		{
+			const ChunkRange range = ComputeChunkRange(chunk, minimumItemsPerJob, count);
+			const u32 begin = range.m_Begin;
+			const u32 end = range.m_End;
+			batch[filledCount++] = MakeJob
+			(
+				name,
+				&counter,
+				[function, context, begin, end, chunk]()
+				{
+					PROFILE_ZONE("jobs::ParallelFor chunk");
+					function(context, begin, end, chunk);
+				}
+			);
+
+			if (filledCount == PARALLEL_FOR_BATCH_JOB_COUNT || chunk + 1 == chunkCount)
+			{
+				SubmitBatch(system, batch, filledCount);
+				filledCount = 0;
+			}
+		}
+
+		Wait(system, counter);
+	}
+
 	// Non-template body of ParallelFor (keeps the code out of every instantiation). Called with a type-erased chunk
 	// function and a pointer to the caller's lambda. Blocks until all chunks ran, so `ctx` and the local Counter stay alive
 	// for every job; that is the lifetime rule the Counter comment in JobSystem.h relies on.
@@ -2899,33 +3000,17 @@ namespace jobs
 
 		if (SubmitsChunksInBatches(system))
 		{
-			Job batch[PARALLEL_FOR_BATCH_JOB_COUNT];
-			u32 filledCount = 0;
-
-			for (u32 chunk = 0; chunk < chunkCount; ++chunk)
-			{
-				const ChunkRange range = ComputeChunkRange(chunk, minimumItemsPerJob, count);
-				const u32 begin = range.m_Begin;
-				const u32 end = range.m_End;
-				batch[filledCount++] = MakeJob
-				(
-					name,
-					&counter,
-					[function, context, begin, end, chunk]()
-					{
-						PROFILE_ZONE("jobs::ParallelFor chunk");
-						function(context, begin, end, chunk);
-					}
-				);
-
-				if (filledCount == PARALLEL_FOR_BATCH_JOB_COUNT || chunk + 1 == chunkCount)
-				{
-					SubmitBatch(system, batch, filledCount);
-					filledCount = 0;
-				}
-			}
-
-			Wait(system, counter);
+			SubmitBatchedChunks
+			(
+				system,
+				name,
+				function,
+				context,
+				count,
+				minimumItemsPerJob,
+				chunkCount,
+				counter
+			);
 
 			return;
 		}

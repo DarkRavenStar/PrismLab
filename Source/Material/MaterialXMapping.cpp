@@ -32,6 +32,7 @@ namespace material
 namespace
 {
 	using material::ComponentCount;
+	using material::DescriptionLink;
 	using material::EffectiveValue;
 	using material::MaterialDescription;
 	using material::NodeCatalog;
@@ -328,6 +329,117 @@ namespace
 
 		return true;
 	}
+
+	std::vector<DescriptionLink> SortedLinks(const MaterialDescription& description)
+	{
+		std::vector<DescriptionLink> links = description.m_Links;
+		std::sort
+		(
+			links.begin(),
+			links.end(),
+			[](const DescriptionLink& a, const DescriptionLink& b)
+			{
+				return std::tie(a.m_ToNode, a.m_ToInput, a.m_FromNode, a.m_FromOutput) <
+					std::tie(b.m_ToNode, b.m_ToInput, b.m_FromNode, b.m_FromOutput);
+			}
+		);
+
+		return links;
+	}
+
+	// Empty when the two sorted link lists are equal, else a description of the first difference.
+	std::string FindLinkDifference(
+		const std::vector<DescriptionLink>& linksA,
+		const std::vector<DescriptionLink>& linksB
+	)
+	{
+		if (linksA.size() != linksB.size())
+		{
+			return std::string
+			(
+				"link count " + std::to_string(linksA.size()) + " vs " +
+				std::to_string(linksB.size())
+			);
+		}
+
+		for (size_t i = 0; i < linksA.size(); ++i)
+		{
+			if (std::tie
+				(
+					linksA[i].m_ToNode,
+					linksA[i].m_ToInput,
+					linksA[i].m_FromNode,
+					linksA[i].m_FromOutput
+				) !=
+				std::tie
+				(
+					linksB[i].m_ToNode,
+					linksB[i].m_ToInput,
+					linksB[i].m_FromNode,
+					linksB[i].m_FromOutput
+				))
+			{
+				return std::string
+				(
+					"link into node " + std::to_string(linksA[i].m_ToNode) + " input " +
+					std::to_string(linksA[i].m_ToInput) + " differs"
+				);
+			}
+		}
+
+		return std::string();
+	}
+
+	// Empty when every unlinked value input is equal within `tolerance`, else a description of the first difference.
+	std::string FindValueDifference(
+		const MaterialDescription& first,
+		const MaterialDescription& second,
+		const NodeCatalog& catalogue,
+		const std::vector<DescriptionLink>& linksA,
+		f32 tolerance
+	)
+	{
+		for (u32 node = 0; node < first.m_Nodes.size(); ++node)
+		{
+			const u32 kind = first.m_Nodes[node].m_Type;
+
+			for (u32 input = 0; input < catalogue.m_InputCount[kind]; ++input)
+			{
+				const u32 socket = catalogue.m_InputBegin[kind] + input;
+
+				if (catalogue.m_Sockets.m_DefaultType[socket] != material::DefaultType::VALUE)
+				{
+					continue;
+				}
+
+				const bool isLinked = std::any_of
+				(
+					linksA.begin(),
+					linksA.end(),
+					[&](const DescriptionLink& link)
+					{
+						return link.m_ToNode == node && link.m_ToInput == input;
+					}
+				);
+
+				if (isLinked)
+				{
+					continue;
+				}
+
+				if (!AreInputValuesEqual(first, second, catalogue, node, input, tolerance))
+				{
+					return std::string
+					(
+						"value of node " + std::to_string(node) + " input " +
+						std::to_string(input) + " differs"
+					);
+				}
+			}
+		}
+
+		return std::string();
+	}
 } // namespace
 
 namespace material
@@ -368,97 +480,21 @@ namespace material
 			}
 		}
 
-		auto sortedLinks = [](const MaterialDescription& description)
+		const std::vector<DescriptionLink> linksA = SortedLinks(first);
+		const std::vector<DescriptionLink> linksB = SortedLinks(second);
+
+		std::string text = FindLinkDifference(linksA, linksB);
+
+		if (!text.empty())
 		{
-			std::vector<DescriptionLink> links = description.m_Links;
-			std::sort
-			(
-				links.begin(),
-				links.end(),
-				[](const DescriptionLink& a, const DescriptionLink& b)
-				{
-					return std::tie(a.m_ToNode, a.m_ToInput, a.m_FromNode, a.m_FromOutput) <
-						std::tie(b.m_ToNode, b.m_ToInput, b.m_FromNode, b.m_FromOutput);
-				}
-			);
-
-			return links;
-		};
-
-		const std::vector<DescriptionLink> linksA = sortedLinks(first);
-		const std::vector<DescriptionLink> linksB = sortedLinks(second);
-
-		if (linksA.size() != linksB.size())
-		{
-			return fail
-			(
-				"link count " + std::to_string(linksA.size()) + " vs " +
-				std::to_string(linksB.size())
-			);
+			return fail(text);
 		}
 
-		for (size_t i = 0; i < linksA.size(); ++i)
+		text = FindValueDifference(first, second, catalogue, linksA, tolerance);
+
+		if (!text.empty())
 		{
-			if (std::tie
-				(
-					linksA[i].m_ToNode,
-					linksA[i].m_ToInput,
-					linksA[i].m_FromNode,
-					linksA[i].m_FromOutput
-				) !=
-				std::tie
-				(
-					linksB[i].m_ToNode,
-					linksB[i].m_ToInput,
-					linksB[i].m_FromNode,
-					linksB[i].m_FromOutput
-				))
-			{
-				return fail
-				(
-					"link into node " + std::to_string(linksA[i].m_ToNode) + " input " +
-					std::to_string(linksA[i].m_ToInput) + " differs"
-				);
-			}
-		}
-
-		for (u32 node = 0; node < first.m_Nodes.size(); ++node)
-		{
-			const u32 kind = first.m_Nodes[node].m_Type;
-
-			for (u32 input = 0; input < catalogue.m_InputCount[kind]; ++input)
-			{
-				const u32 socket = catalogue.m_InputBegin[kind] + input;
-
-				if (catalogue.m_Sockets.m_DefaultType[socket] != DefaultType::VALUE)
-				{
-					continue;
-				}
-
-				const bool isLinked = std::any_of
-				(
-					linksA.begin(),
-					linksA.end(),
-					[&](const DescriptionLink& link)
-					{
-						return link.m_ToNode == node && link.m_ToInput == input;
-					}
-				);
-
-				if (isLinked)
-				{
-					continue;
-				}
-
-				if (!AreInputValuesEqual(first, second, catalogue, node, input, tolerance))
-				{
-					return fail
-					(
-						"value of node " + std::to_string(node) + " input " +
-						std::to_string(input) + " differs"
-					);
-				}
-			}
+			return fail(text);
 		}
 
 		return true;
@@ -631,44 +667,10 @@ namespace material
 		return graph::Error::NONE;
 	}
 
-	MaterialDescription MakeSampleDescription(const NodeCatalog& catalogue, std::string_view name)
+	// uv -> checker.uv; checker -> mix.a; tint -> mix.b; fresnel -> metalness; mix -> base colour; roughness value; surface -> output.
+	static std::vector<DescriptionLink> SampleLinks()
 	{
-		MaterialDescription description;
-
-		if (name != "copper")
-		{
-			return description;
-		}
-
-		const char* kinds[] =
-		{ "TextureCoordinate", "CheckerTexture", "RGB",
-								"Fresnel",           "MixColor",       "Value",
-								"OpenPbrSurface",    "MaterialOutput" };
-
-		const Vec2 positions[] =
-		{ { 0, 60 },
-		{ 300, -10 },
-		{ 300, 290 },
-		{ 300, 540 },
-								   { 620, 40 },
-								   { 620, 330 },
-								   { 940, -30 },
-								   { 1260, 120 } };
-
-		for (u32 i = 0; i < 8; ++i)
-		{
-			const u32 kind = FindNodeType(catalogue, kinds[i]);
-
-			if (kind == INVALID_TYPE)
-			{
-				return MaterialDescription{};
-			}
-
-			description.m_Nodes.push_back({ .m_Type = kind, .m_Position = positions[i] });
-		}
-
-		// uv -> checker.uv; checker -> mix.a; tint -> mix.b; fresnel -> metalness; mix -> base colour; roughness value; surface -> output.
-		description.m_Links =
+		return
 		{
 			{
 				.m_FromNode = 0,
@@ -713,8 +715,11 @@ namespace material
 				.m_ToInput = 0,
 			},
 		};
+	}
 
-		description.m_Values =
+	static std::vector<DescriptionValue> SampleValues()
+	{
+		return
 		{
 			{
 				.m_Node = 1,
@@ -761,6 +766,46 @@ namespace material
 				},
 			},
 		};
+	}
+
+	MaterialDescription MakeSampleDescription(const NodeCatalog& catalogue, std::string_view name)
+	{
+		MaterialDescription description;
+
+		if (name != "copper")
+		{
+			return description;
+		}
+
+		const char* kinds[] =
+		{ "TextureCoordinate", "CheckerTexture", "RGB",
+								"Fresnel",           "MixColor",       "Value",
+								"OpenPbrSurface",    "MaterialOutput" };
+
+		const Vec2 positions[] =
+		{ { 0, 60 },
+		{ 300, -10 },
+		{ 300, 290 },
+		{ 300, 540 },
+								   { 620, 40 },
+								   { 620, 330 },
+								   { 940, -30 },
+								   { 1260, 120 } };
+
+		for (u32 i = 0; i < 8; ++i)
+		{
+			const u32 kind = FindNodeType(catalogue, kinds[i]);
+
+			if (kind == INVALID_TYPE)
+			{
+				return MaterialDescription{};
+			}
+
+			description.m_Nodes.push_back({ .m_Type = kind, .m_Position = positions[i] });
+		}
+
+		description.m_Links = SampleLinks();
+		description.m_Values = SampleValues();
 
 		return description;
 	}

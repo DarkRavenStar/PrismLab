@@ -200,12 +200,11 @@ namespace material
 		return library.m_InstanceCount;
 	}
 
-	DxcCompileOutput DxcCompileInProcess(DxcLibrary& library, const ShaderRequest& request)
+	// The compiler of this thread: created on its first compile, kept for the thread's later ones. DXC documents
+	// DxcCreateInstance as thread-safe and its objects as not, to be used on the thread that made them; a job-system blocking
+	// thread lives as long as the system, so each keeps one instance and never shares it. Null when it cannot be created.
+	static IDxcCompiler3* AcquireThreadCompiler(DxcLibrary& library)
 	{
-		DxcCompileOutput output;
-		// The compiler of this thread: created on its first compile, kept for the thread's later ones. DXC documents
-		// DxcCreateInstance as thread-safe and its objects as not, to be used on the thread that made them; a job-system blocking
-		// thread lives as long as the system, so each keeps one instance and never shares it.
 		const DWORD threadId = GetCurrentThreadId();
 		IDxcCompiler3* compiler = nullptr;
 		{
@@ -228,14 +227,67 @@ namespace material
 					reinterpret_cast<void**>(&compiler)
 				)))
 			{
-				output.m_Message = "DxcCreateInstance(IDxcCompiler3) failed";
-
-				return output;
+				return nullptr;
 			}
 
 			std::lock_guard<std::mutex> lock(library.m_Mutex);
 			library.m_Compilers.emplace_back(threadId, compiler);
 			++library.m_InstanceCount;
+		}
+
+		return compiler;
+	}
+
+	// Moves the errors and the object blob of a finished compile into `output`.
+	static void ReadDxcResult(IDxcResult& result, DxcCompileOutput& output)
+	{
+		ComReference<IDxcBlobUtf8> errors;
+
+		if (SUCCEEDED
+			(
+				result
+					.GetOutput(DXC_OUT_ERRORS, INTERFACE_ID_IDXCBLOBUTF8, errors.Receive(), nullptr)
+			) &&
+			errors.m_Pointer && errors.m_Pointer->GetStringLength() > 0)
+		{
+			output.m_Message.assign
+			(
+				errors.m_Pointer->GetStringPointer(),
+				errors.m_Pointer->GetStringLength()
+			);
+		}
+
+		HRESULT status = E_FAIL;
+		result.GetStatus(&status);
+		ComReference<IDxcBlob> blob;
+
+		if (SUCCEEDED(status) &&
+			SUCCEEDED
+			(
+				result.GetOutput(DXC_OUT_OBJECT, INTERFACE_ID_IDXCBLOB, blob.Receive(), nullptr)
+			) &&
+			blob.m_Pointer && blob.m_Pointer->GetBufferSize() > 0)
+		{
+			const u8* bytes = static_cast<const u8*>(blob.m_Pointer->GetBufferPointer());
+			output.m_Blob.assign(bytes, bytes + blob.m_Pointer->GetBufferSize());
+			output.m_IsOk = true;
+		}
+		else if (output.m_Message.empty())
+		{
+			output.m_Message = "dxcompiler produced no output";
+		}
+	}
+
+	DxcCompileOutput DxcCompileInProcess(DxcLibrary& library, const ShaderRequest& request)
+	{
+		DxcCompileOutput output;
+		IDxcCompiler3* compiler = AcquireThreadCompiler(library);
+
+		if (!compiler)
+		{
+			output.m_Message = "DxcCreateInstance(IDxcCompiler3) failed";
+
+			return output;
 		}
 
 		std::vector<std::wstring> argumentText =
@@ -277,44 +329,7 @@ namespace material
 		}
 		else
 		{
-			ComReference<IDxcBlobUtf8> errors;
-
-			if (SUCCEEDED(result.m_Pointer->GetOutput
-				(
-					DXC_OUT_ERRORS,
-					INTERFACE_ID_IDXCBLOBUTF8,
-					errors.Receive(),
-					nullptr
-				)) &&
-				errors.m_Pointer && errors.m_Pointer->GetStringLength() > 0)
-			{
-				output.m_Message.assign
-				(
-					errors.m_Pointer->GetStringPointer(),
-					errors.m_Pointer->GetStringLength()
-				);
-			}
-
-			HRESULT status = E_FAIL;
-			result.m_Pointer->GetStatus(&status);
-			ComReference<IDxcBlob> blob;
-
-			if (SUCCEEDED(status) &&
-				SUCCEEDED
-				(
-					result.m_Pointer
-						->GetOutput(DXC_OUT_OBJECT, INTERFACE_ID_IDXCBLOB, blob.Receive(), nullptr)
-				) &&
-				blob.m_Pointer && blob.m_Pointer->GetBufferSize() > 0)
-			{
-				const u8* bytes = static_cast<const u8*>(blob.m_Pointer->GetBufferPointer());
-				output.m_Blob.assign(bytes, bytes + blob.m_Pointer->GetBufferSize());
-				output.m_IsOk = true;
-			}
-			else if (output.m_Message.empty())
-			{
-				output.m_Message = "dxcompiler produced no output";
-			}
+			ReadDxcResult(*result.m_Pointer, output);
 		}
 
 		return output;

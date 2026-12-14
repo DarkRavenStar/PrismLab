@@ -18,6 +18,7 @@ namespace
 	using undo::PayloadEncoding;
 	using undo::ROOT_STEP;
 	using undo::UndoChange;
+	using undo::UndoFileStatus;
 	using undo::UndoHistory;
 	using undo::UndoStep;
 
@@ -252,6 +253,413 @@ namespace
 		u32 m_FieldIndex = 0;
 		u64 m_FieldNameHash = 0;
 	};
+
+	// Resolves the pointers of one change to the indices and ids the file stores.
+	UndoFileStatus ResolveChangeIDs(
+		const UndoChange& change,
+		const undo::UndoFileContext& context,
+		ChangeIds& row
+	)
+	{
+		row.m_DomainIndex = IndexOfDomain(context.m_Domains, change.m_Domain);
+
+		if (row.m_DomainIndex == context.m_Domains.size())
+		{
+			return undo::UndoFileStatus::UNKNOWN_DOMAIN;
+		}
+
+		if (change.m_ValueType != nullptr)
+		{
+			if (context.m_Registry == nullptr ||
+				reflect::FindTypeByID(*context.m_Registry, change.m_ValueType->m_Id) !=
+					change.m_ValueType)
+			{
+				return undo::UndoFileStatus::UNKNOWN_TYPE;
+			}
+
+			row.m_ValueTypeId = change.m_ValueType->m_Id;
+		}
+
+		if (change.m_Field != nullptr)
+		{
+			const reflect::TypeInfo* owner = nullptr;
+
+			if (context.m_Registry == nullptr ||
+				!FindFieldOwner(*context.m_Registry, *change.m_Field, owner, row.m_FieldIndex))
+			{
+				return undo::UndoFileStatus::UNKNOWN_TYPE;
+			}
+
+			row.m_FieldOwnerId = owner->m_Id;
+			row.m_FieldNameHash = change.m_Field->m_NameHash;
+		}
+
+		return undo::UndoFileStatus::OK;
+	}
+
+	// The fixed header of the file.
+	void WriteFileHeader(
+		Writer& writer,
+		const UndoHistory& history,
+		const undo::UndoFileContext& context
+	)
+	{
+		writer.Put<u32>(undo::UNDO_FILE_MAGIC);
+		writer.Put<u32>(undo::UNDO_FILE_VERSION);
+		writer.Put<u64>(context.m_DocumentHash);
+		writer.Put<u32>(static_cast<u32>(history.m_Steps.size()));
+		writer.Put<u32>(static_cast<u32>(history.m_Changes.size()));
+		writer.Put<u32>(static_cast<u32>(history.m_Bytes.size()));
+		writer.Put<u32>(history.m_Current);
+		writer.Put<u32>(history.m_Saved);
+		writer.Put<u32>(history.m_StepLimit);
+		writer.Put<u32>(static_cast<u32>(context.m_Domains.size()));
+		writer.Put<u32>(history.m_NextStepId);
+	}
+
+	void WriteFileSteps(Writer& writer, const UndoHistory& history)
+	{
+		for (const UndoStep& step : history.m_Steps)
+		{
+			writer.PutBytes(step.m_Label, undo::LABEL_CAPACITY);
+			writer.Put<u32>(step.m_Parent);
+			writer.Put<u32>(step.m_FirstChild);
+			writer.Put<u32>(step.m_NextSibling);
+			writer.Put<u32>(step.m_RedoChild);
+			writer.Put<u32>(step.m_Depth);
+			writer.Put<u32>(step.m_FirstChange);
+			writer.Put<u32>(step.m_ChangeCount);
+			writer.Put<u64>(step.m_TimeMs);
+			writer.Put<u64>(step.m_CoalesceKey);
+			writer.Put<u32>(step.m_Id);
+		}
+	}
+
+	void WriteFileChanges(
+		Writer& writer,
+		const UndoHistory& history,
+		const std::vector<ChangeIds>& ids
+	)
+	{
+		for (std::size_t i = 0; i < history.m_Changes.size(); ++i)
+		{
+			const UndoChange& change = history.m_Changes[i];
+			const ChangeIds& row = ids[i];
+			writer.Put<u32>(row.m_DomainIndex);
+			writer.Put<u16>(change.m_Op);
+			writer.Put<u8>(static_cast<u8>(change.m_Encoding));
+			writer.Put<u32>(change.m_TargetIndex);
+			writer.Put<u32>(change.m_TargetGeneration);
+			writer.Put<u64>(row.m_ValueTypeId);
+			writer.Put<u64>(row.m_FieldOwnerId);
+			writer.Put<u32>(row.m_FieldIndex);
+			writer.Put<u64>(row.m_FieldNameHash);
+			writer.PutBytes(change.m_Path, undo::PATH_CAPACITY);
+			writer.Put<u32>(change.m_Offset);
+			writer.Put<u32>(change.m_OldBegin);
+			writer.Put<u32>(change.m_OldSize);
+			writer.Put<u32>(change.m_NewBegin);
+			writer.Put<u32>(change.m_NewSize);
+		}
+	}
+
+	// The counts and ids of the header, as read.
+	struct FileCounts
+	{
+		u64 m_DocumentHash = 0;
+		u32 m_StepCount = 0;
+		u32 m_ChangeCount = 0;
+		u32 m_ByteCount = 0;
+		u32 m_DomainCount = 0;
+	};
+
+	// Magic, version, length and checksum; on success `reader` covers everything but the checksum.
+	UndoFileStatus CheckFileEnvelope(Reader& reader, std::span<const u8> bytes)
+	{
+		if (reader.Get<u32>() != undo::UNDO_FILE_MAGIC)
+		{
+			return reader.m_IsFailed ? undo::UndoFileStatus::TRUNCATED
+									 : undo::UndoFileStatus::BAD_MAGIC;
+		}
+
+		const u32 version = reader.Get<u32>();
+
+		if (reader.m_IsFailed)
+		{
+			return undo::UndoFileStatus::TRUNCATED;
+		}
+
+		if (version != undo::UNDO_FILE_VERSION)
+		{
+			return undo::UndoFileStatus::UNSUPPORTED_VERSION;
+		}
+
+		if (bytes.size() - reader.m_Position < undo::UNDO_FILE_CHECKSUM_BYTES)
+		{
+			return undo::UndoFileStatus::TRUNCATED;
+		}
+
+		// Everything but the checksum is parsed, and only after the checksum matched it.
+		reader.m_Bytes = bytes.first(bytes.size() - undo::UNDO_FILE_CHECKSUM_BYTES);
+		u64 checksum = 0;
+		std::memcpy
+		(
+			&checksum,
+			bytes.data() + reader.m_Bytes.size(),
+			undo::UNDO_FILE_CHECKSUM_BYTES
+		);
+
+		if (checksum != core::Fnv1a64(reader.m_Bytes.data(), reader.m_Bytes.size()))
+		{
+			return undo::UndoFileStatus::MALFORMED;
+		}
+
+		return undo::UndoFileStatus::OK;
+	}
+
+	// The rest of the header after the version; also checks it is for this document and its counts are plausible.
+	UndoFileStatus ReadFileHeader(
+		Reader& reader,
+		const undo::UndoFileContext& context,
+		std::size_t fileSize,
+		UndoHistory& loaded,
+		FileCounts& counts
+	)
+	{
+		counts.m_DocumentHash = reader.Get<u64>();
+		counts.m_StepCount = reader.Get<u32>();
+		counts.m_ChangeCount = reader.Get<u32>();
+		counts.m_ByteCount = reader.Get<u32>();
+		loaded.m_Current = reader.Get<u32>();
+		loaded.m_Saved = reader.Get<u32>();
+		loaded.m_StepLimit = reader.Get<u32>();
+		counts.m_DomainCount = reader.Get<u32>();
+		loaded.m_NextStepId = reader.Get<u32>();
+
+		if (reader.m_IsFailed)
+		{
+			return undo::UndoFileStatus::TRUNCATED;
+		}
+
+		if (counts.m_DocumentHash != context.m_DocumentHash)
+		{
+			return undo::UndoFileStatus::DOCUMENT_CHANGED;
+		}
+
+		// The counts come from the file: bound them by the bytes that are there before reserving anything.
+		constexpr std::size_t MIN_STEP_BYTES =
+			undo::LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
+
+		constexpr std::size_t MIN_CHANGE_BYTES = undo::PATH_CAPACITY + 30;
+
+		if (counts.m_StepCount > fileSize / MIN_STEP_BYTES ||
+			counts.m_ChangeCount > fileSize / MIN_CHANGE_BYTES || counts.m_ByteCount > fileSize ||
+			counts.m_DomainCount > fileSize)
+		{
+			return undo::UndoFileStatus::MALFORMED;
+		}
+
+		return undo::UndoFileStatus::OK;
+	}
+
+	// The file's domain table, resolved against this build's list by name.
+	UndoFileStatus ReadFileDomains(
+		Reader& reader,
+		const undo::UndoFileContext& context,
+		std::vector<const ChangeDomain*>& fileDomains
+	)
+	{
+		for (std::size_t i = 0; i < fileDomains.size(); ++i)
+		{
+			const u32 length = reader.Get<u32>();
+
+			if (length > undo::UNDO_FILE_NAME_LIMIT)
+			{
+				return undo::UndoFileStatus::MALFORMED;
+			}
+
+			const std::span<const u8> name = reader.GetBytes(length);
+
+			if (reader.m_IsFailed)
+			{
+				return undo::UndoFileStatus::TRUNCATED;
+			}
+
+			for (const ChangeDomain* known : context.m_Domains)
+			{
+				if (std::strlen(known->m_Name) == length &&
+					std::memcmp(known->m_Name, name.data(), length) == 0)
+				{
+					fileDomains[i] = known;
+					break;
+				}
+			}
+		}
+
+		return undo::UndoFileStatus::OK;
+	}
+
+	void ReadFileSteps(Reader& reader, std::vector<UndoStep>& steps)
+	{
+		for (UndoStep& step : steps)
+		{
+			const std::span<const u8> label = reader.GetBytes(undo::LABEL_CAPACITY);
+
+			if (!label.empty())
+			{
+				std::memcpy(step.m_Label, label.data(), undo::LABEL_CAPACITY);
+				step.m_Label[undo::LABEL_CAPACITY - 1] = '\0';
+			}
+
+			step.m_Parent = reader.Get<u32>();
+			step.m_FirstChild = reader.Get<u32>();
+			step.m_NextSibling = reader.Get<u32>();
+			step.m_RedoChild = reader.Get<u32>();
+			step.m_Depth = reader.Get<u32>();
+			step.m_FirstChange = reader.Get<u32>();
+			step.m_ChangeCount = reader.Get<u32>();
+			step.m_TimeMs = reader.Get<u64>();
+			step.m_CoalesceKey = reader.Get<u64>();
+			step.m_Id = reader.Get<u32>();
+		}
+	}
+
+	// The file's indices and ids of one change, before they are resolved to pointers.
+	struct RawChangeIDs
+	{
+		u32 m_DomainIndex = 0;
+		u64 m_ValueTypeID = 0;
+		u64 m_FieldOwnerID = 0;
+		u32 m_FieldIndex = 0;
+		u64 m_FieldNameHash = 0;
+	};
+
+	// Reads the plain values of one change into `change` and `raw`.
+	void ReadFileChangeValues(Reader& reader, UndoChange& change, RawChangeIDs& raw)
+	{
+		raw.m_DomainIndex = reader.Get<u32>();
+		change.m_Op = reader.Get<u16>();
+		change.m_Encoding = static_cast<PayloadEncoding>(reader.Get<u8>());
+		change.m_TargetIndex = reader.Get<u32>();
+		change.m_TargetGeneration = reader.Get<u32>();
+		raw.m_ValueTypeID = reader.Get<u64>();
+		raw.m_FieldOwnerID = reader.Get<u64>();
+		raw.m_FieldIndex = reader.Get<u32>();
+		raw.m_FieldNameHash = reader.Get<u64>();
+		const std::span<const u8> path = reader.GetBytes(undo::PATH_CAPACITY);
+
+		if (!path.empty())
+		{
+			std::memcpy(change.m_Path, path.data(), undo::PATH_CAPACITY);
+			change.m_Path[undo::PATH_CAPACITY - 1] = '\0';
+		}
+
+		change.m_Offset = reader.Get<u32>();
+		change.m_OldBegin = reader.Get<u32>();
+		change.m_OldSize = reader.Get<u32>();
+		change.m_NewBegin = reader.Get<u32>();
+		change.m_NewSize = reader.Get<u32>();
+	}
+
+	// Resolves the field of a loaded change from the registry.
+	UndoFileStatus ResolveLoadedField(
+		UndoChange& change,
+		const RawChangeIDs& raw,
+		const undo::UndoFileContext& context
+	)
+	{
+		const reflect::TypeInfo* owner = context.m_Registry != nullptr
+			? reflect::FindTypeByID(*context.m_Registry, raw.m_FieldOwnerID)
+			: nullptr;
+
+		if (owner == nullptr)
+		{
+			return undo::UndoFileStatus::UNKNOWN_TYPE;
+		}
+
+		if (raw.m_FieldIndex >= owner->m_FieldCount ||
+			owner->m_Fields[raw.m_FieldIndex].m_NameHash != raw.m_FieldNameHash)
+		{
+			return undo::UndoFileStatus::UNKNOWN_FIELD;
+		}
+
+		change.m_Field = &owner->m_Fields[raw.m_FieldIndex];
+
+		if (change.m_ValueType != nullptr && change.m_ValueType != change.m_Field->m_Type)
+		{
+			return undo::UndoFileStatus::UNKNOWN_FIELD;
+		}
+
+		return undo::UndoFileStatus::OK;
+	}
+
+	// Resolves the domain, value type and field of a loaded change.
+	UndoFileStatus ResolveLoadedChange(
+		UndoChange& change,
+		const RawChangeIDs& raw,
+		const std::vector<const ChangeDomain*>& fileDomains,
+		const undo::UndoFileContext& context
+	)
+	{
+		if (raw.m_DomainIndex >= fileDomains.size())
+		{
+			return undo::UndoFileStatus::MALFORMED;
+		}
+
+		change.m_Domain = fileDomains[raw.m_DomainIndex];
+
+		if (change.m_Domain == nullptr)
+		{
+			return undo::UndoFileStatus::UNKNOWN_DOMAIN;
+		}
+
+		if (raw.m_ValueTypeID != NO_ID)
+		{
+			change.m_ValueType = context.m_Registry != nullptr
+				? reflect::FindTypeByID(*context.m_Registry, raw.m_ValueTypeID)
+				: nullptr;
+
+			if (change.m_ValueType == nullptr)
+			{
+				return undo::UndoFileStatus::UNKNOWN_TYPE;
+			}
+		}
+
+		if (raw.m_FieldOwnerID != NO_ID)
+		{
+			return ResolveLoadedField(change, raw, context);
+		}
+
+		return undo::UndoFileStatus::OK;
+	}
+
+	UndoFileStatus ReadFileChanges(
+		Reader& reader,
+		const std::vector<const ChangeDomain*>& fileDomains,
+		const undo::UndoFileContext& context,
+		std::vector<UndoChange>& changes
+	)
+	{
+		for (UndoChange& change : changes)
+		{
+			RawChangeIDs raw;
+			ReadFileChangeValues(reader, change, raw);
+
+			if (reader.m_IsFailed)
+			{
+				return undo::UndoFileStatus::TRUNCATED;
+			}
+
+			const UndoFileStatus status = ResolveLoadedChange(change, raw, fileDomains, context);
+
+			if (status != undo::UndoFileStatus::OK)
+			{
+				return status;
+			}
+		}
+
+		return undo::UndoFileStatus::OK;
+	}
 } // namespace
 
 namespace undo
@@ -291,55 +699,17 @@ namespace undo
 
 		for (std::size_t i = 0; i < history.m_Changes.size(); ++i)
 		{
-			const UndoChange& change = history.m_Changes[i];
-			ChangeIds& row = ids[i];
-			row.m_DomainIndex = IndexOfDomain(context.m_Domains, change.m_Domain);
+			const UndoFileStatus status = ResolveChangeIDs(history.m_Changes[i], context, ids[i]);
 
-			if (row.m_DomainIndex == context.m_Domains.size())
+			if (status != UndoFileStatus::OK)
 			{
-				return UndoFileStatus::UNKNOWN_DOMAIN;
-			}
-
-			if (change.m_ValueType != nullptr)
-			{
-				if (context.m_Registry == nullptr ||
-					reflect::FindTypeByID(*context.m_Registry, change.m_ValueType->m_Id) !=
-						change.m_ValueType)
-				{
-					return UndoFileStatus::UNKNOWN_TYPE;
-				}
-
-				row.m_ValueTypeId = change.m_ValueType->m_Id;
-			}
-
-			if (change.m_Field != nullptr)
-			{
-				const reflect::TypeInfo* owner = nullptr;
-
-				if (context.m_Registry == nullptr ||
-					!FindFieldOwner(*context.m_Registry, *change.m_Field, owner, row.m_FieldIndex))
-				{
-					return UndoFileStatus::UNKNOWN_TYPE;
-				}
-
-				row.m_FieldOwnerId = owner->m_Id;
-				row.m_FieldNameHash = change.m_Field->m_NameHash;
+				return status;
 			}
 		}
 
 		std::vector<u8> file;
 		Writer writer{ file };
-		writer.Put<u32>(UNDO_FILE_MAGIC);
-		writer.Put<u32>(UNDO_FILE_VERSION);
-		writer.Put<u64>(context.m_DocumentHash);
-		writer.Put<u32>(static_cast<u32>(history.m_Steps.size()));
-		writer.Put<u32>(static_cast<u32>(history.m_Changes.size()));
-		writer.Put<u32>(static_cast<u32>(history.m_Bytes.size()));
-		writer.Put<u32>(history.m_Current);
-		writer.Put<u32>(history.m_Saved);
-		writer.Put<u32>(history.m_StepLimit);
-		writer.Put<u32>(static_cast<u32>(context.m_Domains.size()));
-		writer.Put<u32>(history.m_NextStepId);
+		WriteFileHeader(writer, history, context);
 
 		for (const ChangeDomain* domain : context.m_Domains)
 		{
@@ -348,42 +718,8 @@ namespace undo
 			writer.PutBytes(domain->m_Name, length);
 		}
 
-		for (const UndoStep& step : history.m_Steps)
-		{
-			writer.PutBytes(step.m_Label, LABEL_CAPACITY);
-			writer.Put<u32>(step.m_Parent);
-			writer.Put<u32>(step.m_FirstChild);
-			writer.Put<u32>(step.m_NextSibling);
-			writer.Put<u32>(step.m_RedoChild);
-			writer.Put<u32>(step.m_Depth);
-			writer.Put<u32>(step.m_FirstChange);
-			writer.Put<u32>(step.m_ChangeCount);
-			writer.Put<u64>(step.m_TimeMs);
-			writer.Put<u64>(step.m_CoalesceKey);
-			writer.Put<u32>(step.m_Id);
-		}
-
-		for (std::size_t i = 0; i < history.m_Changes.size(); ++i)
-		{
-			const UndoChange& change = history.m_Changes[i];
-			const ChangeIds& row = ids[i];
-			writer.Put<u32>(row.m_DomainIndex);
-			writer.Put<u16>(change.m_Op);
-			writer.Put<u8>(static_cast<u8>(change.m_Encoding));
-			writer.Put<u32>(change.m_TargetIndex);
-			writer.Put<u32>(change.m_TargetGeneration);
-			writer.Put<u64>(row.m_ValueTypeId);
-			writer.Put<u64>(row.m_FieldOwnerId);
-			writer.Put<u32>(row.m_FieldIndex);
-			writer.Put<u64>(row.m_FieldNameHash);
-			writer.PutBytes(change.m_Path, PATH_CAPACITY);
-			writer.Put<u32>(change.m_Offset);
-			writer.Put<u32>(change.m_OldBegin);
-			writer.Put<u32>(change.m_OldSize);
-			writer.Put<u32>(change.m_NewBegin);
-			writer.Put<u32>(change.m_NewSize);
-		}
-
+		WriteFileSteps(writer, history);
+		WriteFileChanges(writer, history, ids);
 		writer.PutBytes(history.m_Bytes.data(), history.m_Bytes.size());
 		writer.Put<u64>(core::Fnv1a64(file.data(), file.size()));
 		bytes = std::move(file);
@@ -398,208 +734,41 @@ namespace undo
 	)
 	{
 		Reader reader{ .m_Bytes = bytes };
+		UndoFileStatus status = CheckFileEnvelope(reader, bytes);
 
-		if (reader.Get<u32>() != UNDO_FILE_MAGIC)
+		if (status != UndoFileStatus::OK)
 		{
-			return reader.m_IsFailed ? UndoFileStatus::TRUNCATED : UndoFileStatus::BAD_MAGIC;
+			return status;
 		}
 
-		const u32 version = reader.Get<u32>();
-
-		if (reader.m_IsFailed)
-		{
-			return UndoFileStatus::TRUNCATED;
-		}
-
-		if (version != UNDO_FILE_VERSION)
-		{
-			return UndoFileStatus::UNSUPPORTED_VERSION;
-		}
-
-		if (bytes.size() - reader.m_Position < UNDO_FILE_CHECKSUM_BYTES)
-		{
-			return UndoFileStatus::TRUNCATED;
-		}
-
-		// Everything but the checksum is parsed, and only after the checksum matched it.
-		reader.m_Bytes = bytes.first(bytes.size() - UNDO_FILE_CHECKSUM_BYTES);
-		u64 checksum = 0;
-		std::memcpy(&checksum, bytes.data() + reader.m_Bytes.size(), UNDO_FILE_CHECKSUM_BYTES);
-
-		if (checksum != core::Fnv1a64(reader.m_Bytes.data(), reader.m_Bytes.size()))
-		{
-			return UndoFileStatus::MALFORMED;
-		}
-
-		const u64 documentHash = reader.Get<u64>();
-		const u32 stepCount = reader.Get<u32>();
-		const u32 changeCount = reader.Get<u32>();
-		const u32 byteCount = reader.Get<u32>();
 		UndoHistory loaded;
-		loaded.m_Current = reader.Get<u32>();
-		loaded.m_Saved = reader.Get<u32>();
-		loaded.m_StepLimit = reader.Get<u32>();
-		const u32 domainCount = reader.Get<u32>();
-		loaded.m_NextStepId = reader.Get<u32>();
+		FileCounts counts;
+		status = ReadFileHeader(reader, context, bytes.size(), loaded, counts);
 
-		if (reader.m_IsFailed)
+		if (status != UndoFileStatus::OK)
 		{
-			return UndoFileStatus::TRUNCATED;
+			return status;
 		}
 
-		if (documentHash != context.m_DocumentHash)
+		std::vector<const ChangeDomain*> fileDomains(counts.m_DomainCount, nullptr);
+		status = ReadFileDomains(reader, context, fileDomains);
+
+		if (status != UndoFileStatus::OK)
 		{
-			return UndoFileStatus::DOCUMENT_CHANGED;
+			return status;
 		}
 
-		// The counts come from the file: bound them by the bytes that are there before reserving anything.
-		constexpr std::size_t MIN_STEP_BYTES = LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
-		constexpr std::size_t MIN_CHANGE_BYTES = PATH_CAPACITY + 30;
+		loaded.m_Steps.resize(counts.m_StepCount);
+		ReadFileSteps(reader, loaded.m_Steps);
+		loaded.m_Changes.resize(counts.m_ChangeCount);
+		status = ReadFileChanges(reader, fileDomains, context, loaded.m_Changes);
 
-		if (stepCount > bytes.size() / MIN_STEP_BYTES ||
-			changeCount > bytes.size() / MIN_CHANGE_BYTES || byteCount > bytes.size() ||
-			domainCount > bytes.size())
+		if (status != UndoFileStatus::OK)
 		{
-			return UndoFileStatus::MALFORMED;
+			return status;
 		}
 
-		// The file's domain table, resolved against this build's list by name.
-		std::vector<const ChangeDomain*> fileDomains(domainCount, nullptr);
-
-		for (u32 i = 0; i < domainCount; ++i)
-		{
-			const u32 length = reader.Get<u32>();
-
-			if (length > UNDO_FILE_NAME_LIMIT)
-			{
-				return UndoFileStatus::MALFORMED;
-			}
-
-			const std::span<const u8> name = reader.GetBytes(length);
-
-			if (reader.m_IsFailed)
-			{
-				return UndoFileStatus::TRUNCATED;
-			}
-
-			for (const ChangeDomain* known : context.m_Domains)
-			{
-				if (std::strlen(known->m_Name) == length &&
-					std::memcmp(known->m_Name, name.data(), length) == 0)
-				{
-					fileDomains[i] = known;
-					break;
-				}
-			}
-		}
-
-		loaded.m_Steps.resize(stepCount);
-
-		for (UndoStep& step : loaded.m_Steps)
-		{
-			const std::span<const u8> label = reader.GetBytes(LABEL_CAPACITY);
-
-			if (!label.empty())
-			{
-				std::memcpy(step.m_Label, label.data(), LABEL_CAPACITY);
-				step.m_Label[LABEL_CAPACITY - 1] = '\0';
-			}
-
-			step.m_Parent = reader.Get<u32>();
-			step.m_FirstChild = reader.Get<u32>();
-			step.m_NextSibling = reader.Get<u32>();
-			step.m_RedoChild = reader.Get<u32>();
-			step.m_Depth = reader.Get<u32>();
-			step.m_FirstChange = reader.Get<u32>();
-			step.m_ChangeCount = reader.Get<u32>();
-			step.m_TimeMs = reader.Get<u64>();
-			step.m_CoalesceKey = reader.Get<u64>();
-			step.m_Id = reader.Get<u32>();
-		}
-
-		loaded.m_Changes.resize(changeCount);
-
-		for (UndoChange& change : loaded.m_Changes)
-		{
-			const u32 domainIndex = reader.Get<u32>();
-			change.m_Op = reader.Get<u16>();
-			change.m_Encoding = static_cast<PayloadEncoding>(reader.Get<u8>());
-			change.m_TargetIndex = reader.Get<u32>();
-			change.m_TargetGeneration = reader.Get<u32>();
-			const u64 valueTypeId = reader.Get<u64>();
-			const u64 fieldOwnerId = reader.Get<u64>();
-			const u32 fieldIndex = reader.Get<u32>();
-			const u64 fieldNameHash = reader.Get<u64>();
-			const std::span<const u8> path = reader.GetBytes(PATH_CAPACITY);
-
-			if (!path.empty())
-			{
-				std::memcpy(change.m_Path, path.data(), PATH_CAPACITY);
-				change.m_Path[PATH_CAPACITY - 1] = '\0';
-			}
-
-			change.m_Offset = reader.Get<u32>();
-			change.m_OldBegin = reader.Get<u32>();
-			change.m_OldSize = reader.Get<u32>();
-			change.m_NewBegin = reader.Get<u32>();
-			change.m_NewSize = reader.Get<u32>();
-
-			if (reader.m_IsFailed)
-			{
-				return UndoFileStatus::TRUNCATED;
-			}
-
-			if (domainIndex >= domainCount)
-			{
-				return UndoFileStatus::MALFORMED;
-			}
-
-			change.m_Domain = fileDomains[domainIndex];
-
-			if (change.m_Domain == nullptr)
-			{
-				return UndoFileStatus::UNKNOWN_DOMAIN;
-			}
-
-			if (valueTypeId != NO_ID)
-			{
-				change.m_ValueType = context.m_Registry != nullptr
-					? reflect::FindTypeByID(*context.m_Registry, valueTypeId)
-					: nullptr;
-
-				if (change.m_ValueType == nullptr)
-				{
-					return UndoFileStatus::UNKNOWN_TYPE;
-				}
-			}
-
-			if (fieldOwnerId != NO_ID)
-			{
-				const reflect::TypeInfo* owner = context.m_Registry != nullptr
-					? reflect::FindTypeByID(*context.m_Registry, fieldOwnerId)
-					: nullptr;
-
-				if (owner == nullptr)
-				{
-					return UndoFileStatus::UNKNOWN_TYPE;
-				}
-
-				if (fieldIndex >= owner->m_FieldCount ||
-					owner->m_Fields[fieldIndex].m_NameHash != fieldNameHash)
-				{
-					return UndoFileStatus::UNKNOWN_FIELD;
-				}
-
-				change.m_Field = &owner->m_Fields[fieldIndex];
-
-				if (change.m_ValueType != nullptr && change.m_ValueType != change.m_Field->m_Type)
-				{
-					return UndoFileStatus::UNKNOWN_FIELD;
-				}
-			}
-		}
-
-		const std::span<const u8> payload = reader.GetBytes(byteCount);
+		const std::span<const u8> payload = reader.GetBytes(counts.m_ByteCount);
 
 		if (reader.m_IsFailed)
 		{

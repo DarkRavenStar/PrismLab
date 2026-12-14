@@ -554,6 +554,143 @@ namespace
 		return false;
 	}
 
+	// ADD_NODE and REMOVE_NODE: revives or retires the node with its sockets.
+	undo::UndoError ApplyNodeChange(
+		Graph& graph,
+		const undo::UndoHistory& history,
+		const undo::UndoChange& change,
+		bool isForward
+	)
+	{
+		const bool isAdd = static_cast<GraphOp>(change.m_Op) == GraphOp::ADD_NODE;
+		const std::span<const u8> bytes =
+			isAdd ? undo::NewBytes(history, change) : undo::OldBytes(history, change);
+
+		const NodeRecord node = ReadRecord<NodeRecord>(bytes, 0);
+
+		if (isAdd == isForward)
+		{
+			std::vector<SocketRecord> sockets(SocketRecordCount(bytes));
+
+			for (size_t i = 0; i < sockets.size(); ++i)
+			{
+				sockets[i] =
+					ReadRecord<SocketRecord>(bytes, sizeof(NodeRecord) + i * sizeof(SocketRecord));
+			}
+
+			if (!ReviveNodeRows(graph, node, sockets))
+			{
+				return undo::UndoError::APPLY_FAILED;
+			}
+		}
+		else
+		{
+			if (!core::IsHandleValid(graph.m_Nodes.m_Pool, node.m_Node))
+			{
+				return undo::UndoError::APPLY_FAILED;
+			}
+
+			// its links are separate REMOVE_LINK changes, already retired
+			RetireNodeRows(graph, node.m_Node);
+		}
+
+		++graph.m_StructureVersion;
+
+		return undo::UndoError::NONE;
+	}
+
+	// ADD_SOCKET: revives the socket going forward, retires it going back.
+	undo::UndoError ApplySocketChange(
+		Graph& graph,
+		const undo::UndoHistory& history,
+		const undo::UndoChange& change,
+		bool isForward
+	)
+	{
+		const SocketRecord socket = ReadRecord<SocketRecord>(undo::NewBytes(history, change), 0);
+
+		if (isForward)
+		{
+			if (!ReviveSocket(graph, socket))
+			{
+				return undo::UndoError::APPLY_FAILED;
+			}
+		}
+		else
+		{
+			if (!IsSocketValid(graph, socket.m_Socket))
+			{
+				return undo::UndoError::APPLY_FAILED;
+			}
+
+			RetireSocket(graph, socket.m_Socket, true);
+		}
+
+		++graph.m_StructureVersion;
+
+		return undo::UndoError::NONE;
+	}
+
+	// ADD_LINK and REMOVE_LINK: revives or retires the link.
+	undo::UndoError ApplyLinkChange(
+		Graph& graph,
+		const undo::UndoHistory& history,
+		const undo::UndoChange& change,
+		bool isForward
+	)
+	{
+		const bool isAdd = static_cast<GraphOp>(change.m_Op) == GraphOp::ADD_LINK;
+		const LinkRecord link = ReadRecord<LinkRecord>
+		(
+			isAdd ? undo::NewBytes(history, change) : undo::OldBytes(history, change),
+			0
+		);
+
+		if (isAdd == isForward)
+		{
+			if (!ReviveLink(graph, link))
+			{
+				return undo::UndoError::APPLY_FAILED;
+			}
+		}
+		else
+		{
+			if (!core::IsHandleValid(graph.m_Links.m_Pool, link.m_Link))
+			{
+				return undo::UndoError::APPLY_FAILED;
+			}
+
+			RetireLink(graph, link.m_Link);
+		}
+
+		++graph.m_StructureVersion;
+
+		return undo::UndoError::NONE;
+	}
+
+	// SET_NODE_DATA: writes the type and parameter of the record back; the data version moves, not the structure's.
+	undo::UndoError ApplyNodeDataChange(
+		Graph& graph,
+		const undo::UndoHistory& history,
+		const undo::UndoChange& change,
+		undo::ApplyDirection direction
+	)
+	{
+		const NodeRecord node =
+			ReadRecord<NodeRecord>(undo::BytesToWrite(history, change, direction), 0);
+
+		if (!core::IsHandleValid(graph.m_Nodes.m_Pool, node.m_Node))
+		{
+			return undo::UndoError::APPLY_FAILED;
+		}
+
+		graph.m_Nodes.m_Type[node.m_Node.m_Index] = node.m_Type;
+		graph.m_Nodes.m_Parameter[node.m_Node.m_Index] = node.m_Parameter;
+		++graph.m_DataVersion;
+
+		return undo::UndoError::NONE;
+	}
+
 	// Undo and redo write rows back from the records; the same functions run for the first "do" where possible.
 	// ApplyGraphChange is the GRAPH_CHANGES domain's m_Apply: REVERT undoes one change, APPLY redoes it. Both bump
 	// m_StructureVersion (or m_DataVersion for SET_NODE_DATA), so the topological order cache notices undo and redo too.
@@ -576,120 +713,15 @@ namespace
 		switch (static_cast<GraphOp>(change.m_Op))
 		{
 		case GraphOp::ADD_NODE:
-		case GraphOp::REMOVE_NODE:
-		{
-			const bool isAdd = static_cast<GraphOp>(change.m_Op) == GraphOp::ADD_NODE;
-			const std::span<const u8> bytes =
-				isAdd ? undo::NewBytes(history, change) : undo::OldBytes(history, change);
-
-			const NodeRecord node = ReadRecord<NodeRecord>(bytes, 0);
-
-			if (isAdd == isForward)
-			{
-				std::vector<SocketRecord> sockets(SocketRecordCount(bytes));
-
-				for (size_t i = 0; i < sockets.size(); ++i)
-				{
-					sockets[i] = ReadRecord<SocketRecord>
-					(
-						bytes,
-						sizeof(NodeRecord) + i * sizeof(SocketRecord)
-					);
-				}
-
-				if (!ReviveNodeRows(graph, node, sockets))
-				{
-					return undo::UndoError::APPLY_FAILED;
-				}
-			}
-			else
-			{
-				if (!core::IsHandleValid(graph.m_Nodes.m_Pool, node.m_Node))
-				{
-					return undo::UndoError::APPLY_FAILED;
-				}
-
-				// its links are separate REMOVE_LINK changes, already retired
-				RetireNodeRows(graph, node.m_Node);
-			}
-
-			break;
-		}
-		case GraphOp::ADD_SOCKET:
-		{
-			const SocketRecord socket =
-				ReadRecord<SocketRecord>(undo::NewBytes(history, change), 0);
-
-			if (isForward)
-			{
-				if (!ReviveSocket(graph, socket))
-				{
-					return undo::UndoError::APPLY_FAILED;
-				}
-			}
-			else
-			{
-				if (!IsSocketValid(graph, socket.m_Socket))
-				{
-					return undo::UndoError::APPLY_FAILED;
-				}
-
-				RetireSocket(graph, socket.m_Socket, true);
-			}
-
-			break;
-		}
+		case GraphOp::REMOVE_NODE: return ApplyNodeChange(graph, history, change, isForward);
+		case GraphOp::ADD_SOCKET: return ApplySocketChange(graph, history, change, isForward);
 		case GraphOp::ADD_LINK:
-		case GraphOp::REMOVE_LINK:
-		{
-			const bool isAdd = static_cast<GraphOp>(change.m_Op) == GraphOp::ADD_LINK;
-			const LinkRecord link = ReadRecord<LinkRecord>
-			(
-				isAdd ? undo::NewBytes(history, change) : undo::OldBytes(history, change),
-				0
-			);
-
-			if (isAdd == isForward)
-			{
-				if (!ReviveLink(graph, link))
-				{
-					return undo::UndoError::APPLY_FAILED;
-				}
-			}
-			else
-			{
-				if (!core::IsHandleValid(graph.m_Links.m_Pool, link.m_Link))
-				{
-					return undo::UndoError::APPLY_FAILED;
-				}
-
-				RetireLink(graph, link.m_Link);
-			}
-
-			break;
-		}
-		case GraphOp::SET_NODE_DATA:
-		{
-			const NodeRecord node =
-				ReadRecord<NodeRecord>(undo::BytesToWrite(history, change, direction), 0);
-
-			if (!core::IsHandleValid(graph.m_Nodes.m_Pool, node.m_Node))
-			{
-				return undo::UndoError::APPLY_FAILED;
-			}
-
-			graph.m_Nodes.m_Type[node.m_Node.m_Index] = node.m_Type;
-			graph.m_Nodes.m_Parameter[node.m_Node.m_Index] = node.m_Parameter;
-			++graph.m_DataVersion;
-
-			return undo::UndoError::NONE;
-		}
-		case GraphOp::COUNT: return undo::UndoError::APPLY_FAILED;
+		case GraphOp::REMOVE_LINK: return ApplyLinkChange(graph, history, change, isForward);
+		case GraphOp::SET_NODE_DATA: return ApplyNodeDataChange(graph, history, change, direction);
+		case GraphOp::COUNT: break;
 		}
 
-		++graph.m_StructureVersion;
-
-		return undo::UndoError::NONE;
+		return undo::UndoError::APPLY_FAILED;
 	}
 
 	// The GRAPH_CHANGES domain's m_Release: the history forgets `change` (ClearHistory, a cancelled group, a drag

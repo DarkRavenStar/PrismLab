@@ -246,171 +246,219 @@ namespace
 		}
 	}
 
+	// What converting one flag value needs: the target field, the text, and the range of its attributes.
+	struct TextConversion
+	{
+		const FoundField& m_Found;
+		const TypeInfo& m_Type;
+		std::string_view m_Text;
+		std::string m_ValueText; // NUL-terminated for strtod / strtoll
+		std::string m_Label;
+		std::string* m_Problem;
+		bool m_HasMinimum;
+		double m_Minimum;
+		bool m_HasMaximum;
+		double m_Maximum;
+	};
+
+	// Writes the reason `message` for the value into the problem and returns false.
+	bool FailConversion(const TextConversion& conversion, const std::string& message)
+	{
+		*conversion.m_Problem = conversion.m_Label + "'" + conversion.m_ValueText + "' " + message;
+
+		return false;
+	}
+
+	bool IsInRange(const TextConversion& conversion, double value)
+	{
+		// Written as "not inside" so that NaN, which compares false with everything, is outside every range.
+		if ((conversion.m_HasMinimum && !(value >= conversion.m_Minimum)) ||
+			(conversion.m_HasMaximum && !(value <= conversion.m_Maximum)))
+		{
+			return FailConversion
+			(
+				conversion,
+				"is outside [" +
+					(conversion.m_HasMinimum ? std::to_string(conversion.m_Minimum)
+											 : std::string("-inf")) +
+					", " +
+					(conversion.m_HasMaximum ? std::to_string(conversion.m_Maximum)
+											 : std::string("inf")) +
+					"]"
+			);
+		}
+
+		return true;
+	}
+
+	bool StoreBoolText(const TextConversion& conversion)
+	{
+		bool flag = false;
+
+		if (!ParseBool(conversion.m_Text, &flag))
+		{
+			return FailConversion(conversion, "is not true or false");
+		}
+
+		const u8 stored = flag ? 1 : 0;
+		std::memcpy(conversion.m_Found.m_Address, &stored, sizeof stored);
+
+		return true;
+	}
+
+	bool StoreFloatText(const TextConversion& conversion)
+	{
+		const std::string& valueText = conversion.m_ValueText;
+		char* end = nullptr;
+		errno = 0;
+		const double value = std::strtod(valueText.c_str(), &end);
+
+		if (valueText.empty() || end != valueText.c_str() + valueText.size() || errno == ERANGE)
+		{
+			return FailConversion(conversion, "is not a number");
+		}
+
+		if (!IsInRange(conversion, value))
+		{
+			return false;
+		}
+
+		if (conversion.m_Type.m_Type == TypeCode::F32)
+		{
+			if (!DoesNumberFitF32(value))
+			{
+				return FailConversion
+				(
+					conversion,
+					std::string("does not fit ") + conversion.m_Type.m_Name
+				);
+			}
+
+			const f32 stored = static_cast<f32>(value);
+			std::memcpy(conversion.m_Found.m_Address, &stored, sizeof stored);
+		}
+		else
+		{
+			std::memcpy(conversion.m_Found.m_Address, &value, sizeof value);
+		}
+
+		return true;
+	}
+
+	bool StoreEnumText(const TextConversion& conversion)
+	{
+		const TypeInfo& type = conversion.m_Type;
+		const std::string& valueText = conversion.m_ValueText;
+
+		for (u32 i = 0; i < type.m_EnumValueCount; ++i)
+		{
+			if (EqualsIgnoreCase(type.m_EnumValues[i].m_Name, conversion.m_Text) ||
+				EqualsIgnoreCase
+				(
+					FlagNameOfField(std::string("m_") + type.m_EnumValues[i].m_Name),
+					conversion.m_Text
+				))
+			{
+				WriteEnum(conversion.m_Found.m_Address, type, type.m_EnumValues[i].m_Value);
+
+				return true;
+			}
+		}
+
+		char* end = nullptr;
+		const long long number = std::strtoll(valueText.c_str(), &end, 10);
+
+		if (!valueText.empty() && end == valueText.c_str() + valueText.size() &&
+			FindEnumValue(type, static_cast<i64>(number)))
+		{
+			WriteEnum(conversion.m_Found.m_Address, type, static_cast<i64>(number));
+
+			return true;
+		}
+
+		return FailConversion(conversion, std::string("is not a value of ") + type.m_Name);
+	}
+
+	bool StoreIntegerText(const TextConversion& conversion)
+	{
+		const TypeInfo& type = conversion.m_Type;
+		const std::string& valueText = conversion.m_ValueText;
+		const bool isNegative = !valueText.empty() && valueText[0] == '-';
+		const bool hasSign = isNegative || (!valueText.empty() && valueText[0] == '+');
+		const char* digits = valueText.c_str() + (hasSign ? 1 : 0);
+		// strtoull skips spaces and takes a second sign, which turns " -1" into the largest u64: digits only.
+		const bool startsWithDigit = *digits >= '0' && *digits <= '9';
+		char* end = nullptr;
+		errno = 0;
+		const unsigned long long magnitude = std::strtoull(digits, &end, 10);
+
+		if (!startsWithDigit || end != valueText.c_str() + valueText.size() || errno == ERANGE)
+		{
+			return FailConversion(conversion, "is not an integer");
+		}
+
+		if (!FitsInteger(type.m_Type, type.m_Size, isNegative, magnitude))
+		{
+			return FailConversion(conversion, std::string("does not fit ") + type.m_Name);
+		}
+
+		const double asDouble =
+			isNegative ? -static_cast<double>(magnitude) : static_cast<double>(magnitude);
+
+		if (!IsInRange(conversion, asDouble))
+		{
+			return false;
+		}
+
+		// Unsigned 64-bit values above the signed range keep their bit pattern. Negated while unsigned: the
+		// smallest i64 has no positive counterpart.
+		const long long stored = static_cast<long long>(isNegative ? 0ull - magnitude : magnitude);
+
+		return StoreInteger(conversion.m_Found.m_Address, type.m_Size, stored);
+	}
 	// Converts `text` and writes it into the field. On failure writes a one-line reason to `problem`.
 	bool SetFieldFromText(const FoundField& found, std::string_view text, std::string* problem)
 	{
 		const FieldInfo& field = *found.m_Field;
 		const TypeInfo& type = *field.m_Type;
-		const std::string valueText(text); // NUL-terminated for strtod / strtoll
-		const std::string label = std::string("value for ") + field.m_Name + ": ";
-		double minimum = 0.0;
-		double maximum = 0.0;
-		const bool hasMinimum = AttributeNumber(field, "min", &minimum);
-		const bool hasMaximum = AttributeNumber(field, "max", &maximum);
-		auto checkRange = [&](double value) -> bool
+		TextConversion conversion =
 		{
-			// Written as "not inside" so that NaN, which compares false with everything, is outside every range.
-			if ((hasMinimum && !(value >= minimum)) || (hasMaximum && !(value <= maximum)))
-			{
-				*problem = label + "'" + valueText + "' is outside [" +
-					(hasMinimum ? std::to_string(minimum) : std::string("-inf")) + ", " +
-					(hasMaximum ? std::to_string(maximum) : std::string("inf")) + "]";
-
-				return false;
-			}
-
-			return true;
+			found,
+			type,
+			text,
+			std::string(text),
+			std::string("value for ") + field.m_Name + ": ",
+			problem,
+			false,
+			0.0,
+			false,
+			0.0,
 		};
+
+		conversion.m_HasMinimum = AttributeNumber(field, "min", &conversion.m_Minimum);
+		conversion.m_HasMaximum = AttributeNumber(field, "max", &conversion.m_Maximum);
 
 		switch (type.m_Type)
 		{
-		case TypeCode::BOOL:
-		{
-			bool flag = false;
-
-			if (!ParseBool(text, &flag))
-			{
-				*problem = label + "'" + valueText + "' is not true or false";
-
-				return false;
-			}
-
-			const u8 stored = flag ? 1 : 0;
-			std::memcpy(found.m_Address, &stored, sizeof stored);
-
-			return true;
-		}
+		case TypeCode::BOOL: return StoreBoolText(conversion);
 		case TypeCode::F32:
-		case TypeCode::F64:
-		{
-			char* end = nullptr;
-			errno = 0;
-			const double value = std::strtod(valueText.c_str(), &end);
-
-			if (valueText.empty() || end != valueText.c_str() + valueText.size() || errno == ERANGE)
-			{
-				*problem = label + "'" + valueText + "' is not a number";
-
-				return false;
-			}
-
-			if (!checkRange(value))
-			{
-				return false;
-			}
-
-			if (type.m_Type == TypeCode::F32)
-			{
-				if (!DoesNumberFitF32(value))
-				{
-					*problem = label + "'" + valueText + "' does not fit " + type.m_Name;
-
-					return false;
-				}
-
-				const f32 stored = static_cast<f32>(value);
-				std::memcpy(found.m_Address, &stored, sizeof stored);
-			}
-			else
-			{
-				std::memcpy(found.m_Address, &value, sizeof value);
-			}
-
-			return true;
-		}
+		case TypeCode::F64: return StoreFloatText(conversion);
 		case TypeCode::STRING:
 		{
-			*static_cast<std::string*>(found.m_Address) = valueText;
+			*static_cast<std::string*>(found.m_Address) = conversion.m_ValueText;
 
 			return true;
 		}
-		case TypeCode::ENUM:
-		{
-			for (u32 i = 0; i < type.m_EnumValueCount; ++i)
-			{
-				if (EqualsIgnoreCase(type.m_EnumValues[i].m_Name, text) ||
-					EqualsIgnoreCase
-					(
-						FlagNameOfField(std::string("m_") + type.m_EnumValues[i].m_Name),
-						text
-					))
-				{
-					WriteEnum(found.m_Address, type, type.m_EnumValues[i].m_Value);
-
-					return true;
-				}
-			}
-
-			char* end = nullptr;
-			const long long number = std::strtoll(valueText.c_str(), &end, 10);
-
-			if (!valueText.empty() && end == valueText.c_str() + valueText.size() &&
-				FindEnumValue(type, static_cast<i64>(number)))
-			{
-				WriteEnum(found.m_Address, type, static_cast<i64>(number));
-
-				return true;
-			}
-
-			*problem = label + "'" + valueText + "' is not a value of " + type.m_Name;
-
-			return false;
-		}
+		case TypeCode::ENUM: return StoreEnumText(conversion);
 		default: break;
 		}
 
 		if (IsFlagIntegerType(type.m_Type))
 		{
-			const bool isNegative = !valueText.empty() && valueText[0] == '-';
-			const bool hasSign = isNegative || (!valueText.empty() && valueText[0] == '+');
-			const char* digits = valueText.c_str() + (hasSign ? 1 : 0);
-			// strtoull skips spaces and takes a second sign, which turns " -1" into the largest u64: digits only.
-			const bool startsWithDigit = *digits >= '0' && *digits <= '9';
-			char* end = nullptr;
-			errno = 0;
-			const unsigned long long magnitude = std::strtoull(digits, &end, 10);
-
-			if (!startsWithDigit || end != valueText.c_str() + valueText.size() || errno == ERANGE)
-			{
-				*problem = label + "'" + valueText + "' is not an integer";
-
-				return false;
-			}
-
-			if (!FitsInteger(type.m_Type, type.m_Size, isNegative, magnitude))
-			{
-				*problem = label + "'" + valueText + "' does not fit " + type.m_Name;
-
-				return false;
-			}
-
-			const double asDouble =
-				isNegative ? -static_cast<double>(magnitude) : static_cast<double>(magnitude);
-
-			if (!checkRange(asDouble))
-			{
-				return false;
-			}
-
-			// Unsigned 64-bit values above the signed range keep their bit pattern. Negated while unsigned: the
-			// smallest i64 has no positive counterpart.
-			const long long stored =
-				static_cast<long long>(isNegative ? 0ull - magnitude : magnitude);
-
-			return StoreInteger(found.m_Address, type.m_Size, stored);
+			return StoreIntegerText(conversion);
 		}
 
-		*problem = label + "unsupported type " + type.m_Name;
+		*problem = conversion.m_Label + "unsupported type " + type.m_Name;
 
 		return false;
 	}
@@ -456,6 +504,128 @@ namespace
 			out += '\n';
 		}
 	}
+
+	// A flag split at '=' and mapped through the aliases.
+	struct FlagText
+	{
+		std::string_view m_Name;
+		std::string_view m_Value;
+		bool m_HasValue = false;
+	};
+
+	FlagText SplitFlag(
+		std::string_view argument,
+		std::span<const reflect::CommandLineAlias> aliases
+	)
+	{
+		FlagText flag;
+		flag.m_Name = argument;
+		const size_t equals = argument.find('=');
+
+		if (equals != std::string_view::npos)
+		{
+			flag.m_Name = argument.substr(0, equals);
+			flag.m_Value = argument.substr(equals + 1);
+			flag.m_HasValue = true;
+		}
+
+		for (const reflect::CommandLineAlias& alias : aliases)
+		{
+			if (alias.m_Flag == flag.m_Name)
+			{
+				flag.m_Name = alias.m_Target;
+				break;
+			}
+		}
+
+		return flag;
+	}
+
+	// Handles one "--name[=value]" flag (without the dashes): `i` moves on when the value is the next argument.
+	// On failure writes the message to `error`.
+	bool ParseFlag(
+		const reflect::Registry& registry,
+		int argc,
+		const char* const* argv,
+		int& i,
+		std::string_view argument,
+		std::span<const reflect::CommandLineTarget> targets,
+		std::span<const reflect::CommandLineAlias> aliases,
+		std::string& error
+	)
+	{
+		FlagText flag = SplitFlag(argument, aliases);
+		const std::vector<std::string_view> path = SplitPath(flag.m_Name);
+		const reflect::CommandLineTarget* target = nullptr;
+
+		for (const reflect::CommandLineTarget& candidate : targets)
+		{
+			if (candidate.m_Prefix == path[0])
+			{
+				target = &candidate;
+				break;
+			}
+		}
+
+		if (target == nullptr || path.size() < 2)
+		{
+			error = "unknown flag --" + std::string(flag.m_Name);
+
+			return false;
+		}
+
+		const TypeInfo* type = FindType(registry, target->m_TypeName);
+
+		if (type == nullptr)
+		{
+			error = "type " + std::string(target->m_TypeName) + " is not registered";
+
+			return false;
+		}
+
+		std::string problem;
+		const FoundField found = ResolvePath
+		(
+			*type,
+			target->m_Object,
+			std::span<const std::string_view>(path).subspan(1),
+			&problem
+		);
+
+		if (found.m_Field == nullptr)
+		{
+			error = "--" + std::string(flag.m_Name) + ": " + problem;
+
+			return false;
+		}
+
+		if (!flag.m_HasValue)
+		{
+			if (found.m_Field->m_Type->m_Type == TypeCode::BOOL)
+			{
+				flag.m_Value = "true";
+			}
+			else if (i + 1 < argc)
+			{
+				flag.m_Value = argv[++i];
+			}
+			else
+			{
+				error = "--" + std::string(flag.m_Name) + " needs a value";
+
+				return false;
+			}
+		}
+
+		if (!SetFieldFromText(found, flag.m_Value, &problem))
+		{
+			error = problem;
+
+			return false;
+		}
+
+		return true;
+	}
 } // namespace
 
 namespace reflect
@@ -498,13 +668,6 @@ namespace reflect
 	)
 	{
 		CommandLineResult result;
-		auto fail = [&](const std::string& message) -> CommandLineResult
-		{
-			result.m_IsOk = false;
-			result.m_Error = message;
-
-			return result;
-		};
 
 		for (int i = 1; i < argc; ++i)
 		{
@@ -524,84 +687,14 @@ namespace reflect
 				continue;
 			}
 
-			std::string_view name = argument;
-			std::string_view value;
-			bool hasValue = false;
-			const size_t equals = argument.find('=');
+			std::string error;
 
-			if (equals != std::string_view::npos)
+			if (!ParseFlag(registry, argc, argv, i, argument, targets, aliases, error))
 			{
-				name = argument.substr(0, equals);
-				value = argument.substr(equals + 1);
-				hasValue = true;
-			}
+				result.m_IsOk = false;
+				result.m_Error = error;
 
-			for (const CommandLineAlias& alias : aliases)
-			{
-				if (alias.m_Flag == name)
-				{
-					name = alias.m_Target;
-					break;
-				}
-			}
-
-			const std::vector<std::string_view> path = SplitPath(name);
-			const CommandLineTarget* target = nullptr;
-
-			for (const CommandLineTarget& candidate : targets)
-			{
-				if (candidate.m_Prefix == path[0])
-				{
-					target = &candidate;
-					break;
-				}
-			}
-
-			if (target == nullptr || path.size() < 2)
-			{
-				return fail("unknown flag --" + std::string(name));
-			}
-
-			const TypeInfo* type = FindType(registry, target->m_TypeName);
-
-			if (type == nullptr)
-			{
-				return fail("type " + std::string(target->m_TypeName) + " is not registered");
-			}
-
-			std::string problem;
-			const FoundField found = ResolvePath
-			(
-				*type,
-				target->m_Object,
-				std::span<const std::string_view>(path).subspan(1),
-				&problem
-			);
-
-			if (found.m_Field == nullptr)
-			{
-				return fail("--" + std::string(name) + ": " + problem);
-			}
-
-			if (!hasValue)
-			{
-				if (found.m_Field->m_Type->m_Type == TypeCode::BOOL)
-				{
-					value = "true";
-				}
-				else if (i + 1 < argc)
-				{
-					value = argv[++i];
-				}
-				else
-				{
-					return fail("--" + std::string(name) + " needs a value");
-				}
-			}
-
-			if (!SetFieldFromText(found, value, &problem))
-			{
-				return fail(problem);
+				return result;
 			}
 		}
 

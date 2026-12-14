@@ -242,6 +242,111 @@ namespace
 
 		return isCorrupt.load(std::memory_order_relaxed) ? Status::CORRUPT : Status::OK;
 	}
+
+	// What one compress task chunk needs; the buffers belong to Compress and outlive the jobs.
+	struct CompressChunkInputs
+	{
+		const u8* m_Input;
+		u64 m_Size;
+		u32 m_BlockSize;
+		u64 m_SlotBytes;
+		i32 m_Level;
+		core::LibraryAllocator& m_Adaptor;
+		core::Array<u8>& m_Scratch;
+		core::Array<u32>& m_CompressedSizes;
+		std::atomic<bool>& m_HasFailed;
+	};
+
+	// Compresses blocks [begin, end) into their scratch slots with one context; failures set `m_HasFailed`.
+	static void CompressChunk(const CompressChunkInputs& inputs, u32 begin, u32 end)
+	{
+		// One context per task chunk, reused for every block of the chunk (the parameters stay set on it).
+		ZSTD_CCtx* context = ZSTD_createCCtx_advanced(MakeCustomMemory(inputs.m_Adaptor));
+		// Each block ends with a checksum of its plain bytes: without it a changed byte can decode to the right
+		// length with the wrong content.
+		const bool isContextReady = context != nullptr &&
+			!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_compressionLevel, inputs.m_Level)
+			) &&
+			!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_checksumFlag, 1));
+
+		for (u32 block = begin; block < end; ++block)
+		{
+			const u64 offset = static_cast<u64>(block) * inputs.m_BlockSize;
+			const u64 length = std::min<u64>(inputs.m_BlockSize, inputs.m_Size - offset);
+
+			if (!isContextReady)
+			{
+				inputs.m_HasFailed.store(true, std::memory_order_relaxed);
+				break;
+			}
+
+			const size_t written = ZSTD_compress2
+			(
+				context,
+				inputs.m_Scratch.m_Items + static_cast<u64>(block) * inputs.m_SlotBytes,
+				ZSTD_compressBound(static_cast<size_t>(length)),
+				inputs.m_Input + offset,
+				static_cast<size_t>(length)
+			);
+
+			if (ZSTD_isError(written))
+			{
+				inputs.m_HasFailed.store(true, std::memory_order_relaxed);
+				continue;
+			}
+
+			inputs.m_CompressedSizes[block] = static_cast<u32>(written);
+		}
+
+		ZSTD_freeCCtx(context);
+	}
+
+	// Writes the header, the size table and the compressed blocks of a finished compress into `out`.
+	static Status AssembleFrame(
+		u64 size,
+		u32 blockSize,
+		u32 blockCount,
+		u64 slotBytes,
+		const core::Array<u8>& scratch,
+		const core::Array<u32>& compressedSizes,
+		std::vector<u8>& out
+	)
+	{
+		u64 total = HEADER_FIXED_SIZE + static_cast<u64>(blockCount) * 4;
+
+		for (u32 compressedSize : compressedSizes)
+		{
+			total += compressedSize;
+		}
+
+		if (total > out.max_size())
+		{
+			return Status::OUT_OF_MEMORY; // a 32-bit host
+		}
+
+		out.assign(static_cast<size_t>(total), 0);
+		WriteU32(out, 0, compress::FRAME_MAGIC);
+		std::memcpy(out.data() + 4, &size, sizeof size);
+		WriteU32(out, 12, blockSize);
+		WriteU32(out, 16, blockCount);
+		size_t cursor = HEADER_FIXED_SIZE + static_cast<size_t>(blockCount) * 4;
+
+		for (u32 block = 0; block < blockCount; ++block)
+		{
+			const u32 compressedSize = compressedSizes[block];
+			WriteU32(out, HEADER_FIXED_SIZE + static_cast<size_t>(block) * 4, compressedSize);
+			std::memcpy
+			(
+				out.data() + cursor,
+				scratch.m_Items + static_cast<u64>(block) * slotBytes,
+				compressedSize
+			);
+
+			cursor += compressedSize;
+		}
+
+		return Status::OK;
+	}
 } // namespace
 
 namespace compress
@@ -320,52 +425,25 @@ namespace compress
 
 		std::atomic<bool> hasFailed{ false };
 		core::LibraryAllocator adaptor{ .m_Allocator = options.m_Allocator };
-		const u8* input = static_cast<const u8*>(data);
+		const CompressChunkInputs chunkInputs{
+			.m_Input = static_cast<const u8*>(data),
+			.m_Size = size,
+			.m_BlockSize = blockSize,
+			.m_SlotBytes = slotBytes,
+			.m_Level = level,
+			.m_Adaptor = adaptor,
+			.m_Scratch = scratch,
+			.m_CompressedSizes = compressedSizes,
+			.m_HasFailed = hasFailed,
+		};
+
 		ForEachBlock
 		(
 			options.m_Jobs,
 			blockCount,
 			[&](u32 begin, u32 end)
 			{
-				// One context per task chunk, reused for every block of the chunk (the parameters stay set on it).
-				ZSTD_CCtx* context = ZSTD_createCCtx_advanced(MakeCustomMemory(adaptor));
-				// Each block ends with a checksum of its plain bytes: without it a changed byte can decode to the right
-				// length with the wrong content.
-				const bool isContextReady = context != nullptr &&
-					!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_compressionLevel, level)
-					) &&
-					!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_checksumFlag, 1));
-
-				for (u32 block = begin; block < end; ++block)
-				{
-					const u64 offset = static_cast<u64>(block) * blockSize;
-					const u64 length = std::min<u64>(blockSize, size - offset);
-
-					if (!isContextReady)
-					{
-						hasFailed.store(true, std::memory_order_relaxed);
-						break;
-					}
-
-					const size_t written = ZSTD_compress2
-					(
-						context,
-						scratch.m_Items + static_cast<u64>(block) * slotBytes,
-						ZSTD_compressBound(static_cast<size_t>(length)),
-						input + offset,
-						static_cast<size_t>(length)
-					);
-
-					if (ZSTD_isError(written))
-					{
-						hasFailed.store(true, std::memory_order_relaxed);
-						continue;
-					}
-
-					compressedSizes[block] = static_cast<u32>(written);
-				}
-
-				ZSTD_freeCCtx(context);
+				CompressChunk(chunkInputs, begin, end);
 			}
 		);
 
@@ -375,40 +453,7 @@ namespace compress
 			return Status::OUT_OF_MEMORY;
 		}
 
-		u64 total = HEADER_FIXED_SIZE + static_cast<u64>(blockCount) * 4;
-
-		for (u32 compressedSize : compressedSizes)
-		{
-			total += compressedSize;
-		}
-
-		if (total > out.max_size())
-		{
-			return Status::OUT_OF_MEMORY; // a 32-bit host
-		}
-
-		out.assign(static_cast<size_t>(total), 0);
-		WriteU32(out, 0, FRAME_MAGIC);
-		std::memcpy(out.data() + 4, &size, sizeof size);
-		WriteU32(out, 12, blockSize);
-		WriteU32(out, 16, blockCount);
-		size_t cursor = HEADER_FIXED_SIZE + static_cast<size_t>(blockCount) * 4;
-
-		for (u32 block = 0; block < blockCount; ++block)
-		{
-			const u32 compressedSize = compressedSizes[block];
-			WriteU32(out, HEADER_FIXED_SIZE + static_cast<size_t>(block) * 4, compressedSize);
-			std::memcpy
-			(
-				out.data() + cursor,
-				scratch.m_Items + static_cast<u64>(block) * slotBytes,
-				compressedSize
-			);
-
-			cursor += compressedSize;
-		}
-
-		return Status::OK;
+		return AssembleFrame(size, blockSize, blockCount, slotBytes, scratch, compressedSizes, out);
 	}
 
 	Status GetDecompressedSize(const void* frame, u64 frameSize, u64& size)

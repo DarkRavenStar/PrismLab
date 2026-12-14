@@ -587,6 +587,58 @@ namespace
 		return result;
 	}
 
+	// Handles one entry found in `current`: dot entries, names too long and entries that cannot be examined are skipped
+	// (status OK); a directory gets a watch and is queued, a file is reported when `reportFiles` is set.
+	static PlatformStatus ScanSubtreeEntry(
+		FileWatcherNative& native,
+		const std::string& current,
+		const char* entryName,
+		bool reportFiles,
+		std::vector<std::string>& directories
+	)
+	{
+		if (IsDotEntry(entryName))
+		{
+			return PlatformStatus::OK;
+		}
+
+		char childRelative[PATH_MAX];
+		const u32 nameLength = static_cast<u32>(std::strlen(entryName));
+		const u32 separatorLength = current.size() > 0 ? 1 : 0;
+
+		if (current.size() + separatorLength + nameLength + 1 > sizeof(childRelative))
+		{
+			return PlatformStatus::OK;
+		}
+
+		std::memcpy(childRelative, current.data(), current.size());
+		childRelative[current.size()] = '/';
+		std::memcpy(childRelative + current.size() + separatorLength, entryName, nameLength + 1);
+
+		const u32 childLength = static_cast<u32>(current.size()) + separatorLength + nameLength;
+
+		struct stat information;
+		char childFull[PATH_MAX];
+		const int written =
+			std::snprintf(childFull, sizeof(childFull), "%s/%s", native.m_RootPath, childRelative);
+
+		if (written <= 0 || written >= static_cast<int>(sizeof(childFull)) ||
+			lstat(childFull, &information) != 0)
+		{
+			return PlatformStatus::OK;
+		}
+
+		return WatchSubtreeChild
+		(
+			native,
+			childRelative,
+			childLength,
+			S_ISDIR(information.st_mode),
+			reportFiles,
+			directories
+		);
+	}
+
 	// Watches every directory below `relativeDirectory`. With `reportFiles`, files found are reported as ADDED: they
 	// were created before the new directory's watch existed, so no event for them will come.
 	PlatformStatus AddSubtreeWatches(
@@ -651,58 +703,7 @@ namespace
 					break;
 				}
 
-				if (IsDotEntry(entry->d_name))
-				{
-					continue;
-				}
-
-				char childRelative[PATH_MAX];
-				const u32 nameLength = static_cast<u32>(std::strlen(entry->d_name));
-				const u32 separatorLength = current.size() > 0 ? 1 : 0;
-
-				if (current.size() + separatorLength + nameLength + 1 > sizeof(childRelative))
-				{
-					continue;
-				}
-
-				std::memcpy(childRelative, current.data(), current.size());
-				childRelative[current.size()] = '/';
-				std::memcpy
-				(
-					childRelative + current.size() + separatorLength,
-					entry->d_name,
-					nameLength + 1
-				);
-
-				const u32 childLength =
-					static_cast<u32>(current.size()) + separatorLength + nameLength;
-
-				struct stat information;
-				char childFull[PATH_MAX];
-				const int written = std::snprintf
-				(
-					childFull,
-					sizeof(childFull),
-					"%s/%s",
-					native.m_RootPath,
-					childRelative
-				);
-
-				if (written <= 0 || written >= static_cast<int>(sizeof(childFull)) ||
-					lstat(childFull, &information) != 0)
-				{
-					continue;
-				}
-
-				result = WatchSubtreeChild
-				(
-					native,
-					childRelative,
-					childLength,
-					S_ISDIR(information.st_mode),
-					reportFiles,
-					directories
-				);
+				result = ScanSubtreeEntry(native, current, entry->d_name, reportFiles, directories);
 			}
 
 			if (result != PlatformStatus::OK)
@@ -860,27 +861,55 @@ namespace
 		return FileChangeType::MODIFIED;
 	}
 
+	// IN_Q_OVERFLOW: reports it, and in a recursive watch scans the tree again.
+	static PlatformStatus HandleOverflow(FileWatcherNative& native)
+	{
+		if (!AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
+		{
+			return PlatformStatus::OUT_OF_MEMORY;
+		}
+
+		if (!native.m_IsRecursive)
+		{
+			return PlatformStatus::OK;
+		}
+
+		// The dropped events may include the creation or the move of directories. A directory that vanished or may no
+		// longer be read is skipped, as for a new directory below.
+		const PlatformStatus status = RescanWatches(native);
+		const bool isSkipped =
+			status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
+
+		return isSkipped ? PlatformStatus::OK : status;
+	}
+
+	// A directory was created or moved in, or got readable: watches it and everything below it.
+	static PlatformStatus WatchNewDirectory(
+		FileWatcherNative& native,
+		const char* relative,
+		u32 relativeLength
+	)
+	{
+		PlatformStatus status = AddWatch(native, relative, relativeLength);
+
+		if (status == PlatformStatus::OK)
+		{
+			status = AddSubtreeWatches(native, relative, relativeLength, true);
+		}
+
+		// A directory that vanished between the event and the scan, or that this user may not read, stays unwatched.
+		// Any other failure ends the poll.
+		const bool isSkipped =
+			status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
+
+		return isSkipped ? PlatformStatus::OK : status;
+	}
+
 	PlatformStatus HandleInotifyEvent(FileWatcherNative& native, const inotify_event& event)
 	{
 		if ((event.mask & IN_Q_OVERFLOW) != 0)
 		{
-			if (!AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
-			{
-				return PlatformStatus::OUT_OF_MEMORY;
-			}
-
-			if (!native.m_IsRecursive)
-			{
-				return PlatformStatus::OK;
-			}
-
-			// The dropped events may include the creation or the move of directories. A directory that vanished or may no
-			// longer be read is skipped, as for a new directory below.
-			const PlatformStatus status = RescanWatches(native);
-			const bool isSkipped =
-				status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
-
-			return isSkipped ? PlatformStatus::OK : status;
+			return HandleOverflow(native);
 		}
 
 		if ((event.mask & IN_IGNORED) != 0) // the kernel dropped the watch: its directory went away
@@ -958,19 +987,7 @@ namespace
 
 		if ((isNewDirectory || isUnwatchedDirectory) && native.m_IsRecursive)
 		{
-			PlatformStatus status = AddWatch(native, relative, relativeLength);
-
-			if (status == PlatformStatus::OK)
-			{
-				status = AddSubtreeWatches(native, relative, relativeLength, true);
-			}
-
-			// A directory that vanished between the event and the scan, or that this user may not read, stays unwatched.
-			// Any other failure ends the poll.
-			const bool isSkipped =
-				status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
-
-			return isSkipped ? PlatformStatus::OK : status;
+			return WatchNewDirectory(native, relative, relativeLength);
 		}
 
 		return PlatformStatus::OK;

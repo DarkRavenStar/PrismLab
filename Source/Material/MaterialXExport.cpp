@@ -447,6 +447,117 @@ namespace
 		AddTextInput(writer, image, "filtertype", "string", "linear");
 	}
 
+	void WriteGeometryNode(Writer& writer, u32 node, const KindMapping& mapping)
+	{
+		if (std::string_view(mapping.m_Category) == VIEW_DIRECTION_CATEGORY)
+		{
+			const std::string sourceName = writer.m_Names[node] + HELPER_MARK + "raw";
+			const u32 flip = EmitViewDirection(writer, writer.m_Names[node], sourceName);
+			SetPosition(writer, flip, node);
+
+			return;
+		}
+
+		const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
+		AddTextInput(writer, element, "space", "string", "world");
+	}
+
+	void WriteCheckerNode(Writer& writer, u32 node, const KindMapping& mapping)
+	{
+		// MaterialX paints the tile at the origin (even floor(u) + floor(v)) with color2: the dark one, as in Compiler.cpp.
+		EmitConversions(writer, node);
+		const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
+		AddValueInput
+		(
+			writer,
+			element,
+			"color1",
+			SocketType::COLOR,
+			{
+				.x = CHECKER_LIGHT,
+				.y = CHECKER_LIGHT,
+				.z = CHECKER_LIGHT,
+				.w = 0.0f,
+			}
+		);
+
+		AddValueInput
+		(
+			writer,
+			element,
+			"color2",
+			SocketType::COLOR,
+			{
+				.x = CHECKER_DARK,
+				.y = CHECKER_DARK,
+				.z = CHECKER_DARK,
+				.w = 0.0f,
+			}
+		);
+
+		WriteInput(writer, element, node, CHECKER_UV_INPUT, mapping.InputName(CHECKER_UV_INPUT));
+
+		WriteInput
+		(
+			writer,
+			element,
+			node,
+			CHECKER_SCALE_INPUT,
+			mapping.InputName(CHECKER_SCALE_INPUT)
+		);
+
+		AddValueInput(writer, element, "uvoffset", SocketType::VEC2, {});
+	}
+
+	void WriteFresnelNode(Writer& writer, u32 node, const KindMapping& mapping, u32 kind)
+	{
+		const u32 firstOutput = writer.m_Catalogue.m_InputBegin[kind];
+		const std::string normalName = writer.m_Names[node] + HELPER_MARK + "attr_normal";
+		const std::string viewName = writer.m_Names[node] + HELPER_MARK + "attr_view";
+		EmitConversions(writer, node);
+
+		if (IncomingLink(writer, node, 1) == NO_LINK)
+		{
+			EmitAttributeHelper
+			(
+				writer,
+				normalName,
+				writer.m_Catalogue.m_Sockets.m_Attribute[firstOutput + 1]
+			);
+		}
+
+		if (IncomingLink(writer, node, 2) == NO_LINK)
+		{
+			EmitAttributeHelper
+			(
+				writer,
+				viewName,
+				writer.m_Catalogue.m_Sockets.m_Attribute[firstOutput + 2]
+			);
+		}
+
+		const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
+		WriteInput(writer, element, node, 0, mapping.InputName(0));
+		WriteInput(writer, element, node, 1, mapping.InputName(1), normalName);
+		WriteInput(writer, element, node, 2, mapping.InputName(2), viewName);
+	}
+
+	void WriteSurfaceNode(Writer& writer, u32 node, const KindMapping& mapping)
+	{
+		// OpenPBR: emission = emission_luminance * emission_color, and the nodedef default for the luminance is 0,
+		// so it is always written as 1 (PrismLab's emission_color is the radiance itself).
+		EmitConversions(writer, node);
+		const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
+		WriteInput(writer, element, node, 0, mapping.InputName(0));
+		WriteInput(writer, element, node, 1, mapping.InputName(1));
+		WriteInput(writer, element, node, 2, mapping.InputName(2));
+		WriteInput(writer, element, node, 3, mapping.InputName(3));
+		AddFloatInput(writer, element, "emission_luminance", 1.0f);
+		WriteInput(writer, element, node, 4, mapping.InputName(4));
+		WriteInput(writer, element, node, 6, mapping.InputName(6));
+		WriteInput(writer, element, node, 5, mapping.InputName(5));
+	}
+
 	void WriteNode(Writer& writer, u32 node)
 	{
 		const KindMapping& mapping = MappingOf(writer, node);
@@ -467,20 +578,7 @@ namespace
 			AddTextInput(writer, element, "index", "integer", "0");
 			break;
 		}
-		case Form::GEOMETRY:
-		{
-			if (std::string_view(mapping.m_Category) == VIEW_DIRECTION_CATEGORY)
-			{
-				const std::string sourceName = writer.m_Names[node] + HELPER_MARK + "raw";
-				const u32 flip = EmitViewDirection(writer, writer.m_Names[node], sourceName);
-				SetPosition(writer, flip, node);
-				break;
-			}
-
-			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
-			AddTextInput(writer, element, "space", "string", "world");
-			break;
-		}
+		case Form::GEOMETRY: WriteGeometryNode(writer, node, mapping); break;
 		case Form::DIRECT:
 		case Form::SEPARATE:
 		{
@@ -504,109 +602,9 @@ namespace
 			break;
 		}
 		case Form::IMAGE: WriteImage(writer, node); break;
-		case Form::CHECKER:
-		{
-			// MaterialX paints the tile at the origin (even floor(u) + floor(v)) with color2: the dark one, as in Compiler.cpp.
-			EmitConversions(writer, node);
-			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
-			AddValueInput
-			(
-				writer,
-				element,
-				"color1",
-				SocketType::COLOR,
-				{
-					.x = CHECKER_LIGHT,
-					.y = CHECKER_LIGHT,
-					.z = CHECKER_LIGHT,
-					.w = 0.0f,
-				}
-			);
-
-			AddValueInput
-			(
-				writer,
-				element,
-				"color2",
-				SocketType::COLOR,
-				{
-					.x = CHECKER_DARK,
-					.y = CHECKER_DARK,
-					.z = CHECKER_DARK,
-					.w = 0.0f,
-				}
-			);
-
-			WriteInput
-			(
-				writer,
-				element,
-				node,
-				CHECKER_UV_INPUT,
-				mapping.InputName(CHECKER_UV_INPUT)
-			);
-
-			WriteInput
-			(
-				writer,
-				element,
-				node,
-				CHECKER_SCALE_INPUT,
-				mapping.InputName(CHECKER_SCALE_INPUT)
-			);
-
-			AddValueInput(writer, element, "uvoffset", SocketType::VEC2, {});
-			break;
-		}
-		case Form::FRESNEL:
-		{
-			const u32 firstOutput = writer.m_Catalogue.m_InputBegin[kind];
-			const std::string normalName = writer.m_Names[node] + HELPER_MARK + "attr_normal";
-			const std::string viewName = writer.m_Names[node] + HELPER_MARK + "attr_view";
-			EmitConversions(writer, node);
-
-			if (IncomingLink(writer, node, 1) == NO_LINK)
-			{
-				EmitAttributeHelper
-				(
-					writer,
-					normalName,
-					writer.m_Catalogue.m_Sockets.m_Attribute[firstOutput + 1]
-				);
-			}
-
-			if (IncomingLink(writer, node, 2) == NO_LINK)
-			{
-				EmitAttributeHelper
-				(
-					writer,
-					viewName,
-					writer.m_Catalogue.m_Sockets.m_Attribute[firstOutput + 2]
-				);
-			}
-
-			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
-			WriteInput(writer, element, node, 0, mapping.InputName(0));
-			WriteInput(writer, element, node, 1, mapping.InputName(1), normalName);
-			WriteInput(writer, element, node, 2, mapping.InputName(2), viewName);
-			break;
-		}
-		case Form::SURFACE:
-		{
-			// OpenPBR: emission = emission_luminance * emission_color, and the nodedef default for the luminance is 0,
-			// so it is always written as 1 (PrismLab's emission_color is the radiance itself).
-			EmitConversions(writer, node);
-			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
-			WriteInput(writer, element, node, 0, mapping.InputName(0));
-			WriteInput(writer, element, node, 1, mapping.InputName(1));
-			WriteInput(writer, element, node, 2, mapping.InputName(2));
-			WriteInput(writer, element, node, 3, mapping.InputName(3));
-			AddFloatInput(writer, element, "emission_luminance", 1.0f);
-			WriteInput(writer, element, node, 4, mapping.InputName(4));
-			WriteInput(writer, element, node, 6, mapping.InputName(6));
-			WriteInput(writer, element, node, 5, mapping.InputName(5));
-			break;
-		}
+		case Form::CHECKER: WriteCheckerNode(writer, node, mapping); break;
+		case Form::FRESNEL: WriteFresnelNode(writer, node, mapping, kind); break;
+		case Form::SURFACE: WriteSurfaceNode(writer, node, mapping); break;
 		case Form::OUTPUT:
 		{
 			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
@@ -626,9 +624,8 @@ namespace
 		f32 m_Value = 0.0f;
 	};
 
-	// nodedef + nodegraph that implement prism_fresnel with standard nodes (the Schlick term of Compiler.cpp):
-	//   f0 = ((ior - 1) / (ior + 1))^2;  result = f0 + (1 - f0) * (1 - clamp(dot(normal, view), 0, 1))^5
-	void WriteFresnelDefinition(Writer& writer)
+	// The Fresnel nodedef and the nodegraph element that holds its standard nodes; returns the nodegraph element.
+	u32 AddFresnelDefinitionElements(Writer& writer)
 	{
 		Document& document = writer.m_Document;
 		const u32 root = document.m_Root;
@@ -661,6 +658,17 @@ namespace
 
 		const u32 graph = AddElement(document, root, "nodegraph", FRESNEL_NODEGRAPH);
 		SetAttribute(document, graph, "nodedef", FRESNEL_NODEDEF);
+
+		return graph;
+	}
+
+	// nodedef + nodegraph that implement prism_fresnel with standard nodes (the Schlick term of Compiler.cpp):
+	//   f0 = ((ior - 1) / (ior + 1))^2;  result = f0 + (1 - f0) * (1 - clamp(dot(normal, view), 0, 1))^5
+	void WriteFresnelDefinition(Writer& writer)
+	{
+		Document& document = writer.m_Document;
+
+		const u32 graph = AddFresnelDefinitionElements(writer);
 		auto addOperand = [&](u32 node, const char* input, const char* type, const Operand& operand)
 		{
 			if (operand.m_Interface)
@@ -729,37 +737,13 @@ namespace
 		const u32 output = AddTypedElement(writer, graph, "output", "out", "float");
 		SetAttribute(document, output, "nodename", "result");
 	}
-} // namespace
 
-namespace material
-{
-
-	bool ExportMaterialX(
-		const MaterialDescription& description,
-		const NodeCatalog& catalogue,
-		std::string& text,
-		Report& report
-	)
+	// Names, mappings and incoming links of the description; false (reported) when a node kind or a link is invalid.
+	bool IndexWriter(Writer& writer)
 	{
-		text.clear();
-
-		if (catalogue.Count() == 0)
-		{
-			report.Add(Severity::ERROR, "MaterialX export: the node catalogue is empty");
-
-			return false;
-		}
-
-		Writer writer{
-			.m_Description = description,
-			.m_Catalogue = catalogue,
-			.m_Report = report,
-			.m_Document = MakeDocument(),
-			.m_Names = {},
-			.m_Mapping = {},
-			.m_InputBase = {},
-			.m_IncomingLink = {},
-		};
+		const MaterialDescription& description = writer.m_Description;
+		const NodeCatalog& catalogue = writer.m_Catalogue;
+		Report& report = writer.m_Report;
 
 		const u32 nodeCount = static_cast<u32>(description.m_Nodes.size());
 		writer.m_Names.resize(nodeCount);
@@ -826,6 +810,47 @@ namespace material
 			}
 
 			writer.m_IncomingLink[writer.m_InputBase[link.m_ToNode] + link.m_ToInput] = i;
+		}
+
+		return true;
+	}
+} // namespace
+
+namespace material
+{
+
+	bool ExportMaterialX(
+		const MaterialDescription& description,
+		const NodeCatalog& catalogue,
+		std::string& text,
+		Report& report
+	)
+	{
+		text.clear();
+
+		if (catalogue.Count() == 0)
+		{
+			report.Add(Severity::ERROR, "MaterialX export: the node catalogue is empty");
+
+			return false;
+		}
+
+		Writer writer{
+			.m_Description = description,
+			.m_Catalogue = catalogue,
+			.m_Report = report,
+			.m_Document = MakeDocument(),
+			.m_Names = {},
+			.m_Mapping = {},
+			.m_InputBase = {},
+			.m_IncomingLink = {},
+		};
+
+		const u32 nodeCount = static_cast<u32>(description.m_Nodes.size());
+
+		if (!IndexWriter(writer))
+		{
+			return false;
 		}
 
 		SetAttribute(writer.m_Document, writer.m_Document.m_Root, "colorspace", "lin_rec709");

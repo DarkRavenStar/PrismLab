@@ -982,6 +982,164 @@ namespace
 
 		return true;
 	}
+
+	// The cost of the subtree of every step: steps are appended after their parent, so one backward pass adds them up.
+	std::vector<TreeCost> SumSubtreeCosts(const UndoHistory& history)
+	{
+		const u32 stepCount = static_cast<u32>(history.m_Steps.size());
+		std::vector<TreeCost> subtrees(stepCount);
+
+		for (u32 step = 0; step < stepCount; ++step)
+		{
+			subtrees[step] =
+			{
+				.m_StepCount = 1,
+				.m_ByteCount = sizeof(UndoStep) + StepChangeBytes(history, step),
+			};
+		}
+
+		for (u32 step = stepCount - 1; step > ROOT_STEP; --step)
+		{
+			TreeCost& parent = subtrees[history.m_Steps[step].m_Parent];
+			parent = AddCost(parent, subtrees[step]);
+		}
+
+		return subtrees;
+	}
+
+	// The way from the root to the current state, root first.
+	std::vector<u32> PathToCurrent(const UndoHistory& history)
+	{
+		std::vector<u32> path;
+
+		for (u32 step = history.m_Current; step != NO_STEP; step = history.m_Steps[step].m_Parent)
+		{
+			path.push_back(step);
+		}
+
+		std::reverse(path.begin(), path.end());
+
+		return path;
+	}
+
+	// The index in `path` of the new root: the first state on the path whose subtree fits; when none does, the current
+	// state itself. It stops one state short when the current state and its redo side fit under the limits below that
+	// state, and always when the current state is the newest step: the current state then keeps its undo, and branches
+	// beside its own go instead.
+	std::size_t ChooseNewRootIndex(
+		const UndoHistory& history,
+		std::span<const TreeCost> subtrees,
+		const std::vector<u32>& path,
+		const PruneLimits& limits,
+		const PruneLimits& target,
+		const TreeCost& currentBelowParent
+	)
+	{
+		const bool isCurrentNewest = history.m_Current == history.m_Steps.size() - 1;
+		const std::size_t deepestIndex =
+			isCurrentNewest && path.size() > 1 ? path.size() - 2 : path.size() - 1;
+		std::size_t pathIndex = 0;
+
+		while (pathIndex < deepestIndex &&
+			   !IsWithinLimits(target, CostAsRoot(history, subtrees, path[pathIndex])))
+		{
+			const bool isNextCurrent = pathIndex + 2 == path.size();
+
+			if (isNextCurrent && IsWithinLimits(limits, currentBelowParent))
+			{
+				break;
+			}
+
+			++pathIndex;
+		}
+
+		return pathIndex;
+	}
+
+	// Old step -> new step, NO_STEP when dropped; `keptCount` receives the number of steps that stay.
+	std::vector<u32> MapKeptSteps(
+		const UndoHistory& history,
+		u32 newRoot,
+		const std::vector<u8>& isDroppedBranch,
+		u32& keptCount
+	)
+	{
+		const u32 stepCount = static_cast<u32>(history.m_Steps.size());
+		std::vector<u32> newIndex(stepCount, NO_STEP);
+		keptCount = 0;
+
+		for (u32 step = newRoot; step < stepCount; ++step)
+		{
+			if (step == newRoot ||
+				(!isDroppedBranch[step] && newIndex[history.m_Steps[step].m_Parent] != NO_STEP))
+			{
+				newIndex[step] = keptCount++;
+			}
+		}
+
+		return newIndex;
+	}
+
+	// Copies the changes of `step` into `pruned`, with their bytes, counting them in `row`.
+	void MoveStepChanges(const UndoHistory& history, u32 step, UndoHistory& pruned, UndoStep& row)
+	{
+		for (const UndoChange& old : StepChanges(history, step))
+		{
+			UndoChange moved = old;
+			moved.m_OldBegin = AppendBytes(pruned, OldBytes(history, old));
+			moved.m_NewBegin = AppendBytes(pruned, NewBytes(history, old));
+			pruned.m_Changes.push_back(moved);
+			++row.m_ChangeCount;
+		}
+	}
+
+	// Copies the kept steps, from the new root on, into `pruned` with their links moved to the new indices.
+	void CopyKeptSteps(
+		const UndoHistory& history,
+		const std::vector<u32>& newIndex,
+		u32 newRoot,
+		u32 keptCount,
+		UndoHistory& pruned
+	)
+	{
+		const u32 stepCount = static_cast<u32>(history.m_Steps.size());
+		pruned.m_Steps.reserve(keptCount);
+		const u32 rootDepth = history.m_Steps[newRoot].m_Depth;
+		const auto remap = [&newIndex](u32 old)
+		{
+			return old == NO_STEP ? NO_STEP : newIndex[old];
+		};
+
+		for (u32 step = newRoot; step < stepCount; ++step)
+		{
+			if (newIndex[step] == NO_STEP)
+			{
+				continue;
+			}
+
+			UndoStep row = history.m_Steps[step];
+			const bool isNewRoot = step == newRoot;
+			row.m_Parent = isNewRoot ? NO_STEP : remap(row.m_Parent);
+			row.m_FirstChild = remap(row.m_FirstChild);
+			row.m_NextSibling = isNewRoot ? NO_STEP : remap(row.m_NextSibling);
+			row.m_RedoChild = remap(row.m_RedoChild);
+			row.m_Depth -= rootDepth;
+			row.m_FirstChange = static_cast<u32>(pruned.m_Changes.size());
+			row.m_ChangeCount = 0;
+
+			if (isNewRoot)
+			{
+				CopyText(row.m_Label, LABEL_CAPACITY, "Original");
+				row.m_CoalesceKey = NO_COALESCE_KEY;
+			}
+			else
+			{
+				MoveStepChanges(history, step, pruned, row);
+			}
+
+			pruned.m_Steps.push_back(row);
+		}
+	}
 } // namespace
 
 namespace undo
@@ -1059,58 +1217,12 @@ namespace undo
 			target.m_ByteLimit -= limits.m_ByteLimit / BYTE_PRUNE_SLACK_DIVISOR;
 		}
 
-		std::vector<TreeCost> subtrees(stepCount);
-
-		for (u32 step = 0; step < stepCount; ++step)
-		{
-			subtrees[step] =
-			{
-				.m_StepCount = 1,
-				.m_ByteCount = sizeof(UndoStep) + StepChangeBytes(history, step),
-			};
-		}
-
-		// Steps are appended after their parent, so one backward pass adds up every subtree.
-		for (u32 step = stepCount - 1; step > ROOT_STEP; --step)
-		{
-			TreeCost& parent = subtrees[history.m_Steps[step].m_Parent];
-			parent = AddCost(parent, subtrees[step]);
-		}
-
-		// The way from the root to the current state, root first.
-		std::vector<u32> path;
-
-		for (u32 step = history.m_Current; step != NO_STEP; step = history.m_Steps[step].m_Parent)
-		{
-			path.push_back(step);
-		}
-
-		std::reverse(path.begin(), path.end());
-		// The new root: the first state on the path whose subtree fits; when none does, the current state itself. It stops
-		// one state short when the current state and its redo side fit under the limits below that state, and always when
-		// the current state is the newest step: the current state then keeps its undo, and branches beside its own go
-		// instead.
-		const bool isCurrentNewest = history.m_Current == stepCount - 1;
-		const std::size_t deepestIndex =
-			isCurrentNewest && path.size() > 1 ? path.size() - 2 : path.size() - 1;
+		const std::vector<TreeCost> subtrees = SumSubtreeCosts(history);
+		const std::vector<u32> path = PathToCurrent(history);
 		const TreeCost parentRow = { .m_StepCount = 1, .m_ByteCount = sizeof(UndoStep) };
 		const TreeCost currentBelowParent = AddCost(parentRow, subtrees[history.m_Current]);
-		std::size_t pathIndex = 0;
-
-		while (pathIndex < deepestIndex &&
-			   !IsWithinLimits(target, CostAsRoot(history, subtrees, path[pathIndex])))
-		{
-			const bool isNextCurrent = pathIndex + 2 == path.size();
-
-			if (isNextCurrent && IsWithinLimits(limits, currentBelowParent))
-			{
-				break;
-			}
-
-			++pathIndex;
-		}
-
-		const u32 newRoot = path[pathIndex];
+		const u32 newRoot =
+			path[ChooseNewRootIndex(history, subtrees, path, limits, target, currentBelowParent)];
 		std::vector<u8> isDroppedBranch(stepCount, 0);
 
 		if (newRoot == history.m_Steps[history.m_Current].m_Parent &&
@@ -1120,17 +1232,9 @@ namespace undo
 				UnlinkOldestBranches(history, newRoot, subtrees, target, currentBelowParent);
 		}
 
-		std::vector<u32> newIndex(stepCount, NO_STEP); // old step -> new step, NO_STEP when dropped
 		u32 keptCount = 0;
-
-		for (u32 step = newRoot; step < stepCount; ++step)
-		{
-			if (step == newRoot ||
-				(!isDroppedBranch[step] && newIndex[history.m_Steps[step].m_Parent] != NO_STEP))
-			{
-				newIndex[step] = keptCount++;
-			}
-		}
+		const std::vector<u32> newIndex =
+			MapKeptSteps(history, newRoot, isDroppedBranch, keptCount);
 
 		// A drag over a value that changes its size leaves holes in the arena: pack only when their cost is larger than
 		// one quarter of the packed history, so small edits do not rebuild the arena on every keystroke.
@@ -1156,50 +1260,7 @@ namespace undo
 		}
 
 		UndoHistory pruned; // replaces `history` below, so m_IsPruning is false again
-		pruned.m_Steps.reserve(keptCount);
-		const u32 rootDepth = history.m_Steps[newRoot].m_Depth;
-		const auto remap = [&newIndex](u32 old)
-		{
-			return old == NO_STEP ? NO_STEP : newIndex[old];
-		};
-
-		for (u32 step = newRoot; step < stepCount; ++step)
-		{
-			if (newIndex[step] == NO_STEP)
-			{
-				continue;
-			}
-
-			UndoStep row = history.m_Steps[step];
-			const bool isNewRoot = step == newRoot;
-			row.m_Parent = isNewRoot ? NO_STEP : remap(row.m_Parent);
-			row.m_FirstChild = remap(row.m_FirstChild);
-			row.m_NextSibling = isNewRoot ? NO_STEP : remap(row.m_NextSibling);
-			row.m_RedoChild = remap(row.m_RedoChild);
-			row.m_Depth -= rootDepth;
-			row.m_FirstChange = static_cast<u32>(pruned.m_Changes.size());
-			row.m_ChangeCount = 0;
-
-			if (isNewRoot)
-			{
-				CopyText(row.m_Label, LABEL_CAPACITY, "Original");
-				row.m_CoalesceKey = NO_COALESCE_KEY;
-			}
-			else
-			{
-				for (const UndoChange& old : StepChanges(history, step))
-				{
-					UndoChange moved = old;
-					moved.m_OldBegin = AppendBytes(pruned, OldBytes(history, old));
-					moved.m_NewBegin = AppendBytes(pruned, NewBytes(history, old));
-					pruned.m_Changes.push_back(moved);
-					++row.m_ChangeCount;
-				}
-			}
-
-			pruned.m_Steps.push_back(row);
-		}
-
+		CopyKeptSteps(history, newIndex, newRoot, keptCount, pruned);
 		pruned.m_Current = newIndex[history.m_Current];
 		pruned.m_Saved = history.m_Saved == NO_STEP ? NO_STEP : newIndex[history.m_Saved];
 		pruned.m_StartTicks = history.m_StartTicks;

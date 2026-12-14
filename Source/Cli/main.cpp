@@ -145,6 +145,94 @@ namespace
 		return isOk;
 	}
 
+	// --import-mtlx: imports the file into `description`, compiles it and writes the HLSL when asked. False on failure.
+	static bool ImportAndCompile(
+		const Arguments& arguments,
+		const material::NodeCatalog& catalogue,
+		material::MaterialDescription& description
+	)
+	{
+		std::string text;
+
+		if (!ReadFile(arguments.m_ImportPath, text))
+		{
+			std::fprintf(stderr, "error: cannot read %s\n", arguments.m_ImportPath);
+
+			return false;
+		}
+
+		material::Report report;
+		const bool isImported = material::ImportMaterialX
+		(
+			text,
+			catalogue,
+			{ .m_MaterialName = arguments.m_Material },
+			description,
+			report
+		);
+
+		PrintReport(report);
+
+		if (!isImported)
+		{
+			return false;
+		}
+
+		std::printf
+		(
+			"imported %s: %zu nodes, %zu links, %u warnings\n",
+			arguments.m_ImportPath,
+			description.m_Nodes.size(),
+			description.m_Links.size(),
+			report.Count(material::Severity::WARNING)
+		);
+
+		std::string hlsl;
+		const bool isCompiled = Compile(description, catalogue, hlsl);
+		std::printf("compile: %s\n", isCompiled ? "ok" : "failed (see messages above)");
+
+		if (!isCompiled)
+		{
+			// scripts and CI read the exit code: the header promises 1 for a failed operation
+			return false;
+		}
+
+		if (arguments.m_HlslPath && !WriteFile(arguments.m_HlslPath, hlsl))
+		{
+			std::fprintf(stderr, "error: cannot write %s\n", arguments.m_HlslPath);
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// --export-mtlx: writes `description` as MaterialX. False on failure.
+	static bool ExportDescription(
+		const Arguments& arguments,
+		const material::NodeCatalog& catalogue,
+		const material::MaterialDescription& description
+	)
+	{
+		std::string text;
+		material::Report exportReport;
+		const bool isExported =
+			material::ExportMaterialX(description, catalogue, text, exportReport);
+
+		PrintReport(exportReport);
+
+		if (!isExported || !WriteFile(arguments.m_ExportPath, text))
+		{
+			std::fprintf(stderr, "error: cannot write %s\n", arguments.m_ExportPath);
+
+			return false;
+		}
+
+		std::printf("exported %s\n", arguments.m_ExportPath);
+
+		return true;
+	}
+
 	int RunMaterialX(const Arguments& arguments)
 	{
 		reflect::Registry registry = reflect::MakeRegistry();
@@ -168,55 +256,8 @@ namespace
 
 		if (arguments.m_ImportPath)
 		{
-			std::string text;
-
-			if (!ReadFile(arguments.m_ImportPath, text))
+			if (!ImportAndCompile(arguments, catalogue, description))
 			{
-				std::fprintf(stderr, "error: cannot read %s\n", arguments.m_ImportPath);
-
-				return EXIT_FAILED;
-			}
-
-			material::Report report;
-			const bool isImported = material::ImportMaterialX
-			(
-				text,
-				catalogue,
-				{ .m_MaterialName = arguments.m_Material },
-				description,
-				report
-			);
-
-			PrintReport(report);
-
-			if (!isImported)
-			{
-				return EXIT_FAILED;
-			}
-
-			std::printf
-			(
-				"imported %s: %zu nodes, %zu links, %u warnings\n",
-				arguments.m_ImportPath,
-				description.m_Nodes.size(),
-				description.m_Links.size(),
-				report.Count(material::Severity::WARNING)
-			);
-
-			std::string hlsl;
-			const bool isCompiled = Compile(description, catalogue, hlsl);
-			std::printf("compile: %s\n", isCompiled ? "ok" : "failed (see messages above)");
-
-			if (!isCompiled)
-			{
-				// scripts and CI read the exit code: the header promises 1 for a failed operation
-				return EXIT_FAILED;
-			}
-
-			if (arguments.m_HlslPath && !WriteFile(arguments.m_HlslPath, hlsl))
-			{
-				std::fprintf(stderr, "error: cannot write %s\n", arguments.m_HlslPath);
-
 				return EXIT_FAILED;
 			}
 		}
@@ -237,23 +278,9 @@ namespace
 			}
 		}
 
-		if (arguments.m_ExportPath)
+		if (arguments.m_ExportPath && !ExportDescription(arguments, catalogue, description))
 		{
-			std::string text;
-			material::Report exportReport;
-			const bool isExported =
-				material::ExportMaterialX(description, catalogue, text, exportReport);
-
-			PrintReport(exportReport);
-
-			if (!isExported || !WriteFile(arguments.m_ExportPath, text))
-			{
-				std::fprintf(stderr, "error: cannot write %s\n", arguments.m_ExportPath);
-
-				return EXIT_FAILED;
-			}
-
-			std::printf("exported %s\n", arguments.m_ExportPath);
+			return EXIT_FAILED;
 		}
 
 		return EXIT_OK;

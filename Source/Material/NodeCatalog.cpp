@@ -265,29 +265,14 @@ namespace
 		return true;
 	}
 
-	bool AddNodeType(NodeCatalog& catalog, const NodeRecord& record, std::string* errors)
+	// One op for the node, or one per output (`ops: [...]`). False (with an error) when the record names neither.
+	static bool ResolveNodeOps(
+		const NodeRecord& record,
+		u32 outputCount,
+		std::vector<OpRecord>& ops,
+		std::string* errors
+	)
 	{
-		const u32 inputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
-
-		if (!AddSockets(catalog, record, record.m_Inputs, true, errors))
-		{
-			return false;
-		}
-
-		const u32 outputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
-
-		if (!AddSockets(catalog, record, record.m_Outputs, false, errors))
-		{
-			return false;
-		}
-
-		const u32 outputEnd = static_cast<u32>(catalog.m_Sockets.m_Name.size());
-		const u32 inputCount = outputBegin - inputBegin;
-		const u32 outputCount = outputEnd - outputBegin;
-
-		// One op for the node, or one per output (`ops: [...]`).
-		std::vector<OpRecord> ops;
-
 		if (!record.m_Ops.empty())
 		{
 			ops.assign(record.m_Ops.begin(), record.m_Ops.end());
@@ -311,8 +296,19 @@ namespace
 			ops.assign(outputCount > 0 ? outputCount : 1, record.m_Op);
 		}
 
-		u32 immediate = 0;
-		const Op nodeOp = ops[0].m_Op;
+		return true;
+	}
+
+	// The immediate the node's op carries (attribute or builtin id; 0 for other ops). False (with an error) when the
+	// record lacks what the op needs.
+	static bool ResolveNodeImmediate(
+		const NodeRecord& record,
+		Op nodeOp,
+		u32& immediate,
+		std::string* errors
+	)
+	{
+		immediate = 0;
 
 		if (nodeOp == Op::ATTRIBUTE)
 		{
@@ -347,7 +343,19 @@ namespace
 			immediate = static_cast<u32>(record.m_Builtin);
 		}
 
-		// Shape checks per op: the lowering relies on them.
+		return true;
+	}
+
+	// Shape checks per op: the lowering relies on them.
+	static bool IsNodeShapeValid(
+		const NodeCatalog& catalog,
+		Op nodeOp,
+		u32 inputBegin,
+		u32 inputCount,
+		u32 outputBegin,
+		u32 outputCount
+	)
+	{
 		const SocketType* types = catalog.m_Sockets.m_Type.data();
 		bool isShapeValid = true;
 
@@ -393,7 +401,45 @@ namespace
 		default: isShapeValid = inputCount == 2 && outputCount == 1; break;
 		}
 
-		if (!isShapeValid)
+		return isShapeValid;
+	}
+
+	bool AddNodeType(NodeCatalog& catalog, const NodeRecord& record, std::string* errors)
+	{
+		const u32 inputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+
+		if (!AddSockets(catalog, record, record.m_Inputs, true, errors))
+		{
+			return false;
+		}
+
+		const u32 outputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+
+		if (!AddSockets(catalog, record, record.m_Outputs, false, errors))
+		{
+			return false;
+		}
+
+		const u32 outputEnd = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+		const u32 inputCount = outputBegin - inputBegin;
+		const u32 outputCount = outputEnd - outputBegin;
+
+		std::vector<OpRecord> ops;
+
+		if (!ResolveNodeOps(record, outputCount, ops, errors))
+		{
+			return false;
+		}
+
+		u32 immediate = 0;
+		const Op nodeOp = ops[0].m_Op;
+
+		if (!ResolveNodeImmediate(record, nodeOp, immediate, errors))
+		{
+			return false;
+		}
+
+		if (!IsNodeShapeValid(catalog, nodeOp, inputBegin, inputCount, outputBegin, outputCount))
 		{
 			ReportRecordError
 			(

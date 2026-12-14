@@ -977,191 +977,236 @@ namespace material
 		return diagnostics.size() == errorsBefore;
 	}
 
-	bool ValidateIR(const IR& ir, std::string* error)
+	static bool IsArithmeticOp(Op op)
 	{
-		auto fail = [&](u32 i, const char* what)
+		return op == Op::ADD || op == Op::SUBTRACT || op == Op::MULTIPLY || op == Op::DIVIDE ||
+			op == Op::POWER || op == Op::MINIMUM || op == Op::MAXIMUM || op == Op::ABSOLUTE ||
+			op == Op::SQUARE_ROOT || op == Op::SINE || op == Op::COSINE || op == Op::FLOOR ||
+			op == Op::FRACTION || op == Op::SMOOTH_STEP || op == Op::REMAP;
+	}
+
+	// Per-op checks for ops whose immediate indexes a table. Returns nullptr when valid.
+	static const char* ValidateIndexOp(const IR& ir, u32 i)
+	{
+		switch (ir.m_Op[i])
 		{
-			if (error)
+		case Op::ATTRIBUTE:
+			if (ir.m_Immediate[i] >= static_cast<u32>(Attribute::COUNT))
 			{
-				*error = "instruction %" + std::to_string(i) + " (" + OpKeyword(ir.m_Op[i]) +
-					"): " + what;
+				return "attribute index out of range";
 			}
 
-			return false;
-		};
+			break;
+		case Op::EXTRACT:
+			if (ir.m_Immediate[i] >= ComponentCount(ir.m_Type[Argument(ir, i, 0)]))
+			{
+				return "component outside the argument's vector";
+			}
 
+			break;
+		case Op::CONSTANT:
+			if (ir.m_Immediate[i] >= ir.m_Constants.size())
+			{
+				return "constant index out of range";
+			}
+
+			break;
+		case Op::PARAMETER:
+			if (ir.m_Immediate[i] >= ir.m_Parameters.size())
+			{
+				return "parameter slot out of range";
+			}
+
+			break;
+		default: break;
+		}
+
+		return nullptr;
+	}
+
+	// Per-op checks for arithmetic ops. Returns nullptr when valid.
+	static const char* ValidateArithmeticOp(const IR& ir, u32 i)
+	{
+		const ValueType type = ir.m_Type[i];
+		const bool hasOne = ir.m_ArgumentCount[i] == 1;
+		const bool hasTwo = ir.m_ArgumentCount[i] == 2;
+
+		switch (ir.m_Op[i])
+		{
+		case Op::ADD:
+		case Op::SUBTRACT:
+		case Op::MULTIPLY:
+		case Op::DIVIDE:
+		case Op::POWER:
+		case Op::MINIMUM:
+		case Op::MAXIMUM:
+			if (!hasTwo || ir.m_Type[Argument(ir, i, 0)] != type ||
+				ir.m_Type[Argument(ir, i, 1)] != type)
+			{
+				return "needs two arguments of the result type";
+			}
+
+			break;
+		case Op::ABSOLUTE:
+		case Op::SQUARE_ROOT:
+		case Op::SINE:
+		case Op::COSINE:
+		case Op::FLOOR:
+		case Op::FRACTION:
+			if (!hasOne || ir.m_Type[Argument(ir, i, 0)] != type)
+			{
+				return "needs one argument of the result type";
+			}
+
+			break;
+		case Op::SMOOTH_STEP:
+		case Op::REMAP:
+			if (!AllArgumentsHaveType(ir, i, type))
+			{
+				return "needs arguments of the result type";
+			}
+
+			break;
+		default: break;
+		}
+
+		return nullptr;
+	}
+
+	// Per-op checks for vector, texture, surface and output ops. Returns nullptr when valid.
+	static const char* ValidateVectorOp(const IR& ir, u32 i)
+	{
+		const ValueType type = ir.m_Type[i];
+		const u32 argumentCount = ir.m_ArgumentCount[i];
+
+		switch (ir.m_Op[i])
+		{
+		case Op::LENGTH:
+			if (argumentCount != 1 || type != ValueType::F1 ||
+				ir.m_Type[Argument(ir, i, 0)] == ValueType::SURFACE)
+			{
+				return "needs one vector argument and an f1 result";
+			}
+
+			break;
+		case Op::MIX:
+			if (argumentCount != 3 || ir.m_Type[Argument(ir, i, 0)] != ValueType::F1 ||
+				ir.m_Type[Argument(ir, i, 1)] != type || ir.m_Type[Argument(ir, i, 2)] != type)
+			{
+				return "needs (f1 factor, a, b) of the result type";
+			}
+
+			break;
+		case Op::DOT:
+			if (argumentCount != 2 || type != ValueType::F1 ||
+				ir.m_Type[Argument(ir, i, 0)] == ValueType::SURFACE ||
+				ir.m_Type[Argument(ir, i, 0)] != ir.m_Type[Argument(ir, i, 1)])
+			{
+				return "needs two equal vector arguments and an f1 result";
+			}
+
+			break;
+		case Op::SPLAT:
+			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != ValueType::F1)
+			{
+				return "needs one f1 argument";
+			}
+
+			break;
+		case Op::SURFACE:
+			if (argumentCount != SURFACE_FIELD_COUNT || type != ValueType::SURFACE)
+			{
+				return "needs the surface fields";
+			}
+
+			break;
+		case Op::TEXTURE:
+			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != ValueType::F2 ||
+				ir.m_Immediate[i] >= TEXTURE_SLOT_COUNT ||
+				(type != ValueType::F3 && type != ValueType::F4))
+			{
+				return "needs one f2 uv, a slot below TEXTURE_SLOT_COUNT and an f3 / f4 result";
+			}
+
+			break;
+		case Op::OUTPUT:
+			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != ValueType::SURFACE)
+			{
+				return "needs one surface argument";
+			}
+
+			break;
+		default: break;
+		}
+
+		return nullptr;
+	}
+
+	// Validates one instruction; returns nullptr when valid, otherwise the failure reason.
+	static const char* ValidateInstruction(const IR& ir, u32 i)
+	{
+		const Op op = ir.m_Op[i];
+
+		for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+		{
+			if (Argument(ir, i, a) >= i)
+			{
+				return "argument not defined before use";
+			}
+		}
+
+		// The immediate of a call selects its arity, so it is checked before the arity.
+		if (op == Op::CALL && ir.m_Immediate[i] >= static_cast<u32>(Builtin::COUNT))
+		{
+			return "builtin index out of range";
+		}
+
+		if (IsArithmeticOp(op) && ir.m_Type[i] == ValueType::SURFACE)
+		{
+			return "arithmetic operations cannot produce a surface";
+		}
+
+		const u32 expectedArgumentCount = ExpectedArgumentCount(op, ir.m_Immediate[i]);
+
+		if (expectedArgumentCount != NO_ARGUMENT_COUNT &&
+			ir.m_ArgumentCount[i] != expectedArgumentCount)
+		{
+			return "wrong number of arguments for this operation";
+		}
+
+		if (const char* what = ValidateIndexOp(ir, i))
+		{
+			return what;
+		}
+
+		if (const char* what = ValidateArithmeticOp(ir, i))
+		{
+			return what;
+		}
+
+		return ValidateVectorOp(ir, i);
+	}
+
+	bool ValidateIR(const IR& ir, std::string* error)
+	{
 		u32 outputCount = 0;
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			const Op op = ir.m_Op[i];
-			const ValueType type = ir.m_Type[i];
-
-			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+			if (const char* what = ValidateInstruction(ir, i))
 			{
-				if (Argument(ir, i, a) >= i)
+				if (error)
 				{
-					return fail(i, "argument not defined before use");
+					*error = "instruction %" + std::to_string(i) + " (" + OpKeyword(ir.m_Op[i]) +
+						"): " + what;
 				}
+
+				return false;
 			}
 
-			auto argType = [&](u32 a)
+			if (ir.m_Op[i] == Op::OUTPUT)
 			{
-				return ir.m_Type[Argument(ir, i, a)];
-			};
-
-			auto hasArgumentCount = [&](u32 n)
-			{
-				return ir.m_ArgumentCount[i] == n;
-			};
-
-			// The immediate of a call selects its arity, so it is checked before the arity.
-			if (op == Op::CALL && ir.m_Immediate[i] >= static_cast<u32>(Builtin::COUNT))
-			{
-				return fail(i, "builtin index out of range");
-			}
-
-			const bool isArithmetic = op == Op::ADD || op == Op::SUBTRACT || op == Op::MULTIPLY ||
-				op == Op::DIVIDE || op == Op::POWER || op == Op::MINIMUM || op == Op::MAXIMUM ||
-				op == Op::ABSOLUTE || op == Op::SQUARE_ROOT || op == Op::SINE || op == Op::COSINE ||
-				op == Op::FLOOR || op == Op::FRACTION || op == Op::SMOOTH_STEP || op == Op::REMAP;
-
-			if (isArithmetic && type == ValueType::SURFACE)
-			{
-				return fail(i, "arithmetic operations cannot produce a surface");
-			}
-
-			const u32 expectedArgumentCount = ExpectedArgumentCount(op, ir.m_Immediate[i]);
-
-			if (expectedArgumentCount != NO_ARGUMENT_COUNT &&
-				!hasArgumentCount(expectedArgumentCount))
-			{
-				return fail(i, "wrong number of arguments for this operation");
-			}
-
-			switch (op)
-			{
-			case Op::ATTRIBUTE:
-				if (ir.m_Immediate[i] >= static_cast<u32>(Attribute::COUNT))
-				{
-					return fail(i, "attribute index out of range");
-				}
-
-				break;
-			case Op::EXTRACT:
-				if (ir.m_Immediate[i] >= ComponentCount(argType(0)))
-				{
-					return fail(i, "component outside the argument's vector");
-				}
-
-				break;
-			case Op::CONSTANT:
-				if (ir.m_Immediate[i] >= ir.m_Constants.size())
-				{
-					return fail(i, "constant index out of range");
-				}
-
-				break;
-			case Op::PARAMETER:
-				if (ir.m_Immediate[i] >= ir.m_Parameters.size())
-				{
-					return fail(i, "parameter slot out of range");
-				}
-
-				break;
-			case Op::ADD:
-			case Op::SUBTRACT:
-			case Op::MULTIPLY:
-			case Op::DIVIDE:
-			case Op::POWER:
-			case Op::MINIMUM:
-			case Op::MAXIMUM:
-				if (!hasArgumentCount(2) || argType(0) != type || argType(1) != type)
-				{
-					return fail(i, "needs two arguments of the result type");
-				}
-
-				break;
-			case Op::ABSOLUTE:
-			case Op::SQUARE_ROOT:
-			case Op::SINE:
-			case Op::COSINE:
-			case Op::FLOOR:
-			case Op::FRACTION:
-				if (!hasArgumentCount(1) || argType(0) != type)
-				{
-					return fail(i, "needs one argument of the result type");
-				}
-
-				break;
-			case Op::SMOOTH_STEP:
-			case Op::REMAP:
-				if (!AllArgumentsHaveType(ir, i, type))
-				{
-					return fail(i, "needs arguments of the result type");
-				}
-
-				break;
-			case Op::LENGTH:
-				if (!hasArgumentCount(1) || type != ValueType::F1 ||
-					argType(0) == ValueType::SURFACE)
-				{
-					return fail(i, "needs one vector argument and an f1 result");
-				}
-
-				break;
-			case Op::MIX:
-				if (!hasArgumentCount(3) || argType(0) != ValueType::F1 || argType(1) != type ||
-					argType(2) != type)
-				{
-					return fail(i, "needs (f1 factor, a, b) of the result type");
-				}
-
-				break;
-			case Op::DOT:
-				if (!hasArgumentCount(2) || type != ValueType::F1 ||
-					argType(0) == ValueType::SURFACE || argType(0) != argType(1))
-				{
-					return fail(i, "needs two equal vector arguments and an f1 result");
-				}
-
-				break;
-			case Op::SPLAT:
-				if (!hasArgumentCount(1) || argType(0) != ValueType::F1)
-				{
-					return fail(i, "needs one f1 argument");
-				}
-
-				break;
-			case Op::SURFACE:
-				if (!hasArgumentCount(SURFACE_FIELD_COUNT) || type != ValueType::SURFACE)
-				{
-					return fail(i, "needs the surface fields");
-				}
-
-				break;
-			case Op::TEXTURE:
-				if (!hasArgumentCount(1) || argType(0) != ValueType::F2 ||
-					ir.m_Immediate[i] >= TEXTURE_SLOT_COUNT ||
-					(type != ValueType::F3 && type != ValueType::F4))
-				{
-					return fail
-					(
-						i,
-						"needs one f2 uv, a slot below TEXTURE_SLOT_COUNT and an f3 / f4 result"
-					);
-				}
-
-				break;
-			case Op::OUTPUT:
-				if (!hasArgumentCount(1) || argType(0) != ValueType::SURFACE)
-				{
-					return fail(i, "needs one surface argument");
-				}
-
 				++outputCount;
-				break;
-			default: break;
 			}
 		}
 
@@ -1222,113 +1267,72 @@ namespace material
 		return diagnostics.size() == errorsBefore;
 	}
 
-	OptimizeStats Optimize(IR& ir, core::Allocator scratch)
+	// Replaces instruction i by a constant when it is pure arithmetic over constant arguments.
+	static void FoldIfConstant(IR& ir, u32 i, OptimizeStats& stats)
 	{
-		OptimizeStats stats;
-		const u32 count = ir.Count();
-		core::Array<u32> remap(scratch);
-		core::Array<u8> live(scratch);
-		core::Array<u32> newId(scratch);
-		core::Array<u32> newParameterSlot(scratch);
+		const Op op = ir.m_Op[i];
+		const bool isFoldable = op != Op::CONSTANT && op != Op::PARAMETER && op != Op::ATTRIBUTE &&
+			op != Op::SURFACE && op != Op::OUTPUT && op != Op::TEXTURE && ir.m_ArgumentCount[i] > 0;
+		bool areArgumentsConstant = isFoldable;
 
-		if (!core::SetCount(remap, count) || !core::SetCount(live, count, u8{ 0 }) ||
-			!core::SetCount(newId, count, INVALID_VALUE) ||
-			!core::SetCount(newParameterSlot, ir.m_Parameters.size(), INVALID_VALUE))
+		for (u32 a = 0; a < ir.m_ArgumentCount[i] && areArgumentsConstant; ++a)
 		{
-			return stats; // out of scratch memory: the IR is left unoptimised (still valid)
+			areArgumentsConstant = ir.m_Op[Argument(ir, i, a)] == Op::CONSTANT;
 		}
 
-		core::StdUnorderedMap<core::StdString, u32, ByteKeyHash> seen
+		if (!areArgumentsConstant)
+		{
+			return;
+		}
+
+		Vec4 args[SURFACE_FIELD_COUNT];
+
+		for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+		{
+			args[a] = ir.m_Constants[ir.m_Immediate[Argument(ir, i, a)]];
+		}
+
+		ir.m_Constants.push_back
 		(
-			count,
-			ByteKeyHash{},
-			std::equal_to<core::StdString>{},
-			core::StdAllocator<std::pair<const core::StdString, u32>>(scratch)
+			EvaluateOp(op, ir.m_Type[i], ir.m_Immediate[i], args, ir.m_ArgumentCount[i])
 		);
 
-		core::StdString key{ core::StdAllocator<char>(scratch) };
+		ir.m_Op[i] = Op::CONSTANT;
+		ir.m_Immediate[i] = static_cast<u32>(ir.m_Constants.size() - 1);
+		ir.m_ArgumentCount[i] = 0;
+		++stats.m_Folded;
+	}
 
-		for (u32 i = 0; i < count; ++i)
+	// Builds the common-subexpression key: op, type, immediate (constant value for CONSTANT) and arguments.
+	static void BuildCSEKey(const IR& ir, u32 i, core::StdString& key)
+	{
+		key.assign(reinterpret_cast<const char*>(&ir.m_Op[i]), 1);
+		key.append(reinterpret_cast<const char*>(&ir.m_Type[i]), 1);
+
+		if (ir.m_Op[i] == Op::CONSTANT)
 		{
-			remap[i] = i;
-
-			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
-			{
-				u32& arg = ir.m_Arguments[ir.m_ArgumentBegin[i] + a];
-				arg = remap[arg];
-			}
-
-			const Op op = ir.m_Op[i];
-			// Fold: every argument is a constant and the op is pure arithmetic.
-			const bool isFoldable = op != Op::CONSTANT && op != Op::PARAMETER &&
-				op != Op::ATTRIBUTE && op != Op::SURFACE && op != Op::OUTPUT && op != Op::TEXTURE &&
-				ir.m_ArgumentCount[i] > 0;
-			bool areArgumentsConstant = isFoldable;
-
-			for (u32 a = 0; a < ir.m_ArgumentCount[i] && areArgumentsConstant; ++a)
-			{
-				areArgumentsConstant = ir.m_Op[Argument(ir, i, a)] == Op::CONSTANT;
-			}
-
-			if (areArgumentsConstant)
-			{
-				Vec4 args[SURFACE_FIELD_COUNT];
-
-				for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
-				{
-					args[a] = ir.m_Constants[ir.m_Immediate[Argument(ir, i, a)]];
-				}
-
-				ir.m_Constants.push_back
-				(
-					EvaluateOp(op, ir.m_Type[i], ir.m_Immediate[i], args, ir.m_ArgumentCount[i])
-				);
-
-				ir.m_Op[i] = Op::CONSTANT;
-				ir.m_Immediate[i] = static_cast<u32>(ir.m_Constants.size() - 1);
-				ir.m_ArgumentCount[i] = 0;
-				++stats.m_Folded;
-			}
-
-			// CSE: same op, type, immediate (constant value for CONST) and arguments.
-			if (ir.m_Op[i] == Op::OUTPUT || ir.m_Op[i] == Op::PARAMETER)
-			{
-				continue; // parameters are separate edit slots even with equal values
-			}
-
-			key.assign(reinterpret_cast<const char*>(&ir.m_Op[i]), 1);
-			key.append(reinterpret_cast<const char*>(&ir.m_Type[i]), 1);
-
-			if (ir.m_Op[i] == Op::CONSTANT)
-			{
-				key.append
-				(
-					reinterpret_cast<const char*>(&ir.m_Constants[ir.m_Immediate[i]]),
-					sizeof(Vec4)
-				);
-			}
-			else
-			{
-				key.append(reinterpret_cast<const char*>(&ir.m_Immediate[i]), sizeof(u32));
-			}
-
-			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
-			{
-				const u32 arg = Argument(ir, i, a);
-				key.append(reinterpret_cast<const char*>(&arg), sizeof(u32));
-			}
-
-			auto [it, inserted] = seen.emplace(key, i);
-
-			if (!inserted)
-			{
-				remap[i] = it->second;
-				++stats.m_Merged;
-			}
+			key.append
+			(
+				reinterpret_cast<const char*>(&ir.m_Constants[ir.m_Immediate[i]]),
+				sizeof(Vec4)
+			);
+		}
+		else
+		{
+			key.append(reinterpret_cast<const char*>(&ir.m_Immediate[i]), sizeof(u32));
 		}
 
-		// DCE: live = reachable from OUTPUT; then compact values, constants and parameter slots.
-		for (u32 i = count; i-- > 0;)
+		for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+		{
+			const u32 arg = Argument(ir, i, a);
+			key.append(reinterpret_cast<const char*>(&arg), sizeof(u32));
+		}
+	}
+
+	// DCE: live = reachable from OUTPUT.
+	static void MarkLiveInstructions(const IR& ir, core::Array<u8>& live)
+	{
+		for (u32 i = ir.Count(); i-- > 0;)
 		{
 			if (ir.m_Op[i] == Op::OUTPUT)
 			{
@@ -1343,11 +1347,19 @@ namespace material
 				}
 			}
 		}
+	}
 
-		IR out;
-		out.m_Op.reserve(count);
-
-		for (u32 i = 0; i < count; ++i)
+	// Copies the live instructions of ir into out, compacting values, constants and parameter slots.
+	static void CompactLiveInstructions(
+		const IR& ir,
+		const core::Array<u8>& live,
+		core::Array<u32>& newId,
+		core::Array<u32>& newParameterSlot,
+		IR& out,
+		OptimizeStats& stats
+	)
+	{
+		for (u32 i = 0; i < ir.Count(); ++i)
 		{
 			if (!live[i])
 			{
@@ -1392,6 +1404,67 @@ namespace material
 				ir.m_Source[i]
 			);
 		}
+	}
+
+	OptimizeStats Optimize(IR& ir, core::Allocator scratch)
+	{
+		OptimizeStats stats;
+		const u32 count = ir.Count();
+		core::Array<u32> remap(scratch);
+		core::Array<u8> live(scratch);
+		core::Array<u32> newId(scratch);
+		core::Array<u32> newParameterSlot(scratch);
+
+		if (!core::SetCount(remap, count) || !core::SetCount(live, count, u8{ 0 }) ||
+			!core::SetCount(newId, count, INVALID_VALUE) ||
+			!core::SetCount(newParameterSlot, ir.m_Parameters.size(), INVALID_VALUE))
+		{
+			return stats; // out of scratch memory: the IR is left unoptimised (still valid)
+		}
+
+		core::StdUnorderedMap<core::StdString, u32, ByteKeyHash> seen
+		(
+			count,
+			ByteKeyHash{},
+			std::equal_to<core::StdString>{},
+			core::StdAllocator<std::pair<const core::StdString, u32>>(scratch)
+		);
+
+		core::StdString key{ core::StdAllocator<char>(scratch) };
+
+		for (u32 i = 0; i < count; ++i)
+		{
+			remap[i] = i;
+
+			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+			{
+				u32& arg = ir.m_Arguments[ir.m_ArgumentBegin[i] + a];
+				arg = remap[arg];
+			}
+
+			FoldIfConstant(ir, i, stats);
+
+			// CSE: same op, type, immediate and arguments.
+			if (ir.m_Op[i] == Op::OUTPUT || ir.m_Op[i] == Op::PARAMETER)
+			{
+				continue; // parameters are separate edit slots even with equal values
+			}
+
+			BuildCSEKey(ir, i, key);
+			auto [it, inserted] = seen.emplace(key, i);
+
+			if (!inserted)
+			{
+				remap[i] = it->second;
+				++stats.m_Merged;
+			}
+		}
+
+		MarkLiveInstructions(ir, live);
+
+		IR out;
+		out.m_Op.reserve(count);
+		CompactLiveInstructions(ir, live, newId, newParameterSlot, out, stats);
 
 		stats.m_ParametersRemoved =
 			static_cast<u32>(ir.m_Parameters.size() - out.m_Parameters.size());
@@ -1401,13 +1474,8 @@ namespace material
 		return stats;
 	}
 
-	Vec4 EvaluateOp(
-		Op op,
-		ValueType type,
-		u32 immediate,
-		const Vec4* arguments,
-		u32 /*argCount: each op knows its arity*/
-	)
+	// Splat, power and the minimum / maximum ops.
+	static Vec4 EvaluateBinaryMathOp(Op op, const Vec4* arguments)
 	{
 		Vec4 result;
 
@@ -1421,6 +1489,55 @@ namespace material
 					   .w = arguments[0].x };
 
 			break;
+		case Op::POWER:
+			result = PerComponent
+			(
+				arguments[0],
+				arguments[1],
+				[](f32 x, f32 y)
+				{
+					return x > 0.0f ? std::pow(x, y) : (y == 0.0f ? 1.0f : 0.0f);
+				}
+			);
+
+			break;
+		case Op::MINIMUM:
+			result = PerComponent
+			(
+				arguments[0],
+				arguments[1],
+				[](f32 x, f32 y)
+				{
+					return std::fmin(x, y);
+				}
+			);
+
+			break;
+		case Op::MAXIMUM:
+			result = PerComponent
+			(
+				arguments[0],
+				arguments[1],
+				[](f32 x, f32 y)
+				{
+					return std::fmax(x, y);
+				}
+			);
+
+			break;
+		default: break;
+		}
+
+		return result;
+	}
+
+	// The basic arithmetic binary per-component ops.
+	static Vec4 EvaluateBinaryOp(Op op, const Vec4* arguments)
+	{
+		Vec4 result;
+
+		switch (op)
+		{
 		case Op::ADD:
 			result = PerComponent
 			(
@@ -1469,18 +1586,19 @@ namespace material
 			);
 
 			break;
-		case Op::POWER:
-			result = PerComponent
-			(
-				arguments[0],
-				arguments[1],
-				[](f32 x, f32 y)
-				{
-					return x > 0.0f ? std::pow(x, y) : (y == 0.0f ? 1.0f : 0.0f);
-				}
-			);
+		default: break;
+		}
 
-			break;
+		return result;
+	}
+
+	// The unary per-component ops.
+	static Vec4 EvaluateUnaryOp(Op op, const Vec4* arguments)
+	{
+		Vec4 result;
+
+		switch (op)
+		{
 		case Op::SATURATE:
 			result =
 			{ .x = Saturate(arguments[0].x),
@@ -1535,30 +1653,19 @@ namespace material
 
 			break;
 		case Op::FRACTION: result = PerComponent(arguments[0], Fraction); break;
-		case Op::MINIMUM:
-			result = PerComponent
-			(
-				arguments[0],
-				arguments[1],
-				[](f32 x, f32 y)
-				{
-					return std::fmin(x, y);
-				}
-			);
+		default: break;
+		}
 
-			break;
-		case Op::MAXIMUM:
-			result = PerComponent
-			(
-				arguments[0],
-				arguments[1],
-				[](f32 x, f32 y)
-				{
-					return std::fmax(x, y);
-				}
-			);
+		return result;
+	}
 
-			break;
+	// The interpolation and range-mapping ops.
+	static Vec4 EvaluateRangeOp(Op op, const Vec4* arguments)
+	{
+		Vec4 result;
+
+		switch (op)
+		{
 		case Op::SMOOTH_STEP:
 			for (u32 i = 0; i < 4; ++i)
 			{
@@ -1596,6 +1703,19 @@ namespace material
 
 			break;
 		}
+		default: break;
+		}
+
+		return result;
+	}
+
+	// The vector ops that reduce to a scalar or rearrange components.
+	static Vec4 EvaluateVectorOp(Op op, u32 immediate, const Vec4* arguments)
+	{
+		Vec4 result;
+
+		switch (op)
+		{
 		case Op::DOT:
 			result =
 			{
@@ -1644,40 +1764,86 @@ namespace material
 			};
 
 			break;
-		case Op::CALL:
-			if (immediate == static_cast<u32>(Builtin::CHECKER))
-			{
-				const f32 scale = arguments[1].x;
-				const f32 sum =
-					std::floor(arguments[0].x * scale) + std::floor(arguments[0].y * scale);
+		default: break;
+		}
 
-				const f32 c =
-					(sum - 2.0f * std::floor(sum * 0.5f)) > 0.5f ? CHECKER_LIGHT : CHECKER_DARK;
-				result =
-				{
-					.x = c,
-					.y = c,
-					.z = c,
-					.w = 0.0f,
-				};
-			}
-			else
-			{
-				const f32 ior =
-					std::isfinite(arguments[0].x) ? std::max(arguments[0].x, 0.0f) : 1.0f;
-				const f32 f = (ior - 1.0f) / (ior + 1.0f);
-				const f32 f0 = f * f;
-				const f32 cosTheta = Saturate(Dot4(arguments[1], arguments[2]));
-				const f32 oneMinusCos = 1.0f - cosTheta;
-				const f32 oneMinusCos2 = oneMinusCos * oneMinusCos;
-				result =
-				{ .x = f0 + (1.0f - f0) * (oneMinusCos2 * oneMinusCos2 * oneMinusCos),
-						   .y = 0.0f,
-						   .z = 0.0f,
-						   .w = 0.0f };
-			}
+		return result;
+	}
 
-			break;
+	// The builtin function call op (checker pattern and Fresnel).
+	static Vec4 EvaluateCallOp(u32 immediate, const Vec4* arguments)
+	{
+		Vec4 result;
+
+		if (immediate == static_cast<u32>(Builtin::CHECKER))
+		{
+			const f32 scale = arguments[1].x;
+			const f32 sum = std::floor(arguments[0].x * scale) + std::floor(arguments[0].y * scale);
+
+			const f32 c =
+				(sum - 2.0f * std::floor(sum * 0.5f)) > 0.5f ? CHECKER_LIGHT : CHECKER_DARK;
+			result =
+			{
+				.x = c,
+				.y = c,
+				.z = c,
+				.w = 0.0f,
+			};
+		}
+		else
+		{
+			const f32 ior = std::isfinite(arguments[0].x) ? std::max(arguments[0].x, 0.0f) : 1.0f;
+			const f32 f = (ior - 1.0f) / (ior + 1.0f);
+			const f32 f0 = f * f;
+			const f32 cosTheta = Saturate(Dot4(arguments[1], arguments[2]));
+			const f32 oneMinusCos = 1.0f - cosTheta;
+			const f32 oneMinusCos2 = oneMinusCos * oneMinusCos;
+			result =
+			{ .x = f0 + (1.0f - f0) * (oneMinusCos2 * oneMinusCos2 * oneMinusCos),
+					   .y = 0.0f,
+					   .z = 0.0f,
+					   .w = 0.0f };
+		}
+
+		return result;
+	}
+
+	Vec4 EvaluateOp(
+		Op op,
+		ValueType type,
+		u32 immediate,
+		const Vec4* arguments,
+		u32 /*argCount: each op knows its arity*/
+	)
+	{
+		Vec4 result;
+
+		switch (op)
+		{
+		case Op::ADD:
+		case Op::SUBTRACT:
+		case Op::MULTIPLY:
+		case Op::DIVIDE: result = EvaluateBinaryOp(op, arguments); break;
+		case Op::SPLAT:
+		case Op::POWER:
+		case Op::MINIMUM:
+		case Op::MAXIMUM: result = EvaluateBinaryMathOp(op, arguments); break;
+		case Op::SATURATE:
+		case Op::ABSOLUTE:
+		case Op::SQUARE_ROOT:
+		case Op::SINE:
+		case Op::COSINE:
+		case Op::FLOOR:
+		case Op::FRACTION: result = EvaluateUnaryOp(op, arguments); break;
+		case Op::SMOOTH_STEP:
+		case Op::REMAP:
+		case Op::MIX: result = EvaluateRangeOp(op, arguments); break;
+		case Op::DOT:
+		case Op::LENGTH:
+		case Op::NORMALIZE:
+		case Op::COMBINE_XYZ:
+		case Op::EXTRACT: result = EvaluateVectorOp(op, immediate, arguments); break;
+		case Op::CALL: result = EvaluateCallOp(immediate, arguments); break;
 		default: break;
 		}
 

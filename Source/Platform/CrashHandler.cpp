@@ -904,6 +904,47 @@ namespace
 		}
 	}
 
+	// One module line of the report. Only ReportText, ReportDecimal, ReportHex and FlushReport: async-signal-safe, no allocation.
+	static void ReportModule(CrashHandlerState& state, u32 i)
+	{
+		const ModuleRow& module = state.m_Modules[i];
+		ReportText(state, "module ");
+		ReportDecimal(state, i);
+		ReportText(state, " base ");
+		ReportHex(state, module.m_Base);
+		ReportText(state, " end ");
+		ReportHex(state, module.m_End);
+		ReportText(state, " bias ");
+		ReportHex(state, module.m_LoadBias);
+		ReportText(state, " build_id ");
+
+		if (module.m_BuildIdBytes == 0)
+		{
+			ReportText(state, "-");
+		}
+
+		static const char HEX_DIGITS[] = "0123456789abcdef";
+
+		for (u32 k = 0; k < module.m_BuildIdBytes; ++k)
+		{
+			const char text[3] =
+			{ HEX_DIGITS[module.m_BuildId[k] >> 4],
+								   HEX_DIGITS[module.m_BuildId[k] & 0xF],
+								   '\0' };
+
+			ReportText(state, text);
+		}
+
+		ReportText(state, " path ");
+		ReportText(state, module.m_Path);
+		ReportText(state, "\n");
+
+		if (state.m_ReportBytesUsed + REPORT_FLUSH_MARGIN >= REPORT_BUFFER_BYTES)
+		{
+			FlushReport(state);
+		}
+	}
+
 	void WriteReport(
 		CrashHandlerState& state,
 		int signalNumber,
@@ -971,42 +1012,7 @@ namespace
 
 		for (u32 i = 0; i < state.m_ModuleCount; ++i)
 		{
-			const ModuleRow& module = state.m_Modules[i];
-			ReportText(state, "module ");
-			ReportDecimal(state, i);
-			ReportText(state, " base ");
-			ReportHex(state, module.m_Base);
-			ReportText(state, " end ");
-			ReportHex(state, module.m_End);
-			ReportText(state, " bias ");
-			ReportHex(state, module.m_LoadBias);
-			ReportText(state, " build_id ");
-
-			if (module.m_BuildIdBytes == 0)
-			{
-				ReportText(state, "-");
-			}
-
-			static const char HEX_DIGITS[] = "0123456789abcdef";
-
-			for (u32 k = 0; k < module.m_BuildIdBytes; ++k)
-			{
-				const char text[3] =
-				{ HEX_DIGITS[module.m_BuildId[k] >> 4],
-									   HEX_DIGITS[module.m_BuildId[k] & 0xF],
-									   '\0' };
-
-				ReportText(state, text);
-			}
-
-			ReportText(state, " path ");
-			ReportText(state, module.m_Path);
-			ReportText(state, "\n");
-
-			if (state.m_ReportBytesUsed + REPORT_FLUSH_MARGIN >= REPORT_BUFFER_BYTES)
-			{
-				FlushReport(state);
-			}
+			ReportModule(state, i);
 		}
 
 		const u32 frameCount = WalkFramePointers(state, registers);

@@ -219,6 +219,167 @@ namespace
 		runtime.m_IsSelected.assign(rowCount, 0);
 		runtime.m_IsDead.assign(rowCount, 0);
 	}
+
+	// ------------------------------------------------------------------------------------------------ structure flush
+	// Resolves the depth and "dead because an ancestor is dead" of the unresolved row `start` and of the unresolved
+	// ancestors above it (one walk up). `chain` is scratch space.
+	void ResolveDepthsFrom(SceneTables& scene, u32 start, u32 rowCount, std::vector<u32>& chain)
+	{
+		SceneRuntime& runtime = scene.m_Runtime;
+		chain.clear();
+		bool hasBase = false;
+		u32 baseDepth = 0;
+		u8 baseDead = 0;
+
+		for (u32 row = start; chain.size() <= rowCount;)
+		{
+			if (runtime.m_Depths[row] != UNRESOLVED_DEPTH)
+			{
+				hasBase = true;
+				baseDepth = runtime.m_Depths[row];
+				baseDead = runtime.m_IsDead[row];
+				break;
+			}
+
+			chain.push_back(row);
+			row = scene.m_Parents[row];
+
+			if (row == NO_ROW)
+			{
+				break;
+			}
+		}
+
+		for (u32 i = static_cast<u32>(chain.size()); i-- > 0;)
+		{
+			const u32 row = chain[i];
+			runtime.m_Depths[row] = hasBase ? baseDepth + 1 : 0;
+			runtime.m_IsDead[row] =
+				static_cast<u8>(runtime.m_IsDead[row] | (hasBase ? baseDead : 0));
+
+			hasBase = true;
+			baseDepth = runtime.m_Depths[row];
+			baseDead = runtime.m_IsDead[row];
+		}
+	}
+
+	// Depth of every row and "dead because an ancestor is dead", one walk up per unresolved row (each row resolves once).
+	void ResolveDepths(SceneTables& scene, u32 rowCount)
+	{
+		SceneRuntime& runtime = scene.m_Runtime;
+		runtime.m_Depths.assign(rowCount, UNRESOLVED_DEPTH);
+		std::vector<u32> chain;
+
+		for (u32 start = 0; start < rowCount; ++start)
+		{
+			if (runtime.m_Depths[start] == UNRESOLVED_DEPTH)
+			{
+				ResolveDepthsFrom(scene, start, rowCount, chain);
+			}
+		}
+	}
+
+	// The start of every depth level among the surviving rows (one more entry than levels); `aliveCount` receives
+	// the number of surviving rows.
+	std::vector<u32> BuildLevelStarts(const SceneRuntime& runtime, u32 rowCount, u32& aliveCount)
+	{
+		u32 maxDepth = 0;
+		aliveCount = 0;
+
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			if (!runtime.m_IsDead[row])
+			{
+				maxDepth = std::max(maxDepth, runtime.m_Depths[row]);
+				++aliveCount;
+			}
+		}
+
+		std::vector<u32> levelStarts(static_cast<size_t>(maxDepth) + 2, 0);
+
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			if (!runtime.m_IsDead[row])
+			{
+				++levelStarts[runtime.m_Depths[row] + 1];
+			}
+		}
+
+		for (size_t level = 1; level < levelStarts.size(); ++level)
+		{
+			levelStarts[level] += levelStarts[level - 1];
+		}
+
+		return levelStarts;
+	}
+
+	// The new row of every surviving row (NO_ROW for a dead one); false when some row moves.
+	bool AssignNewRows(
+		const SceneRuntime& runtime,
+		const std::vector<u32>& levelStarts,
+		u32 rowCount,
+		u32 aliveCount,
+		std::vector<u32>& newRow
+	)
+	{
+		std::vector<u32> cursor(levelStarts.begin(), levelStarts.end() - 1);
+		newRow.assign(rowCount, NO_ROW);
+		bool isIdentity = aliveCount == rowCount;
+
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			if (!runtime.m_IsDead[row])
+			{
+				newRow[row] = cursor[runtime.m_Depths[row]]++;
+				isIdentity = isIdentity && newRow[row] == row;
+			}
+		}
+
+		return isIdentity;
+	}
+
+	// Moves every column to its new row.
+	void MoveColumnsToNewRows(
+		SceneTables& scene,
+		const std::vector<u32>& newRow,
+		u32 rowCount,
+		u32 aliveCount
+	)
+	{
+		SceneRuntime& runtime = scene.m_Runtime;
+		std::vector<u32> parents(aliveCount);
+
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			if (newRow[row] != NO_ROW)
+			{
+				parents[newRow[row]] =
+					scene.m_Parents[row] == NO_ROW ? NO_ROW : newRow[scene.m_Parents[row]];
+			}
+		}
+
+		scene.m_Parents.swap(parents);
+		PermuteColumn(scene.m_Names, newRow, aliveCount);
+		PermuteColumn(scene.m_Locals, newRow, aliveCount);
+		PermuteColumn(scene.m_IsVisible, newRow, aliveCount);
+		PermuteColumn(scene.m_ModelInstances, newRow, aliveCount);
+		PermuteColumn(scene.m_SourceNodes, newRow, aliveCount);
+		PermuteColumn(runtime.m_Worlds, newRow, aliveCount);
+		PermuteColumn(runtime.m_Slots, newRow, aliveCount);
+		PermuteColumn(runtime.m_Depths, newRow, aliveCount);
+		PermuteColumn(runtime.m_RenderRows, newRow, aliveCount);
+		PermuteColumn(runtime.m_RenderLinks, newRow, aliveCount);
+		PermuteColumn(runtime.m_LocalDirty, newRow, aliveCount);
+		PermuteColumn(runtime.m_WorldChanged, newRow, aliveCount);
+		PermuteColumn(runtime.m_IsShown, newRow, aliveCount);
+		PermuteColumn(runtime.m_IsSelected, newRow, aliveCount);
+		runtime.m_IsDead.assign(aliveCount, 0);
+
+		for (u32 row = 0; row < aliveCount; ++row)
+		{
+			runtime.m_SlotRows[runtime.m_Slots[row]] = row;
+		}
+	}
 } // namespace
 
 namespace scene
@@ -450,130 +611,19 @@ namespace scene
 
 		const u32 rowCount = static_cast<u32>(scene.m_Parents.size());
 
-		// 1. Depth of every row and "dead because an ancestor is dead", one walk up per unresolved row (each row resolves once).
-		runtime.m_Depths.assign(rowCount, UNRESOLVED_DEPTH);
-		std::vector<u32> chain;
-
-		for (u32 start = 0; start < rowCount; ++start)
-		{
-			if (runtime.m_Depths[start] != UNRESOLVED_DEPTH)
-			{
-				continue;
-			}
-
-			chain.clear();
-			bool hasBase = false;
-			u32 baseDepth = 0;
-			u8 baseDead = 0;
-
-			for (u32 row = start; chain.size() <= rowCount;)
-			{
-				if (runtime.m_Depths[row] != UNRESOLVED_DEPTH)
-				{
-					hasBase = true;
-					baseDepth = runtime.m_Depths[row];
-					baseDead = runtime.m_IsDead[row];
-					break;
-				}
-
-				chain.push_back(row);
-				row = scene.m_Parents[row];
-
-				if (row == NO_ROW)
-				{
-					break;
-				}
-			}
-
-			for (u32 i = static_cast<u32>(chain.size()); i-- > 0;)
-			{
-				const u32 row = chain[i];
-				runtime.m_Depths[row] = hasBase ? baseDepth + 1 : 0;
-				runtime.m_IsDead[row] =
-					static_cast<u8>(runtime.m_IsDead[row] | (hasBase ? baseDead : 0));
-
-				hasBase = true;
-				baseDepth = runtime.m_Depths[row];
-				baseDead = runtime.m_IsDead[row];
-			}
-		}
+		// 1. Depth of every row and "dead because an ancestor is dead".
+		ResolveDepths(scene, rowCount);
 
 		// 2. Stable counting sort by depth over the surviving rows.
-		u32 maxDepth = 0;
 		u32 aliveCount = 0;
-
-		for (u32 row = 0; row < rowCount; ++row)
-		{
-			if (!runtime.m_IsDead[row])
-			{
-				maxDepth = std::max(maxDepth, runtime.m_Depths[row]);
-				++aliveCount;
-			}
-		}
-
-		std::vector<u32> levelStarts(static_cast<size_t>(maxDepth) + 2, 0);
-
-		for (u32 row = 0; row < rowCount; ++row)
-		{
-			if (!runtime.m_IsDead[row])
-			{
-				++levelStarts[runtime.m_Depths[row] + 1];
-			}
-		}
-
-		for (size_t level = 1; level < levelStarts.size(); ++level)
-		{
-			levelStarts[level] += levelStarts[level - 1];
-		}
-
-		std::vector<u32> cursor(levelStarts.begin(), levelStarts.end() - 1);
-		std::vector<u32> newRow(rowCount, NO_ROW);
-		bool isIdentity = aliveCount == rowCount;
-
-		for (u32 row = 0; row < rowCount; ++row)
-		{
-			if (!runtime.m_IsDead[row])
-			{
-				newRow[row] = cursor[runtime.m_Depths[row]]++;
-				isIdentity = isIdentity && newRow[row] == row;
-			}
-		}
+		std::vector<u32> levelStarts = BuildLevelStarts(runtime, rowCount, aliveCount);
+		std::vector<u32> newRow;
+		const bool isIdentity = AssignNewRows(runtime, levelStarts, rowCount, aliveCount, newRow);
 
 		// 3. Move every column to its new row (skipped when nothing moved).
 		if (!isIdentity)
 		{
-			std::vector<u32> parents(aliveCount);
-
-			for (u32 row = 0; row < rowCount; ++row)
-			{
-				if (newRow[row] != NO_ROW)
-				{
-					parents[newRow[row]] =
-						scene.m_Parents[row] == NO_ROW ? NO_ROW : newRow[scene.m_Parents[row]];
-				}
-			}
-
-			scene.m_Parents.swap(parents);
-			PermuteColumn(scene.m_Names, newRow, aliveCount);
-			PermuteColumn(scene.m_Locals, newRow, aliveCount);
-			PermuteColumn(scene.m_IsVisible, newRow, aliveCount);
-			PermuteColumn(scene.m_ModelInstances, newRow, aliveCount);
-			PermuteColumn(scene.m_SourceNodes, newRow, aliveCount);
-			PermuteColumn(runtime.m_Worlds, newRow, aliveCount);
-			PermuteColumn(runtime.m_Slots, newRow, aliveCount);
-			PermuteColumn(runtime.m_Depths, newRow, aliveCount);
-			PermuteColumn(runtime.m_RenderRows, newRow, aliveCount);
-			PermuteColumn(runtime.m_RenderLinks, newRow, aliveCount);
-			PermuteColumn(runtime.m_LocalDirty, newRow, aliveCount);
-			PermuteColumn(runtime.m_WorldChanged, newRow, aliveCount);
-			PermuteColumn(runtime.m_IsShown, newRow, aliveCount);
-			PermuteColumn(runtime.m_IsSelected, newRow, aliveCount);
-			runtime.m_IsDead.assign(aliveCount, 0);
-
-			for (u32 row = 0; row < aliveCount; ++row)
-			{
-				runtime.m_SlotRows[runtime.m_Slots[row]] = row;
-			}
+			MoveColumnsToNewRows(scene, newRow, rowCount, aliveCount);
 		}
 
 		// 4. Level table.
